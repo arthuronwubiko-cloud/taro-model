@@ -71,18 +71,17 @@ jobs:
       - name: Export macOS Universal (.app, ad-hoc signed)
         run: |
           mkdir -p build/macos
-          OUT="$(readlink -f build)/macos/Legends of the Taros.app"
+          MACDIR="$(readlink -f build)/macos"
+          OUT="${MACDIR}/Legends of the Taros.app"
           cd "$PROJECT_PATH" && godot --headless --export-release "macOS" "$OUT" 2>&1 | tee /tmp/exp_mac.log
           if grep -E "SCRIPT ERROR|Parse Error|Cannot export project" /tmp/exp_mac.log; then exit 1; fi
           test -d "$OUT/Contents/MacOS"
-          # Native Godot zip export keeps exec bits, symlinks and the ad-hoc signature intact
-          ZIP="$(readlink -f build)/macos/${APP}-macOS-Universal.zip"
-          godot --headless --export-release "macOS" "$ZIP" 2>&1 | tee /tmp/exp_mac_zip.log
-          if grep -E "SCRIPT ERROR|Parse Error|Cannot export project" /tmp/exp_mac_zip.log; then exit 1; fi
-          test -s "$ZIP"
+          # Zip the signed .app ourselves: -y keeps symlinks, unix permissions (exec bit) are preserved
+          (cd "$MACDIR" && zip -qry -9 "${APP}-macOS-Universal.zip" "Legends of the Taros.app")
+          test -s "${MACDIR}/${APP}-macOS-Universal.zip"
       - name: Verify macOS bundle layout
         run: |
-          APPDIR="build/macos/Legends of the Taros.app"
+          APPDIR="$GITHUB_WORKSPACE/build/macos/Legends of the Taros.app"
           ls -la "$APPDIR/Contents/MacOS"
           EXE="$(ls "$APPDIR/Contents/MacOS" | head -n 1)"
           grep -q "<string>${EXE}</string>" "$APPDIR/Contents/Info.plist"
