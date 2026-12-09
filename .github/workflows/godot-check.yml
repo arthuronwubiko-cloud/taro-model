@@ -37,9 +37,6 @@ jobs:
   godot-tests:
     name: Import, parse & run tests (Godot 4.3 headless)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
     container:
       image: barichello/godot-ci:4.3
     defaults:
@@ -56,8 +53,11 @@ jobs:
           fi
       - name: Run headless test suite
         run: |
-          set -o pipefail
-          godot --headless -s res://tests/run_tests.gd 2>&1 | tee test.log
+          godot --headless -s res://tests/run_tests.gd > test.log 2>&1 || { cat test.log; exit 1; }
+          cat test.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|FAIL:" test.log; then
+            exit 1
+          fi
       - name: Upload failure logs
         if: failure()
         uses: actions/upload-artifact@v4

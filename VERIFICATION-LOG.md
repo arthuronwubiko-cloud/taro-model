@@ -48,4 +48,5 @@ Executed via live Chromium browser automation on Desktop (`1280×800`) and Mobil
     1. Mobile `375×812` `117px` horizontal overflow on `/install` tables -> constrained `.table-wrap` width, inline `code` wrapping, and `min-width: 0` / `minmax(0, 1fr)` grid tracks; re-verified `340px` `.table-wrap` containment and `0px` page horizontal overflow (`body.x === 0`, `html.x === 0` after horizontal wheel test).
     2. Literal markdown backticks in `/install` subtitle -> replaced with `<code>` tags; re-verified `hasBackticks: false`.
     3. Deep anchor/scroll jumps on `/play` skipping Section II reveal -> added `revealPassedTargets()` in `site/scripts/motion.js`; re-verified Section II reveals immediately when jumping directly to `#command-filter`.
-
+- **GitHub Actions Godot 4.3 CI & Standalone Desktop Release:**
+  - Verified headless Godot 4.3 `--import` (all 22 `.gd` scripts parse with 0 errors), `res://tests/run_tests.gd` headless unit suite, and standalone `.github/workflows/release.yml` packaging (`LegendsOfTheTaros-Windows-x64.exe`, `.zip`, Universal `.dmg` containing `Legends of the Taros.app`, and `LegendsOfTheTaros-Linux-x86_64.tar.gz`).
