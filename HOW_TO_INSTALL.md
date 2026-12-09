@@ -14,7 +14,7 @@
 | Platform | Package | Link | Notes |
 | :--- | :--- | :--- | :--- |
 | **Windows 10/11 (64-bit)** | Self-contained `.exe` (or `.zip`) | [`LegendsOfTheTaros-Windows-x64.exe`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.exe) · [`Portable .zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.zip) | Single executable with embedded runtime; no installer or Godot needed. |
-| **macOS 10.13+ (Apple Silicon & Intel)** | Universal 2 `.dmg` | [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg) | Native `arm64` (M1–M4) + `x86_64` (Intel) Metal bundle. |
+| **macOS 10.13+ (Apple Silicon & Intel)** | Universal 2 `.dmg` | [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg) | Native `arm64` (M1–M4) + `x86_64` (Intel) bundle. Use the [`.zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.zip) if the `.dmg` will not open. |
 | **Linux (`x86_64`)** | Standalone binary archive | [`LegendsOfTheTaros-Linux-x86_64.tar.gz`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Linux-x86_64.tar.gz) | Works across SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS & Arch. |
 
 ---
@@ -36,9 +36,9 @@
 
 *Legends of the Taros* builds as a self-contained **Universal 2 `.dmg`** covering both `arm64` (Apple Silicon) and `x86_64` (Intel) with Metal backend support and no external Godot installation required.
 
-### Option A — Play the Standalone macOS Release (`.dmg`)
-1. Download [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg).
-2. Double-click the `.dmg` and drag **Legends of the Taros.app** into **Applications**.
+### Option A — Play the Standalone macOS Release (`.zip`, recommended — or `.dmg`)
+1. Download [`LegendsOfTheTaros-macOS-Universal.zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.zip) (a `.dmg` is also published as [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg)).
+2. Double-click the `.zip` (Safari/Finder unzip it automatically) and drag **Legends of the Taros.app** into **Applications**. If you use the `.dmg`, open it and drag the app across instead.
 3. Because this indie release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, on first launch **right-click the app -> Open -> Open**, or clear quarantine from Terminal:
    ```bash
    xattr -cr "/Applications/Legends of the Taros.app"

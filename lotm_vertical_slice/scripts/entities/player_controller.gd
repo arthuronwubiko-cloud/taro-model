@@ -1472,6 +1472,10 @@ func _physics_process(delta: float) -> void:
 
 	if world:
 		global_position = world.wrap_globe_position(global_position)
+		# Void safety: if terrain streaming lags behind (e.g. long sprints or fast travel), hold above ground
+		if global_position.y < -40.0:
+			global_position.y = maxf(world.get_terrain_height(global_position.x, global_position.z), world.get_ocean_wave_height(global_position.x, global_position.z)) + 3.0
+			velocity.y = 0.0
 		world.update_chunks_around(global_position)
 		var new_region := world.get_region_name(global_position)
 		if new_region != current_region:

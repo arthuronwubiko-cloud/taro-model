@@ -530,8 +530,8 @@
     } else if (low.indexOf('mac') !== -1 || low.indexOf('darwin') !== -1) {
       detected = 'macos';
       label = 'macOS Universal (Apple Silicon & Intel)';
-      url = 'https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg';
-      ctaText = 'Download for macOS (.dmg)';
+      url = 'https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.zip';
+      ctaText = 'Download for macOS (.zip)';
     } else if (low.indexOf('linux') !== -1 || low.indexOf('x11') !== -1) {
       detected = 'linux';
       label = 'Linux x86_64';

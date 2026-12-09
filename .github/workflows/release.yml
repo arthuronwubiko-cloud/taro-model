@@ -75,6 +75,21 @@ jobs:
           cd "$PROJECT_PATH" && godot --headless --export-release "macOS" "$OUT" 2>&1 | tee /tmp/exp_mac.log
           if grep -E "SCRIPT ERROR|Parse Error|Cannot export project" /tmp/exp_mac.log; then exit 1; fi
           test -d "$OUT/Contents/MacOS"
+          # Native Godot zip export keeps exec bits, symlinks and the ad-hoc signature intact
+          ZIP="$(readlink -f build)/macos/${APP}-macOS-Universal.zip"
+          godot --headless --export-release "macOS" "$ZIP" 2>&1 | tee /tmp/exp_mac_zip.log
+          if grep -E "SCRIPT ERROR|Parse Error|Cannot export project" /tmp/exp_mac_zip.log; then exit 1; fi
+          test -s "$ZIP"
+      - name: Verify macOS bundle layout
+        run: |
+          APPDIR="build/macos/Legends of the Taros.app"
+          ls -la "$APPDIR/Contents/MacOS"
+          EXE="$(ls "$APPDIR/Contents/MacOS" | head -n 1)"
+          grep -q "<string>${EXE}</string>" "$APPDIR/Contents/Info.plist"
+          file "$APPDIR/Contents/MacOS/$EXE" | tee /tmp/macho.txt
+          grep -q "universal" /tmp/macho.txt
+          chmod +x "$APPDIR/Contents/MacOS/$EXE"
+          test -d "$APPDIR/Contents/_CodeSignature" || echo "::warning::no _CodeSignature directory (unsigned bundle)"
       - name: Package
         run: |
           mkdir -p dist
@@ -83,6 +98,7 @@ jobs:
           chmod +x "build/linux/${APP}.x86_64"
           tar -C build/linux -czf "dist/${APP}-Linux-x86_64.tar.gz" "${APP}.x86_64"
           tar -C build/macos -cf "dist/${APP}-macOS-Universal.tar" "Legends of the Taros.app"
+          cp "build/macos/${APP}-macOS-Universal.zip" "dist/${APP}-macOS-Universal.zip"
           ls -lh dist
       - uses: actions/upload-artifact@v4
         with:
@@ -147,7 +163,7 @@ jobs:
           | Platform | File | How to run |
           | --- | --- | --- |
           | Windows 10/11 (x64) | `LegendsOfTheTaros-Windows-x64.exe` (or `.zip`) | Double-click. SmartScreen: **More info → Run anyway** (unsigned indie build). |
-          | macOS 10.13+ (Apple Silicon + Intel) | `LegendsOfTheTaros-macOS-Universal.dmg` | Open, drag to Applications, then **right-click → Open** the first time (ad-hoc signed, not notarized). |
+          | macOS 10.13+ (Apple Silicon + Intel) | `LegendsOfTheTaros-macOS-Universal.zip` (recommended) or `.dmg` | Unzip, move the app to Applications, then run `xattr -cr "/Applications/Legends of the Taros.app"` and **right-click → Open** the first time (ad-hoc signed, not notarized). |
           | Linux x86_64 (SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS, Mint, Arch, Manjaro, openSUSE) | `LegendsOfTheTaros-Linux-x86_64.tar.gz` | `tar -xzf` then `./LegendsOfTheTaros.x86_64` |
 
           See HOW_TO_INSTALL.md and HOW_TO_PLAY.md in the repository for the full guides.
