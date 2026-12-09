@@ -6,7 +6,7 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 <!-- AGENT_SYNC:SESSIONS_START -->
 | Session / Account | Agent Mix | Status | Active Task | Locked / Touched Files | Updated (UTC) |
 | --- | --- | --- | --- | --- | --- |
-| `arthuronwubiko-cloud/devbox` | primary agent | IDLE | Godot 4.3 vertical slice remediation, HOW_TO_INSTALL & HOW_TO_PLAY guides, and Vercel website on main | (none) | 2026-12-09 13:30:42 UTC |
+| `arthuronwubiko-cloud/devbox` | gemini + browser(flash) | ACTIVE | Controller settings menu, 100 HP baseline rebalance, standalone .exe/.dmg/Linux CI release & website download buttons | lotm_vertical_slice/, site/, HOW_TO_INSTALL.md, HOW_TO_PLAY.md, .github/workflows/release.yml, README.md, VERIFICATION-LOG.md | 2026-12-09 13:55:50 UTC |
 <!-- AGENT_SYNC:SESSIONS_END -->
 
 ## Shared Handoff Queue (Read This First)
