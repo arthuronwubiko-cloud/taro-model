@@ -84,7 +84,20 @@ var start_build_opt: OptionButton
 var start_palette_opt: OptionButton
 var start_headgear_opt: OptionButton
 var start_rotate_slider: HSlider
+var start_seed_edit: LineEdit
 var game_started: bool = false
+
+# JourneyMap + Minimap Fog-of-War textures
+var minimap_tex_rect: TextureRect
+var minimap_footer_label: Label
+var minimap_image: Image
+var minimap_texture: ImageTexture
+var worldmap_tex_rect: TextureRect
+var worldmap_image: Image
+var worldmap_texture: ImageTexture
+var _last_minimap_chunk := Vector2i(99999, 99999)
+var _last_minimap_yaw: float = -999.0
+var _minimap_dirty: bool = true
 
 # Modal controls
 var char_stats_label: Label
@@ -142,6 +155,14 @@ func setup(
 	_build_command_console()
 	_build_skill_tree_panel()
 	_apply_high_contrast_theme()
+
+	if world:
+		world.chunk_explored.connect(func(_c: Vector2i, _col: Color):
+			_minimap_dirty = true
+		)
+		world.world_seed_changed.connect(func(_s: int):
+			_minimap_dirty = true
+		)
 
 	if teleport_system:
 		teleport_system.waygate_discovered.connect(func(gname: String):
@@ -318,9 +339,18 @@ func _process(delta: float) -> void:
 	if world and progression.pathway == "Unawakened Mortal":
 		shrine_hint = "  |  " + world.get_nearest_shrine_hint(player.global_position)
 	var mode_tag := "  |  [CREATIVE%s]" % (" · FLYING" if player.is_flying else "") if player.creative_mode else ""
-	compass_label.text = "[ %s %03d° ]  |  %s  |  %s  |  FPS: %d%s%s" % [
-		cardinal, int(yaw_deg), player.current_region, time_str, Engine.get_frames_per_second(), mode_tag, shrine_hint
+	var build_tag := ("  |  [BUILD: %s]" % PlayerController.BUILD_TOOLS[player.build_tool_index].to_upper()) if player.build_mode_active else ""
+	compass_label.text = "[ %s %03d° ]  |  %s  |  %s  |  FPS: %d%s%s%s" % [
+		cardinal, int(yaw_deg), player.current_region, time_str, Engine.get_frames_per_second(), mode_tag, build_tag, shrine_hint
 	]
+
+	if world != null and minimap_tex_rect != null and minimap_image != null:
+		var cur_c := world.world_to_chunk(player.global_position)
+		if _minimap_dirty or cur_c != _last_minimap_chunk or absf(wrapf(yaw_deg - _last_minimap_yaw, -180.0, 180.0)) > 15.0:
+			_last_minimap_chunk = cur_c
+			_last_minimap_yaw = yaw_deg
+			_minimap_dirty = false
+			_refresh_minimap_texture()
 
 	var seq_text := "Unawakened" if progression.sequence_rank >= 10 else "Seq %d" % progression.sequence_rank
 	var lock_tag := (" | LOCKED: %s" % player.locked_target.tier) if is_instance_valid(player.locked_target) else ""
@@ -379,7 +409,7 @@ func _process(delta: float) -> void:
 
 	if map_panel and map_panel.visible:
 		_map_refresh_accum += delta
-		if _map_refresh_accum >= 0.25:
+		if _map_refresh_accum >= 0.4:
 			_map_refresh_accum = 0.0
 			_refresh_map_info_text()
 
@@ -395,6 +425,31 @@ func _build_hud() -> void:
 	compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top_panel.add_child(compass_label)
 	add_child(top_panel)
+
+	# Top-Right Compact Live JourneyMap Minimap (Fog-of-War)
+	var mm_panel := PanelContainer.new()
+	mm_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	mm_panel.offset_left = -164
+	mm_panel.offset_right = -12
+	mm_panel.offset_top = 52
+	mm_panel.offset_bottom = 220
+	var mm_v := VBoxContainer.new()
+	minimap_image = Image.create(45, 45, false, Image.FORMAT_RGB8)
+	minimap_image.fill(Color(0.08, 0.10, 0.14))
+	minimap_texture = ImageTexture.create_from_image(minimap_image)
+	minimap_tex_rect = TextureRect.new()
+	minimap_tex_rect.texture = minimap_texture
+	minimap_tex_rect.custom_minimum_size = Vector2(136, 136)
+	minimap_tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	minimap_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	minimap_tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	mm_v.add_child(minimap_tex_rect)
+	minimap_footer_label = Label.new()
+	minimap_footer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	minimap_footer_label.text = "[0, 0]"
+	mm_v.add_child(minimap_footer_label)
+	mm_panel.add_child(mm_v)
+	add_child(mm_panel)
 
 	# Center Crosshair
 	var cross := Label.new()
@@ -453,7 +508,7 @@ func _build_hud() -> void:
 	br.offset_top = -265
 	var vbox := VBoxContainer.new()
 	var keys := Label.new()
-	keys.text = "1-4/Wheel: Hotbar | LMB: Use | Hold RMB: Aim/Glide | Q: Dodge\nZ/X/C: Skills | V: Bloodline | F: Parry | E: Interact | J: Journal | M: Map\nN: Skills | H/K: Aura | O: Settings | /: Cmds"
+	keys.text = "1-4/Wheel: Hotbar | LMB: Use/Place | Hold RMB: Aim/Glide | Q: Dodge\nZ/X/C: Skills | V: Bloodline | F: Parry | E: Interact/Mine | B: Build ([/])\nJ: Journal | M: Map | N: Skills | H/K: Aura | O: Settings | /: Cmds"
 	keys.autowrap_mode = TextServer.AUTOWRAP_WORD
 	vbox.add_child(keys)
 	vbox.add_child(HSeparator.new())
@@ -688,6 +743,23 @@ func _build_starter_menu() -> void:
 	start_race_lineage_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(start_race_lineage_label)
 
+	var slbl := Label.new()
+	slbl.text = "6. World Seed (Leave default or roll a fresh procedural world):"
+	v.add_child(slbl)
+	var seed_row := HBoxContainer.new()
+	start_seed_edit = LineEdit.new()
+	start_seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_seed_edit.text = str(WorldManager.DEFAULT_WORLD_SEED)
+	seed_row.add_child(start_seed_edit)
+	var rnd_seed_btn := Button.new()
+	rnd_seed_btn.text = "Random Seed"
+	rnd_seed_btn.pressed.connect(func():
+		if start_seed_edit:
+			start_seed_edit.text = str(randi_range(100000, 999999999))
+	)
+	seed_row.add_child(rnd_seed_btn)
+	v.add_child(seed_row)
+
 	v.add_child(HSeparator.new())
 	var note := Label.new()
 	note.text = "PS5 / Xbox / Any Controller works automatically! Spawn with NO Pathway — explore the map for Unknown Pathway Shrines [E / Square / X]."
@@ -782,6 +854,14 @@ func _confirm_starter_menu() -> void:
 	if chosen_name.is_empty():
 		chosen_name = "Traveler"
 
+	if world != null and start_seed_edit != null:
+		var seed_raw := start_seed_edit.text.strip_edges()
+		if not seed_raw.is_empty():
+			var parsed_seed := int(seed_raw) if seed_raw.is_valid_int() else int(abs(seed_raw.hash()))
+			if parsed_seed != world.world_seed:
+				world.set_world_seed(parsed_seed, "default")
+				_minimap_dirty = true
+
 	progression.apply_character_profile({
 		"name": chosen_name,
 		"culture": cult,
@@ -803,7 +883,9 @@ func _confirm_starter_menu() -> void:
 	if player:
 		player.set_preview_mode(false)
 		player.set_ui_blocking(false)
-	push_log("Entered world as %s (%s, %s). Press [J] for Story Journal & Missions, [E] to talk/interact!" % [chosen_name, cult, race_data["name"]])
+	push_log("Entered world (Seed %d) as %s (%s, %s). Press [J] Journal, [B] Build/Mine, [E] Interact!" % [
+		world.world_seed if world else WorldManager.DEFAULT_WORLD_SEED, chosen_name, cult, race_data["name"]
+	])
 	if dialogue_system and story_system and not story_system.seen_cutscenes.has("prologue"):
 		story_system.seen_cutscenes["prologue"] = true
 		dialogue_system.play_cutscene("prologue")
@@ -1139,8 +1221,24 @@ func _build_map_and_online_panel() -> void:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var title := Label.new()
-	title.text = "WORLD MAP, ASTRAL TELEPORTATION & ONLINE CROSS-PLAY [M / ESC]"
+	title.text = "WORLD MAP, JOURNEYMAP FOG-OF-WAR, ASTRAL TELEPORTATION & CROSS-PLAY [M / ESC]"
 	v.add_child(title)
+
+	worldmap_image = Image.create(91, 91, false, Image.FORMAT_RGB8)
+	worldmap_image.fill(Color(0.08, 0.10, 0.14))
+	worldmap_texture = ImageTexture.create_from_image(worldmap_image)
+	worldmap_tex_rect = TextureRect.new()
+	worldmap_tex_rect.texture = worldmap_texture
+	worldmap_tex_rect.custom_minimum_size = Vector2(360, 240)
+	worldmap_tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	worldmap_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	worldmap_tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	v.add_child(worldmap_tex_rect)
+
+	var legend_lbl := Label.new()
+	legend_lbl.text = "Legend: Biome Terrain (Visited) · Dark Slate (Fog-of-War) · Gold=Town · Cyan=Waygate/Portal · Green=Bed · Magenta=Anchor"
+	legend_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(legend_lbl)
 
 	map_info_label = Label.new()
 	map_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -1277,13 +1375,89 @@ func _rebuild_waygate_buttons() -> void:
 		)
 		waygate_list_vbox.add_child(abtn)
 
+func _plot_map_marker(img: Image, px: int, py: int, sz: int, col: Color) -> void:
+	var w := img.get_width()
+	var h := img.get_height()
+	for dx in range(-sz, sz + 1):
+		for dy in range(-sz, sz + 1):
+			var ix := px + dx
+			var iy := py + dy
+			if ix >= 0 and ix < w and iy >= 0 and iy < h:
+				img.set_pixel(ix, iy, col)
+
+func _render_journeymap_image(img: Image, center_chunk: Vector2i, half_span: int, fwd3: Vector3) -> void:
+	if img == null or world == null:
+		return
+	var fog := Color(0.08, 0.10, 0.14)
+	img.fill(fog)
+	var store := world.region_store
+	var w := img.get_width()
+	var h := img.get_height()
+	if store != null:
+		for k in store.explored_chunks.keys():
+			var cc: Vector2i = k
+			var px := (cc.x - center_chunk.x) + half_span
+			var py := (cc.y - center_chunk.y) + half_span
+			if px >= 0 and px < w and py >= 0 and py < h:
+				img.set_pixel(px, py, store.get_explored_color(cc))
+	# Overlay Towns (gold)
+	for t in world.towns:
+		var tc := world.world_to_chunk(t["pos"] as Vector3)
+		_plot_map_marker(img, (tc.x - center_chunk.x) + half_span, (tc.y - center_chunk.y) + half_span, 0, Color(1.0, 0.84, 0.24))
+	# Overlay Camp Beds (green) & Portals / Waygates (cyan) & Personal Anchors (magenta)
+	if store != null:
+		for bed in store.get_all_placed_of_type("bed"):
+			var pa: Array = bed.get("pos", [])
+			if pa.size() == 3:
+				var bc := world.world_to_chunk(Vector3(float(pa[0]), float(pa[1]), float(pa[2])))
+				_plot_map_marker(img, (bc.x - center_chunk.x) + half_span, (bc.y - center_chunk.y) + half_span, 0, Color(0.32, 0.96, 0.45))
+	if teleport_system != null:
+		for g in teleport_system.waygates:
+			if bool(g["unlocked"]):
+				var gc := world.world_to_chunk(g["pos"] as Vector3)
+				_plot_map_marker(img, (gc.x - center_chunk.x) + half_span, (gc.y - center_chunk.y) + half_span, 0, Color(0.28, 0.94, 1.0))
+		for a in teleport_system.personal_anchors:
+			var ac := world.world_to_chunk(a["pos"] as Vector3)
+			_plot_map_marker(img, (ac.x - center_chunk.x) + half_span, (ac.y - center_chunk.y) + half_span, 0, Color(0.95, 0.35, 0.92))
+	# Player dot (white) + heading indicator (red)
+	_plot_map_marker(img, half_span, half_span, 1, Color(1.0, 1.0, 1.0))
+	var hx := half_span + roundi(fwd3.x * 2.0)
+	var hy := half_span + roundi(fwd3.z * 2.0)
+	_plot_map_marker(img, hx, hy, 0, Color(1.0, 0.25, 0.25))
+
+func _refresh_minimap_texture() -> void:
+	if world == null or player == null or minimap_image == null or minimap_texture == null:
+		return
+	var pc := world.world_to_chunk(player.global_position)
+	var fwd3 := -player.transform.basis.z
+	_render_journeymap_image(minimap_image, pc, 22, fwd3)
+	minimap_texture.update(minimap_image)
+	if minimap_footer_label != null:
+		minimap_footer_label.text = "[%d, %d] · Seed %d" % [pc.x, pc.y, world.world_seed]
+
+func _refresh_worldmap_texture() -> void:
+	if world == null or player == null or worldmap_image == null or worldmap_texture == null:
+		return
+	var pc := world.world_to_chunk(player.global_position)
+	var fwd3 := -player.transform.basis.z
+	_render_journeymap_image(worldmap_image, pc, 45, fwd3)
+	worldmap_texture.update(worldmap_image)
+
 func _refresh_map_info_text() -> void:
 	if map_info_label and player and world:
-		map_info_label.text = "Region: %s | Pos: (%.0f, %.0f, %.0f) | Active Chunks: %d\nHarbor Ships [E]: (156, 8) & (-156, -10) | Cars [E]: (-12, 8) & (114, 6)\nTinkertown Clockwork District: (68, 54) | Astral Blink [G] | Personal Anchor [U]" % [
+		var pc := world.world_to_chunk(player.global_position)
+		var explored_cnt := world.region_store.explored_chunks.size() if world.region_store != null else 0
+		map_info_label.text = "Region: %s | Pos: (%.0f, %.0f, %.0f) | Chunk: (%d, %d) | Seed: %d\nActive Chunks: %d/%d | Warm Cache: %d | Explored: %d | Build Mode [B]: %s\nHarbor Ships [E]: (156, 8) & (192, -18) | Cars [E]: (-12, 8) & (114, 6) | Tinkertown: (68, 54)" % [
 			player.current_region,
 			player.global_position.x, player.global_position.y, player.global_position.z,
-			optimizer.active_chunk_ring.size() if optimizer else 0
+			pc.x, pc.y, world.world_seed,
+			optimizer.active_chunk_ring.size() if optimizer else 0,
+			optimizer.get_max_active_chunks() if optimizer else 49,
+			world._warm_mesh_cache.size(),
+			explored_cnt,
+			PlayerController.BUILD_TOOLS[player.build_tool_index].to_upper() if player.build_mode_active else "OFF"
 		]
+	_refresh_worldmap_texture()
 
 func _refresh_modal_labels() -> void:
 	if char_stats_label and progression and combat:
@@ -1458,12 +1632,12 @@ func _build_settings_panel() -> void:
 	v.add_child(rd_sl)
 
 	var ch_lbl := Label.new()
-	var init_ch := settings_system.chunk_load_radius if settings_system else 2
+	var init_ch := settings_system.chunk_load_radius if settings_system else 3
 	ch_lbl.text = "Chunk Loading Radius: %d (%dx%d chunks)" % [init_ch, init_ch * 2 + 1, init_ch * 2 + 1]
 	v.add_child(ch_lbl)
 	var ch_sl := HSlider.new()
 	ch_sl.min_value = 1
-	ch_sl.max_value = 4
+	ch_sl.max_value = 6
 	ch_sl.step = 1
 	ch_sl.value = init_ch
 	ch_sl.value_changed.connect(func(val: float):

@@ -31,6 +31,13 @@ func _process(delta: float) -> void:
 		blink_cooldown_remaining = maxf(0.0, blink_cooldown_remaining - delta)
 
 func register_waygate(gate_id: String, gate_name: String, world_pos: Vector3, start_unlocked: bool, beacon_node: Node3D = null) -> void:
+	for g in waygates:
+		if String(g["id"]) == gate_id:
+			g["name"] = gate_name
+			g["pos"] = world_pos
+			g["unlocked"] = bool(g["unlocked"]) or start_unlocked
+			g["node"] = beacon_node
+			return
 	waygates.append({
 		"id": gate_id,
 		"name": gate_name,
@@ -38,6 +45,11 @@ func register_waygate(gate_id: String, gate_name: String, world_pos: Vector3, st
 		"unlocked": start_unlocked,
 		"node": beacon_node
 	})
+
+func unregister_waygate(gate_id: String) -> void:
+	for i in range(waygates.size() - 1, -1, -1):
+		if String(waygates[i]["id"]) == gate_id:
+			waygates.remove_at(i)
 
 func discover_waygate(gate_id: String, progression: ProgressionSystem = null) -> Dictionary:
 	for g in waygates:
@@ -173,6 +185,8 @@ func try_tactical_blink(player: PlayerController, progression: ProgressionSystem
 func _execute_teleport(dest_name: String, dest_pos: Vector3, player: PlayerController, world: WorldManager) -> Dictionary:
 	if not player.active_vehicle.is_empty():
 		player.exit_active_vehicle()
+	if player.active_mount != null:
+		player.exit_active_mount()
 	world.spawn_vfx_burst(player.global_position + Vector3(0, 1.1, 0), Color(0.35, 0.92, 1.0, 0.9), 1.5)
 	teleport_flash_requested.emit()
 	# Pre-stream destination chunks so player lands on solid ground

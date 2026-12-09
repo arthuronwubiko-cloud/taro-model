@@ -148,6 +148,14 @@ func execute_command(raw_input: String) -> String:
 			return _cmd_haki(args)
 		"skill", "skills", "tree":
 			return _cmd_skill(args)
+		"seed":
+			return _cmd_seed(args)
+		"build":
+			return _cmd_build(args)
+		"mine", "harvest":
+			return _cmd_mine()
+		"chunkinfo":
+			return _cmd_chunkinfo()
 		"save":
 			return _cmd_save(args)
 		"load", "continue":
@@ -159,9 +167,9 @@ func _cmd_help(args: PackedStringArray) -> String:
 	var page := int(args[0]) if args.size() > 0 else 1
 	match page:
 		2:
-			return "[Commands Page 2/3 — World, Compass & Mobs]\n/compass <N|NE|E|SE|S|SW|W|NW|deg|move|walk|target|pause|resume|stop|status>\n/pause | /resume | /tp <x> <y> <z> | /tpbiome <biome|list> | /tphub | /biome\n/summon <species|list> [lvl] | /killall | /time <dawn|day|dusk|night|0-23>"
+			return "[Commands Page 2/3 — World, Compass, Build & Mobs]\n/compass <N|NE|E|SE|S|SW|W|NW|deg|move|walk|target|pause|resume|stop|status>\n/pause | /resume | /tp <x> <y> <z> | /tpbiome <biome|list> | /tphub | /biome\n/seed [random|<val>] | /build [off|dig|raise|block|wall|torch|bed|portal] | /mine | /chunkinfo\n/summon <species|list> [lvl] | /killall | /time <dawn|day|dusk|night|0-23>"
 		3:
-			return "[Commands Page 3/3 — Graphics, Story & System]\n/render <150-1200> | /chunks <1-4> | /fov <60-110> | /sensitivity <0.1-3.0>\n/particles <all|decreased|minimal|off> | /fx <high|balanced|low_spark|off> | /power <high|balanced|low>\n/preset <low_power|low_spark|balanced|effect|ultra> | /controller <status|reset|layout|vibration|aimassist|invert>\n/favorability | /banner | /cutscene | /mission | /save [manual|auto] | /load [manual|auto]"
+			return "[Commands Page 3/3 — Graphics, Story & System]\n/render <150-1200> | /chunks <1-6> | /fov <60-110> | /sensitivity <0.1-3.0>\n/particles <all|decreased|minimal|off> | /fx <high|balanced|low_spark|off> | /power <high|balanced|low>\n/preset <low_power|low_spark|balanced|effect|ultra> | /controller <status|reset|layout|vibration|aimassist|invert>\n/favorability | /banner | /cutscene | /mission | /save [manual|auto] | /load [manual|auto]"
 		_:
 			return "[Commands Page 1/3 — Creative, Player & Gear]\n/gamemode <creative|survival> (/gmc, /gms) | /fly | /god | /heal | /speed <0.5-5>\n/pathway <name|random|list> | /sequence <0-9> | /race <name|reroll|list>\n/give <gold|gems|xp|weapon|hook|banner|bundle> [amt] | Type /help 2 or /help 3"
 
@@ -683,8 +691,8 @@ func _cmd_render(args: PackedStringArray) -> String:
 
 func _cmd_chunks(args: PackedStringArray) -> String:
 	if settings_system == null or args.is_empty():
-		return "Usage: /chunks <1-4>"
-	settings_system.chunk_load_radius = clampi(int(args[0]), 1, 4)
+		return "Usage: /chunks <1-6>"
+	settings_system.chunk_load_radius = clampi(int(args[0]), 1, 6)
 	settings_system.apply_all(player, world, optimizer, dialogue_system)
 	var side := settings_system.chunk_load_radius * 2 + 1
 	return "Chunk loading radius set to %d (%dx%d chunks)." % [settings_system.chunk_load_radius, side, side]
@@ -842,3 +850,48 @@ func _cmd_load(args: PackedStringArray) -> String:
 	if save_manager.load_game(slot):
 		return "Game loaded (%s)." % (slot if not slot.is_empty() else "most recent save")
 	return "Load failed — no save found in that slot."
+
+func _cmd_seed(args: PackedStringArray) -> String:
+	if world == null:
+		return "World unavailable."
+	if args.is_empty():
+		var c := world.world_to_chunk(player.global_position if player else Vector3.ZERO)
+		return "World Seed: %d | Chunk: (%d, %d) | Biome: %s" % [world.world_seed, c.x, c.y, world.get_biome_at(player.global_position.x if player else 0.0, player.global_position.z if player else 0.0)]
+	var raw := args[0].strip_edges()
+	var next_seed := randi_range(100000, 999999999) if raw.to_lower() == "random" else (int(raw) if raw.is_valid_int() else int(abs(raw.hash())))
+	world.set_world_seed(next_seed)
+	if player != null:
+		var gy := world.get_terrain_height(player.global_position.x, player.global_position.z)
+		player.global_position.y = maxf(gy, world.get_ocean_wave_height(player.global_position.x, player.global_position.z)) + 2.2
+		player.velocity = Vector3.ZERO
+		world.update_chunks_around(player.global_position)
+	return "Generated world with Seed [%d]." % next_seed
+
+func _cmd_build(args: PackedStringArray) -> String:
+	if player == null:
+		return "Player unavailable."
+	var tok := args[0] if args.size() > 0 else ""
+	return player.toggle_build_mode(tok)
+
+func _cmd_mine() -> String:
+	if player == null:
+		return "Player unavailable."
+	var res := player.harvest_nearest_resource()
+	if not bool(res.get("ok", false)):
+		return "No mineable ore vein, tree, or boulder within 5.5m."
+	return "Harvested %s (+%d %s, +%dg)." % [res["kind"], int(res.get("qty", 1)), res["material"], int(res.get("gold", 4))]
+
+func _cmd_chunkinfo() -> String:
+	if world == null or player == null:
+		return "World/Player unavailable."
+	var c := world.world_to_chunk(player.global_position)
+	var reg := world.region_store.region_of(c) if world.region_store != null else Vector2i.ZERO
+	var explored := world.region_store.explored_chunks.size() if world.region_store != null else 0
+	var dirty := world.region_store.get_dirty_region_count() if world.region_store != null else 0
+	var active := optimizer.active_chunk_ring.size() if optimizer != null else world.chunk_nodes.size()
+	var cap := optimizer.get_max_active_chunks() if optimizer != null else 0
+	return "Seed: %d | Chunk: (%d, %d) | Region: (%d, %d) | Biome: %s | Active: %d/%d | Warm Cache: %d | Explored: %d | Dirty Regions: %d" % [
+		world.world_seed, c.x, c.y, reg.x, reg.y,
+		world.get_biome_at(player.global_position.x, player.global_position.z),
+		active, cap, world._warm_mesh_cache.size(), explored, dirty
+	]

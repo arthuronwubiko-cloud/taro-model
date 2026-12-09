@@ -5,7 +5,9 @@ extends Node
 
 const TARGET_MAX_RAM_MB := 2048
 const HDD_MAX_CHUNK_BUILDS_PER_FRAME := 1
-const MAX_ACTIVE_CHUNKS_8GB_MODE := 25
+const STANDARD_MAX_CHUNK_BUILDS_PER_FRAME := 2
+const MAX_ACTIVE_CHUNKS_8GB_MODE := 49
+const MAX_ACTIVE_CHUNKS_STANDARD := 81
 const MAX_POOLED_VFX_NODES := 32
 
 signal chunk_evicted(chunk_coord: Vector2i)
@@ -17,6 +19,9 @@ var vfx_node_pool: Array[MeshInstance3D] = []
 var vfx_timers: Array[float] = []
 var vfx_materials: Array[StandardMaterial3D] = []
 var custom_max_chunks: int = 0 # Set from Settings (/chunks); 0 = auto by RAM profile
+var max_chunk_builds_per_frame: int = 1
+var _focus_chunk: Vector2i = Vector2i.ZERO
+var _focus_forward: Vector2 = Vector2(0.0, -1.0)
 
 func _ready() -> void:
 	detect_system_ram_and_storage_profile()
@@ -36,8 +41,14 @@ func detect_system_ram_and_storage_profile() -> void:
 	var physical_ram_bytes: int = int(mem_info.get("physical", 8589934592))
 	var physical_ram_gb: float = float(physical_ram_bytes) / (1024.0 * 1024.0 * 1024.0)
 	is_8gb_hdd_profile_active = physical_ram_gb <= 8.5 or OS.has_feature("mobile")
+	max_chunk_builds_per_frame = HDD_MAX_CHUNK_BUILDS_PER_FRAME if is_8gb_hdd_profile_active else STANDARD_MAX_CHUNK_BUILDS_PER_FRAME
 	if is_8gb_hdd_profile_active:
 		Engine.max_fps = 60
+
+func get_max_active_chunks() -> int:
+	if custom_max_chunks > 0:
+		return custom_max_chunks
+	return MAX_ACTIVE_CHUNKS_8GB_MODE if is_8gb_hdd_profile_active else MAX_ACTIVE_CHUNKS_STANDARD
 
 func prewarm_sequential_cache_to_avoid_hdd_seeks() -> void:
 	var sphere := SphereMesh.new()
@@ -95,9 +106,49 @@ func queue_chunk_for_hdd_safe_build(chunk_coord: Vector2i) -> void:
 	if not active_chunk_ring.has(chunk_coord) and not pending_chunk_queue.has(chunk_coord):
 		pending_chunk_queue.append(chunk_coord)
 
+func _chunk_priority_score(c: Vector2i) -> float:
+	if c == _focus_chunk:
+		return -1000.0
+	var rel := Vector2(float(c.x - _focus_chunk.x), float(c.y - _focus_chunk.y))
+	var dist_sq := rel.length_squared()
+	var fwd_dot := rel.normalized().dot(_focus_forward) if (_focus_forward.length_squared() > 0.001 and dist_sq > 0.0) else 0.0
+	return dist_sq - fwd_dot * 2.5
+
+func queue_chunks_prioritized(candidates: Array[Vector2i], focus_chunk: Vector2i, forward_xz: Vector2) -> void:
+	_focus_chunk = focus_chunk
+	_focus_forward = forward_xz.normalized() if forward_xz.length_squared() > 0.001 else Vector2.ZERO
+	var wanted: Dictionary = {}
+	for c in candidates:
+		wanted[c] = true
+		if active_chunk_ring.has(c):
+			touch_chunk(c)
+	var next_queue: Array[Vector2i] = []
+	for q in pending_chunk_queue:
+		if wanted.has(q) and not active_chunk_ring.has(q):
+			next_queue.append(q)
+	for c in candidates:
+		if not active_chunk_ring.has(c) and not next_queue.has(c):
+			next_queue.append(c)
+	next_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return _chunk_priority_score(a) < _chunk_priority_score(b)
+	)
+	pending_chunk_queue = next_queue
+
+func build_chunk_immediate(coord: Vector2i, build_callable: Callable) -> void:
+	if active_chunk_ring.has(coord):
+		touch_chunk(coord)
+		return
+	var q_idx := pending_chunk_queue.find(coord)
+	if q_idx >= 0:
+		pending_chunk_queue.remove_at(q_idx)
+	build_callable.call(coord)
+	active_chunk_ring[coord] = Time.get_ticks_msec()
+	enforce_8gb_ram_chunk_eviction()
+
 func process_hdd_budgeted_chunk_queue(build_callable: Callable) -> void:
 	var built_this_frame := 0
-	while not pending_chunk_queue.is_empty() and built_this_frame < HDD_MAX_CHUNK_BUILDS_PER_FRAME:
+	var limit := maxi(1, max_chunk_builds_per_frame)
+	while not pending_chunk_queue.is_empty() and built_this_frame < limit:
 		var next_coord: Vector2i = pending_chunk_queue.pop_front()
 		if not active_chunk_ring.has(next_coord):
 			build_callable.call(next_coord)
@@ -112,14 +163,23 @@ func touch_chunk(chunk_coord: Vector2i) -> void:
 		active_chunk_ring[chunk_coord] = Time.get_ticks_msec()
 
 func enforce_8gb_ram_chunk_eviction() -> void:
-	var max_chunks := custom_max_chunks if custom_max_chunks > 0 else (MAX_ACTIVE_CHUNKS_8GB_MODE if is_8gb_hdd_profile_active else 49)
+	var max_chunks := get_max_active_chunks()
 	while active_chunk_ring.size() > max_chunks:
-		var oldest_coord: Vector2i
-		for coord in active_chunk_ring:
-			oldest_coord = coord
-			break
-		active_chunk_ring.erase(oldest_coord)
-		chunk_evicted.emit(oldest_coord)
+		var evict_coord: Vector2i
+		var worst_score := -1.0
+		var worst_ticks := 9223372036854775807
+		for k in active_chunk_ring.keys():
+			var coord: Vector2i = k
+			var dx := float(coord.x - _focus_chunk.x)
+			var dz := float(coord.y - _focus_chunk.y)
+			var dist_sq := dx * dx + dz * dz
+			var ticks := int(active_chunk_ring[k])
+			if dist_sq > worst_score + 0.01 or (absf(dist_sq - worst_score) <= 0.01 and ticks < worst_ticks):
+				worst_score = dist_sq
+				worst_ticks = ticks
+				evict_coord = coord
+		active_chunk_ring.erase(evict_coord)
+		chunk_evicted.emit(evict_coord)
 
 func save_game_hdd_compressed(save_path: String, payload: Dictionary) -> bool:
 	var file := FileAccess.open_compressed(save_path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)

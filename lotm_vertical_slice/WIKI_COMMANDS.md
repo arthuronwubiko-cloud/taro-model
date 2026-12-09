@@ -184,7 +184,7 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 
 ---
 
-## 7. World, Biomes, Teleportation & Time (`/tp`, `/tpbiome`, `/time`)
+## 7. World, Biomes, Seeded Chunks, Building, Teleportation & Time (`/tp`, `/tpbiome`, `/seed`, `/build`, `/mine`)
 
 | Command | Aliases | Exact Options / Arguments | What It Does | Example |
 | :--- | :--- | :--- | :--- | :--- |
@@ -192,6 +192,10 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 | `/tpbiome <biome>` | — | `hub`, `tinkertown`, `whisperwoods`, `desert`, `tundra`, `ashlands`, `harbor`, or `list` | Teleports you directly to that biome's arrival point. | `/tpbiome ashlands` |
 | `/tphub` | `/home` | *(none)* | Returns immediately to Dawnlight Hub Plaza `(0, 2, 6)`. | `/tphub` |
 | `/biome` | `/pos`, `/whereami` | *(none)* | Prints your current Biome, Region, and `(X, Y, Z)` coordinates. | `/biome` |
+| `/seed [val\|random]` | — | *(none)* prints active seed · `<integer>` sets deterministic world seed · `random` rolls a fresh seed | Inspects or switches the procedural World Seed and isolates persistent chunk region storage per seed. | `/seed random` |
+| `/build [tool\|off]` | — | `dig`, `raise`, `block`, `wall`, `torch`, `bed`, `portal`, or `off` | Toggles **`[B]` Build & Terraform Mode** directly to a chosen tool (or disables it cleanly). | `/build portal` |
+| `/mine` | — | *(none)* | Harvests the nearest mineable ore vein within reach (same as pressing `[E]` beside a vein). | `/mine` |
+| `/chunkinfo` | — | *(none)* | Prints current `24×24m` chunk `(cx, cz)`, `16×16` region file `(rx, rz)`, active/cached/dirty chunk counts, and explored Fog-of-War count. | `/chunkinfo` |
 | `/time <val>` | — | `dawn` (`06:00`), `day` (`09:00`), `noon` (`12:00`), `dusk` (`18:30`), `night` (`23:00`), or any hour `0` – `23.9` | Sets the world time of day and updates sun/sky lighting. | `/time dusk` |
 
 ---
@@ -204,7 +208,7 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 | :--- | :--- | :--- | :--- | :--- |
 | `/preset <name>` | — | `low_power`, `low_spark`, `balanced`, `effect`, `ultra` | Applies a complete Graphics, Particle, Chunk, and Power profile in one command. | `/preset low_power` |
 | `/render <meters>` | — | `150` – `1200` | Sets Camera Render Distance (`camera.far`) and scales atmospheric fog density. | `/render 600` |
-| `/chunks <radius>` | — | `1` (3×3), `2` (5×5), `3` (7×7), `4` (9×9) | Sets live Chunk Loading Radius and updates the RAM chunk ring budget. | `/chunks 3` |
+| `/chunks <radius>` | — | `1` (3×3), `2` (5×5), `3` (7×7, default), `4` (9×9), `5` (11×11), `6` (13×13) | Sets live `24×24m` Chunk Loading Radius and updates the 8 GB RAM chunk ring budget. | `/chunks 4` |
 | `/particles <mode>` | — | `all`, `decreased`, `minimal`, `off` | Sets Minecraft-style particle density. | `/particles minimal` |
 | `/fx <mode>` | `/effects` | `high` / `effect` (Effect Mode glow), `balanced`, `low_spark` (subtle low-intensity sparks), `off` | Controls Special Effects intensity, bloom glow, and VFX scale. | `/fx low_spark` |
 | `/power <mode>` | — | `high` (Uncapped FPS), `balanced` (60 FPS), `low` (Low Power Mode: 30 FPS cap, shadows/fog/glow off) | Switches power/battery profile for laptops and low-spec devices. | `/power low` |
@@ -223,8 +227,8 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 | `/cutscene <id>` | — | `prologue`, `awakening`, `tinkertown_arrival` | Replays any voiced cutscene with typewriter subtitles. | `/cutscene tinkertown_arrival` |
 | `/mission <action>` | — | `list` **or** `complete <id>` | Lists or completes any Main or Side Mission ID below. | `/mission complete m3_tinkertown` |
 | `/achievement <id>` | `/ach` | Any Achievement ID below **or** `all` | Unlocks a specific achievement or all 140 achievements at once. | `/achievement all` |
-| `/save [slot]` | — | *(none)* = `manual` **or** `manual` / `auto` | Saves level, stats, gold, gear, materials, quests, achievements, skill tree, auras, race and position. `manual` → `user://legends_of_taros_save.zstd`, `auto` → `user://taros_autosave.zstd`. The game also autosaves after each completed quest (at most every 20 s). | `/save` · `/save auto` |
-| `/load [slot]` | `/continue` | *(none)* = most recent slot **or** `manual` / `auto` | Loads a save. With no argument, picks whichever slot was written last (same as the Starter Menu's CONTINUE button). Cosmetic appearance is not stored. | `/load` · `/load manual` |
+| `/save [slot]` | — | *(none)* = `manual` **or** `manual` / `auto` | Saves level, stats, gold, gear, materials, quests, achievements, skill tree, auras, race, position, **world seed**, and flushes all ZSTD **chunk region edits & Fog-of-War**. `manual` → `user://legends_of_taros_save.zstd`, `auto` → `user://taros_autosave.zstd`. | `/save` · `/save auto` |
+| `/load [slot]` | `/continue` | *(none)* = most recent slot **or** `manual` / `auto` | Loads a save (default: most recent slot, matching Starter Menu CONTINUE) and restores its world seed, sculpted chunks, placed structures, respawn bed, and JourneyMap Fog-of-War. | `/load` · `/load manual` |
 
 ### How Quests Advance (No Commands Needed)
 Each main quest has one objective, shown in the Journal `[J]` as **>> CURRENT QUEST … (x/n)**. Quests advance in order within each act:

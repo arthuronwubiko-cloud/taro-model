@@ -48,7 +48,8 @@ var materials := {
 	"Spirit Crystal": 2,
 	"Hardwood": 4,
 	"Astral Essence": 1,
-	"Moonlight Herb": 2
+	"Moonlight Herb": 2,
+	"Stone Block": 8
 }
 
 # Arcane Mod Cards installed on current weapon
@@ -70,6 +71,15 @@ func add_material(item_name: String, qty: int = 1) -> void:
 
 func get_material(item_name: String) -> int:
 	return int(materials.get(item_name, 0))
+
+func consume_material(item_name: String, qty: int) -> bool:
+	if qty <= 0:
+		return true
+	var cur := get_material(item_name)
+	if cur < qty:
+		return false
+	materials[item_name] = cur - qty
+	return true
 
 func _process(delta: float) -> void:
 	if parry_window_timer > 0.0:

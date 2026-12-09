@@ -9,8 +9,8 @@
 
 ## 1. Your First 10 Minutes (Quick Start Loop)
 
-1. **Create Your Explorer (Starter Menu — `100` Base HP):**
-   Every Level 1 adventurer starts around a **100 Max HP baseline** (`+5 HP` per level, `+1 HP` per Strength, `+0.5 HP` per Stamina). Pick your Cultural Identity (8 starting cultural attire styles & random name pools), Line of Work (`27` professions), appearance (14 faces, 14 skin tones, 12 hairstyles, 14 eye colors, 10 facial features, 7 body builds, 10 coat palettes, 8 starter headgears), and Bloodline Race roll.
+1. **Create Your Explorer (Starter Menu — `100` Base HP & World Seed):**
+   Every Level 1 adventurer starts around a **100 Max HP baseline** (`+5 HP` per level, `+1 HP` per Strength, `+0.5 HP` per Stamina). Pick a custom **World Seed** or click **Random Seed** to generate a deterministic or brand-new procedural realm, then choose your Cultural Identity (8 starting cultural attire styles & random name pools), Line of Work (`27` professions), appearance (14 faces, 14 skin tones, 12 hairstyles, 14 eye colors, 10 facial features, 7 body builds, 10 coat palettes, 8 starter headgears), and Bloodline Race roll.
    *Note: The Starter Menu displays your race's **ancient bloodline lineage lore only** so exploration never spoils hidden stat attributes during character creation.*
 2. **Awaken at an Unknown Pathway Shrine (`Act I #01`):**
    You enter Dawnlight Hub Plaza as an **Unawakened Mortal**. Explore Dawnlight Plaza or the nearby wilderness to locate a pulsing **Mysterious Shrine** and press `[E]` (`Square` / `X`). Fate randomly seals one of **30 Original Arcane Paths** at **Sequence 9**!
@@ -42,24 +42,25 @@ Open **Settings (`O`) -> Controller** (or type `/controller status`) to configur
 
 | Action | Laptop / Keyboard & Mouse | PS5 DualSense / Xbox / Switch Pro (Remappable in `[O]`) |
 | :--- | :--- | :--- |
-| **Move / Steer Ship & Steam-Car** | `W` `A` `S` `D` | Left Stick (swaps if **Southpaw** ON) |
+| **Move / Steer Ship, Steam-Car & Mount** | `W` `A` `S` `D` | Left Stick (swaps if **Southpaw** ON) |
 | **Sprint / Turbo / Fast Fly** | Hold `Shift` | Press `L3` / `LS` *(Toggle or Hold)* |
 | **Crouch / Descend / Bullet Jump** | `Ctrl` (`Ctrl` + `Space` = Bullet Jump) | `Circle` (PS) / `B` (Xbox) / `A` (Nintendo) *(Toggle or Hold)* |
 | **Jump / Double-Tap Fly (Creative)** | `Space` | `Cross` (PS) / `A` (Xbox) / `B` (Nintendo) |
 | **Camera Look** | Mouse Move | Right Stick *(Dynamic/Linear/Exponential + X/Y Invert)* |
-| **Primary Attack / Fire / Grapple** | `Left Click` (LMB) | `R2` / `RT` / `ZR` *(or `R1`/`RB` with Flip Bumpers ON)* |
-| **Over-the-Shoulder Aim (ADS) & Glide** | Hold `Right Click` (RMB) | `L2` / `LT` / `ZL` *(Hold or Toggle)* |
+| **Primary Attack / Fire / Grapple / Sculpt & Place** | `Left Click` (LMB) | `R2` / `RT` / `ZR` *(or `R1`/`RB` with Flip Bumpers ON)* |
+| **Over-the-Shoulder Aim (ADS) / Glide / Dismantle** | Hold `Right Click` (RMB) | `L2` / `LT` / `ZL` *(Hold or Toggle)* |
+| **Build & Terraform Mode / Cycle Tools** | `B` (Toggle) · `[` / `]` (Cycle Tools) | `/build` or Keyboard `[B]` |
 | **Target Lock-On** | `Middle Click` or `L` | Automatic Aim Assist + bindable Lock-On (`R3` in Souls-like) |
 | **Blox-Style 4-Slot Hotbar** | `1` `2` `3` `4` or Mouse Wheel | `L1` / `LB` and `R1` / `RB` |
 | **Mastery Skills (`Z` / `X` / `C`)** | `Z`, `X`, `C` | D-Pad `Left` / `Up` / `Right` |
 | **Bloodline Racial Ability** | `V` | D-Pad `Down` |
 | **Semi & Critical Parry** | `F` | `Triangle` (PS) / `Y` (Xbox) / `X` (Nintendo) |
 | **Perfect Dodge Roll (i-frames)** | `Q` | Press `R3` / `RS` *(or `B`/`Circle` in Souls-like)* |
-| **Interact (NPCs / Forge / Vehicle / Shrine)** | `E` | `Square` (PS) / `X` (Xbox) / `Y` (Nintendo) |
+| **Interact (NPCs / Forge / Mine / Tame & Ride / Bed)** | `E` | `Square` (PS) / `X` (Xbox) / `Y` (Nintendo) |
 | **Armament Aura / Observation Aura** | `H` (Armament) · `K` (Observation) | Back `Paddle 1` / `Paddle 2` *(or remap any button in `[O]`)* |
 | **Astral Blink / Personal Anchor** | `G` (Blink) · `U` (Drop Anchor, max 2) | HUD / Command Console |
 | **Torch / 3D Ping / Camera View** | `T` (Torch) · `P` (Ping) · `F5` (View) | Bindable in `[O]` / HUD / Console |
-| **Menus (`Tab`, `M`, `J`, `N`, `O`, `/`)** | `Tab` Stats · `M` Map · `J` Journal · `N` Skill Tree · `O` Settings · `/` Console · `Esc` Close | `Options/Start` (Stats & Quick Actions) · `Share/Back` (Map) · `Circle/B` (Close) |
+| **Menus (`Tab`, `M`, `J`, `N`, `O`, `/`)** | `Tab` Stats · `M` JourneyMap · `J` Journal · `N` Skill Tree · `O` Settings · `/` Console · `Esc` Close | `Options/Start` (Stats & Quick Actions) · `Share/Back` (Map) · `Circle/B` (Close) |
 
 ---
 
@@ -128,28 +129,42 @@ Earn Skill Points by leveling up and clearing major milestones. Open **`[N]`** t
 
 ---
 
-## 7. Open World, 11 Biomes, Travel, Vehicles & 30 Creatures
+## 7. Open World, Endless Chunk Streaming, Building, Taming & 11 Biomes
 
-### A Continent-Scale World (~3.5 km across, `2000m` Globe-Wrap Radius)
-The world is roughly **70× larger by area** than the original slice: rolling hills, scattered lakes, ridged far mountains and a coastline with the **Gulf of Dawn** cutting in from the east.
-- **Ironspire Metropolis & Tinkertown Clockwork District** (Center & Southeast brass plateau)
-- **Emerald Whisperwoods** (West/Northwest woodland canopy & shrines)
-- **Sunscorch Desert** (Northeast red mesas & sandstone ridges)
-- **Frostpeak Tundra** (Southwest snow peaks & ice spires)
-- **Obsidian Ashlands** (North volcanic basalt & Alpha Boss lair)
-- **Verdant Heartlands** (South rolling grassland)
-- **Mirrorlake Marshes** (Far West wetlands)
-- **Crimson Canyons** (Southeast red-rock mesas)
-- **Skyreach Peaks** & **Starfall Plateau** (Far rim: high mountains and violet crater highlands)
-- **Harbor of Dawn / Azure Coast & Sea** (Gulf, shoreline & the Endless Sea)
+### Endless `24×24m` Chunk Streaming & Seeded Procedural World (`2000m` Globe-Wrap)
+The world spans roughly **3.5 km across** inside a seamless **`2000m` globe-wrap** and streams dynamically in **`24×24m` procedural chunks** driven by your **World Seed** (`FastNoiseLite`):
+- **Minecraft-Style Terrain & Underground Detail:** Continuous rolling hills, terraced cliff ledges, winding river channels with water ribbons, deep sunken cavern pockets, scattered biome flora/ruin rings, **5 mineable ore veins** (*Iron Ore, Silver Quartz, Sunstone, Frost Crystal, Astral Mithril*), and exact shared-vertex cross-chunk border stitching.
+- **8 GB RAM / Mechanical HDD Budget:** Lookahead priority queueing builds **`1` chunk/frame** on 8 GB / Low Power devices (**`2`/frame** otherwise) directly along your camera & velocity vector, backed by a **Warm Mesh Cache** and distance-aware **LRU eviction** so flying, grappling, driving, or riding maintains smooth FPS with zero stutters.
+- **11 Biomes & 12 Far Towns:**
+  - **Ironspire Metropolis & Tinkertown Clockwork District** (Center & Southeast brass plateau)
+  - **Emerald Whisperwoods** (West/Northwest woodland canopy & shrines)
+  - **Sunscorch Desert** (Northeast red mesas & sandstone ridges)
+  - **Frostpeak Tundra** (Southwest snow peaks & ice spires)
+  - **Obsidian Ashlands** (North volcanic basalt & Alpha Boss lair)
+  - **Verdant Heartlands** (South rolling grassland)
+  - **Mirrorlake Marshes** (Far West wetlands)
+  - **Crimson Canyons** (Southeast red-rock mesas)
+  - **Skyreach Peaks** & **Starfall Plateau** (Far rim: high mountains and violet crater highlands)
+  - **Harbor of Dawn / Azure Coast & Sea** (Gulf, shoreline & the Endless Sea)
 
 **12 far towns** (Greenhollow, Mirrormoor, Whisper's End, Cindergate, Dunerest, Cragmoor, Frosthaven, Skyreach Hold, Starfall Rest, Ashen Bastion, Saltwind Cove, Gulfside Landing) each have huts, an Innkeeper and a Wayfarer to talk to, and an **Astral Waygate** (19 in total) — plus **15 Pathway Shrines**, ancient ruin rings scattered through the wilds, and **wild creatures that spawn as you explore** (levels rise the farther you roam from the hub). Steam-Cars wait in Greenhollow, Dunerest, Cragmoor and Frosthaven.
 
-### 3-Layer Fast Travel & Vehicles
-1. **Astral Waygates (`[M]`):** Discover beacons across the realm to warp out of combat (locked if enemies are within `14m`).
+### Mining, Building, Terraforming (`[B]`) & Persistent ZSTD Region Files
+- **Mine Ore Veins (`[E]` or `/mine`):** Walk beside glowing ore boulders out in the wilds and press `[E]` to crack them open for *Iron Ingots*, *Silver Quartz*, *Sunstone*, *Frost Crystals*, and *Astral Mithril*.
+- **Build & Terraform Mode (`[B]`):** Press `[B]` (or type `/build`) to open the translucent 3D placement cursor and cycle tools with `[` / `]`:
+  - **Sculpt (`Dig` / `Raise`):** Deform terrain seamlessly across chunk boundaries with `LMB`.
+  - **Structures (`Stone Block`, `Stone Wall`, `Torch`, `Camp Bed`, `Astral Portal`):** Place with `LMB` or dismantle the nearest structure with `RMB`. Sleeping/resting at a placed **Camp Bed** (`[E]`) restores health and sets your respawn point; placing an **Astral Portal** registers it immediately in your **`[M]` JourneyMap** Waygate list!
+- **Batched ZSTD Chunk Persistence (`r.<rx>.<rz>.zstd`):** Every terrain sculpt, mined ore vein, placed structure, and visited Fog-of-War tile automatically saves per World Seed & save slot in compressed **`16×16` chunk region files**, unloading cleanly and restoring faithfully whenever you revisit or reload a save.
+
+### Live HUD Minimap & `[M]` JourneyMap Fog-of-War
+- A **top-right Minimap** updates smoothly as you enter new chunks or rotate your heading, and opening **`[M]` JourneyMap** reveals explored terrain colors across the realm alongside markers for Towns, Shrines, Waygates, Camp Beds, and placed Astral Portals.
+
+### 3-Layer Fast Travel, Vehicles & ARK Creature Mounts
+1. **Astral Waygates (`[M]`):** Discover beacons across the realm (plus any player-built Astral Portals) to warp out of combat (locked if enemies are within `14m`).
 2. **Personal Astral Anchors (`[U]`):** Place up to **2 portable teleport markers** anywhere (`3` with Skill Tree *Omnipresent*).
 3. **Astral Blink (`[G]`):** Instant **`14m`** directional phase blink once awakened (`22 Spirit`, `5s` cooldown).
 4. **Boardable Vehicles (`[E]`):** Drive **Victorian Steam-Cars** on land (`24 m/s`, `Shift` Turbo) and captain **Sailing Galleons** on the waves at Harbor of Dawn.
+5. **ARK-Style Creature Taming & Riding (`[E]`):** Knock any wild creature unconscious with blunt/Gauntlet Torpor hits, press `[E]` to tame it into a loyal companion, and press `[E]` again to mount & ride across chunks with automatic lookahead streaming (`[E]` dismounts).
 
 ### 30 Creatures & Classifications (`8` Classes · `16` Signature Mechanics)
 - **Temperaments:** Peaceful creatures (*Mossback Strider, Glimmer Stag*) never attack unprovoked; Neutral creatures (*Dune Carapace, Glacial Mammoth, Clockwork Stalker, Steam Sentinel, Oni-Tennen Suit, Tide Snapper, Magma Golem*) defend themselves when attacked; Aggressive hunters & Alpha Bosses (*Oni-Hanpon, Sea Serpent, Reef Leviathan, Alpha Taros Rex, Abyssal Kraken*) engage on sight!
@@ -165,7 +180,7 @@ The world is roughly **70× larger by area** than the original slice: rolling hi
 - **Optional Side Quests (`20` Quests):** Non-required missions covering sailing galleons, steam-cars, 1v1 duels, alchemy, library rumors, and waygate cartography.
 - **140 Achievements:** **All 100 quests** automatically unlock their own achievement, alongside **40 Minecraft-style action & carrying achievements** (*Taking Inventory*, *Let There Be Light*, *Not Today!*, *Trophy Collector*, *Lights Out!*).
 - **Neutral Banner (`45g`):** World races roll initial Favorability (`-35` to `+35`) affecting Merchant pricing. Buy & raise the **Neutral Banner** from Merchant Amara to reset all racial trade bias cleanly to `1.0×`.
-- **Survival & Saving:** Watch **Hunger** and **Hydration** (`Supply Bundle` at Merchant Amara restocks `100%`). Press `[M]` -> **Save Game** or type `/save` anytime; autosaves trigger after quests.
+- **Survival & Saving:** Watch **Hunger** and **Hydration** (`Supply Bundle` at Merchant Amara restocks `100%`). Press `[M]` -> **Save Game** or type `/save` anytime; autosaves trigger after quests and persist your World Seed alongside ZSTD chunk region edits and Fog-of-War.
 
 ---
 
@@ -177,7 +192,9 @@ Open the Command Console with **`/`** at any time:
   - `/compass move` or `/compass NE` — Point your hands-free auto-walk toward any cardinal/intercardinal heading (`N, NE, E, SE, S, SW, W, NW`) or degree bearing.
   - `/compass pause` / `/compass resume` / `/compass stop` — Pause mid-walk or turn off auto-walk cleanly (manual `WASD` overrides automatically).
   - `/compass target waygate` (or `shrine`, `hub`, `tinkertown`) — Locks heading automatically to the nearest landmark.
-- **Sandbox, Controller & Utility Shortcuts:**
+- **World Streaming, Building & Sandbox Shortcuts:**
+  - `/seed [value|random]` — Inspect, set a deterministic World Seed, or roll a fresh procedural seed.
+  - `/build [dig|raise|block|wall|torch|bed|portal|off]`, `/mine`, `/chunkinfo`, and `/chunks <1-6>` — Control Build Mode, harvest nearby ore veins, inspect ZSTD region counts, and tune chunk radius (`3×3` up to `13×13`).
   - `/gmc` / `/gms` — Toggle Creative Mode (**Double-Tap `Space` to Fly**, unlimited resources, free Respec, switch any of the 30 Pathways live) vs. Survival Mode.
   - `/controller status|reset|layout|vibration|aimassist|invert` — Configure controller presets and tuning directly from chat.
   - `/camera 1|2|3` (or `F5`), `/duel start Oni_Hanpon`, `/preset low_power|effect|ultra`, `/pause` / `/resume`, `/help`.

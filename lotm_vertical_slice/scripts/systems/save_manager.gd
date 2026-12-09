@@ -9,7 +9,7 @@ extends Node
 
 signal save_event(msg: String)
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const SLOT_PATHS := {
 	"auto": "user://taros_autosave.zstd",
 	"manual": "user://legends_of_taros_save.zstd"
@@ -73,6 +73,10 @@ func autosave() -> void:
 func save_game(slot: String = "manual", quiet: bool = false) -> bool:
 	if optimizer == null or progression == null:
 		return false
+	if world_manager != null and world_manager.region_store != null:
+		if world_manager.region_store.storage_namespace != slot:
+			world_manager.region_store.copy_to_namespace(slot)
+		world_manager.region_store.flush_all_dirty()
 	var path := String(SLOT_PATHS.get(slot, SLOT_PATHS["manual"]))
 	var ok := optimizer.save_game_hdd_compressed(path, build_payload())
 	if not quiet or not ok:
@@ -91,7 +95,7 @@ func load_game(slot: String = "") -> bool:
 	if data.is_empty():
 		save_event.emit("Save slot '%s' is empty or unreadable." % slot)
 		return false
-	apply_payload(data)
+	apply_payload(data, slot)
 	save_event.emit("Loaded %s save (Lvl %d %s, %s)." % [slot, progression.level, progression.race_name, progression.pathway])
 	return true
 
@@ -113,19 +117,31 @@ func build_payload() -> Dictionary:
 		d["teleport"] = teleport_system.to_save_dict()
 	if world_manager:
 		d["world"] = {
+			"seed": world_manager.world_seed,
+			"region_namespace": world_manager.region_store.storage_namespace if world_manager.region_store != null else "default",
 			"time_of_day_sec": world_manager.time_of_day_sec,
 			"discovered_regions": world_manager.discovered_regions.duplicate()
 		}
 	if player:
 		var p := player.global_position
-		d["player"] = {"pos": [p.x, p.y, p.z], "rot_y": player.rotation.y}
+		var rp := player.respawn_position
+		d["player"] = {"pos": [p.x, p.y, p.z], "rot_y": player.rotation.y, "respawn_pos": [rp.x, rp.y, rp.z]}
 		if not player.appearance_state.is_empty():
 			d["appearance"] = player.appearance_state.duplicate()
 	if command_system:
 		d["duel_wins"] = command_system.duel_wins
 	return d
 
-func apply_payload(d: Dictionary) -> void:
+func apply_payload(d: Dictionary, slot_hint: String = "manual") -> void:
+	if world_manager and d.get("world") is Dictionary:
+		var wd: Dictionary = d["world"] as Dictionary
+		var saved_seed := int(wd.get("seed", WorldManager.DEFAULT_WORLD_SEED))
+		var saved_ns := String(wd.get("region_namespace", slot_hint if not slot_hint.is_empty() else "manual"))
+		world_manager.set_world_seed(saved_seed, saved_ns)
+		world_manager.time_of_day_sec = float(wd.get("time_of_day_sec", world_manager.time_of_day_sec))
+		var raw_reg = wd.get("discovered_regions", {})
+		if raw_reg is Dictionary:
+			world_manager.discovered_regions = (raw_reg as Dictionary).duplicate()
 	var raw_pd = d.get("progression", {})
 	if raw_pd is Dictionary and not (raw_pd as Dictionary).is_empty():
 		progression.from_save_dict(raw_pd as Dictionary)
@@ -164,22 +180,22 @@ func apply_payload(d: Dictionary) -> void:
 		aura_haki.observation_changed.emit()
 	if teleport_system and d.get("teleport") is Dictionary:
 		teleport_system.from_save_dict(d["teleport"] as Dictionary, world_manager)
-	if world_manager and d.get("world") is Dictionary:
-		var wd: Dictionary = d["world"]
-		world_manager.time_of_day_sec = float(wd.get("time_of_day_sec", world_manager.time_of_day_sec))
-		var raw_reg = wd.get("discovered_regions", {})
-		if raw_reg is Dictionary:
-			world_manager.discovered_regions = (raw_reg as Dictionary).duplicate()
 	if player:
 		var raw_pl = d.get("player", {})
 		if raw_pl is Dictionary:
 			var pl: Dictionary = raw_pl
+			var raw_rp = pl.get("respawn_pos", [])
+			if raw_rp is Array and (raw_rp as Array).size() == 3:
+				var rpa := raw_rp as Array
+				player.respawn_position = Vector3(float(rpa[0]), float(rpa[1]), float(rpa[2]))
 			var raw_pos = pl.get("pos", [])
 			if raw_pos is Array and (raw_pos as Array).size() == 3:
 				var pos: Array = raw_pos
 				player.global_position = Vector3(float(pos[0]), float(pos[1]) + 0.5, float(pos[2]))
 				player.velocity = Vector3.ZERO
 			player.rotation.y = float(pl.get("rot_y", 0.0))
+			if world_manager:
+				world_manager.update_chunks_around(player.global_position)
 		var raw_app = d.get("appearance", {})
 		if raw_app is Dictionary and not (raw_app as Dictionary).is_empty():
 			player.apply_appearance_by_keys(raw_app as Dictionary)

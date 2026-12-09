@@ -239,6 +239,9 @@ var shield_hp: float = 0.0
 var max_torpor: float = 100.0
 var torpor: float = 0.0
 var knocked_out_timer: float = 0.0
+var is_tamed: bool = false
+var is_mounted: bool = false
+var mount_speed: float = 20.0
 
 var attack_damage: float = 10.0
 var move_speed: float = 4.5
@@ -302,6 +305,7 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	torpor = 0.0
 	attack_damage = float(cfg["dmg"]) * (1.0 + float(wild_level - 1) * 0.0065)
 	move_speed = float(cfg["speed"])
+	mount_speed = clampf(16.0 + move_speed * 1.4, 18.0, 26.0)
 	base_attack_damage = attack_damage
 	base_move_speed = move_speed
 	base_color = cfg["primary"]
@@ -592,14 +596,32 @@ func _clamp_to_world_floor() -> void:
 		if velocity.y < 0.0:
 			velocity.y = 0.0
 
+func tame_creature() -> void:
+	is_tamed = true
+	knocked_out_timer = 0.0
+	torpor = 0.0
+	provoked = false
+	is_winding_up = false
+	boss_slam_windup = 0.0
+	stun_timer = 0.0
+	hp = max_hp
+	if is_in_group("enemies"):
+		remove_from_group("enemies")
+	add_to_group("tamed_mounts")
+	_update_label()
+
 func _physics_process(delta: float) -> void:
 	if is_instance_valid(target_player) and target_player.world and target_player.world.is_paused:
+		return
+	if is_tamed and is_mounted:
+		anim_phase += delta * 9.0
+		_animate_creature(delta)
 		return
 	# --- Distance-based AI sleep (perf) & leash reset ---
 	_sleep_check_timer -= delta
 	if _sleep_check_timer <= 0.0:
 		_sleep_check_timer = 0.5
-		if is_instance_valid(target_player) and not is_duel_opponent:
+		if is_instance_valid(target_player) and not is_duel_opponent and not is_tamed:
 			var d2 := global_position.distance_squared_to(target_player.global_position)
 			if provoked and d2 > 95.0 * 95.0:
 				provoked = false
@@ -624,6 +646,26 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity.y -= 20.0 * delta
+
+	if is_tamed:
+		if model_root:
+			model_root.rotation_degrees.z = lerpf(model_root.rotation_degrees.z, 0.0, delta * 8.0)
+		if is_instance_valid(target_player):
+			var dist_t := global_position.distance_to(target_player.global_position)
+			if dist_t > 6.0 and dist_t < 42.0:
+				var dir := (target_player.global_position - global_position)
+				dir.y = 0.0
+				if dir.length() > 0.1:
+					dir = dir.normalized()
+					velocity.x = move_toward(velocity.x, dir.x * move_speed * 1.4, 14.0 * delta)
+					velocity.z = move_toward(velocity.z, dir.z * move_speed * 1.4, 14.0 * delta)
+					rotation.y = atan2(-dir.x, -dir.z)
+			else:
+				velocity.x = move_toward(velocity.x, 0.0, 12.0 * delta)
+				velocity.z = move_toward(velocity.z, 0.0, 12.0 * delta)
+		move_and_slide()
+		_clamp_to_world_floor()
+		return
 
 	if burn_timer > 0.0:
 		burn_timer -= delta
@@ -902,11 +944,15 @@ func _die_and_respawn() -> void:
 func _update_label() -> void:
 	if label_3d == null:
 		return
+	if is_tamed:
+		var m_tag := " [RIDING]" if is_mounted else " | [E] Ride Mount"
+		label_3d.text = "[TAMED] %s Lvl %d%s" % [species_name.replace("_", " "), wild_level, m_tag]
+		return
 	var tags := ""
 	if is_duel_opponent:
 		tags += " [DUEL]"
 	if knocked_out_timer > 0.0:
-		tags += " [UNCONSCIOUS +65% DMG]"
+		tags += " [UNCONSCIOUS +65% DMG]" + (" | [E] Tame" if tier != "Boss" else "")
 	elif boss_slam_windup > 0.0:
 		tags += " [!! DODGE AOE SLAM !!]"
 	elif is_winding_up:
