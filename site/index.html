@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Legends of the Taros: The Day Has Come — Open-World Action RPG &amp; Almanac</title>
+  <meta name="description" content="Explore Ironspire Metropolis, Tinkertown, and six seamless biomes in Legends of the Taros: 30 original Arcane Paths, a 45-node Skill Tree, 30 creatures, and 100 quests in Godot 4.3.">
+  <meta property="og:title" content="Legends of the Taros: The Day Has Come">
+  <meta property="og:description" content="Open-world vertical action RPG with 30 original Arcane Paths, a 45-node Skill Tree, 30 classified creatures, and native Windows, macOS, and Top-10 Gaming Linux support.">
+  <meta property="og:image" content="/assets/hero-tinkertown.jpg">
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/main.css">
+  <script src="/scripts/game-data.js" defer></script>
+  <script src="/scripts/motion.js" defer></script>
+  <script src="/scripts/app.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand" aria-label="Legends of the Taros Home">
+        <img src="/assets/legends_of_taros_logo.jpg" alt="Legends of the Taros Emblem" class="brand-crest" width="34" height="34">
+        <span class="brand-name">Legends of the Taros</span>
+      </a>
+
+      <nav aria-label="Primary Navigation">
+        <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+        <ul id="primary-nav" class="nav-links">
+          <li><a href="/" aria-current="page">Overview</a></li>
+          <li><a href="/install">How to Install</a></li>
+          <li><a href="/play">How to Play</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button id="theme-toggle" class="btn btn-theme" type="button" aria-pressed="false" aria-label="Switch to Day Vellum theme">Day Vellum</button>
+        <a href="/install#downloads" class="btn btn-primary btn-sm">Download Game</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section class="hero-section">
+      <div class="container hero-grid">
+        <div>
+          <p class="hero-coords">0°N · Dawnlight Plaza to Tinkertown · Standalone Windows .exe, macOS Universal .dmg &amp; Linux</p>
+          <h1 class="hero-title">Ironspire Calls. Draw Your Path.</h1>
+          <p class="hero-summary">
+            Standalone desktop builds bundle the runtime right inside the app—zero external engine install needed. Begin at 100 base HP, awaken an Arcane Path at a wild Shrine, and tune every controller stick, deadzone, and button mapping in-game.
+          </p>
+          <div class="hero-ctas">
+            <a id="hero-download-btn" href="/install#downloads" class="btn btn-primary">Download Standalone App (.exe / .dmg)</a>
+            <a href="/install#downloads" class="btn btn-secondary">All Platforms &amp; Setup</a>
+            <a href="/play" class="btn btn-secondary">Read the Playbook</a>
+          </div>
+          <div class="hero-stats" aria-label="Game Scale Highlights">
+            <div>
+              <span class="hero-stat-value">100 HP</span>
+              <span class="hero-stat-label">Core Starting Baseline</span>
+            </div>
+            <div>
+              <span class="hero-stat-value">45</span>
+              <span class="hero-stat-label">Skill Tree Nodes (5 Pillars)</span>
+            </div>
+            <div>
+              <span class="hero-stat-value">30 / 30</span>
+              <span class="hero-stat-label">Arcane Paths &amp; Creatures</span>
+            </div>
+            <div>
+              <span class="hero-stat-value">100 / 140</span>
+              <span class="hero-stat-label">Quests &amp; Achievements</span>
+            </div>
+          </div>
+        </div>
+
+        <figure class="artwork-frame">
+          <img src="/assets/hero-tinkertown.jpg" alt="Traveler holding a glowing brass compass before a spinning Astral Waygate in Tinkertown Clockwork District" width="1280" height="720">
+          <figcaption class="artwork-caption">
+            <span>Tinkertown Plaza · Brass Viaducts &amp; Astral Waygate</span>
+            <span>480m Globe Wrap · Ring-Buffered Chunks</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="downloads" class="section reveal-target">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Standalone Builds · No Godot Required</span>
+          <h2 class="section-title">Download the Self-Contained Desktop App</h2>
+          <p class="section-lead">Each binary embeds its compiled runtime and packed game data directly inside the executable—no separate Godot installation required on Windows, macOS, or Linux.</p>
+        </div>
+
+        <div class="download-grid">
+          <article class="download-card" data-dl-card="windows">
+            <div>
+              <span class="download-badge">Windows 10 / 11 · x86_64</span>
+              <h3>Windows Standalone (.exe)</h3>
+              <p>Single self-contained executable with embedded data pack and native SAPI NPC speech. Click More info -&gt; Run anyway if SmartScreen prompts on first launch.</p>
+            </div>
+            <div class="download-actions">
+              <a href="https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.exe" class="btn btn-primary btn-sm">Download .exe</a>
+              <a href="https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.zip" class="btn btn-secondary btn-sm">Portable .zip</a>
+            </div>
+          </article>
+
+          <article class="download-card" data-dl-card="macos">
+            <div>
+              <span class="download-badge">macOS · Apple Silicon &amp; Intel Universal</span>
+              <h3>macOS Disk Image (.dmg)</h3>
+              <p>Universal 2 bundle supporting Apple M1/M2/M3/M4 and Intel Macs via Metal, complete with native NSSpeechSynthesizer voices.</p>
+            </div>
+            <div class="download-actions">
+              <a href="https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg" class="btn btn-primary btn-sm">Download .dmg</a>
+              <a href="/install#downloads" class="btn btn-secondary btn-sm">Gatekeeper Help</a>
+            </div>
+          </article>
+
+          <article class="download-card" data-dl-card="linux">
+            <div>
+              <span class="download-badge">Linux x86_64 · Top 10 Gaming Distros</span>
+              <h3>Linux Standalone Archive (.tar.gz)</h3>
+              <p>Single self-contained x86_64 binary tested for SteamOS, Bazzite, Nobara, Pop!_OS, Ubuntu, Fedora, CachyOS, Garuda, Arch, Mint, and openSUSE.</p>
+            </div>
+            <div class="download-actions">
+              <a href="https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Linux-x86_64.tar.gz" class="btn btn-primary btn-sm">Download .tar.gz</a>
+              <a href="/install#linux-top10" class="btn btn-secondary btn-sm">Distro Commands</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section reveal-target">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">I · World &amp; Campaign Architecture</span>
+          <h2 class="section-title">Two Acts, Unfettered Free Roam &amp; 140 Earned Milestones</h2>
+          <p class="section-lead">
+            Every region in the realm is physically traversable from minute one—while narrative progression tracks your rise from Dawnlight Plaza through forty trials to Tinkertown and Ocean Reefs.
+          </p>
+        </div>
+
+        <div class="chapter-grid">
+          <div class="ledger-list">
+            <article class="ledger-item">
+              <span class="ledger-meta">Act I (40 Quests) -> Act II (40 Quests) + 20 Optional Side Quests</span>
+              <h3>From Dawnlight Shrines to Alpha Taros Rex</h3>
+              <p>Complete 40 Act I quests across Whisperwoods, Sunscorch Desert, and Frostpeak Tundra to unlock Tinkertown's Act II rebellion storyline. Every single quest awards its own Achievement alongside 40 action and carrying feats.</p>
+            </article>
+            <article class="ledger-item">
+              <span class="ledger-meta">54 Weapons · 14 Armors · 23 Shields · 5 Grappling Hooks</span>
+              <h3>Gauntlets, Claws, Firearms &amp; 72% / 85% Forging</h3>
+              <p>Shape iron and spirit crystal at the Realistic Forge by dialing 72% Heat and 85% Hammer Timing, or brew Sequence Potions in the Ritual Cauldron to ascend from Sequence 9 toward Sequence 0.</p>
+            </article>
+            <article class="ledger-item">
+              <span class="ledger-meta">Master Kenji (75g) &amp; Seer Kora (100g)</span>
+              <h3>Armament &amp; Observation Aura Evolution</h3>
+              <p>Seek voiced trainers to awaken Armament Aura [H] (scaling through 6 full-body visual coating stages) and Observation Aura [K] (auto-dodge Instinct charges growing from 2 up to 11).</p>
+            </article>
+          </div>
+
+          <figure class="artwork-frame">
+            <img src="/assets/combat-waygate.jpg" alt="Armored explorer grappling with blazing amber claws toward an Oni-Tennen Suit guardian while a Sea Serpent crests ocean surf" width="1280" height="720">
+            <figcaption class="artwork-caption">
+              <span>Oni-Tennen Suit vs. Claw Brawler · Coastal Breach</span>
+              <span>Critical Parry [F] · Perfect Dodge [Q]</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="skill-tree" class="section reveal-target">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">II · Interactive Specialization Planner</span>
+          <h2 class="section-title">5-Branch, 45-Node Skill Tree &amp; Reversible Respec</h2>
+          <p class="section-lead">
+            Test your exact build before spending points in-game [N]. Tier 4 Keystones require both Tier 3 parents underneath that side of the tree; Leaf Nodes undo cleanly for 15g, or trigger a full reset for 50g.
+          </p>
+        </div>
+
+        <div id="skill-tree-app">
+          <div class="tree-toolbar">
+            <div class="tree-metrics">
+              <div class="tree-metric">Skill Bank: <strong id="planner-sp">20 SP</strong></div>
+              <div class="tree-metric">Unlocked: <strong id="planner-unlocked">0 / 45</strong></div>
+              <div class="tree-metric">Gold Refund Cost: <strong id="planner-gold">0g</strong></div>
+            </div>
+            <div class="tree-actions">
+              <button id="planner-creative-btn" class="btn btn-secondary btn-sm" type="button" aria-pressed="false">Creative Sandbox: OFF</button>
+              <button id="planner-respec-btn" class="btn btn-primary btn-sm" type="button">Full Respec (50g)</button>
+            </div>
+          </div>
+
+          <div id="skill-branch-tabs" class="tab-strip" role="tablist" aria-label="Skill Tree Branches"></div>
+          <div id="skill-tiers-host" class="skill-tiers"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="bestiary" class="section reveal-target">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">III · Realm Naturalist Atlas</span>
+          <h2 class="section-title">30 Classified Creatures Across Six Biomes</h2>
+          <p class="section-lead">
+            Every species shares family anatomy drops while guarding its own trophy material and combat mechanic—from peaceful Glimmer Stags to Oni-Hanpon, Oni-Tennen Suit, and the Abyssal Kraken.
+          </p>
+        </div>
+
+        <div class="filter-bar">
+          <input id="bestiary-search" class="search-input" type="search" placeholder="Search species, mechanic, or drop (e.g. Oni_Hanpon, Sea Serpent, Shell Fortify)..." aria-label="Search 30 creatures">
+          <select id="bestiary-biome" class="select-input" aria-label="Filter creatures by biome">
+            <option value="all">All 6 Biomes</option>
+            <option value="Emerald Whisperwoods">Emerald Whisperwoods</option>
+            <option value="Sunscorch Desert">Sunscorch Desert</option>
+            <option value="Frostpeak Tundra">Frostpeak Tundra</option>
+            <option value="Ironspire Metropolis">Ironspire Metropolis</option>
+            <option value="Tinkertown Clockwork District">Tinkertown Clockwork District</option>
+            <option value="Obsidian Ashlands">Obsidian Ashlands</option>
+            <option value="Azure Coast &amp; Sea">Azure Coast &amp; Sea</option>
+          </select>
+          <select id="bestiary-class" class="select-input" aria-label="Filter creatures by classification">
+            <option value="all">All 8 Classifications</option>
+            <option value="Beast">Beast</option>
+            <option value="Dragon">Dragon</option>
+            <option value="Insect">Insect</option>
+            <option value="Aquatic">Aquatic</option>
+            <option value="Spirit">Spirit</option>
+            <option value="Construct">Construct</option>
+            <option value="Oni / Yokai">Oni / Yokai</option>
+            <option value="Reptile">Reptile</option>
+          </select>
+          <span id="bestiary-count" class="bestiary-count">Showing 30 of 30 species</span>
+        </div>
+
+        <div id="bestiary-list" class="bestiary-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <p class="footer-heading">Legends of the Taros</p>
+          <p class="section-lead">An original low-spec-friendly 3D open-world action RPG built on Godot 4.3 with ZSTD saves, voiced NPCs, and zero proprietary clutter.</p>
+        </div>
+        <div>
+          <p class="footer-heading">Player Manuals</p>
+          <ul class="footer-links">
+            <li><a href="/">Overview &amp; Atlas</a></li>
+            <li><a href="/install">How to Install (Win / Mac / Linux)</a></li>
+            <li><a href="/play">How to Play &amp; Controls</a></li>
+            <li><a href="/legal">Legal, Attribution &amp; Privacy</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-heading">Source &amp; Reference</p>
+          <ul class="footer-links">
+            <li><a href="https://github.com/arthuronwubiko-cloud/taro-model" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
+            <li><a href="https://github.com/arthuronwubiko-cloud/taro-model/blob/main/HOW_TO_INSTALL.md" target="_blank" rel="noopener noreferrer">HOW_TO_INSTALL.md</a></li>
+            <li><a href="https://github.com/arthuronwubiko-cloud/taro-model/blob/main/HOW_TO_PLAY.md" target="_blank" rel="noopener noreferrer">HOW_TO_PLAY.md</a></li>
+            <li><a href="https://github.com/arthuronwubiko-cloud/taro-model/blob/main/lotm_vertical_slice/WIKI_COMMANDS.md" target="_blank" rel="noopener noreferrer">WIKI_COMMANDS.md</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Legends of the Taros: The Day Has Come · 100% Original IP &amp; Open Documentation</span>
+        <span>Built for Vercel Static Edge Delivery</span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="site-toast" class="toast hidden" role="status" aria-live="polite"></div>
+</body>
+</html>

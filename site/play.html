@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How to Play — Legends of the Taros: Controls, 30 Paths, Aura &amp; Crafting</title>
+  <meta name="description" content="Complete gameplay handbook for Legends of the Taros: Laptop, PS5, Xbox &amp; Mobile controls, 3 Minecraft camera views, 72%/85% Realistic Forge simulator, 30 original Arcane Paths, Aura tutors, and Compass commands.">
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/main.css">
+  <script src="/scripts/game-data.js" defer></script>
+  <script src="/scripts/motion.js" defer></script>
+  <script src="/scripts/app.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand" aria-label="Legends of the Taros Home">
+        <img src="/assets/legends_of_taros_logo.jpg" alt="Legends of the Taros Emblem" class="brand-crest" width="34" height="34">
+        <span class="brand-name">Legends of the Taros</span>
+      </a>
+
+      <nav aria-label="Primary Navigation">
+        <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+        <ul id="primary-nav" class="nav-links">
+          <li><a href="/">Overview</a></li>
+          <li><a href="/install">How to Install</a></li>
+          <li><a href="/play" aria-current="page">How to Play</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button id="theme-toggle" class="btn btn-theme" type="button" aria-pressed="false" aria-label="Switch to Day Vellum theme">Day Vellum</button>
+        <a href="/install#downloads" class="btn btn-primary btn-sm">Download Game</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section class="page-banner">
+      <div class="container">
+        <span class="section-kicker">Companion to HOW_TO_PLAY.md</span>
+        <h1 class="page-banner-title">The Adventurer&apos;s Handbook</h1>
+        <p class="section-lead">From your 100-HP opening in Dawnlight Plaza to Critical Parries, industry-standard controller tuning, Realistic Forging, Observation Instinct, and Creative Mode flight.</p>
+      </div>
+    </section>
+
+    <section id="controls" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">I · Input &amp; Perspectives</span>
+          <h2 class="section-title">Controls Matrix, Controller Menu &amp; Three Views ([F5])</h2>
+          <p class="section-lead">Switch between Laptop, PS5 DualSense, Xbox, or Mobile Touch controls below. Press <kbd>O</kbd> in-game for the full Controller Settings menu (4 layout presets, 17 remappable actions, separate X/Y/ADS sensitivity, Invert X/Y, inner/outer radial deadzones, Linear/Dynamic/Exponential response curves, trigger threshold, Southpaw, Flip Bumpers &amp; Triggers, Toggle/Hold Sprint/Crouch/Aim, Aim Assist, Vibration intensity, and Auto/Xbox/PS/Nintendo glyphs). Press <kbd>F5</kbd> (or <code>/camera 1|2|3</code>) to switch camera views.</p>
+        </div>
+
+        <div class="tab-strip" role="tablist" aria-label="Input Device Profiles">
+          <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-ctrl-mode="laptop">Laptop / Keyboard &amp; Mouse</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-ctrl-mode="ps5">PS5 DualSense</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-ctrl-mode="xbox">Xbox Series / Switch Pro</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-ctrl-mode="mobile">Mobile Touch HUD</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Gameplay Action</th>
+                <th>Binding</th>
+              </tr>
+            </thead>
+            <tbody id="controls-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section reveal-target">
+      <div class="container split-two">
+        <div>
+          <span class="section-kicker">II · Combat &amp; 100-HP Balance</span>
+          <h2 class="section-title">4-Slot Hotbar, 100-HP Baseline &amp; Combat Windows</h2>
+          <div class="ledger-list">
+            <article class="ledger-item">
+              <span class="ledger-meta">Starting 100 Max HP · +5/Lv · Armor +10 to +150 HP · Forged Bastion +40 HP</span>
+              <h3>Balanced Around 100 Base HP</h3>
+              <p>Every Level 1 adventurer begins with exactly <strong>100 Max HP</strong>, so every heal, enemy hit, and armor upgrade reads cleanly as a percentage of your opening bar. Levels grant +5 Max HP (+1/Strength, +0.5/Stamina), 14 armors add +10 to +150 HP, and creature attacks scale cleanly against this core.</p>
+            </article>
+            <article class="ledger-item">
+              <span class="ledger-meta">Slots [1] Combat · [2] 54 Weapons · [3] 5 Grappling Hooks · [4] 30 Paths</span>
+              <h3>Gauntlets, Fighting Claws &amp; Spell-Weaving</h3>
+              <p>Chain a 3-hit melee cadence immediately into mastery skills <kbd>Z</kbd>/<kbd>X</kbd>/<kbd>C</kbd> for a <strong>+30% Spell-Weave Bonus</strong>. Slot [2] includes 4 Gauntlets, 4 Fighting Claws, 10 Firearms with ADS headshots, and 23 Shields.</p>
+            </article>
+            <article class="ledger-item">
+              <span class="ledger-meta">Critical Parry [F] 0.16s · Perfect Dodge [Q] 0.35s</span>
+              <h3>Guard Shattering &amp; Torpor Knockouts</h3>
+              <p>Tap <kbd>F</kbd> within 0.16s of a golden <code>[!]</code> telegraph to shatter enemy shields and stun attackers; tap <kbd>Q</kbd> to trigger 0.35s i-frames, +25 Stamina, and +35% Counter damage. Heavy blows build ARK-style Torpor for double-reward knockouts.</p>
+            </article>
+            <article class="ledger-item">
+              <span class="ledger-meta">Master Kenji (75g · x=34, z=18) &amp; Seer Kora (100g · x=-28, z=-34)</span>
+              <h3>Armament [H] &amp; Observation [K] Aura</h3>
+              <p>Train Armament Aura from Stage 0 Knuckles to Stage 5 Full-Body Sovereign Aura (up to 1.40x damage &amp; 30% DR), and awaken Observation Instinct to auto-dodge incoming strikes (2 up to 11 charges).</p>
+            </article>
+          </div>
+        </div>
+
+        <div>
+          <span class="section-kicker">III · Realistic Forge Simulator</span>
+          <h2 class="section-title">Test the 72% Heat / 85% Timing Anvil</h2>
+          <p class="section-lead">At Forgemaster Kaelen&apos;s anvil (<code>-8, 0.6, -6</code>), spend 2 Iron Ingots and dial the sliders near the exact sweet spots (<strong>Heat 72%</strong> and <strong>Hammer Timing 85%</strong>) to roll up to Mythic (2.50x) gear.</p>
+
+          <div class="forge-panel">
+            <div class="slider-row">
+              <label for="forge-heat"><span>Forge Heat</span><span id="forge-heat-val">72%</span></label>
+              <input id="forge-heat" type="range" min="0" max="100" value="72">
+            </div>
+            <div class="slider-row">
+              <label for="forge-timing"><span>Hammer Timing</span><span id="forge-timing-val">85%</span></label>
+              <input id="forge-timing" type="range" min="0" max="100" value="85">
+            </div>
+            <div id="forge-result" class="forge-readout">Precision Score: 100% — Rolled Tier: Mythic (2.50x Damage)</div>
+          </div>
+
+          <div class="callout">
+            <h3>Starter Menu Lore Policy &amp; Neutral Banner (45g)</h3>
+            <p>During character creation, the Starter Menu reveals <strong>ancient bloodline lineage lore only</strong>—never spoiling hidden stat attributes. World races roll initial Favorability (-35 to +35) affecting shop prices; raise the Neutral Banner from Merchant Amara (45g) to restore flat 1.0x trade rates.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section reveal-target">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">IV · Paths &amp; Lineages</span>
+          <h2 class="section-title">All 30 Original Arcane Paths &amp; 10 Bloodlines</h2>
+          <p class="section-lead">You awaken an unknown Path randomly by touching a Shrine in the world, then digest Ritual Cauldron potions (<code>1 Astral Essence + 1 Moonlight Herb</code>) to descend from Sequence 9 to Sequence 0.</p>
+        </div>
+
+        <div id="pathway-wall" class="chip-wall" aria-label="List of 30 Original Arcane Paths"></div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Bloodline Race</th>
+                <th>Roll Weight</th>
+                <th>Starter Menu Lineage Lore (Hidden Stats Kept Out of UI)</th>
+              </tr>
+            </thead>
+            <tbody id="race-lore-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="commands" class="section reveal-target">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">V · Console &amp; Compass Navigation</span>
+          <h2 class="section-title">Slash Commands ([/]) &amp; Compass Auto-Move</h2>
+          <p class="section-lead">Open the Console with <kbd>/</kbd> for hands-free compass walking, 1v1 arena duels, camera toggles, Creative Mode flight, and hardware presets. See <code>WIKI_COMMANDS.md</code> for exhaustive syntax.</p>
+        </div>
+
+        <div class="filter-bar">
+          <input id="command-filter" class="search-input" type="search" placeholder="Filter commands (e.g. compass, duel, gmc, camera, tpbiome)..." aria-label="Filter slash commands">
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Command</th>
+                <th>Category</th>
+                <th>Behavior</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="command-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <p class="footer-heading">Legends of the Taros</p>
+          <p class="section-lead">A tactical vertical-slice action RPG honoring classical exploration, skill depth, and player agency.</p>
+        </div>
+        <div>
+          <p class="footer-heading">Navigation</p>
+          <ul class="footer-links">
+            <li><a href="/">Overview &amp; Atlas</a></li>
+            <li><a href="/install">How to Install</a></li>
+            <li><a href="/play">How to Play</a></li>
+            <li><a href="/legal">Legal &amp; Privacy</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-heading">Guides &amp; Wiki</p>
+          <ul class="footer-links">
+            <li><a href="https://github.com/arthuronwubiko-cloud/taro-model/blob/main/HOW_TO_PLAY.md" target="_blank" rel="noopener noreferrer">HOW_TO_PLAY.md</a></li>
+            <li><a href="https://github.com/arthuronwubiko-cloud/taro-model/blob/main/HOW_TO_INSTALL.md" target="_blank" rel="noopener noreferrer">HOW_TO_INSTALL.md</a></li>
+            <li><a href="https://github.com/arthuronwubiko-cloud/taro-model/blob/main/lotm_vertical_slice/WIKI_COMMANDS.md" target="_blank" rel="noopener noreferrer">WIKI_COMMANDS.md</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Legends of the Taros: The Day Has Come · Player Handbook</span>
+        <span>Zero External Scripts · Strictly Original Lore</span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="site-toast" class="toast hidden" role="status" aria-live="polite"></div>
+</body>
+</html>

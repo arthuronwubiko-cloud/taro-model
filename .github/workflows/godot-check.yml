@@ -1,0 +1,102 @@
+name: Godot Check
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [add-skills, main]
+  pull_request:
+
+jobs:
+  originality-scan:
+    name: Copyright / originality scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Block third-party IP names
+        run: |
+          if grep -rIniwE "Moretti|Klein|Amon|Aurmir|Soniathrym|Lilith|Flegrea|Gregrace|Farbauti|Kvastir|Ankewelt|Backlund|Lord of Mysteries|Beyonder|LoTM" \
+               --exclude-dir=.git --exclude=godot-check.yml lotm_vertical_slice HOW_TO_INSTALL.md HOW_TO_PLAY.md site; then
+            echo "::error::Found non-original names. All names and lore must be original."
+            exit 1
+          fi
+          echo "Originality scan passed."
+
+  site-check:
+    name: Vercel static website & guide parity verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify guides, CSP/security, WCAG contrast, and catalogs
+        run: node scripts/verify-site.mjs
+
+  godot-tests:
+    name: Import, parse & run tests (Godot 4.3 headless)
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    defaults:
+      run:
+        working-directory: lotm_vertical_slice
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import project (builds class_name cache, fails on parse errors)
+        run: |
+          godot --headless --import 2>&1 | tee import.log || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" import.log; then
+            echo "::error::GDScript parse errors found during import."
+            exit 1
+          fi
+      - name: Run headless test suite
+        run: |
+          godot --headless -s res://tests/run_tests.gd > test.log 2>&1 || { cat test.log; exit 1; }
+          cat test.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|FAIL:" test.log; then
+            exit 1
+          fi
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-failure-logs
+          path: |
+            lotm_vertical_slice/import.log
+            lotm_vertical_slice/test.log
+          if-no-files-found: ignore
+
+  report-godot-failure:
+    name: Post Godot failure summary to PR
+    needs: godot-tests
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: godot-failure-logs
+          path: logs
+      - name: Comment error summary on PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUM: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "Godot CI failure diagnostic (run ${{ github.run_id }}):"
+            for f in logs/import.log logs/test.log; do
+              if [ -f "$f" ]; then
+                echo ""
+                echo "### $(basename "$f")"
+                echo '```'
+                grep -E "ERROR|Parse Error|Failed|FAIL|SCRIPT|WARNING|===" "$f" | tail -n 60 || tail -n 40 "$f"
+                echo '```'
+              fi
+            done
+          } > summary.md
+          gh pr comment "$PR_NUM" --body-file summary.md
