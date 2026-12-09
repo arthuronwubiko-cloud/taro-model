@@ -72,7 +72,7 @@ const NODES := {
 	"a_arm_power":   {"branch": "aura", "tier": 2, "name": "Obsidian Hardening",    "cost": 1, "requires": ["a_root"],        "keystone": false, "desc": "Left Fork: +15% Armament Aura [H] melee/weapon damage & +10% DR."},
 	"a_obs_sense":   {"branch": "aura", "tier": 2, "name": "Sixth Sense",           "cost": 1, "requires": ["a_root"],        "keystone": false, "desc": "Right Fork: +1 extra Observation Dodge charge & 25% faster recharge."},
 	"a_arm_break":   {"branch": "aura", "tier": 3, "name": "Conqueror's Impact",    "cost": 1, "requires": ["a_arm_power"],   "keystone": false, "desc": "Armament-coated strikes deal +35% Arcane Shield shatter."},
-	"a_armor_mast":  {"branch": "aura", "tier": 3, "name": "Forged Bastion",        "cost": 1, "requires": ["a_arm_power"],   "keystone": false, "desc": "+10% extra Damage Reduction & +60 Max HP from equipped Armor."},
+	"a_armor_mast":  {"branch": "aura", "tier": 3, "name": "Forged Bastion",        "cost": 1, "requires": ["a_arm_power"],   "keystone": false, "desc": "+10% extra Damage Reduction & +40 Max HP from equipped Armor."},
 	"a_blood_cd":    {"branch": "aura", "tier": 3, "name": "Ancient Bloodline",     "cost": 1, "requires": ["a_obs_sense"],   "keystone": false, "desc": "-30% Bloodline Racial Ability [V] cooldown & +25% potency."},
 	"a_diplomat":    {"branch": "aura", "tier": 3, "name": "Silver-Tongue Envoy",   "cost": 1, "requires": ["a_obs_sense"],   "keystone": false, "desc": "Extra 15% merchant discount & +25% bonus Gold from duels/quests."},
 	"a_key_sovereign":{"branch": "aura","tier": 4, "name": "KEYSTONE: Aura Sovereign","cost": 2,"requires": ["a_arm_break", "a_armor_mast"], "keystone": true, "desc": "Armament Aura grants +25% bonus damage & stun immunity on Heavy hits."},
@@ -112,7 +112,7 @@ func sync_progression_bonuses(progression: ProgressionSystem, heal_delta: bool =
 	var prev_hp := progression.skill_hp_bonus
 	var prev_sp := progression.skill_spirit_bonus
 	progression.skill_spirit_bonus = 25.0 if has_skill("p_root") else 0.0
-	progression.skill_hp_bonus = 60.0 if has_skill("a_armor_mast") else 0.0
+	progression.skill_hp_bonus = 40.0 if has_skill("a_armor_mast") else 0.0
 	progression.recompute_derived_pools()
 	if heal_delta:
 		if progression.skill_hp_bonus > prev_hp:

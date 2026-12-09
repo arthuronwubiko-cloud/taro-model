@@ -82,28 +82,28 @@ const RACE_WEIGHTS: Array[Dictionary] = [
 	{
 		"name": "Highlander",
 		"weight": 14,
-		"hp_bonus": 25,
+		"hp_bonus": 15,
 		"spirit_bonus": 5,
 		"lineage": "Mortal descendants of the Northern Crags' Iron-Willed clans forged under the War Marshal era (War Marshal Lineage)."
 	},
 	{
 		"name": "Sanguine",
 		"weight": 9,
-		"hp_bonus": 10,
+		"hp_bonus": 5,
 		"spirit_bonus": 20,
 		"lineage": "Descended from the Crimson Matriarch Vespera beneath the Blood-Tide Moon (Crimson Lunar Lineage)."
 	},
 	{
 		"name": "Giant-Kin",
 		"weight": 6,
-		"hp_bonus": 45,
+		"hp_bonus": 30,
 		"spirit_bonus": 0,
 		"lineage": "Descended from the Colossus King Vaelor and the Sunset Bastion of the Old Epoch (Dusk Colossus Lineage)."
 	},
 	{
 		"name": "Ironforge Dwarf",
 		"weight": 6,
-		"hp_bonus": 35,
+		"hp_bonus": 25,
 		"spirit_bonus": 5,
 		"lineage": "Descended from the Deep-Anvil Forgelords beneath the Ironcrag Mountains (Forge Savant Lineage)."
 	},
@@ -117,28 +117,28 @@ const RACE_WEIGHTS: Array[Dictionary] = [
 	{
 		"name": "Spirit-Touched",
 		"weight": 4,
-		"hp_bonus": -5,
+		"hp_bonus": -10,
 		"spirit_bonus": 35,
 		"lineage": "Descended from the Ancient Spirit Realm Lords — Ashen Hound Morvath & Cinder-Wing Solara (Nocturne / Pale Ferryman Lineage)."
 	},
 	{
 		"name": "Abyss-Blood",
 		"weight": 3,
-		"hp_bonus": 20,
+		"hp_bonus": 15,
 		"spirit_bonus": 30,
 		"lineage": "Descended from the Brimstone Sovereign Malakor and Twisted Regent Xarath (Abyssal Maw / Bound Wraith Lineage)."
 	},
 	{
 		"name": "Mermen",
 		"weight": 5,
-		"hp_bonus": 15,
+		"hp_bonus": 10,
 		"spirit_bonus": 25,
 		"lineage": "Descended from the Deep-Tide Sovereigns of the Sunken Reefs beneath the Endless Sea (Tempest / Aquatic Lineage)."
 	},
 	{
 		"name": "Dragonborn",
 		"weight": 2,
-		"hp_bonus": 50,
+		"hp_bonus": 35,
 		"spirit_bonus": 40,
 		"lineage": "Descended from the Dream-Wyrm Aurelion and the Astral Scale-Lords (Mind Architect / Ivory Scholar Lineage)."
 	}
@@ -427,20 +427,20 @@ const WEAPONS: Array[Dictionary] = [
 
 ## 14 Wearable Armor Sets (Defense Reduction + Max HP Bonus + Visual Coat Color)
 const ARMORS: Array[Dictionary] = [
-	{"name": "Leather Trenchcoat",        "def": 0.08, "hp_bonus": 20,  "price": 45,  "color": Color(0.32, 0.22, 0.16)},
-	{"name": "Ironspire Watch Coat",      "def": 0.12, "hp_bonus": 35,  "price": 65,  "color": Color(0.16, 0.22, 0.34)},
-	{"name": "Chainmail Hauberk",         "def": 0.16, "hp_bonus": 50,  "price": 85,  "color": Color(0.52, 0.55, 0.60)},
-	{"name": "Whisperwoods Ranger Garb",  "def": 0.18, "hp_bonus": 55,  "price": 95,  "color": Color(0.16, 0.36, 0.20)},
-	{"name": "Sunscorch Desert Mail",     "def": 0.20, "hp_bonus": 65,  "price": 110, "color": Color(0.74, 0.54, 0.28)},
-	{"name": "Frostpeak Fur-Plate",       "def": 0.24, "hp_bonus": 80,  "price": 130, "color": Color(0.68, 0.78, 0.88)},
-	{"name": "Tinkertown Brass Exo-Plate","def": 0.28, "hp_bonus": 100, "price": 155, "color": Color(0.66, 0.48, 0.20)},
-	{"name": "Mermen Abyssal Scale-Mail", "def": 0.30, "hp_bonus": 110, "price": 170, "color": Color(0.12, 0.48, 0.54)},
-	{"name": "Sanguine Crimson Vestments","def": 0.32, "hp_bonus": 115, "price": 185, "color": Color(0.54, 0.12, 0.18)},
-	{"name": "Steel Knight Cuirass",      "def": 0.35, "hp_bonus": 135, "price": 210, "color": Color(0.64, 0.68, 0.74)},
-	{"name": "Oni Hanpon War-Armor",      "def": 0.38, "hp_bonus": 155, "price": 240, "color": Color(0.66, 0.14, 0.14)},
-	{"name": "Oni Tennen Spirit-Suit",    "def": 0.40, "hp_bonus": 165, "price": 265, "color": Color(0.18, 0.16, 0.36)},
-	{"name": "Dragonsteel Sovereign Plate","def": 0.44,"hp_bonus": 195, "price": 310, "color": Color(0.42, 0.14, 0.14)},
-	{"name": "Astral Archon Regalia",     "def": 0.48, "hp_bonus": 230, "price": 360, "color": Color(0.18, 0.28, 0.46)}
+	{"name": "Leather Trenchcoat",        "def": 0.08, "hp_bonus": 10,  "price": 45,  "color": Color(0.32, 0.22, 0.16)},
+	{"name": "Ironspire Watch Coat",      "def": 0.12, "hp_bonus": 18,  "price": 65,  "color": Color(0.16, 0.22, 0.34)},
+	{"name": "Chainmail Hauberk",         "def": 0.16, "hp_bonus": 25,  "price": 85,  "color": Color(0.52, 0.55, 0.60)},
+	{"name": "Whisperwoods Ranger Garb",  "def": 0.18, "hp_bonus": 30,  "price": 95,  "color": Color(0.16, 0.36, 0.20)},
+	{"name": "Sunscorch Desert Mail",     "def": 0.20, "hp_bonus": 35,  "price": 110, "color": Color(0.74, 0.54, 0.28)},
+	{"name": "Frostpeak Fur-Plate",       "def": 0.24, "hp_bonus": 45,  "price": 130, "color": Color(0.68, 0.78, 0.88)},
+	{"name": "Tinkertown Brass Exo-Plate","def": 0.28, "hp_bonus": 55, "price": 155, "color": Color(0.66, 0.48, 0.20)},
+	{"name": "Mermen Abyssal Scale-Mail", "def": 0.30, "hp_bonus": 60, "price": 170, "color": Color(0.12, 0.48, 0.54)},
+	{"name": "Sanguine Crimson Vestments","def": 0.32, "hp_bonus": 65, "price": 185, "color": Color(0.54, 0.12, 0.18)},
+	{"name": "Steel Knight Cuirass",      "def": 0.35, "hp_bonus": 75, "price": 210, "color": Color(0.64, 0.68, 0.74)},
+	{"name": "Oni Hanpon War-Armor",      "def": 0.38, "hp_bonus": 90, "price": 240, "color": Color(0.66, 0.14, 0.14)},
+	{"name": "Oni Tennen Spirit-Suit",    "def": 0.40, "hp_bonus": 100, "price": 265, "color": Color(0.18, 0.16, 0.36)},
+	{"name": "Dragonsteel Sovereign Plate","def": 0.44,"hp_bonus": 125, "price": 310, "color": Color(0.42, 0.14, 0.14)},
+	{"name": "Astral Archon Regalia",     "def": 0.48, "hp_bonus": 150, "price": 360, "color": Color(0.18, 0.28, 0.46)}
 ]
 
 ## 23 Shields

@@ -209,6 +209,7 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 | `/fx <mode>` | `/effects` | `high` / `effect` (Effect Mode glow), `balanced`, `low_spark` (subtle low-intensity sparks), `off` | Controls Special Effects intensity, bloom glow, and VFX scale. | `/fx low_spark` |
 | `/power <mode>` | — | `high` (Uncapped FPS), `balanced` (60 FPS), `low` (Low Power Mode: 30 FPS cap, shadows/fog/glow off) | Switches power/battery profile for laptops and low-spec devices. | `/power low` |
 | `/sensitivity <mult>` | `/sens` | `0.1` – `3.0` (default `1.0`) | Sets Roblox-style Mouse Look Sensitivity multiplier. | `/sensitivity 1.4` |
+| `/controller <subcmd>` | `/pad` | `status`, `reset`, `layout <default\|tactical\|bumperjumper\|soulslike>`, `vibration <on\|off\|0-100>`, `aimassist <off\|low\|standard\|strong>`, `invert <x\|y>` | Inspects or updates controller layout, vibration, aim assist, and axis inversion from chat (full remapping & deadzone sliders live in `[O] Settings`). | `/controller layout tactical` |
 | `/fov <degrees>` | — | `60` – `110` (default `75`) | Sets Camera Field of View in degrees. | `/fov 90` |
 
 ---

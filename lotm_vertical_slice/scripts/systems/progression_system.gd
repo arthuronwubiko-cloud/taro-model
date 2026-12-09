@@ -29,6 +29,17 @@ const MONSTER_TIER_GEM_DROP_CHANCE := {
 }
 const RACE_REROLL_GEM_COST := 3
 
+## --- 100 HP baseline -------------------------------------------------------
+## Every character begins at exactly 100 Max HP (Level 1, Human, no gear, base stats).
+## All other HP sources are tuned as percentages of this baseline so numbers stay readable:
+##   +5 HP per level, +1 HP per Strength point and +0.5 HP per Stamina point above 10,
+##   race bonus (-10..+35), armor (+10..+150) and skill-tree keystones (+40).
+const BASE_MAX_HP := 100.0
+const HP_PER_LEVEL := 5.0
+const HP_PER_STRENGTH := 1.0
+const HP_PER_STAMINA := 0.5
+const MIN_MAX_HP := 50.0
+
 var character_name: String = "Adebayo Ogunleye"
 var culture: String = "Yoruba"
 var starter_attire: String = "Woven Agbada & Fila"
@@ -51,8 +62,8 @@ var stats := {
 	"Codesses": 10
 }
 
-var max_hp: float = 120.0
-var hp: float = 120.0
+var max_hp: float = BASE_MAX_HP
+var hp: float = BASE_MAX_HP
 var max_stamina: float = 100.0
 var stamina: float = 100.0
 var max_spirituality: float = 80.0
@@ -181,7 +192,7 @@ func get_arcane_damage_multiplier() -> float:
 	return 1.0 + float(stats["Codesses"]) * 0.018
 
 func recompute_derived_pools() -> void:
-	max_hp = maxf(80.0, 120.0 + float(level - 1) * 8.0 + float(stats["Strength"] - 10) * 1.4 + float(stats["Stamina"] - 10) * 0.8 + race_hp_bonus + armor_hp_bonus + skill_hp_bonus)
+	max_hp = maxf(MIN_MAX_HP, BASE_MAX_HP + float(level - 1) * HP_PER_LEVEL + float(stats["Strength"] - 10) * HP_PER_STRENGTH + float(stats["Stamina"] - 10) * HP_PER_STAMINA + race_hp_bonus + armor_hp_bonus + skill_hp_bonus)
 	max_stamina = maxf(60.0, 100.0 + float(stats["Stamina"] - 10) * 1.8)
 	max_spirituality = maxf(40.0, 80.0 + float(stats["Codesses"] - 10) * 2.2 + float(10 - sequence_rank) * 25.0 + race_spirit_bonus + skill_spirit_bonus + alchemy_spirit_bonus)
 	hp = minf(hp, max_hp)

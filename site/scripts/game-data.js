@@ -50,7 +50,7 @@
     { id: 'p_domain', branch: 'arcane', tier: 3, name: 'Domain Expansion', cost: 1, requires: ['p_distort'], desc: 'Increases Pathway [C] Domain Burst AoE radius by +40%.' },
     { id: 'p_overload', branch: 'arcane', tier: 3, name: 'Astral Overload', cost: 1, requires: ['p_distort'], desc: 'Reduces [Z/X/C] active cooldowns across every Pathway by 22%.' },
     { id: 'p_siphon', branch: 'arcane', tier: 3, name: 'Spirit Siphon', cost: 1, requires: ['p_weave'], desc: 'Restores Spirituality on every melee/claw combo hit.' },
-    { id: 'p_alchemy', branch: 'arcane', tier: 3, name: 'Ritual Savant', cost: 1, requires: ['p_weave'], desc: 'Cauldron potion digestion grants +25 bonus Max Spirit and heals +45 HP.' },
+    { id: 'p_alchemy', branch: 'arcane', tier: 3, name: 'Ritual Savant', cost: 1, requires: ['p_weave'], desc: 'Cauldron potion digestion grants +25 bonus Max Spirit and heals +35 HP (35% of 100 base HP).' },
     { id: 'p_key_cataclysm', branch: 'arcane', tier: 4, name: 'KEYSTONE: Cataclysm', cost: 2, requires: ['p_domain', 'p_overload'], desc: 'Arcane Domain skills unleash devastating wide-radius shockwaves.' },
     { id: 'p_key_archon', branch: 'arcane', tier: 4, name: 'KEYSTONE: Archon', cost: 2, requires: ['p_siphon', 'p_alchemy'], desc: 'Unlimited rhythm spell-weaving with rapid Spirit siphon sustain.' },
 
@@ -59,7 +59,7 @@
     { id: 'a_arm_power', branch: 'aura', tier: 2, name: 'Obsidian Hardening', cost: 1, requires: ['a_root'], desc: 'Boosts Armament Aura attack scaling and Stage progression speed.' },
     { id: 'a_obs_sense', branch: 'aura', tier: 2, name: 'Sixth Sense', cost: 1, requires: ['a_root'], desc: '+1 Observation Auto-Dodge charge and faster dodge recharge.' },
     { id: 'a_arm_break', branch: 'aura', tier: 3, name: "Conqueror's Impact", cost: 1, requires: ['a_arm_power'], desc: 'Armament strikes rupture enemy guards and inflict stun shock.' },
-    { id: 'a_armor_mast', branch: 'aura', tier: 3, name: 'Forged Bastion', cost: 1, requires: ['a_arm_power'], desc: '+18% Forging sweet-spot tolerance & armor mitigation scaling.' },
+    { id: 'a_armor_mast', branch: 'aura', tier: 3, name: 'Forged Bastion', cost: 1, requires: ['a_arm_power'], desc: '+10% extra Damage Reduction & +40 Max HP from equipped Armor.' },
     { id: 'a_blood_cd', branch: 'aura', tier: 3, name: 'Ancient Bloodline', cost: 1, requires: ['a_obs_sense'], desc: 'Reduces Bloodline Signature [V] cooldown by 25%.' },
     { id: 'a_diplomat', branch: 'aura', tier: 3, name: 'Silver-Tongue Envoy', cost: 1, requires: ['a_obs_sense'], desc: 'Merchant Amara prices discounted by 15% across all items.' },
     { id: 'a_key_sovereign', branch: 'aura', tier: 4, name: 'KEYSTONE: Aura Sovereign', cost: 2, requires: ['a_arm_break', 'a_armor_mast'], desc: 'Armament Stage 5 radiates overwhelming attack power & damage reduction.' },
@@ -169,30 +169,32 @@
       ['Stats / Map / Journal / Skill Tree / Settings / Console', 'Tab / M / J / N / O / /']
     ],
     ps5: [
-      ['Move / Steer Vehicle', 'Left Analog Stick'],
-      ['Camera Look', 'Right Analog Stick'],
-      ['Toggle Sprint / Quick-Dodge (Q)', 'L3 (Press Left Stick) / R3 (Press Right Stick)'],
-      ['Jump / Bullet Jump / Advance Dialogue', 'Cross (X)'],
-      ['Crouch / Close Menus', 'Circle (O)'],
+      ['Move / Steer Vehicle', 'Left Stick (swaps with Southpaw ON)'],
+      ['Camera Look (X/Y + ADS Multiplier)', 'Right Stick (Dynamic / Linear / Exponential curve)'],
+      ['Sprint (Toggle / Hold) & Quick-Dodge', 'L3 (Sprint) / R3 (Dodge Roll · i-frames)'],
+      ['Jump / Bullet Jump / Advance Dialogue', 'Cross (X · Default)'],
+      ['Crouch (Hold / Toggle) & Close Menus', 'Circle (O · swapped to R3 in Tactical preset)'],
       ['Interact (NPCs / Forge / Vehicles)', 'Square'],
       ['Semi & Critical Parry', 'Triangle'],
-      ['Attack / Shoot / Grapple & ADS Glide', 'R2 (Primary) / Hold L2 (ADS)'],
+      ['Attack / Shoot / Grapple & ADS Glide', 'R2 (Primary) / Hold or Toggle L2 (Flip to L1/R1 available)'],
       ['Cycle Hotbar Slots 1-4', 'L1 / R1'],
       ['Skills Z / X / C & Bloodline V', 'D-Pad Left / Up / Right & D-Pad Down'],
-      ['Stats & Gear / Map & Cross-Play', 'Options / Share']
+      ['Armament [H] / Observation [K] Aura', 'Paddle 1 / Paddle 2 (or remap any button in [O])'],
+      ['Settings & Remapping (17 Actions)', 'Options (Stats) · Share (Map) · [O] -> Controller Tab']
     ],
     xbox: [
-      ['Move / Steer Vehicle', 'Left Stick'],
-      ['Camera Look', 'Right Stick'],
-      ['Toggle Sprint / Quick-Dodge (Q)', 'LS Click / RS Click'],
-      ['Jump / Bullet Jump / Advance Dialogue', 'A Button'],
-      ['Crouch / Close Menus', 'B Button'],
+      ['Move / Steer Vehicle', 'Left Stick (swaps with Southpaw ON)'],
+      ['Camera Look (X/Y + ADS Multiplier)', 'Right Stick (0.08 R / 0.10 L / 0.95 Outer deadzones)'],
+      ['Sprint (Toggle / Hold) & Quick-Dodge', 'LS Click (Sprint) / RS Click (Dodge Roll)'],
+      ['Jump / Bullet Jump / Advance Dialogue', 'A Button (Default)'],
+      ['Crouch (Hold / Toggle) & Close Menus', 'B Button (or B=Roll in Souls-like preset)'],
       ['Interact (NPCs / Forge / Vehicles)', 'X Button'],
       ['Semi & Critical Parry', 'Y Button'],
-      ['Attack / Shoot / Grapple & ADS Glide', 'RT (Primary) / Hold LT (ADS)'],
-      ['Cycle Hotbar Slots 1-4', 'LB / RB'],
+      ['Attack / Shoot / Grapple & ADS Glide', 'RT (Primary) / LT (ADS · configurable threshold)'],
+      ['Cycle Hotbar Slots 1-4', 'LB / RB (swappable with Triggers)'],
       ['Skills Z / X / C & Bloodline V', 'D-Pad Left / Up / Right & D-Pad Down'],
-      ['Stats & Gear / Map & Cross-Play', 'Menu / View Button']
+      ['Armament [H] / Observation [K] Aura', 'Paddle 1 / Paddle 2 (or remap in Settings [O])'],
+      ['Tuning, Aim Assist & Rumble', 'Invert X/Y, Off-Strong Aim Assist, 0-100% Rumble, Switch/PS/Xbox Prompts']
     ],
     mobile: [
       ['Move & Steer', 'Virtual Left Analog Pad'],
@@ -205,6 +207,7 @@
   };
 
   const COMMANDS = [
+    { cmd: '/controller status', cat: 'Controller', desc: 'Inspect or configure layout presets (layout tactical), aim assist, vibration, X/Y invert, or reset.' },
     { cmd: '/compass NE', cat: 'Compass', desc: 'Aligns compass & enables hands-free auto-walk toward any heading (N, NE, E, SE, S, SW, W, NW or degrees).' },
     { cmd: '/compass pause', cat: 'Compass', desc: 'Pauses or resumes compass auto-walk cleanly without losing your target heading.' },
     { cmd: '/compass target waygate', cat: 'Compass', desc: 'Locks compass navigation onto nearest waygate, shrine, hub, or Tinkertown landmark.' },

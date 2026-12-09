@@ -48,6 +48,11 @@ var event_lines: Array[String] = []
 var mobile_overlay: Control
 var _map_refresh_accum: float = 0.0
 var _sync_settings_ui: Callable = Callable()
+# Controller tab state (press-to-bind remapping)
+var _pad_rebind_action: String = ""
+var _pad_rebind_buttons: Dictionary = {}
+var _pad_sync_fns: Array[Callable] = []
+var _pad_status_lbl: Label
 
 # Panels
 var start_panel: PanelContainer
@@ -237,7 +242,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if dialogue_system and dialogue_system.is_playing:
-		if (event is InputEventKey and event.pressed and event.keycode in [KEY_SPACE, KEY_ENTER]) or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A):
+		if (event is InputEventKey and event.pressed and event.keycode in [KEY_SPACE, KEY_ENTER]) or (event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_A or (player != null and event.button_index == int(player.pad_bindings.get("jump", JOY_BUTTON_A))))):
 			dialogue_system.advance_or_skip()
 			get_viewport().set_input_as_handled()
 			return
@@ -1431,6 +1436,10 @@ func _build_settings_panel() -> void:
 	v.add_child(tts_cb)
 	v.add_child(HSeparator.new())
 
+	# 1b. Industry-standard CONTROLLER tab
+	_build_controller_settings(v)
+	v.add_child(HSeparator.new())
+
 	# 2. Minecraft-Style Render Distance, Chunk Loading, Particles & FX
 	var rd_lbl := Label.new()
 	rd_lbl.text = "Render Distance: %.0fm" % (settings_system.render_distance if settings_system else 900.0)
@@ -1614,7 +1623,7 @@ func _build_settings_panel() -> void:
 
 	var kb_pad := Label.new()
 	kb_pad.autowrap_mode = TextServer.AUTOWRAP_WORD
-	kb_pad.text = """=== PS5 DUALSENSE / XBOX / ANY STANDARD CONTROLLER (PLUG & PLAY) ===
+	kb_pad.text = """=== PS5 DUALSENSE / XBOX / SWITCH PRO / ANY STANDARD CONTROLLER — DEFAULT LAYOUT (fully remappable above) ===
 • Left Stick — Move character, steer Ships & Steam-Cars | Press L3 — Toggle Sprint
 • Right Stick — Rotate Camera Look | Press R3 — Perfect Dodge Roll (Q)
 • Cross (PS5) / A (Xbox) — Jump, Bullet Jump (with Circle/B), or Advance Voiced Cutscene & NPC Dialogue
@@ -1630,6 +1639,237 @@ func _build_settings_panel() -> void:
 	scroll.add_child(v)
 	settings_panel.add_child(scroll)
 	add_child(settings_panel)
+
+func _apply_settings_now() -> void:
+	if settings_system:
+		settings_system.apply_all(player, world, optimizer, dialogue_system)
+
+## Labeled slider bound to a getter/setter pair. Returns a sync callable for _sync_settings_ui.
+func _pad_slider(v: VBoxContainer, fmt: String, min_v: float, max_v: float, step: float, getter: Callable, setter: Callable) -> Callable:
+	var lbl := Label.new()
+	var sl := HSlider.new()
+	sl.min_value = min_v
+	sl.max_value = max_v
+	sl.step = step
+	sl.value = float(getter.call())
+	lbl.text = fmt % sl.value
+	sl.value_changed.connect(func(val: float):
+		lbl.text = fmt % val
+		setter.call(val)
+		_apply_settings_now()
+	)
+	v.add_child(lbl)
+	v.add_child(sl)
+	return func():
+		sl.set_value_no_signal(float(getter.call()))
+		lbl.text = fmt % float(getter.call())
+
+func _pad_check(v: Container, text: String, getter: Callable, setter: Callable) -> Callable:
+	var cb := CheckBox.new()
+	cb.text = text
+	cb.button_pressed = bool(getter.call())
+	cb.toggled.connect(func(on: bool):
+		setter.call(on)
+		_apply_settings_now()
+	)
+	v.add_child(cb)
+	return func(): cb.set_pressed_no_signal(bool(getter.call()))
+
+func _pad_option(v: Container, prefix: String, items: Array, getter: Callable, setter: Callable) -> Callable:
+	var opt := OptionButton.new()
+	for it in items:
+		opt.add_item(prefix + String(it))
+	opt.selected = maxi(0, items.find(getter.call()))
+	opt.item_selected.connect(func(idx: int):
+		setter.call(String(items[idx]))
+		_apply_settings_now()
+	)
+	v.add_child(opt)
+	return func(): opt.selected = maxi(0, items.find(getter.call()))
+
+func _pad_button_label(btn: int) -> String:
+	var style := settings_system.get_prompt_style() if settings_system else "Xbox"
+	if settings_system and settings_system.pad_flip_bumpers_triggers:
+		var trig := ControllerConfig.trigger_names(style)
+		if btn == JOY_BUTTON_LEFT_SHOULDER:
+			return trig[0]
+		if btn == JOY_BUTTON_RIGHT_SHOULDER:
+			return trig[1]
+	return ControllerConfig.button_name(btn, style)
+
+func _refresh_pad_rebind_labels() -> void:
+	if settings_system == null:
+		return
+	for action in _pad_rebind_buttons.keys():
+		var b: Button = _pad_rebind_buttons[action]
+		if action == _pad_rebind_action:
+			b.text = "Press a button… (Back = cancel, Backspace = unbind)"
+		else:
+			b.text = _pad_button_label(int(settings_system.pad_bindings.get(action, ControllerConfig.UNBOUND)))
+
+## Controller tab modelled on the menus most modern console/PC games ship (see ControllerConfig).
+func _build_controller_settings(v: VBoxContainer) -> void:
+	var title := Label.new()
+	title.text = "CONTROLLER (Xbox / PlayStation / Switch Pro / Generic — plug & play)"
+	v.add_child(title)
+	if settings_system == null:
+		var na := Label.new()
+		na.text = "Controller settings unavailable (settings system not loaded)."
+		v.add_child(na)
+		return
+	var ss := settings_system
+	_pad_sync_fns.clear()
+
+	# Layout preset + prompts
+	var top := HBoxContainer.new()
+	var presets: Array = []
+	for pr in ControllerConfig.LAYOUT_PRESETS:
+		presets.append(pr)
+	presets.append("Custom")
+	var preset_opt := OptionButton.new()
+	for pr in presets:
+		preset_opt.add_item("Layout: " + String(pr))
+	preset_opt.selected = maxi(0, presets.find(ss.pad_layout_preset))
+	preset_opt.item_selected.connect(func(idx: int):
+		var chosen := String(presets[idx])
+		if chosen == "Custom":
+			return
+		ss.apply_controller_preset(chosen)
+		_apply_settings_now()
+		push_log("Controller layout: %s" % chosen)
+	)
+	top.add_child(preset_opt)
+	_pad_sync_fns.append(func(): preset_opt.selected = maxi(0, presets.find(ss.pad_layout_preset)))
+	_pad_sync_fns.append(_pad_option(top, "Button Prompts: ", Array(ControllerConfig.BUTTON_PROMPTS), func(): return ss.pad_button_prompts, func(val): ss.pad_button_prompts = val))
+	v.add_child(top)
+
+	# Look
+	_pad_sync_fns.append(_pad_slider(v, "Horizontal Look Sensitivity: %.2fx", 0.25, 4.0, 0.05, func(): return ss.pad_look_sens_x, func(val): ss.pad_look_sens_x = val))
+	_pad_sync_fns.append(_pad_slider(v, "Vertical Look Sensitivity: %.2fx", 0.25, 4.0, 0.05, func(): return ss.pad_look_sens_y, func(val): ss.pad_look_sens_y = val))
+	_pad_sync_fns.append(_pad_slider(v, "Aim-Down-Sights (ADS) Sensitivity Multiplier: %.2fx", 0.25, 1.5, 0.05, func(): return ss.pad_ads_sens, func(val): ss.pad_ads_sens = val))
+	var inv_row := HBoxContainer.new()
+	_pad_sync_fns.append(_pad_check(inv_row, "Invert Look X", func(): return ss.pad_invert_x, func(on): ss.pad_invert_x = on))
+	_pad_sync_fns.append(_pad_check(inv_row, "Invert Look Y", func(): return ss.pad_invert_y, func(on): ss.pad_invert_y = on))
+	_pad_sync_fns.append(_pad_check(inv_row, "Southpaw (swap sticks)", func(): return ss.pad_southpaw, func(on): ss.pad_southpaw = on))
+	v.add_child(inv_row)
+	var curve_row := HBoxContainer.new()
+	_pad_sync_fns.append(_pad_option(curve_row, "Response Curve: ", Array(ControllerConfig.RESPONSE_CURVES), func(): return ss.pad_response_curve, func(val): ss.pad_response_curve = val))
+	_pad_sync_fns.append(_pad_option(curve_row, "Aim Assist: ", Array(ControllerConfig.AIM_ASSIST_LEVELS), func(): return ss.pad_aim_assist, func(val): ss.pad_aim_assist = val))
+	v.add_child(curve_row)
+
+	# Deadzones & triggers
+	_pad_sync_fns.append(_pad_slider(v, "Left Stick Deadzone (movement): %.2f", 0.0, 0.4, 0.01, func(): return ss.pad_left_deadzone, func(val): ss.pad_left_deadzone = val))
+	_pad_sync_fns.append(_pad_slider(v, "Right Stick Deadzone (camera): %.2f", 0.0, 0.4, 0.01, func(): return ss.pad_right_deadzone, func(val): ss.pad_right_deadzone = val))
+	_pad_sync_fns.append(_pad_slider(v, "Outer Deadzone (full-tilt point): %.2f", 0.7, 1.0, 0.01, func(): return ss.pad_outer_deadzone, func(val): ss.pad_outer_deadzone = val))
+	_pad_sync_fns.append(_pad_slider(v, "Trigger Activation Threshold: %.2f", 0.05, 0.9, 0.05, func(): return ss.pad_trigger_threshold, func(val): ss.pad_trigger_threshold = val))
+	_pad_sync_fns.append(_pad_check(v, "Flip Bumpers & Triggers (Aim/Attack on LB/RB)", func(): return ss.pad_flip_bumpers_triggers, func(on):
+		ss.pad_flip_bumpers_triggers = on
+		_refresh_pad_rebind_labels()
+	))
+
+	# Toggle vs hold
+	var mode_row := HBoxContainer.new()
+	_pad_sync_fns.append(_pad_option(mode_row, "Sprint: ", Array(ControllerConfig.INPUT_MODES), func(): return ss.pad_sprint_mode, func(val): ss.pad_sprint_mode = val))
+	_pad_sync_fns.append(_pad_option(mode_row, "Crouch: ", Array(ControllerConfig.INPUT_MODES), func(): return ss.pad_crouch_mode, func(val): ss.pad_crouch_mode = val))
+	_pad_sync_fns.append(_pad_option(mode_row, "Aim: ", Array(ControllerConfig.INPUT_MODES), func(): return ss.pad_aim_mode, func(val): ss.pad_aim_mode = val))
+	v.add_child(mode_row)
+
+	# Vibration
+	var vib_row := HBoxContainer.new()
+	_pad_sync_fns.append(_pad_check(vib_row, "Vibration / Rumble", func(): return ss.pad_vibration_enabled, func(on): ss.pad_vibration_enabled = on))
+	var test_vib := Button.new()
+	test_vib.text = "Test Vibration"
+	test_vib.pressed.connect(func():
+		if player:
+			player.pad_rumble(0.6, 0.8, 0.35)
+	)
+	vib_row.add_child(test_vib)
+	v.add_child(vib_row)
+	_pad_sync_fns.append(_pad_slider(v, "Vibration Intensity: %.0f%%", 0.0, 100.0, 5.0, func(): return ss.pad_vibration_strength * 100.0, func(val): ss.pad_vibration_strength = val / 100.0))
+
+	# Per-action remapping
+	var rb_title := Label.new()
+	rb_title.text = "BUTTON MAPPING — select an action, then press the new button (duplicates swap automatically). Options/Start & Share/Back stay reserved for menus."
+	rb_title.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(rb_title)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	_pad_rebind_buttons.clear()
+	for action in ControllerConfig.ACTIONS:
+		var name_lbl := Label.new()
+		name_lbl.text = String(ControllerConfig.ACTION_LABELS.get(action, action))
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(name_lbl)
+		var bind_btn := Button.new()
+		bind_btn.custom_minimum_size = Vector2(220, 0)
+		var act := String(action)
+		bind_btn.pressed.connect(func():
+			_pad_rebind_action = act
+			_refresh_pad_rebind_labels()
+		)
+		grid.add_child(bind_btn)
+		_pad_rebind_buttons[act] = bind_btn
+	v.add_child(grid)
+	var trig_lbl := Label.new()
+	trig_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(trig_lbl)
+	_pad_sync_fns.append(func():
+		var tn := ControllerConfig.trigger_names(ss.get_prompt_style())
+		if ss.pad_flip_bumpers_triggers:
+			trig_lbl.text = "Aim (ADS) = Left Bumper | Attack / Shoot / Grapple = Right Bumper | %s / %s run the bumper actions above." % [tn[0], tn[1]]
+		else:
+			trig_lbl.text = "Aim (ADS) = %s | Attack / Shoot / Grapple = %s | Move = Left Stick | Camera = Right Stick (swapped with Southpaw)." % [tn[0], tn[1]]
+	)
+
+	var reset_row := HBoxContainer.new()
+	var reset_btn := Button.new()
+	reset_btn.text = "Reset Controller to Defaults"
+	reset_btn.pressed.connect(func():
+		ss.reset_controller_defaults()
+		_pad_rebind_action = ""
+		_apply_settings_now()
+		push_log("Controller settings reset to defaults.")
+	)
+	reset_row.add_child(reset_btn)
+	_pad_status_lbl = Label.new()
+	reset_row.add_child(_pad_status_lbl)
+	v.add_child(reset_row)
+
+	var sync_all := func():
+		for f in _pad_sync_fns:
+			f.call()
+		_refresh_pad_rebind_labels()
+		var pads := Input.get_connected_joypads()
+		_pad_status_lbl.text = ("  Connected: %s (%s prompts)" % [Input.get_joy_name(pads[0]), ss.get_prompt_style()]) if not pads.is_empty() else "  No controller detected — plug one in any time."
+	ss.settings_changed.connect(sync_all)
+	sync_all.call()
+
+## Captures the next controller button while a rebind is pending (before gameplay sees it).
+func _input(event: InputEvent) -> void:
+	if _pad_rebind_action == "" or settings_system == null:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			_pad_rebind_action = ""
+		elif event.keycode == KEY_BACKSPACE or event.keycode == KEY_DELETE:
+			settings_system.rebind_pad_action(_pad_rebind_action, ControllerConfig.UNBOUND)
+			_pad_rebind_action = ""
+			_apply_settings_now()
+		_refresh_pad_rebind_labels()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventJoypadButton and event.pressed:
+		var btn := int(event.button_index)
+		if btn == JOY_BUTTON_BACK or btn == JOY_BUTTON_START or btn == JOY_BUTTON_GUIDE:
+			_pad_rebind_action = ""
+		else:
+			var act := _pad_rebind_action
+			settings_system.rebind_pad_action(act, btn)
+			_pad_rebind_action = ""
+			_apply_settings_now()
+			push_log("Bound %s to %s." % [String(ControllerConfig.ACTION_LABELS.get(act, act)), _pad_button_label(btn)])
+		_refresh_pad_rebind_labels()
+		get_viewport().set_input_as_handled()
 
 func _build_command_console() -> void:
 	command_panel = PanelContainer.new()

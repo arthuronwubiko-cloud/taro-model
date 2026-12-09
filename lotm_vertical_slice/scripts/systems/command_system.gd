@@ -120,6 +120,8 @@ func execute_command(raw_input: String) -> String:
 			return _cmd_fx(args)
 		"power":
 			return _cmd_power(args)
+		"controller", "pad":
+			return _cmd_controller(args)
 		"preset":
 			return _cmd_preset(args)
 		"favorability", "favor":
@@ -159,7 +161,7 @@ func _cmd_help(args: PackedStringArray) -> String:
 		2:
 			return "[Commands Page 2/3 — World, Compass & Mobs]\n/compass <N|NE|E|SE|S|SW|W|NW|deg|move|walk|target|pause|resume|stop|status>\n/pause | /resume | /tp <x> <y> <z> | /tpbiome <biome|list> | /tphub | /biome\n/summon <species|list> [lvl] | /killall | /time <dawn|day|dusk|night|0-23>"
 		3:
-			return "[Commands Page 3/3 — Graphics, Story & System]\n/render <150-1200> | /chunks <1-4> | /fov <60-110> | /sensitivity <0.1-3.0>\n/particles <all|decreased|minimal|off> | /fx <high|balanced|low_spark|off> | /power <high|balanced|low>\n/preset <low_power|low_spark|balanced|effect|ultra> | /favorability | /banner | /cutscene | /mission | /save [manual|auto] | /load [manual|auto]"
+			return "[Commands Page 3/3 — Graphics, Story & System]\n/render <150-1200> | /chunks <1-4> | /fov <60-110> | /sensitivity <0.1-3.0>\n/particles <all|decreased|minimal|off> | /fx <high|balanced|low_spark|off> | /power <high|balanced|low>\n/preset <low_power|low_spark|balanced|effect|ultra> | /controller <status|reset|layout|vibration|aimassist|invert>\n/favorability | /banner | /cutscene | /mission | /save [manual|auto] | /load [manual|auto]"
 		_:
 			return "[Commands Page 1/3 — Creative, Player & Gear]\n/gamemode <creative|survival> (/gmc, /gms) | /fly | /god | /heal | /speed <0.5-5>\n/pathway <name|random|list> | /sequence <0-9> | /race <name|reroll|list>\n/give <gold|gems|xp|weapon|hook|banner|bundle> [amt] | Type /help 2 or /help 3"
 
@@ -720,6 +722,53 @@ func _cmd_power(args: PackedStringArray) -> String:
 		_: return "Options: high, balanced, low"
 	settings_system.apply_all(player, world, optimizer, dialogue_system)
 	return "Power mode set to [%s]." % settings_system.power_mode
+
+func _cmd_controller(args: PackedStringArray) -> String:
+	if settings_system == null:
+		return "Settings system unavailable."
+	var ss := settings_system
+	var sub := args[0].to_lower() if args.size() > 0 else "status"
+	var val := args[1] if args.size() > 1 else ""
+	var msg := ""
+	match sub:
+		"reset":
+			ss.reset_controller_defaults()
+			msg = "Controller settings reset to defaults."
+		"layout", "preset":
+			var want := ""
+			for pr in ControllerConfig.LAYOUT_PRESETS:
+				if pr.to_lower().replace(" ", "").replace("-", "") == val.to_lower().replace("_", "").replace("-", ""):
+					want = pr
+			if want == "":
+				return "Usage: /controller layout <%s>" % "|".join(PackedStringArray(ControllerConfig.LAYOUT_PRESETS))
+			ss.apply_controller_preset(want)
+			msg = "Controller layout set to %s." % want
+		"vibration", "rumble":
+			if val.is_valid_float():
+				ss.pad_vibration_strength = clampf(val.to_float() / 100.0, 0.0, 1.0)
+				ss.pad_vibration_enabled = ss.pad_vibration_strength > 0.0
+			else:
+				ss.pad_vibration_enabled = val.to_lower() in ["on", "true", "1"]
+			msg = "Vibration %s (%.0f%%)." % ["ON" if ss.pad_vibration_enabled else "OFF", ss.pad_vibration_strength * 100.0]
+		"aimassist", "aa":
+			var lvl := val.capitalize()
+			if not ControllerConfig.AIM_ASSIST_LEVELS.has(lvl):
+				return "Usage: /controller aimassist <off|low|standard|strong>"
+			ss.pad_aim_assist = lvl
+			msg = "Aim Assist: %s." % lvl
+		"invert":
+			match val.to_lower():
+				"x":
+					ss.pad_invert_x = not ss.pad_invert_x
+				"y":
+					ss.pad_invert_y = not ss.pad_invert_y
+				_:
+					return "Usage: /controller invert <x|y>"
+			msg = "Invert X: %s | Invert Y: %s." % [ss.pad_invert_x, ss.pad_invert_y]
+		_:
+			return "Controller: layout %s | look %.2f/%.2f | ADS %.2f | deadzones L %.2f R %.2f | curve %s | aim assist %s | vibration %s %.0f%% | prompts %s" % [ss.pad_layout_preset, ss.pad_look_sens_x, ss.pad_look_sens_y, ss.pad_ads_sens, ss.pad_left_deadzone, ss.pad_right_deadzone, ss.pad_response_curve, ss.pad_aim_assist, "on" if ss.pad_vibration_enabled else "off", ss.pad_vibration_strength * 100.0, ss.get_prompt_style()]
+	ss.apply_all(player, world, optimizer, dialogue_system)
+	return msg
 
 func _cmd_preset(args: PackedStringArray) -> String:
 	if settings_system == null or args.is_empty():

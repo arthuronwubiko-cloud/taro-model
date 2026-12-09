@@ -26,186 +26,186 @@ const SPECIES_CATALOG := {
 	"Mossback_Strider": {
 		"class": "Beast", "tier": "Weak", "biome": "Emerald Whisperwoods", "temperament": "Passive", "archetype": "quadruped",
 		"mechanic": "SHELL_FORTIFY", "special_drop": "Mossback Carapace",
-		"base_hp": 70.0, "shield": 0.0, "dmg": 7.0, "speed": 4.4, "scale": 0.95,
+		"base_hp": 70.0, "shield": 0.0, "dmg": 6.0, "speed": 4.4, "scale": 0.95,
 		"primary": Color(0.32, 0.56, 0.34), "accent": Color(0.58, 0.72, 0.38), "eye": Color(0.95, 0.85, 0.35)
 	},
 	"Glimmer_Stag": {
 		"class": "Spirit", "tier": "Weak", "biome": "Emerald Whisperwoods", "temperament": "Passive", "archetype": "quadruped",
 		"mechanic": "SPIRIT_DASH", "special_drop": "Luminous Antler",
-		"base_hp": 80.0, "shield": 0.0, "dmg": 8.0, "speed": 6.6, "scale": 1.05,
+		"base_hp": 80.0, "shield": 0.0, "dmg": 7.0, "speed": 6.6, "scale": 1.05,
 		"primary": Color(0.62, 0.54, 0.42), "accent": Color(0.45, 0.95, 0.85), "eye": Color(0.50, 1.0, 0.92)
 	},
 	"Thorn_Raptor": {
 		"class": "Beast", "tier": "Small", "biome": "Emerald Whisperwoods", "temperament": "Aggressive", "archetype": "raptor",
 		"mechanic": "PACK_HOWL", "special_drop": "Raptor Talon",
-		"base_hp": 105.0, "shield": 0.0, "dmg": 13.0, "speed": 6.4, "scale": 1.0,
+		"base_hp": 105.0, "shield": 0.0, "dmg": 11.0, "speed": 6.4, "scale": 1.0,
 		"primary": Color(0.18, 0.42, 0.36), "accent": Color(0.84, 0.32, 0.20), "eye": Color(1.0, 0.78, 0.15)
 	},
 	"Canopy_Stalker": {
 		"class": "Beast", "tier": "Medium", "biome": "Emerald Whisperwoods", "temperament": "Aggressive", "archetype": "raptor",
 		"mechanic": "SHADOW_BLINK", "special_drop": "Stalker Prowl Claw",
-		"base_hp": 155.0, "shield": 45.0, "dmg": 17.0, "speed": 6.8, "scale": 1.18,
+		"base_hp": 155.0, "shield": 45.0, "dmg": 14.0, "speed": 6.8, "scale": 1.18,
 		"primary": Color(0.12, 0.28, 0.18), "accent": Color(0.42, 0.86, 0.30), "eye": Color(0.82, 1.0, 0.22)
 	},
 	"Emerald_Mantis": {
 		"class": "Insect", "tier": "Medium", "biome": "Emerald Whisperwoods", "temperament": "Aggressive", "archetype": "arachnid",
 		"mechanic": "RAZOR_SLASH", "special_drop": "Emerald Scythe-Limb",
-		"base_hp": 145.0, "shield": 40.0, "dmg": 19.0, "speed": 6.5, "scale": 1.12,
+		"base_hp": 145.0, "shield": 40.0, "dmg": 16.0, "speed": 6.5, "scale": 1.12,
 		"primary": Color(0.16, 0.62, 0.26), "accent": Color(0.76, 0.96, 0.32), "eye": Color(1.0, 0.92, 0.18)
 	},
 	"Forest_Wyrm": {
 		"class": "Dragon", "tier": "Hard", "biome": "Emerald Whisperwoods", "temperament": "Aggressive", "archetype": "wyvern",
 		"mechanic": "POISON_SPORE", "special_drop": "Verdant Dragon Heart",
-		"base_hp": 260.0, "shield": 100.0, "dmg": 25.0, "speed": 6.0, "scale": 1.42,
+		"base_hp": 260.0, "shield": 100.0, "dmg": 21.0, "speed": 6.0, "scale": 1.42,
 		"primary": Color(0.14, 0.44, 0.24), "accent": Color(0.42, 0.92, 0.45), "eye": Color(0.95, 0.95, 0.25)
 	},
 	# === SUNSCORCH DESERT (5) ===
 	"Dune_Carapace": {
 		"class": "Insect", "tier": "Medium", "biome": "Sunscorch Desert", "temperament": "Neutral", "archetype": "quadruped",
 		"mechanic": "SHELL_FORTIFY", "special_drop": "Sun-Tempered Shell",
-		"base_hp": 185.0, "shield": 65.0, "dmg": 18.0, "speed": 4.8, "scale": 1.22,
+		"base_hp": 185.0, "shield": 65.0, "dmg": 15.0, "speed": 4.8, "scale": 1.22,
 		"primary": Color(0.76, 0.52, 0.28), "accent": Color(0.45, 0.28, 0.14), "eye": Color(1.0, 0.55, 0.18)
 	},
 	"Sunscale_Scorpion": {
 		"class": "Insect", "tier": "Medium", "biome": "Sunscorch Desert", "temperament": "Aggressive", "archetype": "arachnid",
 		"mechanic": "VENOM_SPIT", "special_drop": "Solar Stinger Barb",
-		"base_hp": 160.0, "shield": 55.0, "dmg": 20.0, "speed": 5.8, "scale": 1.15,
+		"base_hp": 160.0, "shield": 55.0, "dmg": 17.0, "speed": 5.8, "scale": 1.15,
 		"primary": Color(0.68, 0.26, 0.14), "accent": Color(0.95, 0.74, 0.20), "eye": Color(1.0, 0.88, 0.20)
 	},
 	"Sandstorm_Scarab": {
 		"class": "Insect", "tier": "Small", "biome": "Sunscorch Desert", "temperament": "Neutral", "archetype": "arachnid",
 		"mechanic": "SAND_BURST", "special_drop": "Gilded Scarab Wing",
-		"base_hp": 125.0, "shield": 45.0, "dmg": 15.0, "speed": 5.6, "scale": 1.0,
+		"base_hp": 125.0, "shield": 45.0, "dmg": 12.0, "speed": 5.6, "scale": 1.0,
 		"primary": Color(0.84, 0.68, 0.22), "accent": Color(0.32, 0.24, 0.14), "eye": Color(0.28, 0.92, 1.0)
 	},
 	"Mirage_Serpent": {
 		"class": "Reptile", "tier": "Hard", "biome": "Sunscorch Desert", "temperament": "Aggressive", "archetype": "serpent",
 		"mechanic": "SHADOW_BLINK", "special_drop": "Mirage Glass Fang",
-		"base_hp": 240.0, "shield": 90.0, "dmg": 24.0, "speed": 6.2, "scale": 1.35,
+		"base_hp": 240.0, "shield": 90.0, "dmg": 20.0, "speed": 6.2, "scale": 1.35,
 		"primary": Color(0.84, 0.66, 0.34), "accent": Color(0.92, 0.38, 0.16), "eye": Color(1.0, 0.42, 0.15)
 	},
 	"Solar_Basilisk": {
 		"class": "Reptile", "tier": "Hard", "biome": "Sunscorch Desert", "temperament": "Aggressive", "archetype": "serpent",
 		"mechanic": "FIRE_BREATH", "special_drop": "Basilisk Sun-Eye",
-		"base_hp": 270.0, "shield": 105.0, "dmg": 26.0, "speed": 5.8, "scale": 1.44,
+		"base_hp": 270.0, "shield": 105.0, "dmg": 22.0, "speed": 5.8, "scale": 1.44,
 		"primary": Color(0.74, 0.34, 0.14), "accent": Color(1.0, 0.82, 0.24), "eye": Color(1.0, 0.96, 0.40)
 	},
 	# === FROSTPEAK TUNDRA (5) ===
 	"Frost_Direwolf": {
 		"class": "Beast", "tier": "Medium", "biome": "Frostpeak Tundra", "temperament": "Aggressive", "archetype": "quadruped",
 		"mechanic": "PACK_HOWL", "special_drop": "Frostwolf Pelt",
-		"base_hp": 165.0, "shield": 55.0, "dmg": 20.0, "speed": 6.2, "scale": 1.15,
+		"base_hp": 165.0, "shield": 55.0, "dmg": 17.0, "speed": 6.2, "scale": 1.15,
 		"primary": Color(0.78, 0.86, 0.94), "accent": Color(0.32, 0.56, 0.78), "eye": Color(0.35, 0.92, 1.0)
 	},
 	"Glacial_Mammoth": {
 		"class": "Beast", "tier": "Hard", "biome": "Frostpeak Tundra", "temperament": "Neutral", "archetype": "titan",
 		"mechanic": "CHARGE_RUSH", "special_drop": "Ivory Glacier Tusk",
-		"base_hp": 340.0, "shield": 125.0, "dmg": 26.0, "speed": 4.2, "scale": 1.65,
+		"base_hp": 340.0, "shield": 125.0, "dmg": 22.0, "speed": 4.2, "scale": 1.65,
 		"primary": Color(0.46, 0.38, 0.34), "accent": Color(0.88, 0.94, 0.98), "eye": Color(0.55, 0.90, 1.0)
 	},
 	"Rime_Drake": {
 		"class": "Dragon", "tier": "Hard", "biome": "Frostpeak Tundra", "temperament": "Aggressive", "archetype": "wyvern",
 		"mechanic": "FROST_BREATH", "special_drop": "Rime Crystal Scale",
-		"base_hp": 275.0, "shield": 110.0, "dmg": 27.0, "speed": 6.3, "scale": 1.42,
+		"base_hp": 275.0, "shield": 110.0, "dmg": 22.0, "speed": 6.3, "scale": 1.42,
 		"primary": Color(0.55, 0.76, 0.92), "accent": Color(0.86, 0.96, 1.0), "eye": Color(0.30, 0.95, 1.0)
 	},
 	"Cryo_Wraith": {
 		"class": "Spirit", "tier": "Medium", "biome": "Frostpeak Tundra", "temperament": "Aggressive", "archetype": "oni",
 		"mechanic": "SHADOW_BLINK", "special_drop": "Frozen Soul Lantern",
-		"base_hp": 175.0, "shield": 75.0, "dmg": 22.0, "speed": 6.1, "scale": 1.18,
+		"base_hp": 175.0, "shield": 75.0, "dmg": 18.0, "speed": 6.1, "scale": 1.18,
 		"primary": Color(0.38, 0.72, 0.96), "accent": Color(0.85, 0.96, 1.0), "eye": Color(0.95, 1.0, 1.0)
 	},
 	"Permafrost_Beetle": {
 		"class": "Insect", "tier": "Small", "biome": "Frostpeak Tundra", "temperament": "Neutral", "archetype": "arachnid",
 		"mechanic": "SHELL_FORTIFY", "special_drop": "Permafrost Mandible",
-		"base_hp": 135.0, "shield": 60.0, "dmg": 14.0, "speed": 4.6, "scale": 1.05,
+		"base_hp": 135.0, "shield": 60.0, "dmg": 12.0, "speed": 4.6, "scale": 1.05,
 		"primary": Color(0.36, 0.56, 0.74), "accent": Color(0.76, 0.92, 1.0), "eye": Color(0.45, 0.96, 1.0)
 	},
 	# === TINKERTOWN & METROPOLIS (5) ===
 	"Alley_Gargoyle": {
 		"class": "Construct", "tier": "Small", "biome": "Ironspire Metropolis", "temperament": "Aggressive", "archetype": "wyvern",
 		"mechanic": "SONIC_SCREECH", "special_drop": "Obsidian Gargoyle Wing",
-		"base_hp": 120.0, "shield": 35.0, "dmg": 15.0, "speed": 6.0, "scale": 0.98,
+		"base_hp": 120.0, "shield": 35.0, "dmg": 12.0, "speed": 6.0, "scale": 0.98,
 		"primary": Color(0.32, 0.34, 0.38), "accent": Color(0.55, 0.22, 0.68), "eye": Color(0.95, 0.28, 0.82)
 	},
 	"Clockwork_Stalker": {
 		"class": "Construct", "tier": "Medium", "biome": "Tinkertown Clockwork District", "temperament": "Neutral", "archetype": "golem",
 		"mechanic": "STEAM_VENT", "special_drop": "Mainspring Coil",
-		"base_hp": 210.0, "shield": 85.0, "dmg": 21.0, "speed": 5.0, "scale": 1.25,
+		"base_hp": 210.0, "shield": 85.0, "dmg": 18.0, "speed": 5.0, "scale": 1.25,
 		"primary": Color(0.62, 0.46, 0.22), "accent": Color(0.28, 0.32, 0.36), "eye": Color(1.0, 0.65, 0.15)
 	},
 	"Steam_Sentinel": {
 		"class": "Construct", "tier": "Hard", "biome": "Tinkertown Clockwork District", "temperament": "Neutral", "archetype": "titan",
 		"mechanic": "STEAM_VENT", "special_drop": "Tinkertown Piston Core",
-		"base_hp": 310.0, "shield": 140.0, "dmg": 25.0, "speed": 4.3, "scale": 1.55,
+		"base_hp": 310.0, "shield": 140.0, "dmg": 21.0, "speed": 4.3, "scale": 1.55,
 		"primary": Color(0.48, 0.36, 0.20), "accent": Color(0.88, 0.68, 0.24), "eye": Color(0.38, 0.92, 1.0)
 	},
 	"Oni_Hanpon": {
 		"class": "Oni / Yokai", "tier": "Hard", "biome": "Tinkertown Clockwork District", "temperament": "Aggressive", "archetype": "oni",
 		"mechanic": "ONI_RAGE", "special_drop": "Hanpon War Mask",
-		"base_hp": 295.0, "shield": 115.0, "dmg": 29.0, "speed": 5.8, "scale": 1.48,
+		"base_hp": 295.0, "shield": 115.0, "dmg": 24.0, "speed": 5.8, "scale": 1.48,
 		"primary": Color(0.72, 0.16, 0.18), "accent": Color(0.94, 0.78, 0.26), "eye": Color(1.0, 0.88, 0.20)
 	},
 	"Oni_Tennen_Suit": {
 		"class": "Oni / Yokai", "tier": "Hard", "biome": "Tinkertown Clockwork District", "temperament": "Neutral", "archetype": "oni",
 		"mechanic": "SHADOW_BLINK", "special_drop": "Tennen Spirit Armor Core",
-		"base_hp": 325.0, "shield": 145.0, "dmg": 28.0, "speed": 5.6, "scale": 1.52,
+		"base_hp": 325.0, "shield": 145.0, "dmg": 23.0, "speed": 5.6, "scale": 1.52,
 		"primary": Color(0.18, 0.16, 0.32), "accent": Color(0.48, 0.84, 1.0), "eye": Color(0.55, 0.96, 1.0)
 	},
 	# === OBSIDIAN ASHLANDS (5) ===
 	"Ash_Wyvern": {
 		"class": "Dragon", "tier": "Hard", "biome": "Obsidian Ashlands", "temperament": "Aggressive", "archetype": "wyvern",
 		"mechanic": "FIRE_BREATH", "special_drop": "Ash Wyvern Crest",
-		"base_hp": 290.0, "shield": 120.0, "dmg": 28.0, "speed": 6.1, "scale": 1.45,
+		"base_hp": 290.0, "shield": 120.0, "dmg": 23.0, "speed": 6.1, "scale": 1.45,
 		"primary": Color(0.24, 0.18, 0.22), "accent": Color(0.95, 0.34, 0.14), "eye": Color(1.0, 0.38, 0.12)
 	},
 	"Magma_Golem": {
 		"class": "Construct", "tier": "Hard", "biome": "Obsidian Ashlands", "temperament": "Neutral", "archetype": "titan",
 		"mechanic": "FIRE_BREATH", "special_drop": "Molten Basalt Heart",
-		"base_hp": 360.0, "shield": 150.0, "dmg": 30.0, "speed": 4.0, "scale": 1.68,
+		"base_hp": 360.0, "shield": 150.0, "dmg": 25.0, "speed": 4.0, "scale": 1.68,
 		"primary": Color(0.16, 0.14, 0.16), "accent": Color(1.0, 0.36, 0.08), "eye": Color(1.0, 0.45, 0.10)
 	},
 	"Cinder_Moth": {
 		"class": "Insect", "tier": "Medium", "biome": "Obsidian Ashlands", "temperament": "Aggressive", "archetype": "wyvern",
 		"mechanic": "POISON_SPORE", "special_drop": "Cinder Silk Powder",
-		"base_hp": 165.0, "shield": 50.0, "dmg": 19.0, "speed": 6.4, "scale": 1.12,
+		"base_hp": 165.0, "shield": 50.0, "dmg": 16.0, "speed": 6.4, "scale": 1.12,
 		"primary": Color(0.48, 0.16, 0.14), "accent": Color(1.0, 0.58, 0.18), "eye": Color(1.0, 0.85, 0.25)
 	},
 	"Obsidian_Oni": {
 		"class": "Oni / Yokai", "tier": "Hard", "biome": "Obsidian Ashlands", "temperament": "Aggressive", "archetype": "oni",
 		"mechanic": "ONI_RAGE", "special_drop": "Obsidian Kanabo Shard",
-		"base_hp": 335.0, "shield": 130.0, "dmg": 31.0, "speed": 5.7, "scale": 1.56,
+		"base_hp": 335.0, "shield": 130.0, "dmg": 26.0, "speed": 5.7, "scale": 1.56,
 		"primary": Color(0.14, 0.12, 0.18), "accent": Color(0.96, 0.24, 0.20), "eye": Color(1.0, 0.22, 0.16)
 	},
 	"Alpha_Taros_Rex": {
 		"class": "Dragon", "tier": "Boss", "biome": "Obsidian Ashlands", "temperament": "Alpha", "archetype": "alpha_rex",
 		"mechanic": "ALPHA_SLAM", "special_drop": "Alpha Taros Crown-Tooth",
-		"base_hp": 600.0, "shield": 230.0, "dmg": 40.0, "speed": 6.0, "scale": 1.95,
+		"base_hp": 600.0, "shield": 230.0, "dmg": 33.0, "speed": 6.0, "scale": 1.95,
 		"primary": Color(0.58, 0.12, 0.14), "accent": Color(0.96, 0.72, 0.22), "eye": Color(1.0, 0.18, 0.12)
 	},
 	# === AZURE COAST & SEA (4) ===
 	"Tide_Snapper": {
 		"class": "Aquatic", "tier": "Small", "biome": "Azure Coast & Sea", "temperament": "Neutral", "archetype": "quadruped",
 		"mechanic": "SHELL_FORTIFY", "special_drop": "Tidal Shell Plate",
-		"base_hp": 130.0, "shield": 50.0, "dmg": 14.0, "speed": 4.6, "scale": 1.12,
+		"base_hp": 130.0, "shield": 50.0, "dmg": 12.0, "speed": 4.6, "scale": 1.12,
 		"primary": Color(0.18, 0.46, 0.52), "accent": Color(0.76, 0.68, 0.42), "eye": Color(0.95, 0.85, 0.28)
 	},
 	"Sea_Serpent": {
 		"class": "Aquatic", "tier": "Hard", "biome": "Azure Coast & Sea", "temperament": "Aggressive", "archetype": "serpent",
 		"mechanic": "TIDE_PULL", "special_drop": "Abyssal Serpent Fang",
-		"base_hp": 295.0, "shield": 110.0, "dmg": 27.0, "speed": 6.5, "scale": 1.55,
+		"base_hp": 295.0, "shield": 110.0, "dmg": 22.0, "speed": 6.5, "scale": 1.55,
 		"primary": Color(0.08, 0.42, 0.56), "accent": Color(0.32, 0.94, 0.84), "eye": Color(0.50, 1.0, 0.96)
 	},
 	"Reef_Leviathan": {
 		"class": "Aquatic", "tier": "Hard", "biome": "Azure Coast & Sea", "temperament": "Aggressive", "archetype": "serpent",
 		"mechanic": "TIDE_PULL", "special_drop": "Leviathan Coral Fin",
-		"base_hp": 325.0, "shield": 120.0, "dmg": 29.0, "speed": 6.3, "scale": 1.62,
+		"base_hp": 325.0, "shield": 120.0, "dmg": 24.0, "speed": 6.3, "scale": 1.62,
 		"primary": Color(0.06, 0.30, 0.46), "accent": Color(0.92, 0.42, 0.58), "eye": Color(0.32, 1.0, 0.92)
 	},
 	"Abyssal_Kraken": {
 		"class": "Aquatic", "tier": "Boss", "biome": "Azure Coast & Sea", "temperament": "Alpha", "archetype": "titan",
 		"mechanic": "TIDE_PULL", "special_drop": "Kraken Ink-Heart",
-		"base_hp": 540.0, "shield": 200.0, "dmg": 36.0, "speed": 5.4, "scale": 1.88,
+		"base_hp": 540.0, "shield": 200.0, "dmg": 30.0, "speed": 5.4, "scale": 1.88,
 		"primary": Color(0.14, 0.10, 0.30), "accent": Color(0.28, 0.84, 0.96), "eye": Color(0.98, 0.28, 0.56)
 	}
 }
@@ -300,7 +300,7 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	shield_hp = max_shield
 	max_torpor = max_hp * 0.72
 	torpor = 0.0
-	attack_damage = float(cfg["dmg"]) * (1.0 + float(wild_level - 1) * 0.008)
+	attack_damage = float(cfg["dmg"]) * (1.0 + float(wild_level - 1) * 0.0065)
 	move_speed = float(cfg["speed"])
 	base_attack_damage = attack_damage
 	base_move_speed = move_speed

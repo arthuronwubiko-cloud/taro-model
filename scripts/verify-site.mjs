@@ -177,6 +177,13 @@ async function main() {
     }
   }
 
+  for (const dlPage of ['site/index.html', 'site/install.html']) {
+    const dlHtml = await readText(dlPage);
+    assert(dlHtml.includes('LegendsOfTheTaros-Windows-x64.exe'), `${dlPage} missing standalone Windows .exe download link`);
+    assert(dlHtml.includes('LegendsOfTheTaros-macOS-Universal.dmg'), `${dlPage} missing standalone macOS .dmg download link`);
+    assert(dlHtml.includes('LegendsOfTheTaros-Linux-x86_64.tar.gz'), `${dlPage} missing standalone Linux .tar.gz download link`);
+  }
+
   for (const jf of ['site/scripts/game-data.js', 'site/scripts/motion.js', 'site/scripts/app.js']) {
     const js = await readText(jf);
     assert(!/\.innerHTML\s*=/.test(js), `${jf} assigns innerHTML (must use safe DOM methods)`);

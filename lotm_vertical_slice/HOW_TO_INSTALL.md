@@ -1,9 +1,21 @@
 # How to Install — Legends of the Taros: The Day Has Come
 
-> **Standalone Installation Guide** for **Windows 10/11**, **macOS (Apple Silicon & Intel)**, **Top 10 Gaming Linux Distros**, **Mobile Exports (Android / iOS)**, and **Cross-Play Dedicated Hosting**.
+> **Standalone Installation Guide** for **Windows 10/11 (`.exe` / `.zip`)**, **macOS Apple Silicon & Intel Universal (`.dmg`)**, **Top 10 Gaming Linux Distros (`.tar.gz`)**, **Controllers**, and **Mobile Cross-Play**.
 >
-> Looking for gameplay controls, quests, skill trees, and combat mechanics? See [HOW_TO_PLAY.md](HOW_TO_PLAY.md).
+> **No Godot installation required:** Each standalone download bundles the compiled runtime and packed game data directly inside the application executable—download, extract/open, and play.
+>
+> Looking for gameplay controls, the 100-HP baseline, quests, and combat mechanics? See [HOW_TO_PLAY.md](HOW_TO_PLAY.md).
 > Looking for slash commands and compass automation? See [WIKI_COMMANDS.md](lotm_vertical_slice/WIKI_COMMANDS.md).
+
+---
+
+## Direct Standalone Downloads (Zero Dependencies)
+
+| Platform | Package | Link | Notes |
+| :--- | :--- | :--- | :--- |
+| **Windows 10/11 (64-bit)** | Self-contained `.exe` (or `.zip`) | [`LegendsOfTheTaros-Windows-x64.exe`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.exe) · [`Portable .zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.zip) | Single executable with embedded runtime; no installer or Godot needed. |
+| **macOS 10.13+ (Apple Silicon & Intel)** | Universal 2 `.dmg` | [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg) | Native `arm64` (M1–M4) + `x86_64` (Intel) Metal bundle. |
+| **Linux (`x86_64`)** | Standalone binary archive | [`LegendsOfTheTaros-Linux-x86_64.tar.gz`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Linux-x86_64.tar.gz) | Works across SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS & Arch. |
 
 ---
 
@@ -11,7 +23,7 @@
 
 | Component | Minimum (Laptop Low-Power / 30 FPS) | Recommended (60+ FPS · Effect Mode) |
 | :--- | :--- | :--- |
-| **OS** | Windows 10 (64-bit), macOS 12+, or Linux (2022+ kernel) | Windows 11, macOS 14+, or any Top 10 Gaming Linux Distro |
+| **OS** | Windows 10 (64-bit), macOS 10.13+, or Linux (2022+ kernel) | Windows 11, macOS 14+, or any Top 10 Gaming Linux Distro |
 | **CPU** | Intel i3-6100U / Ryzen 3 / Apple M1 | Intel i5-11400H / Ryzen 5 5600 / Apple M1 Pro+ |
 | **RAM** | **4 GB** (`HardwareScaler` + 5×5 / 3×3 chunk ring buffer auto-tunes) | **8 GB+** (supports 7×7 or 9×9 Ultra chunk loading) |
 | **GPU / Graphics** | Intel HD 520 / UHD 620 / Iris Plus (Vulkan / Metal) | Dedicated Vulkan 1.2+ or Apple Metal 3 GPU |
@@ -22,64 +34,65 @@
 
 ## 2. Installing on macOS (Apple Silicon M1/M2/M3/M4 & Intel Macs)
 
-*Legends of the Taros* builds as a signed/ad-hoc **Universal binary (`.app` / `.dmg`)** covering both `arm64` (Apple Silicon) and `x86_64` (Intel Iris Plus / Vega) with Metal backend support.
+*Legends of the Taros* builds as a self-contained **Universal 2 `.dmg`** covering both `arm64` (Apple Silicon) and `x86_64` (Intel) with Metal backend support and no external Godot installation required.
 
-### Option A — Play a Pre-Built macOS Release (`.dmg` / `.zip`)
-1. Download `Legends_of_the_Taros_macOS_Universal.dmg` from the repository Releases page.
+### Option A — Play the Standalone macOS Release (`.dmg`)
+1. Download [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg).
 2. Double-click the `.dmg` and drag **Legends of the Taros.app** into **Applications**.
-3. If macOS Gatekeeper warns on an ad-hoc build:
+3. Because this indie release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, on first launch **right-click the app -> Open -> Open**, or clear quarantine from Terminal:
    ```bash
    xattr -cr "/Applications/Legends of the Taros.app"
    ```
-   Or right-click the app in Finder and click **Open -> Open**.
 4. Built-in Voice Synthesis (`NSSpeechSynthesizer` / `AVSpeechSynthesizer`) works out of the box—no extra TTS packages required.
 
-### Option B — Run from Source on macOS (Godot 4.3+)
+### Option B — Optional: Run or Export from Source on macOS (Contributors)
 ```bash
-# 1. Install Godot 4.3+ and Git via Homebrew
 brew install git
 brew install --cask godot
-
-# 2. Clone the repository and open the vertical slice
 git clone https://github.com/arthuronwubiko-cloud/taro-model.git
 cd taro-model
 godot --path lotm_vertical_slice
 ```
-*To export a local macOS Universal binary:* `godot --headless --path lotm_vertical_slice --export-release "macOS (Universal Apple Silicon + Intel)" builds/macOS/Legends_of_the_Taros.dmg`
+*Export a Universal binary locally:* `godot --headless --path lotm_vertical_slice --export-release "macOS" ../LegendsOfTheTaros-macOS-Universal.zip`
 
 ---
 
 ## 3. Installing on Windows (Windows 10 & Windows 11 64-bit)
 
-### Option A — Play a Pre-Built Windows Release (`.zip`)
-1. Download `Legends_of_the_Taros_Windows_x64.zip`.
-2. Right-click the archive -> **Extract All...** into a folder such as `C:\Games\LegendsOfTheTaros\`.
-3. Double-click **`Legends_of_the_Taros.exe`**.
-4. If Windows SmartScreen appears on an unsigned build, click **More info -> Run anyway**.
-5. **Drivers:** Keep DirectX/Vulkan drivers updated (Intel Arc/Iris, NVIDIA GeForce, or AMD Adrenalin). Built-in Windows SAPI voices handle all 16+ NPC TTS cutscenes automatically.
+### Option A — Play the Standalone Windows Release (`.exe` or `.zip`)
+1. Download [`LegendsOfTheTaros-Windows-x64.exe`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.exe) directly—or download [`LegendsOfTheTaros-Windows-x64.zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.zip) and extract it to a folder such as `C:\Games\LegendsOfTheTaros\`.
+2. Double-click **`LegendsOfTheTaros.exe`**—the engine runtime and packed game assets are already embedded inside the `.exe`, so no Godot installation is needed.
+3. If Windows SmartScreen appears on an unsigned indie executable, click **More info -> Run anyway**.
+4. **Drivers:** Keep DirectX/Vulkan drivers updated (Intel Arc/Iris, NVIDIA GeForce, or AMD Adrenalin). Built-in Windows SAPI voices handle all 16+ NPC TTS cutscenes automatically.
 
-### Option B — Run from Source on Windows (PowerShell / Winget)
+### Option B — Optional: Run or Export from Source on Windows (PowerShell / Winget)
 ```powershell
-# 1. Install Godot Engine 4.3+ and Git
 winget install --id Git.Git -e
 winget install --id GodotEngine.GodotEngine -e
-
-# 2. Clone and launch the game
 git clone https://github.com/arthuronwubiko-cloud/taro-model.git
 cd taro-model
 godot --path lotm_vertical_slice
 ```
+*Export a single `.exe` locally:* `godot --headless --path lotm_vertical_slice --export-release "Windows Desktop" ../LegendsOfTheTaros-Windows-x64.exe`
 *If on an Intel UHD laptop on battery:* Open Settings `[O]` inside the game and click **Apply Low Power Mode**, or run `/preset low_power` in the Command Console (`/`).
 
 ---
 
 ## 4. Installing on Linux — Top 10 Popular Gaming Distros
 
-All Top 10 gaming Linux distributions run *Legends of the Taros* natively via **Vulkan** (or `--rendering-driver opengl3` for older integrated GPUs) with plug-and-play PS5/Xbox controller `udev` rules.
+All Top 10 gaming Linux distributions run *Legends of the Taros* natively via **Vulkan** (or `--rendering-driver opengl3` for older integrated GPUs) with plug-and-play PS5/Xbox/Switch controller `udev` rules.
 
-1. **Install Godot 4.3+ and OS Voice TTS (`speech-dispatcher`)** for your distro:
+### Option A — Standalone Linux Binary (No Godot Required)
+```bash
+tar -xzf LegendsOfTheTaros-Linux-x86_64.tar.gz
+chmod +x LegendsOfTheTaros.x86_64
+./LegendsOfTheTaros.x86_64
+```
+*(Append `--rendering-driver opengl3` for legacy non-Vulkan GPUs, or add `LegendsOfTheTaros.x86_64` as a Non-Steam Game on Steam Deck / SteamOS.)*
 
-| # | Linux Distro | Install Command (Godot 4.3+ · Vulkan Drivers · OS Voice TTS) |
+### Option B — Top 10 Gaming Distro Packages (Optional OS Voice TTS & Source Builds)
+
+| # | Linux Distro | System Packages (Vulkan · OS Voice TTS · Optional Source Godot 4.3+) |
 | :--- | :--- | :--- |
 | **1** | **SteamOS / HoloISO / Bazzite** | `flatpak install flathub org.godotengine.Godot && flatpak run org.godotengine.Godot` *(immutable base includes Vulkan & Steam Input controller support)* |
 | **2** | **Nobara Linux** | `sudo dnf install godot vulkan-loader speech-dispatcher espeak-ng` |
@@ -92,33 +105,25 @@ All Top 10 gaming Linux distributions run *Legends of the Taros* natively via **
 | **9** | **Ubuntu (24.04 LTS+)** | `sudo apt update && sudo apt install git mesa-vulkan-drivers speech-dispatcher espeak-ng && snap install godot-4` *(or Flatpak `org.godotengine.Godot`)* |
 | **10** | **openSUSE Tumbleweed** | `sudo zypper install godot git libvulkan1 speech-dispatcher espeak-ng` |
 
-2. **Clone & Run Natively:**
-   ```bash
-   git clone https://github.com/arthuronwubiko-cloud/taro-model.git
-   cd taro-model
-   godot --path lotm_vertical_slice
-   ```
-3. **Or Run Exported Linux Binary (`.x86_64`):**
-   ```bash
-   chmod +x Legends_of_the_Taros.x86_64
-   ./Legends_of_the_Taros.x86_64
-   ```
-   *(For older non-Vulkan integrated GPUs, append `--rendering-driver opengl3`.)*
-
 ---
 
-## 5. Mobile & Controller Plug-and-Play Setup
+## 5. Mobile & Industry-Standard Controller Setup
 
-### Controllers (Zero Extra Software Needed)
-- **PS5 DualSense / PS4 DualShock / Xbox Series / Xbox One / Switch Pro:** Connect via USB-C or Bluetooth. `PlayerController` auto-detects any `InputEventJoypadButton` and `InputEventJoypadMotion` (`0.16` stick deadzone).
+### Controllers (Settings `[O]` -> Controller Tab)
+- **PS5 DualSense / PS4 DualShock / Xbox Series / Xbox One / Switch Pro / Adaptive Controllers:** Connect via USB-C or Bluetooth—plug-and-play detection automatically identifies Xbox, PlayStation, or Nintendo button glyphs.
+- Open Settings **`[O]`** to configure the full industry-standard controller menu:
+  - **4 Layout Presets** (*Default*, *Tactical*, *Bumper Jumper*, *Souls-like*) plus per-action press-to-bind remapping across **17 gameplay actions** (with automatic conflict swapping; `Options/Start` and `Share/Back` stay reserved for menus).
+  - **Independent Horizontal (`X`), Vertical (`Y`), and ADS Sensitivity** (`0.25×` to `4.0×` / `1.5×`), plus independent **Invert Look X** and **Invert Look Y** and **Southpaw** stick swap.
+  - **Scaled Radial Deadzones** (`0.10` Left Move, `0.08` Right Look, `0.95` Outer full-tilt) with **Linear**, **Dynamic**, and **Exponential** response curves and adjustable **Trigger Threshold** (`0.30` default).
+  - **Flip Bumpers & Triggers**, independent **Toggle / Hold** switches for Sprint, Crouch, and Aim (ADS), **Aim Assist** (*Off / Low / Standard / Strong*), **Vibration Intensity** (`0–100%` with **Test Vibration**), and **Reset Controller to Defaults**.
 - On Linux desktops without Steam running, ensure your user belongs to the `input` group if Bluetooth pads don't register.
 
 ### Mobile Cross-Play Export (Android & iOS)
 Export presets in `lotm_vertical_slice/export_presets.cfg` support:
-- **Android (`arm64-v8a`, GL Compatibility):** `godot --headless --path lotm_vertical_slice --export-release "Android (Mobile Cross-Play)" builds/Android/Legends_of_the_Taros.apk`
-- **iOS (`arm64`, GL Compatibility):** `godot --headless --path lotm_vertical_slice --export-release "iOS (Mobile Cross-Play)" builds/iOS/Legends_of_the_Taros.ipa`
+- **Android (`arm64-v8a` + `armeabi-v7a`):** `godot --headless --path lotm_vertical_slice --export-release "Android Mobile Online (arm64 + armv7)" ../LegendsOfTheTaros_Mobile.apk`
+- **iOS (`arm64`):** `godot --headless --path lotm_vertical_slice --export-release "iOS Mobile Online (arm64)" ../LegendsOfTheTaros_iOS.ipa`
 
-When launched on Android/iOS (or via the `OnlineCrossplayAndMobileSystem`), touch virtual joysticks and quick-action buttons enable automatically. You can connect desktop and mobile sessions over WebSocket port **9050** via the World Map `[M]` menu.
+When launched on Android/iOS, touch virtual joysticks and quick-action buttons enable automatically and connect to desktop hosts over WebSocket port **9050** via the World Map `[M]` menu.
 
 ---
 
@@ -135,14 +140,15 @@ All progress saves into compact **ZSTD-compressed** archives, and settings save 
 Files inside that directory:
 - `legends_of_taros_save.zstd` — Manual save slot (`/save` or `[M]` -> **Save Game**)
 - `taros_autosave.zstd` — Rolling autosave slot (triggers automatically on quest completion, 20s cooldown)
-- `taros_settings.cfg` — Persistent graphics, FOV, sensitivity, audio TTS, and camera perspective preferences
+- `taros_settings.cfg` — Persistent controls, controller remapping/tuning (`[controller]`), video, FOV, sensitivity, audio TTS, and camera perspective preferences
 
 ---
 
 ## 7. Running the Headless Verification Suite & Troubleshooting
 
-### Run Godot 4.3+ Headless Verification Tests
+### Run Godot 4.3+ Headless Verification Tests (Contributors)
 ```bash
+godot --headless --path lotm_vertical_slice --import
 godot --headless --path lotm_vertical_slice --script res://tests/run_tests.gd
 ```
 
@@ -151,6 +157,8 @@ godot --headless --path lotm_vertical_slice --script res://tests/run_tests.gd
 | Issue | Fix |
 | :--- | :--- |
 | **Low FPS or fan noise on laptop** | Press `[O]` -> click **Low Power Mode** (`30 FPS` cap, `260m` render, `3×3` chunks, `Low Spark`), or run `/preset low_power`. |
-| **No NPC Voice Audio on Linux** | Install `speech-dispatcher` and `espeak-ng` from the table above, then restart Godot. On-screen subtitles still display even without TTS. |
+| **macOS "can't be opened" / SmartScreen prompt** | On macOS, **right-click -> Open** or run `xattr -cr "/Applications/Legends of the Taros.app"`. On Windows SmartScreen, click **More info -> Run anyway**. |
+| **Camera drift on an older gamepad** | Open Settings `[O]` -> increase **Right Stick Deadzone** in `0.01` steps (up from `0.08`) until drift stops. |
+| **No NPC Voice Audio on Linux** | Install `speech-dispatcher` and `espeak-ng` from the table above and restart the game. On-screen subtitles remain active even when TTS is muted. |
 | **Stuck inside a closed menu or cursor won't lock** | Press `Esc` to close the active overlay, then left-click once inside the 3D viewport to capture the mouse look cursor. |
-| **Need the web version of this guide** | Open the companion static site (`/install`) or see [HOW_TO_PLAY.md](HOW_TO_PLAY.md) for full gameplay documentation. |
+

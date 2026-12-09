@@ -36,7 +36,7 @@
 
       <div class="header-actions">
         <button id="theme-toggle" class="btn btn-theme" type="button" aria-pressed="false" aria-label="Switch to Day Vellum theme">Day Vellum</button>
-        <a href="/install" class="btn btn-primary btn-sm">Install Game</a>
+        <a href="/install#downloads" class="btn btn-primary btn-sm">Download Game</a>
       </div>
     </div>
   </header>
@@ -45,27 +45,28 @@
     <section class="hero-section">
       <div class="container hero-grid">
         <div>
-          <p class="hero-coords">0°N · Dawnlight Plaza to Tinkertown Clockwork District · Godot 4.3+</p>
+          <p class="hero-coords">0°N · Dawnlight Plaza to Tinkertown · Standalone Windows .exe, macOS Universal .dmg &amp; Linux</p>
           <h1 class="hero-title">Ironspire Calls. Draw Your Path.</h1>
           <p class="hero-summary">
-            Awaken an ancient Arcane Path at a wild Shrine, master brass-and-steel forging, train under hidden Aura tutors, and roam six seamless biomes by grappling tether, Steam-Car, or Astral Waygate.
+            Standalone desktop builds bundle the runtime right inside the app—zero external engine install needed. Begin at 100 base HP, awaken an Arcane Path at a wild Shrine, and tune every controller stick, deadzone, and button mapping in-game.
           </p>
           <div class="hero-ctas">
-            <a href="/install" class="btn btn-primary">Install on Windows, macOS &amp; Linux</a>
+            <a id="hero-download-btn" href="/install#downloads" class="btn btn-primary">Download Standalone App (.exe / .dmg)</a>
+            <a href="/install#downloads" class="btn btn-secondary">All Platforms &amp; Setup</a>
             <a href="/play" class="btn btn-secondary">Read the Playbook</a>
           </div>
           <div class="hero-stats" aria-label="Game Scale Highlights">
             <div>
-              <span class="hero-stat-value">30</span>
-              <span class="hero-stat-label">Original Arcane Paths</span>
+              <span class="hero-stat-value">100 HP</span>
+              <span class="hero-stat-label">Core Starting Baseline</span>
             </div>
             <div>
               <span class="hero-stat-value">45</span>
               <span class="hero-stat-label">Skill Tree Nodes (5 Pillars)</span>
             </div>
             <div>
-              <span class="hero-stat-value">30</span>
-              <span class="hero-stat-label">Classified Species &amp; Drops</span>
+              <span class="hero-stat-value">30 / 30</span>
+              <span class="hero-stat-label">Arcane Paths &amp; Creatures</span>
             </div>
             <div>
               <span class="hero-stat-value">100 / 140</span>
@@ -81,6 +82,54 @@
             <span>480m Globe Wrap · Ring-Buffered Chunks</span>
           </figcaption>
         </figure>
+      </div>
+    </section>
+
+    <section id="downloads" class="section reveal-target">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Standalone Builds · No Godot Required</span>
+          <h2 class="section-title">Download the Self-Contained Desktop App</h2>
+          <p class="section-lead">Each binary embeds its compiled runtime and packed game data directly inside the executable—no separate Godot installation required on Windows, macOS, or Linux.</p>
+        </div>
+
+        <div class="download-grid">
+          <article class="download-card" data-dl-card="windows">
+            <div>
+              <span class="download-badge">Windows 10 / 11 · x86_64</span>
+              <h3>Windows Standalone (.exe)</h3>
+              <p>Single self-contained executable with embedded data pack and native SAPI NPC speech. Click More info -&gt; Run anyway if SmartScreen prompts on first launch.</p>
+            </div>
+            <div class="download-actions">
+              <a href="https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.exe" class="btn btn-primary btn-sm">Download .exe</a>
+              <a href="https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.zip" class="btn btn-secondary btn-sm">Portable .zip</a>
+            </div>
+          </article>
+
+          <article class="download-card" data-dl-card="macos">
+            <div>
+              <span class="download-badge">macOS · Apple Silicon &amp; Intel Universal</span>
+              <h3>macOS Disk Image (.dmg)</h3>
+              <p>Universal 2 bundle supporting Apple M1/M2/M3/M4 and Intel Macs via Metal, complete with native NSSpeechSynthesizer voices.</p>
+            </div>
+            <div class="download-actions">
+              <a href="https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg" class="btn btn-primary btn-sm">Download .dmg</a>
+              <a href="/install#downloads" class="btn btn-secondary btn-sm">Gatekeeper Help</a>
+            </div>
+          </article>
+
+          <article class="download-card" data-dl-card="linux">
+            <div>
+              <span class="download-badge">Linux x86_64 · Top 10 Gaming Distros</span>
+              <h3>Linux Standalone Archive (.tar.gz)</h3>
+              <p>Single self-contained x86_64 binary tested for SteamOS, Bazzite, Nobara, Pop!_OS, Ubuntu, Fedora, CachyOS, Garuda, Arch, Mint, and openSUSE.</p>
+            </div>
+            <div class="download-actions">
+              <a href="https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Linux-x86_64.tar.gz" class="btn btn-primary btn-sm">Download .tar.gz</a>
+              <a href="/install#linux-top10" class="btn btn-secondary btn-sm">Distro Commands</a>
+            </div>
+          </article>
+        </div>
       </div>
     </section>
 

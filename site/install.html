@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>How to Install — Legends of the Taros: Windows, macOS &amp; Top 10 Gaming Linux Distros</title>
-  <meta name="description" content="Step-by-step installation guide for Legends of the Taros on Windows 10/11, macOS Universal Apple Silicon &amp; Intel, Android/iOS cross-play, and the Top 10 Gaming Linux Distributions.">
+  <title>How to Install &amp; Download — Legends of the Taros (.exe, .dmg &amp; Linux)</title>
+  <meta name="description" content="Direct standalone downloads (.exe for Windows, Universal .dmg for Apple Silicon &amp; Intel Macs, and Linux x86_64) plus plug-and-play controller settings, Top 10 Gaming Linux distros, and optional source instructions.">
   <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
   <link rel="stylesheet" href="/styles/tokens.css">
   <link rel="stylesheet" href="/styles/main.css">
@@ -33,7 +33,7 @@
 
       <div class="header-actions">
         <button id="theme-toggle" class="btn btn-theme" type="button" aria-pressed="false" aria-label="Switch to Day Vellum theme">Day Vellum</button>
-        <a href="/play" class="btn btn-primary btn-sm">Player Handbook</a>
+        <a href="/install#downloads" class="btn btn-primary btn-sm">Download Game</a>
       </div>
     </div>
   </header>
@@ -42,17 +42,69 @@
     <section class="page-banner">
       <div class="container">
         <span class="section-kicker">Companion to HOW_TO_INSTALL.md</span>
-        <h1 class="page-banner-title">Install Legends of the Taros</h1>
-        <p class="section-lead">Native Vulkan &amp; Metal performance from 4 GB laptop configurations up to 9×9 Ultra rigs—plus plug-and-play controller, Android, iOS, and Top-10 Gaming Linux support.</p>
+        <h1 class="page-banner-title">Download &amp; Install Legends of the Taros</h1>
+        <p class="section-lead">Play immediately with self-contained standalone binaries (<code>.exe</code>, Universal Apple Silicon &amp; Intel <code>.dmg</code>, and Linux <code>.tar.gz</code>)—no Godot installation needed—with 4 GB laptop scaling and full controller remapping.</p>
+      </div>
+    </section>
+
+    <section id="downloads" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">I · Direct Standalone Downloads (No Godot Required)</span>
+          <h2 class="section-title">Standalone App Releases for Desktop</h2>
+          <p class="section-lead">Every release package embeds the compiled engine runtime and packed assets inside the application binary. Download, open, and play.</p>
+        </div>
+
+        <p id="detected-os-note" class="os-detect-note">Choose your platform below—the runtime engine is bundled right inside each download.</p>
+
+        <div class="download-grid">
+          <article class="download-card" data-dl-card="windows">
+            <div>
+              <span class="download-badge">Windows 10 / 11 (64-bit)</span>
+              <h3>Windows Standalone App</h3>
+              <p>Self-contained <code>LegendsOfTheTaros-Windows-x64.exe</code> (or extract the portable <code>.zip</code>). Zero external runtime install needed.</p>
+            </div>
+            <div class="download-actions">
+              <a data-dl-os="windows" href="https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.exe" class="btn btn-primary btn-sm">Download for Windows (.exe)</a>
+              <a href="https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.zip" class="btn btn-secondary btn-sm">Windows Portable (.zip)</a>
+            </div>
+          </article>
+
+          <article class="download-card" data-dl-card="macos">
+            <div>
+              <span class="download-badge">macOS 10.13+ · Universal 2</span>
+              <h3>macOS Apple Silicon &amp; Intel</h3>
+              <p>Native Metal support on M1/M2/M3/M4 and Intel Macs inside <code>LegendsOfTheTaros-macOS-Universal.dmg</code>.</p>
+            </div>
+            <div class="download-actions">
+              <a data-dl-os="macos" href="https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg" class="btn btn-primary btn-sm">Download for macOS Universal (.dmg)</a>
+            </div>
+          </article>
+
+          <article class="download-card" data-dl-card="linux">
+            <div>
+              <span class="download-badge">Linux x86_64 · All Top 10 Gaming Distros</span>
+              <h3>Linux Standalone Package</h3>
+              <p>Self-contained Vulkan/OpenGL3 binary (<code>LegendsOfTheTaros.x86_64</code>) inside <code>LegendsOfTheTaros-Linux-x86_64.tar.gz</code>.</p>
+            </div>
+            <div class="download-actions">
+              <a data-dl-os="linux" href="https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Linux-x86_64.tar.gz" class="btn btn-primary btn-sm">Download for Linux x86_64 (.tar.gz)</a>
+            </div>
+          </article>
+        </div>
+
+        <div class="hero-ctas">
+          <a href="https://github.com/arthuronwubiko-cloud/taro-model/releases" class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">View All GitHub Releases</a>
+        </div>
       </div>
     </section>
 
     <section class="section">
       <div class="container">
         <div class="section-header">
-          <span class="section-kicker">I · Platform Installer</span>
+          <span class="section-kicker">II · Platform Instructions</span>
           <h2 class="section-title">Select Your Operating System</h2>
-          <p class="section-lead">Choose your laptop or desktop environment below to copy exact source setup or binary launch commands.</p>
+          <p class="section-lead">Follow the standalone launch steps (Option A) or optional contributor source build commands (Option B).</p>
         </div>
 
         <div class="tab-strip" role="tablist" aria-label="Operating System Install Options">
@@ -65,20 +117,20 @@
         <div data-os-panel="windows">
           <div class="ledger-list">
             <div class="ledger-item">
-              <span class="ledger-meta">Option A · Pre-Built Archive</span>
-              <h3>Play Windows Release (.zip)</h3>
-              <p>Extract <code>Legends_of_the_Taros_Windows_x64.zip</code> into a folder such as <code>C:\Games\LegendsOfTheTaros\</code> and run <code>Legends_of_the_Taros.exe</code>. If SmartScreen prompts on unsigned releases, click More info -&gt; Run anyway. Built-in Windows SAPI speaks all 16+ NPC voices automatically.</p>
+              <span class="ledger-meta">Option A · Standalone App (Recommended · Zero Dependencies)</span>
+              <h3>Run Standalone Windows Executable (<code>.exe</code> or <code>.zip</code>)</h3>
+              <p>Download <code>LegendsOfTheTaros-Windows-x64.exe</code> (or extract <code>LegendsOfTheTaros-Windows-x64.zip</code>) and double-click to play immediately—the engine runtime and packed assets are embedded inside the single executable. If Windows SmartScreen warns on an unsigned indie release, click <strong>More info -&gt; Run anyway</strong>. Built-in Windows SAPI speaks all 16+ NPC voices automatically.</p>
             </div>
             <div class="ledger-item">
-              <span class="ledger-meta">Option B · Run from Source via Winget (PowerShell)</span>
-              <h3>Clone &amp; Launch in Godot 4.3+</h3>
+              <span class="ledger-meta">Option B · Optional Source Build (Contributors Only)</span>
+              <h3>Export or Launch from Source via PowerShell</h3>
               <div class="code-box">
                 <pre>winget install --id Git.Git -e
 winget install --id GodotEngine.GodotEngine -e
 git clone https://github.com/arthuronwubiko-cloud/taro-model.git
 cd taro-model
-godot --path lotm_vertical_slice</pre>
-                <button class="copy-btn" type="button" data-copy="winget install --id Git.Git -e &amp;&amp; winget install --id GodotEngine.GodotEngine -e &amp;&amp; git clone https://github.com/arthuronwubiko-cloud/taro-model.git &amp;&amp; cd taro-model &amp;&amp; godot --path lotm_vertical_slice">Copy</button>
+godot --headless --path lotm_vertical_slice --export-release "Windows Desktop" ../LegendsOfTheTaros-Windows-x64.exe</pre>
+                <button class="copy-btn" type="button" data-copy="winget install --id Git.Git -e &amp;&amp; winget install --id GodotEngine.GodotEngine -e &amp;&amp; git clone https://github.com/arthuronwubiko-cloud/taro-model.git &amp;&amp; cd taro-model &amp;&amp; godot --headless --path lotm_vertical_slice --export-release &quot;Windows Desktop&quot; ../LegendsOfTheTaros-Windows-x64.exe">Copy</button>
               </div>
               <p>On integrated Intel UHD battery laptops, open Settings <kbd>O</kbd> and click Low Power Mode or type <code>/preset low_power</code>.</p>
             </div>
@@ -88,23 +140,23 @@ godot --path lotm_vertical_slice</pre>
         <div data-os-panel="macos" class="hidden">
           <div class="ledger-list">
             <div class="ledger-item">
-              <span class="ledger-meta">Option A · Universal Apple Silicon + Intel (.dmg)</span>
-              <h3>Install macOS Bundle</h3>
-              <p>Open <code>Legends_of_the_Taros_macOS_Universal.dmg</code> and drag the app into <strong>Applications</strong>. Built-in <code>NSSpeechSynthesizer</code> runs natively without external libraries. Clear ad-hoc Gatekeeper quarantine if needed:</p>
+              <span class="ledger-meta">Option A · Standalone Universal Apple Silicon + Intel (.dmg)</span>
+              <h3>Install Standalone macOS Bundle</h3>
+              <p>Open <code>LegendsOfTheTaros-macOS-Universal.dmg</code> and drag <strong>Legends of the Taros.app</strong> into <strong>Applications</strong>—runs natively on M1/M2/M3/M4 Apple Silicon and Intel Macs with no separate runtime needed. Built-in <code>NSSpeechSynthesizer</code> works out of the box. On first launch for ad-hoc signed indie builds, right-click the app -&gt; <strong>Open</strong>, or clear quarantine:</p>
               <div class="code-box">
                 <pre>xattr -cr "/Applications/Legends of the Taros.app"</pre>
                 <button class="copy-btn" type="button">Copy</button>
               </div>
             </div>
             <div class="ledger-item">
-              <span class="ledger-meta">Option B · Run from Source via Homebrew</span>
-              <h3>Clone &amp; Launch in Godot 4.3+</h3>
+              <span class="ledger-meta">Option B · Optional Source Build (Contributors Only)</span>
+              <h3>Export or Launch from Source via Homebrew</h3>
               <div class="code-box">
                 <pre>brew install git
 brew install --cask godot
 git clone https://github.com/arthuronwubiko-cloud/taro-model.git
 cd taro-model
-godot --path lotm_vertical_slice</pre>
+godot --headless --path lotm_vertical_slice --export-release "macOS" ../LegendsOfTheTaros-macOS-Universal.zip</pre>
                 <button class="copy-btn" type="button">Copy</button>
               </div>
             </div>
@@ -112,18 +164,32 @@ godot --path lotm_vertical_slice</pre>
         </div>
 
         <div data-os-panel="linux" class="hidden">
-          <div class="callout">
-            <h3>Native Vulkan &amp; OS Voice Synthesis</h3>
-            <p>Install Godot 4.3+, Vulkan ICD loaders, and <code>speech-dispatcher</code> / <code>espeak-ng</code> for your gaming Linux distro using the searchable table below, then run <code>godot --path lotm_vertical_slice</code>. Add <code>--rendering-driver opengl3</code> for legacy non-Vulkan GPUs.</p>
+          <div class="ledger-list">
+            <div class="ledger-item">
+              <span class="ledger-meta">Option A · Standalone Linux x86_64 Binary</span>
+              <h3>Extract &amp; Launch Without Installing Godot</h3>
+              <p>Download <code>LegendsOfTheTaros-Linux-x86_64.tar.gz</code>, extract it, and launch directly on SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS, CachyOS, Garuda, Arch, Mint, or openSUSE. Append <code>--rendering-driver opengl3</code> for non-Vulkan legacy GPUs.</p>
+              <div class="code-box">
+                <pre>tar -xzf LegendsOfTheTaros-Linux-x86_64.tar.gz
+chmod +x LegendsOfTheTaros.x86_64
+./LegendsOfTheTaros.x86_64</pre>
+                <button class="copy-btn" type="button">Copy</button>
+              </div>
+            </div>
+            <div class="ledger-item">
+              <span class="ledger-meta">Option B · Optional Voice Packages &amp; Source Builds</span>
+              <h3>Native Vulkan &amp; OS Voice Synthesis</h3>
+              <p>Use the searchable Top 10 distro table below to install Vulkan ICD loaders and <code>speech-dispatcher</code> / <code>espeak-ng</code> for spoken NPC voices, or optionally run from source with Godot 4.3+.</p>
+            </div>
           </div>
         </div>
 
         <div data-os-panel="mobile" class="hidden">
           <div class="ledger-list">
             <div class="ledger-item">
-              <span class="ledger-meta">Plug &amp; Play Gamepads</span>
-              <h3>PS5 DualSense, Xbox Series &amp; Switch Pro</h3>
-              <p>Connect via USB-C or Bluetooth. <code>PlayerController</code> auto-detects any standard joypad button and analog axis (<code>0.16</code> stick deadzone) with instant hotbar, dodge, parry, and D-pad Skill bindings.</p>
+              <span class="ledger-meta">Full Industry-Standard Gamepad Suite (Settings [O] -&gt; Controller)</span>
+              <h3>PS5 DualSense, Xbox Series, Switch Pro &amp; Adaptive Controllers</h3>
+              <p>Connect via USB-C or Bluetooth. Open Settings <kbd>O</kbd> for per-action button remapping (17 gameplay actions, press-to-bind with auto-swap), 4 layout presets (<em>Default</em>, <em>Tactical</em>, <em>Bumper Jumper</em>, <em>Souls-like</em>), separate Horizontal/Vertical look &amp; ADS sensitivity, Invert X &amp; Invert Y, scaled inner &amp; outer radial deadzones (<code>0.10</code> L / <code>0.08</code> R / <code>0.95</code> outer), Linear/Dynamic/Exponential response curves, trigger threshold, Southpaw stick swap, Flip Bumpers &amp; Triggers, Toggle/Hold Sprint/Crouch/Aim, Aim Assist (Off/Low/Standard/Strong), Vibration intensity, and Auto/Xbox/PlayStation/Nintendo button glyphs.</p>
             </div>
             <div class="ledger-item">
               <span class="ledger-meta">Android arm64 &amp; iOS Export Presets</span>

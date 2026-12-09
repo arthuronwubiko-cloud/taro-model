@@ -342,7 +342,7 @@ func brew_ritual_cauldron_potion(progression: ProgressionSystem) -> Dictionary:
 	if skill_tree and skill_tree.has_ritual_savant():
 		progression.alchemy_spirit_bonus += 25.0
 		progression.recompute_derived_pools()
-		progression.hp = minf(progression.max_hp, progression.hp + 45.0)
+		progression.hp = minf(progression.max_hp, progression.hp + progression.BASE_MAX_HP * 0.35)
 	hunger = minf(100.0, hunger + 20.0)
 	hydration = minf(100.0, hydration + 35.0)
 	loadout_changed.emit()

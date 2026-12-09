@@ -121,7 +121,7 @@ func activate_racial_signature_ability(player_node: Node3D) -> Dictionary:
 				effect_payload["forward"] = -player_node.global_transform.basis.z
 		"ABYSSAL_FIEND":
 			effect_payload["lifesteal_pulse_damage"] = 40.0 * pot_mult
-			effect_payload["heal_amount"] = 30.0 * pot_mult
+			effect_payload["heal_amount"] = 25.0 * pot_mult
 			effect_payload["sanity_cost"] = 8.0
 		"MERMEN":
 			effect_payload["cone_flame_damage"] = 48.0 * pot_mult

@@ -1,17 +1,17 @@
 # How to Play — Legends of the Taros: The Day Has Come
 
-> **Standalone Player's Handbook** covering your First 10 Minutes, Complete Laptop & Controller Controls, Combat, 30 Original Arcane Paths, Realistic Forging, Aura (Armament & Observation), the 45-Node Skill Tree, 30 Creatures, 100 Quests & 140 Achievements, Fast Travel, Survival, and Sandbox/Compass Commands.
+> **Standalone Player's Handbook** covering your First 10 Minutes, **100-HP Starting Balance**, Complete Laptop & Remappable Controller Settings, Combat, 30 Original Arcane Paths, Realistic Forging, Aura (Armament & Observation), the 45-Node Skill Tree, 30 Creatures, 100 Quests & 140 Achievements, Fast Travel, Survival, and Sandbox/Compass Commands.
 >
-> Need installation instructions for Windows, macOS, or Linux? See [HOW_TO_INSTALL.md](HOW_TO_INSTALL.md).
+> Need standalone `.exe`, `.dmg`, or Linux installation instructions? See [HOW_TO_INSTALL.md](HOW_TO_INSTALL.md).
 > Need every slash command and compass route? See [WIKI_COMMANDS.md](lotm_vertical_slice/WIKI_COMMANDS.md).
 
 ---
 
 ## 1. Your First 10 Minutes (Quick Start Loop)
 
-1. **Create Your Explorer (Starter Menu):**
-   Pick your Cultural Identity (8 starting cultural attire styles & random name pools), Line of Work (`27` professions), appearance (14 faces, 14 skin tones, 12 hairstyles, 14 eye colors, 10 facial features, 7 body builds, 10 coat palettes, 8 starter headgears), and Bloodline Race roll.
-   *Note: The Starter Menu displays your race's **ancient bloodline lineage lore only** so exploration never spoils hidden attribute numbers during character creation.*
+1. **Create Your Explorer (Starter Menu — `100` Base HP):**
+   Every Level 1 adventurer starts around a **100 Max HP baseline** (`+5 HP` per level, `+1 HP` per Strength, `+0.5 HP` per Stamina). Pick your Cultural Identity (8 starting cultural attire styles & random name pools), Line of Work (`27` professions), appearance (14 faces, 14 skin tones, 12 hairstyles, 14 eye colors, 10 facial features, 7 body builds, 10 coat palettes, 8 starter headgears), and Bloodline Race roll.
+   *Note: The Starter Menu displays your race's **ancient bloodline lineage lore only** so exploration never spoils hidden stat attributes during character creation.*
 2. **Awaken at an Unknown Pathway Shrine (`Act I #01`):**
    You enter Dawnlight Hub Plaza as an **Unawakened Mortal**. Explore Dawnlight Plaza or the nearby wilderness to locate a pulsing **Mysterious Shrine** and press `[E]` (`Square` / `X`). Fate randomly seals one of **30 Original Arcane Paths** at **Sequence 9**!
 3. **Claim Your First Weapon & Torch (`Act I #02–#03`):**
@@ -24,7 +24,7 @@
 
 ---
 
-## 2. Controls & All 3 Minecraft Camera Perspectives
+## 2. Controls, Controller Menu (`[O]`) & Three Camera Perspectives
 
 ### Perspective Switching (`[F5]`)
 Press **`F5`** (or use `/camera 1|2|3` in the console) to cycle cleanly through all three views:
@@ -32,28 +32,34 @@ Press **`F5`** (or use `/camera 1|2|3` in the console) to cycle cleanly through 
 2. **Third-Person Back (`3rd Back` — Default):** Over-the-shoulder tactical combat camera with ADS zoom.
 3. **Third-Person Front (`3rd Front`):** Mirrored selfie/front camera facing your character and armored silhouette.
 
-### Complete Laptop / Keyboard & Controller Matrix
+### Industry-Standard Controller Settings Menu (`[O]`)
+Open **Settings (`O`) -> Controller** (or type `/controller status`) to configure every option modern console and PC games offer:
+- **4 Layout Presets + Per-Action Remapping:** Choose *Default*, *Tactical* (Crouch on `R3`), *Bumper Jumper* (Jump on `LB`), or *Souls-like* (`B`/`Circle` Roll, `R3` Lock-On), or click any of the **17 gameplay actions** and press any controller button to rebind (duplicates swap automatically; `Start/Options` and `Back/Share` remain reserved for menus).
+- **Look, Sensitivity & Deadzones:** Independent **Horizontal (`X`)**, **Vertical (`Y`)**, and **ADS** sensitivity (`0.25×`–`4.0×` / `1.5×`), independent **Invert X / Invert Y**, **Southpaw** stick swap, scaled radial **Inner Deadzones** (`0.10` Left / `0.08` Right) + **Outer Deadzone** (`0.95`), **Linear / Dynamic / Exponential** response curves, and **Trigger Threshold** (`0.30`).
+- **Toggles, Assist & Feedback:** **Flip Bumpers & Triggers** (Aim/Attack on `LB`/`RB`), independent **Toggle / Hold** choices for Sprint, Crouch, and Aim, **Aim Assist** (*Off / Low / Standard / Strong* reticle slowdown + subtle ADS pull), **Vibration Intensity** (`0–100%` + **Test Vibration**), **Auto / Xbox / PlayStation / Nintendo** button glyphs, and **Reset Controller to Defaults**.
 
-| Action | Laptop / Keyboard & Mouse | PS5 DualSense / Xbox / Standard Controller |
+### Complete Laptop / Keyboard & Controller Matrix (Default Layout)
+
+| Action | Laptop / Keyboard & Mouse | PS5 DualSense / Xbox / Switch Pro (Remappable in `[O]`) |
 | :--- | :--- | :--- |
-| **Move / Steer Ship & Steam-Car** | `W` `A` `S` `D` | Left Analog Stick |
-| **Sprint / Turbo / Fast Fly** | Hold `Shift` | Press `L3` (Toggle Sprint) |
-| **Crouch / Descend / Bullet Jump** | `Ctrl` (`Ctrl` + `Space` = Bullet Jump) | `Circle` (PS5) / `B` (Xbox) |
-| **Jump / Double-Tap Fly (Creative)** | `Space` | `Cross` (PS5) / `A` (Xbox) |
-| **Camera Look** | Mouse Move | Right Analog Stick |
-| **Primary Attack / Fire / Grapple** | `Left Click` (LMB) | `R2` / `RT` |
-| **Over-the-Shoulder Aim (ADS) & Glide** | Hold `Right Click` (RMB) | Hold `L2` / `LT` |
-| **Target Lock-On** | `Middle Click` or `L` | Automatic assist / Right Stick |
+| **Move / Steer Ship & Steam-Car** | `W` `A` `S` `D` | Left Stick (swaps if **Southpaw** ON) |
+| **Sprint / Turbo / Fast Fly** | Hold `Shift` | Press `L3` / `LS` *(Toggle or Hold)* |
+| **Crouch / Descend / Bullet Jump** | `Ctrl` (`Ctrl` + `Space` = Bullet Jump) | `Circle` (PS) / `B` (Xbox) / `A` (Nintendo) *(Toggle or Hold)* |
+| **Jump / Double-Tap Fly (Creative)** | `Space` | `Cross` (PS) / `A` (Xbox) / `B` (Nintendo) |
+| **Camera Look** | Mouse Move | Right Stick *(Dynamic/Linear/Exponential + X/Y Invert)* |
+| **Primary Attack / Fire / Grapple** | `Left Click` (LMB) | `R2` / `RT` / `ZR` *(or `R1`/`RB` with Flip Bumpers ON)* |
+| **Over-the-Shoulder Aim (ADS) & Glide** | Hold `Right Click` (RMB) | `L2` / `LT` / `ZL` *(Hold or Toggle)* |
+| **Target Lock-On** | `Middle Click` or `L` | Automatic Aim Assist + bindable Lock-On (`R3` in Souls-like) |
 | **Blox-Style 4-Slot Hotbar** | `1` `2` `3` `4` or Mouse Wheel | `L1` / `LB` and `R1` / `RB` |
 | **Mastery Skills (`Z` / `X` / `C`)** | `Z`, `X`, `C` | D-Pad `Left` / `Up` / `Right` |
 | **Bloodline Racial Ability** | `V` | D-Pad `Down` |
-| **Semi & Critical Parry** | `F` | `Triangle` (PS5) / `Y` (Xbox) |
-| **Perfect Dodge Roll (i-frames)** | `Q` | Press `R3` |
-| **Interact (NPCs / Forge / Vehicle / Shrine)** | `E` | `Square` (PS5) / `X` (Xbox) |
-| **Armament Aura / Observation Aura** | `H` (Armament) · `K` (Observation) | D-Pad / Quick HUD Menu |
-| **Astral Blink / Personal Anchor** | `G` (Blink) · `U` (Drop Anchor, max 2) | HUD / Quick Bind |
-| **Torch / 3D Ping / Camera View** | `T` (Torch) · `P` (Ping) · `F5` (View) | HUD / Console |
-| **Menus (`Tab`, `M`, `J`, `N`, `O`, `/`)** | `Tab` Stats · `M` Map · `J` Journal · `N` Skill Tree · `O` Settings · `/` Console · `Esc` Close | `Options/Start` (Stats) · `Share/Back` (Map) · `Circle/B` (Close) |
+| **Semi & Critical Parry** | `F` | `Triangle` (PS) / `Y` (Xbox) / `X` (Nintendo) |
+| **Perfect Dodge Roll (i-frames)** | `Q` | Press `R3` / `RS` *(or `B`/`Circle` in Souls-like)* |
+| **Interact (NPCs / Forge / Vehicle / Shrine)** | `E` | `Square` (PS) / `X` (Xbox) / `Y` (Nintendo) |
+| **Armament Aura / Observation Aura** | `H` (Armament) · `K` (Observation) | Back `Paddle 1` / `Paddle 2` *(or remap any button in `[O]`)* |
+| **Astral Blink / Personal Anchor** | `G` (Blink) · `U` (Drop Anchor, max 2) | HUD / Command Console |
+| **Torch / 3D Ping / Camera View** | `T` (Torch) · `P` (Ping) · `F5` (View) | Bindable in `[O]` / HUD / Console |
+| **Menus (`Tab`, `M`, `J`, `N`, `O`, `/`)** | `Tab` Stats · `M` Map · `J` Journal · `N` Skill Tree · `O` Settings · `/` Console · `Esc` Close | `Options/Start` (Stats & Quick Actions) · `Share/Back` (Map) · `Circle/B` (Close) |
 
 ---
 
@@ -75,18 +81,22 @@ Every build revolves around switching seamlessly across the 4-slot bar:
 
 ---
 
-## 4. 30 Original Arcane Paths, Ritual Alchemy & Realistic Forging
+## 4. 30 Original Arcane Paths, 100-HP Progression, Alchemy & Realistic Forging
+
+### 100-HP Baseline & Derived Pools
+- **Starting Max HP:** Every Level 1 character begins at **`100` Max HP** (`BASE_MAX_HP = 100.0`). Because HP revolves around 100, armor bonuses (`+10` to `+150`), heals (`+25` to `+35`), and monster hits (`6` weak to `33` boss before level scaling & armor DR) read directly as percentages of a starting health bar.
+- **Scaling:** Leveling grants **`+5` Max HP/level**, Strength adds **`+1` HP/point**, Stamina adds **`+0.5` HP/point**, and *Forged Bastion* (`a_armor_mast`) grants **`+40` Max HP & `+10%` DR**.
 
 ### Sequence Ascension (`Sequence 9 -> Sequence 0`)
 - All 30 original pathways advance through **Alchemist Vesper's Ritual Cauldron** (`8, 0.7, -6`):
   - **Paths:** *Seer of Fog, Chronos Weaver, Rift Walker, Mind Architect, Solar Herald, Tempest Sovereign, Ivory Scholar, Penitent Shade, Nocturne Veil, Pale Ferryman, Dusk Colossus, Calamity Witch, War Marshal, Arcane Hermit, Forge Savant, Fate Spinner, Verdant Matron, Crimson Lunar, Abyssal Maw, Bound Wraith, Shadow Sovereign, Law Arbiter, Mirage Dancer, Gilded Miser, Iron Orator, Ash Nomad, Waking Dreamer, Soul Broker, Thorn Penitent, Star Magistrate*.
-- **Brewing Recipe:** `1 Astral Essence` + `1 Moonlight Herb`. Consuming the digested potion steps down one Sequence (`Seq 9 -> 8 -> ... -> 0 True God`), scaling Spirit & Power!
+- **Brewing Recipe:** `1 Astral Essence` + `1 Moonlight Herb`. Consuming the digested potion steps down one Sequence (`Seq 9 -> 8 -> ... -> 0 True God`), scaling Spirit & Power! (*Ritual Savant* also restores **`+35 HP`** — `35%` of base HP.)
 
 ### Realistic Forge & Loot Tiers (`-8, 0.6, -6`)
 - Forging any weapon requires **`2 Iron Ingots`** plus matching **Heat** and **Hammer Timing** sliders:
   - **Sweet Spots:** Heat **`72%` (`0.72`)** and Hammer Timing **`85%` (`0.85`)**.
   - Closer precision rolls higher rarity tiers: **Common** (`1.0×`) -> **Rare** (`1.25×`) -> **Epic** (`1.55×`) -> **Legendary** (`1.95×`) -> **Mythic** (`2.50×`).
-- **14 Wearable Armor Sets** (purchased at Merchant Amara or earned): range from *Leather Trenchcoat* (`45g`, `8% DEF`, `+20 HP`) up to *Oni Hanpon War-Armor*, *Oni Tennen Spirit-Suit*, *Dragonsteel Sovereign Plate*, and *Astral Archon Regalia* (`360g`, `48% DEF`, `+230 HP`).
+- **14 Wearable Armor Sets** (purchased at Merchant Amara or earned): range from *Leather Trenchcoat* (`45g`, `8% DEF`, `+10 HP`) up to *Oni Hanpon War-Armor* (`240g`, `38% DEF`, `+90 HP`), *Oni Tennen Spirit-Suit* (`265g`, `40% DEF`, `+100 HP`), *Dragonsteel Sovereign Plate* (`310g`, `44% DEF`, `+125 HP`), and *Astral Archon Regalia* (`360g`, `48% DEF`, `+150 HP`).
 
 ---
 
@@ -109,7 +119,7 @@ Earn Skill Points by leveling up and clearing major milestones. Open **`[N]`** t
 2. **II. Grapple & Acrobatics** — *T1 Tether Mastery -> Fork (`Kinetic Zip-Slam` / `Thermal Aim-Glide`) -> `Tether Cyclone`, `Viper Hook-Break`, `Skyline Long-Line`, `Shadow Acrobat` -> Keystones **`Sky Reaper`** / **`Gale King`***.
 3. **III. Waypoint & Astral Mobility** — *T1 Waygate Attunement -> Fork (`Astral Blink Art` / `Anchor Architect`) -> `Phase Stride`, `Rift Ambush`, `Compass Cartography`, `Quick Recall` -> Keystones **`Rift Lord`** / **`Omnipresent`***.
 4. **IV. Arcane Pathway & Spell-Weaving** — *T1 Spirit Conduit -> Fork (`Arcane Distortion` / `Spell-Weaver's Flow`) -> `Domain Expansion`, `Astral Overload`, `Spirit Siphon`, `Ritual Savant` -> Keystones **`Cataclysm`** / **`Archon`***.
-5. **V. Aura (Haki), Bloodline & Survival** — *T1 Awakened Will -> Fork (`Obsidian Hardening` / `Sixth Sense`) -> `Conqueror's Impact`, `Forged Bastion`, `Ancient Bloodline`, `Silver-Tongue Envoy` -> Keystones **`Aura Sovereign`** / **`Instinct Sage`***.
+5. **V. Aura (Haki), Bloodline & Survival** — *T1 Awakened Will -> Fork (`Obsidian Hardening` / `Sixth Sense`) -> `Conqueror's Impact`, `Forged Bastion` (`+40 Max HP`), `Ancient Bloodline`, `Silver-Tongue Envoy` -> Keystones **`Aura Sovereign`** / **`Instinct Sage`***.
 
 ### Respec & Reversibility Rules
 - **Leaf Node Undo:** Any unlocked node with no unlocked children can be refunded cleanly for **`15g`** (free in Creative Mode).
@@ -152,7 +162,7 @@ Earn Skill Points by leveling up and clearing major milestones. Open **`[N]`** t
 
 ---
 
-## 9. Compass Navigation, Creative Mode & Console Commands (`/`)
+## 9. Compass Navigation, Controller, Creative Mode & Console Commands (`/`)
 
 Open the Command Console with **`/`** at any time:
 
@@ -160,8 +170,10 @@ Open the Command Console with **`/`** at any time:
   - `/compass move` or `/compass NE` — Point your hands-free auto-walk toward any cardinal/intercardinal heading (`N, NE, E, SE, S, SW, W, NW`) or degree bearing.
   - `/compass pause` / `/compass resume` / `/compass stop` — Pause mid-walk or turn off auto-walk cleanly (manual `WASD` overrides automatically).
   - `/compass target waygate` (or `shrine`, `hub`, `tinkertown`) — Locks heading automatically to the nearest landmark.
-- **Sandbox & Utility Shortcuts:**
+- **Sandbox, Controller & Utility Shortcuts:**
   - `/gmc` / `/gms` — Toggle Creative Mode (**Double-Tap `Space` to Fly**, unlimited resources, free Respec, switch any of the 30 Pathways live) vs. Survival Mode.
+  - `/controller status|reset|layout|vibration|aimassist|invert` — Configure controller presets and tuning directly from chat.
   - `/camera 1|2|3` (or `F5`), `/duel start Oni_Hanpon`, `/preset low_power|effect|ultra`, `/pause` / `/resume`, `/help`.
 
 For **every syntax pathway, option, and argument**, read [lotm_vertical_slice/WIKI_COMMANDS.md](lotm_vertical_slice/WIKI_COMMANDS.md).
+

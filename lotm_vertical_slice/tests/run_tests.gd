@@ -14,6 +14,7 @@ const TeleportScript := preload("res://scripts/systems/teleport_system.gd")
 const EnemyScript := preload("res://scripts/entities/enemy_ai.gd")
 const RacialScript := preload("res://scripts/systems/racial_abilities.gd")
 const CatalogScript := preload("res://scripts/data/game_catalog.gd")
+const PadScript := preload("res://scripts/systems/controller_config.gd")
 
 var _failures := 0
 var _passes := 0
@@ -25,6 +26,8 @@ func _initialize() -> void:
 	_test_soft_gate()
 	_test_story_save_round_trip()
 	_test_skill_tree_undo_and_respec()
+	_test_base_hp_is_100()
+	_test_controller_config()
 	_test_derived_pools_and_no_respec_exploit()
 	_test_all_five_skill_tree_branches()
 	_test_catalog_creatures_and_races()
@@ -125,6 +128,40 @@ func _test_skill_tree_undo_and_respec() -> void:
 	_check(st.skill_points == 10 and st.unlocked_nodes.is_empty(), "respec refunds every point")
 	st.free()
 
+func _test_controller_config() -> void:
+	# Radial deadzone: inside -> zero, edge -> full, no jump at the boundary.
+	_check(PadScript.apply_radial_deadzone(Vector2(0.05, 0.0), 0.1, 0.95) == Vector2.ZERO, "stick inside deadzone reads zero")
+	_check(is_equal_approx(PadScript.apply_radial_deadzone(Vector2(1.0, 0.0), 0.1, 0.95).length(), 1.0), "full tilt reaches 1.0 past outer deadzone")
+	_check(PadScript.apply_radial_deadzone(Vector2(0.11, 0.0), 0.1, 0.95).length() < 0.02, "deadzone exit is rescaled (no jump)")
+	_check(PadScript.apply_response_curve(Vector2(0.3, 0.0), "Exponential").length() < 0.3, "exponential curve softens small inputs")
+	_check(is_equal_approx(PadScript.apply_response_curve(Vector2(0.3, 0.0), "Linear").length(), 0.3), "linear curve is 1:1")
+	# Remapping: swapping keeps every action bound, reserved buttons are refused.
+	var b: Dictionary = PadScript.default_bindings()
+	_check(int(b["jump"]) == JOY_BUTTON_A and int(b["interact"]) == JOY_BUTTON_X, "default layout: A jump, X interact")
+	var r: Dictionary = PadScript.rebind(b, "jump", JOY_BUTTON_X)
+	_check(int(r["jump"]) == JOY_BUTTON_X and int(r["interact"]) == JOY_BUTTON_A, "rebinding to a used button swaps the two actions")
+	var r2: Dictionary = PadScript.rebind(b, "jump", JOY_BUTTON_START)
+	_check(int(r2["jump"]) == JOY_BUTTON_A, "Start stays reserved for the menu")
+	_check(int(PadScript.preset_bindings("Tactical")["crouch"]) == JOY_BUTTON_RIGHT_STICK, "Tactical preset puts crouch on R3")
+	_check(int(PadScript.preset_bindings("Souls-like")["dash"]) == JOY_BUTTON_B, "Souls-like preset rolls on B/Circle")
+	var clean: Dictionary = PadScript.sanitize_bindings({"jump": JOY_BUTTON_START, "bogus": 3})
+	_check(int(clean["jump"]) == PadScript.UNBOUND and not clean.has("bogus") and clean.size() == PadScript.ACTIONS.size(), "loaded bindings are sanitized")
+	_check(PadScript.detect_prompt_style("DualSense Wireless Controller") == "PlayStation", "DualSense -> PlayStation prompts")
+	_check(PadScript.detect_prompt_style("Nintendo Switch Pro Controller") == "Nintendo", "Switch Pro -> Nintendo prompts")
+	_check(PadScript.button_name(JOY_BUTTON_A, "PlayStation") == "Cross", "PlayStation glyph names")
+
+func _test_base_hp_is_100() -> void:
+	var p: Node = ProgressionScript.new()
+	p.recompute_derived_pools()
+	_check(is_equal_approx(p.max_hp, 100.0), "fresh Level 1 Human starts at exactly 100 Max HP (got %.1f)" % p.max_hp)
+	_check(is_equal_approx(p.hp, 100.0), "fresh character spawns at full 100 HP")
+	p.sync_race_bonuses("Dragonborn")
+	_check(is_equal_approx(p.max_hp, 135.0), "Dragonborn race bonus is +35% of the 100 baseline")
+	p.sync_race_bonuses("Human")
+	p.add_xp(p.get_xp_for_next_level())
+	_check(p.level == 2 and is_equal_approx(p.max_hp, 105.0), "each level adds +5 Max HP")
+	p.free()
+
 func _test_derived_pools_and_no_respec_exploit() -> void:
 	var p: Node = ProgressionScript.new()
 	var st: Node = SkillScript.new()
@@ -135,8 +172,8 @@ func _test_derived_pools_and_no_respec_exploit() -> void:
 	_check(bool(st.unlock_node("p_root", p)["ok"]), "unlock p_root for +25 max spirituality")
 	_check(bool(st.unlock_node("a_root", p)["ok"]), "unlock a_root")
 	_check(bool(st.unlock_node("a_arm_power", p)["ok"]), "unlock a_arm_power")
-	_check(bool(st.unlock_node("a_armor_mast", p)["ok"]), "unlock a_armor_mast for +60 max HP")
-	_check(is_equal_approx(p.max_hp, base_hp + 60.0), "a_armor_mast grants +60 max_hp")
+	_check(bool(st.unlock_node("a_armor_mast", p)["ok"]), "unlock a_armor_mast for +40 max HP")
+	_check(is_equal_approx(p.max_hp, base_hp + 40.0), "a_armor_mast grants +40 max_hp")
 	_check(is_equal_approx(p.max_spirituality, base_sp + 25.0), "p_root grants +25 max_spirituality")
 	for _i in range(5):
 		if not st.has_skill("p_root"):

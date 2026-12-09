@@ -20,7 +20,7 @@ const CAR_SPEED := 24.0
 const JUMP_VELOCITY := 7.2
 const BULLET_JUMP_VELOCITY := 14.5
 const GRAVITY := 20.0
-const STICK_DEADZONE := 0.16
+const STICK_DEADZONE := 0.16 # legacy fallback; live values come from SettingsSystem controller tab
 
 const INTERACT_STATIONS := [
 	{"id": "forge", "label": "Realistic Forge", "pos": Vector3(-8, 0.6, -6), "range": 5.5},
@@ -72,7 +72,30 @@ enum CameraPerspective { FIRST_PERSON, THIRD_PERSON_BACK, THIRD_PERSON_FRONT }
 
 var mouse_sensitivity := 0.0028
 var controller_look_speed := 2.6
-var invert_y: bool = false
+var invert_y: bool = false # mouse look
+
+# Controller tab (pushed by SettingsSystem.apply_controller — see ControllerConfig)
+var pad_bindings: Dictionary = ControllerConfig.default_bindings()
+var pad_look_sens_x: float = 1.0
+var pad_look_sens_y: float = 1.0
+var pad_ads_sens: float = 0.8
+var pad_invert_x: bool = false
+var pad_invert_y: bool = false
+var pad_left_deadzone: float = 0.10
+var pad_right_deadzone: float = 0.08
+var pad_outer_deadzone: float = 0.95
+var pad_response_curve: String = "Dynamic"
+var pad_trigger_threshold: float = 0.30
+var pad_southpaw: bool = false
+var pad_flip_bumpers_triggers: bool = false
+var pad_sprint_hold: bool = false
+var pad_crouch_toggle: bool = false
+var pad_aim_toggle: bool = false
+var pad_vibration_strength: float = 0.75
+var pad_aim_assist_strength: float = 0.5
+var _pad_crouch_latched: bool = false
+var _pad_aim_latched: bool = false
+var _prev_lt_pressed: bool = false
 var base_fov: float = 75.0
 var speed_multiplier: float = 1.0
 var camera_perspective: int = CameraPerspective.THIRD_PERSON_BACK
@@ -920,31 +943,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_DOWN:
 				if combat: combat.cycle_hotbar_slot(1, progression)
 
-	# Plug-and-play PS5 / Xbox / Standard Controller buttons
+	# Plug-and-play PS5 / Xbox / Switch / Standard Controller buttons — fully remappable
+	# (Settings > Controller). Actions are looked up through pad_bindings, never hardcoded.
 	if event is InputEventJoypadButton and event.pressed:
-		match event.button_index:
-			JOY_BUTTON_A: # Cross / A -> Jump / Bullet Jump
-				_handle_jump_pressed()
-			JOY_BUTTON_X: # Square / X -> Interact [E]
-				_handle_interact()
-			JOY_BUTTON_Y: # Triangle / Y -> Parry [F]
-				_trigger_parry_stance()
-			JOY_BUTTON_LEFT_SHOULDER: # L1 / LB -> Previous Hotbar Slot
-				if combat: combat.cycle_hotbar_slot(-1, progression)
-			JOY_BUTTON_RIGHT_SHOULDER: # R1 / RB -> Next Hotbar Slot
-				if combat: combat.cycle_hotbar_slot(1, progression)
-			JOY_BUTTON_LEFT_STICK: # L3 -> Toggle Sprint
-				_controller_sprint_toggle = not _controller_sprint_toggle
-			JOY_BUTTON_RIGHT_STICK: # R3 -> Quick-Dash [Q]
-				_perform_blox_dash()
-			JOY_BUTTON_DPAD_LEFT: # D-Pad Left -> Skill Z
-				_trigger_blox_skill("Z")
-			JOY_BUTTON_DPAD_UP: # D-Pad Up -> Skill X
-				_trigger_blox_skill("X")
-			JOY_BUTTON_DPAD_RIGHT: # D-Pad Right -> Skill C
-				_trigger_blox_skill("C")
-			JOY_BUTTON_DPAD_DOWN: # D-Pad Down -> Bloodline Ability V
-				_trigger_racial_ability()
+		_handle_pad_button_pressed(int(event.button_index))
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -996,6 +998,98 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_K:
 				if aura_haki:
 					status_message.emit(aura_haki.toggle_observation())
+
+func _handle_pad_button_pressed(button: int) -> void:
+	if pad_flip_bumpers_triggers:
+		# Flipped: bumpers take over Aim / Attack, triggers take over the bumper actions.
+		if button == JOY_BUTTON_LEFT_SHOULDER:
+			if pad_aim_toggle:
+				_pad_aim_latched = not _pad_aim_latched
+			return
+		if button == JOY_BUTTON_RIGHT_SHOULDER:
+			_primary_fire_or_grapple()
+			return
+	_dispatch_pad_action(ControllerConfig.action_for_button(pad_bindings, button))
+
+func _dispatch_pad_action(action: String) -> void:
+	match action:
+		"jump":
+			_handle_jump_pressed()
+		"interact":
+			_handle_interact()
+		"parry":
+			_trigger_parry_stance()
+		"hotbar_prev":
+			if combat: combat.cycle_hotbar_slot(-1, progression)
+		"hotbar_next":
+			if combat: combat.cycle_hotbar_slot(1, progression)
+		"sprint":
+			if not pad_sprint_hold:
+				_controller_sprint_toggle = not _controller_sprint_toggle
+		"crouch":
+			if pad_crouch_toggle:
+				_pad_crouch_latched = not _pad_crouch_latched
+		"dash":
+			_perform_blox_dash()
+		"skill_z":
+			_trigger_blox_skill("Z")
+		"skill_x":
+			_trigger_blox_skill("X")
+		"skill_c":
+			_trigger_blox_skill("C")
+		"racial":
+			_trigger_racial_ability()
+		"target_lock":
+			_toggle_target_lock()
+		"torch":
+			toggle_torch()
+		"ping":
+			place_ping()
+		"haki_armament":
+			if aura_haki: status_message.emit(aura_haki.toggle_armament())
+		"haki_observation":
+			if aura_haki: status_message.emit(aura_haki.toggle_observation())
+
+## True while the button bound to `action` is physically held (honours Flip Bumpers/Triggers).
+func _pad_action_held(pad_id: int, action: String) -> bool:
+	var button := int(pad_bindings.get(action, ControllerConfig.UNBOUND))
+	if pad_id < 0 or button == ControllerConfig.UNBOUND:
+		return false
+	if pad_flip_bumpers_triggers:
+		if button == JOY_BUTTON_LEFT_SHOULDER:
+			return Input.get_joy_axis(pad_id, JOY_AXIS_TRIGGER_LEFT) > pad_trigger_threshold
+		if button == JOY_BUTTON_RIGHT_SHOULDER:
+			return Input.get_joy_axis(pad_id, JOY_AXIS_TRIGGER_RIGHT) > pad_trigger_threshold
+	return Input.is_joy_button_pressed(pad_id, button as JoyButton)
+
+## Rumble scaled by the Vibration Intensity slider (0 = off). weak/strong are 0..1 motor levels.
+func pad_rumble(weak: float, strong: float, duration: float) -> void:
+	if pad_vibration_strength <= 0.0:
+		return
+	var pads := Input.get_connected_joypads()
+	if pads.is_empty():
+		return
+	Input.start_joy_vibration(pads[0], clampf(weak * pad_vibration_strength, 0.0, 1.0), clampf(strong * pad_vibration_strength, 0.0, 1.0), duration)
+
+## Aim assist (controller only, industry convention): look slowdown when the reticle is over
+## an enemy, plus a gentle yaw pull while aiming down sights. Strength from Settings.
+func _find_aim_assist_target(max_dist: float = 32.0, cone_deg: float = 9.0) -> Node3D:
+	if camera == null:
+		return null
+	var fwd := -camera.global_transform.basis.z
+	var best: Node3D = null
+	var best_dot := cos(deg_to_rad(cone_deg))
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if node is Node3D:
+			var to: Vector3 = ((node as Node3D).global_position + Vector3(0, 1.0, 0)) - camera.global_position
+			var d := to.length()
+			if d < 0.5 or d > max_dist:
+				continue
+			var dot := fwd.dot(to / d)
+			if dot > best_dot:
+				best_dot = dot
+				best = node
+	return best
 
 func toggle_torch() -> void:
 	torch_enabled = not torch_enabled
@@ -1171,27 +1265,59 @@ func _physics_process(delta: float) -> void:
 	var joy_move := Vector2.ZERO
 	var joy_aiming := false
 	if has_pad:
-		var lx := Input.get_joy_axis(pad_id, JOY_AXIS_LEFT_X)
-		var ly := Input.get_joy_axis(pad_id, JOY_AXIS_LEFT_Y)
-		if absf(lx) > STICK_DEADZONE: joy_move.x = lx
-		if absf(ly) > STICK_DEADZONE: joy_move.y = ly
+		var left_raw := Vector2(Input.get_joy_axis(pad_id, JOY_AXIS_LEFT_X), Input.get_joy_axis(pad_id, JOY_AXIS_LEFT_Y))
+		var right_raw := Vector2(Input.get_joy_axis(pad_id, JOY_AXIS_RIGHT_X), Input.get_joy_axis(pad_id, JOY_AXIS_RIGHT_Y))
+		if pad_southpaw:
+			var tmp := left_raw
+			left_raw = right_raw
+			right_raw = tmp
+		# Movement: scaled radial deadzone, linear response (analog walk -> run feels natural)
+		joy_move = ControllerConfig.process_stick(left_raw, pad_left_deadzone, pad_outer_deadzone, "Linear")
 		if joy_move.length() < 0.1:
 			_controller_sprint_toggle = false
 
-		var rx := Input.get_joy_axis(pad_id, JOY_AXIS_RIGHT_X)
-		var ry := Input.get_joy_axis(pad_id, JOY_AXIS_RIGHT_Y)
-		if absf(rx) > STICK_DEADZONE:
-			rotate_y(-rx * controller_look_speed * delta)
-		if absf(ry) > STICK_DEADZONE:
-			var ry_sign := 1.0 if invert_y else -1.0
-			cam_pivot.rotate_x(ry * ry_sign * controller_look_speed * delta)
-			cam_pivot.rotation.x = clampf(cam_pivot.rotation.x, -1.25, 1.15)
-
-		joy_aiming = Input.get_joy_axis(pad_id, JOY_AXIS_TRIGGER_LEFT) > 0.35
-		var r2_now := Input.get_joy_axis(pad_id, JOY_AXIS_TRIGGER_RIGHT) > 0.45
-		if r2_now and not _prev_r2_pressed:
-			_primary_fire_or_grapple()
+		# Triggers (or bumpers when flipped)
+		var lt_now := Input.get_joy_axis(pad_id, JOY_AXIS_TRIGGER_LEFT) > pad_trigger_threshold
+		var r2_now := Input.get_joy_axis(pad_id, JOY_AXIS_TRIGGER_RIGHT) > pad_trigger_threshold
+		if pad_flip_bumpers_triggers:
+			if lt_now and not _prev_lt_pressed:
+				_dispatch_pad_action(ControllerConfig.action_for_button(pad_bindings, JOY_BUTTON_LEFT_SHOULDER))
+			if r2_now and not _prev_r2_pressed:
+				_dispatch_pad_action(ControllerConfig.action_for_button(pad_bindings, JOY_BUTTON_RIGHT_SHOULDER))
+			var lb_held := Input.is_joy_button_pressed(pad_id, JOY_BUTTON_LEFT_SHOULDER)
+			joy_aiming = _pad_aim_latched if pad_aim_toggle else lb_held
+		else:
+			if pad_aim_toggle:
+				if lt_now and not _prev_lt_pressed:
+					_pad_aim_latched = not _pad_aim_latched
+				joy_aiming = _pad_aim_latched
+			else:
+				joy_aiming = lt_now
+			if r2_now and not _prev_r2_pressed:
+				_primary_fire_or_grapple()
+		_prev_lt_pressed = lt_now
 		_prev_r2_pressed = r2_now
+
+		# Camera look: deadzone -> response curve -> X/Y sensitivity -> ADS multiplier -> aim assist
+		var look := ControllerConfig.process_stick(right_raw, pad_right_deadzone, pad_outer_deadzone, pad_response_curve)
+		if look.length() > 0.0 or (joy_aiming and pad_aim_assist_strength > 0.0):
+			var speed := controller_look_speed * (pad_ads_sens if joy_aiming else 1.0)
+			var assist_target: Node3D = _find_aim_assist_target() if pad_aim_assist_strength > 0.0 else null
+			if assist_target:
+				speed *= 1.0 - 0.45 * pad_aim_assist_strength # reticle friction
+			var x_sign := 1.0 if pad_invert_x else -1.0
+			var y_sign := 1.0 if pad_invert_y else -1.0
+			rotate_y(look.x * x_sign * speed * pad_look_sens_x * delta)
+			cam_pivot.rotate_x(look.y * y_sign * speed * pad_look_sens_y * delta)
+			cam_pivot.rotation.x = clampf(cam_pivot.rotation.x, -1.25, 1.15)
+			if assist_target and joy_aiming:
+				var fwd := -camera.global_transform.basis.z
+				var to := assist_target.global_position - camera.global_position
+				var flat_fwd := Vector3(fwd.x, 0.0, fwd.z)
+				var flat_to := Vector3(to.x, 0.0, to.z)
+				if flat_fwd.length_squared() > 0.001 and flat_to.length_squared() > 0.001:
+					var yaw_err := flat_fwd.normalized().signed_angle_to(flat_to.normalized(), Vector3.UP)
+					rotate_y(clampf(yaw_err, -0.25, 0.25) * pad_aim_assist_strength * 3.0 * delta)
 
 	# Standard popular-game over-the-shoulder aiming (Hold RMB or L2)
 	var is_aiming := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or joy_aiming
@@ -1231,8 +1357,10 @@ func _physics_process(delta: float) -> void:
 		direction = compass_move_dir.normalized()
 	if compass_paused:
 		direction = Vector3.ZERO
-	is_crouching = Input.is_action_pressed("crouch") or (has_pad and Input.is_joy_button_pressed(pad_id, JOY_BUTTON_B))
-	var is_sprinting := (Input.is_action_pressed("sprint") or _controller_sprint_toggle) and not is_crouching
+	var pad_crouch := (_pad_crouch_latched if pad_crouch_toggle else _pad_action_held(pad_id, "crouch")) if has_pad else false
+	is_crouching = Input.is_action_pressed("crouch") or pad_crouch
+	var pad_sprint := (_pad_action_held(pad_id, "sprint") if pad_sprint_hold else _controller_sprint_toggle) if has_pad else false
+	var is_sprinting := (Input.is_action_pressed("sprint") or pad_sprint) and not is_crouching
 
 	var is_in_vehicle := not active_vehicle.is_empty()
 	var vehicle_speed := (28.0 if (is_in_vehicle and String(active_vehicle["type"]) == "ship") else CAR_SPEED) * (skill_tree.get_vehicle_speed_mult() if skill_tree else 1.0)
@@ -1483,8 +1611,9 @@ func _perform_blox_dash() -> void:
 		if not pads.is_empty():
 			var lx := Input.get_joy_axis(pads[0], JOY_AXIS_LEFT_X)
 			var ly := Input.get_joy_axis(pads[0], JOY_AXIS_LEFT_Y)
-			if Vector2(lx, ly).length() > STICK_DEADZONE:
-				input_vec = Vector2(lx, ly).limit_length(1.0)
+			var dodge_stick := ControllerConfig.process_stick(Vector2(lx, ly), pad_left_deadzone, pad_outer_deadzone, "Linear")
+			if dodge_stick.length() > 0.0:
+				input_vec = dodge_stick
 		elif crossplay and crossplay.virtual_move_axis.length() > 0.05:
 			input_vec = crossplay.virtual_move_axis
 	var dodge_dir := (transform.basis * Vector3(input_vec.x, 0.0, input_vec.y)).normalized()
@@ -1780,6 +1909,7 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 		if story_system:
 			story_system.unlock_achievement("perfect_dodge")
 			story_system.notify("dodge", 1, progression)
+		pad_rumble(0.5, 0.0, 0.12)
 		status_message.emit("PERFECT DODGE! (+%.0f Stamina & Counter Buff!)" % stam_restore)
 		return
 
@@ -1797,9 +1927,14 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 	if racial and racial.buff_remaining > 0.0 and racial.active_race == "IRONFORGE_DWARF":
 		dmg *= 0.55
 	progression.hp = maxf(0.0, progression.hp - dmg)
+	if dmg > 0.0:
+		# Hit rumble scales with the share of the 100-HP baseline lost in one blow.
+		var hit_share := clampf(dmg / ProgressionSystem.BASE_MAX_HP, 0.0, 1.0)
+		pad_rumble(0.35 + hit_share, 0.15 + hit_share * 1.6, 0.18 + hit_share * 0.3)
 	if float(eval["reflect_damage"]) > 0.0 and is_instance_valid(attacker):
 		var kb := (attacker.global_position - global_position).normalized() * 12.0
 		if eval["result"] == "CRITICAL_PARRY":
+			pad_rumble(0.9, 0.6, 0.22)
 			attacker.apply_parry_break(float(eval["reflect_damage"]), 2.2, kb)
 			if skill_tree and skill_tree.has_blademaster_reset():
 				combat.skill_cooldowns["Z"] = 0.0

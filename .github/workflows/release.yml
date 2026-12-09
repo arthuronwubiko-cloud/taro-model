@@ -1,0 +1,164 @@
+name: Build Standalone Game (Windows .exe, macOS .dmg, Linux)
+
+# Produces self-contained builds of Legends of the Taros. Each export bundles the Godot 4.3
+# runtime inside the executable, so players never install Godot (or anything else):
+#   - LegendsOfTheTaros-Windows-x64.exe        single-file .exe (engine + game data embedded)
+#   - LegendsOfTheTaros-Windows-x64.zip        same .exe, zipped (for browsers that block .exe)
+#   - LegendsOfTheTaros-macOS-Universal.dmg    Universal 2 .app (Apple Silicon M1-M4 + Intel)
+#   - LegendsOfTheTaros-Linux-x86_64.tar.gz    single x86_64 binary (exec bit preserved)
+# Assets are attached to a GitHub Release so the website's
+# /releases/latest/download/<asset> links always point at the newest build.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - 'lotm_vertical_slice/**'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: '4.3'
+  PROJECT_PATH: lotm_vertical_slice
+  APP: LegendsOfTheTaros
+
+jobs:
+  export:
+    name: Export Windows, Linux & macOS (Godot 4.3 templates)
+    runs-on: ubuntu-24.04
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install export templates
+        run: |
+          mkdir -v -p ~/.local/share/godot/export_templates/ ~/.config/
+          [ -d /root/.config/godot ] && [ ! -d ~/.config/godot ] && mv /root/.config/godot ~/.config/godot || true
+          if [ ! -d ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable ]; then
+            mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          fi
+      - name: Import project
+        working-directory: ${{ env.PROJECT_PATH }}
+        run: |
+          godot --headless --import 2>&1 | tee /tmp/import.log || true
+          tail -n 20 /tmp/import.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/import.log; then
+            echo "::error::GDScript parse errors found during import."
+            exit 1
+          fi
+      - name: Export Windows (.exe, engine embedded)
+        run: |
+          mkdir -p build/windows
+          OUT="$(readlink -f build)/windows/${APP}.exe"
+          cd "$PROJECT_PATH" && godot --headless --export-release "Windows Desktop" "$OUT" 2>&1 | tee /tmp/exp_win.log
+          if grep -E "SCRIPT ERROR|Parse Error|Cannot export project" /tmp/exp_win.log; then exit 1; fi
+          test -s "$OUT"
+      - name: Export Linux (x86_64, engine embedded)
+        run: |
+          mkdir -p build/linux
+          OUT="$(readlink -f build)/linux/${APP}.x86_64"
+          cd "$PROJECT_PATH" && godot --headless --export-release "Linux" "$OUT" 2>&1 | tee /tmp/exp_lin.log
+          if grep -E "SCRIPT ERROR|Parse Error|Cannot export project" /tmp/exp_lin.log; then exit 1; fi
+          test -s "$OUT"
+      - name: Export macOS Universal (.app in .zip)
+        run: |
+          mkdir -p build/macos
+          OUT="$(readlink -f build)/macos/${APP}.zip"
+          cd "$PROJECT_PATH" && godot --headless --export-release "macOS" "$OUT" 2>&1 | tee /tmp/exp_mac.log
+          if grep -E "SCRIPT ERROR|Parse Error|Cannot export project" /tmp/exp_mac.log; then exit 1; fi
+          test -s "$OUT"
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp "build/windows/${APP}.exe" "dist/${APP}-Windows-x64.exe"
+          python3 -c "import zipfile; z = zipfile.ZipFile('dist/${APP}-Windows-x64.zip', 'w', zipfile.ZIP_DEFLATED, compresslevel=9); z.write('build/windows/${APP}.exe', '${APP}.exe'); z.close()"
+          chmod +x "build/linux/${APP}.x86_64"
+          tar -C build/linux -czf "dist/${APP}-Linux-x86_64.tar.gz" "${APP}.x86_64"
+          cp "build/macos/${APP}.zip" "dist/${APP}-macOS-Universal.zip"
+          ls -lh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-builds
+          path: dist/
+          if-no-files-found: error
+
+  macos-dmg:
+    name: Wrap macOS app in a .dmg (hdiutil)
+    needs: export
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-builds
+          path: dist
+      - name: Build drag-to-Applications .dmg
+        run: |
+          set -euo pipefail
+          mkdir -p unpacked staging
+          ditto -x -k "dist/${APP}-macOS-Universal.zip" unpacked
+          APP_PATH="$(find unpacked -maxdepth 2 -name '*.app' -print -quit)"
+          test -n "$APP_PATH"
+          # Re-apply an ad-hoc signature so Apple Silicon will launch the arm64 slice.
+          codesign --force --deep --sign - "$APP_PATH"
+          lipo -info "$APP_PATH"/Contents/MacOS/* || true
+          cp -R "$APP_PATH" staging/
+          ln -s /Applications staging/Applications
+          hdiutil create -volname "Legends of the Taros" -srcfolder staging -ov -format UDZO "dist/${APP}-macOS-Universal.dmg"
+          ls -lh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: dist/${{ env.APP }}-macOS-Universal.dmg
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [export, macos-dmg]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create / refresh release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ls -lh dist
+          cat > notes.md <<'EOF'
+          Standalone builds of **Legends of the Taros: The Day Has Come**. No Godot, runtime or installer needed:
+          the engine is embedded in each download.
+
+          | Platform | File | How to run |
+          | --- | --- | --- |
+          | Windows 10/11 (x64) | `LegendsOfTheTaros-Windows-x64.exe` (or `.zip`) | Double-click. SmartScreen: **More info → Run anyway** (unsigned indie build). |
+          | macOS 10.13+ (Apple Silicon + Intel) | `LegendsOfTheTaros-macOS-Universal.dmg` | Open, drag to Applications, then **right-click → Open** the first time (ad-hoc signed, not notarized). |
+          | Linux x86_64 (SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS, Mint, Arch, Manjaro, openSUSE) | `LegendsOfTheTaros-Linux-x86_64.tar.gz` | `tar -xzf` then `./LegendsOfTheTaros.x86_64` |
+
+          See HOW_TO_INSTALL.md and HOW_TO_PLAY.md in the repository for the full guides.
+          EOF
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            TITLE="Legends of the Taros ${TAG}"
+          else
+            TAG="latest-build"
+            TITLE="Legends of the Taros — Latest Build ($(date -u +%Y-%m-%d), ${GITHUB_SHA::7})"
+            gh release delete "$TAG" --yes --cleanup-tag || true
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "$TITLE" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          fi

@@ -510,6 +510,57 @@
     }
   }
 
+  function initOsDownloadDetect() {
+    var raw = '';
+    if (navigator.userAgentData && navigator.userAgentData.platform) {
+      raw = String(navigator.userAgentData.platform);
+    } else {
+      raw = String(navigator.platform || navigator.userAgent || '');
+    }
+    var low = raw.toLowerCase();
+    var detected = '';
+    var label = 'Windows / macOS / Linux';
+    var url = '';
+    var ctaText = '';
+    if (low.indexOf('win') !== -1) {
+      detected = 'windows';
+      label = 'Windows 10/11 (64-bit)';
+      url = 'https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.exe';
+      ctaText = 'Download for Windows (.exe)';
+    } else if (low.indexOf('mac') !== -1 || low.indexOf('darwin') !== -1) {
+      detected = 'macos';
+      label = 'macOS Universal (Apple Silicon & Intel)';
+      url = 'https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg';
+      ctaText = 'Download for macOS (.dmg)';
+    } else if (low.indexOf('linux') !== -1 || low.indexOf('x11') !== -1) {
+      detected = 'linux';
+      label = 'Linux x86_64';
+      url = 'https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Linux-x86_64.tar.gz';
+      ctaText = 'Download for Linux (.tar.gz)';
+    }
+    if (!detected) return;
+
+    var heroBtn = document.getElementById('hero-download-btn');
+    if (heroBtn && url) {
+      heroBtn.setAttribute('href', url);
+      heroBtn.textContent = ctaText;
+    }
+
+    var noteEl = document.getElementById('detected-os-note');
+    if (noteEl) {
+      noteEl.textContent = 'Detected system: ' + label + ' — recommended standalone package highlighted below (no Godot install needed).';
+    }
+
+    document.querySelectorAll('[data-dl-card]').forEach(function (card) {
+      card.classList.toggle('is-recommended', card.getAttribute('data-dl-card') === detected);
+    });
+
+    var matchingTab = document.querySelector('[data-os-tab="' + detected + '"]');
+    if (matchingTab) {
+      matchingTab.click();
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     initThemeToggle();
     initMobileNav();
@@ -518,5 +569,6 @@
     initBestiaryFilter();
     initInstallPage();
     initPlayPage();
+    initOsDownloadDetect();
   });
 })();

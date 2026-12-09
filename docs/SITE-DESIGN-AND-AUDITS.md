@@ -32,8 +32,8 @@ Comprehensive engineering record of the **Ironspire Almanac** static web applica
   - Pre-deploy verification command (`buildCommand: "node scripts/verify-site.mjs"`).
   - Zero external npm packages (`package.json` uses Node v22 built-in modules only).
 - **Client Data Modules (`site/scripts/`):**
-  - `game-data.js`: Static catalog exposing all 45 Skill Tree nodes, 30 creatures across 6 biomes and 8 classifications, 30 Original Arcane Paths, 10 Bloodline Lineages (lore only), Top 10 Gaming Linux Distros, Controls Matrix (4 profiles), and 12 key Slash Commands.
-  - `app.js`: Pure `createElement` / `textContent` DOM renderer (zero `innerHTML`). Enforces Skill Tree `requires` graph rules, leaf refunds (`15g`), full resets (`50g`), Realistic Forge scoring (`0.72` Heat / `0.85` Timing), Bestiary filters, OS/Distro copy buttons, and Day/Night `localStorage` toggle (`taros-folio-theme`).
+  - `game-data.js`: Static catalog exposing all 45 Skill Tree nodes, 30 creatures across 6 biomes and 8 classifications, 30 Original Arcane Paths, 10 Bloodline Lineages (lore only), Top 10 Gaming Linux Distros, Controls Matrix (4 profiles with remappable controller details), and 13 key Slash Commands (including `/controller status`).
+  - `app.js`: Pure `createElement` / `textContent` DOM renderer (zero `innerHTML`). Enforces Skill Tree `requires` graph rules, leaf refunds (`15g`), full resets (`50g`), Realistic Forge scoring (`0.72` Heat / `0.85` Timing), Bestiary filters, OS/Distro copy buttons, OS-aware standalone `.exe`/`.dmg`/`.tar.gz` download auto-highlight (`initOsDownloadDetect`), and Day/Night `localStorage` toggle (`taros-folio-theme`).
   - `motion.js`: Progressive `IntersectionObserver` scroll transitions with instant fallback under `prefers-reduced-motion: reduce`.
 
 ---
