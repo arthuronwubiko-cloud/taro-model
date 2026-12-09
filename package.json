@@ -1,0 +1,15 @@
+{
+  "name": "legends-of-the-taros-site",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Official Vercel static handbook & install portal for Legends of the Taros: The Day Has Come",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "node scripts/serve-site.mjs",
+    "build": "node scripts/verify-site.mjs",
+    "verify": "node scripts/verify-site.mjs"
+  }
+}

@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How to Install — Legends of the Taros: Windows, macOS &amp; Top 10 Gaming Linux Distros</title>
+  <meta name="description" content="Step-by-step installation guide for Legends of the Taros on Windows 10/11, macOS Universal Apple Silicon &amp; Intel, Android/iOS cross-play, and the Top 10 Gaming Linux Distributions.">
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/main.css">
+  <script src="/scripts/game-data.js" defer></script>
+  <script src="/scripts/motion.js" defer></script>
+  <script src="/scripts/app.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand" aria-label="Legends of the Taros Home">
+        <img src="/assets/legends_of_taros_logo.jpg" alt="Legends of the Taros Emblem" class="brand-crest" width="34" height="34">
+        <span class="brand-name">Legends of the Taros</span>
+      </a>
+
+      <nav aria-label="Primary Navigation">
+        <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+        <ul id="primary-nav" class="nav-links">
+          <li><a href="/">Overview</a></li>
+          <li><a href="/install" aria-current="page">How to Install</a></li>
+          <li><a href="/play">How to Play</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button id="theme-toggle" class="btn btn-theme" type="button" aria-pressed="false" aria-label="Switch to Day Vellum theme">Day Vellum</button>
+        <a href="/play" class="btn btn-primary btn-sm">Player Handbook</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section class="page-banner">
+      <div class="container">
+        <span class="section-kicker">Companion to HOW_TO_INSTALL.md</span>
+        <h1 class="page-banner-title">Install Legends of the Taros</h1>
+        <p class="section-lead">Native Vulkan &amp; Metal performance from 4 GB laptop configurations up to 9×9 Ultra rigs—plus plug-and-play controller, Android, iOS, and Top-10 Gaming Linux support.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">I · Platform Installer</span>
+          <h2 class="section-title">Select Your Operating System</h2>
+          <p class="section-lead">Choose your laptop or desktop environment below to copy exact source setup or binary launch commands.</p>
+        </div>
+
+        <div class="tab-strip" role="tablist" aria-label="Operating System Install Options">
+          <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-os-tab="windows">Windows 10 / 11 (64-bit)</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-os-tab="macos">macOS (Apple Silicon &amp; Intel)</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-os-tab="linux">Linux (Top 10 Gaming Distros)</button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-os-tab="mobile">Controllers &amp; Mobile Cross-Play</button>
+        </div>
+
+        <div data-os-panel="windows">
+          <div class="ledger-list">
+            <div class="ledger-item">
+              <span class="ledger-meta">Option A · Pre-Built Archive</span>
+              <h3>Play Windows Release (.zip)</h3>
+              <p>Extract <code>Legends_of_the_Taros_Windows_x64.zip</code> into a folder such as <code>C:\Games\LegendsOfTheTaros\</code> and run <code>Legends_of_the_Taros.exe</code>. If SmartScreen prompts on unsigned releases, click More info -&gt; Run anyway. Built-in Windows SAPI speaks all 16+ NPC voices automatically.</p>
+            </div>
+            <div class="ledger-item">
+              <span class="ledger-meta">Option B · Run from Source via Winget (PowerShell)</span>
+              <h3>Clone &amp; Launch in Godot 4.3+</h3>
+              <div class="code-box">
+                <pre>winget install --id Git.Git -e
+winget install --id GodotEngine.GodotEngine -e
+git clone https://github.com/arthuronwubiko-cloud/taro-model.git
+cd taro-model
+godot --path lotm_vertical_slice</pre>
+                <button class="copy-btn" type="button" data-copy="winget install --id Git.Git -e &amp;&amp; winget install --id GodotEngine.GodotEngine -e &amp;&amp; git clone https://github.com/arthuronwubiko-cloud/taro-model.git &amp;&amp; cd taro-model &amp;&amp; godot --path lotm_vertical_slice">Copy</button>
+              </div>
+              <p>On integrated Intel UHD battery laptops, open Settings <kbd>O</kbd> and click Low Power Mode or type <code>/preset low_power</code>.</p>
+            </div>
+          </div>
+        </div>
+
+        <div data-os-panel="macos" class="hidden">
+          <div class="ledger-list">
+            <div class="ledger-item">
+              <span class="ledger-meta">Option A · Universal Apple Silicon + Intel (.dmg)</span>
+              <h3>Install macOS Bundle</h3>
+              <p>Open <code>Legends_of_the_Taros_macOS_Universal.dmg</code> and drag the app into <strong>Applications</strong>. Built-in <code>NSSpeechSynthesizer</code> runs natively without external libraries. Clear ad-hoc Gatekeeper quarantine if needed:</p>
+              <div class="code-box">
+                <pre>xattr -cr "/Applications/Legends of the Taros.app"</pre>
+                <button class="copy-btn" type="button">Copy</button>
+              </div>
+            </div>
+            <div class="ledger-item">
+              <span class="ledger-meta">Option B · Run from Source via Homebrew</span>
+              <h3>Clone &amp; Launch in Godot 4.3+</h3>
+              <div class="code-box">
+                <pre>brew install git
+brew install --cask godot
+git clone https://github.com/arthuronwubiko-cloud/taro-model.git
+cd taro-model
+godot --path lotm_vertical_slice</pre>
+                <button class="copy-btn" type="button">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div data-os-panel="linux" class="hidden">
+          <div class="callout">
+            <h3>Native Vulkan &amp; OS Voice Synthesis</h3>
+            <p>Install Godot 4.3+, Vulkan ICD loaders, and <code>speech-dispatcher</code> / <code>espeak-ng</code> for your gaming Linux distro using the searchable table below, then run <code>godot --path lotm_vertical_slice</code>. Add <code>--rendering-driver opengl3</code> for legacy non-Vulkan GPUs.</p>
+          </div>
+        </div>
+
+        <div data-os-panel="mobile" class="hidden">
+          <div class="ledger-list">
+            <div class="ledger-item">
+              <span class="ledger-meta">Plug &amp; Play Gamepads</span>
+              <h3>PS5 DualSense, Xbox Series &amp; Switch Pro</h3>
+              <p>Connect via USB-C or Bluetooth. <code>PlayerController</code> auto-detects any standard joypad button and analog axis (<code>0.16</code> stick deadzone) with instant hotbar, dodge, parry, and D-pad Skill bindings.</p>
+            </div>
+            <div class="ledger-item">
+              <span class="ledger-meta">Android arm64 &amp; iOS Export Presets</span>
+              <h3>Cross-Play Over WebSocket Port 9050</h3>
+              <p>Export Android APKs or iOS IPAs from <code>lotm_vertical_slice/export_presets.cfg</code>. On mobile devices, touch virtual joysticks activate automatically and join desktop hosts via Map <kbd>M</kbd> on port <code>9050</code>.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="linux-top10" class="section reveal-target">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">II · Linux Gaming Matrix</span>
+          <h2 class="section-title">Top 10 Gaming Linux Distros (Copyable Setup Commands)</h2>
+          <p class="section-lead">Each entry includes Godot 4.3+, Vulkan loader packages, and <code>speech-dispatcher</code> voice synthesis setup.</p>
+        </div>
+
+        <div class="filter-bar">
+          <input id="distro-filter" class="search-input" type="search" placeholder="Filter by distro or package manager (e.g. SteamOS, Nobara, Arch, Fedora, Ubuntu)..." aria-label="Filter Top 10 Gaming Linux Distros">
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Linux Distribution &amp; Base</th>
+                <th>Install Command</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="linux-distro-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section reveal-target">
+      <div class="container split-two">
+        <div>
+          <span class="section-kicker">III · Hardware Envelope</span>
+          <h2 class="section-title">Minimum vs. Recommended Specs</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Spec</th>
+                  <th>Minimum (Low-Power 30 FPS)</th>
+                  <th>Recommended (60+ FPS Effect Mode)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>CPU</td>
+                  <td>Intel i3-6100U / Ryzen 3 / Apple M1</td>
+                  <td>Intel i5-11400H / Ryzen 5 5600 / M1 Pro+</td>
+                </tr>
+                <tr>
+                  <td>Memory</td>
+                  <td>4 GB RAM (3×3 / 5×5 chunk budget)</td>
+                  <td>8 GB+ RAM (7×7 or 9×9 Ultra chunks)</td>
+                </tr>
+                <tr>
+                  <td>Graphics</td>
+                  <td>Intel HD 520 / UHD 620 / Iris Plus</td>
+                  <td>Dedicated Vulkan 1.2+ or Apple Metal 3 GPU</td>
+                </tr>
+                <tr>
+                  <td>Storage</td>
+                  <td>250 MB (ZSTD saves)</td>
+                  <td>1 GB SSD free</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <span class="section-kicker">IV · Save Data &amp; Verification</span>
+          <h2 class="section-title">Save Paths &amp; Troubleshooting</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>OS</th>
+                  <th><code>user://</code> ZSTD Save &amp; Settings Path</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Windows</td>
+                  <td><code>%APPDATA%\Godot\app_userdata\Legends of the Taros - The Day Has Come\</code></td>
+                </tr>
+                <tr>
+                  <td>macOS</td>
+                  <td><code>~/Library/Application Support/Godot/app_userdata/Legends of the Taros - The Day Has Come/</code></td>
+                </tr>
+                <tr>
+                  <td>Linux</td>
+                  <td><code>~/.local/share/godot/app_userdata/Legends of the Taros - The Day Has Come/</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="details-list">
+            <details>
+              <summary>Run Headless Verification Tests</summary>
+              <p>Run <code>godot --headless --path lotm_vertical_slice --script res://tests/run_tests.gd</code> from the repository root to validate progression, combat, skill tree dependencies, and ZSTD save roundtrips.</p>
+            </details>
+            <details>
+              <summary>No NPC Voice Audio on Linux</summary>
+              <p>Ensure both <code>speech-dispatcher</code> and <code>espeak-ng</code> are installed and restart Godot. Full typewriter subtitles remain visible even when OS TTS is muted in Settings <kbd>O</kbd>.</p>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <p class="footer-heading">Legends of the Taros</p>
+          <p class="section-lead">Cross-platform open-world RPG built on Godot 4.3 with single-file ZSTD compression and low-spec scalability.</p>
+        </div>
+        <div>
+          <p class="footer-heading">Navigation</p>
+          <ul class="footer-links">
+            <li><a href="/">Overview &amp; Atlas</a></li>
+            <li><a href="/install">How to Install</a></li>
+            <li><a href="/play">How to Play</a></li>
+            <li><a href="/legal">Legal &amp; Privacy</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-heading">Repository Docs</p>
+          <ul class="footer-links">
+            <li><a href="https://github.com/arthuronwubiko-cloud/taro-model/blob/main/HOW_TO_INSTALL.md" target="_blank" rel="noopener noreferrer">HOW_TO_INSTALL.md</a></li>
+            <li><a href="https://github.com/arthuronwubiko-cloud/taro-model/blob/main/HOW_TO_PLAY.md" target="_blank" rel="noopener noreferrer">HOW_TO_PLAY.md</a></li>
+            <li><a href="https://github.com/arthuronwubiko-cloud/taro-model" target="_blank" rel="noopener noreferrer">GitHub Source</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Legends of the Taros: The Day Has Come · Install Portal</span>
+        <span>Zero External Trackers or Cookies</span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="site-toast" class="toast hidden" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,72 @@
+/* ==========================================================================
+   The Ironspire Almanac — Design System Tokens
+   Warm lampblack & burnished parchment aesthetic (Zero cold slate / purple neon)
+   ========================================================================== */
+
+:root {
+  /* Core Surfaces & Inks (Lampblack Night Folio — Default) */
+  --bg: #161310;
+  --surface: #211c17;
+  --surface-elevated: #2b241e;
+  --surface-inset: #191511;
+  --ink: #f0e7d8;
+  --ink-muted: #c4b6a1;
+
+  /* Architectural Accents (Burnished Brass, Verdigris Copper, Crimson Wax) */
+  --accent-gold: #d6a64e;
+  --accent-verdigris: #64c4ab;
+  --accent-crimson: #e0766c;
+  --btn-bg: #d6a64e;
+  --btn-ink: #161310;
+  --btn-bg-hover: #e5b762;
+  --badge-neutral-bg: #362e25;
+
+  /* Borders & Rules */
+  --border-subtle: rgba(214, 166, 78, 0.22);
+  --border-strong: rgba(214, 166, 78, 0.48);
+  --shadow-soft: 0 10px 28px rgba(0, 0, 0, 0.38);
+
+  /* Typography */
+  --font-display: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --font-sans: "Segoe UI", "Helvetica Neue", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Fluid Type Scale */
+  --text-xs: clamp(0.75rem, 0.72rem + 0.15vw, 0.82rem);
+  --text-sm: clamp(0.85rem, 0.82rem + 0.2vw, 0.94rem);
+  --text-base: clamp(0.98rem, 0.95rem + 0.2vw, 1.06rem);
+  --text-lg: clamp(1.12rem, 1.05rem + 0.35vw, 1.28rem);
+  --text-xl: clamp(1.42rem, 1.24rem + 0.9vw, 1.95rem);
+  --text-hero: clamp(2.15rem, 1.65rem + 2.4vw, 3.65rem);
+
+  /* Radii & Spacing */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --container-max: 1180px;
+  --nav-height: 70px;
+}
+
+:root[data-theme="day"] {
+  /* Core Surfaces & Inks (Aged Vellum Day Folio) */
+  --bg: #f4efe6;
+  --surface: #eae2d4;
+  --surface-elevated: #dfd4c2;
+  --surface-inset: #e4dac9;
+  --ink: #1c1713;
+  --ink-muted: #4a4035;
+
+  /* Architectural Accents (Deep Antique Brass & Verdigris Patina) */
+  --accent-gold: #7c4f0a;
+  --accent-verdigris: #165e51;
+  --accent-crimson: #9b261e;
+  --btn-bg: #784b08;
+  --btn-ink: #fcf8f1;
+  --btn-bg-hover: #5f3a05;
+  --badge-neutral-bg: #d7ccb8;
+
+  /* Borders & Rules */
+  --border-subtle: rgba(124, 79, 10, 0.24);
+  --border-strong: rgba(124, 79, 10, 0.52);
+  --shadow-soft: 0 8px 24px rgba(28, 23, 19, 0.1);
+}

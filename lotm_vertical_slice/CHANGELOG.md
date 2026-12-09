@@ -1,0 +1,24 @@
+# Changelog
+
+## Unreleased — Full Code Audit Remediation & P0–P4 Upgrades
+Checked via exhaustive static GDScript checks (syntax, type inference, bracket balance, symbol wiring, originality scan). Run `godot --headless --import` and `godot --headless -s res://tests/run_tests.gd` on target hardware for live engine verification.
+
+### Crash & Godot 4.3 Compiler Fixes (P0)
+- **OS TTS Audio Flag:** Enabled `audio/general/text_to_speech=true` in `project.godot` so cutscene/NPC spoken voices work on macOS, Windows, and Linux.
+- **Typed Arrays & Variant Inference:** Replaced untyped `:=` inferences and `Dictionary(...)` constructor casts in `dialogue_and_voice_system.gd`, `player_controller.gd`, `command_system.gd`, `hud_controller.gd`, `enemy_ai.gd`, `combat_and_crafting.gd`, and `story_and_faction_system.gd` with explicit Godot 4.3 types and `is Dictionary`/`is Array` runtime guards.
+- **Skill tree:** `SkillTreeSystem.has_node()` overrode Godot's built-in `Node.has_node()`, which stops the script from compiling in Godot 4. It is now `has_skill()`.
+
+### Combat, Creatures & Quest Logic Fixes (P1)
+- **Enemy Stability & Mechanics:** Added terrain/ocean floor clamping (`_clamp_to_world_floor`) to prevent dormant or spawned creatures from falling into the void; added 95m leash reset and respawn stat reset; gated `provoked` on aggro/duel state; implemented all 6 missing signature mechanics (`SPIRIT_DASH`, `PACK_HOWL`, `RAZOR_SLASH`, `SAND_BURST`, `SONIC_SCREECH`, `ALPHA_SLAM`); unified `/summon` kills with quest/XP/drop rewards (`register_enemy_defeat_handler`).
+- **Declarative Stat Pools & Anti-Respec Exploit:** Replaced incremental stat mutations in `ProgressionSystem`, `SkillTreeSystem`, `CombatAndCraftingSystem`, and `CommandSystem` with declarative pool recomputation (`recompute_derived_pools`, `sync_progression_bonuses`, `sync_armor_bonus`).
+- **All 45 Skill Tree Nodes & 7 Bloodline Abilities Wired:** Connected remaining Combat (`c_*`), Grapple (`g_*`), Waypoint (`w_*`), Arcane (`p_*`), and Aura (`a_*`) getters plus racial passives/actives (`HUMAN` XP multiplier & stamina reset, `SYLVAN_ELF` speed & parry window, `IRONFORGE_DWARF` DR & forge bonus, `SPIRIT_KIN` evasion phase, `DRAGONBORN` cone breath & scale armor, `ABYSSAL_FIEND` lifesteal, `MERMEN` speed surge) and controller invert-Y & directional stick dodge.
+- **Saving & Continue:** Expanded `SaveManager` to persist and restore cosmetic appearance (`appearance_state`), discovered Astral Waygates and personal anchors, world time of day and discovered regions, active hotbar slot validation, Observation Aura signals, armor bonuses, and skill tree derived pools.
+
+### UI, Accessibility & Performance (P2)
+- **Map Waygate Clickability Fix:** Removed `_refresh_modal_labels()` (and its per-frame button rebuild) from `HUDController._process`; throttled coordinate text updates to `0.25s` and rebuilt Waygate buttons cleanly on modal open, discovery, anchor placement, and load.
+- **Accessibility & Controller/Mobile UX:** Added `ScrollContainer` wrappers on Stats & Merchant modals, expanded controller Quick Actions (`Skill Tree`, `Settings`), recursive initial focus (`_focus_first_control`), WCAG high-contrast `Button` focus/disabled theme styles, live Quest Tracker + Aura HUD status line, Settings widget sync, `BtnInteract` mobile button, and `trigger_mobile_action`.
+- **Low-Spec Intel Mac Performance:** Converted VFX bursts to zero-allocation pooled timers and reusable materials (`LowSpecMemoryAndHDDOptimizer.activate_pooled_vfx`), cached shared terrain materials & procedural prop meshes (`WorldManager`), throttled survival signal emissions until `survival_active`, and debounced `settings_system.gd` disk saves.
+
+### Security, Originality, CI & Exports (P4)
+- **Multiplayer RPC Security & IP Cleanup:** Validated sender peer ID and bounded/sanitized snapshot fields in `OnlineCrossplayAndMobileSystem.receive_remote_player_snapshot`; standardized pathway constants to `ARCANE_PATHWAYS` and scrubbed remaining legacy third-party IP terminology across scripts, CI scan, and docs.
+- **Linux Export & Tests:** Added Linux/X11 `[preset.4]` and macOS `etc2_astc=true` in `export_presets.cfg`, root `.gitignore` (excluding `mcp/` and build caches), and expanded `tests/run_tests.gd` covering derived pools/no-respec-exploit, all 45 skill tree nodes across 5 branches, 30 creatures & 10 races catalog integrity, and save/load round-trips.

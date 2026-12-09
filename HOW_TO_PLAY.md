@@ -1,0 +1,167 @@
+# How to Play — Legends of the Taros: The Day Has Come
+
+> **Standalone Player's Handbook** covering your First 10 Minutes, Complete Laptop & Controller Controls, Combat, 30 Original Arcane Paths, Realistic Forging, Aura (Armament & Observation), the 45-Node Skill Tree, 30 Creatures, 100 Quests & 140 Achievements, Fast Travel, Survival, and Sandbox/Compass Commands.
+>
+> Need installation instructions for Windows, macOS, or Linux? See [HOW_TO_INSTALL.md](HOW_TO_INSTALL.md).
+> Need every slash command and compass route? See [WIKI_COMMANDS.md](lotm_vertical_slice/WIKI_COMMANDS.md).
+
+---
+
+## 1. Your First 10 Minutes (Quick Start Loop)
+
+1. **Create Your Explorer (Starter Menu):**
+   Pick your Cultural Identity (8 starting cultural attire styles & random name pools), Line of Work (`27` professions), appearance (14 faces, 14 skin tones, 12 hairstyles, 14 eye colors, 10 facial features, 7 body builds, 10 coat palettes, 8 starter headgears), and Bloodline Race roll.
+   *Note: The Starter Menu displays your race's **ancient bloodline lineage lore only** so exploration never spoils hidden attribute numbers during character creation.*
+2. **Awaken at an Unknown Pathway Shrine (`Act I #01`):**
+   You enter Dawnlight Hub Plaza as an **Unawakened Mortal**. Explore Dawnlight Plaza or the nearby wilderness to locate a pulsing **Mysterious Shrine** and press `[E]` (`Square` / `X`). Fate randomly seals one of **30 Original Arcane Paths** at **Sequence 9**!
+3. **Claim Your First Weapon & Torch (`Act I #02–#03`):**
+   Visit **Forgemaster Kaelen** at the Realistic Forge (`-8, 0.6, -6`) or **Merchant Amara** (`11, 1.2, 6`) to forge or buy your first weapon (Melee, Firearm, Crossbow, Gauntlet, or Fighting Claw). Toggle your handheld torch with `[T]` after dusk.
+4. **Learn Your Combat Loop & Aura:**
+   - Practice `[Q]` Perfect Dodges (`0.35s` i-frames) and `[F]` Critical Parries during golden `[!]` enemy attack telegraph rings.
+   - Save `75g` for **Master Kenji** (`x=34, z=18`) to awaken **Armament Aura `[H]`**, and `100g` for **Seer Kora** (`x=-28, z=-34` on Whisperwoods Ridge) to awaken **Observation Aura `[K]`**.
+5. **Spend Skill Points (`[N]`) & Prepare for Tinkertown:**
+   As you clear the **40 Act I Main Quests** across Dawnlight Plaza, Emerald Whisperwoods, Sunscorch Desert, and Frostpeak Tundra, the **Act II Clockwork storyline** unlocks inside **Tinkertown Clockwork District**—though free roam across all 6 biomes is open from minute one!
+
+---
+
+## 2. Controls & All 3 Minecraft Camera Perspectives
+
+### Perspective Switching (`[F5]`)
+Press **`F5`** (or use `/camera 1|2|3` in the console) to cycle cleanly through all three views:
+1. **First-Person (`1st`):** Eye-level camera (`player avatar hidden`), crisp aiming & close immersion.
+2. **Third-Person Back (`3rd Back` — Default):** Over-the-shoulder tactical combat camera with ADS zoom.
+3. **Third-Person Front (`3rd Front`):** Mirrored selfie/front camera facing your character and armored silhouette.
+
+### Complete Laptop / Keyboard & Controller Matrix
+
+| Action | Laptop / Keyboard & Mouse | PS5 DualSense / Xbox / Standard Controller |
+| :--- | :--- | :--- |
+| **Move / Steer Ship & Steam-Car** | `W` `A` `S` `D` | Left Analog Stick |
+| **Sprint / Turbo / Fast Fly** | Hold `Shift` | Press `L3` (Toggle Sprint) |
+| **Crouch / Descend / Bullet Jump** | `Ctrl` (`Ctrl` + `Space` = Bullet Jump) | `Circle` (PS5) / `B` (Xbox) |
+| **Jump / Double-Tap Fly (Creative)** | `Space` | `Cross` (PS5) / `A` (Xbox) |
+| **Camera Look** | Mouse Move | Right Analog Stick |
+| **Primary Attack / Fire / Grapple** | `Left Click` (LMB) | `R2` / `RT` |
+| **Over-the-Shoulder Aim (ADS) & Glide** | Hold `Right Click` (RMB) | Hold `L2` / `LT` |
+| **Target Lock-On** | `Middle Click` or `L` | Automatic assist / Right Stick |
+| **Blox-Style 4-Slot Hotbar** | `1` `2` `3` `4` or Mouse Wheel | `L1` / `LB` and `R1` / `RB` |
+| **Mastery Skills (`Z` / `X` / `C`)** | `Z`, `X`, `C` | D-Pad `Left` / `Up` / `Right` |
+| **Bloodline Racial Ability** | `V` | D-Pad `Down` |
+| **Semi & Critical Parry** | `F` | `Triangle` (PS5) / `Y` (Xbox) |
+| **Perfect Dodge Roll (i-frames)** | `Q` | Press `R3` |
+| **Interact (NPCs / Forge / Vehicle / Shrine)** | `E` | `Square` (PS5) / `X` (Xbox) |
+| **Armament Aura / Observation Aura** | `H` (Armament) · `K` (Observation) | D-Pad / Quick HUD Menu |
+| **Astral Blink / Personal Anchor** | `G` (Blink) · `U` (Drop Anchor, max 2) | HUD / Quick Bind |
+| **Torch / 3D Ping / Camera View** | `T` (Torch) · `P` (Ping) · `F5` (View) | HUD / Console |
+| **Menus (`Tab`, `M`, `J`, `N`, `O`, `/`)** | `Tab` Stats · `M` Map · `J` Journal · `N` Skill Tree · `O` Settings · `/` Console · `Esc` Close | `Options/Start` (Stats) · `Share/Back` (Map) · `Circle/B` (Close) |
+
+---
+
+## 3. The 4-Slot Hotbar & Combat Mechanics
+
+Every build revolves around switching seamlessly across the 4-slot bar:
+
+- **Slot `[1]` Combat (Always Owned):** Unarmed Martial Combo — `[Z]` *Quick Flurry*, `[X]` *Impact Palm*, `[C]` *Ground Slam*.
+- **Slot `[2]` Weapon (54 Weapons — Forge or Buy):** Swaps dynamically between Swords/Polearms, **Gauntlets (4)**, **Fighting Claws (4)**, **Firearms (10)**, **Bows/Crossbows (5)**, and **Arcane Focuses (5)**—plus **23 Shields**. `[Z]` *Precision Strike*, `[X]` *Piercing Surge*, `[C]` *Execution Art*.
+- **Slot `[3]` Grappling Hook (5 Tiers):** Fire with LMB to zip toward cliffs, spires, or Tinkertown catwalks. Tiers: *Iron Claw Hook*, *Pneumatic Steam Hook*, *Spirit Tether*, *Crimson Viper Chain*, and *Astral Anchor Line*. `[Z]` *Reel Pull*, `[X]` *Zip Slam*, `[C]` *Tether Cyclone*.
+- **Slot `[4]` Arcane Pathway Powers (Unlocks at Shrine):** `[Z]` *Path Bolt*, `[X]` *Path Distortion*, `[C]` *Domain Burst*.
+
+### Tactical Mechanics to Master
+1. **3-Hit Melee Cadence & Spell-Weave:** Follow a melee combo hit immediately with `[Z]`/`[X]`/`[C]` for a **+30% Spell-Weave Bonus**.
+2. **Critical Parry (`[F]`):** Pressing `[F]` within **`0.16s`** before a golden **`[!]`** telegraph lands triggers a **Critical Parry**—shattering Arcane Guard Shields and stunning the attacker. (`0.16s–0.36s` triggers a **Semi-Parry**.)
+3. **Perfect Dodge (`[Q]`):** Rolling inside the attack window grants **`0.35s` of invulnerability frames**, refunds **`+25 Stamina`**, and charges a **`+35% Counter Strike`**.
+4. **Gunplay & Headshots:** Holding RMB (`L2`/`LT`) tightens gun bloom over the shoulder; upper-hitbox shots trigger **critical headshot multipliers**.
+5. **ARK-Style Torpor Knockouts:** Heavy blunt weapons, Gauntlets, and stun hits build **Torpor** on wild creatures, knocking them unconscious for double spirit/loot rewards!
+
+---
+
+## 4. 30 Original Arcane Paths, Ritual Alchemy & Realistic Forging
+
+### Sequence Ascension (`Sequence 9 -> Sequence 0`)
+- All 30 original pathways advance through **Alchemist Vesper's Ritual Cauldron** (`8, 0.7, -6`):
+  - **Paths:** *Seer of Fog, Chronos Weaver, Rift Walker, Mind Architect, Solar Herald, Tempest Sovereign, Ivory Scholar, Penitent Shade, Nocturne Veil, Pale Ferryman, Dusk Colossus, Calamity Witch, War Marshal, Arcane Hermit, Forge Savant, Fate Spinner, Verdant Matron, Crimson Lunar, Abyssal Maw, Bound Wraith, Shadow Sovereign, Law Arbiter, Mirage Dancer, Gilded Miser, Iron Orator, Ash Nomad, Waking Dreamer, Soul Broker, Thorn Penitent, Star Magistrate*.
+- **Brewing Recipe:** `1 Astral Essence` + `1 Moonlight Herb`. Consuming the digested potion steps down one Sequence (`Seq 9 -> 8 -> ... -> 0 True God`), scaling Spirit & Power!
+
+### Realistic Forge & Loot Tiers (`-8, 0.6, -6`)
+- Forging any weapon requires **`2 Iron Ingots`** plus matching **Heat** and **Hammer Timing** sliders:
+  - **Sweet Spots:** Heat **`72%` (`0.72`)** and Hammer Timing **`85%` (`0.85`)**.
+  - Closer precision rolls higher rarity tiers: **Common** (`1.0×`) -> **Rare** (`1.25×`) -> **Epic** (`1.55×`) -> **Legendary** (`1.95×`) -> **Mythic** (`2.50×`).
+- **14 Wearable Armor Sets** (purchased at Merchant Amara or earned): range from *Leather Trenchcoat* (`45g`, `8% DEF`, `+20 HP`) up to *Oni Hanpon War-Armor*, *Oni Tennen Spirit-Suit*, *Dragonsteel Sovereign Plate*, and *Astral Archon Regalia* (`360g`, `48% DEF`, `+230 HP`).
+
+---
+
+## 5. Armament `[H]` & Observation `[K]` Aura Tutors (Blox Fruits Style)
+
+Seek two specialized trainers in the world with voiced lines:
+
+| Aura Discipline | Trainer & Location | Unlock Cost | Progression & Effect |
+| :--- | :--- | :--- | :--- |
+| **Armament Aura `[H]`** | **Master Kenji** *(East of Dawnlight Hub, `x=34, z=18`)* | **75g** | Levels every melee/gauntlet/claw/blade hit while active across **6 visual coverage stages**: Stage 0 *Knuckles* (`0 XP`) -> Stage 1 *Forearms* (`15 XP`) -> Stage 2 *Full Arms* (`45 XP`) -> Stage 3 *Arms & Torso* (`95 XP`) -> Stage 4 *Upper & Legs* (`175 XP`) -> Stage 5 *Full-Body Sovereign Aura* (`300 XP`). Scales damage **`1.12× -> 1.40×`** and defense reduction **`10% -> 30%`**. |
+| **Observation Aura `[K]`** | **Seer Kora** *(Whisperwoods Ridge, `x=-28, z=-34`)* | **100g** | Grants **auto-dodge Instinct charges** (starts at **2**, upgrades up to **8–11** with Skill Tree & XP). Recharges every **`6.5s`** and earns Instinct XP every time you auto-dodge an incoming blow while `[K]` is active! |
+
+---
+
+## 6. The 45-Node Skill Tree (`[N]`)
+
+Earn Skill Points by leveling up and clearing major milestones. Open **`[N]`** to specialize across **5 Branching Pillars × 9 Nodes = 45 Nodes**:
+
+1. **I. Vanguard & Brawler** — *T1 Combat Stance -> Fork (`Crushing Cleave` / `Claw & Fist Tempo`) -> `Shield Shatterer`, `Seismic Finisher`, `Iron Reflexes`, `Phantom Footwork` -> Keystones **`Juggernaut`** / **`Blademaster`***.
+2. **II. Grapple & Acrobatics** — *T1 Tether Mastery -> Fork (`Kinetic Zip-Slam` / `Thermal Aim-Glide`) -> `Tether Cyclone`, `Viper Hook-Break`, `Skyline Long-Line`, `Shadow Acrobat` -> Keystones **`Sky Reaper`** / **`Gale King`***.
+3. **III. Waypoint & Astral Mobility** — *T1 Waygate Attunement -> Fork (`Astral Blink Art` / `Anchor Architect`) -> `Phase Stride`, `Rift Ambush`, `Compass Cartography`, `Quick Recall` -> Keystones **`Rift Lord`** / **`Omnipresent`***.
+4. **IV. Arcane Pathway & Spell-Weaving** — *T1 Spirit Conduit -> Fork (`Arcane Distortion` / `Spell-Weaver's Flow`) -> `Domain Expansion`, `Astral Overload`, `Spirit Siphon`, `Ritual Savant` -> Keystones **`Cataclysm`** / **`Archon`***.
+5. **V. Aura (Haki), Bloodline & Survival** — *T1 Awakened Will -> Fork (`Obsidian Hardening` / `Sixth Sense`) -> `Conqueror's Impact`, `Forged Bastion`, `Ancient Bloodline`, `Silver-Tongue Envoy` -> Keystones **`Aura Sovereign`** / **`Instinct Sage`***.
+
+### Respec & Reversibility Rules
+- **Leaf Node Undo:** Any unlocked node with no unlocked children can be refunded cleanly for **`15g`** (free in Creative Mode).
+- **Full Branch Reset:** Click **Full Respec** inside `[N]` (or `/skill respec`) to refund **all spent Skill Points** for **`50g`** (free in Creative Mode).
+- **Tier-4 Keystones** (`2 SP`) require **both Tier-3 nodes** beneath that side of the branch.
+
+---
+
+## 7. Open World, 6 Biomes, Travel, Vehicles & 30 Creatures
+
+### 6 Seamless Biomes + Globe Wrapping (`480m` Radius)
+- **Ironspire Metropolis & Tinkertown Clockwork District** (Center & Southeast brass plateau)
+- **Emerald Whisperwoods** (West woodland canopy & shrines)
+- **Sunscorch Desert** (Northeast red mesas & sandstone ridges)
+- **Frostpeak Tundra** (Southwest snow peaks & ice spires)
+- **Obsidian Ashlands** (Far North volcanic basalt & Alpha Boss lair)
+- **Harbor of Dawn / Azure Coast & Sea** (Outer ocean & shoreline)
+
+### 3-Layer Fast Travel & Vehicles
+1. **Astral Waygates (`[M]`):** Discover beacons across the realm to warp out of combat (locked if enemies are within `14m`).
+2. **Personal Astral Anchors (`[U]`):** Place up to **2 portable teleport markers** anywhere (`3` with Skill Tree *Omnipresent*).
+3. **Astral Blink (`[G]`):** Instant **`14m`** directional phase blink once awakened (`22 Spirit`, `5s` cooldown).
+4. **Boardable Vehicles (`[E]`):** Drive **Victorian Steam-Cars** on land (`24 m/s`, `Shift` Turbo) and captain **Sailing Galleons** on the waves at Harbor of Dawn.
+
+### 30 Creatures & Classifications (`8` Classes · `16` Signature Mechanics)
+- **Temperaments:** Peaceful creatures (*Mossback Strider, Glimmer Stag*) never attack unprovoked; Neutral creatures (*Dune Carapace, Glacial Mammoth, Clockwork Stalker, Steam Sentinel, Oni-Tennen Suit, Tide Snapper, Magma Golem*) defend themselves when attacked; Aggressive hunters & Alpha Bosses (*Oni-Hanpon, Sea Serpent, Reef Leviathan, Alpha Taros Rex, Abyssal Kraken*) engage on sight!
+- **Loot:** Defeating creatures awards both **class-shared drops** (*Monster Hide, Dragon Scale, Chitin Plate, Sea Pearl, Spirit Essence, Brass Gear, Oni Horn, Sun-Baked Scale*) AND **30 unique species drops** (e.g., *Hanpon War Mask, Tennen Spirit Armor Core, Abyssal Serpent Fang, Alpha Taros Crown-Tooth, Kraken Ink-Heart*).
+- **1v1 Duels (`/duel`):** Challenge any summoned or wild creature to an isolated **1v1 arena duel** with no outside interference via `/duel start [species]`.
+
+---
+
+## 8. 100 Quests, 140 Achievements & Survival
+
+- **Act I — The Shattered Deck (`40` Main Quests):** Guides you from awakening a Shrine and learning Aura across the Whisperwoods, Sunscorch Desert, and Frostpeak Tundra right to Tinkertown's gates.
+- **Act II — The Gears of Tinkertown (`40` Main Quests):** Soft-gated behind completing **40/40 Act I Quests** (free roam remains completely open!), culminating in cleansing Tinkertown, battling *Oni-Hanpon* & *Oni-Tennen Suit*, sailing past the *Sea Serpent*, and slaying the *Alpha Taros Rex*.
+- **Optional Side Quests (`20` Quests):** Non-required missions covering sailing galleons, steam-cars, 1v1 duels, alchemy, library rumors, and waygate cartography.
+- **140 Achievements:** **All 100 quests** automatically unlock their own achievement, alongside **40 Minecraft-style action & carrying achievements** (*Taking Inventory*, *Let There Be Light*, *Not Today!*, *Trophy Collector*, *Lights Out!*).
+- **Neutral Banner (`45g`):** World races roll initial Favorability (`-35` to `+35`) affecting Merchant pricing. Buy & raise the **Neutral Banner** from Merchant Amara to reset all racial trade bias cleanly to `1.0×`.
+- **Survival & Saving:** Watch **Hunger** and **Hydration** (`Supply Bundle` at Merchant Amara restocks `100%`). Press `[M]` -> **Save Game** or type `/save` anytime; autosaves trigger after quests.
+
+---
+
+## 9. Compass Navigation, Creative Mode & Console Commands (`/`)
+
+Open the Command Console with **`/`** at any time:
+
+- **Compass Auto-Navigation:**
+  - `/compass move` or `/compass NE` — Point your hands-free auto-walk toward any cardinal/intercardinal heading (`N, NE, E, SE, S, SW, W, NW`) or degree bearing.
+  - `/compass pause` / `/compass resume` / `/compass stop` — Pause mid-walk or turn off auto-walk cleanly (manual `WASD` overrides automatically).
+  - `/compass target waygate` (or `shrine`, `hub`, `tinkertown`) — Locks heading automatically to the nearest landmark.
+- **Sandbox & Utility Shortcuts:**
+  - `/gmc` / `/gms` — Toggle Creative Mode (**Double-Tap `Space` to Fly**, unlimited resources, free Respec, switch any of the 30 Pathways live) vs. Survival Mode.
+  - `/camera 1|2|3` (or `F5`), `/duel start Oni_Hanpon`, `/preset low_power|effect|ultra`, `/pause` / `/resume`, `/help`.
+
+For **every syntax pathway, option, and argument**, read [lotm_vertical_slice/WIKI_COMMANDS.md](lotm_vertical_slice/WIKI_COMMANDS.md).

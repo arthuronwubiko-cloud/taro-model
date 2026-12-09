@@ -1,0 +1,9 @@
+.godot/
+lotm_vertical_slice/.godot/
+builds/
+lotm_vertical_slice/builds/
+import.log
+lotm_vertical_slice/import.log
+mcp/
+.DS_Store
+*.tmp
