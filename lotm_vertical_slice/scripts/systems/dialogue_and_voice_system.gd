@@ -98,6 +98,11 @@ var visible_chars: float = 0.0
 var chars_per_sec: float = 44.0
 var line_hold_timer: float = 0.0
 var tts_enabled: bool = true
+var voice_volume: float = 0.85
+var ambient_volume: float = 0.45
+var ambient_whispers_enabled: bool = true
+var voice_rate_scale: float = 1.0
+var subtitles_enabled: bool = true
 var cached_voice_id: String = ""
 var whisper_cooldown: float = 18.0
 var voice_hint: String = "" # Non-empty when no OS TTS voice was found (shown once in the HUD log)
@@ -130,7 +135,7 @@ func _process(delta: float) -> void:
 			_next_line()
 
 func tick_ambient_whispers(delta: float, region_name: String, is_ui_open: bool) -> void:
-	if is_playing or is_ui_open:
+	if not ambient_whispers_enabled or is_playing or is_ui_open:
 		return
 	whisper_cooldown -= delta
 	if whisper_cooldown > 0.0:
@@ -143,10 +148,11 @@ func tick_ambient_whispers(delta: float, region_name: String, is_ui_open: bool) 
 	var full_whisper := "%s %s %s" % [opener, rumor, closer]
 	var side_label := "Whisper (Left)" if randf() < 0.5 else "Whisper (Right)"
 	ambient_whisper_heard.emit(side_label, full_whisper)
-	if tts_enabled and not cached_voice_id.is_empty() and not DisplayServer.tts_is_speaking():
+	var w_vol := clampi(int(roundf(ambient_volume * 65.0)), 0, 100)
+	if tts_enabled and w_vol > 0 and not cached_voice_id.is_empty() and not DisplayServer.tts_is_speaking():
 		var rand_pitch := randf_range(0.78, 1.28)
-		var rand_rate := randf_range(0.86, 1.08)
-		DisplayServer.tts_speak(full_whisper, cached_voice_id, 38, rand_pitch, rand_rate, 0, false)
+		var rand_rate := clampf(randf_range(0.86, 1.08) * voice_rate_scale, 0.5, 2.0)
+		DisplayServer.tts_speak(full_whisper, cached_voice_id, w_vol, rand_pitch, rand_rate, 0, false)
 
 func play_cutscene(cutscene_id: String) -> void:
 	match cutscene_id:
@@ -207,12 +213,13 @@ func _next_line() -> void:
 	_speak_line(active_speaker, active_full_text)
 
 func _speak_line(speaker: String, text: String) -> void:
-	if not tts_enabled or cached_voice_id.is_empty():
+	var vol := clampi(int(roundf(voice_volume * 100.0)), 0, 100)
+	if not tts_enabled or vol <= 0 or cached_voice_id.is_empty():
 		return
 	var prof: Dictionary = VOICE_PROFILES.get(speaker, {"pitch": 1.0, "rate": 1.0})
 	var pitch := float(prof["pitch"]) + randf_range(-0.04, 0.04)
-	var rate := float(prof["rate"]) + randf_range(-0.03, 0.03)
-	DisplayServer.tts_speak(text, cached_voice_id, 85, pitch, rate, 0, true)
+	var rate := clampf((float(prof["rate"]) + randf_range(-0.03, 0.03)) * voice_rate_scale, 0.5, 2.0)
+	DisplayServer.tts_speak(text, cached_voice_id, vol, pitch, rate, 0, true)
 
 func _pick(arr: Array) -> String:
 	return String(arr[randi() % arr.size()])

@@ -21,16 +21,32 @@ const EFFECTS_MODES: Array[String] = ["High (Effect Mode)", "Balanced", "Low Spa
 const POWER_MODES: Array[String] = ["High Fidelity", "Balanced", "Low Power Mode"]
 const SHADOWS_MODES: Array[String] = ["High", "Low", "Off"]
 const CAMERA_VIEWS: Array[String] = ["First-Person", "Third-Person Back", "Third-Person Front"]
+const DISPLAY_MODES: Array[String] = ["Windowed", "Borderless", "Fullscreen"]
+const VSYNC_MODES: Array[String] = ["On", "Off", "Adaptive"]
+const FPS_CAPS: Array[String] = ["Auto (Preset)", "30 FPS", "60 FPS", "90 FPS", "120 FPS", "Unlimited"]
+const JOIN_POLICIES: Array[String] = ["Everyone", "Room Code Only", "Solo Locked"]
+const MODERATION_BLOCKLIST: Array[String] = [
+	"damn", "hell", "crap", "shit", "fuck", "bitch", "asshole", "bastard", "dick", "slut", "whore"
+]
 
-# Roblox-style Control & Camera Settings
+# Control & Camera Settings
 var mouse_sensitivity: float = 1.0          # Multiplier 0.1 .. 3.0
 var controller_sensitivity: float = 1.0     # Multiplier 0.5 .. 4.0
 var invert_y: bool = false
 var camera_fov: float = 75.0                # 60 .. 110 degrees
 var camera_view: int = 1                    # 0=First-Person, 1=Third-Person Back, 2=Third-Person Front
+var camera_distance: float = 4.6            # 2.4 .. 8.0 meters
+var camera_bob_strength: float = 1.0        # 0.0 .. 1.0
+var shift_lock_enabled: bool = true         # [Left Alt] toggle between locked look & free cursor
 var tts_voices_enabled: bool = true
 
-# Minecraft-style Graphics, Chunks, Particles & Power Settings
+# Video, Display, Chunks, Particles & Power Settings (ARK + Chunk Streaming)
+var display_mode: String = "Windowed"
+var vsync_mode: String = "On"
+var fps_cap_mode: String = "Auto (Preset)"
+var render_scale: float = 1.0               # 0.50 .. 1.00
+var gamma_brightness: float = 1.0           # 0.70 .. 1.60
+var fog_enabled: bool = true
 var render_distance: float = 900.0          # 150 .. 1200 meters
 var chunk_load_radius: int = 3              # 1 (3x3) .. 6 (13x13) for 24x24m chunks
 var particles_mode: String = "All"
@@ -38,7 +54,29 @@ var effects_mode: String = "High (Effect Mode)"
 var power_mode: String = "Balanced"
 var shadows_mode: String = "High"
 
-# Minecraft-style Creative Mode
+# Audio & Accessibility Settings
+var master_volume: float = 1.0              # 0.0 .. 1.0
+var voice_volume: float = 0.85              # 0.0 .. 1.0
+var ambient_whispers_enabled: bool = true
+var ambient_volume: float = 0.45            # 0.0 .. 1.0
+var voice_rate_scale: float = 1.0           # 0.75 .. 1.35
+var subtitles_enabled: bool = true
+var reduced_motion: bool = false
+
+# HUD, Telemetry & Pause Behavior
+var show_minimap: bool = true
+var show_controls_legend: bool = true
+var show_crosshair: bool = true
+var show_performance_stats: bool = false
+var ui_scale: float = 1.0                   # 0.85 .. 1.25
+var auto_pause_in_menu: bool = true
+
+# Moderated Session Safety & Privacy Settings
+var safe_chat_filter: bool = true
+var streamer_privacy_mode: bool = false
+var multiplayer_join_policy: String = "Room Code Only"
+
+# Sandbox Creative Mode
 var creative_mode: bool = false
 
 # Industry-standard Controller Settings (ControllerConfig holds the data + math)
@@ -65,6 +103,15 @@ var pad_aim_assist: String = ControllerConfig.DEFAULT_AIM_ASSIST
 var pad_button_prompts: String = "Auto-Detect"
 var _save_dirty: bool = false
 var _save_debounce_timer: float = 0.0
+static var _safe_regex: RegEx = null
+
+static func filter_safe_text(raw: String, enabled: bool = true) -> String:
+	if not enabled or raw.is_empty():
+		return raw
+	if _safe_regex == null:
+		_safe_regex = RegEx.new()
+		_safe_regex.compile("(?i)\\b(" + "|".join(MODERATION_BLOCKLIST) + ")\\b")
+	return _safe_regex.sub(raw, "***", true)
 
 func _ready() -> void:
 	load_settings()
@@ -154,20 +201,32 @@ func apply_preset(preset_name: String) -> String:
 			shadows_mode = "High"
 			return "Applied [Balanced] preset (750m render, 7x7 chunks, balanced VFX)."
 
-func apply_all(player: PlayerController, world: WorldManager, optimizer: LowSpecMemoryAndHDDOptimizer, dialogue_sys: DialogueAndVoiceSystem) -> void:
-	# 1. Player controls, FOV & Creative Mode
+func apply_all(
+	player: PlayerController,
+	world: WorldManager,
+	optimizer: LowSpecMemoryAndHDDOptimizer,
+	dialogue_sys: DialogueAndVoiceSystem,
+	crossplay: OnlineCrossplayAndMobileSystem = null
+) -> void:
+	# 1. Player controls, FOV, Camera Distance, Head-Bob, Shift-Lock & Creative Mode
 	if player:
 		player.mouse_sensitivity = 0.0028 * clampf(mouse_sensitivity, 0.1, 3.0)
 		player.controller_look_speed = 2.6 * clampf(controller_sensitivity, 0.5, 4.0)
 		apply_controller(player)
 		player.invert_y = invert_y
 		player.base_fov = clampf(camera_fov, 60.0, 110.0)
+		player.camera_distance = clampf(camera_distance, 2.4, 8.0)
+		player.reduced_motion = reduced_motion
+		player.camera_bob_strength = 0.0 if reduced_motion else clampf(camera_bob_strength, 0.0, 1.0)
+		player.shift_lock_enabled = shift_lock_enabled
+		if not shift_lock_enabled:
+			player.shift_lock_active = false
 		player.set_camera_perspective(camera_view)
 		if player.camera:
 			player.camera.far = clampf(render_distance, 150.0, 1200.0)
 		player.set_creative_mode(creative_mode)
 
-	# 2. World Render Distance, Chunk Radius, Shadows, Fog & Effect Mode Glow
+	# 2. World Render Distance, Chunk Radius, Shadows, Fog, Gamma & Effect Mode Glow
 	if world:
 		var new_r := clampi(chunk_load_radius, 1, 6)
 		var desired_res := 8 if power_mode == "Low Power Mode" else 12
@@ -185,26 +244,73 @@ func apply_all(player: PlayerController, world: WorldManager, optimizer: LowSpec
 			var env := world.world_env.environment
 			env.glow_enabled = (effects_mode == "High (Effect Mode)") and (power_mode != "Low Power Mode")
 			env.glow_intensity = 0.75 if effects_mode == "High (Effect Mode)" else 0.0
-			env.fog_enabled = power_mode != "Low Power Mode"
+			env.fog_enabled = fog_enabled and (power_mode != "Low Power Mode")
 			env.fog_density = clampf(1.8 / maxf(render_distance, 150.0), 0.0008, 0.009)
+			env.adjustment_enabled = not is_equal_approx(gamma_brightness, 1.0)
+			env.adjustment_brightness = clampf(gamma_brightness, 0.70, 1.60)
 
-	# 3. Optimizer chunk budget & Low Power Mode FPS cap
+	# 3. Display Mode, VSync, Render Scale, Optimizer Chunk Budget & FPS Cap
+	if DisplayServer.get_name() != "headless":
+		match display_mode:
+			"Fullscreen":
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+			"Borderless":
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			_:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		match vsync_mode:
+			"Off":
+				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+			"Adaptive":
+				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ADAPTIVE)
+			_:
+				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	if is_inside_tree() and get_viewport() != null:
+		get_viewport().scaling_3d_scale = clampf(render_scale, 0.50, 1.0)
+
 	if optimizer:
 		var side := (clampi(chunk_load_radius, 1, 6) * 2) + 1
 		optimizer.max_chunk_builds_per_frame = 1 if (power_mode == "Low Power Mode" or optimizer.is_8gb_hdd_profile_active) else 2
 		optimizer.custom_max_chunks = clampi(side * side, 9, 64 if (optimizer.is_8gb_hdd_profile_active and power_mode == "Low Power Mode") else 169)
-	if power_mode == "Low Power Mode":
-		Engine.max_fps = 30
-	elif power_mode == "Balanced":
-		Engine.max_fps = 60
-	else:
-		Engine.max_fps = 0 # Uncapped
+	match fps_cap_mode:
+		"30 FPS":
+			Engine.max_fps = 30
+		"60 FPS":
+			Engine.max_fps = 60
+		"90 FPS":
+			Engine.max_fps = 90
+		"120 FPS":
+			Engine.max_fps = 120
+		"Unlimited":
+			Engine.max_fps = 0
+		_:
+			if power_mode == "Low Power Mode":
+				Engine.max_fps = 30
+			elif power_mode == "Balanced":
+				Engine.max_fps = 60
+			else:
+				Engine.max_fps = 0
 
-	# 4. Voice TTS toggle
+	# 4. Audio Bus Volume, Voice TTS & Subtitle Controls
+	if AudioServer.get_bus_count() > 0:
+		if master_volume <= 0.005:
+			AudioServer.set_bus_mute(0, true)
+		else:
+			AudioServer.set_bus_mute(0, false)
+			AudioServer.set_bus_volume_db(0, linear_to_db(clampf(master_volume, 0.01, 1.0)))
 	if dialogue_sys:
 		dialogue_sys.tts_enabled = tts_voices_enabled
-		if not tts_voices_enabled:
+		dialogue_sys.voice_volume = clampf(voice_volume * master_volume, 0.0, 1.0)
+		dialogue_sys.ambient_whispers_enabled = ambient_whispers_enabled
+		dialogue_sys.ambient_volume = clampf(ambient_volume * master_volume, 0.0, 1.0)
+		dialogue_sys.voice_rate_scale = clampf(voice_rate_scale, 0.75, 1.35)
+		dialogue_sys.subtitles_enabled = subtitles_enabled
+		if not tts_voices_enabled or dialogue_sys.voice_volume <= 0.005:
 			DisplayServer.tts_stop()
+
+	# 5. Session Safety Join Policy
+	if crossplay:
+		crossplay.join_policy = multiplayer_join_policy
 
 	_save_dirty = true
 	_save_debounce_timer = 0.45
@@ -268,6 +374,50 @@ func reset_controller_defaults() -> void:
 	pad_button_prompts = "Auto-Detect"
 	controller_sensitivity = 1.0
 
+## Reset every tab (General, Video, Audio, HUD, Safety & Controller) back to shipped defaults.
+func reset_all_defaults() -> void:
+	mouse_sensitivity = 1.0
+	invert_y = false
+	camera_fov = 75.0
+	camera_view = 1
+	camera_distance = 4.6
+	camera_bob_strength = 1.0
+	shift_lock_enabled = true
+	tts_voices_enabled = true
+	display_mode = "Windowed"
+	vsync_mode = "On"
+	fps_cap_mode = "Auto (Preset)"
+	render_scale = 1.0
+	gamma_brightness = 1.0
+	fog_enabled = true
+	render_distance = 900.0
+	chunk_load_radius = 3
+	particles_mode = "All"
+	effects_mode = "High (Effect Mode)"
+	power_mode = "Balanced"
+	shadows_mode = "High"
+	master_volume = 1.0
+	voice_volume = 0.85
+	ambient_whispers_enabled = true
+	ambient_volume = 0.45
+	voice_rate_scale = 1.0
+	subtitles_enabled = true
+	reduced_motion = false
+	show_minimap = true
+	show_controls_legend = true
+	show_crosshair = true
+	show_performance_stats = false
+	ui_scale = 1.0
+	auto_pause_in_menu = true
+	safe_chat_filter = true
+	streamer_privacy_mode = false
+	multiplayer_join_policy = "Room Code Only"
+	creative_mode = false
+	reset_controller_defaults()
+	_save_dirty = true
+	_save_debounce_timer = 0.1
+	settings_changed.emit()
+
 func get_prompt_style() -> String:
 	if pad_button_prompts != "Auto-Detect":
 		return pad_button_prompts
@@ -276,21 +426,47 @@ func get_prompt_style() -> String:
 		return "Xbox"
 	return ControllerConfig.detect_prompt_style(Input.get_joy_name(pads[0]))
 
-func save_settings() -> void:
+func save_settings(path_override: String = "") -> void:
 	_save_dirty = false
+	var target_path := path_override if not path_override.is_empty() else SETTINGS_PATH
 	var cfg := ConfigFile.new()
 	cfg.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("controls", "controller_sensitivity", controller_sensitivity)
 	cfg.set_value("controls", "invert_y", invert_y)
 	cfg.set_value("controls", "camera_fov", camera_fov)
 	cfg.set_value("controls", "camera_view", camera_view)
+	cfg.set_value("controls", "camera_distance", camera_distance)
+	cfg.set_value("controls", "camera_bob_strength", camera_bob_strength)
+	cfg.set_value("controls", "shift_lock_enabled", shift_lock_enabled)
 	cfg.set_value("controls", "tts_voices_enabled", tts_voices_enabled)
+	cfg.set_value("video", "display_mode", display_mode)
+	cfg.set_value("video", "vsync_mode", vsync_mode)
+	cfg.set_value("video", "fps_cap_mode", fps_cap_mode)
+	cfg.set_value("video", "render_scale", render_scale)
+	cfg.set_value("video", "gamma_brightness", gamma_brightness)
+	cfg.set_value("video", "fog_enabled", fog_enabled)
 	cfg.set_value("video", "render_distance", render_distance)
 	cfg.set_value("video", "chunk_load_radius", chunk_load_radius)
 	cfg.set_value("video", "particles_mode", particles_mode)
 	cfg.set_value("video", "effects_mode", effects_mode)
 	cfg.set_value("video", "power_mode", power_mode)
 	cfg.set_value("video", "shadows_mode", shadows_mode)
+	cfg.set_value("audio", "master_volume", master_volume)
+	cfg.set_value("audio", "voice_volume", voice_volume)
+	cfg.set_value("audio", "ambient_whispers_enabled", ambient_whispers_enabled)
+	cfg.set_value("audio", "ambient_volume", ambient_volume)
+	cfg.set_value("audio", "voice_rate_scale", voice_rate_scale)
+	cfg.set_value("audio", "subtitles_enabled", subtitles_enabled)
+	cfg.set_value("audio", "reduced_motion", reduced_motion)
+	cfg.set_value("hud", "show_minimap", show_minimap)
+	cfg.set_value("hud", "show_controls_legend", show_controls_legend)
+	cfg.set_value("hud", "show_crosshair", show_crosshair)
+	cfg.set_value("hud", "show_performance_stats", show_performance_stats)
+	cfg.set_value("hud", "ui_scale", ui_scale)
+	cfg.set_value("hud", "auto_pause_in_menu", auto_pause_in_menu)
+	cfg.set_value("safety", "safe_chat_filter", safe_chat_filter)
+	cfg.set_value("safety", "streamer_privacy_mode", streamer_privacy_mode)
+	cfg.set_value("safety", "multiplayer_join_policy", multiplayer_join_policy)
 	cfg.set_value("gameplay", "creative_mode", creative_mode)
 	cfg.set_value("controller", "layout_preset", pad_layout_preset)
 	cfg.set_value("controller", "bindings", pad_bindings)
@@ -313,24 +489,58 @@ func save_settings() -> void:
 	cfg.set_value("controller", "vibration_strength", pad_vibration_strength)
 	cfg.set_value("controller", "aim_assist", pad_aim_assist)
 	cfg.set_value("controller", "button_prompts", pad_button_prompts)
-	cfg.save(SETTINGS_PATH)
+	cfg.save(target_path)
 
-func load_settings() -> void:
+func load_settings(path_override: String = "") -> void:
+	var target_path := path_override if not path_override.is_empty() else SETTINGS_PATH
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) != OK:
+	if cfg.load(target_path) != OK:
 		return
-	mouse_sensitivity = float(cfg.get_value("controls", "mouse_sensitivity", 1.0))
-	controller_sensitivity = float(cfg.get_value("controls", "controller_sensitivity", 1.0))
+	mouse_sensitivity = clampf(float(cfg.get_value("controls", "mouse_sensitivity", 1.0)), 0.1, 3.0)
+	controller_sensitivity = clampf(float(cfg.get_value("controls", "controller_sensitivity", 1.0)), 0.5, 4.0)
 	invert_y = bool(cfg.get_value("controls", "invert_y", false))
-	camera_fov = float(cfg.get_value("controls", "camera_fov", 75.0))
-	camera_view = int(cfg.get_value("controls", "camera_view", 1))
+	camera_fov = clampf(float(cfg.get_value("controls", "camera_fov", 75.0)), 60.0, 110.0)
+	camera_view = clampi(int(cfg.get_value("controls", "camera_view", 1)), 0, CAMERA_VIEWS.size() - 1)
+	camera_distance = clampf(float(cfg.get_value("controls", "camera_distance", 4.6)), 2.4, 8.0)
+	camera_bob_strength = clampf(float(cfg.get_value("controls", "camera_bob_strength", 1.0)), 0.0, 1.0)
+	shift_lock_enabled = bool(cfg.get_value("controls", "shift_lock_enabled", true))
 	tts_voices_enabled = bool(cfg.get_value("controls", "tts_voices_enabled", true))
-	render_distance = float(cfg.get_value("video", "render_distance", 900.0))
+	display_mode = String(cfg.get_value("video", "display_mode", "Windowed"))
+	if not DISPLAY_MODES.has(display_mode):
+		display_mode = "Windowed"
+	vsync_mode = String(cfg.get_value("video", "vsync_mode", "On"))
+	if not VSYNC_MODES.has(vsync_mode):
+		vsync_mode = "On"
+	fps_cap_mode = String(cfg.get_value("video", "fps_cap_mode", "Auto (Preset)"))
+	if not FPS_CAPS.has(fps_cap_mode):
+		fps_cap_mode = "Auto (Preset)"
+	render_scale = clampf(float(cfg.get_value("video", "render_scale", 1.0)), 0.50, 1.0)
+	gamma_brightness = clampf(float(cfg.get_value("video", "gamma_brightness", 1.0)), 0.70, 1.60)
+	fog_enabled = bool(cfg.get_value("video", "fog_enabled", true))
+	render_distance = clampf(float(cfg.get_value("video", "render_distance", 900.0)), 150.0, 1200.0)
 	chunk_load_radius = clampi(int(cfg.get_value("video", "chunk_load_radius", 3)), 1, 6)
 	particles_mode = String(cfg.get_value("video", "particles_mode", "All"))
 	effects_mode = String(cfg.get_value("video", "effects_mode", "High (Effect Mode)"))
 	power_mode = String(cfg.get_value("video", "power_mode", "Balanced"))
 	shadows_mode = String(cfg.get_value("video", "shadows_mode", "High"))
+	master_volume = clampf(float(cfg.get_value("audio", "master_volume", 1.0)), 0.0, 1.0)
+	voice_volume = clampf(float(cfg.get_value("audio", "voice_volume", 0.85)), 0.0, 1.0)
+	ambient_whispers_enabled = bool(cfg.get_value("audio", "ambient_whispers_enabled", true))
+	ambient_volume = clampf(float(cfg.get_value("audio", "ambient_volume", 0.45)), 0.0, 1.0)
+	voice_rate_scale = clampf(float(cfg.get_value("audio", "voice_rate_scale", 1.0)), 0.75, 1.35)
+	subtitles_enabled = bool(cfg.get_value("audio", "subtitles_enabled", true))
+	reduced_motion = bool(cfg.get_value("audio", "reduced_motion", false))
+	show_minimap = bool(cfg.get_value("hud", "show_minimap", true))
+	show_controls_legend = bool(cfg.get_value("hud", "show_controls_legend", true))
+	show_crosshair = bool(cfg.get_value("hud", "show_crosshair", true))
+	show_performance_stats = bool(cfg.get_value("hud", "show_performance_stats", false))
+	ui_scale = clampf(float(cfg.get_value("hud", "ui_scale", 1.0)), 0.85, 1.25)
+	auto_pause_in_menu = bool(cfg.get_value("hud", "auto_pause_in_menu", true))
+	safe_chat_filter = bool(cfg.get_value("safety", "safe_chat_filter", true))
+	streamer_privacy_mode = bool(cfg.get_value("safety", "streamer_privacy_mode", false))
+	multiplayer_join_policy = String(cfg.get_value("safety", "multiplayer_join_policy", "Room Code Only"))
+	if not JOIN_POLICIES.has(multiplayer_join_policy):
+		multiplayer_join_policy = "Room Code Only"
 	creative_mode = bool(cfg.get_value("gameplay", "creative_mode", false))
 	pad_layout_preset = String(cfg.get_value("controller", "layout_preset", "Default"))
 	pad_bindings = ControllerConfig.sanitize_bindings(cfg.get_value("controller", "bindings", {}))

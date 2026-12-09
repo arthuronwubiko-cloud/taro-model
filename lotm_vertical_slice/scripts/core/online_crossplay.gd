@@ -6,6 +6,7 @@ extends Node
 signal online_session_started(mode: String, room_code: String)
 signal player_joined_world(peer_id: int, display_name: String)
 signal player_left_world(peer_id: int)
+signal roster_changed()
 signal mobile_touch_input_updated(move_vec: Vector2, look_delta: Vector2)
 signal mobile_action_pressed(action_name: String)
 
@@ -21,6 +22,10 @@ var is_windows_desktop: bool = false
 var active_room_code: String = ""
 var network_mode: String = "OFFLINE_SOLO"
 var connected_peers: Dictionary = {}
+var muted_peers: Dictionary = {}
+var blocked_peers: Dictionary = {}
+var moderation_reports: Array[Dictionary] = []
+var join_policy: String = "Room Code Only"
 var sync_accumulator: float = 0.0
 var virtual_move_axis: Vector2 = Vector2.ZERO
 var virtual_look_axis: Vector2 = Vector2.ZERO
@@ -61,6 +66,7 @@ func host_online_crossplay_session(port: int = DEFAULT_ONLINE_PORT, use_websocke
 	network_mode = "ONLINE_HOST"
 	active_room_code = "TAROS-" + str(randi_range(100000, 999999))
 	online_session_started.emit(network_mode, active_room_code)
+	roster_changed.emit()
 	return active_room_code
 
 func join_online_crossplay_session(server_url: String, port: int = DEFAULT_ONLINE_PORT, use_websocket_for_mobile: bool = true) -> bool:
@@ -78,7 +84,76 @@ func join_online_crossplay_session(server_url: String, port: int = DEFAULT_ONLIN
 
 	network_mode = "ONLINE_CLIENT"
 	online_session_started.emit(network_mode, server_url)
+	roster_changed.emit()
 	return true
+
+func disconnect_session() -> void:
+	if multiplayer != null and multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer = null
+	connected_peers.clear()
+	muted_peers.clear()
+	network_mode = "OFFLINE_SOLO"
+	active_room_code = ""
+	roster_changed.emit()
+
+func toggle_mute_peer(peer_id: int) -> bool:
+	if muted_peers.has(peer_id):
+		muted_peers.erase(peer_id)
+	else:
+		muted_peers[peer_id] = true
+	roster_changed.emit()
+	return muted_peers.has(peer_id)
+
+func is_peer_muted(peer_id: int) -> bool:
+	return muted_peers.has(peer_id)
+
+func toggle_block_peer(peer_id: int) -> bool:
+	if blocked_peers.has(peer_id):
+		blocked_peers.erase(peer_id)
+	else:
+		blocked_peers[peer_id] = true
+		muted_peers[peer_id] = true
+	roster_changed.emit()
+	return blocked_peers.has(peer_id)
+
+func is_peer_blocked(peer_id: int) -> bool:
+	return blocked_peers.has(peer_id)
+
+func kick_peer(peer_id: int) -> bool:
+	if network_mode != "ONLINE_HOST" or not connected_peers.has(peer_id):
+		return false
+	if multiplayer != null and multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
+	connected_peers.erase(peer_id)
+	player_left_world.emit(peer_id)
+	roster_changed.emit()
+	return true
+
+func submit_moderation_report(target_label: String, reason: String, details: String, log_path: String = "user://moderation_reports.log") -> Dictionary:
+	var entry := {
+		"timestamp": Time.get_datetime_string_from_system(true),
+		"mode": network_mode,
+		"room_code": active_room_code,
+		"target": target_label.strip_edges().left(64),
+		"reason": reason.strip_edges().left(64),
+		"details": details.strip_edges().left(320)
+	}
+	moderation_reports.append(entry)
+	var line := JSON.stringify(entry)
+	var file: FileAccess
+	if FileAccess.file_exists(log_path):
+		file = FileAccess.open(log_path, FileAccess.READ_WRITE)
+		if file != null:
+			file.seek_end()
+			file.store_line(line)
+			file.close()
+	else:
+		file = FileAccess.open(log_path, FileAccess.WRITE)
+		if file != null:
+			file.store_line(line)
+			file.close()
+	return {"ok": true, "entry": entry}
 
 func broadcast_local_player_state(delta: float, player_state: Dictionary) -> void:
 	if network_mode == "OFFLINE_SOLO" or multiplayer.multiplayer_peer == null:
@@ -93,6 +168,8 @@ func broadcast_local_player_state(delta: float, player_state: Dictionary) -> voi
 func receive_remote_player_snapshot(peer_id: int, snapshot: Dictionary) -> void:
 	if network_mode == "OFFLINE_SOLO" or multiplayer.multiplayer_peer == null:
 		return
+	if blocked_peers.has(peer_id):
+		return
 	var sender_id := multiplayer.get_remote_sender_id()
 	if sender_id <= 0 or sender_id != peer_id or peer_id == multiplayer.get_unique_id():
 		return
@@ -106,10 +183,10 @@ func receive_remote_player_snapshot(peer_id: int, snapshot: Dictionary) -> void:
 	var raw_pos = snapshot.get("pos", Vector3.ZERO)
 	if raw_pos is Vector3:
 		var vp: Vector3 = raw_pos
-		safe["pos"] = Vector3(clampf(vp.x, -1000.0, 1000.0), clampf(vp.y, -100.0, 1000.0), clampf(vp.z, -1000.0, 1000.0))
+		safe["pos"] = Vector3(clampf(vp.x, -1000.0, 1000.0), clampf(vp.y, -100.0, 100.0), clampf(vp.z, -1000.0, 1000.0))
 	elif raw_pos is Array and (raw_pos as Array).size() == 3:
 		var ap: Array = raw_pos
-		safe["pos"] = [clampf(float(ap[0]), -1000.0, 1000.0), clampf(float(ap[1]), -100.0, 1000.0), clampf(float(ap[2]), -1000.0, 1000.0)]
+		safe["pos"] = [clampf(float(ap[0]), -1000.0, 1000.0), clampf(float(ap[1]), -100.0, 100.0), clampf(float(ap[2]), -1000.0, 1000.0)]
 	connected_peers[peer_id] = safe
 
 func set_mobile_virtual_stick(move_axis: Vector2, look_axis: Vector2) -> void:
@@ -145,9 +222,17 @@ func build_mobile_touch_hud_overlay() -> Control:
 	return overlay
 
 func _on_peer_connected(peer_id: int) -> void:
+	if join_policy == "Solo Locked" and network_mode == "ONLINE_HOST" and multiplayer != null and multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
+		return
+	if blocked_peers.has(peer_id) and network_mode == "ONLINE_HOST" and multiplayer != null and multiplayer.multiplayer_peer != null:
+		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
+		return
 	connected_peers[peer_id] = {"name": "Traveler_%d" % peer_id}
 	player_joined_world.emit(peer_id, "Traveler_%d" % peer_id)
+	roster_changed.emit()
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	connected_peers.erase(peer_id)
 	player_left_world.emit(peer_id)
+	roster_changed.emit()

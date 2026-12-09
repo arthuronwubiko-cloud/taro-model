@@ -18,6 +18,10 @@ const PadScript := preload("res://scripts/systems/controller_config.gd")
 const WorldScript := preload("res://scripts/world/world_manager.gd")
 const RegionStoreScript := preload("res://scripts/world/chunk_region_store.gd")
 const OptimizerScript := preload("res://scripts/core/low_spec_optimizer.gd")
+const SettingsScript := preload("res://scripts/systems/settings_system.gd")
+const CrossplayScript := preload("res://scripts/core/online_crossplay.gd")
+const DialogueScript := preload("res://scripts/systems/dialogue_and_voice_system.gd")
+const PlayerScript := preload("res://scripts/entities/player_controller.gd")
 
 var _failures := 0
 var _passes := 0
@@ -36,6 +40,7 @@ func _initialize() -> void:
 	_test_catalog_creatures_and_races()
 	_test_progression_combat_teleport_save_round_trip()
 	_test_endless_chunk_streaming_and_persistence()
+	_test_escape_settings_and_moderation()
 	print("\n=== %d passed, %d failed ===" % [_passes, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -436,3 +441,104 @@ func _test_endless_chunk_streaming_and_persistence() -> void:
 	opt.free()
 	_cleanup_test_dir(test_dir)
 	_cleanup_test_dir(test_dir + "_w1")
+
+func _test_escape_settings_and_moderation() -> void:
+	var cfg_path := "user://test_taros_settings_verify.cfg"
+	var rep_path := "user://test_moderation_reports_verify.log"
+	if FileAccess.file_exists(cfg_path):
+		DirAccess.remove_absolute(cfg_path)
+	if FileAccess.file_exists(rep_path):
+		DirAccess.remove_absolute(rep_path)
+
+	# 1. Settings persistence & clamping round-trip
+	var s1: Node = SettingsScript.new()
+	s1.display_mode = "Borderless"
+	s1.vsync_mode = "Adaptive"
+	s1.fps_cap_mode = "90 FPS"
+	s1.render_scale = 0.75
+	s1.gamma_brightness = 1.25
+	s1.fog_enabled = false
+	s1.master_volume = 0.65
+	s1.voice_volume = 0.55
+	s1.ambient_whispers_enabled = false
+	s1.ambient_volume = 0.30
+	s1.voice_rate_scale = 1.15
+	s1.subtitles_enabled = false
+	s1.reduced_motion = true
+	s1.camera_distance = 6.2
+	s1.camera_bob_strength = 0.25
+	s1.shift_lock_enabled = false
+	s1.show_minimap = false
+	s1.show_controls_legend = false
+	s1.show_crosshair = false
+	s1.show_performance_stats = true
+	s1.ui_scale = 1.15
+	s1.auto_pause_in_menu = false
+	s1.safe_chat_filter = false
+	s1.streamer_privacy_mode = true
+	s1.multiplayer_join_policy = "Everyone"
+	s1.save_settings(cfg_path)
+
+	var s2: Node = SettingsScript.new()
+	s2.load_settings(cfg_path)
+	_check(String(s2.display_mode) == "Borderless" and String(s2.vsync_mode) == "Adaptive", "SettingsSystem persists Display Mode and VSync")
+	_check(String(s2.fps_cap_mode) == "90 FPS" and absf(float(s2.render_scale) - 0.75) < 0.01, "SettingsSystem persists FPS cap and 3D render scale")
+	_check(absf(float(s2.gamma_brightness) - 1.25) < 0.01 and not bool(s2.fog_enabled), "SettingsSystem persists brightness/gamma and fog toggle")
+	_check(absf(float(s2.master_volume) - 0.65) < 0.01 and absf(float(s2.voice_volume) - 0.55) < 0.01 and absf(float(s2.ambient_volume) - 0.30) < 0.01, "SettingsSystem persists master/voice/ambient volumes")
+	_check(not bool(s2.ambient_whispers_enabled) and not bool(s2.subtitles_enabled) and bool(s2.reduced_motion), "SettingsSystem persists whisper/subtitle/reduced-motion flags")
+	_check(absf(float(s2.camera_distance) - 6.2) < 0.01 and absf(float(s2.camera_bob_strength) - 0.25) < 0.01 and not bool(s2.shift_lock_enabled), "SettingsSystem persists camera distance, head-bob, and Shift-Lock toggle")
+	_check(not bool(s2.show_minimap) and not bool(s2.show_controls_legend) and not bool(s2.show_crosshair) and bool(s2.show_performance_stats), "SettingsSystem persists HUD visibility & perf stats toggles")
+	_check(absf(float(s2.ui_scale) - 1.15) < 0.01 and not bool(s2.auto_pause_in_menu), "SettingsSystem persists UI scale and auto-pause preference")
+	_check(not bool(s2.safe_chat_filter) and bool(s2.streamer_privacy_mode) and String(s2.multiplayer_join_policy) == "Everyone", "SettingsSystem persists moderated Roblox safety/privacy options")
+
+	# 2. Factory reset
+	s2.reset_all_defaults()
+	_check(String(s2.display_mode) == "Windowed" and is_equal_approx(float(s2.master_volume), 1.0) and bool(s2.safe_chat_filter) and String(s2.multiplayer_join_policy) == "Room Code Only", "reset_all_defaults restores shipped defaults across tabs")
+
+	# 3. Safe chat filter
+	var filtered: String = String(SettingsScript.filter_safe_text("Hello damn world", true))
+	var unfiltered: String = String(SettingsScript.filter_safe_text("Hello damn world", false))
+	_check(filtered == "Hello *** world" and unfiltered == "Hello damn world", "Safe Chat filter masks blocked words cleanly when enabled")
+
+	# 4. Moderation (mute, block, kick, disconnect, report) + Dialogue sync
+	var net: Node = CrossplayScript.new()
+	var dlg: Node = DialogueScript.new()
+	net.network_mode = "ONLINE_HOST"
+	net.active_room_code = "TAROS-555111"
+	net.connected_peers[42] = {"name": "RowdyGuest", "race": "Human"}
+	_check(bool(net.toggle_mute_peer(42)) and bool(net.is_peer_muted(42)), "toggle_mute_peer mutes target peer")
+	_check(not bool(net.toggle_mute_peer(42)) and not bool(net.is_peer_muted(42)), "toggle_mute_peer unmutes cleanly")
+	_check(bool(net.toggle_block_peer(42)) and bool(net.is_peer_blocked(42)) and bool(net.is_peer_muted(42)), "blocking peer also mutes and marks peer blocked")
+	_check(bool(net.kick_peer(42)) and not net.connected_peers.has(42), "host kick_peer removes target from connected_peers")
+	var rep: Dictionary = net.submit_moderation_report("RowdyGuest", "Harassment / Chat Abuse", "Spamming hub chat", rep_path) as Dictionary
+	_check(bool(rep.get("ok", false)) and FileAccess.file_exists(rep_path), "submit_moderation_report records entry to disk")
+	net.disconnect_session()
+	_check(String(net.network_mode) == "OFFLINE_SOLO" and String(net.active_room_code) == "", "disconnect_session resets session to OFFLINE_SOLO")
+
+	s1.voice_volume = 0.5
+	s1.master_volume = 0.8
+	s1.subtitles_enabled = false
+	s1.apply_all(null, null, null, dlg, net)
+	_check(absf(float(dlg.voice_volume) - 0.40) < 0.01 and not bool(dlg.subtitles_enabled), "apply_all propagates audio volume and subtitle settings to DialogueAndVoiceSystem")
+	_check(String(net.join_policy) == "Everyone", "apply_all propagates join_policy to OnlineCrossplayAndMobileSystem")
+
+	# 5. PlayerController Reset Character (respawn_character)
+	var p: Node = PlayerScript.new()
+	var prog: Node = ProgressionScript.new()
+	p.progression = prog
+	prog.hp = 12.0
+	p.respawn_position = Vector3(14.0, 3.0, -9.0)
+	p.position = Vector3(240.0, 12.0, 90.0)
+	var rmsg: String = String(p.respawn_character())
+	_check(not rmsg.is_empty() and is_equal_approx(float(prog.hp), float(prog.max_hp)) and p.position.distance_to(Vector3(14.0, 3.0, -9.0)) < 0.01, "respawn_character restores HP and teleports cleanly to respawn_position")
+
+	if FileAccess.file_exists(cfg_path):
+		DirAccess.remove_absolute(cfg_path)
+	if FileAccess.file_exists(rep_path):
+		DirAccess.remove_absolute(rep_path)
+	p.free()
+	prog.free()
+	dlg.free()
+	net.free()
+	s1.free()
+	s2.free()

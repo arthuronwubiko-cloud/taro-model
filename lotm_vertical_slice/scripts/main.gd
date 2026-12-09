@@ -104,7 +104,7 @@ func _ready() -> void:
 	player.setup(progression, combat_and_crafting, racial_abilities, world_manager, online_crossplay, teleport_system, story_system, dialogue_system, aura_haki, skill_tree)
 
 	command_system.setup(progression, combat_and_crafting, racial_abilities, world_manager, player, low_spec_optimizer, teleport_system, story_system, dialogue_system, settings_system, aura_haki, skill_tree)
-	settings_system.apply_all(player, world_manager, low_spec_optimizer, dialogue_system)
+	settings_system.apply_all(player, world_manager, low_spec_optimizer, dialogue_system, online_crossplay)
 
 	hud = HUDController.new()
 	hud.name = "HUD"

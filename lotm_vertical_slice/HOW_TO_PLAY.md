@@ -24,7 +24,17 @@
 
 ---
 
-## 2. Controls, Controller Menu (`[O]`) & Three Camera Perspectives
+## 2. Controls, Escape Pause & Settings Page (`[Esc]` / `[O]`) & Three Camera Perspectives
+
+### Pause & Settings Page (`[Esc]` / `[O]`)
+Press **`Esc`** during gameplay (or **`O`**, click the top-left **`[Esc] Menu / Settings`** HUD button, or choose **`Settings & Accessibility`** on the Starter Menu) to open the **6-Tab Pause & Settings Page**:
+- **General:** Graphics/Power Presets, Camera Mode (`[F5]`), **Camera Distance (`2.4–8.0m`)**, Mouse/Controller Sensitivity, Invert Y, FOV, **Shift-Lock Switch (`Left Alt`)**, Camera Head-Bob, **Reduced Motion**, HUD visibility toggles (*Minimap*, *Controls Legend*, *Crosshair*, **Live Performance Stats Overlay**), UI Scale (`85%–125%`), **Auto-Pause Solo Worlds**, Creative Mode, and **Reset All Settings**.
+- **Video:** **Display Mode** (*Windowed / Borderless / Fullscreen*), **VSync** (*On / Off / Adaptive*), **FPS Limit** (*Auto / 30 / 60 / 90 / 120 / Unlimited*), **3D Render Resolution Scale (`50–100%`)**, **Brightness / Gamma**, Render Distance, Chunk Radius (`1–6`), Shadows, Particles, FX, and Atmospheric Fog.
+- **Audio:** **Master Volume**, **Dialogue / Cutscene Voice Volume**, **Ambient Whisper Volume**, **Voice Speech Rate**, OS TTS Voices toggle, Ambient Whispers toggle, and Typewriter Subtitles toggle.
+- **Controller:** Full plug-and-play gamepad remapping, presets, deadzones, response curves, trigger threshold, Aim Assist, and Vibration.
+- **Session & Safety:** Live Room Code & World Seed copy, Disconnect Session, **Safe Chat / Profanity Filter**, **Streamer Privacy Mode** (hides room codes), **Multiplayer Join Policy** (*Everyone / Room Code Only / Solo Locked*), **Players in Realm Roster** (**Mute**, **Block**, host-only **Kick**), and local **Report Player / Issue** logging (`user://moderation_reports.log`).
+- **Controls:** Full keyboard, mouse, and gamepad reference.
+- **Bottom Action Footer:** **Resume Game (`[Esc]`)**, **Save World**, **Reset Character** (2-click confirm), **Return to Title** (auto-saves), and **Quit Game**.
 
 ### Perspective Switching (`[F5]`)
 Press **`F5`** (or use `/camera 1|2|3` in the console) to cycle cleanly through all three views:
@@ -32,21 +42,21 @@ Press **`F5`** (or use `/camera 1|2|3` in the console) to cycle cleanly through 
 2. **Third-Person Back (`3rd Back` — Default):** Over-the-shoulder tactical combat camera with ADS zoom.
 3. **Third-Person Front (`3rd Front`):** Mirrored selfie/front camera facing your character and armored silhouette.
 
-### Industry-Standard Controller Settings Menu (`[O]`)
-Open **Settings (`O`) -> Controller** (or type `/controller status`) to configure every option modern console and PC games offer:
+### Industry-Standard Controller Settings (`[Esc]` / `[O]` -> Controller)
+Open **`[Esc]` -> Controller** (or type `/controller status`) to configure every option modern console and PC games offer:
 - **4 Layout Presets + Per-Action Remapping:** Choose *Default*, *Tactical* (Crouch on `R3`), *Bumper Jumper* (Jump on `LB`), or *Souls-like* (`B`/`Circle` Roll, `R3` Lock-On), or click any of the **17 gameplay actions** and press any controller button to rebind (duplicates swap automatically; `Start/Options` and `Back/Share` remain reserved for menus).
 - **Look, Sensitivity & Deadzones:** Independent **Horizontal (`X`)**, **Vertical (`Y`)**, and **ADS** sensitivity (`0.25×`–`4.0×` / `1.5×`), independent **Invert X / Invert Y**, **Southpaw** stick swap, scaled radial **Inner Deadzones** (`0.10` Left / `0.08` Right) + **Outer Deadzone** (`0.95`), **Linear / Dynamic / Exponential** response curves, and **Trigger Threshold** (`0.30`).
 - **Toggles, Assist & Feedback:** **Flip Bumpers & Triggers** (Aim/Attack on `LB`/`RB`), independent **Toggle / Hold** choices for Sprint, Crouch, and Aim, **Aim Assist** (*Off / Low / Standard / Strong* reticle slowdown + subtle ADS pull), **Vibration Intensity** (`0–100%` + **Test Vibration**), **Auto / Xbox / PlayStation / Nintendo** button glyphs, and **Reset Controller to Defaults**.
 
 ### Complete Laptop / Keyboard & Controller Matrix (Default Layout)
 
-| Action | Laptop / Keyboard & Mouse | PS5 DualSense / Xbox / Switch Pro (Remappable in `[O]`) |
+| Action | Laptop / Keyboard & Mouse | PS5 DualSense / Xbox / Switch Pro (Remappable in `[Esc]` / `[O]`) |
 | :--- | :--- | :--- |
 | **Move / Steer Ship, Steam-Car & Mount** | `W` `A` `S` `D` | Left Stick (swaps if **Southpaw** ON) |
 | **Sprint / Turbo / Fast Fly** | Hold `Shift` | Press `L3` / `LS` *(Toggle or Hold)* |
 | **Crouch / Descend / Bullet Jump** | `Ctrl` (`Ctrl` + `Space` = Bullet Jump) | `Circle` (PS) / `B` (Xbox) / `A` (Nintendo) *(Toggle or Hold)* |
 | **Jump / Double-Tap Fly (Creative)** | `Space` | `Cross` (PS) / `A` (Xbox) / `B` (Nintendo) |
-| **Camera Look** | Mouse Move | Right Stick *(Dynamic/Linear/Exponential + X/Y Invert)* |
+| **Camera Look / Shift-Lock Switch** | Mouse Move · `Left Alt` (Lock / Free Cursor) | Right Stick *(Dynamic/Linear/Exponential + X/Y Invert)* |
 | **Primary Attack / Fire / Grapple / Sculpt & Place** | `Left Click` (LMB) | `R2` / `RT` / `ZR` *(or `R1`/`RB` with Flip Bumpers ON)* |
 | **Over-the-Shoulder Aim (ADS) / Glide / Dismantle** | Hold `Right Click` (RMB) | `L2` / `LT` / `ZL` *(Hold or Toggle)* |
 | **Build & Terraform Mode / Cycle Tools** | `B` (Toggle) · `[` / `]` (Cycle Tools) | `/build` or Keyboard `[B]` |
@@ -57,10 +67,10 @@ Open **Settings (`O`) -> Controller** (or type `/controller status`) to configur
 | **Semi & Critical Parry** | `F` | `Triangle` (PS) / `Y` (Xbox) / `X` (Nintendo) |
 | **Perfect Dodge Roll (i-frames)** | `Q` | Press `R3` / `RS` *(or `B`/`Circle` in Souls-like)* |
 | **Interact (NPCs / Forge / Mine / Tame & Ride / Bed)** | `E` | `Square` (PS) / `X` (Xbox) / `Y` (Nintendo) |
-| **Armament Aura / Observation Aura** | `H` (Armament) · `K` (Observation) | Back `Paddle 1` / `Paddle 2` *(or remap any button in `[O]`)* |
+| **Armament Aura / Observation Aura** | `H` (Armament) · `K` (Observation) | Back `Paddle 1` / `Paddle 2` *(or remap any button in `[Esc]`)* |
 | **Astral Blink / Personal Anchor** | `G` (Blink) · `U` (Drop Anchor, max 2) | HUD / Command Console |
-| **Torch / 3D Ping / Camera View** | `T` (Torch) · `P` (Ping) · `F5` (View) | Bindable in `[O]` / HUD / Console |
-| **Menus (`Tab`, `M`, `J`, `N`, `O`, `/`)** | `Tab` Stats · `M` JourneyMap · `J` Journal · `N` Skill Tree · `O` Settings · `/` Console · `Esc` Close | `Options/Start` (Stats & Quick Actions) · `Share/Back` (Map) · `Circle/B` (Close) |
+| **Torch / 3D Ping / Camera View** | `T` (Torch) · `P` (Ping) · `F5` (View) | Bindable in `[Esc]` / HUD / Console |
+| **Menus (`Esc`, `Tab`, `M`, `J`, `N`, `O`, `/`)** | `Esc` Pause & Settings · `Tab` Stats · `M` JourneyMap · `J` Journal · `N` Skill Tree · `O` Settings · `/` Console | `Options/Start` (Stats & Quick Actions) · `Share/Back` (Map) · `Circle/B` (Close) |
 
 ---
 
@@ -197,6 +207,7 @@ Open the Command Console with **`/`** at any time:
   - `/build [dig|raise|block|wall|torch|bed|portal|off]`, `/mine`, `/chunkinfo`, and `/chunks <1-6>` — Control Build Mode, harvest nearby ore veins, inspect ZSTD region counts, and tune chunk radius (`3×3` up to `13×13`).
   - `/gmc` / `/gms` — Toggle Creative Mode (**Double-Tap `Space` to Fly**, unlimited resources, free Respec, switch any of the 30 Pathways live) vs. Survival Mode.
   - `/controller status|reset|layout|vibration|aimassist|invert` — Configure controller presets and tuning directly from chat.
+  - `/settings [reset]` & `/resetchar` — Inspect or reset all `[Esc]` Settings tabs back to defaults, or respawn safely at your Camp Bed / Hub bed.
   - `/camera 1|2|3` (or `F5`), `/duel start Oni_Hanpon`, `/preset low_power|effect|ultra`, `/pause` / `/resume`, `/help`.
 
 For **every syntax pathway, option, and argument**, read [lotm_vertical_slice/WIKI_COMMANDS.md](lotm_vertical_slice/WIKI_COMMANDS.md).

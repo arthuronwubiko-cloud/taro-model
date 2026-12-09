@@ -200,20 +200,22 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 
 ---
 
-## 8. Graphics, Chunks, Particles, Power & Sensitivity (`/preset`, `/render`, `/chunks`, `/particles`, `/fx`, `/power`)
+## 8. Escape Settings Page (`[Esc]` / `[O]`), Graphics, Chunks & Utility (`/settings`, `/resetchar`, `/preset`, `/render`, `/chunks`)
 
-*(All of these can also be tuned live with sliders & dropdowns in the **`[O]` Settings Menu**.)*
+*(All of these can also be tuned live across the 6 tabs of the **`[Esc]` / `[O]` Pause & Settings Page**.)*
 
 | Command | Aliases | Exact Options / Arguments | What It Does | Example |
 | :--- | :--- | :--- | :--- | :--- |
+| `/settings [reset]` | — | *(none)* prints active summary · `reset` restores factory defaults across every tab | Inspects or resets Display Mode, VSync, FPS Cap, Render Scale, Audio Volumes, Camera Distance/Bob, Shift-Lock, HUD overlays, and Safety settings. | `/settings reset` |
+| `/resetchar` | `/respawn` | *(none)* | Safely respawns your character at your active Camp Bed or Dawnlight Hub bed (inventory preserved). | `/resetchar` |
 | `/preset <name>` | — | `low_power`, `low_spark`, `balanced`, `effect`, `ultra` | Applies a complete Graphics, Particle, Chunk, and Power profile in one command. | `/preset low_power` |
 | `/render <meters>` | — | `150` – `1200` | Sets Camera Render Distance (`camera.far`) and scales atmospheric fog density. | `/render 600` |
 | `/chunks <radius>` | — | `1` (3×3), `2` (5×5), `3` (7×7, default), `4` (9×9), `5` (11×11), `6` (13×13) | Sets live `24×24m` Chunk Loading Radius and updates the 8 GB RAM chunk ring budget. | `/chunks 4` |
 | `/particles <mode>` | — | `all`, `decreased`, `minimal`, `off` | Sets Minecraft-style particle density. | `/particles minimal` |
 | `/fx <mode>` | `/effects` | `high` / `effect` (Effect Mode glow), `balanced`, `low_spark` (subtle low-intensity sparks), `off` | Controls Special Effects intensity, bloom glow, and VFX scale. | `/fx low_spark` |
 | `/power <mode>` | — | `high` (Uncapped FPS), `balanced` (60 FPS), `low` (Low Power Mode: 30 FPS cap, shadows/fog/glow off) | Switches power/battery profile for laptops and low-spec devices. | `/power low` |
-| `/sensitivity <mult>` | `/sens` | `0.1` – `3.0` (default `1.0`) | Sets Roblox-style Mouse Look Sensitivity multiplier. | `/sensitivity 1.4` |
-| `/controller <subcmd>` | `/pad` | `status`, `reset`, `layout <default\|tactical\|bumperjumper\|soulslike>`, `vibration <on\|off\|0-100>`, `aimassist <off\|low\|standard\|strong>`, `invert <x\|y>` | Inspects or updates controller layout, vibration, aim assist, and axis inversion from chat (full remapping & deadzone sliders live in `[O] Settings`). | `/controller layout tactical` |
+| `/sensitivity <mult>` | `/sens` | `0.1` – `3.0` (default `1.0`) | Sets Mouse Look Sensitivity multiplier. | `/sensitivity 1.4` |
+| `/controller <subcmd>` | `/pad` | `status`, `reset`, `layout <default\|tactical\|bumperjumper\|soulslike>`, `vibration <on\|off\|0-100>`, `aimassist <off\|low\|standard\|strong>`, `invert <x\|y>` | Inspects or updates controller layout, vibration, aim assist, and axis inversion from chat (full remapping & deadzone sliders live in `[Esc]` / `[O]` Controller tab). | `/controller layout tactical` |
 | `/fov <degrees>` | — | `60` – `110` (default `75`) | Sets Camera Field of View in degrees. | `/fov 90` |
 
 ---
