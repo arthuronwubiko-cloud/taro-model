@@ -30,7 +30,7 @@ func _process(delta: float) -> void:
 	if blink_cooldown_remaining > 0.0:
 		blink_cooldown_remaining = maxf(0.0, blink_cooldown_remaining - delta)
 
-func register_waygate(gate_id: String, gate_name: String, world_pos: Vector3, start_unlocked: bool, beacon_node: Node3D) -> void:
+func register_waygate(gate_id: String, gate_name: String, world_pos: Vector3, start_unlocked: bool, beacon_node: Node3D = null) -> void:
 	waygates.append({
 		"id": gate_id,
 		"name": gate_name,

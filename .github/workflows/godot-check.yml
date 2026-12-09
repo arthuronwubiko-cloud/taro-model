@@ -58,31 +58,45 @@ jobs:
         run: |
           set -o pipefail
           godot --headless -s res://tests/run_tests.gd 2>&1 | tee test.log
-      - name: Report Godot log to PR on failure
-        if: failure() && github.event_name == 'pull_request'
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-failure-logs
+          path: |
+            lotm_vertical_slice/import.log
+            lotm_vertical_slice/test.log
+          if-no-files-found: ignore
+
+  report-godot-failure:
+    name: Post Godot failure summary to PR
+    needs: godot-tests
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: godot-failure-logs
+          path: logs
+      - name: Comment error summary on PR
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+          GH_REPO: ${{ github.repository }}
           PR_NUM: ${{ github.event.pull_request.number }}
         run: |
-          node -e '
-            const fs = require("fs");
-            const parts = [];
-            for (const f of ["import.log", "test.log"]) {
-              if (!fs.existsSync(f)) continue;
-              const lines = fs.readFileSync(f, "utf8").split(/\r?\n/);
-              const err = lines.filter(l => /ERROR|Parse Error|Failed|FAIL|SCRIPT|WARNING|===/.test(l));
-              const snippet = (err.length ? err : lines).slice(-60).join("\n");
-              if (snippet.trim()) parts.push("### " + f + "\n```\n" + snippet + "\n```");
-            }
-            const body = "Godot CI failure diagnostic (run " + process.env.GITHUB_RUN_ID + "):\n\n" + (parts.join("\n\n") || "(empty logs)");
-            fetch(`https://api.github.com/repos/${process.env.REPO}/issues/${process.env.PR_NUM}/comments`, {
-              method: "POST",
-              headers: {
-                "Authorization": `Bearer ${process.env.GH_TOKEN}`,
-                "Accept": "application/vnd.github+json",
-                "User-Agent": "godot-check-ci"
-              },
-              body: JSON.stringify({ body: body.slice(0, 60000) })
-            }).then(r => { if (!r.ok) { console.error("HTTP", r.status); process.exit(1); } });
-          '
+          {
+            echo "Godot CI failure diagnostic (run ${{ github.run_id }}):"
+            for f in logs/import.log logs/test.log; do
+              if [ -f "$f" ]; then
+                echo ""
+                echo "### $(basename "$f")"
+                echo '```'
+                grep -E "ERROR|Parse Error|Failed|FAIL|SCRIPT|WARNING|===" "$f" | tail -n 60 || tail -n 40 "$f"
+                echo '```'
+              fi
+            done
+          } > summary.md
+          gh pr comment "$PR_NUM" --body-file summary.md

@@ -239,8 +239,8 @@ func _test_progression_combat_teleport_save_round_trip() -> void:
 	cmb1.equip_armor(2, p1)
 	cmb1.active_slot = 2
 	var tp1: Node = TeleportScript.new()
-	tp1.register_waygate("hub", "Dawnlight Hub", Vector3.ZERO, true)
-	tp1.register_waygate("tinkertown", "Tinkertown", Vector3(68, 0, 54), false)
+	tp1.register_waygate("hub", "Dawnlight Hub", Vector3.ZERO, true, null)
+	tp1.register_waygate("tinkertown", "Tinkertown", Vector3(68, 0, 54), false, null)
 	tp1.discover_waygate("tinkertown", p1)
 	tp1.place_personal_anchor(Vector3(10, 2, 10), "Dawnlight", null)
 
@@ -254,8 +254,8 @@ func _test_progression_combat_teleport_save_round_trip() -> void:
 	cmb2.from_save_dict(c_dict)
 	cmb2.sync_armor_bonus(p2)
 	var tp2: Node = TeleportScript.new()
-	tp2.register_waygate("hub", "Dawnlight Hub", Vector3.ZERO, true)
-	tp2.register_waygate("tinkertown", "Tinkertown", Vector3(68, 0, 54), false)
+	tp2.register_waygate("hub", "Dawnlight Hub", Vector3.ZERO, true, null)
+	tp2.register_waygate("tinkertown", "Tinkertown", Vector3(68, 0, 54), false, null)
 	tp2.from_save_dict(tp_dict, null)
 
 	_check(p2.level == 12 and p2.race_name == "Dragonborn" and p2.pathway == "Solar Herald", "progression save round-trip restores level/race/pathway")
