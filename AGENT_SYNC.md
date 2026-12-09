@@ -17,6 +17,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-09 19:24:51 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-84f8e14 -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `84f8e14`: Make macOS bundle verification tool-independent
+- **Files:** `.github/workflows/release.yml` | **Branch/Commit:** `mac-verify-fix @ 84f8e14` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-09 19:19:36 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-c90c837 -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `c90c837`: Fix macOS zip step (absolute paths, zip the signed .app directly)
