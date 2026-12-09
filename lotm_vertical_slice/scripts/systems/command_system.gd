@@ -156,6 +156,10 @@ func execute_command(raw_input: String) -> String:
 			return _cmd_mine()
 		"chunkinfo":
 			return _cmd_chunkinfo()
+		"settings":
+			return _cmd_settings(args)
+		"resetchar", "respawn":
+			return player.respawn_character() if player != null else "Player unavailable."
 		"save":
 			return _cmd_save(args)
 		"load", "continue":
@@ -169,7 +173,7 @@ func _cmd_help(args: PackedStringArray) -> String:
 		2:
 			return "[Commands Page 2/3 — World, Compass, Build & Mobs]\n/compass <N|NE|E|SE|S|SW|W|NW|deg|move|walk|target|pause|resume|stop|status>\n/pause | /resume | /tp <x> <y> <z> | /tpbiome <biome|list> | /tphub | /biome\n/seed [random|<val>] | /build [off|dig|raise|block|wall|torch|bed|portal] | /mine | /chunkinfo\n/summon <species|list> [lvl] | /killall | /time <dawn|day|dusk|night|0-23>"
 		3:
-			return "[Commands Page 3/3 — Graphics, Story & System]\n/render <150-1200> | /chunks <1-6> | /fov <60-110> | /sensitivity <0.1-3.0>\n/particles <all|decreased|minimal|off> | /fx <high|balanced|low_spark|off> | /power <high|balanced|low>\n/preset <low_power|low_spark|balanced|effect|ultra> | /controller <status|reset|layout|vibration|aimassist|invert>\n/favorability | /banner | /cutscene | /mission | /save [manual|auto] | /load [manual|auto]"
+			return "[Commands Page 3/3 — Escape Settings, Graphics, Story & System]\nPress [Esc] anytime for the Pause & Settings Page! | /settings [reset] | /resetchar\n/render <150-1200> | /chunks <1-6> | /fov <60-110> | /sensitivity <0.1-3.0>\n/particles <all|decreased|minimal|off> | /fx <high|balanced|low_spark|off> | /power <high|balanced|low>\n/preset <low_power|low_spark|balanced|effect|ultra> | /controller <status|reset|layout|vibration|aimassist|invert>\n/favorability | /banner | /cutscene | /mission | /save [manual|auto] | /load [manual|auto]"
 		_:
 			return "[Commands Page 1/3 — Creative, Player & Gear]\n/gamemode <creative|survival> (/gmc, /gms) | /fly | /god | /heal | /speed <0.5-5>\n/pathway <name|random|list> | /sequence <0-9> | /race <name|reroll|list>\n/give <gold|gems|xp|weapon|hook|banner|bundle> [amt] | Type /help 2 or /help 3"
 
@@ -894,4 +898,20 @@ func _cmd_chunkinfo() -> String:
 		world.world_seed, c.x, c.y, reg.x, reg.y,
 		world.get_biome_at(player.global_position.x, player.global_position.z),
 		active, cap, world._warm_mesh_cache.size(), explored, dirty
+	]
+
+func _cmd_settings(args: PackedStringArray) -> String:
+	if settings_system == null:
+		return "Settings system unavailable."
+	if args.size() > 0 and args[0].to_lower() == "reset":
+		settings_system.reset_all_defaults()
+		settings_system.apply_all(player, world, optimizer, dialogue_system)
+		return "All settings reset to factory defaults."
+	var s := settings_system
+	return "Settings [Esc]: Display %s | VSync %s | FPS %s | Scale %.0f%% | Render %.0fm | Chunks %d (%dx%d) | Audio Master %.0f%% Voice %.0f%% Ambient %.0f%% | CamDist %.1fm | ShiftLock %s | SafeChat %s | Join %s" % [
+		s.display_mode, s.vsync_mode, s.fps_cap_mode, s.render_scale * 100.0, s.render_distance,
+		s.chunk_load_radius, s.chunk_load_radius * 2 + 1, s.chunk_load_radius * 2 + 1,
+		s.master_volume * 100.0, s.voice_volume * 100.0, s.ambient_volume * 100.0,
+		s.camera_distance, "ON" if s.shift_lock_enabled else "OFF",
+		"ON" if s.safe_chat_filter else "OFF", s.multiplayer_join_policy
 	]

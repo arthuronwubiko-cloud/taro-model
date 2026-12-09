@@ -47,7 +47,33 @@ var active_skill_branch: String = "combat"
 var event_lines: Array[String] = []
 var mobile_overlay: Control
 var _map_refresh_accum: float = 0.0
+var _perf_refresh_accum: float = 0.0
 var _sync_settings_ui: Callable = Callable()
+# Escape / Settings Page state
+var ui_theme: Theme
+var esc_menu_backdrop: ColorRect
+var esc_menu_btn: Button
+var minimap_panel: PanelContainer
+var crosshair_label: Label
+var controls_legend_label: Label
+var perf_stats_panel: PanelContainer
+var perf_stats_label: Label
+var _paused_by_esc_menu: bool = false
+var _opened_settings_from_title: bool = false
+var _active_settings_tab: String = "general"
+var _settings_tab_containers: Dictionary = {}
+var _settings_tab_buttons: Dictionary = {}
+var _session_roster_vbox: VBoxContainer
+var _session_info_label: Label
+var _settings_session_badge: Label
+var _confirm_reset_char: bool = false
+var _confirm_return_title: bool = false
+var _confirm_quit_game: bool = false
+var _reset_char_btn: Button
+var _return_title_btn: Button
+var _quit_game_btn: Button
+var _resume_menu_btn: Button
+var _save_world_btn: Button
 # Controller tab state (press-to-bind remapping)
 var _pad_rebind_action: String = ""
 var _pad_rebind_buttons: Dictionary = {}
@@ -155,6 +181,8 @@ func setup(
 	_build_command_console()
 	_build_skill_tree_panel()
 	_apply_high_contrast_theme()
+	if _sync_settings_ui.is_valid():
+		_sync_settings_ui.call()
 
 	if world:
 		world.chunk_explored.connect(func(_c: Vector2i, _col: Color):
@@ -183,9 +211,11 @@ func setup(
 	if dialogue_system:
 		dialogue_system.typewriter_updated.connect(func(speaker: String, vis_text: String, is_cs: bool):
 			if subtitle_panel and subtitle_label:
-				subtitle_panel.visible = true
-				var tag := " [CUTSCENE — Space/Enter to Continue]" if is_cs else " [Space/Enter to Continue]"
-				subtitle_label.text = "%s%s\n\"%s\"" % [speaker.to_upper(), tag, vis_text]
+				var subs_on := settings_system == null or settings_system.subtitles_enabled
+				subtitle_panel.visible = subs_on
+				if subs_on:
+					var tag := " [CUTSCENE — Space/Enter to Continue]" if is_cs else " [Space/Enter to Continue]"
+					subtitle_label.text = "%s%s\n\"%s\"" % [speaker.to_upper(), tag, vis_text]
 		)
 		dialogue_system.sequence_finished.connect(func(_sid: String):
 			if subtitle_panel:
@@ -207,8 +237,11 @@ func setup(
 		crossplay.online_session_started.connect(func(mode: String, code: String):
 			push_log("Online [%s]: %s" % [mode, code])
 			if room_code_label:
-				room_code_label.text = "Session: %s | Code: %s" % [mode, code]
+				var hidden := settings_system != null and settings_system.streamer_privacy_mode
+				room_code_label.text = "Session: %s | Code: %s" % [mode, "[HIDDEN · STREAMER MODE]" if hidden else code]
+			_rebuild_session_roster_ui()
 		)
+		crossplay.roster_changed.connect(_rebuild_session_roster_ui)
 
 	if combat:
 		combat.combat_event.connect(push_log)
@@ -219,12 +252,14 @@ func setup(
 		player.set_ui_blocking(true)
 	# NOTE: progression.leveled_up is handled once in main.gd (avoids duplicate log lines).
 
-	push_log("Customize your hero on the left — press ENTER WORLD! ([O] Settings | [/] Commands)")
+	push_log("Customize your hero on the left — press ENTER WORLD! ([Esc] Menu/Settings | [/] Cmds)")
 	if dialogue_system and not dialogue_system.voice_hint.is_empty():
 		push_log(dialogue_system.voice_hint)
 
 func _on_controller_menu(menu_name: String) -> void:
 	if not game_started:
+		if menu_name == "close" and settings_panel and settings_panel.visible:
+			_close_all_panels()
 		return
 	match menu_name:
 		"stats":
@@ -237,7 +272,8 @@ func _on_controller_menu(menu_name: String) -> void:
 			_close_all_panels()
 
 func push_log(msg: String) -> void:
-	event_lines.append(msg)
+	var safe_msg := SettingsSystem.filter_safe_text(msg, true) if (settings_system != null and settings_system.safe_chat_filter) else msg
+	event_lines.append(safe_msg)
 	if event_lines.size() > 6:
 		event_lines.pop_front()
 	if log_label:
@@ -256,6 +292,10 @@ func open_station(station_id: String) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not game_started:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			if settings_panel and settings_panel.visible:
+				_close_all_panels()
+				get_viewport().set_input_as_handled()
 		return
 	if command_panel and command_panel.visible:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -280,8 +320,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					story_system.unlock_achievement("story_reader")
 					story_system.notify("journal", 1, progression)
 			KEY_O:
-				_toggle_panel(settings_panel)
-				if story_system: story_system.unlock_achievement("tinkerer_settings")
+				if settings_panel and settings_panel.visible:
+					_close_all_panels()
+				else:
+					open_settings_page("general")
 			KEY_N:
 				_toggle_panel(skill_tree_panel)
 				if skill_tree_panel and skill_tree_panel.visible:
@@ -293,7 +335,18 @@ func _unhandled_input(event: InputEvent) -> void:
 					command_input.grab_focus()
 					command_input.caret_column = 1
 			KEY_ESCAPE:
-				_close_all_panels()
+				var other_open := false
+				for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, command_panel, skill_tree_panel]:
+					if p != null and p.visible:
+						other_open = true
+						break
+				if settings_panel and settings_panel.visible:
+					_close_all_panels()
+				elif other_open:
+					_close_all_panels()
+				else:
+					open_settings_page("general")
+				get_viewport().set_input_as_handled()
 
 func _focus_first_control(root: Node) -> bool:
 	for child in root.get_children():
@@ -308,6 +361,12 @@ func _focus_first_control(root: Node) -> bool:
 	return false
 
 func _toggle_panel(target: PanelContainer) -> void:
+	if target == settings_panel:
+		if settings_panel and settings_panel.visible:
+			_close_all_panels()
+		else:
+			open_settings_page("general")
+		return
 	var opening := not target.visible
 	_close_all_panels()
 	target.visible = opening
@@ -318,11 +377,87 @@ func _toggle_panel(target: PanelContainer) -> void:
 		if target != command_panel:
 			_focus_first_control(target)
 
+func open_settings_page(tab_id: String = "general") -> void:
+	_opened_settings_from_title = not game_started
+	for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, command_panel, skill_tree_panel]:
+		if p:
+			p.visible = false
+	if _opened_settings_from_title and start_panel:
+		start_panel.visible = false
+	if esc_menu_backdrop:
+		esc_menu_backdrop.visible = true
+	if settings_panel:
+		settings_panel.visible = true
+	_reset_footer_confirms()
+	select_settings_tab(tab_id)
+	if _sync_settings_ui.is_valid():
+		_sync_settings_ui.call()
+	_rebuild_session_roster_ui()
+	_update_settings_header_and_footer()
+	if player:
+		player.set_ui_blocking(true)
+	if game_started and settings_system != null and settings_system.auto_pause_in_menu:
+		if (crossplay == null or crossplay.network_mode == "OFFLINE_SOLO") and world != null and not world.is_paused:
+			world.is_paused = true
+			_paused_by_esc_menu = true
+	if story_system:
+		story_system.unlock_achievement("tinkerer_settings")
+	if settings_panel:
+		_focus_first_control(settings_panel)
+
+func select_settings_tab(tab_id: String) -> void:
+	var target_id := tab_id if _settings_tab_containers.has(tab_id) else "general"
+	_active_settings_tab = target_id
+	for k in _settings_tab_containers.keys():
+		var cont := _settings_tab_containers[k] as Control
+		if cont != null:
+			cont.visible = (String(k) == target_id)
+	var tab_titles := {
+		"general": "General",
+		"video": "Video",
+		"audio": "Audio",
+		"controller": "Controller",
+		"session": "Session & Safety",
+		"controls": "Controls"
+	}
+	for k in _settings_tab_buttons.keys():
+		var btn := _settings_tab_buttons[k] as Button
+		if btn != null:
+			var base := String(tab_titles.get(k, String(k).capitalize()))
+			btn.text = ("▶ " + base) if String(k) == target_id else base
+	if target_id == "session":
+		_rebuild_session_roster_ui()
+	_update_settings_header_and_footer()
+
+func _reset_footer_confirms() -> void:
+	_confirm_reset_char = false
+	_confirm_return_title = false
+	_confirm_quit_game = false
+	if _reset_char_btn:
+		_reset_char_btn.text = "Reset Character"
+	if _return_title_btn:
+		_return_title_btn.text = "Return to Title"
+	if _quit_game_btn:
+		_quit_game_btn.text = "Quit Game"
+
 func _close_all_panels() -> void:
 	for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel]:
 		if p:
 			p.visible = false
-	if player and game_started:
+	if esc_menu_backdrop:
+		esc_menu_backdrop.visible = false
+	_reset_footer_confirms()
+	if _paused_by_esc_menu:
+		if world:
+			world.is_paused = false
+		_paused_by_esc_menu = false
+	if not game_started and _opened_settings_from_title:
+		if start_panel:
+			start_panel.visible = true
+		_opened_settings_from_title = false
+		if player:
+			player.set_ui_blocking(true)
+	elif player and game_started:
 		player.set_ui_blocking(false)
 
 func _process(delta: float) -> void:
@@ -413,7 +548,49 @@ func _process(delta: float) -> void:
 			_map_refresh_accum = 0.0
 			_refresh_map_info_text()
 
+	if perf_stats_panel and perf_stats_panel.visible and perf_stats_label:
+		_perf_refresh_accum += delta
+		if _perf_refresh_accum >= 0.4:
+			_perf_refresh_accum = 0.0
+			var fps := Engine.get_frames_per_second()
+			var ms := (1000.0 / maxf(1.0, float(fps)))
+			var ram_mb := OS.get_static_memory_usage() / 1048576.0
+			var act_c := optimizer.active_chunk_ring.size() if optimizer else 0
+			var cap_c := optimizer.get_max_active_chunks() if optimizer else 0
+			var warm_c := world._warm_mesh_cache.size() if world else 0
+			var net_str := "%s (%d peers)" % [crossplay.network_mode, crossplay.connected_peers.size()] if crossplay else "SOLO"
+			perf_stats_label.text = "PERF: %d FPS (%.1fms) | RAM %.0f MB | Chunks %d/%d (Warm %d) | %s" % [
+				fps, ms, ram_mb, act_c, cap_c, warm_c, net_str
+			]
+
 func _build_hud() -> void:
+	# Top-Left Compact [Esc] Pause / Settings Button
+	esc_menu_btn = Button.new()
+	esc_menu_btn.text = "[Esc] Menu / Settings"
+	esc_menu_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	esc_menu_btn.offset_left = 12
+	esc_menu_btn.offset_right = 166
+	esc_menu_btn.offset_top = 10
+	esc_menu_btn.offset_bottom = 44
+	esc_menu_btn.visible = false
+	esc_menu_btn.pressed.connect(func():
+		open_settings_page("general")
+	)
+	add_child(esc_menu_btn)
+
+	# Top-Left Roblox-style Performance Stats Overlay (toggled in Escape Settings)
+	perf_stats_panel = PanelContainer.new()
+	perf_stats_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	perf_stats_panel.offset_left = 12
+	perf_stats_panel.offset_right = 560
+	perf_stats_panel.offset_top = 50
+	perf_stats_panel.offset_bottom = 86
+	perf_stats_panel.visible = false
+	perf_stats_label = Label.new()
+	perf_stats_label.text = "PERF: -- FPS"
+	perf_stats_panel.add_child(perf_stats_label)
+	add_child(perf_stats_panel)
+
 	# Top Compass Bar
 	var top_panel := PanelContainer.new()
 	top_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -427,12 +604,12 @@ func _build_hud() -> void:
 	add_child(top_panel)
 
 	# Top-Right Compact Live JourneyMap Minimap (Fog-of-War)
-	var mm_panel := PanelContainer.new()
-	mm_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	mm_panel.offset_left = -164
-	mm_panel.offset_right = -12
-	mm_panel.offset_top = 52
-	mm_panel.offset_bottom = 220
+	minimap_panel = PanelContainer.new()
+	minimap_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	minimap_panel.offset_left = -164
+	minimap_panel.offset_right = -12
+	minimap_panel.offset_top = 52
+	minimap_panel.offset_bottom = 220
 	var mm_v := VBoxContainer.new()
 	minimap_image = Image.create(45, 45, false, Image.FORMAT_RGB8)
 	minimap_image.fill(Color(0.08, 0.10, 0.14))
@@ -448,16 +625,16 @@ func _build_hud() -> void:
 	minimap_footer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	minimap_footer_label.text = "[0, 0]"
 	mm_v.add_child(minimap_footer_label)
-	mm_panel.add_child(mm_v)
-	add_child(mm_panel)
+	minimap_panel.add_child(mm_v)
+	add_child(minimap_panel)
 
 	# Center Crosshair
-	var cross := Label.new()
-	cross.text = "+"
-	cross.set_anchors_preset(Control.PRESET_CENTER)
-	cross.offset_left = -8
-	cross.offset_top = -12
-	add_child(cross)
+	crosshair_label = Label.new()
+	crosshair_label.text = "+"
+	crosshair_label.set_anchors_preset(Control.PRESET_CENTER)
+	crosshair_label.offset_left = -8
+	crosshair_label.offset_top = -12
+	add_child(crosshair_label)
 
 	# Proximity [E] Interact Prompt
 	interact_prompt_label = Label.new()
@@ -507,10 +684,10 @@ func _build_hud() -> void:
 	br.offset_left = -450
 	br.offset_top = -265
 	var vbox := VBoxContainer.new()
-	var keys := Label.new()
-	keys.text = "1-4/Wheel: Hotbar | LMB: Use/Place | Hold RMB: Aim/Glide | Q: Dodge\nZ/X/C: Skills | V: Bloodline | F: Parry | E: Interact/Mine | B: Build ([/])\nJ: Journal | M: Map | N: Skills | H/K: Aura | O: Settings | /: Cmds"
-	keys.autowrap_mode = TextServer.AUTOWRAP_WORD
-	vbox.add_child(keys)
+	controls_legend_label = Label.new()
+	controls_legend_label.text = "1-4/Wheel: Hotbar | LMB: Use/Place | RMB: Aim/Glide | Q: Dodge | Alt: Shift-Lock\nZ/X/C: Skills | V: Bloodline | F: Parry | E: Interact/Mine | B: Build ([/])\nJ: Journal | M: Map | N: Skills | H/K: Aura | Esc/O: Settings | /: Cmds"
+	controls_legend_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	vbox.add_child(controls_legend_label)
 	vbox.add_child(HSeparator.new())
 	log_label = Label.new()
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -535,7 +712,8 @@ func _build_subtitle_bar() -> void:
 
 func _apply_high_contrast_theme() -> void:
 	# WCAG 2.1 AA high-contrast dark slate theme with visible gold focus rings & disabled readability
-	var ui_theme := Theme.new()
+	ui_theme = Theme.new()
+	ui_theme.default_font_size = 14
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.07, 0.10, 0.92)
 	sb.border_color = Color(0.76, 0.62, 0.28, 0.68)
@@ -778,6 +956,14 @@ func _build_starter_menu() -> void:
 	continue_btn.pressed.connect(_continue_saved_game)
 	v.add_child(continue_btn)
 
+	var title_settings_btn := Button.new()
+	title_settings_btn.text = "SETTINGS & ACCESSIBILITY [Esc]"
+	title_settings_btn.custom_minimum_size = Vector2(0, 34)
+	title_settings_btn.pressed.connect(func():
+		open_settings_page("general")
+	)
+	v.add_child(title_settings_btn)
+
 	scroll.add_child(v)
 	start_panel.add_child(scroll)
 	add_child(start_panel)
@@ -843,7 +1029,9 @@ func _continue_saved_game() -> void:
 	if player:
 		player.set_preview_mode(false)
 		player.set_ui_blocking(false)
-	push_log("Welcome back, %s! Press [J] for your current quest." % progression.character_name)
+	if _sync_settings_ui.is_valid():
+		_sync_settings_ui.call()
+	push_log("Welcome back, %s! Press [J] Quest Journal or [Esc] Settings." % progression.character_name)
 
 func _confirm_starter_menu() -> void:
 	var cult := start_culture_opt.get_item_text(start_culture_opt.selected)
@@ -883,12 +1071,47 @@ func _confirm_starter_menu() -> void:
 	if player:
 		player.set_preview_mode(false)
 		player.set_ui_blocking(false)
-	push_log("Entered world (Seed %d) as %s (%s, %s). Press [J] Journal, [B] Build/Mine, [E] Interact!" % [
+	if _sync_settings_ui.is_valid():
+		_sync_settings_ui.call()
+	push_log("Entered world (Seed %d) as %s (%s, %s). Press [Esc] Menu/Settings, [J] Journal, [B] Build/Mine!" % [
 		world.world_seed if world else WorldManager.DEFAULT_WORLD_SEED, chosen_name, cult, race_data["name"]
 	])
 	if dialogue_system and story_system and not story_system.seen_cutscenes.has("prologue"):
 		story_system.seen_cutscenes["prologue"] = true
 		dialogue_system.play_cutscene("prologue")
+
+func _return_to_title_screen() -> void:
+	if save_manager != null and game_started:
+		save_manager.save_game("auto", true)
+	if crossplay != null and crossplay.network_mode != "OFFLINE_SOLO":
+		crossplay.disconnect_session()
+	if world != null:
+		world.is_paused = false
+	_paused_by_esc_menu = false
+	_opened_settings_from_title = false
+	game_started = false
+	for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel]:
+		if p:
+			p.visible = false
+	if esc_menu_backdrop:
+		esc_menu_backdrop.visible = false
+	if subtitle_panel:
+		subtitle_panel.visible = false
+	if combat:
+		combat.survival_active = false
+	if player:
+		if not player.active_vehicle.is_empty():
+			player.exit_active_vehicle()
+		if player.active_mount != null and is_instance_valid(player.active_mount):
+			player.exit_active_mount()
+		player.set_preview_mode(true)
+		player.set_ui_blocking(true)
+	if start_panel:
+		start_panel.visible = true
+	if _sync_settings_ui.is_valid():
+		_sync_settings_ui.call()
+	_reset_footer_confirms()
+	push_log("Returned to Title Screen (World auto-saved).")
 
 func _build_stats_panel() -> void:
 	stats_panel = PanelContainer.new()
@@ -1195,7 +1418,8 @@ func _build_merchant_panel() -> void:
 func _play_teleport_flash() -> void:
 	if teleport_flash == null:
 		return
-	teleport_flash.color = Color(0.28, 0.88, 1.0, 0.72)
+	var peak := 0.22 if (settings_system != null and settings_system.reduced_motion) else 0.72
+	teleport_flash.color = Color(0.28, 0.88, 1.0, peak)
 	var tw := create_tween()
 	tw.tween_property(teleport_flash, "color:a", 0.0, 0.45)
 
@@ -1274,7 +1498,8 @@ func _build_map_and_online_panel() -> void:
 	host_btn.pressed.connect(func():
 		if crossplay:
 			var code := crossplay.host_online_crossplay_session(9050, true)
-			room_code_label.text = "Hosting Room: %s" % code
+			var hidden := settings_system != null and settings_system.streamer_privacy_mode
+			room_code_label.text = "Hosting Room: %s" % ("[HIDDEN · STREAMER MODE]" if hidden else code)
 	)
 	v.add_child(host_btn)
 
@@ -1492,28 +1717,145 @@ func _refresh_modal_labels() -> void:
 	_rebuild_waygate_buttons()
 
 func _build_settings_panel() -> void:
+	esc_menu_backdrop = ColorRect.new()
+	esc_menu_backdrop.name = "EscapeMenuBackdrop"
+	esc_menu_backdrop.visible = false
+	esc_menu_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	esc_menu_backdrop.color = Color(0.02, 0.03, 0.05, 0.58)
+	add_child(esc_menu_backdrop)
+
 	settings_panel = PanelContainer.new()
 	settings_panel.visible = false
 	settings_panel.set_anchors_preset(Control.PRESET_CENTER)
-	settings_panel.offset_left = -360
-	settings_panel.offset_right = 360
-	settings_panel.offset_top = -290
-	settings_panel.offset_bottom = 290
+	settings_panel.offset_left = -430
+	settings_panel.offset_right = 430
+	settings_panel.offset_top = -300
+	settings_panel.offset_bottom = 300
 
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var root_v := VBoxContainer.new()
+	root_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
+	# Header Bar
+	var hdr := HBoxContainer.new()
 	var title := Label.new()
-	title.text = "SETTINGS — CONTROLS (ROBLOX), VIDEO/CHUNKS/FX (MINECRAFT) & CREATIVE MODE [O / ESC]"
-	v.add_child(title)
-	v.add_child(HSeparator.new())
+	title.text = "PAUSE & SETTINGS — LEGENDS OF THE TAROS [ESC / O]"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(title)
 
-	# Quick Graphics & Power Presets
+	_settings_session_badge = Label.new()
+	_settings_session_badge.text = "SOLO"
+	hdr.add_child(_settings_session_badge)
+
+	var close_x := Button.new()
+	close_x.text = "✕"
+	close_x.custom_minimum_size = Vector2(36, 0)
+	close_x.pressed.connect(_close_all_panels)
+	hdr.add_child(close_x)
+	root_v.add_child(hdr)
+
+	# 6 Navigation Tabs
+	var tab_row := HBoxContainer.new()
+	var tabs := [
+		["general", "General"],
+		["video", "Video"],
+		["audio", "Audio"],
+		["controller", "Controller"],
+		["session", "Session & Safety"],
+		["controls", "Controls"]
+	]
+	_settings_tab_buttons.clear()
+	_settings_tab_containers.clear()
+	for pair in tabs:
+		var tid := String(pair[0])
+		var tname := String(pair[1])
+		var tb := Button.new()
+		tb.text = tname
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var key := tid
+		tb.pressed.connect(func():
+			select_settings_tab(key)
+		)
+		tab_row.add_child(tb)
+		_settings_tab_buttons[tid] = tb
+	root_v.add_child(tab_row)
+	root_v.add_child(HSeparator.new())
+
+	# Tab Content Area
+	var tab_host := Control.new()
+	tab_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_v.add_child(tab_host)
+
+	var make_tab := func(tid: String) -> VBoxContainer:
+		var sc := ScrollContainer.new()
+		sc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		sc.visible = (tid == "general")
+		var vb := VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(vb)
+		tab_host.add_child(sc)
+		_settings_tab_containers[tid] = sc
+		return vb
+
+	var gen_v: VBoxContainer = make_tab.call("general")
+	var vid_v: VBoxContainer = make_tab.call("video")
+	var aud_v: VBoxContainer = make_tab.call("audio")
+	var pad_v: VBoxContainer = make_tab.call("controller")
+	var ses_v: VBoxContainer = make_tab.call("session")
+	var ctl_v: VBoxContainer = make_tab.call("controls")
+
+	var tab_sync_fns: Array[Callable] = []
+	var add_slider := func(parent: Container, fmt: String, mn: float, mx: float, st: float, getter: Callable, setter: Callable) -> void:
+		var lbl := Label.new()
+		var sl := HSlider.new()
+		sl.min_value = mn
+		sl.max_value = mx
+		sl.step = st
+		sl.value = float(getter.call())
+		lbl.text = fmt % sl.value
+		sl.value_changed.connect(func(val: float):
+			lbl.text = fmt % val
+			setter.call(val)
+			_apply_settings_now()
+		)
+		parent.add_child(lbl)
+		parent.add_child(sl)
+		tab_sync_fns.append(func():
+			var cur := float(getter.call())
+			sl.set_value_no_signal(cur)
+			lbl.text = fmt % cur
+		)
+	var add_check := func(parent: Container, text: String, getter: Callable, setter: Callable) -> void:
+		var cb := CheckBox.new()
+		cb.text = text
+		cb.button_pressed = bool(getter.call())
+		cb.toggled.connect(func(on: bool):
+			setter.call(on)
+			_apply_settings_now()
+		)
+		parent.add_child(cb)
+		tab_sync_fns.append(func():
+			cb.set_pressed_no_signal(bool(getter.call()))
+		)
+	var add_option := func(parent: Container, prefix: String, items: Array[String], getter: Callable, setter: Callable) -> void:
+		var opt := OptionButton.new()
+		for it: String in items:
+			opt.add_item(prefix + it)
+		opt.selected = maxi(0, items.find(String(getter.call())))
+		opt.item_selected.connect(func(idx: int):
+			setter.call(items[idx])
+			_apply_settings_now()
+		)
+		parent.add_child(opt)
+		tab_sync_fns.append(func():
+			opt.selected = maxi(0, items.find(String(getter.call())))
+		)
+
+	# ── TAB 1: GENERAL (Presets, Camera, Shift-Lock, HUD, Telemetry, UI Scale, Pause & Creative) ──
 	var pre_lbl := Label.new()
 	pre_lbl.text = "Quick Performance & FX Presets:"
-	v.add_child(pre_lbl)
+	gen_v.add_child(pre_lbl)
 	var pre_row := HBoxContainer.new()
 	for pname: String in ["Low Power Mode", "Low Spark", "Balanced", "Effect Mode", "Ultra"]:
 		var b := Button.new()
@@ -1522,226 +1864,78 @@ func _build_settings_panel() -> void:
 		b.pressed.connect(func():
 			if settings_system:
 				var msg := settings_system.apply_preset(key)
-				settings_system.apply_all(player, world, optimizer, dialogue_system)
+				_apply_settings_now()
 				push_log(msg)
 		)
 		pre_row.add_child(b)
-	v.add_child(pre_row)
-	v.add_child(HSeparator.new())
+	gen_v.add_child(pre_row)
+	gen_v.add_child(HSeparator.new())
 
-	# 1. Roblox-Style Controls & Sensitivity
-	var sens_lbl := Label.new()
-	sens_lbl.text = "Mouse Sensitivity: %.2fx" % (settings_system.mouse_sensitivity if settings_system else 1.0)
-	v.add_child(sens_lbl)
-	var sens_sl := HSlider.new()
-	sens_sl.min_value = 0.1
-	sens_sl.max_value = 3.0
-	sens_sl.step = 0.05
-	sens_sl.value = settings_system.mouse_sensitivity if settings_system else 1.0
-	sens_sl.value_changed.connect(func(val: float):
-		sens_lbl.text = "Mouse Sensitivity: %.2fx" % val
-		if settings_system:
-			settings_system.mouse_sensitivity = val
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-	)
-	v.add_child(sens_sl)
-
-	var csens_lbl := Label.new()
-	csens_lbl.text = "Controller Look Sensitivity: %.2fx" % (settings_system.controller_sensitivity if settings_system else 1.0)
-	v.add_child(csens_lbl)
-	var csens_sl := HSlider.new()
-	csens_sl.min_value = 0.5
-	csens_sl.max_value = 4.0
-	csens_sl.step = 0.1
-	csens_sl.value = settings_system.controller_sensitivity if settings_system else 1.0
-	csens_sl.value_changed.connect(func(val: float):
-		csens_lbl.text = "Controller Look Sensitivity: %.2fx" % val
-		if settings_system:
-			settings_system.controller_sensitivity = val
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-	)
-	v.add_child(csens_sl)
-
-	var fov_lbl := Label.new()
-	fov_lbl.text = "Camera FOV: %.0f°" % (settings_system.camera_fov if settings_system else 75.0)
-	v.add_child(fov_lbl)
-	var fov_sl := HSlider.new()
-	fov_sl.min_value = 60.0
-	fov_sl.max_value = 110.0
-	fov_sl.step = 1.0
-	fov_sl.value = settings_system.camera_fov if settings_system else 75.0
-	fov_sl.value_changed.connect(func(val: float):
-		fov_lbl.text = "Camera FOV: %.0f°" % val
-		if settings_system:
-			settings_system.camera_fov = val
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-	)
-	v.add_child(fov_sl)
-
-	var cam_opt := OptionButton.new()
-	for cv in SettingsSystem.CAMERA_VIEWS:
-		cam_opt.add_item("Camera View [F5]: " + cv)
-	cam_opt.selected = settings_system.camera_view if settings_system else 1
-	cam_opt.item_selected.connect(func(idx: int):
-		if settings_system:
-			settings_system.camera_view = idx
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-	)
-	v.add_child(cam_opt)
-
-	var inv_cb := CheckBox.new()
-	inv_cb.text = "Invert Y-Axis Look"
-	inv_cb.button_pressed = settings_system.invert_y if settings_system else false
-	inv_cb.toggled.connect(func(on: bool):
-		if settings_system:
-			settings_system.invert_y = on
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-	)
-	v.add_child(inv_cb)
-
-	var tts_cb := CheckBox.new()
-	tts_cb.text = "Enable Spoken Cutscene & NPC Voices (OS TTS)"
-	tts_cb.button_pressed = settings_system.tts_voices_enabled if settings_system else true
-	tts_cb.toggled.connect(func(on: bool):
-		if settings_system:
-			settings_system.tts_voices_enabled = on
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-	)
-	v.add_child(tts_cb)
-	v.add_child(HSeparator.new())
-
-	# 1b. Industry-standard CONTROLLER tab
-	_build_controller_settings(v)
-	v.add_child(HSeparator.new())
-
-	# 2. Minecraft-Style Render Distance, Chunk Loading, Particles & FX
-	var rd_lbl := Label.new()
-	rd_lbl.text = "Render Distance: %.0fm" % (settings_system.render_distance if settings_system else 900.0)
-	v.add_child(rd_lbl)
-	var rd_sl := HSlider.new()
-	rd_sl.min_value = 150.0
-	rd_sl.max_value = 1200.0
-	rd_sl.step = 50.0
-	rd_sl.value = settings_system.render_distance if settings_system else 900.0
-	rd_sl.value_changed.connect(func(val: float):
-		rd_lbl.text = "Render Distance: %.0fm" % val
-		if settings_system:
-			settings_system.render_distance = val
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-	)
-	v.add_child(rd_sl)
-
-	var ch_lbl := Label.new()
-	var init_ch := settings_system.chunk_load_radius if settings_system else 3
-	ch_lbl.text = "Chunk Loading Radius: %d (%dx%d chunks)" % [init_ch, init_ch * 2 + 1, init_ch * 2 + 1]
-	v.add_child(ch_lbl)
-	var ch_sl := HSlider.new()
-	ch_sl.min_value = 1
-	ch_sl.max_value = 6
-	ch_sl.step = 1
-	ch_sl.value = init_ch
-	ch_sl.value_changed.connect(func(val: float):
-		var r := int(val)
-		ch_lbl.text = "Chunk Loading Radius: %d (%dx%d chunks)" % [r, r * 2 + 1, r * 2 + 1]
-		if settings_system:
-			settings_system.chunk_load_radius = r
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-	)
-	v.add_child(ch_sl)
-
-	var fx_row := HBoxContainer.new()
-	var p_opt := OptionButton.new()
-	for pm in SettingsSystem.PARTICLES_MODES:
-		p_opt.add_item("Particles: " + pm)
-	p_opt.item_selected.connect(func(idx: int):
-		if settings_system:
-			settings_system.particles_mode = SettingsSystem.PARTICLES_MODES[idx]
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-	)
-	fx_row.add_child(p_opt)
-
-	var e_opt := OptionButton.new()
-	for em in SettingsSystem.EFFECTS_MODES:
-		e_opt.add_item("FX: " + em)
-	e_opt.item_selected.connect(func(idx: int):
-		if settings_system:
-			settings_system.effects_mode = SettingsSystem.EFFECTS_MODES[idx]
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-	)
-	fx_row.add_child(e_opt)
-
-	var pw_opt := OptionButton.new()
-	for pwm in SettingsSystem.POWER_MODES:
-		pw_opt.add_item("Power: " + pwm)
-	pw_opt.selected = 1
-	pw_opt.item_selected.connect(func(idx: int):
-		if settings_system:
-			settings_system.power_mode = SettingsSystem.POWER_MODES[idx]
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-	)
-	fx_row.add_child(pw_opt)
-
-	var sh_opt := OptionButton.new()
-	for shm in SettingsSystem.SHADOWS_MODES:
-		sh_opt.add_item("Shadows: " + shm)
-	sh_opt.item_selected.connect(func(idx: int):
-		if settings_system:
-			settings_system.shadows_mode = SettingsSystem.SHADOWS_MODES[idx]
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-	)
-	fx_row.add_child(sh_opt)
-	v.add_child(fx_row)
-	v.add_child(HSeparator.new())
-
-	# 3. Minecraft-Style Creative Mode Sandbox Controls
-	var cr_title := Label.new()
-	cr_title.text = "CREATIVE MODE (Fly with Double-Space, Unlimited Stats, Switch Pathway Anytime):"
-	v.add_child(cr_title)
-
-	var cr_cb := CheckBox.new()
-	cr_cb.text = "Enable Creative Mode (Flight + God Mode + Unlimited Resources)"
-	cr_cb.button_pressed = settings_system.creative_mode if settings_system else false
-	cr_cb.toggled.connect(func(on: bool):
-		if settings_system:
-			settings_system.creative_mode = on
-			settings_system.apply_all(player, world, optimizer, dialogue_system)
-			push_log("Creative Mode: %s (Double-tap Space to Fly!)" % ("ENABLED" if on else "DISABLED"))
-	)
-	v.add_child(cr_cb)
-
-	_sync_settings_ui = func():
-		if settings_system == null:
-			return
-		sens_sl.set_value_no_signal(settings_system.mouse_sensitivity)
-		sens_lbl.text = "Mouse Sensitivity: %.2fx" % settings_system.mouse_sensitivity
-		csens_sl.set_value_no_signal(settings_system.controller_sensitivity)
-		csens_lbl.text = "Controller Look Sensitivity: %.2fx" % settings_system.controller_sensitivity
-		fov_sl.set_value_no_signal(settings_system.camera_fov)
-		fov_lbl.text = "Camera FOV: %.0f°" % settings_system.camera_fov
-		cam_opt.selected = clampi(settings_system.camera_view, 0, SettingsSystem.CAMERA_VIEWS.size() - 1)
-		inv_cb.set_pressed_no_signal(settings_system.invert_y)
-		tts_cb.set_pressed_no_signal(settings_system.tts_voices_enabled)
-		rd_sl.set_value_no_signal(settings_system.render_distance)
-		rd_lbl.text = "Render Distance: %.0fm" % settings_system.render_distance
-		var ch_r := settings_system.chunk_load_radius
-		ch_sl.set_value_no_signal(ch_r)
-		ch_lbl.text = "Chunk Loading Radius: %d (%dx%d chunks)" % [ch_r, ch_r * 2 + 1, ch_r * 2 + 1]
-		p_opt.selected = maxi(0, SettingsSystem.PARTICLES_MODES.find(settings_system.particles_mode))
-		e_opt.selected = maxi(0, SettingsSystem.EFFECTS_MODES.find(settings_system.effects_mode))
-		pw_opt.selected = maxi(0, SettingsSystem.POWER_MODES.find(settings_system.power_mode))
-		sh_opt.selected = maxi(0, SettingsSystem.SHADOWS_MODES.find(settings_system.shadows_mode))
-		cr_cb.set_pressed_no_signal(settings_system.creative_mode)
 	if settings_system:
-		settings_system.settings_changed.connect(_sync_settings_ui)
-		_sync_settings_ui.call()
+		var ss := settings_system
+		var cam_opt := OptionButton.new()
+		for cv: String in SettingsSystem.CAMERA_VIEWS:
+			cam_opt.add_item("Camera Mode [F5]: " + cv)
+		cam_opt.selected = clampi(ss.camera_view, 0, SettingsSystem.CAMERA_VIEWS.size() - 1)
+		cam_opt.item_selected.connect(func(idx: int):
+			ss.camera_view = idx
+			_apply_settings_now()
+		)
+		gen_v.add_child(cam_opt)
+		tab_sync_fns.append(func(): cam_opt.selected = clampi(ss.camera_view, 0, SettingsSystem.CAMERA_VIEWS.size() - 1))
+
+		add_slider.call(gen_v, "Camera Distance: %.1fm", 2.4, 8.0, 0.2, func(): return ss.camera_distance, func(v: float): ss.camera_distance = v)
+		add_slider.call(gen_v, "Mouse Sensitivity: %.2fx", 0.1, 3.0, 0.05, func(): return ss.mouse_sensitivity, func(v: float): ss.mouse_sensitivity = v)
+		add_slider.call(gen_v, "Controller Look Speed: %.2fx", 0.5, 4.0, 0.1, func(): return ss.controller_sensitivity, func(v: float): ss.controller_sensitivity = v)
+		add_slider.call(gen_v, "Camera FOV: %.0f°", 60.0, 110.0, 1.0, func(): return ss.camera_fov, func(v: float): ss.camera_fov = v)
+		add_slider.call(gen_v, "Camera Head-Bob: %.0f%%", 0.0, 100.0, 5.0, func(): return ss.camera_bob_strength * 100.0, func(v: float): ss.camera_bob_strength = v / 100.0)
+
+		var gen_checks := HBoxContainer.new()
+		add_check.call(gen_checks, "Invert Mouse Y", func(): return ss.invert_y, func(on: bool): ss.invert_y = on)
+		add_check.call(gen_checks, "Shift-Lock Switch [Left Alt]", func(): return ss.shift_lock_enabled, func(on: bool): ss.shift_lock_enabled = on)
+		add_check.call(gen_checks, "Reduced Motion", func(): return ss.reduced_motion, func(on: bool): ss.reduced_motion = on)
+		gen_v.add_child(gen_checks)
+
+		gen_v.add_child(HSeparator.new())
+		var hud_lbl := Label.new()
+		hud_lbl.text = "HUD, Telemetry & Pause Options:"
+		gen_v.add_child(hud_lbl)
+		var hud_grid := GridContainer.new()
+		hud_grid.columns = 2
+		add_check.call(hud_grid, "Show Live Minimap", func(): return ss.show_minimap, func(on: bool): ss.show_minimap = on)
+		add_check.call(hud_grid, "Show Controls Legend", func(): return ss.show_controls_legend, func(on: bool): ss.show_controls_legend = on)
+		add_check.call(hud_grid, "Show Center Crosshair", func(): return ss.show_crosshair, func(on: bool): ss.show_crosshair = on)
+		add_check.call(hud_grid, "Show Performance Stats Overlay", func(): return ss.show_performance_stats, func(on: bool): ss.show_performance_stats = on)
+		add_check.call(hud_grid, "Auto-Pause Solo World in [Esc] Menu", func(): return ss.auto_pause_in_menu, func(on: bool):
+			ss.auto_pause_in_menu = on
+			if settings_panel != null and settings_panel.visible and game_started and world != null and (crossplay == null or crossplay.network_mode == "OFFLINE_SOLO"):
+				if not on and _paused_by_esc_menu:
+					world.is_paused = false
+					_paused_by_esc_menu = false
+				elif on and not world.is_paused:
+					world.is_paused = true
+					_paused_by_esc_menu = true
+				_update_settings_header_and_footer()
+		)
+		gen_v.add_child(hud_grid)
+
+		add_slider.call(gen_v, "HUD Text / UI Scale: %.0f%%", 85.0, 125.0, 5.0, func(): return ss.ui_scale * 100.0, func(v: float): ss.ui_scale = v / 100.0)
+
+		gen_v.add_child(HSeparator.new())
+		var cr_title := Label.new()
+		cr_title.text = "Creative Sandbox & Pathway Switcher:"
+		gen_v.add_child(cr_title)
+		add_check.call(gen_v, "Enable Creative Mode (Double-Tap Space to Fly + Unlimited Resources)", func(): return ss.creative_mode, func(on: bool):
+			ss.creative_mode = on
+			push_log("Creative Mode: %s (Double-tap Space to Fly!)" % ("ENABLED" if on else "DISABLED"))
+		)
 
 	var cr_row := HBoxContainer.new()
 	creative_pathway_opt = OptionButton.new()
-	for pw in GameCatalog.ARCANE_PATHWAYS:
+	for pw: String in GameCatalog.ARCANE_PATHWAYS:
 		if pw != "Unawakened Mortal":
 			creative_pathway_opt.add_item(pw)
 	cr_row.add_child(creative_pathway_opt)
-
 	var switch_path_btn := Button.new()
 	switch_path_btn.text = "Switch Pathway Instantly (Creative)"
 	switch_path_btn.pressed.connect(func():
@@ -1761,62 +1955,366 @@ func _build_settings_panel() -> void:
 			push_log("Creative Pathway switched to [%s] (Seq %d)!" % [chosen, progression.sequence_rank])
 	)
 	cr_row.add_child(switch_path_btn)
-	v.add_child(cr_row)
-	v.add_child(HSeparator.new())
+	gen_v.add_child(cr_row)
 
-	# 4. Complete Keybinds & Controls Guide (Laptop / Keyboard+Mouse & PS5 / Xbox Controller)
+	var reset_all_btn := Button.new()
+	reset_all_btn.text = "Reset All Settings to Defaults"
+	reset_all_btn.pressed.connect(func():
+		if settings_system:
+			settings_system.reset_all_defaults()
+			_apply_settings_now()
+			push_log("All settings reset to factory defaults.")
+	)
+	gen_v.add_child(reset_all_btn)
+
+	# ── TAB 2: VIDEO (ARK-style Display, VSync, FPS Cap, Scale, Gamma & Streaming Chunks) ──
+	if settings_system:
+		var ss := settings_system
+		var disp_row := HBoxContainer.new()
+		add_option.call(disp_row, "Display: ", SettingsSystem.DISPLAY_MODES, func(): return ss.display_mode, func(v: String): ss.display_mode = v)
+		add_option.call(disp_row, "VSync: ", SettingsSystem.VSYNC_MODES, func(): return ss.vsync_mode, func(v: String): ss.vsync_mode = v)
+		add_option.call(disp_row, "FPS Limit: ", SettingsSystem.FPS_CAPS, func(): return ss.fps_cap_mode, func(v: String): ss.fps_cap_mode = v)
+		vid_v.add_child(disp_row)
+
+		add_slider.call(vid_v, "3D Render Resolution Scale: %.0f%%", 50.0, 100.0, 5.0, func(): return ss.render_scale * 100.0, func(v: float): ss.render_scale = v / 100.0)
+		add_slider.call(vid_v, "Brightness / Gamma: %.2f", 0.70, 1.60, 0.05, func(): return ss.gamma_brightness, func(v: float): ss.gamma_brightness = v)
+		add_slider.call(vid_v, "Render Distance: %.0fm", 150.0, 1200.0, 50.0, func(): return ss.render_distance, func(v: float): ss.render_distance = v)
+		add_slider.call(vid_v, "Chunk Loading Radius: %.0f chunks (8GB RAM safe)", 1.0, 6.0, 1.0, func(): return float(ss.chunk_load_radius), func(v: float): ss.chunk_load_radius = int(v))
+
+		var fx_row := HBoxContainer.new()
+		add_option.call(fx_row, "Particles: ", SettingsSystem.PARTICLES_MODES, func(): return ss.particles_mode, func(v: String): ss.particles_mode = v)
+		add_option.call(fx_row, "FX: ", SettingsSystem.EFFECTS_MODES, func(): return ss.effects_mode, func(v: String): ss.effects_mode = v)
+		add_option.call(fx_row, "Power: ", SettingsSystem.POWER_MODES, func(): return ss.power_mode, func(v: String): ss.power_mode = v)
+		add_option.call(fx_row, "Shadows: ", SettingsSystem.SHADOWS_MODES, func(): return ss.shadows_mode, func(v: String): ss.shadows_mode = v)
+		vid_v.add_child(fx_row)
+
+		add_check.call(vid_v, "Enable Atmospheric Distance Fog", func(): return ss.fog_enabled, func(on: bool): ss.fog_enabled = on)
+
+	# ── TAB 3: AUDIO & SUBTITLES ──
+	if settings_system:
+		var ss := settings_system
+		add_slider.call(aud_v, "Master Volume: %.0f%%", 0.0, 100.0, 5.0, func(): return ss.master_volume * 100.0, func(v: float): ss.master_volume = v / 100.0)
+		add_slider.call(aud_v, "Dialogue / Cutscene Voice Volume: %.0f%%", 0.0, 100.0, 5.0, func(): return ss.voice_volume * 100.0, func(v: float): ss.voice_volume = v / 100.0)
+		add_slider.call(aud_v, "Ambient Whisper Volume: %.0f%%", 0.0, 100.0, 5.0, func(): return ss.ambient_volume * 100.0, func(v: float): ss.ambient_volume = v / 100.0)
+		add_slider.call(aud_v, "Voice Speech Rate: %.2fx", 0.75, 1.35, 0.05, func(): return ss.voice_rate_scale, func(v: float): ss.voice_rate_scale = v)
+		add_check.call(aud_v, "Enable Spoken Cutscene & NPC Voices (OS TTS)", func(): return ss.tts_voices_enabled, func(on: bool): ss.tts_voices_enabled = on)
+		add_check.call(aud_v, "Enable Ambient Biome Whispers", func(): return ss.ambient_whispers_enabled, func(on: bool): ss.ambient_whispers_enabled = on)
+		add_check.call(aud_v, "Show Typewriter Dialogue Subtitles", func(): return ss.subtitles_enabled, func(on: bool): ss.subtitles_enabled = on)
+
+	# ── TAB 4: CONTROLLER ──
+	_build_controller_settings(pad_v)
+
+	# ── TAB 5: SESSION & SAFETY (Moderated Roblox Escape Features) ──
+	var ses_hdr := Label.new()
+	ses_hdr.text = "REALM SESSION & SAFETY CONTROLS:"
+	ses_v.add_child(ses_hdr)
+	_session_info_label = Label.new()
+	_session_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	ses_v.add_child(_session_info_label)
+
+	var ses_btns := HBoxContainer.new()
+	var copy_code_btn := Button.new()
+	copy_code_btn.text = "Copy Room Code"
+	copy_code_btn.pressed.connect(func():
+		var code := crossplay.active_room_code if crossplay else ""
+		if code.is_empty():
+			push_log("Offline Solo session — host an online room in [M] first.")
+		else:
+			DisplayServer.clipboard_set(code)
+			push_log("Room code copied to clipboard.")
+	)
+	ses_btns.add_child(copy_code_btn)
+
+	var copy_seed_btn := Button.new()
+	copy_seed_btn.text = "Copy World Seed"
+	copy_seed_btn.pressed.connect(func():
+		var s := str(world.world_seed if world else WorldManager.DEFAULT_WORLD_SEED)
+		DisplayServer.clipboard_set(s)
+		push_log("Copied World Seed [%s] to clipboard." % s)
+	)
+	ses_btns.add_child(copy_seed_btn)
+
+	var disc_btn := Button.new()
+	disc_btn.text = "Disconnect Online Session"
+	disc_btn.pressed.connect(func():
+		if crossplay:
+			crossplay.disconnect_session()
+			_rebuild_session_roster_ui()
+			_update_settings_header_and_footer()
+			push_log("Disconnected from online session — now OFFLINE_SOLO.")
+	)
+	ses_btns.add_child(disc_btn)
+	ses_v.add_child(ses_btns)
+
+	if settings_system:
+		var ss := settings_system
+		var saf_row := HBoxContainer.new()
+		add_check.call(saf_row, "Safe Chat / Log Filter (Mask Profanity)", func(): return ss.safe_chat_filter, func(on: bool): ss.safe_chat_filter = on)
+		add_check.call(saf_row, "Streamer Privacy Mode (Hide Room Codes)", func(): return ss.streamer_privacy_mode, func(on: bool):
+			ss.streamer_privacy_mode = on
+			_rebuild_session_roster_ui()
+			_update_settings_header_and_footer()
+		)
+		add_option.call(saf_row, "Join Policy: ", SettingsSystem.JOIN_POLICIES, func(): return ss.multiplayer_join_policy, func(v: String): ss.multiplayer_join_policy = v)
+		ses_v.add_child(saf_row)
+
+	ses_v.add_child(HSeparator.new())
+	var ros_lbl := Label.new()
+	ros_lbl.text = "PLAYERS IN REALM (Mute / Block / Host Kick):"
+	ses_v.add_child(ros_lbl)
+	_session_roster_vbox = VBoxContainer.new()
+	ses_v.add_child(_session_roster_vbox)
+
+	ses_v.add_child(HSeparator.new())
+	var rep_lbl := Label.new()
+	rep_lbl.text = "REPORT PLAYER OR BUG (Saved locally to user://moderation_reports.log):"
+	ses_v.add_child(rep_lbl)
+	var rep_row := HBoxContainer.new()
+	var rep_target := LineEdit.new()
+	rep_target.placeholder_text = "Player name or World feature"
+	rep_target.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rep_row.add_child(rep_target)
+	var rep_reason := OptionButton.new()
+	for rname: String in ["Harassment / Chat Abuse", "Cheating / Exploit", "Griefing / Terrain Vandalism", "Inappropriate Name", "Gameplay Bug"]:
+		rep_reason.add_item(rname)
+	rep_row.add_child(rep_reason)
+	ses_v.add_child(rep_row)
+
+	var rep_det_row := HBoxContainer.new()
+	var rep_details := LineEdit.new()
+	rep_details.placeholder_text = "Brief description..."
+	rep_details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rep_det_row.add_child(rep_details)
+	var rep_submit := Button.new()
+	rep_submit.text = "Submit Report"
+	rep_submit.pressed.connect(func():
+		var tgt := rep_target.text.strip_edges()
+		if tgt.is_empty():
+			tgt = "General / Realm"
+		var rsn := rep_reason.get_item_text(rep_reason.selected)
+		var det := rep_details.text.strip_edges()
+		if crossplay:
+			crossplay.submit_moderation_report(tgt, rsn, det)
+		rep_details.text = ""
+		push_log("Moderation report recorded for [%s] (%s)." % [tgt, rsn])
+	)
+	rep_det_row.add_child(rep_submit)
+	ses_v.add_child(rep_det_row)
+
+	# ── TAB 6: CONTROLS REFERENCE ──
 	var kb_title := Label.new()
-	kb_title.text = "KEYBINDS & CONTROLS EXPLANATION (LAPTOP / KEYBOARD & CONTROLLER):"
-	v.add_child(kb_title)
+	kb_title.text = "KEYBINDS & CONTROLS REFERENCE (LAPTOP / KEYBOARD & CONTROLLER):"
+	ctl_v.add_child(kb_title)
 
 	var kb_laptop := Label.new()
 	kb_laptop.autowrap_mode = TextServer.AUTOWRAP_WORD
 	kb_laptop.text = """=== LAPTOP / KEYBOARD & MOUSE ===
-• W / A / S / D — Move character, steer Ships & Steam-Cars, or fly horizontally in Creative Mode
-• Shift — Sprint / Vehicle Turbo / Fast Creative Flight
-• Ctrl — Crouch / Descend while Flying (Ctrl + Space = Bullet Jump)
-• Space — Jump / Ascend while Flying / Double-Tap Space in Creative Mode to toggle Flight / Advance Cutscene & NPC Dialogue
-• Left-Click (LMB) — 3-Hit Melee Combo, Shoot Firearm, Cast Arcane Bolt, or Fire Grappling Hook (when Slot [3] is active)
-• Hold Right-Click (RMB) — Over-the-Shoulder Aim (ADS) & Mid-Air Aim-Glide / Wall-Latch
-• Middle-Click or L — Target Lock-On to nearest creature (for circling & dodging Boss AoE rings)
-• 1 / 2 / 3 / 4 or Mouse Wheel — Cycle Blox Fruits Hotbar ([1] Combat, [2] Weapon, [3] Grappling Hook, [4] Pathway)
-• Z / X / C — Pathway & Weapon Mastery Skills (cast right after melee for +30% Spell-Weave Bonus)
-• V — Bloodline Racial Signature Ability (e.g., Dragonborn Ember Breath, Mermen Tidal Surge)
-• F — Semi-Parry & Critical Parry (time during golden [!] windup to shatter Shields & Stun)
-• Q — Perfect Dodge Roll with 0.35s i-Frames (+25 Stamina & +35% Counter damage on perfect dodge)
-• E — Interact (Talk to 16 Voiced NPCs, Board Ships/Cars, Attune Waygates, Shrines, Forge, Cauldron, Merchant)
-• G — Astral Blink short-range tactical teleport (when Awakened) | U — Place Personal Astral Anchor (Max 2)
-• F5 — Cycle Minecraft Camera Views (First-Person -> Third-Person Back -> Third-Person Front)
-• T — Toggle Handheld Torch | P — Place 3D Holographic Ping
-• Tab — Stats, Rare Race Gem Reroll & Gear | M — World Map, Waygate Fast Travel, Online Cross-Play & Save
-• J — Story Journal (Main Missions, Tinkertown Act II, Side Quests, Achievements & Race Favorability)
-• O — Settings & Keybinds Menu | / — Open Slash Command Console (/help, /compass, /duel, /camera, /gmc) | Esc — Close Menu"""
-	v.add_child(kb_laptop)
-
-	v.add_child(HSeparator.new())
+• W / A / S / D — Move character, steer Ships, Steam-Cars & Tamed Mounts, or fly in Creative Mode
+• Shift — Sprint / Vehicle Turbo / Fast Creative Flight | Ctrl — Crouch / Descend (Ctrl + Space = Bullet Jump)
+• Space — Jump / Ascend / Double-Tap Space in Creative Mode to Fly / Advance Dialogue
+• Left-Click (LMB) — Attack, Shoot, Grappling Hook, or Build/Sculpt in Build Mode ([B])
+• Right-Click (RMB) — Over-the-Shoulder Aim (ADS), Aim-Glide, or Dismantle in Build Mode ([B])
+• Middle-Click or L — Target Lock-On | 1-4 or Wheel — Hotbar ([1] Combat, [2] Weapon, [3] Hook, [4] Pathway)
+• Left Alt — Shift-Lock Switch (toggle locked mouse camera vs. free cursor)
+• Z / X / C — Pathway & Weapon Mastery Skills | V — Bloodline Racial Ability | F — Parry | Q — Dodge Roll
+• E — Interact (NPCs, Vehicles, Mining Ore, Tame & Ride Creatures, Camp Bed, Shrines, Forge, Cauldron, Merchant)
+• B — Toggle Build & Terraform Mode ([ / ] cycles dig, raise, block, wall, torch, bed, portal)
+• G / U — Astral Blink / Drop Personal Anchor | F5 — Cycle Camera Views | T / P — Torch / 3D Ping
+• Tab — Stats | M — JourneyMap & Travel | J — Journal | N — Skill Tree | / — Commands | Esc or O — Pause & Settings"""
+	ctl_v.add_child(kb_laptop)
+	ctl_v.add_child(HSeparator.new())
 
 	var kb_pad := Label.new()
 	kb_pad.autowrap_mode = TextServer.AUTOWRAP_WORD
-	kb_pad.text = """=== PS5 DUALSENSE / XBOX / SWITCH PRO / ANY STANDARD CONTROLLER — DEFAULT LAYOUT (fully remappable above) ===
-• Left Stick — Move character, steer Ships & Steam-Cars | Press L3 — Toggle Sprint
-• Right Stick — Rotate Camera Look | Press R3 — Perfect Dodge Roll (Q)
-• Cross (PS5) / A (Xbox) — Jump, Bullet Jump (with Circle/B), or Advance Voiced Cutscene & NPC Dialogue
-• Circle (PS5) / B (Xbox) — Crouch or Close Open Menus
-• Square (PS5) / X (Xbox) — Interact (E: NPCs, Vehicles, Waygates, Shrines, Forge, Cauldron, Merchant)
-• Triangle (PS5) / Y (Xbox) — Semi-Parry & Critical Parry (F)
-• R2 / RT — Attack, Shoot, or Fire Grappling Hook (LMB) | Hold L2 / LT — Over-the-Shoulder Aim (ADS) & Aim-Glide
-• L1 / LB & R1 / RB — Cycle Hotbar Slots (1 -> 2 -> 3 -> 4)
-• D-Pad Left / Up / Right — Mastery Skills Z / X / C | D-Pad Down — Bloodline Ability V
-• Options / Start — Open Stats & Gear Menu (Tab) | Share / Back — Open Map & Fast Travel (M)"""
-	v.add_child(kb_pad)
+	kb_pad.text = """=== PS5 DUALSENSE / XBOX / SWITCH PRO / CONTROLLER DEFAULT LAYOUT (remappable in Controller tab) ===
+• Left Stick — Move & Steer | L3 — Sprint | Right Stick — Look | R3 — Dodge Roll (Q)
+• Cross / A — Jump / Advance Dialogue | Circle / B — Crouch / Close Menus
+• Square / X — Interact / Mine / Ride (E) | Triangle / Y — Parry (F)
+• R2 / RT — Primary Action (LMB) | L2 / LT — Aim (ADS) & Glide | L1 / R1 — Cycle Hotbar
+• D-Pad Left / Up / Right — Skills Z / X / C | D-Pad Down — Bloodline Ability V
+• Options / Start — Stats & Quick Actions | Share / Back — JourneyMap"""
+	ctl_v.add_child(kb_pad)
 
-	scroll.add_child(v)
-	settings_panel.add_child(scroll)
+	# Persistent Action Footer Bar
+	root_v.add_child(HSeparator.new())
+	var foot := HBoxContainer.new()
+	_resume_menu_btn = Button.new()
+	_resume_menu_btn.text = "Resume Game [Esc]"
+	_resume_menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_resume_menu_btn.pressed.connect(_close_all_panels)
+	foot.add_child(_resume_menu_btn)
+
+	_save_world_btn = Button.new()
+	_save_world_btn.text = "Save World"
+	_save_world_btn.pressed.connect(func():
+		if save_manager:
+			save_manager.save_game("manual")
+		else:
+			push_log("Save system unavailable.")
+	)
+	foot.add_child(_save_world_btn)
+
+	_reset_char_btn = Button.new()
+	_reset_char_btn.text = "Reset Character"
+	_reset_char_btn.pressed.connect(func():
+		if not _confirm_reset_char:
+			_confirm_reset_char = true
+			_reset_char_btn.text = "Confirm Reset?"
+			return
+		_reset_footer_confirms()
+		if player:
+			player.respawn_character()
+		_close_all_panels()
+	)
+	foot.add_child(_reset_char_btn)
+
+	_return_title_btn = Button.new()
+	_return_title_btn.text = "Return to Title"
+	_return_title_btn.pressed.connect(func():
+		if not _confirm_return_title:
+			_confirm_return_title = true
+			_return_title_btn.text = "Confirm Title?"
+			return
+		_return_to_title_screen()
+	)
+	foot.add_child(_return_title_btn)
+
+	_quit_game_btn = Button.new()
+	_quit_game_btn.text = "Quit Game"
+	_quit_game_btn.pressed.connect(func():
+		if not _confirm_quit_game:
+			_confirm_quit_game = true
+			_quit_game_btn.text = "Confirm Quit?"
+			return
+		if world != null and world.region_store != null:
+			world.region_store.flush_all_dirty()
+		if settings_system != null:
+			settings_system.save_settings()
+		if save_manager != null and game_started:
+			save_manager.save_game("auto", true)
+		get_tree().quit()
+	)
+	foot.add_child(_quit_game_btn)
+	root_v.add_child(foot)
+
+	settings_panel.add_child(root_v)
 	add_child(settings_panel)
+
+	_sync_settings_ui = func():
+		for f: Callable in tab_sync_fns:
+			f.call()
+		if settings_system != null:
+			if esc_menu_btn:
+				esc_menu_btn.visible = game_started
+			if minimap_panel:
+				minimap_panel.visible = settings_system.show_minimap and game_started
+			if crosshair_label:
+				crosshair_label.visible = settings_system.show_crosshair and game_started
+			if controls_legend_label:
+				controls_legend_label.visible = settings_system.show_controls_legend
+			if perf_stats_panel:
+				perf_stats_panel.visible = settings_system.show_performance_stats and game_started
+			if ui_theme != null:
+				ui_theme.default_font_size = clampi(int(roundf(14.0 * settings_system.ui_scale)), 12, 20)
+			if room_code_label and crossplay != null and not crossplay.active_room_code.is_empty():
+				var h_str := "[HIDDEN · STREAMER MODE]" if settings_system.streamer_privacy_mode else crossplay.active_room_code
+				room_code_label.text = "Session: %s | Code: %s" % [crossplay.network_mode, h_str]
+		_update_settings_header_and_footer()
+
+	if settings_system:
+		settings_system.settings_changed.connect(_sync_settings_ui)
+	select_settings_tab("general")
+
+func _update_settings_header_and_footer() -> void:
+	if _settings_session_badge:
+		var seed_v := world.world_seed if world else WorldManager.DEFAULT_WORLD_SEED
+		if crossplay == null or crossplay.network_mode == "OFFLINE_SOLO":
+			_settings_session_badge.text = "SOLO · Seed %d%s" % [seed_v, " · PAUSED" if _paused_by_esc_menu else ""]
+		else:
+			var hide_code := settings_system != null and settings_system.streamer_privacy_mode
+			var code_disp := "[HIDDEN]" if hide_code else crossplay.active_room_code
+			_settings_session_badge.text = "%s · Room %s · %d Peers" % [crossplay.network_mode, code_disp, crossplay.connected_peers.size()]
+	if _resume_menu_btn:
+		_resume_menu_btn.text = "Back to Title [Esc]" if not game_started else "Resume Game [Esc]"
+	if _save_world_btn:
+		_save_world_btn.disabled = not game_started
+	if _reset_char_btn:
+		_reset_char_btn.disabled = not game_started
+	if _return_title_btn:
+		_return_title_btn.disabled = not game_started
+
+func _rebuild_session_roster_ui() -> void:
+	if _session_info_label:
+		var seed_v := world.world_seed if world else WorldManager.DEFAULT_WORLD_SEED
+		var mode_v := crossplay.network_mode if crossplay else "OFFLINE_SOLO"
+		var hide_code := settings_system != null and settings_system.streamer_privacy_mode
+		var code_v := "[HIDDEN · STREAMER PRIVACY ON]" if hide_code else (crossplay.active_room_code if (crossplay and not crossplay.active_room_code.is_empty()) else "None (Solo)")
+		_session_info_label.text = "Network Mode: %s | Room Code: %s | World Seed: %d | Connected Peers: %d" % [
+			mode_v, code_v, seed_v, crossplay.connected_peers.size() if crossplay else 0
+		]
+	if _session_roster_vbox == null:
+		return
+	for c in _session_roster_vbox.get_children():
+		c.queue_free()
+	var local_row := HBoxContainer.new()
+	var local_lbl := Label.new()
+	local_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var cname := progression.character_name if progression else "Traveler"
+	var crace := progression.race_name if progression else "Human"
+	var cpath := progression.pathway if progression else "Unawakened Mortal"
+	local_lbl.text = "• [YOU] %s (%s · %s)" % [cname, crace, cpath]
+	local_row.add_child(local_lbl)
+	_session_roster_vbox.add_child(local_row)
+
+	if crossplay == null or crossplay.connected_peers.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "No remote players connected right now. Host or join via [M] JourneyMap -> Cross-Play."
+		_session_roster_vbox.add_child(empty_lbl)
+		return
+
+	var is_host := crossplay.network_mode == "ONLINE_HOST"
+	for pid_raw in crossplay.connected_peers.keys():
+		var pid := int(pid_raw)
+		var pinfo: Dictionary = crossplay.connected_peers[pid_raw] as Dictionary
+		var pname := String(pinfo.get("name", "Traveler_%d" % pid))
+		var row := HBoxContainer.new()
+		var plbl := Label.new()
+		plbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		plbl.text = "• Peer #%d: %s (%s)%s%s" % [
+			pid, pname, String(pinfo.get("race", "Human")),
+			" [MUTED]" if crossplay.is_peer_muted(pid) else "",
+			" [BLOCKED]" if crossplay.is_peer_blocked(pid) else ""
+		]
+		row.add_child(plbl)
+
+		var mute_btn := Button.new()
+		mute_btn.text = "Unmute" if crossplay.is_peer_muted(pid) else "Mute"
+		var cap_pid := pid
+		mute_btn.pressed.connect(func():
+			crossplay.toggle_mute_peer(cap_pid)
+		)
+		row.add_child(mute_btn)
+
+		var block_btn := Button.new()
+		block_btn.text = "Unblock" if crossplay.is_peer_blocked(pid) else "Block"
+		block_btn.pressed.connect(func():
+			crossplay.toggle_block_peer(cap_pid)
+		)
+		row.add_child(block_btn)
+
+		if is_host:
+			var kick_btn := Button.new()
+			kick_btn.text = "Kick"
+			kick_btn.pressed.connect(func():
+				if crossplay.kick_peer(cap_pid):
+					push_log("Kicked %s from session." % pname)
+			)
+			row.add_child(kick_btn)
+		_session_roster_vbox.add_child(row)
 
 func _apply_settings_now() -> void:
 	if settings_system:
-		settings_system.apply_all(player, world, optimizer, dialogue_system)
+		settings_system.apply_all(player, world, optimizer, dialogue_system, crossplay)
 
 ## Labeled slider bound to a getter/setter pair. Returns a sync callable for _sync_settings_ui.
 func _pad_slider(v: VBoxContainer, fmt: String, min_v: float, max_v: float, step: float, getter: Callable, setter: Callable) -> Callable:

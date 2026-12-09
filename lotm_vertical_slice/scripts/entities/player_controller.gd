@@ -97,6 +97,12 @@ var _pad_crouch_latched: bool = false
 var _pad_aim_latched: bool = false
 var _prev_lt_pressed: bool = false
 var base_fov: float = 75.0
+var camera_distance: float = 4.6
+var camera_bob_strength: float = 1.0
+var reduced_motion: bool = false
+var shift_lock_enabled: bool = true
+var shift_lock_active: bool = true
+var _cam_base_y: float = 1.62
 var speed_multiplier: float = 1.0
 var camera_perspective: int = CameraPerspective.THIRD_PERSON_BACK
 var creative_mode: bool = false
@@ -882,7 +888,7 @@ func set_ui_blocking(blocked: bool) -> void:
 	if blocked:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	else:
-		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if shift_lock_active else Input.MOUSE_MODE_VISIBLE)
 
 func get_nearby_interactable() -> Dictionary:
 	if active_mount != null and is_instance_valid(active_mount):
@@ -1148,6 +1154,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_K:
 				if aura_haki:
 					status_message.emit(aura_haki.toggle_observation())
+			KEY_ALT:
+				if shift_lock_enabled:
+					shift_lock_active = not shift_lock_active
+					Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if shift_lock_active else Input.MOUSE_MODE_VISIBLE)
+					status_message.emit("Shift Lock: ON (Camera Locked)" if shift_lock_active else "Shift Lock: OFF (Free Cursor — press Left Alt to re-lock)")
 
 func _handle_pad_button_pressed(button: int) -> void:
 	if pad_flip_bumpers_triggers:
@@ -1481,10 +1492,10 @@ func _physics_process(delta: float) -> void:
 		target_arm_len = 0.0
 		target_arm_x = 0.0
 	elif camera_perspective == CameraPerspective.THIRD_PERSON_FRONT:
-		target_arm_len = 4.2
+		target_arm_len = camera_distance * 0.9
 		target_arm_x = 0.0
 	else:
-		target_arm_len = 2.35 if is_aiming else 4.6
+		target_arm_len = 2.35 if is_aiming else camera_distance
 		target_arm_x = 0.85 if is_aiming else 0.55
 	spring_arm.spring_length = lerpf(spring_arm.spring_length, target_arm_len, delta * 12.0)
 	spring_arm.position.x = lerpf(spring_arm.position.x, target_arm_x, delta * 12.0)
@@ -1615,6 +1626,12 @@ func _physics_process(delta: float) -> void:
 		right_leg.rotation.x = lerpf(right_leg.rotation.x, 0.0, delta * 10.0)
 		left_arm.rotation.x = lerpf(left_arm.rotation.x, 0.0, delta * 10.0)
 		right_arm.rotation.x = lerpf(right_arm.rotation.x, 0.0, delta * 10.0)
+
+	if cam_pivot != null:
+		var bob_target := _cam_base_y
+		if not reduced_motion and camera_bob_strength > 0.01 and horiz_speed > 0.35 and is_on_floor() and not is_mounted_or_vehicle:
+			bob_target += sin(walk_cycle * 2.0) * 0.055 * camera_bob_strength
+		cam_pivot.position.y = lerpf(cam_pivot.position.y, bob_target, delta * 12.0)
 
 	# Keep boarded Ship / Steam-Car / Tamed Mount synced smoothly with player
 	if is_in_vehicle and is_instance_valid(active_vehicle["node"]):
@@ -2174,13 +2191,33 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 			attacker.take_damage(float(eval["reflect_damage"]), kb, "", 1.2)
 			attacker.stun_timer = 0.6
 	if progression.hp <= 0.0:
+		respawn_character()
+	else:
+		progression.stats_changed.emit()
+
+func respawn_character() -> String:
+	if not active_vehicle.is_empty():
+		exit_active_vehicle()
+	if active_mount != null and is_instance_valid(active_mount):
+		exit_active_mount()
+	is_grappling = false
+	if grapple_rope != null:
+		grapple_rope.visible = false
+	if progression != null:
 		progression.hp = progression.max_hp
-		if world != null:
-			world.update_chunks_around(respawn_position)
+		progression.stamina = progression.max_stamina
+		progression.spirituality = progression.max_spirituality
+		progression.stats_changed.emit()
+	if world != null:
+		world.update_chunks_around(respawn_position)
+	if is_inside_tree():
 		global_position = respawn_position
-		velocity = Vector3.ZERO
-		status_message.emit("Respawned at Camp Bed / Hub Bed (Inventory Kept)!")
-	progression.stats_changed.emit()
+	else:
+		position = respawn_position
+	velocity = Vector3.ZERO
+	var msg := "Respawned at Camp Bed / Hub Bed (Inventory Kept)!"
+	status_message.emit(msg)
+	return msg
 
 func _update_build_preview() -> void:
 	if not build_mode_active or world == null or ui_blocking_input:
