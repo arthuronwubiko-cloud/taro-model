@@ -8,7 +8,7 @@
 ## Direct Standalone Downloads
 
 - **Windows 10/11 (x64):** [`LegendsOfTheTaros-Windows-x64.exe`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.exe) (or [`LegendsOfTheTaros-Windows-x64.zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.zip))
-- **macOS Universal (Apple Silicon M1–M4 & Intel):** [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg)
+- **macOS Universal (Apple Silicon M1–M4 & Intel):** [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg) · [`.zip` (recommended)](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.zip)
 - **Linux x86_64:** [`LegendsOfTheTaros-Linux-x86_64.tar.gz`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Linux-x86_64.tar.gz)
 
 ## System Requirements

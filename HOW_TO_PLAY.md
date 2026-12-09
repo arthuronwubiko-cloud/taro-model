@@ -128,15 +128,22 @@ Earn Skill Points by leveling up and clearing major milestones. Open **`[N]`** t
 
 ---
 
-## 7. Open World, 6 Biomes, Travel, Vehicles & 30 Creatures
+## 7. Open World, 11 Biomes, Travel, Vehicles & 30 Creatures
 
-### 6 Seamless Biomes + Globe Wrapping (`480m` Radius)
+### A Continent-Scale World (~3.5 km across, `2000m` Globe-Wrap Radius)
+The world is roughly **70× larger by area** than the original slice: rolling hills, scattered lakes, ridged far mountains and a coastline with the **Gulf of Dawn** cutting in from the east.
 - **Ironspire Metropolis & Tinkertown Clockwork District** (Center & Southeast brass plateau)
-- **Emerald Whisperwoods** (West woodland canopy & shrines)
+- **Emerald Whisperwoods** (West/Northwest woodland canopy & shrines)
 - **Sunscorch Desert** (Northeast red mesas & sandstone ridges)
 - **Frostpeak Tundra** (Southwest snow peaks & ice spires)
-- **Obsidian Ashlands** (Far North volcanic basalt & Alpha Boss lair)
-- **Harbor of Dawn / Azure Coast & Sea** (Outer ocean & shoreline)
+- **Obsidian Ashlands** (North volcanic basalt & Alpha Boss lair)
+- **Verdant Heartlands** (South rolling grassland)
+- **Mirrorlake Marshes** (Far West wetlands)
+- **Crimson Canyons** (Southeast red-rock mesas)
+- **Skyreach Peaks** & **Starfall Plateau** (Far rim: high mountains and violet crater highlands)
+- **Harbor of Dawn / Azure Coast & Sea** (Gulf, shoreline & the Endless Sea)
+
+**12 far towns** (Greenhollow, Mirrormoor, Whisper's End, Cindergate, Dunerest, Cragmoor, Frosthaven, Skyreach Hold, Starfall Rest, Ashen Bastion, Saltwind Cove, Gulfside Landing) each have huts, an Innkeeper and a Wayfarer to talk to, and an **Astral Waygate** (19 in total) — plus **15 Pathway Shrines**, ancient ruin rings scattered through the wilds, and **wild creatures that spawn as you explore** (levels rise the farther you roam from the hub). Steam-Cars wait in Greenhollow, Dunerest, Cragmoor and Frosthaven.
 
 ### 3-Layer Fast Travel & Vehicles
 1. **Astral Waygates (`[M]`):** Discover beacons across the realm to warp out of combat (locked if enemies are within `14m`).

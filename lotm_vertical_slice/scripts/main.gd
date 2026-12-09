@@ -194,6 +194,59 @@ func _ready() -> void:
 	)
 
 	_spawn_biome_ark_creatures()
+	world_manager.chunk_built.connect(_on_world_chunk_built)
+	if low_spec_optimizer != null:
+		low_spec_optimizer.chunk_evicted.connect(_on_world_chunk_evicted)
+
+const FAR_SPECIES := {
+	"Verdant Heartlands": ["Mossback_Strider", "Glimmer_Stag", "Thorn_Raptor"],
+	"Emerald Whisperwoods": ["Mossback_Strider", "Canopy_Stalker", "Emerald_Mantis", "Thorn_Raptor"],
+	"Sunscorch Desert": ["Dune_Carapace", "Sunscale_Scorpion", "Sandstorm_Scarab", "Mirage_Serpent"],
+	"Frostpeak Tundra": ["Frost_Direwolf", "Permafrost_Beetle", "Cryo_Wraith", "Glacial_Mammoth"],
+	"Obsidian Ashlands": ["Cinder_Moth", "Ash_Wyvern", "Magma_Golem", "Obsidian_Oni"],
+	"Mirrorlake Marshes": ["Tide_Snapper", "Mossback_Strider", "Emerald_Mantis"],
+	"Crimson Canyons": ["Alley_Gargoyle", "Clockwork_Stalker", "Steam_Sentinel", "Oni_Hanpon"],
+	"Skyreach Peaks": ["Rime_Drake", "Glacial_Mammoth", "Oni_Tennen_Suit", "Ash_Wyvern"],
+	"Starfall Plateau": ["Cryo_Wraith", "Steam_Sentinel", "Oni_Tennen_Suit", "Alpha_Taros_Rex"]
+}
+var _chunk_creatures: Dictionary = {} # Vector2i -> Array of EnemyEntity
+
+func _on_world_chunk_built(coord: Vector2i, center: Vector3, biome: String) -> void:
+	var dist := Vector2(center.x, center.z).length()
+	if dist < 160.0 or not FAR_SPECIES.has(biome) or center.y < -0.5:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(coord.x * 92821) ^ int(coord.y * 68917) ^ 0x5bd1
+	var low_spec := low_spec_optimizer != null and low_spec_optimizer.is_8gb_hdd_profile_active
+	var count := rng.randi_range(0, 1 if low_spec else 2)
+	if count == 0:
+		return
+	var list: Array = FAR_SPECIES[biome]
+	var made: Array = []
+	for k in range(count):
+		var sp_name := String(list[rng.randi() % list.size()])
+		var lvl := clampi(int(12.0 + dist / 11.0) + rng.randi_range(-4, 6), 8, 150)
+		var px := center.x + rng.randf_range(-16.0, 16.0)
+		var pz := center.z + rng.randf_range(-16.0, 16.0)
+		var gy := world_manager.get_terrain_height(px, pz)
+		if gy < -0.5:
+			continue
+		var enemy := EnemyEntity.new()
+		enemy.name = "Wild_%s_%d_%d_%d" % [sp_name, coord.x, coord.y, k]
+		add_child(enemy)
+		enemy.setup_species(sp_name, lvl, Vector3(px, gy + 1.5, pz), player, progression)
+		register_enemy_defeat_handler(enemy, sp_name)
+		made.append(enemy)
+	if not made.is_empty():
+		_chunk_creatures[coord] = made
+
+func _on_world_chunk_evicted(coord: Vector2i) -> void:
+	if not _chunk_creatures.has(coord):
+		return
+	for e in _chunk_creatures[coord]:
+		if is_instance_valid(e):
+			(e as Node).queue_free()
+	_chunk_creatures.erase(coord)
 
 func _spawn_biome_ark_creatures() -> void:
 	var spawns := [

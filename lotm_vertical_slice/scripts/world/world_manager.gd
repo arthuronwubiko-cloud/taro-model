@@ -2,6 +2,7 @@ class_name WorldManager
 extends Node3D
 
 ## Open-World Free-Roam WorldManager (Legends of the Taros: The Day Has Come):
+## - Continent-scale world (~3.5 km across): 11 biomes, 12 far towns, ruins, extra shrines & waygates
 ## - 5x5 ring-buffered terrain chunks driven by LowSpecMemoryAndHDDOptimizer (1 chunk/frame)
 ## - Procedural free-roam props per chunk: stylized Pine Trees, Mossy Boulders & Road Lanterns
 ## - Named Regions with discovery rewards
@@ -11,7 +12,34 @@ extends Node3D
 ## - Harbor of Dawn Dock & Lighthouse + 40-minute Day/Night cycle
 
 const CHUNK_SIZE := 48.0
-const GLOBE_WRAP_RADIUS := 480.0
+const GLOBE_WRAP_RADIUS := 2000.0
+const COAST_BASE_RADIUS := 1750.0
+const TOWN_DEFS := [
+	{"id": "greenhollow", "name": "Greenhollow", "pos": Vector2(0, 520), "car": true},
+	{"id": "mirrormoor", "name": "Mirrormoor", "pos": Vector2(-640, 20), "car": false},
+	{"id": "whispers_end", "name": "Whisper's End", "pos": Vector2(-520, -520), "car": false},
+	{"id": "cindergate", "name": "Cindergate", "pos": Vector2(20, -640), "car": false},
+	{"id": "dunerest", "name": "Dunerest", "pos": Vector2(560, -520), "car": true},
+	{"id": "cragmoor", "name": "Cragmoor", "pos": Vector2(520, 560), "car": true},
+	{"id": "frosthaven", "name": "Frosthaven", "pos": Vector2(-540, 540), "car": true},
+	{"id": "skyreach_hold", "name": "Skyreach Hold", "pos": Vector2(-1250, -30), "car": false},
+	{"id": "starfall_rest", "name": "Starfall Rest", "pos": Vector2(880, 880), "car": false},
+	{"id": "ashen_bastion", "name": "Ashen Bastion", "pos": Vector2(0, -1250), "car": false},
+	{"id": "saltwind_cove", "name": "Saltwind Cove", "pos": Vector2(0, 1250), "car": false},
+	{"id": "gulfside_landing", "name": "Gulfside Landing", "pos": Vector2(480, -260), "car": false}
+]
+const FAR_SHRINES := [
+	{"name": "Greenhollow Standing Stone", "pos": Vector2(120, 380)},
+	{"name": "Mirrormoor Reflection Altar", "pos": Vector2(-480, 210)},
+	{"name": "Hollow Oak Monolith", "pos": Vector2(-380, -330)},
+	{"name": "Cinderfall Obelisk", "pos": Vector2(-190, -520)},
+	{"name": "Mirage Well Relic", "pos": Vector2(410, -380)},
+	{"name": "Redstone Arch Shrine", "pos": Vector2(360, 420)},
+	{"name": "Frostbound Cairn", "pos": Vector2(-410, 430)},
+	{"name": "Skyreach Prayer Spire", "pos": Vector2(-1080, 120)},
+	{"name": "Starfall Crater Shrine", "pos": Vector2(760, 760)},
+	{"name": "Ashen Throne Fragment", "pos": Vector2(180, -1100)}
+]
 const DAY_CYCLE_SECONDS := 2400.0
 
 var optimizer: LowSpecMemoryAndHDDOptimizer
@@ -25,6 +53,9 @@ var ocean_mesh: MeshInstance3D
 
 var vehicles: Array[Dictionary] = [] # [{id, name, type: "car"|"ship", node}]
 var npcs: Array[Dictionary] = []     # [{id, name, pos, node}]
+var towns: Array[Dictionary] = []    # [{id, name, pos}]
+
+signal chunk_built(coord: Vector2i, center: Vector3, biome: String)
 var active_pings: Array[Dictionary] = []
 var pathway_shrines: Array[Dictionary] = []
 var discovered_regions: Dictionary = {}
@@ -60,6 +91,7 @@ func setup(low_spec_optimizer: LowSpecMemoryAndHDDOptimizer, tp_sys: TeleportSys
 	_build_astral_waygates()
 	_build_boardable_cars_and_ships()
 	_build_voiced_npcs()
+	_build_far_towns()
 	update_chunks_around(Vector3.ZERO)
 
 func _process(delta: float) -> void:
@@ -79,32 +111,58 @@ func get_time_string() -> String:
 	var phase := "Day" if (hours >= 6 and hours < 18) else "Night"
 	return "%02d:%02d (%s)" % [hours, mins, phase]
 
+func _coast_radius(angle: float) -> float:
+	return COAST_BASE_RADIUS + sin(angle * 3.0 + 0.7) * 110.0 + cos(angle * 5.0 + 2.1) * 60.0
+
+func _sector_index(x: float, z: float) -> int:
+	var a := atan2(z, x)
+	return int(floor((a + PI + PI / 8.0) / (PI / 4.0))) % 8
+
 func get_biome_at(x: float, z: float) -> String:
 	var dist := Vector2(x, z).length()
-	if dist > 140.0:
+	if dist > _coast_radius(atan2(z, x)) - 90.0:
 		return "Azure Coast & Sea"
-	if dist < 34.0 or Vector2(x - 68.0, z - 54.0).length() < 32.0:
-		return "Ironspire Metropolis"
-	if z < -82.0:
-		return "Obsidian Ashlands"
-	if x > 32.0 and z < -12.0:
-		return "Sunscorch Desert"
-	if x < -28.0 and z > 18.0:
-		return "Frostpeak Tundra"
-	if x < 18.0 and z <= 18.0:
-		return "Emerald Whisperwoods"
-	return "Azure Coast & Sea"
+	if x > 132.0 and absf(z) < 110.0:
+		return "Azure Coast & Sea"
+	if dist < 300.0:
+		if dist < 34.0 or Vector2(x - 68.0, z - 54.0).length() < 32.0:
+			return "Ironspire Metropolis"
+		if z < -82.0:
+			return "Obsidian Ashlands"
+		if x > 32.0 and z < -12.0:
+			return "Sunscorch Desert"
+		if x < -28.0 and z > 18.0:
+			return "Frostpeak Tundra"
+		if x < 18.0 and z <= 18.0:
+			return "Emerald Whisperwoods"
+		return "Verdant Heartlands" if dist > 140.0 else "Azure Coast & Sea"
+	var sector := _sector_index(x, z)
+	if dist > 1350.0:
+		return "Skyreach Peaks" if sector % 2 == 0 else "Starfall Plateau"
+	match sector:
+		0: return "Mirrorlake Marshes"
+		1: return "Emerald Whisperwoods"
+		2: return "Obsidian Ashlands"
+		3: return "Sunscorch Desert"
+		4: return "Crimson Canyons"
+		5: return "Crimson Canyons"
+		6: return "Verdant Heartlands"
+		_: return "Frostpeak Tundra"
 
 func get_region_name(pos: Vector3) -> String:
 	var dist := Vector2(pos.x, pos.z).length()
 	if dist < 28.0:
 		return "Dawnlight Hub Plaza"
-	if dist > 158.0:
+	if dist > _coast_radius(atan2(pos.z, pos.x)) + 20.0:
 		return "The Endless Sea"
 	if Vector2(pos.x - 68.0, pos.z - 54.0).length() < 30.0:
 		return "Tinkertown Clockwork District"
 	if pos.x > 95.0 and absf(pos.z) < 65.0:
 		return "Harbor of Dawn"
+	for t in towns:
+		var tp: Vector3 = t["pos"]
+		if Vector2(pos.x - tp.x, pos.z - tp.z).length() < 42.0:
+			return String(t["name"])
 	return get_biome_at(pos.x, pos.z)
 
 func get_terrain_height(x: float, z: float) -> float:
@@ -112,13 +170,31 @@ func get_terrain_height(x: float, z: float) -> float:
 	if dist < 24.0:
 		return 0.0
 	var hill := sin(x * 0.035) * cos(z * 0.035) * 6.5 + sin(x * 0.09 + z * 0.07) * 1.8
-	# River channel along x ~ 36
+	# Gulf of the Harbor of Dawn: open water channel running east from the hub
+	var gulf_w := clampf((x - 120.0) / 20.0, 0.0, 1.0) * clampf(1.0 - (absf(z) - 70.0) / 60.0, 0.0, 1.0)
+	# Continent-scale relief: rolling hills everywhere, ridged mountains in the far rim
+	var far_w := clampf((dist - 140.0) / 160.0, 0.0, 1.0)
+	if far_w > 0.0:
+		var big := 9.0 + sin(x * 0.0042 + 1.3) * cos(z * 0.0036 + 0.4) * 10.0 + sin(x * 0.0115 + z * 0.0093) * 4.0 + cos(x * 0.021 - z * 0.017) * 2.0
+		# Scattered lakes (kept away from town sites by the dry-spot search)
+		var lake := sin(x * 0.0131 + 2.0) * sin(z * 0.0113 + 1.0)
+		if lake > 0.8:
+			big -= (lake - 0.8) * 90.0
+		if dist > 1000.0:
+			var ridge := 1.0 - absf(sin(x * 0.0063 - z * 0.0049))
+			big += ridge * ridge * 30.0 * clampf((dist - 1000.0) / 300.0, 0.0, 1.0)
+		hill += big * far_w * (1.0 - gulf_w)
+	# River channel along x ~ 36 (fades out in the far lands)
 	var river_dist := absf(x - 36.0 - sin(z * 0.04) * 8.0)
 	if river_dist < 8.0:
-		hill -= (8.0 - river_dist) * 0.55
-	# Smooth slope down to Harbor & Endless Sea beyond 132m
-	if dist > 132.0:
-		hill -= (dist - 132.0) * 0.16
+		hill -= (8.0 - river_dist) * 0.55 * clampf((700.0 - dist) / 200.0, 0.0, 1.0)
+	if gulf_w > 0.0:
+		hill -= gulf_w * clampf((dist - 132.0) * 0.16, 0.0, 14.0)
+	# Coastline: smooth beach down into the Endless Sea
+	var cr := _coast_radius(atan2(z, x))
+	var t := clampf((dist - (cr - 170.0)) / 170.0, 0.0, 1.0)
+	if t > 0.0:
+		hill = hill * (1.0 - t) - t * 18.0
 	var blend := clampf((dist - 24.0) / 18.0, 0.0, 1.0)
 	return hill * blend
 
@@ -136,6 +212,9 @@ func wrap_globe_position(pos: Vector3) -> Vector3:
 func update_chunks_around(player_pos: Vector3) -> void:
 	if optimizer == null:
 		return
+	if ocean_mesh != null:
+		ocean_mesh.position.x = floorf(player_pos.x / 200.0) * 200.0
+		ocean_mesh.position.z = floorf(player_pos.z / 200.0) * 200.0
 	var cx := int(floor(player_pos.x / CHUNK_SIZE))
 	var cz := int(floor(player_pos.z / CHUNK_SIZE))
 	var center := Vector2i(cx, cz)
@@ -143,6 +222,12 @@ func update_chunks_around(player_pos: Vector3) -> void:
 		return
 	last_player_chunk = center
 	var r := clampi(chunk_load_radius, 1, 4)
+	# Drop stale queued chunks (e.g. after fast travel) so the new area loads first
+	var kept: Array[Vector2i] = []
+	for q in optimizer.pending_chunk_queue:
+		if absi(q.x - cx) <= r + 1 and absi(q.y - cz) <= r + 1:
+			kept.append(q)
+	optimizer.pending_chunk_queue = kept
 	for dx in range(-r, r + 1):
 		for dz in range(-r, r + 1):
 			optimizer.queue_chunk_for_hdd_safe_build(Vector2i(cx + dx, cz + dz))
@@ -244,7 +329,7 @@ func _build_ocean() -> void:
 	ocean_mesh = MeshInstance3D.new()
 	ocean_mesh.name = "SeamlessGlobeOcean"
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(1400.0, 1400.0)
+	plane.size = Vector2(6000.0, 6000.0)
 	ocean_mesh.mesh = plane
 	ocean_mesh.position.y = -2.2
 	var mat := StandardMaterial3D.new()
@@ -307,7 +392,7 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 	# Deterministic Biome-Specific Free-Roam Props (zero disk reads)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(coord.x * 73856093) ^ int(coord.y * 19349663)
-	for i in range(6):
+	for i in range(7):
 		var px := origin_x + rng.randf_range(4.0, CHUNK_SIZE - 4.0)
 		var pz := origin_z + rng.randf_range(4.0, CHUNK_SIZE - 4.0)
 		var dist_hub := Vector2(px, pz).length()
@@ -323,14 +408,40 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 				_add_biome_pillar(chunk_root, Vector3(px, py, pz), sc, Color(0.68, 0.88, 1.0), true)
 			"Obsidian Ashlands":
 				_add_biome_pillar(chunk_root, Vector3(px, py, pz), sc, Color(0.95, 0.30, 0.10) if i < 2 else Color(0.12, 0.11, 0.14), i < 2)
+			"Mirrorlake Marshes":
+				if i < 5:
+					_add_biome_pillar(chunk_root, Vector3(px, py, pz), sc * 0.7, Color(0.30, 0.55, 0.38), false)
+				else:
+					_add_boulder(chunk_root, Vector3(px, py, pz), sc)
+			"Crimson Canyons":
+				_add_biome_pillar(chunk_root, Vector3(px, py, pz), sc * 1.6, Color(0.70, 0.32, 0.18) if i < 5 else Color(0.50, 0.24, 0.16), false)
+			"Skyreach Peaks":
+				if i < 3:
+					_add_biome_pillar(chunk_root, Vector3(px, py, pz), sc * 1.8, Color(0.86, 0.88, 0.94), false)
+				else:
+					_add_boulder(chunk_root, Vector3(px, py, pz), sc * 1.5)
+			"Starfall Plateau":
+				_add_biome_pillar(chunk_root, Vector3(px, py, pz), sc, Color(0.62, 0.40, 0.98), i < 3)
 			_:
 				if i < 4:
 					_add_pine_tree(chunk_root, Vector3(px, py, pz), sc)
 				else:
 					_add_boulder(chunk_root, Vector3(px, py, pz), sc)
+	# Ancient ruin ring (free-roam point of interest) in roughly 1 of 9 far chunks
+	if Vector2(center_x, center_z).length() > 200.0 and rng.randf() < 0.11:
+		var rx := origin_x + CHUNK_SIZE * 0.5
+		var rz := origin_z + CHUNK_SIZE * 0.5
+		if get_terrain_height(rx, rz) > -0.5:
+			for k in range(6):
+				var ang := float(k) * TAU / 6.0
+				var qx := rx + cos(ang) * 6.0
+				var qz := rz + sin(ang) * 6.0
+				_add_biome_pillar(chunk_root, Vector3(qx, get_terrain_height(qx, qz), qz), 1.25, Color(0.52, 0.52, 0.50), false)
+			_add_biome_pillar(chunk_root, Vector3(rx, get_terrain_height(rx, rz), rz), 0.9, Color(0.40, 0.90, 0.98), true)
 
 	add_child(chunk_root)
 	chunk_nodes[coord] = chunk_root
+	chunk_built.emit(coord, Vector3(center_x, get_terrain_height(center_x, center_z), center_z), biome)
 
 func _ensure_shared_chunk_resources() -> void:
 	if _unit_pillar_mesh != null:
@@ -341,6 +452,11 @@ func _ensure_shared_chunk_resources() -> void:
 		"Obsidian Ashlands": Color(0.16, 0.14, 0.17),
 		"Azure Coast & Sea": Color(0.68, 0.62, 0.44),
 		"Ironspire Metropolis": Color(0.26, 0.31, 0.24),
+		"Verdant Heartlands": Color(0.30, 0.50, 0.22),
+		"Mirrorlake Marshes": Color(0.22, 0.38, 0.34),
+		"Crimson Canyons": Color(0.62, 0.30, 0.20),
+		"Skyreach Peaks": Color(0.58, 0.60, 0.66),
+		"Starfall Plateau": Color(0.34, 0.28, 0.50),
 		"default": Color(0.20, 0.36, 0.20)
 	}
 	for bname in biome_cols.keys():
@@ -572,6 +688,9 @@ func _build_pathway_shrines() -> void:
 		{"name": "Western Fog Monolith", "pos": Vector3(-48, 0, 34)},
 		{"name": "Coastal Sea-Mist Shrine", "pos": Vector3(58, 0, -32)}
 	]
+	for fs in FAR_SHRINES:
+		var fp: Vector2 = fs["pos"]
+		shrine_coords.append({"name": String(fs["name"]), "pos": Vector3(fp.x, 0, fp.y)})
 	for i in range(shrine_coords.size()):
 		var sc: Dictionary = shrine_coords[i]
 		var base_p: Vector3 = sc["pos"]
@@ -687,45 +806,47 @@ func _build_voiced_npcs() -> void:
 		{"id": "npc_observation_tutor", "name": "Seer Kora (Observation Instinct Tutor)", "pos": Vector3(-28.0, 0, -34.0), "color": Color(0.26, 0.52, 0.78)}
 	]
 	for d in defs:
-		var bp: Vector3 = d["pos"]
-		var gy := get_terrain_height(bp.x, bp.z)
-		var wp := Vector3(bp.x, gy, bp.z)
-		var npc := Node3D.new()
-		npc.name = String(d["id"])
-		npc.position = wp
+		_spawn_npc(String(d["id"]), String(d["name"]), d["pos"], d["color"])
 
-		var body := MeshInstance3D.new()
-		var cap := CapsuleMesh.new()
-		cap.radius = 0.36
-		cap.height = 1.45
-		body.mesh = cap
-		body.position.y = 0.78
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = d["color"]
-		mat.roughness = 0.62
-		body.material_override = mat
-		npc.add_child(body)
+func _spawn_npc(npc_id: String, npc_name: String, bp: Vector3, npc_color: Color) -> void:
+	var gy := get_terrain_height(bp.x, bp.z)
+	var wp := Vector3(bp.x, gy, bp.z)
+	var npc := Node3D.new()
+	npc.name = npc_id
+	npc.position = wp
 
-		var head := MeshInstance3D.new()
-		var hsph := SphereMesh.new()
-		hsph.radius = 0.21
-		hsph.height = 0.42
-		head.mesh = hsph
-		head.position.y = 1.68
-		var hmat := StandardMaterial3D.new()
-		hmat.albedo_color = Color(0.54, 0.36, 0.25)
-		head.material_override = hmat
-		npc.add_child(head)
+	var body := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.36
+	cap.height = 1.45
+	body.mesh = cap
+	body.position.y = 0.78
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = npc_color
+	mat.roughness = 0.62
+	body.material_override = mat
+	npc.add_child(body)
 
-		var lbl := Label3D.new()
-		lbl.text = "%s [E to Talk]" % d["name"]
-		lbl.position.y = 2.15
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.modulate = Color(1.0, 0.94, 0.75)
-		npc.add_child(lbl)
+	var head := MeshInstance3D.new()
+	var hsph := SphereMesh.new()
+	hsph.radius = 0.21
+	hsph.height = 0.42
+	head.mesh = hsph
+	head.position.y = 1.68
+	var hmat := StandardMaterial3D.new()
+	hmat.albedo_color = Color(0.54, 0.36, 0.25)
+	head.material_override = hmat
+	npc.add_child(head)
 
-		add_child(npc)
-		npcs.append({"id": String(d["id"]), "name": String(d["name"]), "pos": wp, "node": npc})
+	var lbl := Label3D.new()
+	lbl.text = "%s [E to Talk]" % npc_name
+	lbl.position.y = 2.15
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.modulate = Color(1.0, 0.94, 0.75)
+	npc.add_child(lbl)
+
+	add_child(npc)
+	npcs.append({"id": npc_id, "name": npc_name, "pos": wp, "node": npc})
 
 func _build_astral_waygates() -> void:
 	if teleport_system == null:
@@ -741,38 +862,168 @@ func _build_astral_waygates() -> void:
 	]
 	for gd in gate_defs:
 		var bp: Vector3 = gd["pos"]
-		var y := get_terrain_height(bp.x, bp.z)
-		var wp := Vector3(bp.x, y, bp.z)
-		var gate := Node3D.new()
-		gate.name = "Waygate_%s" % gd["id"]
-		gate.position = wp
+		_spawn_waygate(String(gd["id"]), String(gd["name"]), bp, bool(gd["unlocked"]))
 
-		var arch := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 1.35
-		torus.outer_radius = 1.7
-		arch.mesh = torus
-		arch.position.y = 2.0
-		arch.rotation_degrees.x = 90.0
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.22, 0.85, 0.96)
-		mat.metallic = 0.7
-		mat.roughness = 0.25
-		mat.emission_enabled = true
-		mat.emission = Color(0.24, 0.88, 1.0)
-		mat.emission_energy_multiplier = 1.6
-		arch.material_override = mat
-		gate.add_child(arch)
+func _spawn_waygate(gate_id: String, gate_name: String, bp: Vector3, unlocked: bool) -> void:
+	if teleport_system == null:
+		return
+	var y := get_terrain_height(bp.x, bp.z)
+	var wp := Vector3(bp.x, y, bp.z)
+	var gate := Node3D.new()
+	gate.name = "Waygate_%s" % gate_id
+	gate.position = wp
 
-		var lbl := Label3D.new()
-		lbl.text = "ASTRAL WAYGATE: %s [E]" % gd["name"]
-		lbl.position.y = 4.2
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.modulate = Color(0.45, 0.95, 1.0)
-		gate.add_child(lbl)
+	var arch := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 1.35
+	torus.outer_radius = 1.7
+	arch.mesh = torus
+	arch.position.y = 2.0
+	arch.rotation_degrees.x = 90.0
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.22, 0.85, 0.96)
+	mat.metallic = 0.7
+	mat.roughness = 0.25
+	mat.emission_enabled = true
+	mat.emission = Color(0.24, 0.88, 1.0)
+	mat.emission_energy_multiplier = 1.6
+	arch.material_override = mat
+	gate.add_child(arch)
 
-		add_child(gate)
-		teleport_system.register_waygate(String(gd["id"]), String(gd["name"]), wp, bool(gd["unlocked"]), gate)
+	var lbl := Label3D.new()
+	lbl.text = "ASTRAL WAYGATE: %s [E]" % gate_name
+	lbl.position.y = 4.2
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.modulate = Color(0.45, 0.95, 1.0)
+	gate.add_child(lbl)
+
+	add_child(gate)
+	teleport_system.register_waygate(gate_id, gate_name, wp, unlocked, gate)
+
+func _find_dry_spot(x: float, z: float) -> Vector2:
+	for ring in range(0, 40):
+		var r := float(ring) * 14.0
+		var steps := 1 if ring == 0 else 10
+		for k in range(steps):
+			var ang := float(k) * TAU / float(steps) + float(ring) * 0.37
+			var cx := x + cos(ang) * r
+			var cz := z + sin(ang) * r
+			var h := get_terrain_height(cx, cz)
+			if h > 1.0 and h < 14.0:
+				return Vector2(cx, cz)
+	return Vector2(x, z)
+
+func _build_far_towns() -> void:
+	towns.clear()
+	var wall_cols := [Color(0.72, 0.62, 0.48), Color(0.58, 0.52, 0.46), Color(0.66, 0.46, 0.36)]
+	var wall_mats: Array[StandardMaterial3D] = []
+	for wc in wall_cols:
+		var wm := StandardMaterial3D.new()
+		wm.albedo_color = wc
+		wm.roughness = 0.9
+		wall_mats.append(wm)
+	var roof_mat := StandardMaterial3D.new()
+	roof_mat.albedo_color = Color(0.30, 0.17, 0.14)
+	roof_mat.roughness = 0.85
+	var plaza_mat := StandardMaterial3D.new()
+	plaza_mat.albedo_color = Color(0.46, 0.46, 0.48)
+	plaza_mat.roughness = 0.95
+	var lamp_mat := StandardMaterial3D.new()
+	lamp_mat.albedo_color = Color(1.0, 0.78, 0.35)
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = Color(1.0, 0.72, 0.28)
+	lamp_mat.emission_energy_multiplier = 1.8
+	var wall_mesh := BoxMesh.new()
+	wall_mesh.size = Vector3(4.0, 2.6, 4.0)
+	var roof_mesh := PrismMesh.new()
+	roof_mesh.size = Vector3(4.8, 1.6, 4.8)
+	var plaza_mesh := CylinderMesh.new()
+	plaza_mesh.top_radius = 9.0
+	plaza_mesh.bottom_radius = 9.0
+	plaza_mesh.height = 0.5
+	var lamp_mesh := CylinderMesh.new()
+	lamp_mesh.top_radius = 0.25
+	lamp_mesh.bottom_radius = 0.4
+	lamp_mesh.height = 6.0
+	var hut_shape := BoxShape3D.new()
+	hut_shape.size = Vector3(4.0, 2.6, 4.0)
+	var plaza_shape := CylinderShape3D.new()
+	plaza_shape.radius = 9.0
+	plaza_shape.height = 0.5
+	var npc_roles := [
+		["Innkeeper", Color(0.62, 0.40, 0.22)],
+		["Wayfarer", Color(0.26, 0.46, 0.58)]
+	]
+	for ti in range(TOWN_DEFS.size()):
+		var td: Dictionary = TOWN_DEFS[ti]
+		var tp2: Vector2 = td["pos"]
+		var spot := _find_dry_spot(tp2.x, tp2.y)
+		var base_y := get_terrain_height(spot.x, spot.y)
+		var town_name := String(td["name"])
+		var tid := String(td["id"])
+		towns.append({"id": tid, "name": town_name, "pos": Vector3(spot.x, base_y, spot.y)})
+		var root := Node3D.new()
+		root.name = "Town_%s" % tid
+		root.position = Vector3(spot.x, base_y, spot.y)
+		add_child(root)
+
+		var plaza := StaticBody3D.new()
+		plaza.position.y = 0.1
+		var plaza_mi := MeshInstance3D.new()
+		plaza_mi.mesh = plaza_mesh
+		plaza_mi.material_override = plaza_mat
+		plaza.add_child(plaza_mi)
+		var plaza_col := CollisionShape3D.new()
+		plaza_col.shape = plaza_shape
+		plaza.add_child(plaza_col)
+		root.add_child(plaza)
+
+		var lamp := MeshInstance3D.new()
+		lamp.mesh = lamp_mesh
+		lamp.material_override = lamp_mat
+		lamp.position = Vector3(0, 3.2, 0)
+		root.add_child(lamp)
+		var sign_lbl := Label3D.new()
+		sign_lbl.text = town_name.to_upper()
+		sign_lbl.position = Vector3(0, 7.2, 0)
+		sign_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sign_lbl.modulate = Color(1.0, 0.90, 0.55)
+		sign_lbl.font_size = 64
+		root.add_child(sign_lbl)
+
+		for hi in range(7):
+			var ang := float(hi) * TAU / 7.0 + float(ti) * 0.5
+			var rad := 15.0 + float((hi * 5 + ti * 3) % 7)
+			var hx := spot.x + cos(ang) * rad
+			var hz := spot.y + sin(ang) * rad
+			var hy := get_terrain_height(hx, hz)
+			var hut := StaticBody3D.new()
+			hut.position = Vector3(cos(ang) * rad, hy - base_y + 1.3, sin(ang) * rad)
+			hut.rotation.y = -ang
+			var wi := MeshInstance3D.new()
+			wi.mesh = wall_mesh
+			wi.material_override = wall_mats[(hi + ti) % wall_mats.size()]
+			hut.add_child(wi)
+			var ri := MeshInstance3D.new()
+			ri.mesh = roof_mesh
+			ri.material_override = roof_mat
+			ri.position.y = 2.1
+			hut.add_child(ri)
+			var hc := CollisionShape3D.new()
+			hc.shape = hut_shape
+			hut.add_child(hc)
+			root.add_child(hut)
+
+		_spawn_waygate("town_%s" % tid, "%s Waygate" % town_name, Vector3(spot.x + 6.5, 0, spot.y - 6.5), false)
+		for ni in range(npc_roles.size()):
+			var role: Array = npc_roles[ni]
+			var nx := spot.x - 4.0 + float(ni) * 8.0
+			var nz := spot.y + 5.0
+			_spawn_npc("npc_%s_%d" % [tid, ni], "%s %s" % [town_name, String(role[0])], Vector3(nx, 0, nz), role[1])
+		if bool(td["car"]):
+			var cx := spot.x - 11.0
+			var cz := spot.y + 9.0
+			_spawn_steam_car("car_%s" % tid, "%s Steam-Car" % town_name, Vector3(cx, get_terrain_height(cx, cz) + 0.75, cz))
 
 func _build_boardable_cars_and_ships() -> void:
 	vehicles.clear()
