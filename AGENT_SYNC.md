@@ -17,6 +17,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-09 19:11:50 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-5e3bf3c -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `5e3bf3c`: Expand world to continent scale (11 biomes, 12 towns, streamed wild creatures); macOS zip + entitlements + bundle checks
+- **Files:** `.github/workflows/release.yml`, `HOW_TO_INSTALL.md`, `HOW_TO_PLAY.md`, `lotm_vertical_slice/DOWNLOAD_GUIDE.md`, `lotm_vertical_slice/HOW_TO_INSTALL.md`, `lotm_vertical_slice/HOW_TO_PLAY.md`, `lotm_vertical_slice/export_presets.cfg`, `lotm_vertical_slice/scripts/entities/player_controller.gd`, `lotm_vertical_slice/scripts/main.gd`, `lotm_vertical_slice/scripts/world/world_manager.gd`, `site/index.html`, `site/install.html`, `site/scripts/app.js` | **Branch/Commit:** `world-expansion-mac-fix @ 5e3bf3c` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-09 15:17:44 UTC — `arthuronwubiko-cloud/devbox` [DONE] <!-- entry_id:377838c66bec -->
 - **Agent Mix:** gemini + browser(flash)
 - **Task & Changes:** Controller settings menu, 100 HP baseline rebalance, standalone .exe/.dmg/Linux CI release & website download buttons — Added ControllerConfig + full HUD controller settings & remapping, rebalanced game around 100 starting Max HP, added standalone .exe/.dmg/Linux GitHub Release pipeline & website download hub, verified Godot 4.3 headless tests in CI, merged to origin/main, and verified published GitHub Release binaries
