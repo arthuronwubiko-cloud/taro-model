@@ -16,6 +16,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-09 14:09:27 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-b1977b3 -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `b1977b3`: Add controller settings suite, 100-HP baseline, standalone .exe/.dmg/Linux CI builds & site downloads
+- **Files:** `.github/workflows/release.yml`, `HOW_TO_INSTALL.md`, `HOW_TO_PLAY.md`, `README.md`, `VERIFICATION-LOG.md`, `docs/SITE-DESIGN-AND-AUDITS.md`, `lotm_vertical_slice/CHANGELOG.md`, `lotm_vertical_slice/DOWNLOAD_GUIDE.md`, `lotm_vertical_slice/HOW_TO_INSTALL.md`, `lotm_vertical_slice/HOW_TO_PLAY.md`, `lotm_vertical_slice/WIKI_COMMANDS.md`, `lotm_vertical_slice/export_presets.cfg`, `lotm_vertical_slice/scripts/data/game_catalog.gd`, `lotm_vertical_slice/scripts/entities/enemy_ai.gd`, `lotm_vertical_slice/scripts/entities/player_controller.gd`, `lotm_vertical_slice/scripts/systems/combat_and_crafting.gd`, `lotm_vertical_slice/scripts/systems/command_system.gd`, `lotm_vertical_slice/scripts/systems/controller_config.gd`, `lotm_vertical_slice/scripts/systems/progression_system.gd`, `lotm_vertical_slice/scripts/systems/racial_abilities.gd`, `lotm_vertical_slice/scripts/systems/settings_system.gd`, `lotm_vertical_slice/scripts/systems/skill_tree_system.gd`, `lotm_vertical_slice/scripts/ui/hud_controller.gd`, `lotm_vertical_slice/tests/run_tests.gd`, `scripts/verify-site.mjs`, `site/index.html`, `site/install.html`, `site/legal.html`, `site/play.html`, `site/scripts/app.js`, `site/scripts/game-data.js`, `site/scripts/motion.js`, `site/styles/main.css` | **Branch/Commit:** `main @ b1977b3` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-09 13:31:39 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-64c801a -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `64c801a`: probe
