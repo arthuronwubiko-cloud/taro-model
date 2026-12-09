@@ -195,6 +195,8 @@ func _ready() -> void:
 
 	_spawn_biome_ark_creatures()
 	world_manager.chunk_built.connect(_on_world_chunk_built)
+	world_manager.world_seed_changed.connect(_on_world_seed_changed)
+	world_manager.placed_portal_changed.connect(hud._rebuild_waygate_buttons)
 	if low_spec_optimizer != null:
 		low_spec_optimizer.chunk_evicted.connect(_on_world_chunk_evicted)
 
@@ -211,12 +213,28 @@ const FAR_SPECIES := {
 }
 var _chunk_creatures: Dictionary = {} # Vector2i -> Array of EnemyEntity
 
+func _on_world_seed_changed(_new_seed: int) -> void:
+	for k in _chunk_creatures.keys():
+		for e in _chunk_creatures[k]:
+			if is_instance_valid(e):
+				(e as Node).queue_free()
+	_chunk_creatures.clear()
+	for c in get_children():
+		if c is EnemyEntity and String(c.name).begins_with("Creature_"):
+			var mob := c as EnemyEntity
+			var ground_y := world_manager.get_terrain_height(mob.global_position.x, mob.global_position.z)
+			if ground_y < -2.0:
+				ground_y = maxf(ground_y, world_manager.get_ocean_wave_height(mob.global_position.x, mob.global_position.z))
+			mob.global_position.y = ground_y + 1.5
+			mob.spawn_origin = mob.global_position
+	hud._rebuild_waygate_buttons()
+
 func _on_world_chunk_built(coord: Vector2i, center: Vector3, biome: String) -> void:
 	var dist := Vector2(center.x, center.z).length()
 	if dist < 160.0 or not FAR_SPECIES.has(biome) or center.y < -0.5:
 		return
 	var rng := RandomNumberGenerator.new()
-	rng.seed = int(coord.x * 92821) ^ int(coord.y * 68917) ^ 0x5bd1
+	rng.seed = int((world_manager.world_seed * 2654435761) ^ (coord.x * 92821) ^ (coord.y * 68917) ^ 0x5bd1)
 	var low_spec := low_spec_optimizer != null and low_spec_optimizer.is_8gb_hdd_profile_active
 	var count := rng.randi_range(0, 1 if low_spec else 2)
 	if count == 0:
@@ -226,8 +244,8 @@ func _on_world_chunk_built(coord: Vector2i, center: Vector3, biome: String) -> v
 	for k in range(count):
 		var sp_name := String(list[rng.randi() % list.size()])
 		var lvl := clampi(int(12.0 + dist / 11.0) + rng.randi_range(-4, 6), 8, 150)
-		var px := center.x + rng.randf_range(-16.0, 16.0)
-		var pz := center.z + rng.randf_range(-16.0, 16.0)
+		var px := center.x + rng.randf_range(-10.0, 10.0)
+		var pz := center.z + rng.randf_range(-10.0, 10.0)
 		var gy := world_manager.get_terrain_height(px, pz)
 		if gy < -0.5:
 			continue

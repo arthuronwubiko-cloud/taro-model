@@ -15,6 +15,9 @@ const EnemyScript := preload("res://scripts/entities/enemy_ai.gd")
 const RacialScript := preload("res://scripts/systems/racial_abilities.gd")
 const CatalogScript := preload("res://scripts/data/game_catalog.gd")
 const PadScript := preload("res://scripts/systems/controller_config.gd")
+const WorldScript := preload("res://scripts/world/world_manager.gd")
+const RegionStoreScript := preload("res://scripts/world/chunk_region_store.gd")
+const OptimizerScript := preload("res://scripts/core/low_spec_optimizer.gd")
 
 var _failures := 0
 var _passes := 0
@@ -32,6 +35,7 @@ func _initialize() -> void:
 	_test_all_five_skill_tree_branches()
 	_test_catalog_creatures_and_races()
 	_test_progression_combat_teleport_save_round_trip()
+	_test_endless_chunk_streaming_and_persistence()
 	print("\n=== %d passed, %d failed ===" % [_passes, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -275,3 +279,160 @@ func _test_progression_combat_teleport_save_round_trip() -> void:
 	cmb2.free()
 	p1.free()
 	p2.free()
+
+func _cleanup_test_dir(path: String) -> void:
+	var da := DirAccess.open(path)
+	if da == null:
+		return
+	da.list_dir_begin()
+	var fn := da.get_next()
+	while not fn.is_empty():
+		if not da.current_is_dir():
+			da.remove(fn)
+		fn = da.get_next()
+	da.list_dir_end()
+	DirAccess.remove_absolute(path)
+
+func _vertex_map_from_chunk(chunk_node: Node) -> Dictionary:
+	var out: Dictionary = {}
+	for ch in chunk_node.get_children():
+		if ch is MeshInstance3D:
+			var mi := ch as MeshInstance3D
+			if mi.mesh is ArrayMesh:
+				var arrs := (mi.mesh as ArrayMesh).surface_get_arrays(0)
+				var verts: PackedVector3Array = arrs[Mesh.ARRAY_VERTEX]
+				var norms: PackedVector3Array = arrs[Mesh.ARRAY_NORMAL]
+				for i in range(verts.size()):
+					var v := verts[i]
+					var key := "%.2f,%.2f" % [v.x, v.z]
+					out[key] = [v.y, norms[i]]
+				break
+	return out
+
+func _test_endless_chunk_streaming_and_persistence() -> void:
+	var test_dir := "user://test_chunk_regions_verify"
+	_cleanup_test_dir(test_dir)
+
+	# 1. Seeded determinism vs variation
+	var opt: Node = OptimizerScript.new()
+	var w1: Node = WorldScript.new()
+	root.add_child(opt)
+	root.add_child(w1)
+	w1.world_seed = 11111
+	w1.region_store = RegionStoreScript.new()
+	w1.region_store.configure(11111, "test", test_dir + "_w1")
+	w1._init_noise_generators(11111)
+	w1._ensure_shared_chunk_resources()
+
+	var w2: Node = WorldScript.new()
+	w2._init_noise_generators(11111)
+	_check(is_equal_approx(w1.get_terrain_height(420.0, -310.0), w2.get_terrain_height(420.0, -310.0)), "same world seed produces identical outer height")
+	_check(w1.get_biome_at(420.0, -310.0) == w2.get_biome_at(420.0, -310.0), "same world seed produces identical outer biome")
+	w2._init_noise_generators(99999)
+	_check(absf(w1.get_terrain_height(420.0, -310.0) - w2.get_terrain_height(420.0, -310.0)) > 0.05, "different seed alters procedural terrain outside hub")
+	_check(is_equal_approx(w1.get_terrain_height(10.0, 5.0), 0.0) and is_equal_approx(w2.get_terrain_height(10.0, 5.0), 0.0), "Dawnlight Hub Plaza stays flat across seeds")
+	w2.free()
+
+	# 2. Seamless border stitching (unmodified AND sculpted across chunk border x = 288.0)
+	w1.optimizer = opt
+	w1._build_chunk_mesh(Vector2i(11, 1))
+	w1._build_chunk_mesh(Vector2i(12, 1))
+	w1._build_chunk_mesh(Vector2i(11, 2))
+	var m_left := _vertex_map_from_chunk(w1.chunk_nodes[Vector2i(11, 1)])
+	var m_right := _vertex_map_from_chunk(w1.chunk_nodes[Vector2i(12, 1)])
+	var m_south := _vertex_map_from_chunk(w1.chunk_nodes[Vector2i(11, 2)])
+	var seam_ok := true
+	for k_raw in m_left.keys():
+		var k := String(k_raw)
+		if m_right.has(k):
+			var a: Array = m_left[k] as Array
+			var b: Array = m_right[k] as Array
+			if absf(float(a[0]) - float(b[0])) > 0.001 or (a[1] as Vector3).dot(b[1] as Vector3) < 0.9999:
+				seam_ok = false
+		if m_south.has(k):
+			var a2: Array = m_left[k] as Array
+			var b2: Array = m_south[k] as Array
+			if absf(float(a2[0]) - float(b2[0])) > 0.001 or (a2[1] as Vector3).dot(b2[1] as Vector3) < 0.9999:
+				seam_ok = false
+	_check(seam_ok, "adjacent chunk borders match height and analytic normal seamlessly")
+
+	var border_h_before: float = float(w1.get_terrain_height(288.0, 36.0))
+	var affected: Array = w1.sculpt_terrain(Vector3(288.0, 0.0, 36.0), 6.0, -3.0)
+	_check(affected.has(Vector2i(11, 1)) and affected.has(Vector2i(12, 1)), "sculpting on border invalidates and rebuilds both neighbor chunks")
+	_check(float(w1.get_terrain_height(288.0, 36.0)) < border_h_before - 2.0, "terrain sculpt reduces elevation smoothly")
+	m_left = _vertex_map_from_chunk(w1.chunk_nodes[Vector2i(11, 1)])
+	m_right = _vertex_map_from_chunk(w1.chunk_nodes[Vector2i(12, 1)])
+	var sculpted_seam_ok := m_left.has("288.00,36.00") and m_right.has("288.00,36.00")
+	if sculpted_seam_ok:
+		var va: Array = m_left["288.00,36.00"] as Array
+		var vb: Array = m_right["288.00,36.00"] as Array
+		sculpted_seam_ok = absf(float(va[0]) - float(vb[0])) < 0.001 and (va[1] as Vector3).dot(vb[1] as Vector3) > 0.9999
+	_check(sculpted_seam_ok, "sculpted terrain across chunk boundary maintains exact edge continuity")
+
+	# 3. Priority streaming, frame throttle, distance LRU eviction, Warm Mesh Cache
+	opt.is_8gb_hdd_profile_active = true
+	opt.max_chunk_builds_per_frame = 1
+	opt.custom_max_chunks = 9
+	var cands: Array[Vector2i] = []
+	for dx in range(-3, 4):
+		for dz in range(-3, 4):
+			cands.append(Vector2i(dx, dz))
+	opt.active_chunk_ring.clear()
+	opt.queue_chunks_prioritized(cands, Vector2i(0, 0), Vector2(1.0, 0.0))
+	_check(opt.pending_chunk_queue[0] == Vector2i(0, 0), "priority queue places under-player chunk first")
+	_check(opt.pending_chunk_queue.find(Vector2i(2, 0)) < opt.pending_chunk_queue.find(Vector2i(-2, 0)), "priority queue ranks camera-forward chunks ahead of rear chunks")
+
+	var built_coords: Array[Vector2i] = []
+	opt.process_hdd_budgeted_chunk_queue(func(c: Vector2i): built_coords.append(c))
+	_check(built_coords.size() == 1, "8GB HDD frame budget builds strictly 1 chunk per frame")
+	for _step in range(15):
+		opt.process_hdd_budgeted_chunk_queue(func(c: Vector2i): built_coords.append(c))
+	_check(opt.active_chunk_ring.size() <= 9, "LRU eviction caps active chunks to memory budget (<= 9)")
+	_check(opt.active_chunk_ring.has(Vector2i(0, 0)), "distance-aware eviction keeps focus chunk resident")
+
+	# Warm cache hit test on revisit
+	var clean_coord := Vector2i(20, 20)
+	w1._build_chunk_mesh(clean_coord)
+	var cached_before := w1._warm_mesh_cache.get(clean_coord, {}) as Dictionary
+	var mesh_before = cached_before.get("mesh")
+	if w1.chunk_nodes.has(clean_coord):
+		(w1.chunk_nodes[clean_coord] as Node).free()
+		w1.chunk_nodes.erase(clean_coord)
+	w1._build_chunk_mesh(clean_coord)
+	var rebuilt_mesh: ArrayMesh = null
+	for ch in (w1.chunk_nodes[clean_coord] as Node).get_children():
+		if ch is MeshInstance3D:
+			rebuilt_mesh = (ch as MeshInstance3D).mesh as ArrayMesh
+			break
+	_check(mesh_before != null and rebuilt_mesh == mesh_before, "revisiting clean chunk reuses cached ArrayMesh from warm cache")
+
+	# 4. ZSTD RegionStore persistence round-trip
+	var rs1 = RegionStoreScript.new()
+	rs1.configure(777, "default", test_dir)
+	_check(rs1.region_of(Vector2i(17, -1)) == Vector2i(1, -1), "region_of maps negative and >=16 coordinates to 16x16 batches")
+	rs1.mark_chunk_visited(Vector2i(2, 3), Color(0.2, 0.6, 0.4))
+	rs1.mark_prop_cleared(Vector2i(2, 3), 1)
+	rs1.add_placed_object(Vector2i(2, 3), {"id": "torch_1", "type": "torch", "pos": [52.0, 2.0, 76.0], "rot_y": 0.0, "label": "Torch"})
+	rs1.add_placed_object(Vector2i(2, 3), {"id": "bed_1", "type": "bed", "pos": [54.0, 2.0, 78.0], "rot_y": 0.0, "label": "Bed"})
+	rs1.add_placed_object(Vector2i(2, 3), {"id": "portal_1", "type": "portal", "pos": [56.0, 2.0, 80.0], "rot_y": 0.0, "label": "Portal"})
+	rs1.apply_height_brush(Vector3(52.0, 0.0, 76.0), 6.0, -2.0, 24.0)
+	_check(rs1.get_dirty_region_count() >= 1, "ChunkRegionStore tracks dirty regions cleanly")
+	var flushed: int = int(rs1.flush_all_dirty())
+	_check(flushed >= 1 and FileAccess.file_exists(rs1.get_region_file_path(Vector2i(0, 0))), "ZSTD region file written to disk on flush")
+
+	var rs2 = RegionStoreScript.new()
+	rs2.configure(777, "default", test_dir)
+	_check(rs2.is_chunk_visited(Vector2i(2, 3)), "reloaded region store restores visited fog-of-war chunk")
+	_check(absf(rs2.get_explored_color(Vector2i(2, 3)).g - 0.6) < 0.02, "reloaded fog-of-war map color matches")
+	_check(rs2.is_prop_cleared(Vector2i(2, 3), 1) and not rs2.is_prop_cleared(Vector2i(2, 3), 2), "reloaded chunk preserves mined/cleared prop indices")
+	_check(rs2.get_placed_objects(Vector2i(2, 3)).size() == 3, "reloaded chunk restores placed torch, bed, and portal")
+	_check(rs2.get_all_placed_of_type("bed").size() == 1 and rs2.get_all_placed_of_type("portal").size() == 1, "fog index exposes placed beds and portals even when unloaded")
+	_check(absf(rs2.sample_height_delta(52.0, 76.0) - rs1.sample_height_delta(52.0, 76.0)) < 0.001, "reloaded region store restores sculpted height delta")
+	_check(not rs2.is_chunk_visited(Vector2i(40, -19)) and rs2.get_chunk_record(Vector2i(40, -19)).is_empty(), "unvisited chunk starts fresh with empty delta")
+
+	root.remove_child(w1)
+	root.remove_child(opt)
+	w1.free()
+	opt.free()
+	_cleanup_test_dir(test_dir)
+	_cleanup_test_dir(test_dir + "_w1")

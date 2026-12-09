@@ -32,7 +32,7 @@ var tts_voices_enabled: bool = true
 
 # Minecraft-style Graphics, Chunks, Particles & Power Settings
 var render_distance: float = 900.0          # 150 .. 1200 meters
-var chunk_load_radius: int = 2              # 1 (3x3), 2 (5x5), 3 (7x7), 4 (9x9)
+var chunk_load_radius: int = 3              # 1 (3x3) .. 6 (13x13) for 24x24m chunks
 var particles_mode: String = "All"
 var effects_mode: String = "High (Effect Mode)"
 var power_mode: String = "Balanced"
@@ -115,44 +115,44 @@ func apply_preset(preset_name: String) -> String:
 	match p:
 		"low_power", "low power", "low power mode":
 			render_distance = 260.0
-			chunk_load_radius = 1
+			chunk_load_radius = 2
 			particles_mode = "Minimal"
 			effects_mode = "Low Spark"
 			power_mode = "Low Power Mode"
 			shadows_mode = "Off"
-			return "Applied [Low Power Mode] preset (260m render, 3x3 chunks, Low Spark, 30 FPS battery cap)."
+			return "Applied [Low Power Mode] preset (260m render, 5x5 chunks, Low Spark, 30 FPS battery cap)."
 		"low_spark", "low spark":
 			render_distance = 500.0
-			chunk_load_radius = 2
+			chunk_load_radius = 3
 			particles_mode = "Decreased"
 			effects_mode = "Low Spark"
 			power_mode = "Balanced"
 			shadows_mode = "Low"
-			return "Applied [Low Spark] preset (subtle VFX sparks, 500m render, 5x5 chunks)."
+			return "Applied [Low Spark] preset (subtle VFX sparks, 500m render, 7x7 chunks)."
 		"effect", "effect mode", "high":
 			render_distance = 1000.0
-			chunk_load_radius = 3
-			particles_mode = "All"
-			effects_mode = "High (Effect Mode)"
-			power_mode = "High Fidelity"
-			shadows_mode = "High"
-			return "Applied [Effect Mode] preset (maximum particles, bloom glow, 1000m render, 7x7 chunks)."
-		"ultra":
-			render_distance = 1200.0
 			chunk_load_radius = 4
 			particles_mode = "All"
 			effects_mode = "High (Effect Mode)"
 			power_mode = "High Fidelity"
 			shadows_mode = "High"
-			return "Applied [Ultra] preset (1200m render, 9x9 chunks, full VFX & shadows)."
+			return "Applied [Effect Mode] preset (maximum particles, bloom glow, 1000m render, 9x9 chunks)."
+		"ultra":
+			render_distance = 1200.0
+			chunk_load_radius = 5
+			particles_mode = "All"
+			effects_mode = "High (Effect Mode)"
+			power_mode = "High Fidelity"
+			shadows_mode = "High"
+			return "Applied [Ultra] preset (1200m render, 11x11 chunks, full VFX & shadows)."
 		_:
 			render_distance = 750.0
-			chunk_load_radius = 2
+			chunk_load_radius = 3
 			particles_mode = "All"
 			effects_mode = "Balanced"
 			power_mode = "Balanced"
 			shadows_mode = "High"
-			return "Applied [Balanced] preset (750m render, 5x5 chunks, balanced VFX)."
+			return "Applied [Balanced] preset (750m render, 7x7 chunks, balanced VFX)."
 
 func apply_all(player: PlayerController, world: WorldManager, optimizer: LowSpecMemoryAndHDDOptimizer, dialogue_sys: DialogueAndVoiceSystem) -> void:
 	# 1. Player controls, FOV & Creative Mode
@@ -169,7 +169,10 @@ func apply_all(player: PlayerController, world: WorldManager, optimizer: LowSpec
 
 	# 2. World Render Distance, Chunk Radius, Shadows, Fog & Effect Mode Glow
 	if world:
-		var new_r := clampi(chunk_load_radius, 1, 4)
+		var new_r := clampi(chunk_load_radius, 1, 6)
+		var desired_res := 8 if power_mode == "Low Power Mode" else 12
+		if world.chunk_mesh_grid_res != desired_res:
+			world.chunk_mesh_grid_res = desired_res
 		if world.chunk_load_radius != new_r:
 			world.chunk_load_radius = new_r
 			world.last_player_chunk = Vector2i(99999, 99999) # Force chunk ring refresh
@@ -187,8 +190,9 @@ func apply_all(player: PlayerController, world: WorldManager, optimizer: LowSpec
 
 	# 3. Optimizer chunk budget & Low Power Mode FPS cap
 	if optimizer:
-		var side := (clampi(chunk_load_radius, 1, 4) * 2) + 1
-		optimizer.custom_max_chunks = side * side
+		var side := (clampi(chunk_load_radius, 1, 6) * 2) + 1
+		optimizer.max_chunk_builds_per_frame = 1 if (power_mode == "Low Power Mode" or optimizer.is_8gb_hdd_profile_active) else 2
+		optimizer.custom_max_chunks = clampi(side * side, 9, 64 if (optimizer.is_8gb_hdd_profile_active and power_mode == "Low Power Mode") else 169)
 	if power_mode == "Low Power Mode":
 		Engine.max_fps = 30
 	elif power_mode == "Balanced":
@@ -322,7 +326,7 @@ func load_settings() -> void:
 	camera_view = int(cfg.get_value("controls", "camera_view", 1))
 	tts_voices_enabled = bool(cfg.get_value("controls", "tts_voices_enabled", true))
 	render_distance = float(cfg.get_value("video", "render_distance", 900.0))
-	chunk_load_radius = int(cfg.get_value("video", "chunk_load_radius", 2))
+	chunk_load_radius = clampi(int(cfg.get_value("video", "chunk_load_radius", 3)), 1, 6)
 	particles_mode = String(cfg.get_value("video", "particles_mode", "All"))
 	effects_mode = String(cfg.get_value("video", "effects_mode", "High (Effect Mode)"))
 	power_mode = String(cfg.get_value("video", "power_mode", "Balanced"))

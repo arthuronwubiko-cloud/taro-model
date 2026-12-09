@@ -113,6 +113,12 @@ var is_crouching: bool = false
 var is_aim_gliding: bool = false
 var aim_glide_timer: float = 2.6
 var active_vehicle: Dictionary = {} # Empty when on foot; else {id, name, type, node}
+var active_mount: EnemyEntity = null
+var build_mode_active: bool = false
+const BUILD_TOOLS: Array[String] = ["dig", "raise", "block", "wall", "torch", "bed", "portal"]
+var build_tool_index: int = 2
+var respawn_position: Vector3 = Vector3(0.0, 2.0, 4.0)
+var _build_preview_node: MeshInstance3D = null
 var current_region: String = "Dawnlight Hub Plaza"
 var is_grappling: bool = false
 var grapple_point: Vector3 = Vector3.ZERO
@@ -879,6 +885,8 @@ func set_ui_blocking(blocked: bool) -> void:
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 func get_nearby_interactable() -> Dictionary:
+	if active_mount != null and is_instance_valid(active_mount):
+		return {"id": "mount_exit", "label": "Dismount %s" % active_mount.species_name.replace("_", " ")}
 	if not active_vehicle.is_empty():
 		return {"id": "vehicle_exit", "label": "Disembark %s" % active_vehicle["name"]}
 	if world:
@@ -889,6 +897,17 @@ func get_nearby_interactable() -> Dictionary:
 				if global_position.distance_to(n.global_position) <= board_range:
 					var verb := "Board Ship" if String(v["type"]) == "ship" else "Drive"
 					return {"id": "vehicle", "label": "%s (%s)" % [verb, v["name"]], "vehicle": v}
+	if get_tree() != null:
+		for node in get_tree().get_nodes_in_group("tamed_mounts"):
+			if node is EnemyEntity:
+				var e := node as EnemyEntity
+				if global_position.distance_to(e.global_position) <= 5.0:
+					return {"id": "mount_ride", "label": "Ride %s" % e.species_name.replace("_", " "), "enemy": e}
+		for node in get_tree().get_nodes_in_group("enemies"):
+			if node is EnemyEntity:
+				var e := node as EnemyEntity
+				if e.knocked_out_timer > 0.0 and e.tier != "Boss" and global_position.distance_to(e.global_position) <= 5.2:
+					return {"id": "mount_tame", "label": "Tame %s (1 Moonlight Herb)" % e.species_name.replace("_", " "), "enemy": e}
 	if teleport_system:
 		for g in teleport_system.waygates:
 			if global_position.distance_to(g["pos"]) <= 5.5:
@@ -897,13 +916,130 @@ func get_nearby_interactable() -> Dictionary:
 		if global_position.distance_to(st["pos"]) <= float(st["range"]):
 			return st
 	if world:
+		var near_bed := world.find_nearest_placed_of_type(global_position, "bed", 4.5)
+		if not near_bed.is_empty():
+			return {"id": "camp_bed", "label": "Rest at Camp Bed & Set Respawn", "pos": near_bed["pos"]}
 		for npc in world.npcs:
 			if global_position.distance_to(npc["pos"]) <= 4.2:
 				return {"id": "npc", "label": "Talk to %s" % npc["name"], "npc_id": npc["id"]}
 		for sh in world.pathway_shrines:
 			if global_position.distance_to(sh["pos"]) <= float(sh["range"]):
 				return {"id": "shrine", "label": "Commune with %s" % sh["label"]}
+		var near_ore := world.find_nearest_mineable(global_position, 4.5)
+		if not near_ore.is_empty():
+			return {"id": "mine_prop", "label": "Harvest %s (+%s)" % [near_ore["kind"], near_ore["material"]], "prop": near_ore}
 	return {}
+
+func toggle_build_mode(tool_name: String = "") -> String:
+	var low := tool_name.to_lower().strip_edges()
+	if low == "off":
+		build_mode_active = false
+		return "Build & Terraform Mode: OFF."
+	if not low.is_empty():
+		var idx := BUILD_TOOLS.find(low)
+		if idx < 0:
+			return "Usage: /build <off|dig|raise|block|wall|torch|bed|portal>"
+		build_tool_index = idx
+		build_mode_active = true
+	else:
+		build_mode_active = not build_mode_active
+	if build_mode_active:
+		return "Build Mode ON [%s] — [ / ] Switch Tool | LMB Apply | RMB Dismantle" % BUILD_TOOLS[build_tool_index].to_upper()
+	return "Build & Terraform Mode: OFF."
+
+func cycle_build_tool(step: int) -> void:
+	build_tool_index = posmod(build_tool_index + step, BUILD_TOOLS.size())
+	status_message.emit("Build Tool: [%s] (LMB Place/Sculpt | RMB Dismantle)" % BUILD_TOOLS[build_tool_index].to_upper())
+
+func _get_build_target_pos() -> Vector3:
+	if camera != null:
+		var hit := _raycast_from_camera(14.0)
+		if not hit.is_empty():
+			return hit["position"] as Vector3
+	var p := global_position + (-transform.basis.z * 4.5)
+	if world != null:
+		p.y = world.get_terrain_height(p.x, p.z)
+	return p
+
+func _apply_build_tool() -> void:
+	if world == null:
+		return
+	var tool := BUILD_TOOLS[build_tool_index]
+	var pos := _get_build_target_pos()
+	if tool == "dig":
+		var touched := world.sculpt_terrain(pos, 4.5, -1.2)
+		if touched.is_empty():
+			status_message.emit("Cannot terraform inside Dawnlight Hub Plaza!")
+		else:
+			status_message.emit("Dug terrain crater (-1.2m across %d chunks)." % touched.size())
+		return
+	if tool == "raise":
+		var touched := world.sculpt_terrain(pos, 4.5, 1.2)
+		if touched.is_empty():
+			status_message.emit("Cannot terraform inside Dawnlight Hub Plaza!")
+		else:
+			status_message.emit("Raised terrain mound (+1.2m across %d chunks)." % touched.size())
+		return
+
+	if not creative_mode and combat != null:
+		match tool:
+			"block":
+				if not combat.consume_material("Stone Block", 1):
+					status_message.emit("Need 1 Stone Block (Mine boulders/ores with [E] or /mine).")
+					return
+			"wall", "torch":
+				if not combat.consume_material("Hardwood", 1):
+					status_message.emit("Need 1 Hardwood (Chop pine trees with [E] or /mine).")
+					return
+			"bed":
+				if not combat.consume_material("Hardwood", 2):
+					status_message.emit("Need 2 Hardwood to craft & place a Camp Bed.")
+					return
+			"portal":
+				if combat.get_material("Spirit Crystal") < 1 or combat.get_material("Astral Essence") < 1:
+					status_message.emit("Need 1 Spirit Crystal + 1 Astral Essence to construct an Astral Portal.")
+					return
+				combat.consume_material("Spirit Crystal", 1)
+				combat.consume_material("Astral Essence", 1)
+
+	var res := world.place_structure(tool, pos, rotation.y)
+	if bool(res.get("ok", false)):
+		swing_anim_timer = 0.22
+		status_message.emit("Placed persistent %s at (%.0f, %.0f, %.0f)!" % [tool.capitalize(), pos.x, pos.y, pos.z])
+
+func _dismantle_at_cursor() -> void:
+	if world == null:
+		return
+	var pos := _get_build_target_pos()
+	var res := world.remove_nearest_placed_structure(pos, 6.0)
+	if bool(res.get("ok", false)):
+		var stype := String(res.get("type", "block"))
+		if combat != null:
+			combat.add_material("Stone Block" if stype == "block" else "Hardwood", 1)
+		status_message.emit("Dismantled %s (+1 material refunded)." % stype.capitalize())
+	else:
+		status_message.emit("Aim within 6m of a placed structure to dismantle.")
+
+func harvest_nearest_resource() -> Dictionary:
+	if world == null:
+		return {"ok": false}
+	var prop := world.find_nearest_mineable(global_position, 5.5)
+	if prop.is_empty():
+		return {"ok": false}
+	var res := world.harvest_prop(prop["coord"] as Vector2i, int(prop["idx"]))
+	if bool(res.get("ok", false)):
+		var mname := String(res.get("material", "Stone Block"))
+		var qty := int(res.get("qty", 1))
+		var gold := int(res.get("gold", 4))
+		if combat != null:
+			combat.add_material(mname, qty)
+		if progression != null:
+			progression.gold_pounds += gold
+			progression.add_xp(8)
+			progression.stats_changed.emit()
+		swing_anim_timer = 0.28
+		status_message.emit("Harvested %s (+%d %s, +%dg, +8 XP)" % [res["kind"], qty, mname, gold])
+	return res
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Allow PS5/Xbox Start/Back/Circle(B) to toggle/close menus even while UI is open
@@ -935,7 +1071,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				_primary_fire_or_grapple()
+				if build_mode_active:
+					_apply_build_tool()
+				else:
+					_primary_fire_or_grapple()
+			MOUSE_BUTTON_RIGHT:
+				if build_mode_active:
+					_dismantle_at_cursor()
 			MOUSE_BUTTON_MIDDLE:
 				_toggle_target_lock()
 			MOUSE_BUTTON_WHEEL_UP:
@@ -958,6 +1100,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				if combat: combat.select_hotbar_slot(3, progression)
 			KEY_4:
 				if combat: combat.select_hotbar_slot(4, progression)
+			KEY_B:
+				status_message.emit(toggle_build_mode())
+			KEY_BRACKETLEFT:
+				if build_mode_active:
+					cycle_build_tool(-1)
+			KEY_BRACKETRIGHT:
+				if build_mode_active:
+					cycle_build_tool(1)
 			KEY_E:
 				_handle_interact()
 			KEY_Q:
@@ -1364,9 +1514,12 @@ func _physics_process(delta: float) -> void:
 	var is_sprinting := (Input.is_action_pressed("sprint") or pad_sprint) and not is_crouching
 
 	var is_in_vehicle := not active_vehicle.is_empty()
+	var is_riding_mount := active_mount != null and is_instance_valid(active_mount)
+	var is_mounted_or_vehicle := is_in_vehicle or is_riding_mount
 	var vehicle_speed := (28.0 if (is_in_vehicle and String(active_vehicle["type"]) == "ship") else CAR_SPEED) * (skill_tree.get_vehicle_speed_mult() if skill_tree else 1.0)
-	var move_speed := ((vehicle_speed * (1.35 if is_sprinting else 1.0)) if is_in_vehicle else (CROUCH_SPEED if is_crouching else (SPRINT_SPEED if is_sprinting else BASE_SPEED))) * speed_multiplier
-	if not is_in_vehicle and skill_tree:
+	var mount_base := (active_mount.mount_speed * (1.35 if is_sprinting else 1.0)) if is_riding_mount else 0.0
+	var move_speed := ((vehicle_speed * (1.35 if is_sprinting else 1.0)) if is_in_vehicle else (mount_base if is_riding_mount else (CROUCH_SPEED if is_crouching else (SPRINT_SPEED if is_sprinting else BASE_SPEED)))) * speed_multiplier
+	if not is_mounted_or_vehicle and skill_tree:
 		move_speed *= skill_tree.get_move_speed_mult()
 	if racial and racial.buff_remaining > 0.0:
 		var rpot := skill_tree.get_racial_potency_mult() if skill_tree else 1.0
@@ -1376,7 +1529,7 @@ func _physics_process(delta: float) -> void:
 			move_speed *= (1.0 + 0.35 * rpot)
 
 	# Minecraft-style Creative 3D Flight
-	if is_flying and not is_in_vehicle:
+	if is_flying and not is_mounted_or_vehicle:
 		var fly_speed := (26.0 if is_sprinting else 14.0) * speed_multiplier
 		velocity.x = move_toward(velocity.x, direction.x * fly_speed, 50.0 * delta)
 		velocity.z = move_toward(velocity.z, direction.z * fly_speed, 50.0 * delta)
@@ -1409,7 +1562,7 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("jump") and not is_in_vehicle:
 			_handle_jump_pressed()
 
-		if is_aiming and not is_on_floor() and not is_in_vehicle:
+		if is_aiming and not is_on_floor() and not is_mounted_or_vehicle:
 			if is_on_wall():
 				velocity.y = maxf(velocity.y, -0.3)
 			elif aim_glide_timer > 0.0 and velocity.y < 0.0:
@@ -1419,7 +1572,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			is_aim_gliding = false
 
-		if is_grappling and combat and combat.has_any_hook() and not is_in_vehicle:
+		if is_grappling and combat and combat.has_any_hook() and not is_mounted_or_vehicle:
 			var to_anchor := grapple_point - global_position
 			var dist := to_anchor.length()
 			var spec := combat.get_equipped_hook_spec()
@@ -1448,7 +1601,7 @@ func _physics_process(delta: float) -> void:
 
 	# Animate ARK/anime articulated limbs while running/walking
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	if horiz_speed > 0.35 and not is_in_vehicle:
+	if horiz_speed > 0.35 and not is_mounted_or_vehicle:
 		walk_cycle += delta * horiz_speed * 1.15
 		var swing := sin(walk_cycle) * 0.55
 		if left_leg and right_leg:
@@ -1463,12 +1616,15 @@ func _physics_process(delta: float) -> void:
 		left_arm.rotation.x = lerpf(left_arm.rotation.x, 0.0, delta * 10.0)
 		right_arm.rotation.x = lerpf(right_arm.rotation.x, 0.0, delta * 10.0)
 
-	# Keep boarded Ship or Steam-Car synced smoothly with player
+	# Keep boarded Ship / Steam-Car / Tamed Mount synced smoothly with player
 	if is_in_vehicle and is_instance_valid(active_vehicle["node"]):
 		var vnode: Node3D = active_vehicle["node"]
 		var y_off := -0.85 if String(active_vehicle["type"]) == "ship" else 0.55
 		vnode.global_position = global_position + Vector3(0, y_off, 0)
 		vnode.rotation.y = rotation.y
+	if is_riding_mount:
+		active_mount.global_position = global_position - Vector3(0.0, 0.85, 0.0)
+		active_mount.rotation.y = rotation.y
 
 	if world:
 		global_position = world.wrap_globe_position(global_position)
@@ -1476,7 +1632,9 @@ func _physics_process(delta: float) -> void:
 		if global_position.y < -40.0:
 			global_position.y = maxf(world.get_terrain_height(global_position.x, global_position.z), world.get_ocean_wave_height(global_position.x, global_position.z)) + 3.0
 			velocity.y = 0.0
-		world.update_chunks_around(global_position)
+		var cam_fwd3 := -camera.global_transform.basis.z if camera != null else -transform.basis.z
+		world.update_chunks_around(global_position, Vector2(cam_fwd3.x, cam_fwd3.z), Vector2(velocity.x, velocity.z))
+		_update_build_preview()
 		var new_region := world.get_region_name(global_position)
 		if new_region != current_region:
 			current_region = new_region
@@ -1514,10 +1672,21 @@ func exit_active_vehicle() -> void:
 	global_position += Vector3(2.8, 0.8, 0.0)
 	status_message.emit("Disembarked %s." % vname)
 
+func exit_active_mount() -> void:
+	if active_mount == null or not is_instance_valid(active_mount):
+		active_mount = null
+		return
+	var mname := active_mount.species_name.replace("_", " ")
+	active_mount.is_mounted = false
+	active_mount._update_label()
+	active_mount = null
+	global_position += Vector3(2.0, 0.6, 0.0)
+	status_message.emit("Dismounted %s." % mname)
+
 func _handle_interact() -> void:
 	var near := get_nearby_interactable()
 	if near.is_empty():
-		status_message.emit("Walk closer to an NPC, Ship, Car, Waygate, Shrine, Forge, Cauldron, or Merchant [E / Square / X].")
+		status_message.emit("Walk closer to an NPC, Mount, Ore Vein, Bed, Ship, Car, Waygate, Shrine, or Craft Station [E / Square / X].")
 		return
 	var st_id := String(near["id"])
 	match st_id:
@@ -1536,6 +1705,49 @@ func _handle_interact() -> void:
 					status_message.emit(String(r.get("message", "")))
 					if aura_haki.observation_unlocked:
 						story_system.set_stat_max("haki_obs", 1, progression)
+		"mount_exit":
+			exit_active_mount()
+		"mount_tame":
+			var target_mob = near.get("enemy")
+			if target_mob is EnemyEntity and is_instance_valid(target_mob):
+				var mob := target_mob as EnemyEntity
+				if not creative_mode and combat != null and not combat.consume_material("Moonlight Herb", 1):
+					status_message.emit("Need 1 Moonlight Herb to tame an unconscious creature!")
+					return
+				mob.tame_creature()
+				active_mount = mob
+				mob.is_mounted = true
+				mob._update_label()
+				global_position = mob.global_position + Vector3(0.0, 0.85, 0.0)
+				if progression != null:
+					progression.add_xp(50)
+					progression.stats_changed.emit()
+				status_message.emit("TAMED & MOUNTED %s! (+50 XP, Shift = Sprint, [E] = Dismount)" % mob.species_name.replace("_", " "))
+		"mount_ride":
+			var target_mob = near.get("enemy")
+			if target_mob is EnemyEntity and is_instance_valid(target_mob):
+				var mob := target_mob as EnemyEntity
+				active_mount = mob
+				mob.is_mounted = true
+				mob._update_label()
+				global_position = mob.global_position + Vector3(0.0, 0.85, 0.0)
+				status_message.emit("Mounted %s! (Shift = Sprint, [E] = Dismount)" % mob.species_name.replace("_", " "))
+		"camp_bed":
+			var bpos: Vector3 = near.get("pos", global_position) as Vector3
+			respawn_position = bpos + Vector3(0.0, 1.5, 0.0)
+			if progression != null:
+				progression.hp = progression.max_hp
+				progression.stamina = progression.max_stamina
+				progression.spirituality = progression.max_spirituality
+				progression.stats_changed.emit()
+			if world != null:
+				var hour_now := (world.time_of_day_sec / WorldManager.DAY_CYCLE_SECONDS) * 24.0
+				if hour_now >= 18.0 or hour_now < 6.0:
+					world.time_of_day_sec = WorldManager.DAY_CYCLE_SECONDS * 0.25 # 06:00 Dawn
+				world.spawn_vfx_burst(bpos + Vector3(0, 0.8, 0), Color(0.45, 1.0, 0.65, 0.9), 1.0)
+			status_message.emit("Rested at Camp Bed! Full HP/Stamina/Spirit & Respawn Point set.")
+		"mine_prop":
+			harvest_nearest_resource()
 		"vehicle_exit":
 			exit_active_vehicle()
 		"vehicle":
@@ -1963,9 +2175,42 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 			attacker.stun_timer = 0.6
 	if progression.hp <= 0.0:
 		progression.hp = progression.max_hp
-		global_position = Vector3(0, 2.0, 4.0)
-		status_message.emit("Respawned at Hub Bed (Inventory Kept)!")
+		if world != null:
+			world.update_chunks_around(respawn_position)
+		global_position = respawn_position
+		velocity = Vector3.ZERO
+		status_message.emit("Respawned at Camp Bed / Hub Bed (Inventory Kept)!")
 	progression.stats_changed.emit()
+
+func _update_build_preview() -> void:
+	if not build_mode_active or world == null or ui_blocking_input:
+		if _build_preview_node != null and is_instance_valid(_build_preview_node):
+			_build_preview_node.visible = false
+		return
+	if _build_preview_node == null or not is_instance_valid(_build_preview_node):
+		_build_preview_node = MeshInstance3D.new()
+		_build_preview_node.name = "BuildCursorPreview"
+		var bmesh := BoxMesh.new()
+		bmesh.size = Vector3(2.0, 0.35, 2.0)
+		_build_preview_node.mesh = bmesh
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_color = Color(0.28, 0.92, 1.0, 0.42)
+		pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pmat.emission_enabled = true
+		pmat.emission = Color(0.28, 0.92, 1.0)
+		pmat.emission_energy_multiplier = 1.4
+		_build_preview_node.material_override = pmat
+		world.add_child(_build_preview_node)
+	var pos := _get_build_target_pos()
+	var tool := BUILD_TOOLS[build_tool_index]
+	if tool in ["block", "wall"]:
+		pos.x = roundf(pos.x * 0.5) * 2.0
+		pos.z = roundf(pos.z * 0.5) * 2.0
+		pos.y = maxf(world.get_terrain_height(pos.x, pos.z), floorf(pos.y * 0.5) * 2.0)
+	_build_preview_node.global_position = pos + Vector3(0.0, 0.2, 0.0)
+	_build_preview_node.rotation.y = rotation.y
+	_build_preview_node.scale = Vector3(2.2, 1.0, 2.2) if tool in ["dig", "raise"] else Vector3.ONE
+	_build_preview_node.visible = true
 
 func _raycast_from_camera(max_dist: float) -> Dictionary:
 	var space := get_world_3d().direct_space_state
