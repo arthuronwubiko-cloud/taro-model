@@ -6,16 +6,23 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 <!-- AGENT_SYNC:SESSIONS_START -->
 | Session / Account | Agent Mix | Status | Active Task | Locked / Touched Files | Updated (UTC) |
 | --- | --- | --- | --- | --- | --- |
-| `arthuronwubiko-cloud/devbox` | gemini + browser(flash) | ACTIVE | Controller settings menu, 100 HP baseline rebalance, standalone .exe/.dmg/Linux CI release & website download buttons | lotm_vertical_slice/, site/, HOW_TO_INSTALL.md, HOW_TO_PLAY.md, .github/workflows/release.yml, README.md, VERIFICATION-LOG.md | 2026-12-09 13:55:50 UTC |
+| `arthuronwubiko-cloud/devbox` | gemini + browser(flash) | IDLE | Controller settings menu, 100 HP baseline rebalance, standalone .exe/.dmg/Linux CI release & website download buttons | (none) | 2026-12-09 15:17:44 UTC |
 <!-- AGENT_SYNC:SESSIONS_END -->
 
 ## Shared Handoff Queue (Read This First)
 <!-- AGENT_SYNC:HANDOFF_START -->
 - [ ] User pushes local main commit 1daf9eb to origin main (git push origin main) as remote HTTPS push proxy returned HTTP 403.
+- [ ] Switch repo visibility to Public in GitHub Settings if public visitors should download GitHub Release binaries without signing into GitHub
 <!-- AGENT_SYNC:HANDOFF_END -->
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-09 15:17:44 UTC — `arthuronwubiko-cloud/devbox` [DONE] <!-- entry_id:377838c66bec -->
+- **Agent Mix:** gemini + browser(flash)
+- **Task & Changes:** Controller settings menu, 100 HP baseline rebalance, standalone .exe/.dmg/Linux CI release & website download buttons — Added ControllerConfig + full HUD controller settings & remapping, rebalanced game around 100 starting Max HP, added standalone .exe/.dmg/Linux GitHub Release pipeline & website download hub, verified Godot 4.3 headless tests in CI, merged to origin/main, and verified published GitHub Release binaries
+- **Files:** `lotm_vertical_slice/`, `site/`, `HOW_TO_INSTALL.md`, `HOW_TO_PLAY.md`, `.github/workflows/release.yml`, `.github/workflows/godot-check.yml`, `README.md`, `VERIFICATION-LOG.md` | **Branch/Commit:** `main @ b1f92a8` | **Verification:** `node scripts/verify-site.mjs: PASS; Chromium QA 1280x800 & 375x812: PASS; GitHub Actions Godot Check & Standalone Release build: PASS`
+- **Handoff / Next:** Switch repo visibility to Public in GitHub Settings if public visitors should download GitHub Release binaries without signing into GitHub
+
 ### 2026-12-09 15:09:58 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-be75f95 -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `be75f95`: Build macOS Universal UDZO .dmg on ubuntu-latest via libdmg-hfsplus
