@@ -62,7 +62,7 @@ func check_proximity_waygate_discovery(player_pos: Vector3, progression: Progres
 
 func is_enemy_blocking_fast_travel(player_pos: Vector3, tree: SceneTree) -> bool:
 	for node in tree.get_nodes_in_group("enemies"):
-		if node is Node3D and node.global_position.distance_to(player_pos) <= COMBAT_LOCK_RADIUS:
+		if node is Node3D and (node as Node3D).global_position.distance_to(player_pos) <= COMBAT_LOCK_RADIUS:
 			return true
 	return false
 
@@ -161,8 +161,10 @@ func try_tactical_blink(player: PlayerController, progression: ProgressionSystem
 		if skill_tree.has_void_blink_nova() and player.get_tree():
 			var nova_dmg := 26.0 * progression.get_arcane_damage_multiplier()
 			for node in player.get_tree().get_nodes_in_group("enemies"):
-				if node is EnemyEntity and node.global_position.distance_to(dest) <= 7.5:
-					node.take_damage(nova_dmg, (node.global_position - dest).normalized() * 10.0, "", 1.5)
+				if node is EnemyEntity:
+					var e := node as EnemyEntity
+					if e.global_position.distance_to(dest) <= 7.5:
+						e.take_damage(nova_dmg, (e.global_position - dest).normalized() * 10.0, "", 1.5)
 			if world:
 				world.spawn_vfx_burst(dest + Vector3(0, 0.9, 0), Color(0.75, 0.35, 1.0, 0.9), 1.9, true)
 	progression.stats_changed.emit()

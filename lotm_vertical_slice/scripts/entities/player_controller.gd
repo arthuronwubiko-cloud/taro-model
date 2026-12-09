@@ -1081,14 +1081,15 @@ func _find_aim_assist_target(max_dist: float = 32.0, cone_deg: float = 9.0) -> N
 	var best_dot := cos(deg_to_rad(cone_deg))
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if node is Node3D:
-			var to: Vector3 = ((node as Node3D).global_position + Vector3(0, 1.0, 0)) - camera.global_position
+			var n3 := node as Node3D
+			var to: Vector3 = (n3.global_position + Vector3(0, 1.0, 0)) - camera.global_position
 			var d := to.length()
 			if d < 0.5 or d > max_dist:
 				continue
 			var dot := fwd.dot(to / d)
 			if dot > best_dot:
 				best_dot = dot
-				best = node
+				best = n3
 	return best
 
 func toggle_torch() -> void:
@@ -1579,10 +1580,11 @@ func _toggle_target_lock() -> void:
 	var best_d := 28.0
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if node is EnemyEntity:
-			var d := global_position.distance_to(node.global_position)
+			var e := node as EnemyEntity
+			var d := global_position.distance_to(e.global_position)
 			if d < best_d:
 				best_d = d
-				best = node
+				best = e
 	if best:
 		locked_target = best
 		status_message.emit("Locked onto [%s]!" % best.tier)
@@ -1665,13 +1667,15 @@ func _trigger_blox_skill(key_name: String) -> void:
 	var pull_in := key_name == "C" and is_hook and skill_tree != null and skill_tree.has_cyclone_pull()
 	var hits := 0
 	for node in get_tree().get_nodes_in_group("enemies"):
-		if node is EnemyEntity and node.global_position.distance_to(global_position) <= radius:
-			var dir_vec := (global_position - node.global_position) if pull_in else (node.global_position - global_position)
-			var kb := dir_vec.normalized() * kb_mag
-			node.take_damage(dmg, kb, status_tag, gb_mult, torpor_mult)
-			hits += 1
-			if aura_haki and arm_active:
-				aura_haki.record_armament_hit(1)
+		if node is EnemyEntity:
+			var e := node as EnemyEntity
+			if e.global_position.distance_to(global_position) <= radius:
+				var dir_vec: Vector3 = (global_position - e.global_position) if pull_in else (e.global_position - global_position)
+				var kb := dir_vec.normalized() * kb_mag
+				e.take_damage(dmg, kb, status_tag, gb_mult, torpor_mult)
+				hits += 1
+				if aura_haki and arm_active:
+					aura_haki.record_armament_hit(1)
 	if world:
 		world.spawn_vfx_burst(global_position + Vector3(0, 1.1, 0), Color(0.45, 0.82, 1.0, 0.72), clampf(radius * 0.18, 0.7, 1.8))
 	status_message.emit("[%s] %s!%s (%d hit%s, %.0f dmg)" % [key_name, res["name"], weave_tag, hits, "" if hits == 1 else "s", dmg])
@@ -1805,13 +1809,14 @@ func _perform_attack() -> void:
 		dmg *= skill_tree.get_melee_damage_mult()
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if node is EnemyEntity:
-			var to_e: Vector3 = node.global_position - global_position
+			var e := node as EnemyEntity
+			var to_e: Vector3 = e.global_position - global_position
 			var d := to_e.length()
 			if d <= max_range and (d < 1.8 or forward.dot(to_e.normalized()) > 0.25):
 				var kb_strength := 7.0 if combo_step < 3 else 14.5
-				node.take_damage(dmg, to_e.normalized() * kb_strength, "", guard_break, torpor_mult)
+				e.take_damage(dmg, to_e.normalized() * kb_strength, "", guard_break, torpor_mult)
 				if combo_step == 3 and skill_tree and skill_tree.has_sovereign_heavy_stagger():
-					node.stun_timer = maxf(node.stun_timer, 0.7)
+					e.stun_timer = maxf(e.stun_timer, 0.7)
 				melee_hits += 1
 				spell_weave_timer = 1.25
 				if skill_tree and skill_tree.has_spirit_siphon():
@@ -1820,9 +1825,11 @@ func _perform_attack() -> void:
 					aura_haki.record_armament_hit(1)
 	if combo_step == 3 and skill_tree and skill_tree.has_juggernaut_shockwave():
 		for node in get_tree().get_nodes_in_group("enemies"):
-			if node is EnemyEntity and node.global_position.distance_to(global_position) <= 7.5:
-				var sk_kb := (node.global_position - global_position).normalized() * 12.0
-				node.take_damage(dmg * 0.45, sk_kb, "", guard_break * 1.2, torpor_mult)
+			if node is EnemyEntity:
+				var e := node as EnemyEntity
+				if e.global_position.distance_to(global_position) <= 7.5:
+					var sk_kb: Vector3 = (e.global_position - global_position).normalized() * 12.0
+					e.take_damage(dmg * 0.45, sk_kb, "", guard_break * 1.2, torpor_mult)
 		if world:
 			world.spawn_vfx_burst(global_position + Vector3(0, 0.6, 0), Color(1.0, 0.55, 0.15, 0.85), 1.6, true)
 	if melee_hits > 0 and skill_tree and skill_tree.has_spirit_siphon():
@@ -1854,10 +1861,12 @@ func _trigger_racial_ability() -> void:
 		var status_tag := String(res.get("applies_status", ""))
 		var hits := 0
 		for node in get_tree().get_nodes_in_group("enemies"):
-			if node is EnemyEntity and node.global_position.distance_to(global_position) <= 12.0:
-				var kb := (node.global_position - global_position).normalized() * 14.0
-				node.take_damage(dmg, kb, status_tag, 2.0)
-				hits += 1
+			if node is EnemyEntity:
+				var e := node as EnemyEntity
+				if e.global_position.distance_to(global_position) <= 12.0:
+					var kb: Vector3 = (e.global_position - global_position).normalized() * 14.0
+					e.take_damage(dmg, kb, status_tag, 2.0)
+					hits += 1
 		if res.has("heal_amount") and progression and hits > 0:
 			var scaled_heal := float(res["heal_amount"]) * (0.5 + 0.5 * float(mini(hits, 3)))
 			progression.hp = minf(progression.max_hp, progression.hp + scaled_heal)

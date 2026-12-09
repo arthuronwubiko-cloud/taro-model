@@ -595,8 +595,9 @@ func _cmd_killall() -> String:
 	var count := 0
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if node is EnemyEntity:
-			node.hp = 0.0
-			node._die_and_respawn()
+			var e := node as EnemyEntity
+			e.hp = 0.0
+			e._die_and_respawn()
 			count += 1
 	return "Defeated/reset %d active creatures." % count
 

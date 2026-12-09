@@ -535,11 +535,12 @@ func _trigger_signature_mechanic(dist: float) -> void:
 		"PACK_HOWL":
 			var rallied := 0
 			for node in get_tree().get_nodes_in_group("enemies"):
-				if node is EnemyEntity and node != self and node.global_position.distance_squared_to(global_position) <= 324.0:
+				if node is EnemyEntity and node != self:
 					var other := node as EnemyEntity
-					other.provoked = true
-					other.move_speed = minf(other.base_move_speed * 1.22, other.move_speed * 1.12)
-					rallied += 1
+					if other.global_position.distance_squared_to(global_position) <= 324.0:
+						other.provoked = true
+						other.move_speed = minf(other.base_move_speed * 1.22, other.move_speed * 1.12)
+						rallied += 1
 			if target_player.world:
 				target_player.world.spawn_vfx_burst(global_position + Vector3(0, 1.3, 0), Color(0.95, 0.72, 0.22, 0.82), 1.4, true)
 			target_player.status_message.emit("[%s] howled PACK HOWL (%d alerted)!" % [sp_label, rallied])
