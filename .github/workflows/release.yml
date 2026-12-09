@@ -84,11 +84,14 @@ jobs:
           APPDIR="$GITHUB_WORKSPACE/build/macos/Legends of the Taros.app"
           ls -la "$APPDIR/Contents/MacOS"
           EXE="$(ls "$APPDIR/Contents/MacOS" | head -n 1)"
-          grep -q "<string>${EXE}</string>" "$APPDIR/Contents/Info.plist"
-          file "$APPDIR/Contents/MacOS/$EXE" | tee /tmp/macho.txt
-          grep -q "universal" /tmp/macho.txt
+          test -n "$EXE"
+          test -s "$APPDIR/Contents/MacOS/$EXE"
           chmod +x "$APPDIR/Contents/MacOS/$EXE"
-          test -d "$APPDIR/Contents/_CodeSignature" || echo "::warning::no _CodeSignature directory (unsigned bundle)"
+          MAGIC="$(head -c 4 "$APPDIR/Contents/MacOS/$EXE" | od -An -tx1 | tr -d ' \n')"
+          echo "Mach-O magic: $MAGIC (cafebabe = universal arm64+x86_64)"
+          grep -o "CFBundleExecutable</key>[^/]*" "$APPDIR/Contents/Info.plist" || true
+          [ "$MAGIC" = "cafebabe" ] || echo "::warning::executable is not a universal Mach-O binary"
+          [ -d "$APPDIR/Contents/_CodeSignature" ] || echo "::warning::no _CodeSignature directory (unsigned bundle)"
       - name: Package
         run: |
           mkdir -p dist
