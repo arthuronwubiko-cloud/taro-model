@@ -197,30 +197,30 @@ static func button_name(button: int, style: String) -> String:
 	if button == UNBOUND:
 		return "Unbound"
 	var xbox := {
-		JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
-		JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",
-		JOY_BUTTON_LEFT_STICK: "LS (L3)", JOY_BUTTON_RIGHT_STICK: "RS (R3)",
-		JOY_BUTTON_BACK: "View", JOY_BUTTON_START: "Menu"
+		int(JOY_BUTTON_A): "A", int(JOY_BUTTON_B): "B", int(JOY_BUTTON_X): "X", int(JOY_BUTTON_Y): "Y",
+		int(JOY_BUTTON_LEFT_SHOULDER): "LB", int(JOY_BUTTON_RIGHT_SHOULDER): "RB",
+		int(JOY_BUTTON_LEFT_STICK): "LS (L3)", int(JOY_BUTTON_RIGHT_STICK): "RS (R3)",
+		int(JOY_BUTTON_BACK): "View", int(JOY_BUTTON_START): "Menu"
 	}
 	var ps := {
-		JOY_BUTTON_A: "Cross", JOY_BUTTON_B: "Circle", JOY_BUTTON_X: "Square", JOY_BUTTON_Y: "Triangle",
-		JOY_BUTTON_LEFT_SHOULDER: "L1", JOY_BUTTON_RIGHT_SHOULDER: "R1",
-		JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
-		JOY_BUTTON_BACK: "Create", JOY_BUTTON_START: "Options", JOY_BUTTON_TOUCHPAD: "Touchpad"
+		int(JOY_BUTTON_A): "Cross", int(JOY_BUTTON_B): "Circle", int(JOY_BUTTON_X): "Square", int(JOY_BUTTON_Y): "Triangle",
+		int(JOY_BUTTON_LEFT_SHOULDER): "L1", int(JOY_BUTTON_RIGHT_SHOULDER): "R1",
+		int(JOY_BUTTON_LEFT_STICK): "L3", int(JOY_BUTTON_RIGHT_STICK): "R3",
+		int(JOY_BUTTON_BACK): "Create", int(JOY_BUTTON_START): "Options", int(JOY_BUTTON_TOUCHPAD): "Touchpad"
 	}
 	# Nintendo labels follow physical position (bottom face button is printed "B").
 	var nin := {
-		JOY_BUTTON_A: "B", JOY_BUTTON_B: "A", JOY_BUTTON_X: "Y", JOY_BUTTON_Y: "X",
-		JOY_BUTTON_LEFT_SHOULDER: "L", JOY_BUTTON_RIGHT_SHOULDER: "R",
-		JOY_BUTTON_LEFT_STICK: "L-Stick", JOY_BUTTON_RIGHT_STICK: "R-Stick",
-		JOY_BUTTON_BACK: "-", JOY_BUTTON_START: "+"
+		int(JOY_BUTTON_A): "B", int(JOY_BUTTON_B): "A", int(JOY_BUTTON_X): "Y", int(JOY_BUTTON_Y): "X",
+		int(JOY_BUTTON_LEFT_SHOULDER): "L", int(JOY_BUTTON_RIGHT_SHOULDER): "R",
+		int(JOY_BUTTON_LEFT_STICK): "L-Stick", int(JOY_BUTTON_RIGHT_STICK): "R-Stick",
+		int(JOY_BUTTON_BACK): "-", int(JOY_BUTTON_START): "+"
 	}
 	var shared := {
-		JOY_BUTTON_DPAD_UP: "D-Pad Up", JOY_BUTTON_DPAD_DOWN: "D-Pad Down",
-		JOY_BUTTON_DPAD_LEFT: "D-Pad Left", JOY_BUTTON_DPAD_RIGHT: "D-Pad Right",
-		JOY_BUTTON_PADDLE1: "Paddle 1", JOY_BUTTON_PADDLE2: "Paddle 2",
-		JOY_BUTTON_PADDLE3: "Paddle 3", JOY_BUTTON_PADDLE4: "Paddle 4",
-		JOY_BUTTON_MISC1: "Share/Capture", JOY_BUTTON_TOUCHPAD: "Touchpad"
+		int(JOY_BUTTON_DPAD_UP): "D-Pad Up", int(JOY_BUTTON_DPAD_DOWN): "D-Pad Down",
+		int(JOY_BUTTON_DPAD_LEFT): "D-Pad Left", int(JOY_BUTTON_DPAD_RIGHT): "D-Pad Right",
+		int(JOY_BUTTON_PADDLE1): "Paddle 1", int(JOY_BUTTON_PADDLE2): "Paddle 2",
+		int(JOY_BUTTON_PADDLE3): "Paddle 3", int(JOY_BUTTON_PADDLE4): "Paddle 4",
+		int(JOY_BUTTON_MISC1): "Share/Capture", int(JOY_BUTTON_TOUCHPAD): "Touchpad"
 	}
 	var table: Dictionary = ps if style == "PlayStation" else (nin if style == "Nintendo" else xbox)
 	if table.has(button):

@@ -1002,11 +1002,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func _handle_pad_button_pressed(button: int) -> void:
 	if pad_flip_bumpers_triggers:
 		# Flipped: bumpers take over Aim / Attack, triggers take over the bumper actions.
-		if button == JOY_BUTTON_LEFT_SHOULDER:
+		if button == int(JOY_BUTTON_LEFT_SHOULDER):
 			if pad_aim_toggle:
 				_pad_aim_latched = not _pad_aim_latched
 			return
-		if button == JOY_BUTTON_RIGHT_SHOULDER:
+		if button == int(JOY_BUTTON_RIGHT_SHOULDER):
 			_primary_fire_or_grapple()
 			return
 	_dispatch_pad_action(ControllerConfig.action_for_button(pad_bindings, button))
@@ -1056,9 +1056,9 @@ func _pad_action_held(pad_id: int, action: String) -> bool:
 	if pad_id < 0 or button == ControllerConfig.UNBOUND:
 		return false
 	if pad_flip_bumpers_triggers:
-		if button == JOY_BUTTON_LEFT_SHOULDER:
+		if button == int(JOY_BUTTON_LEFT_SHOULDER):
 			return Input.get_joy_axis(pad_id, JOY_AXIS_TRIGGER_LEFT) > pad_trigger_threshold
-		if button == JOY_BUTTON_RIGHT_SHOULDER:
+		if button == int(JOY_BUTTON_RIGHT_SHOULDER):
 			return Input.get_joy_axis(pad_id, JOY_AXIS_TRIGGER_RIGHT) > pad_trigger_threshold
 	return Input.is_joy_button_pressed(pad_id, button as JoyButton)
 
@@ -1281,9 +1281,9 @@ func _physics_process(delta: float) -> void:
 		var r2_now := Input.get_joy_axis(pad_id, JOY_AXIS_TRIGGER_RIGHT) > pad_trigger_threshold
 		if pad_flip_bumpers_triggers:
 			if lt_now and not _prev_lt_pressed:
-				_dispatch_pad_action(ControllerConfig.action_for_button(pad_bindings, JOY_BUTTON_LEFT_SHOULDER))
+				_dispatch_pad_action(ControllerConfig.action_for_button(pad_bindings, int(JOY_BUTTON_LEFT_SHOULDER)))
 			if r2_now and not _prev_r2_pressed:
-				_dispatch_pad_action(ControllerConfig.action_for_button(pad_bindings, JOY_BUTTON_RIGHT_SHOULDER))
+				_dispatch_pad_action(ControllerConfig.action_for_button(pad_bindings, int(JOY_BUTTON_RIGHT_SHOULDER)))
 			var lb_held := Input.is_joy_button_pressed(pad_id, JOY_BUTTON_LEFT_SHOULDER)
 			joy_aiming = _pad_aim_latched if pad_aim_toggle else lb_held
 		else:

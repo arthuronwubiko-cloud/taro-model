@@ -242,7 +242,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if dialogue_system and dialogue_system.is_playing:
-		if (event is InputEventKey and event.pressed and event.keycode in [KEY_SPACE, KEY_ENTER]) or (event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_A or (player != null and event.button_index == int(player.pad_bindings.get("jump", JOY_BUTTON_A))))):
+		if (event is InputEventKey and event.pressed and event.keycode in [KEY_SPACE, KEY_ENTER]) or (event is InputEventJoypadButton and event.pressed and (int(event.button_index) == int(JOY_BUTTON_A) or (player != null and int(event.button_index) == int(player.pad_bindings.get("jump", int(JOY_BUTTON_A)))))):
 			dialogue_system.advance_or_skip()
 			get_viewport().set_input_as_handled()
 			return
@@ -496,19 +496,19 @@ func _apply_high_contrast_theme() -> void:
 	btn_norm.set_corner_radius_all(4)
 	btn_norm.set_content_margin_all(6)
 
-	var btn_hover := btn_norm.duplicate()
+	var btn_hover: StyleBoxFlat = btn_norm.duplicate() as StyleBoxFlat
 	btn_hover.bg_color = Color(0.22, 0.26, 0.34, 0.98)
 	btn_hover.border_color = Color(0.90, 0.75, 0.35, 0.95)
 
-	var btn_pressed := btn_norm.duplicate()
+	var btn_pressed: StyleBoxFlat = btn_norm.duplicate() as StyleBoxFlat
 	btn_pressed.bg_color = Color(0.30, 0.24, 0.12, 0.98)
 	btn_pressed.border_color = Color(1.0, 0.84, 0.35, 1.0)
 
-	var btn_dis := btn_norm.duplicate()
+	var btn_dis: StyleBoxFlat = btn_norm.duplicate() as StyleBoxFlat
 	btn_dis.bg_color = Color(0.09, 0.10, 0.13, 0.72)
 	btn_dis.border_color = Color(0.32, 0.34, 0.38, 0.55)
 
-	var btn_focus := btn_norm.duplicate()
+	var btn_focus: StyleBoxFlat = btn_norm.duplicate() as StyleBoxFlat
 	btn_focus.bg_color = Color(0.20, 0.24, 0.32, 0.98)
 	btn_focus.border_color = Color(0.98, 0.82, 0.30, 0.98)
 	btn_focus.set_border_width_all(2)
@@ -1341,10 +1341,10 @@ func _build_settings_panel() -> void:
 	pre_lbl.text = "Quick Performance & FX Presets:"
 	v.add_child(pre_lbl)
 	var pre_row := HBoxContainer.new()
-	for pname in ["Low Power Mode", "Low Spark", "Balanced", "Effect Mode", "Ultra"]:
+	for pname: String in ["Low Power Mode", "Low Spark", "Balanced", "Effect Mode", "Ultra"]:
 		var b := Button.new()
 		b.text = pname
-		var key := pname
+		var key: String = pname
 		b.pressed.connect(func():
 			if settings_system:
 				var msg := settings_system.apply_preset(key)
@@ -1675,25 +1675,25 @@ func _pad_check(v: Container, text: String, getter: Callable, setter: Callable) 
 	v.add_child(cb)
 	return func(): cb.set_pressed_no_signal(bool(getter.call()))
 
-func _pad_option(v: Container, prefix: String, items: Array, getter: Callable, setter: Callable) -> Callable:
+func _pad_option(v: Container, prefix: String, items: Array[String], getter: Callable, setter: Callable) -> Callable:
 	var opt := OptionButton.new()
-	for it in items:
-		opt.add_item(prefix + String(it))
-	opt.selected = maxi(0, items.find(getter.call()))
+	for it: String in items:
+		opt.add_item(prefix + it)
+	opt.selected = maxi(0, items.find(String(getter.call())))
 	opt.item_selected.connect(func(idx: int):
-		setter.call(String(items[idx]))
+		setter.call(items[idx])
 		_apply_settings_now()
 	)
 	v.add_child(opt)
-	return func(): opt.selected = maxi(0, items.find(getter.call()))
+	return func(): opt.selected = maxi(0, items.find(String(getter.call())))
 
 func _pad_button_label(btn: int) -> String:
 	var style := settings_system.get_prompt_style() if settings_system else "Xbox"
 	if settings_system and settings_system.pad_flip_bumpers_triggers:
 		var trig := ControllerConfig.trigger_names(style)
-		if btn == JOY_BUTTON_LEFT_SHOULDER:
+		if btn == int(JOY_BUTTON_LEFT_SHOULDER):
 			return trig[0]
-		if btn == JOY_BUTTON_RIGHT_SHOULDER:
+		if btn == int(JOY_BUTTON_RIGHT_SHOULDER):
 			return trig[1]
 	return ControllerConfig.button_name(btn, style)
 
@@ -1722,16 +1722,16 @@ func _build_controller_settings(v: VBoxContainer) -> void:
 
 	# Layout preset + prompts
 	var top := HBoxContainer.new()
-	var presets: Array = []
-	for pr in ControllerConfig.LAYOUT_PRESETS:
+	var presets: Array[String] = []
+	for pr: String in ControllerConfig.LAYOUT_PRESETS:
 		presets.append(pr)
 	presets.append("Custom")
 	var preset_opt := OptionButton.new()
-	for pr in presets:
-		preset_opt.add_item("Layout: " + String(pr))
+	for pr: String in presets:
+		preset_opt.add_item("Layout: " + pr)
 	preset_opt.selected = maxi(0, presets.find(ss.pad_layout_preset))
 	preset_opt.item_selected.connect(func(idx: int):
-		var chosen := String(presets[idx])
+		var chosen: String = presets[idx]
 		if chosen == "Custom":
 			return
 		ss.apply_controller_preset(chosen)
@@ -1740,43 +1740,43 @@ func _build_controller_settings(v: VBoxContainer) -> void:
 	)
 	top.add_child(preset_opt)
 	_pad_sync_fns.append(func(): preset_opt.selected = maxi(0, presets.find(ss.pad_layout_preset)))
-	_pad_sync_fns.append(_pad_option(top, "Button Prompts: ", Array(ControllerConfig.BUTTON_PROMPTS), func(): return ss.pad_button_prompts, func(val): ss.pad_button_prompts = val))
+	_pad_sync_fns.append(_pad_option(top, "Button Prompts: ", ControllerConfig.BUTTON_PROMPTS, func(): return ss.pad_button_prompts, func(val: String): ss.pad_button_prompts = val))
 	v.add_child(top)
 
 	# Look
-	_pad_sync_fns.append(_pad_slider(v, "Horizontal Look Sensitivity: %.2fx", 0.25, 4.0, 0.05, func(): return ss.pad_look_sens_x, func(val): ss.pad_look_sens_x = val))
-	_pad_sync_fns.append(_pad_slider(v, "Vertical Look Sensitivity: %.2fx", 0.25, 4.0, 0.05, func(): return ss.pad_look_sens_y, func(val): ss.pad_look_sens_y = val))
-	_pad_sync_fns.append(_pad_slider(v, "Aim-Down-Sights (ADS) Sensitivity Multiplier: %.2fx", 0.25, 1.5, 0.05, func(): return ss.pad_ads_sens, func(val): ss.pad_ads_sens = val))
+	_pad_sync_fns.append(_pad_slider(v, "Horizontal Look Sensitivity: %.2fx", 0.25, 4.0, 0.05, func(): return ss.pad_look_sens_x, func(val: float): ss.pad_look_sens_x = val))
+	_pad_sync_fns.append(_pad_slider(v, "Vertical Look Sensitivity: %.2fx", 0.25, 4.0, 0.05, func(): return ss.pad_look_sens_y, func(val: float): ss.pad_look_sens_y = val))
+	_pad_sync_fns.append(_pad_slider(v, "Aim-Down-Sights (ADS) Sensitivity Multiplier: %.2fx", 0.25, 1.5, 0.05, func(): return ss.pad_ads_sens, func(val: float): ss.pad_ads_sens = val))
 	var inv_row := HBoxContainer.new()
-	_pad_sync_fns.append(_pad_check(inv_row, "Invert Look X", func(): return ss.pad_invert_x, func(on): ss.pad_invert_x = on))
-	_pad_sync_fns.append(_pad_check(inv_row, "Invert Look Y", func(): return ss.pad_invert_y, func(on): ss.pad_invert_y = on))
-	_pad_sync_fns.append(_pad_check(inv_row, "Southpaw (swap sticks)", func(): return ss.pad_southpaw, func(on): ss.pad_southpaw = on))
+	_pad_sync_fns.append(_pad_check(inv_row, "Invert Look X", func(): return ss.pad_invert_x, func(on: bool): ss.pad_invert_x = on))
+	_pad_sync_fns.append(_pad_check(inv_row, "Invert Look Y", func(): return ss.pad_invert_y, func(on: bool): ss.pad_invert_y = on))
+	_pad_sync_fns.append(_pad_check(inv_row, "Southpaw (swap sticks)", func(): return ss.pad_southpaw, func(on: bool): ss.pad_southpaw = on))
 	v.add_child(inv_row)
 	var curve_row := HBoxContainer.new()
-	_pad_sync_fns.append(_pad_option(curve_row, "Response Curve: ", Array(ControllerConfig.RESPONSE_CURVES), func(): return ss.pad_response_curve, func(val): ss.pad_response_curve = val))
-	_pad_sync_fns.append(_pad_option(curve_row, "Aim Assist: ", Array(ControllerConfig.AIM_ASSIST_LEVELS), func(): return ss.pad_aim_assist, func(val): ss.pad_aim_assist = val))
+	_pad_sync_fns.append(_pad_option(curve_row, "Response Curve: ", ControllerConfig.RESPONSE_CURVES, func(): return ss.pad_response_curve, func(val: String): ss.pad_response_curve = val))
+	_pad_sync_fns.append(_pad_option(curve_row, "Aim Assist: ", ControllerConfig.AIM_ASSIST_LEVELS, func(): return ss.pad_aim_assist, func(val: String): ss.pad_aim_assist = val))
 	v.add_child(curve_row)
 
 	# Deadzones & triggers
-	_pad_sync_fns.append(_pad_slider(v, "Left Stick Deadzone (movement): %.2f", 0.0, 0.4, 0.01, func(): return ss.pad_left_deadzone, func(val): ss.pad_left_deadzone = val))
-	_pad_sync_fns.append(_pad_slider(v, "Right Stick Deadzone (camera): %.2f", 0.0, 0.4, 0.01, func(): return ss.pad_right_deadzone, func(val): ss.pad_right_deadzone = val))
-	_pad_sync_fns.append(_pad_slider(v, "Outer Deadzone (full-tilt point): %.2f", 0.7, 1.0, 0.01, func(): return ss.pad_outer_deadzone, func(val): ss.pad_outer_deadzone = val))
-	_pad_sync_fns.append(_pad_slider(v, "Trigger Activation Threshold: %.2f", 0.05, 0.9, 0.05, func(): return ss.pad_trigger_threshold, func(val): ss.pad_trigger_threshold = val))
-	_pad_sync_fns.append(_pad_check(v, "Flip Bumpers & Triggers (Aim/Attack on LB/RB)", func(): return ss.pad_flip_bumpers_triggers, func(on):
+	_pad_sync_fns.append(_pad_slider(v, "Left Stick Deadzone (movement): %.2f", 0.0, 0.4, 0.01, func(): return ss.pad_left_deadzone, func(val: float): ss.pad_left_deadzone = val))
+	_pad_sync_fns.append(_pad_slider(v, "Right Stick Deadzone (camera): %.2f", 0.0, 0.4, 0.01, func(): return ss.pad_right_deadzone, func(val: float): ss.pad_right_deadzone = val))
+	_pad_sync_fns.append(_pad_slider(v, "Outer Deadzone (full-tilt point): %.2f", 0.7, 1.0, 0.01, func(): return ss.pad_outer_deadzone, func(val: float): ss.pad_outer_deadzone = val))
+	_pad_sync_fns.append(_pad_slider(v, "Trigger Activation Threshold: %.2f", 0.05, 0.9, 0.05, func(): return ss.pad_trigger_threshold, func(val: float): ss.pad_trigger_threshold = val))
+	_pad_sync_fns.append(_pad_check(v, "Flip Bumpers & Triggers (Aim/Attack on LB/RB)", func(): return ss.pad_flip_bumpers_triggers, func(on: bool):
 		ss.pad_flip_bumpers_triggers = on
 		_refresh_pad_rebind_labels()
 	))
 
 	# Toggle vs hold
 	var mode_row := HBoxContainer.new()
-	_pad_sync_fns.append(_pad_option(mode_row, "Sprint: ", Array(ControllerConfig.INPUT_MODES), func(): return ss.pad_sprint_mode, func(val): ss.pad_sprint_mode = val))
-	_pad_sync_fns.append(_pad_option(mode_row, "Crouch: ", Array(ControllerConfig.INPUT_MODES), func(): return ss.pad_crouch_mode, func(val): ss.pad_crouch_mode = val))
-	_pad_sync_fns.append(_pad_option(mode_row, "Aim: ", Array(ControllerConfig.INPUT_MODES), func(): return ss.pad_aim_mode, func(val): ss.pad_aim_mode = val))
+	_pad_sync_fns.append(_pad_option(mode_row, "Sprint: ", ControllerConfig.INPUT_MODES, func(): return ss.pad_sprint_mode, func(val: String): ss.pad_sprint_mode = val))
+	_pad_sync_fns.append(_pad_option(mode_row, "Crouch: ", ControllerConfig.INPUT_MODES, func(): return ss.pad_crouch_mode, func(val: String): ss.pad_crouch_mode = val))
+	_pad_sync_fns.append(_pad_option(mode_row, "Aim: ", ControllerConfig.INPUT_MODES, func(): return ss.pad_aim_mode, func(val: String): ss.pad_aim_mode = val))
 	v.add_child(mode_row)
 
 	# Vibration
 	var vib_row := HBoxContainer.new()
-	_pad_sync_fns.append(_pad_check(vib_row, "Vibration / Rumble", func(): return ss.pad_vibration_enabled, func(on): ss.pad_vibration_enabled = on))
+	_pad_sync_fns.append(_pad_check(vib_row, "Vibration / Rumble", func(): return ss.pad_vibration_enabled, func(on: bool): ss.pad_vibration_enabled = on))
 	var test_vib := Button.new()
 	test_vib.text = "Test Vibration"
 	test_vib.pressed.connect(func():
@@ -1785,7 +1785,7 @@ func _build_controller_settings(v: VBoxContainer) -> void:
 	)
 	vib_row.add_child(test_vib)
 	v.add_child(vib_row)
-	_pad_sync_fns.append(_pad_slider(v, "Vibration Intensity: %.0f%%", 0.0, 100.0, 5.0, func(): return ss.pad_vibration_strength * 100.0, func(val): ss.pad_vibration_strength = val / 100.0))
+	_pad_sync_fns.append(_pad_slider(v, "Vibration Intensity: %.0f%%", 0.0, 100.0, 5.0, func(): return ss.pad_vibration_strength * 100.0, func(val: float): ss.pad_vibration_strength = val / 100.0))
 
 	# Per-action remapping
 	var rb_title := Label.new()
@@ -1860,7 +1860,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventJoypadButton and event.pressed:
 		var btn := int(event.button_index)
-		if btn == JOY_BUTTON_BACK or btn == JOY_BUTTON_START or btn == JOY_BUTTON_GUIDE:
+		if btn == int(JOY_BUTTON_BACK) or btn == int(JOY_BUTTON_START) or btn == int(JOY_BUTTON_GUIDE):
 			_pad_rebind_action = ""
 		else:
 			var act := _pad_rebind_action
@@ -1920,10 +1920,10 @@ func _build_skill_tree_panel() -> void:
 
 	# 5 Branch Tabs + Full Respec button
 	var tab_row := HBoxContainer.new()
-	for bkey in SkillTreeSystem.BRANCH_ORDER:
+	for bkey: String in SkillTreeSystem.BRANCH_ORDER:
 		var tb := Button.new()
 		tb.text = bkey.capitalize()
-		var bk := bkey
+		var bk: String = bkey
 		tb.pressed.connect(func():
 			active_skill_branch = bk
 			_rebuild_skill_tree_ui()
@@ -1975,7 +1975,7 @@ func _rebuild_skill_tree_ui() -> void:
 		var tl := Label.new()
 		tl.text = "── %s ──" % tier_labels[tier_num]
 		skill_tree_vbox.add_child(tl)
-		for nid in branch_nodes:
+		for nid: String in branch_nodes:
 			var n: Dictionary = SkillTreeSystem.NODES[nid]
 			if int(n["tier"]) != tier_num:
 				continue
@@ -1992,7 +1992,7 @@ func _rebuild_skill_tree_ui() -> void:
 			info.text = "%s %s (%s)\n   %s" % [status, n["name"], req_str, n["desc"]]
 			row.add_child(info)
 
-			var node_key := nid
+			var node_key: String = nid
 			if is_on:
 				var undo_btn := Button.new()
 				undo_btn.text = "Undo (%s)" % ("Free" if free else "15g")
