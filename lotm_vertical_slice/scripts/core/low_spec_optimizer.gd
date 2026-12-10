@@ -18,16 +18,30 @@ var pending_chunk_queue: Array[Vector2i] = []
 var vfx_node_pool: Array[MeshInstance3D] = []
 var vfx_timers: Array[float] = []
 var vfx_materials: Array[StandardMaterial3D] = []
+var vfx_glow_texture: GradientTexture2D
 var custom_max_chunks: int = 0 # Set from Settings (/chunks); 0 = auto by RAM profile
 var max_chunk_builds_per_frame: int = 1
+var frame_budget_ms: float = 16.67
+var performance_tier: String = "Balanced"
 var _focus_chunk: Vector2i = Vector2i.ZERO
 var _focus_forward: Vector2 = Vector2(0.0, -1.0)
+var _frame_samples_ms: Array[float] = []
 
 func _ready() -> void:
 	detect_system_ram_and_storage_profile()
 	prewarm_sequential_cache_to_avoid_hdd_seeks()
 
 func _process(delta: float) -> void:
+	_frame_samples_ms.append(delta * 1000.0)
+	if _frame_samples_ms.size() > 120:
+		_frame_samples_ms.pop_front()
+	var average_ms := get_average_frame_ms()
+	if average_ms > frame_budget_ms * 1.15:
+		performance_tier = "Low"
+	elif average_ms < frame_budget_ms * 0.85:
+		performance_tier = "High"
+	else:
+		performance_tier = "Balanced"
 	for i in range(vfx_timers.size()):
 		if vfx_timers[i] > 0.0:
 			vfx_timers[i] -= delta
@@ -50,20 +64,53 @@ func get_max_active_chunks() -> int:
 		return custom_max_chunks
 	return MAX_ACTIVE_CHUNKS_8GB_MODE if is_8gb_hdd_profile_active else MAX_ACTIVE_CHUNKS_STANDARD
 
+func get_average_frame_ms() -> float:
+	if _frame_samples_ms.is_empty():
+		return 0.0
+	var total := 0.0
+	for sample in _frame_samples_ms:
+		total += sample
+	return total / float(_frame_samples_ms.size())
+
+func get_performance_metrics() -> Dictionary:
+	return {
+		"tier": performance_tier,
+		"average_frame_ms": get_average_frame_ms(),
+		"frame_budget_ms": frame_budget_ms,
+		"active_chunks": active_chunk_ring.size(),
+		"pending_chunks": pending_chunk_queue.size(),
+		"max_active_chunks": get_max_active_chunks()
+	}
+
 func prewarm_sequential_cache_to_avoid_hdd_seeks() -> void:
-	var sphere := SphereMesh.new()
-	sphere.radius = 1.0
-	sphere.height = 2.0
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+
+	var glow_gradient := Gradient.new()
+	glow_gradient.colors = PackedColorArray([Color.WHITE, Color(1.0, 1.0, 1.0, 0.0)])
+	glow_gradient.offsets = PackedFloat32Array([0.0, 1.0])
+	vfx_glow_texture = GradientTexture2D.new()
+	vfx_glow_texture.width = 64
+	vfx_glow_texture.height = 64
+	vfx_glow_texture.gradient = glow_gradient
+	vfx_glow_texture.fill = GradientTexture2D.FILL_RADIAL
+	vfx_glow_texture.fill_from = Vector2(0.5, 0.5)
+	vfx_glow_texture.fill_to = Vector2(0.5, 1.0)
 
 	for i in range(MAX_POOLED_VFX_NODES):
 		var mat := StandardMaterial3D.new()
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.albedo_texture = vfx_glow_texture
 		mat.emission_enabled = true
 		mat.emission = Color(0.95, 0.72, 0.25)
 		mat.emission_energy_multiplier = 2.0
 		var marker := MeshInstance3D.new()
 		marker.name = "PooledVFX_%d" % i
-		marker.mesh = sphere
+		marker.mesh = quad
 		marker.material_override = mat
 		marker.visible = false
 		add_child(marker)
@@ -182,19 +229,36 @@ func enforce_8gb_ram_chunk_eviction() -> void:
 		chunk_evicted.emit(evict_coord)
 
 func save_game_hdd_compressed(save_path: String, payload: Dictionary) -> bool:
-	var file := FileAccess.open_compressed(save_path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	var temp_path := save_path + ".tmp"
+	var backup_path := save_path + ".bak"
+	if FileAccess.file_exists(temp_path):
+		DirAccess.remove_absolute(temp_path)
+	var file := FileAccess.open_compressed(temp_path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if file == null:
 		return false
 	file.store_var(payload, false)
 	file.close()
+	if FileAccess.file_exists(save_path):
+		if FileAccess.file_exists(backup_path):
+			DirAccess.remove_absolute(backup_path)
+		if DirAccess.rename_absolute(save_path, backup_path) != OK:
+			DirAccess.remove_absolute(temp_path)
+			return false
+	if DirAccess.rename_absolute(temp_path, save_path) != OK:
+		if FileAccess.file_exists(backup_path):
+			DirAccess.rename_absolute(backup_path, save_path)
+		return false
 	return true
 
 func load_game_hdd_compressed(save_path: String) -> Dictionary:
-	if not FileAccess.file_exists(save_path):
-		return {}
-	var file := FileAccess.open_compressed(save_path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
-	if file == null:
-		return {}
-	var data = file.get_var(false)
-	file.close()
-	return data if data is Dictionary else {}
+	for candidate in [save_path, save_path + ".bak"]:
+		if not FileAccess.file_exists(candidate):
+			continue
+		var file := FileAccess.open_compressed(candidate, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+		if file == null:
+			continue
+		var data = file.get_var(false)
+		file.close()
+		if data is Dictionary:
+			return data as Dictionary
+	return {}

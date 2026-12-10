@@ -9,7 +9,7 @@ extends Node
 
 signal save_event(msg: String)
 
-const SAVE_VERSION := 3
+const SAVE_VERSION := SaveMigration.CURRENT_VERSION
 const SLOT_PATHS := {
 	"auto": "user://taros_autosave.zstd",
 	"manual": "user://legends_of_taros_save.zstd"
@@ -27,12 +27,13 @@ var player: PlayerController
 var command_system: CommandSystem
 var teleport_system: TeleportSystem
 var world_manager: WorldManager
+var core_loop: CoreLoopSystem
 var _last_autosave_ms: int = -AUTOSAVE_MIN_INTERVAL_MS
 
 func setup(opt: LowSpecMemoryAndHDDOptimizer, prog: ProgressionSystem, cmb: CombatAndCraftingSystem,
 		rac: RacialAbilityController, sty: StoryAndFactionSystem, sk: SkillTreeSystem,
 		haki: AuraHakiSystem, ply: PlayerController, cmd: CommandSystem,
-		tp_sys: TeleportSystem = null, wld: WorldManager = null) -> void:
+		tp_sys: TeleportSystem = null, wld: WorldManager = null, loop: CoreLoopSystem = null) -> void:
 	optimizer = opt
 	progression = prog
 	combat = cmb
@@ -44,6 +45,7 @@ func setup(opt: LowSpecMemoryAndHDDOptimizer, prog: ProgressionSystem, cmb: Comb
 	command_system = cmd
 	teleport_system = tp_sys
 	world_manager = wld
+	core_loop = loop
 	if story:
 		story.mission_completed.connect(func(_c: String, _t: String, _r: String): autosave())
 
@@ -95,7 +97,13 @@ func load_game(slot: String = "") -> bool:
 	if data.is_empty():
 		save_event.emit("Save slot '%s' is empty or unreadable." % slot)
 		return false
-	apply_payload(data, slot)
+	var migration := SaveMigration.migrate(data)
+	if not bool(migration.get("ok", false)):
+		save_event.emit(String(migration.get("message", "Save validation failed.")))
+		return false
+	apply_payload(migration["payload"] as Dictionary, slot)
+	if int(migration.get("from_version", SAVE_VERSION)) < SAVE_VERSION:
+		save_event.emit("Migrated save from v%d to v%d." % [migration["from_version"], SAVE_VERSION])
 	save_event.emit("Loaded %s save (Lvl %d %s, %s)." % [slot, progression.level, progression.race_name, progression.pathway])
 	return true
 
@@ -130,6 +138,8 @@ func build_payload() -> Dictionary:
 			d["appearance"] = player.appearance_state.duplicate()
 	if command_system:
 		d["duel_wins"] = command_system.duel_wins
+	if core_loop:
+		d["core_loop"] = core_loop.to_save_dict()
 	return d
 
 func apply_payload(d: Dictionary, slot_hint: String = "manual") -> void:
@@ -204,4 +214,6 @@ func apply_payload(d: Dictionary, slot_hint: String = "manual") -> void:
 		player.refresh_weapon_visual()
 	if command_system:
 		command_system.duel_wins = int(d.get("duel_wins", 0))
+	if core_loop and d.get("core_loop") is Dictionary:
+		core_loop.from_save_dict(d["core_loop"] as Dictionary)
 	progression.stats_changed.emit()

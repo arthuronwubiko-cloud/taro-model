@@ -9,6 +9,9 @@ signal player_left_world(peer_id: int)
 signal roster_changed()
 signal mobile_touch_input_updated(move_vec: Vector2, look_delta: Vector2)
 signal mobile_action_pressed(action_name: String)
+signal authoritative_player_state(peer_id: int, state: Dictionary)
+signal authorized_combat_action(peer_id: int, action_name: String, target_position: Vector3, nonce: int)
+signal authorized_world_edit(peer_id: int, edit_type: String, position: Vector3, nonce: int)
 
 const DEFAULT_ONLINE_PORT := 9050
 const MOBILE_SYNC_TICK_HZ := 15.0
@@ -26,7 +29,15 @@ var muted_peers: Dictionary = {}
 var blocked_peers: Dictionary = {}
 var moderation_reports: Array[Dictionary] = []
 var join_policy: String = "Room Code Only"
+var pending_join_peers: Dictionary = {}
 var sync_accumulator: float = 0.0
+var _authoritative_states: Dictionary = {}
+var _last_authoritative_positions: Dictionary = {}
+var _combat_cooldowns: Dictionary = {}
+var _world_edit_cooldowns: Dictionary = {}
+var _world_edit_nonces: Dictionary = {}
+var _local_sequence: int = 0
+var _join_display_name: String = "Traveler"
 var virtual_move_axis: Vector2 = Vector2.ZERO
 var virtual_look_axis: Vector2 = Vector2.ZERO
 
@@ -54,38 +65,68 @@ func detect_runtime_hardware_platform() -> Dictionary:
 func host_online_crossplay_session(port: int = DEFAULT_ONLINE_PORT, use_websocket_for_mobile: bool = true) -> String:
 	if use_websocket_for_mobile:
 		var ws_peer := WebSocketMultiplayerPeer.new()
-		if ws_peer.create_server(port) != OK:
+		if ws_peer.create_server(port, "127.0.0.1") != OK:
 			return "ERROR_PORT_IN_USE"
 		multiplayer.multiplayer_peer = ws_peer
 	else:
 		var enet_peer := ENetMultiplayerPeer.new()
+		enet_peer.set_bind_ip("127.0.0.1")
 		if enet_peer.create_server(port, 16) != OK:
 			return "ERROR_PORT_IN_USE"
 		multiplayer.multiplayer_peer = enet_peer
 
 	network_mode = "ONLINE_HOST"
-	active_room_code = "TAROS-" + str(randi_range(100000, 999999))
+	active_room_code = "TAROS-" + Crypto.new().generate_random_bytes(12).hex_encode().to_upper()
+	pending_join_peers.clear()
 	online_session_started.emit(network_mode, active_room_code)
 	roster_changed.emit()
 	return active_room_code
 
-func join_online_crossplay_session(server_url: String, port: int = DEFAULT_ONLINE_PORT, use_websocket_for_mobile: bool = true) -> bool:
+func join_online_crossplay_session(
+	server_url: String,
+	room_code: String,
+	display_name: String = "Traveler",
+	port: int = DEFAULT_ONLINE_PORT,
+	use_websocket_for_mobile: bool = true
+) -> bool:
+	var normalized_url := server_url.strip_edges()
+	var normalized_code := room_code.strip_edges()
+	if normalized_url.is_empty() or normalized_code.is_empty():
+		return false
+	if use_websocket_for_mobile:
+		var is_local := _is_local_server_url(normalized_url)
+		if not normalized_url.begins_with("wss://") and not is_local:
+			return false
+	else:
+		if not _is_local_server_url(normalized_url):
+			return false
 	if use_websocket_for_mobile:
 		var ws_peer := WebSocketMultiplayerPeer.new()
-		var full_url := server_url if server_url.begins_with("ws://") or server_url.begins_with("wss://") else "ws://%s:%d" % [server_url, port]
+		var full_url := normalized_url if normalized_url.begins_with("ws://") or normalized_url.begins_with("wss://") else "wss://%s:%d" % [normalized_url, port]
 		if ws_peer.create_client(full_url) != OK:
 			return false
 		multiplayer.multiplayer_peer = ws_peer
 	else:
 		var enet_peer := ENetMultiplayerPeer.new()
-		if enet_peer.create_client(server_url, port) != OK:
+		if enet_peer.create_client(normalized_url, port) != OK:
 			return false
 		multiplayer.multiplayer_peer = enet_peer
 
 	network_mode = "ONLINE_CLIENT"
-	online_session_started.emit(network_mode, server_url)
+	active_room_code = normalized_code
+	_join_display_name = display_name.left(32)
+	online_session_started.emit(network_mode, normalized_url)
 	roster_changed.emit()
 	return true
+
+func _is_local_server_url(server_url: String) -> bool:
+	var host := server_url
+	if host.begins_with("ws://"):
+		host = host.substr(5)
+	elif host.begins_with("wss://"):
+		host = host.substr(6)
+	host = host.split("/", true, 1)[0].split(":", true, 1)[0].to_lower()
+	return host in ["localhost", "127.0.0.1", "::1"]
 
 func disconnect_session() -> void:
 	if multiplayer != null and multiplayer.multiplayer_peer != null:
@@ -93,6 +134,12 @@ func disconnect_session() -> void:
 		multiplayer.multiplayer_peer = null
 	connected_peers.clear()
 	muted_peers.clear()
+	pending_join_peers.clear()
+	_authoritative_states.clear()
+	_last_authoritative_positions.clear()
+	_combat_cooldowns.clear()
+	_world_edit_cooldowns.clear()
+	_world_edit_nonces.clear()
 	network_mode = "OFFLINE_SOLO"
 	active_room_code = ""
 	roster_changed.emit()
@@ -162,23 +209,61 @@ func broadcast_local_player_state(delta: float, player_state: Dictionary) -> voi
 	sync_accumulator += delta
 	if sync_accumulator >= (1.0 / target_hz):
 		sync_accumulator = 0.0
-		rpc("receive_remote_player_snapshot", multiplayer.get_unique_id(), player_state)
+		_local_sequence += 1
+		var request := player_state.duplicate(true)
+		request["sequence"] = _local_sequence
+		if network_mode == "ONLINE_HOST":
+			_accept_authoritative_player_state(multiplayer.get_unique_id(), request)
+		else:
+			rpc_id(1, "request_authoritative_player_state", multiplayer.get_unique_id(), request)
 
 @rpc("any_peer", "unreliable_ordered")
-func receive_remote_player_snapshot(peer_id: int, snapshot: Dictionary) -> void:
+func request_authoritative_player_state(peer_id: int, snapshot: Dictionary) -> void:
 	if network_mode == "OFFLINE_SOLO" or multiplayer.multiplayer_peer == null:
+		return
+	if network_mode != "ONLINE_HOST":
 		return
 	if blocked_peers.has(peer_id):
 		return
 	var sender_id := multiplayer.get_remote_sender_id()
-	if sender_id <= 0 or sender_id != peer_id or peer_id == multiplayer.get_unique_id():
+	if sender_id <= 0 or sender_id != peer_id:
 		return
-	if not connected_peers.has(peer_id) or snapshot.size() > 16:
+	_accept_authoritative_player_state(peer_id, snapshot)
+
+func _accept_authoritative_player_state(peer_id: int, snapshot: Dictionary) -> void:
+	if peer_id != multiplayer.get_unique_id() and not connected_peers.has(peer_id):
 		return
+	if snapshot.size() > 20:
+		return
+	var safe := _sanitize_authoritative_snapshot(peer_id, snapshot)
+	if safe.is_empty():
+		return
+	_authoritative_states[peer_id] = safe
+	authoritative_player_state.emit(peer_id, safe)
+	for remote_peer in connected_peers.keys():
+		if int(remote_peer) != peer_id:
+			rpc_id(int(remote_peer), "receive_authoritative_player_snapshot", peer_id, safe)
+
+@rpc("authority", "reliable")
+func receive_authoritative_player_snapshot(peer_id: int, snapshot: Dictionary) -> void:
+	if multiplayer.get_remote_sender_id() != 1 or snapshot.size() > 20:
+		return
+	var safe := _sanitize_authoritative_snapshot(peer_id, snapshot)
+	if safe.is_empty():
+		return
+	_authoritative_states[peer_id] = safe
+	authoritative_player_state.emit(peer_id, safe)
+
+func _sanitize_authoritative_snapshot(peer_id: int, snapshot: Dictionary) -> Dictionary:
+	var sequence := int(snapshot.get("sequence", 0))
+	var previous := _authoritative_states.get(peer_id, {}) as Dictionary
+	if sequence > 0 and int(previous.get("sequence", 0)) >= sequence:
+		return {}
 	var safe := {
 		"name": String(snapshot.get("name", "Traveler_%d" % peer_id)).left(32),
 		"rot_y": clampf(float(snapshot.get("rot_y", 0.0)), -TAU * 2.0, TAU * 2.0),
-		"race": String(snapshot.get("race", "Human")).left(24)
+		"race": String(snapshot.get("race", "Human")).left(24),
+		"sequence": sequence
 	}
 	var raw_pos = snapshot.get("pos", Vector3.ZERO)
 	if raw_pos is Vector3:
@@ -187,7 +272,106 @@ func receive_remote_player_snapshot(peer_id: int, snapshot: Dictionary) -> void:
 	elif raw_pos is Array and (raw_pos as Array).size() == 3:
 		var ap: Array = raw_pos
 		safe["pos"] = [clampf(float(ap[0]), -1000.0, 1000.0), clampf(float(ap[1]), -100.0, 100.0), clampf(float(ap[2]), -1000.0, 1000.0)]
-	connected_peers[peer_id] = safe
+	else:
+		return {}
+	var candidate: Variant = safe["pos"]
+	var candidate_pos: Vector3 = candidate if candidate is Vector3 else Vector3(float((candidate as Array)[0]), float((candidate as Array)[1]), float((candidate as Array)[2]))
+	var previous_pos_raw: Variant = previous.get("pos", candidate_pos)
+	var previous_pos: Vector3 = previous_pos_raw if previous_pos_raw is Vector3 else Vector3(float((previous_pos_raw as Array)[0]), float((previous_pos_raw as Array)[1]), float((previous_pos_raw as Array)[2]))
+	var displacement: Vector3 = candidate_pos - previous_pos
+	var max_step := 24.0
+	if displacement.length() > max_step:
+		candidate_pos = previous_pos + displacement.normalized() * max_step
+		safe["pos"] = candidate_pos
+		safe["corrected"] = true
+	_last_authoritative_positions[peer_id] = candidate_pos
+	_authoritative_states[peer_id] = safe
+	return safe
+
+func submit_authoritative_combat_action(action_name: String, target_position: Vector3, nonce: int) -> void:
+	if network_mode == "OFFLINE_SOLO" or multiplayer.multiplayer_peer == null:
+		return
+	if network_mode == "ONLINE_HOST":
+		_authorize_combat_action(multiplayer.get_unique_id(), action_name, target_position, nonce)
+	else:
+		rpc_id(1, "request_authoritative_combat_action", multiplayer.get_unique_id(), action_name, target_position, nonce)
+
+@rpc("any_peer", "reliable")
+func request_authoritative_combat_action(peer_id: int, action_name: String, target_position: Vector3, nonce: int) -> void:
+	if network_mode != "ONLINE_HOST" or multiplayer.multiplayer_peer == null:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if sender_id <= 0 or sender_id != peer_id:
+		return
+	_authorize_combat_action(peer_id, action_name, target_position, nonce)
+
+func _authorize_combat_action(peer_id: int, action_name: String, target_position: Vector3, nonce: int) -> void:
+	if peer_id != multiplayer.get_unique_id() and not connected_peers.has(peer_id):
+		return
+	var action := action_name.to_lower().strip_edges()
+	if action not in ["attack", "skill_z", "skill_x", "skill_c", "parry", "dodge"]:
+		return
+	var now := Time.get_ticks_msec()
+	var cooldown := 180 if action == "attack" else 450
+	if now - int(_combat_cooldowns.get(peer_id, 0)) < cooldown:
+		return
+	var state := _authoritative_states.get(peer_id, {}) as Dictionary
+	var raw_pos: Variant = state.get("pos", Vector3.ZERO)
+	var origin: Vector3 = raw_pos if raw_pos is Vector3 else Vector3(float((raw_pos as Array)[0]), float((raw_pos as Array)[1]), float((raw_pos as Array)[2]))
+	if origin.distance_to(target_position) > 60.0:
+		return
+	_combat_cooldowns[peer_id] = now
+	authorized_combat_action.emit(peer_id, action, target_position, clampi(nonce, 0, 2147483647))
+
+func submit_authoritative_world_edit(edit_type: String, position: Vector3, nonce: int) -> void:
+	if network_mode == "OFFLINE_SOLO" or multiplayer.multiplayer_peer == null:
+		return
+	if network_mode == "ONLINE_HOST":
+		_authorize_world_edit(multiplayer.get_unique_id(), edit_type, position, nonce)
+	else:
+		rpc_id(1, "request_authoritative_world_edit", multiplayer.get_unique_id(), edit_type, position, nonce)
+
+@rpc("any_peer", "reliable")
+func request_authoritative_world_edit(peer_id: int, edit_type: String, position: Vector3, nonce: int) -> void:
+	if network_mode != "ONLINE_HOST" or multiplayer.multiplayer_peer == null:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if sender_id <= 0 or sender_id != peer_id:
+		return
+	_authorize_world_edit(peer_id, edit_type, position, nonce)
+
+func _authorize_world_edit(peer_id: int, edit_type: String, position: Vector3, nonce: int) -> void:
+	if peer_id != multiplayer.get_unique_id() and not connected_peers.has(peer_id):
+		return
+	if not _is_world_edit_authorized(peer_id, edit_type, position, nonce):
+		return
+	var edit := edit_type.to_lower().strip_edges()
+	var now := Time.get_ticks_msec()
+	_world_edit_nonces[peer_id] = nonce
+	_world_edit_cooldowns[peer_id] = now
+	authorized_world_edit.emit(peer_id, edit, position, clampi(nonce, 0, 2147483647))
+
+func _is_world_edit_authorized(peer_id: int, edit_type: String, position: Vector3, nonce: int) -> bool:
+	var edit := edit_type.to_lower().strip_edges()
+	if edit not in ["place", "mine", "terraform", "dismantle"]:
+		return false
+	if position.x != position.x or position.y != position.y or position.z != position.z:
+		return false
+	var previous_nonce := int(_world_edit_nonces.get(peer_id, 0))
+	if nonce <= previous_nonce:
+		return false
+	var state := _authoritative_states.get(peer_id, {}) as Dictionary
+	var raw_pos: Variant = state.get("pos", Vector3.ZERO)
+	var origin: Vector3 = raw_pos if raw_pos is Vector3 else Vector3(float((raw_pos as Array)[0]), float((raw_pos as Array)[1]), float((raw_pos as Array)[2]))
+	var interaction_radius := 6.0 if edit == "dismantle" else 7.5
+	if origin.distance_to(position) > interaction_radius:
+		return false
+	var now := Time.get_ticks_msec()
+	if now - int(_world_edit_cooldowns.get(peer_id, 0)) < 120:
+		return false
+	if position.length() > 1000.0:
+		return false
+	return true
 
 func set_mobile_virtual_stick(move_axis: Vector2, look_axis: Vector2) -> void:
 	virtual_move_axis = move_axis.limit_length(1.0)
@@ -222,17 +406,48 @@ func build_mobile_touch_hud_overlay() -> Control:
 	return overlay
 
 func _on_peer_connected(peer_id: int) -> void:
+	if network_mode == "ONLINE_CLIENT":
+		if peer_id == 1:
+			rpc_id(1, "submit_room_join_request", active_room_code, _join_display_name)
+		return
 	if join_policy == "Solo Locked" and network_mode == "ONLINE_HOST" and multiplayer != null and multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
 		return
 	if blocked_peers.has(peer_id) and network_mode == "ONLINE_HOST" and multiplayer != null and multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
 		return
-	connected_peers[peer_id] = {"name": "Traveler_%d" % peer_id}
-	player_joined_world.emit(peer_id, "Traveler_%d" % peer_id)
+	pending_join_peers[peer_id] = true
+
+@rpc("any_peer", "reliable")
+func submit_room_join_request(room_code: String, display_name: String) -> void:
+	if network_mode != "ONLINE_HOST" or multiplayer.multiplayer_peer == null:
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	if peer_id <= 0 or not pending_join_peers.has(peer_id):
+		return
+	if room_code.strip_edges() != active_room_code:
+		pending_join_peers.erase(peer_id)
+		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
+		return
+	if join_policy == "Solo Locked" or blocked_peers.has(peer_id):
+		pending_join_peers.erase(peer_id)
+		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
+		return
+	pending_join_peers.erase(peer_id)
+	var safe_name := display_name.strip_edges().left(32)
+	if safe_name.is_empty():
+		safe_name = "Traveler_%d" % peer_id
+	connected_peers[peer_id] = {"name": safe_name}
+	player_joined_world.emit(peer_id, safe_name)
 	roster_changed.emit()
 
 func _on_peer_disconnected(peer_id: int) -> void:
+	pending_join_peers.erase(peer_id)
 	connected_peers.erase(peer_id)
+	_authoritative_states.erase(peer_id)
+	_last_authoritative_positions.erase(peer_id)
+	_combat_cooldowns.erase(peer_id)
+	_world_edit_cooldowns.erase(peer_id)
+	_world_edit_nonces.erase(peer_id)
 	player_left_world.emit(peer_id)
 	roster_changed.emit()

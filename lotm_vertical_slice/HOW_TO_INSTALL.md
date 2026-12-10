@@ -19,6 +19,27 @@
 
 ---
 
+## Automated Release Packager (Contributors)
+
+The release packager validates each exported binary before creating installable artifacts:
+
+```bash
+npm run test:packager
+npm run package:release -- --build-dir build --dist-dir dist
+```
+
+It produces:
+
+- Windows x64 `.exe` and `.zip`
+- macOS Universal 2 `.zip`, `.tar`, and `.dmg` (`arm64` + `x86_64`)
+- Linux x86_64 `.tar.gz` with executable permissions
+- `release-manifest.json` with byte sizes and SHA-256 checksums
+- A compatibility manifest for the ten supported gaming Linux distributions
+
+The GitHub release workflow runs the packager tests before export, packages the desktop builds, and uses the same packager to create the macOS DMG in the release job.
+
+---
+
 ## 1. Minimum & Recommended System Requirements
 
 | Component | Minimum (Laptop Low-Power / 30 FPS) | Recommended (60+ FPS · Effect Mode) |

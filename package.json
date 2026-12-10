@@ -10,6 +10,9 @@
   "scripts": {
     "dev": "node scripts/serve-site.mjs",
     "build": "node scripts/verify-site.mjs",
-    "verify": "node scripts/verify-site.mjs"
+    "verify": "node scripts/verify-site.mjs",
+    "verify:release": "node scripts/verify-release.mjs",
+    "package:release": "node scripts/package-release.mjs",
+    "test:packager": "node scripts/test-package-release.mjs"
   }
 }

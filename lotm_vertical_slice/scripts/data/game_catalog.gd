@@ -366,6 +366,20 @@ const WEAPON_3D_PBR_TEXTURE_PROFILES := {
 	}
 }
 
+static func build_noise_texture(seed_value: int, frequency: float, octaves: int, as_normal_map: bool = false, texture_size: int = 128) -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = frequency
+	noise.fractal_octaves = octaves
+
+	var texture := NoiseTexture2D.new()
+	texture.width = texture_size
+	texture.height = texture_size
+	texture.as_normal_map = as_normal_map
+	texture.bump_strength = 2.0 if as_normal_map else 1.0
+	texture.noise = noise
+	return texture
+
 ## 46 Weapons spanning Spartan melee, firearms, arcane, and crossbows
 const WEAPONS: Array[Dictionary] = [
 	{"name": "Iron Shortsword", "type": "melee", "dmg": 18, "lvl": 1, "profile": "FORGED_STEEL_BLADE"},

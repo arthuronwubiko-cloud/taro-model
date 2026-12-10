@@ -260,18 +260,27 @@ var vulnerable_timer: float = 0.0
 var burn_timer: float = 0.0
 var hit_flash_timer: float = 0.0
 var anim_phase: float = 0.0
+var attack_recovery_timer: float = 0.0
+var attack_recovery_duration: float = 0.34
 
 var boss_slam_cooldown: float = 6.5
 var boss_slam_windup: float = 0.0
 var boss_slam_ring: MeshInstance3D
+var boss_phase: int = 1
 
 var label_3d: Label3D
 var model_root: Node3D
 var body_mesh: MeshInstance3D
+var head_joint: Node3D
+var body_base_position: Vector3 = Vector3.ZERO
+var leg_pivots: Array[Node3D] = []
 var left_wing: MeshInstance3D
 var right_wing: MeshInstance3D
 var tail_mesh: MeshInstance3D
 var base_color: Color = Color.WHITE
+
+static var _surface_albedo_cache: Dictionary = {}
+static var _surface_normal_cache: Dictionary = {}
 
 func setup(enemy_tier: String, pos: Vector3, player: PlayerController, prog: ProgressionSystem) -> void:
 	var sp: String = String(TIER_DEFAULT_SPECIES.get(enemy_tier, "Thorn_Raptor"))
@@ -309,6 +318,7 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	base_attack_damage = attack_damage
 	base_move_speed = move_speed
 	base_color = cfg["primary"]
+	boss_phase = 1
 	var accent_color: Color = cfg["accent"]
 	var eye_color: Color = cfg["eye"]
 	var sc := float(cfg["scale"]) * randf_range(0.94, 1.07)
@@ -353,11 +363,21 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 		_is_dormant = global_position.distance_squared_to(target_player.global_position) > AI_SLEEP_DISTANCE * AI_SLEEP_DISTANCE
 		visible = not _is_dormant
 
-func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool = false) -> StandardMaterial3D:
+func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool = false, textured: bool = true) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
 	m.roughness = rough
 	m.metallic = metal
+	if textured:
+		var texture_key := col.to_html(false)
+		if not _surface_albedo_cache.has(texture_key):
+			var seed_value := texture_key.hash()
+			_surface_albedo_cache[texture_key] = GameCatalog.build_noise_texture(seed_value, 0.075, 3, false, 128)
+			_surface_normal_cache[texture_key] = GameCatalog.build_noise_texture(seed_value + 991, 0.09, 3, true, 128)
+		m.albedo_texture = _surface_albedo_cache[texture_key]
+		m.normal_enabled = true
+		m.normal_texture = _surface_normal_cache[texture_key]
+		m.normal_scale = 0.32
 	if emit:
 		m.emission_enabled = true
 		m.emission = col
@@ -367,7 +387,7 @@ func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool 
 func _build_ark_creature_mesh(primary: Color, accent: Color, eye_col: Color) -> void:
 	var body_mat := _make_mat(primary, 0.56, 0.72 if archetype in ["golem", "titan"] else 0.22)
 	var accent_mat := _make_mat(accent, 0.38, 0.35)
-	var eye_mat := _make_mat(eye_col, 0.2, 0.0, true)
+	var eye_mat := _make_mat(eye_col, 0.2, 0.0, true, false)
 
 	body_mesh = MeshInstance3D.new()
 	var torso := BoxMesh.new()
@@ -386,16 +406,20 @@ func _build_ark_creature_mesh(primary: Color, accent: Color, eye_col: Color) -> 
 			torso.size = Vector3(0.75, 0.85, 1.15)
 	body_mesh.mesh = torso
 	body_mesh.position = Vector3(0, 1.22 if archetype in ["titan", "oni"] else (0.55 if archetype in ["serpent", "arachnid"] else 0.95), 0)
+	body_base_position = body_mesh.position
 	body_mesh.material_override = body_mat
 	model_root.add_child(body_mesh)
 
+	head_joint = Node3D.new()
 	var head := MeshInstance3D.new()
 	var hbox := BoxMesh.new()
 	hbox.size = Vector3(0.62, 0.52, 0.88) if archetype in ["alpha_rex", "titan"] else Vector3(0.46, 0.42, 0.58)
 	head.mesh = hbox
-	head.position = Vector3(0, body_mesh.position.y + (0.72 if archetype == "oni" else 0.32), -0.18 if archetype == "oni" else (-1.35 if archetype == "serpent" else -1.08))
+	head_joint.position = Vector3(0, body_mesh.position.y + (0.72 if archetype == "oni" else 0.32), -0.18 if archetype == "oni" else (-1.35 if archetype == "serpent" else -1.08))
+	head.position = Vector3.ZERO
 	head.material_override = body_mat
-	model_root.add_child(head)
+	head_joint.add_child(head)
+	model_root.add_child(head_joint)
 
 	for side in [-1.0, 1.0]:
 		var eye := MeshInstance3D.new()
@@ -403,9 +427,9 @@ func _build_ark_creature_mesh(primary: Color, accent: Color, eye_col: Color) -> 
 		es.radius = 0.068
 		es.height = 0.136
 		eye.mesh = es
-		eye.position = head.position + Vector3(side * 0.16, 0.06, -0.26)
+		eye.position = Vector3(side * 0.16, 0.06, -0.26)
 		eye.material_override = eye_mat
-		model_root.add_child(eye)
+		head_joint.add_child(eye)
 
 	# Oni Curved Horns & Armored Pauldrons (Oni_Hanpon, Oni_Tennen_Suit, Obsidian_Oni)
 	if archetype == "oni":
@@ -416,7 +440,7 @@ func _build_ark_creature_mesh(primary: Color, accent: Color, eye_col: Color) -> 
 			hc.bottom_radius = 0.055
 			hc.height = 0.42
 			horn.mesh = hc
-			horn.position = head.position + Vector3(side * 0.18, 0.32, -0.05)
+			horn.position = head_joint.position + Vector3(side * 0.18, 0.32, -0.05)
 			horn.rotation_degrees = Vector3(-18.0, 0.0, -side * 24.0)
 			horn.material_override = accent_mat
 			model_root.add_child(horn)
@@ -463,15 +487,18 @@ func _build_ark_creature_mesh(primary: Color, accent: Color, eye_col: Color) -> 
 		else:
 			leg_offsets = [Vector3(-0.28, 0.45, 0.0), Vector3(0.28, 0.45, 0.0)]
 		for lo in leg_offsets:
+			var leg_pivot := Node3D.new()
+			leg_pivot.position = lo as Vector3
 			var leg := MeshInstance3D.new()
 			var lc := CylinderMesh.new()
 			lc.top_radius = 0.18 if archetype == "titan" else 0.13
 			lc.bottom_radius = 0.14 if archetype == "titan" else 0.10
 			lc.height = 0.95 if archetype == "titan" else 0.85
 			leg.mesh = lc
-			leg.position = lo as Vector3
 			leg.material_override = body_mat
-			model_root.add_child(leg)
+			leg_pivot.add_child(leg)
+			model_root.add_child(leg_pivot)
+			leg_pivots.append(leg_pivot)
 
 	if archetype == "wyvern":
 		for side in [-1.0, 1.0]:
@@ -585,6 +612,23 @@ func _trigger_signature_mechanic(dist: float) -> void:
 		_:
 			pass
 
+static func get_boss_phase_for_health_ratio(health_ratio: float) -> int:
+	return 2 if health_ratio <= 0.50 else 1
+
+func _enter_boss_phase_two() -> void:
+	if boss_phase >= 2:
+		return
+	boss_phase = 2
+	move_speed = minf(base_move_speed * 1.30, move_speed * 1.22)
+	attack_damage = minf(base_attack_damage * 1.30, attack_damage * 1.22)
+	mechanic_cooldown = 0.0
+	boss_slam_cooldown = 0.0
+	if target_player:
+		target_player.status_message.emit("%s entered PHASE II — Enraged!" % species_name.replace("_", " "))
+		if target_player.world:
+			target_player.world.spawn_vfx_burst(global_position + Vector3(0, 1.8, 0), Color(1.0, 0.20, 0.10, 0.92), 2.2, true)
+	_update_label()
+
 func _clamp_to_world_floor() -> void:
 	if not is_instance_valid(target_player) or target_player.world == null:
 		return
@@ -636,6 +680,8 @@ func _physics_process(delta: float) -> void:
 	anim_phase += delta * 5.0
 	if hit_flash_timer > 0.0:
 		hit_flash_timer = maxf(0.0, hit_flash_timer - delta)
+	if attack_recovery_timer > 0.0:
+		attack_recovery_timer = maxf(0.0, attack_recovery_timer - delta)
 	if vulnerable_timer > 0.0:
 		vulnerable_timer = maxf(0.0, vulnerable_timer - delta)
 	if torpor > 0.0 and knocked_out_timer <= 0.0:
@@ -670,6 +716,8 @@ func _physics_process(delta: float) -> void:
 	if burn_timer > 0.0:
 		burn_timer -= delta
 		hp -= 9.0 * delta
+		if (tier == "Boss" or temperament == "Alpha") and hp > 0.0 and get_boss_phase_for_health_ratio(hp / maxf(1.0, max_hp)) >= 2:
+			_enter_boss_phase_two()
 		_update_label()
 		if hp <= 0.0:
 			_die_and_respawn()
@@ -745,10 +793,12 @@ func _physics_process(delta: float) -> void:
 			if boss_slam_windup <= 0.0:
 				if boss_slam_ring: boss_slam_ring.visible = false
 				if dist <= 7.0:
-					target_player.receive_enemy_attack(attack_damage * 1.45, self)
+					target_player.receive_enemy_attack(attack_damage * (1.65 if boss_phase >= 2 else 1.45), self)
 				if target_player.world:
 					target_player.world.spawn_vfx_burst(global_position + Vector3(0, 0.6, 0), Color(1.0, 0.25, 0.12, 0.78), 2.4, true)
-				boss_slam_cooldown = 7.5
+				attack_recovery_duration = 0.48
+				attack_recovery_timer = attack_recovery_duration
+				boss_slam_cooldown = 5.8 if boss_phase >= 2 else 7.5
 			move_and_slide()
 			_clamp_to_world_floor()
 			_update_label()
@@ -763,6 +813,8 @@ func _physics_process(delta: float) -> void:
 				attack_cooldown = 1.35
 				if dist <= 3.3:
 					target_player.receive_enemy_attack(attack_damage, self)
+				attack_recovery_duration = 0.34
+				attack_recovery_timer = attack_recovery_duration
 			move_and_slide()
 			_clamp_to_world_floor()
 			_update_label()
@@ -776,7 +828,7 @@ func _physics_process(delta: float) -> void:
 			if mechanic_cooldown <= 0.0 and dist <= 16.0:
 				_trigger_signature_mechanic(dist)
 			if (tier == "Boss" or temperament == "Alpha") and dist <= 6.4 and boss_slam_cooldown <= 0.0:
-				boss_slam_windup = 1.1
+				boss_slam_windup = 0.75 if boss_phase >= 2 else 1.1
 				if boss_slam_ring: boss_slam_ring.visible = true
 				_update_label()
 			elif dist > 2.6:
@@ -794,11 +846,68 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_clamp_to_world_floor()
 
-func _animate_creature(_delta: float) -> void:
+func _animate_creature(delta: float) -> void:
+	var movement := clampf(Vector2(velocity.x, velocity.z).length() / maxf(move_speed, 0.01), 0.0, 1.0)
+	var gait := sin(anim_phase * (1.15 + movement * 0.65))
+	var attack_t := -1.0
+	var attack_weight := 0.0
+	if is_winding_up:
+		var windup_total := 0.55
+		if boss_slam_windup > 0.0:
+			windup_total = 1.1 if boss_phase < 2 else 0.75
+		var remaining := boss_slam_windup if boss_slam_windup > 0.0 else windup_timer
+		attack_t = clampf(1.0 - remaining / windup_total, 0.0, 1.0)
+		attack_weight = 1.0
+	elif attack_recovery_timer > 0.0:
+		attack_t = 1.0 - attack_recovery_timer / maxf(attack_recovery_duration, 0.001)
+		attack_weight = 1.0 - attack_t
+
+	if body_mesh:
+		var breath := sin(anim_phase * 1.7) * 0.025 * (1.0 - movement * 0.35)
+		var strike_lift := 0.0
+		if attack_weight > 0.0:
+			strike_lift = sin(clampf(attack_t, 0.0, 1.0) * PI) * 0.10
+		body_mesh.position.y = lerpf(body_mesh.position.y, body_base_position.y + breath + strike_lift, delta * 10.0)
+
+	if head_joint:
+		var idle_head := sin(anim_phase * 0.75) * 0.05
+		var attack_head := 0.0
+		if attack_weight > 0.0:
+			attack_head = -0.32 * sin(clampf(attack_t, 0.0, 1.0) * PI)
+		head_joint.rotation.x = lerpf(head_joint.rotation.x, idle_head + attack_head, delta * 10.0)
+		head_joint.rotation.y = lerpf(head_joint.rotation.y, sin(anim_phase * 0.45) * 0.08, delta * 7.0)
+
+	for i in range(leg_pivots.size()):
+		var pivot := leg_pivots[i]
+		var phase_sign := -1.0 if i % 2 == 0 else 1.0
+		var gait_angle := gait * phase_sign * 0.46 * movement
+		var stance_angle := 0.0
+		if archetype == "arachnid":
+			gait_angle *= 0.72
+			stance_angle = phase_sign * 0.10
+		elif archetype == "titan":
+			gait_angle *= 0.52
+		if attack_weight > 0.0:
+			var strike := sin(clampf(attack_t, 0.0, 1.0) * PI)
+			gait_angle = -phase_sign * 0.16 * strike
+			stance_angle = phase_sign * 0.10
+		pivot.rotation.x = lerpf(pivot.rotation.x, gait_angle + stance_angle, delta * 12.0)
+		pivot.rotation.z = lerpf(pivot.rotation.z, phase_sign * 0.06 * movement, delta * 10.0)
+
+	if model_root:
+		var lean := 0.0
+		if attack_weight > 0.0:
+			lean = 0.22 * sin(clampf(attack_t, 0.0, 1.0) * PI)
+		var recoil := 0.0
+		if hit_flash_timer > 0.0:
+			recoil = -0.16 * (hit_flash_timer / 0.16)
+		model_root.rotation.x = lerpf(model_root.rotation.x, lean + recoil, delta * 11.0)
+		model_root.rotation.z = lerpf(model_root.rotation.z, sin(anim_phase * 0.55) * 0.025 * movement, delta * 8.0)
+
 	if tail_mesh:
-		tail_mesh.rotation.y = sin(anim_phase) * 0.25
+		tail_mesh.rotation.y = sin(anim_phase) * 0.25 + (0.20 if attack_weight > 0.0 else 0.0)
 	if left_wing and right_wing:
-		var flap := sin(anim_phase * 1.4) * 28.0
+		var flap := sin(anim_phase * 1.4) * 28.0 * (0.55 + movement * 0.45)
 		left_wing.rotation_degrees.z = 18.0 + flap
 		right_wing.rotation_degrees.z = -18.0 - flap
 
@@ -872,6 +981,8 @@ func take_damage(amount: float, knockback: Vector3, status_effect: String = "", 
 		final_dmg *= 1.50
 
 	hp -= final_dmg
+	if (tier == "Boss" or temperament == "Alpha") and hp > 0.0 and get_boss_phase_for_health_ratio(hp / maxf(1.0, max_hp)) >= 2:
+		_enter_boss_phase_two()
 	velocity += knockback + Vector3(0, 2.8, 0)
 	if status_effect == "BURNING":
 		burn_timer = 4.0
@@ -923,6 +1034,7 @@ func _die_and_respawn() -> void:
 	provoked = false
 	move_speed = base_move_speed
 	attack_damage = base_attack_damage
+	boss_phase = 1
 	burn_timer = 0.0
 	stun_timer = 0.0
 	vulnerable_timer = 0.0
@@ -963,6 +1075,8 @@ func _update_label() -> void:
 		tags += " [VULNERABLE]"
 	if burn_timer > 0.0:
 		tags += " [BURNING]"
+	if (tier == "Boss" or temperament == "Alpha") and boss_phase >= 2:
+		tags += " [PHASE II — ENRAGED]"
 	var sh_str := (" | Shield: %.0f" % shield_hp) if shield_hp > 0.0 else ""
 	var torp_pct := int((torpor / maxf(1.0, max_torpor)) * 100.0)
 	label_3d.text = "[%s] %s Lvl %d (%s)\nHP %.0f/%.0f%s | Torpor %d%%%s" % [

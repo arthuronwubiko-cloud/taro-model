@@ -1,6 +1,9 @@
 class_name HUDController
 extends CanvasLayer
 
+const CoreLoopHUDScript := preload("res://scripts/ui/core_loop_hud.gd")
+const Item3DViewportCardScript := preload("res://scripts/ui/item_3d_viewport_card.gd")
+
 ## Playable HUD, Starter Character Creation Menu, Blox Fruits Hotbar & [E] Station Modals:
 ## - Starter Menu (on launch): Tribal/Cultural Identity, Name, Line of Work, Weighted Race Roll -> Enter World
 ## - Blox Fruits 4-Slot Hotbar: [1] Combat, [2] Weapon, [3] Grappling Hook, [4] Arcane Path + [Z/X/C/V] Skill Bar
@@ -22,6 +25,14 @@ var settings_system: SettingsSystem
 var command_system: CommandSystem
 var skill_tree: SkillTreeSystem
 var save_manager: SaveManager # Assigned by main.gd after setup()
+var core_loop: CoreLoopSystem
+var start_asset_card: Item3DViewportCard
+var forge_asset_card: Item3DViewportCard
+var merchant_weapon_card: Item3DViewportCard
+var merchant_hook_card: Item3DViewportCard
+var merchant_armor_card: Item3DViewportCard
+var cauldron_asset_card: Item3DViewportCard
+var stats_asset_card: Item3DViewportCard
 
 var compass_label: Label
 var status_label: Label
@@ -29,6 +40,10 @@ var log_label: Label
 var interact_prompt_label: Label
 var hotbar_label: Label
 var skillbar_label: Label
+var target_panel: PanelContainer
+var target_name_label: Label
+var target_health_bar: ProgressBar
+var target_status_label: Label
 var teleport_flash: ColorRect
 var waygate_list_vbox: VBoxContainer
 var subtitle_panel: PanelContainer
@@ -135,6 +150,7 @@ var merchant_weapon_opt: OptionButton
 var merchant_hook_opt: OptionButton
 var room_code_label: Label
 var join_url_edit: LineEdit
+var join_room_code_edit: LineEdit
 var map_info_label: Label
 
 func setup(
@@ -255,6 +271,22 @@ func setup(
 	push_log("Customize your hero on the left — press ENTER WORLD! ([Esc] Menu/Settings | [/] Cmds)")
 	if dialogue_system and not dialogue_system.voice_hint.is_empty():
 		push_log(dialogue_system.voice_hint)
+
+func attach_core_loop(core_loop: CoreLoopSystem) -> void:
+	self.core_loop = core_loop
+	var loop_hud := CoreLoopHUDScript.new()
+	loop_hud.name = "CoreLoopHUD"
+	loop_hud.setup(core_loop)
+	add_child(loop_hud)
+
+func _create_asset_card(parent: Control, asset_id: String, size: Vector2 = Vector2(192.0, 192.0)) -> Item3DViewportCard:
+	var card := Item3DViewportCardScript.new()
+	card.custom_minimum_size = size
+	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	card.set_optimizer(optimizer)
+	card.set_asset(asset_id)
+	parent.add_child(card)
+	return card
 
 func _on_controller_menu(menu_name: String) -> void:
 	if not game_started:
@@ -518,6 +550,26 @@ func _process(delta: float) -> void:
 			slot_strs.append("[%d] %s" % [s, sname])
 	hotbar_label.text = "   |   ".join(slot_strs)
 
+	var target := player.locked_target
+	if is_instance_valid(target):
+		target_panel.visible = game_started and not player.ui_blocking_input
+		var target_title := "%s Lvl %d" % [target.species_name.replace("_", " "), target.wild_level]
+		if target.tier == "Boss" or target.temperament == "Alpha":
+			target_title = "[BOSS] " + target_title
+		target_name_label.text = target_title
+		target_health_bar.max_value = target.max_hp
+		target_health_bar.value = maxf(0.0, target.hp)
+		var target_status := "%s | %s" % [target.tier, target.creature_class]
+		if target.shield_hp > 0.0:
+			target_status += " | Shield %.0f" % target.shield_hp
+		if target.torpor > 0.0:
+			target_status += " | Torpor %d%%" % int(target.torpor / maxf(1.0, target.max_torpor) * 100.0)
+		if target.boss_phase >= 2:
+			target_status += " | PHASE II — ENRAGED"
+		target_status_label.text = target_status
+	else:
+		target_panel.visible = false
+
 	# Blox Fruits Skill Bar (Z / X / C / V / F)
 	var z_cd := "READY" if float(combat.skill_cooldowns["Z"]) <= 0.0 else "%.1fs" % combat.skill_cooldowns["Z"]
 	var x_cd := "READY" if float(combat.skill_cooldowns["X"]) <= 0.0 else "%.1fs" % combat.skill_cooldowns["X"]
@@ -602,6 +654,27 @@ func _build_hud() -> void:
 	compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top_panel.add_child(compass_label)
 	add_child(top_panel)
+
+	target_panel = PanelContainer.new()
+	target_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	target_panel.offset_left = -260
+	target_panel.offset_right = 260
+	target_panel.offset_top = 54
+	target_panel.offset_bottom = 124
+	target_panel.visible = false
+	var target_v := VBoxContainer.new()
+	target_name_label = Label.new()
+	target_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	target_v.add_child(target_name_label)
+	target_health_bar = ProgressBar.new()
+	target_health_bar.custom_minimum_size = Vector2(0, 18)
+	target_health_bar.show_percentage = true
+	target_v.add_child(target_health_bar)
+	target_status_label = Label.new()
+	target_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	target_v.add_child(target_status_label)
+	target_panel.add_child(target_v)
+	add_child(target_panel)
 
 	# Top-Right Compact Live JourneyMap Minimap (Fog-of-War)
 	minimap_panel = PanelContainer.new()
@@ -779,6 +852,8 @@ func _build_starter_menu() -> void:
 		logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		logo_rect.custom_minimum_size = Vector2(0, 128)
 		v.add_child(logo_rect)
+
+		start_asset_card = _create_asset_card(v, "att_01", Vector2(192.0, 192.0))
 
 	var title := Label.new()
 	title.text = "LEGENDS OF THE TAROS: THE DAY HAS COME — CHARACTER CREATOR"
@@ -1008,6 +1083,10 @@ func _refresh_starter_culture() -> void:
 	var id := GameCatalog.random_cultural_identity(cult)
 	start_name_edit.text = String(id["name"])
 	start_attire_label.text = "Native Starter Attire: %s" % id["attire"]
+	if start_asset_card:
+		var attire_id := Asset3DSpecRegistry.find_asset_id_by_source_name(String(id["attire"]))
+		if not attire_id.is_empty():
+			start_asset_card.set_asset(attire_id)
 
 func _refresh_starter_race_lineage() -> void:
 	var r: Dictionary = GameCatalog.RACE_WEIGHTS[start_race_opt.selected]
@@ -1029,6 +1108,8 @@ func _continue_saved_game() -> void:
 	if player:
 		player.set_preview_mode(false)
 		player.set_ui_blocking(false)
+	if core_loop:
+		core_loop.resume()
 	if _sync_settings_ui.is_valid():
 		_sync_settings_ui.call()
 	push_log("Welcome back, %s! Press [J] Quest Journal or [Esc] Settings." % progression.character_name)
@@ -1071,6 +1152,8 @@ func _confirm_starter_menu() -> void:
 	if player:
 		player.set_preview_mode(false)
 		player.set_ui_blocking(false)
+	if core_loop:
+		core_loop.start()
 	if _sync_settings_ui.is_valid():
 		_sync_settings_ui.call()
 	push_log("Entered world (Seed %d) as %s (%s, %s). Press [Esc] Menu/Settings, [J] Journal, [B] Build/Mine!" % [
@@ -1106,6 +1189,8 @@ func _return_to_title_screen() -> void:
 			player.exit_active_mount()
 		player.set_preview_mode(true)
 		player.set_ui_blocking(true)
+	if core_loop:
+		core_loop.set_game_active(false)
 	if start_panel:
 		start_panel.visible = true
 	if _sync_settings_ui.is_valid():
@@ -1129,6 +1214,7 @@ func _build_stats_panel() -> void:
 	var title := Label.new()
 	title.text = "STATS, GEAR & RACE GEMS [TAB / ESC]"
 	v.add_child(title)
+	stats_asset_card = _create_asset_card(v, "wpn_01", Vector2(192.0, 192.0))
 	char_stats_label = Label.new()
 	v.add_child(char_stats_label)
 
@@ -1247,7 +1333,13 @@ func _build_forge_panel() -> void:
 	forge_weapon_opt = OptionButton.new()
 	for w in GameCatalog.WEAPONS:
 		forge_weapon_opt.add_item("%s (%s)" % [w["name"], w["type"]])
+	forge_weapon_opt.item_selected.connect(func(index: int):
+		var asset_id := Asset3DSpecRegistry.get_category_asset_id("weapons", index)
+		if forge_asset_card and not asset_id.is_empty():
+			forge_asset_card.set_asset(asset_id)
+	)
 	v.add_child(forge_weapon_opt)
+	forge_asset_card = _create_asset_card(v, "wpn_01", Vector2(192.0, 192.0))
 
 	var hlbl := Label.new()
 	hlbl.text = "Forge Heat (Ideal ~72% — bad heat lowers rarity):"
@@ -1300,6 +1392,8 @@ func _build_cauldron_panel() -> void:
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(desc)
 
+	cauldron_asset_card = _create_asset_card(v, "itm_11", Vector2(192.0, 192.0))
+
 	var brew_btn := Button.new()
 	brew_btn.text = "Brew Next Sequence Potion (1 Astral Essence + 1 Moonlight Herb)"
 	brew_btn.pressed.connect(func():
@@ -1340,7 +1434,13 @@ func _build_merchant_panel() -> void:
 	merchant_weapon_opt = OptionButton.new()
 	for w in GameCatalog.WEAPONS:
 		merchant_weapon_opt.add_item("%s (%s)" % [w["name"], w["type"]])
+	merchant_weapon_opt.item_selected.connect(func(index: int):
+		var asset_id := Asset3DSpecRegistry.get_category_asset_id("weapons", index)
+		if merchant_weapon_card and not asset_id.is_empty():
+			merchant_weapon_card.set_asset(asset_id)
+	)
 	v.add_child(merchant_weapon_opt)
+	merchant_weapon_card = _create_asset_card(v, "wpn_01", Vector2(192.0, 192.0))
 
 	buy_w_btn = Button.new()
 	buy_w_btn.text = "Buy Selected Weapon (50g -> Unlocks Slot [2])"
@@ -1360,7 +1460,13 @@ func _build_merchant_panel() -> void:
 	for h_id in GameCatalog.GRAPPLING_HOOK_SPECS.keys():
 		var spec: Dictionary = GameCatalog.GRAPPLING_HOOK_SPECS[h_id]
 		merchant_hook_opt.add_item("%s (Range %.0fm)" % [spec["name"], spec["range"]], int(h_id))
+	merchant_hook_opt.item_selected.connect(func(index: int):
+		var asset_id := Asset3DSpecRegistry.get_category_asset_id("hooks", index)
+		if merchant_hook_card and not asset_id.is_empty():
+			merchant_hook_card.set_asset(asset_id)
+	)
 	v.add_child(merchant_hook_opt)
+	merchant_hook_card = _create_asset_card(v, "hook_01", Vector2(192.0, 192.0))
 
 	buy_h_btn = Button.new()
 	buy_h_btn.text = "Buy Selected Grappling Hook (60g -> Unlocks Slot [3])"
@@ -1379,7 +1485,13 @@ func _build_merchant_panel() -> void:
 	var armor_opt := OptionButton.new()
 	for arm in GameCatalog.ARMORS:
 		armor_opt.add_item("%s (%.0f%% DEF, +%d HP — %dg)" % [arm["name"], float(arm["def"]) * 100.0, int(arm["hp_bonus"]), int(arm["price"])])
+	armor_opt.item_selected.connect(func(index: int):
+		var asset_id := Asset3DSpecRegistry.get_category_asset_id("armor", index)
+		if merchant_armor_card and not asset_id.is_empty():
+			merchant_armor_card.set_asset(asset_id)
+	)
 	v.add_child(armor_opt)
+	merchant_armor_card = _create_asset_card(v, "arm_01", Vector2(192.0, 192.0))
 	var buy_arm_btn := Button.new()
 	buy_arm_btn.text = "Buy & Equip Selected Armor Set"
 	buy_arm_btn.pressed.connect(func():
@@ -1504,15 +1616,25 @@ func _build_map_and_online_panel() -> void:
 	v.add_child(host_btn)
 
 	join_url_edit = LineEdit.new()
-	join_url_edit.placeholder_text = "ws://127.0.0.1:9050"
+	join_url_edit.placeholder_text = "wss://game.example.com:9050"
 	join_url_edit.text = "127.0.0.1"
 	v.add_child(join_url_edit)
+
+	join_room_code_edit = LineEdit.new()
+	join_room_code_edit.placeholder_text = "Room code (required)"
+	v.add_child(join_room_code_edit)
 
 	var join_btn := Button.new()
 	join_btn.text = "Join Online Cross-Play Session"
 	join_btn.pressed.connect(func():
 		if crossplay:
-			var ok := crossplay.join_online_crossplay_session(join_url_edit.text.strip_edges(), 9050, true)
+			var ok := crossplay.join_online_crossplay_session(
+				join_url_edit.text.strip_edges(),
+				join_room_code_edit.text.strip_edges(),
+				progression.character_name if progression else "Traveler",
+				9050,
+				true
+			)
 			push_log("Joining %s: %s" % [join_url_edit.text, "OK" if ok else "Failed"])
 	)
 	v.add_child(join_btn)
@@ -1693,6 +1815,20 @@ func _refresh_modal_labels() -> void:
 			progression.stats["Charisma"], progression.stats["Luck"], progression.stats["Codesses"],
 			combat.owned_weapons.size(), combat.owned_hooks.size()
 		]
+		if stats_asset_card:
+			if combat.active_slot == 2 and combat.has_any_weapon():
+				var weapon_index := int(combat.owned_weapons[combat.equipped_owned_weapon_pos]["index"])
+				stats_asset_card.set_asset(Asset3DSpecRegistry.get_category_asset_id("weapons", weapon_index))
+			elif combat.active_slot == 3 and combat.has_any_hook():
+				var hook_index := combat.owned_hooks[combat.equipped_owned_hook_pos]
+				stats_asset_card.set_asset(Asset3DSpecRegistry.get_category_asset_id("hooks", hook_index))
+			elif not combat.equipped_armor.is_empty():
+				var armor_index := 0
+				for armor_i in range(GameCatalog.ARMORS.size()):
+					if String(GameCatalog.ARMORS[armor_i]["name"]) == String(combat.equipped_armor.get("name", "")):
+						armor_index = armor_i
+						break
+				stats_asset_card.set_asset(Asset3DSpecRegistry.get_category_asset_id("armor", armor_index))
 	if story_system and progression:
 		if journal_label:
 			journal_label.text = story_system.get_journal_summary(progression.race_name)
@@ -1906,6 +2042,10 @@ func _build_settings_panel() -> void:
 		add_check.call(hud_grid, "Show Controls Legend", func(): return ss.show_controls_legend, func(on: bool): ss.show_controls_legend = on)
 		add_check.call(hud_grid, "Show Center Crosshair", func(): return ss.show_crosshair, func(on: bool): ss.show_crosshair = on)
 		add_check.call(hud_grid, "Show Performance Stats Overlay", func(): return ss.show_performance_stats, func(on: bool): ss.show_performance_stats = on)
+		add_check.call(hud_grid, "High Contrast HUD", func(): return ss.high_contrast_hud, func(on: bool): ss.high_contrast_hud = on)
+		add_check.call(hud_grid, "Combat Readability Cues", func(): return ss.combat_cues_enabled, func(on: bool): ss.combat_cues_enabled = on)
+		add_check.call(hud_grid, "Camera Shake", func(): return ss.camera_shake_enabled, func(on: bool): ss.camera_shake_enabled = on)
+		add_check.call(hud_grid, "Opt-In Local Diagnostics", func(): return ss.diagnostics_enabled, func(on: bool): ss.diagnostics_enabled = on)
 		add_check.call(hud_grid, "Auto-Pause Solo World in [Esc] Menu", func(): return ss.auto_pause_in_menu, func(on: bool):
 			ss.auto_pause_in_menu = on
 			if settings_panel != null and settings_panel.visible and game_started and world != null and (crossplay == null or crossplay.network_mode == "OFFLINE_SOLO"):
@@ -1920,6 +2060,7 @@ func _build_settings_panel() -> void:
 		gen_v.add_child(hud_grid)
 
 		add_slider.call(gen_v, "HUD Text / UI Scale: %.0f%%", 85.0, 125.0, 5.0, func(): return ss.ui_scale * 100.0, func(v: float): ss.ui_scale = v / 100.0)
+		add_slider.call(gen_v, "Caption Text Size: %.0fpx", 14.0, 24.0, 1.0, func(): return float(ss.caption_text_size), func(v: float): ss.caption_text_size = int(v))
 
 		gen_v.add_child(HSeparator.new())
 		var cr_title := Label.new()
@@ -2216,6 +2357,9 @@ func _build_settings_panel() -> void:
 				perf_stats_panel.visible = settings_system.show_performance_stats and game_started
 			if ui_theme != null:
 				ui_theme.default_font_size = clampi(int(roundf(14.0 * settings_system.ui_scale)), 12, 20)
+				ui_theme.set_color("font_color", "Label", Color.WHITE if settings_system.high_contrast_hud else Color(0.90, 0.90, 0.90))
+			if subtitle_label:
+				subtitle_label.add_theme_font_size_override("font_size", settings_system.caption_text_size)
 			if room_code_label and crossplay != null and not crossplay.active_room_code.is_empty():
 				var h_str := "[HIDDEN · STREAMER MODE]" if settings_system.streamer_privacy_mode else crossplay.active_room_code
 				room_code_label.text = "Session: %s | Code: %s" % [crossplay.network_mode, h_str]

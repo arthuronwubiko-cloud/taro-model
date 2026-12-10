@@ -12,6 +12,7 @@ extends CharacterBody3D
 signal status_message(msg: String)
 signal interact_station_requested(station_id: String)
 signal controller_menu_requested(menu_name: String)
+signal combat_hit_landed(enemy: EnemyEntity)
 
 const BASE_SPEED := 7.5
 const SPRINT_SPEED := 12.2
@@ -51,6 +52,12 @@ var left_arm: MeshInstance3D
 var right_arm: MeshInstance3D
 var left_leg: MeshInstance3D
 var right_leg: MeshInstance3D
+var left_shoulder: Node3D
+var right_shoulder: Node3D
+var left_hip: Node3D
+var right_hip: Node3D
+var head_joint: Node3D
+var weapon_joint: Node3D
 var head_mesh: MeshInstance3D
 var jaw_mesh: MeshInstance3D
 var brow_mesh: MeshInstance3D
@@ -137,6 +144,11 @@ var torch_enabled: bool = false
 var combo_step: int = 0 # 0, 1, 2 -> 3-Hit Melee Combo Chain
 var combo_reset_timer: float = 0.0
 var swing_anim_timer: float = 0.0
+var motion_elapsed: float = 0.0
+var motion_duration: float = 0.0
+var motion_active: bool = false
+var melee_impact_pending: bool = false
+var active_motion_profile: Dictionary = {}
 var dodge_iframe_timer: float = 0.0
 var perfect_dodge_buff_timer: float = 0.0
 var spell_weave_timer: float = 0.0
@@ -146,6 +158,12 @@ var archon_buff_timer: float = 0.0
 var appearance_state: Dictionary = {}
 var _base_coat_color: Color = Color(0.14, 0.17, 0.25)
 var locked_target: EnemyEntity = null
+var camera_shake_strength: float = 0.0
+var camera_shake_timer: float = 0.0
+var camera_shake_enabled: bool = true
+var combat_cues_enabled: bool = true
+var combat_feedback: CombatFeedbackSystem
+var _network_action_nonce: int = 0
 
 # Controller trigger edge detection
 var _prev_r2_pressed: bool = false
@@ -262,30 +280,33 @@ func _build_player_visuals_and_camera() -> void:
 	avatar_root.add_child(coat_mesh)
 
 	# Sculpted Hogwarts Legacy-style Face (Head + Jaw + Brow + Eyes)
+	head_joint = Node3D.new()
+	head_joint.position = Vector3(0.0, 1.66, 0.0)
+	avatar_root.add_child(head_joint)
 	head_mesh = MeshInstance3D.new()
 	var hsphere := SphereMesh.new()
 	hsphere.radius = 0.20
 	hsphere.height = 0.42
 	head_mesh.mesh = hsphere
-	head_mesh.position = Vector3(0.0, 1.66, 0.0)
+	head_mesh.position = Vector3.ZERO
 	head_mesh.material_override = skin_mat
-	avatar_root.add_child(head_mesh)
+	head_joint.add_child(head_mesh)
 
 	jaw_mesh = MeshInstance3D.new()
 	var jbox := BoxMesh.new()
 	jbox.size = Vector3(0.24, 0.14, 0.22)
 	jaw_mesh.mesh = jbox
-	jaw_mesh.position = Vector3(0.0, 1.54, -0.04)
+	jaw_mesh.position = Vector3(0.0, -0.12, -0.04)
 	jaw_mesh.material_override = skin_mat
-	avatar_root.add_child(jaw_mesh)
+	head_joint.add_child(jaw_mesh)
 
 	brow_mesh = MeshInstance3D.new()
 	var bbox := BoxMesh.new()
 	bbox.size = Vector3(0.24, 0.032, 0.05)
 	brow_mesh.mesh = bbox
-	brow_mesh.position = Vector3(0.0, 1.71, -0.175)
+	brow_mesh.position = Vector3(0.0, 0.05, -0.175)
 	brow_mesh.material_override = hair_mat
-	avatar_root.add_child(brow_mesh)
+	head_joint.add_child(brow_mesh)
 
 	eye_meshes.clear()
 	for ex in [-0.075, 0.075]:
@@ -294,14 +315,14 @@ func _build_player_visuals_and_camera() -> void:
 		es.radius = 0.029
 		es.height = 0.058
 		eye.mesh = es
-		eye.position = Vector3(ex, 1.67, -0.185)
+		eye.position = Vector3(ex, 0.01, -0.185)
 		var emat := StandardMaterial3D.new()
 		emat.albedo_color = Color(0.95, 0.78, 0.28)
 		emat.emission_enabled = true
 		emat.emission = Color(0.95, 0.78, 0.28)
 		emat.emission_energy_multiplier = 0.75
 		eye.material_override = emat
-		avatar_root.add_child(eye)
+		head_joint.add_child(eye)
 		eye_meshes.append(eye)
 
 	# Hair + Dynamic Headgear anchor
@@ -310,59 +331,70 @@ func _build_player_visuals_and_camera() -> void:
 	hair_sphere.radius = 0.225
 	hair_sphere.height = 0.34
 	hair_mesh.mesh = hair_sphere
-	hair_mesh.position = Vector3(0.0, 1.74, 0.03)
+	hair_mesh.position = Vector3(0.0, 0.08, 0.03)
 	hair_mesh.material_override = hair_mat
-	avatar_root.add_child(hair_mesh)
+	head_joint.add_child(hair_mesh)
 
 	headgear_root = Node3D.new()
-	headgear_root.position = Vector3(0.0, 1.84, 0.0)
-	avatar_root.add_child(headgear_root)
+	headgear_root.position = Vector3(0.0, 0.18, 0.0)
+	head_joint.add_child(headgear_root)
 
 	facial_feature_root = Node3D.new()
-	facial_feature_root.position = Vector3(0.0, 1.66, 0.0)
-	avatar_root.add_child(facial_feature_root)
+	head_joint.add_child(facial_feature_root)
 
 	race_traits_root = Node3D.new()
 	avatar_root.add_child(race_traits_root)
 	dragonborn_variant_idx = randi() % GameCatalog.DRAGONBORN_SUBTLE_VARIANTS.size()
 
-	# Articulated Arms & Legs
+	# Articulated shoulder and hip joints. The visible meshes remain children
+	# of their joints so movement and attacks rotate around believable pivots.
 	var arm_mesh_res := CapsuleMesh.new()
 	arm_mesh_res.radius = 0.095
 	arm_mesh_res.height = 0.62
+	left_shoulder = Node3D.new()
+	left_shoulder.position = Vector3(-0.38, 1.10, 0.0)
+	avatar_root.add_child(left_shoulder)
 	left_arm = MeshInstance3D.new()
 	left_arm.mesh = arm_mesh_res
-	left_arm.position = Vector3(-0.38, 1.10, 0.0)
 	left_arm.material_override = coat_mat
-	avatar_root.add_child(left_arm)
+	left_shoulder.add_child(left_arm)
 
+	right_shoulder = Node3D.new()
+	right_shoulder.position = Vector3(0.38, 1.10, 0.0)
+	avatar_root.add_child(right_shoulder)
 	right_arm = MeshInstance3D.new()
 	right_arm.mesh = arm_mesh_res
-	right_arm.position = Vector3(0.38, 1.10, 0.0)
 	right_arm.material_override = coat_mat
-	avatar_root.add_child(right_arm)
+	right_shoulder.add_child(right_arm)
 
 	var leg_mesh_res := CapsuleMesh.new()
 	leg_mesh_res.radius = 0.11
 	leg_mesh_res.height = 0.78
+	left_hip = Node3D.new()
+	left_hip.position = Vector3(-0.15, 0.42, 0.0)
+	avatar_root.add_child(left_hip)
 	left_leg = MeshInstance3D.new()
 	left_leg.mesh = leg_mesh_res
-	left_leg.position = Vector3(-0.15, 0.42, 0.0)
 	left_leg.material_override = trouser_mat
-	avatar_root.add_child(left_leg)
+	left_hip.add_child(left_leg)
 
+	right_hip = Node3D.new()
+	right_hip.position = Vector3(0.15, 0.42, 0.0)
+	avatar_root.add_child(right_hip)
 	right_leg = MeshInstance3D.new()
 	right_leg.mesh = leg_mesh_res
-	right_leg.position = Vector3(0.15, 0.42, 0.0)
 	right_leg.material_override = trouser_mat
-	avatar_root.add_child(right_leg)
+	right_hip.add_child(right_leg)
 
+	weapon_joint = Node3D.new()
+	weapon_joint.position = Vector3(0.0, -0.08, -0.10)
+	right_shoulder.add_child(weapon_joint)
 	weapon_mesh = MeshInstance3D.new()
 	var wbox := BoxMesh.new()
 	wbox.size = Vector3(0.11, 0.13, 1.05)
 	weapon_mesh.mesh = wbox
-	weapon_mesh.position = Vector3(0.50, 1.02, -0.52)
-	avatar_root.add_child(weapon_mesh)
+	weapon_mesh.position = Vector3(0.0, 0.0, -0.62)
+	weapon_joint.add_child(weapon_mesh)
 
 	torch_light = OmniLight3D.new()
 	torch_light.position = Vector3(-0.55, 1.35, -0.45)
@@ -467,7 +499,7 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 		jaw_mesh.scale = face.get("jaw_scale", Vector3(0.86, 0.65, 0.84))
 	if brow_mesh:
 		brow_mesh.material_override = hair_mat
-		brow_mesh.position.y = float(face.get("brow_y", 1.71))
+		brow_mesh.position.y = float(face.get("brow_y", 1.71)) - 1.66
 
 	var esize := float(face.get("eye_size", 0.029))
 	for e in eye_meshes:
@@ -487,28 +519,28 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 		match hair_style:
 			"Spiky Anime", "Messy Shonen":
 				hair_mesh.scale = Vector3(1.18, 1.24, 1.20)
-				hair_mesh.position = Vector3(0.0, 1.78, 0.02)
+				hair_mesh.position = Vector3(0.0, 0.12, 0.02)
 			"Braided Crown", "Samurai Topknot":
 				hair_mesh.scale = Vector3(1.06, 1.18, 1.06)
-				hair_mesh.position = Vector3(0.0, 1.80, 0.03)
+				hair_mesh.position = Vector3(0.0, 0.14, 0.03)
 			"Long Mystic", "Twin Anime Tails":
 				hair_mesh.scale = Vector3(1.10, 1.62, 1.16)
-				hair_mesh.position = Vector3(0.0, 1.60, 0.08)
+				hair_mesh.position = Vector3(0.0, -0.06, 0.08)
 			"Locs / Dreadlocks":
 				hair_mesh.scale = Vector3(1.18, 1.48, 1.22)
-				hair_mesh.position = Vector3(0.0, 1.66, 0.06)
+				hair_mesh.position = Vector3(0.0, 0.0, 0.06)
 			"Afro Halo":
 				hair_mesh.scale = Vector3(1.38, 1.32, 1.38)
-				hair_mesh.position = Vector3(0.0, 1.78, 0.02)
+				hair_mesh.position = Vector3(0.0, 0.12, 0.02)
 			"High Taper Fade":
 				hair_mesh.scale = Vector3(0.96, 1.08, 0.98)
-				hair_mesh.position = Vector3(0.0, 1.79, 0.01)
+				hair_mesh.position = Vector3(0.0, 0.13, 0.01)
 			"Slicked Aristocrat", "Swept Fringe":
 				hair_mesh.scale = Vector3(1.04, 0.94, 1.16)
-				hair_mesh.position = Vector3(0.0, 1.74, 0.04)
+				hair_mesh.position = Vector3(0.0, 0.08, 0.04)
 			_:
 				hair_mesh.scale = Vector3(1.05, 1.0, 1.12)
-				hair_mesh.position = Vector3(0.0, 1.74, 0.03)
+				hair_mesh.position = Vector3(0.0, 0.08, 0.03)
 
 	_pre_haki_materials.clear()
 	if torso_mesh and coat_mesh and left_arm and right_arm and sash_mesh:
@@ -849,10 +881,21 @@ func refresh_weapon_visual() -> void:
 		weapon_mesh.visible = true
 		var w := combat.get_equipped_weapon()
 		var profile := String(w.get("profile", "FORGED_STEEL_BLADE"))
+		var weapon_name := String(w["name"])
+		var weapon_type := String(w["type"])
+		var dimensions := CombatMotionProfiles.get_weapon_dimensions(weapon_name, weapon_type)
+		var weapon_box := BoxMesh.new()
+		weapon_box.size = dimensions
+		weapon_mesh.mesh = weapon_box
+		weapon_mesh.position = Vector3(0.0, 0.0, -dimensions.z * 0.5 - 0.12)
 		weapon_mesh.material_override = GameCatalog.build_pbr_material(profile, combat.get_equipped_weapon_rarity())
 	elif combat.active_slot == 3 and combat.has_any_hook():
 		weapon_mesh.visible = true
 		var spec := combat.get_equipped_hook_spec()
+		var hook_box := BoxMesh.new()
+		hook_box.size = Vector3(0.12, 0.12, 0.72)
+		weapon_mesh.mesh = hook_box
+		weapon_mesh.position = Vector3(0.0, 0.0, -0.48)
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = spec.get("color", Color.GRAY)
 		mat.metallic = 0.85
@@ -860,6 +903,10 @@ func refresh_weapon_visual() -> void:
 		weapon_mesh.material_override = mat
 	elif combat.active_slot == 4:
 		weapon_mesh.visible = true
+		var arcane_box := BoxMesh.new()
+		arcane_box.size = Vector3(0.10, 0.12, 1.18)
+		weapon_mesh.mesh = arcane_box
+		weapon_mesh.position = Vector3(0.0, 0.0, -0.70)
 		weapon_mesh.material_override = GameCatalog.build_pbr_material("ARCANE_CRYSTAL_AND_GOLD", GameCatalog.LootRarity.EPIC)
 	else:
 		weapon_mesh.visible = false
@@ -977,6 +1024,9 @@ func _apply_build_tool() -> void:
 		if touched.is_empty():
 			status_message.emit("Cannot terraform inside Dawnlight Hub Plaza!")
 		else:
+			if crossplay:
+				_network_action_nonce += 1
+				crossplay.submit_authoritative_world_edit("terraform", pos, _network_action_nonce)
 			status_message.emit("Dug terrain crater (-1.2m across %d chunks)." % touched.size())
 		return
 	if tool == "raise":
@@ -984,6 +1034,9 @@ func _apply_build_tool() -> void:
 		if touched.is_empty():
 			status_message.emit("Cannot terraform inside Dawnlight Hub Plaza!")
 		else:
+			if crossplay:
+				_network_action_nonce += 1
+				crossplay.submit_authoritative_world_edit("terraform", pos, _network_action_nonce)
 			status_message.emit("Raised terrain mound (+1.2m across %d chunks)." % touched.size())
 		return
 
@@ -1010,6 +1063,9 @@ func _apply_build_tool() -> void:
 
 	var res := world.place_structure(tool, pos, rotation.y)
 	if bool(res.get("ok", false)):
+		if crossplay:
+			_network_action_nonce += 1
+			crossplay.submit_authoritative_world_edit("place", pos, _network_action_nonce)
 		swing_anim_timer = 0.22
 		status_message.emit("Placed persistent %s at (%.0f, %.0f, %.0f)!" % [tool.capitalize(), pos.x, pos.y, pos.z])
 
@@ -1019,6 +1075,9 @@ func _dismantle_at_cursor() -> void:
 	var pos := _get_build_target_pos()
 	var res := world.remove_nearest_placed_structure(pos, 6.0)
 	if bool(res.get("ok", false)):
+		if crossplay:
+			_network_action_nonce += 1
+			crossplay.submit_authoritative_world_edit("dismantle", pos, _network_action_nonce)
 		var stype := String(res.get("type", "block"))
 		if combat != null:
 			combat.add_material("Stone Block" if stype == "block" else "Hardwood", 1)
@@ -1034,6 +1093,9 @@ func harvest_nearest_resource() -> Dictionary:
 		return {"ok": false}
 	var res := world.harvest_prop(prop["coord"] as Vector2i, int(prop["idx"]))
 	if bool(res.get("ok", false)):
+		if crossplay:
+			_network_action_nonce += 1
+			crossplay.submit_authoritative_world_edit("mine", prop["pos"] as Vector3, _network_action_nonce)
 		var mname := String(res.get("material", "Stone Block"))
 		var qty := int(res.get("qty", 1))
 		var gold := int(res.get("gold", 4))
@@ -1261,6 +1323,12 @@ func toggle_torch() -> void:
 		story_system.set_stat_max("torch", 1, progression)
 	status_message.emit("Handheld Torch: %s" % ("ON" if torch_enabled else "OFF"))
 
+func trigger_camera_shake(strength: float, duration: float) -> void:
+	if not camera_shake_enabled:
+		return
+	camera_shake_strength = maxf(camera_shake_strength, clampf(strength, 0.0, 1.5))
+	camera_shake_timer = maxf(camera_shake_timer, clampf(duration, 0.03, 0.35))
+
 func place_ping() -> void:
 	_place_holographic_ping()
 	if story_system:
@@ -1388,17 +1456,7 @@ func _physics_process(delta: float) -> void:
 		var want_xp := (1.25 * pot_mult) if (racial and racial.buff_remaining > 0.0 and racial.active_race == "HUMAN") else 1.0
 		if not is_equal_approx(progression.xp_multiplier_bonus, want_xp):
 			progression.xp_multiplier_bonus = want_xp
-	if swing_anim_timer > 0.0:
-		swing_anim_timer = maxf(0.0, swing_anim_timer - delta)
-		if right_arm and weapon_mesh:
-			var t := 1.0 - (swing_anim_timer / 0.24)
-			var arc := sin(t * PI)
-			if combo_step == 1:
-				right_arm.rotation = Vector3(-arc * 1.4, -arc * 0.9, 0.0)
-			elif combo_step == 2:
-				right_arm.rotation = Vector3(-arc * 1.5, arc * 1.1, 0.0)
-			else:
-				right_arm.rotation = Vector3(-arc * 2.2, 0.0, 0.0) # Heavy Overhead Finisher
+	_update_player_motion(delta)
 	if progression and not ui_blocking_input:
 		progression.stamina = minf(progression.max_stamina, progression.stamina + 22.0 * delta)
 
@@ -1612,20 +1670,20 @@ func _physics_process(delta: float) -> void:
 
 	# Animate ARK/anime articulated limbs while running/walking
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	if horiz_speed > 0.35 and not is_mounted_or_vehicle:
+	if horiz_speed > 0.35 and not is_mounted_or_vehicle and not motion_active:
 		walk_cycle += delta * horiz_speed * 1.15
 		var swing := sin(walk_cycle) * 0.55
-		if left_leg and right_leg:
-			left_leg.rotation.x = swing
-			right_leg.rotation.x = -swing
-		if left_arm and right_arm and swing_anim_timer <= 0.0:
-			left_arm.rotation.x = -swing * 0.75
-			right_arm.rotation.x = swing * 0.75
-	elif left_leg and right_leg and left_arm and right_arm and swing_anim_timer <= 0.0:
-		left_leg.rotation.x = lerpf(left_leg.rotation.x, 0.0, delta * 10.0)
-		right_leg.rotation.x = lerpf(right_leg.rotation.x, 0.0, delta * 10.0)
-		left_arm.rotation.x = lerpf(left_arm.rotation.x, 0.0, delta * 10.0)
-		right_arm.rotation.x = lerpf(right_arm.rotation.x, 0.0, delta * 10.0)
+		if left_hip and right_hip:
+			left_hip.rotation.x = swing
+			right_hip.rotation.x = -swing
+		if left_shoulder and right_shoulder:
+			left_shoulder.rotation.x = -swing * 0.75
+			right_shoulder.rotation.x = swing * 0.75
+	elif left_hip and right_hip and left_shoulder and right_shoulder and not motion_active:
+		left_hip.rotation.x = lerpf(left_hip.rotation.x, 0.0, delta * 10.0)
+		right_hip.rotation.x = lerpf(right_hip.rotation.x, 0.0, delta * 10.0)
+		left_shoulder.rotation.x = lerpf(left_shoulder.rotation.x, 0.0, delta * 10.0)
+		right_shoulder.rotation.x = lerpf(right_shoulder.rotation.x, 0.0, delta * 10.0)
 
 	if cam_pivot != null:
 		var bob_target := _cam_base_y
@@ -1951,22 +2009,82 @@ func _update_grapple_rope_mesh() -> void:
 		grapple_rope.look_at(grapple_point, Vector3.UP)
 		grapple_rope.rotate_object_local(Vector3.RIGHT, PI * 0.5)
 
+func _start_combat_motion(weapon_name: String, weapon_type: String) -> void:
+	active_motion_profile = CombatMotionProfiles.get_profile(weapon_name, weapon_type)
+	motion_duration = float(active_motion_profile.get("duration", 0.36))
+	motion_elapsed = 0.0
+	motion_active = true
+	swing_anim_timer = motion_duration
+
+func _update_player_motion(delta: float) -> void:
+	if swing_anim_timer > 0.0:
+		swing_anim_timer = maxf(0.0, swing_anim_timer - delta)
+	if camera_shake_timer > 0.0:
+		camera_shake_timer = maxf(0.0, camera_shake_timer - delta)
+		if camera:
+			camera.position = Vector3(
+				randf_range(-camera_shake_strength, camera_shake_strength) * 0.08,
+				randf_range(-camera_shake_strength, camera_shake_strength) * 0.06,
+				0.0
+			)
+	elif camera:
+		camera.position = camera.position.lerp(Vector3.ZERO, delta * 18.0)
+	if not motion_active:
+		if head_joint:
+			head_joint.rotation = head_joint.rotation.lerp(Vector3.ZERO, delta * 10.0)
+		if avatar_root:
+			avatar_root.rotation.x = lerpf(avatar_root.rotation.x, 0.0, delta * 10.0)
+			avatar_root.rotation.z = lerpf(avatar_root.rotation.z, 0.0, delta * 10.0)
+		if weapon_joint:
+			weapon_joint.rotation = weapon_joint.rotation.lerp(Vector3.ZERO, delta * 10.0)
+		return
+
+	motion_elapsed += delta
+	var phase := clampf(motion_elapsed / maxf(motion_duration, 0.001), 0.0, 1.0)
+	var pose := CombatMotionProfiles.sample_pose(active_motion_profile, phase, combo_step)
+	if right_shoulder:
+		right_shoulder.rotation = pose["right_shoulder"] as Vector3
+	if left_shoulder:
+		left_shoulder.rotation = pose["left_shoulder"] as Vector3
+	if left_hip and right_hip:
+		left_hip.rotation.x = float(pose["leg_swing"])
+		right_hip.rotation.x = -float(pose["leg_swing"])
+	if avatar_root:
+		avatar_root.rotation.x = float((pose["torso"] as Vector3).z) * 0.45
+		avatar_root.rotation.z = float((pose["torso"] as Vector3).x) * 0.45
+	if head_joint:
+		head_joint.rotation = pose["head"] as Vector3
+	if weapon_joint:
+		weapon_joint.rotation = Vector3(
+			float((pose["right_shoulder"] as Vector3).z) * 0.22,
+			float((pose["right_shoulder"] as Vector3).y) * 0.12,
+			float(pose["weapon_roll"])
+		)
+
+	if phase >= 1.0:
+		motion_active = false
+		active_motion_profile.clear()
+
 func _perform_attack() -> void:
-	if attack_cooldown > 0.0 or combat == null or progression == null:
+	if attack_cooldown > 0.0 or melee_impact_pending or combat == null or progression == null:
 		return
 	var is_ranged := false
 	var max_range := 4.4
 	var label_name := "Combat Strike"
 	var wtype := ""
+	var motion_weapon_name := "Iron Knuckle Gauntlets"
 	if combat.active_slot == 2 and combat.has_any_weapon():
 		var w := combat.get_equipped_weapon()
 		label_name = String(w["name"])
 		wtype = String(w["type"])
+		motion_weapon_name = label_name
 		is_ranged = wtype in ["firearm", "crossbow", "arcane"]
 		attack_cooldown = 0.22 if wtype == "firearm" else 0.30
 		max_range = 75.0 if is_ranged else 4.6
 	elif combat.active_slot == 4:
 		label_name = "%s Bolt" % progression.pathway
+		motion_weapon_name = "Dragonsteel Astral Blade"
+		wtype = "arcane"
 		is_ranged = true
 		attack_cooldown = 0.34
 		max_range = 60.0
@@ -1974,11 +2092,23 @@ func _perform_attack() -> void:
 		attack_cooldown = 0.26
 	if skill_tree and (combat.active_slot == 1 or wtype in ["gauntlet", "claw"]):
 		attack_cooldown *= skill_tree.get_brawler_cooldown_mult()
+	var motion_profile := CombatMotionProfiles.get_profile(motion_weapon_name, wtype)
+	var motion_reach := float(motion_profile.get("reach", 1.0))
+	if not is_ranged:
+		max_range = maxf(max_range, 4.4 + motion_reach * 0.34)
+	attack_cooldown = maxf(attack_cooldown, float(motion_profile.get("duration", 0.36)) * 0.86)
 
 	# Epic Fight 3-Hit Combo Chain
 	combo_step = (combo_step % 3) + 1
 	combo_reset_timer = 1.45
-	swing_anim_timer = 0.24
+	_start_combat_motion(motion_weapon_name, wtype)
+	var attack_forward := -transform.basis.z.normalized()
+	if crossplay:
+		_network_action_nonce += 1
+		var target_position := global_position + attack_forward * 4.0
+		if is_instance_valid(locked_target):
+			target_position = locked_target.global_position
+		crossplay.submit_authoritative_combat_action("attack", target_position, _network_action_nonce)
 	var combo_mult := 1.0 if combo_step == 1 else (1.25 if combo_step == 2 else 1.70)
 	if combo_step == 3 and skill_tree:
 		combo_mult *= skill_tree.get_heavy_finisher_mult()
@@ -2026,15 +2156,26 @@ func _perform_attack() -> void:
 				if world:
 					world.spawn_vfx_burst(hit["position"], Color(1.0, 0.85, 0.35, 0.85), 0.55)
 				var tag := " [HEADSHOT!]" if is_headshot else ""
+				combat_hit_landed.emit(enemy)
+				if combat_feedback:
+					combat_feedback.register_hit(dmg, hit["position"], combo_step == 3)
 				status_message.emit("%s (%s) hit %s for %.0f dmg%s" % [label_name, combo_tag, enemy.tier, dmg, tag])
 				return
 		status_message.emit("Fired %s" % label_name)
+		return
+
+	melee_impact_pending = true
+	var impact_delay := motion_duration * clampf(float(motion_profile.get("impact", 0.62)), 0.05, 0.95)
+	await get_tree().create_timer(impact_delay).timeout
+	melee_impact_pending = false
+	if not is_instance_valid(self):
 		return
 
 	# Dynamic Melee Cleave Arc (hits all enemies in front cone — Epic Fight / Hammerwatch feel!)
 	var forward := -transform.basis.z.normalized()
 	velocity += forward * (4.5 if combo_step < 3 else 7.5) # Forward combat lunge momentum
 	var melee_hits := 0
+	var landed_enemy: EnemyEntity = null
 	var dmg := combat.compute_attack_damage(progression, false, combo_mult)
 	if aura_haki:
 		dmg *= aura_haki.get_armament_damage_mult()
@@ -2046,6 +2187,8 @@ func _perform_attack() -> void:
 			var to_e: Vector3 = e.global_position - global_position
 			var d := to_e.length()
 			if d <= max_range and (d < 1.8 or forward.dot(to_e.normalized()) > 0.25):
+				if landed_enemy == null:
+					landed_enemy = e
 				var kb_strength := 7.0 if combo_step < 3 else 14.5
 				e.take_damage(dmg, to_e.normalized() * kb_strength, "", guard_break, torpor_mult)
 				if combo_step == 3 and skill_tree and skill_tree.has_sovereign_heavy_stagger():
@@ -2065,6 +2208,10 @@ func _perform_attack() -> void:
 					e.take_damage(dmg * 0.45, sk_kb, "", guard_break * 1.2, torpor_mult)
 		if world:
 			world.spawn_vfx_burst(global_position + Vector3(0, 0.6, 0), Color(1.0, 0.55, 0.15, 0.85), 1.6, true)
+	if landed_enemy != null:
+		combat_hit_landed.emit(landed_enemy)
+		if combat_feedback:
+			combat_feedback.register_hit(dmg, landed_enemy.global_position, combo_step == 3)
 	if melee_hits > 0 and skill_tree and skill_tree.has_spirit_siphon():
 		progression.stats_changed.emit()
 	if world:
@@ -2169,6 +2316,8 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 	if racial and racial.buff_remaining > 0.0 and racial.active_race == "IRONFORGE_DWARF":
 		dmg *= 0.55
 	progression.hp = maxf(0.0, progression.hp - dmg)
+	if combat_feedback:
+		combat_feedback.register_hit(dmg, global_position + Vector3(0, 1.1, 0), dmg >= 20.0)
 	if dmg > 0.0:
 		# Hit rumble scales with the share of the 100-HP baseline lost in one blow.
 		var hit_share := clampf(dmg / ProgressionSystem.BASE_MAX_HP, 0.0, 1.0)

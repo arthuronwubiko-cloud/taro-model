@@ -9,6 +9,16 @@
 
 ## 1. Your First 10 Minutes (Quick Start Loop)
 
+### The Guided First 30-Minute Core Loop
+After **ENTER WORLD**, the on-screen Core Loop panel guides one complete first-session arc:
+1. **Awaken:** Reach the nearest Unknown Pathway Shrine and press `[E]`.
+2. **Equip:** Buy or forge your first weapon in Slot `[2]`.
+3. **Practice:** Land 3 attacks on the Trial Mossback.
+4. **Confront:** Defeat the Trial Mossback using movement, dodging, and the 3-hit combo.
+5. **Choose:** Permanently unlock the first node in **Vanguard**, **Grapple**, or **Arcane** and receive a completion reward.
+
+The objective panel remains visible throughout this opening sequence and saves its progress with your world.
+
 1. **Create Your Explorer (Starter Menu — `100` Base HP & World Seed):**
    Every Level 1 adventurer starts around a **100 Max HP baseline** (`+5 HP` per level, `+1 HP` per Strength, `+0.5 HP` per Stamina). Pick a custom **World Seed** or click **Random Seed** to generate a deterministic or brand-new procedural realm, then choose your Cultural Identity (8 starting cultural attire styles & random name pools), Line of Work (`27` professions), appearance (14 faces, 14 skin tones, 12 hairstyles, 14 eye colors, 10 facial features, 7 body builds, 10 coat palettes, 8 starter headgears), and Bloodline Race roll.
    *Note: The Starter Menu displays your race's **ancient bloodline lineage lore only** so exploration never spoils hidden stat attributes during character creation.*
@@ -26,13 +36,20 @@
 
 ## 2. Controls, Escape Pause & Settings Page (`[Esc]` / `[O]`) & Three Camera Perspectives
 
+### Accessibility & Feedback
+- **High Contrast HUD:** Enable or disable high-contrast labels in `[Esc]` -> Settings -> General.
+- **Combat Readability:** Toggle combat cues independently from other HUD elements.
+- **Camera Shake:** Disable camera shake while retaining hit-stop and impact feedback.
+- **Captions:** Adjust subtitle/caption text from 14px to 24px.
+- **Opt-In Diagnostics:** Local diagnostic logs are disabled by default and only write to `user://taros_diagnostics.log` when enabled.
+
 ### Pause & Settings Page (`[Esc]` / `[O]`)
 Press **`Esc`** during gameplay (or **`O`**, click the top-left **`[Esc] Menu / Settings`** HUD button, or choose **`Settings & Accessibility`** on the Starter Menu) to open the **6-Tab Pause & Settings Page**:
 - **General:** Graphics/Power Presets, Camera Mode (`[F5]`), **Camera Distance (`2.4–8.0m`)**, Mouse/Controller Sensitivity, Invert Y, FOV, **Shift-Lock Switch (`Left Alt`)**, Camera Head-Bob, **Reduced Motion**, HUD visibility toggles (*Minimap*, *Controls Legend*, *Crosshair*, **Live Performance Stats Overlay**), UI Scale (`85%–125%`), **Auto-Pause Solo Worlds**, Creative Mode, and **Reset All Settings**.
 - **Video:** **Display Mode** (*Windowed / Borderless / Fullscreen*), **VSync** (*On / Off / Adaptive*), **FPS Limit** (*Auto / 30 / 60 / 90 / 120 / Unlimited*), **3D Render Resolution Scale (`50–100%`)**, **Brightness / Gamma**, Render Distance, Chunk Radius (`1–6`), Shadows, Particles, FX, and Atmospheric Fog.
 - **Audio:** **Master Volume**, **Dialogue / Cutscene Voice Volume**, **Ambient Whisper Volume**, **Voice Speech Rate**, OS TTS Voices toggle, Ambient Whispers toggle, and Typewriter Subtitles toggle.
 - **Controller:** Full plug-and-play gamepad remapping, presets, deadzones, response curves, trigger threshold, Aim Assist, and Vibration.
-- **Session & Safety:** Live Room Code & World Seed copy, Disconnect Session, **Safe Chat / Profanity Filter**, **Streamer Privacy Mode** (hides room codes), **Multiplayer Join Policy** (*Everyone / Room Code Only / Solo Locked*), **Players in Realm Roster** (**Mute**, **Block**, host-only **Kick**), and local **Report Player / Issue** logging (`user://moderation_reports.log`).
+- **Session & Safety:** Live Room Code & World Seed copy, Disconnect Session, **Safe Chat / Profanity Filter**, **Streamer Privacy Mode** (hides room codes), **Multiplayer Join Policy** (*Everyone / Room Code Only / Solo Locked*), **Players in Realm Roster** (**Mute**, **Block**, host-only **Kick**), and local **Report Player / Issue** logging (`user://moderation_reports.log`). Remote joins require a secure `wss://` endpoint and the generated room code; direct plaintext hosting is limited to loopback development.
 - **Controls:** Full keyboard, mouse, and gamepad reference.
 - **Bottom Action Footer:** **Resume Game (`[Esc]`)**, **Save World**, **Reset Character** (2-click confirm), **Return to Title** (auto-saves), and **Quit Game**.
 
@@ -89,6 +106,7 @@ Every build revolves around switching seamlessly across the 4-slot bar:
 3. **Perfect Dodge (`[Q]`):** Rolling inside the attack window grants **`0.35s` of invulnerability frames**, refunds **`+25 Stamina`**, and charges a **`+35% Counter Strike`**.
 4. **Gunplay & Headshots:** Holding RMB (`L2`/`LT`) tightens gun bloom over the shoulder; upper-hitbox shots trigger **critical headshot multipliers**.
 5. **ARK-Style Torpor Knockouts:** Heavy blunt weapons, Gauntlets, and stun hits build **Torpor** on wild creatures, knocking them unconscious for double spirit/loot rewards!
+6. **Target Lock & Boss Phase II:** Press `[L]` or Middle Mouse to open the live target panel. Bosses and Alpha creatures enter **Phase II at 50% HP**, becoming faster, stronger, and more aggressive. Watch for the shorter AoE telegraph and reposition before the slam lands.
 
 ---
 

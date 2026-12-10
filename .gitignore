@@ -2,6 +2,8 @@
 lotm_vertical_slice/.godot/
 builds/
 lotm_vertical_slice/builds/
+build/
+dist/
 import.log
 lotm_vertical_slice/import.log
 mcp/

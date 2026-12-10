@@ -50,3 +50,23 @@ Executed via live Chromium browser automation on Desktop (`1280×800`) and Mobil
     3. Deep anchor/scroll jumps on `/play` skipping Section II reveal -> added `revealPassedTargets()` in `site/scripts/motion.js`; re-verified Section II reveals immediately when jumping directly to `#command-filter`.
 - **GitHub Actions Godot 4.3 CI & Standalone Desktop Release:**
   - Verified headless Godot 4.3 `--import` (all 22 `.gd` scripts parse with 0 errors), `res://tests/run_tests.gd` headless unit suite, and standalone `.github/workflows/release.yml` packaging (`LegendsOfTheTaros-Windows-x64.exe`, `.zip`, Universal `.dmg` containing `Legends of the Taros.app`, and `LegendsOfTheTaros-Linux-x86_64.tar.gz`).
+
+## 5. Production Hardening Pass
+- **Godot 4.3 Headless Suite:** 859 tests passed with 0 failures after authoritative multiplayer validation, save migration/recovery, world LOD budgets, combat feedback, balance invariants, accessibility settings, and diagnostics coverage were added.
+- **Security:** Remote joins require a generated room code and `wss://`; direct plaintext hosting is restricted to loopback.
+- **Save Integrity:** Atomic `.tmp` writes rotate `.bak` backups and corrupted primary saves fall back to the latest backup.
+- **Release Gate:** `npm run verify:release` validates export metadata and requires signing credentials for tagged releases.
+
+## 6. Cross-Platform Release Packager
+- **Packager Tests:** `npm run test:packager` exercises synthetic Windows PE, Linux ELF, macOS Universal 2, ZIP/TAR/GZ creation, executable permission preservation, SHA-256 manifest generation, and DMG-only orchestration.
+- **Artifacts:** Windows x64 `.exe` + `.zip`, macOS Universal 2 `.zip` + `.tar` + `.dmg`, and Linux x86_64 `.tar.gz`.
+- **Linux Compatibility:** Release manifest lists the ten supported gaming distributions: SteamOS/Bazzite, Nobara, Pop!_OS, CachyOS, Garuda, Arch, Fedora, Linux Mint, Ubuntu, and openSUSE Tumbleweed.
+- **CI Gate:** `.github/workflows/release.yml` runs the packager test before export and uses the packager for both desktop artifact creation and DMG finalization.
+
+## 7. Real Cross-Platform Export & Package Verification
+- **Godot Engine:** Official Godot 4.3 stable engine and matching export templates.
+- **Exports:** Windows x64 PE, Linux x86_64 ELF, and macOS Universal 2 (`x86_64` + `arm64`) were exported successfully.
+- **Packages:** Windows `.exe`/`.zip`, macOS `.zip`/`.tar`/`.dmg`, and Linux `.tar.gz` were created and integrity-checked.
+- **Archive Validation:** ZIP and TAR/GZ extraction checks passed; the macOS DMG passed `hdiutil verify`.
+- **Manifest Validation:** SHA-256 checksums and byte sizes for all five published artifacts were verified.
+- **Runtime Verification:** The full Godot suite passed 860 tests with 0 failures; the macOS exported executable was identified as a Universal 2 binary.

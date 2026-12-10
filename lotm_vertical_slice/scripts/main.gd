@@ -17,6 +17,11 @@ var aura_haki: AuraHakiSystem
 var skill_tree: SkillTreeSystem
 var world_manager: WorldManager
 var player: PlayerController
+var core_loop: CoreLoopSystem
+var combat_feedback: CombatFeedbackSystem
+var release_diagnostics: ReleaseDiagnostics
+var _remote_player_nodes: Dictionary = {}
+var _handled_network_nonces: Dictionary = {}
 var hud: HUDController
 var save_manager: SaveManager
 
@@ -34,6 +39,10 @@ func _ready() -> void:
 	online_crossplay = OnlineCrossplayAndMobileSystem.new()
 	online_crossplay.name = "OnlineCrossplayAndMobileSystem"
 	add_child(online_crossplay)
+	online_crossplay.authoritative_player_state.connect(_on_authoritative_player_state)
+	online_crossplay.player_left_world.connect(_remove_remote_player_proxy)
+	online_crossplay.authorized_combat_action.connect(_on_authorized_combat_action)
+	online_crossplay.authorized_world_edit.connect(_on_authorized_world_edit)
 
 	progression = ProgressionSystem.new()
 	progression.name = "ProgressionSystem"
@@ -103,6 +112,28 @@ func _ready() -> void:
 	add_child(player)
 	player.setup(progression, combat_and_crafting, racial_abilities, world_manager, online_crossplay, teleport_system, story_system, dialogue_system, aura_haki, skill_tree)
 
+	combat_feedback = CombatFeedbackSystem.new()
+	combat_feedback.name = "CombatFeedbackSystem"
+	add_child(combat_feedback)
+	combat_feedback.setup(player, world_manager)
+	player.combat_feedback = combat_feedback
+
+	release_diagnostics = ReleaseDiagnostics.new()
+	release_diagnostics.name = "ReleaseDiagnostics"
+	add_child(release_diagnostics)
+	var build_version := String(ProjectSettings.get_setting("application/config/version", "0.9.0"))
+	release_diagnostics.configure(settings_system.diagnostics_enabled, "release", build_version)
+	settings_system.settings_changed.connect(func():
+		release_diagnostics.configure(settings_system.diagnostics_enabled, "release", build_version)
+	)
+	release_diagnostics.record("startup", "Game session initialized.")
+
+	core_loop = CoreLoopSystem.new()
+	core_loop.name = "CoreLoopSystem"
+	add_child(core_loop)
+	core_loop.setup(progression, combat_and_crafting, story_system, skill_tree, player, world_manager)
+	player.combat_hit_landed.connect(core_loop.record_attack)
+
 	command_system.setup(progression, combat_and_crafting, racial_abilities, world_manager, player, low_spec_optimizer, teleport_system, story_system, dialogue_system, settings_system, aura_haki, skill_tree)
 	settings_system.apply_all(player, world_manager, low_spec_optimizer, dialogue_system, online_crossplay)
 
@@ -125,6 +156,7 @@ func _ready() -> void:
 		command_system,
 		skill_tree
 	)
+	hud.attach_core_loop(core_loop)
 	aura_haki.aura_event.connect(hud.push_log)
 	aura_haki.observation_changed.connect(func():
 		if aura_haki.observation_unlocked:
@@ -142,7 +174,7 @@ func _ready() -> void:
 	save_manager = SaveManager.new()
 	save_manager.name = "SaveManager"
 	add_child(save_manager)
-	save_manager.setup(low_spec_optimizer, progression, combat_and_crafting, racial_abilities, story_system, skill_tree, aura_haki, player, command_system, teleport_system, world_manager)
+	save_manager.setup(low_spec_optimizer, progression, combat_and_crafting, racial_abilities, story_system, skill_tree, aura_haki, player, command_system, teleport_system, world_manager, core_loop)
 	save_manager.save_event.connect(hud.push_log)
 	command_system.save_manager = save_manager
 	hud.save_manager = save_manager
@@ -257,6 +289,88 @@ func _on_world_chunk_built(coord: Vector2i, center: Vector3, biome: String) -> v
 		made.append(enemy)
 	if not made.is_empty():
 		_chunk_creatures[coord] = made
+
+func _on_authoritative_player_state(peer_id: int, state: Dictionary) -> void:
+	var local_peer := get_tree().get_multiplayer().get_unique_id()
+	if peer_id == local_peer:
+		return
+	var proxy: Node3D
+	if _remote_player_nodes.has(peer_id) and is_instance_valid(_remote_player_nodes[peer_id]):
+		proxy = _remote_player_nodes[peer_id] as Node3D
+	else:
+		proxy = Node3D.new()
+		proxy.name = "RemotePlayer_%d" % peer_id
+		var body := MeshInstance3D.new()
+		var capsule := CapsuleMesh.new()
+		capsule.radius = 0.38
+		capsule.height = 1.45
+		body.mesh = capsule
+		body.position.y = 0.9
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.30, 0.70, 0.92)
+		material.metallic = 0.15
+		material.roughness = 0.55
+		body.material_override = material
+		proxy.add_child(body)
+		var label := Label3D.new()
+		label.name = "RemoteName"
+		label.position.y = 2.05
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		proxy.add_child(label)
+		add_child(proxy)
+		_remote_player_nodes[peer_id] = proxy
+	var raw_pos: Variant = state.get("pos", Vector3.ZERO)
+	var position: Vector3 = raw_pos if raw_pos is Vector3 else Vector3(float((raw_pos as Array)[0]), float((raw_pos as Array)[1]), float((raw_pos as Array)[2]))
+	proxy.global_position = position
+	proxy.rotation.y = float(state.get("rot_y", 0.0))
+	var label_node := proxy.get_node_or_null("RemoteName")
+	if label_node is Label3D:
+		(label_node as Label3D).text = "%s · %s" % [String(state.get("name", "Traveler")), String(state.get("race", "Human"))]
+
+func _remove_remote_player_proxy(peer_id: int) -> void:
+	if _remote_player_nodes.has(peer_id):
+		var proxy = _remote_player_nodes[peer_id]
+		if is_instance_valid(proxy):
+			(proxy as Node).queue_free()
+		_remote_player_nodes.erase(peer_id)
+
+func _is_duplicate_network_nonce(peer_id: int, nonce: int) -> bool:
+	var key := "%d:%d" % [peer_id, nonce]
+	if _handled_network_nonces.has(key):
+		return true
+	_handled_network_nonces[key] = true
+	if _handled_network_nonces.size() > 2048:
+		var oldest := String(_handled_network_nonces.keys()[0])
+		_handled_network_nonces.erase(oldest)
+	return false
+
+func _on_authorized_combat_action(peer_id: int, action_name: String, target_position: Vector3, nonce: int) -> void:
+	if _is_duplicate_network_nonce(peer_id, nonce):
+		return
+	var radius := 5.0 if action_name == "attack" else 9.0
+	var damage := 12.0 if action_name == "attack" else 24.0
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if node is EnemyEntity:
+			var enemy := node as EnemyEntity
+			if enemy.global_position.distance_to(target_position) <= radius:
+				enemy.take_damage(damage, (enemy.global_position - target_position).normalized() * 8.0, "", 1.0)
+	if world_manager:
+		world_manager.spawn_vfx_burst(target_position, Color(0.40, 0.82, 1.0, 0.82), radius * 0.22, action_name != "attack")
+
+func _on_authorized_world_edit(peer_id: int, edit_type: String, position: Vector3, nonce: int) -> void:
+	if _is_duplicate_network_nonce(peer_id, nonce):
+		return
+	match edit_type:
+		"place":
+			world_manager.place_structure("block", position, 0.0)
+		"mine":
+			var mineable := world_manager.find_nearest_mineable(position, 4.5)
+			if not mineable.is_empty():
+				world_manager.harvest_prop(mineable["coord"] as Vector2i, int(mineable["idx"]))
+		"terraform":
+			world_manager.sculpt_terrain(position, 4.5, -1.0)
+		"dismantle":
+			world_manager.remove_nearest_placed_structure(position, 6.0)
 
 func _on_world_chunk_evicted(coord: Vector2i) -> void:
 	if not _chunk_creatures.has(coord):

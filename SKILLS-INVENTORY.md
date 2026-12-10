@@ -1,7 +1,7 @@
 # Antigravity Skills Inventory
 
 **Global Storage Path:** `/Users/mac/.gemini/config/skills/`  
-**Total Integrated / Generated Skills:** 38
+**Total Integrated / Generated Skills:** 39
 
 ---
 
@@ -23,6 +23,7 @@
 |---|---|---|
 | `activity-recap-graph` | `/Users/mac/.gemini/config/skills/activity-recap-graph/SKILL.md` | Knowledge graph + `RECAP.md` for quick session revision. |
 | `cold-email-outreach` | `/Users/mac/.gemini/config/skills/cold-email-outreach/SKILL.md` | Compliant cold email planning, drafting, and deliverability checks. |
+| `game-studio-100` | `/Users/mac/Desktop/game-studio-100.skill` | End-to-end game production router for Godot, PBR textures, shaders, rendering, Blender, and VFX. |
 | `lean-code` | `/Users/mac/.gemini/config/skills/lean-code/SKILL.md` | Token-efficient coding, refactoring, and debugging. |
 | `site-legal-check` | `/Users/mac/.gemini/config/skills/site-legal-check/SKILL.md` | 20-point pre-launch website legal, privacy, and accessibility audit. |
 | `untangle-and-debug` | `/Users/mac/.gemini/config/skills/untangle-and-debug/SKILL.md` | Token-efficient debugging and legacy code mapping. |

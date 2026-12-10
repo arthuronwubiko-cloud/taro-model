@@ -63,6 +63,7 @@ var region_store: ChunkRegionStore = null
 var chunk_load_radius: int = 3
 var chunk_mesh_grid_res: int = 12
 var chunk_nodes: Dictionary = {} # Vector2i -> StaticBody3D
+var chunk_lod_levels: Dictionary = {} # Vector2i -> int (0 near, 1 mid, 2 far)
 var sun_light: DirectionalLight3D
 var world_env: WorldEnvironment
 var ocean_mesh: MeshInstance3D
@@ -218,6 +219,7 @@ func set_world_seed(new_seed: int, namespace_tag: String = "") -> void:
 		if is_instance_valid(cnode):
 			cnode.queue_free()
 	chunk_nodes.clear()
+	chunk_lod_levels.clear()
 	_warm_mesh_cache.clear()
 	_warm_cache_order.clear()
 	_chunk_props.clear()
@@ -483,6 +485,7 @@ func update_chunks_around(player_pos: Vector3, forward_xz: Vector2 = Vector2.ZER
 		_last_focus_chunk = Vector2i(99999, 99999)
 
 	var player_chunk := world_to_chunk(player_pos)
+	var player_chunk_changed := player_chunk != last_player_chunk
 	var look_dir := forward_xz.normalized() if forward_xz.length_squared() > 0.001 else Vector2.ZERO
 	var focus_chunk := player_chunk
 	if velocity_xz.length() > 10.0:
@@ -491,16 +494,18 @@ func update_chunks_around(player_pos: Vector3, forward_xz: Vector2 = Vector2.ZER
 
 	# Ensure the chunk directly under the player/mount/vehicle is always present immediately
 	if not chunk_nodes.has(player_chunk):
+		last_player_chunk = player_chunk
 		optimizer.build_chunk_immediate(player_chunk, _build_chunk_mesh)
 
-	if region_store != null and player_chunk != last_player_chunk:
+	if player_chunk_changed:
+		if region_store != null:
+			for vx in range(-1, 2):
+				for vz in range(-1, 2):
+					var vc := Vector2i(player_chunk.x + vx, player_chunk.y + vz)
+					var map_c := sample_chunk_map_color(vc)
+					if region_store.mark_chunk_visited(vc, map_c):
+						chunk_explored.emit(vc, map_c)
 		last_player_chunk = player_chunk
-		for vx in range(-1, 2):
-			for vz in range(-1, 2):
-				var vc := Vector2i(player_chunk.x + vx, player_chunk.y + vz)
-				var map_c := sample_chunk_map_color(vc)
-				if region_store.mark_chunk_visited(vc, map_c):
-					chunk_explored.emit(vc, map_c)
 
 	var turned_while_pending := (not optimizer.pending_chunk_queue.is_empty() and look_dir.length_squared() > 0.01 and look_dir.dot(_last_look_dir) < 0.80)
 	var need_requeue := force_refresh or (focus_chunk != _last_focus_chunk) or turned_while_pending
@@ -630,6 +635,9 @@ func _build_ocean() -> void:
 	mat.roughness = 0.16
 	mat.metallic = 0.14
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.normal_enabled = true
+	mat.normal_texture = GameCatalog.build_noise_texture(9203, 0.025, 3, true, 128)
+	mat.normal_scale = 0.28
 	ocean_mesh.material_override = mat
 	add_child(ocean_mesh)
 
@@ -661,7 +669,7 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 	chunk_root.name = "Chunk_%d_%d" % [coord.x, coord.y]
 	var origin_x := float(coord.x) * CHUNK_SIZE
 	var origin_z := float(coord.y) * CHUNK_SIZE
-	var grid := clampi(chunk_mesh_grid_res, 6, 16)
+	var grid := get_chunk_grid_resolution(coord)
 
 	var arr_mesh: ArrayMesh = null
 	var col_shape: Shape3D = null
@@ -683,6 +691,7 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 				var wc := get_terrain_vertex_color(wx, wy, wz, wn)
 				st.set_normal(wn)
 				st.set_color(wc)
+				st.set_uv(Vector2(wx * 0.12, wz * 0.12))
 				st.add_vertex(Vector3(wx, wy, wz))
 		for iz in range(grid):
 			for ix in range(grid):
@@ -706,7 +715,7 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 
 	var mi := MeshInstance3D.new()
 	mi.mesh = arr_mesh
-	mi.material_override = _terrain_shared_mat
+	mi.material_override = _biome_terrain_mats.get(biome, _terrain_shared_mat)
 	chunk_root.add_child(mi)
 
 	var col := CollisionShape3D.new()
@@ -853,8 +862,30 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 
 	add_child(chunk_root)
 	chunk_nodes[coord] = chunk_root
+	chunk_lod_levels[coord] = get_chunk_lod_level(coord)
 	if not _suppress_chunk_built_signal:
 		chunk_built.emit(coord, Vector3(center_x, get_terrain_height(center_x, center_z), center_z), biome)
+
+func get_chunk_lod_level(coord: Vector2i) -> int:
+	var distance := Vector2(
+		float(coord.x - last_player_chunk.x),
+		float(coord.y - last_player_chunk.y)
+	).length()
+	if distance <= 2.0:
+		return 0
+	if distance <= 4.0:
+		return 1
+	return 2
+
+func get_chunk_grid_resolution(coord: Vector2i) -> int:
+	var base := clampi(chunk_mesh_grid_res, 6, 16)
+	match get_chunk_lod_level(coord):
+		1:
+			return maxi(6, base - 2)
+		2:
+			return maxi(6, base - 4)
+		_:
+			return base
 
 func _ensure_shared_chunk_resources() -> void:
 	if _unit_pillar_mesh != null:
@@ -880,13 +911,19 @@ func _ensure_shared_chunk_resources() -> void:
 		"Crimson Canyons": Color(0.62, 0.30, 0.20),
 		"Skyreach Peaks": Color(0.58, 0.60, 0.66),
 		"Starfall Plateau": Color(0.34, 0.28, 0.50),
-		"default": Color(0.20, 0.36, 0.20)
+		"Emerald Whisperwoods": Color(0.20, 0.36, 0.20)
 	}
+	var biome_index := 0
 	for bname in biome_cols.keys():
 		var bm := StandardMaterial3D.new()
 		bm.albedo_color = biome_cols[bname]
+		bm.albedo_texture = GameCatalog.build_noise_texture(7301 + biome_index * 97, 0.042, 4, false, 128)
+		bm.normal_enabled = true
+		bm.normal_texture = GameCatalog.build_noise_texture(8101 + biome_index * 113, 0.055, 4, true, 128)
+		bm.normal_scale = 0.42
 		bm.roughness = 0.88
 		_biome_terrain_mats[bname] = bm
+		biome_index += 1
 
 	_unit_pillar_mesh = CylinderMesh.new()
 	_unit_pillar_mesh.top_radius = 0.22
@@ -1110,6 +1147,7 @@ func rebuild_chunk_immediately(coord: Vector2i) -> void:
 		if is_instance_valid(old_node):
 			old_node.free()
 		chunk_nodes.erase(coord)
+		chunk_lod_levels.erase(coord)
 	_chunk_props.erase(coord)
 	_chunk_placed_nodes.erase(coord)
 	_suppress_chunk_built_signal = true
@@ -1282,6 +1320,7 @@ func _prune_evicted_chunk_nodes() -> void:
 			if is_instance_valid(node):
 				node.queue_free()
 			chunk_nodes.erase(coord)
+			chunk_lod_levels.erase(coord)
 			_chunk_props.erase(coord)
 			_chunk_placed_nodes.erase(coord)
 			evicted = true

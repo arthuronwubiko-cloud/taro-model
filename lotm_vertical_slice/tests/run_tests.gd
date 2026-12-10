@@ -22,6 +22,16 @@ const SettingsScript := preload("res://scripts/systems/settings_system.gd")
 const CrossplayScript := preload("res://scripts/core/online_crossplay.gd")
 const DialogueScript := preload("res://scripts/systems/dialogue_and_voice_system.gd")
 const PlayerScript := preload("res://scripts/entities/player_controller.gd")
+const MotionScript := preload("res://scripts/core/combat_motion_profiles.gd")
+const CoreLoopScript := preload("res://scripts/systems/core_loop_system.gd")
+const SaveManagerScript := preload("res://scripts/systems/save_manager.gd")
+const SaveMigrationScript := preload("res://scripts/core/save_migrations.gd")
+const BalanceScript := preload("res://scripts/core/balance_simulator.gd")
+const FeedbackScript := preload("res://scripts/systems/combat_feedback_system.gd")
+const DiagnosticsScript := preload("res://scripts/core/release_diagnostics.gd")
+const AssetRegistryScript := preload("res://scripts/data/asset_3d_spec_registry.gd")
+const ModelLoaderScript := preload("res://scripts/rendering/model_3d_loader.gd")
+const Item3DCardScript := preload("res://scripts/ui/item_3d_viewport_card.gd")
 
 var _failures := 0
 var _passes := 0
@@ -35,9 +45,17 @@ func _initialize() -> void:
 	_test_skill_tree_undo_and_respec()
 	_test_base_hp_is_100()
 	_test_controller_config()
+	_test_authoritative_network_validation()
 	_test_derived_pools_and_no_respec_exploit()
 	_test_all_five_skill_tree_branches()
 	_test_catalog_creatures_and_races()
+	_test_weapon_motion_profiles_and_rigs()
+	_test_core_loop_progression_and_save()
+	_test_save_migration_and_recovery()
+	_test_balance_invariants()
+	_test_combat_feedback_and_diagnostics()
+	_test_3d_asset_pipeline()
+	_test_texture_and_vfx_resources()
 	_test_progression_combat_teleport_save_round_trip()
 	_test_endless_chunk_streaming_and_persistence()
 	_test_escape_settings_and_moderation()
@@ -159,6 +177,46 @@ func _test_controller_config() -> void:
 	_check(PadScript.detect_prompt_style("Nintendo Switch Pro Controller") == "Nintendo", "Switch Pro -> Nintendo prompts")
 	_check(PadScript.button_name(int(JOY_BUTTON_A), "PlayStation") == "Cross", "PlayStation glyph names")
 
+func _test_authoritative_network_validation() -> void:
+	var network := CrossplayScript.new()
+	_check(network._is_local_server_url("ws://127.0.0.1:9050"), "loopback WebSocket URLs are permitted for local development")
+	_check(network._is_local_server_url("wss://game.example.com:9050") == false, "remote plaintext WebSocket URLs are not classified as local")
+	_check(not network.join_online_crossplay_session("ws://game.example.com", "TAROS-ROOM", "Traveler"), "remote plaintext joins are rejected")
+	_check(not network.join_online_crossplay_session("wss://game.example.com", "", "Traveler"), "room-code authentication is required")
+	var first := network._sanitize_authoritative_snapshot(7, {
+		"sequence": 1,
+		"pos": Vector3(0.0, 1.0, 0.0),
+		"rot_y": 0.0,
+		"name": "Traveler",
+		"race": "Human"
+	})
+	_check(bool(first.get("pos") is Vector3), "authoritative snapshot accepts a valid player position")
+	var corrected := network._sanitize_authoritative_snapshot(7, {
+		"sequence": 2,
+		"pos": Vector3(1000.0, 1.0, 0.0),
+		"rot_y": 0.0,
+		"name": "Traveler",
+		"race": "Human"
+	})
+	var corrected_pos := corrected["pos"] as Vector3
+	_check(bool(corrected.get("corrected", false)) and corrected_pos.distance_to(Vector3.ZERO) <= 24.1, "authoritative snapshot clamps impossible movement")
+	var stale := network._sanitize_authoritative_snapshot(7, {
+		"sequence": 2,
+		"pos": Vector3(1.0, 1.0, 0.0),
+		"rot_y": 0.0,
+		"name": "Traveler",
+		"race": "Human"
+	})
+	_check(stale.is_empty(), "authoritative snapshot rejects stale sequences")
+
+	network._authoritative_states[7] = {"pos": Vector3(0.0, 1.0, 0.0), "sequence": 1}
+	var near_allowed := network._is_world_edit_authorized(7, "place", Vector3(4.0, 1.0, 0.0), 1)
+	network._world_edit_nonces[7] = 1
+	var replay_allowed := network._is_world_edit_authorized(7, "place", Vector3(4.0, 1.0, 0.0), 1)
+	var distant_allowed := network._is_world_edit_authorized(7, "place", Vector3(200.0, 1.0, 0.0), 2)
+	_check(near_allowed and not replay_allowed and not distant_allowed, "world edits require proximity and reject replay or distant requests")
+	network.free()
+
 func _test_base_hp_is_100() -> void:
 	var p: Node = ProgressionScript.new()
 	p.recompute_derived_pools()
@@ -224,6 +282,9 @@ func _test_catalog_creatures_and_races() -> void:
 	_check(CatalogScript.ARCANE_PATHWAYS.size() == 31, "30 Arcane Paths + Unawakened Mortal")
 	_check(CatalogScript.ARMORS.size() == 14, "14 armor sets in catalog")
 	_check(CatalogScript.WEAPONS.size() == 54, "54 weapons (including gauntlets & claws) in catalog")
+	_check(EnemyScript.get_boss_phase_for_health_ratio(0.51) == 1, "boss remains in phase I above 50% health")
+	_check(EnemyScript.get_boss_phase_for_health_ratio(0.50) == 2, "boss enters phase II at 50% health")
+	_check(EnemyScript.get_boss_phase_for_health_ratio(0.20) == 2, "boss remains in phase II below 50% health")
 	for r in CatalogScript.RACE_WEIGHTS:
 		var rname := String(r["name"])
 		var has_map: bool = RacialScript.DISPLAY_RACE_TO_ID.has(rname)
@@ -231,6 +292,224 @@ func _test_catalog_creatures_and_races() -> void:
 		if has_map:
 			var rid: String = RacialScript.DISPLAY_RACE_TO_ID[rname]
 			_check(RacialScript.RACE_SIGNATURE_ABILITIES.has(rid), "race %s has signature ability" % rname)
+
+func _test_weapon_motion_profiles_and_rigs() -> void:
+	var seen_ids := {}
+	_check(MotionScript.PROFILES.size() == CatalogScript.WEAPONS.size(), "every catalog weapon has a motion profile")
+	for w in CatalogScript.WEAPONS:
+		var weapon_name := String(w["name"])
+		var weapon_type := String(w["type"])
+		_check(MotionScript.PROFILES.has(weapon_name), "%s has an authored motion profile" % weapon_name)
+		var profile := MotionScript.get_profile(weapon_name, weapon_type)
+		var profile_id := String(profile.get("id", ""))
+		_check(not profile_id.is_empty() and not seen_ids.has(profile_id), "%s uses a unique motion identity" % weapon_name)
+		seen_ids[profile_id] = true
+		_check(float(profile.get("duration", 0.0)) > 0.0, "%s has a positive motion duration" % weapon_name)
+		_check(float(profile.get("reach", -1.0)) >= 0.0, "%s has a valid reach" % weapon_name)
+		var dimensions := MotionScript.get_weapon_dimensions(weapon_name, weapon_type)
+		_check(dimensions.x > 0.0 and dimensions.y > 0.0 and dimensions.z > 0.0, "%s has valid weapon proportions" % weapon_name)
+		for combo_step in [1, 2, 3]:
+			var pose := MotionScript.sample_pose(profile, 0.55, combo_step)
+			var shoulder := pose["right_shoulder"] as Vector3
+			_check(absf(shoulder.x) < 4.0 and absf(shoulder.y) < 4.0 and absf(shoulder.z) < 4.0, "%s combo %d produces bounded joint pose" % [weapon_name, combo_step])
+
+	var player := PlayerScript.new()
+	player._build_player_visuals_and_camera()
+	_check(player.left_shoulder != null and player.right_shoulder != null and player.left_hip != null and player.right_hip != null, "player rig exposes shoulder and hip joints")
+	_check(player.head_joint != null and player.weapon_joint != null, "player rig exposes head and weapon joints")
+	player.free()
+
+	var enemy := EnemyScript.new()
+	enemy.setup_species("Thorn_Raptor", 12, Vector3.ZERO, null, null)
+	_check(enemy.head_joint != null and enemy.leg_pivots.size() == 2, "raptor rig exposes head and leg joints")
+	enemy.is_winding_up = true
+	enemy.windup_timer = 0.25
+	enemy._animate_creature(1.0 / 60.0)
+	_check(absf(enemy.head_joint.rotation.x) > 0.001, "enemy attack articulation moves the head joint")
+	enemy.free()
+
+func _test_core_loop_progression_and_save() -> void:
+	var progression := ProgressionScript.new()
+	var combat := CombatScript.new()
+	var story := StoryScript.new()
+	story._build_campaign_quests_and_achievements()
+	var skill_tree := SkillScript.new()
+	var loop := CoreLoopScript.new()
+	loop.setup(progression, combat, story, skill_tree, null, null)
+	loop.start()
+	_check(loop.stage == CoreLoopScript.Stage.AWAKEN, "core loop starts at the awakening objective")
+
+	story.set_stat_max("shrine", 1, progression)
+	loop._process(1.0 / 60.0)
+	_check(loop.stage == CoreLoopScript.Stage.EQUIP, "core loop advances from awakening to equipment")
+
+	combat.acquire_weapon(0)
+	loop._process(1.0 / 60.0)
+	_check(loop.stage == CoreLoopScript.Stage.PRACTICE, "core loop advances to combat practice")
+	for _i in range(3):
+		loop.record_attack()
+	_check(loop.stage == CoreLoopScript.Stage.CONFRONT, "core loop completes three attacks before the encounter")
+
+	loop._advance_to(CoreLoopScript.Stage.UPGRADE)
+	var reward := loop.choose_upgrade("vanguard")
+	_check(bool(reward.get("ok", false)), "core loop offers and applies a first upgrade")
+	_check(loop.completed and skill_tree.has_skill("c_root"), "core loop completion unlocks the chosen branch")
+
+	var saved := loop.to_save_dict()
+	var restored := CoreLoopScript.new()
+	restored.from_save_dict(saved)
+	_check(restored.completed and restored.stage == CoreLoopScript.Stage.COMPLETE, "core loop save restores completion")
+
+	var save_manager := SaveManagerScript.new()
+	save_manager.setup(null, progression, combat, null, story, skill_tree, null, null, null, null, null, loop)
+	var payload := save_manager.build_payload()
+	var restored_progression := ProgressionScript.new()
+	var restored_combat := CombatScript.new()
+	var restored_story := StoryScript.new()
+	restored_story._build_campaign_quests_and_achievements()
+	var restored_skill_tree := SkillScript.new()
+	var restored_loop := CoreLoopScript.new()
+	var restored_save_manager := SaveManagerScript.new()
+	restored_save_manager.setup(null, restored_progression, restored_combat, null, restored_story, restored_skill_tree, null, null, null, null, null, restored_loop)
+	restored_save_manager.apply_payload(payload)
+	_check(restored_loop.completed and restored_loop.stage == CoreLoopScript.Stage.COMPLETE, "save manager round-trip restores core loop completion")
+
+	restored_save_manager.free()
+	restored_loop.free()
+	restored_skill_tree.free()
+	restored_story.free()
+	restored_combat.free()
+	restored_progression.free()
+	save_manager.free()
+	loop.free()
+	restored.free()
+	skill_tree.free()
+	story.free()
+	combat.free()
+	progression.free()
+
+func _test_save_migration_and_recovery() -> void:
+	var legacy := {
+		"version": 3,
+		"progression": {"character_name": "Legacy Traveler"},
+		"combat": {"weapons": [{"index": 0, "rarity": 0}]},
+		"story": {"stats": {"shrine": 1}}
+	}
+	var migrated := SaveMigrationScript.migrate(legacy)
+	_check(bool(migrated.get("ok", false)), "version 3 saves migrate to the current schema")
+	var payload := migrated["payload"] as Dictionary
+	_check(int(payload.get("version", 0)) == SaveMigrationScript.CURRENT_VERSION, "migration writes the current save version")
+	_check(int((payload["core_loop"] as Dictionary).get("stage", -1)) == 2, "migration derives the core-loop stage from legacy progress")
+	_check(not bool(SaveMigrationScript.migrate({}).get("ok", false)), "empty saves are rejected")
+
+	var optimizer := OptimizerScript.new()
+	var path := "user://test_atomic_save.zstd"
+	var backup := path + ".bak"
+	for candidate in [path, backup, path + ".tmp"]:
+		if FileAccess.file_exists(candidate):
+			DirAccess.remove_absolute(candidate)
+	_check(optimizer.save_game_hdd_compressed(path, {"version": 4, "marker": "first"}), "first save writes atomically")
+	_check(optimizer.save_game_hdd_compressed(path, {"version": 4, "marker": "second"}), "second save rotates a backup")
+	var corrupt := FileAccess.open(path, FileAccess.WRITE)
+	if corrupt:
+		corrupt.store_string("not-a-save")
+		corrupt.close()
+	var recovered := optimizer.load_game_hdd_compressed(path)
+	_check(String(recovered.get("marker", "")) == "first", "corrupt primary save falls back to the verified backup")
+	for candidate in [path, backup, path + ".tmp"]:
+		if FileAccess.file_exists(candidate):
+			DirAccess.remove_absolute(candidate)
+	optimizer.free()
+
+func _test_balance_invariants() -> void:
+	var catalog_check := BalanceScript.validate_catalog(CatalogScript.WEAPONS, GameCatalog.RARITY_DAMAGE_MULT)
+	_check(bool(catalog_check.get("ok", false)), "weapon catalog passes deterministic balance invariants")
+	_check(BalanceScript.simulate_combat_damage(30.0, 1.25, 10, 3) > BalanceScript.simulate_combat_damage(30.0, 1.25, 10, 1), "heavy combo damage exceeds the opening hit")
+	var boss_reward := BalanceScript.simulate_reward(150, "Boss")
+	_check(int(boss_reward["xp"]) > int(BalanceScript.simulate_reward(1, "Weak")["xp"]), "reward scaling remains positive across level and tier")
+	var pool := BalanceScript.validate_player_pool(100, 50, 50, 150.0)
+	_check(bool(pool.get("ok", false)) and float(pool.get("max_hp", 0.0)) > 100.0, "derived player health remains bounded and positive")
+
+func _test_combat_feedback_and_diagnostics() -> void:
+	var feedback := FeedbackScript.new()
+	root.add_child(feedback)
+	feedback.setup(null, null)
+	feedback._impact_player = null
+	var hits := {"count": 0}
+	feedback.impact_triggered.connect(func(_amount: float, _heavy: bool): hits["count"] = int(hits["count"]) + 1)
+	feedback.register_hit(30.0, Vector3.ZERO, true)
+	_check(int(hits["count"]) == 1, "combat feedback emits one impact event per hit")
+	Engine.time_scale = 1.0
+	root.remove_child(feedback)
+	feedback.free()
+
+	var diagnostics := DiagnosticsScript.new()
+	diagnostics.configure(true, "test", "0.9.0")
+	diagnostics.record("test", "diagnostic round-trip")
+	_check(FileAccess.file_exists(DiagnosticsScript.LOG_PATH), "opt-in diagnostics writes a local log")
+	_check(diagnostics.clear_log(), "diagnostics log can be cleared")
+	diagnostics.free()
+
+func _test_3d_asset_pipeline() -> void:
+	var validation := AssetRegistryScript.validate()
+	_check(bool(validation.get("ok", false)), "3D asset registry validates all 145 manifest entries")
+	_check(int(validation.get("asset_count", 0)) == 145, "3D asset registry contains exactly 145 assets")
+	var mob := AssetRegistryScript.get_mob_spec_by_species("Mossback_Strider")
+	_check(String(mob.get("id", "")) == "mob_01" and String(mob.get("vfx_socket_name", "")) == "Back_Socket", "mob registry maps species to exact specification")
+	_check(int(mob.get("lod0_tris", 0)) == 4200 and AssetRegistryScript.get_dimensions(mob) == Vector3(1.8, 1.5, 2.6), "mob registry preserves exact bounds and triangle budget")
+	_check(String(AssetRegistryScript.get_spec("wpn_01").get("name", "")) == "Iron Broadsword", "weapon registry uses the master specification name")
+	_check(String(AssetRegistryScript.get_spec("wpn_32").get("socket_marker", "")) == "Muzzle_Socket", "firearm registry uses the exact muzzle socket")
+	_check(String(AssetRegistryScript.get_spec("itm_01").get("emission_hex", "")) == "#9E66FA", "item registry preserves exact emissive palette")
+	_check(String(AssetRegistryScript.get_spec("prop_08").get("collision_suffix", "")) == "-col", "station registry preserves exact collision suffix")
+	var expected_counts := {
+		"mobs": 30, "armor": 14, "attire": 8, "weapons": 54,
+		"ammo": 2, "hooks": 5, "items": 24, "stations": 6, "vehicles": 2
+	}
+	for category in expected_counts.keys():
+		_check(AssetRegistryScript.get_assets_by_category(String(category)).size() == int(expected_counts[category]), "3D registry category %s has the exact count" % category)
+	for asset_id in AssetRegistryScript.get_all_assets().keys():
+		var spec := AssetRegistryScript.get_asset(String(asset_id))
+		_check(String(spec.get("id", "")) == String(asset_id), "%s has a matching registry id" % asset_id)
+		_check(not String(spec.get("glb_path", "")).is_empty(), "%s has a GLB export path" % asset_id)
+		var fallback := ModelLoaderScript.build_fallback(String(asset_id), spec)
+		_check(fallback != null and fallback.get_child_count() > 0, "%s has a procedural 3D fallback" % asset_id)
+		var bounds := ModelLoaderScript.get_model_aabb(fallback)
+		_check(bounds.size.length_squared() > 0.0001, "%s fallback has non-empty geometry" % asset_id)
+		fallback.free()
+
+	var card := Item3DCardScript.new()
+	root.add_child(card)
+	card.set_asset("wpn_01")
+	_check(card.viewport != null and card.viewport.size == Vector2i(256, 256), "3D item card creates a 256x256 pooled SubViewport")
+	_check(card.viewport.transparent_bg and card.viewport.own_world_3d, "3D item card uses a transparent, independent world")
+	_check(card.viewport.msaa_3d in [Viewport.MSAA_DISABLED, Viewport.MSAA_2X], "3D item card selects a valid MSAA mode")
+	root.remove_child(card)
+	card.free()
+
+func _test_texture_and_vfx_resources() -> void:
+	var world := WorldScript.new()
+	world._ensure_shared_chunk_resources()
+	_check(world._biome_terrain_mats.size() == 11, "all 11 biome terrain materials have texture profiles")
+	_check(world._biome_terrain_mats.has("Emerald Whisperwoods"), "Emerald Whisperwoods uses its own texture profile")
+	for biome in world._biome_terrain_mats.keys():
+		var mat := world._biome_terrain_mats[biome] as StandardMaterial3D
+		_check(mat.albedo_texture is NoiseTexture2D, "%s terrain has an albedo texture" % biome)
+		_check(mat.normal_texture is NoiseTexture2D and mat.normal_enabled, "%s terrain has a normal texture" % biome)
+	world.free()
+
+	var enemy := EnemyScript.new()
+	var body_mat := enemy._make_mat(Color(0.32, 0.56, 0.34))
+	_check(body_mat.albedo_texture is NoiseTexture2D and body_mat.normal_texture is NoiseTexture2D, "creature surfaces use tiled albedo and normal textures")
+	enemy.free()
+
+	var optimizer := OptimizerScript.new()
+	optimizer.prewarm_sequential_cache_to_avoid_hdd_seeks()
+	_check(optimizer.vfx_node_pool.size() == optimizer.MAX_POOLED_VFX_NODES, "pooled VFX pool remains capped")
+	_check(optimizer.vfx_node_pool[0].mesh is QuadMesh and optimizer.vfx_glow_texture is GradientTexture2D, "pooled VFX uses a reusable additive glow texture")
+	optimizer._frame_samples_ms = [16.0, 16.0]
+	_check(is_equal_approx(optimizer.get_average_frame_ms(), 16.0), "performance budget reports an average frame time")
+	_check(optimizer.get_performance_metrics().has("tier"), "performance metrics expose the active quality tier")
+	optimizer.free()
 
 func _test_progression_combat_teleport_save_round_trip() -> void:
 	var p1: Node = ProgressionScript.new()
@@ -328,6 +607,10 @@ func _test_endless_chunk_streaming_and_persistence() -> void:
 	w1.region_store.configure(11111, "test", test_dir + "_w1")
 	w1._init_noise_generators(11111)
 	w1._ensure_shared_chunk_resources()
+	w1.last_player_chunk = Vector2i.ZERO
+	_check(w1.get_chunk_lod_level(Vector2i(1, 0)) == 0, "near chunks use full terrain detail")
+	_check(w1.get_chunk_lod_level(Vector2i(3, 0)) == 1 and w1.get_chunk_grid_resolution(Vector2i(3, 0)) == 10, "mid-distance chunks use a lower terrain LOD")
+	_check(w1.get_chunk_lod_level(Vector2i(5, 0)) == 2 and w1.get_chunk_grid_resolution(Vector2i(5, 0)) == 8, "far chunks use the lowest terrain LOD")
 
 	var w2: Node = WorldScript.new()
 	w2._init_noise_generators(11111)
@@ -465,6 +748,11 @@ func _test_escape_settings_and_moderation() -> void:
 	s1.voice_rate_scale = 1.15
 	s1.subtitles_enabled = false
 	s1.reduced_motion = true
+	s1.high_contrast_hud = false
+	s1.combat_cues_enabled = false
+	s1.camera_shake_enabled = false
+	s1.caption_text_size = 22
+	s1.diagnostics_enabled = true
 	s1.camera_distance = 6.2
 	s1.camera_bob_strength = 0.25
 	s1.shift_lock_enabled = false
@@ -486,6 +774,8 @@ func _test_escape_settings_and_moderation() -> void:
 	_check(absf(float(s2.gamma_brightness) - 1.25) < 0.01 and not bool(s2.fog_enabled), "SettingsSystem persists brightness/gamma and fog toggle")
 	_check(absf(float(s2.master_volume) - 0.65) < 0.01 and absf(float(s2.voice_volume) - 0.55) < 0.01 and absf(float(s2.ambient_volume) - 0.30) < 0.01, "SettingsSystem persists master/voice/ambient volumes")
 	_check(not bool(s2.ambient_whispers_enabled) and not bool(s2.subtitles_enabled) and bool(s2.reduced_motion), "SettingsSystem persists whisper/subtitle/reduced-motion flags")
+	_check(not bool(s2.high_contrast_hud) and not bool(s2.combat_cues_enabled) and not bool(s2.camera_shake_enabled), "SettingsSystem persists accessibility display and feedback flags")
+	_check(s2.caption_text_size == 22 and bool(s2.diagnostics_enabled), "SettingsSystem persists caption size and opt-in diagnostics")
 	_check(absf(float(s2.camera_distance) - 6.2) < 0.01 and absf(float(s2.camera_bob_strength) - 0.25) < 0.01 and not bool(s2.shift_lock_enabled), "SettingsSystem persists camera distance, head-bob, and Shift-Lock toggle")
 	_check(not bool(s2.show_minimap) and not bool(s2.show_controls_legend) and not bool(s2.show_crosshair) and bool(s2.show_performance_stats), "SettingsSystem persists HUD visibility & perf stats toggles")
 	_check(absf(float(s2.ui_scale) - 1.15) < 0.01 and not bool(s2.auto_pause_in_menu), "SettingsSystem persists UI scale and auto-pause preference")

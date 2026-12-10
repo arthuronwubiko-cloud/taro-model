@@ -62,6 +62,11 @@ var ambient_volume: float = 0.45            # 0.0 .. 1.0
 var voice_rate_scale: float = 1.0           # 0.75 .. 1.35
 var subtitles_enabled: bool = true
 var reduced_motion: bool = false
+var high_contrast_hud: bool = true
+var combat_cues_enabled: bool = true
+var camera_shake_enabled: bool = true
+var caption_text_size: int = 16
+var diagnostics_enabled: bool = false
 
 # HUD, Telemetry & Pause Behavior
 var show_minimap: bool = true
@@ -218,6 +223,8 @@ func apply_all(
 		player.camera_distance = clampf(camera_distance, 2.4, 8.0)
 		player.reduced_motion = reduced_motion
 		player.camera_bob_strength = 0.0 if reduced_motion else clampf(camera_bob_strength, 0.0, 1.0)
+		player.combat_cues_enabled = combat_cues_enabled
+		player.camera_shake_enabled = camera_shake_enabled and not reduced_motion
 		player.shift_lock_enabled = shift_lock_enabled
 		if not shift_lock_enabled:
 			player.shift_lock_active = false
@@ -403,6 +410,10 @@ func reset_all_defaults() -> void:
 	voice_rate_scale = 1.0
 	subtitles_enabled = true
 	reduced_motion = false
+	high_contrast_hud = true
+	combat_cues_enabled = true
+	camera_shake_enabled = true
+	caption_text_size = 16
 	show_minimap = true
 	show_controls_legend = true
 	show_crosshair = true
@@ -458,6 +469,11 @@ func save_settings(path_override: String = "") -> void:
 	cfg.set_value("audio", "voice_rate_scale", voice_rate_scale)
 	cfg.set_value("audio", "subtitles_enabled", subtitles_enabled)
 	cfg.set_value("audio", "reduced_motion", reduced_motion)
+	cfg.set_value("accessibility", "high_contrast_hud", high_contrast_hud)
+	cfg.set_value("accessibility", "combat_cues_enabled", combat_cues_enabled)
+	cfg.set_value("accessibility", "camera_shake_enabled", camera_shake_enabled)
+	cfg.set_value("accessibility", "caption_text_size", caption_text_size)
+	cfg.set_value("privacy", "diagnostics_enabled", diagnostics_enabled)
 	cfg.set_value("hud", "show_minimap", show_minimap)
 	cfg.set_value("hud", "show_controls_legend", show_controls_legend)
 	cfg.set_value("hud", "show_crosshair", show_crosshair)
@@ -530,6 +546,11 @@ func load_settings(path_override: String = "") -> void:
 	voice_rate_scale = clampf(float(cfg.get_value("audio", "voice_rate_scale", 1.0)), 0.75, 1.35)
 	subtitles_enabled = bool(cfg.get_value("audio", "subtitles_enabled", true))
 	reduced_motion = bool(cfg.get_value("audio", "reduced_motion", false))
+	high_contrast_hud = bool(cfg.get_value("accessibility", "high_contrast_hud", true))
+	combat_cues_enabled = bool(cfg.get_value("accessibility", "combat_cues_enabled", true))
+	camera_shake_enabled = bool(cfg.get_value("accessibility", "camera_shake_enabled", true))
+	caption_text_size = clampi(int(cfg.get_value("accessibility", "caption_text_size", 16)), 14, 24)
+	diagnostics_enabled = bool(cfg.get_value("privacy", "diagnostics_enabled", false))
 	show_minimap = bool(cfg.get_value("hud", "show_minimap", true))
 	show_controls_legend = bool(cfg.get_value("hud", "show_controls_legend", true))
 	show_crosshair = bool(cfg.get_value("hud", "show_crosshair", true))

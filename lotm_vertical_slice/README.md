@@ -11,9 +11,15 @@ Original Victorian-occult 3D Action-RPG vertical slice featuring dynamic 3-hit m
 4. Customize your character live in 3D on the **Starter Menu** (14 Face Presets, 10 Facial Features/Piercings, 14 Eye Colors, 14 Melanin Skin Tones, 12 Hairstyles, 12 Hair Colors, 8 Builds, 10 Outfit Palettes, 8 Headgear, Tribal Identity, Line of Work, and Bloodline Race), then click **ENTER WORLD**.
 
 ## Dynamic Fighting, Acquisition & Controls
+- **Production Systems:** Host-authoritative multiplayer state/actions, secure room-code joins, atomic save migrations/backups, terrain LOD budgets, deterministic balance checks, accessibility controls, and opt-in diagnostics are included.
+- **Polished First 30-Minute Core Loop:** A guided first session moves from the nearest Unknown Pathway Shrine to a first weapon, three attack-training hits, a tuned Trial Mossback encounter, and a permanent choice between Vanguard, Grapple, or Arcane progression.
 - **Dynamic Combat Mechanics:**
   - **3-Hit Melee Combo (`LMB` / `R2`):** Slash I (`1.0×`) → Cleave II (`1.25×`) → **Heavy Finisher III** (`1.70×` + shatters enemy Arcane Guard Shields!).
+  - **Weapon-Specific Articulation:** Every weapon has its own wind-up, strike arc, recovery, stance, reach, and weapon proportions; blades, polearms, blunt weapons, firearms, bows, arcane implements, gauntlets, and claws do not share a single generic swing.
+  - **Organic Character & Creature Motion:** Shoulder, hip, head, torso, and weapon joints blend idle, walk, attack, recoil, and recovery poses. Creature gaits and attack follow-through vary by archetype.
   - **Telegraphed Windups & Critical Parry (`F` / `Y` / `Triangle`):** Enemies glow golden and display `[!] PARRY / DODGE` before striking — Critical Parry shatters their shield, reflects damage, and leaves them **Stunned & Vulnerable (+50% dmg)**.
+  - **Live Target Intel:** Lock onto an enemy with `[L]` / Middle Mouse to see its health, shield, torpor, tier, and boss phase in a dedicated encounter panel.
+  - **Boss Phase II:** Alpha and Boss creatures become enraged at 50% HP, gaining faster movement, stronger attacks, quicker AoE telegraphs, and a shorter slam cooldown.
   - **Perfect Dodge Roll (`Q` / `R3`):** Directional roll with `0.35s` i-frames (costs 18 Stamina). Dodging an incoming strike restores +25 Stamina and boosts your next counter by +35%!
   - **Spell-Weaving:** Casting `Z`/`X`/`C` right after a melee hit deals **+30% Spell-Weave Bonus** & heavy shield break.
   - **Target Lock-On (`Middle-Click` / `L`):** Smoothly locks onto the nearest enemy for circling & dodging Boss AoE slam rings.
