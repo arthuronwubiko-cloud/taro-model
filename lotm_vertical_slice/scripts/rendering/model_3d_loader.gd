@@ -121,8 +121,9 @@ static func resolve_material_profile(spec: Dictionary) -> String:
 
 static func build_material(spec: Dictionary) -> Material:
 	var color := _hex_color(String(spec.get("primary_hex", "#8E9AA5")))
-	if spec.has("secondary_tint_hex"):
-		color = color.lerp(_hex_color(String(spec.get("secondary_tint_hex", "#8E9AA5"))), 0.25)
+	var secondary_tint := String(spec.get("secondary_tint_hex", "")).strip_edges()
+	if not secondary_tint.is_empty():
+		color = color.lerp(_hex_color(secondary_tint), 0.25)
 	color.r = maxf(color.r, ALBEDO_FLOOR.r)
 	color.g = maxf(color.g, ALBEDO_FLOOR.g)
 	color.b = maxf(color.b, ALBEDO_FLOOR.b)
@@ -131,8 +132,12 @@ static func build_material(spec: Dictionary) -> Material:
 	var cfg: Dictionary = MATERIAL_PROFILE_CONFIG.get(profile, MATERIAL_PROFILE_CONFIG["generic"])
 	var has_profile_cfg := MATERIAL_PROFILE_CONFIG.has(profile)
 
-	var target_metallic := clampf(float(spec.get("metallic", cfg.get("orm_m", 0.0))), 0.0, 1.0)
-	var target_roughness := clampf(float(spec.get("roughness", cfg.get("orm_r", 0.5))), 0.0, 1.0)
+	var has_spec_metallic := spec.has("metallic")
+	var has_spec_roughness := spec.has("roughness")
+	var default_metallic := float(cfg.get("orm_m", 0.0)) if has_profile_cfg else 0.0
+	var default_roughness := float(cfg.get("orm_r", 0.5)) if has_profile_cfg else 0.5
+	var target_metallic := clampf(float(spec.get("metallic", default_metallic)), 0.0, 1.0)
+	var target_roughness := clampf(float(spec.get("roughness", default_roughness)), 0.0, 1.0)
 
 	var material := ORMMaterial3D.new()
 	material.albedo_color = color
@@ -174,6 +179,11 @@ static func build_material(spec: Dictionary) -> Material:
 			material.roughness = clampf(target_roughness / orm_r, 0.05, 1.0)
 			if orm_m > 0.05:
 				material.metallic = clampf(target_metallic / orm_m, 0.0, 1.0)
+		else:
+			if not has_spec_roughness:
+				material.roughness = 1.0
+			if not has_spec_metallic:
+				material.metallic = 1.0
 	if ResourceLoader.exists(normal_path):
 		material.normal_texture = load(normal_path)
 		material.normal_enabled = true

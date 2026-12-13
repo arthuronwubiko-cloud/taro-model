@@ -164,7 +164,7 @@ def periodic_voronoi(
 
 
 def height_to_normal(height: np.ndarray, strength: float = 2.5) -> np.ndarray:
-    """Seamless tangent-space normal map via periodic Sobel filter."""
+    """Seamless OpenGL (+Y Green-Up) tangent-space normal map via periodic Sobel filter."""
     h = height.astype(np.float32)
     tl = np.roll(np.roll(h, 1, axis=0), 1, axis=1)
     tc = np.roll(h, 1, axis=0)
@@ -179,7 +179,8 @@ def height_to_normal(height: np.ndarray, strength: float = 2.5) -> np.ndarray:
     dy = (bl + 2.0 * bc + br) - (tl + 2.0 * tc + tr)
 
     nx = -dx * strength
-    ny = -dy * strength
+    # Row index increases downward, so positive dy = height rising downward = top slope facing +Y (OpenGL Green-Up).
+    ny = dy * strength
     nz = np.ones_like(h, dtype=np.float32)
 
     inv_len = 1.0 / np.sqrt(nx * nx + ny * ny + nz * nz + 1e-8)
@@ -230,10 +231,13 @@ def _synthesize_pattern(
         return height, detail, wear
 
     if pattern == "wood_grain":
+        ring_freq = float(params.get("ring_freq", 10.0))
+        # Integer ring_freq required so sin(u * ring_freq * 2*pi + ...) wraps seamlessly on [0, 1).
+        assert ring_freq >= 1.0 and ring_freq.is_integer(), f"wood_grain requires integer ring_freq >= 1, got {ring_freq}"
         warp = periodic_fbm(size, base_res=4, octaves=4, seed=seed + 19)
         u = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)[None, :]
         v = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)[:, None]
-        rings = 0.5 + 0.5 * np.sin((u * float(params.get("ring_freq", 10.0)) + warp * 2.4 + np.sin(v * 2.0 * np.pi) * 0.25) * 2.0 * np.pi)
+        rings = 0.5 + 0.5 * np.sin((u * ring_freq + warp * 2.4 + np.sin(v * 2.0 * np.pi) * 0.25) * 2.0 * np.pi)
         fibers = periodic_anisotropic_streaks(size, u_res=48, v_res=4, seed=seed + 71)
         height = np.clip(0.45 * rings + 0.40 * fibers + 0.15 * fine_noise, 0.0, 1.0)
         detail = np.clip(0.6 * rings + 0.4 * fibers, 0.0, 1.0)
@@ -252,6 +256,8 @@ def _synthesize_pattern(
 
     if pattern == "woven_cloth":
         threads = float(params.get("threads", 32.0))
+        # Even integer threads required so cos(u * 0.5) and cos(v * 0.5) wrap seamlessly at 2*pi multiples.
+        assert threads >= 2.0 and threads.is_integer() and int(threads) % 2 == 0, f"woven_cloth requires even integer threads >= 2, got {threads}"
         u = np.linspace(0.0, threads * 2.0 * np.pi, size, endpoint=False, dtype=np.float32)[None, :]
         v = np.linspace(0.0, threads * 2.0 * np.pi, size, endpoint=False, dtype=np.float32)[:, None]
         warp_t = np.sin(u) * np.cos(v * 0.5)
@@ -330,6 +336,8 @@ def _synthesize_pattern(
     if pattern == "hybrid_trim":
         # Composite trim sheet: woven cloth upper/lower with periodic metallic trim band.
         threads = float(params.get("threads", 28.0))
+        # Even integer threads required so cos(u * 0.5) and cos(v * 0.5) wrap seamlessly at 2*pi multiples.
+        assert threads >= 2.0 and threads.is_integer() and int(threads) % 2 == 0, f"hybrid_trim requires even integer threads >= 2, got {threads}"
         u = np.linspace(0.0, threads * 2.0 * np.pi, size, endpoint=False, dtype=np.float32)[None, :]
         v = np.linspace(0.0, threads * 2.0 * np.pi, size, endpoint=False, dtype=np.float32)[:, None]
         weave = 0.5 + 0.25 * (np.sin(u) * np.cos(v * 0.5) + np.sin(v) * np.cos(u * 0.5))
