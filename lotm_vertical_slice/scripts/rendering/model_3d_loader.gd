@@ -156,7 +156,7 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 	var pri_hex := String(spec.get("primary_hex", "#8E9AA5"))
 	var sec_hex := String(spec.get("secondary_hex", spec.get("accent_hex", "")))
 	var trim_hex := String(spec.get("trim_hex", spec.get("accent_hex", "#C89B3C")))
-	var em_hex := String(spec.get("emission_hex", spec.get("eye_hex", "#9E66FA")))
+	var em_hex := String(spec.get("emission_hex", spec.get("eye_hex", "")))
 	var em_energy := float(spec.get("emission_energy", spec.get("eye_emission_energy", 0.0)))
 	var aid := String(spec.get("id", ""))
 	var name_l := String(spec.get("name", "")).to_lower()
@@ -196,7 +196,7 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 		trim_spec["metallic"] = 0.86
 		trim_spec["roughness"] = 0.26
 		trim_spec["emission_energy"] = 0.0
-		var wpn_em := em_hex if (not em_hex.is_empty() and em_hex != "#000000") else (sec_hex if not sec_hex.is_empty() else "#47CCF5")
+		var wpn_em := em_hex if (not em_hex.is_empty() and em_hex != "#000000") else (sec_hex if not sec_hex.is_empty() else "#FFB84D")
 		em_spec["primary_hex"] = wpn_em
 		em_spec["emission_hex"] = wpn_em
 		em_spec["emission_energy"] = maxf(em_energy, 1.6)
@@ -260,8 +260,9 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 		trim_spec["roughness"] = 0.24
 		trim_spec["emission_energy"] = 0.0
 		trim_spec["is_refractive_glass"] = false
-		em_spec["primary_hex"] = em_hex
-		em_spec["emission_hex"] = em_hex
+		var item_em := em_hex if not em_hex.is_empty() else "#9E66FA"
+		em_spec["primary_hex"] = item_em
+		em_spec["emission_hex"] = item_em
 		em_spec["emission_energy"] = em_energy
 		em_spec["is_refractive_glass"] = false
 		em_spec["material_profile"] = "crystal"
@@ -305,8 +306,9 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 				pri_spec["primary_hex"] = "#323542"; pri_spec["material_profile"] = "stone"; pri_spec["metallic"] = 0.14; pri_spec["roughness"] = 0.76
 				sec_spec["primary_hex"] = "#4B4E5C"; sec_spec["material_profile"] = "stone"; sec_spec["metallic"] = 0.10; sec_spec["roughness"] = 0.80
 				trim_spec["primary_hex"] = "#D6AD42"; trim_spec["material_profile"] = "gold"; trim_spec["metallic"] = 0.88; trim_spec["roughness"] = 0.24
-		em_spec["primary_hex"] = em_hex
-		em_spec["emission_hex"] = em_hex
+		var prop_em := em_hex if not em_hex.is_empty() else "#47CCF5"
+		em_spec["primary_hex"] = prop_em
+		em_spec["emission_hex"] = prop_em
 		em_spec["emission_energy"] = em_energy
 		em_spec["material_profile"] = "crystal"
 	else:
@@ -316,8 +318,9 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 		sec_spec["emission_energy"] = 0.0
 		trim_spec["primary_hex"] = String(spec.get("accent_hex", "#C89B3C"))
 		trim_spec["emission_energy"] = 0.0
-		em_spec["primary_hex"] = em_hex
-		em_spec["emission_hex"] = em_hex
+		var mob_em := em_hex if not em_hex.is_empty() else "#FFFFFF"
+		em_spec["primary_hex"] = mob_em
+		em_spec["emission_hex"] = mob_em
 		em_spec["emission_energy"] = maxf(em_energy, 1.8)
 
 	glass_spec["primary_hex"] = "#E0F0FF"
@@ -807,9 +810,15 @@ static func _build_item(root: Node3D, spec: Dictionary) -> void:
 			root.add_child(_mesh_box("Armor_Plate_%d" % pi, Vector3(w * 0.32, h * 0.36, d * 0.24), Vector3(cos(pang) * w * 0.30, h * 0.5, sin(pang) * d * 0.30), primary, Vector3(0.2, pang, 0.2)))
 	else:
 		# Pocket watch, compass, scale, rune charm, solar amulet
-		root.add_child(_mesh_cylinder("Relic_Body", minf(w, d) * 0.46, h * 0.65, Vector3(0.0, h * 0.48, 0.0), primary, Vector3(PI * 0.5 if d < h else 0.0, 0.0, 0.0), 12))
-		root.add_child(_mesh_torus("Relic_Ring", minf(w, h) * 0.42, 0.008, Vector3(0.0, h * 0.52, 0.0), trim, Vector3(PI * 0.5, 0.0, 0.0)))
-		root.add_child(_mesh_sphere("Relic_Core", Vector3(w * 0.16, h * 0.18, d * 0.35), Vector3(0.0, h * 0.52, 0.0), emissive))
+		var is_flat_disc := d < minf(w, h)
+		var relic_r := minf(w, h) * 0.38 if is_flat_disc else minf(w, d) * 0.42
+		var relic_h := d * 0.72 if is_flat_disc else h * 0.65
+		var relic_rot := Vector3(PI * 0.5, 0.0, 0.0) if is_flat_disc else Vector3.ZERO
+		var ring_r := minf(w, h) * 0.42 if is_flat_disc else minf(w, d) * 0.44
+		var ring_rot := Vector3(PI * 0.5, 0.0, 0.0) if is_flat_disc else Vector3.ZERO
+		root.add_child(_mesh_cylinder("Relic_Body", relic_r, relic_h, Vector3(0.0, h * 0.48, 0.0), primary, relic_rot, 12))
+		root.add_child(_mesh_torus("Relic_Ring", ring_r, 0.008, Vector3(0.0, h * 0.48, 0.0), trim, ring_rot))
+		root.add_child(_mesh_sphere("Relic_Core", Vector3(w * 0.16, h * 0.18, d * 0.35), Vector3(0.0, h * 0.48, 0.0), emissive))
 
 static func _build_station(root: Node3D, spec: Dictionary) -> void:
 	var dimensions := Asset3DSpecRegistry.get_dimensions(spec)

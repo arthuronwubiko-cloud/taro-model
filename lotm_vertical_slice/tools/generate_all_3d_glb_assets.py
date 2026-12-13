@@ -841,6 +841,18 @@ def make_blade_loft(
                 [xc - spine_w, yc + hw, z],
             ]
         elif section_type == "crescent":
+            # Thick spine at inner (yc - hw), sharp beveled cutting edge at outer (yc + hw)
+            edge_flat = min(ht * 0.28, 0.0020)
+            pts = [
+                [xc + edge_flat, yc + hw, z],
+                [xc + ht * 0.85, yc, z],
+                [xc + ht, yc - hw, z],
+                [xc - ht, yc - hw, z],
+                [xc - ht * 0.85, yc, z],
+                [xc - edge_flat, yc + hw, z],
+            ]
+        elif section_type == "crescent_neg":
+            # Mirrored double-bit back blade: thick spine at inner (yc + hw), sharp edge at outer (yc - hw)
             edge_flat = min(ht * 0.28, 0.0020)
             pts = [
                 [xc + ht, yc + hw, z],
@@ -906,8 +918,8 @@ def build_scene_materials(spec: dict[str, Any]) -> dict[str, MaterialSpec]:
             sec_m, sec_r = 0.08, 0.68
             trim_col = sec_hex if sec_hex not in ("", pri_hex) else "#C89B3C"
             trim_m, trim_r = 0.84, 0.28
-        em_col_str = sec_hex if any(k in sec_hex.upper() for k in ("FF", "EB", "F5", "AD", "9E", "52", "24", "40", "6B")) else "#47CCF5"
-        em_e = 1.6 if ("ARCANE" in profile or any(c in str(spec["name"]).lower() for c in ("spirit", "astral", "crystal", "glacial", "void", "sovereign", "sun", "aura", "rune", "steam"))) else 0.0
+        em_col_str = str(spec.get("emission_hex") or spec.get("accent_hex") or "#FFB84D")
+        em_e = max(float(spec.get("emission_energy", 0.0)), 1.6)
     elif cat in ("armor", "attire"):
         sec_col = sec_hex or "#3A2C24"
         sec_m = metallic * 0.45
@@ -1250,8 +1262,9 @@ def _build_sword_like(scene: SceneAsset, dim: tuple[float, float, float]) -> Non
             scene.parts.append(make_blade_loft(f"Blade_{tag}", "primary", st, "katana"))
         return
 
-    # Standard elliptical 1.45:1 grip + palmswell + pommel
-    g_rx, g_ry = (0.012, 0.0175) if not is_great else (0.014, 0.021)
+    # Standard elliptical 1.45:1 grip aligned with blade width axis (Y for curved katana/saber, X for diamond/hex swords)
+    g_minor, g_major = (0.012, 0.0175) if not is_great else (0.014, 0.0205)
+    g_rx, g_ry = (g_minor, g_major) if is_curved else (g_major, g_minor)
     scene.parts.append(make_tube_part("Grip", "secondary", (0.0, 0.0, z_grip_end), (0.0, 0.0, z_guard), (g_rx, g_ry), (g_rx * 1.08, g_ry * 1.08), 10, mid_bulge=1.18))
     scene.parts.append(make_tube_part("Pommel", "trim", (0.0, 0.0, z_pom), (0.0, 0.0, z_grip_end), (g_rx * 1.4, g_ry * 1.4), (g_rx * 1.05, g_ry * 1.05), 10))
     if is_great:
@@ -1400,7 +1413,7 @@ def _build_axe_or_hammer(scene: SceneAsset, dim: tuple[float, float, float]) -> 
             (z_head + 0.04, 0.0, -h * 0.28, 0.034, 0.004),
         ]
         scene.parts.append(make_blade_loft("Axe_Blade", "primary", crescent, "crescent"))
-        scene.parts.append(make_blade_loft("Axe_Blade_Back", "primary", crescent2, "crescent"))
+        scene.parts.append(make_blade_loft("Axe_Blade_Back", "primary", crescent2, "crescent_neg"))
     else:
         crescent = [
             (z_head - 0.06, 0.0, 0.01, 0.022, 0.007),
@@ -2314,17 +2327,35 @@ def build_humanoid_scene(spec: dict[str, Any]) -> SceneAsset:
     return scene
 
 
+def _sync_emissive_material(scene: SceneAsset) -> None:
+    """Ensure any scene containing emissive mesh parts has active non-zero emission matching spec."""
+    has_emissive_part = any(p.material_role == "emissive" for p in scene.parts)
+    em_mat = scene.materials.get("emissive")
+    if em_mat is None:
+        return
+    spec = scene.spec
+    spec_energy = float(spec.get("emission_energy", 0.0))
+    if has_emissive_part or spec_energy > 0.0:
+        raw_em = str(spec.get("emission_hex") or spec.get("accent_hex") or spec.get("trim_hex") or "#FFB84D")
+        em_mat.base_color = hex_rgba(raw_em, 1.0)
+        em_mat.emissive_color = hex_rgb_raw(raw_em)
+        em_mat.emissive_strength = spec_energy if spec_energy > 0.0 else max(em_mat.emissive_strength, 1.6)
+
+
 def build_pure_scene(spec: dict[str, Any]) -> SceneAsset:
     category = str(spec["category"])
     if category in ("weapons", "ammo", "hooks"):
-        return build_weapon_scene(spec)
-    if category == "items":
-        return build_item_scene(spec)
-    if category in ("stations", "vehicles"):
-        return build_station_or_vehicle_scene(spec)
-    if category in ("armor", "attire"):
-        return build_humanoid_scene(spec)
-    raise ValueError(f"Unsupported pure-Python category: {category}")
+        scene = build_weapon_scene(spec)
+    elif category == "items":
+        scene = build_item_scene(spec)
+    elif category in ("stations", "vehicles"):
+        scene = build_station_or_vehicle_scene(spec)
+    elif category in ("armor", "attire"):
+        scene = build_humanoid_scene(spec)
+    else:
+        raise ValueError(f"Unsupported pure-Python category: {category}")
+    _sync_emissive_material(scene)
+    return scene
 
 
 # ---------------------------------------------------------------------------
@@ -2707,21 +2738,42 @@ def add_empty(name: str, location: tuple[float, float, float], parent: Any = Non
     return obj
 
 
-def make_armature(name: str, bone_names: list[str]) -> Any:
+def make_armature(name: str, bones: list[BoneSpec] | list[str]) -> Any:
     bpy.ops.object.armature_add(enter_editmode=True)
     armature = bpy.context.object
     armature.name = name
     armature.data.name = name + "_Rig"
     edit_bones = armature.data.edit_bones
-    root = edit_bones[0]
-    root.name = bone_names[0]
-    root.head = (0.0, 0.0, 0.0)
-    root.tail = (0.0, 0.0, 0.18)
-    for index, bone_name in enumerate(bone_names[1:], start=1):
-        bone = edit_bones.new(bone_name)
-        bone.head = (0.0, 0.0, 0.15 + index * 0.015)
-        bone.tail = (0.0, 0.0, 0.20 + index * 0.015)
-        bone.parent = root
+    if bones and isinstance(bones[0], BoneSpec):
+        bone_specs: list[BoneSpec] = bones  # type: ignore[assignment]
+        created: dict[str, Any] = {}
+        first = bone_specs[0]
+        root = edit_bones[0]
+        root.name = first.name
+        h0 = _gltf_yup_to_blender(first.head)
+        root.head = h0
+        root.tail = (h0[0], h0[1], h0[2] + 0.08)
+        created[first.name] = root
+        for bspec in bone_specs[1:]:
+            eb = edit_bones.new(bspec.name)
+            hb = _gltf_yup_to_blender(bspec.head)
+            eb.head = hb
+            eb.tail = (hb[0], hb[1], hb[2] + 0.08)
+            created[bspec.name] = eb
+        for bspec in bone_specs[1:]:
+            if bspec.parent and bspec.parent in created:
+                created[bspec.name].parent = created[bspec.parent]
+    else:
+        bone_names: list[str] = bones  # type: ignore[assignment]
+        root = edit_bones[0]
+        root.name = bone_names[0]
+        root.head = (0.0, 0.0, 0.0)
+        root.tail = (0.0, 0.0, 0.18)
+        for index, bone_name in enumerate(bone_names[1:], start=1):
+            bone = edit_bones.new(bone_name)
+            bone.head = (0.0, 0.0, 0.15 + index * 0.015)
+            bone.tail = (0.0, 0.0, 0.20 + index * 0.015)
+            bone.parent = root
     bpy.ops.object.mode_set(mode="OBJECT")
     return armature
 
@@ -2771,13 +2823,47 @@ def stash_actions(armature: Any) -> None:
     armature.animation_data.action = None
 
 
-def bind_mesh_to_armature(mesh: Any, armature: Any) -> None:
+def bind_mesh_to_armature(mesh: Any, armature: Any, bone_name: str | None = None) -> None:
     modifier = mesh.modifiers.new(name="Armature", type="ARMATURE")
     modifier.object = armature
     modifier.use_deform_preserve_volume = True
-    vertex_group = mesh.vertex_groups.new(name=armature.data.bones[0].name)
+    target_bone = bone_name if (bone_name and bone_name in armature.data.bones) else armature.data.bones[0].name
+    vertex_group = mesh.vertex_groups.new(name=target_bone)
     for vertex in mesh.data.vertices:
         vertex_group.add([vertex.index], 1.0, "REPLACE")
+
+
+def apply_lod_budget(spec: dict[str, Any]) -> None:
+    mesh_objects = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+    for obj in mesh_objects:
+        for modifier in list(obj.modifiers):
+            if modifier.type == "ARMATURE":
+                continue
+            bpy.context.view_layer.objects.active = obj
+            obj.select_set(True)
+            bpy.ops.object.modifier_apply(modifier=modifier.name)
+            obj.select_set(False)
+    total_triangles = sum(len(obj.data.polygons) for obj in mesh_objects)
+    budget = int(spec.get("lod0_tris", 1000))
+    if total_triangles <= budget or total_triangles == 0:
+        return
+    ratio = max(0.05, float(budget) / float(total_triangles))
+    for obj in mesh_objects:
+        modifier = obj.modifiers.new(name="LOD0_Decimate", type="DECIMATE")
+        modifier.ratio = ratio
+        modifier.use_collapse_triangulate = True
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+        obj.select_set(False)
+
+
+def apply_collision_suffix(root_objects: list[Any], suffix: str) -> None:
+    if not suffix:
+        return
+    for obj in root_objects:
+        if obj.type == "MESH" and not obj.name.endswith(suffix):
+            obj.name = f"{obj.name}{suffix}"
 
 
 def build_mob_bpy(spec: dict[str, Any]) -> Any:
@@ -2808,7 +2894,6 @@ def build_mob_bpy(spec: dict[str, Any]) -> Any:
     armature = create_creature_rig(archetype)
     for obj in (body, head):
         bind_mesh_to_armature(obj, armature)
-    stash_actions(armature)
     add_empty(spec["vfx_socket_name"], (0.0, dimensions[1] * 0.55, 0.0), armature)
     return armature
 
@@ -2834,23 +2919,30 @@ def export_pure_scene_via_bpy(scene: SceneAsset, output_path: str) -> None:
             bsdf.inputs["Emission Color"].default_value = (*mspec.emissive_color, 1.0)
             bsdf.inputs["Emission Strength"].default_value = mspec.emissive_strength
         mat.blend_method = "BLEND" if mspec.alpha_mode == "BLEND" else "OPAQUE"
+        mat.use_backface_culling = not mspec.double_sided
         bpy_mats[role] = mat
 
     armature_obj = None
     if scene.bones and scene.rig_name:
-        armature_obj = make_armature(scene.rig_name, [b.name for b in scene.bones])
+        armature_obj = make_armature(scene.rig_name, scene.bones)
 
     for part in scene.parts:
         verts_bl = [_gltf_yup_to_blender(tuple(v)) for v in part.vertices]
         faces = [tuple(int(i) for i in tri) for tri in part.triangles]
         mesh = bpy.data.meshes.new(part.name)
         mesh.from_pydata(verts_bl, [], faces)
+        if len(part.uvs) == len(part.vertices) and len(mesh.polygons) > 0:
+            uv_layer = mesh.uv_layers.new(name="UVMap")
+            for poly in mesh.polygons:
+                for loop_idx in poly.loop_indices:
+                    v_idx = mesh.loops[loop_idx].vertex_index
+                    uv_layer.data[loop_idx].uv = (float(part.uvs[v_idx, 0]), float(part.uvs[v_idx, 1]))
         mesh.update()
         obj = bpy.data.objects.new(part.name, mesh)
         bpy.context.collection.objects.link(obj)
         obj.data.materials.append(bpy_mats[part.material_role])
         if armature_obj and not part.is_collision_proxy:
-            bind_mesh_to_armature(obj, armature_obj)
+            bind_mesh_to_armature(obj, armature_obj, part.bone_name)
 
     for sock in scene.sockets:
         add_empty(sock.name, _gltf_yup_to_blender(sock.position))
@@ -2887,6 +2979,10 @@ def export_asset(asset_id: str, spec: dict[str, Any], output_root: str = OUTPUT_
         reset_scene()
         root = build_mob_bpy(spec)
         objects = [obj for obj in bpy.context.scene.objects if obj.type in ("MESH", "EMPTY", "ARMATURE")]
+        apply_lod_budget(spec)
+        apply_collision_suffix(objects, str(spec.get("collision_suffix", "-col")))
+        if root and root.type == "ARMATURE":
+            stash_actions(root)
         for obj in objects:
             obj.select_set(True)
         bpy.context.view_layer.objects.active = root
