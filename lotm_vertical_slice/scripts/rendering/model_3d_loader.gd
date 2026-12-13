@@ -4,6 +4,34 @@ extends RefCounted
 const TEXTURE_ROOT := "res://assets/textures"
 const DEFAULT_VISIBILITY_BEGIN := 0.0
 const DEFAULT_VISIBILITY_END := 180.0
+const ALBEDO_FLOOR := Color(0.0706, 0.0784, 0.1020, 1.0) # #12141A
+
+const MATERIAL_PROFILE_CONFIG := {
+	"steel": {"uv_scale": 2.0, "normal_scale": 0.9, "triplanar": true, "orm_r": 0.283, "orm_m": 0.945},
+	"iron": {"uv_scale": 2.0, "normal_scale": 1.15, "triplanar": true, "orm_r": 0.492, "orm_m": 0.884},
+	"brass": {"uv_scale": 2.0, "normal_scale": 0.85, "triplanar": true, "orm_r": 0.300, "orm_m": 0.926},
+	"gold": {"uv_scale": 2.0, "normal_scale": 0.75, "triplanar": true, "orm_r": 0.212, "orm_m": 0.968},
+	"wood": {"uv_scale": 1.6, "normal_scale": 1.1, "triplanar": true, "orm_r": 0.711, "orm_m": 0.027},
+	"leather": {"uv_scale": 2.2, "normal_scale": 1.2, "triplanar": true, "orm_r": 0.640, "orm_m": 0.035},
+	"cloth": {"uv_scale": 2.5, "normal_scale": 1.0, "triplanar": true, "orm_r": 0.807, "orm_m": 0.018},
+	"stone": {"uv_scale": 1.4, "normal_scale": 1.25, "triplanar": true, "orm_r": 0.813, "orm_m": 0.036},
+	"bone": {"uv_scale": 1.8, "normal_scale": 1.0, "triplanar": true, "orm_r": 0.578, "orm_m": 0.027},
+	"chitin": {"uv_scale": 2.0, "normal_scale": 1.25, "triplanar": true, "orm_r": 0.362, "orm_m": 0.233},
+	"fur": {"uv_scale": 2.4, "normal_scale": 1.15, "triplanar": true, "orm_r": 0.851, "orm_m": 0.019},
+	"scales": {"uv_scale": 2.2, "normal_scale": 1.25, "triplanar": true, "orm_r": 0.315, "orm_m": 0.358},
+	"crystal": {"uv_scale": 1.6, "normal_scale": 1.1, "triplanar": true, "orm_r": 0.135, "orm_m": 0.214},
+	"glass": {"uv_scale": 1.0, "normal_scale": 0.45, "triplanar": true, "orm_r": 0.074, "orm_m": 0.118},
+	"obsidian": {"uv_scale": 1.6, "normal_scale": 1.15, "triplanar": true, "orm_r": 0.207, "orm_m": 0.363},
+	"eldritch": {"uv_scale": 1.8, "normal_scale": 1.1, "triplanar": true, "orm_r": 0.340, "orm_m": 0.510},
+	"generic": {"uv_scale": 1.5, "normal_scale": 0.9, "triplanar": true, "orm_r": 0.534, "orm_m": 0.144},
+	"forged_steel_blade": {"uv_scale": 2.0, "normal_scale": 0.95, "triplanar": true, "orm_r": 0.253, "orm_m": 0.948},
+	"gunmetal_and_walnut": {"uv_scale": 1.8, "normal_scale": 1.0, "triplanar": true, "orm_r": 0.388, "orm_m": 0.832},
+	"arcane_crystal_and_gold": {"uv_scale": 1.8, "normal_scale": 1.05, "triplanar": true, "orm_r": 0.203, "orm_m": 0.868},
+	"timber_leather_and_bone": {"uv_scale": 2.0, "normal_scale": 1.15, "triplanar": true, "orm_r": 0.673, "orm_m": 0.072},
+	"cultural_armor_trim_sheet": {"uv_scale": 2.2, "normal_scale": 1.05, "triplanar": true, "orm_r": 0.594, "orm_m": 0.385},
+	"abyssal_biolum_scales": {"uv_scale": 2.2, "normal_scale": 1.25, "triplanar": true, "orm_r": 0.255, "orm_m": 0.522},
+	"oni_obsidian_lacquer": {"uv_scale": 1.8, "normal_scale": 1.05, "triplanar": true, "orm_r": 0.253, "orm_m": 0.661},
+}
 
 static func load_asset(asset_id: String, optimizer: LowSpecMemoryAndHDDOptimizer = null) -> Node3D:
 	var spec := Asset3DSpecRegistry.get_asset(asset_id)
@@ -78,12 +106,40 @@ static func _apply_material_recursive(node: Node, material: Material) -> void:
 	for child in node.get_children():
 		_apply_material_recursive(child, material)
 
+static func resolve_material_profile(spec: Dictionary) -> String:
+	var profile := String(spec.get("material_profile", "")).strip_edges().to_lower()
+	if profile.is_empty():
+		if bool(spec.get("is_refractive_glass", false)):
+			return "glass"
+		return "generic"
+	if MATERIAL_PROFILE_CONFIG.has(profile):
+		return profile
+	var candidate := "%s/%s_albedo.png" % [TEXTURE_ROOT, profile]
+	if ResourceLoader.exists(candidate):
+		return profile
+	return "generic"
+
 static func build_material(spec: Dictionary) -> Material:
 	var color := _hex_color(String(spec.get("primary_hex", "#8E9AA5")))
+	if spec.has("secondary_tint_hex"):
+		color = color.lerp(_hex_color(String(spec.get("secondary_tint_hex", "#8E9AA5"))), 0.25)
+	color.r = maxf(color.r, ALBEDO_FLOOR.r)
+	color.g = maxf(color.g, ALBEDO_FLOOR.g)
+	color.b = maxf(color.b, ALBEDO_FLOOR.b)
+
+	var profile := resolve_material_profile(spec)
+	var cfg: Dictionary = MATERIAL_PROFILE_CONFIG.get(profile, MATERIAL_PROFILE_CONFIG["generic"])
+	var has_profile_cfg := MATERIAL_PROFILE_CONFIG.has(profile)
+
+	var target_metallic := clampf(float(spec.get("metallic", cfg.get("orm_m", 0.0))), 0.0, 1.0)
+	var target_roughness := clampf(float(spec.get("roughness", cfg.get("orm_r", 0.5))), 0.0, 1.0)
+
 	var material := ORMMaterial3D.new()
 	material.albedo_color = color
-	material.metallic = clampf(float(spec.get("metallic", 0.0)), 0.0, 1.0)
-	material.roughness = clampf(float(spec.get("roughness", 0.5)), 0.0, 1.0)
+	material.metallic = target_metallic
+	material.roughness = target_roughness
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
 	var emission_hex := String(spec.get("emission_hex", spec.get("eye_hex", "#000000")))
 	var emission_energy := float(spec.get("emission_energy", spec.get("eye_emission_energy", 0.0)))
 	if emission_energy > 0.01:
@@ -96,16 +152,32 @@ static func build_material(spec: Dictionary) -> Material:
 		material.refraction_enabled = true
 		material.refraction_scale = 0.06
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var albedo_path := "%s/%s_albedo.png" % [TEXTURE_ROOT, String(spec.get("material_profile", "generic")).to_lower()]
-	var orm_path := "%s/%s_orm.png" % [TEXTURE_ROOT, String(spec.get("material_profile", "generic")).to_lower()]
-	var normal_path := "%s/%s_normal.png" % [TEXTURE_ROOT, String(spec.get("material_profile", "generic")).to_lower()]
+
+	var uv_scale := float(spec.get("uv_scale", cfg.get("uv_scale", 1.5)))
+	material.uv1_triplanar = bool(spec.get("uv1_triplanar", cfg.get("triplanar", true)))
+	material.uv1_world_triplanar = false
+	material.uv1_triplanar_sharpness = 4.0
+	material.uv1_scale = Vector3(uv_scale, uv_scale, uv_scale)
+
+	var albedo_path := "%s/%s_albedo.png" % [TEXTURE_ROOT, profile]
+	var orm_path := "%s/%s_orm.png" % [TEXTURE_ROOT, profile]
+	var normal_path := "%s/%s_normal.png" % [TEXTURE_ROOT, profile]
 	if ResourceLoader.exists(albedo_path):
 		material.albedo_texture = load(albedo_path)
 	if ResourceLoader.exists(orm_path):
 		material.orm_texture = load(orm_path)
+		material.ao_enabled = true
+		material.ao_light_affect = 0.25
+		if has_profile_cfg:
+			var orm_r := maxf(float(cfg.get("orm_r", 0.5)), 0.05)
+			var orm_m := float(cfg.get("orm_m", 0.0))
+			material.roughness = clampf(target_roughness / orm_r, 0.05, 1.0)
+			if orm_m > 0.05:
+				material.metallic = clampf(target_metallic / orm_m, 0.0, 1.0)
 	if ResourceLoader.exists(normal_path):
 		material.normal_texture = load(normal_path)
 		material.normal_enabled = true
+		material.normal_scale = float(spec.get("normal_scale", cfg.get("normal_scale", 1.0)))
 	return material
 
 static func _hex_color(hex: String) -> Color:
