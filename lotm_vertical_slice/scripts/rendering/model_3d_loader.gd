@@ -139,13 +139,13 @@ static func _classify_material_zone(mat_name: String, node_name: String) -> Stri
 	var nl := node_name.strip_edges().to_lower()
 	if nl.contains("glass") or nl.contains("windshield"):
 		return "glass"
-	for kw in ["emissive", "eye", "liquid", "flame", "core", "ember", "coal", "brew", "vortex", "crystal", "pearl", "orb", "sigil", "lantern", "headlamp", "gauge", "sight", "rune", "heart", "prism", "needle", "dial"]:
+	for kw in ["emissive", "eye", "liquid", "flame", "core", "ember", "coal", "brew", "vortex", "crystal", "pearl", "orb", "sigil", "lantern", "headlamp", "gauge", "sight", "rune", "heart", "prism", "needle", "dial", "spore", "telson", "furnace", "sucker", "polyp", "biolum", "throat", "eyespot", "halo"]:
 		if nl.contains(kw):
 			return "emissive"
-	for kw in ["trim", "guard", "tsuba", "habaki", "ricasso", "pommel", "collar", "ferrule", "buckle", "rim", "crest", "brass", "gold", "ring", "trigger", "bolt", "gear", "valve", "rivet", "crown", "stirrup", "hoop", "anvil", "scale", "bow", "clasp", "nock", "stud", "crane", "lockplate", "fluke", "cannon", "rudder", "balcony", "pipe", "halo"]:
+	for kw in ["trim", "guard", "tsuba", "habaki", "ricasso", "pommel", "collar", "ferrule", "buckle", "rim", "crest", "brass", "gold", "ring", "trigger", "bolt", "gear", "valve", "rivet", "crown", "stirrup", "hoop", "anvil", "scale", "bow", "clasp", "nock", "stud", "crane", "lockplate", "fluke", "cannon", "rudder", "balcony", "pipe", "horn", "tusk", "fang", "claw", "talon", "antler", "stinger", "beak", "mandible", "hoof", "kanabo", "scythe"]:
 		if nl.contains(kw):
 			return "trim"
-	for kw in ["secondary", "grip", "handle", "haft", "shaft", "stock", "leather", "strap", "wood", "walnut", "sail", "cloth", "fur", "boot", "glove", "thigh", "skirt", "lapel", "tasset", "bellows", "stump", "barrel", "crate", "rope", "string", "tiller", "quiver", "arrow", "coach", "trunk", "spoke", "tunic", "pack", "step", "dais", "buttress", "foundation", "fuller", "forend", "pump", "parchment", "ribbon", "seal"]:
+	for kw in ["secondary", "grip", "handle", "haft", "shaft", "stock", "leather", "strap", "wood", "walnut", "sail", "cloth", "fur", "boot", "glove", "thigh", "skirt", "lapel", "tasset", "bellows", "stump", "barrel", "crate", "rope", "string", "tiller", "quiver", "arrow", "coach", "trunk", "spoke", "tunic", "pack", "step", "dais", "buttress", "foundation", "fuller", "forend", "pump", "parchment", "ribbon", "seal", "carapace", "shell", "wing", "mane", "hood", "flipper", "tentacle", "abdomen", "tail", "boiler", "shroud", "sode"]:
 		if nl.contains(kw):
 			return "secondary"
 	return "primary"
@@ -312,16 +312,58 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 		em_spec["emission_energy"] = em_energy
 		em_spec["material_profile"] = "crystal"
 	else:
-		# Mobs: primary, accent, eye
+		# Mobs: organic/construct 60/30/10 zoning + glowing eye/weak-point core
+		var mob_cls := String(spec.get("class", "")).to_lower()
+		var mob_rig := String(spec.get("rig_archetype", "")).to_lower()
+		var mob_metal := float(spec.get("metallic", 0.15))
+		var mob_rough := float(spec.get("roughness", 0.65))
+		var acc_hex := String(spec.get("accent_hex", pri_hex))
+
 		pri_spec["emission_energy"] = 0.0
-		sec_spec["primary_hex"] = String(spec.get("accent_hex", pri_hex))
+		pri_spec["material_profile"] = resolve_material_profile(spec)
+
+		sec_spec["primary_hex"] = acc_hex
 		sec_spec["emission_energy"] = 0.0
-		trim_spec["primary_hex"] = String(spec.get("accent_hex", "#C89B3C"))
+		sec_spec["metallic"] = maxf(0.02, mob_metal * 0.75)
+		sec_spec["roughness"] = minf(0.92, mob_rough + 0.08)
+		sec_spec["material_profile"] = _resolve_mob_organic_profile(spec, "secondary")
+
 		trim_spec["emission_energy"] = 0.0
+		trim_spec["material_profile"] = _resolve_mob_organic_profile(spec, "trim")
+		if mob_cls.contains("construct") and mob_metal >= 0.5:
+			trim_spec["primary_hex"] = "#E0AD3D"
+			trim_spec["metallic"] = 0.88
+			trim_spec["roughness"] = 0.26
+		elif mob_cls.contains("oni") or mob_rig == "oni":
+			trim_spec["primary_hex"] = acc_hex
+			trim_spec["metallic"] = maxf(0.45, mob_metal)
+			trim_spec["roughness"] = maxf(0.22, mob_rough - 0.06)
+		elif mob_cls.contains("insect"):
+			trim_spec["primary_hex"] = acc_hex
+			trim_spec["metallic"] = maxf(0.25, mob_metal * 0.85)
+			trim_spec["roughness"] = maxf(0.22, mob_rough - 0.10)
+		elif mob_cls.contains("spirit"):
+			trim_spec["primary_hex"] = acc_hex
+			trim_spec["metallic"] = 0.18
+			trim_spec["roughness"] = 0.30
+		elif name_l.contains("alpha") or name_l.contains("taros"):
+			trim_spec["primary_hex"] = "#E8C458"
+			trim_spec["metallic"] = 0.52
+			trim_spec["roughness"] = 0.32
+		elif mob_cls.contains("construct"):
+			trim_spec["primary_hex"] = "#7B828E"
+			trim_spec["metallic"] = 0.18
+			trim_spec["roughness"] = 0.65
+		else:
+			trim_spec["primary_hex"] = "#D8CEB8"
+			trim_spec["metallic"] = 0.06
+			trim_spec["roughness"] = 0.44
+
 		var mob_em := em_hex if not em_hex.is_empty() else "#FFFFFF"
 		em_spec["primary_hex"] = mob_em
 		em_spec["emission_hex"] = mob_em
 		em_spec["emission_energy"] = maxf(em_energy, 1.8)
+		em_spec["material_profile"] = "crystal"
 
 	glass_spec["primary_hex"] = "#E0F0FF"
 	glass_spec["material_profile"] = "glass"
@@ -338,8 +380,59 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 		"emissive": build_material(em_spec),
 	}
 
+static func _resolve_mob_organic_profile(spec: Dictionary, zone: String = "primary") -> String:
+	var sp := String(spec.get("species_name", spec.get("name", ""))).to_lower()
+	var cls_l := String(spec.get("class", "")).to_lower()
+	var rig_l := String(spec.get("rig_archetype", "")).to_lower()
+	var metallic_val := float(spec.get("metallic", 0.1))
+
+	if zone == "trim":
+		if cls_l.contains("construct") and metallic_val >= 0.5:
+			return "gold"
+		if cls_l.contains("oni") or rig_l == "oni":
+			return "oni_obsidian_lacquer"
+		if cls_l.contains("insect"):
+			return "chitin"
+		if sp.contains("gargoyle") or sp.contains("magma"):
+			return "obsidian"
+		if sp.contains("alpha") or sp.contains("taros"):
+			return "gold"
+		return "bone"
+
+	if zone == "secondary":
+		if sp.contains("mossback") or sp.contains("gargoyle") or sp.contains("magma"):
+			return "stone"
+		if sp.contains("clockwork") or sp.contains("steam"):
+			return "iron"
+		if cls_l.contains("aquatic"):
+			return "abyssal_biolum_scales"
+		if cls_l.contains("oni") or rig_l == "oni":
+			return "oni_obsidian_lacquer"
+		if cls_l.contains("insect") and not sp.contains("moth"):
+			return "chitin"
+		if cls_l.contains("dragon") or cls_l.contains("reptile") or rig_l in ["raptor", "alpha_rex", "wyvern", "serpent"]:
+			return "scales"
+		return "fur"
+
+	# Primary zone organic resolution (overrides inherited FORGED_STEEL_BLADE on mobs)
+	if cls_l.contains("construct"):
+		return "brass" if metallic_val >= 0.5 else "stone"
+	if sp.contains("cinder_moth") or sp.contains("cinder moth"):
+		return "fur"
+	if cls_l.contains("insect"):
+		return "chitin"
+	if cls_l.contains("aquatic"):
+		return "abyssal_biolum_scales"
+	if cls_l.contains("oni") or rig_l == "oni":
+		return "oni_obsidian_lacquer"
+	if cls_l.contains("dragon") or cls_l.contains("reptile") or rig_l in ["raptor", "alpha_rex", "wyvern", "serpent"]:
+		return "scales"
+	return "fur"
+
 static func resolve_material_profile(spec: Dictionary) -> String:
 	var profile := String(spec.get("material_profile", "")).strip_edges().to_lower()
+	if String(spec.get("category", "")) == "mobs" and (profile.is_empty() or profile == "forged_steel_blade"):
+		return _resolve_mob_organic_profile(spec, "primary")
 	if profile.is_empty():
 		if bool(spec.get("is_refractive_glass", false)):
 			return "glass"
@@ -435,40 +528,147 @@ static func _hex_color(hex: String) -> Color:
 
 static func _build_mob(root: Node3D, spec: Dictionary) -> void:
 	var dimensions := Asset3DSpecRegistry.get_dimensions(spec)
-	var primary := build_material(spec)
-	var accent_spec := spec.duplicate()
-	accent_spec["primary_hex"] = spec.get("accent_hex", spec.get("primary_hex", "#FFFFFF"))
-	var accent := build_material(accent_spec)
-	var eye_spec := spec.duplicate()
-	eye_spec["primary_hex"] = spec.get("eye_hex", "#FFFFFF")
-	eye_spec["emission_hex"] = spec.get("eye_hex", "#FFFFFF")
-	eye_spec["emission_energy"] = spec.get("eye_emission_energy", 1.8)
-	var eye := build_material(eye_spec)
+	var w := dimensions.x
+	var h := dimensions.y
+	var d := dimensions.z
+	var zones := _build_material_zones(spec)
+	var primary: Material = zones["primary"] as Material
+	var secondary: Material = zones["secondary"] as Material
+	var trim: Material = zones["trim"] as Material
+	var emissive: Material = zones["emissive"] as Material
+
 	var skeleton := Skeleton3D.new()
 	skeleton.name = "CreatureSkeleton"
 	root.add_child(skeleton)
-	var bone_names := _creature_bones(String(spec.get("rig_archetype", "quadruped")))
+	var archetype := String(spec.get("rig_archetype", "quadruped"))
+	var species := String(spec.get("species_name", spec.get("name", "")))
+	var bone_names := _creature_bones(archetype)
 	for index in range(bone_names.size()):
 		skeleton.add_bone(bone_names[index])
 		skeleton.set_bone_rest(index, Transform3D(Basis(), Vector3(0.0, float(index) * 0.12, 0.0)))
-	var body := _mesh_box("Body", dimensions * Vector3(0.58, 0.48, 0.62), Vector3(0.0, dimensions.y * 0.50, 0.0), primary)
-	root.add_child(body)
-	var head := _mesh_box("Head", dimensions * Vector3(0.34, 0.24, 0.30), Vector3(0.0, dimensions.y * 0.82, -dimensions.z * 0.31), accent)
-	root.add_child(head)
-	for side in [-1.0, 1.0]:
-		var eye_mesh := _mesh_sphere("Eye_%s" % side, Vector3(0.055, 0.055, 0.025), Vector3(side * dimensions.x * 0.10, dimensions.y * 0.86, -dimensions.z * 0.47), eye)
-		root.add_child(eye_mesh)
-	var archetype := String(spec.get("rig_archetype", "quadruped"))
-	var leg_count := 6 if archetype == "arachnid" else 4
-	if archetype in ["serpent", "wyvern"]:
-		leg_count = 2
-	for index in range(leg_count):
-		var side := -1.0 if index % 2 == 0 else 1.0
-		var z_offset := (float(index / 2) - 0.5) * dimensions.z * 0.28
-		var leg := _mesh_cylinder("Leg_%d" % index, dimensions.x * 0.075, dimensions.y * 0.42, Vector3(side * dimensions.x * 0.23, dimensions.y * 0.18, z_offset), primary)
-		root.add_child(leg)
-	var tail := _mesh_box("Tail", dimensions * Vector3(0.12, 0.12, 0.55), Vector3(0.0, dimensions.y * 0.55, dimensions.z * 0.48), accent)
-	root.add_child(tail)
+
+	var sock_name := String(spec.get("vfx_socket_name", "VFX_Origin"))
+	var sock_pos := Vector3(0.0, h * 0.55, 0.0)
+
+	if archetype == "serpent":
+		for si in range(6):
+			var t := float(si) / 5.0
+			var sz := lerpf(-0.28 * d, 0.44 * d, t)
+			var sx := sin(t * TAU * 1.3) * 0.24 * w
+			var sy := lerpf(0.55 * h, 0.14 * h, minf(t * 2.2, 1.0))
+			var rad := w * lerpf(0.16, 0.05, t)
+			root.add_child(_mesh_sphere("Coil_%d" % si, Vector3(rad, rad * 0.9, d * 0.13), Vector3(sx, sy, sz), primary))
+		root.add_child(_mesh_box("Cranium", Vector3(w * 0.28, h * 0.16, d * 0.15), Vector3(0.0, h * 0.78, -d * 0.34), primary))
+		root.add_child(_mesh_box("Snout_Wedge", Vector3(w * 0.18, h * 0.10, d * 0.14), Vector3(0.0, h * 0.75, -d * 0.44), secondary))
+		for side in [-1.0, 1.0]:
+			root.add_child(_mesh_sphere("Eye_%s" % side, Vector3(w * 0.04, h * 0.035, d * 0.03), Vector3(side * w * 0.11, h * 0.81, -d * 0.41), emissive))
+			if species == "Mirage_Serpent":
+				root.add_child(_mesh_box("Hood_%s" % side, Vector3(w * 0.32, h * 0.24, d * 0.06), Vector3(side * w * 0.24, h * 0.60, -d * 0.26), secondary, Vector3(0.18, side * 0.25, 0.0)))
+			elif species in ["Sea_Serpent", "Reef_Leviathan"]:
+				root.add_child(_mesh_box("Flipper_%s" % side, Vector3(w * 0.36, h * 0.05, d * 0.18), Vector3(side * w * 0.28, h * 0.32, -d * 0.14), secondary, Vector3(0.0, -side * 0.3, 0.0)))
+		if species == "Solar_Basilisk":
+			for fi in range(5):
+				var ang := -0.9 + float(fi) * 0.45
+				root.add_child(_mesh_tapered_cylinder("Frill_%d" % fi, 0.01, w * 0.05, h * 0.24, Vector3(sin(ang) * w * 0.28, h * 0.86, -d * 0.30), emissive if fi % 2 == 0 else trim, Vector3(0.0, 0.0, -ang), 5))
+		elif species == "Reef_Leviathan":
+			for ci in range(4):
+				root.add_child(_mesh_tapered_cylinder("Coral_%d" % ci, 0.02, w * 0.06, h * 0.30, Vector3(0.0, h * 0.48, (-0.1 + float(ci) * 0.14) * d), emissive if ci % 2 == 0 else secondary, Vector3.ZERO, 5))
+		sock_pos = Vector3(0.0, h * 0.74, -d * 0.45) if species != "Reef_Leviathan" else Vector3(0.0, h * 0.65, 0.0)
+	elif archetype == "arachnid":
+		var is_mantis := (species == "Emerald_Mantis")
+		var is_scorp := (species == "Sunscale_Scorpion")
+		var y_body := h * (0.48 if is_mantis else 0.38)
+		root.add_child(_mesh_sphere("Thorax", Vector3(w * 0.22, h * 0.16, d * 0.20), Vector3(0.0, y_body, -d * 0.06), primary))
+		root.add_child(_mesh_sphere("Abdomen", Vector3(w * 0.25, h * 0.19, d * 0.24), Vector3(0.0, y_body + h * 0.04, d * 0.18), secondary))
+		var head_pos := Vector3(0.0, h * 0.80 if is_mantis else y_body + h * 0.06, -d * (0.30 if is_mantis else 0.25))
+		root.add_child(_mesh_box("Cranium", Vector3(w * 0.22, h * 0.14, d * 0.14), head_pos, primary))
+		for side in [-1.0, 1.0]:
+			root.add_child(_mesh_sphere("Eye_%s" % side, Vector3(w * 0.05, h * 0.05, d * 0.05), head_pos + Vector3(side * w * 0.10, h * 0.02, -d * 0.06), emissive))
+			if is_mantis:
+				root.add_child(_mesh_tapered_cylinder("Scythe_%s" % side, 0.01, w * 0.045, h * 0.44, Vector3(side * w * 0.18, h * 0.50, -d * 0.36), trim, Vector3(0.55, 0.0, 0.0), 6))
+			elif is_scorp:
+				root.add_child(_mesh_box("Pincer_%s" % side, Vector3(w * 0.13, h * 0.10, d * 0.18), Vector3(side * w * 0.28, y_body, -d * 0.38), secondary))
+		var leg_rows := 2 if is_mantis else 3
+		for li in range(leg_rows):
+			var lz := (float(li) - float(leg_rows - 1) * 0.5) * d * 0.15
+			for side in [-1.0, 1.0]:
+				root.add_child(_mesh_tapered_cylinder("Leg_%d_%s" % [li, side], w * 0.025, w * 0.042, w * 0.36, Vector3(side * w * 0.34, y_body * 0.52, lz), primary, Vector3(0.0, 0.0, side * 0.85), 6))
+		if is_scorp:
+			root.add_child(_mesh_cylinder("Scorpion_Tail", w * 0.07, h * 0.56, Vector3(0.0, h * 0.68, d * 0.30), secondary, Vector3(-0.45, 0.0, 0.0), 8))
+			root.add_child(_mesh_sphere("Stinger_Bulb", Vector3(w * 0.06, h * 0.07, d * 0.07), Vector3(0.0, h * 0.92, -d * 0.04), emissive))
+			sock_pos = Vector3(0.0, h * 0.85, -d * 0.14)
+		elif is_mantis:
+			sock_pos = Vector3(0.0, h * 0.40, -d * 0.44)
+	elif archetype in ["wyvern", "raptor", "alpha_rex"]:
+		var is_wyvern := (archetype == "wyvern")
+		var is_moth := (species == "Cinder_Moth")
+		var y_chest := h * 0.50
+		root.add_child(_mesh_sphere("Ribcage", Vector3(w * (0.18 if is_wyvern else 0.25), h * 0.20, d * 0.24), Vector3(0.0, y_chest, -d * 0.06), primary))
+		root.add_child(_mesh_sphere("Haunches", Vector3(w * (0.16 if is_wyvern else 0.23), h * 0.17, d * 0.16), Vector3(0.0, h * 0.43, d * 0.10), primary))
+		var head_pos := Vector3(0.0, h * (0.48 if is_moth else 0.80), -d * 0.30)
+		root.add_child(_mesh_box("Cranium", Vector3(w * (0.16 if is_wyvern else 0.34), h * 0.18, d * 0.16), head_pos, primary))
+		root.add_child(_mesh_box("Snout_Wedge", Vector3(w * (0.11 if is_wyvern else 0.22), h * 0.10, d * 0.16), head_pos + Vector3(0.0, -h * 0.02, -d * 0.13), secondary))
+		for side in [-1.0, 1.0]:
+			root.add_child(_mesh_sphere("Eye_%s" % side, Vector3(w * 0.035, h * 0.035, d * 0.035), head_pos + Vector3(side * w * 0.08, h * 0.03, -d * 0.08), emissive))
+			if is_wyvern:
+				root.add_child(_mesh_box("Wing_%s" % side, Vector3(w * 0.42, h * 0.05, d * 0.34), Vector3(side * w * 0.28, h * 0.72, 0.0), secondary, Vector3(0.0, 0.0, side * 0.28)))
+			else:
+				root.add_child(_mesh_tapered_cylinder("Arm_%s" % side, w * 0.03, w * 0.045, h * 0.22, Vector3(side * w * 0.25, y_chest - h * 0.12, -d * 0.16), trim, Vector3(0.6, 0.0, 0.0), 6))
+			if not is_moth:
+				root.add_child(_mesh_tapered_cylinder("Leg_%s" % side, w * 0.06, w * 0.10, h * 0.44, Vector3(side * w * (0.17 if is_wyvern else 0.32), h * 0.22, d * 0.04), primary, Vector3.ZERO, 8))
+		root.add_child(_mesh_tapered_cylinder("Tail", 0.02, w * 0.10, d * 0.40, Vector3(0.0, h * 0.46, d * 0.30), secondary, Vector3(-PI * 0.48, 0.0, 0.0), 8))
+		sock_pos = head_pos + Vector3(0.0, -h * 0.05, -d * 0.18)
+	elif archetype in ["oni", "golem", "titan"] and species != "Glacial_Mammoth" and species != "Abyssal_Kraken":
+		root.add_child(_mesh_tapered_cylinder("Torso", w * 0.24, w * 0.17, h * 0.32, Vector3(0.0, h * 0.62, 0.0), primary, Vector3.ZERO, 12))
+		root.add_child(_mesh_sphere("Chest_Core", Vector3(w * 0.10, h * 0.09, d * 0.08), Vector3(0.0, h * 0.65, -d * 0.22), emissive))
+		root.add_child(_mesh_box("Cranium", Vector3(w * 0.24, h * 0.16, d * 0.22), Vector3(0.0, h * 0.86, -d * 0.06), primary))
+		for side in [-1.0, 1.0]:
+			root.add_child(_mesh_sphere("Eye_%s" % side, Vector3(w * 0.035, h * 0.03, d * 0.03), Vector3(side * w * 0.07, h * 0.86, -d * 0.18), emissive))
+			root.add_child(_mesh_box("Pauldron_%s" % side, Vector3(w * 0.20, h * 0.12, d * 0.30), Vector3(side * w * 0.33, h * 0.74, 0.0), secondary, Vector3(0.0, 0.0, -side * 0.22)))
+			root.add_child(_mesh_tapered_cylinder("Arm_%s" % side, w * 0.06, w * 0.08, h * 0.36, Vector3(side * w * 0.36, h * 0.50, -d * 0.14), secondary, Vector3(0.45, 0.0, 0.0), 8))
+			root.add_child(_mesh_tapered_cylinder("Leg_%s" % side, w * 0.08, w * 0.10, h * 0.42, Vector3(side * w * 0.17, h * 0.21, 0.0), primary, Vector3.ZERO, 8))
+			if archetype == "oni":
+				root.add_child(_mesh_tapered_cylinder("Horn_%s" % side, 0.01, w * 0.03, h * 0.15, Vector3(side * w * 0.11, h * 0.96, -d * 0.06), trim, Vector3(-0.2, 0.0, -side * 0.3), 6))
+		sock_pos = Vector3(0.0, h * 0.65, -d * 0.24)
+	elif species == "Abyssal_Kraken":
+		root.add_child(_mesh_sphere("Kraken_Mantle", Vector3(w * 0.24, h * 0.30, d * 0.24), Vector3(0.0, h * 0.70, 0.0), primary))
+		root.add_child(_mesh_sphere("Kraken_Head", Vector3(w * 0.19, h * 0.16, d * 0.19), Vector3(0.0, h * 0.40, 0.0), primary))
+		for side in [-1.0, 1.0]:
+			root.add_child(_mesh_sphere("Eye_%s" % side, Vector3(w * 0.05, h * 0.04, d * 0.04), Vector3(side * w * 0.13, h * 0.44, -d * 0.17), emissive))
+		for ti in range(8):
+			var ang := float(ti) * TAU / 8.0
+			root.add_child(_mesh_tapered_cylinder("Tentacle_%02d" % (ti + 1), w * 0.02, w * 0.06, w * 0.44, Vector3(cos(ang) * w * 0.30, h * 0.16, sin(ang) * d * 0.30), secondary if ti % 2 == 1 else primary, Vector3(sin(ang) * 1.1, 0.0, -cos(ang) * 1.1), 8))
+		sock_pos = Vector3(0.0, h * 0.32, -d * 0.45)
+	else:
+		# Quadrupeds + Glacial_Mammoth
+		var is_mammoth := (species == "Glacial_Mammoth")
+		var y_b := h * 0.44
+		root.add_child(_mesh_sphere("Ribcage", Vector3(w * 0.30, h * 0.24, d * 0.28), Vector3(0.0, y_b + h * 0.06, -d * 0.06), primary))
+		root.add_child(_mesh_sphere("Haunches", Vector3(w * 0.26, h * 0.20, d * 0.20), Vector3(0.0, y_b + h * 0.04, d * 0.18), primary))
+		var head_pos := Vector3(0.0, h * (0.74 if species == "Glimmer_Stag" else 0.64), -d * 0.33)
+		root.add_child(_mesh_box("Cranium", Vector3(w * 0.26, h * 0.20, d * 0.18), head_pos, primary))
+		root.add_child(_mesh_box("Snout_Wedge", Vector3(w * 0.18, h * 0.13, d * 0.14), head_pos + Vector3(0.0, -h * 0.03, -d * 0.12), secondary))
+		for side in [-1.0, 1.0]:
+			root.add_child(_mesh_sphere("Eye_%s" % side, Vector3(w * 0.04, h * 0.04, d * 0.04), head_pos + Vector3(side * w * 0.11, h * 0.03, -d * 0.08), emissive))
+			if species == "Glimmer_Stag":
+				root.add_child(_mesh_tapered_cylinder("Antler_%s" % side, 0.01, w * 0.04, h * 0.32, head_pos + Vector3(side * w * 0.22, h * 0.20, d * 0.02), emissive, Vector3(0.0, 0.0, -side * 0.45), 6))
+			elif is_mammoth:
+				root.add_child(_mesh_tapered_cylinder("Tusk_%s" % side, 0.015, w * 0.05, d * 0.36, head_pos + Vector3(side * w * 0.22, -h * 0.10, -d * 0.12), trim, Vector3(PI * 0.32, -side * 0.25, 0.0), 8))
+		if species in ["Mossback_Strider", "Dune_Carapace", "Tide_Snapper"]:
+			root.add_child(_mesh_sphere("Carapace_Shell", Vector3(w * 0.44, h * 0.22, d * 0.32), Vector3(0.0, y_b + h * 0.26, d * 0.02), secondary))
+			if species == "Mossback_Strider":
+				root.add_child(_mesh_tapered_cylinder("Spore_Pod", 0.01, w * 0.06, h * 0.20, Vector3(0.0, h * 0.86, d * 0.02), emissive, Vector3.ZERO, 6))
+		if is_mammoth:
+			root.add_child(_mesh_tapered_cylinder("Trunk", w * 0.035, w * 0.07, h * 0.46, head_pos + Vector3(0.0, -h * 0.20, -d * 0.14), primary, Vector3(-0.2, 0.0, 0.0), 8))
+		for index in range(4):
+			var side := -1.0 if index % 2 == 0 else 1.0
+			var z_off := (-0.16 if index < 2 else 0.18) * d
+			root.add_child(_mesh_tapered_cylinder("Leg_%d" % index, w * 0.07, w * 0.10, h * 0.44, Vector3(side * w * 0.28, h * 0.22, z_off), primary, Vector3.ZERO, 8))
+		root.add_child(_mesh_tapered_cylinder("Tail", 0.015, w * 0.05, d * 0.28, Vector3(0.0, y_b + h * 0.04, d * 0.36), secondary, Vector3(-PI * 0.45, 0.0, 0.0), 6))
+		sock_pos = Vector3(0.0, h * 0.90, 0.0) if species == "Mossback_Strider" else head_pos + Vector3(0.0, 0.0, -d * 0.16)
+
+	_add_named_socket(root, sock_name, sock_pos, spec)
+	_add_named_socket(root, "VFX_Origin", Vector3(0.0, h * 0.55, 0.0), spec)
 
 static func _build_humanoid(root: Node3D, spec: Dictionary) -> void:
 	var dimensions := Asset3DSpecRegistry.get_dimensions(spec)

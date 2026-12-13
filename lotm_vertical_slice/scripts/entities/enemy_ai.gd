@@ -268,16 +268,28 @@ var boss_slam_windup: float = 0.0
 var boss_slam_ring: MeshInstance3D
 var boss_phase: int = 1
 
+const ALBEDO_FLOOR := Color(0.0706, 0.0784, 0.1020, 1.0)
+
 var label_3d: Label3D
 var model_root: Node3D
 var body_mesh: MeshInstance3D
 var head_joint: Node3D
 var body_base_position: Vector3 = Vector3.ZERO
 var leg_pivots: Array[Node3D] = []
+var arm_pivots: Array[Node3D] = []
+var tail_segments: Array[Node3D] = []
+var core_meshes: Array[MeshInstance3D] = []
+var eye_meshes: Array[MeshInstance3D] = []
+var phase_two_meshes: Array[Node3D] = []
 var left_wing: MeshInstance3D
 var right_wing: MeshInstance3D
 var tail_mesh: MeshInstance3D
 var base_color: Color = Color.WHITE
+var _eye_base_color: Color = Color.WHITE
+var _accent_base_color: Color = Color.WHITE
+var _eye_mat: StandardMaterial3D
+var _core_mat: StandardMaterial3D
+var _trim_mat: StandardMaterial3D
 
 static var _surface_albedo_cache: Dictionary = {}
 static var _surface_normal_cache: Dictionary = {}
@@ -321,6 +333,14 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	boss_phase = 1
 	var accent_color: Color = cfg["accent"]
 	var eye_color: Color = cfg["eye"]
+	_accent_base_color = accent_color
+	_eye_base_color = eye_color
+	leg_pivots.clear()
+	arm_pivots.clear()
+	tail_segments.clear()
+	core_meshes.clear()
+	eye_meshes.clear()
+	phase_two_meshes.clear()
 	var sc := float(cfg["scale"]) * randf_range(0.94, 1.07)
 
 	var col := CollisionShape3D.new()
@@ -365,11 +385,17 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 
 func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool = false, textured: bool = true) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = col
+	var floored := Color(
+		maxf(col.r, ALBEDO_FLOOR.r),
+		maxf(col.g, ALBEDO_FLOOR.g),
+		maxf(col.b, ALBEDO_FLOOR.b),
+		col.a
+	)
+	m.albedo_color = floored
 	m.roughness = rough
 	m.metallic = metal
 	if textured:
-		var texture_key := col.to_html(false)
+		var texture_key := floored.to_html(false)
 		if not _surface_albedo_cache.has(texture_key):
 			var seed_value := texture_key.hash()
 			_surface_albedo_cache[texture_key] = GameCatalog.build_noise_texture(seed_value, 0.075, 3, false, 128)
@@ -381,136 +407,352 @@ func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool 
 	if emit:
 		m.emission_enabled = true
 		m.emission = col
-		m.emission_energy_multiplier = 1.8
+		m.emission_energy_multiplier = 2.0
 	return m
 
-func _build_ark_creature_mesh(primary: Color, accent: Color, eye_col: Color) -> void:
-	var body_mat := _make_mat(primary, 0.56, 0.72 if archetype in ["golem", "titan"] else 0.22)
-	var accent_mat := _make_mat(accent, 0.38, 0.35)
-	var eye_mat := _make_mat(eye_col, 0.2, 0.0, true, false)
+func _add_part_box(parent: Node3D, part_name: String, size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = part_name
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
 
+func _add_part_cyl(parent: Node3D, part_name: String, top_r: float, bot_r: float, h: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, segs: int = 10) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = part_name
+	var cm := CylinderMesh.new()
+	cm.top_radius = top_r
+	cm.bottom_radius = bot_r
+	cm.height = h
+	cm.radial_segments = segs
+	mi.mesh = cm
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+func _add_part_sphere(parent: Node3D, part_name: String, scale_v: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = part_name
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 12
+	sm.rings = 6
+	mi.mesh = sm
+	mi.scale = scale_v
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+func _build_articulated_limb(pivot_name: String, pivot_pos: Vector3, upper_len: float, lower_len: float, upper_r: float, lower_r: float, knee_fwd: float, foot_fwd: float, upper_mat: Material, lower_mat: Material, claw_mat: Material, is_arm: bool = false, splayed_out: float = 0.0) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.name = pivot_name
+	pivot.position = pivot_pos
+	model_root.add_child(pivot)
+
+	# Muscular haunch / shoulder socket sphere
+	_add_part_sphere(pivot, "Haunch", Vector3(upper_r * 1.35, upper_r * 1.45, upper_r * 1.55), Vector3.ZERO, upper_mat)
+	var knee_pos := Vector3(splayed_out * 0.55, -upper_len * 0.85, -knee_fwd)
+	_add_part_cyl(pivot, "UpperLimb", upper_r * 1.1, upper_r * 0.82, knee_pos.length(), knee_pos * 0.5, upper_mat, Vector3(rad_to_deg(atan2(knee_pos.z, maxf(0.05, -knee_pos.y))), 0.0, rad_to_deg(atan2(-knee_pos.x, maxf(0.05, -knee_pos.y)))))
+	_add_part_sphere(pivot, "JointCap", Vector3(upper_r * 0.85, upper_r * 0.85, upper_r * 0.85), knee_pos, lower_mat)
+
+	var foot_pos := Vector3(splayed_out, -(upper_len + lower_len) * 0.88, -foot_fwd)
+	var lower_vec := foot_pos - knee_pos
+	_add_part_cyl(pivot, "LowerLimb", lower_r * 1.05, lower_r * 0.78, lower_vec.length(), knee_pos + lower_vec * 0.5, lower_mat, Vector3(rad_to_deg(atan2(lower_vec.z, maxf(0.05, -lower_vec.y))), 0.0, rad_to_deg(atan2(-lower_vec.x, maxf(0.05, -lower_vec.y)))))
+
+	# Grounded paw / hoof / claw extremity
+	_add_part_box(pivot, "ExtremityPad", Vector3(lower_r * 2.2, lower_r * 0.9, lower_r * 2.5), foot_pos + Vector3(0.0, 0.0, -lower_r * 0.4), lower_mat)
+	var talon_count := 2 if is_arm else 3
+	for ti in range(talon_count):
+		var tx := (float(ti) - float(talon_count - 1) * 0.5) * lower_r * 0.85
+		_add_part_cyl(pivot, "Talon_%d" % ti, 0.008, lower_r * 0.34, lower_r * 1.8, foot_pos + Vector3(tx, -lower_r * 0.1, -lower_r * 1.7), claw_mat, Vector3(-78.0, 0.0, 0.0), 5)
+	return pivot
+
+func _build_ribcage_mesh(rx: float, ry: float, length: float, upright: bool) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var segs := 12
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var stations: Array = []
+	if upright:
+		stations = [
+			[-0.48 * length, rx * 0.72, ry * 0.72],
+			[-0.14 * length, rx * 0.80, ry * 0.82],
+			[0.24 * length, rx * 1.04, ry * 1.04],
+			[0.48 * length, rx * 0.66, ry * 0.66]
+		]
+	else:
+		# Rings proceed from +Z (pelvis/tail) to -Z (chest) for outward CW Godot front-face winding
+		stations = [
+			[0.48 * length, rx * 0.88, ry * 0.90],
+			[0.16 * length, rx * 0.74, ry * 0.72],
+			[-0.16 * length, rx * 1.02, ry * 1.08],
+			[-0.48 * length, rx * 0.76, ry * 0.84]
+		]
+	var ring_count := stations.size()
+	for r in range(ring_count):
+		var row: Array = stations[r] as Array
+		var pos_v := float(row[0])
+		var r_a := float(row[1])
+		var r_b := float(row[2])
+		var v_coord := float(r) / float(maxi(1, ring_count - 1))
+		for s in range(segs):
+			var th := float(s) / float(segs) * TAU
+			var ca := cos(th)
+			var sa := sin(th)
+			var pt := Vector3(ca * r_a, pos_v, sa * r_b) if upright else Vector3(ca * r_a * (1.0 - 0.14 * maxf(0.0, -sa)), sa * r_b, pos_v)
+			verts.append(pt)
+			uvs.append(Vector2(float(s) / float(segs), v_coord))
+	for r in range(ring_count - 1):
+		var row0 := r * segs
+		var row1 := (r + 1) * segs
+		for s in range(segs):
+			var sn := (s + 1) % segs
+			var i00 := row0 + s
+			var i10 := row0 + sn
+			var i01 := row1 + s
+			var i11 := row1 + sn
+			indices.append(i00); indices.append(i11); indices.append(i01)
+			indices.append(i00); indices.append(i10); indices.append(i11)
+	var bot_center := Vector3(0.0, float((stations[0] as Array)[0]), 0.0) if upright else Vector3(0.0, 0.0, float((stations[0] as Array)[0]))
+	var top_center := Vector3(0.0, float((stations[ring_count - 1] as Array)[0]), 0.0) if upright else Vector3(0.0, 0.0, float((stations[ring_count - 1] as Array)[0]))
+	var bot_idx := verts.size()
+	verts.append(bot_center)
+	uvs.append(Vector2(0.5, 0.0))
+	for s in range(segs):
+		var sn := (s + 1) % segs
+		indices.append(bot_idx); indices.append(sn); indices.append(s)
+	var top_idx := verts.size()
+	verts.append(top_center)
+	uvs.append(Vector2(0.5, 1.0))
+	var top_row := (ring_count - 1) * segs
+	for s in range(segs):
+		var sn := (s + 1) % segs
+		indices.append(top_idx); indices.append(top_row + s); indices.append(top_row + sn)
+	var norms := PackedVector3Array()
+	norms.resize(verts.size())
+	for i in range(norms.size()):
+		norms[i] = Vector3.ZERO
+	for ti in range(0, indices.size(), 3):
+		var ia := indices[ti]
+		var ib := indices[ti + 1]
+		var ic := indices[ti + 2]
+		var fn := (verts[ic] - verts[ia]).cross(verts[ib] - verts[ia])
+		norms[ia] += fn; norms[ib] += fn; norms[ic] += fn
+	for i in range(norms.size()):
+		var n := norms[i]
+		norms[i] = n.normalized() if n.length_squared() > 0.000001 else Vector3.UP
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+func _build_ark_creature_mesh(primary: Color, accent: Color, eye_col: Color) -> void:
+	var is_metal_construct := (creature_class == "Construct" and species_name in ["Clockwork_Stalker", "Steam_Sentinel"])
+	var is_stone_construct := (creature_class == "Construct" and not is_metal_construct)
+	var body_rough := 0.32 if is_metal_construct else (0.82 if is_stone_construct else 0.62)
+	var body_metal := 0.85 if is_metal_construct else (0.28 if archetype in ["wyvern", "alpha_rex"] else 0.12)
+	var body_mat := _make_mat(primary, body_rough, body_metal)
+	var accent_mat := _make_mat(accent, 0.42, 0.35 if is_metal_construct else 0.18)
+	var trim_col := Color(0.88, 0.68, 0.24) if is_metal_construct else (accent if archetype == "oni" or creature_class == "Insect" else Color(0.85, 0.81, 0.72))
+	_trim_mat = _make_mat(trim_col, 0.36, 0.75 if is_metal_construct else 0.08)
+	_core_mat = _make_mat(accent, 0.20, 0.12, true, false)
+	_eye_mat = _make_mat(eye_col, 0.18, 0.0, true, false)
+
+	var is_upright := archetype in ["oni", "golem", "titan"] and species_name != "Glacial_Mammoth" and species_name != "Abyssal_Kraken"
+
+	# 1. Deep-Narrow Ribcage Barrel + Abdominal Tuck + Muscular Haunches (clean unrotated upright coords)
 	body_mesh = MeshInstance3D.new()
-	var torso := BoxMesh.new()
+	body_mesh.name = "Ribcage_Torso"
+	var rib_rx := 0.36
+	var rib_ry := 0.52  # Deep-narrow chest barrel (1.45:1)
+	var rib_len := 1.15
 	match archetype:
 		"serpent":
-			torso.size = Vector3(0.58, 0.52, 2.35)
+			rib_rx = 0.26; rib_ry = 0.26; rib_len = 0.95
 		"arachnid":
-			torso.size = Vector3(1.15, 0.46, 1.35)
+			rib_rx = 0.42; rib_ry = 0.32; rib_len = 0.95
 		"titan":
-			torso.size = Vector3(1.38, 1.25, 1.45)
+			rib_rx = 0.62; rib_ry = 0.58; rib_len = 1.25
 		"oni":
-			torso.size = Vector3(0.92, 1.22, 0.66)
-		"quadruped", "alpha_rex":
-			torso.size = Vector3(0.95, 0.72, 1.55)
-		_:
-			torso.size = Vector3(0.75, 0.85, 1.15)
-	body_mesh.mesh = torso
-	body_mesh.position = Vector3(0, 1.22 if archetype in ["titan", "oni"] else (0.55 if archetype in ["serpent", "arachnid"] else 0.95), 0)
+			rib_rx = 0.42; rib_ry = 0.32; rib_len = 0.78
+		"golem":
+			rib_rx = 0.48; rib_ry = 0.44; rib_len = 0.96
+		"alpha_rex":
+			rib_rx = 0.46; rib_ry = 0.64; rib_len = 1.35
+		"quadruped":
+			rib_rx = 0.38; rib_ry = 0.52; rib_len = 1.15
+	body_mesh.mesh = _build_ribcage_mesh(rib_rx, rib_ry, rib_len, is_upright)
+	body_mesh.position = Vector3(0.0, 1.24 if is_upright else (0.58 if archetype in ["serpent", "arachnid"] else 0.96), 0.0)
 	body_base_position = body_mesh.position
 	body_mesh.material_override = body_mat
 	model_root.add_child(body_mesh)
 
+	# Abdominal tuck-up, muscular pelvis haunches & sternal keel attached cleanly in upright coordinates
+	if not is_upright and species_name != "Abyssal_Kraken":
+		_add_part_sphere(body_mesh, "Abdominal_Tuck", Vector3(rib_rx * 0.76, rib_ry * 0.74, rib_len * 0.22), Vector3(0.0, 0.04, 0.24 * rib_len), body_mat)
+		_add_part_sphere(body_mesh, "Pelvis_Haunches", Vector3(rib_rx * 0.96, rib_ry * 0.92, rib_len * 0.26), Vector3(0.0, 0.02, 0.44 * rib_len), body_mat)
+		_add_part_box(body_mesh, "Chest_Keel", Vector3(rib_rx * 0.54, rib_ry * 0.52, rib_len * 0.46), Vector3(0.0, -0.38 * rib_ry, -0.18 * rib_len), accent_mat)
+
+	# Weak-point / Elemental Core attached to torso
+	var core_pos := Vector3(0.0, 0.12, -0.34) if is_upright else Vector3(0.0, 0.45 * rib_ry, -0.10 * rib_len)
+	var core_mi := _add_part_sphere(body_mesh, "WeakPoint_Core", Vector3(0.16, 0.16, 0.14), core_pos, _core_mat)
+	core_meshes.append(core_mi)
+
+	# 2. 2-Block Cranium + Tapered Snout Wedge + Brow Ridge + Lower Jaw + Glowing Eyes
 	head_joint = Node3D.new()
-	var head := MeshInstance3D.new()
-	var hbox := BoxMesh.new()
-	hbox.size = Vector3(0.62, 0.52, 0.88) if archetype in ["alpha_rex", "titan"] else Vector3(0.46, 0.42, 0.58)
-	head.mesh = hbox
-	head_joint.position = Vector3(0, body_mesh.position.y + (0.72 if archetype == "oni" else 0.32), -0.18 if archetype == "oni" else (-1.35 if archetype == "serpent" else -1.08))
-	head.position = Vector3.ZERO
-	head.material_override = body_mat
-	head_joint.add_child(head)
+	head_joint.name = "Head_Joint"
+	head_joint.position = Vector3(0.0, body_mesh.position.y + (0.76 if is_upright else 0.36), -0.14 if is_upright else (-1.18 if archetype == "serpent" else -0.96))
 	model_root.add_child(head_joint)
 
-	for side in [-1.0, 1.0]:
-		var eye := MeshInstance3D.new()
-		var es := SphereMesh.new()
-		es.radius = 0.068
-		es.height = 0.136
-		eye.mesh = es
-		eye.position = Vector3(side * 0.16, 0.06, -0.26)
-		eye.material_override = eye_mat
-		head_joint.add_child(eye)
+	var head_scale := 1.32 if archetype in ["alpha_rex", "titan"] else 1.0
+	_add_part_cyl(head_joint, "Neck_Bridge", 0.16 * head_scale, 0.21 * head_scale, 0.44 * head_scale, Vector3(0.0, -0.12 * head_scale, 0.24 * head_scale), body_mat, Vector3(68.0, 0.0, 0.0), 8)
+	_add_part_box(head_joint, "Cranium_Occipital", Vector3(0.42, 0.32, 0.36) * head_scale, Vector3(0.0, 0.05 * head_scale, 0.06 * head_scale), body_mat)
+	_add_part_box(head_joint, "Cranium_Cheek", Vector3(0.46, 0.22, 0.30) * head_scale, Vector3(0.0, -0.02 * head_scale, -0.04 * head_scale), accent_mat)
+	_add_part_box(head_joint, "Brow_Ridge", Vector3(0.46, 0.10, 0.26) * head_scale, Vector3(0.0, 0.14 * head_scale, -0.14 * head_scale), accent_mat, Vector3(12.0, 0.0, 0.0))
+	_add_part_cyl(head_joint, "Snout_Wedge", 0.11 * head_scale, 0.19 * head_scale, 0.38 * head_scale, Vector3(0.0, 0.0, -0.28 * head_scale), body_mat, Vector3(-90.0, 0.0, 0.0), 6)
+	_add_part_cyl(head_joint, "Lower_Jaw", 0.08 * head_scale, 0.15 * head_scale, 0.32 * head_scale, Vector3(0.0, -0.12 * head_scale, -0.24 * head_scale), accent_mat, Vector3(-76.0, 0.0, 0.0), 6)
 
-	# Oni Curved Horns & Armored Pauldrons (Oni_Hanpon, Oni_Tennen_Suit, Obsidian_Oni)
+	for side in [-1.0, 1.0]:
+		var eye_mi := _add_part_sphere(head_joint, "Eye_%s" % side, Vector3(0.068, 0.068, 0.055) * head_scale, Vector3(float(side) * 0.16 * head_scale, 0.06 * head_scale, -0.20 * head_scale), _eye_mat)
+		eye_meshes.append(eye_mi)
+		if archetype in ["alpha_rex", "wyvern", "raptor", "serpent"]:
+			_add_part_cyl(head_joint, "Fang_%s" % side, 0.006, 0.024 * head_scale, 0.12 * head_scale, Vector3(float(side) * 0.09 * head_scale, -0.08 * head_scale, -0.40 * head_scale), _trim_mat, Vector3(180.0, 0.0, 0.0), 5)
+
+	# 3. Species-Specific Head/Body Landmarks & Phase II Enrage Crown Spines
 	if archetype == "oni":
 		for side in [-1.0, 1.0]:
-			var horn := MeshInstance3D.new()
-			var hc := CylinderMesh.new()
-			hc.top_radius = 0.015
-			hc.bottom_radius = 0.055
-			hc.height = 0.42
-			horn.mesh = hc
-			horn.position = head_joint.position + Vector3(side * 0.18, 0.32, -0.05)
-			horn.rotation_degrees = Vector3(-18.0, 0.0, -side * 24.0)
-			horn.material_override = accent_mat
-			model_root.add_child(horn)
-
-			var pauldron := MeshInstance3D.new()
-			var pb := BoxMesh.new()
-			pb.size = Vector3(0.32, 0.28, 0.48)
-			pauldron.mesh = pb
-			pauldron.position = Vector3(side * 0.62, 1.62, 0.0)
-			pauldron.material_override = accent_mat
-			model_root.add_child(pauldron)
+			_add_part_cyl(head_joint, "Oni_Horn_%s" % side, 0.014, 0.055, 0.44, Vector3(float(side) * 0.18, 0.28, -0.05), _trim_mat, Vector3(-18.0, 0.0, -float(side) * 24.0), 7)
+			_add_part_box(body_mesh, "Sode_Pauldron_%s" % side, Vector3(0.32, 0.24, 0.44), Vector3(float(side) * 0.56, 0.20, 0.0), accent_mat, Vector3(0.0, 0.0, -float(side) * 18.0))
+		if species_name == "Oni_Tennen_Suit":
+			var halo := MeshInstance3D.new()
+			var ht := TorusMesh.new()
+			ht.inner_radius = 0.48
+			ht.outer_radius = 0.56
+			halo.mesh = ht
+			halo.position = Vector3(0.0, 0.22, 0.42)
+			halo.rotation_degrees.x = 90.0
+			halo.material_override = _core_mat
+			body_mesh.add_child(halo)
+			core_meshes.append(halo)
+		elif species_name in ["Oni_Hanpon", "Obsidian_Oni"]:
+			var club := _add_part_cyl(body_mesh, "Kanabo_Club", 0.085, 0.038, 1.05, Vector3(0.56, 0.12, -0.42), _trim_mat, Vector3(45.0, 0.0, -10.0), 8)
+			core_meshes.append(club)
+	elif species_name == "Glimmer_Stag":
+		for side in [-1.0, 1.0]:
+			_add_part_cyl(head_joint, "Antler_Main_%s" % side, 0.015, 0.035, 0.65, Vector3(float(side) * 0.24, 0.34, 0.04), _trim_mat, Vector3(12.0, 0.0, -float(side) * 32.0), 6)
+			var tip := _add_part_cyl(head_joint, "Antler_Tine_%s" % side, 0.008, 0.022, 0.34, Vector3(float(side) * 0.36, 0.54, -0.06), _core_mat, Vector3(-24.0, 0.0, -float(side) * 18.0), 5)
+			core_meshes.append(tip)
+	elif species_name == "Glacial_Mammoth":
+		_add_part_cyl(head_joint, "Trunk", 0.055, 0.11, 1.15, Vector3(0.0, -0.42, -0.46), body_mat, Vector3(-16.0, 0.0, 0.0), 8)
+		for side in [-1.0, 1.0]:
+			_add_part_cyl(head_joint, "Tusk_%s" % side, 0.018, 0.075, 1.05, Vector3(float(side) * 0.34, -0.22, -0.42), _trim_mat, Vector3(62.0, -float(side) * 18.0, 0.0), 8)
+	elif species_name in ["Mossback_Strider", "Dune_Carapace", "Tide_Snapper"]:
+		_add_part_sphere(body_mesh, "Carapace_Dome", Vector3(0.58, 0.34, 0.52), Vector3(0.0, 0.36 * rib_ry, 0.0), accent_mat)
+		if species_name == "Dune_Carapace":
+			_add_part_cyl(head_joint, "Nasal_Horn", 0.012, 0.075, 0.45, Vector3(0.0, 0.14, -0.46), _trim_mat, Vector3(-52.0, 0.0, 0.0), 6)
+	elif species_name in ["Clockwork_Stalker", "Steam_Sentinel"]:
+		_add_part_cyl(body_mesh, "Chest_Gear", 0.24, 0.24, 0.10, Vector3(0.0, 0.05, -0.44), _trim_mat, Vector3(90.0, 0.0, 0.0), 10)
+		for side in [-1.0, 1.0]:
+			_add_part_cyl(body_mesh, "Boiler_Stack_%s" % side, 0.10, 0.12, 0.58, Vector3(float(side) * 0.24, 0.56, 0.26), accent_mat, Vector3.ZERO, 8)
+	elif species_name == "Abyssal_Kraken":
+		_add_part_sphere(body_mesh, "Kraken_Mantle", Vector3(0.75, 0.95, 0.75), Vector3(0.0, 0.72, 0.0), body_mat)
+		for ti in range(8):
+			var ang := float(ti) * TAU / 8.0
+			var t_piv := Node3D.new()
+			t_piv.name = "TentaclePivot_%02d" % (ti + 1)
+			t_piv.position = Vector3(cos(ang) * 0.55, 0.42, sin(ang) * 0.55)
+			model_root.add_child(t_piv)
+			_add_part_cyl(t_piv, "TentacleMesh", 0.03, 0.12, 1.35, Vector3(cos(ang) * 0.45, -0.18, sin(ang) * 0.45), accent_mat if ti % 2 == 1 else body_mat, Vector3(sin(ang) * 65.0, 0.0, -cos(ang) * 65.0), 7)
+			tail_segments.append(t_piv)
 	else:
 		for i in range(4):
-			var spine := MeshInstance3D.new()
-			var sb := CylinderMesh.new()
-			sb.top_radius = 0.02
-			sb.bottom_radius = 0.10
-			sb.height = 0.38 if archetype in ["alpha_rex", "wyvern", "serpent"] else 0.24
-			spine.mesh = sb
-			spine.position = Vector3(0, body_mesh.position.y + 0.48, -0.45 + float(i) * 0.34)
-			spine.rotation_degrees.x = -18.0
-			spine.material_override = accent_mat
-			model_root.add_child(spine)
+			var spine_mat: Material = _core_mat if (species_name == "Canopy_Stalker" and i in [1, 2]) else _trim_mat
+			var sp_mi := _add_part_cyl(model_root, "Dorsal_Spine_%d" % i, 0.018, 0.088, 0.36 if archetype in ["alpha_rex", "wyvern", "serpent"] else 0.24, Vector3(0.0, body_mesh.position.y + 0.50, -0.45 + float(i) * 0.32), spine_mat, Vector3(-18.0, 0.0, 0.0), 6)
+			if spine_mat == _core_mat:
+				core_meshes.append(sp_mi)
 
+	# Phase II Enrage Silhouette Flare Nodes (hidden until boss_phase >= 2)
+	var enrage_mat := _make_mat(Color(0.55, 0.15, 0.21), 0.25, 0.4, true, false)
+	for side in [-1.0, 1.0]:
+		var flare := _add_part_cyl(head_joint, "Phase2_Crest_%s" % side, 0.012, 0.085, 0.55, Vector3(float(side) * 0.26, 0.24, 0.10), enrage_mat, Vector3(24.0, 0.0, -float(side) * 32.0), 5)
+		flare.visible = false
+		flare.scale = Vector3.ONE * 0.2
+		phase_two_meshes.append(flare)
+	var dorsal_flare := _add_part_cyl(body_mesh, "Phase2_DorsalCrown", 0.02, 0.14, 0.62, Vector3(0.0, 0.48, 0.0), enrage_mat, Vector3(-25.0, 0.0, 0.0), 6)
+	dorsal_flare.visible = false
+	dorsal_flare.scale = Vector3.ONE * 0.2
+	phase_two_meshes.append(dorsal_flare)
+
+	# 4. Tail & Articulated Serpent / Scorpion Segments
 	if archetype != "oni":
-		tail_mesh = MeshInstance3D.new()
-		var tbox := BoxMesh.new()
-		tbox.size = Vector3(0.24, 0.24, 1.75) if archetype in ["serpent", "arachnid"] else Vector3(0.26, 0.24, 1.25)
-		tail_mesh.mesh = tbox
-		tail_mesh.position = Vector3(0, body_mesh.position.y + (0.45 if archetype == "arachnid" else 0.0), 1.32)
-		tail_mesh.rotation_degrees.x = 42.0 if archetype == "arachnid" else -8.0
-		tail_mesh.material_override = accent_mat
-		model_root.add_child(tail_mesh)
+		tail_mesh = _add_part_cyl(model_root, "Tail", 0.04, 0.14, 1.35 if archetype in ["serpent", "arachnid"] else 1.15, Vector3(0.0, body_mesh.position.y + (0.40 if archetype == "arachnid" else 0.02), 1.08), accent_mat, Vector3(48.0 if archetype == "arachnid" else -82.0, 0.0, 0.0), 8)
+		if archetype == "serpent":
+			for si in range(5):
+				var t_seg := Node3D.new()
+				t_seg.name = "SerpentCoil_%d" % si
+				t_seg.position = Vector3(sin(float(si) * 1.1) * 0.26, 0.26, 0.35 + float(si) * 0.42)
+				model_root.add_child(t_seg)
+				_add_part_sphere(t_seg, "CoilMesh", Vector3(0.24 - float(si) * 0.032, 0.22 - float(si) * 0.028, 0.28), Vector3.ZERO, body_mat if si % 2 == 0 else accent_mat)
+				tail_segments.append(t_seg)
+		elif species_name == "Sunscale_Scorpion":
+			var st_bulb := _add_part_sphere(tail_mesh, "Stinger_Bulb", Vector3(0.14, 0.18, 0.14), Vector3(0.0, 0.68, -0.18), _core_mat)
+			core_meshes.append(st_bulb)
+			_add_part_cyl(tail_mesh, "Stinger_Barb", 0.008, 0.045, 0.32, Vector3(0.0, 0.80, -0.34), _trim_mat, Vector3(-115.0, 0.0, 0.0), 5)
 
-	if archetype != "serpent":
-		var leg_offsets: Array = []
-		if archetype == "arachnid":
-			for z_off in [-0.45, 0.0, 0.45]:
-				leg_offsets.append(Vector3(-0.68, 0.30, z_off))
-				leg_offsets.append(Vector3(0.68, 0.30, z_off))
-		elif archetype in ["quadruped", "golem", "titan"]:
-			var w := 0.56 if archetype == "titan" else 0.38
-			leg_offsets = [Vector3(-w, 0.45, -0.45), Vector3(w, 0.45, -0.45), Vector3(-w, 0.45, 0.48), Vector3(w, 0.45, 0.48)]
-		else:
-			leg_offsets = [Vector3(-0.28, 0.45, 0.0), Vector3(0.28, 0.45, 0.0)]
-		for lo in leg_offsets:
-			var leg_pivot := Node3D.new()
-			leg_pivot.position = lo as Vector3
-			var leg := MeshInstance3D.new()
-			var lc := CylinderMesh.new()
-			lc.top_radius = 0.18 if archetype == "titan" else 0.13
-			lc.bottom_radius = 0.14 if archetype == "titan" else 0.10
-			lc.height = 0.95 if archetype == "titan" else 0.85
-			leg.mesh = lc
-			leg.material_override = body_mat
-			leg_pivot.add_child(leg)
-			model_root.add_child(leg_pivot)
-			leg_pivots.append(leg_pivot)
-
-	if archetype == "wyvern":
+	# 5. Articulated Legs (leg_pivots) & Forelimbs (arm_pivots) — strictly 2 legs for raptors!
+	if archetype == "arachnid":
+		var leg_rows := 2 if species_name == "Emerald_Mantis" else 3
+		for ri in range(leg_rows):
+			var z_off := (float(ri) - float(leg_rows - 1) * 0.5) * 0.45
+			for side in [-1.0, 1.0]:
+				leg_pivots.append(_build_articulated_limb("Leg_%d_%s" % [ri, side], Vector3(float(side) * 0.45, 0.46, z_off), 0.28, 0.26, 0.075, 0.055, -0.05, 0.02, body_mat, accent_mat, _trim_mat, false, float(side) * 0.42))
 		for side in [-1.0, 1.0]:
+			arm_pivots.append(_build_articulated_limb("ScytheArm_%s" % side, Vector3(float(side) * 0.26, 0.72, -0.45), 0.32, 0.32, 0.08, 0.06, 0.26, 0.40, accent_mat, _trim_mat, _trim_mat, true, float(side) * 0.12))
+	elif archetype in ["raptor", "alpha_rex"]:
+		for side in [-1.0, 1.0]:
+			leg_pivots.append(_build_articulated_limb("Leg_%s" % side, Vector3(float(side) * 0.32, 0.68, 0.06), 0.38, 0.38, 0.14, 0.09, 0.18, -0.06, body_mat, accent_mat, _trim_mat, false))
+			arm_pivots.append(_build_articulated_limb("Forelimb_%s" % side, Vector3(float(side) * 0.24, 0.88, -0.36), 0.22, 0.20, 0.07, 0.05, 0.16, 0.24, body_mat, accent_mat, _trim_mat, true))
+	elif archetype == "quadruped" or species_name == "Glacial_Mammoth":
+		var wx := 0.48 if species_name == "Glacial_Mammoth" else 0.34
+		for z_off in [-0.46, 0.46]:
+			for side in [-1.0, 1.0]:
+				leg_pivots.append(_build_articulated_limb("Leg_%s_%s" % [z_off, side], Vector3(float(side) * wx, 0.66, z_off), 0.36, 0.36, 0.12, 0.09, 0.06 if z_off < 0.0 else -0.08, 0.04, body_mat, accent_mat, _trim_mat, false))
+		if species_name == "Tide_Snapper":
+			for side in [-1.0, 1.0]:
+				arm_pivots.append(_build_articulated_limb("ClawArm_%s" % side, Vector3(float(side) * 0.38, 0.64, -0.44), 0.28, 0.26, 0.11, 0.13, 0.24, 0.42, body_mat, accent_mat, _trim_mat, true))
+	elif archetype in ["oni", "golem", "titan"] and species_name != "Abyssal_Kraken":
+		var lx := 0.32 if archetype == "titan" else 0.24
+		for side in [-1.0, 1.0]:
+			leg_pivots.append(_build_articulated_limb("Leg_%s" % side, Vector3(float(side) * lx, 0.72, 0.0), 0.40, 0.40, 0.15, 0.12, 0.06, 0.08, body_mat, accent_mat, _trim_mat, false))
+			arm_pivots.append(_build_articulated_limb("Arm_%s" % side, Vector3(float(side) * (lx + 0.26), 1.38, -0.04), 0.42, 0.38, 0.13, 0.11, 0.14, 0.28, body_mat, accent_mat, _trim_mat, true))
+	elif archetype == "wyvern":
+		for side in [-1.0, 1.0]:
+			leg_pivots.append(_build_articulated_limb("Leg_%s" % side, Vector3(float(side) * 0.28, 0.64, 0.04), 0.36, 0.34, 0.12, 0.08, 0.16, -0.04, body_mat, accent_mat, _trim_mat, false))
 			var wing := MeshInstance3D.new()
+			wing.name = "Wing_%s" % side
 			var wb := BoxMesh.new()
-			wb.size = Vector3(1.65, 0.08, 0.82)
+			wb.size = Vector3(1.45, 0.06, 0.68)
 			wing.mesh = wb
-			wing.position = Vector3(side * 1.15, 1.32, 0.05)
-			wing.rotation_degrees.z = -side * 18.0
+			wing.position = Vector3(float(side) * 1.02, 1.28, -0.04)
+			wing.rotation_degrees.z = -float(side) * 18.0
 			wing.material_override = accent_mat
+			_add_part_cyl(wing, "WingSpar", 0.04, 0.06, 1.35, Vector3(0.0, 0.04, -0.32), body_mat, Vector3(0.0, 0.0, 90.0), 6)
 			model_root.add_child(wing)
-			if side < 0:
+			if float(side) < 0.0:
 				left_wing = wing
 			else:
 				right_wing = wing
@@ -615,6 +857,18 @@ func _trigger_signature_mechanic(dist: float) -> void:
 static func get_boss_phase_for_health_ratio(health_ratio: float) -> int:
 	return 2 if health_ratio <= 0.50 else 1
 
+func _apply_phase_two_visuals(active: bool) -> void:
+	if _eye_mat:
+		_eye_mat.emission = Color(1.0, 0.22, 0.12) if active else _eye_base_color
+		_eye_mat.emission_energy_multiplier = 3.8 if active else 2.0
+	if _core_mat:
+		_core_mat.emission = Color(0.96, 0.42, 0.14) if active else _accent_base_color
+		_core_mat.emission_energy_multiplier = 3.4 if active else 2.0
+	for flare in phase_two_meshes:
+		if is_instance_valid(flare):
+			flare.visible = active
+			flare.scale = Vector3(1.18, 1.28, 1.18) if active else Vector3.ONE * 0.2
+
 func _enter_boss_phase_two() -> void:
 	if boss_phase >= 2:
 		return
@@ -623,6 +877,7 @@ func _enter_boss_phase_two() -> void:
 	attack_damage = minf(base_attack_damage * 1.30, attack_damage * 1.22)
 	mechanic_cooldown = 0.0
 	boss_slam_cooldown = 0.0
+	_apply_phase_two_visuals(true)
 	if target_player:
 		target_player.status_message.emit("%s entered PHASE II — Enraged!" % species_name.replace("_", " "))
 		if target_player.world:
@@ -848,7 +1103,8 @@ func _physics_process(delta: float) -> void:
 
 func _animate_creature(delta: float) -> void:
 	var movement := clampf(Vector2(velocity.x, velocity.z).length() / maxf(move_speed, 0.01), 0.0, 1.0)
-	var gait := sin(anim_phase * (1.15 + movement * 0.65))
+	var cadence := 1.22 if boss_phase >= 2 else 1.0
+	var gait := sin(anim_phase * cadence * (1.15 + movement * 0.65))
 	var attack_t := -1.0
 	var attack_weight := 0.0
 	if is_winding_up:
@@ -863,7 +1119,7 @@ func _animate_creature(delta: float) -> void:
 		attack_weight = 1.0 - attack_t
 
 	if body_mesh:
-		var breath := sin(anim_phase * 1.7) * 0.025 * (1.0 - movement * 0.35)
+		var breath := sin(anim_phase * cadence * 1.7) * 0.025 * (1.0 - movement * 0.35)
 		var strike_lift := 0.0
 		if attack_weight > 0.0:
 			strike_lift = sin(clampf(attack_t, 0.0, 1.0) * PI) * 0.10
@@ -894,10 +1150,27 @@ func _animate_creature(delta: float) -> void:
 		pivot.rotation.x = lerpf(pivot.rotation.x, gait_angle + stance_angle, delta * 12.0)
 		pivot.rotation.z = lerpf(pivot.rotation.z, phase_sign * 0.06 * movement, delta * 10.0)
 
-	if model_root:
-		var lean := 0.0
+	for ai in range(arm_pivots.size()):
+		var ap := arm_pivots[ai]
+		var a_sign := -1.0 if ai % 2 == 0 else 1.0
+		var arm_swing := gait * -a_sign * 0.38 * movement
 		if attack_weight > 0.0:
-			lean = 0.22 * sin(clampf(attack_t, 0.0, 1.0) * PI)
+			arm_swing = -0.78 * sin(clampf(attack_t, 0.0, 1.0) * PI)
+		ap.rotation.x = lerpf(ap.rotation.x, arm_swing, delta * 12.0)
+		ap.rotation.z = lerpf(ap.rotation.z, a_sign * 0.08, delta * 9.0)
+
+	for ti in range(tail_segments.size()):
+		var seg := tail_segments[ti]
+		if species_name == "Abyssal_Kraken":
+			seg.rotation.x = sin(anim_phase * 1.4 + float(ti) * 0.78) * 0.24
+			seg.rotation.z = cos(anim_phase * 1.1 + float(ti) * 0.78) * 0.16
+		else:
+			seg.position.x = sin(anim_phase * (1.8 + movement * 1.2) - float(ti) * 0.85) * 0.26
+
+	if model_root:
+		var lean := 0.08 if boss_phase >= 2 else 0.0
+		if attack_weight > 0.0:
+			lean += 0.22 * sin(clampf(attack_t, 0.0, 1.0) * PI)
 		var recoil := 0.0
 		if hit_flash_timer > 0.0:
 			recoil = -0.16 * (hit_flash_timer / 0.16)
@@ -905,16 +1178,30 @@ func _animate_creature(delta: float) -> void:
 		model_root.rotation.z = lerpf(model_root.rotation.z, sin(anim_phase * 0.55) * 0.025 * movement, delta * 8.0)
 
 	if tail_mesh:
-		tail_mesh.rotation.y = sin(anim_phase) * 0.25 + (0.20 if attack_weight > 0.0 else 0.0)
+		if species_name == "Sunscale_Scorpion" and attack_weight > 0.0:
+			tail_mesh.rotation_degrees.x = lerpf(tail_mesh.rotation_degrees.x, 82.0, delta * 12.0)
+		else:
+			tail_mesh.rotation.y = sin(anim_phase) * 0.25 + (0.20 if attack_weight > 0.0 else 0.0)
 	if left_wing and right_wing:
-		var flap := sin(anim_phase * 1.4) * 28.0 * (0.55 + movement * 0.45)
+		var wing_spd := 2.4 if species_name == "Cinder_Moth" else 1.4
+		var flap := sin(anim_phase * wing_spd * cadence) * 28.0 * (0.55 + movement * 0.45)
 		left_wing.rotation_degrees.z = 18.0 + flap
 		right_wing.rotation_degrees.z = -18.0 - flap
+	if boss_phase >= 2:
+		var p2_pulse := 1.0 + 0.12 * sin(anim_phase * 3.2)
+		for flare in phase_two_meshes:
+			if is_instance_valid(flare) and flare.visible:
+				flare.scale = Vector3(1.18 * p2_pulse, 1.28 * p2_pulse, 1.18 * p2_pulse)
 
 func _update_visual_telegraph() -> void:
 	if body_mesh == null or not (body_mesh.material_override is StandardMaterial3D):
 		return
 	var m := body_mesh.material_override as StandardMaterial3D
+	if _eye_mat:
+		_eye_mat.emission_energy_multiplier = (3.6 + 0.5 * sin(anim_phase * 3.4)) if boss_phase >= 2 else 2.0
+	if _core_mat:
+		_core_mat.emission_energy_multiplier = (3.2 + 0.45 * sin(anim_phase * 2.8)) if boss_phase >= 2 else 2.0
+
 	if hit_flash_timer > 0.0:
 		m.emission_enabled = true
 		m.emission = Color(1.0, 0.35, 0.25)
@@ -931,6 +1218,11 @@ func _update_visual_telegraph() -> void:
 		m.emission_enabled = true
 		m.emission = Color(0.32, 0.85, 1.0)
 		m.emission_energy_multiplier = 1.5
+	elif boss_phase >= 2:
+		m.emission_enabled = true
+		var pulse_t := 0.5 + 0.5 * sin(anim_phase * 2.6)
+		m.emission = Color(0.55, 0.15, 0.21).lerp(Color(0.78, 0.61, 0.24), pulse_t)
+		m.emission_energy_multiplier = 1.05 + 0.35 * pulse_t
 	elif temperament == "Alpha":
 		m.emission_enabled = true
 		m.emission = Color(0.95, 0.18, 0.12)
@@ -1035,6 +1327,7 @@ func _die_and_respawn() -> void:
 	move_speed = base_move_speed
 	attack_damage = base_attack_damage
 	boss_phase = 1
+	_apply_phase_two_visuals(false)
 	burn_timer = 0.0
 	stun_timer = 0.0
 	vulnerable_timer = 0.0
