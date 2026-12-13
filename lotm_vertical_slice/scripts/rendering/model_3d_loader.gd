@@ -81,9 +81,9 @@ static func build_fallback(asset_id: String, spec: Dictionary = {}) -> Node3D:
 	return root
 
 static func _apply_loaded_model(root: Node3D, spec: Dictionary, optimizer: LowSpecMemoryAndHDDOptimizer) -> void:
-	var material := build_material(spec)
+	var zones := _build_material_zones(spec)
 	for node in root.get_children():
-		_apply_material_recursive(node, material)
+		_apply_material_zones_recursive(node, zones)
 	var distance_scale := 1.0
 	if optimizer != null and optimizer.is_8gb_hdd_profile_active:
 		distance_scale = 0.82
@@ -100,11 +100,240 @@ static func _apply_visibility_range(node: Node, distance_scale: float) -> void:
 	for child in node.get_children():
 		_apply_visibility_range(child, distance_scale)
 
-static func _apply_material_recursive(node: Node, material: Material) -> void:
+static func _apply_material_zones_recursive(node: Node, zones: Dictionary) -> void:
 	if node is MeshInstance3D:
-		(node as MeshInstance3D).material_override = material
+		var mesh_inst := node as MeshInstance3D
+		var mesh_res: Mesh = mesh_inst.mesh
+		var surf_count := mesh_res.get_surface_count() if mesh_res != null else 0
+		if surf_count > 1:
+			mesh_inst.material_override = null
+			for surf_idx in range(surf_count):
+				var surf_mat: Material = mesh_res.surface_get_material(surf_idx)
+				var mat_name := surf_mat.resource_name if surf_mat != null else ""
+				var zone := _classify_material_zone(mat_name, mesh_inst.name)
+				mesh_inst.set_surface_override_material(surf_idx, zones[zone] as Material)
+		else:
+			var surf_mat_name := ""
+			if surf_count == 1:
+				var sm: Material = mesh_res.surface_get_material(0)
+				if sm != null:
+					surf_mat_name = sm.resource_name
+			var zone := _classify_material_zone(surf_mat_name, mesh_inst.name)
+			mesh_inst.material_override = zones[zone] as Material
 	for child in node.get_children():
-		_apply_material_recursive(child, material)
+		_apply_material_zones_recursive(child, zones)
+
+static func _classify_material_zone(mat_name: String, node_name: String) -> String:
+	var ml := mat_name.strip_edges().to_lower()
+	if not ml.is_empty():
+		if ml.contains("glass"):
+			return "glass"
+		if ml.contains("emissive") or ml.contains("eye") or ml.contains("liquid"):
+			return "emissive"
+		if ml.contains("trim"):
+			return "trim"
+		if ml.contains("secondary") or ml.contains("accent"):
+			return "secondary"
+		if ml.contains("primary"):
+			return "primary"
+	var nl := node_name.strip_edges().to_lower()
+	if nl.contains("glass") or nl.contains("windshield"):
+		return "glass"
+	for kw in ["emissive", "eye", "liquid", "flame", "core", "ember", "coal", "brew", "vortex", "crystal", "pearl", "orb", "sigil", "lantern", "headlamp", "gauge", "sight", "rune", "heart", "prism", "needle", "dial"]:
+		if nl.contains(kw):
+			return "emissive"
+	for kw in ["trim", "guard", "tsuba", "habaki", "ricasso", "pommel", "collar", "ferrule", "buckle", "rim", "crest", "brass", "gold", "ring", "trigger", "bolt", "gear", "valve", "rivet", "crown", "stirrup", "hoop", "anvil", "scale", "bow", "clasp", "nock", "stud", "crane", "lockplate", "fluke", "cannon", "rudder", "balcony", "pipe", "halo"]:
+		if nl.contains(kw):
+			return "trim"
+	for kw in ["secondary", "grip", "handle", "haft", "shaft", "stock", "leather", "strap", "wood", "walnut", "sail", "cloth", "fur", "boot", "glove", "thigh", "skirt", "lapel", "tasset", "bellows", "stump", "barrel", "crate", "rope", "string", "tiller", "quiver", "arrow", "coach", "trunk", "spoke", "tunic", "pack", "step", "dais", "buttress", "foundation", "fuller", "forend", "pump", "parchment", "ribbon", "seal"]:
+		if nl.contains(kw):
+			return "secondary"
+	return "primary"
+
+static func _build_material_zones(spec: Dictionary) -> Dictionary:
+	var cat := String(spec.get("category", "items"))
+	var profile := String(spec.get("material_profile", "")).to_upper()
+	var pri_hex := String(spec.get("primary_hex", "#8E9AA5"))
+	var sec_hex := String(spec.get("secondary_hex", spec.get("accent_hex", "")))
+	var trim_hex := String(spec.get("trim_hex", spec.get("accent_hex", "#C89B3C")))
+	var em_hex := String(spec.get("emission_hex", spec.get("eye_hex", "#9E66FA")))
+	var em_energy := float(spec.get("emission_energy", spec.get("eye_emission_energy", 0.0)))
+	var aid := String(spec.get("id", ""))
+	var name_l := String(spec.get("name", "")).to_lower()
+
+	var pri_spec := spec.duplicate()
+	var sec_spec := spec.duplicate()
+	var trim_spec := spec.duplicate()
+	var glass_spec := spec.duplicate()
+	var em_spec := spec.duplicate()
+
+	if cat in ["weapons", "ammo", "hooks"]:
+		pri_spec["emission_energy"] = 0.0
+		pri_spec["is_refractive_glass"] = false
+		if profile.contains("TIMBER"):
+			sec_spec["primary_hex"] = sec_hex if not sec_hex.is_empty() else "#5C3D28"
+			sec_spec["material_profile"] = "wood"
+			sec_spec["metallic"] = 0.06
+			sec_spec["roughness"] = 0.68
+		elif profile.contains("GUNMETAL"):
+			sec_spec["primary_hex"] = "#5C3822"
+			sec_spec["material_profile"] = "wood"
+			sec_spec["metallic"] = 0.05
+			sec_spec["roughness"] = 0.62
+		elif profile.contains("ARCANE"):
+			sec_spec["primary_hex"] = "#362645"
+			sec_spec["material_profile"] = "leather"
+			sec_spec["metallic"] = 0.20
+			sec_spec["roughness"] = 0.52
+		else:
+			sec_spec["primary_hex"] = "#4E3423"
+			sec_spec["material_profile"] = "leather"
+			sec_spec["metallic"] = 0.08
+			sec_spec["roughness"] = 0.68
+		sec_spec["emission_energy"] = 0.0
+		trim_spec["primary_hex"] = trim_hex if (not trim_hex.is_empty() and trim_hex != pri_hex) else "#C89B3C"
+		trim_spec["material_profile"] = "brass"
+		trim_spec["metallic"] = 0.86
+		trim_spec["roughness"] = 0.26
+		trim_spec["emission_energy"] = 0.0
+		var wpn_em := em_hex if (not em_hex.is_empty() and em_hex != "#000000") else (sec_hex if not sec_hex.is_empty() else "#47CCF5")
+		em_spec["primary_hex"] = wpn_em
+		em_spec["emission_hex"] = wpn_em
+		em_spec["emission_energy"] = maxf(em_energy, 1.6)
+		em_spec["material_profile"] = "crystal"
+	elif cat in ["armor", "attire"]:
+		pri_spec["emission_energy"] = 0.0
+		sec_spec["primary_hex"] = sec_hex if not sec_hex.is_empty() else "#3A2C24"
+		sec_spec["metallic"] = float(spec.get("metallic", 0.2)) * 0.45
+		sec_spec["roughness"] = minf(0.85, float(spec.get("roughness", 0.5)) + 0.15)
+		sec_spec["emission_energy"] = 0.0
+		trim_spec["primary_hex"] = trim_hex if not trim_hex.is_empty() else "#C89B3C"
+		trim_spec["material_profile"] = "brass" if cat == "armor" else "gold"
+		trim_spec["metallic"] = maxf(0.65, float(spec.get("metallic", 0.4)))
+		trim_spec["roughness"] = maxf(0.20, float(spec.get("roughness", 0.4)) - 0.12)
+		trim_spec["emission_energy"] = 0.0
+		em_spec["primary_hex"] = trim_hex if not trim_hex.is_empty() else "#47CCF5"
+		em_spec["emission_hex"] = String(em_spec["primary_hex"])
+		em_spec["emission_energy"] = maxf(em_energy, 1.4)
+		em_spec["material_profile"] = "crystal"
+	elif cat == "items":
+		pri_spec["emission_energy"] = 0.0
+		pri_spec["is_refractive_glass"] = false
+		if bool(spec.get("is_refractive_glass", false)):
+			pri_spec["primary_hex"] = "#C8A75A"
+			pri_spec["material_profile"] = "brass"
+			pri_spec["metallic"] = 0.82
+			pri_spec["roughness"] = 0.28
+		elif name_l.contains("obsidian") or name_l.contains("magma") or name_l.contains("beast core"):
+			pri_spec["primary_hex"] = "#26222E"
+			pri_spec["material_profile"] = "obsidian"
+			pri_spec["metallic"] = 0.25
+			pri_spec["roughness"] = 0.48
+		elif name_l.contains("scroll") or name_l.contains("tarot"):
+			pri_spec["primary_hex"] = "#E2D5BA"
+			pri_spec["material_profile"] = "cloth"
+			pri_spec["metallic"] = 0.04
+			pri_spec["roughness"] = 0.80
+		elif name_l.contains("scale"):
+			pri_spec["primary_hex"] = "#185978"
+			pri_spec["material_profile"] = "scales"
+			pri_spec["metallic"] = 0.45
+			pri_spec["roughness"] = 0.25
+		elif name_l.contains("frost"):
+			pri_spec["primary_hex"] = "#7EB5DB"
+			pri_spec["material_profile"] = "crystal"
+			pri_spec["metallic"] = 0.20
+			pri_spec["roughness"] = 0.16
+		else:
+			pri_spec["material_profile"] = "brass"
+			pri_spec["metallic"] = 0.78
+			pri_spec["roughness"] = 0.30
+		sec_spec["primary_hex"] = "#5A3D28"
+		sec_spec["material_profile"] = "leather"
+		sec_spec["metallic"] = 0.08
+		sec_spec["roughness"] = 0.68
+		sec_spec["emission_energy"] = 0.0
+		sec_spec["is_refractive_glass"] = false
+		trim_spec["primary_hex"] = "#D6AD42"
+		trim_spec["material_profile"] = "gold"
+		trim_spec["metallic"] = 0.86
+		trim_spec["roughness"] = 0.24
+		trim_spec["emission_energy"] = 0.0
+		trim_spec["is_refractive_glass"] = false
+		em_spec["primary_hex"] = em_hex
+		em_spec["emission_hex"] = em_hex
+		em_spec["emission_energy"] = em_energy
+		em_spec["is_refractive_glass"] = false
+		em_spec["material_profile"] = "crystal"
+	elif cat in ["stations", "vehicles"]:
+		pri_spec["emission_energy"] = 0.0
+		pri_spec["is_refractive_glass"] = false
+		sec_spec["emission_energy"] = 0.0
+		sec_spec["is_refractive_glass"] = false
+		trim_spec["emission_energy"] = 0.0
+		trim_spec["is_refractive_glass"] = false
+		match aid:
+			"prop_01":
+				pri_spec["primary_hex"] = "#4A464C"; pri_spec["material_profile"] = "stone"; pri_spec["metallic"] = 0.12; pri_spec["roughness"] = 0.82
+				sec_spec["primary_hex"] = "#5C3D28"; sec_spec["material_profile"] = "wood"; sec_spec["metallic"] = 0.08; sec_spec["roughness"] = 0.72
+				trim_spec["primary_hex"] = "#3A3F47"; trim_spec["material_profile"] = "iron"; trim_spec["metallic"] = 0.88; trim_spec["roughness"] = 0.34
+			"prop_02":
+				pri_spec["primary_hex"] = "#6B4E35"; pri_spec["material_profile"] = "brass"; pri_spec["metallic"] = 0.76; pri_spec["roughness"] = 0.34
+				sec_spec["primary_hex"] = "#333840"; sec_spec["material_profile"] = "iron"; sec_spec["metallic"] = 0.82; sec_spec["roughness"] = 0.42
+				trim_spec["primary_hex"] = "#C89B3C"; trim_spec["material_profile"] = "gold"; trim_spec["metallic"] = 0.86; trim_spec["roughness"] = 0.26
+			"prop_03":
+				pri_spec["primary_hex"] = "#6E4A2E"; pri_spec["material_profile"] = "wood"; pri_spec["metallic"] = 0.05; pri_spec["roughness"] = 0.72
+				sec_spec["primary_hex"] = "#8B2635"; sec_spec["material_profile"] = "cloth"; sec_spec["metallic"] = 0.04; sec_spec["roughness"] = 0.78
+				trim_spec["primary_hex"] = "#C89B3C"; trim_spec["material_profile"] = "brass"; trim_spec["metallic"] = 0.84; trim_spec["roughness"] = 0.28
+			"prop_04":
+				pri_spec["primary_hex"] = "#2B263B"; pri_spec["material_profile"] = "obsidian"; pri_spec["metallic"] = 0.22; pri_spec["roughness"] = 0.62
+				sec_spec["primary_hex"] = "#424652"; sec_spec["material_profile"] = "stone"; sec_spec["metallic"] = 0.08; sec_spec["roughness"] = 0.80
+				trim_spec["primary_hex"] = "#C89B3C"; trim_spec["material_profile"] = "gold"; trim_spec["metallic"] = 0.85; trim_spec["roughness"] = 0.26
+			"prop_05":
+				pri_spec["primary_hex"] = "#9E7538"; pri_spec["material_profile"] = "brass"; pri_spec["metallic"] = 0.86; pri_spec["roughness"] = 0.30
+				sec_spec["primary_hex"] = "#3F454F"; sec_spec["material_profile"] = "iron"; sec_spec["metallic"] = 0.88; sec_spec["roughness"] = 0.34
+				trim_spec["primary_hex"] = "#D6AD42"; trim_spec["material_profile"] = "gold"; trim_spec["metallic"] = 0.90; trim_spec["roughness"] = 0.24
+			"prop_06":
+				pri_spec["primary_hex"] = "#3E4550"; pri_spec["material_profile"] = "iron"; pri_spec["metallic"] = 0.86; pri_spec["roughness"] = 0.32
+				sec_spec["primary_hex"] = "#5E3B23"; sec_spec["material_profile"] = "wood"; sec_spec["metallic"] = 0.06; sec_spec["roughness"] = 0.60
+				trim_spec["primary_hex"] = "#C89B3C"; trim_spec["material_profile"] = "brass"; trim_spec["metallic"] = 0.88; trim_spec["roughness"] = 0.25
+			"prop_07":
+				pri_spec["primary_hex"] = "#634027"; pri_spec["material_profile"] = "wood"; pri_spec["metallic"] = 0.05; pri_spec["roughness"] = 0.74
+				sec_spec["primary_hex"] = "#E6DEC8"; sec_spec["material_profile"] = "cloth"; sec_spec["metallic"] = 0.02; sec_spec["roughness"] = 0.84
+				trim_spec["primary_hex"] = "#C89B3C"; trim_spec["material_profile"] = "brass"; trim_spec["metallic"] = 0.84; trim_spec["roughness"] = 0.28
+			_:
+				pri_spec["primary_hex"] = "#323542"; pri_spec["material_profile"] = "stone"; pri_spec["metallic"] = 0.14; pri_spec["roughness"] = 0.76
+				sec_spec["primary_hex"] = "#4B4E5C"; sec_spec["material_profile"] = "stone"; sec_spec["metallic"] = 0.10; sec_spec["roughness"] = 0.80
+				trim_spec["primary_hex"] = "#D6AD42"; trim_spec["material_profile"] = "gold"; trim_spec["metallic"] = 0.88; trim_spec["roughness"] = 0.24
+		em_spec["primary_hex"] = em_hex
+		em_spec["emission_hex"] = em_hex
+		em_spec["emission_energy"] = em_energy
+		em_spec["material_profile"] = "crystal"
+	else:
+		# Mobs: primary, accent, eye
+		pri_spec["emission_energy"] = 0.0
+		sec_spec["primary_hex"] = String(spec.get("accent_hex", pri_hex))
+		sec_spec["emission_energy"] = 0.0
+		trim_spec["primary_hex"] = String(spec.get("accent_hex", "#C89B3C"))
+		trim_spec["emission_energy"] = 0.0
+		em_spec["primary_hex"] = em_hex
+		em_spec["emission_hex"] = em_hex
+		em_spec["emission_energy"] = maxf(em_energy, 1.8)
+
+	glass_spec["primary_hex"] = "#E0F0FF"
+	glass_spec["material_profile"] = "glass"
+	glass_spec["roughness"] = 0.08
+	glass_spec["metallic"] = 0.10
+	glass_spec["emission_energy"] = 0.0
+	glass_spec["is_refractive_glass"] = true
+
+	return {
+		"primary": build_material(pri_spec),
+		"secondary": build_material(sec_spec),
+		"trim": build_material(trim_spec),
+		"glass": build_material(glass_spec),
+		"emissive": build_material(em_spec),
+	}
 
 static func resolve_material_profile(spec: Dictionary) -> String:
 	var profile := String(spec.get("material_profile", "")).strip_edges().to_lower()
@@ -337,95 +566,337 @@ static func _build_humanoid(root: Node3D, spec: Dictionary) -> void:
 static func _build_weapon(root: Node3D, spec: Dictionary) -> void:
 	var dimensions := Asset3DSpecRegistry.get_dimensions(spec)
 	var length := float(spec.get("length_m", dimensions.z))
-	var primary := build_material(spec)
-	var accent_spec := spec.duplicate()
-	accent_spec["primary_hex"] = spec.get("accent_hex", spec.get("primary_hex", "#FFFFFF"))
-	var accent := build_material(accent_spec)
-	var name := String(spec.get("name", ""))
-	if String(spec.get("category", "")) in ["ammo", "hooks"]:
-		root.add_child(_mesh_cylinder("Handle", dimensions.x * 0.30, length, Vector3.ZERO, primary))
-		root.add_child(_mesh_box("Hook", dimensions * Vector3(1.0, 1.0, 0.48), Vector3(0.0, 0.0, -length * 0.45), accent))
-	elif name in ["Gatling Crank Gun"]:
-		root.add_child(_mesh_box("Receiver", Vector3(dimensions.x, dimensions.y, length * 0.62), Vector3.ZERO, primary))
-		for index in range(6):
-			var angle := float(index) * TAU / 6.0
-			root.add_child(_mesh_cylinder("Barrel_%d" % index, 0.025, length * 0.55, Vector3(cos(angle) * 0.10, sin(angle) * 0.10, -length * 0.42), accent, Vector3(PI * 0.5, 0.0, 0.0)))
-	elif name in ["Six-Chamber Revolver", "Silver-Lined Revolver", "Flintlock Pistol"]:
-		root.add_child(_mesh_box("Frame", Vector3(dimensions.x, dimensions.y, length * 0.48), Vector3.ZERO, primary))
-		root.add_child(_mesh_cylinder("Cylinder", dimensions.x * 0.42, dimensions.y * 0.55, Vector3(0.0, 0.0, -length * 0.10), accent, Vector3(PI * 0.5, 0.0, 0.0)))
-	elif name in ["Shortbow", "Longbow", "Hand Crossbow", "Siege Arbalest", "Grappling Crossbow"]:
-		root.add_child(_mesh_box("Stock", dimensions, Vector3.ZERO, primary))
-		root.add_child(_mesh_cylinder("String", 0.012, length * 0.70, Vector3(0.0, dimensions.y * 0.55, -length * 0.20), accent))
-	elif name in ["Spirit Wand", "Runic Staff", "Crystal Focus Orb", "Sun-Emblem Scepter", "Dragonsteel Astral Blade"]:
-		root.add_child(_mesh_cylinder("Shaft", dimensions.x * 0.28, length, Vector3.ZERO, primary))
-		root.add_child(_mesh_sphere("Focus", Vector3(dimensions.x * 0.65, dimensions.y * 0.65, dimensions.z * 0.35), Vector3(0.0, 0.0, -length * 0.52), accent))
+	var w := dimensions.x
+	var h := dimensions.y
+	var zones := _build_material_zones(spec)
+	var primary: Material = zones["primary"] as Material
+	var secondary: Material = zones["secondary"] as Material
+	var trim: Material = zones["trim"] as Material
+	var emissive: Material = zones["emissive"] as Material
+	var asset_id := String(spec.get("id", "wpn_01"))
+	var category := String(spec.get("category", "weapons"))
+
+	if category == "hooks":
+		root.add_child(_mesh_tapered_cylinder("Winch_Housing", 0.028, 0.024, length * 0.54, Vector3(0.0, 0.0, length * 0.08), primary, Vector3(PI * 0.5, 0.0, 0.0), 10))
+		root.add_child(_mesh_torus("Tether_Eye", 0.024, 0.006, Vector3(0.0, 0.0, length * 0.34), trim))
+		root.add_child(_mesh_cylinder("Anchor_Collar", 0.036, 0.06, Vector3(0.0, 0.0, -length * 0.18), trim, Vector3(PI * 0.5, 0.0, 0.0), 10))
+		root.add_child(_mesh_tapered_cylinder("Central_Spire", 0.004, 0.020, length * 0.44, Vector3(0.0, 0.0, -length * 0.42), primary, Vector3(PI * 0.5, 0.0, 0.0), 6))
+		if asset_id in ["hook_03", "hook_04", "hook_05"]:
+			root.add_child(_mesh_sphere("Hook_Core", Vector3(0.028, 0.028, 0.032), Vector3.ZERO, emissive))
+		var talon_cnt := 3 if asset_id in ["hook_01", "hook_03"] else 4
+		for ti in range(talon_cnt):
+			var ang := float(ti) * TAU / float(talon_cnt)
+			var rx := cos(ang) * (w * 0.34)
+			var ry := sin(ang) * (h * 0.34)
+			root.add_child(_mesh_box("Talon_%d" % ti, Vector3(0.016, 0.016, length * 0.34), Vector3(rx, ry, -length * 0.24), trim, Vector3(0.35 * sin(ang), -0.35 * cos(ang), 0.0)))
+	elif asset_id == "ammo_01":
+		root.add_child(_mesh_tapered_cylinder("Quiver_Body", w * 0.50, w * 0.42, length * 0.64, Vector3(0.0, 0.0, length * 0.10), primary, Vector3(PI * 0.5, 0.0, 0.0), 12))
+		root.add_child(_mesh_cylinder("Quiver_Rim", w * 0.52, 0.04, Vector3(0.0, 0.0, -length * 0.22), trim, Vector3(PI * 0.5, 0.0, 0.0), 12))
+		root.add_child(_mesh_box("Buckle_Strap", Vector3(w * 1.02, h * 1.02, 0.06), Vector3(0.0, 0.0, length * 0.10), secondary))
+		for ai in range(4):
+			var aang := float(ai) * TAU / 4.0
+			root.add_child(_mesh_cylinder("Arrow_%d" % ai, 0.005, length * 0.46, Vector3(cos(aang) * w * 0.20, sin(aang) * h * 0.20, -length * 0.34), secondary, Vector3(PI * 0.5, 0.0, 0.0), 6))
+	elif asset_id == "ammo_02":
+		root.add_child(_mesh_cylinder("Bundle_Strap", w * 0.46, 0.09, Vector3(0.0, 0.0, length * 0.08), secondary, Vector3(PI * 0.5, 0.0, 0.0), 8))
+		for bi in range(3):
+			var bang := float(bi) * TAU / 3.0
+			var bx := cos(bang) * 0.036
+			var by := sin(bang) * 0.036
+			root.add_child(_mesh_cylinder("Bolt_Shaft_%d" % bi, 0.008, length * 0.78, Vector3(bx, by, -length * 0.06), secondary, Vector3(PI * 0.5, 0.0, 0.0), 6))
+			root.add_child(_mesh_tapered_cylinder("Broadhead_%d" % bi, 0.003, 0.022, length * 0.22, Vector3(bx, by, -length * 0.52), primary, Vector3(PI * 0.5, 0.0, 0.0), 4))
 	else:
-		root.add_child(_mesh_cylinder("Grip", dimensions.x * 0.30, length * 0.28, Vector3(0.0, 0.0, length * 0.22), accent))
-		root.add_child(_mesh_box("Blade", Vector3(dimensions.x, dimensions.y, length * 0.72), Vector3(0.0, 0.0, -length * 0.22), primary))
-		root.add_child(_mesh_box("Fuller", Vector3(dimensions.x * 0.16, 0.012, length * 0.58), Vector3(0.0, dimensions.y * 0.52, -length * 0.22), accent))
-		root.add_child(_mesh_box("Guard", Vector3(dimensions.x * 2.2, dimensions.y, dimensions.z * 0.16), Vector3(0.0, 0.0, length * 0.08), accent))
+		var id_parts := asset_id.split("_")
+		var num := int(id_parts[1]) if id_parts.size() > 1 else 1
+		if num <= 10:
+			# Swords, Katanas, Sabers, Rapier, Cane-Sword, Daggers
+			root.add_child(_mesh_cylinder("Grip", 0.015, length * 0.22, Vector3(0.0, 0.0, length * 0.05), secondary, Vector3(PI * 0.5, 0.0, 0.0), 10))
+			root.add_child(_mesh_cylinder("Pommel", 0.022, 0.035, Vector3(0.0, 0.0, length * 0.18), trim, Vector3(PI * 0.5, 0.0, 0.0), 10))
+			root.add_child(_mesh_box("Ricasso_Collar", Vector3(0.036, 0.022, 0.036), Vector3(0.0, 0.0, -length * 0.08), trim))
+			root.add_child(_mesh_box("Crossguard", Vector3(w, 0.024, 0.024), Vector3(0.0, 0.0, -length * 0.06), trim))
+			root.add_child(_mesh_torus("Hilt_Side_Ring", h * 0.44, 0.008, Vector3(0.0, 0.0, -length * 0.06), trim, Vector3(0.0, 0.0, PI * 0.5)))
+			root.add_child(_mesh_box("Blade", Vector3(0.048, 0.012, length * 0.68), Vector3(0.0, 0.0, -length * 0.42), primary))
+			root.add_child(_mesh_box("Fuller", Vector3(0.014, 0.016, length * 0.52), Vector3(0.0, 0.0, -length * 0.36), secondary))
+		elif num <= 16:
+			# Axes & Warhammers
+			root.add_child(_mesh_cylinder("Haft", 0.018, length, Vector3(0.0, 0.0, -length * 0.24), secondary, Vector3(PI * 0.5, 0.0, 0.0), 8))
+			root.add_child(_mesh_box("Eye_Socket_Collar", Vector3(0.044, 0.056, 0.14), Vector3(0.0, 0.0, -length * 0.68), trim))
+			if num >= 14:
+				root.add_child(_mesh_box("Hammer_Head", Vector3(0.072, h * 0.50, 0.11), Vector3(0.0, h * 0.16, -length * 0.68), primary))
+				root.add_child(_mesh_tapered_cylinder("Back_Spike", 0.004, 0.018, h * 0.45, Vector3(0.0, -h * 0.25, -length * 0.68), trim, Vector3(PI, 0.0, 0.0), 6))
+			else:
+				root.add_child(_mesh_box("Axe_Blade", Vector3(0.018, h * 0.48, 0.18), Vector3(0.0, h * 0.22, -length * 0.68), primary))
+				if num == 13:
+					root.add_child(_mesh_torus("Gear_Blade", h * 0.32, 0.012, Vector3(0.0, h * 0.20, -length * 0.68), trim, Vector3(0.0, 0.0, PI * 0.5)))
+				else:
+					root.add_child(_mesh_tapered_cylinder("Rear_Spike", 0.004, 0.016, h * 0.38, Vector3(0.0, -h * 0.22, -length * 0.68), trim, Vector3(PI, 0.0, 0.0), 6))
+			root.add_child(_mesh_tapered_cylinder("Top_Point", 0.003, 0.018, 0.14, Vector3(0.0, 0.0, -length * 0.78), primary, Vector3(PI * 0.5, 0.0, 0.0), 4))
+		elif num <= 23:
+			# Polearms, Spears, Quarterstaff, Naginata, Trident
+			root.add_child(_mesh_cylinder("Shaft", 0.016, length * 0.80, Vector3(0.0, 0.0, -length * 0.14), secondary, Vector3(PI * 0.5, 0.0, 0.0), 8))
+			root.add_child(_mesh_cylinder("Ferrule_Collar", 0.022, 0.08, Vector3(0.0, 0.0, -length * 0.54), trim, Vector3(PI * 0.5, 0.0, 0.0), 10))
+			if num == 21:
+				root.add_child(_mesh_cylinder("Leather_Wrap", 0.021, length * 0.26, Vector3.ZERO, secondary, Vector3(PI * 0.5, 0.0, 0.0), 10))
+				root.add_child(_mesh_torus("Stop_Ring", w * 0.42, 0.007, Vector3(0.0, 0.0, -length * 0.54), trim))
+			elif num == 23:
+				root.add_child(_mesh_box("Trident_Bridge", Vector3(w * 0.92, h * 0.82, 0.032), Vector3(0.0, 0.0, -length * 0.56), trim))
+				root.add_child(_mesh_sphere("Abyssal_Pearl", Vector3(0.024, 0.024, 0.024), Vector3(0.0, 0.0, -length * 0.57), emissive))
+				root.add_child(_mesh_tapered_cylinder("Center_Prong", 0.003, 0.016, length * 0.22, Vector3(0.0, 0.0, -length * 0.68), primary, Vector3(PI * 0.5, 0.0, 0.0), 4))
+			else:
+				root.add_child(_mesh_box("Cross_Wings", Vector3(w, 0.022, 0.032), Vector3(0.0, 0.0, -length * 0.54), trim))
+				root.add_child(_mesh_tapered_cylinder("Spearhead", 0.003, w * 0.36, length * 0.22, Vector3(0.0, 0.0, -length * 0.66), primary, Vector3(PI * 0.5, 0.0, 0.0), 4))
+		elif num <= 31:
+			# Gauntlets, Knuckles, Tonfas, Claws
+			if num == 24:
+				root.add_child(_mesh_cylinder("Palm_Grip", 0.018, w * 0.88, Vector3(0.0, -0.02, 0.04), secondary, Vector3(0.0, 0.0, PI * 0.5), 8))
+				for fi in range(4):
+					root.add_child(_mesh_torus("Finger_Ring_%d" % fi, 0.020, 0.007, Vector3((-0.32 + float(fi) * 0.215) * w, 0.01, -0.02), primary))
+			else:
+				root.add_child(_mesh_cylinder("Forearm_Bracer", w * 0.42, length * 0.62, Vector3(0.0, 0.0, length * 0.14), primary, Vector3(PI * 0.5, 0.0, 0.0), 10))
+				root.add_child(_mesh_cylinder("Cuff_Lip", w * 0.48, 0.036, Vector3(0.0, 0.0, length * 0.44), trim, Vector3(PI * 0.5, 0.0, 0.0), 10))
+				root.add_child(_mesh_box("Knuckle_Guard", Vector3(w * 0.90, h * 0.62, 0.055), Vector3(0.0, 0.01, -length * 0.18), trim))
+				if num in [27, 28, 29]:
+					for ci in [-1, 0, 1]:
+						root.add_child(_mesh_tapered_cylinder("Talon_%d" % ci, 0.002, 0.012, length * 0.36, Vector3(float(ci) * 0.040, 0.01, -length * 0.36), trim, Vector3(PI * 0.5, 0.0, 0.0), 6))
+				elif num == 31:
+					root.add_child(_mesh_torus("Aura_Halo", w * 0.40, 0.008, Vector3(0.0, 0.02, -length * 0.26), trim))
+					root.add_child(_mesh_tapered_cylinder("Aura_Crystal", 0.004, 0.026, length * 0.28, Vector3(0.0, 0.02, -length * 0.36), emissive, Vector3(PI * 0.5, 0.0, 0.0), 6))
+		elif num <= 41:
+			# Pistols, Revolvers, Shotguns, Rifles, SMG, Gatling, Cannon
+			if num <= 33:
+				root.add_child(_mesh_cylinder("Grip", 0.020, 0.12, Vector3(0.0, -0.055, 0.035), secondary, Vector3(-0.32, 0.0, 0.0), 8))
+				root.add_child(_mesh_box("Frame", Vector3(0.038, 0.048, length * 0.42), Vector3(0.0, 0.022, -length * 0.10), primary))
+				root.add_child(_mesh_cylinder("Cylinder" if num == 32 else "Barrel", 0.026 if num == 32 else 0.018, length * 0.55, Vector3(0.0, 0.036, -length * 0.42), trim if num == 32 else primary, Vector3(PI * 0.5, 0.0, 0.0), 10))
+				root.add_child(_mesh_box("Side_Wings", Vector3(w, 0.024, 0.040), Vector3(0.0, 0.028, -length * 0.12), trim))
+			else:
+				root.add_child(_mesh_box("Buttstock", Vector3(0.044, 0.11, length * 0.30), Vector3(0.0, -0.028, length * 0.20), secondary, Vector3(0.08, 0.0, 0.0)))
+				root.add_child(_mesh_box("Receiver", Vector3(0.052, 0.068, length * 0.28), Vector3(0.0, 0.022, -length * 0.10), primary))
+				if num == 40:
+					for bi in range(6):
+						var bang2 := float(bi) * TAU / 6.0
+						root.add_child(_mesh_cylinder("Gatling_Barrel_%d" % bi, 0.010, length * 0.46, Vector3(cos(bang2) * 0.032, 0.030 + sin(bang2) * 0.032, -length * 0.44), primary, Vector3(PI * 0.5, 0.0, 0.0), 6))
+					root.add_child(_mesh_cylinder("Ammo_Hopper", 0.032, 0.08, Vector3(0.0, 0.062, -length * 0.10), trim, Vector3(PI * 0.5, 0.0, 0.0), 8))
+				else:
+					root.add_child(_mesh_cylinder("Barrel", 0.016, length * 0.46, Vector3(0.0, 0.036, -length * 0.44), primary, Vector3(PI * 0.5, 0.0, 0.0), 8))
+					root.add_child(_mesh_box("Forend", Vector3(0.042, 0.034, length * 0.26), Vector3(0.0, 0.012, -length * 0.32), secondary))
+					if num == 38:
+						root.add_child(_mesh_cylinder("Scope", 0.020, length * 0.24, Vector3(0.0, 0.082, -length * 0.14), trim, Vector3(PI * 0.5, 0.0, 0.0), 10))
+					elif num == 39:
+						root.add_child(_mesh_cylinder("Drum_Mag", 0.042, 0.065, Vector3(-w * 0.36, 0.020, -length * 0.16), trim, Vector3(0.0, 0.0, PI * 0.5), 10))
+		elif num <= 46:
+			# Arcane Catalysts (Staves, Scepter, Wand, Grimoire, Chakram)
+			if num == 45:
+				root.add_child(_mesh_box("Spine", Vector3(0.032, 0.026, length), Vector3(0.0, -0.04, 0.0), trim))
+				for s in [-1.0, 1.0]:
+					root.add_child(_mesh_box("Cover_%s" % s, Vector3(w * 0.46, 0.014, length * 0.96), Vector3(s * w * 0.28, -0.01, 0.0), primary, Vector3(0.0, 0.0, s * 0.35)))
+					root.add_child(_mesh_box("Pages_%s" % s, Vector3(w * 0.40, 0.022, length * 0.88), Vector3(s * w * 0.25, 0.008, 0.0), secondary, Vector3(0.0, 0.0, s * 0.35)))
+				root.add_child(_mesh_tapered_cylinder("Floating_Sigil", 0.003, 0.028, h * 0.44, Vector3(0.0, 0.055, 0.0), emissive, Vector3.ZERO, 6))
+			elif num == 46:
+				root.add_child(_mesh_cylinder("Arc_Handle", 0.015, length * 0.34, Vector3(0.0, 0.0, length * 0.30), secondary, Vector3(PI * 0.5, 0.0, 0.0), 8))
+				root.add_child(_mesh_torus("Chakram_Head", w * 0.44, 0.014, Vector3(0.0, 0.0, -length * 0.14), primary, Vector3(0.0, 0.0, PI * 0.5)))
+				root.add_child(_mesh_torus("Gimbal_Ring", w * 0.32, 0.008, Vector3(0.0, 0.0, -length * 0.14), trim))
+				root.add_child(_mesh_sphere("Star_Core", Vector3(0.030, 0.030, 0.030), Vector3(0.0, 0.0, -length * 0.14), emissive))
+			else:
+				root.add_child(_mesh_cylinder("Shaft", 0.016, length * 0.78, Vector3(0.0, 0.0, -length * 0.13), secondary, Vector3(PI * 0.5, 0.0, 0.0), 8))
+				root.add_child(_mesh_torus("Finial_Ring", w * 0.42, 0.008, Vector3(0.0, 0.0, -length * 0.58), trim, Vector3(PI * 0.5, 0.0, 0.0)))
+				root.add_child(_mesh_sphere("Focus_Core", Vector3(0.036, 0.036, 0.044), Vector3(0.0, 0.0, -length * 0.62), emissive))
+		else:
+			# Bows & Crossbows
+			if num <= 50:
+				root.add_child(_mesh_cylinder("Riser_Grip", 0.018, length * 0.28, Vector3(0.0, h * 0.35, 0.0), secondary, Vector3(PI * 0.5, 0.0, 0.0), 8))
+				for s in [-1.0, 1.0]:
+					root.add_child(_mesh_box("Limb_%s" % s, Vector3(0.030, 0.022, length * 0.42), Vector3(0.0, 0.0, s * length * 0.30), primary, Vector3(-s * 0.38, 0.0, 0.0)))
+				root.add_child(_mesh_cylinder("Bowstring", 0.003, length * 0.96, Vector3(0.0, -h * 0.42, 0.0), trim, Vector3(PI * 0.5, 0.0, 0.0), 6))
+			else:
+				root.add_child(_mesh_box("Tiller_Stock", Vector3(0.044, 0.056, length * 0.78), Vector3(0.0, 0.01, -length * 0.10), secondary))
+				root.add_child(_mesh_box("Steel_Prod", Vector3(w * 0.96, 0.024, 0.036), Vector3(0.0, 0.036, -length * 0.54), primary))
+				root.add_child(_mesh_torus("Foot_Stirrup", 0.040, 0.007, Vector3(0.0, 0.036, -length * 0.64), trim, Vector3(PI * 0.5, 0.0, 0.0)))
+				root.add_child(_mesh_cylinder("Loaded_Bolt", 0.007, length * 0.55, Vector3(0.0, 0.050, -length * 0.35), trim, Vector3(PI * 0.5, 0.0, 0.0), 6))
+
 	_add_weapon_sockets(root, spec, length)
 
 static func _add_weapon_sockets(root: Node3D, spec: Dictionary, length: float) -> void:
+	_add_named_socket(root, "Grip_Socket", Vector3.ZERO, spec)
 	var asset_id := String(spec.get("id", ""))
 	var category := String(spec.get("category", ""))
 	if category == "hooks":
-		_add_named_socket(root, "Tether_Origin_Socket", Vector3(0.0, 0.0, length * 0.20), spec)
-		_add_named_socket(root, "Claw_Tip_Socket", Vector3(0.0, 0.0, -length * 0.54), spec)
+		_add_named_socket(root, "Tether_Origin_Socket", Vector3(0.0, 0.0, length * 0.36), spec)
+		_add_named_socket(root, "Claw_Tip_Socket", Vector3(0.0, 0.0, -length * 0.64), spec)
 		return
 	if asset_id == "ammo_01":
-		_add_named_socket(root, "Quiver_Top", Vector3(0.0, 0.0, length * 0.45), spec)
+		_add_named_socket(root, "Quiver_Top", Vector3(0.0, 0.0, -length * 0.58), spec)
 		return
 	if asset_id == "ammo_02":
-		_add_named_socket(root, "Tip_Socket", Vector3(0.0, 0.0, -length * 0.54), spec)
+		_add_named_socket(root, "Tip_Socket", Vector3(0.0, 0.0, -length * 0.64), spec)
 		return
-	var numeric_id := int(asset_id.split("_")[1])
+	var id_parts := asset_id.split("_")
+	var numeric_id := int(id_parts[1]) if id_parts.size() > 1 else 1
 	if numeric_id <= 31:
-		_add_named_socket(root, "Base_Edge_Socket", Vector3(0.0, 0.0, length * 0.08), spec)
-		_add_named_socket(root, "Tip_Socket", Vector3(0.0, 0.0, -length * 0.54), spec)
+		_add_named_socket(root, "Base_Edge_Socket", Vector3(0.0, 0.0, -length * 0.08), spec)
+		_add_named_socket(root, "Tip_Socket", Vector3(0.0, 0.0, -length * 0.78), spec)
 	elif numeric_id <= 41 or numeric_id >= 47:
-		_add_named_socket(root, "Muzzle_Socket", Vector3(0.0, 0.0, -length * 0.54), spec)
+		_add_named_socket(root, "Muzzle_Socket", Vector3(0.0, 0.03, -length * 0.66), spec)
 		if numeric_id in [35, 36, 37, 38, 39, 40, 41, 48, 49, 50, 52, 53, 54]:
-			_add_named_socket(root, "Offhand_Grip_Socket", Vector3(0.0, 0.0, length * 0.12), spec)
+			_add_named_socket(root, "Offhand_Grip_Socket", Vector3(0.0, -0.02, -length * 0.22), spec)
 	else:
-		_add_named_socket(root, "Catalyst_Core_Socket", Vector3(0.0, 0.0, -length * 0.24), spec)
+		_add_named_socket(root, "Catalyst_Core_Socket", Vector3(0.0, 0.0, -length * 0.54), spec)
 
 static func _build_item(root: Node3D, spec: Dictionary) -> void:
 	var dimensions := Asset3DSpecRegistry.get_dimensions(spec)
-	var primary := build_material(spec)
+	var w := dimensions.x
+	var h := dimensions.y
+	var d := dimensions.z
+	var zones := _build_material_zones(spec)
+	var primary: Material = zones["primary"] as Material
+	var secondary: Material = zones["secondary"] as Material
+	var trim: Material = zones["trim"] as Material
+	var glass: Material = zones["glass"] as Material
+	var emissive: Material = zones["emissive"] as Material
+	var aid := String(spec.get("id", ""))
+
 	if bool(spec.get("is_refractive_glass", false)):
-		var glass_spec := spec.duplicate()
-		glass_spec["primary_hex"] = "#E0F0FF"
-		glass_spec["roughness"] = 0.08
-		glass_spec["metallic"] = 0.10
-		glass_spec["is_refractive_glass"] = true
-		var glass := build_material(glass_spec)
-		var liquid_spec := spec.duplicate()
-		liquid_spec["primary_hex"] = spec.get("emission_hex", "#FFFFFF")
-		liquid_spec["emission_hex"] = spec.get("emission_hex", "#FFFFFF")
-		liquid_spec["emission_energy"] = spec.get("emission_energy", 1.0)
-		liquid_spec["is_refractive_glass"] = false
-		var liquid := build_material(liquid_spec)
-		root.add_child(_mesh_cylinder("Outer_Glass", dimensions.x * 0.46, dimensions.y, Vector3.ZERO, glass, Vector3.ZERO, 24))
-		root.add_child(_mesh_cylinder("Inner_Liquid", dimensions.x * 0.36, dimensions.y * 0.45, Vector3(0.0, 0.0, -dimensions.y * 0.10), liquid, Vector3.ZERO, 24))
-		root.add_child(_mesh_cylinder("Stopper_And_Trim", dimensions.x * 0.18, dimensions.y * 0.22, Vector3(0.0, 0.0, dimensions.y * 0.55), primary, Vector3.ZERO, 16))
+		if aid == "itm_10":
+			root.add_child(_mesh_tapered_cylinder("Needle_Tip", 0.004, 0.008, h * 0.18, Vector3(0.0, h * 0.09, 0.0), trim, Vector3.ZERO, 6))
+			root.add_child(_mesh_cylinder("Outer_Glass", w * 0.40, h * 0.54, Vector3(0.0, h * 0.45, 0.0), glass, Vector3.ZERO, 12))
+			root.add_child(_mesh_cylinder("Inner_Liquid", w * 0.30, h * 0.34, Vector3(0.0, h * 0.39, 0.0), emissive, Vector3.ZERO, 10))
+			root.add_child(_mesh_box("Finger_Flange", Vector3(w, 0.016, d * 0.85), Vector3(0.0, h * 0.73, 0.0), trim))
+			root.add_child(_mesh_cylinder("Plunger_Rod", w * 0.14, h * 0.24, Vector3(0.0, h * 0.86, 0.0), primary, Vector3.ZERO, 8))
+		else:
+			var segs := 6 if aid == "itm_06" else (8 if aid in ["itm_01", "itm_08"] else 14)
+			root.add_child(_mesh_tapered_cylinder("Outer_Glass", w * 0.22, w * 0.48, h * 0.76, Vector3(0.0, h * 0.38, 0.0), glass, Vector3.ZERO, segs))
+			root.add_child(_mesh_tapered_cylinder("Inner_Liquid", w * 0.26, w * 0.38, h * 0.44, Vector3(0.0, h * 0.28, 0.0), emissive, Vector3.ZERO, maxi(8, segs)))
+			root.add_child(_mesh_cylinder("Neck_Collar", w * 0.22, h * 0.10, Vector3(0.0, h * 0.75, 0.0), trim, Vector3.ZERO, 10))
+			root.add_child(_mesh_tapered_cylinder("Stopper", w * 0.14, w * 0.20, h * 0.18, Vector3(0.0, h * 0.90, 0.0), primary, Vector3.ZERO, 10))
+			if aid == "itm_04":
+				for s in [-1.0, 1.0]:
+					root.add_child(_mesh_box("Chalice_Wing_%s" % s, Vector3(w * 0.28, h * 0.22, 0.016), Vector3(s * w * 0.36, h * 0.64, 0.0), trim, Vector3(0.0, 0.0, -s * 0.42)))
+			elif aid == "itm_05":
+				root.add_child(_mesh_cylinder("Leather_Wrap", w * 0.49, h * 0.28, Vector3(0.0, h * 0.28, 0.0), secondary, Vector3.ZERO, 10))
+	elif aid == "itm_11":
+		root.add_child(_mesh_box("Cardstock", Vector3(w, h, d * 0.80), Vector3(0.0, h * 0.5, 0.0), primary))
+		root.add_child(_mesh_box("Foil_Rim", Vector3(w * 0.88, h * 0.88, d), Vector3(0.0, h * 0.5, 0.0), trim))
+		root.add_child(_mesh_sphere("Fool_Sigil", Vector3(w * 0.22, h * 0.22, d * 0.55), Vector3(0.0, h * 0.5, 0.0), emissive))
+	elif aid == "itm_12":
+		root.add_child(_mesh_cylinder("Medallion_Disc", w * 0.48, d * 0.85, Vector3(0.0, h * 0.5, 0.0), primary, Vector3(PI * 0.5, 0.0, 0.0), 14))
+		root.add_child(_mesh_torus("Token_Rim", w * 0.44, d * 0.25, Vector3(0.0, h * 0.5, 0.0), trim, Vector3(PI * 0.5, 0.0, 0.0)))
+		root.add_child(_mesh_sphere("Vertical_Eye", Vector3(w * 0.14, h * 0.26, d * 0.52), Vector3(0.0, h * 0.5, 0.0), emissive))
+	elif aid in ["itm_13", "itm_23"]:
+		root.add_child(_mesh_cylinder("Basal_Matrix", w * 0.44, h * 0.22, Vector3(0.0, h * 0.11, 0.0), secondary, Vector3.ZERO, 8))
+		root.add_child(_mesh_tapered_cylinder("Main_Crystal", 0.004, w * 0.24, h * 0.88, Vector3(0.0, h * 0.55, 0.0), emissive, Vector3.ZERO, 6))
+		root.add_child(_mesh_tapered_cylinder("Side_Shard_L", 0.004, w * 0.16, h * 0.56, Vector3(-w * 0.22, h * 0.40, 0.04), primary, Vector3(0.0, 0.0, 0.35), 6))
+		root.add_child(_mesh_tapered_cylinder("Side_Shard_R", 0.004, w * 0.16, h * 0.60, Vector3(w * 0.22, h * 0.42, -0.04), primary, Vector3(0.0, 0.0, -0.35), 6))
+	elif aid == "itm_14":
+		root.add_child(_mesh_cylinder("Parchment_Roll", w * 0.48, d * 0.85, Vector3(0.0, h * 0.5, 0.0), primary, Vector3(PI * 0.5, 0.0, 0.0), 12))
+		root.add_child(_mesh_cylinder("Roller_Rod", w * 0.16, d, Vector3(0.0, h * 0.5, 0.0), trim, Vector3(PI * 0.5, 0.0, 0.0), 8))
+		root.add_child(_mesh_cylinder("Crimson_Ribbon", w * 0.51, 0.06, Vector3(0.0, h * 0.5, 0.0), secondary, Vector3(PI * 0.5, 0.0, 0.0), 12))
+		root.add_child(_mesh_sphere("Wax_Seal", Vector3(w * 0.24, h * 0.12, w * 0.24), Vector3(0.0, h * 0.94, 0.0), secondary))
+	elif aid == "itm_17":
+		root.add_child(_mesh_cylinder("Lantern_Base", w * 0.46, h * 0.16, Vector3(0.0, h * 0.08, 0.0), primary, Vector3.ZERO, 8))
+		root.add_child(_mesh_cylinder("Glass_Chimney", w * 0.34, h * 0.52, Vector3(0.0, h * 0.42, 0.0), glass, Vector3.ZERO, 8))
+		root.add_child(_mesh_tapered_cylinder("Spirit_Flame", 0.004, w * 0.16, h * 0.38, Vector3(0.0, h * 0.39, 0.0), emissive, Vector3.ZERO, 6))
+		root.add_child(_mesh_tapered_cylinder("Chimney_Cap", w * 0.16, w * 0.46, h * 0.22, Vector3(0.0, h * 0.78, 0.0), trim, Vector3.ZERO, 8))
+		root.add_child(_mesh_torus("Bail_Ring", w * 0.16, 0.006, Vector3(0.0, h * 0.92, 0.0), trim, Vector3(PI * 0.5, 0.0, 0.0)))
+	elif aid == "itm_18":
+		for s in [-1.0, 1.0]:
+			root.add_child(_mesh_cylinder("Eyecup_%s" % s, w * 0.20, d * 0.30, Vector3(s * w * 0.22, h * 0.5, -d * 0.32), primary, Vector3(PI * 0.5, 0.0, 0.0), 12))
+			root.add_child(_mesh_cylinder("Lens_%s" % s, w * 0.15, 0.012, Vector3(s * w * 0.22, h * 0.5, -d * 0.47), emissive, Vector3(PI * 0.5, 0.0, 0.0), 12))
+		root.add_child(_mesh_torus("Leather_Strap", w * 0.46, 0.012, Vector3(0.0, h * 0.5, 0.04), secondary))
+	elif aid in ["itm_19", "itm_24"]:
+		root.add_child(_mesh_sphere("Glowing_Heart", Vector3(w * 0.38, h * 0.42, d * 0.38), Vector3(0.0, h * 0.5, 0.0), emissive))
+		for pi in range(4):
+			var pang := float(pi) * TAU / 4.0
+			root.add_child(_mesh_box("Armor_Plate_%d" % pi, Vector3(w * 0.32, h * 0.36, d * 0.24), Vector3(cos(pang) * w * 0.30, h * 0.5, sin(pang) * d * 0.30), primary, Vector3(0.2, pang, 0.2)))
 	else:
-		root.add_child(_mesh_box("ItemBody", dimensions, Vector3.ZERO, primary))
+		# Pocket watch, compass, scale, rune charm, solar amulet
+		root.add_child(_mesh_cylinder("Relic_Body", minf(w, d) * 0.46, h * 0.65, Vector3(0.0, h * 0.48, 0.0), primary, Vector3(PI * 0.5 if d < h else 0.0, 0.0, 0.0), 12))
+		root.add_child(_mesh_torus("Relic_Ring", minf(w, h) * 0.42, 0.008, Vector3(0.0, h * 0.52, 0.0), trim, Vector3(PI * 0.5, 0.0, 0.0)))
+		root.add_child(_mesh_sphere("Relic_Core", Vector3(w * 0.16, h * 0.18, d * 0.35), Vector3(0.0, h * 0.52, 0.0), emissive))
 
 static func _build_station(root: Node3D, spec: Dictionary) -> void:
 	var dimensions := Asset3DSpecRegistry.get_dimensions(spec)
-	var primary := build_material(spec)
-	var accent_spec := spec.duplicate()
-	accent_spec["primary_hex"] = spec.get("accent_hex", spec.get("primary_hex", "#FFFFFF"))
-	var accent := build_material(accent_spec)
-	root.add_child(_mesh_box("Base", Vector3(dimensions.x, dimensions.y * 0.24, dimensions.z), Vector3(0.0, dimensions.y * 0.12, 0.0), primary))
-	root.add_child(_mesh_box("Structure", dimensions * Vector3(0.72, 0.72, 0.72), Vector3(0.0, dimensions.y * 0.55, 0.0), accent))
+	var w := dimensions.x
+	var h := dimensions.y
+	var d := dimensions.z
+	var zones := _build_material_zones(spec)
+	var primary: Material = zones["primary"] as Material
+	var secondary: Material = zones["secondary"] as Material
+	var trim: Material = zones["trim"] as Material
+	var glass: Material = zones["glass"] as Material
+	var emissive: Material = zones["emissive"] as Material
+	var aid := String(spec.get("id", ""))
+
+	match aid:
+		"prop_01":
+			root.add_child(_mesh_box("Plinth_Base", Vector3(w, h * 0.24, d), Vector3(0.0, h * 0.12, 0.0), primary))
+			root.add_child(_mesh_box("Hearth_Body", Vector3(w * 0.56, h * 0.48, d * 0.58), Vector3(-w * 0.18, h * 0.46, d * 0.12), primary))
+			root.add_child(_mesh_tapered_cylinder("Chimney", w * 0.14, w * 0.20, h * 0.32, Vector3(-w * 0.18, h * 0.84, d * 0.16), primary, Vector3.ZERO, 8))
+			root.add_child(_mesh_sphere("Molten_Coals", Vector3(w * 0.18, h * 0.12, d * 0.16), Vector3(-w * 0.18, h * 0.38, -d * 0.06), emissive))
+			root.add_child(_mesh_cylinder("Anvil_Stump", w * 0.14, h * 0.24, Vector3(w * 0.28, h * 0.32, -d * 0.22), secondary, Vector3.ZERO, 10))
+			root.add_child(_mesh_box("Anvil_Body", Vector3(w * 0.32, h * 0.16, d * 0.18), Vector3(w * 0.28, h * 0.52, -d * 0.22), trim))
+		"prop_02":
+			for li in range(3):
+				var lang := float(li) * TAU / 3.0
+				root.add_child(_mesh_cylinder("Tripod_Leg_%d" % li, 0.04, h * 0.96, Vector3(cos(lang) * w * 0.32, h * 0.48, sin(lang) * d * 0.32), secondary, Vector3(sin(lang) * 0.28, 0.0, -cos(lang) * 0.28), 8))
+			root.add_child(_mesh_sphere("Cauldron_Pot", Vector3(w * 0.44, h * 0.30, d * 0.44), Vector3(0.0, h * 0.44, 0.0), primary))
+			root.add_child(_mesh_torus("Rune_Band", w * 0.43, 0.025, Vector3(0.0, h * 0.46, 0.0), trim))
+			root.add_child(_mesh_cylinder("Ritual_Brew", w * 0.31, 0.08, Vector3(0.0, h * 0.64, 0.0), emissive, Vector3.ZERO, 14))
+		"prop_03":
+			root.add_child(_mesh_box("Counter_Base", Vector3(w * 0.92, h * 0.40, d * 0.64), Vector3(0.0, h * 0.20, d * 0.08), primary))
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					root.add_child(_mesh_cylinder("Post_%s_%s" % [sx, sz], 0.065, h * 0.84, Vector3(sx * w * 0.44, h * 0.42, sz * d * 0.38), primary, Vector3.ZERO, 8))
+			root.add_child(_mesh_box("Awning", Vector3(w, h * 0.14, d), Vector3(0.0, h * 0.88, 0.0), secondary, Vector3(0.20, 0.0, 0.0)))
+			root.add_child(_mesh_sphere("Shop_Lantern", Vector3(0.12, 0.18, 0.12), Vector3(-w * 0.34, h * 0.68, -d * 0.36), emissive))
+		"prop_04":
+			root.add_child(_mesh_cylinder("Step_Base", w * 0.50, h * 0.14, Vector3(0.0, h * 0.07, 0.0), secondary, Vector3.ZERO, 8))
+			root.add_child(_mesh_tapered_cylinder("Obelisk_Pillar", w * 0.16, w * 0.24, h * 0.52, Vector3(0.0, h * 0.40, 0.0), primary, Vector3.ZERO, 8))
+			root.add_child(_mesh_torus("Sigil_Ring", w * 0.25, 0.035, Vector3(0.0, h * 0.42, 0.0), emissive))
+			root.add_child(_mesh_tapered_cylinder("Amethyst_Crystal", 0.01, w * 0.14, h * 0.30, Vector3(0.0, h * 0.85, 0.0), emissive, Vector3.ZERO, 6))
+		"prop_05":
+			root.add_child(_mesh_tapered_cylinder("Tower_Foundation", w * 0.42, w * 0.50, h * 0.18, Vector3(0.0, h * 0.09, 0.0), secondary, Vector3.ZERO, 8))
+			root.add_child(_mesh_tapered_cylinder("Tower_Shaft", w * 0.22, w * 0.34, h * 0.58, Vector3(0.0, h * 0.47, 0.0), primary, Vector3.ZERO, 12))
+			root.add_child(_mesh_torus("Gear_Collar", w * 0.44, 0.18, Vector3(0.0, h * 0.42, 0.0), trim))
+			root.add_child(_mesh_cylinder("Arcane_Condenser", w * 0.25, h * 0.14, Vector3(0.0, h * 0.71, 0.0), emissive, Vector3.ZERO, 14))
+			root.add_child(_mesh_tapered_cylinder("Spire", 0.04, w * 0.22, h * 0.22, Vector3(0.0, h * 0.89, 0.0), trim, Vector3.ZERO, 8))
+		"prop_06":
+			var rw := 0.36
+			for sx in [-1.0, 1.0]:
+				for wz in [-d * 0.32, d * 0.32]:
+					root.add_child(_mesh_torus("Wheel_%s_%s" % [sx, wz], rw * 0.84, rw * 0.18, Vector3(sx * (w * 0.5 - 0.11), rw, wz), primary, Vector3(0.0, 0.0, PI * 0.5)))
+					root.add_child(_mesh_cylinder("Hub_%s_%s" % [sx, wz], 0.09, 0.16, Vector3(sx * (w * 0.5 - 0.11), rw, wz), trim, Vector3(0.0, 0.0, PI * 0.5), 8))
+			root.add_child(_mesh_box("Chassis", Vector3(w * 0.80, 0.24, d * 0.96), Vector3(0.0, rw + 0.08, 0.0), primary))
+			root.add_child(_mesh_cylinder("Steam_Boiler", 0.42, d * 0.40, Vector3(0.0, rw + 0.38, -d * 0.24), trim, Vector3(PI * 0.5, 0.0, 0.0), 12))
+			root.add_child(_mesh_box("Coach_Body", Vector3(w * 0.78, 0.56, d * 0.40), Vector3(0.0, rw + 0.46, d * 0.16), secondary))
+			root.add_child(_mesh_box("Windshield", Vector3(w * 0.68, 0.46, 0.04), Vector3(0.0, rw + 0.88, -d * 0.02), glass))
+			for sx in [-1.0, 1.0]:
+				root.add_child(_mesh_sphere("Headlamp_%s" % sx, Vector3(0.10, 0.10, 0.05), Vector3(sx * 0.46, rw + 0.36, -d * 0.49), emissive))
+		"prop_07":
+			root.add_child(_mesh_box("Hull", Vector3(w * 0.88, h * 0.24, d * 0.88), Vector3(0.0, h * 0.14, 0.0), primary))
+			root.add_child(_mesh_box("Quarterdeck", Vector3(w * 0.68, h * 0.14, d * 0.26), Vector3(0.0, h * 0.32, d * 0.34), primary))
+			root.add_child(_mesh_cylinder("Bowsprit", 0.14, d * 0.24, Vector3(0.0, h * 0.30, -d * 0.42), secondary, Vector3(PI * 0.40, 0.0, 0.0), 8))
+			root.add_child(_mesh_cylinder("Mast_Main", 0.20, h * 0.80, Vector3(0.0, h * 0.60, d * 0.04), primary, Vector3.ZERO, 10))
+			root.add_child(_mesh_box("Sail_Main", Vector3(w * 0.90, h * 0.44, 0.22), Vector3(0.0, h * 0.56, -d * 0.02), secondary))
+			root.add_child(_mesh_cylinder("Mast_Fore", 0.16, h * 0.64, Vector3(0.0, h * 0.52, -d * 0.22), primary, Vector3.ZERO, 10))
+			root.add_child(_mesh_box("Sail_Fore", Vector3(w * 0.72, h * 0.34, 0.20), Vector3(0.0, h * 0.46, -d * 0.26), secondary))
+			for sx in [-1.0, 1.0]:
+				root.add_child(_mesh_sphere("Stern_Lantern_%s" % sx, Vector3(0.20, 0.28, 0.20), Vector3(sx * w * 0.22, h * 0.42, d * 0.46), emissive))
+		_:
+			# prop_08 Astral Waygate Portal Anchor
+			root.add_child(_mesh_box("Dais_Base", Vector3(w, h * 0.14, d), Vector3(0.0, h * 0.07, 0.0), secondary))
+			var arch_r := minf(w * 0.42, h * 0.42)
+			var arch_y := h * 0.15 + arch_r
+			root.add_child(_mesh_torus("Portal_Arch", arch_r, 0.32, Vector3(0.0, arch_y, 0.0), primary, Vector3(PI * 0.5, 0.0, 0.0)))
+			root.add_child(_mesh_torus("Gold_Rune_Ring", arch_r * 0.86, 0.08, Vector3(0.0, arch_y, 0.0), trim, Vector3(PI * 0.5, 0.0, 0.0)))
+			root.add_child(_mesh_cylinder("Vortex_Core", arch_r * 0.78, 0.10, Vector3(0.0, arch_y, 0.0), emissive, Vector3(PI * 0.5, 0.0, 0.0), 18))
+
+	_add_named_socket(root, "VFX_Origin", Vector3(0.0, h * 0.55, 0.0), spec)
 
 static func _build_generic(root: Node3D, spec: Dictionary) -> void:
 	root.add_child(_mesh_box("Body", Asset3DSpecRegistry.get_dimensions(spec), Vector3.ZERO, build_material(spec)))
 
 static func _add_socket(root: Node3D, spec: Dictionary) -> void:
 	var socket_name := String(spec.get("socket_marker", spec.get("vfx_socket_name", "VFX_Origin")))
+	if root.get_node_or_null(socket_name) != null:
+		return
 	var socket := Node3D.new()
 	socket.name = socket_name
 	var dimensions := Asset3DSpecRegistry.get_dimensions(spec)
@@ -433,6 +904,8 @@ static func _add_socket(root: Node3D, spec: Dictionary) -> void:
 	root.add_child(socket)
 
 static func _add_named_socket(root: Node3D, socket_name: String, position: Vector3, spec: Dictionary) -> void:
+	if root.get_node_or_null(socket_name) != null:
+		return
 	var socket := Node3D.new()
 	socket.name = socket_name
 	socket.position = position
@@ -459,6 +932,20 @@ static func _mesh_tapered_cylinder(mesh_name: String, top_radius: float, bottom_
 	mesh.bottom_radius = bottom_radius
 	mesh.height = height
 	mesh.radial_segments = vertices
+	var instance := MeshInstance3D.new()
+	instance.name = mesh_name
+	instance.mesh = mesh
+	instance.position = position
+	instance.rotation = rotation
+	instance.material_override = material
+	return instance
+
+static func _mesh_torus(mesh_name: String, major_radius: float, minor_radius: float, position: Vector3, material: Material, rotation: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = maxf(0.002, major_radius - minor_radius)
+	mesh.outer_radius = maxf(mesh.inner_radius + 0.002, major_radius + minor_radius)
+	mesh.rings = 16
+	mesh.ring_segments = 8
 	var instance := MeshInstance3D.new()
 	instance.name = mesh_name
 	instance.mesh = mesh
