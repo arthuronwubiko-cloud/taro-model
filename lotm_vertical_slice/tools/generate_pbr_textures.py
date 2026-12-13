@@ -350,6 +350,141 @@ def _synthesize_pattern(
         wear = np.clip((1.0 - band) * 0.55 + (1.0 - weave) * 0.25, 0.0, 1.0)
         return height, detail, wear
 
+    if pattern == "terrain_grass":
+        patch = _smoothstep(periodic_fbm(size, base_res=7, octaves=4, seed=seed + 13))
+        blades_v = periodic_anisotropic_streaks(size, u_res=64, v_res=8, octaves=4, seed=seed + 29)
+        blades_h = periodic_anisotropic_streaks(size, u_res=8, v_res=64, octaves=4, seed=seed + 43)
+        blades = blades_v * (1.0 - patch) + blades_h * patch
+        blade_tips = np.power(blades, 1.45)
+        f1, edge, cell_h = periodic_voronoi(size, grid_cells=16, jitter=0.88, seed=seed + 61)
+        clover_patch = _smoothstep(np.clip((cell_h - 0.58) * 3.2, 0.0, 1.0))
+        leaf_dome = (
+            _smoothstep(np.clip(1.0 - f1 * 2.35, 0.0, 1.0))
+            * _smoothstep(np.clip(edge * 6.0, 0.0, 1.0))
+            * clover_patch
+        )
+        soil = np.clip(1.0 - patch * 1.15, 0.0, 1.0) * 0.42
+        height = np.clip(0.46 * blade_tips + 0.24 * base_noise + 0.16 * leaf_dome + 0.14 * fine_noise - 0.16 * soil, 0.0, 1.0)
+        detail = np.clip(0.55 * blade_tips + 0.22 * leaf_dome + 0.23 * fine_noise, 0.0, 1.0)
+        wear = np.clip(soil * 1.15 + (1.0 - blades) * 0.25, 0.0, 1.0)
+        return height, detail, wear
+
+    if pattern == "terrain_stone":
+        _f1, edge, cell_h = periodic_voronoi(size, grid_cells=int(params.get("cells", 7)), jitter=0.92, seed=seed + 37)
+        _f1_sub, edge_sub, _cell_sub = periodic_voronoi(size, grid_cells=16, jitter=0.90, seed=seed + 59)
+        smooth_slab = 0.5 + (cell_h - 0.5) * _smoothstep(np.clip(edge * 6.0, 0.0, 1.0))
+        cracks = _smoothstep(np.clip(1.0 - edge * 4.5, 0.0, 1.0))
+        hairline = _smoothstep(np.clip(1.0 - edge_sub * 6.5, 0.0, 1.0)) * 0.45
+        strata = periodic_anisotropic_streaks(size, u_res=6, v_res=28, octaves=4, seed=seed + 73)
+        height = np.clip(0.38 * smooth_slab + 0.30 * base_noise + 0.18 * fine_noise + 0.14 * strata - 0.34 * cracks - 0.14 * hairline, 0.0, 1.0)
+        detail = np.clip(0.45 * smooth_slab + 0.30 * strata + 0.25 * fine_noise, 0.0, 1.0)
+        wear = np.clip(cracks * 0.85 + hairline * 0.45, 0.0, 1.0)
+        return height, detail, wear
+
+    if pattern == "terrain_sand":
+        u = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)[None, :]
+        v = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)[:, None]
+        warp = periodic_fbm(size, base_res=4, octaves=4, seed=seed + 19)
+        # Integer (ru, rv) ripple frequencies guarantee seamless periodic wrap on [0, 1).
+        phase = (u * 14.0 + v * 5.0 + warp * 1.15) * 2.0 * np.pi
+        ripples = 0.5 + 0.5 * np.sin(phase + 0.38 * np.sin(phase))
+        cross_phase = (u * 6.0 - v * 9.0 + warp * 0.80) * 2.0 * np.pi
+        cross = 0.5 + 0.5 * np.sin(cross_phase)
+        grains = periodic_value_noise(size, 128, seed=seed + 89)
+        height = np.clip(0.50 * ripples + 0.16 * cross + 0.22 * base_noise + 0.12 * grains, 0.0, 1.0)
+        detail = np.clip(0.55 * ripples + 0.25 * base_noise + 0.20 * grains, 0.0, 1.0)
+        wear = np.clip((1.0 - ripples) * 0.70 + (1.0 - base_noise) * 0.30, 0.0, 1.0)
+        return height, detail, wear
+
+    if pattern == "terrain_snow":
+        u = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)[None, :]
+        v = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)[:, None]
+        warp = periodic_fbm(size, base_res=3, octaves=4, seed=seed + 23)
+        phase = (u * 6.0 + v * 2.0 + warp * 1.40) * 2.0 * np.pi
+        drifts = 0.5 + 0.5 * np.sin(phase + 0.25 * np.sin(phase))
+        powder = periodic_anisotropic_streaks(size, u_res=4, v_res=24, octaves=3, seed=seed + 47)
+        sparkle_raw = periodic_value_noise(size, 160, seed=seed + 67)
+        glints = _smoothstep(np.clip((sparkle_raw - 0.62) * 3.2, 0.0, 1.0))
+        height = np.clip(0.44 * drifts + 0.32 * base_noise + 0.16 * powder + 0.08 * fine_noise, 0.0, 1.0)
+        detail = np.clip(0.45 * drifts + 0.25 * base_noise + 0.20 * glints + 0.10 * powder, 0.0, 1.0)
+        wear = np.clip((1.0 - drifts) * 0.55 + (1.0 - base_noise) * 0.30, 0.0, 1.0)
+        return height, detail, wear
+
+    if pattern == "terrain_ash":
+        _f1, edge, cell_h = periodic_voronoi(size, grid_cells=9, jitter=0.92, seed=seed + 41)
+        smooth_crust = 0.5 + (cell_h - 0.5) * _smoothstep(np.clip(edge * 6.0, 0.0, 1.0))
+        fissures = _smoothstep(np.clip(1.0 - edge * 4.2, 0.0, 1.0))
+        ash_drifts = periodic_anisotropic_streaks(size, u_res=6, v_res=28, octaves=4, seed=seed + 79)
+        pumice_pits = np.power(fine_noise, 2.2)
+        cinder_grit = periodic_value_noise(size, 128, seed=seed + 97)
+        drift_mask = _smoothstep(base_noise)
+        height = np.clip(
+            0.36 * smooth_crust + 0.26 * ash_drifts + 0.22 * (1.0 - pumice_pits) + 0.16 * cinder_grit
+            - 0.30 * fissures * (1.0 - 0.45 * drift_mask),
+            0.0,
+            1.0,
+        )
+        detail = np.clip(0.38 * smooth_crust + 0.32 * ash_drifts + 0.30 * cinder_grit, 0.0, 1.0)
+        wear = np.clip(fissures * 0.75 + pumice_pits * 0.35, 0.0, 1.0)
+        return height, detail, wear
+
+    if pattern == "terrain_cobble":
+        rows = int(params.get("rows", 12))
+        cols = int(params.get("cols", 8))
+        assert rows >= 2 and rows % 2 == 0, f"terrain_cobble requires even integer rows >= 2, got {rows}"
+        assert cols >= 2, f"terrain_cobble requires integer cols >= 2, got {cols}"
+        u = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)[None, :]
+        v = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)[:, None]
+        warp_u = (periodic_fbm(size, base_res=10, octaves=3, seed=seed + 11) - 0.5) * 0.16
+        warp_v = (periodic_fbm(size, base_res=10, octaves=3, seed=seed + 23) - 0.5) * 0.14
+        vv = np.mod(v * float(rows) + warp_v, float(rows))
+        row_idx = np.floor(vv).astype(np.int32) % rows
+        row_frac = vv - np.floor(vv)
+        stagger = np.where((row_idx % 2) == 1, 0.5, 0.0)
+        uu = np.mod(u * float(cols) + stagger + warp_u, float(cols))
+        col_idx = np.floor(uu).astype(np.int32) % cols
+        col_frac = uu - np.floor(uu)
+
+        rng = np.random.default_rng(seed + 51)
+        stone_grid = rng.random((rows, cols), dtype=np.float32)
+        stone_h = stone_grid[row_idx, col_idx]
+        edge_dist = np.minimum(
+            np.minimum(col_frac, 1.0 - col_frac) * 1.35,
+            np.minimum(row_frac, 1.0 - row_frac),
+        )
+        stone_mask = _smoothstep(np.clip((edge_dist - 0.08) / 0.14, 0.0, 1.0))
+        crown = stone_mask * (0.65 + 0.35 * _smoothstep(np.clip(edge_dist * 2.4, 0.0, 1.0)))
+        smooth_stone = 0.5 + (stone_h - 0.5) * stone_mask
+        mortar = 1.0 - stone_mask
+        height = np.clip(0.56 * crown + 0.16 * smooth_stone + 0.16 * fine_noise + 0.12 * base_noise - 0.32 * mortar, 0.0, 1.0)
+        detail = np.clip(0.45 * crown + 0.30 * smooth_stone + 0.25 * fine_noise, 0.0, 1.0)
+        wear = np.clip(mortar * 0.90 + (1.0 - base_noise) * 0.15, 0.0, 1.0)
+        return height, detail, wear
+
+    if pattern == "terrain_swamp":
+        mud_warp = periodic_fbm(size, base_res=5, octaves=4, seed=seed + 17)
+        ripple_field = periodic_fbm(size, base_res=8, octaves=4, seed=seed + 31)
+        ripples = 0.5 + 0.5 * np.sin((mud_warp * 5.0 + ripple_field * 2.0) * 2.0 * np.pi)
+        puddles = _smoothstep(np.clip((0.48 - base_noise) * 3.0, 0.0, 1.0))
+        peat = periodic_anisotropic_streaks(size, u_res=10, v_res=32, octaves=3, seed=seed + 61)
+        height = np.clip((1.0 - 0.65 * puddles) * (0.45 * base_noise + 0.30 * ripples + 0.25 * peat) + 0.15 * fine_noise * (1.0 - puddles), 0.0, 1.0)
+        detail = np.clip(0.45 * ripples + 0.30 * puddles + 0.25 * peat, 0.0, 1.0)
+        wear = np.clip((1.0 - puddles) * 0.70 + (1.0 - ripples) * 0.30, 0.0, 1.0)
+        return height, detail, wear
+
+    if pattern == "terrain_crystal":
+        f1, edge, cell_h = periodic_voronoi(size, grid_cells=9, jitter=0.92, seed=seed + 101)
+        _f1_s, edge_s, cell_s = periodic_voronoi(size, grid_cells=20, jitter=0.90, seed=seed + 113)
+        smooth_facet = 0.5 + (cell_h - 0.5) * _smoothstep(np.clip(edge * 7.5, 0.0, 1.0))
+        shard_facet = 0.5 + (cell_s - 0.5) * _smoothstep(np.clip(edge_s * 7.5, 0.0, 1.0))
+        prism = _smoothstep(1.0 - np.clip(f1, 0.0, 1.0))
+        ridges = _smoothstep(np.clip(1.0 - edge * 4.8, 0.0, 1.0))
+        veins = np.power(1.0 - np.abs(2.0 * periodic_fbm(size, base_res=7, octaves=4, seed=seed + 127) - 1.0), 5.0)
+        height = np.clip(0.45 * smooth_facet + 0.25 * prism + 0.18 * shard_facet + 0.12 * veins - 0.18 * ridges, 0.0, 1.0)
+        detail = np.clip(0.55 * smooth_facet + 0.25 * prism + 0.20 * veins, 0.0, 1.0)
+        wear = np.clip(ridges * 0.70 + (1.0 - prism) * 0.25, 0.0, 1.0)
+        return height, detail, wear
+
     # "generic" fallback
     height = np.clip(0.60 * base_noise + 0.40 * fine_noise, 0.0, 1.0)
     return height, base_noise, fine_noise * 0.3
@@ -631,6 +766,95 @@ MATERIAL_PROFILES: dict[str, dict[str, Any]] = {
         "ao_strength": 0.32,
         "normal_strength": 2.0,
         "seed": 2007,
+    },
+    # --- 8 Biome Ground Terrain Profiles ---
+    "terrain_grass": {
+        "pattern": "terrain_grass",
+        "base_rgb": (0.83, 0.87, 0.79),
+        "highlight_rgb": (0.95, 0.98, 0.90),
+        "crevice_rgb": (0.62, 0.64, 0.56),
+        "roughness_range": (0.68, 0.92),
+        "metallic_range": (0.00, 0.02),
+        "ao_strength": 0.42,
+        "normal_strength": 2.4,
+        "seed": 3001,
+    },
+    "terrain_stone": {
+        "pattern": "terrain_stone",
+        "base_rgb": (0.82, 0.82, 0.83),
+        "highlight_rgb": (0.94, 0.94, 0.95),
+        "crevice_rgb": (0.59, 0.59, 0.62),
+        "roughness_range": (0.70, 0.92),
+        "metallic_range": (0.00, 0.04),
+        "ao_strength": 0.48,
+        "normal_strength": 2.6,
+        "seed": 3002,
+    },
+    "terrain_sand": {
+        "pattern": "terrain_sand",
+        "base_rgb": (0.88, 0.85, 0.79),
+        "highlight_rgb": (0.98, 0.96, 0.90),
+        "crevice_rgb": (0.72, 0.67, 0.59),
+        "roughness_range": (0.74, 0.94),
+        "metallic_range": (0.00, 0.02),
+        "ao_strength": 0.28,
+        "normal_strength": 1.9,
+        "seed": 3003,
+    },
+    "terrain_snow": {
+        "pattern": "terrain_snow",
+        "base_rgb": (0.91, 0.93, 0.97),
+        "highlight_rgb": (0.98, 0.99, 1.00),
+        "crevice_rgb": (0.78, 0.83, 0.90),
+        "roughness_range": (0.40, 0.68),
+        "metallic_range": (0.00, 0.04),
+        "ao_strength": 0.22,
+        "normal_strength": 1.5,
+        "seed": 3004,
+    },
+    "terrain_ash": {
+        "pattern": "terrain_ash",
+        "base_rgb": (0.81, 0.81, 0.84),
+        "highlight_rgb": (0.94, 0.93, 0.92),
+        "crevice_rgb": (0.64, 0.63, 0.67),
+        "roughness_range": (0.68, 0.92),
+        "metallic_range": (0.02, 0.10),
+        "ao_strength": 0.45,
+        "normal_strength": 2.4,
+        "seed": 3005,
+    },
+    "terrain_cobble": {
+        "pattern": "terrain_cobble",
+        "base_rgb": (0.82, 0.83, 0.84),
+        "highlight_rgb": (0.94, 0.95, 0.95),
+        "crevice_rgb": (0.57, 0.58, 0.60),
+        "roughness_range": (0.58, 0.88),
+        "metallic_range": (0.00, 0.05),
+        "ao_strength": 0.50,
+        "normal_strength": 2.7,
+        "seed": 3006,
+    },
+    "terrain_swamp": {
+        "pattern": "terrain_swamp",
+        "base_rgb": (0.80, 0.85, 0.81),
+        "highlight_rgb": (0.93, 0.96, 0.93),
+        "crevice_rgb": (0.58, 0.63, 0.59),
+        "roughness_range": (0.38, 0.78),
+        "metallic_range": (0.00, 0.04),
+        "ao_strength": 0.38,
+        "normal_strength": 2.0,
+        "seed": 3007,
+    },
+    "terrain_crystal": {
+        "pattern": "terrain_crystal",
+        "base_rgb": (0.86, 0.87, 0.94),
+        "highlight_rgb": (0.97, 0.98, 1.00),
+        "crevice_rgb": (0.67, 0.69, 0.80),
+        "roughness_range": (0.18, 0.44),
+        "metallic_range": (0.10, 0.24),
+        "ao_strength": 0.26,
+        "normal_strength": 2.4,
+        "seed": 3008,
     },
 }
 

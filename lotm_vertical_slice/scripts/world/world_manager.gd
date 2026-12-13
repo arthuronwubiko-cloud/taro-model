@@ -18,6 +18,186 @@ const MAX_WARM_MESH_CACHE_STD := 64
 const SLASH_ARC_SHADER := preload("res://assets/shaders/vfx_slash_arc.gdshader")
 const MAX_SHADER_VFX_NODES := 16
 const MAX_SHADER_VFX_NODES_8GB := 8
+const TERRAIN_TEXTURE_ROOT := "res://assets/textures"
+const TERRAIN_ALBEDO_FLOOR := Color(0.0706, 0.0784, 0.1020, 1.0) # #12141A
+const BIOME_TERRAIN_PROFILES := {
+	"Sunscorch Desert": {
+		"profile": "terrain_sand",
+		"albedo": Color(0.76, 0.56, 0.34),
+		"ramp": [Color(0.76, 0.70, 0.62), Color(0.92, 0.88, 0.80), Color(1.00, 0.97, 0.90)],
+		"noise_kind": "simplex",
+		"fractal_kind": "fbm",
+		"freq": 0.026,
+		"octaves": 3,
+		"macro_bump": 1.8,
+		"normal_scale": 0.38,
+		"roughness": 0.80,
+		"metallic": 0.0,
+		"specular": 0.44,
+		"orm_r": 0.841,
+		"orm_m": 0.017
+	},
+	"Frostpeak Tundra": {
+		"profile": "terrain_snow",
+		"albedo": Color(0.84, 0.90, 0.96),
+		"ramp": [Color(0.78, 0.84, 0.94), Color(0.92, 0.95, 0.99), Color(1.00, 1.00, 1.00)],
+		"noise_kind": "simplex",
+		"fractal_kind": "fbm",
+		"freq": 0.028,
+		"octaves": 4,
+		"macro_bump": 1.7,
+		"normal_scale": 0.36,
+		"roughness": 0.52,
+		"metallic": 0.02,
+		"specular": 0.56,
+		"orm_r": 0.543,
+		"orm_m": 0.034
+	},
+	"Obsidian Ashlands": {
+		"profile": "terrain_ash",
+		"albedo": Color(0.18, 0.16, 0.20),
+		"ramp": [Color(0.72, 0.70, 0.76), Color(0.86, 0.83, 0.88), Color(1.00, 0.89, 0.83)],
+		"noise_kind": "simplex",
+		"fractal_kind": "ridged",
+		"freq": 0.045,
+		"octaves": 4,
+		"macro_bump": 2.6,
+		"normal_scale": 0.50,
+		"roughness": 0.75,
+		"metallic": 0.06,
+		"specular": 0.50,
+		"orm_r": 0.782,
+		"orm_m": 0.092
+	},
+	"Azure Coast & Sea": {
+		"profile": "terrain_sand",
+		"albedo": Color(0.68, 0.62, 0.44),
+		"ramp": [Color(0.74, 0.74, 0.70), Color(0.90, 0.89, 0.84), Color(1.00, 0.98, 0.92)],
+		"noise_kind": "simplex",
+		"fractal_kind": "fbm",
+		"freq": 0.030,
+		"octaves": 3,
+		"macro_bump": 1.8,
+		"normal_scale": 0.38,
+		"roughness": 0.74,
+		"metallic": 0.0,
+		"specular": 0.52,
+		"orm_r": 0.841,
+		"orm_m": 0.017
+	},
+	"Ironspire Metropolis": {
+		"profile": "terrain_cobble",
+		"albedo": Color(0.32, 0.34, 0.33),
+		"ramp": [Color(0.74, 0.74, 0.76), Color(0.88, 0.88, 0.86), Color(0.98, 0.95, 0.88)],
+		"noise_kind": "perlin",
+		"fractal_kind": "fbm",
+		"freq": 0.048,
+		"octaves": 4,
+		"macro_bump": 2.4,
+		"normal_scale": 0.48,
+		"roughness": 0.70,
+		"metallic": 0.03,
+		"specular": 0.52,
+		"orm_r": 0.730,
+		"orm_m": 0.041
+	},
+	"Verdant Heartlands": {
+		"profile": "terrain_grass",
+		"albedo": Color(0.32, 0.52, 0.24),
+		"ramp": [Color(0.76, 0.80, 0.68), Color(0.90, 0.94, 0.82), Color(1.00, 0.98, 0.86)],
+		"noise_kind": "simplex",
+		"fractal_kind": "fbm",
+		"freq": 0.032,
+		"octaves": 4,
+		"macro_bump": 2.0,
+		"normal_scale": 0.42,
+		"roughness": 0.76,
+		"metallic": 0.0,
+		"specular": 0.46,
+		"orm_r": 0.814,
+		"orm_m": 0.017
+	},
+	"Mirrorlake Marshes": {
+		"profile": "terrain_swamp",
+		"albedo": Color(0.24, 0.40, 0.35),
+		"ramp": [Color(0.70, 0.76, 0.72), Color(0.86, 0.92, 0.88), Color(0.98, 0.99, 0.94)],
+		"noise_kind": "simplex",
+		"fractal_kind": "fbm",
+		"freq": 0.038,
+		"octaves": 4,
+		"macro_bump": 2.0,
+		"normal_scale": 0.40,
+		"roughness": 0.58,
+		"metallic": 0.02,
+		"specular": 0.58,
+		"orm_r": 0.642,
+		"orm_m": 0.030
+	},
+	"Crimson Canyons": {
+		"profile": "terrain_stone",
+		"albedo": Color(0.62, 0.30, 0.20),
+		"ramp": [Color(0.72, 0.65, 0.62), Color(0.88, 0.82, 0.78), Color(1.00, 0.93, 0.86)],
+		"noise_kind": "simplex",
+		"fractal_kind": "ridged",
+		"freq": 0.044,
+		"octaves": 4,
+		"macro_bump": 2.8,
+		"normal_scale": 0.52,
+		"roughness": 0.76,
+		"metallic": 0.02,
+		"specular": 0.48,
+		"orm_r": 0.794,
+		"orm_m": 0.036
+	},
+	"Skyreach Peaks": {
+		"profile": "terrain_stone",
+		"albedo": Color(0.58, 0.60, 0.66),
+		"ramp": [Color(0.72, 0.74, 0.78), Color(0.88, 0.90, 0.92), Color(0.99, 1.00, 1.00)],
+		"noise_kind": "simplex",
+		"fractal_kind": "ridged",
+		"freq": 0.042,
+		"octaves": 5,
+		"macro_bump": 2.8,
+		"normal_scale": 0.52,
+		"roughness": 0.74,
+		"metallic": 0.03,
+		"specular": 0.50,
+		"orm_r": 0.794,
+		"orm_m": 0.036
+	},
+	"Starfall Plateau": {
+		"profile": "terrain_crystal",
+		"albedo": Color(0.36, 0.30, 0.54),
+		"ramp": [Color(0.72, 0.70, 0.84), Color(0.88, 0.86, 0.96), Color(0.99, 0.96, 1.00)],
+		"noise_kind": "cellular",
+		"fractal_kind": "fbm",
+		"freq": 0.052,
+		"octaves": 3,
+		"macro_bump": 2.5,
+		"normal_scale": 0.48,
+		"roughness": 0.28,
+		"metallic": 0.18,
+		"specular": 0.66,
+		"orm_r": 0.290,
+		"orm_m": 0.227
+	},
+	"Emerald Whisperwoods": {
+		"profile": "terrain_grass",
+		"albedo": Color(0.22, 0.39, 0.22),
+		"ramp": [Color(0.72, 0.78, 0.68), Color(0.88, 0.92, 0.84), Color(1.00, 0.98, 0.88)],
+		"noise_kind": "simplex",
+		"fractal_kind": "fbm",
+		"freq": 0.036,
+		"octaves": 4,
+		"macro_bump": 2.2,
+		"normal_scale": 0.44,
+		"roughness": 0.77,
+		"metallic": 0.0,
+		"specular": 0.45,
+		"orm_r": 0.814,
+		"orm_m": 0.017
+	}
+}
 const TOWN_DEFS := [
 	{"id": "greenhollow", "name": "Greenhollow", "pos": Vector2(0, 520), "car": true},
 	{"id": "mirrormoor", "name": "Mirrormoor", "pos": Vector2(-640, 20), "car": false},
@@ -95,6 +275,10 @@ var _chunk_placed_nodes: Dictionary = {} # Vector2i -> Dictionary (obj_id -> Nod
 var _terrain_shared_mat: StandardMaterial3D
 var _river_water_mat: StandardMaterial3D
 var _biome_terrain_mats: Dictionary = {}
+var _biome_terrain_base_state: Dictionary = {}
+var _terrain_texture_cache: Dictionary = {}
+var _weather_wetness: float = 0.0
+var _weather_snow_cover: float = 0.0
 var _pillar_mats: Dictionary = {}
 var _ore_mats: Dictionary = {}
 var _ore_mesh: PrismMesh
@@ -1136,30 +1320,83 @@ func _ensure_shared_chunk_resources() -> void:
 	_river_water_mat.metallic = 0.18
 	_river_water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
-	var biome_cols := {
-		"Sunscorch Desert": Color(0.76, 0.56, 0.34),
-		"Frostpeak Tundra": Color(0.84, 0.90, 0.96),
-		"Obsidian Ashlands": Color(0.16, 0.14, 0.17),
-		"Azure Coast & Sea": Color(0.68, 0.62, 0.44),
-		"Ironspire Metropolis": Color(0.26, 0.31, 0.24),
-		"Verdant Heartlands": Color(0.30, 0.50, 0.22),
-		"Mirrorlake Marshes": Color(0.22, 0.38, 0.34),
-		"Crimson Canyons": Color(0.62, 0.30, 0.20),
-		"Skyreach Peaks": Color(0.58, 0.60, 0.66),
-		"Starfall Plateau": Color(0.34, 0.28, 0.50),
-		"Emerald Whisperwoods": Color(0.20, 0.36, 0.20)
-	}
+	_biome_terrain_mats.clear()
+	_biome_terrain_base_state.clear()
+	var macro_tex_size: int = 128 if (optimizer != null and optimizer.is_8gb_hdd_profile_active) else 256
 	var biome_index := 0
-	for bname in biome_cols.keys():
+	for bname_var in BIOME_TERRAIN_PROFILES.keys():
+		var bname: String = String(bname_var)
+		var cfg: Dictionary = BIOME_TERRAIN_PROFILES[bname] as Dictionary
+		var profile_name: String = String(cfg.get("profile", "terrain_stone"))
+		var base_col: Color = _clamp_terrain_albedo(cfg.get("albedo", Color(0.5, 0.5, 0.5)) as Color)
+		var base_target_rough: float = clampf(float(cfg.get("roughness", 0.80)), 0.08, 1.0)
+		var base_spec: float = clampf(float(cfg.get("specular", 0.50)), 0.0, 1.0)
+		var base_metallic: float = clampf(float(cfg.get("metallic", 0.0)), 0.0, 1.0)
+		var base_norm_scale: float = float(cfg.get("normal_scale", 0.42))
+		var orm_r: float = maxf(float(cfg.get("orm_r", 0.78)), 0.08)
+		var orm_m: float = float(cfg.get("orm_m", 0.02))
+
 		var bm := StandardMaterial3D.new()
-		bm.albedo_color = biome_cols[bname]
-		bm.albedo_texture = GameCatalog.build_noise_texture(7301 + biome_index * 97, 0.042, 4, false, 128)
+		bm.albedo_color = base_col
+		bm.albedo_texture = _build_biome_macro_noise_texture(7301 + biome_index * 97, cfg, false, macro_tex_size)
 		bm.normal_enabled = true
-		bm.normal_texture = GameCatalog.build_noise_texture(8101 + biome_index * 113, 0.055, 4, true, 128)
-		bm.normal_scale = 0.42
-		bm.roughness = 0.88
+		bm.normal_texture = _build_biome_macro_noise_texture(8101 + biome_index * 113, cfg, true, macro_tex_size)
+		bm.normal_scale = base_norm_scale
+		bm.uv1_triplanar = true
+		bm.uv1_world_triplanar = true
+		bm.uv1_triplanar_sharpness = 4.0
+		bm.uv1_scale = Vector3(0.14, 0.14, 0.14)
+		bm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		bm.metallic_specular = base_spec
+
+		var detail_albedo_tex := _load_terrain_texture("%s/%s_albedo.png" % [TERRAIN_TEXTURE_ROOT, profile_name])
+		var detail_normal_tex := _load_terrain_texture("%s/%s_normal.png" % [TERRAIN_TEXTURE_ROOT, profile_name])
+		var orm_tex := _load_terrain_texture("%s/%s_orm.png" % [TERRAIN_TEXTURE_ROOT, profile_name])
+
+		bm.detail_enabled = (detail_albedo_tex != null or detail_normal_tex != null)
+		bm.detail_blend_mode = BaseMaterial3D.DETAIL_BLEND_MODE_MUL
+		bm.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
+		if detail_albedo_tex != null:
+			bm.detail_albedo = detail_albedo_tex
+		if detail_normal_tex != null:
+			bm.detail_normal = detail_normal_tex
+
+		var eff_rough: float = base_target_rough
+		if orm_tex != null:
+			bm.ao_enabled = true
+			bm.ao_texture = orm_tex
+			bm.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+			bm.ao_light_affect = 0.28
+			bm.roughness_texture = orm_tex
+			bm.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+			eff_rough = clampf(base_target_rough / orm_r, 0.05, 1.0)
+			if base_metallic > 0.04 and orm_m > 0.05:
+				bm.metallic_texture = orm_tex
+				bm.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+				bm.metallic = clampf(base_metallic / orm_m, 0.0, 1.0)
+			else:
+				bm.metallic = base_metallic
+		else:
+			bm.metallic = base_metallic
+		bm.roughness = eff_rough
+
 		_biome_terrain_mats[bname] = bm
+		_biome_terrain_base_state[bname] = {
+			"albedo_color": base_col,
+			"target_roughness": base_target_rough,
+			"roughness": eff_rough,
+			"specular": base_spec,
+			"metallic": bm.metallic,
+			"normal_scale": base_norm_scale,
+			"detail_albedo": detail_albedo_tex,
+			"detail_normal": detail_normal_tex,
+			"orm_tex": orm_tex,
+			"orm_r": orm_r
+		}
 		biome_index += 1
+
+	if _weather_wetness > 0.001 or _weather_snow_cover > 0.001:
+		apply_weather_surface_state(_weather_wetness, _weather_snow_cover)
 
 	_unit_pillar_mesh = CylinderMesh.new()
 	_unit_pillar_mesh.top_radius = 0.22
@@ -1211,6 +1448,138 @@ func _ensure_shared_chunk_resources() -> void:
 	_portal_mesh = TorusMesh.new()
 	_portal_mesh.inner_radius = 1.05
 	_portal_mesh.outer_radius = 1.35
+
+func _clamp_terrain_albedo(col: Color) -> Color:
+	return Color(
+		maxf(col.r, TERRAIN_ALBEDO_FLOOR.r),
+		maxf(col.g, TERRAIN_ALBEDO_FLOOR.g),
+		maxf(col.b, TERRAIN_ALBEDO_FLOOR.b),
+		col.a
+	)
+
+func _load_terrain_texture(res_path: String) -> Texture2D:
+	if _terrain_texture_cache.has(res_path):
+		return _terrain_texture_cache[res_path] as Texture2D
+	var tex: Texture2D = null
+	if ResourceLoader.exists(res_path):
+		var loaded: Resource = load(res_path)
+		if loaded is Texture2D:
+			tex = loaded as Texture2D
+	if tex == null:
+		var abs_path: String = ProjectSettings.globalize_path(res_path)
+		if FileAccess.file_exists(res_path) or FileAccess.file_exists(abs_path):
+			var img: Image = Image.load_from_file(abs_path)
+			if img != null and not img.is_empty():
+				img.generate_mipmaps()
+				tex = ImageTexture.create_from_image(img)
+	if tex != null:
+		_terrain_texture_cache[res_path] = tex
+	return tex
+
+func _build_biome_macro_noise_texture(
+	seed_value: int,
+	cfg: Dictionary,
+	as_normal_map: bool,
+	texture_size: int
+) -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	match String(cfg.get("noise_kind", "simplex")):
+		"perlin":
+			noise.noise_type = FastNoiseLite.TYPE_PERLIN
+		"cellular":
+			noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+		_:
+			noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	match String(cfg.get("fractal_kind", "fbm")):
+		"ridged":
+			noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+		_:
+			noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	noise.frequency = float(cfg.get("freq", 0.04)) * (1.28 if as_normal_map else 1.0)
+	noise.fractal_octaves = int(cfg.get("octaves", 4))
+	noise.fractal_lacunarity = 2.05
+	noise.fractal_gain = 0.50
+
+	var texture := NoiseTexture2D.new()
+	texture.width = texture_size
+	texture.height = texture_size
+	texture.seamless = true
+	texture.as_normal_map = as_normal_map
+	texture.bump_strength = float(cfg.get("macro_bump", 2.0)) if as_normal_map else 1.0
+	if not as_normal_map:
+		var ramp_arr: Array = cfg.get("ramp", []) as Array
+		if ramp_arr.size() >= 3:
+			var grad := Gradient.new()
+			grad.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+			grad.colors = PackedColorArray([
+				ramp_arr[0] as Color,
+				ramp_arr[1] as Color,
+				ramp_arr[2] as Color
+			])
+			texture.color_ramp = grad
+	texture.noise = noise
+	return texture
+
+func apply_weather_surface_state(wetness: float, snow_cover: float) -> void:
+	if _biome_terrain_mats.is_empty():
+		_ensure_shared_chunk_resources()
+	var w: float = clampf(wetness, 0.0, 1.0)
+	var s: float = clampf(snow_cover, 0.0, 1.0)
+	_weather_wetness = w
+	_weather_snow_cover = s
+
+	var snow_albedo_tex: Texture2D = _load_terrain_texture("%s/terrain_snow_albedo.png" % TERRAIN_TEXTURE_ROOT)
+	var snow_normal_tex: Texture2D = _load_terrain_texture("%s/terrain_snow_normal.png" % TERRAIN_TEXTURE_ROOT)
+	var snow_orm_tex: Texture2D = _load_terrain_texture("%s/terrain_snow_orm.png" % TERRAIN_TEXTURE_ROOT)
+	var snow_tint := Color(0.86, 0.91, 0.97)
+	var snow_orm_r: float = 0.543
+
+	for bname_var in _biome_terrain_mats.keys():
+		var bname: String = String(bname_var)
+		var bm: StandardMaterial3D = _biome_terrain_mats[bname] as StandardMaterial3D
+		if bm == null or not _biome_terrain_base_state.has(bname):
+			continue
+		var base: Dictionary = _biome_terrain_base_state[bname] as Dictionary
+		var base_col: Color = base["albedo_color"] as Color
+		var base_target_rough: float = float(base["target_roughness"])
+		var base_spec: float = float(base["specular"])
+		var base_metallic: float = float(base["metallic"])
+		var base_norm_scale: float = float(base["normal_scale"])
+		var base_detail_albedo: Texture2D = base.get("detail_albedo", null) as Texture2D
+		var base_detail_normal: Texture2D = base.get("detail_normal", null) as Texture2D
+		var base_orm_tex: Texture2D = base.get("orm_tex", null) as Texture2D
+		var base_orm_r: float = float(base["orm_r"])
+
+		var wet_col: Color = _clamp_terrain_albedo(base_col.darkened(0.26 * w))
+		var eff_col: Color = _clamp_terrain_albedo(wet_col.lerp(snow_tint, s * 0.84))
+		bm.albedo_color = eff_col
+
+		var wet_spec: float = lerpf(base_spec, 0.86, w)
+		bm.metallic_specular = lerpf(wet_spec, 0.56, s * 0.75)
+		bm.metallic = lerpf(base_metallic, 0.02, s * 0.90)
+
+		var wet_norm: float = lerpf(base_norm_scale, base_norm_scale * 0.90, w)
+		bm.normal_scale = lerpf(wet_norm, 0.34, s * 0.80)
+
+		var use_snow_detail: bool = (s >= 0.50 and snow_albedo_tex != null and snow_normal_tex != null)
+		var active_orm_tex: Texture2D = snow_orm_tex if (use_snow_detail and snow_orm_tex != null) else base_orm_tex
+		var active_orm_r: float = snow_orm_r if (use_snow_detail and snow_orm_tex != null) else base_orm_r
+
+		bm.detail_albedo = snow_albedo_tex if use_snow_detail else base_detail_albedo
+		bm.detail_normal = snow_normal_tex if use_snow_detail else base_detail_normal
+		bm.detail_enabled = (bm.detail_albedo != null or bm.detail_normal != null)
+
+		var wet_target_rough: float = lerpf(base_target_rough, minf(base_target_rough, 0.22), w)
+		var eff_target_rough: float = lerpf(wet_target_rough, 0.48, s)
+		if active_orm_tex != null:
+			bm.ao_texture = active_orm_tex
+			bm.roughness_texture = active_orm_tex
+			if bm.metallic_texture != null:
+				bm.metallic_texture = active_orm_tex
+			bm.roughness = clampf(eff_target_rough / maxf(active_orm_r, 0.08), 0.05, 1.0)
+		else:
+			bm.roughness = clampf(eff_target_rough, 0.05, 1.0)
 
 func _add_ore_vein(parent: Node3D, pos: Vector3, ore_idx: int, sc: float) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
