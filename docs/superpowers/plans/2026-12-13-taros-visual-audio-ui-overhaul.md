@@ -204,9 +204,11 @@
 
 ---
 
-### Task 9: Maximum-Quality UI/UX "Deslop" Overhaul (Laws of UX, Main Menu, Male/Female Creator, Constellation Skill Tree, HUD & Companion Web Hub)
+### Task 9: Top-20 Skill Tree Teardown & Maximum-Quality UI/UX "Deslop" Overhaul (Laws of UX, Main Menu, Male/Female Creator, Constellation Skill Tree, HUD & Companion Web Hub)
 
 **Files:**
+- Create: `docs/TEARDOWN-TOP20-SKILL-TREES.md` (Mode A + Mode B teardown across Top 20 Skill Tree RPGs: Path of Exile 1/2, FFX Expert Sphere Grid, Skyrim, Cyberpunk 2077 2.0, Witcher 3, Sekiro, Borderlands 3, Diablo II/IV, Divinity: OS II, Hades Mirror of Night, Ghost of Tsushima, Horizon Forbidden West, God of War Ragnarök, Clair Obscur / Persona 5 / Metaphor, Monster Hunter Wilds/World, Salt & Sanctuary, Grim Dawn Devotion Constellations, AC Valhalla, Baldur's Gate 3 / Dragon Age, Nioh 2 — separating reusable mechanisms from copyrighted expression with Fit scores and evidence labels)
+- Modify: `lotm_vertical_slice/scripts/systems/skill_tree_system.gd` (preserve all 45 `NODES`, costs `LEAF_REFUND_GOLD=15`/`FULL_RESPEC_GOLD=50`, and existing methods; add `get_unlock_path(target_node_id)`, `get_unlock_path_cost(target_node_id)`, `unlock_path_to(target_node_id, progression)`, `get_node_tags(node_id)`, `search_nodes(query, branch_filter)`, `get_branch_mastery_progress(branch)`, and `get_build_summary()`)
 - Create: `lotm_vertical_slice/scripts/ui/taros_ui_theme.gd` (`class_name TarosUITheme`)
 - Create: `lotm_vertical_slice/scripts/ui/skill_tree_constellation.gd` (`class_name SkillTreeConstellation`)
 - Modify: `lotm_vertical_slice/scripts/ui/item_3d_viewport_card.gd`
@@ -217,8 +219,10 @@
 **Interfaces:**
 - Consumes: `HUDController` signals, input bindings (`1-4`, `Z/X/C/V/F/Q/E/J/M/N/H/K/Tab/O/Esc`), `PlayerController.set_body_type()`, `ProgressionSystem.sequence_rank`, `SkillTreeSystem` (45 nodes across 5 branches), `OnlineCrossplayAndMobileSystem`, `WeatherCrisisSystem`, and `Item3DViewportCard` `256x256` contract.
 - Produces:
-  1. `TarosUITheme`: Victorian-occult tokens (`#12141A`, `#1B1F2A`, `#C89B3C`, `#EAE0CC`, `#B8AE99`, `#9B9280` `>= 4.5:1` disabled text, `#8B2635`, `#9E66FA`), `>= 44px` interactive controls, `2px #EAE0CC` keyboard/gamepad focus ring.
-  2. `SkillTreeConstellation`: Interactive 5-branch DAG canvas (`_draw()` Bezier conduits, Locked/Available/Unlocked/Keystone distinct shapes+borders+icons, Goal-Gradient branch mastery & Seq `9→0` synergy bar, right-side Inspector with inline 2-click Full Respec confirmation, mouse + gamepad navigation).
+  1. `docs/TEARDOWN-TOP20-SKILL-TREES.md`: Top-20 Skill Tree breakdown & Taros integration design.
+  2. `SkillTreeSystem` Top-20 mechanics (`get_unlock_path`, `get_unlock_path_cost`, `unlock_path_to`, `get_node_tags`, `search_nodes`, `get_branch_mastery_progress`, `get_build_summary`).
+  3. `TarosUITheme`: Victorian-occult tokens (`#12141A`, `#1B1F2A`, `#C89B3C`, `#EAE0CC`, `#B8AE99`, `#9B9280` `>= 4.5:1` disabled text, `#8B2635`, `#9E66FA`), `>= 44px` interactive controls, `2px #EAE0CC` keyboard/gamepad focus ring.
+  4. `SkillTreeConstellation`: Interactive 5-branch DAG canvas (`_draw()` astral backdrop + illuminating branch emblem on 9/9 mastery, Bezier energy conduits with Locked / Available / **Planned Route Highlight** / Unlocked pulsing states, Search & tactical Tag filter bar, Goal-Gradient branch mastery & Seq `9→0` synergy bar, right-side Tactical Inspector with 1-click Unlock Node / **Unlock Full Path**, Undo Leaf, 2-click inline confirmed Full Respec, and Live Active Build Summary drawer; full mouse + keyboard + gamepad D-pad & `L1`/`R1` navigation).
   3. **Minecraft-Style Main Menu (`hud_controller.gd`):**
      - *View A — Title Hub:* **Continue Journey** (enabled only if `save_manager` has a slot), **New Journey / Character Creator**, **Multiplayer (Room Code)**, **Settings** (opens `settings_panel` directly from Title Hub with Back to Title), **Quit Game**.
      - *View B — Character Creator:* Top **[ Male ] [ Female ]** segmented selector calling `player.set_body_type()`, 3 grouped tabs (`Identity & Bloodline`, `Face, Skin & Hair`, `Build & Attire`), turntable rotation, seed, **Back to Title**, **ENTER WORLD**.
@@ -226,21 +230,40 @@
   4. **In-Game HUD, `Item3DViewportCard` & `CoreLoopHUD`:** Clean 4-corner anchors + top-left Weather/Crisis pill + Sequence Rank badge; preserve `256x256` `transparent_bg` `own_world_3d` `msaa_3d in [MSAA_DISABLED, MSAA_2X]` on `Item3DViewportCard`.
   5. **Companion Website (`site/`):** Sync visual design & showcase new features while passing every check in `node scripts/verify-site.mjs`, plus check Vercel deployment context via `vercel-plugin` MCP.
 
-- [ ] **Step 1: Create `taros_ui_theme.gd`**
-- [ ] **Step 2: Create `skill_tree_constellation.gd`**
+- [ ] **Step 1: Author `docs/TEARDOWN-TOP20-SKILL-TREES.md` & add Top-20 route-planner/search/build-summary APIs to `skill_tree_system.gd`**
+- [ ] **Step 2: Create `taros_ui_theme.gd` and `skill_tree_constellation.gd`**
 - [ ] **Step 3: Upgrade `item_3d_viewport_card.gd` & `core_loop_hud.gd`**
-- [ ] **Step 4: Redesign Main Menu (Title Hub, Male/Female Character Creator, Front-Page Settings, strictly-wired Multiplayer), wire `SkillTreeConstellation`, and declutter HUD in `hud_controller.gd`**
-- [ ] **Step 5: Align `site/` companion web UI/UX, run `node scripts/verify-site.mjs`, and verify Vercel MCP alignment**
+- [ ] **Step 4: Redesign Main Menu (Title Hub, Male/Female Character Creator, Front-Page Settings, strictly-wired Multiplayer), integrate `SkillTreeConstellation`, and declutter HUD in `hud_controller.gd`**
+- [ ] **Step 5: Align `site/` companion web UI/UX, run `node scripts/verify-site.mjs`, and check Vercel MCP alignment**
 
 ---
 
-### Task 10: Comprehensive Verification, Regression Gate & Whole-Branch Review
+### Task 10: Comprehensive Verification, Pre-Existing Originality Cleanup & Whole-Branch SDD Review
 
 **Files:**
+- Modify: `lotm_vertical_slice/tools/asset_3d_manifest.json` (`itm_13` `"name"` and `"source_name"` renamed to `"Arcane Characteristic"` — preserving ID `itm_13`, dimensions, sockets, and 145 count — and regenerate `itm_13.glb` so CI `.github/workflows/godot-check.yml` `originality-scan` passes with 0 matches)
 - Create: `lotm_vertical_slice/tools/verify_overhaul_assets_and_gdscript.py`
-- Modify: `lotm_vertical_slice/tests/run_tests.gd` (add tests for PBR & ground textures, GLB glTF 2.0 headers/bounds, `set_body_type("male"|"female")`, `apply_pathway_evolution_visuals`, `WeatherCrisisSystem`, and `TarosUITheme` / `SkillTreeConstellation`)
+- Modify: `lotm_vertical_slice/tests/run_tests.gd` (add tests for PBR & ground textures, GLB glTF 2.0 headers/bounds, `set_body_type("male"|"female")`, `apply_pathway_evolution_visuals`, `WeatherCrisisSystem`, `SkillTreeSystem` Top-20 route-planner/search/build-summary APIs, and `TarosUITheme` / `SkillTreeConstellation`)
 - Modify: `VERIFICATION-LOG.md`
 
-- [ ] **Step 1: Implement `verify_overhaul_assets_and_gdscript.py` and expand `tests/run_tests.gd`**
-- [ ] **Step 2: Run all verification suites (`verify_overhaul_assets_and_gdscript.py`, `node scripts/verify-site.mjs`, `node scripts/test-package-release.mjs`) and update `VERIFICATION-LOG.md`**
+- [ ] **Step 1: Fix `itm_13` originality scan label & regenerate `itm_13.glb`; implement `verify_overhaul_assets_and_gdscript.py` and expand `tests/run_tests.gd`**
+- [ ] **Step 2: Run all verification suites (`verify_overhaul_assets_and_gdscript.py`, `node scripts/verify-site.mjs`, `node scripts/test-package-release.mjs`, CI originality grep) and update `VERIFICATION-LOG.md`**
+- [ ] **Step 3: Run SDD Final Whole-Branch Review (`9479406..HEAD`) and resolve any findings**
+
+---
+
+### Task 11: Separate 5-Agent Independent Top-20 Grading Panel & `>= 9.75 / 10.00` Remediation Loop
+
+**Files:**
+- Create: `docs/TOP20-GRADING-REPORT.md`
+- Modify: Any files flagged `< 9.75 / 10.00` during remediation rounds + update `VERIFICATION-LOG.md`
+
+- [ ] **Step 1: Define read-only `top20-domain-grader` subagent and dispatch 5 independent grading agents concurrently across:**
+  1. Character Design, Male/Female Anatomy, SSS Skin Shader & Pathway Evolution (`Seq 9 -> 0`)
+  2. 145 3D Models & 96 PBR Object/Ground Textures
+  3. Combat Feedback, VFX Shaders, Grappling Hook Traversal & Dynamic Weather/Crisis System
+  4. Top-20 Constellation Skill Tree System, Route Planner, Search, Build Synergies & Graph UX
+  5. Main Menu, 4-Corner HUD, Companion Web Hub (`site/`), 21 Laws of UX, WCAG 2.1 AA Accessibility & Test/Verification Suite
+- [ ] **Step 2: While ANY overall domain or individual sub-area/functionality score is `< 9.75 / 10.00`, dispatch `sdd-implementer` to remediate every deduction, re-verify, commit, and re-grade with fresh `top20-domain-grader` agents until 100% of scores are `>= 9.75 / 10.00`**
+- [ ] **Step 3: Record final verified scores and commits in `docs/TOP20-GRADING-REPORT.md` & `VERIFICATION-LOG.md` and clean up SDD scratch workspace**
 
