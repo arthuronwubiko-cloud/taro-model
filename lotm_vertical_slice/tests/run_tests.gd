@@ -32,6 +32,9 @@ const DiagnosticsScript := preload("res://scripts/core/release_diagnostics.gd")
 const AssetRegistryScript := preload("res://scripts/data/asset_3d_spec_registry.gd")
 const ModelLoaderScript := preload("res://scripts/rendering/model_3d_loader.gd")
 const Item3DCardScript := preload("res://scripts/ui/item_3d_viewport_card.gd")
+const HumanoidRigScript := preload("res://scripts/entities/humanoid_rig.gd")
+const HumanoidAnimScript := preload("res://scripts/entities/humanoid_animator.gd")
+const CreatureRigScript := preload("res://scripts/entities/creature_rig.gd")
 
 var _failures := 0
 var _passes := 0
@@ -59,6 +62,7 @@ func _initialize() -> void:
 	_test_progression_combat_teleport_save_round_trip()
 	_test_endless_chunk_streaming_and_persistence()
 	_test_escape_settings_and_moderation()
+	_test_skeletal_rigs_and_articulation()
 	print("\n=== %d passed, %d failed ===" % [_passes, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -832,3 +836,223 @@ func _test_escape_settings_and_moderation() -> void:
 	net.free()
 	s1.free()
 	s2.free()
+
+func _verify_skinned_mesh_weights(mesh: ArrayMesh, bone_count: int, label_prefix: String) -> bool:
+	if mesh == null or mesh.get_surface_count() == 0:
+		_check(false, "%s has surfaces" % label_prefix)
+		return false
+	for s_idx in range(mesh.get_surface_count()):
+		var arrays := mesh.surface_get_arrays(s_idx)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if verts.is_empty() or norms.size() != verts.size() or bones.size() != verts.size() * 4 or weights.size() != verts.size() * 4:
+			_check(false, "%s surf %d has valid skin arrays" % [label_prefix, s_idx])
+			return false
+		for v in range(verts.size()):
+			var w_sum := 0.0
+			for k in range(4):
+				var bi := bones[v * 4 + k]
+				var wi := weights[v * 4 + k]
+				if bi < 0 or bi >= bone_count or is_nan(wi) or wi < -0.001:
+					_check(false, "%s surf %d vertex %d valid bone/weight" % [label_prefix, s_idx, v])
+					return false
+				w_sum += wi
+			if absf(w_sum - 1.0) > 0.005:
+				_check(false, "%s surf %d vertex %d weight sum %.4f == 1.0" % [label_prefix, s_idx, v, w_sum])
+				return false
+		var winding_alignment := 0.0
+		for t in range(0, indices.size() - 2, 3):
+			var ia := indices[t]
+			var ib := indices[t + 1]
+			var ic := indices[t + 2]
+			var cw_n := (verts[ic] - verts[ia]).cross(verts[ib] - verts[ia])
+			if cw_n.length_squared() > 1e-10:
+				winding_alignment += cw_n.dot(norms[ia] + norms[ib] + norms[ic])
+		if winding_alignment <= 0.0:
+			_check(false, "%s surf %d has CW outward winding (align=%.4f)" % [label_prefix, s_idx, winding_alignment])
+			return false
+	_check(true, "%s all %d surfaces have valid normalized skin weights & CW outward winding" % [label_prefix, mesh.get_surface_count()])
+	return true
+
+func _test_skeletal_rigs_and_articulation() -> void:
+	# 1. HumanoidRig structure, Skin binds & vertex weights
+	var rig: Node3D = HumanoidRigScript.new()
+	_check(rig.skeleton != null and rig.skeleton.get_bone_count() == 22, "HumanoidRig has 22 SkeletonProfileHumanoid bones")
+	_check(rig.skin != null and rig.skin.get_bind_count() == 22, "HumanoidRig Skin has 22 inverse-rest binds")
+	_check(rig.attach_head != null and rig.attach_chest != null and rig.attach_hips != null and rig.attach_left_hand != null and rig.attach_right_hand != null and rig.attach_left_arm != null and rig.attach_right_arm != null, "HumanoidRig exposes all 7 BoneAttachment3D sockets")
+	_verify_skinned_mesh_weights(rig.body_mesh_instance.mesh as ArrayMesh, rig.skeleton.get_bone_count(), "HumanoidRig")
+
+	# 2. HumanoidAnimator clips, AnimationTree config, and forward strike direction
+	var anim: Node = HumanoidAnimScript.new()
+	rig.add_child(anim)
+	anim.bind(rig)
+	_check(anim.anim_tree != null and anim.anim_tree.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL, "HumanoidAnimator uses ANIMATION_CALLBACK_MODE_PROCESS_MANUAL")
+	for clip in HumanoidAnimScript.ALL_CLIP_NAMES:
+		_check(anim.anim_player.has_animation(clip), "HumanoidAnimator has clip " + clip)
+
+	# Verify combo_1/2/3 swing RightHand forward (-Z) rather than backward (+Z)
+	var rh_idx: int = rig.skeleton.find_bone("RightHand")
+	var combo_peaks := [["combo_1", 0.17], ["combo_2", 0.17], ["combo_3", 0.22]]
+	for cp in combo_peaks:
+		for bi in range(rig.skeleton.get_bone_count()):
+			rig.skeleton.set_bone_pose_rotation(bi, Quaternion.IDENTITY)
+		var clip_anim: Animation = anim.anim_player.get_animation(String(cp[0]))
+		var t_peak: float = float(cp[1])
+		for tr_i in range(clip_anim.get_track_count()):
+			if clip_anim.track_get_type(tr_i) == Animation.TYPE_ROTATION_3D:
+				var p_str := String(clip_anim.track_get_path(tr_i))
+				var bname := p_str.get_slice(":", 1)
+				var b_idx: int = rig.skeleton.find_bone(bname)
+				if b_idx >= 0:
+					rig.skeleton.set_bone_pose_rotation(b_idx, clip_anim.rotation_track_interpolate(tr_i, t_peak))
+		rig.skeleton.force_update_all_bone_transforms()
+		var rh_pos: Vector3 = rig.skeleton.get_bone_global_pose(rh_idx).origin
+		_check(rh_pos.z < -0.15, "%s places RightHand forward in -Z (got z=%.3f)" % [String(cp[0]), rh_pos.z])
+
+	# Reset poses and verify live tree update
+	for bi in range(rig.skeleton.get_bone_count()):
+		rig.skeleton.set_bone_pose_rotation(bi, Quaternion.IDENTITY)
+	get_root().add_child(rig)
+	anim.trigger_combo(1)
+	anim.update(0.016, {"vel_local": Vector3(0.0, 0.0, -5.0), "on_floor": true, "is_aiming": true})
+	_check(is_finite(rig.skeleton.get_bone_global_pose(rh_idx).origin.x), "HumanoidAnimator advances cleanly inside SceneTree")
+
+	# 3. Analytical 2-Bone IK accuracy & forward knee pole
+	var p_hip := Vector3(0.105, 0.90, 0.0)
+	var p_target := Vector3(0.105, 0.28, -0.08)
+	var ik: Dictionary = HumanoidAnimScript.solve_two_bone_ik(p_hip, p_target, 0.43, 0.40, Vector3(0.0, 0.0, -1.0))
+	var end_pos: Vector3 = ik["end_pos"]
+	var mid_pos: Vector3 = ik["mid_pos"]
+	_check(end_pos.distance_to(p_target) < 0.025, "2-bone Foot IK reaches sloped target within 0.025m")
+	_check(mid_pos.z < p_hip.z, "2-bone Foot IK bends knee forward (-Z)")
+
+	get_root().remove_child(rig)
+	rig.free()
+
+	# 4. CreatureRig across all archetypes
+	var archetypes := ["alpha_rex", "raptor", "biped", "quadruped", "titan", "golem", "oni", "arachnid", "wyvern", "serpent"]
+	for arch in archetypes:
+		var cr: Node3D = CreatureRigScript.new()
+		cr.build(arch, Color(0.5, 0.3, 0.2), Color(0.9, 0.7, 0.2), Color(1.0, 0.2, 0.2))
+		_check(cr.skeleton != null and cr.skeleton.get_bone_count() >= 5, "CreatureRig[%s] built skeleton" % arch)
+		_verify_skinned_mesh_weights(cr.body_mesh_instance.mesh as ArrayMesh, cr.skeleton.get_bone_count(), "CreatureRig[%s]" % arch)
+		for st in [
+			{"velocity": Vector3.ZERO},
+			{"velocity": Vector3(0.0, 0.0, -4.5)},
+			{"velocity": Vector3.ZERO, "is_winding_up": true, "windup_timer": 0.3},
+			{"velocity": Vector3.ZERO, "stun_timer": 1.0},
+			{"velocity": Vector3.ZERO, "knocked_out_timer": 3.0}
+		]:
+			cr.update_animation(0.03, st)
+		cr.free()
+
+	# 5. Option A: External glTF Humanoid Adoption, Mixamo Bone Aliasing, Track Prefix, Clip Override & Overlay
+	var rig2: Node3D = HumanoidRigScript.new()
+	var ext_root := Node3D.new()
+	ext_root.name = "ExternalRoot"
+	var ext_arm := Node3D.new()
+	ext_arm.name = "Armature"
+	ext_root.add_child(ext_arm)
+	var ext_skel := Skeleton3D.new()
+	ext_skel.name = "Skeleton3D"
+	ext_arm.add_child(ext_skel)
+	var mixamo_bones := [
+		["mixamorig_Hips", -1, Vector3(0.0, 0.94, 0.0)],
+		["mixamorig_Spine", 0, Vector3(0.0, 0.12, 0.0)],
+		["mixamorig_Spine2", 1, Vector3(0.0, 0.22, 0.0)],
+		["mixamorig_Neck", 2, Vector3(0.0, 0.22, 0.0)],
+		["mixamorig_Head", 3, Vector3(0.0, 0.10, 0.0)],
+		["mixamorig_LeftShoulder", 2, Vector3(-0.07, 0.16, 0.0)],
+		["mixamorig_LeftArm", 5, Vector3(-0.14, -0.02, 0.0)],
+		["mixamorig_LeftForeArm", 6, Vector3(0.0, -0.28, 0.0)],
+		["mixamorig_LeftHand", 7, Vector3(0.0, -0.26, 0.0)],
+		["mixamorig_RightShoulder", 2, Vector3(0.07, 0.16, 0.0)],
+		["mixamorig_RightArm", 9, Vector3(0.14, -0.02, 0.0)],
+		["mixamorig_RightForeArm", 10, Vector3(0.0, -0.28, 0.0)],
+		["mixamorig_RightHand", 11, Vector3(0.0, -0.26, 0.0)],
+		["mixamorig_LeftUpLeg", 0, Vector3(-0.105, -0.04, 0.0)],
+		["mixamorig_LeftLeg", 13, Vector3(0.0, -0.43, 0.0)],
+		["mixamorig_LeftFoot", 14, Vector3(0.0, -0.40, 0.0)],
+		["mixamorig_RightUpLeg", 0, Vector3(0.105, -0.04, 0.0)],
+		["mixamorig_RightLeg", 16, Vector3(0.0, -0.43, 0.0)],
+		["mixamorig_RightFoot", 17, Vector3(0.0, -0.40, 0.0)]
+	]
+	for mb in mixamo_bones:
+		var bi := ext_skel.add_bone(String(mb[0]))
+		ext_skel.set_bone_parent(bi, int(mb[1]))
+		ext_skel.set_bone_rest(bi, Transform3D(Basis.IDENTITY, mb[2] as Vector3))
+		ext_skel.set_bone_pose_position(bi, mb[2] as Vector3)
+	var ext_mesh := MeshInstance3D.new()
+	ext_mesh.name = "HeroMesh"
+	ext_mesh.mesh = BoxMesh.new()
+	ext_skel.add_child(ext_mesh)
+	var ext_ap := AnimationPlayer.new()
+	ext_ap.name = "ExtAnimPlayer"
+	ext_root.add_child(ext_ap)
+	var ext_lib := AnimationLibrary.new()
+	var ext_idle := Animation.new()
+	ext_idle.length = 1.0
+	var tr_idx := ext_idle.add_track(Animation.TYPE_ROTATION_3D)
+	ext_idle.track_set_path(tr_idx, NodePath("Armature/Skeleton3D:mixamorig:RightArm"))
+	ext_idle.rotation_track_insert_key(tr_idx, 0.0, Quaternion.IDENTITY)
+	ext_idle.rotation_track_insert_key(tr_idx, 1.0, Quaternion(Vector3.RIGHT, 0.25))
+	ext_lib.add_animation("idle", ext_idle)
+	ext_ap.add_animation_library("", ext_lib)
+
+	_check(rig2.adopt_external_node(ext_root), "HumanoidRig adopts external Mixamo hierarchy")
+	_check(rig2.is_external_model_loaded(), "HumanoidRig marks external model loaded")
+	_check(rig2.get_skeleton_track_prefix() == "ExternalRoot/Armature/Skeleton3D", "HumanoidRig resolves nested Skeleton3D track prefix")
+	var rh_mix_idx: int = rig2.resolve_bone_index("RightHand")
+	_check(rh_mix_idx >= 0 and rig2.attach_right_hand.bone_idx == rh_mix_idx, "HumanoidRig resolves RightHand Mixamo alias & rebinds attachment")
+	rig2.apply_armament_stage(true, 3)
+	_check(ext_mesh.material_overlay != null, "HumanoidRig applies Armament material_overlay onto external mesh")
+	rig2.apply_armament_stage(false, 0)
+	_check(ext_mesh.material_overlay == null, "HumanoidRig clears Armament material_overlay cleanly")
+
+	var anim2: Node = HumanoidAnimScript.new()
+	rig2.add_child(anim2)
+	anim2.bind(rig2)
+	_check(anim2.external_clip_count >= 1, "HumanoidAnimator ingests external clip override (count=%d)" % anim2.external_clip_count)
+	for clip2 in HumanoidAnimScript.ALL_CLIP_NAMES:
+		_check(anim2.anim_player.has_animation(clip2), "External HumanoidAnimator keeps clip " + clip2)
+	var adopted_idle: Animation = anim2.anim_player.get_animation("idle")
+	var idle_path: String = String(adopted_idle.track_get_path(0))
+	_check(idle_path.begins_with("ExternalRoot/Armature/Skeleton3D:"), "External idle track retargeted cleanly (got %s)" % idle_path)
+	get_root().add_child(rig2)
+	anim2.update(0.016, {"vel_local": Vector3(0.0, 0.0, -3.0), "on_floor": true})
+	_check(is_finite(rig2.skeleton.get_bone_global_pose(rh_mix_idx).origin.x), "External Mixamo rig advances cleanly inside SceneTree")
+	get_root().remove_child(rig2)
+	rig2.free()
+
+	# 6. Option A: External Creature Adoption, Animation Playback & Telegraph Overlay
+	var cr2: Node3D = CreatureRigScript.new()
+	var c_ext := Node3D.new()
+	var c_mesh := MeshInstance3D.new()
+	c_mesh.mesh = BoxMesh.new()
+	c_ext.add_child(c_mesh)
+	var c_ap := AnimationPlayer.new()
+	var c_lib := AnimationLibrary.new()
+	var c_idle := Animation.new()
+	c_idle.length = 1.0
+	c_lib.add_animation("idle", c_idle)
+	var c_atk := Animation.new()
+	c_atk.length = 0.5
+	c_lib.add_animation("attack", c_atk)
+	c_ap.add_animation_library("", c_lib)
+	c_ext.add_child(c_ap)
+	_check(cr2.adopt_external_node(c_ext), "CreatureRig adopts external creature node")
+	_check(cr2.is_external_model_loaded(), "CreatureRig marks external model loaded")
+	cr2.set_telegraph_emission(true, Color(1.0, 0.3, 0.2), 2.0)
+	_check(c_mesh.material_overlay != null, "CreatureRig applies telegraph material_overlay to external mesh")
+	cr2.set_telegraph_emission(false, Color.BLACK, 0.0)
+	_check(c_mesh.material_overlay == null, "CreatureRig clears telegraph material_overlay cleanly")
+	get_root().add_child(cr2)
+	cr2.update_animation(0.03, {"velocity": Vector3.ZERO})
+	cr2.update_animation(0.03, {"velocity": Vector3.ZERO, "is_winding_up": true})
+	_check(c_ap.assigned_animation == "attack", "CreatureRig selects external attack animation on windup")
+	get_root().remove_child(cr2)
+	cr2.free()
+

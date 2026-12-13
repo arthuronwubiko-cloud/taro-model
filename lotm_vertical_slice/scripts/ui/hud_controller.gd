@@ -36,6 +36,13 @@ var stats_asset_card: Item3DViewportCard
 
 var compass_label: Label
 var status_label: Label
+var hp_bar: ProgressBar
+var stam_bar: ProgressBar
+var spirit_bar: ProgressBar
+var hp_bar_label: Label
+var stam_bar_label: Label
+var spirit_bar_label: Label
+var crosshair_root: Control
 var log_label: Label
 var interact_prompt_label: Label
 var hotbar_label: Label
@@ -69,7 +76,6 @@ var ui_theme: Theme
 var esc_menu_backdrop: ColorRect
 var esc_menu_btn: Button
 var minimap_panel: PanelContainer
-var crosshair_label: Label
 var controls_legend_label: Label
 var perf_stats_panel: PanelContainer
 var perf_stats_label: Label
@@ -533,11 +539,28 @@ func _process(delta: float) -> void:
 			aura_line = "Aura: " + " · ".join(ap)
 	var q_line := story_system.get_active_quest_hud_line() if story_system else ""
 	var tail_line := "%s  |  %s" % [aura_line, q_line] if not q_line.is_empty() else aura_line
-	status_label.text = "%s (%s | %s)%s%s\nPathway: %s (%s) | Job: %s | Lvl %d | Gold: %dg | Gems: %d\nHP: %.0f/%.0f | Stamina: %.0f/%.0f | Spirit: %.0f/%.0f\nHunger: %.0f%% | Hydration: %.0f%% | Unspent Pts: %d | [L/MMB] Lock\n%s" % [
-		progression.character_name, progression.culture, progression.race_name, lock_tag, combo_tag,
-		progression.pathway, seq_text, progression.line_of_work, progression.level, progression.gold_pounds, progression.race_gems,
-		progression.hp, progression.max_hp, progression.stamina, progression.max_stamina, progression.spirituality, progression.max_spirituality,
-		combat.hunger, combat.hydration, progression.unspent_stat_points, tail_line
+	if hp_bar:
+		hp_bar.max_value = maxf(1.0, progression.max_hp)
+		hp_bar.value = progression.hp
+	if hp_bar_label:
+		hp_bar_label.text = "HP  %.0f / %.0f" % [progression.hp, progression.max_hp]
+	if stam_bar:
+		stam_bar.max_value = maxf(1.0, progression.max_stamina)
+		stam_bar.value = progression.stamina
+	if stam_bar_label:
+		stam_bar_label.text = "STM  %.0f / %.0f" % [progression.stamina, progression.max_stamina]
+	if spirit_bar:
+		spirit_bar.max_value = maxf(1.0, progression.max_spirituality)
+		spirit_bar.value = progression.spirituality
+	if spirit_bar_label:
+		spirit_bar_label.text = "SPR  %.0f / %.0f" % [progression.spirituality, progression.max_spirituality]
+	if crosshair_root:
+		var target_scale := 0.68 if combat.is_aiming_ads else 1.0
+		crosshair_root.scale = crosshair_root.scale.lerp(Vector2(target_scale, target_scale), delta * 14.0)
+	status_label.text = "%s · %s (%s)%s%s\n%s (%s) | Lvl %d | %dg | Gems %d | Pts %d\nFood %.0f%% · Water %.0f%% | %s" % [
+		progression.character_name, progression.race_name, progression.culture, lock_tag, combo_tag,
+		progression.pathway, seq_text, progression.level, progression.gold_pounds, progression.race_gems, progression.unspent_stat_points,
+		combat.hunger, combat.hydration, tail_line
 	]
 
 	# Blox Fruits 4-slot Hotbar
@@ -615,6 +638,35 @@ func _process(delta: float) -> void:
 				fps, ms, ram_mb, act_c, cap_c, warm_c, net_str
 			]
 
+func _make_vital_bar(fill_col: Color, bg_col: Color) -> Array:
+	var wrap := Control.new()
+	wrap.custom_minimum_size = Vector2(0, 18)
+	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var bar := ProgressBar.new()
+	bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bar.show_percentage = false
+	var sb_bg := StyleBoxFlat.new()
+	sb_bg.bg_color = bg_col
+	sb_bg.set_corner_radius_all(3)
+	var sb_fg := StyleBoxFlat.new()
+	sb_fg.bg_color = fill_col
+	sb_fg.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", sb_bg)
+	bar.add_theme_stylebox_override("fill", sb_fg)
+	wrap.add_child(bar)
+
+	var lbl := Label.new()
+	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
+	lbl.add_theme_constant_override("shadow_offset_x", 1)
+	lbl.add_theme_constant_override("shadow_offset_y", 1)
+	wrap.add_child(lbl)
+	return [wrap, bar, lbl]
+
 func _build_hud() -> void:
 	# Top-Left Compact [Esc] Pause / Settings Button
 	esc_menu_btn = Button.new()
@@ -652,6 +704,7 @@ func _build_hud() -> void:
 	top_panel.offset_bottom = 44
 	compass_label = Label.new()
 	compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	compass_label.add_theme_font_size_override("font_size", 13)
 	top_panel.add_child(compass_label)
 	add_child(top_panel)
 
@@ -701,69 +754,107 @@ func _build_hud() -> void:
 	minimap_panel.add_child(mm_v)
 	add_child(minimap_panel)
 
-	# Center Crosshair
-	crosshair_label = Label.new()
-	crosshair_label.text = "+"
-	crosshair_label.set_anchors_preset(Control.PRESET_CENTER)
-	crosshair_label.offset_left = -8
-	crosshair_label.offset_top = -12
-	add_child(crosshair_label)
+	# Dynamic 4-tick Center Crosshair Reticle
+	crosshair_root = Control.new()
+	crosshair_root.set_anchors_preset(Control.PRESET_CENTER)
+	crosshair_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dot := ColorRect.new()
+	dot.color = Color(0.96, 0.88, 0.65, 0.92)
+	dot.position = Vector2(-1, -1)
+	dot.size = Vector2(2, 2)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crosshair_root.add_child(dot)
+	for tick_rect in [
+		Rect2(-1, -10, 2, 5), Rect2(-1, 5, 2, 5),
+		Rect2(-10, -1, 5, 2), Rect2(5, -1, 5, 2)
+	]:
+		var tr := ColorRect.new()
+		tr.color = Color(0.96, 0.88, 0.65, 0.78)
+		tr.position = tick_rect.position
+		tr.size = tick_rect.size
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		crosshair_root.add_child(tr)
+	add_child(crosshair_root)
 
-	# Proximity [E] Interact Prompt
+	# Proximity [E] Interact Prompt (cleanly above hotbar)
 	interact_prompt_label = Label.new()
 	interact_prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	interact_prompt_label.offset_left = -220
 	interact_prompt_label.offset_right = 220
-	interact_prompt_label.offset_bottom = -112
-	interact_prompt_label.offset_top = -142
+	interact_prompt_label.offset_bottom = -104
+	interact_prompt_label.offset_top = -132
 	interact_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	interact_prompt_label.add_theme_color_override("font_color", Color(0.98, 0.86, 0.45))
 	interact_prompt_label.visible = false
 	add_child(interact_prompt_label)
 
-	# Bottom-Center Blox Fruits Skill Bar + 4-Slot Hotbar
+	# Bottom-Center Skill Bar + 4-Slot Hotbar (540px wide, clear gap from BL/BR at 1280px)
 	var hb_panel := PanelContainer.new()
 	hb_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hb_panel.offset_left = -420
-	hb_panel.offset_right = 420
-	hb_panel.offset_bottom = -12
-	hb_panel.offset_top = -92
+	hb_panel.offset_left = -270
+	hb_panel.offset_right = 270
+	hb_panel.offset_bottom = -14
+	hb_panel.offset_top = -94
 	var hb_v := VBoxContainer.new()
 	skillbar_label = Label.new()
 	skillbar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	skillbar_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	skillbar_label.add_theme_font_size_override("font_size", 12)
 	hb_v.add_child(skillbar_label)
 	hb_v.add_child(HSeparator.new())
 	hotbar_label = Label.new()
 	hotbar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hotbar_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	hotbar_label.add_theme_font_size_override("font_size", 12)
 	hb_v.add_child(hotbar_label)
 	hb_panel.add_child(hb_v)
 	add_child(hb_panel)
 
-	# Bottom-Left Player Status
+	# Bottom-Left Player Status + Vital ProgressBars
 	var bl := PanelContainer.new()
 	bl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	bl.offset_left = 12
-	bl.offset_bottom = -108
-	bl.offset_top = -252
-	bl.offset_right = 520
+	bl.offset_bottom = -14
+	bl.offset_top = -234
+	bl.offset_right = 356
+	var bl_v := VBoxContainer.new()
+	bl_v.add_theme_constant_override("separation", 4)
+	var hp_pack := _make_vital_bar(Color(0.78, 0.22, 0.24), Color(0.18, 0.08, 0.09))
+	hp_bar = hp_pack[1]
+	hp_bar_label = hp_pack[2]
+	bl_v.add_child(hp_pack[0])
+	var stm_pack := _make_vital_bar(Color(0.24, 0.72, 0.42), Color(0.08, 0.16, 0.11))
+	stam_bar = stm_pack[1]
+	stam_bar_label = stm_pack[2]
+	bl_v.add_child(stm_pack[0])
+	var spr_pack := _make_vital_bar(Color(0.32, 0.56, 0.90), Color(0.08, 0.12, 0.20))
+	spirit_bar = spr_pack[1]
+	spirit_bar_label = spr_pack[2]
+	bl_v.add_child(spr_pack[0])
 	status_label = Label.new()
-	bl.add_child(status_label)
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	status_label.add_theme_font_size_override("font_size", 12)
+	bl_v.add_child(status_label)
+	bl.add_child(bl_v)
 	add_child(bl)
 
-	# Bottom-Right Event Log + Keybinds
+	# Bottom-Right Event Log + Keybinds (clear gap from HB panel at 1280px)
 	var br := PanelContainer.new()
 	br.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	br.offset_right = -12
-	br.offset_bottom = -108
-	br.offset_left = -450
-	br.offset_top = -265
+	br.offset_bottom = -14
+	br.offset_left = -356
+	br.offset_top = -234
 	var vbox := VBoxContainer.new()
 	controls_legend_label = Label.new()
 	controls_legend_label.text = "1-4/Wheel: Hotbar | LMB: Use/Place | RMB: Aim/Glide | Q: Dodge | Alt: Shift-Lock\nZ/X/C: Skills | V: Bloodline | F: Parry | E: Interact/Mine | B: Build ([/])\nJ: Journal | M: Map | N: Skills | H/K: Aura | Esc/O: Settings | /: Cmds"
 	controls_legend_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	controls_legend_label.add_theme_font_size_override("font_size", 11)
 	vbox.add_child(controls_legend_label)
 	vbox.add_child(HSeparator.new())
 	log_label = Label.new()
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	log_label.add_theme_font_size_override("font_size", 12)
 	vbox.add_child(log_label)
 	br.add_child(vbox)
 	add_child(br)
@@ -906,18 +997,24 @@ func _build_starter_menu() -> void:
 	v.add_child(flbl)
 	var face_row := HBoxContainer.new()
 	start_face_opt = OptionButton.new()
+	start_face_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_face_opt.clip_text = true
 	for f in GameCatalog.HOGWARTS_FACE_PRESETS.keys():
 		start_face_opt.add_item(String(f))
 	start_face_opt.item_selected.connect(func(_i): _apply_live_preview())
 	face_row.add_child(start_face_opt)
 
 	start_feature_opt = OptionButton.new()
+	start_feature_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_feature_opt.clip_text = true
 	for ff in GameCatalog.FACIAL_FEATURES_AND_PIERCINGS:
 		start_feature_opt.add_item(ff)
 	start_feature_opt.item_selected.connect(func(_i): _apply_live_preview())
 	face_row.add_child(start_feature_opt)
 
 	start_eye_opt = OptionButton.new()
+	start_eye_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_eye_opt.clip_text = true
 	for e in GameCatalog.EYE_COLORS.keys():
 		start_eye_opt.add_item(String(e))
 	start_eye_opt.item_selected.connect(func(_i): _apply_live_preview())
@@ -926,18 +1023,24 @@ func _build_starter_menu() -> void:
 
 	var skin_hair_row := HBoxContainer.new()
 	start_skin_opt = OptionButton.new()
+	start_skin_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_skin_opt.clip_text = true
 	for s in GameCatalog.ARK_ANIME_SKIN_TONES.keys():
 		start_skin_opt.add_item(String(s))
 	start_skin_opt.item_selected.connect(func(_i): _apply_live_preview())
 	skin_hair_row.add_child(start_skin_opt)
 
 	start_hair_style_opt = OptionButton.new()
+	start_hair_style_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_hair_style_opt.clip_text = true
 	for hs in GameCatalog.HAIR_STYLES:
 		start_hair_style_opt.add_item(hs)
 	start_hair_style_opt.item_selected.connect(func(_i): _apply_live_preview())
 	skin_hair_row.add_child(start_hair_style_opt)
 
 	start_hair_opt = OptionButton.new()
+	start_hair_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_hair_opt.clip_text = true
 	for h in GameCatalog.ARK_ANIME_HAIR_COLORS.keys():
 		start_hair_opt.add_item(String(h))
 	start_hair_opt.item_selected.connect(func(_i): _apply_live_preview())
@@ -950,18 +1053,24 @@ func _build_starter_menu() -> void:
 	v.add_child(elbl)
 	var equip_row := HBoxContainer.new()
 	start_build_opt = OptionButton.new()
+	start_build_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_build_opt.clip_text = true
 	for b in GameCatalog.ARK_ANIME_BUILD_PRESETS.keys():
 		start_build_opt.add_item(String(b))
 	start_build_opt.item_selected.connect(func(_i): _apply_live_preview())
 	equip_row.add_child(start_build_opt)
 
 	start_palette_opt = OptionButton.new()
+	start_palette_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_palette_opt.clip_text = true
 	for p in GameCatalog.OUTFIT_PALETTES.keys():
 		start_palette_opt.add_item(String(p))
 	start_palette_opt.item_selected.connect(func(_i): _apply_live_preview())
 	equip_row.add_child(start_palette_opt)
 
 	start_headgear_opt = OptionButton.new()
+	start_headgear_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_headgear_opt.clip_text = true
 	for g in GameCatalog.STARTER_HEADGEAR:
 		start_headgear_opt.add_item(g)
 	start_headgear_opt.item_selected.connect(func(_i): _apply_live_preview())
@@ -2021,16 +2130,29 @@ func _build_settings_panel() -> void:
 		tab_sync_fns.append(func(): cam_opt.selected = clampi(ss.camera_view, 0, SettingsSystem.CAMERA_VIEWS.size() - 1))
 
 		add_slider.call(gen_v, "Camera Distance: %.1fm", 2.4, 8.0, 0.2, func(): return ss.camera_distance, func(v: float): ss.camera_distance = v)
+		add_slider.call(gen_v, "Camera Shoulder Offset: %+.2fm", -1.1, 1.1, 0.05, func(): return ss.camera_shoulder_offset, func(v: float): ss.camera_shoulder_offset = v)
 		add_slider.call(gen_v, "Mouse Sensitivity: %.2fx", 0.1, 3.0, 0.05, func(): return ss.mouse_sensitivity, func(v: float): ss.mouse_sensitivity = v)
+		add_slider.call(gen_v, "ADS Mouse Sensitivity: %.2fx", 0.2, 1.5, 0.05, func(): return ss.mouse_ads_sensitivity, func(v: float): ss.mouse_ads_sensitivity = v)
+		add_slider.call(gen_v, "Mouse Smoothing: %.0f%%", 0.0, 85.0, 5.0, func(): return ss.mouse_smoothing * 100.0, func(v: float): ss.mouse_smoothing = v / 100.0)
 		add_slider.call(gen_v, "Controller Look Speed: %.2fx", 0.5, 4.0, 0.1, func(): return ss.controller_sensitivity, func(v: float): ss.controller_sensitivity = v)
 		add_slider.call(gen_v, "Camera FOV: %.0f°", 60.0, 110.0, 1.0, func(): return ss.camera_fov, func(v: float): ss.camera_fov = v)
 		add_slider.call(gen_v, "Camera Head-Bob: %.0f%%", 0.0, 100.0, 5.0, func(): return ss.camera_bob_strength * 100.0, func(v: float): ss.camera_bob_strength = v / 100.0)
 
 		var gen_checks := HBoxContainer.new()
+		add_check.call(gen_checks, "Invert Mouse X", func(): return ss.invert_x, func(on: bool): ss.invert_x = on)
 		add_check.call(gen_checks, "Invert Mouse Y", func(): return ss.invert_y, func(on: bool): ss.invert_y = on)
 		add_check.call(gen_checks, "Shift-Lock Switch [Left Alt]", func(): return ss.shift_lock_enabled, func(on: bool): ss.shift_lock_enabled = on)
 		add_check.call(gen_checks, "Reduced Motion", func(): return ss.reduced_motion, func(on: bool): ss.reduced_motion = on)
 		gen_v.add_child(gen_checks)
+
+		var reset_cam_btn := Button.new()
+		reset_cam_btn.text = "Reset Camera & Mouse to Defaults"
+		reset_cam_btn.pressed.connect(func():
+			ss.reset_camera_mouse_defaults()
+			_apply_settings_now()
+			_sync_settings_ui.call()
+		)
+		gen_v.add_child(reset_cam_btn)
 
 		gen_v.add_child(HSeparator.new())
 		var hud_lbl := Label.new()
@@ -2349,8 +2471,8 @@ func _build_settings_panel() -> void:
 				esc_menu_btn.visible = game_started
 			if minimap_panel:
 				minimap_panel.visible = settings_system.show_minimap and game_started
-			if crosshair_label:
-				crosshair_label.visible = settings_system.show_crosshair and game_started
+			if crosshair_root:
+				crosshair_root.visible = settings_system.show_crosshair and game_started
 			if controls_legend_label:
 				controls_legend_label.visible = settings_system.show_controls_legend
 			if perf_stats_panel:

@@ -80,6 +80,7 @@ var time_of_day_sec: float = 420.0
 var wave_time: float = 0.0
 var is_paused: bool = false
 var last_player_chunk := Vector2i(99999, 99999)
+var last_player_pos: Vector3 = Vector3.ZERO
 var _last_focus_chunk := Vector2i(99999, 99999)
 var _last_look_dir := Vector2.ZERO
 var _suppress_chunk_built_signal: bool = false
@@ -257,6 +258,7 @@ func _process(delta: float) -> void:
 		time_of_day_sec = fmod(time_of_day_sec + delta, DAY_CYCLE_SECONDS)
 		_update_day_night_lighting()
 		_update_moored_ships_buoyancy()
+		_update_npcs_articulation(delta)
 	if optimizer != null:
 		optimizer.process_hdd_budgeted_chunk_queue(_build_chunk_mesh)
 		_prune_evicted_chunk_nodes()
@@ -474,6 +476,7 @@ func wrap_globe_position(pos: Vector3) -> Vector3:
 	return wrapped
 
 func update_chunks_around(player_pos: Vector3, forward_xz: Vector2 = Vector2.ZERO, velocity_xz: Vector2 = Vector2.ZERO) -> void:
+	last_player_pos = player_pos
 	if optimizer == null:
 		return
 	if ocean_mesh != null:
@@ -1590,39 +1593,92 @@ func _spawn_npc(npc_id: String, npc_name: String, bp: Vector3, npc_color: Color)
 	var npc := Node3D.new()
 	npc.name = npc_id
 	npc.position = wp
+	var to_center := Vector3(-bp.x, 0.0, -bp.z)
+	if to_center.length_squared() > 1.0:
+		npc.rotation.y = atan2(-to_center.x, -to_center.z)
 
-	var body := MeshInstance3D.new()
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.36
-	cap.height = 1.45
-	body.mesh = cap
-	body.position.y = 0.78
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = npc_color
-	mat.roughness = 0.62
-	body.material_override = mat
-	npc.add_child(body)
+	var rig := HumanoidRig.new()
+	rig.name = "NpcHumanoidRig"
+	if not rig.try_adopt_external_glb("res://assets/models/npcs/%s.glb" % npc_id):
+		rig.try_adopt_external_glb("res://assets/models/npcs/npc_default.glb")
+	npc.add_child(rig)
 
-	var head := MeshInstance3D.new()
-	var hsph := SphereMesh.new()
-	hsph.radius = 0.21
-	hsph.height = 0.42
-	head.mesh = hsph
-	head.position.y = 1.68
-	var hmat := StandardMaterial3D.new()
-	hmat.albedo_color = Color(0.54, 0.36, 0.25)
-	head.material_override = hmat
-	npc.add_child(head)
+	var h := absi(npc_id.hash())
+	var skins := GameCatalog.ARK_ANIME_SKIN_TONES.values()
+	var hairs := GameCatalog.ARK_ANIME_HAIR_COLORS.values()
+	var styles := GameCatalog.HAIR_STYLES
+	var gear := "None"
+	if npc_id == "npc_captain" or npc_id == "npc_isolde":
+		gear = "Captain Tricorne"
+	elif npc_id in ["npc_orin", "npc_tilda", "npc_vane"]:
+		gear = "Brass Steam Goggles"
+	elif npc_id == "npc_oracle" or npc_id == "npc_observation_tutor":
+		gear = "Mystic Cowl"
+	elif npc_id == "npc_archivist" or npc_id == "npc_constable":
+		gear = "Victorian Top Hat"
+	elif npc_id == "npc_armament_tutor":
+		gear = "Silver Circlet"
+
+	rig.apply_appearance({
+		"skin": skins[h % skins.size()],
+		"hair_color": hairs[(h / 3) % hairs.size()],
+		"hair_style": styles[(h / 5) % styles.size()],
+		"eye_color": Color(0.95, 0.78, 0.28),
+		"build": Vector3.ONE,
+		"palette": {"coat": npc_color, "accent": Color(0.84, 0.68, 0.28)},
+		"headgear": gear,
+		"facial_feature": "None",
+		"race": "Human"
+	})
+
+	var anim := HumanoidAnimator.new()
+	anim.name = "NpcAnimator"
+	npc.add_child(anim)
+	anim.bind(rig)
 
 	var lbl := Label3D.new()
 	lbl.text = "%s [E to Talk]" % npc_name
-	lbl.position.y = 2.15
+	lbl.position.y = 2.18
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.modulate = Color(1.0, 0.94, 0.75)
 	npc.add_child(lbl)
 
 	_add_landmark_child(npc)
-	npcs.append({"id": npc_id, "name": npc_name, "pos": wp, "node": npc})
+	npcs.append({"id": npc_id, "name": npc_name, "pos": wp, "node": npc, "rig": rig, "anim": anim})
+
+func _update_npcs_articulation(delta: float) -> void:
+	for entry in npcs:
+		var npc_node := entry.get("node") as Node3D
+		var anim := entry.get("anim") as HumanoidAnimator
+		if npc_node == null or anim == null or not is_instance_valid(npc_node):
+			continue
+		var d2 := npc_node.global_position.distance_squared_to(last_player_pos)
+		if d2 > 32.0 * 32.0:
+			continue
+		var look_yaw := 0.0
+		var look_pitch := 0.0
+		if d2 <= 12.0 * 12.0:
+			var to_p := (last_player_pos + Vector3(0.0, 1.55, 0.0)) - (npc_node.global_position + Vector3(0.0, 1.60, 0.0))
+			var flat := Vector3(to_p.x, 0.0, to_p.z)
+			if flat.length_squared() > 0.04:
+				var desired_yaw := atan2(-flat.x, -flat.z)
+				if d2 <= 6.0 * 6.0:
+					npc_node.rotation.y = lerp_angle(npc_node.rotation.y, desired_yaw, clampf(delta * 3.5, 0.0, 1.0))
+				look_yaw = wrapf(desired_yaw - npc_node.rotation.y, -PI, PI)
+				look_pitch = clampf(atan2(to_p.y, flat.length()), -0.45, 0.45)
+		anim.update(delta, {
+			"vel_local": Vector3.ZERO,
+			"max_speed": 10.0,
+			"on_floor": true,
+			"is_flying": false,
+			"is_crouching": false,
+			"is_aiming": false,
+			"is_seated": false,
+			"is_grappling": false,
+			"look_yaw": look_yaw,
+			"look_pitch": look_pitch,
+			"world": self
+		})
 
 func _build_astral_waygates() -> void:
 	if teleport_system == null:

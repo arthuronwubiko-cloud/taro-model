@@ -39,47 +39,41 @@ var story_system: StoryAndFactionSystem
 var dialogue_system: DialogueAndVoiceSystem
 var aura_haki: AuraHakiSystem
 var skill_tree: SkillTreeSystem
-var _pre_haki_materials: Dictionary = {} # MeshInstance3D -> outfit Material captured before Armament coating
 
 var cam_pivot: Node3D
 var spring_arm: SpringArm3D
 var camera: Camera3D
 var preview_camera: Camera3D
 
-# ARK / Anime + Hogwarts Legacy-style customizable 3D rig
+# Procedural Skinned 3D Skeletal Rig + IK/BlendTree Animation + Option A External .glb Support
 var avatar_root: Node3D
-var left_arm: MeshInstance3D
-var right_arm: MeshInstance3D
-var left_leg: MeshInstance3D
-var right_leg: MeshInstance3D
+var humanoid_rig: HumanoidRig
+var humanoid_anim: HumanoidAnimator
 var left_shoulder: Node3D
 var right_shoulder: Node3D
 var left_hip: Node3D
 var right_hip: Node3D
 var head_joint: Node3D
 var weapon_joint: Node3D
-var head_mesh: MeshInstance3D
-var jaw_mesh: MeshInstance3D
-var brow_mesh: MeshInstance3D
-var eye_meshes: Array[MeshInstance3D] = []
-var hair_mesh: MeshInstance3D
 var headgear_root: Node3D
 var facial_feature_root: Node3D
 var race_traits_root: Node3D
 var dragonborn_variant_idx: int = 0
-var torso_mesh: MeshInstance3D
-var coat_mesh: MeshInstance3D
-var sash_mesh: MeshInstance3D
-var weapon_mesh: MeshInstance3D
 var torch_light: OmniLight3D
 var grapple_rope: MeshInstance3D
 var walk_cycle: float = 0.0
+var _was_on_floor: bool = true
 
 enum CameraPerspective { FIRST_PERSON, THIRD_PERSON_BACK, THIRD_PERSON_FRONT }
 
 var mouse_sensitivity := 0.0028
+var mouse_ads_sensitivity := 0.65
+var mouse_smoothing := 0.25
 var controller_look_speed := 2.6
+var invert_x: bool = false # mouse look
 var invert_y: bool = false # mouse look
+var camera_shoulder_offset: float = 0.55
+var _cam_look_accum: Vector2 = Vector2.ZERO
 
 # Controller tab (pushed by SettingsSystem.apply_controller — see ControllerConfig)
 var pad_bindings: Dictionary = ControllerConfig.default_bindings()
@@ -225,179 +219,41 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	else:
 		status_message.emit("Controller Disconnected.")
 
-func _make_anime_mat(col: Color, rough: float = 0.55, rim: float = 0.45, metal: float = 0.0) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.roughness = rough
-	mat.metallic = metal
-	mat.rim_enabled = true
-	mat.rim = rim
-	mat.rim_tint = 0.35
-	return mat
-
 func _build_player_visuals_and_camera() -> void:
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = 0.42
-	cap.height = 1.85
+	cap.radius = 0.38
+	cap.height = 1.9
 	col.shape = cap
 	col.position.y = 0.95
 	add_child(col)
 
-	avatar_root = Node3D.new()
-	avatar_root.name = "ArkAnimeAvatar"
-	add_child(avatar_root)
-
-	var skin_mat := _make_anime_mat(Color(0.38, 0.24, 0.16), 0.58, 0.35)
-	var hair_mat := _make_anime_mat(Color(0.08, 0.08, 0.10), 0.42, 0.65)
-	var coat_mat := _make_anime_mat(Color(0.14, 0.17, 0.25), 0.68, 0.5)
-	var accent_mat := _make_anime_mat(Color(0.78, 0.64, 0.26), 0.42, 0.5, 0.35)
-	var trouser_mat := _make_anime_mat(Color(0.10, 0.11, 0.14), 0.78, 0.25)
-
-	# Torso + Tribal/Victorian Coat + Sash Accent
-	torso_mesh = MeshInstance3D.new()
-	var tbox := BoxMesh.new()
-	tbox.size = Vector3(0.56, 0.64, 0.30)
-	torso_mesh.mesh = tbox
-	torso_mesh.position = Vector3(0.0, 1.12, 0.0)
-	torso_mesh.material_override = coat_mat
-	avatar_root.add_child(torso_mesh)
-
-	sash_mesh = MeshInstance3D.new()
-	var sbox := BoxMesh.new()
-	sbox.size = Vector3(0.60, 0.16, 0.33)
-	sash_mesh.mesh = sbox
-	sash_mesh.position = Vector3(0.0, 1.36, 0.0)
-	sash_mesh.material_override = accent_mat
-	avatar_root.add_child(sash_mesh)
-
-	coat_mesh = MeshInstance3D.new()
-	var cbox := BoxMesh.new()
-	cbox.size = Vector3(0.60, 0.46, 0.34)
-	coat_mesh.mesh = cbox
-	coat_mesh.position = Vector3(0.0, 0.68, 0.04)
-	coat_mesh.material_override = coat_mat
-	avatar_root.add_child(coat_mesh)
-
-	# Sculpted Hogwarts Legacy-style Face (Head + Jaw + Brow + Eyes)
-	head_joint = Node3D.new()
-	head_joint.position = Vector3(0.0, 1.66, 0.0)
-	avatar_root.add_child(head_joint)
-	head_mesh = MeshInstance3D.new()
-	var hsphere := SphereMesh.new()
-	hsphere.radius = 0.20
-	hsphere.height = 0.42
-	head_mesh.mesh = hsphere
-	head_mesh.position = Vector3.ZERO
-	head_mesh.material_override = skin_mat
-	head_joint.add_child(head_mesh)
-
-	jaw_mesh = MeshInstance3D.new()
-	var jbox := BoxMesh.new()
-	jbox.size = Vector3(0.24, 0.14, 0.22)
-	jaw_mesh.mesh = jbox
-	jaw_mesh.position = Vector3(0.0, -0.12, -0.04)
-	jaw_mesh.material_override = skin_mat
-	head_joint.add_child(jaw_mesh)
-
-	brow_mesh = MeshInstance3D.new()
-	var bbox := BoxMesh.new()
-	bbox.size = Vector3(0.24, 0.032, 0.05)
-	brow_mesh.mesh = bbox
-	brow_mesh.position = Vector3(0.0, 0.05, -0.175)
-	brow_mesh.material_override = hair_mat
-	head_joint.add_child(brow_mesh)
-
-	eye_meshes.clear()
-	for ex in [-0.075, 0.075]:
-		var eye := MeshInstance3D.new()
-		var es := SphereMesh.new()
-		es.radius = 0.029
-		es.height = 0.058
-		eye.mesh = es
-		eye.position = Vector3(ex, 0.01, -0.185)
-		var emat := StandardMaterial3D.new()
-		emat.albedo_color = Color(0.95, 0.78, 0.28)
-		emat.emission_enabled = true
-		emat.emission = Color(0.95, 0.78, 0.28)
-		emat.emission_energy_multiplier = 0.75
-		eye.material_override = emat
-		head_joint.add_child(eye)
-		eye_meshes.append(eye)
-
-	# Hair + Dynamic Headgear anchor
-	hair_mesh = MeshInstance3D.new()
-	var hair_sphere := SphereMesh.new()
-	hair_sphere.radius = 0.225
-	hair_sphere.height = 0.34
-	hair_mesh.mesh = hair_sphere
-	hair_mesh.position = Vector3(0.0, 0.08, 0.03)
-	hair_mesh.material_override = hair_mat
-	head_joint.add_child(hair_mesh)
-
-	headgear_root = Node3D.new()
-	headgear_root.position = Vector3(0.0, 0.18, 0.0)
-	head_joint.add_child(headgear_root)
-
-	facial_feature_root = Node3D.new()
-	head_joint.add_child(facial_feature_root)
-
-	race_traits_root = Node3D.new()
-	avatar_root.add_child(race_traits_root)
 	dragonborn_variant_idx = randi() % GameCatalog.DRAGONBORN_SUBTLE_VARIANTS.size()
 
-	# Articulated shoulder and hip joints. The visible meshes remain children
-	# of their joints so movement and attacks rotate around believable pivots.
-	var arm_mesh_res := CapsuleMesh.new()
-	arm_mesh_res.radius = 0.095
-	arm_mesh_res.height = 0.62
-	left_shoulder = Node3D.new()
-	left_shoulder.position = Vector3(-0.38, 1.10, 0.0)
-	avatar_root.add_child(left_shoulder)
-	left_arm = MeshInstance3D.new()
-	left_arm.mesh = arm_mesh_res
-	left_arm.material_override = coat_mat
-	left_shoulder.add_child(left_arm)
+	humanoid_rig = HumanoidRig.new()
+	humanoid_rig.name = "HumanoidRig"
+	humanoid_rig.try_adopt_external_glb()
+	add_child(humanoid_rig)
+	avatar_root = humanoid_rig
 
-	right_shoulder = Node3D.new()
-	right_shoulder.position = Vector3(0.38, 1.10, 0.0)
-	avatar_root.add_child(right_shoulder)
-	right_arm = MeshInstance3D.new()
-	right_arm.mesh = arm_mesh_res
-	right_arm.material_override = coat_mat
-	right_shoulder.add_child(right_arm)
+	humanoid_anim = HumanoidAnimator.new()
+	humanoid_anim.name = "HumanoidAnimator"
+	add_child(humanoid_anim)
+	humanoid_anim.bind(humanoid_rig)
 
-	var leg_mesh_res := CapsuleMesh.new()
-	leg_mesh_res.radius = 0.11
-	leg_mesh_res.height = 0.78
-	left_hip = Node3D.new()
-	left_hip.position = Vector3(-0.15, 0.42, 0.0)
-	avatar_root.add_child(left_hip)
-	left_leg = MeshInstance3D.new()
-	left_leg.mesh = leg_mesh_res
-	left_leg.material_override = trouser_mat
-	left_hip.add_child(left_leg)
-
-	right_hip = Node3D.new()
-	right_hip.position = Vector3(0.15, 0.42, 0.0)
-	avatar_root.add_child(right_hip)
-	right_leg = MeshInstance3D.new()
-	right_leg.mesh = leg_mesh_res
-	right_leg.material_override = trouser_mat
-	right_hip.add_child(right_leg)
-
-	weapon_joint = Node3D.new()
-	weapon_joint.position = Vector3(0.0, -0.08, -0.10)
-	right_shoulder.add_child(weapon_joint)
-	weapon_mesh = MeshInstance3D.new()
-	var wbox := BoxMesh.new()
-	wbox.size = Vector3(0.11, 0.13, 1.05)
-	weapon_mesh.mesh = wbox
-	weapon_mesh.position = Vector3(0.0, 0.0, -0.62)
-	weapon_joint.add_child(weapon_mesh)
+	# Legacy test & attachment joint handles pointing to BoneAttachment3D / socket nodes
+	head_joint = humanoid_rig.attach_head
+	weapon_joint = humanoid_rig.weapon_root
+	left_shoulder = humanoid_rig.attach_left_arm
+	right_shoulder = humanoid_rig.attach_right_arm
+	left_hip = humanoid_rig.attach_hips
+	right_hip = humanoid_rig.attach_hips
+	headgear_root = humanoid_rig.headgear_root
+	facial_feature_root = humanoid_rig.facial_feature_root
+	race_traits_root = humanoid_rig.race_traits_root
 
 	torch_light = OmniLight3D.new()
-	torch_light.position = Vector3(-0.55, 1.35, -0.45)
+	torch_light.position = Vector3(-0.42, 1.15, -0.35)
 	torch_light.light_color = Color(1.0, 0.72, 0.32)
 	torch_light.light_energy = 2.6
 	torch_light.omni_range = 16.0
@@ -419,19 +275,20 @@ func _build_player_visuals_and_camera() -> void:
 	add_child(cam_pivot)
 
 	spring_arm = SpringArm3D.new()
-	spring_arm.spring_length = 4.6
-	spring_arm.position = Vector3(0.55, 0.2, 0.0)
+	spring_arm.spring_length = camera_distance
+	spring_arm.margin = 0.25
+	spring_arm.position = Vector3(camera_shoulder_offset, 0.2, 0.0)
 	cam_pivot.add_child(spring_arm)
 
 	camera = Camera3D.new()
 	camera.far = 900.0
 	spring_arm.add_child(camera)
 
-	# Hogwarts Legacy-style front-facing Character Creator preview camera (framed on right side)
+	# Front-facing Character Creator preview camera (framed on right side)
 	preview_camera = Camera3D.new()
-	preview_camera.position = Vector3(-0.85, 1.45, -2.55)
-	preview_camera.rotation_degrees = Vector3(-5.0, 180.0, 0.0)
-	preview_camera.fov = 52.0
+	preview_camera.position = Vector3(-0.78, 1.38, -2.45)
+	preview_camera.rotation_degrees = Vector3(-4.0, 180.0, 0.0)
+	preview_camera.fov = 48.0
 	add_child(preview_camera)
 
 func set_preview_mode(enabled: bool) -> void:
@@ -454,107 +311,10 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 		appearance_state = (cfg["state"] as Dictionary).duplicate()
 	elif cfg.has("race"):
 		appearance_state["race"] = String(cfg["race"])
-	var skin_col: Color = cfg.get("skin", Color(0.38, 0.24, 0.16))
-	var hair_col: Color = cfg.get("hair_color", Color(0.08, 0.08, 0.10))
-	var hair_style: String = String(cfg.get("hair_style", "Victorian Swept"))
-	var eye_col: Color = cfg.get("eye_color", Color(0.95, 0.78, 0.28))
-	var build_scale: Vector3 = cfg.get("build", Vector3.ONE)
-	var face: Dictionary = cfg.get("face", GameCatalog.HOGWARTS_FACE_PRESETS["Face 01 · Noble Balanced"])
 	var palette: Dictionary = cfg.get("palette", GameCatalog.OUTFIT_PALETTES["Midnight Victorian"])
-	var headgear: String = String(cfg.get("headgear", "None"))
-	var facial_feature: String = String(cfg.get("facial_feature", "None"))
-	var race_name: String = String(cfg.get("race", "Human"))
-
-	# Race-specific stature (Dwarves are distinctly short & sturdy; Giants are tall)
-	var race_scale := Vector3.ONE
-	match race_name:
-		"Ironforge Dwarf":
-			race_scale = Vector3(1.08, 0.72, 1.08)
-		"Giant-Kin":
-			race_scale = Vector3(1.14, 1.18, 1.14)
-		"Elf-Descendant":
-			race_scale = Vector3(0.95, 1.05, 0.95)
-		"Dragonborn":
-			race_scale = Vector3(1.04, 1.06, 1.04)
-
-	var jitter: Vector3 = GameCatalog.RACE_SUBTLE_SCALE_JITTER[dragonborn_variant_idx % GameCatalog.RACE_SUBTLE_SCALE_JITTER.size()]
-	if avatar_root:
-		avatar_root.scale = build_scale * race_scale * jitter
-
-	var skin_mat := _make_anime_mat(skin_col, 0.58, 0.35)
-	var hair_mat := _make_anime_mat(hair_col, 0.42, 0.65)
-	_base_coat_color = Color(palette.get("coat", Color(0.14, 0.17, 0.25)))
-	var coat_col := _base_coat_color
-	var armored := combat != null and not combat.equipped_armor.is_empty()
-	if armored:
-		coat_col = Color(combat.equipped_armor.get("color", _base_coat_color))
-	var coat_mat := _make_anime_mat(coat_col, 0.55 if armored else 0.66, 0.5, 0.25 if armored else 0.0)
-	var accent_mat := _make_anime_mat(palette["accent"], 0.40, 0.5, 0.35)
-
-	if head_mesh:
-		head_mesh.material_override = skin_mat
-		head_mesh.scale = face.get("head_scale", Vector3.ONE)
-	if jaw_mesh:
-		jaw_mesh.material_override = skin_mat
-		jaw_mesh.scale = face.get("jaw_scale", Vector3(0.86, 0.65, 0.84))
-	if brow_mesh:
-		brow_mesh.material_override = hair_mat
-		brow_mesh.position.y = float(face.get("brow_y", 1.71)) - 1.66
-
-	var esize := float(face.get("eye_size", 0.029))
-	for e in eye_meshes:
-		var em := SphereMesh.new()
-		em.radius = esize
-		em.height = esize * 2.0
-		e.mesh = em
-		var emat := StandardMaterial3D.new()
-		emat.albedo_color = eye_col
-		emat.emission_enabled = true
-		emat.emission = eye_col
-		emat.emission_energy_multiplier = 0.75
-		e.material_override = emat
-
-	if hair_mesh:
-		hair_mesh.material_override = hair_mat
-		match hair_style:
-			"Spiky Anime", "Messy Shonen":
-				hair_mesh.scale = Vector3(1.18, 1.24, 1.20)
-				hair_mesh.position = Vector3(0.0, 0.12, 0.02)
-			"Braided Crown", "Samurai Topknot":
-				hair_mesh.scale = Vector3(1.06, 1.18, 1.06)
-				hair_mesh.position = Vector3(0.0, 0.14, 0.03)
-			"Long Mystic", "Twin Anime Tails":
-				hair_mesh.scale = Vector3(1.10, 1.62, 1.16)
-				hair_mesh.position = Vector3(0.0, -0.06, 0.08)
-			"Locs / Dreadlocks":
-				hair_mesh.scale = Vector3(1.18, 1.48, 1.22)
-				hair_mesh.position = Vector3(0.0, 0.0, 0.06)
-			"Afro Halo":
-				hair_mesh.scale = Vector3(1.38, 1.32, 1.38)
-				hair_mesh.position = Vector3(0.0, 0.12, 0.02)
-			"High Taper Fade":
-				hair_mesh.scale = Vector3(0.96, 1.08, 0.98)
-				hair_mesh.position = Vector3(0.0, 0.13, 0.01)
-			"Slicked Aristocrat", "Swept Fringe":
-				hair_mesh.scale = Vector3(1.04, 0.94, 1.16)
-				hair_mesh.position = Vector3(0.0, 0.08, 0.04)
-			_:
-				hair_mesh.scale = Vector3(1.05, 1.0, 1.12)
-				hair_mesh.position = Vector3(0.0, 0.08, 0.03)
-
-	_pre_haki_materials.clear()
-	if torso_mesh and coat_mesh and left_arm and right_arm and sash_mesh:
-		torso_mesh.material_override = coat_mat
-		coat_mesh.material_override = coat_mat
-		left_arm.material_override = coat_mat
-		right_arm.material_override = coat_mat
-		sash_mesh.material_override = accent_mat
-
-	_rebuild_facial_feature(facial_feature, accent_mat, eye_col)
-	_rebuild_headgear(headgear, coat_mat, accent_mat)
-	_rebuild_race_traits(race_name, skin_col, accent_mat, hair_mat)
-	if aura_haki and aura_haki.armament_active:
-		_refresh_armament_aura_visual(aura_haki.armament_stage)
+	_base_coat_color = Color(palette.get("coat", Color(0.16, 0.19, 0.24)))
+	if humanoid_rig:
+		humanoid_rig.apply_appearance(cfg, combat, aura_haki, dragonborn_variant_idx)
 
 func apply_appearance_by_keys(state: Dictionary) -> void:
 	if state.is_empty():
@@ -594,333 +354,10 @@ func update_race_appearance(new_race: String) -> void:
 	updated["race"] = new_race
 	apply_appearance_by_keys(updated)
 
-func _add_pointed_ears(mat: Material, ear_len: float = 0.14) -> void:
-	for side in [-1.0, 1.0]:
-		var ear := MeshInstance3D.new()
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.008
-		cone.bottom_radius = 0.042
-		cone.height = ear_len
-		ear.mesh = cone
-		ear.position = Vector3(side * 0.21, 1.66, -0.01)
-		ear.rotation_degrees = Vector3(0.0, side * 15.0, -side * 72.0)
-		ear.material_override = mat
-		race_traits_root.add_child(ear)
-
-func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Material, hair_mat: Material) -> void:
-	if race_traits_root == null:
-		return
-	for c in race_traits_root.get_children():
-		c.queue_free()
-
-	var skin_mat := _make_anime_mat(skin_col, 0.58, 0.35)
-	match race_name:
-		"Dragonborn":
-			# Subtle individual variation so all Dragonborn look slightly different without looking too different
-			var v: Dictionary = GameCatalog.DRAGONBORN_SUBTLE_VARIANTS[dragonborn_variant_idx % GameCatalog.DRAGONBORN_SUBTLE_VARIANTS.size()]
-			var scale_col: Color = skin_col.lerp(v["scale_tint"], 0.45)
-			var scale_mat := _make_anime_mat(scale_col, 0.38, 0.55, 0.35)
-			var horn_mat := _make_anime_mat(Color(0.22, 0.18, 0.16), 0.42, 0.45, 0.25)
-			var wing_mat := _make_anime_mat(scale_col.darkened(0.22), 0.48, 0.5, 0.15)
-			var mark_mat := _make_anime_mat(Color(0.92, 0.74, 0.26), 0.3, 0.6, 0.4)
-
-			# 1. Sharp pointed ears
-			_add_pointed_ears(skin_mat, 0.16)
-
-			# 2. A few subtle tribal marks on cheeks & brow
-			for side in [-1.0, 1.0]:
-				for row in [0, 1]:
-					var mark := MeshInstance3D.new()
-					var mb := BoxMesh.new()
-					mb.size = Vector3(0.045, 0.012, 0.012)
-					mark.mesh = mb
-					mark.position = Vector3(side * 0.105, 1.62 - float(row) * 0.028, -0.188)
-					mark.rotation_degrees.z = side * 14.0
-					mark.material_override = mark_mat
-					race_traits_root.add_child(mark)
-
-			# 3. Curved draconic horns (slight length & angle variation per Dragonborn)
-			var h_len := float(v["horn_len"])
-			var h_tilt := float(v["horn_tilt"])
-			for side in [-1.0, 1.0]:
-				var horn := MeshInstance3D.new()
-				var hc := CylinderMesh.new()
-				hc.top_radius = 0.010
-				hc.bottom_radius = 0.036
-				hc.height = h_len
-				horn.mesh = hc
-				horn.position = Vector3(side * 0.11, 1.85, -0.02)
-				horn.rotation_degrees = Vector3(-28.0, 0.0, -side * h_tilt)
-				horn.material_override = horn_mat
-				race_traits_root.add_child(horn)
-
-			# 4. Textured draconic scales on shoulders & forearms
-			for side in [-1.0, 1.0]:
-				var shoulder_scale := MeshInstance3D.new()
-				var sb := BoxMesh.new()
-				sb.size = Vector3(0.18, 0.12, 0.28)
-				shoulder_scale.mesh = sb
-				shoulder_scale.position = Vector3(side * 0.36, 1.38, 0.0)
-				shoulder_scale.rotation_degrees.z = -side * 16.0
-				shoulder_scale.material_override = scale_mat
-				race_traits_root.add_child(shoulder_scale)
-
-			# 5. Ornamental folded draconic wings on back (aesthetic only — grounded, no flight)
-			var w_span := float(v["wing_span"])
-			for side in [-1.0, 1.0]:
-				var wing := MeshInstance3D.new()
-				var wb := BoxMesh.new()
-				wb.size = Vector3(w_span, 0.72, 0.05)
-				wing.mesh = wb
-				wing.position = Vector3(side * (0.28 + w_span * 0.36), 1.26, 0.24)
-				wing.rotation_degrees = Vector3(12.0, -side * 28.0, side * 18.0)
-				wing.material_override = wing_mat
-				race_traits_root.add_child(wing)
-		"Ironforge Dwarf":
-			# Short stature already applied above; add sturdy braided beard silhouette
-			var beard := MeshInstance3D.new()
-			var bb := BoxMesh.new()
-			bb.size = Vector3(0.24, 0.24, 0.16)
-			beard.mesh = bb
-			beard.position = Vector3(0.0, 1.44, -0.10)
-			beard.material_override = hair_mat
-			race_traits_root.add_child(beard)
-		"Elf-Descendant", "Sanguine":
-			_add_pointed_ears(skin_mat, 0.15)
-		"Mermen":
-			var fin_mat := _make_anime_mat(Color(0.18, 0.78, 0.76), 0.30, 0.55, 0.40)
-			_add_pointed_ears(fin_mat, 0.19)
-			var dorsal := MeshInstance3D.new()
-			var db := BoxMesh.new()
-			db.size = Vector3(0.05, 0.52, 0.26)
-			dorsal.mesh = db
-			dorsal.position = Vector3(0.0, 1.26, 0.24)
-			dorsal.material_override = fin_mat
-			race_traits_root.add_child(dorsal)
-			for side in [-1.0, 1.0]:
-				var arm_fin := MeshInstance3D.new()
-				var af := BoxMesh.new()
-				af.size = Vector3(0.04, 0.26, 0.16)
-				arm_fin.mesh = af
-				arm_fin.position = Vector3(side * 0.44, 1.04, 0.06)
-				arm_fin.material_override = fin_mat
-				race_traits_root.add_child(arm_fin)
-		"Abyss-Blood":
-			for side in [-1.0, 1.0]:
-				var horn := MeshInstance3D.new()
-				var hc := CylinderMesh.new()
-				hc.top_radius = 0.008
-				hc.bottom_radius = 0.028
-				hc.height = 0.16
-				horn.mesh = hc
-				horn.position = Vector3(side * 0.09, 1.83, -0.04)
-				horn.rotation_degrees = Vector3(-18.0, 0.0, -side * 14.0)
-				horn.material_override = accent_mat
-				race_traits_root.add_child(horn)
-
-func _rebuild_facial_feature(feat: String, metal_mat: Material, glow_col: Color) -> void:
-	if facial_feature_root == null:
-		return
-	for c in facial_feature_root.get_children():
-		c.queue_free()
-	var gold_mat := _make_anime_mat(Color(0.95, 0.78, 0.25), 0.22, 0.5, 0.9)
-	var scar_mat := _make_anime_mat(Color(0.55, 0.16, 0.18), 0.65, 0.2)
-	var rune_mat := StandardMaterial3D.new()
-	rune_mat.albedo_color = glow_col
-	rune_mat.emission_enabled = true
-	rune_mat.emission = glow_col
-	rune_mat.emission_energy_multiplier = 1.6
-
-	match feat:
-		"Crystal Monocle":
-			var rim := MeshInstance3D.new()
-			var m := TorusMesh.new()
-			m.inner_radius = 0.038
-			m.outer_radius = 0.050
-			rim.mesh = m
-			rim.position = Vector3(0.075, 0.01, -0.205)
-			rim.rotation_degrees.x = 90.0
-			rim.material_override = gold_mat
-			facial_feature_root.add_child(rim)
-		"Gold Nose Ring":
-			var ring := MeshInstance3D.new()
-			var m := TorusMesh.new()
-			m.inner_radius = 0.012
-			m.outer_radius = 0.018
-			ring.mesh = m
-			ring.position = Vector3(0.0, -0.045, -0.205)
-			ring.rotation_degrees.x = 90.0
-			ring.material_override = gold_mat
-			facial_feature_root.add_child(ring)
-		"Twin Brow Piercings":
-			for bx in [-0.11, -0.09, 0.09, 0.11]:
-				var stud := MeshInstance3D.new()
-				var s := SphereMesh.new()
-				s.radius = 0.011
-				s.height = 0.022
-				stud.mesh = s
-				stud.position = Vector3(bx, 0.055, -0.195)
-				stud.material_override = gold_mat
-				facial_feature_root.add_child(stud)
-		"Lip & Chin Studs":
-			for ly in [-0.085, -0.115]:
-				var stud := MeshInstance3D.new()
-				var s := SphereMesh.new()
-				s.radius = 0.012
-				s.height = 0.024
-				stud.mesh = s
-				stud.position = Vector3(0.0, ly, -0.198)
-				stud.material_override = gold_mat
-				facial_feature_root.add_child(stud)
-		"Anime Cheek Cross-Scar", "Forehead Mystic Scar":
-			var bar := MeshInstance3D.new()
-			var b := BoxMesh.new()
-			b.size = Vector3(0.08, 0.014, 0.015)
-			bar.mesh = b
-			bar.position = Vector3(-0.07, -0.02, -0.195) if feat.contains("Cheek") else Vector3(0.0, 0.09, -0.19)
-			bar.rotation_degrees.z = 32.0
-			bar.material_override = scar_mat
-			facial_feature_root.add_child(bar)
-		"Royal Tribal Paint Marks", "Glowing Rune Cheek Sigil":
-			for cx in [-0.10, 0.10]:
-				var mark := MeshInstance3D.new()
-				var b := BoxMesh.new()
-				b.size = Vector3(0.05, 0.016, 0.015)
-				mark.mesh = b
-				mark.position = Vector3(cx, -0.025, -0.192)
-				mark.material_override = rune_mat if feat.contains("Rune") else metal_mat
-				facial_feature_root.add_child(mark)
-		"Under-Eye Shadow Liner":
-			for ex in [-0.075, 0.075]:
-				var liner := MeshInstance3D.new()
-				var b := BoxMesh.new()
-				b.size = Vector3(0.06, 0.012, 0.015)
-				liner.mesh = b
-				liner.position = Vector3(ex, -0.015, -0.195)
-				liner.material_override = _make_anime_mat(Color(0.06, 0.06, 0.08), 0.8, 0.1)
-				facial_feature_root.add_child(liner)
-
-func _rebuild_headgear(gear_name: String, coat_mat: Material, accent_mat: Material) -> void:
-	if headgear_root == null:
-		return
-	for c in headgear_root.get_children():
-		c.queue_free()
-	match gear_name:
-		"Victorian Top Hat", "Captain Tricorne":
-			var brim := MeshInstance3D.new()
-			var bm := CylinderMesh.new()
-			bm.top_radius = 0.34 if gear_name.contains("Tricorne") else 0.30
-			bm.bottom_radius = 0.34 if gear_name.contains("Tricorne") else 0.30
-			bm.height = 0.03
-			brim.mesh = bm
-			brim.material_override = coat_mat
-			headgear_root.add_child(brim)
-			var crown := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.19
-			cm.bottom_radius = 0.18
-			cm.height = 0.18 if gear_name.contains("Tricorne") else 0.28
-			crown.mesh = cm
-			crown.position.y = 0.12
-			crown.material_override = coat_mat
-			headgear_root.add_child(crown)
-		"Tribal Fila / Cap":
-			var cap := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.20
-			cm.bottom_radius = 0.22
-			cm.height = 0.16
-			cap.mesh = cm
-			cap.position.y = 0.05
-			cap.rotation_degrees.z = -12.0
-			cap.material_override = accent_mat
-			headgear_root.add_child(cap)
-		"Brass Steam Goggles":
-			for gx in [-0.08, 0.08]:
-				var lens := MeshInstance3D.new()
-				var lm := CylinderMesh.new()
-				lm.top_radius = 0.05
-				lm.bottom_radius = 0.05
-				lm.height = 0.04
-				lens.mesh = lm
-				lens.position = Vector3(gx, -0.06, -0.20)
-				lens.rotation_degrees.x = 90.0
-				lens.material_override = accent_mat
-				headgear_root.add_child(lens)
-		"Mystic Cowl":
-			var cowl := MeshInstance3D.new()
-			var hm := SphereMesh.new()
-			hm.radius = 0.26
-			hm.height = 0.48
-			cowl.mesh = hm
-			cowl.position = Vector3(0.0, -0.10, 0.05)
-			cowl.material_override = coat_mat
-			headgear_root.add_child(cowl)
-		"Silver Circlet":
-			var circ := MeshInstance3D.new()
-			var tm := TorusMesh.new()
-			tm.inner_radius = 0.19
-			tm.outer_radius = 0.215
-			circ.mesh = tm
-			circ.position.y = -0.06
-			circ.material_override = accent_mat
-			headgear_root.add_child(circ)
-		"Hunter Mask":
-			var mask := MeshInstance3D.new()
-			var mb := BoxMesh.new()
-			mb.size = Vector3(0.24, 0.12, 0.12)
-			mask.mesh = mb
-			mask.position = Vector3(0.0, -0.24, -0.16)
-			mask.material_override = coat_mat
-			headgear_root.add_child(mask)
-
 func refresh_weapon_visual() -> void:
-	if combat == null or weapon_mesh == null:
-		return
-	if combat.active_slot == 2 and combat.has_any_weapon():
-		weapon_mesh.visible = true
-		var w := combat.get_equipped_weapon()
-		var profile := String(w.get("profile", "FORGED_STEEL_BLADE"))
-		var weapon_name := String(w["name"])
-		var weapon_type := String(w["type"])
-		var dimensions := CombatMotionProfiles.get_weapon_dimensions(weapon_name, weapon_type)
-		var weapon_box := BoxMesh.new()
-		weapon_box.size = dimensions
-		weapon_mesh.mesh = weapon_box
-		weapon_mesh.position = Vector3(0.0, 0.0, -dimensions.z * 0.5 - 0.12)
-		weapon_mesh.material_override = GameCatalog.build_pbr_material(profile, combat.get_equipped_weapon_rarity())
-	elif combat.active_slot == 3 and combat.has_any_hook():
-		weapon_mesh.visible = true
-		var spec := combat.get_equipped_hook_spec()
-		var hook_box := BoxMesh.new()
-		hook_box.size = Vector3(0.12, 0.12, 0.72)
-		weapon_mesh.mesh = hook_box
-		weapon_mesh.position = Vector3(0.0, 0.0, -0.48)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = spec.get("color", Color.GRAY)
-		mat.metallic = 0.85
-		mat.roughness = 0.3
-		weapon_mesh.material_override = mat
-	elif combat.active_slot == 4:
-		weapon_mesh.visible = true
-		var arcane_box := BoxMesh.new()
-		arcane_box.size = Vector3(0.10, 0.12, 1.18)
-		weapon_mesh.mesh = arcane_box
-		weapon_mesh.position = Vector3(0.0, 0.0, -0.70)
-		weapon_mesh.material_override = GameCatalog.build_pbr_material("ARCANE_CRYSTAL_AND_GOLD", GameCatalog.LootRarity.EPIC)
-	else:
-		weapon_mesh.visible = false
-	if torso_mesh and coat_mesh and left_arm and right_arm:
-		var armored := not combat.equipped_armor.is_empty()
-		var coat_col := Color(combat.equipped_armor.get("color", _base_coat_color)) if armored else _base_coat_color
-		var coat_mat := _make_anime_mat(coat_col, 0.55 if armored else 0.66, 0.5, 0.25 if armored else 0.0)
-		_pre_haki_materials.clear()
-		torso_mesh.material_override = coat_mat
-		coat_mesh.material_override = coat_mat
-		left_arm.material_override = coat_mat
-		right_arm.material_override = coat_mat
-		if aura_haki and aura_haki.armament_active:
-			_refresh_armament_aura_visual(aura_haki.armament_stage)
+	if humanoid_rig and combat:
+		humanoid_rig.refresh_weapon_visual(combat)
+		humanoid_rig.refresh_armor_tint(combat, aura_haki)
 
 func _trigger_parry_stance() -> void:
 	if combat == null:
@@ -929,6 +366,8 @@ func _trigger_parry_stance() -> void:
 	if racial and racial.buff_remaining > 0.0 and racial.active_race == "SYLVAN_ELF":
 		bonus += 0.08 * (skill_tree.get_racial_potency_mult() if skill_tree else 1.0)
 	combat.trigger_parry(bonus)
+	if humanoid_anim:
+		humanoid_anim.trigger_parry()
 
 func set_ui_blocking(blocked: bool) -> void:
 	ui_blocking_input = blocked
@@ -1128,10 +567,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * mouse_sensitivity)
-		var y_sign := 1.0 if invert_y else -1.0
-		cam_pivot.rotate_x(y_sign * event.relative.y * mouse_sensitivity)
-		cam_pivot.rotation.x = clampf(cam_pivot.rotation.x, -1.25, 1.15)
+		_cam_look_accum += event.relative
 
 	if event is InputEventMouseButton and event.pressed:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
@@ -1353,42 +789,9 @@ func trigger_mobile_action(action_name: String) -> void:
 			_handle_interact()
 
 func _refresh_armament_aura_visual(stage: int) -> void:
-	if aura_haki == null or left_arm == null or right_arm == null:
+	if aura_haki == null or humanoid_rig == null:
 		return
-	var coated: Array[MeshInstance3D] = [left_arm, right_arm]
-	if torso_mesh: coated.append(torso_mesh)
-	if left_leg and right_leg:
-		coated.append(left_leg)
-		coated.append(right_leg)
-	if not aura_haki.armament_active:
-		# Restore the exact outfit materials captured before the aura coated the body.
-		for mesh in _pre_haki_materials.keys():
-			if is_instance_valid(mesh):
-				mesh.material_override = _pre_haki_materials[mesh]
-		_pre_haki_materials.clear()
-		return
-	if _pre_haki_materials.is_empty():
-		for mesh in coated:
-			_pre_haki_materials[mesh] = mesh.material_override
-	# Reset any previously coated part to its outfit first (keeps coverage correct per stage).
-	for mesh in _pre_haki_materials.keys():
-		if is_instance_valid(mesh):
-			mesh.material_override = _pre_haki_materials[mesh]
-	var haki_mat := StandardMaterial3D.new()
-	haki_mat.albedo_color = Color(0.06, 0.05, 0.09)
-	haki_mat.metallic = 0.88
-	haki_mat.roughness = 0.22
-	haki_mat.emission_enabled = true
-	haki_mat.emission = Color(0.42, 0.14, 0.68) if stage < 5 else Color(0.95, 0.72, 0.22)
-	haki_mat.emission_energy_multiplier = 0.6 + float(stage) * 0.22
-	# Blox Fruits progressive body coverage (Stage 0-2 Arms -> Stage 3 Torso -> Stage 4-5 Full Body)
-	left_arm.material_override = haki_mat
-	right_arm.material_override = haki_mat
-	if stage >= 3 and torso_mesh:
-		torso_mesh.material_override = haki_mat
-	if stage >= 4 and left_leg and right_leg:
-		left_leg.material_override = haki_mat
-		right_leg.material_override = haki_mat
+	humanoid_rig.apply_armament_stage(aura_haki.armament_active, stage)
 
 func _primary_fire_or_grapple() -> void:
 	if combat and combat.active_slot == 3:
@@ -1477,6 +880,24 @@ func _physics_process(delta: float) -> void:
 		if not is_on_floor():
 			velocity.y -= GRAVITY * delta
 		move_and_slide()
+		if humanoid_anim:
+			var in_preview := preview_camera != null and preview_camera.current
+			var is_mounted_ui := (not active_vehicle.is_empty()) or (active_mount != null and is_instance_valid(active_mount))
+			humanoid_anim.enable_ik = not in_preview and is_on_floor()
+			humanoid_anim.update(delta, {
+				"vel_local": Vector3.ZERO,
+				"max_speed": SPRINT_SPEED,
+				"on_floor": true if in_preview else is_on_floor(),
+				"is_flying": false,
+				"is_crouching": false,
+				"is_aiming": false,
+				"is_seated": is_mounted_ui,
+				"is_grappling": false,
+				"look_yaw": 0.0,
+				"look_pitch": 0.0,
+				"owner_rid": get_rid(),
+				"world": world
+			})
 		return
 
 	# Read active controller axes (PS5 DualSense / Xbox / Generic Gamepad)
@@ -1543,6 +964,19 @@ func _physics_process(delta: float) -> void:
 	var is_aiming := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or joy_aiming
 	if combat:
 		combat.is_aiming_ads = is_aiming
+
+	# Smoothed mouse look with ADS sensitivity scaling & X/Y inversion
+	if _cam_look_accum.length_squared() > 0.00001:
+		var blend := 1.0 if mouse_smoothing <= 0.01 else clampf(delta * lerpf(32.0, 9.0, clampf(mouse_smoothing, 0.0, 0.85)), 0.05, 1.0)
+		var step_delta := _cam_look_accum * blend
+		_cam_look_accum -= step_delta
+		var eff_sens := mouse_sensitivity * (mouse_ads_sensitivity if is_aiming else 1.0)
+		var mx_sign := 1.0 if invert_x else -1.0
+		var my_sign := 1.0 if invert_y else -1.0
+		rotate_y(mx_sign * step_delta.x * eff_sens)
+		cam_pivot.rotate_x(my_sign * step_delta.y * eff_sens)
+		cam_pivot.rotation.x = clampf(cam_pivot.rotation.x, -1.25, 1.15)
+
 	camera.fov = lerpf(camera.fov, clampf(base_fov - 25.0, 40.0, 85.0) if is_aiming else base_fov, delta * 12.0)
 	var target_arm_len := 0.0
 	var target_arm_x := 0.0
@@ -1550,11 +984,12 @@ func _physics_process(delta: float) -> void:
 		target_arm_len = 0.0
 		target_arm_x = 0.0
 	elif camera_perspective == CameraPerspective.THIRD_PERSON_FRONT:
-		target_arm_len = camera_distance * 0.9
+		target_arm_len = clampf(camera_distance * 0.92, 2.4, 7.0)
 		target_arm_x = 0.0
 	else:
-		target_arm_len = 2.35 if is_aiming else camera_distance
-		target_arm_x = 0.85 if is_aiming else 0.55
+		target_arm_len = clampf(camera_distance * 0.52, 1.8, 3.6) if is_aiming else camera_distance
+		var side_sign := 1.0 if camera_shoulder_offset >= 0.0 else -1.0
+		target_arm_x = (camera_shoulder_offset + side_sign * 0.25) if is_aiming else camera_shoulder_offset
 	spring_arm.spring_length = lerpf(spring_arm.spring_length, target_arm_len, delta * 12.0)
 	spring_arm.position.x = lerpf(spring_arm.position.x, target_arm_x, delta * 12.0)
 
@@ -1668,22 +1103,51 @@ func _physics_process(delta: float) -> void:
 
 		move_and_slide()
 
-	# Animate ARK/anime articulated limbs while running/walking
+	# Skeletal AnimationTree + Analytical 2-Bone Leg IK + Ground Raycasting + Look-At
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	if horiz_speed > 0.35 and not is_mounted_or_vehicle and not motion_active:
+	if horiz_speed > 0.35 and not is_mounted_or_vehicle:
 		walk_cycle += delta * horiz_speed * 1.15
-		var swing := sin(walk_cycle) * 0.55
-		if left_hip and right_hip:
-			left_hip.rotation.x = swing
-			right_hip.rotation.x = -swing
-		if left_shoulder and right_shoulder:
-			left_shoulder.rotation.x = -swing * 0.75
-			right_shoulder.rotation.x = swing * 0.75
-	elif left_hip and right_hip and left_shoulder and right_shoulder and not motion_active:
-		left_hip.rotation.x = lerpf(left_hip.rotation.x, 0.0, delta * 10.0)
-		right_hip.rotation.x = lerpf(right_hip.rotation.x, 0.0, delta * 10.0)
-		left_shoulder.rotation.x = lerpf(left_shoulder.rotation.x, 0.0, delta * 10.0)
-		right_shoulder.rotation.x = lerpf(right_shoulder.rotation.x, 0.0, delta * 10.0)
+	var on_floor_now := is_on_floor()
+	if on_floor_now and not _was_on_floor and humanoid_anim and not is_mounted_or_vehicle and not is_flying:
+		humanoid_anim.trigger_land()
+	_was_on_floor = on_floor_now
+
+	var horiz_vel := Vector3(velocity.x, 0.0, velocity.z)
+	var is_aiming_now := combat != null and combat.is_aiming_ads
+	var is_locked := is_instance_valid(locked_target)
+	if humanoid_rig and humanoid_anim:
+		# Locomotion facing in free movement vs aim-locked facing when ADS / target-locked / swinging
+		var local_move := global_transform.basis.inverse() * horiz_vel
+		if is_aiming_now or is_locked or swing_anim_timer > 0.0 or is_mounted_or_vehicle:
+			humanoid_rig.rotation.y = lerp_angle(humanoid_rig.rotation.y, 0.0, clampf(delta * 14.0, 0.0, 1.0))
+		elif horiz_vel.length() > 0.45:
+			var move_yaw := atan2(-local_move.x, -local_move.z)
+			humanoid_rig.rotation.y = lerp_angle(humanoid_rig.rotation.y, move_yaw, clampf(delta * 10.0, 0.0, 1.0))
+
+		var rig_vel := humanoid_rig.global_transform.basis.inverse() * velocity
+		var rel_look_yaw := wrapf(-humanoid_rig.rotation.y, -PI, PI)
+		var max_anim_speed := maxf(BASE_SPEED, SPRINT_SPEED * speed_multiplier)
+		humanoid_anim.enable_ik = true
+		humanoid_anim.enable_look_at = not is_mounted_or_vehicle
+		humanoid_anim.update(delta, {
+			"vel_local": rig_vel,
+			"max_speed": max_anim_speed,
+			"on_floor": on_floor_now,
+			"is_flying": is_flying,
+			"is_crouching": is_crouching,
+			"is_aiming": is_aiming_now,
+			"is_seated": is_mounted_or_vehicle,
+			"is_grappling": is_grappling,
+			"look_yaw": rel_look_yaw,
+			"look_pitch": cam_pivot.rotation.x if cam_pivot else 0.0,
+			"owner_rid": get_rid(),
+			"world": world
+		})
+
+		if torch_light and torch_enabled and humanoid_rig.attach_left_hand and humanoid_rig.visible:
+			torch_light.global_position = humanoid_rig.attach_left_hand.global_position + Vector3(0.0, 0.08, -0.18)
+		elif torch_light:
+			torch_light.position = Vector3(-0.42, 1.15, -0.35)
 
 	if cam_pivot != null:
 		var bob_target := _cam_base_y
@@ -1913,6 +1377,8 @@ func _perform_blox_dash() -> void:
 	if dodge_dir.length() < 0.1:
 		dodge_dir = -transform.basis.z.normalized()
 	velocity = dodge_dir * 19.5 + Vector3(0, 2.0, 0)
+	if humanoid_anim:
+		humanoid_anim.trigger_dodge()
 	if world:
 		world.spawn_vfx_burst(global_position + Vector3(0, 0.8, 0), Color(0.82, 0.92, 1.0, 0.55), 0.55)
 	status_message.emit("Dodge Roll [i-Frames]!")
@@ -2030,37 +1496,10 @@ func _update_player_motion(delta: float) -> void:
 	elif camera:
 		camera.position = camera.position.lerp(Vector3.ZERO, delta * 18.0)
 	if not motion_active:
-		if head_joint:
-			head_joint.rotation = head_joint.rotation.lerp(Vector3.ZERO, delta * 10.0)
-		if avatar_root:
-			avatar_root.rotation.x = lerpf(avatar_root.rotation.x, 0.0, delta * 10.0)
-			avatar_root.rotation.z = lerpf(avatar_root.rotation.z, 0.0, delta * 10.0)
-		if weapon_joint:
-			weapon_joint.rotation = weapon_joint.rotation.lerp(Vector3.ZERO, delta * 10.0)
 		return
 
 	motion_elapsed += delta
 	var phase := clampf(motion_elapsed / maxf(motion_duration, 0.001), 0.0, 1.0)
-	var pose := CombatMotionProfiles.sample_pose(active_motion_profile, phase, combo_step)
-	if right_shoulder:
-		right_shoulder.rotation = pose["right_shoulder"] as Vector3
-	if left_shoulder:
-		left_shoulder.rotation = pose["left_shoulder"] as Vector3
-	if left_hip and right_hip:
-		left_hip.rotation.x = float(pose["leg_swing"])
-		right_hip.rotation.x = -float(pose["leg_swing"])
-	if avatar_root:
-		avatar_root.rotation.x = float((pose["torso"] as Vector3).z) * 0.45
-		avatar_root.rotation.z = float((pose["torso"] as Vector3).x) * 0.45
-	if head_joint:
-		head_joint.rotation = pose["head"] as Vector3
-	if weapon_joint:
-		weapon_joint.rotation = Vector3(
-			float((pose["right_shoulder"] as Vector3).z) * 0.22,
-			float((pose["right_shoulder"] as Vector3).y) * 0.12,
-			float(pose["weapon_roll"])
-		)
-
 	if phase >= 1.0:
 		motion_active = false
 		active_motion_profile.clear()
@@ -2102,6 +1541,8 @@ func _perform_attack() -> void:
 	combo_step = (combo_step % 3) + 1
 	combo_reset_timer = 1.45
 	_start_combat_motion(motion_weapon_name, wtype)
+	if humanoid_anim:
+		humanoid_anim.trigger_combo(combo_step)
 	var attack_forward := -transform.basis.z.normalized()
 	if crossplay:
 		_network_action_nonce += 1

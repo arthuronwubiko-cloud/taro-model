@@ -31,11 +31,15 @@ const MODERATION_BLOCKLIST: Array[String] = [
 
 # Control & Camera Settings
 var mouse_sensitivity: float = 1.0          # Multiplier 0.1 .. 3.0
+var mouse_ads_sensitivity: float = 0.65     # Multiplier while holding RMB Aim (0.2 .. 1.5)
+var mouse_smoothing: float = 0.25           # 0.0 (raw) .. 0.85 (smooth)
 var controller_sensitivity: float = 1.0     # Multiplier 0.5 .. 4.0
+var invert_x: bool = false
 var invert_y: bool = false
 var camera_fov: float = 75.0                # 60 .. 110 degrees
 var camera_view: int = 1                    # 0=First-Person, 1=Third-Person Back, 2=Third-Person Front
 var camera_distance: float = 4.6            # 2.4 .. 8.0 meters
+var camera_shoulder_offset: float = 0.55    # -1.1 .. 1.1 meters (Left .. Right shoulder)
 var camera_bob_strength: float = 1.0        # 0.0 .. 1.0
 var shift_lock_enabled: bool = true         # [Left Alt] toggle between locked look & free cursor
 var tts_voices_enabled: bool = true
@@ -216,11 +220,15 @@ func apply_all(
 	# 1. Player controls, FOV, Camera Distance, Head-Bob, Shift-Lock & Creative Mode
 	if player:
 		player.mouse_sensitivity = 0.0028 * clampf(mouse_sensitivity, 0.1, 3.0)
+		player.mouse_ads_sensitivity = clampf(mouse_ads_sensitivity, 0.2, 1.5)
+		player.mouse_smoothing = clampf(mouse_smoothing, 0.0, 0.85)
 		player.controller_look_speed = 2.6 * clampf(controller_sensitivity, 0.5, 4.0)
 		apply_controller(player)
+		player.invert_x = invert_x
 		player.invert_y = invert_y
 		player.base_fov = clampf(camera_fov, 60.0, 110.0)
 		player.camera_distance = clampf(camera_distance, 2.4, 8.0)
+		player.camera_shoulder_offset = clampf(camera_shoulder_offset, -1.1, 1.1)
 		player.reduced_motion = reduced_motion
 		player.camera_bob_strength = 0.0 if reduced_motion else clampf(camera_bob_strength, 0.0, 1.0)
 		player.combat_cues_enabled = combat_cues_enabled
@@ -382,12 +390,33 @@ func reset_controller_defaults() -> void:
 	controller_sensitivity = 1.0
 
 ## Reset every tab (General, Video, Audio, HUD, Safety & Controller) back to shipped defaults.
-func reset_all_defaults() -> void:
+func reset_camera_mouse_defaults() -> void:
 	mouse_sensitivity = 1.0
+	mouse_ads_sensitivity = 0.65
+	mouse_smoothing = 0.25
+	controller_sensitivity = 1.0
+	invert_x = false
 	invert_y = false
 	camera_fov = 75.0
 	camera_view = 1
 	camera_distance = 4.6
+	camera_shoulder_offset = 0.55
+	camera_bob_strength = 1.0
+	_save_dirty = true
+	_save_debounce_timer = 0.1
+	settings_changed.emit()
+
+func reset_all_defaults() -> void:
+	mouse_sensitivity = 1.0
+	mouse_ads_sensitivity = 0.65
+	mouse_smoothing = 0.25
+	controller_sensitivity = 1.0
+	invert_x = false
+	invert_y = false
+	camera_fov = 75.0
+	camera_view = 1
+	camera_distance = 4.6
+	camera_shoulder_offset = 0.55
 	camera_bob_strength = 1.0
 	shift_lock_enabled = true
 	tts_voices_enabled = true
@@ -442,11 +471,15 @@ func save_settings(path_override: String = "") -> void:
 	var target_path := path_override if not path_override.is_empty() else SETTINGS_PATH
 	var cfg := ConfigFile.new()
 	cfg.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
+	cfg.set_value("controls", "mouse_ads_sensitivity", mouse_ads_sensitivity)
+	cfg.set_value("controls", "mouse_smoothing", mouse_smoothing)
 	cfg.set_value("controls", "controller_sensitivity", controller_sensitivity)
+	cfg.set_value("controls", "invert_x", invert_x)
 	cfg.set_value("controls", "invert_y", invert_y)
 	cfg.set_value("controls", "camera_fov", camera_fov)
 	cfg.set_value("controls", "camera_view", camera_view)
 	cfg.set_value("controls", "camera_distance", camera_distance)
+	cfg.set_value("controls", "camera_shoulder_offset", camera_shoulder_offset)
 	cfg.set_value("controls", "camera_bob_strength", camera_bob_strength)
 	cfg.set_value("controls", "shift_lock_enabled", shift_lock_enabled)
 	cfg.set_value("controls", "tts_voices_enabled", tts_voices_enabled)
@@ -513,11 +546,15 @@ func load_settings(path_override: String = "") -> void:
 	if cfg.load(target_path) != OK:
 		return
 	mouse_sensitivity = clampf(float(cfg.get_value("controls", "mouse_sensitivity", 1.0)), 0.1, 3.0)
+	mouse_ads_sensitivity = clampf(float(cfg.get_value("controls", "mouse_ads_sensitivity", 0.65)), 0.2, 1.5)
+	mouse_smoothing = clampf(float(cfg.get_value("controls", "mouse_smoothing", 0.25)), 0.0, 0.85)
 	controller_sensitivity = clampf(float(cfg.get_value("controls", "controller_sensitivity", 1.0)), 0.5, 4.0)
+	invert_x = bool(cfg.get_value("controls", "invert_x", false))
 	invert_y = bool(cfg.get_value("controls", "invert_y", false))
 	camera_fov = clampf(float(cfg.get_value("controls", "camera_fov", 75.0)), 60.0, 110.0)
 	camera_view = clampi(int(cfg.get_value("controls", "camera_view", 1)), 0, CAMERA_VIEWS.size() - 1)
 	camera_distance = clampf(float(cfg.get_value("controls", "camera_distance", 4.6)), 2.4, 8.0)
+	camera_shoulder_offset = clampf(float(cfg.get_value("controls", "camera_shoulder_offset", 0.55)), -1.1, 1.1)
 	camera_bob_strength = clampf(float(cfg.get_value("controls", "camera_bob_strength", 1.0)), 0.0, 1.0)
 	shift_lock_enabled = bool(cfg.get_value("controls", "shift_lock_enabled", true))
 	tts_voices_enabled = bool(cfg.get_value("controls", "tts_voices_enabled", true))

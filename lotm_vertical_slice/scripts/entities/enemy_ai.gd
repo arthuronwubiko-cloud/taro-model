@@ -270,13 +270,9 @@ var boss_phase: int = 1
 
 var label_3d: Label3D
 var model_root: Node3D
-var body_mesh: MeshInstance3D
+var creature_rig: CreatureRig
 var head_joint: Node3D
-var body_base_position: Vector3 = Vector3.ZERO
 var leg_pivots: Array[Node3D] = []
-var left_wing: MeshInstance3D
-var right_wing: MeshInstance3D
-var tail_mesh: MeshInstance3D
 var base_color: Color = Color.WHITE
 
 static var _surface_albedo_cache: Dictionary = {}
@@ -385,135 +381,14 @@ func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool 
 	return m
 
 func _build_ark_creature_mesh(primary: Color, accent: Color, eye_col: Color) -> void:
-	var body_mat := _make_mat(primary, 0.56, 0.72 if archetype in ["golem", "titan"] else 0.22)
-	var accent_mat := _make_mat(accent, 0.38, 0.35)
-	var eye_mat := _make_mat(eye_col, 0.2, 0.0, true, false)
-
-	body_mesh = MeshInstance3D.new()
-	var torso := BoxMesh.new()
-	match archetype:
-		"serpent":
-			torso.size = Vector3(0.58, 0.52, 2.35)
-		"arachnid":
-			torso.size = Vector3(1.15, 0.46, 1.35)
-		"titan":
-			torso.size = Vector3(1.38, 1.25, 1.45)
-		"oni":
-			torso.size = Vector3(0.92, 1.22, 0.66)
-		"quadruped", "alpha_rex":
-			torso.size = Vector3(0.95, 0.72, 1.55)
-		_:
-			torso.size = Vector3(0.75, 0.85, 1.15)
-	body_mesh.mesh = torso
-	body_mesh.position = Vector3(0, 1.22 if archetype in ["titan", "oni"] else (0.55 if archetype in ["serpent", "arachnid"] else 0.95), 0)
-	body_base_position = body_mesh.position
-	body_mesh.material_override = body_mat
-	model_root.add_child(body_mesh)
-
-	head_joint = Node3D.new()
-	var head := MeshInstance3D.new()
-	var hbox := BoxMesh.new()
-	hbox.size = Vector3(0.62, 0.52, 0.88) if archetype in ["alpha_rex", "titan"] else Vector3(0.46, 0.42, 0.58)
-	head.mesh = hbox
-	head_joint.position = Vector3(0, body_mesh.position.y + (0.72 if archetype == "oni" else 0.32), -0.18 if archetype == "oni" else (-1.35 if archetype == "serpent" else -1.08))
-	head.position = Vector3.ZERO
-	head.material_override = body_mat
-	head_joint.add_child(head)
-	model_root.add_child(head_joint)
-
-	for side in [-1.0, 1.0]:
-		var eye := MeshInstance3D.new()
-		var es := SphereMesh.new()
-		es.radius = 0.068
-		es.height = 0.136
-		eye.mesh = es
-		eye.position = Vector3(side * 0.16, 0.06, -0.26)
-		eye.material_override = eye_mat
-		head_joint.add_child(eye)
-
-	# Oni Curved Horns & Armored Pauldrons (Oni_Hanpon, Oni_Tennen_Suit, Obsidian_Oni)
-	if archetype == "oni":
-		for side in [-1.0, 1.0]:
-			var horn := MeshInstance3D.new()
-			var hc := CylinderMesh.new()
-			hc.top_radius = 0.015
-			hc.bottom_radius = 0.055
-			hc.height = 0.42
-			horn.mesh = hc
-			horn.position = head_joint.position + Vector3(side * 0.18, 0.32, -0.05)
-			horn.rotation_degrees = Vector3(-18.0, 0.0, -side * 24.0)
-			horn.material_override = accent_mat
-			model_root.add_child(horn)
-
-			var pauldron := MeshInstance3D.new()
-			var pb := BoxMesh.new()
-			pb.size = Vector3(0.32, 0.28, 0.48)
-			pauldron.mesh = pb
-			pauldron.position = Vector3(side * 0.62, 1.62, 0.0)
-			pauldron.material_override = accent_mat
-			model_root.add_child(pauldron)
-	else:
-		for i in range(4):
-			var spine := MeshInstance3D.new()
-			var sb := CylinderMesh.new()
-			sb.top_radius = 0.02
-			sb.bottom_radius = 0.10
-			sb.height = 0.38 if archetype in ["alpha_rex", "wyvern", "serpent"] else 0.24
-			spine.mesh = sb
-			spine.position = Vector3(0, body_mesh.position.y + 0.48, -0.45 + float(i) * 0.34)
-			spine.rotation_degrees.x = -18.0
-			spine.material_override = accent_mat
-			model_root.add_child(spine)
-
-	if archetype != "oni":
-		tail_mesh = MeshInstance3D.new()
-		var tbox := BoxMesh.new()
-		tbox.size = Vector3(0.24, 0.24, 1.75) if archetype in ["serpent", "arachnid"] else Vector3(0.26, 0.24, 1.25)
-		tail_mesh.mesh = tbox
-		tail_mesh.position = Vector3(0, body_mesh.position.y + (0.45 if archetype == "arachnid" else 0.0), 1.32)
-		tail_mesh.rotation_degrees.x = 42.0 if archetype == "arachnid" else -8.0
-		tail_mesh.material_override = accent_mat
-		model_root.add_child(tail_mesh)
-
-	if archetype != "serpent":
-		var leg_offsets: Array = []
-		if archetype == "arachnid":
-			for z_off in [-0.45, 0.0, 0.45]:
-				leg_offsets.append(Vector3(-0.68, 0.30, z_off))
-				leg_offsets.append(Vector3(0.68, 0.30, z_off))
-		elif archetype in ["quadruped", "golem", "titan"]:
-			var w := 0.56 if archetype == "titan" else 0.38
-			leg_offsets = [Vector3(-w, 0.45, -0.45), Vector3(w, 0.45, -0.45), Vector3(-w, 0.45, 0.48), Vector3(w, 0.45, 0.48)]
-		else:
-			leg_offsets = [Vector3(-0.28, 0.45, 0.0), Vector3(0.28, 0.45, 0.0)]
-		for lo in leg_offsets:
-			var leg_pivot := Node3D.new()
-			leg_pivot.position = lo as Vector3
-			var leg := MeshInstance3D.new()
-			var lc := CylinderMesh.new()
-			lc.top_radius = 0.18 if archetype == "titan" else 0.13
-			lc.bottom_radius = 0.14 if archetype == "titan" else 0.10
-			lc.height = 0.95 if archetype == "titan" else 0.85
-			leg.mesh = lc
-			leg.material_override = body_mat
-			leg_pivot.add_child(leg)
-			model_root.add_child(leg_pivot)
-			leg_pivots.append(leg_pivot)
-
-	if archetype == "wyvern":
-		for side in [-1.0, 1.0]:
-			var wing := MeshInstance3D.new()
-			var wb := BoxMesh.new()
-			wb.size = Vector3(1.65, 0.08, 0.82)
-			wing.mesh = wb
-			wing.position = Vector3(side * 1.15, 1.32, 0.05)
-			wing.rotation_degrees.z = -side * 18.0
-			wing.material_override = accent_mat
-			model_root.add_child(wing)
-			if side < 0:
-				left_wing = wing
-			else:
-				right_wing = wing
+	creature_rig = CreatureRig.new()
+	creature_rig.name = "CreatureRig"
+	if not creature_rig.try_adopt_external_glb("res://assets/models/creatures/%s.glb" % species_name.to_lower()):
+		creature_rig.try_adopt_external_glb("res://assets/models/creatures/%s.glb" % archetype)
+	creature_rig.build(archetype, primary, accent, eye_col)
+	model_root.add_child(creature_rig)
+	head_joint = creature_rig.head_joint
+	leg_pivots = creature_rig.leg_pivots
 
 func _trigger_signature_mechanic(dist: float) -> void:
 	if not is_instance_valid(target_player) or target_player.creative_mode:
@@ -694,8 +569,6 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 20.0 * delta
 
 	if is_tamed:
-		if model_root:
-			model_root.rotation_degrees.z = lerpf(model_root.rotation_degrees.z, 0.0, delta * 8.0)
 		if is_instance_valid(target_player):
 			var dist_t := global_position.distance_to(target_player.global_position)
 			if dist_t > 6.0 and dist_t < 42.0:
@@ -725,16 +598,12 @@ func _physics_process(delta: float) -> void:
 
 	if knocked_out_timer > 0.0:
 		knocked_out_timer -= delta
-		if model_root:
-			model_root.rotation_degrees.z = lerpf(model_root.rotation_degrees.z, 75.0, delta * 8.0)
 		velocity.x = move_toward(velocity.x, 0.0, 16.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 16.0 * delta)
 		move_and_slide()
 		_clamp_to_world_floor()
 		_update_label()
 		return
-	elif model_root:
-		model_root.rotation_degrees.z = lerpf(model_root.rotation_degrees.z, 0.0, delta * 8.0)
 
 	if stun_timer > 0.0:
 		stun_timer -= delta
@@ -847,100 +716,37 @@ func _physics_process(delta: float) -> void:
 	_clamp_to_world_floor()
 
 func _animate_creature(delta: float) -> void:
-	var movement := clampf(Vector2(velocity.x, velocity.z).length() / maxf(move_speed, 0.01), 0.0, 1.0)
-	var gait := sin(anim_phase * (1.15 + movement * 0.65))
-	var attack_t := -1.0
-	var attack_weight := 0.0
-	if is_winding_up:
-		var windup_total := 0.55
-		if boss_slam_windup > 0.0:
-			windup_total = 1.1 if boss_phase < 2 else 0.75
-		var remaining := boss_slam_windup if boss_slam_windup > 0.0 else windup_timer
-		attack_t = clampf(1.0 - remaining / windup_total, 0.0, 1.0)
-		attack_weight = 1.0
-	elif attack_recovery_timer > 0.0:
-		attack_t = 1.0 - attack_recovery_timer / maxf(attack_recovery_duration, 0.001)
-		attack_weight = 1.0 - attack_t
-
-	if body_mesh:
-		var breath := sin(anim_phase * 1.7) * 0.025 * (1.0 - movement * 0.35)
-		var strike_lift := 0.0
-		if attack_weight > 0.0:
-			strike_lift = sin(clampf(attack_t, 0.0, 1.0) * PI) * 0.10
-		body_mesh.position.y = lerpf(body_mesh.position.y, body_base_position.y + breath + strike_lift, delta * 10.0)
-
-	if head_joint:
-		var idle_head := sin(anim_phase * 0.75) * 0.05
-		var attack_head := 0.0
-		if attack_weight > 0.0:
-			attack_head = -0.32 * sin(clampf(attack_t, 0.0, 1.0) * PI)
-		head_joint.rotation.x = lerpf(head_joint.rotation.x, idle_head + attack_head, delta * 10.0)
-		head_joint.rotation.y = lerpf(head_joint.rotation.y, sin(anim_phase * 0.45) * 0.08, delta * 7.0)
-
-	for i in range(leg_pivots.size()):
-		var pivot := leg_pivots[i]
-		var phase_sign := -1.0 if i % 2 == 0 else 1.0
-		var gait_angle := gait * phase_sign * 0.46 * movement
-		var stance_angle := 0.0
-		if archetype == "arachnid":
-			gait_angle *= 0.72
-			stance_angle = phase_sign * 0.10
-		elif archetype == "titan":
-			gait_angle *= 0.52
-		if attack_weight > 0.0:
-			var strike := sin(clampf(attack_t, 0.0, 1.0) * PI)
-			gait_angle = -phase_sign * 0.16 * strike
-			stance_angle = phase_sign * 0.10
-		pivot.rotation.x = lerpf(pivot.rotation.x, gait_angle + stance_angle, delta * 12.0)
-		pivot.rotation.z = lerpf(pivot.rotation.z, phase_sign * 0.06 * movement, delta * 10.0)
-
-	if model_root:
-		var lean := 0.0
-		if attack_weight > 0.0:
-			lean = 0.22 * sin(clampf(attack_t, 0.0, 1.0) * PI)
-		var recoil := 0.0
-		if hit_flash_timer > 0.0:
-			recoil = -0.16 * (hit_flash_timer / 0.16)
-		model_root.rotation.x = lerpf(model_root.rotation.x, lean + recoil, delta * 11.0)
-		model_root.rotation.z = lerpf(model_root.rotation.z, sin(anim_phase * 0.55) * 0.025 * movement, delta * 8.0)
-
-	if tail_mesh:
-		tail_mesh.rotation.y = sin(anim_phase) * 0.25 + (0.20 if attack_weight > 0.0 else 0.0)
-	if left_wing and right_wing:
-		var flap := sin(anim_phase * 1.4) * 28.0 * (0.55 + movement * 0.45)
-		left_wing.rotation_degrees.z = 18.0 + flap
-		right_wing.rotation_degrees.z = -18.0 - flap
+	if creature_rig == null:
+		return
+	creature_rig.update_animation(delta, {
+		"velocity": velocity,
+		"is_winding_up": is_winding_up,
+		"windup_timer": windup_timer,
+		"boss_slam_windup": boss_slam_windup,
+		"hit_flash_timer": hit_flash_timer,
+		"stun_timer": stun_timer,
+		"knocked_out_timer": knocked_out_timer,
+		"boss_phase": boss_phase,
+		"attack_recovery_timer": attack_recovery_timer
+	})
 
 func _update_visual_telegraph() -> void:
-	if body_mesh == null or not (body_mesh.material_override is StandardMaterial3D):
+	if creature_rig == null:
 		return
-	var m := body_mesh.material_override as StandardMaterial3D
 	if hit_flash_timer > 0.0:
-		m.emission_enabled = true
-		m.emission = Color(1.0, 0.35, 0.25)
-		m.emission_energy_multiplier = 2.4
+		creature_rig.set_telegraph_emission(true, Color(1.0, 0.35, 0.25), 2.4)
 	elif is_winding_up or boss_slam_windup > 0.0:
-		m.emission_enabled = true
-		m.emission = Color(1.0, 0.78, 0.15)
-		m.emission_energy_multiplier = 2.0
+		creature_rig.set_telegraph_emission(true, Color(1.0, 0.78, 0.15), 2.0)
 	elif knocked_out_timer > 0.0:
-		m.emission_enabled = true
-		m.emission = Color(0.65, 0.38, 0.95)
-		m.emission_energy_multiplier = 1.1
+		creature_rig.set_telegraph_emission(true, Color(0.65, 0.38, 0.95), 1.1)
 	elif stun_timer > 0.0 or vulnerable_timer > 0.0:
-		m.emission_enabled = true
-		m.emission = Color(0.32, 0.85, 1.0)
-		m.emission_energy_multiplier = 1.5
+		creature_rig.set_telegraph_emission(true, Color(0.32, 0.85, 1.0), 1.5)
 	elif temperament == "Alpha":
-		m.emission_enabled = true
-		m.emission = Color(0.95, 0.18, 0.12)
-		m.emission_energy_multiplier = 0.85
+		creature_rig.set_telegraph_emission(true, Color(0.95, 0.18, 0.12), 0.85)
 	elif shield_hp > 0.0:
-		m.emission_enabled = true
-		m.emission = Color(0.55, 0.35, 0.92)
-		m.emission_energy_multiplier = 0.55
+		creature_rig.set_telegraph_emission(true, Color(0.55, 0.35, 0.92), 0.55)
 	else:
-		m.emission_enabled = false
+		creature_rig.set_telegraph_emission(false, Color.BLACK, 0.0)
 
 func take_damage(amount: float, knockback: Vector3, status_effect: String = "", guard_break_power: float = 1.0, torpor_mult: float = 1.0) -> void:
 	provoked = true
