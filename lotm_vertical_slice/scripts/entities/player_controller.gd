@@ -29,6 +29,43 @@ const INTERACT_STATIONS := [
 	{"id": "merchant", "label": "Merchant Shop", "pos": Vector3(11, 1.2, 6), "range": 6.0}
 ]
 
+const SKIN_SSS_SHADER := preload("res://assets/shaders/character_skin_sss.gdshader")
+const ALBEDO_FLOOR := Color(0.0706, 0.0784, 0.1020, 1.0) # #12141A
+
+const PATHWAY_EVOLUTION_PALETTES := {
+	"Unawakened Mortal": {"primary": Color(0.16, 0.19, 0.26), "accent": Color(0.78, 0.61, 0.24), "emissive": Color(0.78, 0.61, 0.24)},
+	"Seer of Fog": {"primary": Color(0.15, 0.12, 0.25), "accent": Color(0.78, 0.61, 0.24), "emissive": Color(0.62, 0.40, 0.98)},
+	"Chronos Weaver": {"primary": Color(0.11, 0.18, 0.25), "accent": Color(0.88, 0.76, 0.42), "emissive": Color(0.39, 0.82, 1.0)},
+	"Rift Walker": {"primary": Color(0.11, 0.14, 0.24), "accent": Color(0.45, 0.94, 0.87), "emissive": Color(0.55, 0.36, 0.96)},
+	"Mind Architect": {"primary": Color(0.18, 0.15, 0.28), "accent": Color(0.85, 0.71, 0.31), "emissive": Color(0.89, 0.72, 0.14)},
+	"Solar Herald": {"primary": Color(0.26, 0.18, 0.10), "accent": Color(0.96, 0.76, 0.29), "emissive": Color(1.0, 0.82, 0.40)},
+	"Tempest Sovereign": {"primary": Color(0.09, 0.16, 0.27), "accent": Color(0.49, 0.83, 0.99), "emissive": Color(0.22, 0.74, 0.97)},
+	"Ivory Scholar": {"primary": Color(0.26, 0.24, 0.22), "accent": Color(0.92, 0.88, 0.80), "emissive": Color(0.96, 0.90, 0.77)},
+	"Penitent Shade": {"primary": Color(0.13, 0.12, 0.18), "accent": Color(0.58, 0.64, 0.72), "emissive": Color(0.65, 0.55, 0.98)},
+	"Nocturne Veil": {"primary": Color(0.12, 0.10, 0.17), "accent": Color(0.55, 0.36, 0.96), "emissive": Color(0.75, 0.52, 0.99)},
+	"Pale Ferryman": {"primary": Color(0.12, 0.18, 0.20), "accent": Color(0.60, 0.96, 0.89), "emissive": Color(0.37, 0.92, 0.83)},
+	"Dusk Colossus": {"primary": Color(0.24, 0.14, 0.13), "accent": Color(0.85, 0.47, 0.08), "emissive": Color(0.96, 0.62, 0.09)},
+	"Calamity Witch": {"primary": Color(0.21, 0.11, 0.18), "accent": Color(0.96, 0.25, 0.37), "emissive": Color(0.98, 0.44, 0.52)},
+	"War Marshal": {"primary": Color(0.25, 0.11, 0.13), "accent": Color(0.78, 0.61, 0.24), "emissive": Color(0.94, 0.27, 0.27)},
+	"Arcane Hermit": {"primary": Color(0.13, 0.14, 0.25), "accent": Color(0.77, 0.71, 0.99), "emissive": Color(0.51, 0.55, 0.97)},
+	"Forge Savant": {"primary": Color(0.20, 0.15, 0.12), "accent": Color(0.98, 0.45, 0.09), "emissive": Color(0.98, 0.57, 0.24)},
+	"Fate Spinner": {"primary": Color(0.15, 0.13, 0.22), "accent": Color(0.92, 0.70, 0.08), "emissive": Color(0.75, 0.52, 0.99)},
+	"Verdant Matron": {"primary": Color(0.10, 0.20, 0.15), "accent": Color(0.78, 0.61, 0.24), "emissive": Color(0.29, 0.87, 0.50)},
+	"Crimson Lunar": {"primary": Color(0.26, 0.09, 0.13), "accent": Color(0.96, 0.25, 0.37), "emissive": Color(0.88, 0.11, 0.28)},
+	"Abyssal Maw": {"primary": Color(0.20, 0.10, 0.10), "accent": Color(0.86, 0.15, 0.15), "emissive": Color(0.98, 0.45, 0.09)},
+	"Bound Wraith": {"primary": Color(0.12, 0.16, 0.21), "accent": Color(0.40, 0.91, 0.98), "emissive": Color(0.13, 0.83, 0.93)},
+	"Shadow Sovereign": {"primary": Color(0.11, 0.11, 0.15), "accent": Color(0.62, 0.40, 0.98), "emissive": Color(0.49, 0.23, 0.93)},
+	"Law Arbiter": {"primary": Color(0.18, 0.15, 0.12), "accent": Color(0.92, 0.70, 0.08), "emissive": Color(0.98, 0.80, 0.08)},
+	"Mirage Dancer": {"primary": Color(0.19, 0.12, 0.24), "accent": Color(0.96, 0.45, 0.71), "emissive": Color(0.91, 0.47, 0.98)},
+	"Gilded Miser": {"primary": Color(0.23, 0.18, 0.10), "accent": Color(0.98, 0.75, 0.14), "emissive": Color(0.99, 0.88, 0.28)},
+	"Iron Orator": {"primary": Color(0.17, 0.19, 0.23), "accent": Color(0.58, 0.64, 0.72), "emissive": Color(0.89, 0.91, 0.94)},
+	"Ash Nomad": {"primary": Color(0.20, 0.14, 0.12), "accent": Color(0.92, 0.35, 0.05), "emissive": Color(0.99, 0.73, 0.45)},
+	"Waking Dreamer": {"primary": Color(0.15, 0.13, 0.25), "accent": Color(0.65, 0.71, 0.99), "emissive": Color(0.78, 0.82, 0.99)},
+	"Soul Broker": {"primary": Color(0.12, 0.18, 0.16), "accent": Color(0.20, 0.83, 0.60), "emissive": Color(0.43, 0.91, 0.72)},
+	"Thorn Penitent": {"primary": Color(0.15, 0.18, 0.12), "accent": Color(0.52, 0.80, 0.09), "emissive": Color(0.64, 0.90, 0.21)},
+	"Star Magistrate": {"primary": Color(0.11, 0.14, 0.24), "accent": Color(0.99, 0.90, 0.54), "emissive": Color(0.58, 0.77, 0.99)}
+}
+
 var progression: ProgressionSystem
 var combat: CombatAndCraftingSystem
 var racial: RacialAbilityController
@@ -39,19 +76,29 @@ var story_system: StoryAndFactionSystem
 var dialogue_system: DialogueAndVoiceSystem
 var aura_haki: AuraHakiSystem
 var skill_tree: SkillTreeSystem
-var _pre_haki_materials: Dictionary = {} # MeshInstance3D -> outfit Material captured before Armament coating
+var _pre_haki_materials: Dictionary = {} # MeshInstance3D -> outfit/skin Material captured before Armament coating
 
 var cam_pivot: Node3D
 var spring_arm: SpringArm3D
 var camera: Camera3D
 var preview_camera: Camera3D
 
-# ARK / Anime + Hogwarts Legacy-style customizable 3D rig
+# 7.5-head stylized-realistic customizable 3D rig (Male / Female tailored + SSS skin + Evolution)
+var body_type: String = "male"
 var avatar_root: Node3D
+var evolution_visual_root: Node3D
 var left_arm: MeshInstance3D
 var right_arm: MeshInstance3D
+var left_forearm: MeshInstance3D
+var right_forearm: MeshInstance3D
+var left_hand: MeshInstance3D
+var right_hand: MeshInstance3D
 var left_leg: MeshInstance3D
 var right_leg: MeshInstance3D
+var left_shin: MeshInstance3D
+var right_shin: MeshInstance3D
+var left_boot: MeshInstance3D
+var right_boot: MeshInstance3D
 var left_shoulder: Node3D
 var right_shoulder: Node3D
 var left_hip: Node3D
@@ -61,15 +108,25 @@ var weapon_joint: Node3D
 var head_mesh: MeshInstance3D
 var jaw_mesh: MeshInstance3D
 var brow_mesh: MeshInstance3D
+var nose_mesh: MeshInstance3D
+var cheek_meshes: Array[MeshInstance3D] = []
+var ear_meshes: Array[MeshInstance3D] = []
 var eye_meshes: Array[MeshInstance3D] = []
+var eye_sclera_meshes: Array[MeshInstance3D] = []
 var hair_mesh: MeshInstance3D
+var hair_layers_root: Node3D
 var headgear_root: Node3D
 var facial_feature_root: Node3D
 var race_traits_root: Node3D
 var dragonborn_variant_idx: int = 0
+var neck_mesh: MeshInstance3D
 var torso_mesh: MeshInstance3D
+var chest_relief_mesh: MeshInstance3D
+var collar_mesh: MeshInstance3D
+var lapels_mesh: MeshInstance3D
 var coat_mesh: MeshInstance3D
 var sash_mesh: MeshInstance3D
+var belt_buckle_mesh: MeshInstance3D
 var weapon_mesh: MeshInstance3D
 var torch_light: OmniLight3D
 var grapple_rope: MeshInstance3D
@@ -157,6 +214,30 @@ var duelist_crit_timer: float = 0.0
 var archon_buff_timer: float = 0.0
 var appearance_state: Dictionary = {}
 var _base_coat_color: Color = Color(0.14, 0.17, 0.25)
+var _base_accent_color: Color = Color(0.78, 0.64, 0.26)
+var _base_skin_color: Color = Color(0.38, 0.24, 0.16)
+var _base_hair_color: Color = Color(0.08, 0.08, 0.10)
+var _base_eye_color: Color = Color(0.95, 0.78, 0.28)
+var _skin_sss_material: ShaderMaterial
+var _current_face_preset: Dictionary = {}
+var _current_hair_style: String = "Victorian Swept"
+var _evo_anim_time: float = 0.0
+var _evo_halo_group: Node3D
+var _evo_halo_rings: Array[Node3D] = []
+var _evo_orbit_rings: Array[Node3D] = []
+var _evo_motes: Array[Node3D] = []
+var _evo_dorsal_crest: Node3D
+var _evo_cuff_left: MeshInstance3D
+var _evo_cuff_right: MeshInstance3D
+var _evo_mantle_group: Node3D
+var _evo_seq_rank: int = 10
+var _evo_mastery_ratio: float = 0.0
+var _evo_pathway_name: String = "Unawakened Mortal"
+var _last_evo_signature: String = ""
+var _idle_left_shoulder_rot: Vector3 = Vector3(0.03, 0.0, 0.08)
+var _idle_right_shoulder_rot: Vector3 = Vector3(0.03, 0.0, -0.08)
+var _idle_left_hip_rot: Vector3 = Vector3.ZERO
+var _idle_right_hip_rot: Vector3 = Vector3.ZERO
 var locked_target: EnemyEntity = null
 var camera_shake_strength: float = 0.0
 var camera_shake_timer: float = 0.0
@@ -211,12 +292,18 @@ func setup(
 	skill_tree = skill_sys
 	if aura_haki:
 		aura_haki.armament_stage_changed.connect(_refresh_armament_aura_visual)
+	if progression:
+		progression.pathway_awakened.connect(_on_pathway_awakened)
+		progression.stats_changed.connect(_on_progression_stats_changed)
+	if skill_tree:
+		skill_tree.skill_tree_changed.connect(_on_skill_tree_changed)
 
 	_build_player_visuals_and_camera()
 	if combat:
 		combat.loadout_changed.connect(refresh_weapon_visual)
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	refresh_weapon_visual()
+	refresh_pathway_evolution_visuals(true)
 	set_preview_mode(true)
 
 func _on_joy_connection_changed(device: int, connected: bool) -> void:
@@ -225,15 +312,419 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 	else:
 		status_message.emit("Controller Disconnected.")
 
+func _normalize_body_type(raw_type: String) -> String:
+	var low := raw_type.strip_edges().to_lower()
+	return "female" if low == "female" else "male"
+
+func _floor_albedo(col: Color) -> Color:
+	return Color(
+		maxf(col.r, ALBEDO_FLOOR.r),
+		maxf(col.g, ALBEDO_FLOOR.g),
+		maxf(col.b, ALBEDO_FLOOR.b),
+		col.a
+	)
+
 func _make_anime_mat(col: Color, rough: float = 0.55, rim: float = 0.45, metal: float = 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
+	mat.albedo_color = _floor_albedo(col)
 	mat.roughness = rough
 	mat.metallic = metal
 	mat.rim_enabled = true
 	mat.rim = rim
 	mat.rim_tint = 0.35
 	return mat
+
+func _make_skin_sss_mat(col: Color, seq_glow_strength: float = 0.0, seq_glow_col: Color = Color(0.62, 0.40, 0.98)) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = SKIN_SSS_SHADER
+	var luma := clampf(col.get_luminance(), 0.0, 1.0)
+	mat.set_shader_parameter("albedo_color", col)
+	mat.set_shader_parameter("roughness", lerpf(0.50, 0.57, luma))
+	mat.set_shader_parameter("sss_strength", lerpf(0.24, 0.16, luma))
+	mat.set_shader_parameter("sss_tint", Color(0.545, 0.149, 0.208, 1.0))
+	mat.set_shader_parameter("rim_strength", 0.36)
+	mat.set_shader_parameter("rim_power", 3.2)
+	mat.set_shader_parameter("rim_tint", Color(0.92, 0.76, 0.58, 1.0))
+	mat.set_shader_parameter("sequence_glow_strength", seq_glow_strength)
+	mat.set_shader_parameter("sequence_glow_color", seq_glow_col)
+	return mat
+
+func _build_indexed_loft_mesh(rings: Array, close_top: bool = true, close_bottom: bool = true) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	if rings.size() < 2:
+		return mesh
+	var first_ring := rings[0] as Array
+	var segs := first_ring.size()
+	if segs < 3:
+		return mesh
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var ring_count := rings.size()
+	for r in range(ring_count):
+		var ring := rings[r] as Array
+		var v_coord := float(r) / float(maxi(1, ring_count - 1))
+		for s in range(segs):
+			var pt := ring[s] as Vector3
+			verts.append(pt)
+			uvs.append(Vector2(float(s) / float(segs), v_coord))
+	for r in range(ring_count - 1):
+		var row0 := r * segs
+		var row1 := (r + 1) * segs
+		for s in range(segs):
+			var sn := (s + 1) % segs
+			var i00 := row0 + s
+			var i10 := row0 + sn
+			var i01 := row1 + s
+			var i11 := row1 + sn
+			# Godot front-face CW winding: (v2 - v0).cross(v1 - v0) points outward.
+			indices.append(i00)
+			indices.append(i11)
+			indices.append(i01)
+			indices.append(i00)
+			indices.append(i10)
+			indices.append(i11)
+	if close_bottom:
+		var bot_center := Vector3.ZERO
+		var bot_ring := rings[0] as Array
+		for pt in bot_ring:
+			bot_center += pt as Vector3
+		bot_center /= float(segs)
+		var bot_idx := verts.size()
+		verts.append(bot_center)
+		uvs.append(Vector2(0.5, 0.0))
+		for s in range(segs):
+			var sn := (s + 1) % segs
+			indices.append(bot_idx)
+			indices.append(sn)
+			indices.append(s)
+	if close_top:
+		var top_center := Vector3.ZERO
+		var top_ring := rings[ring_count - 1] as Array
+		for pt in top_ring:
+			top_center += pt as Vector3
+		top_center /= float(segs)
+		var top_idx := verts.size()
+		verts.append(top_center)
+		uvs.append(Vector2(0.5, 1.0))
+		var top_row := (ring_count - 1) * segs
+		for s in range(segs):
+			var sn := (s + 1) % segs
+			indices.append(top_idx)
+			indices.append(top_row + s)
+			indices.append(top_row + sn)
+	var norms := PackedVector3Array()
+	norms.resize(verts.size())
+	for i in range(norms.size()):
+		norms[i] = Vector3.ZERO
+	for ti in range(0, indices.size(), 3):
+		var ia := indices[ti]
+		var ib := indices[ti + 1]
+		var ic := indices[ti + 2]
+		var fn := (verts[ic] - verts[ia]).cross(verts[ib] - verts[ia])
+		norms[ia] += fn
+		norms[ib] += fn
+		norms[ic] += fn
+	for i in range(norms.size()):
+		var n := norms[i]
+		norms[i] = n.normalized() if n.length_squared() > 0.000001 else Vector3.UP
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+func _superellipse_ring(y: float, rx: float, rz: float, power_p: float = 2.4, segs: int = 20, front_z_bias: float = 0.0, front_flat: float = 0.0) -> Array:
+	var pts: Array = []
+	var exp_p := 2.0 / maxf(1.0, power_p)
+	for s in range(segs):
+		var theta := float(s) / float(segs) * TAU
+		var ca := cos(theta)
+		var sa := sin(theta)
+		var sx := signf(ca) * pow(absf(ca), exp_p) * rx
+		var sz := signf(sa) * pow(absf(sa), exp_p) * rz
+		# Forward is -Z (sa < 0). Apply planar front flattening for tension-bridged chest or costal shelf.
+		if sa < 0.0:
+			sz -= front_z_bias * absf(sa)
+			if front_flat > 0.0:
+				var center_mask := pow(clampf(absf(sa), 0.0, 1.0), 1.6)
+				sz = lerpf(sz, -rz * (1.0 - front_flat * 0.25), front_flat * center_mask * 0.45)
+		pts.append(Vector3(sx, y, sz))
+	return pts
+
+func _build_torso_mesh(is_female: bool) -> ArrayMesh:
+	# 7.5-head stylized-realistic torso spanning Y=1.05..1.47 (local y=-0.21..+0.21 around Y=1.26).
+	var rings: Array = []
+	if is_female:
+		rings.append(_superellipse_ring(-0.21, 0.194, 0.126, 2.3, 20, 0.004)) # Pelvic hip flare (1.10x)
+		rings.append(_superellipse_ring(-0.11, 0.152, 0.098, 2.2, 20, 0.006)) # Defined waist cinch (0.86x)
+		rings.append(_superellipse_ring(-0.01, 0.190, 0.118, 2.3, 20, 0.010)) # Under-bust ribcage
+		rings.append(_superellipse_ring(0.08,  0.210, 0.126, 2.4, 20, 0.012)) # Mid-thorax
+		rings.append(_superellipse_ring(0.16,  0.212, 0.108, 2.5, 20, 0.004)) # Clavicle shelf (narrower ±0.34 shoulder)
+		rings.append(_superellipse_ring(0.21,  0.145, 0.094, 2.2, 20, 0.000)) # Neck collar base
+	else:
+		rings.append(_superellipse_ring(-0.21, 0.178, 0.114, 2.4, 20, 0.004)) # Tailored waist bottom
+		rings.append(_superellipse_ring(-0.10, 0.204, 0.125, 2.8, 20, 0.008, 0.35)) # Lower rib taper
+		rings.append(_superellipse_ring(0.02,  0.245, 0.140, 3.6, 20, 0.014, 0.72)) # Crisp horizontal costal shelf (W:Z ≈ 1.75:1)
+		rings.append(_superellipse_ring(0.11,  0.260, 0.146, 3.6, 20, 0.016, 0.78)) # Planar superellipse pectoral plateau
+		rings.append(_superellipse_ring(0.17,  0.238, 0.120, 3.0, 20, 0.006, 0.45)) # Flush clavicle origin
+		rings.append(_superellipse_ring(0.21,  0.160, 0.102, 2.3, 20, 0.000)) # Collar base
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_chest_relief_mesh(is_female: bool) -> ArrayMesh:
+	# Separate chest tailoring overlay:
+	# - Male: tension-bridged planar superellipse pectoral coat/chest plate (never round domes)
+	# - Female: outward-splayed (16 deg) teardrop bust relief under tailored coat lapels
+	if not is_female:
+		var rings: Array = []
+		rings.append(_superellipse_ring(-0.08, 0.196, 0.124, 3.4, 20, 0.012, 0.85)) # Lower costal shelf (0 deg droop)
+		rings.append(_superellipse_ring(-0.04, 0.234, 0.142, 3.8, 20, 0.020, 0.90)) # Crisp shelf edge
+		rings.append(_superellipse_ring(0.04,  0.244, 0.146, 3.8, 20, 0.022, 0.90)) # Tension-bridged sternal plane
+		rings.append(_superellipse_ring(0.10,  0.220, 0.126, 3.2, 20, 0.010, 0.75)) # Axillary 42-deg taper
+		return _build_indexed_loft_mesh(rings, true, true)
+
+	# Female: build combined outward-splayed (16 deg) teardrop bust relief under coat lapels.
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var lat_steps := 10
+	var lon_steps := 14
+	var splay_rad := deg_to_rad(16.0)
+	for side in [-1.0, 1.0]:
+		var base_v := verts.size()
+		var center := Vector3(side * 0.088, 0.025, -0.108)
+		var yaw := side * splay_rad
+		var cy := cos(yaw)
+		var sy := sin(yaw)
+		for iy in range(lat_steps + 1):
+			var v := float(iy) / float(lat_steps) # 0=bottom crease, 1=clavicle upper pole
+			var phi := (v - 0.5) * PI # -PI/2 .. +PI/2
+			var cp := cos(phi)
+			var sp := sin(phi)
+			# Teardrop profile: upper pole tapers gradually (wz_top:wz_bot ≈ 1.65:1), fuller lower U-crease.
+			var teardrop := lerpf(1.12, 0.68, smoothstep(0.0, 1.0, v))
+			var ry := 0.082
+			var rx := 0.074 * teardrop
+			var rz := 0.056 * (0.85 + 0.35 * sin(v * PI))
+			for ix in range(lon_steps + 1):
+				var u := float(ix) / float(lon_steps)
+				var theta := (u - 0.5) * PI # front-facing hemisphere (-PI/2 .. +PI/2)
+				var lx := sin(theta) * cp * rx
+				var ly := sp * ry
+				var lz := -cos(theta) * cp * rz
+				# Apply 16-deg outward Y-axis splay + slight upward pole slope.
+				var sx := lx * cy - lz * sy
+				var sz := lx * sy + lz * cy
+				verts.append(center + Vector3(sx, ly, sz))
+				uvs.append(Vector2(u, v))
+		var stride := lon_steps + 1
+		for iy in range(lat_steps):
+			for ix in range(lon_steps):
+				var i00 := base_v + iy * stride + ix
+				var i10 := i00 + 1
+				var i01 := i00 + stride
+				var i11 := i01 + 1
+				if iy < lat_steps - 1:
+					indices.append(i00)
+					indices.append(i11)
+					indices.append(i01)
+				if iy > 0:
+					indices.append(i00)
+					indices.append(i10)
+					indices.append(i11)
+	var norms := PackedVector3Array()
+	norms.resize(verts.size())
+	for i in range(norms.size()):
+		norms[i] = Vector3.ZERO
+	for ti in range(0, indices.size(), 3):
+		var ia := indices[ti]
+		var ib := indices[ti + 1]
+		var ic := indices[ti + 2]
+		var fn := (verts[ic] - verts[ia]).cross(verts[ib] - verts[ia])
+		norms[ia] += fn
+		norms[ib] += fn
+		norms[ic] += fn
+	for i in range(norms.size()):
+		var n := norms[i]
+		norms[i] = n.normalized() if n.length_squared() > 0.000001 else -Vector3.FORWARD
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+func _build_coat_skirt_mesh(is_female: bool) -> ArrayMesh:
+	# Gravity-draped tailored coat skirt with front slit and modeled hem thickness.
+	var flare := 1.10 if is_female else 1.00
+	var waist_rx := 0.165 if is_female else 0.186
+	var waist_rz := 0.110 if is_female else 0.122
+	var rings: Array = []
+	var y_levels := [-0.26, -0.14, 0.02, 0.16, 0.25]
+	var rx_scales := [1.46 * flare, 1.38 * flare, 1.24 * flare, 1.06, 1.00]
+	var rz_scales := [1.42 * flare, 1.34 * flare, 1.22 * flare, 1.05, 1.00]
+	var segs := 18
+	for r in range(y_levels.size()):
+		var pts: Array = []
+		var rx := waist_rx * float(rx_scales[r])
+		var rz := waist_rz * float(rz_scales[r])
+		var y := float(y_levels[r])
+		# Open front trenchcoat arc: starts at -Z+28 deg and wraps around back to -Z-28 deg.
+		for s in range(segs):
+			var t := float(s) / float(segs - 1)
+			var angle := lerpf(-PI * 0.5 + 0.42, PI * 1.5 - 0.42, t)
+			var px := cos(angle) * rx
+			var pz := sin(angle) * rz + 0.02
+			pts.append(Vector3(px, y, pz))
+		rings.append(pts)
+	# Build open-arc double-sided shell with modeled 10mm wall thickness for clean hem silhouette.
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var wall_t := 0.012
+	var rc := rings.size()
+	for shell in [0, 1]:
+		var base_v := verts.size()
+		var offset_r := 0.0 if shell == 0 else -wall_t
+		for r in range(rc):
+			var ring := rings[r] as Array
+			for s in range(segs):
+				var p := ring[s] as Vector3
+				var radial := Vector3(p.x, 0.0, p.z - 0.02)
+				var nrm := radial.normalized() if radial.length_squared() > 0.0001 else Vector3.BACK
+				verts.append(p + nrm * offset_r)
+				uvs.append(Vector2(float(s) / float(segs - 1), float(r) / float(rc - 1)))
+		for r in range(rc - 1):
+			var row0 := base_v + r * segs
+			var row1 := base_v + (r + 1) * segs
+			for s in range(segs - 1):
+				var i00 := row0 + s
+				var i10 := i00 + 1
+				var i01 := row1 + s
+				var i11 := i01 + 1
+				if shell == 0:
+					indices.append(i00); indices.append(i11); indices.append(i01)
+					indices.append(i00); indices.append(i10); indices.append(i11)
+				else:
+					indices.append(i00); indices.append(i01); indices.append(i11)
+					indices.append(i00); indices.append(i11); indices.append(i10)
+	# Cap bottom hem lip between outer shell (0) and inner shell (rc*segs).
+	var inner_off := rc * segs
+	for s in range(segs - 1):
+		var o0 := s
+		var o1 := s + 1
+		var n0 := inner_off + s
+		var n1 := inner_off + s + 1
+		indices.append(o0); indices.append(n1); indices.append(o1)
+		indices.append(o0); indices.append(n0); indices.append(n1)
+	var norms := PackedVector3Array()
+	norms.resize(verts.size())
+	for i in range(norms.size()):
+		norms[i] = Vector3.ZERO
+	for ti in range(0, indices.size(), 3):
+		var ia := indices[ti]
+		var ib := indices[ti + 1]
+		var ic := indices[ti + 2]
+		var fn := (verts[ic] - verts[ia]).cross(verts[ib] - verts[ia])
+		norms[ia] += fn
+		norms[ib] += fn
+		norms[ic] += fn
+	for i in range(norms.size()):
+		var n := norms[i]
+		norms[i] = n.normalized() if n.length_squared() > 0.000001 else Vector3.BACK
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+func _build_collar_mesh(is_female: bool) -> ArrayMesh:
+	var rx := 0.105 if is_female else 0.118
+	var rz := 0.095 if is_female else 0.106
+	var rings: Array = [
+		_superellipse_ring(-0.03, rx * 1.10, rz * 1.10, 2.2, 16),
+		_superellipse_ring(0.015, rx * 1.05, rz * 1.05, 2.2, 16),
+		_superellipse_ring(0.055, rx * 1.14, rz * 1.14, 2.2, 16)
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_lapels_mesh(is_female: bool) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var w_top := 0.105 if is_female else 0.122
+	var w_bot := 0.042 if is_female else 0.052
+	var z_top := -0.108 if is_female else -0.122
+	var z_mid := -0.146 if is_female else -0.148
+	var z_bot := -0.112 if is_female else -0.125
+	var thick := 0.010
+	for side in [-1.0, 1.0]:
+		var bv := verts.size()
+		# Angled lapel ribbon from shoulder collar down to waist cinch with 10mm return thickness.
+		var outer_pts := [
+			Vector3(side * w_top, 0.19, z_top),
+			Vector3(side * (w_top * 0.92), 0.04, z_mid),
+			Vector3(side * w_bot, -0.16, z_bot)
+		]
+		var inner_pts := [
+			Vector3(side * (w_top - 0.045), 0.19, z_top - 0.012),
+			Vector3(side * (w_top * 0.44), 0.04, z_mid - 0.010),
+			Vector3(side * (w_bot - 0.025), -0.16, z_bot - 0.008)
+		]
+		for layer in [0, 1]:
+			var z_off := 0.0 if layer == 0 else thick
+			for i in range(3):
+				verts.append((outer_pts[i] as Vector3) + Vector3(0.0, 0.0, z_off))
+				uvs.append(Vector2(0.0, float(i) * 0.5))
+				verts.append((inner_pts[i] as Vector3) + Vector3(0.0, 0.0, z_off))
+				uvs.append(Vector2(1.0, float(i) * 0.5))
+		for i in range(2):
+			var f0 := bv + i * 2
+			var b0 := bv + 6 + i * 2
+			if side > 0.0:
+				indices.append(f0); indices.append(f0 + 3); indices.append(f0 + 2)
+				indices.append(f0); indices.append(f0 + 1); indices.append(f0 + 3)
+				indices.append(b0); indices.append(b0 + 2); indices.append(b0 + 3)
+				indices.append(b0); indices.append(b0 + 3); indices.append(b0 + 1)
+			else:
+				indices.append(f0); indices.append(f0 + 2); indices.append(f0 + 3)
+				indices.append(f0); indices.append(f0 + 3); indices.append(f0 + 1)
+				indices.append(b0); indices.append(b0 + 3); indices.append(b0 + 2)
+				indices.append(b0); indices.append(b0 + 1); indices.append(b0 + 3)
+	var norms := PackedVector3Array()
+	norms.resize(verts.size())
+	for i in range(norms.size()):
+		norms[i] = Vector3.ZERO
+	for ti in range(0, indices.size(), 3):
+		var ia := indices[ti]
+		var ib := indices[ti + 1]
+		var ic := indices[ti + 2]
+		var fn := (verts[ic] - verts[ia]).cross(verts[ib] - verts[ia])
+		norms[ia] += fn
+		norms[ib] += fn
+		norms[ic] += fn
+	for i in range(norms.size()):
+		var n := norms[i]
+		norms[i] = n.normalized() if n.length_squared() > 0.000001 else -Vector3.FORWARD
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 func _build_player_visuals_and_camera() -> void:
 	var col := CollisionShape3D.new()
@@ -248,95 +739,190 @@ func _build_player_visuals_and_camera() -> void:
 	avatar_root.name = "ArkAnimeAvatar"
 	add_child(avatar_root)
 
-	var skin_mat := _make_anime_mat(Color(0.38, 0.24, 0.16), 0.58, 0.35)
-	var hair_mat := _make_anime_mat(Color(0.08, 0.08, 0.10), 0.42, 0.65)
-	var coat_mat := _make_anime_mat(Color(0.14, 0.17, 0.25), 0.68, 0.5)
-	var accent_mat := _make_anime_mat(Color(0.78, 0.64, 0.26), 0.42, 0.5, 0.35)
-	var trouser_mat := _make_anime_mat(Color(0.10, 0.11, 0.14), 0.78, 0.25)
+	evolution_visual_root = Node3D.new()
+	evolution_visual_root.name = "PathwayEvolutionRoot"
+	avatar_root.add_child(evolution_visual_root)
 
-	# Torso + Tribal/Victorian Coat + Sash Accent
+	_skin_sss_material = _make_skin_sss_mat(_base_skin_color)
+	var hair_mat := _make_anime_mat(_base_hair_color, 0.42, 0.65)
+	var coat_mat := _make_anime_mat(_base_coat_color, 0.68, 0.5)
+	var accent_mat := _make_anime_mat(_base_accent_color, 0.42, 0.5, 0.45)
+	var trouser_mat := _make_anime_mat(Color(0.10, 0.11, 0.14), 0.78, 0.25)
+	var boot_mat := _make_anime_mat(Color(0.14, 0.11, 0.09), 0.52, 0.35, 0.10)
+
+	# 7.5-Head Stylized-Realistic Torso, Tailored Coat, Collar, Lapels & Belt Cinch
+	neck_mesh = MeshInstance3D.new()
+	var neck_cyl := CylinderMesh.new()
+	neck_cyl.top_radius = 0.056
+	neck_cyl.bottom_radius = 0.068
+	neck_cyl.height = 0.16
+	neck_mesh.mesh = neck_cyl
+	neck_mesh.position = Vector3(0.0, 1.50, 0.008)
+	neck_mesh.material_override = _skin_sss_material
+	avatar_root.add_child(neck_mesh)
+
 	torso_mesh = MeshInstance3D.new()
-	var tbox := BoxMesh.new()
-	tbox.size = Vector3(0.56, 0.64, 0.30)
-	torso_mesh.mesh = tbox
-	torso_mesh.position = Vector3(0.0, 1.12, 0.0)
+	torso_mesh.position = Vector3(0.0, 1.26, 0.0)
 	torso_mesh.material_override = coat_mat
 	avatar_root.add_child(torso_mesh)
 
+	chest_relief_mesh = MeshInstance3D.new()
+	chest_relief_mesh.position = Vector3(0.0, 1.28, 0.0)
+	chest_relief_mesh.material_override = coat_mat
+	avatar_root.add_child(chest_relief_mesh)
+
+	collar_mesh = MeshInstance3D.new()
+	collar_mesh.position = Vector3(0.0, 1.47, 0.01)
+	collar_mesh.material_override = coat_mat
+	avatar_root.add_child(collar_mesh)
+
+	lapels_mesh = MeshInstance3D.new()
+	lapels_mesh.position = Vector3(0.0, 1.26, 0.0)
+	lapels_mesh.material_override = coat_mat
+	avatar_root.add_child(lapels_mesh)
+
 	sash_mesh = MeshInstance3D.new()
-	var sbox := BoxMesh.new()
-	sbox.size = Vector3(0.60, 0.16, 0.33)
-	sash_mesh.mesh = sbox
-	sash_mesh.position = Vector3(0.0, 1.36, 0.0)
+	var scyl := CylinderMesh.new()
+	scyl.top_radius = 0.178
+	scyl.bottom_radius = 0.184
+	scyl.height = 0.09
+	sash_mesh.mesh = scyl
+	sash_mesh.scale = Vector3(1.12, 1.0, 0.72)
+	sash_mesh.position = Vector3(0.0, 1.07, 0.0)
 	sash_mesh.material_override = accent_mat
 	avatar_root.add_child(sash_mesh)
 
+	belt_buckle_mesh = MeshInstance3D.new()
+	var bb := BoxMesh.new()
+	bb.size = Vector3(0.085, 0.065, 0.032)
+	belt_buckle_mesh.mesh = bb
+	belt_buckle_mesh.position = Vector3(0.0, 1.07, -0.132)
+	belt_buckle_mesh.material_override = accent_mat
+	avatar_root.add_child(belt_buckle_mesh)
+
 	coat_mesh = MeshInstance3D.new()
-	var cbox := BoxMesh.new()
-	cbox.size = Vector3(0.60, 0.46, 0.34)
-	coat_mesh.mesh = cbox
-	coat_mesh.position = Vector3(0.0, 0.68, 0.04)
+	coat_mesh.position = Vector3(0.0, 0.84, 0.0)
 	coat_mesh.material_override = coat_mat
 	avatar_root.add_child(coat_mesh)
 
-	# Sculpted Hogwarts Legacy-style Face (Head + Jaw + Brow + Eyes)
+	# 7.5-Head Sculpted Face (Cranium + Tailored Jaw + Brow + Nose Bridge + Cheekbones + Ears + Eyes)
 	head_joint = Node3D.new()
-	head_joint.position = Vector3(0.0, 1.66, 0.0)
+	head_joint.position = Vector3(0.0, 1.67, 0.0)
 	avatar_root.add_child(head_joint)
+
 	head_mesh = MeshInstance3D.new()
 	var hsphere := SphereMesh.new()
-	hsphere.radius = 0.20
-	hsphere.height = 0.42
+	hsphere.radius = 0.124
+	hsphere.height = 0.255
+	hsphere.radial_segments = 24
+	hsphere.rings = 14
 	head_mesh.mesh = hsphere
 	head_mesh.position = Vector3.ZERO
-	head_mesh.material_override = skin_mat
+	head_mesh.material_override = _skin_sss_material
 	head_joint.add_child(head_mesh)
 
 	jaw_mesh = MeshInstance3D.new()
 	var jbox := BoxMesh.new()
-	jbox.size = Vector3(0.24, 0.14, 0.22)
+	jbox.size = Vector3(0.155, 0.095, 0.150)
 	jaw_mesh.mesh = jbox
-	jaw_mesh.position = Vector3(0.0, -0.12, -0.04)
-	jaw_mesh.material_override = skin_mat
+	jaw_mesh.position = Vector3(0.0, -0.084, -0.026)
+	jaw_mesh.material_override = _skin_sss_material
 	head_joint.add_child(jaw_mesh)
+
+	nose_mesh = MeshInstance3D.new()
+	var ncone := CylinderMesh.new()
+	ncone.top_radius = 0.011
+	ncone.bottom_radius = 0.020
+	ncone.height = 0.056
+	ncone.radial_segments = 10
+	nose_mesh.mesh = ncone
+	nose_mesh.position = Vector3(0.0, -0.018, -0.126)
+	nose_mesh.rotation_degrees = Vector3(14.0, 0.0, 0.0)
+	nose_mesh.material_override = _skin_sss_material
+	head_joint.add_child(nose_mesh)
+
+	cheek_meshes.clear()
+	for cx in [-1.0, 1.0]:
+		var cheek := MeshInstance3D.new()
+		var cs := SphereMesh.new()
+		cs.radius = 0.036
+		cs.height = 0.044
+		cheek.mesh = cs
+		cheek.position = Vector3(cx * 0.064, -0.026, -0.094)
+		cheek.scale = Vector3(1.10, 0.72, 0.85)
+		cheek.material_override = _skin_sss_material
+		head_joint.add_child(cheek)
+		cheek_meshes.append(cheek)
+
+	ear_meshes.clear()
+	for ex_side in [-1.0, 1.0]:
+		var ear := MeshInstance3D.new()
+		var es := SphereMesh.new()
+		es.radius = 0.024
+		es.height = 0.056
+		ear.mesh = es
+		ear.position = Vector3(ex_side * 0.122, -0.004, 0.002)
+		ear.scale = Vector3(0.45, 1.0, 0.72)
+		ear.rotation_degrees = Vector3(-8.0, ex_side * 16.0, 0.0)
+		ear.material_override = _skin_sss_material
+		head_joint.add_child(ear)
+		ear_meshes.append(ear)
 
 	brow_mesh = MeshInstance3D.new()
 	var bbox := BoxMesh.new()
-	bbox.size = Vector3(0.24, 0.032, 0.05)
+	bbox.size = Vector3(0.156, 0.020, 0.034)
 	brow_mesh.mesh = bbox
-	brow_mesh.position = Vector3(0.0, 0.05, -0.175)
+	brow_mesh.position = Vector3(0.0, 0.032, -0.114)
 	brow_mesh.material_override = hair_mat
 	head_joint.add_child(brow_mesh)
 
 	eye_meshes.clear()
-	for ex in [-0.075, 0.075]:
+	eye_sclera_meshes.clear()
+	var sclera_mat := _make_anime_mat(Color(0.92, 0.90, 0.86), 0.32, 0.20)
+	for ex in [-0.046, 0.046]:
+		var sclera := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.024
+		sm.height = 0.032
+		sclera.mesh = sm
+		sclera.scale = Vector3(1.15, 0.78, 0.55)
+		sclera.position = Vector3(ex, 0.008, -0.112)
+		sclera.material_override = sclera_mat
+		head_joint.add_child(sclera)
+		eye_sclera_meshes.append(sclera)
+
 		var eye := MeshInstance3D.new()
 		var es := SphereMesh.new()
-		es.radius = 0.029
-		es.height = 0.058
+		es.radius = 0.019
+		es.height = 0.038
 		eye.mesh = es
-		eye.position = Vector3(ex, 0.01, -0.185)
+		eye.position = Vector3(ex, 0.008, -0.118)
 		var emat := StandardMaterial3D.new()
-		emat.albedo_color = Color(0.95, 0.78, 0.28)
+		emat.albedo_color = _base_eye_color
 		emat.emission_enabled = true
-		emat.emission = Color(0.95, 0.78, 0.28)
+		emat.emission = _base_eye_color
 		emat.emission_energy_multiplier = 0.75
 		eye.material_override = emat
 		head_joint.add_child(eye)
 		eye_meshes.append(eye)
 
-	# Hair + Dynamic Headgear anchor
+	# Layered Hair + Dynamic Headgear & Facial Features
 	hair_mesh = MeshInstance3D.new()
 	var hair_sphere := SphereMesh.new()
-	hair_sphere.radius = 0.225
-	hair_sphere.height = 0.34
+	hair_sphere.radius = 0.138
+	hair_sphere.height = 0.22
 	hair_mesh.mesh = hair_sphere
-	hair_mesh.position = Vector3(0.0, 0.08, 0.03)
+	hair_mesh.position = Vector3(0.0, 0.052, 0.020)
 	hair_mesh.material_override = hair_mat
 	head_joint.add_child(hair_mesh)
 
+	hair_layers_root = Node3D.new()
+	hair_layers_root.name = "HairLayers"
+	head_joint.add_child(hair_layers_root)
+	_rebuild_hair_layers(_current_hair_style, hair_mat)
+
 	headgear_root = Node3D.new()
-	headgear_root.position = Vector3(0.0, 0.18, 0.0)
+	headgear_root.position = Vector3(0.0, 0.115, 0.0)
 	head_joint.add_child(headgear_root)
 
 	facial_feature_root = Node3D.new()
@@ -346,48 +932,110 @@ func _build_player_visuals_and_camera() -> void:
 	avatar_root.add_child(race_traits_root)
 	dragonborn_variant_idx = randi() % GameCatalog.DRAGONBORN_SUBTLE_VARIANTS.size()
 
-	# Articulated shoulder and hip joints. The visible meshes remain children
-	# of their joints so movement and attacks rotate around believable pivots.
-	var arm_mesh_res := CapsuleMesh.new()
-	arm_mesh_res.radius = 0.095
-	arm_mesh_res.height = 0.62
+	# Articulated 7.5-head Shoulders -> Upper Arms -> Forearms/Cuffs -> Hands
+	var upper_arm_res := CylinderMesh.new()
+	upper_arm_res.top_radius = 0.072
+	upper_arm_res.bottom_radius = 0.060
+	upper_arm_res.height = 0.28
+	var forearm_res := CylinderMesh.new()
+	forearm_res.top_radius = 0.058
+	forearm_res.bottom_radius = 0.064 # Flared coat/gauntlet cuff return lip
+	forearm_res.height = 0.26
+	var hand_res := BoxMesh.new()
+	hand_res.size = Vector3(0.068, 0.095, 0.082)
+
 	left_shoulder = Node3D.new()
-	left_shoulder.position = Vector3(-0.38, 1.10, 0.0)
+	left_shoulder.position = Vector3(-0.40, 1.44, 0.0)
 	avatar_root.add_child(left_shoulder)
 	left_arm = MeshInstance3D.new()
-	left_arm.mesh = arm_mesh_res
+	left_arm.mesh = upper_arm_res
+	left_arm.position = Vector3(0.0, -0.14, 0.0)
 	left_arm.material_override = coat_mat
 	left_shoulder.add_child(left_arm)
+	left_forearm = MeshInstance3D.new()
+	left_forearm.mesh = forearm_res
+	left_forearm.position = Vector3(0.0, -0.39, -0.025)
+	left_forearm.rotation_degrees.x = 8.0
+	left_forearm.material_override = coat_mat
+	left_shoulder.add_child(left_forearm)
+	left_hand = MeshInstance3D.new()
+	left_hand.mesh = hand_res
+	left_hand.position = Vector3(0.0, -0.55, -0.048)
+	left_hand.material_override = _skin_sss_material
+	left_shoulder.add_child(left_hand)
 
 	right_shoulder = Node3D.new()
-	right_shoulder.position = Vector3(0.38, 1.10, 0.0)
+	right_shoulder.position = Vector3(0.40, 1.44, 0.0)
 	avatar_root.add_child(right_shoulder)
 	right_arm = MeshInstance3D.new()
-	right_arm.mesh = arm_mesh_res
+	right_arm.mesh = upper_arm_res
+	right_arm.position = Vector3(0.0, -0.14, 0.0)
 	right_arm.material_override = coat_mat
 	right_shoulder.add_child(right_arm)
+	right_forearm = MeshInstance3D.new()
+	right_forearm.mesh = forearm_res
+	right_forearm.position = Vector3(0.0, -0.39, -0.025)
+	right_forearm.rotation_degrees.x = 8.0
+	right_forearm.material_override = coat_mat
+	right_shoulder.add_child(right_forearm)
+	right_hand = MeshInstance3D.new()
+	right_hand.mesh = hand_res
+	right_hand.position = Vector3(0.0, -0.55, -0.048)
+	right_hand.material_override = _skin_sss_material
+	right_shoulder.add_child(right_hand)
 
-	var leg_mesh_res := CapsuleMesh.new()
-	leg_mesh_res.radius = 0.11
-	leg_mesh_res.height = 0.78
+	# Articulated 7.5-head Hips -> Thighs -> Shins/Boots with Return Lips -> Soles (Y=0.00)
+	var thigh_res := CylinderMesh.new()
+	thigh_res.top_radius = 0.094
+	thigh_res.bottom_radius = 0.070
+	thigh_res.height = 0.41
+	var shin_res := CylinderMesh.new()
+	shin_res.top_radius = 0.078 # Boot return cuff lip at knee (0.274H)
+	shin_res.bottom_radius = 0.056
+	shin_res.height = 0.37
+	var boot_res := BoxMesh.new()
+	boot_res.size = Vector3(0.118, 0.10, 0.24)
+
 	left_hip = Node3D.new()
-	left_hip.position = Vector3(-0.15, 0.42, 0.0)
+	left_hip.position = Vector3(-0.145, 0.89, 0.0)
 	avatar_root.add_child(left_hip)
 	left_leg = MeshInstance3D.new()
-	left_leg.mesh = leg_mesh_res
+	left_leg.mesh = thigh_res
+	left_leg.position = Vector3(0.0, -0.20, 0.0)
 	left_leg.material_override = trouser_mat
 	left_hip.add_child(left_leg)
+	left_shin = MeshInstance3D.new()
+	left_shin.mesh = shin_res
+	left_shin.position = Vector3(0.0, -0.59, 0.005)
+	left_shin.material_override = boot_mat
+	left_hip.add_child(left_shin)
+	left_boot = MeshInstance3D.new()
+	left_boot.mesh = boot_res
+	left_boot.position = Vector3(0.0, -0.84, -0.045)
+	left_boot.material_override = boot_mat
+	left_hip.add_child(left_boot)
 
 	right_hip = Node3D.new()
-	right_hip.position = Vector3(0.15, 0.42, 0.0)
+	right_hip.position = Vector3(0.145, 0.89, 0.0)
 	avatar_root.add_child(right_hip)
 	right_leg = MeshInstance3D.new()
-	right_leg.mesh = leg_mesh_res
+	right_leg.mesh = thigh_res
+	right_leg.position = Vector3(0.0, -0.20, 0.0)
 	right_leg.material_override = trouser_mat
 	right_hip.add_child(right_leg)
+	right_shin = MeshInstance3D.new()
+	right_shin.mesh = shin_res
+	right_shin.position = Vector3(0.0, -0.59, 0.005)
+	right_shin.material_override = boot_mat
+	right_hip.add_child(right_shin)
+	right_boot = MeshInstance3D.new()
+	right_boot.mesh = boot_res
+	right_boot.position = Vector3(0.0, -0.84, -0.045)
+	right_boot.material_override = boot_mat
+	right_hip.add_child(right_boot)
 
 	weapon_joint = Node3D.new()
-	weapon_joint.position = Vector3(0.0, -0.08, -0.10)
+	weapon_joint.position = Vector3(0.0, -0.54, -0.06)
 	right_shoulder.add_child(weapon_joint)
 	weapon_mesh = MeshInstance3D.new()
 	var wbox := BoxMesh.new()
@@ -395,6 +1043,8 @@ func _build_player_visuals_and_camera() -> void:
 	weapon_mesh.mesh = wbox
 	weapon_mesh.position = Vector3(0.0, 0.0, -0.62)
 	weapon_joint.add_child(weapon_mesh)
+
+	_apply_body_type_tailoring()
 
 	torch_light = OmniLight3D.new()
 	torch_light.position = Vector3(-0.55, 1.35, -0.45)
@@ -415,7 +1065,8 @@ func _build_player_visuals_and_camera() -> void:
 
 	# Gameplay over-the-shoulder camera
 	cam_pivot = Node3D.new()
-	cam_pivot.position = Vector3(0.0, 1.62, 0.0)
+	_cam_base_y = 1.58
+	cam_pivot.position = Vector3(0.0, _cam_base_y, 0.0)
 	add_child(cam_pivot)
 
 	spring_arm = SpringArm3D.new()
@@ -427,12 +1078,89 @@ func _build_player_visuals_and_camera() -> void:
 	camera.far = 900.0
 	spring_arm.add_child(camera)
 
-	# Hogwarts Legacy-style front-facing Character Creator preview camera (framed on right side)
+	# Front-facing Character Creator preview camera (framed on right side)
 	preview_camera = Camera3D.new()
-	preview_camera.position = Vector3(-0.85, 1.45, -2.55)
-	preview_camera.rotation_degrees = Vector3(-5.0, 180.0, 0.0)
+	preview_camera.position = Vector3(-0.78, 1.28, -2.35)
+	preview_camera.rotation_degrees = Vector3(-4.0, 180.0, 0.0)
 	preview_camera.fov = 52.0
 	add_child(preview_camera)
+
+func _apply_body_type_tailoring() -> void:
+	var is_female := (body_type == "female")
+	if torso_mesh:
+		torso_mesh.mesh = _build_torso_mesh(is_female)
+	if chest_relief_mesh:
+		chest_relief_mesh.mesh = _build_chest_relief_mesh(is_female)
+	if collar_mesh:
+		collar_mesh.mesh = _build_collar_mesh(is_female)
+	if lapels_mesh:
+		lapels_mesh.mesh = _build_lapels_mesh(is_female)
+	if coat_mesh:
+		coat_mesh.mesh = _build_coat_skirt_mesh(is_female)
+	if sash_mesh:
+		sash_mesh.scale = Vector3(0.96, 1.0, 0.62) if is_female else Vector3(1.12, 1.0, 0.72)
+	if belt_buckle_mesh:
+		belt_buckle_mesh.position = Vector3(0.0, 1.07, -0.114 if is_female else -0.132)
+	if neck_mesh:
+		neck_mesh.scale = Vector3(0.86, 1.0, 0.86) if is_female else Vector3.ONE
+
+	if left_shoulder and right_shoulder:
+		var sx := 0.34 if is_female else 0.40
+		var sy := 1.43 if is_female else 1.44
+		left_shoulder.position = Vector3(-sx, sy, 0.0)
+		right_shoulder.position = Vector3(sx, sy, 0.0)
+		var arm_scale := Vector3(0.84, 0.97, 0.84) if is_female else Vector3(1.02, 1.0, 1.02)
+		if left_arm: left_arm.scale = arm_scale
+		if right_arm: right_arm.scale = arm_scale
+		if left_forearm: left_forearm.scale = arm_scale
+		if right_forearm: right_forearm.scale = arm_scale
+		if left_hand: left_hand.scale = Vector3(0.86, 0.95, 0.86) if is_female else Vector3.ONE
+		if right_hand: right_hand.scale = Vector3(0.86, 0.95, 0.86) if is_female else Vector3.ONE
+
+	if left_hip and right_hip:
+		var hx := 0.160 if is_female else 0.145
+		left_hip.position = Vector3(-hx, 0.89, 0.0)
+		right_hip.position = Vector3(hx, 0.89, 0.0)
+		var leg_scale := Vector3(0.96, 1.0, 0.96) if is_female else Vector3(1.02, 1.0, 1.02)
+		if left_leg: left_leg.scale = leg_scale
+		if right_leg: right_leg.scale = leg_scale
+		if left_shin: left_shin.scale = Vector3(0.90, 1.0, 0.90) if is_female else Vector3.ONE
+		if right_shin: right_shin.scale = Vector3(0.90, 1.0, 0.90) if is_female else Vector3.ONE
+		if left_boot: left_boot.scale = Vector3(0.90, 1.0, 0.94) if is_female else Vector3.ONE
+		if right_boot: right_boot.scale = Vector3(0.90, 1.0, 0.94) if is_female else Vector3.ONE
+
+	if jaw_mesh:
+		var preset_jaw: Vector3 = _current_face_preset.get("jaw_scale", Vector3(0.86, 0.65, 0.84))
+		var gender_jaw := Vector3(0.90, 0.92, 0.94) if is_female else Vector3(1.04, 1.0, 1.02)
+		jaw_mesh.scale = preset_jaw * gender_jaw
+
+	if is_female:
+		_idle_left_shoulder_rot = Vector3(0.04, 0.04, 0.05)
+		_idle_right_shoulder_rot = Vector3(0.04, -0.04, -0.05)
+		_idle_left_hip_rot = Vector3(0.02, 0.0, -0.035)
+		_idle_right_hip_rot = Vector3(-0.02, 0.0, 0.035)
+	else:
+		_idle_left_shoulder_rot = Vector3(0.03, 0.0, 0.08)
+		_idle_right_shoulder_rot = Vector3(0.03, 0.0, -0.08)
+		_idle_left_hip_rot = Vector3.ZERO
+		_idle_right_hip_rot = Vector3.ZERO
+
+	if not motion_active:
+		if left_shoulder: left_shoulder.rotation = _idle_left_shoulder_rot
+		if right_shoulder: right_shoulder.rotation = _idle_right_shoulder_rot
+		if left_hip: left_hip.rotation = _idle_left_hip_rot
+		if right_hip: right_hip.rotation = _idle_right_hip_rot
+
+func set_body_type(new_type: String) -> void:
+	body_type = _normalize_body_type(new_type)
+	appearance_state["body_type"] = body_type
+	_apply_body_type_tailoring()
+	var race_key := String(appearance_state.get("race", progression.race_name if progression else "Human"))
+	if race_traits_root != null:
+		var accent_mat := _make_anime_mat(_base_accent_color, 0.40, 0.5, 0.35)
+		var hair_mat := _make_anime_mat(_base_hair_color, 0.42, 0.65)
+		_rebuild_race_traits(race_key, _base_skin_color, accent_mat, hair_mat)
+	refresh_pathway_evolution_visuals(true)
 
 func set_preview_mode(enabled: bool) -> void:
 	if enabled and preview_camera:
@@ -449,11 +1177,89 @@ func set_preview_rotation(degrees: float) -> void:
 	if avatar_root:
 		avatar_root.rotation.y = deg_to_rad(degrees)
 
+func _rebuild_hair_layers(hair_style: String, hair_mat: Material) -> void:
+	if hair_layers_root == null:
+		return
+	for c in hair_layers_root.get_children():
+		c.queue_free()
+	var strand_mat := hair_mat
+	match hair_style:
+		"Spiky Anime", "Messy Shonen":
+			for i in range(5):
+				var spike := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.004
+				cm.bottom_radius = 0.026
+				cm.height = 0.12
+				spike.mesh = cm
+				var ang := float(i - 2) * 0.45
+				spike.position = Vector3(sin(ang) * 0.08, 0.14, cos(ang) * 0.02 - 0.06)
+				spike.rotation_degrees = Vector3(-28.0, 0.0, -rad_to_deg(ang) * 0.6)
+				spike.material_override = strand_mat
+				hair_layers_root.add_child(spike)
+		"Twin Anime Tails":
+			for side in [-1.0, 1.0]:
+				var tail := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.022
+				cm.bottom_radius = 0.042
+				cm.height = 0.32
+				tail.mesh = cm
+				tail.position = Vector3(side * 0.15, -0.05, 0.05)
+				tail.rotation_degrees = Vector3(12.0, 0.0, side * 14.0)
+				tail.material_override = strand_mat
+				hair_layers_root.add_child(tail)
+		"Long Mystic":
+			var drape := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.24, 0.34, 0.09)
+			drape.mesh = bm
+			drape.position = Vector3(0.0, -0.10, 0.11)
+			drape.material_override = strand_mat
+			hair_layers_root.add_child(drape)
+		"Locs / Dreadlocks":
+			for idx in range(6):
+				var loc := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.014
+				cm.bottom_radius = 0.016
+				cm.height = 0.26
+				loc.mesh = cm
+				var a := float(idx) / 5.0 * PI - PI * 0.5
+				loc.position = Vector3(sin(a) * 0.125, -0.06, cos(a) * 0.10 + 0.04)
+				loc.rotation_degrees = Vector3(10.0, 0.0, -sin(a) * 8.0)
+				loc.material_override = strand_mat
+				hair_layers_root.add_child(loc)
+		"Braided Crown", "Samurai Topknot":
+			var knot := MeshInstance3D.new()
+			var km := CylinderMesh.new()
+			km.top_radius = 0.038
+			km.bottom_radius = 0.048
+			km.height = 0.09
+			knot.mesh = km
+			knot.position = Vector3(0.0, 0.17, 0.03)
+			knot.material_override = strand_mat
+			hair_layers_root.add_child(knot)
+		"Victorian Swept", "Swept Fringe", "Slicked Aristocrat":
+			var fringe := MeshInstance3D.new()
+			var fm := BoxMesh.new()
+			fm.size = Vector3(0.18, 0.045, 0.06)
+			fringe.mesh = fm
+			fringe.position = Vector3(0.02, 0.068, -0.102)
+			fringe.rotation_degrees = Vector3(18.0, 0.0, -10.0)
+			fringe.material_override = strand_mat
+			hair_layers_root.add_child(fringe)
+
 func apply_full_appearance(cfg: Dictionary) -> void:
+	var prev_body_type := body_type
 	if cfg.has("state") and cfg["state"] is Dictionary:
 		appearance_state = (cfg["state"] as Dictionary).duplicate()
 	elif cfg.has("race"):
 		appearance_state["race"] = String(cfg["race"])
+	var next_body := _normalize_body_type(String(cfg.get("body_type", appearance_state.get("body_type", prev_body_type))))
+	body_type = next_body
+	appearance_state["body_type"] = body_type
+
 	var skin_col: Color = cfg.get("skin", Color(0.38, 0.24, 0.16))
 	var hair_col: Color = cfg.get("hair_color", Color(0.08, 0.08, 0.10))
 	var hair_style: String = String(cfg.get("hair_style", "Victorian Swept"))
@@ -464,6 +1270,12 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 	var headgear: String = String(cfg.get("headgear", "None"))
 	var facial_feature: String = String(cfg.get("facial_feature", "None"))
 	var race_name: String = String(cfg.get("race", "Human"))
+
+	_base_skin_color = skin_col
+	_base_hair_color = hair_col
+	_base_eye_color = eye_col
+	_current_face_preset = face.duplicate()
+	_current_hair_style = hair_style
 
 	# Race-specific stature (Dwarves are distinctly short & sturdy; Giants are tall)
 	var race_scale := Vector3.ONE
@@ -481,27 +1293,40 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 	if avatar_root:
 		avatar_root.scale = build_scale * race_scale * jitter
 
-	var skin_mat := _make_anime_mat(skin_col, 0.58, 0.35)
+	_skin_sss_material = _make_skin_sss_mat(skin_col)
 	var hair_mat := _make_anime_mat(hair_col, 0.42, 0.65)
 	_base_coat_color = Color(palette.get("coat", Color(0.14, 0.17, 0.25)))
+	_base_accent_color = Color(palette.get("accent", Color(0.78, 0.64, 0.26)))
 	var coat_col := _base_coat_color
 	var armored := combat != null and not combat.equipped_armor.is_empty()
 	if armored:
 		coat_col = Color(combat.equipped_armor.get("color", _base_coat_color))
 	var coat_mat := _make_anime_mat(coat_col, 0.55 if armored else 0.66, 0.5, 0.25 if armored else 0.0)
-	var accent_mat := _make_anime_mat(palette["accent"], 0.40, 0.5, 0.35)
+	var accent_mat := _make_anime_mat(_base_accent_color, 0.40, 0.5, 0.40)
 
 	if head_mesh:
-		head_mesh.material_override = skin_mat
+		head_mesh.material_override = _skin_sss_material
 		head_mesh.scale = face.get("head_scale", Vector3.ONE)
 	if jaw_mesh:
-		jaw_mesh.material_override = skin_mat
-		jaw_mesh.scale = face.get("jaw_scale", Vector3(0.86, 0.65, 0.84))
+		jaw_mesh.material_override = _skin_sss_material
+	if neck_mesh:
+		neck_mesh.material_override = _skin_sss_material
+	if nose_mesh:
+		nose_mesh.material_override = _skin_sss_material
+	for cheek in cheek_meshes:
+		if cheek: cheek.material_override = _skin_sss_material
+	for ear in ear_meshes:
+		if ear: ear.material_override = _skin_sss_material
+	if left_hand:
+		left_hand.material_override = _skin_sss_material
+	if right_hand:
+		right_hand.material_override = _skin_sss_material
+
 	if brow_mesh:
 		brow_mesh.material_override = hair_mat
-		brow_mesh.position.y = float(face.get("brow_y", 1.71)) - 1.66
+		brow_mesh.position.y = 0.032 + (float(face.get("brow_y", 1.71)) - 1.71) * 0.72
 
-	var esize := float(face.get("eye_size", 0.029))
+	var esize := float(face.get("eye_size", 0.029)) * 0.68
 	for e in eye_meshes:
 		var em := SphereMesh.new()
 		em.radius = esize
@@ -518,41 +1343,45 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 		hair_mesh.material_override = hair_mat
 		match hair_style:
 			"Spiky Anime", "Messy Shonen":
-				hair_mesh.scale = Vector3(1.18, 1.24, 1.20)
-				hair_mesh.position = Vector3(0.0, 0.12, 0.02)
+				hair_mesh.scale = Vector3(1.16, 1.22, 1.18)
+				hair_mesh.position = Vector3(0.0, 0.072, 0.015)
 			"Braided Crown", "Samurai Topknot":
-				hair_mesh.scale = Vector3(1.06, 1.18, 1.06)
-				hair_mesh.position = Vector3(0.0, 0.14, 0.03)
+				hair_mesh.scale = Vector3(1.04, 1.16, 1.04)
+				hair_mesh.position = Vector3(0.0, 0.082, 0.020)
 			"Long Mystic", "Twin Anime Tails":
-				hair_mesh.scale = Vector3(1.10, 1.62, 1.16)
-				hair_mesh.position = Vector3(0.0, -0.06, 0.08)
+				hair_mesh.scale = Vector3(1.08, 1.56, 1.14)
+				hair_mesh.position = Vector3(0.0, -0.028, 0.055)
 			"Locs / Dreadlocks":
-				hair_mesh.scale = Vector3(1.18, 1.48, 1.22)
-				hair_mesh.position = Vector3(0.0, 0.0, 0.06)
+				hair_mesh.scale = Vector3(1.16, 1.44, 1.20)
+				hair_mesh.position = Vector3(0.0, 0.010, 0.042)
 			"Afro Halo":
-				hair_mesh.scale = Vector3(1.38, 1.32, 1.38)
-				hair_mesh.position = Vector3(0.0, 0.12, 0.02)
+				hair_mesh.scale = Vector3(1.36, 1.30, 1.36)
+				hair_mesh.position = Vector3(0.0, 0.078, 0.015)
 			"High Taper Fade":
-				hair_mesh.scale = Vector3(0.96, 1.08, 0.98)
-				hair_mesh.position = Vector3(0.0, 0.13, 0.01)
+				hair_mesh.scale = Vector3(0.96, 1.06, 0.98)
+				hair_mesh.position = Vector3(0.0, 0.078, 0.008)
 			"Slicked Aristocrat", "Swept Fringe":
-				hair_mesh.scale = Vector3(1.04, 0.94, 1.16)
-				hair_mesh.position = Vector3(0.0, 0.08, 0.04)
+				hair_mesh.scale = Vector3(1.04, 0.94, 1.14)
+				hair_mesh.position = Vector3(0.0, 0.052, 0.028)
 			_:
-				hair_mesh.scale = Vector3(1.05, 1.0, 1.12)
-				hair_mesh.position = Vector3(0.0, 0.08, 0.03)
+				hair_mesh.scale = Vector3(1.04, 1.0, 1.10)
+				hair_mesh.position = Vector3(0.0, 0.052, 0.020)
+	_rebuild_hair_layers(hair_style, hair_mat)
 
-	_pre_haki_materials.clear()
-	if torso_mesh and coat_mesh and left_arm and right_arm and sash_mesh:
-		torso_mesh.material_override = coat_mat
-		coat_mesh.material_override = coat_mat
-		left_arm.material_override = coat_mat
-		right_arm.material_override = coat_mat
+	_restore_pre_haki_materials()
+	for coat_part in [torso_mesh, chest_relief_mesh, collar_mesh, lapels_mesh, coat_mesh, left_arm, right_arm, left_forearm, right_forearm]:
+		if coat_part:
+			coat_part.material_override = coat_mat
+	if sash_mesh:
 		sash_mesh.material_override = accent_mat
+	if belt_buckle_mesh:
+		belt_buckle_mesh.material_override = accent_mat
 
+	_apply_body_type_tailoring()
 	_rebuild_facial_feature(facial_feature, accent_mat, eye_col)
 	_rebuild_headgear(headgear, coat_mat, accent_mat)
 	_rebuild_race_traits(race_name, skin_col, accent_mat, hair_mat)
+	refresh_pathway_evolution_visuals(true)
 	if aura_haki and aura_haki.armament_active:
 		_refresh_armament_aura_visual(aura_haki.armament_stage)
 
@@ -569,14 +1398,17 @@ func apply_appearance_by_keys(state: Dictionary) -> void:
 	var pal_key := String(state.get("palette_key", "Midnight Victorian"))
 	var gear_key := String(state.get("headgear", "None"))
 	var race_key := String(state.get("race", progression.race_name if progression else "Human"))
+	var body_key := _normalize_body_type(String(state.get("body_type", "male")))
 	var normalized := {
 		"face_key": face_key, "facial_feature": feat_key, "eye_key": eye_key,
 		"skin_key": skin_key, "hair_style": hair_style, "hair_col_key": hair_key,
-		"build_key": build_key, "palette_key": pal_key, "headgear": gear_key, "race": race_key
+		"build_key": build_key, "palette_key": pal_key, "headgear": gear_key,
+		"race": race_key, "body_type": body_key
 	}
 	appearance_state = normalized
 	apply_full_appearance({
 		"state": normalized,
+		"body_type": body_key,
 		"face": GameCatalog.HOGWARTS_FACE_PRESETS.get(face_key, GameCatalog.HOGWARTS_FACE_PRESETS["Face 01 · Noble Balanced"]),
 		"facial_feature": feat_key,
 		"eye_color": GameCatalog.EYE_COLORS.get(eye_key, Color(0.95, 0.78, 0.28)),
@@ -592,17 +1424,19 @@ func apply_appearance_by_keys(state: Dictionary) -> void:
 func update_race_appearance(new_race: String) -> void:
 	var updated := appearance_state.duplicate()
 	updated["race"] = new_race
+	if not updated.has("body_type"):
+		updated["body_type"] = body_type
 	apply_appearance_by_keys(updated)
 
-func _add_pointed_ears(mat: Material, ear_len: float = 0.14) -> void:
+func _add_pointed_ears(mat: Material, ear_len: float = 0.11) -> void:
 	for side in [-1.0, 1.0]:
 		var ear := MeshInstance3D.new()
 		var cone := CylinderMesh.new()
-		cone.top_radius = 0.008
-		cone.bottom_radius = 0.042
+		cone.top_radius = 0.006
+		cone.bottom_radius = 0.028
 		cone.height = ear_len
 		ear.mesh = cone
-		ear.position = Vector3(side * 0.21, 1.66, -0.01)
+		ear.position = Vector3(side * 0.138, 1.665, -0.005)
 		ear.rotation_degrees = Vector3(0.0, side * 15.0, -side * 72.0)
 		ear.material_override = mat
 		race_traits_root.add_child(ear)
@@ -613,7 +1447,8 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 	for c in race_traits_root.get_children():
 		c.queue_free()
 
-	var skin_mat := _make_anime_mat(skin_col, 0.58, 0.35)
+	var skin_mat: Material = _skin_sss_material if _skin_sss_material != null else _make_skin_sss_mat(skin_col)
+	var shoulder_x := 0.32 if body_type == "female" else 0.38
 	match race_name:
 		"Dragonborn":
 			# Subtle individual variation so all Dragonborn look slightly different without looking too different
@@ -625,31 +1460,31 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 			var mark_mat := _make_anime_mat(Color(0.92, 0.74, 0.26), 0.3, 0.6, 0.4)
 
 			# 1. Sharp pointed ears
-			_add_pointed_ears(skin_mat, 0.16)
+			_add_pointed_ears(skin_mat, 0.12)
 
 			# 2. A few subtle tribal marks on cheeks & brow
 			for side in [-1.0, 1.0]:
 				for row in [0, 1]:
 					var mark := MeshInstance3D.new()
 					var mb := BoxMesh.new()
-					mb.size = Vector3(0.045, 0.012, 0.012)
+					mb.size = Vector3(0.032, 0.009, 0.010)
 					mark.mesh = mb
-					mark.position = Vector3(side * 0.105, 1.62 - float(row) * 0.028, -0.188)
+					mark.position = Vector3(side * 0.068, 1.642 - float(row) * 0.020, -0.122)
 					mark.rotation_degrees.z = side * 14.0
 					mark.material_override = mark_mat
 					race_traits_root.add_child(mark)
 
 			# 3. Curved draconic horns (slight length & angle variation per Dragonborn)
-			var h_len := float(v["horn_len"])
+			var h_len := float(v["horn_len"]) * 0.85
 			var h_tilt := float(v["horn_tilt"])
 			for side in [-1.0, 1.0]:
 				var horn := MeshInstance3D.new()
 				var hc := CylinderMesh.new()
-				hc.top_radius = 0.010
-				hc.bottom_radius = 0.036
+				hc.top_radius = 0.008
+				hc.bottom_radius = 0.026
 				hc.height = h_len
 				horn.mesh = hc
-				horn.position = Vector3(side * 0.11, 1.85, -0.02)
+				horn.position = Vector3(side * 0.074, 1.80, -0.015)
 				horn.rotation_degrees = Vector3(-28.0, 0.0, -side * h_tilt)
 				horn.material_override = horn_mat
 				race_traits_root.add_child(horn)
@@ -658,9 +1493,9 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 			for side in [-1.0, 1.0]:
 				var shoulder_scale := MeshInstance3D.new()
 				var sb := BoxMesh.new()
-				sb.size = Vector3(0.18, 0.12, 0.28)
+				sb.size = Vector3(0.14, 0.09, 0.20)
 				shoulder_scale.mesh = sb
-				shoulder_scale.position = Vector3(side * 0.36, 1.38, 0.0)
+				shoulder_scale.position = Vector3(side * shoulder_x, 1.46, 0.0)
 				shoulder_scale.rotation_degrees.z = -side * 16.0
 				shoulder_scale.material_override = scale_mat
 				race_traits_root.add_child(shoulder_scale)
@@ -672,7 +1507,7 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 				var wb := BoxMesh.new()
 				wb.size = Vector3(w_span, 0.72, 0.05)
 				wing.mesh = wb
-				wing.position = Vector3(side * (0.28 + w_span * 0.36), 1.26, 0.24)
+				wing.position = Vector3(side * (0.24 + w_span * 0.34), 1.28, 0.22)
 				wing.rotation_degrees = Vector3(12.0, -side * 28.0, side * 18.0)
 				wing.material_override = wing_mat
 				race_traits_root.add_child(wing)
@@ -680,40 +1515,40 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 			# Short stature already applied above; add sturdy braided beard silhouette
 			var beard := MeshInstance3D.new()
 			var bb := BoxMesh.new()
-			bb.size = Vector3(0.24, 0.24, 0.16)
+			bb.size = Vector3(0.16, 0.18, 0.12)
 			beard.mesh = bb
-			beard.position = Vector3(0.0, 1.44, -0.10)
+			beard.position = Vector3(0.0, 1.50, -0.075)
 			beard.material_override = hair_mat
 			race_traits_root.add_child(beard)
 		"Elf-Descendant", "Sanguine":
-			_add_pointed_ears(skin_mat, 0.15)
+			_add_pointed_ears(skin_mat, 0.115)
 		"Mermen":
 			var fin_mat := _make_anime_mat(Color(0.18, 0.78, 0.76), 0.30, 0.55, 0.40)
-			_add_pointed_ears(fin_mat, 0.19)
+			_add_pointed_ears(fin_mat, 0.145)
 			var dorsal := MeshInstance3D.new()
 			var db := BoxMesh.new()
-			db.size = Vector3(0.05, 0.52, 0.26)
+			db.size = Vector3(0.04, 0.46, 0.22)
 			dorsal.mesh = db
-			dorsal.position = Vector3(0.0, 1.26, 0.24)
+			dorsal.position = Vector3(0.0, 1.30, 0.20)
 			dorsal.material_override = fin_mat
 			race_traits_root.add_child(dorsal)
 			for side in [-1.0, 1.0]:
 				var arm_fin := MeshInstance3D.new()
 				var af := BoxMesh.new()
-				af.size = Vector3(0.04, 0.26, 0.16)
+				af.size = Vector3(0.03, 0.22, 0.13)
 				arm_fin.mesh = af
-				arm_fin.position = Vector3(side * 0.44, 1.04, 0.06)
+				arm_fin.position = Vector3(side * (shoulder_x + 0.05), 1.06, 0.03)
 				arm_fin.material_override = fin_mat
 				race_traits_root.add_child(arm_fin)
 		"Abyss-Blood":
 			for side in [-1.0, 1.0]:
 				var horn := MeshInstance3D.new()
 				var hc := CylinderMesh.new()
-				hc.top_radius = 0.008
-				hc.bottom_radius = 0.028
-				hc.height = 0.16
+				hc.top_radius = 0.007
+				hc.bottom_radius = 0.022
+				hc.height = 0.13
 				horn.mesh = hc
-				horn.position = Vector3(side * 0.09, 1.83, -0.04)
+				horn.position = Vector3(side * 0.064, 1.775, -0.025)
 				horn.rotation_degrees = Vector3(-18.0, 0.0, -side * 14.0)
 				horn.material_override = accent_mat
 				race_traits_root.add_child(horn)
@@ -735,68 +1570,68 @@ func _rebuild_facial_feature(feat: String, metal_mat: Material, glow_col: Color)
 		"Crystal Monocle":
 			var rim := MeshInstance3D.new()
 			var m := TorusMesh.new()
-			m.inner_radius = 0.038
-			m.outer_radius = 0.050
+			m.inner_radius = 0.024
+			m.outer_radius = 0.033
 			rim.mesh = m
-			rim.position = Vector3(0.075, 0.01, -0.205)
+			rim.position = Vector3(0.046, 0.008, -0.134)
 			rim.rotation_degrees.x = 90.0
 			rim.material_override = gold_mat
 			facial_feature_root.add_child(rim)
 		"Gold Nose Ring":
 			var ring := MeshInstance3D.new()
 			var m := TorusMesh.new()
-			m.inner_radius = 0.012
-			m.outer_radius = 0.018
+			m.inner_radius = 0.009
+			m.outer_radius = 0.014
 			ring.mesh = m
-			ring.position = Vector3(0.0, -0.045, -0.205)
+			ring.position = Vector3(0.0, -0.036, -0.136)
 			ring.rotation_degrees.x = 90.0
 			ring.material_override = gold_mat
 			facial_feature_root.add_child(ring)
 		"Twin Brow Piercings":
-			for bx in [-0.11, -0.09, 0.09, 0.11]:
+			for bx in [-0.072, -0.056, 0.056, 0.072]:
 				var stud := MeshInstance3D.new()
 				var s := SphereMesh.new()
-				s.radius = 0.011
-				s.height = 0.022
+				s.radius = 0.008
+				s.height = 0.016
 				stud.mesh = s
-				stud.position = Vector3(bx, 0.055, -0.195)
+				stud.position = Vector3(bx, 0.036, -0.124)
 				stud.material_override = gold_mat
 				facial_feature_root.add_child(stud)
 		"Lip & Chin Studs":
-			for ly in [-0.085, -0.115]:
+			for ly in [-0.060, -0.084]:
 				var stud := MeshInstance3D.new()
 				var s := SphereMesh.new()
-				s.radius = 0.012
-				s.height = 0.024
+				s.radius = 0.009
+				s.height = 0.018
 				stud.mesh = s
-				stud.position = Vector3(0.0, ly, -0.198)
+				stud.position = Vector3(0.0, ly, -0.126)
 				stud.material_override = gold_mat
 				facial_feature_root.add_child(stud)
 		"Anime Cheek Cross-Scar", "Forehead Mystic Scar":
 			var bar := MeshInstance3D.new()
 			var b := BoxMesh.new()
-			b.size = Vector3(0.08, 0.014, 0.015)
+			b.size = Vector3(0.054, 0.010, 0.012)
 			bar.mesh = b
-			bar.position = Vector3(-0.07, -0.02, -0.195) if feat.contains("Cheek") else Vector3(0.0, 0.09, -0.19)
+			bar.position = Vector3(-0.048, -0.020, -0.124) if feat.contains("Cheek") else Vector3(0.0, 0.062, -0.118)
 			bar.rotation_degrees.z = 32.0
 			bar.material_override = scar_mat
 			facial_feature_root.add_child(bar)
 		"Royal Tribal Paint Marks", "Glowing Rune Cheek Sigil":
-			for cx in [-0.10, 0.10]:
+			for cx in [-0.068, 0.068]:
 				var mark := MeshInstance3D.new()
 				var b := BoxMesh.new()
-				b.size = Vector3(0.05, 0.016, 0.015)
+				b.size = Vector3(0.036, 0.011, 0.012)
 				mark.mesh = b
-				mark.position = Vector3(cx, -0.025, -0.192)
+				mark.position = Vector3(cx, -0.022, -0.120)
 				mark.material_override = rune_mat if feat.contains("Rune") else metal_mat
 				facial_feature_root.add_child(mark)
 		"Under-Eye Shadow Liner":
-			for ex in [-0.075, 0.075]:
+			for ex in [-0.046, 0.046]:
 				var liner := MeshInstance3D.new()
 				var b := BoxMesh.new()
-				b.size = Vector3(0.06, 0.012, 0.015)
+				b.size = Vector3(0.042, 0.009, 0.012)
 				liner.mesh = b
-				liner.position = Vector3(ex, -0.015, -0.195)
+				liner.position = Vector3(ex, -0.010, -0.122)
 				liner.material_override = _make_anime_mat(Color(0.06, 0.06, 0.08), 0.8, 0.1)
 				facial_feature_root.add_child(liner)
 
@@ -809,68 +1644,68 @@ func _rebuild_headgear(gear_name: String, coat_mat: Material, accent_mat: Materi
 		"Victorian Top Hat", "Captain Tricorne":
 			var brim := MeshInstance3D.new()
 			var bm := CylinderMesh.new()
-			bm.top_radius = 0.34 if gear_name.contains("Tricorne") else 0.30
-			bm.bottom_radius = 0.34 if gear_name.contains("Tricorne") else 0.30
-			bm.height = 0.03
+			bm.top_radius = 0.24 if gear_name.contains("Tricorne") else 0.21
+			bm.bottom_radius = 0.24 if gear_name.contains("Tricorne") else 0.21
+			bm.height = 0.022
 			brim.mesh = bm
 			brim.material_override = coat_mat
 			headgear_root.add_child(brim)
 			var crown := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
-			cm.top_radius = 0.19
-			cm.bottom_radius = 0.18
-			cm.height = 0.18 if gear_name.contains("Tricorne") else 0.28
+			cm.top_radius = 0.132
+			cm.bottom_radius = 0.126
+			cm.height = 0.13 if gear_name.contains("Tricorne") else 0.21
 			crown.mesh = cm
-			crown.position.y = 0.12
+			crown.position.y = 0.09
 			crown.material_override = coat_mat
 			headgear_root.add_child(crown)
 		"Tribal Fila / Cap":
 			var cap := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
-			cm.top_radius = 0.20
-			cm.bottom_radius = 0.22
-			cm.height = 0.16
+			cm.top_radius = 0.135
+			cm.bottom_radius = 0.148
+			cm.height = 0.115
 			cap.mesh = cm
-			cap.position.y = 0.05
+			cap.position.y = 0.04
 			cap.rotation_degrees.z = -12.0
 			cap.material_override = accent_mat
 			headgear_root.add_child(cap)
 		"Brass Steam Goggles":
-			for gx in [-0.08, 0.08]:
+			for gx in [-0.048, 0.048]:
 				var lens := MeshInstance3D.new()
 				var lm := CylinderMesh.new()
-				lm.top_radius = 0.05
-				lm.bottom_radius = 0.05
-				lm.height = 0.04
+				lm.top_radius = 0.032
+				lm.bottom_radius = 0.032
+				lm.height = 0.028
 				lens.mesh = lm
-				lens.position = Vector3(gx, -0.06, -0.20)
+				lens.position = Vector3(gx, -0.058, -0.132)
 				lens.rotation_degrees.x = 90.0
 				lens.material_override = accent_mat
 				headgear_root.add_child(lens)
 		"Mystic Cowl":
 			var cowl := MeshInstance3D.new()
 			var hm := SphereMesh.new()
-			hm.radius = 0.26
-			hm.height = 0.48
+			hm.radius = 0.168
+			hm.height = 0.31
 			cowl.mesh = hm
-			cowl.position = Vector3(0.0, -0.10, 0.05)
+			cowl.position = Vector3(0.0, -0.065, 0.035)
 			cowl.material_override = coat_mat
 			headgear_root.add_child(cowl)
 		"Silver Circlet":
 			var circ := MeshInstance3D.new()
 			var tm := TorusMesh.new()
-			tm.inner_radius = 0.19
-			tm.outer_radius = 0.215
+			tm.inner_radius = 0.126
+			tm.outer_radius = 0.144
 			circ.mesh = tm
-			circ.position.y = -0.06
+			circ.position.y = -0.045
 			circ.material_override = accent_mat
 			headgear_root.add_child(circ)
 		"Hunter Mask":
 			var mask := MeshInstance3D.new()
 			var mb := BoxMesh.new()
-			mb.size = Vector3(0.24, 0.12, 0.12)
+			mb.size = Vector3(0.165, 0.088, 0.088)
 			mask.mesh = mb
-			mask.position = Vector3(0.0, -0.24, -0.16)
+			mask.position = Vector3(0.0, -0.165, -0.105)
 			mask.material_override = coat_mat
 			headgear_root.add_child(mask)
 
@@ -914,13 +1749,372 @@ func refresh_weapon_visual() -> void:
 		var armored := not combat.equipped_armor.is_empty()
 		var coat_col := Color(combat.equipped_armor.get("color", _base_coat_color)) if armored else _base_coat_color
 		var coat_mat := _make_anime_mat(coat_col, 0.55 if armored else 0.66, 0.5, 0.25 if armored else 0.0)
-		_pre_haki_materials.clear()
-		torso_mesh.material_override = coat_mat
-		coat_mesh.material_override = coat_mat
-		left_arm.material_override = coat_mat
-		right_arm.material_override = coat_mat
+		_restore_pre_haki_materials()
+		for coat_part in [torso_mesh, chest_relief_mesh, collar_mesh, lapels_mesh, coat_mesh, left_arm, right_arm, left_forearm, right_forearm]:
+			if coat_part:
+				coat_part.material_override = coat_mat
+		refresh_pathway_evolution_visuals(true)
 		if aura_haki and aura_haki.armament_active:
 			_refresh_armament_aura_visual(aura_haki.armament_stage)
+
+func _on_pathway_awakened(_pathway_name: String, _seq_rank: int) -> void:
+	refresh_pathway_evolution_visuals(true)
+
+func _on_progression_stats_changed() -> void:
+	refresh_pathway_evolution_visuals(false)
+
+func _on_skill_tree_changed() -> void:
+	refresh_pathway_evolution_visuals(false)
+
+func _get_pathway_evolution_palette(pathway_name: String) -> Dictionary:
+	if PATHWAY_EVOLUTION_PALETTES.has(pathway_name):
+		return PATHWAY_EVOLUTION_PALETTES[pathway_name]
+	var h := abs(pathway_name.hash())
+	var hue := float(h % 360) / 360.0
+	var em := Color.from_hsv(hue, 0.72, 0.96)
+	return {"primary": em.darkened(0.68), "accent": Color(0.78, 0.61, 0.24), "emissive": em}
+
+func refresh_pathway_evolution_visuals(force: bool = false) -> void:
+	var p_name := progression.pathway if progression != null else _evo_pathway_name
+	var s_rank := progression.sequence_rank if progression != null else _evo_seq_rank
+	var m_ratio := 0.0
+	if skill_tree != null:
+		m_ratio = clampf(float(skill_tree.unlocked_nodes.size()) / float(maxi(1, SkillTreeSystem.NODES.size())), 0.0, 1.0)
+	elif progression == null:
+		m_ratio = _evo_mastery_ratio
+	var armored := combat != null and not combat.equipped_armor.is_empty()
+	var sig := "%s|%d|%.2f|%s|%s" % [p_name, s_rank, m_ratio, body_type, str(armored)]
+	if not force and sig == _last_evo_signature:
+		return
+	_last_evo_signature = sig
+	apply_pathway_evolution_visuals(p_name, s_rank, m_ratio)
+
+func _restore_pre_haki_materials() -> void:
+	for m in _pre_haki_materials.keys():
+		if is_instance_valid(m):
+			m.material_override = _pre_haki_materials[m]
+	_pre_haki_materials.clear()
+
+func _make_glow_mat(col: Color, energy: float, alpha: float = 1.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(col.r, col.g, col.b, alpha)
+	m.metallic = 0.65
+	m.roughness = 0.24
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = energy
+	if alpha < 0.99:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+func apply_pathway_evolution_visuals(pathway_name: String, seq_rank: int, mastery_ratio: float = 0.0) -> void:
+	if avatar_root == null:
+		return
+	if evolution_visual_root == null:
+		evolution_visual_root = Node3D.new()
+		evolution_visual_root.name = "PathwayEvolutionRoot"
+		avatar_root.add_child(evolution_visual_root)
+
+	_evo_pathway_name = pathway_name if not pathway_name.is_empty() else "Unawakened Mortal"
+	_evo_seq_rank = clampi(seq_rank, 0, 10)
+	_evo_mastery_ratio = clampf(mastery_ratio, 0.0, 1.0)
+	_last_evo_signature = "%s|%d|%.2f|%s|%s" % [_evo_pathway_name, _evo_seq_rank, _evo_mastery_ratio, body_type, str(combat != null and not combat.equipped_armor.is_empty())]
+
+	for c in evolution_visual_root.get_children():
+		c.queue_free()
+	_evo_halo_group = null
+	_evo_halo_rings.clear()
+	_evo_orbit_rings.clear()
+	_evo_motes.clear()
+	_evo_dorsal_crest = null
+	_evo_cuff_left = null
+	_evo_cuff_right = null
+	_evo_mantle_group = null
+
+	var pal := _get_pathway_evolution_palette(_evo_pathway_name)
+	var primary_col := Color(pal.get("primary", Color(0.16, 0.19, 0.26)))
+	var accent_col := Color(pal.get("accent", Color(0.78, 0.61, 0.24)))
+	var emissive_col := Color(pal.get("emissive", Color(0.62, 0.40, 0.98)))
+	if _evo_pathway_name == "Unawakened Mortal" and _evo_mastery_ratio >= 0.85:
+		accent_col = Color(0.78, 0.61, 0.24)
+		emissive_col = Color(0.95, 0.80, 0.34)
+
+	var haki_was_active := aura_haki != null and aura_haki.armament_active
+	if haki_was_active:
+		_restore_pre_haki_materials()
+
+	# Base clothing restore before applying tier overrides
+	var armored := combat != null and not combat.equipped_armor.is_empty()
+	var base_col := Color(combat.equipped_armor.get("color", _base_coat_color)) if armored else _base_coat_color
+	var is_transcendent := (_evo_seq_rank <= 3 or _evo_mastery_ratio >= 0.85)
+	var is_mid_seq := (not is_transcendent and _evo_seq_rank <= 6)
+	var is_low_seq := (not is_transcendent and not is_mid_seq and _evo_seq_rank <= 9)
+
+	var coat_col := base_col
+	if is_transcendent and not armored:
+		coat_col = base_col.lerp(primary_col, 0.72)
+	elif is_mid_seq and not armored:
+		coat_col = base_col.lerp(primary_col, 0.28)
+	var coat_mat := _make_anime_mat(coat_col, 0.50 if is_transcendent else (0.55 if armored else 0.66), 0.62 if is_transcendent else 0.5, 0.35 if is_transcendent else (0.25 if armored else 0.0))
+	if is_transcendent:
+		coat_mat.emission_enabled = true
+		coat_mat.emission = emissive_col
+		coat_mat.emission_energy_multiplier = 0.16
+	for coat_part in [torso_mesh, chest_relief_mesh, collar_mesh, lapels_mesh, coat_mesh, left_arm, right_arm, left_forearm, right_forearm]:
+		if coat_part:
+			coat_part.material_override = coat_mat
+
+	# Elevated coat collar for Seq 6..0 (or Mastery >= 0.85)
+	if collar_mesh:
+		if is_transcendent:
+			collar_mesh.scale = Vector3(1.06, 1.65, 1.06)
+			collar_mesh.position = Vector3(0.0, 1.495, 0.015)
+		elif is_mid_seq:
+			collar_mesh.scale = Vector3(1.03, 1.45, 1.03)
+			collar_mesh.position = Vector3(0.0, 1.485, 0.012)
+		else:
+			collar_mesh.scale = Vector3.ONE
+			collar_mesh.position = Vector3(0.0, 1.47, 0.01)
+
+	# Eye luminescence & SSS skin rune-vein luminescence per Sequence tier
+	var eye_energy := 0.75
+	var eye_col := _base_eye_color
+	var skin_rune_strength := 0.0
+	if is_transcendent:
+		var t := clampf(maxf(float(3 - _evo_seq_rank) / 3.0, (_evo_mastery_ratio - 0.85) / 0.15), 0.0, 1.0)
+		eye_energy = lerpf(2.4, 3.2, t)
+		eye_col = _base_eye_color.lerp(emissive_col, 0.90)
+		skin_rune_strength = lerpf(1.05, 1.65, t)
+	elif is_mid_seq:
+		var t := float(6 - _evo_seq_rank) / 2.0
+		eye_energy = lerpf(1.75, 2.15, t)
+		eye_col = _base_eye_color.lerp(emissive_col, 0.72)
+		skin_rune_strength = lerpf(0.45, 0.85, t)
+	elif is_low_seq:
+		var t := float(9 - _evo_seq_rank) / 2.0
+		eye_energy = lerpf(1.15, 1.60, t)
+		eye_col = _base_eye_color.lerp(emissive_col, 0.48)
+		skin_rune_strength = 0.0
+
+	for e in eye_meshes:
+		if e and e.material_override is StandardMaterial3D:
+			var emat := e.material_override as StandardMaterial3D
+			emat.albedo_color = eye_col
+			emat.emission_enabled = true
+			emat.emission = eye_col
+			emat.emission_energy_multiplier = eye_energy
+
+	if _skin_sss_material != null:
+		_skin_sss_material.set_shader_parameter("sequence_glow_strength", skin_rune_strength)
+		_skin_sss_material.set_shader_parameter("sequence_glow_color", emissive_col)
+
+	# Tier 1: Seq 10 clean Victorian attire + optional martial brass crest if mastery_ratio > 0.25
+	if not is_low_seq and not is_mid_seq and not is_transcendent:
+		if _evo_mastery_ratio > 0.25:
+			var crest := MeshInstance3D.new()
+			crest.name = "MartialBrassCrest"
+			var cm := BoxMesh.new()
+			cm.size = Vector3(0.08, 0.08, 0.02)
+			crest.mesh = cm
+			crest.position = Vector3(-0.08, 1.33, -0.145)
+			crest.rotation_degrees.z = 45.0
+			crest.material_override = _make_anime_mat(Color(0.78, 0.61, 0.24), 0.26, 0.55, 0.85)
+			evolution_visual_root.add_child(crest)
+		if haki_was_active:
+			_refresh_armament_aura_visual(aura_haki.armament_stage)
+		return
+
+	# Tier 2 (Seq 9..7) & higher: arcane cuff/sash trim + 2 floating spirit motes
+	var trim_energy := 1.3 if is_low_seq else (1.8 if is_mid_seq else 2.5)
+	var trim_mat := _make_glow_mat(emissive_col, trim_energy, 1.0)
+
+	var cuff_torus := TorusMesh.new()
+	cuff_torus.inner_radius = 0.056
+	cuff_torus.outer_radius = 0.072
+	_evo_cuff_left = MeshInstance3D.new()
+	_evo_cuff_left.name = "ArcaneCuffTrim_L"
+	_evo_cuff_left.mesh = cuff_torus
+	_evo_cuff_left.material_override = trim_mat
+	evolution_visual_root.add_child(_evo_cuff_left)
+
+	_evo_cuff_right = MeshInstance3D.new()
+	_evo_cuff_right.name = "ArcaneCuffTrim_R"
+	_evo_cuff_right.mesh = cuff_torus
+	_evo_cuff_right.material_override = trim_mat
+	evolution_visual_root.add_child(_evo_cuff_right)
+
+	var sash_trim := MeshInstance3D.new()
+	sash_trim.name = "ArcaneSashTrim"
+	var st_mesh := TorusMesh.new()
+	st_mesh.inner_radius = 0.165 if body_type == "female" else 0.188
+	st_mesh.outer_radius = 0.182 if body_type == "female" else 0.206
+	sash_trim.mesh = st_mesh
+	sash_trim.scale = Vector3(1.06, 0.70, 0.72)
+	sash_trim.position = Vector3(0.0, 1.07, 0.0)
+	sash_trim.material_override = trim_mat
+	evolution_visual_root.add_child(sash_trim)
+
+	var mote_mesh := SphereMesh.new()
+	mote_mesh.radius = 0.036
+	mote_mesh.height = 0.072
+	var mote_mat := _make_glow_mat(emissive_col, trim_energy + 0.5, 0.92)
+	for i in range(2):
+		var mote := MeshInstance3D.new()
+		mote.name = "SpiritMote_%d" % i
+		mote.mesh = mote_mesh
+		mote.material_override = mote_mat
+		evolution_visual_root.add_child(mote)
+		_evo_motes.append(mote)
+
+	# Tier 3 (Seq 6..4) & higher: floating dorsal sigil crest + ethereal hem shimmer
+	if is_mid_seq or is_transcendent:
+		var hem_shimmer := MeshInstance3D.new()
+		hem_shimmer.name = "EtherealHemShimmer"
+		var hem_torus := TorusMesh.new()
+		hem_torus.inner_radius = 0.245 if body_type == "female" else 0.225
+		hem_torus.outer_radius = 0.268 if body_type == "female" else 0.245
+		hem_shimmer.mesh = hem_torus
+		hem_shimmer.scale = Vector3(1.06, 0.65, 0.76)
+		hem_shimmer.position = Vector3(0.0, 0.59, 0.02)
+		hem_shimmer.material_override = _make_glow_mat(emissive_col, trim_energy, 0.72)
+		evolution_visual_root.add_child(hem_shimmer)
+
+		_evo_dorsal_crest = Node3D.new()
+		_evo_dorsal_crest.name = "DorsalSigilCrest"
+		_evo_dorsal_crest.position = Vector3(0.0, 1.34, 0.28)
+		evolution_visual_root.add_child(_evo_dorsal_crest)
+		var sigil_ring := MeshInstance3D.new()
+		var sr := TorusMesh.new()
+		sr.inner_radius = 0.14
+		sr.outer_radius = 0.165
+		sigil_ring.mesh = sr
+		sigil_ring.rotation_degrees.x = 90.0
+		sigil_ring.material_override = trim_mat
+		_evo_dorsal_crest.add_child(sigil_ring)
+		var sigil_core := MeshInstance3D.new()
+		var sc := BoxMesh.new()
+		sc.size = Vector3(0.14, 0.14, 0.025)
+		sigil_core.mesh = sc
+		sigil_core.rotation_degrees.z = 45.0
+		sigil_core.material_override = _make_glow_mat(accent_col, trim_energy + 0.3, 0.90)
+		_evo_dorsal_crest.add_child(sigil_core)
+
+	# Tier 4 (Seq 3..0 or mastery_ratio >= 0.85): rotating multi-ring astral halo/crown, orbiting sequence rings, full mantle transformation
+	if is_transcendent:
+		_evo_halo_group = Node3D.new()
+		_evo_halo_group.name = "AstralHaloCrown"
+		var head_pos := head_joint.position if head_joint != null else Vector3(0.0, 1.67, 0.0)
+		_evo_halo_group.position = head_pos + Vector3(0.0, 0.08, 0.16)
+		evolution_visual_root.add_child(_evo_halo_group)
+
+		var halo_mat := _make_glow_mat(emissive_col, 2.8, 0.95)
+		var crown_mat := _make_glow_mat(accent_col, 2.4, 1.0)
+		for r_idx in range(2):
+			var r_pivot := Node3D.new()
+			r_pivot.name = "HaloRing_%d" % r_idx
+			var r_mesh := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.22 if r_idx == 0 else 0.30
+			tm.outer_radius = 0.242 if r_idx == 0 else 0.322
+			r_mesh.mesh = tm
+			r_mesh.rotation_degrees.x = 90.0
+			r_mesh.material_override = halo_mat if r_idx == 0 else crown_mat
+			r_pivot.add_child(r_mesh)
+			if r_idx == 1:
+				for sp in range(6):
+					var spike := MeshInstance3D.new()
+					var cm := CylinderMesh.new()
+					cm.top_radius = 0.004
+					cm.bottom_radius = 0.018
+					cm.height = 0.09
+					spike.mesh = cm
+					var a := float(sp) / 6.0 * TAU
+					spike.position = Vector3(cos(a) * 0.34, sin(a) * 0.34, 0.0)
+					spike.rotation.z = a - PI * 0.5
+					spike.material_override = crown_mat
+					r_pivot.add_child(spike)
+			_evo_halo_group.add_child(r_pivot)
+			_evo_halo_rings.append(r_pivot)
+
+		# Orbiting Sequence Rings around torso/shoulders
+		for o_idx in range(2):
+			var orbit := Node3D.new()
+			orbit.name = "OrbitingSequenceRing_%d" % o_idx
+			orbit.position = Vector3(0.0, 1.24, 0.0)
+			orbit.rotation_degrees = Vector3(24.0 if o_idx == 0 else -22.0, 0.0, 18.0 if o_idx == 0 else -20.0)
+			var om := MeshInstance3D.new()
+			var ot := TorusMesh.new()
+			ot.inner_radius = 0.56 if o_idx == 0 else 0.66
+			ot.outer_radius = 0.578 if o_idx == 0 else 0.678
+			om.mesh = ot
+			om.material_override = _make_glow_mat(emissive_col if o_idx == 0 else accent_col, 2.2, 0.85)
+			orbit.add_child(om)
+			evolution_visual_root.add_child(orbit)
+			_evo_orbit_rings.append(orbit)
+
+		# Full pathway-tinted Sovereign Mantle transformation
+		_evo_mantle_group = Node3D.new()
+		_evo_mantle_group.name = "PathwayMantleTransform"
+		evolution_visual_root.add_child(_evo_mantle_group)
+		var mantle_mat := _make_anime_mat(primary_col, 0.42, 0.70, 0.32)
+		mantle_mat.emission_enabled = true
+		mantle_mat.emission = emissive_col
+		mantle_mat.emission_energy_multiplier = 0.28
+		var sh_x := 0.36 if body_type == "female" else 0.43
+		for side in [-1.0, 1.0]:
+			var pauldron := MeshInstance3D.new()
+			var pb := BoxMesh.new()
+			pb.size = Vector3(0.18, 0.09, 0.24)
+			pauldron.mesh = pb
+			pauldron.position = Vector3(side * sh_x, 1.48, 0.0)
+			pauldron.rotation_degrees.z = -side * 16.0
+			pauldron.material_override = mantle_mat
+			_evo_mantle_group.add_child(pauldron)
+			var wing_drape := MeshInstance3D.new()
+			var wd := BoxMesh.new()
+			wd.size = Vector3(0.22, 0.78, 0.03)
+			wing_drape.mesh = wd
+			wing_drape.position = Vector3(side * 0.24, 1.02, 0.22)
+			wing_drape.rotation_degrees = Vector3(12.0, -side * 18.0, side * 8.0)
+			wing_drape.material_override = mantle_mat
+			_evo_mantle_group.add_child(wing_drape)
+
+	if haki_was_active:
+		_refresh_armament_aura_visual(aura_haki.armament_stage)
+
+func _process(delta: float) -> void:
+	if evolution_visual_root == null or delta <= 0.0:
+		return
+	var speed_scale := 0.25 if reduced_motion else 1.0
+	_evo_anim_time += delta * speed_scale
+
+	if _evo_cuff_left != null and left_shoulder != null:
+		_evo_cuff_left.transform = left_shoulder.transform * Transform3D(Basis(), Vector3(0.0, -0.49, -0.036))
+	if _evo_cuff_right != null and right_shoulder != null:
+		_evo_cuff_right.transform = right_shoulder.transform * Transform3D(Basis(), Vector3(0.0, -0.49, -0.036))
+
+	for i in range(_evo_motes.size()):
+		var mote := _evo_motes[i]
+		if is_instance_valid(mote):
+			var phase := _evo_anim_time * 1.85 + float(i) * PI
+			mote.position = Vector3(cos(phase) * 0.48, 1.24 + sin(phase * 1.6) * 0.14, sin(phase) * 0.42)
+
+	if _evo_dorsal_crest != null and is_instance_valid(_evo_dorsal_crest):
+		_evo_dorsal_crest.position.y = 1.34 + sin(_evo_anim_time * 2.2) * 0.035
+		_evo_dorsal_crest.rotation.z = sin(_evo_anim_time * 1.1) * 0.08
+
+	if _evo_halo_group != null and is_instance_valid(_evo_halo_group):
+		if head_joint != null:
+			_evo_halo_group.position = head_joint.position + Vector3(0.0, 0.08, 0.16)
+		for i in range(_evo_halo_rings.size()):
+			var ring := _evo_halo_rings[i]
+			if is_instance_valid(ring):
+				ring.rotation.z += delta * speed_scale * (0.95 if i % 2 == 0 else -0.65)
+
+	for i in range(_evo_orbit_rings.size()):
+		var orbit := _evo_orbit_rings[i]
+		if is_instance_valid(orbit):
+			orbit.rotation.y += delta * speed_scale * (1.35 if i % 2 == 0 else -1.10)
 
 func _trigger_parry_stance() -> void:
 	if combat == null:
@@ -1356,12 +2550,11 @@ func _refresh_armament_aura_visual(stage: int) -> void:
 	if aura_haki == null or left_arm == null or right_arm == null:
 		return
 	var coated: Array[MeshInstance3D] = [left_arm, right_arm]
-	if torso_mesh: coated.append(torso_mesh)
-	if left_leg and right_leg:
-		coated.append(left_leg)
-		coated.append(right_leg)
+	for extra in [left_hand, right_hand, left_forearm, right_forearm, torso_mesh, chest_relief_mesh, lapels_mesh, collar_mesh, coat_mesh, left_leg, right_leg, left_shin, right_shin]:
+		if extra != null and is_instance_valid(extra):
+			coated.append(extra)
 	if not aura_haki.armament_active:
-		# Restore the exact outfit materials captured before the aura coated the body.
+		# Restore the exact outfit & SSS skin materials captured before the aura coated the body.
 		for mesh in _pre_haki_materials.keys():
 			if is_instance_valid(mesh):
 				mesh.material_override = _pre_haki_materials[mesh]
@@ -1370,25 +2563,37 @@ func _refresh_armament_aura_visual(stage: int) -> void:
 	if _pre_haki_materials.is_empty():
 		for mesh in coated:
 			_pre_haki_materials[mesh] = mesh.material_override
-	# Reset any previously coated part to its outfit first (keeps coverage correct per stage).
+	# Reset any previously coated part to its outfit/skin first (keeps coverage correct per stage).
 	for mesh in _pre_haki_materials.keys():
 		if is_instance_valid(mesh):
 			mesh.material_override = _pre_haki_materials[mesh]
 	var haki_mat := StandardMaterial3D.new()
-	haki_mat.albedo_color = Color(0.06, 0.05, 0.09)
+	haki_mat.albedo_color = Color(0.0706, 0.0784, 0.1020)
 	haki_mat.metallic = 0.88
 	haki_mat.roughness = 0.22
 	haki_mat.emission_enabled = true
 	haki_mat.emission = Color(0.42, 0.14, 0.68) if stage < 5 else Color(0.95, 0.72, 0.22)
 	haki_mat.emission_energy_multiplier = 0.6 + float(stage) * 0.22
-	# Blox Fruits progressive body coverage (Stage 0-2 Arms -> Stage 3 Torso -> Stage 4-5 Full Body)
+	# Progressive body coverage (Stage 0-2 Knuckles/Forearms/Arms -> Stage 3 Torso -> Stage 4-5 Full Body)
+	if left_hand: left_hand.material_override = haki_mat
+	if right_hand: right_hand.material_override = haki_mat
+	if stage >= 1:
+		if left_forearm: left_forearm.material_override = haki_mat
+		if right_forearm: right_forearm.material_override = haki_mat
 	left_arm.material_override = haki_mat
 	right_arm.material_override = haki_mat
 	if stage >= 3 and torso_mesh:
 		torso_mesh.material_override = haki_mat
+		if chest_relief_mesh: chest_relief_mesh.material_override = haki_mat
+		if lapels_mesh: lapels_mesh.material_override = haki_mat
 	if stage >= 4 and left_leg and right_leg:
 		left_leg.material_override = haki_mat
 		right_leg.material_override = haki_mat
+		if left_shin: left_shin.material_override = haki_mat
+		if right_shin: right_shin.material_override = haki_mat
+		if stage >= 5 and coat_mesh:
+			coat_mesh.material_override = haki_mat
+			if collar_mesh: collar_mesh.material_override = haki_mat
 
 func _primary_fire_or_grapple() -> void:
 	if combat and combat.active_slot == 3:
@@ -1674,16 +2879,16 @@ func _physics_process(delta: float) -> void:
 		walk_cycle += delta * horiz_speed * 1.15
 		var swing := sin(walk_cycle) * 0.55
 		if left_hip and right_hip:
-			left_hip.rotation.x = swing
-			right_hip.rotation.x = -swing
+			left_hip.rotation = Vector3(swing, _idle_left_hip_rot.y, _idle_left_hip_rot.z)
+			right_hip.rotation = Vector3(-swing, _idle_right_hip_rot.y, _idle_right_hip_rot.z)
 		if left_shoulder and right_shoulder:
-			left_shoulder.rotation.x = -swing * 0.75
-			right_shoulder.rotation.x = swing * 0.75
+			left_shoulder.rotation = Vector3(-swing * 0.75, _idle_left_shoulder_rot.y, _idle_left_shoulder_rot.z)
+			right_shoulder.rotation = Vector3(swing * 0.75, _idle_right_shoulder_rot.y, _idle_right_shoulder_rot.z)
 	elif left_hip and right_hip and left_shoulder and right_shoulder and not motion_active:
-		left_hip.rotation.x = lerpf(left_hip.rotation.x, 0.0, delta * 10.0)
-		right_hip.rotation.x = lerpf(right_hip.rotation.x, 0.0, delta * 10.0)
-		left_shoulder.rotation.x = lerpf(left_shoulder.rotation.x, 0.0, delta * 10.0)
-		right_shoulder.rotation.x = lerpf(right_shoulder.rotation.x, 0.0, delta * 10.0)
+		left_hip.rotation = left_hip.rotation.lerp(_idle_left_hip_rot, delta * 10.0)
+		right_hip.rotation = right_hip.rotation.lerp(_idle_right_hip_rot, delta * 10.0)
+		left_shoulder.rotation = left_shoulder.rotation.lerp(_idle_left_shoulder_rot, delta * 10.0)
+		right_shoulder.rotation = right_shoulder.rotation.lerp(_idle_right_shoulder_rot, delta * 10.0)
 
 	if cam_pivot != null:
 		var bob_target := _cam_base_y

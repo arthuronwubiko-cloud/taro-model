@@ -131,11 +131,18 @@ func build_payload() -> Dictionary:
 			"discovered_regions": world_manager.discovered_regions.duplicate()
 		}
 	if player:
-		var p := player.global_position
+		var p := player.global_position if player.is_inside_tree() else player.position
 		var rp := player.respawn_position
-		d["player"] = {"pos": [p.x, p.y, p.z], "rot_y": player.rotation.y, "respawn_pos": [rp.x, rp.y, rp.z]}
-		if not player.appearance_state.is_empty():
-			d["appearance"] = player.appearance_state.duplicate()
+		d["player"] = {
+			"pos": [p.x, p.y, p.z],
+			"rot_y": player.rotation.y,
+			"respawn_pos": [rp.x, rp.y, rp.z],
+			"body_type": player.body_type
+		}
+		var app_data := player.appearance_state.duplicate()
+		if not app_data.has("body_type"):
+			app_data["body_type"] = player.body_type
+		d["appearance"] = app_data
 	if command_system:
 		d["duel_wins"] = command_system.duel_wins
 	if core_loop:
@@ -192,8 +199,10 @@ func apply_payload(d: Dictionary, slot_hint: String = "manual") -> void:
 		teleport_system.from_save_dict(d["teleport"] as Dictionary, world_manager)
 	if player:
 		var raw_pl = d.get("player", {})
+		var fallback_body := "male"
 		if raw_pl is Dictionary:
 			var pl: Dictionary = raw_pl
+			fallback_body = String(pl.get("body_type", "male"))
 			var raw_rp = pl.get("respawn_pos", [])
 			if raw_rp is Array and (raw_rp as Array).size() == 3:
 				var rpa := raw_rp as Array
@@ -201,17 +210,26 @@ func apply_payload(d: Dictionary, slot_hint: String = "manual") -> void:
 			var raw_pos = pl.get("pos", [])
 			if raw_pos is Array and (raw_pos as Array).size() == 3:
 				var pos: Array = raw_pos
-				player.global_position = Vector3(float(pos[0]), float(pos[1]) + 0.5, float(pos[2]))
+				var target_pos := Vector3(float(pos[0]), float(pos[1]) + 0.5, float(pos[2]))
+				if player.is_inside_tree():
+					player.global_position = target_pos
+				else:
+					player.position = target_pos
 				player.velocity = Vector3.ZERO
 			player.rotation.y = float(pl.get("rot_y", 0.0))
-			if world_manager:
+			if world_manager and player.is_inside_tree():
 				world_manager.update_chunks_around(player.global_position)
 		var raw_app = d.get("appearance", {})
 		if raw_app is Dictionary and not (raw_app as Dictionary).is_empty():
-			player.apply_appearance_by_keys(raw_app as Dictionary)
+			var app_dict := (raw_app as Dictionary).duplicate()
+			if not app_dict.has("body_type"):
+				app_dict["body_type"] = fallback_body
+			player.apply_appearance_by_keys(app_dict)
 		else:
+			player.set_body_type(fallback_body)
 			player.update_race_appearance(progression.race_name)
 		player.refresh_weapon_visual()
+		player.refresh_pathway_evolution_visuals(true)
 	if command_system:
 		command_system.duel_wins = int(d.get("duel_wins", 0))
 	if core_loop and d.get("core_loop") is Dictionary:

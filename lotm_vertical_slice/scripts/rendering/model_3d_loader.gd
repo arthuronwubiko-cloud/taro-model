@@ -240,13 +240,25 @@ static func _build_mob(root: Node3D, spec: Dictionary) -> void:
 
 static func _build_humanoid(root: Node3D, spec: Dictionary) -> void:
 	var dimensions := Asset3DSpecRegistry.get_dimensions(spec)
+	var w := dimensions.x
+	var h := dimensions.y
+	var d := dimensions.z
+
 	var primary := build_material(spec)
 	var secondary_spec := spec.duplicate()
 	secondary_spec["primary_hex"] = spec.get("secondary_hex", spec.get("primary_hex", "#FFFFFF"))
 	var secondary := build_material(secondary_spec)
 	var trim_spec := spec.duplicate()
 	trim_spec["primary_hex"] = spec.get("trim_hex", spec.get("primary_hex", "#FFFFFF"))
+	var category := String(spec.get("category", "armor"))
+	if category == "armor":
+		trim_spec["metallic"] = maxf(float(spec.get("metallic", 0.40)), 0.58)
+		trim_spec["roughness"] = minf(float(spec.get("roughness", 0.40)), 0.36)
+	else:
+		trim_spec["metallic"] = maxf(float(spec.get("metallic", 0.10)), 0.36)
+		trim_spec["roughness"] = minf(float(spec.get("roughness", 0.70)), 0.44)
 	var trim := build_material(trim_spec)
+
 	var skeleton := Skeleton3D.new()
 	skeleton.name = "Humanoid52BoneRig"
 	root.add_child(skeleton)
@@ -254,13 +266,73 @@ static func _build_humanoid(root: Node3D, spec: Dictionary) -> void:
 	for index in range(bones.size()):
 		skeleton.add_bone(bones[index])
 		skeleton.set_bone_rest(index, Transform3D(Basis(), Vector3(0.0, float(index) * 0.035, 0.0)))
-	root.add_child(_mesh_box("Torso", Vector3(dimensions.x * 0.55, dimensions.y * 0.34, dimensions.z * 0.62), Vector3(0.0, dimensions.y * 0.62, 0.0), primary))
-	root.add_child(_mesh_box("Shoulders", Vector3(dimensions.x * 0.72, dimensions.y * 0.12, dimensions.z * 0.70), Vector3(0.0, dimensions.y * 0.80, 0.0), secondary))
+
+	var subcat := String(spec.get("subcategory", ""))
+	var asset_name := String(spec.get("name", ""))
+	var is_armor := (category == "armor")
+	var is_heavy := is_armor and (subcat.contains("Heavy") or subcat == "Steampunk" or subcat == "Medium Armor")
+	var is_exotic := is_armor and (subcat == "Heavy Exotic" or subcat == "Mythic Heavy")
+	var is_robe := (not is_armor) and (asset_name.contains("Agbada") or asset_name.contains("Babban") or asset_name.contains("Kanzu") or asset_name.contains("Scholar"))
+
+	# 1. Core Torso + Tension-Bridged Breastplate / Tunic + Standing Collar + Coat Lapels
+	var torso := _mesh_tapered_cylinder("Torso", w * 0.21, w * 0.17, h * 0.27, Vector3(0.0, h * 0.67, 0.0), primary, Vector3.ZERO, 16)
+	torso.scale = Vector3(1.0, 1.0, clampf(d / maxf(w * 0.42, 0.1) * 0.64, 0.48, 0.72))
+	root.add_child(torso)
+
+	var chest_plate := _mesh_box("Breastplate" if is_armor else "Under_Tunic", Vector3(w * 0.37, h * 0.19, d * 0.34), Vector3(0.0, h * 0.69, -d * 0.11), primary if is_armor else secondary)
+	root.add_child(chest_plate)
+	if is_armor:
+		root.add_child(_mesh_box("Sternal_Keel", Vector3(w * 0.055, h * 0.18, d * 0.10), Vector3(0.0, h * 0.69, -d * 0.28), trim))
+	root.add_child(_mesh_tapered_cylinder("Gorget_Collar", w * 0.115, w * 0.135, h * 0.055, Vector3(0.0, h * 0.805, 0.0), trim if is_armor else secondary, Vector3.ZERO, 14))
+
 	for side in [-1.0, 1.0]:
-		root.add_child(_mesh_box("Arm_%s" % side, Vector3(dimensions.x * 0.17, dimensions.y * 0.34, dimensions.z * 0.42), Vector3(side * dimensions.x * 0.36, dimensions.y * 0.62, 0.0), primary))
-		root.add_child(_mesh_box("Leg_%s" % side, Vector3(dimensions.x * 0.20, dimensions.y * 0.44, dimensions.z * 0.50), Vector3(side * dimensions.x * 0.18, dimensions.y * 0.24, 0.0), secondary))
-		root.add_child(_mesh_box("Foot_%s" % side, Vector3(dimensions.x * 0.24, dimensions.y * 0.09, dimensions.z * 0.80), Vector3(side * dimensions.x * 0.18, dimensions.y * 0.06, -dimensions.z * 0.12), trim))
-	root.add_child(_mesh_box("Trim_Belt", Vector3(dimensions.x * 0.60, dimensions.y * 0.06, dimensions.z * 0.70), Vector3(0.0, dimensions.y * 0.52, 0.0), trim))
+		var lapel := _mesh_box("Coat_Lapel_%s" % side, Vector3(w * 0.075, h * 0.22, d * 0.10), Vector3(side * w * 0.095, h * 0.69, -d * 0.26), secondary if is_armor else primary, Vector3(0.0, 0.0, -side * 0.22))
+		root.add_child(lapel)
+		root.add_child(_mesh_box("Lapel_Trim_%s" % side, Vector3(w * 0.022, h * 0.21, d * 0.05), Vector3(side * w * 0.075, h * 0.69, -d * 0.30), trim, Vector3(0.0, 0.0, -side * 0.22)))
+
+	# Coat Skirt / Armored Hip Tassets
+	var skirt_h := h * (0.34 if is_robe else (0.28 if not is_heavy else 0.20))
+	var skirt_y := h * (0.41 if is_robe else (0.44 if not is_heavy else 0.48))
+	root.add_child(_mesh_box("Coat_Skirt_Back", Vector3(w * (0.44 if is_robe else 0.38), skirt_h, d * 0.16), Vector3(0.0, skirt_y, d * 0.20), primary, Vector3(0.14, 0.0, 0.0)))
+	for side in [-1.0, 1.0]:
+		var tasset := _mesh_box("Tasset_Skirt_%s" % side, Vector3(w * 0.14, skirt_h * 0.86, d * 0.34), Vector3(side * w * 0.21, skirt_y + h * 0.02, 0.02), secondary if is_heavy else primary, Vector3(0.0, 0.0, side * 0.16))
+		root.add_child(tasset)
+
+	# 2. Layered Pauldrons (armor) / Ceremonial Shoulder Mantle (attire)
+	for side in [-1.0, 1.0]:
+		var pauldron_w := w * (0.22 if is_robe else (0.20 if is_heavy else 0.17))
+		var pauldron_d := d * (0.58 if is_robe else 0.48)
+		root.add_child(_mesh_box("Pauldron_Upper_%s" % side, Vector3(pauldron_w, h * 0.065, pauldron_d), Vector3(side * w * 0.28, h * 0.785, 0.0), primary if is_armor else secondary, Vector3(0.0, 0.0, -side * 0.24)))
+		root.add_child(_mesh_box("Pauldron_Lower_%s" % side, Vector3(pauldron_w * 0.92, h * 0.055, pauldron_d * 0.94), Vector3(side * w * 0.32, h * 0.742, 0.0), secondary if is_armor else primary, Vector3(0.0, 0.0, -side * 0.34)))
+		root.add_child(_mesh_box("Pauldron_Rim_%s" % side, Vector3(pauldron_w * 0.98, h * 0.020, pauldron_d * 0.98), Vector3(side * w * 0.325, h * 0.720, 0.0), trim, Vector3(0.0, 0.0, -side * 0.34)))
+		if is_exotic:
+			root.add_child(_mesh_box("Pauldron_Crest_%s" % side, Vector3(w * 0.05, h * 0.11, d * 0.22), Vector3(side * w * 0.33, h * 0.835, 0.02), trim, Vector3(0.0, 0.0, -side * 0.42)))
+
+	if subcat == "Steampunk":
+		root.add_child(_mesh_box("Steam_Pack", Vector3(w * 0.26, h * 0.18, d * 0.28), Vector3(0.0, h * 0.69, d * 0.28), secondary))
+		for side in [-1.0, 1.0]:
+			root.add_child(_mesh_cylinder("Steam_Valve_%s" % side, w * 0.032, h * 0.16, Vector3(side * w * 0.09, h * 0.76, d * 0.32), trim))
+
+	# 3. Belt, Sash & Clasp Cinch
+	root.add_child(_mesh_box("Trim_Belt", Vector3(w * 0.41, h * 0.052, d * 0.56), Vector3(0.0, h * 0.555, 0.0), secondary))
+	root.add_child(_mesh_box("Belt_Trim_Band", Vector3(w * 0.425, h * 0.020, d * 0.58), Vector3(0.0, h * 0.555, 0.0), trim))
+	root.add_child(_mesh_box("Belt_Buckle", Vector3(w * 0.085, h * 0.055, d * 0.09), Vector3(0.0, h * 0.555, -d * 0.29), trim))
+	root.add_child(_mesh_box("Sash_Diagonal", Vector3(w * 0.065, h * 0.30, d * 0.56), Vector3(0.0, h * 0.68, 0.0), trim, Vector3(0.0, 0.0, 0.68)))
+
+	# 4. Articulated Upper Arms, Forearm Gauntlets / Cuffs & Gloves
+	for side in [-1.0, 1.0]:
+		root.add_child(_mesh_tapered_cylinder("UpperArm_%s" % side, w * 0.072, w * 0.060, h * 0.15, Vector3(side * w * 0.31, h * 0.66, 0.0), primary))
+		root.add_child(_mesh_tapered_cylinder("Forearm_Gauntlet_%s" % side, w * 0.058, w * 0.068, h * 0.145, Vector3(side * w * 0.32, h * 0.515, -d * 0.05), secondary if is_armor else primary, Vector3(0.14, 0.0, 0.0)))
+		root.add_child(_mesh_tapered_cylinder("Cuff_Lip_%s" % side, w * 0.072, w * 0.075, h * 0.026, Vector3(side * w * 0.32, h * 0.455, -d * 0.07), trim, Vector3(0.14, 0.0, 0.0)))
+		root.add_child(_mesh_box("Glove_Hand_%s" % side, Vector3(w * 0.070, h * 0.055, d * 0.16), Vector3(side * w * 0.32, h * 0.415, -d * 0.09), secondary))
+
+	# 5. Thighs, Greaves, Knee Cops & Grounded Boots
+	for side in [-1.0, 1.0]:
+		root.add_child(_mesh_tapered_cylinder("Thigh_%s" % side, w * 0.090, w * 0.070, h * 0.22, Vector3(side * w * 0.145, h * 0.39, 0.0), secondary))
+		root.add_child(_mesh_tapered_cylinder("Greave_%s" % side, w * 0.074, w * 0.055, h * 0.20, Vector3(side * w * 0.145, h * 0.185, 0.01), primary if is_armor else secondary))
+		root.add_child(_mesh_box("KneeCop_%s" % side, Vector3(w * 0.105, h * 0.048, d * 0.22), Vector3(side * w * 0.145, h * 0.285, -d * 0.09), trim))
+		root.add_child(_mesh_box("Foot_%s" % side, Vector3(w * 0.125, h * 0.062, d * 0.48), Vector3(side * w * 0.145, h * 0.055, -d * 0.10), secondary))
+		root.add_child(_mesh_box("BootSole_%s" % side, Vector3(w * 0.132, h * 0.024, d * 0.50), Vector3(side * w * 0.145, h * 0.018, -d * 0.10), trim if is_armor else secondary))
 
 static func _build_weapon(root: Node3D, spec: Dictionary) -> void:
 	var dimensions := Asset3DSpecRegistry.get_dimensions(spec)
@@ -367,20 +439,24 @@ static func _add_named_socket(root: Node3D, socket_name: String, position: Vecto
 	socket.set_meta("attach_bone", String(spec.get("attach_bone", "Root")))
 	root.add_child(socket)
 
-static func _mesh_box(mesh_name: String, size: Vector3, position: Vector3, material: Material) -> MeshInstance3D:
+static func _mesh_box(mesh_name: String, size: Vector3, position: Vector3, material: Material, rotation: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	var instance := MeshInstance3D.new()
 	instance.name = mesh_name
 	instance.mesh = mesh
 	instance.position = position
+	instance.rotation = rotation
 	instance.material_override = material
 	return instance
 
 static func _mesh_cylinder(mesh_name: String, radius: float, height: float, position: Vector3, material: Material, rotation: Vector3 = Vector3.ZERO, vertices: int = 16) -> MeshInstance3D:
+	return _mesh_tapered_cylinder(mesh_name, radius, radius, height, position, material, rotation, vertices)
+
+static func _mesh_tapered_cylinder(mesh_name: String, top_radius: float, bottom_radius: float, height: float, position: Vector3, material: Material, rotation: Vector3 = Vector3.ZERO, vertices: int = 16) -> MeshInstance3D:
 	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
+	mesh.top_radius = top_radius
+	mesh.bottom_radius = bottom_radius
 	mesh.height = height
 	mesh.radial_segments = vertices
 	var instance := MeshInstance3D.new()
