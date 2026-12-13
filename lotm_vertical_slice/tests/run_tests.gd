@@ -894,7 +894,7 @@ func _test_skeletal_rigs_and_articulation() -> void:
 		_check(anim.anim_player.has_animation(clip), "HumanoidAnimator has clip " + clip)
 
 	# Verify combo_1/2/3 swing RightHand forward (-Z) rather than backward (+Z)
-	var rh_idx := rig.skeleton.find_bone("RightHand")
+	var rh_idx: int = rig.skeleton.find_bone("RightHand")
 	var combo_peaks := [["combo_1", 0.17], ["combo_2", 0.17], ["combo_3", 0.22]]
 	for cp in combo_peaks:
 		for bi in range(rig.skeleton.get_bone_count()):
@@ -905,11 +905,11 @@ func _test_skeletal_rigs_and_articulation() -> void:
 			if clip_anim.track_get_type(tr_i) == Animation.TYPE_ROTATION_3D:
 				var p_str := String(clip_anim.track_get_path(tr_i))
 				var bname := p_str.get_slice(":", 1)
-				var b_idx := rig.skeleton.find_bone(bname)
+				var b_idx: int = rig.skeleton.find_bone(bname)
 				if b_idx >= 0:
 					rig.skeleton.set_bone_pose_rotation(b_idx, clip_anim.rotation_track_interpolate(tr_i, t_peak))
 		rig.skeleton.force_update_all_bone_transforms()
-		var rh_pos := rig.skeleton.get_bone_global_pose(rh_idx).origin
+		var rh_pos: Vector3 = rig.skeleton.get_bone_global_pose(rh_idx).origin
 		_check(rh_pos.z < -0.15, "%s places RightHand forward in -Z (got z=%.3f)" % [String(cp[0]), rh_pos.z])
 
 	# Reset poses and verify live tree update

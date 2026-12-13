@@ -109,7 +109,7 @@ func _sync_legacy_joint_proxies() -> void:
 		if lp and is_instance_valid(lp):
 			lp.queue_free()
 	leg_pivots.clear()
-	for leg_b in ["LeftUpperLeg", "RightUpperLeg", "FL_Upper", "FR_Upper", "BL_Upper", "BR_Upper", "L0_Coxa", "R0_Coxa", "L1_Coxa", "R1_Coxa", "L2_Coxa", "R2_Coxa"]:
+	for leg_b: String in ["LeftUpperLeg", "RightUpperLeg", "FL_Upper", "FR_Upper", "BL_Upper", "BR_Upper", "L0_Coxa", "R0_Coxa", "L1_Coxa", "R1_Coxa", "L2_Coxa", "R2_Coxa"]:
 		if _bone_map.has(leg_b):
 			var lp := Node3D.new()
 			lp.name = "LegProxy_" + leg_b
@@ -124,7 +124,7 @@ func build(arch: String, primary: Color, accent: Color, eye_col: Color) -> void:
 	_accent_mat = make_mat(accent, 0.38, 0.36)
 	_eye_mat = make_mat(eye_col, 0.2, 0.0, true)
 
-	if try_adopt_external_glb("res://assets/models/creatures/%s.glb" % arch):
+	if _external_model_loaded or try_adopt_external_glb("res://assets/models/creatures/%s.glb" % arch):
 		_sync_legacy_joint_proxies()
 		return
 
@@ -799,7 +799,7 @@ func _build_serpent(_mesh: ArrayMesh, d_body: Dictionary, d_acc: Dictionary, d_e
 	_add_loft(jaw_rings, 10, "Z", true, true, d_body)
 
 	for i in range(4):
-		var b_seg := [b1, b2, b3, b4][i]
+		var b_seg: int = [b1, b2, b3, b4][i]
 		var z_c := 0.5 - float(i) * 0.48
 		var y_c := 0.60 + float(i) * 0.12
 		var fin_rings := [
@@ -984,9 +984,9 @@ func _animate_arachnid(blend: float, move_amp: float, breath: float) -> void:
 
 	# Alternating tripod gait: {L0, R1, L2} vs {R0, L1, R2}
 	for r_i in range(3):
-		for side in [-1.0, 1.0]:
+		for side: float in [-1.0, 1.0]:
 			var tag := "L%d" % r_i if side < 0.0 else "R%d" % r_i
-			var tripod_a := (r_i % 2 == 0 and side < 0.0) or (r_i % 2 == 1 and side > 0.0)
+			var tripod_a: bool = (r_i % 2 == 0 and side < 0.0) or (r_i % 2 == 1 and side > 0.0)
 			var ph := _stride_phase + (0.0 if tripod_a else PI)
 			var swing := sin(ph) * 0.38 * move_amp
 			var lift := maxf(0.0, cos(ph)) * 0.42 * move_amp

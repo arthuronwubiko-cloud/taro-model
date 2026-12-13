@@ -275,6 +275,9 @@ var head_joint: Node3D
 var leg_pivots: Array[Node3D] = []
 var base_color: Color = Color.WHITE
 
+static var _surface_albedo_cache: Dictionary = {}
+static var _surface_normal_cache: Dictionary = {}
+
 func setup(enemy_tier: String, pos: Vector3, player: PlayerController, prog: ProgressionSystem) -> void:
 	var sp: String = String(TIER_DEFAULT_SPECIES.get(enemy_tier, "Thorn_Raptor"))
 	var lvl := randi_range(5, 25) if enemy_tier in ["Weak", "Small"] else (randi_range(30, 75) if enemy_tier == "Medium" else randi_range(85, 145))
@@ -355,6 +358,27 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	if is_instance_valid(target_player) and not is_duel_opponent:
 		_is_dormant = global_position.distance_squared_to(target_player.global_position) > AI_SLEEP_DISTANCE * AI_SLEEP_DISTANCE
 		visible = not _is_dormant
+
+func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool = false, textured: bool = true) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	m.metallic = metal
+	if textured:
+		var texture_key := col.to_html(false)
+		if not _surface_albedo_cache.has(texture_key):
+			var seed_value := texture_key.hash()
+			_surface_albedo_cache[texture_key] = GameCatalog.build_noise_texture(seed_value, 0.075, 3, false, 128)
+			_surface_normal_cache[texture_key] = GameCatalog.build_noise_texture(seed_value + 991, 0.09, 3, true, 128)
+		m.albedo_texture = _surface_albedo_cache[texture_key]
+		m.normal_enabled = true
+		m.normal_texture = _surface_normal_cache[texture_key]
+		m.normal_scale = 0.32
+	if emit:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = 1.8
+	return m
 
 func _build_ark_creature_mesh(primary: Color, accent: Color, eye_col: Color) -> void:
 	creature_rig = CreatureRig.new()
