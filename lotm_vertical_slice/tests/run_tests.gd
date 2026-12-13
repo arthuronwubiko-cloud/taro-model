@@ -960,25 +960,25 @@ func _test_skeletal_rigs_and_articulation() -> void:
 	ext_skel.name = "Skeleton3D"
 	ext_arm.add_child(ext_skel)
 	var mixamo_bones := [
-		["mixamorig:Hips", -1, Vector3(0.0, 0.94, 0.0)],
-		["mixamorig:Spine", 0, Vector3(0.0, 0.12, 0.0)],
-		["mixamorig:Spine2", 1, Vector3(0.0, 0.22, 0.0)],
-		["mixamorig:Neck", 2, Vector3(0.0, 0.22, 0.0)],
-		["mixamorig:Head", 3, Vector3(0.0, 0.10, 0.0)],
-		["mixamorig:LeftShoulder", 2, Vector3(-0.07, 0.16, 0.0)],
-		["mixamorig:LeftArm", 5, Vector3(-0.14, -0.02, 0.0)],
-		["mixamorig:LeftForeArm", 6, Vector3(0.0, -0.28, 0.0)],
-		["mixamorig:LeftHand", 7, Vector3(0.0, -0.26, 0.0)],
-		["mixamorig:RightShoulder", 2, Vector3(0.07, 0.16, 0.0)],
-		["mixamorig:RightArm", 9, Vector3(0.14, -0.02, 0.0)],
-		["mixamorig:RightForeArm", 10, Vector3(0.0, -0.28, 0.0)],
-		["mixamorig:RightHand", 11, Vector3(0.0, -0.26, 0.0)],
-		["mixamorig:LeftUpLeg", 0, Vector3(-0.105, -0.04, 0.0)],
-		["mixamorig:LeftLeg", 13, Vector3(0.0, -0.43, 0.0)],
-		["mixamorig:LeftFoot", 14, Vector3(0.0, -0.40, 0.0)],
-		["mixamorig:RightUpLeg", 0, Vector3(0.105, -0.04, 0.0)],
-		["mixamorig:RightLeg", 16, Vector3(0.0, -0.43, 0.0)],
-		["mixamorig:RightFoot", 17, Vector3(0.0, -0.40, 0.0)]
+		["mixamorig_Hips", -1, Vector3(0.0, 0.94, 0.0)],
+		["mixamorig_Spine", 0, Vector3(0.0, 0.12, 0.0)],
+		["mixamorig_Spine2", 1, Vector3(0.0, 0.22, 0.0)],
+		["mixamorig_Neck", 2, Vector3(0.0, 0.22, 0.0)],
+		["mixamorig_Head", 3, Vector3(0.0, 0.10, 0.0)],
+		["mixamorig_LeftShoulder", 2, Vector3(-0.07, 0.16, 0.0)],
+		["mixamorig_LeftArm", 5, Vector3(-0.14, -0.02, 0.0)],
+		["mixamorig_LeftForeArm", 6, Vector3(0.0, -0.28, 0.0)],
+		["mixamorig_LeftHand", 7, Vector3(0.0, -0.26, 0.0)],
+		["mixamorig_RightShoulder", 2, Vector3(0.07, 0.16, 0.0)],
+		["mixamorig_RightArm", 9, Vector3(0.14, -0.02, 0.0)],
+		["mixamorig_RightForeArm", 10, Vector3(0.0, -0.28, 0.0)],
+		["mixamorig_RightHand", 11, Vector3(0.0, -0.26, 0.0)],
+		["mixamorig_LeftUpLeg", 0, Vector3(-0.105, -0.04, 0.0)],
+		["mixamorig_LeftLeg", 13, Vector3(0.0, -0.43, 0.0)],
+		["mixamorig_LeftFoot", 14, Vector3(0.0, -0.40, 0.0)],
+		["mixamorig_RightUpLeg", 0, Vector3(0.105, -0.04, 0.0)],
+		["mixamorig_RightLeg", 16, Vector3(0.0, -0.43, 0.0)],
+		["mixamorig_RightFoot", 17, Vector3(0.0, -0.40, 0.0)]
 	]
 	for mb in mixamo_bones:
 		var bi := ext_skel.add_bone(String(mb[0]))

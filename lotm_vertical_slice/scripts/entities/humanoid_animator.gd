@@ -941,20 +941,20 @@ func _anim_combo_1() -> Animation:
 	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.40, 0.0, 0.0)], [0.17, Vector3(0.85, 0.0, 0.0)], [0.36, Vector3(0.32, 0.0, 0.0)]], false)
 	return a
 
-## Reverse backhand cleave across -Z (Left -> Right).
+## Reverse backhand cleave across -Z (Left -> Right). RightHand peaks cleanly in -Z!
 func _anim_combo_2() -> Animation:
 	var a := Animation.new()
 	a.length = 0.36
-	_add_rot_track(a, "Spine", [[0.0, Vector3.ZERO], [0.07, Vector3(0.04, 0.26, 0.0)], [0.17, Vector3(-0.14, -0.30, 0.0)], [0.36, Vector3.ZERO]], false)
-	_add_rot_track(a, "Chest", [[0.0, Vector3.ZERO], [0.07, Vector3(0.04, 0.32, 0.0)], [0.17, Vector3(-0.12, -0.36, 0.0)], [0.36, Vector3.ZERO]], false)
-	_add_rot_track(a, "RightShoulder", [[0.0, Vector3.ZERO], [0.07, Vector3(0.0, 0.20, 0.0)], [0.17, Vector3(0.0, -0.18, 0.0)], [0.36, Vector3.ZERO]], false)
+	_add_rot_track(a, "Spine", [[0.0, Vector3.ZERO], [0.07, Vector3(0.04, 0.24, 0.0)], [0.17, Vector3(-0.18, -0.16, 0.0)], [0.36, Vector3.ZERO]], false)
+	_add_rot_track(a, "Chest", [[0.0, Vector3.ZERO], [0.07, Vector3(0.04, 0.30, 0.0)], [0.17, Vector3(-0.16, -0.20, 0.0)], [0.36, Vector3.ZERO]], false)
+	_add_rot_track(a, "RightShoulder", [[0.0, Vector3.ZERO], [0.07, Vector3(0.0, 0.18, 0.0)], [0.17, Vector3(0.0, -0.08, 0.0)], [0.36, Vector3.ZERO]], false)
 	_add_rot_track(a, "RightUpperArm", [
 		[0.0, Vector3(0.90, 0.0, -0.30)],
 		[0.07, Vector3(1.28, -0.15, -0.68)],
-		[0.17, Vector3(1.42, 0.15, 0.72)],
+		[0.17, Vector3(1.56, 0.08, 0.34)],
 		[0.36, Vector3(0.04, 0.0, 0.11)]
 	], false)
-	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.55, 0.0, 0.0)], [0.07, Vector3(0.92, 0.0, 0.0)], [0.17, Vector3(0.28, 0.0, 0.0)], [0.36, Vector3(0.36, 0.0, 0.0)]], false)
+	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.55, 0.0, 0.0)], [0.07, Vector3(0.92, 0.0, 0.0)], [0.17, Vector3(0.24, 0.0, 0.0)], [0.36, Vector3(0.36, 0.0, 0.0)]], false)
 	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.10, 0.0, -0.15)], [0.07, Vector3(-0.18, 0.0, -0.32)], [0.17, Vector3(0.45, 0.0, -0.24)], [0.36, Vector3(0.06, 0.0, -0.11)]], false)
 	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.45, 0.0, 0.0)], [0.17, Vector3(0.75, 0.0, 0.0)], [0.36, Vector3(0.32, 0.0, 0.0)]], false)
 	return a

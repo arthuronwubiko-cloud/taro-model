@@ -250,8 +250,9 @@ func _rebind_attachments_to_skeleton(target_skel: Skeleton3D) -> void:
 				att.get_parent().remove_child(att)
 			target_skel.add_child(att)
 			att.use_external_skeleton = false
-			att.bone_name = resolved_name
-			att.bone_idx = resolved_idx
+			if resolved_idx >= 0:
+				att.bone_name = resolved_name
+				att.bone_idx = resolved_idx
 
 func _build_skeleton_and_skin() -> void:
 	skeleton = Skeleton3D.new()
