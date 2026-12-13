@@ -334,11 +334,23 @@ func _make_anime_mat(col: Color, rough: float = 0.55, rim: float = 0.45, metal: 
 	mat.rim_tint = 0.35
 	return mat
 
+func _floor_skin_srgb(col: Color) -> Color:
+	# Enforce #12141A sRGB luminance floor (~0.0784) in GDScript while preserving warm melanin hue ratios.
+	var floor_luma := ALBEDO_FLOOR.get_luminance()
+	var luma := col.get_luminance()
+	if luma <= 0.0001:
+		return Color(0.16, 0.10, 0.07, col.a)
+	if luma < floor_luma:
+		var scale := floor_luma / luma
+		return Color(minf(col.r * scale, 1.0), minf(col.g * scale, 1.0), minf(col.b * scale, 1.0), col.a)
+	return col
+
 func _make_skin_sss_mat(col: Color, seq_glow_strength: float = 0.0, seq_glow_col: Color = Color(0.62, 0.40, 0.98)) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = SKIN_SSS_SHADER
-	var luma := clampf(col.get_luminance(), 0.0, 1.0)
-	mat.set_shader_parameter("albedo_color", col)
+	var floored_col := _floor_skin_srgb(col)
+	var luma := clampf(floored_col.get_luminance(), 0.0, 1.0)
+	mat.set_shader_parameter("albedo_color", floored_col)
 	mat.set_shader_parameter("roughness", lerpf(0.50, 0.57, luma))
 	mat.set_shader_parameter("sss_strength", lerpf(0.24, 0.16, luma))
 	mat.set_shader_parameter("sss_tint", Color(0.545, 0.149, 0.208, 1.0))
@@ -1097,10 +1109,12 @@ func _apply_body_type_tailoring() -> void:
 		lapels_mesh.mesh = _build_lapels_mesh(is_female)
 	if coat_mesh:
 		coat_mesh.mesh = _build_coat_skirt_mesh(is_female)
+	var sash_y := 1.145 if is_female else 1.07
 	if sash_mesh:
 		sash_mesh.scale = Vector3(0.96, 1.0, 0.62) if is_female else Vector3(1.12, 1.0, 0.72)
+		sash_mesh.position = Vector3(0.0, sash_y, 0.0)
 	if belt_buckle_mesh:
-		belt_buckle_mesh.position = Vector3(0.0, 1.07, -0.114 if is_female else -0.132)
+		belt_buckle_mesh.position = Vector3(0.0, sash_y, -0.114 if is_female else -0.132)
 	if neck_mesh:
 		neck_mesh.scale = Vector3(0.86, 1.0, 0.86) if is_female else Vector3.ONE
 
@@ -1931,16 +1945,22 @@ func apply_pathway_evolution_visuals(pathway_name: String, seq_rank: int, master
 	var cuff_torus := TorusMesh.new()
 	cuff_torus.inner_radius = 0.056
 	cuff_torus.outer_radius = 0.072
+	var cuff_y := -0.49 * (0.97 if body_type == "female" else 1.0)
+	var cuff_scale := Vector3(0.86, 1.0, 0.86) if body_type == "female" else Vector3.ONE
 	_evo_cuff_left = MeshInstance3D.new()
 	_evo_cuff_left.name = "ArcaneCuffTrim_L"
 	_evo_cuff_left.mesh = cuff_torus
 	_evo_cuff_left.material_override = trim_mat
+	if left_shoulder != null and is_instance_valid(left_shoulder):
+		_evo_cuff_left.transform = left_shoulder.transform * Transform3D(Basis().scaled(cuff_scale), Vector3(0.0, cuff_y, -0.036))
 	evolution_visual_root.add_child(_evo_cuff_left)
 
 	_evo_cuff_right = MeshInstance3D.new()
 	_evo_cuff_right.name = "ArcaneCuffTrim_R"
 	_evo_cuff_right.mesh = cuff_torus
 	_evo_cuff_right.material_override = trim_mat
+	if right_shoulder != null and is_instance_valid(right_shoulder):
+		_evo_cuff_right.transform = right_shoulder.transform * Transform3D(Basis().scaled(cuff_scale), Vector3(0.0, cuff_y, -0.036))
 	evolution_visual_root.add_child(_evo_cuff_right)
 
 	var sash_trim := MeshInstance3D.new()
@@ -1950,7 +1970,7 @@ func apply_pathway_evolution_visuals(pathway_name: String, seq_rank: int, master
 	st_mesh.outer_radius = 0.182 if body_type == "female" else 0.206
 	sash_trim.mesh = st_mesh
 	sash_trim.scale = Vector3(1.06, 0.70, 0.72)
-	sash_trim.position = Vector3(0.0, 1.07, 0.0)
+	sash_trim.position = Vector3(0.0, 1.145 if body_type == "female" else 1.07, 0.0)
 	sash_trim.material_override = trim_mat
 	evolution_visual_root.add_child(sash_trim)
 
@@ -2088,10 +2108,12 @@ func _process(delta: float) -> void:
 	var speed_scale := 0.25 if reduced_motion else 1.0
 	_evo_anim_time += delta * speed_scale
 
-	if _evo_cuff_left != null and left_shoulder != null:
-		_evo_cuff_left.transform = left_shoulder.transform * Transform3D(Basis(), Vector3(0.0, -0.49, -0.036))
-	if _evo_cuff_right != null and right_shoulder != null:
-		_evo_cuff_right.transform = right_shoulder.transform * Transform3D(Basis(), Vector3(0.0, -0.49, -0.036))
+	var cuff_y := -0.49 * (0.97 if body_type == "female" else 1.0)
+	var cuff_scale := Vector3(0.86, 1.0, 0.86) if body_type == "female" else Vector3.ONE
+	if _evo_cuff_left != null and is_instance_valid(_evo_cuff_left) and left_shoulder != null and is_instance_valid(left_shoulder):
+		_evo_cuff_left.transform = left_shoulder.transform * Transform3D(Basis().scaled(cuff_scale), Vector3(0.0, cuff_y, -0.036))
+	if _evo_cuff_right != null and is_instance_valid(_evo_cuff_right) and right_shoulder != null and is_instance_valid(right_shoulder):
+		_evo_cuff_right.transform = right_shoulder.transform * Transform3D(Basis().scaled(cuff_scale), Vector3(0.0, cuff_y, -0.036))
 
 	for i in range(_evo_motes.size()):
 		var mote := _evo_motes[i]
@@ -2104,7 +2126,7 @@ func _process(delta: float) -> void:
 		_evo_dorsal_crest.rotation.z = sin(_evo_anim_time * 1.1) * 0.08
 
 	if _evo_halo_group != null and is_instance_valid(_evo_halo_group):
-		if head_joint != null:
+		if head_joint != null and is_instance_valid(head_joint):
 			_evo_halo_group.position = head_joint.position + Vector3(0.0, 0.08, 0.16)
 		for i in range(_evo_halo_rings.size()):
 			var ring := _evo_halo_rings[i]
