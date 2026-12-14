@@ -6,7 +6,7 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 <!-- AGENT_SYNC:SESSIONS_START -->
 | Session / Account | Agent Mix | Status | Active Task | Locked / Touched Files | Updated (UTC) |
 | --- | --- | --- | --- | --- | --- |
-| `arthuronwubiko-cloud/devbox` | antigravity | IDLE | Doc/site sync with PR #6-#8, install copy-button fix & repo cleanup | (none) | 2026-12-14 01:04:56 UTC |
+| `arthuronwubiko-cloud/devbox` | carbon(pro) + 30x hydrogen(flash) | ACTIVE | macOS 14.37.48 diagnostic overhaul via Carbon + 30 Hydrogen loop subagents | lotm_vertical_slice/, site/, scripts/, .github/workflows/, HOW_TO_INSTALL.md, HOW_TO_PLAY.md | 2026-12-14 14:30:46 UTC |
 <!-- AGENT_SYNC:SESSIONS_END -->
 
 ## Shared Handoff Queue (Read This First)
