@@ -6,17 +6,24 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 <!-- AGENT_SYNC:SESSIONS_START -->
 | Session / Account | Agent Mix | Status | Active Task | Locked / Touched Files | Updated (UTC) |
 | --- | --- | --- | --- | --- | --- |
-| `arthuronwubiko-cloud/devbox` | antigravity | ACTIVE | Sync docs, verification log & site with PR #6-#8, fix install copy buttons & remove empty tool stubs | site/scripts/app.js, site/index.html, site/install.html, site/play.html, docs/SITE-DESIGN-AND-AUDITS.md, HOW_TO_PLAY.md, lotm_vertical_slice/HOW_TO_PLAY.md, lotm_vertical_slice/DOWNLOAD_GUIDE.md, lotm_vertical_slice/WIKI_COMMANDS.md, lotm_vertical_slice/CHANGELOG.md, VERIFICATION-LOG.md, lotm_vertical_slice/tools/ | 2026-12-14 01:03:14 UTC |
+| `arthuronwubiko-cloud/devbox` | antigravity | IDLE | Doc/site sync with PR #6-#8, install copy-button fix & repo cleanup | (none) | 2026-12-14 01:04:56 UTC |
 <!-- AGENT_SYNC:SESSIONS_END -->
 
 ## Shared Handoff Queue (Read This First)
 <!-- AGENT_SYNC:HANDOFF_START -->
 - [ ] User pushes local main commit 1daf9eb to origin main (git push origin main) as remote HTTPS push proxy returned HTTP 403.
 - [ ] Switch repo visibility to Public in GitHub Settings if public visitors should download GitHub Release binaries without signing into GitHub
+- [ ] Review/merge PR from docs/sync-and-site-fixes; switch repo visibility to Public if public visitors should download GitHub Release binaries without signing in
 <!-- AGENT_SYNC:HANDOFF_END -->
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-14 01:04:56 UTC — `arthuronwubiko-cloud/devbox` [DONE] <!-- entry_id:19f67cf85c8e -->
+- **Agent Mix:** antigravity
+- **Task & Changes:** Doc/site sync with PR #6-#8, install copy-button fix & repo cleanup — Fixed .copy-btn selector in site/scripts/app.js, synced site/ and docs (HOW_TO_PLAY, DOWNLOAD_GUIDE, WIKI_COMMANDS, CHANGELOG, VERIFICATION-LOG, SITE-DESIGN-AND-AUDITS) with PR #6-#8, removed 3 empty tool stubs, verified via npm verify/verify:release/test:packager and Playwright Chromium QA across 1280x800/820x1024/375x812, pushed branch docs/sync-and-site-fixes
+- **Files:** `site/scripts/app.js`, `site/index.html`, `site/install.html`, `site/play.html`, `docs/SITE-DESIGN-AND-AUDITS.md`, `HOW_TO_PLAY.md`, `lotm_vertical_slice/HOW_TO_PLAY.md`, `lotm_vertical_slice/DOWNLOAD_GUIDE.md`, `lotm_vertical_slice/WIKI_COMMANDS.md`, `lotm_vertical_slice/CHANGELOG.md`, `VERIFICATION-LOG.md`, `lotm_vertical_slice/tools/` | **Branch/Commit:** `docs/sync-and-site-fixes @ a574b51` | **Verification:** `npm run verify && npm run verify:release && npm run test:packager (exit 0); Playwright Chromium QA 4 routes x 3 viewports (0 errors, 0 overflow)`
+- **Handoff / Next:** Review/merge PR from docs/sync-and-site-fixes; switch repo visibility to Public if public visitors should download GitHub Release binaries without signing in
+
 ### 2026-12-14 01:04:44 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-a574b51 -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `a574b51`: docs & site: sync PR #6-#8 docs/changelog/verification log, fix install copy buttons, remove empty tool stubs
