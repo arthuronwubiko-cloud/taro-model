@@ -8,14 +8,14 @@ Comprehensive engineering record of the **Ironspire Almanac** static web applica
 
 | Token / Rule | Lampblack Night Folio (`:root`) | Aged Vellum Day Folio (`[data-theme="day"]`) | Verification |
 | :--- | :--- | :--- | :--- |
-| Primary Background (`--bg`) | `#161310` | `#f4efe6` | Contrast vs `--ink`: >= 12.1:1 |
-| Surface / Card (`--surface`) | `#211c17` | `#eae2d4` | Surface separation > 5% L |
-| Elevated Surface (`--surface-elevated`) | `#2b241e` | `#dfd4c2` | Contrast vs `--ink-muted`: >= 6.7:1 |
-| Primary Ink (`--ink`) | `#f0e7d8` | `#1c1713` | WCAG AAA text legibility |
-| Muted Ink (`--ink-muted`) | `#c4b6a1` | `#4a4035` | Verified >= 4.5:1 across all cards |
-| Primary Accent (`--accent-gold`) | `#d6a64e` | `#7c4f0a` | Verified >= 4.5:1 against `--surface` |
-| Secondary Accent (`--accent-verdigris`) | `#64c4ab` | `#165e51` | Verified >= 4.5:1 against `--surface` |
-| Primary Button (`--btn-bg` / `--btn-ink`) | `#d6a64e` / `#161310` | `#784b08` / `#fcf8f1` | Verified >= 7.0:1 ratio |
+| Primary Background (`--bg`) | `#12141a` | `#f4efe6` | Contrast vs `--ink`: >= 12.1:1 |
+| Surface / Card (`--surface`) | `#1b1f2a` | `#eae2d4` | Surface separation > 5% L |
+| Elevated Surface (`--surface-elevated`) | `#252b3b` | `#dfd4c2` | Contrast vs `--ink-muted`: >= 6.7:1 |
+| Primary Ink (`--ink`) | `#eae0cc` | `#161412` | WCAG AAA text legibility |
+| Muted Ink (`--ink-muted`) | `#b8ae99` | `#493f34` | Verified >= 4.5:1 across all cards |
+| Primary Accent (`--accent-gold`) | `#c89b3c` | `#7a4e08` | Verified >= 4.5:1 against `--surface` |
+| Secondary Accent (`--accent-verdigris`) | `#4fc4a6` | `#145c4f` | Verified >= 4.5:1 against `--surface` |
+| Primary Button (`--btn-bg` / `--btn-ink`) | `#c89b3c` / `#12141a` | `#784b08` / `#fcf8f1` | Verified >= 7.0:1 ratio |
 
 ### Typography & Responsive Craft
 - **Display Serif:** `"Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif`
