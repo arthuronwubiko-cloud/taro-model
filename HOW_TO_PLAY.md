@@ -30,7 +30,7 @@ The objective panel remains visible throughout this opening sequence and saves i
    - Practice `[Q]` Perfect Dodges (`0.35s` i-frames) and `[F]` Critical Parries during golden `[!]` enemy attack telegraph rings.
    - Save `75g` for **Master Kenji** (`x=34, z=18`) to awaken **Armament Aura `[H]`**, and `100g` for **Seer Kora** (`x=-28, z=-34` on Whisperwoods Ridge) to awaken **Observation Aura `[K]`**.
 5. **Spend Skill Points (`[N]`) & Prepare for Tinkertown:**
-   As you clear the **40 Act I Main Quests** across Dawnlight Plaza, Emerald Whisperwoods, Sunscorch Desert, and Frostpeak Tundra, the **Act II Clockwork storyline** unlocks inside **Tinkertown Clockwork District**—though free roam across all 6 biomes is open from minute one!
+   As you clear the **40 Act I Main Quests** across Dawnlight Plaza, Emerald Whisperwoods, Sunscorch Desert, and Frostpeak Tundra, the **Act II Clockwork storyline** unlocks inside **Tinkertown Clockwork District**—though free roam across all 11 biomes is open from minute one!
 
 ---
 

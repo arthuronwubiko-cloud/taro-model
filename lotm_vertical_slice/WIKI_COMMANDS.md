@@ -244,7 +244,7 @@ Each main quest has one objective, shown in the Journal `[J]` as **>> CURRENT QU
 - `/mission complete <id>` still force-completes any quest for testing.
 
 ### All Valid Quest & Mission IDs (`/mission complete <id>`)
-- **Act I — Pre-Tinkertown (40 Main Quests):** `act1_01` through `act1_40` *(must complete all 40 for Act II Storyline progression; Free Roam across all 6 biomes is always open!)*
+- **Act I — Pre-Tinkertown (40 Main Quests):** `act1_01` through `act1_40` *(must complete all 40 for Act II Storyline progression; Free Roam across all 11 biomes is always open!)*
 - **Act II — The Gears of Tinkertown (40 Main Quests):** `act2_01` through `act2_40`
 - **20 Optional Side Quests (Not required for story progression):** `sq_01` through `sq_20`
 - *Legacy shortcuts also supported:* `m1_awaken`, `m2_arm`, `m3_tinkertown`, `m4_boss`, `sm_harbor`, `sm_forge`, `sm_banner`
