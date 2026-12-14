@@ -20,6 +20,7 @@ var player: PlayerController
 var core_loop: CoreLoopSystem
 var combat_feedback: CombatFeedbackSystem
 var release_diagnostics: ReleaseDiagnostics
+var weather_system: WeatherCrisisSystem
 var _remote_player_nodes: Dictionary = {}
 var _handled_network_nonces: Dictionary = {}
 var hud: HUDController
@@ -112,6 +113,13 @@ func _ready() -> void:
 	add_child(player)
 	player.setup(progression, combat_and_crafting, racial_abilities, world_manager, online_crossplay, teleport_system, story_system, dialogue_system, aura_haki, skill_tree)
 
+	weather_system = WeatherCrisisSystem.new()
+	weather_system.name = "WeatherCrisisSystem"
+	add_child(weather_system)
+	weather_system.setup(world_manager, player, low_spec_optimizer, settings_system)
+	world_manager.weather_system = weather_system
+	player.weather_system = weather_system
+
 	combat_feedback = CombatFeedbackSystem.new()
 	combat_feedback.name = "CombatFeedbackSystem"
 	add_child(combat_feedback)
@@ -134,7 +142,7 @@ func _ready() -> void:
 	core_loop.setup(progression, combat_and_crafting, story_system, skill_tree, player, world_manager)
 	player.combat_hit_landed.connect(core_loop.record_attack)
 
-	command_system.setup(progression, combat_and_crafting, racial_abilities, world_manager, player, low_spec_optimizer, teleport_system, story_system, dialogue_system, settings_system, aura_haki, skill_tree)
+	command_system.setup(progression, combat_and_crafting, racial_abilities, world_manager, player, low_spec_optimizer, teleport_system, story_system, dialogue_system, settings_system, aura_haki, skill_tree, weather_system)
 	settings_system.apply_all(player, world_manager, low_spec_optimizer, dialogue_system, online_crossplay)
 
 	hud = HUDController.new()
@@ -164,6 +172,7 @@ func _ready() -> void:
 	)
 	skill_tree.skill_event.connect(hud.push_log)
 	story_system.story_notice.connect(hud.push_log)
+	weather_system.crisis_alert.connect(hud.push_log)
 	combat_and_crafting.skill_tree = skill_tree
 	teleport_system.skill_tree = skill_tree
 	aura_haki.skill_tree = skill_tree
@@ -174,7 +183,7 @@ func _ready() -> void:
 	save_manager = SaveManager.new()
 	save_manager.name = "SaveManager"
 	add_child(save_manager)
-	save_manager.setup(low_spec_optimizer, progression, combat_and_crafting, racial_abilities, story_system, skill_tree, aura_haki, player, command_system, teleport_system, world_manager, core_loop)
+	save_manager.setup(low_spec_optimizer, progression, combat_and_crafting, racial_abilities, story_system, skill_tree, aura_haki, player, command_system, teleport_system, world_manager, core_loop, weather_system)
 	save_manager.save_event.connect(hud.push_log)
 	command_system.save_manager = save_manager
 	hud.save_manager = save_manager

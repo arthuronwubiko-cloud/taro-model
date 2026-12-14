@@ -28,12 +28,14 @@ var command_system: CommandSystem
 var teleport_system: TeleportSystem
 var world_manager: WorldManager
 var core_loop: CoreLoopSystem
+var weather_system: WeatherCrisisSystem = null
 var _last_autosave_ms: int = -AUTOSAVE_MIN_INTERVAL_MS
 
 func setup(opt: LowSpecMemoryAndHDDOptimizer, prog: ProgressionSystem, cmb: CombatAndCraftingSystem,
 		rac: RacialAbilityController, sty: StoryAndFactionSystem, sk: SkillTreeSystem,
 		haki: AuraHakiSystem, ply: PlayerController, cmd: CommandSystem,
-		tp_sys: TeleportSystem = null, wld: WorldManager = null, loop: CoreLoopSystem = null) -> void:
+		tp_sys: TeleportSystem = null, wld: WorldManager = null, loop: CoreLoopSystem = null,
+		wth_sys: WeatherCrisisSystem = null) -> void:
 	optimizer = opt
 	progression = prog
 	combat = cmb
@@ -46,6 +48,7 @@ func setup(opt: LowSpecMemoryAndHDDOptimizer, prog: ProgressionSystem, cmb: Comb
 	teleport_system = tp_sys
 	world_manager = wld
 	core_loop = loop
+	weather_system = wth_sys
 	if story:
 		story.mission_completed.connect(func(_c: String, _t: String, _r: String): autosave())
 
@@ -147,6 +150,8 @@ func build_payload() -> Dictionary:
 		d["duel_wins"] = command_system.duel_wins
 	if core_loop:
 		d["core_loop"] = core_loop.to_save_dict()
+	if weather_system:
+		d["weather"] = weather_system.serialize_state()
 	return d
 
 func apply_payload(d: Dictionary, slot_hint: String = "manual") -> void:
@@ -234,4 +239,10 @@ func apply_payload(d: Dictionary, slot_hint: String = "manual") -> void:
 		command_system.duel_wins = int(d.get("duel_wins", 0))
 	if core_loop and d.get("core_loop") is Dictionary:
 		core_loop.from_save_dict(d["core_loop"] as Dictionary)
+	if weather_system:
+		var raw_wth: Variant = d.get("weather", {})
+		if raw_wth is Dictionary and not (raw_wth as Dictionary).is_empty():
+			weather_system.deserialize_state(raw_wth as Dictionary)
+		else:
+			weather_system.set_weather(WeatherCrisisSystem.STATE_CLEAR, 180.0, true)
 	progression.stats_changed.emit()

@@ -18,6 +18,7 @@ var dialogue_system: DialogueAndVoiceSystem
 var settings_system: SettingsSystem
 var aura_haki: AuraHakiSystem
 var skill_tree: SkillTreeSystem
+var weather_system: WeatherCrisisSystem = null
 var active_duel_enemy: EnemyEntity = null
 var duel_wins: int = 0
 var save_manager: SaveManager = null
@@ -35,7 +36,8 @@ func setup(
 	dlg_sys: DialogueAndVoiceSystem,
 	set_sys: SettingsSystem,
 	haki_sys: AuraHakiSystem = null,
-	skill_sys: SkillTreeSystem = null
+	skill_sys: SkillTreeSystem = null,
+	wth_sys: WeatherCrisisSystem = null
 ) -> void:
 	progression = prog
 	combat = comb
@@ -49,6 +51,7 @@ func setup(
 	settings_system = set_sys
 	aura_haki = haki_sys
 	skill_tree = skill_sys
+	weather_system = wth_sys
 
 func execute_command(raw_input: String) -> String:
 	var trimmed := raw_input.strip_edges()
@@ -164,6 +167,8 @@ func execute_command(raw_input: String) -> String:
 			return _cmd_save(args)
 		"load", "continue":
 			return _cmd_load(args)
+		"weather", "wth":
+			return _cmd_weather(args)
 		_:
 			return "Unknown command '/%s'. Type /help for the full list of commands." % cmd
 
@@ -171,7 +176,7 @@ func _cmd_help(args: PackedStringArray) -> String:
 	var page := int(args[0]) if args.size() > 0 else 1
 	match page:
 		2:
-			return "[Commands Page 2/3 — World, Compass, Build & Mobs]\n/compass <N|NE|E|SE|S|SW|W|NW|deg|move|walk|target|pause|resume|stop|status>\n/pause | /resume | /tp <x> <y> <z> | /tpbiome <biome|list> | /tphub | /biome\n/seed [random|<val>] | /build [off|dig|raise|block|wall|torch|bed|portal] | /mine | /chunkinfo\n/summon <species|list> [lvl] | /killall | /time <dawn|day|dusk|night|0-23>"
+			return "[Commands Page 2/3 — World, Compass, Build & Mobs]\n/compass <N|NE|E|SE|S|SW|W|NW|deg|move|walk|target|pause|resume|stop|status>\n/pause | /resume | /tp <x> <y> <z> | /tpbiome <biome|list> | /tphub | /biome\n/seed [random|<val>] | /build [off|dig|raise|block|wall|torch|bed|portal] | /mine | /chunkinfo\n/summon <species|list> [lvl] | /killall | /time <dawn|day|dusk|night|0-23>\n/weather <clear|overcast|rain|wind|snow|blood_tempest|ash_blizzard|astral_maelstrom|crisis|status>"
 		3:
 			return "[Commands Page 3/3 — Escape Settings, Graphics, Story & System]\nPress [Esc] anytime for the Pause & Settings Page! | /settings [reset] | /resetchar\n/render <150-1200> | /chunks <1-6> | /fov <60-110> | /sensitivity <0.1-3.0>\n/particles <all|decreased|minimal|off> | /fx <high|balanced|low_spark|off> | /power <high|balanced|low>\n/preset <low_power|low_spark|balanced|effect|ultra> | /controller <status|reset|layout|vibration|aimassist|invert>\n/favorability | /banner | /cutscene | /mission | /save [manual|auto] | /load [manual|auto]"
 		_:
@@ -659,6 +664,36 @@ func _cmd_time(args: PackedStringArray) -> String:
 		_: hour = clampf(float(t), 0.0, 23.9)
 	world.time_of_day_sec = (hour / 24.0) * WorldManager.DAY_CYCLE_SECONDS
 	return "World time set to %s." % world.get_time_string()
+
+func _cmd_weather(args: PackedStringArray) -> String:
+	if weather_system == null:
+		return "Weather system unavailable."
+	if args.is_empty() or args[0].to_lower() == "status":
+		var summary: Dictionary = weather_system.get_status_summary()
+		var effects_arr: Array = summary.get("effects", []) as Array
+		var effect_strs: PackedStringArray = PackedStringArray()
+		for eff in effects_arr:
+			effect_strs.append(String(eff))
+		var eff_tag: String = (" | Effects: " + ", ".join(effect_strs)) if not effect_strs.is_empty() else ""
+		return "Weather: %s [%s] | Biome: %s | Wind: %.1fm/s | Wet: %.0f%% | Snow: %.0f%% | %.0fs left%s" % [
+			String(summary.get("label", "Clear Skies")),
+			String(summary.get("state", "CLEAR")),
+			String(summary.get("biome", "Unknown")),
+			float(summary.get("wind_speed", 0.0)),
+			float(summary.get("wetness", 0.0)) * 100.0,
+			float(summary.get("snow_cover", 0.0)) * 100.0,
+			float(summary.get("remaining_sec", 0.0)),
+			eff_tag
+		]
+	var token: String = args[0].to_lower()
+	var dur: float = clampf(float(args[1]), 10.0, 3600.0) if (args.size() > 1 and args[1].is_valid_float()) else 180.0
+	if token == "crisis":
+		var crisis_res: Dictionary = weather_system.trigger_crisis(dur)
+		return String(crisis_res.get("message", "Weather crisis triggered."))
+	var res: Dictionary = weather_system.set_weather(token, dur)
+	if not bool(res.get("ok", false)):
+		return "Usage: /weather <clear|overcast|rain|wind|snow|blood_tempest|ash_blizzard|astral_maelstrom|crisis|status> [duration_sec]"
+	return String(res.get("message", "Weather updated."))
 
 func _cmd_biome_pos() -> String:
 	if player == null or world == null:

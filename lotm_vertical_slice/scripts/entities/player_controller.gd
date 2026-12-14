@@ -77,6 +77,7 @@ var story_system: StoryAndFactionSystem
 var dialogue_system: DialogueAndVoiceSystem
 var aura_haki: AuraHakiSystem
 var skill_tree: SkillTreeSystem
+var weather_system: WeatherCrisisSystem = null
 var _pre_haki_materials: Dictionary = {} # MeshInstance3D -> outfit/skin Material captured before Armament coating
 
 var cam_pivot: Node3D
@@ -301,7 +302,8 @@ func setup(
 	st_sys: StoryAndFactionSystem = null,
 	dlg_sys: DialogueAndVoiceSystem = null,
 	haki_sys: AuraHakiSystem = null,
-	skill_sys: SkillTreeSystem = null
+	skill_sys: SkillTreeSystem = null,
+	wth_sys: WeatherCrisisSystem = null
 ) -> void:
 	progression = prog
 	combat = comb
@@ -313,6 +315,7 @@ func setup(
 	dialogue_system = dlg_sys
 	aura_haki = haki_sys
 	skill_tree = skill_sys
+	weather_system = wth_sys
 	if aura_haki:
 		aura_haki.armament_stage_changed.connect(_refresh_armament_aura_visual)
 		aura_haki.observation_changed.connect(_refresh_observation_aura_visual)
@@ -2919,6 +2922,18 @@ func _handle_jump_pressed() -> void:
 		else:
 			velocity.y = JUMP_VELOCITY
 
+func apply_weather_resource_regen(delta: float) -> void:
+	if progression == null or ui_blocking_input or delta <= 0.0:
+		return
+	var stamina_rate: float = 22.0
+	var spirit_rate: float = 3.0
+	if weather_system != null:
+		var arm_active: bool = aura_haki != null and aura_haki.armament_active
+		stamina_rate *= weather_system.get_stamina_recovery_multiplier(torch_enabled, arm_active)
+		spirit_rate *= weather_system.get_spirit_regen_multiplier()
+	progression.stamina = minf(progression.max_stamina, progression.stamina + stamina_rate * delta)
+	progression.spirituality = minf(progression.max_spirituality, progression.spirituality + spirit_rate * delta)
+
 func _physics_process(delta: float) -> void:
 	if creative_mode and progression:
 		progression.hp = progression.max_hp
@@ -2954,7 +2969,7 @@ func _physics_process(delta: float) -> void:
 			progression.xp_multiplier_bonus = want_xp
 	_update_player_motion(delta)
 	if progression and not ui_blocking_input:
-		progression.stamina = minf(progression.max_stamina, progression.stamina + 22.0 * delta)
+		apply_weather_resource_regen(delta)
 
 	# Smoothly face locked-on target (Hogwarts Legacy / Epic Fight lock-on)
 	if is_instance_valid(locked_target) and not ui_blocking_input:
@@ -3157,6 +3172,10 @@ func _physics_process(delta: float) -> void:
 		else:
 			is_aim_gliding = false
 
+		var air_drift: Vector3 = Vector3.ZERO
+		if weather_system != null and not is_mounted_or_vehicle and not is_on_floor():
+			air_drift = weather_system.get_wind_drift_vector(true, is_aim_gliding)
+
 		if is_grappling and combat and combat.has_any_hook() and not is_mounted_or_vehicle:
 			var to_anchor := grapple_point - global_position
 			var dist := to_anchor.length()
@@ -3171,6 +3190,9 @@ func _physics_process(delta: float) -> void:
 						velocity += radial * outward
 			if direction.length() > 0.1:
 				velocity += direction * 12.0 * delta
+			if air_drift.length_squared() > 0.0001:
+				velocity.x += air_drift.x * delta * 0.90
+				velocity.z += air_drift.z * delta * 0.90
 			_update_grapple_rope_mesh()
 		else:
 			is_grappling = false
@@ -3179,12 +3201,11 @@ func _physics_process(delta: float) -> void:
 					grapple_rope.visible = false
 				if _grapple_hook_head != null:
 					_grapple_hook_head.visible = false
-			if direction.length() > 0.05:
-				velocity.x = move_toward(velocity.x, direction.x * move_speed, 38.0 * delta)
-				velocity.z = move_toward(velocity.z, direction.z * move_speed, 38.0 * delta)
-			else:
-				velocity.x = move_toward(velocity.x, 0.0, 26.0 * delta)
-				velocity.z = move_toward(velocity.z, 0.0, 26.0 * delta)
+			var target_vx: float = (direction.x * move_speed if direction.length() > 0.05 else 0.0) + air_drift.x
+			var target_vz: float = (direction.z * move_speed if direction.length() > 0.05 else 0.0) + air_drift.z
+			var accel: float = 38.0 if direction.length() > 0.05 else (8.0 if not is_on_floor() else 26.0)
+			velocity.x = move_toward(velocity.x, target_vx, accel * delta)
+			velocity.z = move_toward(velocity.z, target_vz, accel * delta)
 
 		move_and_slide()
 
@@ -3611,6 +3632,24 @@ func _toggle_grapple() -> void:
 func _get_grapple_anchor_origin() -> Vector3:
 	return global_position + Vector3(0.0, 1.24, 0.0) + global_transform.basis.x * 0.26 - global_transform.basis.z * 0.16
 
+func compute_grapple_wind_bow(rope_dir: Vector3, rope_dist: float) -> Vector3:
+	if weather_system == null or rope_dist < 0.2:
+		return Vector3.ZERO
+	var wind: Vector3 = weather_system.get_wind_vector()
+	var wind_mag: float = wind.length()
+	if wind_mag < 0.2:
+		return Vector3.ZERO
+	var wind_perp: Vector3 = wind - rope_dir * wind.dot(rope_dir)
+	if wind_perp.length_squared() < 0.0001:
+		return Vector3.ZERO
+	var bow_amp: float = clampf((wind_mag / 18.0) * minf(rope_dist * 0.015, 0.20), 0.0, 0.20)
+	var flutter: float = 1.0
+	if reduced_motion:
+		bow_amp *= 0.35
+	else:
+		flutter = 1.0 + 0.16 * sin(_evo_anim_time * 7.5)
+	return wind_perp.normalized() * bow_amp * flutter
+
 func _update_grapple_rope_mesh() -> void:
 	if not is_inside_tree() or grapple_rope == null:
 		return
@@ -3626,6 +3665,7 @@ func _update_grapple_rope_mesh() -> void:
 	if launch_t > 0.0:
 		var side_vec := dir.cross(up_ref).normalized()
 		mid += side_vec * sin(launch_t * TAU) * 0.16
+	mid += compute_grapple_wind_bow(dir, dist)
 	grapple_rope.global_position = mid
 	grapple_rope.look_at(grapple_point, up_ref)
 	grapple_rope.rotate_object_local(Vector3.RIGHT, PI * 0.5)
