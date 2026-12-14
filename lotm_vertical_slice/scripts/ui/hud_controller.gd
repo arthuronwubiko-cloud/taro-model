@@ -75,11 +75,13 @@ var sequence_crest_label: Label
 var aura_pill_panel: PanelContainer
 var aura_pill_label: Label
 var hp_bar: ProgressBar
+var hp_ghost_bar: ProgressBar
 var hp_val_label: Label
 var stamina_bar: ProgressBar
 var stamina_val_label: Label
 var spirit_bar: ProgressBar
 var spirit_val_label: Label
+var target_health_ghost_bar: ProgressBar
 var weather_pill_panel: PanelContainer
 var weather_title_label: Label
 var weather_detail_label: Label
@@ -87,15 +89,32 @@ var top_panel: PanelContainer
 var hb_panel: PanelContainer
 var bl_panel: PanelContainer
 var br_panel: PanelContainer
+var stat_points_badge: PanelContainer
+var stat_points_badge_lbl: Label
+var banner_toast_panel: PanelContainer
+var banner_toast_title_label: Label
+var banner_toast_sub_label: Label
 var _hotbar_slot_panels: Array[PanelContainer] = []
 var _hotbar_slot_labels: Array[Label] = []
 var _skillbar_pills: Dictionary = {}
+var _modal_close_buttons: Array[Button] = []
 var _last_active_hotbar_slot: int = -1
 var _last_skill_ready_states: Dictionary = {}
 var _weather_pulse_accum: float = 0.0
 var _last_weather_crisis_state: bool = false
 var _last_applied_hc: bool = false
 var _last_applied_ui_scale: float = 1.0
+var _hp_ghost_value: float = -1.0
+var _hp_ghost_hold: float = 0.0
+var _last_hp_value: float = -1.0
+var _low_hp_pulse_accum: float = 0.0
+var _target_ghost_value: float = -1.0
+var _target_ghost_hold: float = 0.0
+var _last_target_hp: float = -1.0
+var _last_target_id: int = 0
+var _banner_queue: Array[Dictionary] = []
+var _banner_timer: float = 0.0
+var _banner_active: bool = false
 
 # Escape / Settings Page state
 var ui_theme: Theme
@@ -212,6 +231,7 @@ var _minimap_dirty: bool = true
 var char_stats_label: Label
 var forge_heat_slider: HSlider
 var forge_timing_slider: HSlider
+var forge_preview_label: Label
 var forge_weapon_opt: OptionButton
 var pathway_opt: OptionButton
 var merchant_weapon_opt: OptionButton
@@ -288,6 +308,7 @@ func setup(
 	if teleport_system:
 		teleport_system.waygate_discovered.connect(func(gname: String):
 			push_log("WAYGATE DISCOVERED: %s! Open [M] to Fast Travel." % gname)
+			enqueue_banner_toast("WAYGATE DISCOVERED", gname, UITheme.COLOR_CYAN)
 			if map_panel and map_panel.visible:
 				_rebuild_waygate_buttons()
 		)
@@ -296,9 +317,11 @@ func setup(
 	if story_system:
 		story_system.achievement_unlocked.connect(func(t: String, d: String):
 			push_log("★ ACHIEVEMENT UNLOCKED: %s — %s" % [t, d])
+			enqueue_banner_toast("★ ACHIEVEMENT UNLOCKED", "%s — %s" % [t, d], UITheme.COLOR_BRASS_BRIGHT)
 		)
 		story_system.mission_completed.connect(func(cat: String, t: String, rew: String):
 			push_log("✓ %s COMPLETE: %s (%s)" % [cat, t, rew])
+			enqueue_banner_toast("✓ %s COMPLETE" % cat.to_upper(), "%s (%s)" % [t, rew], UITheme.COLOR_EMERALD)
 		)
 
 	if dialogue_system:
@@ -347,7 +370,11 @@ func setup(
 		player.interact_station_requested.connect(open_station)
 		player.controller_menu_requested.connect(_on_controller_menu)
 		player.set_ui_blocking(true)
-	# NOTE: progression.leveled_up is handled once in main.gd (avoids duplicate log lines).
+	# NOTE: progression.leveled_up log is handled in main.gd; HUD shows non-blocking banner toast only.
+	if progression != null:
+		progression.leveled_up.connect(func(lvl: int):
+			enqueue_banner_toast("LEVEL UP!", "Reached Level %d (+Stat & Skill Points)" % lvl, UITheme.COLOR_VIOLET)
+		)
 
 	push_log("Welcome to Legends of the Taros! Choose Continue, New Journey, or Co-op Room.")
 	if dialogue_system and not dialogue_system.voice_hint.is_empty():
@@ -505,6 +532,12 @@ func _toggle_panel(target: PanelContainer) -> void:
 	var opening := not target.visible
 	_close_all_panels()
 	target.visible = opening
+	if esc_menu_backdrop != null:
+		esc_menu_backdrop.color = Color(0.02, 0.03, 0.05, 0.42)
+		esc_menu_backdrop.visible = opening
+		if opening and target != null:
+			move_child(esc_menu_backdrop, get_child_count() - 1)
+			move_child(target, get_child_count() - 1)
 	_update_core_loop_visibility()
 	if player:
 		player.set_ui_blocking(opening)
@@ -584,6 +617,13 @@ func _reset_footer_confirms() -> void:
 	if _quit_game_btn:
 		_quit_game_btn.text = "Quit Game"
 
+func enqueue_banner_toast(title: String, subtitle: String = "", accent: Color = UITheme.COLOR_BRASS_BRIGHT) -> void:
+	_banner_queue.append({
+		"title": title,
+		"subtitle": subtitle,
+		"accent": accent
+	})
+
 func _close_all_panels() -> void:
 	for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel]:
 		if p:
@@ -660,10 +700,42 @@ func _process(delta: float) -> void:
 				aura_text = " · ".join(ap)
 		aura_pill_label.text = aura_text
 
+	var red_motion: bool = settings_system != null and settings_system.reduced_motion
 	if hp_bar != null and hp_val_label != null:
-		hp_bar.max_value = maxf(1.0, progression.max_hp)
-		hp_bar.value = clampf(progression.hp, 0.0, progression.max_hp)
+		var max_hp_v: float = maxf(1.0, progression.max_hp)
+		var cur_hp: float = clampf(progression.hp, 0.0, progression.max_hp)
+		hp_bar.max_value = max_hp_v
+		hp_bar.value = cur_hp
 		hp_val_label.text = "%.0f / %.0f" % [progression.hp, progression.max_hp]
+		if _hp_ghost_value < 0.0 or cur_hp > _hp_ghost_value:
+			_hp_ghost_value = cur_hp
+			_hp_ghost_hold = 0.0
+		elif cur_hp < _last_hp_value:
+			_hp_ghost_hold = 0.25
+		if _hp_ghost_hold > 0.0:
+			_hp_ghost_hold = maxf(0.0, _hp_ghost_hold - delta)
+		elif _hp_ghost_value > cur_hp:
+			_hp_ghost_value = lerpf(_hp_ghost_value, cur_hp, clampf(1.8 * delta, 0.0, 1.0))
+			if absf(_hp_ghost_value - cur_hp) < 0.25:
+				_hp_ghost_value = cur_hp
+		_last_hp_value = cur_hp
+		if hp_ghost_bar != null:
+			hp_ghost_bar.max_value = max_hp_v
+			hp_ghost_bar.value = _hp_ghost_value
+		if cur_hp / max_hp_v <= 0.25 and cur_hp > 0.0:
+			if red_motion:
+				hp_bar.modulate = Color(1.0, 0.72, 0.72, 1.0)
+				hp_val_label.add_theme_color_override("font_color", UITheme.COLOR_CRIMSON_BRIGHT)
+			else:
+				_low_hp_pulse_accum += delta * 6.0
+				var p_t: float = 0.5 + 0.5 * sin(_low_hp_pulse_accum)
+				hp_bar.modulate = Color(1.0, lerpf(0.55, 1.0, p_t), lerpf(0.55, 1.0, p_t), 1.0)
+				hp_val_label.add_theme_color_override("font_color", UITheme.COLOR_CRIMSON_BRIGHT.lerp(UITheme.COLOR_PARCHMENT, p_t))
+		else:
+			_low_hp_pulse_accum = 0.0
+			hp_bar.modulate = Color.WHITE
+			hp_val_label.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT)
+
 	if stamina_bar != null and stamina_val_label != null:
 		stamina_bar.max_value = maxf(1.0, progression.max_stamina)
 		stamina_bar.value = clampf(progression.stamina, 0.0, progression.max_stamina)
@@ -681,6 +753,11 @@ func _process(delta: float) -> void:
 	var q_line := story_system.get_active_quest_hud_line() if story_system else ""
 	if q_line.is_empty():
 		q_line = "Seek Unknown Pathway Shrines [E] across the realm"
+	if stat_points_badge != null and stat_points_badge_lbl != null:
+		var has_pts: bool = progression.unspent_stat_points > 0
+		stat_points_badge.visible = has_pts
+		if has_pts:
+			stat_points_badge_lbl.text = "★ %d Unspent Stat Pts — Press [Tab]" % progression.unspent_stat_points
 	if status_label != null:
 		status_label.text = "%s (%s · %s) · Lvl %d%s%s\n%s · %dg · %d Gems · %d Stat Pts\nHunger %.0f%% · Hydration %.0f%%\n%s" % [
 			progression.character_name, progression.culture, progression.race_name, progression.level, lock_tag, combo_tag,
@@ -708,8 +785,27 @@ func _process(delta: float) -> void:
 		if target.tier == "Boss" or target.temperament == "Alpha":
 			target_title = "[BOSS] " + target_title
 		target_name_label.text = target_title
-		target_health_bar.max_value = target.max_hp
-		target_health_bar.value = maxf(0.0, target.hp)
+		var t_max_hp: float = maxf(1.0, target.max_hp)
+		var t_cur_hp: float = maxf(0.0, target.hp)
+		target_health_bar.max_value = t_max_hp
+		target_health_bar.value = t_cur_hp
+		var tid: int = target.get_instance_id()
+		if tid != _last_target_id or _target_ghost_value < 0.0 or t_cur_hp > _target_ghost_value:
+			_last_target_id = tid
+			_target_ghost_value = t_cur_hp
+			_target_ghost_hold = 0.0
+		elif t_cur_hp < _last_target_hp:
+			_target_ghost_hold = 0.25
+		if _target_ghost_hold > 0.0:
+			_target_ghost_hold = maxf(0.0, _target_ghost_hold - delta)
+		elif _target_ghost_value > t_cur_hp:
+			_target_ghost_value = lerpf(_target_ghost_value, t_cur_hp, clampf(1.8 * delta, 0.0, 1.0))
+			if absf(_target_ghost_value - t_cur_hp) < 0.25:
+				_target_ghost_value = t_cur_hp
+		_last_target_hp = t_cur_hp
+		if target_health_ghost_bar != null:
+			target_health_ghost_bar.max_value = t_max_hp
+			target_health_ghost_bar.value = _target_ghost_value
 		var target_status := "%s | %s" % [target.tier, target.creature_class]
 		if target.shield_hp > 0.0:
 			target_status += " | Shield %.0f" % target.shield_hp
@@ -720,19 +816,26 @@ func _process(delta: float) -> void:
 		target_status_label.text = target_status
 	else:
 		target_panel.visible = false
+		_last_target_id = 0
+		_target_ghost_value = -1.0
 
 	# Bottom-Center [Z][X][C][V][F] Skill Bar Pills
-	var z_cd := "READY" if float(combat.skill_cooldowns["Z"]) <= 0.0 else "%.1fs" % combat.skill_cooldowns["Z"]
-	var x_cd := "READY" if float(combat.skill_cooldowns["X"]) <= 0.0 else "%.1fs" % combat.skill_cooldowns["X"]
-	var c_cd := "READY" if float(combat.skill_cooldowns["C"]) <= 0.0 else "%.1fs" % combat.skill_cooldowns["C"]
-	var v_cd := ("READY" if racial.cooldown_remaining <= 0.0 else "%.1fs" % racial.cooldown_remaining) if racial else "--"
-	var f_cd := "READY" if combat.parry_cooldown_timer <= 0.0 else "%.1fs" % combat.parry_cooldown_timer
+	var z_rem: float = maxf(0.0, float(combat.skill_cooldowns["Z"]))
+	var x_rem: float = maxf(0.0, float(combat.skill_cooldowns["X"]))
+	var c_rem: float = maxf(0.0, float(combat.skill_cooldowns["C"]))
+	var v_rem: float = maxf(0.0, racial.cooldown_remaining) if racial else 0.0
+	var f_rem: float = maxf(0.0, combat.parry_cooldown_timer)
+	var z_cd := "READY" if z_rem <= 0.0 else "%.1fs" % z_rem
+	var x_cd := "READY" if x_rem <= 0.0 else "%.1fs" % x_rem
+	var c_cd := "READY" if c_rem <= 0.0 else "%.1fs" % c_rem
+	var v_cd := ("READY" if v_rem <= 0.0 else "%.1fs" % v_rem) if racial else "--"
+	var f_cd := "READY" if f_rem <= 0.0 else "%.1fs" % f_rem
 	var skill_entries: Array[Array] = [
-		["Z", "Skill 1", z_cd, z_cd == "READY", UITheme.COLOR_VIOLET],
-		["X", "Skill 2", x_cd, x_cd == "READY", UITheme.COLOR_VIOLET],
-		["C", "Skill 3", c_cd, c_cd == "READY", UITheme.COLOR_VIOLET],
-		["V", "Bloodline", v_cd, v_cd == "READY", UITheme.COLOR_EMERALD],
-		["F", "Parry", f_cd, f_cd == "READY", UITheme.COLOR_BRASS]
+		["Z", "Skill 1", z_cd, z_cd == "READY", UITheme.COLOR_VIOLET, z_rem],
+		["X", "Skill 2", x_cd, x_cd == "READY", UITheme.COLOR_VIOLET, x_rem],
+		["C", "Skill 3", c_cd, c_cd == "READY", UITheme.COLOR_VIOLET, c_rem],
+		["V", "Bloodline", v_cd, v_cd == "READY", UITheme.COLOR_EMERALD, v_rem],
+		["F", "Parry", f_cd, f_cd == "READY", UITheme.COLOR_BRASS, f_rem]
 	]
 	for entry: Array in skill_entries:
 		var k_id: String = String(entry[0])
@@ -740,16 +843,57 @@ func _process(delta: float) -> void:
 		var k_cd_txt: String = String(entry[2])
 		var is_ready: bool = bool(entry[3])
 		var accent_col: Color = entry[4] as Color
+		var cd_rem: float = float(entry[5])
 		if _skillbar_pills.has(k_id):
 			var pill_info: Dictionary = _skillbar_pills[k_id] as Dictionary
 			var p_lbl: Label = pill_info["label"] as Label
 			var p_pan: PanelContainer = pill_info["panel"] as PanelContainer
+			var p_bar: ProgressBar = pill_info.get("bar", null) as ProgressBar
 			p_lbl.text = "[%s] %s: %s" % [k_id, k_label, k_cd_txt]
 			p_lbl.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT if is_ready else UITheme.COLOR_TEXT_DISABLED)
+			if p_bar != null:
+				if is_ready or cd_rem <= 0.0:
+					pill_info["max_cd"] = 0.0
+					p_bar.value = 1.0
+				else:
+					var m_cd: float = maxf(float(pill_info.get("max_cd", 0.0)), cd_rem)
+					pill_info["max_cd"] = m_cd
+					p_bar.value = clampf(1.0 - cd_rem / maxf(0.1, m_cd), 0.0, 1.0)
 			var prev_ready: Variant = _last_skill_ready_states.get(k_id, null)
 			if prev_ready == null or bool(prev_ready) != is_ready:
 				UITheme.style_pill(p_pan, accent_col if is_ready else UITheme.COLOR_TEXT_DISABLED, UITheme.COLOR_SLATE if is_ready else UITheme.COLOR_OBSIDIAN, hc, is_ready, 6)
+				if p_bar != null:
+					UITheme.style_progress_bar(p_bar, accent_col if is_ready else UITheme.COLOR_TEXT_DISABLED, UITheme.COLOR_OBSIDIAN, accent_col, hc)
+				if prev_ready != null and not bool(prev_ready) and is_ready and not red_motion and p_pan.is_inside_tree():
+					var tw: Tween = create_tween()
+					p_pan.modulate = Color(1.45, 1.35, 1.05, 1.0)
+					tw.tween_property(p_pan, "modulate", Color.WHITE, 0.25)
 				_last_skill_ready_states[k_id] = is_ready
+
+	# Non-blocking top-center Banner Toast Queue (2.5s fade, reduced_motion-safe)
+	if banner_toast_panel != null:
+		if not _banner_active and not _banner_queue.is_empty():
+			var next_b: Dictionary = _banner_queue[0]
+			_banner_queue.remove_at(0)
+			_banner_active = true
+			_banner_timer = 2.5
+			banner_toast_title_label.text = String(next_b.get("title", ""))
+			banner_toast_sub_label.text = String(next_b.get("subtitle", ""))
+			var acc: Color = next_b.get("accent", UITheme.COLOR_BRASS_BRIGHT) as Color
+			banner_toast_title_label.add_theme_color_override("font_color", acc)
+			UITheme.style_panel(banner_toast_panel, true, acc, hc, 14, 10)
+			banner_toast_panel.modulate.a = 1.0
+			banner_toast_panel.visible = true
+		elif _banner_active:
+			_banner_timer -= delta
+			if _banner_timer <= 0.0:
+				_banner_active = false
+				banner_toast_panel.visible = false
+				banner_toast_panel.modulate.a = 1.0
+			elif not red_motion and _banner_timer < 0.5:
+				banner_toast_panel.modulate.a = clampf(_banner_timer / 0.5, 0.0, 1.0)
+			else:
+				banner_toast_panel.modulate.a = 1.0
 
 	# Proximity [E] Interact Prompt
 	if interact_prompt_panel != null and interact_prompt_label != null:
@@ -940,6 +1084,30 @@ func _build_hud() -> void:
 		k_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
 		bars_grid.add_child(k_lbl)
 
+		if lbl_txt == "HP":
+			var hp_wrap := Control.new()
+			hp_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			hp_wrap.custom_minimum_size = Vector2(160.0, 16.0)
+			hp_ghost_bar = ProgressBar.new()
+			hp_ghost_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+			hp_ghost_bar.show_percentage = false
+			hp_ghost_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hp_wrap.add_child(hp_ghost_bar)
+
+			var bar := ProgressBar.new()
+			bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+			bar.show_percentage = false
+			hp_wrap.add_child(bar)
+			bars_grid.add_child(hp_wrap)
+
+			var v_lbl := Label.new()
+			v_lbl.text = "100 / 100"
+			v_lbl.custom_minimum_size = Vector2(78.0, 16.0)
+			v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			v_lbl.add_theme_font_size_override("font_size", 12)
+			bars_grid.add_child(v_lbl)
+			return [bar, v_lbl]
+
 		var bar := ProgressBar.new()
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bar.custom_minimum_size = Vector2(160.0, 16.0)
@@ -1037,16 +1205,49 @@ func _build_hud() -> void:
 	target_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	target_name_label.add_theme_font_size_override("font_size", 14)
 	target_v.add_child(target_name_label)
+	var t_bar_wrap := Control.new()
+	t_bar_wrap.custom_minimum_size = Vector2(0, 18)
+	t_bar_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	target_health_ghost_bar = ProgressBar.new()
+	target_health_ghost_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	target_health_ghost_bar.show_percentage = false
+	target_health_ghost_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t_bar_wrap.add_child(target_health_ghost_bar)
 	target_health_bar = ProgressBar.new()
-	target_health_bar.custom_minimum_size = Vector2(0, 18)
+	target_health_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 	target_health_bar.show_percentage = true
-	target_v.add_child(target_health_bar)
+	t_bar_wrap.add_child(target_health_bar)
+	target_v.add_child(t_bar_wrap)
 	target_status_label = Label.new()
 	target_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	target_status_label.add_theme_font_size_override("font_size", 12)
 	target_v.add_child(target_status_label)
 	target_panel.add_child(target_v)
 	add_child(target_panel)
+
+	# === TOP-CENTER NON-BLOCKING BANNER TOAST ===
+	banner_toast_panel = PanelContainer.new()
+	banner_toast_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	banner_toast_panel.offset_left = -240
+	banner_toast_panel.offset_right = 240
+	banner_toast_panel.offset_top = 56
+	banner_toast_panel.offset_bottom = 114
+	banner_toast_panel.visible = false
+	banner_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bt_v := VBoxContainer.new()
+	bt_v.add_theme_constant_override("separation", 2)
+	bt_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner_toast_title_label = Label.new()
+	banner_toast_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_toast_title_label.add_theme_font_size_override("font_size", 14)
+	bt_v.add_child(banner_toast_title_label)
+	banner_toast_sub_label = Label.new()
+	banner_toast_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner_toast_sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	banner_toast_sub_label.add_theme_font_size_override("font_size", 12)
+	bt_v.add_child(banner_toast_sub_label)
+	banner_toast_panel.add_child(bt_v)
+	add_child(banner_toast_panel)
 
 	# === TOP-RIGHT FRAMED FOG-OF-WAR MINIMAP ===
 	minimap_panel = PanelContainer.new()
@@ -1114,12 +1315,22 @@ func _build_hud() -> void:
 	_skillbar_pills.clear()
 	for k_id: String in ["Z", "X", "C", "V", "F"]:
 		var sp_pan := PanelContainer.new()
+		var sp_v := VBoxContainer.new()
+		sp_v.add_theme_constant_override("separation", 2)
 		var sp_lbl := Label.new()
 		sp_lbl.text = "[%s] READY" % k_id
 		sp_lbl.add_theme_font_size_override("font_size", 12)
-		sp_pan.add_child(sp_lbl)
+		sp_v.add_child(sp_lbl)
+		var sp_bar := ProgressBar.new()
+		sp_bar.min_value = 0.0
+		sp_bar.max_value = 1.0
+		sp_bar.value = 1.0
+		sp_bar.show_percentage = false
+		sp_bar.custom_minimum_size = Vector2(0.0, 4.0)
+		sp_v.add_child(sp_bar)
+		sp_pan.add_child(sp_v)
 		skill_row.add_child(sp_pan)
-		_skillbar_pills[k_id] = {"panel": sp_pan, "label": sp_lbl}
+		_skillbar_pills[k_id] = {"panel": sp_pan, "label": sp_lbl, "bar": sp_bar, "max_cd": 0.0}
 	hb_v.add_child(skill_row)
 
 	var hotbar_row := HBoxContainer.new()
@@ -1146,19 +1357,31 @@ func _build_hud() -> void:
 	# === BOTTOM-LEFT COMPACT IDENTITY / ECONOMY / QUEST CARD ===
 	bl_panel = PanelContainer.new()
 	bl_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	bl_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bl_panel.offset_left = 12
 	bl_panel.offset_right = 372
 	bl_panel.offset_bottom = -108
 	bl_panel.offset_top = -224
+	var bl_v := VBoxContainer.new()
+	bl_v.add_theme_constant_override("separation", 4)
+	stat_points_badge = PanelContainer.new()
+	stat_points_badge.visible = false
+	stat_points_badge_lbl = Label.new()
+	stat_points_badge_lbl.text = "★ Unspent Stat Pts — Press [Tab]"
+	stat_points_badge_lbl.add_theme_font_size_override("font_size", 11)
+	stat_points_badge.add_child(stat_points_badge_lbl)
+	bl_v.add_child(stat_points_badge)
 	status_label = Label.new()
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.add_theme_font_size_override("font_size", 12)
-	bl_panel.add_child(status_label)
+	bl_v.add_child(status_label)
+	bl_panel.add_child(bl_v)
 	add_child(bl_panel)
 
 	# === BOTTOM-RIGHT EVENT LOG & COMPACT CONTROLS LEGEND ===
 	br_panel = PanelContainer.new()
 	br_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	br_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	br_panel.offset_right = -12
 	br_panel.offset_left = -380
 	br_panel.offset_bottom = -108
@@ -1235,12 +1458,29 @@ func _apply_high_contrast_theme() -> void:
 		UITheme.style_pill(weather_pill_panel, UITheme.COLOR_BRASS, UITheme.COLOR_OBSIDIAN, hc, false, 8)
 	if _mp_status_panel != null:
 		UITheme.style_pill(_mp_status_panel, UITheme.COLOR_CYAN, UITheme.COLOR_OBSIDIAN, hc, false, 8)
+	if stat_points_badge != null:
+		UITheme.style_pill(stat_points_badge, UITheme.COLOR_BRASS_BRIGHT, UITheme.COLOR_ELEVATED, hc, true, 6)
+	if stat_points_badge_lbl != null:
+		stat_points_badge_lbl.add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT)
+	if banner_toast_panel != null:
+		UITheme.style_panel(banner_toast_panel, true, UITheme.COLOR_BRASS_BRIGHT, hc, 14, 10)
 
-	# ProgressBars (HP Crimson, Stamina Emerald, Spirit Violet, Target Boss Crimson)
+	# ProgressBars (HP Crimson + Ghost, Stamina Emerald, Spirit Violet, Target Boss Crimson + Ghost)
+	if hp_ghost_bar != null:
+		UITheme.style_progress_bar(hp_ghost_bar, UITheme.COLOR_BRASS_BRIGHT, UITheme.COLOR_OBSIDIAN, UITheme.COLOR_BRASS, hc)
 	UITheme.style_progress_bar(hp_bar, UITheme.COLOR_CRIMSON_BRIGHT, UITheme.COLOR_OBSIDIAN, UITheme.COLOR_BRASS, hc)
+	if hp_bar != null and hp_ghost_bar != null:
+		hp_bar.add_theme_stylebox_override("background", StyleBoxEmpty.new())
 	UITheme.style_progress_bar(stamina_bar, UITheme.COLOR_EMERALD, UITheme.COLOR_OBSIDIAN, UITheme.COLOR_BRASS, hc)
 	UITheme.style_progress_bar(spirit_bar, UITheme.COLOR_VIOLET, UITheme.COLOR_OBSIDIAN, UITheme.COLOR_BRASS, hc)
+	if target_health_ghost_bar != null:
+		UITheme.style_progress_bar(target_health_ghost_bar, UITheme.COLOR_BRASS_BRIGHT, UITheme.COLOR_OBSIDIAN, UITheme.COLOR_BRASS, hc)
 	UITheme.style_progress_bar(target_health_bar, UITheme.COLOR_CRIMSON_BRIGHT, UITheme.COLOR_OBSIDIAN, UITheme.COLOR_BRASS, hc)
+	if target_health_bar != null and target_health_ghost_bar != null:
+		target_health_bar.add_theme_stylebox_override("background", StyleBoxEmpty.new())
+	for cbtn: Button in _modal_close_buttons:
+		if cbtn != null:
+			UITheme.style_button(cbtn, "danger", hc, float(UITheme.MIN_TARGET_PX))
 
 	# Key Buttons & Interactive Targets (>= 44px Fitts's Law + 2px #EAE0CC Focus Ring)
 	_enforce_min_hit_targets(self)
@@ -2179,6 +2419,26 @@ func _return_to_title_screen() -> void:
 	_reset_footer_confirms()
 	push_log("Returned to Title Screen (World auto-saved).")
 
+func _make_modal_header(parent_v: VBoxContainer, title_text: String) -> HBoxContainer:
+	var hdr_row := HBoxContainer.new()
+	hdr_row.add_theme_constant_override("separation", 8)
+	var title_lbl := Label.new()
+	title_lbl.text = title_text
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hdr_row.add_child(title_lbl)
+	var close_btn := Button.new()
+	close_btn.text = "✕"
+	close_btn.tooltip_text = "Close [Esc]"
+	close_btn.custom_minimum_size = Vector2(float(UITheme.MIN_TARGET_PX), float(UITheme.MIN_TARGET_PX))
+	var hc: bool = settings_system != null and settings_system.high_contrast_hud
+	UITheme.style_button(close_btn, "danger", hc, float(UITheme.MIN_TARGET_PX))
+	close_btn.pressed.connect(_close_all_panels)
+	hdr_row.add_child(close_btn)
+	_modal_close_buttons.append(close_btn)
+	parent_v.add_child(hdr_row)
+	return hdr_row
+
 func _build_stats_panel() -> void:
 	stats_panel = PanelContainer.new()
 	stats_panel.visible = false
@@ -2190,11 +2450,10 @@ func _build_stats_panel() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var title := Label.new()
-	title.text = "STATS, GEAR & RACE GEMS [TAB / ESC]"
-	v.add_child(title)
+	_make_modal_header(v, "STATS, GEAR & RACE GEMS [TAB / ESC]")
 	stats_asset_card = _create_asset_card(v, "wpn_01", Vector2(192.0, 192.0))
 	char_stats_label = Label.new()
 	v.add_child(char_stats_label)
@@ -2297,19 +2556,42 @@ func _build_stats_panel() -> void:
 	stats_panel.add_child(scroll)
 	add_child(stats_panel)
 
+func _update_forge_preview() -> void:
+	if forge_preview_label == null or forge_heat_slider == null or forge_timing_slider == null:
+		return
+	var heat_error: float = absf(forge_heat_slider.value - 0.72)
+	var timing_error: float = absf(forge_timing_slider.value - 0.85)
+	var score: float = 1.0 - (heat_error * 1.4 + timing_error * 1.1)
+	var rarity_idx: int = GameCatalog.LootRarity.COMMON
+	if score >= 0.88:
+		rarity_idx = GameCatalog.LootRarity.MYTHIC
+	elif score >= 0.74:
+		rarity_idx = GameCatalog.LootRarity.LEGENDARY
+	elif score >= 0.56:
+		rarity_idx = GameCatalog.LootRarity.EPIC
+	elif score >= 0.38:
+		rarity_idx = GameCatalog.LootRarity.RARE
+	var pct: int = clampi(int(roundf(score * 100.0)), 0, 100)
+	var tier_name: String = String(GameCatalog.RARITY_NAMES[rarity_idx])
+	forge_preview_label.text = "Precision Score: %d%% · Projected Rarity: %s" % [pct, tier_name]
+	var col: Color = UITheme.COLOR_BRASS_BRIGHT if rarity_idx >= GameCatalog.LootRarity.LEGENDARY else (UITheme.COLOR_VIOLET if rarity_idx == GameCatalog.LootRarity.EPIC else (UITheme.COLOR_CYAN if rarity_idx == GameCatalog.LootRarity.RARE else UITheme.COLOR_TEXT_SECONDARY))
+	forge_preview_label.add_theme_color_override("font_color", col)
+
 func _build_forge_panel() -> void:
 	forge_panel = PanelContainer.new()
 	forge_panel.visible = false
 	forge_panel.set_anchors_preset(Control.PRESET_CENTER)
 	forge_panel.offset_left = -260
 	forge_panel.offset_right = 260
-	forge_panel.offset_top = -170
-	forge_panel.offset_bottom = 170
+	forge_panel.offset_top = -220
+	forge_panel.offset_bottom = 220
 
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
-	var title := Label.new()
-	title.text = "REALISTIC FORGE (HEAT-SENSITIVE) [ESC to Close]"
-	v.add_child(title)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_make_modal_header(v, "REALISTIC FORGE (HEAT-SENSITIVE) [ESC to Close]")
 
 	forge_weapon_opt = OptionButton.new()
 	for w in GameCatalog.WEAPONS:
@@ -2330,6 +2612,7 @@ func _build_forge_panel() -> void:
 	forge_heat_slider.max_value = 1.0
 	forge_heat_slider.step = 0.01
 	forge_heat_slider.value = 0.72
+	forge_heat_slider.value_changed.connect(func(_val: float): _update_forge_preview())
 	v.add_child(forge_heat_slider)
 
 	var tlbl := Label.new()
@@ -2340,7 +2623,13 @@ func _build_forge_panel() -> void:
 	forge_timing_slider.max_value = 1.0
 	forge_timing_slider.step = 0.01
 	forge_timing_slider.value = 0.85
+	forge_timing_slider.value_changed.connect(func(_val: float): _update_forge_preview())
 	v.add_child(forge_timing_slider)
+
+	forge_preview_label = Label.new()
+	forge_preview_label.add_theme_font_size_override("font_size", 13)
+	v.add_child(forge_preview_label)
+	_update_forge_preview()
 
 	var forge_btn := Button.new()
 	forge_btn.text = "Forge & Acquire Weapon (2 Iron Ingots)"
@@ -2351,7 +2640,8 @@ func _build_forge_panel() -> void:
 	)
 	v.add_child(forge_btn)
 
-	forge_panel.add_child(v)
+	scroll.add_child(v)
+	forge_panel.add_child(scroll)
 	add_child(forge_panel)
 
 func _build_cauldron_panel() -> void:
@@ -2360,13 +2650,15 @@ func _build_cauldron_panel() -> void:
 	cauldron_panel.set_anchors_preset(Control.PRESET_CENTER)
 	cauldron_panel.offset_left = -270
 	cauldron_panel.offset_right = 270
-	cauldron_panel.offset_top = -125
-	cauldron_panel.offset_bottom = 125
+	cauldron_panel.offset_top = -190
+	cauldron_panel.offset_bottom = 190
 
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
-	var title := Label.new()
-	title.text = "3-STAGE RITUAL CAULDRON — ADVANCE SEQUENCE [ESC to Close]"
-	v.add_child(title)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_make_modal_header(v, "3-STAGE RITUAL CAULDRON — ADVANCE SEQUENCE [ESC to Close]")
 
 	var desc := Label.new()
 	desc.text = "Pathways cannot be chosen here. Explore the map to discover a glowing Unknown Pathway Shrine [E] for your random fated Pathway, then brew potions here to advance (Seq 9 -> Seq 0)."
@@ -2387,7 +2679,8 @@ func _build_cauldron_panel() -> void:
 	)
 	v.add_child(brew_btn)
 
-	cauldron_panel.add_child(v)
+	scroll.add_child(v)
+	cauldron_panel.add_child(scroll)
 	add_child(cauldron_panel)
 
 func _build_merchant_panel() -> void:
@@ -2401,11 +2694,10 @@ func _build_merchant_panel() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var title := Label.new()
-	title.text = "MERCHANT AMARA'S SHOP — DYNAMIC RACE TRADE [ESC to Close]"
-	v.add_child(title)
+	_make_modal_header(v, "MERCHANT AMARA'S SHOP — DYNAMIC RACE TRADE [ESC to Close]")
 
 	merchant_favor_label = Label.new()
 	merchant_favor_label.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -2534,12 +2826,11 @@ func _build_map_and_online_panel() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	var title := Label.new()
-	title.text = "WORLD MAP, JOURNEYMAP FOG-OF-WAR, ASTRAL TELEPORTATION & CROSS-PLAY [M / ESC]"
-	v.add_child(title)
+	_make_modal_header(v, "WORLD MAP, JOURNEYMAP FOG-OF-WAR, ASTRAL TELEPORTATION & CROSS-PLAY [M / ESC]")
 
 	worldmap_image = Image.create(91, 91, false, Image.FORMAT_RGB8)
 	worldmap_image.fill(Color(0.08, 0.10, 0.14))
@@ -2656,12 +2947,11 @@ func _build_journal_panel() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
-	var title := Label.new()
-	title.text = "STORY JOURNAL — MAIN MISSIONS, TINKERTOWN ACT II, SIDE QUESTS & ACHIEVEMENTS [J / ESC]"
-	v.add_child(title)
+	_make_modal_header(v, "STORY JOURNAL — MAIN MISSIONS, TINKERTOWN ACT II, SIDE QUESTS & ACHIEVEMENTS [J / ESC]")
 	v.add_child(HSeparator.new())
 
 	journal_label = Label.new()
@@ -3722,6 +4012,23 @@ func _update_responsive_panel_bounds() -> void:
 		settings_panel.offset_right = s_hw
 		settings_panel.offset_top = -s_hh
 		settings_panel.offset_bottom = s_hh
+	var modal_specs: Array[Array] = [
+		[stats_panel, 280.0, 290.0],
+		[forge_panel, 260.0, 220.0],
+		[cauldron_panel, 270.0, 190.0],
+		[merchant_panel, 295.0, 245.0],
+		[map_panel, 310.0, 270.0],
+		[journal_panel, 360.0, 275.0]
+	]
+	for spec: Array in modal_specs:
+		var p: PanelContainer = spec[0] as PanelContainer
+		if p != null:
+			var hw: float = minf(float(spec[1]), maxf(180.0, (vp_sz.x - 32.0) * 0.5))
+			var hh: float = minf(float(spec[2]), maxf(160.0, (vp_sz.y - 32.0) * 0.5))
+			p.offset_left = -hw
+			p.offset_right = hw
+			p.offset_top = -hh
+			p.offset_bottom = hh
 
 func _build_skill_tree_panel() -> void:
 	skill_tree_panel = PanelContainer.new()

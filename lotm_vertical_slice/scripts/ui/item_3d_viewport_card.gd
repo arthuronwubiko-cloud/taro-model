@@ -7,9 +7,11 @@ const UITheme := preload("res://scripts/ui/taros_ui_theme.gd")
 
 const VIEWPORT_SIZE := Vector2i(256, 256)
 const SPIN_SPEED := 0.8
+const SNAPSHOT_CACHE_CAP: int = 32
 
 static var _viewport_pool: Array[SubViewport] = []
 static var _snapshot_cache: Dictionary = {}
+static var _snapshot_cache_order: Array[String] = []
 
 var asset_id: String = ""
 var asset_spec: Dictionary = {}
@@ -25,6 +27,7 @@ var spin_enabled: bool = true
 var high_contrast: bool = false
 var optimizer: LowSpecMemoryAndHDDOptimizer
 var _frame_overlay: _CardFrameOverlay
+var _orbit_dragging: bool = false
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -52,6 +55,7 @@ func _init() -> void:
 	)
 	mouse_exited.connect(func():
 		hovered = false
+		_orbit_dragging = false
 		_sync_render_mode()
 		_redraw_frame()
 	)
@@ -178,21 +182,35 @@ func _frame_model() -> void:
 func _process(delta: float) -> void:
 	if model_root == null or not is_visible_in_tree():
 		return
-	if spin_enabled and (selected or hovered):
+	if spin_enabled and (selected or hovered) and not _orbit_dragging:
 		model_root.rotation.y += SPIN_SPEED * delta
 		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	elif viewport.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+	elif viewport.render_target_update_mode != SubViewport.UPDATE_DISABLED and not _orbit_dragging:
 		_cache_snapshot()
 		_sync_render_mode()
 
 func _cache_snapshot() -> void:
 	if asset_id.is_empty() or viewport == null:
 		return
-	var texture := viewport.get_texture()
-	if texture == null:
+	var vp_tex: Texture2D = viewport.get_texture()
+	if vp_tex == null:
 		return
-	_snapshot_cache[asset_id] = texture
-	snapshot_rect.texture = texture
+	var img: Image = vp_tex.get_image()
+	if img == null or img.is_empty():
+		return
+	var img_tex: ImageTexture = ImageTexture.create_from_image(img)
+	if img_tex == null:
+		return
+	_snapshot_cache[asset_id] = img_tex
+	var existing_idx: int = _snapshot_cache_order.find(asset_id)
+	if existing_idx != -1:
+		_snapshot_cache_order.remove_at(existing_idx)
+	_snapshot_cache_order.append(asset_id)
+	while _snapshot_cache_order.size() > SNAPSHOT_CACHE_CAP:
+		var evict_id: String = _snapshot_cache_order[0]
+		_snapshot_cache_order.remove_at(0)
+		_snapshot_cache.erase(evict_id)
+	snapshot_rect.texture = img_tex
 
 func _sync_render_mode() -> void:
 	if viewport == null:
@@ -210,10 +228,21 @@ func _sync_render_mode() -> void:
 func _on_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			grab_focus()
-			set_selected(true)
-			asset_selected.emit(asset_id)
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_orbit_dragging = true
+				grab_focus()
+				set_selected(true)
+				asset_selected.emit(asset_id)
+			else:
+				_orbit_dragging = false
+			accept_event()
+	elif event is InputEventMouseMotion:
+		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		if _orbit_dragging and model_root != null:
+			model_root.rotation.y += mm.relative.x * 0.012
+			if viewport != null:
+				viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 			accept_event()
 	elif event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
@@ -245,6 +274,7 @@ func _notification(what: int) -> void:
 
 static func clear_cache() -> void:
 	_snapshot_cache.clear()
+	_snapshot_cache_order.clear()
 
 static func _has_discrete_gpu() -> bool:
 	return RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU

@@ -220,6 +220,12 @@
         var nid = cardEl.getAttribute('data-node-id');
         cardEl.classList.toggle('is-planned', plannedSet.has(nid));
       });
+      tiersHost.querySelectorAll('[data-preview-node-id]').forEach(function (btnEl) {
+        var pid = btnEl.getAttribute('data-preview-node-id');
+        var active = Boolean(state.previewTargetId && state.previewTargetId === pid);
+        btnEl.textContent = active ? 'Hide Route' : 'Preview Route';
+        btnEl.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
       if (!routeBanner) return;
       while (routeBanner.firstChild) routeBanner.removeChild(routeBanner.firstChild);
       if (!path.length) {
@@ -453,7 +459,10 @@
 
             var top = el('div', 'node-top');
             top.appendChild(el('h4', 'node-name', node.name));
-            top.appendChild(el('span', 'node-cost', unlocked ? 'ACTIVE' : String(node.cost) + ' SP'));
+            var metaBadges = el('div', 'node-meta-badges');
+            metaBadges.appendChild(el('span', 'node-tier-badge', 'Tier ' + String(node.tier)));
+            metaBadges.appendChild(el('span', 'node-cost', unlocked ? 'ACTIVE' : String(node.cost) + ' SP'));
+            top.appendChild(metaBadges);
             card.appendChild(top);
 
             if (node.tags && node.tags.length) {
@@ -517,6 +526,17 @@
                 });
                 actRow.appendChild(pathBtn);
               }
+
+              var previewing = state.previewTargetId === node.id;
+              var previewBtn = el('button', 'btn btn-secondary btn-sm', previewing ? 'Hide Route' : 'Preview Route');
+              previewBtn.type = 'button';
+              previewBtn.setAttribute('data-preview-node-id', node.id);
+              previewBtn.setAttribute('aria-pressed', previewing ? 'true' : 'false');
+              previewBtn.addEventListener('click', function () {
+                state.previewTargetId = state.previewTargetId === node.id ? '' : node.id;
+                syncPlannedRouteVisuals();
+              });
+              actRow.appendChild(previewBtn);
             }
             card.appendChild(actRow);
             grid.appendChild(card);
@@ -577,6 +597,26 @@
       respecCancelBtn.addEventListener('click', function () {
         state.respecArmed = false;
         syncRespecControls();
+      });
+    }
+
+    if (branchTabs) {
+      branchTabs.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+        var tabs = Array.prototype.slice.call(branchTabs.querySelectorAll('[role="tab"]'));
+        if (!tabs.length) return;
+        var idx = tabs.indexOf(document.activeElement);
+        if (idx === -1) {
+          idx = DATA.SKILL_BRANCHES.findIndex(function (b) { return b.id === state.activeBranch; });
+          if (idx === -1) idx = 0;
+        }
+        var step = ev.key === 'ArrowRight' ? 1 : -1;
+        var nextIdx = (idx + step + tabs.length) % tabs.length;
+        ev.preventDefault();
+        state.activeBranch = DATA.SKILL_BRANCHES[nextIdx].id;
+        render();
+        var updatedTabs = branchTabs.querySelectorAll('[role="tab"]');
+        if (updatedTabs[nextIdx]) updatedTabs[nextIdx].focus();
       });
     }
 

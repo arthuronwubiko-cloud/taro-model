@@ -757,6 +757,7 @@ func _select_node(nid: String) -> void:
 	_respec_armed = false
 	if _canvas != null:
 		_canvas.selected_node_id = nid
+		_canvas.ensure_node_visible(nid)
 	_recompute_planned_path()
 	_refresh_inspector()
 	node_selected.emit(nid)
@@ -1072,6 +1073,13 @@ func _on_unlock_node_pressed() -> void:
 	if skill_tree == null or _selected_node_id.is_empty():
 		return
 	var res: Dictionary = skill_tree.unlock_node(_selected_node_id, progression)
+	if bool(res.get("ok", false)) and _canvas != null:
+		var is_mastered: bool = false
+		if SkillTreeScript.NODES.has(_selected_node_id):
+			var bkey: String = String((SkillTreeScript.NODES[_selected_node_id] as Dictionary).get("branch", ""))
+			if not bkey.is_empty():
+				is_mastered = bool(skill_tree.get_branch_mastery_progress(bkey).get("mastered", false))
+		_canvas.trigger_unlock_burst([_selected_node_id], is_mastered)
 	var msg: String = String(res.get("message", res.get("reason", "")))
 	if not msg.is_empty():
 		status_message.emit(msg)
@@ -1080,7 +1088,15 @@ func _on_unlock_node_pressed() -> void:
 func _on_unlock_path_pressed() -> void:
 	if skill_tree == null or _selected_node_id.is_empty():
 		return
+	var path_ids: Array[String] = skill_tree.get_unlock_path(_selected_node_id)
 	var res: Dictionary = skill_tree.unlock_path_to(_selected_node_id, progression)
+	if bool(res.get("ok", false)) and _canvas != null and not path_ids.is_empty():
+		var is_mastered: bool = false
+		if SkillTreeScript.NODES.has(_selected_node_id):
+			var bkey: String = String((SkillTreeScript.NODES[_selected_node_id] as Dictionary).get("branch", ""))
+			if not bkey.is_empty():
+				is_mastered = bool(skill_tree.get_branch_mastery_progress(bkey).get("mastered", false))
+		_canvas.trigger_unlock_burst(path_ids, is_mastered)
 	var msg: String = String(res.get("message", ""))
 	if not msg.is_empty():
 		status_message.emit(msg)
@@ -1141,6 +1157,7 @@ class _ConstellationCanvas extends Control:
 	var _drag_start_pan: Vector2 = Vector2.ZERO
 	var _anim_time: float = 0.0
 	var _stars: Array[Dictionary] = []
+	var _unlock_bursts: Array[Dictionary] = []
 
 	func _init() -> void:
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1187,6 +1204,36 @@ class _ConstellationCanvas extends Control:
 			zoom = _target_zoom
 		queue_redraw()
 
+	func _clamp_pan(p: Vector2, z: float) -> Vector2:
+		var lim: float = 650.0 * maxf(0.1, z)
+		return Vector2(clampf(p.x, -lim, lim), clampf(p.y, -lim, lim))
+
+	func ensure_node_visible(nid: String) -> void:
+		if not node_positions.has(nid) or size.x <= 20.0 or size.y <= 20.0:
+			return
+		var wpos: Vector2 = node_positions[nid] as Vector2
+		var spos: Vector2 = _world_to_screen(wpos)
+		var margin: float = 72.0
+		if spos.x < margin or spos.x > size.x - margin or spos.y < margin or spos.y > size.y - margin:
+			_target_pan = _clamp_pan(-wpos * _target_zoom, _target_zoom)
+			if reduced_motion:
+				pan_offset = _target_pan
+			queue_redraw()
+
+	func trigger_unlock_burst(node_ids: Array[String], is_mastery: bool = false) -> void:
+		if reduced_motion:
+			return
+		for nid: String in node_ids:
+			if node_positions.has(nid):
+				_unlock_bursts.append({
+					"pos": node_positions[nid] as Vector2,
+					"elapsed": 0.0,
+					"duration": 0.35,
+					"mastery": is_mastery
+				})
+		if not _unlock_bursts.is_empty():
+			queue_redraw()
+
 	func focus_branch(branch_key: String) -> void:
 		if branch_key == "all":
 			var min_dim: float = minf(maxf(size.x, 520.0), maxf(size.y, 420.0))
@@ -1198,7 +1245,7 @@ class _ConstellationCanvas extends Control:
 				var deg: float = -90.0 + float(b_idx) * 72.0
 				var center_world: Vector2 = Vector2(cos(deg_to_rad(deg)), sin(deg_to_rad(deg))) * 305.0
 				_target_zoom = clampf(minf(maxf(size.x, 520.0), maxf(size.y, 420.0)) / 520.0, 0.82, 1.32)
-				_target_pan = -center_world * _target_zoom
+				_target_pan = _clamp_pan(-center_world * _target_zoom, _target_zoom)
 		if reduced_motion:
 			zoom = _target_zoom
 			pan_offset = _target_pan
@@ -1210,17 +1257,27 @@ class _ConstellationCanvas extends Control:
 		var needs_redraw: bool = false
 		if not reduced_motion:
 			_anim_time += delta
+			if not _unlock_bursts.is_empty():
+				var kept: Array[Dictionary] = []
+				for burst: Dictionary in _unlock_bursts:
+					var el: float = float(burst.get("elapsed", 0.0)) + delta
+					if el < float(burst.get("duration", 0.35)):
+						burst["elapsed"] = el
+						kept.append(burst)
+				_unlock_bursts = kept
+				needs_redraw = true
 			if absf(zoom - _target_zoom) > 0.002 or pan_offset.distance_to(_target_pan) > 0.5:
 				var lerp_t: float = clampf(delta * 10.0, 0.0, 1.0)
 				zoom = lerpf(zoom, _target_zoom, lerp_t)
-				pan_offset = pan_offset.lerp(_target_pan, lerp_t)
+				pan_offset = _clamp_pan(pan_offset.lerp(_target_pan, lerp_t), zoom)
 				needs_redraw = true
 			elif not planned_path.is_empty() or (skill_tree != null and not skill_tree.unlocked_nodes.is_empty()):
 				needs_redraw = true
 		else:
+			_unlock_bursts.clear()
 			if not is_equal_approx(zoom, _target_zoom) or pan_offset != _target_pan:
 				zoom = _target_zoom
-				pan_offset = _target_pan
+				pan_offset = _clamp_pan(_target_pan, zoom)
 				needs_redraw = true
 		if needs_redraw:
 			queue_redraw()
@@ -1281,7 +1338,7 @@ class _ConstellationCanvas extends Control:
 				_target_zoom = clampf(_target_zoom * 1.12, MIN_ZOOM, MAX_ZOOM)
 				zoom = _target_zoom
 				var s_after: Vector2 = _world_to_screen(w_before)
-				pan_offset += (mb.position - s_after)
+				pan_offset = _clamp_pan(pan_offset + (mb.position - s_after), zoom)
 				_target_pan = pan_offset
 				queue_redraw()
 				accept_event()
@@ -1291,7 +1348,7 @@ class _ConstellationCanvas extends Control:
 				_target_zoom = clampf(_target_zoom / 1.12, MIN_ZOOM, MAX_ZOOM)
 				zoom = _target_zoom
 				var s_after2: Vector2 = _world_to_screen(w_before2)
-				pan_offset += (mb.position - s_after2)
+				pan_offset = _clamp_pan(pan_offset + (mb.position - s_after2), zoom)
 				_target_pan = pan_offset
 				queue_redraw()
 				accept_event()
@@ -1322,7 +1379,7 @@ class _ConstellationCanvas extends Control:
 				var diff: Vector2 = mm.position - _drag_start_mouse
 				if diff.length() > 6.0:
 					_drag_moved = true
-					pan_offset = _drag_start_pan + diff
+					pan_offset = _clamp_pan(_drag_start_pan + diff, zoom)
 					_target_pan = pan_offset
 					queue_redraw()
 			else:
@@ -1457,6 +1514,18 @@ class _ConstellationCanvas extends Control:
 			var nd: Dictionary = nodes[nid] as Dictionary
 			_draw_skill_node(nid, nd, planned_set, font)
 
+		# 6b. Unlock / Mastery Ring Bursts (0.35s, reduced_motion-guarded)
+		for burst: Dictionary in _unlock_bursts:
+			var dur: float = maxf(0.01, float(burst.get("duration", 0.35)))
+			var bt: float = clampf(float(burst.get("elapsed", 0.0)) / dur, 0.0, 1.0)
+			var b_pos_s: Vector2 = _world_to_screen(burst["pos"] as Vector2)
+			var is_m: bool = bool(burst.get("mastery", false))
+			var max_r: float = (68.0 if is_m else 44.0) * clampf(zoom, 0.7, 1.3)
+			var cur_r: float = lerpf(12.0 * zoom, max_r, 1.0 - pow(1.0 - bt, 2.0))
+			var b_col: Color = UITheme.COLOR_BRASS_BRIGHT if is_m else UITheme.COLOR_VIOLET
+			b_col.a = (1.0 - bt) * 0.92
+			draw_arc(b_pos_s, cur_r, 0.0, TAU, 32, b_col, (3.2 if is_m else 2.2) * (1.0 - bt * 0.5), true)
+
 		# 7. Planned Route Total SP Badge (next to hovered/focused target)
 		if font != null and not planned_path.is_empty() and node_positions.has(planned_target_id):
 			var target_s: Vector2 = _world_to_screen(node_positions[planned_target_id] as Vector2)
@@ -1470,6 +1539,30 @@ class _ConstellationCanvas extends Control:
 			draw_rect(pill_rect, UITheme.COLOR_OBSIDIAN, true)
 			draw_rect(pill_rect, UITheme.COLOR_BRASS_BRIGHT if can_afford_route else UITheme.COLOR_VIOLET, false, 1.5)
 			draw_string(font, b_pos, badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UITheme.COLOR_PARCHMENT)
+
+		# 7b. Compact Floating Hover Tooltip near hovered_node_id
+		if font != null and not hovered_node_id.is_empty() and SkillTreeScript.NODES.has(hovered_node_id) and node_positions.has(hovered_node_id):
+			var h_nd: Dictionary = SkillTreeScript.NODES[hovered_node_id] as Dictionary
+			var h_name: String = String(h_nd.get("name", hovered_node_id)).replace("KEYSTONE: ", "★ ")
+			var h_tier: int = int(h_nd.get("tier", 1))
+			var h_cost: int = int(h_nd.get("cost", 1))
+			var h_un: bool = skill_tree != null and skill_tree.has_skill(hovered_node_id)
+			var h_ok: bool = skill_tree != null and bool(skill_tree.can_unlock(hovered_node_id).get("ok", false))
+			var h_sub: String = "✓ UNLOCKED · Tier %d" % h_tier if h_un else ("READY · %d SP · Tier %d" % [h_cost, h_tier] if h_ok else "LOCKED · %d SP · Tier %d" % [h_cost, h_tier])
+			var sz1: Vector2 = font.get_string_size(h_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+			var sz2: Vector2 = font.get_string_size(h_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			var box_w: float = maxf(sz1.x, sz2.x) + 18.0
+			var box_h: float = 40.0
+			var h_screen: Vector2 = _world_to_screen(node_positions[hovered_node_id] as Vector2)
+			var tip_pos: Vector2 = h_screen + Vector2(22.0, 14.0)
+			tip_pos.x = clampf(tip_pos.x, 8.0, maxf(8.0, size.x - box_w - 8.0))
+			tip_pos.y = clampf(tip_pos.y, 8.0, maxf(8.0, size.y - box_h - 8.0))
+			var tip_rect := Rect2(tip_pos, Vector2(box_w, box_h))
+			draw_rect(tip_rect, Color(UITheme.COLOR_OBSIDIAN.r, UITheme.COLOR_OBSIDIAN.g, UITheme.COLOR_OBSIDIAN.b, 0.94), true)
+			draw_rect(tip_rect, UITheme.COLOR_BRASS_BRIGHT if (h_un or h_ok) else UITheme.COLOR_BRASS, false, 1.5)
+			draw_string(font, tip_pos + Vector2(9.0, 16.0), h_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UITheme.COLOR_PARCHMENT)
+			var sub_col: Color = UITheme.COLOR_BRASS_BRIGHT if h_un else (UITheme.COLOR_EMERALD if h_ok else UITheme.COLOR_TEXT_SECONDARY)
+			draw_string(font, tip_pos + Vector2(9.0, 32.0), h_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, sub_col)
 
 		# 8. Canvas Focus / Perimeter Frame (2px #EAE0CC on keyboard/gamepad focus)
 		if has_focus():
