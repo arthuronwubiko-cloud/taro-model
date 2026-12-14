@@ -106,3 +106,18 @@ Executed via live Chromium browser automation on Desktop (`1280×800`) and Mobil
   - Exited `1` (`0` matches across `lotm_vertical_slice/`, `HOW_TO_INSTALL.md`, `HOW_TO_PLAY.md`, and `site/`).
 - **VM Runtime Note:** Neither `godot` nor `blender` is installed locally in this Linux devbox container, so live Godot 4.3 headless project import (`godot --headless --import`) and headless GDScript execution (`godot --headless -s res://tests/run_tests.gd`) execute in GitHub Actions via [`.github/workflows/godot-check.yml`](.github/workflows/godot-check.yml).
 
+---
+
+## 9. Task 11 Top-20 Grading Gate & Final Sign-Off (`2026-12-14`)
+- **Graduation Gate:** All **5 independent Top-20 Domain Graders** PASSED with `>= 9.75 / 10.00` across **100% of overall domain scores AND 100% of individual sub-areas** (`0` blockers; full breakdown in [`docs/TOP20-GRADING-REPORT.md`](docs/TOP20-GRADING-REPORT.md)):
+  - **Domain 1** (Character Creation, Anatomy, Skin/Material & Sequence 9→0 Evolution): **9.84 / 10.00** (Pass 3 @ `043782e`; sub-areas: `9.85, 9.82, 9.85, 9.85, 9.85`)
+  - **Domain 2** (145 Procedural 3D Models, 96 PBR Textures, 30 Creatures & 11-Biome Props): **9.83 / 10.00** (Pass 3 @ `043782e`; sub-areas: `9.85, 9.85, 9.80, 9.80, 9.85`)
+  - **Domain 3** (Combat, Grapple, VFX, Dynamic Weather/Crises & 30-Creature AI): **9.88 / 10.00** (Pass 2 @ `d50aae1`; sub-areas: `9.90, 9.88, 9.86, 9.88, 9.88`)
+  - **Domain 4** (Top-20 Constellation Skill Tree, Teardown, Graph Engine & Web Planner): **9.86 / 10.00** (Pass 2 @ `d50aae1`; sub-areas: `9.85, 9.90, 9.85, 9.85, 9.85`)
+  - **Domain 5** (Main Menu, 4-Corner HUD, 21 Laws of UX & WCAG 2.1 AA, `site/`, Docs & Tests): **9.90 / 10.00** (Pass 6 @ `b43d420`; sub-areas: `9.95, 9.85, 9.90, 9.90, 9.90, 9.85`)
+  - **Mean Across All 5 Domains:** **9.86 / 10.00** (Minimum domain: `9.83`, Minimum sub-area: `9.80`, `0` blockers).
+- **Final Verification Commands (post-edit):**
+  - `python3 lotm_vertical_slice/tools/verify_overhaul_assets_and_gdscript.py` -> exit `0` (`145/145` GLB, `96/96` PNG, `3` shaders, `38` GDScript files, `0` banned IP tokens).
+  - `node scripts/verify-site.mjs` -> exit `0` (guide parity, `11` files originality/hygiene, `4` HTML pages CSP/DOM/SEO, Night/Day WCAG 2.1 AA contrast, `30` creatures, `45` skill nodes).
+  - `node scripts/test-package-release.mjs` -> exit `0` (`Release packager test passed.`).
+  - CI originality grep (`.github/workflows/godot-check.yml`) -> exit `1` (`0` matches).
