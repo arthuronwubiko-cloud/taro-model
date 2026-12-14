@@ -3,12 +3,15 @@ extends CanvasLayer
 
 const CoreLoopHUDScript := preload("res://scripts/ui/core_loop_hud.gd")
 const Item3DViewportCardScript := preload("res://scripts/ui/item_3d_viewport_card.gd")
+const UITheme := preload("res://scripts/ui/taros_ui_theme.gd")
+const SkillTreeConstellationScript := preload("res://scripts/ui/skill_tree_constellation.gd")
 
-## Playable HUD, Starter Character Creation Menu, Blox Fruits Hotbar & [E] Station Modals:
-## - Starter Menu (on launch): Tribal/Cultural Identity, Name, Line of Work, Weighted Race Roll -> Enter World
-## - Blox Fruits 4-Slot Hotbar: [1] Combat, [2] Weapon, [3] Grappling Hook, [4] Arcane Path + [Z/X/C/V] Skill Bar
-## - Proximity [E] Interact Prompt + dedicated Forge, Ritual Cauldron, and Merchant Shop modals
-## - [Tab] Stats & Owned Gear Switcher | [M] JourneyMap, Online Cross-Play & ZSTD Save
+## Playable HUD, Minecraft-Style Title Hub & Male/Female Creator, Constellation Skill Tree & Station Modals:
+## - Main Menu (3 clean views): Title Hub (Continue / New / Co-op / Settings / Quit),
+##   Male/Female 3-Tab Character Creator, and Zero-Dead-Link Direct Room-Code Multiplayer
+## - Decluttered 4-Corner HUD: Vitals & Sequence Crest + Live Weather/Crisis Pill, Center Compass/Boss,
+##   Top-Right Fog-of-War Minimap, Bottom Identity/Quest + Compact Log, Bottom-Center 4-Slot Hotbar + Skill Pills
+## - [N] Astral Constellation Skill Tree | [Tab] Stats | [M] JourneyMap & Cross-Play | [Esc/O] Settings
 
 var progression: ProgressionSystem
 var combat: CombatAndCraftingSystem
@@ -24,8 +27,11 @@ var dialogue_system: DialogueAndVoiceSystem
 var settings_system: SettingsSystem
 var command_system: CommandSystem
 var skill_tree: SkillTreeSystem
+var weather_system: WeatherCrisisSystem = null
 var save_manager: SaveManager # Assigned by main.gd after setup()
 var core_loop: CoreLoopSystem
+var loop_hud: CoreLoopHUD
+var skill_constellation: SkillTreeConstellation
 var start_asset_card: Item3DViewportCard
 var forge_asset_card: Item3DViewportCard
 var merchant_weapon_card: Item3DViewportCard
@@ -38,6 +44,7 @@ var compass_label: Label
 var status_label: Label
 var log_label: Label
 var interact_prompt_label: Label
+var interact_prompt_panel: PanelContainer
 var hotbar_label: Label
 var skillbar_label: Label
 var target_panel: PanelContainer
@@ -64,6 +71,37 @@ var mobile_overlay: Control
 var _map_refresh_accum: float = 0.0
 var _perf_refresh_accum: float = 0.0
 var _sync_settings_ui: Callable = Callable()
+
+# 4-Corner HUD Panels & Top-Left Vitals / Ascension / Weather Telemetry
+var _tl_cluster: VBoxContainer
+var vitals_panel: PanelContainer
+var sequence_crest_panel: PanelContainer
+var sequence_crest_label: Label
+var aura_pill_panel: PanelContainer
+var aura_pill_label: Label
+var hp_bar: ProgressBar
+var hp_val_label: Label
+var stamina_bar: ProgressBar
+var stamina_val_label: Label
+var spirit_bar: ProgressBar
+var spirit_val_label: Label
+var weather_pill_panel: PanelContainer
+var weather_title_label: Label
+var weather_detail_label: Label
+var top_panel: PanelContainer
+var hb_panel: PanelContainer
+var bl_panel: PanelContainer
+var br_panel: PanelContainer
+var _hotbar_slot_panels: Array[PanelContainer] = []
+var _hotbar_slot_labels: Array[Label] = []
+var _skillbar_pills: Dictionary = {}
+var _last_active_hotbar_slot: int = -1
+var _last_skill_ready_states: Dictionary = {}
+var _weather_pulse_accum: float = 0.0
+var _last_weather_crisis_state: bool = false
+var _last_applied_hc: bool = false
+var _last_applied_ui_scale: float = 1.0
+
 # Escape / Settings Page state
 var ui_theme: Theme
 var esc_menu_backdrop: ColorRect
@@ -108,7 +146,40 @@ var settings_panel: PanelContainer
 var command_panel: PanelContainer
 var skill_tree_panel: PanelContainer
 
-# Start menu controls (Hogwarts Legacy-style live 3D face + dynamic equipment)
+# Minecraft-Style 3-View Main Menu Controls
+var _start_active_view: String = "title"
+var _start_view_title: VBoxContainer
+var _start_view_creator: VBoxContainer
+var _start_view_multiplayer: VBoxContainer
+var _title_continue_btn: Button
+var _title_continue_sub_lbl: Label
+var _title_new_btn: Button
+var _title_mp_btn: Button
+var _title_settings_btn: Button
+var _title_quit_btn: Button
+var _title_quit_armed: bool = false
+
+var _male_toggle_btn: Button
+var _female_toggle_btn: Button
+var _creator_active_tab: String = "identity"
+var _creator_tab_buttons: Dictionary = {}
+var _creator_tab_containers: Dictionary = {}
+var _creator_back_btn: Button
+var _creator_enter_btn: Button
+
+var _mp_status_panel: PanelContainer
+var _mp_status_label: Label
+var _mp_host_btn: Button
+var _mp_copy_btn: Button
+var _mp_host_edit: LineEdit
+var _mp_code_edit: LineEdit
+var _mp_join_btn: Button
+var _mp_disconnect_btn: Button
+var _mp_enter_world_btn: Button
+var _mp_back_btn: Button
+var _mp_unimplemented_badges: Array[Label] = []
+
+# Start menu controls (3-tab live 3D Male/Female Creator + dynamic equipment)
 var start_culture_opt: OptionButton
 var start_name_edit: LineEdit
 var start_attire_label: Label
@@ -167,7 +238,8 @@ func setup(
 	dlg_sys: DialogueAndVoiceSystem = null,
 	set_sys: SettingsSystem = null,
 	cmd_sys: CommandSystem = null,
-	skill_sys: SkillTreeSystem = null
+	skill_sys: SkillTreeSystem = null,
+	wth_sys: WeatherCrisisSystem = null
 ) -> void:
 	progression = prog
 	combat = comb
@@ -183,6 +255,7 @@ func setup(
 	settings_system = set_sys
 	command_system = cmd_sys
 	skill_tree = skill_sys
+	weather_system = wth_sys
 
 	_build_hud()
 	_build_subtitle_bar()
@@ -197,8 +270,15 @@ func setup(
 	_build_command_console()
 	_build_skill_tree_panel()
 	_apply_high_contrast_theme()
+	_sync_gameplay_hud_visibility()
+	refresh_title_menu_state()
 	if _sync_settings_ui.is_valid():
 		_sync_settings_ui.call()
+
+	var vp: Viewport = get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_update_responsive_panel_bounds):
+		vp.size_changed.connect(_update_responsive_panel_bounds)
+	_update_responsive_panel_bounds()
 
 	if world:
 		world.chunk_explored.connect(func(_c: Vector2i, _col: Color):
@@ -228,8 +308,8 @@ func setup(
 		dialogue_system.typewriter_updated.connect(func(speaker: String, vis_text: String, is_cs: bool):
 			if subtitle_panel and subtitle_label:
 				var subs_on := settings_system == null or settings_system.subtitles_enabled
-				subtitle_panel.visible = subs_on
-				if subs_on:
+				subtitle_panel.visible = subs_on and game_started
+				if subs_on and game_started:
 					var tag := " [CUTSCENE — Space/Enter to Continue]" if is_cs else " [Space/Enter to Continue]"
 					subtitle_label.text = "%s%s\n\"%s\"" % [speaker.to_upper(), tag, vis_text]
 		)
@@ -255,9 +335,13 @@ func setup(
 			if room_code_label:
 				var hidden := settings_system != null and settings_system.streamer_privacy_mode
 				room_code_label.text = "Session: %s | Code: %s" % [mode, "[HIDDEN · STREAMER MODE]" if hidden else code]
+			_refresh_mp_hub_state()
 			_rebuild_session_roster_ui()
 		)
-		crossplay.roster_changed.connect(_rebuild_session_roster_ui)
+		crossplay.roster_changed.connect(func():
+			_refresh_mp_hub_state()
+			_rebuild_session_roster_ui()
+		)
 
 	if combat:
 		combat.combat_event.connect(push_log)
@@ -268,15 +352,20 @@ func setup(
 		player.set_ui_blocking(true)
 	# NOTE: progression.leveled_up is handled once in main.gd (avoids duplicate log lines).
 
-	push_log("Customize your hero on the left — press ENTER WORLD! ([Esc] Menu/Settings | [/] Cmds)")
+	push_log("Welcome to Legends of the Taros! Choose Continue, New Journey, or Co-op Room.")
 	if dialogue_system and not dialogue_system.voice_hint.is_empty():
 		push_log(dialogue_system.voice_hint)
 
-func attach_core_loop(core_loop: CoreLoopSystem) -> void:
-	self.core_loop = core_loop
-	var loop_hud := CoreLoopHUDScript.new()
+func attach_core_loop(core_loop_arg: CoreLoopSystem) -> void:
+	core_loop = core_loop_arg
+	loop_hud = CoreLoopHUDScript.new()
 	loop_hud.name = "CoreLoopHUD"
-	loop_hud.setup(core_loop)
+	var hc: bool = settings_system != null and settings_system.high_contrast_hud
+	loop_hud.setup(core_loop, hc)
+	loop_hud.offset_left = 12.0
+	loop_hud.offset_top = 248.0
+	loop_hud.offset_right = 412.0
+	loop_hud.offset_bottom = 486.0
 	add_child(loop_hud)
 
 func _create_asset_card(parent: Control, asset_id: String, size: Vector2 = Vector2(192.0, 192.0)) -> Item3DViewportCard:
@@ -284,6 +373,7 @@ func _create_asset_card(parent: Control, asset_id: String, size: Vector2 = Vecto
 	card.custom_minimum_size = size
 	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	card.set_optimizer(optimizer)
+	card.set_high_contrast(settings_system != null and settings_system.high_contrast_hud)
 	card.set_asset(asset_id)
 	parent.add_child(card)
 	return card
@@ -328,6 +418,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if settings_panel and settings_panel.visible:
 				_close_all_panels()
 				get_viewport().set_input_as_handled()
+			elif _start_active_view != "title":
+				_show_start_view("title")
+				get_viewport().set_input_as_handled()
 		return
 	if command_panel and command_panel.visible:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -358,8 +451,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					open_settings_page("general")
 			KEY_N:
 				_toggle_panel(skill_tree_panel)
-				if skill_tree_panel and skill_tree_panel.visible:
-					_rebuild_skill_tree_ui()
 			KEY_SLASH:
 				_toggle_panel(command_panel)
 				if command_panel.visible and command_input:
@@ -367,6 +458,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					command_input.grab_focus()
 					command_input.caret_column = 1
 			KEY_ESCAPE:
+				if skill_tree_panel != null and skill_tree_panel.visible and skill_constellation != null and bool(skill_constellation.get("_respec_armed")):
+					skill_constellation.set("_respec_armed", false)
+					skill_constellation.call("_sync_respec_controls")
+					get_viewport().set_input_as_handled()
+					return
 				var other_open := false
 				for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, command_panel, skill_tree_panel]:
 					if p != null and p.visible:
@@ -406,7 +502,11 @@ func _toggle_panel(target: PanelContainer) -> void:
 		player.set_ui_blocking(opening)
 	if opening:
 		_refresh_modal_labels()
-		if target != command_panel:
+		if target == skill_tree_panel:
+			_rebuild_skill_tree_ui()
+			if skill_constellation != null:
+				skill_constellation.focus_default()
+		elif target != command_panel:
 			_focus_first_control(target)
 
 func open_settings_page(tab_id: String = "general") -> void:
@@ -452,11 +552,14 @@ func select_settings_tab(tab_id: String) -> void:
 		"session": "Session & Safety",
 		"controls": "Controls"
 	}
+	var hc: bool = settings_system != null and settings_system.high_contrast_hud
 	for k in _settings_tab_buttons.keys():
 		var btn := _settings_tab_buttons[k] as Button
 		if btn != null:
 			var base := String(tab_titles.get(k, String(k).capitalize()))
-			btn.text = ("▶ " + base) if String(k) == target_id else base
+			var is_sel: bool = String(k) == target_id
+			btn.text = ("● " + base) if is_sel else base
+			UITheme.style_pill(btn, UITheme.COLOR_BRASS, UITheme.COLOR_SLATE, hc, is_sel, 6)
 	if target_id == "session":
 		_rebuild_session_roster_ui()
 	_update_settings_header_and_footer()
@@ -486,6 +589,7 @@ func _close_all_panels() -> void:
 	if not game_started and _opened_settings_from_title:
 		if start_panel:
 			start_panel.visible = true
+			_show_start_view("title")
 		_opened_settings_from_title = false
 		if player:
 			player.set_ui_blocking(true)
@@ -495,7 +599,10 @@ func _close_all_panels() -> void:
 func _process(delta: float) -> void:
 	if player == null or progression == null or combat == null:
 		return
-	if game_started and dialogue_system:
+	if not game_started:
+		return
+
+	if dialogue_system:
 		dialogue_system.tick_ambient_whispers(delta, player.current_region, player.ui_blocking_input)
 
 	var yaw_deg := fposmod(-rad_to_deg(player.rotation.y), 360.0)
@@ -504,12 +611,13 @@ func _process(delta: float) -> void:
 	var time_str := world.get_time_string() if world else "12:00"
 	var shrine_hint := ""
 	if world and progression.pathway == "Unawakened Mortal":
-		shrine_hint = "  |  " + world.get_nearest_shrine_hint(player.global_position)
-	var mode_tag := "  |  [CREATIVE%s]" % (" · FLYING" if player.is_flying else "") if player.creative_mode else ""
-	var build_tag := ("  |  [BUILD: %s]" % PlayerController.BUILD_TOOLS[player.build_tool_index].to_upper()) if player.build_mode_active else ""
-	compass_label.text = "[ %s %03d° ]  |  %s  |  %s  |  FPS: %d%s%s%s" % [
-		cardinal, int(yaw_deg), player.current_region, time_str, Engine.get_frames_per_second(), mode_tag, build_tag, shrine_hint
-	]
+		shrine_hint = "  ·  " + world.get_nearest_shrine_hint(player.global_position)
+	var mode_tag := "  ·  [CREATIVE%s]" % (" · FLY" if player.is_flying else "") if player.creative_mode else ""
+	var build_tag := ("  ·  [BUILD: %s]" % PlayerController.BUILD_TOOLS[player.build_tool_index].to_upper()) if player.build_mode_active else ""
+	if compass_label:
+		compass_label.text = "%s %03d°  ·  %s  ·  %s%s%s%s" % [
+			cardinal, int(yaw_deg), player.current_region, time_str, mode_tag, build_tag, shrine_hint
+		]
 
 	if world != null and minimap_tex_rect != null and minimap_image != null:
 		var cur_c := world.world_to_chunk(player.global_position)
@@ -519,37 +627,74 @@ func _process(delta: float) -> void:
 			_minimap_dirty = false
 			_refresh_minimap_texture()
 
-	var seq_text := "Unawakened" if progression.sequence_rank >= 10 else "Seq %d" % progression.sequence_rank
-	var lock_tag := (" | LOCKED: %s" % player.locked_target.tier) if is_instance_valid(player.locked_target) else ""
-	var combo_tag := (" | COMBO %d/3" % player.combo_step) if player.combo_step > 0 else ""
-	var aura_line := "Aura: Unlearned (Find Tutors)"
-	if player.aura_haki:
-		var ap: Array[String] = []
-		if player.aura_haki.armament_unlocked:
-			ap.append("Arm Stg %d [%s]" % [player.aura_haki.armament_stage, "ON" if player.aura_haki.armament_active else "OFF"])
-		if player.aura_haki.observation_unlocked:
-			ap.append("Obs %d/%d [%s]" % [player.aura_haki.observation_dodges, player.aura_haki.get_max_observation_dodges(), "ON" if player.aura_haki.observation_active else "OFF"])
-		if not ap.is_empty():
-			aura_line = "Aura: " + " · ".join(ap)
-	var q_line := story_system.get_active_quest_hud_line() if story_system else ""
-	var tail_line := "%s  |  %s" % [aura_line, q_line] if not q_line.is_empty() else aura_line
-	status_label.text = "%s (%s | %s)%s%s\nPathway: %s (%s) | Job: %s | Lvl %d | Gold: %dg | Gems: %d\nHP: %.0f/%.0f | Stamina: %.0f/%.0f | Spirit: %.0f/%.0f\nHunger: %.0f%% | Hydration: %.0f%% | Unspent Pts: %d | [L/MMB] Lock\n%s" % [
-		progression.character_name, progression.culture, progression.race_name, lock_tag, combo_tag,
-		progression.pathway, seq_text, progression.line_of_work, progression.level, progression.gold_pounds, progression.race_gems,
-		progression.hp, progression.max_hp, progression.stamina, progression.max_stamina, progression.spirituality, progression.max_spirituality,
-		combat.hunger, combat.hydration, progression.unspent_stat_points, tail_line
-	]
+	var hc: bool = settings_system != null and settings_system.high_contrast_hud
 
-	# Blox Fruits 4-slot Hotbar
+	# Top-Left Vitals, Sequence Crest, Aura Pill & Weather/Crisis Telemetry
+	if sequence_crest_label != null and sequence_crest_panel != null:
+		if progression.sequence_rank >= 10:
+			sequence_crest_label.text = "MORTAL · Unawakened"
+			sequence_crest_label.add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT)
+		else:
+			sequence_crest_label.text = "SEQ %d · %s" % [progression.sequence_rank, progression.pathway]
+			sequence_crest_label.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT)
+
+	if aura_pill_label != null:
+		var aura_text: String = "Aura: Unlearned"
+		if player.aura_haki:
+			var ap: Array[String] = []
+			if player.aura_haki.armament_unlocked:
+				ap.append("Arm %d [%s]" % [player.aura_haki.armament_stage, "ON" if player.aura_haki.armament_active else "OFF"])
+			if player.aura_haki.observation_unlocked:
+				ap.append("Obs %d/%d" % [player.aura_haki.observation_dodges, player.aura_haki.get_max_observation_dodges()])
+			if not ap.is_empty():
+				aura_text = " · ".join(ap)
+		aura_pill_label.text = aura_text
+
+	if hp_bar != null and hp_val_label != null:
+		hp_bar.max_value = maxf(1.0, progression.max_hp)
+		hp_bar.value = clampf(progression.hp, 0.0, progression.max_hp)
+		hp_val_label.text = "%.0f / %.0f" % [progression.hp, progression.max_hp]
+	if stamina_bar != null and stamina_val_label != null:
+		stamina_bar.max_value = maxf(1.0, progression.max_stamina)
+		stamina_bar.value = clampf(progression.stamina, 0.0, progression.max_stamina)
+		stamina_val_label.text = "%.0f / %.0f" % [progression.stamina, progression.max_stamina]
+	if spirit_bar != null and spirit_val_label != null:
+		spirit_bar.max_value = maxf(1.0, progression.max_spirituality)
+		spirit_bar.value = clampf(progression.spirituality, 0.0, progression.max_spirituality)
+		spirit_val_label.text = "%.0f / %.0f" % [progression.spirituality, progression.max_spirituality]
+
+	_sync_weather_pill(delta, hc)
+
+	# Bottom-Left Decluttered Player Identity, Economy & Active Quest Objective
+	var lock_tag := (" · LOCKED: %s" % player.locked_target.tier) if is_instance_valid(player.locked_target) else ""
+	var combo_tag := (" · COMBO %d/3" % player.combo_step) if player.combo_step > 0 else ""
+	var q_line := story_system.get_active_quest_hud_line() if story_system else ""
+	if q_line.is_empty():
+		q_line = "Seek Unknown Pathway Shrines [E] across the realm"
+	if status_label != null:
+		status_label.text = "%s (%s · %s) · Lvl %d%s%s\n%s · %dg · %d Gems · %d Stat Pts\nHunger %.0f%% · Hydration %.0f%%\n%s" % [
+			progression.character_name, progression.culture, progression.race_name, progression.level, lock_tag, combo_tag,
+			progression.line_of_work, progression.gold_pounds, progression.race_gems, progression.unspent_stat_points,
+			combat.hunger, combat.hydration, q_line
+		]
+
+	# Bottom-Center 4-Slot Hotbar Pills
 	var slot_strs: Array[String] = []
 	for s in range(1, 5):
 		var sname := combat.get_slot_display_name(s, progression)
-		if s == combat.active_slot:
-			slot_strs.append(">> [%d] %s <<" % [s, sname])
-		else:
-			slot_strs.append("[%d] %s" % [s, sname])
-	hotbar_label.text = "   |   ".join(slot_strs)
+		var is_active_slot: bool = (s == combat.active_slot)
+		slot_strs.append((">> [%d] %s <<" if is_active_slot else "[%d] %s") % [s, sname])
+		var idx: int = s - 1
+		if idx < _hotbar_slot_labels.size():
+			_hotbar_slot_labels[idx].text = ("● [%d] %s" if is_active_slot else "[%d] %s") % [s, sname]
+			_hotbar_slot_labels[idx].add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT if is_active_slot else UITheme.COLOR_PARCHMENT)
+		if idx < _hotbar_slot_panels.size() and _last_active_hotbar_slot != combat.active_slot:
+			UITheme.style_pill(_hotbar_slot_panels[idx], UITheme.COLOR_BRASS_BRIGHT if is_active_slot else UITheme.COLOR_BRASS, UITheme.COLOR_ELEVATED if is_active_slot else UITheme.COLOR_OBSIDIAN, hc, is_active_slot, 6)
+	_last_active_hotbar_slot = combat.active_slot
+	if hotbar_label:
+		hotbar_label.text = "   |   ".join(slot_strs)
 
+	# Target Lock-On Boss HP / Shield / Torpor / Phase-II card
 	var target := player.locked_target
 	if is_instance_valid(target):
 		target_panel.visible = game_started and not player.ui_blocking_input
@@ -570,26 +715,51 @@ func _process(delta: float) -> void:
 	else:
 		target_panel.visible = false
 
-	# Blox Fruits Skill Bar (Z / X / C / V / F)
+	# Bottom-Center [Z][X][C][V][F] Skill Bar Pills
 	var z_cd := "READY" if float(combat.skill_cooldowns["Z"]) <= 0.0 else "%.1fs" % combat.skill_cooldowns["Z"]
 	var x_cd := "READY" if float(combat.skill_cooldowns["X"]) <= 0.0 else "%.1fs" % combat.skill_cooldowns["X"]
 	var c_cd := "READY" if float(combat.skill_cooldowns["C"]) <= 0.0 else "%.1fs" % combat.skill_cooldowns["C"]
 	var v_cd := ("READY" if racial.cooldown_remaining <= 0.0 else "%.1fs" % racial.cooldown_remaining) if racial else "--"
 	var f_cd := "READY" if combat.parry_cooldown_timer <= 0.0 else "%.1fs" % combat.parry_cooldown_timer
-	skillbar_label.text = "[Z] Skill 1: %s   |   [X] Skill 2: %s   |   [C] Skill 3: %s   |   [V] Bloodline: %s   |   [F] Parry: %s" % [
-		z_cd, x_cd, c_cd, v_cd, f_cd
+	var skill_entries: Array[Array] = [
+		["Z", "Skill 1", z_cd, z_cd == "READY", UITheme.COLOR_VIOLET],
+		["X", "Skill 2", x_cd, x_cd == "READY", UITheme.COLOR_VIOLET],
+		["C", "Skill 3", c_cd, c_cd == "READY", UITheme.COLOR_VIOLET],
+		["V", "Bloodline", v_cd, v_cd == "READY", UITheme.COLOR_EMERALD],
+		["F", "Parry", f_cd, f_cd == "READY", UITheme.COLOR_BRASS]
 	]
+	for entry: Array in skill_entries:
+		var k_id: String = String(entry[0])
+		var k_label: String = String(entry[1])
+		var k_cd_txt: String = String(entry[2])
+		var is_ready: bool = bool(entry[3])
+		var accent_col: Color = entry[4] as Color
+		if _skillbar_pills.has(k_id):
+			var pill_info: Dictionary = _skillbar_pills[k_id] as Dictionary
+			var p_lbl: Label = pill_info["label"] as Label
+			var p_pan: PanelContainer = pill_info["panel"] as PanelContainer
+			p_lbl.text = "[%s] %s: %s" % [k_id, k_label, k_cd_txt]
+			p_lbl.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT if is_ready else UITheme.COLOR_TEXT_DISABLED)
+			var prev_ready: Variant = _last_skill_ready_states.get(k_id, null)
+			if prev_ready == null or bool(prev_ready) != is_ready:
+				UITheme.style_pill(p_pan, accent_col if is_ready else UITheme.COLOR_TEXT_DISABLED, UITheme.COLOR_SLATE if is_ready else UITheme.COLOR_OBSIDIAN, hc, is_ready, 6)
+				_last_skill_ready_states[k_id] = is_ready
+	if skillbar_label:
+		skillbar_label.text = "[Z] Skill 1: %s   |   [X] Skill 2: %s   |   [C] Skill 3: %s   |   [V] Bloodline: %s   |   [F] Parry: %s" % [
+			z_cd, x_cd, c_cd, v_cd, f_cd
+		]
 
-	# Proximity [E] Interact prompt
-	if game_started and not player.ui_blocking_input:
-		var near := player.get_nearby_interactable()
-		if not near.is_empty():
-			interact_prompt_label.visible = true
-			interact_prompt_label.text = "Press [E] to %s" % near["label"]
+	# Proximity [E] Interact Prompt
+	if interact_prompt_panel != null and interact_prompt_label != null:
+		if game_started and not player.ui_blocking_input:
+			var near := player.get_nearby_interactable()
+			if not near.is_empty():
+				interact_prompt_panel.visible = true
+				interact_prompt_label.text = "Press [E] to %s" % near["label"]
+			else:
+				interact_prompt_panel.visible = false
 		else:
-			interact_prompt_label.visible = false
-	else:
-		interact_prompt_label.visible = false
+			interact_prompt_panel.visible = false
 
 	if mobile_overlay and crossplay:
 		mobile_overlay.visible = crossplay.is_mobile_device and game_started and not player.ui_blocking_input
@@ -615,56 +785,228 @@ func _process(delta: float) -> void:
 				fps, ms, ram_mb, act_c, cap_c, warm_c, net_str
 			]
 
+func _sync_weather_pill(delta: float, hc: bool) -> void:
+	if weather_pill_panel == null or weather_title_label == null or weather_detail_label == null:
+		return
+	var red_motion: bool = settings_system != null and settings_system.reduced_motion
+	if weather_system != null:
+		var summary: Dictionary = weather_system.get_status_summary()
+		var w_label: String = String(summary.get("label", "Clear Skies"))
+		var w_speed: float = float(summary.get("wind_speed", 0.0))
+		var is_crisis: bool = bool(summary.get("is_crisis", false))
+		var raw_effects: Variant = summary.get("effects", [])
+		var eff_list: Array[String] = []
+		if raw_effects is Array:
+			for e_raw in (raw_effects as Array):
+				eff_list.append(String(e_raw))
+		var badge_col: Color = summary.get("badge_color", UITheme.COLOR_PARCHMENT) as Color
+		weather_title_label.text = "%s · Wind %.1f m/s" % [w_label, w_speed]
+		weather_title_label.add_theme_color_override("font_color", badge_col)
+		if eff_list.is_empty():
+			weather_detail_label.text = "%s · Calm Atmosphere" % String(summary.get("biome", "Realm"))
+		else:
+			weather_detail_label.text = " · ".join(eff_list)
+		if is_crisis:
+			_weather_pulse_accum += delta * 3.8
+			var pulse: float = 0.5 if red_motion else (0.5 + 0.5 * sin(_weather_pulse_accum))
+			var border_col: Color = UITheme.COLOR_CRIMSON_BRIGHT.lerp(UITheme.COLOR_VIOLET, pulse)
+			var bg_col: Color = Color("#241118").lerp(Color("#1F152B"), pulse)
+			UITheme.style_pill(weather_pill_panel, border_col, bg_col, true, true, 8)
+			_last_weather_crisis_state = true
+		elif _last_weather_crisis_state:
+			UITheme.style_pill(weather_pill_panel, UITheme.COLOR_BRASS, UITheme.COLOR_OBSIDIAN, hc, false, 8)
+			_last_weather_crisis_state = false
+	else:
+		weather_title_label.text = "Clear Skies · Wind 1.5 m/s"
+		weather_title_label.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT)
+		weather_detail_label.text = "Calm Atmosphere"
+
+func _sync_gameplay_hud_visibility() -> void:
+	var show_hud: bool = game_started
+	var show_mm: bool = show_hud and (settings_system == null or settings_system.show_minimap)
+	var show_xhair: bool = show_hud and (settings_system == null or settings_system.show_crosshair)
+	var show_perf: bool = show_hud and (settings_system != null and settings_system.show_performance_stats)
+	var show_legend: bool = show_hud and (settings_system == null or settings_system.show_controls_legend)
+
+	if _tl_cluster != null:
+		_tl_cluster.visible = show_hud
+	if vitals_panel != null:
+		vitals_panel.visible = show_hud
+	if esc_menu_btn != null:
+		esc_menu_btn.visible = show_hud
+	if perf_stats_panel != null:
+		perf_stats_panel.visible = show_perf
+	if top_panel != null:
+		top_panel.visible = show_hud
+	if hb_panel != null:
+		hb_panel.visible = show_hud
+	if bl_panel != null:
+		bl_panel.visible = show_hud
+	if br_panel != null:
+		br_panel.visible = show_hud
+	if minimap_panel != null:
+		minimap_panel.visible = show_mm
+	if crosshair_label != null:
+		crosshair_label.visible = show_xhair
+	if controls_legend_label != null:
+		controls_legend_label.visible = show_legend
+	if not show_hud:
+		if target_panel != null:
+			target_panel.visible = false
+		if interact_prompt_panel != null:
+			interact_prompt_panel.visible = false
+		if subtitle_panel != null:
+			subtitle_panel.visible = false
+		if loop_hud != null:
+			loop_hud.visible = false
+
 func _build_hud() -> void:
-	# Top-Left Compact [Esc] Pause / Settings Button
+	# === TOP-LEFT CLUSTER: Vitals, Sequence Rank Crest, Aura & Live Weather/Crisis Pill + [Esc] & Perf ===
+	_tl_cluster = VBoxContainer.new()
+	_tl_cluster.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_tl_cluster.offset_left = 12
+	_tl_cluster.offset_top = 10
+	_tl_cluster.offset_right = 376
+	_tl_cluster.offset_bottom = 242
+	_tl_cluster.add_theme_constant_override("separation", 6)
+	_tl_cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_tl_cluster)
+
+	vitals_panel = PanelContainer.new()
+	vitals_panel.custom_minimum_size = Vector2(360.0, 0.0)
+	var vit_v := VBoxContainer.new()
+	vit_v.add_theme_constant_override("separation", 5)
+
+	# Row 1: Sequence 9 -> 0 Crest + Aura Pill
+	var crest_row := HBoxContainer.new()
+	crest_row.add_theme_constant_override("separation", 6)
+
+	sequence_crest_panel = PanelContainer.new()
+	sequence_crest_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sequence_crest_label = Label.new()
+	sequence_crest_label.text = "MORTAL · Unawakened"
+	sequence_crest_label.add_theme_font_size_override("font_size", 12)
+	sequence_crest_panel.add_child(sequence_crest_label)
+	crest_row.add_child(sequence_crest_panel)
+
+	aura_pill_panel = PanelContainer.new()
+	aura_pill_label = Label.new()
+	aura_pill_label.text = "Aura: Unlearned"
+	aura_pill_label.add_theme_font_size_override("font_size", 12)
+	aura_pill_panel.add_child(aura_pill_label)
+	crest_row.add_child(aura_pill_panel)
+	vit_v.add_child(crest_row)
+
+	# Row 2-4: HP / Stamina / Spirit ProgressBars + explicit numeric text labels
+	var bars_grid := GridContainer.new()
+	bars_grid.columns = 3
+	bars_grid.add_theme_constant_override("h_separation", 8)
+	bars_grid.add_theme_constant_override("v_separation", 4)
+
+	var make_vital_row := func(lbl_txt: String) -> Array:
+		var k_lbl := Label.new()
+		k_lbl.text = lbl_txt
+		k_lbl.custom_minimum_size = Vector2(36.0, 16.0)
+		k_lbl.add_theme_font_size_override("font_size", 12)
+		k_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+		bars_grid.add_child(k_lbl)
+
+		var bar := ProgressBar.new()
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.custom_minimum_size = Vector2(160.0, 16.0)
+		bar.show_percentage = false
+		bars_grid.add_child(bar)
+
+		var v_lbl := Label.new()
+		v_lbl.text = "100 / 100"
+		v_lbl.custom_minimum_size = Vector2(78.0, 16.0)
+		v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		v_lbl.add_theme_font_size_override("font_size", 12)
+		bars_grid.add_child(v_lbl)
+		return [bar, v_lbl]
+
+	var hp_pair: Array = make_vital_row.call("HP")
+	hp_bar = hp_pair[0] as ProgressBar
+	hp_val_label = hp_pair[1] as Label
+
+	var sta_pair: Array = make_vital_row.call("STA")
+	stamina_bar = sta_pair[0] as ProgressBar
+	stamina_val_label = sta_pair[1] as Label
+
+	var spi_pair: Array = make_vital_row.call("SPI")
+	spirit_bar = spi_pair[0] as ProgressBar
+	spirit_val_label = spi_pair[1] as Label
+	vit_v.add_child(bars_grid)
+
+	# Row 5: Live Weather / Occult Crisis Pill
+	weather_pill_panel = PanelContainer.new()
+	var w_v := VBoxContainer.new()
+	w_v.add_theme_constant_override("separation", 1)
+	weather_title_label = Label.new()
+	weather_title_label.text = "Clear Skies · Wind 1.5 m/s"
+	weather_title_label.add_theme_font_size_override("font_size", 12)
+	w_v.add_child(weather_title_label)
+	weather_detail_label = Label.new()
+	weather_detail_label.text = "Calm Atmosphere"
+	weather_detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	weather_detail_label.add_theme_font_size_override("font_size", 11)
+	weather_detail_label.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+	w_v.add_child(weather_detail_label)
+	weather_pill_panel.add_child(w_v)
+	vit_v.add_child(weather_pill_panel)
+
+	vitals_panel.add_child(vit_v)
+	_tl_cluster.add_child(vitals_panel)
+
+	# Row beneath Vitals: [Esc] Menu Button (>= 44px) + Optional Perf Stats Pill
+	var tl_action_row := HBoxContainer.new()
+	tl_action_row.add_theme_constant_override("separation", 8)
+	tl_action_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
 	esc_menu_btn = Button.new()
-	esc_menu_btn.text = "[Esc] Menu / Settings"
-	esc_menu_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	esc_menu_btn.offset_left = 12
-	esc_menu_btn.offset_right = 166
-	esc_menu_btn.offset_top = 10
-	esc_menu_btn.offset_bottom = 44
+	esc_menu_btn.text = "[Esc] Menu"
+	esc_menu_btn.custom_minimum_size = Vector2(138.0, float(UITheme.MIN_TARGET_PX))
 	esc_menu_btn.visible = false
 	esc_menu_btn.pressed.connect(func():
 		open_settings_page("general")
 	)
-	add_child(esc_menu_btn)
+	tl_action_row.add_child(esc_menu_btn)
 
-	# Top-Left Roblox-style Performance Stats Overlay (toggled in Escape Settings)
 	perf_stats_panel = PanelContainer.new()
-	perf_stats_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	perf_stats_panel.offset_left = 12
-	perf_stats_panel.offset_right = 560
-	perf_stats_panel.offset_top = 50
-	perf_stats_panel.offset_bottom = 86
 	perf_stats_panel.visible = false
 	perf_stats_label = Label.new()
 	perf_stats_label.text = "PERF: -- FPS"
+	perf_stats_label.add_theme_font_size_override("font_size", 12)
 	perf_stats_panel.add_child(perf_stats_label)
-	add_child(perf_stats_panel)
+	tl_action_row.add_child(perf_stats_panel)
+	_tl_cluster.add_child(tl_action_row)
 
-	# Top Compass Bar
-	var top_panel := PanelContainer.new()
-	top_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_panel.offset_left = 180
-	top_panel.offset_right = -180
+	# === TOP-CENTER COMPASS / REGION / TIME PILL + LOCK-ON TARGET CARD ===
+	top_panel = PanelContainer.new()
+	top_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	top_panel.offset_left = -250
+	top_panel.offset_right = 250
 	top_panel.offset_top = 10
-	top_panel.offset_bottom = 44
+	top_panel.offset_bottom = 48
 	compass_label = Label.new()
 	compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	compass_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	compass_label.add_theme_font_size_override("font_size", 13)
 	top_panel.add_child(compass_label)
 	add_child(top_panel)
 
 	target_panel = PanelContainer.new()
 	target_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	target_panel.offset_left = -260
-	target_panel.offset_right = 260
-	target_panel.offset_top = 54
-	target_panel.offset_bottom = 124
+	target_panel.offset_left = -250
+	target_panel.offset_right = 250
+	target_panel.offset_top = 56
+	target_panel.offset_bottom = 132
 	target_panel.visible = false
 	var target_v := VBoxContainer.new()
+	target_v.add_theme_constant_override("separation", 4)
 	target_name_label = Label.new()
 	target_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	target_name_label.add_theme_font_size_override("font_size", 14)
 	target_v.add_child(target_name_label)
 	target_health_bar = ProgressBar.new()
 	target_health_bar.custom_minimum_size = Vector2(0, 18)
@@ -672,36 +1014,39 @@ func _build_hud() -> void:
 	target_v.add_child(target_health_bar)
 	target_status_label = Label.new()
 	target_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	target_status_label.add_theme_font_size_override("font_size", 12)
 	target_v.add_child(target_status_label)
 	target_panel.add_child(target_v)
 	add_child(target_panel)
 
-	# Top-Right Compact Live JourneyMap Minimap (Fog-of-War)
+	# === TOP-RIGHT FRAMED FOG-OF-WAR MINIMAP ===
 	minimap_panel = PanelContainer.new()
 	minimap_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	minimap_panel.offset_left = -164
+	minimap_panel.offset_left = -172
 	minimap_panel.offset_right = -12
-	minimap_panel.offset_top = 52
-	minimap_panel.offset_bottom = 220
+	minimap_panel.offset_top = 10
+	minimap_panel.offset_bottom = 186
 	var mm_v := VBoxContainer.new()
+	mm_v.add_theme_constant_override("separation", 4)
 	minimap_image = Image.create(45, 45, false, Image.FORMAT_RGB8)
 	minimap_image.fill(Color(0.08, 0.10, 0.14))
 	minimap_texture = ImageTexture.create_from_image(minimap_image)
 	minimap_tex_rect = TextureRect.new()
 	minimap_tex_rect.texture = minimap_texture
-	minimap_tex_rect.custom_minimum_size = Vector2(136, 136)
+	minimap_tex_rect.custom_minimum_size = Vector2(138, 138)
 	minimap_tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	minimap_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	minimap_tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	mm_v.add_child(minimap_tex_rect)
 	minimap_footer_label = Label.new()
 	minimap_footer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	minimap_footer_label.add_theme_font_size_override("font_size", 11)
 	minimap_footer_label.text = "[0, 0]"
 	mm_v.add_child(minimap_footer_label)
 	minimap_panel.add_child(mm_v)
 	add_child(minimap_panel)
 
-	# Center Crosshair
+	# === CENTER CROSSHAIR ===
 	crosshair_label = Label.new()
 	crosshair_label.text = "+"
 	crosshair_label.set_anchors_preset(Control.PRESET_CENTER)
@@ -709,140 +1054,253 @@ func _build_hud() -> void:
 	crosshair_label.offset_top = -12
 	add_child(crosshair_label)
 
-	# Proximity [E] Interact Prompt
+	# === PROXIMITY [E] INTERACT PROMPT (above Bottom-Center Hotbar) ===
+	interact_prompt_panel = PanelContainer.new()
+	interact_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	interact_prompt_panel.offset_left = -210
+	interact_prompt_panel.offset_right = 210
+	interact_prompt_panel.offset_bottom = -108
+	interact_prompt_panel.offset_top = -146
+	interact_prompt_panel.visible = false
 	interact_prompt_label = Label.new()
-	interact_prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	interact_prompt_label.offset_left = -220
-	interact_prompt_label.offset_right = 220
-	interact_prompt_label.offset_bottom = -112
-	interact_prompt_label.offset_top = -142
 	interact_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	interact_prompt_label.visible = false
-	add_child(interact_prompt_label)
+	interact_prompt_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	interact_prompt_label.add_theme_font_size_override("font_size", 14)
+	interact_prompt_panel.add_child(interact_prompt_label)
+	add_child(interact_prompt_panel)
 
-	# Bottom-Center Blox Fruits Skill Bar + 4-Slot Hotbar
-	var hb_panel := PanelContainer.new()
+	# === BOTTOM-CENTER 4-SLOT HOTBAR + [Z][X][C][V][F] SKILL PILLS ===
+	hb_panel = PanelContainer.new()
 	hb_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hb_panel.offset_left = -420
-	hb_panel.offset_right = 420
+	hb_panel.offset_left = -410
+	hb_panel.offset_right = 410
 	hb_panel.offset_bottom = -12
-	hb_panel.offset_top = -92
+	hb_panel.offset_top = -96
 	var hb_v := VBoxContainer.new()
+	hb_v.add_theme_constant_override("separation", 6)
+
+	var skill_row := HBoxContainer.new()
+	skill_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	skill_row.add_theme_constant_override("separation", 6)
+	_skillbar_pills.clear()
+	for k_id: String in ["Z", "X", "C", "V", "F"]:
+		var sp_pan := PanelContainer.new()
+		var sp_lbl := Label.new()
+		sp_lbl.text = "[%s] READY" % k_id
+		sp_lbl.add_theme_font_size_override("font_size", 12)
+		sp_pan.add_child(sp_lbl)
+		skill_row.add_child(sp_pan)
+		_skillbar_pills[k_id] = {"panel": sp_pan, "label": sp_lbl}
+	hb_v.add_child(skill_row)
+
 	skillbar_label = Label.new()
-	skillbar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	skillbar_label.visible = false
 	hb_v.add_child(skillbar_label)
-	hb_v.add_child(HSeparator.new())
+
+	var hotbar_row := HBoxContainer.new()
+	hotbar_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	hotbar_row.add_theme_constant_override("separation", 6)
+	_hotbar_slot_panels.clear()
+	_hotbar_slot_labels.clear()
+	for slot_idx: int in range(1, 5):
+		var slot_pan := PanelContainer.new()
+		slot_pan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var slot_lbl := Label.new()
+		slot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		slot_lbl.text = "[%d]" % slot_idx
+		slot_lbl.add_theme_font_size_override("font_size", 13)
+		slot_pan.add_child(slot_lbl)
+		hotbar_row.add_child(slot_pan)
+		_hotbar_slot_panels.append(slot_pan)
+		_hotbar_slot_labels.append(slot_lbl)
+	hb_v.add_child(hotbar_row)
+
 	hotbar_label = Label.new()
-	hotbar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hotbar_label.visible = false
 	hb_v.add_child(hotbar_label)
+
 	hb_panel.add_child(hb_v)
 	add_child(hb_panel)
 
-	# Bottom-Left Player Status
-	var bl := PanelContainer.new()
-	bl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	bl.offset_left = 12
-	bl.offset_bottom = -108
-	bl.offset_top = -252
-	bl.offset_right = 520
+	# === BOTTOM-LEFT COMPACT IDENTITY / ECONOMY / QUEST CARD ===
+	bl_panel = PanelContainer.new()
+	bl_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	bl_panel.offset_left = 12
+	bl_panel.offset_right = 372
+	bl_panel.offset_bottom = -108
+	bl_panel.offset_top = -224
 	status_label = Label.new()
-	bl.add_child(status_label)
-	add_child(bl)
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status_label.add_theme_font_size_override("font_size", 12)
+	bl_panel.add_child(status_label)
+	add_child(bl_panel)
 
-	# Bottom-Right Event Log + Keybinds
-	var br := PanelContainer.new()
-	br.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	br.offset_right = -12
-	br.offset_bottom = -108
-	br.offset_left = -450
-	br.offset_top = -265
-	var vbox := VBoxContainer.new()
+	# === BOTTOM-RIGHT EVENT LOG & COMPACT CONTROLS LEGEND ===
+	br_panel = PanelContainer.new()
+	br_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	br_panel.offset_right = -12
+	br_panel.offset_left = -380
+	br_panel.offset_bottom = -108
+	br_panel.offset_top = -270
+	var br_v := VBoxContainer.new()
+	br_v.add_theme_constant_override("separation", 4)
 	controls_legend_label = Label.new()
-	controls_legend_label.text = "1-4/Wheel: Hotbar | LMB: Use/Place | RMB: Aim/Glide | Q: Dodge | Alt: Shift-Lock\nZ/X/C: Skills | V: Bloodline | F: Parry | E: Interact/Mine | B: Build ([/])\nJ: Journal | M: Map | N: Skills | H/K: Aura | Esc/O: Settings | /: Cmds"
-	controls_legend_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	vbox.add_child(controls_legend_label)
-	vbox.add_child(HSeparator.new())
+	controls_legend_label.text = "[1-4] Hotbar · [LMB/RMB] Strike/Aim · [Q] Dodge · [F] Parry\n[Z/X/C/V] Skills · [E] Interact · [N] Tree · [M] Map · [J] Journal · [Esc] Menu"
+	controls_legend_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	controls_legend_label.add_theme_font_size_override("font_size", 11)
+	controls_legend_label.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+	br_v.add_child(controls_legend_label)
+	br_v.add_child(HSeparator.new())
 	log_label = Label.new()
-	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	vbox.add_child(log_label)
-	br.add_child(vbox)
-	add_child(br)
+	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	log_label.add_theme_font_size_override("font_size", 12)
+	br_v.add_child(log_label)
+	br_panel.add_child(br_v)
+	add_child(br_panel)
 
 func _build_subtitle_bar() -> void:
-	# Bottom-center typewriter subtitle bar above the hotbar for voiced NPCs & cutscenes
+	# Bottom-center typewriter subtitle bar cleanly stacked above interact prompt & hotbar
 	subtitle_panel = PanelContainer.new()
 	subtitle_panel.visible = false
 	subtitle_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	subtitle_panel.offset_left = -460
-	subtitle_panel.offset_right = 460
-	subtitle_panel.offset_bottom = -146
-	subtitle_panel.offset_top = -238
+	subtitle_panel.offset_left = -250
+	subtitle_panel.offset_right = 250
+	subtitle_panel.offset_bottom = -154
+	subtitle_panel.offset_top = -236
 	subtitle_label = Label.new()
-	subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle_panel.add_child(subtitle_label)
 	add_child(subtitle_panel)
 
+func _enforce_min_hit_targets(node: Node) -> void:
+	if node == skill_constellation:
+		return
+	if node is Button:
+		var b: Button = node as Button
+		b.custom_minimum_size.y = maxf(b.custom_minimum_size.y, float(UITheme.MIN_TARGET_PX))
+	elif node is OptionButton:
+		var ob: OptionButton = node as OptionButton
+		ob.custom_minimum_size.y = maxf(ob.custom_minimum_size.y, float(UITheme.MIN_TARGET_PX))
+	elif node is LineEdit:
+		var le: LineEdit = node as LineEdit
+		le.custom_minimum_size.y = maxf(le.custom_minimum_size.y, float(UITheme.MIN_TARGET_PX))
+	for ch in node.get_children():
+		_enforce_min_hit_targets(ch)
+
 func _apply_high_contrast_theme() -> void:
-	# WCAG 2.1 AA high-contrast dark slate theme with visible gold focus rings & disabled readability
-	ui_theme = Theme.new()
-	ui_theme.default_font_size = 14
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.07, 0.10, 0.92)
-	sb.border_color = Color(0.76, 0.62, 0.28, 0.68)
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(10)
-	ui_theme.set_stylebox("panel", "PanelContainer", sb)
+	var scale_v: float = settings_system.ui_scale if settings_system != null else 1.0
+	var hc: bool = settings_system != null and settings_system.high_contrast_hud
+	_last_applied_ui_scale = scale_v
+	_last_applied_hc = hc
 
-	var btn_norm := StyleBoxFlat.new()
-	btn_norm.bg_color = Color(0.14, 0.16, 0.22, 0.96)
-	btn_norm.border_color = Color(0.55, 0.46, 0.24, 0.80)
-	btn_norm.set_border_width_all(1)
-	btn_norm.set_corner_radius_all(4)
-	btn_norm.set_content_margin_all(6)
-
-	var btn_hover: StyleBoxFlat = btn_norm.duplicate() as StyleBoxFlat
-	btn_hover.bg_color = Color(0.22, 0.26, 0.34, 0.98)
-	btn_hover.border_color = Color(0.90, 0.75, 0.35, 0.95)
-
-	var btn_pressed: StyleBoxFlat = btn_norm.duplicate() as StyleBoxFlat
-	btn_pressed.bg_color = Color(0.30, 0.24, 0.12, 0.98)
-	btn_pressed.border_color = Color(1.0, 0.84, 0.35, 1.0)
-
-	var btn_dis: StyleBoxFlat = btn_norm.duplicate() as StyleBoxFlat
-	btn_dis.bg_color = Color(0.09, 0.10, 0.13, 0.72)
-	btn_dis.border_color = Color(0.32, 0.34, 0.38, 0.55)
-
-	var btn_focus: StyleBoxFlat = btn_norm.duplicate() as StyleBoxFlat
-	btn_focus.bg_color = Color(0.20, 0.24, 0.32, 0.98)
-	btn_focus.border_color = Color(0.98, 0.82, 0.30, 0.98)
-	btn_focus.set_border_width_all(2)
-
-	ui_theme.set_stylebox("normal", "Button", btn_norm)
-	ui_theme.set_stylebox("hover", "Button", btn_hover)
-	ui_theme.set_stylebox("pressed", "Button", btn_pressed)
-	ui_theme.set_stylebox("disabled", "Button", btn_dis)
-	ui_theme.set_stylebox("focus", "Button", btn_focus)
-	ui_theme.set_color("font_disabled_color", "Button", Color(0.62, 0.64, 0.68))
-
+	ui_theme = UITheme.build_theme(scale_v, hc)
 	for child in get_children():
 		if child is Control:
 			(child as Control).theme = ui_theme
 
+	# HUD Corner Panels & Modals
+	for p in [top_panel, hb_panel, bl_panel, br_panel, vitals_panel, minimap_panel, perf_stats_panel, subtitle_panel]:
+		UITheme.style_panel(p, false, UITheme.COLOR_BRASS, hc, 10, 8)
+	for modal_p in [start_panel, stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel, target_panel, interact_prompt_panel]:
+		UITheme.style_panel(modal_p, true, UITheme.COLOR_BRASS, hc, 14, 12)
+
+	# Pills & Crest Badges
+	if sequence_crest_panel != null:
+		UITheme.style_pill(sequence_crest_panel, UITheme.COLOR_VIOLET, UITheme.COLOR_OBSIDIAN, hc, true, 8)
+	if aura_pill_panel != null:
+		UITheme.style_pill(aura_pill_panel, UITheme.COLOR_EMERALD, UITheme.COLOR_OBSIDIAN, hc, false, 8)
+	if weather_pill_panel != null and not _last_weather_crisis_state:
+		UITheme.style_pill(weather_pill_panel, UITheme.COLOR_BRASS, UITheme.COLOR_OBSIDIAN, hc, false, 8)
+	if _mp_status_panel != null:
+		UITheme.style_pill(_mp_status_panel, UITheme.COLOR_CYAN, UITheme.COLOR_OBSIDIAN, hc, false, 8)
+
+	# ProgressBars (HP Crimson, Stamina Emerald, Spirit Violet, Target Boss Crimson)
+	UITheme.style_progress_bar(hp_bar, UITheme.COLOR_CRIMSON_BRIGHT, UITheme.COLOR_OBSIDIAN, UITheme.COLOR_BRASS, hc)
+	UITheme.style_progress_bar(stamina_bar, UITheme.COLOR_EMERALD, UITheme.COLOR_OBSIDIAN, UITheme.COLOR_BRASS, hc)
+	UITheme.style_progress_bar(spirit_bar, UITheme.COLOR_VIOLET, UITheme.COLOR_OBSIDIAN, UITheme.COLOR_BRASS, hc)
+	UITheme.style_progress_bar(target_health_bar, UITheme.COLOR_CRIMSON_BRIGHT, UITheme.COLOR_OBSIDIAN, UITheme.COLOR_BRASS, hc)
+
+	# Key Buttons & Interactive Targets (>= 44px Fitts's Law + 2px #EAE0CC Focus Ring)
+	_enforce_min_hit_targets(self)
+	if esc_menu_btn != null:
+		UITheme.style_button(esc_menu_btn, "secondary", hc, 138.0)
+	if _title_new_btn != null:
+		UITheme.style_button(_title_new_btn, "primary", hc)
+	if _title_continue_btn != null:
+		UITheme.style_button(_title_continue_btn, "emerald", hc)
+	if _title_mp_btn != null:
+		UITheme.style_button(_title_mp_btn, "secondary", hc)
+	if _title_settings_btn != null:
+		UITheme.style_button(_title_settings_btn, "secondary", hc)
+	if _title_quit_btn != null:
+		UITheme.style_button(_title_quit_btn, "danger", hc)
+	if _creator_enter_btn != null:
+		UITheme.style_button(_creator_enter_btn, "primary", hc)
+	if _creator_back_btn != null:
+		UITheme.style_button(_creator_back_btn, "secondary", hc, 140.0)
+	if _mp_host_btn != null:
+		UITheme.style_button(_mp_host_btn, "primary", hc)
+	if _mp_join_btn != null:
+		UITheme.style_button(_mp_join_btn, "arcane", hc)
+	if _mp_copy_btn != null:
+		UITheme.style_button(_mp_copy_btn, "secondary", hc, 108.0)
+	if _mp_disconnect_btn != null:
+		UITheme.style_button(_mp_disconnect_btn, "danger", hc)
+	if _mp_enter_world_btn != null:
+		UITheme.style_button(_mp_enter_world_btn, "emerald", hc)
+	if _mp_back_btn != null:
+		UITheme.style_button(_mp_back_btn, "secondary", hc, 140.0)
+	if _resume_menu_btn != null:
+		UITheme.style_button(_resume_menu_btn, "primary", hc)
+	if _save_world_btn != null:
+		UITheme.style_button(_save_world_btn, "emerald", hc)
+	if _reset_char_btn != null:
+		UITheme.style_button(_reset_char_btn, "secondary", hc)
+	if _return_title_btn != null:
+		UITheme.style_button(_return_title_btn, "secondary", hc)
+	if _quit_game_btn != null:
+		UITheme.style_button(_quit_game_btn, "danger", hc)
+
+	if _male_toggle_btn != null and _female_toggle_btn != null:
+		_sync_body_type_pills()
+	if not _creator_tab_buttons.is_empty():
+		_sync_creator_tab_pills()
+
+	# Force hotbar/skillbar pill restyle on next update
+	_last_active_hotbar_slot = -1
+	_last_skill_ready_states.clear()
+
+	# Propagate theme tokens to CoreLoopHUD, Item3DViewportCard & SkillTreeConstellation
+	if loop_hud != null and loop_hud.has_method("apply_theme_tokens"):
+		loop_hud.apply_theme_tokens(hc)
+	for card in [start_asset_card, forge_asset_card, merchant_weapon_card, merchant_hook_card, merchant_armor_card, cauldron_asset_card, stats_asset_card]:
+		if card != null:
+			card.set_high_contrast(hc)
+	if skill_constellation != null:
+		skill_constellation.call("_apply_theme_tokens")
+		skill_constellation.refresh()
+
 func _build_starter_menu() -> void:
-	# Docked on the left so the right half shows the live 3D rotatable character preview
+	# Left-docked Minecraft-style 3-view Main Menu so the right side keeps the live 3D rotating hero visible
 	start_panel = PanelContainer.new()
 	start_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	start_panel.offset_left = 18
-	start_panel.offset_right = 560
-	start_panel.offset_top = 52
-	start_panel.offset_bottom = -18
+	start_panel.offset_right = 568
+	start_panel.offset_top = 20
+	start_panel.offset_bottom = -20
 
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var root_margin := VBoxContainer.new()
+	root_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_margin.add_theme_constant_override("separation", 8)
+
+	# === VIEW A: TITLE HUB (<= 5 primary buttons, >= 48px height) ===
+	_start_view_title = VBoxContainer.new()
+	_start_view_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_start_view_title.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_start_view_title.add_theme_constant_override("separation", 10)
 
 	var logo_rect := TextureRect.new()
 	var logo_tex := load("res://assets/legends_of_taros_logo.jpg") as Texture2D
@@ -850,34 +1308,179 @@ func _build_starter_menu() -> void:
 		logo_rect.texture = logo_tex
 		logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		logo_rect.custom_minimum_size = Vector2(0, 128)
-		v.add_child(logo_rect)
+		logo_rect.custom_minimum_size = Vector2(0, 108)
+		_start_view_title.add_child(logo_rect)
 
-		start_asset_card = _create_asset_card(v, "att_01", Vector2(192.0, 192.0))
+	var title_h := Label.new()
+	title_h.text = "LEGENDS OF THE TAROS: THE DAY HAS COME"
+	title_h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_h.add_theme_font_size_override("font_size", 18)
+	title_h.add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT)
+	_start_view_title.add_child(title_h)
 
-	var title := Label.new()
-	title.text = "LEGENDS OF THE TAROS: THE DAY HAS COME — CHARACTER CREATOR"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(title)
-	v.add_child(HSeparator.new())
+	var title_sub := Label.new()
+	title_sub.text = "Fifth Epoch Action RPG · 30 Arcane Paths · 45-Node Constellation"
+	title_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_sub.add_theme_font_size_override("font_size", 12)
+	title_sub.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+	_start_view_title.add_child(title_sub)
+	_start_view_title.add_child(HSeparator.new())
 
-	# Live 3D Rotation Slider
-	var rot_lbl := Label.new()
-	rot_lbl.text = "Rotate 3D Character Preview:"
-	v.add_child(rot_lbl)
-	start_rotate_slider = HSlider.new()
-	start_rotate_slider.min_value = -180.0
-	start_rotate_slider.max_value = 180.0
-	start_rotate_slider.value = 0.0
-	start_rotate_slider.value_changed.connect(func(val: float):
-		if player: player.set_preview_rotation(val)
+	# 1. Continue Journey
+	var cont_box := VBoxContainer.new()
+	cont_box.add_theme_constant_override("separation", 3)
+	_title_continue_btn = Button.new()
+	_title_continue_btn.text = "Continue Journey"
+	_title_continue_btn.custom_minimum_size = Vector2(0.0, 48.0)
+	_title_continue_btn.pressed.connect(_continue_saved_game)
+	cont_box.add_child(_title_continue_btn)
+	_title_continue_sub_lbl = Label.new()
+	_title_continue_sub_lbl.text = "No saved journey on disk yet"
+	_title_continue_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_continue_sub_lbl.add_theme_font_size_override("font_size", 12)
+	_title_continue_sub_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_DISABLED)
+	cont_box.add_child(_title_continue_sub_lbl)
+	_start_view_title.add_child(cont_box)
+
+	# 2. New Journey (Character Creator)
+	_title_new_btn = Button.new()
+	_title_new_btn.text = "New Journey (Character Creator)"
+	_title_new_btn.custom_minimum_size = Vector2(0.0, 50.0)
+	_title_new_btn.pressed.connect(func():
+		_show_start_view("creator")
+		_apply_live_preview()
 	)
-	v.add_child(start_rotate_slider)
+	_start_view_title.add_child(_title_new_btn)
 
-	# 1. Tribal / Cultural Identity
+	# 3. Multiplayer (Co-op Room)
+	_title_mp_btn = Button.new()
+	_title_mp_btn.text = "Multiplayer (Co-op Room)"
+	_title_mp_btn.custom_minimum_size = Vector2(0.0, 48.0)
+	_title_mp_btn.pressed.connect(func():
+		_show_start_view("multiplayer")
+	)
+	_start_view_title.add_child(_title_mp_btn)
+
+	# 4. Settings & Controls (Direct from Title Hub)
+	_title_settings_btn = Button.new()
+	_title_settings_btn.text = "Settings & Controls"
+	_title_settings_btn.custom_minimum_size = Vector2(0.0, 48.0)
+	_title_settings_btn.pressed.connect(func():
+		open_settings_page("general")
+	)
+	_start_view_title.add_child(_title_settings_btn)
+
+	# 5. Quit Game (2-click inline confirmation)
+	_title_quit_btn = Button.new()
+	_title_quit_btn.text = "Quit Game"
+	_title_quit_btn.custom_minimum_size = Vector2(0.0, 48.0)
+	_title_quit_btn.pressed.connect(func():
+		if not _title_quit_armed:
+			_title_quit_armed = true
+			_title_quit_btn.text = "Confirm Quit?"
+			return
+		if world != null and world.region_store != null:
+			world.region_store.flush_all_dirty()
+		if settings_system != null:
+			settings_system.save_settings()
+		get_tree().quit()
+	)
+	_start_view_title.add_child(_title_quit_btn)
+
+	var title_spacer := Control.new()
+	title_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_start_view_title.add_child(title_spacer)
+
+	var title_footer_note := Label.new()
+	title_footer_note.text = "PS5 / Xbox / Keyboard & Mouse Ready · Press [Esc] anytime for Pause & Settings"
+	title_footer_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_footer_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_footer_note.add_theme_font_size_override("font_size", 12)
+	title_footer_note.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+	_start_view_title.add_child(title_footer_note)
+	root_margin.add_child(_start_view_title)
+
+	# === VIEW B: MALE / FEMALE CHARACTER CREATOR (3 Miller's Law Tabs) ===
+	_start_view_creator = VBoxContainer.new()
+	_start_view_creator.visible = false
+	_start_view_creator.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_start_view_creator.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_start_view_creator.add_theme_constant_override("separation", 8)
+
+	var cr_hdr := Label.new()
+	cr_hdr.text = "NEW JOURNEY — CHARACTER CREATOR"
+	cr_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cr_hdr.add_theme_font_size_override("font_size", 17)
+	cr_hdr.add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT)
+	_start_view_creator.add_child(cr_hdr)
+
+	# Prominent [ Male ] / [ Female ] Segmented Toggle (>= 44px tall, active dot indicator + fill)
+	var body_row := HBoxContainer.new()
+	body_row.add_theme_constant_override("separation", 8)
+
+	_male_toggle_btn = Button.new()
+	_male_toggle_btn.text = "● MALE"
+	_male_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_male_toggle_btn.custom_minimum_size = Vector2(0.0, 44.0)
+	_male_toggle_btn.pressed.connect(func():
+		_select_creator_body_type("male")
+	)
+	body_row.add_child(_male_toggle_btn)
+
+	_female_toggle_btn = Button.new()
+	_female_toggle_btn.text = "○ FEMALE"
+	_female_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_female_toggle_btn.custom_minimum_size = Vector2(0.0, 44.0)
+	_female_toggle_btn.pressed.connect(func():
+		_select_creator_body_type("female")
+	)
+	body_row.add_child(_female_toggle_btn)
+	_start_view_creator.add_child(body_row)
+
+	# 3 Miller's Law Tabs
+	var tab_bar := HBoxContainer.new()
+	tab_bar.add_theme_constant_override("separation", 6)
+	_creator_tab_buttons.clear()
+	_creator_tab_containers.clear()
+	var c_tabs := [
+		["identity", "1. Identity & Bloodline"],
+		["face", "2. Face, Skin & Hair"],
+		["build", "3. Build & Attire"]
+	]
+	for pair: Array in c_tabs:
+		var tid: String = String(pair[0])
+		var tlabel: String = String(pair[1])
+		var tb := Button.new()
+		tb.text = tlabel
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size = Vector2(0.0, 44.0)
+		var cap_tid: String = tid
+		tb.pressed.connect(func():
+			_select_creator_tab(cap_tid)
+		)
+		tab_bar.add_child(tb)
+		_creator_tab_buttons[tid] = tb
+	_start_view_creator.add_child(tab_bar)
+	_start_view_creator.add_child(HSeparator.new())
+
+	# Scroll Host for Active Tab
+	var creator_scroll := ScrollContainer.new()
+	creator_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	creator_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	creator_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var tabs_stack := VBoxContainer.new()
+	tabs_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	creator_scroll.add_child(tabs_stack)
+	_start_view_creator.add_child(creator_scroll)
+
+	# Tab 1: Identity & Bloodline
+	var tab_identity := VBoxContainer.new()
+	tab_identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_identity.add_theme_constant_override("separation", 8)
+
 	var clbl := Label.new()
-	clbl.text = "1. Tribal / Cultural Identity & Name:"
-	v.add_child(clbl)
+	clbl.text = "Culture & Origin Attire:"
+	tab_identity.add_child(clbl)
 	start_culture_opt = OptionButton.new()
 	for c in GameCatalog.CULTURAL_NAME_POOLS.keys():
 		start_culture_opt.add_item(String(c))
@@ -885,102 +1488,38 @@ func _build_starter_menu() -> void:
 		_refresh_starter_culture()
 		_apply_live_preview()
 	)
-	v.add_child(start_culture_opt)
+	tab_identity.add_child(start_culture_opt)
 
 	start_attire_label = Label.new()
-	v.add_child(start_attire_label)
+	start_attire_label.add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT)
+	tab_identity.add_child(start_attire_label)
 
 	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 6)
 	start_name_edit = LineEdit.new()
 	start_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_name_edit.placeholder_text = "Character Name"
 	name_row.add_child(start_name_edit)
 	var rand_name_btn := Button.new()
 	rand_name_btn.text = "Random Name"
-	rand_name_btn.pressed.connect(_refresh_starter_culture)
+	rand_name_btn.pressed.connect(func():
+		_refresh_starter_culture()
+		_apply_live_preview()
+	)
 	name_row.add_child(rand_name_btn)
-	v.add_child(name_row)
+	tab_identity.add_child(name_row)
 
-	# 2. Hogwarts Legacy-Style Dynamic Face, Facial Features/Piercings, Eyes & Skin Tone
-	var flbl := Label.new()
-	flbl.text = "2. Face (14) · Piercings/Features (10) · Eyes (14) · Skin (14):"
-	v.add_child(flbl)
-	var face_row := HBoxContainer.new()
-	start_face_opt = OptionButton.new()
-	for f in GameCatalog.HOGWARTS_FACE_PRESETS.keys():
-		start_face_opt.add_item(String(f))
-	start_face_opt.item_selected.connect(func(_i): _apply_live_preview())
-	face_row.add_child(start_face_opt)
-
-	start_feature_opt = OptionButton.new()
-	for ff in GameCatalog.FACIAL_FEATURES_AND_PIERCINGS:
-		start_feature_opt.add_item(ff)
-	start_feature_opt.item_selected.connect(func(_i): _apply_live_preview())
-	face_row.add_child(start_feature_opt)
-
-	start_eye_opt = OptionButton.new()
-	for e in GameCatalog.EYE_COLORS.keys():
-		start_eye_opt.add_item(String(e))
-	start_eye_opt.item_selected.connect(func(_i): _apply_live_preview())
-	face_row.add_child(start_eye_opt)
-	v.add_child(face_row)
-
-	var skin_hair_row := HBoxContainer.new()
-	start_skin_opt = OptionButton.new()
-	for s in GameCatalog.ARK_ANIME_SKIN_TONES.keys():
-		start_skin_opt.add_item(String(s))
-	start_skin_opt.item_selected.connect(func(_i): _apply_live_preview())
-	skin_hair_row.add_child(start_skin_opt)
-
-	start_hair_style_opt = OptionButton.new()
-	for hs in GameCatalog.HAIR_STYLES:
-		start_hair_style_opt.add_item(hs)
-	start_hair_style_opt.item_selected.connect(func(_i): _apply_live_preview())
-	skin_hair_row.add_child(start_hair_style_opt)
-
-	start_hair_opt = OptionButton.new()
-	for h in GameCatalog.ARK_ANIME_HAIR_COLORS.keys():
-		start_hair_opt.add_item(String(h))
-	start_hair_opt.item_selected.connect(func(_i): _apply_live_preview())
-	skin_hair_row.add_child(start_hair_opt)
-	v.add_child(skin_hair_row)
-
-	# 3. Dynamic Starter Equipment & ARK/Anime Build (Live!)
-	var elbl := Label.new()
-	elbl.text = "3. Build (8) · Starter Outfit Color (10) · Headgear (8):"
-	v.add_child(elbl)
-	var equip_row := HBoxContainer.new()
-	start_build_opt = OptionButton.new()
-	for b in GameCatalog.ARK_ANIME_BUILD_PRESETS.keys():
-		start_build_opt.add_item(String(b))
-	start_build_opt.item_selected.connect(func(_i): _apply_live_preview())
-	equip_row.add_child(start_build_opt)
-
-	start_palette_opt = OptionButton.new()
-	for p in GameCatalog.OUTFIT_PALETTES.keys():
-		start_palette_opt.add_item(String(p))
-	start_palette_opt.item_selected.connect(func(_i): _apply_live_preview())
-	equip_row.add_child(start_palette_opt)
-
-	start_headgear_opt = OptionButton.new()
-	for g in GameCatalog.STARTER_HEADGEAR:
-		start_headgear_opt.add_item(g)
-	start_headgear_opt.item_selected.connect(func(_i): _apply_live_preview())
-	equip_row.add_child(start_headgear_opt)
-	v.add_child(equip_row)
-
-	# 4. Line of Work
 	var jlbl := Label.new()
-	jlbl.text = "4. Line of Work:"
-	v.add_child(jlbl)
+	jlbl.text = "Line of Work:"
+	tab_identity.add_child(jlbl)
 	start_job_opt = OptionButton.new()
 	for j in GameCatalog.LINES_OF_WORK:
 		start_job_opt.add_item(j)
-	v.add_child(start_job_opt)
+	tab_identity.add_child(start_job_opt)
 
-	# 5. Choose Bloodline Race (Shows ONLY Bloodline Lineage — NO abilities or stats revealed!)
 	var rlbl := Label.new()
-	rlbl.text = "5. Choose Bloodline Race (Rerolling later costs rare Race Gems):"
-	v.add_child(rlbl)
+	rlbl.text = "Bloodline Race (Rerolling later costs rare Race Gems):"
+	tab_identity.add_child(rlbl)
 	start_race_opt = OptionButton.new()
 	for r in GameCatalog.RACE_WEIGHTS:
 		start_race_opt.add_item(String(r["name"]))
@@ -990,16 +1529,18 @@ func _build_starter_menu() -> void:
 			player.dragonborn_variant_idx = randi() % GameCatalog.DRAGONBORN_SUBTLE_VARIANTS.size()
 		_apply_live_preview()
 	)
-	v.add_child(start_race_opt)
+	tab_identity.add_child(start_race_opt)
 
 	start_race_lineage_label = Label.new()
-	start_race_lineage_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	v.add_child(start_race_lineage_label)
+	start_race_lineage_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	start_race_lineage_label.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+	tab_identity.add_child(start_race_lineage_label)
 
 	var slbl := Label.new()
-	slbl.text = "6. World Seed (Leave default or roll a fresh procedural world):"
-	v.add_child(slbl)
+	slbl.text = "World Seed:"
+	tab_identity.add_child(slbl)
 	var seed_row := HBoxContainer.new()
+	seed_row.add_theme_constant_override("separation", 6)
 	start_seed_edit = LineEdit.new()
 	start_seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start_seed_edit.text = str(WorldManager.DEFAULT_WORLD_SEED)
@@ -1011,41 +1552,421 @@ func _build_starter_menu() -> void:
 			start_seed_edit.text = str(randi_range(100000, 999999999))
 	)
 	seed_row.add_child(rnd_seed_btn)
-	v.add_child(seed_row)
+	tab_identity.add_child(seed_row)
+	tabs_stack.add_child(tab_identity)
+	_creator_tab_containers["identity"] = tab_identity
 
-	v.add_child(HSeparator.new())
-	var note := Label.new()
-	note.text = "PS5 / Xbox / Any Controller works automatically! Spawn with NO Pathway — explore the map for Unknown Pathway Shrines [E / Square / X]."
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD
-	v.add_child(note)
+	# Tab 2: Face, Skin & Hair
+	var tab_face := VBoxContainer.new()
+	tab_face.visible = false
+	tab_face.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_face.add_theme_constant_override("separation", 8)
 
-	var enter_btn := Button.new()
-	enter_btn.text = "ENTER WORLD"
-	enter_btn.custom_minimum_size = Vector2(0, 44)
-	enter_btn.pressed.connect(_confirm_starter_menu)
-	v.add_child(enter_btn)
+	var flbl := Label.new()
+	flbl.text = "Face Preset (14) & Facial Features / Piercings (10):"
+	tab_face.add_child(flbl)
+	start_face_opt = OptionButton.new()
+	for f in GameCatalog.HOGWARTS_FACE_PRESETS.keys():
+		start_face_opt.add_item(String(f))
+	start_face_opt.item_selected.connect(func(_i): _apply_live_preview())
+	tab_face.add_child(start_face_opt)
 
-	var continue_btn := Button.new()
-	continue_btn.text = "CONTINUE (Load Most Recent Save)"
-	continue_btn.custom_minimum_size = Vector2(0, 38)
-	continue_btn.pressed.connect(_continue_saved_game)
-	v.add_child(continue_btn)
+	start_feature_opt = OptionButton.new()
+	for ff in GameCatalog.FACIAL_FEATURES_AND_PIERCINGS:
+		start_feature_opt.add_item(ff)
+	start_feature_opt.item_selected.connect(func(_i): _apply_live_preview())
+	tab_face.add_child(start_feature_opt)
 
-	var title_settings_btn := Button.new()
-	title_settings_btn.text = "SETTINGS & ACCESSIBILITY [Esc]"
-	title_settings_btn.custom_minimum_size = Vector2(0, 34)
-	title_settings_btn.pressed.connect(func():
-		open_settings_page("general")
+	var eye_skin_lbl := Label.new()
+	eye_skin_lbl.text = "Eye Color (14) & Melanin Skin Tone (14):"
+	tab_face.add_child(eye_skin_lbl)
+	start_eye_opt = OptionButton.new()
+	for e in GameCatalog.EYE_COLORS.keys():
+		start_eye_opt.add_item(String(e))
+	start_eye_opt.item_selected.connect(func(_i): _apply_live_preview())
+	tab_face.add_child(start_eye_opt)
+
+	start_skin_opt = OptionButton.new()
+	for s in GameCatalog.ARK_ANIME_SKIN_TONES.keys():
+		start_skin_opt.add_item(String(s))
+	start_skin_opt.item_selected.connect(func(_i): _apply_live_preview())
+	tab_face.add_child(start_skin_opt)
+
+	var hair_lbl := Label.new()
+	hair_lbl.text = "Hairstyle & Hair Color:"
+	tab_face.add_child(hair_lbl)
+	start_hair_style_opt = OptionButton.new()
+	for hs in GameCatalog.HAIR_STYLES:
+		start_hair_style_opt.add_item(hs)
+	start_hair_style_opt.item_selected.connect(func(_i): _apply_live_preview())
+	tab_face.add_child(start_hair_style_opt)
+
+	start_hair_opt = OptionButton.new()
+	for h in GameCatalog.ARK_ANIME_HAIR_COLORS.keys():
+		start_hair_opt.add_item(String(h))
+	start_hair_opt.item_selected.connect(func(_i): _apply_live_preview())
+	tab_face.add_child(start_hair_opt)
+	tabs_stack.add_child(tab_face)
+	_creator_tab_containers["face"] = tab_face
+
+	# Tab 3: Build & Attire
+	var tab_build := VBoxContainer.new()
+	tab_build.visible = false
+	tab_build.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_build.add_theme_constant_override("separation", 8)
+
+	var elbl := Label.new()
+	elbl.text = "Body Build (8), Outfit Palette (10) & Headgear (8):"
+	tab_build.add_child(elbl)
+	start_build_opt = OptionButton.new()
+	for b in GameCatalog.ARK_ANIME_BUILD_PRESETS.keys():
+		start_build_opt.add_item(String(b))
+	start_build_opt.item_selected.connect(func(_i): _apply_live_preview())
+	tab_build.add_child(start_build_opt)
+
+	start_palette_opt = OptionButton.new()
+	for p in GameCatalog.OUTFIT_PALETTES.keys():
+		start_palette_opt.add_item(String(p))
+	start_palette_opt.item_selected.connect(func(_i): _apply_live_preview())
+	tab_build.add_child(start_palette_opt)
+
+	start_headgear_opt = OptionButton.new()
+	for g in GameCatalog.STARTER_HEADGEAR:
+		start_headgear_opt.add_item(g)
+	start_headgear_opt.item_selected.connect(func(_i): _apply_live_preview())
+	tab_build.add_child(start_headgear_opt)
+
+	var card_lbl := Label.new()
+	card_lbl.text = "3D Starter Attire Preview & Hero Turntable:"
+	tab_build.add_child(card_lbl)
+	start_asset_card = _create_asset_card(tab_build, "att_01", Vector2(192.0, 192.0))
+
+	var rot_lbl := Label.new()
+	rot_lbl.text = "3D Hero Preview Rotation (-180° to +180°):"
+	tab_build.add_child(rot_lbl)
+	start_rotate_slider = HSlider.new()
+	start_rotate_slider.min_value = -180.0
+	start_rotate_slider.max_value = 180.0
+	start_rotate_slider.value = 0.0
+	start_rotate_slider.value_changed.connect(func(val: float):
+		if player: player.set_preview_rotation(val)
 	)
-	v.add_child(title_settings_btn)
+	tab_build.add_child(start_rotate_slider)
+	tabs_stack.add_child(tab_build)
+	_creator_tab_containers["build"] = tab_build
 
-	scroll.add_child(v)
-	start_panel.add_child(scroll)
+	# Pinned Creator Footer: Back to Title + Primary Brass ENTER WORLD CTA
+	_start_view_creator.add_child(HSeparator.new())
+	var note := Label.new()
+	note.text = "Spawn as Unawakened Mortal — discover Unknown Pathway Shrines [E] in the world!"
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_font_size_override("font_size", 12)
+	note.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+	_start_view_creator.add_child(note)
+
+	var cr_foot := HBoxContainer.new()
+	cr_foot.add_theme_constant_override("separation", 8)
+	_creator_back_btn = Button.new()
+	_creator_back_btn.text = "Back to Title"
+	_creator_back_btn.custom_minimum_size = Vector2(140.0, 48.0)
+	_creator_back_btn.pressed.connect(func():
+		_show_start_view("title")
+	)
+	cr_foot.add_child(_creator_back_btn)
+
+	_creator_enter_btn = Button.new()
+	_creator_enter_btn.text = "ENTER WORLD"
+	_creator_enter_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_creator_enter_btn.custom_minimum_size = Vector2(0.0, 48.0)
+	_creator_enter_btn.pressed.connect(_confirm_starter_menu)
+	cr_foot.add_child(_creator_enter_btn)
+	_start_view_creator.add_child(cr_foot)
+	root_margin.add_child(_start_view_creator)
+
+	# === VIEW C: MULTIPLAYER HUB (ZERO DEAD LINKS — ONLY WIRED DIRECT ROOM CODE) ===
+	_start_view_multiplayer = VBoxContainer.new()
+	_start_view_multiplayer.visible = false
+	_start_view_multiplayer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_start_view_multiplayer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_start_view_multiplayer.add_theme_constant_override("separation", 8)
+
+	var mp_hdr := Label.new()
+	mp_hdr.text = "MULTIPLAYER — DIRECT CO-OP ROOMS"
+	mp_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mp_hdr.add_theme_font_size_override("font_size", 17)
+	mp_hdr.add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT)
+	_start_view_multiplayer.add_child(mp_hdr)
+
+	_mp_status_panel = PanelContainer.new()
+	_mp_status_label = Label.new()
+	_mp_status_label.text = "Session: OFFLINE_SOLO"
+	_mp_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mp_status_panel.add_child(_mp_status_label)
+	_start_view_multiplayer.add_child(_mp_status_panel)
+
+	var mp_scroll := ScrollContainer.new()
+	mp_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mp_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mp_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var mp_v := VBoxContainer.new()
+	mp_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mp_v.add_theme_constant_override("separation", 8)
+
+	# Host Co-op Room (Wired to OnlineCrossplayAndMobileSystem.host_online_crossplay_session)
+	var host_hdr := Label.new()
+	host_hdr.text = "HOST CO-OP ROOM (WebSocket Port 9050):"
+	host_hdr.add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT)
+	mp_v.add_child(host_hdr)
+
+	var host_row := HBoxContainer.new()
+	host_row.add_theme_constant_override("separation", 8)
+	_mp_host_btn = Button.new()
+	_mp_host_btn.text = "Host Co-op Room"
+	_mp_host_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mp_host_btn.custom_minimum_size = Vector2(0.0, 44.0)
+	_mp_host_btn.pressed.connect(func():
+		if crossplay:
+			var code := crossplay.host_online_crossplay_session(9050, true)
+			var hidden := settings_system != null and settings_system.streamer_privacy_mode
+			if room_code_label:
+				room_code_label.text = "Hosting Room: %s" % ("[HIDDEN · STREAMER MODE]" if hidden else code)
+			_refresh_mp_hub_state()
+	)
+	host_row.add_child(_mp_host_btn)
+
+	_mp_copy_btn = Button.new()
+	_mp_copy_btn.text = "Copy Code"
+	_mp_copy_btn.custom_minimum_size = Vector2(108.0, 44.0)
+	_mp_copy_btn.disabled = true
+	_mp_copy_btn.pressed.connect(func():
+		if crossplay != null and not crossplay.active_room_code.is_empty():
+			DisplayServer.clipboard_set(crossplay.active_room_code)
+			push_log("Room code copied to clipboard.")
+	)
+	host_row.add_child(_mp_copy_btn)
+	mp_v.add_child(host_row)
+
+	mp_v.add_child(HSeparator.new())
+
+	# Join via Room Code (Wired to OnlineCrossplayAndMobileSystem.join_online_crossplay_session)
+	var join_hdr := Label.new()
+	join_hdr.text = "JOIN VIA ROOM CODE:"
+	join_hdr.add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT)
+	mp_v.add_child(join_hdr)
+
+	_mp_host_edit = LineEdit.new()
+	_mp_host_edit.placeholder_text = "Host / IP (e.g. 127.0.0.1 or wss://host:9050)"
+	_mp_host_edit.text = "127.0.0.1"
+	mp_v.add_child(_mp_host_edit)
+
+	_mp_code_edit = LineEdit.new()
+	_mp_code_edit.placeholder_text = "Room Code (required, e.g. TAROS-...)"
+	mp_v.add_child(_mp_code_edit)
+
+	var join_act_row := HBoxContainer.new()
+	join_act_row.add_theme_constant_override("separation", 8)
+	_mp_join_btn = Button.new()
+	_mp_join_btn.text = "Join Room"
+	_mp_join_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mp_join_btn.custom_minimum_size = Vector2(0.0, 44.0)
+	_mp_join_btn.pressed.connect(func():
+		if crossplay:
+			var disp_name := start_name_edit.text.strip_edges() if start_name_edit != null and not start_name_edit.text.strip_edges().is_empty() else (progression.character_name if progression else "Traveler")
+			var ok := crossplay.join_online_crossplay_session(
+				_mp_host_edit.text.strip_edges(),
+				_mp_code_edit.text.strip_edges(),
+				disp_name,
+				9050,
+				true
+			)
+			push_log("Join Room [%s]: %s" % [_mp_host_edit.text.strip_edges(), "Connected" if ok else "Failed (check Host/Code)"])
+			_refresh_mp_hub_state()
+	)
+	join_act_row.add_child(_mp_join_btn)
+
+	_mp_disconnect_btn = Button.new()
+	_mp_disconnect_btn.text = "Disconnect"
+	_mp_disconnect_btn.custom_minimum_size = Vector2(124.0, 44.0)
+	_mp_disconnect_btn.disabled = true
+	_mp_disconnect_btn.pressed.connect(func():
+		if crossplay:
+			crossplay.disconnect_session()
+			_refresh_mp_hub_state()
+			push_log("Disconnected from online co-op session.")
+	)
+	join_act_row.add_child(_mp_disconnect_btn)
+	mp_v.add_child(join_act_row)
+
+	mp_v.add_child(HSeparator.new())
+
+	# Unimplemented Cloud/Matchmaking Modes: Honest, Disabled, FOCUS_NONE, Zero pressed signals
+	var unimpl_hdr := Label.new()
+	unimpl_hdr.text = "UNAVAILABLE ONLINE MODES (LOCAL BUILD):"
+	unimpl_hdr.add_theme_font_size_override("font_size", 12)
+	unimpl_hdr.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+	mp_v.add_child(unimpl_hdr)
+
+	_mp_unimplemented_badges.clear()
+	for mode_title: String in ["Public Matchmaking", "Cloud Realms", "Dedicated Server Browser"]:
+		var row_card := PanelContainer.new()
+		UITheme.style_panel(row_card, false, UITheme.COLOR_TEXT_DISABLED, false, 8, 6)
+		var r_box := HBoxContainer.new()
+		r_box.add_theme_constant_override("separation", 8)
+
+		var dead_btn := Button.new()
+		dead_btn.text = mode_title
+		dead_btn.disabled = true
+		dead_btn.focus_mode = Control.FOCUS_NONE
+		dead_btn.custom_minimum_size = Vector2(180.0, 44.0)
+		# Intentionally ZERO pressed signal connections for unimplemented modes
+		r_box.add_child(dead_btn)
+
+		var badge_lbl := Label.new()
+		badge_lbl.text = "Not in Local Build — Use Direct Room Code"
+		badge_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		badge_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge_lbl.add_theme_font_size_override("font_size", 12)
+		badge_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_DISABLED)
+		r_box.add_child(badge_lbl)
+		_mp_unimplemented_badges.append(badge_lbl)
+
+		row_card.add_child(r_box)
+		mp_v.add_child(row_card)
+
+	mp_scroll.add_child(mp_v)
+	_start_view_multiplayer.add_child(mp_scroll)
+
+	_start_view_multiplayer.add_child(HSeparator.new())
+	var mp_foot := HBoxContainer.new()
+	mp_foot.add_theme_constant_override("separation", 8)
+	_mp_back_btn = Button.new()
+	_mp_back_btn.text = "Back to Title"
+	_mp_back_btn.custom_minimum_size = Vector2(140.0, 48.0)
+	_mp_back_btn.pressed.connect(func():
+		_show_start_view("title")
+	)
+	mp_foot.add_child(_mp_back_btn)
+
+	_mp_enter_world_btn = Button.new()
+	_mp_enter_world_btn.text = "Enter World (Co-op Ready)"
+	_mp_enter_world_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mp_enter_world_btn.custom_minimum_size = Vector2(0.0, 48.0)
+	_mp_enter_world_btn.pressed.connect(_confirm_starter_menu)
+	mp_foot.add_child(_mp_enter_world_btn)
+	_start_view_multiplayer.add_child(mp_foot)
+	root_margin.add_child(_start_view_multiplayer)
+
+	start_panel.add_child(root_margin)
 	add_child(start_panel)
 
 	_refresh_starter_culture()
 	_refresh_starter_race_lineage()
+	_select_creator_tab("identity")
+	_sync_body_type_pills()
 	_apply_live_preview()
+	_show_start_view("title")
+	refresh_title_menu_state()
+
+func _show_start_view(view_id: String) -> void:
+	_start_active_view = view_id if view_id in ["title", "creator", "multiplayer"] else "title"
+	_title_quit_armed = false
+	if _title_quit_btn != null:
+		_title_quit_btn.text = "Quit Game"
+	if _start_view_title != null:
+		_start_view_title.visible = (_start_active_view == "title")
+	if _start_view_creator != null:
+		_start_view_creator.visible = (_start_active_view == "creator")
+	if _start_view_multiplayer != null:
+		_start_view_multiplayer.visible = (_start_active_view == "multiplayer")
+	if _start_active_view == "title":
+		refresh_title_menu_state()
+		if _title_continue_btn != null and not _title_continue_btn.disabled:
+			_title_continue_btn.grab_focus()
+		elif _title_new_btn != null:
+			_title_new_btn.grab_focus()
+	elif _start_active_view == "creator":
+		_sync_body_type_pills()
+		_sync_creator_tab_pills()
+		if _male_toggle_btn != null:
+			_male_toggle_btn.grab_focus()
+	elif _start_active_view == "multiplayer":
+		_refresh_mp_hub_state()
+		if _mp_host_btn != null:
+			_mp_host_btn.grab_focus()
+
+func refresh_title_menu_state() -> void:
+	var latest_slot: String = ""
+	if save_manager != null:
+		latest_slot = save_manager.get_latest_slot()
+	var has_save: bool = not latest_slot.is_empty()
+	if _title_continue_btn != null:
+		_title_continue_btn.disabled = not has_save
+	if _title_continue_sub_lbl != null:
+		if has_save:
+			_title_continue_sub_lbl.text = "Resume latest save (%s slot)" % latest_slot.capitalize()
+			_title_continue_sub_lbl.add_theme_color_override("font_color", UITheme.COLOR_EMERALD)
+		else:
+			_title_continue_sub_lbl.text = "No saved journey on disk yet"
+			_title_continue_sub_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_DISABLED)
+	_refresh_mp_hub_state()
+
+func _refresh_mp_hub_state() -> void:
+	var mode: String = crossplay.network_mode if crossplay != null else "OFFLINE_SOLO"
+	var code: String = crossplay.active_room_code if crossplay != null else ""
+	var hide_code: bool = settings_system != null and settings_system.streamer_privacy_mode
+	var connected: bool = (mode != "OFFLINE_SOLO")
+	if _mp_status_label != null:
+		if not connected:
+			_mp_status_label.text = "Session: OFFLINE_SOLO — Host a Co-op Room or enter a Host IP + Room Code below."
+		else:
+			var disp_code: String = "[HIDDEN · STREAMER MODE]" if hide_code else code
+			var peers_cnt: int = crossplay.connected_peers.size() if crossplay != null else 0
+			_mp_status_label.text = "Session: %s · Room Code: %s · %d Peer(s)" % [mode, disp_code, peers_cnt]
+	if _mp_copy_btn != null:
+		_mp_copy_btn.disabled = code.is_empty()
+	if _mp_disconnect_btn != null:
+		_mp_disconnect_btn.disabled = not connected
+
+func _select_creator_body_type(new_type: String) -> void:
+	if player != null:
+		player.set_body_type(new_type)
+	_sync_body_type_pills()
+	_apply_live_preview()
+
+func _sync_body_type_pills() -> void:
+	var hc: bool = settings_system != null and settings_system.high_contrast_hud
+	var cur_body: String = player.body_type if player != null else "male"
+	var is_male: bool = (cur_body != "female")
+	if _male_toggle_btn != null:
+		_male_toggle_btn.text = "● MALE" if is_male else "○ MALE"
+		UITheme.style_pill(_male_toggle_btn, UITheme.COLOR_BRASS_BRIGHT if is_male else UITheme.COLOR_BRASS, UITheme.COLOR_SLATE, hc, is_male, 6)
+	if _female_toggle_btn != null:
+		_female_toggle_btn.text = "● FEMALE" if not is_male else "○ FEMALE"
+		UITheme.style_pill(_female_toggle_btn, UITheme.COLOR_VIOLET if not is_male else UITheme.COLOR_BRASS, UITheme.COLOR_SLATE, hc, not is_male, 6)
+
+func _select_creator_tab(tab_id: String) -> void:
+	_creator_active_tab = tab_id if _creator_tab_containers.has(tab_id) else "identity"
+	for k in _creator_tab_containers.keys():
+		var cont: Control = _creator_tab_containers[k] as Control
+		if cont != null:
+			cont.visible = (String(k) == _creator_active_tab)
+	_sync_creator_tab_pills()
+
+func _sync_creator_tab_pills() -> void:
+	var hc: bool = settings_system != null and settings_system.high_contrast_hud
+	var tab_labels := {
+		"identity": "1. Identity & Bloodline",
+		"face": "2. Face, Skin & Hair",
+		"build": "3. Build & Attire"
+	}
+	for k in _creator_tab_buttons.keys():
+		var tb: Button = _creator_tab_buttons[k] as Button
+		if tb != null:
+			var is_sel: bool = (String(k) == _creator_active_tab)
+			var base: String = String(tab_labels.get(k, String(k)))
+			tb.text = ("● " + base) if is_sel else base
+			UITheme.style_pill(tb, UITheme.COLOR_BRASS, UITheme.COLOR_SLATE, hc, is_sel, 6)
 
 func _apply_live_preview() -> void:
 	if player == null or start_face_opt == null:
@@ -1060,11 +1981,14 @@ func _apply_live_preview() -> void:
 	var pal_key := start_palette_opt.get_item_text(start_palette_opt.selected)
 	var gear_key := start_headgear_opt.get_item_text(start_headgear_opt.selected)
 	var race_key := start_race_opt.get_item_text(start_race_opt.selected)
+	var cur_body := player.body_type
 	player.apply_full_appearance({
+		"body_type": cur_body,
 		"state": {
 			"face_key": face_key, "facial_feature": feat_key, "eye_key": eye_key,
 			"skin_key": skin_key, "hair_style": hair_style, "hair_col_key": hair_key,
-			"build_key": build_key, "palette_key": pal_key, "headgear": gear_key, "race": race_key
+			"build_key": build_key, "palette_key": pal_key, "headgear": gear_key,
+			"race": race_key, "body_type": cur_body
 		},
 		"face": GameCatalog.HOGWARTS_FACE_PRESETS[face_key],
 		"facial_feature": feat_key,
@@ -1095,7 +2019,8 @@ func _refresh_starter_race_lineage() -> void:
 
 func _continue_saved_game() -> void:
 	if save_manager == null or save_manager.get_latest_slot().is_empty():
-		push_log("No save file found — create a hero and press ENTER WORLD.")
+		push_log("No save file found — create a hero in New Journey.")
+		refresh_title_menu_state()
 		return
 	if player and player.appearance_state.is_empty():
 		_apply_live_preview()
@@ -1103,6 +2028,7 @@ func _continue_saved_game() -> void:
 		return
 	start_panel.visible = false
 	game_started = true
+	_sync_gameplay_hud_visibility()
 	if combat:
 		combat.survival_active = true
 	if player:
@@ -1112,7 +2038,7 @@ func _continue_saved_game() -> void:
 		core_loop.resume()
 	if _sync_settings_ui.is_valid():
 		_sync_settings_ui.call()
-	push_log("Welcome back, %s! Press [J] Quest Journal or [Esc] Settings." % progression.character_name)
+	push_log("Welcome back, %s! Press [N] Skill Constellation, [J] Journal, or [Esc] Settings." % progression.character_name)
 
 func _confirm_starter_menu() -> void:
 	var cult := start_culture_opt.get_item_text(start_culture_opt.selected)
@@ -1147,6 +2073,7 @@ func _confirm_starter_menu() -> void:
 
 	start_panel.visible = false
 	game_started = true
+	_sync_gameplay_hud_visibility()
 	if combat:
 		combat.survival_active = true
 	if player:
@@ -1156,7 +2083,7 @@ func _confirm_starter_menu() -> void:
 		core_loop.start()
 	if _sync_settings_ui.is_valid():
 		_sync_settings_ui.call()
-	push_log("Entered world (Seed %d) as %s (%s, %s). Press [Esc] Menu/Settings, [J] Journal, [B] Build/Mine!" % [
+	push_log("Entered world (Seed %d) as %s (%s, %s). Press [N] Skill Constellation, [Esc] Settings, [B] Build!" % [
 		world.world_seed if world else WorldManager.DEFAULT_WORLD_SEED, chosen_name, cult, race_data["name"]
 	])
 	if dialogue_system and story_system and not story_system.seen_cutscenes.has("prologue"):
@@ -1191,8 +2118,11 @@ func _return_to_title_screen() -> void:
 		player.set_ui_blocking(true)
 	if core_loop:
 		core_loop.set_game_active(false)
+	_sync_gameplay_hud_visibility()
 	if start_panel:
 		start_panel.visible = true
+		_show_start_view("title")
+	refresh_title_menu_state()
 	if _sync_settings_ui.is_valid():
 		_sync_settings_ui.call()
 	_reset_footer_confirms()
@@ -1885,7 +2815,8 @@ func _build_settings_panel() -> void:
 
 	var close_x := Button.new()
 	close_x.text = "✕"
-	close_x.custom_minimum_size = Vector2(36, 0)
+	close_x.custom_minimum_size = Vector2(44, 44)
+	UITheme.style_button(close_x, "danger", false, 44.0)
 	close_x.pressed.connect(_close_all_panels)
 	hdr.add_child(close_x)
 	root_v.add_child(hdr)
@@ -2345,24 +3276,17 @@ func _build_settings_panel() -> void:
 		for f: Callable in tab_sync_fns:
 			f.call()
 		if settings_system != null:
-			if esc_menu_btn:
-				esc_menu_btn.visible = game_started
-			if minimap_panel:
-				minimap_panel.visible = settings_system.show_minimap and game_started
-			if crosshair_label:
-				crosshair_label.visible = settings_system.show_crosshair and game_started
-			if controls_legend_label:
-				controls_legend_label.visible = settings_system.show_controls_legend
-			if perf_stats_panel:
-				perf_stats_panel.visible = settings_system.show_performance_stats and game_started
-			if ui_theme != null:
-				ui_theme.default_font_size = clampi(int(roundf(14.0 * settings_system.ui_scale)), 12, 20)
-				ui_theme.set_color("font_color", "Label", Color.WHITE if settings_system.high_contrast_hud else Color(0.90, 0.90, 0.90))
+			var hc_now: bool = settings_system.high_contrast_hud
+			var scale_now: float = settings_system.ui_scale
+			if hc_now != _last_applied_hc or not is_equal_approx(scale_now, _last_applied_ui_scale):
+				_apply_high_contrast_theme()
+			_sync_gameplay_hud_visibility()
 			if subtitle_label:
 				subtitle_label.add_theme_font_size_override("font_size", settings_system.caption_text_size)
 			if room_code_label and crossplay != null and not crossplay.active_room_code.is_empty():
 				var h_str := "[HIDDEN · STREAMER MODE]" if settings_system.streamer_privacy_mode else crossplay.active_room_code
 				room_code_label.text = "Session: %s | Code: %s" % [crossplay.network_mode, h_str]
+			_refresh_mp_hub_state()
 		_update_settings_header_and_footer()
 
 	if settings_system:
@@ -2717,116 +3641,46 @@ func _build_command_console() -> void:
 	command_panel.add_child(v)
 	add_child(command_panel)
 
+func _update_responsive_panel_bounds() -> void:
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return
+	var vp_sz: Vector2 = vp.get_visible_rect().size
+	if vp_sz.x < 100.0 or vp_sz.y < 100.0:
+		return
+	if skill_tree_panel != null:
+		var half_w: float = minf(580.0, maxf(380.0, (vp_sz.x - 40.0) * 0.5))
+		var half_h: float = minf(320.0, maxf(240.0, (vp_sz.y - 40.0) * 0.5))
+		skill_tree_panel.offset_left = -half_w
+		skill_tree_panel.offset_right = half_w
+		skill_tree_panel.offset_top = -half_h
+		skill_tree_panel.offset_bottom = half_h
+	if settings_panel != null:
+		var s_hw: float = minf(440.0, maxf(340.0, (vp_sz.x - 40.0) * 0.5))
+		var s_hh: float = minf(305.0, maxf(230.0, (vp_sz.y - 40.0) * 0.5))
+		settings_panel.offset_left = -s_hw
+		settings_panel.offset_right = s_hw
+		settings_panel.offset_top = -s_hh
+		settings_panel.offset_bottom = s_hh
+
 func _build_skill_tree_panel() -> void:
 	skill_tree_panel = PanelContainer.new()
 	skill_tree_panel.visible = false
 	skill_tree_panel.set_anchors_preset(Control.PRESET_CENTER)
-	skill_tree_panel.offset_left = -410
-	skill_tree_panel.offset_right = 410
-	skill_tree_panel.offset_top = -300
-	skill_tree_panel.offset_bottom = 300
+	skill_tree_panel.offset_left = -580
+	skill_tree_panel.offset_right = 580
+	skill_tree_panel.offset_top = -320
+	skill_tree_panel.offset_bottom = 320
 
-	var root_v := VBoxContainer.new()
-	var title := Label.new()
-	title.text = "SKILL TREE — 5 BRANCHING PILLARS · 45 NODES · KEYSTONES & RESPEC [N / ESC]"
-	root_v.add_child(title)
-
-	skill_tree_header_label = Label.new()
-	root_v.add_child(skill_tree_header_label)
-
-	# 5 Branch Tabs + Full Respec button
-	var tab_row := HBoxContainer.new()
-	for bkey: String in SkillTreeSystem.BRANCH_ORDER:
-		var tb := Button.new()
-		tb.text = bkey.capitalize()
-		var bk: String = bkey
-		tb.pressed.connect(func():
-			active_skill_branch = bk
-			_rebuild_skill_tree_ui()
-		)
-		tab_row.add_child(tb)
-	var respec_btn := Button.new()
-	respec_btn.text = "Full Respec (50g / Free Creative)"
-	respec_btn.pressed.connect(func():
-		if skill_tree:
-			var free := player != null and player.creative_mode
-			var res := skill_tree.respec_all(progression, free)
-			push_log(String(res.get("message", "")))
-			_rebuild_skill_tree_ui()
-	)
-	tab_row.add_child(respec_btn)
-	root_v.add_child(tab_row)
-	root_v.add_child(HSeparator.new())
-
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	skill_tree_vbox = VBoxContainer.new()
-	skill_tree_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(skill_tree_vbox)
-	root_v.add_child(scroll)
-
-	skill_tree_panel.add_child(root_v)
+	skill_constellation = SkillTreeConstellationScript.new()
+	skill_constellation.setup(skill_tree, progression, settings_system)
+	skill_constellation.close_requested.connect(_close_all_panels)
+	skill_constellation.status_message.connect(push_log)
+	skill_tree_panel.add_child(skill_constellation)
 	add_child(skill_tree_panel)
 
 func _rebuild_skill_tree_ui() -> void:
-	if skill_tree == null or skill_tree_vbox == null:
+	if skill_constellation == null:
 		return
-	for c in skill_tree_vbox.get_children():
-		c.queue_free()
-	var free := player != null and player.creative_mode
-	skill_tree_header_label.text = "%s  |  Skill Points: %d  |  Unlocked: %d / %d  |  Undo Leaf: %s" % [
-		SkillTreeSystem.BRANCH_TITLES[active_skill_branch],
-		skill_tree.skill_points, skill_tree.unlocked_nodes.size(), SkillTreeSystem.NODES.size(),
-		"FREE (Creative)" if free else "15g"
-	]
-
-	var tier_labels := {
-		1: "TIER 1 — ROOT ENTRY",
-		2: "TIER 2 — BRANCHING FORK (Left / Right Specialization)",
-		3: "TIER 3 — DEEP SUB-BRANCHES & SPECIAL ATTACKS",
-		4: "TIER 4 — BUILD-DEFINING KEYSTONE CAPSTONES (Requires Both Sub-Branches)"
-	}
-	var branch_nodes := skill_tree.get_branch_nodes(active_skill_branch)
-	for tier_num in [1, 2, 3, 4]:
-		var tl := Label.new()
-		tl.text = "── %s ──" % tier_labels[tier_num]
-		skill_tree_vbox.add_child(tl)
-		for nid: String in branch_nodes:
-			var n: Dictionary = SkillTreeSystem.NODES[nid]
-			if int(n["tier"]) != tier_num:
-				continue
-			var row := HBoxContainer.new()
-			var req_names: Array[String] = []
-			for r in n["requires"]:
-				req_names.append(String(SkillTreeSystem.NODES[String(r)]["name"]))
-			var req_str := ("Requires: " + " + ".join(req_names)) if not req_names.is_empty() else "Root Node"
-			var is_on := skill_tree.has_skill(nid)
-			var status := "[UNLOCKED]" if is_on else ("[AVAILABLE · %d SP]" % int(n["cost"]) if bool(skill_tree.can_unlock(nid)["ok"]) else "[LOCKED · %d SP]" % int(n["cost"]))
-			var info := Label.new()
-			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			info.autowrap_mode = TextServer.AUTOWRAP_WORD
-			info.text = "%s %s (%s)\n   %s" % [status, n["name"], req_str, n["desc"]]
-			row.add_child(info)
-
-			var node_key: String = nid
-			if is_on:
-				var undo_btn := Button.new()
-				undo_btn.text = "Undo (%s)" % ("Free" if free else "15g")
-				undo_btn.disabled = not skill_tree.is_leaf_node(node_key)
-				undo_btn.pressed.connect(func():
-					var res := skill_tree.refund_leaf_node(node_key, progression, free)
-					push_log(String(res.get("message", "")))
-					_rebuild_skill_tree_ui()
-				)
-				row.add_child(undo_btn)
-			else:
-				var buy_btn := Button.new()
-				buy_btn.text = "Unlock (%d SP)" % int(n["cost"])
-				buy_btn.disabled = not bool(skill_tree.can_unlock(node_key)["ok"])
-				buy_btn.pressed.connect(func():
-					var res := skill_tree.unlock_node(node_key, progression)
-					push_log(String(res.get("message", res.get("reason", ""))))
-					_rebuild_skill_tree_ui()
-				)
-				row.add_child(buy_btn)
-			skill_tree_vbox.add_child(row)
+	skill_constellation.set_creative_mode(player != null and player.creative_mode)
+	skill_constellation.refresh()

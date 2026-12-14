@@ -162,8 +162,10 @@ func _ready() -> void:
 		dialogue_system,
 		settings_system,
 		command_system,
-		skill_tree
+		skill_tree,
+		weather_system
 	)
+	hud.weather_system = weather_system
 	hud.attach_core_loop(core_loop)
 	aura_haki.aura_event.connect(hud.push_log)
 	aura_haki.observation_changed.connect(func():
@@ -187,6 +189,7 @@ func _ready() -> void:
 	save_manager.save_event.connect(hud.push_log)
 	command_system.save_manager = save_manager
 	hud.save_manager = save_manager
+	hud.refresh_title_menu_state()
 
 	# Wire global story/achievement events (single level-up handler; HUD no longer duplicates it)
 	progression.leveled_up.connect(func(lvl: int):

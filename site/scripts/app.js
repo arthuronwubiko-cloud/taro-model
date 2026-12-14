@@ -119,12 +119,26 @@
     var goldCountEl = document.getElementById('planner-gold');
     var creativeToggle = document.getElementById('planner-creative-btn');
     var respecBtn = document.getElementById('planner-respec-btn');
+    var respecConfirmGroup = document.getElementById('planner-respec-confirm-group');
+    var respecConfirmBtn = document.getElementById('planner-respec-confirm');
+    var respecCancelBtn = document.getElementById('planner-respec-cancel');
+    var searchInput = document.getElementById('skill-search');
+    var clearFilterBtn = document.getElementById('skill-filter-clear');
+    var matchCountEl = document.getElementById('skill-match-count');
+    var tagChipsHost = document.getElementById('skill-tag-chips');
+    var masteryGrid = document.getElementById('skill-mastery-grid');
+    var routeBanner = document.getElementById('skill-route-banner');
+    var buildSummaryHost = document.getElementById('skill-build-summary');
 
     var state = {
       activeBranch: 'combat',
       skillPoints: 20,
       creative: false,
       goldSpent: 0,
+      query: '',
+      activeTag: '',
+      previewTargetId: '',
+      respecArmed: false,
       unlocked: new Set()
     };
 
@@ -148,10 +162,230 @@
       });
     }
 
-    function renderTabs() {
-      while (branchTabs.firstChild) branchTabs.removeChild(branchTabs.firstChild);
+    function getUnlockPath(targetId) {
+      if (!nodeById[targetId] || state.unlocked.has(targetId)) return [];
+      var visited = new Set();
+      var path = [];
+      function dfs(nid) {
+        if (visited.has(nid) || !nodeById[nid] || state.unlocked.has(nid)) return;
+        visited.add(nid);
+        (nodeById[nid].requires || []).forEach(function (rid) { dfs(rid); });
+        path.push(nid);
+      }
+      dfs(targetId);
+      return path;
+    }
+
+    function getUnlockPathCost(path) {
+      return path.reduce(function (sum, nid) {
+        return sum + (nodeById[nid] ? nodeById[nid].cost : 0);
+      }, 0);
+    }
+
+    function unlockPathTo(targetId) {
+      var path = getUnlockPath(targetId);
+      if (!path.length) return;
+      var cost = getUnlockPathCost(path);
+      if (!state.creative && state.skillPoints < cost) {
+        showToast('Need ' + String(cost) + ' SP to unlock full path.');
+        return;
+      }
+      path.forEach(function (nid) { state.unlocked.add(nid); });
+      if (!state.creative) state.skillPoints -= cost;
+      state.respecArmed = false;
+      showToast('Unlocked full path (' + String(path.length) + ' nodes, ' + String(cost) + ' SP) -> ' + nodeById[targetId].name);
+      render();
+    }
+
+    function getMatchedSet() {
+      var q = state.query.trim().toLowerCase();
+      var tokens = q ? q.split(/\s+/) : [];
+      var matched = new Set();
+      DATA.SKILL_NODES.forEach(function (n) {
+        if (state.activeTag && (!n.tags || n.tags.indexOf(state.activeTag) === -1)) return;
+        if (tokens.length) {
+          var hay = (n.id + ' ' + n.name + ' ' + n.desc + ' ' + n.branch + ' ' + (n.tags || []).join(' ')).toLowerCase();
+          var ok = tokens.every(function (tk) { return hay.indexOf(tk) !== -1; });
+          if (!ok) return;
+        }
+        matched.add(n.id);
+      });
+      return matched;
+    }
+
+    function syncPlannedRouteVisuals() {
+      var path = state.previewTargetId ? getUnlockPath(state.previewTargetId) : [];
+      var plannedSet = new Set(path);
+      tiersHost.querySelectorAll('[data-node-id]').forEach(function (cardEl) {
+        var nid = cardEl.getAttribute('data-node-id');
+        cardEl.classList.toggle('is-planned', plannedSet.has(nid));
+      });
+      if (!routeBanner) return;
+      while (routeBanner.firstChild) routeBanner.removeChild(routeBanner.firstChild);
+      if (!path.length) {
+        routeBanner.classList.add('hidden');
+        return;
+      }
+      routeBanner.classList.remove('hidden');
+      var cost = getUnlockPathCost(path);
+      var canAfford = state.creative || state.skillPoints >= cost;
+      var chain = path.map(function (nid) { return nodeById[nid] ? nodeById[nid].name : nid; }).join(' -> ');
+
+      var txtWrap = el('div', 'route-banner-text');
+      txtWrap.appendChild(el('strong', '', 'Planned Route (' + (state.creative ? 'Free' : String(cost) + ' SP') + '): '));
+      txtWrap.appendChild(document.createTextNode(chain));
+      routeBanner.appendChild(txtWrap);
+
+      if (path.length > 1) {
+        var btn = el('button', 'btn btn-arcane btn-sm', canAfford ? ('Unlock Full Path (' + (state.creative ? 'Free' : String(cost) + ' SP') + ')') : ('Need ' + String(cost) + ' SP'));
+        btn.type = 'button';
+        btn.disabled = !canAfford;
+        btn.addEventListener('click', function () {
+          unlockPathTo(state.previewTargetId);
+        });
+        routeBanner.appendChild(btn);
+      }
+    }
+
+    function syncRespecControls() {
+      var hasAny = state.unlocked.size > 0;
+      if (!hasAny) state.respecArmed = false;
+      if (respecBtn) {
+        respecBtn.classList.toggle('hidden', state.respecArmed);
+        respecBtn.textContent = state.creative ? 'Full Respec (Free)' : 'Full Respec (50g)';
+        respecBtn.disabled = !hasAny;
+      }
+      if (respecConfirmGroup) {
+        respecConfirmGroup.classList.toggle('hidden', !state.respecArmed || !hasAny);
+      }
+      if (respecConfirmBtn) {
+        respecConfirmBtn.textContent = state.creative ? 'Confirm Respec (Free)' : 'Confirm Respec (-50g)';
+      }
+    }
+
+    function renderTagChips(matchedSet) {
+      if (!tagChipsHost || !DATA.SKILL_TAGS) return;
+      while (tagChipsHost.firstChild) tagChipsHost.removeChild(tagChipsHost.firstChild);
+      DATA.SKILL_TAGS.forEach(function (tagName) {
+        var chip = el('button', 'tag-chip' + (state.activeTag === tagName ? ' is-active' : ''), tagName);
+        chip.type = 'button';
+        chip.setAttribute('aria-pressed', state.activeTag === tagName ? 'true' : 'false');
+        chip.addEventListener('click', function () {
+          state.activeTag = state.activeTag === tagName ? '' : tagName;
+          render();
+        });
+        tagChipsHost.appendChild(chip);
+      });
+      var filterActive = Boolean(state.query.trim() || state.activeTag);
+      if (clearFilterBtn) clearFilterBtn.classList.toggle('hidden', !filterActive);
+      if (matchCountEl) {
+        matchCountEl.textContent = filterActive
+          ? ('Matches: ' + String(matchedSet.size) + ' / ' + String(DATA.SKILL_NODES.length))
+          : (String(DATA.SKILL_NODES.length) + ' / ' + String(DATA.SKILL_NODES.length) + ' Nodes');
+      }
+    }
+
+    function renderMasteryGrid() {
+      if (!masteryGrid) return;
+      while (masteryGrid.firstChild) masteryGrid.removeChild(masteryGrid.firstChild);
       DATA.SKILL_BRANCHES.forEach(function (b) {
-        var btn = el('button', 'tab-btn' + (state.activeBranch === b.id ? ' is-active' : ''), b.title);
+        var bNodes = DATA.SKILL_NODES.filter(function (n) { return n.branch === b.id; });
+        var unlockedCnt = bNodes.filter(function (n) { return state.unlocked.has(n.id); }).length;
+        var ksUnlocked = bNodes.filter(function (n) { return n.tier === 4 && state.unlocked.has(n.id); }).length;
+        var mastered = unlockedCnt >= bNodes.length;
+
+        var card = el('div', 'mastery-card' + (mastered ? ' is-mastered' : ''));
+        var head = el('div', 'mastery-head');
+        head.appendChild(el('strong', '', b.title.split('(')[0].trim()));
+        head.appendChild(el('span', '', String(unlockedCnt) + '/' + String(bNodes.length) + ' · K ' + String(ksUnlocked) + '/2' + (mastered ? ' ★' : '')));
+        card.appendChild(head);
+
+        var prog = document.createElement('progress');
+        prog.className = 'mastery-progress';
+        prog.setAttribute('max', String(bNodes.length));
+        prog.setAttribute('value', String(unlockedCnt));
+        card.appendChild(prog);
+
+        masteryGrid.appendChild(card);
+      });
+    }
+
+    function deriveArchetypeTitle(branchCounts, activeKeystones) {
+      if (state.unlocked.size === 0) return 'Unawakened Wanderer';
+      if (state.unlocked.size >= DATA.SKILL_NODES.length) return 'Grand Astral Paragon';
+      if (activeKeystones.length >= 3) return 'Transcendent Polymath';
+      var ordered = Object.keys(branchCounts).sort(function (a, b) { return branchCounts[b] - branchCounts[a]; });
+      var dom = ordered[0] || 'combat';
+      var sec = ordered[1] || '';
+      var secCnt = branchCounts[sec] || 0;
+      if (activeKeystones.length === 1) {
+        return activeKeystones[0].name.replace('KEYSTONE: ', '') + ' Ascendant';
+      }
+      var names = { combat: 'Vanguard', grapple: 'Tether', waypoint: 'Astral', arcane: 'Arcane', aura: 'Aura' };
+      if (sec && secCnt >= 2) {
+        return names[dom] + '-' + names[sec] + ' Hybrid';
+      }
+      return names[dom] + ' Specialist';
+    }
+
+    function renderBuildSummary() {
+      if (!buildSummaryHost) return;
+      while (buildSummaryHost.firstChild) buildSummaryHost.removeChild(buildSummaryHost.firstChild);
+
+      var branchCounts = { combat: 0, grapple: 0, waypoint: 0, arcane: 0, aura: 0 };
+      var activeKeystones = [];
+      DATA.SKILL_NODES.forEach(function (n) {
+        if (state.unlocked.has(n.id)) {
+          branchCounts[n.branch] = (branchCounts[n.branch] || 0) + 1;
+          if (n.tier === 4) activeKeystones.push(n);
+        }
+      });
+
+      var head = el('div', 'build-summary-head');
+      head.appendChild(el('h3', '', 'Active Build Summary: ' + deriveArchetypeTitle(branchCounts, activeKeystones)));
+      head.appendChild(el('span', 'node-cost', String(state.unlocked.size) + ' / ' + String(DATA.SKILL_NODES.length) + ' Unlocked'));
+      buildSummaryHost.appendChild(head);
+
+      var ksLine = activeKeystones.length
+        ? ('Active Keystones: ' + activeKeystones.map(function (k) { return k.name.replace('KEYSTONE: ', ''); }).join(', '))
+        : 'Active Keystones: None yet (unlock Tier 4 nodes at the outer ring)';
+      buildSummaryHost.appendChild(el('p', 'node-desc', ksLine));
+
+      var has = function (id) { return state.unlocked.has(id); };
+      var meleePct = (has('c_root') ? 10 : 0) + (has('c_key_titan') ? 20 : 0) + (has('a_arm_power') ? 15 : 0) + (has('a_key_sovereign') ? 25 : 0);
+      var grapplePct = (has('g_root') ? 15 : 0) + (has('g_reach') ? 35 : 0);
+      var movePct = (has('g_glide') ? 15 : 0) + (has('g_key_wind') ? 25 : 0);
+      var drPct = (has('a_arm_power') ? 10 : 0) + (has('a_armor_mast') ? 10 : 0);
+      var obsPlus = (has('a_obs_sense') ? 1 : 0) + (has('a_key_sage') ? 2 : 0);
+      var statItems = [
+        ['Melee DMG', '+' + String(meleePct) + '%'],
+        ['Skill CD', has('p_overload') ? '-20%' : '0%'],
+        ['Spell-Weave', has('p_weave') ? '+50%' : '+30%'],
+        ['Grapple Range', '+' + String(grapplePct) + '%'],
+        ['Move Speed', '+' + String(movePct) + '%'],
+        ['Armor DR', '+' + String(drPct) + '%'],
+        ['Obs Dodges', '+' + String(obsPlus)],
+        ['Shop Discount', has('a_diplomat') ? '-15%' : '0%']
+      ];
+      var grid = el('div', 'build-stats-grid');
+      statItems.forEach(function (pair) {
+        var pill = el('div', 'build-stat-pill');
+        pill.appendChild(el('span', '', pair[0]));
+        pill.appendChild(el('strong', '', pair[1]));
+        grid.appendChild(pill);
+      });
+      buildSummaryHost.appendChild(grid);
+    }
+
+    function renderTabs(matchedSet) {
+      while (branchTabs.firstChild) branchTabs.removeChild(branchTabs.firstChild);
+      var filterActive = Boolean(state.query.trim() || state.activeTag);
+      DATA.SKILL_BRANCHES.forEach(function (b) {
+        var bNodes = DATA.SKILL_NODES.filter(function (n) { return n.branch === b.id; });
+        var unlockedCnt = bNodes.filter(function (n) { return state.unlocked.has(n.id); }).length;
+        var matchCnt = bNodes.filter(function (n) { return matchedSet.has(n.id); }).length;
+        var suffix = filterActive ? (' [' + String(matchCnt) + ' match]') : (' (' + String(unlockedCnt) + '/9)');
+        var btn = el('button', 'tab-btn' + (state.activeBranch === b.id ? ' is-active' : ''), b.title.split('(')[0].trim() + suffix);
         btn.type = 'button';
         btn.setAttribute('role', 'tab');
         btn.setAttribute('aria-selected', state.activeBranch === b.id ? 'true' : 'false');
@@ -164,7 +398,13 @@
     }
 
     function render() {
-      renderTabs();
+      var matchedSet = getMatchedSet();
+      var filterActive = Boolean(state.query.trim() || state.activeTag);
+
+      renderTagChips(matchedSet);
+      renderMasteryGrid();
+      renderTabs(matchedSet);
+
       spCountEl.textContent = state.creative ? 'Unlimited (Creative)' : String(state.skillPoints) + ' SP';
       unlockedCountEl.textContent = String(state.unlocked.size) + ' / ' + String(DATA.SKILL_NODES.length);
       goldCountEl.textContent = String(state.goldSpent) + 'g';
@@ -195,19 +435,39 @@
           .forEach(function (node) {
             var unlocked = state.unlocked.has(node.id);
             var avail = canUnlock(node);
-            var cls = 'skill-node-card' + (unlocked ? ' is-unlocked' : (avail ? ' is-available' : ''));
+            var dimmed = filterActive && !matchedSet.has(node.id);
+            var cls = 'skill-node-card' + (unlocked ? ' is-unlocked' : (avail ? ' is-available' : '')) + (dimmed ? ' is-dimmed' : '');
             var card = el('article', cls);
+            card.setAttribute('data-node-id', node.id);
+
+            card.addEventListener('mouseenter', function () {
+              state.previewTargetId = unlocked ? '' : node.id;
+              syncPlannedRouteVisuals();
+            });
+            card.addEventListener('focusin', function () {
+              state.previewTargetId = unlocked ? '' : node.id;
+              syncPlannedRouteVisuals();
+            });
 
             var top = el('div', 'node-top');
             top.appendChild(el('h4', 'node-name', node.name));
             top.appendChild(el('span', 'node-cost', unlocked ? 'ACTIVE' : String(node.cost) + ' SP'));
             card.appendChild(top);
 
+            if (node.tags && node.tags.length) {
+              var tagsRow = el('div', 'node-tags');
+              node.tags.slice(0, 4).forEach(function (tg) {
+                tagsRow.appendChild(el('span', 'node-tag-badge', tg));
+              });
+              card.appendChild(tagsRow);
+            }
+
             var reqNames = node.requires.map(function (id) { return nodeById[id] ? nodeById[id].name : id; });
             var reqText = reqNames.length ? 'Requires: ' + reqNames.join(' + ') : 'Root Node';
             card.appendChild(el('div', 'node-req', reqText));
             card.appendChild(el('p', 'node-desc', node.desc));
 
+            var actRow = el('div', 'node-actions');
             if (unlocked) {
               var leaf = isLeaf(node.id);
               var undoLabel = leaf
@@ -223,12 +483,15 @@
                   state.skillPoints += node.cost;
                   state.goldSpent += 15;
                 }
+                state.previewTargetId = '';
                 showToast('Refunded ' + node.name + '.');
                 render();
               });
-              card.appendChild(undoBtn);
+              actRow.appendChild(undoBtn);
             } else {
-              var buyLabel = avail ? 'Unlock (' + node.cost + ' SP)' : 'Prerequisites Locked';
+              var path = getUnlockPath(node.id);
+              var pathCost = getUnlockPathCost(path);
+              var buyLabel = avail ? ('Unlock (' + node.cost + ' SP)') : 'Prerequisites Locked';
               var buyBtn = el('button', 'btn btn-primary btn-sm', buyLabel);
               buyBtn.type = 'button';
               buyBtn.disabled = !avail;
@@ -236,23 +499,54 @@
                 if (!canUnlock(node)) return;
                 state.unlocked.add(node.id);
                 if (!state.creative) state.skillPoints -= node.cost;
+                state.previewTargetId = '';
                 showToast('Unlocked ' + node.name + '!');
                 render();
               });
-              card.appendChild(buyBtn);
-            }
+              actRow.appendChild(buyBtn);
 
+              if (path.length > 1) {
+                var canPath = state.creative || state.skillPoints >= pathCost;
+                var pathBtn = el('button', 'btn btn-arcane btn-sm', canPath ? ('Unlock Path (' + String(pathCost) + ' SP)') : ('Path: ' + String(pathCost) + ' SP'));
+                pathBtn.type = 'button';
+                pathBtn.disabled = !canPath;
+                pathBtn.addEventListener('click', function () {
+                  unlockPathTo(node.id);
+                });
+                actRow.appendChild(pathBtn);
+              }
+            }
+            card.appendChild(actRow);
             grid.appendChild(card);
           });
 
         band.appendChild(grid);
         tiersHost.appendChild(band);
       });
+
+      syncPlannedRouteVisuals();
+      syncRespecControls();
+      renderBuildSummary();
     }
 
+    if (searchInput) {
+      searchInput.addEventListener('input', function () {
+        state.query = searchInput.value;
+        render();
+      });
+    }
+    if (clearFilterBtn) {
+      clearFilterBtn.addEventListener('click', function () {
+        state.query = '';
+        state.activeTag = '';
+        if (searchInput) searchInput.value = '';
+        render();
+      });
+    }
     if (creativeToggle) {
       creativeToggle.addEventListener('click', function () {
         state.creative = !state.creative;
+        state.respecArmed = false;
         render();
       });
     }
@@ -262,11 +556,25 @@
           showToast('No unlocked nodes to reset.');
           return;
         }
+        state.respecArmed = true;
+        syncRespecControls();
+      });
+    }
+    if (respecConfirmBtn) {
+      respecConfirmBtn.addEventListener('click', function () {
         state.unlocked.clear();
         state.skillPoints = 20;
         if (!state.creative) state.goldSpent += 50;
+        state.respecArmed = false;
+        state.previewTargetId = '';
         showToast('Full Skill Tree Respec complete.');
         render();
+      });
+    }
+    if (respecCancelBtn) {
+      respecCancelBtn.addEventListener('click', function () {
+        state.respecArmed = false;
+        syncRespecControls();
       });
     }
 
@@ -561,6 +869,93 @@
     }
   }
 
+  function initAscensionAndWeatherShowcase() {
+    var maleBtn = document.getElementById('showcase-body-male');
+    var femaleBtn = document.getElementById('showcase-body-female');
+    var bodyReadout = document.getElementById('showcase-body-readout');
+    var seqTrack = document.getElementById('showcase-seq-track');
+    var seqReadout = document.getElementById('showcase-seq-readout');
+    var weatherGrid = document.getElementById('showcase-weather-grid');
+    var weatherReadout = document.getElementById('showcase-weather-readout');
+
+    var selectedBody = 'male';
+    var selectedRank = 9;
+    var selectedWeather = 'CLEAR';
+
+    function renderBody() {
+      if (!bodyReadout || !DATA.BODY_TYPES) return;
+      var info = DATA.BODY_TYPES[selectedBody] || DATA.BODY_TYPES.male;
+      if (maleBtn) {
+        maleBtn.classList.toggle('is-active', selectedBody === 'male');
+        maleBtn.setAttribute('aria-pressed', selectedBody === 'male' ? 'true' : 'false');
+        maleBtn.textContent = (selectedBody === 'male' ? '● ' : '○ ') + 'Male Silhouette';
+      }
+      if (femaleBtn) {
+        femaleBtn.classList.toggle('is-active', selectedBody === 'female');
+        femaleBtn.setAttribute('aria-pressed', selectedBody === 'female' ? 'true' : 'false');
+        femaleBtn.textContent = (selectedBody === 'female' ? '● ' : '○ ') + 'Female Silhouette';
+      }
+      while (bodyReadout.firstChild) bodyReadout.removeChild(bodyReadout.firstChild);
+      bodyReadout.appendChild(el('strong', '', info.label + ': '));
+      bodyReadout.appendChild(document.createTextNode(info.tailoring + ' ' + info.creatorFlow));
+    }
+
+    function renderSeq() {
+      if (!seqTrack || !seqReadout || !DATA.ASCENSION_SEQUENCES) return;
+      while (seqTrack.firstChild) seqTrack.removeChild(seqTrack.firstChild);
+      DATA.ASCENSION_SEQUENCES.forEach(function (item) {
+        var b = el('button', 'seq-step' + (item.rank === selectedRank ? ' is-active' : ''), item.label);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', item.rank === selectedRank ? 'true' : 'false');
+        b.addEventListener('click', function () {
+          selectedRank = item.rank;
+          renderSeq();
+        });
+        seqTrack.appendChild(b);
+      });
+      var cur = DATA.ASCENSION_SEQUENCES.find(function (x) { return x.rank === selectedRank; }) || DATA.ASCENSION_SEQUENCES[0];
+      while (seqReadout.firstChild) seqReadout.removeChild(seqReadout.firstChild);
+      seqReadout.appendChild(el('strong', '', cur.label + ' — ' + cur.title));
+      seqReadout.appendChild(document.createTextNode(' · Spirit Pool: ' + String(cur.spirit) + ' · Pathway Resonance: ' + cur.resonance + ' · Coat Evolution: ' + cur.attireVisual + ' (' + cur.auraHint + ')'));
+    }
+
+    function renderWeather() {
+      if (!weatherGrid || !weatherReadout || !DATA.WEATHER_STATES) return;
+      while (weatherGrid.firstChild) weatherGrid.removeChild(weatherGrid.firstChild);
+      DATA.WEATHER_STATES.forEach(function (w) {
+        var cls = 'weather-btn' + (w.isCrisis ? ' is-crisis' : '') + (w.id === selectedWeather ? ' is-active' : '');
+        var btn = el('button', cls, w.label);
+        btn.type = 'button';
+        btn.setAttribute('aria-pressed', w.id === selectedWeather ? 'true' : 'false');
+        btn.addEventListener('click', function () {
+          selectedWeather = w.id;
+          renderWeather();
+        });
+        weatherGrid.appendChild(btn);
+      });
+      var curW = DATA.WEATHER_STATES.find(function (w) { return w.id === selectedWeather; }) || DATA.WEATHER_STATES[0];
+      while (weatherReadout.firstChild) weatherReadout.removeChild(weatherReadout.firstChild);
+      weatherReadout.appendChild(el('strong', '', curW.label + ' (' + curW.windSpeed + ')'));
+      weatherReadout.appendChild(document.createTextNode(' · Surface: ' + curW.surface + ' · Gameplay: ' + curW.effect + ' · Common Biomes: ' + curW.biomes));
+    }
+
+    if (maleBtn) {
+      maleBtn.addEventListener('click', function () {
+        selectedBody = 'male';
+        renderBody();
+      });
+    }
+    if (femaleBtn) {
+      femaleBtn.addEventListener('click', function () {
+        selectedBody = 'female';
+        renderBody();
+      });
+    }
+    renderBody();
+    renderSeq();
+    renderWeather();
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     initThemeToggle();
     initMobileNav();
@@ -569,6 +964,7 @@
     initBestiaryFilter();
     initInstallPage();
     initPlayPage();
+    initAscensionAndWeatherShowcase();
     initOsDownloadDetect();
   });
 })();

@@ -177,10 +177,10 @@
     <section id="skill-tree" class="section reveal-target">
       <div class="container">
         <div class="section-header">
-          <span class="section-kicker">II · Interactive Specialization Planner</span>
-          <h2 class="section-title">5-Branch, 45-Node Skill Tree &amp; Reversible Respec</h2>
+          <span class="section-kicker">II · Interactive Constellation Planner</span>
+          <h2 class="section-title">5-Branch, 45-Node Astral Constellation &amp; Route Planner</h2>
           <p class="section-lead">
-            Test your exact build before spending points in-game [N]. Tier 4 Keystones require both Tier 3 parents underneath that side of the tree; Leaf Nodes undo cleanly for 15g, or trigger a full reset for 50g.
+            Mirror the in-game Constellation <kbd>N</kbd>: filter by tactical tag, inspect planned prerequisite routes, unlock full paths in one click, illuminate 9/9 branch mastery, refund leaves for 15g, or trigger a 2-click Full Respec for 50g.
           </p>
         </div>
 
@@ -194,11 +194,27 @@
             <div class="tree-actions">
               <button id="planner-creative-btn" class="btn btn-secondary btn-sm" type="button" aria-pressed="false">Creative Sandbox: OFF</button>
               <button id="planner-respec-btn" class="btn btn-primary btn-sm" type="button">Full Respec (50g)</button>
+              <span id="planner-respec-confirm-group" class="respec-confirm-group hidden">
+                <button id="planner-respec-confirm" class="btn btn-danger btn-sm" type="button">Confirm Respec (-50g)</button>
+                <button id="planner-respec-cancel" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+              </span>
             </div>
           </div>
 
+          <div class="tree-filter-bar">
+            <div class="tree-search-row">
+              <input id="skill-search" class="search-input" type="search" placeholder="Search 45 skill nodes, tags, or effects (e.g. Parry, Blink, Keystone, Torpor)..." aria-label="Search skill tree nodes">
+              <button id="skill-filter-clear" class="btn btn-secondary btn-sm hidden" type="button">Clear Filters</button>
+              <span id="skill-match-count" class="bestiary-count">45 / 45 Nodes Shown</span>
+            </div>
+            <div id="skill-tag-chips" class="tag-chip-row" aria-label="Tactical Skill Tag Filters"></div>
+          </div>
+
+          <div id="skill-mastery-grid" class="mastery-grid" aria-label="5-Pillar Branch Mastery Progress"></div>
+          <div id="skill-route-banner" class="route-banner hidden"></div>
           <div id="skill-branch-tabs" class="tab-strip" role="tablist" aria-label="Skill Tree Branches"></div>
           <div id="skill-tiers-host" class="skill-tiers"></div>
+          <div id="skill-build-summary" class="build-summary-card" aria-label="Live Active Build Summary"></div>
         </div>
       </div>
     </section>
@@ -240,6 +256,47 @@
         </div>
 
         <div id="bestiary-list" class="bestiary-list"></div>
+      </div>
+    </section>
+
+    <section id="ascension-weather" class="section reveal-target">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">IV · Character Craft &amp; Living Atmosphere</span>
+          <h2 class="section-title">Male / Female Hero Creator, Sequence 9 -&gt; 0 &amp; Occult Weather Crises</h2>
+          <p class="section-lead">
+            Tailor your hero across Male and Female silhouettes in a 3-tab Character Creator, evolve coat regalia from Mortal through Sequence 0, and adapt to biome-weighted storms and cataclysms.
+          </p>
+        </div>
+
+        <div class="split-two">
+          <article class="showcase-card">
+            <div>
+              <span class="ledger-meta">Title Hub · 3-Tab Male / Female Creator · Lineage Lore Only</span>
+              <h3>Sequence 9 -&gt; 0 Ascension &amp; Hero Silhouette</h3>
+            </div>
+            <div class="segmented-toggle" role="group" aria-label="Hero Body Type Toggle">
+              <button id="showcase-body-male" class="segmented-btn is-active" type="button" aria-pressed="true">Male Silhouette</button>
+              <button id="showcase-body-female" class="segmented-btn" type="button" aria-pressed="false">Female Silhouette</button>
+            </div>
+            <div id="showcase-body-readout" class="forge-readout"></div>
+            <div id="showcase-seq-track" class="seq-track" aria-label="Sequence Rank Evolution Selector"></div>
+            <div id="showcase-seq-readout" class="forge-readout"></div>
+          </article>
+
+          <article class="showcase-card">
+            <div>
+              <span class="ledger-meta">5 Normal Weathers · 3 Occult Crises · Live Top-Left HUD Pill</span>
+              <h3>Dynamic Weather &amp; Occult Cataclysms</h3>
+            </div>
+            <div id="showcase-weather-grid" class="weather-grid" aria-label="Weather and Crisis States"></div>
+            <div id="showcase-weather-readout" class="forge-readout"></div>
+            <div class="callout">
+              <h3>Zero-Dead-Link Direct Co-op &amp; Front-Page Settings</h3>
+              <p>Host or join co-op sessions directly via WebSocket Room Code from the Title Hub or <kbd>M</kbd> JourneyMap, or open full Settings &amp; Controller Tuning directly from the front page.</p>
+            </div>
+          </article>
+        </div>
       </div>
     </section>
   </main>

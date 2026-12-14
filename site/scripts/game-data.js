@@ -11,59 +11,59 @@
 
   const SKILL_NODES = [
     // I. Vanguard & Brawler (9)
-    { id: 'c_root', branch: 'combat', tier: 1, name: 'Combat Stance', cost: 1, requires: [], desc: '+12% base melee, gauntlet, and claw attack damage and faster Guard recovery.' },
-    { id: 'c_heavy', branch: 'combat', tier: 2, name: 'Crushing Cleave', cost: 1, requires: ['c_root'], desc: 'Skills deal +25% bonus Torpor & Shield break damage on heavy hits.' },
-    { id: 'c_brawler', branch: 'combat', tier: 2, name: 'Claw & Fist Tempo', cost: 1, requires: ['c_root'], desc: 'Increases melee & brawler attack cadence and reduces stamina swing drain.' },
-    { id: 'c_breaker', branch: 'combat', tier: 3, name: 'Shield Shatterer', cost: 1, requires: ['c_heavy'], desc: 'Strikes deal double posture pressure against guarded Constructs & bosses.' },
-    { id: 'c_slam', branch: 'combat', tier: 3, name: 'Seismic Finisher', cost: 1, requires: ['c_heavy'], desc: 'SPECIAL [C]: Ground Slam radius +35% and knockback +40%.' },
-    { id: 'c_parry', branch: 'combat', tier: 3, name: 'Iron Reflexes', cost: 1, requires: ['c_brawler'], desc: 'Widens Critical Parry [F] sweet-spot window and +20% counter strike.' },
-    { id: 'c_dodge', branch: 'combat', tier: 3, name: 'Phantom Footwork', cost: 1, requires: ['c_brawler'], desc: 'Perfect Dodge [Q] restores extra Stamina and boosts counter window.' },
-    { id: 'c_key_titan', branch: 'combat', tier: 4, name: 'KEYSTONE: Juggernaut', cost: 2, requires: ['c_breaker', 'c_slam'], desc: 'Heavy attacks gain +35% AoE cleave and overwhelm armored targets.' },
-    { id: 'c_key_duelist', branch: 'combat', tier: 4, name: 'KEYSTONE: Blademaster', cost: 2, requires: ['c_parry', 'c_dodge'], desc: 'Mastery skills [Z/X/C] gain +25% damage and crisp blade/claw followup.' },
+    { id: 'c_root', branch: 'combat', tier: 1, name: 'Combat Stance', cost: 1, requires: [], tags: ['Combat', 'Root', 'Active Skill', 'Damage'], desc: '+12% base melee, gauntlet, and claw attack damage and faster Guard recovery.' },
+    { id: 'c_heavy', branch: 'combat', tier: 2, name: 'Crushing Cleave', cost: 1, requires: ['c_root'], tags: ['Combat', 'Torpor', 'Heavy', 'Damage'], desc: 'Skills deal +25% bonus Torpor & Shield break damage on heavy hits.' },
+    { id: 'c_brawler', branch: 'combat', tier: 2, name: 'Claw & Fist Tempo', cost: 1, requires: ['c_root'], tags: ['Combat', 'Cooldown', 'Speed', 'Brawler'], desc: 'Increases melee & brawler attack cadence and reduces stamina swing drain.' },
+    { id: 'c_breaker', branch: 'combat', tier: 3, name: 'Shield Shatterer', cost: 1, requires: ['c_heavy'], tags: ['Combat', 'Notable', 'Active Skill', 'Guard Break'], desc: 'Strikes deal double posture pressure against guarded Constructs & bosses.' },
+    { id: 'c_slam', branch: 'combat', tier: 3, name: 'Seismic Finisher', cost: 1, requires: ['c_heavy'], tags: ['Combat', 'Notable', 'Active Skill', 'AoE'], desc: 'SPECIAL [C]: Ground Slam radius +35% and knockback +40%.' },
+    { id: 'c_parry', branch: 'combat', tier: 3, name: 'Iron Reflexes', cost: 1, requires: ['c_brawler'], tags: ['Combat', 'Notable', 'Crit/Parry', 'Parry'], desc: 'Widens Critical Parry [F] sweet-spot window and +20% counter strike.' },
+    { id: 'c_dodge', branch: 'combat', tier: 3, name: 'Phantom Footwork', cost: 1, requires: ['c_brawler'], tags: ['Combat', 'Notable', 'Crit/Parry', 'Dodge', 'Stamina'], desc: 'Perfect Dodge [Q] restores extra Stamina and boosts counter window.' },
+    { id: 'c_key_titan', branch: 'combat', tier: 4, name: 'KEYSTONE: Juggernaut', cost: 2, requires: ['c_breaker', 'c_slam'], tags: ['Combat', 'Keystone', 'Torpor', 'AoE', 'Heavy', 'Damage'], desc: 'Heavy attacks gain +35% AoE cleave and overwhelm armored targets.' },
+    { id: 'c_key_duelist', branch: 'combat', tier: 4, name: 'KEYSTONE: Blademaster', cost: 2, requires: ['c_parry', 'c_dodge'], tags: ['Combat', 'Keystone', 'Active Skill', 'Crit/Parry', 'Dodge', 'Cooldown'], desc: 'Mastery skills [Z/X/C] gain +25% damage and crisp blade/claw followup.' },
 
     // II. Grapple & Acrobatics (9)
-    { id: 'g_root', branch: 'grapple', tier: 1, name: 'Tether Mastery', cost: 1, requires: [], desc: '+22% Grappling Hook cast range and pull impulse across all 5 hook tiers.' },
-    { id: 'g_zip', branch: 'grapple', tier: 2, name: 'Kinetic Zip-Slam', cost: 1, requires: ['g_root'], desc: 'SPECIAL: Reeling out of a grapple empowers downward melee strike.' },
-    { id: 'g_glide', branch: 'grapple', tier: 2, name: 'Thermal Aim-Glide', cost: 1, requires: ['g_root'], desc: 'Extends mid-air Aim-Glide duration and vertical air control.' },
-    { id: 'g_cyclone', branch: 'grapple', tier: 3, name: 'Tether Cyclone', cost: 1, requires: ['g_zip'], desc: 'Expands Slot [3] spinning Cyclone AoE radius by +35%.' },
-    { id: 'g_snare', branch: 'grapple', tier: 3, name: 'Viper Hook-Break', cost: 1, requires: ['g_zip'], desc: 'Pulling onto armored enemies strips Arcane Guard shields on impact.' },
-    { id: 'g_reach', branch: 'grapple', tier: 3, name: 'Skyline Long-Line', cost: 1, requires: ['g_glide'], desc: 'Locks onto high Tinkertown catwalks and mountain ridges from further out.' },
-    { id: 'g_wall', branch: 'grapple', tier: 3, name: 'Shadow Acrobat', cost: 1, requires: ['g_glide'], desc: 'Bullet Jump velocity +18% for seamless rooftop traversal.' },
-    { id: 'g_key_reaper', branch: 'grapple', tier: 4, name: 'KEYSTONE: Sky Reaper', cost: 2, requires: ['g_cyclone', 'g_snare'], desc: 'Aerial & Grapple Mastery strikes deal +35% finisher damage.' },
-    { id: 'g_key_wind', branch: 'grapple', tier: 4, name: 'KEYSTONE: Gale King', cost: 2, requires: ['g_reach', 'g_wall'], desc: 'Zero stamina drain while gliding; maximum Bullet Jump & tether momentum.' },
+    { id: 'g_root', branch: 'grapple', tier: 1, name: 'Tether Mastery', cost: 1, requires: [], tags: ['Grapple', 'Root', 'Active Skill', 'Grapple/Glide'], desc: '+22% Grappling Hook cast range and pull impulse across all 5 hook tiers.' },
+    { id: 'g_zip', branch: 'grapple', tier: 2, name: 'Kinetic Zip-Slam', cost: 1, requires: ['g_root'], tags: ['Grapple', 'Active Skill', 'Grapple/Glide', 'Speed'], desc: 'SPECIAL: Reeling out of a grapple empowers downward melee strike.' },
+    { id: 'g_glide', branch: 'grapple', tier: 2, name: 'Thermal Aim-Glide', cost: 1, requires: ['g_root'], tags: ['Grapple', 'Grapple/Glide', 'Speed'], desc: 'Extends mid-air Aim-Glide duration and vertical air control.' },
+    { id: 'g_cyclone', branch: 'grapple', tier: 3, name: 'Tether Cyclone', cost: 1, requires: ['g_zip'], tags: ['Grapple', 'Notable', 'Active Skill', 'Grapple/Glide', 'AoE'], desc: 'Expands Slot [3] spinning Cyclone AoE radius by +35%.' },
+    { id: 'g_snare', branch: 'grapple', tier: 3, name: 'Viper Hook-Break', cost: 1, requires: ['g_zip'], tags: ['Grapple', 'Notable', 'Grapple/Glide', 'Guard Break', 'Torpor'], desc: 'Pulling onto armored enemies strips Arcane Guard shields on impact.' },
+    { id: 'g_reach', branch: 'grapple', tier: 3, name: 'Skyline Long-Line', cost: 1, requires: ['g_glide'], tags: ['Grapple', 'Notable', 'Grapple/Glide', 'Speed'], desc: 'Locks onto high Tinkertown catwalks and mountain ridges from further out.' },
+    { id: 'g_wall', branch: 'grapple', tier: 3, name: 'Shadow Acrobat', cost: 1, requires: ['g_glide'], tags: ['Grapple', 'Notable', 'Grapple/Glide', 'Dodge', 'Stamina'], desc: 'Bullet Jump velocity +18% for seamless rooftop traversal.' },
+    { id: 'g_key_reaper', branch: 'grapple', tier: 4, name: 'KEYSTONE: Sky Reaper', cost: 2, requires: ['g_cyclone', 'g_snare'], tags: ['Grapple', 'Keystone', 'Grapple/Glide', 'Guard Break', 'Damage'], desc: 'Aerial & Grapple Mastery strikes deal +35% finisher damage.' },
+    { id: 'g_key_wind', branch: 'grapple', tier: 4, name: 'KEYSTONE: Gale King', cost: 2, requires: ['g_reach', 'g_wall'], tags: ['Grapple', 'Keystone', 'Grapple/Glide', 'Speed'], desc: 'Zero stamina drain while gliding; maximum Bullet Jump & tether momentum.' },
 
     // III. Waypoint & Astral Mobility (9)
-    { id: 'w_root', branch: 'waypoint', tier: 1, name: 'Waygate Attunement', cost: 1, requires: [], desc: 'Auto-discovers Waygates from 1.7x range and grants +35% discovery XP/gold.' },
-    { id: 'w_blink', branch: 'waypoint', tier: 2, name: 'Astral Blink Art', cost: 1, requires: ['w_root'], desc: 'Unlocks extended +6m range on [G] tactical phase blink.' },
-    { id: 'w_anchor', branch: 'waypoint', tier: 2, name: 'Anchor Architect', cost: 1, requires: ['w_root'], desc: '+1 extra Personal Astral Anchor [U] slot (3 total markers).' },
-    { id: 'w_blink_cd', branch: 'waypoint', tier: 3, name: 'Phase Stride', cost: 1, requires: ['w_blink'], desc: 'Reduces [G] Astral Blink cooldown and spirituality cost by 35%.' },
-    { id: 'w_blink_dmg', branch: 'waypoint', tier: 3, name: 'Rift Ambush', cost: 1, requires: ['w_blink'], desc: 'First strike within 2.5s after blinking deals +35% ambush damage.' },
-    { id: 'w_compass', branch: 'waypoint', tier: 3, name: 'Compass Cartography', cost: 1, requires: ['w_anchor'], desc: 'Compass auto-move [N/NE/.../target] sprints cleanly with zero fatigue.' },
-    { id: 'w_recall', branch: 'waypoint', tier: 3, name: 'Quick Recall', cost: 1, requires: ['w_anchor'], desc: 'Fast-travel clears fatigue and restores 30% Spirit & Hydration on arrival.' },
-    { id: 'w_key_void', branch: 'waypoint', tier: 4, name: 'KEYSTONE: Rift Lord', cost: 2, requires: ['w_blink_cd', 'w_blink_dmg'], desc: 'Chain Astral Blinks into Spell-Weave bursts with near-zero cooldown.' },
-    { id: 'w_key_omni', branch: 'waypoint', tier: 4, name: 'KEYSTONE: Omnipresent', cost: 2, requires: ['w_compass', 'w_recall'], desc: 'Place portable beacons anywhere across all 6 biomes for effortless transit.' },
+    { id: 'w_root', branch: 'waypoint', tier: 1, name: 'Waygate Attunement', cost: 1, requires: [], tags: ['Waypoint', 'Root', 'Economy'], desc: 'Auto-discovers Waygates from 1.7x range and grants +35% discovery XP/gold.' },
+    { id: 'w_blink', branch: 'waypoint', tier: 2, name: 'Astral Blink Art', cost: 1, requires: ['w_root'], tags: ['Waypoint', 'Active Skill', 'Blink', 'Speed'], desc: 'Unlocks extended +6m range on [G] tactical phase blink.' },
+    { id: 'w_anchor', branch: 'waypoint', tier: 2, name: 'Anchor Architect', cost: 1, requires: ['w_root'], tags: ['Waypoint', 'Active Skill', 'Economy', 'Utility'], desc: '+1 extra Personal Astral Anchor [U] slot (3 total markers).' },
+    { id: 'w_blink_cd', branch: 'waypoint', tier: 3, name: 'Phase Stride', cost: 1, requires: ['w_blink'], tags: ['Waypoint', 'Notable', 'Active Skill', 'Blink', 'Cooldown', 'Dodge'], desc: 'Reduces [G] Astral Blink cooldown and spirituality cost by 35%.' },
+    { id: 'w_blink_dmg', branch: 'waypoint', tier: 3, name: 'Rift Ambush', cost: 1, requires: ['w_blink'], tags: ['Waypoint', 'Notable', 'Active Skill', 'Blink', 'Crit/Parry', 'Damage'], desc: 'First strike within 2.5s after blinking deals +35% ambush damage.' },
+    { id: 'w_compass', branch: 'waypoint', tier: 3, name: 'Compass Cartography', cost: 1, requires: ['w_anchor'], tags: ['Waypoint', 'Notable', 'Speed', 'Economy'], desc: 'Compass auto-move [N/NE/.../target] sprints cleanly with zero fatigue.' },
+    { id: 'w_recall', branch: 'waypoint', tier: 3, name: 'Quick Recall', cost: 1, requires: ['w_anchor'], tags: ['Waypoint', 'Notable', 'Heal', 'Stamina', 'Utility'], desc: 'Fast-travel clears fatigue and restores 30% Spirit & Hydration on arrival.' },
+    { id: 'w_key_void', branch: 'waypoint', tier: 4, name: 'KEYSTONE: Rift Lord', cost: 2, requires: ['w_blink_cd', 'w_blink_dmg'], tags: ['Waypoint', 'Keystone', 'Active Skill', 'Blink', 'AoE', 'Cooldown'], desc: 'Chain Astral Blinks into Spell-Weave bursts with near-zero cooldown.' },
+    { id: 'w_key_omni', branch: 'waypoint', tier: 4, name: 'KEYSTONE: Omnipresent', cost: 2, requires: ['w_compass', 'w_recall'], tags: ['Waypoint', 'Keystone', 'Heal', 'Economy', 'Utility'], desc: 'Place portable beacons anywhere across all 6 biomes for effortless transit.' },
 
     // IV. Arcane Pathway & Spell-Weaving (9)
-    { id: 'p_root', branch: 'arcane', tier: 1, name: 'Spirit Conduit', cost: 1, requires: [], desc: '+20 Max Spirituality pool & faster ambient Spirit regeneration.' },
-    { id: 'p_distort', branch: 'arcane', tier: 2, name: 'Arcane Distortion', cost: 1, requires: ['p_root'], desc: 'Slot [4] Pathway skills gain +22% damage and knockback force.' },
-    { id: 'p_weave', branch: 'arcane', tier: 2, name: "Spell-Weaver's Flow", cost: 1, requires: ['p_root'], desc: 'Boosts Spell-Weave transition bonus after melee hits from +30% to +50%.' },
-    { id: 'p_domain', branch: 'arcane', tier: 3, name: 'Domain Expansion', cost: 1, requires: ['p_distort'], desc: 'Increases Pathway [C] Domain Burst AoE radius by +40%.' },
-    { id: 'p_overload', branch: 'arcane', tier: 3, name: 'Astral Overload', cost: 1, requires: ['p_distort'], desc: 'Reduces [Z/X/C] active cooldowns across every Pathway by 22%.' },
-    { id: 'p_siphon', branch: 'arcane', tier: 3, name: 'Spirit Siphon', cost: 1, requires: ['p_weave'], desc: 'Restores Spirituality on every melee/claw combo hit.' },
-    { id: 'p_alchemy', branch: 'arcane', tier: 3, name: 'Ritual Savant', cost: 1, requires: ['p_weave'], desc: 'Cauldron potion digestion grants +25 bonus Max Spirit and heals +35 HP (35% of 100 base HP).' },
-    { id: 'p_key_cataclysm', branch: 'arcane', tier: 4, name: 'KEYSTONE: Cataclysm', cost: 2, requires: ['p_domain', 'p_overload'], desc: 'Arcane Domain skills unleash devastating wide-radius shockwaves.' },
-    { id: 'p_key_archon', branch: 'arcane', tier: 4, name: 'KEYSTONE: Archon', cost: 2, requires: ['p_siphon', 'p_alchemy'], desc: 'Unlimited rhythm spell-weaving with rapid Spirit siphon sustain.' },
+    { id: 'p_root', branch: 'arcane', tier: 1, name: 'Spirit Conduit', cost: 1, requires: [], tags: ['Arcane', 'Root', 'Active Skill', 'Spirit/Weave'], desc: '+20 Max Spirituality pool & faster ambient Spirit regeneration.' },
+    { id: 'p_distort', branch: 'arcane', tier: 2, name: 'Arcane Distortion', cost: 1, requires: ['p_root'], tags: ['Arcane', 'Active Skill', 'Spirit/Weave', 'AoE', 'Damage'], desc: 'Slot [4] Pathway skills gain +22% damage and knockback force.' },
+    { id: 'p_weave', branch: 'arcane', tier: 2, name: "Spell-Weaver's Flow", cost: 1, requires: ['p_root'], tags: ['Arcane', 'Spirit/Weave', 'Damage'], desc: 'Boosts Spell-Weave transition bonus after melee hits from +30% to +50%.' },
+    { id: 'p_domain', branch: 'arcane', tier: 3, name: 'Domain Expansion', cost: 1, requires: ['p_distort'], tags: ['Arcane', 'Notable', 'Active Skill', 'Spirit/Weave', 'AoE'], desc: 'Increases Pathway [C] Domain Burst AoE radius by +40%.' },
+    { id: 'p_overload', branch: 'arcane', tier: 3, name: 'Astral Overload', cost: 1, requires: ['p_distort'], tags: ['Arcane', 'Notable', 'Active Skill', 'Spirit/Weave', 'Cooldown'], desc: 'Reduces [Z/X/C] active cooldowns across every Pathway by 22%.' },
+    { id: 'p_siphon', branch: 'arcane', tier: 3, name: 'Spirit Siphon', cost: 1, requires: ['p_weave'], tags: ['Arcane', 'Notable', 'Spirit/Weave'], desc: 'Restores Spirituality on every melee/claw combo hit.' },
+    { id: 'p_alchemy', branch: 'arcane', tier: 3, name: 'Ritual Savant', cost: 1, requires: ['p_weave'], tags: ['Arcane', 'Notable', 'Spirit/Weave', 'Heal', 'Economy'], desc: 'Cauldron potion digestion grants +25 bonus Max Spirit and heals +35 HP (35% of 100 base HP).' },
+    { id: 'p_key_cataclysm', branch: 'arcane', tier: 4, name: 'KEYSTONE: Cataclysm', cost: 2, requires: ['p_domain', 'p_overload'], tags: ['Arcane', 'Keystone', 'Active Skill', 'Spirit/Weave', 'AoE', 'Damage'], desc: 'Arcane Domain skills unleash devastating wide-radius shockwaves.' },
+    { id: 'p_key_archon', branch: 'arcane', tier: 4, name: 'KEYSTONE: Archon', cost: 2, requires: ['p_siphon', 'p_alchemy'], tags: ['Arcane', 'Keystone', 'Spirit/Weave', 'Heal', 'Damage'], desc: 'Unlimited rhythm spell-weaving with rapid Spirit siphon sustain.' },
 
     // V. Aura (Haki), Bloodline & Survival (9)
-    { id: 'a_root', branch: 'aura', tier: 1, name: 'Awakened Will', cost: 1, requires: [], desc: '+1.5x XP gain toward Armament [H] & Observation [K] Aura evolution.' },
-    { id: 'a_arm_power', branch: 'aura', tier: 2, name: 'Obsidian Hardening', cost: 1, requires: ['a_root'], desc: 'Boosts Armament Aura attack scaling and Stage progression speed.' },
-    { id: 'a_obs_sense', branch: 'aura', tier: 2, name: 'Sixth Sense', cost: 1, requires: ['a_root'], desc: '+1 Observation Auto-Dodge charge and faster dodge recharge.' },
-    { id: 'a_arm_break', branch: 'aura', tier: 3, name: "Conqueror's Impact", cost: 1, requires: ['a_arm_power'], desc: 'Armament strikes rupture enemy guards and inflict stun shock.' },
-    { id: 'a_armor_mast', branch: 'aura', tier: 3, name: 'Forged Bastion', cost: 1, requires: ['a_arm_power'], desc: '+10% extra Damage Reduction & +40 Max HP from equipped Armor.' },
-    { id: 'a_blood_cd', branch: 'aura', tier: 3, name: 'Ancient Bloodline', cost: 1, requires: ['a_obs_sense'], desc: 'Reduces Bloodline Signature [V] cooldown by 25%.' },
-    { id: 'a_diplomat', branch: 'aura', tier: 3, name: 'Silver-Tongue Envoy', cost: 1, requires: ['a_obs_sense'], desc: 'Merchant Amara prices discounted by 15% across all items.' },
-    { id: 'a_key_sovereign', branch: 'aura', tier: 4, name: 'KEYSTONE: Aura Sovereign', cost: 2, requires: ['a_arm_break', 'a_armor_mast'], desc: 'Armament Stage 5 radiates overwhelming attack power & damage reduction.' },
-    { id: 'a_key_sage', branch: 'aura', tier: 4, name: 'KEYSTONE: Instinct Sage', cost: 2, requires: ['a_blood_cd', 'a_diplomat'], desc: 'Up to +3 bonus Observation Dodges with rapid instinctive recovery.' }
+    { id: 'a_root', branch: 'aura', tier: 1, name: 'Awakened Will', cost: 1, requires: [], tags: ['Aura', 'Root', 'Aura/Defense', 'Economy'], desc: '+1.5x XP gain toward Armament [H] & Observation [K] Aura evolution.' },
+    { id: 'a_arm_power', branch: 'aura', tier: 2, name: 'Obsidian Hardening', cost: 1, requires: ['a_root'], tags: ['Aura', 'Aura/Defense', 'Damage'], desc: 'Boosts Armament Aura attack scaling and Stage progression speed.' },
+    { id: 'a_obs_sense', branch: 'aura', tier: 2, name: 'Sixth Sense', cost: 1, requires: ['a_root'], tags: ['Aura', 'Aura/Defense', 'Crit/Parry', 'Dodge'], desc: '+1 Observation Auto-Dodge charge and faster dodge recharge.' },
+    { id: 'a_arm_break', branch: 'aura', tier: 3, name: "Conqueror's Impact", cost: 1, requires: ['a_arm_power'], tags: ['Aura', 'Notable', 'Aura/Defense', 'Guard Break'], desc: 'Armament strikes rupture enemy guards and inflict stun shock.' },
+    { id: 'a_armor_mast', branch: 'aura', tier: 3, name: 'Forged Bastion', cost: 1, requires: ['a_arm_power'], tags: ['Aura', 'Notable', 'Aura/Defense', 'Heal'], desc: '+10% extra Damage Reduction & +40 Max HP from equipped Armor.' },
+    { id: 'a_blood_cd', branch: 'aura', tier: 3, name: 'Ancient Bloodline', cost: 1, requires: ['a_obs_sense'], tags: ['Aura', 'Notable', 'Active Skill', 'Aura/Defense', 'Cooldown'], desc: 'Reduces Bloodline Signature [V] cooldown by 25%.' },
+    { id: 'a_diplomat', branch: 'aura', tier: 3, name: 'Silver-Tongue Envoy', cost: 1, requires: ['a_obs_sense'], tags: ['Aura', 'Notable', 'Economy'], desc: 'Merchant Amara prices discounted by 15% across all items.' },
+    { id: 'a_key_sovereign', branch: 'aura', tier: 4, name: 'KEYSTONE: Aura Sovereign', cost: 2, requires: ['a_arm_break', 'a_armor_mast'], tags: ['Aura', 'Keystone', 'Aura/Defense', 'Damage'], desc: 'Armament Stage 5 radiates overwhelming attack power & damage reduction.' },
+    { id: 'a_key_sage', branch: 'aura', tier: 4, name: 'KEYSTONE: Instinct Sage', cost: 2, requires: ['a_blood_cd', 'a_diplomat'], tags: ['Aura', 'Keystone', 'Aura/Defense', 'Crit/Parry', 'Dodge', 'Heal'], desc: 'Up to +3 bonus Observation Dodges with rapid instinctive recovery.' }
   ];
 
   const SHARED_DROPS = {
@@ -218,13 +218,60 @@
     { cmd: '/sequence 0', cat: 'Arcane', desc: 'Sets Sequence Rank from 9 down to 0 (True God) when testing endgame builds.' },
     { cmd: '/summon Sea_Serpent 50', cat: 'World', desc: 'Spawns any named creature species at optional custom level directly ahead of the player.' },
     { cmd: '/tpbiome tinkertown', cat: 'Travel', desc: 'Warps immediately to hub, whisperwoods, desert, tundra, ashlands, tinkertown, or harbor.' },
+    { cmd: '/weather blood_tempest', cat: 'Weather', desc: 'Sets weather or triggers a cataclysm: clear, overcast, rain, wind, snow, blood_tempest, ash_blizzard, astral_maelstrom, crisis, status.' },
     { cmd: '/preset low_power', cat: 'Graphics', desc: 'Applies 30 FPS / 260m / 3x3 chunk battery-saving preset (also supports effect, balanced, ultra).' },
     { cmd: '/save manual', cat: 'Save', desc: 'Writes ZSTD-compressed manual save to user://legends_of_taros_save.zstd (/load to restore).' }
+  ];
+
+  const SKILL_TAGS = [
+    'Keystone', 'Active Skill', 'Crit/Parry', 'Grapple/Glide', 'Spirit/Weave', 'Aura/Defense'
+  ];
+
+  const BODY_TYPES = {
+    male: {
+      label: 'Male Silhouette',
+      tailoring: 'Broad square-cut Victorian shoulders, tailored greatcoat lapels, heavy waist sash, and armored greaves.',
+      creatorFlow: 'Choose Male or Female at the top of Tabbed Character Creator (3 Miller\'s Law tabs: Identity & Bloodline, Face/Skin/Hair, Build & Attire).'
+    },
+    female: {
+      label: 'Female Silhouette',
+      tailoring: 'Contoured waist coat, flared Victorian hemline, refined shoulder silhouette, and agile cloak silhouette.',
+      creatorFlow: 'Preserves Male/Female selection across appearance edits, race swaps, and ZSTD save round-trips.'
+    }
+  };
+
+  const ASCENSION_SEQUENCES = [
+    { rank: 10, label: 'Mortal', title: 'Unawakened Mortal', spirit: 80, resonance: '+0%', attireVisual: 'Native Cultural Garb & Starter Coat', auraHint: 'Awaken at any Unknown Pathway Shrine [E].' },
+    { rank: 9, label: 'Seq 9', title: 'Low Sequence Initiate', spirit: 105, resonance: '+5%', attireVisual: 'Subtle Brass Pip Trim & Faint Emissive Cuff', auraHint: 'First Ritual Cauldron potion digested.' },
+    { rank: 8, label: 'Seq 8', title: 'Awakened Adepta', spirit: 130, resonance: '+10%', attireVisual: 'Engraved Shoulder Mantle & Spirit Piping', auraHint: 'Pathway Skills [Z/X] sharpen.' },
+    { rank: 7, label: 'Seq 7', title: 'Arcane Practitioner', spirit: 155, resonance: '+15%', attireVisual: 'Emissive Lapel Sigils & Floating Cuffs', auraHint: 'Mid-tier Mastery unlocks.' },
+    { rank: 6, label: 'Seq 6', title: 'Ascendant Artisan', spirit: 180, resonance: '+20%', attireVisual: 'Twin Shoulder Epaulets & Luminous Sash', auraHint: 'Stronger Spell-Weave synergy.' },
+    { rank: 5, label: 'Seq 5', title: 'Half-Saint Vanguard', spirit: 205, resonance: '+25%', attireVisual: 'Single Astral Halo Ring & Glowing Hemline', auraHint: 'Peak Low/Mid Sequence cap.' },
+    { rank: 4, label: 'Seq 4', title: 'Demigod Saint', spirit: 230, resonance: '+30%', attireVisual: 'Twin Orbiting Rings & Astral Motes', auraHint: 'Domain Expansion [C] surges.' },
+    { rank: 3, label: 'Seq 3', title: 'High Sequence Saint', spirit: 255, resonance: '+35%', attireVisual: 'Triple Crown Halo & Radiant Cloak Trim', auraHint: 'Massive Stamina & Spirit sustain.' },
+    { rank: 2, label: 'Seq 2', title: 'Angel of the Epoch', spirit: 280, resonance: '+40%', attireVisual: 'Winged Spectral Crest & Dual Orbit Rings', auraHint: 'Near-godhood combat velocity.' },
+    { rank: 1, label: 'Seq 1', title: 'Archangel Herald', spirit: 305, resonance: '+45%', attireVisual: 'Sovereign Mantle & Dense Starfield Motes', auraHint: 'One step below True Apotheosis.' },
+    { rank: 0, label: 'Seq 0', title: 'True Sovereign (Seq 0)', spirit: 330, resonance: '+50%', attireVisual: 'Full Celestial Crown, Astral Wings & Sovereign Aura', auraHint: 'Maximum Pathway Ascension & Constellation Mastery.' }
+  ];
+
+  const WEATHER_STATES = [
+    { id: 'CLEAR', label: 'Clear Skies', isCrisis: false, windSpeed: '1.5 m/s', surface: 'Dry Terrain', effect: 'Calm Atmosphere · Standard Regen', biomes: 'Verdant Heartlands, Sunscorch Desert, Crimson Canyons' },
+    { id: 'OVERCAST', label: 'Overcast Mist', isCrisis: false, windSpeed: '3.2 m/s', surface: 'Light Mist Dew', effect: 'Atmospheric Fog Veil (1.45x)', biomes: 'Ironspire Metropolis, Mirrorlake Marshes' },
+    { id: 'RAIN', label: 'Ironfall Rain', isCrisis: false, windSpeed: '6.5 m/s', surface: 'Wet Specular Roads', effect: 'Wet Surfaces & Distant Lightning', biomes: 'Azure Coast & Sea, Whisperwoods' },
+    { id: 'WIND_GALE', label: 'Highland Gale', isCrisis: false, windSpeed: '14.5 m/s', surface: 'Wind-Swept Dust', effect: 'Strong Crosswinds (Airborne Drift)', biomes: 'Skyreach Peaks, Crimson Canyons' },
+    { id: 'SNOW', label: 'Frostfall Snow', isCrisis: false, windSpeed: '5.0 m/s', surface: 'Snow Accumulation', effect: 'Frost Chill (Mitigate w/ Torch [T] or Aura [H])', biomes: 'Frostpeak Tundra, Skyreach Peaks' },
+    { id: 'BLOOD_TEMPEST', label: 'CRISIS: Blood Tempest', isCrisis: true, windSpeed: '17.0 m/s', surface: 'Rain-Slick Crimson', effect: 'Crisis Cataclysm · Crimson Lightning & Strong Crosswinds', biomes: 'Crimson Canyons, Azure Coast & Sea' },
+    { id: 'ASH_BLIZZARD', label: 'CRISIS: Ash Blizzard', isCrisis: true, windSpeed: '13.5 m/s', surface: 'Frozen Cinder Crust', effect: 'Crisis Cataclysm · Heavy Frost Chill + Crosswinds', biomes: 'Obsidian Ashlands, Frostpeak Tundra' },
+    { id: 'ASTRAL_MAELSTROM', label: 'CRISIS: Astral Maelstrom', isCrisis: true, windSpeed: '12.0 m/s', surface: 'Starlight Resonance', effect: 'Crisis Cataclysm · +15% Passive Spirit Regen Resonance', biomes: 'Starfall Plateau, Emerald Whisperwoods' }
   ];
 
   global.TAROS_DATA = {
     SKILL_BRANCHES,
     SKILL_NODES,
+    SKILL_TAGS,
+    BODY_TYPES,
+    ASCENSION_SEQUENCES,
+    WEATHER_STATES,
     SHARED_DROPS,
     CREATURES,
     PATHWAYS,

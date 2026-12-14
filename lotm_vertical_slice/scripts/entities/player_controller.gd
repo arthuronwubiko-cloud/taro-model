@@ -1558,7 +1558,7 @@ func apply_appearance_by_keys(state: Dictionary) -> void:
 	var pal_key := String(state.get("palette_key", "Midnight Victorian"))
 	var gear_key := String(state.get("headgear", "None"))
 	var race_key := String(state.get("race", progression.race_name if progression else "Human"))
-	var body_key := _normalize_body_type(String(state.get("body_type", "male")))
+	var body_key := _normalize_body_type(String(state.get("body_type", body_type)))
 	var normalized := {
 		"face_key": face_key, "facial_feature": feat_key, "eye_key": eye_key,
 		"skin_key": skin_key, "hair_style": hair_style, "hair_col_key": hair_key,
