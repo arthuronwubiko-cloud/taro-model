@@ -336,7 +336,7 @@ def verify_textures(errors: list[str], summaries: list[str]) -> None:
     expected_orm: dict[str, tuple[float, float]] = {}
     for m in re.finditer(r'"([a-z0-9_]+)"\s*:\s*\{[^}]*"orm_r"\s*:\s*([0-9.]+)[^}]*"orm_m"\s*:\s*([0-9.]+)', loader_src):
         expected_orm[m.group(1)] = (float(m.group(2)), float(m.group(3)))
-    for m in re.finditer(r'"profile"\s*:\s*"(terrain_[a-z]+)".*?"orm_r"\s*:\s*([0-9.]+).*?"orm_m"\s*:\s*([0-9.]+)', world_src, re.DOTALL):
+    for m in re.finditer(r'"profile"\s*:\s*"(terrain_[a-z]+)"[^}]*"orm_r"\s*:\s*([0-9.]+)[^}]*"orm_m"\s*:\s*([0-9.]+)', world_src):
         expected_orm[m.group(1)] = (float(m.group(2)), float(m.group(3)))
 
     checked = 0
@@ -502,6 +502,15 @@ def verify_gdscript(errors: list[str], summaries: list[str]) -> None:
         errors.append("No .gd files found")
         return
 
+    # Pre-collect typed array/packed-array identifiers across all .gd files
+    typed_array_vars: set[str] = set()
+    for gf in gd_files:
+        txt_all = open(gf, encoding="utf-8").read()
+        for m_ta in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:Array\[[^\]]+\]|Packed[A-Za-z0-9]+Array\b)", txt_all):
+            typed_array_vars.add(m_ta.group(1))
+        for m_tp in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*:=\s*(?:Packed[A-Za-z0-9]+Array\s*\(|\[[^\]]*\]\s*as\s+Array\[)", txt_all):
+            typed_array_vars.add(m_tp.group(1))
+
     for gf in gd_files:
         rel = os.path.relpath(gf, PROJECT_DIR)
         txt = open(gf, encoding="utf-8").read()
@@ -532,8 +541,17 @@ def verify_gdscript(errors: list[str], summaries: list[str]) -> None:
                 m_w = re.match(r"^(?:var|const)\s+\w+\s*:=\s*(.+)$", s)
                 if m_w:
                     rhs = m_w.group(1).strip()
-                    if (re.match(r"^[A-Za-z_][A-Za-z0-9_.]*\.get\(", rhs) or rhs.startswith("JSON.parse_string(")) and " as " not in rhs:
-                        errors.append(f"{rel}:{ln_no}: uncast Variant := inference hazard ({s})")
+                    if " as " not in rhs:
+                        if re.match(r"^[A-Za-z_][A-Za-z0-9_.]*\.get\(", rhs) or rhs.startswith("JSON.parse_string("):
+                            errors.append(f"{rel}:{ln_no}: uncast Variant := inference hazard ({s})")
+                        else:
+                            m_sub = re.match(r"^([A-Za-z_][A-Za-z0-9_.]*)\[([^\]]+)\]$", rhs)
+                            if m_sub:
+                                base_expr = m_sub.group(1)
+                                key_expr = m_sub.group(2).strip()
+                                leaf_var = base_expr.split(".")[-1]
+                                if key_expr.startswith('"') or key_expr.startswith("'") or leaf_var not in typed_array_vars:
+                                    errors.append(f"{rel}:{ln_no}: uncast Variant := subscript hazard ({s})")
 
         # Validate literal preload/load/const res:// paths
         for m_res in re.finditer(r'(?:preload|load)\(\s*"(res://[^"]+)"\s*\)', txt):
@@ -582,33 +600,47 @@ def verify_systems_and_originality(banned_re: re.Pattern[str], errors: list[str]
         if f'"{bname}":' not in wth_src:
             errors.append(f"WeatherCrisisSystem missing biome weights for '{bname}'")
 
-    # 2. CI originality scan across repo targets
+    # 2. CI originality scan across all non-binary UTF-8 repo targets (matches godot-check.yml)
     scan_targets = [
         os.path.join(REPO_ROOT, "HOW_TO_INSTALL.md"),
         os.path.join(REPO_ROOT, "HOW_TO_PLAY.md"),
+        os.path.join(REPO_ROOT, "VERIFICATION-LOG.md"),
         os.path.join(REPO_ROOT, "docs", "TEARDOWN-TOP20-SKILL-TREES.md"),
+        os.path.join(REPO_ROOT, "scripts"),
         os.path.join(REPO_ROOT, "site"),
         PROJECT_DIR,
     ]
-    text_exts = {".gd", ".gdshader", ".json", ".md", ".txt", ".html", ".css", ".js", ".xml", ".tscn", ".godot", ".py", ".cfg"}
+    binary_exts = {
+        ".glb", ".gltf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico",
+        ".ogg", ".wav", ".mp3", ".ttf", ".otf", ".woff", ".woff2",
+        ".scn", ".res", ".zstd", ".zip", ".gz", ".tar", ".dmg", ".exe",
+    }
     for target in scan_targets:
         if os.path.isfile(target):
             files = [target]
         elif os.path.isdir(target):
-            files = [
-                os.path.join(dp, fn)
-                for dp, _, fns in os.walk(target)
-                for fn in fns
-                if os.path.splitext(fn)[1].lower() in text_exts
-            ]
+            files = []
+            for dp, dirnames, fns in os.walk(target):
+                dirnames[:] = [d for d in dirnames if d not in {".git", ".godot", "node_modules", "__pycache__"}]
+                for fn in fns:
+                    if os.path.splitext(fn)[1].lower() in binary_exts:
+                        continue
+                    files.append(os.path.join(dp, fn))
         else:
             continue
         for fp in sorted(files):
-            if os.path.normpath(fp) == os.path.normpath(__file__):
+            norm_fp = os.path.normpath(fp)
+            if norm_fp == os.path.normpath(__file__) or os.path.basename(norm_fp) in {"godot-check.yml", "verify-site.mjs"}:
                 continue
             try:
-                content = open(fp, encoding="utf-8", errors="ignore").read()
+                raw = open(fp, "rb").read()
             except OSError:
+                continue
+            if b"\x00" in raw:
+                continue
+            try:
+                content = raw.decode("utf-8")
+            except UnicodeDecodeError:
                 continue
             m_ip = banned_re.search(content)
             if m_ip:

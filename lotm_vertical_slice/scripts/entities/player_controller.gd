@@ -3974,7 +3974,8 @@ func _perform_attack() -> void:
 		var burst_col := Color(1.0, 0.78, 0.22, 0.82) if combo_step == 3 else Color(0.92, 0.94, 1.0, 0.65)
 		if progression != null and progression.sequence_rank <= 9:
 			burst_col = burst_col.lerp(get_active_pathway_vfx_colors().get("emissive", burst_col) as Color, 0.45)
-		world.spawn_vfx_burst(global_position + forward * 1.8 + Vector3(0, 1.1, 0), burst_col, (0.95 if combo_step == 3 else 0.55) * (1.0 + float(evo_tier) * 0.12), combo_step == 3, forward)
+		var melee_include_extras: bool = (combat_feedback == null or landed_enemy == null)
+		world.spawn_vfx_burst(global_position + forward * 1.8 + Vector3(0, 1.1, 0), burst_col, (0.95 if combo_step == 3 else 0.55) * (1.0 + float(evo_tier) * 0.12), combo_step == 3, forward, melee_include_extras)
 	if melee_hits > 0:
 		status_message.emit("%s [%s] cleaved %d foe%s for %.0f dmg!" % [label_name, combo_tag, melee_hits, "" if melee_hits == 1 else "s", dmg])
 	else:

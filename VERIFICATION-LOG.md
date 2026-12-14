@@ -4,8 +4,8 @@ Accurate, evidence-backed record of automated checks and live interactive inspec
 
 ---
 
-## 1. Godot 4.3+ Vertical Slice Static Audit
-- **Scope Verified:** All 22 GDScript `.gd` files in `lotm_vertical_slice/`, `project.godot`, `export_presets.cfg`, and `lotm_vertical_slice/tests/run_tests.gd`.
+## 1. Godot 4.3+ Vertical Slice Static Audit (Pre-Overhaul Baseline)
+- **Scope Verified (Pre-Overhaul Baseline):** Initial 22 GDScript `.gd` files in `lotm_vertical_slice/`, `project.godot`, `export_presets.cfg`, and `lotm_vertical_slice/tests/run_tests.gd` (see Section 8 for the post-overhaul 38-script / 145-GLB / 96-PNG verification).
 - **Static Checks Passed:**
   - `general/text_to_speech=true` confirmed at `project.godot`.
   - All **45/45 Skill Tree Nodes** wired across 5 branching pillars (`0` unwired nodes).
@@ -70,3 +70,39 @@ Executed via live Chromium browser automation on Desktop (`1280×800`) and Mobil
 - **Archive Validation:** ZIP and TAR/GZ extraction checks passed; the macOS DMG passed `hdiutil verify`.
 - **Manifest Validation:** SHA-256 checksums and byte sizes for all five published artifacts were verified.
 - **Runtime Verification:** The full Godot suite passed 860 tests with 0 failures; the macOS exported executable was identified as a Universal 2 binary.
+
+---
+
+## 8. Full Overhaul Verification (`2026-12-13`, Visual, 145 3D Models, 96 PBR/Terrain Textures, Weather/VFX, Male/Female & Pathway Evolution, Top-20 Skill Tree & UI/UX)
+- **Verified Asset & Code Counts:**
+  - **GDScript & Shaders:** `38` `.gd` files (balanced delimiters, tab indentation, unique scoped functions, valid `res://` links, zero uncast `Variant :=` hazards) and `3` `.gdshader` files (`skin_sss.gdshader`, `aura_haki_rim.gdshader`, `vfx_slash_arc.gdshader` — `GL Compatibility` safe with guarded `pow()` bases and `Low Spark` HDR clamp).
+  - **3D Models (`145/145` `.glb`):** `30` mobs (`mob_01..30`, including mirrored Z-axis wing flaps on all `5` `wyvern`-archetype mobs), `14` armor, `8` attire, `54` weapons, `2` ammo, `5` hooks, `24` items (`itm_13` renamed to `"Arcane Characteristic"` for 100% IP originality), `6` stations, and `2` vehicles (`max_dim_err = 0.000000m`, `tri_ratio=[0.08, 0.88]` of `lod0_tris`, `100%` outward CCW winding, `#12141A` albedo floor, required sockets & collision proxies, `0` orphaned `.glb` files).
+  - **PBR Textures (`96/96` `512×512` RGB PNGs across `32` profiles):** `17` core material profiles + `7` compound profiles + `8` seamless biome `terrain_*` profiles (`_albedo`, `_orm`, `_normal` — seamless periodic borders, OpenGL `+Y` green-up normals, `#12141A` albedo floor, ORM config alignment).
+  - **Regression Test Coverage (`lotm_vertical_slice/tests/run_tests.gd`):** Expanded with `_test_model_3d_loader_pbr_and_mob_profiles()`, `_test_glb_binary_headers_and_bounds()` (auditing all `145` `.glb` binary headers, glTF 2.0 bounds, triangle budgets, and sockets directly in GDScript), `_test_terrain_pbr_and_weather_surface_state()`, `_test_weather_crisis_system()`, `_test_vfx_combat_feedback_and_evolution()`, and `_test_ui_constellation_and_theme_invariants()`.
+- **Suite 1 — Python Overhaul Assets, Textures, Shaders, GDScript & Originality (`python3 lotm_vertical_slice/tools/verify_overhaul_assets_and_gdscript.py`):**
+  ```text
+  OVERHAUL VERIFICATION PASSED:
+    ✓ GLB Audit: checked=145/145, winged_flaps=5/5, max_dim_err=0.000000m, tri_ratio=[0.08, 0.88], orphaned=0
+    ✓ PBR Texture Audit: checked=96/96 PNGs across 32 profiles (512x512 RGB, seamless, +Y normals, #12141A floor)
+    ✓ Shader Audit: verified 3 .gdshader files (GL Compatibility & pow() guards clean)
+    ✓ GDScript Audit: verified 38 .gd files (delimiters, tabs, unique funcs, res:// links, zero Variant := hazards)
+    ✓ Domain & Originality Audit: 30 species, 45 skill nodes, 31 pathways, 8 weather states, 0 banned IP tokens
+  ```
+- **Suite 2 — Website, Guide Parity, CSP & WCAG 2.1 AA Contrast (`node scripts/verify-site.mjs`):**
+  ```text
+  LEGENDS OF THE TAROS — SITE VERIFICATION PASSED:
+    ✓ Guide parity check passed (root and lotm_vertical_slice identical).
+    ✓ Originality & copy hygiene check passed across 11 files.
+    ✓ Security, CSP, DOM-safety, SEO, and link checks passed across all 4 HTML pages.
+    ✓ Night (Lampblack) WCAG 2.1 AA contrast checks passed (all pairs >= 4.5:1).
+    ✓ Day (Aged Vellum) WCAG 2.1 AA contrast checks passed (all pairs >= 4.5:1).
+    ✓ Data verification passed (30 creatures, 45 skill nodes).
+  ```
+- **Suite 3 — Cross-Platform Release Packager (`node scripts/test-package-release.mjs`):**
+  ```text
+  Release packager test passed.
+  ```
+- **Suite 4 — CI Originality Scan (`grep -rIniwE "<godot-check.yml pattern>" --exclude-dir=.git --exclude=godot-check.yml lotm_vertical_slice HOW_TO_INSTALL.md HOW_TO_PLAY.md site`):**
+  - Exited `1` (`0` matches across `lotm_vertical_slice/`, `HOW_TO_INSTALL.md`, `HOW_TO_PLAY.md`, and `site/`).
+- **VM Runtime Note:** Neither `godot` nor `blender` is installed locally in this Linux devbox container, so live Godot 4.3 headless project import (`godot --headless --import`) and headless GDScript execution (`godot --headless -s res://tests/run_tests.gd`) execute in GitHub Actions via [`.github/workflows/godot-check.yml`](.github/workflows/godot-check.yml).
+

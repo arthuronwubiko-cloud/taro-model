@@ -66,6 +66,7 @@ func _initialize() -> void:
 	_test_endless_chunk_streaming_and_persistence()
 	_test_escape_settings_and_moderation()
 	_test_model_3d_loader_pbr_and_mob_profiles()
+	_test_glb_binary_headers_and_bounds()
 	_test_terrain_pbr_and_weather_surface_state()
 	_test_weather_crisis_system()
 	_test_vfx_combat_feedback_and_evolution()
@@ -917,6 +918,88 @@ func _test_model_3d_loader_pbr_and_mob_profiles() -> void:
 		_check(raised_x > 75.0 and absf(idle_x - 48.0) < 1.5, "Sunscale_Scorpion tail strikes toward 82 deg and smoothly resets to 48 deg when idle")
 	scorp.free()
 
+func _test_glb_binary_headers_and_bounds() -> void:
+	var assets: Dictionary = AssetRegistryScript.get_all_assets()
+	_check(assets.size() == 145, "GLB binary audit covers all 145 manifest assets")
+	for aid_var in assets.keys():
+		var aid: String = String(aid_var)
+		var spec: Dictionary = assets[aid] as Dictionary
+		var glb_path: String = String(spec.get("glb_path", ""))
+		var f: FileAccess = FileAccess.open(glb_path, FileAccess.READ)
+		_check(f != null, "%s GLB opens cleanly (%s)" % [aid, glb_path])
+		if f == null:
+			continue
+		f.big_endian = false
+		var magic: int = f.get_32()
+		var ver: int = f.get_32()
+		var total_len: int = f.get_32()
+		var json_len: int = f.get_32()
+		var json_type: int = f.get_32()
+		_check(magic == 0x46546C67 and ver == 2 and total_len == f.get_length(), "%s GLB header magic/version/length valid" % aid)
+		_check(json_type == 0x4E4F534A and json_len > 0, "%s GLB JSON chunk valid" % aid)
+		var raw_gltf: Variant = JSON.parse_string(f.get_buffer(json_len).get_string_from_utf8())
+		f.close()
+		var gltf: Dictionary = raw_gltf as Dictionary if raw_gltf is Dictionary else {}
+		var asset_meta: Dictionary = gltf.get("asset", {}) as Dictionary
+		_check(String(asset_meta.get("version", "")) == "2.0", "%s glTF asset.version is 2.0" % aid)
+
+		var nodes: Array = gltf.get("nodes", []) as Array
+		var meshes: Array = gltf.get("meshes", []) as Array
+		var accessors: Array = gltf.get("accessors", []) as Array
+		var node_names: Dictionary = {}
+		var has_bounds: bool = false
+		var min_v: Vector3 = Vector3.ZERO
+		var max_v: Vector3 = Vector3.ZERO
+		var total_tris: int = 0
+
+		for n_var in nodes:
+			var node_d: Dictionary = n_var as Dictionary
+			var nname: String = String(node_d.get("name", ""))
+			node_names[nname] = true
+			if not node_d.has("mesh"):
+				continue
+			var is_col_only: bool = nname.ends_with("-convcolonly") or nname.ends_with("-colonly")
+			var mesh_idx: int = int(node_d.get("mesh", -1))
+			if mesh_idx < 0 or mesh_idx >= meshes.size():
+				continue
+			var mesh_d: Dictionary = meshes[mesh_idx] as Dictionary
+			var prims: Array = mesh_d.get("primitives", []) as Array
+			for p_var in prims:
+				var prim_d: Dictionary = p_var as Dictionary
+				if prim_d.has("indices"):
+					var idx_acc_i: int = int(prim_d.get("indices", -1))
+					if idx_acc_i >= 0 and idx_acc_i < accessors.size():
+						var idx_acc: Dictionary = accessors[idx_acc_i] as Dictionary
+						total_tris += int(idx_acc.get("count", 0)) / 3
+				if is_col_only:
+					continue
+				var attrs: Dictionary = prim_d.get("attributes", {}) as Dictionary
+				if attrs.has("POSITION"):
+					var pos_acc_i: int = int(attrs.get("POSITION", -1))
+					if pos_acc_i >= 0 and pos_acc_i < accessors.size():
+						var pos_acc: Dictionary = accessors[pos_acc_i] as Dictionary
+						var amin: Array = pos_acc.get("min", []) as Array
+						var amax: Array = pos_acc.get("max", []) as Array
+						if amin.size() == 3 and amax.size() == 3:
+							var pmin := Vector3(float(amin[0]), float(amin[1]), float(amin[2]))
+							var pmax := Vector3(float(amax[0]), float(amax[1]), float(amax[2]))
+							if not has_bounds:
+								min_v = pmin
+								max_v = pmax
+								has_bounds = true
+							else:
+								min_v = Vector3(minf(min_v.x, pmin.x), minf(min_v.y, pmin.y), minf(min_v.z, pmin.z))
+								max_v = Vector3(maxf(max_v.x, pmax.x), maxf(max_v.y, pmax.y), maxf(max_v.z, pmax.z))
+
+		var expected_dims: Vector3 = AssetRegistryScript.get_dimensions(spec)
+		_check(has_bounds and (max_v - min_v).distance_to(expected_dims) < 0.01, "%s visual bounds match manifest dimensions" % aid)
+		_check(total_tris > 0 and total_tris <= int(spec.get("lod0_tris", 0)), "%s triangle count (%d) fits lod0_tris budget" % [aid, total_tris])
+		var req_sock: String = String(spec.get("socket_marker", ""))
+		if req_sock.is_empty():
+			req_sock = String(spec.get("vfx_socket_name", ""))
+		if not req_sock.is_empty():
+			_check(node_names.has(req_sock), "%s contains required socket '%s'" % [aid, req_sock])
+
 func _test_terrain_pbr_and_weather_surface_state() -> void:
 	var wld := WorldScript.new()
 	wld._ensure_shared_chunk_resources()
@@ -1079,6 +1162,8 @@ func _test_vfx_combat_feedback_and_evolution() -> void:
 	ply.set_body_type("female")
 	ply.apply_appearance_by_keys({"race": "Human"})
 	_check(ply.body_type == "female", "apply_appearance_by_keys preserves body_type when omitted")
+	ply.set_body_type("male")
+	_check(ply.body_type == "male" and ply.right_shoulder != null and ply.right_shoulder.position.x > 0.37, "set_body_type('male') restores male body_type and shoulder offset (> 0.37)")
 
 	prog.pathway = "Unawakened Mortal"
 	prog.sequence_rank = 10
