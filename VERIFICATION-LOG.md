@@ -70,3 +70,19 @@ Executed via live Chromium browser automation on Desktop (`1280×800`) and Mobil
 - **Archive Validation:** ZIP and TAR/GZ extraction checks passed; the macOS DMG passed `hdiutil verify`.
 - **Manifest Validation:** SHA-256 checksums and byte sizes for all five published artifacts were verified.
 - **Runtime Verification:** The full Godot suite passed 860 tests with 0 failures; the macOS exported executable was identified as a Universal 2 binary.
+
+---
+
+## 8. Skeletal Articulation, World Streaming, Settings & Doc/Site Sync (`2026-12-13` / `2026-12-14`)
+- **Godot 4.3 CI (`main @ 1f569a8`):**
+  - `Godot Check` (run `49163002395`): passed **Copyright / originality scan**, **Vercel static website & guide parity verification**, and **Import, parse & run tests (Godot 4.3 headless)** covering `23` test suites (`219` `_check` assertions in `lotm_vertical_slice/tests/run_tests.gd`, including `_test_endless_chunk_streaming_and_persistence`, `_test_escape_settings_and_moderation`, and `_test_skeletal_rigs_and_articulation`).
+  - `Build Standalone Game` (run `49163002402`): passed **Export Windows, Linux & macOS (Godot 4.3 templates)**, **Code-sign macOS .app, Zip (ditto) & UDZO .dmg (native macOS)** (`macos-latest` with `--deep` + runtime entitlements + `codesign --verify --deep --strict`), and **Publish GitHub Release** (`latest-build`).
+- **Static & Packaging Gates (`2026-12-14`):**
+  - `npm run verify` (`node scripts/verify-site.mjs`) -> exit `0` (guide parity, originality/copy hygiene across 11 files, CSP/DOM/link checks, Night/Day WCAG 2.1 AA contrast >= `4.5:1`, `30` creatures, `45` skill nodes).
+  - `npm run verify:release` -> exit `0`; `npm run test:packager` -> exit `0`.
+  - GDScript indentation scan across all `.gd` files -> `0` leading-space lines; originality scan -> `0` matches.
+- **Live Chromium QA Pass #3 (`http://localhost:4173` via Playwright):**
+  - Verified `/`, `/install`, `/play`, and `/legal` across Desktop (`1280×800`), Tablet (`820×1024`), and Mobile (`375×812`): HTTP `200`, `0` console/page/request errors, `0px` horizontal overflow.
+  - Caught and fixed `.copy-btn` selector in `site/scripts/app.js` (`[data-copy], .copy-btn`) so macOS & Linux `<pre>` copy buttons in `site/install.html` copy commands to clipboard and fire the `#site-toast` confirmation; re-verified clipboard contents in Chromium.
+  - Synced `site/index.html`, `site/install.html`, `site/play.html`, `HOW_TO_PLAY.md`, `lotm_vertical_slice/HOW_TO_PLAY.md`, `lotm_vertical_slice/DOWNLOAD_GUIDE.md`, `lotm_vertical_slice/WIKI_COMMANDS.md`, `lotm_vertical_slice/CHANGELOG.md`, `docs/SITE-DESIGN-AND-AUDITS.md`, and removed 3 zero-byte empty stub files in `lotm_vertical_slice/tools/`.
+

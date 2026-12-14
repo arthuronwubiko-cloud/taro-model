@@ -45,7 +45,7 @@ The objective panel remains visible throughout this opening sequence and saves i
 
 ### Pause & Settings Page (`[Esc]` / `[O]`)
 Press **`Esc`** during gameplay (or **`O`**, click the top-left **`[Esc] Menu / Settings`** HUD button, or choose **`Settings & Accessibility`** on the Starter Menu) to open the **6-Tab Pause & Settings Page**:
-- **General:** Graphics/Power Presets, Camera Mode (`[F5]`), **Camera Distance (`2.4–8.0m`)**, Mouse/Controller Sensitivity, Invert Y, FOV, **Shift-Lock Switch (`Left Alt`)**, Camera Head-Bob, **Reduced Motion**, HUD visibility toggles (*Minimap*, *Controls Legend*, *Crosshair*, **Live Performance Stats Overlay**), UI Scale (`85%–125%`), **Auto-Pause Solo Worlds**, Creative Mode, and **Reset All Settings**.
+- **General:** Graphics/Power Presets, Camera Mode (`[F5]`), **Camera Distance (`2.4–8.0m`)**, **Camera Shoulder Offset (`-1.1..+1.1m`)**, **Mouse & ADS Sensitivity (`0.1–3.0×` / `0.2–1.5×`)**, **Mouse Smoothing (`0–85%`)**, Controller Sensitivity, **Invert Mouse X / Y**, FOV, **Shift-Lock Switch (`Left Alt`)**, Camera Head-Bob, **Reduced Motion**, **Reset Camera & Mouse to Defaults**, HUD visibility toggles (*Minimap*, *Controls Legend*, *Crosshair*, **Live Performance Stats Overlay**), UI Scale (`85%–125%`), **Auto-Pause Solo Worlds**, Creative Mode, and **Reset All Settings**.
 - **Video:** **Display Mode** (*Windowed / Borderless / Fullscreen*), **VSync** (*On / Off / Adaptive*), **FPS Limit** (*Auto / 30 / 60 / 90 / 120 / Unlimited*), **3D Render Resolution Scale (`50–100%`)**, **Brightness / Gamma**, Render Distance, Chunk Radius (`1–6`), Shadows, Particles, FX, and Atmospheric Fog.
 - **Audio:** **Master Volume**, **Dialogue / Cutscene Voice Volume**, **Ambient Whisper Volume**, **Voice Speech Rate**, OS TTS Voices toggle, Ambient Whispers toggle, and Typewriter Subtitles toggle.
 - **Controller:** Full plug-and-play gamepad remapping, presets, deadzones, response curves, trigger threshold, Aim Assist, and Vibration.
@@ -53,11 +53,12 @@ Press **`Esc`** during gameplay (or **`O`**, click the top-left **`[Esc] Menu / 
 - **Controls:** Full keyboard, mouse, and gamepad reference.
 - **Bottom Action Footer:** **Resume Game (`[Esc]`)**, **Save World**, **Reset Character** (2-click confirm), **Return to Title** (auto-saves), and **Quit Game**.
 
-### Perspective Switching (`[F5]`)
-Press **`F5`** (or use `/camera 1|2|3` in the console) to cycle cleanly through all three views:
+### Perspective Switching (`[F5]`), HiDPI Scaling & Custom `.glb` Models
+Press **`F5`** (or `/camera 1|2|3` in the console) to cycle cleanly through all three views:
 1. **First-Person (`1st`):** Eye-level camera (`player avatar hidden`), crisp aiming & close immersion.
-2. **Third-Person Back (`3rd Back` — Default):** Over-the-shoulder tactical combat camera with ADS zoom.
+2. **Third-Person Back (`3rd Back` — Default):** Over-the-shoulder tactical combat camera with ADS zoom, dynamic reticle scaling, and shoulder-offset tuning.
 3. **Third-Person Front (`3rd Front`):** Mirrored selfie/front camera facing your character and armored silhouette.
+*(Modders & creators can also drop custom `.glb` humanoid/creature/weapon rigs or Mixamo/UE5/Blender clips into `lotm_vertical_slice/assets/models/` — see [assets/models/README.md](lotm_vertical_slice/assets/models/README.md).)*
 
 ### Industry-Standard Controller Settings (`[Esc]` / `[O]` -> Controller)
 Open **`[Esc]` -> Controller** (or type `/controller status`) to configure every option modern console and PC games offer:

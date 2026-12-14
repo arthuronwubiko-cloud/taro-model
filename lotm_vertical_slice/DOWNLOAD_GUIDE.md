@@ -20,9 +20,9 @@
 
 ## Option A — macOS (Apple Silicon M1–M4 & Intel)
 
-1. Download [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg).
-2. Double-click the `.dmg` and drag **Legends of the Taros.app** into `/Applications`.
-3. On first launch (ad-hoc signed indie release), **right-click -> Open -> Open**, or run `xattr -cr "/Applications/Legends of the Taros.app"`.
+1. Download [`LegendsOfTheTaros-macOS-Universal.zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.zip) (recommended — or [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg)).
+2. Double-click the `.zip` (or open the `.dmg`) and drag **Legends of the Taros.app** into `/Applications`.
+3. Because this indie release is Apple ad-hoc signed with `--deep` and game-runtime entitlements on native macOS CI (rather than paid-developer notarized), on first launch **right-click -> Open -> Open**, or run `xattr -cr "/Applications/Legends of the Taros.app"` (and if upgrading or an extractor stripped the seal, `codesign --force --deep --sign - "/Applications/Legends of the Taros.app"`).
 4. **Optional contributor build from source:** `brew install --cask godot && git clone https://github.com/arthuronwubiko-cloud/taro-model.git && cd taro-model/lotm_vertical_slice && godot` (export preset: `"macOS"`).
 5. **Intel MacBook Tip (Iris Plus / 8–16 GB RAM):** Press **`O`** in-game and pick **`Balanced`** or **`Low Power Mode`** (or type `/preset low_spark`).
 

@@ -141,11 +141,13 @@ godot --headless --path lotm_vertical_slice --export-release "Windows Desktop" .
         <div data-os-panel="macos" class="hidden">
           <div class="ledger-list">
             <div class="ledger-item">
-              <span class="ledger-meta">Option A · Standalone Universal Apple Silicon + Intel (.dmg)</span>
+              <span class="ledger-meta">Option A · Standalone Universal Apple Silicon + Intel (.zip recommended · or .dmg)</span>
               <h3>Install Standalone macOS Bundle</h3>
-              <p>Unzip <code>LegendsOfTheTaros-macOS-Universal.zip</code> (or open the <code>.dmg</code>) and drag <strong>Legends of the Taros.app</strong> into <strong>Applications</strong>—runs natively on M1/M2/M3/M4 Apple Silicon and Intel Macs with no separate runtime needed. Built-in <code>NSSpeechSynthesizer</code> works out of the box. On first launch for ad-hoc signed indie builds, right-click the app -&gt; <strong>Open</strong>, or clear quarantine:</p>
+              <p>Unzip <code>LegendsOfTheTaros-macOS-Universal.zip</code> (or open the <code>.dmg</code>) and drag <strong>Legends of the Taros.app</strong> into <strong>Applications</strong>—runs natively on M1/M2/M3/M4 Apple Silicon and Intel Macs with no separate runtime needed. Built-in <code>NSSpeechSynthesizer</code> works out of the box. Because this indie build is Apple ad-hoc signed with <code>--deep</code> and game-runtime entitlements on native macOS CI (rather than paid-developer notarized), on first launch right-click the app -&gt; <strong>Open</strong>, or clear quarantine:</p>
               <div class="code-box">
-                <pre>xattr -cr "/Applications/Legends of the Taros.app"</pre>
+                <pre>xattr -cr "/Applications/Legends of the Taros.app"
+# Optional fallback if upgrading from an older archive or an extractor stripped the seal:
+codesign --force --deep --sign - "/Applications/Legends of the Taros.app"</pre>
                 <button class="copy-btn" type="button">Copy</button>
               </div>
             </div>
