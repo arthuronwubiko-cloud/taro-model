@@ -492,6 +492,15 @@ func _find_animation_player_recursive(node: Node) -> AnimationPlayer:
 			return found
 	return null
 
+func _find_skeleton_recursive(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node as Skeleton3D
+	for child in node.get_children():
+		var found := _find_skeleton_recursive(child)
+		if found != null:
+			return found
+	return null
+
 func _find_node_recursive(node: Node, target_name: String) -> Node:
 	if node.name == target_name:
 		return node
@@ -586,6 +595,30 @@ func _bind_glb_creature_nodes(glb_root: Node3D, mob_spec: Dictionary) -> void:
 		tail_mesh.name = "Scorpion_Tail"
 		tail_mesh.rotation_degrees.x = 48.0
 		model_root.add_child(tail_mesh)
+
+	var skel := _find_skeleton_recursive(glb_root)
+	if skel != null:
+		for bi in range(skel.get_bone_count()):
+			var bname: String = skel.get_bone_name(bi)
+			if bname.begins_with("Leg_") and bname.ends_with("_01"):
+				var ba := BoneAttachment3D.new()
+				ba.name = "%s_Pivot" % bname
+				ba.bone_name = bname
+				ba.bone_idx = bi
+				skel.add_child(ba)
+				leg_pivots.append(ba)
+
+	if leg_pivots.is_empty() and archetype != "serpent":
+		var expected_legs := 2
+		if archetype == "quadruped" or species_name == "Glacial_Mammoth":
+			expected_legs = 4
+		elif archetype == "arachnid":
+			expected_legs = 4 if species_name == "Emerald_Mantis" else 6
+		for li in range(expected_legs):
+			var leg_pivot := Node3D.new()
+			leg_pivot.name = "Leg_Pivot_%d" % li
+			model_root.add_child(leg_pivot)
+			leg_pivots.append(leg_pivot)
 
 func _add_part_box(parent: Node3D, part_name: String, size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -1324,6 +1357,13 @@ func _animate_creature(delta: float) -> void:
 			for flare in phase_two_meshes:
 				if is_instance_valid(flare) and flare.visible:
 					flare.scale = Vector3(1.18 * p2_pulse, 1.28 * p2_pulse, 1.18 * p2_pulse)
+		if head_joint:
+			var idle_head := sin(anim_phase * 0.75) * 0.05
+			var attack_head := 0.0
+			if attack_weight > 0.0:
+				attack_head = -0.32 * sin(clampf(attack_t, 0.0, 1.0) * PI)
+			head_joint.rotation.x = lerpf(head_joint.rotation.x, idle_head + attack_head, delta * 10.0)
+			head_joint.rotation.y = lerpf(head_joint.rotation.y, sin(anim_phase * 0.45) * 0.08, delta * 7.0)
 		return
 
 	if body_mesh:
