@@ -287,9 +287,15 @@ var tail_mesh: MeshInstance3D
 var base_color: Color = Color.WHITE
 var _eye_base_color: Color = Color.WHITE
 var _accent_base_color: Color = Color.WHITE
-var _eye_mat: StandardMaterial3D
-var _core_mat: StandardMaterial3D
-var _trim_mat: StandardMaterial3D
+var _eye_mat: BaseMaterial3D
+var _core_mat: BaseMaterial3D
+var _trim_mat: BaseMaterial3D
+var _anim_player: AnimationPlayer = null
+var _current_anim: String = ""
+var _glb_instance: Node3D = null
+var _vfx_socket: Node3D = null
+var _all_mesh_instances: Array[MeshInstance3D] = []
+var _telegraph_materials: Array[BaseMaterial3D] = []
 
 static var _surface_albedo_cache: Dictionary = {}
 static var _surface_normal_cache: Dictionary = {}
@@ -366,6 +372,15 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	core_meshes.clear()
 	eye_meshes.clear()
 	phase_two_meshes.clear()
+	_all_mesh_instances.clear()
+	_telegraph_materials.clear()
+	_anim_player = null
+	_current_anim = ""
+	_glb_instance = null
+	_vfx_socket = null
+	body_mesh = null
+	head_joint = null
+	tail_mesh = null
 	var sc := float(cfg["scale"]) * randf_range(0.94, 1.07)
 
 	var col := CollisionShape3D.new()
@@ -379,7 +394,20 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	model_root = Node3D.new()
 	model_root.scale = Vector3.ONE * sc
 	add_child(model_root)
-	_build_ark_creature_mesh(base_color, accent_color, eye_color)
+
+	var mob_spec: Dictionary = Asset3DSpecRegistry.get_mob_spec_by_species(species_name)
+	var mob_id: String = String(mob_spec.get("id", ""))
+	var glb_path: String = String(mob_spec.get("glb_path", ""))
+	var loaded_glb: Node3D = null
+	if not mob_id.is_empty() and not glb_path.is_empty() and ResourceLoader.exists(glb_path):
+		loaded_glb = Model3DLoader.load_asset(mob_id)
+	if loaded_glb != null:
+		_glb_instance = loaded_glb
+		model_root.add_child(loaded_glb)
+		_bind_glb_creature_nodes(loaded_glb, mob_spec)
+	else:
+		_build_ark_creature_mesh(base_color, accent_color, eye_color)
+		_collect_mesh_telegraph_targets(model_root)
 
 	if tier == "Boss" or temperament == "Alpha":
 		boss_slam_ring = MeshInstance3D.new()
@@ -408,8 +436,8 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 		_is_dormant = global_position.distance_squared_to(target_player.global_position) > AI_SLEEP_DISTANCE * AI_SLEEP_DISTANCE
 		visible = not _is_dormant
 
-func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool = false, textured: bool = true, pbr_profile: String = "") -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
+func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool = false, textured: bool = true, pbr_profile: String = "") -> ORMMaterial3D:
+	var m := ORMMaterial3D.new()
 	var floored := Color(
 		maxf(col.r, ALBEDO_FLOOR.r),
 		maxf(col.g, ALBEDO_FLOOR.g),
@@ -419,6 +447,8 @@ func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool 
 	m.albedo_color = floored
 	m.roughness = rough
 	m.metallic = metal
+	m.uv1_triplanar = false
+	m.uv1_world_triplanar = false
 	if textured:
 		var texture_key := floored.to_html(false)
 		if not _surface_albedo_cache.has(texture_key):
@@ -444,18 +474,118 @@ func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool 
 			m.detail_normal = det_normal
 		if det_orm != null:
 			m.ao_enabled = true
-			m.ao_texture = det_orm
-			m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-			m.roughness_texture = det_orm
-			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-		m.uv1_triplanar = true
-		m.uv1_world_triplanar = true
-		m.uv1_scale = Vector3(0.45, 0.45, 0.45)
+			m.orm_texture = det_orm
+			m.ao_light_affect = 0.25
+		m.uv1_scale = Vector3.ONE
 	if emit:
 		m.emission_enabled = true
 		m.emission = col
 		m.emission_energy_multiplier = 2.0
 	return m
+
+func _find_animation_player_recursive(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node as AnimationPlayer
+	for child in node.get_children():
+		var found := _find_animation_player_recursive(child)
+		if found != null:
+			return found
+	return null
+
+func _find_node_recursive(node: Node, target_name: String) -> Node:
+	if node.name == target_name:
+		return node
+	for child in node.get_children():
+		var found := _find_node_recursive(child, target_name)
+		if found != null:
+			return found
+	return null
+
+func _collect_mesh_telegraph_targets(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		_all_mesh_instances.append(mi)
+		var nl := String(mi.name).to_lower()
+		var is_eye := nl.contains("eye")
+		var is_core := nl.contains("core") or nl.contains("emissive") or nl.contains("glow") or nl.contains("orb") or nl.contains("rune")
+		var mat: BaseMaterial3D = null
+		if mi.material_override is BaseMaterial3D:
+			var dup_mat := (mi.material_override as BaseMaterial3D).duplicate() as BaseMaterial3D
+			mi.material_override = dup_mat
+			mat = dup_mat
+		elif mi.mesh != null and mi.mesh.get_surface_count() > 0:
+			var surf_mat := mi.get_surface_override_material(0)
+			if surf_mat == null:
+				surf_mat = mi.mesh.surface_get_material(0)
+			if surf_mat is BaseMaterial3D:
+				var dup_surf := (surf_mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+				mi.set_surface_override_material(0, dup_surf)
+				mat = dup_surf
+		if mat != null:
+			if is_eye:
+				eye_meshes.append(mi)
+				if _eye_mat == null:
+					_eye_mat = mat
+			elif is_core:
+				core_meshes.append(mi)
+				if _core_mat == null:
+					_core_mat = mat
+			else:
+				if not _telegraph_materials.has(mat):
+					_telegraph_materials.append(mat)
+	for child in node.get_children():
+		_collect_mesh_telegraph_targets(child)
+
+func _bind_glb_creature_nodes(glb_root: Node3D, mob_spec: Dictionary) -> void:
+	_anim_player = _find_animation_player_recursive(glb_root)
+	if _anim_player != null:
+		for loop_anim in ["Idle_loop", "Walk_loop"]:
+			if _anim_player.has_animation(loop_anim):
+				var anim: Animation = _anim_player.get_animation(loop_anim)
+				if anim != null:
+					anim.loop_mode = Animation.LOOP_LINEAR
+		if _anim_player.has_animation("Idle_loop"):
+			_anim_player.play("Idle_loop")
+			_current_anim = "Idle_loop"
+
+	var vfx_name := String(mob_spec.get("vfx_socket_name", "VFX_Origin"))
+	_vfx_socket = _find_node_recursive(glb_root, vfx_name) as Node3D
+	if _vfx_socket == null:
+		_vfx_socket = _find_node_recursive(glb_root, "VFX_Origin") as Node3D
+
+	var h_node := _find_node_recursive(glb_root, "Head_Joint") as Node3D
+	if h_node == null:
+		h_node = _find_node_recursive(glb_root, "Head") as Node3D
+	if h_node == null:
+		h_node = _find_node_recursive(glb_root, "Kraken_Head_Collar") as Node3D
+	if h_node != null:
+		head_joint = h_node
+	else:
+		head_joint = Node3D.new()
+		head_joint.name = "Head_Joint"
+		model_root.add_child(head_joint)
+
+	if species_name == "Abyssal_Kraken" and head_joint.get_node_or_null("Kraken_Head") == null:
+		var kh_marker := Node3D.new()
+		kh_marker.name = "Kraken_Head"
+		head_joint.add_child(kh_marker)
+
+	_collect_mesh_telegraph_targets(glb_root)
+	for mi in _all_mesh_instances:
+		var nl := String(mi.name).to_lower()
+		if body_mesh == null and (nl.contains("ribcage") or nl.contains("thorax") or nl.contains("torso") or nl.contains("mantle") or nl.contains("carapace")):
+			body_mesh = mi
+		if tail_mesh == null and (nl.contains("scorpion_tail") or nl.contains("tail")):
+			tail_mesh = mi
+	if body_mesh == null and not _all_mesh_instances.is_empty():
+		body_mesh = _all_mesh_instances[0]
+	if body_mesh != null:
+		body_base_position = body_mesh.position
+	if species_name == "Sunscale_Scorpion" and tail_mesh == null:
+		tail_mesh = MeshInstance3D.new()
+		tail_mesh.name = "Scorpion_Tail"
+		tail_mesh.rotation_degrees.x = 48.0
+		model_root.add_child(tail_mesh)
 
 func _add_part_box(parent: Node3D, part_name: String, size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -1177,6 +1307,25 @@ func _animate_creature(delta: float) -> void:
 		attack_t = 1.0 - attack_recovery_timer / maxf(attack_recovery_duration, 0.001)
 		attack_weight = 1.0 - attack_t
 
+	if _anim_player != null:
+		var target_anim := "Idle_loop"
+		if attack_weight > 0.0:
+			target_anim = "Attack_01"
+		elif movement > 0.12:
+			target_anim = "Walk_loop"
+		if _anim_player.has_animation(target_anim) and _current_anim != target_anim:
+			_anim_player.play(target_anim, 0.14)
+			_current_anim = target_anim
+		if tail_mesh and species_name == "Sunscale_Scorpion":
+			var target_tail_x := 82.0 if attack_weight > 0.0 else 48.0
+			tail_mesh.rotation_degrees.x = lerpf(tail_mesh.rotation_degrees.x, target_tail_x, delta * 12.0)
+		if boss_phase >= 2:
+			var p2_pulse := 1.0 + 0.12 * sin(anim_phase * 3.2)
+			for flare in phase_two_meshes:
+				if is_instance_valid(flare) and flare.visible:
+					flare.scale = Vector3(1.18 * p2_pulse, 1.28 * p2_pulse, 1.18 * p2_pulse)
+		return
+
 	if body_mesh:
 		var breath := sin(anim_phase * cadence * 1.7) * 0.025 * (1.0 - movement * 0.35)
 		var strike_lift := 0.0
@@ -1255,45 +1404,51 @@ func _animate_creature(delta: float) -> void:
 				flare.scale = Vector3(1.18 * p2_pulse, 1.28 * p2_pulse, 1.18 * p2_pulse)
 
 func _update_visual_telegraph() -> void:
-	if body_mesh == null or not (body_mesh.material_override is StandardMaterial3D):
-		return
-	var m := body_mesh.material_override as StandardMaterial3D
 	if _eye_mat:
 		_eye_mat.emission_energy_multiplier = (3.6 + 0.5 * sin(anim_phase * 3.4)) if boss_phase >= 2 else 2.0
 	if _core_mat:
 		_core_mat.emission_energy_multiplier = (3.2 + 0.45 * sin(anim_phase * 2.8)) if boss_phase >= 2 else 2.0
 
+	var em_enabled := false
+	var em_col := Color.BLACK
+	var em_energy := 0.0
 	if hit_flash_timer > 0.0:
-		m.emission_enabled = true
-		m.emission = Color(1.0, 0.35, 0.25)
-		m.emission_energy_multiplier = 2.4
+		em_enabled = true
+		em_col = Color(1.0, 0.35, 0.25)
+		em_energy = 2.4
 	elif is_winding_up or boss_slam_windup > 0.0:
-		m.emission_enabled = true
-		m.emission = Color(1.0, 0.78, 0.15)
-		m.emission_energy_multiplier = 2.0
+		em_enabled = true
+		em_col = Color(1.0, 0.78, 0.15)
+		em_energy = 2.0
 	elif knocked_out_timer > 0.0:
-		m.emission_enabled = true
-		m.emission = Color(0.65, 0.38, 0.95)
-		m.emission_energy_multiplier = 1.1
+		em_enabled = true
+		em_col = Color(0.65, 0.38, 0.95)
+		em_energy = 1.1
 	elif stun_timer > 0.0 or vulnerable_timer > 0.0:
-		m.emission_enabled = true
-		m.emission = Color(0.32, 0.85, 1.0)
-		m.emission_energy_multiplier = 1.5
+		em_enabled = true
+		em_col = Color(0.32, 0.85, 1.0)
+		em_energy = 1.5
 	elif boss_phase >= 2:
-		m.emission_enabled = true
+		em_enabled = true
 		var pulse_t := 0.5 + 0.5 * sin(anim_phase * 2.6)
-		m.emission = Color(0.55, 0.15, 0.21).lerp(Color(0.78, 0.61, 0.24), pulse_t)
-		m.emission_energy_multiplier = 1.05 + 0.35 * pulse_t
+		em_col = Color(0.55, 0.15, 0.21).lerp(Color(0.78, 0.61, 0.24), pulse_t)
+		em_energy = 1.05 + 0.35 * pulse_t
 	elif temperament == "Alpha":
-		m.emission_enabled = true
-		m.emission = Color(0.95, 0.18, 0.12)
-		m.emission_energy_multiplier = 0.85
+		em_enabled = true
+		em_col = Color(0.95, 0.18, 0.12)
+		em_energy = 0.85
 	elif shield_hp > 0.0:
-		m.emission_enabled = true
-		m.emission = Color(0.55, 0.35, 0.92)
-		m.emission_energy_multiplier = 0.55
-	else:
-		m.emission_enabled = false
+		em_enabled = true
+		em_col = Color(0.55, 0.35, 0.92)
+		em_energy = 0.55
+
+	for m in _telegraph_materials:
+		if m == null:
+			continue
+		m.emission_enabled = em_enabled
+		if em_enabled:
+			m.emission = em_col
+			m.emission_energy_multiplier = em_energy
 
 func take_damage(amount: float, knockback: Vector3, status_effect: String = "", guard_break_power: float = 1.0, torpor_mult: float = 1.0) -> void:
 	provoked = true

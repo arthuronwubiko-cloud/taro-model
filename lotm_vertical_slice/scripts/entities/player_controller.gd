@@ -112,10 +112,14 @@ var head_mesh: MeshInstance3D
 var jaw_mesh: MeshInstance3D
 var brow_mesh: MeshInstance3D
 var nose_mesh: MeshInstance3D
+var lips_mesh: MeshInstance3D
 var cheek_meshes: Array[MeshInstance3D] = []
 var ear_meshes: Array[MeshInstance3D] = []
 var eye_meshes: Array[MeshInstance3D] = []
 var eye_sclera_meshes: Array[MeshInstance3D] = []
+var eye_cornea_meshes: Array[MeshInstance3D] = []
+var eyelid_meshes: Array[MeshInstance3D] = []
+var orbital_recess_meshes: Array[MeshInstance3D] = []
 var hair_mesh: MeshInstance3D
 var hair_layers_root: Node3D
 var headgear_root: Node3D
@@ -131,6 +135,7 @@ var coat_mesh: MeshInstance3D
 var sash_mesh: MeshInstance3D
 var belt_buckle_mesh: MeshInstance3D
 var weapon_mesh: MeshInstance3D
+var _equipped_weapon_glb: Node3D = null
 var torch_light: OmniLight3D
 var grapple_rope: MeshInstance3D
 var _grapple_sheen_rope: MeshInstance3D
@@ -363,6 +368,18 @@ func _make_anime_mat(col: Color, rough: float = 0.55, rim: float = 0.45, metal: 
 	mat.rim_tint = 0.35
 	return mat
 
+func _make_hair_mat(col: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = _floor_albedo(col)
+	mat.roughness = 0.36
+	mat.metallic = 0.06
+	mat.anisotropy_enabled = true
+	mat.anisotropy = 0.72
+	mat.rim_enabled = true
+	mat.rim = 0.55
+	mat.rim_tint = 0.40
+	return mat
+
 func _floor_skin_srgb(col: Color) -> Color:
 	# Enforce #12141A sRGB luminance & per-channel floor in GDScript while preserving warm melanin hue ratios.
 	var floor_luma := ALBEDO_FLOOR.get_luminance()
@@ -508,6 +525,94 @@ func _shift_ring(ring: Array, offset: Vector3) -> Array:
 		out.append((pt as Vector3) + offset)
 	return out
 
+func _append_loft_to_arrays(verts: PackedVector3Array, uvs: PackedVector2Array, indices: PackedInt32Array, rings: Array, close_top: bool = true, close_bottom: bool = true) -> void:
+	if rings.size() < 2:
+		return
+	var first_ring := rings[0] as Array
+	var segs := first_ring.size()
+	if segs < 3:
+		return
+	var base_v := verts.size()
+	var ring_count := rings.size()
+	for r in range(ring_count):
+		var ring := rings[r] as Array
+		var v_coord := float(r) / float(maxi(1, ring_count - 1))
+		for s in range(segs):
+			var pt := ring[s] as Vector3
+			verts.append(pt)
+			uvs.append(Vector2(float(s) / float(segs), v_coord))
+	for r in range(ring_count - 1):
+		var row0 := base_v + r * segs
+		var row1 := base_v + (r + 1) * segs
+		for s in range(segs):
+			var sn := (s + 1) % segs
+			var i00 := row0 + s
+			var i10 := row0 + sn
+			var i01 := row1 + s
+			var i11 := row1 + sn
+			indices.append(i00); indices.append(i11); indices.append(i01)
+			indices.append(i00); indices.append(i10); indices.append(i11)
+	if close_bottom:
+		var bot_center := Vector3.ZERO
+		var bot_ring := rings[0] as Array
+		for pt in bot_ring:
+			bot_center += pt as Vector3
+		bot_center /= float(segs)
+		var bot_idx := verts.size()
+		verts.append(bot_center)
+		uvs.append(Vector2(0.5, 0.0))
+		for s in range(segs):
+			var sn := (s + 1) % segs
+			indices.append(bot_idx); indices.append(base_v + sn); indices.append(base_v + s)
+	if close_top:
+		var top_center := Vector3.ZERO
+		var top_ring := rings[ring_count - 1] as Array
+		for pt in top_ring:
+			top_center += pt as Vector3
+		top_center /= float(segs)
+		var top_idx := verts.size()
+		verts.append(top_center)
+		uvs.append(Vector2(0.5, 1.0))
+		var top_row := base_v + (ring_count - 1) * segs
+		for s in range(segs):
+			var sn := (s + 1) % segs
+			indices.append(top_idx); indices.append(top_row + s); indices.append(top_row + sn)
+
+func _finalize_array_mesh(verts: PackedVector3Array, uvs: PackedVector2Array, indices: PackedInt32Array, fallback_nrm: Vector3 = Vector3.UP) -> ArrayMesh:
+	var norms := PackedVector3Array()
+	norms.resize(verts.size())
+	for i in range(norms.size()):
+		norms[i] = Vector3.ZERO
+	for ti in range(0, indices.size(), 3):
+		var ia := indices[ti]
+		var ib := indices[ti + 1]
+		var ic := indices[ti + 2]
+		var fn := (verts[ic] - verts[ia]).cross(verts[ib] - verts[ia])
+		norms[ia] += fn; norms[ib] += fn; norms[ic] += fn
+	for i in range(norms.size()):
+		var n := norms[i]
+		norms[i] = n.normalized() if n.length_squared() > 0.000001 else fallback_nrm
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+func _rotate_ring_x(ring: Array, angle_rad: float, pivot: Vector3) -> Array:
+	var out: Array = []
+	var ca := cos(angle_rad)
+	var sa := sin(angle_rad)
+	for pt in ring:
+		var p := (pt as Vector3) - pivot
+		var ry := p.y * ca - p.z * sa
+		var rz := p.y * sa + p.z * ca
+		out.append(Vector3(p.x, ry, rz) + pivot)
+	return out
+
 func _build_jaw_mesh() -> ArrayMesh:
 	var rings := [
 		_shift_ring(_superellipse_ring(-0.044, 0.042, 0.044, 2.2, 12, 0.0, 0.2), Vector3(0.0, 0.0, -0.012)),
@@ -516,23 +621,195 @@ func _build_jaw_mesh() -> ArrayMesh:
 	]
 	return _build_indexed_loft_mesh(rings, true, true)
 
-func _build_hand_mesh() -> ArrayMesh:
+func _build_nose_mesh() -> ArrayMesh:
 	var rings := [
-		_superellipse_ring(0.044, 0.026, 0.022, 2.2, 10),
-		_shift_ring(_superellipse_ring(0.010, 0.036, 0.034, 2.4, 10), Vector3(0.0, 0.0, -0.006)),
-		_shift_ring(_superellipse_ring(-0.022, 0.034, 0.040, 2.4, 10), Vector3(0.0, 0.0, -0.010)),
-		_shift_ring(_superellipse_ring(-0.046, 0.024, 0.028, 2.0, 10), Vector3(0.0, 0.0, -0.008))
+		_shift_ring(_superellipse_ring(-0.028, 0.018, 0.016, 2.2, 10), Vector3(0.0, 0.0, -0.004)),
+		_shift_ring(_superellipse_ring(-0.014, 0.014, 0.020, 2.2, 10), Vector3(0.0, 0.0, -0.012)),
+		_shift_ring(_superellipse_ring(0.006, 0.010, 0.015, 2.0, 10), Vector3(0.0, 0.0, -0.006)),
+		_shift_ring(_superellipse_ring(0.026, 0.009, 0.011, 2.0, 10), Vector3(0.0, 0.0, 0.0))
 	]
 	return _build_indexed_loft_mesh(rings, true, true)
 
-func _build_boot_mesh() -> ArrayMesh:
+func _build_lips_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var upper_rings := [
+		_shift_ring(_superellipse_ring(0.000, 0.026, 0.010, 2.2, 10), Vector3(0.0, 0.0, -0.004)),
+		_shift_ring(_superellipse_ring(0.006, 0.022, 0.012, 2.2, 10), Vector3(0.0, 0.0, -0.006)),
+		_shift_ring(_superellipse_ring(0.010, 0.014, 0.007, 2.0, 10), Vector3(0.0, 0.0, -0.002))
+	]
+	_append_loft_to_arrays(verts, uvs, indices, upper_rings, true, true)
+	var lower_rings := [
+		_shift_ring(_superellipse_ring(-0.011, 0.016, 0.008, 2.0, 10), Vector3(0.0, 0.0, -0.002)),
+		_shift_ring(_superellipse_ring(-0.005, 0.023, 0.012, 2.2, 10), Vector3(0.0, 0.0, -0.006)),
+		_shift_ring(_superellipse_ring(-0.001, 0.024, 0.010, 2.2, 10), Vector3(0.0, 0.0, -0.004))
+	]
+	_append_loft_to_arrays(verts, uvs, indices, lower_rings, true, true)
+	return _finalize_array_mesh(verts, uvs, indices, -Vector3.FORWARD)
+
+func _build_ear_mesh(side: float) -> ArrayMesh:
+	var s := signf(side)
 	var rings := [
-		_shift_ring(_superellipse_ring(-0.048, 0.056, 0.118, 2.5, 12), Vector3(0.0, 0.0, -0.012)),
-		_shift_ring(_superellipse_ring(-0.022, 0.058, 0.115, 2.5, 12), Vector3(0.0, 0.0, -0.010)),
-		_shift_ring(_superellipse_ring(0.014, 0.052, 0.088, 2.3, 12), Vector3(0.0, 0.0, 0.010)),
-		_shift_ring(_superellipse_ring(0.048, 0.050, 0.062, 2.2, 12), Vector3(0.0, 0.0, 0.036))
+		_shift_ring(_superellipse_ring(-0.026, 0.008, 0.014, 2.0, 10), Vector3(-s * 0.002, 0.0, 0.0)),
+		_shift_ring(_superellipse_ring(-0.008, 0.011, 0.020, 2.2, 10), Vector3(s * 0.002, 0.0, 0.002)),
+		_shift_ring(_superellipse_ring(0.014, 0.012, 0.022, 2.2, 10), Vector3(s * 0.004, 0.0, 0.004)),
+		_shift_ring(_superellipse_ring(0.028, 0.008, 0.015, 2.0, 10), Vector3(0.0, 0.0, 0.002))
 	]
 	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_brow_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for side in [-1.0, 1.0]:
+		var s := signf(side)
+		var rings := [
+			_shift_ring(_superellipse_ring(0.0, 0.008, 0.008, 2.0, 8), Vector3(s * 0.018, -0.002, -0.006)),
+			_shift_ring(_superellipse_ring(0.003, 0.010, 0.009, 2.2, 8), Vector3(s * 0.044, 0.003, -0.002)),
+			_shift_ring(_superellipse_ring(-0.001, 0.007, 0.007, 2.0, 8), Vector3(s * 0.072, -0.003, 0.008))
+		]
+		_append_loft_to_arrays(verts, uvs, indices, rings, true, true)
+	return _finalize_array_mesh(verts, uvs, indices, -Vector3.FORWARD)
+
+func _build_eyelid_strip_mesh(is_upper: bool) -> ArrayMesh:
+	var y_sign := 1.0 if is_upper else -1.0
+	var rings := [
+		_shift_ring(_superellipse_ring(y_sign * 0.002, 0.023, 0.010, 2.2, 10), Vector3(0.0, 0.0, -0.002)),
+		_shift_ring(_superellipse_ring(y_sign * 0.008, 0.021, 0.012, 2.2, 10), Vector3(0.0, 0.0, 0.001)),
+		_shift_ring(_superellipse_ring(y_sign * 0.012, 0.016, 0.009, 2.0, 10), Vector3(0.0, 0.0, 0.005))
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_upper_arm_mesh() -> ArrayMesh:
+	var rings := [
+		_shift_ring(_superellipse_ring(-0.140, 0.050, 0.050, 2.2, 14), Vector3(0.0, 0.0, 0.0)), # Elbow
+		_shift_ring(_superellipse_ring(-0.070, 0.058, 0.060, 2.3, 14), Vector3(0.0, 0.0, 0.0)), # Lower bicep
+		_shift_ring(_superellipse_ring(0.010, 0.066, 0.070, 2.4, 14), Vector3(0.0, 0.0, -0.003)), # Bicep/tricep belly
+		_shift_ring(_superellipse_ring(0.085, 0.072, 0.074, 2.4, 14), Vector3(0.0, 0.0, 0.0)), # Mid deltoid
+		_shift_ring(_superellipse_ring(0.140, 0.076, 0.076, 2.3, 14), Vector3(0.0, 0.0, 0.0)) # Deltoid cap
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_forearm_mesh() -> ArrayMesh:
+	var rings := [
+		_shift_ring(_superellipse_ring(-0.132, 0.062, 0.064, 2.3, 14), Vector3(0.0, 0.0, 0.0)), # Cuff edge
+		_shift_ring(_superellipse_ring(-0.118, 0.066, 0.068, 2.4, 14), Vector3(0.0, 0.0, 0.0)), # Flared cuff return lip
+		_shift_ring(_superellipse_ring(-0.095, 0.044, 0.040, 2.2, 14), Vector3(0.0, 0.0, 0.0)), # Wrist taper
+		_shift_ring(_superellipse_ring(-0.015, 0.052, 0.050, 2.3, 14), Vector3(0.0, 0.0, -0.002)), # Mid forearm
+		_shift_ring(_superellipse_ring(0.065, 0.062, 0.060, 2.4, 14), Vector3(0.0, 0.0, -0.003)), # Brachioradialis bulge
+		_shift_ring(_superellipse_ring(0.130, 0.054, 0.054, 2.2, 14), Vector3(0.0, 0.0, 0.0)) # Elbow joint
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_thigh_mesh() -> ArrayMesh:
+	var rings := [
+		_shift_ring(_superellipse_ring(-0.205, 0.066, 0.070, 2.3, 14), Vector3(0.0, 0.0, -0.003)), # Patella knee
+		_shift_ring(_superellipse_ring(-0.110, 0.076, 0.078, 2.4, 14), Vector3(0.0, 0.0, -0.002)), # Distal quad
+		_shift_ring(_superellipse_ring(0.005, 0.088, 0.092, 2.4, 14, 0.005), Vector3(0.0, 0.0, 0.0)), # Quad/hamstring belly
+		_shift_ring(_superellipse_ring(0.115, 0.094, 0.100, 2.5, 14, 0.004), Vector3(0.0, 0.0, 0.004)), # Upper thigh
+		_shift_ring(_superellipse_ring(0.205, 0.098, 0.106, 2.4, 14), Vector3(0.0, 0.0, 0.006)) # Glute/hip socket
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_shin_mesh() -> ArrayMesh:
+	var rings := [
+		_shift_ring(_superellipse_ring(-0.185, 0.046, 0.050, 2.2, 14), Vector3(0.0, 0.0, 0.0)), # Ankle
+		_shift_ring(_superellipse_ring(-0.130, 0.049, 0.054, 2.2, 14), Vector3(0.0, 0.0, 0.004)), # Achilles taper
+		_shift_ring(_superellipse_ring(-0.045, 0.060, 0.066, 2.3, 14), Vector3(0.0, 0.0, 0.008)), # Lower calf
+		_shift_ring(_superellipse_ring(0.055, 0.072, 0.082, 2.4, 14), Vector3(0.0, 0.0, 0.012)), # Calf gastrocnemius
+		_shift_ring(_superellipse_ring(0.140, 0.072, 0.076, 2.3, 14), Vector3(0.0, 0.0, 0.004)), # Upper boot shaft
+		_shift_ring(_superellipse_ring(0.185, 0.078, 0.082, 2.4, 14), Vector3(0.0, 0.0, 0.0)) # Boot return cuff lip
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_hand_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	# 1. Sculpted Palm
+	var palm_rings := [
+		_superellipse_ring(0.042, 0.026, 0.020, 2.2, 10),
+		_shift_ring(_superellipse_ring(0.015, 0.032, 0.026, 2.3, 10), Vector3(0.0, 0.0, -0.004)),
+		_shift_ring(_superellipse_ring(-0.014, 0.034, 0.028, 2.4, 10), Vector3(0.0, 0.0, -0.006))
+	]
+	_append_loft_to_arrays(verts, uvs, indices, palm_rings, true, true)
+	# 2. Angled Thumb
+	var thumb_rings := [
+		_shift_ring(_superellipse_ring(0.018, 0.012, 0.012, 2.0, 8), Vector3(0.026, 0.0, -0.016)),
+		_shift_ring(_superellipse_ring(-0.004, 0.010, 0.010, 2.0, 8), Vector3(0.032, 0.0, -0.034)),
+		_shift_ring(_superellipse_ring(-0.024, 0.007, 0.007, 1.8, 8), Vector3(0.034, 0.0, -0.044))
+	]
+	_append_loft_to_arrays(verts, uvs, indices, thumb_rings, true, true)
+	# 3. Four Splayed Finger Silhouette Lofts
+	var finger_x := [-0.024, -0.008, 0.008, 0.022]
+	var finger_len := [0.042, 0.048, 0.045, 0.036]
+	for fi in range(4):
+		var fx := float(finger_x[fi])
+		var fl := float(finger_len[fi])
+		var f_rings := [
+			_shift_ring(_superellipse_ring(-0.012, 0.0075, 0.008, 2.0, 6), Vector3(fx, 0.0, -0.006)),
+			_shift_ring(_superellipse_ring(-0.012 - fl * 0.55, 0.0065, 0.007, 2.0, 6), Vector3(fx * 1.08, 0.0, -0.012)),
+			_shift_ring(_superellipse_ring(-0.012 - fl, 0.0048, 0.0052, 1.8, 6), Vector3(fx * 1.12, 0.0, -0.018))
+		]
+		_append_loft_to_arrays(verts, uvs, indices, f_rings, true, true)
+	return _finalize_array_mesh(verts, uvs, indices, Vector3.DOWN)
+
+func _build_boot_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	# Main arched boot upper + ankle cuff
+	var upper_rings := [
+		_shift_ring(_superellipse_ring(-0.036, 0.054, 0.114, 2.5, 14), Vector3(0.0, 0.0, -0.012)), # Sole welt
+		_shift_ring(_superellipse_ring(-0.016, 0.056, 0.110, 2.5, 14), Vector3(0.0, 0.0, -0.010)), # Vamp/toe box
+		_shift_ring(_superellipse_ring(0.014, 0.050, 0.082, 2.3, 14), Vector3(0.0, 0.0, 0.014)), # Instep arch
+		_shift_ring(_superellipse_ring(0.042, 0.048, 0.058, 2.2, 14), Vector3(0.0, 0.0, 0.038)), # Ankle throat
+		_shift_ring(_superellipse_ring(0.056, 0.054, 0.064, 2.3, 14), Vector3(0.0, 0.0, 0.038)) # Ankle cuff lip
+	]
+	_append_loft_to_arrays(verts, uvs, indices, upper_rings, true, true)
+	# Heel block
+	var heel_rings := [
+		_shift_ring(_superellipse_ring(-0.054, 0.044, 0.036, 2.6, 10), Vector3(0.0, 0.0, 0.056)),
+		_shift_ring(_superellipse_ring(-0.034, 0.046, 0.040, 2.6, 10), Vector3(0.0, 0.0, 0.054))
+	]
+	_append_loft_to_arrays(verts, uvs, indices, heel_rings, true, true)
+	# Forefoot sole pad
+	var sole_rings := [
+		_shift_ring(_superellipse_ring(-0.052, 0.052, 0.068, 2.5, 10), Vector3(0.0, 0.0, -0.058)),
+		_shift_ring(_superellipse_ring(-0.034, 0.054, 0.072, 2.5, 10), Vector3(0.0, 0.0, -0.056))
+	]
+	_append_loft_to_arrays(verts, uvs, indices, sole_rings, true, true)
+	return _finalize_array_mesh(verts, uvs, indices, Vector3.UP)
+
+func _build_belt_mesh(is_female: bool) -> ArrayMesh:
+	var rx := 0.160 if is_female else 0.188
+	var rz := 0.104 if is_female else 0.122
+	var rings := [
+		_superellipse_ring(-0.045, rx * 1.03, rz * 1.03, 2.4, 20, 0.008),
+		_superellipse_ring(-0.015, rx * 1.00, rz * 1.00, 2.4, 20, 0.006),
+		_superellipse_ring(0.015, rx * 0.99, rz * 0.99, 2.4, 20, 0.005),
+		_superellipse_ring(0.045, rx * 1.02, rz * 1.02, 2.4, 20, 0.006)
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_buckle_mesh() -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var frame_rings := [
+		_superellipse_ring(-0.034, 0.044, 0.012, 3.2, 12),
+		_superellipse_ring(-0.022, 0.048, 0.016, 3.4, 12),
+		_superellipse_ring(0.022, 0.048, 0.016, 3.4, 12),
+		_superellipse_ring(0.034, 0.044, 0.012, 3.2, 12)
+	]
+	_append_loft_to_arrays(verts, uvs, indices, frame_rings, true, true)
+	var bar_rings := [
+		_shift_ring(_superellipse_ring(-0.018, 0.010, 0.008, 2.4, 8), Vector3(0.0, 0.0, -0.012)),
+		_shift_ring(_superellipse_ring(0.018, 0.010, 0.008, 2.4, 8), Vector3(0.0, 0.0, -0.012))
+	]
+	_append_loft_to_arrays(verts, uvs, indices, bar_rings, true, true)
+	return _finalize_array_mesh(verts, uvs, indices, -Vector3.FORWARD)
 
 func _build_dragon_wing_mesh(w_span: float, side: float) -> ArrayMesh:
 	var s := signf(side)
@@ -583,10 +860,12 @@ func _build_torso_mesh(is_female: bool) -> ArrayMesh:
 	var rings: Array = []
 	if is_female:
 		rings.append(_superellipse_ring(-0.21, 0.194, 0.126, 2.3, 20, 0.004)) # Pelvic hip flare (1.10x)
-		rings.append(_superellipse_ring(-0.11, 0.152, 0.098, 2.2, 20, 0.006)) # Defined waist cinch (0.86x)
-		rings.append(_superellipse_ring(-0.01, 0.190, 0.118, 2.3, 20, 0.010)) # Under-bust ribcage
-		rings.append(_superellipse_ring(0.08,  0.210, 0.126, 2.4, 20, 0.012)) # Mid-thorax
-		rings.append(_superellipse_ring(0.16,  0.212, 0.108, 2.5, 20, 0.004)) # Clavicle shelf (narrower ±0.34 shoulder)
+		rings.append(_superellipse_ring(-0.14, 0.168, 0.106, 2.2, 20, 0.005)) # Lower waist cloth fold loop
+		rings.append(_superellipse_ring(-0.10, 0.150, 0.096, 2.2, 20, 0.006)) # Defined waist cinch (0.86x)
+		rings.append(_superellipse_ring(-0.04, 0.178, 0.114, 2.3, 20, 0.010)) # Under-bust ribcage fold loop
+		rings.append(_superellipse_ring(0.035, 0.208, 0.144, 2.5, 20, 0.024, 0.28)) # Integrated bust/ribcage curvature + sternal bridge
+		rings.append(_superellipse_ring(0.105, 0.212, 0.128, 2.4, 20, 0.012, 0.20)) # Upper thorax
+		rings.append(_superellipse_ring(0.165, 0.210, 0.108, 2.5, 20, 0.004)) # Clavicle shelf (narrower ±0.34 shoulder)
 		rings.append(_superellipse_ring(0.21,  0.145, 0.094, 2.2, 20, 0.000)) # Neck collar base
 	else:
 		rings.append(_superellipse_ring(-0.21, 0.178, 0.114, 2.4, 20, 0.004)) # Tailored waist bottom
@@ -598,90 +877,49 @@ func _build_torso_mesh(is_female: bool) -> ArrayMesh:
 	return _build_indexed_loft_mesh(rings, true, true)
 
 func _build_chest_relief_mesh(is_female: bool) -> ArrayMesh:
-	# Separate chest tailoring overlay:
-	# - Male: tension-bridged planar superellipse pectoral coat/chest plate (never round domes)
-	# - Female: outward-splayed (16 deg) teardrop bust relief under tailored coat lapels
+	# Continuous tension-bridged chest tailoring overlay:
+	# - Male: tension-bridged planar superellipse pectoral coat/chest plate
+	# - Female: integrated bodice front with continuous sternal tension bridge and under-bust/waist cloth fold loops
+	var rings: Array = []
 	if not is_female:
-		var rings: Array = []
-		rings.append(_superellipse_ring(-0.08, 0.196, 0.124, 3.4, 20, 0.012, 0.85)) # Lower costal shelf (0 deg droop)
-		rings.append(_superellipse_ring(-0.04, 0.234, 0.142, 3.8, 20, 0.020, 0.90)) # Crisp shelf edge
-		rings.append(_superellipse_ring(0.04,  0.244, 0.146, 3.8, 20, 0.022, 0.90)) # Tension-bridged sternal plane
-		rings.append(_superellipse_ring(0.10,  0.220, 0.126, 3.2, 20, 0.010, 0.75)) # Axillary 42-deg taper
+		rings.append(_superellipse_ring(-0.08, 0.196, 0.124, 3.4, 20, 0.012, 0.85))
+		rings.append(_superellipse_ring(-0.04, 0.234, 0.142, 3.8, 20, 0.020, 0.90))
+		rings.append(_superellipse_ring(0.04,  0.244, 0.146, 3.8, 20, 0.022, 0.90))
+		rings.append(_superellipse_ring(0.10,  0.220, 0.126, 3.2, 20, 0.010, 0.75))
 		return _build_indexed_loft_mesh(rings, true, true)
 
-	# Female: build combined outward-splayed (16 deg) teardrop bust relief under coat lapels.
-	var verts := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var indices := PackedInt32Array()
-	var lat_steps := 10
-	var lon_steps := 14
-	var splay_rad := deg_to_rad(16.0)
-	for side in [-1.0, 1.0]:
-		var base_v := verts.size()
-		var center := Vector3(side * 0.088, 0.025, -0.108)
-		var yaw := side * splay_rad
-		var cy := cos(yaw)
-		var sy := sin(yaw)
-		for iy in range(lat_steps + 1):
-			var v := float(iy) / float(lat_steps) # 0=bottom crease, 1=clavicle upper pole
-			var phi := (v - 0.5) * PI # -PI/2 .. +PI/2
-			var cp := cos(phi)
-			var sp := sin(phi)
-			# Teardrop profile: upper pole tapers gradually (wz_top:wz_bot ≈ 1.65:1), fuller lower U-crease.
-			var teardrop := lerpf(1.12, 0.68, smoothstep(0.0, 1.0, v))
-			var ry := 0.082
-			var rx := 0.074 * teardrop
-			var rz := 0.056 * (0.85 + 0.35 * sin(v * PI))
-			for ix in range(lon_steps + 1):
-				var u := float(ix) / float(lon_steps)
-				var theta := (u - 0.5) * PI # front-facing hemisphere (-PI/2 .. +PI/2)
-				var lx := sin(theta) * cp * rx
-				var ly := sp * ry
-				var lz := -cos(theta) * cp * rz
-				# Apply 16-deg outward Y-axis splay + slight upward pole slope.
-				var sx := lx * cy - lz * sy
-				var sz := lx * sy + lz * cy
-				verts.append(center + Vector3(sx, ly, sz))
-				uvs.append(Vector2(u, v))
-		var stride := lon_steps + 1
-		for iy in range(lat_steps):
-			for ix in range(lon_steps):
-				var i00 := base_v + iy * stride + ix
-				var i10 := i00 + 1
-				var i01 := i00 + stride
-				var i11 := i01 + 1
-				if iy < lat_steps - 1:
-					indices.append(i00)
-					indices.append(i11)
-					indices.append(i01)
-				if iy > 0:
-					indices.append(i00)
-					indices.append(i10)
-					indices.append(i11)
-	var norms := PackedVector3Array()
-	norms.resize(verts.size())
-	for i in range(norms.size()):
-		norms[i] = Vector3.ZERO
-	for ti in range(0, indices.size(), 3):
-		var ia := indices[ti]
-		var ib := indices[ti + 1]
-		var ic := indices[ti + 2]
-		var fn := (verts[ic] - verts[ia]).cross(verts[ib] - verts[ia])
-		norms[ia] += fn
-		norms[ib] += fn
-		norms[ic] += fn
-	for i in range(norms.size()):
-		var n := norms[i]
-		norms[i] = n.normalized() if n.length_squared() > 0.000001 else -Vector3.FORWARD
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = norms
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	# Female continuous bodice loft with sternal bridge & under-bust/waist fold edge loops
+	var segs := 22
+	var stations: Array = [
+		[-0.14, 0.158, 0.102, 0.005, 0.0], # Waist cloth fold loop
+		[-0.08, 0.174, 0.114, 0.008, 0.003], # Under-bust seam
+		[-0.03, 0.196, 0.132, 0.018, 0.012], # Lower bust curve
+		[0.03,  0.208, 0.148, 0.028, 0.018], # Bust apex + continuous sternal bridge
+		[0.08,  0.204, 0.136, 0.018, 0.008], # Upper bust slope
+		[0.13,  0.188, 0.114, 0.006, 0.0] # Clavicle bodice top
+	]
+	for st in stations:
+		var row := st as Array
+		var y := float(row[0])
+		var rx := float(row[1])
+		var rz := float(row[2])
+		var f_bias := float(row[3])
+		var valley := float(row[4])
+		var pts: Array = []
+		for s in range(segs):
+			var theta := float(s) / float(segs) * TAU
+			var ca := cos(theta)
+			var sa := sin(theta)
+			var px := signf(ca) * pow(absf(ca), 0.85) * rx
+			var pz := signf(sa) * pow(absf(sa), 0.85) * rz
+			if sa < 0.0:
+				var front_w := absf(sa)
+				var sternal_bridge := exp(-pow(px / 0.042, 2.0)) * valley
+				var bust_lobe := exp(-pow((absf(px) - 0.074) / 0.052, 2.0)) * f_bias
+				pz -= (bust_lobe - sternal_bridge * 0.45) * front_w
+			pts.append(Vector3(px, y, pz))
+		rings.append(pts)
+	return _build_indexed_loft_mesh(rings, true, true)
 
 func _build_coat_skirt_mesh(is_female: bool) -> ArrayMesh:
 	# Gravity-draped tailored coat skirt with front slit and modeled hem thickness.
@@ -867,13 +1105,13 @@ func _build_player_visuals_and_camera() -> void:
 	avatar_root.add_child(evolution_visual_root)
 
 	_skin_sss_material = _make_skin_sss_mat(_base_skin_color)
-	var hair_mat := _make_anime_mat(_base_hair_color, 0.42, 0.65)
+	var hair_mat := _make_hair_mat(_base_hair_color)
 	var coat_mat := _make_anime_mat(_base_coat_color, 0.68, 0.5)
 	var accent_mat := _make_anime_mat(_base_accent_color, 0.42, 0.5, 0.45)
 	var trouser_mat := _make_anime_mat(Color(0.10, 0.11, 0.14), 0.78, 0.25)
 	var boot_mat := _make_anime_mat(Color(0.14, 0.11, 0.09), 0.52, 0.35, 0.10)
 
-	# 7.5-Head Stylized-Realistic Torso, Tailored Coat, Collar, Lapels & Belt Cinch
+	# 7.5-Head Stylized-Realistic Torso, Tailored Coat, Collar, Lapels & Contoured Belt Cinch
 	neck_mesh = MeshInstance3D.new()
 	var neck_cyl := CylinderMesh.new()
 	neck_cyl.top_radius = 0.056
@@ -905,21 +1143,14 @@ func _build_player_visuals_and_camera() -> void:
 	avatar_root.add_child(lapels_mesh)
 
 	sash_mesh = MeshInstance3D.new()
-	var scyl := CylinderMesh.new()
-	scyl.top_radius = 0.178
-	scyl.bottom_radius = 0.184
-	scyl.height = 0.09
-	sash_mesh.mesh = scyl
-	sash_mesh.scale = Vector3(1.12, 1.0, 0.72)
+	sash_mesh.mesh = _build_belt_mesh(body_type == "female")
 	sash_mesh.position = Vector3(0.0, 1.07, 0.0)
 	sash_mesh.material_override = accent_mat
 	avatar_root.add_child(sash_mesh)
 
 	belt_buckle_mesh = MeshInstance3D.new()
-	var bb := BoxMesh.new()
-	bb.size = Vector3(0.085, 0.065, 0.032)
-	belt_buckle_mesh.mesh = bb
-	belt_buckle_mesh.position = Vector3(0.0, 1.07, -0.132)
+	belt_buckle_mesh.mesh = _build_buckle_mesh()
+	belt_buckle_mesh.position = Vector3(0.0, 1.07, -0.128)
 	belt_buckle_mesh.material_override = accent_mat
 	avatar_root.add_child(belt_buckle_mesh)
 
@@ -928,7 +1159,7 @@ func _build_player_visuals_and_camera() -> void:
 	coat_mesh.material_override = coat_mat
 	avatar_root.add_child(coat_mesh)
 
-	# 7.5-Head Sculpted Face (Cranium + Tailored Jaw + Brow + Nose Bridge + Cheekbones + Ears + Eyes)
+	# 7.5-Head Sculpted Face (Cranium + Jaw + Brow Ridge + Nasal Bridge + Lips + Cheekbones + Ear Helix + 2-Layer Eyes)
 	head_joint = Node3D.new()
 	head_joint.position = Vector3(0.0, 1.67, 0.0)
 	avatar_root.add_child(head_joint)
@@ -951,16 +1182,16 @@ func _build_player_visuals_and_camera() -> void:
 	head_joint.add_child(jaw_mesh)
 
 	nose_mesh = MeshInstance3D.new()
-	var ncone := CylinderMesh.new()
-	ncone.top_radius = 0.011
-	ncone.bottom_radius = 0.020
-	ncone.height = 0.056
-	ncone.radial_segments = 10
-	nose_mesh.mesh = ncone
-	nose_mesh.position = Vector3(0.0, -0.018, -0.126)
-	nose_mesh.rotation_degrees = Vector3(14.0, 0.0, 0.0)
+	nose_mesh.mesh = _build_nose_mesh()
+	nose_mesh.position = Vector3(0.0, -0.016, -0.120)
 	nose_mesh.material_override = _skin_sss_material
 	head_joint.add_child(nose_mesh)
+
+	lips_mesh = MeshInstance3D.new()
+	lips_mesh.mesh = _build_lips_mesh()
+	lips_mesh.position = Vector3(0.0, -0.064, -0.114)
+	lips_mesh.material_override = _skin_sss_material
+	head_joint.add_child(lips_mesh)
 
 	cheek_meshes.clear()
 	for cx in [-1.0, 1.0]:
@@ -978,29 +1209,49 @@ func _build_player_visuals_and_camera() -> void:
 	ear_meshes.clear()
 	for ex_side in [-1.0, 1.0]:
 		var ear := MeshInstance3D.new()
-		var es := SphereMesh.new()
-		es.radius = 0.024
-		es.height = 0.056
-		ear.mesh = es
+		ear.mesh = _build_ear_mesh(ex_side)
 		ear.position = Vector3(ex_side * 0.122, -0.004, 0.002)
-		ear.scale = Vector3(0.45, 1.0, 0.72)
 		ear.rotation_degrees = Vector3(-8.0, ex_side * 16.0, 0.0)
 		ear.material_override = _skin_sss_material
 		head_joint.add_child(ear)
 		ear_meshes.append(ear)
 
 	brow_mesh = MeshInstance3D.new()
-	var bbox := BoxMesh.new()
-	bbox.size = Vector3(0.156, 0.020, 0.034)
-	brow_mesh.mesh = bbox
-	brow_mesh.position = Vector3(0.0, 0.032, -0.114)
+	brow_mesh.mesh = _build_brow_mesh()
+	brow_mesh.position = Vector3(0.0, 0.032, -0.112)
 	brow_mesh.material_override = hair_mat
 	head_joint.add_child(brow_mesh)
 
 	eye_meshes.clear()
 	eye_sclera_meshes.clear()
-	var sclera_mat := _make_anime_mat(Color(0.92, 0.90, 0.86), 0.32, 0.20)
+	eye_cornea_meshes.clear()
+	eyelid_meshes.clear()
+	orbital_recess_meshes.clear()
+	var sclera_mat := _make_anime_mat(Color(0.92, 0.90, 0.86), 0.28, 0.20)
+	var recess_mat := _make_anime_mat(_base_skin_color.darkened(0.32), 0.72, 0.10)
+	var cornea_mat := StandardMaterial3D.new()
+	cornea_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.14)
+	cornea_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cornea_mat.roughness = 0.04
+	cornea_mat.metallic = 0.0
+	cornea_mat.clearcoat_enabled = true
+	cornea_mat.clearcoat = 1.0
+	cornea_mat.clearcoat_roughness = 0.04
+	var upper_lid_mesh := _build_eyelid_strip_mesh(true)
+	var lower_lid_mesh := _build_eyelid_strip_mesh(false)
 	for ex in [-0.046, 0.046]:
+		var recess := MeshInstance3D.new()
+		var rm := TorusMesh.new()
+		rm.inner_radius = 0.018
+		rm.outer_radius = 0.029
+		recess.mesh = rm
+		recess.position = Vector3(ex, 0.009, -0.108)
+		recess.rotation_degrees.x = 90.0
+		recess.scale = Vector3(1.15, 1.0, 0.82)
+		recess.material_override = recess_mat
+		head_joint.add_child(recess)
+		orbital_recess_meshes.append(recess)
+
 		var sclera := MeshInstance3D.new()
 		var sm := SphereMesh.new()
 		sm.radius = 0.024
@@ -1026,6 +1277,31 @@ func _build_player_visuals_and_camera() -> void:
 		eye.material_override = emat
 		head_joint.add_child(eye)
 		eye_meshes.append(eye)
+
+		var cornea := MeshInstance3D.new()
+		var cm := SphereMesh.new()
+		cm.radius = 0.021
+		cm.height = 0.040
+		cornea.mesh = cm
+		cornea.scale = Vector3(1.05, 0.85, 0.72)
+		cornea.position = Vector3(ex, 0.008, -0.121)
+		cornea.material_override = cornea_mat
+		head_joint.add_child(cornea)
+		eye_cornea_meshes.append(cornea)
+
+		var ulid := MeshInstance3D.new()
+		ulid.mesh = upper_lid_mesh
+		ulid.position = Vector3(ex, 0.014, -0.116)
+		ulid.material_override = _skin_sss_material
+		head_joint.add_child(ulid)
+		eyelid_meshes.append(ulid)
+
+		var llid := MeshInstance3D.new()
+		llid.mesh = lower_lid_mesh
+		llid.position = Vector3(ex, 0.002, -0.115)
+		llid.material_override = _skin_sss_material
+		head_joint.add_child(llid)
+		eyelid_meshes.append(llid)
 
 	# Layered Hair + Dynamic Headgear & Facial Features
 	hair_mesh = MeshInstance3D.new()
@@ -1053,15 +1329,9 @@ func _build_player_visuals_and_camera() -> void:
 	avatar_root.add_child(race_traits_root)
 	dragonborn_variant_idx = randi() % GameCatalog.DRAGONBORN_SUBTLE_VARIANTS.size()
 
-	# Articulated 7.5-head Shoulders -> Upper Arms -> Forearms/Cuffs -> Hands
-	var upper_arm_res := CylinderMesh.new()
-	upper_arm_res.top_radius = 0.072
-	upper_arm_res.bottom_radius = 0.060
-	upper_arm_res.height = 0.28
-	var forearm_res := CylinderMesh.new()
-	forearm_res.top_radius = 0.058
-	forearm_res.bottom_radius = 0.064 # Flared coat/gauntlet cuff return lip
-	forearm_res.height = 0.26
+	# Articulated 7.5-head Shoulders -> Anatomical Upper Arms -> Forearms/Cuffs -> 3-Group Sculpted Hands
+	var upper_arm_res := _build_upper_arm_mesh()
+	var forearm_res := _build_forearm_mesh()
 	var hand_res := _build_hand_mesh()
 
 	left_shoulder = Node3D.new()
@@ -1104,15 +1374,9 @@ func _build_player_visuals_and_camera() -> void:
 	right_hand.material_override = _skin_sss_material
 	right_shoulder.add_child(right_hand)
 
-	# Articulated 7.5-head Hips -> Thighs -> Shins/Boots with Return Lips -> Soles (Y=0.00)
-	var thigh_res := CylinderMesh.new()
-	thigh_res.top_radius = 0.094
-	thigh_res.bottom_radius = 0.070
-	thigh_res.height = 0.41
-	var shin_res := CylinderMesh.new()
-	shin_res.top_radius = 0.078 # Boot return cuff lip at knee (0.274H)
-	shin_res.bottom_radius = 0.056
-	shin_res.height = 0.37
+	# Articulated 7.5-head Hips -> Anatomical Thighs -> Shins/Calves -> Arched/Heeled Boots (Y=0.00)
+	var thigh_res := _build_thigh_mesh()
+	var shin_res := _build_shin_mesh()
 	var boot_res := _build_boot_mesh()
 
 	left_hip = Node3D.new()
@@ -1336,10 +1600,11 @@ func _apply_body_type_tailoring() -> void:
 		coat_mesh.mesh = _build_coat_skirt_mesh(is_female)
 	var sash_y := 1.145 if is_female else 1.07
 	if sash_mesh:
-		sash_mesh.scale = Vector3(0.96, 1.0, 0.62) if is_female else Vector3(1.12, 1.0, 0.72)
+		sash_mesh.mesh = _build_belt_mesh(is_female)
+		sash_mesh.scale = Vector3.ONE
 		sash_mesh.position = Vector3(0.0, sash_y, 0.0)
 	if belt_buckle_mesh:
-		belt_buckle_mesh.position = Vector3(0.0, sash_y, -0.114 if is_female else -0.132)
+		belt_buckle_mesh.position = Vector3(0.0, sash_y, -0.108 if is_female else -0.128)
 	if neck_mesh:
 		neck_mesh.scale = Vector3(0.86, 1.0, 0.86) if is_female else Vector3.ONE
 
@@ -1397,8 +1662,10 @@ func set_body_type(new_type: String) -> void:
 	var race_key := String(appearance_state.get("race", progression.race_name if progression else "Human"))
 	if race_traits_root != null:
 		var accent_mat := _make_anime_mat(_base_accent_color, 0.40, 0.5, 0.35)
-		var hair_mat := _make_anime_mat(_base_hair_color, 0.42, 0.65)
+		var hair_mat := _make_hair_mat(_base_hair_color)
 		_rebuild_race_traits(race_key, _base_skin_color, accent_mat, hair_mat)
+	var armored := combat != null and not combat.equipped_armor.is_empty()
+	_rebuild_modular_armor(armored)
 	refresh_pathway_evolution_visuals(true)
 
 func set_preview_mode(enabled: bool) -> void:
@@ -1416,6 +1683,27 @@ func set_preview_rotation(degrees: float) -> void:
 	if avatar_root:
 		avatar_root.rotation.y = deg_to_rad(degrees)
 
+func _build_hair_card_strip(length: float, width: float, curve_z: float, arch_y: float, taper: float = 0.25) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var segs := 6
+	var thick := 0.006
+	var rings: Array = []
+	for i in range(segs):
+		var t := float(i) / float(segs - 1)
+		var y := -t * length + sin(t * PI) * arch_y
+		var z := sin(t * PI * 0.75) * curve_z
+		var w := width * lerpf(1.0, taper, pow(t, 1.2))
+		rings.append([
+			Vector3(-w * 0.5, y, z + thick * 0.5),
+			Vector3(0.0, y, z - thick * 0.6),
+			Vector3(w * 0.5, y, z + thick * 0.5),
+			Vector3(0.0, y, z + thick * 1.1)
+		])
+	_append_loft_to_arrays(verts, uvs, indices, rings, true, true)
+	return _finalize_array_mesh(verts, uvs, indices, -Vector3.FORWARD)
+
 func _rebuild_hair_layers(hair_style: String, hair_mat: Material) -> void:
 	if hair_layers_root == null:
 		return
@@ -1424,49 +1712,43 @@ func _rebuild_hair_layers(hair_style: String, hair_mat: Material) -> void:
 	var strand_mat := hair_mat
 	match hair_style:
 		"Spiky Anime", "Messy Shonen":
-			for i in range(5):
+			var spike_mesh := _build_hair_card_strip(0.14, 0.044, -0.025, 0.025, 0.12)
+			for i in range(7):
 				var spike := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.004
-				cm.bottom_radius = 0.026
-				cm.height = 0.12
-				spike.mesh = cm
-				var ang := float(i - 2) * 0.45
-				spike.position = Vector3(sin(ang) * 0.08, 0.14, cos(ang) * 0.02 - 0.06)
-				spike.rotation_degrees = Vector3(-28.0, 0.0, -rad_to_deg(ang) * 0.6)
+				spike.mesh = spike_mesh
+				var ang := float(i - 3) * 0.36
+				spike.position = Vector3(sin(ang) * 0.095, 0.14, cos(ang) * 0.025 - 0.05)
+				spike.rotation_degrees = Vector3(-148.0, rad_to_deg(ang) * 0.4, -rad_to_deg(ang) * 0.5)
 				spike.material_override = strand_mat
 				hair_layers_root.add_child(spike)
 		"Twin Anime Tails":
+			var tail_card := _build_hair_card_strip(0.36, 0.072, 0.055, 0.02, 0.18)
 			for side in [-1.0, 1.0]:
-				var tail := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.022
-				cm.bottom_radius = 0.042
-				cm.height = 0.32
-				tail.mesh = cm
-				tail.position = Vector3(side * 0.15, -0.05, 0.05)
-				tail.rotation_degrees = Vector3(12.0, 0.0, side * 14.0)
-				tail.material_override = strand_mat
-				hair_layers_root.add_child(tail)
+				for layer in range(2):
+					var tail := MeshInstance3D.new()
+					tail.mesh = tail_card
+					tail.position = Vector3(side * (0.142 + float(layer) * 0.014), 0.06, 0.045 + float(layer) * 0.018)
+					tail.rotation_degrees = Vector3(10.0, side * 12.0, side * (16.0 + float(layer) * 5.0))
+					tail.material_override = strand_mat
+					hair_layers_root.add_child(tail)
 		"Long Mystic":
-			var drape := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = Vector3(0.24, 0.34, 0.09)
-			drape.mesh = bm
-			drape.position = Vector3(0.0, -0.10, 0.11)
-			drape.material_override = strand_mat
-			hair_layers_root.add_child(drape)
+			var drape_card := _build_hair_card_strip(0.38, 0.095, 0.048, 0.015, 0.35)
+			for idx in range(5):
+				var t := float(idx - 2) * 0.42
+				var drape := MeshInstance3D.new()
+				drape.mesh = drape_card
+				drape.position = Vector3(sin(t) * 0.115, 0.07, 0.085 + cos(t) * 0.035)
+				drape.rotation_degrees = Vector3(8.0, rad_to_deg(t) * 0.5, -sin(t) * 8.0)
+				drape.material_override = strand_mat
+				hair_layers_root.add_child(drape)
 		"Locs / Dreadlocks":
-			for idx in range(6):
+			var loc_card := _build_hair_card_strip(0.28, 0.034, 0.032, 0.012, 0.68)
+			for idx in range(8):
+				var a := float(idx) / 7.0 * PI - PI * 0.5
 				var loc := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.014
-				cm.bottom_radius = 0.016
-				cm.height = 0.26
-				loc.mesh = cm
-				var a := float(idx) / 5.0 * PI - PI * 0.5
-				loc.position = Vector3(sin(a) * 0.125, -0.06, cos(a) * 0.10 + 0.04)
-				loc.rotation_degrees = Vector3(10.0, 0.0, -sin(a) * 8.0)
+				loc.mesh = loc_card
+				loc.position = Vector3(sin(a) * 0.125, 0.06, cos(a) * 0.10 + 0.03)
+				loc.rotation_degrees = Vector3(10.0, 0.0, -sin(a) * 10.0)
 				loc.material_override = strand_mat
 				hair_layers_root.add_child(loc)
 		"Braided Crown", "Samurai Topknot":
@@ -1479,15 +1761,23 @@ func _rebuild_hair_layers(hair_style: String, hair_mat: Material) -> void:
 			knot.position = Vector3(0.0, 0.17, 0.03)
 			knot.material_override = strand_mat
 			hair_layers_root.add_child(knot)
+			var tail_card := _build_hair_card_strip(0.18, 0.048, 0.04, 0.01, 0.22)
+			var tail := MeshInstance3D.new()
+			tail.mesh = tail_card
+			tail.position = Vector3(0.0, 0.17, 0.05)
+			tail.rotation_degrees = Vector3(24.0, 0.0, 0.0)
+			tail.material_override = strand_mat
+			hair_layers_root.add_child(tail)
 		"Victorian Swept", "Swept Fringe", "Slicked Aristocrat":
-			var fringe := MeshInstance3D.new()
-			var fm := BoxMesh.new()
-			fm.size = Vector3(0.18, 0.045, 0.06)
-			fringe.mesh = fm
-			fringe.position = Vector3(0.02, 0.068, -0.102)
-			fringe.rotation_degrees = Vector3(18.0, 0.0, -10.0)
-			fringe.material_override = strand_mat
-			hair_layers_root.add_child(fringe)
+			var fringe_card := _build_hair_card_strip(0.11, 0.065, -0.022, 0.018, 0.20)
+			for f_idx in range(3):
+				var fringe := MeshInstance3D.new()
+				fringe.mesh = fringe_card
+				var fx := -0.035 + float(f_idx) * 0.042
+				fringe.position = Vector3(fx, 0.105, -0.088)
+				fringe.rotation_degrees = Vector3(14.0, -fx * 90.0, -16.0)
+				fringe.material_override = strand_mat
+				hair_layers_root.add_child(fringe)
 
 func apply_full_appearance(cfg: Dictionary) -> void:
 	var prev_body_type := body_type
@@ -1534,7 +1824,7 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 
 	_restore_pre_haki_materials()
 	_skin_sss_material = _make_skin_sss_mat(skin_col)
-	var hair_mat := _make_anime_mat(hair_col, 0.42, 0.65)
+	var hair_mat := _make_hair_mat(hair_col)
 	_base_coat_color = Color(palette.get("coat", Color(0.14, 0.17, 0.25)))
 	_base_accent_color = Color(palette.get("accent", Color(0.78, 0.64, 0.26)))
 	var coat_col := _base_coat_color
@@ -1553,6 +1843,13 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 		neck_mesh.material_override = _skin_sss_material
 	if nose_mesh:
 		nose_mesh.material_override = _skin_sss_material
+	if lips_mesh:
+		lips_mesh.material_override = _skin_sss_material
+	for lid in eyelid_meshes:
+		if lid: lid.material_override = _skin_sss_material
+	var recess_mat := _make_anime_mat(skin_col.darkened(0.32), 0.72, 0.10)
+	for rec in orbital_recess_meshes:
+		if rec: rec.material_override = recess_mat
 	for cheek in cheek_meshes:
 		if cheek: cheek.material_override = _skin_sss_material
 	for ear in ear_meshes:
@@ -1944,33 +2241,76 @@ func _rebuild_headgear(gear_name: String, coat_mat: Material, accent_mat: Materi
 			mask.material_override = coat_mat
 			headgear_root.add_child(mask)
 
+func _find_node_by_name_recursive(node: Node, target_name: String) -> Node:
+	if node.name == target_name:
+		return node
+	for child in node.get_children():
+		var found := _find_node_by_name_recursive(child, target_name)
+		if found != null:
+			return found
+	return null
+
+func _equip_glb_in_weapon_joint(asset_id: String) -> bool:
+	if weapon_joint == null or asset_id.is_empty():
+		return false
+	var spec: Dictionary = Asset3DSpecRegistry.get_asset(asset_id)
+	var glb_path: String = String(spec.get("glb_path", ""))
+	if glb_path.is_empty() or not ResourceLoader.exists(glb_path):
+		return false
+	var glb_node: Node3D = Model3DLoader.load_asset(asset_id)
+	if glb_node == null:
+		return false
+	_equipped_weapon_glb = glb_node
+	weapon_joint.add_child(glb_node)
+	var grip_socket := _find_node_by_name_recursive(glb_node, "Grip_Socket") as Node3D
+	if grip_socket != null:
+		glb_node.position = -grip_socket.position
+	return true
+
 func refresh_weapon_visual() -> void:
 	if combat == null or weapon_mesh == null:
 		return
+	if _equipped_weapon_glb != null and is_instance_valid(_equipped_weapon_glb):
+		_equipped_weapon_glb.queue_free()
+		_equipped_weapon_glb = null
 	if combat.active_slot == 2 and combat.has_any_weapon():
-		weapon_mesh.visible = true
 		var w := combat.get_equipped_weapon()
-		var profile := String(w.get("profile", "FORGED_STEEL_BLADE"))
 		var weapon_name := String(w["name"])
-		var weapon_type := String(w["type"])
-		var dimensions := CombatMotionProfiles.get_weapon_dimensions(weapon_name, weapon_type)
-		var weapon_box := BoxMesh.new()
-		weapon_box.size = dimensions
-		weapon_mesh.mesh = weapon_box
-		weapon_mesh.position = Vector3(0.0, 0.0, -dimensions.z * 0.5 - 0.12)
-		weapon_mesh.material_override = GameCatalog.build_pbr_material(profile, combat.get_equipped_weapon_rarity())
+		var asset_id := Asset3DSpecRegistry.find_asset_id_by_source_name(weapon_name)
+		if asset_id.is_empty() and combat.equipped_owned_weapon_pos >= 0 and combat.equipped_owned_weapon_pos < combat.owned_weapons.size():
+			var entry: Dictionary = combat.owned_weapons[combat.equipped_owned_weapon_pos]
+			asset_id = "wpn_%02d" % clampi(int(entry.get("index", 0)) + 1, 1, 54)
+		if _equip_glb_in_weapon_joint(asset_id):
+			weapon_mesh.visible = false
+		else:
+			weapon_mesh.visible = true
+			var profile := String(w.get("profile", "FORGED_STEEL_BLADE"))
+			var weapon_type := String(w["type"])
+			var dimensions := CombatMotionProfiles.get_weapon_dimensions(weapon_name, weapon_type)
+			var weapon_box := BoxMesh.new()
+			weapon_box.size = dimensions
+			weapon_mesh.mesh = weapon_box
+			weapon_mesh.position = Vector3(0.0, 0.0, -dimensions.z * 0.5 - 0.12)
+			weapon_mesh.material_override = GameCatalog.build_pbr_material(profile, combat.get_equipped_weapon_rarity())
 	elif combat.active_slot == 3 and combat.has_any_hook():
-		weapon_mesh.visible = true
-		var spec := combat.get_equipped_hook_spec()
-		var hook_box := BoxMesh.new()
-		hook_box.size = Vector3(0.12, 0.12, 0.72)
-		weapon_mesh.mesh = hook_box
-		weapon_mesh.position = Vector3(0.0, 0.0, -0.48)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = spec.get("color", Color.GRAY)
-		mat.metallic = 0.85
-		mat.roughness = 0.3
-		weapon_mesh.material_override = mat
+		var hook_type := 0
+		if combat.equipped_owned_hook_pos >= 0 and combat.equipped_owned_hook_pos < combat.owned_hooks.size():
+			hook_type = int(combat.owned_hooks[combat.equipped_owned_hook_pos])
+		var hook_id := "hook_%02d" % clampi(hook_type + 1, 1, 5)
+		if _equip_glb_in_weapon_joint(hook_id):
+			weapon_mesh.visible = false
+		else:
+			weapon_mesh.visible = true
+			var spec := combat.get_equipped_hook_spec()
+			var hook_box := BoxMesh.new()
+			hook_box.size = Vector3(0.12, 0.12, 0.72)
+			weapon_mesh.mesh = hook_box
+			weapon_mesh.position = Vector3(0.0, 0.0, -0.48)
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = spec.get("color", Color.GRAY)
+			mat.metallic = 0.85
+			mat.roughness = 0.3
+			weapon_mesh.material_override = mat
 	elif combat.active_slot == 4:
 		weapon_mesh.visible = true
 		var arcane_box := BoxMesh.new()
@@ -2016,16 +2356,29 @@ func _rebuild_modular_armor(armored: bool) -> void:
 	var em_mat: Material = zones.get("emissive") as Material
 	var is_exotic := armor_idx >= 11 or String(spec.get("subcategory", "")) == "Steampunk"
 
+	var is_female := (body_type == "female")
+	var shoulder_x := 0.85 if is_female else 1.0
+	var waist_x := 0.86 if is_female else 1.0
+	var hip_x := 0.94 if is_female else 1.0
+
 	if torso_mesh != null:
 		var plate := MeshInstance3D.new()
 		plate.name = "ModularArmor_Breastplate"
-		var p_rings := [
-			_superellipse_ring(-0.10, 0.165, 0.135, 2.5, 14),
-			_superellipse_ring(0.02, 0.188, 0.150, 2.5, 14),
-			_superellipse_ring(0.11, 0.175, 0.138, 2.4, 14)
-		]
+		var p_rings: Array = []
+		if is_female:
+			p_rings = [
+				_superellipse_ring(-0.10, 0.165 * waist_x, 0.118, 2.4, 14, 0.008),
+				_superellipse_ring(0.02, 0.196 * 0.92, 0.152, 2.5, 14, 0.022),
+				_superellipse_ring(0.11, 0.175 * shoulder_x, 0.128, 2.4, 14, 0.010)
+			]
+		else:
+			p_rings = [
+				_superellipse_ring(-0.10, 0.165, 0.135, 2.5, 14),
+				_superellipse_ring(0.02, 0.188, 0.150, 2.5, 14),
+				_superellipse_ring(0.11, 0.175, 0.138, 2.4, 14)
+			]
 		plate.mesh = _build_indexed_loft_mesh(p_rings, true, true)
-		plate.position = Vector3(0.0, -0.02, -0.015)
+		plate.position = Vector3(0.0, -0.02, -0.012 if is_female else -0.015)
 		plate.material_override = pri_mat
 		torso_mesh.add_child(plate)
 		_modular_armor_nodes.append(plate)
@@ -2033,8 +2386,8 @@ func _rebuild_modular_armor(armored: bool) -> void:
 		var gorget := MeshInstance3D.new()
 		gorget.name = "ModularArmor_Gorget"
 		var g_rings := [
-			_superellipse_ring(-0.025, 0.125, 0.115, 2.2, 12),
-			_superellipse_ring(0.025, 0.105, 0.100, 2.2, 12)
+			_superellipse_ring(-0.025, 0.125 * shoulder_x, 0.115 * shoulder_x, 2.2, 12),
+			_superellipse_ring(0.025, 0.105 * shoulder_x, 0.100 * shoulder_x, 2.2, 12)
 		]
 		gorget.mesh = _build_indexed_loft_mesh(g_rings, true, true)
 		gorget.position = Vector3(0.0, 0.22, -0.010)
@@ -2049,8 +2402,8 @@ func _rebuild_modular_armor(armored: bool) -> void:
 		if sh != null:
 			var pauldron := MeshInstance3D.new()
 			pauldron.name = "ModularArmor_Pauldron_%s" % tag
-			pauldron.mesh = _build_mantle_pauldron_mesh(0.16, 0.08, 0.20)
-			pauldron.position = Vector3(sgn * 0.02, 0.03, 0.0)
+			pauldron.mesh = _build_mantle_pauldron_mesh(0.16 * shoulder_x, 0.08 * shoulder_x, 0.20 * shoulder_x)
+			pauldron.position = Vector3(sgn * (0.014 if is_female else 0.02), 0.026 if is_female else 0.03, 0.0)
 			pauldron.rotation_degrees.z = -sgn * 14.0
 			pauldron.material_override = pri_mat
 			sh.add_child(pauldron)
@@ -2063,9 +2416,9 @@ func _rebuild_modular_armor(armored: bool) -> void:
 			var greave := MeshInstance3D.new()
 			greave.name = "ModularArmor_Greave_%s" % ltag
 			var gr_rings := [
-				_superellipse_ring(-0.16, 0.068, 0.072, 2.3, 10),
-				_superellipse_ring(0.0, 0.078, 0.082, 2.4, 10),
-				_superellipse_ring(0.14, 0.084, 0.088, 2.4, 10)
+				_superellipse_ring(-0.16, 0.068 * hip_x, 0.072 * hip_x, 2.3, 10),
+				_superellipse_ring(0.0, 0.078 * hip_x, 0.082 * hip_x, 2.4, 10),
+				_superellipse_ring(0.14, 0.084 * hip_x, 0.088 * hip_x, 2.4, 10)
 			]
 			greave.mesh = _build_indexed_loft_mesh(gr_rings, true, true)
 			greave.position = Vector3(0.0, -0.36, -0.008)
@@ -2075,8 +2428,8 @@ func _rebuild_modular_armor(armored: bool) -> void:
 
 			var knee := MeshInstance3D.new()
 			knee.name = "ModularArmor_KneeCop_%s" % ltag
-			knee.mesh = _build_mantle_pauldron_mesh(0.095, 0.052, 0.11)
-			knee.position = Vector3(0.0, -0.20, -0.055)
+			knee.mesh = _build_mantle_pauldron_mesh(0.095 * hip_x, 0.052 * hip_x, 0.11 * hip_x)
+			knee.position = Vector3(0.0, -0.20, -0.055 * hip_x)
 			knee.material_override = trim_mat
 			leg.add_child(knee)
 			_modular_armor_nodes.append(knee)

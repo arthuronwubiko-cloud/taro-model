@@ -24,13 +24,13 @@ const MATERIAL_PROFILE_CONFIG := {
 	"obsidian": {"uv_scale": 1.6, "normal_scale": 1.15, "triplanar": true, "orm_r": 0.207, "orm_m": 0.363},
 	"eldritch": {"uv_scale": 1.8, "normal_scale": 1.1, "triplanar": true, "orm_r": 0.340, "orm_m": 0.510},
 	"generic": {"uv_scale": 1.5, "normal_scale": 0.9, "triplanar": true, "orm_r": 0.534, "orm_m": 0.144},
-	"forged_steel_blade": {"uv_scale": 2.0, "normal_scale": 0.95, "triplanar": true, "orm_r": 0.253, "orm_m": 0.948},
-	"gunmetal_and_walnut": {"uv_scale": 1.8, "normal_scale": 1.0, "triplanar": true, "orm_r": 0.388, "orm_m": 0.832},
-	"arcane_crystal_and_gold": {"uv_scale": 1.8, "normal_scale": 1.05, "triplanar": true, "orm_r": 0.203, "orm_m": 0.868},
-	"timber_leather_and_bone": {"uv_scale": 2.0, "normal_scale": 1.15, "triplanar": true, "orm_r": 0.673, "orm_m": 0.072},
-	"cultural_armor_trim_sheet": {"uv_scale": 2.2, "normal_scale": 1.05, "triplanar": true, "orm_r": 0.594, "orm_m": 0.385},
-	"abyssal_biolum_scales": {"uv_scale": 2.2, "normal_scale": 1.25, "triplanar": true, "orm_r": 0.255, "orm_m": 0.522},
-	"oni_obsidian_lacquer": {"uv_scale": 1.8, "normal_scale": 1.05, "triplanar": true, "orm_r": 0.253, "orm_m": 0.661},
+	"forged_steel_blade": {"uv_scale": 1.0, "normal_scale": 0.95, "triplanar": false, "orm_r": 0.253, "orm_m": 0.948},
+	"gunmetal_and_walnut": {"uv_scale": 1.0, "normal_scale": 1.0, "triplanar": false, "orm_r": 0.388, "orm_m": 0.832},
+	"arcane_crystal_and_gold": {"uv_scale": 1.0, "normal_scale": 1.05, "triplanar": false, "orm_r": 0.203, "orm_m": 0.868},
+	"timber_leather_and_bone": {"uv_scale": 1.0, "normal_scale": 1.15, "triplanar": false, "orm_r": 0.673, "orm_m": 0.072},
+	"cultural_armor_trim_sheet": {"uv_scale": 1.0, "normal_scale": 1.05, "triplanar": false, "orm_r": 0.594, "orm_m": 0.385},
+	"abyssal_biolum_scales": {"uv_scale": 1.0, "normal_scale": 1.25, "triplanar": false, "orm_r": 0.255, "orm_m": 0.522},
+	"oni_obsidian_lacquer": {"uv_scale": 1.0, "normal_scale": 1.05, "triplanar": false, "orm_r": 0.253, "orm_m": 0.661},
 }
 
 static func load_asset(asset_id: String, optimizer: LowSpecMemoryAndHDDOptimizer = null) -> Node3D:
@@ -170,6 +170,8 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 	if cat in ["weapons", "ammo", "hooks"]:
 		pri_spec["emission_energy"] = 0.0
 		pri_spec["is_refractive_glass"] = false
+		pri_spec["uv1_triplanar"] = false
+		pri_spec["uv_scale"] = 1.0
 		if profile.contains("TIMBER"):
 			sec_spec["primary_hex"] = sec_hex if not sec_hex.is_empty() else "#5C3D28"
 			sec_spec["material_profile"] = "wood"
@@ -191,31 +193,43 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 			sec_spec["metallic"] = 0.08
 			sec_spec["roughness"] = 0.68
 		sec_spec["emission_energy"] = 0.0
+		sec_spec["uv1_triplanar"] = false
+		sec_spec["uv_scale"] = 1.0
 		trim_spec["primary_hex"] = trim_hex if (not trim_hex.is_empty() and trim_hex != pri_hex) else "#C89B3C"
 		trim_spec["material_profile"] = "brass"
 		trim_spec["metallic"] = 0.86
 		trim_spec["roughness"] = 0.26
 		trim_spec["emission_energy"] = 0.0
+		trim_spec["uv1_triplanar"] = false
+		trim_spec["uv_scale"] = 1.0
 		var wpn_em := em_hex if (not em_hex.is_empty() and em_hex != "#000000") else (sec_hex if not sec_hex.is_empty() else "#FFB84D")
 		em_spec["primary_hex"] = wpn_em
 		em_spec["emission_hex"] = wpn_em
 		em_spec["emission_energy"] = maxf(em_energy, 1.6)
 		em_spec["material_profile"] = "crystal"
+		em_spec["uv1_triplanar"] = false
 	elif cat in ["armor", "attire"]:
 		pri_spec["emission_energy"] = 0.0
+		pri_spec["uv1_triplanar"] = false
+		pri_spec["uv_scale"] = 1.0
 		sec_spec["primary_hex"] = sec_hex if not sec_hex.is_empty() else "#3A2C24"
 		sec_spec["metallic"] = float(spec.get("metallic", 0.2)) * 0.45
 		sec_spec["roughness"] = minf(0.85, float(spec.get("roughness", 0.5)) + 0.15)
 		sec_spec["emission_energy"] = 0.0
+		sec_spec["uv1_triplanar"] = false
+		sec_spec["uv_scale"] = 1.0
 		trim_spec["primary_hex"] = trim_hex if not trim_hex.is_empty() else "#C89B3C"
 		trim_spec["material_profile"] = "brass" if cat == "armor" else "gold"
 		trim_spec["metallic"] = maxf(0.65, float(spec.get("metallic", 0.4)))
 		trim_spec["roughness"] = maxf(0.20, float(spec.get("roughness", 0.4)) - 0.12)
 		trim_spec["emission_energy"] = 0.0
+		trim_spec["uv1_triplanar"] = false
+		trim_spec["uv_scale"] = 1.0
 		em_spec["primary_hex"] = trim_hex if not trim_hex.is_empty() else "#47CCF5"
 		em_spec["emission_hex"] = String(em_spec["primary_hex"])
 		em_spec["emission_energy"] = maxf(em_energy, 1.4)
 		em_spec["material_profile"] = "crystal"
+		em_spec["uv1_triplanar"] = false
 	elif cat == "items":
 		pri_spec["emission_energy"] = 0.0
 		pri_spec["is_refractive_glass"] = false
@@ -321,15 +335,21 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 
 		pri_spec["emission_energy"] = 0.0
 		pri_spec["material_profile"] = resolve_material_profile(spec)
+		pri_spec["uv1_triplanar"] = false
+		pri_spec["uv_scale"] = 1.0
 
 		sec_spec["primary_hex"] = acc_hex
 		sec_spec["emission_energy"] = 0.0
 		sec_spec["metallic"] = maxf(0.02, mob_metal * 0.75)
 		sec_spec["roughness"] = minf(0.92, mob_rough + 0.08)
 		sec_spec["material_profile"] = _resolve_mob_organic_profile(spec, "secondary")
+		sec_spec["uv1_triplanar"] = false
+		sec_spec["uv_scale"] = 1.0
 
 		trim_spec["emission_energy"] = 0.0
 		trim_spec["material_profile"] = _resolve_mob_organic_profile(spec, "trim")
+		trim_spec["uv1_triplanar"] = false
+		trim_spec["uv_scale"] = 1.0
 		if mob_cls.contains("construct") and mob_metal >= 0.5:
 			trim_spec["primary_hex"] = "#E0AD3D"
 			trim_spec["metallic"] = 0.88
@@ -830,20 +850,19 @@ static func _build_weapon(root: Node3D, spec: Dictionary) -> void:
 				root.add_child(_mesh_box("Crossguard", Vector3(w, 0.024, 0.024), Vector3(0.0, 0.0, -length * 0.06), trim))
 				root.add_child(_mesh_torus("Hilt_Side_Ring", h * 0.44, 0.008, Vector3(0.0, 0.0, -length * 0.06), trim, Vector3(0.0, 0.0, PI * 0.5)))
 			if num in [2, 6, 7]:
-				var seg_count := 4
-				var seg_len := (length * 0.68) / float(seg_count)
-				for si in range(seg_count):
-					var t := (float(si) + 0.5) / float(seg_count)
-					var z_pos := -length * 0.10 - t * (length * 0.66)
-					var curve_y := t * t * 0.045
-					var pitch := t * 0.14
-					var seg_w := lerpf(0.044, 0.022, t)
-					root.add_child(_mesh_box("Blade_Seg_%d" % si, Vector3(seg_w, 0.011, seg_len * 1.06), Vector3(0.0, curve_y, z_pos), primary, Vector3(pitch, 0.0, 0.0)))
-					if si < seg_count - 1:
-						root.add_child(_mesh_box("Fuller_Seg_%d" % si, Vector3(0.012, 0.014, seg_len * 0.96), Vector3(0.0, curve_y, z_pos), secondary, Vector3(pitch, 0.0, 0.0)))
+				var saber_inst := MeshInstance3D.new()
+				saber_inst.name = "Curved_Blade"
+				saber_inst.mesh = _build_lofted_blade_mesh(length * 0.70, 0.044, 0.011, 0.048, false)
+				saber_inst.position = Vector3(0.0, 0.0, -length * 0.09)
+				saber_inst.material_override = primary
+				root.add_child(saber_inst)
 			else:
-				root.add_child(_mesh_box("Blade", Vector3(0.048, 0.012, length * 0.68), Vector3(0.0, 0.0, -length * 0.42), primary))
-				root.add_child(_mesh_box("Fuller", Vector3(0.014, 0.016, length * 0.52), Vector3(0.0, 0.0, -length * 0.36), secondary))
+				var blade_inst := MeshInstance3D.new()
+				blade_inst.name = "Blade"
+				blade_inst.mesh = _build_lofted_blade_mesh(length * 0.70, 0.048, 0.012, 0.0, true)
+				blade_inst.position = Vector3(0.0, 0.0, -length * 0.09)
+				blade_inst.material_override = primary
+				root.add_child(blade_inst)
 		elif num <= 16:
 			# Axes & Warhammers
 			root.add_child(_mesh_cylinder("Haft", 0.018, length, Vector3(0.0, 0.0, -length * 0.24), secondary, Vector3(PI * 0.5, 0.0, 0.0), 8))
@@ -852,7 +871,13 @@ static func _build_weapon(root: Node3D, spec: Dictionary) -> void:
 				root.add_child(_mesh_box("Hammer_Head", Vector3(0.072, h * 0.50, 0.11), Vector3(0.0, h * 0.16, -length * 0.68), primary))
 				root.add_child(_mesh_tapered_cylinder("Back_Spike", 0.004, 0.018, h * 0.45, Vector3(0.0, -h * 0.25, -length * 0.68), trim, Vector3(PI, 0.0, 0.0), 6))
 			else:
-				root.add_child(_mesh_box("Axe_Blade", Vector3(0.018, h * 0.48, 0.18), Vector3(0.0, h * 0.22, -length * 0.68), primary))
+				var axe_inst := MeshInstance3D.new()
+				axe_inst.name = "Axe_Blade"
+				axe_inst.mesh = _build_lofted_blade_mesh(0.22, h * 0.46, 0.018, 0.025, false)
+				axe_inst.position = Vector3(0.0, h * 0.04, -length * 0.68)
+				axe_inst.rotation = Vector3(PI * 0.5, 0.0, 0.0)
+				axe_inst.material_override = primary
+				root.add_child(axe_inst)
 				if num == 13:
 					root.add_child(_mesh_torus("Gear_Blade", h * 0.32, 0.012, Vector3(0.0, h * 0.20, -length * 0.68), trim, Vector3(0.0, 0.0, PI * 0.5)))
 				else:
@@ -1145,6 +1170,82 @@ static func _add_named_socket(root: Node3D, socket_name: String, position: Vecto
 	socket.position = position
 	socket.set_meta("attach_bone", String(spec.get("attach_bone", "Root")))
 	root.add_child(socket)
+
+static func _build_lofted_blade_mesh(length: float, base_width: float, thickness: float, curve_y: float = 0.0, double_edged: bool = true) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var stations := 9
+	var ring_pts := 6
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for r in range(stations):
+		var t := float(r) / float(stations - 1)
+		var z := -t * length
+		var y_off := t * t * curve_y
+		var w_taper := lerpf(1.0, 0.08, pow(t, 1.35))
+		var th_taper := lerpf(1.0, 0.22, t)
+		var hw := base_width * 0.5 * w_taper
+		var ht := thickness * 0.5 * th_taper
+		var spine_x := -hw * 0.28 if not double_edged else 0.0
+		var profile: Array[Vector3] = [
+			Vector3(-hw, y_off, z),
+			Vector3(spine_x, y_off + ht, z),
+			Vector3(hw, y_off, z),
+			Vector3(spine_x, y_off - ht, z),
+			Vector3(-hw * 0.55, y_off - ht * 0.55, z),
+			Vector3(-hw * 0.55, y_off + ht * 0.55, z),
+		]
+		if double_edged:
+			profile = [
+				Vector3(-hw, y_off, z),
+				Vector3(-hw * 0.35, y_off + ht, z),
+				Vector3(hw * 0.35, y_off + ht, z),
+				Vector3(hw, y_off, z),
+				Vector3(hw * 0.35, y_off - ht, z),
+				Vector3(-hw * 0.35, y_off - ht, z),
+			]
+		for s in range(ring_pts):
+			verts.append(profile[s])
+			uvs.append(Vector2(float(s) / float(ring_pts), t))
+	for r in range(stations - 1):
+		var row0 := r * ring_pts
+		var row1 := (r + 1) * ring_pts
+		for s in range(ring_pts):
+			var sn := (s + 1) % ring_pts
+			var i00 := row0 + s
+			var i10 := row0 + sn
+			var i01 := row1 + s
+			var i11 := row1 + sn
+			indices.append(i00); indices.append(i11); indices.append(i01)
+			indices.append(i00); indices.append(i10); indices.append(i11)
+	var tip_idx := verts.size()
+	verts.append(Vector3(0.0, curve_y * 1.06, -length - 0.025))
+	uvs.append(Vector2(0.5, 1.0))
+	var top_row := (stations - 1) * ring_pts
+	for s in range(ring_pts):
+		var sn := (s + 1) % ring_pts
+		indices.append(tip_idx); indices.append(top_row + s); indices.append(top_row + sn)
+	var norms := PackedVector3Array()
+	norms.resize(verts.size())
+	for i in range(norms.size()):
+		norms[i] = Vector3.ZERO
+	for ti in range(0, indices.size(), 3):
+		var ia := indices[ti]
+		var ib := indices[ti + 1]
+		var ic := indices[ti + 2]
+		var fn := (verts[ic] - verts[ia]).cross(verts[ib] - verts[ia])
+		norms[ia] += fn; norms[ib] += fn; norms[ic] += fn
+	for i in range(norms.size()):
+		var n := norms[i]
+		norms[i] = n.normalized() if n.length_squared() > 0.000001 else Vector3.UP
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 static func _mesh_box(mesh_name: String, size: Vector3, position: Vector3, material: Material, rotation: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mesh := BoxMesh.new()

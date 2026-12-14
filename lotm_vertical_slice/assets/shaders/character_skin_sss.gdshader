@@ -12,34 +12,79 @@ uniform float sequence_glow_strength : hint_range(0.0, 3.0) = 0.0;
 uniform vec4 sequence_glow_color : source_color = vec4(0.62, 0.40, 0.98, 1.0);
 
 varying vec3 v_char_pos;
+varying vec3 v_local_normal;
+
+float hash31(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float noise3d(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	vec3 u = f * f * (3.0 - 2.0 * f);
+	float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+	float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+	float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+	float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+	float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+	float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+	float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+	float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+	float nx00 = mix(n000, n100, u.x);
+	float nx10 = mix(n010, n110, u.x);
+	float nx01 = mix(n001, n101, u.x);
+	float nx11 = mix(n011, n111, u.x);
+	float nxy0 = mix(nx00, nx10, u.y);
+	float nxy1 = mix(nx01, nx11, u.y);
+	return mix(nxy0, nxy1, u.z);
+}
 
 void vertex() {
-	v_char_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - NODE_POSITION_WORLD;
+	// Strictly local/object-space rest coordinates so pores, roughness, and veins never swim.
+	v_char_pos = VERTEX;
+	v_local_normal = NORMAL;
 }
 
 void fragment() {
-	// Subtle 3D procedural melanin/pore micro-variation in world-meter scale across all body sub-meshes.
-	float micro_a = sin(v_char_pos.x * 48.0 + cos(v_char_pos.y * 41.0) * 1.3);
-	float micro_b = cos(v_char_pos.z * 44.0 - sin(v_char_pos.y * 37.0) * 1.1);
-	float micro = (micro_a * micro_b) * 0.018;
+	// Smooth organic 3D noise for micro-pores and subtle melanin variation.
+	float pore_coarse = noise3d(v_char_pos * 52.0);
+	float pore_fine = noise3d(v_char_pos * 116.0 + vec3(13.7, 7.1, 19.3));
+	float pore_n = pore_coarse * 0.62 + pore_fine * 0.38;
+	float micro = (pore_n - 0.5) * 0.036;
+
+	// Geometric cavity AO proxy from local normal and view grazing.
+	vec3 ln = normalize(v_local_normal);
+	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	float cavity_ao = mix(0.84, 1.0, smoothstep(-0.40, 0.45, ln.y) * 0.65 + 0.35 * clamp(ndotv + 0.25, 0.0, 1.0));
 
 	// #12141A floor (ALBEDO_FLOOR) is enforced in both GDScript and shader so dark melanin shades stay distinct.
-	vec3 base_col = max(albedo_color.rgb * (1.0 + micro), vec3(0.0706, 0.0784, 0.1020));
+	vec3 base_col = max(albedo_color.rgb * (1.0 + micro) * cavity_ao, vec3(0.0706, 0.0784, 0.1020));
+
+	// T-zone vs cheek roughness modulation: subtle sebum sheen along nasal bridge/brow/chin center-line (-Z forward).
+	float t_zone_mask = smoothstep(0.42, 0.90, -ln.z) * smoothstep(0.085, 0.0, abs(v_char_pos.x));
+	float cheek_mask = smoothstep(0.03, 0.095, abs(v_char_pos.x)) * smoothstep(0.15, 0.75, -ln.z);
+	float mod_rough = roughness - t_zone_mask * 0.075 + cheek_mask * 0.040 + (pore_n - 0.5) * 0.045;
 
 	ALBEDO = base_col;
-	ROUGHNESS = clamp(roughness, 0.42, 0.64);
+	ROUGHNESS = clamp(mod_rough, 0.38, 0.70);
 	METALLIC = 0.0;
 	SPECULAR = 0.44;
+	AO = cavity_ao;
 
-	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
 	float fresnel = pow(max(1.0 - ndotv, 0.0001), rim_power);
 
 	vec3 rune_emissive = vec3(0.0);
 	if (sequence_glow_strength > 0.001) {
-		float vein_a = abs(sin(v_char_pos.x * 26.0 + sin(v_char_pos.y * 19.0) * 1.4));
-		float vein_b = abs(cos(v_char_pos.y * 22.0 + sin(v_char_pos.z * 24.0) * 1.2));
-		float vein_net = pow(max(clamp(1.0 - min(vein_a, vein_b), 0.0, 1.0), 0.0001), 8.0);
-		float pulse = 0.78 + 0.22 * sin(TIME * 2.8 + v_char_pos.y * 5.0);
+		vec3 warp = vec3(
+			noise3d(v_char_pos * 10.0 + vec3(1.7, 9.2, 3.1)),
+			noise3d(v_char_pos * 10.0 + vec3(8.3, 2.8, 5.4)),
+			noise3d(v_char_pos * 10.0 + vec3(4.1, 6.5, 7.9))
+		);
+		float vein_field = abs(noise3d(v_char_pos * 16.0 + warp * 1.85) - 0.5) * 2.0;
+		float vein_net = pow(max(1.0 - vein_field, 0.0001), 7.5);
+		float pulse = 0.78 + 0.22 * sin(TIME * 2.6 + warp.y * 6.2831);
 		rune_emissive = sequence_glow_color.rgb * (vein_net * 1.35 + fresnel * 0.45) * sequence_glow_strength * pulse;
 	}
 
