@@ -6,7 +6,7 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 <!-- AGENT_SYNC:SESSIONS_START -->
 | Session / Account | Agent Mix | Status | Active Task | Locked / Touched Files | Updated (UTC) |
 | --- | --- | --- | --- | --- | --- |
-| `arthuronwubiko-cloud/devbox` | gemini + browser(flash) | IDLE | Controller settings menu, 100 HP baseline rebalance, standalone .exe/.dmg/Linux CI release & website download buttons | (none) | 2026-12-09 15:17:44 UTC |
+| `arthuronwubiko-cloud/devbox` | antigravity | ACTIVE | Sync docs, verification log & site with PR #6-#8, fix install copy buttons & remove empty tool stubs | site/scripts/app.js, site/index.html, site/install.html, site/play.html, docs/SITE-DESIGN-AND-AUDITS.md, HOW_TO_PLAY.md, lotm_vertical_slice/HOW_TO_PLAY.md, lotm_vertical_slice/DOWNLOAD_GUIDE.md, lotm_vertical_slice/WIKI_COMMANDS.md, lotm_vertical_slice/CHANGELOG.md, VERIFICATION-LOG.md, lotm_vertical_slice/tools/ | 2026-12-14 01:03:14 UTC |
 <!-- AGENT_SYNC:SESSIONS_END -->
 
 ## Shared Handoff Queue (Read This First)
