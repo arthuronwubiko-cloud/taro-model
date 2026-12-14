@@ -815,7 +815,8 @@ def make_blade_loft(
       - 'hex': flattened hexagonal blade with flat bevel edges & fuller ridge
       - 'diamond': sharp 4-edge diamond rapier/dagger blade
       - 'katana': single-edge shinogi-zukuri curved ridge profile
-      - 'crescent': axe/halberd wedge from thick spine (+Y) to sharp bevel edge (-Y)
+      - 'crescent': axe/halberd wedge from thick inner spine (-Y) to sharp bevel edge (+Y)
+      - 'crescent_neg': mirrored double-bit back blade from thick inner spine (+Y) to sharp bevel edge (-Y)
     """
     rings: list[np.ndarray] = []
     for z, xc, yc, hw, ht in stations:
@@ -3751,7 +3752,7 @@ def write_glb(scene: SceneAsset, output_path: str) -> None:
                 ("Leg_R3_01", -1.0),
                 ("Arm_L_01", -1.0),
                 ("Arm_R_01", 1.0),
-                ("Wing_L_01", 1.1),
+                ("Wing_L_01", -1.1),
                 ("Wing_R_01", 1.1),
                 ("Tail_01", 0.7),
             )
@@ -3771,13 +3772,22 @@ def write_glb(scene: SceneAsset, output_path: str) -> None:
             for anim_bone, phase_sign in anim_targets:
                 if anim_bone not in bone_name_to_node:
                     continue
-                quats = np.array([
-                    _euler_to_quat(0.0, 0.0, 0.0),
-                    _euler_to_quat(amp * phase_sign, 0.0, 0.0),
-                    _euler_to_quat(0.0, 0.0, 0.0),
-                    _euler_to_quat(-amp * phase_sign, 0.0, 0.0),
-                    _euler_to_quat(0.0, 0.0, 0.0),
-                ], dtype=np.float32)
+                if anim_bone.startswith("Wing_"):
+                    quats = np.array([
+                        _euler_to_quat(0.0, 0.0, 0.0),
+                        _euler_to_quat(0.0, 0.0, amp * phase_sign),
+                        _euler_to_quat(0.0, 0.0, 0.0),
+                        _euler_to_quat(0.0, 0.0, -amp * phase_sign),
+                        _euler_to_quat(0.0, 0.0, 0.0),
+                    ], dtype=np.float32)
+                else:
+                    quats = np.array([
+                        _euler_to_quat(0.0, 0.0, 0.0),
+                        _euler_to_quat(amp * phase_sign, 0.0, 0.0),
+                        _euler_to_quat(0.0, 0.0, 0.0),
+                        _euler_to_quat(-amp * phase_sign, 0.0, 0.0),
+                        _euler_to_quat(0.0, 0.0, 0.0),
+                    ], dtype=np.float32)
                 q_acc = add_accessor(quats, 5126, "VEC4")
                 s_idx = len(samplers)
                 samplers.append({"input": t_acc, "interpolation": "LINEAR", "output": q_acc})
@@ -4127,6 +4137,8 @@ def build_mob_bpy(spec: dict[str, Any]) -> Any:
         if mspec.emissive_strength > 0.0:
             bsdf.inputs["Emission Color"].default_value = (*mspec.emissive_color, 1.0)
             bsdf.inputs["Emission Strength"].default_value = mspec.emissive_strength
+        mat.blend_method = "BLEND" if mspec.alpha_mode == "BLEND" else "OPAQUE"
+        mat.use_backface_culling = not mspec.double_sided
         bpy_mats[role] = mat
 
     armature = make_armature(scene.rig_name or "Creature_Rig", scene.bones)
@@ -4135,6 +4147,12 @@ def build_mob_bpy(spec: dict[str, Any]) -> Any:
         faces = [tuple(int(i) for i in tri) for tri in part.triangles]
         mesh = bpy.data.meshes.new(part.name)
         mesh.from_pydata(verts_bl, [], faces)
+        if len(part.uvs) == len(part.vertices) and len(mesh.polygons) > 0:
+            uv_layer = mesh.uv_layers.new(name="UVMap")
+            for poly in mesh.polygons:
+                for loop_idx in poly.loop_indices:
+                    v_idx = mesh.loops[loop_idx].vertex_index
+                    uv_layer.data[loop_idx].uv = (float(part.uvs[v_idx, 0]), float(part.uvs[v_idx, 1]))
         mesh.update()
         obj = bpy.data.objects.new(part.name, mesh)
         bpy.context.collection.objects.link(obj)

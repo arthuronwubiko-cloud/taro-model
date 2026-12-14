@@ -108,9 +108,8 @@ func register_hit(amount: float, position: Vector3, heavy: bool = false, hit_kin
 			secondary_tint = PARCHMENT_CORE_COLOR.lerp(path_col, 0.25)
 
 		var burst_radius := (1.35 if heavy else 0.75) * (1.0 + seq_factor * 0.28 + float(evo_tier) * 0.08)
-		world.spawn_vfx_burst(position, primary_tint, burst_radius, heavy)
-
 		var contact_dir := _get_contact_normal(position)
+		world.spawn_vfx_burst(position, primary_tint, burst_radius, heavy, contact_dir, false)
 		var spark_count := (3 if heavy else 2) + evo_tier
 		world.spawn_directional_sparks(position, contact_dir, primary_tint, secondary_tint, spark_count, 0.36 if heavy else 0.24, 6.5 + float(evo_tier) * 1.5, heavy)
 
@@ -136,7 +135,7 @@ func trigger_parry_feedback(position: Vector3, is_critical: bool = true, reflect
 	if world != null and is_instance_valid(world):
 		var contact_dir := _get_contact_normal(position)
 		var spark_count := (7 if is_critical else 4) + evo_tier
-		world.spawn_vfx_burst(position, BRASS_SPARK_COLOR, (1.45 if is_critical else 1.0) * (1.0 + seq_factor * 0.2), is_critical)
+		world.spawn_vfx_burst(position, BRASS_SPARK_COLOR, (1.45 if is_critical else 1.0) * (1.0 + seq_factor * 0.2), is_critical, contact_dir, false)
 		world.spawn_directional_sparks(position, contact_dir, BRASS_SPARK_COLOR, PARCHMENT_CORE_COLOR, spark_count, 0.38, 8.5 + float(evo_tier) * 1.2, is_critical)
 		world.spawn_shockwave_ring(position, BRASS_SPARK_COLOR, (2.4 if is_critical else 1.55) * (1.0 + float(evo_tier) * 0.14), 0.26, Vector3.UP, PARCHMENT_CORE_COLOR, 2.5 + seq_factor * 0.6)
 
@@ -155,7 +154,7 @@ func trigger_shield_shatter_feedback(position: Vector3, scale_mult: float = 1.0)
 
 	if world != null and is_instance_valid(world):
 		var contact_dir := _get_contact_normal(position)
-		world.spawn_vfx_burst(position, SHATTER_CYAN_COLOR, 1.55 * eff_scale, true)
+		world.spawn_vfx_burst(position, SHATTER_CYAN_COLOR, 1.55 * eff_scale, true, contact_dir, false)
 		world.spawn_directional_sparks(position, contact_dir, SHATTER_CYAN_COLOR, SHATTER_VIOLET_COLOR, 6 + evo_tier, 0.42, 8.8, true)
 		world.spawn_shockwave_ring(position, SHATTER_VIOLET_COLOR, 2.6 * eff_scale, 0.30, Vector3.UP, SHATTER_CYAN_COLOR, 2.4 + seq_factor * 0.6)
 

@@ -615,22 +615,30 @@ func _build_ark_creature_mesh(primary: Color, accent: Color, eye_col: Color) -> 
 	# 2. 2-Block Cranium + Tapered Snout Wedge + Brow Ridge + Lower Jaw + Glowing Eyes
 	head_joint = Node3D.new()
 	head_joint.name = "Head_Joint"
-	head_joint.position = Vector3(0.0, body_mesh.position.y + (0.76 if is_upright else 0.36), -0.14 if is_upright else (-1.18 if archetype == "serpent" else -0.96))
-	model_root.add_child(head_joint)
+	if species_name == "Abyssal_Kraken":
+		head_joint.position = Vector3(0.0, 0.76, -0.22)
+		model_root.add_child(head_joint)
+		_add_part_sphere(head_joint, "Kraken_Head", Vector3(0.46, 0.36, 0.44), Vector3.ZERO, body_mat)
+		for side in [-1.0, 1.0]:
+			var eye_mi := _add_part_sphere(head_joint, "Eye_%s" % side, Vector3(0.11, 0.09, 0.09), Vector3(float(side) * 0.30, 0.04, -0.32), _eye_mat)
+			eye_meshes.append(eye_mi)
+	else:
+		head_joint.position = Vector3(0.0, body_mesh.position.y + (0.76 if is_upright else 0.36), -0.14 if is_upright else (-1.18 if archetype == "serpent" else -0.96))
+		model_root.add_child(head_joint)
 
-	var head_scale := 1.32 if archetype in ["alpha_rex", "titan"] else 1.0
-	_add_part_cyl(head_joint, "Neck_Bridge", 0.16 * head_scale, 0.21 * head_scale, 0.44 * head_scale, Vector3(0.0, -0.12 * head_scale, 0.24 * head_scale), body_mat, Vector3(68.0, 0.0, 0.0), 8)
-	_add_part_box(head_joint, "Cranium_Occipital", Vector3(0.42, 0.32, 0.36) * head_scale, Vector3(0.0, 0.05 * head_scale, 0.06 * head_scale), body_mat)
-	_add_part_box(head_joint, "Cranium_Cheek", Vector3(0.46, 0.22, 0.30) * head_scale, Vector3(0.0, -0.02 * head_scale, -0.04 * head_scale), accent_mat)
-	_add_part_box(head_joint, "Brow_Ridge", Vector3(0.46, 0.10, 0.26) * head_scale, Vector3(0.0, 0.14 * head_scale, -0.14 * head_scale), accent_mat, Vector3(12.0, 0.0, 0.0))
-	_add_part_cyl(head_joint, "Snout_Wedge", 0.11 * head_scale, 0.19 * head_scale, 0.38 * head_scale, Vector3(0.0, 0.0, -0.28 * head_scale), body_mat, Vector3(-90.0, 0.0, 0.0), 6)
-	_add_part_cyl(head_joint, "Lower_Jaw", 0.08 * head_scale, 0.15 * head_scale, 0.32 * head_scale, Vector3(0.0, -0.12 * head_scale, -0.24 * head_scale), accent_mat, Vector3(-76.0, 0.0, 0.0), 6)
+		var head_scale := 1.32 if archetype in ["alpha_rex", "titan"] else 1.0
+		_add_part_cyl(head_joint, "Neck_Bridge", 0.16 * head_scale, 0.21 * head_scale, 0.44 * head_scale, Vector3(0.0, -0.12 * head_scale, 0.24 * head_scale), body_mat, Vector3(68.0, 0.0, 0.0), 8)
+		_add_part_box(head_joint, "Cranium_Occipital", Vector3(0.42, 0.32, 0.36) * head_scale, Vector3(0.0, 0.05 * head_scale, 0.06 * head_scale), body_mat)
+		_add_part_box(head_joint, "Cranium_Cheek", Vector3(0.46, 0.22, 0.30) * head_scale, Vector3(0.0, -0.02 * head_scale, -0.04 * head_scale), accent_mat)
+		_add_part_box(head_joint, "Brow_Ridge", Vector3(0.46, 0.10, 0.26) * head_scale, Vector3(0.0, 0.14 * head_scale, -0.14 * head_scale), accent_mat, Vector3(12.0, 0.0, 0.0))
+		_add_part_cyl(head_joint, "Snout_Wedge", 0.11 * head_scale, 0.19 * head_scale, 0.38 * head_scale, Vector3(0.0, 0.0, -0.28 * head_scale), body_mat, Vector3(-90.0, 0.0, 0.0), 6)
+		_add_part_cyl(head_joint, "Lower_Jaw", 0.08 * head_scale, 0.15 * head_scale, 0.32 * head_scale, Vector3(0.0, -0.12 * head_scale, -0.24 * head_scale), accent_mat, Vector3(-76.0, 0.0, 0.0), 6)
 
-	for side in [-1.0, 1.0]:
-		var eye_mi := _add_part_sphere(head_joint, "Eye_%s" % side, Vector3(0.068, 0.068, 0.055) * head_scale, Vector3(float(side) * 0.16 * head_scale, 0.06 * head_scale, -0.20 * head_scale), _eye_mat)
-		eye_meshes.append(eye_mi)
-		if archetype in ["alpha_rex", "wyvern", "raptor", "serpent"]:
-			_add_part_cyl(head_joint, "Fang_%s" % side, 0.006, 0.024 * head_scale, 0.12 * head_scale, Vector3(float(side) * 0.09 * head_scale, -0.08 * head_scale, -0.40 * head_scale), _trim_mat, Vector3(180.0, 0.0, 0.0), 5)
+		for side in [-1.0, 1.0]:
+			var eye_mi := _add_part_sphere(head_joint, "Eye_%s" % side, Vector3(0.068, 0.068, 0.055) * head_scale, Vector3(float(side) * 0.16 * head_scale, 0.06 * head_scale, -0.20 * head_scale), _eye_mat)
+			eye_meshes.append(eye_mi)
+			if archetype in ["alpha_rex", "wyvern", "raptor", "serpent"]:
+				_add_part_cyl(head_joint, "Fang_%s" % side, 0.006, 0.024 * head_scale, 0.12 * head_scale, Vector3(float(side) * 0.09 * head_scale, -0.08 * head_scale, -0.40 * head_scale), _trim_mat, Vector3(180.0, 0.0, 0.0), 5)
 
 	# 3. Species-Specific Head/Body Landmarks & Phase II Enrage Crown Spines
 	if archetype == "oni":
@@ -698,7 +706,7 @@ func _build_ark_creature_mesh(primary: Color, accent: Color, eye_col: Color) -> 
 	phase_two_meshes.append(dorsal_flare)
 
 	# 4. Tail & Articulated Serpent / Scorpion Segments
-	if archetype != "oni":
+	if archetype != "oni" and species_name != "Abyssal_Kraken":
 		tail_mesh = _add_part_cyl(model_root, "Tail", 0.04, 0.14, 1.35 if archetype in ["serpent", "arachnid"] else 1.15, Vector3(0.0, body_mesh.position.y + (0.40 if archetype == "arachnid" else 0.02), 1.08), accent_mat, Vector3(48.0 if archetype == "arachnid" else -82.0, 0.0, 0.0), 8)
 		if archetype == "serpent":
 			for si in range(5):
@@ -1178,8 +1186,10 @@ func _animate_creature(delta: float) -> void:
 		model_root.rotation.z = lerpf(model_root.rotation.z, sin(anim_phase * 0.55) * 0.025 * movement, delta * 8.0)
 
 	if tail_mesh:
-		if species_name == "Sunscale_Scorpion" and attack_weight > 0.0:
-			tail_mesh.rotation_degrees.x = lerpf(tail_mesh.rotation_degrees.x, 82.0, delta * 12.0)
+		if species_name == "Sunscale_Scorpion":
+			var target_tail_x := 82.0 if attack_weight > 0.0 else 48.0
+			tail_mesh.rotation_degrees.x = lerpf(tail_mesh.rotation_degrees.x, target_tail_x, delta * 12.0)
+			tail_mesh.rotation.y = sin(anim_phase) * (0.06 if attack_weight > 0.0 else 0.14)
 		else:
 			tail_mesh.rotation.y = sin(anim_phase) * 0.25 + (0.20 if attack_weight > 0.0 else 0.0)
 	if left_wing and right_wing:

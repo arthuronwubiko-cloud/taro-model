@@ -116,9 +116,9 @@ func _ready() -> void:
 	weather_system = WeatherCrisisSystem.new()
 	weather_system.name = "WeatherCrisisSystem"
 	add_child(weather_system)
-	weather_system.setup(world_manager, player, low_spec_optimizer, settings_system)
 	world_manager.weather_system = weather_system
 	player.weather_system = weather_system
+	weather_system.setup(world_manager, player, low_spec_optimizer, settings_system)
 
 	combat_feedback = CombatFeedbackSystem.new()
 	combat_feedback.name = "CombatFeedbackSystem"

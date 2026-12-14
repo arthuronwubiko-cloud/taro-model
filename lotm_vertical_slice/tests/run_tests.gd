@@ -32,6 +32,12 @@ const DiagnosticsScript := preload("res://scripts/core/release_diagnostics.gd")
 const AssetRegistryScript := preload("res://scripts/data/asset_3d_spec_registry.gd")
 const ModelLoaderScript := preload("res://scripts/rendering/model_3d_loader.gd")
 const Item3DCardScript := preload("res://scripts/ui/item_3d_viewport_card.gd")
+const AuraScript := preload("res://scripts/systems/aura_haki_system.gd")
+const WeatherScript := preload("res://scripts/systems/weather_crisis_system.gd")
+const ThemeScript := preload("res://scripts/ui/taros_ui_theme.gd")
+const ConstellationScript := preload("res://scripts/ui/skill_tree_constellation.gd")
+const CommandScript := preload("res://scripts/systems/command_system.gd")
+const HUDScript := preload("res://scripts/ui/hud_controller.gd")
 
 var _failures := 0
 var _passes := 0
@@ -59,6 +65,11 @@ func _initialize() -> void:
 	_test_progression_combat_teleport_save_round_trip()
 	_test_endless_chunk_streaming_and_persistence()
 	_test_escape_settings_and_moderation()
+	_test_model_3d_loader_pbr_and_mob_profiles()
+	_test_terrain_pbr_and_weather_surface_state()
+	_test_weather_crisis_system()
+	_test_vfx_combat_feedback_and_evolution()
+	_test_ui_constellation_and_theme_invariants()
 	print("\n=== %d passed, %d failed ===" % [_passes, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -832,3 +843,366 @@ func _test_escape_settings_and_moderation() -> void:
 	net.free()
 	s1.free()
 	s2.free()
+
+func _test_model_3d_loader_pbr_and_mob_profiles() -> void:
+	# 1. All 24 material profiles + 8 terrain profiles resolve to valid albedo/orm/normal PNGs
+	_check(ModelLoaderScript.MATERIAL_PROFILE_CONFIG.size() == 24, "Model3DLoader exposes all 24 PBR material profiles")
+	var all_profiles: Array[String] = []
+	for k in ModelLoaderScript.MATERIAL_PROFILE_CONFIG.keys():
+		all_profiles.append(String(k))
+	for tp in ["terrain_grass", "terrain_stone", "terrain_sand", "terrain_snow", "terrain_ash", "terrain_cobble", "terrain_swamp", "terrain_crystal"]:
+		all_profiles.append(String(tp))
+	for prof in all_profiles:
+		for suffix in ["albedo", "orm", "normal"]:
+			var p := "%s/%s_%s.png" % [ModelLoaderScript.TEXTURE_ROOT, prof, suffix]
+			_check(FileAccess.file_exists(p) or FileAccess.file_exists(ProjectSettings.globalize_path(p)), "texture exists for %s (%s)" % [prof, suffix])
+
+	# 2. build_material() PBR properties, glass alpha/refraction, and #12141A albedo floor
+	var steel_mat := ModelLoaderScript.build_material({"primary_hex": "#000000", "material_profile": "steel"}) as ORMMaterial3D
+	_check(steel_mat != null and steel_mat.albedo_color.r >= ModelLoaderScript.ALBEDO_FLOOR.r - 0.001, "build_material enforces #12141A albedo floor on dark hex")
+	_check(steel_mat != null and steel_mat.uv1_triplanar and steel_mat.normal_enabled, "build_material enables triplanar ORM and normal mapping")
+	var glass_mat := ModelLoaderScript.build_material({"primary_hex": "#E0F0FF", "material_profile": "glass", "is_refractive_glass": true}) as ORMMaterial3D
+	_check(glass_mat != null and glass_mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and glass_mat.refraction_enabled and glass_mat.cull_mode == BaseMaterial3D.CULL_DISABLED, "refractive glass configures alpha, refraction, and double-sided culling")
+
+	# 3. All 30 mobs resolve to real organic/construct PBR profiles (never forged_steel_blade)
+	var mob_specs := AssetRegistryScript.get_assets_by_category("mobs")
+	_check(mob_specs.size() == 30, "registry yields 30 mob specs for organic PBR check")
+	for mspec in mob_specs:
+		var resolved_prof: String = ModelLoaderScript.resolve_material_profile(mspec)
+		_check(resolved_prof != "forged_steel_blade" and ModelLoaderScript.MATERIAL_PROFILE_CONFIG.has(resolved_prof), "%s resolves to organic/construct profile (%s)" % [String(mspec.get("id", "")), resolved_prof])
+
+	# 4. itm_13 originality check
+	var itm13 := AssetRegistryScript.get_spec("itm_13")
+	_check(String(itm13.get("name", "")) == "Arcane Characteristic", "itm_13 uses original Arcane Characteristic naming")
+
+	# 5. Cinder_Moth Wing_Center alignment & symmetry in Model3DLoader fallback
+	var moth_spec := AssetRegistryScript.get_spec("mob_24")
+	var moth_dims := AssetRegistryScript.get_dimensions(moth_spec)
+	var moth_fb := ModelLoaderScript.build_fallback("mob_24", moth_spec)
+	var wings: Array[MeshInstance3D] = []
+	for ch in moth_fb.get_children():
+		if ch is MeshInstance3D and String(ch.name).begins_with("Wing_"):
+			wings.append(ch as MeshInstance3D)
+	var wing_center := moth_fb.get_node_or_null("Wing_Center") as Node3D
+	_check(wings.size() == 2 and wing_center != null, "Cinder_Moth fallback builds symmetrical wings and Wing_Center socket")
+	if wings.size() == 2 and wing_center != null:
+		var wing_l: MeshInstance3D = wings[0]
+		var wing_r: MeshInstance3D = wings[1]
+		_check(absf(wing_l.position.x + wing_r.position.x) < 0.001 and absf(wing_l.position.x) > 0.1 and is_equal_approx(wing_l.position.y, wing_r.position.y) and is_equal_approx(wing_l.position.z, wing_r.position.z), "Cinder_Moth wings are mirror-symmetrical across X=0")
+		_check(absf(wing_center.position.x) < 0.001 and absf(wing_center.position.y - moth_dims.y * 0.60) < 0.05, "Cinder_Moth Wing_Center sits centered between wings")
+	moth_fb.free()
+
+	# 6. Abyssal_Kraken silhouette + Sunscale_Scorpion tail reset in EnemyEntity
+	var kraken := EnemyScript.new()
+	kraken.setup_species("Abyssal_Kraken", 136, Vector3.ZERO, null, null)
+	_check(kraken.model_root.get_node_or_null("Tail") == null, "Abyssal_Kraken suppresses generic rear Tail cylinder")
+	_check(kraken.head_joint != null and kraken.head_joint.get_node_or_null("Snout_Wedge") == null and kraken.head_joint.get_node_or_null("Kraken_Head") != null, "Abyssal_Kraken uses cephalopod Kraken_Head without reptile snout")
+	kraken.free()
+
+	var scorp := EnemyScript.new()
+	scorp.setup_species("Sunscale_Scorpion", 54, Vector3.ZERO, null, null)
+	_check(scorp.tail_mesh != null, "Sunscale_Scorpion creates tail_mesh")
+	if scorp.tail_mesh != null:
+		scorp.is_winding_up = true
+		scorp.windup_timer = 0.25
+		for _i in range(10):
+			scorp._animate_creature(0.05)
+		var raised_x: float = scorp.tail_mesh.rotation_degrees.x
+		scorp.is_winding_up = false
+		scorp.windup_timer = 0.0
+		scorp.attack_recovery_timer = 0.0
+		for _j in range(18):
+			scorp._animate_creature(0.05)
+		var idle_x: float = scorp.tail_mesh.rotation_degrees.x
+		_check(raised_x > 75.0 and absf(idle_x - 48.0) < 1.5, "Sunscale_Scorpion tail strikes toward 82 deg and smoothly resets to 48 deg when idle")
+	scorp.free()
+
+func _test_terrain_pbr_and_weather_surface_state() -> void:
+	var wld := WorldScript.new()
+	wld._ensure_shared_chunk_resources()
+	_check(wld._biome_terrain_mats.size() == 11 and wld._biome_terrain_mats.has("Emerald Whisperwoods"), "WorldManager builds all 11 biome terrain materials")
+	for bname_var in wld._biome_terrain_mats.keys():
+		var bname := String(bname_var)
+		var mat := wld._biome_terrain_mats[bname] as StandardMaterial3D
+		_check(mat != null and mat.uv1_triplanar and mat.uv1_world_triplanar, "%s terrain uses world-space triplanar mapping" % bname)
+		_check(mat != null and mat.detail_enabled and mat.detail_blend_mode == BaseMaterial3D.DETAIL_BLEND_MODE_MUL and mat.detail_albedo != null and mat.detail_normal != null, "%s terrain layers PBR detail albedo & normal maps" % bname)
+		_check(mat != null and mat.ao_enabled and mat.ao_texture != null and mat.roughness_texture != null, "%s terrain binds ORM AO and roughness textures" % bname)
+		_check(mat != null and mat.albedo_color.r >= WorldScript.TERRAIN_ALBEDO_FLOOR.r - 0.001, "%s terrain albedo stays above #12141A floor" % bname)
+
+	var ash_mat := wld._biome_terrain_mats["Obsidian Ashlands"] as StandardMaterial3D
+	var dry_base_dict: Dictionary = wld._biome_terrain_base_state["Obsidian Ashlands"] as Dictionary
+	var dry_col: Color = dry_base_dict["albedo_color"] as Color
+	var dry_rough: float = ash_mat.roughness
+	var dry_spec: float = ash_mat.metallic_specular
+	var dry_detail: Texture2D = ash_mat.detail_albedo
+
+	wld.apply_weather_surface_state(1.0, 0.0)
+	_check(ash_mat.albedo_color.r >= WorldScript.TERRAIN_ALBEDO_FLOOR.r - 0.001 and ash_mat.metallic_specular > dry_spec and ash_mat.roughness < dry_rough, "wet surface state lowers roughness and raises specular without crushing below floor")
+
+	wld.apply_weather_surface_state(0.0, 0.85)
+	var frost_mat := wld._biome_terrain_mats["Frostpeak Tundra"] as StandardMaterial3D
+	_check(ash_mat.detail_albedo == frost_mat.detail_albedo and ash_mat.albedo_color.b > dry_col.b, "heavy snow accumulation (>=0.50) layers Frostpeak snow detail textures")
+
+	wld.apply_weather_surface_state(0.0, 0.0)
+	_check(ash_mat.detail_albedo == dry_detail and is_equal_approx(ash_mat.roughness, dry_rough) and is_equal_approx(ash_mat.metallic_specular, dry_spec), "clearing wetness/snow idempotently restores dry baseline terrain state")
+	wld.free()
+
+func _test_weather_crisis_system() -> void:
+	_check(WeatherScript.ALL_STATES.size() == 8 and WeatherScript.NORMAL_STATES.size() == 5 and WeatherScript.CRISIS_STATES.size() == 3, "WeatherCrisisSystem defines 5 normal states and 3 crises")
+	for bname_var in WorldScript.BIOME_TERRAIN_PROFILES.keys():
+		var bname := String(bname_var)
+		_check(WeatherScript.BIOME_WEATHER_WEIGHTS.has(bname) and WeatherScript.BIOME_CRISIS_WEIGHTS.has(bname), "%s has biome weather and crisis weights" % bname)
+
+	var opt := OptimizerScript.new()
+	var settings := SettingsScript.new()
+	var prog := ProgressionScript.new()
+	var aura := AuraScript.new()
+	var wld := WorldScript.new()
+	var ply := PlayerScript.new()
+	var wth := WeatherScript.new()
+	var cmd := CommandScript.new()
+	var sm := SaveManagerScript.new()
+
+	root.add_child(opt)
+	root.add_child(wld)
+	root.add_child(ply)
+	root.add_child(wth)
+
+	wld.optimizer = opt
+	wld.settings_system = settings
+	wld.weather_system = wth
+	ply.progression = prog
+	ply.aura_haki = aura
+	ply.weather_system = wth
+	ply.ui_blocking_input = false
+	wth.setup(wld, ply, opt, settings)
+	cmd.setup(prog, null, null, wld, ply, opt, null, null, null, settings, aura, null, wth)
+	sm.setup(opt, prog, null, null, null, null, aura, ply, cmd, null, null, null, wth)
+
+	# 1. Wind gale & Blood Tempest wind drift + tether bow
+	wth.set_weather("wind", 120.0, true)
+	var wind_v: Vector3 = wth.get_wind_vector()
+	var drift_ground: Vector3 = wth.get_wind_drift_vector(false, false)
+	var drift_glide: Vector3 = wth.get_wind_drift_vector(true, true)
+	var bow_norm: Vector3 = ply.compute_grapple_wind_bow(Vector3.FORWARD, 18.0)
+	_check(wind_v.length() >= 10.0 and drift_ground == Vector3.ZERO and drift_glide.length() > 0.2 and bow_norm.length() > 0.01, "Highland Gale applies airborne drift and grapple tether wind bow")
+
+	# 2. Ash Blizzard stamina chill & Torch/Armament mitigation
+	wth.set_weather("ash_blizzard", 135.0, true)
+	var chill_raw: float = wth.get_stamina_recovery_multiplier(false, false)
+	var chill_torch: float = wth.get_stamina_recovery_multiplier(true, false)
+	var chill_both: float = wth.get_stamina_recovery_multiplier(true, true)
+	_check(chill_raw < 0.70 and chill_torch > chill_raw and is_equal_approx(chill_both, 1.0), "Ash Blizzard chills stamina recovery and Torch/Armament mitigate it cleanly")
+	prog.stamina = 0.0
+	ply.torch_enabled = false
+	aura.armament_active = false
+	ply.apply_weather_resource_regen(1.0)
+	var stam_chilled: float = prog.stamina
+	prog.stamina = 0.0
+	ply.torch_enabled = true
+	aura.armament_active = true
+	ply.apply_weather_resource_regen(1.0)
+	_check(prog.stamina > stam_chilled + 5.0, "apply_weather_resource_regen scales stamina recovery with chill mitigation")
+
+	# 3. Astral Maelstrom +15% spirit regen resonance
+	wth.set_weather("astral_maelstrom", 135.0, true)
+	_check(is_equal_approx(wth.get_spirit_regen_multiplier(), 1.15), "Astral Maelstrom grants 1.15x spirituality resonance")
+	prog.spirituality = 0.0
+	ply.apply_weather_resource_regen(1.0)
+	_check(is_equal_approx(prog.spirituality, 3.45), "Astral Maelstrom restores +15% spirituality per second (3.45/s)")
+
+	# 4. Particle budget scaling & reduced-motion lightning guard
+	var budget_high: Dictionary = wld.get_weather_particle_budget()
+	opt.is_8gb_hdd_profile_active = true
+	var budget_8gb: Dictionary = wld.get_weather_particle_budget()
+	settings.particles_mode = "Off"
+	var budget_off: Dictionary = wld.get_weather_particle_budget()
+	_check(int(budget_high["precip"]) > 0 and int(budget_high["precip"]) > int(budget_8gb["precip"]) and int(budget_off["precip"]) == 0, "Weather particle budgets scale for 8GB HDD and Off modes")
+	settings.reduced_motion = true
+	wth.trigger_lightning_flash(1.0)
+	var atmos_rm: Dictionary = wth.get_atmosphere_state()
+	_check(is_equal_approx(float(atmos_rm["lightning_flash"]), 0.0), "reduced_motion suppresses lightning flashes")
+	settings.reduced_motion = false
+	opt.is_8gb_hdd_profile_active = false
+	settings.particles_mode = "All"
+
+	# 5. /weather crisis preserves 135.0s default & SaveManager weather round-trip
+	var crisis_msg: String = cmd.execute_command("/weather crisis")
+	_check(not crisis_msg.is_empty() and wth.is_crisis_active() and is_equal_approx(wth.state_duration_sec, 135.0), "/weather crisis preserves 135.0s default duration")
+	wth.set_weather("rain", 90.0, true)
+	wth.surface_wetness = 0.62
+	var payload: Dictionary = sm.build_payload()
+	_check(payload.has("weather"), "SaveManager payload includes weather state")
+	wth.set_weather("clear", 180.0, true)
+	sm.apply_payload(payload)
+	_check(wth.current_state == WeatherScript.STATE_RAIN and absf(wth.surface_wetness - 0.62) < 0.02, "SaveManager round-trip restores weather state and surface wetness")
+
+	root.remove_child(wth)
+	root.remove_child(ply)
+	root.remove_child(wld)
+	root.remove_child(opt)
+	sm.free()
+	cmd.free()
+	wth.free()
+	ply.free()
+	wld.free()
+	aura.free()
+	prog.free()
+	settings.free()
+	opt.free()
+
+func _test_vfx_combat_feedback_and_evolution() -> void:
+	var opt := OptimizerScript.new()
+	var settings := SettingsScript.new()
+	var prog := ProgressionScript.new()
+	var aura := AuraScript.new()
+	var wld := WorldScript.new()
+	var ply := PlayerScript.new()
+	var fb := FeedbackScript.new()
+
+	root.add_child(opt)
+	root.add_child(wld)
+	root.add_child(ply)
+	root.add_child(fb)
+
+	opt.prewarm_sequential_cache_to_avoid_hdd_seeks()
+	wld.optimizer = opt
+	wld.settings_system = settings
+	ply.progression = prog
+	ply.aura_haki = aura
+	ply.world = wld
+	ply._build_player_visuals_and_camera()
+	fb.setup(ply, wld)
+	fb._impact_player = null
+
+	# 1. Pathway Evolution tiers (Seq 10 -> 0) & body_type preservation
+	ply.set_body_type("female")
+	ply.apply_appearance_by_keys({"race": "Human"})
+	_check(ply.body_type == "female", "apply_appearance_by_keys preserves body_type when omitted")
+
+	prog.pathway = "Unawakened Mortal"
+	prog.sequence_rank = 10
+	ply.refresh_pathway_evolution_visuals(true)
+	_check(ply.get_evolution_vfx_tier() == 0, "Seq 10 mortal maps to evolution tier 0")
+
+	prog.pathway = "Seer of Fog"
+	prog.sequence_rank = 8
+	ply.apply_pathway_evolution_visuals("Seer of Fog", 8, 0.25)
+	_check(ply.get_evolution_vfx_tier() == 1 and ply._evo_cuff_left != null and ply._evo_cuff_right != null, "Seq 8 maps to evolution tier 1 with arcane cuff trim")
+
+	prog.sequence_rank = 5
+	ply.apply_pathway_evolution_visuals("Seer of Fog", 5, 0.55)
+	_check(ply.get_evolution_vfx_tier() == 2 and ply._evo_dorsal_crest != null and ply._evo_dorsal_crest.name == "DorsalSigilCrest", "Seq 5 maps to evolution tier 2 with DorsalSigilCrest")
+
+	prog.sequence_rank = 1
+	ply.apply_pathway_evolution_visuals("Seer of Fog", 1, 0.90)
+	_check(ply.get_evolution_vfx_tier() == 3 and ply._evo_halo_group != null and ply._evo_halo_group.name == "AstralHaloCrown", "Seq 1 maps to evolution tier 3 with AstralHaloCrown")
+
+	# 2. Tiered hitstop & include_extras VFX pool conservation
+	_check(is_equal_approx(fb._resolve_hitstop_duration(false, "strike"), FeedbackScript.LIGHT_HITSTOP_SEC), "light hit uses 0.035s hitstop")
+	_check(is_equal_approx(fb._resolve_hitstop_duration(true, "strike"), FeedbackScript.HEAVY_HITSTOP_SEC), "heavy hit uses 0.075s hitstop")
+	_check(is_equal_approx(fb._resolve_hitstop_duration(false, "parry"), FeedbackScript.FINISHER_HITSTOP_SEC), "parry uses 0.095s finisher hitstop")
+
+	wld.spawn_vfx_burst(Vector3.ZERO, Color(0.8, 0.6, 0.2), 1.4, true, Vector3.UP, false)
+	_check(wld._spark_particles.is_empty() and wld._shader_vfx_pool.is_empty(), "spawn_vfx_burst with include_extras=false avoids spawning extra sparks/rings")
+	wld.spawn_vfx_burst(Vector3.ZERO, Color(0.8, 0.6, 0.2), 1.4, true, Vector3.UP, true)
+	_check(not wld._spark_particles.is_empty() and not wld._shader_vfx_pool.is_empty(), "spawn_vfx_burst with include_extras=true spawns sparks and shockwave ring")
+
+	# 3. Low Spark HDR clamp uniform on slash arc shader
+	settings.effects_mode = "Low Spark"
+	wld.spawn_slash_arc_vfx(Vector3.ZERO, Basis.IDENTITY, Color.WHITE, Color.PURPLE, 2.0, 0.28, 2.4, 0.18, false, 3.0)
+	var slash_mat: ShaderMaterial = null
+	for entry_var in wld._shader_vfx_pool:
+		var entry_dict: Dictionary = entry_var as Dictionary
+		var candidate_mat: ShaderMaterial = entry_dict.get("mat") as ShaderMaterial
+		if float(entry_dict.get("timer", 0.0)) > 0.0 and candidate_mat != null and is_equal_approx(float(candidate_mat.get_shader_parameter("ring_mode")), 0.0):
+			slash_mat = candidate_mat
+			break
+	_check(slash_mat != null and is_equal_approx(float(slash_mat.get_shader_parameter("low_spark_mode")), 1.0), "Low Spark mode passes low_spark_mode=1.0 clamp to vfx_slash_arc.gdshader")
+
+	settings.effects_mode = "High (Effect Mode)"
+	fb.trigger_parry_feedback(Vector3(0, 1, 0), true, 40.0)
+	fb.trigger_shield_shatter_feedback(Vector3(0, 1, 0), 1.2)
+	Engine.time_scale = 1.0
+
+	root.remove_child(fb)
+	root.remove_child(ply)
+	root.remove_child(wld)
+	root.remove_child(opt)
+	fb.free()
+	ply.free()
+	wld.free()
+	aura.free()
+	prog.free()
+	settings.free()
+	opt.free()
+
+func _test_ui_constellation_and_theme_invariants() -> void:
+	# 1. TarosUITheme WCAG 2.1 AA contrast, Fitts >=44px targets, and high_contrast pill styling
+	_check(ThemeScript.compute_contrast_ratio(ThemeScript.COLOR_PARCHMENT, ThemeScript.COLOR_OBSIDIAN) >= 7.0, "parchment on obsidian passes WCAG AAA")
+	_check(ThemeScript.compute_contrast_ratio(ThemeScript.COLOR_TEXT_SECONDARY, ThemeScript.COLOR_OBSIDIAN) >= 4.5, "secondary text passes WCAG AA")
+	_check(ThemeScript.compute_contrast_ratio(ThemeScript.COLOR_TEXT_DISABLED, ThemeScript.COLOR_OBSIDIAN) >= 4.5, "disabled text passes WCAG AA")
+	_check(ThemeScript.compute_contrast_ratio(ThemeScript.COLOR_OBSIDIAN, ThemeScript.COLOR_BRASS) >= 4.5, "primary brass CTA text passes WCAG AA")
+
+	var btn := Button.new()
+	ThemeScript.style_button(btn, "primary", false)
+	_check(btn.custom_minimum_size.y >= float(ThemeScript.MIN_TARGET_PX), "style_button enforces >=44px touch target")
+	var pill_btn := Button.new()
+	ThemeScript.style_pill(pill_btn, ThemeScript.COLOR_BRASS, ThemeScript.COLOR_SLATE, true, false, 6)
+	var pill_sb := pill_btn.get_theme_stylebox("normal") as StyleBoxFlat
+	_check(pill_sb != null and pill_sb.border_width_left >= 2 and pill_sb.border_color == ThemeScript.COLOR_BRASS_BRIGHT, "style_pill honors high_contrast border width and brightness on inactive pills")
+	_check(pill_btn.get_theme_color("font_color") == Color("#F5EFE2"), "style_pill honors high_contrast font color on inactive pills")
+	pill_btn.free()
+	btn.free()
+
+	# 2. SkillTreeSystem route planner, search, branch mastery & build summary
+	var st := SkillScript.new()
+	var prog := ProgressionScript.new()
+	var path: Array[String] = st.get_unlock_path("c_key_titan")
+	_check(path.size() == 5 and path[0] == "c_root" and path[path.size() - 1] == "c_key_titan" and st.get_unlock_path_cost("c_key_titan") == 6, "get_unlock_path computes ordered dependency route and exact SP cost")
+	st.skill_points = 4
+	_check(not bool(st.unlock_path_to("c_key_titan", prog)["ok"]), "unlock_path_to blocks route when SP is insufficient")
+	st.skill_points = 12
+	var unlock_res: Dictionary = st.unlock_path_to("c_key_titan", prog)
+	_check(bool(unlock_res.get("ok", false)) and st.has_skill("c_key_titan") and st.has_skill("c_breaker") and st.has_skill("c_slam"), "unlock_path_to unlocks full prerequisite chain cleanly")
+	_check(st.search_nodes("Keystone").size() == 10 and st.search_nodes("", "arcane").size() == 9, "search_nodes filters keystones and branches accurately")
+	for nid_var in st.get_branch_nodes("combat"):
+		var nid := String(nid_var)
+		if not st.has_skill(nid):
+			st.unlock_node(nid, prog)
+	var mastery: Dictionary = st.get_branch_mastery_progress("combat")
+	_check(bool(mastery.get("mastered", false)) and int(mastery.get("unlocked", 0)) == 9, "branch mastery reaches 9/9 mastered")
+	var summary: Dictionary = st.get_build_summary(prog)
+	_check(not String(summary.get("archetype_title", "")).is_empty() and not String(summary.get("sequence_summary", "")).is_empty(), "get_build_summary generates archetype title and sequence summary")
+
+	# 3. Constellation layout geometry: all 45 nodes non-overlapping across 5 radial sectors
+	var positions: Dictionary = ConstellationScript.compute_node_positions()
+	_check(positions.size() == 45, "SkillTreeConstellation positions all 45 skill nodes")
+	var min_dist: float = 99999.0
+	var pos_vals: Array = positions.values()
+	for i in range(pos_vals.size()):
+		for j in range(i + 1, pos_vals.size()):
+			var d: float = (pos_vals[i] as Vector2).distance_to(pos_vals[j] as Vector2)
+			if d < min_dist:
+				min_dist = d
+	_check(min_dist >= 32.0, "constellation node positions maintain clear visual spacing (min=%.1f)" % min_dist)
+
+	# 4. CoreLoopHUD dynamic positioning below _tl_cluster
+	var loop := CoreLoopScript.new()
+	var hud := HUDScript.new()
+	root.add_child(hud)
+	hud._build_hud()
+	hud.attach_core_loop(loop)
+	hud.game_started = true
+	loop.active = true
+	hud._tl_cluster.position = Vector2(12.0, 10.0)
+	hud._tl_cluster.size = Vector2(364.0, 320.0)
+	hud._update_core_loop_visibility()
+	_check(hud.loop_hud != null and hud.loop_hud.visible and hud.loop_hud.offset_top >= hud._tl_cluster.position.y + hud._tl_cluster.size.y + 12.0, "CoreLoopHUD positions cleanly below expanded _tl_cluster without overlap")
+
+	root.remove_child(hud)
+	hud.free()
+	loop.free()
+	st.free()
+	prog.free()
+

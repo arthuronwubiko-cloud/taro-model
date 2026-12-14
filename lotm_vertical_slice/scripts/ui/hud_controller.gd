@@ -852,6 +852,12 @@ func _update_core_loop_visibility() -> void:
 	if core_loop == null or not core_loop.active or core_loop.completed or _has_open_modal_panel():
 		loop_hud.visible = false
 	else:
+		if _tl_cluster != null:
+			var tl_h: float = maxf(_tl_cluster.size.y, _tl_cluster.get_combined_minimum_size().y)
+			var next_top: float = maxf(248.0, _tl_cluster.position.y + tl_h + 12.0)
+			var panel_h: float = maxf(238.0, maxf(loop_hud.offset_bottom - loop_hud.offset_top, loop_hud.get_combined_minimum_size().y))
+			loop_hud.offset_top = next_top
+			loop_hud.offset_bottom = next_top + panel_h
 		loop_hud.visible = true
 
 func _sync_gameplay_hud_visibility() -> void:
@@ -903,6 +909,10 @@ func _build_hud() -> void:
 	_tl_cluster.add_theme_constant_override("separation", 6)
 	_tl_cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_tl_cluster)
+	_tl_cluster.resized.connect(func():
+		if loop_hud != null and loop_hud.visible:
+			_update_core_loop_visibility()
+	)
 
 	vitals_panel = PanelContainer.new()
 	vitals_panel.custom_minimum_size = Vector2(360.0, 0.0)

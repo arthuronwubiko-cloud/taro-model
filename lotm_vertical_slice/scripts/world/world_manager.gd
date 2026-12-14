@@ -837,7 +837,7 @@ func _align_basis_to_normal(normal: Vector3) -> Basis:
 	var z_axis := x_axis.cross(up).normalized()
 	return Basis(x_axis, up, z_axis)
 
-func spawn_vfx_burst(world_pos: Vector3, tint: Color, radius: float = 0.65, is_major: bool = false, contact_normal: Vector3 = Vector3.UP) -> void:
+func spawn_vfx_burst(world_pos: Vector3, tint: Color, radius: float = 0.65, is_major: bool = false, contact_normal: Vector3 = Vector3.UP, include_extras: bool = true) -> void:
 	if optimizer == null:
 		return
 	if settings_system and not settings_system.should_spawn_vfx(is_major):
@@ -847,7 +847,7 @@ func spawn_vfx_burst(world_pos: Vector3, tint: Color, radius: float = 0.65, is_m
 	if fx_scale <= 0.01 or fx_emit <= 0.01:
 		return
 	optimizer.activate_pooled_vfx(world_pos, tint, radius * fx_scale, fx_emit, 0.24 if is_major else 0.18)
-	if is_major and (settings_system == null or settings_system.effects_mode != "Low Spark"):
+	if is_major and include_extras and (settings_system == null or settings_system.effects_mode != "Low Spark"):
 		spawn_directional_sparks(world_pos, contact_normal, tint, Color(0.918, 0.878, 0.800, 0.92), 3, clampf(radius * 0.26, 0.18, 0.42), 6.0, true)
 		spawn_shockwave_ring(world_pos, tint, maxf(1.25, radius * 1.45), 0.26, contact_normal)
 
@@ -920,6 +920,7 @@ func spawn_slash_arc_vfx(
 	var eff_dur := maxf(0.08, duration)
 	var min_glow := 1.18 if fx_emit >= 1.0 else 0.72
 	var eff_glow := clampf(hdr_glow * (fx_emit / 2.2), min_glow, 4.5)
+	var is_low_spark := settings_system != null and settings_system.effects_mode == "Low Spark"
 	mat.set_shader_parameter("core_color", core_col)
 	mat.set_shader_parameter("trail_color", trail_col)
 	mat.set_shader_parameter("hdr_glow", eff_glow)
@@ -930,6 +931,7 @@ func spawn_slash_arc_vfx(
 	mat.set_shader_parameter("ring_mode", 0.0)
 	mat.set_shader_parameter("flip_sweep", 1.0 if flip_sweep else 0.0)
 	mat.set_shader_parameter("opacity", 0.90)
+	mat.set_shader_parameter("low_spark_mode", 1.0 if is_low_spark else 0.0)
 
 	var quad_basis := basis_rot.orthonormalized() * Basis(Vector3.RIGHT, -PI * 0.5)
 	if mi.is_inside_tree():
@@ -968,6 +970,7 @@ func spawn_shockwave_ring(
 	var eff_dur := maxf(0.10, duration)
 	var min_glow := 1.18 if fx_emit >= 1.0 else 0.72
 	var eff_glow := clampf(hdr_glow * (fx_emit / 2.2), min_glow, 4.5)
+	var is_low_spark := settings_system != null and settings_system.effects_mode == "Low Spark"
 	mat.set_shader_parameter("core_color", core_col)
 	mat.set_shader_parameter("trail_color", tint)
 	mat.set_shader_parameter("hdr_glow", eff_glow)
@@ -978,6 +981,7 @@ func spawn_shockwave_ring(
 	mat.set_shader_parameter("ring_mode", 1.0)
 	mat.set_shader_parameter("flip_sweep", 0.0)
 	mat.set_shader_parameter("opacity", 0.86)
+	mat.set_shader_parameter("low_spark_mode", 1.0 if is_low_spark else 0.0)
 
 	var ring_basis := _align_basis_to_normal(normal) * Basis(Vector3.RIGHT, -PI * 0.5)
 	if mi.is_inside_tree():
@@ -1185,6 +1189,7 @@ func _ensure_weather_particle_nodes() -> void:
 	_precip_streak_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_precip_streak_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_precip_streak_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	_precip_streak_mat.billboard_keep_scale = true
 	_precip_streak_mat.vertex_color_use_as_albedo = true
 
 	_precip_flake_mat = StandardMaterial3D.new()
@@ -1192,6 +1197,7 @@ func _ensure_weather_particle_nodes() -> void:
 	_precip_flake_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_precip_flake_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_precip_flake_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	_precip_flake_mat.billboard_keep_scale = true
 	_precip_flake_mat.vertex_color_use_as_albedo = true
 	_precip_flake_mat.albedo_texture = _precip_soft_tex
 
@@ -1200,6 +1206,7 @@ func _ensure_weather_particle_nodes() -> void:
 	_wind_streak_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_wind_streak_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_wind_streak_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	_wind_streak_mat.billboard_keep_scale = true
 	_wind_streak_mat.vertex_color_use_as_albedo = true
 
 	_precip_streak_mesh = QuadMesh.new()
@@ -1292,10 +1299,14 @@ func _update_weather_particles(_delta: float) -> void:
 		else:
 			if _precip_particles.amount != precip_budget:
 				_precip_particles.amount = precip_budget
+			var target_mesh: Mesh = _precip_flake_mesh if kind in ["snow", "ash", "astral"] else _precip_streak_mesh
+			var target_mat: Material = _precip_flake_mat if kind in ["snow", "ash", "astral"] else _precip_streak_mat
+			if _precip_particles.mesh != target_mesh:
+				_precip_particles.mesh = target_mesh
+			if _precip_particles.material_override != target_mat:
+				_precip_particles.material_override = target_mat
 			match kind:
 				"rain":
-					_precip_particles.mesh = _precip_streak_mesh
-					_precip_particles.material_override = _precip_streak_mat
 					_precip_particles.color = Color(0.68, 0.80, 0.94, 0.58)
 					_precip_particles.lifetime = 0.95
 					_precip_particles.direction = Vector3(wind_vec.x * 0.25, -1.0, wind_vec.z * 0.25).normalized()
@@ -1306,8 +1317,6 @@ func _update_weather_particles(_delta: float) -> void:
 					_precip_particles.scale_amount_min = 0.80
 					_precip_particles.scale_amount_max = 1.25
 				"blood_rain":
-					_precip_particles.mesh = _precip_streak_mesh
-					_precip_particles.material_override = _precip_streak_mat
 					_precip_particles.color = Color(0.86, 0.20, 0.28, 0.72)
 					_precip_particles.lifetime = 0.85
 					_precip_particles.direction = Vector3(wind_vec.x * 0.35, -1.0, wind_vec.z * 0.35).normalized()
@@ -1318,8 +1327,6 @@ func _update_weather_particles(_delta: float) -> void:
 					_precip_particles.scale_amount_min = 0.90
 					_precip_particles.scale_amount_max = 1.40
 				"snow":
-					_precip_particles.mesh = _precip_flake_mesh
-					_precip_particles.material_override = _precip_flake_mat
 					_precip_particles.color = Color(0.92, 0.96, 1.0, 0.82)
 					_precip_particles.lifetime = 3.2
 					_precip_particles.direction = Vector3(wind_vec.x * 0.20, -1.0, wind_vec.z * 0.20).normalized()
@@ -1330,8 +1337,6 @@ func _update_weather_particles(_delta: float) -> void:
 					_precip_particles.scale_amount_min = 0.65
 					_precip_particles.scale_amount_max = 1.35
 				"ash":
-					_precip_particles.mesh = _precip_flake_mesh
-					_precip_particles.material_override = _precip_flake_mat
 					_precip_particles.color = Color(0.86, 0.48, 0.28, 0.78)
 					_precip_particles.lifetime = 2.6
 					_precip_particles.direction = Vector3(wind_vec.x * 0.32, -0.85, wind_vec.z * 0.32).normalized()
@@ -1342,10 +1347,8 @@ func _update_weather_particles(_delta: float) -> void:
 					_precip_particles.scale_amount_min = 0.60
 					_precip_particles.scale_amount_max = 1.40
 				"astral":
-					_precip_particles.mesh = _precip_flake_mesh
-					_precip_particles.material_override = _precip_flake_mat
 					_precip_particles.color = Color(0.66, 0.46, 1.0, 0.86)
-					_precip_particles.lifetime = 2.8
+					_precip_particles.lifetime = 3.8
 					_precip_particles.direction = Vector3(wind_vec.x * 0.28, -0.75, wind_vec.z * 0.28).normalized()
 					_precip_particles.spread = 10.0 if reduced_motion_on else 34.0
 					_precip_particles.gravity = Vector3(wind_vec.x * 0.40, -1.8, wind_vec.z * 0.40) * speed_mult
@@ -1810,11 +1813,18 @@ func _load_terrain_texture(res_path: String) -> Texture2D:
 			tex = loaded as Texture2D
 	if tex == null:
 		var abs_path: String = ProjectSettings.globalize_path(res_path)
-		if FileAccess.file_exists(res_path) or FileAccess.file_exists(abs_path):
-			var img: Image = Image.load_from_file(abs_path)
-			if img != null and not img.is_empty():
-				img.generate_mipmaps()
-				tex = ImageTexture.create_from_image(img)
+		var img: Image = null
+		if FileAccess.file_exists(abs_path):
+			img = Image.load_from_file(abs_path)
+		elif FileAccess.file_exists(res_path) and res_path.to_lower().ends_with(".png"):
+			var buf: PackedByteArray = FileAccess.get_file_as_bytes(res_path)
+			if not buf.is_empty():
+				img = Image.new()
+				if img.load_png_from_buffer(buf) != OK:
+					img = null
+		if img != null and not img.is_empty():
+			img.generate_mipmaps()
+			tex = ImageTexture.create_from_image(img)
 	if tex != null:
 		_terrain_texture_cache[res_path] = tex
 	return tex
@@ -1876,7 +1886,8 @@ func apply_weather_surface_state(wetness: float, snow_cover: float) -> void:
 	var snow_normal_tex: Texture2D = _load_terrain_texture("%s/terrain_snow_normal.png" % TERRAIN_TEXTURE_ROOT)
 	var snow_orm_tex: Texture2D = _load_terrain_texture("%s/terrain_snow_orm.png" % TERRAIN_TEXTURE_ROOT)
 	var snow_tint := Color(0.86, 0.91, 0.97)
-	var snow_orm_r: float = 0.543
+	var frost_profile: Dictionary = BIOME_TERRAIN_PROFILES.get("Frostpeak Tundra", {}) as Dictionary
+	var snow_orm_r: float = maxf(float(frost_profile.get("orm_r", 0.543)), 0.08)
 
 	for bname_var in _biome_terrain_mats.keys():
 		var bname: String = String(bname_var)

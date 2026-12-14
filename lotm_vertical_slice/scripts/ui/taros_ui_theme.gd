@@ -349,7 +349,12 @@ static func style_pill(
 ) -> void:
 	if ctrl == null:
 		return
-	var bw: int = 2 if (high_contrast or active) else 1
+	var bw: int = (3 if active else 2) if high_contrast else (2 if active else 1)
+	var eff_border: Color = accent
+	if high_contrast:
+		eff_border = COLOR_BRASS_BRIGHT if accent == COLOR_BRASS else accent.lerp(COLOR_PARCHMENT, 0.35)
+	elif not active:
+		eff_border = _alpha_color(accent, 0.78)
 	if ctrl is Button:
 		var btn: Button = ctrl as Button
 		btn.custom_minimum_size = Vector2(
@@ -357,25 +362,28 @@ static func style_pill(
 			maxf(btn.custom_minimum_size.y, float(MIN_TARGET_PX))
 		)
 		var norm_bg: Color = COLOR_ELEVATED if active else bg
-		var norm_bd: Color = COLOR_BRASS_BRIGHT if (active and high_contrast) else accent
+		var norm_bd: Color = COLOR_BRASS_BRIGHT if (active and high_contrast and accent == COLOR_BRASS) else eff_border
 		var sb_n: StyleBoxFlat = make_button_style(norm_bg, norm_bd, bw, radius, 12, 6)
-		var sb_h: StyleBoxFlat = make_button_style(COLOR_ELEVATED, COLOR_BRASS_BRIGHT, maxi(1, bw), radius, 12, 6)
-		var sb_p: StyleBoxFlat = make_button_style(Color("#2D2518"), COLOR_PARCHMENT, 2, radius, 12, 6)
-		var sb_d: StyleBoxFlat = make_button_style(_alpha_color(COLOR_OBSIDIAN, 0.85), _alpha_color(COLOR_TEXT_DISABLED, 0.5), 1, radius, 12, 6)
+		var sb_h: StyleBoxFlat = make_button_style(COLOR_ELEVATED, COLOR_BRASS_BRIGHT, maxi(2 if high_contrast else 1, bw), radius, 12, 6)
+		var sb_p: StyleBoxFlat = make_button_style(Color("#2D2518"), COLOR_PARCHMENT, maxi(2, bw), radius, 12, 6)
+		var sb_d: StyleBoxFlat = make_button_style(_alpha_color(COLOR_OBSIDIAN, 0.88 if high_contrast else 0.85), _alpha_color(COLOR_TEXT_DISABLED, 0.70 if high_contrast else 0.50), 1, radius, 12, 6)
 		var sb_f: StyleBoxFlat = make_focus_ring_style(COLOR_ELEVATED, COLOR_PARCHMENT, radius, 12, 6)
 		btn.add_theme_stylebox_override("normal", sb_n)
 		btn.add_theme_stylebox_override("hover", sb_h)
 		btn.add_theme_stylebox_override("pressed", sb_p)
 		btn.add_theme_stylebox_override("disabled", sb_d)
 		btn.add_theme_stylebox_override("focus", sb_f)
-		btn.add_theme_color_override("font_color", COLOR_BRASS_BRIGHT if active else COLOR_PARCHMENT)
+		var inactive_txt: Color = Color("#F5EFE2") if high_contrast else COLOR_PARCHMENT
+		var dis_txt: Color = Color("#B0A795") if high_contrast else COLOR_TEXT_DISABLED
+		btn.add_theme_color_override("font_color", COLOR_BRASS_BRIGHT if active else inactive_txt)
 		btn.add_theme_color_override("font_hover_color", COLOR_PARCHMENT)
 		btn.add_theme_color_override("font_pressed_color", COLOR_BRASS_BRIGHT)
 		btn.add_theme_color_override("font_focus_color", COLOR_PARCHMENT)
-		btn.add_theme_color_override("font_disabled_color", COLOR_TEXT_DISABLED)
+		btn.add_theme_color_override("font_disabled_color", dis_txt)
 	elif ctrl is PanelContainer:
 		var p: PanelContainer = ctrl as PanelContainer
-		p.add_theme_stylebox_override("panel", make_panel_style(bg, accent, bw, radius, 12, 6))
+		var panel_bg: Color = _alpha_color(bg, 0.98 if high_contrast else 0.94)
+		p.add_theme_stylebox_override("panel", make_panel_style(panel_bg, eff_border, bw, radius, 12, 6))
 
 static func style_progress_bar(
 	bar: ProgressBar,

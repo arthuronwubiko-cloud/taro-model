@@ -3551,7 +3551,7 @@ func _spawn_escalated_skill_vfx(key_name: String, radius: float, scale_mult: flo
 			var arc_r := clampf(2.1 * scale_mult + float(evo_tier) * 0.45, 2.0, 5.2)
 			var slash_basis := transform.basis * Basis(Vector3.FORWARD, deg_to_rad(-18.0))
 			world.spawn_slash_arc_vfx(center + forward * 1.1, slash_basis, core_col, primary_col, arc_r, 0.28 + seq_factor * 0.10, 2.5 + seq_factor * 0.6, 0.20, false, hdr)
-			world.spawn_vfx_burst(center + forward * 1.5, primary_col, clampf(0.85 * scale_mult, 0.7, 1.8), evo_tier >= 2, forward)
+			world.spawn_vfx_burst(center + forward * 1.5, primary_col, clampf(0.85 * scale_mult, 0.7, 1.8), evo_tier >= 2, forward, false)
 			world.spawn_directional_sparks(center + forward * 1.4, forward, primary_col, accent_col, 3 + evo_tier, 0.32, 7.5 + float(evo_tier) * 1.4, evo_tier >= 2)
 			if evo_tier >= 2:
 				var cross_basis := transform.basis * Basis(Vector3.FORWARD, deg_to_rad(22.0))
@@ -3562,7 +3562,7 @@ func _spawn_escalated_skill_vfx(key_name: String, radius: float, scale_mult: flo
 			var impact_pos := center + forward * 1.9
 			var x_basis := transform.basis * Basis(Vector3.FORWARD, deg_to_rad(68.0))
 			var x_rad := clampf(radius * 0.34 * scale_mult, 1.6, 5.0)
-			world.spawn_vfx_burst(impact_pos, primary_col, clampf(radius * 0.20 * scale_mult, 0.9, 2.3), true, forward)
+			world.spawn_vfx_burst(impact_pos, primary_col, clampf(radius * 0.20 * scale_mult, 0.9, 2.3), true, forward, false)
 			world.spawn_slash_arc_vfx(impact_pos, x_basis, core_col, primary_col, x_rad, 0.34, 3.05, 0.22, false, hdr)
 			world.spawn_shockwave_ring(global_position + forward * 1.9 + Vector3(0.0, 0.2, 0.0), primary_col, x_rad * 1.15, 0.28, Vector3.UP, core_col, hdr)
 			world.spawn_directional_sparks(impact_pos, forward + Vector3.UP * 0.35, primary_col, core_col, 4 + evo_tier, 0.38, 8.2 + float(evo_tier) * 1.3, true)
@@ -3570,7 +3570,7 @@ func _spawn_escalated_skill_vfx(key_name: String, radius: float, scale_mult: flo
 				world.spawn_shockwave_ring(impact_pos, accent_col, x_rad * 0.90, 0.24, forward, core_col, hdr)
 		_:
 			var c_rad := clampf(radius * 0.42 * scale_mult, 2.2, 7.2)
-			world.spawn_vfx_burst(center, primary_col, clampf(radius * 0.24 * scale_mult, 1.2, 2.8), true, Vector3.UP)
+			world.spawn_vfx_burst(center, primary_col, clampf(radius * 0.24 * scale_mult, 1.2, 2.8), true, Vector3.UP, false)
 			world.spawn_shockwave_ring(global_position + Vector3(0.0, 0.18, 0.0), primary_col, c_rad, 0.34, Vector3.UP, core_col, hdr)
 			world.spawn_directional_sparks(center, Vector3.UP, primary_col, accent_col, 5 + evo_tier, 0.42, 9.0 + float(evo_tier) * 1.5, true)
 			var c_basis_a := transform.basis * Basis(Vector3.FORWARD, deg_to_rad(-16.0))
@@ -3719,7 +3719,7 @@ func _emit_weapon_trail_arc() -> void:
 	if world == null or not is_inside_tree():
 		return
 	var style := String(active_motion_profile.get("style", "blade"))
-	if style in ["pistol", "long_firearm", "heavy_firearm", "bow", "crossbow"]:
+	if style in ["firearm", "pistol", "long_firearm", "heavy_firearm", "bow", "crossbow"]:
 		return
 	var forward := -transform.basis.z.normalized()
 	var reach := float(active_motion_profile.get("reach", 1.0))
@@ -3903,7 +3903,8 @@ func _perform_attack() -> void:
 				if combat_feedback:
 					if had_shield and enemy.shield_hp <= 0.0:
 						combat_feedback.trigger_shield_shatter_feedback(hit["position"], 1.0 + float(get_evolution_vfx_tier()) * 0.16)
-					combat_feedback.register_hit(dmg, hit["position"], combo_step == 3, "finisher" if combo_step == 3 else "strike")
+					else:
+						combat_feedback.register_hit(dmg, hit["position"], combo_step == 3, "finisher" if combo_step == 3 else "strike")
 				status_message.emit("%s (%s) hit %s for %.0f dmg%s" % [label_name, combo_tag, enemy.tier, dmg, tag])
 				return
 		status_message.emit("Fired %s" % label_name)
@@ -3964,7 +3965,8 @@ func _perform_attack() -> void:
 		if combat_feedback:
 			if any_shield_shattered:
 				combat_feedback.trigger_shield_shatter_feedback(shattered_pos, 1.0 + float(get_evolution_vfx_tier()) * 0.18)
-			combat_feedback.register_hit(dmg, landed_enemy.global_position, combo_step == 3, "finisher" if combo_step == 3 else "strike")
+			else:
+				combat_feedback.register_hit(dmg, landed_enemy.global_position, combo_step == 3, "finisher" if combo_step == 3 else "strike")
 	if melee_hits > 0 and skill_tree and skill_tree.has_spirit_siphon():
 		progression.stats_changed.emit()
 	if world:
@@ -4024,7 +4026,7 @@ func _trigger_racial_ability() -> void:
 		var center := global_position + Vector3(0.0, 1.2, 0.0)
 		var forward := -transform.basis.z.normalized()
 		var hdr := 2.1 + seq_factor * 0.9
-		world.spawn_vfx_burst(center, r_prim, 1.6 * race_scale, true, Vector3.UP)
+		world.spawn_vfx_burst(center, r_prim, 1.6 * race_scale, true, Vector3.UP, false)
 		world.spawn_shockwave_ring(global_position + Vector3(0.0, 0.22, 0.0), r_prim, 2.8 * race_scale, 0.32, Vector3.UP, r_sec, hdr)
 		world.spawn_directional_sparks(center, forward + Vector3.UP * 0.3, r_prim, r_sec, 4 + evo_tier, 0.38, 8.2, true)
 		if evo_tier >= 2 or res.has("cone_flame_damage"):

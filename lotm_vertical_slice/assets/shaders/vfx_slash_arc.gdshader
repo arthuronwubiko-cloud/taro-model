@@ -11,6 +11,7 @@ uniform float arc_angle_rad : hint_range(0.4, 6.283) = 2.45;
 uniform float ring_mode : hint_range(0.0, 1.0) = 0.0;
 uniform float flip_sweep : hint_range(0.0, 1.0) = 0.0;
 uniform float opacity : hint_range(0.0, 1.0) = 0.88;
+uniform float low_spark_mode : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
@@ -65,8 +66,13 @@ void fragment() {
 	float life_fade = clamp(1.0 - dissolve, 0.0, 1.0);
 	float final_alpha = clamp(shape_alpha * dissolve_mask * life_fade * opacity, 0.0, 1.0);
 
+	float low_spark = clamp(low_spark_mode, 0.0, 1.0);
+	float clamped_hdr = clamp(hdr_glow, 0.35, mix(4.5, 1.05, low_spark));
+	float low_blend = smoothstep(0.60, 1.15, clamped_hdr) * (1.0 - 0.55 * low_spark);
+	float edge_glow = mix(clamped_hdr * 0.90, 1.05, low_blend);
+	float core_glow = mix(clamped_hdr, max(clamped_hdr, 1.15), low_blend);
 	vec3 arc_col = mix(trail_color.rgb, core_color.rgb, core_bias);
-	float glow_mult = mix(1.05, max(hdr_glow, 1.15), core_bias);
+	float glow_mult = mix(edge_glow, core_glow, core_bias);
 
 	ALBEDO = arc_col * glow_mult;
 	ALPHA = final_alpha;

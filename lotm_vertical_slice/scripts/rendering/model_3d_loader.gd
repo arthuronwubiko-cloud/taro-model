@@ -611,13 +611,15 @@ static func _build_mob(root: Node3D, spec: Dictionary) -> void:
 		for side in [-1.0, 1.0]:
 			root.add_child(_mesh_sphere("Eye_%s" % side, Vector3(w * 0.035, h * 0.035, d * 0.035), head_pos + Vector3(side * w * 0.08, h * 0.03, -d * 0.08), emissive))
 			if is_wyvern:
-				root.add_child(_mesh_box("Wing_%s" % side, Vector3(w * 0.42, h * 0.05, d * 0.34), Vector3(side * w * 0.28, h * 0.72, 0.0), secondary, Vector3(0.0, 0.0, side * 0.28)))
+				var wing_y := h * (0.60 if is_moth else 0.72)
+				var wing_z := -d * 0.02 if is_moth else 0.0
+				root.add_child(_mesh_box("Wing_%s" % side, Vector3(w * 0.42, h * 0.05, d * 0.34), Vector3(side * w * 0.28, wing_y, wing_z), secondary, Vector3(0.0, 0.0, side * 0.28)))
 			else:
 				root.add_child(_mesh_tapered_cylinder("Arm_%s" % side, w * 0.03, w * 0.045, h * 0.22, Vector3(side * w * 0.25, y_chest - h * 0.12, -d * 0.16), trim, Vector3(0.6, 0.0, 0.0), 6))
 			if not is_moth:
 				root.add_child(_mesh_tapered_cylinder("Leg_%s" % side, w * 0.06, w * 0.10, h * 0.44, Vector3(side * w * (0.17 if is_wyvern else 0.32), h * 0.22, d * 0.04), primary, Vector3.ZERO, 8))
 		root.add_child(_mesh_tapered_cylinder("Tail", 0.02, w * 0.10, d * 0.40, Vector3(0.0, h * 0.46, d * 0.30), secondary, Vector3(-PI * 0.48, 0.0, 0.0), 8))
-		sock_pos = head_pos + Vector3(0.0, -h * 0.05, -d * 0.18)
+		sock_pos = Vector3(0.0, h * 0.60, -d * 0.02) if is_moth else (head_pos + Vector3(0.0, -h * 0.05, -d * 0.18))
 	elif archetype in ["oni", "golem", "titan"] and species != "Glacial_Mammoth" and species != "Abyssal_Kraken":
 		root.add_child(_mesh_tapered_cylinder("Torso", w * 0.24, w * 0.17, h * 0.32, Vector3(0.0, h * 0.62, 0.0), primary, Vector3.ZERO, 12))
 		root.add_child(_mesh_sphere("Chest_Core", Vector3(w * 0.10, h * 0.09, d * 0.08), Vector3(0.0, h * 0.65, -d * 0.22), emissive))

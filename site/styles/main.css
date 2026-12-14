@@ -1173,16 +1173,21 @@ details p {
 }
 
 .skill-node-card.is-dimmed {
-  opacity: 0.72;
   background-color: var(--surface-inset);
+  border-style: dashed;
   border-color: var(--border-subtle);
 }
 
+.skill-node-card.is-dimmed .node-name,
 .skill-node-card.is-dimmed .node-desc,
-.skill-node-card.is-dimmed .node-tag-badge,
 .skill-node-card.is-dimmed .node-req,
 .skill-node-card.is-dimmed .node-cost {
-  color: var(--ink);
+  color: var(--ink-muted);
+}
+
+.skill-node-card.is-dimmed .node-tag-badge {
+  color: var(--ink-muted);
+  border-color: var(--border-subtle);
 }
 
 .node-tags {

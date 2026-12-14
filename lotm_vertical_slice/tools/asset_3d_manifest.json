@@ -923,8 +923,8 @@
 		"itm_13": {
 			"id": "itm_13",
 			"category": "items",
-			"name": "Beyonder Characteristic",
-			"source_name": "Beyonder Characteristic",
+			"name": "Arcane Characteristic",
+			"source_name": "Arcane Characteristic",
 			"subcategory": "Crafting Core",
 			"bounds_m": "(0.22, 0.28, 0.22)",
 			"dimensions_m": "(0.22, 0.28, 0.22)",
