@@ -687,7 +687,7 @@ func _cmd_weather(args: PackedStringArray) -> String:
 		]
 	var token: String = args[0].to_lower()
 	var has_explicit_dur: bool = args.size() > 1 and args[1].is_valid_float()
-	var dur: float = clampf(float(args[1]), 10.0, 3600.0) if has_explicit_dur else 180.0
+	var dur: float = clampf(float(args[1]), 10.0, 3600.0) if has_explicit_dur else -1.0
 	if token == "crisis":
 		var crisis_res: Dictionary = weather_system.trigger_crisis(dur) if has_explicit_dur else weather_system.trigger_crisis()
 		return String(crisis_res.get("message", "Weather crisis triggered."))

@@ -502,18 +502,14 @@ def verify_gdscript(errors: list[str], summaries: list[str]) -> None:
         errors.append("No .gd files found")
         return
 
-    # Pre-collect typed array/packed-array identifiers across all .gd files
-    typed_array_vars: set[str] = set()
-    for gf in gd_files:
-        txt_all = open(gf, encoding="utf-8").read()
-        for m_ta in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:Array\[[^\]]+\]|Packed[A-Za-z0-9]+Array\b)", txt_all):
-            typed_array_vars.add(m_ta.group(1))
-        for m_tp in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*:=\s*(?:Packed[A-Za-z0-9]+Array\s*\(|\[[^\]]*\]\s*as\s+Array\[)", txt_all):
-            typed_array_vars.add(m_tp.group(1))
-
     for gf in gd_files:
         rel = os.path.relpath(gf, PROJECT_DIR)
         txt = open(gf, encoding="utf-8").read()
+        typed_array_vars: set[str] = set()
+        for m_ta in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:Array\[[^\]]+\]|Packed[A-Za-z0-9]+Array\b)", txt):
+            typed_array_vars.add(m_ta.group(1))
+        for m_tp in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*:=\s*(?:Packed[A-Za-z0-9]+Array\s*\(|\[[^\]]*\]\s*as\s+Array\[)", txt):
+            typed_array_vars.add(m_tp.group(1))
         delim_err = _check_balanced_delimiters(txt, is_gdscript=True)
         if delim_err:
             errors.append(f"{rel}: delimiter error ({delim_err})")

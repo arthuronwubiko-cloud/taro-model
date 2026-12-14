@@ -71,6 +71,7 @@ func _initialize() -> void:
 	_test_weather_crisis_system()
 	_test_vfx_combat_feedback_and_evolution()
 	_test_ui_constellation_and_theme_invariants()
+	_test_domain1_and_domain3_regressions()
 	print("\n=== %d passed, %d failed ===" % [_passes, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -935,8 +936,13 @@ func _test_glb_binary_headers_and_bounds() -> void:
 		var total_len: int = f.get_32()
 		var json_len: int = f.get_32()
 		var json_type: int = f.get_32()
-		_check(magic == 0x46546C67 and ver == 2 and total_len == f.get_length(), "%s GLB header magic/version/length valid" % aid)
-		_check(json_type == 0x4E4F534A and json_len > 0, "%s GLB JSON chunk valid" % aid)
+		var header_ok: bool = (magic == 0x46546C67 and ver == 2 and total_len == f.get_length())
+		var json_ok: bool = (json_type == 0x4E4F534A and json_len > 0 and json_len <= f.get_length() - 20)
+		_check(header_ok, "%s GLB header magic/version/length valid" % aid)
+		_check(json_ok, "%s GLB JSON chunk valid" % aid)
+		if not header_ok or not json_ok:
+			f.close()
+			continue
 		var raw_gltf: Variant = JSON.parse_string(f.get_buffer(json_len).get_string_from_utf8())
 		f.close()
 		var gltf: Dictionary = raw_gltf as Dictionary if raw_gltf is Dictionary else {}
@@ -1290,4 +1296,97 @@ func _test_ui_constellation_and_theme_invariants() -> void:
 	loop.free()
 	st.free()
 	prog.free()
+
+func _test_domain1_and_domain3_regressions() -> void:
+	var opt := OptimizerScript.new()
+	var prog := ProgressionScript.new()
+	var aura := AuraScript.new()
+	var wld := WorldScript.new()
+	var ply := PlayerScript.new()
+	var sm := SaveScript.new()
+
+	root.add_child(opt)
+	root.add_child(wld)
+	root.add_child(ply)
+	opt.prewarm_sequential_cache_to_avoid_hdd_seeks()
+	ply.progression = prog
+	ply.aura_haki = aura
+	ply.world = wld
+	ply._build_player_visuals_and_camera()
+
+	sm.player = ply
+	sm.progression = prog
+	sm.world = wld
+	sm.aura_haki = aura
+
+	# 1. SaveManager body_type + appearance round-trip
+	var skin_keys: Array = GameCatalog.ARK_ANIME_SKIN_TONES.keys()
+	var target_skin_key: String = String(skin_keys[skin_keys.size() - 1])
+	ply.apply_appearance_by_keys({"body_type": "female", "skin_key": target_skin_key})
+	var payload: Dictionary = sm.build_payload()
+	ply.apply_appearance_by_keys({"body_type": "male", "skin_key": String(skin_keys[0])})
+	sm.apply_payload(payload)
+	_check(ply.body_type == "female" and String(ply.appearance_state.get("skin_key", "")) == target_skin_key, "SaveManager round-trip preserves body_type and appearance_state")
+
+	# 2. _floor_skin_srgb across all 14 melanin tones
+	var floor_r: float = float(0x12) / 255.0 - 0.001
+	var floor_g: float = float(0x14) / 255.0 - 0.001
+	var floor_b: float = float(0x1A) / 255.0 - 0.001
+	var all_floored := true
+	for sk in skin_keys:
+		var c: Color = GameCatalog.ARK_ANIME_SKIN_TONES[sk] as Color
+		var fc: Color = ply._floor_skin_srgb(c)
+		if fc.r < floor_r or fc.g < floor_g or fc.b < floor_b:
+			all_floored = false
+			break
+	_check(skin_keys.size() == 14 and all_floored, "_floor_skin_srgb enforces #12141A floor across all 14 melanin tones")
+
+	# 3. Stage 0/1 vs Stage 2 Haki upper-arm gating + _pre_haki_materials & apply_full_appearance()
+	aura.armament_unlocked = true
+	aura.armament_active = true
+	aura.armament_stage = 0
+	ply._refresh_armament_aura_visual(0)
+	_check(ply.left_hand.material_override == ply._armament_shader_mat and ply.left_arm.material_override != ply._armament_shader_mat, "Haki Stage 0 coats hands without prematurely coating upper arms")
+	aura.armament_stage = 1
+	ply._refresh_armament_aura_visual(1)
+	_check(ply.left_forearm.material_override == ply._armament_shader_mat and ply.left_arm.material_override != ply._armament_shader_mat, "Haki Stage 1 coats forearms without coating upper arms")
+	aura.armament_stage = 2
+	ply._refresh_armament_aura_visual(2)
+	_check(ply.left_arm.material_override == ply._armament_shader_mat and ply.right_arm.material_override == ply._armament_shader_mat, "Haki Stage 2 coats upper arms")
+
+	var first_skin_key: String = String(skin_keys[0])
+	ply.apply_appearance_by_keys({"skin_key": first_skin_key})
+	var expected_col: Color = ply._floor_skin_srgb(GameCatalog.ARK_ANIME_SKIN_TONES[first_skin_key] as Color)
+	var applied_col: Color = (ply.head_mesh.material_override as ShaderMaterial).get_shader_parameter("albedo_color") as Color
+	_check(applied_col.is_equal_approx(expected_col), "apply_full_appearance restores pre-Haki materials before assigning fresh skin SSS material")
+
+	# 4. reduced_motion evolution tick
+	prog.pathway = "Seer of Fog"
+	prog.sequence_rank = 1
+	ply.apply_pathway_evolution_visuals("Seer of Fog", 1, 0.90)
+	ply.reduced_motion = true
+	var r0_rot_before: float = ply._evo_halo_rings[0].rotation.y if not ply._evo_halo_rings.is_empty() else 0.0
+	ply._process(0.1)
+	var r0_rot_after: float = ply._evo_halo_rings[0].rotation.y if not ply._evo_halo_rings.is_empty() else 0.0
+	_check(not ply._evo_halo_rings.is_empty() and absf(r0_rot_after - r0_rot_before) > 0.0, "reduced_motion evolution tick advances cleanly")
+
+	# 5. LowSpecMemoryAndHDDOptimizer._vfx_cursor ring-buffer wrap on exhaustion
+	for i in range(OptimizerScript.MAX_POOLED_VFX_NODES):
+		opt.activate_pooled_vfx(Vector3(float(i), 0.0, 0.0), Color.WHITE, 1.0, 1.0, 5.0)
+	_check(opt._vfx_cursor == 0, "_vfx_cursor stays at 0 while filling pool")
+	opt.activate_pooled_vfx(Vector3(99.0, 0.0, 0.0), Color.RED, 1.0, 1.0, 5.0)
+	_check(opt._vfx_cursor == 1, "_vfx_cursor wraps to 1 on first exhausted activation")
+	opt.activate_pooled_vfx(Vector3(100.0, 0.0, 0.0), Color.BLUE, 1.0, 1.0, 5.0)
+	_check(opt._vfx_cursor == 2, "_vfx_cursor advances to 2 on second exhausted activation")
+
+	root.remove_child(ply)
+	root.remove_child(wld)
+	root.remove_child(opt)
+	sm.free()
+	ply.free()
+	wld.free()
+	aura.free()
+	prog.free()
+	opt.free()
+
 

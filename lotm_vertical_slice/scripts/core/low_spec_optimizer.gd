@@ -26,6 +26,7 @@ var performance_tier: String = "Balanced"
 var _focus_chunk: Vector2i = Vector2i.ZERO
 var _focus_forward: Vector2 = Vector2(0.0, -1.0)
 var _frame_samples_ms: Array[float] = []
+var _vfx_cursor: int = 0
 
 func _ready() -> void:
 	detect_system_ram_and_storage_profile()
@@ -121,11 +122,14 @@ func prewarm_sequential_cache_to_avoid_hdd_seeks() -> void:
 func activate_pooled_vfx(world_pos: Vector3, tint: Color, world_radius: float, emission_energy: float, duration: float = 0.22) -> MeshInstance3D:
 	if vfx_node_pool.is_empty():
 		return null
-	var idx := 0
+	var idx := -1
 	for i in range(vfx_node_pool.size()):
 		if not vfx_node_pool[i].visible:
 			idx = i
 			break
+	if idx == -1:
+		idx = _vfx_cursor
+		_vfx_cursor = (_vfx_cursor + 1) % vfx_node_pool.size()
 	var marker := vfx_node_pool[idx]
 	var mat := vfx_materials[idx]
 	mat.albedo_color = tint

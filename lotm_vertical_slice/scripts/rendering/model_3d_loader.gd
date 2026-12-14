@@ -672,26 +672,18 @@ static func _build_mob(root: Node3D, spec: Dictionary) -> void:
 	_add_named_socket(root, sock_name, sock_pos, spec)
 	_add_named_socket(root, "VFX_Origin", Vector3(0.0, h * 0.55, 0.0), spec)
 
-static func _build_humanoid(root: Node3D, spec: Dictionary) -> void:
+static func _build_humanoid(root: Node3D, spec: Dictionary, body_type: String = "male") -> void:
 	var dimensions := Asset3DSpecRegistry.get_dimensions(spec)
 	var w := dimensions.x
 	var h := dimensions.y
 	var d := dimensions.z
 
-	var primary := build_material(spec)
-	var secondary_spec := spec.duplicate()
-	secondary_spec["primary_hex"] = spec.get("secondary_hex", spec.get("primary_hex", "#FFFFFF"))
-	var secondary := build_material(secondary_spec)
-	var trim_spec := spec.duplicate()
-	trim_spec["primary_hex"] = spec.get("trim_hex", spec.get("primary_hex", "#FFFFFF"))
+	var zones := _build_material_zones(spec)
+	var primary: Material = zones["primary"] as Material
+	var secondary: Material = zones["secondary"] as Material
+	var trim: Material = zones["trim"] as Material
+	var emissive: Material = zones["emissive"] as Material
 	var category := String(spec.get("category", "armor"))
-	if category == "armor":
-		trim_spec["metallic"] = maxf(float(spec.get("metallic", 0.40)), 0.58)
-		trim_spec["roughness"] = minf(float(spec.get("roughness", 0.40)), 0.36)
-	else:
-		trim_spec["metallic"] = maxf(float(spec.get("metallic", 0.10)), 0.36)
-		trim_spec["roughness"] = minf(float(spec.get("roughness", 0.70)), 0.44)
-	var trim := build_material(trim_spec)
 
 	var skeleton := Skeleton3D.new()
 	skeleton.name = "Humanoid52BoneRig"
@@ -708,15 +700,19 @@ static func _build_humanoid(root: Node3D, spec: Dictionary) -> void:
 	var is_exotic := is_armor and (subcat == "Heavy Exotic" or subcat == "Mythic Heavy")
 	var is_robe := (not is_armor) and (asset_name.contains("Agbada") or asset_name.contains("Babban") or asset_name.contains("Kanzu") or asset_name.contains("Scholar"))
 
+	var is_female := (body_type == "female")
+	var shoulder_w := w * (0.90 if is_female else 1.0)
+	var waist_w := w * (0.86 if is_female else 1.0)
+
 	# 1. Core Torso + Tension-Bridged Breastplate / Tunic + Standing Collar + Coat Lapels
-	var torso := _mesh_tapered_cylinder("Torso", w * 0.21, w * 0.17, h * 0.27, Vector3(0.0, h * 0.67, 0.0), primary, Vector3.ZERO, 16)
+	var torso := _mesh_tapered_cylinder("Torso", shoulder_w * 0.21, waist_w * 0.17, h * 0.27, Vector3(0.0, h * 0.67, 0.0), primary, Vector3.ZERO, 16)
 	torso.scale = Vector3(1.0, 1.0, clampf(d / maxf(w * 0.42, 0.1) * 0.64, 0.48, 0.72))
 	root.add_child(torso)
 
-	var chest_plate := _mesh_box("Breastplate" if is_armor else "Under_Tunic", Vector3(w * 0.37, h * 0.19, d * 0.34), Vector3(0.0, h * 0.69, -d * 0.11), primary if is_armor else secondary)
+	var chest_plate := _mesh_box("Breastplate" if is_armor else "Under_Tunic", Vector3(shoulder_w * 0.37, h * 0.19, d * 0.34), Vector3(0.0, h * 0.69, -d * 0.11), primary if is_armor else secondary)
 	root.add_child(chest_plate)
 	if is_armor:
-		root.add_child(_mesh_box("Sternal_Keel", Vector3(w * 0.055, h * 0.18, d * 0.10), Vector3(0.0, h * 0.69, -d * 0.28), trim))
+		root.add_child(_mesh_box("Sternal_Keel", Vector3(w * 0.055, h * 0.18, d * 0.10), Vector3(0.0, h * 0.69, -d * 0.28), emissive if is_exotic else trim))
 	root.add_child(_mesh_tapered_cylinder("Gorget_Collar", w * 0.115, w * 0.135, h * 0.055, Vector3(0.0, h * 0.805, 0.0), trim if is_armor else secondary, Vector3.ZERO, 14))
 
 	for side in [-1.0, 1.0]:
@@ -740,12 +736,12 @@ static func _build_humanoid(root: Node3D, spec: Dictionary) -> void:
 		root.add_child(_mesh_box("Pauldron_Lower_%s" % side, Vector3(pauldron_w * 0.92, h * 0.055, pauldron_d * 0.94), Vector3(side * w * 0.32, h * 0.742, 0.0), secondary if is_armor else primary, Vector3(0.0, 0.0, -side * 0.34)))
 		root.add_child(_mesh_box("Pauldron_Rim_%s" % side, Vector3(pauldron_w * 0.98, h * 0.020, pauldron_d * 0.98), Vector3(side * w * 0.325, h * 0.720, 0.0), trim, Vector3(0.0, 0.0, -side * 0.34)))
 		if is_exotic:
-			root.add_child(_mesh_box("Pauldron_Crest_%s" % side, Vector3(w * 0.05, h * 0.11, d * 0.22), Vector3(side * w * 0.33, h * 0.835, 0.02), trim, Vector3(0.0, 0.0, -side * 0.42)))
+			root.add_child(_mesh_box("Pauldron_Crest_%s" % side, Vector3(w * 0.05, h * 0.11, d * 0.22), Vector3(side * w * 0.33, h * 0.835, 0.02), emissive, Vector3(0.0, 0.0, -side * 0.42)))
 
 	if subcat == "Steampunk":
 		root.add_child(_mesh_box("Steam_Pack", Vector3(w * 0.26, h * 0.18, d * 0.28), Vector3(0.0, h * 0.69, d * 0.28), secondary))
 		for side in [-1.0, 1.0]:
-			root.add_child(_mesh_cylinder("Steam_Valve_%s" % side, w * 0.032, h * 0.16, Vector3(side * w * 0.09, h * 0.76, d * 0.32), trim))
+			root.add_child(_mesh_cylinder("Steam_Valve_%s" % side, w * 0.032, h * 0.16, Vector3(side * w * 0.09, h * 0.76, d * 0.32), emissive))
 
 	# 3. Belt, Sash & Clasp Cinch
 	root.add_child(_mesh_box("Trim_Belt", Vector3(w * 0.41, h * 0.052, d * 0.56), Vector3(0.0, h * 0.555, 0.0), secondary))
@@ -816,9 +812,14 @@ static func _build_weapon(root: Node3D, spec: Dictionary) -> void:
 			# Swords, Katanas, Sabers, Rapier, Cane-Sword, Daggers
 			root.add_child(_mesh_cylinder("Grip", 0.015, length * 0.22, Vector3(0.0, 0.0, length * 0.05), secondary, Vector3(PI * 0.5, 0.0, 0.0), 10))
 			root.add_child(_mesh_cylinder("Pommel", 0.022, 0.035, Vector3(0.0, 0.0, length * 0.18), trim, Vector3(PI * 0.5, 0.0, 0.0), 10))
-			root.add_child(_mesh_box("Ricasso_Collar", Vector3(0.036, 0.022, 0.036), Vector3(0.0, 0.0, -length * 0.08), trim))
-			root.add_child(_mesh_box("Crossguard", Vector3(w, 0.024, 0.024), Vector3(0.0, 0.0, -length * 0.06), trim))
-			root.add_child(_mesh_torus("Hilt_Side_Ring", h * 0.44, 0.008, Vector3(0.0, 0.0, -length * 0.06), trim, Vector3(0.0, 0.0, PI * 0.5)))
+			if num in [2, 6, 7]:
+				root.add_child(_mesh_box("Habaki_Collar", Vector3(0.038, 0.018, 0.032), Vector3(0.0, 0.0, -length * 0.085), trim))
+				root.add_child(_mesh_cylinder("Tsuba_Guard", w * 0.52, 0.016, Vector3(0.0, 0.0, -length * 0.06), trim, Vector3(PI * 0.5, 0.0, 0.0), 12))
+				root.add_child(_mesh_torus("Knuckle_Bow", h * 0.48, 0.007, Vector3(0.0, -h * 0.14, length * 0.05), trim, Vector3(0.0, 0.0, PI * 0.5)))
+			else:
+				root.add_child(_mesh_box("Ricasso_Collar", Vector3(0.036, 0.022, 0.036), Vector3(0.0, 0.0, -length * 0.08), trim))
+				root.add_child(_mesh_box("Crossguard", Vector3(w, 0.024, 0.024), Vector3(0.0, 0.0, -length * 0.06), trim))
+				root.add_child(_mesh_torus("Hilt_Side_Ring", h * 0.44, 0.008, Vector3(0.0, 0.0, -length * 0.06), trim, Vector3(0.0, 0.0, PI * 0.5)))
 			root.add_child(_mesh_box("Blade", Vector3(0.048, 0.012, length * 0.68), Vector3(0.0, 0.0, -length * 0.42), primary))
 			root.add_child(_mesh_box("Fuller", Vector3(0.014, 0.016, length * 0.52), Vector3(0.0, 0.0, -length * 0.36), secondary))
 		elif num <= 16:

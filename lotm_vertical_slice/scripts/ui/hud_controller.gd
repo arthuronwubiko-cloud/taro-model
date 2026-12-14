@@ -45,8 +45,6 @@ var status_label: Label
 var log_label: Label
 var interact_prompt_label: Label
 var interact_prompt_panel: PanelContainer
-var hotbar_label: Label
-var skillbar_label: Label
 var target_panel: PanelContainer
 var target_name_label: Label
 var target_health_bar: ProgressBar
@@ -63,9 +61,6 @@ var merchant_favor_label: Label
 var command_input: LineEdit
 var command_output_label: Label
 var creative_pathway_opt: OptionButton
-var skill_tree_header_label: Label
-var skill_tree_vbox: VBoxContainer
-var active_skill_branch: String = "combat"
 var event_lines: Array[String] = []
 var mobile_overlay: Control
 var _map_refresh_accum: float = 0.0
@@ -694,11 +689,9 @@ func _process(delta: float) -> void:
 		]
 
 	# Bottom-Center 4-Slot Hotbar Pills
-	var slot_strs: Array[String] = []
 	for s in range(1, 5):
 		var sname := combat.get_slot_display_name(s, progression)
 		var is_active_slot: bool = (s == combat.active_slot)
-		slot_strs.append((">> [%d] %s <<" if is_active_slot else "[%d] %s") % [s, sname])
 		var idx: int = s - 1
 		if idx < _hotbar_slot_labels.size():
 			_hotbar_slot_labels[idx].text = ("● [%d] %s" if is_active_slot else "[%d] %s") % [s, sname]
@@ -706,8 +699,6 @@ func _process(delta: float) -> void:
 		if idx < _hotbar_slot_panels.size() and _last_active_hotbar_slot != combat.active_slot:
 			UITheme.style_pill(_hotbar_slot_panels[idx], UITheme.COLOR_BRASS_BRIGHT if is_active_slot else UITheme.COLOR_BRASS, UITheme.COLOR_ELEVATED if is_active_slot else UITheme.COLOR_OBSIDIAN, hc, is_active_slot, 6)
 	_last_active_hotbar_slot = combat.active_slot
-	if hotbar_label:
-		hotbar_label.text = "   |   ".join(slot_strs)
 
 	# Target Lock-On Boss HP / Shield / Torpor / Phase-II card
 	var target := player.locked_target
@@ -759,10 +750,6 @@ func _process(delta: float) -> void:
 			if prev_ready == null or bool(prev_ready) != is_ready:
 				UITheme.style_pill(p_pan, accent_col if is_ready else UITheme.COLOR_TEXT_DISABLED, UITheme.COLOR_SLATE if is_ready else UITheme.COLOR_OBSIDIAN, hc, is_ready, 6)
 				_last_skill_ready_states[k_id] = is_ready
-	if skillbar_label:
-		skillbar_label.text = "[Z] Skill 1: %s   |   [X] Skill 2: %s   |   [C] Skill 3: %s   |   [V] Bloodline: %s   |   [F] Parry: %s" % [
-			z_cd, x_cd, c_cd, v_cd, f_cd
-		]
 
 	# Proximity [E] Interact Prompt
 	if interact_prompt_panel != null and interact_prompt_label != null:
@@ -1135,10 +1122,6 @@ func _build_hud() -> void:
 		_skillbar_pills[k_id] = {"panel": sp_pan, "label": sp_lbl}
 	hb_v.add_child(skill_row)
 
-	skillbar_label = Label.new()
-	skillbar_label.visible = false
-	hb_v.add_child(skillbar_label)
-
 	var hotbar_row := HBoxContainer.new()
 	hotbar_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	hotbar_row.add_theme_constant_override("separation", 6)
@@ -1156,10 +1139,6 @@ func _build_hud() -> void:
 		_hotbar_slot_panels.append(slot_pan)
 		_hotbar_slot_labels.append(slot_lbl)
 	hb_v.add_child(hotbar_row)
-
-	hotbar_label = Label.new()
-	hotbar_label.visible = false
-	hb_v.add_child(hotbar_label)
 
 	hb_panel.add_child(hb_v)
 	add_child(hb_panel)
@@ -1977,7 +1956,7 @@ func refresh_title_menu_state() -> void:
 	if _title_continue_sub_lbl != null:
 		if has_save:
 			_title_continue_sub_lbl.text = "Resume latest save (%s slot)" % latest_slot.capitalize()
-			_title_continue_sub_lbl.add_theme_color_override("font_color", UITheme.COLOR_EMERALD)
+			_title_continue_sub_lbl.add_theme_color_override("font_color", Color("#4FC4A6"))
 		else:
 			_title_continue_sub_lbl.text = "No saved journey on disk yet"
 			_title_continue_sub_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_DISABLED)
@@ -2826,7 +2805,7 @@ func _refresh_modal_labels() -> void:
 				var weapon_index := int(combat.owned_weapons[combat.equipped_owned_weapon_pos]["index"])
 				stats_asset_card.set_asset(Asset3DSpecRegistry.get_category_asset_id("weapons", weapon_index))
 			elif combat.active_slot == 3 and combat.has_any_hook():
-				var hook_index := combat.owned_hooks[combat.equipped_owned_hook_pos]
+				var hook_index := int(combat.owned_hooks[combat.equipped_owned_hook_pos])
 				stats_asset_card.set_asset(Asset3DSpecRegistry.get_category_asset_id("hooks", hook_index))
 			elif not combat.equipped_armor.is_empty():
 				var armor_index := 0

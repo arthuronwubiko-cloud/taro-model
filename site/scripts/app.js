@@ -365,7 +365,9 @@
         ['Move Speed', '+' + String(movePct) + '%'],
         ['Armor DR', '+' + String(drPct) + '%'],
         ['Obs Dodges', '+' + String(obsPlus)],
-        ['Shop Discount', has('a_diplomat') ? '-15%' : '0%']
+        ['Shop Discount', has('a_diplomat') ? '-15%' : '0%'],
+        ['Explore Reward', has('w_key_omni') ? '2.00x' : (has('w_root') ? '1.25x' : '1.00x')],
+        ['Pool Bonus', '+' + String(has('a_armor_mast') ? 40 : 0) + ' HP / +' + String(has('p_root') ? 25 : 0) + ' SP']
       ];
       var grid = el('div', 'build-stats-grid');
       statItems.forEach(function (pair) {

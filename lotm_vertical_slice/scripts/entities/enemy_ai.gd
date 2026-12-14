@@ -293,6 +293,31 @@ var _trim_mat: StandardMaterial3D
 
 static var _surface_albedo_cache: Dictionary = {}
 static var _surface_normal_cache: Dictionary = {}
+static var _pbr_texture_cache: Dictionary = {}
+
+static func _load_pbr_texture(res_path: String) -> Texture2D:
+	if _pbr_texture_cache.has(res_path):
+		return _pbr_texture_cache[res_path] as Texture2D
+	var tex: Texture2D = null
+	if ResourceLoader.exists(res_path):
+		var loaded: Resource = load(res_path)
+		if loaded is Texture2D:
+			tex = loaded as Texture2D
+	if tex == null:
+		var abs_path: String = ProjectSettings.globalize_path(res_path)
+		var img: Image = null
+		if FileAccess.file_exists(abs_path):
+			img = Image.load_from_file(abs_path)
+		elif FileAccess.file_exists(res_path) and res_path.to_lower().ends_with(".png"):
+			var buf: PackedByteArray = FileAccess.get_file_as_bytes(res_path)
+			if not buf.is_empty():
+				img = Image.new()
+				if img.load_png_from_buffer(buf) != OK:
+					img = null
+		if img != null and not img.is_empty():
+			tex = ImageTexture.create_from_image(img)
+	_pbr_texture_cache[res_path] = tex
+	return tex
 
 func setup(enemy_tier: String, pos: Vector3, player: PlayerController, prog: ProgressionSystem) -> void:
 	var sp: String = String(TIER_DEFAULT_SPECIES.get(enemy_tier, "Thorn_Raptor"))
@@ -383,7 +408,7 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 		_is_dormant = global_position.distance_squared_to(target_player.global_position) > AI_SLEEP_DISTANCE * AI_SLEEP_DISTANCE
 		visible = not _is_dormant
 
-func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool = false, textured: bool = true) -> StandardMaterial3D:
+func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool = false, textured: bool = true, pbr_profile: String = "") -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	var floored := Color(
 		maxf(col.r, ALBEDO_FLOOR.r),
@@ -404,6 +429,28 @@ func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool 
 		m.normal_enabled = true
 		m.normal_texture = _surface_normal_cache[texture_key]
 		m.normal_scale = 0.32
+		var prof := pbr_profile.strip_edges().to_lower()
+		if prof.is_empty():
+			prof = "leather"
+		var det_albedo := _load_pbr_texture("res://assets/textures/pbr/%s_albedo.png" % prof)
+		var det_normal := _load_pbr_texture("res://assets/textures/pbr/%s_normal.png" % prof)
+		var det_orm := _load_pbr_texture("res://assets/textures/pbr/%s_orm.png" % prof)
+		if det_albedo != null:
+			m.detail_enabled = true
+			m.detail_blend_mode = BaseMaterial3D.DETAIL_BLEND_MODE_MUL
+			m.detail_albedo = det_albedo
+		if det_normal != null:
+			m.detail_enabled = true
+			m.detail_normal = det_normal
+		if det_orm != null:
+			m.ao_enabled = true
+			m.ao_texture = det_orm
+			m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+			m.roughness_texture = det_orm
+			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3(0.45, 0.45, 0.45)
 	if emit:
 		m.emission_enabled = true
 		m.emission = col
@@ -565,10 +612,14 @@ func _build_ark_creature_mesh(primary: Color, accent: Color, eye_col: Color) -> 
 	var is_stone_construct := (creature_class == "Construct" and not is_metal_construct)
 	var body_rough := 0.32 if is_metal_construct else (0.82 if is_stone_construct else 0.62)
 	var body_metal := 0.85 if is_metal_construct else (0.28 if archetype in ["wyvern", "alpha_rex"] else 0.12)
-	var body_mat := _make_mat(primary, body_rough, body_metal)
-	var accent_mat := _make_mat(accent, 0.42, 0.35 if is_metal_construct else 0.18)
+	var mob_spec := {"species_name": species_name, "class": creature_class, "rig_archetype": archetype, "metallic": body_metal}
+	var prof_pri := Model3DLoader._resolve_mob_organic_profile(mob_spec, "primary")
+	var prof_sec := Model3DLoader._resolve_mob_organic_profile(mob_spec, "secondary")
+	var prof_trim := Model3DLoader._resolve_mob_organic_profile(mob_spec, "trim")
+	var body_mat := _make_mat(primary, body_rough, body_metal, false, true, prof_pri)
+	var accent_mat := _make_mat(accent, 0.42, 0.35 if is_metal_construct else 0.18, false, true, prof_sec)
 	var trim_col := Color(0.88, 0.68, 0.24) if is_metal_construct else (accent if archetype == "oni" or creature_class == "Insect" else Color(0.85, 0.81, 0.72))
-	_trim_mat = _make_mat(trim_col, 0.36, 0.75 if is_metal_construct else 0.08)
+	_trim_mat = _make_mat(trim_col, 0.36, 0.75 if is_metal_construct else 0.08, false, true, prof_trim)
 	_core_mat = _make_mat(accent, 0.20, 0.12, true, false)
 	_eye_mat = _make_mat(eye_col, 0.18, 0.0, true, false)
 

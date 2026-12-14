@@ -1611,7 +1611,7 @@ def _build_firearm(scene: SceneAsset, dim: tuple[float, float, float]) -> tuple[
         z_rear = 0.25 * L
         y_barrel = 0.032
         # Raked 108-deg ergonomic oval grip
-        scene.parts.append(make_tube_part("Grip", "secondary", (0.012, -0.105, 0.055), (0.0, 0.005, 0.010), (0.016, 0.024), (0.017, 0.025), 8))
+        scene.parts.append(make_tube_part("Grip", "secondary", (0.0, -0.105, 0.045), (0.0, 0.005, 0.010), (0.016, 0.024), (0.017, 0.025), 8))
         scene.parts.append(make_chamfered_box_part("Butt_Cap", "trim", (0.0, -0.112, 0.058), (0.036, 0.016, 0.046), 0.003))
         scene.parts.append(make_chamfered_box_part("Frame_Receiver", "primary", (0.0, y_barrel - 0.01, -0.10 * L), (0.038, 0.048, 0.42 * L), 0.004))
         scene.parts.append(make_torus_part("Trigger_Guard", "trim", (0.0, -0.018, -0.14 * L), 0.022, 0.005, 10, 6, TAU, (0.0, math.pi * 0.5, 0.0)))
@@ -3919,24 +3919,48 @@ def reset_scene() -> None:
 def make_material(name: str, spec: dict[str, Any], role: str = "primary") -> Any:
     material = bpy.data.materials.new(name=name)
     material.use_nodes = True
-    color_rgba = hex_rgba(spec.get(f"{role}_hex", spec.get("primary_hex", "#FFFFFF")))
+    pri_hex = spec.get("primary_hex", "#FFFFFF")
+    sec_hex = spec.get("secondary_hex", spec.get("accent_hex", pri_hex))
+    trim_hex = spec.get("trim_hex", spec.get("accent_hex", "#C89B3C"))
+    em_hex = spec.get("emission_hex", spec.get("eye_hex", "#9E66FA"))
+    metallic = float(spec.get("metallic", 0.0))
+    roughness = float(spec.get("roughness", 0.5))
+    emission_energy = float(spec.get("emission_energy", spec.get("eye_emission_energy", 0.0)))
+    is_glass = bool(spec.get("is_refractive_glass", False)) and role == "glass"
+
+    if role == "secondary":
+        color_rgba = hex_rgba(sec_hex)
+        metallic *= 0.45
+        roughness = min(0.85, roughness + 0.15)
+        emission_energy = 0.0
+    elif role == "trim":
+        color_rgba = hex_rgba(trim_hex)
+        metallic = max(metallic, 0.72)
+        roughness = min(roughness, 0.32)
+        emission_energy = 0.0
+    elif role == "emissive":
+        color_rgba = hex_rgba(em_hex)
+        emission_energy = max(emission_energy, 1.5)
+    else:
+        color_rgba = hex_rgba(spec.get(f"{role}_hex", pri_hex))
+        if role == "primary":
+            emission_energy = 0.0
+
     material.diffuse_color = color_rgba
     nodes = material.node_tree.nodes
     principled = nodes.get("Principled BSDF")
     principled.inputs["Base Color"].default_value = color_rgba
-    principled.inputs["Metallic"].default_value = float(spec.get("metallic", 0.0))
-    principled.inputs["Roughness"].default_value = float(spec.get("roughness", 0.5))
-    emission_hex = spec.get("emission_hex", spec.get("eye_hex", "#000000"))
-    emission_energy = float(spec.get("emission_energy", spec.get("eye_emission_energy", 0.0)))
+    principled.inputs["Metallic"].default_value = metallic
+    principled.inputs["Roughness"].default_value = roughness
     if emission_energy > 0.0:
-        principled.inputs["Emission Color"].default_value = hex_rgba(emission_hex)
+        principled.inputs["Emission Color"].default_value = hex_rgba(em_hex)
         principled.inputs["Emission Strength"].default_value = emission_energy
-    material.blend_method = "BLEND" if spec.get("is_refractive_glass", False) else "OPAQUE"
-    material.use_screen_refraction = spec.get("is_refractive_glass", False)
-    material.show_transparent_back = not spec.get("is_refractive_glass", False)
-    material.use_backface_culling = not spec.get("is_refractive_glass", False)
-    material["godot_normal_texture"] = f"res://assets/textures/{str(spec.get('material_profile', 'generic')).lower()}_normal.png"
-    material["godot_orm_texture"] = f"res://assets/textures/{str(spec.get('material_profile', 'generic')).lower()}_orm.png"
+    material.blend_method = "BLEND" if is_glass else "OPAQUE"
+    material.use_screen_refraction = is_glass
+    material.show_transparent_back = not is_glass
+    material.use_backface_culling = not is_glass
+    material["godot_normal_texture"] = f"res://assets/textures/pbr/{str(spec.get('material_profile', 'generic')).lower()}_normal.png"
+    material["godot_orm_texture"] = f"res://assets/textures/pbr/{str(spec.get('material_profile', 'generic')).lower()}_orm.png"
     return material
 
 
@@ -4055,8 +4079,15 @@ def create_action(armature: Any, name: str, amplitude: float, frames: int = 24) 
     for frame in range(1, frames + 1):
         phase = (frame - 1) / float(frames)
         for bone in armature.pose.bones:
-            bone.rotation_euler[0] = math.sin(phase * math.tau) * amplitude
-            bone.rotation_euler[1] = math.cos(phase * math.tau) * amplitude * 0.35
+            if bone.name.startswith("Wing_L"):
+                bone.rotation_euler[2] = math.sin(phase * math.tau) * amplitude * 1.4
+                bone.rotation_euler[0] = math.cos(phase * math.tau) * amplitude * 0.25
+            elif bone.name.startswith("Wing_R"):
+                bone.rotation_euler[2] = -math.sin(phase * math.tau) * amplitude * 1.4
+                bone.rotation_euler[0] = math.cos(phase * math.tau) * amplitude * 0.25
+            else:
+                bone.rotation_euler[0] = math.sin(phase * math.tau) * amplitude
+                bone.rotation_euler[1] = math.cos(phase * math.tau) * amplitude * 0.35
             bone.keyframe_insert(data_path="rotation_euler", frame=frame)
     action.use_fake_user = True
     armature.animation_data.action = None

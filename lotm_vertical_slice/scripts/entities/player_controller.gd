@@ -79,6 +79,7 @@ var aura_haki: AuraHakiSystem
 var skill_tree: SkillTreeSystem
 var weather_system: WeatherCrisisSystem = null
 var _pre_haki_materials: Dictionary = {} # MeshInstance3D -> outfit/skin Material captured before Armament coating
+var _modular_armor_nodes: Array[Node3D] = []
 
 var cam_pivot: Node3D
 var spring_arm: SpringArm3D
@@ -495,6 +496,82 @@ func _superellipse_ring(y: float, rx: float, rz: float, power_p: float = 2.4, se
 		pts.append(Vector3(sx, y, sz))
 	return pts
 
+func _shift_ring(ring: Array, offset: Vector3) -> Array:
+	var out: Array = []
+	for pt in ring:
+		out.append((pt as Vector3) + offset)
+	return out
+
+func _build_jaw_mesh() -> ArrayMesh:
+	var rings := [
+		_shift_ring(_superellipse_ring(-0.044, 0.042, 0.044, 2.2, 12, 0.0, 0.2), Vector3(0.0, 0.0, -0.012)),
+		_shift_ring(_superellipse_ring(-0.012, 0.068, 0.068, 2.4, 12, 0.0, 0.15), Vector3(0.0, 0.0, -0.004)),
+		_superellipse_ring(0.042, 0.078, 0.075, 2.4, 12, 0.0, 0.10)
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_hand_mesh() -> ArrayMesh:
+	var rings := [
+		_superellipse_ring(0.044, 0.026, 0.022, 2.2, 10),
+		_shift_ring(_superellipse_ring(0.010, 0.036, 0.034, 2.4, 10), Vector3(0.0, 0.0, -0.006)),
+		_shift_ring(_superellipse_ring(-0.022, 0.034, 0.040, 2.4, 10), Vector3(0.0, 0.0, -0.010)),
+		_shift_ring(_superellipse_ring(-0.046, 0.024, 0.028, 2.0, 10), Vector3(0.0, 0.0, -0.008))
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_boot_mesh() -> ArrayMesh:
+	var rings := [
+		_shift_ring(_superellipse_ring(-0.048, 0.056, 0.118, 2.5, 12), Vector3(0.0, 0.0, -0.012)),
+		_shift_ring(_superellipse_ring(-0.022, 0.058, 0.115, 2.5, 12), Vector3(0.0, 0.0, -0.010)),
+		_shift_ring(_superellipse_ring(0.014, 0.052, 0.088, 2.3, 12), Vector3(0.0, 0.0, 0.010)),
+		_shift_ring(_superellipse_ring(0.048, 0.050, 0.062, 2.2, 12), Vector3(0.0, 0.0, 0.036))
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_dragon_wing_mesh(w_span: float, side: float) -> ArrayMesh:
+	var s := signf(side)
+	var rings := [
+		_shift_ring(_superellipse_ring(-0.34, 0.09 * w_span, 0.028, 2.0, 8), Vector3(-s * 0.18 * w_span, 0.0, 0.0)),
+		_shift_ring(_superellipse_ring(-0.08, 0.36 * w_span, 0.024, 2.2, 8), Vector3(0.0, 0.0, 0.0)),
+		_shift_ring(_superellipse_ring(0.22, 0.48 * w_span, 0.020, 2.2, 8), Vector3(s * 0.08 * w_span, 0.0, 0.0)),
+		_shift_ring(_superellipse_ring(0.36, 0.22 * w_span, 0.012, 1.8, 8), Vector3(s * 0.26 * w_span, 0.0, 0.0))
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_dwarf_beard_mesh() -> ArrayMesh:
+	var rings := [
+		_superellipse_ring(-0.095, 0.028, 0.024, 2.2, 10),
+		_superellipse_ring(-0.035, 0.058, 0.046, 2.4, 10),
+		_superellipse_ring(0.035, 0.078, 0.058, 2.4, 10),
+		_superellipse_ring(0.085, 0.082, 0.054, 2.2, 10)
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_mantle_pauldron_mesh(w_size: float = 0.18, h_size: float = 0.09, d_size: float = 0.24) -> ArrayMesh:
+	var rings := [
+		_superellipse_ring(-h_size * 0.48, w_size * 0.54, d_size * 0.52, 2.6, 12),
+		_superellipse_ring(0.0, w_size * 0.50, d_size * 0.48, 2.4, 12),
+		_superellipse_ring(h_size * 0.48, w_size * 0.34, d_size * 0.36, 2.0, 12)
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_mantle_drape_mesh() -> ArrayMesh:
+	var rings := [
+		_superellipse_ring(-0.39, 0.13, 0.016, 2.2, 8),
+		_superellipse_ring(-0.10, 0.11, 0.018, 2.2, 8),
+		_superellipse_ring(0.22, 0.09, 0.018, 2.2, 8),
+		_superellipse_ring(0.39, 0.06, 0.015, 2.0, 8)
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_sigil_crest_mesh() -> ArrayMesh:
+	var rings := [
+		_superellipse_ring(-0.085, 0.032, 0.012, 1.4, 8),
+		_superellipse_ring(0.0, 0.085, 0.018, 1.4, 8),
+		_superellipse_ring(0.085, 0.032, 0.012, 1.4, 8)
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
 func _build_torso_mesh(is_female: bool) -> ArrayMesh:
 	# 7.5-head stylized-realistic torso spanning Y=1.05..1.47 (local y=-0.21..+0.21 around Y=1.26).
 	var rings: Array = []
@@ -862,9 +939,7 @@ func _build_player_visuals_and_camera() -> void:
 	head_joint.add_child(head_mesh)
 
 	jaw_mesh = MeshInstance3D.new()
-	var jbox := BoxMesh.new()
-	jbox.size = Vector3(0.155, 0.095, 0.150)
-	jaw_mesh.mesh = jbox
+	jaw_mesh.mesh = _build_jaw_mesh()
 	jaw_mesh.position = Vector3(0.0, -0.084, -0.026)
 	jaw_mesh.material_override = _skin_sss_material
 	head_joint.add_child(jaw_mesh)
@@ -981,8 +1056,7 @@ func _build_player_visuals_and_camera() -> void:
 	forearm_res.top_radius = 0.058
 	forearm_res.bottom_radius = 0.064 # Flared coat/gauntlet cuff return lip
 	forearm_res.height = 0.26
-	var hand_res := BoxMesh.new()
-	hand_res.size = Vector3(0.068, 0.095, 0.082)
+	var hand_res := _build_hand_mesh()
 
 	left_shoulder = Node3D.new()
 	left_shoulder.position = Vector3(-0.40, 1.44, 0.0)
@@ -1033,8 +1107,7 @@ func _build_player_visuals_and_camera() -> void:
 	shin_res.top_radius = 0.078 # Boot return cuff lip at knee (0.274H)
 	shin_res.bottom_radius = 0.056
 	shin_res.height = 0.37
-	var boot_res := BoxMesh.new()
-	boot_res.size = Vector3(0.118, 0.10, 0.24)
+	var boot_res := _build_boot_mesh()
 
 	left_hip = Node3D.new()
 	left_hip.position = Vector3(-0.145, 0.89, 0.0)
@@ -1453,6 +1526,7 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 	if avatar_root:
 		avatar_root.scale = build_scale * race_scale * jitter
 
+	_restore_pre_haki_materials()
 	_skin_sss_material = _make_skin_sss_mat(skin_col)
 	var hair_mat := _make_anime_mat(hair_col, 0.42, 0.65)
 	_base_coat_color = Color(palette.get("coat", Color(0.14, 0.17, 0.25)))
@@ -1528,7 +1602,6 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 				hair_mesh.position = Vector3(0.0, 0.052, 0.020)
 	_rebuild_hair_layers(hair_style, hair_mat)
 
-	_restore_pre_haki_materials()
 	for coat_part in [torso_mesh, chest_relief_mesh, collar_mesh, lapels_mesh, coat_mesh, left_arm, right_arm, left_forearm, right_forearm]:
 		if coat_part:
 			coat_part.material_override = coat_mat
@@ -1664,9 +1737,7 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 			var w_span := float(v["wing_span"])
 			for side in [-1.0, 1.0]:
 				var wing := MeshInstance3D.new()
-				var wb := BoxMesh.new()
-				wb.size = Vector3(w_span, 0.72, 0.05)
-				wing.mesh = wb
+				wing.mesh = _build_dragon_wing_mesh(w_span, side)
 				wing.position = Vector3(side * (0.24 + w_span * 0.34), 1.28, 0.22)
 				wing.rotation_degrees = Vector3(12.0, -side * 28.0, side * 18.0)
 				wing.material_override = wing_mat
@@ -1674,9 +1745,7 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 		"Ironforge Dwarf":
 			# Short stature already applied above; add sturdy braided beard silhouette
 			var beard := MeshInstance3D.new()
-			var bb := BoxMesh.new()
-			bb.size = Vector3(0.16, 0.18, 0.12)
-			beard.mesh = bb
+			beard.mesh = _build_dwarf_beard_mesh()
 			beard.position = Vector3(0.0, 1.50, -0.075)
 			beard.material_override = hair_mat
 			race_traits_root.add_child(beard)
@@ -1913,9 +1982,98 @@ func refresh_weapon_visual() -> void:
 		for coat_part in [torso_mesh, chest_relief_mesh, collar_mesh, lapels_mesh, coat_mesh, left_arm, right_arm, left_forearm, right_forearm]:
 			if coat_part:
 				coat_part.material_override = coat_mat
+		_rebuild_modular_armor(armored)
 		refresh_pathway_evolution_visuals(true)
 		if aura_haki and aura_haki.armament_active:
 			_refresh_armament_aura_visual(aura_haki.armament_stage)
+
+func _rebuild_modular_armor(armored: bool) -> void:
+	for node in _modular_armor_nodes:
+		if is_instance_valid(node):
+			node.queue_free()
+	_modular_armor_nodes.clear()
+	if not armored or combat == null or combat.equipped_armor.is_empty():
+		return
+	var arm_name := String(combat.equipped_armor.get("name", ""))
+	var armor_idx := 0
+	for i in range(GameCatalog.ARMORS.size()):
+		if String(GameCatalog.ARMORS[i].get("name", "")) == arm_name:
+			armor_idx = i
+			break
+	var arm_id := "arm_%02d" % clampi(armor_idx + 1, 1, 14)
+	var spec := Asset3DSpecRegistry.get_asset(arm_id)
+	if spec.is_empty():
+		return
+	var zones := Model3DLoader._build_material_zones(spec)
+	var pri_mat: Material = zones.get("primary") as Material
+	var trim_mat: Material = zones.get("trim") as Material
+	var em_mat: Material = zones.get("emissive") as Material
+	var is_exotic := armor_idx >= 11 or String(spec.get("subcategory", "")) == "Steampunk"
+
+	if torso_mesh != null:
+		var plate := MeshInstance3D.new()
+		plate.name = "ModularArmor_Breastplate"
+		var p_rings := [
+			_superellipse_ring(-0.10, 0.165, 0.135, 2.5, 14),
+			_superellipse_ring(0.02, 0.188, 0.150, 2.5, 14),
+			_superellipse_ring(0.11, 0.175, 0.138, 2.4, 14)
+		]
+		plate.mesh = _build_indexed_loft_mesh(p_rings, true, true)
+		plate.position = Vector3(0.0, 1.24, -0.015)
+		plate.material_override = pri_mat
+		torso_mesh.add_child(plate)
+		_modular_armor_nodes.append(plate)
+
+		var gorget := MeshInstance3D.new()
+		gorget.name = "ModularArmor_Gorget"
+		var g_rings := [
+			_superellipse_ring(-0.025, 0.125, 0.115, 2.2, 12),
+			_superellipse_ring(0.025, 0.105, 0.100, 2.2, 12)
+		]
+		gorget.mesh = _build_indexed_loft_mesh(g_rings, true, true)
+		gorget.position = Vector3(0.0, 1.48, -0.010)
+		gorget.material_override = em_mat if is_exotic else trim_mat
+		torso_mesh.add_child(gorget)
+		_modular_armor_nodes.append(gorget)
+
+	for pair in [[left_shoulder, -1.0, "L"], [right_shoulder, 1.0, "R"]]:
+		var sh := pair[0] as Node3D
+		var sgn := float(pair[1])
+		var tag := String(pair[2])
+		if sh != null:
+			var pauldron := MeshInstance3D.new()
+			pauldron.name = "ModularArmor_Pauldron_%s" % tag
+			pauldron.mesh = _build_mantle_pauldron_mesh(0.16, 0.08, 0.20)
+			pauldron.position = Vector3(sgn * 0.02, 0.03, 0.0)
+			pauldron.rotation_degrees.z = -sgn * 14.0
+			pauldron.material_override = pri_mat
+			sh.add_child(pauldron)
+			_modular_armor_nodes.append(pauldron)
+
+	for lpair in [[left_leg, "L"], [right_leg, "R"]]:
+		var leg := lpair[0] as Node3D
+		var ltag := String(lpair[1])
+		if leg != null:
+			var greave := MeshInstance3D.new()
+			greave.name = "ModularArmor_Greave_%s" % ltag
+			var gr_rings := [
+				_superellipse_ring(-0.16, 0.068, 0.072, 2.3, 10),
+				_superellipse_ring(0.0, 0.078, 0.082, 2.4, 10),
+				_superellipse_ring(0.14, 0.084, 0.088, 2.4, 10)
+			]
+			greave.mesh = _build_indexed_loft_mesh(gr_rings, true, true)
+			greave.position = Vector3(0.0, -0.36, -0.008)
+			greave.material_override = pri_mat
+			leg.add_child(greave)
+			_modular_armor_nodes.append(greave)
+
+			var knee := MeshInstance3D.new()
+			knee.name = "ModularArmor_KneeCop_%s" % ltag
+			knee.mesh = _build_mantle_pauldron_mesh(0.095, 0.052, 0.11)
+			knee.position = Vector3(0.0, -0.20, -0.055)
+			knee.material_override = trim_mat
+			leg.add_child(knee)
+			_modular_armor_nodes.append(knee)
 
 func _on_pathway_awakened(_pathway_name: String, _seq_rank: int) -> void:
 	refresh_pathway_evolution_visuals(true)
@@ -2043,8 +2201,8 @@ func apply_pathway_evolution_visuals(pathway_name: String, seq_rank: int, master
 	var armored := combat != null and not combat.equipped_armor.is_empty()
 	var base_col := Color(combat.equipped_armor.get("color", _base_coat_color)) if armored else _base_coat_color
 	var is_transcendent := (_evo_seq_rank <= 3 or _evo_mastery_ratio >= 0.85)
-	var is_mid_seq := (not is_transcendent and _evo_seq_rank <= 6)
-	var is_low_seq := (not is_transcendent and not is_mid_seq and _evo_seq_rank <= 9)
+	var is_mid_seq := (not is_transcendent and (_evo_seq_rank <= 6 or _evo_mastery_ratio >= 0.55))
+	var is_low_seq := (not is_transcendent and not is_mid_seq and (_evo_seq_rank <= 9 or _evo_mastery_ratio >= 0.25))
 
 	var coat_col := base_col
 	if is_transcendent and not armored:
@@ -2192,10 +2350,7 @@ func apply_pathway_evolution_visuals(pathway_name: String, seq_rank: int, master
 		sigil_ring.material_override = trim_mat
 		_evo_dorsal_crest.add_child(sigil_ring)
 		var sigil_core := MeshInstance3D.new()
-		var sc := BoxMesh.new()
-		sc.size = Vector3(0.14, 0.14, 0.025)
-		sigil_core.mesh = sc
-		sigil_core.rotation_degrees.z = 45.0
+		sigil_core.mesh = _build_sigil_crest_mesh()
 		sigil_core.material_override = _make_glow_mat(accent_col, trim_energy + 0.3, 0.90)
 		_evo_dorsal_crest.add_child(sigil_core)
 
@@ -2263,17 +2418,13 @@ func apply_pathway_evolution_visuals(pathway_name: String, seq_rank: int, master
 		var sh_x := 0.36 if body_type == "female" else 0.43
 		for side in [-1.0, 1.0]:
 			var pauldron := MeshInstance3D.new()
-			var pb := BoxMesh.new()
-			pb.size = Vector3(0.18, 0.09, 0.24)
-			pauldron.mesh = pb
+			pauldron.mesh = _build_mantle_pauldron_mesh(0.18, 0.09, 0.24)
 			pauldron.position = Vector3(side * sh_x, 1.48, 0.0)
 			pauldron.rotation_degrees.z = -side * 16.0
 			pauldron.material_override = mantle_mat
 			_evo_mantle_group.add_child(pauldron)
 			var wing_drape := MeshInstance3D.new()
-			var wd := BoxMesh.new()
-			wd.size = Vector3(0.22, 0.78, 0.03)
-			wing_drape.mesh = wd
+			wing_drape.mesh = _build_mantle_drape_mesh()
 			wing_drape.position = Vector3(side * 0.24, 1.02, 0.22)
 			wing_drape.rotation_degrees = Vector3(12.0, -side * 18.0, side * 8.0)
 			wing_drape.material_override = mantle_mat
@@ -2860,8 +3011,9 @@ func _refresh_armament_aura_visual(stage: int) -> void:
 	if stage >= 1:
 		if left_forearm: left_forearm.material_override = haki_mat
 		if right_forearm: right_forearm.material_override = haki_mat
-	left_arm.material_override = haki_mat
-	right_arm.material_override = haki_mat
+	if stage >= 2:
+		left_arm.material_override = haki_mat
+		right_arm.material_override = haki_mat
 	if stage >= 3 and torso_mesh:
 		torso_mesh.material_override = haki_mat
 		if chest_relief_mesh: chest_relief_mesh.material_override = haki_mat
@@ -4038,13 +4190,21 @@ func _trigger_racial_ability() -> void:
 		var aoe_radius := 12.0 * (1.0 + seq_factor * 0.18 + mastery * 0.10)
 		var status_tag := String(res.get("applies_status", ""))
 		var hits := 0
+		var did_shatter := false
+		var shattered_pos := Vector3.ZERO
 		for node in get_tree().get_nodes_in_group("enemies"):
 			if node is EnemyEntity:
 				var e := node as EnemyEntity
 				if e.global_position.distance_to(global_position) <= aoe_radius:
+					var had_shield := e.shield_hp > 0.0
 					var kb: Vector3 = (e.global_position - global_position).normalized() * 14.0
 					e.take_damage(dmg, kb, status_tag, 2.0)
+					if had_shield and e.shield_hp <= 0.0:
+						did_shatter = true
+						shattered_pos = e.global_position + Vector3(0.0, 1.0, 0.0)
 					hits += 1
+		if did_shatter and combat_feedback != null:
+			combat_feedback.trigger_shield_shatter_feedback(shattered_pos, race_scale)
 		if res.has("heal_amount") and progression and hits > 0:
 			var scaled_heal := float(res["heal_amount"]) * (0.5 + 0.5 * float(mini(hits, 3)))
 			progression.hp = minf(progression.max_hp, progression.hp + scaled_heal)

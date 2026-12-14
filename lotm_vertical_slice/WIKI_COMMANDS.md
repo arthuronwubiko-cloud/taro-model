@@ -197,6 +197,7 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 | `/mine` | — | *(none)* | Harvests the nearest mineable ore vein within reach (same as pressing `[E]` beside a vein). | `/mine` |
 | `/chunkinfo` | — | *(none)* | Prints current `24×24m` chunk `(cx, cz)`, `16×16` region file `(rx, rz)`, active/cached/dirty chunk counts, and explored Fog-of-War count. | `/chunkinfo` |
 | `/time <val>` | — | `dawn` (`06:00`), `day` (`09:00`), `noon` (`12:00`), `dusk` (`18:30`), `night` (`23:00`), or any hour `0` – `23.9` | Sets the world time of day and updates sun/sky lighting. | `/time dusk` |
+| `/weather <state> [duration_sec]` | — | `clear`, `overcast`, `rain`, `wind`, `snow`, `blood_tempest`, `ash_blizzard`, `astral_maelstrom`, `crisis`, or `status`; optional duration `10` – `3600` sec | Inspects or overrides dynamic weather and Weather Crisis events (defaults to each state's built-in duration if omitted). | `/weather blood_tempest` |
 
 ---
 
@@ -224,7 +225,7 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 
 | Command | Aliases | Exact Options / Arguments | What It Does | Example |
 | :--- | :--- | :--- | :--- | :--- |
-| `/favorability <race> <val>` | `/favor` | `<race>` = any of the 9 Races; `<val>` = `-35` (Distrusted) to `+35` (Honored) | Sets regional standing for that race, immediately changing merchant prices and NPC dialogue. | `/favorability Dragonborn 35` |
+| `/favorability <race> <val>` | `/favor` | `<race>` = any of the 10 Races; `<val>` = `-35` (Distrusted) to `+35` (Honored) | Sets regional standing for that race, immediately changing merchant prices and NPC dialogue. | `/favorability Dragonborn 35` |
 | `/banner <state>` | — | `on` / `true` / `1` **or** `off` / `false` / `0` | Grants and raises/lowers the Neutral Banner (locks trade prices to `1.0×`). | `/banner on` |
 | `/cutscene <id>` | — | `prologue`, `awakening`, `tinkertown_arrival` | Replays any voiced cutscene with typewriter subtitles. | `/cutscene tinkertown_arrival` |
 | `/mission <action>` | — | `list` **or** `complete <id>` | Lists or completes any Main or Side Mission ID below. | `/mission complete m3_tinkertown` |

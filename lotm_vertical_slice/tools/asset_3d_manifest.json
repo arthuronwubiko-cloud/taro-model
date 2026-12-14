@@ -1007,7 +1007,7 @@
 			"lod0_tris": 1250,
 			"shader_architecture": "Brass Frame + Glass + Cyan Spirit Flame",
 			"collision_suffix": "-convcolonly",
-			"is_refractive_glass": false,
+			"is_refractive_glass": true,
 			"primary_hex": "#C8A75A",
 			"emission_hex": "#59EBFF",
 			"emission_energy": 2.4,

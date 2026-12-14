@@ -20,7 +20,7 @@ After **ENTER WORLD**, the on-screen Core Loop panel guides one complete first-s
 The objective panel remains visible throughout this opening sequence and saves its progress with your world.
 
 1. **Create Your Explorer (Starter Menu — `100` Base HP & World Seed):**
-   Every Level 1 adventurer starts around a **100 Max HP baseline** (`+5 HP` per level, `+1 HP` per Strength, `+0.5 HP` per Stamina). Pick a custom **World Seed** or click **Random Seed** to generate a deterministic or brand-new procedural realm, then choose your Cultural Identity (8 starting cultural attire styles & random name pools), Line of Work (`27` professions), appearance (14 faces, 14 skin tones, 12 hairstyles, 14 eye colors, 10 facial features, 7 body builds, 10 coat palettes, 8 starter headgears), and Bloodline Race roll.
+   Every Level 1 adventurer starts around a **100 Max HP baseline** (`+5 HP` per level, `+1 HP` per Strength, `+0.5 HP` per Stamina). Pick a custom **World Seed** or click **Random Seed** to generate a deterministic or brand-new procedural realm, then choose your Cultural Identity (8 starting cultural attire styles & random name pools), Line of Work (`27` professions), appearance (14 faces, 14 skin tones, 12 hairstyles, 14 eye colors, 10 facial features, 8 body builds, 10 coat palettes, 8 starter headgears), and Bloodline Race roll.
    *Note: The Starter Menu displays your race's **ancient bloodline lineage lore only** so exploration never spoils hidden stat attributes during character creation.*
 2. **Awaken at an Unknown Pathway Shrine (`Act I #01`):**
    You enter Dawnlight Hub Plaza as an **Unawakened Mortal**. Explore Dawnlight Plaza or the nearby wilderness to locate a pulsing **Mysterious Shrine** and press `[E]` (`Square` / `X`). Fate randomly seals one of **30 Original Arcane Paths** at **Sequence 9**!
@@ -226,7 +226,7 @@ Open the Command Console with **`/`** at any time:
   - `/gmc` / `/gms` — Toggle Creative Mode (**Double-Tap `Space` to Fly**, unlimited resources, free Respec, switch any of the 30 Pathways live) vs. Survival Mode.
   - `/controller status|reset|layout|vibration|aimassist|invert` — Configure controller presets and tuning directly from chat.
   - `/settings [reset]` & `/resetchar` — Inspect or reset all `[Esc]` Settings tabs back to defaults, or respawn safely at your Camp Bed / Hub bed.
-  - `/camera 1|2|3` (or `F5`), `/duel start Oni_Hanpon`, `/preset low_power|effect|ultra`, `/pause` / `/resume`, `/help`.
+  - `/camera 1|2|3` (or `F5`), `/weather <clear|overcast|rain|wind|snow|blood_tempest|ash_blizzard|astral_maelstrom|crisis|status> [duration_sec]`, `/duel start Oni_Hanpon`, `/preset low_power|effect|ultra`, `/pause` / `/resume`, `/help`.
 
 For **every syntax pathway, option, and argument**, read [lotm_vertical_slice/WIKI_COMMANDS.md](lotm_vertical_slice/WIKI_COMMANDS.md).
 

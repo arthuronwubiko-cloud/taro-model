@@ -28,21 +28,21 @@ where `CostInv` (`5 = cheap/low-overhead`) and `RiskInv` (`5 = safe/zero-scope-b
 | 1 | **Grim Dawn (Devotion)** | Illuminating constellation emblems + search-by-stat highlight | 5 | 5 | 4 | 5 | **48** | `SkillTreeConstellation` radial sectors + `search_nodes()` |
 | 2 | **Cyberpunk 2077 2.0** | Clean pillar grouping + action-unlocking notables + single-node undo | 5 | 5 | 4 | 5 | **48** | 5-branch DAG + `refund_leaf_node()` + tactical tags |
 | 3 | **Path of Exile 1 / 2** | Shortest-path route planner + keystone identity + searchable passive graph | 5 | 5 | 4 | 4 | **46** | `get_unlock_path()`, `unlock_path_to()`, planned Bezier glow |
-| 4 | **Hades (Mirror of Night)** | Compact high-impact duality + cheap iterative respec | 5 | 5 | 5 | 4 | **47** | Left/Right Tier-2 forks + `15g` leaf / `50g` full respec |
+| 4 | **Hades (Mirror of Night)** | Compact high-impact duality + cheap iterative respec | 5 | 5 | 5 | 4 | **48** | Left/Right Tier-2 forks + `15g` leaf / `50g` full respec |
 | 5 | **The Elder Scrolls V: Skyrim** | Sky-map radial star constellations + clear mastery progression | 4 | 5 | 4 | 5 | **45** | `_ConstellationCanvas` starfield + `get_branch_mastery_progress()` |
 | 6 | **Borderlands 3** | Active skill augmentation + live build summary comparison | 5 | 4 | 4 | 4 | **43** | `[Z/X/C/G/U/V]` augment tags + `get_build_summary()` |
 | 7 | **God of War Ragnarök** | Action-verb skill mastery & crisp tactical preview inspector | 4 | 5 | 4 | 4 | **43** | Right-hand Tactical Inspector + prerequisite checklist |
-| 8 | **Sekiro: Shadows Die Twice** | Core combat verb unlocks (Mikiri/parry/counter) over flat +1% math | 5 | 5 | 4 | 4 | **44** | Combat & Grapple nodes gating `[Z/X/C/F/Q]` mechanics |
+| 8 | **Sekiro: Shadows Die Twice** | Core combat verb unlocks (Mikiri/parry/counter) over flat +1% math | 5 | 5 | 4 | 4 | **46** | Combat & Grapple nodes gating `[Z/X/C/F/Q]` mechanics |
 | 9 | **Ghost of Tsushima** | Diegetic stance/technique clarity & controller-first navigation | 4 | 5 | 4 | 4 | **43** | D-pad directional focus + `L1`/`R1` branch cycling |
 | 10 | **Final Fantasy X (Expert Grid)** | Shared interconnected spatial topology & deliberate crossroads | 4 | 4 | 4 | 4 | **40** | Dual-input Tier-4 Keystones converging sub-branches |
 | 11 | **Diablo II / IV** | Distinct node silhouette tiers (Minor / Notable / Keystone) + keyword filter | 4 | 4 | 4 | 4 | **40** | Octagon / Circle / Diamond / 8-Pt Star node geometry |
 | 12 | **Nioh 2** | Active combat stance + Ki/Spirit recovery synergy nodes | 4 | 4 | 4 | 4 | **40** | `p_siphon`, `c_dodge`, `w_blink_cd` combat flow nodes |
 | 13 | **Monster Hunter World / Wilds** | Build-focused skill tag aggregation & active bonus readout | 4 | 4 | 4 | 4 | **40** | `get_node_tags()` + Live Active Build Summary drawer |
 | 14 | **Clair Obscur / Persona 5 / Metaphor** | Archetype/Lineage synergy + high-craft typographic hierarchy | 4 | 4 | 3 | 4 | **38** | `TarosUITheme` Victorian-occult tokens + Seq `9->0` synergy |
-| 15 | **Horizon Forbidden West** | Weapon-technique / Valor Surge specialization clarity | 4 | 4 | 4 | 4 | **38** | Branch-tag chips (`Grapple/Glide`, `Crit/Parry`, `Keystone`) |
-| 16 | **Baldur's Gate 3 / Dragon Age** | Tactile archetype title & non-combat utility/diplomacy nodes | 4 | 4 | 4 | 4 | **38** | `a_diplomat`, `w_compass`, `archetype_title` synthesis |
-| 17 | **Divinity: Original Sin II** | Cross-school Spell-Weave / surface combination payoffs | 4 | 4 | 3 | 4 | **37** | `p_weave`, `p_key_archon`, hybrid branch titles |
-| 18 | **The Witcher 3** | Active-slot vs passive-synergy framing without bloated clutter | 4 | 4 | 3 | 4 | **37** | Focused 45-node budget + active vs passive tag filtering |
+| 15 | **Horizon Forbidden West** | Weapon-technique / Valor Surge specialization clarity | 4 | 4 | 4 | 4 | **40** | Branch-tag chips (`Grapple/Glide`, `Crit/Parry`, `Keystone`) |
+| 16 | **Baldur's Gate 3 / Dragon Age** | Tactile archetype title & non-combat utility/diplomacy nodes | 4 | 4 | 4 | 4 | **40** | `a_diplomat`, `w_compass`, `archetype_title` synthesis |
+| 17 | **Divinity: Original Sin II** | Cross-school Spell-Weave / surface combination payoffs | 4 | 4 | 3 | 4 | **38** | `p_weave`, `p_key_archon`, hybrid branch titles |
+| 18 | **The Witcher 3** | Active-slot vs passive-synergy framing without bloated clutter | 4 | 4 | 3 | 4 | **38** | Focused 45-node budget + active vs passive tag filtering |
 | 19 | **Assassin's Creed Valhalla** | Color-blind safe silhouette + sector-oriented constellation clusters | 3 | 4 | 4 | 4 | **37** | 5 radial `72°` sectors + multi-encoded edge dashes/icons |
 | 20 | **Salt & Sanctuary** | Directional graph node inspection without forced sequential clicks | 3 | 4 | 4 | 4 | **37** | Hover/focus deeper node -> automatic `get_unlock_path()` preview |
 
@@ -166,7 +166,7 @@ where `CostInv` (`5 = cheap/low-overhead`) and `RiskInv` (`5 = safe/zero-scope-b
 | 1 | **Verb-First Combat Unlocks** | Nodes unlock concrete defensive/offensive counters (mid-air deflect, grapple attack) | Every node visibly expands combat agency | 5 | 5 | Gate `[Z/X/C]` finishers, parry wideners (`c_parry`), and grapple attacks (`g_zip`) in the tree | Sekiro Mikiri Counter & Ashina Esoteric scroll art | `[Documented]` |
 | 2 | **Lean 9–12 Node Scrolls** | Compact branch pages never overwhelm new players with walls of arithmetic | Honors Hick's & Miller's Laws | 5 | 4 | `9` nodes per branch (`5 × 9 = 45`), clean 4-tier visual cadence | Sekiro scroll ink brushwork | `[Observed]` |
 
-- **Mode B Fit Score:** Impact `5×3` + Fit `5×3` + CostInv `4×2` + RiskInv `4×2` = **44 / 50**.
+- **Mode B Fit Score:** Impact `5×3` + Fit `5×3` + CostInv `4×2` + RiskInv `4×2` = **46 / 50**.
 - **Transformations:**
   - *Abstract:* Separate active-verb nodes (`Active Skill`, `Crit/Parry`, `Grapple/Glide`) with explicit tactical tag pills so players find combat verbs immediately.
   - *Re-theme:* Victorian Vanguard & Tether Acrobat motifs replacing Sengoku scrolls.
@@ -247,7 +247,7 @@ where `CostInv` (`5 = cheap/low-overhead`) and `RiskInv` (`5 = safe/zero-scope-b
 | 1 | **Left/Right Bifurcated Choices** | Each tier offers contrasting tactical approaches (e.g., burst vs sustain) | Maximizes decision density with minimal clutter | 5 | 5 | Every Taros Tier-2 fork (`Left Fork` vs `Right Fork`) expresses a genuine playstyle split | Hades red/green Chthonic mirror flip buttons | `[Documented]` |
 | 2 | **High-Contrast Dark Surface** | Deep charcoal-obsidian panel with radiant accent borders & clear numerals | Effortless legibility at a glance between action beats | 5 | 4 | `#12141A` Obsidian + `#1B1F2A` Slate + `#EAE0CC` Parchment + `#9E66FA` Violet tokens | Hades underworld gold-leaf filigree | `[Observed]` |
 
-- **Mode B Fit Score:** Impact `5×3` + Fit `5×3` + CostInv `5×2` + RiskInv `4×2` = **47 / 50**.
+- **Mode B Fit Score:** Impact `5×3` + Fit `5×3` + CostInv `5×2` + RiskInv `4×2` = **48 / 50**.
 - **Transformations:**
   - *Recombine:* Express Hades' tactical duality inside Taros's Tier-2 Left/Right forks (`Crushing Cleave` vs `Claw & Fist Tempo`, etc.) while keeping both sides ultimately unlockable for endgame completionists (`9/9` Mastery).
   - *Re-theme:* Victorian brass & occult violet palette (`TarosUITheme`).
@@ -287,7 +287,7 @@ where `CostInv` (`5 = cheap/low-overhead`) and `RiskInv` (`5 = safe/zero-scope-b
 | 1 | **Cross-Role Pillar Clarity** | Separates Warrior, Infiltrator, Machine Master, Survivor cleanly by role | Players immediately know which tree matches their playstyle fantasy | 4 | 4 | 5 crisp role pillars (`Vanguard`, `Grapple`, `Waypoint`, `Arcane`, `Aura`) with clear titles | Horizon tribal hexagon icons & teal holographic background | `[Documented]` |
 | 2 | **Active Technique Tagging** | Highlights nodes unlocking active skills vs passive upkeep | Prevents burying active gameplay tools inside passive lists | 4 | 4 | `"Active Skill"` filter chip + inspector tag pills | Horizon Valor Surge meter icon | `[Observed]` |
 
-- **Mode B Fit Score:** Impact `4×3` + Fit `4×3` + CostInv `4×2` + RiskInv `4×2` = **38 / 50**.
+- **Mode B Fit Score:** Impact `4×3` + Fit `4×3` + CostInv `4×2` + RiskInv `4×2` = **40 / 50**.
 - **Transformations:**
   - *Constrain:* Consolidate Horizon's 6 larger trees (~160 nodes) down to Taros's tight `5 × 9 = 45` nodes so players experience peak build density without bloat.
 - **Playtest Pass/Fail Question:** *Does clicking a single branch pill or tag chip surface every active traversal/combat skill within 1 second?*
@@ -344,7 +344,7 @@ where `CostInv` (`5 = cheap/low-overhead`) and `RiskInv` (`5 = safe/zero-scope-b
 | # | Feature | What It Does | Why It Works | Impact | Distinct | Mechanism (Reusable) | Expression (Do NOT Copy) | Evidence |
 |---|---|---|---|---:|---:|---|---|---|
 | 1 | **Live Aggregated Build Sheet** | Displays one consolidated readout of every active damage, defense, dodge, and utility multiplier | Players never have to sum 12 node tooltips in their head | 5 | 4 | `get_build_summary()` computes live totals (`melee_damage_mult`, `damage_reduction_bonus`, `obs_bonus_dodges`, etc.) | MH armor skill point bar blocks | `[Documented]` |
-| 2 | **Searchable Skill Skill-Tag Index** | Filters build choices by combat role (`Guard`, `Evade`, `Speed`, etc.) | Speeds up build crafting for specific boss encounters | 4 | 4 | `get_node_tags()` + `search_nodes(query, branch)` | MH Decoration/Skill filter sub-menus | `[Observed]` |
+| 2 | **Searchable Skill-Tag Index** | Filters build choices by combat role (`Guard`, `Evade`, `Speed`, etc.) | Speeds up build crafting for specific boss encounters | 4 | 4 | `get_node_tags()` + `search_nodes(query, branch)` | MH Decoration/Skill filter sub-menus | `[Observed]` |
 
 - **Mode B Fit Score:** Impact `4×3` + Fit `4×3` + CostInv `4×2` + RiskInv `4×2` = **40 / 50**.
 - **Transformations:**
@@ -423,7 +423,7 @@ where `CostInv` (`5 = cheap/low-overhead`) and `RiskInv` (`5 = safe/zero-scope-b
 | 1 | **Utility & Social Nodes Alongside Combat** | Economy, dialogue/merchant discounts, and world traversal share the tree with combat | Rewards non-combat exploration and roleplay fantasies | 4 | 4 | Include `w_root`, `w_compass`, `w_recall`, `a_diplomat`, `w_key_omni` with `Economy`/`Utility` tags | BG3 D&D 5e Feat rules & Dragon Age hex web | `[Documented]` |
 | 2 | **Readable Card Typography & Archetype Labels** | High-contrast serif/sans typography + clear archetype titles anchor build identity | Eliminates eyestrain on stat-dense RPG screens | 4 | 4 | `TarosUITheme` typography hierarchy + `archetype_title` badge in Build Summary | BG3 gold filigree frames | `[Observed]` |
 
-- **Mode B Fit Score:** Impact `4×3` + Fit `4×3` + CostInv `4×2` + RiskInv `4×2` = **38 / 50**.
+- **Mode B Fit Score:** Impact `4×3` + Fit `4×3` + CostInv `4×2` + RiskInv `4×2` = **40 / 50**.
 - **Transformations:**
   - *Recombine:* Surface exploration/economy modifiers (`Exploration Gold/XP`, `Merchant Discount`) right alongside combat stats inside `get_build_summary()`.
 - **Playtest Pass/Fail Question:** *Do exploration & economy builds (`Waypoint` + `Silver-Tongue Envoy`) feel explicitly represented in `search_nodes("Economy")` and the Build Summary?*

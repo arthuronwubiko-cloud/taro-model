@@ -1360,7 +1360,7 @@ details p {
 
 .weather-btn.is-crisis.is-active {
   border-color: var(--accent-violet);
-  color: var(--accent-ink, var(--ink));
+  color: var(--ink);
 }
 
 .hero-grid > *,

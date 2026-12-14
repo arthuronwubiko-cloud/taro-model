@@ -11,21 +11,20 @@ uniform vec4 rim_tint : source_color = vec4(0.92, 0.76, 0.58, 1.0);
 uniform float sequence_glow_strength : hint_range(0.0, 3.0) = 0.0;
 uniform vec4 sequence_glow_color : source_color = vec4(0.62, 0.40, 0.98, 1.0);
 
-varying vec3 v_local_pos;
+varying vec3 v_char_pos;
 
 void vertex() {
-	v_local_pos = VERTEX;
+	v_char_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - NODE_POSITION_WORLD;
 }
 
 void fragment() {
-	// Subtle 3D procedural melanin/pore micro-variation (UV-seam-free across Sphere/Box/ArrayMesh).
-	float micro_a = sin(v_local_pos.x * 48.0 + cos(v_local_pos.y * 41.0) * 1.3);
-	float micro_b = cos(v_local_pos.z * 44.0 - sin(v_local_pos.y * 37.0) * 1.1);
+	// Subtle 3D procedural melanin/pore micro-variation in world-meter scale across all body sub-meshes.
+	float micro_a = sin(v_char_pos.x * 48.0 + cos(v_char_pos.y * 41.0) * 1.3);
+	float micro_b = cos(v_char_pos.z * 44.0 - sin(v_char_pos.y * 37.0) * 1.1);
 	float micro = (micro_a * micro_b) * 0.018;
 
 	// #12141A floor is enforced in sRGB by GDScript so linear Forward+ dark melanin shades stay distinct.
 	vec3 base_col = max(albedo_color.rgb * (1.0 + micro), vec3(0.0001));
-	float luma = clamp(dot(base_col, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
 
 	ALBEDO = base_col;
 	ROUGHNESS = clamp(roughness, 0.42, 0.64);
@@ -34,18 +33,17 @@ void fragment() {
 
 	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
 	float fresnel = pow(max(1.0 - ndotv, 0.0001), rim_power);
-	vec3 rim_emissive = rim_tint.rgb * fresnel * rim_strength * 0.16 * (0.45 + 0.55 * luma);
 
 	vec3 rune_emissive = vec3(0.0);
 	if (sequence_glow_strength > 0.001) {
-		float vein_a = abs(sin(v_local_pos.x * 26.0 + sin(v_local_pos.y * 19.0) * 1.4));
-		float vein_b = abs(cos(v_local_pos.y * 22.0 + sin(v_local_pos.z * 24.0) * 1.2));
+		float vein_a = abs(sin(v_char_pos.x * 26.0 + sin(v_char_pos.y * 19.0) * 1.4));
+		float vein_b = abs(cos(v_char_pos.y * 22.0 + sin(v_char_pos.z * 24.0) * 1.2));
 		float vein_net = pow(max(clamp(1.0 - min(vein_a, vein_b), 0.0, 1.0), 0.0001), 8.0);
-		float pulse = 0.78 + 0.22 * sin(TIME * 2.8 + v_local_pos.y * 5.0);
+		float pulse = 0.78 + 0.22 * sin(TIME * 2.8 + v_char_pos.y * 5.0);
 		rune_emissive = sequence_glow_color.rgb * (vein_net * 1.35 + fresnel * 0.45) * sequence_glow_strength * pulse;
 	}
 
-	EMISSION = rim_emissive + rune_emissive;
+	EMISSION = rune_emissive;
 }
 
 void light() {
@@ -68,7 +66,7 @@ void light() {
 	vec3 scatter_tint = mix(vec3(1.0), sss_tint.rgb * 2.35, clamp(sss_strength * 1.15, 0.0, 1.0));
 	DIFFUSE_LIGHT += (vec3(diff * ATTENUATION) + scatter_tint * (scatter_zone * sss_strength * 0.85 * shadow_wrap)) * LIGHT_COLOR;
 
-	// Dual-lobe stylized skin specular + directional rim separation.
+	// Dual-lobe stylized skin specular + attenuated directional rim separation.
 	float ndoth = max(dot(n, h), 0.0);
 	float ndotv_l = max(dot(n, v), 0.0);
 	float rough_main = clamp(ROUGHNESS, 0.35, 0.85);
@@ -80,5 +78,5 @@ void light() {
 	float fresnel_spec = pow(max(1.0 - ndotv_l, 0.0001), 4.0) * 0.20;
 	float rim_light = pow(max(1.0 - ndotv_l, 0.0001), rim_power) * clamp(ndotl * 0.5 + 0.5, 0.0, 1.0);
 
-	SPECULAR_LIGHT += LIGHT_COLOR * (ATTENUATION * (spec_main + spec_micro + fresnel_spec * diff) * (SPECULAR_AMOUNT * 0.5) + rim_tint.rgb * rim_light * rim_strength * 0.16);
+	SPECULAR_LIGHT += LIGHT_COLOR * (ATTENUATION * (spec_main + spec_micro + fresnel_spec * diff) * (SPECULAR_AMOUNT * 0.5) + rim_tint.rgb * rim_light * rim_strength * 0.16 * (0.35 + 0.65 * ATTENUATION));
 }
