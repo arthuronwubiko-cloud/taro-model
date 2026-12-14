@@ -224,7 +224,7 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 
 | Command | Aliases | Exact Options / Arguments | What It Does | Example |
 | :--- | :--- | :--- | :--- | :--- |
-| `/favorability <race> <val>` | `/favor` | `<race>` = any of the 9 Races; `<val>` = `-35` (Distrusted) to `+35` (Honored) | Sets regional standing for that race, immediately changing merchant prices and NPC dialogue. | `/favorability Dragonborn 35` |
+| `/favorability <race> <val>` | `/favor` | `<race>` = any of the 10 Races; `<val>` = `-35` (Distrusted) to `+35` (Honored) | Sets regional standing for that race, immediately changing merchant prices and NPC dialogue. | `/favorability Dragonborn 35` |
 | `/banner <state>` | — | `on` / `true` / `1` **or** `off` / `false` / `0` | Grants and raises/lowers the Neutral Banner (locks trade prices to `1.0×`). | `/banner on` |
 | `/cutscene <id>` | — | `prologue`, `awakening`, `tinkertown_arrival` | Replays any voiced cutscene with typewriter subtitles. | `/cutscene tinkertown_arrival` |
 | `/mission <action>` | — | `list` **or** `complete <id>` | Lists or completes any Main or Side Mission ID below. | `/mission complete m3_tinkertown` |

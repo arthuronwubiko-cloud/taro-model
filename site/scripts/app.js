@@ -87,7 +87,7 @@
 
   function initCopyButtons() {
     document.addEventListener('click', function (ev) {
-      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy]') : null;
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy], .copy-btn') : null;
       if (!btn) return;
       var text = btn.getAttribute('data-copy');
       if (!text) {
