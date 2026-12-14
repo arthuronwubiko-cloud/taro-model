@@ -378,3 +378,411 @@ func get_branch_nodes(branch_key: String) -> Array[String]:
 		if String(NODES[nid]["branch"]) == branch_key:
 			out.append(String(nid))
 	return out
+
+# === TOP-20 SKILL TREE ROUTE PLANNER, SEARCH, MASTERY & BUILD SUMMARY APIS ===
+const NODE_TACTICAL_TAGS := {
+	# Branch 1: Vanguard & Brawler
+	"c_root":        ["Combat", "Root", "Active Skill", "Damage"],
+	"c_heavy":       ["Combat", "Torpor", "Heavy", "Damage"],
+	"c_brawler":     ["Combat", "Cooldown", "Speed", "Brawler"],
+	"c_breaker":     ["Combat", "Notable", "Active Skill", "Guard Break"],
+	"c_slam":        ["Combat", "Notable", "Active Skill", "AoE"],
+	"c_parry":       ["Combat", "Notable", "Crit/Parry", "Parry"],
+	"c_dodge":       ["Combat", "Notable", "Crit/Parry", "Dodge", "Stamina"],
+	"c_key_titan":   ["Combat", "Keystone", "Torpor", "AoE", "Heavy", "Damage"],
+	"c_key_duelist": ["Combat", "Keystone", "Active Skill", "Crit/Parry", "Dodge", "Cooldown"],
+
+	# Branch 2: Grapple & Acrobatics
+	"g_root":        ["Grapple", "Root", "Active Skill", "Grapple/Glide"],
+	"g_zip":         ["Grapple", "Active Skill", "Grapple/Glide", "Speed"],
+	"g_glide":       ["Grapple", "Grapple/Glide", "Speed"],
+	"g_cyclone":     ["Grapple", "Notable", "Active Skill", "Grapple/Glide", "AoE"],
+	"g_snare":       ["Grapple", "Notable", "Grapple/Glide", "Guard Break", "Torpor"],
+	"g_reach":       ["Grapple", "Notable", "Grapple/Glide", "Speed"],
+	"g_wall":        ["Grapple", "Notable", "Grapple/Glide", "Dodge", "Stamina"],
+	"g_key_reaper":  ["Grapple", "Keystone", "Grapple/Glide", "Guard Break", "Damage"],
+	"g_key_wind":    ["Grapple", "Keystone", "Grapple/Glide", "Speed"],
+
+	# Branch 3: Waypoint & Astral Mobility
+	"w_root":        ["Waypoint", "Root", "Economy"],
+	"w_blink":       ["Waypoint", "Active Skill", "Blink", "Speed"],
+	"w_anchor":      ["Waypoint", "Active Skill", "Economy", "Utility"],
+	"w_blink_cd":    ["Waypoint", "Notable", "Active Skill", "Blink", "Cooldown", "Dodge"],
+	"w_blink_dmg":   ["Waypoint", "Notable", "Active Skill", "Blink", "Crit/Parry", "Damage"],
+	"w_compass":     ["Waypoint", "Notable", "Speed", "Economy"],
+	"w_recall":      ["Waypoint", "Notable", "Heal", "Stamina", "Utility"],
+	"w_key_void":    ["Waypoint", "Keystone", "Active Skill", "Blink", "AoE", "Cooldown"],
+	"w_key_omni":    ["Waypoint", "Keystone", "Heal", "Economy", "Utility"],
+
+	# Branch 4: Arcane Pathway & Spell-Weaving
+	"p_root":        ["Arcane", "Root", "Active Skill", "Spirit/Weave"],
+	"p_distort":     ["Arcane", "Active Skill", "Spirit/Weave", "AoE", "Damage"],
+	"p_weave":       ["Arcane", "Spirit/Weave", "Damage"],
+	"p_domain":      ["Arcane", "Notable", "Active Skill", "Spirit/Weave", "AoE"],
+	"p_overload":    ["Arcane", "Notable", "Active Skill", "Spirit/Weave", "Cooldown"],
+	"p_siphon":      ["Arcane", "Notable", "Spirit/Weave"],
+	"p_alchemy":     ["Arcane", "Notable", "Spirit/Weave", "Heal", "Economy"],
+	"p_key_cataclysm":["Arcane", "Keystone", "Active Skill", "Spirit/Weave", "AoE", "Damage"],
+	"p_key_archon":  ["Arcane", "Keystone", "Spirit/Weave", "Heal", "Damage"],
+
+	# Branch 5: Aura (Haki), Bloodline & Survival
+	"a_root":        ["Aura", "Root", "Aura/Defense", "Economy"],
+	"a_arm_power":   ["Aura", "Aura/Defense", "Damage"],
+	"a_obs_sense":   ["Aura", "Aura/Defense", "Crit/Parry", "Dodge"],
+	"a_arm_break":   ["Aura", "Notable", "Aura/Defense", "Guard Break"],
+	"a_armor_mast":  ["Aura", "Notable", "Aura/Defense", "Heal"],
+	"a_blood_cd":    ["Aura", "Notable", "Active Skill", "Aura/Defense", "Cooldown"],
+	"a_diplomat":    ["Aura", "Notable", "Economy"],
+	"a_key_sovereign":["Aura", "Keystone", "Aura/Defense", "Damage"],
+	"a_key_sage":    ["Aura", "Keystone", "Aura/Defense", "Crit/Parry", "Dodge", "Heal"]
+}
+
+func get_unlock_path(target_node_id: String) -> Array[String]:
+	var path: Array[String] = []
+	if not NODES.has(target_node_id) or has_skill(target_node_id):
+		return path
+	var visited: Dictionary = {}
+	_collect_missing_path_dfs(target_node_id, visited, path)
+	return path
+
+func _collect_missing_path_dfs(node_id: String, visited: Dictionary, out_path: Array[String]) -> void:
+	if visited.has(node_id) or not NODES.has(node_id) or has_skill(node_id):
+		return
+	visited[node_id] = true
+	var n: Dictionary = NODES[node_id] as Dictionary
+	var reqs: Array = n.get("requires", []) as Array
+	for req_raw in reqs:
+		var req_id: String = String(req_raw)
+		_collect_missing_path_dfs(req_id, visited, out_path)
+	out_path.append(node_id)
+
+func get_unlock_path_cost(target_node_id: String) -> int:
+	var path: Array[String] = get_unlock_path(target_node_id)
+	var total: int = 0
+	for nid: String in path:
+		if NODES.has(nid):
+			var n: Dictionary = NODES[nid] as Dictionary
+			total += int(n.get("cost", 1))
+	return total
+
+func unlock_path_to(target_node_id: String, progression: ProgressionSystem = null) -> Dictionary:
+	if not NODES.has(target_node_id):
+		return {
+			"ok": false,
+			"spent": 0,
+			"required": 0,
+			"missing_points": 0,
+			"path": [] as Array[String],
+			"message": "Unknown skill node '%s'." % target_node_id
+		}
+	var target_data: Dictionary = NODES[target_node_id] as Dictionary
+	var target_name: String = String(target_data.get("name", target_node_id))
+	if has_skill(target_node_id):
+		return {
+			"ok": false,
+			"spent": 0,
+			"required": 0,
+			"missing_points": 0,
+			"path": [] as Array[String],
+			"message": "[%s] is already unlocked." % target_name
+		}
+	var path: Array[String] = get_unlock_path(target_node_id)
+	if path.is_empty():
+		return {
+			"ok": false,
+			"spent": 0,
+			"required": 0,
+			"missing_points": 0,
+			"path": [] as Array[String],
+			"message": "No unlock path found for [%s]." % target_name
+		}
+	var total_cost: int = get_unlock_path_cost(target_node_id)
+	if skill_points < total_cost:
+		var missing: int = total_cost - skill_points
+		return {
+			"ok": false,
+			"spent": 0,
+			"required": total_cost,
+			"missing_points": missing,
+			"path": path,
+			"message": "Need %d Skill Point(s) to unlock route to [%s] (%d more needed)." % [total_cost, target_name, missing]
+		}
+
+	skill_points -= total_cost
+	var unlocked_names: Array[String] = []
+	for nid: String in path:
+		unlocked_nodes[nid] = true
+		var nd: Dictionary = NODES[nid] as Dictionary
+		unlocked_names.append(String(nd.get("name", nid)))
+	sync_progression_bonuses(progression, true)
+
+	var msg: String = ""
+	if path.size() == 1:
+		msg = "UNLOCKED SKILL: [%s] — %s" % [target_name, String(target_data.get("desc", ""))]
+	else:
+		msg = "UNLOCKED ROUTE (%d nodes, %d SP): %s" % [path.size(), total_cost, " -> ".join(unlocked_names)]
+	skill_event.emit(msg)
+	skill_tree_changed.emit()
+	return {
+		"ok": true,
+		"unlocked": path,
+		"spent": total_cost,
+		"message": msg
+	}
+
+func get_node_tags(node_id: String) -> Array[String]:
+	var tags: Array[String] = []
+	if not NODES.has(node_id):
+		return tags
+	if NODE_TACTICAL_TAGS.has(node_id):
+		var raw_tags: Array = NODE_TACTICAL_TAGS[node_id] as Array
+		for t_raw in raw_tags:
+			tags.append(String(t_raw))
+		return tags
+	var n: Dictionary = NODES[node_id] as Dictionary
+	var branch: String = String(n.get("branch", ""))
+	if not branch.is_empty():
+		tags.append(branch.capitalize())
+	if bool(n.get("keystone", false)):
+		tags.append("Keystone")
+	elif int(n.get("tier", 1)) == 3:
+		tags.append("Notable")
+	elif int(n.get("tier", 1)) == 1:
+		tags.append("Root")
+	return tags
+
+func search_nodes(query: String, branch_filter: String = "") -> Array[String]:
+	var out: Array[String] = []
+	var bf: String = branch_filter.strip_edges().to_lower()
+	var filter_branch: bool = not bf.is_empty() and bf != "all"
+	var q: String = query.strip_edges().to_lower()
+	var tokens: PackedStringArray = PackedStringArray()
+	if not q.is_empty():
+		tokens = q.split(" ", false)
+
+	for bkey: String in BRANCH_ORDER:
+		if filter_branch and bkey != bf:
+			continue
+		var bnodes: Array[String] = get_branch_nodes(bkey)
+		for tier_num: int in [1, 2, 3, 4]:
+			for nid: String in bnodes:
+				var n: Dictionary = NODES[nid] as Dictionary
+				if int(n.get("tier", 1)) != tier_num:
+					continue
+				if q.is_empty():
+					out.append(nid)
+					continue
+				var tags: Array[String] = get_node_tags(nid)
+				var branch_title: String = String(BRANCH_TITLES.get(bkey, bkey))
+				var corpus: String = "%s %s %s %s %s %s" % [
+					nid.to_lower(),
+					String(n.get("name", "")).to_lower(),
+					String(n.get("desc", "")).to_lower(),
+					bkey.to_lower(),
+					branch_title.to_lower(),
+					" ".join(tags).to_lower()
+				]
+				var matched: bool = corpus.contains(q)
+				if not matched and tokens.size() > 1:
+					matched = true
+					for tok: String in tokens:
+						if not corpus.contains(tok):
+							matched = false
+							break
+				if matched:
+					out.append(nid)
+	return out
+
+func get_branch_mastery_progress(branch: String) -> Dictionary:
+	var title: String = String(BRANCH_TITLES.get(branch, branch.capitalize()))
+	var branch_nodes: Array[String] = get_branch_nodes(branch)
+	var total: int = branch_nodes.size()
+	var unlocked: int = 0
+	var keystones_total: int = 0
+	var keystones_unlocked: int = 0
+	for nid: String in branch_nodes:
+		var n: Dictionary = NODES[nid] as Dictionary
+		var is_ks: bool = bool(n.get("keystone", false))
+		if is_ks:
+			keystones_total += 1
+		if has_skill(nid):
+			unlocked += 1
+			if is_ks:
+				keystones_unlocked += 1
+	var ratio: float = float(unlocked) / float(maxi(1, total)) if total > 0 else 0.0
+	var mastered: bool = total > 0 and unlocked >= total
+	return {
+		"branch": branch,
+		"title": title,
+		"unlocked": unlocked,
+		"total": total,
+		"ratio": ratio,
+		"keystones_unlocked": keystones_unlocked,
+		"keystones_total": keystones_total,
+		"mastered": mastered
+	}
+
+func get_build_summary(progression: ProgressionSystem = null) -> Dictionary:
+	var branch_progress: Dictionary = {}
+	var unlocked_count: int = 0
+	var dominant_branch: String = ""
+	var dominant_count: int = -1
+	var secondary_branch: String = ""
+	var secondary_count: int = 0
+
+	for bkey: String in BRANCH_ORDER:
+		var prog_dict: Dictionary = get_branch_mastery_progress(bkey)
+		branch_progress[bkey] = prog_dict
+		var cnt: int = int(prog_dict.get("unlocked", 0))
+		unlocked_count += cnt
+		if cnt > dominant_count:
+			if dominant_count > 0:
+				secondary_branch = dominant_branch
+				secondary_count = dominant_count
+			dominant_branch = bkey
+			dominant_count = cnt
+		elif cnt > secondary_count:
+			secondary_branch = bkey
+			secondary_count = cnt
+
+	if unlocked_count == 0:
+		dominant_branch = ""
+		secondary_branch = ""
+
+	var active_keystones: Array[String] = []
+	var active_keystone_names: Array[String] = []
+	for bkey: String in BRANCH_ORDER:
+		for nid: String in get_branch_nodes(bkey):
+			var n: Dictionary = NODES[nid] as Dictionary
+			if bool(n.get("keystone", false)) and has_skill(nid):
+				active_keystones.append(nid)
+				active_keystone_names.append(String(n.get("name", nid)))
+
+	var archetype_title: String = _derive_archetype_title(unlocked_count, dominant_branch, secondary_branch, secondary_count, active_keystones)
+	var stats: Dictionary = {
+		"melee_damage_mult": get_melee_damage_mult(),
+		"heavy_finisher_mult": get_heavy_finisher_mult(),
+		"brawler_cooldown_mult": get_brawler_cooldown_mult(),
+		"skill_cooldown_mult": get_skill_cooldown_mult(),
+		"spell_weave_mult": get_spell_weave_mult(),
+		"grapple_range_mult": get_grapple_range_mult(),
+		"move_speed_mult": get_move_speed_mult(),
+		"damage_reduction_bonus": get_damage_reduction_bonus(),
+		"obs_bonus_dodges": get_obs_bonus_dodges(),
+		"exploration_reward_mult": get_exploration_reward_mult(),
+		"merchant_discount_mult": get_merchant_discount_mult(),
+		"quest_duel_gold_mult": get_quest_duel_gold_mult(),
+		"skill_hp_bonus": 40.0 if has_skill("a_armor_mast") else 0.0,
+		"skill_spirit_bonus": 25.0 if has_skill("p_root") else 0.0
+	}
+
+	var seq_rank: int = progression.sequence_rank if progression != null else 10
+	var pathway_name: String = progression.pathway if progression != null else "Unawakened Mortal"
+	var mastery_ratio: float = float(unlocked_count) / float(maxi(1, NODES.size()))
+	var seq_tier: String = "Mortal Initiate"
+	if seq_rank <= 0:
+		seq_tier = "Apex Sovereign (Seq 0)"
+	elif seq_rank <= 3:
+		seq_tier = "High Sequence Saint (Seq %d)" % seq_rank
+	elif seq_rank <= 6:
+		seq_tier = "Mid Sequence Ascendant (Seq %d)" % seq_rank
+	elif seq_rank <= 9:
+		seq_tier = "Low Sequence Awakened (Seq %d)" % seq_rank
+
+	var resonance_bonus_pct: int = maxi(0, (10 - seq_rank) * 5) + unlocked_count * 2
+	var seq_summary: String = ""
+	if seq_rank >= 10:
+		seq_summary = "%s · %d/%d Nodes | +%d%% Martial Resonance (Awaken Shrine [E] for Seq 9->0)" % [
+			pathway_name, unlocked_count, NODES.size(), unlocked_count * 2
+		]
+	else:
+		seq_summary = "Seq %d · %s | %d/%d Nodes | +%d%% Pathway Resonance" % [
+			seq_rank, pathway_name, unlocked_count, NODES.size(), resonance_bonus_pct
+		]
+
+	var sequence_synergy: Dictionary = {
+		"sequence_rank": seq_rank,
+		"pathway": pathway_name,
+		"synergy_tier": seq_tier,
+		"mastery_ratio": mastery_ratio,
+		"resonance_bonus_pct": resonance_bonus_pct,
+		"summary": seq_summary
+	}
+
+	return {
+		"unlocked_count": unlocked_count,
+		"total_nodes": NODES.size(),
+		"skill_points": skill_points,
+		"dominant_branch": dominant_branch,
+		"archetype_title": archetype_title,
+		"active_keystones": active_keystones,
+		"active_keystone_names": active_keystone_names,
+		"branch_progress": branch_progress,
+		"stats": stats,
+		"sequence_synergy": sequence_synergy,
+		"sequence_summary": seq_summary
+	}
+
+func _derive_archetype_title(
+	unlocked_count: int,
+	dominant_branch: String,
+	secondary_branch: String,
+	secondary_count: int,
+	active_keystones: Array[String]
+) -> String:
+	if unlocked_count == 0:
+		return "Unawakened Wanderer"
+	if unlocked_count >= NODES.size():
+		return "Grand Astral Paragon"
+	if active_keystones.size() >= 3:
+		return "Transcendent Polymath"
+	if active_keystones.size() == 1:
+		var ks_titles := {
+			"c_key_titan": "Juggernaut Vanguard",
+			"c_key_duelist": "Blademaster Duelist",
+			"g_key_reaper": "Sky Reaper Acrobat",
+			"g_key_wind": "Gale King Pathfinder",
+			"w_key_void": "Rift Lord Strider",
+			"w_key_omni": "Omnipresent Cartographer",
+			"p_key_cataclysm": "Cataclysm Arcanist",
+			"p_key_archon": "Archon Spell-Weaver",
+			"a_key_sovereign": "Aura Sovereign",
+			"a_key_sage": "Instinct Sage"
+		}
+		var kid: String = active_keystones[0]
+		if ks_titles.has(kid):
+			return String(ks_titles[kid])
+	if active_keystones.size() == 2:
+		var branch_labels := {
+			"combat": "Vanguard",
+			"grapple": "Acrobat",
+			"waypoint": "Wayfarer",
+			"arcane": "Arcanist",
+			"aura": "Sentinel"
+		}
+		if not secondary_branch.is_empty() and secondary_count >= 3:
+			return "%s-%s Ascendant" % [
+				String(branch_labels.get(dominant_branch, "Vanguard")),
+				String(branch_labels.get(secondary_branch, "Arcanist"))
+			]
+	var single_titles := {
+		"combat": "Iron Vanguard",
+		"grapple": "Skyline Tether-Runner",
+		"waypoint": "Astral Cartographer",
+		"arcane": "Pathway Spell-Weaver",
+		"aura": "Awakened Aura Guardian"
+	}
+	if not secondary_branch.is_empty() and secondary_count >= 2:
+		var short_labels := {
+			"combat": "Vanguard",
+			"grapple": "Tether",
+			"waypoint": "Astral",
+			"arcane": "Arcane",
+			"aura": "Aura"
+		}
+		return "%s-%s Hybrid" % [
+			String(short_labels.get(dominant_branch, "Vanguard")),
+			String(short_labels.get(secondary_branch, "Arcane"))
+		]
+	return String(single_titles.get(dominant_branch, "Initiate Adventurer"))
+
