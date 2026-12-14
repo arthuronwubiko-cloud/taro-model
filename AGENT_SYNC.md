@@ -17,6 +17,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-14 01:04:44 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-a574b51 -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `a574b51`: docs & site: sync PR #6-#8 docs/changelog/verification log, fix install copy buttons, remove empty tool stubs
+- **Files:** `HOW_TO_PLAY.md`, `VERIFICATION-LOG.md`, `docs/SITE-DESIGN-AND-AUDITS.md`, `lotm_vertical_slice/CHANGELOG.md`, `lotm_vertical_slice/DOWNLOAD_GUIDE.md`, `lotm_vertical_slice/HOW_TO_PLAY.md`, `lotm_vertical_slice/WIKI_COMMANDS.md`, `lotm_vertical_slice/tools/export_asset_manifest.gd`, `lotm_vertical_slice/tools/export_asset_manifest.py`, `lotm_vertical_slice/tools/inspect_asset_registry.gd`, `site/index.html`, `site/install.html`, `site/play.html`, `site/scripts/app.js` | **Branch/Commit:** `docs/sync-and-site-fixes @ a574b51` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-09 20:10:20 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-f322974 -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `f322974`: Add tabbed [Esc] Pause & Settings Page with ARK video/audio & moderated safety controls
