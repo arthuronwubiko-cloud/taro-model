@@ -42,6 +42,13 @@ var stats_asset_card: Item3DViewportCard
 
 var compass_label: Label
 var status_label: Label
+var hp_bar: ProgressBar
+var stam_bar: ProgressBar
+var spirit_bar: ProgressBar
+var hp_bar_label: Label
+var stam_bar_label: Label
+var spirit_bar_label: Label
+var crosshair_root: Control
 var log_label: Label
 var interact_prompt_label: Label
 var interact_prompt_panel: PanelContainer
@@ -121,7 +128,6 @@ var ui_theme: Theme
 var esc_menu_backdrop: ColorRect
 var esc_menu_btn: Button
 var minimap_panel: PanelContainer
-var crosshair_label: Label
 var controls_legend_label: Label
 var perf_stats_panel: PanelContainer
 var perf_stats_label: Label
@@ -3297,16 +3303,29 @@ func _build_settings_panel() -> void:
 		tab_sync_fns.append(func(): cam_opt.selected = clampi(ss.camera_view, 0, SettingsSystem.CAMERA_VIEWS.size() - 1))
 
 		add_slider.call(gen_v, "Camera Distance: %.1fm", 2.4, 8.0, 0.2, func(): return ss.camera_distance, func(v: float): ss.camera_distance = v)
+		add_slider.call(gen_v, "Camera Shoulder Offset: %+.2fm", -1.1, 1.1, 0.05, func(): return ss.camera_shoulder_offset, func(v: float): ss.camera_shoulder_offset = v)
 		add_slider.call(gen_v, "Mouse Sensitivity: %.2fx", 0.1, 3.0, 0.05, func(): return ss.mouse_sensitivity, func(v: float): ss.mouse_sensitivity = v)
+		add_slider.call(gen_v, "ADS Mouse Sensitivity: %.2fx", 0.2, 1.5, 0.05, func(): return ss.mouse_ads_sensitivity, func(v: float): ss.mouse_ads_sensitivity = v)
+		add_slider.call(gen_v, "Mouse Smoothing: %.0f%%", 0.0, 85.0, 5.0, func(): return ss.mouse_smoothing * 100.0, func(v: float): ss.mouse_smoothing = v / 100.0)
 		add_slider.call(gen_v, "Controller Look Speed: %.2fx", 0.5, 4.0, 0.1, func(): return ss.controller_sensitivity, func(v: float): ss.controller_sensitivity = v)
 		add_slider.call(gen_v, "Camera FOV: %.0f°", 60.0, 110.0, 1.0, func(): return ss.camera_fov, func(v: float): ss.camera_fov = v)
 		add_slider.call(gen_v, "Camera Head-Bob: %.0f%%", 0.0, 100.0, 5.0, func(): return ss.camera_bob_strength * 100.0, func(v: float): ss.camera_bob_strength = v / 100.0)
 
 		var gen_checks := HBoxContainer.new()
+		add_check.call(gen_checks, "Invert Mouse X", func(): return ss.invert_x, func(on: bool): ss.invert_x = on)
 		add_check.call(gen_checks, "Invert Mouse Y", func(): return ss.invert_y, func(on: bool): ss.invert_y = on)
 		add_check.call(gen_checks, "Shift-Lock Switch [Left Alt]", func(): return ss.shift_lock_enabled, func(on: bool): ss.shift_lock_enabled = on)
 		add_check.call(gen_checks, "Reduced Motion", func(): return ss.reduced_motion, func(on: bool): ss.reduced_motion = on)
 		gen_v.add_child(gen_checks)
+
+		var reset_cam_btn := Button.new()
+		reset_cam_btn.text = "Reset Camera & Mouse to Defaults"
+		reset_cam_btn.pressed.connect(func():
+			ss.reset_camera_mouse_defaults()
+			_apply_settings_now()
+			_sync_settings_ui.call()
+		)
+		gen_v.add_child(reset_cam_btn)
 
 		gen_v.add_child(HSeparator.new())
 		var hud_lbl := Label.new()

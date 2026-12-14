@@ -148,12 +148,18 @@ var _grapple_launch_timer: float = 0.0
 var _grapple_recoil_timer: float = 0.0
 var _grapple_recoil_point: Vector3 = Vector3.ZERO
 var walk_cycle: float = 0.0
+var _was_on_floor: bool = true
 
 enum CameraPerspective { FIRST_PERSON, THIRD_PERSON_BACK, THIRD_PERSON_FRONT }
 
 var mouse_sensitivity := 0.0028
+var mouse_ads_sensitivity := 0.65
+var mouse_smoothing := 0.25
 var controller_look_speed := 2.6
+var invert_x: bool = false # mouse look
 var invert_y: bool = false # mouse look
+var camera_shoulder_offset: float = 0.55
+var _cam_look_accum: Vector2 = Vector2.ZERO
 
 # Controller tab (pushed by SettingsSystem.apply_controller — see ControllerConfig)
 var pad_bindings: Dictionary = ControllerConfig.default_bindings()
@@ -1090,8 +1096,8 @@ func _build_lapels_mesh(is_female: bool) -> ArrayMesh:
 func _build_player_visuals_and_camera() -> void:
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = 0.42
-	cap.height = 1.85
+	cap.radius = 0.38
+	cap.height = 1.9
 	col.shape = cap
 	col.position.y = 0.95
 	add_child(col)
@@ -1430,7 +1436,7 @@ func _build_player_visuals_and_camera() -> void:
 	_apply_body_type_tailoring()
 
 	torch_light = OmniLight3D.new()
-	torch_light.position = Vector3(-0.55, 1.35, -0.45)
+	torch_light.position = Vector3(-0.42, 1.15, -0.35)
 	torch_light.light_color = Color(1.0, 0.72, 0.32)
 	torch_light.light_energy = 2.6
 	torch_light.omni_range = 16.0
@@ -1571,8 +1577,9 @@ func _build_player_visuals_and_camera() -> void:
 	add_child(cam_pivot)
 
 	spring_arm = SpringArm3D.new()
-	spring_arm.spring_length = 4.6
-	spring_arm.position = Vector3(0.55, 0.2, 0.0)
+	spring_arm.spring_length = camera_distance
+	spring_arm.margin = 0.25
+	spring_arm.position = Vector3(camera_shoulder_offset, 0.2, 0.0)
 	cam_pivot.add_child(spring_arm)
 
 	camera = Camera3D.new()
@@ -2859,6 +2866,8 @@ func _trigger_parry_stance() -> void:
 	if racial and racial.buff_remaining > 0.0 and racial.active_race == "SYLVAN_ELF":
 		bonus += 0.08 * (skill_tree.get_racial_potency_mult() if skill_tree else 1.0)
 	combat.trigger_parry(bonus)
+	if humanoid_anim:
+		humanoid_anim.trigger_parry()
 
 func set_ui_blocking(blocked: bool) -> void:
 	ui_blocking_input = blocked
@@ -3058,10 +3067,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * mouse_sensitivity)
-		var y_sign := 1.0 if invert_y else -1.0
-		cam_pivot.rotate_x(y_sign * event.relative.y * mouse_sensitivity)
-		cam_pivot.rotation.x = clampf(cam_pivot.rotation.x, -1.25, 1.15)
+		_cam_look_accum += event.relative
 
 	if event is InputEventMouseButton and event.pressed:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
@@ -3332,7 +3338,7 @@ func _refresh_observation_aura_visual() -> void:
 	_refresh_eye_luminescence()
 
 func _refresh_armament_aura_visual(stage: int) -> void:
-	if aura_haki == null or left_arm == null or right_arm == null:
+	if aura_haki == null or humanoid_rig == null:
 		return
 	var coated: Array[MeshInstance3D] = [left_arm, right_arm]
 	for extra in [left_hand, right_hand, left_forearm, right_forearm, torso_mesh, chest_relief_mesh, lapels_mesh, collar_mesh, coat_mesh, left_leg, right_leg, left_shin, right_shin]:
@@ -3499,6 +3505,24 @@ func _physics_process(delta: float) -> void:
 		if not is_on_floor():
 			velocity.y -= GRAVITY * delta
 		move_and_slide()
+		if humanoid_anim:
+			var in_preview := preview_camera != null and preview_camera.current
+			var is_mounted_ui := (not active_vehicle.is_empty()) or (active_mount != null and is_instance_valid(active_mount))
+			humanoid_anim.enable_ik = not in_preview and is_on_floor()
+			humanoid_anim.update(delta, {
+				"vel_local": Vector3.ZERO,
+				"max_speed": SPRINT_SPEED,
+				"on_floor": true if in_preview else is_on_floor(),
+				"is_flying": false,
+				"is_crouching": false,
+				"is_aiming": false,
+				"is_seated": is_mounted_ui,
+				"is_grappling": false,
+				"look_yaw": 0.0,
+				"look_pitch": 0.0,
+				"owner_rid": get_rid(),
+				"world": world
+			})
 		return
 
 	# Read active controller axes (PS5 DualSense / Xbox / Generic Gamepad)
@@ -3592,11 +3616,12 @@ func _physics_process(delta: float) -> void:
 		target_arm_len = 0.0
 		target_arm_x = 0.0
 	elif camera_perspective == CameraPerspective.THIRD_PERSON_FRONT:
-		target_arm_len = camera_distance * 0.9
+		target_arm_len = clampf(camera_distance * 0.92, 2.4, 7.0)
 		target_arm_x = 0.0
 	else:
-		target_arm_len = 2.35 if is_aiming else camera_distance
-		target_arm_x = 0.85 if is_aiming else 0.55
+		target_arm_len = clampf(camera_distance * 0.52, 1.8, 3.6) if is_aiming else camera_distance
+		var side_sign := 1.0 if camera_shoulder_offset >= 0.0 else -1.0
+		target_arm_x = (camera_shoulder_offset + side_sign * 0.25) if is_aiming else camera_shoulder_offset
 	spring_arm.spring_length = lerpf(spring_arm.spring_length, target_arm_len, delta * 12.0)
 	spring_arm.position.x = lerpf(spring_arm.position.x, target_arm_x, delta * 12.0)
 
@@ -3720,9 +3745,9 @@ func _physics_process(delta: float) -> void:
 
 		move_and_slide()
 
-	# Animate ARK/anime articulated limbs while running/walking
+	# Skeletal AnimationTree + Analytical 2-Bone Leg IK + Ground Raycasting + Look-At
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	if horiz_speed > 0.35 and not is_mounted_or_vehicle and not motion_active:
+	if horiz_speed > 0.35 and not is_mounted_or_vehicle:
 		walk_cycle += delta * horiz_speed * 1.15
 		var swing := sin(walk_cycle) * 0.55
 		if left_hip and right_hip:
@@ -3965,6 +3990,8 @@ func _perform_blox_dash() -> void:
 	if dodge_dir.length() < 0.1:
 		dodge_dir = -transform.basis.z.normalized()
 	velocity = dodge_dir * 19.5 + Vector3(0, 2.0, 0)
+	if humanoid_anim:
+		humanoid_anim.trigger_dodge()
 	if world:
 		world.spawn_vfx_burst(global_position + Vector3(0, 0.8, 0), Color(0.82, 0.92, 1.0, 0.55), 0.55)
 	status_message.emit("Dodge Roll [i-Frames]!")
@@ -4271,13 +4298,6 @@ func _update_player_motion(delta: float) -> void:
 	elif camera:
 		camera.position = camera.position.lerp(Vector3.ZERO, delta * 18.0)
 	if not motion_active:
-		if head_joint:
-			head_joint.rotation = head_joint.rotation.lerp(Vector3.ZERO, delta * 10.0)
-		if avatar_root:
-			avatar_root.rotation.x = lerpf(avatar_root.rotation.x, 0.0, delta * 10.0)
-			avatar_root.rotation.z = lerpf(avatar_root.rotation.z, 0.0, delta * 10.0)
-		if weapon_joint:
-			weapon_joint.rotation = weapon_joint.rotation.lerp(Vector3.ZERO, delta * 10.0)
 		return
 
 	motion_elapsed += delta
@@ -4346,6 +4366,8 @@ func _perform_attack() -> void:
 	combo_step = (combo_step % 3) + 1
 	combo_reset_timer = 1.45
 	_start_combat_motion(motion_weapon_name, wtype)
+	if humanoid_anim:
+		humanoid_anim.trigger_combo(combo_step)
 	var attack_forward := -transform.basis.z.normalized()
 	if crossplay:
 		_network_action_nonce += 1

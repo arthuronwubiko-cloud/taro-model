@@ -272,9 +272,8 @@ const ALBEDO_FLOOR := Color(0.0706, 0.0784, 0.1020, 1.0)
 
 var label_3d: Label3D
 var model_root: Node3D
-var body_mesh: MeshInstance3D
+var creature_rig: CreatureRig
 var head_joint: Node3D
-var body_base_position: Vector3 = Vector3.ZERO
 var leg_pivots: Array[Node3D] = []
 var arm_pivots: Array[Node3D] = []
 var tail_segments: Array[Node3D] = []
@@ -1171,8 +1170,6 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 20.0 * delta
 
 	if is_tamed:
-		if model_root:
-			model_root.rotation_degrees.z = lerpf(model_root.rotation_degrees.z, 0.0, delta * 8.0)
 		if is_instance_valid(target_player):
 			var dist_t := global_position.distance_to(target_player.global_position)
 			if dist_t > 6.0 and dist_t < 42.0:
@@ -1202,16 +1199,12 @@ func _physics_process(delta: float) -> void:
 
 	if knocked_out_timer > 0.0:
 		knocked_out_timer -= delta
-		if model_root:
-			model_root.rotation_degrees.z = lerpf(model_root.rotation_degrees.z, 75.0, delta * 8.0)
 		velocity.x = move_toward(velocity.x, 0.0, 16.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 16.0 * delta)
 		move_and_slide()
 		_clamp_to_world_floor()
 		_update_label()
 		return
-	elif model_root:
-		model_root.rotation_degrees.z = lerpf(model_root.rotation_degrees.z, 0.0, delta * 8.0)
 
 	if stun_timer > 0.0:
 		stun_timer -= delta

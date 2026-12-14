@@ -60,9 +60,11 @@ The GitHub release workflow runs the packager tests before export, packages the 
 ### Option A — Play the Standalone macOS Release (`.zip`, recommended — or `.dmg`)
 1. Download [`LegendsOfTheTaros-macOS-Universal.zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.zip) (a `.dmg` is also published as [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg)).
 2. Double-click the `.zip` (Safari/Finder unzip it automatically) and drag **Legends of the Taros.app** into **Applications**. If you use the `.dmg`, open it and drag the app across instead.
-3. Because this indie release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, on first launch **right-click the app -> Open -> Open**, or clear quarantine from Terminal:
+3. Because this indie release is Apple ad-hoc signed with `--deep` and game-runtime entitlements on native macOS CI (rather than paid-developer notarized), on first launch **right-click the app -> Open -> Open**, or clear quarantine from Terminal:
    ```bash
    xattr -cr "/Applications/Legends of the Taros.app"
+   # Optional fallback if upgrading from an older archive or an extractor stripped the seal:
+   codesign --force --deep --sign - "/Applications/Legends of the Taros.app"
    ```
 4. Built-in Voice Synthesis (`NSSpeechSynthesizer` / `AVSpeechSynthesizer`) works out of the box—no extra TTS packages required.
 

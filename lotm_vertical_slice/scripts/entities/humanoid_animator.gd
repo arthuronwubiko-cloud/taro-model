@@ -1,0 +1,1018 @@
+class_name HumanoidAnimator
+extends Node
+
+## Biomechanical skeletal animation controller built on Godot 4.3 AnimationPlayer +
+## AnimationTree (BlendSpace2D locomotion, StateMachine states, upper-body Aim Blend2,
+## upper-body OneShot combat/parry transitions), Analytical 2-Bone Leg IK + Ground
+## Raycasting, and distributed Spine/Chest/Neck/Head Look-At.
+
+var rig: HumanoidRig
+var skeleton: Skeleton3D
+var anim_player: AnimationPlayer
+var anim_tree: AnimationTree
+var _sm_playback: AnimationNodeStateMachinePlayback
+
+var enable_ik: bool = true
+var enable_look_at: bool = true
+
+var _blend_pos: Vector2 = Vector2.ZERO
+var _crouch_blend: float = 0.0
+var _aim_blend: float = 0.0
+var _smooth_yaw: float = 0.0
+var _smooth_pitch: float = 0.0
+var _hip_y_offset: float = 0.0
+var _land_timer: float = 0.0
+var _dodge_timer: float = 0.0
+var _prev_state: String = "Ground"
+var _skel_prefix: String = "Skeleton3D"
+var external_clip_count: int = 0
+
+const EXT_CLIP_ALIASES: Dictionary = {
+	"walk": "walk_fwd",
+	"walk_forward": "walk_fwd",
+	"walk_backward": "walk_back",
+	"strafe_left": "walk_left",
+	"strafe_right": "walk_right",
+	"run": "run_fwd",
+	"run_forward": "run_fwd",
+	"sprint": "run_fwd",
+	"run_backward": "run_back",
+	"jump": "jump_rise",
+	"fall": "fall_loop",
+	"falling": "fall_loop",
+	"land": "land_recover",
+	"dodge": "dodge_roll",
+	"roll": "dodge_roll",
+	"attack_1": "combo_1",
+	"attack1": "combo_1",
+	"attack_2": "combo_2",
+	"attack2": "combo_2",
+	"attack_3": "combo_3",
+	"attack3": "combo_3",
+	"parry": "parry_guard",
+	"block": "parry_guard",
+	"aim": "aim_stance",
+	"sit": "seated"
+}
+
+const LOOPING_CLIPS: Array[String] = [
+	"idle", "walk_fwd", "walk_back", "walk_left", "walk_right",
+	"run_fwd", "run_back", "run_left", "run_right",
+	"crouch_idle", "crouch_walk", "fall_loop", "aim_stance", "seated"
+]
+
+const ALL_CLIP_NAMES: Array[String] = [
+	"idle", "walk_fwd", "walk_back", "walk_left", "walk_right",
+	"run_fwd", "run_back", "run_left", "run_right",
+	"crouch_idle", "crouch_walk",
+	"jump_rise", "fall_loop", "land_recover", "dodge_roll",
+	"combo_1", "combo_2", "combo_3", "parry_guard",
+	"aim_stance", "seated"
+]
+
+func _find_bone(canonical: String) -> int:
+	if rig != null:
+		return rig.resolve_bone_index(canonical)
+	if skeleton != null:
+		return skeleton.find_bone(canonical)
+	return -1
+
+func _bone_track_path(canonical: String) -> NodePath:
+	var bname := rig.resolve_bone_name(canonical) if rig != null else canonical
+	return NodePath(_skel_prefix + ":" + bname)
+
+func _match_external_clip_name(raw_name: String) -> String:
+	var short := raw_name.get_slice("/", raw_name.get_slice_count("/") - 1).to_lower().strip_edges()
+	short = short.replace(" ", "_").replace("-", "_")
+	if short in ALL_CLIP_NAMES:
+		return short
+	if EXT_CLIP_ALIASES.has(short):
+		return String(EXT_CLIP_ALIASES[short])
+	return ""
+
+func _retarget_track_path(old_path: NodePath) -> NodePath:
+	var s := String(old_path)
+	var first_colon := s.find(":")
+	if first_colon < 0:
+		return old_path
+	var raw_bone := s.substr(first_colon + 1)
+	if raw_bone.is_empty():
+		return old_path
+	var canon := HumanoidRig.canonical_from_bone_name(raw_bone)
+	var target_bone := rig.resolve_bone_name(canon) if rig != null else canon
+	if skeleton != null and skeleton.find_bone(target_bone) < 0 and skeleton.find_bone(raw_bone) >= 0:
+		target_bone = raw_bone
+	return NodePath(_skel_prefix + ":" + target_bone)
+
+func _ingest_anim_player_clips(src_player: AnimationPlayer, lib: AnimationLibrary) -> void:
+	if src_player == null or lib == null:
+		return
+	for anim_name in src_player.get_animation_list():
+		var target_clip := _match_external_clip_name(String(anim_name))
+		if target_clip.is_empty():
+			continue
+		var src_anim := src_player.get_animation(anim_name)
+		if src_anim == null:
+			continue
+		var dup := src_anim.duplicate(true) as Animation
+		if dup == null:
+			continue
+		for tr_i in range(dup.get_track_count()):
+			var tr_t := dup.track_get_type(tr_i)
+			if tr_t == Animation.TYPE_ROTATION_3D or tr_t == Animation.TYPE_POSITION_3D or tr_t == Animation.TYPE_SCALE_3D:
+				var old_p := dup.track_get_path(tr_i)
+				dup.track_set_path(tr_i, _retarget_track_path(old_p))
+		if target_clip in LOOPING_CLIPS:
+			dup.loop_mode = Animation.LOOP_LINEAR
+		if lib.has_animation(target_clip):
+			lib.remove_animation(target_clip)
+		lib.add_animation(target_clip, dup)
+		external_clip_count += 1
+
+func _find_anim_player_recursive(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n as AnimationPlayer
+	for c in n.get_children():
+		var found := _find_anim_player_recursive(c)
+		if found != null:
+			return found
+	return null
+
+func _merge_external_animations(lib: AnimationLibrary) -> void:
+	external_clip_count = 0
+	if rig != null and rig.get_external_anim_player() != null:
+		_ingest_anim_player_clips(rig.get_external_anim_player(), lib)
+	var shared_anim_path := "res://assets/models/animations/humanoid.glb"
+	if ResourceLoader.exists(shared_anim_path):
+		var packed := ResourceLoader.load(shared_anim_path) as PackedScene
+		if packed != null:
+			var inst: Node = packed.instantiate()
+			if inst != null:
+				var ext_ap := _find_anim_player_recursive(inst)
+				if ext_ap != null:
+					_ingest_anim_player_clips(ext_ap, lib)
+				inst.free()
+
+func bind(target_rig: HumanoidRig) -> void:
+	rig = target_rig
+	if rig == null:
+		return
+	skeleton = rig.skeleton
+	_skel_prefix = rig.get_skeleton_track_prefix()
+
+	anim_player = AnimationPlayer.new()
+	anim_player.name = "AnimationPlayer"
+	rig.add_child(anim_player)
+	anim_player.root_node = NodePath("..")
+
+	var lib := _build_animation_library()
+	_merge_external_animations(lib)
+	anim_player.add_animation_library("", lib)
+
+	anim_tree = AnimationTree.new()
+	anim_tree.name = "AnimationTree"
+	rig.add_child(anim_tree)
+	anim_tree.root_node = NodePath("..")
+	anim_tree.anim_player = NodePath("../AnimationPlayer")
+	anim_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	anim_tree.tree_root = _build_blend_tree()
+	anim_tree.active = true
+	_sm_playback = anim_tree.get("parameters/locomotion/playback") as AnimationNodeStateMachinePlayback
+
+func trigger_combo(step: int) -> void:
+	if anim_tree == null:
+		return
+	var req := "combo_%d" % clampi(step, 1, 3)
+	anim_tree.set("parameters/action_select/transition_request", req)
+	anim_tree.set("parameters/action_oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+func trigger_parry() -> void:
+	if anim_tree == null:
+		return
+	anim_tree.set("parameters/action_select/transition_request", "parry_guard")
+	anim_tree.set("parameters/action_oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+func trigger_dodge() -> void:
+	_dodge_timer = 0.36
+	if _sm_playback == null and anim_tree != null:
+		_sm_playback = anim_tree.get("parameters/locomotion/playback") as AnimationNodeStateMachinePlayback
+	if _sm_playback:
+		_sm_playback.travel("Dodge")
+
+func trigger_land() -> void:
+	_land_timer = 0.22
+	if _sm_playback == null and anim_tree != null:
+		_sm_playback = anim_tree.get("parameters/locomotion/playback") as AnimationNodeStateMachinePlayback
+	if _sm_playback:
+		_sm_playback.travel("Land")
+
+func update(delta: float, state: Dictionary) -> void:
+	if rig == null or skeleton == null or anim_tree == null:
+		return
+	var d := clampf(delta, 0.0, 0.05)
+
+	var vel_local: Vector3 = state.get("vel_local", Vector3.ZERO)
+	var max_speed := maxf(1.0, float(state.get("max_speed", 12.0)))
+	var on_floor := bool(state.get("on_floor", true))
+	var is_flying := bool(state.get("is_flying", false))
+	var is_crouching := bool(state.get("is_crouching", false))
+	var is_aiming := bool(state.get("is_aiming", false))
+	var is_seated := bool(state.get("is_seated", false))
+	var is_grappling := bool(state.get("is_grappling", false))
+	var look_yaw := float(state.get("look_yaw", 0.0))
+	var look_pitch := float(state.get("look_pitch", 0.0))
+	var owner_rid: RID = state.get("owner_rid", RID())
+	var world_ref: WorldManager = state.get("world", null)
+
+	_land_timer = maxf(0.0, _land_timer - d)
+	_dodge_timer = maxf(0.0, _dodge_timer - d)
+
+	# Determine StateMachine state
+	var target_state := "Ground"
+	if is_seated:
+		target_state = "Seated"
+	elif _dodge_timer > 0.0:
+		target_state = "Dodge"
+	elif not on_floor and not is_flying:
+		target_state = "JumpRise" if (vel_local.y > 0.6 or is_grappling) else "Fall"
+	elif _land_timer > 0.0 and Vector2(vel_local.x, vel_local.z).length() < 3.5:
+		target_state = "Land"
+	elif is_crouching:
+		target_state = "Crouch"
+
+	if _sm_playback == null and anim_tree != null:
+		_sm_playback = anim_tree.get("parameters/locomotion/playback") as AnimationNodeStateMachinePlayback
+	if _sm_playback and target_state != _prev_state:
+		_sm_playback.travel(target_state)
+		_prev_state = target_state
+
+	# BlendSpace2D coordinates: x = strafe (-1 left .. +1 right), y = forward (+1 fwd .. -1 back)
+	var target_bp := Vector2(
+		clampf(vel_local.x / max_speed, -1.0, 1.0),
+		clampf(-vel_local.z / max_speed, -1.0, 1.0)
+	)
+	if Vector2(vel_local.x, vel_local.z).length() < 0.25:
+		target_bp = Vector2.ZERO
+	_blend_pos = _blend_pos.lerp(target_bp, clampf(d * 12.0, 0.0, 1.0))
+	anim_tree.set("parameters/locomotion/Ground/blend_position", _blend_pos)
+
+	var crouch_speed := clampf(Vector2(vel_local.x, vel_local.z).length() / 4.8, 0.0, 1.0)
+	_crouch_blend = lerpf(_crouch_blend, crouch_speed, clampf(d * 10.0, 0.0, 1.0))
+	anim_tree.set("parameters/locomotion/Crouch/blend_position", _crouch_blend)
+
+	var target_aim := 1.0 if (is_aiming and not is_seated and _dodge_timer <= 0.0) else 0.0
+	_aim_blend = lerpf(_aim_blend, target_aim, clampf(d * 14.0, 0.0, 1.0))
+	anim_tree.set("parameters/aim_blend/blend_amount", _aim_blend)
+
+	# Advance AnimationTree manually inside tree, then layer analytical 2-bone IK + Look-At on top
+	if anim_tree.is_inside_tree() and anim_tree.active:
+		anim_tree.advance(d)
+		if enable_ik and on_floor and not is_seated and not is_flying and _dodge_timer <= 0.0:
+			_solve_foot_ik_and_pelvis(d, owner_rid, world_ref)
+		else:
+			_hip_y_offset = lerpf(_hip_y_offset, 0.0, clampf(d * 10.0, 0.0, 1.0))
+
+		if enable_look_at and not is_seated and _dodge_timer <= 0.0:
+			_apply_upper_body_look_at(d, look_yaw, look_pitch)
+
+# --- Analytical 2-Bone IK Solver (Exact Law of Cosines, Zero Knee Pop) ---
+
+## Pure analytical 2-bone solver in local/skeleton coordinates.
+## Returns {"mid_pos": Vector3, "end_pos": Vector3, "upper_basis": Basis, "lower_basis": Basis}.
+static func solve_two_bone_ik(
+	p_root: Vector3,
+	p_target: Vector3,
+	l1: float,
+	l2: float,
+	pole_dir: Vector3 = Vector3(0.0, 0.0, -1.0)
+) -> Dictionary:
+	var to_t := p_target - p_root
+	var raw_len := to_t.length()
+	var dir_t := (to_t / raw_len) if raw_len > 1e-5 else Vector3(0.0, -1.0, 0.0)
+
+	var d_max := (l1 + l2) * 0.994
+	var d_min := maxf(0.04, absf(l1 - l2) + 0.02)
+	var d := clampf(raw_len, d_min, d_max)
+	var end_clamped := p_root + dir_t * d
+
+	var cos_hip := clampf((l1 * l1 + d * d - l2 * l2) / maxf(1e-5, 2.0 * l1 * d), -1.0, 1.0)
+	var angle_hip := acos(cos_hip)
+
+	var pole_proj := pole_dir - dir_t * pole_dir.dot(dir_t)
+	if pole_proj.length_squared() < 1e-6:
+		var fallback := Vector3(0.0, 0.0, -1.0)
+		pole_proj = fallback - dir_t * fallback.dot(dir_t)
+		if pole_proj.length_squared() < 1e-6:
+			pole_proj = Vector3(1.0, 0.0, 0.0) - dir_t * dir_t.x
+	var bend_fwd := pole_proj.normalized()
+
+	var upper_dir := (dir_t * cos(angle_hip) + bend_fwd * sin(angle_hip)).normalized()
+	var mid_pos := p_root + upper_dir * l1
+	var lower_to_end := end_clamped - mid_pos
+	var lower_dir := lower_to_end.normalized() if lower_to_end.length_squared() > 1e-6 else dir_t
+
+	# Bone rest limbs point -Y, so bone +Y = -limb_dir, +Z = -bend_fwd, +X = y.cross(z)
+	var y_u := -upper_dir
+	var x_u := y_u.cross(-bend_fwd)
+	if x_u.length_squared() < 1e-6:
+		x_u = Vector3(1.0, 0.0, 0.0)
+	x_u = x_u.normalized()
+	var z_u := x_u.cross(y_u).normalized()
+	var upper_basis := Basis(x_u, y_u, z_u)
+
+	var y_l := -lower_dir
+	var x_l := y_l.cross(-bend_fwd)
+	if x_l.length_squared() < 1e-6:
+		x_l = x_u
+	x_l = x_l.normalized()
+	var z_l := x_l.cross(y_l).normalized()
+	var lower_basis := Basis(x_l, y_l, z_l)
+
+	return {
+		"mid_pos": mid_pos,
+		"end_pos": end_clamped,
+		"upper_basis": upper_basis,
+		"lower_basis": lower_basis
+	}
+
+func _sample_ground(world_xz: Vector3, owner_rid: RID, world_ref: WorldManager) -> Dictionary:
+	var space := rig.get_world_3d().direct_space_state if (rig.is_inside_tree() and rig.get_world_3d() != null) else null
+	if space != null:
+		var q := PhysicsRayQueryParameters3D.create(world_xz + Vector3(0.0, 0.85, 0.0), world_xz + Vector3(0.0, -0.85, 0.0))
+		if owner_rid.is_valid():
+			q.exclude = [owner_rid]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			return {"hit": true, "pos": hit["position"] as Vector3, "normal": (hit["normal"] as Vector3).normalized()}
+	if world_ref != null:
+		var gx := world_xz.x
+		var gz := world_xz.z
+		var gy := world_ref.get_terrain_height(gx, gz)
+		var eps := 0.25
+		var hx := world_ref.get_terrain_height(gx + eps, gz) - world_ref.get_terrain_height(gx - eps, gz)
+		var hz := world_ref.get_terrain_height(gx, gz + eps) - world_ref.get_terrain_height(gx, gz - eps)
+		var n := Vector3(-hx / (2.0 * eps), 1.0, -hz / (2.0 * eps)).normalized()
+		return {"hit": true, "pos": Vector3(gx, gy, gz), "normal": n}
+	return {"hit": false, "pos": world_xz, "normal": Vector3.UP}
+
+func _solve_foot_ik_and_pelvis(delta: float, owner_rid: RID, world_ref: WorldManager) -> void:
+	var hips_idx := _find_bone("Hips")
+	if hips_idx < 0:
+		return
+	var skel_xf := skeleton.global_transform
+	var skel_inv := skel_xf.affine_inverse()
+	var sole_height := 0.07
+
+	var foot_configs := [
+		["LeftUpperLeg", "LeftLowerLeg", "LeftFoot"],
+		["RightUpperLeg", "RightLowerLeg", "RightFoot"]
+	]
+	var samples: Array[Dictionary] = []
+	var min_delta_y := 0.0
+	var has_sample := false
+
+	for fc in foot_configs:
+		var ft_idx := _find_bone(String(fc[2]))
+		if ft_idx < 0:
+			samples.append({"hit": false})
+			continue
+		var ft_skel := skeleton.get_bone_global_pose(ft_idx).origin
+		var ft_world := skel_xf * ft_skel
+		var g := _sample_ground(ft_world, owner_rid, world_ref)
+		g["anim_skel"] = ft_skel
+		if bool(g.get("hit", false)):
+			var g_skel := skel_inv * (g["pos"] as Vector3)
+			g["ground_skel"] = g_skel
+			# Only adjust pelvis for ground differences within stepable range
+			var dy := g_skel.y
+			if absf(dy) <= 0.42:
+				if not has_sample or dy < min_delta_y:
+					min_delta_y = dy
+					has_sample = true
+		samples.append(g)
+
+	var target_hip_off := clampf(min_delta_y, -0.36, 0.12) if has_sample else 0.0
+	_hip_y_offset = lerpf(_hip_y_offset, target_hip_off, clampf(delta * 12.0, 0.0, 1.0))
+	var hips_pos := skeleton.get_bone_pose_position(hips_idx)
+	skeleton.set_bone_pose_position(hips_idx, hips_pos + Vector3(0.0, _hip_y_offset, 0.0))
+	skeleton.force_update_bone_child_transform(hips_idx)
+
+	var hips_basis := skeleton.get_bone_global_pose(hips_idx).basis
+	for i in range(2):
+		var g: Dictionary = samples[i]
+		if not bool(g.get("hit", false)):
+			continue
+		var hip_idx := _find_bone(String(foot_configs[i][0]))
+		var knee_idx := _find_bone(String(foot_configs[i][1]))
+		var ft_idx := _find_bone(String(foot_configs[i][2]))
+		if hip_idx < 0 or knee_idx < 0 or ft_idx < 0:
+			continue
+
+		var p_hip := skeleton.get_bone_global_pose(hip_idx).origin
+		var p_knee := skeleton.get_bone_global_pose(knee_idx).origin
+		var p_ft := skeleton.get_bone_global_pose(ft_idx).origin
+		var l1 := maxf(0.1, p_hip.distance_to(p_knee))
+		var l2 := maxf(0.1, p_knee.distance_to(p_ft))
+
+		var ground_skel: Vector3 = g["ground_skel"]
+		var anim_sole_lift := maxf(0.0, p_ft.y - sole_height - ground_skel.y)
+		var target_ft_y := maxf(p_ft.y, ground_skel.y + sole_height) if p_ft.y > ground_skel.y + sole_height + 0.02 else ground_skel.y + sole_height
+		# Blend smoothly so swing lift is preserved while planted foot hugs exact terrain height
+		var plant_weight := clampf(1.0 - (anim_sole_lift / 0.14), 0.0, 1.0)
+		var target_skel := Vector3(p_ft.x, lerpf(p_ft.y, target_ft_y, maxf(plant_weight, 0.85 if p_ft.y < ground_skel.y + sole_height else 0.0)), p_ft.z)
+
+		# Derive knee pole from pelvis forward (-Z) slightly biased toward animated knee direction
+		var pelv_fwd := -(hips_basis.z).normalized()
+		var anim_knee_off := (p_knee - (p_hip + p_ft) * 0.5)
+		var pole := (pelv_fwd * 0.75 + Vector3(anim_knee_off.x, 0.0, anim_knee_off.z) * 0.25).normalized()
+
+		var ik := solve_two_bone_ik(p_hip, target_skel, l1, l2, pole)
+		var upper_b: Basis = ik["upper_basis"]
+		var lower_b: Basis = ik["lower_basis"]
+		var local_u := (hips_basis.inverse() * upper_b).orthonormalized()
+		var local_l := (upper_b.inverse() * lower_b).orthonormalized()
+		skeleton.set_bone_pose_rotation(hip_idx, local_u.get_rotation_quaternion())
+		skeleton.set_bone_pose_rotation(knee_idx, local_l.get_rotation_quaternion())
+		skeleton.force_update_bone_child_transform(hip_idx)
+
+		# Align ankle cleanly to sloped terrain when foot is near ground contact
+		if plant_weight > 0.05:
+			var n_world: Vector3 = g["normal"]
+			var n_skel := (skel_inv.basis * n_world).normalized()
+			var slope_align := Quaternion(Vector3.UP, n_skel)
+			var lower_global_rot := skeleton.get_bone_global_pose(knee_idx).basis.get_rotation_quaternion()
+			var anim_ft_local := skeleton.get_bone_pose_rotation(ft_idx)
+			var target_ft_local := lower_global_rot.inverse() * slope_align * (lower_global_rot * anim_ft_local)
+			skeleton.set_bone_pose_rotation(ft_idx, anim_ft_local.slerp(target_ft_local, plant_weight * 0.85))
+			skeleton.force_update_bone_child_transform(ft_idx)
+
+func _apply_upper_body_look_at(delta: float, yaw_rad: float, pitch_rad: float) -> void:
+	var clamped_yaw := clampf(yaw_rad, -1.05, 1.05)
+	var clamped_pitch := clampf(pitch_rad, -0.65, 0.65)
+	_smooth_yaw = lerp_angle(_smooth_yaw, clamped_yaw, clampf(delta * 10.0, 0.0, 1.0))
+	_smooth_pitch = lerpf(_smooth_pitch, clamped_pitch, clampf(delta * 10.0, 0.0, 1.0))
+
+	if absf(_smooth_yaw) < 0.002 and absf(_smooth_pitch) < 0.002:
+		return
+
+	var chain := [
+		["Spine", 0.20, 0.20],
+		["Chest", 0.25, 0.25],
+		["Neck", 0.25, 0.25],
+		["Head", 0.30, 0.30]
+	]
+	for item in chain:
+		var idx := _find_bone(String(item[0]))
+		if idx < 0:
+			continue
+		var anim_q := skeleton.get_bone_pose_rotation(idx)
+		var q_yaw := Quaternion(Vector3.UP, _smooth_yaw * float(item[1]))
+		var q_pitch := Quaternion(Vector3.RIGHT, _smooth_pitch * float(item[2]))
+		skeleton.set_bone_pose_rotation(idx, (q_yaw * q_pitch * anim_q).normalized())
+
+# --- AnimationTree Construction ---
+
+func _build_blend_tree() -> AnimationNodeBlendTree:
+	var bt := AnimationNodeBlendTree.new()
+
+	var sm := AnimationNodeStateMachine.new()
+	bt.add_node("locomotion", sm, Vector2(-380, 0))
+
+	# 1. Ground 2D BlendSpace (strafe X, forward Z)
+	var bs2 := AnimationNodeBlendSpace2D.new()
+	bs2.min_space = Vector2(-1.05, -1.05)
+	bs2.max_space = Vector2(1.05, 1.05)
+	bs2.blend_mode = AnimationNodeBlendSpace2D.BLEND_MODE_INTERPOLATED
+	var pts := [
+		[Vector2(0.0, 0.0), "idle"],
+		[Vector2(0.0, 0.5), "walk_fwd"],
+		[Vector2(0.0, 1.0), "run_fwd"],
+		[Vector2(0.0, -0.5), "walk_back"],
+		[Vector2(0.0, -1.0), "run_back"],
+		[Vector2(-0.5, 0.0), "walk_left"],
+		[Vector2(-1.0, 0.0), "run_left"],
+		[Vector2(0.5, 0.0), "walk_right"],
+		[Vector2(1.0, 0.0), "run_right"]
+	]
+	for p in pts:
+		var anim_node := AnimationNodeAnimation.new()
+		anim_node.animation = String(p[1])
+		bs2.add_blend_point(anim_node, p[0] as Vector2)
+	sm.add_node("Ground", bs2, Vector2(0, 0))
+
+	# 2. Crouch 1D BlendSpace
+	var bs1 := AnimationNodeBlendSpace1D.new()
+	bs1.min_space = 0.0
+	bs1.max_space = 1.0
+	var cr_idle := AnimationNodeAnimation.new()
+	cr_idle.animation = "crouch_idle"
+	bs1.add_blend_point(cr_idle, 0.0)
+	var cr_walk := AnimationNodeAnimation.new()
+	cr_walk.animation = "crouch_walk"
+	bs1.add_blend_point(cr_walk, 1.0)
+	sm.add_node("Crouch", bs1, Vector2(0, 140))
+
+	# 3. JumpRise, Fall, Land, Dodge, Seated
+	for st_pair in [
+		["JumpRise", "jump_rise"],
+		["Fall", "fall_loop"],
+		["Land", "land_recover"],
+		["Dodge", "dodge_roll"],
+		["Seated", "seated"]
+	]:
+		var n := AnimationNodeAnimation.new()
+		n.animation = String(st_pair[1])
+		sm.add_node(String(st_pair[0]), n, Vector2(220, 0))
+
+	var t_start := AnimationNodeStateMachineTransition.new()
+	t_start.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
+	sm.add_transition("Start", "Ground", t_start)
+
+	var all_states := ["Ground", "Crouch", "JumpRise", "Fall", "Land", "Dodge", "Seated"]
+	for s_from in all_states:
+		for s_to in all_states:
+			if s_from == s_to:
+				continue
+			var tr := AnimationNodeStateMachineTransition.new()
+			tr.xfade_time = 0.08 if (s_to in ["JumpRise", "Land", "Dodge"]) else 0.14
+			sm.add_transition(s_from, s_to, tr)
+
+	# Upper-Body Aim Blend2
+	var aim_anim := AnimationNodeAnimation.new()
+	aim_anim.animation = "aim_stance"
+	bt.add_node("aim_clip", aim_anim, Vector2(-380, 180))
+
+	var aim_blend := AnimationNodeBlend2.new()
+	aim_blend.filter_enabled = true
+	for bname in _upper_body_bones():
+		aim_blend.set_filter_path(_bone_track_path(bname), true)
+	bt.add_node("aim_blend", aim_blend, Vector2(-120, 60))
+
+	# Action Transition -> OneShot upper-body overlay
+	var action_clips := ["combo_1", "combo_2", "combo_3", "parry_guard"]
+	var action_sel := AnimationNodeTransition.new()
+	action_sel.input_count = action_clips.size()
+	action_sel.xfade_time = 0.05
+	for i in range(action_clips.size()):
+		action_sel.set_input_name(i, action_clips[i])
+	bt.add_node("action_select", action_sel, Vector2(-120, 300))
+	for i in range(action_clips.size()):
+		var clip_n := AnimationNodeAnimation.new()
+		clip_n.animation = action_clips[i]
+		bt.add_node("act_" + action_clips[i], clip_n, Vector2(-380, 300 + i * 70))
+		bt.connect_node("action_select", i, "act_" + action_clips[i])
+
+	var oneshot := AnimationNodeOneShot.new()
+	oneshot.fadein_time = 0.04
+	oneshot.fadeout_time = 0.14
+	oneshot.filter_enabled = true
+	for bname in _upper_body_bones():
+		oneshot.set_filter_path(_bone_track_path(bname), true)
+	bt.add_node("action_oneshot", oneshot, Vector2(140, 80))
+
+	bt.connect_node("aim_blend", 0, "locomotion")
+	bt.connect_node("aim_blend", 1, "aim_clip")
+	bt.connect_node("action_oneshot", 0, "aim_blend")
+	bt.connect_node("action_oneshot", 1, "action_select")
+	bt.connect_node("output", 0, "action_oneshot")
+	return bt
+
+func _upper_body_bones() -> Array[String]:
+	return [
+		"Spine", "Chest", "Neck", "Head",
+		"LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand",
+		"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"
+	]
+
+# --- Keyframed Biomechanical Animation Library (21 Clips) ---
+
+func _add_rot_track(anim: Animation, bone_name: String, keys: Array, loop: bool = true) -> void:
+	if skeleton != null and _find_bone(bone_name) < 0:
+		return
+	var idx := anim.add_track(Animation.TYPE_ROTATION_3D)
+	anim.track_set_path(idx, _bone_track_path(bone_name))
+	anim.track_set_interpolation_type(idx, Animation.INTERPOLATION_CUBIC)
+	anim.track_set_interpolation_loop_wrap(idx, loop)
+	var prev_q := Quaternion.IDENTITY
+	var first := true
+	for k in keys:
+		var t: float = float(k[0])
+		var eul: Vector3 = k[1] as Vector3
+		var q := Quaternion.from_euler(eul).normalized()
+		if not first and prev_q.dot(q) < 0.0:
+			q = -q
+		prev_q = q
+		first = false
+		anim.rotation_track_insert_key(idx, t, q)
+
+func _add_pos_track(anim: Animation, bone_name: String, keys: Array, loop: bool = true) -> void:
+	if skeleton != null and _find_bone(bone_name) < 0:
+		return
+	var idx := anim.add_track(Animation.TYPE_POSITION_3D)
+	anim.track_set_path(idx, _bone_track_path(bone_name))
+	anim.track_set_interpolation_type(idx, Animation.INTERPOLATION_CUBIC)
+	anim.track_set_interpolation_loop_wrap(idx, loop)
+	for k in keys:
+		anim.position_track_insert_key(idx, float(k[0]), k[1] as Vector3)
+
+func _build_animation_library() -> AnimationLibrary:
+	var lib := AnimationLibrary.new()
+	lib.add_animation("idle", _anim_idle())
+	lib.add_animation("walk_fwd", _anim_gait(0.90, 1.0, false))
+	lib.add_animation("walk_back", _anim_gait(0.96, -1.0, false))
+	lib.add_animation("walk_left", _anim_strafe(0.90, -1.0, false))
+	lib.add_animation("walk_right", _anim_strafe(0.90, 1.0, false))
+	lib.add_animation("run_fwd", _anim_gait(0.62, 1.0, true))
+	lib.add_animation("run_back", _anim_gait(0.68, -1.0, true))
+	lib.add_animation("run_left", _anim_strafe(0.62, -1.0, true))
+	lib.add_animation("run_right", _anim_strafe(0.62, 1.0, true))
+	lib.add_animation("crouch_idle", _anim_crouch(false))
+	lib.add_animation("crouch_walk", _anim_crouch(true))
+	lib.add_animation("jump_rise", _anim_jump_rise())
+	lib.add_animation("fall_loop", _anim_fall_loop())
+	lib.add_animation("land_recover", _anim_land_recover())
+	lib.add_animation("dodge_roll", _anim_dodge_roll())
+	lib.add_animation("combo_1", _anim_combo_1())
+	lib.add_animation("combo_2", _anim_combo_2())
+	lib.add_animation("combo_3", _anim_combo_3())
+	lib.add_animation("parry_guard", _anim_parry_guard())
+	lib.add_animation("aim_stance", _anim_aim_stance())
+	lib.add_animation("seated", _anim_seated())
+	return lib
+
+func _anim_idle() -> Animation:
+	var a := Animation.new()
+	a.length = 2.4
+	a.loop_mode = Animation.LOOP_LINEAR
+	_add_pos_track(a, "Hips", [
+		[0.0, Vector3(0.0, 0.935, 0.0)],
+		[1.2, Vector3(0.0, 0.943, 0.0)],
+		[2.4, Vector3(0.0, 0.935, 0.0)]
+	])
+	_add_rot_track(a, "Hips", [[0.0, Vector3(0.0, -0.07, 0.0)], [1.2, Vector3(0.0, -0.05, 0.0)], [2.4, Vector3(0.0, -0.07, 0.0)]])
+	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.02, 0.04, 0.0)], [1.2, Vector3(0.01, 0.03, 0.0)], [2.4, Vector3(-0.02, 0.04, 0.0)]])
+	_add_rot_track(a, "Chest", [[0.0, Vector3(-0.03, 0.04, 0.0)], [1.2, Vector3(0.025, 0.03, 0.0)], [2.4, Vector3(-0.03, 0.04, 0.0)]])
+	_add_rot_track(a, "Head", [[0.0, Vector3(0.02, -0.02, 0.0)], [1.2, Vector3(-0.01, 0.01, 0.0)], [2.4, Vector3(0.02, -0.02, 0.0)]])
+
+	_add_rot_track(a, "LeftUpperLeg", [[0.0, Vector3(0.05, 0.0, -0.05)], [2.4, Vector3(0.05, 0.0, -0.05)]])
+	_add_rot_track(a, "LeftLowerLeg", [[0.0, Vector3(-0.10, 0.0, 0.0)], [2.4, Vector3(-0.10, 0.0, 0.0)]])
+	_add_rot_track(a, "LeftFoot", [[0.0, Vector3(0.05, 0.0, 0.05)], [2.4, Vector3(0.05, 0.0, 0.05)]])
+
+	_add_rot_track(a, "RightUpperLeg", [[0.0, Vector3(-0.04, 0.0, 0.05)], [2.4, Vector3(-0.04, 0.0, 0.05)]])
+	_add_rot_track(a, "RightLowerLeg", [[0.0, Vector3(-0.08, 0.0, 0.0)], [2.4, Vector3(-0.08, 0.0, 0.0)]])
+	_add_rot_track(a, "RightFoot", [[0.0, Vector3(0.04, 0.0, -0.05)], [2.4, Vector3(0.04, 0.0, -0.05)]])
+
+	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.06, 0.0, -0.11)], [1.2, Vector3(0.09, 0.0, -0.14)], [2.4, Vector3(0.06, 0.0, -0.11)]])
+	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.32, 0.0, 0.0)], [1.2, Vector3(0.38, 0.0, 0.0)], [2.4, Vector3(0.32, 0.0, 0.0)]])
+	_add_rot_track(a, "RightUpperArm", [[0.0, Vector3(0.04, 0.0, 0.11)], [1.2, Vector3(0.07, 0.0, 0.14)], [2.4, Vector3(0.04, 0.0, 0.11)]])
+	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.36, 0.0, 0.0)], [1.2, Vector3(0.42, 0.0, 0.0)], [2.4, Vector3(0.36, 0.0, 0.0)]])
+	return a
+
+## 8-phase biomechanical walk or run cycle (dir_sign = +1 forward, -1 backward).
+func _anim_gait(dur: float, dir_sign: float, is_run: bool) -> Animation:
+	var a := Animation.new()
+	a.length = dur
+	a.loop_mode = Animation.LOOP_LINEAR
+	var h_amp := 0.72 if is_run else 0.42
+	var k_swing := -1.35 if is_run else -0.88
+	var arm_amp := 0.80 if is_run else 0.36
+	var arm_base := 0.92 if is_run else 0.34
+	var lean := -0.14 if (is_run and dir_sign > 0.0) else (-0.06 if dir_sign > 0.0 else -0.04)
+	var bob_lo := 0.875 if is_run else 0.908
+	var bob_hi := 0.962 if is_run else 0.954
+	var yaw_amp := 0.14 if is_run else 0.08
+
+	# Double-frequency pelvis bob (2 steps per cycle)
+	var p_keys := []
+	var h_rot := []
+	var s_rot := []
+	var c_rot := []
+	var lul_keys := []
+	var lll_keys := []
+	var lf_keys := []
+	var lt_keys := []
+	var rul_keys := []
+	var rll_keys := []
+	var rf_keys := []
+	var rt_keys := []
+	var lua_keys := []
+	var lla_keys := []
+	var rua_keys := []
+	var rla_keys := []
+
+	# 8 phases: 0..8 where step 8 closes cleanly to step 0
+	for i in range(9):
+		var u := float(i) / 8.0
+		var t := u * dur
+		var phase := u * TAU
+		var s := sin(phase)
+		var c := cos(phase)
+
+		# Pelvis vertical bounce peaks at mid-stance (u=0.25, 0.75) and dips at loading (u=0.125, 0.625)
+		var bob := lerpf(bob_lo, bob_hi, 0.5 - 0.5 * cos(phase * 2.0 + 0.55))
+		p_keys.append([t, Vector3(0.0, bob, 0.0)])
+		h_rot.append([t, Vector3(0.0, c * yaw_amp * dir_sign, s * 0.035)])
+		s_rot.append([t, Vector3(lean * 0.55, -c * yaw_amp * 0.55 * dir_sign, 0.0)])
+		c_rot.append([t, Vector3(lean * 0.45, -c * yaw_amp * 0.65 * dir_sign, 0.0)])
+
+		# Right leg leads at u=0 (cos = +1 -> forward reach), Left leg opposite (cos = -1)
+		var r_hip := dir_sign * c * h_amp
+		var l_hip := dir_sign * (-c) * h_amp
+
+		# Asymmetric knee curve: straight at strike (c=+1), small loading flex (u=0.125), deep swing flex (s<0)
+		var r_swing_flex := maxf(0.0, -s * dir_sign)
+		var r_load_flex := maxf(0.0, s * dir_sign) * (0.38 if is_run else 0.28)
+		var r_knee := minf(-0.08, k_swing * pow(r_swing_flex, 0.85) - r_load_flex)
+
+		var l_swing_flex := maxf(0.0, s * dir_sign)
+		var l_load_flex := maxf(0.0, -s * dir_sign) * (0.38 if is_run else 0.28)
+		var l_knee := minf(-0.08, k_swing * pow(l_swing_flex, 0.85) - l_load_flex)
+
+		# Ankle dorsiflexion (+X) at heel strike/swing clearance, plantarflex (-X) at push-off
+		var r_foot := dir_sign * (c * 0.16 - maxf(0.0, -c) * 0.18)
+		var l_foot := dir_sign * ((-c) * 0.16 - maxf(0.0, c) * 0.18)
+		var r_toe := maxf(0.0, -dir_sign * c) * 0.38
+		var l_toe := maxf(0.0, dir_sign * c) * 0.38
+
+		rul_keys.append([t, Vector3(r_hip, 0.0, 0.025)])
+		rll_keys.append([t, Vector3(r_knee, 0.0, 0.0)])
+		rf_keys.append([t, Vector3(r_foot, 0.0, 0.0)])
+		rt_keys.append([t, Vector3(r_toe, 0.0, 0.0)])
+
+		lul_keys.append([t, Vector3(l_hip, 0.0, -0.025)])
+		lll_keys.append([t, Vector3(l_knee, 0.0, 0.0)])
+		lf_keys.append([t, Vector3(l_foot, 0.0, 0.0)])
+		lt_keys.append([t, Vector3(l_toe, 0.0, 0.0)])
+
+		# Opposite arm swing with phase-lagged elbow bend
+		var l_arm := dir_sign * c * arm_amp
+		var r_arm := dir_sign * (-c) * arm_amp
+		lua_keys.append([t, Vector3(l_arm, 0.0, -0.08)])
+		lla_keys.append([t, Vector3(arm_base + maxf(0.0, l_arm) * 0.45, 0.0, 0.0)])
+		rua_keys.append([t, Vector3(r_arm, 0.0, 0.08)])
+		rla_keys.append([t, Vector3(arm_base + maxf(0.0, r_arm) * 0.45, 0.0, 0.0)])
+
+	_add_pos_track(a, "Hips", p_keys)
+	_add_rot_track(a, "Hips", h_rot)
+	_add_rot_track(a, "Spine", s_rot)
+	_add_rot_track(a, "Chest", c_rot)
+	_add_rot_track(a, "LeftUpperLeg", lul_keys)
+	_add_rot_track(a, "LeftLowerLeg", lll_keys)
+	_add_rot_track(a, "LeftFoot", lf_keys)
+	_add_rot_track(a, "LeftToes", lt_keys)
+	_add_rot_track(a, "RightUpperLeg", rul_keys)
+	_add_rot_track(a, "RightLowerLeg", rll_keys)
+	_add_rot_track(a, "RightFoot", rf_keys)
+	_add_rot_track(a, "RightToes", rt_keys)
+	_add_rot_track(a, "LeftUpperArm", lua_keys)
+	_add_rot_track(a, "LeftLowerArm", lla_keys)
+	_add_rot_track(a, "RightUpperArm", rua_keys)
+	_add_rot_track(a, "RightLowerArm", rla_keys)
+	return a
+
+## Lateral strafe gait (dir_sign = -1 left, +1 right).
+func _anim_strafe(dur: float, dir_sign: float, is_run: bool) -> Animation:
+	var a := Animation.new()
+	a.length = dur
+	a.loop_mode = Animation.LOOP_LINEAR
+	var lat := 0.46 if is_run else 0.28
+	var p_keys := []
+	var lul_keys := []
+	var lll_keys := []
+	var rul_keys := []
+	var rll_keys := []
+	var lua_keys := []
+	var lla_keys := []
+	var rua_keys := []
+	var rla_keys := []
+
+	for i in range(5):
+		var u := float(i) / 4.0
+		var t := u * dur
+		var s := sin(u * TAU)
+		p_keys.append([t, Vector3(0.0, (0.89 if is_run else 0.91) + absf(s) * 0.04, 0.0)])
+		# Left abduction is -Z, Right abduction is +Z
+		lul_keys.append([t, Vector3(0.10, 0.0, -0.08 - s * dir_sign * lat)])
+		lll_keys.append([t, Vector3(-0.20 - maxf(0.0, -s * dir_sign) * 0.45, 0.0, 0.0)])
+		rul_keys.append([t, Vector3(0.10, 0.0, 0.08 - s * dir_sign * lat)])
+		rll_keys.append([t, Vector3(-0.20 - maxf(0.0, s * dir_sign) * 0.45, 0.0, 0.0)])
+		lua_keys.append([t, Vector3(0.22 + s * 0.14, 0.0, -0.18)])
+		lla_keys.append([t, Vector3(0.65, 0.0, 0.0)])
+		rua_keys.append([t, Vector3(0.22 - s * 0.14, 0.0, 0.18)])
+		rla_keys.append([t, Vector3(0.65, 0.0, 0.0)])
+
+	_add_pos_track(a, "Hips", p_keys)
+	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.08, 0.0, -dir_sign * 0.06)], [dur, Vector3(-0.08, 0.0, -dir_sign * 0.06)]])
+	_add_rot_track(a, "LeftUpperLeg", lul_keys)
+	_add_rot_track(a, "LeftLowerLeg", lll_keys)
+	_add_rot_track(a, "RightUpperLeg", rul_keys)
+	_add_rot_track(a, "RightLowerLeg", rll_keys)
+	_add_rot_track(a, "LeftUpperArm", lua_keys)
+	_add_rot_track(a, "LeftLowerArm", lla_keys)
+	_add_rot_track(a, "RightUpperArm", rua_keys)
+	_add_rot_track(a, "RightLowerArm", rla_keys)
+	return a
+
+func _anim_crouch(moving: bool) -> Animation:
+	var a := Animation.new()
+	a.length = 0.85 if moving else 1.8
+	a.loop_mode = Animation.LOOP_LINEAR
+	if not moving:
+		_add_pos_track(a, "Hips", [[0.0, Vector3(0.0, 0.65, 0.03)], [0.9, Vector3(0.0, 0.66, 0.03)], [1.8, Vector3(0.0, 0.65, 0.03)]])
+		_add_rot_track(a, "Spine", [[0.0, Vector3(-0.18, 0.06, 0.0)], [1.8, Vector3(-0.18, 0.06, 0.0)]])
+		_add_rot_track(a, "Chest", [[0.0, Vector3(-0.12, 0.08, 0.0)], [1.8, Vector3(-0.12, 0.08, 0.0)]])
+		_add_rot_track(a, "LeftUpperLeg", [[0.0, Vector3(0.84, 0.0, -0.08)], [1.8, Vector3(0.84, 0.0, -0.08)]])
+		_add_rot_track(a, "LeftLowerLeg", [[0.0, Vector3(-1.42, 0.0, 0.0)], [1.8, Vector3(-1.42, 0.0, 0.0)]])
+		_add_rot_track(a, "LeftFoot", [[0.0, Vector3(0.58, 0.0, 0.0)], [1.8, Vector3(0.58, 0.0, 0.0)]])
+		_add_rot_track(a, "RightUpperLeg", [[0.0, Vector3(0.76, 0.0, 0.08)], [1.8, Vector3(0.76, 0.0, 0.08)]])
+		_add_rot_track(a, "RightLowerLeg", [[0.0, Vector3(-1.32, 0.0, 0.0)], [1.8, Vector3(-1.32, 0.0, 0.0)]])
+		_add_rot_track(a, "RightFoot", [[0.0, Vector3(0.56, 0.0, 0.0)], [1.8, Vector3(0.56, 0.0, 0.0)]])
+		_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.32, 0.0, -0.16)], [1.8, Vector3(0.32, 0.0, -0.16)]])
+		_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.75, 0.0, 0.0)], [1.8, Vector3(0.75, 0.0, 0.0)]])
+		_add_rot_track(a, "RightUpperArm", [[0.0, Vector3(0.28, 0.0, 0.16)], [1.8, Vector3(0.28, 0.0, 0.16)]])
+		_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.80, 0.0, 0.0)], [1.8, Vector3(0.80, 0.0, 0.0)]])
+	else:
+		var dur := a.length
+		var p_keys := []
+		var lul := []
+		var lll := []
+		var lf := []
+		var rul := []
+		var rll := []
+		var rf := []
+		for i in range(5):
+			var u := float(i) / 4.0
+			var t := u * dur
+			var s := sin(u * TAU)
+			p_keys.append([t, Vector3(0.0, 0.64 + absf(s) * 0.03, 0.02)])
+			lul.append([t, Vector3(0.82 + s * 0.34, 0.0, -0.06)])
+			lll.append([t, Vector3(-1.38 - maxf(0.0, s) * 0.28, 0.0, 0.0)])
+			lf.append([t, Vector3(0.54 - s * 0.15, 0.0, 0.0)])
+			rul.append([t, Vector3(0.82 - s * 0.34, 0.0, 0.06)])
+			rll.append([t, Vector3(-1.38 - maxf(0.0, -s) * 0.28, 0.0, 0.0)])
+			rf.append([t, Vector3(0.54 + s * 0.15, 0.0, 0.0)])
+		_add_pos_track(a, "Hips", p_keys)
+		_add_rot_track(a, "Spine", [[0.0, Vector3(-0.22, 0.0, 0.0)], [dur, Vector3(-0.22, 0.0, 0.0)]])
+		_add_rot_track(a, "LeftUpperLeg", lul)
+		_add_rot_track(a, "LeftLowerLeg", lll)
+		_add_rot_track(a, "LeftFoot", lf)
+		_add_rot_track(a, "RightUpperLeg", rul)
+		_add_rot_track(a, "RightLowerLeg", rll)
+		_add_rot_track(a, "RightFoot", rf)
+		_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.36, 0.0, -0.15)], [dur * 0.5, Vector3(0.18, 0.0, -0.15)], [dur, Vector3(0.36, 0.0, -0.15)]])
+		_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.82, 0.0, 0.0)], [dur, Vector3(0.82, 0.0, 0.0)]])
+		_add_rot_track(a, "RightUpperArm", [[0.0, Vector3(0.18, 0.0, 0.15)], [dur * 0.5, Vector3(0.36, 0.0, 0.15)], [dur, Vector3(0.18, 0.0, 0.15)]])
+		_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.82, 0.0, 0.0)], [dur, Vector3(0.82, 0.0, 0.0)]])
+	return a
+
+func _anim_jump_rise() -> Animation:
+	var a := Animation.new()
+	a.length = 0.45
+	_add_pos_track(a, "Hips", [[0.0, Vector3(0.0, 0.90, 0.0)], [0.45, Vector3(0.0, 0.96, 0.0)]], false)
+	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.10, 0.0, 0.0)], [0.45, Vector3(-0.04, 0.0, 0.0)]], false)
+	_add_rot_track(a, "LeftUpperLeg", [[0.0, Vector3(0.15, 0.0, -0.06)], [0.45, Vector3(0.55, 0.0, -0.08)]], false)
+	_add_rot_track(a, "LeftLowerLeg", [[0.0, Vector3(-0.35, 0.0, 0.0)], [0.45, Vector3(-0.95, 0.0, 0.0)]], false)
+	_add_rot_track(a, "RightUpperLeg", [[0.0, Vector3(-0.12, 0.0, 0.06)], [0.45, Vector3(-0.05, 0.0, 0.06)]], false)
+	_add_rot_track(a, "RightLowerLeg", [[0.0, Vector3(-0.28, 0.0, 0.0)], [0.45, Vector3(-0.48, 0.0, 0.0)]], false)
+	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.45, 0.0, -0.35)], [0.45, Vector3(0.65, 0.0, -0.45)]], false)
+	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.60, 0.0, 0.0)], [0.45, Vector3(0.75, 0.0, 0.0)]], false)
+	_add_rot_track(a, "RightUpperArm", [[0.0, Vector3(0.35, 0.0, 0.35)], [0.45, Vector3(0.55, 0.0, 0.45)]], false)
+	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.60, 0.0, 0.0)], [0.45, Vector3(0.75, 0.0, 0.0)]], false)
+	return a
+
+func _anim_fall_loop() -> Animation:
+	var a := Animation.new()
+	a.length = 0.8
+	a.loop_mode = Animation.LOOP_LINEAR
+	_add_pos_track(a, "Hips", [[0.0, Vector3(0.0, 0.94, 0.0)], [0.8, Vector3(0.0, 0.94, 0.0)]])
+	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.08, 0.0, 0.0)], [0.8, Vector3(-0.08, 0.0, 0.0)]])
+	_add_rot_track(a, "LeftUpperLeg", [[0.0, Vector3(0.44, 0.0, -0.10)], [0.4, Vector3(0.48, 0.0, -0.11)], [0.8, Vector3(0.44, 0.0, -0.10)]])
+	_add_rot_track(a, "LeftLowerLeg", [[0.0, Vector3(-0.78, 0.0, 0.0)], [0.8, Vector3(-0.78, 0.0, 0.0)]])
+	_add_rot_track(a, "RightUpperLeg", [[0.0, Vector3(0.18, 0.0, 0.10)], [0.4, Vector3(0.22, 0.0, 0.11)], [0.8, Vector3(0.18, 0.0, 0.10)]])
+	_add_rot_track(a, "RightLowerLeg", [[0.0, Vector3(-0.48, 0.0, 0.0)], [0.8, Vector3(-0.48, 0.0, 0.0)]])
+	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.32, 0.0, -0.58)], [0.4, Vector3(0.40, 0.0, -0.66)], [0.8, Vector3(0.32, 0.0, -0.58)]])
+	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.68, 0.0, 0.0)], [0.8, Vector3(0.68, 0.0, 0.0)]])
+	_add_rot_track(a, "RightUpperArm", [[0.0, Vector3(0.32, 0.0, 0.58)], [0.4, Vector3(0.40, 0.0, 0.66)], [0.8, Vector3(0.32, 0.0, 0.58)]])
+	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.68, 0.0, 0.0)], [0.8, Vector3(0.68, 0.0, 0.0)]])
+	return a
+
+func _anim_land_recover() -> Animation:
+	var a := Animation.new()
+	a.length = 0.28
+	_add_pos_track(a, "Hips", [[0.0, Vector3(0.0, 0.72, 0.0)], [0.28, Vector3(0.0, 0.94, 0.0)]], false)
+	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.24, 0.0, 0.0)], [0.28, Vector3(0.0, 0.0, 0.0)]], false)
+	_add_rot_track(a, "LeftUpperLeg", [[0.0, Vector3(0.62, 0.0, -0.06)], [0.28, Vector3(0.04, 0.0, -0.04)]], false)
+	_add_rot_track(a, "LeftLowerLeg", [[0.0, Vector3(-1.12, 0.0, 0.0)], [0.28, Vector3(-0.08, 0.0, 0.0)]], false)
+	_add_rot_track(a, "RightUpperLeg", [[0.0, Vector3(0.58, 0.0, 0.06)], [0.28, Vector3(-0.04, 0.0, 0.04)]], false)
+	_add_rot_track(a, "RightLowerLeg", [[0.0, Vector3(-1.06, 0.0, 0.0)], [0.28, Vector3(-0.08, 0.0, 0.0)]], false)
+	return a
+
+func _anim_dodge_roll() -> Animation:
+	var a := Animation.new()
+	a.length = 0.36
+	_add_pos_track(a, "Hips", [[0.0, Vector3(0.0, 0.88, 0.0)], [0.16, Vector3(0.0, 0.56, 0.0)], [0.36, Vector3(0.0, 0.92, 0.0)]], false)
+	_add_rot_track(a, "Hips", [[0.0, Vector3(-0.25, 0.0, 0.0)], [0.18, Vector3(-0.82, 0.25, 0.0)], [0.36, Vector3(0.0, 0.0, 0.0)]], false)
+	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.20, 0.0, 0.0)], [0.18, Vector3(-0.55, 0.0, 0.0)], [0.36, Vector3(0.0, 0.0, 0.0)]], false)
+	_add_rot_track(a, "LeftUpperLeg", [[0.0, Vector3(0.45, 0.0, 0.0)], [0.18, Vector3(1.15, 0.0, -0.08)], [0.36, Vector3(0.05, 0.0, -0.05)]], false)
+	_add_rot_track(a, "LeftLowerLeg", [[0.0, Vector3(-0.85, 0.0, 0.0)], [0.18, Vector3(-1.85, 0.0, 0.0)], [0.36, Vector3(-0.10, 0.0, 0.0)]], false)
+	_add_rot_track(a, "RightUpperLeg", [[0.0, Vector3(0.40, 0.0, 0.0)], [0.18, Vector3(1.05, 0.0, 0.08)], [0.36, Vector3(-0.04, 0.0, 0.05)]], false)
+	_add_rot_track(a, "RightLowerLeg", [[0.0, Vector3(-0.75, 0.0, 0.0)], [0.18, Vector3(-1.75, 0.0, 0.0)], [0.36, Vector3(-0.08, 0.0, 0.0)]], false)
+	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.55, 0.0, 0.15)], [0.18, Vector3(1.10, 0.0, 0.35)], [0.36, Vector3(0.06, 0.0, -0.11)]], false)
+	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.95, 0.0, 0.0)], [0.18, Vector3(1.55, 0.0, 0.0)], [0.36, Vector3(0.32, 0.0, 0.0)]], false)
+	_add_rot_track(a, "RightUpperArm", [[0.0, Vector3(0.55, 0.0, -0.15)], [0.18, Vector3(1.05, 0.0, -0.35)], [0.36, Vector3(0.04, 0.0, 0.11)]], false)
+	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.95, 0.0, 0.0)], [0.18, Vector3(1.55, 0.0, 0.0)], [0.36, Vector3(0.36, 0.0, 0.0)]], false)
+	return a
+
+## Forehand horizontal slash across -Z (Right -> Left). RightHand peaks cleanly in -Z!
+func _anim_combo_1() -> Animation:
+	var a := Animation.new()
+	a.length = 0.36
+	_add_rot_track(a, "Spine", [[0.0, Vector3.ZERO], [0.07, Vector3(0.04, -0.24, 0.0)], [0.17, Vector3(-0.14, 0.28, 0.0)], [0.36, Vector3.ZERO]], false)
+	_add_rot_track(a, "Chest", [[0.0, Vector3.ZERO], [0.07, Vector3(0.05, -0.30, 0.0)], [0.17, Vector3(-0.12, 0.36, 0.0)], [0.36, Vector3.ZERO]], false)
+	_add_rot_track(a, "RightShoulder", [[0.0, Vector3.ZERO], [0.07, Vector3(0.0, -0.16, 0.0)], [0.17, Vector3(0.0, 0.24, 0.0)], [0.36, Vector3.ZERO]], false)
+	_add_rot_track(a, "RightUpperArm", [
+		[0.0, Vector3(0.25, 0.0, 0.15)],
+		[0.07, Vector3(0.95, 0.15, 0.85)],
+		[0.17, Vector3(1.52, -0.10, -0.45)],
+		[0.36, Vector3(0.04, 0.0, 0.11)]
+	], false)
+	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.45, 0.0, 0.0)], [0.07, Vector3(0.95, 0.0, 0.0)], [0.17, Vector3(0.34, 0.0, 0.0)], [0.36, Vector3(0.36, 0.0, 0.0)]], false)
+	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.10, 0.0, -0.14)], [0.07, Vector3(0.42, 0.0, -0.25)], [0.17, Vector3(-0.22, 0.0, -0.36)], [0.36, Vector3(0.06, 0.0, -0.11)]], false)
+	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.40, 0.0, 0.0)], [0.17, Vector3(0.85, 0.0, 0.0)], [0.36, Vector3(0.32, 0.0, 0.0)]], false)
+	return a
+
+## Reverse backhand cleave across -Z (Left -> Right). RightHand peaks cleanly in -Z!
+func _anim_combo_2() -> Animation:
+	var a := Animation.new()
+	a.length = 0.36
+	_add_rot_track(a, "Spine", [[0.0, Vector3.ZERO], [0.07, Vector3(0.04, 0.24, 0.0)], [0.17, Vector3(-0.18, -0.16, 0.0)], [0.36, Vector3.ZERO]], false)
+	_add_rot_track(a, "Chest", [[0.0, Vector3.ZERO], [0.07, Vector3(0.04, 0.30, 0.0)], [0.17, Vector3(-0.16, -0.20, 0.0)], [0.36, Vector3.ZERO]], false)
+	_add_rot_track(a, "RightShoulder", [[0.0, Vector3.ZERO], [0.07, Vector3(0.0, 0.18, 0.0)], [0.17, Vector3(0.0, -0.08, 0.0)], [0.36, Vector3.ZERO]], false)
+	_add_rot_track(a, "RightUpperArm", [
+		[0.0, Vector3(0.90, 0.0, -0.30)],
+		[0.07, Vector3(1.28, -0.15, -0.68)],
+		[0.17, Vector3(1.56, 0.08, 0.34)],
+		[0.36, Vector3(0.04, 0.0, 0.11)]
+	], false)
+	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.55, 0.0, 0.0)], [0.07, Vector3(0.92, 0.0, 0.0)], [0.17, Vector3(0.24, 0.0, 0.0)], [0.36, Vector3(0.36, 0.0, 0.0)]], false)
+	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.10, 0.0, -0.15)], [0.07, Vector3(-0.18, 0.0, -0.32)], [0.17, Vector3(0.45, 0.0, -0.24)], [0.36, Vector3(0.06, 0.0, -0.11)]], false)
+	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.45, 0.0, 0.0)], [0.17, Vector3(0.75, 0.0, 0.0)], [0.36, Vector3(0.32, 0.0, 0.0)]], false)
+	return a
+
+## Heavy overhead downward finisher into -Z.
+func _anim_combo_3() -> Animation:
+	var a := Animation.new()
+	a.length = 0.45
+	_add_rot_track(a, "Spine", [[0.0, Vector3.ZERO], [0.11, Vector3(0.14, -0.06, 0.0)], [0.22, Vector3(-0.26, 0.10, 0.0)], [0.45, Vector3.ZERO]], false)
+	_add_rot_track(a, "Chest", [[0.0, Vector3.ZERO], [0.11, Vector3(0.18, -0.08, 0.0)], [0.22, Vector3(-0.24, 0.14, 0.0)], [0.45, Vector3.ZERO]], false)
+	_add_rot_track(a, "RightUpperArm", [
+		[0.0, Vector3(0.85, 0.0, 0.15)],
+		[0.11, Vector3(2.72, 0.0, 0.14)],
+		[0.22, Vector3(0.98, 0.0, -0.18)],
+		[0.45, Vector3(0.04, 0.0, 0.11)]
+	], false)
+	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.50, 0.0, 0.0)], [0.11, Vector3(0.48, 0.0, 0.0)], [0.22, Vector3(0.24, 0.0, 0.0)], [0.45, Vector3(0.36, 0.0, 0.0)]], false)
+	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.25, 0.0, -0.18)], [0.11, Vector3(1.55, 0.0, -0.25)], [0.22, Vector3(-0.25, 0.0, -0.32)], [0.45, Vector3(0.06, 0.0, -0.11)]], false)
+	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.45, 0.0, 0.0)], [0.11, Vector3(0.70, 0.0, 0.0)], [0.45, Vector3(0.32, 0.0, 0.0)]], false)
+	return a
+
+func _anim_parry_guard() -> Animation:
+	var a := Animation.new()
+	a.length = 0.36
+	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.08, 0.22, 0.0)], [0.18, Vector3(-0.08, 0.22, 0.0)], [0.36, Vector3.ZERO]], false)
+	_add_rot_track(a, "Chest", [[0.0, Vector3(-0.06, 0.24, 0.0)], [0.18, Vector3(-0.06, 0.24, 0.0)], [0.36, Vector3.ZERO]], false)
+	_add_rot_track(a, "RightUpperArm", [[0.0, Vector3(0.45, 0.0, 0.15)], [0.09, Vector3(1.25, 0.0, -0.32)], [0.24, Vector3(1.25, 0.0, -0.32)], [0.36, Vector3(0.04, 0.0, 0.11)]], false)
+	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.55, 0.0, 0.0)], [0.09, Vector3(1.22, 0.0, 0.0)], [0.24, Vector3(1.22, 0.0, 0.0)], [0.36, Vector3(0.36, 0.0, 0.0)]], false)
+	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.45, 0.0, -0.15)], [0.09, Vector3(1.05, 0.0, 0.22)], [0.24, Vector3(1.05, 0.0, 0.22)], [0.36, Vector3(0.06, 0.0, -0.11)]], false)
+	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.55, 0.0, 0.0)], [0.09, Vector3(1.10, 0.0, 0.0)], [0.24, Vector3(1.10, 0.0, 0.0)], [0.36, Vector3(0.32, 0.0, 0.0)]], false)
+	return a
+
+func _anim_aim_stance() -> Animation:
+	var a := Animation.new()
+	a.length = 0.8
+	a.loop_mode = Animation.LOOP_LINEAR
+	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.05, 0.12, 0.0)], [0.8, Vector3(-0.05, 0.12, 0.0)]])
+	_add_rot_track(a, "Chest", [[0.0, Vector3(-0.04, 0.16, 0.0)], [0.8, Vector3(-0.04, 0.16, 0.0)]])
+	_add_rot_track(a, "RightUpperArm", [[0.0, Vector3(1.48, 0.0, -0.06)], [0.4, Vector3(1.50, 0.0, -0.06)], [0.8, Vector3(1.48, 0.0, -0.06)]])
+	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.24, 0.0, 0.0)], [0.8, Vector3(0.24, 0.0, 0.0)]])
+	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.85, 0.0, 0.16)], [0.8, Vector3(0.85, 0.0, 0.16)]])
+	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.92, 0.0, 0.0)], [0.8, Vector3(0.92, 0.0, 0.0)]])
+	return a
+
+func _anim_seated() -> Animation:
+	var a := Animation.new()
+	a.length = 1.0
+	a.loop_mode = Animation.LOOP_LINEAR
+	_add_pos_track(a, "Hips", [[0.0, Vector3(0.0, 0.72, 0.0)], [1.0, Vector3(0.0, 0.72, 0.0)]])
+	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.05, 0.0, 0.0)], [1.0, Vector3(-0.05, 0.0, 0.0)]])
+	_add_rot_track(a, "LeftUpperLeg", [[0.0, Vector3(1.38, 0.0, -0.08)], [1.0, Vector3(1.38, 0.0, -0.08)]])
+	_add_rot_track(a, "LeftLowerLeg", [[0.0, Vector3(-1.42, 0.0, 0.0)], [1.0, Vector3(-1.42, 0.0, 0.0)]])
+	_add_rot_track(a, "LeftFoot", [[0.0, Vector3(0.06, 0.0, 0.0)], [1.0, Vector3(0.06, 0.0, 0.0)]])
+	_add_rot_track(a, "RightUpperLeg", [[0.0, Vector3(1.38, 0.0, 0.08)], [1.0, Vector3(1.38, 0.0, 0.08)]])
+	_add_rot_track(a, "RightLowerLeg", [[0.0, Vector3(-1.42, 0.0, 0.0)], [1.0, Vector3(-1.42, 0.0, 0.0)]])
+	_add_rot_track(a, "RightFoot", [[0.0, Vector3(0.06, 0.0, 0.0)], [1.0, Vector3(0.06, 0.0, 0.0)]])
+	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.76, 0.0, 0.08)], [1.0, Vector3(0.76, 0.0, 0.08)]])
+	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.82, 0.0, 0.0)], [1.0, Vector3(0.82, 0.0, 0.0)]])
+	_add_rot_track(a, "RightUpperArm", [[0.0, Vector3(0.76, 0.0, -0.08)], [1.0, Vector3(0.76, 0.0, -0.08)]])
+	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.82, 0.0, 0.0)], [1.0, Vector3(0.82, 0.0, 0.0)]])
+	return a

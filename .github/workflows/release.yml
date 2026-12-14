@@ -121,55 +121,134 @@ jobs:
           path: |
             dist/${{ env.APP }}-Windows-x64.exe
             dist/${{ env.APP }}-Windows-x64.zip
-            dist/${{ env.APP }}-macOS-Universal.zip
             dist/${{ env.APP }}-macOS-Universal.tar
             dist/${{ env.APP }}-Linux-x86_64.tar.gz
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-manifest-partial
+          path: dist/release-manifest.json
+          if-no-files-found: error
 
-  macos-dmg:
-    name: Wrap macOS app in compressed UDZO .dmg (libdmg-hfsplus)
+  macos-sign-and-dmg:
+    name: Code-sign macOS .app, Zip (ditto) & UDZO .dmg (native macOS)
     needs: export
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: actions/download-artifact@v4
         with:
           name: desktop-builds
           path: dist
-      - uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v4
         with:
-          node-version: '22'
-      - name: Build drag-to-Applications .dmg
+          name: release-manifest-partial
+          path: dist
+      - name: Sign .app (entitlements + strict verify) and package .zip & .dmg
         env:
-          DMG_TOOL: /tmp/libdmg/build/dmg/dmg
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends genisoimage cmake gcc libc6-dev zlib1g-dev
-          git clone --depth 1 https://github.com/fanquake/libdmg-hfsplus.git /tmp/libdmg
-          cmake -S /tmp/libdmg -B /tmp/libdmg/build
-          make -C /tmp/libdmg/build/dmg -j"$(nproc)"
-          npm run package:release -- --dmg-only --app-tar "dist/${APP}-macOS-Universal.tar" --dist-dir dist
-          test -s "dist/${APP}-macOS-Universal.dmg"
-          ls -lh "dist/${APP}-macOS-Universal.dmg"
+          rm -rf /tmp/mac-sign /tmp/dmg-stage
+          mkdir -p /tmp/mac-sign /tmp/dmg-stage
+          tar -xf "dist/${APP}-macOS-Universal.tar" -C /tmp/mac-sign
+          APP_PATH="/tmp/mac-sign/Legends of the Taros.app"
+          test -d "$APP_PATH/Contents/MacOS"
+          xattr -cr "$APP_PATH"
+          chmod +x "$APP_PATH/Contents/MacOS/"*
+
+          cat > /tmp/entitlements.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>com.apple.security.cs.allow-jit</key>
+            <true/>
+            <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+            <true/>
+            <key>com.apple.security.cs.disable-library-validation</key>
+            <true/>
+            <key>com.apple.security.cs.disable-executable-page-protection</key>
+            <true/>
+          </dict>
+          </plist>
+          PLIST
+
+          if [[ -n "${MACOS_SIGNING_IDENTITY:-}" ]]; then
+            codesign --force --deep --options runtime --timestamp --entitlements /tmp/entitlements.plist --sign "$MACOS_SIGNING_IDENTITY" "$APP_PATH"
+          else
+            codesign --force --deep --entitlements /tmp/entitlements.plist --sign - "$APP_PATH"
+          fi
+
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign -dv --verbose=4 "$APP_PATH"
+
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist/${APP}-macOS-Universal.zip"
+          cp -R "$APP_PATH" /tmp/dmg-stage/
+          ln -s /Applications /tmp/dmg-stage/Applications
+          hdiutil create -volname "Legends of the Taros" -srcfolder /tmp/dmg-stage -ov -format UDZO "dist/${APP}-macOS-Universal.dmg"
+
+          if [[ -n "${MACOS_SIGNING_IDENTITY:-}" && -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ]]; then
+            xcrun notarytool submit "dist/${APP}-macOS-Universal.dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
+            xcrun stapler staple "dist/${APP}-macOS-Universal.dmg"
+          fi
+
+          node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            const path = require("node:path");
+            const manifestPath = "dist/release-manifest.json";
+            const app = process.env.APP;
+            const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+            const zipFile = `${app}-macOS-Universal.zip`;
+            const dmgFile = `${app}-macOS-Universal.dmg`;
+            const makeEntry = (file, format) => {
+              const full = path.join("dist", file);
+              return {
+                file,
+                platform: "macos",
+                architecture: "arm64+x86_64",
+                format,
+                bytes: fs.statSync(full).size,
+                sha256: crypto.createHash("sha256").update(fs.readFileSync(full)).digest("hex"),
+              };
+            };
+            manifest.generatedAt = new Date().toISOString();
+            manifest.artifacts = manifest.artifacts.filter((e) => e.file !== zipFile && e.file !== dmgFile);
+            manifest.artifacts.push(makeEntry(zipFile, "zip"), makeEntry(dmgFile, "dmg"));
+            fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+          '
+          ls -lh dist
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-dmg
+          name: macos-signed
           path: |
+            dist/${{ env.APP }}-macOS-Universal.zip
             dist/${{ env.APP }}-macOS-Universal.dmg
             dist/release-manifest.json
           if-no-files-found: error
 
   publish:
     name: Publish GitHub Release
-    needs: [export, macos-dmg]
+    needs: [export, macos-sign-and-dmg]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
+          name: desktop-builds
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-signed
+          path: dist
       - name: Create / refresh release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -185,7 +264,7 @@ jobs:
           | Platform | File | How to run |
           | --- | --- | --- |
           | Windows 10/11 (x64) | `LegendsOfTheTaros-Windows-x64.exe` (or `.zip`) | Double-click. SmartScreen: **More info → Run anyway** (unsigned indie build). |
-          | macOS 10.13+ (Apple Silicon + Intel) | `LegendsOfTheTaros-macOS-Universal.zip` (recommended) or `.dmg` | Unzip, move the app to Applications, then run `xattr -cr "/Applications/Legends of the Taros.app"` and **right-click → Open** the first time (ad-hoc signed, not notarized). |
+          | macOS 10.13+ (Apple Silicon + Intel) | `LegendsOfTheTaros-macOS-Universal.zip` (recommended) or `.dmg` | Unzip or mount `.dmg`, drag **Legends of the Taros.app** to **Applications**, then run `xattr -cr "/Applications/Legends of the Taros.app"` and **right-click → Open** on first launch (Apple-signed on native macOS CI; not paid-notarized unless signing secrets are set). |
           | Linux x86_64 (SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS, Mint, Arch, Manjaro, openSUSE) | `LegendsOfTheTaros-Linux-x86_64.tar.gz` | `tar -xzf` then `./LegendsOfTheTaros.x86_64` |
 
           See HOW_TO_INSTALL.md and HOW_TO_PLAY.md in the repository for the full guides.
