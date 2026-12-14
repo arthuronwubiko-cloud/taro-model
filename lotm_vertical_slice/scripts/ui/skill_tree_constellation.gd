@@ -716,6 +716,10 @@ func _apply_theme_tokens() -> void:
 	UITheme.style_button(_close_btn, "danger", hc, 108.0)
 	UITheme.style_button(_clear_filter_btn, "ghost", hc, 68.0)
 	UITheme.style_button(_summary_toggle_btn, "arcane", hc)
+	if _sp_badge_panel != null:
+		UITheme.style_pill(_sp_badge_panel, UITheme.COLOR_BRASS_BRIGHT, UITheme.COLOR_ELEVATED, hc, true, 14)
+	if _seq_badge_panel != null:
+		UITheme.style_pill(_seq_badge_panel, UITheme.COLOR_VIOLET, UITheme.COLOR_SLATE, hc, false, 14)
 	if _canvas != null:
 		_canvas.reduced_motion = _is_reduced_motion()
 		_canvas.high_contrast = hc
@@ -1141,7 +1145,7 @@ class _ConstellationCanvas extends Control:
 	func _init() -> void:
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		size_flags_vertical = Control.SIZE_EXPAND_FILL
-		custom_minimum_size = Vector2(520.0, 420.0)
+		custom_minimum_size = Vector2(520.0, 280.0)
 		focus_mode = Control.FOCUS_ALL
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		clip_contents = true

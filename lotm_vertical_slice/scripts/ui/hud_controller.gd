@@ -127,6 +127,7 @@ var _return_title_btn: Button
 var _quit_game_btn: Button
 var _resume_menu_btn: Button
 var _save_world_btn: Button
+var _settings_close_x_btn: Button
 # Controller tab state (press-to-bind remapping)
 var _pad_rebind_action: String = ""
 var _pad_rebind_buttons: Dictionary = {}
@@ -177,6 +178,7 @@ var _mp_join_btn: Button
 var _mp_disconnect_btn: Button
 var _mp_enter_world_btn: Button
 var _mp_back_btn: Button
+var _mp_unimplemented_cards: Array[PanelContainer] = []
 var _mp_unimplemented_badges: Array[Label] = []
 
 # Start menu controls (3-tab live 3D Male/Female Creator + dynamic equipment)
@@ -367,6 +369,13 @@ func attach_core_loop(core_loop_arg: CoreLoopSystem) -> void:
 	loop_hud.offset_right = 412.0
 	loop_hud.offset_bottom = 486.0
 	add_child(loop_hud)
+	# Keep CoreLoopHUD strictly behind start_panel, esc_menu_backdrop, and all modal panels
+	move_child(loop_hud, 0)
+	if core_loop != null:
+		core_loop.state_changed.connect(func(_s: int, _t: String, _o: String, _h: String, _p: float, _tgt: String):
+			_update_core_loop_visibility()
+		)
+	_update_core_loop_visibility()
 
 func _create_asset_card(parent: Control, asset_id: String, size: Vector2 = Vector2(192.0, 192.0)) -> Item3DViewportCard:
 	var card := Item3DViewportCardScript.new()
@@ -380,8 +389,11 @@ func _create_asset_card(parent: Control, asset_id: String, size: Vector2 = Vecto
 
 func _on_controller_menu(menu_name: String) -> void:
 	if not game_started:
-		if menu_name == "close" and settings_panel and settings_panel.visible:
-			_close_all_panels()
+		if menu_name == "close":
+			if settings_panel and settings_panel.visible:
+				_close_all_panels()
+			elif _start_active_view != "title":
+				_show_start_view("title")
 		return
 	match menu_name:
 		"stats":
@@ -498,6 +510,7 @@ func _toggle_panel(target: PanelContainer) -> void:
 	var opening := not target.visible
 	_close_all_panels()
 	target.visible = opening
+	_update_core_loop_visibility()
 	if player:
 		player.set_ui_blocking(opening)
 	if opening:
@@ -520,6 +533,7 @@ func open_settings_page(tab_id: String = "general") -> void:
 		esc_menu_backdrop.visible = true
 	if settings_panel:
 		settings_panel.visible = true
+	_update_core_loop_visibility()
 	_reset_footer_confirms()
 	select_settings_tab(tab_id)
 	if _sync_settings_ui.is_valid():
@@ -595,6 +609,7 @@ func _close_all_panels() -> void:
 			player.set_ui_blocking(true)
 	elif player and game_started:
 		player.set_ui_blocking(false)
+	_update_core_loop_visibility()
 
 func _process(delta: float) -> void:
 	if player == null or progression == null or combat == null:
@@ -821,6 +836,24 @@ func _sync_weather_pill(delta: float, hc: bool) -> void:
 		weather_title_label.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT)
 		weather_detail_label.text = "Calm Atmosphere"
 
+func _has_open_modal_panel() -> bool:
+	if not game_started:
+		return true
+	if start_panel != null and start_panel.visible:
+		return true
+	for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel]:
+		if p != null and p.visible:
+			return true
+	return false
+
+func _update_core_loop_visibility() -> void:
+	if loop_hud == null:
+		return
+	if core_loop == null or not core_loop.active or core_loop.completed or _has_open_modal_panel():
+		loop_hud.visible = false
+	else:
+		loop_hud.visible = true
+
 func _sync_gameplay_hud_visibility() -> void:
 	var show_hud: bool = game_started
 	var show_mm: bool = show_hud and (settings_system == null or settings_system.show_minimap)
@@ -857,8 +890,7 @@ func _sync_gameplay_hud_visibility() -> void:
 			interact_prompt_panel.visible = false
 		if subtitle_panel != null:
 			subtitle_panel.visible = false
-		if loop_hud != null:
-			loop_hud.visible = false
+	_update_core_loop_visibility()
 
 func _build_hud() -> void:
 	# === TOP-LEFT CLUSTER: Vitals, Sequence Rank Crest, Aura & Live Weather/Crisis Pill + [Esc] & Perf ===
@@ -1261,11 +1293,39 @@ func _apply_high_contrast_theme() -> void:
 		UITheme.style_button(_return_title_btn, "secondary", hc)
 	if _quit_game_btn != null:
 		UITheme.style_button(_quit_game_btn, "danger", hc)
+	if _settings_close_x_btn != null:
+		UITheme.style_button(_settings_close_x_btn, "danger", hc, 44.0)
+
+	if not _settings_tab_buttons.is_empty():
+		var tab_titles := {
+			"general": "General",
+			"video": "Video",
+			"audio": "Audio",
+			"controller": "Controller",
+			"session": "Session & Safety",
+			"controls": "Controls"
+		}
+		for k in _settings_tab_buttons.keys():
+			var s_btn := _settings_tab_buttons[k] as Button
+			if s_btn != null:
+				var is_sel: bool = (String(k) == _active_settings_tab)
+				var base: String = String(tab_titles.get(k, String(k).capitalize()))
+				s_btn.text = ("● " + base) if is_sel else base
+				UITheme.style_pill(s_btn, UITheme.COLOR_BRASS, UITheme.COLOR_SLATE, hc, is_sel, 6)
+
+	for row_card: PanelContainer in _mp_unimplemented_cards:
+		if row_card != null:
+			UITheme.style_panel(row_card, false, UITheme.COLOR_TEXT_DISABLED, hc, 8, 6)
+	for badge_lbl: Label in _mp_unimplemented_badges:
+		if badge_lbl != null:
+			badge_lbl.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT if hc else UITheme.COLOR_TEXT_DISABLED)
 
 	if _male_toggle_btn != null and _female_toggle_btn != null:
 		_sync_body_type_pills()
 	if not _creator_tab_buttons.is_empty():
 		_sync_creator_tab_pills()
+	_rebuild_waygate_buttons()
+	_rebuild_session_roster_ui()
 
 	# Force hotbar/skillbar pill restyle on next update
 	_last_active_hotbar_slot = -1
@@ -1806,10 +1866,12 @@ func _build_starter_menu() -> void:
 	unimpl_hdr.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
 	mp_v.add_child(unimpl_hdr)
 
+	_mp_unimplemented_cards.clear()
 	_mp_unimplemented_badges.clear()
 	for mode_title: String in ["Public Matchmaking", "Cloud Realms", "Dedicated Server Browser"]:
 		var row_card := PanelContainer.new()
 		UITheme.style_panel(row_card, false, UITheme.COLOR_TEXT_DISABLED, false, 8, 6)
+		_mp_unimplemented_cards.append(row_card)
 		var r_box := HBoxContainer.new()
 		r_box.add_theme_constant_override("separation", 8)
 
@@ -2624,6 +2686,7 @@ func _build_journal_panel() -> void:
 func _rebuild_waygate_buttons() -> void:
 	if waygate_list_vbox == null or teleport_system == null:
 		return
+	var hc: bool = settings_system != null and settings_system.high_contrast_hud
 	for c in waygate_list_vbox.get_children():
 		c.queue_free()
 	for g in teleport_system.waygates:
@@ -2631,6 +2694,7 @@ func _rebuild_waygate_buttons() -> void:
 		var unlocked := bool(g["unlocked"])
 		btn.text = ("Warp -> %s" % g["name"]) if unlocked else ("[Undiscovered] %s" % g["name"])
 		btn.disabled = not unlocked
+		UITheme.style_button(btn, "secondary" if unlocked else "ghost", hc)
 		var gid := String(g["id"])
 		btn.pressed.connect(func():
 			var res := teleport_system.fast_travel_to_waygate(gid, player, world)
@@ -2643,6 +2707,7 @@ func _rebuild_waygate_buttons() -> void:
 		var a: Dictionary = teleport_system.personal_anchors[i]
 		var abtn := Button.new()
 		abtn.text = "Warp -> %s (Personal Anchor)" % a["name"]
+		UITheme.style_button(abtn, "arcane", hc)
 		var idx := i
 		abtn.pressed.connect(func():
 			var res := teleport_system.fast_travel_to_personal_anchor(idx, player, world)
@@ -2651,6 +2716,7 @@ func _rebuild_waygate_buttons() -> void:
 				_close_all_panels()
 		)
 		waygate_list_vbox.add_child(abtn)
+	_enforce_min_hit_targets(waygate_list_vbox)
 
 func _plot_map_marker(img: Image, px: int, py: int, sz: int, col: Color) -> void:
 	var w := img.get_width()
@@ -2813,12 +2879,12 @@ func _build_settings_panel() -> void:
 	_settings_session_badge.text = "SOLO"
 	hdr.add_child(_settings_session_badge)
 
-	var close_x := Button.new()
-	close_x.text = "✕"
-	close_x.custom_minimum_size = Vector2(44, 44)
-	UITheme.style_button(close_x, "danger", false, 44.0)
-	close_x.pressed.connect(_close_all_panels)
-	hdr.add_child(close_x)
+	_settings_close_x_btn = Button.new()
+	_settings_close_x_btn.text = "✕"
+	_settings_close_x_btn.custom_minimum_size = Vector2(44, 44)
+	UITheme.style_button(_settings_close_x_btn, "danger", settings_system != null and settings_system.high_contrast_hud, 44.0)
+	_settings_close_x_btn.pressed.connect(_close_all_panels)
+	hdr.add_child(_settings_close_x_btn)
 	root_v.add_child(hdr)
 
 	# 6 Navigation Tabs
@@ -3340,6 +3406,7 @@ func _rebuild_session_roster_ui() -> void:
 		_session_roster_vbox.add_child(empty_lbl)
 		return
 
+	var hc: bool = settings_system != null and settings_system.high_contrast_hud
 	var is_host := crossplay.network_mode == "ONLINE_HOST"
 	for pid_raw in crossplay.connected_peers.keys():
 		var pid := int(pid_raw)
@@ -3357,6 +3424,7 @@ func _rebuild_session_roster_ui() -> void:
 
 		var mute_btn := Button.new()
 		mute_btn.text = "Unmute" if crossplay.is_peer_muted(pid) else "Mute"
+		UITheme.style_button(mute_btn, "secondary", hc, 88.0)
 		var cap_pid := pid
 		mute_btn.pressed.connect(func():
 			crossplay.toggle_mute_peer(cap_pid)
@@ -3365,6 +3433,7 @@ func _rebuild_session_roster_ui() -> void:
 
 		var block_btn := Button.new()
 		block_btn.text = "Unblock" if crossplay.is_peer_blocked(pid) else "Block"
+		UITheme.style_button(block_btn, "secondary", hc, 88.0)
 		block_btn.pressed.connect(func():
 			crossplay.toggle_block_peer(cap_pid)
 		)
@@ -3373,12 +3442,14 @@ func _rebuild_session_roster_ui() -> void:
 		if is_host:
 			var kick_btn := Button.new()
 			kick_btn.text = "Kick"
+			UITheme.style_button(kick_btn, "danger", hc, 76.0)
 			kick_btn.pressed.connect(func():
 				if crossplay.kick_peer(cap_pid):
 					push_log("Kicked %s from session." % pname)
 			)
 			row.add_child(kick_btn)
 		_session_roster_vbox.add_child(row)
+	_enforce_min_hit_targets(_session_roster_vbox)
 
 func _apply_settings_now() -> void:
 	if settings_system:

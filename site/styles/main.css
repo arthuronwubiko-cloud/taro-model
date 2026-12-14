@@ -260,8 +260,8 @@ kbd {
 }
 
 .btn-sm {
-  min-height: 38px;
-  padding: 0.35rem 0.8rem;
+  min-height: 44px;
+  padding: 0.45rem 0.85rem;
   font-size: var(--text-xs);
 }
 
@@ -679,10 +679,11 @@ kbd {
 
 .copy-btn {
   position: absolute;
-  top: 0.55rem;
-  right: 0.55rem;
-  min-height: 36px;
-  padding: 0.25rem 0.65rem;
+  top: 0.5rem;
+  right: 0.5rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.35rem 0.75rem;
   background-color: var(--surface-elevated);
   color: var(--accent-gold);
   border: 1px solid var(--border-strong);
@@ -756,7 +757,7 @@ summary {
   font-weight: 700;
   color: var(--ink);
   cursor: pointer;
-  min-height: 32px;
+  min-height: 44px;
   display: flex;
   align-items: center;
 }
@@ -824,7 +825,7 @@ details p {
 .slider-row input[type="range"] {
   width: 100%;
   accent-color: var(--accent-gold);
-  min-height: 32px;
+  min-height: 44px;
 }
 
 .forge-readout {
@@ -1172,7 +1173,16 @@ details p {
 }
 
 .skill-node-card.is-dimmed {
-  opacity: 0.42;
+  opacity: 0.72;
+  background-color: var(--surface-inset);
+  border-color: var(--border-subtle);
+}
+
+.skill-node-card.is-dimmed .node-desc,
+.skill-node-card.is-dimmed .node-tag-badge,
+.skill-node-card.is-dimmed .node-req,
+.skill-node-card.is-dimmed .node-cost {
+  color: var(--ink);
 }
 
 .node-tags {
@@ -1402,12 +1412,15 @@ td code {
     display: none;
   }
   .btn-theme {
-    padding: 0.3rem 0.5rem;
+    min-height: 44px;
+    padding: 0.35rem 0.6rem;
     font-size: 0.72rem;
     white-space: nowrap;
   }
   .nav-toggle {
     display: inline-flex;
+    min-width: 44px;
+    min-height: 44px;
     padding: 0.35rem 0.6rem;
     font-size: 0.84rem;
   }
