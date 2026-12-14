@@ -228,16 +228,111 @@ def _ensure_ccw_closed(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
 
 
 def _box_uvs(verts: np.ndarray, tris: np.ndarray) -> np.ndarray:
-    """Compute clean [0, 1] UVs via normalized bounding-box planar/box projection."""
+    """Compute tri-axis per-vertex-normal [0, 1] UVs via dominant normal projection."""
     vmin = verts.min(axis=0)
     vmax = verts.max(axis=0)
     span = np.maximum(vmax - vmin, 1e-5)
     norm_v = np.clip((verts - vmin) / span, 0.0, 1.0)
-    # Use dominant spatial extent pair so thin elements stay non-collapsed
-    order = np.argsort(span)
-    u_ax, v_ax = int(order[2]), int(order[1])
-    uvs = np.stack([norm_v[:, u_ax], norm_v[:, v_ax]], axis=1)
-    return np.clip(uvs, 0.0, 1.0)
+    v_norm = np.zeros_like(verts, dtype=np.float64)
+    if len(tris) > 0:
+        fn = np.cross(verts[tris[:, 1]] - verts[tris[:, 0]], verts[tris[:, 2]] - verts[tris[:, 0]])
+        for k in range(3):
+            np.add.at(v_norm, tris[:, k], fn)
+    dom = np.argmax(np.abs(v_norm), axis=1)
+    u = np.where(dom == 0, norm_v[:, 2], norm_v[:, 0])
+    v = np.where(dom == 1, norm_v[:, 2], norm_v[:, 1])
+    return np.clip(np.stack([u, v], axis=1), 0.0, 1.0)
+
+
+def _tri_axis_cube_uvs(verts: np.ndarray, tris: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """True tri-axis per-face-normal cube UV unwrapping (splits vertices across 90-deg axis seams)."""
+    if len(tris) == 0:
+        return verts, tris, np.zeros((len(verts), 2), dtype=np.float64)
+    vmin = verts.min(axis=0)
+    vmax = verts.max(axis=0)
+    span = np.maximum(vmax - vmin, 1e-5)
+    norm_v = np.clip((verts - vmin) / span, 0.0, 1.0)
+    fn = np.cross(verts[tris[:, 1]] - verts[tris[:, 0]], verts[tris[:, 2]] - verts[tris[:, 0]])
+    doms = np.argmax(np.abs(fn), axis=1)
+
+    out_verts: list[np.ndarray] = []
+    out_uvs: list[tuple[float, float]] = []
+    out_tris = np.empty_like(tris, dtype=np.int32)
+    v_map: dict[tuple[int, int], int] = {}
+
+    for ti, tri in enumerate(tris):
+        dom = int(doms[ti])
+        u_ax = 2 if dom == 0 else 0
+        v_ax = 2 if dom == 1 else 1
+        for k in range(3):
+            vi = int(tri[k])
+            key = (vi, dom)
+            idx = v_map.get(key)
+            if idx is None:
+                idx = len(out_verts)
+                v_map[key] = idx
+                out_verts.append(verts[vi])
+                out_uvs.append((float(norm_v[vi, u_ax]), float(norm_v[vi, v_ax])))
+            out_tris[ti, k] = idx
+    return np.asarray(out_verts, dtype=np.float64), out_tris, np.clip(np.asarray(out_uvs, dtype=np.float64), 0.0, 1.0)
+
+
+def _compute_mikkt_tangents(
+    pos: np.ndarray,
+    norm: np.ndarray,
+    uv: np.ndarray,
+    tris: np.ndarray,
+) -> np.ndarray:
+    """Compute MikkTSpace-compatible VEC4 TANGENT (xyz + handedness w) per vertex."""
+    v_cnt = len(pos)
+    if v_cnt == 0 or len(tris) == 0:
+        return np.zeros((v_cnt, 4), dtype=np.float32)
+
+    p0 = pos[tris[:, 0]].astype(np.float64)
+    p1 = pos[tris[:, 1]].astype(np.float64)
+    p2 = pos[tris[:, 2]].astype(np.float64)
+    uv0 = uv[tris[:, 0]].astype(np.float64)
+    uv1 = uv[tris[:, 1]].astype(np.float64)
+    uv2 = uv[tris[:, 2]].astype(np.float64)
+
+    e1 = p1 - p0
+    e2 = p2 - p0
+    du1 = uv1[:, 0] - uv0[:, 0]
+    dv1 = uv1[:, 1] - uv0[:, 1]
+    du2 = uv2[:, 0] - uv0[:, 0]
+    dv2 = uv2[:, 1] - uv0[:, 1]
+
+    det = du1 * dv2 - du2 * dv1
+    valid = np.abs(det) > 1e-10
+    inv_det = np.zeros_like(det)
+    inv_det[valid] = 1.0 / det[valid]
+
+    sdir = (e1 * dv2[:, None] - e2 * dv1[:, None]) * inv_det[:, None]
+    tdir = (e2 * du1[:, None] - e1 * du2[:, None]) * inv_det[:, None]
+
+    tan1 = np.zeros((v_cnt, 3), dtype=np.float64)
+    tan2 = np.zeros((v_cnt, 3), dtype=np.float64)
+    for k in range(3):
+        np.add.at(tan1, tris[:, k], sdir)
+        np.add.at(tan2, tris[:, k], tdir)
+
+    n = norm.astype(np.float64)
+    t = tan1 - n * np.sum(n * tan1, axis=1, keepdims=True)
+    t_len = np.linalg.norm(t, axis=1, keepdims=True)
+
+    # Fallback basis for degenerate UV vertices
+    bad = (t_len[:, 0] < 1e-6)
+    if np.any(bad):
+        ref = np.where(np.abs(n[:, 0:1]) > 0.9, np.array([[0.0, 0.0, 1.0]]), np.array([[1.0, 0.0, 0.0]]))
+        fb = np.cross(n, ref)
+        fb_len = np.linalg.norm(fb, axis=1, keepdims=True)
+        fb = fb / np.maximum(fb_len, 1e-8)
+        t = np.where(bad[:, None], fb, t)
+        t_len = np.linalg.norm(t, axis=1, keepdims=True)
+
+    t = t / np.maximum(t_len, 1e-8)
+    handed = np.where(np.sum(np.cross(n, t) * tan2, axis=1) < 0.0, -1.0, 1.0)
+    return np.concatenate([t, handed[:, None]], axis=1).astype(np.float32)
 
 
 def _split_normals_and_clean(
@@ -353,8 +448,14 @@ def make_loft_part(
     uvs_list: list[tuple[float, float]] = []
     tris_list: list[tuple[int, int, int]] = []
 
+    centroids = [np.mean(r, axis=0) for r in rings]
+    arc_lens = [0.0]
+    for ri in range(1, r_cnt):
+        arc_lens.append(arc_lens[-1] + float(np.linalg.norm(centroids[ri] - centroids[ri - 1])))
+    total_arc = arc_lens[-1]
+
     for ri, ring in enumerate(rings):
-        v_coord = ri / max(1, r_cnt - 1)
+        v_coord = (arc_lens[ri] / total_arc) if total_arc > 1e-7 else (ri / max(1, r_cnt - 1))
         for si in range(segs):
             verts_list.append(ring[si])
             uvs_list.append((si / max(1, segs), v_coord))
@@ -467,7 +568,7 @@ def make_chamfered_box_part(
         verts = verts @ rm.T
     verts = verts + np.asarray(center, dtype=np.float64)[None, :]
     tris = _ensure_ccw_closed(verts, tris)
-    uvs = _box_uvs(verts, tris)
+    verts, tris, uvs = _tri_axis_cube_uvs(verts, tris)
     return MeshPart(
         name=name,
         material_role=material_role,
@@ -819,9 +920,13 @@ def make_blade_loft(
       - 'crescent_neg': mirrored double-bit back blade from thick inner spine (+Y) to sharp bevel edge (-Y)
     """
     rings: list[np.ndarray] = []
-    for z, xc, yc, hw, ht in stations:
+    n_st = len(stations)
+    for idx, (z, xc, yc, hw, ht) in enumerate(stations):
         hw = max(hw, 0.0012)
         ht = max(ht, 0.0010)
+        # Taper concave fuller smoothly into base and tip
+        is_interior = (0 < idx < n_st - 1) or (n_st <= 2 and idx == 0)
+        fuller_y = 0.56 if is_interior else 0.96
         if section_type == "diamond":
             pts = [
                 [xc + hw, yc, z],
@@ -830,15 +935,20 @@ def make_blade_loft(
                 [xc, yc - ht, z],
             ]
         elif section_type == "katana":
-            # Single-edge shinogi-zukuri: thicker spine at +X (or +Y), razor edge at -Y
+            # Single-edge shinogi-zukuri with recessed concave hi (fuller) near spine (10 verts/ring)
             edge_flat = min(ht * 0.28, 0.0018)
             spine_w = max(ht * 0.85, 0.0025)
+            hi_w = max(ht * 0.48, 0.0016) if is_interior else spine_w * 0.92
             pts = [
                 [xc + spine_w, yc + hw, z],
-                [xc + ht, yc + hw * 0.25, z],
+                [xc + spine_w, yc + hw * 0.72, z],
+                [xc + hi_w, yc + hw * 0.52, z],
+                [xc + ht, yc + hw * 0.22, z],
                 [xc + edge_flat, yc - hw, z],
                 [xc - edge_flat, yc - hw, z],
-                [xc - ht, yc + hw * 0.25, z],
+                [xc - ht, yc + hw * 0.22, z],
+                [xc - hi_w, yc + hw * 0.52, z],
+                [xc - spine_w, yc + hw * 0.72, z],
                 [xc - spine_w, yc + hw, z],
             ]
         elif section_type == "crescent":
@@ -864,16 +974,18 @@ def make_blade_loft(
                 [xc - ht, yc + hw, z],
             ]
         else:
-            # Beveled hexagonal double-edge blade with crisp edge flats (1.5-4mm readability)
+            # 10-vert beveled double-edge blade with recessed concave fuller along center
             edge_flat = min(ht * 0.34, 0.0022)
-            flat_x = hw * 0.48
+            flat_x = hw * 0.44
             pts = [
                 [xc + hw, yc + edge_flat, z],
                 [xc + flat_x, yc + ht, z],
+                [xc, yc + ht * fuller_y, z],
                 [xc - flat_x, yc + ht, z],
                 [xc - hw, yc + edge_flat, z],
                 [xc - hw, yc - edge_flat, z],
                 [xc - flat_x, yc - ht, z],
+                [xc, yc - ht * fuller_y, z],
                 [xc + flat_x, yc - ht, z],
                 [xc + hw, yc - edge_flat, z],
             ]
@@ -1304,10 +1416,17 @@ def _build_sword_like(scene: SceneAsset, dim: tuple[float, float, float]) -> Non
         # Katana / Saber / Odachi: habaki collar + sculpted guard/knuckle-bow + curved blade
         scene.parts.append(make_chamfered_box_part("Habaki_Collar", "trim", (0.0, 0.0, z_guard - 0.015), (0.018, 0.036, 0.028), 0.003))
         if aid == "wpn_02":
-            # Cavalry Saber D-shaped brass knuckle bow
-            scene.parts.append(make_chamfered_box_part("Guard", "trim", (0.0, 0.0, z_guard), (w * 0.85, 0.068, 0.022), 0.004))
+            # Cavalry Saber D-shaped swept brass guard + knuckle bow
+            guard_pts = [
+                (-w * 0.44, 0.0, z_guard - 0.008),
+                (-w * 0.22, 0.012, z_guard),
+                (0.0, 0.0, z_guard),
+                (w * 0.22, -0.012, z_guard),
+                (w * 0.44, 0.0, z_guard + 0.008),
+            ]
+            scene.parts.append(make_sweep_tube_part("Guard", "trim", guard_pts, [(0.008, 0.010), (0.010, 0.014), (0.012, 0.018), (0.010, 0.014), (0.008, 0.010)], 10))
             bow_pts = [(0.0, 0.034, z_guard), (0.0, 0.072, z_guard + 0.04 * L), (0.0, 0.068, z_grip_end - 0.02 * L), (0.0, 0.015, z_grip_end)]
-            scene.parts.append(make_sweep_tube_part("Knuckle_Bow", "trim", bow_pts, [(0.008, 0.010)] * 4, 8))
+            scene.parts.append(make_sweep_tube_part("Knuckle_Bow", "trim", bow_pts, [(0.008, 0.010)] * 4, 10))
             scene.parts.append(make_chamfered_box_part("Side_Ring", "trim", (0.0, -0.045, z_guard), (w, 0.045, 0.018), 0.003))
         else:
             # Katana / Odachi Tsuba disc + decorative horn/ring
@@ -1380,7 +1499,15 @@ def _build_sword_like(scene: SceneAsset, dim: tuple[float, float, float]) -> Non
     bw_base = 0.026 if not is_great else 0.038
     bt_base = 0.0065 if not is_great else 0.0085
     scene.parts.append(make_chamfered_box_part("Ricasso_Collar", "trim", (0.0, 0.0, z_guard - 0.025), (bw_base * 1.8, bt_base * 2.6, 0.045), 0.003))
-    scene.parts.append(make_chamfered_box_part("Crossguard", "trim", (0.0, 0.0, z_guard), (w, 0.024, 0.024), 0.004))
+    guard_pts = [
+        (-w * 0.48, 0.0, z_guard - 0.014),
+        (-w * 0.24, 0.0, z_guard - 0.004),
+        (0.0, 0.0, z_guard),
+        (w * 0.24, 0.0, z_guard - 0.004),
+        (w * 0.48, 0.0, z_guard - 0.014),
+    ]
+    guard_r = [(0.011, 0.012), (0.009, 0.010), (0.014, 0.015), (0.009, 0.010), (0.011, 0.012)]
+    scene.parts.append(make_sweep_tube_part("Crossguard", "trim", guard_pts, guard_r, 10))
     # Side parrying ring stands in YZ plane matching envelope without fattening blade!
     scene.parts.append(make_torus_part("Hilt_Side_Ring", "trim", (0.0, 0.0, z_guard), h * 0.46, 0.008, 12, 6, TAU, (0.0, 0.0, math.pi * 0.5)))
     if is_great:
@@ -1388,13 +1515,12 @@ def _build_sword_like(scene: SceneAsset, dim: tuple[float, float, float]) -> Non
             scene.parts.append(make_chamfered_box_part(f"Parrierhaken_{s}", "trim", (s * 0.048, 0.0, z_guard - 0.14 * L), (0.036, 0.016, 0.016), 0.003))
     st = [
         (z_guard, 0.0, 0.0, bw_base, bt_base),
-        (-0.35 * L, 0.0, 0.0, bw_base * 0.92, bt_base * 0.92),
-        (-0.68 * L, 0.0, 0.0, bw_base * 0.72, bt_base * 0.78),
+        (-0.14 * L, 0.0, 0.0, bw_base * 0.96, bt_base * 0.96),
+        (-0.35 * L, 0.0, 0.0, bw_base * 0.90, bt_base * 0.92),
+        (-0.64 * L, 0.0, 0.0, bw_base * 0.72, bt_base * 0.78),
         (z_tip, 0.0, 0.0, 0.003, 0.0022),
     ]
     scene.parts.append(make_blade_loft("Blade", "primary", st, "hex"))
-    # Fuller rib along blade center
-    scene.parts.append(make_chamfered_box_part("Fuller_Rib", "secondary", (0.0, 0.0, -0.35 * L), (bw_base * 0.28, bt_base * 2.25, 0.52 * L), 0.002))
 
 
 def _build_axe_or_hammer(scene: SceneAsset, dim: tuple[float, float, float]) -> None:
@@ -1406,9 +1532,9 @@ def _build_axe_or_hammer(scene: SceneAsset, dim: tuple[float, float, float]) -> 
     is_hammer = aid in ("wpn_14", "wpn_15", "wpn_16")
     is_gear_axe = aid == "wpn_13"
 
-    # Octagonal 1.45:1 haft with palmswell & stop rings + riveted socket collar
-    scene.parts.append(make_tube_part("Haft", "secondary", (0.0, 0.0, z_butt), (0.0, 0.0, z_tip + 0.02), (0.014, 0.020), (0.016, 0.022), 8, mid_bulge=1.12))
-    scene.parts.append(make_tube_part("Butt_Ferrule", "trim", (0.0, 0.0, z_butt + 0.015), (0.0, 0.0, z_butt - 0.035), (0.018, 0.024), (0.016, 0.021), 8))
+    # 12-seg 1.45:1 haft with palmswell & stop rings + riveted socket collar
+    scene.parts.append(make_tube_part("Haft", "secondary", (0.0, 0.0, z_butt), (0.0, 0.0, z_tip + 0.02), (0.014, 0.020), (0.016, 0.022), 12, mid_bulge=1.12))
+    scene.parts.append(make_tube_part("Butt_Ferrule", "trim", (0.0, 0.0, z_butt + 0.015), (0.0, 0.0, z_butt - 0.035), (0.018, 0.024), (0.016, 0.021), 12))
     scene.parts.append(make_chamfered_box_part("Eye_Socket_Collar", "trim", (0.0, 0.0, z_head), (0.044, 0.056, 0.14), 0.004))
 
     if is_gear_axe:
@@ -1463,10 +1589,10 @@ def _build_polearm(scene: SceneAsset, dim: tuple[float, float, float]) -> None:
     z_neck = -0.54 * L
     z_tip = -0.72 * L
 
-    # Octagonal polearm shaft + butt ferrule + ringed socket collar
-    scene.parts.append(make_tube_part("Shaft", "secondary", (0.0, 0.0, z_butt), (0.0, 0.0, z_neck), (0.015, 0.019), (0.014, 0.018), 8))
-    scene.parts.append(make_tube_part("Butt_Cap", "trim", (0.0, 0.0, z_butt + 0.02), (0.0, 0.0, z_butt - 0.06), (0.012, 0.014), (0.019, 0.022), 8))
-    scene.parts.append(make_tube_part("Ferrule_Collar", "trim", (0.0, 0.0, z_neck + 0.04), (0.0, 0.0, z_neck - 0.04), (0.020, 0.024), (0.022, 0.026), 10))
+    # 12-seg polearm shaft + butt ferrule + ringed socket collar
+    scene.parts.append(make_tube_part("Shaft", "secondary", (0.0, 0.0, z_butt), (0.0, 0.0, z_neck), (0.015, 0.019), (0.014, 0.018), 12))
+    scene.parts.append(make_tube_part("Butt_Cap", "trim", (0.0, 0.0, z_butt + 0.02), (0.0, 0.0, z_butt - 0.06), (0.012, 0.014), (0.019, 0.022), 12))
+    scene.parts.append(make_tube_part("Ferrule_Collar", "trim", (0.0, 0.0, z_neck + 0.04), (0.0, 0.0, z_neck - 0.04), (0.020, 0.024), (0.022, 0.026), 12))
 
     if aid == "wpn_21":
         # Hardwood Quarterstaff: central leather grip wrap + twin brass stop-rings + shod caps
@@ -1606,95 +1732,130 @@ def _build_firearm(scene: SceneAsset, dim: tuple[float, float, float]) -> tuple[
     is_shotgun = aid in ("wpn_34", "wpn_35")
 
     if is_pistol:
-        # Pistols: 108° raked walnut grip centered at (0,0,0), barrel/frame forward to -0.75*L
+        # Pistols: curved ergonomic walnut grip centered at (0,0,0), barrel/frame forward to -0.75*L
         z_muz = -0.75 * L
         z_rear = 0.25 * L
         y_barrel = 0.032
-        # Raked 108-deg ergonomic oval grip
-        scene.parts.append(make_tube_part("Grip", "secondary", (0.0, -0.105, 0.045), (0.0, 0.005, 0.010), (0.016, 0.024), (0.017, 0.025), 8))
+        grip_pts = [
+            (0.0, -0.105, 0.050),
+            (0.0, -0.068, 0.034),
+            (0.0, -0.032, 0.022),
+            (0.0, 0.005, 0.008),
+        ]
+        grip_r = [(0.018, 0.025), (0.016, 0.027), (0.015, 0.023), (0.017, 0.024)]
+        scene.parts.append(make_sweep_tube_part("Grip", "secondary", grip_pts, grip_r, 12))
         scene.parts.append(make_chamfered_box_part("Butt_Cap", "trim", (0.0, -0.112, 0.058), (0.036, 0.016, 0.046), 0.003))
-        scene.parts.append(make_chamfered_box_part("Frame_Receiver", "primary", (0.0, y_barrel - 0.01, -0.10 * L), (0.038, 0.048, 0.42 * L), 0.004))
-        scene.parts.append(make_torus_part("Trigger_Guard", "trim", (0.0, -0.018, -0.14 * L), 0.022, 0.005, 10, 6, TAU, (0.0, math.pi * 0.5, 0.0)))
+        # Contoured lofted frame receiver (beveled upper + rounded lower)
+        rec_rings = [
+            _superellipse_ring(0.0, 0.019, 0.024, 3.0, 12),
+            _superellipse_ring(0.0, 0.020, 0.025, 3.0, 12),
+            _superellipse_ring(0.0, 0.017, 0.021, 2.6, 12),
+        ]
+        # Map ring (x, y, z) -> (x, y_barrel - 0.01 + y_ring, z_station)
+        rec_z = (0.11 * L, -0.10 * L, -0.31 * L)
+        rec_loft = [
+            np.column_stack([r[:, 0], r[:, 2] + (y_barrel - 0.01), np.full(len(r), rz)])
+            for r, rz in zip(rec_rings, rec_z)
+        ]
+        scene.parts.append(make_loft_part("Frame_Receiver", "primary", rec_loft, True, True, 32.0))
+        scene.parts.append(make_torus_part("Trigger_Guard", "trim", (0.0, -0.018, -0.14 * L), 0.022, 0.005, 12, 6, TAU, (0.0, math.pi * 0.5, 0.0)))
         if aid == "wpn_32":
-            # Service Revolver: 6-chamber cylinder + octagonal barrel + side spirit-pressure manifold
-            scene.parts.append(make_tube_part("Cylinder", "trim", (0.0, y_barrel, 0.02 * L), (0.0, y_barrel, -0.22 * L), (0.028, 0.028), (0.028, 0.028), 12))
-            scene.parts.append(make_tube_part("Barrel", "primary", (0.0, y_barrel + 0.006, -0.22 * L), (0.0, y_barrel + 0.006, z_muz), (0.016, 0.019), (0.014, 0.016), 8))
+            # Service Revolver: 6-chamber cylinder + 14-seg barrel + side spirit-pressure manifold
+            scene.parts.append(make_tube_part("Cylinder", "trim", (0.0, y_barrel, 0.02 * L), (0.0, y_barrel, -0.22 * L), (0.028, 0.028), (0.028, 0.028), 14))
+            scene.parts.append(make_tube_part("Barrel", "primary", (0.0, y_barrel + 0.006, -0.22 * L), (0.0, y_barrel + 0.006, z_muz), (0.016, 0.019), (0.014, 0.016), 14))
             scene.parts.append(make_chamfered_box_part("Muzzle_Collar", "trim", (0.0, y_barrel + 0.006, z_muz + 0.014), (0.034, 0.040, 0.024), 0.003))
             scene.parts.append(make_chamfered_box_part("Top_Sight", "trim", (0.0, y_barrel + 0.042, z_muz + 0.03), (0.010, 0.020, 0.026), 0.002))
-            # Side-mounted spirit pressure coil/crane spans width X cleanly without fattening barrel
             scene.parts.append(make_chamfered_box_part("Side_Pressure_Crane", "trim", (0.0, y_barrel - 0.005, -0.12 * L), (w, 0.028, 0.045), 0.004))
             scene.parts.append(make_sphere_part("Spirit_Gauge", "emissive", (w * 0.42, y_barrel - 0.005, -0.12 * L), (0.016, 0.016, 0.016), 8, 6))
         else:
-            # Duelist Flintlock Pistol: tapered flared barrel + brass lockplate/cock + cyan sight + ornate side guard
-            scene.parts.append(make_tube_part("Barrel", "primary", (0.0, y_barrel + 0.008, -0.05 * L), (0.0, y_barrel + 0.008, z_muz), (0.018, 0.018), (0.024, 0.024), 8))
+            # Duelist Flintlock Pistol: tapered flared 14-seg barrel + brass lockplate/cock + cyan sight
+            scene.parts.append(make_tube_part("Barrel", "primary", (0.0, y_barrel + 0.008, -0.05 * L), (0.0, y_barrel + 0.008, z_muz), (0.018, 0.018), (0.024, 0.024), 14))
             scene.parts.append(make_chamfered_box_part("Lockplate_Cock", "trim", (0.032, y_barrel, -0.04 * L), (0.024, 0.046, 0.075), 0.004))
             scene.parts.append(make_chamfered_box_part("Flintlock_Pan_Wings", "trim", (0.0, y_barrel, -0.06 * L), (w, 0.022, 0.035), 0.003))
             scene.parts.append(make_chamfered_box_part("Arcane_Sightline", "emissive", (0.0, y_barrel + 0.032, -0.35 * L), (0.010, 0.012, 0.45 * L), 0.002))
-        # Rear hammer spur for exact rear Z extent
         scene.parts.append(make_chamfered_box_part("Hammer_Spur", "trim", (0.0, y_barrel + 0.024, z_rear - 0.015), (0.018, 0.032, 0.030), 0.003))
         return (0.0, y_barrel + 0.006, z_muz)
 
-    # Long guns: stock (+0.34*L) + receiver (around 0) + barrel/shroud (-0.66*L)
+    # Long guns: contoured comb/cheekpiece buttstock (+0.34*L) + curved grip + sculpted receiver + 14-seg barrels
     z_stock = 0.34 * L
     z_muz = -0.66 * L
     y_b = 0.030
-    # 1. Raked buttstock + grip
-    scene.parts.append(make_chamfered_box_part("Buttstock", "secondary", (0.0, -0.028, z_stock * 0.62), (0.044, 0.115, 0.30 * L), 0.006, (0.08, 0.0, 0.0)))
+    # 1. Contoured rifle buttstock with ergonomic wrist, raised comb & cheekpiece swell
+    stock_stations = [
+        (0.03 * L, 0.0, -0.005, 0.017, 0.028),
+        (0.14 * L, -0.003, -0.010, 0.021, 0.042),
+        (0.24 * L, -0.005, -0.020, 0.023, 0.052),
+        (0.32 * L, 0.0, -0.030, 0.022, 0.058),
+    ]
+    stock_rings = []
+    for sz, sx_c, sy_c, srx, sry in stock_stations:
+        r = _superellipse_ring(0.0, srx, sry, 2.8, 12)
+        stock_rings.append(np.column_stack([r[:, 0] + sx_c, r[:, 2] + sy_c, np.full(len(r), sz)]))
+    scene.parts.append(make_loft_part("Buttstock", "secondary", stock_rings, True, True, 38.0))
     scene.parts.append(make_chamfered_box_part("Buttplate", "trim", (0.0, -0.036, z_stock - 0.012), (0.048, 0.125, 0.022), 0.004))
-    scene.parts.append(make_tube_part("Pistol_Grip", "secondary", (0.0, -0.085, 0.04 * L), (0.0, -0.005, -0.01 * L), (0.016, 0.023), (0.017, 0.024), 8))
-    # 2. Lock / Steam Receiver + Trigger Guard
-    scene.parts.append(make_chamfered_box_part("Receiver", "primary", (0.0, y_b - 0.008, -0.10 * L), (0.052, 0.068, 0.28 * L), 0.005))
-    scene.parts.append(make_torus_part("Trigger_Guard", "trim", (0.0, -0.024, -0.05 * L), 0.022, 0.005, 10, 6, TAU, (0.0, math.pi * 0.5, 0.0)))
+    pg_pts = [(0.0, -0.085, 0.045 * L), (0.0, -0.055, 0.025 * L), (0.0, -0.025, 0.008 * L), (0.0, -0.005, -0.01 * L)]
+    scene.parts.append(make_sweep_tube_part("Pistol_Grip", "secondary", pg_pts, [(0.017, 0.024), (0.016, 0.025), (0.015, 0.022), (0.017, 0.024)], 12))
+    # 2. Contoured Lock / Steam Receiver + Trigger Guard
+    rec_z = (0.04 * L, -0.10 * L, -0.24 * L)
+    rec_rings = [
+        np.column_stack([_superellipse_ring(0.0, 0.025, 0.032, 3.2, 12)[:, 0], _superellipse_ring(0.0, 0.025, 0.032, 3.2, 12)[:, 2] + (y_b - 0.008), np.full(12, rz)])
+        for rz in rec_z
+    ]
+    scene.parts.append(make_loft_part("Receiver", "primary", rec_rings, True, True, 32.0))
+    scene.parts.append(make_torus_part("Trigger_Guard", "trim", (0.0, -0.024, -0.05 * L), 0.022, 0.005, 12, 6, TAU, (0.0, math.pi * 0.5, 0.0)))
 
     if is_gatling:
         # 6-Barrel Steam Gatling + perforated brass collar plates + side crank + amber boiler
         for bi in range(6):
             ang = bi * TAU / 6.0
             bx, by = math.cos(ang) * 0.032, y_b + math.sin(ang) * 0.032
-            scene.parts.append(make_tube_part(f"Gatling_Barrel_{bi}", "primary", (bx, by, -0.22 * L), (bx, by, z_muz), (0.010, 0.010), (0.010, 0.010), 6))
+            scene.parts.append(make_tube_part(f"Gatling_Barrel_{bi}", "primary", (bx, by, -0.22 * L), (bx, by, z_muz), (0.010, 0.010), (0.010, 0.010), 10))
         for z_col in (-0.34 * L, z_muz + 0.04):
-            scene.parts.append(make_tube_part(f"Barrel_Collar_{z_col:.2f}", "trim", (0.0, y_b, z_col + 0.014), (0.0, y_b, z_col - 0.014), (0.052, 0.052), (0.052, 0.052), 12))
-        scene.parts.append(make_tube_part("Crank_Arm", "trim", (0.04, y_b, -0.08 * L), (w * 0.48, y_b, -0.08 * L), (0.010, 0.010), (0.010, 0.010), 8))
-        scene.parts.append(make_tube_part("Steam_Boiler_Side", "emissive", (-w * 0.40, y_b, -0.02 * L), (-w * 0.40, y_b, -0.24 * L), (0.024, 0.024), (0.024, 0.024), 10))
+            scene.parts.append(make_tube_part(f"Barrel_Collar_{z_col:.2f}", "trim", (0.0, y_b, z_col + 0.014), (0.0, y_b, z_col - 0.014), (0.052, 0.052), (0.052, 0.052), 14))
+        scene.parts.append(make_tube_part("Crank_Arm", "trim", (0.04, y_b, -0.08 * L), (w * 0.48, y_b, -0.08 * L), (0.010, 0.010), (0.010, 0.010), 10))
+        scene.parts.append(make_tube_part("Steam_Boiler_Side", "emissive", (-w * 0.40, y_b, -0.02 * L), (-w * 0.40, y_b, -0.24 * L), (0.024, 0.024), (0.024, 0.024), 12))
         scene.parts.append(make_chamfered_box_part("Ammo_Hopper", "trim", (0.0, y_b + 0.032, -0.10 * L), (0.052, 0.040, 0.12), 0.004))
     elif is_cannon:
-        # Spirit-Vent Arcane Cannon: flared blunderbuss barrel + glowing cyan chamber + side manifold
-        scene.parts.append(make_tube_part("Cannon_Barrel", "primary", (0.0, y_b, -0.20 * L), (0.0, y_b, z_muz), (0.028, 0.028), (0.048, 0.048), 10))
-        scene.parts.append(make_tube_part("Muzzle_Flare", "trim", (0.0, y_b, z_muz + 0.05), (0.0, y_b, z_muz), (0.052, 0.052), (0.064, 0.064), 10))
+        # Spirit-Vent Arcane Cannon: flared blunderbuss 14-seg barrel + glowing cyan chamber
+        scene.parts.append(make_tube_part("Cannon_Barrel", "primary", (0.0, y_b, -0.20 * L), (0.0, y_b, z_muz), (0.028, 0.028), (0.048, 0.048), 14))
+        scene.parts.append(make_tube_part("Muzzle_Flare", "trim", (0.0, y_b, z_muz + 0.05), (0.0, y_b, z_muz), (0.052, 0.052), (0.064, 0.064), 14))
         scene.parts.append(make_sphere_part("Spirit_Chamber", "emissive", (0.0, y_b + 0.02, -0.10 * L), (0.042, 0.042, 0.075), 10, 6))
         scene.parts.append(make_chamfered_box_part("Side_Manifolds", "trim", (0.0, y_b, -0.14 * L), (w, 0.032, 0.18), 0.004))
     elif is_smg:
-        # Clockwork SMG: barrel shroud + side clockwork gear + drum magazine
-        scene.parts.append(make_tube_part("Shroud_Barrel", "primary", (0.0, y_b, -0.22 * L), (0.0, y_b, z_muz), (0.022, 0.022), (0.018, 0.018), 8))
+        # Clockwork SMG: 14-seg barrel shroud + side clockwork gear + drum magazine
+        scene.parts.append(make_tube_part("Shroud_Barrel", "primary", (0.0, y_b, -0.22 * L), (0.0, y_b, z_muz), (0.022, 0.022), (0.018, 0.018), 14))
         scene.parts.append(make_gear_part("Mainspring_Gear", "trim", (0.042, y_b, -0.10 * L), 0.045, 0.010, 0.018, teeth=10, axis="x"))
-        scene.parts.append(make_tube_part("Drum_Mag", "trim", (-w * 0.44, y_b - 0.01, -0.16 * L), (0.0, y_b - 0.01, -0.16 * L), (0.042, 0.042), (0.042, 0.042), 12))
+        scene.parts.append(make_tube_part("Drum_Mag", "trim", (-w * 0.44, y_b - 0.01, -0.16 * L), (0.0, y_b - 0.01, -0.16 * L), (0.042, 0.042), (0.042, 0.042), 14))
         scene.parts.append(make_sphere_part("Aether_Sight", "emissive", (0.0, y_b + 0.052, -0.10 * L), (0.016, 0.016, 0.032), 8, 6))
     elif is_shotgun:
         # Side-by-side Coach Shotgun (wpn_34) or Pump Trench Shotgun (wpn_35)
         if aid == "wpn_34":
             for s in (-1.0, 1.0):
-                scene.parts.append(make_tube_part(f"Barrel_{s}", "primary", (s * 0.017, y_b + 0.005, -0.20 * L), (s * 0.017, y_b + 0.005, z_muz), (0.015, 0.015), (0.015, 0.015), 8))
+                scene.parts.append(make_tube_part(f"Barrel_{s}", "primary", (s * 0.017, y_b + 0.005, -0.20 * L), (s * 0.017, y_b + 0.005, z_muz), (0.015, 0.015), (0.015, 0.015), 14))
         else:
-            scene.parts.append(make_tube_part("Main_Barrel", "primary", (0.0, y_b + 0.014, -0.22 * L), (0.0, y_b + 0.014, z_muz), (0.016, 0.016), (0.015, 0.015), 8))
-            scene.parts.append(make_tube_part("Mag_Tube", "trim", (0.0, y_b - 0.016, -0.22 * L), (0.0, y_b - 0.016, z_muz + 0.05), (0.013, 0.013), (0.013, 0.013), 8))
-            scene.parts.append(make_tube_part("Pump_Forend", "secondary", (0.0, y_b - 0.016, -0.24 * L), (0.0, y_b - 0.016, -0.42 * L), (0.022, 0.022), (0.022, 0.022), 8))
+            scene.parts.append(make_tube_part("Main_Barrel", "primary", (0.0, y_b + 0.014, -0.22 * L), (0.0, y_b + 0.014, z_muz), (0.016, 0.016), (0.015, 0.015), 14))
+            scene.parts.append(make_tube_part("Mag_Tube", "trim", (0.0, y_b - 0.016, -0.22 * L), (0.0, y_b - 0.016, z_muz + 0.05), (0.013, 0.013), (0.013, 0.013), 12))
+            scene.parts.append(make_tube_part("Pump_Forend", "secondary", (0.0, y_b - 0.016, -0.24 * L), (0.0, y_b - 0.016, -0.42 * L), (0.022, 0.022), (0.022, 0.022), 12))
         scene.parts.append(make_chamfered_box_part("Forend_Trim", "trim", (0.0, y_b - 0.018, -0.28 * L), (w, 0.028, 0.040), 0.004))
     else:
         # Rifles (wpn_36 Lever Carbine, wpn_37 Bolt Rifle, wpn_38 Marksman Sniper)
-        scene.parts.append(make_tube_part("Barrel", "primary", (0.0, y_b + 0.008, -0.22 * L), (0.0, y_b + 0.008, z_muz), (0.015, 0.015), (0.013, 0.013), 8))
-        scene.parts.append(make_chamfered_box_part("Forend_Stock", "secondary", (0.0, y_b - 0.018, -0.32 * L), (0.042, 0.034, 0.28 * L), 0.005))
+        scene.parts.append(make_tube_part("Barrel", "primary", (0.0, y_b + 0.008, -0.22 * L), (0.0, y_b + 0.008, z_muz), (0.015, 0.015), (0.013, 0.013), 14))
+        forend_rings = [
+            np.column_stack([_superellipse_ring(0.0, 0.022, 0.018, 2.4, 10)[:, 0], _superellipse_ring(0.0, 0.022, 0.018, 2.4, 10)[:, 2] + (y_b - 0.018), np.full(10, -0.18 * L)]),
+            np.column_stack([_superellipse_ring(0.0, 0.020, 0.016, 2.4, 10)[:, 0], _superellipse_ring(0.0, 0.020, 0.016, 2.4, 10)[:, 2] + (y_b - 0.018), np.full(10, -0.32 * L)]),
+            np.column_stack([_superellipse_ring(0.0, 0.015, 0.013, 2.2, 10)[:, 0], _superellipse_ring(0.0, 0.015, 0.013, 2.2, 10)[:, 2] + (y_b - 0.018), np.full(10, -0.46 * L)]),
+        ]
+        scene.parts.append(make_loft_part("Forend_Stock", "secondary", forend_rings, True, True, 42.0))
         scene.parts.append(make_chamfered_box_part("Muzzle_Collar", "trim", (0.0, y_b + 0.008, z_muz + 0.020), (0.034, 0.034, 0.036), 0.003))
         if aid == "wpn_38":
             # Spirit-optic scope + bipod wings
-            scene.parts.append(make_tube_part("Scope_Tube", "trim", (0.0, y_b + 0.056, -0.02 * L), (0.0, y_b + 0.056, -0.26 * L), (0.018, 0.018), (0.022, 0.022), 10))
+            scene.parts.append(make_tube_part("Scope_Tube", "trim", (0.0, y_b + 0.056, -0.02 * L), (0.0, y_b + 0.056, -0.26 * L), (0.018, 0.018), (0.022, 0.022), 14))
             scene.parts.append(make_sphere_part("Scope_Lens", "emissive", (0.0, y_b + 0.056, -0.26 * L), (0.018, 0.018, 0.010), 8, 6))
             scene.parts.append(make_chamfered_box_part("Bipod_Fold", "trim", (0.0, y_b - 0.024, -0.46 * L), (w, 0.024, 0.035), 0.004))
         elif aid == "wpn_37":
-            # Angled bolt handle & sling lug
-            scene.parts.append(make_tube_part("Bolt_Handle", "trim", (0.02, y_b + 0.01, -0.08 * L), (w * 0.50, y_b - 0.02, -0.06 * L), (0.009, 0.009), (0.012, 0.012), 8))
+            scene.parts.append(make_tube_part("Bolt_Handle", "trim", (0.02, y_b + 0.01, -0.08 * L), (w * 0.50, y_b - 0.02, -0.06 * L), (0.009, 0.009), (0.012, 0.012), 10))
             scene.parts.append(make_chamfered_box_part("Sling_Swivel", "trim", (-w * 0.45, y_b - 0.01, -0.22 * L), (0.020, 0.024, 0.032), 0.003))
         else:
-            # Lever-action finger loop + saddle ring
             scene.parts.append(make_torus_part("Lever_Loop", "trim", (0.0, -0.035, 0.02 * L), 0.036, 0.006, 12, 6, TAU, (0.0, math.pi * 0.5, 0.0)))
             scene.parts.append(make_chamfered_box_part("Saddle_Ring_Lug", "trim", (0.0, y_b, -0.10 * L), (w, 0.024, 0.030), 0.003))
 
@@ -1788,8 +1949,14 @@ def _build_bow_or_crossbow(scene: SceneAsset, dim: tuple[float, float, float]) -
     z_butt = 0.34 * L
     z_muz = -0.66 * L
     y_rail = 0.036
-    scene.parts.append(make_chamfered_box_part("Tiller_Stock", "secondary", (0.0, 0.01, -0.10 * L), (0.044, 0.056, 0.78 * L), 0.005))
-    scene.parts.append(make_tube_part("Pistol_Grip", "secondary", (0.0, -h * 0.48, 0.18 * L), (0.0, -0.010, 0.12 * L), (0.015, 0.022), (0.016, 0.023), 8))
+    tiller_rings = [
+        np.column_stack([_superellipse_ring(0.0, 0.022, 0.028, 2.8, 10)[:, 0], _superellipse_ring(0.0, 0.022, 0.028, 2.8, 10)[:, 2] + 0.01, np.full(10, 0.28 * L)]),
+        np.column_stack([_superellipse_ring(0.0, 0.024, 0.030, 3.0, 10)[:, 0], _superellipse_ring(0.0, 0.024, 0.030, 3.0, 10)[:, 2] + 0.01, np.full(10, -0.10 * L)]),
+        np.column_stack([_superellipse_ring(0.0, 0.019, 0.022, 2.6, 10)[:, 0], _superellipse_ring(0.0, 0.019, 0.022, 2.6, 10)[:, 2] + 0.01, np.full(10, -0.49 * L)]),
+    ]
+    scene.parts.append(make_loft_part("Tiller_Stock", "secondary", tiller_rings, True, True, 38.0))
+    cb_grip_pts = [(0.0, -h * 0.48, 0.18 * L), (0.0, -h * 0.25, 0.15 * L), (0.0, -0.010, 0.12 * L)]
+    scene.parts.append(make_sweep_tube_part("Pistol_Grip", "secondary", cb_grip_pts, [(0.016, 0.023), (0.015, 0.024), (0.016, 0.023)], 12))
     scene.parts.append(make_chamfered_box_part("Top_Sight_Rail", "trim", (0.0, h * 0.44, 0.02 * L), (0.022, 0.024, 0.12 * L), 0.003))
     scene.parts.append(make_chamfered_box_part("Buttplate", "trim", (0.0, -0.015, z_butt - 0.012), (0.046, 0.11, 0.024), 0.004))
     # Horizontal steel prod sweeping along X
@@ -1800,7 +1967,7 @@ def _build_bow_or_crossbow(scene: SceneAsset, dim: tuple[float, float, float]) -
         (w * 0.25, y_rail, z_muz + 0.08 * L),
         (w * 0.48, y_rail, z_muz + 0.14 * L),
     ]
-    scene.parts.append(make_sweep_tube_part("Steel_Prod", "primary", prod_pts, [(0.008, 0.012), (0.011, 0.016), (0.014, 0.018), (0.011, 0.016), (0.008, 0.012)], 8))
+    scene.parts.append(make_sweep_tube_part("Steel_Prod", "primary", prod_pts, [(0.008, 0.012), (0.011, 0.016), (0.014, 0.018), (0.011, 0.016), (0.008, 0.012)], 12))
     scene.parts.append(make_tube_part("String_L", "trim", (-w * 0.48, y_rail, z_muz + 0.14 * L), (0.0, y_rail, -0.05 * L), (0.003, 0.003), (0.003, 0.003), 6))
     scene.parts.append(make_tube_part("String_R", "trim", (w * 0.48, y_rail, z_muz + 0.14 * L), (0.0, y_rail, -0.05 * L), (0.003, 0.003), (0.003, 0.003), 6))
     scene.parts.append(make_torus_part("Foot_Stirrup", "trim", (0.0, y_rail, z_muz + 0.025), 0.042, 0.007, 12, 6, TAU, (0.0, 0.0, 0.0)))
@@ -1843,9 +2010,9 @@ def _build_ammo_or_hook(scene: SceneAsset, dim: tuple[float, float, float]) -> N
     z_collar = -0.18 * L
     z_tip = -0.64 * L
     num_talons = 3 if aid in ("hook_01", "hook_03") else 4
-    scene.parts.append(make_tube_part("Winch_Housing", "primary", (0.0, 0.0, z_rear - 0.05), (0.0, 0.0, z_collar), (0.028, 0.028), (0.024, 0.024), 10))
+    scene.parts.append(make_tube_part("Winch_Housing", "primary", (0.0, 0.0, z_rear - 0.05), (0.0, 0.0, z_collar), (0.028, 0.028), (0.024, 0.024), 12))
     scene.parts.append(make_torus_part("Tether_Eye", "trim", (0.0, 0.0, z_rear - 0.02), 0.024, 0.006, 12, 6))
-    scene.parts.append(make_tube_part("Anchor_Collar", "trim", (0.0, 0.0, z_collar + 0.025), (0.0, 0.0, z_collar - 0.045), (0.034, 0.034), (0.036, 0.036), 10))
+    scene.parts.append(make_tube_part("Anchor_Collar", "trim", (0.0, 0.0, z_collar + 0.025), (0.0, 0.0, z_collar - 0.045), (0.034, 0.034), (0.036, 0.036), 12))
     scene.parts.append(make_crystal_spire_part("Central_Spire", "primary", (0.0, 0.0, z_collar - 0.02), (0.0, 0.0, z_tip), 0.018, 6))
 
     if aid == "hook_02":
@@ -2268,6 +2435,46 @@ def _superellipse_ring(y: float, rx: float, rz: float, p: float = 2.6, segs: int
     return np.asarray(pts, dtype=np.float64)
 
 
+def _make_curved_shell_part(
+    name: str,
+    material_role: str,
+    center: tuple[float, float, float],
+    size: tuple[float, float, float],
+    thickness: float,
+    arc_depth: float,
+    taper_top: float = 0.88,
+    taper_bot: float = 0.92,
+    rotation: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    bone_name: str = "Root",
+) -> MeshPart:
+    """Build a watertight contoured curved armor shell loft wrapping along Z/X."""
+    sw, sh, sd = size
+    hw, hh = sw * 0.5, sh * 0.5
+    ht = max(thickness * 0.5, 0.004)
+    n_arc = 5
+    rings: list[np.ndarray] = []
+    for y_fac, x_sc, bulge in ((-1.0, taper_bot, 0.85), (0.0, 1.0, 1.12), (1.0, taper_top, 0.90)):
+        y = y_fac * hh
+        outer: list[list[float]] = []
+        inner: list[list[float]] = []
+        for i in range(n_arc):
+            u = (i / (n_arc - 1)) * 2.0 - 1.0  # -1..+1
+            x = u * hw * x_sc
+            z_curve = -arc_depth * bulge * (1.0 - u * u) + (1.0 - bulge) * 0.15 * sd
+            outer.append([x, y, z_curve - ht])
+            inner.append([x, y, z_curve + ht])
+        rings.append(np.asarray(outer + list(reversed(inner)), dtype=np.float64))
+    part = make_loft_part(name, material_role, rings, True, True, 42.0, bone_name)
+    verts = part.vertices
+    if rotation != (0.0, 0.0, 0.0):
+        rm = _rot_matrix_euler(*rotation)
+        verts = verts @ rm.T
+    verts = verts + np.asarray(center, dtype=np.float64)[None, :]
+    part.vertices = verts
+    part.triangles = _ensure_ccw_closed(verts, part.triangles)
+    return part
+
+
 def build_humanoid_scene(spec: dict[str, Any]) -> SceneAsset:
     scene = SceneAsset(spec["id"], spec, materials=build_scene_materials(spec))
     w, h, d = parse_dimensions(spec["dimensions_m"])
@@ -2279,19 +2486,41 @@ def build_humanoid_scene(spec: dict[str, Any]) -> SceneAsset:
     is_exotic = is_armor and ("exotic" in subcat.lower() or "mythic" in subcat.lower())
     is_robe = (not is_armor) and any(k in name_l for k in ("agbada", "babban", "kanzu", "scholar"))
 
+    body_type = str(spec.get("body_type", "")).strip().lower()
+    if body_type == "slim":
+        chest_mul, waist_mul, limb_mul = 0.90, 0.85, 0.90
+    elif body_type in ("heavy", "bulky", "titan"):
+        chest_mul, waist_mul, limb_mul = 1.12, 1.10, 1.12
+    elif body_type == "heroic":
+        chest_mul, waist_mul, limb_mul = 1.08, 0.94, 1.06
+    else:
+        chest_mul, waist_mul, limb_mul = 1.0, 1.0, 1.0
+
     scene.rig_name = "Humanoid_52Bone_Rig"
     scene.bones = _humanoid_bones(h)
 
-    # 1. Core Torso + Planar Superellipse Pectoral / Breastplate + Gorget Collar + Lapels
+    # 1. Core Torso + Contoured Breastplate Shell + Gorget Collar + Lapels
     torso_rings = [
-        _superellipse_ring(0.50 * h, 0.165 * w, 0.25 * d, 2.4, 16),
-        _superellipse_ring(0.60 * h, 0.185 * w, 0.27 * d, 2.8, 16, 0.35),
-        _superellipse_ring(0.71 * h, 0.225 * w, 0.30 * d, 3.6, 16, 0.72),
-        _superellipse_ring(0.79 * h, 0.240 * w, 0.31 * d, 3.6, 16, 0.78),
+        _superellipse_ring(0.50 * h, 0.165 * w * waist_mul, 0.25 * d * waist_mul, 2.4, 16),
+        _superellipse_ring(0.60 * h, 0.185 * w * waist_mul, 0.27 * d * waist_mul, 2.8, 16, 0.35),
+        _superellipse_ring(0.71 * h, 0.225 * w * chest_mul, 0.30 * d * chest_mul, 3.6, 16, 0.72),
+        _superellipse_ring(0.79 * h, 0.240 * w * chest_mul, 0.31 * d * chest_mul, 3.6, 16, 0.78),
         _superellipse_ring(0.84 * h, 0.155 * w, 0.23 * d, 2.3, 16),
     ]
     scene.parts.append(make_loft_part("Torso", "primary", torso_rings, True, True, 55.0, "Chest"))
-    scene.parts.append(make_chamfered_box_part("Chest_Plate" if is_armor else "Under_Tunic", "primary" if is_armor else "secondary", (0, 0.70 * h, -0.14 * d), (0.38 * w, 0.19 * h, 0.28 * d), 0.015, bone_name="Chest_Armor"))
+    scene.parts.append(
+        _make_curved_shell_part(
+            "Chest_Plate" if is_armor else "Under_Tunic",
+            "primary" if is_armor else "secondary",
+            (0, 0.70 * h, -0.14 * d),
+            (0.38 * w * chest_mul, 0.19 * h, 0.28 * d),
+            thickness=0.036,
+            arc_depth=0.14 * d,
+            taper_top=0.96,
+            taper_bot=0.80,
+            bone_name="Chest_Armor",
+        )
+    )
     if is_armor:
         scene.parts.append(make_chamfered_box_part("Sternal_Keel", "trim", (0, 0.70 * h, -0.28 * d), (0.055 * w, 0.18 * h, 0.08 * d), 0.008, bone_name="Chest_Armor"))
     scene.parts.append(make_tube_part("Gorget_Collar", "trim" if is_armor else "secondary", (0, 0.82 * h, 0), (0, 0.87 * h, 0), (0.115 * w, 0.22 * d), (0.130 * w, 0.24 * d), 14, bone_name="Neck"))
@@ -2316,39 +2545,39 @@ def build_humanoid_scene(spec: dict[str, Any]) -> SceneAsset:
         else:
             scene.parts.append(make_tube_part("Cultural_Cap", "trim", (0, 0.92 * h, 0), (0, h, 0), (0.115 * w, 0.24 * d), (0.105 * w, 0.22 * d), 12, bone_name="Headgear"))
 
-    # 3. Layered Pauldrons (spanning exact width W) + Steampunk Pack / Flowing Cloak
+    # 3. Contoured Layered Pauldron Shells (spanning exact width W) + Steampunk Pack / Flowing Cloak
     for tag, sx in (("L", -1.0), ("R", 1.0)):
         pw = (0.22 if is_robe else (0.20 if is_heavy else 0.17)) * w
         pd = (0.56 if is_robe else 0.46) * d
-        scene.parts.append(make_chamfered_box_part(f"Pauldron_Upper_{tag}", "primary" if is_armor else "secondary", (sx * 0.30 * w, 0.79 * h, 0), (pw, 0.062 * h, pd), 0.012, (0, 0, -sx * 0.22), f"UpperArm_{tag}"))
-        scene.parts.append(make_chamfered_box_part(f"Pauldron_Lower_{tag}", "secondary" if is_armor else "primary", (sx * 0.36 * w, 0.745 * h, 0), (pw * 0.92, 0.052 * h, pd * 0.92), 0.010, (0, 0, -sx * 0.32), f"UpperArm_{tag}"))
+        scene.parts.append(_make_curved_shell_part(f"Pauldron_Upper_{tag}", "primary" if is_armor else "secondary", (sx * 0.30 * w, 0.79 * h, 0), (pd, 0.062 * h, pw), 0.026, 0.045 * w, 0.86, 1.0, (0, math.pi * 0.5, -sx * 0.22), f"UpperArm_{tag}"))
+        scene.parts.append(_make_curved_shell_part(f"Pauldron_Lower_{tag}", "secondary" if is_armor else "primary", (sx * 0.36 * w, 0.745 * h, 0), (pd * 0.92, 0.052 * h, pw * 0.92), 0.022, 0.038 * w, 0.90, 1.0, (0, math.pi * 0.5, -sx * 0.32), f"UpperArm_{tag}"))
         scene.parts.append(make_chamfered_box_part(f"Pauldron_Rim_{tag}", "trim", (sx * 0.44 * w, 0.72 * h, 0), (0.12 * w, 0.022 * h, pd * 0.96), 0.005, (0, 0, -sx * 0.32), f"UpperArm_{tag}"))
 
     if "steampunk" in subcat.lower():
         scene.parts.append(make_chamfered_box_part("Steam_Pack", "secondary", (0, 0.69 * h, 0.34 * d), (0.26 * w, 0.18 * h, 0.32 * d), 0.02, bone_name="Chest"))
         for tag, sx in (("L", -1.0), ("R", 1.0)):
-            scene.parts.append(make_tube_part(f"Steam_Valve_{tag}", "trim", (sx * 0.09 * w, 0.68 * h, 0.40 * d), (sx * 0.09 * w, 0.84 * h, 0.40 * d), (0.030, 0.030), (0.026, 0.026), 8, bone_name="Chest"))
+            scene.parts.append(make_tube_part(f"Steam_Valve_{tag}", "trim", (sx * 0.09 * w, 0.68 * h, 0.40 * d), (sx * 0.09 * w, 0.84 * h, 0.40 * d), (0.030, 0.030), (0.026, 0.026), 10, bone_name="Chest"))
 
-    # 4. Belt, Sash & Skirt / Tassets / Flowing Rear Mantle (reaches +0.50*d back)
-    scene.parts.append(make_chamfered_box_part("Belt", "secondary", (0, 0.56 * h, 0), (0.40 * w, 0.05 * h, 0.56 * d), 0.008, bone_name="Pelvis"))
+    # 4. Belt, Sash & Contoured Skirt / Tasset Shells (reaches +0.50*d back)
+    scene.parts.append(make_chamfered_box_part("Belt", "secondary", (0, 0.56 * h, 0), (0.40 * w * waist_mul, 0.05 * h, 0.56 * d * waist_mul), 0.008, bone_name="Pelvis"))
     scene.parts.append(make_chamfered_box_part("Belt_Buckle", "trim", (0, 0.56 * h, -0.29 * d), (0.08 * w, 0.055 * h, 0.08 * d), 0.006, bone_name="Pelvis"))
     scene.parts.append(make_chamfered_box_part("Sash_Diagonal", "trim", (0, 0.68 * h, -0.02 * d), (0.065 * w, 0.28 * h, 0.56 * d), 0.006, (0, 0, 0.68), "Spine_Middle"))
     skirt_h = h * (0.34 if is_robe else (0.27 if not is_heavy else 0.19))
     skirt_y = h * (0.41 if is_robe else (0.44 if not is_heavy else 0.48))
-    scene.parts.append(make_chamfered_box_part("Coat_Skirt_Back", "primary", (0, skirt_y, 0.28 * d), (0.42 * w, skirt_h, 0.22 * d), 0.012, (0.28, 0, 0), "Hem_Back"))
+    scene.parts.append(_make_curved_shell_part("Coat_Skirt_Back", "primary", (0, skirt_y, 0.28 * d), (0.42 * w, skirt_h, 0.22 * d), 0.026, -0.06 * d, 0.86, 1.06, (0.28, 0, 0), "Hem_Back"))
     for tag, sx in (("L", -1.0), ("R", 1.0)):
-        scene.parts.append(make_chamfered_box_part(f"Tasset_Skirt_{tag}", "secondary" if is_heavy else "primary", (sx * 0.20 * w, skirt_y + 0.02 * h, 0.02), (0.14 * w, skirt_h * 0.86, 0.36 * d), 0.010, (0, 0, sx * 0.14), f"Hem_{tag}"))
+        scene.parts.append(_make_curved_shell_part(f"Tasset_Skirt_{tag}", "secondary" if is_heavy else "primary", (sx * 0.20 * w, skirt_y + 0.02 * h, 0.02), (0.36 * d, skirt_h * 0.86, 0.14 * w), 0.024, 0.04 * w * sx, 0.88, 1.04, (0, math.pi * 0.5, sx * 0.14), f"Hem_{tag}"))
 
-    # 5. Articulated Arms, Gauntlets/Cuffs, Legs, Knee Cops & Grounded Boots (Y=0.0, toe reaches -0.50*d)
+    # 5. Articulated Arms, Gauntlets/Cuffs, Legs, Contoured Knee Cops & Grounded Boots (Y=0.0, toe reaches -0.50*d)
     for tag, sx in (("L", -1.0), ("R", 1.0)):
-        scene.parts.append(make_tube_part(f"UpperArm_{tag}", "primary", (sx * 0.30 * w, 0.73 * h, 0), (sx * 0.32 * w, 0.59 * h, 0), (0.068 * w, 0.14 * d), (0.058 * w, 0.12 * d), 10, bone_name=f"UpperArm_{tag}"))
-        scene.parts.append(make_tube_part(f"Forearm_Gauntlet_{tag}", "secondary" if is_armor else "primary", (sx * 0.32 * w, 0.59 * h, 0), (sx * 0.33 * w, 0.45 * h, -0.05 * d), (0.056 * w, 0.12 * d), (0.066 * w, 0.14 * d), 10, bone_name=f"Forearm_{tag}"))
-        scene.parts.append(make_tube_part(f"Cuff_Lip_{tag}", "trim", (sx * 0.33 * w, 0.46 * h, -0.04 * d), (sx * 0.33 * w, 0.44 * h, -0.06 * d), (0.072 * w, 0.15 * d), (0.072 * w, 0.15 * d), 10, bone_name=f"Glove_{tag}"))
+        scene.parts.append(make_tube_part(f"UpperArm_{tag}", "primary", (sx * 0.30 * w, 0.73 * h, 0), (sx * 0.32 * w, 0.59 * h, 0), (0.068 * w * limb_mul, 0.14 * d * limb_mul), (0.058 * w * limb_mul, 0.12 * d * limb_mul), 12, bone_name=f"UpperArm_{tag}"))
+        scene.parts.append(make_tube_part(f"Forearm_Gauntlet_{tag}", "secondary" if is_armor else "primary", (sx * 0.32 * w, 0.59 * h, 0), (sx * 0.33 * w, 0.45 * h, -0.05 * d), (0.056 * w * limb_mul, 0.12 * d * limb_mul), (0.066 * w * limb_mul, 0.14 * d * limb_mul), 12, bone_name=f"Forearm_{tag}"))
+        scene.parts.append(make_tube_part(f"Cuff_Lip_{tag}", "trim", (sx * 0.33 * w, 0.46 * h, -0.04 * d), (sx * 0.33 * w, 0.44 * h, -0.06 * d), (0.072 * w, 0.15 * d), (0.072 * w, 0.15 * d), 12, bone_name=f"Glove_{tag}"))
         scene.parts.append(make_chamfered_box_part(f"Glove_{tag}", "secondary", (sx * 0.33 * w, 0.41 * h, -0.08 * d), (0.068 * w, 0.055 * h, 0.14 * d), 0.008, bone_name=f"Glove_{tag}"))
 
-        scene.parts.append(make_tube_part(f"Thigh_{tag}", "secondary", (sx * 0.145 * w, 0.48 * h, 0), (sx * 0.145 * w, 0.28 * h, 0), (0.088 * w, 0.18 * d), (0.068 * w, 0.14 * d), 10, bone_name=f"Thigh_{tag}"))
-        scene.parts.append(make_tube_part(f"Greave_{tag}", "primary" if is_armor else "secondary", (sx * 0.145 * w, 0.28 * h, 0), (sx * 0.145 * w, 0.08 * h, 0.01), (0.072 * w, 0.15 * d), (0.054 * w, 0.12 * d), 10, bone_name=f"Shin_{tag}"))
-        scene.parts.append(make_chamfered_box_part(f"KneeCop_{tag}", "trim", (sx * 0.145 * w, 0.285 * h, -0.09 * d), (0.105 * w, 0.048 * h, 0.20 * d), 0.008, bone_name=f"Shin_{tag}"))
+        scene.parts.append(make_tube_part(f"Thigh_{tag}", "secondary", (sx * 0.145 * w, 0.48 * h, 0), (sx * 0.145 * w, 0.28 * h, 0), (0.088 * w * limb_mul, 0.18 * d * limb_mul), (0.068 * w * limb_mul, 0.14 * d * limb_mul), 12, bone_name=f"Thigh_{tag}"))
+        scene.parts.append(make_tube_part(f"Greave_{tag}", "primary" if is_armor else "secondary", (sx * 0.145 * w, 0.28 * h, 0), (sx * 0.145 * w, 0.08 * h, 0.01), (0.072 * w * limb_mul, 0.15 * d * limb_mul), (0.054 * w * limb_mul, 0.12 * d * limb_mul), 12, bone_name=f"Shin_{tag}"))
+        scene.parts.append(_make_curved_shell_part(f"KneeCop_{tag}", "trim", (sx * 0.145 * w, 0.285 * h, -0.09 * d), (0.105 * w, 0.048 * h, 0.20 * d), 0.020, 0.05 * d, 0.88, 0.88, bone_name=f"Shin_{tag}"))
         scene.parts.append(make_chamfered_box_part(f"Boot_{tag}", "secondary", (sx * 0.145 * w, 0.05 * h, -0.18 * d), (0.125 * w, 0.060 * h, 0.56 * d), 0.010, bone_name=f"Foot_{tag}"))
         scene.parts.append(make_chamfered_box_part(f"BootSole_{tag}", "trim" if is_armor else "secondary", (sx * 0.145 * w, 0.012 * h, -0.18 * d), (0.132 * w, 0.024 * h, 0.58 * d), 0.005, bone_name=f"Foot_{tag}"))
 
@@ -2369,13 +2598,17 @@ def _mob_skeleton(archetype: str, species: str, w: float, h: float, d: float) ->
     ]
     if archetype == "serpent":
         specs.extend([
-            ("Spine_01", "Root", (0.0, 0.22 * h, 0.28 * d)),
-            ("Spine_02", "Spine_01", (0.0, 0.30 * h, 0.04 * d)),
-            ("Chest", "Spine_02", (0.0, 0.56 * h, -0.22 * d)),
+            ("Spine_01", "Root", (0.0, 0.22 * h, 0.22 * d)),
+            ("Spine_02", "Spine_01", (0.0, 0.26 * h, 0.08 * d)),
+            ("Spine_03", "Spine_02", (0.0, 0.36 * h, -0.06 * d)),
+            ("Chest", "Spine_03", (0.0, 0.56 * h, -0.22 * d)),
             ("Neck", "Chest", (0.0, 0.78 * h, -0.34 * d)),
             ("Head", "Neck", (0.0, 0.86 * h, -0.40 * d)),
             ("Jaw", "Head", (0.0, 0.79 * h, -0.42 * d)),
-            ("Tail_01", "Spine_01", (0.0, 0.16 * h, 0.36 * d)),
+            ("Tail_01", "Spine_01", (0.0, 0.16 * h, 0.32 * d)),
+            ("Tail_02", "Tail_01", (0.0, 0.12 * h, 0.40 * d)),
+            ("Tail_03", "Tail_02", (0.0, 0.09 * h, 0.46 * d)),
+            ("Tail_04", "Tail_03", (0.0, 0.07 * h, 0.50 * d)),
         ])
     elif archetype == "arachnid":
         specs.extend([
@@ -2385,13 +2618,22 @@ def _mob_skeleton(archetype: str, species: str, w: float, h: float, d: float) ->
             ("Head", "Neck", (0.0, 0.52 * h, -0.30 * d)),
             ("Jaw", "Head", (0.0, 0.46 * h, -0.34 * d)),
             ("Tail_01", "Pelvis", (0.0, 0.52 * h, 0.26 * d)),
+            ("Tail_02", "Tail_01", (0.0, 0.72 * h, 0.36 * d)),
+            ("Tail_03", "Tail_02", (0.0, 0.92 * h, 0.18 * d)),
         ])
         for tag, sx in (("L", -1.0), ("R", 1.0)):
             specs.extend([
                 (f"Arm_{tag}_01", "Chest", (sx * 0.20 * w, 0.44 * h, -0.18 * d)),
+                (f"Arm_{tag}_02", f"Arm_{tag}_01", (sx * 0.26 * w, 0.40 * h, -0.32 * d)),
                 (f"Leg_{tag}1_01", "Chest", (sx * 0.18 * w, 0.34 * h, -0.14 * d)),
+                (f"Leg_{tag}1_02", f"Leg_{tag}1_01", (sx * 0.36 * w, 0.42 * h, -0.14 * d)),
+                (f"Leg_{tag}1_03", f"Leg_{tag}1_02", (sx * 0.48 * w, 0.02 * h, -0.10 * d)),
                 (f"Leg_{tag}2_01", "Chest", (sx * 0.20 * w, 0.34 * h, 0.0)),
+                (f"Leg_{tag}2_02", f"Leg_{tag}2_01", (sx * 0.38 * w, 0.42 * h, 0.0)),
+                (f"Leg_{tag}2_03", f"Leg_{tag}2_02", (sx * 0.48 * w, 0.02 * h, 0.04 * d)),
                 (f"Leg_{tag}3_01", "Pelvis", (sx * 0.18 * w, 0.34 * h, 0.14 * d)),
+                (f"Leg_{tag}3_02", f"Leg_{tag}3_01", (sx * 0.36 * w, 0.42 * h, 0.14 * d)),
+                (f"Leg_{tag}3_03", f"Leg_{tag}3_02", (sx * 0.48 * w, 0.02 * h, 0.18 * d)),
             ])
     elif archetype in ("wyvern",):
         specs.extend([
@@ -2401,12 +2643,18 @@ def _mob_skeleton(archetype: str, species: str, w: float, h: float, d: float) ->
             ("Neck", "Chest", (0.0, 0.68 * h, -0.24 * d)),
             ("Head", "Neck", (0.0, 0.80 * h, -0.34 * d)),
             ("Jaw", "Head", (0.0, 0.74 * h, -0.36 * d)),
-            ("Tail_01", "Pelvis", (0.0, 0.42 * h, 0.22 * d)),
+            ("Tail_01", "Pelvis", (0.0, 0.42 * h, 0.20 * d)),
+            ("Tail_02", "Tail_01", (0.0, 0.40 * h, 0.32 * d)),
+            ("Tail_03", "Tail_02", (0.0, 0.42 * h, 0.44 * d)),
         ])
         for tag, sx in (("L", -1.0), ("R", 1.0)):
             specs.extend([
                 (f"Wing_{tag}_01", "Chest", (sx * 0.12 * w, 0.58 * h, -0.10 * d)),
+                (f"Wing_{tag}_02", f"Wing_{tag}_01", (sx * 0.24 * w, 0.72 * h, -0.14 * d)),
+                (f"Wing_{tag}_03", f"Wing_{tag}_02", (sx * 0.38 * w, 0.86 * h, -0.12 * d)),
                 (f"Leg_{tag}_01", "Pelvis", (sx * 0.14 * w, 0.42 * h, 0.06 * d)),
+                (f"Leg_{tag}_02", f"Leg_{tag}_01", (sx * 0.17 * w, 0.22 * h, 0.02 * d)),
+                (f"Leg_{tag}_03", f"Leg_{tag}_02", (sx * 0.18 * w, 0.02 * h, 0.02 * d)),
             ])
     elif archetype in ("raptor", "alpha_rex"):
         specs.extend([
@@ -2416,12 +2664,18 @@ def _mob_skeleton(archetype: str, species: str, w: float, h: float, d: float) ->
             ("Neck", "Chest", (0.0, 0.72 * h, -0.25 * d)),
             ("Head", "Neck", (0.0, 0.84 * h, -0.34 * d)),
             ("Jaw", "Head", (0.0, 0.76 * h, -0.36 * d)),
-            ("Tail_01", "Pelvis", (0.0, 0.44 * h, 0.20 * d)),
+            ("Tail_01", "Pelvis", (0.0, 0.44 * h, 0.16 * d)),
+            ("Tail_02", "Tail_01", (0.0, 0.46 * h, 0.28 * d)),
+            ("Tail_03", "Tail_02", (0.0, 0.48 * h, 0.38 * d)),
+            ("Tail_04", "Tail_03", (0.0, 0.47 * h, 0.47 * d)),
         ])
         for tag, sx in (("L", -1.0), ("R", 1.0)):
             specs.extend([
                 (f"Leg_{tag}_01", "Pelvis", (sx * 0.24 * w, 0.44 * h, 0.04 * d)),
+                (f"Leg_{tag}_02", f"Leg_{tag}_01", (sx * 0.32 * w, 0.24 * h, 0.02 * d)),
+                (f"Leg_{tag}_03", f"Leg_{tag}_02", (sx * 0.32 * w, 0.02 * h, 0.02 * d)),
                 (f"Arm_{tag}_01", "Chest", (sx * 0.18 * w, 0.48 * h, -0.16 * d)),
+                (f"Arm_{tag}_02", f"Arm_{tag}_01", (sx * 0.24 * w, 0.36 * h, -0.20 * d)),
             ])
     elif archetype in ("oni", "golem", "titan"):
         specs.extend([
@@ -2435,8 +2689,21 @@ def _mob_skeleton(archetype: str, species: str, w: float, h: float, d: float) ->
         for tag, sx in (("L", -1.0), ("R", 1.0)):
             specs.extend([
                 (f"Arm_{tag}_01", "Chest", (sx * 0.34 * w, 0.70 * h, -0.02 * d)),
+                (f"Arm_{tag}_02", f"Arm_{tag}_01", (sx * 0.38 * w, 0.50 * h, -0.12 * d)),
                 (f"Leg_{tag}_01", "Pelvis", (sx * 0.18 * w, 0.44 * h, 0.0)),
+                (f"Leg_{tag}_02", f"Leg_{tag}_01", (sx * 0.18 * w, 0.22 * h, 0.0)),
+                (f"Leg_{tag}_03", f"Leg_{tag}_02", (sx * 0.18 * w, 0.02 * h, -0.04 * d)),
             ])
+        if species == "Abyssal_Kraken":
+            for ti in range(8):
+                ang = ti * TAU / 8.0
+                ca, sa = math.cos(ang), math.sin(ang)
+                t_p = f"Tentacle_{ti+1:02d}"
+                specs.extend([
+                    (f"{t_p}_01", "Pelvis", (ca * 0.16 * w, 0.26 * h, sa * 0.16 * d)),
+                    (f"{t_p}_02", f"{t_p}_01", (ca * 0.32 * w, 0.10 * h, sa * 0.32 * d)),
+                    (f"{t_p}_03", f"{t_p}_02", (ca * 0.46 * w, 0.26 * h, sa * 0.46 * d)),
+                ])
     else:  # quadruped
         specs.extend([
             ("Pelvis", "Root", (0.0, 0.48 * h, 0.18 * d)),
@@ -2445,12 +2712,18 @@ def _mob_skeleton(archetype: str, species: str, w: float, h: float, d: float) ->
             ("Neck", "Chest", (0.0, 0.64 * h, -0.28 * d)),
             ("Head", "Neck", (0.0, 0.74 * h, -0.36 * d)),
             ("Jaw", "Head", (0.0, 0.69 * h, -0.38 * d)),
-            ("Tail_01", "Pelvis", (0.0, 0.48 * h, 0.30 * d)),
+            ("Tail_01", "Pelvis", (0.0, 0.48 * h, 0.28 * d)),
+            ("Tail_02", "Tail_01", (0.0, 0.46 * h, 0.38 * d)),
+            ("Tail_03", "Tail_02", (0.0, 0.44 * h, 0.47 * d)),
         ])
         for tag, sx in (("L", -1.0), ("R", 1.0)):
             specs.extend([
                 (f"Leg_F{tag}_01", "Chest", (sx * 0.26 * w, 0.44 * h, -0.18 * d)),
+                (f"Leg_F{tag}_02", f"Leg_F{tag}_01", (sx * 0.28 * w, 0.22 * h, -0.18 * d)),
+                (f"Leg_F{tag}_03", f"Leg_F{tag}_02", (sx * 0.28 * w, 0.02 * h, -0.18 * d)),
                 (f"Leg_B{tag}_01", "Pelvis", (sx * 0.26 * w, 0.46 * h, 0.18 * d)),
+                (f"Leg_B{tag}_02", f"Leg_B{tag}_01", (sx * 0.28 * w, 0.24 * h, 0.18 * d)),
+                (f"Leg_B{tag}_03", f"Leg_B{tag}_02", (sx * 0.28 * w, 0.02 * h, 0.18 * d)),
             ])
     return [BoneSpec(n, p, pos) for n, p, pos in specs]
 
@@ -2520,6 +2793,31 @@ def _make_tapered_snout_wedge(
     return make_loft_part(name, role, rings, True, True, 36.0, bone_name)
 
 
+def _make_curved_horn_sweep(
+    name: str,
+    role: str,
+    base: tuple[float, float, float],
+    tip: tuple[float, float, float],
+    r_base: float,
+    curve_offset: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    segs: int = 6,
+    bone_name: str = "Head",
+) -> MeshPart:
+    """Build a curved multi-ring sweep for horns, fangs, and claws."""
+    p0 = np.asarray(base, dtype=np.float64)
+    p2 = np.asarray(tip, dtype=np.float64)
+    mid = (p0 + p2) * 0.5 + np.asarray(curve_offset, dtype=np.float64)
+    pts: list[tuple[float, float, float]] = []
+    rads: list[tuple[float, float]] = []
+    for t in (0.0, 0.33, 0.67, 1.0):
+        u = 1.0 - t
+        pt = (u * u) * p0 + (2.0 * u * t) * mid + (t * t) * p2
+        pts.append((float(pt[0]), float(pt[1]), float(pt[2])))
+        rt = max(0.002, r_base * (1.0 - 0.86 * (t ** 1.25)))
+        rads.append((rt, rt * 1.15))
+    return make_sweep_tube_part(name, role, pts, rads, segs=segs, smooth_angle_deg=48.0, bone_name=bone_name)
+
+
 def _add_creature_head(
     scene: SceneAsset,
     neck_base: tuple[float, float, float],
@@ -2537,7 +2835,7 @@ def _add_creature_head(
     bone_head: str = "Head",
     bone_jaw: str = "Jaw",
 ) -> tuple[float, float, float]:
-    """Build 2-block cranium + brow ridge + tapered snout wedge + lower jaw + glowing eyes."""
+    """Build unified lofted cranium+snout with recessed eye sockets, lower jaw, curved fangs & horns."""
     hx, hy, hz = head_pos
     nx, ny, nz = neck_base
     mid_neck = ((nx + hx) * 0.5, (ny + hy) * 0.5 + 0.04 * head_h, (nz + hz) * 0.5)
@@ -2551,61 +2849,55 @@ def _add_creature_head(
             segs=10, bone_name=bone_neck,
         )
     )
-    # 2-block cranium: occipital dome + zygomatic temple block
-    scene.parts.append(
-        make_chamfered_box_part(
-            "Cranium_Occipital", "primary",
-            (hx, hy + 0.08 * head_h, hz + 0.14 * snout_len),
-            (head_w * 0.92, head_h * 0.72, max(0.06, snout_len * 0.52)),
-            bevel=min(0.03, head_w * 0.14), bone_name=bone_head,
-        )
-    )
-    scene.parts.append(
-        make_chamfered_box_part(
-            "Cranium_Cheek_Block", brow_role,
-            (hx, hy - 0.04 * head_h, hz - 0.02 * snout_len),
-            (head_w, head_h * 0.54, max(0.05, snout_len * 0.44)),
-            bevel=min(0.025, head_w * 0.12), bone_name=bone_head,
-        )
-    )
-    # Brow ridge overhang
-    scene.parts.append(
-        make_chamfered_box_part(
-            "Brow_Ridge", brow_role,
-            (hx, hy + 0.24 * head_h, hz - 0.16 * snout_len),
-            (head_w * 0.98, head_h * 0.22, max(0.04, snout_len * 0.38)),
-            bevel=min(0.015, head_w * 0.08), rotation=(0.18, 0.0, 0.0), bone_name=bone_head,
-        )
-    )
-    # Tapered upper snout wedge
-    snout_base_z = hz - 0.12 * snout_len
+    # Unified 6-station lofted cranium + brow + recessed orbital sockets + tapered snout
     snout_tip_z = hz - snout_len
-    scene.parts.append(
-        _make_tapered_snout_wedge(
-            "Snout_Wedge", snout_role,
-            snout_base_z, snout_tip_z, hy + 0.04 * head_h,
-            head_w * 0.38, head_h * 0.28, head_w * 0.16, head_h * 0.14,
-            drop_y=-0.04 * head_h, bone_name=bone_head,
-        )
-    )
+    skull_stations = [
+        # (z, y_off, rx, ry, brow_arch, orbital_pinch)
+        (hz + 0.36 * snout_len, 0.04 * head_h, head_w * 0.40, head_h * 0.34, 0.02 * head_h, 0.0),
+        (hz + 0.10 * snout_len, 0.06 * head_h, head_w * 0.48, head_h * 0.38, 0.06 * head_h, 0.04),
+        (hz - 0.14 * snout_len, 0.06 * head_h, head_w * 0.44, head_h * 0.34, 0.12 * head_h, 0.28),  # Recessed eye socket
+        (hz - 0.36 * snout_len, 0.02 * head_h, head_w * 0.34, head_h * 0.25, 0.04 * head_h, 0.08),
+        (hz - 0.72 * snout_len, -0.01 * head_h, head_w * 0.24, head_h * 0.18, 0.01 * head_h, 0.0),
+        (snout_tip_z, -0.02 * head_h, head_w * 0.14, head_h * 0.12, 0.0, 0.0),
+    ]
+    skull_rings: list[np.ndarray] = []
+    segs = 12
+    for sz, sy_off, srx, sry, b_arch, orb_pinch in skull_stations:
+        pts: list[list[float]] = []
+        for s in range(segs):
+            th = (s / segs) * TAU
+            ca, sa = math.cos(th), math.sin(th)
+            x = hx + ca * srx
+            y = hy + sy_off + sa * sry
+            if sa > 0.0:
+                y += b_arch * (sa ** 1.5)
+            # Carve recessed eye socket pocket on upper-lateral flanks (|ca| > 0.5, sa in [0, 0.65])
+            if orb_pinch > 0.0 and abs(ca) > 0.45 and -0.1 < sa < 0.70:
+                socket_fac = (1.0 - orb_pinch * (abs(ca) ** 1.4) * math.cos((sa - 0.25) * 2.0))
+                x = hx + ca * srx * max(0.55, socket_fac)
+            pts.append([x, y, sz])
+        skull_rings.append(np.asarray(pts, dtype=np.float64))
+    scene.parts.append(make_loft_part("Skull_Cranium_Snout", snout_role, skull_rings, True, True, 44.0, bone_head))
+
     # Lower jaw wedge
+    snout_base_z = hz - 0.12 * snout_len
     jaw_drop = -0.14 * head_h - jaw_open * head_h * 0.35
     scene.parts.append(
         _make_tapered_snout_wedge(
-            "Lower_Jaw", "secondary",
+            "Lower_Jaw", brow_role,
             snout_base_z + 0.08 * snout_len, snout_tip_z + 0.10 * snout_len,
             hy - 0.18 * head_h,
             head_w * 0.32, head_h * 0.16, head_w * 0.13, head_h * 0.09,
             drop_y=jaw_drop, bone_name=bone_jaw,
         )
     )
-    # Glowing eyes seated beneath brow ridge
+    # Glowing eyes seated inside recessed orbital sockets beneath brow ridge
     eye_r = max(0.022, head_w * 0.13 * eye_scale)
     for tag, sx in (("L", -1.0), ("R", 1.0)):
         scene.parts.append(
             make_sphere_part(
                 f"Eye_{tag}", "emissive",
-                (hx + sx * head_w * 0.38, hy + 0.10 * head_h, hz - 0.16 * snout_len),
+                (hx + sx * head_w * 0.34, hy + 0.10 * head_h, hz - 0.15 * snout_len),
                 (eye_r * 0.85, eye_r * 0.92, eye_r * 1.15),
                 segs=8, rings_cnt=6, bone_name=bone_head,
             )
@@ -2616,21 +2908,21 @@ def _add_creature_head(
             fz = snout_tip_z + 0.16 * snout_len + (0.14 * snout_len if abs(sx) < 0.5 else 0.04 * snout_len)
             fx = hx + sx * head_w * 0.24
             scene.parts.append(
-                make_crystal_spire_part(
+                _make_curved_horn_sweep(
                     f"Fang_Upper_{idx}", "trim",
                     (fx, hy - 0.04 * head_h, fz),
-                    (fx, hy - 0.28 * head_h, fz),
-                    f_r, 4, bone_name=bone_head,
+                    (fx, hy - 0.28 * head_h, fz + 0.04 * snout_len),
+                    f_r, (0.0, 0.0, -0.04 * snout_len), segs=5, bone_name=bone_head,
                 )
             )
     if crest_horns:
         for tag, sx in (("L", -1.0), ("R", 1.0)):
             scene.parts.append(
-                make_crystal_spire_part(
+                _make_curved_horn_sweep(
                     f"Brow_Horn_{tag}", "trim",
-                    (hx + sx * head_w * 0.34, hy + 0.30 * head_h, hz + 0.06 * snout_len),
+                    (hx + sx * head_w * 0.32, hy + 0.26 * head_h, hz + 0.06 * snout_len),
                     (hx + sx * head_w * 0.68, hy + 0.85 * head_h, hz + 0.55 * snout_len),
-                    max(0.018, head_w * 0.12), 5, bone_name=bone_head,
+                    max(0.018, head_w * 0.12), (sx * head_w * 0.10, 0.16 * head_h, 0.0), segs=6, bone_name=bone_head,
                 )
             )
     return (hx, hy - 0.08 * head_h, snout_tip_z + 0.12 * snout_len)
@@ -2675,21 +2967,21 @@ def _add_leg_digitigrade(
     for ti, tx_off in enumerate((-0.55, 0.0, 0.55)):
         tx = fx + tx_off * r_hip * 1.1
         scene.parts.append(
-            make_crystal_spire_part(
+            _make_curved_horn_sweep(
                 f"Talon_{tag}_{ti}", claw_role,
                 (tx, pad_h * 0.45, fz - r_hip * 0.95),
-                (tx, pad_h * 0.12, fz - r_hip * 1.85),
-                max(0.012, r_hip * 0.22), 4, bone_name=bone_name,
+                (tx, pad_h * 0.10, fz - r_hip * 1.85),
+                max(0.012, r_hip * 0.22), (0.0, pad_h * 0.45, 0.0), segs=5, bone_name=bone_name,
             )
         )
     if sickle_claw:
         sign_in = 1.0 if hx < 0 else -1.0
         scene.parts.append(
-            make_crystal_spire_part(
+            _make_curved_horn_sweep(
                 f"SickleClaw_{tag}", claw_role,
                 (fx + sign_in * r_hip * 0.65, pad_h * 1.1, fz - r_hip * 0.35),
                 (fx + sign_in * r_hip * 0.95, pad_h * 2.4, fz - r_hip * 1.45),
-                max(0.014, r_hip * 0.24), 4, bone_name=bone_name,
+                max(0.014, r_hip * 0.24), (0.0, pad_h * 0.9, -r_hip * 0.3), segs=5, bone_name=bone_name,
             )
         )
     return (fx, 0.0, fz)
@@ -2753,22 +3045,35 @@ def _add_wyvern_wing(
     scene.parts.append(make_crystal_spire_part(f"WingThumb_{tag}", "trim", wrist, (wx + sx * r_arm * 1.5, wy + r_arm * 2.2, wz - r_arm * 3.8), r_arm * 0.68, 4, bone_name=bone_name))
     for fi, tip in enumerate(tips):
         scene.parts.append(make_tube_part(f"WingFinger_{tag}_{fi}", strut_role, wrist, tip, (r_arm * 0.52, r_arm * 0.52), (max(0.012, r_arm * 0.20), max(0.012, r_arm * 0.20)), 6, bone_name=bone_name))
-    # Watertight solid airfoil membrane wedges (trailing edge slightly raised/thickened)
-    t_mem = max(0.014, r_arm * 0.26)
-    panels = [
-        (shoulder, elbow, wrist, tips[-1]),
-        (wrist, tips[0], tips[1], tips[2]),
+    # 6x4 cambered scalloped patagium membrane (6 spanwise stations x 4 chordwise verts)
+    t_mem = max(0.014, r_arm * 0.24)
+    sh_v = np.asarray(shoulder, dtype=np.float64)
+    el_v = np.asarray(elbow, dtype=np.float64)
+    wr_v = np.asarray(wrist, dtype=np.float64)
+    t0_v, t1_v, t2_v = [np.asarray(tp, dtype=np.float64) for tp in tips[:3]]
+    lead_pts = [
+        sh_v,
+        (sh_v + el_v) * 0.5,
+        el_v,
+        wr_v,
+        (wr_v + t0_v) * 0.5,
+        t0_v,
     ]
-    for pi, (p0, p1, p2, p3) in enumerate(panels):
-        c_front = (np.asarray(p0) + np.asarray(p1)) * 0.5
-        c_mid = (np.asarray(p1) + np.asarray(p2)) * 0.5
-        c_outer = np.asarray(p2)
-        c_trail = np.asarray(p3)
-        rings = []
-        for pt_a, pt_b in ((np.asarray(p0), c_trail), (c_front, c_trail * 0.65 + np.asarray(p2) * 0.35), (c_mid, c_outer)):
-            up_v = np.array([0.0, t_mem * 0.5, 0.0])
-            rings.append(np.array([pt_a + up_v, pt_b + up_v, pt_b - up_v, pt_a - up_v], dtype=np.float64))
-        scene.parts.append(make_loft_part(f"WingMembrane_{tag}_{pi}", mem_role, rings, True, True, 35.0, bone_name))
+    trail_pts = [
+        sh_v + np.array([0.0, -r_arm * 1.2, r_arm * 4.5]),
+        (sh_v + t2_v) * 0.5 + np.array([0.0, r_arm * 0.4, r_arm * 1.2]),
+        t2_v,
+        (t2_v + t1_v) * 0.5 + np.array([0.0, r_arm * 0.3, -r_arm * 0.6]),
+        t1_v,
+        (t1_v + t0_v) * 0.5 + np.array([0.0, r_arm * 0.2, -r_arm * 0.4]),
+    ]
+    rings = []
+    for st_i, (p_lead, p_trail) in enumerate(zip(lead_pts, trail_pts)):
+        camber = r_arm * 0.55 * math.sin((st_i / 5.0) * math.pi)
+        p_mid = (p_lead + p_trail) * 0.5 + np.array([0.0, camber, 0.0])
+        up_v = np.array([0.0, t_mem * 0.5, 0.0])
+        rings.append(np.array([p_lead + up_v, p_mid + up_v, p_trail, p_mid - up_v], dtype=np.float64))
+    scene.parts.append(make_loft_part(f"WingMembrane_{tag}", mem_role, rings, True, True, 44.0, bone_name))
 
 
 def _build_mob_quadruped(scene: SceneAsset, w: float, h: float, d: float, species: str) -> None:
@@ -3042,17 +3347,39 @@ def _build_mob_wyvern(scene: SceneAsset, w: float, h: float, d: float, species: 
         for tag, sx in (("L", -1.0), ("R", 1.0)):
             scene.parts.append(make_sphere_part(f"Eye_{tag}", "emissive", (sx * 0.06 * w, y_body + 0.08 * h, -0.32 * d), (0.035 * w, 0.045 * h, 0.035 * d), 8, 6, "Head"))
             scene.parts.append(make_sweep_tube_part(f"Antenna_{tag}", "trim", [(sx * 0.04 * w, y_body + 0.14 * h, -0.28 * d), (sx * 0.10 * w, y_body + 0.26 * h, -0.40 * d), (sx * 0.14 * w, y_body + 0.30 * h, -0.50 * d)], [(0.018, 0.018), (0.015, 0.015), (0.008, 0.008)], 6, bone_name="Head"))
-            # Broad Forewing & Hindwing airfoil slabs
+            # 6x4 cambered scalloped Forewing & Hindwing patagium membranes
             fw_rings = []
-            for ft, fx, fy in ((0.0, sx * 0.10 * w, y_body + 0.08 * h), (0.45, sx * 0.30 * w, h * 0.80), (1.0, sx * 0.50 * w, h)):
-                fz_f, fz_b = -0.18 * d - 0.12 * d * ft, 0.12 * d + 0.06 * d * ft
-                fw_rings.append(np.array([[fx, fy + 0.018, fz_f], [fx, fy + 0.018, fz_b], [fx, fy - 0.018, fz_b], [fx, fy - 0.018, fz_f]], dtype=np.float64))
-            scene.parts.append(make_loft_part(f"Forewing_{tag}", "secondary", fw_rings, True, True, 35.0, f"Wing_{tag}_01"))
+            for si in range(6):
+                ft = si / 5.0
+                fx = sx * (0.10 + 0.40 * ft) * w
+                fy = (y_body + 0.08 * h) * (1.0 - ft) + h * ft + 0.04 * h * math.sin(ft * math.pi)
+                fz_f = -0.18 * d - 0.12 * d * ft
+                fz_b = 0.12 * d + 0.06 * d * ft - 0.03 * d * abs(math.sin(ft * math.pi * 2.0))
+                fz_m = (fz_f + fz_b) * 0.5
+                camber = 0.028 * h * math.sin(ft * math.pi)
+                fw_rings.append(np.array([
+                    [fx, fy + 0.016, fz_f],
+                    [fx, fy + 0.016 + camber, fz_m],
+                    [fx, fy, fz_b],
+                    [fx, fy - 0.014 + camber * 0.5, fz_m],
+                ], dtype=np.float64))
+            scene.parts.append(make_loft_part(f"Forewing_{tag}", "secondary", fw_rings, True, True, 42.0, f"Wing_{tag}_01"))
             hw_rings = []
-            for ft, hx_w, hy_w in ((0.0, sx * 0.09 * w, y_body + 0.02 * h), (0.5, sx * 0.24 * w, y_body + 0.06 * h), (1.0, sx * 0.36 * w, y_body + 0.02 * h)):
-                hz_f, hz_b = 0.04 * d, 0.28 * d + 0.14 * d * ft
-                hw_rings.append(np.array([[hx_w, hy_w + 0.015, hz_f], [hx_w, hy_w + 0.015, hz_b], [hx_w, hy_w - 0.015, hz_b], [hx_w, hy_w - 0.015, hz_f]], dtype=np.float64))
-            scene.parts.append(make_loft_part(f"Hindwing_{tag}", "primary", hw_rings, True, True, 35.0, f"Wing_{tag}_01"))
+            for si in range(6):
+                ft = si / 5.0
+                hx_w = sx * (0.09 + 0.27 * ft) * w
+                hy_w = y_body + 0.02 * h + 0.04 * h * math.sin(ft * math.pi)
+                hz_f = 0.04 * d
+                hz_b = 0.28 * d + 0.14 * d * ft - 0.025 * d * abs(math.sin(ft * math.pi * 2.0))
+                hz_m = (hz_f + hz_b) * 0.5
+                camber = 0.020 * h * math.sin(ft * math.pi)
+                hw_rings.append(np.array([
+                    [hx_w, hy_w + 0.014, hz_f],
+                    [hx_w, hy_w + 0.014 + camber, hz_m],
+                    [hx_w, hy_w, hz_b],
+                    [hx_w, hy_w - 0.012 + camber * 0.5, hz_m],
+                ], dtype=np.float64))
+            scene.parts.append(make_loft_part(f"Hindwing_{tag}", "primary", hw_rings, True, True, 42.0, f"Wing_{tag}_01"))
             scene.parts.append(make_sphere_part(f"Wing_Eyespot_{tag}", "emissive", (sx * 0.33 * w, h * 0.78, -0.06 * d), (0.045 * w, 0.045 * h, 0.055 * d), 8, 6, f"Wing_{tag}_01"))
         for li in range(6):
             sx = -1.0 if li < 3 else 1.0
@@ -3731,63 +4058,111 @@ def write_glb(scene: SceneAsset, output_path: str) -> None:
             "skeleton": root_bone,
         })
 
-        # 3 Animation tracks: Idle_loop, Walk_loop, Attack_01 (t=0 is exact bind pose)
+        # 3 Animation tracks: Idle_loop, Walk_loop, Attack_01 (16 keyframes, t=0/1 exact bind pose, root bob + phase lag)
         if scene.spec.get("category") == "mobs":
-            anim_targets: tuple[tuple[str, float], ...] = (
-                ("Chest", 0.6),
-                ("Neck", 0.8),
-                ("Head", 1.0),
-                ("Jaw", -1.2),
-                ("Leg_FL_01", 1.0),
-                ("Leg_FR_01", -1.0),
-                ("Leg_BL_01", -1.0),
-                ("Leg_BR_01", 1.0),
-                ("Leg_L_01", 1.0),
-                ("Leg_R_01", -1.0),
-                ("Leg_L1_01", 1.0),
-                ("Leg_R1_01", -1.0),
-                ("Leg_L2_01", -1.0),
-                ("Leg_R2_01", 1.0),
-                ("Leg_L3_01", 1.0),
-                ("Leg_R3_01", -1.0),
-                ("Arm_L_01", -1.0),
-                ("Arm_R_01", 1.0),
-                ("Wing_L_01", -1.1),
-                ("Wing_R_01", 1.1),
-                ("Tail_01", 0.7),
-            )
+            anim_targets: list[tuple[str, float, float]] = [
+                ("Spine_01", 0.45, 0.0),
+                ("Spine_02", 0.55, 0.35),
+                ("Spine_03", 0.65, 0.70),
+                ("Chest", 0.60, 0.25),
+                ("Neck", 0.80, 0.55),
+                ("Head", 1.00, 0.80),
+                ("Jaw", -1.20, 0.60),
+                ("Leg_FL_01", 1.0, 0.0),
+                ("Leg_FL_02", -0.65, 0.35),
+                ("Leg_FR_01", -1.0, 0.0),
+                ("Leg_FR_02", 0.65, 0.35),
+                ("Leg_BL_01", -1.0, 0.20),
+                ("Leg_BL_02", 0.65, 0.55),
+                ("Leg_BR_01", 1.0, 0.20),
+                ("Leg_BR_02", -0.65, 0.55),
+                ("Leg_L_01", 1.0, 0.0),
+                ("Leg_L_02", -0.65, 0.35),
+                ("Leg_R_01", -1.0, 0.0),
+                ("Leg_R_02", 0.65, 0.35),
+                ("Leg_L1_01", 1.0, 0.0),
+                ("Leg_R1_01", -1.0, 0.0),
+                ("Leg_L2_01", -1.0, 0.30),
+                ("Leg_R2_01", 1.0, 0.30),
+                ("Leg_L3_01", 1.0, 0.60),
+                ("Leg_R3_01", -1.0, 0.60),
+                ("Arm_L_01", -1.0, 0.15),
+                ("Arm_L_02", -0.60, 0.45),
+                ("Arm_R_01", 1.0, 0.15),
+                ("Arm_R_02", 0.60, 0.45),
+                ("Wing_L_01", -1.1, 0.0),
+                ("Wing_R_01", 1.1, 0.0),
+                ("Wing_L_02", -1.25, 0.55),
+                ("Wing_R_02", 1.25, 0.55),
+                ("Wing_L_03", -1.35, 1.05),
+                ("Wing_R_03", 1.35, 1.05),
+                ("Tail_01", 0.70, 0.30),
+                ("Tail_02", 0.85, 0.75),
+                ("Tail_03", 1.00, 1.20),
+                ("Tail_04", 1.15, 1.65),
+            ]
+            for ti in range(1, 9):
+                sgn = 1.0 if ti % 2 == 1 else -1.0
+                anim_targets.extend([
+                    (f"Tentacle_{ti:02d}_01", 0.65 * sgn, 0.25 * (ti % 4)),
+                    (f"Tentacle_{ti:02d}_02", 0.85 * sgn, 0.55 + 0.25 * (ti % 4)),
+                    (f"Tentacle_{ti:02d}_03", 1.05 * sgn, 0.90 + 0.25 * (ti % 4)),
+                ])
         else:
-            anim_targets = (
-                ("Chest", 1.0),
-                ("UpperArm_L", 1.0),
-                ("UpperArm_R", -1.0),
-                ("Thigh_L", -1.0),
-                ("Thigh_R", 1.0),
-            )
+            anim_targets = [
+                ("Spine_Middle", 0.5, 0.15),
+                ("Chest", 1.0, 0.30),
+                ("UpperArm_L", 1.0, 0.0),
+                ("Forearm_L", 0.6, 0.35),
+                ("UpperArm_R", -1.0, 0.0),
+                ("Forearm_R", -0.6, 0.35),
+                ("Thigh_L", -1.0, 0.0),
+                ("Shin_L", 0.6, 0.35),
+                ("Thigh_R", 1.0, 0.0),
+                ("Shin_R", -0.6, 0.35),
+            ]
+
+        bob_bone = "Pelvis" if "Pelvis" in bone_name_to_node else ("Spine_01" if "Spine_01" in bone_name_to_node else None)
+        bob_base_t = np.array(nodes[bone_name_to_node[bob_bone]].get("translation", [0.0, 0.0, 0.0]), dtype=np.float32) if bob_bone else None
+        times = np.linspace(0.0, 1.0, 16, dtype=np.float32)
+
         for anim_name, amp in (("Idle_loop", 0.025), ("Walk_loop", 0.12), ("Attack_01", 0.28)):
-            times = np.array([0.0, 0.25, 0.50, 0.75, 1.0], dtype=np.float32)
             t_acc = add_accessor(times, 5126, "SCALAR", with_minmax=True)
             channels: list[dict[str, Any]] = []
             samplers: list[dict[str, Any]] = []
-            for anim_bone, phase_sign in anim_targets:
+
+            if bob_bone is not None and bob_base_t is not None:
+                bob_amp = 0.008 if anim_name == "Idle_loop" else (0.032 if anim_name == "Walk_loop" else 0.020)
+                bob_freq = 1.0 if anim_name == "Idle_loop" else 2.0
+                trans_arr = np.zeros((16, 3), dtype=np.float32)
+                for ki, tv in enumerate(times):
+                    dy = bob_amp * math.sin(TAU * bob_freq * float(tv)) if (0 < ki < 15) else 0.0
+                    trans_arr[ki] = bob_base_t + np.array([0.0, dy, 0.0], dtype=np.float32)
+                tr_acc = add_accessor(trans_arr, 5126, "VEC3")
+                s_idx = len(samplers)
+                samplers.append({"input": t_acc, "interpolation": "LINEAR", "output": tr_acc})
+                channels.append({
+                    "sampler": s_idx,
+                    "target": {"node": bone_name_to_node[bob_bone], "path": "translation"},
+                })
+
+            for anim_bone, phase_sign, lag in anim_targets:
                 if anim_bone not in bone_name_to_node:
                     continue
-                if anim_bone.startswith("Wing_"):
-                    quats = np.array([
-                        _euler_to_quat(0.0, 0.0, 0.0),
-                        _euler_to_quat(0.0, 0.0, amp * phase_sign),
-                        _euler_to_quat(0.0, 0.0, 0.0),
-                        _euler_to_quat(0.0, 0.0, -amp * phase_sign),
-                        _euler_to_quat(0.0, 0.0, 0.0),
-                    ], dtype=np.float32)
-                else:
-                    quats = np.array([
-                        _euler_to_quat(0.0, 0.0, 0.0),
-                        _euler_to_quat(amp * phase_sign, 0.0, 0.0),
-                        _euler_to_quat(0.0, 0.0, 0.0),
-                        _euler_to_quat(-amp * phase_sign, 0.0, 0.0),
-                        _euler_to_quat(0.0, 0.0, 0.0),
-                    ], dtype=np.float32)
+                quats = np.zeros((16, 4), dtype=np.float32)
+                for ki, tv in enumerate(times):
+                    t_f = float(tv)
+                    if ki == 0 or ki == 15:
+                        ang = 0.0
+                    elif abs(lag) < 1e-6:
+                        ang = amp * phase_sign * math.sin(TAU * t_f)
+                    else:
+                        env = math.sin(math.pi * t_f)
+                        ang = amp * phase_sign * env * math.sin(TAU * t_f - lag)
+                    if anim_bone.startswith("Wing_"):
+                        quats[ki] = _euler_to_quat(0.0, 0.0, ang)
+                    else:
+                        quats[ki] = _euler_to_quat(ang, 0.0, 0.0)
                 q_acc = add_accessor(quats, 5126, "VEC4")
                 s_idx = len(samplers)
                 samplers.append({"input": t_acc, "interpolation": "LINEAR", "output": q_acc})
@@ -3807,6 +4182,8 @@ def write_glb(scene: SceneAsset, output_path: str) -> None:
         pos_acc = add_accessor(pos, 5126, "VEC3", target=34962, with_minmax=True)
         norm_acc = add_accessor(norm, 5126, "VEC3", target=34962)
         uv_acc = add_accessor(uv, 5126, "VEC2", target=34962)
+        tang = _compute_mikkt_tangents(pos, norm, uv, tris)
+        tang_acc = add_accessor(tang, 5126, "VEC4", target=34962)
 
         flat_idx = tris.reshape((-1,))
         if len(pos) < 65535:
@@ -3818,6 +4195,7 @@ def write_glb(scene: SceneAsset, output_path: str) -> None:
             "POSITION": pos_acc,
             "NORMAL": norm_acc,
             "TEXCOORD_0": uv_acc,
+            "TANGENT": tang_acc,
         }
 
         use_skin = skin_idx is not None and not part.is_collision_proxy and part.bone_name in bone_name_to_joint_idx
@@ -3825,9 +4203,54 @@ def write_glb(scene: SceneAsset, output_path: str) -> None:
             ji = bone_name_to_joint_idx[part.bone_name]
             v_cnt = len(pos)
             joints_arr = np.zeros((v_cnt, 4), dtype=np.uint8)
-            joints_arr[:, 0] = ji
             weights_arr = np.zeros((v_cnt, 4), dtype=np.float32)
+            joints_arr[:, 0] = ji
             weights_arr[:, 0] = 1.0
+
+            rigid_bones = {"Root", "Head", "Jaw", "Headgear"}
+            if part.bone_name not in rigid_bones and scene.bones:
+                # Determine candidate chain bones for smooth distance-based dual-bone LBS
+                chain_bones: list[BoneSpec] = []
+                if part.name.startswith(("Tail", "Scorpion_Tail")):
+                    chain_bones = [b for b in scene.bones if b.name.startswith("Tail_")]
+                elif part.name.startswith("Serpent_Coil"):
+                    chain_bones = [b for b in scene.bones if b.name.startswith(("Spine_", "Chest", "Tail_"))]
+                elif part.name.startswith("Tentacle_"):
+                    prefix = part.name[:11]  # Tentacle_XX
+                    chain_bones = [b for b in scene.bones if b.name.startswith(prefix)]
+                elif part.name.startswith(("WingMembrane", "Forewing", "Hindwing")):
+                    tag_w = "Wing_L_" if "_L" in part.name else "Wing_R_"
+                    chain_bones = [b for b in scene.bones if b.name.startswith(tag_w)]
+                else:
+                    b0 = bone_by_name[part.bone_name]
+                    if b0.parent and b0.parent in bone_name_to_joint_idx and b0.parent not in rigid_bones:
+                        chain_bones.append(bone_by_name[b0.parent])
+                    chain_bones.append(b0)
+                    for kb in children_by_parent.get(b0.name, []):
+                        if kb.name in bone_name_to_joint_idx and kb.name not in rigid_bones:
+                            chain_bones.append(kb)
+
+                if len(chain_bones) >= 2:
+                    c_heads = np.array([cb.head for cb in chain_bones], dtype=np.float64)
+                    c_jids = [bone_name_to_joint_idx[cb.name] for cb in chain_bones]
+                    dists = np.linalg.norm(pos[:, None, :].astype(np.float64) - c_heads[None, :, :], axis=2)
+                    order = np.argsort(dists, axis=1)
+                    i0 = order[:, 0]
+                    i1 = order[:, 1]
+                    d0 = dists[np.arange(v_cnt), i0]
+                    d1 = dists[np.arange(v_cnt), i1]
+                    # Inverse-distance-squared dual-bone blend
+                    inv0 = 1.0 / np.maximum(d0 * d0, 1e-5)
+                    inv1 = 1.0 / np.maximum(d1 * d1, 1e-5)
+                    w_sum = inv0 + inv1
+                    w0 = (inv0 / w_sum).astype(np.float32)
+                    w1 = (inv1 / w_sum).astype(np.float32)
+                    for vi in range(v_cnt):
+                        joints_arr[vi, 0] = c_jids[int(i0[vi])]
+                        joints_arr[vi, 1] = c_jids[int(i1[vi])]
+                    weights_arr[:, 0] = w0
+                    weights_arr[:, 1] = w1
+
             attrs["JOINTS_0"] = add_accessor(joints_arr, 5121, "VEC4", target=34962)
             attrs["WEIGHTS_0"] = add_accessor(weights_arr, 5126, "VEC4", target=34962)
 

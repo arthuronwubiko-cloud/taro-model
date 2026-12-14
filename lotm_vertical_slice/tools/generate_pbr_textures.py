@@ -163,20 +163,48 @@ def periodic_voronoi(
     return np.clip(f1, 0.0, 1.5), np.clip(f2 - f1, 0.0, 1.5), best_val
 
 
-def height_to_normal(height: np.ndarray, strength: float = 2.5) -> np.ndarray:
-    """Seamless OpenGL (+Y Green-Up) tangent-space normal map via periodic Sobel filter."""
-    h = height.astype(np.float32)
-    tl = np.roll(np.roll(h, 1, axis=0), 1, axis=1)
-    tc = np.roll(h, 1, axis=0)
-    tr = np.roll(np.roll(h, 1, axis=0), -1, axis=1)
-    ml = np.roll(h, 1, axis=1)
-    mr = np.roll(h, -1, axis=1)
-    bl = np.roll(np.roll(h, -1, axis=0), 1, axis=1)
-    bc = np.roll(h, -1, axis=0)
-    br = np.roll(np.roll(h, -1, axis=0), -1, axis=1)
+def _scharr_grad(h: np.ndarray, step: int = 1) -> tuple[np.ndarray, np.ndarray]:
+    """Periodic 3x3 Scharr gradient at a given pixel step."""
+    tl = np.roll(np.roll(h, step, axis=0), step, axis=1)
+    tc = np.roll(h, step, axis=0)
+    tr = np.roll(np.roll(h, step, axis=0), -step, axis=1)
+    ml = np.roll(h, step, axis=1)
+    mr = np.roll(h, -step, axis=1)
+    bl = np.roll(np.roll(h, -step, axis=0), step, axis=1)
+    bc = np.roll(h, -step, axis=0)
+    br = np.roll(np.roll(h, -step, axis=0), -step, axis=1)
 
-    dx = (tr + 2.0 * mr + br) - (tl + 2.0 * ml + bl)
-    dy = (bl + 2.0 * bc + br) - (tl + 2.0 * tc + tr)
+    # Scharr weights (3, 10, 3) normalized to match Sobel's 8x scale (32/4 = 8 -> /4.0)
+    dx = ((3.0 * tr + 10.0 * mr + 3.0 * br) - (3.0 * tl + 10.0 * ml + 3.0 * bl)) * 0.25
+    dy = ((3.0 * bl + 10.0 * bc + 3.0 * br) - (3.0 * tl + 10.0 * tc + 3.0 * tr)) * 0.25
+    return dx, dy
+
+
+def _periodic_box_blur(h: np.ndarray, radius: int) -> np.ndarray:
+    """Fast separable periodic box blur for multi-scale normal/cavity filtering."""
+    if radius <= 0:
+        return h
+    acc = h.copy()
+    for s in range(1, radius + 1):
+        acc = acc + np.roll(h, s, axis=1) + np.roll(h, -s, axis=1)
+    hx = acc / float(2 * radius + 1)
+    acc = hx.copy()
+    for s in range(1, radius + 1):
+        acc = acc + np.roll(hx, s, axis=0) + np.roll(hx, -s, axis=0)
+    return acc / float(2 * radius + 1)
+
+
+def height_to_normal(height: np.ndarray, strength: float = 2.5) -> np.ndarray:
+    """Seamless OpenGL (+Y Green-Up) tangent-space normal map via multi-scale Scharr filter."""
+    h = height.astype(np.float32)
+    dx_micro, dy_micro = _scharr_grad(h, step=1)
+    h_meso = _periodic_box_blur(h, radius=1)
+    dx_meso, dy_meso = _scharr_grad(h_meso, step=2)
+    h_macro = _periodic_box_blur(h, radius=3)
+    dx_macro, dy_macro = _scharr_grad(h_macro, step=4)
+
+    dx = 0.52 * dx_micro + 0.30 * (dx_meso * 0.5) + 0.18 * (dx_macro * 0.25)
+    dy = 0.52 * dy_micro + 0.30 * (dy_meso * 0.5) + 0.18 * (dy_macro * 0.25)
 
     nx = -dx * strength
     # Row index increases downward, so positive dy = height rising downward = top slope facing +Y (OpenGL Green-Up).
@@ -190,6 +218,25 @@ def height_to_normal(height: np.ndarray, strength: float = 2.5) -> np.ndarray:
 
     rgb = np.stack([nx * 0.5 + 0.5, ny * 0.5 + 0.5, nz * 0.5 + 0.5], axis=-1)
     return np.clip(np.round(rgb * 255.0), 0, 255).astype(np.uint8)
+
+
+def _compute_multi_radius_cavity(height: np.ndarray) -> np.ndarray:
+    """Periodic multi-radius horizon/cavity occlusion in [0, 1]."""
+    h = height.astype(np.float32)
+    cavity = np.zeros_like(h, dtype=np.float32)
+    for radius, weight in ((2, 0.48), (5, 0.32), (11, 0.20)):
+        n_sum = (
+            np.roll(h, radius, axis=0)
+            + np.roll(h, -radius, axis=0)
+            + np.roll(h, radius, axis=1)
+            + np.roll(h, -radius, axis=1)
+            + np.roll(np.roll(h, radius, axis=0), radius, axis=1)
+            + np.roll(np.roll(h, radius, axis=0), -radius, axis=1)
+            + np.roll(np.roll(h, -radius, axis=0), radius, axis=1)
+            + np.roll(np.roll(h, -radius, axis=0), -radius, axis=1)
+        ) * 0.125
+        cavity += weight * np.maximum(0.0, n_sum - h)
+    return _periodic_box_blur(np.clip(cavity * 2.2, 0.0, 1.0), radius=1)
 
 
 # ---------------------------------------------------------------------------
@@ -334,7 +381,7 @@ def _synthesize_pattern(
         return height, detail, wear
 
     if pattern == "hybrid_trim":
-        # Composite trim sheet: woven cloth upper/lower with periodic metallic trim band.
+        # Composite ornate trim sheet: woven cloth with stitching, chamfered metal bands, rivets, filigree, and edge wear.
         threads = float(params.get("threads", 28.0))
         # Even integer threads required so cos(u * 0.5) and cos(v * 0.5) wrap seamlessly at 2*pi multiples.
         assert threads >= 2.0 and threads.is_integer() and int(threads) % 2 == 0, f"hybrid_trim requires even integer threads >= 2, got {threads}"
@@ -342,12 +389,50 @@ def _synthesize_pattern(
         v = np.linspace(0.0, threads * 2.0 * np.pi, size, endpoint=False, dtype=np.float32)[:, None]
         weave = 0.5 + 0.25 * (np.sin(u) * np.cos(v * 0.5) + np.sin(v) * np.cos(u * 0.5))
         streaks = periodic_anisotropic_streaks(size, u_res=4, v_res=56, seed=seed + 127)
+
+        u_norm = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)[None, :]
         v_norm = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)[:, None]
-        band_1d = np.power(0.5 - 0.5 * np.cos(2.0 * np.pi * v_norm), 4.0)
-        band = np.broadcast_to(band_1d, (size, size))
-        height = np.clip((1.0 - band) * weave + band * (0.65 * streaks + 0.35 * fine_noise), 0.0, 1.0)
-        detail = np.clip(0.5 * weave + 0.5 * streaks, 0.0, 1.0)
-        wear = np.clip((1.0 - band) * 0.55 + (1.0 - weave) * 0.25, 0.0, 1.0)
+        dv = np.abs(v_norm - 0.5)  # 0 at center, 0.5 at top/bottom seam
+
+        # Chamfered metal band: outer bevel [0.22..0.26], raised rail [0.15..0.22], recessed filigree channel [0.0..0.15]
+        band_mask = _smoothstep(np.clip((0.26 - dv) / 0.025, 0.0, 1.0))
+        rail_bevel = _smoothstep(np.clip((0.25 - dv) / 0.035, 0.0, 1.0)) * (1.0 - 0.35 * _smoothstep(np.clip((0.15 - dv) / 0.025, 0.0, 1.0)))
+        edge_bevel_wear = np.exp(-((dv - 0.235) / 0.015) ** 2) + 0.7 * np.exp(-((dv - 0.145) / 0.012) ** 2)
+
+        # Periodic domed rivets along both rails (8 rivets across U)
+        n_rivets = 8.0
+        ru = np.abs(((u_norm * n_rivets) % 1.0) - 0.5) / n_rivets
+        rivet_d1 = np.sqrt(ru * ru + (dv - 0.195) ** 2)
+        rivet_domes = _smoothstep(np.clip(1.0 - rivet_d1 / 0.022, 0.0, 1.0)) * 0.42
+        rivet_collar = np.exp(-((rivet_d1 - 0.023) / 0.005) ** 2) * 0.22
+
+        # Ornate filigree scroll inside central channel (dv < 0.13)
+        channel_mask = _smoothstep(np.clip((0.135 - dv) / 0.02, 0.0, 1.0))
+        scroll_a = np.cos(u_norm * 4.0 * 2.0 * np.pi) * np.cos(dv * 18.0 * np.pi)
+        scroll_b = np.sin(u_norm * 8.0 * 2.0 * np.pi + np.sin(dv * 24.0 * np.pi))
+        filigree = channel_mask * _smoothstep(np.clip((0.55 * scroll_a + 0.45 * scroll_b + 0.15) * 1.4, 0.0, 1.0)) * 0.30
+
+        # Double-row stitching in cloth just outside the metal band (dv ~ 0.295)
+        stitch_band = np.exp(-((dv - 0.295) / 0.010) ** 2)
+        stitch_dashes = _smoothstep(np.clip(np.sin(u_norm * 18.0 * 2.0 * np.pi) * 2.0, 0.0, 1.0))
+        stitching = stitch_band * stitch_dashes * 0.28
+        stitch_holes = stitch_band * (1.0 - stitch_dashes) * 0.14
+
+        cloth_h = np.clip(0.68 * weave + 0.20 * fine_noise + 0.12 * base_noise + stitching - stitch_holes, 0.0, 1.0)
+        metal_h = np.clip(0.38 * rail_bevel + 0.22 * streaks + 0.12 * fine_noise + rivet_domes + filigree - rivet_collar, 0.0, 1.0)
+        height = np.clip((1.0 - band_mask) * cloth_h + band_mask * metal_h, 0.0, 1.0)
+        detail = np.clip(
+            (1.0 - band_mask) * (0.6 * weave + 0.4 * stitching)
+            + band_mask * (0.45 * rail_bevel + 0.30 * streaks + 0.25 * (rivet_domes + filigree)),
+            0.0,
+            1.0,
+        )
+        wear = np.clip(
+            (1.0 - band_mask) * (0.45 + 0.30 * (1.0 - weave) + stitch_holes)
+            + band_mask * (0.35 * edge_bevel_wear + rivet_collar + 0.20 * (1.0 - streaks)),
+            0.0,
+            1.0,
+        )
         return height, detail, wear
 
     if pattern == "terrain_grass":
@@ -885,7 +970,8 @@ def generate_profile_maps(
     albedo_u8 = np.clip(np.round(albedo * 255.0), 0, 255).astype(np.uint8)
 
     ao_strength = float(spec.get("ao_strength", 0.35))
-    ao = np.clip(1.0 - ao_strength * (1.0 - height) - ao_strength * 0.5 * wear, 0.35, 1.0)
+    cavity = _compute_multi_radius_cavity(height)
+    ao = np.clip(1.0 - ao_strength * (0.55 * (1.0 - height) + 0.95 * cavity + 0.35 * wear), 0.35, 1.0)
 
     r_min, r_max = spec.get("roughness_range", (0.4, 0.7))
     roughness = np.clip(r_min + (r_max - r_min) * (0.65 * (1.0 - detail) + 0.35 * wear), 0.04, 1.0)
