@@ -16,6 +16,8 @@ const DEFAULT_WORLD_SEED := 20261209
 const MAX_WARM_MESH_CACHE_8GB := 32
 const MAX_WARM_MESH_CACHE_STD := 64
 const SLASH_ARC_SHADER := preload("res://assets/shaders/vfx_slash_arc.gdshader")
+const TERRAIN_SHADER := preload("res://assets/shaders/terrain.gdshader")
+const OCEAN_WATER_SHADER := preload("res://assets/shaders/ocean_water.gdshader")
 const MAX_SHADER_VFX_NODES := 16
 const MAX_SHADER_VFX_NODES_8GB := 8
 const TERRAIN_TEXTURE_ROOT := "res://assets/textures"
@@ -245,7 +247,7 @@ var weather_system: WeatherCrisisSystem = null
 var world_seed: int = DEFAULT_WORLD_SEED
 var region_store: ChunkRegionStore = null
 var chunk_load_radius: int = 3
-var chunk_mesh_grid_res: int = 12
+var chunk_mesh_grid_res: int = 24
 var chunk_nodes: Dictionary = {} # Vector2i -> StaticBody3D
 var chunk_lod_levels: Dictionary = {} # Vector2i -> int (0 near, 1 mid, 2 far)
 var sun_light: DirectionalLight3D
@@ -274,8 +276,12 @@ var _chunk_props: Dictionary = {} # Vector2i -> Array[Dictionary]
 var _chunk_placed_nodes: Dictionary = {} # Vector2i -> Dictionary (obj_id -> Node3D)
 
 var _terrain_shared_mat: StandardMaterial3D
+var _terrain_shader_mat: ShaderMaterial = null
 var _river_water_mat: StandardMaterial3D
+var _ocean_shader_mat: ShaderMaterial = null
+var _river_water_shader_mat: ShaderMaterial = null
 var _biome_terrain_mats: Dictionary = {}
+var _biome_terrain_shader_mats: Dictionary = {}
 var _biome_terrain_base_state: Dictionary = {}
 var _terrain_texture_cache: Dictionary = {}
 var _weather_wetness: float = 0.0
@@ -288,6 +294,19 @@ var _pine_trunk_mesh: CylinderMesh
 var _pine_crown_mesh: CylinderMesh
 var _pine_trunk_mat: StandardMaterial3D
 var _pine_crown_mat: StandardMaterial3D
+var _oak_canopy_mesh: SphereMesh
+var _oak_canopy_mat: StandardMaterial3D
+var _cactus_arm_mesh: CylinderMesh
+var _cactus_cap_mesh: SphereMesh
+var _basalt_hex_mesh: CylinderMesh
+var _crystal_shard_mesh: CylinderMesh
+var _reed_stalk_mesh: CylinderMesh
+var _reed_head_mesh: CylinderMesh
+var _boulder_chip_mesh: SphereMesh
+var _prop_kit_mats: Dictionary = {}
+var _ground_grass_mesh: ArrayMesh = null
+var _ground_pebble_mesh: ArrayMesh = null
+var _ground_cover_mat: ShaderMaterial = null
 var _unit_boulder_mesh: SphereMesh
 var _boulder_mat: StandardMaterial3D
 var _block_mesh: BoxMesh
@@ -628,7 +647,11 @@ func get_terrain_normal(x: float, z: float) -> Vector3:
 
 func get_terrain_vertex_color(x: float, y: float, z: float, normal: Vector3) -> Color:
 	var biome := get_biome_at(x, z)
-	var col := _biome_base_color(biome)
+	var col := _biome_base_color(biome) * 0.40
+	col += _biome_base_color(get_biome_at(x + 10.0, z)) * 0.15
+	col += _biome_base_color(get_biome_at(x - 10.0, z)) * 0.15
+	col += _biome_base_color(get_biome_at(x, z + 10.0)) * 0.15
+	col += _biome_base_color(get_biome_at(x, z - 10.0)) * 0.15
 	if _detail_noise != null:
 		col = col.lightened(clampf(_detail_noise.get_noise_2d(x * 1.4, z * 1.4) * 0.08, 0.0, 0.08))
 	if y < -0.2 or get_river_factor(x, z) > 0.48:
@@ -1118,6 +1141,11 @@ func _update_day_night_lighting() -> void:
 		if allow_fog:
 			env.fog_light_color = base_fog_color.lerp(w_fog_color, w_fog_blend).lerp(flash_col, clampf(flash * 0.40, 0.0, 0.45))
 			env.fog_density = clampf(base_fog_density * w_fog_density_mult, 0.0008, 0.035)
+	var sky_refl: Color = base_sky_horizon.lerp(sky_horizon_tint, sky_blend).lerp(flash_col, clampf(flash * 0.45, 0.0, 0.55))
+	if _ocean_shader_mat != null:
+		_ocean_shader_mat.set_shader_parameter("sky_reflect_color", sky_refl)
+	if _river_water_shader_mat != null:
+		_river_water_shader_mat.set_shader_parameter("sky_reflect_color", sky_refl)
 
 func compute_weather_particle_budget(base_count: int) -> int:
 	if base_count <= 0:
@@ -1390,21 +1418,17 @@ func _update_weather_particles(_delta: float) -> void:
 			_wind_particles.emitting = true
 
 func _build_ocean() -> void:
+	_ensure_shared_chunk_resources()
 	ocean_mesh = MeshInstance3D.new()
 	ocean_mesh.name = "SeamlessGlobeOcean"
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(6000.0, 6000.0)
+	var subdiv: int = 96 if (optimizer != null and optimizer.is_8gb_hdd_profile_active) else 144
+	plane.subdivide_width = subdiv
+	plane.subdivide_depth = subdiv
 	ocean_mesh.mesh = plane
 	ocean_mesh.position.y = -2.2
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.05, 0.24, 0.38, 0.88)
-	mat.roughness = 0.16
-	mat.metallic = 0.14
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.normal_enabled = true
-	mat.normal_texture = GameCatalog.build_noise_texture(9203, 0.025, 3, true, 128)
-	mat.normal_scale = 0.28
-	ocean_mesh.material_override = mat
+	ocean_mesh.material_override = _ocean_shader_mat
 	add_child(ocean_mesh)
 
 func _get_cached_chunk_geometry(coord: Vector2i, res: int) -> Dictionary:
@@ -1473,6 +1497,7 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 				st.add_index(i01)
 		arr_mesh = st.commit()
 		col_shape = arr_mesh.create_trimesh_shape()
+		_add_chunk_skirt_surface(arr_mesh, origin_x, origin_z, grid, step)
 		_store_cached_chunk_geometry(coord, arr_mesh, col_shape, grid)
 
 	var center_x := origin_x + CHUNK_SIZE * 0.5
@@ -1481,31 +1506,22 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 
 	var mi := MeshInstance3D.new()
 	mi.mesh = arr_mesh
-	mi.material_override = _biome_terrain_mats.get(biome, _terrain_shared_mat)
+	var terrain_mat: Material = _biome_terrain_shader_mats.get(biome, _terrain_shader_mat) as Material
+	if terrain_mat == null:
+		terrain_mat = _biome_terrain_mats.get(biome, _terrain_shared_mat) as Material
+	mi.material_override = terrain_mat
 	chunk_root.add_child(mi)
 
 	var col := CollisionShape3D.new()
 	col.shape = col_shape
 	chunk_root.add_child(col)
 
-	# Elevated river water strip when a seeded winding river crosses highland chunks
-	var max_river_w := 0.0
-	var max_bank_h := -999.0
-	for sx in [0.25, 0.5, 0.75]:
-		for sz in [0.25, 0.5, 0.75]:
-			var rx := origin_x + CHUNK_SIZE * float(sx)
-			var rz := origin_z + CHUNK_SIZE * float(sz)
-			var rf := get_river_factor(rx, rz)
-			if rf > max_river_w:
-				max_river_w = rf
-				max_bank_h = get_terrain_height(rx, rz)
-	if max_river_w > 0.45 and max_bank_h > -1.2:
+	# Contoured river water strip following terrain slope when a seeded winding river crosses highland chunks
+	var river_mesh := _build_contoured_river_mesh(origin_x, origin_z)
+	if river_mesh != null:
 		var rstrip := MeshInstance3D.new()
-		var rplane := PlaneMesh.new()
-		rplane.size = Vector2(CHUNK_SIZE * 0.85, CHUNK_SIZE * 0.85)
-		rstrip.mesh = rplane
-		rstrip.position = Vector3(center_x, maxf(-1.9, max_bank_h + 0.85), center_z)
-		rstrip.material_override = _river_water_mat
+		rstrip.mesh = river_mesh
+		rstrip.material_override = _river_water_shader_mat if _river_water_shader_mat != null else _river_water_mat
 		chunk_root.add_child(rstrip)
 
 	# Deterministic Seeded Props + Mineable Ore Veins (respects cleared_props in RegionStore)
@@ -1524,47 +1540,56 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 			continue
 		var prop_biome := get_biome_at(px, pz)
 		var sc := rng.randf_range(0.8, 1.4)
+		var yaw := rng.randf_range(0.0, TAU)
 		var ppos := Vector3(px, py, pz)
 		var pnode: Node3D = null
 		var kind := "Boulder"
 		var mat_name := "Stone Block"
 		match prop_biome:
 			"Sunscorch Desert":
-				pnode = _add_biome_pillar(chunk_root, ppos, sc, Color(0.22, 0.52, 0.24) if i < 3 else Color(0.68, 0.38, 0.22), false)
-				kind = "Cactus Pillar" if i < 3 else "Sandstone Spire"
-				mat_name = "Moonlight Herb" if i < 3 else "Stone Block"
+				if i < 3:
+					pnode = _add_desert_saguaro(chunk_root, ppos, sc, yaw)
+					kind = "Cactus Pillar"
+					mat_name = "Moonlight Herb"
+				else:
+					pnode = _add_sandstone_butte(chunk_root, ppos, sc, Color(0.68, 0.42, 0.24), yaw)
+					kind = "Sandstone Spire"
 			"Frostpeak Tundra":
-				pnode = _add_biome_pillar(chunk_root, ppos, sc, Color(0.68, 0.88, 1.0), true)
+				pnode = _add_crystal_cluster(chunk_root, ppos, sc, Color(0.66, 0.88, 1.0), true, yaw)
 				kind = "Glacial Crystal"
 				mat_name = "Spirit Crystal"
 			"Obsidian Ashlands":
-				pnode = _add_biome_pillar(chunk_root, ppos, sc, Color(0.95, 0.30, 0.10) if i < 2 else Color(0.12, 0.11, 0.14), i < 2)
+				pnode = _add_basalt_columns(chunk_root, ppos, sc, i < 2, Color(0.14, 0.13, 0.17), yaw)
 				kind = "Basalt Spire"
 				mat_name = "Stone Block"
 			"Mirrorlake Marshes":
 				if i < 4:
-					pnode = _add_biome_pillar(chunk_root, ppos, sc * 0.7, Color(0.30, 0.55, 0.38), false)
+					pnode = _add_marsh_reeds(chunk_root, ppos, sc, yaw)
 					kind = "Marsh Reed Cluster"
 					mat_name = "Hardwood"
 				else:
 					pnode = _add_boulder(chunk_root, ppos, sc)
 			"Crimson Canyons":
-				pnode = _add_biome_pillar(chunk_root, ppos, sc * 1.5, Color(0.70, 0.32, 0.18) if i < 4 else Color(0.50, 0.24, 0.16), false)
+				pnode = _add_sandstone_butte(chunk_root, ppos, sc * 1.4, Color(0.68, 0.30, 0.18) if i < 4 else Color(0.50, 0.24, 0.16), yaw)
 				kind = "Redstone Butte"
 			"Skyreach Peaks":
 				if i < 2:
-					pnode = _add_biome_pillar(chunk_root, ppos, sc * 1.6, Color(0.86, 0.88, 0.94), false)
+					pnode = _add_basalt_columns(chunk_root, ppos, sc * 1.35, false, Color(0.78, 0.82, 0.88), yaw)
 					kind = "Peak Monolith"
 				else:
 					pnode = _add_boulder(chunk_root, ppos, sc * 1.4)
 			"Starfall Plateau":
-				pnode = _add_biome_pillar(chunk_root, ppos, sc, Color(0.62, 0.40, 0.98), i < 2)
+				pnode = _add_crystal_cluster(chunk_root, ppos, sc, Color(0.64, 0.40, 0.98), i < 3, yaw)
 				kind = "Starfall Shard"
 				mat_name = "Astral Essence"
 			_:
-				if i < 3:
+				if i < 2:
 					pnode = _add_pine_tree(chunk_root, ppos, sc)
 					kind = "Pine Tree"
+					mat_name = "Hardwood"
+				elif i == 2:
+					pnode = _add_oak_tree(chunk_root, ppos, sc, yaw)
+					kind = "Heartwood Oak"
 					mat_name = "Hardwood"
 				else:
 					pnode = _add_boulder(chunk_root, ppos, sc)
@@ -1595,6 +1620,9 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 			"qty": int(odef["qty"]), "gold": int(odef["gold"])
 		})
 	_chunk_props[coord] = props_list
+
+	# GPU-Instanced Ground Cover (grass / reeds / pebbles) with distance fade & wind sway
+	_add_chunk_ground_cover(chunk_root, coord, origin_x, origin_z, center_x, center_z)
 
 	# Cavern Grotto Archways or Ancient Ruin Rings
 	if cav_here > 0.45 and get_terrain_height(center_x, center_z) > -1.0:
@@ -1644,12 +1672,12 @@ func get_chunk_lod_level(coord: Vector2i) -> int:
 	return 2
 
 func get_chunk_grid_resolution(coord: Vector2i) -> int:
-	var base := clampi(chunk_mesh_grid_res, 6, 16)
+	var base := clampi(chunk_mesh_grid_res, 8, 24)
 	match get_chunk_lod_level(coord):
 		1:
-			return maxi(6, base - 2)
+			return maxi(8, base / 2)
 		2:
-			return maxi(6, base - 4)
+			return maxi(6, base / 4)
 		_:
 			return base
 
@@ -1667,8 +1695,32 @@ func _ensure_shared_chunk_resources() -> void:
 	_river_water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 	_biome_terrain_mats.clear()
+	_biome_terrain_shader_mats.clear()
 	_biome_terrain_base_state.clear()
 	var macro_tex_size: int = 128 if (optimizer != null and optimizer.is_8gb_hdd_profile_active) else 256
+	var cliff_albedo_tex: Texture2D = _load_terrain_texture("%s/terrain_stone_albedo.png" % TERRAIN_TEXTURE_ROOT)
+	var cliff_normal_tex: Texture2D = _load_terrain_texture("%s/terrain_stone_normal.png" % TERRAIN_TEXTURE_ROOT)
+	var cliff_orm_tex: Texture2D = _load_terrain_texture("%s/terrain_stone_orm.png" % TERRAIN_TEXTURE_ROOT)
+	var snow_albedo_tex: Texture2D = _load_terrain_texture("%s/terrain_snow_albedo.png" % TERRAIN_TEXTURE_ROOT)
+	var snow_normal_tex: Texture2D = _load_terrain_texture("%s/terrain_snow_normal.png" % TERRAIN_TEXTURE_ROOT)
+	var snow_orm_tex: Texture2D = _load_terrain_texture("%s/terrain_snow_orm.png" % TERRAIN_TEXTURE_ROOT)
+	var water_normal_tex: Texture2D = GameCatalog.build_noise_texture(9203, 0.025, 3, true, 128)
+
+	_ocean_shader_mat = ShaderMaterial.new()
+	_ocean_shader_mat.shader = OCEAN_WATER_SHADER
+	_ocean_shader_mat.set_shader_parameter("normal_tex", water_normal_tex)
+	_ocean_shader_mat.set_shader_parameter("is_river", 0.0)
+	_ocean_shader_mat.set_shader_parameter("coast_radius_approx", COAST_BASE_RADIUS)
+
+	_river_water_shader_mat = ShaderMaterial.new()
+	_river_water_shader_mat.shader = OCEAN_WATER_SHADER
+	_river_water_shader_mat.set_shader_parameter("normal_tex", water_normal_tex)
+	_river_water_shader_mat.set_shader_parameter("is_river", 1.0)
+	_river_water_shader_mat.set_shader_parameter("deep_color", Color(0.08, 0.34, 0.46, 0.84))
+	_river_water_shader_mat.set_shader_parameter("shallow_color", Color(0.16, 0.54, 0.68, 0.72))
+	_river_water_shader_mat.set_shader_parameter("ripple_scale", 0.14)
+	_river_water_shader_mat.set_shader_parameter("wave_time_scale", 1.35)
+
 	var biome_index := 0
 	for bname_var in BIOME_TERRAIN_PROFILES.keys():
 		var bname: String = String(bname_var)
@@ -1682,11 +1734,14 @@ func _ensure_shared_chunk_resources() -> void:
 		var orm_r: float = maxf(float(cfg.get("orm_r", 0.78)), 0.08)
 		var orm_m: float = float(cfg.get("orm_m", 0.02))
 
+		var macro_alb_tex: NoiseTexture2D = _build_biome_macro_noise_texture(7301 + biome_index * 97, cfg, false, macro_tex_size)
+		var macro_nrm_tex: NoiseTexture2D = _build_biome_macro_noise_texture(8101 + biome_index * 113, cfg, true, macro_tex_size)
+
 		var bm := StandardMaterial3D.new()
 		bm.albedo_color = base_col
-		bm.albedo_texture = _build_biome_macro_noise_texture(7301 + biome_index * 97, cfg, false, macro_tex_size)
+		bm.albedo_texture = macro_alb_tex
 		bm.normal_enabled = true
-		bm.normal_texture = _build_biome_macro_noise_texture(8101 + biome_index * 113, cfg, true, macro_tex_size)
+		bm.normal_texture = macro_nrm_tex
 		bm.normal_scale = base_norm_scale
 		bm.uv1_triplanar = true
 		bm.uv1_world_triplanar = true
@@ -1725,6 +1780,37 @@ func _ensure_shared_chunk_resources() -> void:
 		else:
 			bm.metallic = base_metallic
 		bm.roughness = eff_rough
+
+		var sm := ShaderMaterial.new()
+		sm.shader = TERRAIN_SHADER
+		sm.set_shader_parameter("biome_albedo", base_col)
+		sm.set_shader_parameter("base_roughness", base_target_rough)
+		sm.set_shader_parameter("base_metallic", base_metallic)
+		sm.set_shader_parameter("base_specular", base_spec)
+		sm.set_shader_parameter("normal_strength", base_norm_scale)
+		sm.set_shader_parameter("macro_noise_tex", macro_alb_tex)
+		sm.set_shader_parameter("macro_normal_tex", macro_nrm_tex)
+		if detail_albedo_tex != null:
+			sm.set_shader_parameter("detail_albedo_tex", detail_albedo_tex)
+		if detail_normal_tex != null:
+			sm.set_shader_parameter("detail_normal_tex", detail_normal_tex)
+		if orm_tex != null:
+			sm.set_shader_parameter("detail_orm_tex", orm_tex)
+		if cliff_albedo_tex != null:
+			sm.set_shader_parameter("cliff_albedo_tex", cliff_albedo_tex)
+		if cliff_normal_tex != null:
+			sm.set_shader_parameter("cliff_normal_tex", cliff_normal_tex)
+		if cliff_orm_tex != null:
+			sm.set_shader_parameter("cliff_orm_tex", cliff_orm_tex)
+		if snow_albedo_tex != null:
+			sm.set_shader_parameter("snow_albedo_tex", snow_albedo_tex)
+		if snow_normal_tex != null:
+			sm.set_shader_parameter("snow_normal_tex", snow_normal_tex)
+		if snow_orm_tex != null:
+			sm.set_shader_parameter("snow_orm_tex", snow_orm_tex)
+		_biome_terrain_shader_mats[bname] = sm
+		if _terrain_shader_mat == null:
+			_terrain_shader_mat = sm
 
 		_biome_terrain_mats[bname] = bm
 		_biome_terrain_base_state[bname] = {
@@ -1821,6 +1907,91 @@ func _ensure_shared_chunk_resources() -> void:
 	_portal_mesh = TorusMesh.new()
 	_portal_mesh.inner_radius = 1.05
 	_portal_mesh.outer_radius = 1.35
+
+	_oak_canopy_mesh = SphereMesh.new()
+	_oak_canopy_mesh.radius = 1.35
+	_oak_canopy_mesh.height = 1.9
+	_oak_canopy_mesh.radial_segments = 10
+	_oak_canopy_mesh.rings = 6
+	_oak_canopy_mat = StandardMaterial3D.new()
+	_oak_canopy_mat.albedo_color = Color(0.32, 0.54, 0.28)
+	_oak_canopy_mat.roughness = 0.85
+	if crown_albedo != null:
+		_oak_canopy_mat.albedo_texture = crown_albedo
+	if crown_normal != null:
+		_oak_canopy_mat.normal_enabled = true
+		_oak_canopy_mat.normal_texture = crown_normal
+	_oak_canopy_mat.uv1_triplanar = true
+	_oak_canopy_mat.uv1_world_triplanar = true
+
+	_cactus_arm_mesh = CylinderMesh.new()
+	_cactus_arm_mesh.top_radius = 0.22
+	_cactus_arm_mesh.bottom_radius = 0.25
+	_cactus_arm_mesh.height = 1.4
+	_cactus_arm_mesh.radial_segments = 8
+	_cactus_cap_mesh = SphereMesh.new()
+	_cactus_cap_mesh.radius = 0.23
+	_cactus_cap_mesh.height = 0.46
+	_cactus_cap_mesh.radial_segments = 8
+	_cactus_cap_mesh.rings = 4
+
+	_basalt_hex_mesh = CylinderMesh.new()
+	_basalt_hex_mesh.top_radius = 0.42
+	_basalt_hex_mesh.bottom_radius = 0.52
+	_basalt_hex_mesh.height = 3.2
+	_basalt_hex_mesh.radial_segments = 6
+
+	_crystal_shard_mesh = CylinderMesh.new()
+	_crystal_shard_mesh.top_radius = 0.02
+	_crystal_shard_mesh.bottom_radius = 0.36
+	_crystal_shard_mesh.height = 2.6
+	_crystal_shard_mesh.radial_segments = 5
+
+	_reed_stalk_mesh = CylinderMesh.new()
+	_reed_stalk_mesh.top_radius = 0.03
+	_reed_stalk_mesh.bottom_radius = 0.05
+	_reed_stalk_mesh.height = 1.8
+	_reed_stalk_mesh.radial_segments = 6
+	_reed_head_mesh = CylinderMesh.new()
+	_reed_head_mesh.top_radius = 0.07
+	_reed_head_mesh.bottom_radius = 0.07
+	_reed_head_mesh.height = 0.32
+	_reed_head_mesh.radial_segments = 6
+
+	_boulder_chip_mesh = SphereMesh.new()
+	_boulder_chip_mesh.radius = 0.45
+	_boulder_chip_mesh.height = 0.65
+	_boulder_chip_mesh.radial_segments = 7
+	_boulder_chip_mesh.rings = 4
+
+	_ground_grass_mesh = _build_crossed_grass_mesh()
+	_ground_pebble_mesh = _build_pebble_mesh()
+	var gc_shader := Shader.new()
+	gc_shader.code = """shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx;
+uniform float wind_strength : hint_range(0.0, 0.5) = 0.14;
+uniform float fade_start : hint_range(10.0, 60.0) = 28.0;
+uniform float fade_end : hint_range(15.0, 80.0) = 44.0;
+varying vec3 v_world_pos;
+void vertex() {
+	vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float sway = sin(TIME * 2.1 + wpos.x * 0.7 + wpos.z * 0.5) * wind_strength * UV.y;
+	VERTEX.x += sway;
+	VERTEX.z += sway * 0.6;
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float dist = length(CAMERA_POSITION_WORLD - v_world_pos);
+	float alpha = 1.0 - smoothstep(fade_start, fade_end, dist);
+	if (alpha < 0.05) {
+		discard;
+	}
+	ALBEDO = max(COLOR.rgb, vec3(0.0706, 0.0784, 0.1020));
+	ROUGHNESS = 0.84;
+	ALPHA = alpha;
+}"""
+	_ground_cover_mat = ShaderMaterial.new()
+	_ground_cover_mat.shader = gc_shader
 
 func _clamp_terrain_albedo(col: Color) -> Color:
 	return Color(
@@ -1962,6 +2133,14 @@ func apply_weather_surface_state(wetness: float, snow_cover: float) -> void:
 		else:
 			bm.roughness = clampf(eff_target_rough, 0.05, 1.0)
 
+	var storm_dark: float = clampf(w * 0.25, 0.0, 0.45)
+	for bname_var in _biome_terrain_shader_mats.keys():
+		var sm: ShaderMaterial = _biome_terrain_shader_mats[bname_var] as ShaderMaterial
+		if sm != null:
+			sm.set_shader_parameter("weather_wetness", w)
+			sm.set_shader_parameter("weather_snow_cover", s)
+			sm.set_shader_parameter("storm_darkening", storm_dark)
+
 func _add_ore_vein(parent: Node3D, pos: Vector3, ore_idx: int, sc: float) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = _ore_mesh
@@ -2004,24 +2183,478 @@ func _add_pine_tree(parent: Node3D, pos: Vector3, sc: float) -> Node3D:
 	trunk.material_override = _pine_trunk_mat
 	tree.add_child(trunk)
 
-	var crown := MeshInstance3D.new()
-	crown.mesh = _pine_crown_mesh
-	crown.position.y = 4.2
-	crown.material_override = _pine_crown_mat
-	tree.add_child(crown)
+	for tier in range(3):
+		var crown := MeshInstance3D.new()
+		crown.mesh = _pine_crown_mesh
+		var tier_scale: float = 1.0 - float(tier) * 0.24
+		crown.scale = Vector3(tier_scale, 0.56, tier_scale)
+		crown.position.y = 2.6 + float(tier) * 1.15
+		crown.rotation.y = float(tier) * 0.85
+		crown.material_override = _pine_crown_mat
+		tree.add_child(crown)
 
 	parent.add_child(tree)
 	return tree
 
-func _add_boulder(parent: Node3D, pos: Vector3, sc: float) -> MeshInstance3D:
+func _add_oak_tree(parent: Node3D, pos: Vector3, sc: float, yaw: float) -> Node3D:
 	_ensure_shared_chunk_resources()
+	var tree := Node3D.new()
+	tree.position = pos
+	tree.scale = Vector3.ONE * sc
+	tree.rotation.y = yaw
+
+	var trunk := MeshInstance3D.new()
+	trunk.mesh = _pine_trunk_mesh
+	trunk.scale = Vector3(1.25, 0.95, 1.25)
+	trunk.position.y = 1.25
+	trunk.material_override = _pine_trunk_mat
+	tree.add_child(trunk)
+
+	var offsets: Array[Vector3] = [
+		Vector3(0.0, 3.2, 0.0),
+		Vector3(0.85, 2.75, 0.35),
+		Vector3(-0.75, 2.85, -0.45),
+		Vector3(0.15, 2.65, -0.80)
+	]
+	for idx in range(offsets.size()):
+		var canopy := MeshInstance3D.new()
+		canopy.mesh = _oak_canopy_mesh
+		var csc: float = 1.05 if idx == 0 else 0.72
+		canopy.scale = Vector3(csc, csc * 0.82, csc)
+		canopy.position = offsets[idx]
+		canopy.material_override = _oak_canopy_mat
+		tree.add_child(canopy)
+
+	parent.add_child(tree)
+	return tree
+
+func _add_desert_saguaro(parent: Node3D, pos: Vector3, sc: float, yaw: float) -> Node3D:
+	_ensure_shared_chunk_resources()
+	var cactus := Node3D.new()
+	cactus.position = pos
+	cactus.scale = Vector3.ONE * sc
+	cactus.rotation.y = yaw
+	var mat := _get_prop_kit_mat("cactus", Color(0.24, 0.54, 0.26), 0.78, false)
+
+	var stem := MeshInstance3D.new()
+	stem.mesh = _cactus_arm_mesh
+	stem.scale = Vector3(1.25, 2.3, 1.25)
+	stem.position.y = 1.6
+	stem.material_override = mat
+	cactus.add_child(stem)
+
+	var top_cap := MeshInstance3D.new()
+	top_cap.mesh = _cactus_cap_mesh
+	top_cap.scale = Vector3(1.25, 1.25, 1.25)
+	top_cap.position.y = 3.2
+	top_cap.material_override = mat
+	cactus.add_child(top_cap)
+
+	for side in [-1.0, 1.0]:
+		var arm_h: float = 1.75 if side > 0.0 else 1.35
+		var horiz := MeshInstance3D.new()
+		horiz.mesh = _cactus_arm_mesh
+		horiz.scale = Vector3(0.82, 0.55, 0.82)
+		horiz.rotation.z = PI * 0.5
+		horiz.position = Vector3(side * 0.42, arm_h, 0.0)
+		horiz.material_override = mat
+		cactus.add_child(horiz)
+
+		var vert := MeshInstance3D.new()
+		vert.mesh = _cactus_arm_mesh
+		vert.scale = Vector3(0.85, 0.85, 0.85)
+		vert.position = Vector3(side * 0.78, arm_h + 0.58, 0.0)
+		vert.material_override = mat
+		cactus.add_child(vert)
+
+		var arm_cap := MeshInstance3D.new()
+		arm_cap.mesh = _cactus_cap_mesh
+		arm_cap.scale = Vector3(0.85, 0.85, 0.85)
+		arm_cap.position = Vector3(side * 0.78, arm_h + 1.18, 0.0)
+		arm_cap.material_override = mat
+		cactus.add_child(arm_cap)
+
+	parent.add_child(cactus)
+	return cactus
+
+func _add_sandstone_butte(parent: Node3D, pos: Vector3, sc: float, col: Color, yaw: float) -> Node3D:
+	_ensure_shared_chunk_resources()
+	var butte := Node3D.new()
+	butte.position = pos
+	butte.scale = Vector3.ONE * sc
+	butte.rotation.y = yaw
+	var mat := _get_prop_kit_mat("butte_%s" % col.to_html(false), col, 0.88, false)
+
+	var widths: Array[float] = [1.85, 1.30, 0.82]
+	var heights: Array[float] = [0.45, 0.55, 0.65]
+	var y_accum := 0.0
+	for i in range(3):
+		var tier := MeshInstance3D.new()
+		tier.mesh = _basalt_hex_mesh
+		var h_m: float = 3.2 * heights[i]
+		tier.scale = Vector3(widths[i], heights[i], widths[i] * 0.85)
+		tier.position = Vector3(float(i) * 0.12, y_accum + h_m * 0.5, float(i % 2) * 0.08)
+		tier.rotation.y = float(i) * 0.55
+		tier.material_override = mat
+		butte.add_child(tier)
+		y_accum += h_m * 0.88
+
+	parent.add_child(butte)
+	return butte
+
+func _add_basalt_columns(parent: Node3D, pos: Vector3, sc: float, with_ember: bool, col: Color, yaw: float) -> Node3D:
+	_ensure_shared_chunk_resources()
+	var cluster := Node3D.new()
+	cluster.position = pos
+	cluster.scale = Vector3.ONE * sc
+	cluster.rotation.y = yaw
+	var rock_mat := _get_prop_kit_mat("basalt_%s" % col.to_html(false), col, 0.78, false)
+	var ember_mat := _get_prop_kit_mat("basalt_ember", Color(0.95, 0.34, 0.12), 0.45, true)
+
+	var specs: Array[Array] = [
+		[Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.15, 1.0), Vector2(0.04, -0.03)],
+		[Vector3(0.68, 0.0, 0.28), Vector3(0.76, 0.82, 0.76), Vector2(-0.08, 0.06)],
+		[Vector3(-0.55, 0.0, 0.48), Vector3(0.68, 0.65, 0.68), Vector2(0.06, 0.09)],
+		[Vector3(-0.22, 0.0, -0.62), Vector3(0.72, 0.92, 0.72), Vector2(-0.05, -0.07)]
+	]
+	for idx in range(specs.size()):
+		var sp: Array = specs[idx]
+		var ofs: Vector3 = sp[0] as Vector3
+		var csc: Vector3 = sp[1] as Vector3
+		var tilt: Vector2 = sp[2] as Vector2
+		var col_node := MeshInstance3D.new()
+		col_node.mesh = _basalt_hex_mesh
+		col_node.scale = csc
+		col_node.position = ofs + Vector3(0.0, 1.6 * csc.y, 0.0)
+		col_node.rotation = Vector3(tilt.x, float(idx) * 0.6, tilt.y)
+		col_node.material_override = ember_mat if (with_ember and idx == 1) else rock_mat
+		cluster.add_child(col_node)
+
+	parent.add_child(cluster)
+	return cluster
+
+func _add_crystal_cluster(parent: Node3D, pos: Vector3, sc: float, col: Color, emissive: bool, yaw: float) -> Node3D:
+	_ensure_shared_chunk_resources()
+	var cluster := Node3D.new()
+	cluster.position = pos
+	cluster.scale = Vector3.ONE * sc
+	cluster.rotation.y = yaw
+	var mat := _get_prop_kit_mat("crystal_%s_%s" % [col.to_html(false), "E" if emissive else "N"], col, 0.24, emissive)
+
+	var shards: Array[Array] = [
+		[Vector3(0.0, 0.0, 0.0), Vector3(1.1, 1.3, 1.1), Vector3(0.06, 0.0, -0.05)],
+		[Vector3(0.38, 0.0, 0.24), Vector3(0.75, 0.95, 0.75), Vector3(0.28, 0.5, -0.22)],
+		[Vector3(-0.34, 0.0, 0.28), Vector3(0.68, 0.85, 0.68), Vector3(0.24, 1.1, 0.30)],
+		[Vector3(0.12, 0.0, -0.36), Vector3(0.62, 0.78, 0.62), Vector3(-0.32, 0.2, 0.14)]
+	]
+	for sp in shards:
+		var ofs: Vector3 = sp[0] as Vector3
+		var s_sc: Vector3 = sp[1] as Vector3
+		var rot: Vector3 = sp[2] as Vector3
+		var shard := MeshInstance3D.new()
+		shard.mesh = _crystal_shard_mesh
+		shard.scale = s_sc
+		shard.position = ofs + Vector3(0.0, 1.2 * s_sc.y, 0.0)
+		shard.rotation = rot
+		shard.material_override = mat
+		cluster.add_child(shard)
+
+	parent.add_child(cluster)
+	return cluster
+
+func _add_marsh_reeds(parent: Node3D, pos: Vector3, sc: float, yaw: float) -> Node3D:
+	_ensure_shared_chunk_resources()
+	var tuft := Node3D.new()
+	tuft.position = pos
+	tuft.scale = Vector3.ONE * sc
+	tuft.rotation.y = yaw
+	var stalk_mat := _get_prop_kit_mat("reed_stalk", Color(0.26, 0.50, 0.32), 0.80, false)
+	var head_mat := _get_prop_kit_mat("reed_head", Color(0.36, 0.22, 0.14), 0.86, false)
+
+	for i in range(5):
+		var ang: float = float(i) * TAU / 5.0
+		var rad: float = 0.22
+		var stalk := MeshInstance3D.new()
+		stalk.mesh = _reed_stalk_mesh
+		var h_sc: float = 0.85 + float(i % 3) * 0.18
+		stalk.scale = Vector3(1.0, h_sc, 1.0)
+		stalk.position = Vector3(cos(ang) * rad, 0.9 * h_sc, sin(ang) * rad)
+		stalk.rotation = Vector3(sin(ang) * 0.14, 0.0, -cos(ang) * 0.14)
+		stalk.material_override = stalk_mat
+		tuft.add_child(stalk)
+
+		if i % 2 == 0:
+			var head := MeshInstance3D.new()
+			head.mesh = _reed_head_mesh
+			head.position = Vector3(cos(ang) * (rad + 0.12), 1.55 * h_sc, sin(ang) * (rad + 0.12))
+			head.rotation = stalk.rotation
+			head.material_override = head_mat
+			tuft.add_child(head)
+
+	parent.add_child(tuft)
+	return tuft
+
+func _add_boulder(parent: Node3D, pos: Vector3, sc: float) -> Node3D:
+	_ensure_shared_chunk_resources()
+	var cluster := Node3D.new()
+	cluster.position = pos
+	cluster.scale = Vector3.ONE * sc
+
 	var rock := MeshInstance3D.new()
 	rock.mesh = _unit_boulder_mesh
-	rock.scale = Vector3.ONE * sc
-	rock.position = pos + Vector3(0, 0.35 * sc, 0)
+	rock.scale = Vector3(1.05, 0.88, 0.95)
+	rock.position = Vector3(0.0, 0.38, 0.0)
 	rock.material_override = _boulder_mat
-	parent.add_child(rock)
-	return rock
+	cluster.add_child(rock)
+
+	var chip1 := MeshInstance3D.new()
+	chip1.mesh = _boulder_chip_mesh
+	chip1.position = Vector3(0.72, 0.22, 0.38)
+	chip1.rotation.y = 0.7
+	chip1.material_override = _boulder_mat
+	cluster.add_child(chip1)
+
+	var chip2 := MeshInstance3D.new()
+	chip2.mesh = _boulder_chip_mesh
+	chip2.scale = Vector3(0.75, 0.70, 0.80)
+	chip2.position = Vector3(-0.62, 0.18, -0.45)
+	chip2.material_override = _boulder_mat
+	cluster.add_child(chip2)
+
+	parent.add_child(cluster)
+	return cluster
+
+func _get_prop_kit_mat(key: String, col: Color, rough: float, emit: bool) -> StandardMaterial3D:
+	if _prop_kit_mats.has(key):
+		return _prop_kit_mats[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = _clamp_terrain_albedo(col)
+	mat.roughness = rough
+	if emit:
+		mat.emission_enabled = true
+		mat.emission = col
+		mat.emission_energy_multiplier = 1.25
+	_prop_kit_mats[key] = mat
+	return mat
+
+func _add_chunk_skirt_surface(arr_mesh: ArrayMesh, origin_x: float, origin_z: float, grid: int, step: float) -> void:
+	var skirt_depth := 1.4
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var v_idx := 0
+	var edges: Array[Array] = []
+	for ix in range(grid):
+		edges.append([origin_x + float(ix) * step, origin_z, origin_x + float(ix + 1) * step, origin_z])
+		edges.append([origin_x + float(ix + 1) * step, origin_z + CHUNK_SIZE, origin_x + float(ix) * step, origin_z + CHUNK_SIZE])
+	for iz in range(grid):
+		edges.append([origin_x, origin_z + float(iz + 1) * step, origin_x, origin_z + float(iz) * step])
+		edges.append([origin_x + CHUNK_SIZE, origin_z + float(iz) * step, origin_x + CHUNK_SIZE, origin_z + float(iz + 1) * step])
+	for e in edges:
+		var x0: float = float(e[0])
+		var z0: float = float(e[1])
+		var x1: float = float(e[2])
+		var z1: float = float(e[3])
+		var y0 := get_terrain_height(x0, z0)
+		var y1 := get_terrain_height(x1, z1)
+		var n0 := get_terrain_normal(x0, z0)
+		var n1 := get_terrain_normal(x1, z1)
+		var c0 := get_terrain_vertex_color(x0, y0, z0, n0)
+		var c1 := get_terrain_vertex_color(x1, y1, z1, n1)
+		st.set_normal(n0)
+		st.set_color(c0)
+		st.set_uv(Vector2(x0 * 0.12, z0 * 0.12))
+		st.add_vertex(Vector3(x0, y0, z0))
+		st.set_normal(n1)
+		st.set_color(c1)
+		st.set_uv(Vector2(x1 * 0.12, z1 * 0.12))
+		st.add_vertex(Vector3(x1, y1, z1))
+		st.set_normal(n1)
+		st.set_color(c1)
+		st.set_uv(Vector2(x1 * 0.12, z1 * 0.12))
+		st.add_vertex(Vector3(x1, y1 - skirt_depth, z1))
+		st.set_normal(n0)
+		st.set_color(c0)
+		st.set_uv(Vector2(x0 * 0.12, z0 * 0.12))
+		st.add_vertex(Vector3(x0, y0 - skirt_depth, z0))
+		st.add_index(v_idx)
+		st.add_index(v_idx + 1)
+		st.add_index(v_idx + 2)
+		st.add_index(v_idx)
+		st.add_index(v_idx + 2)
+		st.add_index(v_idx + 3)
+		v_idx += 4
+	st.commit(arr_mesh)
+
+func _build_contoured_river_mesh(origin_x: float, origin_z: float) -> ArrayMesh:
+	var rgrid := 10
+	var rstep := CHUNK_SIZE / float(rgrid)
+	var stride := rgrid + 1
+	var has_river := false
+	var heights := PackedFloat32Array()
+	var factors := PackedFloat32Array()
+	heights.resize(stride * stride)
+	factors.resize(stride * stride)
+	for iz in range(stride):
+		var wz := origin_z + float(iz) * rstep
+		for ix in range(stride):
+			var wx := origin_x + float(ix) * rstep
+			var rf := get_river_factor(wx, wz)
+			var th := get_terrain_height(wx, wz)
+			var wy := maxf(-1.95, th + 0.55 * clampf(rf * 1.4, 0.0, 1.0))
+			var idx := iz * stride + ix
+			heights[idx] = wy
+			factors[idx] = rf
+			if rf > 0.36 and th > -1.3:
+				has_river = true
+	if not has_river:
+		return null
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var v_count := 0
+	for iz in range(rgrid):
+		for ix in range(rgrid):
+			var i00 := iz * stride + ix
+			var i10 := i00 + 1
+			var i01 := i00 + stride
+			var i11 := i01 + 1
+			var max_f := maxf(maxf(factors[i00], factors[i10]), maxf(factors[i01], factors[i11]))
+			var max_y := maxf(maxf(heights[i00], heights[i10]), maxf(heights[i01], heights[i11]))
+			if max_f < 0.24 or max_y <= -1.92:
+				continue
+			var coords: Array[Vector2i] = [
+				Vector2i(ix, iz),
+				Vector2i(ix + 1, iz),
+				Vector2i(ix + 1, iz + 1),
+				Vector2i(ix, iz + 1)
+			]
+			var indices: Array[int] = [i00, i10, i11, i01]
+			for c_i in range(4):
+				var gx := origin_x + float(coords[c_i].x) * rstep
+				var gz := origin_z + float(coords[c_i].y) * rstep
+				var gy := heights[indices[c_i]]
+				var rf := factors[indices[c_i]]
+				var bank := clampf(1.0 - rf, 0.0, 1.0)
+				var alpha := clampf((rf - 0.20) * 2.2, 0.0, 0.90)
+				st.set_normal(Vector3.UP)
+				st.set_color(Color(bank, rf, 0.0, alpha))
+				st.set_uv(Vector2(gx * 0.1, gz * 0.1))
+				st.add_vertex(Vector3(gx, gy, gz))
+			st.add_index(v_count)
+			st.add_index(v_count + 1)
+			st.add_index(v_count + 2)
+			st.add_index(v_count)
+			st.add_index(v_count + 2)
+			st.add_index(v_count + 3)
+			v_count += 4
+	if v_count == 0:
+		return null
+	return st.commit()
+
+func _build_crossed_grass_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var v_i := 0
+	for ang in [0.0, PI * 0.33, PI * 0.67]:
+		var dx := cos(ang) * 0.24
+		var dz := sin(ang) * 0.24
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0.0, 0.0))
+		st.add_vertex(Vector3(-dx, 0.0, -dz))
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(1.0, 0.0))
+		st.add_vertex(Vector3(dx, 0.0, dz))
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0.8, 1.0))
+		st.add_vertex(Vector3(dx * 0.35, 0.62, dz * 0.35))
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0.2, 1.0))
+		st.add_vertex(Vector3(-dx * 0.35, 0.62, -dz * 0.35))
+		st.add_index(v_i)
+		st.add_index(v_i + 1)
+		st.add_index(v_i + 2)
+		st.add_index(v_i)
+		st.add_index(v_i + 2)
+		st.add_index(v_i + 3)
+		v_i += 4
+	return st.commit()
+
+func _build_pebble_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var top := Vector3(0.0, 0.14, 0.0)
+	var ring: Array[Vector3] = [
+		Vector3(0.16, 0.0, 0.0),
+		Vector3(0.05, 0.0, 0.15),
+		Vector3(-0.14, 0.0, 0.08),
+		Vector3(-0.12, 0.0, -0.11),
+		Vector3(0.08, 0.0, -0.14)
+	]
+	for i in range(ring.size()):
+		var a := ring[i]
+		var b := ring[(i + 1) % ring.size()]
+		var n := (b - a).cross(top - a).normalized()
+		st.set_normal(n)
+		st.set_uv(Vector2(0.0, 0.0))
+		st.add_vertex(a)
+		st.set_normal(n)
+		st.set_uv(Vector2(1.0, 0.0))
+		st.add_vertex(b)
+		st.set_normal(n)
+		st.set_uv(Vector2(0.5, 0.4))
+		st.add_vertex(top)
+	return st.commit()
+
+func _add_chunk_ground_cover(chunk_root: Node3D, coord: Vector2i, origin_x: float, origin_z: float, center_x: float, center_z: float) -> void:
+	var lod := get_chunk_lod_level(coord)
+	if lod >= 2 or Vector2(center_x, center_z).length() < 26.0:
+		return
+	var is_8gb: bool = (optimizer != null and optimizer.is_8gb_hdd_profile_active)
+	var target_count: int = 24 if (is_8gb or lod == 1) else 56
+	var biome := get_biome_at(center_x, center_z)
+	var use_pebbles := biome in ["Sunscorch Desert", "Crimson Canyons", "Obsidian Ashlands", "Skyreach Peaks", "Frostpeak Tundra", "Starfall Plateau"]
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _ground_pebble_mesh if use_pebbles else _ground_grass_mesh
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int((world_seed * 1103515245) ^ (coord.x * 19349663) ^ (coord.y * 83492791))
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	var base_col := _biome_base_color(biome)
+	for _i in range(target_count):
+		var gx := origin_x + rng.randf_range(0.6, CHUNK_SIZE - 0.6)
+		var gz := origin_z + rng.randf_range(0.6, CHUNK_SIZE - 0.6)
+		if Vector2(gx, gz).length() < 26.0:
+			continue
+		var gy := get_terrain_height(gx, gz)
+		if gy < -0.6:
+			continue
+		var n := get_terrain_normal(gx, gz)
+		if n.y < 0.72:
+			continue
+		var sc := rng.randf_range(0.75, 1.45)
+		if biome == "Mirrorlake Marshes":
+			sc *= 1.35
+		var b := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc, sc))
+		transforms.append(Transform3D(b, Vector3(gx, gy, gz)))
+		var tint := base_col.lightened(rng.randf_range(0.04, 0.18)) if not use_pebbles else base_col.darkened(rng.randf_range(0.05, 0.18))
+		colors.append(_clamp_terrain_albedo(tint))
+
+	if transforms.is_empty():
+		return
+	mm.instance_count = transforms.size()
+	for idx in range(transforms.size()):
+		mm.set_instance_transform(idx, transforms[idx])
+		mm.set_instance_color(idx, colors[idx])
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = _ground_cover_mat
+	mmi.visibility_range_end = 48.0
+	mmi.visibility_range_end_margin = 6.0
+	chunk_root.add_child(mmi)
 
 func _get_placed_mat(key: String, col: Color, emit: bool = false) -> StandardMaterial3D:
 	if _placed_mats.has(key):
