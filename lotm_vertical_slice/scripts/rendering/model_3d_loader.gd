@@ -68,7 +68,7 @@ static func build_fallback(asset_id: String, spec: Dictionary = {}) -> Node3D:
 		"mobs":
 			_build_mob(root, spec)
 		"armor", "attire":
-			_build_humanoid(root, spec)
+			_build_humanoid(root, spec, String(spec.get("body_type", "male")))
 		"weapons", "ammo", "hooks":
 			_build_weapon(root, spec)
 		"items":
@@ -709,60 +709,69 @@ static func _build_humanoid(root: Node3D, spec: Dictionary, body_type: String = 
 	torso.scale = Vector3(1.0, 1.0, clampf(d / maxf(w * 0.42, 0.1) * 0.64, 0.48, 0.72))
 	root.add_child(torso)
 
-	var chest_plate := _mesh_box("Breastplate" if is_armor else "Under_Tunic", Vector3(shoulder_w * 0.37, h * 0.19, d * 0.34), Vector3(0.0, h * 0.69, -d * 0.11), primary if is_armor else secondary)
-	root.add_child(chest_plate)
+	var torso_z_scale := clampf(d / maxf(w * 0.42, 0.1) * 0.64, 0.48, 0.72)
+	var plate_z_scale := clampf(d / maxf(w * 0.42, 0.1) * 0.56, 0.44, 0.68)
+	var chest_upper := _mesh_tapered_cylinder("Breastplate" if is_armor else "Under_Tunic", shoulder_w * 0.22, waist_w * 0.19, h * 0.13, Vector3(0.0, h * 0.725, -d * 0.06), primary if is_armor else secondary, Vector3.ZERO, 14)
+	chest_upper.scale = Vector3(1.0, 1.0, plate_z_scale)
+	root.add_child(chest_upper)
+	var chest_plackart := _mesh_tapered_cylinder("Breastplate_Plackart" if is_armor else "Tunic_Mid", waist_w * 0.195, waist_w * 0.175, h * 0.09, Vector3(0.0, h * 0.635, -d * 0.055), secondary if is_armor else primary, Vector3.ZERO, 14)
+	chest_plackart.scale = Vector3(1.0, 1.0, plate_z_scale)
+	root.add_child(chest_plackart)
 	if is_armor:
-		root.add_child(_mesh_box("Sternal_Keel", Vector3(w * 0.055, h * 0.18, d * 0.10), Vector3(0.0, h * 0.69, -d * 0.28), emissive if is_exotic else trim))
-	root.add_child(_mesh_tapered_cylinder("Gorget_Collar", w * 0.115, w * 0.135, h * 0.055, Vector3(0.0, h * 0.805, 0.0), trim if is_armor else secondary, Vector3.ZERO, 14))
+		var chest_rim := _mesh_tapered_cylinder("Breastplate_Rim", shoulder_w * 0.225, shoulder_w * 0.215, h * 0.022, Vector3(0.0, h * 0.78, -d * 0.06), trim, Vector3.ZERO, 14)
+		chest_rim.scale = Vector3(1.0, 1.0, plate_z_scale)
+		root.add_child(chest_rim)
+		root.add_child(_mesh_box("Sternal_Keel", Vector3(shoulder_w * 0.055, h * 0.18, d * 0.10), Vector3(0.0, h * 0.69, -d * 0.28), emissive if is_exotic else trim))
+	root.add_child(_mesh_tapered_cylinder("Gorget_Collar", shoulder_w * 0.115, shoulder_w * 0.135, h * 0.055, Vector3(0.0, h * 0.805, 0.0), trim if is_armor else secondary, Vector3.ZERO, 14))
 
 	for side in [-1.0, 1.0]:
-		var lapel := _mesh_box("Coat_Lapel_%s" % side, Vector3(w * 0.075, h * 0.22, d * 0.10), Vector3(side * w * 0.095, h * 0.69, -d * 0.26), secondary if is_armor else primary, Vector3(0.0, 0.0, -side * 0.22))
+		var lapel := _mesh_box("Coat_Lapel_%s" % side, Vector3(shoulder_w * 0.075, h * 0.22, d * 0.10), Vector3(side * shoulder_w * 0.095, h * 0.69, -d * 0.26), secondary if is_armor else primary, Vector3(0.0, 0.0, -side * 0.22))
 		root.add_child(lapel)
-		root.add_child(_mesh_box("Lapel_Trim_%s" % side, Vector3(w * 0.022, h * 0.21, d * 0.05), Vector3(side * w * 0.075, h * 0.69, -d * 0.30), trim, Vector3(0.0, 0.0, -side * 0.22)))
+		root.add_child(_mesh_box("Lapel_Trim_%s" % side, Vector3(shoulder_w * 0.022, h * 0.21, d * 0.05), Vector3(side * shoulder_w * 0.075, h * 0.69, -d * 0.30), trim, Vector3(0.0, 0.0, -side * 0.22)))
 
 	# Coat Skirt / Armored Hip Tassets
 	var skirt_h := h * (0.34 if is_robe else (0.28 if not is_heavy else 0.20))
 	var skirt_y := h * (0.41 if is_robe else (0.44 if not is_heavy else 0.48))
-	root.add_child(_mesh_box("Coat_Skirt_Back", Vector3(w * (0.44 if is_robe else 0.38), skirt_h, d * 0.16), Vector3(0.0, skirt_y, d * 0.20), primary, Vector3(0.14, 0.0, 0.0)))
+	root.add_child(_mesh_box("Coat_Skirt_Back", Vector3(waist_w * (0.44 if is_robe else 0.38), skirt_h, d * 0.16), Vector3(0.0, skirt_y, d * 0.20), primary, Vector3(0.14, 0.0, 0.0)))
 	for side in [-1.0, 1.0]:
-		var tasset := _mesh_box("Tasset_Skirt_%s" % side, Vector3(w * 0.14, skirt_h * 0.86, d * 0.34), Vector3(side * w * 0.21, skirt_y + h * 0.02, 0.02), secondary if is_heavy else primary, Vector3(0.0, 0.0, side * 0.16))
+		var tasset := _mesh_box("Tasset_Skirt_%s" % side, Vector3(waist_w * 0.14, skirt_h * 0.86, d * 0.34), Vector3(side * waist_w * 0.21, skirt_y + h * 0.02, 0.02), secondary if is_heavy else primary, Vector3(0.0, 0.0, side * 0.16))
 		root.add_child(tasset)
 
 	# 2. Layered Pauldrons (armor) / Ceremonial Shoulder Mantle (attire)
 	for side in [-1.0, 1.0]:
-		var pauldron_w := w * (0.22 if is_robe else (0.20 if is_heavy else 0.17))
+		var pauldron_w := shoulder_w * (0.22 if is_robe else (0.20 if is_heavy else 0.17))
 		var pauldron_d := d * (0.58 if is_robe else 0.48)
-		root.add_child(_mesh_box("Pauldron_Upper_%s" % side, Vector3(pauldron_w, h * 0.065, pauldron_d), Vector3(side * w * 0.28, h * 0.785, 0.0), primary if is_armor else secondary, Vector3(0.0, 0.0, -side * 0.24)))
-		root.add_child(_mesh_box("Pauldron_Lower_%s" % side, Vector3(pauldron_w * 0.92, h * 0.055, pauldron_d * 0.94), Vector3(side * w * 0.32, h * 0.742, 0.0), secondary if is_armor else primary, Vector3(0.0, 0.0, -side * 0.34)))
-		root.add_child(_mesh_box("Pauldron_Rim_%s" % side, Vector3(pauldron_w * 0.98, h * 0.020, pauldron_d * 0.98), Vector3(side * w * 0.325, h * 0.720, 0.0), trim, Vector3(0.0, 0.0, -side * 0.34)))
+		root.add_child(_mesh_box("Pauldron_Upper_%s" % side, Vector3(pauldron_w, h * 0.065, pauldron_d), Vector3(side * shoulder_w * 0.28, h * 0.785, 0.0), primary if is_armor else secondary, Vector3(0.0, 0.0, -side * 0.24)))
+		root.add_child(_mesh_box("Pauldron_Lower_%s" % side, Vector3(pauldron_w * 0.92, h * 0.055, pauldron_d * 0.94), Vector3(side * shoulder_w * 0.32, h * 0.742, 0.0), secondary if is_armor else primary, Vector3(0.0, 0.0, -side * 0.34)))
+		root.add_child(_mesh_box("Pauldron_Rim_%s" % side, Vector3(pauldron_w * 0.98, h * 0.020, pauldron_d * 0.98), Vector3(side * shoulder_w * 0.325, h * 0.720, 0.0), trim, Vector3(0.0, 0.0, -side * 0.34)))
 		if is_exotic:
-			root.add_child(_mesh_box("Pauldron_Crest_%s" % side, Vector3(w * 0.05, h * 0.11, d * 0.22), Vector3(side * w * 0.33, h * 0.835, 0.02), emissive, Vector3(0.0, 0.0, -side * 0.42)))
+			root.add_child(_mesh_box("Pauldron_Crest_%s" % side, Vector3(shoulder_w * 0.05, h * 0.11, d * 0.22), Vector3(side * shoulder_w * 0.33, h * 0.835, 0.02), emissive, Vector3(0.0, 0.0, -side * 0.42)))
 
 	if subcat == "Steampunk":
-		root.add_child(_mesh_box("Steam_Pack", Vector3(w * 0.26, h * 0.18, d * 0.28), Vector3(0.0, h * 0.69, d * 0.28), secondary))
+		root.add_child(_mesh_box("Steam_Pack", Vector3(shoulder_w * 0.26, h * 0.18, d * 0.28), Vector3(0.0, h * 0.69, d * 0.28), secondary))
 		for side in [-1.0, 1.0]:
-			root.add_child(_mesh_cylinder("Steam_Valve_%s" % side, w * 0.032, h * 0.16, Vector3(side * w * 0.09, h * 0.76, d * 0.32), emissive))
+			root.add_child(_mesh_cylinder("Steam_Valve_%s" % side, shoulder_w * 0.032, h * 0.16, Vector3(side * shoulder_w * 0.09, h * 0.76, d * 0.32), emissive))
 
 	# 3. Belt, Sash & Clasp Cinch
-	root.add_child(_mesh_box("Trim_Belt", Vector3(w * 0.41, h * 0.052, d * 0.56), Vector3(0.0, h * 0.555, 0.0), secondary))
-	root.add_child(_mesh_box("Belt_Trim_Band", Vector3(w * 0.425, h * 0.020, d * 0.58), Vector3(0.0, h * 0.555, 0.0), trim))
-	root.add_child(_mesh_box("Belt_Buckle", Vector3(w * 0.085, h * 0.055, d * 0.09), Vector3(0.0, h * 0.555, -d * 0.29), trim))
-	root.add_child(_mesh_box("Sash_Diagonal", Vector3(w * 0.065, h * 0.30, d * 0.56), Vector3(0.0, h * 0.68, 0.0), trim, Vector3(0.0, 0.0, 0.68)))
+	root.add_child(_mesh_box("Trim_Belt", Vector3(waist_w * 0.41, h * 0.052, d * 0.56), Vector3(0.0, h * 0.555, 0.0), secondary))
+	root.add_child(_mesh_box("Belt_Trim_Band", Vector3(waist_w * 0.425, h * 0.020, d * 0.58), Vector3(0.0, h * 0.555, 0.0), trim))
+	root.add_child(_mesh_box("Belt_Buckle", Vector3(waist_w * 0.085, h * 0.055, d * 0.09), Vector3(0.0, h * 0.555, -d * 0.29), trim))
+	root.add_child(_mesh_box("Sash_Diagonal", Vector3(waist_w * 0.065, h * 0.30, d * 0.56), Vector3(0.0, h * 0.68, 0.0), trim, Vector3(0.0, 0.0, 0.68)))
 
 	# 4. Articulated Upper Arms, Forearm Gauntlets / Cuffs & Gloves
 	for side in [-1.0, 1.0]:
-		root.add_child(_mesh_tapered_cylinder("UpperArm_%s" % side, w * 0.072, w * 0.060, h * 0.15, Vector3(side * w * 0.31, h * 0.66, 0.0), primary))
-		root.add_child(_mesh_tapered_cylinder("Forearm_Gauntlet_%s" % side, w * 0.058, w * 0.068, h * 0.145, Vector3(side * w * 0.32, h * 0.515, -d * 0.05), secondary if is_armor else primary, Vector3(0.14, 0.0, 0.0)))
-		root.add_child(_mesh_tapered_cylinder("Cuff_Lip_%s" % side, w * 0.072, w * 0.075, h * 0.026, Vector3(side * w * 0.32, h * 0.455, -d * 0.07), trim, Vector3(0.14, 0.0, 0.0)))
-		root.add_child(_mesh_box("Glove_Hand_%s" % side, Vector3(w * 0.070, h * 0.055, d * 0.16), Vector3(side * w * 0.32, h * 0.415, -d * 0.09), secondary))
+		root.add_child(_mesh_tapered_cylinder("UpperArm_%s" % side, shoulder_w * 0.072, shoulder_w * 0.060, h * 0.15, Vector3(side * shoulder_w * 0.31, h * 0.66, 0.0), primary))
+		root.add_child(_mesh_tapered_cylinder("Forearm_Gauntlet_%s" % side, shoulder_w * 0.058, shoulder_w * 0.068, h * 0.145, Vector3(side * shoulder_w * 0.32, h * 0.515, -d * 0.05), secondary if is_armor else primary, Vector3(0.14, 0.0, 0.0)))
+		root.add_child(_mesh_tapered_cylinder("Cuff_Lip_%s" % side, shoulder_w * 0.072, shoulder_w * 0.075, h * 0.026, Vector3(side * shoulder_w * 0.32, h * 0.455, -d * 0.07), trim, Vector3(0.14, 0.0, 0.0)))
+		root.add_child(_mesh_box("Glove_Hand_%s" % side, Vector3(shoulder_w * 0.070, h * 0.055, d * 0.16), Vector3(side * shoulder_w * 0.32, h * 0.415, -d * 0.09), secondary))
 
 	# 5. Thighs, Greaves, Knee Cops & Grounded Boots
 	for side in [-1.0, 1.0]:
-		root.add_child(_mesh_tapered_cylinder("Thigh_%s" % side, w * 0.090, w * 0.070, h * 0.22, Vector3(side * w * 0.145, h * 0.39, 0.0), secondary))
-		root.add_child(_mesh_tapered_cylinder("Greave_%s" % side, w * 0.074, w * 0.055, h * 0.20, Vector3(side * w * 0.145, h * 0.185, 0.01), primary if is_armor else secondary))
-		root.add_child(_mesh_box("KneeCop_%s" % side, Vector3(w * 0.105, h * 0.048, d * 0.22), Vector3(side * w * 0.145, h * 0.285, -d * 0.09), trim))
-		root.add_child(_mesh_box("Foot_%s" % side, Vector3(w * 0.125, h * 0.062, d * 0.48), Vector3(side * w * 0.145, h * 0.055, -d * 0.10), secondary))
-		root.add_child(_mesh_box("BootSole_%s" % side, Vector3(w * 0.132, h * 0.024, d * 0.50), Vector3(side * w * 0.145, h * 0.018, -d * 0.10), trim if is_armor else secondary))
+		root.add_child(_mesh_tapered_cylinder("Thigh_%s" % side, waist_w * 0.090, waist_w * 0.070, h * 0.22, Vector3(side * waist_w * 0.145, h * 0.39, 0.0), secondary))
+		root.add_child(_mesh_tapered_cylinder("Greave_%s" % side, waist_w * 0.074, waist_w * 0.055, h * 0.20, Vector3(side * waist_w * 0.145, h * 0.185, 0.01), primary if is_armor else secondary))
+		root.add_child(_mesh_box("KneeCop_%s" % side, Vector3(waist_w * 0.105, h * 0.048, d * 0.22), Vector3(side * waist_w * 0.145, h * 0.285, -d * 0.09), trim))
+		root.add_child(_mesh_box("Foot_%s" % side, Vector3(waist_w * 0.125, h * 0.062, d * 0.48), Vector3(side * waist_w * 0.145, h * 0.055, -d * 0.10), secondary))
+		root.add_child(_mesh_box("BootSole_%s" % side, Vector3(waist_w * 0.132, h * 0.024, d * 0.50), Vector3(side * waist_w * 0.145, h * 0.018, -d * 0.10), trim if is_armor else secondary))
 
 static func _build_weapon(root: Node3D, spec: Dictionary) -> void:
 	var dimensions := Asset3DSpecRegistry.get_dimensions(spec)
@@ -820,8 +829,21 @@ static func _build_weapon(root: Node3D, spec: Dictionary) -> void:
 				root.add_child(_mesh_box("Ricasso_Collar", Vector3(0.036, 0.022, 0.036), Vector3(0.0, 0.0, -length * 0.08), trim))
 				root.add_child(_mesh_box("Crossguard", Vector3(w, 0.024, 0.024), Vector3(0.0, 0.0, -length * 0.06), trim))
 				root.add_child(_mesh_torus("Hilt_Side_Ring", h * 0.44, 0.008, Vector3(0.0, 0.0, -length * 0.06), trim, Vector3(0.0, 0.0, PI * 0.5)))
-			root.add_child(_mesh_box("Blade", Vector3(0.048, 0.012, length * 0.68), Vector3(0.0, 0.0, -length * 0.42), primary))
-			root.add_child(_mesh_box("Fuller", Vector3(0.014, 0.016, length * 0.52), Vector3(0.0, 0.0, -length * 0.36), secondary))
+			if num in [2, 6, 7]:
+				var seg_count := 4
+				var seg_len := (length * 0.68) / float(seg_count)
+				for si in range(seg_count):
+					var t := (float(si) + 0.5) / float(seg_count)
+					var z_pos := -length * 0.10 - t * (length * 0.66)
+					var curve_y := t * t * 0.045
+					var pitch := t * 0.14
+					var seg_w := lerpf(0.044, 0.022, t)
+					root.add_child(_mesh_box("Blade_Seg_%d" % si, Vector3(seg_w, 0.011, seg_len * 1.06), Vector3(0.0, curve_y, z_pos), primary, Vector3(pitch, 0.0, 0.0)))
+					if si < seg_count - 1:
+						root.add_child(_mesh_box("Fuller_Seg_%d" % si, Vector3(0.012, 0.014, seg_len * 0.96), Vector3(0.0, curve_y, z_pos), secondary, Vector3(pitch, 0.0, 0.0)))
+			else:
+				root.add_child(_mesh_box("Blade", Vector3(0.048, 0.012, length * 0.68), Vector3(0.0, 0.0, -length * 0.42), primary))
+				root.add_child(_mesh_box("Fuller", Vector3(0.014, 0.016, length * 0.52), Vector3(0.0, 0.0, -length * 0.36), secondary))
 		elif num <= 16:
 			# Axes & Warhammers
 			root.add_child(_mesh_cylinder("Haft", 0.018, length, Vector3(0.0, 0.0, -length * 0.24), secondary, Vector3(PI * 0.5, 0.0, 0.0), 8))

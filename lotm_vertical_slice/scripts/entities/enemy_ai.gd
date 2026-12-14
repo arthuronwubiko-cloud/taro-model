@@ -432,9 +432,9 @@ func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool 
 		var prof := pbr_profile.strip_edges().to_lower()
 		if prof.is_empty():
 			prof = "leather"
-		var det_albedo := _load_pbr_texture("res://assets/textures/pbr/%s_albedo.png" % prof)
-		var det_normal := _load_pbr_texture("res://assets/textures/pbr/%s_normal.png" % prof)
-		var det_orm := _load_pbr_texture("res://assets/textures/pbr/%s_orm.png" % prof)
+		var det_albedo := _load_pbr_texture("res://assets/textures/%s_albedo.png" % prof)
+		var det_normal := _load_pbr_texture("res://assets/textures/%s_normal.png" % prof)
+		var det_orm := _load_pbr_texture("res://assets/textures/%s_orm.png" % prof)
 		if det_albedo != null:
 			m.detail_enabled = true
 			m.detail_blend_mode = BaseMaterial3D.DETAIL_BLEND_MODE_MUL

@@ -549,10 +549,18 @@ def verify_gdscript(errors: list[str], summaries: list[str]) -> None:
                                 if key_expr.startswith('"') or key_expr.startswith("'") or leaf_var not in typed_array_vars:
                                     errors.append(f"{rel}:{ln_no}: uncast Variant := subscript hazard ({s})")
 
-        # Validate literal preload/load/const res:// paths
-        for m_res in re.finditer(r'(?:preload|load)\(\s*"(res://[^"]+)"\s*\)', txt):
-            rpath = m_res.group(1)
+        # Validate literal preload/load/_load_*_texture/res://assets/textures/ paths
+        res_matches: set[str] = set()
+        for m_res in re.finditer(r'(?:preload|load|_load_pbr_texture|_load_terrain_texture)\(\s*"(res://[^"]+)"', txt):
+            res_matches.add(m_res.group(1))
+        for m_tex in re.finditer(r'"(res://assets/textures/[^"]+)"', txt):
+            res_matches.add(m_tex.group(1))
+        for rpath in sorted(res_matches):
             if "%" in rpath:
+                prefix_dir = rpath.split("%", 1)[0].rsplit("/", 1)[0]
+                dir_target = os.path.normpath(os.path.join(PROJECT_DIR, prefix_dir.replace("res://", "")))
+                if not os.path.isdir(dir_target):
+                    errors.append(f"{rel}: missing res:// texture directory referenced ({rpath})")
                 continue
             target = os.path.normpath(os.path.join(PROJECT_DIR, rpath.replace("res://", "")))
             if not os.path.exists(target):

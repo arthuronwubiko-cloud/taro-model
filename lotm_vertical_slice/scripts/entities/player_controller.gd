@@ -364,15 +364,21 @@ func _make_anime_mat(col: Color, rough: float = 0.55, rim: float = 0.45, metal: 
 	return mat
 
 func _floor_skin_srgb(col: Color) -> Color:
-	# Enforce #12141A sRGB luminance floor (~0.0784) in GDScript while preserving warm melanin hue ratios.
+	# Enforce #12141A sRGB luminance & per-channel floor in GDScript while preserving warm melanin hue ratios.
 	var floor_luma := ALBEDO_FLOOR.get_luminance()
 	var luma := col.get_luminance()
+	var out_col := col
 	if luma <= 0.0001:
-		return Color(0.16, 0.10, 0.07, col.a)
-	if luma < floor_luma:
+		out_col = Color(0.16, 0.10, 0.07, col.a)
+	elif luma < floor_luma:
 		var scale := floor_luma / luma
-		return Color(minf(col.r * scale, 1.0), minf(col.g * scale, 1.0), minf(col.b * scale, 1.0), col.a)
-	return col
+		out_col = Color(minf(col.r * scale, 1.0), minf(col.g * scale, 1.0), minf(col.b * scale, 1.0), col.a)
+	return Color(
+		maxf(out_col.r, ALBEDO_FLOOR.r),
+		maxf(out_col.g, ALBEDO_FLOOR.g),
+		maxf(out_col.b, ALBEDO_FLOOR.b),
+		out_col.a
+	)
 
 func _make_skin_sss_mat(col: Color, seq_glow_strength: float = 0.0, seq_glow_col: Color = Color(0.62, 0.40, 0.98)) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
@@ -2019,7 +2025,7 @@ func _rebuild_modular_armor(armored: bool) -> void:
 			_superellipse_ring(0.11, 0.175, 0.138, 2.4, 14)
 		]
 		plate.mesh = _build_indexed_loft_mesh(p_rings, true, true)
-		plate.position = Vector3(0.0, 1.24, -0.015)
+		plate.position = Vector3(0.0, -0.02, -0.015)
 		plate.material_override = pri_mat
 		torso_mesh.add_child(plate)
 		_modular_armor_nodes.append(plate)
@@ -2031,7 +2037,7 @@ func _rebuild_modular_armor(armored: bool) -> void:
 			_superellipse_ring(0.025, 0.105, 0.100, 2.2, 12)
 		]
 		gorget.mesh = _build_indexed_loft_mesh(g_rings, true, true)
-		gorget.position = Vector3(0.0, 1.48, -0.010)
+		gorget.position = Vector3(0.0, 0.22, -0.010)
 		gorget.material_override = em_mat if is_exotic else trim_mat
 		torso_mesh.add_child(gorget)
 		_modular_armor_nodes.append(gorget)
@@ -2240,12 +2246,12 @@ func apply_pathway_evolution_visuals(pathway_name: String, seq_rank: int, master
 		eye_col = _base_eye_color.lerp(emissive_col, 0.90)
 		skin_rune_strength = lerpf(1.05, 1.65, t)
 	elif is_mid_seq:
-		var t := float(6 - _evo_seq_rank) / 2.0
+		var t := clampf(float(6 - _evo_seq_rank) / 2.0, 0.0, 1.0)
 		eye_energy = lerpf(1.75, 2.15, t)
 		eye_col = _base_eye_color.lerp(emissive_col, 0.72)
 		skin_rune_strength = lerpf(0.45, 0.85, t)
 	elif is_low_seq:
-		var t := float(9 - _evo_seq_rank) / 2.0
+		var t := clampf(float(9 - _evo_seq_rank) / 2.0, 0.0, 1.0)
 		eye_energy = lerpf(1.15, 1.60, t)
 		eye_col = _base_eye_color.lerp(emissive_col, 0.48)
 		skin_rune_strength = 0.0

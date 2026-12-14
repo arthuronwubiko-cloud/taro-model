@@ -23,8 +23,8 @@ void fragment() {
 	float micro_b = cos(v_char_pos.z * 44.0 - sin(v_char_pos.y * 37.0) * 1.1);
 	float micro = (micro_a * micro_b) * 0.018;
 
-	// #12141A floor is enforced in sRGB by GDScript so linear Forward+ dark melanin shades stay distinct.
-	vec3 base_col = max(albedo_color.rgb * (1.0 + micro), vec3(0.0001));
+	// #12141A floor (ALBEDO_FLOOR) is enforced in both GDScript and shader so dark melanin shades stay distinct.
+	vec3 base_col = max(albedo_color.rgb * (1.0 + micro), vec3(0.0706, 0.0784, 0.1020));
 
 	ALBEDO = base_col;
 	ROUGHNESS = clamp(roughness, 0.42, 0.64);

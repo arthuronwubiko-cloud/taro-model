@@ -3959,8 +3959,8 @@ def make_material(name: str, spec: dict[str, Any], role: str = "primary") -> Any
     material.use_screen_refraction = is_glass
     material.show_transparent_back = not is_glass
     material.use_backface_culling = not is_glass
-    material["godot_normal_texture"] = f"res://assets/textures/pbr/{str(spec.get('material_profile', 'generic')).lower()}_normal.png"
-    material["godot_orm_texture"] = f"res://assets/textures/pbr/{str(spec.get('material_profile', 'generic')).lower()}_orm.png"
+    material["godot_normal_texture"] = f"res://assets/textures/{str(spec.get('material_profile', 'generic')).lower()}_normal.png"
+    material["godot_orm_texture"] = f"res://assets/textures/{str(spec.get('material_profile', 'generic')).lower()}_orm.png"
     return material
 
 

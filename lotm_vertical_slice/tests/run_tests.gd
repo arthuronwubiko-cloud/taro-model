@@ -1303,7 +1303,7 @@ func _test_domain1_and_domain3_regressions() -> void:
 	var aura := AuraScript.new()
 	var wld := WorldScript.new()
 	var ply := PlayerScript.new()
-	var sm := SaveScript.new()
+	var sm := SaveManagerScript.new()
 
 	root.add_child(opt)
 	root.add_child(wld)
@@ -1365,9 +1365,9 @@ func _test_domain1_and_domain3_regressions() -> void:
 	prog.sequence_rank = 1
 	ply.apply_pathway_evolution_visuals("Seer of Fog", 1, 0.90)
 	ply.reduced_motion = true
-	var r0_rot_before: float = ply._evo_halo_rings[0].rotation.y if not ply._evo_halo_rings.is_empty() else 0.0
+	var r0_rot_before: float = ply._evo_halo_rings[0].rotation.z if not ply._evo_halo_rings.is_empty() else 0.0
 	ply._process(0.1)
-	var r0_rot_after: float = ply._evo_halo_rings[0].rotation.y if not ply._evo_halo_rings.is_empty() else 0.0
+	var r0_rot_after: float = ply._evo_halo_rings[0].rotation.z if not ply._evo_halo_rings.is_empty() else 0.0
 	_check(not ply._evo_halo_rings.is_empty() and absf(r0_rot_after - r0_rot_before) > 0.0, "reduced_motion evolution tick advances cleanly")
 
 	# 5. LowSpecMemoryAndHDDOptimizer._vfx_cursor ring-buffer wrap on exhaustion

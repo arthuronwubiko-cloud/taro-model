@@ -1756,8 +1756,8 @@ func _ensure_shared_chunk_resources() -> void:
 	_pine_trunk_mat = StandardMaterial3D.new()
 	_pine_trunk_mat.albedo_color = Color(0.55, 0.42, 0.30)
 	_pine_trunk_mat.roughness = 0.88
-	var trunk_albedo := _load_terrain_texture("res://assets/textures/pbr/wood_albedo.png")
-	var trunk_normal := _load_terrain_texture("res://assets/textures/pbr/wood_normal.png")
+	var trunk_albedo := _load_terrain_texture("%s/wood_albedo.png" % TERRAIN_TEXTURE_ROOT)
+	var trunk_normal := _load_terrain_texture("%s/wood_normal.png" % TERRAIN_TEXTURE_ROOT)
 	if trunk_albedo != null:
 		_pine_trunk_mat.albedo_texture = trunk_albedo
 	if trunk_normal != null:
@@ -1789,8 +1789,8 @@ func _ensure_shared_chunk_resources() -> void:
 	_boulder_mat = StandardMaterial3D.new()
 	_boulder_mat.albedo_color = Color(0.56, 0.58, 0.57)
 	_boulder_mat.roughness = 0.90
-	var boulder_albedo := _load_terrain_texture("res://assets/textures/pbr/stone_albedo.png")
-	var boulder_normal := _load_terrain_texture("res://assets/textures/pbr/stone_normal.png")
+	var boulder_albedo := _load_terrain_texture("%s/stone_albedo.png" % TERRAIN_TEXTURE_ROOT)
+	var boulder_normal := _load_terrain_texture("%s/stone_normal.png" % TERRAIN_TEXTURE_ROOT)
 	if boulder_albedo != null:
 		_boulder_mat.albedo_texture = boulder_albedo
 	if boulder_normal != null:
