@@ -1,0 +1,1742 @@
+{
+  "schema_version": "1.0",
+  "voice_count": 34,
+  "distinct_model_count": 11,
+  "voices": {
+    "chronicler": {
+      "display_name": "Chronicler",
+      "role": "narrator",
+      "description": "Deep, seasoned storytelling baritone (US mature narrator)",
+      "model": "en_US-norman-medium",
+      "speaker": null,
+      "length_scale": 1.07,
+      "pitch_semitones": -0.5,
+      "noise_scale": 0.58,
+      "noise_w_scale": 0.72,
+      "fx": "narrator"
+    },
+    "shrine_whisper": {
+      "display_name": "Shrine Whisper",
+      "role": "oracle",
+      "description": "Ethereal, reverberant British mystic voice",
+      "model": "en_GB-cori-medium",
+      "speaker": null,
+      "length_scale": 1.15,
+      "pitch_semitones": -1.4,
+      "noise_scale": 0.62,
+      "noise_w_scale": 0.75,
+      "fx": "shrine"
+    },
+    "npc_oracle": {
+      "display_name": "Oracle Sybil",
+      "role": "oracle",
+      "description": "Poised British RP seer with unhurried cadence",
+      "model": "en_GB-cori-medium",
+      "speaker": null,
+      "length_scale": 1.1,
+      "pitch_semitones": 0.5,
+      "noise_scale": 0.6,
+      "noise_w_scale": 0.75,
+      "fx": "clean"
+    },
+    "npc_observation_tutor": {
+      "display_name": "Seer Kora",
+      "role": "tutor",
+      "description": "Crisp, focused US female instinct mentor",
+      "model": "en_US-ljspeech-medium",
+      "speaker": null,
+      "length_scale": 1.03,
+      "pitch_semitones": 0.5,
+      "noise_scale": 0.55,
+      "noise_w_scale": 0.7,
+      "fx": "clean"
+    },
+    "npc_merchant": {
+      "display_name": "Merchant Amara",
+      "role": "merchant",
+      "description": "Warm, lively US contralto merchant",
+      "model": "en_US-kristin-medium",
+      "speaker": null,
+      "length_scale": 0.94,
+      "pitch_semitones": 0.8,
+      "noise_scale": 0.65,
+      "noise_w_scale": 0.8,
+      "fx": "clean"
+    },
+    "npc_archivist": {
+      "display_name": "Archivist Maren",
+      "role": "scholar",
+      "description": "Measured Scottish-accented lorekeeper",
+      "model": "en_GB-alba-medium",
+      "speaker": null,
+      "length_scale": 1.08,
+      "pitch_semitones": -0.4,
+      "noise_scale": 0.55,
+      "noise_w_scale": 0.7,
+      "fx": "clean"
+    },
+    "npc_tilda": {
+      "display_name": "Clocksmith Tilda",
+      "role": "artisan",
+      "description": "Bright, brisk Scottish-accented clockwork smith",
+      "model": "en_GB-alba-medium",
+      "speaker": null,
+      "length_scale": 0.89,
+      "pitch_semitones": 1.6,
+      "noise_scale": 0.64,
+      "noise_w_scale": 0.78,
+      "fx": "clean"
+    },
+    "npc_sylva": {
+      "display_name": "Ranger Sylva",
+      "role": "scout",
+      "description": "Accented, alert woodland scout (VCTK p248)",
+      "model": "en_GB-vctk-medium",
+      "speaker": "p248",
+      "length_scale": 0.96,
+      "pitch_semitones": 0.4,
+      "noise_scale": 0.42,
+      "noise_w_scale": 0.55,
+      "fx": "clean"
+    },
+    "npc_isolde": {
+      "display_name": "Navigator Isolde",
+      "role": "sailor",
+      "description": "Clear English maritime navigator (VCTK p225)",
+      "model": "en_GB-vctk-medium",
+      "speaker": "p225",
+      "length_scale": 1.0,
+      "pitch_semitones": 0.2,
+      "noise_scale": 0.4,
+      "noise_w_scale": 0.52,
+      "fx": "clean"
+    },
+    "npc_forgemaster": {
+      "display_name": "Forgemaster Kaelen",
+      "role": "artisan",
+      "description": "Gruff, weathered master blacksmith",
+      "model": "en_US-john-medium",
+      "speaker": null,
+      "length_scale": 1.04,
+      "pitch_semitones": -1.4,
+      "noise_scale": 0.58,
+      "noise_w_scale": 0.72,
+      "fx": "warm_low"
+    },
+    "npc_armament_tutor": {
+      "display_name": "Master Kenji",
+      "role": "tutor",
+      "description": "Stoic, disciplined martial arts master (VCTK p259)",
+      "model": "en_GB-vctk-medium",
+      "speaker": "p259",
+      "length_scale": 1.08,
+      "pitch_semitones": -0.7,
+      "noise_scale": 0.4,
+      "noise_w_scale": 0.52,
+      "fx": "clean"
+    },
+    "npc_orin": {
+      "display_name": "Machinist Orin",
+      "role": "tinkerer",
+      "description": "Energetic young Tinkertown gearhead",
+      "model": "en_US-bryce-medium",
+      "speaker": null,
+      "length_scale": 0.9,
+      "pitch_semitones": 0.7,
+      "noise_scale": 0.65,
+      "noise_w_scale": 0.8,
+      "fx": "clean"
+    },
+    "npc_vane": {
+      "display_name": "Inventor Vane",
+      "role": "tinkerer",
+      "description": "Fast-talking eccentric astral inventor",
+      "model": "en_US-sam-medium",
+      "speaker": null,
+      "length_scale": 0.88,
+      "pitch_semitones": 0.8,
+      "noise_scale": 0.58,
+      "noise_w_scale": 0.6,
+      "fx": "clean"
+    },
+    "npc_alchemist": {
+      "display_name": "Alchemist Vesper",
+      "role": "alchemist",
+      "description": "Calm, intriguing arcane researcher",
+      "model": "en_US-sam-medium",
+      "speaker": null,
+      "length_scale": 1.06,
+      "pitch_semitones": -0.6,
+      "noise_scale": 0.52,
+      "noise_w_scale": 0.55,
+      "fx": "clean"
+    },
+    "npc_constable": {
+      "display_name": "Constable Bram",
+      "role": "guardian",
+      "description": "Steady, authoritative town constable",
+      "model": "en_US-joe-medium",
+      "speaker": null,
+      "length_scale": 1.0,
+      "pitch_semitones": -0.7,
+      "noise_scale": 0.52,
+      "noise_w_scale": 0.55,
+      "fx": "clean"
+    },
+    "npc_barkeep": {
+      "display_name": "Barkeep Doren",
+      "role": "merchant",
+      "description": "Jovial, brisk tavern keeper",
+      "model": "en_US-mike-medium",
+      "speaker": null,
+      "length_scale": 0.94,
+      "pitch_semitones": 0.6,
+      "noise_scale": 0.55,
+      "noise_w_scale": 0.58,
+      "fx": "clean"
+    },
+    "npc_captain": {
+      "display_name": "Captain Thorne",
+      "role": "sailor",
+      "description": "Booming Scottish-accented sea captain (VCTK p241)",
+      "model": "en_GB-vctk-medium",
+      "speaker": "p241",
+      "length_scale": 0.98,
+      "pitch_semitones": -1.3,
+      "noise_scale": 0.45,
+      "noise_w_scale": 0.58,
+      "fx": "warm_low"
+    },
+    "npc_rell": {
+      "display_name": "Quartermaster Rell",
+      "role": "merchant",
+      "description": "Weathered British harbor quartermaster (VCTK p226)",
+      "model": "en_GB-vctk-medium",
+      "speaker": "p226",
+      "length_scale": 1.0,
+      "pitch_semitones": -0.3,
+      "noise_scale": 0.4,
+      "noise_w_scale": 0.52,
+      "fx": "clean"
+    },
+    "npc_bjorn": {
+      "display_name": "Frostwarden Bjorn",
+      "role": "guardian",
+      "description": "Deep, gravelly northern giant-warden (VCTK p254)",
+      "model": "en_GB-vctk-medium",
+      "speaker": "p254",
+      "length_scale": 1.12,
+      "pitch_semitones": -1.8,
+      "noise_scale": 0.42,
+      "noise_w_scale": 0.55,
+      "fx": "warm_low"
+    },
+    "npc_tariq": {
+      "display_name": "Nomad Tariq",
+      "role": "scout",
+      "description": "Seasoned Sunscorch desert wanderer (VCTK p227)",
+      "model": "en_GB-vctk-medium",
+      "speaker": "p227",
+      "length_scale": 1.02,
+      "pitch_semitones": -0.4,
+      "noise_scale": 0.4,
+      "noise_w_scale": 0.52,
+      "fx": "clean"
+    },
+    "townsfolk": {
+      "display_name": "Townsfolk",
+      "role": "civilian",
+      "description": "Friendly Dawnlight citizen",
+      "model": "en_US-joe-medium",
+      "speaker": null,
+      "length_scale": 1.0,
+      "pitch_semitones": 0.3,
+      "noise_scale": 0.5,
+      "noise_w_scale": 0.52,
+      "fx": "clean"
+    },
+    "villain_oni_hanpon": {
+      "display_name": "Oni Hanpon",
+      "role": "villain",
+      "description": "Brutal Oni warlord with deep booming resonance",
+      "model": "en_US-john-medium",
+      "speaker": null,
+      "length_scale": 1.06,
+      "pitch_semitones": -3.4,
+      "noise_scale": 0.68,
+      "noise_w_scale": 0.8,
+      "fx": "villain"
+    },
+    "villain_oni_tennen": {
+      "display_name": "Oni Tennen Suit",
+      "role": "villain",
+      "description": "Eerie spirit-armored duelist",
+      "model": "en_US-sam-medium",
+      "speaker": null,
+      "length_scale": 1.04,
+      "pitch_semitones": -2.6,
+      "noise_scale": 0.58,
+      "noise_w_scale": 0.65,
+      "fx": "villain_spirit"
+    },
+    "villain_alpha_rex": {
+      "display_name": "Alpha Taros Rex",
+      "role": "villain",
+      "description": "Colossal Ashlands apex tyrant",
+      "model": "en_GB-vctk-medium",
+      "speaker": "p254",
+      "length_scale": 1.14,
+      "pitch_semitones": -4.0,
+      "noise_scale": 0.48,
+      "noise_w_scale": 0.62,
+      "fx": "villain"
+    },
+    "villain_gargoyle": {
+      "display_name": "Alley Gargoyle",
+      "role": "villain",
+      "description": "Snarling nocturnal rooftop predator",
+      "model": "en_US-mike-medium",
+      "speaker": null,
+      "length_scale": 0.94,
+      "pitch_semitones": -2.8,
+      "noise_scale": 0.65,
+      "noise_w_scale": 0.72,
+      "fx": "villain"
+    },
+    "player_male": {
+      "display_name": "Player (Male)",
+      "role": "player_bark",
+      "description": "Heroic young male combat & awakening barks",
+      "model": "en_US-bryce-medium",
+      "speaker": null,
+      "length_scale": 0.91,
+      "pitch_semitones": -0.4,
+      "noise_scale": 0.66,
+      "noise_w_scale": 0.78,
+      "fx": "bark"
+    },
+    "player_female": {
+      "display_name": "Player (Female)",
+      "role": "player_bark",
+      "description": "Heroic young female combat & awakening barks (VCTK p236)",
+      "model": "en_GB-vctk-medium",
+      "speaker": "p236",
+      "length_scale": 0.91,
+      "pitch_semitones": 0.0,
+      "noise_scale": 0.46,
+      "noise_w_scale": 0.6,
+      "fx": "bark"
+    },
+    "player_neutral": {
+      "display_name": "Player (Neutral)",
+      "role": "player_bark",
+      "description": "Heroic agile neutral combat & awakening barks",
+      "model": "en_US-sam-medium",
+      "speaker": null,
+      "length_scale": 0.91,
+      "pitch_semitones": 0.2,
+      "noise_scale": 0.56,
+      "noise_w_scale": 0.62,
+      "fx": "bark"
+    },
+    "whisper_a": {
+      "display_name": "Passing Whisper",
+      "role": "whisper",
+      "description": "Hushed US female passerby",
+      "model": "en_US-ljspeech-medium",
+      "speaker": null,
+      "length_scale": 0.98,
+      "pitch_semitones": -0.4,
+      "noise_scale": 0.55,
+      "noise_w_scale": 0.68,
+      "fx": "whisper"
+    },
+    "whisper_b": {
+      "display_name": "Passing Whisper",
+      "role": "whisper",
+      "description": "Hushed Scottish passerby",
+      "model": "en_GB-alba-medium",
+      "speaker": null,
+      "length_scale": 1.0,
+      "pitch_semitones": 0.3,
+      "noise_scale": 0.55,
+      "noise_w_scale": 0.65,
+      "fx": "whisper"
+    },
+    "whisper_c": {
+      "display_name": "Passing Whisper",
+      "role": "whisper",
+      "description": "Hushed deep male passerby",
+      "model": "en_US-joe-medium",
+      "speaker": null,
+      "length_scale": 1.02,
+      "pitch_semitones": -0.3,
+      "noise_scale": 0.52,
+      "noise_w_scale": 0.58,
+      "fx": "whisper"
+    },
+    "whisper_d": {
+      "display_name": "Passing Whisper",
+      "role": "whisper",
+      "description": "Hushed young male passerby",
+      "model": "en_US-bryce-medium",
+      "speaker": null,
+      "length_scale": 0.96,
+      "pitch_semitones": 0.2,
+      "noise_scale": 0.58,
+      "noise_w_scale": 0.68,
+      "fx": "whisper"
+    },
+    "whisper_e": {
+      "display_name": "Passing Whisper",
+      "role": "whisper",
+      "description": "Hushed British RP passerby (VCTK p225)",
+      "model": "en_GB-vctk-medium",
+      "speaker": "p225",
+      "length_scale": 1.0,
+      "pitch_semitones": -0.2,
+      "noise_scale": 0.42,
+      "noise_w_scale": 0.55,
+      "fx": "whisper"
+    },
+    "whisper_f": {
+      "display_name": "Passing Whisper",
+      "role": "whisper",
+      "description": "Hushed warm female passerby",
+      "model": "en_US-kristin-medium",
+      "speaker": null,
+      "length_scale": 0.98,
+      "pitch_semitones": -0.3,
+      "noise_scale": 0.58,
+      "noise_w_scale": 0.68,
+      "fx": "whisper"
+    }
+  },
+  "speaker_to_voice": {
+    "chronicler": "chronicler",
+    "Chronicler": "chronicler",
+    "shrine_whisper": "shrine_whisper",
+    "Shrine Whisper": "shrine_whisper",
+    "npc_oracle": "npc_oracle",
+    "Oracle Sybil": "npc_oracle",
+    "npc_observation_tutor": "npc_observation_tutor",
+    "Seer Kora": "npc_observation_tutor",
+    "npc_merchant": "npc_merchant",
+    "Merchant Amara": "npc_merchant",
+    "npc_archivist": "npc_archivist",
+    "Archivist Maren": "npc_archivist",
+    "npc_tilda": "npc_tilda",
+    "Clocksmith Tilda": "npc_tilda",
+    "npc_sylva": "npc_sylva",
+    "Ranger Sylva": "npc_sylva",
+    "npc_isolde": "npc_isolde",
+    "Navigator Isolde": "npc_isolde",
+    "npc_forgemaster": "npc_forgemaster",
+    "Forgemaster Kaelen": "npc_forgemaster",
+    "npc_armament_tutor": "npc_armament_tutor",
+    "Master Kenji": "npc_armament_tutor",
+    "npc_orin": "npc_orin",
+    "Machinist Orin": "npc_orin",
+    "npc_vane": "npc_vane",
+    "Inventor Vane": "npc_vane",
+    "npc_alchemist": "npc_alchemist",
+    "Alchemist Vesper": "npc_alchemist",
+    "npc_constable": "npc_constable",
+    "Constable Bram": "npc_constable",
+    "npc_barkeep": "npc_barkeep",
+    "Barkeep Doren": "npc_barkeep",
+    "npc_captain": "npc_captain",
+    "Captain Thorne": "npc_captain",
+    "npc_rell": "npc_rell",
+    "Quartermaster Rell": "npc_rell",
+    "npc_bjorn": "npc_bjorn",
+    "Frostwarden Bjorn": "npc_bjorn",
+    "npc_tariq": "npc_tariq",
+    "Nomad Tariq": "npc_tariq",
+    "townsfolk": "townsfolk",
+    "Townsfolk": "townsfolk",
+    "villain_oni_hanpon": "villain_oni_hanpon",
+    "Oni Hanpon": "villain_oni_hanpon",
+    "villain_oni_tennen": "villain_oni_tennen",
+    "Oni Tennen Suit": "villain_oni_tennen",
+    "villain_alpha_rex": "villain_alpha_rex",
+    "Alpha Taros Rex": "villain_alpha_rex",
+    "villain_gargoyle": "villain_gargoyle",
+    "Alley Gargoyle": "villain_gargoyle",
+    "player_male": "player_male",
+    "Player (Male)": "player_male",
+    "player_female": "player_female",
+    "Player (Female)": "player_female",
+    "player_neutral": "player_neutral",
+    "Player (Neutral)": "player_neutral",
+    "whisper_a": "whisper_a",
+    "whisper_b": "whisper_b",
+    "whisper_c": "whisper_c",
+    "whisper_d": "whisper_d",
+    "whisper_e": "whisper_e",
+    "whisper_f": "whisper_f",
+    "Passing Whisper": "whisper_a",
+    "Narrator": "chronicler"
+  },
+  "cutscenes": {
+    "prologue": [
+      {
+        "speaker": "Chronicler",
+        "voice_id": "chronicler",
+        "text": "Before the first brass clock struck in Ironspire, the skies fractured into thirty silent Paths\u2014each a crown, each a curse.",
+        "voice_file": "res://assets/audio/voice/cutscene/prologue_00.ogg"
+      },
+      {
+        "speaker": "Chronicler",
+        "voice_id": "chronicler",
+        "text": "Empires rose on steam and starlight, while ancient bloodlines weighed one another with wary eyes across every harbor and forge.",
+        "voice_file": "res://assets/audio/voice/cutscene/prologue_01.ogg"
+      },
+      {
+        "speaker": "Chronicler",
+        "voice_id": "chronicler",
+        "text": "You arrive with no Path carved into your soul, only your wits and your name. Seek a glowing Shrine, arm yourself, and march toward Tinkertown\u2014for the Day has come.",
+        "voice_file": "res://assets/audio/voice/cutscene/prologue_02.ogg"
+      }
+    ],
+    "awakening": [
+      {
+        "speaker": "Shrine Whisper",
+        "voice_id": "shrine_whisper",
+        "text": "A card turns in the unseen dark. The seal breaks\u2014not by choice, but by destiny.",
+        "voice_file": "res://assets/audio/voice/cutscene/awakening_00.ogg"
+      },
+      {
+        "speaker": "Chronicler",
+        "voice_id": "chronicler",
+        "text": "Power now hums in your veins. Brew Sequence potions at the Ritual Cauldron, and carry your newly awakened flame east toward Tinkertown.",
+        "voice_file": "res://assets/audio/voice/cutscene/awakening_01.ogg"
+      }
+    ],
+    "tinkertown_arrival": [
+      {
+        "speaker": "Chronicler",
+        "voice_id": "chronicler",
+        "text": "Act II \u2014 The Gears of Tinkertown. Beneath towering copper pistons and whistling steam-pipes, the heart of the realm beats faster than any mortal pulse.",
+        "voice_file": "res://assets/audio/voice/cutscene/tinkertown_arrival_00.ogg"
+      },
+      {
+        "speaker": "Machinist Orin",
+        "voice_id": "npc_orin",
+        "text": "Oi! New face by the Grand Gear-Spire! If you survived the road here, come speak with me\u2014our Clockwork Conduit is bleeding astral sparks into the Ashlands!",
+        "voice_file": "res://assets/audio/voice/cutscene/tinkertown_arrival_01.ogg"
+      }
+    ]
+  },
+  "npcs": {
+    "npc_forgemaster": {
+      "voice_id": "npc_forgemaster",
+      "speaker": "Forgemaster Kaelen",
+      "openers": [
+        {
+          "text": "Steel doesn't care about titles, friend\u2014only heat and hammer timing.",
+          "voice_file": "res://assets/audio/voice/npc/npc_forgemaster_opener_00.ogg"
+        },
+        {
+          "text": "Step up to the anvil! Keep the furnace near 72 percent if you want steel that sings.",
+          "voice_file": "res://assets/audio/voice/npc/npc_forgemaster_opener_01.ogg"
+        },
+        {
+          "text": "A dull blade won't scratch an Ash Wyvern's scales. Let's forge something worthy.",
+          "voice_file": "res://assets/audio/voice/npc/npc_forgemaster_opener_02.ogg"
+        }
+      ],
+      "followups": [
+        {
+          "text": "Use the Realistic Forge beside me [E] to craft rare weapons, then march east toward Tinkertown.",
+          "voice_file": "res://assets/audio/voice/npc/npc_forgemaster_followup_00.ogg"
+        }
+      ],
+      "standing_banner": [
+        {
+          "text": "I see you fly the Neutral Banner\u2014smart. Here, gold weighs the same for every bloodline.",
+          "voice_file": "res://assets/audio/voice/npc/npc_forgemaster_standing_banner_00.ogg"
+        },
+        {
+          "text": "Under the Neutral Banner, old grudges stay outside my door. Fair terms only.",
+          "voice_file": "res://assets/audio/voice/npc/npc_forgemaster_standing_banner_01.ogg"
+        }
+      ],
+      "standing_tiers": {
+        "honored": {
+          "text": "Word around the plaza puts your bloodline in honored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_forgemaster_standing_honored.ogg"
+        },
+        "favored": {
+          "text": "Word around the plaza puts your bloodline in favored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_forgemaster_standing_favored.ogg"
+        },
+        "neutral": {
+          "text": "Word around the plaza puts your bloodline in neutral standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_forgemaster_standing_neutral.ogg"
+        },
+        "wary": {
+          "text": "Word around the plaza puts your bloodline in wary standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_forgemaster_standing_wary.ogg"
+        },
+        "distrusted": {
+          "text": "Word around the plaza puts your bloodline in distrusted standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_forgemaster_standing_distrusted.ogg"
+        }
+      },
+      "pathway_openers": {}
+    },
+    "npc_alchemist": {
+      "voice_id": "npc_alchemist",
+      "speaker": "Alchemist Vesper",
+      "openers": [
+        {
+          "text": "Mind the glassware\u2014one stray spark and we'll both wake up in the Astral mist.",
+          "voice_file": "res://assets/audio/voice/npc/npc_alchemist_opener_00.ogg"
+        }
+      ],
+      "followups": [
+        {
+          "text": "Seek the glowing Unknown Pathway Shrines across the biomes first, then return to my Cauldron [E] to advance your Sequence.",
+          "voice_file": "res://assets/audio/voice/npc/npc_alchemist_followup_00.ogg"
+        }
+      ],
+      "standing_banner": [],
+      "standing_tiers": {},
+      "pathway_openers": {
+        "Unawakened Mortal": {
+          "text": "Ah, an Unawakened soul... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_unawakened_mortal.ogg"
+        },
+        "Seer of Fog": {
+          "text": "Ah, a walker of the Seer of Fog Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_seer_of_fog.ogg"
+        },
+        "Chronos Weaver": {
+          "text": "Ah, a walker of the Chronos Weaver Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_chronos_weaver.ogg"
+        },
+        "Rift Walker": {
+          "text": "Ah, a walker of the Rift Walker Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_rift_walker.ogg"
+        },
+        "Mind Architect": {
+          "text": "Ah, a walker of the Mind Architect Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_mind_architect.ogg"
+        },
+        "Solar Herald": {
+          "text": "Ah, a walker of the Solar Herald Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_solar_herald.ogg"
+        },
+        "Tempest Sovereign": {
+          "text": "Ah, a walker of the Tempest Sovereign Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_tempest_sovereign.ogg"
+        },
+        "Ivory Scholar": {
+          "text": "Ah, a walker of the Ivory Scholar Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_ivory_scholar.ogg"
+        },
+        "Penitent Shade": {
+          "text": "Ah, a walker of the Penitent Shade Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_penitent_shade.ogg"
+        },
+        "Nocturne Veil": {
+          "text": "Ah, a walker of the Nocturne Veil Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_nocturne_veil.ogg"
+        },
+        "Pale Ferryman": {
+          "text": "Ah, a walker of the Pale Ferryman Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_pale_ferryman.ogg"
+        },
+        "Dusk Colossus": {
+          "text": "Ah, a walker of the Dusk Colossus Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_dusk_colossus.ogg"
+        },
+        "Calamity Witch": {
+          "text": "Ah, a walker of the Calamity Witch Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_calamity_witch.ogg"
+        },
+        "War Marshal": {
+          "text": "Ah, a walker of the War Marshal Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_war_marshal.ogg"
+        },
+        "Arcane Hermit": {
+          "text": "Ah, a walker of the Arcane Hermit Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_arcane_hermit.ogg"
+        },
+        "Forge Savant": {
+          "text": "Ah, a walker of the Forge Savant Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_forge_savant.ogg"
+        },
+        "Fate Spinner": {
+          "text": "Ah, a walker of the Fate Spinner Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_fate_spinner.ogg"
+        },
+        "Verdant Matron": {
+          "text": "Ah, a walker of the Verdant Matron Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_verdant_matron.ogg"
+        },
+        "Crimson Lunar": {
+          "text": "Ah, a walker of the Crimson Lunar Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_crimson_lunar.ogg"
+        },
+        "Abyssal Maw": {
+          "text": "Ah, a walker of the Abyssal Maw Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_abyssal_maw.ogg"
+        },
+        "Bound Wraith": {
+          "text": "Ah, a walker of the Bound Wraith Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_bound_wraith.ogg"
+        },
+        "Shadow Sovereign": {
+          "text": "Ah, a walker of the Shadow Sovereign Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_shadow_sovereign.ogg"
+        },
+        "Law Arbiter": {
+          "text": "Ah, a walker of the Law Arbiter Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_law_arbiter.ogg"
+        },
+        "Mirage Dancer": {
+          "text": "Ah, a walker of the Mirage Dancer Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_mirage_dancer.ogg"
+        },
+        "Gilded Miser": {
+          "text": "Ah, a walker of the Gilded Miser Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_gilded_miser.ogg"
+        },
+        "Iron Orator": {
+          "text": "Ah, a walker of the Iron Orator Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_iron_orator.ogg"
+        },
+        "Ash Nomad": {
+          "text": "Ah, a walker of the Ash Nomad Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_ash_nomad.ogg"
+        },
+        "Waking Dreamer": {
+          "text": "Ah, a walker of the Waking Dreamer Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_waking_dreamer.ogg"
+        },
+        "Soul Broker": {
+          "text": "Ah, a walker of the Soul Broker Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_soul_broker.ogg"
+        },
+        "Thorn Penitent": {
+          "text": "Ah, a walker of the Thorn Penitent Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_thorn_penitent.ogg"
+        },
+        "Star Magistrate": {
+          "text": "Ah, a walker of the Star Magistrate Path... I can smell starlight and iron on your coat.",
+          "voice_file": "res://assets/audio/voice/npc/alchemist_pathway_star_magistrate.ogg"
+        }
+      }
+    },
+    "npc_merchant": {
+      "voice_id": "npc_merchant",
+      "speaker": "Merchant Amara",
+      "openers": [
+        {
+          "text": "Welcome to the finest stall in Dawnlight! Weapons, hooks, and rare curiosities.",
+          "voice_file": "res://assets/audio/voice/npc/npc_merchant_opener_00.ogg"
+        },
+        {
+          "text": "Coins talk, traveler\u2014and bloodline reputation talks even louder.",
+          "voice_file": "res://assets/audio/voice/npc/npc_merchant_opener_01.ogg"
+        }
+      ],
+      "followups": [
+        {
+          "text": "If regional bias ever raises my prices, buy my Neutral Banner\u2014it locks trade to fair 1.0x rates.",
+          "voice_file": "res://assets/audio/voice/npc/npc_merchant_followup_00.ogg"
+        }
+      ],
+      "standing_banner": [
+        {
+          "text": "I see you fly the Neutral Banner\u2014smart. Here, gold weighs the same for every bloodline.",
+          "voice_file": "res://assets/audio/voice/npc/npc_merchant_standing_banner_00.ogg"
+        },
+        {
+          "text": "Under the Neutral Banner, old grudges stay outside my door. Fair terms only.",
+          "voice_file": "res://assets/audio/voice/npc/npc_merchant_standing_banner_01.ogg"
+        }
+      ],
+      "standing_tiers": {
+        "honored": {
+          "text": "Word around the plaza puts your bloodline in honored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_merchant_standing_honored.ogg"
+        },
+        "favored": {
+          "text": "Word around the plaza puts your bloodline in favored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_merchant_standing_favored.ogg"
+        },
+        "neutral": {
+          "text": "Word around the plaza puts your bloodline in neutral standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_merchant_standing_neutral.ogg"
+        },
+        "wary": {
+          "text": "Word around the plaza puts your bloodline in wary standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_merchant_standing_wary.ogg"
+        },
+        "distrusted": {
+          "text": "Word around the plaza puts your bloodline in distrusted standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_merchant_standing_distrusted.ogg"
+        }
+      },
+      "pathway_openers": {}
+    },
+    "npc_captain": {
+      "voice_id": "npc_captain",
+      "speaker": "Captain Thorne",
+      "openers": [
+        {
+          "text": "Salt in the air and thunder past the reef\u2014just how I like it!",
+          "voice_file": "res://assets/audio/voice/npc/npc_captain_opener_00.ogg"
+        },
+        {
+          "text": "My galleon is moored right at the pier. Press [E] aboard and sail the Endless Sea!",
+          "voice_file": "res://assets/audio/voice/npc/npc_captain_opener_01.ogg"
+        }
+      ],
+      "followups": [
+        {
+          "text": "Keep an eye out for Reef Leviathans past the lighthouse, and swing by Tinkertown to the southwest if you need steam-parts.",
+          "voice_file": "res://assets/audio/voice/npc/npc_captain_followup_00.ogg"
+        }
+      ],
+      "standing_banner": [],
+      "standing_tiers": {},
+      "pathway_openers": {}
+    },
+    "npc_orin": {
+      "voice_id": "npc_orin",
+      "speaker": "Machinist Orin",
+      "openers": [
+        {
+          "text": "Welcome to Tinkertown, hero! Every gear in this district runs on compressed steam and stubbornness.",
+          "voice_file": "res://assets/audio/voice/npc/npc_orin_opener_00.ogg"
+        },
+        {
+          "text": "You made it past the wilds! The Grand Gear-Spire is singing at full pressure today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_orin_opener_01.ogg"
+        }
+      ],
+      "followups": [
+        {
+          "text": "Our Clockwork Conduit drew the Alpha Taros Rex out of the Obsidian Ashlands. Bring it down to finish Act II!",
+          "voice_file": "res://assets/audio/voice/npc/npc_orin_followup_00.ogg"
+        }
+      ],
+      "standing_banner": [],
+      "standing_tiers": {},
+      "pathway_openers": {}
+    },
+    "npc_archivist": {
+      "voice_id": "npc_archivist",
+      "speaker": "Archivist Maren",
+      "openers": [
+        {
+          "text": "Thirty Paths, thirty destinies... and not a single one can be bought with gold.",
+          "voice_file": "res://assets/audio/voice/npc/npc_archivist_opener_00.ogg"
+        },
+        {
+          "text": "The Chronicles say every biome hides a piece of the Shattered Deck.",
+          "voice_file": "res://assets/audio/voice/npc/npc_archivist_opener_01.ogg"
+        }
+      ],
+      "followups": [
+        {
+          "text": "Press [J] anytime to read your Story Journal, Side Missions, and Achievements.",
+          "voice_file": "res://assets/audio/voice/npc/npc_archivist_followup_00.ogg"
+        }
+      ],
+      "standing_banner": [],
+      "standing_tiers": {},
+      "pathway_openers": {}
+    },
+    "npc_constable": {
+      "voice_id": "npc_constable",
+      "speaker": "Constable Bram",
+      "openers": [
+        {
+          "text": "Keep your lantern lit after dusk\u2014Alley Gargoyles love the fog.",
+          "voice_file": "res://assets/audio/voice/npc/npc_constable_opener_00.ogg"
+        },
+        {
+          "text": "All quiet in Dawnlight Plaza, though travelers report Thorn Raptors prowling the Whisperwoods.",
+          "voice_file": "res://assets/audio/voice/npc/npc_constable_opener_01.ogg"
+        }
+      ],
+      "followups": [],
+      "standing_banner": [
+        {
+          "text": "I see you fly the Neutral Banner\u2014smart. Here, gold weighs the same for every bloodline.",
+          "voice_file": "res://assets/audio/voice/npc/npc_constable_standing_banner_00.ogg"
+        },
+        {
+          "text": "Under the Neutral Banner, old grudges stay outside my door. Fair terms only.",
+          "voice_file": "res://assets/audio/voice/npc/npc_constable_standing_banner_01.ogg"
+        }
+      ],
+      "standing_tiers": {
+        "honored": {
+          "text": "Word around the plaza puts your bloodline in honored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_constable_standing_honored.ogg"
+        },
+        "favored": {
+          "text": "Word around the plaza puts your bloodline in favored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_constable_standing_favored.ogg"
+        },
+        "neutral": {
+          "text": "Word around the plaza puts your bloodline in neutral standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_constable_standing_neutral.ogg"
+        },
+        "wary": {
+          "text": "Word around the plaza puts your bloodline in wary standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_constable_standing_wary.ogg"
+        },
+        "distrusted": {
+          "text": "Word around the plaza puts your bloodline in distrusted standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_constable_standing_distrusted.ogg"
+        }
+      },
+      "pathway_openers": {}
+    },
+    "npc_oracle": {
+      "voice_id": "npc_oracle",
+      "speaker": "Oracle Sybil",
+      "openers": [
+        {
+          "text": "I drew three cards for you this morning: the Tower, the Wheel, and the Clockwork Crown.",
+          "voice_file": "res://assets/audio/voice/npc/npc_oracle_opener_00.ogg"
+        },
+        {
+          "text": "Your shadow walks beside a dragon and a gear. Tinkertown awaits your footsteps.",
+          "voice_file": "res://assets/audio/voice/npc/npc_oracle_opener_01.ogg"
+        },
+        {
+          "text": "Knock a great beast unconscious with heavy blows, and its spirit yields twice as fast.",
+          "voice_file": "res://assets/audio/voice/npc/npc_oracle_opener_02.ogg"
+        }
+      ],
+      "followups": [],
+      "standing_banner": [],
+      "standing_tiers": {},
+      "pathway_openers": {}
+    },
+    "npc_barkeep": {
+      "voice_id": "npc_barkeep",
+      "speaker": "Barkeep Doren",
+      "openers": [
+        {
+          "text": "Warm cider, hot rumors! Word is the Obsidian Ashlands are glowing brighter tonight.",
+          "voice_file": "res://assets/audio/voice/npc/npc_barkeep_opener_00.ogg"
+        },
+        {
+          "text": "Heard someone sailed a galleon straight around the globe and back before dawn!",
+          "voice_file": "res://assets/audio/voice/npc/npc_barkeep_opener_01.ogg"
+        }
+      ],
+      "followups": [],
+      "standing_banner": [
+        {
+          "text": "I see you fly the Neutral Banner\u2014smart. Here, gold weighs the same for every bloodline.",
+          "voice_file": "res://assets/audio/voice/npc/npc_barkeep_standing_banner_00.ogg"
+        },
+        {
+          "text": "Under the Neutral Banner, old grudges stay outside my door. Fair terms only.",
+          "voice_file": "res://assets/audio/voice/npc/npc_barkeep_standing_banner_01.ogg"
+        }
+      ],
+      "standing_tiers": {
+        "honored": {
+          "text": "Word around the plaza puts your bloodline in honored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_barkeep_standing_honored.ogg"
+        },
+        "favored": {
+          "text": "Word around the plaza puts your bloodline in favored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_barkeep_standing_favored.ogg"
+        },
+        "neutral": {
+          "text": "Word around the plaza puts your bloodline in neutral standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_barkeep_standing_neutral.ogg"
+        },
+        "wary": {
+          "text": "Word around the plaza puts your bloodline in wary standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_barkeep_standing_wary.ogg"
+        },
+        "distrusted": {
+          "text": "Word around the plaza puts your bloodline in distrusted standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_barkeep_standing_distrusted.ogg"
+        }
+      },
+      "pathway_openers": {}
+    },
+    "npc_tilda": {
+      "voice_id": "npc_tilda",
+      "speaker": "Clocksmith Tilda",
+      "openers": [
+        {
+          "text": "Mind your boots around the steam-valves! Tinkertown was built for speed, not naps.",
+          "voice_file": "res://assets/audio/voice/npc/npc_tilda_opener_00.ogg"
+        },
+        {
+          "text": "If a Steam Sentinel locks eyes with you, don't strike first\u2014they're neutral unless provoked!",
+          "voice_file": "res://assets/audio/voice/npc/npc_tilda_opener_01.ogg"
+        }
+      ],
+      "followups": [],
+      "standing_banner": [],
+      "standing_tiers": {},
+      "pathway_openers": {}
+    },
+    "npc_vane": {
+      "voice_id": "npc_vane",
+      "speaker": "Inventor Vane",
+      "openers": [
+        {
+          "text": "Astral Waygates! Drop up to two Personal Anchors with [U], then warp across the world in [M]!",
+          "voice_file": "res://assets/audio/voice/npc/npc_vane_opener_00.ogg"
+        },
+        {
+          "text": "Once you awaken a Pathway, press [G] to Astral Blink right past an enemy's lunge!",
+          "voice_file": "res://assets/audio/voice/npc/npc_vane_opener_01.ogg"
+        }
+      ],
+      "followups": [],
+      "standing_banner": [],
+      "standing_tiers": {},
+      "pathway_openers": {}
+    },
+    "npc_rell": {
+      "voice_id": "npc_rell",
+      "speaker": "Quartermaster Rell",
+      "openers": [
+        {
+          "text": "Crates from Tinkertown, spice from Sunscorch Desert\u2014every biome trades through this pier.",
+          "voice_file": "res://assets/audio/voice/npc/npc_rell_opener_00.ogg"
+        },
+        {
+          "text": "Watch the Tide Snappers along the beach; their shells are tougher than ship-oak.",
+          "voice_file": "res://assets/audio/voice/npc/npc_rell_opener_01.ogg"
+        }
+      ],
+      "followups": [],
+      "standing_banner": [
+        {
+          "text": "I see you fly the Neutral Banner\u2014smart. Here, gold weighs the same for every bloodline.",
+          "voice_file": "res://assets/audio/voice/npc/npc_rell_standing_banner_00.ogg"
+        },
+        {
+          "text": "Under the Neutral Banner, old grudges stay outside my door. Fair terms only.",
+          "voice_file": "res://assets/audio/voice/npc/npc_rell_standing_banner_01.ogg"
+        }
+      ],
+      "standing_tiers": {
+        "honored": {
+          "text": "Word around the plaza puts your bloodline in honored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_rell_standing_honored.ogg"
+        },
+        "favored": {
+          "text": "Word around the plaza puts your bloodline in favored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_rell_standing_favored.ogg"
+        },
+        "neutral": {
+          "text": "Word around the plaza puts your bloodline in neutral standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_rell_standing_neutral.ogg"
+        },
+        "wary": {
+          "text": "Word around the plaza puts your bloodline in wary standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_rell_standing_wary.ogg"
+        },
+        "distrusted": {
+          "text": "Word around the plaza puts your bloodline in distrusted standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_rell_standing_distrusted.ogg"
+        }
+      },
+      "pathway_openers": {}
+    },
+    "npc_isolde": {
+      "voice_id": "npc_isolde",
+      "speaker": "Navigator Isolde",
+      "openers": [
+        {
+          "text": "From the Lighthouse you can see all six biomes when the Render Distance is high!",
+          "voice_file": "res://assets/audio/voice/npc/npc_isolde_opener_00.ogg"
+        },
+        {
+          "text": "Set your compass north for the Ashlands, west for the Whisperwoods, or southwest for Frostpeak Tundra.",
+          "voice_file": "res://assets/audio/voice/npc/npc_isolde_opener_01.ogg"
+        }
+      ],
+      "followups": [],
+      "standing_banner": [],
+      "standing_tiers": {},
+      "pathway_openers": {}
+    },
+    "npc_sylva": {
+      "voice_id": "npc_sylva",
+      "speaker": "Ranger Sylva",
+      "openers": [
+        {
+          "text": "Tread softly in the Whisperwoods. Mossback Striders and Glimmer Stags won't harm you unless startled.",
+          "voice_file": "res://assets/audio/voice/npc/npc_sylva_opener_00.ogg"
+        },
+        {
+          "text": "Canopy Stalkers and Thorn Raptors hunt by scent\u2014use a Perfect Dodge [Q] when they glow gold!",
+          "voice_file": "res://assets/audio/voice/npc/npc_sylva_opener_01.ogg"
+        }
+      ],
+      "followups": [],
+      "standing_banner": [],
+      "standing_tiers": {},
+      "pathway_openers": {}
+    },
+    "npc_tariq": {
+      "voice_id": "npc_tariq",
+      "speaker": "Nomad Tariq",
+      "openers": [
+        {
+          "text": "The Sunscorch Desert tests every traveler's hydration and nerve.",
+          "voice_file": "res://assets/audio/voice/npc/npc_tariq_opener_00.ogg"
+        },
+        {
+          "text": "Dune Carapaces are peaceful until struck, but Sunscale Scorpions and Mirage Serpents attack on sight.",
+          "voice_file": "res://assets/audio/voice/npc/npc_tariq_opener_01.ogg"
+        }
+      ],
+      "followups": [],
+      "standing_banner": [
+        {
+          "text": "I see you fly the Neutral Banner\u2014smart. Here, gold weighs the same for every bloodline.",
+          "voice_file": "res://assets/audio/voice/npc/npc_tariq_standing_banner_00.ogg"
+        },
+        {
+          "text": "Under the Neutral Banner, old grudges stay outside my door. Fair terms only.",
+          "voice_file": "res://assets/audio/voice/npc/npc_tariq_standing_banner_01.ogg"
+        }
+      ],
+      "standing_tiers": {
+        "honored": {
+          "text": "Word around the plaza puts your bloodline in honored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_tariq_standing_honored.ogg"
+        },
+        "favored": {
+          "text": "Word around the plaza puts your bloodline in favored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_tariq_standing_favored.ogg"
+        },
+        "neutral": {
+          "text": "Word around the plaza puts your bloodline in neutral standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_tariq_standing_neutral.ogg"
+        },
+        "wary": {
+          "text": "Word around the plaza puts your bloodline in wary standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_tariq_standing_wary.ogg"
+        },
+        "distrusted": {
+          "text": "Word around the plaza puts your bloodline in distrusted standing today.",
+          "voice_file": "res://assets/audio/voice/npc/npc_tariq_standing_distrusted.ogg"
+        }
+      },
+      "pathway_openers": {}
+    },
+    "npc_bjorn": {
+      "voice_id": "npc_bjorn",
+      "speaker": "Frostwarden Bjorn",
+      "openers": [
+        {
+          "text": "Cold wind off Frostpeak! Respect the Glacial Mammoths and keep your steel ready for Direwolves.",
+          "voice_file": "res://assets/audio/voice/npc/npc_bjorn_opener_00.ogg"
+        },
+        {
+          "text": "If you hear wings overhead in the snow, that's a Rime Drake\u2014parry [F] right as it dives!",
+          "voice_file": "res://assets/audio/voice/npc/npc_bjorn_opener_01.ogg"
+        }
+      ],
+      "followups": [],
+      "standing_banner": [],
+      "standing_tiers": {},
+      "pathway_openers": {}
+    },
+    "npc_armament_tutor": {
+      "voice_id": "npc_armament_tutor",
+      "speaker": "Master Kenji",
+      "openers": [
+        {
+          "text": "Iron breaks, traveler. Willpower hardened into Armament Aura does not.",
+          "voice_file": "res://assets/audio/voice/npc/npc_armament_tutor_opener_00.ogg"
+        },
+        {
+          "text": "You seek the obsidian coat of the old brawlers? Bring 75 gold and clench your fists.",
+          "voice_file": "res://assets/audio/voice/npc/npc_armament_tutor_opener_01.ogg"
+        }
+      ],
+      "followups": [
+        {
+          "text": "Toggle Armament Aura with [H]. Every strike you land with fists, gauntlets, claws, or blades feeds your Aura\u2014from Stage 0 Knuckles all the way to Stage 5 Full-Body Sovereign Aura!",
+          "voice_file": "res://assets/audio/voice/npc/npc_armament_tutor_followup_00.ogg"
+        }
+      ],
+      "standing_banner": [],
+      "standing_tiers": {},
+      "pathway_openers": {}
+    },
+    "npc_observation_tutor": {
+      "voice_id": "npc_observation_tutor",
+      "speaker": "Seer Kora",
+      "openers": [
+        {
+          "text": "Close your eyes and hear the strike before the beast even lifts its claw.",
+          "voice_file": "res://assets/audio/voice/npc/npc_observation_tutor_opener_00.ogg"
+        },
+        {
+          "text": "Instinct is not luck\u2014it is Observation Aura. Bring 100 gold and I will open your inner sight.",
+          "voice_file": "res://assets/audio/voice/npc/npc_observation_tutor_opener_01.ogg"
+        }
+      ],
+      "followups": [
+        {
+          "text": "Toggle Observation Aura with [K]. Every attack you auto-dodge builds Instinct XP, expanding your dodge charges from 2 up to 8!",
+          "voice_file": "res://assets/audio/voice/npc/npc_observation_tutor_followup_00.ogg"
+        }
+      ],
+      "standing_banner": [],
+      "standing_tiers": {},
+      "pathway_openers": {}
+    },
+    "townsfolk": {
+      "voice_id": "townsfolk",
+      "speaker": "Townsfolk",
+      "openers": [
+        {
+          "text": "May the Tarot cards favor your road today.",
+          "voice_file": "res://assets/audio/voice/npc/townsfolk_opener_00.ogg"
+        }
+      ],
+      "followups": [],
+      "standing_banner": [
+        {
+          "text": "I see you fly the Neutral Banner\u2014smart. Here, gold weighs the same for every bloodline.",
+          "voice_file": "res://assets/audio/voice/npc/townsfolk_standing_banner_00.ogg"
+        },
+        {
+          "text": "Under the Neutral Banner, old grudges stay outside my door. Fair terms only.",
+          "voice_file": "res://assets/audio/voice/npc/townsfolk_standing_banner_01.ogg"
+        }
+      ],
+      "standing_tiers": {
+        "honored": {
+          "text": "Word around the plaza puts your bloodline in honored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/townsfolk_standing_honored.ogg"
+        },
+        "favored": {
+          "text": "Word around the plaza puts your bloodline in favored standing today.",
+          "voice_file": "res://assets/audio/voice/npc/townsfolk_standing_favored.ogg"
+        },
+        "neutral": {
+          "text": "Word around the plaza puts your bloodline in neutral standing today.",
+          "voice_file": "res://assets/audio/voice/npc/townsfolk_standing_neutral.ogg"
+        },
+        "wary": {
+          "text": "Word around the plaza puts your bloodline in wary standing today.",
+          "voice_file": "res://assets/audio/voice/npc/townsfolk_standing_wary.ogg"
+        },
+        "distrusted": {
+          "text": "Word around the plaza puts your bloodline in distrusted standing today.",
+          "voice_file": "res://assets/audio/voice/npc/townsfolk_standing_distrusted.ogg"
+        }
+      },
+      "pathway_openers": {}
+    }
+  },
+  "whispers_by_biome": {
+    "Dawnlight Hub Plaza": [
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_a",
+        "text": "Did you hear that? Another Unawakened mortal touched a Shrine last night and came back glowing. Stay sharp out there.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_dawnlight_hub_plaza_00.ogg"
+      },
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_b",
+        "text": "Keep your voice down... Merchant Amara adjusts her ledger whenever a rare bloodline walks past. May the cards turn kindly for you.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_dawnlight_hub_plaza_01.ogg"
+      },
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_c",
+        "text": "They say the mist remembers... the old Tarot cards have been shuffling themselves inside the Library vaults. Hush \u2014 here comes someone now.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_dawnlight_hub_plaza_02.ogg"
+      },
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_d",
+        "text": "Mark my words, traveler... a Neutral Banner buys more peace than a pouch of sovereigns these days. The Day has truly come.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_dawnlight_hub_plaza_03.ogg"
+      }
+    ],
+    "Tinkertown Clockwork District": [
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_d",
+        "text": "Someone by the lanterns swore the Grand Gear-Spire skipped a beat at midnight \u2014 Machinist Orin hasn't slept since. Stay sharp out there.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_tinkertown_clockwork_district_00.ogg"
+      },
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_e",
+        "text": "Listen closely to the wind... Clockwork Stalkers have been humming an old Fifth Epoch lullaby in the alleys. Don't say I didn't warn you.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_tinkertown_clockwork_district_01.ogg"
+      },
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_c",
+        "text": "Mark my words, traveler... Inventor Vane thinks the Astral Waygates are pulling power straight from the gears. The Day has truly come.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_tinkertown_clockwork_district_02.ogg"
+      }
+    ],
+    "Emerald Whisperwoods": [
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_f",
+        "text": "Keep your voice down... Thorn Raptors hunt in pairs beneath the canopy \u2014 watch the ferns. Stay sharp out there.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_emerald_whisperwoods_00.ogg"
+      },
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_b",
+        "text": "Did you hear that? A Glimmer Stag was seen drinking near the northern Shrine at dusk. May the cards turn kindly for you.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_emerald_whisperwoods_01.ogg"
+      }
+    ],
+    "Sunscorch Desert": [
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_c",
+        "text": "Mark my words, traveler... Mirage Serpents burrow beneath the red dunes until you step right over them. Don't say I didn't warn you.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_sunscorch_desert_00.ogg"
+      },
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_a",
+        "text": "Someone by the lanterns swore Nomad Tariq says the desert sun reveals shrines that night tries to hide. May the cards turn kindly for you.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_sunscorch_desert_01.ogg"
+      }
+    ],
+    "Frostpeak Tundra": [
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_e",
+        "text": "Did you hear that? Glacial Mammoths won't charge unless you strike first, but Frost Direwolves never wait. Stay sharp out there.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_frostpeak_tundra_00.ogg"
+      },
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_f",
+        "text": "Listen closely to the wind... Rime Drakes circle the ice spires whenever a storm rolls off the sea. Don't say I didn't warn you.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_frostpeak_tundra_01.ogg"
+      }
+    ],
+    "Obsidian Ashlands": [
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_c",
+        "text": "Did you hear that? The Alpha Taros Rex shook the basalt ridges an hour ago. Stay sharp out there.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_obsidian_ashlands_00.ogg"
+      },
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_d",
+        "text": "Mark my words, traveler... only fools enter the Ashlands without a forged blade or an awakened Sequence. Don't say I didn't warn you.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_obsidian_ashlands_01.ogg"
+      }
+    ],
+    "Harbor of Dawn": [
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_b",
+        "text": "Someone by the lanterns swore Captain Thorne saw a Reef Leviathan shadow his galleon past the lighthouse. Don't say I didn't warn you.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_harbor_of_dawn_00.ogg"
+      },
+      {
+        "speaker": "Passing Whisper",
+        "voice_id": "whisper_e",
+        "text": "Listen closely to the wind... every gale from the Endless Sea carries salt and old prophecies. The Day has truly come.",
+        "voice_file": "res://assets/audio/voice/whisper/whisper_harbor_of_dawn_01.ogg"
+      }
+    ]
+  },
+  "villains": {
+    "Oni_Hanpon": [
+      {
+        "speaker": "Oni Hanpon",
+        "voice_id": "villain_oni_hanpon",
+        "text": "A mortal dares step into my war-path? Your bones will ring like iron!",
+        "voice_file": "res://assets/audio/voice/villain/oni_hanpon_taunt_00.ogg"
+      },
+      {
+        "speaker": "Oni Hanpon",
+        "voice_id": "villain_oni_hanpon",
+        "text": "Steel meets oni wrath! Show me if your Sequence holds!",
+        "voice_file": "res://assets/audio/voice/villain/oni_hanpon_taunt_01.ogg"
+      },
+      {
+        "speaker": "Oni Hanpon",
+        "voice_id": "villain_oni_hanpon",
+        "text": "You stand before Hanpon\u2014kneel or be broken!",
+        "voice_file": "res://assets/audio/voice/villain/oni_hanpon_taunt_02.ogg"
+      }
+    ],
+    "Oni_Tennen_Suit": [
+      {
+        "speaker": "Oni Tennen Suit",
+        "voice_id": "villain_oni_tennen",
+        "text": "The spirit armor awakens... every strike only feeds my resonance.",
+        "voice_file": "res://assets/audio/voice/villain/oni_tennen_suit_taunt_00.ogg"
+      },
+      {
+        "speaker": "Oni Tennen Suit",
+        "voice_id": "villain_oni_tennen",
+        "text": "Hollow mortals wander Tinkertown. Let us test your resolve.",
+        "voice_file": "res://assets/audio/voice/villain/oni_tennen_suit_taunt_01.ogg"
+      },
+      {
+        "speaker": "Oni Tennen Suit",
+        "voice_id": "villain_oni_tennen",
+        "text": "Step into the mist, challenger!",
+        "voice_file": "res://assets/audio/voice/villain/oni_tennen_suit_taunt_02.ogg"
+      }
+    ],
+    "Obsidian_Oni": [
+      {
+        "speaker": "Obsidian Oni",
+        "voice_id": "villain_oni_hanpon",
+        "text": "Ash and ember claim the weak! Come, taste obsidian!",
+        "voice_file": "res://assets/audio/voice/villain/obsidian_oni_taunt_00.ogg"
+      },
+      {
+        "speaker": "Obsidian Oni",
+        "voice_id": "villain_oni_hanpon",
+        "text": "The Ashlands forge only survivors. You are not ready!",
+        "voice_file": "res://assets/audio/voice/villain/obsidian_oni_taunt_01.ogg"
+      },
+      {
+        "speaker": "Obsidian Oni",
+        "voice_id": "villain_oni_hanpon",
+        "text": "My kanabo will shatter your guard!",
+        "voice_file": "res://assets/audio/voice/villain/obsidian_oni_taunt_02.ogg"
+      }
+    ],
+    "Alpha_Taros_Rex": [
+      {
+        "speaker": "Alpha Taros Rex",
+        "voice_id": "villain_alpha_rex",
+        "text": "You trespass in the Obsidian Crown's domain... perish in flame!",
+        "voice_file": "res://assets/audio/voice/villain/alpha_taros_rex_taunt_00.ogg"
+      },
+      {
+        "speaker": "Alpha Taros Rex",
+        "voice_id": "villain_alpha_rex",
+        "text": "Thirty Paths, and none shall save you from the Alpha!",
+        "voice_file": "res://assets/audio/voice/villain/alpha_taros_rex_taunt_01.ogg"
+      },
+      {
+        "speaker": "Alpha Taros Rex",
+        "voice_id": "villain_alpha_rex",
+        "text": "Enough! Witness the true wrath of the Fifth Epoch!",
+        "voice_file": "res://assets/audio/voice/villain/alpha_taros_rex_taunt_02.ogg"
+      },
+      {
+        "speaker": "Alpha Taros Rex",
+        "voice_id": "villain_alpha_rex",
+        "text": "Fall, little spark, before the mountain burns!",
+        "voice_file": "res://assets/audio/voice/villain/alpha_taros_rex_taunt_03.ogg"
+      }
+    ],
+    "Alley_Gargoyle": [
+      {
+        "speaker": "Alley Gargoyle",
+        "voice_id": "villain_gargoyle",
+        "text": "Shadows cling to Dawnlight's eaves... and we are watching!",
+        "voice_file": "res://assets/audio/voice/villain/alley_gargoyle_taunt_00.ogg"
+      },
+      {
+        "speaker": "Alley Gargoyle",
+        "voice_id": "villain_gargoyle",
+        "text": "Drop your lantern, mortal\u2014the night belongs to stone and fang!",
+        "voice_file": "res://assets/audio/voice/villain/alley_gargoyle_taunt_01.ogg"
+      },
+      {
+        "speaker": "Alley Gargoyle",
+        "voice_id": "villain_gargoyle",
+        "text": "Too slow! Look to the rooftops!",
+        "voice_file": "res://assets/audio/voice/villain/alley_gargoyle_taunt_02.ogg"
+      }
+    ]
+  },
+  "player_barks": {
+    "player_male": {
+      "attack_light": [
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Hah!",
+          "voice_file": "res://assets/audio/voice/player/player_male_attack_light_00.ogg"
+        },
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Strike!",
+          "voice_file": "res://assets/audio/voice/player/player_male_attack_light_01.ogg"
+        }
+      ],
+      "attack_heavy": [
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Break through!",
+          "voice_file": "res://assets/audio/voice/player/player_male_attack_heavy_00.ogg"
+        },
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Take this!",
+          "voice_file": "res://assets/audio/voice/player/player_male_attack_heavy_01.ogg"
+        }
+      ],
+      "dodge": [
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Too slow!",
+          "voice_file": "res://assets/audio/voice/player/player_male_dodge_00.ogg"
+        },
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Missed me!",
+          "voice_file": "res://assets/audio/voice/player/player_male_dodge_01.ogg"
+        }
+      ],
+      "parry": [
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Not today!",
+          "voice_file": "res://assets/audio/voice/player/player_male_parry_00.ogg"
+        },
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Blocked!",
+          "voice_file": "res://assets/audio/voice/player/player_male_parry_01.ogg"
+        }
+      ],
+      "hurt": [
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Gah!",
+          "voice_file": "res://assets/audio/voice/player/player_male_hurt_00.ogg"
+        },
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Stay sharp!",
+          "voice_file": "res://assets/audio/voice/player/player_male_hurt_01.ogg"
+        }
+      ],
+      "level_up": [
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "My Sequence ascends!",
+          "voice_file": "res://assets/audio/voice/player/player_male_level_up_00.ogg"
+        }
+      ],
+      "shrine_awaken": [
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "The Tarot answers!",
+          "voice_file": "res://assets/audio/voice/player/player_male_shrine_awaken_00.ogg"
+        }
+      ]
+    },
+    "player_female": {
+      "attack_light": [
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Hah!",
+          "voice_file": "res://assets/audio/voice/player/player_female_attack_light_00.ogg"
+        },
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Strike!",
+          "voice_file": "res://assets/audio/voice/player/player_female_attack_light_01.ogg"
+        }
+      ],
+      "attack_heavy": [
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Break through!",
+          "voice_file": "res://assets/audio/voice/player/player_female_attack_heavy_00.ogg"
+        },
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Take this!",
+          "voice_file": "res://assets/audio/voice/player/player_female_attack_heavy_01.ogg"
+        }
+      ],
+      "dodge": [
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Too slow!",
+          "voice_file": "res://assets/audio/voice/player/player_female_dodge_00.ogg"
+        },
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Missed me!",
+          "voice_file": "res://assets/audio/voice/player/player_female_dodge_01.ogg"
+        }
+      ],
+      "parry": [
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Not today!",
+          "voice_file": "res://assets/audio/voice/player/player_female_parry_00.ogg"
+        },
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Blocked!",
+          "voice_file": "res://assets/audio/voice/player/player_female_parry_01.ogg"
+        }
+      ],
+      "hurt": [
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Gah!",
+          "voice_file": "res://assets/audio/voice/player/player_female_hurt_00.ogg"
+        },
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Stay sharp!",
+          "voice_file": "res://assets/audio/voice/player/player_female_hurt_01.ogg"
+        }
+      ],
+      "level_up": [
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "My Sequence ascends!",
+          "voice_file": "res://assets/audio/voice/player/player_female_level_up_00.ogg"
+        }
+      ],
+      "shrine_awaken": [
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "The Tarot answers!",
+          "voice_file": "res://assets/audio/voice/player/player_female_shrine_awaken_00.ogg"
+        }
+      ]
+    },
+    "player_neutral": {
+      "attack_light": [
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Hah!",
+          "voice_file": "res://assets/audio/voice/player/player_neutral_attack_light_00.ogg"
+        },
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Strike!",
+          "voice_file": "res://assets/audio/voice/player/player_neutral_attack_light_01.ogg"
+        }
+      ],
+      "attack_heavy": [
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Break through!",
+          "voice_file": "res://assets/audio/voice/player/player_neutral_attack_heavy_00.ogg"
+        },
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Take this!",
+          "voice_file": "res://assets/audio/voice/player/player_neutral_attack_heavy_01.ogg"
+        }
+      ],
+      "dodge": [
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Too slow!",
+          "voice_file": "res://assets/audio/voice/player/player_neutral_dodge_00.ogg"
+        },
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Missed me!",
+          "voice_file": "res://assets/audio/voice/player/player_neutral_dodge_01.ogg"
+        }
+      ],
+      "parry": [
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Not today!",
+          "voice_file": "res://assets/audio/voice/player/player_neutral_parry_00.ogg"
+        },
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Blocked!",
+          "voice_file": "res://assets/audio/voice/player/player_neutral_parry_01.ogg"
+        }
+      ],
+      "hurt": [
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Gah!",
+          "voice_file": "res://assets/audio/voice/player/player_neutral_hurt_00.ogg"
+        },
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Stay sharp!",
+          "voice_file": "res://assets/audio/voice/player/player_neutral_hurt_01.ogg"
+        }
+      ],
+      "level_up": [
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "My Sequence ascends!",
+          "voice_file": "res://assets/audio/voice/player/player_neutral_level_up_00.ogg"
+        }
+      ],
+      "shrine_awaken": [
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "The Tarot answers!",
+          "voice_file": "res://assets/audio/voice/player/player_neutral_shrine_awaken_00.ogg"
+        }
+      ]
+    }
+  }
+}

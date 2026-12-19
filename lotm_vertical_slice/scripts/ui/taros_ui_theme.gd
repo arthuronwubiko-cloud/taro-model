@@ -2,10 +2,8 @@ class_name TarosUITheme
 extends RefCounted
 
 ## Victorian-Occult UI Theme & Design Token System for Legends of the Taros.
-## Grounded in docs/DESIGN-PILLARS-TOP50.md and the 21 Laws of UX:
-## - Verified WCAG 2.1 AA/AAA text contrast (>= 4.5:1 even on disabled labels #9B9280)
-## - Minimum 44x44 px interactive touch/click targets (Fitts's Law)
-## - Crisp 2px #EAE0CC keyboard/gamepad focus rings on every interactive control
+## Grounded in WCAG 2.1 AA/AAA text contrast, >=44px touch targets, and crisp focus rings.
+## Integrates Cinzel (display) & Lato (body/bold) OFL-1.1 fonts and Kenney CC0 Game Icons.
 
 const COLOR_OBSIDIAN := Color("#12141A")
 const COLOR_SLATE := Color("#1B1F2A")
@@ -20,6 +18,7 @@ const COLOR_CRIMSON_BRIGHT := Color("#C43A4E")
 const COLOR_VIOLET := Color("#9E66FA")
 const COLOR_EMERALD := Color("#3A9D7A")
 const COLOR_CYAN := Color("#56C8E8")
+const COLOR_SHADOW := Color(0.04, 0.05, 0.07, 0.88)
 
 const MIN_TARGET_PX: int = 44
 const FOCUS_RING_WIDTH: int = 2
@@ -35,16 +34,130 @@ const RADIUS_MD: int = 6
 const RADIUS_LG: int = 8
 const RADIUS_PILL: int = 18
 
+const FONT_CINZEL_PATH := "res://assets/third_party/ui/fonts/Cinzel-Variable.ttf"
+const FONT_LATO_REGULAR_PATH := "res://assets/third_party/ui/fonts/Lato-Regular.ttf"
+const FONT_LATO_BOLD_PATH := "res://assets/third_party/ui/fonts/Lato-Bold.ttf"
+const ICON_DIR_PATH := "res://assets/third_party/ui/icons/"
+
+static var _font_cache: Dictionary = {}
+static var _icon_cache: Dictionary = {}
+
+
+static func get_body_font() -> Font:
+	if _font_cache.has("body"):
+		return _font_cache["body"] as Font
+	var font_res: Font = null
+	if ResourceLoader.exists(FONT_LATO_REGULAR_PATH):
+		font_res = load(FONT_LATO_REGULAR_PATH) as Font
+	_font_cache["body"] = font_res
+	return font_res
+
+
+static func get_bold_font() -> Font:
+	if _font_cache.has("bold"):
+		return _font_cache["bold"] as Font
+	var font_res: Font = null
+	if ResourceLoader.exists(FONT_LATO_BOLD_PATH):
+		font_res = load(FONT_LATO_BOLD_PATH) as Font
+	if font_res == null:
+		font_res = get_body_font()
+	_font_cache["bold"] = font_res
+	return font_res
+
+
+static func get_display_font() -> Font:
+	if _font_cache.has("display"):
+		return _font_cache["display"] as Font
+	var font_res: Font = null
+	if ResourceLoader.exists(FONT_CINZEL_PATH):
+		var base_f := load(FONT_CINZEL_PATH) as Font
+		if base_f != null:
+			var fv := FontVariation.new()
+			fv.base_font = base_f
+			fv.variation_opentype = {&"wght": 700}
+			font_res = fv
+	if font_res == null:
+		font_res = get_bold_font()
+	_font_cache["display"] = font_res
+	return font_res
+
+
+static func get_icon(icon_name: String) -> Texture2D:
+	if icon_name.is_empty():
+		return null
+	if _icon_cache.has(icon_name):
+		return _icon_cache[icon_name] as Texture2D
+	var full_path: String = ICON_DIR_PATH + icon_name + ".png"
+	var tex: Texture2D = null
+	if ResourceLoader.exists(full_path):
+		tex = load(full_path) as Texture2D
+	_icon_cache[icon_name] = tex
+	return tex
+
+
+static func make_icon_rect(icon_name: String, size_px: float = 16.0, tint: Color = COLOR_PARCHMENT) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.texture = get_icon(icon_name)
+	tr.custom_minimum_size = Vector2(size_px, size_px)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.modulate = tint
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
+static func apply_button_icon(btn: Button, icon_name: String, max_px: int = 18) -> void:
+	if btn == null:
+		return
+	var tex: Texture2D = get_icon(icon_name)
+	if tex != null:
+		btn.icon = tex
+		btn.expand_icon = true
+		btn.add_theme_constant_override("icon_max_width", max_px)
+
+
+static func apply_display_font(lbl: Label, size_px: int = 16, col: Color = COLOR_BRASS_BRIGHT) -> void:
+	if lbl == null:
+		return
+	var df: Font = get_display_font()
+	if df != null:
+		lbl.add_theme_font_override("font", df)
+	lbl.add_theme_font_size_override("font_size", size_px)
+	lbl.add_theme_color_override("font_color", col)
+	apply_hud_shadow(lbl)
+
+
+static func apply_bold_font(lbl: Label, size_px: int = 13, col: Color = COLOR_PARCHMENT) -> void:
+	if lbl == null:
+		return
+	var bf: Font = get_bold_font()
+	if bf != null:
+		lbl.add_theme_font_override("font", bf)
+	lbl.add_theme_font_size_override("font_size", size_px)
+	lbl.add_theme_color_override("font_color", col)
+
+
+static func apply_hud_shadow(lbl: Label) -> void:
+	if lbl == null:
+		return
+	lbl.add_theme_color_override("font_shadow_color", COLOR_SHADOW)
+	lbl.add_theme_constant_override("shadow_offset_x", 1)
+	lbl.add_theme_constant_override("shadow_offset_y", 1)
+	lbl.add_theme_constant_override("shadow_outline_size", 2)
+
+
 static func _linearize_channel(c: float) -> float:
 	if c <= 0.03928:
 		return c / 12.92
 	return pow((c + 0.055) / 1.055, 2.4)
+
 
 static func relative_luminance(col: Color) -> float:
 	var r: float = _linearize_channel(clampf(col.r, 0.0, 1.0))
 	var g: float = _linearize_channel(clampf(col.g, 0.0, 1.0))
 	var b: float = _linearize_channel(clampf(col.b, 0.0, 1.0))
 	return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
 
 static func compute_contrast_ratio(fg: Color, bg: Color) -> float:
 	var la: float = relative_luminance(fg)
@@ -53,8 +166,10 @@ static func compute_contrast_ratio(fg: Color, bg: Color) -> float:
 	var lo: float = minf(la, lb)
 	return (hi + 0.05) / (lo + 0.05)
 
+
 static func _alpha_color(base: Color, alpha: float) -> Color:
 	return Color(base.r, base.g, base.b, clampf(alpha, 0.0, 1.0))
+
 
 static func make_panel_style(
 	bg: Color = COLOR_OBSIDIAN,
@@ -75,6 +190,7 @@ static func make_panel_style(
 	sb.content_margin_bottom = float(pad_v)
 	return sb
 
+
 static func make_button_style(
 	bg: Color,
 	border: Color,
@@ -94,6 +210,7 @@ static func make_button_style(
 	sb.content_margin_bottom = float(pad_v)
 	return sb
 
+
 static func make_focus_ring_style(
 	bg: Color = COLOR_ELEVATED,
 	ring_color: Color = COLOR_PARCHMENT,
@@ -112,18 +229,21 @@ static func make_focus_ring_style(
 	sb.content_margin_bottom = float(pad_v)
 	return sb
 
+
 static func build_theme(ui_scale: float = 1.0, high_contrast: bool = false) -> Theme:
 	var theme := Theme.new()
 	var base_font_px: int = clampi(int(roundf(14.0 * clampf(ui_scale, 0.85, 1.35))), 12, 22)
 	theme.default_font_size = base_font_px
+	var body_font: Font = get_body_font()
+	if body_font != null:
+		theme.default_font = body_font
 
-	var bg_alpha: float = 0.98 if high_contrast else 0.93
+	var bg_alpha: float = 0.98 if high_contrast else 0.96
 	var panel_border_w: int = 2 if high_contrast else 1
 	var panel_border_col: Color = COLOR_BRASS_BRIGHT if high_contrast else _alpha_color(COLOR_BRASS, 0.72)
 	var text_primary: Color = Color("#F5EFE2") if high_contrast else COLOR_PARCHMENT
 	var text_disabled: Color = Color("#B0A795") if high_contrast else COLOR_TEXT_DISABLED
 
-	# PanelContainer
 	var panel_sb: StyleBoxFlat = make_panel_style(
 		_alpha_color(COLOR_OBSIDIAN, bg_alpha),
 		panel_border_col,
@@ -133,32 +253,22 @@ static func build_theme(ui_scale: float = 1.0, high_contrast: bool = false) -> T
 		10
 	)
 	theme.set_stylebox("panel", "PanelContainer", panel_sb)
+	_apply_button_theme(theme, panel_border_w, high_contrast, text_primary, text_disabled)
+	_apply_input_theme(theme, panel_border_w, text_primary, text_disabled)
+	_apply_misc_theme(theme, high_contrast, text_primary)
+	return theme
 
-	# Button defaults (Secondary Slate/Brass aesthetic with 2px #EAE0CC focus ring)
+
+static func _apply_button_theme(theme: Theme, border_w: int, high_contrast: bool, text_primary: Color, text_disabled: Color) -> void:
 	var btn_norm: StyleBoxFlat = make_button_style(
 		_alpha_color(COLOR_SLATE, 0.96),
 		COLOR_BRASS_BRIGHT if high_contrast else _alpha_color(COLOR_BRASS, 0.72),
-		panel_border_w,
+		border_w,
 		RADIUS_SM
 	)
-	var btn_hover: StyleBoxFlat = make_button_style(
-		COLOR_ELEVATED,
-		COLOR_BRASS_BRIGHT,
-		maxi(1, panel_border_w),
-		RADIUS_SM
-	)
-	var btn_pressed: StyleBoxFlat = make_button_style(
-		Color("#2D2518"),
-		COLOR_BRASS_BRIGHT,
-		2,
-		RADIUS_SM
-	)
-	var btn_dis: StyleBoxFlat = make_button_style(
-		_alpha_color(COLOR_OBSIDIAN, 0.88),
-		_alpha_color(COLOR_TEXT_DISABLED, 0.55),
-		1,
-		RADIUS_SM
-	)
+	var btn_hover: StyleBoxFlat = make_button_style(COLOR_ELEVATED, COLOR_BRASS_BRIGHT, maxi(1, border_w), RADIUS_SM)
+	var btn_pressed: StyleBoxFlat = make_button_style(Color("#2D2518"), COLOR_BRASS_BRIGHT, 2, RADIUS_SM)
+	var btn_dis: StyleBoxFlat = make_button_style(_alpha_color(COLOR_OBSIDIAN, 0.88), _alpha_color(COLOR_TEXT_DISABLED, 0.55), 1, RADIUS_SM)
 	var btn_focus: StyleBoxFlat = make_focus_ring_style(COLOR_ELEVATED, COLOR_PARCHMENT, RADIUS_SM)
 
 	for type_name: String in ["Button", "OptionButton", "MenuButton"]:
@@ -173,8 +283,7 @@ static func build_theme(ui_scale: float = 1.0, high_contrast: bool = false) -> T
 		theme.set_color("font_focus_color", type_name, COLOR_PARCHMENT)
 		theme.set_color("font_disabled_color", type_name, text_disabled)
 
-	# PopupMenu (used by OptionButton dropdowns)
-	var popup_sb: StyleBoxFlat = make_panel_style(COLOR_SLATE, COLOR_BRASS, panel_border_w, RADIUS_SM, SPACE_SM, SPACE_SM)
+	var popup_sb: StyleBoxFlat = make_panel_style(COLOR_SLATE, COLOR_BRASS, border_w, RADIUS_SM, SPACE_SM, SPACE_SM)
 	var popup_hover: StyleBoxFlat = make_button_style(COLOR_ELEVATED, COLOR_BRASS_BRIGHT, 1, RADIUS_SM, SPACE_SM, 6)
 	theme.set_stylebox("panel", "PopupMenu", popup_sb)
 	theme.set_stylebox("hover", "PopupMenu", popup_hover)
@@ -182,7 +291,8 @@ static func build_theme(ui_scale: float = 1.0, high_contrast: bool = false) -> T
 	theme.set_color("font_hover_color", "PopupMenu", COLOR_BRASS_BRIGHT)
 	theme.set_color("font_disabled_color", "PopupMenu", text_disabled)
 
-	# LineEdit & TextEdit
+
+static func _apply_input_theme(theme: Theme, _border_w: int, text_primary: Color, text_disabled: Color) -> void:
 	var edit_norm: StyleBoxFlat = make_button_style(COLOR_OBSIDIAN, _alpha_color(COLOR_BRASS, 0.65), 1, RADIUS_SM, 10, 8)
 	var edit_focus: StyleBoxFlat = make_focus_ring_style(COLOR_SLATE, COLOR_PARCHMENT, RADIUS_SM, 10, 8)
 	var edit_ro: StyleBoxFlat = make_button_style(COLOR_SLATE, _alpha_color(COLOR_TEXT_DISABLED, 0.45), 1, RADIUS_SM, 10, 8)
@@ -194,7 +304,6 @@ static func build_theme(ui_scale: float = 1.0, high_contrast: bool = false) -> T
 	theme.set_color("caret_color", "LineEdit", COLOR_BRASS_BRIGHT)
 	theme.set_color("selection_color", "LineEdit", _alpha_color(COLOR_VIOLET, 0.45))
 
-	# CheckBox
 	theme.set_stylebox("focus", "CheckBox", make_focus_ring_style(_alpha_color(COLOR_ELEVATED, 0.65), COLOR_PARCHMENT, RADIUS_SM, 6, 4))
 	theme.set_color("font_color", "CheckBox", text_primary)
 	theme.set_color("font_hover_color", "CheckBox", COLOR_BRASS_BRIGHT)
@@ -202,14 +311,14 @@ static func build_theme(ui_scale: float = 1.0, high_contrast: bool = false) -> T
 	theme.set_color("font_focus_color", "CheckBox", COLOR_PARCHMENT)
 	theme.set_color("font_disabled_color", "CheckBox", text_disabled)
 
-	# ProgressBar
+
+static func _apply_misc_theme(theme: Theme, high_contrast: bool, text_primary: Color) -> void:
 	var pb_bg: StyleBoxFlat = make_panel_style(COLOR_OBSIDIAN, COLOR_BRASS_BRIGHT if high_contrast else _alpha_color(COLOR_BRASS, 0.65), 1, RADIUS_SM, 2, 2)
 	var pb_fill: StyleBoxFlat = make_panel_style(COLOR_VIOLET, COLOR_BRASS_BRIGHT if high_contrast else COLOR_PARCHMENT, 0, RADIUS_SM, 0, 0)
 	theme.set_stylebox("background", "ProgressBar", pb_bg)
 	theme.set_stylebox("fill", "ProgressBar", pb_fill)
 	theme.set_color("font_color", "ProgressBar", text_primary)
 
-	# Separators
 	var hsep := StyleBoxLine.new()
 	hsep.color = _alpha_color(COLOR_BRASS, 0.55 if high_contrast else 0.35)
 	hsep.thickness = 1
@@ -220,18 +329,15 @@ static func build_theme(ui_scale: float = 1.0, high_contrast: bool = false) -> T
 	vsep.thickness = 1
 	theme.set_stylebox("separator", "VSeparator", vsep)
 
-	# Sliders
 	var sl_bg: StyleBoxFlat = make_panel_style(COLOR_ELEVATED, _alpha_color(COLOR_BRASS, 0.50), 1, RADIUS_SM, 2, 4)
 	var sl_area: StyleBoxFlat = make_panel_style(COLOR_BRASS, COLOR_BRASS_BRIGHT, 0, RADIUS_SM, 2, 4)
 	theme.set_stylebox("slider", "HSlider", sl_bg)
 	theme.set_stylebox("grabber_area", "HSlider", sl_area)
 	theme.set_stylebox("grabber_area_highlight", "HSlider", make_panel_style(COLOR_BRASS_BRIGHT, COLOR_PARCHMENT, 0, RADIUS_SM, 2, 4))
 
-	# Labels & RichTextLabel
 	theme.set_color("font_color", "Label", text_primary)
 	theme.set_color("default_color", "RichTextLabel", text_primary)
 
-	return theme
 
 static func style_panel(
 	panel: PanelContainer,
@@ -244,10 +350,27 @@ static func style_panel(
 	if panel == null:
 		return
 	var bg: Color = COLOR_ELEVATED if elevated else COLOR_SLATE
-	var alpha: float = 0.98 if high_contrast else 0.94
+	var alpha: float = 0.98 if high_contrast else (0.97 if elevated else 0.96)
 	var bw: int = 2 if high_contrast else 1
 	var bc: Color = border_color if high_contrast else _alpha_color(border_color, 0.80)
 	panel.add_theme_stylebox_override("panel", make_panel_style(_alpha_color(bg, alpha), bc, bw, RADIUS_MD, pad_h, pad_v))
+
+
+static func style_minimal_hud_card(
+	panel: PanelContainer,
+	border_color: Color = COLOR_BRASS,
+	high_contrast: bool = false,
+	pad_h: int = 8,
+	pad_v: int = 6,
+	radius: int = RADIUS_MD
+) -> void:
+	if panel == null:
+		return
+	var bg: Color = _alpha_color(COLOR_OBSIDIAN, 0.94 if high_contrast else 0.72)
+	var bc: Color = border_color if high_contrast else _alpha_color(border_color, 0.48)
+	var bw: int = 2 if high_contrast else 1
+	panel.add_theme_stylebox_override("panel", make_panel_style(bg, bc, bw, radius, pad_h, pad_v))
+
 
 static func style_button(
 	btn: Button,
@@ -261,83 +384,77 @@ static func style_button(
 		maxf(btn.custom_minimum_size.x, min_width),
 		maxf(btn.custom_minimum_size.y, float(MIN_TARGET_PX))
 	)
+	var colors: Dictionary = _resolve_button_palette(variant, high_contrast)
 	var border_w: int = 2 if high_contrast else 1
 	var radius: int = RADIUS_SM
 
-	var bg_norm: Color = COLOR_SLATE
-	var bd_norm: Color = COLOR_BRASS
-	var bg_hov: Color = COLOR_ELEVATED
-	var bd_hov: Color = COLOR_BRASS_BRIGHT
-	var bg_prs: Color = Color("#2C2418")
-	var txt_norm: Color = COLOR_PARCHMENT
-	var txt_hov: Color = COLOR_PARCHMENT
-	var txt_prs: Color = COLOR_BRASS_BRIGHT
-	var txt_focus: Color = COLOR_PARCHMENT
-	var focus_bg: Color = COLOR_ELEVATED
-
-	match variant:
-		"primary":
-			# Victorian Brass CTA with Obsidian text (7.20:1 normal, 10.29:1 hover)
-			bg_norm = COLOR_BRASS_BRIGHT if high_contrast else COLOR_BRASS
-			bd_norm = COLOR_PARCHMENT if high_contrast else COLOR_BRASS_BRIGHT
-			bg_hov = COLOR_BRASS_BRIGHT
-			bd_hov = COLOR_PARCHMENT
-			bg_prs = COLOR_PARCHMENT
-			txt_norm = COLOR_OBSIDIAN
-			txt_hov = COLOR_OBSIDIAN
-			txt_prs = COLOR_OBSIDIAN
-			txt_focus = COLOR_OBSIDIAN
-			focus_bg = COLOR_BRASS_BRIGHT
-		"arcane":
-			bg_norm = Color("#1F1B2E")
-			bd_norm = COLOR_VIOLET
-			bg_hov = Color("#2C2442")
-			bd_hov = Color("#B78CFF")
-			bg_prs = Color("#392C58")
-		"danger":
-			bg_norm = COLOR_BLOOD_IRON
-			bd_norm = COLOR_BRASS_BRIGHT if high_contrast else COLOR_CRIMSON_BRIGHT
-			bg_hov = COLOR_CRIMSON_BRIGHT
-			bd_hov = COLOR_PARCHMENT
-			bg_prs = Color("#6E1B27")
-			focus_bg = COLOR_BLOOD_IRON
-		"emerald":
-			bg_norm = Color("#1A3A31")
-			bd_norm = COLOR_EMERALD
-			bg_hov = Color("#235043")
-			bd_hov = COLOR_PARCHMENT
-			bg_prs = Color("#2C6353")
-		"ghost":
-			bg_norm = _alpha_color(COLOR_OBSIDIAN, 0.78)
-			bd_norm = _alpha_color(COLOR_TEXT_DISABLED, 0.65)
-			bg_hov = COLOR_SLATE
-			bd_hov = COLOR_BRASS
-			bg_prs = COLOR_ELEVATED
-			txt_norm = COLOR_TEXT_SECONDARY
-		_:
-			bg_norm = COLOR_SLATE
-			bd_norm = COLOR_BRASS_BRIGHT if high_contrast else _alpha_color(COLOR_BRASS, 0.78)
-			bg_hov = COLOR_ELEVATED
-			bd_hov = COLOR_BRASS_BRIGHT
-
-	var sb_norm: StyleBoxFlat = make_button_style(bg_norm, bd_norm, border_w, radius)
-	var sb_hov: StyleBoxFlat = make_button_style(bg_hov, bd_hov, maxi(1, border_w), radius)
-	var sb_prs: StyleBoxFlat = make_button_style(bg_prs, bd_hov, 2, radius)
-	var sb_dis: StyleBoxFlat = make_button_style(_alpha_color(COLOR_OBSIDIAN, 0.85), _alpha_color(COLOR_TEXT_DISABLED, 0.50), 1, radius)
-	var sb_focus: StyleBoxFlat = make_focus_ring_style(focus_bg, COLOR_PARCHMENT, radius)
-
-	btn.add_theme_stylebox_override("normal", sb_norm)
-	btn.add_theme_stylebox_override("hover", sb_hov)
-	btn.add_theme_stylebox_override("pressed", sb_prs)
-	btn.add_theme_stylebox_override("disabled", sb_dis)
-	btn.add_theme_stylebox_override("focus", sb_focus)
+	btn.add_theme_stylebox_override("normal", make_button_style(colors["bg_norm"] as Color, colors["bd_norm"] as Color, border_w, radius))
+	btn.add_theme_stylebox_override("hover", make_button_style(colors["bg_hov"] as Color, colors["bd_hov"] as Color, maxi(1, border_w), radius))
+	btn.add_theme_stylebox_override("pressed", make_button_style(colors["bg_prs"] as Color, colors["bd_hov"] as Color, 2, radius))
+	btn.add_theme_stylebox_override("disabled", make_button_style(_alpha_color(COLOR_OBSIDIAN, 0.85), _alpha_color(COLOR_TEXT_DISABLED, 0.50), 1, radius))
+	btn.add_theme_stylebox_override("focus", make_focus_ring_style(colors["focus_bg"] as Color, COLOR_PARCHMENT, radius))
 
 	var dis_col: Color = Color("#B0A795") if high_contrast else COLOR_TEXT_DISABLED
-	btn.add_theme_color_override("font_color", txt_norm)
-	btn.add_theme_color_override("font_hover_color", txt_hov)
-	btn.add_theme_color_override("font_pressed_color", txt_prs)
-	btn.add_theme_color_override("font_focus_color", txt_focus)
+	btn.add_theme_color_override("font_color", colors["txt_norm"] as Color)
+	btn.add_theme_color_override("font_hover_color", colors["txt_hov"] as Color)
+	btn.add_theme_color_override("font_pressed_color", colors["txt_prs"] as Color)
+	btn.add_theme_color_override("font_focus_color", colors["txt_focus"] as Color)
 	btn.add_theme_color_override("font_disabled_color", dis_col)
+
+
+static func _resolve_button_palette(variant: String, high_contrast: bool) -> Dictionary:
+	var p := {
+		"bg_norm": COLOR_SLATE,
+		"bd_norm": COLOR_BRASS_BRIGHT if high_contrast else _alpha_color(COLOR_BRASS, 0.78),
+		"bg_hov": COLOR_ELEVATED,
+		"bd_hov": COLOR_BRASS_BRIGHT,
+		"bg_prs": Color("#2C2418"),
+		"txt_norm": COLOR_PARCHMENT,
+		"txt_hov": COLOR_PARCHMENT,
+		"txt_prs": COLOR_BRASS_BRIGHT,
+		"txt_focus": COLOR_PARCHMENT,
+		"focus_bg": COLOR_ELEVATED
+	}
+	match variant:
+		"primary":
+			p["bg_norm"] = COLOR_BRASS_BRIGHT if high_contrast else COLOR_BRASS
+			p["bd_norm"] = COLOR_PARCHMENT if high_contrast else COLOR_BRASS_BRIGHT
+			p["bg_hov"] = COLOR_BRASS_BRIGHT
+			p["bd_hov"] = COLOR_PARCHMENT
+			p["bg_prs"] = COLOR_PARCHMENT
+			p["txt_norm"] = COLOR_OBSIDIAN
+			p["txt_hov"] = COLOR_OBSIDIAN
+			p["txt_prs"] = COLOR_OBSIDIAN
+			p["txt_focus"] = COLOR_OBSIDIAN
+			p["focus_bg"] = COLOR_BRASS_BRIGHT
+		"arcane":
+			p["bg_norm"] = Color("#1F1B2E")
+			p["bd_norm"] = COLOR_VIOLET
+			p["bg_hov"] = Color("#2C2442")
+			p["bd_hov"] = Color("#B78CFF")
+			p["bg_prs"] = Color("#392C58")
+		"danger":
+			p["bg_norm"] = COLOR_BLOOD_IRON
+			p["bd_norm"] = COLOR_BRASS_BRIGHT if high_contrast else COLOR_CRIMSON_BRIGHT
+			p["bg_hov"] = COLOR_CRIMSON_BRIGHT
+			p["bd_hov"] = COLOR_PARCHMENT
+			p["bg_prs"] = Color("#6E1B27")
+			p["focus_bg"] = COLOR_BLOOD_IRON
+		"emerald":
+			p["bg_norm"] = Color("#1A3A31")
+			p["bd_norm"] = COLOR_EMERALD
+			p["bg_hov"] = Color("#235043")
+			p["bd_hov"] = COLOR_PARCHMENT
+			p["bg_prs"] = Color("#2C6353")
+		"ghost":
+			p["bg_norm"] = _alpha_color(COLOR_OBSIDIAN, 0.78)
+			p["bd_norm"] = _alpha_color(COLOR_TEXT_DISABLED, 0.65)
+			p["bg_hov"] = COLOR_SLATE
+			p["bd_hov"] = COLOR_BRASS
+			p["bg_prs"] = COLOR_ELEVATED
+			p["txt_norm"] = COLOR_TEXT_SECONDARY
+	return p
+
 
 static func style_pill(
 	ctrl: Control,
@@ -357,22 +474,18 @@ static func style_pill(
 		eff_border = _alpha_color(accent, 0.78)
 	if ctrl is Button:
 		var btn: Button = ctrl as Button
-		btn.custom_minimum_size = Vector2(
-			maxf(btn.custom_minimum_size.x, float(MIN_TARGET_PX)),
-			maxf(btn.custom_minimum_size.y, float(MIN_TARGET_PX))
-		)
+		if not btn.has_meta("compact_toggle"):
+			btn.custom_minimum_size = Vector2(
+				maxf(btn.custom_minimum_size.x, float(MIN_TARGET_PX)),
+				maxf(btn.custom_minimum_size.y, float(MIN_TARGET_PX))
+			)
 		var norm_bg: Color = COLOR_ELEVATED if active else bg
 		var norm_bd: Color = COLOR_BRASS_BRIGHT if (active and high_contrast and accent == COLOR_BRASS) else eff_border
-		var sb_n: StyleBoxFlat = make_button_style(norm_bg, norm_bd, bw, radius, 12, 6)
-		var sb_h: StyleBoxFlat = make_button_style(COLOR_ELEVATED, COLOR_BRASS_BRIGHT, maxi(2 if high_contrast else 1, bw), radius, 12, 6)
-		var sb_p: StyleBoxFlat = make_button_style(Color("#2D2518"), COLOR_PARCHMENT, maxi(2, bw), radius, 12, 6)
-		var sb_d: StyleBoxFlat = make_button_style(_alpha_color(COLOR_OBSIDIAN, 0.88 if high_contrast else 0.85), _alpha_color(COLOR_TEXT_DISABLED, 0.70 if high_contrast else 0.50), 1, radius, 12, 6)
-		var sb_f: StyleBoxFlat = make_focus_ring_style(COLOR_ELEVATED, COLOR_PARCHMENT, radius, 12, 6)
-		btn.add_theme_stylebox_override("normal", sb_n)
-		btn.add_theme_stylebox_override("hover", sb_h)
-		btn.add_theme_stylebox_override("pressed", sb_p)
-		btn.add_theme_stylebox_override("disabled", sb_d)
-		btn.add_theme_stylebox_override("focus", sb_f)
+		btn.add_theme_stylebox_override("normal", make_button_style(norm_bg, norm_bd, bw, radius, 12, 6))
+		btn.add_theme_stylebox_override("hover", make_button_style(COLOR_ELEVATED, COLOR_BRASS_BRIGHT, maxi(2 if high_contrast else 1, bw), radius, 12, 6))
+		btn.add_theme_stylebox_override("pressed", make_button_style(Color("#2D2518"), COLOR_PARCHMENT, maxi(2, bw), radius, 12, 6))
+		btn.add_theme_stylebox_override("disabled", make_button_style(_alpha_color(COLOR_OBSIDIAN, 0.88 if high_contrast else 0.85), _alpha_color(COLOR_TEXT_DISABLED, 0.70 if high_contrast else 0.50), 1, radius, 12, 6))
+		btn.add_theme_stylebox_override("focus", make_focus_ring_style(COLOR_ELEVATED, COLOR_PARCHMENT, radius, 12, 6))
 		var inactive_txt: Color = Color("#F5EFE2") if high_contrast else COLOR_PARCHMENT
 		var dis_txt: Color = Color("#B0A795") if high_contrast else COLOR_TEXT_DISABLED
 		btn.add_theme_color_override("font_color", COLOR_BRASS_BRIGHT if active else inactive_txt)
@@ -382,8 +495,9 @@ static func style_pill(
 		btn.add_theme_color_override("font_disabled_color", dis_txt)
 	elif ctrl is PanelContainer:
 		var p: PanelContainer = ctrl as PanelContainer
-		var panel_bg: Color = _alpha_color(bg, 0.98 if high_contrast else 0.94)
-		p.add_theme_stylebox_override("panel", make_panel_style(panel_bg, eff_border, bw, radius, 12, 6))
+		var panel_bg: Color = _alpha_color(bg, 0.96 if high_contrast else 0.82)
+		p.add_theme_stylebox_override("panel", make_panel_style(panel_bg, eff_border, bw, radius, 10, 4))
+
 
 static func style_progress_bar(
 	bar: ProgressBar,
@@ -395,7 +509,7 @@ static func style_progress_bar(
 	if bar == null:
 		return
 	var bw: int = 2 if high_contrast else 1
-	var bg_sb: StyleBoxFlat = make_panel_style(bg_color, border_color if high_contrast else _alpha_color(border_color, 0.72), bw, RADIUS_SM, 2, 2)
+	var bg_sb: StyleBoxFlat = make_panel_style(_alpha_color(bg_color, 0.88), border_color if high_contrast else _alpha_color(border_color, 0.55), bw, RADIUS_SM, 1, 1)
 	var fill_sb: StyleBoxFlat = make_panel_style(fill_color, COLOR_PARCHMENT if high_contrast else COLOR_BRASS_BRIGHT, 0, RADIUS_SM, 0, 0)
 	bar.add_theme_stylebox_override("background", bg_sb)
 	bar.add_theme_stylebox_override("fill", fill_sb)

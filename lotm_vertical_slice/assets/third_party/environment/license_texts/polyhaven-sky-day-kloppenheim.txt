@@ -1,0 +1,10 @@
+Asset: Kloppenheim 06 (Pure Sky) 1K HDRI (kloppenheim_06_puresky)
+Source: https://polyhaven.com/a/kloppenheim_06_puresky
+Website: Poly Haven (https://polyhaven.com/license)
+Creator(s): Greg Zaal, Jarod Guest
+License: CC0 1.0 Universal (Public Domain Dedication)
+License URL: https://creativecommons.org/publicdomain/zero/1.0/
+
+Poly Haven states on https://polyhaven.com/license:
+"All assets (HDRIs, textures and 3D models) on this site are licensed as CC0, which is effectively Public Domain.
+You can use our assets for any purpose, including commercial work. You do not need to give credit or attribution when using them."

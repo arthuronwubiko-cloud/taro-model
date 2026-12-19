@@ -128,19 +128,10 @@ func try_observation_dodge() -> bool:
 	return true
 
 func get_sequence_escalation_factor(sequence_rank: int = 10) -> float:
-	var seq := clampi(sequence_rank, 0, 10)
-	return float(10 - seq) / 10.0
+	return EvolutionVfxUtils.compute_sequence_escalation_factor(sequence_rank)
 
 func get_evolution_vfx_tier(sequence_rank: int = 10, mastery_ratio: float = 0.0) -> int:
-	var seq := clampi(sequence_rank, 0, 10)
-	var m := clampf(mastery_ratio, 0.0, 1.0)
-	if seq <= 3 or m >= 0.85:
-		return 3
-	if seq <= 6 or m >= 0.55:
-		return 2
-	if seq <= 9 or m >= 0.25:
-		return 1
-	return 0
+	return EvolutionVfxUtils.compute_tier(sequence_rank, mastery_ratio)
 
 func get_armament_vfx_color(sequence_rank: int = 10) -> Color:
 	var seq_factor := get_sequence_escalation_factor(sequence_rank)

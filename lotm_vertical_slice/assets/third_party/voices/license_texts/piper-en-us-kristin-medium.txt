@@ -1,0 +1,27 @@
+Asset ID: piper-en-us-kristin-medium
+Model: en_US-kristin-medium
+Source Page: https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/kristin/medium
+Download URL: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/kristin/medium/en_US-kristin-medium.onnx
+License: Public Domain (https://creativecommons.org/publicdomain/mark/1.0/)
+Dataset: LibriVox Public Domain Audiobook Recordings (Kristin)
+Dataset License: Public Domain (https://librivox.org)
+Engine: Piper TTS (MIT License, https://github.com/rhasspy/piper)
+
+=== Upstream Hugging Face MODEL_CARD Snapshot ===
+# Model card for kristin (medium)
+
+* Language: en_US(English, United States)
+* Speakers: 1
+* Quality: medium
+* Samplerate: 22,050Hz
+
+## Dataset
+
+* URL: https://librivox.org
+* License: public domain
+
+## Training
+
+See: https://brycebeattie.com/files/tts/
+
+US English female voice. Single Speaker. Trained from scratch on medium quality settings for 2000 epochs. I put together the dataset, which ended up with about 11.5 hours of recordings. All recordings came from LibriVox.org.

@@ -1,0 +1,19 @@
+Pack: Ultimate Fantasy RTS Pack (Towers, Market, Port)
+Website: Quaternius (https://quaternius.com)
+Source Page: https://quaternius.com/packs/ultimatefantasyrts.html
+Download Folder: https://drive.google.com/drive/folders/1h7sztlZyavWla-JDk3jp6KiWDdMh08yd
+Creator: Quaternius (Tomás Laulhé)
+License: CC0 1.0 Universal
+
+--- Upstream License.txt / Page Text ---
+------------------------------------------------------
+Ultimate Platformer Pack by @Quaternius
+Consider supporting me on Patreon, even $1 helps me a lot!
+
+https://www.patreon.com/quaternius
+-------------------------------------------------------
+
+License:
+CC0 1.0 Universal (CC0 1.0) 
+Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/

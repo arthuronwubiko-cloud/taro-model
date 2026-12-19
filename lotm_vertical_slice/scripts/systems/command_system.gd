@@ -178,7 +178,7 @@ func _cmd_help(args: PackedStringArray) -> String:
 		2:
 			return "[Commands Page 2/3 — World, Compass, Build & Mobs]\n/compass <N|NE|E|SE|S|SW|W|NW|deg|move|walk|target|pause|resume|stop|status>\n/pause | /resume | /tp <x> <y> <z> | /tpbiome <biome|list> | /tphub | /biome\n/seed [random|<val>] | /build [off|dig|raise|block|wall|torch|bed|portal] | /mine | /chunkinfo\n/summon <species|list> [lvl] | /killall | /time <dawn|day|dusk|night|0-23>\n/weather <clear|overcast|rain|wind|snow|blood_tempest|ash_blizzard|astral_maelstrom|crisis|status>"
 		3:
-			return "[Commands Page 3/3 — Escape Settings, Graphics, Story & System]\nPress [Esc] anytime for the Pause & Settings Page! | /settings [reset] | /resetchar\n/render <150-1200> | /chunks <1-6> | /fov <60-110> | /sensitivity <0.1-3.0>\n/particles <all|decreased|minimal|off> | /fx <high|balanced|low_spark|off> | /power <high|balanced|low>\n/preset <low_power|low_spark|balanced|effect|ultra> | /controller <status|reset|layout|vibration|aimassist|invert>\n/favorability | /banner | /cutscene | /mission | /save [manual|auto] | /load [manual|auto]"
+			return "[Commands Page 3/3 — Escape Settings, Graphics, Story & System]\nPress [Esc] anytime for the Pause & Settings Page! | /settings [reset] | /resetchar\n/render <150-1200> | /chunks <1-6> | /fov <60-110> | /sensitivity <0.1-3.0>\n/particles <all|decreased|minimal|off> | /fx <high_res|high|balanced|low_spark|off> | /power <high|balanced|low>\n/preset <low_power|low_spark|balanced|effect|high_res|ultra> | /controller <status|reset|layout|vibration|aimassist|invert>\n/favorability | /banner | /cutscene | /mission | /save [manual|auto] | /load [manual|auto]"
 		_:
 			return "[Commands Page 1/3 — Creative, Player & Gear]\n/gamemode <creative|survival> (/gmc, /gms) | /fly | /god | /heal | /speed <0.5-5>\n/pathway <name|random|list> | /sequence <0-9> | /race <name|reroll|list>\n/give <gold|gems|xp|weapon|hook|banner|bundle> [amt] | Type /help 2 or /help 3"
 
@@ -751,13 +751,14 @@ func _cmd_particles(args: PackedStringArray) -> String:
 
 func _cmd_fx(args: PackedStringArray) -> String:
 	if settings_system == null or args.is_empty():
-		return "Usage: /fx <high|balanced|low_spark|off>"
+		return "Usage: /fx <high_res|high|balanced|low_spark|off>"
 	match args[0].to_lower():
+		"high_res", "high-res", "highres", "ultra": settings_system.effects_mode = "High-Res Effects"
 		"high", "effect": settings_system.effects_mode = "High (Effect Mode)"
 		"balanced": settings_system.effects_mode = "Balanced"
 		"low_spark", "lowspark": settings_system.effects_mode = "Low Spark"
 		"off": settings_system.effects_mode = "Off"
-		_: return "Options: high, balanced, low_spark, off"
+		_: return "Options: high_res, high, balanced, low_spark, off"
 	settings_system.apply_all(player, world, optimizer, dialogue_system)
 	return "Special Effects mode set to [%s]." % settings_system.effects_mode
 
@@ -821,7 +822,7 @@ func _cmd_controller(args: PackedStringArray) -> String:
 
 func _cmd_preset(args: PackedStringArray) -> String:
 	if settings_system == null or args.is_empty():
-		return "Usage: /preset <low_power|low_spark|balanced|effect|ultra>"
+		return "Usage: /preset <low_power|low_spark|balanced|effect|high_res|ultra>"
 	var msg := settings_system.apply_preset(args[0])
 	settings_system.apply_all(player, world, optimizer, dialogue_system)
 	return msg

@@ -4593,3 +4593,21 @@ How future agents find your skill:
 6. **Loads example** (only when implementing)
 
 **Optimize for this flow** - put searchable terms early and often.
+
+---
+
+<!-- skill: game-teardown-studio -->
+---
+name: game-teardown-studio
+description: Tear down existing games to find what makes them work, rank key features, and plan how to integrate them into the user's own game without copying; fix sloppy game UI/UX ("deslop"); and build Blender 3D assets like a human professional using web references, including turning a description into a model plan and building it with Blender scripts (props, humans, creatures, organic shapes, weapons, tools). Bundles the game-studio-100 playbook as a sub skill. Use whenever the user mentions reverse engineering or analyzing a game, game teardown, "what makes X fun", borrowing mechanics, "make my game like X", improving game UI/UX or HUD, generic or AI-looking game UI, modeling in Blender, 3D characters, human or creature base meshes, monsters, weapons, tools, or auto-modeling from a description, even if they never say "teardown".
+---
+# Game Teardown Studio
+
+Five modes plus one embedded sub skill. Pick the mode(s), read only the matching reference file in `skills/game-teardown-studio/`.
+
+- **A. Teardown:** `references/teardown.md`
+- **B. Integrate:** `references/integration.md`
+- **C. Deslop:** `references/ui-deslop.md`
+- **D. Pro 3D:** `references/pro-3d-workflow.md`
+- **E. Auto-model:** `references/auto-modeling.md`, `references/plan-schema.md`, `references/organic-creature-human.md`, `references/weapons-tools.md`
+- **Sub skill (`game-studio-100`):** `references/game-studio-100/INDEX.md`

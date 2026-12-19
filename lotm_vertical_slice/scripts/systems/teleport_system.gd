@@ -99,15 +99,16 @@ func place_personal_anchor(player_pos: Vector3, region_name: String, world: Worl
 		if is_instance_valid(removed.get("node")):
 			removed["node"].queue_free()
 
-	var marker := _create_anchor_marker(player_pos)
+	var marker := _create_anchor_marker(player_pos, anchor_name)
 	if world:
 		world.add_child(marker)
 		world.spawn_vfx_burst(player_pos + Vector3(0, 1.0, 0), Color(0.25, 0.96, 0.86, 0.85), 1.1)
+		BillboardLabelHelper.update_visibility_budget(player_pos, BillboardLabelHelper.is_cutscene_active(), world.get_tree())
 
 	personal_anchors.append({"name": anchor_name, "pos": player_pos, "node": marker})
 	return {"ok": true, "message": "Placed Personal Astral Anchor: %s (Max %d)." % [anchor_name, max_anchors]}
 
-func _create_anchor_marker(pos: Vector3) -> Node3D:
+func _create_anchor_marker(pos: Vector3, anchor_label: String = "ASTRAL ANCHOR [E]") -> Node3D:
 	var marker := Node3D.new()
 	marker.position = pos
 	var crystal := MeshInstance3D.new()
@@ -120,9 +121,11 @@ func _create_anchor_marker(pos: Vector3) -> Node3D:
 	mat.albedo_color = Color(0.25, 0.96, 0.86)
 	mat.emission_enabled = true
 	mat.emission = Color(0.25, 0.96, 0.86)
-	mat.emission_energy_multiplier = 2.0
+	mat.emission_energy_multiplier = 0.75
 	crystal.material_override = mat
 	marker.add_child(crystal)
+	var lbl: Label3D = BillboardLabelHelper.create_label(anchor_label, Vector3(0.0, 1.85, 0.0), "waygate", Color(0.45, 0.96, 1.0))
+	marker.add_child(lbl)
 	return marker
 
 func fast_travel_to_personal_anchor(index: int, player: PlayerController, world: WorldManager) -> Dictionary:
@@ -230,7 +233,8 @@ func from_save_dict(d: Dictionary, world: WorldManager = null) -> void:
 		if raw is Array and (raw as Array).size() == 4:
 			var arr := raw as Array
 			var p := Vector3(float(arr[1]), float(arr[2]), float(arr[3]))
-			var marker := _create_anchor_marker(p)
+			var anchor_lbl: String = String(arr[0])
+			var marker := _create_anchor_marker(p, anchor_lbl)
 			if world:
 				world.add_child(marker)
-			personal_anchors.append({"name": String(arr[0]), "pos": p, "node": marker})
+			personal_anchors.append({"name": anchor_lbl, "pos": p, "node": marker})

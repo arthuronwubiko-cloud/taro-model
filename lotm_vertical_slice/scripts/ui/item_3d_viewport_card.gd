@@ -7,11 +7,15 @@ const UITheme := preload("res://scripts/ui/taros_ui_theme.gd")
 
 const VIEWPORT_SIZE := Vector2i(256, 256)
 const SPIN_SPEED := 0.8
-const SNAPSHOT_CACHE_CAP: int = 32
+const SNAPSHOT_CACHE_CAP: int = 64
 
 static var _viewport_pool: Array[SubViewport] = []
 static var _snapshot_cache: Dictionary = {}
 static var _snapshot_cache_order: Array[String] = []
+static var _bake_queue: Array[Item3DViewportCard] = []
+static var _bake_inflight: Item3DViewportCard = null
+static var _bake_expected_id: String = ""
+static var _pump_scheduled: bool = false
 
 var asset_id: String = ""
 var asset_spec: Dictionary = {}
@@ -37,6 +41,7 @@ func _init() -> void:
 	viewport_container.set_anchors_preset(Control.PRESET_FULL_RECT)
 	viewport_container.stretch = true
 	viewport_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	viewport_container.visible = false
 	add_child(viewport_container)
 	snapshot_rect = TextureRect.new()
 	snapshot_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -61,6 +66,7 @@ func _init() -> void:
 	)
 	focus_entered.connect(_redraw_frame)
 	focus_exited.connect(_redraw_frame)
+	visibility_changed.connect(_on_visibility_changed)
 	gui_input.connect(_on_gui_input)
 
 func _redraw_frame() -> void:
@@ -87,8 +93,13 @@ func set_high_contrast(enabled: bool) -> void:
 func set_asset(id: String, force_refresh: bool = false) -> void:
 	if id == asset_id and not force_refresh:
 		return
-	_release_asset()
+	_release_asset(false)
 	asset_id = id
+	if force_refresh and not id.is_empty():
+		_snapshot_cache.erase(id)
+		var ord_idx: int = _snapshot_cache_order.find(id)
+		if ord_idx != -1:
+			_snapshot_cache_order.remove_at(ord_idx)
 	asset_spec = Asset3DSpecRegistry.get_asset(id)
 	if asset_spec.is_empty():
 		push_error("Item3DViewportCard: unknown asset %s" % id)
@@ -100,14 +111,17 @@ func set_asset(id: String, force_refresh: bool = false) -> void:
 		return
 	viewport.add_child(model_root)
 	_frame_model()
-	if _snapshot_cache.has(id) and not selected and not hovered:
-		snapshot_rect.texture = _snapshot_cache[id]
-		snapshot_rect.visible = true
-		viewport_container.visible = false
-	else:
+	if _snapshot_cache.has(id) and not force_refresh and not selected and not hovered:
+		_apply_cached_snapshot(_snapshot_cache[id] as Texture2D)
+	elif selected or hovered:
 		viewport_container.visible = true
 		snapshot_rect.visible = false
-		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	else:
+		viewport_container.visible = false
+		snapshot_rect.visible = false
+		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_enqueue_bake()
 	_redraw_frame()
 
 func set_selected(value: bool) -> void:
@@ -129,7 +143,7 @@ func _acquire_viewport() -> void:
 		viewport.transparent_bg = true
 		viewport.own_world_3d = true
 		viewport.msaa_3d = Viewport.MSAA_2X if _has_discrete_gpu() else Viewport.MSAA_DISABLED
-		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		viewport_container.add_child(viewport)
 
 func _build_studio() -> void:
@@ -164,6 +178,8 @@ func _add_light(light_name: String, position: Vector3, color: Color, energy: flo
 	light.light_color = color
 	light.light_energy = energy
 	light.omni_range = 12.0
+	light.shadow_enabled = false
+	light.light_bake_mode = Light3D.BAKE_DISABLED
 	studio_root.add_child(light)
 
 func _frame_model() -> void:
@@ -176,54 +192,150 @@ func _frame_model() -> void:
 		max_extent = 1.0
 	var center := bounds.get_center()
 	var distance := max_extent / (2.0 * tan(deg_to_rad(camera.fov * 0.5))) * 1.42
-	camera.position = center + Vector3(0.0, max_extent * 0.08, distance)
-	camera.look_at(center, Vector3.UP)
+	var cam_pos := center + Vector3(0.0, max_extent * 0.08, distance)
+	if camera.is_inside_tree():
+		camera.position = cam_pos
+		camera.look_at(center, Vector3.UP)
+	else:
+		camera.look_at_from_position(cam_pos, center, Vector3.UP)
 
 func _process(delta: float) -> void:
 	if model_root == null or not is_visible_in_tree():
 		return
 	if spin_enabled and (selected or hovered) and not _orbit_dragging:
 		model_root.rotation.y += SPIN_SPEED * delta
-		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	elif viewport.render_target_update_mode != SubViewport.UPDATE_DISABLED and not _orbit_dragging:
-		_cache_snapshot()
-		_sync_render_mode()
+		if viewport != null and viewport.render_target_update_mode != SubViewport.UPDATE_WHEN_VISIBLE:
+			viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 
-func _cache_snapshot() -> void:
-	if asset_id.is_empty() or viewport == null:
-		return
-	var vp_tex: Texture2D = viewport.get_texture()
-	if vp_tex == null:
-		return
-	var img: Image = vp_tex.get_image()
-	if img == null or img.is_empty():
-		return
-	var img_tex: ImageTexture = ImageTexture.create_from_image(img)
-	if img_tex == null:
-		return
-	_snapshot_cache[asset_id] = img_tex
-	var existing_idx: int = _snapshot_cache_order.find(asset_id)
-	if existing_idx != -1:
-		_snapshot_cache_order.remove_at(existing_idx)
-	_snapshot_cache_order.append(asset_id)
-	while _snapshot_cache_order.size() > SNAPSHOT_CACHE_CAP:
-		var evict_id: String = _snapshot_cache_order[0]
-		_snapshot_cache_order.remove_at(0)
-		_snapshot_cache.erase(evict_id)
-	snapshot_rect.texture = img_tex
+func _apply_cached_snapshot(tex: Texture2D) -> void:
+	snapshot_rect.texture = tex
+	snapshot_rect.visible = tex != null
+	viewport_container.visible = false
+	if viewport != null:
+		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 func _sync_render_mode() -> void:
 	if viewport == null:
 		return
 	if selected or hovered:
+		_cancel_pending_bake()
 		viewport_container.visible = true
 		snapshot_rect.visible = false
-		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	else:
-		_cache_snapshot()
-		viewport_container.visible = false
-		snapshot_rect.visible = true
-		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if _snapshot_cache.has(asset_id):
+			_apply_cached_snapshot(_snapshot_cache[asset_id] as Texture2D)
+		else:
+			viewport_container.visible = false
+			snapshot_rect.visible = false
+			viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			_enqueue_bake()
+
+func _on_visibility_changed() -> void:
+	if is_visible_in_tree() and model_root != null and not asset_id.is_empty():
+		if not selected and not hovered and not _snapshot_cache.has(asset_id):
+			_enqueue_bake()
+
+func _enqueue_bake() -> void:
+	if asset_id.is_empty() or viewport == null or model_root == null:
+		return
+	if selected or hovered:
+		return
+	if _bake_inflight == self and _bake_expected_id == asset_id:
+		return
+	if not _bake_queue.has(self):
+		_bake_queue.append(self)
+	_schedule_pump()
+
+func _cancel_pending_bake() -> void:
+	var idx: int = _bake_queue.find(self)
+	if idx != -1:
+		_bake_queue.remove_at(idx)
+	if _bake_inflight == self:
+		_bake_inflight = null
+		_bake_expected_id = ""
+		if RenderingServer.frame_post_draw.is_connected(_on_bake_frame_post_draw):
+			RenderingServer.frame_post_draw.disconnect(_on_bake_frame_post_draw)
+		if not _bake_queue.is_empty():
+			_schedule_pump()
+
+static func _schedule_pump() -> void:
+	if _pump_scheduled or _bake_inflight != null or _bake_queue.is_empty():
+		return
+	_pump_scheduled = true
+	_pump_bake_queue.call_deferred()
+
+static func _pump_bake_queue() -> void:
+	_pump_scheduled = false
+	if _bake_inflight != null:
+		return
+	while not _bake_queue.is_empty():
+		var card: Item3DViewportCard = _bake_queue[0]
+		_bake_queue.remove_at(0)
+		if not is_instance_valid(card) or card.viewport == null or card.asset_id.is_empty():
+			continue
+		if card.selected or card.hovered:
+			continue
+		if _snapshot_cache.has(card.asset_id):
+			card._apply_cached_snapshot(_snapshot_cache[card.asset_id] as Texture2D)
+			continue
+		if not card.is_inside_tree() or not card.is_visible_in_tree():
+			continue
+		_bake_inflight = card
+		_bake_expected_id = card.asset_id
+		card.snapshot_rect.visible = false
+		card.viewport_container.visible = true
+		card.viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		if not RenderingServer.frame_post_draw.is_connected(_on_bake_frame_post_draw):
+			RenderingServer.frame_post_draw.connect(_on_bake_frame_post_draw, CONNECT_ONE_SHOT)
+		if DisplayServer.get_name() == "headless":
+			_on_headless_bake_guard.call_deferred(card, card.asset_id)
+		return
+
+static func _on_headless_bake_guard(expected_card: Item3DViewportCard, expected_id: String) -> void:
+	if _bake_inflight != expected_card or _bake_expected_id != expected_id:
+		return
+	if RenderingServer.frame_post_draw.is_connected(_on_bake_frame_post_draw):
+		RenderingServer.frame_post_draw.disconnect(_on_bake_frame_post_draw)
+	_on_bake_frame_post_draw()
+
+static func _on_bake_frame_post_draw() -> void:
+	var card: Item3DViewportCard = _bake_inflight
+	var expected_id: String = _bake_expected_id
+	_bake_inflight = null
+	_bake_expected_id = ""
+	if is_instance_valid(card) and card.asset_id == expected_id and card.viewport != null and card.is_inside_tree():
+		var img: Image = null
+		if DisplayServer.get_name() != "headless":
+			var vp_tex: Texture2D = card.viewport.get_texture()
+			if vp_tex != null:
+				img = vp_tex.get_image()
+		if img != null and not img.is_empty():
+			var img_tex: ImageTexture = ImageTexture.create_from_image(img)
+			if img_tex != null:
+				_store_snapshot(expected_id, img_tex)
+				card.snapshot_rect.texture = img_tex
+				if not card.selected and not card.hovered:
+					card.snapshot_rect.visible = true
+					card.viewport_container.visible = false
+					card.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		else:
+			if not card.selected and not card.hovered:
+				card.viewport_container.visible = false
+				card.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if not _bake_queue.is_empty():
+		_schedule_pump()
+
+static func _store_snapshot(id: String, img_tex: ImageTexture) -> void:
+	_snapshot_cache[id] = img_tex
+	var existing_idx: int = _snapshot_cache_order.find(id)
+	if existing_idx != -1:
+		_snapshot_cache_order.remove_at(existing_idx)
+	_snapshot_cache_order.append(id)
+	while _snapshot_cache_order.size() > SNAPSHOT_CACHE_CAP:
+		var evict_id: String = _snapshot_cache_order[0]
+		_snapshot_cache_order.remove_at(0)
+		_snapshot_cache.erase(evict_id)
 
 func _on_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
@@ -242,7 +354,7 @@ func _on_gui_input(event: InputEvent) -> void:
 		if _orbit_dragging and model_root != null:
 			model_root.rotation.y += mm.relative.x * 0.012
 			if viewport != null:
-				viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+				viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 			accept_event()
 	elif event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
@@ -251,30 +363,68 @@ func _on_gui_input(event: InputEvent) -> void:
 			asset_selected.emit(asset_id)
 			accept_event()
 
-func _release_asset() -> void:
+static func _clear_meshes_recursive(n: Node) -> void:
+	if n is MeshInstance3D:
+		(n as MeshInstance3D).mesh = null
+	for c in n.get_children():
+		_clear_meshes_recursive(c)
+
+func _release_asset(immediate_free: bool = false) -> void:
+	_cancel_pending_bake()
 	if model_root != null:
-		model_root.queue_free()
+		if model_root.get_parent() != null:
+			model_root.get_parent().remove_child(model_root)
+		if immediate_free:
+			_clear_meshes_recursive(model_root)
+			model_root.free()
+		else:
+			if DisplayServer.get_name() == "headless":
+				_clear_meshes_recursive(model_root)
+			model_root.queue_free()
 		model_root = null
 	if studio_root != null:
-		studio_root.queue_free()
+		if studio_root.get_parent() != null:
+			studio_root.get_parent().remove_child(studio_root)
+		if immediate_free:
+			studio_root.free()
+		else:
+			studio_root.queue_free()
 		studio_root = null
 	if viewport != null:
 		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		viewport_container.remove_child(viewport)
+		if viewport.get_parent() == viewport_container:
+			viewport_container.remove_child(viewport)
 		_viewport_pool.append(viewport)
 		viewport = null
 	camera = null
 	snapshot_rect.texture = null
 	snapshot_rect.visible = false
-	viewport_container.visible = true
+	viewport_container.visible = false
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
-		_release_asset()
+		_release_asset(true)
+	elif what == NOTIFICATION_ENTER_TREE:
+		if model_root != null and not asset_id.is_empty() and not selected and not hovered and not _snapshot_cache.has(asset_id):
+			_enqueue_bake()
 
 static func clear_cache() -> void:
 	_snapshot_cache.clear()
 	_snapshot_cache_order.clear()
+
+static func clear_viewport_pool() -> void:
+	if RenderingServer.frame_post_draw.is_connected(_on_bake_frame_post_draw):
+		RenderingServer.frame_post_draw.disconnect(_on_bake_frame_post_draw)
+	for vp in _viewport_pool:
+		if is_instance_valid(vp):
+			if vp.get_parent() != null:
+				vp.get_parent().remove_child(vp)
+			vp.free()
+	_viewport_pool.clear()
+	_bake_queue.clear()
+	_bake_inflight = null
+	_bake_expected_id = ""
+	_pump_scheduled = false
 
 static func _has_discrete_gpu() -> bool:
 	return RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU

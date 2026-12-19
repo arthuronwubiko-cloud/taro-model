@@ -273,6 +273,8 @@ const ALBEDO_FLOOR := Color(0.0706, 0.0784, 0.1020, 1.0)
 var label_3d: Label3D
 var model_root: Node3D
 var creature_rig: CreatureRig
+var body_mesh: MeshInstance3D = null
+var body_base_position: Vector3 = Vector3.ZERO
 var head_joint: Node3D
 var leg_pivots: Array[Node3D] = []
 var arm_pivots: Array[Node3D] = []
@@ -295,10 +297,46 @@ var _glb_instance: Node3D = null
 var _vfx_socket: Node3D = null
 var _all_mesh_instances: Array[MeshInstance3D] = []
 var _telegraph_materials: Array[BaseMaterial3D] = []
+var _active_telegraph_key: String = ""
 
 static var _surface_albedo_cache: Dictionary = {}
 static var _surface_normal_cache: Dictionary = {}
 static var _pbr_texture_cache: Dictionary = {}
+static var _telegraph_fresnel_shader: Shader = null
+static var _telegraph_overlay_cache: Dictionary = {}
+
+static func _get_telegraph_fresnel_shader() -> Shader:
+	if _telegraph_fresnel_shader == null:
+		_telegraph_fresnel_shader = Shader.new()
+		_telegraph_fresnel_shader.code = """shader_type spatial;
+render_mode blend_add, depth_draw_never, cull_back, unshaded;
+
+uniform vec4 rim_color : source_color = vec4(0.48, 0.68, 0.98, 0.80);
+uniform float fresnel_power : hint_range(0.5, 8.0) = 3.4;
+uniform float rim_intensity : hint_range(0.0, 4.0) = 0.88;
+uniform float pulse_speed : hint_range(0.0, 12.0) = 0.0;
+
+void fragment() {
+	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	float fresnel = pow(max(1.0 - ndotv, 0.0001), fresnel_power);
+	float pulse = (pulse_speed > 0.01) ? (0.72 + 0.28 * sin(TIME * pulse_speed)) : 1.0;
+	ALBEDO = rim_color.rgb * rim_intensity * fresnel * pulse;
+	ALPHA = clamp(fresnel * rim_color.a * pulse, 0.0, 1.0);
+}
+"""
+	return _telegraph_fresnel_shader
+
+static func _get_telegraph_overlay(key: String, col: Color, fresnel_power: float, rim_intensity: float, pulse_speed: float = 0.0) -> ShaderMaterial:
+	if _telegraph_overlay_cache.has(key):
+		return _telegraph_overlay_cache[key] as ShaderMaterial
+	var smat := ShaderMaterial.new()
+	smat.shader = _get_telegraph_fresnel_shader()
+	smat.set_shader_parameter("rim_color", col)
+	smat.set_shader_parameter("fresnel_power", fresnel_power)
+	smat.set_shader_parameter("rim_intensity", rim_intensity)
+	smat.set_shader_parameter("pulse_speed", pulse_speed)
+	_telegraph_overlay_cache[key] = smat
+	return smat
 
 static func _load_pbr_texture(res_path: String) -> Texture2D:
 	if _pbr_texture_cache.has(res_path):
@@ -333,7 +371,10 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	species_name = sp_name if SPECIES_CATALOG.has(sp_name) else "Thorn_Raptor"
 	wild_level = clampi(lvl, 1, 150)
 	spawn_origin = pos
-	global_position = pos
+	if is_inside_tree():
+		global_position = pos
+	else:
+		position = pos
 	target_player = player
 	progression = prog
 	add_to_group("enemies")
@@ -378,8 +419,10 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	_glb_instance = null
 	_vfx_socket = null
 	body_mesh = null
+	body_base_position = Vector3.ZERO
 	head_joint = null
 	tail_mesh = null
+	_active_telegraph_key = ""
 	var sc := float(cfg["scale"]) * randf_range(0.94, 1.07)
 
 	var col := CollisionShape3D.new()
@@ -397,8 +440,11 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	var mob_spec: Dictionary = Asset3DSpecRegistry.get_mob_spec_by_species(species_name)
 	var mob_id: String = String(mob_spec.get("id", ""))
 	var glb_path: String = String(mob_spec.get("glb_path", ""))
-	var loaded_glb: Node3D = null
-	if not mob_id.is_empty() and not glb_path.is_empty() and ResourceLoader.exists(glb_path):
+	var loaded_glb: Node3D = CreatureAssetLibrary.instantiate(species_name)
+	if loaded_glb != null:
+		var tint_info: Array = CreatureAssetLibrary.get_tint(species_name)
+		ToonMaterialLibrary.apply_creature_toon(loaded_glb, tint_info[0] as Color, accent_color, float(tint_info[1]))
+	elif not mob_id.is_empty() and not glb_path.is_empty() and ResourceLoader.exists(glb_path):
 		loaded_glb = Model3DLoader.load_asset(mob_id)
 	if loaded_glb != null:
 		_glb_instance = loaded_glb
@@ -429,8 +475,21 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	label_3d = Label3D.new()
 	label_3d.position.y = 2.55 * sc
 	label_3d.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label_3d.visibility_range_begin = 0.0
+	label_3d.visibility_range_end = 26.0
+	label_3d.visibility_range_end_margin = 3.0
+	label_3d.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	label_3d.no_depth_test = false
+	label_3d.pixel_size = 0.0042
+	label_3d.font_size = 26
+	label_3d.outline_modulate = Color(0.0706, 0.0784, 0.1020, 0.94)
+	label_3d.outline_size = 8
+	label_3d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	label_3d.add_to_group("taros_billboard_label")
+	label_3d.set_meta("billboard_kind", "enemy")
 	add_child(label_3d)
 	_update_label()
+	_update_visual_telegraph()
 	if is_instance_valid(target_player) and not is_duel_opponent:
 		_is_dormant = global_position.distance_squared_to(target_player.global_position) > AI_SLEEP_DISTANCE * AI_SLEEP_DISTANCE
 		visible = not _is_dormant
@@ -466,7 +525,7 @@ func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool 
 		var det_orm := _load_pbr_texture("res://assets/textures/%s_orm.png" % prof)
 		if det_albedo != null:
 			m.detail_enabled = true
-			m.detail_blend_mode = BaseMaterial3D.DETAIL_BLEND_MODE_MUL
+			m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
 			m.detail_albedo = det_albedo
 		if det_normal != null:
 			m.detail_enabled = true
@@ -547,14 +606,16 @@ func _collect_mesh_telegraph_targets(node: Node) -> void:
 func _bind_glb_creature_nodes(glb_root: Node3D, mob_spec: Dictionary) -> void:
 	_anim_player = _find_animation_player_recursive(glb_root)
 	if _anim_player != null:
-		for loop_anim in ["Idle_loop", "Walk_loop"]:
-			if _anim_player.has_animation(loop_anim):
+		for loop_kind in ["idle", "walk"]:
+			var loop_anim := CreatureAssetLibrary.resolve_clip(_anim_player, loop_kind)
+			if not loop_anim.is_empty():
 				var anim: Animation = _anim_player.get_animation(loop_anim)
 				if anim != null:
 					anim.loop_mode = Animation.LOOP_LINEAR
-		if _anim_player.has_animation("Idle_loop"):
-			_anim_player.play("Idle_loop")
-			_current_anim = "Idle_loop"
+		var idle_clip := CreatureAssetLibrary.resolve_clip(_anim_player, "idle")
+		if not idle_clip.is_empty():
+			_anim_player.play(idle_clip)
+			_current_anim = idle_clip
 
 	var vfx_name := String(mob_spec.get("vfx_socket_name", "VFX_Origin"))
 	_vfx_socket = _find_node_recursive(glb_root, vfx_name) as Node3D
@@ -670,19 +731,40 @@ func _build_articulated_limb(pivot_name: String, pivot_pos: Vector3, upper_len: 
 	# Muscular haunch / shoulder socket sphere
 	_add_part_sphere(pivot, "Haunch", Vector3(upper_r * 1.35, upper_r * 1.45, upper_r * 1.55), Vector3.ZERO, upper_mat)
 	var knee_pos := Vector3(splayed_out * 0.55, -upper_len * 0.85, -knee_fwd)
-	_add_part_cyl(pivot, "UpperLimb", upper_r * 1.1, upper_r * 0.82, knee_pos.length(), knee_pos * 0.5, upper_mat, Vector3(rad_to_deg(atan2(knee_pos.z, maxf(0.05, -knee_pos.y))), 0.0, rad_to_deg(atan2(-knee_pos.x, maxf(0.05, -knee_pos.y)))))
-	_add_part_sphere(pivot, "JointCap", Vector3(upper_r * 0.85, upper_r * 0.85, upper_r * 0.85), knee_pos, lower_mat)
+	var upper_rot_deg: Vector3 = Quaternion(Vector3.DOWN, knee_pos.normalized()).get_euler() * (180.0 / PI)
+	_add_part_cyl(pivot, "UpperLimb", upper_r * 1.1, upper_r * 0.82, knee_pos.length(), knee_pos * 0.5, upper_mat, upper_rot_deg)
 
-	var foot_pos := Vector3(splayed_out, -(upper_len + lower_len) * 0.88, -foot_fwd)
+	var knee_pivot := Node3D.new()
+	knee_pivot.name = "Knee_Pivot"
+	knee_pivot.position = knee_pos
+	pivot.add_child(knee_pivot)
+	_add_part_sphere(knee_pivot, "JointCap", Vector3(upper_r * 0.85, upper_r * 0.85, upper_r * 0.85), Vector3.ZERO, lower_mat)
+
+	var pad_h: float = lower_r * 0.9
+	var target_foot_y: float = -(upper_len + lower_len) * 0.88
+	if not is_arm:
+		target_foot_y = minf(knee_pos.y - 0.06, -pivot_pos.y + pad_h * 0.5)
+	var foot_pos := Vector3(splayed_out, target_foot_y, -foot_fwd)
 	var lower_vec := foot_pos - knee_pos
-	_add_part_cyl(pivot, "LowerLimb", lower_r * 1.05, lower_r * 0.78, lower_vec.length(), knee_pos + lower_vec * 0.5, lower_mat, Vector3(rad_to_deg(atan2(lower_vec.z, maxf(0.05, -lower_vec.y))), 0.0, rad_to_deg(atan2(-lower_vec.x, maxf(0.05, -lower_vec.y)))))
+	var lower_rot_deg: Vector3 = Quaternion(Vector3.DOWN, lower_vec.normalized()).get_euler() * (180.0 / PI)
+	_add_part_cyl(knee_pivot, "LowerLimb", lower_r * 1.05, lower_r * 0.78, lower_vec.length(), lower_vec * 0.5, lower_mat, lower_rot_deg)
 
-	# Grounded paw / hoof / claw extremity
-	_add_part_box(pivot, "ExtremityPad", Vector3(lower_r * 2.2, lower_r * 0.9, lower_r * 2.5), foot_pos + Vector3(0.0, 0.0, -lower_r * 0.4), lower_mat)
+	var ankle_pivot := Node3D.new()
+	ankle_pivot.name = "Ankle_Pivot"
+	ankle_pivot.position = lower_vec
+	knee_pivot.add_child(ankle_pivot)
+	_add_part_sphere(ankle_pivot, "AnkleCap", Vector3(lower_r * 0.85, lower_r * 0.75, lower_r * 0.85), Vector3.ZERO, lower_mat)
+
+	# Grounded paw / hoof / claw extremity resting cleanly at min_y = 0.0
+	_add_part_box(ankle_pivot, "ExtremityPad", Vector3(lower_r * 2.2, pad_h, lower_r * 2.5), Vector3(0.0, 0.0, -lower_r * 0.4), lower_mat)
 	var talon_count := 2 if is_arm else 3
 	for ti in range(talon_count):
 		var tx := (float(ti) - float(talon_count - 1) * 0.5) * lower_r * 0.85
-		_add_part_cyl(pivot, "Talon_%d" % ti, 0.008, lower_r * 0.34, lower_r * 1.8, foot_pos + Vector3(tx, -lower_r * 0.1, -lower_r * 1.7), claw_mat, Vector3(-78.0, 0.0, 0.0), 5)
+		_add_part_cyl(ankle_pivot, "Talon_%d" % ti, 0.008, lower_r * 0.28, lower_r * 1.5, Vector3(tx, -pad_h * 0.05, -lower_r * 1.65), claw_mat, Vector3(-88.0, 0.0, 0.0), 5)
+
+	pivot.set_meta("knee_pivot", knee_pivot)
+	pivot.set_meta("ankle_pivot", ankle_pivot)
+	pivot.set_meta("is_arm", is_arm)
 	return pivot
 
 func _build_ribcage_mesh(rx: float, ry: float, length: float, upright: bool) -> ArrayMesh:
@@ -1333,13 +1415,22 @@ func _animate_creature(delta: float) -> void:
 		attack_t = 1.0 - attack_recovery_timer / maxf(attack_recovery_duration, 0.001)
 		attack_weight = 1.0 - attack_t
 
+	if is_instance_valid(creature_rig):
+		creature_rig.update_animation(delta, {
+			"velocity": velocity,
+			"knocked_out_timer": knocked_out_timer,
+			"stun_timer": stun_timer,
+			"is_winding_up": is_winding_up,
+			"boss_slam_windup": boss_slam_windup,
+		})
+
 	if _anim_player != null:
-		var target_anim := "Idle_loop"
+		var target_anim := CreatureAssetLibrary.resolve_clip(_anim_player, "idle")
 		if attack_weight > 0.0:
-			target_anim = "Attack_01"
+			target_anim = CreatureAssetLibrary.resolve_clip(_anim_player, "attack")
 		elif movement > 0.12:
-			target_anim = "Walk_loop"
-		if _anim_player.has_animation(target_anim) and _current_anim != target_anim:
+			target_anim = CreatureAssetLibrary.resolve_clip(_anim_player, "walk")
+		if not target_anim.is_empty() and _anim_player.has_animation(target_anim) and _current_anim != target_anim:
 			_anim_player.play(target_anim, 0.14)
 			_current_anim = target_anim
 		if tail_mesh and species_name == "Sunscale_Scorpion":
@@ -1359,7 +1450,7 @@ func _animate_creature(delta: float) -> void:
 			head_joint.rotation.y = lerpf(head_joint.rotation.y, sin(anim_phase * 0.45) * 0.08, delta * 7.0)
 		return
 
-	if body_mesh:
+	if is_instance_valid(body_mesh):
 		var breath := sin(anim_phase * cadence * 1.7) * 0.025 * (1.0 - movement * 0.35)
 		var strike_lift := 0.0
 		if attack_weight > 0.0:
@@ -1376,6 +1467,8 @@ func _animate_creature(delta: float) -> void:
 
 	for i in range(leg_pivots.size()):
 		var pivot := leg_pivots[i]
+		if not is_instance_valid(pivot):
+			continue
 		var phase_sign := -1.0 if i % 2 == 0 else 1.0
 		var gait_angle := gait * phase_sign * 0.46 * movement
 		var stance_angle := 0.0
@@ -1390,15 +1483,33 @@ func _animate_creature(delta: float) -> void:
 			stance_angle = phase_sign * 0.10
 		pivot.rotation.x = lerpf(pivot.rotation.x, gait_angle + stance_angle, delta * 12.0)
 		pivot.rotation.z = lerpf(pivot.rotation.z, phase_sign * 0.06 * movement, delta * 10.0)
+		if pivot.has_meta("knee_pivot"):
+			var kp := pivot.get_meta("knee_pivot") as Node3D
+			if is_instance_valid(kp):
+				var swing_lift: float = maxf(0.0, gait * phase_sign) * movement
+				var target_knee_rx: float = -swing_lift * 0.52 - (0.28 * attack_weight if i < 2 else 0.0)
+				kp.rotation.x = lerpf(kp.rotation.x, target_knee_rx, delta * 12.0)
+				if pivot.has_meta("ankle_pivot"):
+					var ap_node := pivot.get_meta("ankle_pivot") as Node3D
+					if is_instance_valid(ap_node):
+						ap_node.rotation.x = lerpf(ap_node.rotation.x, -(pivot.rotation.x + kp.rotation.x), delta * 14.0)
+						ap_node.rotation.z = lerpf(ap_node.rotation.z, -pivot.rotation.z, delta * 14.0)
 
 	for ai in range(arm_pivots.size()):
 		var ap := arm_pivots[ai]
+		if not is_instance_valid(ap):
+			continue
 		var a_sign := -1.0 if ai % 2 == 0 else 1.0
 		var arm_swing := gait * -a_sign * 0.38 * movement
 		if attack_weight > 0.0:
 			arm_swing = -0.78 * sin(clampf(attack_t, 0.0, 1.0) * PI)
 		ap.rotation.x = lerpf(ap.rotation.x, arm_swing, delta * 12.0)
 		ap.rotation.z = lerpf(ap.rotation.z, a_sign * 0.08, delta * 9.0)
+		if ap.has_meta("knee_pivot"):
+			var elbow := ap.get_meta("knee_pivot") as Node3D
+			if is_instance_valid(elbow):
+				var target_elbow_rx: float = -0.22 - 0.34 * attack_weight - maxf(0.0, -gait * a_sign) * 0.24 * movement
+				elbow.rotation.x = lerpf(elbow.rotation.x, target_elbow_rx, delta * 12.0)
 
 	for ti in range(tail_segments.size()):
 		var seg := tail_segments[ti]
@@ -1436,54 +1547,68 @@ func _animate_creature(delta: float) -> void:
 			if is_instance_valid(flare) and flare.visible:
 				flare.scale = Vector3(1.18 * p2_pulse, 1.28 * p2_pulse, 1.18 * p2_pulse)
 
+func _play_taunt() -> void:
+	if not is_instance_valid(target_player) or target_player.dialogue_system == null or not is_inside_tree():
+		return
+	target_player.dialogue_system.play_villain_taunt(species_name, global_position)
+
 func _update_visual_telegraph() -> void:
 	if _eye_mat:
 		_eye_mat.emission_energy_multiplier = (3.6 + 0.5 * sin(anim_phase * 3.4)) if boss_phase >= 2 else 2.0
 	if _core_mat:
 		_core_mat.emission_energy_multiplier = (3.2 + 0.45 * sin(anim_phase * 2.8)) if boss_phase >= 2 else 2.0
 
-	var em_enabled := false
-	var em_col := Color.BLACK
-	var em_energy := 0.0
+	var next_key := ""
+	var overlay_mat: ShaderMaterial = null
+	var rig_col := Color.BLACK
+	var rig_energy := 0.0
 	if hit_flash_timer > 0.0:
-		em_enabled = true
-		em_col = Color(1.0, 0.35, 0.25)
-		em_energy = 2.4
+		next_key = "hit"
+		rig_col = Color(1.0, 0.35, 0.25, 0.92)
+		rig_energy = 1.65
+		overlay_mat = _get_telegraph_overlay(next_key, rig_col, 2.2, rig_energy, 0.0)
 	elif is_winding_up or boss_slam_windup > 0.0:
-		em_enabled = true
-		em_col = Color(1.0, 0.78, 0.15)
-		em_energy = 2.0
+		next_key = "windup"
+		rig_col = Color(1.0, 0.78, 0.15, 0.90)
+		rig_energy = 1.55
+		overlay_mat = _get_telegraph_overlay(next_key, rig_col, 2.4, rig_energy, 8.0)
 	elif knocked_out_timer > 0.0:
-		em_enabled = true
-		em_col = Color(0.65, 0.38, 0.95)
-		em_energy = 1.1
+		next_key = "ko"
+		rig_col = Color(0.65, 0.38, 0.95, 0.78)
+		rig_energy = 0.90
+		overlay_mat = _get_telegraph_overlay(next_key, rig_col, 3.4, rig_energy, 0.0)
 	elif stun_timer > 0.0 or vulnerable_timer > 0.0:
-		em_enabled = true
-		em_col = Color(0.32, 0.85, 1.0)
-		em_energy = 1.5
+		next_key = "stun"
+		rig_col = Color(0.32, 0.85, 1.0, 0.85)
+		rig_energy = 1.15
+		overlay_mat = _get_telegraph_overlay(next_key, rig_col, 3.0, rig_energy, 4.5)
 	elif boss_phase >= 2:
-		em_enabled = true
-		var pulse_t := 0.5 + 0.5 * sin(anim_phase * 2.6)
-		em_col = Color(0.55, 0.15, 0.21).lerp(Color(0.78, 0.61, 0.24), pulse_t)
-		em_energy = 1.05 + 0.35 * pulse_t
+		next_key = "phase2"
+		rig_col = Color(0.88, 0.26, 0.18, 0.84)
+		rig_energy = 1.05
+		overlay_mat = _get_telegraph_overlay(next_key, rig_col, 3.2, rig_energy, 3.5)
 	elif temperament == "Alpha":
-		em_enabled = true
-		em_col = Color(0.95, 0.18, 0.12)
-		em_energy = 0.85
+		next_key = "alpha"
+		rig_col = Color(0.95, 0.18, 0.12, 0.75)
+		rig_energy = 0.85
+		overlay_mat = _get_telegraph_overlay(next_key, rig_col, 3.4, rig_energy, 0.0)
 	elif shield_hp > 0.0:
-		em_enabled = true
-		em_col = Color(0.55, 0.35, 0.92)
-		em_energy = 0.55
+		next_key = "shield"
+		rig_col = Color(0.48, 0.68, 0.98, 0.80)
+		rig_energy = 0.88
+		overlay_mat = _get_telegraph_overlay(next_key, rig_col, 3.5, rig_energy, 0.0)
 
-	for m in _telegraph_materials:
-		if m == null:
-			continue
-		m.emission_enabled = em_enabled
-		if em_enabled:
-			m.emission = em_col
-			m.emission_energy_multiplier = em_energy
+	if _active_telegraph_key != next_key:
+		_active_telegraph_key = next_key
+		for mi in _all_mesh_instances:
+			if is_instance_valid(mi):
+				mi.material_overlay = overlay_mat
+		if is_instance_valid(creature_rig):
+			creature_rig.set_telegraph_emission(not next_key.is_empty(), Color(rig_col.r, rig_col.g, rig_col.b), rig_energy)
 
 func take_damage(amount: float, knockback: Vector3, status_effect: String = "", guard_break_power: float = 1.0, torpor_mult: float = 1.0) -> void:
+	if not provoked:
+		_play_taunt()
 	provoked = true
 	hit_flash_timer = 0.16
 	var final_dmg := amount

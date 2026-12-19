@@ -127,8 +127,8 @@ def periodic_voronoi(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return (f1, f2_minus_f1, cell_hash) over a seamless toroidal grid."""
     rng = np.random.default_rng(seed)
-    pts_x = (np.arange(grid_cells)[None, :] + 0.5 + (rng.random((grid_cells, grid_cells)) - 0.5) * jitter) / grid_cells
-    pts_y = (np.arange(grid_cells)[:, None] + 0.5 + (rng.random((grid_cells, grid_cells)) - 0.5) * jitter) / grid_cells
+    pts_x = ((np.arange(grid_cells)[None, :] + 0.5 + (rng.random((grid_cells, grid_cells)) - 0.5) * jitter) / grid_cells).astype(np.float32)
+    pts_y = ((np.arange(grid_cells)[:, None] + 0.5 + (rng.random((grid_cells, grid_cells)) - 0.5) * jitter) / grid_cells).astype(np.float32)
     cell_vals = rng.random((grid_cells, grid_cells), dtype=np.float32)
 
     px = np.linspace(0.0, 1.0, size, endpoint=False, dtype=np.float32)[None, :]
@@ -175,8 +175,8 @@ def _scharr_grad(h: np.ndarray, step: int = 1) -> tuple[np.ndarray, np.ndarray]:
     br = np.roll(np.roll(h, -step, axis=0), -step, axis=1)
 
     # Scharr weights (3, 10, 3) normalized to match Sobel's 8x scale (32/4 = 8 -> /4.0)
-    dx = ((3.0 * tr + 10.0 * mr + 3.0 * br) - (3.0 * tl + 10.0 * ml + 3.0 * bl)) * 0.25
-    dy = ((3.0 * bl + 10.0 * bc + 3.0 * br) - (3.0 * tl + 10.0 * tc + 3.0 * tr)) * 0.25
+    dx = ((3.0 * tr + 10.0 * mr + 3.0 * br) - (3.0 * tl + 10.0 * ml + 3.0 * bl)) * np.float32(0.25)
+    dy = ((3.0 * bl + 10.0 * bc + 3.0 * br) - (3.0 * tl + 10.0 * tc + 3.0 * tr)) * np.float32(0.25)
     return dx, dy
 
 
@@ -187,44 +187,57 @@ def _periodic_box_blur(h: np.ndarray, radius: int) -> np.ndarray:
     acc = h.copy()
     for s in range(1, radius + 1):
         acc = acc + np.roll(h, s, axis=1) + np.roll(h, -s, axis=1)
-    hx = acc / float(2 * radius + 1)
+    hx = acc / np.float32(2 * radius + 1)
     acc = hx.copy()
     for s in range(1, radius + 1):
         acc = acc + np.roll(hx, s, axis=0) + np.roll(hx, -s, axis=0)
-    return acc / float(2 * radius + 1)
+    return acc / np.float32(2 * radius + 1)
 
 
 def height_to_normal(height: np.ndarray, strength: float = 2.5) -> np.ndarray:
-    """Seamless OpenGL (+Y Green-Up) tangent-space normal map via multi-scale Scharr filter."""
+    """Seamless OpenGL (+Y Green-Up) tangent-space normal map via resolution-scaled multi-scale Scharr filter."""
     h = height.astype(np.float32)
-    dx_micro, dy_micro = _scharr_grad(h, step=1)
-    h_meso = _periodic_box_blur(h, radius=1)
-    dx_meso, dy_meso = _scharr_grad(h_meso, step=2)
-    h_macro = _periodic_box_blur(h, radius=3)
-    dx_macro, dy_macro = _scharr_grad(h_macro, step=4)
+    size = int(h.shape[0])
+    res_scale = max(1.0, float(size) / 512.0)
 
-    dx = 0.52 * dx_micro + 0.30 * (dx_meso * 0.5) + 0.18 * (dx_macro * 0.25)
-    dy = 0.52 * dy_micro + 0.30 * (dy_meso * 0.5) + 0.18 * (dy_macro * 0.25)
+    step_micro = max(1, int(round(1 * res_scale)))
+    blur_meso = max(1, int(round(1 * res_scale)))
+    step_meso = max(1, int(round(2 * res_scale)))
+    blur_macro = max(1, int(round(3 * res_scale)))
+    step_macro = max(1, int(round(4 * res_scale)))
 
-    nx = -dx * strength
+    dx_micro, dy_micro = _scharr_grad(h, step=step_micro)
+    h_meso = _periodic_box_blur(h, radius=blur_meso)
+    dx_meso, dy_meso = _scharr_grad(h_meso, step=step_meso)
+    h_macro = _periodic_box_blur(h, radius=blur_macro)
+    dx_macro, dy_macro = _scharr_grad(h_macro, step=step_macro)
+
+    dx = np.float32(0.52) * dx_micro + np.float32(0.30) * (dx_meso * np.float32(0.5)) + np.float32(0.18) * (dx_macro * np.float32(0.25))
+    dy = np.float32(0.52) * dy_micro + np.float32(0.30) * (dy_meso * np.float32(0.5)) + np.float32(0.18) * (dy_macro * np.float32(0.25))
+
+    s_f32 = np.float32(strength)
+    nx = -dx * s_f32
     # Row index increases downward, so positive dy = height rising downward = top slope facing +Y (OpenGL Green-Up).
-    ny = dy * strength
+    ny = dy * s_f32
     nz = np.ones_like(h, dtype=np.float32)
 
-    inv_len = 1.0 / np.sqrt(nx * nx + ny * ny + nz * nz + 1e-8)
+    inv_len = np.float32(1.0) / np.sqrt(nx * nx + ny * ny + nz * nz + np.float32(1e-8))
     nx *= inv_len
     ny *= inv_len
     nz *= inv_len
 
-    rgb = np.stack([nx * 0.5 + 0.5, ny * 0.5 + 0.5, nz * 0.5 + 0.5], axis=-1)
-    return np.clip(np.round(rgb * 255.0), 0, 255).astype(np.uint8)
+    rgb = np.stack([nx * np.float32(0.5) + np.float32(0.5), ny * np.float32(0.5) + np.float32(0.5), nz * np.float32(0.5) + np.float32(0.5)], axis=-1)
+    return np.clip(np.round(rgb * np.float32(255.0)), 0, 255).astype(np.uint8)
 
 
 def _compute_multi_radius_cavity(height: np.ndarray) -> np.ndarray:
-    """Periodic multi-radius horizon/cavity occlusion in [0, 1]."""
+    """Periodic multi-radius horizon/cavity occlusion in [0, 1], scaled by size / 512.0."""
     h = height.astype(np.float32)
+    size = int(h.shape[0])
+    res_scale = max(1.0, float(size) / 512.0)
     cavity = np.zeros_like(h, dtype=np.float32)
-    for radius, weight in ((2, 0.48), (5, 0.32), (11, 0.20)):
+    for base_radius, weight in ((2, 0.48), (5, 0.32), (11, 0.20)):
+        radius = max(1, int(round(base_radius * res_scale)))
         n_sum = (
             np.roll(h, radius, axis=0)
             + np.roll(h, -radius, axis=0)
@@ -234,9 +247,10 @@ def _compute_multi_radius_cavity(height: np.ndarray) -> np.ndarray:
             + np.roll(np.roll(h, radius, axis=0), -radius, axis=1)
             + np.roll(np.roll(h, -radius, axis=0), radius, axis=1)
             + np.roll(np.roll(h, -radius, axis=0), -radius, axis=1)
-        ) * 0.125
-        cavity += weight * np.maximum(0.0, n_sum - h)
-    return _periodic_box_blur(np.clip(cavity * 2.2, 0.0, 1.0), radius=1)
+        ) * np.float32(0.125)
+        cavity += np.float32(weight) * np.maximum(np.float32(0.0), n_sum - h)
+    blur_radius = max(1, int(round(1 * res_scale)))
+    return _periodic_box_blur(np.clip(cavity * np.float32(2.2), 0.0, 1.0), radius=blur_radius)
 
 
 # ---------------------------------------------------------------------------

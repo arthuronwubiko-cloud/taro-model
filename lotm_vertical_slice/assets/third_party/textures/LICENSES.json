@@ -1,0 +1,110 @@
+[
+  {
+    "asset_id": "polyhaven-tex-square-cobblestone",
+    "title": "Square Cobblestone PBR Texture Set",
+    "local_paths": [
+      "assets/third_party/textures/cobblestone_albedo.jpg",
+      "assets/third_party/textures/cobblestone_normal.jpg",
+      "assets/third_party/textures/cobblestone_rough.jpg"
+    ],
+    "category": "textures",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/square_cobblestone",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/square_cobblestone/square_cobblestone_diff_1k.jpg",
+    "creator_or_owner": "S\u01a1n Nguy\u1ec5n",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Resized 1K Diffuse/nor_gl/Rough JPGs to 512x512 RGB",
+    "attribution_text": "\"Square Cobblestone PBR Texture Set\" by S\u01a1n Nguy\u1ec5n (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": {
+      "assets/third_party/textures/cobblestone_albedo.jpg": "300160be8b260b074ca5e0a3b2711569052dce6c3827964e11477c8408158306",
+      "assets/third_party/textures/cobblestone_normal.jpg": "d0f687b15f8b46712fc7a93501e58f2f4e099035f4a0027b7e4ab43f8014a25f",
+      "assets/third_party/textures/cobblestone_rough.jpg": "30ef30fc9eda87148180a05716affda2366745cec93fb3c22627c2de48e5df83"
+    },
+    "license_text_path": "assets/third_party/textures/license_texts/polyhaven-tex-square-cobblestone.txt"
+  },
+  {
+    "asset_id": "polyhaven-tex-stone-wall-02",
+    "title": "Stone Wall 02 PBR Texture Set",
+    "local_paths": [
+      "assets/third_party/textures/stone_wall_albedo.jpg",
+      "assets/third_party/textures/stone_wall_normal.jpg",
+      "assets/third_party/textures/stone_wall_rough.jpg"
+    ],
+    "category": "textures",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/stone_wall_02",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_wall_02/stone_wall_02_diff_1k.jpg",
+    "creator_or_owner": "Dario Barresi, Charlotte Baglioni",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Resized 1K Diffuse/nor_gl/Rough JPGs to 512x512 RGB",
+    "attribution_text": "\"Stone Wall 02 PBR Texture Set\" by Dario Barresi, Charlotte Baglioni (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": {
+      "assets/third_party/textures/stone_wall_albedo.jpg": "d6fdc2998e922facdb293b67c50c2a8c237d95667a8fef04a256b39eee56936f",
+      "assets/third_party/textures/stone_wall_normal.jpg": "846602fac986ff2c1aca63e0462639c8824029b81aac6ac692a4f24529eff409",
+      "assets/third_party/textures/stone_wall_rough.jpg": "1477d8c364f879c7f43e597c255c79e087a6cf604741b90db5d915a1d8767bc7"
+    },
+    "license_text_path": "assets/third_party/textures/license_texts/polyhaven-tex-stone-wall-02.txt"
+  },
+  {
+    "asset_id": "polyhaven-tex-weathered-brown-planks",
+    "title": "Weathered Brown Planks PBR Texture Set",
+    "local_paths": [
+      "assets/third_party/textures/wood_planks_albedo.jpg",
+      "assets/third_party/textures/wood_planks_normal.jpg",
+      "assets/third_party/textures/wood_planks_rough.jpg"
+    ],
+    "category": "textures",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/weathered_brown_planks",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/weathered_brown_planks/weathered_brown_planks_diff_1k.jpg",
+    "creator_or_owner": "Dimitrios Savva, Rico Cilliers",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Resized 1K Diffuse/nor_gl/Rough JPGs to 512x512 RGB",
+    "attribution_text": "\"Weathered Brown Planks PBR Texture Set\" by Dimitrios Savva, Rico Cilliers (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": {
+      "assets/third_party/textures/wood_planks_albedo.jpg": "8d7d66742b404665d2a79234d5f68acf627514b61a0b9a98248a500c22a343be",
+      "assets/third_party/textures/wood_planks_normal.jpg": "213c397645a0185ac6a67e78171f3c149ccdf6b3b703a4077a9c6fa9924b97eb",
+      "assets/third_party/textures/wood_planks_rough.jpg": "39e13e86c395b2661911f14603b247fa9502501b1b94a35e36e48c7c1622e342"
+    },
+    "license_text_path": "assets/third_party/textures/license_texts/polyhaven-tex-weathered-brown-planks.txt"
+  },
+  {
+    "asset_id": "polyhaven-tex-roof-tiles-14",
+    "title": "Roof Tiles 14 PBR Texture Set",
+    "local_paths": [
+      "assets/third_party/textures/roof_tiles_albedo.jpg",
+      "assets/third_party/textures/roof_tiles_normal.jpg",
+      "assets/third_party/textures/roof_tiles_rough.jpg"
+    ],
+    "category": "textures",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/roof_tiles_14",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_tiles_14/roof_tiles_14_diff_1k.jpg",
+    "creator_or_owner": "Rob Tuytel",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Resized 1K Diffuse/nor_gl/Rough JPGs to 512x512 RGB",
+    "attribution_text": "\"Roof Tiles 14 PBR Texture Set\" by Rob Tuytel (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": {
+      "assets/third_party/textures/roof_tiles_albedo.jpg": "dfbc98f175bf6df4a742bc8fafb7163186adcd88f361d60350c952922d12a84f",
+      "assets/third_party/textures/roof_tiles_normal.jpg": "fb9d45cd22f308b9fae26372a8d26f1b17f86c2697a45fd4dfb96c7e554f6f77",
+      "assets/third_party/textures/roof_tiles_rough.jpg": "d55e0cd78fc9e93cfecd35580c4b33e915a734a7333cc77a02544e93b9fd066c"
+    },
+    "license_text_path": "assets/third_party/textures/license_texts/polyhaven-tex-roof-tiles-14.txt"
+  }
+]

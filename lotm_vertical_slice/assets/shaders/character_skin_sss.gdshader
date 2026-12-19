@@ -48,29 +48,32 @@ void vertex() {
 }
 
 void fragment() {
-	// Smooth organic 3D noise for micro-pores and subtle melanin variation.
+	// Subtle organic micro-variation without noisy dirt speckles.
 	float pore_coarse = noise3d(v_char_pos * 52.0);
 	float pore_fine = noise3d(v_char_pos * 116.0 + vec3(13.7, 7.1, 19.3));
 	float pore_n = pore_coarse * 0.62 + pore_fine * 0.38;
-	float micro = (pore_n - 0.5) * 0.036;
+	float micro = (pore_n - 0.5) * 0.008;
 
 	// Geometric cavity AO proxy from local normal and view grazing.
 	vec3 ln = normalize(v_local_normal);
 	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-	float cavity_ao = mix(0.84, 1.0, smoothstep(-0.40, 0.45, ln.y) * 0.65 + 0.35 * clamp(ndotv + 0.25, 0.0, 1.0));
+	float cavity_ao = mix(0.92, 1.0, smoothstep(-0.40, 0.45, ln.y) * 0.65 + 0.35 * clamp(ndotv + 0.25, 0.0, 1.0));
 
-	// #12141A floor (ALBEDO_FLOOR) is enforced in both GDScript and shader so dark melanin shades stay distinct.
-	vec3 base_col = max(albedo_color.rgb * (1.0 + micro) * cavity_ao, vec3(0.0706, 0.0784, 0.1020));
+	// #12141A floor (ALBEDO_FLOOR) is enforced in both sRGB (gl_compatibility) and linear (Forward+/Mobile) so dark melanin shades stay distinct.
+	vec3 floor_srgb = vec3(0.0706, 0.0784, 0.1020);
+	vec3 floor_lin = vec3(0.00605, 0.00699, 0.01033);
+	vec3 albedo_floor = OUTPUT_IS_SRGB ? floor_srgb : floor_lin;
+	vec3 base_col = max(albedo_color.rgb * (1.0 + micro) * cavity_ao, albedo_floor);
 
 	// T-zone vs cheek roughness modulation: subtle sebum sheen along nasal bridge/brow/chin center-line (-Z forward).
 	float t_zone_mask = smoothstep(0.42, 0.90, -ln.z) * smoothstep(0.085, 0.0, abs(v_char_pos.x));
 	float cheek_mask = smoothstep(0.03, 0.095, abs(v_char_pos.x)) * smoothstep(0.15, 0.75, -ln.z);
-	float mod_rough = roughness - t_zone_mask * 0.075 + cheek_mask * 0.040 + (pore_n - 0.5) * 0.045;
+	float mod_rough = roughness - t_zone_mask * 0.055 + cheek_mask * 0.030;
 
 	ALBEDO = base_col;
-	ROUGHNESS = clamp(mod_rough, 0.38, 0.70);
+	ROUGHNESS = clamp(mod_rough, 0.42, 0.72);
 	METALLIC = 0.0;
-	SPECULAR = 0.44;
+	SPECULAR = 0.28;
 	AO = cavity_ao;
 
 	float fresnel = pow(max(1.0 - ndotv, 0.0001), rim_power);
@@ -92,36 +95,40 @@ void fragment() {
 }
 
 void light() {
+	const float INV_PI = 0.31830989;
 	vec3 n = normalize(NORMAL);
+	vec3 smooth_n = normalize(vec3(n.x, n.y * 0.38, n.z));
+	n = normalize(mix(n, smooth_n, 0.45));
 	vec3 l = normalize(LIGHT);
 	vec3 v = normalize(VIEW);
 	vec3 h = normalize(l + v);
 
 	float ndotl = dot(n, l);
-	float diff = max(ndotl, 0.0);
-
-	// Warm hemoglobin wrap-lighting SSS across shadow terminator (GL Compatibility & Forward+ safe).
-	float wrap_width = mix(0.20, 0.58, clamp(sss_strength, 0.0, 1.0));
-	float wrap_diff = clamp((ndotl + wrap_width) / (1.0 + wrap_width), 0.0, 1.0);
-	float terminator = pow(max(clamp(1.0 - abs(ndotl - 0.10), 0.0, 1.0), 0.0001), 2.4) * 0.35;
-	float scatter_zone = max(wrap_diff - diff, 0.0) + terminator;
-	float shadow_wrap = mix(ATTENUATION, 1.0, 0.24 * clamp(sss_strength, 0.0, 1.0));
-
-	// Scale warm scatter tint gently so deep melanin keeps rich umber warmth without chalkiness.
-	vec3 scatter_tint = mix(vec3(1.0), sss_tint.rgb * 2.35, clamp(sss_strength * 1.15, 0.0, 1.0));
-	DIFFUSE_LIGHT += (vec3(diff * ATTENUATION) + scatter_tint * (scatter_zone * sss_strength * 0.85 * shadow_wrap)) * LIGHT_COLOR;
-
-	// Dual-lobe stylized skin specular + attenuated directional rim separation.
-	float ndoth = max(dot(n, h), 0.0);
 	float ndotv_l = max(dot(n, v), 0.0);
-	float rough_main = clamp(ROUGHNESS, 0.35, 0.85);
-	float rough_micro = clamp(rough_main * 0.55, 0.20, 0.45);
-	float exp_main = mix(18.0, 64.0, 1.0 - rough_main);
-	float exp_micro = mix(48.0, 140.0, 1.0 - rough_micro);
-	float spec_main = pow(max(ndoth, 0.0001), exp_main) * (0.14 * (1.0 - rough_main * 0.5));
-	float spec_micro = pow(max(ndoth, 0.0001), exp_micro) * 0.10;
-	float fresnel_spec = pow(max(1.0 - ndotv_l, 0.0001), 4.0) * 0.20;
-	float rim_light = pow(max(1.0 - ndotv_l, 0.0001), rim_power) * clamp(ndotl * 0.5 + 0.5, 0.0, 1.0);
+	float skin_lum = clamp(dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+	float sss_clamped = clamp(sss_strength, 0.0, 1.0);
+	float eff_sss = sss_clamped * mix(0.42, 1.0, smoothstep(0.08, 0.55, skin_lum));
 
-	SPECULAR_LIGHT += LIGHT_COLOR * (ATTENUATION * (spec_main + spec_micro + fresnel_spec * diff) * (SPECULAR_AMOUNT * 0.5) + rim_tint.rgb * rim_light * rim_strength * 0.16 * (0.35 + 0.65 * ATTENUATION));
+	// Stylized anime 2-band cel skin ramp with warm coral/hemoglobin terminator.
+	float eff_atten = mix(ATTENUATION, max(ATTENUATION, 0.38), 0.45);
+	float atten_band = smoothstep(0.14, 0.58, eff_atten);
+	float lit_metric = min(ndotl, mix(ndotl, eff_atten * 2.0 - 1.0, 0.50));
+	float cel_band1 = smoothstep(-0.08, 0.14, lit_metric) * mix(1.0, atten_band, 0.85);
+	float cel_band2 = smoothstep(0.34, 0.62, lit_metric) * cel_band1;
+
+	vec3 warm_shadow = mix(vec3(0.76, 0.52, 0.50), sss_tint.rgb * 1.15 + vec3(0.22, 0.12, 0.10), eff_sss * 0.65);
+	vec3 ramp = mix(warm_shadow * 0.14, vec3(0.95, 0.88, 0.85) * 0.32, cel_band1);
+	ramp = mix(ramp, vec3(0.48), cel_band2);
+
+	float term_dist = abs(lit_metric - 0.03);
+	float terminator = exp(-pow(max(term_dist / 0.11, 0.0001), 2.0)) * eff_sss * atten_band;
+	vec3 scatter_tint = mix(vec3(0.96, 0.44, 0.32), normalize(sss_tint.rgb + vec3(0.18, 0.04, 0.04)), 0.45);
+	DIFFUSE_LIGHT += (ramp + scatter_tint * terminator * 0.20) * LIGHT_COLOR * INV_PI;
+
+	// Crisp stylized skin highlight & rim separation
+	float ndoth = max(dot(n, h), 0.0);
+	float cel_spec = smoothstep(0.88, 0.94, ndoth) * atten_band * 0.10;
+	float rim_mask = smoothstep(0.56, 0.78, 1.0 - ndotv_l) * clamp(ndotl * 0.5 + 0.5, 0.0, 1.0);
+	vec3 rim_col = mix(ALBEDO * 0.6 + vec3(0.4), rim_tint.rgb, 0.55);
+	SPECULAR_LIGHT += LIGHT_COLOR * INV_PI * (vec3(cel_spec) + rim_col * rim_mask * rim_strength * 0.24 * (0.35 + 0.65 * eff_atten));
 }

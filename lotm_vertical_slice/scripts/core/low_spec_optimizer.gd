@@ -9,15 +9,23 @@ const STANDARD_MAX_CHUNK_BUILDS_PER_FRAME := 2
 const MAX_ACTIVE_CHUNKS_8GB_MODE := 49
 const MAX_ACTIVE_CHUNKS_STANDARD := 81
 const MAX_POOLED_VFX_NODES := 32
+const MAX_POOLED_VFX_LIGHTS := 8
 
 signal chunk_evicted(chunk_coord: Vector2i)
 
 var is_8gb_hdd_profile_active: bool = true
+var high_res_vfx_enabled: bool = false
 var active_chunk_ring: Dictionary = {}
 var pending_chunk_queue: Array[Vector2i] = []
 var vfx_node_pool: Array[MeshInstance3D] = []
 var vfx_timers: Array[float] = []
+var vfx_durations: Array[float] = []
 var vfx_materials: Array[StandardMaterial3D] = []
+var vfx_rings: Array[MeshInstance3D] = []
+var vfx_ring_materials: Array[StandardMaterial3D] = []
+var vfx_lights: Array[OmniLight3D] = []
+var _vfx_light_timers: Array[float] = []
+var _vfx_light_cursor: int = 0
 var vfx_glow_texture: GradientTexture2D
 var custom_max_chunks: int = 0 # Set from Settings (/chunks); 0 = auto by RAM profile
 var max_chunk_builds_per_frame: int = 1
@@ -26,16 +34,33 @@ var performance_tier: String = "Balanced"
 var _focus_chunk: Vector2i = Vector2i.ZERO
 var _focus_forward: Vector2 = Vector2(0.0, -1.0)
 var _frame_samples_ms: Array[float] = []
+var _frame_sample_sum: float = 0.0
+var _frame_sample_cursor: int = 0
+var _active_vfx_remaining: int = 0
 var _vfx_cursor: int = 0
 
 func _ready() -> void:
 	detect_system_ram_and_storage_profile()
 	prewarm_sequential_cache_to_avoid_hdd_seeks()
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for node in vfx_node_pool:
+			if is_instance_valid(node):
+				node.mesh = null
+		for ring in vfx_rings:
+			if is_instance_valid(ring):
+				ring.mesh = null
+
 func _process(delta: float) -> void:
-	_frame_samples_ms.append(delta * 1000.0)
-	if _frame_samples_ms.size() > 120:
-		_frame_samples_ms.pop_front()
+	var sample_ms := delta * 1000.0
+	if _frame_samples_ms.size() < 120:
+		_frame_samples_ms.append(sample_ms)
+		_frame_sample_sum += sample_ms
+	else:
+		_frame_sample_sum += sample_ms - _frame_samples_ms[_frame_sample_cursor]
+		_frame_samples_ms[_frame_sample_cursor] = sample_ms
+		_frame_sample_cursor = (_frame_sample_cursor + 1) % 120
 	var average_ms := get_average_frame_ms()
 	if average_ms > frame_budget_ms * 1.15:
 		performance_tier = "Low"
@@ -43,6 +68,9 @@ func _process(delta: float) -> void:
 		performance_tier = "High"
 	else:
 		performance_tier = "Balanced"
+	if _active_vfx_remaining <= 0:
+		return
+	var active_now := 0
 	for i in range(vfx_timers.size()):
 		if vfx_timers[i] > 0.0:
 			vfx_timers[i] -= delta
@@ -50,12 +78,44 @@ func _process(delta: float) -> void:
 				vfx_timers[i] = 0.0
 				if i < vfx_node_pool.size() and is_instance_valid(vfx_node_pool[i]):
 					vfx_node_pool[i].visible = false
+				if i < vfx_rings.size() and is_instance_valid(vfx_rings[i]):
+					vfx_rings[i].visible = false
+			else:
+				active_now += 1
+				if i < vfx_rings.size() and is_instance_valid(vfx_rings[i]) and vfx_rings[i].visible:
+					var dur: float = maxf(0.05, vfx_durations[i] if i < vfx_durations.size() else 0.22)
+					var p: float = clampf(1.0 - (vfx_timers[i] / dur), 0.0, 1.0)
+					vfx_rings[i].scale = Vector3(1.0 + p * 0.95, 0.35, 1.0 + p * 0.95)
+					if i < vfx_ring_materials.size():
+						vfx_ring_materials[i].albedo_color.a = (1.0 - p) * 0.85
+	for j in range(_vfx_light_timers.size()):
+		if _vfx_light_timers[j] > 0.0:
+			_vfx_light_timers[j] -= delta
+			if _vfx_light_timers[j] <= 0.0:
+				_vfx_light_timers[j] = 0.0
+				if j < vfx_lights.size() and is_instance_valid(vfx_lights[j]):
+					vfx_lights[j].visible = false
+			else:
+				active_now += 1
+	_active_vfx_remaining = active_now
+
+func set_high_res_vfx_enabled(enabled: bool) -> void:
+	high_res_vfx_enabled = enabled
+	if not enabled:
+		for ring in vfx_rings:
+			if is_instance_valid(ring):
+				ring.visible = false
+		for j in range(vfx_lights.size()):
+			if is_instance_valid(vfx_lights[j]):
+				vfx_lights[j].visible = false
+			if j < _vfx_light_timers.size():
+				_vfx_light_timers[j] = 0.0
 
 func detect_system_ram_and_storage_profile() -> void:
 	var mem_info := OS.get_memory_info()
 	var physical_ram_bytes: int = int(mem_info.get("physical", 8589934592))
 	var physical_ram_gb: float = float(physical_ram_bytes) / (1024.0 * 1024.0 * 1024.0)
-	is_8gb_hdd_profile_active = physical_ram_gb <= 8.5 or OS.has_feature("mobile")
+	is_8gb_hdd_profile_active = physical_ram_gb <= 9.0 or OS.has_feature("mobile")
 	max_chunk_builds_per_frame = HDD_MAX_CHUNK_BUILDS_PER_FRAME if is_8gb_hdd_profile_active else STANDARD_MAX_CHUNK_BUILDS_PER_FRAME
 	if is_8gb_hdd_profile_active:
 		Engine.max_fps = 60
@@ -68,10 +128,12 @@ func get_max_active_chunks() -> int:
 func get_average_frame_ms() -> float:
 	if _frame_samples_ms.is_empty():
 		return 0.0
-	var total := 0.0
-	for sample in _frame_samples_ms:
-		total += sample
-	return total / float(_frame_samples_ms.size())
+	if _frame_samples_ms.size() < 120 and _frame_sample_sum <= 0.0:
+		var total := 0.0
+		for sample in _frame_samples_ms:
+			total += sample
+		return total / float(_frame_samples_ms.size())
+	return _frame_sample_sum / float(_frame_samples_ms.size())
 
 func get_performance_metrics() -> Dictionary:
 	return {
@@ -84,8 +146,16 @@ func get_performance_metrics() -> Dictionary:
 	}
 
 func prewarm_sequential_cache_to_avoid_hdd_seeks() -> void:
+	if vfx_node_pool.size() == MAX_POOLED_VFX_NODES and vfx_rings.size() == MAX_POOLED_VFX_NODES and vfx_lights.size() == MAX_POOLED_VFX_LIGHTS:
+		return
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
+
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.72
+	ring_mesh.outer_radius = 1.05
+	ring_mesh.rings = 32
+	ring_mesh.ring_segments = 16
 
 	var glow_gradient := Gradient.new()
 	glow_gradient.colors = PackedColorArray([Color.WHITE, Color(1.0, 1.0, 1.0, 0.0)])
@@ -115,11 +185,42 @@ func prewarm_sequential_cache_to_avoid_hdd_seeks() -> void:
 		marker.material_override = mat
 		marker.visible = false
 		add_child(marker)
+
+		var rmat := StandardMaterial3D.new()
+		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		rmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		rmat.emission_enabled = true
+		rmat.emission = Color(0.95, 0.72, 0.25)
+		rmat.emission_energy_multiplier = 2.5
+		var ring_node := MeshInstance3D.new()
+		ring_node.name = "ShockRing_%d" % i
+		ring_node.mesh = ring_mesh
+		ring_node.material_override = rmat
+		ring_node.visible = false
+		marker.add_child(ring_node)
+
 		vfx_node_pool.append(marker)
 		vfx_materials.append(mat)
+		vfx_rings.append(ring_node)
+		vfx_ring_materials.append(rmat)
 		vfx_timers.append(0.0)
+		vfx_durations.append(0.22)
 
-func activate_pooled_vfx(world_pos: Vector3, tint: Color, world_radius: float, emission_energy: float, duration: float = 0.22) -> MeshInstance3D:
+	for j in range(MAX_POOLED_VFX_LIGHTS):
+		var light := OmniLight3D.new()
+		light.name = "VFXLight_%d" % j
+		light.shadow_enabled = false
+		light.light_bake_mode = Light3D.BAKE_DISABLED
+		light.omni_range = 6.0
+		light.light_energy = 1.8
+		light.visible = false
+		add_child(light)
+		vfx_lights.append(light)
+		_vfx_light_timers.append(0.0)
+
+func activate_pooled_vfx(world_pos: Vector3, tint: Color, world_radius: float, emission_energy: float, duration: float = 0.22, hi_res: bool = false) -> MeshInstance3D:
 	if vfx_node_pool.is_empty():
 		return null
 	var idx := -1
@@ -137,9 +238,47 @@ func activate_pooled_vfx(world_pos: Vector3, tint: Color, world_radius: float, e
 	mat.emission = tint
 	mat.emission_energy_multiplier = emission_energy
 	marker.scale = Vector3.ONE * maxf(0.05, world_radius)
-	marker.global_position = world_pos
+	if marker.is_inside_tree():
+		marker.global_position = world_pos
+	else:
+		marker.position = world_pos
 	marker.visible = true
-	vfx_timers[idx] = maxf(0.05, duration)
+	var dur: float = maxf(0.05, duration)
+	vfx_timers[idx] = dur
+	vfx_durations[idx] = dur
+	_active_vfx_remaining += 1
+
+	var use_hi_res: bool = hi_res or high_res_vfx_enabled
+	if idx < vfx_rings.size() and is_instance_valid(vfx_rings[idx]):
+		vfx_rings[idx].visible = use_hi_res
+		if use_hi_res:
+			var rmat := vfx_ring_materials[idx]
+			rmat.albedo_color = Color(tint.r, tint.g, tint.b, 0.85)
+			rmat.emission_enabled = emission_energy > 0.1
+			rmat.emission = tint
+			rmat.emission_energy_multiplier = emission_energy * 1.25
+			vfx_rings[idx].scale = Vector3(1.0, 0.35, 1.0)
+	if use_hi_res and not vfx_lights.is_empty():
+		var lidx: int = -1
+		for j in range(vfx_lights.size()):
+			if is_instance_valid(vfx_lights[j]) and not vfx_lights[j].visible:
+				lidx = j
+				break
+		if lidx == -1:
+			lidx = _vfx_light_cursor
+			_vfx_light_cursor = (_vfx_light_cursor + 1) % vfx_lights.size()
+		var light: OmniLight3D = vfx_lights[lidx]
+		if is_instance_valid(light):
+			if light.is_inside_tree():
+				light.global_position = world_pos
+			else:
+				light.position = world_pos
+			light.light_color = tint
+			light.omni_range = clampf(world_radius * 4.5, 3.5, 12.0)
+			light.light_energy = clampf(emission_energy * 0.85, 0.8, 3.2)
+			light.visible = true
+			_vfx_light_timers[lidx] = dur
+			_active_vfx_remaining += 1
 	return marker
 
 func acquire_pooled_vfx() -> MeshInstance3D:
@@ -152,6 +291,12 @@ func acquire_pooled_vfx() -> MeshInstance3D:
 func recycle_pooled_vfx(node: MeshInstance3D) -> void:
 	if node:
 		node.visible = false
+		var idx: int = vfx_node_pool.find(node)
+		if idx >= 0:
+			if idx < vfx_timers.size():
+				vfx_timers[idx] = 0.0
+			if idx < vfx_rings.size() and is_instance_valid(vfx_rings[idx]):
+				vfx_rings[idx].visible = false
 
 func queue_chunk_for_hdd_safe_build(chunk_coord: Vector2i) -> void:
 	if not active_chunk_ring.has(chunk_coord) and not pending_chunk_queue.has(chunk_coord):

@@ -11,7 +11,7 @@ name: Build Standalone Game (Windows .exe, macOS .dmg, Linux)
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'fix/**']
     tags: ['v*']
     paths:
       - 'lotm_vertical_slice/**'
@@ -35,17 +35,23 @@ env:
   APP: LegendsOfTheTaros
 
 jobs:
-  export:
-    name: Export Windows, Linux & macOS (Godot 4.3 templates)
+  verify-and-test:
+    name: Pre-Export Verification, Godot Tests & Engine ERROR Gate
     runs-on: ubuntu-24.04
-    container:
-      image: barichello/godot-ci:4.3
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify release metadata and signing prerequisites
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python verification dependencies
+        run: |
+          set -euo pipefail
+          pip install --no-cache-dir numpy pillow
+      - name: Verify site, third-party licenses, 3D assets, release readiness & packager
         env:
           RELEASE_SIGNING_REQUIRED: ${{ startsWith(github.ref, 'refs/tags/') && '1' || '0' }}
           WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
@@ -54,65 +60,143 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: npm run verify:release
-      - name: Test release packager
-        run: npm run test:packager
+        run: |
+          set -euo pipefail
+          npm run verify
+          npm run verify:assets
+          npm run test:ci
+          npm run verify:release
+          npm run test:packager
+      - name: Import Godot project
+        run: |
+          set -euo pipefail
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD/lotm_vertical_slice:/p" -w /p \
+            barichello/godot-ci:4.3 \
+            godot --headless --import 2>&1 | tee lotm_vertical_slice/import.log
+      - name: Run Godot headless test suite
+        run: |
+          set -euo pipefail
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD/lotm_vertical_slice:/p" -w /p \
+            barichello/godot-ci:4.3 \
+            godot --headless -s res://tests/run_tests.gd -- --junit=res://tests/junit-report.xml 2>&1 | tee lotm_vertical_slice/test.log
+      - name: Gate on script errors and engine ERROR baseline
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -B lotm_vertical_slice/tools/check_godot_errors.py \
+            --log lotm_vertical_slice/import.log \
+            --log lotm_vertical_slice/test.log \
+            --baseline lotm_vertical_slice/tests/error_baseline.json \
+            --require-summary
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-test-report
+          path: lotm_vertical_slice/tests/junit-report.xml
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: release-test-failure-logs
+          path: |
+            lotm_vertical_slice/import.log
+            lotm_vertical_slice/test.log
+          if-no-files-found: ignore
+
+  export:
+    name: Export Windows & Linux (Godot 4.3 templates)
+    needs: [verify-and-test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Install export templates
         run: |
+          set -euo pipefail
           mkdir -v -p ~/.local/share/godot/export_templates/ ~/.config/
-          [ -d /root/.config/godot ] && [ ! -d ~/.config/godot ] && mv /root/.config/godot ~/.config/godot || true
+          if [ -d /root/.config/godot ] && [ ! -d ~/.config/godot ]; then
+            mv /root/.config/godot ~/.config/godot
+          fi
           if [ ! -d ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable ]; then
             mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           fi
       - name: Import project
         working-directory: ${{ env.PROJECT_PATH }}
         run: |
-          godot --headless --import 2>&1 | tee /tmp/import.log || true
+          set -euo pipefail
+          godot --headless --import 2>&1 | tee /tmp/import.log
           tail -n 20 /tmp/import.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" /tmp/import.log; then
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Fatal error" /tmp/import.log; then
             echo "::error::GDScript parse errors found during import."
             exit 1
           fi
       - name: Export Windows (.exe, engine embedded)
         run: |
+          set -euo pipefail
           mkdir -p build/windows
           OUT="$(readlink -f build)/windows/${APP}.exe"
           cd "$PROJECT_PATH" && godot --headless --export-release "Windows Desktop" "$OUT" 2>&1 | tee /tmp/exp_win.log
-          if grep -E "SCRIPT ERROR|Parse Error|Cannot export project" /tmp/exp_win.log; then exit 1; fi
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/exp_win.log; then exit 1; fi
           test -s "$OUT"
       - name: Export Linux (x86_64, engine embedded)
         run: |
+          set -euo pipefail
           mkdir -p build/linux
           OUT="$(readlink -f build)/linux/${APP}.x86_64"
           cd "$PROJECT_PATH" && godot --headless --export-release "Linux" "$OUT" 2>&1 | tee /tmp/exp_lin.log
-          if grep -E "SCRIPT ERROR|Parse Error|Cannot export project" /tmp/exp_lin.log; then exit 1; fi
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/exp_lin.log; then exit 1; fi
           test -s "$OUT"
-      - name: Export macOS Universal (.app, ad-hoc signed)
+      - name: Export macOS Universal staging bundle
         run: |
+          set -euo pipefail
           mkdir -p build/macos
           MACDIR="$(readlink -f build)/macos"
           OUT="${MACDIR}/Legends of the Taros.app"
           cd "$PROJECT_PATH" && godot --headless --export-release "macOS" "$OUT" 2>&1 | tee /tmp/exp_mac.log
-          if grep -E "SCRIPT ERROR|Parse Error|Cannot export project" /tmp/exp_mac.log; then exit 1; fi
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/exp_mac.log; then exit 1; fi
           test -d "$OUT/Contents/MacOS"
-          # Zip the signed .app ourselves: -y keeps symlinks, unix permissions (exec bit) are preserved
-          (cd "$MACDIR" && zip -qry -9 "${APP}-macOS-Universal.zip" "Legends of the Taros.app")
-          test -s "${MACDIR}/${APP}-macOS-Universal.zip"
-      - name: Verify macOS bundle layout
+      - name: Verify macOS staging bundle layout
         run: |
+          set -euo pipefail
           APPDIR="$GITHUB_WORKSPACE/build/macos/Legends of the Taros.app"
           ls -la "$APPDIR/Contents/MacOS"
-          EXE="$(ls "$APPDIR/Contents/MacOS" | head -n 1)"
+          PLIST="$APPDIR/Contents/Info.plist"
+          EXE="$(node -e '
+            const fs = require("node:fs");
+            const xml = fs.readFileSync(process.argv[1], "utf8");
+            const m = xml.match(/<key>CFBundleExecutable<\/key>\s*<string>([^<]+)<\/string>/);
+            process.stdout.write(m ? m[1] : "");
+          ' "$PLIST")"
+          HIGH_RES="$(node -e '
+            const fs = require("node:fs");
+            const xml = fs.readFileSync(process.argv[1], "utf8");
+            process.stdout.write(/<key>NSHighResolutionCapable<\/key>\s*<true\s*\/>/.test(xml) ? "true" : "false");
+          ' "$PLIST")"
           test -n "$EXE"
           test -s "$APPDIR/Contents/MacOS/$EXE"
           chmod +x "$APPDIR/Contents/MacOS/$EXE"
           MAGIC="$(head -c 4 "$APPDIR/Contents/MacOS/$EXE" | od -An -tx1 | tr -d ' \n')"
-          echo "Mach-O magic: $MAGIC (cafebabe = universal arm64+x86_64)"
-          grep -o "CFBundleExecutable</key>[^/]*" "$APPDIR/Contents/Info.plist" || true
-          [ "$MAGIC" = "cafebabe" ] || echo "::warning::executable is not a universal Mach-O binary"
-          [ -d "$APPDIR/Contents/_CodeSignature" ] || echo "::warning::no _CodeSignature directory (unsigned bundle)"
+          echo "CFBundleExecutable: $EXE | NSHighResolutionCapable: $HIGH_RES | Mach-O magic: $MAGIC"
+          if [ "$MAGIC" != "cafebabe" ]; then
+            echo "::error::macOS executable is not a Universal Mach-O binary (expected cafebabe, got $MAGIC)"
+            exit 1
+          fi
+          if [ "$HIGH_RES" != "true" ]; then
+            echo "::error::Info.plist must set NSHighResolutionCapable=true"
+            exit 1
+          fi
+          ls "$APPDIR/Contents/Resources/"*.pck >/dev/null
+          test -d "$APPDIR/Contents/_CodeSignature"
       - name: Package
         run: |
+          set -euo pipefail
           npm run package:release -- --build-dir build --dist-dir dist
           ls -lh dist
       - uses: actions/upload-artifact@v4
@@ -121,7 +205,6 @@ jobs:
           path: |
             dist/${{ env.APP }}-Windows-x64.exe
             dist/${{ env.APP }}-Windows-x64.zip
-            dist/${{ env.APP }}-macOS-Universal.tar
             dist/${{ env.APP }}-Linux-x86_64.tar.gz
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -130,24 +213,47 @@ jobs:
           path: dist/release-manifest.json
           if-no-files-found: error
 
-  macos-sign-and-dmg:
-    name: Code-sign macOS .app, Zip (ditto) & UDZO .dmg (native macOS)
-    needs: export
+  macos-export:
+    name: Export, Code-Sign, Smoke-Test & UDZO .dmg (native macos-latest)
+    needs: [verify-and-test, export]
     runs-on: macos-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-python@v5
         with:
-          name: desktop-builds
-          path: dist
+          python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
           name: release-manifest-partial
           path: dist
-      - name: Sign .app (entitlements + strict verify) and package .zip & .dmg
+      - name: Cache Godot 4.3 macOS binary & export templates
+        id: cache-godot-macos
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-4.3-macos
+            ~/Library/Application Support/Godot/export_templates/4.3.stable
+          key: godot-macos-${{ env.GODOT_VERSION }}-stable-v1
+      - name: Install Godot 4.3 macOS & export templates
+        if: steps.cache-godot-macos.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot-4.3-macos "$HOME/Library/Application Support/Godot/export_templates"
+          curl -fsSL --retry 3 -o /tmp/godot_macos.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          unzip -q /tmp/godot_macos.zip -d ~/godot-4.3-macos
+          rm -f /tmp/godot_macos.zip
+          curl -fsSL --retry 3 -o /tmp/godot_templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q /tmp/godot_templates.tpz -d /tmp/godot_tpl_extract
+          rm -rf "$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mv /tmp/godot_tpl_extract/templates "$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          rm -rf /tmp/godot_tpl_extract /tmp/godot_templates.tpz
+      - name: Native macOS import, tests, ERROR gate, export, sign & .dmg
         env:
           MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -155,13 +261,47 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: |
           set -euo pipefail
-          rm -rf /tmp/mac-sign /tmp/dmg-stage
-          mkdir -p /tmp/mac-sign /tmp/dmg-stage
-          tar -xf "dist/${APP}-macOS-Universal.tar" -C /tmp/mac-sign
-          APP_PATH="/tmp/mac-sign/Legends of the Taros.app"
+          GODOT_BIN="$HOME/godot-4.3-macos/Godot.app/Contents/MacOS/Godot"
+          chmod +x "$GODOT_BIN"
+
+          (cd "$PROJECT_PATH" && "$GODOT_BIN" --headless --import 2>&1 | tee /tmp/mac_import.log)
+          (cd "$PROJECT_PATH" && "$GODOT_BIN" --headless -s res://tests/run_tests.gd 2>&1 | tee /tmp/mac_test.log)
+          python3 -B lotm_vertical_slice/tools/check_godot_errors.py \
+            --log /tmp/mac_import.log \
+            --log /tmp/mac_test.log \
+            --baseline lotm_vertical_slice/tests/error_baseline.json \
+            --require-summary
+
+          rm -rf /tmp/mac-export /tmp/dmg-stage
+          mkdir -p /tmp/mac-export /tmp/dmg-stage
+          APP_PATH="/tmp/mac-export/Legends of the Taros.app"
+          (cd "$PROJECT_PATH" && "$GODOT_BIN" --headless --export-release "macOS" "$APP_PATH" 2>&1 | tee /tmp/mac_export.log)
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/mac_export.log; then
+            exit 1
+          fi
           test -d "$APP_PATH/Contents/MacOS"
           xattr -cr "$APP_PATH"
-          chmod +x "$APP_PATH/Contents/MacOS/"*
+
+          plutil -lint "$APP_PATH/Contents/Info.plist"
+          EXE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Contents/Info.plist")"
+          test -n "$EXE"
+          BIN_PATH="$APP_PATH/Contents/MacOS/$EXE"
+          test -s "$BIN_PATH"
+          chmod +x "$BIN_PATH"
+
+          HIGH_RES="$(/usr/libexec/PlistBuddy -c 'Print :NSHighResolutionCapable' "$APP_PATH/Contents/Info.plist")"
+          if [[ "$HIGH_RES" != "true" ]]; then
+            echo "::error::Expected NSHighResolutionCapable=true in Info.plist, got '$HIGH_RES'"
+            exit 1
+          fi
+          ls "$APP_PATH/Contents/Resources/"*.pck >/dev/null
+
+          lipo -info "$BIN_PATH"
+          ARCHS="$(lipo -archs "$BIN_PATH")"
+          if [[ "$ARCHS" != *"arm64"* || "$ARCHS" != *"x86_64"* ]]; then
+            echo "::error::Universal binary missing arm64 or x86_64 slices (found: $ARCHS)"
+            exit 1
+          fi
 
           cat > /tmp/entitlements.plist <<'PLIST'
           <?xml version="1.0" encoding="UTF-8"?>
@@ -189,15 +329,39 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           codesign -dv --verbose=4 "$APP_PATH"
 
+          echo "Running native macOS headless boot smoke test..."
+          "$BIN_PATH" --headless --quit-after 3 2>&1 | tee /tmp/mac_smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Fatal error" /tmp/mac_smoke.log; then
+            echo "::error::macOS headless smoke test logged script or parse errors"
+            exit 1
+          fi
+
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist/${APP}-macOS-Universal.zip"
           cp -R "$APP_PATH" /tmp/dmg-stage/
           ln -s /Applications /tmp/dmg-stage/Applications
+          export COPYFILE_DISABLE=1
+          xattr -cr /tmp/dmg-stage
           hdiutil create -volname "Legends of the Taros" -srcfolder /tmp/dmg-stage -ov -format UDZO "dist/${APP}-macOS-Universal.dmg"
 
           if [[ -n "${MACOS_SIGNING_IDENTITY:-}" && -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ]]; then
             xcrun notarytool submit "dist/${APP}-macOS-Universal.dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
             xcrun stapler staple "dist/${APP}-macOS-Universal.dmg"
           fi
+
+          hdiutil verify "dist/${APP}-macOS-Universal.dmg"
+          MOUNT_DIR="/tmp/dmg-verify-mount"
+          rm -rf "$MOUNT_DIR"
+          mkdir -p "$MOUNT_DIR"
+          trap 'hdiutil detach "$MOUNT_DIR" -force >/dev/null 2>&1 || true' EXIT
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$MOUNT_DIR" "dist/${APP}-macOS-Universal.dmg"
+          MOUNTED_APP="$MOUNT_DIR/Legends of the Taros.app"
+          test -d "$MOUNTED_APP"
+          codesign --verify --deep --strict --verbose=2 "$MOUNTED_APP"
+          MOUNTED_EXE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$MOUNTED_APP/Contents/Info.plist")"
+          MOUNTED_ARCHS="$(lipo -archs "$MOUNTED_APP/Contents/MacOS/$MOUNTED_EXE")"
+          [[ "$MOUNTED_ARCHS" == *"arm64"* && "$MOUNTED_ARCHS" == *"x86_64"* ]]
+          hdiutil detach "$MOUNT_DIR"
+          trap - EXIT
 
           node -e '
             const fs = require("node:fs");
@@ -224,6 +388,7 @@ jobs:
             manifest.artifacts.push(makeEntry(zipFile, "zip"), makeEntry(dmgFile, "dmg"));
             fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
           '
+          node scripts/verify-release.mjs --manifest dist/release-manifest.json
           ls -lh dist
       - uses: actions/upload-artifact@v4
         with:
@@ -236,8 +401,10 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [export, macos-sign-and-dmg]
+    needs: [export, macos-export]
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -255,7 +422,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          rm -f "dist/${APP}-macOS-Universal.tar"
           ls -lh dist
           cat > notes.md <<'EOF'
           Standalone builds of **Legends of the Taros: The Day Has Come**. No Godot, runtime or installer needed:
@@ -264,7 +430,7 @@ jobs:
           | Platform | File | How to run |
           | --- | --- | --- |
           | Windows 10/11 (x64) | `LegendsOfTheTaros-Windows-x64.exe` (or `.zip`) | Double-click. SmartScreen: **More info → Run anyway** (unsigned indie build). |
-          | macOS 10.13+ (Apple Silicon + Intel) | `LegendsOfTheTaros-macOS-Universal.zip` (recommended) or `.dmg` | Unzip or mount `.dmg`, drag **Legends of the Taros.app** to **Applications**, then run `xattr -cr "/Applications/Legends of the Taros.app"` and **right-click → Open** on first launch (Apple-signed on native macOS CI; not paid-notarized unless signing secrets are set). |
+          | macOS 10.13+ (Apple Silicon + Intel) | `LegendsOfTheTaros-macOS-Universal.zip` (recommended) or `.dmg` | Unzip or mount `.dmg` and drag **Legends of the Taros.app** to **Applications**. **macOS 15 Sequoia+:** double-click once → **Done** → **System Settings → Privacy & Security → Open Anyway** (Apple removed right-click → Open in Sequoia). **macOS 14 Sonoma & earlier:** right-click → **Open**. **Terminal (all macOS):** `xattr -cr "/Applications/Legends of the Taros.app"`. |
           | Linux x86_64 (SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS, Mint, Arch, Manjaro, openSUSE) | `LegendsOfTheTaros-Linux-x86_64.tar.gz` | `tar -xzf` then `./LegendsOfTheTaros.x86_64` |
 
           See HOW_TO_INSTALL.md and HOW_TO_PLAY.md in the repository for the full guides.
@@ -275,9 +441,11 @@ jobs:
           else
             TAG="latest-build"
             TITLE="Legends of the Taros — Latest Build ($(date -u +%Y-%m-%d), ${GITHUB_SHA::7})"
-            gh release delete "$TAG" --yes --cleanup-tag || true
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release delete "$TAG" --yes --cleanup-tag
+            fi
           fi
-          if gh release view "$TAG" > /dev/null 2>&1; then
+          if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
             gh release create "$TAG" dist/* --title "$TITLE" --notes-file notes.md --target "$GITHUB_SHA" --latest

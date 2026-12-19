@@ -1,0 +1,165 @@
+[
+  {
+    "asset_id": "oga-amb-rain-loop-1",
+    "title": "AMB Rain Loop 1",
+    "local_paths": [
+      "assets/audio/ambient/rain_loop.ogg"
+    ],
+    "category": "ambience",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/amb-rain-loop-1",
+    "download_url": "https://opengameart.org/sites/default/files/amb_rain_loop_1.ogg",
+    "creator_or_owner": "Kresiek The Furry",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Re-encoded to OGG Vorbis 44.1kHz stereo and loudness-normalized (-22 LUFS)",
+    "attribution_text": "\"AMB Rain Loop 1\" by Kresiek The Furry (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/ambient/rain_loop.ogg": "cb14dd3da3747654735da744f74fa54307cafff79796b72d11f538c6ca26428a"
+    },
+    "license_text_path": "assets/third_party/ambience/license_texts/oga-amb-rain-loop-1.txt"
+  },
+  {
+    "asset_id": "oga-wind1",
+    "title": "Wind Ambience (wind1)",
+    "local_paths": [
+      "assets/audio/ambient/wind_loop.ogg"
+    ],
+    "category": "ambience",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/wind1",
+    "download_url": "https://opengameart.org/sites/default/files/wind1.wav",
+    "creator_or_owner": "Luke.RUSTLTD",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted WAV to OGG Vorbis 44.1kHz stereo and loudness-normalized (-22 LUFS)",
+    "attribution_text": "\"Wind Ambience (wind1)\" by Luke.RUSTLTD (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/ambient/wind_loop.ogg": "079e7d2f8c917ee17b16862b41482365de66e6bfa758f672d11e3e8c0b893b57"
+    },
+    "license_text_path": "assets/third_party/ambience/license_texts/oga-wind1.txt"
+  },
+  {
+    "asset_id": "oga-rain-long-thunder",
+    "title": "Rain + Long Thunder",
+    "local_paths": [
+      "assets/audio/ambient/thunder_01.ogg",
+      "assets/audio/ambient/thunder_02.ogg"
+    ],
+    "category": "ambience",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/rain-long-thunder",
+    "download_url": "https://opengameart.org/sites/default/files/rain-thunder.ogg",
+    "creator_or_owner": "WuxiaScrub",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Trimmed thunder rumble clips and re-encoded to OGG Vorbis 44.1kHz",
+    "attribution_text": "\"Rain + Long Thunder\" by WuxiaScrub (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/ambient/thunder_01.ogg": "137a7a95d331962695861aa3b43ae73aecbaf5be8806321495dd4855f6c1c8a6",
+      "assets/audio/ambient/thunder_02.ogg": "d4406aeb7e1811ed3c880b2335d00bd604239c69f1d1d1ef4ff182660f1916c3"
+    },
+    "license_text_path": "assets/third_party/ambience/license_texts/oga-rain-long-thunder.txt"
+  },
+  {
+    "asset_id": "oga-crowd-ambience",
+    "title": "Crowd Shouting/Speaking Ambience",
+    "local_paths": [
+      "assets/audio/ambient/town_ambience.ogg"
+    ],
+    "category": "ambience",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/crowd-shoutingspeaking-ambience",
+    "download_url": "https://opengameart.org/sites/default/files/crowd_shouting_0.ogg",
+    "creator_or_owner": "StarNinjas",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Softened (-24 LUFS) and re-encoded to OGG Vorbis 44.1kHz stereo for background town ambience",
+    "attribution_text": "\"Crowd Shouting/Speaking Ambience\" by StarNinjas (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/ambient/town_ambience.ogg": "fc907332fa65b98064e3d4b5eb03272d9df8d092907b40ce7b41e16187a33e41"
+    },
+    "license_text_path": "assets/third_party/ambience/license_texts/oga-crowd-ambience.txt"
+  },
+  {
+    "asset_id": "oga-crickets-night",
+    "title": "Crickets Ambient Noise - loopable",
+    "local_paths": [
+      "assets/audio/ambient/night_ambience.ogg"
+    ],
+    "category": "ambience",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/crickets-ambient-noise-loopable",
+    "download_url": "https://opengameart.org/sites/default/files/crickets_1.mp3",
+    "creator_or_owner": "Wolfgang_",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted MP3 to OGG Vorbis 44.1kHz stereo and loudness-normalized (-24 LUFS)",
+    "attribution_text": "\"Crickets Ambient Noise - loopable\" by Wolfgang_ (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/ambient/night_ambience.ogg": "f9325cb1febc6b1e5e5731ca8358043c69fddaf449b2890b687f6b67d06cc7d0"
+    },
+    "license_text_path": "assets/third_party/ambience/license_texts/oga-crickets-night.txt"
+  },
+  {
+    "asset_id": "oga-30-cc0-sfx-loops-amb",
+    "title": "30 CC0 SFX loops (Ambient Wind & Clockwork)",
+    "local_paths": [
+      "assets/audio/ambient/wild_ambience.ogg"
+    ],
+    "category": "ambience",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/30-cc0-sfx-loops",
+    "download_url": "https://opengameart.org/sites/default/files/sfx_loops.zip",
+    "creator_or_owner": "rubberduck",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Selected ambient_01.ogg, normalized to OGG Vorbis 44.1kHz",
+    "attribution_text": "\"30 CC0 SFX loops (Ambient Wind & Clockwork)\" by rubberduck (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/ambient/wild_ambience.ogg": "314daa2c1f5f3cf3a36d4af84daf6027571530455aa78044156bf8b1959de3be"
+    },
+    "license_text_path": "assets/third_party/ambience/license_texts/oga-30-cc0-sfx-loops-amb.txt"
+  },
+  {
+    "asset_id": "oga-100-cc0-sfx-2-amb",
+    "title": "100 CC0 SFX #2 (Clockwork Machine Ambience)",
+    "local_paths": [
+      "assets/audio/ambient/tinkertown_ambience.ogg"
+    ],
+    "category": "ambience",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/100-cc0-sfx-2",
+    "download_url": "https://opengameart.org/sites/default/files/sfx_100_v2.zip",
+    "creator_or_owner": "rubberduck",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Selected sfx100v2_loop_machine_02.ogg (10.65s), normalized (-25 LUFS) to OGG Vorbis 44.1kHz",
+    "attribution_text": "\"100 CC0 SFX #2\" by rubberduck (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/ambient/tinkertown_ambience.ogg": "8026a8b3760dc9e17bf098c130162c5596ca9f8176e485142cc57c25ad7a41bf"
+    },
+    "license_text_path": "assets/third_party/ambience/license_texts/oga-100-cc0-sfx-2-amb.txt"
+  }
+]

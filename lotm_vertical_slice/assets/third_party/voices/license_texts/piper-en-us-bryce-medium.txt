@@ -1,0 +1,26 @@
+Asset ID: piper-en-us-bryce-medium
+Model: en_US-bryce-medium
+Source Page: https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/bryce/medium
+Download URL: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/bryce/medium/en_US-bryce-medium.onnx
+License: Public Domain (https://creativecommons.org/publicdomain/mark/1.0/)
+Dataset: Bryce Beattie Voice Dataset (Public Domain)
+Dataset License: Public Domain
+Engine: Piper TTS (MIT License, https://github.com/rhasspy/piper)
+
+=== Upstream Hugging Face MODEL_CARD Snapshot ===
+# Model card for bryce (medium)
+
+* Language: en_US (English, United States)
+* Speakers: 1
+* Quality: medium
+* Samplerate: 22,050Hz
+
+## Dataset
+
+* License: public domain
+
+## Training
+
+See: https://brycebeattie.com/files/tts/
+
+US English male voice. Single Speaker. Finetuned for an additional 1000 epochs from an unreleased voice which had 2500 epochs. This is my voice, I only recorded about 750 samples.

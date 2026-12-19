@@ -6,7 +6,7 @@ extends RefCounted
 ## - 27 Lines of Work
 ## - Weighted Race Rolls (Human 55% down to Dragonborn 2%)
 ## - 60+ mix-and-match cultural/tribal names + native starter attire
-## - 46 Weapons, 23 Shields, 5 Grappling Hooks
+## - 54 Weapons, 23 Shields, 5 Grappling Hooks, 14 Armors
 ## - Apex-style Loot Rarities
 ## - Procedural 3D PBR Material Builder (zero missing textures)
 
@@ -21,11 +21,75 @@ const RARITY_NAMES := {
 }
 
 const RARITY_COLORS := {
-	LootRarity.COMMON: Color(0.78, 0.80, 0.84),
-	LootRarity.RARE: Color(0.25, 0.58, 0.96),
-	LootRarity.EPIC: Color(0.68, 0.34, 0.92),
-	LootRarity.LEGENDARY: Color(0.96, 0.74, 0.22),
-	LootRarity.MYTHIC: Color(0.94, 0.24, 0.32)
+	LootRarity.COMMON: Color(0.780, 0.800, 0.839),    # #C7CCD6 Factory Matte
+	LootRarity.RARE: Color(0.149, 0.549, 0.961),      # #268CF5 Cobalt Tactical
+	LootRarity.EPIC: Color(0.659, 0.239, 0.961),      # #A83DF5 Void Plum Anodized
+	LootRarity.LEGENDARY: Color(0.969, 0.725, 0.141), # #F7B924 Solar Gold-Leaf
+	LootRarity.MYTHIC: Color(0.949, 0.149, 0.220)     # #F22638 Crimson Heirloom
+}
+
+## Apex Legends-inspired 5-tier weapon, armor, shield, hook, and item colorway rules.
+const APEX_RARITY_STYLES := {
+	LootRarity.COMMON: {
+		"name": "Common",
+		"theme": "Factory Matte",
+		"hex": "#C7CCD6",
+		"primary_tint": Color(0.72, 0.75, 0.80),
+		"trim_accent": Color(0.780, 0.800, 0.839),
+		"secondary_tone": Color(0.36, 0.38, 0.42),
+		"tint_blend": 0.10,
+		"metallic_delta": -0.08,
+		"roughness_delta": 0.09,
+		"emission_energy": 0.0
+	},
+	LootRarity.RARE: {
+		"name": "Rare",
+		"theme": "Cobalt Tactical",
+		"hex": "#268CF5",
+		"primary_tint": Color(0.149, 0.549, 0.961),
+		"trim_accent": Color(0.26, 0.72, 1.00),
+		"secondary_tone": Color(0.11, 0.24, 0.46),
+		"tint_blend": 0.34,
+		"metallic_delta": 0.04,
+		"roughness_delta": -0.05,
+		"emission_energy": 0.38
+	},
+	LootRarity.EPIC: {
+		"name": "Epic",
+		"theme": "Void Plum Anodized",
+		"hex": "#A83DF5",
+		"primary_tint": Color(0.659, 0.239, 0.961),
+		"trim_accent": Color(0.84, 0.34, 1.00),
+		"secondary_tone": Color(0.24, 0.10, 0.38),
+		"tint_blend": 0.50,
+		"metallic_delta": 0.09,
+		"roughness_delta": -0.11,
+		"emission_energy": 0.95
+	},
+	LootRarity.LEGENDARY: {
+		"name": "Legendary",
+		"theme": "Solar Gold-Leaf",
+		"hex": "#F7B924",
+		"primary_tint": Color(0.969, 0.725, 0.141),
+		"trim_accent": Color(1.00, 0.85, 0.30),
+		"secondary_tone": Color(0.14, 0.13, 0.16),
+		"tint_blend": 0.62,
+		"metallic_delta": 0.14,
+		"roughness_delta": -0.17,
+		"emission_energy": 1.50
+	},
+	LootRarity.MYTHIC: {
+		"name": "Mythic",
+		"theme": "Crimson Heirloom",
+		"hex": "#F22638",
+		"primary_tint": Color(0.949, 0.149, 0.220),
+		"trim_accent": Color(1.00, 0.28, 0.34),
+		"secondary_tone": Color(0.12, 0.04, 0.08),
+		"tint_blend": 0.74,
+		"metallic_delta": 0.18,
+		"roughness_delta": -0.22,
+		"emission_energy": 2.25
+	}
 }
 
 const RARITY_DAMAGE_MULT := {
@@ -380,7 +444,7 @@ static func build_noise_texture(seed_value: int, frequency: float, octaves: int,
 	texture.noise = noise
 	return texture
 
-## 46 Weapons spanning Spartan melee, firearms, arcane, and crossbows
+## 54 Weapons spanning Spartan melee, firearms, bows, crossbows, arcane, gauntlets, and claws
 const WEAPONS: Array[Dictionary] = [
 	{"name": "Iron Shortsword", "type": "melee", "dmg": 18, "lvl": 1, "profile": "FORGED_STEEL_BLADE"},
 	{"name": "Longsword", "type": "melee", "dmg": 24, "lvl": 3, "profile": "FORGED_STEEL_BLADE"},
@@ -418,8 +482,8 @@ const WEAPONS: Array[Dictionary] = [
 	{"name": "Clockwork SMG", "type": "firearm", "dmg": 22, "lvl": 16, "profile": "GUNMETAL_AND_WALNUT"},
 	{"name": "Gatling Crank Gun", "type": "firearm", "dmg": 32, "lvl": 35, "profile": "GUNMETAL_AND_WALNUT"},
 	{"name": "Steam Blunderbuss", "type": "firearm", "dmg": 58, "lvl": 14, "profile": "GUNMETAL_AND_WALNUT"},
-	{"name": "Shortbow", "type": "crossbow", "dmg": 22, "lvl": 1, "profile": "TIMBER_LEATHER_AND_BONE"},
-	{"name": "Longbow", "type": "crossbow", "dmg": 34, "lvl": 7, "profile": "TIMBER_LEATHER_AND_BONE"},
+	{"name": "Shortbow", "type": "bow", "dmg": 22, "lvl": 1, "profile": "TIMBER_LEATHER_AND_BONE"},
+	{"name": "Longbow", "type": "bow", "dmg": 34, "lvl": 7, "profile": "TIMBER_LEATHER_AND_BONE"},
 	{"name": "Hand Crossbow", "type": "crossbow", "dmg": 26, "lvl": 4, "profile": "TIMBER_LEATHER_AND_BONE"},
 	{"name": "Siege Arbalest", "type": "crossbow", "dmg": 66, "lvl": 19, "profile": "TIMBER_LEATHER_AND_BONE"},
 	{"name": "Grappling Crossbow", "type": "crossbow", "dmg": 28, "lvl": 6, "profile": "TIMBER_LEATHER_AND_BONE"},
@@ -439,6 +503,64 @@ const WEAPONS: Array[Dictionary] = [
 	{"name": "Astral Shadow-Reaper Claws", "type": "claw", "dmg": 80, "lvl": 36, "profile": "ARCANE_CRYSTAL_AND_GOLD"}
 ]
 
+## Canonical semantic mapping of all 54 WEAPONS to their matching 3D manifest GLBs (wpn_01..54)
+const WEAPON_ASSET_ID_MAP := {
+	"Iron Shortsword": "wpn_01",
+	"Longsword": "wpn_01",
+	"Katana": "wpn_06",
+	"Saber": "wpn_02",
+	"Rapier": "wpn_04",
+	"Greatsword": "wpn_05",
+	"Claymore": "wpn_05",
+	"Dagger": "wpn_10",
+	"Parrying Dagger": "wpn_09",
+	"Battleaxe": "wpn_11",
+	"Halberd": "wpn_17",
+	"Pike": "wpn_18",
+	"Lance": "wpn_19",
+	"Warhammer": "wpn_14",
+	"Flanged Mace": "wpn_15",
+	"Morningstar": "wpn_16",
+	"Quarterstaff": "wpn_21",
+	"Glaive": "wpn_22",
+	"Scythe": "wpn_12",
+	"Kukri": "wpn_08",
+	"Machete": "wpn_13",
+	"Nguni Assegai Spear": "wpn_20",
+	"Yoruba Ida Sword": "wpn_07",
+	"Segmented Whip-Sword": "wpn_03",
+	"Twin Hook-Swords": "wpn_08",
+	"Meteor Hammer": "wpn_16",
+	"Flintlock Pistol": "wpn_33",
+	"Six-Chamber Revolver": "wpn_32",
+	"Silver-Lined Revolver": "wpn_32",
+	"Coach Shotgun": "wpn_34",
+	"Lever Carbine": "wpn_36",
+	"Bolt-Action Rifle": "wpn_37",
+	"Spirit-Scope Marksman": "wpn_38",
+	"Clockwork SMG": "wpn_39",
+	"Gatling Crank Gun": "wpn_40",
+	"Steam Blunderbuss": "wpn_35",
+	"Shortbow": "wpn_47",
+	"Longbow": "wpn_48",
+	"Hand Crossbow": "wpn_51",
+	"Siege Arbalest": "wpn_52",
+	"Grappling Crossbow": "wpn_54",
+	"Spirit Wand": "wpn_44",
+	"Runic Staff": "wpn_42",
+	"Crystal Focus Orb": "wpn_45",
+	"Sun-Emblem Scepter": "wpn_43",
+	"Dragonsteel Astral Blade": "wpn_46",
+	"Iron Knuckle Gauntlets": "wpn_24",
+	"Brass Steam-Fist Gauntlets": "wpn_26",
+	"Dragonscale Cestus Gauntlets": "wpn_25",
+	"Obsidian Oni-Brawler Gauntlets": "wpn_30",
+	"Steel Tiger Claws": "wpn_27",
+	"Raptor-Talon Fighting Claws": "wpn_29",
+	"Mermen Coral-Fang Claws": "wpn_23",
+	"Astral Shadow-Reaper Claws": "wpn_31"
+}
+
 ## 14 Wearable Armor Sets (Defense Reduction + Max HP Bonus + Visual Coat Color)
 const ARMORS: Array[Dictionary] = [
 	{"name": "Leather Trenchcoat",        "def": 0.08, "hp_bonus": 10,  "price": 45,  "color": Color(0.32, 0.22, 0.16)},
@@ -447,15 +569,69 @@ const ARMORS: Array[Dictionary] = [
 	{"name": "Whisperwoods Ranger Garb",  "def": 0.18, "hp_bonus": 30,  "price": 95,  "color": Color(0.16, 0.36, 0.20)},
 	{"name": "Sunscorch Desert Mail",     "def": 0.20, "hp_bonus": 35,  "price": 110, "color": Color(0.74, 0.54, 0.28)},
 	{"name": "Frostpeak Fur-Plate",       "def": 0.24, "hp_bonus": 45,  "price": 130, "color": Color(0.68, 0.78, 0.88)},
-	{"name": "Tinkertown Brass Exo-Plate","def": 0.28, "hp_bonus": 55, "price": 155, "color": Color(0.66, 0.48, 0.20)},
-	{"name": "Mermen Abyssal Scale-Mail", "def": 0.30, "hp_bonus": 60, "price": 170, "color": Color(0.12, 0.48, 0.54)},
-	{"name": "Sanguine Crimson Vestments","def": 0.32, "hp_bonus": 65, "price": 185, "color": Color(0.54, 0.12, 0.18)},
-	{"name": "Steel Knight Cuirass",      "def": 0.35, "hp_bonus": 75, "price": 210, "color": Color(0.64, 0.68, 0.74)},
-	{"name": "Oni Hanpon War-Armor",      "def": 0.38, "hp_bonus": 90, "price": 240, "color": Color(0.66, 0.14, 0.14)},
+	{"name": "Tinkertown Brass Exo-Plate","def": 0.28, "hp_bonus": 55,  "price": 155, "color": Color(0.66, 0.48, 0.20)},
+	{"name": "Mermen Abyssal Scale-Mail", "def": 0.30, "hp_bonus": 60,  "price": 170, "color": Color(0.12, 0.48, 0.54)},
+	{"name": "Sanguine Crimson Vestments","def": 0.32, "hp_bonus": 65,  "price": 185, "color": Color(0.54, 0.12, 0.18)},
+	{"name": "Steel Knight Cuirass",      "def": 0.35, "hp_bonus": 75,  "price": 210, "color": Color(0.64, 0.68, 0.74)},
+	{"name": "Oni Hanpon War-Armor",      "def": 0.38, "hp_bonus": 90,  "price": 240, "color": Color(0.66, 0.14, 0.14)},
 	{"name": "Oni Tennen Spirit-Suit",    "def": 0.40, "hp_bonus": 100, "price": 265, "color": Color(0.18, 0.16, 0.36)},
 	{"name": "Dragonsteel Sovereign Plate","def": 0.44,"hp_bonus": 125, "price": 310, "color": Color(0.42, 0.14, 0.14)},
 	{"name": "Astral Archon Regalia",     "def": 0.48, "hp_bonus": 150, "price": 360, "color": Color(0.18, 0.28, 0.46)}
 ]
+
+## Canonical semantic mapping of all 14 ARMORS to their true matching armor GLBs (arm_01..14)
+const ARMOR_ASSET_ID_MAP := {
+	"Leather Trenchcoat": "arm_01",
+	"Ironspire Watch Coat": "arm_02",
+	"Whisperwoods Ranger Garb": "arm_03",
+	"Chainmail Hauberk": "arm_04",
+	"Sunscorch Desert Mail": "arm_05",
+	"Frostpeak Fur-Plate": "arm_06",
+	"Tinkertown Brass Exo-Plate": "arm_07",
+	"Steel Knight Cuirass": "arm_08",
+	"Mermen Abyssal Scale-Mail": "arm_09",
+	"Sanguine Crimson Vestments": "arm_10",
+	"Oni Hanpon War-Armor": "arm_11",
+	"Oni Tennen Spirit-Suit": "arm_12",
+	"Dragonsteel Sovereign Plate": "arm_13",
+	"Astral Archon Regalia": "arm_14"
+}
+
+const HOOK_ASSET_ID_MAP := {
+	"Iron Claw Hook": "hook_01",
+	"Pneumatic Steam Hook": "hook_02",
+	"Spirit Tether": "hook_03",
+	"Crimson Viper Chain": "hook_04",
+	"Astral Anchor Line": "hook_05"
+}
+
+const RACE_ASSET_ID_MAP := {
+	"Human": "studio/human_male",
+	"Highlander": "studio/human_male_hero",
+	"Sanguine": "studio/human_female_hero",
+	"Giant-Kin": "studio/human_male_full",
+	"Ironforge Dwarf": "studio/human_male_full",
+	"Elf-Descendant": "studio/human_female",
+	"Spirit-Touched": "studio/human_female_hero",
+	"Abyss-Blood": "studio/human_male_hero",
+	"Mermen": "studio/human_female_full",
+	"Dragonborn": "studio/human_male_full"
+}
+
+const ATTIRE_ASSET_ID_MAP := {
+	"Woven Agbada & Fila": "att_01",
+	"Isiagu Lion-Head Tunic": "att_02",
+	"Embroidered Babban Riga": "att_03",
+	"Indigo Nomad Tunic": "att_04",
+	"Indigo Nomad Tunic & Staff": "att_04",
+	"Beaded Nguni Mantle": "att_05",
+	"Coastal Kanzu": "att_06",
+	"Coastal Kanzu & Kofia": "att_06",
+	"Victorian Trenchcoat": "att_07",
+	"Victorian Trenchcoat & Top Hat": "att_07",
+	"Silk Scholar Robes": "att_08",
+	"Silk Scholar Robes & Sash": "att_08"
+}
 
 ## 23 Shields
 const SHIELDS: Array[String] = [
@@ -466,6 +642,388 @@ const SHIELDS: Array[String] = [
 	"Abyssal Bone Greatshield", "Astral Prism Ward", "Dragonscale Bulwark", "Clockwork Buckler",
 	"Shadow-Weave Barrier", "Crimson Oath Shield", "Emperor's Bastion"
 ]
+
+## Base surface colors corresponding index-for-index with SHIELDS (23)
+const SHIELD_BASE_COLORS: Array[Color] = [
+	Color(0.46, 0.30, 0.16), # Wooden Buckler
+	Color(0.62, 0.44, 0.24), # Rawhide Targe
+	Color(0.54, 0.24, 0.18), # Nguni Cowhide Shield
+	Color(0.38, 0.40, 0.44), # Iron Buckler
+	Color(0.60, 0.64, 0.70), # Steel Heater Shield
+	Color(0.26, 0.36, 0.56), # Kite Shield
+	Color(0.42, 0.45, 0.50), # Tower Shield
+	Color(0.34, 0.22, 0.14), # Pavise Shield
+	Color(0.28, 0.28, 0.32), # Spiked Targe
+	Color(0.72, 0.52, 0.22), # Bronze Hoplon
+	Color(0.68, 0.56, 0.28), # Lantern Shield
+	Color(0.76, 0.58, 0.20), # Riot Brass Shield
+	Color(0.32, 0.64, 0.72), # Runed Ward Buckler
+	Color(0.84, 0.86, 0.92), # Silver Exorcist Kite
+	Color(0.44, 0.34, 0.20), # Steam-Piston Wall
+	Color(0.90, 0.72, 0.22), # Gilded Sun Aegis
+	Color(0.64, 0.60, 0.54), # Abyssal Bone Greatshield
+	Color(0.36, 0.52, 0.90), # Astral Prism Ward
+	Color(0.56, 0.14, 0.16), # Dragonscale Bulwark
+	Color(0.74, 0.44, 0.20), # Clockwork Buckler
+	Color(0.22, 0.14, 0.34), # Shadow-Weave Barrier
+	Color(0.68, 0.14, 0.20), # Crimson Oath Shield
+	Color(0.24, 0.32, 0.56)  # Emperor's Bastion
+]
+
+## Default Apex rarity tiers for crafting materials, consumables, shared drops, and species special drops
+const ITEM_BASE_RARITY := {
+	# Starter & Crafting Resources
+	"Hardwood": LootRarity.COMMON,
+	"Iron Ingot": LootRarity.COMMON,
+	"Moonlight Herb": LootRarity.RARE,
+	"Spirit Crystal": LootRarity.EPIC,
+	"Astral Essence": LootRarity.LEGENDARY,
+	"Ration Pack": LootRarity.COMMON,
+	"Purified Water": LootRarity.COMMON,
+	"Health Potion": LootRarity.RARE,
+	"Spirit Elixir": LootRarity.EPIC,
+	# Shared Classification Drops (16)
+	"Monster Hide": LootRarity.COMMON,
+	"Raw Prime Meat": LootRarity.COMMON,
+	"Chitin Plate": LootRarity.COMMON,
+	"Venom Sac": LootRarity.RARE,
+	"Brass Gear": LootRarity.RARE,
+	"Steam Core": LootRarity.EPIC,
+	"Sun-Baked Scale": LootRarity.COMMON,
+	"Fang Shard": LootRarity.RARE,
+	"Sea Pearl": LootRarity.RARE,
+	"Abyssal Fin": LootRarity.EPIC,
+	"Spirit Essence": LootRarity.RARE,
+	"Astral Dust": LootRarity.EPIC,
+	"Oni Horn": LootRarity.EPIC,
+	"Cursed Talisman": LootRarity.EPIC,
+	"Dragon Scale": LootRarity.LEGENDARY,
+	"Ember Gland": LootRarity.LEGENDARY,
+	# Species Special Drops (30)
+	"Mossback Carapace": LootRarity.COMMON,
+	"Luminous Antler": LootRarity.RARE,
+	"Raptor Talon": LootRarity.COMMON,
+	"Stalker Prowl Claw": LootRarity.RARE,
+	"Emerald Scythe-Limb": LootRarity.EPIC,
+	"Verdant Dragon Heart": LootRarity.LEGENDARY,
+	"Sun-Tempered Shell": LootRarity.RARE,
+	"Solar Stinger Barb": LootRarity.RARE,
+	"Gilded Scarab Wing": LootRarity.RARE,
+	"Mirage Glass Fang": LootRarity.EPIC,
+	"Basilisk Sun-Eye": LootRarity.LEGENDARY,
+	"Frostwolf Pelt": LootRarity.RARE,
+	"Ivory Glacier Tusk": LootRarity.EPIC,
+	"Rime Crystal Scale": LootRarity.LEGENDARY,
+	"Frozen Soul Lantern": LootRarity.EPIC,
+	"Permafrost Mandible": LootRarity.RARE,
+	"Obsidian Gargoyle Wing": LootRarity.RARE,
+	"Mainspring Coil": LootRarity.RARE,
+	"Tinkertown Piston Core": LootRarity.EPIC,
+	"Hanpon War Mask": LootRarity.LEGENDARY,
+	"Tennen Spirit Armor Core": LootRarity.LEGENDARY,
+	"Ash Wyvern Crest": LootRarity.EPIC,
+	"Molten Basalt Heart": LootRarity.LEGENDARY,
+	"Cinder Silk Powder": LootRarity.RARE,
+	"Obsidian Kanabo Shard": LootRarity.LEGENDARY,
+	"Alpha Taros Crown-Tooth": LootRarity.MYTHIC,
+	"Tidal Shell Plate": LootRarity.COMMON,
+	"Abyssal Serpent Fang": LootRarity.EPIC,
+	"Leviathan Coral Fin": LootRarity.LEGENDARY,
+	"Kraken Ink-Heart": LootRarity.MYTHIC
+}
+
+const ITEM_BASE_COLORS := {
+	"Hardwood": Color(0.46, 0.30, 0.16),
+	"Iron Ingot": Color(0.56, 0.60, 0.64),
+	"Moonlight Herb": Color(0.32, 0.78, 0.66),
+	"Spirit Crystal": Color(0.38, 0.84, 0.96),
+	"Astral Essence": Color(0.74, 0.42, 0.96),
+	"Monster Hide": Color(0.48, 0.34, 0.24),
+	"Raw Prime Meat": Color(0.72, 0.26, 0.22),
+	"Dragon Scale": Color(0.68, 0.22, 0.18),
+	"Ember Gland": Color(0.95, 0.44, 0.14),
+	"Chitin Plate": Color(0.42, 0.48, 0.28),
+	"Venom Sac": Color(0.44, 0.82, 0.22),
+	"Sea Pearl": Color(0.82, 0.92, 0.96),
+	"Abyssal Fin": Color(0.14, 0.56, 0.68),
+	"Spirit Essence": Color(0.42, 0.86, 0.96),
+	"Astral Dust": Color(0.66, 0.46, 0.94),
+	"Brass Gear": Color(0.78, 0.58, 0.24),
+	"Steam Core": Color(0.68, 0.44, 0.22),
+	"Oni Horn": Color(0.76, 0.20, 0.22),
+	"Cursed Talisman": Color(0.48, 0.22, 0.62),
+	"Sun-Baked Scale": Color(0.76, 0.56, 0.26),
+	"Fang Shard": Color(0.84, 0.80, 0.68),
+	"Alpha Taros Crown-Tooth": Color(0.92, 0.26, 0.20),
+	"Kraken Ink-Heart": Color(0.34, 0.14, 0.52)
+}
+
+static func parse_rarity(raw: Variant, fallback: int = LootRarity.COMMON) -> int:
+	if typeof(raw) == TYPE_INT or typeof(raw) == TYPE_FLOAT:
+		return clampi(int(raw), LootRarity.COMMON, LootRarity.MYTHIC)
+	var s := String(raw).strip_edges().to_lower()
+	match s:
+		"0", "common", "factory":
+			return LootRarity.COMMON
+		"1", "rare", "cobalt":
+			return LootRarity.RARE
+		"2", "epic", "void":
+			return LootRarity.EPIC
+		"3", "legendary", "leg", "gilded", "gold":
+			return LootRarity.LEGENDARY
+		"4", "mythic", "heirloom", "red":
+			return LootRarity.MYTHIC
+	return clampi(fallback, LootRarity.COMMON, LootRarity.MYTHIC)
+
+static func get_item_rarity_palette(base_color: Color, rarity: int = LootRarity.COMMON) -> Dictionary:
+	var r: int = clampi(rarity, LootRarity.COMMON, LootRarity.MYTHIC)
+	var style: Dictionary = APEX_RARITY_STYLES.get(r, APEX_RARITY_STYLES[LootRarity.COMMON])
+	var primary_tint: Color = style["primary_tint"] as Color
+	var primary: Color = base_color.lerp(primary_tint, float(style["tint_blend"]))
+	var metallic: float = clampf(0.28 + float(r) * 0.14 + float(style["metallic_delta"]) * 0.5, 0.04, 0.96)
+	var roughness: float = clampf(0.62 - float(r) * 0.11, 0.12, 0.88)
+	var accent: Color = style["trim_accent"] as Color
+	var emission_energy: float = float(style["emission_energy"])
+	var emission: Color = Color(0.0, 0.0, 0.0) if r == LootRarity.COMMON else accent * (0.45 + float(r) * 0.18)
+	return {
+		"rarity": r,
+		"rarity_name": String(style["name"]),
+		"theme": String(style["theme"]),
+		"hex": String(style["hex"]),
+		"color": RARITY_COLORS.get(r, Color.WHITE),
+		"base_color": base_color,
+		"primary": primary,
+		"accent": accent,
+		"secondary": style["secondary_tone"],
+		"emission": emission,
+		"emission_energy": emission_energy,
+		"metallic": metallic,
+		"roughness": roughness
+	}
+
+static func get_weapon_spec(weapon_idx: int, rarity: int = LootRarity.COMMON) -> Dictionary:
+	var idx: int = clampi(weapon_idx, 0, WEAPONS.size() - 1)
+	var w: Dictionary = WEAPONS[idx]
+	var prof_key: String = String(w.get("profile", "FORGED_STEEL_BLADE"))
+	var prof: Dictionary = WEAPON_3D_PBR_TEXTURE_PROFILES.get(prof_key, WEAPON_3D_PBR_TEXTURE_PROFILES["FORGED_STEEL_BLADE"])
+	var pal: Dictionary = get_item_rarity_palette(prof["albedo"] as Color, rarity)
+	var wname: String = String(w.get("name", "Weapon"))
+	pal["index"] = idx
+	pal["name"] = wname
+	pal["type"] = String(w.get("type", "melee"))
+	pal["asset_id"] = get_weapon_asset_id(wname)
+	pal["dmg"] = int(round(float(w.get("dmg", 18)) * float(RARITY_DAMAGE_MULT.get(pal["rarity"], 1.0))))
+	return pal
+
+static func get_armor_spec(armor_idx: int, rarity: int = LootRarity.COMMON) -> Dictionary:
+	var idx: int = clampi(armor_idx, 0, ARMORS.size() - 1)
+	var armor: Dictionary = ARMORS[idx]
+	var pal: Dictionary = get_item_rarity_palette(Color(armor.get("color", Color.GRAY)), rarity)
+	var r: int = int(pal["rarity"])
+	var aname: String = String(armor.get("name", "Armor"))
+	pal["index"] = idx
+	pal["name"] = aname
+	pal["asset_id"] = get_armor_asset_id(aname)
+	pal["def"] = clampf(float(armor.get("def", 0.1)) + float(r) * 0.035, 0.0, 0.75)
+	pal["hp_bonus"] = int(round(float(armor.get("hp_bonus", 10)) * (1.0 + float(r) * 0.25)))
+	pal["price"] = int(round(float(armor.get("price", 45)) * (1.0 + float(r) * 0.8)))
+	return pal
+
+static func get_shield_spec(shield_idx: int, rarity: int = LootRarity.COMMON) -> Dictionary:
+	var idx: int = clampi(shield_idx, 0, SHIELDS.size() - 1)
+	var base_col: Color = SHIELD_BASE_COLORS[idx] if idx < SHIELD_BASE_COLORS.size() else Color(0.55, 0.58, 0.62)
+	var pal: Dictionary = get_item_rarity_palette(base_col, rarity)
+	var r: int = int(pal["rarity"])
+	var sname: String = SHIELDS[idx]
+	pal["index"] = idx
+	pal["name"] = sname
+	pal["asset_id"] = get_shield_asset_id(sname)
+	pal["def_bonus"] = 0.05 + float(idx) * 0.008 + float(r) * 0.03
+	pal["price"] = int(round((35.0 + float(idx) * 12.0) * (1.0 + float(r) * 0.8)))
+	return pal
+
+static func get_hook_spec(hook_type: int, rarity: int = LootRarity.COMMON) -> Dictionary:
+	var clamped_hook: int = clampi(hook_type, GrapplingHookType.IRON_CLAW, GrapplingHookType.ASTRAL_ANCHOR)
+	var base: Dictionary = GRAPPLING_HOOK_SPECS.get(clamped_hook, GRAPPLING_HOOK_SPECS[GrapplingHookType.IRON_CLAW])
+	var pal: Dictionary = get_item_rarity_palette(Color(base.get("color", Color.GRAY)), rarity)
+	var r: int = int(pal["rarity"])
+	var hname: String = String(base.get("name", "Hook"))
+	pal["hook_type"] = clamped_hook
+	pal["name"] = hname
+	pal["asset_id"] = get_hook_asset_id(hname)
+	pal["range"] = float(base.get("range", 38.0)) + float(r) * 4.0
+	pal["pull"] = float(base.get("pull", 22.0)) + float(r) * 2.5
+	return pal
+
+static func get_default_item_rarity(item_name: String) -> int:
+	if ITEM_BASE_RARITY.has(item_name):
+		return int(ITEM_BASE_RARITY[item_name])
+	for w in WEAPONS:
+		if String(w.get("name", "")) == item_name:
+			var lvl: int = int(w.get("lvl", 1))
+			if lvl >= 32:
+				return LootRarity.MYTHIC
+			if lvl >= 20:
+				return LootRarity.LEGENDARY
+			if lvl >= 11:
+				return LootRarity.EPIC
+			if lvl >= 5:
+				return LootRarity.RARE
+			return LootRarity.COMMON
+	for a in ARMORS:
+		if String(a.get("name", "")) == item_name:
+			var price: int = int(a.get("price", 45))
+			if price >= 300:
+				return LootRarity.MYTHIC
+			if price >= 210:
+				return LootRarity.LEGENDARY
+			if price >= 130:
+				return LootRarity.EPIC
+			if price >= 80:
+				return LootRarity.RARE
+			return LootRarity.COMMON
+	var shield_pos: int = SHIELDS.find(item_name)
+	if shield_pos >= 0:
+		if shield_pos >= 20:
+			return LootRarity.MYTHIC
+		if shield_pos >= 15:
+			return LootRarity.LEGENDARY
+		if shield_pos >= 10:
+			return LootRarity.EPIC
+		if shield_pos >= 4:
+			return LootRarity.RARE
+		return LootRarity.COMMON
+	for hk in GRAPPLING_HOOK_SPECS.keys():
+		if String(GRAPPLING_HOOK_SPECS[hk].get("name", "")) == item_name:
+			return clampi(int(hk), LootRarity.COMMON, LootRarity.MYTHIC)
+	return LootRarity.COMMON
+
+static func get_item_color_variation(item_name: String, rarity_override: int = -1) -> Dictionary:
+	var rarity: int = clampi(rarity_override, LootRarity.COMMON, LootRarity.MYTHIC) if rarity_override >= 0 else get_default_item_rarity(item_name)
+	for i in range(WEAPONS.size()):
+		if String(WEAPONS[i].get("name", "")) == item_name:
+			return get_weapon_spec(i, rarity)
+	for i in range(ARMORS.size()):
+		if String(ARMORS[i].get("name", "")) == item_name:
+			return get_armor_spec(i, rarity)
+	var shield_idx: int = SHIELDS.find(item_name)
+	if shield_idx >= 0:
+		return get_shield_spec(shield_idx, rarity)
+	for hk in GRAPPLING_HOOK_SPECS.keys():
+		if String(GRAPPLING_HOOK_SPECS[hk].get("name", "")) == item_name:
+			return get_hook_spec(int(hk), rarity)
+	var base_col: Color
+	if ITEM_BASE_COLORS.has(item_name):
+		base_col = ITEM_BASE_COLORS[item_name] as Color
+	else:
+		var h: float = fmod(absf(float(item_name.hash())) * 0.6180339887, 1.0)
+		base_col = Color.from_hsv(h, 0.45, 0.72)
+	var pal: Dictionary = get_item_rarity_palette(base_col, rarity)
+	pal["name"] = item_name
+	return pal
+
+static func get_weapon_asset_id(weapon_name: String) -> String:
+	if WEAPON_ASSET_ID_MAP.has(weapon_name):
+		return String(WEAPON_ASSET_ID_MAP[weapon_name])
+	var lower: String = weapon_name.strip_edges().to_lower()
+	for k in WEAPON_ASSET_ID_MAP.keys():
+		if String(k).to_lower() == lower:
+			return String(WEAPON_ASSET_ID_MAP[k])
+	return ""
+
+static func get_armor_asset_id(armor_name: String) -> String:
+	if ARMOR_ASSET_ID_MAP.has(armor_name):
+		return String(ARMOR_ASSET_ID_MAP[armor_name])
+	var lower: String = armor_name.strip_edges().to_lower()
+	for k in ARMOR_ASSET_ID_MAP.keys():
+		if String(k).to_lower() == lower:
+			return String(ARMOR_ASSET_ID_MAP[k])
+	return ""
+
+static func get_shield_asset_id(shield_name: String) -> String:
+	if shield_name in SHIELDS:
+		return "studio/shield"
+	var lower: String = shield_name.strip_edges().to_lower()
+	for s in SHIELDS:
+		if s.to_lower() == lower:
+			return "studio/shield"
+	return ""
+
+static func get_hook_asset_id(hook_name: String) -> String:
+	if HOOK_ASSET_ID_MAP.has(hook_name):
+		return String(HOOK_ASSET_ID_MAP[hook_name])
+	var lower: String = hook_name.strip_edges().to_lower()
+	for k in HOOK_ASSET_ID_MAP.keys():
+		if String(k).to_lower() == lower:
+			return String(HOOK_ASSET_ID_MAP[k])
+	return ""
+
+static func get_race_asset_id(race_name: String) -> String:
+	if RACE_ASSET_ID_MAP.has(race_name):
+		return String(RACE_ASSET_ID_MAP[race_name])
+	var lower: String = race_name.strip_edges().to_lower()
+	for k in RACE_ASSET_ID_MAP.keys():
+		if String(k).to_lower() == lower:
+			return String(RACE_ASSET_ID_MAP[k])
+	return ""
+
+static func get_attire_asset_id(attire_name: String) -> String:
+	if ATTIRE_ASSET_ID_MAP.has(attire_name):
+		return String(ATTIRE_ASSET_ID_MAP[attire_name])
+	var lower: String = attire_name.strip_edges().to_lower()
+	for k in ATTIRE_ASSET_ID_MAP.keys():
+		if String(k).to_lower() == lower:
+			return String(ATTIRE_ASSET_ID_MAP[k])
+	return ""
+
+static func is_bow_weapon(weapon_name: String) -> bool:
+	var lower: String = weapon_name.strip_edges().to_lower()
+	for w in WEAPONS:
+		if String(w.get("name", "")).to_lower() == lower:
+			return String(w.get("type", "")) == "bow"
+	return ("bow" in lower) and not ("crossbow" in lower)
+
+static func get_weapon_socket_profile(weapon_name: String) -> Dictionary:
+	var wtype: String = "melee"
+	var matched_name: String = weapon_name
+	var lower: String = weapon_name.strip_edges().to_lower()
+	for w in WEAPONS:
+		if String(w.get("name", "")).to_lower() == lower:
+			wtype = String(w.get("type", "melee"))
+			matched_name = String(w.get("name", weapon_name))
+			break
+	var asset_id: String = get_weapon_asset_id(matched_name)
+	var flex_rig: String = ""
+	var sockets: Array[String] = ["Grip_Socket", "Tip_Socket"]
+	var flex_nodes: Array[String] = []
+	var blend_shapes: Array[String] = []
+	if wtype == "bow":
+		flex_rig = "bow"
+		sockets = ["Grip_Socket", "Muzzle_Socket", "Nock_Socket"]
+		flex_nodes = ["Limb_Upper", "Limb_Lower", "Limb_-1", "Limb_1", "Bowstring", "bow_limb_upper", "bow_limb_lower", "bow_string"]
+		blend_shapes = ["draw_string"]
+	elif wtype == "crossbow":
+		flex_rig = "crossbow"
+		sockets = ["Grip_Socket", "Muzzle_Socket", "Nock_Socket"]
+		flex_nodes = ["Steel_Prod", "prod_L", "prod_R", "crossbow_prod_L", "crossbow_prod_R", "Bowstring", "crossbow_string", "Loaded_Bolt"]
+		blend_shapes = ["string_cocked"]
+	elif wtype == "firearm":
+		sockets = ["Grip_Socket", "Muzzle_Socket"]
+	elif wtype == "arcane":
+		sockets = ["Grip_Socket", "Tip_Socket", "Muzzle_Socket"]
+	elif matched_name in SHIELDS:
+		wtype = "shield"
+		asset_id = get_shield_asset_id(matched_name)
+		sockets = ["Grip_Socket"]
+	return {
+		"name": matched_name,
+		"asset_id": asset_id,
+		"type": wtype,
+		"flex_rig": flex_rig,
+		"sockets": sockets,
+		"flex_nodes": flex_nodes,
+		"blend_shapes": blend_shapes
+	}
 
 static func roll_weighted_race() -> Dictionary:
 	var total := 0
@@ -491,12 +1049,33 @@ static func random_cultural_identity(culture: String = "") -> Dictionary:
 		"attire": pool["attire"]
 	}
 
-static func build_pbr_material(profile_key: String, rarity: int = LootRarity.COMMON) -> StandardMaterial3D:
-	var spec: Dictionary = WEAPON_3D_PBR_TEXTURE_PROFILES.get(profile_key, WEAPON_3D_PBR_TEXTURE_PROFILES["FORGED_STEEL_BLADE"])
+static func build_rarity_accent_material(rarity: int = LootRarity.COMMON) -> StandardMaterial3D:
+	var r: int = clampi(rarity, LootRarity.COMMON, LootRarity.MYTHIC)
+	var style: Dictionary = APEX_RARITY_STYLES.get(r, APEX_RARITY_STYLES[LootRarity.COMMON])
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = spec["albedo"]
-	mat.metallic = float(spec["metallic"])
-	mat.roughness = float(spec["roughness"])
+	var trim_accent: Color = style["trim_accent"] as Color
+	mat.albedo_color = Color(maxf(trim_accent.r, 0.0706), maxf(trim_accent.g, 0.0784), maxf(trim_accent.b, 0.1020), trim_accent.a)
+	mat.metallic = clampf(0.35 + float(r) * 0.15, 0.35, 0.96)
+	mat.roughness = clampf(0.65 - float(r) * 0.13, 0.12, 0.65)
+	if r >= LootRarity.RARE:
+		mat.emission_enabled = true
+		mat.emission = trim_accent
+		mat.emission_energy_multiplier = 0.55 + float(r - LootRarity.RARE) * 0.60
+	else:
+		mat.emission_enabled = false
+	return mat
+
+static func build_pbr_material(profile_key: String, rarity: int = LootRarity.COMMON) -> StandardMaterial3D:
+	var r: int = clampi(rarity, LootRarity.COMMON, LootRarity.MYTHIC)
+	var spec: Dictionary = WEAPON_3D_PBR_TEXTURE_PROFILES.get(profile_key, WEAPON_3D_PBR_TEXTURE_PROFILES["FORGED_STEEL_BLADE"])
+	var style: Dictionary = APEX_RARITY_STYLES.get(r, APEX_RARITY_STYLES[LootRarity.COMMON])
+
+	var mat := StandardMaterial3D.new()
+	var base_albedo: Color = spec["albedo"] as Color
+	var tinted: Color = base_albedo.lerp(style["primary_tint"] as Color, float(style["tint_blend"]))
+	mat.albedo_color = Color(maxf(tinted.r, 0.0706), maxf(tinted.g, 0.0784), maxf(tinted.b, 0.1020), tinted.a)
+	mat.metallic = clampf(float(spec["metallic"]) + float(style["metallic_delta"]), 0.02, 1.0)
+	mat.roughness = clampf(float(spec["roughness"]) + float(style["roughness_delta"]), 0.06, 0.95)
 
 	var noise := FastNoiseLite.new()
 	noise.frequency = float(spec["noise_freq"])
@@ -512,11 +1091,15 @@ static func build_pbr_material(profile_key: String, rarity: int = LootRarity.COM
 	mat.normal_texture = normal_tex
 	mat.normal_scale = float(spec["normal_scale"])
 
-	var base_emission: Color = spec["emission"]
-	if rarity >= LootRarity.EPIC or base_emission.v > 0.05:
+	var base_emission: Color = spec["emission"] as Color
+	var trim_accent: Color = style["trim_accent"] as Color
+	if r >= LootRarity.RARE:
 		mat.emission_enabled = true
-		var rarity_tint: Color = RARITY_COLORS.get(rarity, Color.WHITE)
-		mat.emission = base_emission.lerp(rarity_tint, 0.55) if base_emission.v > 0.05 else rarity_tint * 0.45
-		mat.emission_energy_multiplier = 0.6 + float(rarity) * 0.35
+		mat.emission = base_emission.lerp(trim_accent, 0.50 + float(r) * 0.08) if base_emission.v > 0.05 else trim_accent * (0.35 + float(r) * 0.18)
+		mat.emission_energy_multiplier = float(style["emission_energy"])
+	elif base_emission.v > 0.05:
+		mat.emission_enabled = true
+		mat.emission = base_emission * 0.45
+		mat.emission_energy_multiplier = 0.22
 
 	return mat

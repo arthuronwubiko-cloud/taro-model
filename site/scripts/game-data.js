@@ -219,7 +219,7 @@
     { cmd: '/summon Sea_Serpent 50', cat: 'World', desc: 'Spawns any named creature species at optional custom level directly ahead of the player.' },
     { cmd: '/tpbiome tinkertown', cat: 'Travel', desc: 'Warps immediately to hub, whisperwoods, desert, tundra, ashlands, tinkertown, or harbor.' },
     { cmd: '/weather blood_tempest', cat: 'Weather', desc: 'Sets weather or triggers a cataclysm: clear, overcast, rain, wind, snow, blood_tempest, ash_blizzard, astral_maelstrom, crisis, status.' },
-    { cmd: '/preset low_power', cat: 'Graphics', desc: 'Applies 30 FPS / 260m / 3x3 chunk battery-saving preset (also supports effect, balanced, ultra).' },
+    { cmd: '/preset low_power', cat: 'Graphics', desc: 'Applies 30 FPS / 260m / 3x3 chunk battery-saving preset (also supports balanced for 8 GB normal 60 FPS / 5x5 chunks, effect, high_res for High-Res Effects, ultra, and /fx high_res).' },
     { cmd: '/save manual', cat: 'Save', desc: 'Writes ZSTD-compressed manual save to user://legends_of_taros_save.zstd (/load to restore).' }
   ];
 

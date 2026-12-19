@@ -1,0 +1,616 @@
+[
+  {
+    "asset_id": "kenney-interface-sounds",
+    "title": "Kenney Interface Sounds",
+    "local_paths": [
+      "assets/audio/sfx/ui_click_01.ogg",
+      "assets/audio/sfx/ui_click_02.ogg",
+      "assets/audio/sfx/ui_click_03.ogg",
+      "assets/audio/sfx/ui_confirm_01.ogg",
+      "assets/audio/sfx/ui_confirm_02.ogg",
+      "assets/audio/sfx/ui_back_01.ogg",
+      "assets/audio/sfx/ui_back_02.ogg",
+      "assets/audio/sfx/ui_error_01.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "Kenney",
+    "website_url": "https://kenney.nl",
+    "source_page_url": "https://kenney.nl/assets/interface-sounds",
+    "download_url": "https://kenney.nl/assets/interface-sounds",
+    "creator_or_owner": "Kenney Vleugels (Kenney.nl)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted/normalized selected UI SFX to OGG Vorbis 44.1kHz",
+    "attribution_text": "\"Kenney Interface Sounds\" by Kenney Vleugels (Kenney.nl) (Kenney), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/ui_click_01.ogg": "9eec100f9828b5cc0fa797720315c212be39ec31f278adbace4ab611b7509b01",
+      "assets/audio/sfx/ui_click_02.ogg": "529f7de26cbedd6eb0bfb8d51e7cd39223915c5d0deda41a645b3ed22e4a2c1b",
+      "assets/audio/sfx/ui_click_03.ogg": "47fd2cdc788f0b20836a4130b4915ea00dfc3def773007365e82bae04df13a9b",
+      "assets/audio/sfx/ui_confirm_01.ogg": "9cae4cfc3f01aafe865570c1e0036e5a87c74b051271eaafa4fafb43917cf12b",
+      "assets/audio/sfx/ui_confirm_02.ogg": "b83253712ebdebd9697e0f7efcfbda1dd3acb9ccb6101d703f6129996e703371",
+      "assets/audio/sfx/ui_back_01.ogg": "8e5f3df4d038591b663386412af8167015563f0d4cde72470ff5c3958c8dfef7",
+      "assets/audio/sfx/ui_back_02.ogg": "32ad8737c7246f6626b387833d56388ede520d4412000fb6f881016eab15604b",
+      "assets/audio/sfx/ui_error_01.ogg": "c1508e0166e0eb20fad1ef55671587205f96b64f99eb57f9d2132ed25508093f"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/kenney-interface-sounds.txt"
+  },
+  {
+    "asset_id": "kenney-ui-audio",
+    "title": "Kenney UI Audio",
+    "local_paths": [
+      "assets/audio/sfx/ui_hover_01.ogg",
+      "assets/audio/sfx/ui_hover_02.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "Kenney",
+    "website_url": "https://kenney.nl",
+    "source_page_url": "https://kenney.nl/assets/ui-audio",
+    "download_url": "https://kenney.nl/assets/ui-audio",
+    "creator_or_owner": "Kenney Vleugels (Kenney.nl)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted selected hover rollover SFX to OGG Vorbis 44.1kHz",
+    "attribution_text": "\"Kenney UI Audio\" by Kenney Vleugels (Kenney.nl) (Kenney), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/ui_hover_01.ogg": "6f03fd6a483e4eb273feebab9ded9d458aef24724066e413bd6709d20b4a0e19",
+      "assets/audio/sfx/ui_hover_02.ogg": "9d9a8eef0c62dc2f4a9c71759c365bfd6187ca46235fdfc0755f5c7060e848d1"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/kenney-ui-audio.txt"
+  },
+  {
+    "asset_id": "kenney-impact-sounds",
+    "title": "Kenney Impact Sounds",
+    "local_paths": [
+      "assets/audio/sfx/footstep_stone_01.ogg",
+      "assets/audio/sfx/footstep_stone_02.ogg",
+      "assets/audio/sfx/footstep_stone_03.ogg",
+      "assets/audio/sfx/footstep_stone_04.ogg",
+      "assets/audio/sfx/footstep_grass_01.ogg",
+      "assets/audio/sfx/footstep_grass_02.ogg",
+      "assets/audio/sfx/footstep_grass_03.ogg",
+      "assets/audio/sfx/footstep_grass_04.ogg",
+      "assets/audio/sfx/footstep_wood_01.ogg",
+      "assets/audio/sfx/footstep_wood_02.ogg",
+      "assets/audio/sfx/footstep_wood_03.ogg",
+      "assets/audio/sfx/footstep_wood_04.ogg",
+      "assets/audio/sfx/footstep_snow_01.ogg",
+      "assets/audio/sfx/footstep_snow_02.ogg",
+      "assets/audio/sfx/land_01.ogg",
+      "assets/audio/sfx/land_02.ogg",
+      "assets/audio/sfx/hit_01.ogg",
+      "assets/audio/sfx/hit_02.ogg",
+      "assets/audio/sfx/hit_03.ogg",
+      "assets/audio/sfx/crit_01.ogg",
+      "assets/audio/sfx/crit_02.ogg",
+      "assets/audio/sfx/block_01.ogg",
+      "assets/audio/sfx/block_02.ogg",
+      "assets/audio/sfx/shield_shatter_01.ogg",
+      "assets/audio/sfx/shield_shatter_02.ogg",
+      "assets/audio/sfx/enemy_hurt_construct_01.ogg",
+      "assets/audio/sfx/enemy_hurt_construct_02.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "Kenney",
+    "website_url": "https://kenney.nl",
+    "source_page_url": "https://kenney.nl/assets/impact-sounds",
+    "download_url": "https://kenney.nl/assets/impact-sounds",
+    "creator_or_owner": "Kenney Vleugels (Kenney.nl)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted selected footsteps, impacts, block, shatter, and construct hurt SFX to mono OGG Vorbis",
+    "attribution_text": "\"Kenney Impact Sounds\" by Kenney Vleugels (Kenney.nl) (Kenney), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/footstep_stone_01.ogg": "23b103f3019d4023c2b79768c9bb52d60829a49c0bf4d279f8c60abe348610c1",
+      "assets/audio/sfx/footstep_stone_02.ogg": "a81d2ac8182b027021f36a500eec86f477f5a57c71ad7c4c68c7533055abd900",
+      "assets/audio/sfx/footstep_stone_03.ogg": "fd61c4e31b9b3bc6800f9a4208f5b54bd2da768bed3bc5ff8980bc6024c5ac6b",
+      "assets/audio/sfx/footstep_stone_04.ogg": "6d4b14198181d169ddc732365c0bd528a9dec808346ed5bf615f536f1b0d27d0",
+      "assets/audio/sfx/footstep_grass_01.ogg": "d127b5c79bded2092034274636b35d80bc2426402dbf63b7b9deb0e76da5aee2",
+      "assets/audio/sfx/footstep_grass_02.ogg": "2b2491db8468da1c70f9d840f9ed4a13d699c02b940ad3c0882456b2b978c84a",
+      "assets/audio/sfx/footstep_grass_03.ogg": "160fc0f0a7212711162532f1494bcb3df6e71e19b4ea4858722aca5addb84ca3",
+      "assets/audio/sfx/footstep_grass_04.ogg": "7736ab758ab6ca8028e2b25a8f4eaa6cb320e0041b7dd61ed1dde1c0a41d1e52",
+      "assets/audio/sfx/footstep_wood_01.ogg": "2f1c540cca18c84b12cbea57f4039192166fdc151a64bc8cc4656a1c7c3e057f",
+      "assets/audio/sfx/footstep_wood_02.ogg": "b7c8679f4d89d916c1f42c9dfdcd5c5c0aef72c4cb88e75f522b7569d0cebd93",
+      "assets/audio/sfx/footstep_wood_03.ogg": "f8a4c86ed2e1808969e70e807d172c93ce33b14e2a471fe63ded417bb8f0f66a",
+      "assets/audio/sfx/footstep_wood_04.ogg": "78521ef71e2f38902f893c1c577440ca7f1920dc847ae27357ae165252373a63",
+      "assets/audio/sfx/footstep_snow_01.ogg": "c96df940d293cf1478fdd8c05326d8924c945b3770b4e100dd470622f1cc9f17",
+      "assets/audio/sfx/footstep_snow_02.ogg": "2d6080bd964b622a1f655df547c06830abd7a7036c9034508c804c7d172c5d89",
+      "assets/audio/sfx/land_01.ogg": "2b27293f523ba1983c1ade1d07b180924f23d43c4cf5ac5adfd2aea266c05845",
+      "assets/audio/sfx/land_02.ogg": "dcb3aa2b2d27a160f2d6bce095fb8bc4758bd54d76c06ef82817f422d666cf9e",
+      "assets/audio/sfx/hit_01.ogg": "e8ea684ea3aca621df884a43c7b0c97e932e6942e0683f624d962b00a49b5143",
+      "assets/audio/sfx/hit_02.ogg": "5219807776475339dbc146f6ff9fa6c62f59a836782d5fd50fd0f025821cd3dc",
+      "assets/audio/sfx/hit_03.ogg": "36e84afc6383520c825ab72fde7db76f3de00e20a5c5b3470d1550dd4991202e",
+      "assets/audio/sfx/crit_01.ogg": "d72d676bc769fc3cccb30718bd5a238c1d3a3a12ee83947a87fae10d2da32b11",
+      "assets/audio/sfx/crit_02.ogg": "7425cf9a4d98d74c909255ae1671d1a3f2a9caf345c7b4565c04acc3b6d7e8dd",
+      "assets/audio/sfx/block_01.ogg": "3f72a6f7caaa2200dc6c2cec0c614f853faeb5d3c78d948ccc195f3dfec0f102",
+      "assets/audio/sfx/block_02.ogg": "23dbe6c94b522ea977062855504ffe0a6ff31436fda6264afd043d873d89014f",
+      "assets/audio/sfx/shield_shatter_01.ogg": "5109b2cb4b553c5f3e11204999ff917f0ee5eff509cbd27962dc2524f9c23282",
+      "assets/audio/sfx/shield_shatter_02.ogg": "70290f32561d9b921bb8bd72fd039af142383543002cb63f664fbd3b72aa74f1",
+      "assets/audio/sfx/enemy_hurt_construct_01.ogg": "df3bef6b7e4a57d789f69fb5b24ff3f9f155e30aef688c83cd93a4eec296881f",
+      "assets/audio/sfx/enemy_hurt_construct_02.ogg": "71566fa1f5e3294676038986262c87dbd8f97c6a722b3e428782c2ef40b82440"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/kenney-impact-sounds.txt"
+  },
+  {
+    "asset_id": "kenney-rpg-audio",
+    "title": "Kenney RPG Audio",
+    "local_paths": [
+      "assets/audio/sfx/jump_01.ogg",
+      "assets/audio/sfx/jump_02.ogg",
+      "assets/audio/sfx/pickup_01.ogg",
+      "assets/audio/sfx/pickup_02.ogg",
+      "assets/audio/sfx/grapple_01.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "Kenney",
+    "website_url": "https://kenney.nl",
+    "source_page_url": "https://kenney.nl/assets/rpg-audio",
+    "download_url": "https://kenney.nl/assets/rpg-audio",
+    "creator_or_owner": "Kenney Vleugels (Kenney.nl)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted selected jump, pickup, and grapple latch SFX to mono OGG Vorbis",
+    "attribution_text": "\"Kenney RPG Audio\" by Kenney Vleugels (Kenney.nl) (Kenney), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/jump_01.ogg": "d224fb96a714e497b33a80f58c80b488a858835d2ac5c774d2bcb93f77e4cc44",
+      "assets/audio/sfx/jump_02.ogg": "7c07b6353da5109e499638b1f2493cc7e17017af8fb98e4bee52a18b3def37f2",
+      "assets/audio/sfx/pickup_01.ogg": "dbf669c5696df845d13d5af40244db9ce88b529d56e6339a75fd55dcb0626bd6",
+      "assets/audio/sfx/pickup_02.ogg": "5f76027f6cec995b24fa958c7f83492b66233d63d37738c5edc769823ef113f9",
+      "assets/audio/sfx/grapple_01.ogg": "9a95a5c4bbb9b58de438f41971189e4d3bc08168182f71d6ddb455897729ef9f"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/kenney-rpg-audio.txt"
+  },
+  {
+    "asset_id": "kenney-music-jingles",
+    "title": "Kenney Music Jingles",
+    "local_paths": [
+      "assets/audio/sfx/level_up_01.ogg",
+      "assets/audio/sfx/quest_complete_01.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "Kenney",
+    "website_url": "https://kenney.nl",
+    "source_page_url": "https://kenney.nl/assets/music-jingles",
+    "download_url": "https://kenney.nl/assets/music-jingles",
+    "creator_or_owner": "Kenney Vleugels (Kenney.nl)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted level-up and quest fanfare jingles to OGG Vorbis 44.1kHz",
+    "attribution_text": "\"Kenney Music Jingles\" by Kenney Vleugels (Kenney.nl) (Kenney), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/level_up_01.ogg": "01b0a6bdcaf015d2f4293e3c4eebe092c770a7d23b4d711f8a008d8d8842b343",
+      "assets/audio/sfx/quest_complete_01.ogg": "150be9ece3c663129954a540d2762dfc429523ed24191b0b8b76d95cef2194a9"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/kenney-music-jingles.txt"
+  },
+  {
+    "asset_id": "oga-swishes-sound-pack",
+    "title": "Swishes Sound Pack",
+    "local_paths": [
+      "assets/audio/sfx/dodge_01.ogg",
+      "assets/audio/sfx/dodge_02.ogg",
+      "assets/audio/sfx/swing_heavy_03.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/swishes-sound-pack",
+    "download_url": "https://opengameart.org/sites/default/files/swishes.zip",
+    "creator_or_owner": "artisticdude",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted selected WAV swishes to mono OGG Vorbis 44.1kHz for dodge & heavy swing",
+    "attribution_text": "\"Swishes Sound Pack\" by artisticdude (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/dodge_01.ogg": "7efe0ed456d32883b6a50934a4a9543d8d5fff456557daa8cc02b0b6ba2ee232",
+      "assets/audio/sfx/dodge_02.ogg": "25cd23cfd6d398b10b2fc67af644e892ae3f7556e4b24feba5449ccdfe9a12ea",
+      "assets/audio/sfx/swing_heavy_03.ogg": "b4a83bfe80e27f84ff916aa4e6319a98d4cfa6d9ab9a94aae901eab51c68054f"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-swishes-sound-pack.txt"
+  },
+  {
+    "asset_id": "oga-20-sword-sfx",
+    "title": "20 Sword Sound Effects (Attacks and Clashes)",
+    "local_paths": [
+      "assets/audio/sfx/swing_light_01.ogg",
+      "assets/audio/sfx/swing_light_02.ogg",
+      "assets/audio/sfx/swing_light_03.ogg",
+      "assets/audio/sfx/swing_heavy_01.ogg",
+      "assets/audio/sfx/swing_heavy_02.ogg",
+      "assets/audio/sfx/parry_01.ogg",
+      "assets/audio/sfx/parry_02.ogg",
+      "assets/audio/sfx/parry_03.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes",
+    "download_url": "https://opengameart.org/sites/default/files/sword_-_starninjas_1.zip",
+    "creator_or_owner": "StarNinjas",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Re-encoded selected sword swing and parry clash SFX to mono OGG Vorbis 44.1kHz",
+    "attribution_text": "\"20 Sword Sound Effects (Attacks and Clashes)\" by StarNinjas (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/swing_light_01.ogg": "2383abbe44049e2801d9148f8f0bc8e78d55a2e1115f3e2d72642689109e8a06",
+      "assets/audio/sfx/swing_light_02.ogg": "8d0a98ca93e059aabdc3c73f883112c5c3cccd9934adf5301afbd37392fd98ce",
+      "assets/audio/sfx/swing_light_03.ogg": "be896a8059f1cb3f415906ad5aa99a53e06b1645db183a76e4a48552f0421d70",
+      "assets/audio/sfx/swing_heavy_01.ogg": "a06df20095e7f2965c53193983a65e58d9af96bc91f83924551fec4d3969d7ce",
+      "assets/audio/sfx/swing_heavy_02.ogg": "32eae143f0012d18e415abace597a8a24fae7af1e1da48eebe23ffe5bd84133c",
+      "assets/audio/sfx/parry_01.ogg": "e56df2359ddaa2fed75f17d96ae166cf9fe8136aa0df4b06a913832cda73bfba",
+      "assets/audio/sfx/parry_02.ogg": "6546147dcf098cece360010ff863312249f4bdc3214b046e7705b15d05e11dab",
+      "assets/audio/sfx/parry_03.ogg": "7d76a26af44873ebc64a72b18abe5abb185be3d6776b57e6cf4b86326ede837b"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-20-sword-sfx.txt"
+  },
+  {
+    "asset_id": "oga-80-cc0-rpg-sfx",
+    "title": "80 CC0 RPG SFX",
+    "local_paths": [
+      "assets/audio/sfx/pickup_03.ogg",
+      "assets/audio/sfx/arcane_cast_01.ogg",
+      "assets/audio/sfx/arcane_cast_02.ogg",
+      "assets/audio/sfx/grapple_02.ogg",
+      "assets/audio/sfx/enemy_death_dragon_02.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/80-cc0-rpg-sfx",
+    "download_url": "https://opengameart.org/sites/default/files/80-CC0-RPG-SFX_0.zip",
+    "creator_or_owner": "rubberduck",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Re-encoded selected gem pickup, spell, and roar SFX to mono OGG Vorbis 44.1kHz",
+    "attribution_text": "\"80 CC0 RPG SFX\" by rubberduck (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/pickup_03.ogg": "68f25f2a24380ce0dd90eddc7e48ff7cdaff7d6ec245627537bc9bcb3160e17a",
+      "assets/audio/sfx/arcane_cast_01.ogg": "57c6058fce5a4772c9e8d39c279e22ea64abe0cc90760f0a66720d512afbb73d",
+      "assets/audio/sfx/arcane_cast_02.ogg": "69342d7756d8301210fe883bdfb23be663a5389a51b105976e11c6e3f7f4440e",
+      "assets/audio/sfx/grapple_02.ogg": "23db693e0c2ddd06a58f09f3428318add8a0cbb865e84d6795670760953d867e",
+      "assets/audio/sfx/enemy_death_dragon_02.ogg": "e5c5445f3eadcb351bd9c770d457b81ef2b06876c651324e945b369cc45def99"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-80-cc0-rpg-sfx.txt"
+  },
+  {
+    "asset_id": "oga-100-cc0-sfx-2",
+    "title": "100 CC0 SFX #2",
+    "local_paths": [
+      "assets/audio/sfx/thunder_03.ogg",
+      "assets/audio/sfx/enemy_death_construct_01.ogg",
+      "assets/audio/sfx/enemy_death_construct_02.ogg",
+      "assets/audio/sfx/ranged_fire_01.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/100-cc0-sfx-2",
+    "download_url": "https://opengameart.org/sites/default/files/sfx_100_v2.zip",
+    "creator_or_owner": "rubberduck",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Re-encoded selected thunder, construct metal death, and bow/hit SFX to OGG Vorbis 44.1kHz",
+    "attribution_text": "\"100 CC0 SFX #2\" by rubberduck (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/thunder_03.ogg": "7044b51f89fb4d38fa1f452a1420d8a9bda62d6ecff14537e6669c09d734fd3a",
+      "assets/audio/sfx/enemy_death_construct_01.ogg": "af24579ba873df6aa3687b20ee9a43c1edb13045efc337c626f9996583298f8c",
+      "assets/audio/sfx/enemy_death_construct_02.ogg": "86063ca87f932c02f79848fbcad6bb17146145d23f0578c4207130bcd0348c48",
+      "assets/audio/sfx/ranged_fire_01.ogg": "f1832ca708ccc277228085f7302897d3ee4fd81e3ef27fc5a64a2a5b476573bb"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-100-cc0-sfx-2.txt"
+  },
+  {
+    "asset_id": "oga-80-cc0-creature-sfx-1",
+    "title": "80 CC0 creature SFX",
+    "local_paths": [
+      "assets/audio/sfx/enemy_hurt_beast_01.ogg",
+      "assets/audio/sfx/enemy_hurt_beast_02.ogg",
+      "assets/audio/sfx/enemy_hurt_insect_01.ogg",
+      "assets/audio/sfx/enemy_hurt_insect_02.ogg",
+      "assets/audio/sfx/enemy_hurt_spirit_02.ogg",
+      "assets/audio/sfx/enemy_hurt_oni_01.ogg",
+      "assets/audio/sfx/enemy_hurt_oni_02.ogg",
+      "assets/audio/sfx/enemy_hurt_reptile_01.ogg",
+      "assets/audio/sfx/enemy_hurt_reptile_02.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/80-cc0-creature-sfx",
+    "download_url": "https://opengameart.org/sites/default/files/80-CC0-creature-SFX.zip",
+    "creator_or_owner": "rubberduck",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Re-encoded selected creature hurt/vocal SFX per family to mono OGG Vorbis 44.1kHz",
+    "attribution_text": "\"80 CC0 creature SFX\" by rubberduck (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/enemy_hurt_beast_01.ogg": "ba4a21ec0a123c35a965326935ac56e5673395e448a6c8184c6b7d148c42787e",
+      "assets/audio/sfx/enemy_hurt_beast_02.ogg": "3d633b2a2a544a68b22a37140f8ab13928200a046a16a1a73acacaf36dfee842",
+      "assets/audio/sfx/enemy_hurt_insect_01.ogg": "7bc1bf1055371ab795d3da0a9edd79dd744ac50131ebfd536c84f4186dc8328d",
+      "assets/audio/sfx/enemy_hurt_insect_02.ogg": "9179587e14caa04efde44987b9aa4f50c23c46a3bfad78ab75a5a9eefe5b7ff9",
+      "assets/audio/sfx/enemy_hurt_spirit_02.ogg": "b4ee421134fb47e00d63138d18d5dd987742c35a2d2709f423ed97f4aa5887c0",
+      "assets/audio/sfx/enemy_hurt_oni_01.ogg": "1a2ce985837b8cfa66143c9b420bf24fe1ea455c575a439c328fc75690794a38",
+      "assets/audio/sfx/enemy_hurt_oni_02.ogg": "fbcaea4882658748ccc314cea9edec079b505531417610c5b27cf5cbd674c1cd",
+      "assets/audio/sfx/enemy_hurt_reptile_01.ogg": "9bb0dea2d01b6f26234d69393a810f37d51e1952f3ba717b4dd6b894dfc9b224",
+      "assets/audio/sfx/enemy_hurt_reptile_02.ogg": "b54bf2634ecaddbacc9bf8cd55e7f581bd442a8fbd6ca503813137e602bf93c9"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-80-cc0-creature-sfx-1.txt"
+  },
+  {
+    "asset_id": "oga-80-cc0-creature-sfx-2",
+    "title": "80 CC0 creature SFX #2",
+    "local_paths": [
+      "assets/audio/sfx/enemy_death_insect_01.ogg",
+      "assets/audio/sfx/enemy_death_insect_02.ogg",
+      "assets/audio/sfx/enemy_death_oni_01.ogg",
+      "assets/audio/sfx/enemy_death_oni_02.ogg",
+      "assets/audio/sfx/enemy_death_reptile_01.ogg",
+      "assets/audio/sfx/enemy_death_reptile_02.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/80-cc0-creture-sfx-2",
+    "download_url": "https://opengameart.org/sites/default/files/80-CC0-creature-SFX-2.zip",
+    "creator_or_owner": "rubberduck",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Re-encoded selected creature death SFX per family to mono OGG Vorbis 44.1kHz",
+    "attribution_text": "\"80 CC0 creature SFX #2\" by rubberduck (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/enemy_death_insect_01.ogg": "299e01423dd2d36ceb07a90249d08229916feda6c8e2fa5f9f27484a88a6c096",
+      "assets/audio/sfx/enemy_death_insect_02.ogg": "a5d804f887d3fa4b4a5c7aa2b822e1396c4aa7082b80e9e48afdc707f373c95c",
+      "assets/audio/sfx/enemy_death_oni_01.ogg": "78e55f75a879e1c268f3840bff7660c2686ca76117a6d1df918ac47e7c74d424",
+      "assets/audio/sfx/enemy_death_oni_02.ogg": "312d528a311138c0caa87b53a7ce18f352dfac41e49ca5ee399f86f1932079bb",
+      "assets/audio/sfx/enemy_death_reptile_01.ogg": "665e842fc7ef583be9de59d67b658cc302d9e38b8c838e1f59e63d36e5cedceb",
+      "assets/audio/sfx/enemy_death_reptile_02.ogg": "c11d90b645887570761e8614300b1a1416ddce201ce42b04cdd6ef9bcfe6a0af"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-80-cc0-creature-sfx-2.txt"
+  },
+  {
+    "asset_id": "oga-bear-growls",
+    "title": "Bear Growls",
+    "local_paths": [
+      "assets/audio/sfx/enemy_death_beast_01.ogg",
+      "assets/audio/sfx/enemy_death_beast_02.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/bear-growls",
+    "download_url": "https://opengameart.org/sites/default/files/bear.zip",
+    "creator_or_owner": "AntumDeluge",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted bear growls to mono OGG Vorbis 44.1kHz for beast death SFX",
+    "attribution_text": "\"Bear Growls\" by AntumDeluge (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/enemy_death_beast_01.ogg": "33c4ba5c6308490c1cb55eb28453100b975a4ad40e9f86c851de1db50cb45b36",
+      "assets/audio/sfx/enemy_death_beast_02.ogg": "d7accbb414278d9229331b06a056255bfc82ebc11c0033b4f2030c7dae3b365a"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-bear-growls.txt"
+  },
+  {
+    "asset_id": "oga-16-monster-growls",
+    "title": "16 Monster Growls",
+    "local_paths": [
+      "assets/audio/sfx/enemy_hurt_dragon_01.ogg",
+      "assets/audio/sfx/enemy_hurt_dragon_02.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/16-monster-growls",
+    "download_url": "https://opengameart.org/sites/default/files/monster_-_starninjas.zip",
+    "creator_or_owner": "StarNinjas",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Re-encoded monster growls to mono OGG Vorbis 44.1kHz for dragon hurt SFX",
+    "attribution_text": "\"16 Monster Growls\" by StarNinjas (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/enemy_hurt_dragon_01.ogg": "3bc746b0c701cdfe9e02cb751c0866f18410e8ee75849af26a67957fd501ded9",
+      "assets/audio/sfx/enemy_hurt_dragon_02.ogg": "28c3509bf1f6ea11631ffbafdb4ed104db13258d205f1c6ec239d8492d07ab66"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-16-monster-growls.txt"
+  },
+  {
+    "asset_id": "oga-deep-monster-roar",
+    "title": "CC0 Deep Monster Roar",
+    "local_paths": [
+      "assets/audio/sfx/enemy_death_dragon_01.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/cc0-deep-monster-roar",
+    "download_url": "https://opengameart.org/sites/default/files/monster_roar.wav",
+    "creator_or_owner": "trazzz123",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted WAV to mono OGG Vorbis 44.1kHz for dragon death roar",
+    "attribution_text": "\"CC0 Deep Monster Roar\" by trazzz123 (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/enemy_death_dragon_01.ogg": "056bb793bf794a472d4bed444e88a4a684d39530c9546051fda4f75d45746791"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-deep-monster-roar.txt"
+  },
+  {
+    "asset_id": "oga-water-splash-slime",
+    "title": "40 CC0 water / splash / slime SFX",
+    "local_paths": [
+      "assets/audio/sfx/enemy_hurt_aquatic_01.ogg",
+      "assets/audio/sfx/enemy_hurt_aquatic_02.ogg",
+      "assets/audio/sfx/enemy_death_aquatic_01.ogg",
+      "assets/audio/sfx/enemy_death_aquatic_02.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "download_url": "https://opengameart.org/sites/default/files/water-splash-slime-sfx.zip",
+    "creator_or_owner": "rubberduck",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Re-encoded selected slime & water splash SFX to mono OGG Vorbis 44.1kHz for aquatic family",
+    "attribution_text": "\"40 CC0 water / splash / slime SFX\" by rubberduck (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/enemy_hurt_aquatic_01.ogg": "53a67513160a140daff86d859dea580d5a563339db199ca9a54849ff3f010287",
+      "assets/audio/sfx/enemy_hurt_aquatic_02.ogg": "65146479e772eda5a491ca1761ca235a1f2696cb94c175c88fcf9ee95422c9ff",
+      "assets/audio/sfx/enemy_death_aquatic_01.ogg": "6e811ab9ac04ef0dee29dddc2d5ec918de63263c31610457ad1fd481f91fc5d1",
+      "assets/audio/sfx/enemy_death_aquatic_02.ogg": "4b3a050a9ffe92e5ff278445d7e77da5c5daafc69b544ebbc3ae86e8dcc83f8d"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-water-splash-slime.txt"
+  },
+  {
+    "asset_id": "oga-ghost-moans",
+    "title": "Ghost Monster Voice Moaning & Growling",
+    "local_paths": [
+      "assets/audio/sfx/enemy_hurt_spirit_01.ogg",
+      "assets/audio/sfx/enemy_death_spirit_01.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/ghost-monster-voice-moaning-growling",
+    "download_url": "https://opengameart.org/sites/default/files/qubodup-GhostMoans.zip",
+    "creator_or_owner": "qubodup",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted WAV ghost moans to mono OGG Vorbis 44.1kHz (trimmed to 1.8s) for spirit family",
+    "attribution_text": "\"Ghost Monster Voice Moaning & Growling\" by qubodup (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/enemy_hurt_spirit_01.ogg": "7e0038b57fb6047b208c15ce5a7037d0c6264c9ce7b84a3d3f2fe46789cb51fd",
+      "assets/audio/sfx/enemy_death_spirit_01.ogg": "6ed4e709c5b40597154328b4dd1ad8475f20ec71303030bbf634e780145a8ad9"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-ghost-moans.txt"
+  },
+  {
+    "asset_id": "oga-cure-magic",
+    "title": "Cure Magic",
+    "local_paths": [
+      "assets/audio/sfx/shrine_01.ogg",
+      "assets/audio/sfx/shrine_02.ogg",
+      "assets/audio/sfx/cauldron_brew_01.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/cure-magic",
+    "download_url": "https://opengameart.org/sites/default/files/curemagic.zip",
+    "creator_or_owner": "Someoneman",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted WAV magic chimes to mono OGG Vorbis 44.1kHz for shrine & cauldron cues",
+    "attribution_text": "\"Cure Magic\" by Someoneman (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/shrine_01.ogg": "43c3a2bbfd76aa1c83d2be67ad51a81d246fab57540ffbb801c58f99021c05ef",
+      "assets/audio/sfx/shrine_02.ogg": "5d5699ed7232effb4ee7be76e15f482926505ada165113333fd9e0e58bcdb54b",
+      "assets/audio/sfx/cauldron_brew_01.ogg": "9f54bd5c7a7a02aaaa0a1e61511b1d32de4ae2d4545de134b448d96d09ad975e"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-cure-magic.txt"
+  },
+  {
+    "asset_id": "oga-space-portal-sounds",
+    "title": "4 Space / Portal Sounds",
+    "local_paths": [
+      "assets/audio/sfx/portal_01.ogg",
+      "assets/audio/sfx/portal_02.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/4-space-portal-sounds",
+    "download_url": "https://opengameart.org/sites/default/files/tts.zip",
+    "creator_or_owner": "\u00c9crivain",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted MP3 portal sounds to mono OGG Vorbis 44.1kHz",
+    "attribution_text": "\"4 Space / Portal Sounds\" by \u00c9crivain (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/portal_01.ogg": "f5762c722d11c2b83c3dc0fdeb70695d52553d30166edb029a4cb7624bb9725a",
+      "assets/audio/sfx/portal_02.ogg": "48c0e7f98137c2a42c47b6e12a6c28dbcf1948856f2f1bc34c71b1c893138153"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-space-portal-sounds.txt"
+  },
+  {
+    "asset_id": "oga-blacksmiths-hammer",
+    "title": "Blacksmith's Hammer",
+    "local_paths": [
+      "assets/audio/sfx/crafting_forge_01.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/blacksmiths-hammer",
+    "download_url": "https://opengameart.org/sites/default/files/blacksmithhammer.wav",
+    "creator_or_owner": "VishwaJai",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted WAV anvil strike to mono OGG Vorbis 44.1kHz",
+    "attribution_text": "\"Blacksmith's Hammer\" by VishwaJai (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/crafting_forge_01.ogg": "0f7b710531186ccd2bbf655fe13d4b8e809bd343ed84fb996ab460276ab4f3ca"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-blacksmiths-hammer.txt"
+  },
+  {
+    "asset_id": "oga-hammer-on-anvil",
+    "title": "Hammer on Anvil",
+    "local_paths": [
+      "assets/audio/sfx/crafting_forge_02.ogg"
+    ],
+    "category": "sfx",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/hammer-on-anvil",
+    "download_url": "https://opengameart.org/sites/default/files/forger_0.ogg",
+    "creator_or_owner": "themightyglider",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Re-encoded OGG anvil strike to mono OGG Vorbis 44.1kHz",
+    "attribution_text": "\"Hammer on Anvil\" by themightyglider (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/sfx/crafting_forge_02.ogg": "f926d94102015bc62d3fc5f58c968c77eb2e72b12badd8ef191c174b6851268a"
+    },
+    "license_text_path": "assets/third_party/sfx/license_texts/oga-hammer-on-anvil.txt"
+  }
+]

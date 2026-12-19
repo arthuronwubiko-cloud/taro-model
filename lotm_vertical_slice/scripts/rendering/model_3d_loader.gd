@@ -33,11 +33,144 @@ const MATERIAL_PROFILE_CONFIG := {
 	"oni_obsidian_lacquer": {"uv_scale": 1.0, "normal_scale": 1.05, "triplanar": false, "orm_r": 0.253, "orm_m": 0.661},
 }
 
-static func load_asset(asset_id: String, optimizer: LowSpecMemoryAndHDDOptimizer = null) -> Node3D:
+const THIRD_PARTY_ASSET_OVERRIDES := {
+	"wpn_01": "res://assets/third_party/weapons/q_sword.glb",
+	"wpn_02": "res://assets/third_party/weapons/ph_saber.glb",
+	"wpn_03": "res://assets/third_party/weapons/q_sword_2.glb",
+	"wpn_04": "res://assets/third_party/weapons/q_sword_2.glb",
+	"wpn_05": "res://assets/third_party/weapons/q_claymore.glb",
+	"wpn_06": "res://assets/third_party/weapons/ph_saber.glb",
+	"wpn_07": "res://assets/third_party/weapons/q_sword_golden.glb",
+	"wpn_08": "res://assets/third_party/weapons/q_cutlass.glb",
+	"wpn_09": "res://assets/third_party/weapons/ph_ornate_dagger.glb",
+	"wpn_10": "res://assets/third_party/weapons/q_dagger.glb",
+	"wpn_11": "res://assets/third_party/weapons/ph_battleaxe.glb",
+	"wpn_12": "res://assets/third_party/weapons/q_scythe.glb",
+	"wpn_13": "res://assets/third_party/weapons/ph_bearded_axe.glb",
+	"wpn_14": "res://assets/third_party/weapons/q_hammer_double.glb",
+	"wpn_15": "res://assets/third_party/weapons/ph_ornate_mace.glb",
+	"wpn_16": "res://assets/third_party/weapons/ph_ornate_warhammer.glb",
+	"wpn_17": "res://assets/third_party/weapons/q_axe_double.glb",
+	"wpn_18": "res://assets/third_party/weapons/q_spear.glb",
+	"wpn_19": "res://assets/third_party/weapons/q_spear.glb",
+	"wpn_20": "res://assets/third_party/weapons/q_spear.glb",
+	"wpn_21": "res://assets/third_party/weapons/q_spear.glb",
+	"wpn_22": "res://assets/third_party/weapons/q_axe.glb",
+	"wpn_23": "res://assets/third_party/weapons/q_spear.glb",
+	"wpn_32": "res://assets/third_party/weapons/q_revolver_1.glb",
+	"wpn_33": "res://assets/third_party/weapons/q_flintlock_pistol.glb",
+	"wpn_34": "res://assets/third_party/weapons/q_shotgun_double.glb",
+	"wpn_35": "res://assets/third_party/weapons/q_shotgun_1.glb",
+	"wpn_36": "res://assets/third_party/weapons/q_rifle.glb",
+	"wpn_37": "res://assets/third_party/weapons/q_rifle.glb",
+	"wpn_38": "res://assets/third_party/weapons/q_sniper_1.glb",
+	"wpn_39": "res://assets/third_party/weapons/q_smg_1.glb",
+	"wpn_40": "res://assets/third_party/weapons/q_sniper_1.glb",
+	"wpn_41": "res://assets/third_party/weapons/q_shotgun_double.glb",
+	"wpn_46": "res://assets/third_party/weapons/q_sword_big.glb",
+	"wpn_47": "res://assets/third_party/weapons/q_bow_wooden.glb",
+	"wpn_48": "res://assets/third_party/weapons/q_bow_golden.glb",
+	"wpn_49": "res://assets/third_party/weapons/q_bow_wooden.glb",
+	"wpn_50": "res://assets/third_party/weapons/q_bow_golden.glb",
+	"prop_01": "res://assets/third_party/environment/q_blacksmith.glb",
+	"prop_02": "res://assets/third_party/props/q_cauldron.glb",
+	"prop_03": "res://assets/third_party/props/q_market_stand_1.glb",
+	"prop_04": "res://assets/third_party/environment/q_arch_gothic.glb",
+	"prop_05": "res://assets/third_party/environment/q_bell_tower.glb",
+	"prop_06": "res://assets/third_party/props/q_vintage_car.glb",
+	"prop_07": "res://assets/third_party/environment/q_ship_large.glb",
+	"prop_08": "res://assets/third_party/environment/q_arch_gothic.glb",
+}
+
+const STUDIO_WEAPON_FALLBACKS := {
+	"wpn_42": {"key": "staff", "rot": Vector3(-90.0, 0.0, 0.0), "scale": 0.92, "grip_offset": Vector3(0.0, 0.0, 0.45)},
+	"wpn_43": {"key": "staff", "rot": Vector3(-90.0, 0.0, 0.0), "scale": 0.62, "grip_offset": Vector3(0.0, 0.0, 0.25)},
+	"wpn_44": {"key": "staff", "rot": Vector3(-90.0, 0.0, 0.0), "scale": 0.42, "grip_offset": Vector3(0.0, 0.0, 0.14)},
+	"wpn_51": {"key": "crossbow", "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.72, "grip_offset": Vector3(0.0, 0.0, 0.0)},
+	"wpn_52": {"key": "crossbow", "rot": Vector3(0.0, 0.0, 0.0), "scale": 1.0, "grip_offset": Vector3(0.0, 0.0, 0.0)},
+	"wpn_53": {"key": "crossbow", "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.96, "grip_offset": Vector3(0.0, 0.0, 0.0)},
+	"wpn_54": {"key": "crossbow", "rot": Vector3(0.0, 0.0, 0.0), "scale": 1.08, "grip_offset": Vector3(0.0, 0.0, 0.0)},
+}
+
+static var _material_cache: Dictionary = {}
+static var _third_party_packed_cache: Dictionary = {}
+
+static func clear_material_cache() -> void:
+	_material_cache.clear()
+	_third_party_packed_cache.clear()
+
+static func _assign_owner_recursive(node: Node, owner_node: Node) -> void:
+	if node != owner_node:
+		node.owner = owner_node
+	for c in node.get_children():
+		_assign_owner_recursive(c, owner_node)
+
+static func load_third_party_glb(res_path: String) -> Node3D:
+	if res_path.is_empty():
+		return null
+	if not _third_party_packed_cache.has(res_path):
+		if ResourceLoader.exists(res_path):
+			var loaded: Resource = ResourceLoader.load(res_path)
+			if loaded is PackedScene:
+				_third_party_packed_cache[res_path] = loaded
+		if not _third_party_packed_cache.has(res_path):
+			var abs_path := ProjectSettings.globalize_path(res_path)
+			if FileAccess.file_exists(res_path) or FileAccess.file_exists(abs_path):
+				var doc := GLTFDocument.new()
+				var state := GLTFState.new()
+				if doc.append_from_file(abs_path, state) == OK:
+					var scene_node: Node = doc.generate_scene(state)
+					if scene_node is Node3D:
+						_assign_owner_recursive(scene_node, scene_node)
+						var packed := PackedScene.new()
+						if packed.pack(scene_node) == OK:
+							_third_party_packed_cache[res_path] = packed
+						scene_node.free()
+					elif scene_node != null:
+						scene_node.free()
+	var ps := _third_party_packed_cache.get(res_path) as PackedScene
+	if ps != null:
+		return ps.instantiate() as Node3D
+	return null
+
+static func load_weapon_asset(asset_id: String, rarity: int = 0, optimizer: LowSpecMemoryAndHDDOptimizer = null) -> Node3D:
+	return load_asset(asset_id, optimizer, rarity)
+
+static func load_asset(asset_id: String, optimizer: LowSpecMemoryAndHDDOptimizer = null, rarity: int = 0) -> Node3D:
 	var spec := Asset3DSpecRegistry.get_asset(asset_id)
 	if spec.is_empty():
 		push_error("Model3DLoader: unknown asset id %s" % asset_id)
 		return null
+
+	var category := String(spec.get("category", "items"))
+	var distance_scale := 0.82 if (optimizer != null and optimizer.is_8gb_hdd_profile_active) else 1.0
+
+	if STUDIO_WEAPON_FALLBACKS.has(asset_id):
+		var cfg: Dictionary = STUDIO_WEAPON_FALLBACKS[asset_id] as Dictionary
+		var studio_node := GlbAssetLibrary.instantiate(String(cfg["key"]), false)
+		if studio_node != null:
+			var wrap := Node3D.new()
+			wrap.name = asset_id
+			studio_node.rotation_degrees = cfg["rot"] as Vector3
+			studio_node.scale = Vector3.ONE * float(cfg["scale"])
+			studio_node.position = cfg["grip_offset"] as Vector3
+			wrap.add_child(studio_node)
+			var grip := Node3D.new()
+			grip.name = "Grip_Socket"
+			wrap.add_child(grip)
+			apply_weapon_rarity(wrap, rarity)
+			_apply_visibility_range(wrap, distance_scale)
+			return wrap
+
+	if THIRD_PARTY_ASSET_OVERRIDES.has(asset_id):
+		var tp_path := String(THIRD_PARTY_ASSET_OVERRIDES[asset_id])
+		var tp_inst := load_third_party_glb(tp_path)
+		if tp_inst != null:
+			tp_inst.name = asset_id
+			_post_process_third_party_asset(asset_id, tp_inst, spec, rarity)
+			_apply_visibility_range(tp_inst, distance_scale)
+			return tp_inst
+
 	var glb_path := String(spec.get("glb_path", ""))
 	if ResourceLoader.exists(glb_path):
 		var packed := load(glb_path) as PackedScene
@@ -45,9 +178,209 @@ static func load_asset(asset_id: String, optimizer: LowSpecMemoryAndHDDOptimizer
 			var instance := packed.instantiate() as Node3D
 			if instance != null:
 				_apply_loaded_model(instance, spec, optimizer)
+				if category == "weapons":
+					apply_weapon_rarity(instance, rarity)
 				return instance
 		push_warning("Model3DLoader: failed to instantiate %s; using procedural fallback" % glb_path)
 	return build_fallback(asset_id, spec)
+
+static func _post_process_third_party_asset(asset_id: String, inst: Node3D, spec: Dictionary, rarity: int) -> void:
+	var category := String(spec.get("category", "items"))
+	if category == "weapons":
+		if asset_id == "wpn_08":
+			inst.scale = Vector3.ONE * 0.56
+		elif asset_id == "wpn_17":
+			inst.scale = Vector3.ONE * 1.45
+		elif asset_id == "wpn_22":
+			inst.scale = Vector3.ONE * 1.48
+		elif asset_id == "wpn_23":
+			inst.scale = Vector3.ONE * 1.05
+		if inst.find_child("Grip_Socket", true, false) == null:
+			var grip := Node3D.new()
+			grip.name = "Grip_Socket"
+			inst.add_child(grip)
+		apply_weapon_rarity(inst, rarity)
+		return
+
+	if asset_id == "prop_08":
+		# Astral Waygate: stone Gothic arch + swirling bloom-safe portal shader disc
+		inst.scale = Vector3.ONE * 0.92
+		ToonMaterialLibrary.apply_to(inst, "building", {"outline": false})
+		var portal_disc := MeshInstance3D.new()
+		portal_disc.name = "WaygatePortalVortex"
+		var quad := QuadMesh.new()
+		quad.size = Vector2(2.6, 3.6)
+		portal_disc.mesh = quad
+		portal_disc.position = Vector3(0.0, 2.15, 0.0)
+		portal_disc.material_override = ToonMaterialLibrary.create_portal_material(Color(0.20, 0.48, 0.94), Color(0.62, 0.36, 0.98), 1.15)
+		portal_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		inst.add_child(portal_disc)
+	elif asset_id == "prop_04":
+		# Pathway Amethyst Shrine: Gothic arch + crystal core pedestal
+		inst.scale = Vector3.ONE * 0.78
+		ToonMaterialLibrary.apply_to(inst, "stone", {"outline": false})
+		var ped := MeshInstance3D.new()
+		var pbox := CylinderMesh.new()
+		pbox.top_radius = 0.55
+		pbox.bottom_radius = 0.72
+		pbox.height = 1.05
+		ped.mesh = pbox
+		ped.position = Vector3(0.0, 0.52, 0.0)
+		ped.material_override = ToonMaterialLibrary.create_material("stone", {"albedo_color": Color(0.28, 0.27, 0.34), "outline": false})
+		inst.add_child(ped)
+		var crystal := MeshInstance3D.new()
+		var cm := PrismMesh.new()
+		cm.size = Vector3(0.52, 1.35, 0.52)
+		crystal.mesh = cm
+		crystal.position = Vector3(0.0, 1.75, 0.0)
+		crystal.material_override = ToonMaterialLibrary.create_material("crystal", {
+			"albedo_color": Color(0.58, 0.34, 0.96),
+			"emission_color": Color(0.66, 0.40, 1.0),
+			"emission_energy": 0.95,
+			"outline": false,
+		})
+		crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		inst.add_child(crystal)
+	elif asset_id == "prop_02":
+		# Ritual Cauldron with glowing arcane brew
+		ToonMaterialLibrary.apply_to(inst, "prop", {"outline": false})
+		var brew := MeshInstance3D.new()
+		var bdisc := CylinderMesh.new()
+		bdisc.top_radius = 0.56
+		bdisc.bottom_radius = 0.56
+		bdisc.height = 0.08
+		brew.mesh = bdisc
+		brew.position = Vector3(0.0, 0.98, 0.0)
+		brew.material_override = ToonMaterialLibrary.create_portal_material(Color(0.16, 0.72, 0.92), Color(0.38, 0.92, 0.88), 1.05)
+		brew.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		inst.add_child(brew)
+	elif asset_id == "prop_01" or asset_id == "prop_03" or asset_id == "prop_05":
+		ToonMaterialLibrary.apply_to(inst, "building", {"outline": false})
+	else:
+		ToonMaterialLibrary.apply_to(inst, "prop", {"outline": false})
+
+static func apply_weapon_rarity(weapon_root: Node3D, rarity: int = 0) -> void:
+	if weapon_root == null:
+		return
+	var r := clampi(rarity, 0, 4)
+	# Clear any previous rarity attachments
+	for old_name in ["RarityTrimRoot"]:
+		var old_node := weapon_root.find_child(old_name, false, false)
+		if old_node != null:
+			old_node.queue_free()
+
+	var rarity_cols := [
+		Color(0.75, 0.78, 0.82),
+		Color(0.22, 0.62, 0.98),
+		Color(0.68, 0.30, 0.98),
+		Color(0.98, 0.76, 0.18),
+		Color(0.96, 0.20, 0.28),
+	]
+	var rim_col: Color = rarity_cols[r]
+	var toon_opts := {"outline": true, "outline_width": 0.0045}
+	if r > 0:
+		toon_opts["rim_color"] = rim_col
+		toon_opts["rim_strength"] = 0.42 + float(r) * 0.14
+	ToonMaterialLibrary.apply_to(weapon_root, "weapon", toon_opts)
+	if r <= 0:
+		return
+
+	var bounds := get_model_aabb(weapon_root)
+	var span_z := maxf(bounds.size.z, 0.30)
+	var cross_w := clampf(maxf(bounds.size.x, bounds.size.y) * 0.45, 0.035, 0.14)
+	var collar_z := clampf(bounds.position.z + bounds.size.z * 0.72, -span_z * 0.42, -0.06)
+	if bounds.position.z > -0.15:
+		collar_z = -0.10
+
+	var trim_root := Node3D.new()
+	trim_root.name = "RarityTrimRoot"
+	weapon_root.add_child(trim_root)
+
+	var gem_col: Color = rim_col
+	var metal_col: Color = Color(0.84, 0.88, 0.94) if r == 1 else (Color(0.32, 0.24, 0.42) if r == 2 else Color(0.92, 0.74, 0.28))
+
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = metal_col
+	trim_mat.metallic = 0.88
+	trim_mat.roughness = 0.22
+
+	var gem_mat := StandardMaterial3D.new()
+	gem_mat.albedo_color = gem_col
+	gem_mat.metallic = 0.18
+	gem_mat.roughness = 0.14
+	gem_mat.emission_enabled = true
+	gem_mat.emission = gem_col
+	gem_mat.emission_energy_multiplier = 0.55 + float(r) * 0.16
+
+	# Guard/collar filigree ring (Rare+)
+	var collar := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = cross_w * 0.52
+	tor.outer_radius = cross_w * 0.78
+	collar.mesh = tor
+	collar.position = Vector3(0.0, 0.0, collar_z)
+	collar.rotation_degrees.x = 90.0
+	collar.material_override = trim_mat
+	collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	trim_root.add_child(collar)
+
+	# Faceted guard gem(s) (Rare: 1 top gem; Epic+: twin side gems + pommel gem)
+	var gem_prim: Mesh = PrismMesh.new()
+	(gem_prim as PrismMesh).size = Vector3(0.042, 0.068, 0.042)
+
+	var center_gem := MeshInstance3D.new()
+	center_gem.mesh = gem_prim
+	center_gem.position = Vector3(0.0, cross_w * 0.78, collar_z)
+	center_gem.material_override = gem_mat
+	center_gem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	trim_root.add_child(center_gem)
+
+	if r >= 2:
+		for side in [-1.0, 1.0]:
+			var s_gem := MeshInstance3D.new()
+			s_gem.mesh = gem_prim
+			s_gem.scale = Vector3.ONE * 0.78
+			s_gem.position = Vector3(side * cross_w * 0.92, 0.0, collar_z)
+			s_gem.rotation_degrees.z = -side * 90.0
+			s_gem.material_override = gem_mat
+			s_gem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			trim_root.add_child(s_gem)
+
+	if r >= 3:
+		# Winged gold crossguard fins + glowing rune halo
+		for side in [-1.0, 1.0]:
+			var fin := MeshInstance3D.new()
+			var fmesh := PrismMesh.new()
+			fmesh.size = Vector3(0.025, cross_w * 1.65, 0.065)
+			fin.mesh = fmesh
+			fin.position = Vector3(side * cross_w * 1.15, 0.02, collar_z - 0.02)
+			fin.rotation_degrees = Vector3(-25.0, 0.0, -side * 65.0)
+			fin.material_override = trim_mat
+			fin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			trim_root.add_child(fin)
+		var halo := MeshInstance3D.new()
+		var htor := TorusMesh.new()
+		htor.inner_radius = cross_w * 1.15
+		htor.outer_radius = cross_w * 1.30
+		halo.mesh = htor
+		halo.position = Vector3(0.0, 0.0, collar_z - 0.04)
+		halo.rotation_degrees = Vector3(72.0, 0.0, 0.0)
+		halo.material_override = gem_mat
+		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		trim_root.add_child(halo)
+
+	if r >= 4:
+		# Mythic counter-angled outer halo + crest tip gem
+		var halo2 := MeshInstance3D.new()
+		var htor2 := TorusMesh.new()
+		htor2.inner_radius = cross_w * 1.45
+		htor2.outer_radius = cross_w * 1.58
+		halo2.mesh = htor2
+		halo2.position = Vector3(0.0, 0.0, collar_z - 0.06)
+		halo2.rotation_degrees = Vector3(-68.0, 22.0, 0.0)
+		halo2.material_override = trim_mat
+		halo2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		trim_root.add_child(halo2)
 
 static func instantiate_asset(asset_id: String, low_spec_mode: bool = false) -> Node3D:
 	if low_spec_mode:
@@ -82,8 +415,7 @@ static func build_fallback(asset_id: String, spec: Dictionary = {}) -> Node3D:
 
 static func _apply_loaded_model(root: Node3D, spec: Dictionary, optimizer: LowSpecMemoryAndHDDOptimizer) -> void:
 	var zones := _build_material_zones(spec)
-	for node in root.get_children():
-		_apply_material_zones_recursive(node, zones)
+	_apply_material_zones_recursive(root, zones, spec)
 	var distance_scale := 1.0
 	if optimizer != null and optimizer.is_8gb_hdd_profile_active:
 		distance_scale = 0.82
@@ -100,28 +432,192 @@ static func _apply_visibility_range(node: Node, distance_scale: float) -> void:
 	for child in node.get_children():
 		_apply_visibility_range(child, distance_scale)
 
-static func _apply_material_zones_recursive(node: Node, zones: Dictionary) -> void:
+static func _clamp_color_floor(c: Color) -> Color:
+	return Color(
+		maxf(c.r, ALBEDO_FLOOR.r),
+		maxf(c.g, ALBEDO_FLOOR.g),
+		maxf(c.b, ALBEDO_FLOOR.b),
+		c.a
+	)
+
+static func _material_has_embedded_textures(mat: Material) -> bool:
+	if not (mat is BaseMaterial3D):
+		return false
+	var bm := mat as BaseMaterial3D
+	if (
+		bm.albedo_texture != null
+		or bm.normal_texture != null
+		or bm.roughness_texture != null
+		or bm.metallic_texture != null
+		or bm.ao_texture != null
+		or bm.emission_texture != null
+	):
+		return true
+	if bm is ORMMaterial3D and (bm as ORMMaterial3D).orm_texture != null:
+		return true
+	return false
+
+static func _build_preserved_textured_material(bm: BaseMaterial3D, zone_mat: Material, zone: String, spec: Dictionary) -> BaseMaterial3D:
+	var zone_col := bm.albedo_color
+	var apply_soft_tint: bool = (not spec.is_empty()) and (zone_mat is BaseMaterial3D) and (zone != "glass") and (zone != "emissive")
+	if apply_soft_tint:
+		zone_col = (zone_mat as BaseMaterial3D).albedo_color
+	var cache_key := "tex|%d|%s|%s|%s" % [
+		bm.get_instance_id(),
+		zone,
+		zone_col.to_html(true),
+		str(apply_soft_tint),
+	]
+	if _material_cache.has(cache_key):
+		var cached := _material_cache[cache_key] as BaseMaterial3D
+		if cached != null:
+			return cached
+
+	var dup := bm.duplicate() as BaseMaterial3D
+	var col := bm.albedo_color
+	if apply_soft_tint:
+		col = col.lerp(zone_col, 0.15)
+	dup.albedo_color = _clamp_color_floor(col)
+	dup.uv1_triplanar = false
+	dup.uv1_world_triplanar = false
+	dup.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	_material_cache[cache_key] = dup
+	return dup
+
+static func _build_augmented_gltf_material(
+	bm: BaseMaterial3D,
+	zone_mat: Material,
+	zone: String,
+	disable_triplanar: bool
+) -> Material:
+	var floored_albedo: Color = _clamp_color_floor(bm.albedo_color)
+	var zone_orm := zone_mat as ORMMaterial3D
+	var profile: String = String(zone_mat.get_meta("pbr_profile", "generic")) if zone_mat != null else "generic"
+	var cfg: Dictionary = MATERIAL_PROFILE_CONFIG.get(profile, MATERIAL_PROFILE_CONFIG["generic"])
+	var orm_r: float = maxf(float(cfg.get("orm_r", 0.5)), 0.05)
+	var orm_m: float = float(cfg.get("orm_m", 0.0))
+
+	var use_orm_tex: bool = zone_orm != null and zone_orm.orm_texture != null and not (bm.metallic > 0.35 and orm_m <= 0.05)
+	var use_albedo_tex: bool = zone_orm != null and zone_orm.albedo_texture != null and minf(floored_albedo.r, minf(floored_albedo.g, floored_albedo.b)) >= 0.14
+	var use_normal_tex: bool = zone_orm != null and zone_orm.normal_texture != null
+	var use_triplanar: bool = false if disable_triplanar else (zone_orm.uv1_triplanar if zone_orm != null else false)
+
+	var cache_key := "gltf|%s|%s|%s|%.3f|%.3f|%s|%s|%.2f|%d|%d|%s|%s|%s" % [
+		profile,
+		zone,
+		floored_albedo.to_html(true),
+		bm.metallic,
+		bm.roughness,
+		str(bm.emission_enabled),
+		bm.emission.to_html(true),
+		bm.emission_energy_multiplier,
+		int(bm.transparency),
+		int(bm.cull_mode),
+		str(use_orm_tex),
+		str(use_albedo_tex),
+		str(use_triplanar),
+	]
+	if _material_cache.has(cache_key):
+		var cached := _material_cache[cache_key] as Material
+		if cached != null:
+			return cached
+
+	var mat := ORMMaterial3D.new()
+	mat.resource_name = bm.resource_name
+	mat.albedo_color = floored_albedo
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.uv1_triplanar = use_triplanar
+	mat.uv1_world_triplanar = false
+	mat.uv1_triplanar_sharpness = 4.0
+	mat.uv1_scale = zone_orm.uv1_scale if zone_orm != null else Vector3.ONE
+	mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	mat.transparency = bm.transparency
+	mat.cull_mode = bm.cull_mode
+	mat.refraction_enabled = bm.refraction_enabled
+	mat.refraction_scale = bm.refraction_scale
+
+	if bm.emission_enabled:
+		mat.emission_enabled = true
+		mat.emission = bm.emission
+		mat.emission_energy_multiplier = bm.emission_energy_multiplier
+	elif zone == "emissive" and zone_orm != null and zone_orm.emission_enabled:
+		mat.emission_enabled = true
+		mat.emission = zone_orm.emission
+		mat.emission_energy_multiplier = zone_orm.emission_energy_multiplier
+
+	if use_albedo_tex:
+		mat.albedo_texture = zone_orm.albedo_texture
+	if use_orm_tex:
+		mat.orm_texture = zone_orm.orm_texture
+		mat.ao_enabled = true
+		mat.ao_light_affect = 0.25
+		mat.roughness = clampf(bm.roughness / orm_r, 0.05, 1.0)
+		if orm_m > 0.05:
+			mat.metallic = clampf(bm.metallic / orm_m, 0.0, 1.0)
+		else:
+			mat.metallic = clampf(bm.metallic, 0.0, 1.0)
+	else:
+		mat.roughness = clampf(bm.roughness, 0.04, 1.0)
+		mat.metallic = clampf(bm.metallic, 0.0, 1.0)
+	if use_normal_tex:
+		mat.normal_texture = zone_orm.normal_texture
+		mat.normal_enabled = true
+		mat.normal_scale = zone_orm.normal_scale
+
+	_material_cache[cache_key] = mat
+	return mat
+
+static func _get_triplanar_adjusted_zone_material(zone_mat: Material, disable_triplanar: bool) -> Material:
+	if not disable_triplanar or not (zone_mat is BaseMaterial3D):
+		return zone_mat
+	var bm := zone_mat as BaseMaterial3D
+	if not bm.uv1_triplanar:
+		return zone_mat
+	var base_key := String(bm.get_meta("cache_key", str(bm.get_instance_id())))
+	var cache_key := "notri|%s" % base_key
+	if _material_cache.has(cache_key):
+		var cached := _material_cache[cache_key] as Material
+		if cached != null:
+			return cached
+	var dup := bm.duplicate() as BaseMaterial3D
+	dup.uv1_triplanar = false
+	dup.uv1_world_triplanar = false
+	_material_cache[cache_key] = dup
+	return dup
+
+static func _apply_material_zones_recursive(node: Node, zones: Dictionary, spec: Dictionary = {}) -> void:
 	if node is MeshInstance3D:
 		var mesh_inst := node as MeshInstance3D
 		var mesh_res: Mesh = mesh_inst.mesh
-		var surf_count := mesh_res.get_surface_count() if mesh_res != null else 0
-		if surf_count > 1:
+		if mesh_res != null:
 			mesh_inst.material_override = null
+			var surf_count: int = mesh_res.get_surface_count()
+			var is_skinned: bool = (mesh_inst.skin != null) or (mesh_inst.get_parent() is Skeleton3D)
 			for surf_idx in range(surf_count):
-				var surf_mat: Material = mesh_res.surface_get_material(surf_idx)
-				var mat_name := surf_mat.resource_name if surf_mat != null else ""
-				var zone := _classify_material_zone(mat_name, mesh_inst.name)
-				mesh_inst.set_surface_override_material(surf_idx, zones[zone] as Material)
-		else:
-			var surf_mat_name := ""
-			if surf_count == 1:
-				var sm: Material = mesh_res.surface_get_material(0)
-				if sm != null:
-					surf_mat_name = sm.resource_name
-			var zone := _classify_material_zone(surf_mat_name, mesh_inst.name)
-			mesh_inst.material_override = zones[zone] as Material
+				var has_uv0: bool = false
+				if mesh_res is ArrayMesh:
+					has_uv0 = ((mesh_res as ArrayMesh).surface_get_format(surf_idx) & Mesh.ARRAY_FORMAT_TEX_UV) != 0
+				elif mesh_res is PrimitiveMesh:
+					has_uv0 = true
+				var disable_triplanar: bool = has_uv0 or is_skinned
+				var surf_mat: Material = mesh_inst.get_active_material(surf_idx)
+				if surf_mat == null:
+					surf_mat = mesh_res.surface_get_material(surf_idx)
+				var mat_name: String = surf_mat.resource_name if surf_mat != null else ""
+				var zone: String = _classify_material_zone(mat_name, mesh_inst.name)
+				var zone_mat: Material = zones.get(zone, zones.get("primary")) as Material
+
+				if _material_has_embedded_textures(surf_mat):
+					var preserved := _build_preserved_textured_material(surf_mat as BaseMaterial3D, zone_mat, zone, spec)
+					mesh_inst.set_surface_override_material(surf_idx, preserved)
+				elif surf_mat is BaseMaterial3D:
+					var augmented := _build_augmented_gltf_material(surf_mat as BaseMaterial3D, zone_mat, zone, disable_triplanar)
+					mesh_inst.set_surface_override_material(surf_idx, augmented)
+				else:
+					var fallback_mat := _get_triplanar_adjusted_zone_material(zone_mat, disable_triplanar)
+					mesh_inst.set_surface_override_material(surf_idx, fallback_mat)
 	for child in node.get_children():
-		_apply_material_zones_recursive(child, zones)
+		_apply_material_zones_recursive(child, zones, spec)
 
 static func _classify_material_zone(mat_name: String, node_name: String) -> String:
 	var ml := mat_name.strip_edges().to_lower()
@@ -233,6 +729,8 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 	elif cat == "items":
 		pri_spec["emission_energy"] = 0.0
 		pri_spec["is_refractive_glass"] = false
+		pri_spec["uv1_triplanar"] = false
+		pri_spec["uv_scale"] = 1.0
 		if bool(spec.get("is_refractive_glass", false)):
 			pri_spec["primary_hex"] = "#C8A75A"
 			pri_spec["material_profile"] = "brass"
@@ -268,25 +766,37 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 		sec_spec["roughness"] = 0.68
 		sec_spec["emission_energy"] = 0.0
 		sec_spec["is_refractive_glass"] = false
+		sec_spec["uv1_triplanar"] = false
+		sec_spec["uv_scale"] = 1.0
 		trim_spec["primary_hex"] = "#D6AD42"
 		trim_spec["material_profile"] = "gold"
 		trim_spec["metallic"] = 0.86
 		trim_spec["roughness"] = 0.24
 		trim_spec["emission_energy"] = 0.0
 		trim_spec["is_refractive_glass"] = false
+		trim_spec["uv1_triplanar"] = false
+		trim_spec["uv_scale"] = 1.0
 		var item_em := em_hex if not em_hex.is_empty() else "#9E66FA"
 		em_spec["primary_hex"] = item_em
 		em_spec["emission_hex"] = item_em
 		em_spec["emission_energy"] = em_energy
 		em_spec["is_refractive_glass"] = false
 		em_spec["material_profile"] = "crystal"
+		em_spec["uv1_triplanar"] = false
+		em_spec["uv_scale"] = 1.0
 	elif cat in ["stations", "vehicles"]:
 		pri_spec["emission_energy"] = 0.0
 		pri_spec["is_refractive_glass"] = false
+		pri_spec["uv1_triplanar"] = false
+		pri_spec["uv_scale"] = 1.0
 		sec_spec["emission_energy"] = 0.0
 		sec_spec["is_refractive_glass"] = false
+		sec_spec["uv1_triplanar"] = false
+		sec_spec["uv_scale"] = 1.0
 		trim_spec["emission_energy"] = 0.0
 		trim_spec["is_refractive_glass"] = false
+		trim_spec["uv1_triplanar"] = false
+		trim_spec["uv_scale"] = 1.0
 		match aid:
 			"prop_01":
 				pri_spec["primary_hex"] = "#4A464C"; pri_spec["material_profile"] = "stone"; pri_spec["metallic"] = 0.12; pri_spec["roughness"] = 0.82
@@ -325,6 +835,8 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 		em_spec["emission_hex"] = prop_em
 		em_spec["emission_energy"] = em_energy
 		em_spec["material_profile"] = "crystal"
+		em_spec["uv1_triplanar"] = false
+		em_spec["uv_scale"] = 1.0
 	else:
 		# Mobs: organic/construct 60/30/10 zoning + glowing eye/weak-point core
 		var mob_cls := String(spec.get("class", "")).to_lower()
@@ -384,6 +896,8 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 		em_spec["emission_hex"] = mob_em
 		em_spec["emission_energy"] = maxf(em_energy, 1.8)
 		em_spec["material_profile"] = "crystal"
+		em_spec["uv1_triplanar"] = false
+		em_spec["uv_scale"] = 1.0
 
 	glass_spec["primary_hex"] = "#E0F0FF"
 	glass_spec["material_profile"] = "glass"
@@ -391,6 +905,8 @@ static func _build_material_zones(spec: Dictionary) -> Dictionary:
 	glass_spec["metallic"] = 0.10
 	glass_spec["emission_energy"] = 0.0
 	glass_spec["is_refractive_glass"] = true
+	glass_spec["uv1_triplanar"] = false
+	glass_spec["uv_scale"] = 1.0
 
 	return {
 		"primary": build_material(pri_spec),
@@ -469,9 +985,7 @@ static func build_material(spec: Dictionary) -> Material:
 	var secondary_tint := String(spec.get("secondary_tint_hex", "")).strip_edges()
 	if not secondary_tint.is_empty():
 		color = color.lerp(_hex_color(secondary_tint), 0.25)
-	color.r = maxf(color.r, ALBEDO_FLOOR.r)
-	color.g = maxf(color.g, ALBEDO_FLOOR.g)
-	color.b = maxf(color.b, ALBEDO_FLOOR.b)
+	color = _clamp_color_floor(color)
 
 	var profile := resolve_material_profile(spec)
 	var cfg: Dictionary = MATERIAL_PROFILE_CONFIG.get(profile, MATERIAL_PROFILE_CONFIG["generic"])
@@ -484,27 +998,53 @@ static func build_material(spec: Dictionary) -> Material:
 	var target_metallic := clampf(float(spec.get("metallic", default_metallic)), 0.0, 1.0)
 	var target_roughness := clampf(float(spec.get("roughness", default_roughness)), 0.0, 1.0)
 
+	var emission_hex := String(spec.get("emission_hex", spec.get("eye_hex", "#000000")))
+	var emission_energy := float(spec.get("emission_energy", spec.get("eye_emission_energy", 0.0)))
+	var is_glass := bool(spec.get("is_refractive_glass", false))
+	var uv_scale := float(spec.get("uv_scale", cfg.get("uv_scale", 1.5)))
+	var use_triplanar := bool(spec.get("uv1_triplanar", cfg.get("triplanar", true)))
+	var normal_scale_val := float(spec.get("normal_scale", cfg.get("normal_scale", 1.0)))
+
+	var cache_key := "zone|%s|%s|%.3f|%.3f|%s|%.2f|%s|%s|%.3f|%.3f|%s|%s" % [
+		profile,
+		color.to_html(true),
+		target_metallic,
+		target_roughness,
+		emission_hex.to_upper(),
+		emission_energy,
+		str(is_glass),
+		str(use_triplanar),
+		uv_scale,
+		normal_scale_val,
+		str(has_spec_metallic),
+		str(has_spec_roughness),
+	]
+	if _material_cache.has(cache_key):
+		var cached := _material_cache[cache_key] as Material
+		if cached != null:
+			return cached
+
 	var material := ORMMaterial3D.new()
 	material.albedo_color = color
 	material.metallic = target_metallic
 	material.roughness = target_roughness
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	material.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	material.set_meta("pbr_profile", profile)
+	material.set_meta("cache_key", cache_key)
 
-	var emission_hex := String(spec.get("emission_hex", spec.get("eye_hex", "#000000")))
-	var emission_energy := float(spec.get("emission_energy", spec.get("eye_emission_energy", 0.0)))
 	if emission_energy > 0.01:
 		material.emission_enabled = true
 		material.emission = _hex_color(emission_hex)
 		material.emission_energy_multiplier = emission_energy
-	if bool(spec.get("is_refractive_glass", false)):
+	if is_glass:
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.albedo_color.a = 0.42
 		material.refraction_enabled = true
 		material.refraction_scale = 0.06
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	var uv_scale := float(spec.get("uv_scale", cfg.get("uv_scale", 1.5)))
-	material.uv1_triplanar = bool(spec.get("uv1_triplanar", cfg.get("triplanar", true)))
+	material.uv1_triplanar = use_triplanar
 	material.uv1_world_triplanar = false
 	material.uv1_triplanar_sharpness = 4.0
 	material.uv1_scale = Vector3(uv_scale, uv_scale, uv_scale)
@@ -521,7 +1061,8 @@ static func build_material(spec: Dictionary) -> Material:
 		if has_profile_cfg:
 			var orm_r := maxf(float(cfg.get("orm_r", 0.5)), 0.05)
 			var orm_m := float(cfg.get("orm_m", 0.0))
-			material.roughness = clampf(target_roughness / orm_r, 0.05, 1.0)
+			var min_rough := 0.01 if is_glass else 0.05
+			material.roughness = clampf(target_roughness / orm_r, min_rough, 1.0)
 			if orm_m > 0.05:
 				material.metallic = clampf(target_metallic / orm_m, 0.0, 1.0)
 		else:
@@ -532,7 +1073,8 @@ static func build_material(spec: Dictionary) -> Material:
 	if ResourceLoader.exists(normal_path):
 		material.normal_texture = load(normal_path)
 		material.normal_enabled = true
-		material.normal_scale = float(spec.get("normal_scale", cfg.get("normal_scale", 1.0)))
+		material.normal_scale = normal_scale_val
+	_material_cache[cache_key] = material
 	return material
 
 static func _hex_color(hex: String) -> Color:
@@ -1335,16 +1877,17 @@ static func get_model_aabb(root: Node3D) -> AABB:
 	for node in root.get_children():
 		if node is MeshInstance3D:
 			var mesh_node := node as MeshInstance3D
+			if mesh_node.mesh == null:
+				continue
 			var mesh_aabb := mesh_node.get_aabb()
-			var transformed := AABB(
-				mesh_node.position + mesh_aabb.position * mesh_node.scale,
-				mesh_aabb.size * mesh_node.scale
-			)
+			var transformed := mesh_node.transform * mesh_aabb
 			bounds = transformed if not found else bounds.merge(transformed)
 			found = true
 		elif node is Node3D:
-			var child_bounds := get_model_aabb(node as Node3D)
+			var child_n := node as Node3D
+			var child_bounds := get_model_aabb(child_n)
 			if child_bounds.size.length_squared() > 0.0001:
-				bounds = child_bounds if not found else bounds.merge(child_bounds)
+				var xformed := child_n.transform * child_bounds
+				bounds = xformed if not found else bounds.merge(xformed)
 				found = true
 	return bounds

@@ -66,6 +66,36 @@ const SURF_HARNESS := 6
 const SURF_SCLERA := 7
 const SURF_IRIS := 8
 
+const SKIN_SSS_SHADER := preload("res://assets/shaders/character_skin_sss.gdshader")
+const SKIN_ALBEDO_FLOOR := Color(0.0706, 0.0784, 0.1020, 1.0)
+
+const HEAD_CHIN_Y := 1.585
+const HEAD_CROWN_Y := 1.845
+const HEAD_H := 0.260
+const HEAD_H_SC := 1.06
+const HEAD_ZC := 0.008
+const HEAD_RX_SC := 0.092 * 1.06
+const HEAD_RZ_SC := 0.097 * 1.06
+const HEAD_BONE_Y := 1.60
+
+# Synced 13-ring craniofacial contour from anime_body_builder.py mapped to Godot Y-up (-Z forward)
+# (u_y, scale_x, scale_zf, scale_zb, z_shift, jaw_front_drop)
+const CRANIOFACIAL_RINGS: Array = [
+	[0.000, 0.54, 0.52, 0.53, -0.003, 0.000], # 0: slender upper neck
+	[0.035, 0.56, 0.56, 0.54, -0.006, 0.004], # 1: soft throat-jaw blend
+	[0.085, 0.58, 0.62, 0.54, -0.011, 0.012], # 2: pointed anime V-chin base
+	[0.150, 0.66, 0.74, 0.58, -0.011, 0.008], # 3: heart-shaped jaw angle
+	[0.240, 0.76, 0.85, 0.70, -0.008, 0.000], # 4: lower cheek plane
+	[0.350, 0.88, 0.91, 0.85, -0.005, 0.000], # 5: upper cheek / zygoma
+	[0.470, 0.96, 0.93, 0.94, -0.002, 0.000], # 6: orbital plane
+	[0.600, 0.99, 0.95, 0.99,  0.000, 0.000], # 7: brow / temple fullness
+	[0.730, 0.97, 0.93, 0.98,  0.002, 0.000], # 8: upper forehead
+	[0.840, 0.88, 0.84, 0.90,  0.004, 0.000], # 9: frontal bossing
+	[0.920, 0.70, 0.68, 0.73,  0.005, 0.000], # 10: parietal slope
+	[0.968, 0.46, 0.45, 0.48,  0.005, 0.000], # 11: crown ring
+	[0.992, 0.22, 0.22, 0.23,  0.005, 0.000], # 12: inner crown ring
+]
+
 var skeleton: Skeleton3D
 var skin: Skin
 var body_mesh_instance: MeshInstance3D
@@ -91,18 +121,62 @@ var _skin_color: Color = Color(0.42, 0.27, 0.18)
 var _hair_color: Color = Color(0.08, 0.08, 0.10)
 var _eye_color: Color = Color(0.95, 0.78, 0.28)
 var _dragonborn_variant: int = 0
+var _face_sculpt_cfg: Dictionary = {
+	"jaw_scale": Vector3(0.86, 0.65, 0.84),
+	"eye_size": 0.029,
+	"brow_y": 1.71
+}
 var _pre_haki_mats: Dictionary = {} # surface_idx -> Material
 var _external_model_loaded: bool = false
+var _external_model_key: String = ""
 var _external_root: Node3D = null
 var _external_meshes: Array[MeshInstance3D] = []
+var _external_orig_mats: Dictionary = {} # MeshInstance3D -> Array[Material]
 var _external_anim_player: AnimationPlayer = null
+var _proc_skeleton: Skeleton3D = null
 var _att_canonical_bones: Dictionary = {} # BoneAttachment3D -> canonical bone name
+var _npc_profile: Dictionary = {}
+var _current_body_type: String = "male"
+var _current_outfit_id: String = "Noble"
+var _current_palette_key: String = "Midnight Victorian"
+
+const TEXTURE_DIR := "res://assets/third_party/characters/textures/"
+
+const NPC_PROFILES: Dictionary = {
+	"npc_forgemaster": {"body_type": "male", "outfit": "Peasant", "hair": "Buzzed", "beard": true, "tex": "T_Peasant_2.png"},
+	"npc_alchemist": {"body_type": "female", "outfit": "Wizard", "hair": "Buns", "beard": false, "tex": "T_Wizard_2.png"},
+	"npc_merchant": {"body_type": "female", "outfit": "Noble", "hair": "Long", "beard": false, "tex": "T_Noble_2.png", "hide_crown": true},
+	"npc_archivist": {"body_type": "female", "outfit": "Wizard", "hair": "Long", "beard": false, "tex": ""},
+	"npc_constable": {"body_type": "male", "outfit": "Knight", "hair": "SimpleParted", "beard": false, "tex": "T_Knight_3.png", "hide_armet": true},
+	"npc_oracle": {"body_type": "female", "outfit": "Ranger", "hair": "Long", "beard": false, "tex": "T_Ranger_3.png", "show_hood": true},
+	"npc_barkeep": {"body_type": "male", "outfit": "Peasant", "hair": "SimpleParted", "beard": true, "tex": ""},
+	"npc_orin": {"body_type": "male", "outfit": "Peasant", "hair": "Buzzed", "beard": false, "tex": "T_Peasant_2.png"},
+	"npc_tilda": {"body_type": "female", "outfit": "Peasant", "hair": "Buns", "beard": false, "tex": "T_Peasant_2.png"},
+	"npc_vane": {"body_type": "male", "outfit": "Noble", "hair": "SimpleParted", "beard": true, "tex": "T_Noble_2.png", "hide_crown": true},
+	"npc_captain": {"body_type": "male", "outfit": "Noble", "hair": "SimpleParted", "beard": true, "tex": "T_Noble_3.png", "hide_crown": true},
+	"npc_rell": {"body_type": "male", "outfit": "Ranger", "hair": "Buzzed", "beard": true, "tex": "T_Ranger_3.png", "show_hood": false},
+	"npc_isolde": {"body_type": "female", "outfit": "Noble", "hair": "Long", "beard": false, "tex": "T_Noble_2.png", "hide_crown": true},
+	"npc_sylva": {"body_type": "female", "outfit": "Ranger", "hair": "Long", "beard": false, "tex": "", "show_hood": true},
+	"npc_tariq": {"body_type": "male", "outfit": "Ranger", "hair": "SimpleParted", "beard": true, "tex": "T_Ranger_3.png", "show_hood": true},
+	"npc_bjorn": {"body_type": "male", "outfit": "Knight", "hair": "SimpleParted", "beard": true, "tex": ""},
+	"npc_armament_tutor": {"body_type": "male", "outfit": "Wizard", "hair": "Buzzed", "beard": false, "tex": "T_Wizard_3.png"},
+	"npc_observation_tutor": {"body_type": "female", "outfit": "Wizard", "hair": "Long", "beard": false, "tex": "T_Wizard_2.png"}
+}
 
 func _init() -> void:
 	_build_skeleton_and_skin()
+	_proc_skeleton = skeleton
 	_build_bone_attachments()
 	_build_skinned_body_mesh()
 	_apply_default_materials()
+
+static func _floor_skin_srgb(col: Color) -> Color:
+	return Color(
+		maxf(col.r, SKIN_ALBEDO_FLOOR.r),
+		maxf(col.g, SKIN_ALBEDO_FLOOR.g),
+		maxf(col.b, SKIN_ALBEDO_FLOOR.b),
+		1.0
+	)
 
 static func make_pbr_mat(col: Color, rough: float = 0.58, rim: float = 0.35, metal: float = 0.0, emit_energy: float = 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -177,15 +251,101 @@ func get_skeleton_track_prefix() -> String:
 		return "Skeleton3D"
 	return "/".join(parts)
 
-## Optional drop-in hook: if res://assets/models/player.glb exists with a Skeleton3D, adopt it.
+static func resolve_outfit_from_cfg(attire: String, palette_key: String, armored: bool) -> String:
+	if armored:
+		return "Knight"
+	var a := attire.to_lower()
+	var p := palette_key.to_lower()
+	if a.contains("scholar") or a.contains("wizard") or a.contains("mage") or a.contains("babban") or a.contains("agbada") or p.contains("velvet"):
+		return "Wizard"
+	if a.contains("nomad") or a.contains("nguni") or a.contains("ranger") or a.contains("hunter") or p.contains("emerald"):
+		return "Ranger"
+	if a.contains("kanzu") or a.contains("peasant") or a.contains("worker") or a.contains("homespun"):
+		return "Peasant"
+	return "Noble"
+
+static func resolve_character_key(body_type: String, outfit_id: String, hair_style: String) -> String:
+	var is_fem := (body_type.to_lower() == "female")
+	var gender := "female" if is_fem else "male"
+	var o_l := outfit_id.to_lower()
+	if o_l == "knight":
+		return "char_knight_%s" % gender
+	var hs := hair_style.to_lower()
+	if is_fem:
+		var f_hair := "buns" if (hs.contains("braid") or hs.contains("twin") or hs.contains("topknot") or hs.contains("afro") or hs.contains("fade")) else "long"
+		return "char_%s_female_%s" % [o_l, f_hair]
+	var m_hair := "buzzed" if (hs.contains("fade") or hs.contains("topknot") or hs.contains("spiky")) else "parted"
+	return "char_%s_male_%s" % [o_l, m_hair]
+
+static func resolve_colorway_texture(outfit_id: String, palette_key: String) -> String:
+	var pk := palette_key.to_lower()
+	match outfit_id:
+		"Noble":
+			if pk.contains("indigo") or pk.contains("navy") or pk.contains("slate") or pk.contains("sapphire"):
+				return TEXTURE_DIR + "T_Noble_2.png"
+			if pk.contains("emerald") or pk.contains("verdant"):
+				return TEXTURE_DIR + "T_Noble_3.png"
+			return ""
+		"Knight":
+			if pk.contains("gold") or pk.contains("brass") or pk.contains("sunburst") or pk.contains("ivory"):
+				return TEXTURE_DIR + "T_Knight_2.png"
+			if pk.contains("navy") or pk.contains("indigo") or pk.contains("slate") or pk.contains("midnight"):
+				return TEXTURE_DIR + "T_Knight_3.png"
+			return ""
+		"Wizard":
+			if pk.contains("velvet") or pk.contains("amethyst") or pk.contains("obsidian"):
+				return TEXTURE_DIR + "T_Wizard_2.png"
+			if pk.contains("crimson") or pk.contains("sunburst") or pk.contains("brass"):
+				return TEXTURE_DIR + "T_Wizard_3.png"
+			return ""
+		"Peasant":
+			if pk.contains("emerald") or pk.contains("olive") or pk.contains("forest"):
+				return TEXTURE_DIR + "T_Peasant_2.png"
+			return ""
+		"Ranger":
+			if pk.contains("sunburst") or pk.contains("brass") or pk.contains("crimson") or pk.contains("ash"):
+				return TEXTURE_DIR + "T_Ranger_3.png"
+			return ""
+	return ""
+
+func adopt_character_key(char_key: String) -> bool:
+	if char_key.is_empty():
+		return false
+	if _external_model_loaded and _external_model_key == char_key:
+		return true
+	var inst := GlbAssetLibrary.instantiate(char_key)
+	if inst == null:
+		return false
+	if adopt_external_node(inst):
+		_external_model_key = char_key
+		return true
+	return false
+
+## Optional drop-in hook: adopts res://assets/models/player.glb, mapped NPC GLBs, or Quaternius character keys.
 func try_adopt_external_glb(res_path: String = "res://assets/models/player.glb") -> bool:
-	if not ResourceLoader.exists(res_path):
+	var fname := res_path.get_file().get_basename()
+	if NPC_PROFILES.has(fname):
+		_npc_profile = (NPC_PROFILES[fname] as Dictionary).duplicate()
+		var prof := _npc_profile
+		_current_body_type = String(prof.get("body_type", "male"))
+		_current_outfit_id = String(prof.get("outfit", "Noble"))
+		var key := resolve_character_key(_current_body_type, _current_outfit_id, String(prof.get("hair", "SimpleParted")))
+		if adopt_character_key(key):
+			return true
+	elif fname == "npc_default":
+		if _external_model_loaded:
+			return true
+		if adopt_character_key("char_peasant_male_parted"):
+			return true
+	if GlbAssetLibrary.MODEL_PATHS.has(res_path):
+		return adopt_character_key(res_path)
+	var inst := GlbAssetLibrary.instantiate_path(res_path)
+	if inst == null:
 		return false
-	var packed := ResourceLoader.load(res_path) as PackedScene
-	if packed == null:
-		return false
-	var inst: Node = packed.instantiate()
-	return adopt_external_node(inst)
+	if adopt_external_node(inst):
+		_external_model_key = res_path
+		return true
+	return false
 
 ## Adopt an instantiated external model subtree (used both by .glb loader and headless tests).
 func adopt_external_node(inst: Node) -> bool:
@@ -198,47 +358,70 @@ func adopt_external_node(inst: Node) -> bool:
 		else:
 			inst.free()
 		return false
-	if skeleton and is_instance_valid(skeleton):
-		skeleton.visible = false
+	if _external_root != null and is_instance_valid(_external_root):
+		for att in [attach_head, attach_chest, attach_hips, attach_left_hand, attach_right_hand, attach_left_arm, attach_right_arm]:
+			if att and is_instance_valid(att) and att.get_parent() == _external_root.get_parent():
+				pass
+		if _proc_skeleton and is_instance_valid(_proc_skeleton):
+			for att in [attach_head, attach_chest, attach_hips, attach_left_hand, attach_right_hand, attach_left_arm, attach_right_arm]:
+				if att and is_instance_valid(att):
+					if att.get_parent():
+						att.get_parent().remove_child(att)
+					_proc_skeleton.add_child(att)
+		if _external_root.get_parent():
+			_external_root.get_parent().remove_child(_external_root)
+		if _external_root.is_inside_tree():
+			_external_root.queue_free()
+		else:
+			_external_root.free()
+		_external_root = null
+	if _proc_skeleton and is_instance_valid(_proc_skeleton):
+		_proc_skeleton.visible = false
 	if inst.get_parent() != null:
 		inst.get_parent().remove_child(inst)
 	add_child(inst)
+	var root3d := inst as Node3D
+	if root3d != null and ext_skel.find_bone("pelvis") >= 0:
+		# Quaternius glTF models face +Z; rotate 180 deg to align with Godot -Z forward
+		root3d.rotation.y = PI
 	skeleton = ext_skel
 	_external_model_loaded = true
-	_external_root = inst as Node3D
+	_external_root = root3d
 	_external_meshes.clear()
+	_external_orig_mats.clear()
 	_collect_meshes_recursive(inst, _external_meshes)
+	for emi in _external_meshes:
+		if emi == null or emi.mesh == null:
+			continue
+		var mats: Array[Material] = []
+		for s in range(emi.mesh.get_surface_count()):
+			mats.append(emi.get_active_material(s))
+		_external_orig_mats[emi] = mats
 	_external_anim_player = _find_anim_player_recursive(inst)
 	_rebind_attachments_to_skeleton(ext_skel)
 	if hair_root:
 		hair_root.visible = false
 	if facial_feature_root:
-		facial_feature_root.visible = false
+		facial_feature_root.visible = true
 	return true
 
 func _find_skeleton_recursive(n: Node) -> Skeleton3D:
-	if n is Skeleton3D:
-		return n as Skeleton3D
-	for c in n.get_children():
-		var found := _find_skeleton_recursive(c)
-		if found != null:
-			return found
-	return null
+	return NodeUtils.find_skeleton_recursive(n)
 
 func _find_anim_player_recursive(n: Node) -> AnimationPlayer:
-	if n is AnimationPlayer:
-		return n as AnimationPlayer
-	for c in n.get_children():
-		var found := _find_anim_player_recursive(c)
-		if found != null:
-			return found
-	return null
+	return NodeUtils.find_anim_player_recursive(n)
 
 func _collect_meshes_recursive(n: Node, out: Array[MeshInstance3D]) -> void:
-	if n is MeshInstance3D:
-		out.append(n as MeshInstance3D)
-	for c in n.get_children():
-		_collect_meshes_recursive(c, out)
+	NodeUtils.collect_meshes_recursive(n, out)
+
+func _get_char_space_alignment(canonical_bone: String) -> Basis:
+	if skeleton == null or not _external_model_loaded or skeleton.find_bone("pelvis") < 0:
+		return Basis.IDENTITY
+	var idx := resolve_bone_index(canonical_bone)
+	if idx < 0:
+		return Basis.IDENTITY
+	var bone_rest_basis := skeleton.get_bone_global_rest(idx).basis
+	return (bone_rest_basis.inverse() * Basis(Vector3.UP, PI)).orthonormalized()
 
 func _rebind_attachments_to_skeleton(target_skel: Skeleton3D) -> void:
 	for att in [attach_head, attach_chest, attach_hips, attach_left_hand, attach_right_hand, attach_left_arm, attach_right_arm]:
@@ -253,6 +436,17 @@ func _rebind_attachments_to_skeleton(target_skel: Skeleton3D) -> void:
 			if resolved_idx >= 0:
 				att.bone_name = resolved_name
 				att.bone_idx = resolved_idx
+	var head_align := _get_char_space_alignment("Head")
+	for hroot in [hair_root, headgear_root, facial_feature_root, race_traits_root]:
+		if hroot and is_instance_valid(hroot):
+			hroot.basis = head_align
+	if weapon_root and is_instance_valid(weapon_root):
+		if _external_model_loaded and target_skel.find_bone("pelvis") >= 0:
+			weapon_root.basis = _get_char_space_alignment("RightHand")
+			weapon_root.position = Vector3.ZERO
+		else:
+			weapon_root.basis = Basis.IDENTITY
+			weapon_root.position = Vector3(0.0, -0.02, -0.03)
 
 func _build_skeleton_and_skin() -> void:
 	skeleton = Skeleton3D.new()
@@ -577,57 +771,189 @@ func _commit_surface(mesh: ArrayMesh, data: Dictionary) -> void:
 
 # --- Sculpted Anatomical Surfaces (0..8) ---
 
+func _eval_head_surface_point(u_y: float, theta: float) -> Vector3:
+	var u: float = clampf(u_y, 0.0, 1.0)
+	var r_count: int = CRANIOFACIAL_RINGS.size()
+	var idx0: int = 0
+	var idx1: int = 0
+	var ft: float = 0.0
+	for i in range(r_count - 1):
+		var u0: float = float(CRANIOFACIAL_RINGS[i][0])
+		var u1: float = float(CRANIOFACIAL_RINGS[i + 1][0])
+		if u <= u1 or i == r_count - 2:
+			idx0 = i
+			idx1 = i + 1
+			ft = clampf((u - u0) / maxf(0.0001, u1 - u0), 0.0, 1.0)
+			break
+	if u > float(CRANIOFACIAL_RINGS[r_count - 1][0]):
+		idx0 = r_count - 1
+		idx1 = r_count - 1
+		ft = 0.0
+
+	var r0: Array = CRANIOFACIAL_RINGS[idx0]
+	var r1: Array = CRANIOFACIAL_RINGS[idx1]
+	var sx_r: float = lerpf(float(r0[1]), float(r1[1]), ft)
+	var szf_r: float = lerpf(float(r0[2]), float(r1[2]), ft)
+	var szb_r: float = lerpf(float(r0[3]), float(r1[3]), ft)
+	var z_sh: float = lerpf(float(r0[4]), float(r1[4]), ft)
+	var j_drop: float = lerpf(float(r0[5]), float(r1[5]), ft)
+
+	if u > 0.992:
+		var cap_t: float = clampf((u - 0.992) / 0.008, 0.0, 1.0)
+		sx_r *= (1.0 - cap_t)
+		szf_r *= (1.0 - cap_t)
+		szb_r *= (1.0 - cap_t)
+
+	var ca: float = cos(theta)
+	var sa: float = sin(theta)
+	var d_front: float = absf(wrapf(theta + PI * 0.5, -PI, PI))
+
+	var jaw_scale: Vector3 = _face_sculpt_cfg.get("jaw_scale", Vector3(0.86, 0.65, 0.84))
+	var jaw_w_mul: float = clampf(jaw_scale.x / 0.86, 0.82, 1.18)
+	var jaw_d_mul: float = clampf(jaw_scale.z / 0.84, 0.90, 1.12)
+	var brow_delta: float = clampf((float(_face_sculpt_cfg.get("brow_y", 1.71)) - 1.71) * 0.60, -0.012, 0.012)
+	var jaw_blend: float = _smoothstep(0.04, 0.14, u) * (1.0 - _smoothstep(0.24, 0.42, u))
+
+	var rx: float = HEAD_RX_SC * sx_r * lerpf(1.0, jaw_w_mul, jaw_blend)
+	var rzf: float = HEAD_RZ_SC * szf_r * lerpf(1.0, jaw_d_mul, jaw_blend * (1.0 if sa < 0.0 else 0.35))
+	var rzb: float = HEAD_RZ_SC * szb_r
+
+	var x: float = ca * rx
+	var z: float = HEAD_ZC + z_sh * HEAD_H_SC + sa * (rzf if sa < 0.0 else rzb)
+	var y: float = HEAD_CHIN_Y + u * HEAD_H
+
+	# Occipital neck/jaw lift at back while preserving crisp front anime chin
+	if sa > 0.0 and u < 0.30:
+		var occ_u: float = 1.0 - _smoothstep(0.04, 0.28, u)
+		var occ_lift: float = _smoothstep(0.0, 0.65, sa) * occ_u
+		y += 0.020 * HEAD_H_SC * occ_lift
+	if sa < -0.15 and j_drop > 0.0:
+		var f_w: float = exp(-pow(d_front / 0.52, 2.0))
+		z -= j_drop * HEAD_H_SC * f_w
+		y -= 0.0045 * HEAD_H_SC * f_w * (-sa)
+
+	# Smooth facial planes: cheekbones, recessed orbital pockets, brow overhang, nose bridge/tip, lip cushion
+	if sa < 0.0 and u >= 0.08 and u <= 0.78:
+		var cheek_front: float = exp(-pow((d_front - 0.52) / 0.36, 2.0))
+		var cheek_u: float = _smoothstep(0.15, 0.38, u) * (1.0 - _smoothstep(0.48, 0.68, u))
+		z -= 0.0048 * HEAD_H_SC * cheek_front * cheek_u
+
+		# Deepened orbital socket cavity so eyeballs nest cleanly behind brow/cheek rim
+		var orb_y: float = exp(-pow((u - 0.455) / 0.095, 2.0))
+		var orb_x: float = exp(-pow((d_front - 0.42) / 0.21, 2.0))
+		z += 0.0145 * HEAD_H_SC * orb_y * orb_x
+
+		# Brow ridge overhang above orbital socket
+		var brow_u: float = exp(-pow((u - (0.58 + brow_delta)) / 0.065, 2.0))
+		var brow_x: float = exp(-pow(d_front / 0.62, 2.0))
+		z -= 0.0055 * HEAD_H_SC * brow_u * brow_x
+
+		# Upturned anime nose bridge & tip
+		if d_front < 0.28:
+			var nose_u: float = _smoothstep(0.255, 0.30, u) * (1.0 - _smoothstep(0.35, 0.57, u))
+			var nose_c: float = exp(-pow(d_front / 0.125, 2.0))
+			var nose_tip: float = 1.0 + 0.42 * exp(-pow((u - 0.305) / 0.045, 2.0))
+			z -= 0.0122 * HEAD_H_SC * nose_u * nose_c * nose_tip
+
+		# Lip cushion & chin mentolabial sulcus
+		var lip_u: float = exp(-pow((u - 0.195) / 0.055, 2.0)) * exp(-pow(d_front / 0.20, 2.0))
+		z -= 0.0034 * HEAD_H_SC * lip_u
+		var ment_u: float = exp(-pow((u - 0.140) / 0.032, 2.0)) * exp(-pow(d_front / 0.16, 2.0))
+		z += 0.0018 * HEAD_H_SC * ment_u
+
+	return Vector3(x, y, z)
+
+func _eval_head_ring_center(u_y: float) -> Vector3:
+	var p_r: Vector3 = _eval_head_surface_point(u_y, 0.0)
+	var p_l: Vector3 = _eval_head_surface_point(u_y, PI)
+	var p_f: Vector3 = _eval_head_surface_point(u_y, -PI * 0.5)
+	var p_b: Vector3 = _eval_head_surface_point(u_y, PI * 0.5)
+	return Vector3((p_r.x + p_l.x) * 0.5, HEAD_CHIN_Y + clampf(u_y, 0.0, 1.0) * HEAD_H, (p_f.z + p_b.z) * 0.5)
+
+func _eval_head_outward_point(u_y: float, theta: float, radial_offset: float, crown_lift: float = 0.0) -> Vector3:
+	var u: float = clampf(u_y, 0.0, 1.0)
+	var surf: Vector3 = _eval_head_surface_point(u, theta)
+	var ctr: Vector3 = _eval_head_ring_center(u)
+	var dir_xz := Vector2(surf.x - ctr.x, surf.z - ctr.z)
+	if dir_xz.length_squared() > 1e-8:
+		dir_xz = dir_xz.normalized()
+	else:
+		dir_xz = Vector2(cos(theta), sin(theta))
+	var out := Vector3(surf.x + dir_xz.x * radial_offset, surf.y + crown_lift, surf.z + dir_xz.y * radial_offset)
+	if u >= 0.92:
+		out.y = maxf(out.y, surf.y + maxf(crown_lift, radial_offset * _smoothstep(0.90, 0.99, u)))
+	return out
+
+func _clamp_to_head_clearance(world_pt: Vector3, min_radial_gap: float = 0.006, min_crown_y: float = 1.855) -> Vector3:
+	var pt := world_pt
+	if pt.y > HEAD_CROWN_Y + 0.0005:
+		return pt
+	if pt.y >= HEAD_CROWN_Y - 0.002 and Vector2(pt.x, pt.z - HEAD_ZC).length() < 0.055:
+		pt.y = maxf(pt.y, min_crown_y)
+		return pt
+	if pt.y < 1.52:
+		return pt
+
+	var u_mid: float = clampf((pt.y - HEAD_CHIN_Y) / HEAD_H, 0.0, 0.992)
+	var ctr: Vector3 = _eval_head_ring_center(u_mid)
+	var delta_xz := Vector2(pt.x - ctr.x, pt.z - ctr.z)
+	var cur_r: float = delta_xz.length()
+	if cur_r < 0.006:
+		if u_mid >= 0.88:
+			pt.y = maxf(pt.y, min_crown_y)
+		return pt
+	var theta: float = atan2(delta_xz.y, delta_xz.x)
+	var max_surf_r: float = 0.0
+	for du in [-0.018, 0.0, 0.018]:
+		var uu: float = clampf(u_mid + du, 0.0, 0.992)
+		var sp: Vector3 = _eval_head_surface_point(uu, theta)
+		var sc: Vector3 = _eval_head_ring_center(uu)
+		max_surf_r = maxf(max_surf_r, Vector2(sp.x - sc.x, sp.z - sc.z).length())
+	var req_r: float = max_surf_r + min_radial_gap
+	if cur_r < req_r:
+		var dir_xz: Vector2 = delta_xz / cur_r
+		pt.x = ctr.x + dir_xz.x * req_r
+		pt.z = ctr.z + dir_xz.y * req_r
+	if u_mid >= 0.94:
+		var crown_surf: Vector3 = _eval_head_surface_point(u_mid, theta)
+		pt.y = maxf(pt.y, maxf(min_crown_y, crown_surf.y + min_radial_gap))
+	return pt
+
 func _build_surf_skin(mesh: ArrayMesh) -> void:
 	var b_chest := _b_idx("Chest")
 	var b_neck := _b_idx("Neck")
 	var b_head := _b_idx("Head")
 
-	# Neck -> Chin/Jaw -> Cheekbones/Nose -> Brow/Cranium -> Crown
-	var head_sculpt := func(pos: Vector3, ang: float, r_idx: int) -> Vector3:
-		var sa := sin(ang)
-		var ca := cos(ang)
-		# Front face is sa < 0 (-Z)
-		if r_idx == 2 or r_idx == 3:
-			# Taper chin cleanly & pull back of neck/jaw slightly forward
-			if sa < -0.65:
-				pos.z -= 0.018 * (-sa - 0.65) / 0.35
-		if r_idx == 4:
-			# Cheekbones & subtle nose ridge
-			if sa < -0.82 and absf(ca) < 0.25:
-				pos.z -= 0.026 * (1.0 - absf(ca) / 0.25)
-			elif sa < -0.35 and absf(ca) > 0.35 and absf(ca) < 0.72:
-				pos.z -= 0.010
-		if r_idx == 5:
-			# Eye socket recess + nose bridge + brow ridge
-			if sa < -0.85 and absf(ca) < 0.18:
-				pos.z -= 0.020 * (1.0 - absf(ca) / 0.18)
-			elif sa < -0.65 and absf(ca) >= 0.22 and absf(ca) <= 0.56:
-				pos.z += 0.014 # subtle orbital socket indentation
-		if r_idx == 6:
-			# Brow ridge
-			if sa < -0.5:
-				pos.z -= 0.012
-		return pos
-
 	var head_rings: Array = [
-		_ring(Vector3(0.0, 1.46, 0.01), 0.078, 0.072, 0.078, [[b_chest, 0.55], [b_neck, 0.45]]),
-		_ring(Vector3(0.0, 1.52, 0.01), 0.068, 0.065, 0.070, [[b_neck, 0.85], [b_chest, 0.15]]),
-		_ring(Vector3(0.0, 1.57, 0.00), 0.072, 0.095, 0.072, [[b_head, 0.55], [b_neck, 0.45]], head_sculpt),
-		_ring(Vector3(0.0, 1.61, -0.005), 0.088, 0.115, 0.090, [[b_head, 0.90], [b_neck, 0.10]], head_sculpt),
-		_ring(Vector3(0.0, 1.66, 0.00), 0.104, 0.122, 0.108, [[b_head, 1.0]], head_sculpt),
-		_ring(Vector3(0.0, 1.71, 0.005), 0.106, 0.120, 0.114, [[b_head, 1.0]], head_sculpt),
-		_ring(Vector3(0.0, 1.76, 0.005), 0.102, 0.114, 0.114, [[b_head, 1.0]], head_sculpt),
-		_ring(Vector3(0.0, 1.81, 0.008), 0.082, 0.092, 0.096, [[b_head, 1.0]]),
-		_ring(Vector3(0.0, 1.845, 0.010), 0.042, 0.048, 0.052, [[b_head, 1.0]])
+		_ring(Vector3(0.0, 1.460, 0.008), 0.074, 0.068, 0.072, [[b_chest, 0.55], [b_neck, 0.45]]),
+		_ring(Vector3(0.0, 1.522, 0.006), 0.058, 0.056, 0.060, [[b_neck, 0.85], [b_chest, 0.15]])
 	]
-	var data := _add_loft_surface(mesh, head_rings, 20, "Y", false, true)
+	for i_head in range(CRANIOFACIAL_RINGS.size()):
+		var u_y: float = float(CRANIOFACIAL_RINGS[i_head][0])
+		var w_head: float = 1.0
+		var w_neck: float = 0.0
+		if i_head == 0:
+			w_head = 0.45
+			w_neck = 0.55
+		elif i_head == 1:
+			w_head = 0.72
+			w_neck = 0.28
+		elif i_head == 2:
+			w_head = 0.90
+			w_neck = 0.10
+		var weights: Array = [[b_head, 1.0]] if w_neck <= 0.0 else [[b_head, w_head], [b_neck, w_neck]]
+		var sculpt_u := func(_pos: Vector3, ang: float, _r_idx: int) -> Vector3:
+			return _eval_head_surface_point(u_y, ang)
+		head_rings.append(_ring(Vector3(0.0, HEAD_CHIN_Y + u_y * HEAD_H, HEAD_ZC), 0.06, 0.06, 0.06, weights, sculpt_u))
 
-	# Ears sculpted to Head
+	var data := _add_loft_surface(mesh, head_rings, 24, "Y", false, true)
+
+	# Ears sculpted flush to Head sides
 	for side in [-1.0, 1.0]:
 		var ear_rings := [
-			_ring(Vector3(side * 0.102, 1.66, 0.012), 0.014, 0.022, 0.024, [[b_head, 1.0]]),
-			_ring(Vector3(side * 0.118, 1.685, 0.016), 0.012, 0.020, 0.024, [[b_head, 1.0]]),
-			_ring(Vector3(side * 0.115, 1.718, 0.018), 0.008, 0.014, 0.018, [[b_head, 1.0]])
+			_ring(Vector3(side * 0.092, 1.662, 0.012), 0.012, 0.019, 0.021, [[b_head, 1.0]]),
+			_ring(Vector3(side * 0.105, 1.688, 0.016), 0.011, 0.018, 0.021, [[b_head, 1.0]]),
+			_ring(Vector3(side * 0.102, 1.716, 0.018), 0.007, 0.012, 0.015, [[b_head, 1.0]])
 		]
 		data = _add_loft_surface(mesh, ear_rings, 10, "Y", true, true, data)
 
@@ -853,13 +1179,50 @@ func _build_sphere_surface(centers: Array[Vector3], radii: Array[float], bone_id
 
 func _build_surf_eyes(mesh: ArrayMesh) -> void:
 	var b_head := _b_idx("Head")
-	var sclera_centers: Array[Vector3] = [Vector3(-0.046, 1.71, -0.104), Vector3(0.046, 1.71, -0.104)]
-	var sclera_radii: Array[float] = [0.020, 0.020]
+	var eye_sz: float = float(_face_sculpt_cfg.get("eye_size", 0.029))
+	var eye_sc: float = clampf(eye_sz / 0.029, 0.88, 1.05)
+	var brow_delta: float = clampf((float(_face_sculpt_cfg.get("brow_y", 1.71)) - 1.71) * 0.45, -0.008, 0.008)
+	var sclera_r: float = 0.0155 * eye_sc
+	var iris_r: float = 0.0105 * eye_sc
+	var eye_y: float = HEAD_CHIN_Y + 0.455 * HEAD_H + brow_delta * 0.35
+	var eye_x: float = 0.0385
+	var sclera_z: float = -0.0620
+	var iris_z: float = -0.0685
+
+	var sclera_centers: Array[Vector3] = [Vector3(-eye_x, eye_y, sclera_z), Vector3(eye_x, eye_y, sclera_z)]
+	var sclera_radii: Array[float] = [sclera_r, sclera_r]
 	_commit_surface(mesh, _build_sphere_surface(sclera_centers, sclera_radii, b_head))
 
-	var iris_centers: Array[Vector3] = [Vector3(-0.046, 1.71, -0.114), Vector3(0.046, 1.71, -0.114)]
-	var iris_radii: Array[float] = [0.013, 0.013]
+	var iris_centers: Array[Vector3] = [Vector3(-eye_x, eye_y, iris_z), Vector3(eye_x, eye_y, iris_z)]
+	var iris_radii: Array[float] = [iris_r, iris_r]
 	_commit_surface(mesh, _build_sphere_surface(iris_centers, iris_radii, b_head))
+
+func _rebuild_body_mesh_for_face(face: Dictionary) -> void:
+	var new_jaw: Vector3 = face.get("jaw_scale", Vector3(0.86, 0.65, 0.84))
+	var new_eye: float = float(face.get("eye_size", 0.029))
+	var new_brow: float = float(face.get("brow_y", 1.71))
+	var cur_jaw: Vector3 = _face_sculpt_cfg.get("jaw_scale", Vector3(0.86, 0.65, 0.84))
+	var cur_eye: float = float(_face_sculpt_cfg.get("eye_size", 0.029))
+	var cur_brow: float = float(_face_sculpt_cfg.get("brow_y", 1.71))
+	if new_jaw.is_equal_approx(cur_jaw) and is_equal_approx(new_eye, cur_eye) and is_equal_approx(new_brow, cur_brow):
+		return
+	_face_sculpt_cfg = {
+		"jaw_scale": new_jaw,
+		"eye_size": new_eye,
+		"brow_y": new_brow
+	}
+	if body_mesh_instance == null:
+		return
+	var mesh := ArrayMesh.new()
+	_build_surf_skin(mesh)
+	_build_surf_arms_upper(mesh)
+	_build_surf_arms_lower(mesh)
+	_build_surf_torso(mesh)
+	_build_surf_legs(mesh)
+	_build_surf_boots(mesh)
+	_build_surf_harness(mesh)
+	_build_surf_eyes(mesh)
+	body_mesh_instance.mesh = mesh
 
 func _apply_default_materials() -> void:
 	set_surface_materials(_skin_color, _coat_color, _accent_color, _eye_color, false)
@@ -867,7 +1230,14 @@ func _apply_default_materials() -> void:
 func set_surface_materials(skin_col: Color, coat_col: Color, accent_col: Color, eye_col: Color, armored: bool) -> void:
 	if body_mesh_instance == null or body_mesh_instance.mesh == null:
 		return
-	var skin_mat := make_pbr_mat(skin_col, 0.62, 0.25)
+	var floored_skin: Color = _floor_skin_srgb(skin_col)
+	var skin_mat := ShaderMaterial.new()
+	skin_mat.shader = SKIN_SSS_SHADER
+	skin_mat.set_shader_parameter("albedo_color", floored_skin)
+	skin_mat.set_shader_parameter("roughness", 0.54)
+	skin_mat.set_shader_parameter("sss_strength", 0.20)
+	skin_mat.set_shader_parameter("rim_strength", 0.36)
+
 	var sleeve_mat := make_pbr_mat(coat_col, 0.56 if armored else 0.68, 0.35, 0.28 if armored else 0.04)
 	var bracer_mat := make_pbr_mat(Color(0.24, 0.16, 0.11).lerp(coat_col, 0.25), 0.72, 0.25, 0.12 if armored else 0.04)
 	var torso_mat := make_pbr_mat(coat_col, 0.54 if armored else 0.66, 0.38, 0.32 if armored else 0.05)
@@ -890,19 +1260,27 @@ func set_surface_materials(skin_col: Color, coat_col: Color, accent_col: Color, 
 
 func apply_armament_stage(active: bool, stage: int) -> void:
 	if _external_model_loaded:
-		var overlay: StandardMaterial3D = null
+		var overlay: Material = null
 		if active:
-			overlay = StandardMaterial3D.new()
-			overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			overlay.albedo_color = Color(0.06, 0.05, 0.12, clampf(0.36 + float(stage) * 0.08, 0.36, 0.78))
-			overlay.metallic = 0.88
-			overlay.roughness = 0.20
-			overlay.emission_enabled = true
-			overlay.emission = Color(0.42, 0.14, 0.68) if stage < 5 else Color(0.95, 0.72, 0.22)
-			overlay.emission_energy_multiplier = 0.6 + float(stage) * 0.22
+			var haki_shader := ShaderMaterial.new()
+			haki_shader.shader = preload("res://assets/shaders/aura_haki_rim.gdshader")
+			haki_shader.set_shader_parameter("armament_strength", 0.55 + float(stage) * 0.14)
+			haki_shader.set_shader_parameter("observation_strength", 0.0)
+			haki_shader.set_shader_parameter("base_obsidian_color", Color(0.0706, 0.0784, 0.1020, 1.0))
+			haki_shader.set_shader_parameter("rim_accent_color", Color(0.42, 0.14, 0.68) if stage < 5 else Color(0.95, 0.72, 0.22))
+			overlay = haki_shader
 		for m in _external_meshes:
 			if m and is_instance_valid(m):
-				m.material_overlay = overlay
+				var mn := m.name.to_lower()
+				if active:
+					if stage < 2 and (mn.contains("body") or mn.contains("legs") or mn.contains("feet") or mn.contains("superhero") or mn.contains("regular")):
+						m.material_overlay = null
+					elif stage < 4 and (mn.contains("legs") or mn.contains("feet")):
+						m.material_overlay = null
+					else:
+						m.material_overlay = overlay
+				else:
+					m.material_overlay = null
 		return
 	if body_mesh_instance == null:
 		return
@@ -936,8 +1314,8 @@ func apply_armament_stage(active: bool, stage: int) -> void:
 
 func apply_appearance(cfg: Dictionary, combat: CombatAndCraftingSystem = null, aura_haki: AuraHakiSystem = null, variant_idx: int = 0) -> void:
 	_dragonborn_variant = variant_idx
-	_skin_color = Color(cfg.get("skin", Color(0.42, 0.27, 0.18)))
-	_hair_color = Color(cfg.get("hair_color", Color(0.08, 0.08, 0.10)))
+	_skin_color = _floor_skin_srgb(Color(cfg.get("skin", Color(0.42, 0.27, 0.18))))
+	_hair_color = _floor_skin_srgb(Color(cfg.get("hair_color", Color(0.08, 0.08, 0.10))))
 	_eye_color = Color(cfg.get("eye_color", Color(0.95, 0.78, 0.28)))
 	var hair_style: String = String(cfg.get("hair_style", "Victorian Swept"))
 	var build_scale: Vector3 = cfg.get("build", Vector3.ONE)
@@ -946,6 +1324,28 @@ func apply_appearance(cfg: Dictionary, combat: CombatAndCraftingSystem = null, a
 	var headgear: String = String(cfg.get("headgear", "None"))
 	var facial_feature: String = String(cfg.get("facial_feature", "None"))
 	var race_name: String = String(cfg.get("race", "Human"))
+
+	var state_dict: Dictionary = cfg.get("state", {}) if cfg.get("state") is Dictionary else {}
+	var req_body := String(cfg.get("body_type", state_dict.get("body_type", _current_body_type))).to_lower()
+	if req_body != "female":
+		req_body = "male"
+	var req_attire := String(cfg.get("attire", state_dict.get("attire", "")))
+	var req_pal_key := String(state_dict.get("palette_key", _current_palette_key))
+	var armored := combat != null and not combat.equipped_armor.is_empty()
+
+	if _npc_profile.is_empty():
+		_current_body_type = req_body
+		_current_palette_key = req_pal_key
+		_current_outfit_id = resolve_outfit_from_cfg(req_attire, req_pal_key, armored)
+		if bool(cfg.get("use_quaternius", _external_model_loaded)):
+			var target_key := resolve_character_key(_current_body_type, _current_outfit_id, hair_style)
+			if target_key != _external_model_key:
+				if adopt_character_key(target_key):
+					var parent_node := get_parent()
+					if parent_node != null:
+						for sib in parent_node.get_children():
+							if sib is HumanoidAnimator:
+								(sib as HumanoidAnimator).rebind_to_rig()
 
 	var race_scale := Vector3.ONE
 	match race_name:
@@ -961,36 +1361,176 @@ func apply_appearance(cfg: Dictionary, combat: CombatAndCraftingSystem = null, a
 	var jitter: Vector3 = GameCatalog.RACE_SUBTLE_SCALE_JITTER[variant_idx % GameCatalog.RACE_SUBTLE_SCALE_JITTER.size()]
 	scale = build_scale * race_scale * jitter
 
-	# Apply face preset head-bone proportion scaling cleanly via skeleton pose scale
+	if not _external_model_loaded:
+		_rebuild_body_mesh_for_face(face)
+
+	# Apply face preset head-bone + build proportions cleanly via skeleton pose scale
 	if skeleton:
 		var head_idx := resolve_bone_index("Head")
 		if head_idx >= 0:
 			var hs: Vector3 = face.get("head_scale", Vector3.ONE)
 			skeleton.set_bone_pose_scale(head_idx, Vector3(clampf(hs.x, 0.88, 1.14), clampf(hs.y, 0.90, 1.12), clampf(hs.z, 0.90, 1.10)))
+		if _external_model_loaded and skeleton.find_bone("pelvis") >= 0:
+			var w_mod := clampf(build_scale.x, 0.85, 1.25)
+			for bname in ["spine_02", "spine_03"]:
+				var bi := skeleton.find_bone(bname)
+				if bi >= 0:
+					skeleton.set_bone_pose_scale(bi, Vector3(lerpf(1.0, w_mod, 0.35), 1.0, lerpf(1.0, w_mod, 0.35)))
+			for bname in ["upperarm_l", "upperarm_r", "thigh_l", "thigh_r"]:
+				var bi := skeleton.find_bone(bname)
+				if bi >= 0:
+					skeleton.set_bone_pose_scale(bi, Vector3(lerpf(1.0, w_mod, 0.25), 1.0, lerpf(1.0, w_mod, 0.25)))
 
-	var armored := combat != null and not combat.equipped_armor.is_empty()
 	_coat_color = Color(combat.equipped_armor.get("color", palette.get("coat", Color(0.16, 0.19, 0.24)))) if armored else Color(palette.get("coat", Color(0.16, 0.19, 0.24)))
 	_accent_color = Color(palette.get("accent", Color(0.72, 0.58, 0.26)))
 	set_surface_materials(_skin_color, _coat_color, _accent_color, _eye_color, armored)
 
-	var hair_mat := make_pbr_mat(_hair_color, 0.45, 0.55)
-	var coat_mat := make_pbr_mat(_coat_color, 0.55 if armored else 0.66, 0.38, 0.28 if armored else 0.05)
-	var accent_mat := make_pbr_mat(_accent_color, 0.36, 0.50, 0.45)
+	var hair_mat := ToonMaterialLibrary.create_material("hair", {"albedo_color": _hair_color, "outline_width": 0.004})
+	var coat_mat := ToonMaterialLibrary.create_material("metal" if armored else "cloth", {"albedo_color": _coat_color, "outline_width": 0.005})
+	var accent_mat := ToonMaterialLibrary.create_material("metal", {"albedo_color": _accent_color, "outline_width": 0.0045})
 
-	if not _external_model_loaded:
+	var hide_custom_headgear := false
+	if _external_model_loaded:
+		hide_custom_headgear = _apply_external_modular_toggles(headgear, race_name)
+		_apply_external_toon_materials(armored)
+	else:
 		_rebuild_hair(hair_style, hair_mat)
-		_rebuild_facial_feature(facial_feature, accent_mat, _eye_color)
-	_rebuild_headgear(headgear, coat_mat, accent_mat)
+
+	_rebuild_facial_feature(facial_feature, accent_mat, _eye_color)
+	_rebuild_headgear("None" if hide_custom_headgear else headgear, coat_mat, accent_mat)
 	_rebuild_race_traits(race_name, _skin_color, accent_mat, hair_mat)
 	if aura_haki and aura_haki.armament_active:
 		apply_armament_stage(true, aura_haki.armament_stage)
+
+func _apply_external_modular_toggles(headgear: String, race_name: String) -> bool:
+	var has_hood := false
+	var has_armet := false
+	var has_crown := false
+	var want_hood := (headgear == "Mystic Cowl") or bool(_npc_profile.get("show_hood", false))
+	var want_armet := (_current_outfit_id == "Knight") and headgear == "None" and not bool(_npc_profile.get("hide_armet", false))
+	var want_crown := (headgear == "Silver Circlet") or (_current_outfit_id == "Noble" and _npc_profile.is_empty() and headgear == "None") or (_current_outfit_id == "Noble" and not _npc_profile.is_empty() and not bool(_npc_profile.get("hide_crown", false)))
+	var want_beard := bool(_npc_profile.get("beard", false)) or (_npc_profile.is_empty() and _current_body_type == "male" and (race_name == "Ironforge Dwarf" or race_name == "Highlander"))
+
+	for m in _external_meshes:
+		if m == null or not is_instance_valid(m):
+			continue
+		var mn := m.name.to_lower()
+		if mn.contains("head_hood"):
+			m.visible = want_hood
+			if m.visible:
+				has_hood = true
+		elif mn.contains("head_armet"):
+			m.visible = want_armet
+			if m.visible:
+				has_armet = true
+		elif mn.contains("head_crown"):
+			m.visible = want_crown
+			if m.visible:
+				has_crown = true
+		elif mn == "hair_beard":
+			m.visible = want_beard and not want_armet
+
+	for m in _external_meshes:
+		if m == null or not is_instance_valid(m):
+			continue
+		var mn := m.name.to_lower()
+		if mn.begins_with("hair_") and mn != "hair_beard":
+			m.visible = not (has_hood or has_armet)
+
+	return has_hood or has_armet or has_crown
+
+func _classify_external_surface(mi: MeshInstance3D, orig_mat: Material) -> String:
+	var mn := mi.name.to_lower()
+	var mat_n := orig_mat.resource_name.to_lower() if orig_mat != null else ""
+	if mn == "eyes" or mat_n.contains("eye"):
+		return "eye"
+	if mn == "eyebrows" or mn.begins_with("hair_") or mat_n.contains("hair"):
+		return "hair"
+	if mn.contains("superhero") or mn.contains("regular") or mat_n.contains("superhero") or mat_n.contains("regular"):
+		return "face"
+	if mn.contains("crown") or mn.contains("pauldron") or mn.contains("gorget") or mn.contains("guard") or mn.contains("armet"):
+		return "metal"
+	if _current_outfit_id == "Knight" and (mn.contains("body") or mn.contains("legs") or mn.contains("feet") or mn.contains("arms")):
+		return "metal"
+	if mn.contains("belt") or mn.contains("bracer") or mn.contains("feet"):
+		return "leather"
+	return "cloth"
+
+func _apply_external_toon_materials(armored: bool) -> void:
+	var alt_tex_path := String(_npc_profile.get("tex", ""))
+	if not alt_tex_path.is_empty() and not alt_tex_path.begins_with("res://"):
+		alt_tex_path = TEXTURE_DIR + alt_tex_path
+	elif _npc_profile.is_empty():
+		alt_tex_path = resolve_colorway_texture(_current_outfit_id, _current_palette_key)
+	var alt_tex: Texture2D = GlbAssetLibrary.load_texture(alt_tex_path) if not alt_tex_path.is_empty() else null
+
+	# Normalize skin color against Quaternius base skin texture (~(0.66, 0.48, 0.36)) so facial detail stays intact
+	var skin_ref := Color(0.66, 0.48, 0.36)
+	var skin_mult := Color(
+		clampf(_skin_color.r / skin_ref.r, 0.14, 1.45),
+		clampf(_skin_color.g / skin_ref.g, 0.14, 1.45),
+		clampf(_skin_color.b / skin_ref.b, 0.14, 1.45),
+		1.0
+	)
+	var hair_ref := Color(0.55, 0.44, 0.38)
+	var hair_mult := Color(
+		clampf(_hair_color.r / hair_ref.r, 0.12, 1.85),
+		clampf(_hair_color.g / hair_ref.g, 0.12, 1.85),
+		clampf(_hair_color.b / hair_ref.b, 0.12, 1.85),
+		1.0
+	)
+
+	for m in _external_meshes:
+		if m == null or not is_instance_valid(m) or m.mesh == null:
+			continue
+		var orig_arr: Array = _external_orig_mats.get(m, [])
+		for s in range(m.mesh.get_surface_count()):
+			var orig_mat: Material = (orig_arr[s] as Material) if s < orig_arr.size() else m.get_active_material(s)
+			var preset := _classify_external_surface(m, orig_mat)
+			var opts: Dictionary = {"outline_width": 0.0042, "custom_cache_bypass": true}
+			if orig_mat is BaseMaterial3D:
+				var bm := orig_mat as BaseMaterial3D
+				if bm.albedo_texture != null:
+					opts["albedo_tex"] = bm.albedo_texture
+				if bm.normal_texture != null:
+					opts["normal_tex"] = bm.normal_texture
+				if bm is ORMMaterial3D and (bm as ORMMaterial3D).orm_texture != null:
+					opts["orm_tex"] = (bm as ORMMaterial3D).orm_texture
+
+			var mat_n := orig_mat.resource_name if orig_mat != null else ""
+			if preset == "face":
+				opts["albedo_color"] = skin_mult
+				opts["outline_width"] = 0.0036
+			elif preset == "hair":
+				opts["albedo_color"] = hair_mult
+				opts["outline_width"] = 0.0040
+			elif preset == "eye":
+				opts["albedo_color"] = _eye_color.lerp(Color.WHITE, 0.32)
+				opts["outline"] = false
+			else:
+				if alt_tex != null and (mat_n.begins_with("MI_Noble") or mat_n.begins_with("MI_Knight") or mat_n.begins_with("MI_Wizard") or mat_n.begins_with("MI_Peasant") or mat_n.begins_with("MI_Ranger")):
+					opts["albedo_tex"] = alt_tex
+				if preset == "cloth":
+					var tint_amt := 0.25 if alt_tex != null else 0.58
+					opts["albedo_color"] = Color.WHITE.lerp(_coat_color.lerp(Color.WHITE, 0.28), tint_amt)
+				elif preset == "metal":
+					var m_col := _coat_color if armored else _accent_color
+					opts["albedo_color"] = Color.WHITE.lerp(m_col.lerp(Color.WHITE, 0.35), 0.38 if armored else 0.24)
+				else:
+					opts["albedo_color"] = Color.WHITE.lerp(_coat_color, 0.18)
+
+			var toon_mat := ToonMaterialLibrary.create_material(preset, opts)
+			m.set_surface_override_material(s, toon_mat)
 
 func refresh_armor_tint(combat: CombatAndCraftingSystem, aura_haki: AuraHakiSystem = null) -> void:
 	if combat == null:
 		return
 	var armored := not combat.equipped_armor.is_empty()
 	var coat_col := Color(combat.equipped_armor.get("color", _coat_color)) if armored else _coat_color
+	_coat_color = coat_col
 	set_surface_materials(_skin_color, coat_col, _accent_color, _eye_color, armored)
+	if _external_model_loaded:
+		_apply_external_toon_materials(armored)
 	if aura_haki and aura_haki.armament_active:
 		apply_armament_stage(true, aura_haki.armament_stage)
 
@@ -1126,85 +1666,338 @@ func refresh_weapon_visual(combat: CombatAndCraftingSystem) -> void:
 # --- Attachment Visuals (All offsets relative to BoneAttachment3D bone origins) ---
 # Head bone rest is at (0, 1.60, 0), so local y = world_y - 1.60.
 
+func _head_local(world_pt: Vector3) -> Vector3:
+	return world_pt - Vector3(0.0, HEAD_BONE_Y, 0.0)
+
+func _st_add_tri_outward(st: SurfaceTool, verts_acc: Array, norms_acc: Array, indices_acc: Array, i0: int, i1: int, i2: int, outward_hint: Vector3) -> void:
+	var p0: Vector3 = verts_acc[i0]
+	var p1: Vector3 = verts_acc[i1]
+	var p2: Vector3 = verts_acc[i2]
+	var fn: Vector3 = (p2 - p0).cross(p1 - p0)
+	if fn.length_squared() < 1e-12:
+		return
+	if fn.dot(outward_hint) < 0.0:
+		var tmp: int = i1
+		i1 = i2
+		i2 = tmp
+		fn = -fn
+	indices_acc.append(i0)
+	indices_acc.append(i1)
+	indices_acc.append(i2)
+	norms_acc[i0] = (norms_acc[i0] as Vector3) + fn
+	norms_acc[i1] = (norms_acc[i1] as Vector3) + fn
+	norms_acc[i2] = (norms_acc[i2] as Vector3) + fn
+
+func _commit_hair_mesh_part(mesh: ArrayMesh, verts_world: Array[Vector3], indices_acc: Array[int], norms_acc: Array[Vector3], uvs_acc: Array[Vector2], spherize_blend: float = 0.55) -> void:
+	if verts_world.is_empty() or indices_acc.is_empty():
+		return
+	var head_center := Vector3(0.0, 1.71, HEAD_ZC)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(verts_world.size()):
+		var wpt: Vector3 = verts_world[i]
+		var n_geo: Vector3 = norms_acc[i]
+		if n_geo.length_squared() > 1e-10:
+			n_geo = n_geo.normalized()
+		else:
+			n_geo = Vector3.UP
+		var radial: Vector3 = (wpt - head_center)
+		radial = radial.normalized() if radial.length_squared() > 1e-8 else n_geo
+		var n_final: Vector3 = n_geo.lerp(radial, spherize_blend).normalized()
+		st.set_normal(n_final)
+		st.set_uv(uvs_acc[i])
+		st.add_vertex(_head_local(wpt))
+	for idx in indices_acc:
+		st.add_index(idx)
+	st.commit(mesh)
+
+func _hair_build_scalp_shell(mesh: ArrayMesh, u_min_back: float, u_min_front: float, offset_base: float, crown_lift: float, volume_boost: float = 0.004, min_clr: float = 0.0065) -> void:
+	var n_lat: int = 9
+	var n_lon: int = 28
+	var verts_w: Array[Vector3] = []
+	var norms_acc: Array[Vector3] = []
+	var uvs_acc: Array[Vector2] = []
+	var indices_acc: Array[int] = []
+	var head_center := Vector3(0.0, 1.70, HEAD_ZC)
+
+	for i in range(n_lat):
+		var t: float = float(i) / float(n_lat - 1)
+		for k in range(n_lon):
+			var theta: float = (float(k) / float(n_lon)) * TAU
+			var d_front: float = absf(wrapf(theta + PI * 0.5, -PI, PI))
+			# Open facial aperture: |theta_from_front| <= 0.72 stays above forehead (u >= u_min_front)
+			var front_mask: float = 1.0 - _smoothstep(0.66, 1.32, d_front)
+			var u_lo: float = lerpf(u_min_back, u_min_front, front_mask)
+			var u_y: float = lerpf(u_lo, 0.968, t)
+			var r_off: float = offset_base + volume_boost * sin(t * PI * 0.85)
+			var c_lift: float = crown_lift * _smoothstep(0.55, 0.968, u_y)
+			var pt: Vector3 = _eval_head_outward_point(u_y, theta, r_off, c_lift)
+			pt = _clamp_to_head_clearance(pt, min_clr, HEAD_CROWN_Y + maxf(0.010, crown_lift))
+			verts_w.append(pt)
+			norms_acc.append(Vector3.ZERO)
+			uvs_acc.append(Vector2(float(k) / float(n_lon), t))
+
+	# Crown apex vertex cleanly above skull crown
+	var apex_pt: Vector3 = Vector3(0.0, HEAD_CROWN_Y + maxf(0.012, crown_lift + 0.004), HEAD_ZC + 0.005)
+	var apex_idx: int = verts_w.size()
+	verts_w.append(apex_pt)
+	norms_acc.append(Vector3.ZERO)
+	uvs_acc.append(Vector2(0.5, 1.0))
+
+	for i in range(n_lat - 1):
+		for k in range(n_lon):
+			var k2: int = (k + 1) % n_lon
+			var i00: int = i * n_lon + k
+			var i01: int = i * n_lon + k2
+			var i10: int = (i + 1) * n_lon + k
+			var i11: int = (i + 1) * n_lon + k2
+			var out_dir: Vector3 = ((verts_w[i00] + verts_w[i11]) * 0.5 - head_center)
+			_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, i00, i10, i11, out_dir)
+			_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, i00, i11, i01, out_dir)
+
+	var top_base: int = (n_lat - 1) * n_lon
+	for k in range(n_lon):
+		var k2: int = (k + 1) % n_lon
+		_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, top_base + k, apex_idx, top_base + k2, Vector3.UP)
+
+	_commit_hair_mesh_part(mesh, verts_w, indices_acc, norms_acc, uvs_acc, 0.62)
+
+func _hair_append_ribbon(verts_w: Array[Vector3], norms_acc: Array[Vector3], uvs_acc: Array[Vector2], indices_acc: Array[int], pts_world: Array[Vector3], widths: Array[float], depths: Array[float], front_hint: Vector3, min_clr: float = 0.006) -> void:
+	var n: int = pts_world.size()
+	if n < 2:
+		return
+	var base: int = verts_w.size()
+	var prev_side := Vector3.ZERO
+	var has_prev_side: bool = false
+	var ring_centers: Array[Vector3] = []
+
+	for i in range(n):
+		var p: Vector3 = _clamp_to_head_clearance(pts_world[i], min_clr, HEAD_CROWN_Y + 0.011)
+		ring_centers.append(p)
+		var t: Vector3 = (pts_world[1] - pts_world[0]) if i == 0 else ((pts_world[n - 1] - pts_world[n - 2]) if i == n - 1 else (pts_world[i + 1] - pts_world[i - 1]))
+		if t.length_squared() < 1e-10:
+			t = Vector3.DOWN
+		t = t.normalized()
+		var fb: Vector3 = front_hint - t * front_hint.dot(t)
+		if fb.length_squared() < 1e-6:
+			fb = Vector3.RIGHT - t * t.x
+		fb = fb.normalized()
+		var side: Vector3 = t.cross(fb).normalized()
+		if has_prev_side and side.dot(prev_side) < 0.0:
+			side = -side
+		fb = side.cross(t).normalized()
+		prev_side = side
+		has_prev_side = true
+
+		var w: float = widths[i]
+		var d: float = depths[i]
+		var ring_pts: Array[Vector3] = [
+			p + fb * (d * 1.15),
+			p + side * (w * 0.88) + fb * (d * 0.18),
+			p + side * (w * 0.58) - fb * (d * 0.28),
+			p - fb * (d * 0.55),
+			p - side * (w * 0.58) - fb * (d * 0.28),
+			p - side * (w * 0.88) + fb * (d * 0.18)
+		]
+		var v_uv: float = float(i) / float(n - 1)
+		for k in range(6):
+			var vp: Vector3 = _clamp_to_head_clearance(ring_pts[k], min_clr, HEAD_CROWN_Y + 0.010)
+			verts_w.append(vp)
+			norms_acc.append(Vector3.ZERO)
+			uvs_acc.append(Vector2(float(k) / 6.0, v_uv))
+
+	for i in range(n - 1):
+		var ctr: Vector3 = (ring_centers[i] + ring_centers[i + 1]) * 0.5
+		for k in range(6):
+			var k2: int = (k + 1) % 6
+			var i00: int = base + i * 6 + k
+			var i01: int = base + i * 6 + k2
+			var i10: int = base + (i + 1) * 6 + k
+			var i11: int = base + (i + 1) * 6 + k2
+			var out_dir: Vector3 = (verts_w[i00] + verts_w[i01] + verts_w[i10] + verts_w[i11]) * 0.25 - ctr
+			_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, i00, i10, i11, out_dir)
+			_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, i00, i11, i01, out_dir)
+
+	# Cap start and end cleanly
+	var start_c_idx: int = verts_w.size()
+	verts_w.append(ring_centers[0])
+	norms_acc.append(Vector3.ZERO)
+	uvs_acc.append(Vector2(0.5, 0.0))
+	var start_dir: Vector3 = (ring_centers[0] - ring_centers[1]).normalized()
+	for k in range(6):
+		var k2: int = (k + 1) % 6
+		_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, start_c_idx, base + k2, base + k, start_dir)
+
+	var end_c_idx: int = verts_w.size()
+	verts_w.append(ring_centers[n - 1])
+	norms_acc.append(Vector3.ZERO)
+	uvs_acc.append(Vector2(0.5, 1.0))
+	var end_base: int = base + (n - 1) * 6
+	var end_dir: Vector3 = (ring_centers[n - 1] - ring_centers[n - 2]).normalized()
+	for k in range(6):
+		var k2: int = (k + 1) % 6
+		_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, end_c_idx, end_base + k, end_base + k2, end_dir)
+
+func _hair_add_bangs_and_temples(verts_w: Array[Vector3], norms_acc: Array[Vector3], uvs_acc: Array[Vector2], indices_acc: Array[int], sweep_dir: float = 1.0, heavy_fringe: bool = false) -> void:
+	# Asymmetric forehead bangs starting cleanly above brow and tapering above eyes
+	var bang_defs: Array = [
+		[-0.58, -0.022 * sweep_dir, 0.66, 0.017],
+		[-0.28, -0.018 * sweep_dir, 0.62, 0.019],
+		[0.02, 0.016 * sweep_dir, 0.63 if not heavy_fringe else 0.52, 0.020],
+		[0.30, 0.024 * sweep_dir, 0.61, 0.019],
+		[0.58, 0.026 * sweep_dir, 0.65, 0.017]
+	]
+	for bd in bang_defs:
+		var ang_off: float = float(bd[0])
+		var swp: float = float(bd[1])
+		var u_tip: float = float(bd[2])
+		var w: float = float(bd[3])
+		var th0: float = -PI * 0.5 + ang_off * 0.45
+		var th1: float = -PI * 0.5 + ang_off * 0.85 + swp * 6.0
+		var th2: float = -PI * 0.5 + ang_off + swp * 12.0
+		var p0: Vector3 = _eval_head_outward_point(0.95, th0, 0.012, 0.014)
+		var p1: Vector3 = _eval_head_outward_point(0.84, th1, 0.014, 0.008)
+		var p2: Vector3 = _eval_head_outward_point(lerpf(0.82, u_tip, 0.55), th2, 0.013, 0.0)
+		var p3: Vector3 = _eval_head_outward_point(u_tip, th2 + swp * 4.0, 0.011, 0.0)
+		_hair_append_ribbon(verts_w, norms_acc, uvs_acc, indices_acc, [p0, p1, p2, p3], [w * 0.72, w, w * 0.72, w * 0.14], [w * 0.28, w * 0.36, w * 0.26, w * 0.08], Vector3(0.0, 0.0, -1.0), 0.007)
+
+	# Cheek-framing temple side locks (strictly lateral |theta_from_front| >= 0.82, clearing face & ears)
+	for side in [-1.0, 1.0]:
+		var th_t: float = -PI * 0.5 + side * 1.05
+		var t0: Vector3 = _eval_head_outward_point(0.84, th_t, 0.011, 0.006)
+		var t1: Vector3 = _eval_head_outward_point(0.58, th_t + side * 0.10, 0.013, 0.0)
+		var t2: Vector3 = _eval_head_outward_point(0.32, th_t + side * 0.14, 0.012, 0.0)
+		var t3: Vector3 = _eval_head_outward_point(0.10, th_t + side * 0.08, 0.010, 0.0)
+		t3.y -= 0.035
+		_hair_append_ribbon(verts_w, norms_acc, uvs_acc, indices_acc, [t0, t1, t2, t3], [0.016, 0.019, 0.014, 0.003], [0.008, 0.009, 0.006, 0.002], Vector3(side, 0.0, -0.4).normalized(), 0.0065)
+
 func _rebuild_hair(hair_style: String, hair_mat: Material) -> void:
 	if hair_root == null:
 		return
 	for c in hair_root.get_children():
 		c.queue_free()
 
-	# Base hair cap hugging cranium
-	var cap := MeshInstance3D.new()
-	var cs := SphereMesh.new()
-	cs.radius = 0.114
-	cs.height = 0.21
-	cap.mesh = cs
-	cap.position = Vector3(0.0, 0.135, 0.015)
-	cap.scale = Vector3(1.02, 0.96, 1.10)
-	cap.material_override = hair_mat
-	hair_root.add_child(cap)
+	var hair_mesh := ArrayMesh.new()
+	var verts_w: Array[Vector3] = []
+	var norms_acc: Array[Vector3] = []
+	var uvs_acc: Array[Vector2] = []
+	var indices_acc: Array[int] = []
 
 	match hair_style:
-		"Spiky Anime", "Messy Shonen":
-			for i in range(6):
-				var spike := MeshInstance3D.new()
-				var sp := CylinderMesh.new()
-				sp.top_radius = 0.005
-				sp.bottom_radius = 0.036
-				sp.height = 0.14
-				spike.mesh = sp
-				var ang := deg_to_rad(-65.0 + float(i) * 26.0)
-				spike.position = Vector3(sin(ang) * 0.08, 0.23, 0.02 + cos(ang) * 0.03)
-				spike.rotation_degrees = Vector3(18.0 + float(i % 2) * 14.0, 0.0, -sin(ang) * 32.0)
-				spike.material_override = hair_mat
-				hair_root.add_child(spike)
-		"Braided Crown", "Samurai Topknot":
-			var knot := MeshInstance3D.new()
-			var kc := CylinderMesh.new()
-			kc.top_radius = 0.035
-			kc.bottom_radius = 0.048
-			kc.height = 0.11
-			knot.mesh = kc
-			knot.position = Vector3(0.0, 0.25, 0.03)
-			knot.rotation_degrees.x = 22.0
-			knot.material_override = hair_mat
-			hair_root.add_child(knot)
-		"Long Mystic", "Twin Anime Tails":
-			var sides := [-0.09, 0.09] if hair_style == "Twin Anime Tails" else [0.0]
-			for tx in sides:
-				var tail := MeshInstance3D.new()
-				var tc := CapsuleMesh.new()
-				tc.radius = 0.042 if hair_style == "Twin Anime Tails" else 0.085
-				tc.height = 0.34
-				tail.mesh = tc
-				tail.position = Vector3(tx, -0.02, 0.11)
-				tail.rotation_degrees.x = 12.0
-				tail.material_override = hair_mat
-				hair_root.add_child(tail)
-		"Locs / Dreadlocks":
-			for i in range(5):
-				var loc := MeshInstance3D.new()
-				var lc := CapsuleMesh.new()
-				lc.radius = 0.024
-				lc.height = 0.26
-				loc.mesh = lc
-				loc.position = Vector3(-0.08 + float(i) * 0.04, 0.02, 0.095)
-				loc.rotation_degrees.x = 10.0
-				loc.material_override = hair_mat
-				hair_root.add_child(loc)
-		"Afro Halo":
-			var halo := MeshInstance3D.new()
-			var hs := SphereMesh.new()
-			hs.radius = 0.165
-			hs.height = 0.31
-			halo.mesh = hs
-			halo.position = Vector3(0.0, 0.16, 0.02)
-			halo.material_override = hair_mat
-			hair_root.add_child(halo)
 		"High Taper Fade":
-			cap.scale = Vector3(0.95, 1.05, 0.98)
-			cap.position = Vector3(0.0, 0.165, 0.008)
+			# Tapered close sides/back + sculpted voluminous top crop (+30mm crown)
+			_hair_build_scalp_shell(hair_mesh, 0.44, 0.78, 0.007, 0.022, 0.008, 0.006)
+			for i in range(7):
+				var frac: float = (float(i) / 6.0) * 2.0 - 1.0
+				var p0: Vector3 = _eval_head_outward_point(0.88, -PI * 0.5 + frac * 0.65, 0.012, 0.018)
+				var p1: Vector3 = _eval_head_outward_point(0.95, -PI * 0.5 + frac * 0.50, 0.016, 0.028)
+				var p2: Vector3 = _eval_head_outward_point(0.90, PI * 0.5 - frac * 0.45, 0.014, 0.022)
+				_hair_append_ribbon(verts_w, norms_acc, uvs_acc, indices_acc, [p0, p1, p2], [0.016, 0.022, 0.014], [0.009, 0.012, 0.008], Vector3(0.0, 1.0, -0.35).normalized(), 0.0065)
+		"Spiky Anime", "Messy Shonen":
+			_hair_build_scalp_shell(hair_mesh, 0.24, 0.74, 0.008, 0.015, 0.005, 0.0065)
+			_hair_add_bangs_and_temples(verts_w, norms_acc, uvs_acc, indices_acc, 1.0 if hair_style == "Spiky Anime" else -1.0, false)
+			var spike_cnt: int = 8 if hair_style == "Spiky Anime" else 10
+			for i in range(spike_cnt):
+				var theta: float = (float(i) / float(spike_cnt)) * TAU + 0.25
+				var u_base: float = 0.72 + float(i % 2) * 0.10
+				var p0: Vector3 = _eval_head_outward_point(u_base, theta, 0.010, 0.012)
+				var p1: Vector3 = _eval_head_outward_point(minf(0.96, u_base + 0.14), theta + 0.08, 0.030, 0.032)
+				var p2: Vector3 = p1 + (p1 - Vector3(0.0, 1.70, HEAD_ZC)).normalized() * 0.055 + Vector3(0.0, 0.022, 0.0)
+				_hair_append_ribbon(verts_w, norms_acc, uvs_acc, indices_acc, [p0, p1, p2], [0.024, 0.018, 0.003], [0.012, 0.009, 0.002], (p1 - Vector3(0.0, 1.65, 0.0)).normalized(), 0.0065)
+		"Braided Crown", "Samurai Topknot":
+			_hair_build_scalp_shell(hair_mesh, 0.28, 0.76, 0.008, 0.013, 0.006, 0.0065)
+			_hair_add_bangs_and_temples(verts_w, norms_acc, uvs_acc, indices_acc, 1.0, false)
+			if hair_style == "Braided Crown":
+				# Sculpted braided coronet encircling upper cranium
+				var braid_pts: Array[Vector3] = []
+				var braid_w: Array[float] = []
+				var braid_d: Array[float] = []
+				for k in range(17):
+					var th: float = (float(k) / 16.0) * TAU
+					var wave: float = 0.004 * sin(float(k) * 2.5)
+					braid_pts.append(_eval_head_outward_point(0.84 + wave, th, 0.015, 0.012))
+					braid_w.append(0.015)
+					braid_d.append(0.011)
+				_hair_append_ribbon(verts_w, norms_acc, uvs_acc, indices_acc, braid_pts, braid_w, braid_d, Vector3(0.0, 1.0, 0.0), 0.007)
+			else:
+				# Sculpted high chonmage topknot crest
+				var k0: Vector3 = Vector3(0.0, HEAD_CROWN_Y + 0.015, HEAD_ZC + 0.024)
+				var k1: Vector3 = Vector3(0.0, HEAD_CROWN_Y + 0.056, HEAD_ZC + 0.040)
+				var k2: Vector3 = Vector3(0.0, HEAD_CROWN_Y + 0.074, HEAD_ZC + 0.006)
+				var k3: Vector3 = Vector3(0.0, HEAD_CROWN_Y + 0.050, HEAD_ZC - 0.028)
+				_hair_append_ribbon(verts_w, norms_acc, uvs_acc, indices_acc, [k0, k1, k2, k3], [0.022, 0.026, 0.020, 0.012], [0.014, 0.016, 0.012, 0.008], Vector3(0.0, 0.6, 0.8).normalized(), 0.007)
+		"Long Mystic", "Twin Anime Tails":
+			_hair_build_scalp_shell(hair_mesh, 0.18, 0.74, 0.008, 0.013, 0.004, 0.0065)
+			_hair_add_bangs_and_temples(verts_w, norms_acc, uvs_acc, indices_acc, 1.0, false)
+			if hair_style == "Twin Anime Tails":
+				for side in [-1.0, 1.0]:
+					var th_root: float = PI * 0.5 - side * 0.78
+					var p0: Vector3 = _eval_head_outward_point(0.76, th_root, 0.012, 0.008)
+					var p1: Vector3 = Vector3(side * 0.132, 1.73, 0.088)
+					var p2: Vector3 = Vector3(side * 0.155, 1.54, 0.115)
+					var p3: Vector3 = Vector3(side * 0.135, 1.34, 0.125)
+					_hair_append_ribbon(verts_w, norms_acc, uvs_acc, indices_acc, [p0, p1, p2, p3], [0.022, 0.036, 0.028, 0.007], [0.014, 0.024, 0.018, 0.005], Vector3(side, 0.0, 0.6).normalized(), 0.007)
+			else:
+				for i in range(5):
+					var frac: float = -0.80 + float(i) * 0.40
+					var th_b: float = PI * 0.5 + frac * 0.85
+					var p0: Vector3 = _eval_head_outward_point(0.68, th_b, 0.012, 0.006)
+					var p1: Vector3 = _eval_head_outward_point(0.32, th_b, 0.018, 0.0)
+					var p2: Vector3 = Vector3(p1.x * 1.08, 1.48, maxf(0.105, p1.z + 0.018))
+					var p3: Vector3 = Vector3(p1.x * 1.02, 1.30, maxf(0.115, p1.z + 0.025))
+					_hair_append_ribbon(verts_w, norms_acc, uvs_acc, indices_acc, [p0, p1, p2, p3], [0.026, 0.034, 0.028, 0.008], [0.010, 0.012, 0.010, 0.004], Vector3(0.0, 0.0, 1.0), 0.007)
+		"Locs / Dreadlocks":
+			_hair_build_scalp_shell(hair_mesh, 0.24, 0.76, 0.008, 0.014, 0.004, 0.0065)
+			for i in range(12):
+				var theta: float = PI * 0.5 + ((float(i) / 11.0) - 0.5) * 3.4
+				var d_front: float = absf(wrapf(theta + PI * 0.5, -PI, PI))
+				if d_front < 0.75:
+					continue
+				var p0: Vector3 = _eval_head_outward_point(0.84, theta, 0.012, 0.012)
+				var p1: Vector3 = _eval_head_outward_point(0.55, theta, 0.017, 0.0)
+				var p2: Vector3 = _eval_head_outward_point(0.18, theta, 0.020, 0.0)
+				var p3: Vector3 = Vector3(p2.x * 1.04, 1.38 - float(i % 3) * 0.03, p2.z + 0.016)
+				_hair_append_ribbon(verts_w, norms_acc, uvs_acc, indices_acc, [p0, p1, p2, p3], [0.012, 0.013, 0.012, 0.009], [0.011, 0.012, 0.011, 0.008], Vector3(cos(theta), 0.0, sin(theta)), 0.007)
+		"Afro Halo":
+			# Expansive sculpted halo dome clearing face aperture cleanly
+			_hair_build_scalp_shell(hair_mesh, 0.16, 0.74, 0.028, 0.054, 0.022, 0.016)
+			for i in range(10):
+				var theta: float = (float(i) / 10.0) * TAU
+				var d_front: float = absf(wrapf(theta + PI * 0.5, -PI, PI))
+				var u_mid: float = 0.86 if d_front < 0.90 else 0.66
+				var p0: Vector3 = _eval_head_outward_point(u_mid, theta, 0.026, 0.032)
+				var p1: Vector3 = _eval_head_outward_point(minf(0.95, u_mid + 0.10), theta + 0.25, 0.036, 0.044)
+				_hair_append_ribbon(verts_w, norms_acc, uvs_acc, indices_acc, [p0, p1], [0.036, 0.032], [0.024, 0.022], Vector3(cos(theta), 0.4, sin(theta)).normalized(), 0.014)
+		"Slicked Aristocrat":
+			_hair_build_scalp_shell(hair_mesh, 0.22, 0.78, 0.007, 0.016, 0.005, 0.0065)
+			for i in range(5):
+				var frac: float = -0.75 + float(i) * 0.375
+				var p0: Vector3 = _eval_head_outward_point(0.82, -PI * 0.5 + frac * 0.55, 0.012, 0.014)
+				var p1: Vector3 = _eval_head_outward_point(0.94, -PI * 0.5 + frac * 0.45, 0.015, 0.024)
+				var p2: Vector3 = _eval_head_outward_point(0.76, PI * 0.5 - frac * 0.65, 0.013, 0.010)
+				_hair_append_ribbon(verts_w, norms_acc, uvs_acc, indices_acc, [p0, p1, p2], [0.018, 0.022, 0.016], [0.009, 0.011, 0.008], Vector3(0.0, 1.0, -0.25).normalized(), 0.0065)
+		"Swept Fringe":
+			_hair_build_scalp_shell(hair_mesh, 0.20, 0.75, 0.008, 0.014, 0.004, 0.0065)
+			_hair_add_bangs_and_temples(verts_w, norms_acc, uvs_acc, indices_acc, 1.35, true)
 		_:
-			cap.scale = Vector3(1.04, 0.94, 1.12)
+			# "Victorian Swept" default: layered scalp shell + swept bangs + temple locks + occipital nape locks
+			_hair_build_scalp_shell(hair_mesh, 0.22, 0.76, 0.008, 0.014, 0.004, 0.0065)
+			_hair_add_bangs_and_temples(verts_w, norms_acc, uvs_acc, indices_acc, 1.0, false)
+			for i in range(5):
+				var frac: float = -0.80 + float(i) * 0.40
+				var th_b: float = PI * 0.5 + frac * 0.78
+				var p0: Vector3 = _eval_head_outward_point(0.66, th_b, 0.011, 0.004)
+				var p1: Vector3 = _eval_head_outward_point(0.36, th_b, 0.014, 0.0)
+				var p2: Vector3 = _eval_head_outward_point(0.08, th_b, 0.012, 0.0)
+				_hair_append_ribbon(verts_w, norms_acc, uvs_acc, indices_acc, [p0, p1, p2], [0.022, 0.026, 0.010], [0.009, 0.011, 0.005], Vector3(0.0, 0.0, 1.0), 0.0065)
+
+	_commit_hair_mesh_part(hair_mesh, verts_w, indices_acc, norms_acc, uvs_acc, 0.55)
+	var hair_mi := MeshInstance3D.new()
+	hair_mi.name = "SculptedHairMesh"
+	hair_mi.mesh = hair_mesh
+	for s_idx in range(hair_mesh.get_surface_count()):
+		hair_mi.set_surface_override_material(s_idx, hair_mat)
+	hair_root.add_child(hair_mi)
 
 func _rebuild_facial_feature(feat: String, metal_mat: Material, glow_col: Color) -> void:
 	if facial_feature_root == null:
@@ -1219,70 +2012,130 @@ func _rebuild_facial_feature(feat: String, metal_mat: Material, glow_col: Color)
 		"Crystal Monocle":
 			var rim := MeshInstance3D.new()
 			var m := TorusMesh.new()
-			m.inner_radius = 0.024
-			m.outer_radius = 0.032
+			m.inner_radius = 0.019
+			m.outer_radius = 0.025
 			rim.mesh = m
-			rim.position = Vector3(0.046, 0.11, -0.126)
+			rim.position = Vector3(0.0385, 0.105, -0.092)
 			rim.rotation_degrees.x = 90.0
 			rim.material_override = gold_mat
 			facial_feature_root.add_child(rim)
 		"Gold Nose Ring":
 			var ring := MeshInstance3D.new()
 			var m := TorusMesh.new()
-			m.inner_radius = 0.009
-			m.outer_radius = 0.014
+			m.inner_radius = 0.008
+			m.outer_radius = 0.012
 			ring.mesh = m
-			ring.position = Vector3(0.0, 0.055, -0.132)
+			ring.position = Vector3(0.0, 0.064, -0.103)
 			ring.rotation_degrees.x = 90.0
 			ring.material_override = gold_mat
 			facial_feature_root.add_child(ring)
 		"Twin Brow Piercings":
-			for bx in [-0.068, -0.052, 0.052, 0.068]:
+			for bx in [-0.056, -0.042, 0.042, 0.056]:
 				var stud := MeshInstance3D.new()
 				var s := SphereMesh.new()
-				s.radius = 0.008
-				s.height = 0.016
+				s.radius = 0.0055
+				s.height = 0.011
 				stud.mesh = s
-				stud.position = Vector3(bx, 0.145, -0.118)
+				stud.position = Vector3(bx, 0.138, -0.092)
 				stud.material_override = gold_mat
 				facial_feature_root.add_child(stud)
 		"Lip & Chin Studs":
-			for ly in [0.018, -0.005]:
+			for ly_z in [[0.030, -0.091], [0.008, -0.084]]:
 				var stud := MeshInstance3D.new()
 				var s := SphereMesh.new()
-				s.radius = 0.009
-				s.height = 0.018
+				s.radius = 0.006
+				s.height = 0.012
 				stud.mesh = s
-				stud.position = Vector3(0.0, ly, -0.116)
+				stud.position = Vector3(0.0, float(ly_z[0]), float(ly_z[1]))
 				stud.material_override = gold_mat
 				facial_feature_root.add_child(stud)
 		"Anime Cheek Cross-Scar", "Forehead Mystic Scar":
 			var bar := MeshInstance3D.new()
 			var b := BoxMesh.new()
-			b.size = Vector3(0.052, 0.010, 0.012)
+			b.size = Vector3(0.042, 0.008, 0.009)
 			bar.mesh = b
-			bar.position = Vector3(-0.055, 0.075, -0.118) if feat.contains("Cheek") else Vector3(0.0, 0.165, -0.115)
-			bar.rotation_degrees.z = 32.0
+			if feat.contains("Cheek"):
+				bar.position = Vector3(-0.054, 0.074, -0.084)
+				bar.rotation_degrees = Vector3(0.0, 20.0, 32.0)
+			else:
+				bar.position = Vector3(0.0, 0.165, -0.091)
+				bar.rotation_degrees.z = 32.0
 			bar.material_override = scar_mat
 			facial_feature_root.add_child(bar)
 		"Royal Tribal Paint Marks", "Glowing Rune Cheek Sigil":
-			for cx in [-0.068, 0.068]:
+			for cx in [-0.056, 0.056]:
 				var mark := MeshInstance3D.new()
 				var b := BoxMesh.new()
-				b.size = Vector3(0.036, 0.012, 0.012)
+				b.size = Vector3(0.030, 0.010, 0.009)
 				mark.mesh = b
-				mark.position = Vector3(cx, 0.072, -0.114)
+				mark.position = Vector3(cx, 0.072, -0.083)
+				mark.rotation_degrees.y = -signf(cx) * 22.0
 				mark.material_override = rune_mat if feat.contains("Rune") else metal_mat
 				facial_feature_root.add_child(mark)
 		"Under-Eye Shadow Liner":
-			for ex in [-0.046, 0.046]:
+			for ex in [-0.0385, 0.0385]:
 				var liner := MeshInstance3D.new()
 				var b := BoxMesh.new()
-				b.size = Vector3(0.040, 0.009, 0.012)
+				b.size = Vector3(0.032, 0.007, 0.009)
 				liner.mesh = b
-				liner.position = Vector3(ex, 0.088, -0.118)
-				liner.material_override = make_pbr_mat(Color(0.06, 0.06, 0.08), 0.8, 0.1)
+				liner.position = Vector3(ex, 0.090, -0.083)
+				liner.material_override = make_pbr_mat(Color(0.0706, 0.0784, 0.1020), 0.8, 0.1)
 				facial_feature_root.add_child(liner)
+
+func _build_conformal_band_mesh(u_lo: float, u_hi: float, theta_start: float, theta_end: float, offset_lo: float, offset_hi: float, thickness: float, crown_lift: float = 0.0, n_rings: int = 4, n_segs: int = 24, closed_loop: bool = true) -> ArrayMesh:
+	var verts_w: Array[Vector3] = []
+	var norms_acc: Array[Vector3] = []
+	var uvs_acc: Array[Vector2] = []
+	var indices_acc: Array[int] = []
+	var center_ref := Vector3(0.0, 1.71, HEAD_ZC)
+	var min_crown_y: float = HEAD_CROWN_Y + maxf(0.014, crown_lift)
+
+	for shell in [0, 1]:
+		var off_add: float = 0.0 if shell == 0 else thickness
+		for i in range(n_rings):
+			var t: float = float(i) / float(maxi(1, n_rings - 1))
+			var u_y: float = lerpf(u_lo, u_hi, t)
+			var off: float = lerpf(offset_lo, offset_hi, t) + off_add
+			for k in range(n_segs):
+				var s_frac: float = float(k) / float(n_segs if closed_loop else maxi(1, n_segs - 1))
+				var th: float = lerpf(theta_start, theta_end, s_frac)
+				var pt: Vector3 = _eval_head_outward_point(u_y, th, off, crown_lift * t)
+				pt = _clamp_to_head_clearance(pt, offset_lo, min_crown_y)
+				verts_w.append(pt)
+				norms_acc.append(Vector3.ZERO)
+				uvs_acc.append(Vector2(s_frac, t))
+
+	var stride_k: int = n_segs if closed_loop else n_segs - 1
+	var shell_stride: int = n_rings * n_segs
+	for i in range(n_rings - 1):
+		for k in range(stride_k):
+			var k2: int = (k + 1) % n_segs
+			# Outer shell (shell=1) outward; inner shell (shell=0) inward
+			for shell in [0, 1]:
+				var b: int = shell * shell_stride
+				var i00: int = b + i * n_segs + k
+				var i01: int = b + i * n_segs + k2
+				var i10: int = b + (i + 1) * n_segs + k
+				var i11: int = b + (i + 1) * n_segs + k2
+				var out_dir: Vector3 = ((verts_w[i00] + verts_w[i11]) * 0.5 - center_ref)
+				if shell == 0:
+					out_dir = -out_dir
+				_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, i00, i10, i11, out_dir)
+				_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, i00, i11, i01, out_dir)
+
+	# Bridge bottom and top rims
+	for k in range(stride_k):
+		var k2: int = (k + 1) % n_segs
+		_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, k, shell_stride + k2, k2, Vector3.DOWN)
+		_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, k, shell_stride + k, shell_stride + k2, Vector3.DOWN)
+		var t0: int = (n_rings - 1) * n_segs + k
+		var t1: int = (n_rings - 1) * n_segs + k2
+		_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, t0, t1, shell_stride + t1, Vector3.UP)
+		_st_add_tri_outward(null, verts_w, norms_acc, indices_acc, t0, shell_stride + t1, shell_stride + t0, Vector3.UP)
+
+	var out_mesh := ArrayMesh.new()
+	_commit_hair_mesh_part(out_mesh, verts_w, indices_acc, norms_acc, uvs_acc, 0.30)
+	return out_mesh
 
 func _rebuild_headgear(gear_name: String, coat_mat: Material, accent_mat: Material) -> void:
 	if headgear_root == null:
@@ -1291,86 +2144,219 @@ func _rebuild_headgear(gear_name: String, coat_mat: Material, accent_mat: Materi
 		c.queue_free()
 	match gear_name:
 		"Victorian Top Hat", "Captain Tricorne":
+			# Seated cleanly above crown (local y >= 0.258 => world >= 1.858m, clearing skull & hair)
+			var is_tri: bool = gear_name.contains("Tricorne")
 			var brim := MeshInstance3D.new()
 			var bm := CylinderMesh.new()
-			bm.top_radius = 0.24 if gear_name.contains("Tricorne") else 0.20
+			bm.top_radius = 0.23 if is_tri else 0.19
 			bm.bottom_radius = bm.top_radius
-			bm.height = 0.024
+			bm.height = 0.018
 			brim.mesh = bm
-			brim.position.y = 0.21
+			brim.position = Vector3(0.0, 0.268, HEAD_ZC)
 			brim.material_override = coat_mat
 			headgear_root.add_child(brim)
 			var crown := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
-			cm.top_radius = 0.13
-			cm.bottom_radius = 0.12
-			cm.height = 0.14 if gear_name.contains("Tricorne") else 0.22
+			cm.top_radius = 0.125
+			cm.bottom_radius = 0.115
+			cm.height = 0.13 if is_tri else 0.20
 			crown.mesh = cm
-			crown.position.y = 0.29
+			crown.position = Vector3(0.0, 0.34 if is_tri else 0.37, HEAD_ZC)
 			crown.material_override = coat_mat
 			headgear_root.add_child(crown)
 		"Tribal Fila / Cap":
-			var cap := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.125
-			cm.bottom_radius = 0.135
-			cm.height = 0.12
-			cap.mesh = cm
-			cap.position.y = 0.23
-			cap.rotation_degrees.z = -10.0
-			cap.material_override = accent_mat
-			headgear_root.add_child(cap)
+			var cap_mi := MeshInstance3D.new()
+			cap_mi.mesh = _build_conformal_band_mesh(0.80, 0.99, 0.0, TAU, 0.020, 0.022, 0.008, 0.024, 5, 24, true)
+			cap_mi.material_override = accent_mat
+			headgear_root.add_child(cap_mi)
 		"Brass Steam Goggles":
-			for gx in [-0.048, 0.048]:
+			for gx in [-0.039, 0.039]:
 				var lens := MeshInstance3D.new()
 				var lm := CylinderMesh.new()
-				lm.top_radius = 0.032
-				lm.bottom_radius = 0.032
-				lm.height = 0.030
+				lm.top_radius = 0.026
+				lm.bottom_radius = 0.026
+				lm.height = 0.022
 				lens.mesh = lm
-				lens.position = Vector3(gx, 0.17, -0.118)
+				lens.position = Vector3(gx, 0.168, -0.118)
 				lens.rotation_degrees.x = 90.0
 				lens.material_override = accent_mat
 				headgear_root.add_child(lens)
+			var strap_mi := MeshInstance3D.new()
+			strap_mi.mesh = _build_conformal_band_mesh(0.63, 0.72, -PI * 0.28, PI * 1.28, 0.019, 0.019, 0.004, 0.0, 2, 20, false)
+			strap_mi.material_override = coat_mat
+			headgear_root.add_child(strap_mi)
 		"Mystic Cowl":
-			var cowl := MeshInstance3D.new()
-			var hm := SphereMesh.new()
-			hm.radius = 0.155
-			hm.height = 0.30
-			cowl.mesh = hm
-			cowl.position = Vector3(0.0, 0.14, 0.025)
-			cowl.material_override = coat_mat
-			headgear_root.add_child(cowl)
+			# Open-front hood wrapping back/sides/crown with clear facial aperture (|theta_from_front| > 0.75)
+			var cowl_mi := MeshInstance3D.new()
+			cowl_mi.mesh = _build_conformal_band_mesh(0.18, 0.99, -PI * 0.26, PI * 1.26, 0.026, 0.032, 0.010, 0.028, 7, 24, false)
+			cowl_mi.material_override = coat_mat
+			headgear_root.add_child(cowl_mi)
 		"Silver Circlet":
-			var circ := MeshInstance3D.new()
-			var tm := TorusMesh.new()
-			tm.inner_radius = 0.115
-			tm.outer_radius = 0.132
-			circ.mesh = tm
-			circ.position.y = 0.175
-			circ.material_override = accent_mat
-			headgear_root.add_child(circ)
+			var circ_mi := MeshInstance3D.new()
+			circ_mi.mesh = _build_conformal_band_mesh(0.74, 0.80, 0.0, TAU, 0.022, 0.022, 0.005, 0.0, 2, 28, true)
+			circ_mi.material_override = accent_mat
+			headgear_root.add_child(circ_mi)
 		"Hunter Mask":
-			var mask := MeshInstance3D.new()
-			var mb := BoxMesh.new()
-			mb.size = Vector3(0.155, 0.085, 0.085)
-			mask.mesh = mb
-			mask.position = Vector3(0.0, 0.03, -0.105)
-			mask.material_override = coat_mat
-			headgear_root.add_child(mask)
+			# Contoured lower-face half-mask clearing chin/cheeks/nose cleanly + back strap
+			var mask_mi := MeshInstance3D.new()
+			mask_mi.mesh = _build_conformal_band_mesh(0.10, 0.36, -PI * 0.85, -PI * 0.15, 0.018, 0.018, 0.006, 0.0, 4, 16, false)
+			mask_mi.material_override = coat_mat
+			headgear_root.add_child(mask_mi)
+			var strap_mi := MeshInstance3D.new()
+			strap_mi.mesh = _build_conformal_band_mesh(0.24, 0.32, -PI * 0.16, PI * 1.16, 0.016, 0.016, 0.003, 0.0, 2, 18, false)
+			strap_mi.material_override = accent_mat
+			headgear_root.add_child(strap_mi)
 
 func _add_pointed_ears(mat: Material, ear_len: float = 0.12) -> void:
 	for side in [-1.0, 1.0]:
 		var ear := MeshInstance3D.new()
 		var cone := CylinderMesh.new()
 		cone.top_radius = 0.006
-		cone.bottom_radius = 0.028
+		cone.bottom_radius = 0.026
 		cone.height = ear_len
 		ear.mesh = cone
-		ear.position = Vector3(side * 0.14, 0.10, 0.01)
+		ear.position = Vector3(side * 0.128, 0.10, 0.012)
 		ear.rotation_degrees = Vector3(0.0, side * 15.0, -side * 72.0)
 		ear.material_override = mat
 		race_traits_root.add_child(ear)
+
+func _build_dragon_wing_mesh(w_span: float, side: float) -> ArrayMesh:
+	var wing_mesh := ArrayMesh.new()
+	var s_len: float = maxf(0.45, w_span)
+
+	# --- Surface 0: Tapered Wing Spars (Shoulder -> Elbow -> Carpus + Alula + 3 Curved Digits) ---
+	var spar_verts: Array[Vector3] = []
+	var spar_norms: Array[Vector3] = []
+	var spar_uvs: Array[Vector2] = []
+	var spar_indices: Array[int] = []
+
+	var p_root := Vector3(0.0, 0.0, 0.0)
+	var p_elbow := Vector3(side * 0.18 * s_len, 0.22, -0.02)
+	var p_carpus := Vector3(side * 0.42 * s_len, 0.36, 0.05)
+	var p_alula := Vector3(side * 0.46 * s_len, 0.44, -0.03)
+	var d1_pts: Array[Vector3] = [p_carpus, Vector3(side * 0.72 * s_len, 0.42, 0.08), Vector3(side * 1.02 * s_len, 0.30, 0.14)]
+	var d2_pts: Array[Vector3] = [p_carpus, Vector3(side * 0.70 * s_len, 0.18, 0.09), Vector3(side * 0.94 * s_len, -0.06, 0.15)]
+	var d3_pts: Array[Vector3] = [p_carpus, Vector3(side * 0.52 * s_len, -0.04, 0.08), Vector3(side * 0.62 * s_len, -0.32, 0.12)]
+
+	var spar_chains: Array = [
+		[[p_root, p_elbow, p_carpus], [0.026, 0.022, 0.018]],
+		[[p_carpus, p_alula], [0.014, 0.004]],
+		[d1_pts, [0.016, 0.011, 0.004]],
+		[d2_pts, [0.015, 0.010, 0.004]],
+		[d3_pts, [0.014, 0.009, 0.004]]
+	]
+	for chain in spar_chains:
+		var pts: Array = chain[0]
+		var rads: Array = chain[1]
+		var base: int = spar_verts.size()
+		var n_seg: int = 8
+		var n_pts: int = pts.size()
+		for i in range(n_pts):
+			var c: Vector3 = pts[i]
+			var r: float = float(rads[i])
+			var t: Vector3 = (pts[1] - pts[0]) if i == 0 else ((pts[n_pts - 1] - pts[n_pts - 2]) if i == n_pts - 1 else (pts[i + 1] - pts[i - 1]))
+			t = t.normalized() if t.length_squared() > 1e-8 else Vector3.RIGHT
+			var ref := Vector3.FORWARD if absf(t.z) < 0.85 else Vector3.UP
+			var u_ax: Vector3 = t.cross(ref).normalized()
+			var v_ax: Vector3 = u_ax.cross(t).normalized()
+			for k in range(n_seg):
+				var ang: float = (float(k) / float(n_seg)) * TAU
+				var off: Vector3 = (u_ax * cos(ang) + v_ax * sin(ang)) * r
+				spar_verts.append(c + off)
+				spar_norms.append(off.normalized())
+				spar_uvs.append(Vector2(float(k) / float(n_seg), float(i) / float(maxi(1, n_pts - 1))))
+		for i in range(n_pts - 1):
+			var ctr: Vector3 = ((pts[i] as Vector3) + (pts[i + 1] as Vector3)) * 0.5
+			for k in range(n_seg):
+				var k2: int = (k + 1) % n_seg
+				var i00: int = base + i * n_seg + k
+				var i01: int = base + i * n_seg + k2
+				var i10: int = base + (i + 1) * n_seg + k
+				var i11: int = base + (i + 1) * n_seg + k2
+				var out_d: Vector3 = (spar_verts[i00] + spar_verts[i11]) * 0.5 - ctr
+				_st_add_tri_outward(null, spar_verts, spar_norms, spar_indices, i00, i10, i11, out_d)
+				_st_add_tri_outward(null, spar_verts, spar_norms, spar_indices, i00, i11, i01, out_d)
+
+	var st_spar := SurfaceTool.new()
+	st_spar.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(spar_verts.size()):
+		st_spar.set_normal(spar_norms[i].normalized() if spar_norms[i].length_squared() > 1e-8 else Vector3.UP)
+		st_spar.set_uv(spar_uvs[i])
+		st_spar.add_vertex(spar_verts[i])
+	for idx in spar_indices:
+		st_spar.add_index(idx)
+	st_spar.commit(wing_mesh)
+
+	# --- Surface 1: Scalloped Membrane Webs (iu == 0 fan triangle to prevent degenerate tris) ---
+	var mem_verts: Array[Vector3] = []
+	var mem_norms: Array[Vector3] = []
+	var mem_uvs: Array[Vector2] = []
+	var mem_indices: Array[int] = []
+
+	var p_flank := Vector3(side * 0.04, -0.34, 0.02)
+	var web_bays: Array = [
+		[p_carpus, d1_pts[2], d2_pts[2], 0.028],
+		[p_carpus, d2_pts[2], d3_pts[2], 0.032],
+		[p_elbow, d3_pts[2], p_flank, 0.036]
+	]
+	var grid_n: int = 4
+	for bay in web_bays:
+		var apex: Vector3 = bay[0]
+		var edge_a: Vector3 = bay[1]
+		var edge_b: Vector3 = bay[2]
+		var scallop: float = float(bay[3])
+		var apex_idx: int = mem_verts.size()
+		mem_verts.append(apex)
+		mem_norms.append(Vector3.ZERO)
+		mem_uvs.append(Vector2(0.5, 0.0))
+
+		var rows: Array = []
+		for iu in range(1, grid_n + 1):
+			var u: float = float(iu) / float(grid_n)
+			var row_idxs: Array[int] = []
+			for iv in range(grid_n + 1):
+				var v: float = float(iv) / float(grid_n)
+				var pt_edge: Vector3 = edge_a.lerp(edge_b, v)
+				var pt: Vector3 = apex.lerp(pt_edge, u)
+				# Catenary scallop inward on trailing edge + subtle airfoil camber
+				var edge_arc: float = sin(v * PI)
+				pt += (apex - pt_edge).normalized() * (scallop * u * u * edge_arc)
+				pt.z -= 0.018 * sin(u * PI) * edge_arc
+				row_idxs.append(mem_verts.size())
+				mem_verts.append(pt)
+				mem_norms.append(Vector3.ZERO)
+				mem_uvs.append(Vector2(v, u))
+			rows.append(row_idxs)
+
+		var face_hint: Vector3 = (edge_a - apex).cross(edge_b - apex)
+		if face_hint.z < 0.0:
+			face_hint = -face_hint
+		# iu == 0 fan triangles (no degenerate quad!)
+		var row0: Array = rows[0]
+		for iv in range(grid_n):
+			_st_add_tri_outward(null, mem_verts, mem_norms, mem_indices, apex_idx, int(row0[iv]), int(row0[iv + 1]), face_hint)
+		# iu >= 1 quad strips
+		for iu in range(rows.size() - 1):
+			var r_a: Array = rows[iu]
+			var r_b: Array = rows[iu + 1]
+			for iv in range(grid_n):
+				var i00: int = int(r_a[iv])
+				var i01: int = int(r_a[iv + 1])
+				var i10: int = int(r_b[iv])
+				var i11: int = int(r_b[iv + 1])
+				_st_add_tri_outward(null, mem_verts, mem_norms, mem_indices, i00, i10, i11, face_hint)
+				_st_add_tri_outward(null, mem_verts, mem_norms, mem_indices, i00, i11, i01, face_hint)
+
+	var st_mem := SurfaceTool.new()
+	st_mem.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(mem_verts.size()):
+		st_mem.set_normal(mem_norms[i].normalized() if mem_norms[i].length_squared() > 1e-8 else Vector3.BACK)
+		st_mem.set_uv(mem_uvs[i])
+		st_mem.add_vertex(mem_verts[i])
+	for idx in mem_indices:
+		st_mem.add_index(idx)
+	st_mem.commit(wing_mesh)
+	return wing_mesh
 
 func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Material, hair_mat: Material) -> void:
 	for root_n in [race_traits_root, attach_chest, attach_left_arm, attach_right_arm]:
@@ -1380,53 +2366,54 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 			if root_n == race_traits_root or c.name.begins_with("RaceTrait_"):
 				c.queue_free()
 
-	var skin_mat := make_pbr_mat(skin_col, 0.58, 0.35)
+	var skin_mat := make_pbr_mat(_floor_skin_srgb(skin_col), 0.58, 0.35)
 	match race_name:
 		"Dragonborn":
 			var v: Dictionary = GameCatalog.DRAGONBORN_SUBTLE_VARIANTS[_dragonborn_variant % GameCatalog.DRAGONBORN_SUBTLE_VARIANTS.size()]
-			var scale_col: Color = skin_col.lerp(v["scale_tint"], 0.45)
+			var scale_col: Color = _floor_skin_srgb(skin_col.lerp(v["scale_tint"], 0.45))
 			var scale_mat := make_pbr_mat(scale_col, 0.38, 0.55, 0.35)
 			var horn_mat := make_pbr_mat(Color(0.22, 0.18, 0.16), 0.42, 0.45, 0.25)
-			var wing_mat := make_pbr_mat(scale_col.darkened(0.22), 0.48, 0.5, 0.15)
+			var wing_mat := make_pbr_mat(_floor_skin_srgb(scale_col.darkened(0.22)), 0.48, 0.5, 0.15)
+			wing_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 			var mark_mat := make_pbr_mat(Color(0.92, 0.74, 0.26), 0.3, 0.6, 0.4)
 
-			_add_pointed_ears(skin_mat, 0.14)
+			_add_pointed_ears(skin_mat, 0.13)
 			for side in [-1.0, 1.0]:
 				for row in [0, 1]:
 					var mark := MeshInstance3D.new()
 					var mb := BoxMesh.new()
-					mb.size = Vector3(0.036, 0.009, 0.010)
+					mb.size = Vector3(0.030, 0.008, 0.009)
 					mark.mesh = mb
-					mark.position = Vector3(side * 0.068, 0.075 - float(row) * 0.022, -0.118)
-					mark.rotation_degrees.z = side * 14.0
+					mark.position = Vector3(side * 0.056, 0.075 - float(row) * 0.020, -0.084)
+					mark.rotation_degrees = Vector3(0.0, -side * 22.0, side * 14.0)
 					mark.material_override = mark_mat
 					race_traits_root.add_child(mark)
 
 				var horn := MeshInstance3D.new()
 				var hc := CylinderMesh.new()
 				hc.top_radius = 0.008
-				hc.bottom_radius = 0.028
+				hc.bottom_radius = 0.026
 				hc.height = float(v["horn_len"])
 				horn.mesh = hc
-				horn.position = Vector3(side * 0.075, 0.24, -0.01)
+				horn.position = Vector3(side * 0.068, 0.23, 0.00)
 				horn.rotation_degrees = Vector3(-28.0, 0.0, -side * float(v["horn_tilt"]))
 				horn.material_override = horn_mat
 				race_traits_root.add_child(horn)
 
-				# Ornamental folded wings parented to Chest bone!
+				# Sculpted multi-spar + scalloped membrane Dragonborn wings parented to Chest bone (~35 deg dihedral)
 				var w_span := float(v["wing_span"])
 				var wing := MeshInstance3D.new()
 				wing.name = "RaceTrait_Wing"
-				var wb := BoxMesh.new()
-				wb.size = Vector3(w_span, 0.64, 0.04)
-				wing.mesh = wb
-				wing.position = Vector3(side * (0.20 + w_span * 0.34), 0.04, 0.18)
-				wing.rotation_degrees = Vector3(12.0, -side * 28.0, side * 18.0)
-				wing.material_override = wing_mat
+				wing.mesh = _build_dragon_wing_mesh(w_span, side)
+				var chest_align := _get_char_space_alignment("Chest")
+				var wing_local_xf := Transform3D(Basis.from_euler(Vector3(deg_to_rad(10.0), deg_to_rad(-side * 35.0), deg_to_rad(side * 14.0))), Vector3(side * 0.13, 0.10, 0.12))
+				wing.transform = Transform3D(chest_align, Vector3.ZERO) * wing_local_xf
+				wing.set_surface_override_material(0, scale_mat)
+				wing.set_surface_override_material(1, wing_mat)
 				attach_chest.add_child(wing)
 
 				var att_arm := attach_left_arm if side < 0.0 else attach_right_arm
-				if att_arm:
+				if att_arm and not _external_model_loaded:
 					var scale_pad := MeshInstance3D.new()
 					scale_pad.name = "RaceTrait_Scale"
 					var sb := BoxMesh.new()
@@ -1436,37 +2423,39 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 					scale_pad.material_override = scale_mat
 					att_arm.add_child(scale_pad)
 		"Ironforge Dwarf":
-			var beard := MeshInstance3D.new()
-			var bb := CapsuleMesh.new()
-			bb.radius = 0.078
-			bb.height = 0.20
-			beard.mesh = bb
-			beard.position = Vector3(0.0, -0.05, -0.075)
-			beard.material_override = hair_mat
-			race_traits_root.add_child(beard)
+			if not (_external_model_loaded and _current_body_type == "male"):
+				var beard := MeshInstance3D.new()
+				var bb := CapsuleMesh.new()
+				bb.radius = 0.068
+				bb.height = 0.18
+				beard.mesh = bb
+				beard.position = Vector3(0.0, -0.045, -0.060)
+				beard.material_override = hair_mat
+				race_traits_root.add_child(beard)
 		"Elf-Descendant", "Sanguine":
-			_add_pointed_ears(skin_mat, 0.14)
+			_add_pointed_ears(skin_mat, 0.13)
 		"Mermen":
 			var fin_mat := make_pbr_mat(Color(0.18, 0.78, 0.76), 0.30, 0.55, 0.40)
-			_add_pointed_ears(fin_mat, 0.16)
+			_add_pointed_ears(fin_mat, 0.15)
 			var dorsal := MeshInstance3D.new()
 			dorsal.name = "RaceTrait_Dorsal"
 			var db := BoxMesh.new()
 			db.size = Vector3(0.04, 0.44, 0.22)
 			dorsal.mesh = db
-			dorsal.position = Vector3(0.0, 0.02, 0.16)
+			dorsal.transform = Transform3D(_get_char_space_alignment("Chest"), _get_char_space_alignment("Chest") * Vector3(0.0, 0.02, 0.16))
 			dorsal.material_override = fin_mat
 			attach_chest.add_child(dorsal)
-			for att_arm in [attach_left_arm, attach_right_arm]:
-				var side_sign := -1.0 if att_arm == attach_left_arm else 1.0
-				var arm_fin := MeshInstance3D.new()
-				arm_fin.name = "RaceTrait_ArmFin"
-				var af := BoxMesh.new()
-				af.size = Vector3(0.03, 0.22, 0.13)
-				arm_fin.mesh = af
-				arm_fin.position = Vector3(side_sign * 0.06, -0.10, 0.03)
-				arm_fin.material_override = fin_mat
-				att_arm.add_child(arm_fin)
+			if not _external_model_loaded:
+				for att_arm in [attach_left_arm, attach_right_arm]:
+					var side_sign := -1.0 if att_arm == attach_left_arm else 1.0
+					var arm_fin := MeshInstance3D.new()
+					arm_fin.name = "RaceTrait_ArmFin"
+					var af := BoxMesh.new()
+					af.size = Vector3(0.03, 0.22, 0.13)
+					arm_fin.mesh = af
+					arm_fin.position = Vector3(side_sign * 0.06, -0.10, 0.03)
+					arm_fin.material_override = fin_mat
+					att_arm.add_child(arm_fin)
 		"Abyss-Blood":
 			for side in [-1.0, 1.0]:
 				var horn := MeshInstance3D.new()
@@ -1475,7 +2464,7 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 				hc.bottom_radius = 0.024
 				hc.height = 0.15
 				horn.mesh = hc
-				horn.position = Vector3(side * 0.068, 0.22, -0.03)
+				horn.position = Vector3(side * 0.062, 0.22, -0.015)
 				horn.rotation_degrees = Vector3(-18.0, 0.0, -side * 14.0)
 				horn.material_override = accent_mat
 				race_traits_root.add_child(horn)

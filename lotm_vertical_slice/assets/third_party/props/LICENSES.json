@@ -1,0 +1,259 @@
+[
+  {
+    "asset_id": "polyhaven-prop-treasure-chest",
+    "title": "Treasure Chest",
+    "local_paths": [
+      "assets/third_party/props/ph_treasure_chest.glb"
+    ],
+    "category": "props",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/treasure_chest",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/treasure_chest/treasure_chest_1k.gltf",
+    "creator_or_owner": "Rico Cilliers",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted 1K glTF to packed GLB (512px textures, grounded)",
+    "attribution_text": "\"Treasure Chest\" by Rico Cilliers (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": "090b99fb8c0ac4c19c98ecdf080851fc770e5ff1fbcf08399cda28ff4bca2964",
+    "license_text_path": "assets/third_party/props/license_texts/polyhaven-prop-treasure-chest.txt"
+  },
+  {
+    "asset_id": "polyhaven-prop-wooden-barrels-01",
+    "title": "Wooden Barrels 01",
+    "local_paths": [
+      "assets/third_party/props/ph_barrels.glb"
+    ],
+    "category": "props",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/wooden_barrels_01",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_barrels_01/wooden_barrels_01_1k.gltf",
+    "creator_or_owner": "James Ray Cock",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted 1K glTF to packed GLB (512px textures, grounded)",
+    "attribution_text": "\"Wooden Barrels 01\" by James Ray Cock (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": "da3e5cce73ea124d4b1ba786c9777119c86b3f40c763cc724665ebc843954791",
+    "license_text_path": "assets/third_party/props/license_texts/polyhaven-prop-wooden-barrels-01.txt"
+  },
+  {
+    "asset_id": "polyhaven-prop-wooden-crate-01",
+    "title": "Wooden Crate 01",
+    "local_paths": [
+      "assets/third_party/props/ph_crate.glb"
+    ],
+    "category": "props",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/wooden_crate_01",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_crate_01/wooden_crate_01_1k.gltf",
+    "creator_or_owner": "James Ray Cock",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted 1K glTF to packed GLB (512px textures, grounded)",
+    "attribution_text": "\"Wooden Crate 01\" by James Ray Cock (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": "c9d71f09de278b68ef2e26534dc0169fe00830d1c0af448b9a1b0df021168e0b",
+    "license_text_path": "assets/third_party/props/license_texts/polyhaven-prop-wooden-crate-01.txt"
+  },
+  {
+    "asset_id": "polyhaven-prop-wooden-lantern-01",
+    "title": "Wooden Lantern 01",
+    "local_paths": [
+      "assets/third_party/props/ph_lantern.glb"
+    ],
+    "category": "props",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/wooden_lantern_01",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_lantern_01/wooden_lantern_01_1k.gltf",
+    "creator_or_owner": "James Ray Cock",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted 1K glTF to packed GLB (512px textures, grounded)",
+    "attribution_text": "\"Wooden Lantern 01\" by James Ray Cock (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": "d84102318b5b155a47bd8dbe1b4d73086ac2a4d8d48fd0ce4068b051b7a662a3",
+    "license_text_path": "assets/third_party/props/license_texts/polyhaven-prop-wooden-lantern-01.txt"
+  },
+  {
+    "asset_id": "polyhaven-prop-street-lamp-01",
+    "title": "Street Lamp 01",
+    "local_paths": [
+      "assets/third_party/props/ph_street_lamp.glb"
+    ],
+    "category": "props",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/street_lamp_01",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/street_lamp_01/street_lamp_01_1k.gltf",
+    "creator_or_owner": "Josh Dean",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted 1K glTF to packed GLB (512px textures, grounded)",
+    "attribution_text": "\"Street Lamp 01\" by Josh Dean (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": "9b310814830a826b94595832330cb26c892089f060a02ea9adc6f4973fe4ef1d",
+    "license_text_path": "assets/third_party/props/license_texts/polyhaven-prop-street-lamp-01.txt"
+  },
+  {
+    "asset_id": "polyhaven-prop-stone-fire-pit",
+    "title": "Stone Fire Pit",
+    "local_paths": [
+      "assets/third_party/props/ph_fire_pit.glb"
+    ],
+    "category": "props",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/stone_fire_pit",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/stone_fire_pit/stone_fire_pit_1k.gltf",
+    "creator_or_owner": "Sebastian Platen",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted 1K glTF to packed GLB (512px textures, grounded)",
+    "attribution_text": "\"Stone Fire Pit\" by Sebastian Platen (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": "3071351f81e94aed9af0c46d6dd638c9b8f481fa8be2c84b501fba1f42d9b3e6",
+    "license_text_path": "assets/third_party/props/license_texts/polyhaven-prop-stone-fire-pit.txt"
+  },
+  {
+    "asset_id": "polyhaven-prop-outdoor-table-chair-set",
+    "title": "Outdoor Table Chair Set 01",
+    "local_paths": [
+      "assets/third_party/props/ph_table_chairs.glb"
+    ],
+    "category": "props",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/outdoor_table_chair_set_01",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/outdoor_table_chair_set_01/outdoor_table_chair_set_01_1k.gltf",
+    "creator_or_owner": "James Ray Cock",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted 1K glTF to packed GLB (512px textures, grounded)",
+    "attribution_text": "\"Outdoor Table Chair Set 01\" by James Ray Cock (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": "046b041bc95d7ae747e124bb696055cf6cc790e3b8d349a761990f7f835ada6d",
+    "license_text_path": "assets/third_party/props/license_texts/polyhaven-prop-outdoor-table-chair-set.txt"
+  },
+  {
+    "asset_id": "quaternius-medieval-village-props",
+    "title": "Medieval Village Pack (Market Stands, Cart, Bench, Fence, Barrels)",
+    "local_paths": [
+      "assets/third_party/props/q_market_stand_1.glb",
+      "assets/third_party/props/q_market_stand_2.glb",
+      "assets/third_party/props/q_cart.glb",
+      "assets/third_party/props/q_bench.glb",
+      "assets/third_party/props/q_fence.glb",
+      "assets/third_party/props/q_bonfire.glb",
+      "assets/third_party/props/q_cauldron.glb",
+      "assets/third_party/props/q_barrel.glb",
+      "assets/third_party/props/q_crate.glb"
+    ],
+    "category": "props",
+    "website_name": "Quaternius",
+    "website_url": "https://quaternius.com",
+    "source_page_url": "https://quaternius.com/packs/medievalvillage.html",
+    "download_url": "https://drive.google.com/drive/folders/18T92VcNldHG0ugWo1u0hSJGDLua-n7o5",
+    "creator_or_owner": "Quaternius (Tom\u00e1s Laulh\u00e9)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted FBX to grounded meters-scale GLB via Blender 4.0",
+    "attribution_text": "\"Medieval Village Pack (Market Stands, Cart, Bench, Fence, Barrels)\" by Quaternius (quaternius.com), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": {
+      "assets/third_party/props/q_market_stand_1.glb": "c58a9e4570f47ebf97eb80d4e2de93488a6ebc7ffd544ceaedea797cd2826c2c",
+      "assets/third_party/props/q_market_stand_2.glb": "02f1cbd183d32e2c698888014e01b067021572e1473458e21358f16b8d0060b0",
+      "assets/third_party/props/q_cart.glb": "c20caecc522dafcbcecaf30767db617e4cd892433909800e658b40e9fa919cda",
+      "assets/third_party/props/q_bench.glb": "d772ac2ffc2613ca041cf280342bdcf99538b0cbfeee48eb5042dbc60525c83b",
+      "assets/third_party/props/q_fence.glb": "d7b2615681815a8bb50447d48556e3db250b754321e9b9570da1af74406cb69a",
+      "assets/third_party/props/q_bonfire.glb": "02528e6bb71b575ad4aa8dcf11d5108208128fc25ee2d94c77353c779c68c8f5",
+      "assets/third_party/props/q_cauldron.glb": "910bfe73a20344ad5aa475ba7e1e67feada7517a1deb10842783e774b692b3a0",
+      "assets/third_party/props/q_barrel.glb": "8871e472abc0a7b04971373477db9c5b25647250841d8db6e95f2f094d87521f",
+      "assets/third_party/props/q_crate.glb": "db8158a4cef4116c4acd65f01a5df19c1a98df8295a4a0066715ed8f2b50f8ae"
+    },
+    "license_text_path": "assets/third_party/props/license_texts/quaternius-medieval-village-props.txt"
+  },
+  {
+    "asset_id": "quaternius-pirate-kit-props",
+    "title": "Pirate Kit (Cannon & Anchor Props)",
+    "local_paths": [
+      "assets/third_party/props/q_cannon.glb",
+      "assets/third_party/props/q_anchor.glb"
+    ],
+    "category": "props",
+    "website_name": "Quaternius",
+    "website_url": "https://quaternius.com",
+    "source_page_url": "https://quaternius.com/packs/piratekit.html",
+    "download_url": "https://drive.google.com/drive/folders/1KjMzhVsDcyvYMWeVjZcRfuu8auBLpNi2",
+    "creator_or_owner": "Quaternius (Tom\u00e1s Laulh\u00e9)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted glTF to grounded meters-scale GLB via Blender 4.0",
+    "attribution_text": "\"Pirate Kit (Cannon & Anchor Props)\" by Quaternius (quaternius.com), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": {
+      "assets/third_party/props/q_cannon.glb": "a747ca7ef79128fc5d20fb2bfa5dff44690368148217fe35d33dbdea664a9bb1",
+      "assets/third_party/props/q_anchor.glb": "3c905101d0204972be54c46bb3c4f42a5995d98179ca31564fb0d71d4ce66368"
+    },
+    "license_text_path": "assets/third_party/props/license_texts/quaternius-pirate-kit-props.txt"
+  },
+  {
+    "asset_id": "quaternius-modular-ruins-props",
+    "title": "Ultimate Modular Ruins Pack (Banners & Wall Torch)",
+    "local_paths": [
+      "assets/third_party/props/q_flag_wall.glb",
+      "assets/third_party/props/q_torch.glb"
+    ],
+    "category": "props",
+    "website_name": "Quaternius",
+    "website_url": "https://quaternius.com",
+    "source_page_url": "https://quaternius.com/packs/ultimatemodularruins.html",
+    "download_url": "https://drive.google.com/drive/folders/1ETp2ldaHaP0BkS4FBmkT-g9Yf88T_cIX",
+    "creator_or_owner": "Quaternius (Tom\u00e1s Laulh\u00e9)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted FBX to grounded meters-scale GLB via Blender 4.0",
+    "attribution_text": "\"Ultimate Modular Ruins Pack (Banners & Wall Torch)\" by Quaternius (quaternius.com), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": {
+      "assets/third_party/props/q_flag_wall.glb": "a619da14f126f810d7585b4cdc6c1552d51d76a09aa943a6d5f3afdfc4eaf310",
+      "assets/third_party/props/q_torch.glb": "41599ae57c923668deb58c3e8c4551527e7b4c0639e03acd3aaa751adf0b08e0"
+    },
+    "license_text_path": "assets/third_party/props/license_texts/quaternius-modular-ruins-props.txt"
+  },
+  {
+    "asset_id": "quaternius-cars-vintage-car",
+    "title": "Cars Pack (NormalCar1 Vintage Roadster)",
+    "local_paths": [
+      "assets/third_party/props/q_vintage_car.glb"
+    ],
+    "category": "props",
+    "website_name": "Quaternius",
+    "website_url": "https://quaternius.com",
+    "source_page_url": "https://quaternius.com/packs/cars.html",
+    "download_url": "https://drive.google.com/drive/folders/1fKlbDry77iY8KlEoxzUxIAZQL_XhzWlA",
+    "creator_or_owner": "Quaternius (Tom\u00e1s Laulh\u00e9)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted FBX to grounded 4.5m GLB via Blender 4.0",
+    "attribution_text": "\"Cars Pack (NormalCar1 Vintage Roadster)\" by Quaternius (quaternius.com), CC0 1.0",
+    "retrieved_utc": "2026-12-14T18:12:00Z",
+    "sha256": "8f30cbeb1a59c96028b35a6b9ec3dafb1d7875e9659317d90194ae3afa650652",
+    "license_text_path": "assets/third_party/props/license_texts/quaternius-cars-vintage-car.txt"
+  }
+]

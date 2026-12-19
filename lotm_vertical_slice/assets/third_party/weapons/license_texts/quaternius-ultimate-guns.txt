@@ -1,0 +1,19 @@
+Pack: Ultimate Guns Pack (Revolvers, Pistols, Shotguns, Rifles, SMGs)
+Website: Quaternius (https://quaternius.com)
+Source Page: https://quaternius.com/packs/ultimategun.html
+Download Folder: https://drive.google.com/drive/folders/12V-mHNB6bnW2WzgpJfRBQd-TG4pOO3yx
+Creator: Quaternius (Tomás Laulhé)
+License: CC0 1.0 Universal
+
+--- Upstream License.txt / Page Text ---
+------------------------------------------------------
+LowPoly Models by @Quaternius
+Consider supporting me on Patreon, even $1 helps me a lot!
+
+https://www.patreon.com/quaternius
+-------------------------------------------------------
+
+License:
+CC0 1.0 Universal (CC0 1.0) 
+Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/

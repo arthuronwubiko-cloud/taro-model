@@ -1,0 +1,29 @@
+Asset ID: piper-en-us-sam-medium
+Model: en_US-sam-medium
+Source Page: https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/sam/medium
+Download URL: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/sam/medium/en_US-sam-medium.onnx
+License: Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+Dataset: Sam Accenture Non-Binary Voice Files (https://github.com/Sam-Accenture-Non-Binary-Voice/non-binary-voice-files)
+Dataset License: Apache-2.0
+Engine: Piper TTS (MIT License, https://github.com/rhasspy/piper)
+
+=== Upstream Hugging Face MODEL_CARD Snapshot ===
+# Model card for sam (medium)
+
+* Language: en_US (English, United States)
+* Speakers: 1
+* Quality: medium
+* Samplerate: 22,050Hz
+
+## Dataset
+
+* URL: https://github.com/Sam-Accenture-Non-Binary-Voice/non-binary-voice-files
+* License: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+## Training
+
+Finetuned from the rdh base model (medium quality; nl_BE, one Flemish speaker, CC0), with MRD and SDP.
+
+Default inference settings are noise_scale 0.5 and noise_w 0.333.
+
+Requires Piper 1.5 or higher.

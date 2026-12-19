@@ -1,0 +1,24 @@
+Pack: Medieval Weapons Pack
+Website: Quaternius (https://quaternius.com)
+Source Page: https://quaternius.com/packs/medievalweapons.html
+Download Folder: https://drive.google.com/drive/folders/1Z6vYiQxY8W73FXuMWzaTQAg9rzbumnOr
+Creator: Quaternius (Tomás Laulhé)
+License: CC0 1.0 Universal
+
+--- Upstream License.txt / Page Text ---
+------------------------------------------------------
+Medieval Weapons by @Quaternius
+Consider supporting me on Patreon, even $1 helps me a lot!
+
+https://www.patreon.com/quaternius
+-------------------------------------------------------
+
+License:
+CC0 1.0 Universal (CC0 1.0) 
+Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+
+-------------------------------------------------------
+If you want to credit me just say:
+Medieval Weapons by @Quaternius
+https://www.patreon.com/quaternius

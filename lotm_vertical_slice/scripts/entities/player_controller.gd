@@ -89,6 +89,8 @@ var preview_camera: Camera3D
 # 7.5-head stylized-realistic customizable 3D rig (Male / Female tailored + SSS skin + Evolution)
 var body_type: String = "male"
 var avatar_root: Node3D
+var humanoid_rig: HumanoidRig = null
+var humanoid_anim: HumanoidAnimator = null
 var evolution_visual_root: Node3D
 var left_arm: MeshInstance3D
 var right_arm: MeshInstance3D
@@ -281,6 +283,13 @@ var _fov_impulse_duration: float = 0.25
 var _grapple_fov_kick: float = 0.0
 var _slash_trail_emitted: bool = false
 var _last_reduced_motion_aura: bool = false
+var _creator_studio_lights: Node3D = null
+var _dragon_wing_nodes: Array[Dictionary] = []
+var _last_dash_ms: int = 0
+var _bow_draw_timer: float = 0.0
+var _current_culture: String = ""
+var _last_region_probe_pos: Vector3 = Vector3(99999.0, 99999.0, 99999.0)
+var _current_attire: String = ""
 
 # Controller trigger edge detection
 var _prev_r2_pressed: bool = false
@@ -817,15 +826,159 @@ func _build_buckle_mesh() -> ArrayMesh:
 	_append_loft_to_arrays(verts, uvs, indices, bar_rings, true, true)
 	return _finalize_array_mesh(verts, uvs, indices, -Vector3.FORWARD)
 
-func _build_dragon_wing_mesh(w_span: float, side: float) -> ArrayMesh:
+func _st_add_tapered_spar(st: SurfaceTool, points: Array[Vector3], radii: Array[float], sides: int = 8) -> void:
+	var n := points.size()
+	if n < 2:
+		return
+	var rings: Array = []
+	var prev_side := Vector3.ZERO
+	for i in range(n):
+		var p := points[i]
+		var tang: Vector3
+		if i == 0:
+			tang = (points[1] - points[0]).normalized()
+		elif i == n - 1:
+			tang = (points[n - 1] - points[n - 2]).normalized()
+		else:
+			tang = (points[i + 1] - points[i - 1]).normalized()
+		var up_hint := Vector3(0.0, 0.0, -1.0)
+		if absf(tang.dot(up_hint)) > 0.92:
+			up_hint = Vector3(0.0, 1.0, 0.0)
+		var binorm := tang.cross(up_hint).normalized()
+		if prev_side.length_squared() > 0.5 and binorm.dot(prev_side) < 0.0:
+			binorm = -binorm
+		prev_side = binorm
+		var norm := binorm.cross(tang).normalized()
+		var rad := radii[i]
+		var ring: Array[Vector3] = []
+		for k in range(sides):
+			var ang := TAU * float(k) / float(sides)
+			ring.append(p + (binorm * cos(ang) + norm * sin(ang)) * rad)
+		rings.append(ring)
+
+	for i in range(n - 1):
+		var r0 := rings[i] as Array[Vector3]
+		var r1 := rings[i + 1] as Array[Vector3]
+		var v0 := float(i) / float(n - 1)
+		var v1 := float(i + 1) / float(n - 1)
+		for k in range(sides):
+			var kn := (k + 1) % sides
+			var u0 := float(k) / float(sides)
+			var u1 := float(k + 1) / float(sides)
+			var p00: Vector3 = r0[k]
+			var p10: Vector3 = r0[kn]
+			var p01: Vector3 = r1[k]
+			var p11: Vector3 = r1[kn]
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+			st.set_uv(Vector2(u0, v1)); st.add_vertex(p01)
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+			st.set_uv(Vector2(u1, v0)); st.add_vertex(p10)
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+
+	var start_c := points[0]
+	var end_c := points[n - 1]
+	var first_r := rings[0] as Array[Vector3]
+	var last_r := rings[n - 1] as Array[Vector3]
+	for k in range(sides):
+		var kn := (k + 1) % sides
+		st.set_uv(Vector2(0.5, 0.0)); st.add_vertex(start_c)
+		st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(first_r[kn])
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(first_r[k])
+		st.set_uv(Vector2(0.5, 1.0)); st.add_vertex(end_c)
+		st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(last_r[k])
+		st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(last_r[kn])
+
+func _st_add_scalloped_web(st: SurfaceTool, p_root: Vector3, p_tip_a: Vector3, p_tip_b: Vector3, side: float, scallop_depth: float, camber: float, subdiv: int = 4) -> void:
+	var grid: Array = []
 	var s := signf(side)
-	var rings := [
-		_shift_ring(_superellipse_ring(-0.34, 0.09 * w_span, 0.028, 2.0, 8), Vector3(-s * 0.18 * w_span, 0.0, 0.0)),
-		_shift_ring(_superellipse_ring(-0.08, 0.36 * w_span, 0.024, 2.2, 8), Vector3(0.0, 0.0, 0.0)),
-		_shift_ring(_superellipse_ring(0.22, 0.48 * w_span, 0.020, 2.2, 8), Vector3(s * 0.08 * w_span, 0.0, 0.0)),
-		_shift_ring(_superellipse_ring(0.36, 0.22 * w_span, 0.012, 1.8, 8), Vector3(s * 0.26 * w_span, 0.0, 0.0))
-	]
-	return _build_indexed_loft_mesh(rings, true, true)
+	for iu in range(subdiv + 1):
+		var u := float(iu) / float(subdiv)
+		var row: Array[Vector3] = []
+		for iv in range(subdiv + 1):
+			var v := float(iv) / float(subdiv)
+			var edge_a := p_root.lerp(p_tip_a, u)
+			var edge_b := p_root.lerp(p_tip_b, u)
+			var pt := edge_a.lerp(edge_b, v)
+			var scallop := sin(PI * v) * pow(u, 1.35) * scallop_depth
+			var to_root := p_root - pt
+			if to_root.length_squared() > 1e-8:
+				pt += to_root.normalized() * scallop
+			var bow := sin(PI * u) * sin(PI * v) * camber
+			pt += Vector3(0.0, bow * 0.4, -bow)
+			row.append(pt)
+		grid.append(row)
+
+	for iu in range(subdiv):
+		for iv in range(subdiv):
+			var p00: Vector3 = grid[iu][iv]
+			var p10: Vector3 = grid[iu + 1][iv]
+			var p01: Vector3 = grid[iu][iv + 1]
+			var p11: Vector3 = grid[iu + 1][iv + 1]
+			var uv00 := Vector2(float(iu) / float(subdiv), float(iv) / float(subdiv))
+			var uv10 := Vector2(float(iu + 1) / float(subdiv), float(iv) / float(subdiv))
+			var uv01 := Vector2(float(iu) / float(subdiv), float(iv + 1) / float(subdiv))
+			var uv11 := Vector2(float(iu + 1) / float(subdiv), float(iv + 1) / float(subdiv))
+			if iu == 0:
+				# Single fan triangle at apex (p_root) avoids degenerate zero-area tris
+				if s >= 0.0:
+					st.set_uv(uv00); st.add_vertex(p00)
+					st.set_uv(uv10); st.add_vertex(p10)
+					st.set_uv(uv11); st.add_vertex(p11)
+				else:
+					st.set_uv(uv00); st.add_vertex(p00)
+					st.set_uv(uv11); st.add_vertex(p11)
+					st.set_uv(uv10); st.add_vertex(p10)
+			elif s >= 0.0:
+				st.set_uv(uv00); st.add_vertex(p00)
+				st.set_uv(uv11); st.add_vertex(p11)
+				st.set_uv(uv01); st.add_vertex(p01)
+				st.set_uv(uv00); st.add_vertex(p00)
+				st.set_uv(uv10); st.add_vertex(p10)
+				st.set_uv(uv11); st.add_vertex(p11)
+			else:
+				st.set_uv(uv00); st.add_vertex(p00)
+				st.set_uv(uv01); st.add_vertex(p01)
+				st.set_uv(uv11); st.add_vertex(p11)
+				st.set_uv(uv00); st.add_vertex(p00)
+				st.set_uv(uv11); st.add_vertex(p11)
+				st.set_uv(uv10); st.add_vertex(p10)
+
+func _build_dragon_wing_mesh(w_span: float, side: float) -> ArrayMesh:
+	var s := 1.0 if side >= 0.0 else -1.0
+	var root_p := Vector3.ZERO
+	var elbow := Vector3(s * 0.16 * w_span, -0.06, 0.14)
+	var carpus := Vector3(s * 0.34 * w_span, 0.26, 0.19)
+	var alula := Vector3(s * 0.36 * w_span, 0.36, 0.12)
+
+	var d1_mid := Vector3(s * 0.64 * w_span, 0.40, 0.22)
+	var d1_tip := Vector3(s * 0.90 * w_span, 0.44, 0.24)
+	var d2_mid := Vector3(s * 0.56 * w_span, 0.10, 0.21)
+	var d2_tip := Vector3(s * 0.72 * w_span, -0.06, 0.22)
+	var d3_mid := Vector3(s * 0.38 * w_span, -0.04, 0.18)
+	var d3_tip := Vector3(s * 0.42 * w_span, -0.34, 0.17)
+	var flank_anchor := Vector3(s * 0.04 * w_span, -0.34, 0.06)
+
+	var st_bone := SurfaceTool.new()
+	st_bone.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_st_add_tapered_spar(st_bone, [root_p, elbow, carpus], [0.028, 0.022, 0.019], 8)
+	_st_add_tapered_spar(st_bone, [carpus, alula], [0.014, 0.004], 6)
+	_st_add_tapered_spar(st_bone, [carpus, d1_mid, d1_tip], [0.018, 0.011, 0.004], 8)
+	_st_add_tapered_spar(st_bone, [carpus, d2_mid, d2_tip], [0.015, 0.009, 0.004], 8)
+	_st_add_tapered_spar(st_bone, [carpus, d3_mid, d3_tip], [0.013, 0.008, 0.004], 8)
+	st_bone.index()
+	st_bone.generate_normals()
+	var mesh: ArrayMesh = st_bone.commit()
+
+	var st_mem := SurfaceTool.new()
+	st_mem.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_st_add_scalloped_web(st_mem, carpus, d1_tip, d2_tip, s, 0.12 * w_span, 0.025, 4)
+	_st_add_scalloped_web(st_mem, carpus, d2_tip, d3_tip, s, 0.11 * w_span, 0.024, 4)
+	_st_add_scalloped_web(st_mem, elbow, d3_tip, flank_anchor, s, 0.10 * w_span, 0.020, 4)
+	st_mem.index()
+	st_mem.generate_normals()
+	st_mem.commit(mesh)
+	return mesh
 
 func _build_dwarf_beard_mesh() -> ArrayMesh:
 	var rings := [
@@ -1092,6 +1245,123 @@ func _build_lapels_mesh(is_female: bool) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+func _resolve_attire_archetype() -> String:
+	var raw_attire := _current_attire
+	if raw_attire.is_empty():
+		raw_attire = String(appearance_state.get("attire", ""))
+	if raw_attire.is_empty() and progression != null:
+		raw_attire = progression.starter_attire
+	var raw_cult := _current_culture
+	if raw_cult.is_empty():
+		raw_cult = String(appearance_state.get("culture", ""))
+	if raw_cult.is_empty() and progression != null:
+		raw_cult = progression.culture
+	var pal_key := String(appearance_state.get("palette_key", ""))
+	var probe := (raw_attire + " " + raw_cult + " " + pal_key).to_lower()
+	if probe.contains("agbada") or probe.contains("babban") or probe.contains("yoruba") or probe.contains("hausa"):
+		return "agbada"
+	if probe.contains("isiagu") or probe.contains("igbo") or probe.contains("nguni") or probe.contains("zulu") or probe.contains("kanzu") or probe.contains("swahili") or probe.contains("fulani"):
+		return "isiagu"
+	if probe.contains("haori") or probe.contains("kimono") or probe.contains("silk") or probe.contains("asian") or probe.contains("japanese"):
+		return "haori"
+	return "victorian"
+
+func _build_mandarin_collar_mesh(is_female: bool) -> ArrayMesh:
+	var rx := 0.092 if is_female else 0.104
+	var rz := 0.084 if is_female else 0.095
+	var rings: Array = [
+		_superellipse_ring(-0.025, rx * 1.06, rz * 1.06, 2.2, 16),
+		_superellipse_ring(0.010, rx * 1.01, rz * 1.01, 2.2, 16),
+		_superellipse_ring(0.036, rx * 0.98, rz * 0.98, 2.2, 16)
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_agbada_placket_mesh(is_female: bool) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var rx := 0.25 if is_female else 0.29
+	var rz := 0.15 if is_female else 0.17
+	var v_rings := [
+		_shift_ring(_superellipse_ring(-0.08, rx * 0.34, rz * 0.26, 2.4, 10), Vector3(0.0, 0.0, -0.105)),
+		_shift_ring(_superellipse_ring(0.06, rx * 0.46, rz * 0.32, 2.4, 10), Vector3(0.0, 0.0, -0.122)),
+		_shift_ring(_superellipse_ring(0.18, rx * 0.62, rz * 0.38, 2.4, 10), Vector3(0.0, 0.0, -0.096))
+	]
+	_append_loft_to_arrays(verts, uvs, indices, v_rings, true, true)
+	for side in [-1.0, 1.0]:
+		var drape_rings := [
+			_shift_ring(_superellipse_ring(-0.18, 0.12, 0.17, 2.4, 10), Vector3(side * (0.29 if is_female else 0.34), 0.0, 0.01)),
+			_shift_ring(_superellipse_ring(0.02, 0.14, 0.20, 2.4, 10), Vector3(side * (0.28 if is_female else 0.33), 0.0, 0.01)),
+			_shift_ring(_superellipse_ring(0.18, 0.11, 0.16, 2.2, 10), Vector3(side * (0.22 if is_female else 0.26), 0.0, 0.0))
+		]
+		_append_loft_to_arrays(verts, uvs, indices, drape_rings, true, true)
+	return _finalize_array_mesh(verts, uvs, indices, -Vector3.FORWARD)
+
+func _build_isiagu_placket_mesh(is_female: bool) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var z_f := -0.152 if is_female else -0.158
+	var placket_rings := [
+		_shift_ring(_superellipse_ring(-0.16, 0.036, 0.010, 2.8, 10), Vector3(0.0, 0.0, z_f + 0.022)),
+		_shift_ring(_superellipse_ring(0.02, 0.042, 0.012, 2.8, 10), Vector3(0.0, 0.0, z_f)),
+		_shift_ring(_superellipse_ring(0.18, 0.044, 0.012, 2.8, 10), Vector3(0.0, 0.0, z_f + 0.024))
+	]
+	_append_loft_to_arrays(verts, uvs, indices, placket_rings, true, true)
+	for my in [-0.08, 0.02, 0.12]:
+		var med_rings := [
+			_shift_ring(_superellipse_ring(my - 0.022, 0.028, 0.012, 1.8, 8), Vector3(0.0, 0.0, z_f - 0.006)),
+			_shift_ring(_superellipse_ring(my + 0.022, 0.028, 0.012, 1.8, 8), Vector3(0.0, 0.0, z_f - 0.006))
+		]
+		_append_loft_to_arrays(verts, uvs, indices, med_rings, true, true)
+	return _finalize_array_mesh(verts, uvs, indices, -Vector3.FORWARD)
+
+func _build_haori_lapels_mesh(is_female: bool) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var z_f := -0.148 if is_female else -0.154
+	for side in [-1.0, 1.0]:
+		var band_rings := [
+			_shift_ring(_superellipse_ring(-0.16, 0.028, 0.011, 2.6, 8), Vector3(side * 0.022, 0.0, z_f + 0.024)),
+			_shift_ring(_superellipse_ring(0.02, 0.032, 0.012, 2.6, 8), Vector3(side * 0.056, 0.0, z_f)),
+			_shift_ring(_superellipse_ring(0.19, 0.034, 0.012, 2.6, 8), Vector3(side * 0.082, 0.0, z_f + 0.028))
+		]
+		_append_loft_to_arrays(verts, uvs, indices, band_rings, true, true)
+	return _finalize_array_mesh(verts, uvs, indices, -Vector3.FORWARD)
+
+func _build_agbada_cape_skirt_mesh(is_female: bool) -> ArrayMesh:
+	var base_rx := 0.225 if is_female else 0.248
+	var base_rz := 0.145 if is_female else 0.160
+	var rings := [
+		_superellipse_ring(-0.30, base_rx * 1.48, base_rz * 1.42, 2.3, 20, 0.006),
+		_superellipse_ring(-0.12, base_rx * 1.34, base_rz * 1.30, 2.3, 20, 0.006),
+		_superellipse_ring(0.08, base_rx * 1.18, base_rz * 1.16, 2.3, 20, 0.004),
+		_superellipse_ring(0.25, base_rx * 1.00, base_rz * 1.00, 2.2, 20, 0.002)
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_haori_skirt_mesh(is_female: bool) -> ArrayMesh:
+	var base_rx := 0.185 if is_female else 0.206
+	var base_rz := 0.122 if is_female else 0.136
+	var rings := [
+		_superellipse_ring(-0.24, base_rx * 1.32, base_rz * 1.28, 3.0, 20, 0.004),
+		_superellipse_ring(-0.04, base_rx * 1.24, base_rz * 1.20, 3.0, 20, 0.004),
+		_superellipse_ring(0.14, base_rx * 1.12, base_rz * 1.10, 2.8, 20, 0.003),
+		_superellipse_ring(0.25, base_rx * 1.02, base_rz * 1.02, 2.6, 20, 0.002)
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
+
+func _build_obi_belt_mesh(is_female: bool) -> ArrayMesh:
+	var rx := 0.168 if is_female else 0.194
+	var rz := 0.112 if is_female else 0.128
+	var rings := [
+		_superellipse_ring(-0.082, rx * 1.04, rz * 1.04, 2.5, 20, 0.008),
+		_superellipse_ring(0.0, rx * 1.02, rz * 1.02, 2.5, 20, 0.008),
+		_superellipse_ring(0.082, rx * 1.04, rz * 1.04, 2.5, 20, 0.008)
+	]
+	return _build_indexed_loft_mesh(rings, true, true)
 
 func _build_player_visuals_and_camera() -> void:
 	var col := CollisionShape3D.new()
@@ -1586,31 +1856,126 @@ func _build_player_visuals_and_camera() -> void:
 	camera.far = 900.0
 	spring_arm.add_child(camera)
 
-	# Front-facing Character Creator preview camera (framed on right side)
+	# Front-facing Character Creator preview camera (framed on right side clearing left Creator UI)
 	preview_camera = Camera3D.new()
-	preview_camera.position = Vector3(-0.78, 1.28, -2.35)
-	preview_camera.rotation_degrees = Vector3(-4.0, 180.0, 0.0)
+	preview_camera.position = Vector3(0.64, 1.15, -2.55)
+	preview_camera.rotation_degrees = Vector3(-3.5, 178.0, 0.0)
 	preview_camera.fov = 52.0
+	preview_camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	add_child(preview_camera)
+
+	# Dedicated 3-point studio lighting for Creator stage (gl_compatibility safe, shadowless)
+	_creator_studio_lights = Node3D.new()
+	_creator_studio_lights.name = "CreatorStudioLights"
+	_creator_studio_lights.visible = false
+	add_child(_creator_studio_lights)
+
+	var key_light := OmniLight3D.new()
+	key_light.name = "CreatorKeyLight"
+	key_light.position = Vector3(1.5, 2.2, -2.1)
+	key_light.light_color = Color(1.0, 0.96, 0.90)
+	key_light.light_energy = 2.1
+	key_light.omni_range = 7.5
+	key_light.shadow_enabled = false
+	key_light.light_bake_mode = Light3D.BAKE_DISABLED
+	_creator_studio_lights.add_child(key_light)
+
+	var fill_light := OmniLight3D.new()
+	fill_light.name = "CreatorFillLight"
+	fill_light.position = Vector3(-1.3, 1.35, -1.9)
+	fill_light.light_color = Color(0.76, 0.84, 1.0)
+	fill_light.light_energy = 0.95
+	fill_light.omni_range = 6.5
+	fill_light.shadow_enabled = false
+	fill_light.light_bake_mode = Light3D.BAKE_DISABLED
+	_creator_studio_lights.add_child(fill_light)
+
+	var rim_light := OmniLight3D.new()
+	rim_light.name = "CreatorRimLight"
+	rim_light.position = Vector3(-0.5, 2.25, 1.45)
+	rim_light.light_color = Color(0.96, 0.86, 0.68)
+	rim_light.light_energy = 2.2
+	rim_light.omni_range = 6.0
+	rim_light.shadow_enabled = false
+	rim_light.light_bake_mode = Light3D.BAKE_DISABLED
+	_creator_studio_lights.add_child(rim_light)
+
+	# Bind parallel HumanoidRig + HumanoidAnimator skeletal IK / BlendTree controller
+	# while preserving legacy avatar_root joints and meshes for test parity.
+	humanoid_rig = HumanoidRig.new()
+	humanoid_rig.name = "HumanoidRig"
+	var init_outfit := HumanoidRig.resolve_outfit_from_cfg(_current_attire, "Midnight Victorian", false)
+	var init_key := HumanoidRig.resolve_character_key(body_type, init_outfit, _current_hair_style)
+	humanoid_rig.adopt_character_key(init_key)
+	var has_ext := humanoid_rig.is_external_model_loaded()
+	humanoid_rig.visible = has_ext
+	avatar_root.add_child(humanoid_rig)
+	_set_legacy_doll_visible(not has_ext)
+
+	humanoid_anim = HumanoidAnimator.new()
+	humanoid_anim.name = "HumanoidAnimator"
+	add_child(humanoid_anim)
+	humanoid_anim.bind(humanoid_rig)
+	if has_ext:
+		humanoid_rig.apply_appearance({
+			"use_quaternius": true,
+			"body_type": body_type,
+			"attire": _current_attire,
+			"skin": _base_skin_color,
+			"hair_color": _base_hair_color,
+			"hair_style": _current_hair_style,
+			"eye_color": _base_eye_color,
+			"build": Vector3.ONE,
+			"palette": {"coat": _base_coat_color, "accent": _base_accent_color},
+			"headgear": "None",
+			"facial_feature": "None",
+			"race": "Human"
+		}, combat, aura_haki, dragonborn_variant_idx)
+		humanoid_rig.scale = Vector3.ONE
+
+func _set_legacy_doll_visible(vis: bool) -> void:
+	for n in [neck_mesh, torso_mesh, chest_relief_mesh, collar_mesh, lapels_mesh, sash_mesh, belt_buckle_mesh, coat_mesh, head_joint, left_shoulder, right_shoulder, left_hip, right_hip]:
+		if n != null and is_instance_valid(n):
+			n.visible = vis
 
 func _apply_body_type_tailoring() -> void:
 	var is_female := (body_type == "female")
+	var attire_arch := _resolve_attire_archetype()
 	if torso_mesh:
 		torso_mesh.mesh = _build_torso_mesh(is_female)
 	if chest_relief_mesh:
 		chest_relief_mesh.mesh = _build_chest_relief_mesh(is_female)
 	if collar_mesh:
-		collar_mesh.mesh = _build_collar_mesh(is_female)
+		match attire_arch:
+			"agbada", "isiagu", "haori":
+				collar_mesh.mesh = _build_mandarin_collar_mesh(is_female)
+			_:
+				collar_mesh.mesh = _build_collar_mesh(is_female)
 	if lapels_mesh:
-		lapels_mesh.mesh = _build_lapels_mesh(is_female)
+		match attire_arch:
+			"agbada":
+				lapels_mesh.mesh = _build_agbada_placket_mesh(is_female)
+			"isiagu":
+				lapels_mesh.mesh = _build_isiagu_placket_mesh(is_female)
+			"haori":
+				lapels_mesh.mesh = _build_haori_lapels_mesh(is_female)
+			_:
+				lapels_mesh.mesh = _build_lapels_mesh(is_female)
 	if coat_mesh:
-		coat_mesh.mesh = _build_coat_skirt_mesh(is_female)
+		match attire_arch:
+			"agbada":
+				coat_mesh.mesh = _build_agbada_cape_skirt_mesh(is_female)
+			"haori":
+				coat_mesh.mesh = _build_haori_skirt_mesh(is_female)
+			_:
+				coat_mesh.mesh = _build_coat_skirt_mesh(is_female)
 	var sash_y := 1.145 if is_female else 1.07
 	if sash_mesh:
-		sash_mesh.mesh = _build_belt_mesh(is_female)
+		sash_mesh.mesh = _build_obi_belt_mesh(is_female) if attire_arch == "haori" else _build_belt_mesh(is_female)
 		sash_mesh.scale = Vector3.ONE
 		sash_mesh.position = Vector3(0.0, sash_y, 0.0)
 	if belt_buckle_mesh:
+		belt_buckle_mesh.visible = (attire_arch != "haori")
 		belt_buckle_mesh.position = Vector3(0.0, sash_y, -0.108 if is_female else -0.128)
 	if neck_mesh:
 		neck_mesh.scale = Vector3(0.86, 1.0, 0.86) if is_female else Vector3.ONE
@@ -1621,10 +1986,11 @@ func _apply_body_type_tailoring() -> void:
 		left_shoulder.position = Vector3(-sx, sy, 0.0)
 		right_shoulder.position = Vector3(sx, sy, 0.0)
 		var arm_scale := Vector3(0.84, 0.97, 0.84) if is_female else Vector3(1.02, 1.0, 1.02)
-		if left_arm: left_arm.scale = arm_scale
-		if right_arm: right_arm.scale = arm_scale
-		if left_forearm: left_forearm.scale = arm_scale
-		if right_forearm: right_forearm.scale = arm_scale
+		var sleeve_flare := Vector3(1.22, 1.0, 1.24) if attire_arch == "agbada" else (Vector3(1.16, 1.0, 1.22) if attire_arch == "haori" else Vector3.ONE)
+		if left_arm: left_arm.scale = arm_scale * sleeve_flare
+		if right_arm: right_arm.scale = arm_scale * sleeve_flare
+		if left_forearm: left_forearm.scale = arm_scale * (Vector3(1.14, 1.0, 1.20) if attire_arch == "haori" else Vector3.ONE)
+		if right_forearm: right_forearm.scale = arm_scale * (Vector3(1.14, 1.0, 1.20) if attire_arch == "haori" else Vector3.ONE)
 		if left_hand: left_hand.scale = Vector3(0.86, 0.95, 0.86) if is_female else Vector3.ONE
 		if right_hand: right_hand.scale = Vector3(0.86, 0.95, 0.86) if is_female else Vector3.ONE
 
@@ -1676,6 +2042,8 @@ func set_body_type(new_type: String) -> void:
 	refresh_pathway_evolution_visuals(true)
 
 func set_preview_mode(enabled: bool) -> void:
+	if _creator_studio_lights != null:
+		_creator_studio_lights.visible = enabled
 	if enabled and preview_camera:
 		if avatar_root:
 			avatar_root.visible = true
@@ -1795,6 +2163,16 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 	var next_body := _normalize_body_type(String(cfg.get("body_type", appearance_state.get("body_type", prev_body_type))))
 	body_type = next_body
 	appearance_state["body_type"] = body_type
+	if cfg.has("culture"):
+		_current_culture = String(cfg["culture"])
+		appearance_state["culture"] = _current_culture
+	elif appearance_state.has("culture"):
+		_current_culture = String(appearance_state["culture"])
+	if cfg.has("attire"):
+		_current_attire = String(cfg["attire"])
+		appearance_state["attire"] = _current_attire
+	elif appearance_state.has("attire"):
+		_current_attire = String(appearance_state["attire"])
 
 	var skin_col: Color = cfg.get("skin", Color(0.38, 0.24, 0.16))
 	var hair_col: Color = cfg.get("hair_color", Color(0.08, 0.08, 0.10))
@@ -1912,9 +2290,12 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 				hair_mesh.position = Vector3(0.0, 0.052, 0.020)
 	_rebuild_hair_layers(hair_style, hair_mat)
 
+	var attire_arch := _resolve_attire_archetype()
 	for coat_part in [torso_mesh, chest_relief_mesh, collar_mesh, lapels_mesh, coat_mesh, left_arm, right_arm, left_forearm, right_forearm]:
 		if coat_part:
 			coat_part.material_override = coat_mat
+	if lapels_mesh and attire_arch in ["agbada", "isiagu", "haori"]:
+		lapels_mesh.material_override = accent_mat
 	if sash_mesh:
 		sash_mesh.material_override = accent_mat
 	if belt_buckle_mesh:
@@ -1925,6 +2306,9 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 	_rebuild_headgear(headgear, coat_mat, accent_mat)
 	_rebuild_race_traits(race_name, skin_col, accent_mat, hair_mat)
 	refresh_pathway_evolution_visuals(true)
+	if humanoid_rig != null:
+		humanoid_rig.apply_appearance(cfg, combat, aura_haki, dragonborn_variant_idx)
+		humanoid_rig.scale = Vector3.ONE
 	if aura_haki and aura_haki.armament_active:
 		_refresh_armament_aura_visual(aura_haki.armament_stage)
 
@@ -1942,16 +2326,24 @@ func apply_appearance_by_keys(state: Dictionary) -> void:
 	var gear_key := String(state.get("headgear", "None"))
 	var race_key := String(state.get("race", progression.race_name if progression else "Human"))
 	var body_key := _normalize_body_type(String(state.get("body_type", body_type)))
+	var cult_key := String(state.get("culture", appearance_state.get("culture", progression.culture if progression else "")))
+	var attire_key := String(state.get("attire", appearance_state.get("attire", progression.starter_attire if progression else "")))
 	var normalized := {
 		"face_key": face_key, "facial_feature": feat_key, "eye_key": eye_key,
 		"skin_key": skin_key, "hair_style": hair_style, "hair_col_key": hair_key,
 		"build_key": build_key, "palette_key": pal_key, "headgear": gear_key,
 		"race": race_key, "body_type": body_key
 	}
+	if not cult_key.is_empty():
+		normalized["culture"] = cult_key
+	if not attire_key.is_empty():
+		normalized["attire"] = attire_key
 	appearance_state = normalized
 	apply_full_appearance({
 		"state": normalized,
 		"body_type": body_key,
+		"culture": cult_key,
+		"attire": attire_key,
 		"face": GameCatalog.HOGWARTS_FACE_PRESETS.get(face_key, GameCatalog.HOGWARTS_FACE_PRESETS["Face 01 · Noble Balanced"]),
 		"facial_feature": feat_key,
 		"eye_color": GameCatalog.EYE_COLORS.get(eye_key, Color(0.95, 0.78, 0.28)),
@@ -1985,6 +2377,7 @@ func _add_pointed_ears(mat: Material, ear_len: float = 0.11) -> void:
 		race_traits_root.add_child(ear)
 
 func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Material, hair_mat: Material) -> void:
+	_dragon_wing_nodes.clear()
 	if race_traits_root == null:
 		return
 	for c in race_traits_root.get_children():
@@ -1999,7 +2392,11 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 			var scale_col: Color = skin_col.lerp(v["scale_tint"], 0.45)
 			var scale_mat := _make_anime_mat(scale_col, 0.38, 0.55, 0.35)
 			var horn_mat := _make_anime_mat(Color(0.22, 0.18, 0.16), 0.42, 0.45, 0.25)
-			var wing_mat := _make_anime_mat(scale_col.darkened(0.22), 0.48, 0.5, 0.15)
+			var spar_mat := _make_anime_mat(scale_col.darkened(0.08), 0.40, 0.55, 0.25)
+			var membrane_mat := _make_anime_mat(scale_col.darkened(0.28), 0.52, 0.45, 0.08)
+			membrane_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			membrane_mat.backlight_enabled = true
+			membrane_mat.backlight = scale_col * 0.35
 			var mark_mat := _make_anime_mat(Color(0.92, 0.74, 0.26), 0.3, 0.6, 0.4)
 
 			# 1. Sharp pointed ears
@@ -2043,15 +2440,21 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 				shoulder_scale.material_override = scale_mat
 				race_traits_root.add_child(shoulder_scale)
 
-			# 5. Ornamental folded draconic wings on back (aesthetic only — grounded, no flight)
+			# 5. Sculpted multi-spar draconic wings anchored at upper scapulae (~35 deg rest dihedral)
 			var w_span := float(v["wing_span"])
 			for side in [-1.0, 1.0]:
 				var wing := MeshInstance3D.new()
-				wing.mesh = _build_dragon_wing_mesh(w_span, side)
-				wing.position = Vector3(side * (0.24 + w_span * 0.34), 1.28, 0.22)
-				wing.rotation_degrees = Vector3(12.0, -side * 28.0, side * 18.0)
-				wing.material_override = wing_mat
+				wing.name = "DragonbornWing_%s" % ("R" if side > 0.0 else "L")
+				var w_mesh := _build_dragon_wing_mesh(w_span, side)
+				if w_mesh.get_surface_count() >= 1:
+					w_mesh.surface_set_material(0, spar_mat)
+				if w_mesh.get_surface_count() >= 2:
+					w_mesh.surface_set_material(1, membrane_mat)
+				wing.mesh = w_mesh
+				wing.position = Vector3(side * 0.13, 1.38, 0.12)
+				wing.rotation_degrees = Vector3(10.0, -side * 35.0, side * 14.0)
 				race_traits_root.add_child(wing)
+				_dragon_wing_nodes.append({"node": wing, "side": side})
 		"Ironforge Dwarf":
 			# Short stature already applied above; add sturdy braided beard silhouette
 			var beard := MeshInstance3D.new()
@@ -2257,6 +2660,55 @@ func _find_node_by_name_recursive(node: Node, target_name: String) -> Node:
 			return found
 	return null
 
+func _find_node_by_name_any(node: Node, names: Array[String]) -> Node:
+	if String(node.name) in names:
+		return node
+	for child in node.get_children():
+		var found := _find_node_by_name_any(child, names)
+		if found != null:
+			return found
+	return null
+
+func _collect_meshes_recursive_node(node: Node, out: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D:
+		out.append(node as MeshInstance3D)
+	for child in node.get_children():
+		_collect_meshes_recursive_node(child, out)
+
+func _update_equipped_weapon_shot_flex(draw_amount: float, is_firing: bool) -> void:
+	if _equipped_weapon_glb == null or not is_instance_valid(_equipped_weapon_glb):
+		return
+	var d := clampf(draw_amount, 0.0, 1.0)
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes_recursive_node(_equipped_weapon_glb, meshes)
+	for mi in meshes:
+		if mi.mesh != null:
+			var bs_draw := mi.find_blend_shape_by_name(&"draw_string")
+			if bs_draw >= 0:
+				mi.set_blend_shape_value(bs_draw, d)
+			var bs_cocked := mi.find_blend_shape_by_name(&"string_cocked")
+			if bs_cocked >= 0:
+				mi.set_blend_shape_value(bs_cocked, 0.0 if is_firing else d)
+	var limb_upper := _find_node_by_name_any(_equipped_weapon_glb, ["Limb_Upper", "Limb_-1", "bow_limb_upper"]) as Node3D
+	if limb_upper != null:
+		limb_upper.rotation.x = lerpf(0.0, -0.22, d)
+	var limb_lower := _find_node_by_name_any(_equipped_weapon_glb, ["Limb_Lower", "Limb_1", "bow_limb_lower"]) as Node3D
+	if limb_lower != null:
+		limb_lower.rotation.x = lerpf(0.0, 0.22, d)
+	var bowstring := _find_node_by_name_any(_equipped_weapon_glb, ["Bowstring", "bow_string"]) as Node3D
+	if bowstring != null:
+		bowstring.position.z = lerpf(0.0, 0.28, d)
+	var prod_l := _find_node_by_name_any(_equipped_weapon_glb, ["Steel_Prod", "crossbow_prod_L"]) as Node3D
+	if prod_l != null:
+		prod_l.rotation.y = lerpf(0.0, 0.14, d)
+	var prod_r := _find_node_by_name_any(_equipped_weapon_glb, ["crossbow_prod_R"]) as Node3D
+	if prod_r != null:
+		prod_r.rotation.y = lerpf(0.0, -0.14, d)
+	var bolt := _find_node_by_name_any(_equipped_weapon_glb, ["Loaded_Bolt"]) as Node3D
+	if bolt != null:
+		bolt.visible = not is_firing
+		bolt.position.z = lerpf(0.0, 0.22, d)
+
 func _equip_glb_in_weapon_joint(asset_id: String) -> bool:
 	if weapon_joint == null or asset_id.is_empty():
 		return false
@@ -2271,7 +2723,13 @@ func _equip_glb_in_weapon_joint(asset_id: String) -> bool:
 	weapon_joint.add_child(glb_node)
 	var grip_socket := _find_node_by_name_recursive(glb_node, "Grip_Socket") as Node3D
 	if grip_socket != null:
-		glb_node.position = -grip_socket.position
+		var rel_xf := Transform3D.IDENTITY
+		var cur: Node = grip_socket
+		while cur != null and cur != glb_node:
+			if cur is Node3D:
+				rel_xf = (cur as Node3D).transform * rel_xf
+			cur = cur.get_parent()
+		glb_node.transform = rel_xf.affine_inverse()
 	return true
 
 func refresh_weapon_visual() -> void:
@@ -2335,8 +2793,12 @@ func refresh_weapon_visual() -> void:
 		for coat_part in [torso_mesh, chest_relief_mesh, collar_mesh, lapels_mesh, coat_mesh, left_arm, right_arm, left_forearm, right_forearm]:
 			if coat_part:
 				coat_part.material_override = coat_mat
+		if lapels_mesh and _resolve_attire_archetype() in ["agbada", "isiagu", "haori"]:
+			lapels_mesh.material_override = _make_anime_mat(_base_accent_color, 0.40, 0.5, 0.40)
 		_rebuild_modular_armor(armored)
 		refresh_pathway_evolution_visuals(true)
+		if humanoid_rig != null:
+			humanoid_rig.refresh_armor_tint(combat, aura_haki)
 		if aura_haki and aura_haki.armament_active:
 			_refresh_armament_aura_visual(aura_haki.armament_stage)
 
@@ -2453,7 +2915,7 @@ func _on_skill_tree_changed() -> void:
 func _get_pathway_evolution_palette(pathway_name: String) -> Dictionary:
 	if PATHWAY_EVOLUTION_PALETTES.has(pathway_name):
 		return PATHWAY_EVOLUTION_PALETTES[pathway_name]
-	var h := abs(pathway_name.hash())
+	var h: int = absi(pathway_name.hash())
 	var hue := float(h % 360) / 360.0
 	var em := Color.from_hsv(hue, 0.72, 0.96)
 	return {"primary": em.darkened(0.68), "accent": Color(0.78, 0.61, 0.24), "emissive": em}
@@ -2583,6 +3045,8 @@ func apply_pathway_evolution_visuals(pathway_name: String, seq_rank: int, master
 	for coat_part in [torso_mesh, chest_relief_mesh, collar_mesh, lapels_mesh, coat_mesh, left_arm, right_arm, left_forearm, right_forearm]:
 		if coat_part:
 			coat_part.material_override = coat_mat
+	if lapels_mesh and _resolve_attire_archetype() in ["agbada", "isiagu", "haori"]:
+		lapels_mesh.material_override = _make_anime_mat(_base_accent_color, 0.40, 0.5, 0.40)
 
 	# Elevated coat collar for Seq 6..0 (or Mastery >= 0.85)
 	if collar_mesh:
@@ -2859,6 +3323,23 @@ func _process(delta: float) -> void:
 				_observation_wave_mat.albedo_color = Color(obs_c.r, obs_c.g, obs_c.b, 0.48 + 0.18 * c_t)
 				_observation_wave_mat.emission = obs_c
 
+	if _bow_draw_timer > 0.0:
+		_bow_draw_timer = maxf(0.0, _bow_draw_timer - delta)
+
+	if not _dragon_wing_nodes.is_empty():
+		var wing_spread := is_flying or is_aim_gliding
+		var flap := sin(_evo_anim_time * 4.5) * (2.5 if reduced_motion else 8.0) if wing_spread else 0.0
+		for entry in _dragon_wing_nodes:
+			var wnode: Node3D = entry.get("node") as Node3D
+			var s_sign := float(entry.get("side", 1.0))
+			if wnode != null and is_instance_valid(wnode):
+				var target_rot := Vector3(
+					14.0 if wing_spread else 10.0,
+					-s_sign * (12.0 if wing_spread else 35.0) - s_sign * flap,
+					s_sign * (22.0 if wing_spread else 14.0) + s_sign * flap * 0.5
+				)
+				wnode.rotation_degrees = wnode.rotation_degrees.lerp(target_rot, clampf(delta * 8.0, 0.0, 1.0))
+
 func _trigger_parry_stance() -> void:
 	if combat == null:
 		return
@@ -2914,9 +3395,9 @@ func get_nearby_interactable() -> Dictionary:
 		for npc in world.npcs:
 			if global_position.distance_to(npc["pos"]) <= 4.2:
 				return {"id": "npc", "label": "Talk to %s" % npc["name"], "npc_id": npc["id"]}
-		for sh in world.pathway_shrines:
-			if global_position.distance_to(sh["pos"]) <= float(sh["range"]):
-				return {"id": "shrine", "label": "Commune with %s" % sh["label"]}
+		var near_shrine: Dictionary = world.find_nearest_shrine(global_position, 5.5)
+		if not near_shrine.is_empty():
+			return {"id": "shrine", "label": "Commune with %s" % near_shrine["label"]}
 		var near_ore := world.find_nearest_mineable(global_position, 4.5)
 		if not near_ore.is_empty():
 			return {"id": "mine_prop", "label": "Harvest %s (+%s)" % [near_ore["kind"], near_ore["material"]], "prop": near_ore}
@@ -3048,19 +3529,27 @@ func harvest_nearest_resource() -> Dictionary:
 		status_message.emit("Harvested %s (+%d %s, +%dg, +8 XP)" % [res["kind"], qty, mname, gold])
 	return res
 
+func _mark_input_handled() -> void:
+	var vp := get_viewport()
+	if vp != null:
+		vp.set_input_as_handled()
+
 func _unhandled_input(event: InputEvent) -> void:
 	# Allow PS5/Xbox Start/Back/Circle(B) to toggle/close menus even while UI is open
-	if event is InputEventJoypadButton and event.pressed:
+	if event is InputEventJoypadButton and event.pressed and not event.is_echo():
 		match event.button_index:
 			JOY_BUTTON_START:
 				controller_menu_requested.emit("stats")
+				_mark_input_handled()
 				return
 			JOY_BUTTON_BACK:
 				controller_menu_requested.emit("map")
+				_mark_input_handled()
 				return
 			JOY_BUTTON_B:
 				if ui_blocking_input:
 					controller_menu_requested.emit("close")
+					_mark_input_handled()
 					return
 
 	if ui_blocking_input:
@@ -3091,10 +3580,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	# Plug-and-play PS5 / Xbox / Switch / Standard Controller buttons — fully remappable
 	# (Settings > Controller). Actions are looked up through pad_bindings, never hardcoded.
-	if event is InputEventJoypadButton and event.pressed:
+	if event is InputEventJoypadButton and event.pressed and not event.is_echo():
 		_handle_pad_button_pressed(int(event.button_index))
+		_mark_input_handled()
 
 	if event is InputEventKey and event.pressed and not event.echo:
+		var handled := true
 		match event.keycode:
 			KEY_1:
 				if combat: combat.select_hotbar_slot(1, progression)
@@ -3155,6 +3646,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					shift_lock_active = not shift_lock_active
 					Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if shift_lock_active else Input.MOUSE_MODE_VISIBLE)
 					status_message.emit("Shift Lock: ON (Camera Locked)" if shift_lock_active else "Shift Lock: OFF (Free Cursor — press Left Alt to re-lock)")
+			_:
+				handled = false
+		if handled:
+			_mark_input_handled()
 
 func _handle_pad_button_pressed(button: int) -> void:
 	if pad_flip_bumpers_triggers:
@@ -3338,7 +3833,7 @@ func _refresh_observation_aura_visual() -> void:
 	_refresh_eye_luminescence()
 
 func _refresh_armament_aura_visual(stage: int) -> void:
-	if aura_haki == null or humanoid_rig == null:
+	if aura_haki == null:
 		return
 	var coated: Array[MeshInstance3D] = [left_arm, right_arm]
 	for extra in [left_hand, right_hand, left_forearm, right_forearm, torso_mesh, chest_relief_mesh, lapels_mesh, collar_mesh, coat_mesh, left_leg, right_leg, left_shin, right_shin]:
@@ -3351,10 +3846,13 @@ func _refresh_armament_aura_visual(stage: int) -> void:
 				mesh.material_override = _pre_haki_materials[mesh]
 		_pre_haki_materials.clear()
 		_armament_shader_mat = null
+		if humanoid_rig != null:
+			humanoid_rig.apply_armament_stage(false, stage)
 		return
 	if _pre_haki_materials.is_empty():
 		for mesh in coated:
-			_pre_haki_materials[mesh] = mesh.material_override
+			if is_instance_valid(mesh):
+				_pre_haki_materials[mesh] = mesh.material_override
 	# Reset any previously coated part to its outfit/skin first (keeps coverage correct per stage).
 	for mesh in _pre_haki_materials.keys():
 		if is_instance_valid(mesh):
@@ -3377,8 +3875,8 @@ func _refresh_armament_aura_visual(stage: int) -> void:
 		if left_forearm: left_forearm.material_override = haki_mat
 		if right_forearm: right_forearm.material_override = haki_mat
 	if stage >= 2:
-		left_arm.material_override = haki_mat
-		right_arm.material_override = haki_mat
+		if left_arm: left_arm.material_override = haki_mat
+		if right_arm: right_arm.material_override = haki_mat
 	if stage >= 3 and torso_mesh:
 		torso_mesh.material_override = haki_mat
 		if chest_relief_mesh: chest_relief_mesh.material_override = haki_mat
@@ -3391,6 +3889,8 @@ func _refresh_armament_aura_visual(stage: int) -> void:
 		if stage >= 5 and coat_mesh:
 			coat_mesh.material_override = haki_mat
 			if collar_mesh: collar_mesh.material_override = haki_mat
+	if humanoid_rig != null:
+		humanoid_rig.apply_armament_stage(true, stage)
 
 func trigger_fov_kick(degrees: float, duration: float = 0.25) -> void:
 	if reduced_motion:
@@ -3505,7 +4005,7 @@ func _physics_process(delta: float) -> void:
 		if not is_on_floor():
 			velocity.y -= GRAVITY * delta
 		move_and_slide()
-		if humanoid_anim:
+		if humanoid_anim and humanoid_rig and humanoid_anim.is_ready():
 			var in_preview := preview_camera != null and preview_camera.current
 			var is_mounted_ui := (not active_vehicle.is_empty()) or (active_mount != null and is_instance_valid(active_mount))
 			humanoid_anim.enable_ik = not in_preview and is_on_floor()
@@ -3746,6 +4246,32 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 
 	# Skeletal AnimationTree + Analytical 2-Bone Leg IK + Ground Raycasting + Look-At
+	if humanoid_anim and humanoid_rig and humanoid_anim.is_ready():
+		var vel_local := global_transform.basis.inverse() * velocity
+		var look_pitch := cam_pivot.rotation.x if cam_pivot != null else 0.0
+		humanoid_anim.enable_ik = is_on_floor() and not is_flying and not is_mounted_or_vehicle
+		humanoid_anim.update(delta, {
+			"vel_local": vel_local,
+			"max_speed": move_speed,
+			"on_floor": is_on_floor(),
+			"is_flying": is_flying,
+			"is_crouching": is_crouching,
+			"is_aiming": is_aiming,
+			"is_seated": is_mounted_or_vehicle,
+			"is_grappling": is_grappling,
+			"look_yaw": 0.0,
+			"look_pitch": look_pitch,
+			"owner_rid": get_rid(),
+			"world": world
+		})
+	var shot_wtype := ""
+	if combat != null and combat.active_slot == 2 and combat.has_any_weapon():
+		shot_wtype = String(combat.get_equipped_weapon().get("type", ""))
+	if shot_wtype in ["bow", "crossbow"]:
+		var is_firing_shot := _bow_draw_timer > 0.0
+		var draw_amt := 0.0 if is_firing_shot else (0.90 if is_aiming else (0.65 if shot_wtype == "crossbow" else 0.15))
+		_update_equipped_weapon_shot_flex(draw_amt, is_firing_shot)
+
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
 	if horiz_speed > 0.35 and not is_mounted_or_vehicle:
 		walk_cycle += delta * horiz_speed * 1.15
@@ -3779,7 +4305,9 @@ func _physics_process(delta: float) -> void:
 		active_mount.rotation.y = rotation.y
 
 	if world:
-		global_position = world.wrap_globe_position(global_position)
+		var wrapped_pos := world.wrap_globe_position(global_position)
+		if wrapped_pos != global_position:
+			global_position = wrapped_pos
 		# Void safety: if terrain streaming lags behind (e.g. long sprints or fast travel), hold above ground
 		if global_position.y < -40.0:
 			global_position.y = maxf(world.get_terrain_height(global_position.x, global_position.z), world.get_ocean_wave_height(global_position.x, global_position.z)) + 3.0
@@ -3787,25 +4315,27 @@ func _physics_process(delta: float) -> void:
 		var cam_fwd3 := -camera.global_transform.basis.z if camera != null else -transform.basis.z
 		world.update_chunks_around(global_position, Vector2(cam_fwd3.x, cam_fwd3.z), Vector2(velocity.x, velocity.z))
 		_update_build_preview()
-		var new_region := world.get_region_name(global_position)
-		if new_region != current_region:
-			current_region = new_region
-			if not world.discovered_regions.has(new_region):
-				world.discovered_regions[new_region] = true
-				if progression:
-					progression.add_xp(30)
-					progression.gold_pounds += 15
-					progression.stats_changed.emit()
-				status_message.emit("DISCOVERED REGION: %s (+30 XP, +15g)" % new_region)
-				if story_system:
-					story_system.record_biome_visit(new_region, progression)
-					if new_region == "Tinkertown Clockwork District" and dialogue_system and not story_system.seen_cutscenes.has("tinkertown_arrival"):
-						story_system.seen_cutscenes["tinkertown_arrival"] = true
-						dialogue_system.play_cutscene("tinkertown_arrival")
-			else:
-				status_message.emit("Entered %s" % new_region)
-		if teleport_system:
-			teleport_system.check_proximity_waygate_discovery(global_position, progression)
+		if global_position.distance_squared_to(_last_region_probe_pos) >= 0.5625:
+			_last_region_probe_pos = global_position
+			var new_region := world.get_region_name(global_position)
+			if new_region != current_region:
+				current_region = new_region
+				if not world.discovered_regions.has(new_region):
+					world.discovered_regions[new_region] = true
+					if progression:
+						progression.add_xp(30)
+						progression.gold_pounds += 15
+						progression.stats_changed.emit()
+					status_message.emit("DISCOVERED REGION: %s (+30 XP, +15g)" % new_region)
+					if story_system:
+						story_system.record_biome_visit(new_region, progression)
+						if new_region == "Tinkertown Clockwork District" and dialogue_system and not story_system.seen_cutscenes.has("tinkertown_arrival"):
+							story_system.seen_cutscenes["tinkertown_arrival"] = true
+							dialogue_system.play_cutscene("tinkertown_arrival")
+				else:
+					status_message.emit("Entered %s" % new_region)
+			if teleport_system:
+				teleport_system.check_proximity_waygate_discovery(global_position, progression)
 
 	if crossplay and progression:
 		crossplay.broadcast_local_player_state(delta, {
@@ -3960,7 +4490,8 @@ func _toggle_target_lock() -> void:
 		status_message.emit("No enemy within 28m to lock onto.")
 
 func _perform_blox_dash() -> void:
-	if dash_cooldown > 0.0:
+	var now_ms: int = Time.get_ticks_msec()
+	if dash_cooldown > 0.0 or (_last_dash_ms > 0 and (now_ms - _last_dash_ms) < 250):
 		return
 	var dash_cost := skill_tree.get_dodge_stamina_cost() if skill_tree else 18.0
 	if progression and progression.stamina < dash_cost:
@@ -3968,8 +4499,10 @@ func _perform_blox_dash() -> void:
 		return
 	if progression:
 		progression.stamina -= dash_cost
+	_last_dash_ms = now_ms
 	dash_cooldown = 0.85
 	dodge_iframe_timer = 0.35 # Epic Fight invincibility frames during dodge roll
+	_play_bark("dodge")
 
 	var input_vec := Vector2.ZERO
 	if Input.is_action_pressed("move_forward"): input_vec.y -= 1.0
@@ -4204,15 +4737,23 @@ func _update_grapple_rope_mesh() -> void:
 		var side_vec := dir.cross(up_ref).normalized()
 		mid += side_vec * sin(launch_t * TAU) * 0.16
 	mid += compute_grapple_wind_bow(dir, dist)
-	grapple_rope.global_position = mid
-	grapple_rope.look_at(grapple_point, up_ref)
+	if grapple_rope.is_inside_tree():
+		grapple_rope.global_position = mid
+		if not mid.is_equal_approx(grapple_point):
+			grapple_rope.look_at(grapple_point, up_ref)
+	else:
+		grapple_rope.look_at_from_position(mid, grapple_point, up_ref)
 	grapple_rope.rotate_object_local(Vector3.RIGHT, PI * 0.5)
 	var whip_scale := 1.0 + launch_t * 0.38
 	grapple_rope.scale = Vector3(whip_scale, dist * (1.0 - launch_t * 0.18), whip_scale)
 	if _grapple_hook_head != null:
 		_grapple_hook_head.visible = true
-		_grapple_hook_head.global_position = grapple_point - dir * (launch_t * 1.4)
-		_grapple_hook_head.look_at(grapple_point + dir, up_ref)
+		var head_pos := grapple_point - dir * (launch_t * 1.4)
+		if _grapple_hook_head.is_inside_tree():
+			_grapple_hook_head.global_position = head_pos
+			_grapple_hook_head.look_at(grapple_point + dir, up_ref)
+		else:
+			_grapple_hook_head.look_at_from_position(head_pos, grapple_point + dir, up_ref)
 		_grapple_hook_head.scale = Vector3.ONE * (1.25 if launch_t > 0.0 else 1.0)
 
 func _update_grapple_recoil_mesh() -> void:
@@ -4235,14 +4776,22 @@ func _update_grapple_recoil_mesh() -> void:
 	var dir := (tip - start) / dist
 	var up_ref := Vector3.FORWARD if absf(dir.dot(Vector3.UP)) > 0.96 else Vector3.UP
 	grapple_rope.visible = true
-	grapple_rope.global_position = (start + tip) * 0.5
-	grapple_rope.look_at(tip, up_ref)
+	var rope_mid := (start + tip) * 0.5
+	if grapple_rope.is_inside_tree():
+		grapple_rope.global_position = rope_mid
+		if not rope_mid.is_equal_approx(tip):
+			grapple_rope.look_at(tip, up_ref)
+	else:
+		grapple_rope.look_at_from_position(rope_mid, tip, up_ref)
 	grapple_rope.rotate_object_local(Vector3.RIGHT, PI * 0.5)
 	grapple_rope.scale = Vector3(0.75 * recoil_t, dist, 0.75 * recoil_t)
 	if _grapple_hook_head != null:
 		_grapple_hook_head.visible = true
-		_grapple_hook_head.global_position = tip
-		_grapple_hook_head.look_at(tip + dir, up_ref)
+		if _grapple_hook_head.is_inside_tree():
+			_grapple_hook_head.global_position = tip
+			_grapple_hook_head.look_at(tip + dir, up_ref)
+		else:
+			_grapple_hook_head.look_at_from_position(tip, tip + dir, up_ref)
 		_grapple_hook_head.scale = Vector3.ONE * lerpf(0.75, 1.15, recoil_t)
 
 func _start_combat_motion(weapon_name: String, weapon_type: String) -> void:
@@ -4329,9 +4878,14 @@ func _update_player_motion(delta: float) -> void:
 		motion_active = false
 		active_motion_profile.clear()
 
+func _play_bark(category: String) -> void:
+	if dialogue_system != null and is_instance_valid(dialogue_system):
+		dialogue_system.play_player_bark(category, body_type)
+
 func _perform_attack() -> void:
 	if attack_cooldown > 0.0 or melee_impact_pending or combat == null or progression == null:
 		return
+	_play_bark("attack_heavy" if (combat.active_slot == 2 and combat.has_any_weapon()) else "attack_light")
 	var is_ranged := false
 	var max_range := 4.4
 	var label_name := "Combat Strike"
@@ -4342,9 +4896,12 @@ func _perform_attack() -> void:
 		label_name = String(w["name"])
 		wtype = String(w["type"])
 		motion_weapon_name = label_name
-		is_ranged = wtype in ["firearm", "crossbow", "arcane"]
+		is_ranged = wtype in ["firearm", "bow", "crossbow", "arcane"]
 		attack_cooldown = 0.22 if wtype == "firearm" else 0.30
 		max_range = 75.0 if is_ranged else 4.6
+		if wtype in ["bow", "crossbow"]:
+			_bow_draw_timer = 0.28
+			_update_equipped_weapon_shot_flex(0.0, true)
 	elif combat.active_slot == 4:
 		label_name = "%s Bolt" % progression.pathway
 		motion_weapon_name = "Dragonsteel Astral Blade"
@@ -4657,6 +5214,8 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 	if racial and racial.buff_remaining > 0.0 and racial.active_race == "IRONFORGE_DWARF":
 		dmg *= 0.55
 	progression.hp = maxf(0.0, progression.hp - dmg)
+	if dmg > 0.0 and eval_res not in ["CRITICAL_PARRY", "SEMI_PARRY"]:
+		_play_bark("hurt")
 
 	if eval_res in ["CRITICAL_PARRY", "SEMI_PARRY"]:
 		var parry_pos := (attacker.global_position + Vector3(0, 1.2, 0)) if is_instance_valid(attacker) else (global_position + Vector3(0, 1.15, 0))

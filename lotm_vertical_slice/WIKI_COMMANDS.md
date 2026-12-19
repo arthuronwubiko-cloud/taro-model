@@ -114,8 +114,8 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 | `1` | Longsword | melee | `17` | Glaive | melee | `33` | Clockwork SMG | firearm |
 | `2` | Katana | melee | `18` | Scythe | melee | `34` | Gatling Crank Gun | firearm |
 | `3` | Saber | melee | `19` | Kukri | melee | `35` | Steam Blunderbuss | firearm |
-| `4` | Rapier | melee | `20` | Machete | melee | `36` | Shortbow | crossbow |
-| `5` | Greatsword | melee | `21` | Nguni Assegai Spear | melee | `37` | Longbow | crossbow |
+| `4` | Rapier | melee | `20` | Machete | melee | `36` | Shortbow | bow |
+| `5` | Greatsword | melee | `21` | Nguni Assegai Spear | melee | `37` | Longbow | bow |
 | `6` | Claymore | melee | `22` | Yoruba Ida Sword | melee | `38` | Hand Crossbow | crossbow |
 | `7` | Dagger | melee | `23` | Segmented Whip-Sword | melee | `39` | Siege Arbalest | crossbow |
 | `8` | Parrying Dagger | melee | `24` | Twin Hook-Swords | melee | `40` | Grappling Crossbow | crossbow |
@@ -209,11 +209,11 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 | :--- | :--- | :--- | :--- | :--- |
 | `/settings [reset]` | — | *(none)* prints active summary · `reset` restores factory defaults across every tab | Inspects or resets Display Mode, VSync, FPS Cap, Render Scale, Audio Volumes, Camera Distance/Bob, Shift-Lock, HUD overlays, and Safety settings. | `/settings reset` |
 | `/resetchar` | `/respawn` | *(none)* | Safely respawns your character at your active Camp Bed or Dawnlight Hub bed (inventory preserved). | `/resetchar` |
-| `/preset <name>` | — | `low_power`, `low_spark`, `balanced`, `effect`, `ultra` | Applies a complete Graphics, Particle, Chunk, and Power profile in one command. | `/preset low_power` |
+| `/preset <name>` | — | `low_power`, `low_spark`, `balanced` *(8 GB normal)*, `effect`, `high_res`, `ultra` | Applies a complete Graphics, Particle, Chunk, and Power profile in one command. | `/preset high_res` |
 | `/render <meters>` | — | `150` – `1200` | Sets Camera Render Distance (`camera.far`) and scales atmospheric fog density. | `/render 600` |
-| `/chunks <radius>` | — | `1` (3×3), `2` (5×5), `3` (7×7, default), `4` (9×9), `5` (11×11), `6` (13×13) | Sets live `24×24m` Chunk Loading Radius and updates the 8 GB RAM chunk ring budget. | `/chunks 4` |
+| `/chunks <radius>` | — | `1` (3×3), `2` (5×5, default), `3` (7×7), `4` (9×9), `5` (11×11), `6` (13×13) | Sets live `24×24m` Chunk Loading Radius and updates the 8 GB RAM chunk ring budget. | `/chunks 2` |
 | `/particles <mode>` | — | `all`, `decreased`, `minimal`, `off` | Sets Minecraft-style particle density. | `/particles minimal` |
-| `/fx <mode>` | `/effects` | `high` / `effect` (Effect Mode glow), `balanced`, `low_spark` (subtle low-intensity sparks), `off` | Controls Special Effects intensity, bloom glow, and VFX scale. | `/fx low_spark` |
+| `/fx <mode>` | `/effects` | `high_res` (pooled shockwave rings, HDR bloom & dynamic lights), `high` / `effect`, `balanced`, `low_spark` (subtle low-intensity sparks), `off` | Controls Special Effects intensity, bloom glow, pooled shockwave rings, and VFX scale. | `/fx high_res` |
 | `/power <mode>` | — | `high` (Uncapped FPS), `balanced` (60 FPS), `low` (Low Power Mode: 30 FPS cap, shadows/fog/glow off) | Switches power/battery profile for laptops and low-spec devices. | `/power low` |
 | `/sensitivity <mult>` | `/sens` | `0.1` – `3.0` (default `1.0`) | Sets Mouse Look Sensitivity multiplier. | `/sensitivity 1.4` |
 | `/controller <subcmd>` | `/pad` | `status`, `reset`, `layout <default\|tactical\|bumperjumper\|soulslike>`, `vibration <on\|off\|0-100>`, `aimassist <off\|low\|standard\|strong>`, `invert <x\|y>` | Inspects or updates controller layout, vibration, aim assist, and axis inversion from chat (full remapping & deadzone sliders live in `[Esc]` / `[O]` Controller tab). | `/controller layout tactical` |

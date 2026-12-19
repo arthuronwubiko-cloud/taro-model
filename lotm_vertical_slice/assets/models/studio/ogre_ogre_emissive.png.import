@@ -1,0 +1,37 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://67cxiaw5woi5"
+path="res://.godot/imported/ogre_ogre_emissive.png-31f645363fa7f6c349b45ee42433ebbb.ctex"
+metadata={
+"vram_texture": false
+}
+generator_parameters={
+"md5": "0368f1b71f45f2a8d8502f5e4c7fbe67"
+}
+
+[deps]
+
+source_file="res://assets/models/studio/ogre_ogre_emissive.png"
+dest_files=["res://.godot/imported/ogre_ogre_emissive.png-31f645363fa7f6c349b45ee42433ebbb.ctex"]
+
+[params]
+
+compress/mode=0
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=1

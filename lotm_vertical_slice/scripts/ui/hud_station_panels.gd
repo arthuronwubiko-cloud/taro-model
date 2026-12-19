@@ -1,0 +1,497 @@
+class_name HUDStationPanels
+extends RefCounted
+
+## Builds and refreshes Stats, Forge, Cauldron, Merchant, Journal, and Command Console modals.
+
+const UITheme := preload("res://scripts/ui/taros_ui_theme.gd")
+
+
+static func make_modal_header(hud: HUDController, parent_v: VBoxContainer, title_text: String) -> HBoxContainer:
+	var hdr_row := HBoxContainer.new()
+	hdr_row.add_theme_constant_override("separation", 8)
+	var title_lbl := Label.new()
+	title_lbl.text = title_text
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_display_font(title_lbl, 15, UITheme.COLOR_BRASS_BRIGHT)
+	hdr_row.add_child(title_lbl)
+
+	var close_btn := Button.new()
+	close_btn.text = ""
+	close_btn.tooltip_text = "Close [Esc]"
+	close_btn.custom_minimum_size = Vector2(float(UITheme.MIN_TARGET_PX), float(UITheme.MIN_TARGET_PX))
+	UITheme.apply_button_icon(close_btn, "cross", 16)
+	var hc: bool = hud.settings_system != null and hud.settings_system.high_contrast_hud
+	UITheme.style_button(close_btn, "danger", hc, float(UITheme.MIN_TARGET_PX))
+	close_btn.pressed.connect(hud._close_all_panels)
+	hdr_row.add_child(close_btn)
+	hud._modal_close_buttons.append(close_btn)
+	parent_v.add_child(hdr_row)
+	return hdr_row
+
+
+static func resolve_card_asset_id(category: String, item_name: String, fallback_idx: int) -> String:
+	if not item_name.is_empty():
+		var by_name: String = Asset3DSpecRegistry.find_asset_id_by_source_name(item_name)
+		if not by_name.is_empty():
+			return by_name
+	return Asset3DSpecRegistry.get_category_asset_id(category, fallback_idx)
+
+
+static func build_all(hud: HUDController) -> void:
+	build_stats_panel(hud)
+	build_forge_panel(hud)
+	build_cauldron_panel(hud)
+	build_merchant_panel(hud)
+	build_journal_panel(hud)
+	build_command_console(hud)
+
+
+static func _make_modal_scroll(panel: PanelContainer, half_w: float, half_h: float) -> VBoxContainer:
+	panel.visible = false
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -half_w
+	panel.offset_right = half_w
+	panel.offset_top = -half_h
+	panel.offset_bottom = half_h
+
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 6)
+	scroll.add_child(v)
+	panel.add_child(scroll)
+	return v
+
+
+static func build_stats_panel(hud: HUDController) -> void:
+	hud.stats_panel = PanelContainer.new()
+	var v: VBoxContainer = _make_modal_scroll(hud.stats_panel, 280.0, 290.0)
+	make_modal_header(hud, v, "CHARACTER STATS & GEAR")
+	hud.stats_asset_card = hud._create_asset_card(v, "wpn_01", Vector2(180.0, 180.0))
+	hud.char_stats_label = Label.new()
+	v.add_child(hud.char_stats_label)
+
+	for sname: String in ["Strength", "Stamina", "Charisma", "Luck", "Codesses"]:
+		var btn := Button.new()
+		btn.text = "+1 %s" % sname
+		var cap_name: String = sname
+		btn.pressed.connect(func():
+			if hud.progression != null and hud.progression.allocate_stat(cap_name, 1):
+				hud.push_log("Allocated +1 %s" % cap_name)
+				refresh_modal_labels(hud)
+			else:
+				hud.push_log("Cannot allocate %s (need points or higher level cap)." % cap_name)
+		)
+		v.add_child(btn)
+
+	_build_stats_gear_and_quick_actions(hud, v)
+	hud.add_child(hud.stats_panel)
+
+
+static func _build_stats_gear_and_quick_actions(hud: HUDController, v: VBoxContainer) -> void:
+	v.add_child(HSeparator.new())
+	var reroll_race_btn := Button.new()
+	reroll_race_btn.text = "Reroll Bloodline Race (%d Race Gems)" % ProgressionSystem.RACE_REROLL_GEM_COST
+	reroll_race_btn.pressed.connect(func():
+		var res: Dictionary = hud.progression.reroll_race_with_gems()
+		hud.push_log(String(res.get("message", "")))
+		if bool(res.get("ok", false)):
+			var new_race: String = String(res["race"])
+			if hud.racial != null:
+				hud.racial.set_character_race(new_race)
+			if hud.player != null:
+				hud.player.update_race_appearance(new_race)
+		refresh_modal_labels(hud)
+	)
+	v.add_child(reroll_race_btn)
+
+	var swap_w := Button.new()
+	swap_w.text = "Switch Active Weapon (Slot 2)"
+	swap_w.pressed.connect(func():
+		hud.combat.cycle_owned_weapon()
+		refresh_modal_labels(hud)
+	)
+	v.add_child(swap_w)
+
+	var swap_h := Button.new()
+	swap_h.text = "Switch Active Grappling Hook (Slot 3)"
+	swap_h.pressed.connect(func():
+		hud.combat.cycle_owned_hook()
+		refresh_modal_labels(hud)
+	)
+	v.add_child(swap_h)
+
+	v.add_child(HSeparator.new())
+	var qa_title := Label.new()
+	qa_title.text = "QUICK ACTIONS"
+	qa_title.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+	v.add_child(qa_title)
+	var qa := HFlowContainer.new()
+	qa.add_theme_constant_override("h_separation", 6)
+	qa.add_theme_constant_override("v_separation", 6)
+
+	hud.quick_journal_btn = _add_qa_btn(qa, "Journal", func():
+		hud._toggle_panel(hud.journal_panel)
+		if hud.story_system != null:
+			hud.story_system.unlock_achievement("story_reader")
+			hud.story_system.notify("journal", 1, hud.progression)
+	)
+	_add_qa_btn(qa, "Skill Tree", func():
+		hud._toggle_panel(hud.skill_tree_panel)
+		if hud.skill_tree_panel != null and hud.skill_tree_panel.visible:
+			hud._rebuild_skill_tree_ui()
+	)
+	_add_qa_btn(qa, "Settings", func(): hud._toggle_panel(hud.settings_panel))
+	_add_qa_btn(qa, "Torch", func():
+		if hud.player != null:
+			hud.player.toggle_torch()
+	)
+	_add_qa_btn(qa, "Ping", func():
+		if hud.player != null:
+			hud.player.place_ping()
+	)
+	_add_qa_btn(qa, "Save", func():
+		if hud.save_manager != null:
+			hud.save_manager.save_game("manual")
+	)
+	v.add_child(qa)
+
+
+static func _add_qa_btn(parent: Container, label: String, on_press: Callable) -> Button:
+	var btn := Button.new()
+	btn.text = label
+	btn.pressed.connect(on_press)
+	parent.add_child(btn)
+	return btn
+
+
+static func update_forge_preview(hud: HUDController) -> void:
+	if hud.forge_preview_label == null or hud.forge_heat_slider == null or hud.forge_timing_slider == null:
+		return
+	var heat_error: float = absf(hud.forge_heat_slider.value - 0.72)
+	var timing_error: float = absf(hud.forge_timing_slider.value - 0.85)
+	var score: float = 1.0 - (heat_error * 1.4 + timing_error * 1.1)
+	var rarity_idx: int = GameCatalog.LootRarity.COMMON
+	if score >= 0.88:
+		rarity_idx = GameCatalog.LootRarity.MYTHIC
+	elif score >= 0.74:
+		rarity_idx = GameCatalog.LootRarity.LEGENDARY
+	elif score >= 0.56:
+		rarity_idx = GameCatalog.LootRarity.EPIC
+	elif score >= 0.38:
+		rarity_idx = GameCatalog.LootRarity.RARE
+	var pct: int = clampi(int(roundf(score * 100.0)), 0, 100)
+	var tier_name: String = String(GameCatalog.RARITY_NAMES[rarity_idx])
+	hud.forge_preview_label.text = "Precision: %d%% · Projected Rarity: %s" % [pct, tier_name]
+	var col: Color = UITheme.COLOR_BRASS_BRIGHT if rarity_idx >= GameCatalog.LootRarity.LEGENDARY else (UITheme.COLOR_VIOLET if rarity_idx == GameCatalog.LootRarity.EPIC else (UITheme.COLOR_CYAN if rarity_idx == GameCatalog.LootRarity.RARE else UITheme.COLOR_TEXT_SECONDARY))
+	hud.forge_preview_label.add_theme_color_override("font_color", col)
+
+
+static func build_forge_panel(hud: HUDController) -> void:
+	hud.forge_panel = PanelContainer.new()
+	var v: VBoxContainer = _make_modal_scroll(hud.forge_panel, 260.0, 220.0)
+	make_modal_header(hud, v, "BLACKSMITH FORGE")
+
+	hud.forge_weapon_opt = OptionButton.new()
+	for w in GameCatalog.WEAPONS:
+		var wd: Dictionary = w as Dictionary
+		hud.forge_weapon_opt.add_item("%s (%s)" % [wd["name"], wd["type"]])
+	hud.forge_weapon_opt.item_selected.connect(func(index: int):
+		var w_row: Dictionary = GameCatalog.WEAPONS[clampi(index, 0, GameCatalog.WEAPONS.size() - 1)] as Dictionary
+		var wname: String = String(w_row["name"]) if not GameCatalog.WEAPONS.is_empty() else ""
+		var asset_id: String = resolve_card_asset_id("weapons", wname, index)
+		if hud.forge_asset_card != null and not asset_id.is_empty():
+			hud.forge_asset_card.set_asset(asset_id)
+	)
+	v.add_child(hud.forge_weapon_opt)
+	hud.forge_asset_card = hud._create_asset_card(v, "wpn_01", Vector2(180.0, 180.0))
+
+	var hlbl := Label.new()
+	hlbl.text = "Forge Heat (Ideal ~72%):"
+	v.add_child(hlbl)
+	hud.forge_heat_slider = HSlider.new()
+	hud.forge_heat_slider.min_value = 0.0
+	hud.forge_heat_slider.max_value = 1.0
+	hud.forge_heat_slider.step = 0.01
+	hud.forge_heat_slider.value = 0.72
+	hud.forge_heat_slider.value_changed.connect(func(_val: float): update_forge_preview(hud))
+	v.add_child(hud.forge_heat_slider)
+
+	var tlbl := Label.new()
+	tlbl.text = "Hammer Timing (Ideal ~85%):"
+	v.add_child(tlbl)
+	hud.forge_timing_slider = HSlider.new()
+	hud.forge_timing_slider.min_value = 0.0
+	hud.forge_timing_slider.max_value = 1.0
+	hud.forge_timing_slider.step = 0.01
+	hud.forge_timing_slider.value = 0.85
+	hud.forge_timing_slider.value_changed.connect(func(_val: float): update_forge_preview(hud))
+	v.add_child(hud.forge_timing_slider)
+
+	hud.forge_preview_label = Label.new()
+	hud.forge_preview_label.add_theme_font_size_override("font_size", 13)
+	v.add_child(hud.forge_preview_label)
+	update_forge_preview(hud)
+
+	var forge_btn := Button.new()
+	forge_btn.text = "Forge Weapon (2 Iron Ingots)"
+	forge_btn.pressed.connect(func():
+		var forge_bonus: float = 0.20 * (hud.skill_tree.get_racial_potency_mult() if hud.skill_tree != null else 1.0) if (hud.racial != null and hud.racial.buff_remaining > 0.0 and hud.racial.active_race == "IRONFORGE_DWARF") else 0.0
+		var res: Dictionary = hud.combat.realistic_forge_weapon(hud.forge_weapon_opt.selected, hud.forge_heat_slider.value, hud.forge_timing_slider.value, forge_bonus)
+		hud.push_log(String(res.get("message", "")))
+	)
+	v.add_child(forge_btn)
+	hud.add_child(hud.forge_panel)
+
+
+static func build_cauldron_panel(hud: HUDController) -> void:
+	hud.cauldron_panel = PanelContainer.new()
+	var v: VBoxContainer = _make_modal_scroll(hud.cauldron_panel, 270.0, 190.0)
+	make_modal_header(hud, v, "RITUAL CAULDRON")
+
+	var desc := Label.new()
+	desc.text = "Discover an Unknown Pathway Shrine [E] in the realm, then brew sequence potions here to ascend (Seq 9 -> Seq 0)."
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(desc)
+
+	hud.cauldron_asset_card = hud._create_asset_card(v, "itm_11", Vector2(180.0, 180.0))
+
+	var brew_btn := Button.new()
+	brew_btn.text = "Brew Next Sequence Potion (1 Astral Essence + 1 Moonlight Herb)"
+	brew_btn.pressed.connect(func():
+		var res: Dictionary = hud.combat.brew_ritual_cauldron_potion(hud.progression)
+		hud.push_log(String(res.get("message", "")))
+		if bool(res.get("ok", false)) and hud.story_system != null:
+			hud.story_system.unlock_achievement("alchemist_brew")
+			hud.story_system.complete_side_mission("sm_potion_brew", hud.progression)
+			hud.story_system.notify("brew", 1, hud.progression)
+	)
+	v.add_child(brew_btn)
+	hud.add_child(hud.cauldron_panel)
+
+
+static func build_merchant_panel(hud: HUDController) -> void:
+	hud.merchant_panel = PanelContainer.new()
+	var v: VBoxContainer = _make_modal_scroll(hud.merchant_panel, 295.0, 245.0)
+	make_modal_header(hud, v, "MERCHANT AMARA'S SHOP")
+
+	hud.merchant_favor_label = Label.new()
+	hud.merchant_favor_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(hud.merchant_favor_label)
+	v.add_child(HSeparator.new())
+
+	_build_merchant_weapons_and_hooks(hud, v)
+	_build_merchant_armor_and_supplies(hud, v)
+	hud.add_child(hud.merchant_panel)
+
+
+static func _build_merchant_weapons_and_hooks(hud: HUDController, v: VBoxContainer) -> void:
+	hud.merchant_weapon_opt = OptionButton.new()
+	for w in GameCatalog.WEAPONS:
+		var wd: Dictionary = w as Dictionary
+		hud.merchant_weapon_opt.add_item("%s (%s)" % [wd["name"], wd["type"]])
+	hud.merchant_weapon_opt.item_selected.connect(func(index: int):
+		var wd: Dictionary = GameCatalog.WEAPONS[clampi(index, 0, GameCatalog.WEAPONS.size() - 1)] as Dictionary
+		var wname: String = String(wd["name"]) if not GameCatalog.WEAPONS.is_empty() else ""
+		var asset_id: String = resolve_card_asset_id("weapons", wname, index)
+		if hud.merchant_weapon_card != null and not asset_id.is_empty():
+			hud.merchant_weapon_card.set_asset(asset_id)
+	)
+	v.add_child(hud.merchant_weapon_opt)
+	hud.merchant_weapon_card = hud._create_asset_card(v, "wpn_01", Vector2(180.0, 180.0))
+
+	hud.buy_w_btn = Button.new()
+	hud.buy_w_btn.text = "Buy Weapon (50g -> Slot [2])"
+	hud.buy_w_btn.pressed.connect(func():
+		var price: int = hud.story_system.get_trade_price(50, hud.progression.race_name) if (hud.story_system != null and hud.progression != null) else 50
+		var res: Dictionary = hud.combat.buy_weapon_from_merchant(hud.progression, hud.merchant_weapon_opt.selected, price)
+		hud.push_log(String(res.get("message", "")))
+		if bool(res.get("ok", false)) and hud.story_system != null:
+			hud.story_system.unlock_achievement("armed_and_ready")
+		refresh_modal_labels(hud)
+	)
+	v.add_child(hud.buy_w_btn)
+	v.add_child(HSeparator.new())
+
+	hud.merchant_hook_opt = OptionButton.new()
+	for h_id in GameCatalog.GRAPPLING_HOOK_SPECS.keys():
+		var spec: Dictionary = GameCatalog.GRAPPLING_HOOK_SPECS[h_id] as Dictionary
+		hud.merchant_hook_opt.add_item("%s (Range %.0fm)" % [spec["name"], spec["range"]], int(h_id))
+	hud.merchant_hook_opt.item_selected.connect(func(index: int):
+		var h_id: int = hud.merchant_hook_opt.get_item_id(index)
+		var hspec: Dictionary = GameCatalog.GRAPPLING_HOOK_SPECS.get(h_id, {}) as Dictionary
+		var asset_id: String = resolve_card_asset_id("hooks", String(hspec.get("name", "")), index)
+		if hud.merchant_hook_card != null and not asset_id.is_empty():
+			hud.merchant_hook_card.set_asset(asset_id)
+	)
+	v.add_child(hud.merchant_hook_opt)
+	hud.merchant_hook_card = hud._create_asset_card(v, "hook_01", Vector2(180.0, 180.0))
+
+	hud.buy_h_btn = Button.new()
+	hud.buy_h_btn.text = "Buy Grappling Hook (60g -> Slot [3])"
+	hud.buy_h_btn.pressed.connect(func():
+		var hook_id: int = hud.merchant_hook_opt.get_selected_id()
+		var price: int = hud.story_system.get_trade_price(60, hud.progression.race_name) if (hud.story_system != null and hud.progression != null) else 60
+		var res: Dictionary = hud.combat.buy_hook_from_merchant(hud.progression, hook_id, price)
+		hud.push_log(String(res.get("message", "")))
+		if bool(res.get("ok", false)) and hud.story_system != null:
+			hud.story_system.unlock_achievement("hooked_in")
+		refresh_modal_labels(hud)
+	)
+	v.add_child(hud.buy_h_btn)
+
+
+static func _build_merchant_armor_and_supplies(hud: HUDController, v: VBoxContainer) -> void:
+	v.add_child(HSeparator.new())
+	var armor_opt := OptionButton.new()
+	for arm in GameCatalog.ARMORS:
+		var ad: Dictionary = arm as Dictionary
+		armor_opt.add_item("%s (%.0f%% DEF, +%d HP — %dg)" % [ad["name"], float(ad["def"]) * 100.0, int(ad["hp_bonus"]), int(ad["price"])])
+	armor_opt.item_selected.connect(func(index: int):
+		var ad: Dictionary = GameCatalog.ARMORS[clampi(index, 0, GameCatalog.ARMORS.size() - 1)] as Dictionary
+		var aname: String = String(ad["name"]) if not GameCatalog.ARMORS.is_empty() else ""
+		var asset_id: String = resolve_card_asset_id("armor", aname, index)
+		if hud.merchant_armor_card != null and not asset_id.is_empty():
+			hud.merchant_armor_card.set_asset(asset_id)
+	)
+	v.add_child(armor_opt)
+	hud.merchant_armor_card = hud._create_asset_card(v, "arm_01", Vector2(180.0, 180.0))
+
+	var buy_arm_btn := Button.new()
+	buy_arm_btn.text = "Buy & Equip Selected Armor Set"
+	buy_arm_btn.pressed.connect(func():
+		var ad: Dictionary = GameCatalog.ARMORS[armor_opt.selected] as Dictionary
+		var base_p: int = int(ad["price"])
+		var price: int = hud.story_system.get_trade_price(base_p, hud.progression.race_name) if (hud.story_system != null and hud.progression != null) else base_p
+		var res: Dictionary = hud.combat.buy_armor_from_merchant(hud.progression, armor_opt.selected, price)
+		hud.push_log(String(res.get("message", "")))
+		refresh_modal_labels(hud)
+	)
+	v.add_child(buy_arm_btn)
+	v.add_child(HSeparator.new())
+
+	var shop_btn := Button.new()
+	shop_btn.text = "Buy Alchemist & Smith Supply Bundle (40g)"
+	shop_btn.pressed.connect(func():
+		var res: Dictionary = hud.combat.buy_merchant_bundle(hud.progression)
+		hud.push_log(String(res.get("message", "")))
+		refresh_modal_labels(hud)
+	)
+	v.add_child(shop_btn)
+
+	hud.buy_banner_btn = Button.new()
+	hud.buy_banner_btn.text = "Buy & Raise Neutral Banner (45g)"
+	hud.buy_banner_btn.pressed.connect(func():
+		if hud.story_system != null and hud.progression != null:
+			var res: Dictionary = hud.story_system.buy_neutral_banner(hud.progression)
+			hud.push_log(String(res.get("message", "")))
+			refresh_modal_labels(hud)
+	)
+	v.add_child(hud.buy_banner_btn)
+
+
+static func build_journal_panel(hud: HUDController) -> void:
+	hud.journal_panel = PanelContainer.new()
+	var v: VBoxContainer = _make_modal_scroll(hud.journal_panel, 360.0, 275.0)
+	make_modal_header(hud, v, "STORY JOURNAL & QUESTS")
+	v.add_child(HSeparator.new())
+	hud.journal_label = Label.new()
+	hud.journal_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(hud.journal_label)
+	hud.add_child(hud.journal_panel)
+
+
+static func build_command_console(hud: HUDController) -> void:
+	hud.command_panel = PanelContainer.new()
+	hud.command_panel.visible = false
+	hud.command_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	hud.command_panel.offset_left = 18.0
+	hud.command_panel.offset_right = -18.0
+	hud.command_panel.offset_bottom = -96.0
+	hud.command_panel.offset_top = -204.0
+
+	var v := VBoxContainer.new()
+	hud.command_output_label = Label.new()
+	hud.command_output_label.text = "Command Console [/] — Type /help for commands, Enter to run, Esc to close."
+	hud.command_output_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(hud.command_output_label)
+
+	hud.command_input = LineEdit.new()
+	hud.command_input.placeholder_text = "/gamemode creative | /pathway random | /summon Ash_Wyvern 80 | /tpbiome tundra | /help"
+	hud.command_input.text_submitted.connect(func(txt: String):
+		if hud.command_system != null:
+			var out: String = hud.command_system.execute_command(txt)
+			if not out.is_empty():
+				hud.command_output_label.text = out
+				hud.push_log(out)
+		hud.command_input.text = ""
+	)
+	v.add_child(hud.command_input)
+	hud.command_panel.add_child(v)
+	hud.add_child(hud.command_panel)
+
+
+static func refresh_modal_labels(hud: HUDController) -> void:
+	if hud.char_stats_label != null and hud.progression != null and hud.combat != null:
+		hud.char_stats_label.text = "Name: %s (%s | %s) | Attire: %s\nLevel %d | Stat Cap: %d / 7000 | Unspent: %d | Race Gems: %d\nSTR: %d | STA: %d | CHA: %d | LCK: %d | COD: %d\nOwned Weapons: %d | Owned Hooks: %d" % [
+			hud.progression.character_name, hud.progression.culture, hud.progression.race_name, hud.progression.starter_attire,
+			hud.progression.level, hud.progression.get_current_stat_cap(), hud.progression.unspent_stat_points, hud.progression.race_gems,
+			hud.progression.stats["Strength"], hud.progression.stats["Stamina"],
+			hud.progression.stats["Charisma"], hud.progression.stats["Luck"], hud.progression.stats["Codesses"],
+			hud.combat.owned_weapons.size(), hud.combat.owned_hooks.size()
+		]
+		_refresh_stats_asset_card(hud)
+	if hud.story_system != null and hud.progression != null:
+		if hud.journal_label != null:
+			hud.journal_label.text = hud.story_system.get_journal_summary(hud.progression.race_name)
+		_refresh_merchant_labels(hud)
+	hud._refresh_map_info_text()
+	hud._rebuild_waygate_buttons()
+
+
+static func _refresh_stats_asset_card(hud: HUDController) -> void:
+	if hud.stats_asset_card == null:
+		return
+	if hud.combat.active_slot == 2 and hud.combat.has_any_weapon():
+		var w_entry: Dictionary = hud.combat.owned_weapons[hud.combat.equipped_owned_weapon_pos] as Dictionary
+		var w_idx: int = int(w_entry.get("index", 0))
+		var w_row: Dictionary = GameCatalog.WEAPONS[clampi(w_idx, 0, GameCatalog.WEAPONS.size() - 1)] as Dictionary
+		var weapon_name: String = String(w_entry.get("name", String(w_row["name"]) if not GameCatalog.WEAPONS.is_empty() else ""))
+		hud.stats_asset_card.set_asset(resolve_card_asset_id("weapons", weapon_name, w_idx))
+	elif hud.combat.active_slot == 3 and hud.combat.has_any_hook():
+		var hook_index: int = int(hud.combat.owned_hooks[hud.combat.equipped_owned_hook_pos])
+		var h_spec: Dictionary = GameCatalog.GRAPPLING_HOOK_SPECS.get(hook_index, {}) as Dictionary
+		hud.stats_asset_card.set_asset(resolve_card_asset_id("hooks", String(h_spec.get("name", "")), hook_index))
+	elif not hud.combat.equipped_armor.is_empty():
+		var armor_index: int = 0
+		var armor_name: String = String(hud.combat.equipped_armor.get("name", ""))
+		for armor_i: int in range(GameCatalog.ARMORS.size()):
+			var ad: Dictionary = GameCatalog.ARMORS[armor_i] as Dictionary
+			if String(ad["name"]) == armor_name:
+				armor_index = armor_i
+				break
+		hud.stats_asset_card.set_asset(resolve_card_asset_id("armor", armor_name, armor_index))
+
+
+static func _refresh_merchant_labels(hud: HUDController) -> void:
+	if hud.merchant_favor_label == null:
+		return
+	var fav_lbl: String = hud.story_system.get_favorability_label(hud.progression.race_name)
+	var w_price: int = hud.story_system.get_trade_price(50, hud.progression.race_name)
+	var h_price: int = hud.story_system.get_trade_price(60, hud.progression.race_name)
+	hud.merchant_favor_label.text = "Bloodline: %s | Standing: %s\nGold: %dg | Neutral Banner: %s" % [
+		hud.progression.race_name, fav_lbl, hud.progression.gold_pounds,
+		"RAISED (1.0x Fair Trade)" if hud.story_system.neutral_banner_active else ("OWNED (Lowered)" if hud.story_system.neutral_banner_owned else "Not Owned")
+	]
+	if hud.buy_w_btn != null:
+		hud.buy_w_btn.text = "Buy Selected Weapon (%dg -> Slot [2])" % w_price
+	if hud.buy_h_btn != null:
+		hud.buy_h_btn.text = "Buy Selected Grappling Hook (%dg -> Slot [3])" % h_price
+	if hud.buy_banner_btn != null:
+		if hud.story_system.neutral_banner_owned:
+			hud.buy_banner_btn.text = "Lower Neutral Banner" if hud.story_system.neutral_banner_active else "Raise Neutral Banner (1.0x Fair Trade)"
+		else:
+			hud.buy_banner_btn.text = "Buy & Raise Neutral Banner (45g)"

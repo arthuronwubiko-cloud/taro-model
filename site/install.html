@@ -43,7 +43,7 @@
       <div class="container">
         <span class="section-kicker">Companion to HOW_TO_INSTALL.md</span>
         <h1 class="page-banner-title">Download &amp; Install Legends of the Taros</h1>
-        <p class="section-lead">Play immediately with self-contained standalone binaries (<code>.exe</code>, Universal Apple Silicon &amp; Intel <code>.dmg</code>, and Linux <code>.tar.gz</code>)—no Godot installation needed—with 4 GB laptop scaling and full controller remapping.</p>
+        <p class="section-lead">Play immediately with self-contained standalone binaries (<code>.exe</code>, Universal Apple Silicon &amp; Intel <code>.dmg</code>, and Linux <code>.tar.gz</code>)—no Godot installation needed—with 8 GB Normal (60 FPS Balanced) defaults, macOS Retina HiDPI scaling, High-Res Effects, and full controller remapping.</p>
       </div>
     </section>
 
@@ -143,7 +143,7 @@ godot --headless --path lotm_vertical_slice --export-release "Windows Desktop" .
             <div class="ledger-item">
               <span class="ledger-meta">Option A · Standalone Universal Apple Silicon + Intel (.dmg)</span>
               <h3>Install Standalone macOS Bundle</h3>
-              <p>Unzip <code>LegendsOfTheTaros-macOS-Universal.zip</code> (or open the <code>.dmg</code>) and drag <strong>Legends of the Taros.app</strong> into <strong>Applications</strong>—runs natively on M1/M2/M3/M4 Apple Silicon and Intel Macs with no separate runtime needed. Built-in <code>NSSpeechSynthesizer</code> works out of the box. On first launch for ad-hoc signed indie builds, right-click the app -&gt; <strong>Open</strong>, or clear quarantine:</p>
+              <p>Unzip <code>LegendsOfTheTaros-macOS-Universal.zip</code> (or open the <code>.dmg</code>) and drag <strong>Legends of the Taros.app</strong> into <strong>Applications</strong>—runs natively on M1/M2/M3/M4 Apple Silicon and Intel Macs with Retina HiDPI scaling and no separate runtime needed. Built-in <code>NSSpeechSynthesizer</code> works out of the box. On first launch for ad-hoc signed indie builds: on <strong>macOS 15 Sequoia+</strong>, double-click once -&gt; <strong>Done</strong> -&gt; <strong>System Settings -&gt; Privacy &amp; Security -&gt; Open Anyway</strong> (Apple removed Finder right-click -&gt; Open in Sequoia); on <strong>macOS 14 &amp; earlier</strong>, right-click -&gt; <strong>Open</strong>; or clear quarantine from Terminal:</p>
               <div class="code-box">
                 <pre>xattr -cr "/Applications/Legends of the Taros.app"</pre>
                 <button class="copy-btn" type="button">Copy</button>
@@ -234,14 +234,14 @@ chmod +x LegendsOfTheTaros.x86_64
       <div class="container split-two">
         <div>
           <span class="section-kicker">III · Hardware Envelope</span>
-          <h2 class="section-title">Minimum vs. Recommended Specs</h2>
+          <h2 class="section-title">Normal Baseline vs. High-Res Specs</h2>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Spec</th>
-                  <th>Minimum (Low-Power 30 FPS)</th>
-                  <th>Recommended (60+ FPS Effect Mode)</th>
+                  <th>Normal Baseline (8 GB · 60 FPS Balanced)</th>
+                  <th>High-Res &amp; Ultra (12–16 GB+ · High-Res Effects)</th>
                 </tr>
               </thead>
               <tbody>
@@ -252,12 +252,12 @@ chmod +x LegendsOfTheTaros.x86_64
                 </tr>
                 <tr>
                   <td>Memory</td>
-                  <td>4 GB RAM (3×3 / 5×5 chunk budget)</td>
-                  <td>8 GB+ RAM (7×7 or 9×9 Ultra chunks)</td>
+                  <td>8 GB RAM (5×5 chunk default <code>/chunks 2</code>, Retina HiDPI; optional 4 GB Low Power)</td>
+                  <td>12–16 GB+ RAM (<code>High-Res Effects</code> &amp; 7×7–11×11 Ultra chunks)</td>
                 </tr>
                 <tr>
                   <td>Graphics</td>
-                  <td>Intel HD 520 / UHD 620 / Iris Plus</td>
+                  <td>Intel HD 520 / UHD 620 / Iris Plus / Apple Silicon</td>
                   <td>Dedicated Vulkan 1.2+ or Apple Metal 3 GPU</td>
                 </tr>
                 <tr>

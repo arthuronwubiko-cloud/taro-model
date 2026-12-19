@@ -25,6 +25,7 @@ var _remote_player_nodes: Dictionary = {}
 var _handled_network_nonces: Dictionary = {}
 var hud: HUDController
 var save_manager: SaveManager
+var audio_manager: AudioManager
 
 func _ready() -> void:
 	randomize()
@@ -190,6 +191,12 @@ func _ready() -> void:
 	command_system.save_manager = save_manager
 	hud.save_manager = save_manager
 	hud.refresh_title_menu_state()
+
+	audio_manager = AudioManager.instance if (AudioManager.instance != null and is_instance_valid(AudioManager.instance)) else AudioManager.new()
+	if audio_manager.get_parent() == null:
+		audio_manager.name = "AudioManager"
+		add_child(audio_manager)
+	audio_manager.bind_game_systems(world_manager, player, hud, combat_feedback, weather_system, settings_system, progression, combat_and_crafting, teleport_system, story_system)
 
 	# Wire global story/achievement events (single level-up handler; HUD no longer duplicates it)
 	progression.leveled_up.connect(func(lvl: int):

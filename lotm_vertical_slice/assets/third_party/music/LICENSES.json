@@ -1,0 +1,140 @@
+[
+  {
+    "asset_id": "oga-menu-music",
+    "title": "Menu Music (Awesomeness)",
+    "local_paths": [
+      "assets/audio/music/title.ogg"
+    ],
+    "category": "music",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/menu-music",
+    "download_url": "https://opengameart.org/sites/default/files/audio_preview/awesomeness.wav.ogg",
+    "creator_or_owner": "mrpoly",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Re-encoded to OGG Vorbis 44.1kHz stereo and loudness-normalized (-16 LUFS)",
+    "attribution_text": "\"Menu Music (Awesomeness)\" by mrpoly (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/music/title.ogg": "73abe54b506a15381bf532ef17cf62e36b8c9d8765f47552875bac962328eedd"
+    },
+    "license_text_path": "assets/third_party/music/license_texts/oga-menu-music.txt"
+  },
+  {
+    "asset_id": "oga-calm-theme",
+    "title": "Calm Theme",
+    "local_paths": [
+      "assets/audio/music/exploration_day.ogg"
+    ],
+    "category": "music",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/calm-theme",
+    "download_url": "https://opengameart.org/sites/default/files/calm_theme.ogg",
+    "creator_or_owner": "pebonius",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Re-encoded to OGG Vorbis 44.1kHz stereo and loudness-normalized (-16 LUFS)",
+    "attribution_text": "\"Calm Theme\" by pebonius (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/music/exploration_day.ogg": "3bf7cba872f7e58675a2b33124f23fbee512b74d556e16213613b4dc8bd41e11"
+    },
+    "license_text_path": "assets/third_party/music/license_texts/oga-calm-theme.txt"
+  },
+  {
+    "asset_id": "oga-town-theme-rpg",
+    "title": "Town Theme RPG",
+    "local_paths": [
+      "assets/audio/music/town_day.ogg"
+    ],
+    "category": "music",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/town-theme-rpg",
+    "download_url": "https://opengameart.org/sites/default/files/TownTheme.mp3",
+    "creator_or_owner": "cynicmusic",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted MP3 to OGG Vorbis 44.1kHz stereo and loudness-normalized (-16 LUFS)",
+    "attribution_text": "\"Town Theme RPG\" by cynicmusic (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/music/town_day.ogg": "b28159e6079a8af4446f9ae80219ac5b45879b6edfba0a02ca6e836894b2c8c1"
+    },
+    "license_text_path": "assets/third_party/music/license_texts/oga-town-theme-rpg.txt"
+  },
+  {
+    "asset_id": "oga-fantasy-rising-moon",
+    "title": "Fantasy: Rising Moon",
+    "local_paths": [
+      "assets/audio/music/exploration_night.ogg"
+    ],
+    "category": "music",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/fantasy-rising-moon",
+    "download_url": "https://opengameart.org/sites/default/files/Rising_Moon_0.mp3",
+    "creator_or_owner": "RandomMind",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted MP3 to OGG Vorbis 44.1kHz stereo and loudness-normalized (-16 LUFS)",
+    "attribution_text": "\"Fantasy: Rising Moon\" by RandomMind (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/music/exploration_night.ogg": "1db96759ed79469b2e53c1404d831986b97f5160d5f45735925c3c043323275a"
+    },
+    "license_text_path": "assets/third_party/music/license_texts/oga-fantasy-rising-moon.txt"
+  },
+  {
+    "asset_id": "oga-battle-theme-a",
+    "title": "Battle Theme A",
+    "local_paths": [
+      "assets/audio/music/combat.ogg"
+    ],
+    "category": "music",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/battle-theme-a",
+    "download_url": "https://opengameart.org/sites/default/files/battleThemeA.mp3",
+    "creator_or_owner": "cynicmusic",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted MP3 to OGG Vorbis 44.1kHz stereo and loudness-normalized (-16 LUFS)",
+    "attribution_text": "\"Battle Theme A\" by cynicmusic (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/music/combat.ogg": "6cdeb03d4b29c3da74a9441fe9c797a54e993494bf9ed63fd830b7cfaf39c6b5"
+    },
+    "license_text_path": "assets/third_party/music/license_texts/oga-battle-theme-a.txt"
+  },
+  {
+    "asset_id": "oga-boss-battle-music",
+    "title": "Boss Battle Music (Epic Boss Battle)",
+    "local_paths": [
+      "assets/audio/music/boss.ogg"
+    ],
+    "category": "music",
+    "website_name": "OpenGameArt.org",
+    "website_url": "https://opengameart.org",
+    "source_page_url": "https://opengameart.org/content/boss-battle-music",
+    "download_url": "https://opengameart.org/sites/default/files/Juhani%20Junkala%20-%20Epic%20Boss%20Battle%20Preview.mp3",
+    "creator_or_owner": "SubspaceAudio (Juhani Junkala)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Converted MP3 to OGG Vorbis 44.1kHz stereo and loudness-normalized (-16 LUFS)",
+    "attribution_text": "\"Boss Battle Music (Epic Boss Battle)\" by SubspaceAudio (Juhani Junkala) (OpenGameArt.org), CC0 1.0 Public Domain",
+    "retrieved_utc": "2026-12-14T17:58:00Z",
+    "sha256": {
+      "assets/audio/music/boss.ogg": "0725e1ad66c2b007c2171130926718ef882550dd3aad84f676604479f0d6da2b"
+    },
+    "license_text_path": "assets/third_party/music/license_texts/oga-boss-battle-music.txt"
+  }
+]

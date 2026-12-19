@@ -46,7 +46,7 @@ The objective panel remains visible throughout this opening sequence and saves i
 ### Pause & Settings Page (`[Esc]` / `[O]`)
 Press **`Esc`** during gameplay (or **`O`**, click the top-left **`[Esc] Menu / Settings`** HUD button, or choose **`Settings & Accessibility`** on the Starter Menu) to open the **6-Tab Pause & Settings Page**:
 - **General:** Graphics/Power Presets, Camera Mode (`[F5]`), **Camera Distance (`2.4–8.0m`)**, Mouse/Controller Sensitivity, Invert Y, FOV, **Shift-Lock Switch (`Left Alt`)**, Camera Head-Bob, **Reduced Motion**, HUD visibility toggles (*Minimap*, *Controls Legend*, *Crosshair*, **Live Performance Stats Overlay**), UI Scale (`85%–125%`), **Auto-Pause Solo Worlds**, Creative Mode, and **Reset All Settings**.
-- **Video:** **Display Mode** (*Windowed / Borderless / Fullscreen*), **VSync** (*On / Off / Adaptive*), **FPS Limit** (*Auto / 30 / 60 / 90 / 120 / Unlimited*), **3D Render Resolution Scale (`50–100%`)**, **Brightness / Gamma**, Render Distance, Chunk Radius (`1–6`), Shadows, Particles, FX, and Atmospheric Fog.
+- **Video:** **Display Mode** (*Windowed / Borderless / Fullscreen*), **VSync** (*On / Off / Adaptive*), **FPS Limit** (*Auto / 30 / 60 / 90 / 120 / Unlimited*), **3D Render Resolution Scale (`50–100%` + macOS Retina HiDPI auto-scaling)**, **Brightness / Gamma**, Render Distance, Chunk Radius (`1–6`, default `2` / `5×5` for 8 GB Normal), Shadows, Particles, FX (*High-Res Effects / High / Balanced / Low Spark / Off*), and Atmospheric Fog.
 - **Audio:** **Master Volume**, **Dialogue / Cutscene Voice Volume**, **Ambient Whisper Volume**, **Voice Speech Rate**, OS TTS Voices toggle, Ambient Whispers toggle, and Typewriter Subtitles toggle.
 - **Controller:** Full plug-and-play gamepad remapping, presets, deadzones, response curves, trigger threshold, Aim Assist, and Vibration.
 - **Session & Safety:** Live Room Code & World Seed copy, Disconnect Session, **Safe Chat / Profanity Filter**, **Streamer Privacy Mode** (hides room codes), **Multiplayer Join Policy** (*Everyone / Room Code Only / Solo Locked*), **Players in Realm Roster** (**Mute**, **Block**, host-only **Kick**), and local **Report Player / Issue** logging (`user://moderation_reports.log`). Remote joins require a secure `wss://` endpoint and the generated room code; direct plaintext hosting is limited to loopback development.
@@ -96,7 +96,7 @@ Open **`[Esc]` -> Controller** (or type `/controller status`) to configure every
 Every build revolves around switching seamlessly across the 4-slot bar:
 
 - **Slot `[1]` Combat (Always Owned):** Unarmed Martial Combo — `[Z]` *Quick Flurry*, `[X]` *Impact Palm*, `[C]` *Ground Slam*.
-- **Slot `[2]` Weapon (54 Weapons — Forge or Buy):** Swaps dynamically between Swords/Polearms, **Gauntlets (4)**, **Fighting Claws (4)**, **Firearms (10)**, **Bows/Crossbows (5)**, and **Arcane Focuses (5)**—plus **23 Shields**. `[Z]` *Precision Strike*, `[X]` *Piercing Surge*, `[C]` *Execution Art*.
+- **Slot `[2]` Weapon (54 Weapons — Forge or Buy):** Swaps dynamically between Swords/Polearms, **Gauntlets (4)**, **Fighting Claws (4)**, **Firearms (10)**, **Bows (2)** & **Crossbows (3)**, and **Arcane Focuses (5)**—plus **23 Shields** (`40` Studio GLBs + `145` Manifest GLBs + `136` Core Catalog definitions). `[Z]` *Precision Strike*, `[X]` *Piercing Surge*, `[C]` *Execution Art*.
 - **Slot `[3]` Grappling Hook (5 Tiers):** Fire with LMB to zip toward cliffs, spires, or Tinkertown catwalks. Tiers: *Iron Claw Hook*, *Pneumatic Steam Hook*, *Spirit Tether*, *Crimson Viper Chain*, and *Astral Anchor Line*. `[Z]` *Reel Pull*, `[X]` *Zip Slam*, `[C]` *Tether Cyclone*.
 - **Slot `[4]` Arcane Pathway Powers (Unlocks at Shrine):** `[Z]` *Path Bolt*, `[X]` *Path Distortion*, `[C]` *Domain Burst*.
 
@@ -226,7 +226,7 @@ Open the Command Console with **`/`** at any time:
   - `/gmc` / `/gms` — Toggle Creative Mode (**Double-Tap `Space` to Fly**, unlimited resources, free Respec, switch any of the 30 Pathways live) vs. Survival Mode.
   - `/controller status|reset|layout|vibration|aimassist|invert` — Configure controller presets and tuning directly from chat.
   - `/settings [reset]` & `/resetchar` — Inspect or reset all `[Esc]` Settings tabs back to defaults, or respawn safely at your Camp Bed / Hub bed.
-  - `/camera 1|2|3` (or `F5`), `/weather <clear|overcast|rain|wind|snow|blood_tempest|ash_blizzard|astral_maelstrom|crisis|status> [duration_sec]`, `/duel start Oni_Hanpon`, `/preset low_power|effect|ultra`, `/pause` / `/resume`, `/help`.
+  - `/camera 1|2|3` (or `F5`), `/weather <clear|overcast|rain|wind|snow|blood_tempest|ash_blizzard|astral_maelstrom|crisis|status> [duration_sec]`, `/duel start Oni_Hanpon`, `/preset low_power|balanced|effect|high_res|ultra`, `/fx high_res|high|balanced|low_spark|off`, `/chunks 2` (`5×5` default), `/pause` / `/resume`, `/help`.
 
 For **every syntax pathway, option, and argument**, read [lotm_vertical_slice/WIKI_COMMANDS.md](lotm_vertical_slice/WIKI_COMMANDS.md).
 

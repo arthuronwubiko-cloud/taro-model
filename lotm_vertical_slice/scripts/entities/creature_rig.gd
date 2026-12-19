@@ -29,6 +29,30 @@ var _external_meshes: Array[MeshInstance3D] = []
 var _external_anim_player: AnimationPlayer = null
 var head_joint: Node3D = null
 var leg_pivots: Array[Node3D] = []
+var _fresnel_overlay: ShaderMaterial = null
+
+static var _fresnel_shader: Shader = null
+
+static func _get_fresnel_shader() -> Shader:
+	if _fresnel_shader == null:
+		_fresnel_shader = Shader.new()
+		_fresnel_shader.code = """shader_type spatial;
+render_mode blend_add, depth_draw_never, cull_back, unshaded;
+
+uniform vec4 rim_color : source_color = vec4(0.48, 0.68, 0.98, 0.80);
+uniform float fresnel_power : hint_range(0.5, 8.0) = 3.4;
+uniform float rim_intensity : hint_range(0.0, 4.0) = 0.90;
+uniform float pulse_speed : hint_range(0.0, 12.0) = 0.0;
+
+void fragment() {
+	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	float fresnel = pow(max(1.0 - ndotv, 0.0001), fresnel_power);
+	float pulse = (pulse_speed > 0.01) ? (0.72 + 0.28 * sin(TIME * pulse_speed)) : 1.0;
+	ALBEDO = rim_color.rgb * rim_intensity * fresnel * pulse;
+	ALPHA = clamp(fresnel * rim_color.a * pulse, 0.0, 1.0);
+}
+"""
+	return _fresnel_shader
 
 static func make_mat(col: Color, rough: float = 0.54, metal: float = 0.18, emit: bool = false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -45,13 +69,28 @@ func is_external_model_loaded() -> bool:
 	return _external_model_loaded
 
 func try_adopt_external_glb(res_path: String) -> bool:
-	if not ResourceLoader.exists(res_path):
-		return false
-	var packed := ResourceLoader.load(res_path) as PackedScene
+	var target_path := res_path
+	if not ResourceLoader.exists(target_path):
+		var fname := res_path.get_file()
+		var mobs_path := "res://assets/models/mobs/" + fname
+		if ResourceLoader.exists(mobs_path):
+			target_path = mobs_path
+		else:
+			return false
+	var packed := ResourceLoader.load(target_path) as PackedScene
 	if packed == null:
 		return false
 	var inst: Node = packed.instantiate()
 	return adopt_external_node(inst)
+
+func try_adopt_species_glb(species_name: String) -> bool:
+	if species_name.is_empty():
+		return false
+	var mob_spec: Dictionary = Asset3DSpecRegistry.get_mob_spec_by_species(species_name)
+	var glb_path: String = String(mob_spec.get("glb_path", ""))
+	if glb_path.is_empty():
+		return false
+	return try_adopt_external_glb(glb_path)
 
 func adopt_external_node(inst: Node) -> bool:
 	if inst == null:
@@ -99,32 +138,37 @@ func _find_anim_player_recursive(n: Node) -> AnimationPlayer:
 			return found
 	return null
 
+func _bone_global_rest_pos(bname: String) -> Vector3:
+	if skeleton == null or not _bone_map.has(bname):
+		return (_bone_rest_pos.get(bname, Vector3.ZERO) as Vector3)
+	return skeleton.get_bone_global_rest(int(_bone_map[bname])).origin
+
 func _sync_legacy_joint_proxies() -> void:
 	if head_joint == null or not is_instance_valid(head_joint):
 		head_joint = Node3D.new()
 		head_joint.name = "HeadJointProxy"
-		head_joint.position = (_bone_rest_pos.get("Head", Vector3(0.0, 1.4, -0.8)) as Vector3)
+		head_joint.position = _bone_global_rest_pos("Head") if _bone_map.has("Head") else Vector3(0.0, 1.4, -0.8)
 		add_child(head_joint)
 	for lp in leg_pivots:
 		if lp and is_instance_valid(lp):
 			lp.queue_free()
 	leg_pivots.clear()
-	for leg_b: String in ["LeftUpperLeg", "RightUpperLeg", "FL_Upper", "FR_Upper", "BL_Upper", "BR_Upper", "L0_Coxa", "R0_Coxa", "L1_Coxa", "R1_Coxa", "L2_Coxa", "R2_Coxa"]:
+	for leg_b: String in ["LeftUpperLeg", "RightUpperLeg", "FL_Upper", "FR_Upper", "RL_Upper", "RR_Upper", "BL_Upper", "BR_Upper", "L0_Coxa", "R0_Coxa", "L1_Coxa", "R1_Coxa", "L2_Coxa", "R2_Coxa"]:
 		if _bone_map.has(leg_b):
 			var lp := Node3D.new()
 			lp.name = "LegProxy_" + leg_b
-			lp.position = (_bone_rest_pos.get(leg_b, Vector3.ZERO) as Vector3)
+			lp.position = _bone_global_rest_pos(leg_b)
 			lp.set_meta("bone_name", leg_b)
 			add_child(lp)
 			leg_pivots.append(lp)
 
-func build(arch: String, primary: Color, accent: Color, eye_col: Color) -> void:
+func build(arch: String, primary: Color, accent: Color, eye_col: Color, species_hint: String = "") -> void:
 	archetype = arch
 	_body_mat = make_mat(primary, 0.56, 0.72 if arch in ["golem", "titan"] else 0.22)
 	_accent_mat = make_mat(accent, 0.38, 0.36)
 	_eye_mat = make_mat(eye_col, 0.2, 0.0, true)
 
-	if _external_model_loaded or try_adopt_external_glb("res://assets/models/creatures/%s.glb" % arch):
+	if _external_model_loaded or (not species_hint.is_empty() and try_adopt_species_glb(species_hint)) or try_adopt_external_glb("res://assets/models/creatures/%s.glb" % arch):
 		_sync_legacy_joint_proxies()
 		return
 
@@ -172,25 +216,23 @@ func build(arch: String, primary: Color, accent: Color, eye_col: Color) -> void:
 	_sync_legacy_joint_proxies()
 
 func set_telegraph_emission(enabled: bool, col: Color, energy: float = 1.8) -> void:
+	var overlay: ShaderMaterial = null
+	if enabled:
+		if _fresnel_overlay == null:
+			_fresnel_overlay = ShaderMaterial.new()
+			_fresnel_overlay.shader = _get_fresnel_shader()
+		_fresnel_overlay.set_shader_parameter("rim_color", Color(col.r, col.g, col.b, 0.82))
+		_fresnel_overlay.set_shader_parameter("fresnel_power", 3.4)
+		_fresnel_overlay.set_shader_parameter("rim_intensity", clampf(energy, 0.4, 2.2))
+		_fresnel_overlay.set_shader_parameter("pulse_speed", 0.0)
+		overlay = _fresnel_overlay
 	if _external_model_loaded:
-		var overlay: StandardMaterial3D = null
-		if enabled:
-			overlay = StandardMaterial3D.new()
-			overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			overlay.albedo_color = Color(col.r, col.g, col.b, clampf(0.18 + energy * 0.14, 0.18, 0.65))
-			overlay.emission_enabled = true
-			overlay.emission = col
-			overlay.emission_energy_multiplier = energy
 		for m in _external_meshes:
 			if m and is_instance_valid(m):
 				m.material_overlay = overlay
 		return
-	if _body_mat == null:
-		return
-	_body_mat.emission_enabled = enabled
-	if enabled:
-		_body_mat.emission = col
-		_body_mat.emission_energy_multiplier = energy
+	if body_mesh_instance != null and is_instance_valid(body_mesh_instance):
+		body_mesh_instance.material_overlay = overlay
 
 func _add_bone(bname: String, parent_name: String, local_pos: Vector3) -> int:
 	var p_idx: int = int(_bone_map.get(parent_name, -1)) if not parent_name.is_empty() else -1
@@ -506,7 +548,7 @@ func _build_theropod(_mesh: ArrayMesh, d_body: Dictionary, d_acc: Dictionary, d_
 		var b_ll := _add_bone(pref + "LowerLeg", pref + "UpperLeg", Vector3(0.0, -0.50, -0.10))
 		var b_ft := _add_bone(pref + "Foot", pref + "LowerLeg", Vector3(0.0, -0.46, 0.12))
 		var leg_rings := [
-			_ring(Vector3(lx, 0.02, -0.04), 0.09 * sc, 0.14 * sc, 0.10 * sc, [[b_ft, 1.0]]),
+			_ring(Vector3(lx, 0.0, -0.04), 0.09 * sc, 0.14 * sc, 0.10 * sc, [[b_ft, 1.0]]),
 			_ring(Vector3(lx, 0.08, 0.08), 0.08 * sc, 0.08 * sc, 0.08 * sc, [[b_ft, 0.65], [b_ll, 0.35]]),
 			_ring(Vector3(lx, 0.48, -0.06), 0.10 * sc, 0.11 * sc, 0.11 * sc, [[b_ll, 0.65], [b_ul, 0.35]]),
 			_ring(Vector3(lx, 0.98, 0.05), 0.16 * sc, 0.18 * sc, 0.18 * sc, [[b_ul, 0.85], [b_pelvis, 0.15]])
@@ -562,26 +604,35 @@ func _build_quadruped(_mesh: ArrayMesh, d_body: Dictionary, d_acc: Dictionary, d
 	for side in [-1.0, 1.0]:
 		_add_sphere_to_buf(Vector3(side * 0.14, 1.32, -1.04), 0.045, b_head, d_eye)
 
-	# 4 articulated 2-bone legs (FL, FR, RL, RR)
+	# 4 articulated digitigrade legs: Upper -> Lower -> Carpal/Hock -> Paw (min_y = 0.0)
 	var leg_defs := [
-		["FL", "Chest", Vector3(-0.28, -0.10, -0.04)],
-		["FR", "Chest", Vector3(0.28, -0.10, -0.04)],
-		["RL", "Pelvis", Vector3(-0.28, -0.06, 0.06)],
-		["RR", "Pelvis", Vector3(0.28, -0.06, 0.06)]
+		["FL", "Chest", Vector3(-0.28, -0.10, -0.04), true],
+		["FR", "Chest", Vector3(0.28, -0.10, -0.04), true],
+		["RL", "Pelvis", Vector3(-0.28, -0.06, 0.06), false],
+		["RR", "Pelvis", Vector3(0.28, -0.06, 0.06), false]
 	]
 	for ld in leg_defs:
 		var pref := String(ld[0])
 		var parent_n := String(ld[1])
 		var off: Vector3 = ld[2]
-		var parent_rest: Vector3 = _bone_rest_pos[parent_n]
-		var hip_w := parent_rest + off
+		var is_front: bool = bool(ld[3])
+		var parent_gpos: Vector3 = _bone_global_rest_pos(parent_n)
+		var hip_w := parent_gpos + off
+		var mid_w := Vector3(hip_w.x, 0.50, hip_w.z + (0.06 if is_front else -0.06))
+		var joint_w := Vector3(hip_w.x, 0.18, hip_w.z + (-0.01 if is_front else 0.07))
+		var paw_w := Vector3(hip_w.x, 0.04, hip_w.z - 0.04)
 		var b_p := int(_bone_map[parent_n])
 		var b_u := _add_bone(pref + "_Upper", parent_n, off)
-		var b_l := _add_bone(pref + "_Lower", pref + "_Upper", Vector3(0.0, -0.44, 0.0))
+		var b_l := _add_bone(pref + "_Lower", pref + "_Upper", mid_w - hip_w)
+		var mid_bone_name := pref + ("_Carpal" if is_front else "_Hock")
+		var b_j := _add_bone(mid_bone_name, pref + "_Lower", joint_w - mid_w)
+		var b_pw := _add_bone(pref + "_Paw", mid_bone_name, paw_w - joint_w)
 		var l_rings := [
-			_ring(Vector3(hip_w.x, 0.02, hip_w.z - 0.02), 0.075, 0.09, 0.08, [[b_l, 1.0]]),
-			_ring(Vector3(hip_w.x, hip_w.y - 0.44, hip_w.z), 0.088, 0.09, 0.09, [[b_l, 0.55], [b_u, 0.45]]),
-			_ring(Vector3(hip_w.x, hip_w.y, hip_w.z), 0.125, 0.13, 0.13, [[b_u, 0.80], [b_p, 0.20]])
+			_ring(Vector3(paw_w.x, 0.0, paw_w.z - 0.02), 0.088, 0.115, 0.085, [[b_pw, 1.0]]),
+			_ring(Vector3(paw_w.x, 0.05, paw_w.z), 0.080, 0.098, 0.082, [[b_pw, 0.80], [b_j, 0.20]]),
+			_ring(joint_w, 0.068, 0.072, 0.072, [[b_j, 0.65], [b_l, 0.35]]),
+			_ring(mid_w, 0.088, 0.095, 0.095, [[b_l, 0.60], [b_u, 0.40]]),
+			_ring(hip_w, 0.125, 0.135, 0.135, [[b_u, 0.80], [b_p, 0.20]])
 		]
 		_add_loft(l_rings, 10, "Y", true, true, d_body)
 
@@ -652,7 +703,7 @@ func _build_biped_heavy(_mesh: ArrayMesh, d_body: Dictionary, d_acc: Dictionary,
 		var b_ul := _add_bone(pref + "UpperLeg", "Pelvis", Vector3(lx, -0.04, 0.0))
 		var b_ll := _add_bone(pref + "LowerLeg", pref + "UpperLeg", Vector3(0.0, -0.48, 0.0))
 		var leg_rings := [
-			_ring(Vector3(lx, 0.02, -0.02), 0.12 * w_sc, 0.15 * w_sc, 0.12 * w_sc, [[b_ll, 1.0]]),
+			_ring(Vector3(lx, 0.0, -0.02), 0.12 * w_sc, 0.15 * w_sc, 0.12 * w_sc, [[b_ll, 1.0]]),
 			_ring(Vector3(lx, 0.48, 0.0), 0.14 * w_sc, 0.14 * w_sc, 0.14 * w_sc, [[b_ll, 0.55], [b_ul, 0.45]]),
 			_ring(Vector3(lx, 0.96, 0.0), 0.17 * w_sc, 0.17 * w_sc, 0.17 * w_sc, [[b_ul, 0.85], [b_pelvis, 0.15]])
 		]
@@ -692,19 +743,21 @@ func _build_arachnid(_mesh: ArrayMesh, d_body: Dictionary, d_acc: Dictionary, d_
 		var zr: float = float(z_rows[r_i])
 		var parent_n := "Chest" if r_i == 0 else "Pelvis"
 		var b_p := int(_bone_map[parent_n])
-		var p_rest: Vector3 = _bone_rest_pos[parent_n]
+		var p_rest: Vector3 = _bone_global_rest_pos(parent_n)
 		for side in [-1.0, 1.0]:
 			var tag := "L%d" % r_i if side < 0.0 else "R%d" % r_i
 			var coxa_w := Vector3(side * 0.36, 0.60, zr)
 			var femur_w := Vector3(side * 0.78, 0.82, zr)
-			var tip_w := Vector3(side * 1.02, 0.02, zr)
+			var tibia_mid_w := Vector3(side * 0.91, 0.42, zr)
+			var tip_w := Vector3(side * 1.02, 0.024, zr)
 			var b_c := _add_bone(tag + "_Coxa", parent_n, coxa_w - p_rest)
 			var b_f := _add_bone(tag + "_Femur", tag + "_Coxa", femur_w - coxa_w)
-			_add_bone(tag + "_Tibia", tag + "_Femur", tip_w - femur_w)
+			var b_t := _add_bone(tag + "_Tibia", tag + "_Femur", tip_w - femur_w)
 			var leg_rings := [
 				_ring(coxa_w, 0.075, 0.075, 0.075, [[b_c, 0.75], [b_p, 0.25]]),
 				_ring(femur_w, 0.065, 0.065, 0.065, [[b_f, 0.80], [b_c, 0.20]]),
-				_ring(tip_w, 0.032, 0.032, 0.032, [[b_f, 1.0]])
+				_ring(tibia_mid_w, 0.048, 0.048, 0.048, [[b_t, 0.65], [b_f, 0.35]]),
+				_ring(tip_w, 0.024, 0.024, 0.024, [[b_t, 1.0]])
 			]
 			_add_loft(leg_rings, 8, "X", true, true, d_body)
 
@@ -764,7 +817,7 @@ func _build_wyvern(_mesh: ArrayMesh, d_body: Dictionary, d_acc: Dictionary, d_ey
 		var b_ul := _add_bone(pref + "UpperLeg", "Pelvis", Vector3(lx, -0.05, 0.0))
 		var b_ll := _add_bone(pref + "LowerLeg", pref + "UpperLeg", Vector3(0.0, -0.52, -0.08))
 		var leg_rings := [
-			_ring(Vector3(lx, 0.02, -0.02), 0.08, 0.12, 0.09, [[b_ll, 1.0]]),
+			_ring(Vector3(lx, 0.0, -0.02), 0.08, 0.12, 0.09, [[b_ll, 1.0]]),
 			_ring(Vector3(lx, 0.56, -0.06), 0.10, 0.10, 0.10, [[b_ll, 0.55], [b_ul, 0.45]]),
 			_ring(Vector3(lx, 1.10, 0.12), 0.14, 0.14, 0.14, [[b_ul, 0.85], [b_pelvis, 0.15]])
 		]
@@ -924,15 +977,19 @@ func _animate_theropod(blend: float, move_amp: float, breath: float, is_stun: bo
 
 	var l_hip := s * 0.58 * move_amp
 	var r_hip := -s * 0.58 * move_amp
+	var l_knee := -maxf(0.0, c) * 0.72 * move_amp - 0.12
+	var r_knee := -maxf(0.0, -c) * 0.72 * move_amp - 0.12
 	_pose_rot("LeftUpperLeg", Vector3(l_hip, 0.0, 0.0), blend)
-	_pose_rot("LeftLowerLeg", Vector3(-maxf(0.0, c) * 0.72 * move_amp - 0.12, 0.0, 0.0), blend)
+	_pose_rot("LeftLowerLeg", Vector3(l_knee, 0.0, 0.0), blend)
+	_pose_rot("LeftFoot", Vector3(-(l_hip + l_knee), 0.0, 0.0), blend)
 	_pose_rot("RightUpperLeg", Vector3(r_hip, 0.0, 0.0), blend)
-	_pose_rot("RightLowerLeg", Vector3(-maxf(0.0, -c) * 0.72 * move_amp - 0.12, 0.0, 0.0), blend)
+	_pose_rot("RightLowerLeg", Vector3(r_knee, 0.0, 0.0), blend)
+	_pose_rot("RightFoot", Vector3(-(r_hip + r_knee), 0.0, 0.0), blend)
 
 func _animate_quadruped(blend: float, move_amp: float, breath: float) -> void:
 	var s := sin(_stride_phase)
 	var c := cos(_stride_phase)
-	_pose_pos("Pelvis", Vector3(0.0, absf(s) * 0.05 * move_amp + breath * 0.015, 0.0), blend)
+	_pose_pos("Pelvis", Vector3(0.0, absf(s) * 0.03 * move_amp + breath * 0.012, 0.0), blend)
 	_pose_rot("Spine", Vector3(0.08 * _windup_blend + s * 0.06 * move_amp, c * 0.08 * move_amp, 0.0), blend)
 	_pose_rot("Chest", Vector3(0.28 * _windup_blend, -c * 0.08 * move_amp, 0.0), blend)
 	_pose_rot("Neck", Vector3(0.20 * _windup_blend + breath * 0.04, 0.0, 0.0), blend)
@@ -940,16 +997,38 @@ func _animate_quadruped(blend: float, move_amp: float, breath: float) -> void:
 	_pose_rot("Tail1", Vector3(0.0, sin(_anim_time * 2.4) * 0.18, 0.0), blend)
 	_pose_rot("Tail2", Vector3(0.0, sin(_anim_time * 2.4 - 0.6) * 0.24, 0.0), blend)
 
-	# Alternating diagonal trot: FL & RR together, FR & RL together
-	_pose_rot("FL_Upper", Vector3(s * 0.54 * move_amp, 0.0, 0.0), blend)
-	_pose_rot("FL_Lower", Vector3(-maxf(0.0, c) * 0.68 * move_amp, 0.0, 0.0), blend)
-	_pose_rot("RR_Upper", Vector3(s * 0.54 * move_amp, 0.0, 0.0), blend)
-	_pose_rot("RR_Lower", Vector3(-maxf(0.0, c) * 0.68 * move_amp, 0.0, 0.0), blend)
+	# Alternating diagonal trot: FL & RR together, FR & RL together, with carpal/hock flexion & paw counter-rotation
+	var fl_u := s * 0.50 * move_amp
+	var fl_l := -maxf(0.0, c) * 0.60 * move_amp
+	var fl_c := maxf(0.0, c) * 0.34 * move_amp
+	_pose_rot("FL_Upper", Vector3(fl_u, 0.0, 0.0), blend)
+	_pose_rot("FL_Lower", Vector3(fl_l, 0.0, 0.0), blend)
+	_pose_rot("FL_Carpal", Vector3(fl_c, 0.0, 0.0), blend)
+	_pose_rot("FL_Paw", Vector3(-(fl_u + fl_l + fl_c), 0.0, 0.0), blend)
 
-	_pose_rot("FR_Upper", Vector3(-s * 0.54 * move_amp, 0.0, 0.0), blend)
-	_pose_rot("FR_Lower", Vector3(-maxf(0.0, -c) * 0.68 * move_amp, 0.0, 0.0), blend)
-	_pose_rot("RL_Upper", Vector3(-s * 0.54 * move_amp, 0.0, 0.0), blend)
-	_pose_rot("RL_Lower", Vector3(-maxf(0.0, -c) * 0.68 * move_amp, 0.0, 0.0), blend)
+	var rr_u := s * 0.50 * move_amp
+	var rr_l := -maxf(0.0, c) * 0.60 * move_amp
+	var rr_h := maxf(0.0, c) * 0.36 * move_amp
+	_pose_rot("RR_Upper", Vector3(rr_u, 0.0, 0.0), blend)
+	_pose_rot("RR_Lower", Vector3(rr_l, 0.0, 0.0), blend)
+	_pose_rot("RR_Hock", Vector3(rr_h, 0.0, 0.0), blend)
+	_pose_rot("RR_Paw", Vector3(-(rr_u + rr_l + rr_h), 0.0, 0.0), blend)
+
+	var fr_u := -s * 0.50 * move_amp
+	var fr_l := -maxf(0.0, -c) * 0.60 * move_amp
+	var fr_c := maxf(0.0, -c) * 0.34 * move_amp
+	_pose_rot("FR_Upper", Vector3(fr_u, 0.0, 0.0), blend)
+	_pose_rot("FR_Lower", Vector3(fr_l, 0.0, 0.0), blend)
+	_pose_rot("FR_Carpal", Vector3(fr_c, 0.0, 0.0), blend)
+	_pose_rot("FR_Paw", Vector3(-(fr_u + fr_l + fr_c), 0.0, 0.0), blend)
+
+	var rl_u := -s * 0.50 * move_amp
+	var rl_l := -maxf(0.0, -c) * 0.60 * move_amp
+	var rl_h := maxf(0.0, -c) * 0.36 * move_amp
+	_pose_rot("RL_Upper", Vector3(rl_u, 0.0, 0.0), blend)
+	_pose_rot("RL_Lower", Vector3(rl_l, 0.0, 0.0), blend)
+	_pose_rot("RL_Hock", Vector3(rl_h, 0.0, 0.0), blend)
+	_pose_rot("RL_Paw", Vector3(-(rl_u + rl_l + rl_h), 0.0, 0.0), blend)
 
 func _animate_biped_heavy(blend: float, move_amp: float, breath: float, is_stun: bool) -> void:
 	var s := sin(_stride_phase)
@@ -992,6 +1071,7 @@ func _animate_arachnid(blend: float, move_amp: float, breath: float) -> void:
 			var lift := maxf(0.0, cos(ph)) * 0.42 * move_amp
 			_pose_rot(tag + "_Coxa", Vector3(0.0, swing, -side * lift * 0.5), blend)
 			_pose_rot(tag + "_Femur", Vector3(0.0, 0.0, side * lift * 0.8), blend)
+			_pose_rot(tag + "_Tibia", Vector3(0.0, 0.0, -side * lift * 0.35), blend)
 
 func _animate_wyvern(blend: float, move_amp: float, breath: float) -> void:
 	var flap_phase := _anim_time * (5.2 if move_amp > 0.1 else 2.8)
@@ -1012,8 +1092,11 @@ func _animate_wyvern(blend: float, move_amp: float, breath: float) -> void:
 	_pose_rot("Tail2", Vector3(0.0, sin(_anim_time * 2.0 - 0.7) * 0.24, 0.0), blend)
 
 	var s := sin(_stride_phase) * 0.45 * move_amp
+	var c := cos(_stride_phase)
 	_pose_rot("LeftUpperLeg", Vector3(s, 0.0, 0.0), blend)
+	_pose_rot("LeftLowerLeg", Vector3(-maxf(0.0, c) * 0.45 * move_amp - 0.10, 0.0, 0.0), blend)
 	_pose_rot("RightUpperLeg", Vector3(-s, 0.0, 0.0), blend)
+	_pose_rot("RightLowerLeg", Vector3(-maxf(0.0, -c) * 0.45 * move_amp - 0.10, 0.0, 0.0), blend)
 
 func _animate_serpent(blend: float, move_amp: float, breath: float) -> void:
 	var speed_f := 4.8 if move_amp > 0.1 else 1.8

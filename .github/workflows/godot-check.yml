@@ -5,17 +5,23 @@ permissions:
 
 on:
   push:
-    branches: [add-skills, main]
+    branches: [main, add-skills, 'fix/**']
   pull_request:
+
+concurrency:
+  group: godot-check-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   originality-scan:
     name: Copyright / originality scan
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - name: Block third-party IP names
         run: |
+          set -euo pipefail
           if grep -rIniwE "Moretti|Klein|Amon|Aurmir|Soniathrym|Lilith|Flegrea|Gregrace|Farbauti|Kvastir|Ankewelt|Backlund|Lord of Mysteries|Beyonder|LoTM" \
                --exclude-dir=.git --exclude=godot-check.yml lotm_vertical_slice HOW_TO_INSTALL.md HOW_TO_PLAY.md site; then
             echo "::error::Found non-original names. All names and lore must be original."
@@ -26,38 +32,90 @@ jobs:
   site-check:
     name: Vercel static website & guide parity verification
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Verify guides, CSP/security, WCAG contrast, and catalogs
-        run: node scripts/verify-site.mjs
+        run: |
+          set -euo pipefail
+          npm run verify:site
+
+  asset-and-release-check:
+    name: 3D Asset, License, Shader, Release & Packager Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python asset verification dependencies
+        run: |
+          set -euo pipefail
+          pip install --no-cache-dir numpy pillow
+      - name: Verify 145 Manifest GLBs, 40 Studio GLBs, PBR textures & shaders
+        run: |
+          set -euo pipefail
+          python3 -B lotm_vertical_slice/tools/verify_overhaul_assets_and_gdscript.py
+      - name: Verify third-party asset licenses and SHA-256 hashes
+        run: |
+          set -euo pipefail
+          python3 -B lotm_vertical_slice/tools/verify_third_party_licenses.py
+      - name: Test CI engine-ERROR gate script
+        run: |
+          set -euo pipefail
+          npm run test:ci
+      - name: Verify release readiness (macOS HiDPI, Universal, GLBs)
+        run: |
+          set -euo pipefail
+          npm run verify:release
+      - name: Test release packager
+        run: |
+          set -euo pipefail
+          npm run test:packager
 
   godot-tests:
-    name: Import, parse & run tests (Godot 4.3 headless)
-    runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.3
-    defaults:
-      run:
-        working-directory: lotm_vertical_slice
+    name: Import, parse, test & engine ERROR gate (Godot 4.3 headless)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Import project (builds class_name cache, fails on parse errors)
         run: |
-          godot --headless --import 2>&1 | tee import.log || true
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" import.log; then
-            echo "::error::GDScript parse errors found during import."
-            exit 1
-          fi
+          set -euo pipefail
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD/lotm_vertical_slice:/p" -w /p \
+            barichello/godot-ci:4.3 \
+            godot --headless --import 2>&1 | tee lotm_vertical_slice/import.log
       - name: Run headless test suite
         run: |
-          godot --headless -s res://tests/run_tests.gd > test.log 2>&1 || { cat test.log; exit 1; }
-          cat test.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|FAIL:" test.log; then
-            exit 1
-          fi
+          set -euo pipefail
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD/lotm_vertical_slice:/p" -w /p \
+            barichello/godot-ci:4.3 \
+            godot --headless -s res://tests/run_tests.gd -- --junit=res://tests/junit-report.xml 2>&1 | tee lotm_vertical_slice/test.log
+      - name: Gate on script errors and engine ERROR baseline
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -B lotm_vertical_slice/tools/check_godot_errors.py \
+            --log lotm_vertical_slice/import.log \
+            --log lotm_vertical_slice/test.log \
+            --baseline lotm_vertical_slice/tests/error_baseline.json \
+            --require-summary
+      - name: Upload JUnit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-junit-report
+          path: lotm_vertical_slice/tests/junit-report.xml
+          if-no-files-found: ignore
       - name: Upload failure logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -73,6 +131,7 @@ jobs:
     needs: godot-tests
     if: failure() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: write
@@ -87,6 +146,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUM: ${{ github.event.pull_request.number }}
         run: |
+          set -euo pipefail
           {
             echo "Godot CI failure diagnostic (run ${{ github.run_id }}):"
             for f in logs/import.log logs/test.log; do
@@ -94,7 +154,7 @@ jobs:
                 echo ""
                 echo "### $(basename "$f")"
                 echo '```'
-                grep -E "ERROR|Parse Error|Failed|FAIL|SCRIPT|WARNING|===" "$f" | tail -n 60 || tail -n 40 "$f"
+                grep -E "ERROR|Parse Error|Failed|\[FAIL\]|FAIL:|SCRIPT|WARNING|===" "$f" | tail -n 60 || tail -n 40 "$f"
                 echo '```'
               fi
             done

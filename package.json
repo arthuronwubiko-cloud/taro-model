@@ -10,7 +10,12 @@
   "scripts": {
     "dev": "node scripts/serve-site.mjs",
     "build": "node scripts/verify-site.mjs",
-    "verify": "node scripts/verify-site.mjs",
+    "verify": "node scripts/verify-site.mjs && python3 -B lotm_vertical_slice/tools/verify_third_party_licenses.py",
+    "verify:site": "node scripts/verify-site.mjs",
+    "verify:licenses": "python3 -B lotm_vertical_slice/tools/verify_third_party_licenses.py",
+    "verify:assets": "python3 -B lotm_vertical_slice/tools/verify_overhaul_assets_and_gdscript.py",
+    "verify:errors": "python3 -B lotm_vertical_slice/tools/check_godot_errors.py",
+    "test:ci": "python3 -B -m unittest lotm_vertical_slice/tests/test_check_godot_errors.py",
     "verify:release": "node scripts/verify-release.mjs",
     "package:release": "node scripts/package-release.mjs",
     "test:packager": "node scripts/test-package-release.mjs"

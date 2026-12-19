@@ -1,0 +1,11 @@
+Pack: Pirate Kit (Cannon & Anchor Props)
+Website: Quaternius (https://quaternius.com)
+Source Page: https://quaternius.com/packs/piratekit.html
+Download Folder: https://drive.google.com/drive/folders/1KjMzhVsDcyvYMWeVjZcRfuu8auBLpNi2
+Creator: Quaternius (Tomás Laulhé)
+License: CC0 1.0 Universal
+
+--- Upstream License.txt / Page Text ---
+License: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+Verified on https://quaternius.com/packs/piratekit.html

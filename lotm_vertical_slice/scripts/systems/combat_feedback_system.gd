@@ -117,7 +117,11 @@ func register_hit(amount: float, position: Vector3, heavy: bool = false, hit_kin
 			world.spawn_shockwave_ring(position, primary_tint, burst_radius * 1.45, 0.24, Vector3.UP, secondary_tint, 2.2 + seq_factor * 0.6)
 
 	_start_hit_stop(_resolve_hitstop_duration(heavy, hit_kind))
-	_start_impact_sound(strength)
+	if AudioManager.instance != null:
+		var hit_cue := "crit" if (heavy or hit_kind == "finisher") else "hit"
+		AudioManager.instance.play_sfx_3d(hit_cue, position, -1.0 if heavy else -2.5, 0.08, 48.0)
+	else:
+		_start_impact_sound(strength)
 	impact_triggered.emit(amount, heavy)
 
 func trigger_parry_feedback(position: Vector3, is_critical: bool = true, reflect_damage: float = 0.0) -> void:
@@ -140,7 +144,10 @@ func trigger_parry_feedback(position: Vector3, is_critical: bool = true, reflect
 		world.spawn_shockwave_ring(position, BRASS_SPARK_COLOR, (2.4 if is_critical else 1.55) * (1.0 + float(evo_tier) * 0.14), 0.26, Vector3.UP, PARCHMENT_CORE_COLOR, 2.5 + seq_factor * 0.6)
 
 	_start_hit_stop(FINISHER_HITSTOP_SEC if is_critical else 0.055)
-	_start_impact_sound(strength)
+	if AudioManager.instance != null:
+		AudioManager.instance.play_sfx_3d("parry", position, -0.5 if is_critical else -2.0, 0.06, 52.0)
+	else:
+		_start_impact_sound(strength)
 
 func trigger_shield_shatter_feedback(position: Vector3, scale_mult: float = 1.0) -> void:
 	var evo_tier := get_evolution_vfx_tier()
@@ -159,7 +166,10 @@ func trigger_shield_shatter_feedback(position: Vector3, scale_mult: float = 1.0)
 		world.spawn_shockwave_ring(position, SHATTER_VIOLET_COLOR, 2.6 * eff_scale, 0.30, Vector3.UP, SHATTER_CYAN_COLOR, 2.4 + seq_factor * 0.6)
 
 	_start_hit_stop(HEAVY_HITSTOP_SEC if evo_tier < 2 else FINISHER_HITSTOP_SEC)
-	_start_impact_sound(1.05)
+	if AudioManager.instance != null:
+		AudioManager.instance.play_sfx_3d("shield_shatter", position, -0.5, 0.06, 56.0)
+	else:
+		_start_impact_sound(1.05)
 
 func _start_hit_stop(duration: float) -> void:
 	var target_until := Time.get_ticks_msec() + maxi(1, int(duration * 1000.0))
@@ -171,7 +181,7 @@ func _start_hit_stop(duration: float) -> void:
 	_hit_stop_until_ms = target_until
 
 func _start_impact_sound(strength: float) -> void:
-	if _impact_player == null:
+	if _impact_player == null or not _impact_player.is_inside_tree():
 		return
 	_impact_remaining = clampf(0.10 + strength * 0.05, 0.10, 0.18)
 	_impact_phase = 0.0

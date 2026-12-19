@@ -52,15 +52,23 @@ void vertex() {
 	vec3 tangent = vec3(1.0, 0.0, 0.0);
 	vec3 binormal = vec3(0.0, 0.0, 1.0);
 
+	// Outer 6000m ocean plane has up to 62.5m quads (Nyquist >= 125m); river strips have 2.4m quads.
+	float wl1 = mix(145.0, 22.0, is_river);
+	float wl2 = mix(185.0, 15.0, is_river);
+	float wl3 = mix(240.0, 9.5, is_river);
+	float st1 = mix(0.015, 0.14, is_river) * amp;
+	float st2 = mix(0.008, 0.10, is_river) * amp;
+	float st3 = mix(0.004, 0.07, is_river) * amp;
+
 	vec3 disp = vec3(0.0);
-	disp += gerstner_wave(world_base.xz, vec2(0.86, 0.50), 0.16 * amp, 34.0, 0.95, t, tangent, binormal);
-	disp += gerstner_wave(world_base.xz, vec2(-0.55, 0.83), 0.12 * amp, 21.0, 1.15, t, tangent, binormal);
-	disp += gerstner_wave(world_base.xz, vec2(0.28, -0.96), 0.08 * amp, 12.5, 1.35, t, tangent, binormal);
+	disp += gerstner_wave(world_base.xz, vec2(0.86, 0.50), st1, wl1, 0.95, t, tangent, binormal);
+	disp += gerstner_wave(world_base.xz, vec2(-0.55, 0.83), st2, wl2, 1.15, t, tangent, binormal);
+	disp += gerstner_wave(world_base.xz, vec2(0.28, -0.96), st3, wl3, 1.35, t, tangent, binormal);
 
 	VERTEX += disp;
 	NORMAL = normalize(cross(binormal, tangent));
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_wave_crest = clamp(disp.y / max(amp * 0.85, 0.05), 0.0, 1.0);
+	v_wave_crest = clamp(disp.y / max(amp * 0.65, 0.05), 0.0, 1.0);
 }
 
 void fragment() {
@@ -73,10 +81,12 @@ void fragment() {
 	vec2 flow_dir = mix(vec2(0.032, 0.018), vec2(0.025, 0.095), is_river);
 	vec2 uv1 = v_world_pos.xz * ripple_scale + flow_dir * t;
 	vec2 uv2 = v_world_pos.xz * (ripple_scale * 1.65) - vec2(flow_dir.y, -flow_dir.x) * t * 1.25;
+	vec2 uv3 = v_world_pos.xz * (ripple_scale * 2.40) + vec2(-flow_dir.x, flow_dir.y) * t * 0.85;
 
 	vec3 nrm1 = texture(normal_tex, uv1).rgb;
 	vec3 nrm2 = texture(normal_tex, uv2).rgb;
-	vec3 nrm_blend = normalize(mix(nrm1, nrm2, 0.5) * 2.0 - 1.0);
+	vec3 nrm3 = texture(normal_tex, uv3).rgb;
+	vec3 nrm_blend = normalize(mix(mix(nrm1, nrm2, 0.5), nrm3, 0.30) * 2.0 - 1.0);
 	vec3 nrm_map = nrm_blend * 0.5 + 0.5;
 
 	// Approximate shoreline & shallow depth factor in GL Compatibility mode
@@ -109,4 +119,27 @@ void fragment() {
 	NORMAL_MAP = nrm_map;
 	NORMAL_MAP_DEPTH = normal_strength;
 	ALPHA = final_alpha;
+}
+
+void light() {
+	const float INV_PI = 0.31830989;
+	vec3 n = normalize(NORMAL);
+	vec3 l = normalize(LIGHT);
+	vec3 v = normalize(VIEW);
+	vec3 h = normalize(l + v);
+
+	float ndotl = dot(n, l);
+	float ndoth = max(dot(n, h), 0.0);
+	float atten_band = smoothstep(0.15, 0.55, ATTENUATION);
+
+	float band1 = smoothstep(-0.08, 0.14, ndotl) * atten_band;
+	float band2 = smoothstep(0.32, 0.58, ndotl) * band1;
+	vec3 water_ramp = mix(vec3(0.34, 0.44, 0.68) * 0.18, vec3(0.76, 0.88, 0.96) * 0.46, band1);
+	water_ramp = mix(water_ramp, vec3(0.68), band2);
+	DIFFUSE_LIGHT += water_ramp * LIGHT_COLOR * INV_PI;
+
+	// Crisp anime water sparkle glints
+	float glint = smoothstep(0.92, 0.965, ndoth) * atten_band;
+	float broad = smoothstep(0.76, 0.86, ndoth) * atten_band * 0.16;
+	SPECULAR_LIGHT += vec3(glint * 0.65 + broad) * LIGHT_COLOR * INV_PI;
 }

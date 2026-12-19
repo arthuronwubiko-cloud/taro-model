@@ -41,8 +41,8 @@ const BIOME_TERRAIN_PROFILES := {
 	},
 	"Frostpeak Tundra": {
 		"profile": "terrain_snow",
-		"albedo": Color(0.84, 0.90, 0.96),
-		"ramp": [Color(0.78, 0.84, 0.94), Color(0.92, 0.95, 0.99), Color(1.00, 1.00, 1.00)],
+		"albedo": Color(0.76, 0.82, 0.88),
+		"ramp": [Color(0.76, 0.82, 0.88), Color(0.80, 0.85, 0.90), Color(0.84, 0.88, 0.92)],
 		"noise_kind": "simplex",
 		"fractal_kind": "fbm",
 		"freq": 0.028,
@@ -250,6 +250,8 @@ var chunk_load_radius: int = 3
 var chunk_mesh_grid_res: int = 24
 var chunk_nodes: Dictionary = {} # Vector2i -> StaticBody3D
 var chunk_lod_levels: Dictionary = {} # Vector2i -> int (0 near, 1 mid, 2 far)
+var _chunk_border_sigs: Dictionary = {} # Vector2i -> int
+var _pending_lod_upgrades: Array[Vector2i] = []
 var sun_light: DirectionalLight3D
 var world_env: WorldEnvironment
 var ocean_mesh: MeshInstance3D
@@ -258,8 +260,22 @@ var vehicles: Array[Dictionary] = [] # [{id, name, type: "car"|"ship", node}]
 var npcs: Array[Dictionary] = []     # [{id, name, pos, node}]
 var towns: Array[Dictionary] = []    # [{id, name, pos}]
 
+const SHRINE_CELL_SIZE := 128.0
+
 var active_pings: Array[Dictionary] = []
 var pathway_shrines: Array[Dictionary] = []
+var _shrine_grid: Dictionary = {} # Vector2i -> Array[Dictionary]
+var _shrine_kd_idx: PackedInt32Array = PackedInt32Array()
+var _shrine_kd_left: PackedInt32Array = PackedInt32Array()
+var _shrine_kd_right: PackedInt32Array = PackedInt32Array()
+var _shrine_kd_axis: PackedInt32Array = PackedInt32Array()
+var _shrine_kd_px: PackedFloat32Array = PackedFloat32Array()
+var _shrine_kd_py: PackedFloat32Array = PackedFloat32Array()
+var _shrine_kd_pz: PackedFloat32Array = PackedFloat32Array()
+var _shrine_kd_root: int = -1
+var _label_budget_accum: float = 0.0
+var _evicted_chunk_coords: Array[Vector2i] = []
+var _active_shader_vfx_count: int = 0
 var discovered_regions: Dictionary = {}
 
 var time_of_day_sec: float = 420.0
@@ -271,8 +287,8 @@ var _last_focus_chunk := Vector2i(99999, 99999)
 var _last_look_dir := Vector2.ZERO
 var _suppress_chunk_built_signal: bool = false
 
-var _warm_mesh_cache: Dictionary = {} # Vector2i -> {"mesh": ArrayMesh, "shape": Shape3D, "rev": int, "res": int}
-var _warm_cache_order: Array[Vector2i] = []
+var _warm_mesh_cache: Dictionary = {} # Variant key -> {"mesh": ArrayMesh, "shape": Shape3D, "rev": int, "res": int, "sig": int}
+var _warm_cache_order: Array[Variant] = []
 var _chunk_props: Dictionary = {} # Vector2i -> Array[Dictionary]
 var _chunk_placed_nodes: Dictionary = {} # Vector2i -> Dictionary (obj_id -> Node3D)
 
@@ -338,8 +354,20 @@ var _precip_flake_mat: StandardMaterial3D = null
 var _wind_streak_mat: StandardMaterial3D = null
 var _precip_soft_tex: GradientTexture2D = null
 
+static func _clear_meshes_recursive(n: Node) -> void:
+	if n is MeshInstance3D:
+		(n as MeshInstance3D).mesh = null
+	for c in n.get_children():
+		_clear_meshes_recursive(c)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_clear_meshes_recursive(self)
+
 func setup(low_spec_optimizer: LowSpecMemoryAndHDDOptimizer, tp_sys: TeleportSystem = null, set_sys: SettingsSystem = null) -> void:
 	optimizer = low_spec_optimizer
+	if optimizer != null and not optimizer.chunk_evicted.is_connected(_on_optimizer_chunk_evicted):
+		optimizer.chunk_evicted.connect(_on_optimizer_chunk_evicted)
 	teleport_system = tp_sys
 	settings_system = set_sys
 	if settings_system:
@@ -358,6 +386,8 @@ func setup(low_spec_optimizer: LowSpecMemoryAndHDDOptimizer, tp_sys: TeleportSys
 	add_child(_landmarks_root)
 	_rebuild_landmarks()
 	update_chunks_around(Vector3.ZERO)
+	if is_inside_tree():
+		BillboardLabelHelper.update_visibility_budget(_get_label_camera_pos(), _is_cutscene_or_creator_active(), get_tree())
 
 func _exit_tree() -> void:
 	if region_store != null:
@@ -401,8 +431,9 @@ func _init_noise_generators(seed_val: int) -> void:
 
 func _rebuild_landmarks() -> void:
 	_build_hub_landmarks()
-	_build_harbor_dock_and_lighthouse()
-	_build_tinkertown_district()
+	WorldDressingHelper.build_dawnlight_plaza(self, Callable(self, "_add_landmark_child"))
+	WorldDressingHelper.build_harbor_pier_and_lighthouse(self, Callable(self, "_add_landmark_child"))
+	WorldDressingHelper.build_tinkertown_district(self, Callable(self, "_add_landmark_child"))
 	_build_grapple_spires()
 	_build_pathway_shrines()
 	_build_astral_waygates()
@@ -443,9 +474,13 @@ func set_world_seed(new_seed: int, namespace_tag: String = "") -> void:
 	for coord in chunk_nodes.keys():
 		var cnode: Node = chunk_nodes[coord]
 		if is_instance_valid(cnode):
+			_clear_meshes_recursive(cnode)
 			cnode.queue_free()
 	chunk_nodes.clear()
 	chunk_lod_levels.clear()
+	_chunk_border_sigs.clear()
+	_pending_lod_upgrades.clear()
+	_evicted_chunk_coords.clear()
 	_warm_mesh_cache.clear()
 	_warm_cache_order.clear()
 	_chunk_props.clear()
@@ -464,6 +499,7 @@ func set_world_seed(new_seed: int, namespace_tag: String = "") -> void:
 			teleport_system.unregister_waygate(pid)
 
 	if _landmarks_root != null and is_instance_valid(_landmarks_root):
+		_clear_meshes_recursive(_landmarks_root)
 		_landmarks_root.free()
 	_landmarks_root = Node3D.new()
 	_landmarks_root.name = "WorldLandmarks"
@@ -474,8 +510,37 @@ func set_world_seed(new_seed: int, namespace_tag: String = "") -> void:
 	_last_focus_chunk = Vector2i(99999, 99999)
 	_last_look_dir = Vector2.ZERO
 	update_chunks_around(Vector3.ZERO)
+	if is_inside_tree():
+		BillboardLabelHelper.update_visibility_budget(_get_label_camera_pos(), _is_cutscene_or_creator_active(), get_tree())
 	world_seed_changed.emit(world_seed)
 	placed_portal_changed.emit()
+
+func _get_label_camera_pos() -> Vector3:
+	if is_inside_tree() and get_viewport() != null:
+		var cam: Camera3D = get_viewport().get_camera_3d()
+		if cam != null and is_instance_valid(cam):
+			return cam.global_position
+	return last_player_pos + Vector3(0.0, 1.8, 0.0)
+
+func _is_cutscene_or_creator_active() -> bool:
+	var p: Node = get_parent()
+	if p != null:
+		var dlg = p.get("dialogue_system")
+		if dlg != null and is_instance_valid(dlg) and bool(dlg.get("is_cutscene_active")):
+			return true
+		var ply = p.get("player")
+		if ply != null and is_instance_valid(ply):
+			var pcam = ply.get("preview_camera")
+			if pcam is Camera3D and (pcam as Camera3D).current:
+				return true
+	return false
+
+func _process_pending_lod_upgrades() -> void:
+	if _pending_lod_upgrades.is_empty():
+		return
+	var coord: Vector2i = _pending_lod_upgrades.pop_front()
+	if chunk_nodes.has(coord):
+		_build_chunk_mesh(coord)
 
 func _process(delta: float) -> void:
 	if not is_paused:
@@ -492,7 +557,13 @@ func _process(delta: float) -> void:
 	_update_active_vfx(delta)
 	if optimizer != null:
 		optimizer.process_hdd_budgeted_chunk_queue(_build_chunk_mesh)
+		_process_pending_lod_upgrades()
 		_prune_evicted_chunk_nodes()
+	if is_inside_tree():
+		_label_budget_accum += delta
+		if _label_budget_accum >= 0.10:
+			_label_budget_accum = 0.0
+			BillboardLabelHelper.update_visibility_budget(_get_label_camera_pos(), _is_cutscene_or_creator_active(), get_tree())
 	if region_store != null:
 		region_store.tick_auto_flush(delta)
 
@@ -549,18 +620,22 @@ func get_biome_at(x: float, z: float) -> String:
 		_: return "Frostpeak Tundra"
 
 func get_region_name(pos: Vector3) -> String:
-	var dist := Vector2(pos.x, pos.z).length()
-	if dist < 28.0:
+	var dist_sq := pos.x * pos.x + pos.z * pos.z
+	if dist_sq < 784.0:
 		return "Dawnlight Hub Plaza"
-	if dist > _coast_radius(atan2(pos.z, pos.x)) + 20.0:
+	if dist_sq > pow(_coast_radius(atan2(pos.z, pos.x)) + 20.0, 2.0):
 		return "The Endless Sea"
-	if Vector2(pos.x - 68.0, pos.z - 54.0).length() < 30.0:
+	var dx_tt := pos.x - 68.0
+	var dz_tt := pos.z - 54.0
+	if dx_tt * dx_tt + dz_tt * dz_tt < 900.0:
 		return "Tinkertown Clockwork District"
 	if pos.x > 95.0 and absf(pos.z) < 65.0:
 		return "Harbor of Dawn"
 	for t in towns:
 		var tp: Vector3 = t["pos"]
-		if Vector2(pos.x - tp.x, pos.z - tp.z).length() < 42.0:
+		var dx := pos.x - tp.x
+		var dz := pos.z - tp.z
+		if dx * dx + dz * dz < 1764.0:
 			return String(t["name"])
 	return get_biome_at(pos.x, pos.z)
 
@@ -667,13 +742,73 @@ func get_terrain_vertex_color(x: float, y: float, z: float, normal: Vector3) -> 
 			rock = Color(0.14, 0.12, 0.16)
 		col = col.lerp(rock, clampf((0.78 - normal.y) * 2.6, 0.0, 0.85))
 	if y > 24.0:
-		col = col.lerp(Color(0.88, 0.92, 0.97), clampf((y - 24.0) / 10.0, 0.0, 0.85))
+		col = col.lerp(Color(0.76, 0.82, 0.88), clampf((y - 24.0) / 10.0, 0.0, 0.85))
 	return col
+
+func _biome_weight_vec(biome: String) -> Color:
+	match biome:
+		"Verdant Heartlands", "Emerald Whisperwoods", "Mirrorlake Marshes":
+			return Color(1.0, 0.0, 0.0, 0.0)
+		"Sunscorch Desert", "Azure Coast & Sea":
+			return Color(0.0, 1.0, 0.0, 0.0)
+		"Frostpeak Tundra":
+			return Color(0.0, 0.0, 0.0, 1.0)
+		_:
+			return Color(0.0, 0.0, 1.0, 0.0)
+
+func get_terrain_biome_weights(x: float, y: float, z: float) -> Color:
+	var w: Color = _biome_weight_vec(get_biome_at(x, z)) * 0.40
+	w += _biome_weight_vec(get_biome_at(x + 10.0, z)) * 0.15
+	w += _biome_weight_vec(get_biome_at(x - 10.0, z)) * 0.15
+	w += _biome_weight_vec(get_biome_at(x, z + 10.0)) * 0.15
+	w += _biome_weight_vec(get_biome_at(x, z - 10.0)) * 0.15
+	if y < -0.2 or get_river_factor(x, z) > 0.48:
+		w = w.lerp(Color(0.0, 1.0, 0.0, 0.0), 0.72)
+	elif get_cavern_factor(x, z) > 0.28:
+		w = w.lerp(Color(0.0, 0.0, 1.0, 0.0), 0.70)
+	if y > 24.0:
+		w = w.lerp(Color(0.0, 0.0, 0.0, 1.0), clampf((y - 24.0) / 10.0, 0.0, 0.85))
+	var sum: float = maxf(w.r + w.g + w.b + w.a, 0.0001)
+	return Color(w.r / sum, w.g / sum, w.b / sum, w.a / sum)
+
+func _sample_terrain_vertex_attrs(x: float, y: float, z: float, normal: Vector3) -> Dictionary:
+	var b0 := get_biome_at(x, z)
+	var b1 := get_biome_at(x + 10.0, z)
+	var b2 := get_biome_at(x - 10.0, z)
+	var b3 := get_biome_at(x, z + 10.0)
+	var b4 := get_biome_at(x, z - 10.0)
+	var col := _biome_base_color(b0) * 0.40 + _biome_base_color(b1) * 0.15 + _biome_base_color(b2) * 0.15 + _biome_base_color(b3) * 0.15 + _biome_base_color(b4) * 0.15
+	var w: Color = _biome_weight_vec(b0) * 0.40 + _biome_weight_vec(b1) * 0.15 + _biome_weight_vec(b2) * 0.15 + _biome_weight_vec(b3) * 0.15 + _biome_weight_vec(b4) * 0.15
+	if _detail_noise != null:
+		col = col.lightened(clampf(_detail_noise.get_noise_2d(x * 1.4, z * 1.4) * 0.08, 0.0, 0.08))
+	var is_water_bed := y < -0.2 or get_river_factor(x, z) > 0.48
+	var is_cavern := false
+	if not is_water_bed:
+		is_cavern = get_cavern_factor(x, z) > 0.28
+	if is_water_bed:
+		col = col.lerp(Color(0.54, 0.50, 0.36), 0.72)
+		w = w.lerp(Color(0.0, 1.0, 0.0, 0.0), 0.72)
+	elif is_cavern:
+		col = col.lerp(Color(0.20, 0.22, 0.25), 0.70)
+		w = w.lerp(Color(0.0, 0.0, 1.0, 0.0), 0.70)
+	elif normal.y < 0.78:
+		var rock := Color(0.42, 0.40, 0.38)
+		if b0 == "Sunscorch Desert" or b0 == "Crimson Canyons":
+			rock = Color(0.56, 0.30, 0.20)
+		elif b0 == "Obsidian Ashlands":
+			rock = Color(0.14, 0.12, 0.16)
+		col = col.lerp(rock, clampf((0.78 - normal.y) * 2.6, 0.0, 0.85))
+	if y > 24.0:
+		var snow_t := clampf((y - 24.0) / 10.0, 0.0, 0.85)
+		col = col.lerp(Color(0.76, 0.82, 0.88), snow_t)
+		w = w.lerp(Color(0.0, 0.0, 0.0, 1.0), snow_t)
+	var sum: float = maxf(w.r + w.g + w.b + w.a, 0.0001)
+	return {"color": col, "weights": Color(w.r / sum, w.g / sum, w.b / sum, w.a / sum)}
 
 func _biome_base_color(biome: String) -> Color:
 	match biome:
 		"Sunscorch Desert": return Color(0.76, 0.56, 0.34)
-		"Frostpeak Tundra": return Color(0.84, 0.90, 0.96)
+		"Frostpeak Tundra": return Color(0.76, 0.82, 0.88)
 		"Obsidian Ashlands": return Color(0.16, 0.14, 0.17)
 		"Azure Coast & Sea": return Color(0.68, 0.62, 0.44)
 		"Ironspire Metropolis": return Color(0.26, 0.31, 0.24)
@@ -699,8 +834,20 @@ func sample_chunk_map_color(coord: Vector2i) -> Color:
 func world_to_chunk(pos: Vector3) -> Vector2i:
 	return Vector2i(floori(pos.x / CHUNK_SIZE), floori(pos.z / CHUNK_SIZE))
 
+func _eval_gerstner_y(x: float, z: float, dir: Vector2, steep: float, wl: float, speed: float, t: float) -> float:
+	var k: float = TAU / maxf(wl, 0.1)
+	var c: float = sqrt(9.8 / k) * speed
+	var d: Vector2 = dir.normalized()
+	var f: float = k * (d.x * x + d.y * z - c * t)
+	return (steep / k) * sin(f)
+
 func get_ocean_wave_height(x: float, z: float) -> float:
-	return -2.2 + sin(x * 0.12 + wave_time * 1.6) * 0.35 + cos(z * 0.10 + wave_time * 1.2) * 0.28
+	var amp: float = 0.38
+	var y_off: float = 0.0
+	y_off += _eval_gerstner_y(x, z, Vector2(0.86, 0.50), 0.015 * amp, 145.0, 0.95, wave_time)
+	y_off += _eval_gerstner_y(x, z, Vector2(-0.55, 0.83), 0.008 * amp, 185.0, 1.15, wave_time)
+	y_off += _eval_gerstner_y(x, z, Vector2(0.28, -0.96), 0.004 * amp, 240.0, 1.35, wave_time)
+	return -2.2 + y_off
 
 func wrap_globe_position(pos: Vector3) -> Vector3:
 	var wrapped := pos
@@ -744,6 +891,13 @@ func update_chunks_around(player_pos: Vector3, forward_xz: Vector2 = Vector2.ZER
 					if region_store.mark_chunk_visited(vc, map_c):
 						chunk_explored.emit(vc, map_c)
 		last_player_chunk = player_chunk
+		# Rebuild current chunk if LOD increased, and queue stale-LOD neighbors
+		_build_chunk_mesh(player_chunk)
+		for c_var in chunk_nodes.keys():
+			var c_coord: Vector2i = c_var as Vector2i
+			if int(chunk_lod_levels.get(c_coord, -1)) != get_chunk_lod_level(c_coord) or int(_chunk_border_sigs.get(c_coord, -1)) != _get_chunk_border_lod_signature(c_coord):
+				if not _pending_lod_upgrades.has(c_coord):
+					_pending_lod_upgrades.append(c_coord)
 
 	var turned_while_pending := (not optimizer.pending_chunk_queue.is_empty() and look_dir.length_squared() > 0.01 and look_dir.dot(_last_look_dir) < 0.80)
 	var need_requeue := force_refresh or (focus_chunk != _last_focus_chunk) or turned_while_pending
@@ -768,17 +922,103 @@ func update_chunks_around(player_pos: Vector3, forward_xz: Vector2 = Vector2.ZER
 				candidates.append(c)
 	optimizer.queue_chunks_prioritized(candidates, focus_chunk, look_dir)
 
-func get_nearest_shrine_hint(from_pos: Vector3) -> String:
+func _shrine_cell(world_pos: Vector3) -> Vector2i:
+	return Vector2i(floori(world_pos.x / SHRINE_CELL_SIZE), floori(world_pos.z / SHRINE_CELL_SIZE))
+
+func _build_shrine_kd_recursive(indices: Array[int], depth: int) -> int:
+	if indices.is_empty():
+		return -1
+	var axis := depth & 1
+	indices.sort_custom(func(a: int, b: int) -> bool:
+		var pa: Vector3 = (pathway_shrines[a] as Dictionary)["pos"] as Vector3
+		var pb: Vector3 = (pathway_shrines[b] as Dictionary)["pos"] as Vector3
+		return (pa.x < pb.x) if axis == 0 else (pa.z < pb.z)
+	)
+	var mid := indices.size() >> 1
+	var sidx := indices[mid]
+	var sp: Vector3 = (pathway_shrines[sidx] as Dictionary)["pos"] as Vector3
+	var node_id := _shrine_kd_idx.size()
+	_shrine_kd_idx.append(sidx)
+	_shrine_kd_axis.append(axis)
+	_shrine_kd_px.append(sp.x)
+	_shrine_kd_py.append(sp.y)
+	_shrine_kd_pz.append(sp.z)
+	_shrine_kd_left.append(-1)
+	_shrine_kd_right.append(-1)
+	var left_slice: Array[int] = indices.slice(0, mid)
+	var right_slice: Array[int] = indices.slice(mid + 1)
+	_shrine_kd_left[node_id] = _build_shrine_kd_recursive(left_slice, depth + 1)
+	_shrine_kd_right[node_id] = _build_shrine_kd_recursive(right_slice, depth + 1)
+	return node_id
+
+func _rebuild_shrine_spatial_grid() -> void:
+	_shrine_grid.clear()
+	_shrine_kd_idx.clear()
+	_shrine_kd_left.clear()
+	_shrine_kd_right.clear()
+	_shrine_kd_axis.clear()
+	_shrine_kd_px.clear()
+	_shrine_kd_py.clear()
+	_shrine_kd_pz.clear()
+	_shrine_kd_root = -1
+	var indices: Array[int] = []
+	for i in range(pathway_shrines.size()):
+		var sh = pathway_shrines[i]
+		if not (sh is Dictionary):
+			continue
+		indices.append(i)
+		var sp: Vector3 = (sh as Dictionary).get("pos", Vector3.ZERO) as Vector3
+		var cell := _shrine_cell(sp)
+		if not _shrine_grid.has(cell):
+			_shrine_grid[cell] = []
+		(_shrine_grid[cell] as Array).append(sh)
+	if not indices.is_empty():
+		_shrine_kd_root = _build_shrine_kd_recursive(indices, 0)
+
+func find_nearest_shrine(from_pos: Vector3, max_dist: float = INF) -> Dictionary:
 	if pathway_shrines.is_empty():
+		return {}
+	if _shrine_kd_root < 0:
+		_rebuild_shrine_spatial_grid()
+	if _shrine_kd_root < 0:
+		return {}
+	var best_sq := INF if is_inf(max_dist) else (max_dist * max_dist)
+	var best_sidx := -1
+	var fx := from_pos.x
+	var fy := from_pos.y
+	var fz := from_pos.z
+	var stack: Array[int] = [_shrine_kd_root]
+	while not stack.is_empty():
+		var nid: int = stack.pop_back()
+		var dx := fx - _shrine_kd_px[nid]
+		var dy := fy - _shrine_kd_py[nid]
+		var dz := fz - _shrine_kd_pz[nid]
+		var d_sq := dx * dx + dy * dy + dz * dz
+		if d_sq < best_sq:
+			best_sq = d_sq
+			best_sidx = _shrine_kd_idx[nid]
+		var axis := _shrine_kd_axis[nid]
+		var diff := dx if axis == 0 else dz
+		var near_c := _shrine_kd_left[nid] if diff < 0.0 else _shrine_kd_right[nid]
+		var far_c := _shrine_kd_right[nid] if diff < 0.0 else _shrine_kd_left[nid]
+		if far_c >= 0 and diff * diff < best_sq:
+			stack.append(far_c)
+		if near_c >= 0:
+			stack.append(near_c)
+	if best_sidx < 0:
+		return {}
+	var out: Dictionary = pathway_shrines[best_sidx] as Dictionary
+	if not is_inf(max_dist) and max_dist <= 6.0:
+		if sqrt(best_sq) > float(out.get("range", max_dist)):
+			return {}
+	return out
+
+func get_nearest_shrine_hint(from_pos: Vector3) -> String:
+	var best := find_nearest_shrine(from_pos)
+	if best.is_empty():
 		return ""
-	var best_dist := 99999.0
-	var best_name := ""
-	for sh in pathway_shrines:
-		var d := from_pos.distance_to(sh["pos"])
-		if d < best_dist:
-			best_dist = d
-			best_name = String(sh["label"])
-	return "Nearest Shrine: %s (%.0fm)" % [best_name, best_dist]
+	var best_dist := from_pos.distance_to(best["pos"] as Vector3)
+	return "Nearest Shrine: %s (%.0fm)" % [String(best["label"]), best_dist]
 
 func _ensure_shader_vfx_pool() -> void:
 	if not _shader_vfx_pool.is_empty():
@@ -818,26 +1058,30 @@ func _acquire_shader_vfx_entry() -> Dictionary:
 	return fallback
 
 func _update_active_vfx(delta: float) -> void:
-	for entry in _shader_vfx_pool:
-		var timer := float(entry["timer"])
-		if timer <= 0.0:
-			continue
-		timer = maxf(0.0, timer - delta)
-		entry["timer"] = timer
-		var mi: MeshInstance3D = entry["node"] as MeshInstance3D
-		var mat: ShaderMaterial = entry["mat"] as ShaderMaterial
-		if timer <= 0.0:
-			if is_instance_valid(mi):
-				mi.visible = false
-		else:
-			var dur := maxf(float(entry["duration"]), 0.001)
-			var progress := clampf(1.0 - (timer / dur), 0.0, 1.0)
-			if mat != null:
-				mat.set_shader_parameter("sweep_progress", clampf(progress * 1.15, 0.0, 1.0))
-				mat.set_shader_parameter("dissolve_amount", clampf((progress - 0.28) / 0.72, 0.0, 1.0))
-			if is_instance_valid(mi):
-				var s := lerpf(float(entry["start_scale"]), float(entry["end_scale"]), progress)
-				mi.scale = Vector3.ONE * s
+	if _active_shader_vfx_count > 0:
+		var active_now := 0
+		for entry in _shader_vfx_pool:
+			var timer := float(entry["timer"])
+			if timer <= 0.0:
+				continue
+			timer = maxf(0.0, timer - delta)
+			entry["timer"] = timer
+			var mi: MeshInstance3D = entry["node"] as MeshInstance3D
+			var mat: ShaderMaterial = entry["mat"] as ShaderMaterial
+			if timer <= 0.0:
+				if is_instance_valid(mi):
+					mi.visible = false
+			else:
+				active_now += 1
+				var dur := maxf(float(entry["duration"]), 0.001)
+				var progress := clampf(1.0 - (timer / dur), 0.0, 1.0)
+				if mat != null:
+					mat.set_shader_parameter("sweep_progress", clampf(progress * 1.15, 0.0, 1.0))
+					mat.set_shader_parameter("dissolve_amount", clampf((progress - 0.28) / 0.72, 0.0, 1.0))
+				if is_instance_valid(mi):
+					var s := lerpf(float(entry["start_scale"]), float(entry["end_scale"]), progress)
+					mi.scale = Vector3.ONE * s
+		_active_shader_vfx_count = active_now
 
 	for i in range(_spark_particles.size() - 1, -1, -1):
 		var sp: Dictionary = _spark_particles[i]
@@ -971,6 +1215,7 @@ func spawn_slash_arc_vfx(
 	entry["timer"] = eff_dur
 	entry["start_scale"] = start_s
 	entry["end_scale"] = end_s
+	_active_shader_vfx_count += 1
 
 func spawn_shockwave_ring(
 	world_pos: Vector3,
@@ -1021,6 +1266,7 @@ func spawn_shockwave_ring(
 	entry["timer"] = eff_dur
 	entry["start_scale"] = start_s
 	entry["end_scale"] = end_s
+	_active_shader_vfx_count += 1
 
 func spawn_holographic_ping(world_pos: Vector3, label_text: String = "PING") -> void:
 	var marker := Node3D.new()
@@ -1041,11 +1287,7 @@ func spawn_holographic_ping(world_pos: Vector3, label_text: String = "PING") -> 
 	beam.material_override = mat
 	marker.add_child(beam)
 
-	var lbl := Label3D.new()
-	lbl.text = label_text
-	lbl.position.y = 4.2
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.modulate = Color(0.5, 0.98, 1.0)
+	var lbl: Label3D = BillboardLabelHelper.create_label(label_text, Vector3(0.0, 4.2, 0.0), "ping", Color(0.5, 0.98, 1.0))
 	marker.add_child(lbl)
 
 	add_child(marker)
@@ -1054,6 +1296,8 @@ func spawn_holographic_ping(world_pos: Vector3, label_text: String = "PING") -> 
 		var old: Dictionary = active_pings.pop_front()
 		if is_instance_valid(old["node"]):
 			old["node"].queue_free()
+	if is_inside_tree():
+		BillboardLabelHelper.update_visibility_budget(_get_label_camera_pos(), _is_cutscene_or_creator_active(), get_tree())
 
 func _build_environment_and_sun() -> void:
 	sun_light = DirectionalLight3D.new()
@@ -1078,6 +1322,7 @@ func _build_environment_and_sun() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.58, 0.62, 0.68)
 	env.fog_density = 0.0025
+	ToonMaterialLibrary.apply_environment_preset(env, "balanced")
 	world_env.environment = env
 	add_child(world_env)
 
@@ -1387,7 +1632,7 @@ func _update_weather_particles(_delta: float) -> void:
 					_precip_particles.scale_amount_min = 0.70
 					_precip_particles.scale_amount_max = 1.50
 			_precip_particles.visible = true
-			_precip_particles.emitting = true
+			_precip_particles.emitting = is_inside_tree() and _precip_particles.is_inside_tree()
 
 	if _wind_particles != null and is_instance_valid(_wind_particles):
 		_wind_particles.speed_scale = 0.0 if is_paused else 1.0
@@ -1417,7 +1662,7 @@ func _update_weather_particles(_delta: float) -> void:
 				_:
 					_wind_particles.color = Color(0.82, 0.78, 0.68, 0.48)
 			_wind_particles.visible = true
-			_wind_particles.emitting = true
+			_wind_particles.emitting = is_inside_tree() and _wind_particles.is_inside_tree()
 
 func _build_ocean() -> void:
 	_ensure_shared_chunk_resources()
@@ -1433,74 +1678,330 @@ func _build_ocean() -> void:
 	ocean_mesh.material_override = _ocean_shader_mat
 	add_child(ocean_mesh)
 
-func _get_cached_chunk_geometry(coord: Vector2i, res: int) -> Dictionary:
+func _get_chunk_border_neighbor_grids(coord: Vector2i) -> Array[int]:
+	var g_left: int = get_chunk_grid_resolution(coord + Vector2i(-1, 0))
+	var g_right: int = get_chunk_grid_resolution(coord + Vector2i(1, 0))
+	var g_top: int = get_chunk_grid_resolution(coord + Vector2i(0, -1))
+	var g_bottom: int = get_chunk_grid_resolution(coord + Vector2i(0, 1))
+	return [g_left, g_right, g_top, g_bottom]
+
+func _get_chunk_border_ratios(coord: Vector2i, grid: int) -> Array[int]:
+	var nbs: Array[int] = _get_chunk_border_neighbor_grids(coord)
+	var r_left: int = (grid / nbs[0]) if (nbs[0] < grid and grid % nbs[0] == 0) else 1
+	var r_right: int = (grid / nbs[1]) if (nbs[1] < grid and grid % nbs[1] == 0) else 1
+	var r_top: int = (grid / nbs[2]) if (nbs[2] < grid and grid % nbs[2] == 0) else 1
+	var r_bottom: int = (grid / nbs[3]) if (nbs[3] < grid and grid % nbs[3] == 0) else 1
+	return [r_left, r_right, r_top, r_bottom]
+
+func _get_chunk_border_lod_signature(coord: Vector2i) -> int:
+	var grid: int = get_chunk_grid_resolution(coord)
+	var nbs: Array[int] = _get_chunk_border_neighbor_grids(coord)
+	var b_left: int = mini(grid, nbs[0])
+	var b_right: int = mini(grid, nbs[1])
+	var b_top: int = mini(grid, nbs[2])
+	var b_bottom: int = mini(grid, nbs[3])
+	return b_left | (b_right << 5) | (b_top << 10) | (b_bottom << 15)
+
+func _get_cached_chunk_geometry(coord: Vector2i, res: int, border_sig: int) -> Dictionary:
 	var h_rev := region_store.get_height_revision(coord) if region_store != null else 0
-	if _warm_mesh_cache.has(coord):
-		var entry: Dictionary = _warm_mesh_cache[coord] as Dictionary
+	var key := "%d,%d|%d|%d" % [coord.x, coord.y, res, border_sig]
+	if _warm_mesh_cache.has(key):
+		var entry: Dictionary = _warm_mesh_cache[key] as Dictionary
 		if int(entry["rev"]) == h_rev and int(entry["res"]) == res:
-			_warm_cache_order.erase(coord)
-			_warm_cache_order.append(coord)
+			_warm_cache_order.erase(key)
+			_warm_cache_order.append(key)
 			return entry
 	return {}
 
-func _store_cached_chunk_geometry(coord: Vector2i, arr_mesh: ArrayMesh, shape: Shape3D, res: int) -> void:
+func _store_cached_chunk_geometry(coord: Vector2i, arr_mesh: ArrayMesh, shape: Shape3D, res: int, border_sig: int) -> void:
 	var h_rev := region_store.get_height_revision(coord) if region_store != null else 0
-	_warm_mesh_cache[coord] = {"mesh": arr_mesh, "shape": shape, "rev": h_rev, "res": res}
-	_warm_cache_order.erase(coord)
-	_warm_cache_order.append(coord)
+	var key := "%d,%d|%d|%d" % [coord.x, coord.y, res, border_sig]
+	_warm_mesh_cache[key] = {"mesh": arr_mesh, "shape": shape, "rev": h_rev, "res": res, "sig": border_sig}
+	_warm_cache_order.erase(key)
+	_warm_cache_order.append(key)
 	var cap := MAX_WARM_MESH_CACHE_8GB if (optimizer != null and optimizer.is_8gb_hdd_profile_active) else MAX_WARM_MESH_CACHE_STD
 	while _warm_cache_order.size() > cap:
-		var oldest: Vector2i = _warm_cache_order.pop_front()
+		var oldest = _warm_cache_order.pop_front()
 		_warm_mesh_cache.erase(oldest)
 
+func _build_edge_coarse_samples(start_x: float, start_z: float, span_x: float, span_z: float, coarse_grid: int) -> Array[Dictionary]:
+	var samples: Array[Dictionary] = []
+	var inv_g := 1.0 / float(maxi(1, coarse_grid))
+	for j in range(coarse_grid + 1):
+		var t := float(j) * inv_g
+		var wx := start_x + span_x * t
+		var wz := start_z + span_z * t
+		var wy := get_terrain_height(wx, wz)
+		var wn := get_terrain_normal(wx, wz)
+		var attrs := _sample_terrain_vertex_attrs(wx, wy, wz, wn)
+		samples.append({
+			"y": wy,
+			"n": wn,
+			"c": attrs["color"],
+			"wb": attrs["weights"]
+		})
+	return samples
+
+func _eval_snapped_edge_sample(samples: Array[Dictionary], k: int, fine_grid: int, coarse_grid: int) -> Dictionary:
+	if k <= 0:
+		return samples[0]
+	if k >= fine_grid:
+		return samples[coarse_grid]
+	var f := (float(k) / float(fine_grid)) * float(coarse_grid)
+	var j0 := mini(coarse_grid - 1, int(floor(f)))
+	var alpha := f - float(j0)
+	if alpha <= 0.00001:
+		return samples[j0]
+	if alpha >= 0.99999:
+		return samples[j0 + 1]
+	var s0: Dictionary = samples[j0]
+	var s1: Dictionary = samples[j0 + 1]
+	return {
+		"y": lerpf(float(s0["y"]), float(s1["y"]), alpha),
+		"n": (s0["n"] as Vector3).lerp(s1["n"] as Vector3, alpha).normalized(),
+		"c": (s0["c"] as Color).lerp(s1["c"] as Color, alpha),
+		"wb": (s0["wb"] as Color).lerp(s1["wb"] as Color, alpha)
+	}
+
 func _build_chunk_mesh(coord: Vector2i) -> void:
-	if chunk_nodes.has(coord):
-		return
 	_ensure_shared_chunk_resources()
+	var target_lod: int = get_chunk_lod_level(coord)
+	var border_sig: int = _get_chunk_border_lod_signature(coord)
+	if chunk_nodes.has(coord):
+		if int(chunk_lod_levels.get(coord, -1)) == target_lod and int(_chunk_border_sigs.get(coord, -1)) == border_sig:
+			return
+		var old_chunk: Node = chunk_nodes[coord] as Node
+		chunk_nodes.erase(coord)
+		chunk_lod_levels.erase(coord)
+		_chunk_border_sigs.erase(coord)
+		_chunk_props.erase(coord)
+		_chunk_placed_nodes.erase(coord)
+		if old_chunk != null and is_instance_valid(old_chunk):
+			if old_chunk.get_parent() == self:
+				remove_child(old_chunk)
+			_clear_meshes_recursive(old_chunk)
+			old_chunk.queue_free()
+
 	var chunk_root := StaticBody3D.new()
 	chunk_root.name = "Chunk_%d_%d" % [coord.x, coord.y]
 	var origin_x := float(coord.x) * CHUNK_SIZE
 	var origin_z := float(coord.y) * CHUNK_SIZE
 	var grid := get_chunk_grid_resolution(coord)
+	var nb_grids: Array[int] = _get_chunk_border_neighbor_grids(coord)
+	var g_left: int = nb_grids[0]
+	var g_right: int = nb_grids[1]
+	var g_top: int = nb_grids[2]
+	var g_bottom: int = nb_grids[3]
+	var ratios: Array[int] = _get_chunk_border_ratios(coord, grid)
+	var r_left: int = ratios[0]
+	var r_right: int = ratios[1]
+	var r_top: int = ratios[2]
+	var r_bottom: int = ratios[3]
 
 	var arr_mesh: ArrayMesh = null
 	var col_shape: Shape3D = null
-	var cached := _get_cached_chunk_geometry(coord, grid)
+	var cached := _get_cached_chunk_geometry(coord, grid, border_sig)
 	if not cached.is_empty():
 		arr_mesh = cached["mesh"] as ArrayMesh
 		col_shape = cached["shape"] as Shape3D
 	else:
+		var snap_left := g_left < grid and (grid % g_left) != 0
+		var snap_right := g_right < grid and (grid % g_right) != 0
+		var snap_top := g_top < grid and (grid % g_top) != 0
+		var snap_bottom := g_bottom < grid and (grid % g_bottom) != 0
+		var left_samples: Array[Dictionary] = _build_edge_coarse_samples(origin_x, origin_z, 0.0, CHUNK_SIZE, g_left) if snap_left else ([] as Array[Dictionary])
+		var right_samples: Array[Dictionary] = _build_edge_coarse_samples(origin_x + CHUNK_SIZE, origin_z, 0.0, CHUNK_SIZE, g_right) if snap_right else ([] as Array[Dictionary])
+		var top_samples: Array[Dictionary] = _build_edge_coarse_samples(origin_x, origin_z, CHUNK_SIZE, 0.0, g_top) if snap_top else ([] as Array[Dictionary])
+		var bottom_samples: Array[Dictionary] = _build_edge_coarse_samples(origin_x, origin_z + CHUNK_SIZE, CHUNK_SIZE, 0.0, g_bottom) if snap_bottom else ([] as Array[Dictionary])
+
 		var step := CHUNK_SIZE / float(grid)
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 		var stride := grid + 1
+		var vert_map := PackedInt32Array()
+		vert_map.resize(stride * stride)
+		vert_map.fill(-1)
+		var border_top: Dictionary = {}
+		var border_bottom: Dictionary = {}
+		var border_left: Dictionary = {}
+		var border_right: Dictionary = {}
+		var next_v := 0
 		for iz in range(stride):
 			var wz := origin_z + float(iz) * step
 			for ix in range(stride):
+				if ix == 0 and r_left > 1 and (iz % r_left) != 0:
+					continue
+				if ix == grid and r_right > 1 and (iz % r_right) != 0:
+					continue
+				if iz == 0 and r_top > 1 and (ix % r_top) != 0:
+					continue
+				if iz == grid and r_bottom > 1 and (ix % r_bottom) != 0:
+					continue
 				var wx := origin_x + float(ix) * step
-				var wy := get_terrain_height(wx, wz)
-				var wn := get_terrain_normal(wx, wz)
-				var wc := get_terrain_vertex_color(wx, wy, wz, wn)
+				var wy: float
+				var wn: Vector3
+				var wc: Color
+				var wb: Color
+				var snapped: Dictionary = {}
+				if ix == 0 and snap_left:
+					snapped = _eval_snapped_edge_sample(left_samples, iz, grid, g_left)
+				elif ix == grid and snap_right:
+					snapped = _eval_snapped_edge_sample(right_samples, iz, grid, g_right)
+				elif iz == 0 and snap_top:
+					snapped = _eval_snapped_edge_sample(top_samples, ix, grid, g_top)
+				elif iz == grid and snap_bottom:
+					snapped = _eval_snapped_edge_sample(bottom_samples, ix, grid, g_bottom)
+				if not snapped.is_empty():
+					wy = float(snapped["y"])
+					wn = snapped["n"] as Vector3
+					wc = snapped["c"] as Color
+					wb = snapped["wb"] as Color
+				else:
+					wy = get_terrain_height(wx, wz)
+					wn = get_terrain_normal(wx, wz)
+					var attrs := _sample_terrain_vertex_attrs(wx, wy, wz, wn)
+					wc = attrs["color"] as Color
+					wb = attrs["weights"] as Color
 				st.set_normal(wn)
 				st.set_color(wc)
 				st.set_uv(Vector2(wx * 0.12, wz * 0.12))
+				st.set_custom(0, wb)
 				st.add_vertex(Vector3(wx, wy, wz))
-		for iz in range(grid):
-			for ix in range(grid):
-				var i00 := iz * stride + ix
-				var i10 := i00 + 1
-				var i01 := i00 + stride
-				var i11 := i01 + 1
-				st.add_index(i00)
-				st.add_index(i10)
-				st.add_index(i11)
-				st.add_index(i00)
-				st.add_index(i11)
-				st.add_index(i01)
+				vert_map[iz * stride + ix] = next_v
+				next_v += 1
+				if iz == 0 or iz == grid or ix == 0 or ix == grid:
+					var bdata := {"x": wx, "y": wy, "z": wz, "n": wn, "c": wc, "wb": wb}
+					if iz == 0:
+						border_top[ix] = bdata
+					if iz == grid:
+						border_bottom[ix] = bdata
+					if ix == 0:
+						border_left[iz] = bdata
+					if ix == grid:
+						border_right[iz] = bdata
+
+		var add_tri := func(ax: int, az: int, bx: int, bz: int, cx: int, cz: int) -> void:
+			var ia: int = vert_map[az * stride + ax]
+			var ib: int = vert_map[bz * stride + bx]
+			var ic: int = vert_map[cz * stride + cx]
+			if ia >= 0 and ib >= 0 and ic >= 0:
+				st.add_index(ia)
+				st.add_index(ib)
+				st.add_index(ic)
+
+		# Interior grid [1 .. grid-2] x [1 .. grid-2]
+		for iz in range(1, grid - 1):
+			for ix in range(1, grid - 1):
+				add_tri.call(ix, iz, ix + 1, iz, ix + 1, iz + 1)
+				add_tri.call(ix, iz, ix + 1, iz + 1, ix, iz + 1)
+
+		# Top border strip (iz = 0 -> 1)
+		var x_pos := 0
+		while x_pos < grid:
+			var x1: int = x_pos + r_top
+			if x_pos == 0:
+				add_tri.call(0, 0, x1, 0, 1, 1)
+				for xk in range(1, x1):
+					add_tri.call(xk, 1, x1, 0, xk + 1, 1)
+			elif x1 == grid:
+				for xk in range(x_pos, grid - 1):
+					add_tri.call(xk, 1, x_pos, 0, xk + 1, 1)
+				add_tri.call(grid - 1, 1, x_pos, 0, grid, 0)
+			elif r_top == 1:
+				add_tri.call(x_pos, 0, x1, 0, x1, 1)
+				add_tri.call(x_pos, 0, x1, 1, x_pos, 1)
+			else:
+				var x_mid: int = x_pos + r_top / 2
+				for xk in range(x_pos, x_mid):
+					add_tri.call(xk, 1, x_pos, 0, xk + 1, 1)
+				add_tri.call(x_mid, 1, x_pos, 0, x1, 0)
+				for xk in range(x_mid, x1):
+					add_tri.call(xk, 1, x1, 0, xk + 1, 1)
+			x_pos = x1
+
+		# Bottom border strip (iz = grid-1 -> grid)
+		x_pos = 0
+		while x_pos < grid:
+			var x1: int = x_pos + r_bottom
+			if x_pos == 0:
+				add_tri.call(0, grid, 1, grid - 1, x1, grid)
+				for xk in range(1, x1):
+					add_tri.call(xk, grid - 1, xk + 1, grid - 1, x1, grid)
+			elif x1 == grid:
+				for xk in range(x_pos, grid - 1):
+					add_tri.call(xk, grid - 1, xk + 1, grid - 1, x_pos, grid)
+				add_tri.call(grid - 1, grid - 1, grid, grid, x_pos, grid)
+			elif r_bottom == 1:
+				add_tri.call(x_pos, grid - 1, x1, grid - 1, x1, grid)
+				add_tri.call(x_pos, grid - 1, x1, grid, x_pos, grid)
+			else:
+				var x_mid: int = x_pos + r_bottom / 2
+				for xk in range(x_pos, x_mid):
+					add_tri.call(xk, grid - 1, xk + 1, grid - 1, x_pos, grid)
+				add_tri.call(x_mid, grid - 1, x1, grid, x_pos, grid)
+				for xk in range(x_mid, x1):
+					add_tri.call(xk, grid - 1, xk + 1, grid - 1, x1, grid)
+			x_pos = x1
+
+		# Left border strip (ix = 0 -> 1)
+		var z_pos := 0
+		while z_pos < grid:
+			var z1: int = z_pos + r_left
+			if z_pos == 0:
+				add_tri.call(0, 0, 1, 1, 0, z1)
+				for zk in range(1, z1):
+					add_tri.call(1, zk, 1, zk + 1, 0, z1)
+			elif z1 == grid:
+				for zk in range(z_pos, grid - 1):
+					add_tri.call(1, zk, 1, zk + 1, 0, z_pos)
+				add_tri.call(1, grid - 1, 0, grid, 0, z_pos)
+			elif r_left == 1:
+				add_tri.call(0, z_pos, 1, z_pos, 1, z1)
+				add_tri.call(0, z_pos, 1, z1, 0, z1)
+			else:
+				var z_mid: int = z_pos + r_left / 2
+				for zk in range(z_pos, z_mid):
+					add_tri.call(1, zk, 1, zk + 1, 0, z_pos)
+				add_tri.call(1, z_mid, 0, z1, 0, z_pos)
+				for zk in range(z_mid, z1):
+					add_tri.call(1, zk, 1, zk + 1, 0, z1)
+			z_pos = z1
+
+		# Right border strip (ix = grid-1 -> grid)
+		z_pos = 0
+		while z_pos < grid:
+			var z1: int = z_pos + r_right
+			if z_pos == 0:
+				add_tri.call(grid, 0, grid, z1, grid - 1, 1)
+				for zk in range(1, z1):
+					add_tri.call(grid - 1, zk, grid, z1, grid - 1, zk + 1)
+			elif z1 == grid:
+				for zk in range(z_pos, grid - 1):
+					add_tri.call(grid - 1, zk, grid, z_pos, grid - 1, zk + 1)
+				add_tri.call(grid - 1, grid - 1, grid, z_pos, grid, grid)
+			elif r_right == 1:
+				add_tri.call(grid - 1, z_pos, grid, z_pos, grid, z1)
+				add_tri.call(grid - 1, z_pos, grid, z1, grid - 1, z1)
+			else:
+				var z_mid: int = z_pos + r_right / 2
+				for zk in range(z_pos, z_mid):
+					add_tri.call(grid - 1, zk, grid, z_pos, grid - 1, zk + 1)
+				add_tri.call(grid - 1, z_mid, grid, z_pos, grid, z1)
+				for zk in range(z_mid, z1):
+					add_tri.call(grid - 1, zk, grid, z1, grid - 1, zk + 1)
+			z_pos = z1
+
+		st.generate_tangents()
 		arr_mesh = st.commit()
 		col_shape = arr_mesh.create_trimesh_shape()
-		_add_chunk_skirt_surface(arr_mesh, origin_x, origin_z, grid, step)
-		_store_cached_chunk_geometry(coord, arr_mesh, col_shape, grid)
+		_add_chunk_skirt_surface(arr_mesh, origin_x, origin_z, grid, step, ratios, {
+			"top": border_top,
+			"bottom": border_bottom,
+			"left": border_left,
+			"right": border_right
+		})
+		_store_cached_chunk_geometry(coord, arr_mesh, col_shape, grid, border_sig)
 
 	var center_x := origin_x + CHUNK_SIZE * 0.5
 	var center_z := origin_z + CHUNK_SIZE * 0.5
@@ -1508,9 +2009,7 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 
 	var mi := MeshInstance3D.new()
 	mi.mesh = arr_mesh
-	var terrain_mat: Material = _biome_terrain_shader_mats.get(biome, _terrain_shader_mat) as Material
-	if terrain_mat == null:
-		terrain_mat = _biome_terrain_mats.get(biome, _terrain_shared_mat) as Material
+	var terrain_mat: Material = _terrain_shader_mat if _terrain_shader_mat != null else (_biome_terrain_mats.get(biome, _terrain_shared_mat) as Material)
 	mi.material_override = terrain_mat
 	chunk_root.add_child(mi)
 
@@ -1557,9 +2056,14 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 					pnode = _add_sandstone_butte(chunk_root, ppos, sc, Color(0.68, 0.42, 0.24), yaw)
 					kind = "Sandstone Spire"
 			"Frostpeak Tundra":
-				pnode = _add_crystal_cluster(chunk_root, ppos, sc, Color(0.66, 0.88, 1.0), true, yaw)
-				kind = "Glacial Crystal"
-				mat_name = "Spirit Crystal"
+				if i < 2:
+					pnode = _add_pine_tree(chunk_root, ppos, sc, true)
+					kind = "Pine Tree"
+					mat_name = "Hardwood"
+				else:
+					pnode = _add_crystal_cluster(chunk_root, ppos, sc, Color(0.231, 0.549, 0.769), true, yaw)
+					kind = "Glacial Crystal"
+					mat_name = "Spirit Crystal"
 			"Obsidian Ashlands":
 				pnode = _add_basalt_columns(chunk_root, ppos, sc, i < 2, Color(0.14, 0.13, 0.17), yaw)
 				kind = "Basalt Spire"
@@ -1586,7 +2090,7 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 				mat_name = "Astral Essence"
 			_:
 				if i < 2:
-					pnode = _add_pine_tree(chunk_root, ppos, sc)
+					pnode = _add_pine_tree(chunk_root, ppos, sc, false)
 					kind = "Pine Tree"
 					mat_name = "Hardwood"
 				elif i == 2:
@@ -1658,7 +2162,8 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 
 	add_child(chunk_root)
 	chunk_nodes[coord] = chunk_root
-	chunk_lod_levels[coord] = get_chunk_lod_level(coord)
+	chunk_lod_levels[coord] = target_lod
+	_chunk_border_sigs[coord] = border_sig
 	if not _suppress_chunk_built_signal:
 		chunk_built.emit(coord, Vector3(center_x, get_terrain_height(center_x, center_z), center_z), biome)
 
@@ -1700,6 +2205,12 @@ func _ensure_shared_chunk_resources() -> void:
 	_biome_terrain_shader_mats.clear()
 	_biome_terrain_base_state.clear()
 	var macro_tex_size: int = 128 if (optimizer != null and optimizer.is_8gb_hdd_profile_active) else 256
+	var grass_albedo_tex: Texture2D = _load_terrain_texture("%s/terrain_grass_albedo.png" % TERRAIN_TEXTURE_ROOT)
+	var grass_normal_tex: Texture2D = _load_terrain_texture("%s/terrain_grass_normal.png" % TERRAIN_TEXTURE_ROOT)
+	var grass_orm_tex: Texture2D = _load_terrain_texture("%s/terrain_grass_orm.png" % TERRAIN_TEXTURE_ROOT)
+	var sand_albedo_tex: Texture2D = _load_terrain_texture("%s/terrain_sand_albedo.png" % TERRAIN_TEXTURE_ROOT)
+	var sand_normal_tex: Texture2D = _load_terrain_texture("%s/terrain_sand_normal.png" % TERRAIN_TEXTURE_ROOT)
+	var sand_orm_tex: Texture2D = _load_terrain_texture("%s/terrain_sand_orm.png" % TERRAIN_TEXTURE_ROOT)
 	var cliff_albedo_tex: Texture2D = _load_terrain_texture("%s/terrain_stone_albedo.png" % TERRAIN_TEXTURE_ROOT)
 	var cliff_normal_tex: Texture2D = _load_terrain_texture("%s/terrain_stone_normal.png" % TERRAIN_TEXTURE_ROOT)
 	var cliff_orm_tex: Texture2D = _load_terrain_texture("%s/terrain_stone_orm.png" % TERRAIN_TEXTURE_ROOT)
@@ -1722,6 +2233,51 @@ func _ensure_shared_chunk_resources() -> void:
 	_river_water_shader_mat.set_shader_parameter("shallow_color", Color(0.16, 0.54, 0.68, 0.72))
 	_river_water_shader_mat.set_shader_parameter("ripple_scale", 0.14)
 	_river_water_shader_mat.set_shader_parameter("wave_time_scale", 1.35)
+
+	var neutral_macro_cfg: Dictionary = {
+		"noise_kind": "simplex",
+		"fractal_kind": "fbm",
+		"freq": 0.032,
+		"octaves": 4,
+		"macro_bump": 2.0,
+		"ramp": [Color(0.80, 0.80, 0.80), Color(0.92, 0.92, 0.92), Color(1.0, 1.0, 1.0)]
+	}
+	var unified_macro_alb: NoiseTexture2D = _build_biome_macro_noise_texture(7109, neutral_macro_cfg, false, macro_tex_size)
+	var unified_macro_nrm: NoiseTexture2D = _build_biome_macro_noise_texture(8111, neutral_macro_cfg, true, macro_tex_size)
+
+	_terrain_shader_mat = ShaderMaterial.new()
+	_terrain_shader_mat.shader = TERRAIN_SHADER
+	_terrain_shader_mat.set_shader_parameter("biome_albedo", Color(1.0, 1.0, 1.0, 1.0))
+	_terrain_shader_mat.set_shader_parameter("base_roughness", 0.76)
+	_terrain_shader_mat.set_shader_parameter("base_metallic", 0.02)
+	_terrain_shader_mat.set_shader_parameter("base_specular", 0.48)
+	_terrain_shader_mat.set_shader_parameter("normal_strength", 0.44)
+	_terrain_shader_mat.set_shader_parameter("macro_noise_tex", unified_macro_alb)
+	_terrain_shader_mat.set_shader_parameter("macro_normal_tex", unified_macro_nrm)
+	if grass_albedo_tex != null:
+		_terrain_shader_mat.set_shader_parameter("detail_albedo_tex", grass_albedo_tex)
+	if grass_normal_tex != null:
+		_terrain_shader_mat.set_shader_parameter("detail_normal_tex", grass_normal_tex)
+	if grass_orm_tex != null:
+		_terrain_shader_mat.set_shader_parameter("detail_orm_tex", grass_orm_tex)
+	if sand_albedo_tex != null:
+		_terrain_shader_mat.set_shader_parameter("sand_albedo_tex", sand_albedo_tex)
+	if sand_normal_tex != null:
+		_terrain_shader_mat.set_shader_parameter("sand_normal_tex", sand_normal_tex)
+	if sand_orm_tex != null:
+		_terrain_shader_mat.set_shader_parameter("sand_orm_tex", sand_orm_tex)
+	if cliff_albedo_tex != null:
+		_terrain_shader_mat.set_shader_parameter("cliff_albedo_tex", cliff_albedo_tex)
+	if cliff_normal_tex != null:
+		_terrain_shader_mat.set_shader_parameter("cliff_normal_tex", cliff_normal_tex)
+	if cliff_orm_tex != null:
+		_terrain_shader_mat.set_shader_parameter("cliff_orm_tex", cliff_orm_tex)
+	if snow_albedo_tex != null:
+		_terrain_shader_mat.set_shader_parameter("snow_albedo_tex", snow_albedo_tex)
+	if snow_normal_tex != null:
+		_terrain_shader_mat.set_shader_parameter("snow_normal_tex", snow_normal_tex)
+	if snow_orm_tex != null:
+		_terrain_shader_mat.set_shader_parameter("snow_orm_tex", snow_orm_tex)
 
 	var biome_index := 0
 	for bname_var in BIOME_TERRAIN_PROFILES.keys():
@@ -1757,7 +2313,7 @@ func _ensure_shared_chunk_resources() -> void:
 		var orm_tex := _load_terrain_texture("%s/%s_orm.png" % [TERRAIN_TEXTURE_ROOT, profile_name])
 
 		bm.detail_enabled = (detail_albedo_tex != null or detail_normal_tex != null)
-		bm.detail_blend_mode = BaseMaterial3D.DETAIL_BLEND_MODE_MUL
+		bm.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
 		bm.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
 		if detail_albedo_tex != null:
 			bm.detail_albedo = detail_albedo_tex
@@ -1798,6 +2354,12 @@ func _ensure_shared_chunk_resources() -> void:
 			sm.set_shader_parameter("detail_normal_tex", detail_normal_tex)
 		if orm_tex != null:
 			sm.set_shader_parameter("detail_orm_tex", orm_tex)
+		if sand_albedo_tex != null:
+			sm.set_shader_parameter("sand_albedo_tex", sand_albedo_tex)
+		if sand_normal_tex != null:
+			sm.set_shader_parameter("sand_normal_tex", sand_normal_tex)
+		if sand_orm_tex != null:
+			sm.set_shader_parameter("sand_orm_tex", sand_orm_tex)
 		if cliff_albedo_tex != null:
 			sm.set_shader_parameter("cliff_albedo_tex", cliff_albedo_tex)
 		if cliff_normal_tex != null:
@@ -1811,8 +2373,6 @@ func _ensure_shared_chunk_resources() -> void:
 		if snow_orm_tex != null:
 			sm.set_shader_parameter("snow_orm_tex", snow_orm_tex)
 		_biome_terrain_shader_mats[bname] = sm
-		if _terrain_shader_mat == null:
-			_terrain_shader_mat = sm
 
 		_biome_terrain_mats[bname] = bm
 		_biome_terrain_base_state[bname] = {
@@ -2085,7 +2645,7 @@ func apply_weather_surface_state(wetness: float, snow_cover: float) -> void:
 	var snow_albedo_tex: Texture2D = _load_terrain_texture("%s/terrain_snow_albedo.png" % TERRAIN_TEXTURE_ROOT)
 	var snow_normal_tex: Texture2D = _load_terrain_texture("%s/terrain_snow_normal.png" % TERRAIN_TEXTURE_ROOT)
 	var snow_orm_tex: Texture2D = _load_terrain_texture("%s/terrain_snow_orm.png" % TERRAIN_TEXTURE_ROOT)
-	var snow_tint := Color(0.86, 0.91, 0.97)
+	var snow_tint := Color(0.76, 0.82, 0.88)
 	var frost_profile: Dictionary = BIOME_TERRAIN_PROFILES.get("Frostpeak Tundra", {}) as Dictionary
 	var snow_orm_r: float = maxf(float(frost_profile.get("orm_r", 0.543)), 0.08)
 
@@ -2136,6 +2696,10 @@ func apply_weather_surface_state(wetness: float, snow_cover: float) -> void:
 			bm.roughness = clampf(eff_target_rough, 0.05, 1.0)
 
 	var storm_dark: float = clampf(w * 0.25, 0.0, 0.45)
+	if _terrain_shader_mat != null:
+		_terrain_shader_mat.set_shader_parameter("weather_wetness", w)
+		_terrain_shader_mat.set_shader_parameter("weather_snow_cover", s)
+		_terrain_shader_mat.set_shader_parameter("storm_darkening", storm_dark)
 	for bname_var in _biome_terrain_shader_mats.keys():
 		var sm: ShaderMaterial = _biome_terrain_shader_mats[bname_var] as ShaderMaterial
 		if sm != null:
@@ -2150,6 +2714,7 @@ func _add_ore_vein(parent: Node3D, pos: Vector3, ore_idx: int, sc: float) -> Mes
 	m.position = pos + Vector3(0.0, 0.72 * sc, 0.0)
 	m.rotation.y = float(ore_idx) * 0.9
 	m.material_override = _ore_mats.get(ore_idx)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(m)
 	return m
 
@@ -2162,19 +2727,45 @@ func _add_biome_pillar(parent: Node3D, pos: Vector3, sc: float, col: Color, emis
 	var mkey := "%s_%s" % [col.to_html(false), "E" if emissive else "N"]
 	if not _pillar_mats.has(mkey):
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = col
+		mat.albedo_color = _clamp_terrain_albedo(col)
 		mat.roughness = 0.65
 		if emissive:
 			mat.emission_enabled = true
 			mat.emission = col
-			mat.emission_energy_multiplier = 1.4
+			mat.emission_energy_multiplier = 0.85
 		_pillar_mats[mkey] = mat
 	m.material_override = _pillar_mats[mkey]
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(m)
 	return m
 
-func _add_pine_tree(parent: Node3D, pos: Vector3, sc: float) -> Node3D:
+func _tint_tree_crown(tree_root: Node3D, tint_col: Color, strength: float) -> void:
+	if tree_root == null:
+		return
+	var crown: Node = tree_root.find_child("tree_crown", true, false)
+	if crown != null:
+		GlbAssetLibrary.apply_pbr_tint(crown, tint_col, tint_col, Color.BLACK, 0.0, strength)
+	else:
+		GlbAssetLibrary.apply_pbr_tint(tree_root, tint_col, tint_col, Color.BLACK, 0.0, strength * 0.65)
+
+func _add_pine_tree(parent: Node3D, pos: Vector3, sc: float, frosted: bool = false) -> Node3D:
 	_ensure_shared_chunk_resources()
+	var q_pine: Node3D = WorldDressingHelper.spawn_nature_prop("pine", pos, sc, fmod(absf(pos.x * 0.37 + pos.z * 0.53), TAU), frosted)
+	if q_pine != null:
+		parent.add_child(q_pine)
+		return q_pine
+	var glb_tree: Node3D = GlbAssetLibrary.instantiate("tree_lowpoly", false)
+	if glb_tree != null:
+		glb_tree.position = pos
+		glb_tree.scale = Vector3.ONE * (sc * 1.65)
+		glb_tree.rotation.y = fmod(absf(pos.x * 0.37 + pos.z * 0.53), TAU)
+		if frosted:
+			_tint_tree_crown(glb_tree, Color(0.769, 0.847, 0.902), 0.62) # #C4D8E6 non-emissive frost
+		else:
+			_tint_tree_crown(glb_tree, Color(0.18, 0.40, 0.24), 0.35)
+		parent.add_child(glb_tree)
+		return glb_tree
+
 	var tree := Node3D.new()
 	tree.position = pos
 	tree.scale = Vector3.ONE * sc
@@ -2183,8 +2774,10 @@ func _add_pine_tree(parent: Node3D, pos: Vector3, sc: float) -> Node3D:
 	trunk.mesh = _pine_trunk_mesh
 	trunk.position.y = 1.4
 	trunk.material_override = _pine_trunk_mat
+	trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tree.add_child(trunk)
 
+	var crown_mat: StandardMaterial3D = _get_prop_kit_mat("frosted_pine_crown", Color(0.769, 0.847, 0.902), 0.78, false) if frosted else _pine_crown_mat
 	for tier in range(3):
 		var crown := MeshInstance3D.new()
 		crown.mesh = _pine_crown_mesh
@@ -2192,7 +2785,8 @@ func _add_pine_tree(parent: Node3D, pos: Vector3, sc: float) -> Node3D:
 		crown.scale = Vector3(tier_scale, 0.56, tier_scale)
 		crown.position.y = 2.6 + float(tier) * 1.15
 		crown.rotation.y = float(tier) * 0.85
-		crown.material_override = _pine_crown_mat
+		crown.material_override = crown_mat
+		crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		tree.add_child(crown)
 
 	parent.add_child(tree)
@@ -2200,6 +2794,19 @@ func _add_pine_tree(parent: Node3D, pos: Vector3, sc: float) -> Node3D:
 
 func _add_oak_tree(parent: Node3D, pos: Vector3, sc: float, yaw: float) -> Node3D:
 	_ensure_shared_chunk_resources()
+	var q_oak: Node3D = WorldDressingHelper.spawn_nature_prop("oak", pos, sc, yaw)
+	if q_oak != null:
+		parent.add_child(q_oak)
+		return q_oak
+	var glb_tree: Node3D = GlbAssetLibrary.instantiate("tree_lowpoly", false)
+	if glb_tree != null:
+		glb_tree.position = pos
+		glb_tree.scale = Vector3(sc * 1.95, sc * 1.55, sc * 1.95)
+		glb_tree.rotation.y = yaw
+		_tint_tree_crown(glb_tree, Color(0.24, 0.46, 0.24), 0.30)
+		parent.add_child(glb_tree)
+		return glb_tree
+
 	var tree := Node3D.new()
 	tree.position = pos
 	tree.scale = Vector3.ONE * sc
@@ -2210,6 +2817,7 @@ func _add_oak_tree(parent: Node3D, pos: Vector3, sc: float, yaw: float) -> Node3
 	trunk.scale = Vector3(1.25, 0.95, 1.25)
 	trunk.position.y = 1.25
 	trunk.material_override = _pine_trunk_mat
+	trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	tree.add_child(trunk)
 
 	var offsets: Array[Vector3] = [
@@ -2225,6 +2833,7 @@ func _add_oak_tree(parent: Node3D, pos: Vector3, sc: float, yaw: float) -> Node3
 		canopy.scale = Vector3(csc, csc * 0.82, csc)
 		canopy.position = offsets[idx]
 		canopy.material_override = _oak_canopy_mat
+		canopy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		tree.add_child(canopy)
 
 	parent.add_child(tree)
@@ -2243,6 +2852,7 @@ func _add_desert_saguaro(parent: Node3D, pos: Vector3, sc: float, yaw: float) ->
 	stem.scale = Vector3(1.25, 2.3, 1.25)
 	stem.position.y = 1.6
 	stem.material_override = mat
+	stem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cactus.add_child(stem)
 
 	var top_cap := MeshInstance3D.new()
@@ -2250,6 +2860,7 @@ func _add_desert_saguaro(parent: Node3D, pos: Vector3, sc: float, yaw: float) ->
 	top_cap.scale = Vector3(1.25, 1.25, 1.25)
 	top_cap.position.y = 3.2
 	top_cap.material_override = mat
+	top_cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cactus.add_child(top_cap)
 
 	for side in [-1.0, 1.0]:
@@ -2260,6 +2871,7 @@ func _add_desert_saguaro(parent: Node3D, pos: Vector3, sc: float, yaw: float) ->
 		horiz.rotation.z = PI * 0.5
 		horiz.position = Vector3(side * 0.42, arm_h, 0.0)
 		horiz.material_override = mat
+		horiz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cactus.add_child(horiz)
 
 		var vert := MeshInstance3D.new()
@@ -2267,6 +2879,7 @@ func _add_desert_saguaro(parent: Node3D, pos: Vector3, sc: float, yaw: float) ->
 		vert.scale = Vector3(0.85, 0.85, 0.85)
 		vert.position = Vector3(side * 0.78, arm_h + 0.58, 0.0)
 		vert.material_override = mat
+		vert.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cactus.add_child(vert)
 
 		var arm_cap := MeshInstance3D.new()
@@ -2274,6 +2887,7 @@ func _add_desert_saguaro(parent: Node3D, pos: Vector3, sc: float, yaw: float) ->
 		arm_cap.scale = Vector3(0.85, 0.85, 0.85)
 		arm_cap.position = Vector3(side * 0.78, arm_h + 1.18, 0.0)
 		arm_cap.material_override = mat
+		arm_cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cactus.add_child(arm_cap)
 
 	parent.add_child(cactus)
@@ -2298,6 +2912,7 @@ func _add_sandstone_butte(parent: Node3D, pos: Vector3, sc: float, col: Color, y
 		tier.position = Vector3(float(i) * 0.12, y_accum + h_m * 0.5, float(i % 2) * 0.08)
 		tier.rotation.y = float(i) * 0.55
 		tier.material_override = mat
+		tier.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		butte.add_child(tier)
 		y_accum += h_m * 0.88
 
@@ -2311,7 +2926,7 @@ func _add_basalt_columns(parent: Node3D, pos: Vector3, sc: float, with_ember: bo
 	cluster.scale = Vector3.ONE * sc
 	cluster.rotation.y = yaw
 	var rock_mat := _get_prop_kit_mat("basalt_%s" % col.to_html(false), col, 0.78, false)
-	var ember_mat := _get_prop_kit_mat("basalt_ember", Color(0.95, 0.34, 0.12), 0.45, true)
+	var ember_mat := _get_prop_kit_mat("basalt_ember", Color(0.95, 0.34, 0.12), 0.45, true, 0.72)
 
 	var specs: Array[Array] = [
 		[Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.15, 1.0), Vector2(0.04, -0.03)],
@@ -2330,6 +2945,7 @@ func _add_basalt_columns(parent: Node3D, pos: Vector3, sc: float, with_ember: bo
 		col_node.position = ofs + Vector3(0.0, 1.6 * csc.y, 0.0)
 		col_node.rotation = Vector3(tilt.x, float(idx) * 0.6, tilt.y)
 		col_node.material_override = ember_mat if (with_ember and idx == 1) else rock_mat
+		col_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cluster.add_child(col_node)
 
 	parent.add_child(cluster)
@@ -2341,13 +2957,35 @@ func _add_crystal_cluster(parent: Node3D, pos: Vector3, sc: float, col: Color, e
 	cluster.position = pos
 	cluster.scale = Vector3.ONE * sc
 	cluster.rotation.y = yaw
-	var mat := _get_prop_kit_mat("crystal_%s_%s" % [col.to_html(false), "E" if emissive else "N"], col, 0.24, emissive)
+
+	# Cool glacial #3B8CC4 tint when near-white/cyan, restrained emission <= 0.28
+	var eff_col: Color = Color(0.231, 0.549, 0.769) if (col.r > 0.50 and col.b > 0.85) else col
+	var mat := _get_prop_kit_mat("crystal_%s_%s" % [eff_col.to_html(false), "E" if emissive else "N"], eff_col, 0.22, emissive, 0.25)
+	mat.metallic = 0.08
+
+	# Textured stone pedestal so shards emerge from rock instead of piercing bare snow
+	var pedestal := MeshInstance3D.new()
+	pedestal.mesh = _unit_boulder_mesh
+	pedestal.scale = Vector3(1.15, 0.50, 1.05)
+	pedestal.position = Vector3(0.0, 0.20, 0.0)
+	pedestal.material_override = _boulder_mat
+	pedestal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cluster.add_child(pedestal)
+
+	var chip := MeshInstance3D.new()
+	chip.mesh = _boulder_chip_mesh
+	chip.scale = Vector3(0.85, 0.65, 0.85)
+	chip.position = Vector3(0.56, 0.14, -0.32)
+	chip.rotation.y = 0.8
+	chip.material_override = _boulder_mat
+	chip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cluster.add_child(chip)
 
 	var shards: Array[Array] = [
-		[Vector3(0.0, 0.0, 0.0), Vector3(1.1, 1.3, 1.1), Vector3(0.06, 0.0, -0.05)],
-		[Vector3(0.38, 0.0, 0.24), Vector3(0.75, 0.95, 0.75), Vector3(0.28, 0.5, -0.22)],
-		[Vector3(-0.34, 0.0, 0.28), Vector3(0.68, 0.85, 0.68), Vector3(0.24, 1.1, 0.30)],
-		[Vector3(0.12, 0.0, -0.36), Vector3(0.62, 0.78, 0.62), Vector3(-0.32, 0.2, 0.14)]
+		[Vector3(0.0, 0.28, 0.0), Vector3(1.05, 1.25, 1.05), Vector3(0.06, 0.0, -0.05)],
+		[Vector3(0.36, 0.22, 0.22), Vector3(0.72, 0.92, 0.72), Vector3(0.28, 0.5, -0.22)],
+		[Vector3(-0.32, 0.22, 0.26), Vector3(0.66, 0.82, 0.66), Vector3(0.24, 1.1, 0.30)],
+		[Vector3(0.10, 0.22, -0.34), Vector3(0.60, 0.75, 0.60), Vector3(-0.32, 0.2, 0.14)]
 	]
 	for sp in shards:
 		var ofs: Vector3 = sp[0] as Vector3
@@ -2356,9 +2994,10 @@ func _add_crystal_cluster(parent: Node3D, pos: Vector3, sc: float, col: Color, e
 		var shard := MeshInstance3D.new()
 		shard.mesh = _crystal_shard_mesh
 		shard.scale = s_sc
-		shard.position = ofs + Vector3(0.0, 1.2 * s_sc.y, 0.0)
+		shard.position = ofs + Vector3(0.0, 1.05 * s_sc.y, 0.0)
 		shard.rotation = rot
 		shard.material_override = mat
+		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cluster.add_child(shard)
 
 	parent.add_child(cluster)
@@ -2383,6 +3022,7 @@ func _add_marsh_reeds(parent: Node3D, pos: Vector3, sc: float, yaw: float) -> No
 		stalk.position = Vector3(cos(ang) * rad, 0.9 * h_sc, sin(ang) * rad)
 		stalk.rotation = Vector3(sin(ang) * 0.14, 0.0, -cos(ang) * 0.14)
 		stalk.material_override = stalk_mat
+		stalk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		tuft.add_child(stalk)
 
 		if i % 2 == 0:
@@ -2391,6 +3031,7 @@ func _add_marsh_reeds(parent: Node3D, pos: Vector3, sc: float, yaw: float) -> No
 			head.position = Vector3(cos(ang) * (rad + 0.12), 1.55 * h_sc, sin(ang) * (rad + 0.12))
 			head.rotation = stalk.rotation
 			head.material_override = head_mat
+			head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			tuft.add_child(head)
 
 	parent.add_child(tuft)
@@ -2398,6 +3039,14 @@ func _add_marsh_reeds(parent: Node3D, pos: Vector3, sc: float, yaw: float) -> No
 
 func _add_boulder(parent: Node3D, pos: Vector3, sc: float) -> Node3D:
 	_ensure_shared_chunk_resources()
+	var glb_rock: Node3D = GlbAssetLibrary.instantiate("rock", false)
+	if glb_rock != null:
+		glb_rock.position = pos
+		glb_rock.scale = Vector3.ONE * (sc * 1.45)
+		glb_rock.rotation.y = fmod(absf(pos.x * 0.61 - pos.z * 0.43), TAU)
+		parent.add_child(glb_rock)
+		return glb_rock
+
 	var cluster := Node3D.new()
 	cluster.position = pos
 	cluster.scale = Vector3.ONE * sc
@@ -2407,6 +3056,7 @@ func _add_boulder(parent: Node3D, pos: Vector3, sc: float) -> Node3D:
 	rock.scale = Vector3(1.05, 0.88, 0.95)
 	rock.position = Vector3(0.0, 0.38, 0.0)
 	rock.material_override = _boulder_mat
+	rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cluster.add_child(rock)
 
 	var chip1 := MeshInstance3D.new()
@@ -2414,6 +3064,7 @@ func _add_boulder(parent: Node3D, pos: Vector3, sc: float) -> Node3D:
 	chip1.position = Vector3(0.72, 0.22, 0.38)
 	chip1.rotation.y = 0.7
 	chip1.material_override = _boulder_mat
+	chip1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cluster.add_child(chip1)
 
 	var chip2 := MeshInstance3D.new()
@@ -2421,12 +3072,13 @@ func _add_boulder(parent: Node3D, pos: Vector3, sc: float) -> Node3D:
 	chip2.scale = Vector3(0.75, 0.70, 0.80)
 	chip2.position = Vector3(-0.62, 0.18, -0.45)
 	chip2.material_override = _boulder_mat
+	chip2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	cluster.add_child(chip2)
 
 	parent.add_child(cluster)
 	return cluster
 
-func _get_prop_kit_mat(key: String, col: Color, rough: float, emit: bool) -> StandardMaterial3D:
+func _get_prop_kit_mat(key: String, col: Color, rough: float, emit: bool, emit_energy: float = 0.25) -> StandardMaterial3D:
 	if _prop_kit_mats.has(key):
 		return _prop_kit_mats[key] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
@@ -2435,48 +3087,75 @@ func _get_prop_kit_mat(key: String, col: Color, rough: float, emit: bool) -> Sta
 	if emit:
 		mat.emission_enabled = true
 		mat.emission = col
-		mat.emission_energy_multiplier = 1.25
+		mat.emission_energy_multiplier = clampf(emit_energy, 0.0, 0.85)
 	_prop_kit_mats[key] = mat
 	return mat
 
-func _add_chunk_skirt_surface(arr_mesh: ArrayMesh, origin_x: float, origin_z: float, grid: int, step: float) -> void:
+func _add_chunk_skirt_surface(arr_mesh: ArrayMesh, origin_x: float, origin_z: float, grid: int, step: float, ratios: Array[int] = [1, 1, 1, 1], precomputed_edges: Dictionary = {}) -> void:
 	var skirt_depth := 1.4
+	var r_left: int = ratios[0] if ratios.size() >= 4 else 1
+	var r_right: int = ratios[1] if ratios.size() >= 4 else 1
+	var r_top: int = ratios[2] if ratios.size() >= 4 else 1
+	var r_bottom: int = ratios[3] if ratios.size() >= 4 else 1
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	var v_idx := 0
-	var edges: Array[Array] = []
-	for ix in range(grid):
-		edges.append([origin_x + float(ix) * step, origin_z, origin_x + float(ix + 1) * step, origin_z])
-		edges.append([origin_x + float(ix + 1) * step, origin_z + CHUNK_SIZE, origin_x + float(ix) * step, origin_z + CHUNK_SIZE])
-	for iz in range(grid):
-		edges.append([origin_x, origin_z + float(iz + 1) * step, origin_x, origin_z + float(iz) * step])
-		edges.append([origin_x + CHUNK_SIZE, origin_z + float(iz) * step, origin_x + CHUNK_SIZE, origin_z + float(iz + 1) * step])
-	for e in edges:
-		var x0: float = float(e[0])
-		var z0: float = float(e[1])
-		var x1: float = float(e[2])
-		var z1: float = float(e[3])
-		var y0 := get_terrain_height(x0, z0)
-		var y1 := get_terrain_height(x1, z1)
-		var n0 := get_terrain_normal(x0, z0)
-		var n1 := get_terrain_normal(x1, z1)
-		var c0 := get_terrain_vertex_color(x0, y0, z0, n0)
-		var c1 := get_terrain_vertex_color(x1, y1, z1, n1)
+	var b_top: Dictionary = precomputed_edges.get("top", {}) as Dictionary
+	var b_bottom: Dictionary = precomputed_edges.get("bottom", {}) as Dictionary
+	var b_left: Dictionary = precomputed_edges.get("left", {}) as Dictionary
+	var b_right: Dictionary = precomputed_edges.get("right", {}) as Dictionary
+
+	var emit_skirt_seg := func(x0: float, z0: float, x1: float, z1: float, d0: Dictionary, d1: Dictionary) -> void:
+		var y0: float
+		var n0: Vector3
+		var c0: Color
+		var wb0: Color
+		if not d0.is_empty():
+			y0 = float(d0["y"])
+			n0 = d0["n"] as Vector3
+			c0 = d0["c"] as Color
+			wb0 = d0["wb"] as Color
+		else:
+			y0 = get_terrain_height(x0, z0)
+			n0 = get_terrain_normal(x0, z0)
+			var a0 := _sample_terrain_vertex_attrs(x0, y0, z0, n0)
+			c0 = a0["color"] as Color
+			wb0 = a0["weights"] as Color
+		var y1: float
+		var n1: Vector3
+		var c1: Color
+		var wb1: Color
+		if not d1.is_empty():
+			y1 = float(d1["y"])
+			n1 = d1["n"] as Vector3
+			c1 = d1["c"] as Color
+			wb1 = d1["wb"] as Color
+		else:
+			y1 = get_terrain_height(x1, z1)
+			n1 = get_terrain_normal(x1, z1)
+			var a1 := _sample_terrain_vertex_attrs(x1, y1, z1, n1)
+			c1 = a1["color"] as Color
+			wb1 = a1["weights"] as Color
 		st.set_normal(n0)
 		st.set_color(c0)
 		st.set_uv(Vector2(x0 * 0.12, z0 * 0.12))
+		st.set_custom(0, wb0)
 		st.add_vertex(Vector3(x0, y0, z0))
 		st.set_normal(n1)
 		st.set_color(c1)
 		st.set_uv(Vector2(x1 * 0.12, z1 * 0.12))
+		st.set_custom(0, wb1)
 		st.add_vertex(Vector3(x1, y1, z1))
 		st.set_normal(n1)
 		st.set_color(c1)
-		st.set_uv(Vector2(x1 * 0.12, z1 * 0.12))
+		st.set_uv(Vector2(x1 * 0.12, z1 * 0.12 + skirt_depth * 0.12))
+		st.set_custom(0, wb1)
 		st.add_vertex(Vector3(x1, y1 - skirt_depth, z1))
 		st.set_normal(n0)
 		st.set_color(c0)
-		st.set_uv(Vector2(x0 * 0.12, z0 * 0.12))
+		st.set_uv(Vector2(x0 * 0.12, z0 * 0.12 + skirt_depth * 0.12))
+		st.set_custom(0, wb0)
 		st.add_vertex(Vector3(x0, y0 - skirt_depth, z0))
 		st.add_index(v_idx)
 		st.add_index(v_idx + 1)
@@ -2485,6 +3164,20 @@ func _add_chunk_skirt_surface(arr_mesh: ArrayMesh, origin_x: float, origin_z: fl
 		st.add_index(v_idx + 2)
 		st.add_index(v_idx + 3)
 		v_idx += 4
+
+	for ix in range(0, grid, r_top):
+		var ix1: int = mini(grid, ix + r_top)
+		emit_skirt_seg.call(origin_x + float(ix) * step, origin_z, origin_x + float(ix1) * step, origin_z, b_top.get(ix, {}) as Dictionary, b_top.get(ix1, {}) as Dictionary)
+	for ix in range(0, grid, r_bottom):
+		var ix1: int = mini(grid, ix + r_bottom)
+		emit_skirt_seg.call(origin_x + float(ix1) * step, origin_z + CHUNK_SIZE, origin_x + float(ix) * step, origin_z + CHUNK_SIZE, b_bottom.get(ix1, {}) as Dictionary, b_bottom.get(ix, {}) as Dictionary)
+	for iz in range(0, grid, r_left):
+		var iz1: int = mini(grid, iz + r_left)
+		emit_skirt_seg.call(origin_x, origin_z + float(iz1) * step, origin_x, origin_z + float(iz) * step, b_left.get(iz1, {}) as Dictionary, b_left.get(iz, {}) as Dictionary)
+	for iz in range(0, grid, r_right):
+		var iz1: int = mini(grid, iz + r_right)
+		emit_skirt_seg.call(origin_x + CHUNK_SIZE, origin_z + float(iz) * step, origin_x + CHUNK_SIZE, origin_z + float(iz1) * step, b_right.get(iz, {}) as Dictionary, b_right.get(iz1, {}) as Dictionary)
+	st.generate_tangents()
 	st.commit(arr_mesh)
 
 func _build_contoured_river_mesh(origin_x: float, origin_z: float) -> ArrayMesh:
@@ -2551,6 +3244,7 @@ func _build_contoured_river_mesh(origin_x: float, origin_z: float) -> ArrayMesh:
 			v_count += 4
 	if v_count == 0:
 		return null
+	st.generate_tangents()
 	return st.commit()
 
 func _build_crossed_grass_mesh() -> ArrayMesh:
@@ -2711,20 +3405,27 @@ func _spawn_placed_object_node(parent: Node3D, obj: Dictionary) -> Node3D:
 			cs.position.y = 1.4
 			root.add_child(cs)
 		"torch":
-			var post := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.07
-			cyl.bottom_radius = 0.11
-			cyl.height = 2.2
-			post.mesh = cyl
-			post.position.y = 1.1
-			post.material_override = _get_placed_mat("torch_post", Color(0.32, 0.22, 0.12))
-			root.add_child(post)
+			var glb_torch: Node3D = GlbAssetLibrary.instantiate("torch", false)
+			if glb_torch != null:
+				glb_torch.scale = Vector3.ONE * 2.4
+				root.add_child(glb_torch)
+			else:
+				var post := MeshInstance3D.new()
+				var cyl := CylinderMesh.new()
+				cyl.top_radius = 0.07
+				cyl.bottom_radius = 0.11
+				cyl.height = 2.2
+				post.mesh = cyl
+				post.position.y = 1.1
+				post.material_override = _get_placed_mat("torch_post", Color(0.32, 0.22, 0.12))
+				root.add_child(post)
 			var flame := OmniLight3D.new()
 			flame.position.y = 2.35
 			flame.light_color = Color(1.0, 0.72, 0.28)
 			flame.light_energy = 2.4
 			flame.omni_range = 16.0
+			flame.shadow_enabled = false
+			flame.light_bake_mode = Light3D.BAKE_DISABLED
 			root.add_child(flame)
 		"bed":
 			var bframe := MeshInstance3D.new()
@@ -2738,11 +3439,7 @@ func _spawn_placed_object_node(parent: Node3D, obj: Dictionary) -> Node3D:
 			cs.shape = bx
 			cs.position.y = 0.28
 			root.add_child(cs)
-			var lbl := Label3D.new()
-			lbl.text = "CAMP BED [E to Rest & Set Respawn]"
-			lbl.position.y = 1.4
-			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			lbl.modulate = Color(0.55, 1.0, 0.68)
+			var lbl: Label3D = BillboardLabelHelper.create_label("CAMP BED [E to Rest & Set Respawn]", Vector3(0.0, 1.4, 0.0), "bed", Color(0.55, 1.0, 0.68))
 			root.add_child(lbl)
 		"portal":
 			var arch := MeshInstance3D.new()
@@ -2751,24 +3448,30 @@ func _spawn_placed_object_node(parent: Node3D, obj: Dictionary) -> Node3D:
 			arch.rotation_degrees.x = 90.0
 			arch.material_override = _get_placed_mat("portal", Color(0.28, 0.92, 1.0), true)
 			root.add_child(arch)
-			var lbl := Label3D.new()
-			lbl.text = String(obj.get("label", "ASTRAL PORTAL [E]"))
-			lbl.position.y = 3.4
-			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			lbl.modulate = Color(0.45, 0.96, 1.0)
+			var lbl: Label3D = BillboardLabelHelper.create_label(String(obj.get("label", "ASTRAL PORTAL [E]")), Vector3(0.0, 3.4, 0.0), "portal", Color(0.45, 0.96, 1.0))
 			root.add_child(lbl)
 	parent.add_child(root)
 	return root
 
+func _erase_warm_cache_for_coord(coord: Vector2i) -> void:
+	var prefix := "%d,%d|" % [coord.x, coord.y]
+	for k in _warm_mesh_cache.keys():
+		if String(k).begins_with(prefix):
+			_warm_mesh_cache.erase(k)
+			_warm_cache_order.erase(k)
+
 func rebuild_chunk_immediately(coord: Vector2i) -> void:
-	_warm_mesh_cache.erase(coord)
-	_warm_cache_order.erase(coord)
+	_erase_warm_cache_for_coord(coord)
 	if chunk_nodes.has(coord):
 		var old_node: Node = chunk_nodes[coord]
 		if is_instance_valid(old_node):
+			if old_node.get_parent() == self:
+				remove_child(old_node)
+			_clear_meshes_recursive(old_node)
 			old_node.free()
 		chunk_nodes.erase(coord)
 		chunk_lod_levels.erase(coord)
+		_chunk_border_sigs.erase(coord)
 	_chunk_props.erase(coord)
 	_chunk_placed_nodes.erase(coord)
 	_suppress_chunk_built_signal = true
@@ -2834,7 +3537,7 @@ func sculpt_terrain(world_pos: Vector3, radius: float, delta_y: float) -> Array[
 		if chunk_nodes.has(coord):
 			rebuild_chunk_immediately(coord)
 		else:
-			_warm_mesh_cache.erase(coord)
+			_erase_warm_cache_for_coord(coord)
 	spawn_vfx_burst(world_pos + Vector3(0, 0.4, 0), Color(0.82, 0.68, 0.36, 0.85), 1.1, false)
 	return affected
 
@@ -2931,27 +3634,44 @@ func find_nearest_placed_of_type(world_pos: Vector3, struct_type: String, max_di
 							best = {"id": String(od.get("id", "")), "type": struct_type, "pos": wp, "coord": cc}
 	return best
 
+func _on_optimizer_chunk_evicted(coord: Vector2i) -> void:
+	if chunk_nodes.has(coord) and not _evicted_chunk_coords.has(coord):
+		_evicted_chunk_coords.append(coord)
+
 func _prune_evicted_chunk_nodes() -> void:
 	if optimizer == null:
 		return
+	if not optimizer.chunk_evicted.is_connected(_on_optimizer_chunk_evicted):
+		optimizer.chunk_evicted.connect(_on_optimizer_chunk_evicted)
+		# Initial sync in case evictions occurred before signal connection
+		for coord in chunk_nodes.keys():
+			if not optimizer.active_chunk_ring.has(coord) and not _evicted_chunk_coords.has(coord):
+				_evicted_chunk_coords.append(coord)
+	if _evicted_chunk_coords.is_empty():
+		return
 	var evicted := false
-	for coord in chunk_nodes.keys():
-		if not optimizer.active_chunk_ring.has(coord):
+	for coord in _evicted_chunk_coords:
+		if optimizer.active_chunk_ring.has(coord):
+			continue
+		if chunk_nodes.has(coord):
 			var node: Node = chunk_nodes[coord]
 			if is_instance_valid(node):
+				_clear_meshes_recursive(node)
 				node.queue_free()
 			chunk_nodes.erase(coord)
 			chunk_lod_levels.erase(coord)
+			_chunk_border_sigs.erase(coord)
 			_chunk_props.erase(coord)
 			_chunk_placed_nodes.erase(coord)
 			evicted = true
+	_evicted_chunk_coords.clear()
 	if evicted and region_store != null:
 		region_store.evict_clean_regions(last_player_chunk)
 
 func _build_hub_landmarks() -> void:
-	_make_station("RealisticForge", Vector3(-8, 0.6, -6), Vector3(2.2, 1.2, 1.4), Color(0.85, 0.35, 0.12), "REALISTIC FORGE [E]")
-	_make_station("RitualCauldron", Vector3(8, 0.7, -6), Vector3(1.6, 1.4, 1.6), Color(0.32, 0.78, 0.92), "RITUAL CAULDRON [E]")
-	_make_station("MerchantStall", Vector3(11, 1.2, 6), Vector3(3.0, 2.4, 2.0), Color(0.75, 0.56, 0.22), "MERCHANT SHOP [E]")
+	_make_station("RealisticForge", Vector3(-8, 0.0, -6), Vector3(3.2, 2.8, 2.6), Color(0.85, 0.35, 0.12), "REALISTIC FORGE [E]")
+	_make_station("RitualCauldron", Vector3(8, 0.0, -6), Vector3(1.8, 1.5, 1.8), Color(0.32, 0.78, 0.92), "RITUAL CAULDRON [E]")
+	_make_station("MerchantStall", Vector3(11, 0.0, 6), Vector3(3.6, 3.0, 2.4), Color(0.75, 0.56, 0.22), "MERCHANT SHOP [E]")
 	for tpos in [Vector3(-5, 0, -5), Vector3(5, 0, -5), Vector3(-5, 0, 5), Vector3(5, 0, 5)]:
 		_make_standing_torch(tpos)
 
@@ -3003,48 +3723,87 @@ func _build_harbor_dock_and_lighthouse() -> void:
 func _make_station(station_name: String, pos: Vector3, size: Vector3, glow_color: Color, label_text: String) -> void:
 	var body := StaticBody3D.new()
 	body.name = station_name
-	body.position = pos
-	var mi := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mi.mesh = box
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = glow_color.darkened(0.35)
-	mat.metallic = 0.55
-	mat.roughness = 0.4
-	mat.emission_enabled = true
-	mat.emission = glow_color
-	mat.emission_energy_multiplier = 0.75
-	mi.material_override = mat
-	body.add_child(mi)
+	var ground_y: float = get_terrain_height(pos.x, pos.z)
+	body.position = Vector3(pos.x, ground_y, pos.z)
+
+	var asset_id: String = ""
+	if station_name == "RealisticForge":
+		asset_id = "prop_01"
+	elif station_name == "RitualCauldron":
+		asset_id = "prop_02"
+	elif station_name == "MerchantStall":
+		asset_id = "prop_03"
+
+	var glb_node: Node3D = Model3DLoader.load_asset(asset_id, optimizer) if not asset_id.is_empty() else null
+	if glb_node != null:
+		body.add_child(glb_node)
+		# Add subtle studio craft props around the station
+		if station_name == "RealisticForge":
+			var anvil_hammer: Node3D = GlbAssetLibrary.instantiate("hammer", false)
+			if anvil_hammer != null:
+				anvil_hammer.position = Vector3(1.05, 0.78, 0.45)
+				anvil_hammer.rotation_degrees = Vector3(85.0, 22.0, 0.0)
+				body.add_child(anvil_hammer)
+		elif station_name == "MerchantStall":
+			var crate: Node3D = GlbAssetLibrary.instantiate("crate", false)
+			if crate != null:
+				crate.position = Vector3(-1.45, 0.0, 0.65)
+				body.add_child(crate)
+			var barrel: Node3D = GlbAssetLibrary.instantiate("barrel", false)
+			if barrel != null:
+				barrel.position = Vector3(1.55, 0.0, 0.55)
+				body.add_child(barrel)
+	else:
+		var table: Node3D = GlbAssetLibrary.instantiate("house_basic" if station_name == "MerchantStall" else "table", true)
+		if table != null:
+			body.add_child(table)
+		var lantern: Node3D = GlbAssetLibrary.instantiate("lantern", false)
+		if lantern != null:
+			lantern.position = Vector3(0.35, 0.76, 0.15)
+			body.add_child(lantern)
+
+	var accent_light := OmniLight3D.new()
+	accent_light.position = Vector3(0.0, maxf(1.2, size.y * 0.65), 0.35)
+	accent_light.light_color = glow_color
+	accent_light.light_energy = 1.35
+	accent_light.omni_range = 8.0
+	accent_light.shadow_enabled = false
+	accent_light.light_bake_mode = Light3D.BAKE_DISABLED
+	body.add_child(accent_light)
+
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
 	col.shape = shape
+	col.position.y = size.y * 0.5
 	body.add_child(col)
-	var lbl := Label3D.new()
-	lbl.text = label_text
-	lbl.position.y = size.y * 0.75 + 0.6
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+
+	var lbl: Label3D = BillboardLabelHelper.create_label(label_text, Vector3(0.0, size.y + 0.9, 0.0), "station", Color.WHITE)
 	body.add_child(lbl)
 	_add_landmark_child(body)
 
 func _make_standing_torch(pos: Vector3) -> void:
 	var torch := Node3D.new()
-	torch.position = pos
-	var post := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.08
-	cyl.bottom_radius = 0.12
-	cyl.height = 2.6
-	post.mesh = cyl
-	post.position.y = 1.3
-	torch.add_child(post)
+	torch.position = Vector3(pos.x, get_terrain_height(pos.x, pos.z), pos.z)
+	var lamp_glb: Node3D = GlbAssetLibrary.instantiate("lamp_post", true)
+	if lamp_glb != null:
+		torch.add_child(lamp_glb)
+	else:
+		var post := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.08
+		cyl.bottom_radius = 0.12
+		cyl.height = 2.6
+		post.mesh = cyl
+		post.position.y = 1.3
+		torch.add_child(post)
 	var flame := OmniLight3D.new()
-	flame.position.y = 2.75
+	flame.position.y = 3.15 if lamp_glb != null else 2.75
 	flame.light_color = Color(1.0, 0.68, 0.28)
-	flame.light_energy = 2.2
+	flame.light_energy = 2.0
 	flame.omni_range = 14.0
+	flame.shadow_enabled = false
+	flame.light_bake_mode = Light3D.BAKE_DISABLED
 	torch.add_child(flame)
 	_add_landmark_child(torch)
 
@@ -3056,25 +3815,7 @@ func _build_grapple_spires() -> void:
 	]
 	for i in range(spire_positions.size()):
 		var p: Vector3 = spire_positions[i]
-		var h := get_terrain_height(p.x, p.z)
-		var tower := StaticBody3D.new()
-		tower.name = "GrappleSpire_%d" % i
-		tower.position = Vector3(p.x, h + 11.0, p.z)
-		var mi := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(4.2, 22.0, 4.2)
-		mi.mesh = box
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.22, 0.21, 0.24)
-		mat.roughness = 0.78
-		mi.material_override = mat
-		tower.add_child(mi)
-		var col := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(4.2, 22.0, 4.2)
-		col.shape = shape
-		tower.add_child(col)
-		_add_landmark_child(tower)
+		_add_landmark_child(WorldDressingHelper.build_grapple_watchtower(i, get_terrain_height(p.x, p.z), Vector2(p.x, p.z)))
 
 func _build_pathway_shrines() -> void:
 	pathway_shrines.clear()
@@ -3092,45 +3833,50 @@ func _build_pathway_shrines() -> void:
 		var sc: Dictionary = shrine_coords[i]
 		var base_p: Vector3 = sc["pos"]
 		var y := get_terrain_height(base_p.x, base_p.z)
-		var world_p := Vector3(base_p.x, y + 1.2, base_p.z)
+		var world_p := Vector3(base_p.x, y, base_p.z)
 		var shrine := StaticBody3D.new()
 		shrine.name = "PathwayShrine_%d" % i
 		shrine.position = world_p
-		var pillar := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.55
-		cyl.bottom_radius = 0.85
-		cyl.height = 2.6
-		pillar.mesh = cyl
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.28, 0.14, 0.42)
-		mat.metallic = 0.4
-		mat.roughness = 0.35
-		mat.emission_enabled = true
-		mat.emission = Color(0.66, 0.32, 0.96)
-		mat.emission_energy_multiplier = 1.4
-		pillar.material_override = mat
-		shrine.add_child(pillar)
+		var shrine_glb: Node3D = Model3DLoader.load_asset("prop_04", optimizer)
+		if shrine_glb != null:
+			shrine.add_child(shrine_glb)
+		else:
+			var pillar := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.55
+			cyl.bottom_radius = 0.85
+			cyl.height = 2.6
+			pillar.mesh = cyl
+			pillar.position.y = 1.3
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.28, 0.14, 0.42)
+			mat.metallic = 0.4
+			mat.roughness = 0.35
+			mat.emission_enabled = true
+			mat.emission = Color(0.66, 0.32, 0.96)
+			mat.emission_energy_multiplier = 0.85
+			pillar.material_override = mat
+			shrine.add_child(pillar)
 		var col := CollisionShape3D.new()
 		var shape := CylinderShape3D.new()
-		shape.radius = 0.85
-		shape.height = 2.6
+		shape.radius = 0.95
+		shape.height = 3.2
 		col.shape = shape
+		col.position.y = 1.6
 		shrine.add_child(col)
 		var light := OmniLight3D.new()
-		light.position.y = 1.8
+		light.position.y = 2.8
 		light.light_color = Color(0.72, 0.38, 1.0)
-		light.light_energy = 2.5
+		light.light_energy = 2.2
 		light.omni_range = 16.0
+		light.shadow_enabled = false
+		light.light_bake_mode = Light3D.BAKE_DISABLED
 		shrine.add_child(light)
-		var lbl := Label3D.new()
-		lbl.text = "UNKNOWN PATHWAY SHRINE [E]"
-		lbl.position.y = 2.2
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.modulate = Color(0.88, 0.72, 1.0)
+		var lbl: Label3D = BillboardLabelHelper.create_label("UNKNOWN PATHWAY SHRINE [E]", Vector3(0.0, 4.5, 0.0), "shrine", Color(0.88, 0.72, 1.0))
 		shrine.add_child(lbl)
 		_add_landmark_child(shrine)
-		pathway_shrines.append({"id": "shrine", "label": String(sc["name"]), "pos": world_p, "range": 5.5})
+		pathway_shrines.append({"id": "shrine", "label": String(sc["name"]), "pos": Vector3(base_p.x, y + 1.2, base_p.z), "range": 5.5})
+	_rebuild_shrine_spatial_grid()
 
 func _build_tinkertown_district() -> void:
 	# Act II Story Continuation: Tinkertown Clockwork District (SE at x=68, z=54)
@@ -3139,38 +3885,49 @@ func _build_tinkertown_district() -> void:
 	var y := get_terrain_height(center_x, center_z)
 	var spire := StaticBody3D.new()
 	spire.name = "TinkertownGrandGearSpire"
-	spire.position = Vector3(center_x, y + 7.5, center_z)
+	spire.position = Vector3(center_x, y, center_z)
 
-	var tower_mi := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 2.0
-	cyl.bottom_radius = 3.2
-	cyl.height = 15.0
-	tower_mi.mesh = cyl
-	tower_mi.material_override = GameCatalog.build_pbr_material("ARCANE_CRYSTAL_AND_GOLD", GameCatalog.LootRarity.RARE)
-	spire.add_child(tower_mi)
+	var spire_glb: Node3D = Model3DLoader.load_asset("prop_05", optimizer)
+	if spire_glb != null:
+		spire.add_child(spire_glb)
+	else:
+		var tower_mi := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 2.0
+		cyl.bottom_radius = 3.2
+		cyl.height = 15.0
+		tower_mi.mesh = cyl
+		tower_mi.position.y = 7.5
+		tower_mi.material_override = GameCatalog.build_pbr_material("ARCANE_CRYSTAL_AND_GOLD", GameCatalog.LootRarity.RARE)
+		spire.add_child(tower_mi)
 
-	var gear_ring := MeshInstance3D.new()
-	var tor := TorusMesh.new()
-	tor.inner_radius = 3.6
-	tor.outer_radius = 4.4
-	gear_ring.mesh = tor
-	gear_ring.position.y = 3.5
-	gear_ring.material_override = GameCatalog.build_pbr_material("GUNMETAL_AND_WALNUT", GameCatalog.LootRarity.EPIC)
-	spire.add_child(gear_ring)
+		var gear_ring := MeshInstance3D.new()
+		var tor := TorusMesh.new()
+		tor.inner_radius = 3.6
+		tor.outer_radius = 4.4
+		gear_ring.mesh = tor
+		gear_ring.position.y = 11.0
+		gear_ring.material_override = GameCatalog.build_pbr_material("GUNMETAL_AND_WALNUT", GameCatalog.LootRarity.EPIC)
+		spire.add_child(gear_ring)
+
+	var scol := CollisionShape3D.new()
+	var scyl := CylinderShape3D.new()
+	scyl.radius = 2.8
+	scyl.height = 16.0
+	scol.shape = scyl
+	scol.position.y = 8.0
+	spire.add_child(scol)
 
 	var lamp := OmniLight3D.new()
-	lamp.position.y = 8.2
+	lamp.position.y = 15.5
 	lamp.light_color = Color(1.0, 0.72, 0.25)
-	lamp.light_energy = 3.8
+	lamp.light_energy = 3.4
 	lamp.omni_range = 32.0
+	lamp.shadow_enabled = false
+	lamp.light_bake_mode = Light3D.BAKE_DISABLED
 	spire.add_child(lamp)
 
-	var lbl := Label3D.new()
-	lbl.text = "TINKERTOWN — GRAND GEAR-SPIRE (ACT II)"
-	lbl.position.y = 9.0
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.modulate = Color(1.0, 0.86, 0.42)
+	var lbl: Label3D = BillboardLabelHelper.create_label("TINKERTOWN — GRAND GEAR-SPIRE (ACT II)", Vector3(0.0, 18.8, 0.0), "landmark", Color(1.0, 0.86, 0.42))
 	spire.add_child(lbl)
 
 	_add_landmark_child(spire)
@@ -3254,11 +4011,7 @@ func _spawn_npc(npc_id: String, npc_name: String, bp: Vector3, npc_color: Color)
 	npc.add_child(anim)
 	anim.bind(rig)
 
-	var lbl := Label3D.new()
-	lbl.text = "%s [E to Talk]" % npc_name
-	lbl.position.y = 2.18
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.modulate = Color(1.0, 0.94, 0.75)
+	var lbl: Label3D = BillboardLabelHelper.create_label("%s [E to Talk]" % npc_name, Vector3(0.0, 2.18, 0.0), "npc", Color(1.0, 0.94, 0.75))
 	npc.add_child(lbl)
 
 	_add_landmark_child(npc)
@@ -3323,28 +4076,28 @@ func _spawn_waygate(gate_id: String, gate_name: String, bp: Vector3, unlocked: b
 	gate.name = "Waygate_%s" % gate_id
 	gate.position = wp
 
-	var arch := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 1.35
-	torus.outer_radius = 1.7
-	arch.mesh = torus
-	arch.position.y = 2.0
-	arch.rotation_degrees.x = 90.0
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.22, 0.85, 0.96)
-	mat.metallic = 0.7
-	mat.roughness = 0.25
-	mat.emission_enabled = true
-	mat.emission = Color(0.24, 0.88, 1.0)
-	mat.emission_energy_multiplier = 1.6
-	arch.material_override = mat
-	gate.add_child(arch)
+	var gate_glb: Node3D = Model3DLoader.load_asset("prop_08", optimizer)
+	if gate_glb != null:
+		gate.add_child(gate_glb)
+	else:
+		var arch := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 1.35
+		torus.outer_radius = 1.7
+		arch.mesh = torus
+		arch.position.y = 2.0
+		arch.rotation_degrees.x = 90.0
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.22, 0.85, 0.96)
+		mat.metallic = 0.7
+		mat.roughness = 0.25
+		mat.emission_enabled = true
+		mat.emission = Color(0.24, 0.88, 1.0)
+		mat.emission_energy_multiplier = 0.85
+		arch.material_override = mat
+		gate.add_child(arch)
 
-	var lbl := Label3D.new()
-	lbl.text = "ASTRAL WAYGATE: %s [E]" % gate_name
-	lbl.position.y = 4.2
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.modulate = Color(0.45, 0.95, 1.0)
+	var lbl: Label3D = BillboardLabelHelper.create_label("ASTRAL WAYGATE: %s [E]" % gate_name, Vector3(0.0, 4.9, 0.0), "waygate", Color(0.45, 0.95, 1.0))
 	gate.add_child(lbl)
 
 	_add_landmark_child(gate)
@@ -3382,7 +4135,7 @@ func _build_far_towns() -> void:
 	lamp_mat.albedo_color = Color(1.0, 0.78, 0.35)
 	lamp_mat.emission_enabled = true
 	lamp_mat.emission = Color(1.0, 0.72, 0.28)
-	lamp_mat.emission_energy_multiplier = 1.8
+	lamp_mat.emission_energy_multiplier = 0.85
 	var wall_mesh := BoxMesh.new()
 	wall_mesh.size = Vector3(4.0, 2.6, 4.0)
 	var roof_mesh := PrismMesh.new()
@@ -3396,7 +4149,7 @@ func _build_far_towns() -> void:
 	lamp_mesh.bottom_radius = 0.4
 	lamp_mesh.height = 6.0
 	var hut_shape := BoxShape3D.new()
-	hut_shape.size = Vector3(4.0, 2.6, 4.0)
+	hut_shape.size = Vector3(4.6, 4.0, 3.8)
 	var plaza_shape := CylinderShape3D.new()
 	plaza_shape.radius = 9.0
 	plaza_shape.height = 0.5
@@ -3428,16 +4181,17 @@ func _build_far_towns() -> void:
 		plaza.add_child(plaza_col)
 		root.add_child(plaza)
 
-		var lamp := MeshInstance3D.new()
-		lamp.mesh = lamp_mesh
-		lamp.material_override = lamp_mat
-		lamp.position = Vector3(0, 3.2, 0)
-		root.add_child(lamp)
-		var sign_lbl := Label3D.new()
-		sign_lbl.text = town_name.to_upper()
-		sign_lbl.position = Vector3(0, 7.2, 0)
-		sign_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sign_lbl.modulate = Color(1.0, 0.90, 0.55)
+		var lamp_glb: Node3D = GlbAssetLibrary.instantiate("lamp_post", false)
+		if lamp_glb != null:
+			lamp_glb.scale = Vector3.ONE * 1.45
+			root.add_child(lamp_glb)
+		else:
+			var lamp := MeshInstance3D.new()
+			lamp.mesh = lamp_mesh
+			lamp.material_override = lamp_mat
+			lamp.position = Vector3(0, 3.2, 0)
+			root.add_child(lamp)
+		var sign_lbl: Label3D = BillboardLabelHelper.create_label(town_name.to_upper(), Vector3(0.0, 7.2, 0.0), "town", Color(1.0, 0.90, 0.55))
 		sign_lbl.font_size = 64
 		root.add_child(sign_lbl)
 
@@ -3448,19 +4202,26 @@ func _build_far_towns() -> void:
 			var hz := spot.y + sin(ang) * rad
 			var hy := get_terrain_height(hx, hz)
 			var hut := StaticBody3D.new()
-			hut.position = Vector3(cos(ang) * rad, hy - base_y + 1.3, sin(ang) * rad)
+			hut.position = Vector3(cos(ang) * rad, hy - base_y, sin(ang) * rad)
 			hut.rotation.y = -ang
-			var wi := MeshInstance3D.new()
-			wi.mesh = wall_mesh
-			wi.material_override = wall_mats[(hi + ti) % wall_mats.size()]
-			hut.add_child(wi)
-			var ri := MeshInstance3D.new()
-			ri.mesh = roof_mesh
-			ri.material_override = roof_mat
-			ri.position.y = 2.1
-			hut.add_child(ri)
+			var house_glb: Node3D = GlbAssetLibrary.instantiate("house_basic", false)
+			if house_glb != null:
+				GlbAssetLibrary.apply_pbr_tint(house_glb, wall_cols[(hi + ti) % wall_cols.size()], Color(0.30, 0.17, 0.14), Color.BLACK, 0.0, 0.22)
+				hut.add_child(house_glb)
+			else:
+				var wi := MeshInstance3D.new()
+				wi.mesh = wall_mesh
+				wi.position.y = 1.3
+				wi.material_override = wall_mats[(hi + ti) % wall_mats.size()]
+				hut.add_child(wi)
+				var ri := MeshInstance3D.new()
+				ri.mesh = roof_mesh
+				ri.material_override = roof_mat
+				ri.position.y = 3.4
+				hut.add_child(ri)
 			var hc := CollisionShape3D.new()
 			hc.shape = hut_shape
+			hc.position.y = 2.0
 			hut.add_child(hc)
 			root.add_child(hut)
 
@@ -3520,10 +4281,7 @@ func _spawn_steam_car(vid: String, vname: String, pos: Vector3) -> void:
 	col.shape = shape
 	car.add_child(col)
 
-	var lbl := Label3D.new()
-	lbl.text = "%s [E to Board]" % vname
-	lbl.position.y = 1.9
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	var lbl: Label3D = BillboardLabelHelper.create_label("%s [E to Board]" % vname, Vector3(0.0, 1.9, 0.0), "vehicle", Color.WHITE)
 	car.add_child(lbl)
 
 	_add_landmark_child(car)
@@ -3566,6 +4324,8 @@ func _spawn_sailing_ship(vid: String, vname: String, pos: Vector3) -> void:
 	lantern.light_color = Color(1.0, 0.78, 0.35)
 	lantern.light_energy = 2.6
 	lantern.omni_range = 18.0
+	lantern.shadow_enabled = false
+	lantern.light_bake_mode = Light3D.BAKE_DISABLED
 	ship.add_child(lantern)
 
 	var col := CollisionShape3D.new()
@@ -3574,10 +4334,7 @@ func _spawn_sailing_ship(vid: String, vname: String, pos: Vector3) -> void:
 	col.shape = shape
 	ship.add_child(col)
 
-	var lbl := Label3D.new()
-	lbl.text = "%s [E to Board Ship]" % vname
-	lbl.position.y = 3.2
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	var lbl: Label3D = BillboardLabelHelper.create_label("%s [E to Board Ship]" % vname, Vector3(0.0, 3.2, 0.0), "vehicle", Color.WHITE)
 	ship.add_child(lbl)
 
 	_add_landmark_child(ship)

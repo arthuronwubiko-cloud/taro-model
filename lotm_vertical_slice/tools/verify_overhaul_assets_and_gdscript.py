@@ -132,6 +132,21 @@ def _get_accessor_array(gltf: dict[str, Any], bin_data: bytes, acc_idx: int) -> 
     return arr
 
 
+def _min_part_vdist(a: np.ndarray, b: np.ndarray) -> float:
+    """Minimum Euclidean 3D distance between vertex clouds a and b."""
+    a64 = a.astype(np.float64)
+    b64 = b.astype(np.float64)
+    best = float("inf")
+    for start in range(0, len(a64), 256):
+        chunk = a64[start : start + 256]
+        diff = chunk[:, None, :] - b64[None, :, :]
+        d2 = np.sum(diff * diff, axis=2)
+        val = float(np.sqrt(float(d2.min())))
+        if val < best:
+            best = val
+    return best
+
+
 def verify_glbs(banned_re: re.Pattern[str], errors: list[str], summaries: list[str]) -> None:
     manifest_path = os.path.join(TOOLS_DIR, "asset_3d_manifest.json")
     with open(manifest_path, encoding="utf-8") as f:
@@ -195,6 +210,14 @@ def verify_glbs(banned_re: re.Pattern[str], errors: list[str], summaries: list[s
         meshes = gltf.get("meshes", [])
         node_names = {str(n.get("name", "")) for n in nodes}
         node_by_idx = {idx: n for idx, n in enumerate(nodes)}
+        mob_skins = gltf.get("skins", [])
+        mob_joint_names = (
+            [str(node_by_idx.get(int(ji), {}).get("name", "")) for ji in mob_skins[0].get("joints", [])]
+            if cat == "mobs" and mob_skins
+            else []
+        )
+        mob_bone_totals = np.zeros(len(mob_joint_names), dtype=np.float64) if mob_joint_names else None
+        mob_part_verts: dict[str, np.ndarray] = {}
 
         for node in nodes:
             nname = str(node.get("name", ""))
@@ -212,6 +235,7 @@ def verify_glbs(banned_re: re.Pattern[str], errors: list[str], summaries: list[s
                 pos = _get_accessor_array(gltf, bdata, int(attrs["POSITION"]))
                 nrm = _get_accessor_array(gltf, bdata, int(attrs["NORMAL"])) if "NORMAL" in attrs else None
                 uv = _get_accessor_array(gltf, bdata, int(attrs["TEXCOORD_0"])) if "TEXCOORD_0" in attrs else None
+                tang = _get_accessor_array(gltf, bdata, int(attrs["TANGENT"])) if "TANGENT" in attrs else None
                 idx = _get_accessor_array(gltf, bdata, int(prim["indices"])).reshape((-1, 3))
 
                 pos_acc = gltf["accessors"][int(attrs["POSITION"])]
@@ -229,6 +253,54 @@ def verify_glbs(banned_re: re.Pattern[str], errors: list[str], summaries: list[s
                 if uv is not None:
                     if float(uv.min()) < -1e-4 or float(uv.max()) > 1.0 + 1e-4:
                         errors.append(f"{aid}/{nname}: TEXCOORD_0 out of [0,1] range")
+
+                if cat == "mobs" and not is_col_only:
+                    mob_part_verts[nname] = pos
+                    if uv is not None and tang is not None:
+                        tri_u = uv[idx, 0]
+                        u_span = tri_u.max(axis=1) - tri_u.min(axis=1)
+                        wrap_mask = u_span > 0.5
+                        tw = tang[:, 3].astype(np.float64)
+                        if int((np.abs(np.abs(tw) - 1.0) > 1e-3).sum()) > 0:
+                            errors.append(f"{aid}/{nname}: invalid TANGENT.w handedness")
+                        if wrap_mask.any():
+                            w_vals = tw[idx[wrap_mask]]
+                            flips = int((w_vals.min(axis=1) * w_vals.max(axis=1) < 0).sum())
+                            if flips > 0:
+                                errors.append(f"{aid}/{nname}: {flips} TANGENT.w sign flips across UV seam")
+
+                    if "WEIGHTS_1" in attrs or "JOINTS_1" in attrs:
+                        errors.append(f"{aid}/{nname}: unsupported WEIGHTS_1/JOINTS_1 present")
+                    if "JOINTS_0" not in attrs or "WEIGHTS_0" not in attrs:
+                        errors.append(f"{aid}/{nname}: missing JOINTS_0 or WEIGHTS_0")
+                    elif mob_bone_totals is not None:
+                        j0 = _get_accessor_array(gltf, bdata, int(attrs["JOINTS_0"]))
+                        w0 = _get_accessor_array(gltf, bdata, int(attrs["WEIGHTS_0"]))
+                        if (j0 >= len(mob_joint_names)).any():
+                            errors.append(f"{aid}/{nname}: out-of-bounds JOINTS_0 index")
+                        w_sum_err = float(np.max(np.abs(w0.sum(axis=1) - 1.0)))
+                        if w_sum_err > 1e-5 or (w0 < -1e-6).any():
+                            errors.append(f"{aid}/{nname}: bad WEIGHTS_0 sum (err={w_sum_err:.2e})")
+                        part_bw = np.zeros(len(mob_joint_names), dtype=np.float64)
+                        for slot in range(4):
+                            np.add.at(part_bw, j0[:, slot], w0[:, slot])
+                        mob_bone_totals += part_bw
+                        if nname.startswith((
+                            "Thigh_", "Shin_", "Metatarsal_", "FootPad_", "Talon_", "SickleClaw_",
+                            "UpperLeg_", "LowerLeg_", "Hoof_", "Femur_", "Tibia_", "Tarsus_",
+                            "UpperArm_", "Forearm_", "Forearm_Kote_", "Fist_", "Kanabo_",
+                            "WingHumerus_", "WingForearm_", "WingFinger_", "WingMembrane_", "WingThumb_",
+                            "Forewing_", "Hindwing_", "Wing_Eyespot_",
+                            "Tail", "Scorpion_Tail", "Venom_Telson", "Stinger_Barb", "Tentacle_",
+                        )) and not nname.startswith(("Femur_Moth_", "Tibia_Moth_", "Tarsus_Moth_")):
+                            ptot = float(part_bw.sum()) or 1.0
+                            torso_w = sum(
+                                float(part_bw[ji]) / ptot
+                                for ji, bn in enumerate(mob_joint_names)
+                                if bn in ("Pelvis", "Chest") or bn.startswith("Spine_")
+                            )
+                            if torso_w > 0.05:
+                                errors.append(f"{aid}/{nname}: torso cross-limb bleed {torso_w:.3f} > 0.05")
 
                 total_tris += len(idx)
                 if not is_col_only:
@@ -305,14 +377,64 @@ def verify_glbs(banned_re: re.Pattern[str], errors: list[str], summaries: list[s
                         errors.append(f"{aid}: Wing_L_01 and Wing_R_01 Z-flaps are not mirrored")
                     wing_anim_checked += 1
 
+        if cat == "mobs":
+            if mob_bone_totals is not None:
+                zero_distal = [
+                    bn
+                    for ji, bn in enumerate(mob_joint_names)
+                    if (bn.endswith(("_02", "_03", "_04")) or bn in ("Tail_03", "Tail_04"))
+                    and float(mob_bone_totals[ji]) <= 0.0
+                ]
+                if zero_distal:
+                    errors.append(f"{aid}: zero-weight distal bones {zero_distal}")
+
+            gap_pairs: list[tuple[str, str]] = []
+            for ltag in ("FL", "FR", "BL", "BR", "L", "R"):
+                gap_pairs.extend([
+                    (f"Thigh_{ltag}", f"Shin_{ltag}"),
+                    (f"Shin_{ltag}", f"Metatarsal_{ltag}"),
+                    (f"Metatarsal_{ltag}", f"FootPad_{ltag}"),
+                    (f"UpperLeg_{ltag}", f"LowerLeg_{ltag}"),
+                    (f"LowerLeg_{ltag}", f"Hoof_{ltag}"),
+                ])
+            for atag in ("L1", "R1", "L2", "R2", "L3", "R3", "L", "R"):
+                gap_pairs.extend([
+                    (f"Femur_{atag}", f"Tibia_{atag}"),
+                    (f"Tibia_{atag}", f"Tarsus_{atag}"),
+                ])
+            for htag in ("L", "R"):
+                gap_pairs.extend([
+                    (f"UpperArm_{htag}", f"Forearm_{htag}"),
+                    (f"UpperArm_{htag}", f"Forearm_Kote_{htag}"),
+                    (f"Forearm_{htag}", f"Fist_{htag}"),
+                    (f"WingHumerus_{htag}", f"WingForearm_{htag}"),
+                    (f"WingForearm_{htag}", f"WingFinger_{htag}_0"),
+                    (f"Forewing_{htag}", f"Wing_Eyespot_{htag}"),
+                ])
+            gap_pairs.extend([
+                ("Forearm_Kote_R", "Kanabo_Club"),
+                ("Scorpion_Tail", "Venom_Telson"),
+                ("Tail", "Tail_Barb"),
+            ])
+            for ti in range(1, 9):
+                gap_pairs.append((f"Tentacle_{ti:02d}", f"Tentacle_Sucker_{ti:02d}"))
+
+            for pa, pb in gap_pairs:
+                if pa in mob_part_verts and pb in mob_part_verts:
+                    gdist = _min_part_vdist(mob_part_verts[pa], mob_part_verts[pb])
+                    if gdist >= 0.005:
+                        errors.append(f"{aid}: 3D bind gap {pa}<->{pb} = {gdist:.4f}m >= 0.005m")
+
         checked += 1
 
     if cat_counts != EXPECTED_CATEGORY_COUNTS:
         errors.append(f"Category count mismatch: {cat_counts} != {EXPECTED_CATEGORY_COUNTS}")
 
+    studio_dir = os.path.normpath(os.path.join(PROJECT_DIR, "assets", "models", "studio"))
     disk_glbs = {
         os.path.normpath(p)
         for p in glob.glob(os.path.join(PROJECT_DIR, "assets", "models", "**", "*.glb"), recursive=True)
+        if not os.path.normpath(p).startswith(studio_dir + os.sep)
     }
     orphaned = sorted(os.path.relpath(p, PROJECT_DIR) for p in (disk_glbs - expected_paths))
     if orphaned:
@@ -322,6 +444,54 @@ def verify_glbs(banned_re: re.Pattern[str], errors: list[str], summaries: list[s
         f"GLB Audit: checked={checked}/145, winged_flaps={wing_anim_checked}/5, "
         f"max_dim_err={max_dim_err:.6f}m, tri_ratio=[{min_tri_ratio:.2f}, {max_tri_ratio:.2f}], orphaned=0"
     )
+
+
+def verify_studio_glbs(banned_re: re.Pattern[str], errors: list[str], summaries: list[str]) -> None:
+    studio_dir = os.path.join(PROJECT_DIR, "assets", "models", "studio")
+    studio_paths = sorted(glob.glob(os.path.join(studio_dir, "*.glb")))
+    if len(studio_paths) != 40:
+        errors.append(f"Studio GLB count mismatch: expected 40, found {len(studio_paths)}")
+
+    albedo_floor_rgb = (18.0 / 255.0 - 1e-4, 20.0 / 255.0 - 1e-4, 26.0 / 255.0 - 1e-4)
+    checked = 0
+    for spath in studio_paths:
+        sname = os.path.basename(spath)
+        try:
+            gltf, bdata = _read_glb(spath)
+        except Exception as exc:
+            errors.append(f"studio/{sname}: invalid GLB binary ({exc})")
+            continue
+        if gltf.get("asset", {}).get("version") != "2.0":
+            errors.append(f"studio/{sname}: glTF asset.version is not 2.0")
+        m_ip = banned_re.search(json.dumps(gltf, ensure_ascii=True))
+        if m_ip:
+            errors.append(f"studio/{sname}: banned IP token '{m_ip.group(0)}' inside GLB JSON")
+        meshes = gltf.get("meshes", [])
+        mats = gltf.get("materials", [])
+        if not meshes or not mats:
+            errors.append(f"studio/{sname}: missing meshes ({len(meshes)}) or materials ({len(mats)})")
+            continue
+        for mat in mats:
+            pbr = mat.get("pbrMetallicRoughness", {})
+            bc = pbr.get("baseColorFactor", [1.0, 1.0, 1.0, 1.0])
+            if "emissiveFactor" not in mat and (
+                bc[0] < albedo_floor_rgb[0] or bc[1] < albedo_floor_rgb[1] or bc[2] < albedo_floor_rgb[2]
+            ):
+                errors.append(f"studio/{sname}: material {mat.get('name')} violates #12141A floor ({bc[:3]})")
+        has_geom = False
+        for mesh in meshes:
+            for prim in mesh.get("primitives", []):
+                attrs = prim.get("attributes", {})
+                if "POSITION" in attrs and "indices" in prim:
+                    pos = _get_accessor_array(gltf, bdata, int(attrs["POSITION"]))
+                    if len(pos) > 0:
+                        has_geom = True
+        if not has_geom:
+            errors.append(f"studio/{sname}: zero visual geometry")
+            continue
+        checked += 1
+
+    summaries.append(f"Studio GLB Audit: checked={checked}/40 (glTF 2.0 valid, #12141A floor, 0 banned IP)")
 
 
 def verify_textures(errors: list[str], summaries: list[str]) -> None:
@@ -662,6 +832,7 @@ def main() -> int:
     summaries: list[str] = []
 
     verify_glbs(banned_re, errors, summaries)
+    verify_studio_glbs(banned_re, errors, summaries)
     verify_textures(errors, summaries)
     verify_shaders(errors, summaries)
     verify_gdscript(errors, summaries)

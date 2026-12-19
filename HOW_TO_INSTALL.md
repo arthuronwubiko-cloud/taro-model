@@ -40,14 +40,14 @@ The GitHub release workflow runs the packager tests before export, packages the 
 
 ---
 
-## 1. Minimum & Recommended System Requirements
+## 1. Normal Baseline & High-Res System Requirements
 
-| Component | Minimum (Laptop Low-Power / 30 FPS) | Recommended (60+ FPS · Effect Mode) |
+| Component | Normal Baseline (8 GB · 60 FPS Balanced) | High-Res & Ultra (12–16 GB+ · High-Res Effects) |
 | :--- | :--- | :--- |
-| **OS** | Windows 10 (64-bit), macOS 10.13+, or Linux (2022+ kernel) | Windows 11, macOS 14+, or any Top 10 Gaming Linux Distro |
+| **OS** | Windows 10 (64-bit), macOS 10.13+, or Linux (2022+ kernel) | Windows 11, macOS 14/15+, or any Top 10 Gaming Linux Distro |
 | **CPU** | Intel i3-6100U / Ryzen 3 / Apple M1 | Intel i5-11400H / Ryzen 5 5600 / Apple M1 Pro+ |
-| **RAM** | **4 GB** (`HardwareScaler` + 5×5 / 3×3 chunk ring buffer auto-tunes) | **8 GB+** (supports 7×7 or 9×9 Ultra chunk loading) |
-| **GPU / Graphics** | Intel HD 520 / UHD 620 / Iris Plus (Vulkan / Metal) | Dedicated Vulkan 1.2+ or Apple Metal 3 GPU |
+| **RAM** | **8 GB** (`Balanced` 60 FPS default, `5×5` chunk ring `/chunks 2`, macOS Retina HiDPI auto-scaling; `Low Power Mode` optional for 4 GB battery laptops) | **12–16 GB+** (`High-Res Effects` pooled shockwaves/HDR bloom/lights & `7×7`–`11×11` Ultra chunks) |
+| **GPU / Graphics** | Intel HD 520 / UHD 620 / Iris Plus / Apple Silicon (OpenGL Compatibility / Metal) | Dedicated Vulkan 1.2+ or Apple Metal 3 GPU |
 | **Storage** | 250 MB free (single ZSTD compressed save slots) | 1 GB SSD free (fast chunk streaming) |
 | **Input** | Trackpad + Keyboard, Mouse + Keyboard, Touch, or Controller | Mouse + Keyboard or PS5 DualSense / Xbox / Switch Pro Gamepad |
 
@@ -55,12 +55,15 @@ The GitHub release workflow runs the packager tests before export, packages the 
 
 ## 2. Installing on macOS (Apple Silicon M1/M2/M3/M4 & Intel Macs)
 
-*Legends of the Taros* builds as a self-contained **Universal 2 `.dmg`** covering both `arm64` (Apple Silicon) and `x86_64` (Intel) with Metal backend support and no external Godot installation required.
+*Legends of the Taros* builds as a self-contained **Universal 2 `.dmg`** covering both `arm64` (Apple Silicon) and `x86_64` (Intel) with `NSHighResolutionCapable` Retina HiDPI scaling (`HardwareScaler` keeps crisp 2× UI while tuning 3D render scale for smooth 60 FPS on `3360×2100` displays) and no external Godot installation required.
 
 ### Option A — Play the Standalone macOS Release (`.zip`, recommended — or `.dmg`)
 1. Download [`LegendsOfTheTaros-macOS-Universal.zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.zip) (a `.dmg` is also published as [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg)).
 2. Double-click the `.zip` (Safari/Finder unzip it automatically) and drag **Legends of the Taros.app** into **Applications**. If you use the `.dmg`, open it and drag the app across instead.
-3. Because this indie release is Apple ad-hoc signed with `--deep` and game-runtime entitlements on native macOS CI (rather than paid-developer notarized), on first launch **right-click the app -> Open -> Open**, or clear quarantine from Terminal:
+3. Because this indie release is Apple ad-hoc signed with `--deep` and game-runtime entitlements on native macOS CI (rather than paid-developer notarized):
+   - **macOS 15 Sequoia+ (GUI):** Double-click **Legends of the Taros.app** once, click **Done**, then open **System Settings -> Privacy & Security**, scroll to **Security**, and click **Open Anyway** *(Apple removed Finder right-click -> Open in Sequoia)*.
+   - **macOS 14 Sonoma & earlier (GUI):** Right-click (Control-click) **Legends of the Taros.app -> Open -> Open**.
+   - **All macOS versions (Terminal):** Clear quarantine directly:
    ```bash
    xattr -cr "/Applications/Legends of the Taros.app"
    # Optional fallback if upgrading from an older archive or an extractor stripped the seal:
@@ -179,8 +182,8 @@ godot --headless --path lotm_vertical_slice --script res://tests/run_tests.gd
 
 | Issue | Fix |
 | :--- | :--- |
-| **Low FPS or fan noise on laptop** | Press `[O]` -> click **Low Power Mode** (`30 FPS` cap, `260m` render, `3×3` chunks, `Low Spark`), or run `/preset low_power`. |
-| **macOS "can't be opened" / SmartScreen prompt** | On macOS, **right-click -> Open** or run `xattr -cr "/Applications/Legends of the Taros.app"`. On Windows SmartScreen, click **More info -> Run anyway**. |
+| **Low FPS or fan noise on laptop** | **8 GB** systems default to **`Balanced` (`60 FPS`, `5×5` chunks)** with macOS Retina HiDPI scaling. On battery laptops, press `[O]` -> **Low Power Mode** (`30 FPS`, `260m`, `3×3` chunks, `Low Spark`), or run `/preset low_power`; on `12–16 GB+` rigs run `/preset high_res` or `/fx high_res`. |
+| **macOS "can't be opened" / SmartScreen prompt** | **macOS 15 Sequoia+:** double-click once -> **Done** -> **System Settings -> Privacy & Security -> Open Anyway** (or run `xattr -cr "/Applications/Legends of the Taros.app"`). **macOS 14 & earlier:** **right-click -> Open**. On Windows SmartScreen, click **More info -> Run anyway**. |
 | **Camera drift on an older gamepad** | Open Settings `[O]` -> increase **Right Stick Deadzone** in `0.01` steps (up from `0.08`) until drift stops. |
 | **No NPC Voice Audio on Linux** | Install `speech-dispatcher` and `espeak-ng` from the table above and restart the game. On-screen subtitles remain active even when TTS is muted. |
 | **Stuck inside a closed menu or cursor won't lock** | Press `Esc` to close the active overlay, then left-click once inside the 3D viewport to capture the mouse look cursor. |

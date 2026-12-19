@@ -12,19 +12,22 @@
 - **Linux x86_64:** [`LegendsOfTheTaros-Linux-x86_64.tar.gz`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Linux-x86_64.tar.gz)
 
 ## System Requirements
-- **Minimum (Low Power Mode / Low Spark):** Dual-core CPU, Integrated GPU (Intel Iris Plus / UHD / AMD Vega), 4–8 GB RAM, 250 MB free disk space (HDD-safe).
-- **Recommended (Balanced / Effect Mode):** Quad-core CPU, Dedicated GPU (GTX 1060 / RX 580 / Apple M1+), 8–16 GB RAM, SSD.
+- **Normal Baseline (8 GB · 60 FPS Balanced):** Dual-core CPU, Integrated GPU (Intel Iris Plus / UHD / AMD Vega / Apple M1), **8 GB RAM** (`Balanced` 60 FPS default, `5×5` chunks `/chunks 2`, macOS Retina HiDPI scaling), 250 MB free disk space (HDD-safe; optional `Low Power Mode` for 4 GB battery laptops).
+- **Recommended / High-Res (`12–16 GB+` · High-Res Effects):** Quad-core CPU, Dedicated GPU (GTX 1060 / RX 580 / Apple M1 Pro+), **12–16 GB+ RAM** (`High-Res Effects` pooled shockwaves/HDR bloom/lights & `7×7`–`11×11` Ultra chunks), SSD.
 - **Controllers:** PS5 DualSense, Xbox Series/One, Switch Pro, or adaptive gamepads work plug-and-play—press **`[O]`** in-game to customize 17 remappable bindings, 4 layout presets, deadzones, response curves, X/Y/ADS sensitivity, aim assist, and vibration intensity.
 
 ---
 
 ## Option A — macOS (Apple Silicon M1–M4 & Intel)
 
-1. Download [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg).
+1. Download [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg) (or [`.zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.zip)).
 2. Double-click the `.dmg` and drag **Legends of the Taros.app** into `/Applications`.
-3. On first launch (ad-hoc signed indie release), **right-click -> Open -> Open**, or run `xattr -cr "/Applications/Legends of the Taros.app"`.
+3. On first launch (ad-hoc signed indie release):
+   - **macOS 15 Sequoia+:** Double-click once -> **Done** -> **System Settings -> Privacy & Security -> Open Anyway**.
+   - **macOS 14 Sonoma & earlier:** **Right-click -> Open -> Open**.
+   - **Terminal (all macOS):** `xattr -cr "/Applications/Legends of the Taros.app"`.
 4. **Optional contributor build from source:** `brew install --cask godot && git clone https://github.com/arthuronwubiko-cloud/taro-model.git && cd taro-model/lotm_vertical_slice && godot` (export preset: `"macOS"`).
-5. **Intel MacBook Tip (Iris Plus / 8–16 GB RAM):** Press **`O`** in-game and pick **`Balanced`** or **`Low Power Mode`** (or type `/preset low_spark`).
+5. **Performance Tuning:** **8 GB** devices default to **`Balanced` (60 FPS, `5×5` chunks)** with macOS Retina HiDPI scaling. On `12–16 GB+` rigs run `/preset high_res` or `/fx high_res` for pooled shockwave rings and dynamic lights; on battery laptops pick **`Low Power Mode`** (`/preset low_power`).
 
 ---
 

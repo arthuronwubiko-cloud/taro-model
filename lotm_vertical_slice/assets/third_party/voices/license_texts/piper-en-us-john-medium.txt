@@ -1,0 +1,27 @@
+Asset ID: piper-en-us-john-medium
+Model: en_US-john-medium
+Source Page: https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/john/medium
+Download URL: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/john/medium/en_US-john-medium.onnx
+License: Public Domain (https://creativecommons.org/publicdomain/mark/1.0/)
+Dataset: LibriVox Public Domain Audiobook Recordings (John)
+Dataset License: Public Domain (https://librivox.org)
+Engine: Piper TTS (MIT License, https://github.com/rhasspy/piper)
+
+=== Upstream Hugging Face MODEL_CARD Snapshot ===
+# Model card for john (medium)
+
+* Language: en_US (English, United States)
+* Speakers: 1
+* Quality: medium
+* Samplerate: 22,050Hz
+
+## Dataset
+
+* URL: https://librivox.org
+* License: public domain
+
+## Training
+
+See: https://brycebeattie.com/files/tts/
+
+US English male voice. Single Speaker. Finetuned from Kristin (above) on medium quality settings for an additional 600 epochs. I put together the dataset, which ended up with about 12.5 hours of recordings. All recordings came from LibriVox.org.

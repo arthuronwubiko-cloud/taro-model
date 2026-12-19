@@ -17,9 +17,10 @@ signal settings_changed
 const SETTINGS_PATH := "user://taros_settings.cfg"
 
 const PARTICLES_MODES: Array[String] = ["All", "Decreased", "Minimal", "Off"]
-const EFFECTS_MODES: Array[String] = ["High (Effect Mode)", "Balanced", "Low Spark", "Off"]
+const EFFECTS_MODES: Array[String] = ["High-Res Effects", "High (Effect Mode)", "Balanced", "Low Spark", "Off"]
 const POWER_MODES: Array[String] = ["High Fidelity", "Balanced", "Low Power Mode"]
 const SHADOWS_MODES: Array[String] = ["High", "Low", "Off"]
+const TOON_OUTLINE_MODES: Array[String] = ["Auto", "On", "Off"]
 const CAMERA_VIEWS: Array[String] = ["First-Person", "Third-Person Back", "Third-Person Front"]
 const DISPLAY_MODES: Array[String] = ["Windowed", "Borderless", "Fullscreen"]
 const VSYNC_MODES: Array[String] = ["On", "Off", "Adaptive"]
@@ -47,19 +48,23 @@ var tts_voices_enabled: bool = true
 # Video, Display, Chunks, Particles & Power Settings (ARK + Chunk Streaming)
 var display_mode: String = "Windowed"
 var vsync_mode: String = "On"
-var fps_cap_mode: String = "Auto (Preset)"
+var fps_cap_mode: String = "60 FPS"
 var render_scale: float = 1.0               # 0.50 .. 1.00
+var auto_render_scale: bool = true
 var gamma_brightness: float = 1.0           # 0.70 .. 1.60
 var fog_enabled: bool = true
 var render_distance: float = 900.0          # 150 .. 1200 meters
-var chunk_load_radius: int = 3              # 1 (3x3) .. 6 (13x13) for 24x24m chunks
+var chunk_load_radius: int = 2              # 1 (3x3) .. 6 (13x13) for 24x24m chunks; default 2 (5x5)
 var particles_mode: String = "All"
-var effects_mode: String = "High (Effect Mode)"
+var effects_mode: String = "Balanced"
 var power_mode: String = "Balanced"
 var shadows_mode: String = "High"
+var toon_outline_mode: String = "Auto"
 
 # Audio & Accessibility Settings
 var master_volume: float = 1.0              # 0.0 .. 1.0
+var music_volume: float = 0.75              # 0.0 .. 1.0
+var sfx_volume: float = 0.90                # 0.0 .. 1.0
 var voice_volume: float = 0.85              # 0.0 .. 1.0
 var ambient_whispers_enabled: bool = true
 var ambient_volume: float = 0.45            # 0.0 .. 1.0
@@ -135,6 +140,9 @@ func _exit_tree() -> void:
 	if _save_dirty:
 		save_settings()
 
+func is_high_res_effects() -> bool:
+	return effects_mode == "High-Res Effects" and power_mode != "Low Power Mode"
+
 func should_spawn_vfx(is_major_effect: bool = false) -> bool:
 	if particles_mode == "Off" or effects_mode == "Off":
 		return false
@@ -146,6 +154,8 @@ func should_spawn_vfx(is_major_effect: bool = false) -> bool:
 
 func get_vfx_scale_multiplier() -> float:
 	match effects_mode:
+		"High-Res Effects":
+			return 1.40
 		"High (Effect Mode)":
 			return 1.25
 		"Balanced":
@@ -157,6 +167,8 @@ func get_vfx_scale_multiplier() -> float:
 
 func get_vfx_emission_multiplier() -> float:
 	match effects_mode:
+		"High-Res Effects":
+			return 3.4
 		"High (Effect Mode)":
 			return 2.8
 		"Balanced":
@@ -193,22 +205,30 @@ func apply_preset(preset_name: String) -> String:
 			power_mode = "High Fidelity"
 			shadows_mode = "High"
 			return "Applied [Effect Mode] preset (maximum particles, bloom glow, 1000m render, 9x9 chunks)."
+		"high_res", "high-res", "high res", "high_res_effects":
+			render_distance = 1100.0
+			chunk_load_radius = 3
+			particles_mode = "All"
+			effects_mode = "High-Res Effects"
+			power_mode = "High Fidelity"
+			shadows_mode = "High"
+			return "Applied [High-Res Effects] preset (multi-layer shockwave VFX, HDR bloom, dynamic spell light, 1100m render, 7x7 chunks)."
 		"ultra":
 			render_distance = 1200.0
 			chunk_load_radius = 5
 			particles_mode = "All"
-			effects_mode = "High (Effect Mode)"
+			effects_mode = "High-Res Effects"
 			power_mode = "High Fidelity"
 			shadows_mode = "High"
-			return "Applied [Ultra] preset (1200m render, 11x11 chunks, full VFX & shadows)."
+			return "Applied [Ultra] preset (1200m render, 11x11 chunks, High-Res Effects & shadows)."
 		_:
 			render_distance = 750.0
-			chunk_load_radius = 3
+			chunk_load_radius = 2
 			particles_mode = "All"
 			effects_mode = "Balanced"
 			power_mode = "Balanced"
 			shadows_mode = "High"
-			return "Applied [Balanced] preset (750m render, 7x7 chunks, balanced VFX)."
+			return "Applied [Balanced] preset (750m render, 5x5 chunks, balanced VFX)."
 
 func apply_all(
 	player: PlayerController,
@@ -241,27 +261,40 @@ func apply_all(
 			player.camera.far = clampf(render_distance, 150.0, 1200.0)
 		player.set_creative_mode(creative_mode)
 
-	# 2. World Render Distance, Chunk Radius, Shadows, Fog, Gamma & Effect Mode Glow
+	# 2. World Render Distance, Chunk Radius, Shadows, Fog, Gamma, Toon Quality & Effect Mode Glow
+	var toon_tier: String = "low_power" if power_mode == "Low Power Mode" else ("high" if (effects_mode == "High-Res Effects" or effects_mode == "High (Effect Mode)") else "balanced")
+	var outline_override: int = 1 if toon_outline_mode == "On" else (0 if toon_outline_mode == "Off" else -1)
+	ToonMaterialLibrary.set_quality_profile(toon_tier, outline_override)
 	if world:
 		var new_r := clampi(chunk_load_radius, 1, 6)
 		var desired_res := 8 if power_mode == "Low Power Mode" else 12
-		if world.chunk_mesh_grid_res != desired_res:
+		var res_changed := world.chunk_mesh_grid_res != desired_res
+		if res_changed:
 			world.chunk_mesh_grid_res = desired_res
-		if world.chunk_load_radius != new_r:
+			world.chunk_lod_levels.clear()
+			world._chunk_border_sigs.clear()
+		if world.chunk_load_radius != new_r or res_changed:
 			world.chunk_load_radius = new_r
 			world.last_player_chunk = Vector2i(99999, 99999) # Force chunk ring refresh
 			if player:
 				world.update_chunks_around(player.global_position)
 		if world.sun_light:
 			world.sun_light.shadow_enabled = (shadows_mode != "Off") and (power_mode != "Low Power Mode")
-			world.sun_light.directional_shadow_max_distance = 160.0 if shadows_mode == "High" else 70.0
+			world.sun_light.directional_shadow_max_distance = 220.0 if is_high_res_effects() else (160.0 if shadows_mode == "High" else 70.0)
 		if world.world_env and world.world_env.environment:
 			var env := world.world_env.environment
-			env.glow_enabled = (effects_mode == "High (Effect Mode)") and (power_mode != "Low Power Mode")
-			env.glow_intensity = 0.75 if effects_mode == "High (Effect Mode)" else 0.0
+			ToonMaterialLibrary.apply_environment_preset(env, toon_tier)
+			var hi_glow: bool = (effects_mode == "High (Effect Mode)" or effects_mode == "High-Res Effects") and (power_mode != "Low Power Mode")
+			if hi_glow:
+				env.glow_enabled = true
+				env.glow_intensity = 0.85 if effects_mode == "High-Res Effects" else 0.58
+				env.glow_bloom = 0.14 if effects_mode == "High-Res Effects" else 0.05
+			elif power_mode == "Low Power Mode" or effects_mode == "Off":
+				env.glow_enabled = false
+				env.glow_intensity = 0.0
 			env.fog_enabled = fog_enabled and (power_mode != "Low Power Mode")
 			env.fog_density = clampf(1.8 / maxf(render_distance, 150.0), 0.0008, 0.009)
-			env.adjustment_enabled = not is_equal_approx(gamma_brightness, 1.0)
+			env.adjustment_enabled = true
 			env.adjustment_brightness = clampf(gamma_brightness, 0.70, 1.60)
 
 	# 3. Display Mode, VSync, Render Scale, Optimizer Chunk Budget & FPS Cap
@@ -281,12 +314,19 @@ func apply_all(
 			_:
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	if is_inside_tree() and get_viewport() != null:
-		get_viewport().scaling_3d_scale = clampf(render_scale, 0.50, 1.0)
+		var vp: Viewport = get_viewport()
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		var target_scale: float = clampf(render_scale, 0.50, 1.0)
+		if auto_render_scale:
+			var hw_cap: float = HardwareScaler.compute_recommended_3d_scale(vp)
+			target_scale = minf(target_scale, hw_cap)
+		vp.scaling_3d_scale = clampf(target_scale, 0.50, 1.0)
 
 	if optimizer:
 		var side := (clampi(chunk_load_radius, 1, 6) * 2) + 1
 		optimizer.max_chunk_builds_per_frame = 1 if (power_mode == "Low Power Mode" or optimizer.is_8gb_hdd_profile_active) else 2
 		optimizer.custom_max_chunks = clampi(side * side, 9, 64 if (optimizer.is_8gb_hdd_profile_active and power_mode == "Low Power Mode") else 169)
+		optimizer.set_high_res_vfx_enabled(is_high_res_effects())
 	match fps_cap_mode:
 		"30 FPS":
 			Engine.max_fps = 30
@@ -307,12 +347,20 @@ func apply_all(
 				Engine.max_fps = 0
 
 	# 4. Audio Bus Volume, Voice TTS & Subtitle Controls
-	if AudioServer.get_bus_count() > 0:
-		if master_volume <= 0.005:
-			AudioServer.set_bus_mute(0, true)
-		else:
-			AudioServer.set_bus_mute(0, false)
-			AudioServer.set_bus_volume_db(0, linear_to_db(clampf(master_volume, 0.01, 1.0)))
+	AudioManager.ensure_audio_buses()
+	if AudioManager.instance != null:
+		AudioManager.instance.apply_bus_volumes(master_volume, music_volume, sfx_volume, voice_volume, ambient_volume)
+	else:
+		var bus_vols := {"Master": master_volume, "Music": music_volume, "SFX": sfx_volume, "Voice": voice_volume, "Ambient": ambient_volume}
+		for bname in bus_vols.keys():
+			var bidx := AudioServer.get_bus_index(String(bname))
+			if bidx != -1:
+				var bv := clampf(float(bus_vols[bname]), 0.0, 1.0)
+				if bv <= 0.005:
+					AudioServer.set_bus_mute(bidx, true)
+				else:
+					AudioServer.set_bus_mute(bidx, false)
+					AudioServer.set_bus_volume_db(bidx, linear_to_db(bv))
 	if dialogue_sys:
 		dialogue_sys.tts_enabled = tts_voices_enabled
 		dialogue_sys.voice_volume = clampf(voice_volume * master_volume, 0.0, 1.0)
@@ -422,17 +470,21 @@ func reset_all_defaults() -> void:
 	tts_voices_enabled = true
 	display_mode = "Windowed"
 	vsync_mode = "On"
-	fps_cap_mode = "Auto (Preset)"
+	fps_cap_mode = "60 FPS"
 	render_scale = 1.0
+	auto_render_scale = true
 	gamma_brightness = 1.0
 	fog_enabled = true
 	render_distance = 900.0
-	chunk_load_radius = 3
+	chunk_load_radius = 2
 	particles_mode = "All"
-	effects_mode = "High (Effect Mode)"
+	effects_mode = "Balanced"
 	power_mode = "Balanced"
 	shadows_mode = "High"
+	toon_outline_mode = "Auto"
 	master_volume = 1.0
+	music_volume = 0.75
+	sfx_volume = 0.90
 	voice_volume = 0.85
 	ambient_whispers_enabled = true
 	ambient_volume = 0.45
@@ -487,6 +539,7 @@ func save_settings(path_override: String = "") -> void:
 	cfg.set_value("video", "vsync_mode", vsync_mode)
 	cfg.set_value("video", "fps_cap_mode", fps_cap_mode)
 	cfg.set_value("video", "render_scale", render_scale)
+	cfg.set_value("video", "auto_render_scale", auto_render_scale)
 	cfg.set_value("video", "gamma_brightness", gamma_brightness)
 	cfg.set_value("video", "fog_enabled", fog_enabled)
 	cfg.set_value("video", "render_distance", render_distance)
@@ -495,7 +548,10 @@ func save_settings(path_override: String = "") -> void:
 	cfg.set_value("video", "effects_mode", effects_mode)
 	cfg.set_value("video", "power_mode", power_mode)
 	cfg.set_value("video", "shadows_mode", shadows_mode)
+	cfg.set_value("video", "toon_outline_mode", toon_outline_mode)
 	cfg.set_value("audio", "master_volume", master_volume)
+	cfg.set_value("audio", "music_volume", music_volume)
+	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	cfg.set_value("audio", "voice_volume", voice_volume)
 	cfg.set_value("audio", "ambient_whispers_enabled", ambient_whispers_enabled)
 	cfg.set_value("audio", "ambient_volume", ambient_volume)
@@ -564,19 +620,27 @@ func load_settings(path_override: String = "") -> void:
 	vsync_mode = String(cfg.get_value("video", "vsync_mode", "On"))
 	if not VSYNC_MODES.has(vsync_mode):
 		vsync_mode = "On"
-	fps_cap_mode = String(cfg.get_value("video", "fps_cap_mode", "Auto (Preset)"))
+	fps_cap_mode = String(cfg.get_value("video", "fps_cap_mode", "60 FPS"))
 	if not FPS_CAPS.has(fps_cap_mode):
-		fps_cap_mode = "Auto (Preset)"
+		fps_cap_mode = "60 FPS"
 	render_scale = clampf(float(cfg.get_value("video", "render_scale", 1.0)), 0.50, 1.0)
+	auto_render_scale = bool(cfg.get_value("video", "auto_render_scale", true))
 	gamma_brightness = clampf(float(cfg.get_value("video", "gamma_brightness", 1.0)), 0.70, 1.60)
 	fog_enabled = bool(cfg.get_value("video", "fog_enabled", true))
 	render_distance = clampf(float(cfg.get_value("video", "render_distance", 900.0)), 150.0, 1200.0)
-	chunk_load_radius = clampi(int(cfg.get_value("video", "chunk_load_radius", 3)), 1, 6)
+	chunk_load_radius = clampi(int(cfg.get_value("video", "chunk_load_radius", 2)), 1, 6)
 	particles_mode = String(cfg.get_value("video", "particles_mode", "All"))
-	effects_mode = String(cfg.get_value("video", "effects_mode", "High (Effect Mode)"))
+	effects_mode = String(cfg.get_value("video", "effects_mode", "Balanced"))
+	if not EFFECTS_MODES.has(effects_mode):
+		effects_mode = "Balanced"
 	power_mode = String(cfg.get_value("video", "power_mode", "Balanced"))
 	shadows_mode = String(cfg.get_value("video", "shadows_mode", "High"))
+	toon_outline_mode = String(cfg.get_value("video", "toon_outline_mode", "Auto"))
+	if not TOON_OUTLINE_MODES.has(toon_outline_mode):
+		toon_outline_mode = "Auto"
 	master_volume = clampf(float(cfg.get_value("audio", "master_volume", 1.0)), 0.0, 1.0)
+	music_volume = clampf(float(cfg.get_value("audio", "music_volume", 0.75)), 0.0, 1.0)
+	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.90)), 0.0, 1.0)
 	voice_volume = clampf(float(cfg.get_value("audio", "voice_volume", 0.85)), 0.0, 1.0)
 	ambient_whispers_enabled = bool(cfg.get_value("audio", "ambient_whispers_enabled", true))
 	ambient_volume = clampf(float(cfg.get_value("audio", "ambient_volume", 0.45)), 0.0, 1.0)

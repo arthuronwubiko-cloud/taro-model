@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://legends-of-the-taros.local/schemas/third-party-licenses.schema.json",
+  "title": "Third-Party Asset License Register Entry List",
+  "description": "Schema for lotm_vertical_slice/assets/third_party/<category>/LICENSES.json",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": true,
+    "required": [
+      "asset_id",
+      "local_paths",
+      "category",
+      "website_name",
+      "website_url",
+      "source_page_url",
+      "download_url",
+      "creator_or_owner",
+      "license_name",
+      "license_url",
+      "commercial_use",
+      "modifications_made",
+      "attribution_text",
+      "retrieved_utc",
+      "sha256"
+    ],
+    "properties": {
+      "asset_id": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1
+      },
+      "local_paths": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "category": {
+        "type": "string",
+        "enum": [
+          "characters",
+          "creatures",
+          "environment",
+          "props",
+          "weapons",
+          "music",
+          "sfx",
+          "ambience",
+          "voices",
+          "ui",
+          "textures"
+        ]
+      },
+      "website_name": {
+        "type": "string",
+        "minLength": 1
+      },
+      "website_url": {
+        "type": "string",
+        "pattern": "^https?://"
+      },
+      "source_page_url": {
+        "type": "string",
+        "pattern": "^https?://"
+      },
+      "download_url": {
+        "type": "string",
+        "pattern": "^https?://"
+      },
+      "creator_or_owner": {
+        "type": "string",
+        "minLength": 1
+      },
+      "license_name": {
+        "type": "string",
+        "enum": [
+          "CC0 1.0",
+          "CC-BY 4.0",
+          "CC-BY 3.0",
+          "MIT",
+          "Apache-2.0",
+          "BSD-2-Clause",
+          "BSD-3-Clause",
+          "Public Domain",
+          "SIL OFL 1.1",
+          "OFL-1.1",
+          "zlib"
+        ]
+      },
+      "license_url": {
+        "type": "string",
+        "pattern": "^https?://"
+      },
+      "commercial_use": {
+        "type": "boolean",
+        "const": true
+      },
+      "modifications_made": {
+        "type": "string",
+        "minLength": 1
+      },
+      "attribution_text": {
+        "type": "string",
+        "minLength": 1
+      },
+      "retrieved_utc": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+      },
+      "sha256": {
+        "oneOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ]
+      },
+      "dataset_name": {
+        "type": "string",
+        "minLength": 1
+      },
+      "dataset_license": {
+        "type": "string",
+        "minLength": 1
+      },
+      "license_text_path": {
+        "type": "string",
+        "minLength": 1
+      },
+      "notes": {
+        "type": "string"
+      }
+    },
+    "if": {
+      "properties": {
+        "category": { "const": "voices" }
+      }
+    },
+    "then": {
+      "required": ["dataset_name", "dataset_license"]
+    }
+  }
+}

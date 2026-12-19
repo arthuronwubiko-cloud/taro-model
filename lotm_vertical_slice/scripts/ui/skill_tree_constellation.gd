@@ -263,14 +263,23 @@ func _on_settings_changed() -> void:
 func _build_ui() -> void:
 	var hc: bool = _is_high_contrast()
 	theme = UITheme.build_theme(settings_system.ui_scale if settings_system != null else 1.0, hc)
+	_build_toolbar(hc)
+	_build_main_split(hc)
 
-	# === TOP TOOLBAR (Fitts >= 44px targets, Hick/Miller 5 Pillars + Search/Tags) ===
+
+func _build_toolbar(hc: bool) -> void:
 	_toolbar_panel = PanelContainer.new()
 	UITheme.style_panel(_toolbar_panel, false, UITheme.COLOR_BRASS, hc, 12, 8)
 	var tb_vbox := VBoxContainer.new()
 	tb_vbox.add_theme_constant_override("separation", 6)
+	_build_toolbar_top_row(tb_vbox, hc)
+	_build_toolbar_branch_row(tb_vbox, hc)
+	_build_toolbar_filter_row(tb_vbox, hc)
+	_toolbar_panel.add_child(tb_vbox)
+	add_child(_toolbar_panel)
 
-	# Row 1: Title, Bumper Hint, SP Badge, Sequence Synergy Badge, Zoom, Close
+
+func _build_toolbar_top_row(tb_vbox: VBoxContainer, hc: bool) -> void:
 	var top_row := HBoxContainer.new()
 	top_row.add_theme_constant_override("separation", 8)
 
@@ -278,13 +287,12 @@ func _build_ui() -> void:
 	title_box.add_theme_constant_override("separation", 1)
 	var title_lbl := Label.new()
 	title_lbl.text = "ASTRAL CONSTELLATION SKILL TREE"
-	title_lbl.add_theme_font_size_override("font_size", 17)
-	title_lbl.add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT)
+	UITheme.apply_display_font(title_lbl, 16, UITheme.COLOR_BRASS_BRIGHT)
 	title_box.add_child(title_lbl)
 
 	_bumper_hint_lbl = Label.new()
 	_bumper_hint_lbl.text = "[L1 / R1] Branch · Arrows/WASD Navigate · [/] Search · [Esc] Close"
-	_bumper_hint_lbl.add_theme_font_size_override("font_size", 12)
+	_bumper_hint_lbl.add_theme_font_size_override("font_size", 11)
 	_bumper_hint_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
 	title_box.add_child(_bumper_hint_lbl)
 	top_row.add_child(title_box)
@@ -312,8 +320,9 @@ func _build_ui() -> void:
 	top_row.add_child(_seq_badge_panel)
 
 	_zoom_out_btn = Button.new()
-	_zoom_out_btn.text = "-"
+	_zoom_out_btn.text = ""
 	_zoom_out_btn.tooltip_text = "Zoom Out Constellation"
+	UITheme.apply_button_icon(_zoom_out_btn, "zoomOut", 18)
 	UITheme.style_button(_zoom_out_btn, "secondary", hc, 44.0)
 	_zoom_out_btn.pressed.connect(func():
 		if _canvas != null:
@@ -325,14 +334,13 @@ func _build_ui() -> void:
 	_zoom_reset_btn.text = "Reset"
 	_zoom_reset_btn.tooltip_text = "Fit Full Constellation"
 	UITheme.style_button(_zoom_reset_btn, "secondary", hc, 64.0)
-	_zoom_reset_btn.pressed.connect(func():
-		_select_branch_filter("all")
-	)
+	_zoom_reset_btn.pressed.connect(func(): _select_branch_filter("all"))
 	top_row.add_child(_zoom_reset_btn)
 
 	_zoom_in_btn = Button.new()
-	_zoom_in_btn.text = "+"
+	_zoom_in_btn.text = ""
 	_zoom_in_btn.tooltip_text = "Zoom In Constellation"
+	UITheme.apply_button_icon(_zoom_in_btn, "zoomIn", 18)
 	UITheme.style_button(_zoom_in_btn, "secondary", hc, 44.0)
 	_zoom_in_btn.pressed.connect(func():
 		if _canvas != null:
@@ -342,6 +350,7 @@ func _build_ui() -> void:
 
 	_close_btn = Button.new()
 	_close_btn.text = "Close [Esc]"
+	UITheme.apply_button_icon(_close_btn, "cross", 14)
 	UITheme.style_button(_close_btn, "danger", hc, 108.0)
 	_close_btn.pressed.connect(func():
 		_respec_armed = false
@@ -350,7 +359,8 @@ func _build_ui() -> void:
 	top_row.add_child(_close_btn)
 	tb_vbox.add_child(top_row)
 
-	# Row 2: Branch Filter / Focus Pills
+
+func _build_toolbar_branch_row(tb_vbox: VBoxContainer, hc: bool) -> void:
 	var branch_row := HFlowContainer.new()
 	branch_row.add_theme_constant_override("h_separation", 6)
 	branch_row.add_theme_constant_override("v_separation", 6)
@@ -372,7 +382,8 @@ func _build_ui() -> void:
 		_branch_pills[bkey] = pill
 	tb_vbox.add_child(branch_row)
 
-	# Row 3: Search LineEdit & Tactical Tag Filter Chips
+
+func _build_toolbar_filter_row(tb_vbox: VBoxContainer, hc: bool) -> void:
 	var filter_row := HFlowContainer.new()
 	filter_row.add_theme_constant_override("h_separation", 6)
 	filter_row.add_theme_constant_override("v_separation", 6)
@@ -393,10 +404,7 @@ func _build_ui() -> void:
 		var cap_tag: String = tag_name
 		UITheme.style_pill(chip, UITheme.COLOR_CYAN, UITheme.COLOR_OBSIDIAN, hc, false, 14)
 		chip.pressed.connect(func():
-			if _active_tag_filter == cap_tag:
-				_active_tag_filter = ""
-			else:
-				_active_tag_filter = cap_tag
+			_active_tag_filter = "" if _active_tag_filter == cap_tag else cap_tag
 			_recompute_filters()
 		)
 		filter_row.add_child(chip)
@@ -422,12 +430,10 @@ func _build_ui() -> void:
 	_match_count_lbl.add_theme_font_size_override("font_size", 13)
 	_match_count_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
 	filter_row.add_child(_match_count_lbl)
-
 	tb_vbox.add_child(filter_row)
-	_toolbar_panel.add_child(tb_vbox)
-	add_child(_toolbar_panel)
 
-	# === MAIN SPLIT: LEFT/CENTER INTERACTIVE DAG CANVAS + RIGHT TACTICAL INSPECTOR ===
+
+func _build_main_split(hc: bool) -> void:
 	var split := HBoxContainer.new()
 	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -435,9 +441,7 @@ func _build_ui() -> void:
 
 	_canvas = _ConstellationCanvas.new()
 	_canvas.node_positions = _node_positions
-	_canvas.node_selected_req.connect(func(nid: String):
-		_select_node(nid)
-	)
+	_canvas.node_selected_req.connect(func(nid: String): _select_node(nid))
 	_canvas.node_hovered_req.connect(func(nid: String):
 		_hovered_node_id = nid
 		_recompute_planned_path()
@@ -449,12 +453,9 @@ func _build_ui() -> void:
 		else:
 			_on_unlock_node_pressed()
 	)
-	_canvas.branch_cycle_req.connect(func(step: int):
-		_cycle_branch_filter(step)
-	)
+	_canvas.branch_cycle_req.connect(func(step: int): _cycle_branch_filter(step))
 	split.add_child(_canvas)
 
-	# Right Tactical Inspector & Live Build Summary (min width 340px >= 320px)
 	_inspector_scroll = ScrollContainer.new()
 	_inspector_scroll.custom_minimum_size = Vector2(340.0, 320.0)
 	_inspector_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -463,8 +464,16 @@ func _build_ui() -> void:
 	var insp_vbox := VBoxContainer.new()
 	insp_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	insp_vbox.add_theme_constant_override("separation", 10)
+	_build_inspector_card(insp_vbox, hc)
+	_build_mastery_card(insp_vbox, hc)
+	_build_summary_card(insp_vbox, hc)
 
-	# Card 1: Node Inspector
+	_inspector_scroll.add_child(insp_vbox)
+	split.add_child(_inspector_scroll)
+	add_child(split)
+
+
+func _build_inspector_card(insp_vbox: VBoxContainer, hc: bool) -> void:
 	_inspector_card = PanelContainer.new()
 	UITheme.style_panel(_inspector_card, true, UITheme.COLOR_BRASS, hc, 12, 12)
 	var ic_v := VBoxContainer.new()
@@ -475,8 +484,7 @@ func _build_ui() -> void:
 	_insp_title_lbl = Label.new()
 	_insp_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_insp_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_insp_title_lbl.add_theme_font_size_override("font_size", 18)
-	_insp_title_lbl.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT)
+	UITheme.apply_display_font(_insp_title_lbl, 17, UITheme.COLOR_PARCHMENT)
 	insp_head.add_child(_insp_title_lbl)
 
 	_insp_status_panel = PanelContainer.new()
@@ -519,7 +527,12 @@ func _build_ui() -> void:
 	_insp_route_lbl.add_theme_font_size_override("font_size", 13)
 	_insp_route_lbl.add_theme_color_override("font_color", UITheme.COLOR_CYAN)
 	ic_v.add_child(_insp_route_lbl)
+	_build_inspector_buttons(ic_v, hc)
+	_inspector_card.add_child(ic_v)
+	insp_vbox.add_child(_inspector_card)
 
+
+func _build_inspector_buttons(ic_v: VBoxContainer, hc: bool) -> void:
 	_unlock_node_btn = Button.new()
 	_unlock_node_btn.text = "Unlock Node (1 SP)"
 	UITheme.style_button(_unlock_node_btn, "primary", hc)
@@ -538,7 +551,6 @@ func _build_ui() -> void:
 	_refund_leaf_btn.pressed.connect(_on_refund_leaf_pressed)
 	ic_v.add_child(_refund_leaf_btn)
 
-	# 2-click inline confirmed Full Respec (zero blocking modal)
 	_respec_btn = Button.new()
 	_respec_btn.text = "Full Respec (50g)"
 	UITheme.style_button(_respec_btn, "danger", hc)
@@ -569,10 +581,8 @@ func _build_ui() -> void:
 	_respec_confirm_row.add_child(_respec_cancel_btn)
 	ic_v.add_child(_respec_confirm_row)
 
-	_inspector_card.add_child(ic_v)
-	insp_vbox.add_child(_inspector_card)
 
-	# Card 2: Goal-Gradient Branch Mastery (X/9)
+func _build_mastery_card(insp_vbox: VBoxContainer, hc: bool) -> void:
 	_mastery_card = PanelContainer.new()
 	UITheme.style_panel(_mastery_card, false, UITheme.COLOR_BRASS, hc, 12, 10)
 	var m_v := VBoxContainer.new()
@@ -615,7 +625,8 @@ func _build_ui() -> void:
 	_mastery_card.add_child(m_v)
 	insp_vbox.add_child(_mastery_card)
 
-	# Card 3: Live Active Build Summary Drawer
+
+func _build_summary_card(insp_vbox: VBoxContainer, hc: bool) -> void:
 	_summary_card = PanelContainer.new()
 	UITheme.style_panel(_summary_card, false, UITheme.COLOR_VIOLET, hc, 12, 10)
 	var s_v := VBoxContainer.new()
@@ -661,10 +672,6 @@ func _build_ui() -> void:
 	s_v.add_child(_summary_body)
 	_summary_card.add_child(s_v)
 	insp_vbox.add_child(_summary_card)
-
-	_inspector_scroll.add_child(insp_vbox)
-	split.add_child(_inspector_scroll)
-	add_child(split)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
@@ -917,6 +924,13 @@ func _refresh_inspector() -> void:
 	_insp_meta_lbl.text = "%s · %s · Cost %d SP" % [String(BRANCH_SHORT_LABELS.get(branch_key, branch_key)), tier_name, cost_val]
 	_insp_desc_lbl.text = String(nd.get("desc", ""))
 
+	_refresh_inspector_status_pill(is_unlocked, can_buy, sel_path, path_cost, hc)
+	_refresh_inspector_tags_and_reqs(nid, nd, hc)
+	_refresh_inspector_route_and_actions(nid, cost_val, is_unlocked, can_buy, can_chk, sel_path, path_cost, hc)
+	_sync_respec_controls()
+
+
+func _refresh_inspector_status_pill(is_unlocked: bool, can_buy: bool, sel_path: Array[String], path_cost: int, hc: bool) -> void:
 	if is_unlocked:
 		_insp_status_lbl.text = "✓ UNLOCKED"
 		_insp_status_lbl.add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT)
@@ -934,7 +948,8 @@ func _refresh_inspector() -> void:
 		_insp_status_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_DISABLED)
 		UITheme.style_pill(_insp_status_panel, UITheme.COLOR_TEXT_DISABLED, UITheme.COLOR_OBSIDIAN, hc, false, 12)
 
-	# Tactical Tags
+
+func _refresh_inspector_tags_and_reqs(nid: String, nd: Dictionary, hc: bool) -> void:
 	for ch in _insp_tags_box.get_children():
 		ch.queue_free()
 	for tag_str: String in skill_tree.get_node_tags(nid):
@@ -947,7 +962,6 @@ func _refresh_inspector() -> void:
 		tp.add_child(tl)
 		_insp_tags_box.add_child(tp)
 
-	# Prerequisites Checklist (clickable jump buttons for rapid tree traversal)
 	for ch in _insp_reqs_box.get_children():
 		ch.queue_free()
 	var reqs: Array = nd.get("requires", []) as Array
@@ -957,22 +971,23 @@ func _refresh_inspector() -> void:
 		root_lbl.add_theme_font_size_override("font_size", 13)
 		root_lbl.add_theme_color_override("font_color", UITheme.COLOR_EMERALD)
 		_insp_reqs_box.add_child(root_lbl)
-	else:
-		for req_raw in reqs:
-			var rid: String = String(req_raw)
-			if not SkillTreeScript.NODES.has(rid):
-				continue
-			var rd: Dictionary = SkillTreeScript.NODES[rid] as Dictionary
-			var r_on: bool = skill_tree.has_skill(rid)
-			var req_btn := Button.new()
-			req_btn.text = "%s %s" % ["✓" if r_on else "○", String(rd.get("name", rid))]
-			req_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			UITheme.style_button(req_btn, "emerald" if r_on else "ghost", hc)
-			var cap_rid: String = rid
-			req_btn.pressed.connect(func(): _select_node(cap_rid))
-			_insp_reqs_box.add_child(req_btn)
+		return
+	for req_raw in reqs:
+		var rid: String = String(req_raw)
+		if not SkillTreeScript.NODES.has(rid):
+			continue
+		var rd: Dictionary = SkillTreeScript.NODES[rid] as Dictionary
+		var r_on: bool = skill_tree.has_skill(rid)
+		var req_btn := Button.new()
+		req_btn.text = "%s %s" % ["✓" if r_on else "○", String(rd.get("name", rid))]
+		req_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		UITheme.style_button(req_btn, "emerald" if r_on else "ghost", hc)
+		var cap_rid: String = rid
+		req_btn.pressed.connect(func(): _select_node(cap_rid))
+		_insp_reqs_box.add_child(req_btn)
 
-	# Route chain text
+
+func _refresh_inspector_route_and_actions(nid: String, cost_val: int, is_unlocked: bool, can_buy: bool, can_chk: Dictionary, sel_path: Array[String], path_cost: int, hc: bool) -> void:
 	if is_unlocked:
 		var is_leaf: bool = skill_tree.is_leaf_node(nid)
 		_insp_route_lbl.text = "Unlocked. %s" % ("Leaf node: eligible for undo." if is_leaf else "Parent node: undo child nodes first or use Full Respec.")
@@ -988,7 +1003,6 @@ func _refresh_inspector() -> void:
 		_insp_route_lbl.text = "Planned Route (%d SP): %s" % [path_cost, " -> ".join(step_names)]
 		_insp_route_lbl.add_theme_color_override("font_color", UITheme.COLOR_CYAN)
 
-	# Action Buttons
 	_unlock_node_btn.text = "Unlocked ✓" if is_unlocked else "Unlock Node (%d SP)" % cost_val
 	_unlock_node_btn.disabled = is_unlocked or not can_buy
 	UITheme.style_button(_unlock_node_btn, "primary" if can_buy else "secondary", hc)
@@ -1009,8 +1023,6 @@ func _refresh_inspector() -> void:
 		_refund_leaf_btn.disabled = not leaf_ok
 		_refund_leaf_btn.tooltip_text = "Refund this leaf node" if leaf_ok else "Cannot undo while a child node depends on this skill"
 		UITheme.style_button(_refund_leaf_btn, "secondary", hc)
-
-	_sync_respec_controls()
 
 func _sync_respec_controls() -> void:
 	var hc: bool = _is_high_contrast()

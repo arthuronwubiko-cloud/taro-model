@@ -1,0 +1,10 @@
+Asset: Outdoor Table Chair Set 01 (outdoor_table_chair_set_01)
+Source: https://polyhaven.com/a/outdoor_table_chair_set_01
+Website: Poly Haven (https://polyhaven.com/license)
+Creator(s): James Ray Cock
+License: CC0 1.0 Universal (Public Domain Dedication)
+License URL: https://creativecommons.org/publicdomain/zero/1.0/
+
+Poly Haven states on https://polyhaven.com/license:
+"All assets (HDRIs, textures and 3D models) on this site are licensed as CC0, which is effectively Public Domain.
+You can use our assets for any purpose, including commercial work. You do not need to give credit or attribution when using them."

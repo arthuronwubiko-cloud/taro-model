@@ -23,42 +23,65 @@ var _smooth_pitch: float = 0.0
 var _hip_y_offset: float = 0.0
 var _land_timer: float = 0.0
 var _dodge_timer: float = 0.0
+var _hit_timer: float = 0.0
+var _is_dead: bool = false
 var _prev_state: String = "Ground"
 var _skel_prefix: String = "Skeleton3D"
 var external_clip_count: int = 0
 
 const EXT_CLIP_ALIASES: Dictionary = {
 	"walk": "walk_fwd",
+	"walk_formal": "walk_fwd",
 	"walk_forward": "walk_fwd",
 	"walk_backward": "walk_back",
 	"strafe_left": "walk_left",
 	"strafe_right": "walk_right",
+	"jog_fwd": "run_fwd",
 	"run": "run_fwd",
 	"run_forward": "run_fwd",
 	"sprint": "run_fwd",
 	"run_backward": "run_back",
-	"jump": "jump_rise",
+	"crouch_fwd": "crouch_walk",
+	"jump_start": "jump_rise",
+	"jump": "fall_loop",
 	"fall": "fall_loop",
 	"falling": "fall_loop",
+	"jump_land": "land_recover",
 	"land": "land_recover",
 	"dodge": "dodge_roll",
 	"roll": "dodge_roll",
+	"sword_dash": "dodge_roll",
+	"sword_regular_a": "combo_1",
+	"sword_attack": "combo_1",
 	"attack_1": "combo_1",
 	"attack1": "combo_1",
+	"sword_regular_b": "combo_2",
 	"attack_2": "combo_2",
 	"attack2": "combo_2",
+	"sword_regular_c": "combo_3",
 	"attack_3": "combo_3",
 	"attack3": "combo_3",
+	"sword_block": "parry_guard",
 	"parry": "parry_guard",
 	"block": "parry_guard",
+	"pistol_aim_neutral": "aim_stance",
 	"aim": "aim_stance",
-	"sit": "seated"
+	"sitting_idle": "seated",
+	"sit": "seated",
+	"hit_chest": "hit",
+	"hit_knockback": "hit",
+	"hit_head": "hit",
+	"death01": "death",
+	"spell_simple_shoot": "spell_shoot",
+	"idle_foldarms": "npc_fold_arms",
+	"idle_talking": "npc_talking"
 }
 
 const LOOPING_CLIPS: Array[String] = [
 	"idle", "walk_fwd", "walk_back", "walk_left", "walk_right",
 	"run_fwd", "run_back", "run_left", "run_right",
-	"crouch_idle", "crouch_walk", "fall_loop", "aim_stance", "seated"
+	"crouch_idle", "crouch_walk", "fall_loop", "aim_stance", "seated",
+	"npc_fold_arms", "npc_talking"
 ]
 
 const ALL_CLIP_NAMES: Array[String] = [
@@ -67,7 +90,8 @@ const ALL_CLIP_NAMES: Array[String] = [
 	"crouch_idle", "crouch_walk",
 	"jump_rise", "fall_loop", "land_recover", "dodge_roll",
 	"combo_1", "combo_2", "combo_3", "parry_guard",
-	"aim_stance", "seated"
+	"hit", "death", "spell_shoot", "interact",
+	"aim_stance", "seated", "npc_fold_arms", "npc_talking"
 ]
 
 func _find_bone(canonical: String) -> int:
@@ -84,6 +108,8 @@ func _bone_track_path(canonical: String) -> NodePath:
 func _match_external_clip_name(raw_name: String) -> String:
 	var short := raw_name.get_slice("/", raw_name.get_slice_count("/") - 1).to_lower().strip_edges()
 	short = short.replace(" ", "_").replace("-", "_")
+	if short.ends_with("_loop"):
+		short = short.substr(0, short.length() - 5)
 	if short in ALL_CLIP_NAMES:
 		return short
 	if EXT_CLIP_ALIASES.has(short):
@@ -98,6 +124,8 @@ func _retarget_track_path(old_path: NodePath) -> NodePath:
 	var raw_bone := s.substr(first_colon + 1)
 	if raw_bone.is_empty():
 		return old_path
+	if skeleton != null and skeleton.find_bone(raw_bone) >= 0:
+		return NodePath(_skel_prefix + ":" + raw_bone)
 	var canon := HumanoidRig.canonical_from_bone_name(raw_bone)
 	var target_bone := rig.resolve_bone_name(canon) if rig != null else canon
 	if skeleton != null and skeleton.find_bone(target_bone) < 0 and skeleton.find_bone(raw_bone) >= 0:
@@ -107,6 +135,7 @@ func _retarget_track_path(old_path: NodePath) -> NodePath:
 func _ingest_anim_player_clips(src_player: AnimationPlayer, lib: AnimationLibrary) -> void:
 	if src_player == null or lib == null:
 		return
+	var ingested: Dictionary = {}
 	for anim_name in src_player.get_animation_list():
 		var target_clip := _match_external_clip_name(String(anim_name))
 		if target_clip.is_empty():
@@ -124,10 +153,33 @@ func _ingest_anim_player_clips(src_player: AnimationPlayer, lib: AnimationLibrar
 				dup.track_set_path(tr_i, _retarget_track_path(old_p))
 		if target_clip in LOOPING_CLIPS:
 			dup.loop_mode = Animation.LOOP_LINEAR
+		else:
+			dup.loop_mode = Animation.LOOP_NONE
 		if lib.has_animation(target_clip):
 			lib.remove_animation(target_clip)
 		lib.add_animation(target_clip, dup)
+		ingested[target_clip] = true
 		external_clip_count += 1
+
+	# Fill directional locomotion aliases if external pack only shipped forward walk/run
+	if ingested.has("walk_fwd"):
+		for dir_clip in ["walk_back", "walk_left", "walk_right"]:
+			if not ingested.has(dir_clip):
+				var wdup := lib.get_animation("walk_fwd").duplicate(true) as Animation
+				if wdup:
+					wdup.loop_mode = Animation.LOOP_LINEAR
+					if lib.has_animation(dir_clip):
+						lib.remove_animation(dir_clip)
+					lib.add_animation(dir_clip, wdup)
+	if ingested.has("run_fwd"):
+		for rdir_clip in ["run_back", "run_left", "run_right"]:
+			if not ingested.has(rdir_clip):
+				var rdup := lib.get_animation("run_fwd").duplicate(true) as Animation
+				if rdup:
+					rdup.loop_mode = Animation.LOOP_LINEAR
+					if lib.has_animation(rdir_clip):
+						lib.remove_animation(rdir_clip)
+					lib.add_animation(rdir_clip, rdup)
 
 func _find_anim_player_recursive(n: Node) -> AnimationPlayer:
 	if n is AnimationPlayer:
@@ -142,21 +194,36 @@ func _merge_external_animations(lib: AnimationLibrary) -> void:
 	external_clip_count = 0
 	if rig != null and rig.get_external_anim_player() != null:
 		_ingest_anim_player_clips(rig.get_external_anim_player(), lib)
-	var shared_anim_path := "res://assets/models/animations/humanoid.glb"
-	if ResourceLoader.exists(shared_anim_path):
-		var packed := ResourceLoader.load(shared_anim_path) as PackedScene
-		if packed != null:
-			var inst: Node = packed.instantiate()
-			if inst != null:
-				var ext_ap := _find_anim_player_recursive(inst)
-				if ext_ap != null:
-					_ingest_anim_player_clips(ext_ap, lib)
-				inst.free()
+	for shared_anim_path in [
+		"res://assets/third_party/characters/ual_animations.glb",
+		"res://assets/models/animations/humanoid.glb"
+	]:
+		var inst: Node = GlbAssetLibrary.instantiate_path(shared_anim_path)
+		if inst != null:
+			var ext_ap := _find_anim_player_recursive(inst)
+			if ext_ap != null:
+				_ingest_anim_player_clips(ext_ap, lib)
+			inst.free()
+			if external_clip_count > 0:
+				break
 
 func bind(target_rig: HumanoidRig) -> void:
 	rig = target_rig
 	if rig == null:
 		return
+	if anim_player != null and is_instance_valid(anim_player):
+		if anim_player.get_parent():
+			anim_player.get_parent().remove_child(anim_player)
+		anim_player.queue_free()
+		anim_player = null
+	if anim_tree != null and is_instance_valid(anim_tree):
+		anim_tree.active = false
+		if anim_tree.get_parent():
+			anim_tree.get_parent().remove_child(anim_tree)
+		anim_tree.queue_free()
+		anim_tree = null
+	_sm_playback = null
+
 	skeleton = rig.skeleton
 	_skel_prefix = rig.get_skeleton_track_prefix()
 
@@ -178,32 +245,71 @@ func bind(target_rig: HumanoidRig) -> void:
 	anim_tree.tree_root = _build_blend_tree()
 	anim_tree.active = true
 	_sm_playback = anim_tree.get("parameters/locomotion/playback") as AnimationNodeStateMachinePlayback
+	if _sm_playback != null:
+		_sm_playback.start("Ground")
+	_prev_state = "Ground"
+
+func rebind_to_rig() -> void:
+	if rig != null:
+		bind(rig)
+
+func is_ready() -> bool:
+	return rig != null and is_instance_valid(rig) and skeleton != null and anim_tree != null and anim_tree.is_inside_tree()
 
 func trigger_combo(step: int) -> void:
-	if anim_tree == null:
+	if anim_tree == null or _is_dead:
 		return
 	var req := "combo_%d" % clampi(step, 1, 3)
 	anim_tree.set("parameters/action_select/transition_request", req)
 	anim_tree.set("parameters/action_oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
 func trigger_parry() -> void:
-	if anim_tree == null:
+	if anim_tree == null or _is_dead:
 		return
 	anim_tree.set("parameters/action_select/transition_request", "parry_guard")
 	anim_tree.set("parameters/action_oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+func trigger_spell() -> void:
+	if anim_tree == null or _is_dead:
+		return
+	anim_tree.set("parameters/action_select/transition_request", "spell_shoot")
+	anim_tree.set("parameters/action_oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+func trigger_hit() -> void:
+	_hit_timer = 0.28
+	if anim_tree == null or _is_dead:
+		return
+	anim_tree.set("parameters/action_select/transition_request", "hit")
+	anim_tree.set("parameters/action_oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+func trigger_death() -> void:
+	_is_dead = true
+	if _sm_playback == null and anim_tree != null:
+		_sm_playback = anim_tree.get("parameters/locomotion/playback") as AnimationNodeStateMachinePlayback
+	if _sm_playback:
+		_sm_playback.travel("Death")
+		_prev_state = "Death"
+
+func clear_death() -> void:
+	_is_dead = false
+	if _sm_playback == null and anim_tree != null:
+		_sm_playback = anim_tree.get("parameters/locomotion/playback") as AnimationNodeStateMachinePlayback
+	if _sm_playback:
+		_sm_playback.travel("Ground")
+		_prev_state = "Ground"
 
 func trigger_dodge() -> void:
 	_dodge_timer = 0.36
 	if _sm_playback == null and anim_tree != null:
 		_sm_playback = anim_tree.get("parameters/locomotion/playback") as AnimationNodeStateMachinePlayback
-	if _sm_playback:
+	if _sm_playback and not _is_dead:
 		_sm_playback.travel("Dodge")
 
 func trigger_land() -> void:
 	_land_timer = 0.22
 	if _sm_playback == null and anim_tree != null:
 		_sm_playback = anim_tree.get("parameters/locomotion/playback") as AnimationNodeStateMachinePlayback
-	if _sm_playback:
+	if _sm_playback and not _is_dead:
 		_sm_playback.travel("Land")
 
 func update(delta: float, state: Dictionary) -> void:
@@ -222,14 +328,17 @@ func update(delta: float, state: Dictionary) -> void:
 	var look_yaw := float(state.get("look_yaw", 0.0))
 	var look_pitch := float(state.get("look_pitch", 0.0))
 	var owner_rid: RID = state.get("owner_rid", RID())
-	var world_ref: WorldManager = state.get("world", null)
+	var world_ref: WorldManager = state.get("world", null) as WorldManager
 
 	_land_timer = maxf(0.0, _land_timer - d)
 	_dodge_timer = maxf(0.0, _dodge_timer - d)
+	_hit_timer = maxf(0.0, _hit_timer - d)
 
 	# Determine StateMachine state
 	var target_state := "Ground"
-	if is_seated:
+	if _is_dead or bool(state.get("is_dead", false)):
+		target_state = "Death"
+	elif is_seated:
 		target_state = "Seated"
 	elif _dodge_timer > 0.0:
 		target_state = "Dodge"
@@ -260,19 +369,19 @@ func update(delta: float, state: Dictionary) -> void:
 	_crouch_blend = lerpf(_crouch_blend, crouch_speed, clampf(d * 10.0, 0.0, 1.0))
 	anim_tree.set("parameters/locomotion/Crouch/blend_position", _crouch_blend)
 
-	var target_aim := 1.0 if (is_aiming and not is_seated and _dodge_timer <= 0.0) else 0.0
+	var target_aim := 1.0 if (is_aiming and not is_seated and _dodge_timer <= 0.0 and not _is_dead) else 0.0
 	_aim_blend = lerpf(_aim_blend, target_aim, clampf(d * 14.0, 0.0, 1.0))
 	anim_tree.set("parameters/aim_blend/blend_amount", _aim_blend)
 
 	# Advance AnimationTree manually inside tree, then layer analytical 2-bone IK + Look-At on top
 	if anim_tree.is_inside_tree() and anim_tree.active:
 		anim_tree.advance(d)
-		if enable_ik and on_floor and not is_seated and not is_flying and _dodge_timer <= 0.0:
+		if enable_ik and not rig.is_external_model_loaded() and on_floor and not is_seated and not is_flying and _dodge_timer <= 0.0 and not _is_dead:
 			_solve_foot_ik_and_pelvis(d, owner_rid, world_ref)
 		else:
 			_hip_y_offset = lerpf(_hip_y_offset, 0.0, clampf(d * 10.0, 0.0, 1.0))
 
-		if enable_look_at and not is_seated and _dodge_timer <= 0.0:
+		if enable_look_at and not is_seated and _dodge_timer <= 0.0 and not _is_dead:
 			_apply_upper_body_look_at(d, look_yaw, look_pitch)
 
 # --- Analytical 2-Bone IK Solver (Exact Law of Cosines, Zero Knee Pop) ---
@@ -461,13 +570,20 @@ func _apply_upper_body_look_at(delta: float, yaw_rad: float, pitch_rad: float) -
 		["Neck", 0.25, 0.25],
 		["Head", 0.30, 0.30]
 	]
+	var is_ext := rig != null and rig.is_external_model_loaded()
 	for item in chain:
 		var idx := _find_bone(String(item[0]))
 		if idx < 0:
 			continue
 		var anim_q := skeleton.get_bone_pose_rotation(idx)
-		var q_yaw := Quaternion(Vector3.UP, _smooth_yaw * float(item[1]))
-		var q_pitch := Quaternion(Vector3.RIGHT, _smooth_pitch * float(item[2]))
+		var up_ax := Vector3.UP
+		var right_ax := Vector3.RIGHT
+		if is_ext:
+			var rest_inv := skeleton.get_bone_global_rest(idx).basis.inverse()
+			up_ax = (rest_inv * Vector3.UP).normalized()
+			right_ax = (rest_inv * Vector3.RIGHT).normalized()
+		var q_yaw := Quaternion(up_ax, _smooth_yaw * float(item[1]))
+		var q_pitch := Quaternion(right_ax, _smooth_pitch * float(item[2]))
 		skeleton.set_bone_pose_rotation(idx, (q_yaw * q_pitch * anim_q).normalized())
 
 # --- AnimationTree Construction ---
@@ -512,13 +628,14 @@ func _build_blend_tree() -> AnimationNodeBlendTree:
 	bs1.add_blend_point(cr_walk, 1.0)
 	sm.add_node("Crouch", bs1, Vector2(0, 140))
 
-	# 3. JumpRise, Fall, Land, Dodge, Seated
+	# 3. JumpRise, Fall, Land, Dodge, Seated, Death
 	for st_pair in [
 		["JumpRise", "jump_rise"],
 		["Fall", "fall_loop"],
 		["Land", "land_recover"],
 		["Dodge", "dodge_roll"],
-		["Seated", "seated"]
+		["Seated", "seated"],
+		["Death", "death"]
 	]:
 		var n := AnimationNodeAnimation.new()
 		n.animation = String(st_pair[1])
@@ -528,13 +645,13 @@ func _build_blend_tree() -> AnimationNodeBlendTree:
 	t_start.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
 	sm.add_transition("Start", "Ground", t_start)
 
-	var all_states := ["Ground", "Crouch", "JumpRise", "Fall", "Land", "Dodge", "Seated"]
+	var all_states := ["Ground", "Crouch", "JumpRise", "Fall", "Land", "Dodge", "Seated", "Death"]
 	for s_from in all_states:
 		for s_to in all_states:
 			if s_from == s_to:
 				continue
 			var tr := AnimationNodeStateMachineTransition.new()
-			tr.xfade_time = 0.08 if (s_to in ["JumpRise", "Land", "Dodge"]) else 0.14
+			tr.xfade_time = 0.08 if (s_to in ["JumpRise", "Land", "Dodge", "Death"]) else 0.14
 			sm.add_transition(s_from, s_to, tr)
 
 	# Upper-Body Aim Blend2
@@ -542,14 +659,15 @@ func _build_blend_tree() -> AnimationNodeBlendTree:
 	aim_anim.animation = "aim_stance"
 	bt.add_node("aim_clip", aim_anim, Vector2(-380, 180))
 
+	var upper_paths := _upper_body_filter_paths()
 	var aim_blend := AnimationNodeBlend2.new()
 	aim_blend.filter_enabled = true
-	for bname in _upper_body_bones():
-		aim_blend.set_filter_path(_bone_track_path(bname), true)
+	for bpath in upper_paths:
+		aim_blend.set_filter_path(bpath, true)
 	bt.add_node("aim_blend", aim_blend, Vector2(-120, 60))
 
 	# Action Transition -> OneShot upper-body overlay
-	var action_clips := ["combo_1", "combo_2", "combo_3", "parry_guard"]
+	var action_clips := ["combo_1", "combo_2", "combo_3", "parry_guard", "hit", "spell_shoot"]
 	var action_sel := AnimationNodeTransition.new()
 	action_sel.input_count = action_clips.size()
 	action_sel.xfade_time = 0.05
@@ -566,8 +684,8 @@ func _build_blend_tree() -> AnimationNodeBlendTree:
 	oneshot.fadein_time = 0.04
 	oneshot.fadeout_time = 0.14
 	oneshot.filter_enabled = true
-	for bname in _upper_body_bones():
-		oneshot.set_filter_path(_bone_track_path(bname), true)
+	for bpath in upper_paths:
+		oneshot.set_filter_path(bpath, true)
 	bt.add_node("action_oneshot", oneshot, Vector2(140, 80))
 
 	bt.connect_node("aim_blend", 0, "locomotion")
@@ -584,7 +702,30 @@ func _upper_body_bones() -> Array[String]:
 		"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"
 	]
 
-# --- Keyframed Biomechanical Animation Library (21 Clips) ---
+func _upper_body_filter_paths() -> Array[NodePath]:
+	var paths: Array[NodePath] = []
+	if skeleton != null:
+		var spine_idx := _find_bone("Spine")
+		if spine_idx >= 0:
+			var upper_set: Dictionary = {spine_idx: true}
+			var changed := true
+			while changed:
+				changed = false
+				for bi in range(skeleton.get_bone_count()):
+					if upper_set.has(bi):
+						continue
+					var par := skeleton.get_bone_parent(bi)
+					if upper_set.has(par):
+						upper_set[bi] = true
+						changed = true
+			for bi in upper_set.keys():
+				paths.append(NodePath(_skel_prefix + ":" + skeleton.get_bone_name(int(bi))))
+			return paths
+	for bname in _upper_body_bones():
+		paths.append(_bone_track_path(bname))
+	return paths
+
+# --- Keyframed Biomechanical Animation Library (Fallback + Base Clips) ---
 
 func _add_rot_track(anim: Animation, bone_name: String, keys: Array, loop: bool = true) -> void:
 	if skeleton != null and _find_bone(bone_name) < 0:
@@ -636,9 +777,31 @@ func _build_animation_library() -> AnimationLibrary:
 	lib.add_animation("combo_2", _anim_combo_2())
 	lib.add_animation("combo_3", _anim_combo_3())
 	lib.add_animation("parry_guard", _anim_parry_guard())
+	lib.add_animation("hit", _anim_hit())
+	lib.add_animation("death", _anim_death())
+	lib.add_animation("spell_shoot", _anim_combo_3())
+	lib.add_animation("interact", _anim_parry_guard())
 	lib.add_animation("aim_stance", _anim_aim_stance())
 	lib.add_animation("seated", _anim_seated())
+	lib.add_animation("npc_fold_arms", _anim_idle())
+	lib.add_animation("npc_talking", _anim_idle())
 	return lib
+
+func _anim_hit() -> Animation:
+	var a := Animation.new()
+	a.length = 0.28
+	_add_rot_track(a, "Spine", [[0.0, Vector3.ZERO], [0.08, Vector3(0.28, 0.14, 0.0)], [0.28, Vector3.ZERO]], false)
+	_add_rot_track(a, "Chest", [[0.0, Vector3.ZERO], [0.08, Vector3(0.24, 0.12, 0.0)], [0.28, Vector3.ZERO]], false)
+	_add_rot_track(a, "Head", [[0.0, Vector3.ZERO], [0.08, Vector3(0.22, 0.0, 0.0)], [0.28, Vector3.ZERO]], false)
+	return a
+
+func _anim_death() -> Animation:
+	var a := Animation.new()
+	a.length = 0.65
+	_add_pos_track(a, "Hips", [[0.0, Vector3(0.0, 0.94, 0.0)], [0.65, Vector3(0.0, 0.18, 0.0)]], false)
+	_add_rot_track(a, "Hips", [[0.0, Vector3.ZERO], [0.65, Vector3(-1.45, 0.0, 0.0)]], false)
+	_add_rot_track(a, "Spine", [[0.0, Vector3.ZERO], [0.65, Vector3(0.15, 0.0, 0.0)]], false)
+	return a
 
 func _anim_idle() -> Animation:
 	var a := Animation.new()
