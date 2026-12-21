@@ -523,6 +523,9 @@ func _build_world_space_hud(origin_node: XROrigin3D) -> void:
 ## Cleanly nulls mesh references before freeing to prevent Godot 4.3 dummy-renderer RID warnings.
 func teardown_vr_rig() -> void:
 	_simulated_test_rig = false
+	if vr_hud_viewport != null and is_instance_valid(vr_hud_viewport):
+		vr_hud_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		vr_hud_viewport.world_3d = null
 	if xr_origin != null and is_instance_valid(xr_origin):
 		_null_meshes_recursive(xr_origin)
 		var p: Node = xr_origin.get_parent()

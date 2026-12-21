@@ -100,21 +100,21 @@ func _ensure_built() -> void:
 	set_anchors_preset(Control.PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
-	custom_minimum_size = Vector2(780.0, 560.0)
+	custom_minimum_size = Vector2(780.0, 615.0)
 	offset_left = -390.0
 	offset_right = 390.0
-	offset_top = -280.0
-	offset_bottom = 280.0
+	offset_top = -300.0
+	offset_bottom = 315.0
 
 	var root_sb := StyleBoxFlat.new()
 	root_sb.bg_color = COL_BG
 	root_sb.border_color = COL_BORDER
 	root_sb.set_border_width_all(2)
 	root_sb.set_corner_radius_all(8)
-	root_sb.content_margin_left = 14
-	root_sb.content_margin_right = 14
-	root_sb.content_margin_top = 12
-	root_sb.content_margin_bottom = 12
+	root_sb.content_margin_left = 12
+	root_sb.content_margin_right = 12
+	root_sb.content_margin_top = 8
+	root_sb.content_margin_bottom = 8
 	add_theme_stylebox_override("panel", root_sb)
 
 	var scroll := ScrollContainer.new()
@@ -125,22 +125,22 @@ func _ensure_built() -> void:
 
 	var content_margin := MarginContainer.new()
 	content_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content_margin.add_theme_constant_override("margin_right", 20)
-	content_margin.add_theme_constant_override("margin_bottom", 4)
+	content_margin.add_theme_constant_override("margin_right", 6)
+	content_margin.add_theme_constant_override("margin_bottom", 2)
 	scroll.add_child(content_margin)
 
 	var vbox := VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 5)
 	content_margin.add_child(vbox)
 
 	# --- 1. Header Bar ---
 	var header_row := HBoxContainer.new()
 	header_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header_row.add_theme_constant_override("separation", 10)
+	header_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(header_row)
 
-	_header_title_lbl = _make_label("SYSTEM // INTERFACE v4.2", 16, COL_CYAN)
+	_header_title_lbl = _make_label("SYSTEM // INTERFACE v4.2", 15, COL_CYAN)
 	_header_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_row.add_child(_header_title_lbl)
 
@@ -155,13 +155,14 @@ func _ensure_built() -> void:
 	pill_sb.content_margin_top = 2
 	pill_sb.content_margin_bottom = 2
 	pill_box.add_theme_stylebox_override("panel", pill_sb)
-	_online_pill_lbl = _make_label("[ ONLINE ]", 12, COL_ONLINE)
+	_online_pill_lbl = _make_label("[ ONLINE ]", 11, COL_ONLINE)
 	pill_box.add_child(_online_pill_lbl)
 	header_row.add_child(pill_box)
 
 	_close_btn = Button.new()
 	_close_btn.text = "Close [C / Esc]"
-	_close_btn.custom_minimum_size = Vector2(110.0, 26.0)
+	_close_btn.add_theme_font_size_override("font_size", 12)
+	_close_btn.custom_minimum_size = Vector2(114.0, 24.0)
 	_close_btn.pressed.connect(func() -> void:
 		close_requested.emit()
 	)
@@ -172,16 +173,16 @@ func _ensure_built() -> void:
 	var id_grid := GridContainer.new()
 	id_grid.columns = 2
 	id_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	id_grid.add_theme_constant_override("h_separation", 20)
-	id_grid.add_theme_constant_override("v_separation", 4)
+	id_grid.add_theme_constant_override("h_separation", 18)
+	id_grid.add_theme_constant_override("v_separation", 2)
 	id_card.add_child(id_grid)
 
-	_user_lbl = _make_label("USER  : Adventurer", 13, COL_TEXT)
-	_rank_lbl = _make_label("RANK  : [ F-CLASS ]", 13, COL_GOLD)
-	_role_lbl = _make_label("ROLE  : Unawakened Mortal", 13, COL_TEXT)
-	_level_lbl = _make_label("LV.   : 1 (0%)", 13, COL_CYAN)
-	_title_lbl = _make_label("TITLE : F-Rank Initiate", 13, COL_MUTED)
-	_guild_lbl = _make_label("GUILD : Solo", 13, COL_MUTED)
+	_user_lbl = _make_label("USER  : Adventurer", 12, COL_TEXT)
+	_rank_lbl = _make_label("RANK  : [ F-CLASS ]", 12, COL_GOLD)
+	_role_lbl = _make_label("ROLE  : Unawakened Mortal", 12, COL_TEXT)
+	_level_lbl = _make_label("LV.   : 1 (0%)", 12, COL_CYAN)
+	_title_lbl = _make_label("TITLE : F-Rank Initiate", 12, COL_MUTED)
+	_guild_lbl = _make_label("GUILD : Solo", 12, COL_MUTED)
 	for lbl in [_user_lbl, _rank_lbl, _role_lbl, _level_lbl, _title_lbl, _guild_lbl]:
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		id_grid.add_child(lbl)
@@ -190,8 +191,8 @@ func _ensure_built() -> void:
 	var vital_card := _make_section_card(vbox, "VITAL TELEMETRY")
 	var hp_row := HBoxContainer.new()
 	hp_row.add_theme_constant_override("separation", 10)
-	_hp_bar_lbl = _make_label("HP [██████████]", 13, COL_HP)
-	_hp_val_lbl = _make_label("100 / 100   REGEN: +0.5/s", 13, COL_TEXT)
+	_hp_bar_lbl = _make_label("HP [██████████]", 12, COL_HP)
+	_hp_val_lbl = _make_label("100 / 100   REGEN: +0.5/s", 12, COL_TEXT)
 	_hp_val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hp_row.add_child(_hp_bar_lbl)
 	hp_row.add_child(_hp_val_lbl)
@@ -199,34 +200,34 @@ func _ensure_built() -> void:
 
 	var mp_row := HBoxContainer.new()
 	mp_row.add_theme_constant_override("separation", 10)
-	_mp_bar_lbl = _make_label("MP [██████████]", 13, COL_MP)
-	_mp_val_lbl = _make_label("80 / 80     REGEN: +0.8/s", 13, COL_TEXT)
+	_mp_bar_lbl = _make_label("MP [██████████]", 12, COL_MP)
+	_mp_val_lbl = _make_label("80 / 80     REGEN: +0.8/s", 12, COL_TEXT)
 	_mp_val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mp_row.add_child(_mp_bar_lbl)
 	mp_row.add_child(_mp_val_lbl)
 	vital_card.add_child(mp_row)
 
-	_stamina_fatigue_lbl = _make_label("STAMINA: 100%   |   FATIGUE: 0%   |   STATE: Normal", 12, COL_MUTED)
+	_stamina_fatigue_lbl = _make_label("STAMINA: 100%   |   FATIGUE: 0%   |   STATE: Normal", 11, COL_MUTED)
 	vital_card.add_child(_stamina_fatigue_lbl)
 
 	# --- 4. CORE ATTRIBUTES ---
 	var attr_card := _make_section_card(vbox, "CORE ATTRIBUTES")
-	_unspent_lbl = _make_label("UNSPENT POINTS: [10]", 13, COL_GOLD)
+	_unspent_lbl = _make_label("UNSPENT POINTS: [10]", 12, COL_GOLD)
 	attr_card.add_child(_unspent_lbl)
 
 	var attr_cols := HBoxContainer.new()
 	attr_cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	attr_cols.add_theme_constant_override("separation", 18)
+	attr_cols.add_theme_constant_override("separation", 16)
 	attr_card.add_child(attr_cols)
 
 	var left_col := VBoxContainer.new()
 	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_col.add_theme_constant_override("separation", 4)
+	left_col.add_theme_constant_override("separation", 2)
 	attr_cols.add_child(left_col)
 
 	var right_col := VBoxContainer.new()
 	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_col.add_theme_constant_override("separation", 4)
+	right_col.add_theme_constant_override("separation", 2)
 	attr_cols.add_child(right_col)
 
 	for pair in LEFT_ATTRS:
@@ -239,41 +240,41 @@ func _ensure_built() -> void:
 	var c_grid := GridContainer.new()
 	c_grid.columns = 2
 	c_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	c_grid.add_theme_constant_override("h_separation", 20)
-	c_grid.add_theme_constant_override("v_separation", 4)
+	c_grid.add_theme_constant_override("h_separation", 18)
+	c_grid.add_theme_constant_override("v_separation", 2)
 	combat_card.add_child(c_grid)
 
-	_atk_lbl = _make_label("ATK POWER  : 0", 13, COL_TEXT)
-	_crit_rate_lbl = _make_label("CRIT RATE  : 5.0%", 13, COL_TEXT)
-	_def_lbl = _make_label("DEFENSE    : 0", 13, COL_TEXT)
-	_crit_dmg_lbl = _make_label("CRIT DAMAGE: 150.0%", 13, COL_TEXT)
-	_matk_lbl = _make_label("MAGIC ATK  : 0", 13, COL_TEXT)
-	_evasion_lbl = _make_label("EVASION    : 2.0%", 13, COL_TEXT)
+	_atk_lbl = _make_label("ATK POWER  : 0", 12, COL_TEXT)
+	_crit_rate_lbl = _make_label("CRIT RATE  : 5.0%", 12, COL_TEXT)
+	_def_lbl = _make_label("DEFENSE    : 0", 12, COL_TEXT)
+	_crit_dmg_lbl = _make_label("CRIT DAMAGE: 150.0%", 12, COL_TEXT)
+	_matk_lbl = _make_label("MAGIC ATK  : 0", 12, COL_TEXT)
+	_evasion_lbl = _make_label("EVASION    : 2.0%", 12, COL_TEXT)
 	for cl in [_atk_lbl, _crit_rate_lbl, _def_lbl, _crit_dmg_lbl, _matk_lbl, _evasion_lbl]:
 		cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		c_grid.add_child(cl)
 
-	_elem_res_lbl = _make_label("ELEMENTAL RES : Dark [0%]  Fire [0%]  Ice [0%]  Light [0%]", 12, COL_CYAN)
+	_elem_res_lbl = _make_label("ELEMENTAL RES : Dark [0%]  Fire [0%]  Ice [0%]  Light [0%]", 11, COL_CYAN)
 	combat_card.add_child(_elem_res_lbl)
 
-	_gear_summary_lbl = _make_label("EQUIPPED GEAR : Weapon: Bare Fists | Armor: None | Ammo: None", 12, COL_MUTED)
+	_gear_summary_lbl = _make_label("EQUIPPED GEAR : Weapon: Bare Fists | Armor: None | Ammo: None", 11, COL_MUTED)
 	_gear_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	combat_card.add_child(_gear_summary_lbl)
 
-	_perfume_lbl = _make_label("ACTIVE PERFUME: None", 12, COL_GOLD)
+	_perfume_lbl = _make_label("ACTIVE PERFUME: None", 11, COL_GOLD)
 	combat_card.add_child(_perfume_lbl)
 
-	_cultivation_lbl = _make_label("CULTIVATION   : Idle", 12, COL_ONLINE)
+	_cultivation_lbl = _make_label("CULTIVATION   : Idle", 11, COL_ONLINE)
 	_cultivation_lbl.visible = false
 	combat_card.add_child(_cultivation_lbl)
 
 	# --- 6. EQUIPPED SKILLS & TRAITS ---
 	var skills_card := _make_section_card(vbox, "EQUIPPED SKILLS & TRAITS")
-	_active_skills_lbl = _make_label("[ACTIVE]  Basic Strike, Quick Dash", 12, COL_TEXT)
+	_active_skills_lbl = _make_label("[ACTIVE]  Basic Strike, Quick Dash", 11, COL_TEXT)
 	_active_skills_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	skills_card.add_child(_active_skills_lbl)
 
-	_passive_traits_lbl = _make_label("[PASSIVE] Mortal Resilience", 12, COL_MUTED)
+	_passive_traits_lbl = _make_label("[PASSIVE] Mortal Resilience", 11, COL_MUTED)
 	_passive_traits_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	skills_card.add_child(_passive_traits_lbl)
 
@@ -288,18 +289,18 @@ func _make_section_card(parent: Control, title: String) -> VBoxContainer:
 	sb.set_corner_radius_all(6)
 	sb.content_margin_left = 10
 	sb.content_margin_right = 10
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
 	card.add_theme_stylebox_override("panel", sb)
 	parent.add_child(card)
 
 	var inner := VBoxContainer.new()
 	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inner.add_theme_constant_override("separation", 4)
+	inner.add_theme_constant_override("separation", 2)
 	card.add_child(inner)
 
 	if not title.is_empty():
-		var header := _make_label("── %s ──" % title, 12, COL_CYAN)
+		var header := _make_label("── %s ──" % title, 11, COL_CYAN)
 		inner.add_child(header)
 	return inner
 
@@ -318,11 +319,11 @@ func _add_attribute_row(parent: Control, attr_key: String, display_name: String)
 	row.add_theme_constant_override("separation", 6)
 	parent.add_child(row)
 
-	var name_lbl := _make_label("%-12s :" % display_name, 13, COL_MUTED)
-	name_lbl.custom_minimum_size = Vector2(108.0, 0.0)
+	var name_lbl := _make_label("%-12s :" % display_name, 12, COL_MUTED)
+	name_lbl.custom_minimum_size = Vector2(102.0, 0.0)
 	row.add_child(name_lbl)
 
-	var val_lbl := _make_label("10 (+0)", 13, COL_TEXT)
+	var val_lbl := _make_label("10 (+0)", 12, COL_TEXT)
 	val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	val_lbl.clip_text = true
 	row.add_child(val_lbl)
@@ -330,7 +331,8 @@ func _add_attribute_row(parent: Control, attr_key: String, display_name: String)
 
 	var plus_btn := Button.new()
 	plus_btn.text = "[+]"
-	plus_btn.custom_minimum_size = Vector2(36.0, 24.0)
+	plus_btn.add_theme_font_size_override("font_size", 11)
+	plus_btn.custom_minimum_size = Vector2(34.0, 22.0)
 	plus_btn.pressed.connect(func() -> void:
 		allocate_attribute(attr_key, 1)
 	)

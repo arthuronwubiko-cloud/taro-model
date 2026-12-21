@@ -1081,7 +1081,7 @@ func _tick_processor(node_id: String, node: Dictionary, ntype: String, abs_rpm: 
 # Preset Dawnlight Town Steampunk Mill Setup
 # ---------------------------------------------------------------------------
 
-func setup_dawnlight_town_mill(aqueduct_origin: Vector3i = Vector3i(8, 0, -6)) -> Dictionary:
+func setup_dawnlight_town_mill(aqueduct_origin: Vector3i = Vector3i(6, 0, 21)) -> Dictionary:
 	var wheel_cell: Vector3i = aqueduct_origin + Vector3i(4, 0, 0)
 	var wheel_pos: Vector3 = Vector3(float(wheel_cell.x) * 2.0 + 1.0, 0.5, float(wheel_cell.z) * 2.0 + 1.0)
 	if water_flow_system != null:
@@ -1144,11 +1144,15 @@ func build_steampunk_mill_visuals(parent: Node3D, base_pos: Vector3 = Vector3.IN
 	var origin: Vector3 = base_pos
 	if origin == Vector3.INF:
 		if _nodes.has("town_water_wheel"):
-			origin = (_nodes["town_water_wheel"] as Dictionary).get("pos", Vector3(24.0, 0.5, -12.0)) as Vector3
+			origin = (_nodes["town_water_wheel"] as Dictionary).get("pos", Vector3(21.0, 0.0, 43.0)) as Vector3
 		elif water_flow_system != null:
-			origin = water_flow_system.cell_to_world_center(Vector3i(12, 0, -6)) + Vector3(0.0, 0.5, 0.0)
+			origin = water_flow_system.cell_to_world_center(Vector3i(10, 0, 21))
 		else:
-			origin = Vector3(24.0, 0.5, -12.0)
+			origin = Vector3(21.0, 0.0, 43.0)
+		if parent.has_method("get_terrain_height"):
+			origin.y = float(parent.call("get_terrain_height", origin.x, origin.z))
+		else:
+			origin.y = 0.0
 
 	_visual_root.position = origin
 
@@ -1156,11 +1160,32 @@ func build_steampunk_mill_visuals(parent: Node3D, base_pos: Vector3 = Vector3.IN
 	var mat_brass := _make_material(Color(0.84, 0.66, 0.26), 0.82, 0.28)
 	var mat_copper := _make_material(Color(0.78, 0.42, 0.24), 0.75, 0.34)
 	var mat_iron := _make_material(Color(0.28, 0.30, 0.34), 0.78, 0.42)
+	var mat_stone := _make_material(Color(0.62, 0.60, 0.56), 0.02, 0.86)
 
-	# 1. Oak & Brass Water Wheel (rotates around Z axis)
+	# 0. Grounded Carved Stone Millstone Terrace & Timber Axle Stanchions (never floats over terrain!)
+	var mill_pad := MeshInstance3D.new()
+	mill_pad.name = "SteampunkMillFoundation"
+	var pad_mesh := BoxMesh.new()
+	pad_mesh.size = Vector3(4.8, 2.2, 4.4)
+	mill_pad.mesh = pad_mesh
+	mill_pad.position = Vector3(1.5, -1.06, 3.2)
+	mill_pad.material_override = mat_stone
+	_visual_root.add_child(mill_pad)
+
+	for sz in [-0.72, 0.72]:
+		var post := MeshInstance3D.new()
+		post.name = "WheelStanchion_%s" % ("N" if sz < 0.0 else "S")
+		var post_mesh := BoxMesh.new()
+		post_mesh.size = Vector3(0.26, 1.85, 0.26)
+		post.mesh = post_mesh
+		post.position = Vector3(0.0, 0.78, sz)
+		post.material_override = mat_oak
+		_visual_root.add_child(post)
+
+	# 1. Oak & Brass Water Wheel (rotates around Z axis, dipping cleanly into the 0.22m stone canal!)
 	var wheel_pivot := Node3D.new()
 	wheel_pivot.name = "WaterWheelPivot"
-	wheel_pivot.position = Vector3(0.0, 0.9, 0.0)
+	wheel_pivot.position = Vector3(0.0, 1.48, 0.0)
 	_visual_root.add_child(wheel_pivot)
 
 	var wheel_rim := MeshInstance3D.new()

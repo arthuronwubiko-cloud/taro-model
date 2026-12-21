@@ -941,7 +941,7 @@ func build_infinite_trough_1x3(origin_cell: Vector3i, axis_z: bool = false, wall
 	return trough_cells
 
 
-func build_dawnlight_town_aqueduct(origin_cell: Vector3i = Vector3i(8, 0, -6)) -> Dictionary:
+func build_dawnlight_town_aqueduct(origin_cell: Vector3i = Vector3i(6, 0, 21)) -> Dictionary:
 	var spout_cell: Vector3i = origin_cell + Vector3i(0, 1, 0)
 	set_solid(spout_cell + Vector3i(0, -1, 0), true)
 	set_solid(spout_cell + Vector3i(-1, 0, 0), true)
@@ -969,7 +969,7 @@ func build_dawnlight_town_aqueduct(origin_cell: Vector3i = Vector3i(8, 0, -6)) -
 
 
 # ---------------------------------------------------------------------------
-# 3D Flowing Fluid Mesh Builder (Headless-Safe, Per-Fluid Material Caching)
+# 3D Flowing Fluid Mesh Builder (Headless-Safe, Carved Stone Canal Troughs)
 # ---------------------------------------------------------------------------
 
 func _ensure_visual_material(fluid_type: String = "water") -> StandardMaterial3D:
@@ -980,17 +980,30 @@ func _ensure_visual_material(fluid_type: String = "water") -> StandardMaterial3D
 		return _visual_materials[key] as StandardMaterial3D
 	var spec: Dictionary = FLUID_TYPES[key] as Dictionary
 	var mat := StandardMaterial3D.new()
-	var col: Color = spec.get("color", Color(0.14, 0.58, 0.86, 0.72)) as Color
+	var col: Color = spec.get("color", Color(0.16, 0.56, 0.78, 0.78)) as Color
+	if key == "water":
+		col = Color(0.16, 0.56, 0.78, 0.78)
 	mat.albedo_color = col
 	if col.a < 0.99:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.12 if key == "water" or key == "cryo_coolant" else 0.28
-	mat.metallic = 0.35 if key == "molten_metal" else 0.05
+	mat.roughness = 0.08 if key == "water" or key == "cryo_coolant" else 0.28
+	mat.metallic = 0.35 if key == "molten_metal" else (0.12 if key == "water" else 0.05)
 	if key == "lava" or key == "molten_metal":
 		mat.emission_enabled = true
 		mat.emission = Color(col.r, col.g, col.b, 1.0)
 		mat.emission_energy_multiplier = 1.4
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_visual_materials[key] = mat
+	return mat
+
+
+func _ensure_canal_stone_material(key: String, col: Color, rough: float = 0.84, metal: float = 0.0) -> StandardMaterial3D:
+	if _visual_materials.has(key):
+		return _visual_materials[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = rough
+	mat.metallic = metal
 	_visual_materials[key] = mat
 	return mat
 
@@ -1011,6 +1024,11 @@ func build_water_channel_visuals(parent: Node3D) -> Node3D:
 		_visual_root.name = "WaterFlowVisuals"
 		parent.add_child(_visual_root)
 
+	var stone_bed_mat := _ensure_canal_stone_material("canal_bed_stone", Color(0.46, 0.45, 0.43), 0.88)
+	var stone_curb_mat := _ensure_canal_stone_material("canal_curb_stone", Color(0.68, 0.66, 0.62), 0.80)
+	var brass_spout_mat := _ensure_canal_stone_material("canal_brass_spout", Color(0.82, 0.64, 0.26), 0.32, 0.78)
+	var has_terrain: bool = parent.has_method("get_terrain_height")
+
 	for cell_var in _cells.keys():
 		var c: Vector3i = cell_var as Vector3i
 		var data: Dictionary = _cells[c]
@@ -1023,16 +1041,68 @@ func build_water_channel_visuals(parent: Node3D) -> Node3D:
 		var mesh_inst := MeshInstance3D.new()
 		mesh_inst.name = "FluidCell_%s_%d_%d_%d" % [ftype, c.x, c.y, c.z]
 
+		var center: Vector3 = cell_to_world_center(c)
+		var ground_y: float = float(parent.call("get_terrain_height", center.x, center.z)) if has_terrain else 0.0
+		var tier_step_y: float = 0.56
+		var base_y: float = ground_y + float(c.y) * tier_step_y
+
 		var box := BoxMesh.new()
-		var h_ratio: float = 1.0 if falling else clampf(float(lvl) / float(LEVEL_SOURCE) * 0.85, 0.14, 0.85)
-		var height: float = CELL_SIZE * h_ratio
-		var width: float = CELL_SIZE * (0.86 if falling else 0.99)
-		box.size = Vector3(width, height, width)
+		var level_t: float = clampf(float(lvl) / float(LEVEL_SOURCE), 0.25, 1.0)
+		var strip_h: float = 0.22 * level_t
+		var strip_w: float = CELL_SIZE - 0.36
+		if falling:
+			# Sleek shallow falling waterfall curtain descending from spout into the stone canal
+			box.size = Vector3(0.48, tier_step_y + 0.14, strip_w * 0.82)
+			mesh_inst.position = Vector3(center.x, base_y + (tier_step_y + 0.14) * 0.5, center.z)
+		else:
+			# Sleek shallow recessed water strip (max 0.22m tall — NEVER giant 2m floating blue cubes!)
+			box.size = Vector3(CELL_SIZE - 0.04 if (_cells.has(c + Vector3i(1, 0, 0)) or _cells.has(c + Vector3i(-1, 0, 0))) else strip_w, strip_h, CELL_SIZE - 0.04 if (_cells.has(c + Vector3i(0, 0, 1)) or _cells.has(c + Vector3i(0, 0, -1))) else strip_w)
+			mesh_inst.position = Vector3(center.x, base_y + 0.06 + strip_h * 0.5, center.z)
 		mesh_inst.mesh = box
 		mesh_inst.material_override = _ensure_visual_material(ftype)
 
-		var center: Vector3 = cell_to_world_center(c)
-		mesh_inst.position = Vector3(center.x, center.y + height * 0.5, center.z)
+		# Attach low carved stone canal trough bed & curbed sidewalls as child meshes (preserves exact cell child count on _visual_root!)
+		if not falling:
+			var bed_mi := MeshInstance3D.new()
+			bed_mi.name = "CanalStoneBed"
+			var bed_box := BoxMesh.new()
+			var bed_depth: float = 0.65 + maxf(0.0, float(c.y) * tier_step_y)
+			bed_box.size = Vector3(CELL_SIZE + 0.04, bed_depth, CELL_SIZE + 0.04)
+			bed_mi.mesh = bed_box
+			bed_mi.position = Vector3(0.0, -strip_h * 0.5 - bed_depth * 0.5, 0.0)
+			bed_mi.material_override = stone_bed_mat
+			mesh_inst.add_child(bed_mi)
+
+			var curb_h: float = 0.28
+			var curb_t: float = 0.20
+			var curb_y: float = -strip_h * 0.5 + curb_h * 0.5 - 0.04
+			var half_c: float = CELL_SIZE * 0.5 - curb_t * 0.5
+			var edges := [
+				[Vector3i(0, 0, -1), Vector3(CELL_SIZE + 0.04, curb_h, curb_t), Vector3(0.0, curb_y, -half_c)],
+				[Vector3i(0, 0, 1), Vector3(CELL_SIZE + 0.04, curb_h, curb_t), Vector3(0.0, curb_y, half_c)],
+				[Vector3i(-1, 0, 0), Vector3(curb_t, curb_h, CELL_SIZE + 0.04), Vector3(-half_c, curb_y, 0.0)],
+				[Vector3i(1, 0, 0), Vector3(curb_t, curb_h, CELL_SIZE + 0.04), Vector3(half_c, curb_y, 0.0)],
+			]
+			for ed in edges:
+				var off: Vector3i = ed[0] as Vector3i
+				if not _cells.has(c + off) and not _cells.has(c + off + Vector3i(0, -1, 0)):
+					var curb_mi := MeshInstance3D.new()
+					var curb_box := BoxMesh.new()
+					curb_box.size = ed[1] as Vector3
+					curb_mi.mesh = curb_box
+					curb_mi.position = ed[2] as Vector3
+					curb_mi.material_override = stone_curb_mat
+					mesh_inst.add_child(curb_mi)
+
+			# Brass springhead lip on elevated aqueduct spout
+			if c.y > 0:
+				var spout_mi := MeshInstance3D.new()
+				var sbox := BoxMesh.new()
+				sbox.size = Vector3(0.45, 0.14, 0.85)
+				spout_mi.mesh = sbox
+				spout_mi.position = Vector3(CELL_SIZE * 0.5, -strip_h * 0.5 - 0.04, 0.0)
+				spout_mi.material_override = brass_spout_mat
+				mesh_inst.add_child(spout_mi)
 
 		var flow_vel: Vector3 = get_flow_velocity_at_cell(c)
 		mesh_inst.set_meta("cell", c)

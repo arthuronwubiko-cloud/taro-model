@@ -401,6 +401,16 @@ static func build_journal_panel(hud: HUDController) -> void:
 	hud.journal_label = Label.new()
 	hud.journal_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(hud.journal_label)
+	v.add_child(HSeparator.new())
+	var chron_hdr := Label.new()
+	chron_hdr.text = "6-VOLUME TAROS CHRONICLE · FORESHADOWING (VOL. VII / VIII / XI) · ACADEMY MEMORIALS"
+	chron_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD
+	UITheme.apply_display_font(chron_hdr, 12, UITheme.COLOR_BRASS_BRIGHT)
+	v.add_child(chron_hdr)
+	hud.journal_chronicle_label = Label.new()
+	hud.journal_chronicle_label.name = "JournalChronicleLabel"
+	hud.journal_chronicle_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(hud.journal_chronicle_label)
 	hud.add_child(hud.journal_panel)
 
 
@@ -448,8 +458,59 @@ static func refresh_modal_labels(hud: HUDController) -> void:
 		if hud.journal_label != null:
 			hud.journal_label.text = hud.story_system.get_journal_summary(hud.progression.race_name)
 		_refresh_merchant_labels(hud)
+	if hud.journal_chronicle_label != null:
+		var lc: LoreChronicleSystem = hud.lore_chronicle_system
+		if lc == null and hud.story_system != null and hud.story_system.has_method("_ensure_lore_chronicle"):
+			lc = hud.story_system._ensure_lore_chronicle()
+		hud.journal_chronicle_label.text = format_chronicle_summary(lc)
 	hud._refresh_map_info_text()
 	hud._rebuild_waygate_buttons()
+
+
+static func format_chronicle_summary(lc: LoreChronicleSystem) -> String:
+	if lc == null:
+		return "Taros Chronicle archive awaiting initialization."
+	var lines: PackedStringArray = PackedStringArray()
+	var vols: Array = lc.get_playable_volumes()
+	lines.append("Playable Arc (Volumes I–VI):")
+	for v_var in vols:
+		if v_var is Dictionary:
+			var vd: Dictionary = v_var as Dictionary
+			lines.append("  • Vol. %s — %s" % [
+				str(vd.get("roman", vd.get("volume", "?"))),
+				String(vd.get("title", "Untitled Volume"))
+			])
+
+	var clues: Array[Dictionary] = lc.get_discovered_foreshadowing_summary()
+	var fchars: Array[Dictionary] = lc.get_foreshadowed_characters()
+	lines.append("")
+	lines.append("Foreshadowing Threads (Vol. VII / VIII / XI) — %d Clues Discovered (%d Figures Tracked):" % [clues.size(), fchars.size()])
+	if clues.is_empty():
+		lines.append("  • Speak with Dawnlight townsfolk & Academy scholars to uncover echoes of Volumes VII, VIII, and XI.")
+	else:
+		for cl in clues:
+			lines.append("  • [Vol. %d · %s] %s" % [
+				int(cl.get("target_volume", 7)),
+				String(cl.get("character_name", "Unknown")),
+				String(cl.get("line", ""))
+			])
+
+	var memorials: Array[Dictionary] = lc.get_memorial_entries()
+	lines.append("")
+	lines.append("Academy Memorials (%d Fallen):" % memorials.size())
+	if memorials.is_empty():
+		lines.append("  • No classmates have fallen yet. Cherish your bonds at the Dawnlight Cloister.")
+	else:
+		for mem in memorials:
+			var ks: String = String(mem.get("keepsake", ""))
+			var ks_str: String = (" · Keepsake: %s" % ks) if not ks.is_empty() else ""
+			lines.append("  • %s (Vol. %d) — %s%s" % [
+				String(mem.get("name", mem.get("char_id", "Fallen Ally"))),
+				int(mem.get("volume", 1)),
+				String(mem.get("cause", "Fell in the line of duty")),
+				ks_str
+			])
+	return "\n".join(lines)
 
 
 static func _refresh_stats_asset_card(hud: HUDController) -> void:

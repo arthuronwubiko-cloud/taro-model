@@ -728,9 +728,15 @@ static func add_multimesh_ground_cover(
 		var gz := origin_z + rng.randf_range(0.6, chunk_size - 0.6)
 		if Vector2(gx, gz).length() < 25.0:
 			continue
+		if gx >= 10.0 and gx <= 33.0 and gz >= 40.0 and gz <= 56.0:
+			continue
 		var gy := float(world.call("get_terrain_height", gx, gz))
 		if gy < -0.5:
 			continue
+		if world.has_method("is_position_inside_building"):
+			var bhit: Dictionary = world.call("is_position_inside_building", Vector3(gx, gy + 1.0, gz), 4.5) as Dictionary
+			if not bhit.is_empty():
+				continue
 		var n: Vector3 = world.call("get_terrain_normal", gx, gz)
 		if n.y < 0.72:
 			continue

@@ -728,6 +728,15 @@ func _build_weather_row(hud: HUDController, vit_v: VBoxContainer) -> void:
 	hud.weather_title_label.add_theme_font_size_override("font_size", 10)
 	UITheme.apply_hud_shadow(hud.weather_title_label)
 	top_line.add_child(hud.weather_title_label)
+
+	hud.temperature_pill_label = Label.new()
+	hud.temperature_pill_label.name = "TemperaturePillLabel"
+	hud.temperature_pill_label.text = "21°C"
+	hud.temperature_pill_label.tooltip_text = "Felt Temperature (Comfortable)"
+	hud.temperature_pill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UITheme.apply_bold_font(hud.temperature_pill_label, 10, UITheme.COLOR_PARCHMENT)
+	UITheme.apply_hud_shadow(hud.temperature_pill_label)
+	top_line.add_child(hud.temperature_pill_label)
 	w_v.add_child(top_line)
 
 	hud.weather_detail_label = Label.new()
@@ -1195,7 +1204,7 @@ func _build_bottom_corners(hud: HUDController) -> void:
 	hud.stat_points_badge = PanelContainer.new()
 	hud.stat_points_badge.visible = false
 	hud.stat_points_badge_lbl = Label.new()
-	hud.stat_points_badge_lbl.text = "★ Unspent Pts [Tab]"
+	hud.stat_points_badge_lbl.text = "★ Unspent Pts [C]"
 	hud.stat_points_badge_lbl.add_theme_font_size_override("font_size", 9)
 	hud.stat_points_badge.add_child(hud.stat_points_badge_lbl)
 	bl_v.add_child(hud.stat_points_badge)
@@ -1222,7 +1231,7 @@ func _build_bottom_corners(hud: HUDController) -> void:
 	var log_v := VBoxContainer.new()
 	log_v.add_theme_constant_override("separation", 4)
 	hud.controls_legend_label = Label.new()
-	hud.controls_legend_label.text = "[1-9] Hotbar · [LMB/RMB] Strike/Aim · [Q] Dodge · [E] Interact · [T] Chat\n[N/K] Skills · [M] Map · [I] Craft · [F1] Controls · [Esc] Menu"
+	hud.controls_legend_label.text = "[1-9] Hotbar · [LMB/RMB] Strike/Aim · [Q] Dodge · [E] Interact · [T] Java Chat\n[C] Stat Sheet · [I] Workshop · [K] Skill Tree · [M] Map · [J] Journal · [G] Spyglass\n[B] Torch · [Shift+B] Build · [V] Meditate · [Shift+R] Stance · [Shift+H] Obs Haki · [Shift+C] Skill C · [Shift+1/2/3] Fruit · [F1] Help"
 	hud.controls_legend_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hud.controls_legend_label.add_theme_font_size_override("font_size", 10)
 	hud.controls_legend_label.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
@@ -1436,6 +1445,13 @@ func _sync_status_effects_strip(hud: HUDController, delta: float) -> void:
 			effects.append({"code": "DDG", "sub": "%.0fs" % ceilf(hud.player.perfect_dodge_buff_timer), "col": UITheme.COLOR_JAVA_SPLASH, "tip": "Perfect Dodge Focus"})
 		if hud.player.archon_buff_timer > 0.05:
 			effects.append({"code": "ARC", "sub": "%.0fs" % ceilf(hud.player.archon_buff_timer), "col": UITheme.COLOR_CYAN, "tip": "Archon Surge"})
+	if hud.harvest_food_system != null and not hud.harvest_food_system.active_perfume_id.is_empty():
+		var active_perf: Dictionary = hud.harvest_food_system.get_active_perfume()
+		var p_name: String = String(active_perf.get("name", "Perfume"))
+		effects.append({"code": "PRF", "sub": "+5%", "col": UITheme.COLOR_BRASS_BRIGHT, "tip": "%s (+5%% Affinity & +5 Luck)" % p_name})
+	var med_sys: MeditationCultivationSystem = hud.meditation_system
+	if med_sys != null and med_sys.is_meditating:
+		effects.append({"code": "MED", "sub": "[V]", "col": UITheme.COLOR_VIOLET, "tip": "Meditation Cultivation Active (%s)" % med_sys.format_timer()})
 
 	var sig_parts := PackedStringArray()
 	for ef: Dictionary in effects:
@@ -1743,6 +1759,7 @@ func _refresh_weather_text(hud: HUDController, hc: bool) -> void:
 			hud.weather_title_label.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT)
 			if hud.weather_detail_label != null:
 				hud.weather_detail_label.visible = false
+		sync_temperature_pill(hud)
 		return
 
 	var summary: Dictionary = hud.weather_system.get_status_summary()
@@ -1771,6 +1788,32 @@ func _refresh_weather_text(hud: HUDController, hc: bool) -> void:
 	elif hud._last_weather_crisis_state:
 		UITheme.style_pill(hud.weather_pill_panel, UITheme.COLOR_BRASS, UITheme.COLOR_OBSIDIAN, hc, false, 6)
 		hud._last_weather_crisis_state = false
+	sync_temperature_pill(hud)
+
+
+func sync_temperature_pill(hud: HUDController) -> void:
+	if hud.temperature_pill_label == null:
+		return
+	if hud.thermo_system == null:
+		hud.temperature_pill_label.text = "21°C"
+		hud.temperature_pill_label.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT)
+		return
+	var pos: Vector3 = hud.player.global_position if hud.player != null else Vector3.ZERO
+	var biome: String = hud.thermo_system.current_biome_id
+	if hud.player != null and not hud.player.current_region.is_empty():
+		biome = hud.thermo_system.normalize_biome_id(hud.player.current_region)
+	var tod: float = hud.thermo_system.current_time_of_day_01
+	var status: Dictionary = hud.thermo_system.get_player_thermal_status(pos, biome, tod)
+	var felt_c: float = float(status.get("felt_temp_c", 21.0))
+	var state: String = String(status.get("state", "comfortable"))
+	hud.temperature_pill_label.text = "%d°C" % int(round(felt_c))
+	hud.temperature_pill_label.tooltip_text = "Felt Temp: %.1f°C (%s)" % [felt_c, state.capitalize()]
+	var col: Color = UITheme.COLOR_PARCHMENT
+	if state == "freezing" or state == "cold":
+		col = UITheme.COLOR_CYAN
+	elif state == "hot" or state == "overheating":
+		col = Color("#FF6B4A")
+	hud.temperature_pill_label.add_theme_color_override("font_color", col)
 
 
 func _sync_bottom_left_status(hud: HUDController) -> void:
@@ -1779,7 +1822,7 @@ func _sync_bottom_left_status(hud: HUDController) -> void:
 		_cached_stat_pts = pts
 		hud.stat_points_badge.visible = (pts > 0)
 		if pts > 0:
-			hud.stat_points_badge_lbl.text = "★ %d Stat Pts [Tab]" % pts
+			hud.stat_points_badge_lbl.text = "★ %d Stat Pts [C]" % pts
 
 	if hud.status_label == null:
 		return
@@ -1798,7 +1841,20 @@ func _resolve_nine_slot_info(hud: HUDController, slot_num: int) -> Dictionary:
 	if slot_num <= 4:
 		var raw_name: String = hud.combat.get_slot_display_name(slot_num, hud.progression)
 		var unlocked: bool = hud.combat.is_slot_unlocked(slot_num, hud.progression)
-		var short_name: String = raw_name.replace(" (Locked)", "").replace("Arcane Path", "Path").replace("Grappling ", "")
+		var short_name: String = ""
+		match slot_num:
+			1:
+				short_name = "Fist"
+			2:
+				if not unlocked or raw_name.to_lower().begins_with("weapon") or raw_name.to_lower().begins_with("melee"):
+					short_name = "Blade"
+				else:
+					var first_word: String = raw_name.replace(" (Locked)", "").strip_edges().split(" ")[0]
+					short_name = first_word.substr(0, 5) if first_word.length() > 5 else first_word
+			3:
+				short_name = "Hook"
+			4:
+				short_name = "Path"
 		var kinds: Array[String] = ["fists", "weapon", "grapple", "arcane"]
 		return {"short": short_name, "full": raw_name, "unlocked": unlocked, "kind": kinds[slot_num - 1]}
 	elif slot_num <= 8:
@@ -1808,10 +1864,10 @@ func _resolve_nine_slot_info(hud: HUDController, slot_num: int) -> Dictionary:
 			var sd: Dictionary = skills_arr[f_idx] as Dictionary
 			var unl: bool = bool(sd.get("unlocked", false))
 			var sname: String = String(sd.get("name", "Fruit %d" % (f_idx + 1)))
-			return {"short": sname.substr(0, 6), "full": sname, "unlocked": unl, "kind": "fruit"}
+			return {"short": sname.substr(0, 5), "full": sname, "unlocked": unl, "kind": "fruit"}
 		return {"short": "", "full": "Mystic Slot %d" % slot_num, "unlocked": false, "kind": "fruit"}
 	else:
-		return {"short": "Glass", "full": "Arcane Spyglass [F4]", "unlocked": true, "kind": "spyglass"}
+		return {"short": "Spy", "full": "Arcane Spyglass [G / F4]", "unlocked": true, "kind": "spyglass"}
 
 
 func _sync_hotbar(hud: HUDController, delta: float, hc: bool, red_motion: bool) -> void:

@@ -14,12 +14,12 @@ extends Control
 const UITheme := preload("res://scripts/ui/taros_ui_theme.gd")
 
 const MARKER_COLORS: Dictionary = {
-	"quest": Color("#E6BC63"),   # Brass Gold
-	"beacon": Color("#28EBFF"),  # Finder Cyan
-	"odyssey": Color("#F0EBE0"), # Ivory Marble (matches MinimapWidget.COLOR_ODYSSEY)
-	"cave": Color("#A65C29"),    # Brown (matches MinimapWidget.COLOR_CAVE)
-	"dock": Color("#3B82F6"),    # Blue (matches MinimapWidget.COLOR_BOAT)
-	"death": Color("#DC2626"),   # Crimson Red (matches MinimapWidget.COLOR_DEATH)
+	"quest": Color("#FFD166"),   # Bright Brass Gold
+	"beacon": Color("#4CF2FF"),  # Luminous Finder Cyan
+	"odyssey": Color("#F0EBE0"), # Standard Odyssey Ivory
+	"cave": Color("#A65C29"),    # Standard Cave Brown
+	"dock": Color("#3B82F6"),    # Standard Dock Blue
+	"death": Color("#DC2626"),   # Standard Death Crimson
 }
 
 const CARDINALS: Array[Dictionary] = [
@@ -45,8 +45,8 @@ var _markers: Dictionary = {} # id -> {"kind": String, "pos": Vector3, "label": 
 func _init() -> void:
 	name = "CompassBarWidget"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(BAR_WIDTH, BAR_HEIGHT + 16.0)
-	size = Vector2(BAR_WIDTH, BAR_HEIGHT + 16.0)
+	custom_minimum_size = Vector2(BAR_WIDTH, BAR_HEIGHT + 21.0)
+	size = Vector2(BAR_WIDTH, BAR_HEIGHT + 21.0)
 
 
 static func get_marker_color(kind: String) -> Color:
@@ -147,10 +147,11 @@ func _draw() -> void:
 	var h: float = BAR_HEIGHT
 	var center_x: float = w * 0.5
 	var half_span: float = (w - 36.0) * 0.5
+	var outline_col := Color(0.0, 0.0, 0.0, 0.92)
 
 	# Obsidian ribbon backing with subtle brass trim.
-	draw_rect(Rect2(0.0, 0.0, w, h), Color(0.06, 0.07, 0.10, 0.78))
-	draw_line(Vector2(0.0, h), Vector2(w, h), Color(UITheme.COLOR_BRASS.r, UITheme.COLOR_BRASS.g, UITheme.COLOR_BRASS.b, 0.72), 1.5)
+	draw_rect(Rect2(0.0, 0.0, w, h), Color(0.06, 0.07, 0.10, 0.80))
+	draw_line(Vector2(0.0, h), Vector2(w, h), Color(UITheme.COLOR_BRASS.r, UITheme.COLOR_BRASS.g, UITheme.COLOR_BRASS.b, 0.78), 1.5)
 	draw_line(Vector2(center_x, 0.0), Vector2(center_x, 6.0), UITheme.COLOR_BRASS_BRIGHT, 2.0)
 
 	var font: Font = UITheme.get_bold_font()
@@ -166,8 +167,10 @@ func _draw() -> void:
 		var lbl: String = String(c["label"])
 		var is_major: bool = lbl.length() == 1
 		var col: Color = UITheme.COLOR_BRASS_BRIGHT if lbl == "N" else (UITheme.COLOR_PARCHMENT if is_major else UITheme.COLOR_TEXT_SECONDARY)
+		var fsz: int = 12 if is_major else 10
 		draw_line(Vector2(x, h - (8.0 if is_major else 5.0)), Vector2(x, h), col, 1.4 if is_major else 1.0)
-		draw_string(font, Vector2(x - 14.0, 20.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 28.0, 12 if is_major else 10, col)
+		draw_string_outline(font, Vector2(x - 14.0, 20.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 28.0, fsz, 3, outline_col)
+		draw_string(font, Vector2(x - 14.0, 20.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 28.0, fsz, col)
 
 	for proj: Dictionary in get_projected_markers():
 		var x: float = center_x + float(proj["norm_x"]) * half_span
@@ -188,8 +191,10 @@ func _draw() -> void:
 			])
 			draw_colored_polygon(diamond, col)
 		else:
-			draw_circle(pip_pos, 4.5, Color(0.04, 0.05, 0.07, 0.9))
-			draw_circle(pip_pos, 3.2, col)
+			draw_circle(pip_pos, 4.8, Color(0.03, 0.04, 0.06, 0.94))
+			draw_circle(pip_pos, 3.3, col)
 
 		var dist_txt: String = "%dm" % dist_i
-		draw_string(font, Vector2(x - 24.0, h + 14.0), dist_txt, HORIZONTAL_ALIGNMENT_CENTER, 48.0, 10, col)
+		var text_col: Color = col.lerp(Color.WHITE, 0.45)
+		draw_string_outline(font, Vector2(x - 28.0, h + 18.0), dist_txt, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 11, 3, outline_col)
+		draw_string(font, Vector2(x - 28.0, h + 18.0), dist_txt, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 11, text_col)

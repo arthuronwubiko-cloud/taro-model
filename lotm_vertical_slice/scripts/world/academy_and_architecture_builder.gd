@@ -77,11 +77,19 @@ static func register_dorm_beds_with_sleep_system(sleep_sys: SleepAndInsomniaSyst
 	return count
 
 
-static func is_position_inside_building(world_pos: Vector3) -> Dictionary:
+static func is_position_inside_building(world_pos: Vector3, margin: float = 0.0) -> Dictionary:
 	for b in _accessible_buildings:
-		var bounds: AABB = b.get("bounds", AABB()) as AABB
-		if bounds.has_point(world_pos):
-			return b.duplicate(false)
+		if margin <= 0.0:
+			var bounds: AABB = b.get("bounds", AABB()) as AABB
+			if bounds.has_point(world_pos):
+				return b.duplicate(false)
+		else:
+			var xf: Transform3D = b.get("transform", Transform3D.IDENTITY) as Transform3D
+			var local_p: Vector3 = xf.affine_inverse() * world_pos
+			var half_w: float = float(b.get("width", 12.0)) * 0.5 + margin
+			var half_d: float = float(b.get("depth", 14.0)) * 0.5 + margin
+			if absf(local_p.x) <= half_w and absf(local_p.z) <= half_d:
+				return b.duplicate(false)
 	return {}
 
 
@@ -103,10 +111,36 @@ static func _get_mat(key: String, col: Color, rough: float = 0.78, metal: float 
 
 
 static func _get_pbr_stone(prefix: String, uv_scale: float, preset: String, tint: Color) -> Material:
-	var m := WorldDressingHelper.get_pbr_toon_material(prefix, uv_scale, preset, tint)
-	if m != null:
-		return m
-	return _get_mat("fallback_%s_%s" % [prefix, tint.to_html(false)], tint, 0.84)
+	var key := "lit_pbr_%s_%.2f_%s_%s" % [prefix, uv_scale, preset, tint.to_html(false)]
+	if _mat_cache.has(key):
+		return _mat_cache[key] as Material
+	var mat := StandardMaterial3D.new()
+	# Lift dark tints slightly so shadowed Gothic walls read as sunlit limestone/ashlar, never pitch-black #111
+	var lifted := Color(
+		maxf(tint.r, 0.36 if preset == "stone" else 0.24),
+		maxf(tint.g, 0.35 if preset == "stone" else 0.22),
+		maxf(tint.b, 0.33 if preset == "stone" else 0.20),
+		1.0
+	)
+	mat.albedo_color = lifted
+	mat.roughness = 0.80 if preset == "stone" else 0.74
+	mat.metallic = 0.04 if preset == "stone" else 0.02
+	mat.uv1_triplanar = true
+	var tri_s: float = clampf(uv_scale * 0.055, 0.14, 0.42)
+	mat.uv1_scale = Vector3(tri_s, tri_s, tri_s)
+	var nrm: Texture2D = WorldDressingHelper._load_tex("%s/%s_normal.jpg" % [WorldDressingHelper.TEX_ROOT, prefix])
+	if nrm != null:
+		mat.normal_enabled = true
+		mat.normal_texture = nrm
+		mat.normal_scale = 0.55
+	var alb: Texture2D = WorldDressingHelper._load_tex("%s/%s_albedo.jpg" % [WorldDressingHelper.TEX_ROOT, prefix])
+	if alb != null and preset != "stone":
+		mat.albedo_texture = alb
+	elif alb != null and prefix == "cobblestone":
+		mat.albedo_texture = alb
+		mat.albedo_color = lifted.lightened(0.28)
+	_mat_cache[key] = mat
+	return mat
 
 
 static func _sample_ground_y(world: Node, x: float, z: float) -> float:
@@ -115,7 +149,43 @@ static func _sample_ground_y(world: Node, x: float, z: float) -> float:
 	return 0.0
 
 
-static func _compute_footprint_base_y(world: Node, center_xz: Vector2, half_w: float, half_d: float, yaw_rad: float) -> float:
+static func _overlaps_existing_building(cx: float, cz: float, my_radius: float) -> bool:
+	for b in _accessible_buildings:
+		var bc: Vector3 = b.get("center", Vector3.ZERO) as Vector3
+		var bw: float = float(b.get("width", 12.0))
+		var bd: float = float(b.get("depth", 14.0))
+		var other_r: float = sqrt(bw * bw + bd * bd) * 0.5
+		if Vector2(cx - bc.x, cz - bc.z).length() < (my_radius + other_r + 3.0):
+			return true
+	return false
+
+
+static func _find_dry_land_pos(world: Node, desired_x: float, desired_z: float, min_y: float = 1.1, half_w: float = 6.5, half_d: float = 7.5) -> Vector2:
+	var my_r: float = sqrt(half_w * half_w + half_d * half_d)
+	var h0: float = _sample_ground_y(world, desired_x, desired_z)
+	if h0 >= min_y and not _overlaps_existing_building(desired_x, desired_z, my_r):
+		return Vector2(desired_x, desired_z)
+	# Deterministic outward spiral search for nearest dry ground clear of existing buildings & hub plaza
+	var step: float = 4.5
+	for ring in range(1, 22):
+		var r: float = float(ring) * step
+		var steps: int = 16
+		for k in range(steps):
+			var ang: float = float(k) * TAU / float(steps) + float(ring) * 0.23
+			var cx: float = desired_x + cos(ang) * r
+			var cz: float = desired_z + sin(ang) * r
+			if Vector2(cx, cz).length() < 26.0:
+				continue
+			var h: float = _sample_ground_y(world, cx, cz)
+			if h < min_y or h > 22.0:
+				continue
+			if _overlaps_existing_building(cx, cz, my_r):
+				continue
+			return Vector2(cx, cz)
+	return Vector2(desired_x, desired_z)
+
+
+static func _compute_footprint_base_y(world: Node, center_xz: Vector2, half_w: float, half_d: float, yaw_rad: float, min_y: float = 1.2) -> float:
 	var basis := Basis(Vector3.UP, yaw_rad)
 	var probes: Array[Vector2] = [
 		center_xz,
@@ -130,7 +200,7 @@ static func _compute_footprint_base_y(world: Node, center_xz: Vector2, half_w: f
 		max_y = maxf(max_y, _sample_ground_y(world, p.x, p.y))
 	if max_y < -500.0:
 		max_y = 0.0
-	return max_y + 0.14
+	return maxf(max_y + 0.14, min_y)
 
 
 static func _rot_xz(origin_xz: Vector2, basis: Basis, local_off: Vector3) -> Vector2:
@@ -400,19 +470,158 @@ static func _build_academy_courtyard_framing(world: Node, parent: Node3D) -> voi
 		var sp: Vector3 = seg[0] as Vector3
 		var sz: Vector3 = seg[1] as Vector3
 		var sy := _sample_ground_y(world, sp.x, sp.z)
-		_add_box(courtyard, sz, Vector3(sp.x, sy - 0.05, sp.z), cobble_mat)
+		_add_box(courtyard, Vector3(sz.x, 0.42, sz.z), Vector3(sp.x, sy - 0.19, sp.z), cobble_mat)
 
 
 # ---------------------------------------------------------------------------
 # Generic Hollow, Walk-Through Architectural Building Shell Generator
 # ---------------------------------------------------------------------------
 
+static func _add_gable_triangle_wall(
+	parent: Node3D,
+	gable_name: String,
+	width: float,
+	wall_h: float,
+	roof_rise: float,
+	half_span: float,
+	z_pos: float,
+	thickness: float,
+	wall_mat: Material,
+	trim_mat: Material,
+	accent_mat: Material
+) -> MeshInstance3D:
+	var half_w: float = width * 0.5
+	var y_bot: float = wall_h - 0.08
+	var y_eave: float = wall_h + roof_rise * (1.0 - half_w / maxf(half_span, half_w + 0.01)) + 0.02
+	var y_peak: float = wall_h + roof_rise + 0.04
+	var z_front: float = z_pos + thickness * 0.5
+	var z_back: float = z_pos - thickness * 0.5
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	# 5-point gable silhouette matching exact pitched roof slope from wall-to-wall (zero sky-holes!)
+	var p_bl := Vector2(-half_w, y_bot)
+	var p_br := Vector2(half_w, y_bot)
+	var p_er := Vector2(half_w, y_eave)
+	var p_pk := Vector2(0.0, y_peak)
+	var p_el := Vector2(-half_w, y_eave)
+
+	var add_face_tri := func(a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> void:
+		st.set_normal(n)
+		st.set_uv(Vector2(a.x * 0.25, a.y * 0.25))
+		st.add_vertex(a)
+		st.set_normal(n)
+		st.set_uv(Vector2(b.x * 0.25, b.y * 0.25))
+		st.add_vertex(b)
+		st.set_normal(n)
+		st.set_uv(Vector2(c.x * 0.25, c.y * 0.25))
+		st.add_vertex(c)
+
+	# +Z face (front normal = +Z, CCW from +Z)
+	var f_bl := Vector3(p_bl.x, p_bl.y, z_front)
+	var f_br := Vector3(p_br.x, p_br.y, z_front)
+	var f_er := Vector3(p_er.x, p_er.y, z_front)
+	var f_pk := Vector3(p_pk.x, p_pk.y, z_front)
+	var f_el := Vector3(p_el.x, p_el.y, z_front)
+	add_face_tri.call(f_bl, f_er, f_br, Vector3(0.0, 0.0, 1.0))
+	add_face_tri.call(f_bl, f_el, f_er, Vector3(0.0, 0.0, 1.0))
+	add_face_tri.call(f_el, f_pk, f_er, Vector3(0.0, 0.0, 1.0))
+
+	# -Z face (back normal = -Z, CCW from -Z)
+	var b_bl := Vector3(p_bl.x, p_bl.y, z_back)
+	var b_br := Vector3(p_br.x, p_br.y, z_back)
+	var b_er := Vector3(p_er.x, p_er.y, z_back)
+	var b_pk := Vector3(p_pk.x, p_pk.y, z_back)
+	var b_el := Vector3(p_el.x, p_el.y, z_back)
+	add_face_tri.call(b_bl, b_br, b_er, Vector3(0.0, 0.0, -1.0))
+	add_face_tri.call(b_bl, b_er, b_el, Vector3(0.0, 0.0, -1.0))
+	add_face_tri.call(b_el, b_er, b_pk, Vector3(0.0, 0.0, -1.0))
+
+	# Left sloped roof-contact cap & Right sloped roof-contact cap
+	var n_left := Vector3(-(y_peak - y_eave), half_w, 0.0).normalized()
+	add_face_tri.call(f_el, b_el, b_pk, n_left)
+	add_face_tri.call(f_el, b_pk, f_pk, n_left)
+	var n_right := Vector3(y_peak - y_eave, half_w, 0.0).normalized()
+	add_face_tri.call(f_pk, b_pk, b_er, n_right)
+	add_face_tri.call(f_pk, b_er, f_er, n_right)
+
+	var arr_mesh: ArrayMesh = st.commit()
+	var mi := MeshInstance3D.new()
+	mi.name = gable_name
+	mi.mesh = arr_mesh
+	mi.material_override = wall_mat
+	parent.add_child(mi)
+
+	# Decorative stone/timber gable verge-board trim & central keystone oculus
+	var verge_dx: float = half_w + 0.12
+	var verge_dy: float = y_peak - y_eave
+	var verge_len: float = sqrt(verge_dx * verge_dx + verge_dy * verge_dy)
+	var verge_deg: float = rad_to_deg(atan2(verge_dy, verge_dx))
+	var verge_y: float = (y_eave + y_peak) * 0.5 + 0.04
+	_add_box(parent, Vector3(verge_len, 0.24, thickness + 0.22), Vector3(-half_w * 0.5, verge_y, z_pos), trim_mat, Vector3(0.0, 0.0, verge_deg))
+	_add_box(parent, Vector3(verge_len, 0.24, thickness + 0.22), Vector3(half_w * 0.5, verge_y, z_pos), trim_mat, Vector3(0.0, 0.0, -verge_deg))
+	if roof_rise >= 2.0:
+		var oc_y: float = wall_h + roof_rise * 0.44
+		_add_torus(parent, 0.34, 0.46, Vector3(0.0, oc_y, z_pos), accent_mat, Vector3(90.0, 0.0, 0.0))
+	return mi
+
+
+static func _add_framed_mullion_window(
+	parent: Node3D,
+	wx: float,
+	wy: float,
+	wz: float,
+	wall_t: float,
+	win_h: float,
+	win_w: float,
+	glass_mat: Material,
+	trim_mat: Material
+) -> void:
+	var mullion_mat := _get_mat("window_iron_mullion", Color(0.15, 0.14, 0.17), 0.58, 0.36)
+	# Recessed warm-tinted leaded glass pane (never protruding glaring neon block)
+	_add_box(parent, Vector3(wall_t + 0.07, win_h - 0.16, win_w - 0.18), Vector3(wx, wy, wz), glass_mat)
+	# Carved stone sill, lintel header & recessed left/right jamb moldings
+	_add_box(parent, Vector3(wall_t + 0.30, 0.18, win_w + 0.32), Vector3(wx, wy - win_h * 0.5 - 0.04, wz), trim_mat)
+	_add_box(parent, Vector3(wall_t + 0.28, 0.18, win_w + 0.26), Vector3(wx, wy + win_h * 0.5 + 0.04, wz), trim_mat)
+	_add_box(parent, Vector3(wall_t + 0.24, win_h + 0.08, 0.16), Vector3(wx, wy, wz - win_w * 0.5 - 0.02), trim_mat)
+	_add_box(parent, Vector3(wall_t + 0.24, win_h + 0.08, 0.16), Vector3(wx, wy, wz + win_w * 0.5 + 0.02), trim_mat)
+	# Dark vertical center mullion + 2 horizontal transom muntin bars (6-pane leaded lattice)
+	_add_box(parent, Vector3(wall_t + 0.15, win_h - 0.10, 0.075), Vector3(wx, wy, wz), mullion_mat)
+	_add_box(parent, Vector3(wall_t + 0.15, 0.075, win_w - 0.12), Vector3(wx, wy - win_h * 0.18, wz), mullion_mat)
+	_add_box(parent, Vector3(wall_t + 0.15, 0.075, win_w - 0.12), Vector3(wx, wy + win_h * 0.18, wz), mullion_mat)
+
+
+static func _add_gothic_rose_window(
+	parent: Node3D,
+	pos: Vector3,
+	radius: float,
+	frame_mat: Material,
+	glass_mat: Material
+) -> Node3D:
+	var rose := Node3D.new()
+	rose.name = "GothicRoseWindow"
+	rose.position = pos
+	parent.add_child(rose)
+	var tracery_mat := _get_mat("rose_stone_tracery", Color(0.18, 0.19, 0.24), 0.62, 0.25)
+	# Outer stone/filigree frame ring & recessed stained-glass jewel disc
+	_add_torus(rose, radius - 0.06, radius + 0.12, Vector3.ZERO, frame_mat, Vector3(90.0, 0.0, 0.0))
+	_add_cyl(rose, radius - 0.04, radius - 0.04, 0.08, Vector3(0.0, 0.0, -0.02), glass_mat, 20, Vector3(90.0, 0.0, 0.0))
+	# Inner concentric tracery ring + central boss
+	_add_torus(rose, radius * 0.42, radius * 0.50, Vector3(0.0, 0.0, 0.02), tracery_mat, Vector3(90.0, 0.0, 0.0))
+	_add_cyl(rose, radius * 0.14, radius * 0.14, 0.14, Vector3(0.0, 0.0, 0.02), frame_mat, 10, Vector3(90.0, 0.0, 0.0))
+	# 8-spoke radial stone cross & diagonal mullions dividing the rose into jewel petals
+	for deg in [0.0, 45.0, 90.0, 135.0]:
+		_add_box(rose, Vector3(radius * 1.92, 0.085, 0.14), Vector3(0.0, 0.0, 0.03), tracery_mat, Vector3(0.0, 0.0, deg))
+	return rose
+
+
 static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dictionary) -> Dictionary:
 	var bid: String = String(spec["id"])
 	var bname: String = String(spec["name"])
 	var category: String = String(spec.get("category", "academy"))
 	var volume: int = int(spec.get("volume", 1))
-	var xz: Vector2 = spec["xz"] as Vector2
+	var raw_xz: Vector2 = spec["xz"] as Vector2
 	var yaw_rad: float = float(spec.get("yaw_rad", 0.0))
 	var width: float = maxf(8.0, float(spec.get("width", 12.0)))
 	var depth: float = maxf(8.0, float(spec.get("depth", 14.0)))
@@ -425,7 +634,9 @@ static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dict
 
 	var half_w: float = width * 0.5
 	var half_d: float = depth * 0.5
-	var base_y: float = _compute_footprint_base_y(world, xz, half_w, half_d, yaw_rad)
+	# Guarantee 100% dry-land placement (y >= 1.2m) so ZERO buildings ever sit in the ocean!
+	var xz: Vector2 = _find_dry_land_pos(world, raw_xz.x, raw_xz.y, 1.1, half_w, half_d)
+	var base_y: float = _compute_footprint_base_y(world, xz, half_w, half_d, yaw_rad, 1.2)
 
 	var body := StaticBody3D.new()
 	body.name = "WalkthroughBuilding_%s" % bid
@@ -436,18 +647,19 @@ static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dict
 	body.set_meta("walkthrough_building", true)
 	parent.add_child(body)
 
-	var wall_mat: Material = spec.get("wall_mat", _get_pbr_stone("stone_wall", 4.0, "stone", Color(0.72, 0.70, 0.66))) as Material
+	var wall_mat: Material = spec.get("wall_mat", _get_pbr_stone("stone_wall", 4.0, "stone", Color(0.70, 0.66, 0.59))) as Material
 	var trim_mat: Material = spec.get("trim_mat", _get_mat("trim_marble", Color(0.84, 0.81, 0.76), 0.52)) as Material
 	var floor_mat: Material = spec.get("floor_mat", _get_pbr_stone("cobblestone", 6.0, "stone", Color(0.68, 0.66, 0.64))) as Material
 	var floor_alt_mat: Material = spec.get("floor_alt_mat", _get_mat("floor_slate_tile", Color(0.30, 0.32, 0.37), 0.66)) as Material
 	var roof_mat: Material = spec.get("roof_mat", _get_mat("roof_slate", Color(0.22, 0.26, 0.34), 0.74)) as Material
 	var accent_mat: Material = spec.get("accent_mat", _get_mat("arch_brass", Color(0.84, 0.66, 0.28), 0.30, 0.78)) as Material
-	var glass_mat: Material = spec.get("glass_mat", _get_mat("glass_azure", Color(0.28, 0.58, 0.94), 0.18, 0.0, Color(0.24, 0.52, 0.90), 0.42, 0.78)) as Material
+	var glass_mat: Material = spec.get("glass_mat", _get_mat("glass_leaded_warm", Color(0.46, 0.52, 0.58), 0.14, 0.18, Color(0.95, 0.80, 0.52), 0.22, 0.86)) as Material
 	var light_col: Color = spec.get("light_color", Color(1.0, 0.86, 0.56)) as Color
 	var label_col: Color = spec.get("label_color", Color(1.0, 0.92, 0.66)) as Color
 
-	# 1. Deep Grounded Stone Foundation Plinth + Flat Walkable Interior Floor Slab (top at local y = 0.0!)
-	_add_box(body, Vector3(width + 1.0, 5.2, depth + 1.0), Vector3(0.0, -2.62, 0.0), wall_mat)
+	# 1. Deep Grounded Stone Foundation Plinth (extending -6.2m into terrain) + Flat Walkable Interior Floor Slab (top at local y = 0.0!)
+	_add_box(body, Vector3(width + 1.2, 6.2, depth + 1.2), Vector3(0.0, -3.12, 0.0), wall_mat)
+	_add_box(body, Vector3(width + 1.45, 0.28, depth + 1.45), Vector3(0.0, -0.26, 0.0), trim_mat)
 	_add_box(body, Vector3(width + 0.3, 0.22, depth + 0.3), Vector3(0.0, -0.11, 0.0), floor_mat)
 	_add_col_box(body, Vector3(width + 0.6, 0.50, depth + 0.6), Vector3(0.0, -0.25, 0.0))
 
@@ -466,17 +678,15 @@ static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dict
 	# 3. Front Wall (+Z) with TRUE Open Doorway (width = door_w, height = door_h)
 	_add_wall_with_open_archway(body, half_d - wall_t * 0.5, width, wall_h, wall_t, door_w, door_h, wall_mat, trim_mat, accent_mat, 1.0)
 
-	# 4. Rear Wall (-Z): either open walk-through exit OR solid wall with decorative apse/window
+	# 4. Rear Wall (-Z): either open walk-through exit OR solid wall with decorative Gothic rose window
 	if open_rear:
 		_add_wall_with_open_archway(body, -half_d + wall_t * 0.5, width, wall_h, wall_t, door_w, door_h, wall_mat, trim_mat, accent_mat, -1.0)
 	else:
 		_add_box(body, Vector3(width, wall_h, wall_t), Vector3(0.0, wall_h * 0.5, -half_d + wall_t * 0.5), wall_mat)
 		_add_col_box(body, Vector3(width, wall_h, wall_t), Vector3(0.0, wall_h * 0.5, -half_d + wall_t * 0.5))
-		# Recessed luminous stained-glass rose/lancet window high on rear interior wall
-		_add_torus(body, 1.05, 1.24, Vector3(0.0, minf(wall_h - 1.5, 4.6), -half_d + wall_t + 0.04), accent_mat, Vector3(90.0, 0.0, 0.0))
-		_add_cyl(body, 1.04, 1.04, 0.10, Vector3(0.0, minf(wall_h - 1.5, 4.6), -half_d + wall_t + 0.02), glass_mat, 16, Vector3(90.0, 0.0, 0.0))
+		_add_gothic_rose_window(body, Vector3(0.0, minf(wall_h - 1.5, 4.7), -half_d + wall_t + 0.04), 0.96, accent_mat, glass_mat)
 
-	# 5. Left & Right Side Walls (either open colonnade piers OR solid stone walls with glowing stained-glass windows)
+	# 5. Left & Right Side Walls (either open colonnade piers OR solid stone walls with framed mullion windows & cornice trim)
 	for side in [-1.0, 1.0]:
 		var wx: float = side * (half_w - wall_t * 0.5)
 		if open_sides:
@@ -491,14 +701,18 @@ static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dict
 		else:
 			_add_box(body, Vector3(wall_t, wall_h, depth - wall_t * 2.0), Vector3(wx, wall_h * 0.5, 0.0), wall_mat)
 			_add_col_box(body, Vector3(wall_t, wall_h, depth - wall_t * 2.0), Vector3(wx, wall_h * 0.5, 0.0))
-			# Exterior buttress pilasters + glowing tall stained-glass windows
+			# Subtle horizontal limestone eave cornice & corner quoins
+			_add_box(body, Vector3(wall_t + 0.24, 0.22, depth + 0.24), Vector3(wx, wall_h - 0.14, 0.0), trim_mat)
+			for corner_z in [-half_d + 0.32, half_d - 0.32]:
+				_add_box(body, Vector3(wall_t + 0.26, wall_h, 0.52), Vector3(wx, wall_h * 0.5, corner_z), trim_mat)
+			# Exterior buttress pilasters + recessed stone-framed 6-pane mullion windows
 			var win_count: int = maxi(2, int(floor(depth / 4.2)))
+			var bay_span: float = (depth - 4.8) / maxf(1.0, float(win_count - 1))
 			for wi in range(win_count):
 				var wz: float = lerpf(-half_d + 2.4, half_d - 2.4, float(wi) / maxf(1.0, float(win_count - 1)))
-				_add_box(body, Vector3(wall_t + 0.16, 2.6, 1.35), Vector3(wx, wall_h * 0.52, wz), glass_mat)
-				_add_box(body, Vector3(wall_t + 0.26, 0.16, 1.55), Vector3(wx, wall_h * 0.52 - 1.35, wz), trim_mat)
-				_add_box(body, Vector3(wall_t + 0.26, 0.16, 1.55), Vector3(wx, wall_h * 0.52 + 1.35, wz), trim_mat)
-				_add_box(body, Vector3(wall_t + 0.34, wall_h, 0.45), Vector3(wx, wall_h * 0.5, wz - 1.1), trim_mat)
+				_add_framed_mullion_window(body, wx, wall_h * 0.52, wz, wall_t, 2.55, 1.35, glass_mat, trim_mat)
+				if wi < win_count - 1:
+					_add_box(body, Vector3(wall_t + 0.30, wall_h, 0.42), Vector3(wx, wall_h * 0.5, wz + bay_span * 0.5), trim_mat)
 
 	# 6. High Vaulted Pitched Roof & Ceiling Ribs (strictly >= wall_h so camera never clips!)
 	var roof_rise: float = float(spec.get("roof_rise", 2.8))
@@ -512,9 +726,14 @@ static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dict
 	# Overhead roof collision well above player & camera
 	_add_col_box(body, Vector3(width + 0.6, 0.45, depth + 0.6), Vector3(0.0, wall_h + 0.45, 0.0))
 
-	# Front & Rear Gable Pediment Trim
+	# Front & Rear Solid Triangular Gable Pediment Walls (weather-seals BOTH roof ends, 0 sky-holes!)
 	for gz_sign in [-1.0, 1.0]:
-		_add_box(body, Vector3(width + 0.4, 0.36, 0.72), Vector3(0.0, wall_h + 0.18, gz_sign * (half_d + 0.1)), trim_mat)
+		var g_name: String = "GablePedimentWall_Front" if gz_sign > 0.0 else "GablePedimentWall_Rear"
+		_add_gable_triangle_wall(
+			body, g_name, width, wall_h, roof_rise, half_span,
+			gz_sign * (half_d - wall_t * 0.5), wall_t, wall_mat, trim_mat, accent_mat
+		)
+		_add_box(body, Vector3(width + 0.4, 0.32, 0.72), Vector3(0.0, wall_h + 0.06, gz_sign * (half_d + 0.08)), trim_mat)
 
 	# 7. Interior Lighting & Landmark Signpost
 	_add_floating_chandelier(body, Vector3(0.0, wall_h - 1.15, 0.0), light_col, 1.75)
@@ -559,6 +778,7 @@ static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dict
 		"category": category,
 		"volume": volume,
 		"center": center_w,
+		"desired_xz": raw_xz,
 		"door_entry_pos": door_entry_w,
 		"interior_pos": interior_w,
 		"rear_exit_pos": rear_exit_w,
@@ -649,10 +869,10 @@ static func _build_academy_great_hall(world: Node, parent: Node3D) -> void:
 		"door_h": 5.0,
 		"open_rear": true,
 		"roof_rise": 3.4,
-		"wall_mat": _get_pbr_stone("stone_wall", 4.5, "stone", Color(0.80, 0.76, 0.70)),
+		"wall_mat": _get_pbr_stone("stone_wall", 4.5, "stone", Color(0.73, 0.68, 0.59)),
 		"trim_mat": _get_mat("academy_marble", Color(0.90, 0.87, 0.80), 0.48),
-		"roof_mat": _get_mat("academy_slate", Color(0.20, 0.25, 0.36), 0.70),
-		"glass_mat": _get_mat("glass_gold_azure", Color(0.40, 0.68, 0.96), 0.16, 0.0, Color(0.42, 0.66, 0.92), 0.55, 0.78),
+		"roof_mat": _get_mat("academy_slate", Color(0.22, 0.28, 0.40), 0.70),
+		"glass_mat": _get_mat("glass_gold_azure", Color(0.42, 0.49, 0.56), 0.14, 0.18, Color(0.96, 0.82, 0.54), 0.24, 0.86),
 		"light_color": Color(1.0, 0.88, 0.58),
 		"label_color": Color(1.0, 0.92, 0.62),
 	})
@@ -664,7 +884,7 @@ static func _build_academy_great_hall(world: Node, parent: Node3D) -> void:
 	var flame := _get_mat("arch_candle_flame", Color(1.0, 0.90, 0.56), 0.25, 0.0, Color(1.0, 0.82, 0.38), 1.35)
 
 	# Twin soaring Gothic front spires flanking the grand entrance
-	var spire_stone := _get_pbr_stone("stone_wall", 4.5, "stone", Color(0.80, 0.76, 0.70))
+	var spire_stone := _get_pbr_stone("stone_wall", 4.5, "stone", Color(0.73, 0.68, 0.59))
 	for sx in [-6.8, 6.8]:
 		_add_box(body, Vector3(2.4, 12.2, 2.4), Vector3(sx, 6.1, 8.2), spire_stone)
 		_add_cyl(body, 0.08, 1.55, 4.2, Vector3(sx, 14.2, 8.2), _get_mat("academy_slate", Color(0.20, 0.25, 0.36), 0.70), 8)
@@ -729,7 +949,7 @@ static func _build_astral_library(world: Node, parent: Node3D) -> void:
 		"wall_mat": _get_pbr_stone("stone_wall", 4.0, "stone", Color(0.74, 0.71, 0.66)),
 		"trim_mat": _get_mat("academy_marble", Color(0.90, 0.87, 0.80), 0.48),
 		"roof_mat": _get_mat("library_dome_copper", Color(0.22, 0.42, 0.44), 0.56, 0.35),
-		"glass_mat": _get_mat("glass_astral", Color(0.32, 0.52, 0.96), 0.16, 0.0, Color(0.34, 0.54, 1.0), 0.58, 0.78),
+		"glass_mat": _get_mat("glass_astral", Color(0.36, 0.44, 0.56), 0.14, 0.18, Color(0.86, 0.78, 0.58), 0.24, 0.86),
 		"light_color": Color(0.96, 0.88, 0.64),
 		"label_color": Color(0.74, 0.90, 1.0),
 	})
@@ -932,32 +1152,32 @@ static func _build_cathedral_sleepless_star(world: Node, parent: Node3D) -> void
 		"door_h": 5.0,
 		"open_rear": false,
 		"roof_rise": 3.6,
-		"wall_mat": _get_pbr_stone("stone_wall", 4.5, "stone", Color(0.26, 0.27, 0.32)),
-		"trim_mat": _get_mat("nocturne_silver_stone", Color(0.58, 0.60, 0.68), 0.54, 0.22),
-		"floor_mat": _get_pbr_stone("cobblestone", 6.0, "stone", Color(0.32, 0.33, 0.38)),
+		"wall_mat": _get_pbr_stone("stone_wall", 4.5, "stone", Color(0.60, 0.59, 0.62)),
+		"trim_mat": _get_mat("nocturne_silver_stone", Color(0.80, 0.78, 0.75), 0.50, 0.14),
+		"floor_mat": _get_pbr_stone("cobblestone", 6.0, "stone", Color(0.48, 0.48, 0.52)),
 		"floor_alt_mat": _get_mat("velvet_crimson", Color(0.58, 0.14, 0.18), 0.84),
-		"roof_mat": _get_mat("nocturne_slate", Color(0.14, 0.16, 0.24), 0.68),
+		"roof_mat": _get_mat("nocturne_slate", Color(0.20, 0.24, 0.34), 0.68),
 		"accent_mat": _get_mat("silver_filigree", Color(0.84, 0.88, 0.96), 0.24, 0.85),
-		"glass_mat": _get_mat("glass_nocturne", Color(0.32, 0.24, 0.62), 0.16, 0.0, Color(0.54, 0.42, 0.92), 0.62, 0.82),
+		"glass_mat": _get_mat("glass_nocturne", Color(0.24, 0.20, 0.44), 0.14, 0.20, Color(0.48, 0.38, 0.78), 0.30, 0.88),
 		"light_color": Color(0.92, 0.82, 1.0),
 		"label_color": Color(0.86, 0.84, 1.0),
 	})
 	var body: StaticBody3D = rec["node"] as StaticBody3D
-	var dark_granite := _get_pbr_stone("stone_wall", 3.5, "stone", Color(0.22, 0.23, 0.28))
+	var belfry_stone := _get_pbr_stone("stone_wall", 3.5, "stone", Color(0.56, 0.56, 0.60))
 	var dark_oak := _get_mat("dark_oak", Color(0.22, 0.14, 0.11), 0.80)
 	var silver := _get_mat("silver_filigree", Color(0.84, 0.88, 0.96), 0.24, 0.85)
 	var crimson := _get_mat("velvet_crimson", Color(0.58, 0.14, 0.18), 0.84)
-	var slate := _get_mat("nocturne_slate", Color(0.14, 0.16, 0.24), 0.68)
+	var slate := _get_mat("nocturne_slate", Color(0.20, 0.24, 0.34), 0.68)
 
-	# Soaring Twin Black-Granite Belfries flanking the iron portico
+	# Soaring Twin Pale-Ashlar Belfries with Slate Spires flanking the portico
 	for sx in [-5.4, 5.4]:
-		_add_box(body, Vector3(2.3, 13.8, 2.3), Vector3(sx, 6.9, 7.6), dark_granite)
+		_add_box(body, Vector3(2.3, 13.8, 2.3), Vector3(sx, 6.9, 7.6), belfry_stone)
 		_add_cyl(body, 0.06, 1.45, 4.4, Vector3(sx, 15.8, 7.6), slate, 8)
 		_add_torus(body, 0.26, 0.34, Vector3(sx, 18.2, 7.6), silver, Vector3(90.0, 0.0, 0.0))
 
-	# Front Stained-Glass Rose Window with Silver Crescent & Star Filigree
-	_add_torus(body, 1.35, 1.56, Vector3(0.0, 6.85, 8.38), silver, Vector3(90.0, 0.0, 0.0))
-	_add_cyl(body, 1.32, 1.32, 0.12, Vector3(0.0, 6.85, 8.32), _get_mat("glass_nocturne", Color(0.32, 0.24, 0.62), 0.16, 0.0, Color(0.54, 0.42, 0.92), 0.62, 0.82), 16, Vector3(90.0, 0.0, 0.0))
+	# Front Stained-Glass Rose Window raised cleanly above doorway arch (door_h=5.0 + arch/keystone=6.0 -> bottom at 6.37m!)
+	var rose_jewel := _get_mat("glass_nocturne_jewel", Color(0.22, 0.18, 0.44), 0.14, 0.22, Color(0.42, 0.32, 0.74), 0.34, 0.90)
+	_add_gothic_rose_window(body, Vector3(0.0, 7.45, 8.34), 0.96, silver, rose_jewel)
 
 	# Dark Oak Pews flanking the wide 4.0m central nave aisle + Confessional Alcoves
 	for sx in [-3.9, 3.9]:
@@ -967,7 +1187,7 @@ static func _build_cathedral_sleepless_star(world: Node, parent: Node3D) -> void
 			_add_col_box(body, Vector3(2.4, 0.95, 0.62), Vector3(sx, 0.48, pz))
 
 	# Crimson Velvet High Altar & Silver Star Emblem at the Rear Apse (z = -6.2)
-	_add_box(body, Vector3(4.6, 0.42, 2.8), Vector3(0.0, 0.21, -6.2), dark_granite)
+	_add_box(body, Vector3(4.6, 0.42, 2.8), Vector3(0.0, 0.21, -6.2), belfry_stone)
 	_add_box(body, Vector3(2.4, 1.05, 1.15), Vector3(0.0, 0.94, -6.4), crimson)
 	_add_torus(body, 0.68, 0.82, Vector3(0.0, 2.65, -7.2), silver, Vector3(90.0, 0.0, 0.0))
 
@@ -1307,8 +1527,9 @@ static func _build_cathedral_brass_steam(world: Node, parent: Node3D) -> void:
 	var brass := _get_mat("arch_brass", Color(0.84, 0.66, 0.28), 0.30, 0.78)
 	var embers := _get_mat("hearth_embers", Color(1.0, 0.48, 0.16), 0.40, 0.0, Color(1.0, 0.44, 0.12), 1.45)
 
-	# Monumental Brass-Gear Rose Window over portal + Steam Conduits + Glowing Forge-Altar
-	_add_torus(body, 1.35, 1.72, Vector3(0.0, 6.75, 8.42), brass, Vector3(90.0, 0.0, 0.0))
+	# Monumental Brass-Gear Rose Window raised cleanly above doorway arch + Steam Conduits + Glowing Forge-Altar
+	var amber_jewel := _get_mat("glass_amber_jewel", Color(0.68, 0.44, 0.16), 0.16, 0.22, Color(0.86, 0.56, 0.18), 0.34, 0.88)
+	_add_gothic_rose_window(body, Vector3(0.0, 7.35, 8.34), 0.96, brass, amber_jewel)
 	for sx in [-5.6, 5.6]:
 		for cz in [-4.5, 0.0, 4.5]:
 			_add_cyl(body, 0.22, 0.22, 7.8, Vector3(sx, 3.9, cz), brass, 10)
@@ -1720,18 +1941,34 @@ static func spawn_academy_and_guild_npcs(world: Node3D, add_cb: Callable, npcs_a
 			continue
 		var npc_name: String = String(d["name"])
 		var bp: Vector3 = d["pos"] as Vector3
+		var face_target: Vector3 = d.get("facing_target", Vector3.ZERO) as Vector3
 		var bid: String = String(d.get("building_id", ""))
-		var gy: float = _sample_ground_y(world, bp.x, bp.z)
+		var px: float = bp.x
+		var pz: float = bp.z
+		var gy: float = _sample_ground_y(world, px, pz)
 		if not bid.is_empty():
 			var binfo := get_accessible_building(bid)
 			if not binfo.is_empty():
-				gy = (binfo["center"] as Vector3).y
-		var wp := Vector3(bp.x, gy, bp.z)
+				var b_center: Vector3 = binfo["center"] as Vector3
+				var desired_xz: Vector2 = binfo.get("desired_xz", Vector2(b_center.x, b_center.z)) as Vector2
+				var delta_x: float = b_center.x - desired_xz.x
+				var delta_z: float = b_center.z - desired_xz.y
+				px += delta_x
+				pz += delta_z
+				face_target.x += delta_x
+				face_target.z += delta_z
+				gy = b_center.y
+		else:
+			if gy < 0.0 and Vector2(px, pz).length() >= 24.0:
+				var dry_p: Vector2 = _find_dry_land_pos(world, px, pz, 0.85, 1.0, 1.0)
+				px = dry_p.x
+				pz = dry_p.y
+				gy = _sample_ground_y(world, px, pz)
+		var wp := Vector3(px, gy, pz)
 
 		var npc := Node3D.new()
 		npc.name = npc_id
 		npc.position = wp
-		var face_target: Vector3 = d.get("facing_target", Vector3.ZERO) as Vector3
 		var to_target := Vector3(face_target.x - wp.x, 0.0, face_target.z - wp.z)
 		if to_target.length_squared() > 0.25:
 			npc.rotation.y = atan2(-to_target.x, -to_target.z)

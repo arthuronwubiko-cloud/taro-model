@@ -221,3 +221,72 @@ func test_dawnlight_town_safe_zone_and_sunlit_panorama_preserved() -> void:
 	assert_eq(EnemyScript.HUB_SAFE_ZONE_RADIUS, 50.0, "50m Dawnlight Town & Academy Safe Zone preserved")
 	var wld: WorldManager = track_child(WorldScript.new()) as WorldManager
 	assert_eq(wld.get_time_string(), "09:30 (Day)", "sunlit 09:30 (Day) golden-morning Title Menu panorama preserved")
+
+
+func test_all_19_buildings_above_water_sealed_gables_and_zero_foliage_inside_footprints() -> void:
+	var wld: WorldManager = track_child(WorldScript.new()) as WorldManager
+	wld.world_seed = WorldManager.DEFAULT_WORLD_SEED
+	wld._init_noise_generators(wld.world_seed)
+	wld._ensure_shared_chunk_resources()
+
+	var container: Node3D = track_child(Node3D.new(), wld) as Node3D
+	var buildings: Array[Dictionary] = AcademyBuilderScript.build_all(wld, func(n: Node): container.add_child(n), null)
+	assert_eq(buildings.size(), 19, "built all 19 walk-through buildings on default world seed")
+
+	var underwater_buildings: Array[String] = []
+	var unsealed_gables: Array[String] = []
+	for b in buildings:
+		var bid: String = String(b.get("id", ""))
+		var center: Vector3 = b.get("center", Vector3.ZERO) as Vector3
+		if center.y < 0.8:
+			underwater_buildings.append("%s(y=%.2f)" % [bid, center.y])
+		var bnode: Node = b.get("node") as Node
+		var g_front: Node = bnode.find_child("GablePedimentWall_Front", true, false) if bnode != null else null
+		var g_rear: Node = bnode.find_child("GablePedimentWall_Rear", true, false) if bnode != null else null
+		if g_front == null or g_rear == null or not ((g_front as MeshInstance3D).mesh is ArrayMesh) or not ((g_rear as MeshInstance3D).mesh is ArrayMesh):
+			unsealed_gables.append(bid)
+
+	assert_true(underwater_buildings.is_empty(), "ALL 19 accessible buildings sit dry above water (center.y >= 0.8): " + ", ".join(PackedStringArray(underwater_buildings)))
+	assert_true(unsealed_gables.is_empty(), "ALL 19 gabled buildings have weather-sealed front & rear ArrayMesh gable pediments: " + ", ".join(PackedStringArray(unsealed_gables)))
+
+	# Build terrain chunks overlapping Dawnlight Town, Academy Great Hall, and outer buildings
+	var checked_chunks: Dictionary = {}
+	for b in buildings:
+		var c: Vector3 = b.get("center", Vector3.ZERO) as Vector3
+		var cc: Vector2i = wld.world_to_chunk(c)
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				var key := cc + Vector2i(dx, dz)
+				if not checked_chunks.has(key):
+					checked_chunks[key] = true
+					wld._build_chunk_mesh(key)
+
+	var intruding_props: Array[String] = []
+	for coord_var in wld._chunk_props.keys():
+		var plist: Array = wld._chunk_props[coord_var] as Array
+		for p_var in plist:
+			var pd: Dictionary = p_var as Dictionary
+			var ppos: Vector3 = pd.get("pos", Vector3.ZERO) as Vector3
+			var hit: Dictionary = wld.is_position_inside_building(ppos, 4.5)
+			if not hit.is_empty():
+				intruding_props.append("%s@%s inside %s" % [String(pd.get("kind", "prop")), str(ppos), String(hit.get("id", ""))])
+	assert_true(intruding_props.is_empty(), "ZERO trees, rocks, or ores spawn inside ANY of the 19 building footprints: " + ", ".join(PackedStringArray(intruding_props)))
+
+	# Verify all 16 Academy & Guild NPCs are properly grounded on building floor or dry terrain (zero underwater, zero floating!)
+	var spawned: Array[Dictionary] = AcademyBuilderScript.spawn_academy_and_guild_npcs(wld, func(n: Node): container.add_child(n), wld.npcs)
+	var bad_npcs: Array[String] = []
+	for entry in spawned:
+		var nid: String = String(entry.get("id", ""))
+		var pos: Vector3 = entry.get("pos", Vector3.ZERO) as Vector3
+		var bid: String = String(entry.get("building_id", ""))
+		if not bid.is_empty():
+			var binfo: Dictionary = AcademyBuilderScript.get_accessible_building(bid)
+			var expected_y: float = (binfo["center"] as Vector3).y
+			if absf(pos.y - expected_y) > 0.05 or pos.y < 0.8:
+				bad_npcs.append("%s(y=%.2f vs bld=%.2f)" % [nid, pos.y, expected_y])
+		else:
+			var gy: float = wld.get_height_at(pos.x, pos.z)
+			if absf(pos.y - gy) > 0.15 or pos.y < -0.1:
+				bad_npcs.append("%s(y=%.2f vs ground=%.2f)" % [nid, pos.y, gy])
+	assert_true(bad_npcs.is_empty(), "ALL 16 Academy & Guild NPCs are cleanly grounded on floor/terrain: " + ", ".join(PackedStringArray(bad_npcs)))
+

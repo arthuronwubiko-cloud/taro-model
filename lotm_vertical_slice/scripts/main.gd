@@ -137,8 +137,10 @@ func _ready() -> void:
 
 	player = PlayerController.new()
 	player.name = "Player"
-	var spawn_y: float = world_manager.get_terrain_height(0.0, 6.0) + 0.05 if world_manager != null else 0.05
+	var spawn_y: float = maxf(world_manager.get_terrain_height(0.0, 6.0), 0.0) + 0.05 if world_manager != null else 0.05
 	player.position = Vector3(0.0, spawn_y, 6.0)
+	player.velocity = Vector3.ZERO
+	player.is_flying = false
 	add_child(player)
 	player.setup(progression, combat_and_crafting, racial_abilities, world_manager, online_crossplay, teleport_system, story_system, dialogue_system, aura_haki, skill_tree)
 
@@ -154,17 +156,19 @@ func _ready() -> void:
 	add_child(sleep_system)
 	world_manager.sleep_system = sleep_system
 
+	# Open sunlit South-East Courtyard Promenade (X=13..29, Z=43..53): 100% clear of buildings, stalls, spires & ocean
+	var aqueduct_origin := Vector3i(6, 0, 21)
 	water_flow_system = WaterFlowSystem.new()
 	water_flow_system.name = "WaterFlowSystem"
 	add_child(water_flow_system)
-	water_flow_system.build_dawnlight_town_aqueduct(Vector3i(8, 0, -6))
+	water_flow_system.build_dawnlight_town_aqueduct(aqueduct_origin)
 	water_flow_system.build_water_channel_visuals(world_manager)
 
 	thermodynamics_system = ThermodynamicsAndFluxSystem.new()
 	thermodynamics_system.name = "ThermodynamicsAndFluxSystem"
 	thermodynamics_system.set_water_flow_system(water_flow_system)
 	add_child(thermodynamics_system)
-	var aqueduct_turbine_pos: Vector3 = water_flow_system.cell_to_world_center(Vector3i(10, 0, -6))
+	var aqueduct_turbine_pos: Vector3 = water_flow_system.cell_to_world_center(aqueduct_origin + Vector3i(2, 0, 0))
 	thermodynamics_system.register_flux_node("town_hydro_dynamo", "hydro_kinetic_dynamo", aqueduct_turbine_pos)
 	thermodynamics_system.register_flux_node("town_energy_cell", "thermal_energy_cell", aqueduct_turbine_pos + Vector3(0.0, 0.0, 3.0))
 	thermodynamics_system.connect_fluxduct("town_hydro_dynamo", "town_energy_cell", 200.0)
@@ -184,7 +188,7 @@ func _ready() -> void:
 	create_kinetics_system.set_water_flow_system(water_flow_system)
 	create_kinetics_system.set_thermodynamics_system(thermodynamics_system)
 	add_child(create_kinetics_system)
-	create_kinetics_system.setup_dawnlight_town_mill(Vector3i(8, 0, -6))
+	create_kinetics_system.setup_dawnlight_town_mill(aqueduct_origin)
 	create_kinetics_system.build_steampunk_mill_visuals(world_manager)
 
 	meditation_system = MeditationCultivationSystem.new()
@@ -365,8 +369,12 @@ func _ready() -> void:
 	add_child(harvest_food_system)
 	harvest_food_system.bind_systems(progression, combat_and_crafting)
 	player.harvest_food_system = harvest_food_system
+	if "water_flow_system" in player:
+		player.water_flow_system = water_flow_system
 	villager_trades.bind_harvest_food_system(harvest_food_system)
 	hud.attach_harvest_food_system(harvest_food_system, guild_system, fruit_system, meditation_system)
+	var lore_chr: LoreChronicleSystem = story_system._ensure_lore_chronicle() if story_system != null and story_system.has_method("_ensure_lore_chronicle") else null
+	hud.attach_extended_workshop_systems(modular_smeltery_system, create_kinetics_system, thermodynamics_system, water_flow_system, lore_chr, meditation_system)
 	villager_trades.sync_villagers_from_world(world_manager.npcs)
 	villager_trades.villager_theft_reacted.connect(func(_id: String, _ws: String, msg: String):
 		hud.push_log(msg)
@@ -600,13 +608,14 @@ func _spawn_biome_ark_creatures() -> void:
 func _spawn_one_creature(s: Dictionary, k: int) -> void:
 	var sp_name := String(s["species"])
 	var p: Vector3 = s["pos"] + Vector3(cos(k * 2.1) * 4.0 * k, 0.0, sin(k * 2.1) * 4.0 * k)
-	var sp_data: Dictionary = EnemyEntity.SPECIES_CATALOG.get(sp_name, {}) as Dictionary
-	var temp: String = String(sp_data.get("temperament", "Aggressive"))
-	if temp != "Passive":
+	var min_clear_r: float = maxf(EnemyEntity.HUB_SAFE_ZONE_RADIUS + 26.0, WorldManager.WILD_CREATURE_TOWN_EXCLUSION_RADIUS)
+	if world_manager != null and world_manager.has_method("enforce_wild_spawn_clearance"):
+		p = world_manager.enforce_wild_spawn_clearance(p, min_clear_r)
+	else:
 		var xz := Vector2(p.x, p.z)
-		if xz.length() < EnemyEntity.HUB_SAFE_ZONE_RADIUS:
-			var push_dir: Vector2 = xz.normalized() if xz.length() > 0.01 else Vector2(1.0, 0.0)
-			var safe_xz: Vector2 = push_dir * (EnemyEntity.HUB_SAFE_ZONE_RADIUS + 6.0)
+		if xz.length() < min_clear_r:
+			var push_dir: Vector2 = xz.normalized() if xz.length() > 0.01 else Vector2(-1.0, -1.0).normalized()
+			var safe_xz: Vector2 = push_dir * min_clear_r
 			p.x = safe_xz.x
 			p.z = safe_xz.y
 	var enemy := EnemyEntity.new()

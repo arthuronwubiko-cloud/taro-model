@@ -26,7 +26,10 @@ const STICK_DEADZONE := 0.16 # legacy fallback; live values come from SettingsSy
 const INTERACT_STATIONS := [
 	{"id": "forge", "label": "Realistic Forge", "pos": Vector3(-8, 0.6, -6), "range": 5.5},
 	{"id": "cauldron", "label": "Ritual Cauldron", "pos": Vector3(8, 0.7, -6), "range": 5.5},
-	{"id": "merchant", "label": "Merchant Shop", "pos": Vector3(11, 1.2, 6), "range": 6.0}
+	{"id": "merchant", "label": "Merchant Shop", "pos": Vector3(11, 1.2, 6), "range": 6.0},
+	{"id": "smeltery_forge", "label": "Smeltery Forge (Workshop)", "pos": Vector3(-14.0, 0.6, -6.0), "range": 5.5, "workshop_tab": "Smeltery"},
+	{"id": "steampunk_mill", "label": "Create Steampunk Mill (Create & Flux)", "pos": Vector3(20.0, 0.6, 48.0), "range": 8.0, "workshop_tab": "Create & Flux"},
+	{"id": "culinary_hearth", "label": "Culinary Hearth & Perfumery", "pos": Vector3(4.0, 0.6, 10.0), "range": 5.5, "workshop_tab": "Kitchen & Perfumes"}
 ]
 
 const SKIN_SSS_SHADER := preload("res://assets/shaders/character_skin_sss.gdshader")
@@ -78,6 +81,7 @@ var dialogue_system: DialogueAndVoiceSystem
 var aura_haki: AuraHakiSystem
 var skill_tree: SkillTreeSystem
 var weather_system: WeatherCrisisSystem = null
+var water_flow_system: WaterFlowSystem = null
 var tutorial_system: TutorialModeSystem = null
 var vr_xr_manager: VRXRManager = null
 var _pre_haki_materials: Dictionary = {} # MeshInstance3D -> outfit/skin Material captured before Armament coating
@@ -287,6 +291,8 @@ var _idle_right_shoulder_rot: Vector3 = Vector3(0.03, 0.0, -0.08)
 var _idle_left_hip_rot: Vector3 = Vector3.ZERO
 var _idle_right_hip_rot: Vector3 = Vector3.ZERO
 var locked_target: EnemyEntity = null
+var lock_on_reticle: Node3D = null
+var _hitstop_timer: float = 0.0
 var camera_shake_strength: float = 0.0
 var camera_shake_timer: float = 0.0
 var camera_shake_enabled: bool = true
@@ -3039,7 +3045,57 @@ func _make_glow_mat(col: Color, energy: float, alpha: float = 1.0) -> StandardMa
 func apply_pathway_evolution_visuals(pathway_name: String, seq_rank: int, mastery_ratio: float = 0.0) -> void:
 	_get_ability_aura_ctrl().apply_pathway_evolution_visuals(pathway_name, seq_rank, mastery_ratio)
 
+func _exit_tree() -> void:
+	if lock_on_reticle != null and is_instance_valid(lock_on_reticle):
+		lock_on_reticle.queue_free()
+	lock_on_reticle = null
+
+
+func trigger_local_hitstop(duration: float = 0.045) -> void:
+	if reduced_motion:
+		return
+	_hitstop_timer = maxf(_hitstop_timer, clampf(duration, 0.0, 0.12))
+
+
+func _spawn_combat_popup(world_pos: Vector3, text: String, color: Color, is_crit: bool = false) -> void:
+	if not is_inside_tree():
+		return
+	var popup_parent: Node = world if (world != null and is_instance_valid(world) and world.is_inside_tree()) else get_parent()
+	if popup_parent == null or not is_instance_valid(popup_parent):
+		return
+	CombatJuiceVFX.spawn_damage_popup(popup_parent, world_pos, text, color, is_crit)
+
+
+func _sync_lock_on_reticle(delta: float) -> void:
+	if locked_target != null and is_instance_valid(locked_target) and locked_target.hp > 0.0:
+		if lock_on_reticle == null or not is_instance_valid(lock_on_reticle):
+			lock_on_reticle = CombatJuiceVFX.create_lock_on_reticle()
+			var reticle_parent: Node = world if (world != null and is_instance_valid(world) and world.is_inside_tree()) else get_parent()
+			if reticle_parent != null and is_instance_valid(reticle_parent):
+				reticle_parent.add_child(lock_on_reticle)
+			else:
+				add_child(lock_on_reticle)
+		CombatJuiceVFX.update_lock_on_reticle(lock_on_reticle, locked_target, delta)
+	elif lock_on_reticle != null and is_instance_valid(lock_on_reticle):
+		CombatJuiceVFX.update_lock_on_reticle(lock_on_reticle, null, delta)
+
+
+func _open_workshop_tab_safe(tab_name: String) -> bool:
+	var hud_n: Node = get_parent().get_node_or_null("HUD") if get_parent() != null else null
+	if hud_n == null or not is_instance_valid(hud_n):
+		return false
+	if hud_n.has_method("open_workshop_tab"):
+		hud_n.call("open_workshop_tab", tab_name)
+		return true
+	if hud_n.has_method("toggle_crafting_panel"):
+		hud_n.call("toggle_crafting_panel")
+		return true
+	return false
+
+
 func _process(delta: float) -> void:
+	if delta > 0.0:
+		_sync_lock_on_reticle(delta)
 	if evolution_visual_root == null or delta <= 0.0:
 		return
 	var speed_scale := 0.25 if reduced_motion else 1.0
@@ -3238,7 +3294,9 @@ func get_nearby_interactable() -> Dictionary:
 			if global_position.distance_to(g["pos"]) <= 5.5:
 				return {"id": "waygate", "label": "Attune Waygate (%s)" % g["name"], "gate_id": g["id"]}
 	for st in INTERACT_STATIONS:
-		if global_position.distance_to(st["pos"]) <= float(st["range"]):
+		var st_pos: Vector3 = st["pos"] as Vector3
+		var horiz_dist := Vector2(global_position.x - st_pos.x, global_position.z - st_pos.z).length()
+		if horiz_dist <= float(st["range"]) and absf(global_position.y - st_pos.y) <= 8.0:
 			return st
 	if world:
 		var near_bed: Dictionary = world.find_nearest_bed(global_position, 4.5) if world.has_method("find_nearest_bed") else world.find_nearest_placed_of_type(global_position, "bed", 4.5)
@@ -3442,15 +3500,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		var handled := true
 		match event.keycode:
 			KEY_1:
-				if combat: combat.select_hotbar_slot(1, progression)
+				if event.shift_pressed:
+					cast_fruit_skill(0)
+				elif combat:
+					combat.select_hotbar_slot(1, progression)
 			KEY_2:
-				if combat: combat.select_hotbar_slot(2, progression)
+				if event.shift_pressed:
+					cast_fruit_skill(1)
+				elif combat:
+					combat.select_hotbar_slot(2, progression)
 			KEY_3:
-				if combat: combat.select_hotbar_slot(3, progression)
+				if event.shift_pressed:
+					cast_fruit_skill(2)
+				elif combat:
+					combat.select_hotbar_slot(3, progression)
 			KEY_4:
 				if combat: combat.select_hotbar_slot(4, progression)
 			KEY_B:
-				status_message.emit(toggle_build_mode())
+				if event.shift_pressed:
+					status_message.emit(toggle_build_mode())
+				else:
+					toggle_torch()
 			KEY_BRACKETLEFT:
 				if build_mode_active:
 					cycle_build_tool(-1)
@@ -3466,13 +3536,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_X:
 				_trigger_blox_skill("X")
 			KEY_C:
-				_trigger_blox_skill("C")
+				if event.shift_pressed:
+					_trigger_blox_skill("C")
+				else:
+					handled = false
 			KEY_5:
-				cast_fruit_skill(0)
+				if combat and combat.select_hotbar_slot(5, progression):
+					pass
+				else:
+					cast_fruit_skill(0)
 			KEY_6:
-				cast_fruit_skill(1)
+				if combat and combat.select_hotbar_slot(6, progression):
+					pass
+				else:
+					cast_fruit_skill(1)
 			KEY_7:
-				cast_fruit_skill(2)
+				if combat and combat.select_hotbar_slot(7, progression):
+					pass
+				else:
+					cast_fruit_skill(2)
 			KEY_V:
 				if meditation_system != null and not event.shift_pressed:
 					toggle_meditation()
@@ -3480,8 +3562,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					_trigger_racial_ability()
 			KEY_F:
 				_trigger_parry_stance()
-			KEY_T:
-				toggle_torch()
 			KEY_L:
 				_toggle_target_lock()
 			KEY_G:
@@ -3501,16 +3581,20 @@ func _unhandled_input(event: InputEvent) -> void:
 				if story_system:
 					story_system.unlock_achievement("new_perspective")
 			KEY_H:
-				_toggle_armament_from_input()
-			KEY_K:
-				_toggle_observation_from_input()
+				if event.shift_pressed:
+					_toggle_observation_from_input()
+				else:
+					_toggle_armament_from_input()
 			KEY_ALT:
 				if shift_lock_enabled:
 					shift_lock_active = not shift_lock_active
 					Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if shift_lock_active else Input.MOUSE_MODE_VISIBLE)
 					status_message.emit("Shift Lock: ON (Camera Locked)" if shift_lock_active else "Shift Lock: OFF (Free Cursor — press Left Alt to re-lock)")
 			KEY_R:
-				_try_lift_nearby_workstation()
+				if event.shift_pressed:
+					toggle_combat_stance()
+				else:
+					_try_lift_nearby_workstation()
 			KEY_Y:
 				_try_place_carried_workstation()
 			_:
@@ -4014,6 +4098,16 @@ func _physics_process(delta: float) -> void:
 		if weather_system != null and not is_mounted_or_vehicle and not is_on_floor():
 			air_drift = weather_system.get_wind_drift_vector(true, is_aim_gliding)
 
+		var water_push: Vector3 = Vector3.ZERO
+		if water_flow_system == null and get_parent() != null:
+			var wf_node: Node = get_parent().get_node_or_null("WaterFlowSystem")
+			if wf_node is WaterFlowSystem:
+				water_flow_system = wf_node as WaterFlowSystem
+		if water_flow_system != null and not is_flying:
+			var flow_vel: Vector3 = water_flow_system.get_flow_velocity_at(global_position)
+			if flow_vel.length_squared() > 0.0001:
+				water_push = Vector3(flow_vel.x, 0.0, flow_vel.z) * 0.65
+
 		if is_grappling and combat and combat.has_any_hook() and not is_mounted_or_vehicle:
 			var to_anchor := grapple_point - global_position
 			var dist := to_anchor.length()
@@ -4039,8 +4133,8 @@ func _physics_process(delta: float) -> void:
 					grapple_rope.visible = false
 				if _grapple_hook_head != null:
 					_grapple_hook_head.visible = false
-			var target_vx: float = (direction.x * move_speed if direction.length() > 0.05 else 0.0) + air_drift.x
-			var target_vz: float = (direction.z * move_speed if direction.length() > 0.05 else 0.0) + air_drift.z
+			var target_vx: float = (direction.x * move_speed if direction.length() > 0.05 else 0.0) + air_drift.x + water_push.x
+			var target_vz: float = (direction.z * move_speed if direction.length() > 0.05 else 0.0) + air_drift.z + water_push.z
 			var accel: float = 38.0 if direction.length() > 0.05 else (8.0 if not is_on_floor() else 26.0)
 			velocity.x = move_toward(velocity.x, target_vx, accel * delta)
 			velocity.z = move_toward(velocity.z, target_vz, accel * delta)
@@ -4238,6 +4332,12 @@ func _handle_interact() -> void:
 					status_message.emit(String(r.get("message", "")))
 					if aura_haki.observation_unlocked:
 						story_system.set_stat_max("haki_obs", 1, progression)
+				elif npc_id == "npc_guildmaster_voss" or npc_id == "npc_guild_receptionist":
+					var hud_g: Node = get_parent().get_node_or_null("HUD") if get_parent() != null else null
+					if hud_g != null and hud_g.has_method("open_guild_panel"):
+						hud_g.call("open_guild_panel", npc_id)
+					else:
+						interact_station_requested.emit(npc_id)
 		"mount_exit":
 			exit_active_mount()
 		"mount_tame":
@@ -4342,6 +4442,12 @@ func _handle_interact() -> void:
 					if dialogue_system and not story_system.seen_cutscenes.has("awakening"):
 						story_system.seen_cutscenes["awakening"] = true
 						dialogue_system.play_cutscene("awakening")
+		"smeltery_forge", "steampunk_mill", "culinary_hearth":
+			var ws_tab := String(near.get("workshop_tab", "Smeltery"))
+			var opened := _open_workshop_tab_safe(ws_tab)
+			if not opened:
+				interact_station_requested.emit(st_id)
+			status_message.emit("Opened %s [%s]!" % [String(near.get("label", "Workshop")), ws_tab])
 		_:
 			interact_station_requested.emit(st_id)
 
@@ -4418,6 +4524,10 @@ func _perform_blox_dash() -> void:
 		humanoid_anim.trigger_dodge()
 	if world:
 		world.spawn_vfx_burst(global_position + Vector3(0, 0.8, 0), Color(0.82, 0.92, 1.0, 0.55), 0.55)
+	if is_inside_tree():
+		var streak_parent: Node = world if (world != null and is_instance_valid(world) and world.is_inside_tree()) else get_parent()
+		if streak_parent != null and is_instance_valid(streak_parent):
+			CombatJuiceVFX.spawn_dodge_streak(streak_parent, global_position, dodge_dir)
 	status_message.emit(dodge_label)
 	if tutorial_system != null and tutorial_system.is_active():
 		tutorial_system.record_dodge_roll()
@@ -4615,8 +4725,6 @@ func _emit_weapon_trail_arc() -> void:
 		world.spawn_shockwave_ring(global_position + forward * 1.4 + Vector3(0.0, 0.22, 0.0), trail_col, arc_radius * 0.95, 0.22, Vector3.UP, core_col, hdr)
 
 func _update_player_motion(delta: float) -> void:
-	if swing_anim_timer > 0.0:
-		swing_anim_timer = maxf(0.0, swing_anim_timer - delta)
 	if camera_shake_timer > 0.0:
 		camera_shake_timer = maxf(0.0, camera_shake_timer - delta)
 		if camera:
@@ -4627,6 +4735,11 @@ func _update_player_motion(delta: float) -> void:
 			)
 	elif camera:
 		camera.position = camera.position.lerp(Vector3.ZERO, delta * 18.0)
+	if _hitstop_timer > 0.0:
+		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
+		return
+	if swing_anim_timer > 0.0:
+		swing_anim_timer = maxf(0.0, swing_anim_timer - delta)
 	if not motion_active:
 		return
 
@@ -4771,6 +4884,17 @@ func _perform_attack() -> void:
 				var raw_kb := enemy.global_position - global_position
 				var kb_dir := raw_kb.normalized() if raw_kb.length_squared() > 0.0001 else attack_forward
 				enemy.take_damage(dmg, kb_dir * 8.0, "", guard_break, torpor_mult)
+				var ranged_crit := is_headshot or combo_step == 3
+				var ranged_shatter := had_shield and enemy.shield_hp <= 0.0
+				var ranged_pop_pos: Vector3 = (hit["position"] as Vector3) + Vector3(0.0, 0.35, 0.0)
+				if ranged_shatter:
+					_spawn_combat_popup(ranged_pop_pos, "STAGGER!", CombatJuiceVFX.COLOR_STAGGER, true)
+					trigger_local_hitstop(0.045)
+				elif ranged_crit:
+					_spawn_combat_popup(ranged_pop_pos, "CRIT! %d" % int(roundf(dmg)), CombatJuiceVFX.COLOR_CRIT, true)
+					trigger_local_hitstop(0.045)
+				else:
+					_spawn_combat_popup(ranged_pop_pos, "%d" % int(roundf(dmg)), CombatJuiceVFX.COLOR_NORMAL, false)
 				spell_weave_timer = 1.25
 				if combat.active_slot == 4 and skill_tree and skill_tree.has_archon_weave():
 					archon_buff_timer = 4.0
@@ -4809,6 +4933,7 @@ func _perform_attack() -> void:
 	var landed_enemy: EnemyEntity = null
 	var any_shield_shattered := false
 	var shattered_pos := Vector3.ZERO
+	var is_melee_crit := combo_step == 3 or combo_tag.contains("COUNTER") or combo_tag.contains("DUELIST")
 	var dmg := combat.compute_attack_damage(progression, false, combo_mult)
 	if aura_haki:
 		dmg *= aura_haki.get_armament_damage_mult()
@@ -4829,7 +4954,15 @@ func _perform_attack() -> void:
 				var had_shield := e.shield_hp > 0.0
 				var kb_strength := 7.0 if combo_step < 3 else 14.5
 				e.take_damage(dmg, flat_dir * kb_strength, "", guard_break, torpor_mult)
-				if had_shield and e.shield_hp <= 0.0 and not any_shield_shattered:
+				var enemy_shattered := had_shield and e.shield_hp <= 0.0
+				var pop_pos := e.global_position + Vector3(0.0, 1.55, 0.0)
+				if enemy_shattered:
+					_spawn_combat_popup(pop_pos, "STAGGER!", CombatJuiceVFX.COLOR_STAGGER, true)
+				elif is_melee_crit:
+					_spawn_combat_popup(pop_pos, "CRIT! %d" % int(roundf(dmg)), CombatJuiceVFX.COLOR_CRIT, true)
+				else:
+					_spawn_combat_popup(pop_pos, "%d" % int(roundf(dmg)), CombatJuiceVFX.COLOR_NORMAL, false)
+				if enemy_shattered and not any_shield_shattered:
 					any_shield_shattered = true
 					shattered_pos = e.global_position + Vector3(0.0, 1.2, 0.0)
 				if combo_step == 3 and skill_tree and skill_tree.has_sovereign_heavy_stagger():
@@ -4840,6 +4973,8 @@ func _perform_attack() -> void:
 					progression.spirituality = minf(progression.max_spirituality, progression.spirituality + 8.0)
 				if aura_haki:
 					aura_haki.record_armament_hit(1)
+	if melee_hits > 0 and (is_melee_crit or any_shield_shattered):
+		trigger_local_hitstop(0.045)
 	if combo_step == 3 and skill_tree and skill_tree.has_juggernaut_shockwave():
 		for node in get_tree().get_nodes_in_group("enemies"):
 			if node is EnemyEntity:
@@ -4936,12 +5071,18 @@ func _trigger_racial_ability() -> void:
 					var had_shield := e.shield_hp > 0.0
 					var kb: Vector3 = (e.global_position - global_position).normalized() * 14.0
 					e.take_damage(dmg, kb, status_tag, 2.0)
-					if had_shield and e.shield_hp <= 0.0:
+					var skill_shatter := had_shield and e.shield_hp <= 0.0
+					if skill_shatter:
 						did_shatter = true
 						shattered_pos = e.global_position + Vector3(0.0, 1.0, 0.0)
+						_spawn_combat_popup(e.global_position + Vector3(0.0, 1.55, 0.0), "STAGGER!", CombatJuiceVFX.COLOR_STAGGER, true)
+					else:
+						_spawn_combat_popup(e.global_position + Vector3(0.0, 1.55, 0.0), "%d" % int(roundf(dmg)), CombatJuiceVFX.COLOR_NORMAL, false)
 					hits += 1
-		if did_shatter and combat_feedback != null:
-			combat_feedback.trigger_shield_shatter_feedback(shattered_pos, race_scale)
+		if did_shatter:
+			trigger_local_hitstop(0.045)
+			if combat_feedback != null:
+				combat_feedback.trigger_shield_shatter_feedback(shattered_pos, race_scale)
 		if res.has("heal_amount") and progression and hits > 0:
 			var scaled_heal := float(res["heal_amount"]) * (0.5 + 0.5 * float(mini(hits, 3)))
 			progression.hp = minf(progression.max_hp, progression.hp + scaled_heal)
@@ -5027,8 +5168,12 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 
 	if eval_res in ["CRITICAL_PARRY", "SEMI_PARRY"]:
 		var parry_pos := (attacker.global_position + Vector3(0, 1.2, 0)) if is_instance_valid(attacker) else (global_position + Vector3(0, 1.15, 0))
+		var is_perfect_parry := eval_res == "CRITICAL_PARRY"
+		_spawn_combat_popup(parry_pos + Vector3(0.0, 0.35, 0.0), "PARRY!" if is_perfect_parry else "PARRY", CombatJuiceVFX.COLOR_PARRY, is_perfect_parry)
+		if is_perfect_parry:
+			trigger_local_hitstop(0.045)
 		if combat_feedback != null:
-			combat_feedback.trigger_parry_feedback(parry_pos, eval_res == "CRITICAL_PARRY", float(eval["reflect_damage"]))
+			combat_feedback.trigger_parry_feedback(parry_pos, is_perfect_parry, float(eval["reflect_damage"]))
 		elif world != null:
 			world.spawn_vfx_burst(parry_pos, Color(0.784, 0.608, 0.235, 0.92), 1.4, true)
 	elif combat_feedback != null:

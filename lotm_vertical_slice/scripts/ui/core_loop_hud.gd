@@ -28,9 +28,9 @@ func setup(core_loop: CoreLoopSystem, high_contrast: bool = false) -> void:
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	offset_left = 14.0
 	offset_top = 112.0
-	offset_right = 272.0
-	offset_bottom = 208.0
-	custom_minimum_size = Vector2(258.0, 0.0)
+	offset_right = 282.0
+	offset_bottom = 228.0
+	custom_minimum_size = Vector2(268.0, 0.0)
 	visible = false
 
 	var root := VBoxContainer.new()
@@ -102,22 +102,25 @@ func _build_body(root: VBoxContainer, core_loop: CoreLoopSystem) -> void:
 	objective_label = Label.new()
 	objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	objective_label.clip_text = false
-	objective_label.max_lines_visible = 2
+	objective_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	objective_label.max_lines_visible = 3
 	objective_label.add_theme_font_size_override("font_size", 11)
 	UITheme.apply_hud_shadow(objective_label)
 	_body_box.add_child(objective_label)
 
 	hint_label = Label.new()
-	hint_label.clip_text = true
-	hint_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	hint_label.max_lines_visible = 1
+	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_label.clip_text = false
+	hint_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	hint_label.max_lines_visible = 2
 	hint_label.add_theme_font_size_override("font_size", 10)
 	_body_box.add_child(hint_label)
 
 	target_label = Label.new()
-	target_label.clip_text = true
-	target_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	target_label.max_lines_visible = 1
+	target_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	target_label.clip_text = false
+	target_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	target_label.max_lines_visible = 2
 	target_label.add_theme_font_size_override("font_size", 10)
 	target_label.visible = false
 	_body_box.add_child(target_label)

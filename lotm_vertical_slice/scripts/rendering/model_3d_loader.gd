@@ -94,11 +94,11 @@ const THIRD_PARTY_ASSET_OVERRIDES := {
 	"wpn_52": "res://assets/third_party/weapons/kk_crossbow_2h.glb",        # Siege Arbalest
 	"wpn_54": "res://assets/third_party/weapons/kk_crossbow_skeleton.glb",  # Grappling Crossbow
 	# Real 3D Grappling Hooks (CC0 anchor claw GLB)
-	"hook_01": "res://assets/third_party/environment/q_anchor.glb",
-	"hook_02": "res://assets/third_party/environment/q_anchor.glb",
-	"hook_03": "res://assets/third_party/environment/q_anchor.glb",
-	"hook_04": "res://assets/third_party/environment/q_anchor.glb",
-	"hook_05": "res://assets/third_party/environment/q_anchor.glb",
+	"hook_01": "res://assets/third_party/props/q_anchor.glb",
+	"hook_02": "res://assets/third_party/props/q_anchor.glb",
+	"hook_03": "res://assets/third_party/props/q_anchor.glb",
+	"hook_04": "res://assets/third_party/props/q_anchor.glb",
+	"hook_05": "res://assets/third_party/props/q_anchor.glb",
 	# Shields & Essential Profession Tools
 	"shield_kite": "res://assets/third_party/weapons/ph_kite_shield.glb",
 	"shield_round": "res://assets/third_party/weapons/kk_shield_round.glb",

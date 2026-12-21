@@ -394,15 +394,29 @@ func _release_asset(immediate_free: bool = false) -> void:
 		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		if viewport.get_parent() == viewport_container:
 			viewport_container.remove_child(viewport)
-		_viewport_pool.append(viewport)
+		if immediate_free:
+			_clear_meshes_recursive(viewport)
+			for child in viewport.get_children():
+				viewport.remove_child(child)
+				child.free()
+			viewport.world_3d = null
+			viewport.free()
+		else:
+			_viewport_pool.append(viewport)
 		viewport = null
 	camera = null
-	snapshot_rect.texture = null
-	snapshot_rect.visible = false
-	viewport_container.visible = false
+	if is_instance_valid(snapshot_rect):
+		snapshot_rect.texture = null
+		snapshot_rect.visible = false
+	if is_instance_valid(viewport_container):
+		viewport_container.visible = false
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE:
+	if what == NOTIFICATION_EXIT_TREE:
+		_cancel_pending_bake()
+		if is_instance_valid(viewport):
+			viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	elif what == NOTIFICATION_PREDELETE:
 		_release_asset(true)
 	elif what == NOTIFICATION_ENTER_TREE:
 		if model_root != null and not asset_id.is_empty() and not selected and not hovered and not _snapshot_cache.has(asset_id):
@@ -417,7 +431,12 @@ static func clear_viewport_pool() -> void:
 		RenderingServer.frame_post_draw.disconnect(_on_bake_frame_post_draw)
 	for vp in _viewport_pool:
 		if is_instance_valid(vp):
+			vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			NodeUtils.clear_meshes_recursive(vp)
+			for child in vp.get_children():
+				vp.remove_child(child)
+				child.free()
+			vp.world_3d = null
 			if vp.get_parent() != null:
 				vp.get_parent().remove_child(vp)
 			vp.free()

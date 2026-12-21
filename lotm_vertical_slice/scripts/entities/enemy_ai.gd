@@ -287,6 +287,9 @@ var stun_timer: float = 0.0
 var vulnerable_timer: float = 0.0
 var burn_timer: float = 0.0
 var hit_flash_timer: float = 0.0
+var _hit_recoil_timer: float = 0.0
+var _hit_recoil_roll_sign: float = 1.0
+var _shiny_sparkle_aura: Node3D = null
 var anim_phase: float = 0.0
 var attack_recovery_timer: float = 0.0
 var attack_recovery_duration: float = 0.34
@@ -525,6 +528,10 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	enrage_armor_ratio = 0.0
 	is_shiny = false
 	shiny_variant = ""
+	_hit_recoil_timer = 0.0
+	if _shiny_sparkle_aura != null and is_instance_valid(_shiny_sparkle_aura):
+		_shiny_sparkle_aura.queue_free()
+	_shiny_sparkle_aura = null
 	var sc := float(cfg["scale"]) * randf_range(0.94, 1.07)
 
 	var col := CollisionShape3D.new()
@@ -1371,16 +1378,13 @@ func apply_shiny_variant(variant_name: String = "") -> String:
 	if not traits.has("Shiny: %s" % chosen):
 		traits.append("Shiny: %s" % chosen)
 	if is_instance_valid(model_root):
-		var rim_mat := StandardMaterial3D.new()
-		rim_mat.albedo_color = Color(glow_col.r, glow_col.g, glow_col.b, 0.22)
-		rim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		rim_mat.emission_enabled = true
-		rim_mat.emission = glow_col
-		rim_mat.emission_energy_multiplier = 1.65
-		rim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var shiny_key := "shiny_" + chosen
+		var rim_mat := _get_telegraph_overlay(shiny_key, Color(glow_col.r, glow_col.g, glow_col.b, 0.78), 2.8, 1.45, 2.2)
+		_active_telegraph_key = shiny_key
 		for mi in _all_mesh_instances:
 			if is_instance_valid(mi):
 				mi.material_overlay = rim_mat
+	_shiny_sparkle_aura = CombatJuiceVFX.attach_shiny_sparkle_aura(self, glow_col)
 	return shiny_variant
 
 func get_color_regions() -> Dictionary:
@@ -1556,6 +1560,8 @@ func _physics_process(delta: float) -> void:
 		_taunt_cooldown = maxf(0.0, _taunt_cooldown - delta)
 	if hit_flash_timer > 0.0:
 		hit_flash_timer = maxf(0.0, hit_flash_timer - delta)
+	if _hit_recoil_timer > 0.0:
+		_hit_recoil_timer = maxf(0.0, _hit_recoil_timer - delta)
 	if attack_recovery_timer > 0.0:
 		attack_recovery_timer = maxf(0.0, attack_recovery_timer - delta)
 	if vulnerable_timer > 0.0:
@@ -1780,6 +1786,24 @@ func _animate_creature(delta: float) -> void:
 			"look_pitch": rig_look_pitch,
 		})
 
+	if model_root:
+		var lean := 0.08 if boss_phase >= 2 else 0.0
+		if attack_weight > 0.0:
+			lean += 0.22 * sin(clampf(attack_t, 0.0, 1.0) * PI)
+		var recoil_pitch := 0.0
+		var recoil_roll := 0.0
+		if _hit_recoil_timer > 0.0:
+			var r_frac := clampf(_hit_recoil_timer / 0.18, 0.0, 1.0)
+			recoil_pitch = -0.32 * r_frac
+			recoil_roll = 0.18 * r_frac * _hit_recoil_roll_sign
+		elif hit_flash_timer > 0.0:
+			recoil_pitch = -0.16 * (hit_flash_timer / 0.16)
+		model_root.rotation.x = lerpf(model_root.rotation.x, lean + recoil_pitch, clampf(delta * 16.0, 0.0, 1.0))
+		model_root.rotation.z = lerpf(model_root.rotation.z, sin(anim_phase * 0.55) * 0.025 * movement + recoil_roll, clampf(delta * 14.0, 0.0, 1.0))
+
+	if _shiny_sparkle_aura != null and is_instance_valid(_shiny_sparkle_aura):
+		CombatJuiceVFX.update_shiny_sparkle_aura(_shiny_sparkle_aura, delta)
+
 	if _anim_player != null:
 		var target_anim := CreatureAssetLibrary.resolve_clip(_anim_player, "idle")
 		if attack_weight > 0.0:
@@ -1881,16 +1905,6 @@ func _animate_creature(delta: float) -> void:
 		else:
 			seg.position.x = sin(anim_phase * (1.8 + movement * 1.2) - float(ti) * 0.85) * 0.26
 
-	if model_root:
-		var lean := 0.08 if boss_phase >= 2 else 0.0
-		if attack_weight > 0.0:
-			lean += 0.22 * sin(clampf(attack_t, 0.0, 1.0) * PI)
-		var recoil := 0.0
-		if hit_flash_timer > 0.0:
-			recoil = -0.16 * (hit_flash_timer / 0.16)
-		model_root.rotation.x = lerpf(model_root.rotation.x, lean + recoil, delta * 11.0)
-		model_root.rotation.z = lerpf(model_root.rotation.z, sin(anim_phase * 0.55) * 0.025 * movement, delta * 8.0)
-
 	if tail_mesh:
 		if species_name == "Sunscale_Scorpion":
 			var target_tail_x := 82.0 if attack_weight > 0.0 else 48.0
@@ -1962,6 +1976,12 @@ func _update_visual_telegraph() -> void:
 		rig_col = Color(0.48, 0.68, 0.98, 0.80)
 		rig_energy = 0.88
 		overlay_mat = _get_telegraph_overlay(next_key, rig_col, 3.5, rig_energy, 0.0)
+	elif is_shiny and SHINY_VARIANTS.has(shiny_variant):
+		next_key = "shiny_" + shiny_variant
+		var s_col: Color = SHINY_VARIANTS[shiny_variant] as Color
+		rig_col = Color(s_col.r, s_col.g, s_col.b, 0.78)
+		rig_energy = 1.45
+		overlay_mat = _get_telegraph_overlay(next_key, rig_col, 2.8, rig_energy, 2.2)
 
 	if _active_telegraph_key != next_key:
 		_active_telegraph_key = next_key
@@ -1976,6 +1996,8 @@ func take_damage(amount: float, knockback: Vector3, status_effect: String = "", 
 		_play_taunt()
 	provoked = true
 	hit_flash_timer = 0.16
+	_hit_recoil_timer = 0.18
+	_hit_recoil_roll_sign = 1.0 if (randi() % 2 == 0) else -1.0
 	var final_dmg := amount
 
 	torpor = minf(max_torpor, torpor + amount * 0.42 * guard_break_power * torpor_mult)

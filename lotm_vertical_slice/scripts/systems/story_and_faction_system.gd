@@ -391,7 +391,7 @@ func _build_campaign_quests_and_achievements() -> void:
 		"taking_inventory":  {"title": "Taking Inventory",          "desc": "Open your Stats & Gear menu [Tab]."},
 		"armed_and_ready":   {"title": "Armed & Ready",             "desc": "Acquire and carry a Weapon in Slot [2]."},
 		"hooked_in":         {"title": "Hooked In!",                "desc": "Acquire and carry a Grappling Hook in Slot [3]."},
-		"torchbearer":       {"title": "Let There Be Light",        "desc": "Carry and ignite your Handheld Torch [T]."},
+		"torchbearer":       {"title": "Let There Be Light",        "desc": "Carry and ignite your Handheld Torch [B]."},
 		"cartographer_ping": {"title": "Mark the Spot",             "desc": "Place a 3D Holographic Ping [P]."},
 		"new_perspective":   {"title": "A New Perspective",         "desc": "Switch Minecraft Camera Perspectives [F5]."},
 		"tinkerer_settings": {"title": "Fine-Tuned",                "desc": "Open the Roblox/Minecraft Settings Menu [O]."},
@@ -592,7 +592,7 @@ func get_objective_text(qid: String) -> String:
 	match key:
 		"shrine": return "Awaken a Pathway at an Unknown Shrine [E]"
 		"weapon": return "Acquire a Weapon (Merchant or Forge)"
-		"torch": return "Ignite your Torch [T]"
+		"torch": return "Ignite your Torch [B]"
 		"talks": return "Speak with %d Voiced NPCs [E]" % n
 		"kills": return "Defeat %d creatures in total" % n
 		"journal": return "Open your Story Journal [J]"

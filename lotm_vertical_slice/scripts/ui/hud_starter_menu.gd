@@ -58,6 +58,44 @@ class _FlankVectorIcon:
 			draw_line(c + Vector2(0.0, 3.0), c + Vector2(3.8, 8.0), col, 2.0)
 
 
+class _TitleLogoScrim:
+	extends Control
+
+	func _init() -> void:
+		name = "TitleLogoScrim"
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var sz: Vector2 = size if size.x > 40.0 else Vector2(640.0, 128.0)
+		var c := Vector2(sz.x * 0.5, sz.y * 0.44)
+		# Soft feathered radial/pill obsidian scrim behind the wordmark for AAA daylight contrast
+		var layers: Array[Array] = [
+			[0.98, 0.92, Color(0.03, 0.04, 0.07, 0.14)],
+			[0.88, 0.78, Color(0.03, 0.04, 0.07, 0.24)],
+			[0.76, 0.64, Color(0.04, 0.05, 0.08, 0.36)],
+			[0.62, 0.50, Color(0.05, 0.06, 0.10, 0.46)],
+		]
+		for layer: Array in layers:
+			var rx: float = sz.x * 0.5 * float(layer[0])
+			var ry: float = sz.y * 0.5 * float(layer[1])
+			var pts := PackedVector2Array()
+			var segs: int = 36
+			for i in range(segs):
+				var ang: float = float(i) * TAU / float(segs)
+				pts.append(c + Vector2(cos(ang) * rx, sin(ang) * ry))
+			draw_colored_polygon(pts, layer[2] as Color)
+		# Subtle warm golden horizon hairline beneath wordmark
+		var half_line: float = minf(sz.x * 0.38, 230.0)
+		draw_line(
+			Vector2(c.x - half_line, c.y + 18.0),
+			Vector2(c.x + half_line, c.y + 18.0),
+			Color(0.95, 0.78, 0.38, 0.45),
+			1.5,
+			true
+		)
+
+
 class _TitleJavaOverlay:
 	extends Control
 
@@ -172,31 +210,56 @@ static func _build_title_view(hud: HUDController, root_margin: VBoxContainer) ->
 	header_anchor.anchor_right = 0.5
 	header_anchor.anchor_top = 0.12
 	header_anchor.anchor_bottom = 0.30
-	header_anchor.offset_left = -320.0
-	header_anchor.offset_right = 320.0
+	header_anchor.offset_left = -336.0
+	header_anchor.offset_right = 336.0
 	header_anchor.offset_top = 0.0
 	header_anchor.offset_bottom = 0.0
 	header_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(header_anchor)
 
+	var logo_scrim := _TitleLogoScrim.new()
+	header_anchor.add_child(logo_scrim)
+
 	var header_v := VBoxContainer.new()
 	header_v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	header_v.alignment = BoxContainer.ALIGNMENT_CENTER
-	header_v.add_theme_constant_override("separation", 4)
+	header_v.add_theme_constant_override("separation", 6)
 	header_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header_anchor.add_child(header_v)
+
+	var title_stack := Control.new()
+	title_stack.custom_minimum_size = Vector2(640.0, 52.0)
+	title_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var title_emboss := Label.new()
+	title_emboss.name = "TitleWordmarkEmboss"
+	title_emboss.text = "LEGENDS OF THE TAROS"
+	title_emboss.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_emboss.offset_top = 3.0
+	title_emboss.offset_bottom = 3.0
+	title_emboss.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_emboss.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	UITheme.apply_display_font(title_emboss, 39, Color(0.84, 0.58, 0.16, 0.92))
+	title_emboss.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.04, 0.98))
+	title_emboss.add_theme_constant_override("outline_size", 9)
+	title_emboss.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_stack.add_child(title_emboss)
 
 	var title_h := Label.new()
 	title_h.name = "TitleWordmarkLabel"
 	title_h.text = "LEGENDS OF THE TAROS"
+	title_h.set_anchors_preset(Control.PRESET_FULL_RECT)
 	title_h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.apply_display_font(title_h, 38, Color("#F8ECD0"))
-	title_h.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.07, 0.96))
+	title_h.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	UITheme.apply_display_font(title_h, 39, Color("#FFF4D6"))
+	title_h.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.02, 0.96))
 	title_h.add_theme_constant_override("outline_size", 6)
-	title_h.add_theme_color_override("font_shadow_color", Color(0.02, 0.02, 0.04, 0.92))
-	title_h.add_theme_constant_override("shadow_offset_x", 2)
-	title_h.add_theme_constant_override("shadow_offset_y", 3)
-	header_v.add_child(title_h)
+	title_h.add_theme_color_override("font_shadow_color", Color(0.76, 0.52, 0.14, 0.85))
+	title_h.add_theme_constant_override("shadow_offset_x", 0)
+	title_h.add_theme_constant_override("shadow_offset_y", 2)
+	title_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_stack.add_child(title_h)
+	header_v.add_child(title_stack)
 
 	var sub_center := CenterContainer.new()
 	sub_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1260,7 +1323,7 @@ static func confirm_starter(hud: HUDController) -> void:
 		hud.core_loop.start()
 	if hud._sync_settings_ui.is_valid():
 		hud._sync_settings_ui.call()
-	hud.push_log("Entered world as %s (%s · %s). Press [F1] Controls · [T] Chat." % [chosen_name, race_data["name"], job_label])
+	hud.push_log("Entered world as %s (%s · %s). [C] Stats · [I] Workshop · [K] Skills · [J] Journal · [T] Chat · [F1] Controls." % [chosen_name, race_data["name"], job_label])
 	if hud.dialogue_system != null and hud.story_system != null and not hud.story_system.seen_cutscenes.has("prologue"):
 		hud.story_system.seen_cutscenes["prologue"] = true
 		hud.dialogue_system.play_cutscene("prologue")

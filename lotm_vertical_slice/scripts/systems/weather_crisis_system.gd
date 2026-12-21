@@ -500,7 +500,7 @@ func _build_crisis_alert_message(state_name: String, biome_name: String) -> Stri
 		STATE_BLOOD_TEMPEST:
 			return "WEATHER CRISIS [BLOOD TEMPEST] in %s! Crimson gale-force rains and lightning lash the horizon." % biome_name
 		STATE_ASH_BLIZZARD:
-			return "WEATHER CRISIS [ASH BLIZZARD] in %s! Freezing cinder-squalls chill stamina recovery (light Torch [T] or Armament Aura [H])." % biome_name
+			return "WEATHER CRISIS [ASH BLIZZARD] in %s! Freezing cinder-squalls chill stamina recovery (light Torch [B] or Armament Aura [H])." % biome_name
 		STATE_ASTRAL_MAELSTROM:
 			return "WEATHER CRISIS [ASTRAL MAELSTROM] in %s! Starlight vortices surge (+15%% passive Spirituality regen resonance)." % biome_name
 		_:
@@ -639,7 +639,7 @@ func get_status_summary() -> Dictionary:
 	if wind.length() >= 10.0:
 		effects.append("Strong Crosswinds (Airborne Drift)")
 	if float(prof.get("stamina_chill_mult", 1.0)) < 0.99:
-		effects.append("Frost Chill (Mitigate w/ Torch [T] or Aura [H])")
+		effects.append("Frost Chill (Mitigate w/ Torch [B] or Aura [H])")
 	if float(prof.get("spirit_regen_mult", 1.0)) > 1.01:
 		effects.append("+15% Spirit Regen Resonance")
 	if float(prof.get("wetness_target", 0.0)) >= 0.70:

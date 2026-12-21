@@ -498,34 +498,40 @@ func is_position_in_cave(pos: Vector3) -> bool:
 func _build_natural_caves() -> void:
 	natural_caves.clear()
 	var templates := [
-		{"id": "cave_emerald", "name": "Mossy Grotto", "biome": "Emerald Whisperwoods", "ore_tier": "Spirit Crystal", "dist": 68.0, "ang": 0.65, "radius": 8.5},
-		{"id": "cave_obsidian", "name": "Ashen Vent Cavern", "biome": "Obsidian Ashlands", "ore_tier": "Obsidian", "dist": 88.0, "ang": 2.10, "radius": 9.5},
-		{"id": "cave_astral", "name": "Astral Geode Hollow", "biome": "Mistvale Highlands", "ore_tier": "Astral Geode", "dist": 102.0, "ang": 3.45, "radius": 9.0},
-		{"id": "cave_sungold", "name": "Sun-Gold Quarry", "biome": "Sunscorched Dunes", "ore_tier": "Sun-Gold", "dist": 76.0, "ang": 4.65, "radius": 8.0},
-		{"id": "cave_frost", "name": "Glacier Crystal Cave", "biome": "Frostpeak Tundra", "ore_tier": "Spirit Crystal", "dist": 118.0, "ang": 5.55, "radius": 10.0},
-		{"id": "cave_coastal", "name": "Tidecarved Sea Cave", "biome": "Amber Coast", "ore_tier": "Astral Geode", "dist": 96.0, "ang": 1.25, "radius": 8.5},
+		{"id": "cave_emerald", "name": "Mossy Grotto", "biome": "Emerald Whisperwoods", "ore_tier": "Spirit Crystal", "dist": 98.0, "ang": 0.65, "radius": 8.5},
+		{"id": "cave_obsidian", "name": "Ashen Vent Cavern", "biome": "Obsidian Ashlands", "ore_tier": "Obsidian", "dist": 106.0, "ang": 2.10, "radius": 9.5},
+		{"id": "cave_astral", "name": "Astral Geode Hollow", "biome": "Mistvale Highlands", "ore_tier": "Astral Geode", "dist": 112.0, "ang": 3.45, "radius": 9.0},
+		{"id": "cave_sungold", "name": "Sun-Gold Quarry", "biome": "Sunscorched Dunes", "ore_tier": "Sun-Gold", "dist": 100.0, "ang": 4.65, "radius": 8.0},
+		{"id": "cave_frost", "name": "Glacier Crystal Cave", "biome": "Frostpeak Tundra", "ore_tier": "Spirit Crystal", "dist": 124.0, "ang": 5.55, "radius": 10.0},
+		{"id": "cave_coastal", "name": "Tidecarved Sea Cave", "biome": "Amber Coast", "ore_tier": "Astral Geode", "dist": 108.0, "ang": 1.25, "radius": 8.5},
 	]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed + 7919
 	for t_var in templates:
 		var t: Dictionary = t_var as Dictionary
 		var ang := float(t["ang"]) + rng.randf_range(-0.22, 0.22)
-		var dist := float(t["dist"]) + rng.randf_range(-8.0, 10.0)
+		var dist := float(t["dist"]) + rng.randf_range(-4.0, 10.0)
 		var cx := cos(ang) * dist
 		var cz := sin(ang) * dist
 		var cy := get_terrain_height(cx, cz)
-		# Guarantee caves anchor on dry land above sea level (never floating over ocean)
-		if cy < 1.5:
+		var in_town_or_blocked := Vector2(cx, cz).length() < 92.0 or (cx >= 4.0 and cx <= 42.0 and cz >= 34.0 and cz <= 64.0) or not is_position_inside_building(Vector3(cx, cy + 1.0, cz), 14.0).is_empty()
+		# Guarantee caves anchor on dry wilderness land outside Dawnlight Town & buildings (never over ocean or town mill!)
+		if cy < 1.5 or in_town_or_blocked:
 			var found_dry := false
-			for probe_dist in [56.0, 48.0, 64.0, 74.0, 84.0, 40.0]:
-				var px := cos(ang) * float(probe_dist)
-				var pz := sin(ang) * float(probe_dist)
-				var py := get_terrain_height(px, pz)
-				if py >= 1.5:
-					cx = px
-					cz = pz
-					cy = py
-					found_dry = true
+			for probe_dist in [96.0, 108.0, 120.0, 134.0, 148.0, 162.0]:
+				for ang_off in [0.0, 0.28, -0.28, 0.56, -0.56]:
+					var pa := ang + float(ang_off)
+					var px := cos(pa) * float(probe_dist)
+					var pz := sin(pa) * float(probe_dist)
+					var py := get_terrain_height(px, pz)
+					if py >= 1.5 and Vector2(px, pz).length() >= 92.0 and is_position_inside_building(Vector3(px, py + 1.0, pz), 14.0).is_empty():
+						if not (px >= 4.0 and px <= 42.0 and pz >= 34.0 and pz <= 64.0):
+							cx = px
+							cz = pz
+							cy = py
+							found_dry = true
+							break
+				if found_dry:
 					break
 			if not found_dry:
 				cy = maxf(cy, 1.5)
@@ -563,8 +569,21 @@ func get_accessible_buildings() -> Array[Dictionary]:
 func get_accessible_building(building_id: String) -> Dictionary:
 	return AcademyAndArchitectureBuilder.get_accessible_building(building_id)
 
-func is_position_inside_building(world_pos: Vector3) -> Dictionary:
-	return AcademyAndArchitectureBuilder.is_position_inside_building(world_pos)
+const WILD_CREATURE_TOWN_EXCLUSION_RADIUS: float = 76.0
+
+func get_height_at(x: float, z: float) -> float:
+	return get_terrain_height(x, z)
+
+func enforce_wild_spawn_clearance(pos: Vector3, min_radius: float = WILD_CREATURE_TOWN_EXCLUSION_RADIUS) -> Vector3:
+	var xz := Vector2(pos.x, pos.z)
+	if xz.length() >= min_radius:
+		return pos
+	var dir: Vector2 = xz.normalized() if xz.length() > 0.01 else Vector2(-0.7071, -0.7071)
+	var pushed: Vector2 = dir * min_radius
+	return Vector3(pushed.x, pos.y, pushed.y)
+
+func is_position_inside_building(world_pos: Vector3, margin: float = 0.0) -> Dictionary:
+	return AcademyAndArchitectureBuilder.is_position_inside_building(world_pos, margin)
 
 func _add_landmark_child(n: Node) -> void:
 	if _landmarks_root != null and is_instance_valid(_landmarks_root):
@@ -885,8 +904,13 @@ func get_terrain_height(x: float, z: float) -> float:
 	var t := clampf((dist - (cr - 170.0)) / 170.0, 0.0, 1.0)
 	if t > 0.0:
 		hill = hill * (1.0 - t) - t * 18.0
-	var blend := clampf((dist - 24.0) / 18.0, 0.0, 1.0)
-	var base_h := hill * blend
+
+	# Dawnlight Town & Dawnspire Academy dry stone-terrace plateau (radius 24m..66m, >= +1.6m dry ground)
+	# Smoothly rises from 0.0m hub plaza (r=24m) to ~+1.75m campus terrace, then tapers into outer hills (r=66..86m).
+	var rise_t := _smoothstep01((dist - 24.0) / 7.0)
+	var terrace_h := (1.75 + clampf(hill * 0.05, -0.12, 0.22)) * rise_t
+	var outer_t := _smoothstep01((dist - 66.0) / 20.0)
+	var base_h := lerpf(terrace_h, hill, outer_t)
 	if region_store != null:
 		base_h += region_store.sample_height_delta(x, z)
 	return base_h
@@ -1762,10 +1786,14 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 			continue
 		if region_store != null and region_store.is_prop_cleared(coord, i):
 			continue
+		var ppos := Vector3(px, py, pz)
+		if not is_position_inside_building(ppos, 5.0).is_empty():
+			continue
+		if px >= 10.0 and px <= 33.0 and pz >= 40.0 and pz <= 56.0:
+			continue
 		var prop_biome := get_biome_at(px, pz)
 		var sc := rng.randf_range(0.8, 1.4)
 		var yaw := rng.randf_range(0.0, TAU)
-		var ppos := Vector3(px, py, pz)
 		var pnode: Node3D = null
 		var kind := "Boulder"
 		var mat_name := "Stone Block"
@@ -1839,9 +1867,13 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 		var oy := get_terrain_height(ox, oz)
 		if oy < -0.6:
 			continue
+		var opos := Vector3(ox, oy, oz)
+		if not is_position_inside_building(opos, 5.0).is_empty():
+			continue
+		if ox >= 10.0 and ox <= 33.0 and oz >= 40.0 and oz <= 56.0:
+			continue
 		var ore_pick := rng.randi() % ORE_DEFS.size()
 		var odef: Dictionary = ORE_DEFS[ore_pick] as Dictionary
-		var opos := Vector3(ox, oy, oz)
 		var onode := _add_ore_vein(chunk_root, opos, ore_pick, rng.randf_range(0.9, 1.35))
 		props_list.append({
 			"idx": prop_idx, "node": onode, "pos": opos,
@@ -1859,17 +1891,20 @@ func _build_chunk_mesh(coord: Vector2i) -> void:
 			var ang := float(ak) * PI * 0.5 + 0.4
 			var ax := center_x + cos(ang) * 4.5
 			var az := center_z + sin(ang) * 4.5
-			_add_biome_pillar(chunk_root, Vector3(ax, get_terrain_height(ax, az), az), 1.35, Color(0.26, 0.28, 0.32), false)
+			var apos := Vector3(ax, get_terrain_height(ax, az), az)
+			if is_position_inside_building(apos, 5.0).is_empty():
+				_add_biome_pillar(chunk_root, apos, 1.35, Color(0.26, 0.28, 0.32), false)
 	elif Vector2(center_x, center_z).length() > 200.0 and rng.randf() < 0.12:
 		var rx := center_x
 		var rz := center_z
-		if get_terrain_height(rx, rz) > -0.5:
+		var ry := get_terrain_height(rx, rz)
+		if ry > -0.5 and is_position_inside_building(Vector3(rx, ry, rz), 8.0).is_empty():
 			for k in range(6):
 				var ang := float(k) * TAU / 6.0
 				var qx := rx + cos(ang) * 5.5
 				var qz := rz + sin(ang) * 5.5
 				_add_biome_pillar(chunk_root, Vector3(qx, get_terrain_height(qx, qz), qz), 1.15, Color(0.52, 0.52, 0.50), false)
-			_add_biome_pillar(chunk_root, Vector3(rx, get_terrain_height(rx, rz), rz), 0.85, Color(0.40, 0.90, 0.98), true)
+			_add_biome_pillar(chunk_root, Vector3(rx, ry, rz), 0.85, Color(0.40, 0.90, 0.98), true)
 
 	# Restore persisted player-placed structures (blocks, walls, torches, beds, portals)
 	var placed_map: Dictionary = {}
@@ -3085,8 +3120,12 @@ func _add_chunk_ground_cover(chunk_root: Node3D, coord: Vector2i, origin_x: floa
 		var gz := origin_z + rng.randf_range(0.6, CHUNK_SIZE - 0.6)
 		if Vector2(gx, gz).length() < 26.0:
 			continue
+		if gx >= 10.0 and gx <= 33.0 and gz >= 40.0 and gz <= 56.0:
+			continue
 		var gy := get_terrain_height(gx, gz)
 		if gy < -0.6:
+			continue
+		if not is_position_inside_building(Vector3(gx, gy, gz), 4.5).is_empty():
 			continue
 		var n := get_terrain_normal(gx, gz)
 		if n.y < 0.72:
@@ -3558,8 +3597,15 @@ func _build_pathway_shrines() -> void:
 	for i in range(shrine_coords.size()):
 		var sc: Dictionary = shrine_coords[i]
 		var base_p: Vector3 = sc["pos"]
-		var y := get_terrain_height(base_p.x, base_p.z)
-		var world_p := Vector3(base_p.x, y, base_p.z)
+		var sx: float = base_p.x
+		var sz: float = base_p.z
+		var y := get_terrain_height(sx, sz)
+		if y < 0.85:
+			var dry := find_dry_land_xz(sx, sz, 0.90, 56.0, true)
+			sx = dry.x
+			sz = dry.y
+			y = maxf(get_terrain_height(sx, sz), 0.85)
+		var world_p := Vector3(sx, y, sz)
 		var shrine := StaticBody3D.new()
 		shrine.name = "PathwayShrine_%d" % i
 		shrine.position = world_p
@@ -3601,7 +3647,7 @@ func _build_pathway_shrines() -> void:
 		var lbl: Label3D = BillboardLabelHelper.create_label("UNKNOWN PATHWAY SHRINE [E]", Vector3(0.0, 4.5, 0.0), "shrine", Color(0.88, 0.72, 1.0))
 		shrine.add_child(lbl)
 		_add_landmark_child(shrine)
-		pathway_shrines.append({"id": "shrine", "label": String(sc["name"]), "pos": Vector3(base_p.x, y + 1.2, base_p.z), "range": 5.5})
+		pathway_shrines.append({"id": "shrine", "label": String(sc["name"]), "pos": Vector3(sx, y + 1.2, sz), "range": 5.5})
 	_rebuild_shrine_spatial_grid()
 
 func _build_voiced_npcs() -> void:
@@ -3619,10 +3665,10 @@ func _build_voiced_npcs() -> void:
 		{"id": "npc_orin",        "name": "Machinist Orin (Tinkertown)", "pos": Vector3(63.0, 0, 50.0), "color": Color(0.84, 0.56, 0.18)},
 		{"id": "npc_tilda",       "name": "Clocksmith Tilda",            "pos": Vector3(72.5, 0, 52.0), "color": Color(0.74, 0.44, 0.20)},
 		{"id": "npc_vane",        "name": "Inventor Vane",               "pos": Vector3(66.0, 0, 60.5), "color": Color(0.32, 0.62, 0.76)},
-		# Harbor of Dawn (3 NPCs)
-		{"id": "npc_captain",     "name": "Captain Thorne",     "pos": Vector3(128.0, 0, -3.5), "color": Color(0.18, 0.30, 0.52)},
-		{"id": "npc_rell",        "name": "Quartermaster Rell", "pos": Vector3(118.0, 0, 6.0),  "color": Color(0.46, 0.38, 0.26)},
-		{"id": "npc_isolde",      "name": "Navigator Isolde",   "pos": Vector3(135.0, 0, -14.0),"color": Color(0.22, 0.48, 0.58)},
+		# Harbor of Dawn (3 NPCs — standing squarely on the timber Harbor Pier & Causeway deck)
+		{"id": "npc_captain",     "name": "Captain Thorne",     "pos": Vector3(130.0, 0, -1.5), "color": Color(0.18, 0.30, 0.52)},
+		{"id": "npc_rell",        "name": "Quartermaster Rell", "pos": Vector3(120.0, 0, 0.6),  "color": Color(0.46, 0.38, 0.26)},
+		{"id": "npc_isolde",      "name": "Navigator Isolde",   "pos": Vector3(136.0, 0, 1.8),  "color": Color(0.22, 0.48, 0.58)},
 		# Biome Outpost Guides (3 NPCs)
 		{"id": "npc_sylva",       "name": "Ranger Sylva (Whisperwoods)", "pos": Vector3(-42.0, 0, -24.0), "color": Color(0.20, 0.50, 0.26)},
 		{"id": "npc_tariq",       "name": "Nomad Tariq (Desert)",        "pos": Vector3(52.0, 0, -34.0),  "color": Color(0.82, 0.62, 0.32)},
@@ -3636,12 +3682,26 @@ func _build_voiced_npcs() -> void:
 	AcademyAndArchitectureBuilder.spawn_academy_and_guild_npcs(self, Callable(self, "_add_landmark_child"), npcs)
 
 func _spawn_npc(npc_id: String, npc_name: String, bp: Vector3, npc_color: Color) -> void:
-	var gy := get_terrain_height(bp.x, bp.z)
-	var wp := Vector3(bp.x, gy, bp.z)
+	var px: float = bp.x
+	var pz: float = bp.z
+	var gy: float = get_terrain_height(px, pz)
+	# Harbor Pier NPCs stand squarely on the timber pier/causeway deck (top y = -0.80, well above sea -2.2)
+	if npc_id in ["npc_captain", "npc_rell", "npc_isolde"] and px >= 112.0 and px <= 152.0 and absf(pz) <= 3.8:
+		gy = -0.80
+	else:
+		if Vector2(px, pz).length() >= 24.0 and gy < 0.85:
+			var dry := find_dry_land_xz(px, pz, 0.90, 56.0)
+			px = dry.x
+			pz = dry.y
+			gy = get_terrain_height(px, pz)
+		var bhit: Dictionary = is_position_inside_building(Vector3(px, gy + 1.0, pz), 0.0)
+		if not bhit.is_empty():
+			gy = (bhit["center"] as Vector3).y
+	var wp := Vector3(px, gy, pz)
 	var npc := Node3D.new()
 	npc.name = npc_id
 	npc.position = wp
-	var to_center := Vector3(-bp.x, 0.0, -bp.z)
+	var to_center := Vector3(-px, 0.0, -pz)
 	if to_center.length_squared() > 1.0:
 		npc.rotation.y = atan2(-to_center.x, -to_center.z)
 
@@ -3781,11 +3841,30 @@ func _build_astral_waygates() -> void:
 func _spawn_waygate(gate_id: String, gate_name: String, bp: Vector3, unlocked: bool) -> void:
 	if teleport_system == null:
 		return
-	var y := get_terrain_height(bp.x, bp.z)
-	var wp := Vector3(bp.x, y, bp.z)
+	var gx: float = bp.x
+	var gz: float = bp.z
+	var y: float = get_terrain_height(gx, gz)
+	if gate_id != "hub":
+		if y < 0.85 or not is_position_inside_building(Vector3(gx, y + 1.0, gz), 3.0).is_empty():
+			var dry := find_dry_land_xz(gx, gz, 0.90, 72.0, true)
+			gx = dry.x
+			gz = dry.y
+			y = get_terrain_height(gx, gz)
+		y = maxf(y, 0.85)
+	var wp := Vector3(gx, y, gz)
 	var gate := Node3D.new()
 	gate.name = "Waygate_%s" % gate_id
 	gate.position = wp
+
+	# Grounded carved stone foundation plinth extending below terrain so waygates never float over slopes/water
+	if gate_id != "hub":
+		var plinth := MeshInstance3D.new()
+		var pbox := BoxMesh.new()
+		pbox.size = Vector3(3.6, 3.0, 2.8)
+		plinth.mesh = pbox
+		plinth.position = Vector3(0.0, -1.52, 0.0)
+		plinth.material_override = WorldDressingHelper.get_pbr_toon_material("stone_wall", 2.5, "stone", Color(0.68, 0.67, 0.65))
+		gate.add_child(plinth)
 
 	var gate_glb: Node3D = Model3DLoader.load_asset("prop_08", optimizer)
 	if gate_glb != null:
@@ -3813,6 +3892,26 @@ func _spawn_waygate(gate_id: String, gate_name: String, bp: Vector3, unlocked: b
 
 	_add_landmark_child(gate)
 	teleport_system.register_waygate(gate_id, gate_name, wp, unlocked, gate)
+
+func find_dry_land_xz(desired_x: float, desired_z: float, min_y: float = 0.85, max_radius: float = 72.0, avoid_buildings: bool = false) -> Vector2:
+	var h0 := get_terrain_height(desired_x, desired_z)
+	if h0 >= min_y and get_river_factor(desired_x, desired_z) < 0.22:
+		if not avoid_buildings or is_position_inside_building(Vector3(desired_x, h0 + 1.0, desired_z), 3.0).is_empty():
+			return Vector2(desired_x, desired_z)
+	var step := 4.0
+	var max_rings := maxi(1, int(ceil(max_radius / step)))
+	for ring in range(1, max_rings + 1):
+		var r := float(ring) * step
+		var steps := 12 + mini(ring * 2, 12)
+		for k in range(steps):
+			var ang := float(k) * TAU / float(steps) + float(ring) * 0.29
+			var cx := desired_x + cos(ang) * r
+			var cz := desired_z + sin(ang) * r
+			var h := get_terrain_height(cx, cz)
+			if h >= min_y and h < 22.0 and get_river_factor(cx, cz) < 0.22 and get_cavern_factor(cx, cz) < 0.15:
+				if not avoid_buildings or is_position_inside_building(Vector3(cx, h + 1.0, cz), 3.0).is_empty():
+					return Vector2(cx, cz)
+	return Vector2(desired_x, desired_z)
 
 func _find_dry_spot(x: float, z: float) -> Vector2:
 	for ring in range(0, 40):

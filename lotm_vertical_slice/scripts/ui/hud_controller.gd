@@ -4,6 +4,7 @@ extends CanvasLayer
 const CoreLoopHUDScript := preload("res://scripts/ui/core_loop_hud.gd")
 const Item3DViewportCardScript := preload("res://scripts/ui/item_3d_viewport_card.gd")
 const UITheme := preload("res://scripts/ui/taros_ui_theme.gd")
+const GuildBountyPanelScript := preload("res://scripts/ui/guild_bounty_panel.gd")
 const SkillTreeConstellationScript := preload("res://scripts/ui/skill_tree_constellation.gd")
 const GameplayBuilderScript := preload("res://scripts/ui/hud_gameplay_builder.gd")
 const StarterMenuScript := preload("res://scripts/ui/hud_starter_menu.gd")
@@ -64,8 +65,14 @@ var target_status_label: Label
 var teleport_flash: ColorRect
 var waygate_list_vbox: VBoxContainer
 var subtitle_panel: PanelContainer
+var subtitle_speaker_badge: PanelContainer
+var subtitle_speaker_label: Label
+var subtitle_meta_label: Label
 var subtitle_label: Label
+var subtitle_prompt_label: Label
 var journal_label: Label
+var journal_chronicle_label: Label
+var temperature_pill_label: Label
 var buy_w_btn: Button
 var buy_h_btn: Button
 var buy_banner_btn: Button
@@ -209,6 +216,13 @@ var modal_nav_strip: PanelContainer
 var system_stat_sheet_panel: SystemStatSheetPanel
 var harvest_food_system: HarvestFoodAndPerfumeSystem
 var guild_system: GuildSystem
+var guild_bounty_panel: GuildBountyPanelScript
+var smeltery_system: ModularSmelteryForgingSystem
+var kinetics_system: CreateKineticsSystem
+var thermo_system: ThermodynamicsAndFluxSystem
+var water_flow_system: WaterFlowSystem
+var lore_chronicle_system: LoreChronicleSystem
+var meditation_system: MeditationCultivationSystem
 
 # Start menu controls
 var _start_active_view: String = "title"
@@ -398,23 +412,53 @@ func _connect_dialogue_crossplay_player() -> void:
 				var subs_on: bool = settings_system == null or settings_system.subtitles_enabled
 				subtitle_panel.visible = subs_on and game_started
 				if subs_on and game_started:
-					var bg_op: float = settings_system.subtitle_bg_opacity if settings_system != null else 0.78
-					var sp_sb := UITheme.make_panel_style(Color(0.06, 0.07, 0.10, bg_op), UITheme.COLOR_BRASS, 1, UITheme.RADIUS_MD, 14, 8)
-					subtitle_panel.add_theme_stylebox_override("panel", sp_sb)
+					var bg_op: float = maxf(0.84, settings_system.subtitle_bg_opacity) if settings_system != null else 0.88
 					var sp_col: Color = UITheme.COLOR_BRASS_BRIGHT
 					var sp_low: String = speaker.to_lower()
+					var role_tag: String = "Dawnlight Resident"
+					var is_npc_speaker: bool = true
 					if sp_low.contains("villain") or sp_low.contains("boss") or sp_low.contains("cult"):
 						sp_col = UITheme.COLOR_CRIMSON_BRIGHT
+						role_tag = "Hostile Presence"
+						is_npc_speaker = false
 					elif sp_low.contains("chronicler") or sp_low.contains("narrator"):
 						sp_col = UITheme.COLOR_CYAN
+						role_tag = "Taros Chronicle"
+						is_npc_speaker = false
 					elif sp_low.contains("player") or sp_low.contains("you"):
 						sp_col = UITheme.COLOR_EMERALD
+						role_tag = "Wayfarer"
+						is_npc_speaker = false
+					elif sp_low.contains("merchant") or sp_low.contains("amara"):
+						role_tag = "Guild Merchant"
+					elif sp_low.contains("smith") or sp_low.contains("forge") or sp_low.contains("machinist") or sp_low.contains("orin"):
+						role_tag = "Master Artisan"
+					elif sp_low.contains("scholar") or sp_low.contains("professor") or sp_low.contains("dean"):
+						role_tag = "Academy Scholar"
+					elif sp_low.contains("captain") or sp_low.contains("guard") or sp_low.contains("guild"):
+						role_tag = "Guild Officer"
 					if settings_system != null:
 						sp_col = UITheme.remap_color_for_accessibility(sp_col, settings_system.colorblind_mode)
 						subtitle_label.add_theme_font_size_override("font_size", settings_system.caption_text_size)
-					subtitle_label.add_theme_color_override("font_color", sp_col)
-					var tag: String = " [Space/Enter]" if is_cs else " [Space]"
-					subtitle_label.text = "%s%s\n\"%s\"" % [speaker.to_upper(), tag, vis_text]
+					var sp_sb := UITheme.make_panel_style(Color(0.055, 0.068, 0.105, bg_op), UITheme.COLOR_BRASS_BRIGHT, 2, UITheme.RADIUS_MD, 16, 10)
+					subtitle_panel.add_theme_stylebox_override("panel", sp_sb)
+					if subtitle_speaker_badge != null:
+						var badge_sb := UITheme.make_panel_style(Color(0.12, 0.10, 0.06, 0.96), sp_col, 1, UITheme.RADIUS_SM, 10, 3)
+						subtitle_speaker_badge.add_theme_stylebox_override("panel", badge_sb)
+					if subtitle_speaker_label != null:
+						subtitle_speaker_label.text = speaker.to_upper()
+						subtitle_speaker_label.add_theme_color_override("font_color", sp_col)
+					if subtitle_meta_label != null:
+						var meta_parts := PackedStringArray([role_tag])
+						if is_npc_speaker and harvest_food_system != null and not harvest_food_system.active_perfume_id.is_empty():
+							var perf: Dictionary = harvest_food_system.get_active_perfume()
+							var perf_name: String = String(perf.get("name", "Perfume"))
+							meta_parts.append("✦ %s (+5%% Affinity)" % perf_name)
+						subtitle_meta_label.text = "  ·  ".join(meta_parts)
+					subtitle_label.add_theme_color_override("font_color", Color("#F6EFE0"))
+					subtitle_label.text = "\"%s\"" % vis_text
+					if subtitle_prompt_label != null:
+						subtitle_prompt_label.text = "[Space / Enter] Continue  ·  [Esc] Skip" if is_cs else "[Space] Continue  ·  [Esc] Skip"
 		)
 		dialogue_system.sequence_finished.connect(func(_sid: String):
 			if subtitle_panel != null:
@@ -626,7 +670,14 @@ func submit_chat_or_command(raw_text: String) -> String:
 	var txt: String = raw_text.strip_edges()
 	var echoed: String = ""
 	if not txt.is_empty():
-		if txt.begins_with("/"):
+		if txt.to_lower() == "/torch" or txt.to_lower().begins_with("/torch "):
+			if player != null and player.has_method("toggle_torch"):
+				player.toggle_torch()
+				echoed = "Handheld Torch: %s" % ("ON" if player.torch_enabled else "OFF")
+			else:
+				echoed = "Handheld Torch toggled."
+			push_log(echoed)
+		elif txt.begins_with("/"):
 			if command_system != null:
 				echoed = command_system.execute_command(txt)
 				if echoed.is_empty():
@@ -652,6 +703,8 @@ func open_station(station_id: String) -> void:
 			_toggle_panel(cauldron_panel)
 		"merchant":
 			_toggle_panel(merchant_panel)
+		"guild", "guild_board", "npc_guildmaster_voss", "npc_guild_receptionist":
+			open_guild_panel(station_id)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -684,6 +737,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if dialogue_system != null and dialogue_system.is_playing:
+		if event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+			dialogue_system.queue.clear()
+			dialogue_system.visible_chars = float(dialogue_system.active_full_text.length())
+			dialogue_system.advance_or_skip()
+			get_viewport().set_input_as_handled()
+			return
 		var adv_key: bool = event is InputEventKey and event.pressed and (event as InputEventKey).keycode in [KEY_SPACE, KEY_ENTER]
 		var adv_pad: bool = event is InputEventJoypadButton and event.pressed and (int((event as InputEventJoypadButton).button_index) == int(JOY_BUTTON_A) or (player != null and int((event as InputEventJoypadButton).button_index) == int(player.pad_bindings.get("jump", int(JOY_BUTTON_A)))))
 		if adv_key or adv_pad:
@@ -691,18 +750,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if event is InputEventKey and event.pressed and not event.echo:
-		_handle_gameplay_hotkey((event as InputEventKey).keycode)
+		var kev: InputEventKey = event as InputEventKey
+		_handle_gameplay_hotkey(kev.keycode, kev.shift_pressed)
 
 
-func _handle_gameplay_hotkey(keycode: int) -> void:
+func _handle_gameplay_hotkey(keycode: int, shift_pressed: bool = false) -> void:
+	var handled := true
 	match keycode:
 		KEY_F1:
 			_gameplay_builder.toggle_controls_tip(self)
 		KEY_T:
 			if not _has_open_modal_panel() and not _is_cutscene_active():
 				open_chat_log_input("")
-				if get_viewport() != null:
-					get_viewport().set_input_as_handled()
+			else:
+				handled = false
 		KEY_TAB:
 			if radial_wheel != null:
 				if radial_wheel.visible:
@@ -735,9 +796,10 @@ func _handle_gameplay_hotkey(keycode: int) -> void:
 		KEY_I:
 			toggle_crafting_panel()
 		KEY_C:
-			toggle_system_stat_sheet()
-			if get_viewport() != null:
-				get_viewport().set_input_as_handled()
+			if shift_pressed:
+				handled = false
+			else:
+				toggle_system_stat_sheet()
 		KEY_SLASH:
 			_toggle_panel(command_panel)
 			if command_panel != null and command_panel.visible and command_input != null and command_input.is_inside_tree():
@@ -748,12 +810,17 @@ func _handle_gameplay_hotkey(keycode: int) -> void:
 			if spyglass_inspector != null:
 				var cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() != null else null
 				spyglass_inspector.toggle(cam)
-				get_viewport().set_input_as_handled()
+			else:
+				handled = false
 		KEY_F6:
 			toggle_creature_finder()
-			get_viewport().set_input_as_handled()
 		KEY_ESCAPE:
 			_handle_escape_key()
+			handled = false
+		_:
+			handled = false
+	if handled and get_viewport() != null:
+		get_viewport().set_input_as_handled()
 
 
 func _handle_escape_key() -> void:
@@ -768,7 +835,7 @@ func _handle_escape_key() -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var other_open: bool = false
-	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel]:
+	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel, guild_bounty_panel]:
 		if p != null and p.visible:
 			other_open = true
 			break
@@ -878,7 +945,7 @@ func enqueue_banner_toast(title: String, subtitle: String = "", accent: Color = 
 
 func _close_all_panels() -> void:
 	close_chat_log_input()
-	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel]:
+	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel, guild_bounty_panel]:
 		if p != null:
 			p.visible = false
 	if radial_wheel != null and radial_wheel.visible:
@@ -934,6 +1001,68 @@ func attach_job_crafting(system: JobCraftingSystem) -> void:
 				job_crafting.place_shelter_piece(piece_id, player.global_position + fwd2.normalized() * 4.0, player.rotation.y, world, world, true)
 		)
 	crafting_shelter_panel.bind_system(system)
+	crafting_shelter_panel.player_pos_provider = func() -> Vector3:
+		return player.global_position if player != null else Vector3.ZERO
+	crafting_shelter_panel.bind_extended_systems(smeltery_system, kinetics_system, thermo_system, water_flow_system, harvest_food_system, progression, combat)
+
+
+func attach_extended_workshop_systems(
+	p_smeltery: ModularSmelteryForgingSystem = null,
+	p_kinetics: CreateKineticsSystem = null,
+	p_thermo: ThermodynamicsAndFluxSystem = null,
+	p_water: WaterFlowSystem = null,
+	p_lore: LoreChronicleSystem = null,
+	p_meditation: MeditationCultivationSystem = null
+) -> void:
+	if p_smeltery != null:
+		smeltery_system = p_smeltery
+	if p_kinetics != null:
+		kinetics_system = p_kinetics
+	if p_thermo != null:
+		thermo_system = p_thermo
+	if p_water != null:
+		water_flow_system = p_water
+	if p_lore != null:
+		lore_chronicle_system = p_lore
+	if p_meditation != null:
+		meditation_system = p_meditation
+	if crafting_shelter_panel != null:
+		crafting_shelter_panel.bind_extended_systems(smeltery_system, kinetics_system, thermo_system, water_flow_system, harvest_food_system, progression, combat)
+	if _gameplay_builder != null and _gameplay_builder.has_method("sync_temperature_pill"):
+		_gameplay_builder.sync_temperature_pill(self)
+
+
+func attach_guild_system(p_guild: GuildSystem) -> void:
+	guild_system = p_guild
+	if guild_bounty_panel == null:
+		guild_bounty_panel = GuildBountyPanelScript.new()
+		add_child(guild_bounty_panel)
+		guild_bounty_panel.closed.connect(func():
+			if player != null and game_started:
+				player.set_ui_blocking(false)
+		)
+	guild_bounty_panel.bind_system(guild_system, combat, job_crafting)
+
+
+func open_guild_panel(npc_id: String = "") -> void:
+	if guild_bounty_panel == null:
+		if guild_system == null:
+			guild_system = GuildSystem.new()
+			add_child(guild_system)
+		attach_guild_system(guild_system)
+	_close_all_panels()
+	guild_bounty_panel.open_panel(npc_id)
+	if modal_nav_strip != null:
+		modal_nav_strip.visible = true
+	if player != null:
+		player.set_ui_blocking(true)
+
+
+func toggle_guild_panel() -> void:
+	if guild_bounty_panel != null and guild_bounty_panel.visible:
+		guild_bounty_panel.close_panel()
+	else:
+		open_guild_panel("")
 
 
 func open_crafting_panel(station_uid: String = "") -> void:
@@ -941,6 +1070,19 @@ func open_crafting_panel(station_uid: String = "") -> void:
 		return
 	_close_all_panels()
 	crafting_shelter_panel.open_for_station(station_uid)
+	if modal_nav_strip != null:
+		modal_nav_strip.visible = true
+	if player != null:
+		player.set_ui_blocking(true)
+
+
+func open_workshop_tab(tab_name: String, station_uid: String = "") -> void:
+	if crafting_shelter_panel == null:
+		return
+	_close_all_panels()
+	crafting_shelter_panel.open_to_tab(tab_name, station_uid)
+	if modal_nav_strip != null:
+		modal_nav_strip.visible = true
 	if player != null:
 		player.set_ui_blocking(true)
 
@@ -1061,6 +1203,7 @@ func _process(delta: float) -> void:
 	if modal_nav_strip != null:
 		var show_nav: bool = game_started and not _is_cutscene_active() and (
 			(crafting_shelter_panel != null and crafting_shelter_panel.visible)
+			or (guild_bounty_panel != null and guild_bounty_panel.visible)
 			or (map_panel != null and map_panel.visible)
 			or (skill_tree_panel != null and skill_tree_panel.visible)
 			or (creature_finder_panel != null and creature_finder_panel.visible)
@@ -1096,7 +1239,7 @@ func _has_open_modal_panel() -> bool:
 		return true
 	if radial_wheel != null and radial_wheel.visible:
 		return true
-	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel]:
+	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel, guild_bounty_panel]:
 		if p != null and p.visible:
 			return true
 	return false
@@ -1201,15 +1344,19 @@ func _build_modal_nav_strip() -> void:
 	modal_nav_strip.visible = false
 	modal_nav_strip.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	modal_nav_strip.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	modal_nav_strip.offset_left = 0.0
+	modal_nav_strip.offset_right = 0.0
 	modal_nav_strip.offset_top = 8.0
 	modal_nav_strip.offset_bottom = 44.0
-	UITheme.style_panel(modal_nav_strip, true, UITheme.COLOR_BRASS, true, 10, 4)
+	UITheme.style_panel(modal_nav_strip, true, UITheme.COLOR_BRASS, true, 8, 4)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 5)
 	var nav_items: Array[Array] = [
 		["Stats [C]", "stats"],
 		["Workshop [I]", "workshop"],
+		["Guild", "guild"],
 		["Map [M]", "map"],
 		["Skills [K]", "skills"],
 		["Finder [F6]", "finder"],
@@ -1219,7 +1366,8 @@ func _build_modal_nav_strip() -> void:
 		var btn := Button.new()
 		btn.text = String(item[0])
 		btn.set_meta("compact_toggle", true)
-		btn.custom_minimum_size = Vector2(0.0, 28.0)
+		btn.add_theme_font_size_override("font_size", 12)
+		btn.custom_minimum_size = Vector2(0.0, 26.0)
 		var target_id: String = String(item[1])
 		btn.pressed.connect(func() -> void:
 			UITheme.play_ui_sfx("click", btn)
@@ -1228,6 +1376,8 @@ func _build_modal_nav_strip() -> void:
 					toggle_system_stat_sheet()
 				"workshop":
 					toggle_crafting_panel()
+				"guild":
+					toggle_guild_panel()
 				"map":
 					_toggle_panel(map_panel)
 				"skills":
@@ -1251,7 +1401,7 @@ func _ensure_system_stat_sheet() -> SystemStatSheetPanel:
 		system_stat_sheet_panel.close_requested.connect(func() -> void:
 			_close_all_panels()
 		)
-	var msys: Node = player.meditation_system if player != null else null
+	var msys: Node = meditation_system if meditation_system != null else (player.meditation_system if player != null else null)
 	system_stat_sheet_panel.bind_systems(player, progression, combat, harvest_food_system, guild_system, null, skill_tree, msys)
 	return system_stat_sheet_panel
 
@@ -1259,9 +1409,13 @@ func _ensure_system_stat_sheet() -> SystemStatSheetPanel:
 func attach_harvest_food_system(hfs: HarvestFoodAndPerfumeSystem, p_guild: GuildSystem = null, p_fruit: Node = null, p_meditation: Node = null) -> void:
 	harvest_food_system = hfs
 	if p_guild != null:
-		guild_system = p_guild
+		attach_guild_system(p_guild)
+	if p_meditation is MeditationCultivationSystem:
+		meditation_system = p_meditation as MeditationCultivationSystem
 	var panel: SystemStatSheetPanel = _ensure_system_stat_sheet()
 	panel.bind_systems(player, progression, combat, harvest_food_system, guild_system, p_fruit, skill_tree, p_meditation)
+	if crafting_shelter_panel != null:
+		crafting_shelter_panel.bind_extended_systems(smeltery_system, kinetics_system, thermo_system, water_flow_system, harvest_food_system, progression, combat)
 
 
 func toggle_system_stat_sheet() -> void:
@@ -1307,18 +1461,71 @@ func _on_radial_action_selected(action_id: String) -> void:
 
 func _build_subtitle_bar() -> void:
 	subtitle_panel = PanelContainer.new()
+	subtitle_panel.name = "NarrativeDialoguePanel"
 	subtitle_panel.visible = false
 	subtitle_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	subtitle_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	subtitle_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	subtitle_panel.offset_left = -240.0
-	subtitle_panel.offset_right = 240.0
-	subtitle_panel.offset_bottom = -136.0
-	subtitle_panel.offset_top = -200.0
+	subtitle_panel.offset_left = -268.0
+	subtitle_panel.offset_right = 268.0
+	subtitle_panel.offset_bottom = -132.0
+	subtitle_panel.offset_top = -236.0
+	subtitle_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var dlg_v := VBoxContainer.new()
+	dlg_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dlg_v.add_theme_constant_override("separation", 6)
+	dlg_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var hdr_row := HBoxContainer.new()
+	hdr_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr_row.add_theme_constant_override("separation", 10)
+	hdr_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	subtitle_speaker_badge = PanelContainer.new()
+	subtitle_speaker_badge.name = "DialogueSpeakerNameplate"
+	subtitle_speaker_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subtitle_speaker_badge.add_theme_stylebox_override(
+		"panel",
+		UITheme.make_panel_style(Color(0.12, 0.10, 0.06, 0.96), UITheme.COLOR_BRASS_BRIGHT, 1, UITheme.RADIUS_SM, 10, 3)
+	)
+	subtitle_speaker_label = Label.new()
+	subtitle_speaker_label.name = "DialogueSpeakerLabel"
+	subtitle_speaker_label.text = "CHRONICLER"
+	UITheme.apply_display_font(subtitle_speaker_label, 13, UITheme.COLOR_BRASS_BRIGHT)
+	subtitle_speaker_badge.add_child(subtitle_speaker_label)
+	hdr_row.add_child(subtitle_speaker_badge)
+
+	subtitle_meta_label = Label.new()
+	subtitle_meta_label.name = "DialogueMetaLabel"
+	subtitle_meta_label.text = "Taros Chronicle"
+	subtitle_meta_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	subtitle_meta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	subtitle_meta_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	UITheme.apply_bold_font(subtitle_meta_label, 11, UITheme.COLOR_BRASS_BRIGHT.lerp(Color.WHITE, 0.25))
+	hdr_row.add_child(subtitle_meta_label)
+	dlg_v.add_child(hdr_row)
+
 	subtitle_label = Label.new()
+	subtitle_label.name = "DialogueBodyLabel"
 	subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle_label.custom_minimum_size = Vector2(440.0, 0.0)
-	subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle_panel.add_child(subtitle_label)
+	subtitle_label.clip_text = false
+	subtitle_label.custom_minimum_size = Vector2(500.0, 38.0)
+	subtitle_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	subtitle_label.add_theme_font_size_override("font_size", 14)
+	subtitle_label.add_theme_color_override("font_color", Color("#F6EFE0"))
+	UITheme.apply_hud_shadow(subtitle_label)
+	dlg_v.add_child(subtitle_label)
+
+	subtitle_prompt_label = Label.new()
+	subtitle_prompt_label.name = "DialoguePromptLabel"
+	subtitle_prompt_label.text = "[Space] Continue  ·  [Esc] Skip"
+	subtitle_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UITheme.apply_bold_font(subtitle_prompt_label, 10, UITheme.COLOR_TEXT_SECONDARY)
+	dlg_v.add_child(subtitle_prompt_label)
+
+	subtitle_panel.add_child(dlg_v)
 	add_child(subtitle_panel)
 
 
@@ -1625,6 +1832,10 @@ func _rebuild_skill_tree_ui() -> void:
 		return
 	skill_constellation.set_creative_mode(player != null and player.creative_mode)
 	skill_constellation.refresh()
+
+
+func _exit_tree() -> void:
+	Item3DViewportCard.clear_viewport_pool()
 
 
 class MinimapChevronOverlay extends Control:
