@@ -143,6 +143,11 @@ jobs:
           if [ ! -d ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable ]; then
             mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           fi
+          rm -f ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/android_*.apk \
+                ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/ios.zip \
+                ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/web_*.zip \
+                ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/*debug* || true
+          df -h
       - name: Import project
         working-directory: ${{ env.PROJECT_PATH }}
         run: |
@@ -210,10 +215,14 @@ jobs:
           fi
           ls "$APPDIR/Contents/Resources/"*.pck >/dev/null
           test -d "$APPDIR/Contents/_CodeSignature"
-      - name: Package
+      - name: Free disk space & Package
         run: |
           set -euo pipefail
+          rm -rf "$PROJECT_PATH/.godot" ~/.local/share/godot/export_templates /root/.local/share/godot/export_templates
+          df -h
           npm run package:release -- --build-dir build --dist-dir dist
+          rm -f "dist/${APP}-macOS-Universal.tar" "dist/${APP}-macOS-Universal.zip"
+          rm -rf build
           ls -lh dist
       - uses: actions/upload-artifact@v4
         with:
