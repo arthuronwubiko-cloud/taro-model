@@ -1,0 +1,32 @@
+Asset ID: kenney-voiceover-fighter
+Title: Voiceover Pack: Fighter (40+ taunts)
+Creator / Owner: Kenney (Kenney.nl)
+Website: OpenGameArt.org (https://opengameart.org)
+Source Page: https://opengameart.org/content/voiceover-pack-fighter-40-taunts
+Download URL: https://opengameart.org/sites/default/files/kenney_voiceoverFighter.zip
+License: CC0 1.0
+License URL: https://creativecommons.org/publicdomain/zero/1.0/
+Commercial Use Permitted: Yes
+Modifications Permitted: Yes
+Retrieved UTC: 2026-12-21T06:47:06Z
+
+Notes / Original License Excerpt:
+Voiceover Pack: Fighter
+
+	by  Kenney Vleugels (Kenney.nl)
+
+			------------------------------
+
+	License (Creative Commons Zero, CC0)
+	http://creativecommons.org/publicdomain/zero/1.0/
+
+	You may use these assets in personal and commercial projects.
+	Credit (Kenney or www.kenney.nl) would be nice but is not mandatory.
+
+			------------------------------
+
+	Donate:   http://support.kenney.nl
+	Request:  http://request.kenney.nl
+
+	Follow on Twitter for updates:
+	@KenneyNL

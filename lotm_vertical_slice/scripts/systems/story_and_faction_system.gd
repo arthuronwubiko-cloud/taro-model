@@ -13,6 +13,7 @@ signal achievement_unlocked(title: String, desc: String)
 signal mission_completed(category: String, title: String, reward_text: String)
 signal favorability_changed()
 signal story_notice(msg: String)
+signal character_fallen(char_id: String, volume: int, cause: String, keepsake: String)
 
 var race_favorability: Dictionary = {}
 var neutral_banner_owned: bool = false
@@ -109,24 +110,170 @@ const QUEST_TRIGGERS := {
 	"act2_39": ["keystones", 1],                    "act2_40": ["kill:Alpha_Taros_Rex", 1]
 }
 
-var main_missions: Array[Dictionary] = [] # 80 Main Quests (40 Act I + 40 Act II)
+var main_missions: Array[Dictionary] = [] # 80 Main Quests (40 Act I + 40 Act II across Volumes I-VI)
 var side_quests: Array[Dictionary] = []   # 20 Optional Side Quests (not required for progression)
 var achievements: Dictionary = {}         # 140 Total Achievements (100 Quest + 40 Minecraft-style)
 var quest_stats: Dictionary = {}          # stat_key -> int (kills, talk:npc_x, visit:Biome, forge, ...)
 var quest_baselines: Dictionary = {}      # quest_id -> stat value snapshot when the quest became active
+var fallen_characters: Dictionary = {}    # char_id -> memorial entry Dictionary (Vol. II-VI consequences)
 var _gate_notice_shown: bool = false
 var skill_tree: SkillTreeSystem = null
+var lore_chronicle: LoreChronicleSystem = null
+
+const VOLUME_TITLES := {
+	1: "First Bell at Dawnspire",
+	2: "Thorns Beneath the Cloister",
+	3: "Ash on the Red Meridian",
+	4: "The Faceless Gears of Ironspire",
+	5: "Blood on the Abyssal Charts",
+	6: "The Day the Seal Cracked",
+}
+
+const VOLUME_ROMANS := {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI"}
+
+# Key main quests that directly seed Volumes VII (7), VIII (8), and XI (11)
+const QUEST_FORESHADOW_TARGETS := {
+	"act1_01": 11, # Unwritten Card & the 27th Seat (The Pale Sovereign)
+	"act1_05": 8,  # Archivist's Ledger — Soren Noctis's Year 1351 call-slip
+	"act1_07": 11, # Forgemaster Kaelen — Lady Vespera Hollow's Ashlands slag contract
+	"act1_09": 7,  # Alley Gargoyle wax seal — Lord Corvus Bellweather's Fourth-Epoch syndicate
+	"act1_10": 11, # Oracle Sybil's Three Cards — The Pale Sovereign's second heartbeat
+	"act1_15": 7,  # Ranger Sylva — Sister Maren Vane's 72-hour insomnia containment warrants
+	"act1_20": 7,  # First Waygate Ignition & Kaelen Vance's fall — Bellweather's siphon
+	"act1_25": 11, # Nomad Tariq — Lady Vespera Hollow's eleven-spoked ash crown convoys
+	"act1_35": 8,  # Frostwarden Bjorn — Soren Noctis walking up a blizzard cliff
+	"act1_39": 7,  # Brass Border Gate & Vex Marrow's duel — Fourth-Epoch gold parasite draught
+	"act2_01": 7,  # Brass Rebellion — Lord Corvus Bellweather buying Tinkertown astrolabes
+	"act2_04": 7,  # Clocksmith Tilda — forty winter masquerade mask-clasps
+	"act2_05": 7,  # Inventor Vane — Sister Maren Vane's bedtime subpoena
+	"act2_13": 7,  # Clockwork Bell & Prof. Halstead's fall — Bellweather's shipping manifest
+	"act2_15": 8,  # Captain Thorne — Admiral Cassian Drell's ghost flagship The Ninth Meridian
+	"act2_17": 11, # Quartermaster Rell — Eleventh Ledger Ashlands slag manifest
+	"act2_19": 8,  # Navigator Isolde — Soren Noctis on the Harbor seawall
+	"act2_25": 8,  # Exorcising the Oni & Elena Cross's stand — Drell's blockade coordinates
+	"act2_34": 8,  # Depths of the Kraken — Fourth-Epoch chart signed by S. Noctis
+	"act2_38": 11, # Sequence Ascension Ritual — subterranean pulse beneath the 27th Card
+	"act2_39": 11, # The Day Has Come & Sera Lin's sacrifice — Eleventh Throne seal crack
+	"act2_40": 8,  # Alpha Taros Rex finale — Silver Monocle curtain-raiser for Vol. VII/VIII/XI
+}
+
+const ACT1_LORE_HOOKS: Array[String] = [
+	"Dawnlight Town's morning bell rings over Dawnspire Arcane Academy—touch the shrine and claim the Unwritten Card burning in your pocket.",
+	"Register your Rank-F tag at the Taros Adventurers' Guildhall and arm yourself for Fifth-Epoch survival.",
+	"Gaslamps flicker along Dawnspire Avenue past the Cathedral of the Sleepless Star—ignite your lantern before the fog thickens.",
+	"Students and townsfolk trade hushed rumors around Dawnlight Square about Watchman Garrett's murder outside Blackthorn Watch-House.",
+	"Archivist Maren unlocks Dawnspire's Grand Astral Library—where a stranger in a silver monocle signed out an unprinted Year 1351 almanac.",
+	"Step beyond the Dawnlight Stone Gatehouse on your first Guildhall bounty and prove an Unawakened transfer can bleed beasts.",
+	"Forgemaster Kaelen weighs iron tainted by Ashlands buyers working for Lady Vespera Hollow's distant 'Iron Coronation.'",
+	"Open your Chronicle Ledger to track bloodline standing, Guild rank, and the First Tenet of the Acting Discipline.",
+	"Hunt the Alley Gargoyle perched above Blackthorn Watch-House and pry a Fourth-Epoch crimson wax seal from its jaw.",
+	"Inside The Crimson Divination Parlor, Oracle Sybil flips three blank cards and hears a second heartbeat beneath the 27th Seat.",
+	"Carve your first Sequence node into the Skill Tree—acting the role cleanly so the potion remnant digests without fracturing your mind.",
+	"Sweep the river ambush outside Dawnspire's east wall before the Autumn Term field exam marches into Emerald Whisperwoods.",
+	"Cross Dawnlight Stone Gatehouse into Emerald Whisperwoods; the faculty-signed patrol route smells like a staged kill-box.",
+	"Track Thorn Raptors sporting surgical brass resonance pins driven straight beneath their hide.",
+	"Meet Ranger Sylva under the canopy—she warns that third-night insomniacs are being hauled off in Sister Maren Vane's velvet carriage.",
+	"Follow the Glimmer Stag's silver spoor toward the hidden astral siphon humming beneath the Whisperwoods floor.",
+	"Break a Canopy Stalker ambush before it flanks Kaelen 'Jae-Min' Vance and Sera Lin's third-year squad.",
+	"Strip an Emerald Mantis carapace to decode the Dawnspire foundry stamp etched onto its brass resonance pin.",
+	"Bring down the panicking Forest Wyrm stampeded out of its lair by the rogue faculty's underground siphon.",
+	"Ignite the First Waygate as the pack closes in—Kaelen Vance shatters his Cloister sabre holding the breach so you escape. Carve his name in Dawnspire's Memorial Alcove.",
+	"Train your knuckles raw under Master Kenji in the Dueling Cloister; grief without Armament Aura gets you buried next.",
+	"Open your inner eye with Seer Kora—she gives one rule: if Observation Aura brushes a silver monocle, shut your sight instantly.",
+	"Leave Dawnlight Town's autumn rain behind and march south toward Sunscorch Desert on the siphon courier's trail.",
+	"Fight through the Red Mesa outriders guarding the road to the Red-Sand Solar Observatory.",
+	"Council with Nomad Tariq—he tracked eleven-spoked ash-crown wagons hauling lead-lined crates for Lady Vespera Hollow.",
+	"Crack a Dune Carapace patrolling the buried vaults beneath the Red-Sand Solar Observatory.",
+	"Harvest Sunscale Scorpion venom used by smugglers to cut black-market Sequence draughts.",
+	"Cut through a Sandstorm Scarab swarm converging on a shattered Fourth-Epoch star-chart beacon.",
+	"Slay the Mirage Serpent coiling inside the Observatory's ruined colonnade.",
+	"Take the Eye of the Solar Basilisk—its optic lens matches Tinkertown's precision astrolabe grind.",
+	"Turn north into Frostpeak Tundra's whiteout gales toward the Frostpeak Bell-Monastery.",
+	"Survive a Frost Direwolf pack stalking the frozen pilgrims' road.",
+	"Fell a Glacial Mammoth carrying Dawnspire top-rank cipher tags tangled in its harness.",
+	"Ground a Rime Drake circling the resonant stone spire of the Frostpeak Bell-Monastery.",
+	"Speak with Frostwarden Bjorn—he swears a bare-headed man in a silver monocle asked what year the bells stopped ringing, then walked straight up an ice cliff.",
+	"Extinguish a Cryo Wraith feeding on the monastery's frozen Third-Epoch bell echoes.",
+	"Crack a Permafrost Beetle's shell to recover a syndicate courier tube addressed to Tinkertown.",
+	"Drop a Holographic Ping across the southeast ridge to triangulate the rogue siphon relay.",
+	"Confront Rival Vex Marrow at the Brass Border Gate—his veins black with Lord Corvus Bellweather's parasite draught. End the duel cleanly in the snow.",
+	"Cross the Brass Border Gate into Tinkertown with Vex's dying warning ringing in your ears: the whole metropolis is a ritual circle."
+]
+
+const ACT2_LORE_HOOKS: Array[String] = [
+	"Machinist Orin flags you down beneath the Cathedral of the Brass & Steam—someone paid unmarked Fourth-Epoch gold for every broken astrolabe in Tinkertown.",
+	"Help Orin reinforce foundry steel as the Brass Rebellion's sabotage cells begin blowing pressure mains.",
+	"Infiltrate Ironspire Metropolis under a fresh guise, walking past the Gilded Exchange's marble salons where nobles toast a staged crisis.",
+	"Meet Clocksmith Tilda—Lord Corvus Bellweather just ordered forty zero-tension mask clasps for a winter 'Undying Masquerade.'",
+	"Check Inventor Vane's Astral Coil inside the Ironspire Clockwork Foundry; his cousin Sister Maren Vane just sent him a polite sleep-audit subpoena.",
+	"Purge rogue Clockwork Stalkers prowling the foundry catwalks on stolen Dawnspire patrol ciphers.",
+	"Smash a Steam Sentinel guarding the sub-street conduit feeding the Cathedral of the Brass & Steam.",
+	"Commandeer a Victorian Steam-Car to outrun a high-pressure valve meltdown through Ironspire's smog avenues.",
+	"Forge a Rare-tier blade at the foundry anvil—standard steel snaps against Fourth-Epoch alloy.",
+	"Clear the syndicate hit-squads hunting the missing Grand Gear-Spire mainspring.",
+	"Land a surgical Critical Parry to halt the conduit saboteurs mid-strike.",
+	"Clear the Alley Gargoyle snipers watching the Gilded Exchange's back alleys.",
+	"Evolve Armament Aura as bell-tower assassins strike—Professor Rowan Halstead intercepts the killing blow, his pocket-chronometer stopping at 00:00 with Bellweather's manifest pinned inside.",
+	"Break out of Ironspire down the coastal rail toward Harbor of Dawn before the Glass Regent's clerks seal the roads.",
+	"Meet Captain Thorne at the Admiralty Guildhall—lookouts just sighted Admiral Cassian Drell's ghost flagship The Ninth Meridian sailing dead into a hurricane.",
+	"Clear Tide Snappers swarming beneath the anchor-crested arches of the Cathedral of the Tempest Tide.",
+	"Inspect Quartermaster Rell's dock-four ledger: twelve hundred crates of Ashlands slag bonded to Lady Vespera Hollow's Eleventh Ledger.",
+	"Take the helm of a Harbor galleon and run the lighthouse channel through green storm-fog.",
+	"Consult Navigator Isolde at the Salt-Barrel Tavern—Soren Noctis watched Drell's storm-front from the seawall and warned that the eighth meridian isn't rung yet.",
+	"Master Perfect Dodges against masked syndicate assassins slipping off the Tinkertown supply barges.",
+	"Hunt down Oni Hanpon stalking the breakwater under stolen Fourth-Epoch naval banners.",
+	"Recover three cursed creature relics used to anchor the Oni blockade's storm-ward.",
+	"Shatter an armored Oni Tennen Suit boarding the Harbor pier.",
+	"Win a sanctioned brass-courtyard duel to claim command priority over the Harbor flotilla.",
+	"Break the Oni encirclement with Torpor tactics—Quartermaster Elena Cross steers her powder-cutter into the basalt narrows so your fleet punches through.",
+	"Land on the smoking beaches of Obsidian Ashlands where the sky glows copper at noon.",
+	"Ignite three Astral Waygates along Basalt Ridge to keep a retreat line open to Dawnlight Town.",
+	"Burn through a Cinder Moth swarm pouring out of the volcanic vents.",
+	"Bring down an Ash Wyvern circling the approaches to the Sunken Astral Citadel.",
+	"Crack a Magma Golem forged from the same Obsidian ore Lady Vespera Hollow has been hoarding for five winters.",
+	"Cut through the Obsidian Oni Vanguard guarding the causeway to Odyssey Sanctuary.",
+	"Slay the Abyssal Sea Serpent coiling around the drowned pillars of the Fourth-Epoch breakwater.",
+	"Survive the Reef Leviathan's surge as the ocean boils around the Sanctuary's stepped outer arch.",
+	"Descend on the Abyssal Kraken clutching a brass logbook annotated in the margin: 'S. Noctis, Vol. VIII.'",
+	"Unlock six Sequence Skill Tree nodes—your Acting anchor must hold when the Chamber of the Twenty-Seven Seats opens.",
+	"Temper four blades across your campaign to carry iron worthy of a First-Epoch threshold.",
+	"Reach Level 10 and harden your body against the crushing astral pressure beneath Odyssey Sanctuary.",
+	"Brew a high-sequence Ascension Potion at the Ritual Cauldron—even as the liquid boils crimson to a subterranean second heartbeat.",
+	"Unlock a Keystone node inside the Chamber of the Twenty-Seven Seats—the First Seal cracks, and Sera Lin steps into the geometric rift to lock it with her own spirit.",
+	"Shatter the Alpha Taros Rex on the cracked marble floor—ending Volume VI as a smiling voice in a silver monocle welcomes you toward Volumes VII, VIII, and XI."
+]
+
+func _ensure_lore_chronicle() -> LoreChronicleSystem:
+	if lore_chronicle == null or not is_instance_valid(lore_chronicle):
+		lore_chronicle = LoreChronicleSystem.new()
+		lore_chronicle.name = "LoreChronicleSystem"
+		add_child(lore_chronicle)
+	return lore_chronicle
 
 func _ready() -> void:
+	_ensure_lore_chronicle()
 	_build_campaign_quests_and_achievements()
 	roll_world_race_favorability()
+
+func _volume_for_qid(qid: String) -> int:
+	if qid.begins_with("act1_"):
+		var n := int(qid.substr(5))
+		if n <= 12: return 1
+		if n <= 24: return 2
+		return 3
+	if qid.begins_with("act2_"):
+		var n := int(qid.substr(5))
+		if n <= 14: return 4
+		if n <= 28: return 5
+		return 6
+	return 1
 
 func _build_campaign_quests_and_achievements() -> void:
 	main_missions.clear()
 	side_quests.clear()
 	achievements.clear()
 
-	# === ACT I: THE SHATTERED DECK (40 MAIN QUESTS BEFORE TINKERTOWN) ===
+	# === ACT I: VOLUMES I-III (40 MAIN QUESTS: DAWNSPIRE ACADEMY -> WHISPERWOODS -> DESERT/TUNDRA) ===
 	var act1_titles: Array[String] = [
 		"Touch the Unwritten Card", "Tools of the Fifth Epoch", "Lanterns of Dawnlight", "Whispers in the Plaza",
 		"The Archivist's Ledger", "First Blood Beyond the Wall", "The Forgemaster's Spark", "Ledger of Standing",
@@ -142,18 +289,29 @@ func _build_campaign_quests_and_achievements() -> void:
 	for i in range(40):
 		var qid := "act1_%02d" % (i + 1)
 		var qtitle := act1_titles[i]
+		var vol := _volume_for_qid(qid)
+		var vtitle := String(VOLUME_TITLES.get(vol, "First Bell at Dawnspire"))
+		var vroman := String(VOLUME_ROMANS.get(vol, "I"))
+		var hook := ACT1_LORE_HOOKS[i] if i < ACT1_LORE_HOOKS.size() else qtitle
+		var fvol := int(QUEST_FORESHADOW_TARGETS.get(qid, 0))
 		main_missions.append({
-			"id": qid, "act": "Act I: Pre-Tinkertown (%d/40)" % (i + 1),
-			"title": qtitle, "desc": "Act I Main Quest #%d — %s. Objective: %s (Free Roam always open)." % [i + 1, qtitle, get_objective_text(qid)],
+			"id": qid,
+			"act": "Act I · Vol. %s: %s (%d/40)" % [vroman, vtitle, i + 1],
+			"volume": vol,
+			"volume_title": vtitle,
+			"lore_hook": hook,
+			"foreshadows_volume": fvol,
+			"title": qtitle,
+			"desc": "Vol. %s (%s) — %s Objective: %s (Free Roam always open)." % [vroman, vtitle, hook, get_objective_text(qid)],
 			"done": false, "xp": 50 + i * 4, "gold": 35 + i * 3
 		})
 		achievements["ach_" + qid] = {
 			"title": "Act I #%02d: %s" % [i + 1, qtitle],
-			"desc": "Completed Act I Main Quest #%d (%s)." % [i + 1, qtitle],
+			"desc": "Completed Vol. %s Main Quest #%d (%s)." % [vroman, i + 1, qtitle],
 			"unlocked": false
 		}
 
-	# === ACT II: THE GEARS OF TINKERTOWN (40 MAIN QUESTS CONTINUATION) ===
+	# === ACT II: VOLUMES IV-VI (40 MAIN QUESTS: TINKERTOWN/IRONSPIRE -> HARBOR -> ASHLANDS & ODYSSEY) ===
 	var act2_titles: Array[String] = [
 		"The Brass Rebellion", "Machinist Orin's Blueprint", "Steam-Pipes of the Spire", "Clocksmith Tilda's Calipers",
 		"Inventor Vane's Astral Coil", "Rogue Clockwork Stalkers", "The Sentinel Perimeter", "Overpressure Valve",
@@ -169,14 +327,25 @@ func _build_campaign_quests_and_achievements() -> void:
 	for i in range(40):
 		var qid := "act2_%02d" % (i + 1)
 		var qtitle := act2_titles[i]
+		var vol := _volume_for_qid(qid)
+		var vtitle := String(VOLUME_TITLES.get(vol, "The Faceless Gears of Ironspire"))
+		var vroman := String(VOLUME_ROMANS.get(vol, "IV"))
+		var hook := ACT2_LORE_HOOKS[i] if i < ACT2_LORE_HOOKS.size() else qtitle
+		var fvol := int(QUEST_FORESHADOW_TARGETS.get(qid, 0))
 		main_missions.append({
-			"id": qid, "act": "Act II: Tinkertown (%d/40)" % (i + 1),
-			"title": qtitle, "desc": "Act II Main Quest #%d — %s. Objective: %s." % [i + 1, qtitle, get_objective_text(qid)],
+			"id": qid,
+			"act": "Act II · Vol. %s: %s (%d/40)" % [vroman, vtitle, i + 1],
+			"volume": vol,
+			"volume_title": vtitle,
+			"lore_hook": hook,
+			"foreshadows_volume": fvol,
+			"title": qtitle,
+			"desc": "Vol. %s (%s) — %s Objective: %s." % [vroman, vtitle, hook, get_objective_text(qid)],
 			"done": false, "xp": 90 + i * 5, "gold": 60 + i * 4
 		})
 		achievements["ach_" + qid] = {
 			"title": "Act II #%02d: %s" % [i + 1, qtitle],
-			"desc": "Completed Act II Tinkertown Main Quest #%d (%s)." % [i + 1, qtitle],
+			"desc": "Completed Vol. %s Main Quest #%d (%s)." % [vroman, i + 1, qtitle],
 			"unlocked": false
 		}
 
@@ -447,6 +616,60 @@ func get_objective_text(qid: String) -> String:
 		"brew": return "Brew a Sequence Potion at the Cauldron [E]"
 	return key
 
+# === 27-VOLUME SAGA & DAWNSPIRE MEMORIAL HELPERS ===
+func get_current_volume() -> int:
+	var prefix := "act1_" if not is_tinkertown_story_unlocked() else "act2_"
+	var cur := get_current_quest(prefix)
+	if cur.is_empty():
+		return 6
+	return int(cur.get("volume", _volume_for_qid(String(cur.get("id", "act1_01")))))
+
+func get_volume_progress(vol: int) -> Dictionary:
+	var clamped_vol := clampi(vol, 1, 6)
+	var total := 0
+	var completed := 0
+	for m in main_missions:
+		if int(m.get("volume", 1)) == clamped_vol:
+			total += 1
+			if bool(m.get("done", false)):
+				completed += 1
+	return {
+		"volume": clamped_vol,
+		"roman": String(VOLUME_ROMANS.get(clamped_vol, "I")),
+		"title": String(VOLUME_TITLES.get(clamped_vol, "")),
+		"completed": completed,
+		"total": total,
+		"done": total > 0 and completed >= total,
+	}
+
+func record_character_death(char_id: String, volume: int, cause: String, keepsake: String = "") -> Dictionary:
+	var lc := _ensure_lore_chronicle()
+	var entry := lc.record_character_death(char_id, volume, cause, keepsake)
+	if not entry.is_empty():
+		var canonical := String(entry.get("char_id", char_id))
+		var is_new := not fallen_characters.has(canonical)
+		fallen_characters[canonical] = entry
+		if is_new:
+			character_fallen.emit(canonical, int(entry.get("volume", volume)), String(entry.get("cause", cause)), String(entry.get("keepsake", keepsake)))
+			story_notice.emit("MEMORIAL INSCRIBED (Vol. %s): %s has fallen. Keepsake acquired: %s." % [
+				String(VOLUME_ROMANS.get(int(entry.get("volume", volume)), str(volume))),
+				String(entry.get("name", canonical)),
+				String(entry.get("keepsake", keepsake))
+			])
+	return entry
+
+func is_character_fallen(char_id: String) -> bool:
+	var lc := _ensure_lore_chronicle()
+	var canonical := lc.resolve_character_id(char_id)
+	return fallen_characters.has(canonical) or lc.is_character_fallen(canonical)
+
+func get_memorial_entries() -> Array[Dictionary]:
+	var lc := _ensure_lore_chronicle()
+	for k in fallen_characters.keys():
+		if not lc.fallen_characters.has(k):
+			lc.fallen_characters[k] = (fallen_characters[k] as Dictionary).duplicate(true)
+	return lc.get_memorial_entries()
+
 # === SAVE / LOAD ===
 func to_save_dict() -> Dictionary:
 	var main_done: Array = []
@@ -458,12 +681,18 @@ func to_save_dict() -> Dictionary:
 	var ach_unlocked: Array = []
 	for k in achievements.keys():
 		if bool(achievements[k]["unlocked"]): ach_unlocked.append(String(k))
+	var lc_save := _ensure_lore_chronicle().to_save_dict()
+	var merged_fallen := (lc_save.get("fallen_characters", {}) as Dictionary).duplicate(true)
+	for fk in fallen_characters.keys():
+		merged_fallen[fk] = (fallen_characters[fk] as Dictionary).duplicate(true)
 	return {
 		"main_done": main_done, "side": side_prog, "achievements": ach_unlocked,
 		"stats": quest_stats.duplicate(), "baselines": quest_baselines.duplicate(),
 		"favorability": race_favorability.duplicate(), "banner_owned": neutral_banner_owned,
 		"banner_active": neutral_banner_active, "talked": talked_npcs.duplicate(),
-		"visited": visited_biomes.duplicate(), "cutscenes": seen_cutscenes.duplicate()
+		"visited": visited_biomes.duplicate(), "cutscenes": seen_cutscenes.duplicate(),
+		"fallen_characters": merged_fallen,
+		"discovered_clues": (lc_save.get("discovered_clues", {}) as Dictionary).duplicate(true),
 	}
 
 func _safe_dict(v: Variant) -> Dictionary:
@@ -493,6 +722,12 @@ func from_save_dict(d: Dictionary) -> void:
 	talked_npcs = _safe_dict(d.get("talked", {}))
 	visited_biomes = _safe_dict(d.get("visited", {}))
 	seen_cutscenes = _safe_dict(d.get("cutscenes", {}))
+	fallen_characters = _safe_dict(d.get("fallen_characters", {}))
+	var lc := _ensure_lore_chronicle()
+	lc.from_save_dict({
+		"fallen_characters": fallen_characters,
+		"discovered_clues": _safe_dict(d.get("discovered_clues", {})),
+	})
 	_prime_current_baselines()
 	favorability_changed.emit()
 
@@ -520,12 +755,23 @@ func complete_main_mission(mid: String, progression: ProgressionSystem) -> void:
 			mission_completed.emit("MAIN QUEST", String(m["title"]), "+%d XP, +%dg" % [m["xp"], gold_gain])
 			# Every single quest grants its own dedicated Achievement!
 			unlock_achievement("ach_" + resolved)
+			var fallen_entry := _ensure_lore_chronicle().check_quest_character_fall(resolved)
+			if not fallen_entry.is_empty():
+				var fcid := String(fallen_entry.get("char_id", ""))
+				if not fallen_characters.has(fcid):
+					fallen_characters[fcid] = fallen_entry
+					character_fallen.emit(fcid, int(fallen_entry.get("volume", 1)), String(fallen_entry.get("cause", "")), String(fallen_entry.get("keepsake", "")))
+					story_notice.emit("MEMORIAL INSCRIBED: %s fell in Vol. %s. Keepsake: %s." % [
+						String(fallen_entry.get("name", fcid)),
+						String(VOLUME_ROMANS.get(int(fallen_entry.get("volume", 1)), "I")),
+						String(fallen_entry.get("keepsake", ""))
+					])
 			_prime_current_baselines()
 			if resolved == "act1_40" and is_tinkertown_story_unlocked():
-				story_notice.emit("ACT I COMPLETE! Act II: The Gears of Tinkertown has begun.")
+				story_notice.emit("ACT I COMPLETE (Vol. I-III)! Vol. IV — The Faceless Gears of Ironspire has begun.")
 			var nxt := get_current_quest("act1_" if not is_tinkertown_story_unlocked() else "act2_")
 			if not nxt.is_empty():
-				story_notice.emit("NEXT QUEST: %s — %s" % [nxt["title"], get_objective_text(String(nxt["id"]))])
+				story_notice.emit("NEXT QUEST [Vol. %s]: %s — %s" % [String(VOLUME_ROMANS.get(int(nxt.get("volume", 1)), "I")), nxt["title"], get_objective_text(String(nxt["id"]))])
 
 func _prime_current_baselines() -> void:
 	# Only the ACTIVE act: Act II talk baselines are taken when Act II actually starts.
@@ -566,7 +812,7 @@ func get_active_quest_hud_line() -> String:
 	var prefix := "act1_" if a1 < 40 else "act2_"
 	var cur := get_current_quest(prefix)
 	if cur.is_empty():
-		return "Campaign Complete (Act I %d/40 · Act II %d/40)" % [a1, a2]
+		return "Volumes I-VI Complete (Act I %d/40 · Act II %d/40)" % [a1, a2]
 	var cqid := String(cur["id"])
 	var trig: Array = QUEST_TRIGGERS.get(cqid, ["", 1])
 	var target := maxi(1, int(trig[1]))
@@ -576,33 +822,43 @@ func get_journal_summary(race_name: String) -> String:
 	var lines: Array[String] = []
 	var a1 := get_act1_completed_count()
 	var a2 := get_act2_completed_count()
+	var cur_vol := get_current_volume()
 	var sq_done := 0
 	for q in side_quests:
 		if bool(q["done"]): sq_done += 1
 	var unlocked_cnt := 0
 	for k in achievements.keys():
 		if bool(achievements[k]["unlocked"]): unlocked_cnt += 1
+	var memorials := get_memorial_entries()
 
-	lines.append("=== CAMPAIGN & FREE ROAM OVERVIEW ===")
-	lines.append("Bloodline: %s | Standing: %s | Neutral Banner: %s" % [race_name, get_favorability_label(race_name), "RAISED" if neutral_banner_active else "OFF"])
-	lines.append("Act I (Pre-Tinkertown): %d / 40 Main Quests | Act II (Tinkertown): %d / 40 Main Quests" % [a1, a2])
+	lines.append("=== LEGENDS OF THE TAROS — 27-VOLUME SAGA (PLAYABLE VOLUMES I-VI) ===")
+	lines.append("Current Volume: Vol. %s — %s | Bloodline: %s | Standing: %s | Neutral Banner: %s" % [
+		String(VOLUME_ROMANS.get(cur_vol, "I")), String(VOLUME_TITLES.get(cur_vol, "")),
+		race_name, get_favorability_label(race_name), "RAISED" if neutral_banner_active else "OFF"
+	])
+	lines.append("Act I (Vol. I-III): %d / 40 Main Quests | Act II (Vol. IV-VI): %d / 40 Main Quests" % [a1, a2])
 	lines.append("Tinkertown Story Gate: %s (Free Roam is ALWAYS open across all 6 biomes!)" % ("UNLOCKED (40/40 Act I Complete!)" if a1 >= 40 else "Complete 40 Act I Quests to unlock Act II Story"))
-	lines.append("Optional Side Quests: %d / 20 (Not required for story progression) | Achievements: %d / %d" % [sq_done, unlocked_cnt, achievements.size()])
+	lines.append("Optional Side Quests: %d / 20 | Achievements: %d / %d | Dawnspire Memorial Alcove: %d Fallen" % [sq_done, unlocked_cnt, achievements.size(), memorials.size()])
 	var cur := get_current_quest("act1_" if a1 < 40 else "act2_")
 	if not cur.is_empty():
 		var cqid := String(cur["id"])
 		var trig: Array = QUEST_TRIGGERS.get(cqid, ["", 1])
-		lines.append(">> CURRENT QUEST: %s — %s (%d/%d)" % [cur["title"], get_objective_text(cqid), mini(_quest_progress(cqid), int(trig[1])), int(trig[1])])
+		lines.append(">> CURRENT QUEST [Vol. %s]: %s — %s (%d/%d)" % [String(VOLUME_ROMANS.get(int(cur.get("volume", 1)), "I")), cur["title"], get_objective_text(cqid), mini(_quest_progress(cqid), int(trig[1])), int(trig[1])])
+	if not memorials.is_empty():
+		lines.append("")
+		lines.append("=== DAWNSPIRE MEMORIAL ALCOVE (FALLEN CLASSMATES & MENTORS) ===")
+		for mem in memorials:
+			lines.append("* [Vol. %s] %s — Keepsake: %s" % [String(VOLUME_ROMANS.get(int(mem.get("volume", 1)), "I")), String(mem.get("name", "")), String(mem.get("keepsake", ""))])
 	lines.append("")
-	lines.append("=== ACT I: THE SHATTERED DECK — 40 MAIN QUESTS (Each grants an Achievement) ===")
+	lines.append("=== ACT I: VOLUMES I-III — 40 MAIN QUESTS (Each grants an Achievement) ===")
 	for m in main_missions:
 		if String(m["id"]).begins_with("act1_"):
-			lines.append("[%s] %s — %s" % ["DONE" if m["done"] else "OPEN", m["id"], m["title"]])
+			lines.append("[%s] [V%d] %s — %s" % ["DONE" if m["done"] else "OPEN", int(m.get("volume", 1)), m["id"], m["title"]])
 	lines.append("")
-	lines.append("=== ACT II: THE GEARS OF TINKERTOWN — 40 MAIN QUESTS (Each grants an Achievement) ===")
+	lines.append("=== ACT II: VOLUMES IV-VI — 40 MAIN QUESTS (Each grants an Achievement) ===")
 	for m in main_missions:
 		if String(m["id"]).begins_with("act2_"):
-			lines.append("[%s] %s — %s" % ["DONE" if m["done"] else "OPEN", m["id"], m["title"]])
+			lines.append("[%s] [V%d] %s — %s" % ["DONE" if m["done"] else "OPEN", int(m.get("volume", 4)), m["id"], m["title"]])
 	lines.append("")
 	lines.append("=== 20 OPTIONAL SIDE QUESTS (Not required for story · Each grants an Achievement) ===")
 	for sq in side_quests:

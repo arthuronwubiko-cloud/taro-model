@@ -33,7 +33,7 @@ CATEGORY_ORDER = [
     ("music", "Audio — Music"),
     ("sfx", "Audio — Sound Effects (SFX)"),
     ("ambience", "Audio — Ambience & Environmental Soundscapes"),
-    ("voices", "Audio — Synthesized Voices & Datasets"),
+    ("voices", "Audio — Real Human & Synthesized Voices & Datasets"),
 ]
 
 LICENSE_SUMMARIES = {
@@ -185,6 +185,25 @@ DESIGN_REFERENCES = [
         "url": "https://www.curseforge.com/minecraft/mc-mods/journeymap",
         "license_or_note": "Design reference only — zero external mod files, code, textures, models, or trademarks copied; all Taros UI/map code is original GDScript.",
     },
+    {
+        "name": "Valorant (Riot Games) & Apex Legends (Respawn Entertainment)",
+        "role": "Design Reference Only (Staged Interactive Gated Tutorial Proving Grounds, Energy Barriers, Step Checklist HUD & Training Range Flow)",
+        "url": "https://playvalorant.com",
+        "secondary_url": "https://www.ea.com/games/apex-legends",
+        "license_or_note": "Design reference only — zero external code, textures, models, audio, UI assets, or trademarks copied; all Taros tutorial systems and proving grounds are original implementations.",
+    },
+    {
+        "name": "Minecraft: Java Edition (Mojang Studios) & RPG-Hud",
+        "role": "Design Reference Only (Title/World-Select UI Hierarchy, 4-Row Bottom-Center HUD, Flowing/Infinite Water Rules, Thermal/Flux Concepts & Gothic/Medieval Architecture)",
+        "url": "https://www.minecraft.net",
+        "license_or_note": "Design reference only — zero external code, textures, models, audio, or trademarks copied; all Taros UI, shaders, systems, and 3D architecture are original implementations.",
+    },
+    {
+        "name": "OpenXR Standard (Khronos Group) — Headset Compatibility",
+        "role": "Open Runtime Standard Interface (Meta Quest / Oculus, Valve Index, HTC Vive, Pico 4, Windows Mixed Reality via Godot 4.3 OpenXR)",
+        "url": "https://www.khronos.org/openxr/",
+        "license_or_note": "Standard API compatibility only (Apache-2.0 OpenXR specification/headers via Godot Engine 4.3+); zero proprietary vendor SDK binaries bundled and all headset brand names remain trademarks of their respective owners.",
+    },
 ]
 
 USAGE_STATUS_NOTICE = (
@@ -206,13 +225,23 @@ COPYRIGHT_TERMS_AND_CONDITIONS = [
         ),
     },
     {
-        "scope": "CC0 1.0 Assets (Quaternius, Poly Haven, OpenGameArt, Grab3D, RamonLinares/atlas-09, ToxSam/Polygonal Mind, Kenney, Hugging Face)",
+        "scope": "CC0 1.0 Assets (Quaternius, Poly Haven, OpenGameArt real-human voice packs & creatures/audio, Grab3D, RamonLinares/atlas-09, ToxSam/Polygonal Mind, Kenney voiceover/SFX/UI, KayKit, Hugging Face)",
         "license": "CC0 1.0 Universal",
         "url": "https://creativecommons.org/publicdomain/zero/1.0/",
         "terms": (
             "Creators waive all copyright and related rights to the fullest extent permitted by law. Assets may be "
             "copied, modified, distributed, and performed — even for commercial purposes — without permission or "
             "mandatory attribution. Provided AS IS without warranties; creators are credited voluntarily for audit traceability."
+        ),
+    },
+    {
+        "scope": "CC-BY 3.0 Assets (Holly Daniel Female Merchant Real-Human Voices via OpenGameArt.org)",
+        "license": "CC-BY 3.0",
+        "url": "https://creativecommons.org/licenses/by/3.0/",
+        "terms": (
+            "May be shared, adapted, and used commercially provided appropriate credit is given (creator, title, "
+            "source URL, license link) and modifications are indicated (silence-split, trimmed, normalized to 44.1kHz "
+            "mono OGG Vorbis). Provided AS IS without warranties."
         ),
     },
     {
@@ -265,15 +294,18 @@ COPYRIGHT_TERMS_AND_CONDITIONS = [
         ),
     },
     {
-        "scope": "Design & Research Reference Notice (Sketchfab / Vault 3D & Mine Piece Wiki / Rivrs)",
+        "scope": "Design & Research Reference Notice (Sketchfab / Vault 3D, Mine Piece Wiki / Rivrs, ARK Mods, JourneyMap, Valorant & Apex Legends, Minecraft: Java Edition & RPG-Hud, OpenXR)",
         "license": "Reference Only — Separate Copyrights Reserved",
         "url": "https://rivrs-documentations.gitbook.io/mineberry-wiki/minepiece-wiki-en",
         "terms": (
             "Vault Models characters integrated into this project are used strictly under their published CC-BY 4.0 "
-            "license (https://sketchfab.com/Vault_Models | https://vault3d.app). The Mine Piece Wiki (Rivrs / Mineberry) "
-            "was consulted strictly as a high-level gameplay design reference (sailing boat tiers, ability fruit categories, "
-            "sea-water weakness). All external trademarks, wiki text, art, code, and proprietary IP remain the exclusive "
-            "property of their respective owners and are NOT copied or claimed here."
+            "license (https://sketchfab.com/Vault_Models | https://vault3d.app). The Mine Piece Wiki (Rivrs / Mineberry), "
+            "ARK community mod concepts, JourneyMap, Valorant/Apex Legends tutorial flows, Minecraft: Java Edition "
+            "(title/HUD/water/thermal/architectural concepts), and RPG-Hud were consulted strictly as high-level "
+            "gameplay/UX design references. OpenXR (Khronos Group) is supported solely via Godot Engine 4.3+'s open "
+            "runtime interface for headset compatibility (Meta Quest / Oculus, Valve Index, HTC Vive, Pico 4, Windows MR) "
+            "with zero proprietary vendor SDK binaries bundled. All external trademarks, wiki text, art, code, and "
+            "proprietary IP remain the exclusive property of their respective owners and are NOT copied or claimed here."
         ),
     },
 ]

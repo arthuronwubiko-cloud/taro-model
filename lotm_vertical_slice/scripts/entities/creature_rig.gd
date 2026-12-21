@@ -37,6 +37,10 @@ var _fresnel_overlay: ShaderMaterial = null
 
 static var _fresnel_shader: Shader = null
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		NodeUtils.clear_meshes_recursive(self)
+
 static func _get_fresnel_shader() -> Shader:
 	if _fresnel_shader == null:
 		_fresnel_shader = Shader.new()

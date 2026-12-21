@@ -408,6 +408,8 @@ func sync_mounted_entities_and_world(delta: float, move_ctx: Dictionary) -> void
 		})
 
 func _update_region_discovery() -> void:
+	if _player.tutorial_system != null and _player.tutorial_system.is_active():
+		return
 	var new_region: String = _player.world.get_region_name(_player.global_position)
 	if new_region == _player.current_region:
 		return

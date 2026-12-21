@@ -420,17 +420,18 @@ static func build_harbor_pier_and_lighthouse(world: Node3D, add_cb: Callable) ->
 	ccol.position = Vector3(-19.5, -0.05, 0.0)
 	pier.add_child(ccol)
 
-	var port_glb := _spawn_prop_glb("%s/q_port.glb" % ENV_ROOT, Vector3(-11.0, 0.28, -4.5), 90.0, 1.15, "building")
+	# Pier pergola & dock crane posts aligned 100% squarely onto the 28m x 8m deck (Y=0.30, X in [-13.5,13.5], Z in [-3.4,3.4])
+	var port_glb := _spawn_prop_glb("%s/q_port.glb" % ENV_ROOT, Vector3(-9.2, 0.30, -0.15), 90.0, 0.56, "building")
 	if port_glb != null:
 		pier.add_child(port_glb)
-	var dock_glb := _spawn_prop_glb("%s/q_dock.glb" % ENV_ROOT, Vector3(8.5, 0.16, 4.2), 0.0, 1.0, "prop")
+	var dock_glb := _spawn_prop_glb("%s/q_dock.glb" % ENV_ROOT, Vector3(8.2, 0.30, 0.0), 0.0, 0.85, "prop")
 	if dock_glb != null:
 		pier.add_child(dock_glb)
-	for cx in [-6.0, 6.0]:
-		var cannon := _spawn_prop_glb("%s/q_cannon.glb" % PROP_ROOT, Vector3(cx, 0.3, -2.8), 180.0, 1.0, "prop")
+	for cx in [-2.4, 4.2]:
+		var cannon := _spawn_prop_glb("%s/q_cannon.glb" % PROP_ROOT, Vector3(cx, 0.30, -2.8), 180.0, 1.0, "prop")
 		if cannon != null:
 			pier.add_child(cannon)
-	var anchor := _spawn_prop_glb("%s/q_anchor.glb" % PROP_ROOT, Vector3(11.5, 0.3, -2.2), 25.0, 1.0, "prop")
+	var anchor := _spawn_prop_glb("%s/q_anchor.glb" % PROP_ROOT, Vector3(11.5, 0.30, -2.2), 25.0, 1.0, "prop")
 	if anchor != null:
 		pier.add_child(anchor)
 	var barrels := _spawn_prop_glb("%s/ph_barrels.glb" % PROP_ROOT, Vector3(-4.0, 0.3, 2.2), 45.0, 1.0, "prop")
@@ -639,8 +640,10 @@ static func _get_extracted_mesh(glb_path: String) -> Mesh:
 		var found := _find_first_mesh(inst)
 		if found != null:
 			_extracted_mesh_cache[glb_path] = found
+			NodeUtils.clear_meshes_recursive(inst)
 			inst.free()
 			return found
+		NodeUtils.clear_meshes_recursive(inst)
 		inst.free()
 	return null
 
@@ -1025,25 +1028,28 @@ static func build_natural_cave(cave_def: Dictionary, add_cb: Callable) -> Static
 		ore_tint = Color(1.0, 0.82, 0.26)
 		ore_glb_path = "%s/ores/pm-crystal-crossroads__Crystal_Small_01.glb" % PROP_ROOT
 
-	var ore_mat := StandardMaterial3D.new()
-	ore_mat.albedo_color = ore_tint
-	ore_mat.metallic = 0.35
-	ore_mat.roughness = 0.22
-	ore_mat.emission_enabled = true
-	ore_mat.emission = ore_tint
-	ore_mat.emission_energy_multiplier = 0.95
+	var ore_mat := ToonMaterialLibrary.create_material("crystal", {
+		"albedo_color": ore_tint,
+		"emission_color": ore_tint,
+		"emission_energy": 0.92,
+		"outline": false,
+	})
 
 	var ore_positions := [
-		Vector3(-radius * 0.42, 0.0, radius * 0.28),
-		Vector3(radius * 0.38, 0.0, radius * 0.32),
-		Vector3(0.0, 0.0, radius * 0.56),
+		Vector3(-radius * 0.46, 0.0, radius * 0.24),
+		Vector3(radius * 0.44, 0.0, radius * 0.28),
+		Vector3(0.0, 0.0, radius * 0.58),
 	]
 	for oi in range(ore_positions.size()):
 		var oglb := Model3DLoader.load_third_party_glb(ore_glb_path)
 		if oglb != null:
-			oglb.position = ore_positions[oi]
-			oglb.scale = Vector3.ONE * (0.42 if oi == 2 else 0.34)
+			var raw_box := Model3DLoader.get_model_aabb(oglb)
+			var target_h := 1.52 if oi == 2 else 1.28
+			var norm_s := target_h / maxf(raw_box.size.y, 0.25)
+			oglb.scale = Vector3.ONE * norm_s
 			oglb.rotation_degrees.y = float(oi) * 95.0
+			var center_xz := Vector3(raw_box.get_center().x, raw_box.position.y, raw_box.get_center().z)
+			oglb.position = ore_positions[oi] - (oglb.basis * center_xz) - Vector3(0.0, 0.06, 0.0)
 			for child in oglb.find_children("*", "MeshInstance3D", true, false):
 				var mi := child as MeshInstance3D
 				mi.material_override = ore_mat

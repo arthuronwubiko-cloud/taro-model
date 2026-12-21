@@ -32,6 +32,16 @@ var _handled_network_nonces: Dictionary = {}
 var hud: HUDController
 var save_manager: SaveManager
 var audio_manager: AudioManager
+var tutorial_system: TutorialModeSystem = null
+var tutorial_proving_grounds: TutorialProvingGrounds = null
+var vr_xr_manager: VRXRManager = null
+var water_flow_system: WaterFlowSystem = null
+var thermodynamics_system: ThermodynamicsAndFluxSystem = null
+var guild_system: GuildSystem = null
+var modular_smeltery_system: ModularSmelteryForgingSystem = null
+var create_kinetics_system: CreateKineticsSystem = null
+var meditation_system: MeditationCultivationSystem = null
+var harvest_food_system: HarvestFoodAndPerfumeSystem = null
 
 func _ready() -> void:
 	randomize()
@@ -144,6 +154,44 @@ func _ready() -> void:
 	add_child(sleep_system)
 	world_manager.sleep_system = sleep_system
 
+	water_flow_system = WaterFlowSystem.new()
+	water_flow_system.name = "WaterFlowSystem"
+	add_child(water_flow_system)
+	water_flow_system.build_dawnlight_town_aqueduct(Vector3i(8, 0, -6))
+	water_flow_system.build_water_channel_visuals(world_manager)
+
+	thermodynamics_system = ThermodynamicsAndFluxSystem.new()
+	thermodynamics_system.name = "ThermodynamicsAndFluxSystem"
+	thermodynamics_system.set_water_flow_system(water_flow_system)
+	add_child(thermodynamics_system)
+	var aqueduct_turbine_pos: Vector3 = water_flow_system.cell_to_world_center(Vector3i(10, 0, -6))
+	thermodynamics_system.register_flux_node("town_hydro_dynamo", "hydro_kinetic_dynamo", aqueduct_turbine_pos)
+	thermodynamics_system.register_flux_node("town_energy_cell", "thermal_energy_cell", aqueduct_turbine_pos + Vector3(0.0, 0.0, 3.0))
+	thermodynamics_system.connect_fluxduct("town_hydro_dynamo", "town_energy_cell", 200.0)
+
+	guild_system = GuildSystem.new()
+	guild_system.name = "GuildSystem"
+	add_child(guild_system)
+	guild_system.register_member(String(identity["name"]))
+
+	modular_smeltery_system = ModularSmelteryForgingSystem.new()
+	modular_smeltery_system.name = "ModularSmelteryForgingSystem"
+	modular_smeltery_system.set_water_flow_system(water_flow_system)
+	add_child(modular_smeltery_system)
+
+	create_kinetics_system = CreateKineticsSystem.new()
+	create_kinetics_system.name = "CreateKineticsSystem"
+	create_kinetics_system.set_water_flow_system(water_flow_system)
+	create_kinetics_system.set_thermodynamics_system(thermodynamics_system)
+	add_child(create_kinetics_system)
+	create_kinetics_system.setup_dawnlight_town_mill(Vector3i(8, 0, -6))
+	create_kinetics_system.build_steampunk_mill_visuals(world_manager)
+
+	meditation_system = MeditationCultivationSystem.new()
+	meditation_system.name = "MeditationCultivationSystem"
+	add_child(meditation_system)
+	player.meditation_system = meditation_system
+
 	combat_feedback = CombatFeedbackSystem.new()
 	combat_feedback.name = "CombatFeedbackSystem"
 	add_child(combat_feedback)
@@ -199,6 +247,9 @@ func _ready() -> void:
 	skill_tree.skill_event.connect(hud.push_log)
 	story_system.story_notice.connect(hud.push_log)
 	weather_system.crisis_alert.connect(hud.push_log)
+	meditation_system.pathway_breakthrough.connect(func(old_seq: int, new_seq: int, xp_sac: int, _surge: Dictionary):
+		hud.push_log("PATHWAY BREAKTHROUGH! Sequence %d -> Sequence %d (Sacrificed %s XP)" % [old_seq, new_seq, MeditationCultivationSystem.format_xp_compact(xp_sac)])
+	)
 	combat_and_crafting.skill_tree = skill_tree
 	teleport_system.skill_tree = skill_tree
 	aura_haki.skill_tree = skill_tree
@@ -220,6 +271,25 @@ func _ready() -> void:
 		audio_manager.name = "AudioManager"
 		add_child(audio_manager)
 	audio_manager.bind_game_systems(world_manager, player, hud, combat_feedback, weather_system, settings_system, progression, combat_and_crafting, teleport_system, story_system)
+
+	tutorial_system = TutorialModeSystem.new()
+	tutorial_system.name = "TutorialModeSystem"
+	add_child(tutorial_system)
+	tutorial_system.setup(settings_system, dialogue_system, audio_manager)
+	player.tutorial_system = tutorial_system
+	player.combat_hit_landed.connect(func(_enemy: EnemyEntity):
+		if tutorial_system != null and tutorial_system.is_active():
+			tutorial_system.record_melee_hit()
+	)
+	tutorial_system.tutorial_started.connect(_on_tutorial_started)
+	tutorial_system.tutorial_graduated.connect(_on_tutorial_graduated)
+	hud.attach_tutorial_system(tutorial_system)
+
+	vr_xr_manager = VRXRManager.new()
+	vr_xr_manager.name = "VRXRManager"
+	add_child(vr_xr_manager)
+	player.vr_xr_manager = vr_xr_manager
+	vr_xr_manager.setup(player, settings_system, progression, combat_and_crafting, story_system, hud)
 
 	# Wire global story/achievement events (single level-up handler; HUD no longer duplicates it)
 	progression.leveled_up.connect(func(lvl: int):
@@ -290,6 +360,13 @@ func _ready() -> void:
 	add_child(villager_trades)
 	villager_trades.bind_systems(progression, combat_and_crafting, fruit_system, dialogue_system)
 	villager_trades.bind_job_crafting_system(job_crafting)
+	harvest_food_system = HarvestFoodAndPerfumeSystem.new()
+	harvest_food_system.name = "HarvestFoodAndPerfumeSystem"
+	add_child(harvest_food_system)
+	harvest_food_system.bind_systems(progression, combat_and_crafting)
+	player.harvest_food_system = harvest_food_system
+	villager_trades.bind_harvest_food_system(harvest_food_system)
+	hud.attach_harvest_food_system(harvest_food_system, guild_system, fruit_system, meditation_system)
 	villager_trades.sync_villagers_from_world(world_manager.npcs)
 	villager_trades.villager_theft_reacted.connect(func(_id: String, _ws: String, msg: String):
 		hud.push_log(msg)
@@ -492,7 +569,7 @@ func _spawn_biome_ark_creatures() -> void:
 		{"species": "Cryo_Wraith",       "lvl": 64,  "pos": Vector3(-44, 2.0, 74)},
 		{"species": "Permafrost_Beetle", "lvl": 38,  "pos": Vector3(-68, 2.0, 26)},
 		# Tinkertown & Metropolis Outskirts (5)
-		{"species": "Alley_Gargoyle",    "lvl": 24,  "pos": Vector3(24, 1.5, 28)},
+		{"species": "Alley_Gargoyle",    "lvl": 24,  "pos": Vector3(48, 1.5, 44)},
 		{"species": "Clockwork_Stalker", "lvl": 60,  "pos": Vector3(54, 2.0, 40)},
 		{"species": "Steam_Sentinel",    "lvl": 82,  "pos": Vector3(84, 2.0, 64)},
 		{"species": "Oni_Hanpon",        "lvl": 95,  "pos": Vector3(46, 2.0, 74)},
@@ -521,14 +598,23 @@ func _spawn_biome_ark_creatures() -> void:
 			_spawn_one_creature(s, k)
 
 func _spawn_one_creature(s: Dictionary, k: int) -> void:
-	var enemy := EnemyEntity.new()
-	enemy.name = "Creature_%s_%d" % [s["species"], k]
-	add_child(enemy)
+	var sp_name := String(s["species"])
 	var p: Vector3 = s["pos"] + Vector3(cos(k * 2.1) * 4.0 * k, 0.0, sin(k * 2.1) * 4.0 * k)
+	var sp_data: Dictionary = EnemyEntity.SPECIES_CATALOG.get(sp_name, {}) as Dictionary
+	var temp: String = String(sp_data.get("temperament", "Aggressive"))
+	if temp != "Passive":
+		var xz := Vector2(p.x, p.z)
+		if xz.length() < EnemyEntity.HUB_SAFE_ZONE_RADIUS:
+			var push_dir: Vector2 = xz.normalized() if xz.length() > 0.01 else Vector2(1.0, 0.0)
+			var safe_xz: Vector2 = push_dir * (EnemyEntity.HUB_SAFE_ZONE_RADIUS + 6.0)
+			p.x = safe_xz.x
+			p.z = safe_xz.y
+	var enemy := EnemyEntity.new()
+	enemy.name = "Creature_%s_%d" % [sp_name, k]
+	add_child(enemy)
 	var ground_y := world_manager.get_terrain_height(p.x, p.z)
 	if ground_y < -2.0:
 		ground_y = maxf(ground_y, world_manager.get_ocean_wave_height(p.x, p.z))
-	var sp_name := String(s["species"])
 	enemy.setup_species(sp_name, int(s["lvl"]), Vector3(p.x, ground_y + 1.5, p.z), player, progression)
 	register_enemy_defeat_handler(enemy, sp_name)
 
@@ -573,3 +659,29 @@ func _process(delta: float) -> void:
 		creature_storage.tick_hatchery(delta)
 	if has_nanny:
 		creature_storage.tick_nanny_imprint(delta)
+
+
+func _on_tutorial_started() -> void:
+	if tutorial_proving_grounds == null:
+		tutorial_proving_grounds = TutorialProvingGrounds.new()
+		tutorial_proving_grounds.name = "TutorialProvingGrounds"
+		tutorial_proving_grounds.position = TutorialProvingGrounds.ISOLATED_ORIGIN
+		add_child(tutorial_proving_grounds)
+		tutorial_proving_grounds.bind_tutorial_system(tutorial_system)
+	tutorial_proving_grounds.visible = true
+	tutorial_proving_grounds.sync_from_system()
+	if player != null:
+		player.global_position = tutorial_proving_grounds.get_spawn_position()
+		player.velocity = Vector3.ZERO
+
+
+func _on_tutorial_graduated(skipped: bool) -> void:
+	if tutorial_proving_grounds != null:
+		tutorial_proving_grounds.visible = false
+	if player != null and world_manager != null:
+		var spawn_y: float = world_manager.get_terrain_height(0.0, 6.0) + 0.05
+		player.global_position = Vector3(0.0, spawn_y, 6.0)
+		player.velocity = Vector3.ZERO
+	if hud != null:
+		hud.push_log("Tutorial skipped — welcome to the world!" if skipped else "Proving Grounds complete! Welcome to Legends of the Taros.")
+

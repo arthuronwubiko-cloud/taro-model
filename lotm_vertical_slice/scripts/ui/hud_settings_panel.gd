@@ -11,6 +11,7 @@ const TAB_DEFS: Array[Array] = [
 	["video", "Video"],
 	["audio", "Audio"],
 	["controller", "Controller"],
+	["vr", "VR / XR"],
 	["session", "Session"],
 	["controls", "Controls"],
 	["credits", "Credits"]
@@ -49,6 +50,7 @@ static func build(hud: HUDController) -> void:
 	_build_video_tab(hud, tabs["video"] as VBoxContainer, sync_fns)
 	_build_audio_tab(hud, tabs["audio"] as VBoxContainer, sync_fns)
 	_build_controller_tab(hud, tabs["controller"] as VBoxContainer)
+	_build_vr_tab(hud, tabs["vr"] as VBoxContainer, sync_fns)
 	_build_session_tab(hud, tabs["session"] as VBoxContainer, sync_fns)
 	_build_controls_tab(tabs["controls"] as VBoxContainer)
 	_build_credits_tab(hud, tabs["credits"] as VBoxContainer)
@@ -244,10 +246,24 @@ static func _build_general_camera_and_hud(hud: HUDController, gen_v: VBoxContain
 	_add_check(hud, hud_grid, sync_fns, "Camera Shake", func(): return ss.camera_shake_enabled, func(on: bool): ss.camera_shake_enabled = on)
 	_add_check(hud, hud_grid, sync_fns, "Opt-In Local Diagnostics", func(): return ss.diagnostics_enabled, func(on: bool): ss.diagnostics_enabled = on)
 	_add_check(hud, hud_grid, sync_fns, "Auto-Pause Solo in [Esc] Menu", func(): return ss.auto_pause_in_menu, func(on: bool): _on_auto_pause_toggled(hud, ss, on))
+	_add_check(hud, hud_grid, sync_fns, "Directional Audio Captions", func(): return ss.directional_audio_captions, func(on: bool): ss.directional_audio_captions = on)
 	gen_v.add_child(hud_grid)
 
-	_add_slider(hud, gen_v, sync_fns, "HUD Scale: %.0f%%", 85.0, 125.0, 5.0, func(): return ss.ui_scale * 100.0, func(v: float): ss.ui_scale = v / 100.0)
+	var a11y_row := HFlowContainer.new()
+	a11y_row.add_theme_constant_override("h_separation", 8)
+	_add_option(hud, a11y_row, sync_fns, "HUD Style: ", SettingsSystem.HUD_STYLES, func(): return ss.hud_style, func(v: String):
+		ss.hud_style = v
+		if hud.has_method("set_hud_style"):
+			hud.call("set_hud_style", v)
+	)
+	_add_option(hud, a11y_row, sync_fns, "HUD Mode: ", SettingsSystem.HUD_MODES, func(): return ss.hud_mode, func(v: String): ss.hud_mode = v)
+	_add_option(hud, a11y_row, sync_fns, "Colorblind Palette: ", SettingsSystem.COLORBLIND_MODES, func(): return ss.colorblind_mode, func(v: String): ss.colorblind_mode = v)
+	gen_v.add_child(a11y_row)
+
+	_add_slider(hud, gen_v, sync_fns, "HUD Scale: %.0f%%", 85.0, 135.0, 5.0, func(): return ss.ui_scale * 100.0, func(v: float): ss.ui_scale = v / 100.0)
+	_add_slider(hud, gen_v, sync_fns, "HUD Opacity: %.0f%%", 40.0, 100.0, 5.0, func(): return ss.hud_opacity * 100.0, func(v: float): ss.hud_opacity = v / 100.0)
 	_add_slider(hud, gen_v, sync_fns, "Caption Text Size: %.0fpx", 14.0, 24.0, 1.0, func(): return float(ss.caption_text_size), func(v: float): ss.caption_text_size = int(v))
+	_add_slider(hud, gen_v, sync_fns, "Subtitle Background Opacity: %.0f%%", 35.0, 95.0, 5.0, func(): return ss.subtitle_bg_opacity * 100.0, func(v: float): ss.subtitle_bg_opacity = v / 100.0)
 	_add_check(hud, gen_v, sync_fns, "Creative Mode (Double-Tap Space to Fly)", func(): return ss.creative_mode, func(on: bool):
 		ss.creative_mode = on
 		hud.push_log("Creative Mode: %s" % ("ENABLED" if on else "DISABLED"))
@@ -341,9 +357,149 @@ static func _build_audio_tab(hud: HUDController, aud_v: VBoxContainer, sync_fns:
 	_add_slider(hud, aud_v, sync_fns, "Dialogue / Cutscene Voice Volume: %.0f%%", 0.0, 100.0, 5.0, func(): return ss.voice_volume * 100.0, func(v: float): ss.voice_volume = v / 100.0)
 	_add_slider(hud, aud_v, sync_fns, "Ambient Whisper Volume: %.0f%%", 0.0, 100.0, 5.0, func(): return ss.ambient_volume * 100.0, func(v: float): ss.ambient_volume = v / 100.0)
 	_add_slider(hud, aud_v, sync_fns, "Voice Speech Rate: %.2fx", 0.75, 1.35, 0.05, func(): return ss.voice_rate_scale, func(v: float): ss.voice_rate_scale = v)
+	_add_check(hud, aud_v, sync_fns, "Prefer Real Human Voice-Actor Clips", func(): return ss.prefer_real_human_voices, func(on: bool): ss.prefer_real_human_voices = on)
 	_add_check(hud, aud_v, sync_fns, "Enable Spoken Cutscene & NPC Voices", func(): return ss.tts_voices_enabled, func(on: bool): ss.tts_voices_enabled = on)
+	_add_check(hud, aud_v, sync_fns, "Enable Ambient NPC Chatter (Unprompted)", func(): return ss.ambient_npc_chatter_enabled, func(on: bool): ss.ambient_npc_chatter_enabled = on)
 	_add_check(hud, aud_v, sync_fns, "Enable Ambient Biome Whispers", func(): return ss.ambient_whispers_enabled, func(on: bool): ss.ambient_whispers_enabled = on)
 	_add_check(hud, aud_v, sync_fns, "Show Typewriter Dialogue Subtitles", func(): return ss.subtitles_enabled, func(on: bool): ss.subtitles_enabled = on)
+	_build_voice_selector_section(hud, aud_v, sync_fns, ss)
+
+
+static func _build_voice_selector_section(hud: HUDController, aud_v: VBoxContainer, sync_fns: Array[Callable], ss: SettingsSystem) -> void:
+	aud_v.add_child(HSeparator.new())
+	var hdr := Label.new()
+	hdr.text = "PLAYER VOICE & CUSTOM SELF-VOICE PACKS"
+	UITheme.apply_bold_font(hdr, 13, UITheme.COLOR_BRASS_BRIGHT)
+	aud_v.add_child(hdr)
+
+	var profile_ids: Array[String] = []
+	var profile_opt := OptionButton.new()
+	profile_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var profiles_raw: Array = []
+	if hud.dialogue_system != null and hud.dialogue_system.has_method("get_player_voice_profiles"):
+		profiles_raw = hud.dialogue_system.call("get_player_voice_profiles")
+	if profiles_raw.is_empty():
+		for pid: String in SettingsSystem.PLAYER_VOICE_PROFILES:
+			profile_ids.append(pid)
+			profile_opt.add_item("Voice: " + pid.replace("_", " ").capitalize())
+	else:
+		for p_item: Variant in profiles_raw:
+			if p_item is Dictionary:
+				var d: Dictionary = p_item as Dictionary
+				var pid: String = String(d.get("id", "heroic_baritone"))
+				var label_txt: String = String(d.get("label", d.get("name", pid.replace("_", " ").capitalize())))
+				profile_ids.append(pid)
+				profile_opt.add_item("Voice: " + label_txt)
+			else:
+				var pid_s: String = String(p_item)
+				profile_ids.append(pid_s)
+				profile_opt.add_item("Voice: " + pid_s.replace("_", " ").capitalize())
+	profile_opt.selected = maxi(0, profile_ids.find(ss.player_voice_profile))
+	profile_opt.item_selected.connect(func(idx: int):
+		if idx >= 0 and idx < profile_ids.size():
+			ss.player_voice_profile = profile_ids[idx]
+			hud._apply_settings_now()
+			UITheme.play_ui_sfx("click", profile_opt)
+	)
+	aud_v.add_child(profile_opt)
+	sync_fns.append(func():
+		var ix: int = profile_ids.find(ss.player_voice_profile)
+		if ix >= 0:
+			profile_opt.selected = ix
+	)
+
+	_add_slider(hud, aud_v, sync_fns, "Player Voice Pitch: %.2fx", 0.80, 1.25, 0.05, func(): return ss.player_voice_pitch, func(v: float): ss.player_voice_pitch = v)
+
+	var pack_opt := OptionButton.new()
+	pack_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var status_lbl := Label.new()
+	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	status_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+	status_lbl.add_theme_font_size_override("font_size", 12)
+
+	var rescan_packs := func() -> void:
+		pack_opt.clear()
+		var packs: Array = []
+		var dir_path: String = "user://custom_voices/"
+		if hud.dialogue_system != null:
+			if hud.dialogue_system.has_method("scan_custom_voice_packs"):
+				packs = hud.dialogue_system.call("scan_custom_voice_packs")
+			if hud.dialogue_system.has_method("get_custom_voices_dir_path"):
+				dir_path = String(hud.dialogue_system.call("get_custom_voices_dir_path"))
+		pack_opt.add_item("Custom Pack: (None / Built-in Profile)")
+		pack_opt.set_item_metadata(0, "")
+		var sel_idx: int = 0
+		for pk: Variant in packs:
+			var pk_name: String = String(pk.get("name", pk.get("id", ""))) if pk is Dictionary else String(pk)
+			if pk_name.is_empty():
+				continue
+			var item_idx: int = pack_opt.item_count
+			pack_opt.add_item("Custom Pack: " + pk_name)
+			pack_opt.set_item_metadata(item_idx, pk_name)
+			if pk_name == ss.custom_voice_pack:
+				sel_idx = item_idx
+		pack_opt.selected = sel_idx
+		status_lbl.text = "Drop .ogg / .wav clips (attack_1, heavy_1, dodge_1, hurt_1, greeting_1, victory_1) into:\n%s  (%d pack(s) found)" % [dir_path, packs.size()]
+
+	pack_opt.item_selected.connect(func(idx: int):
+		var meta: String = String(pack_opt.get_item_metadata(idx))
+		ss.custom_voice_pack = meta
+		if not meta.is_empty():
+			ss.player_voice_profile = "custom_user"
+		hud._apply_settings_now()
+		hud._sync_settings_ui.call()
+	)
+	aud_v.add_child(pack_opt)
+	rescan_packs.call()
+
+	var btn_row := HFlowContainer.new()
+	btn_row.add_theme_constant_override("h_separation", 8)
+	btn_row.add_theme_constant_override("v_separation", 6)
+
+	var preview_btn := Button.new()
+	preview_btn.text = "Preview Voice"
+	UITheme.apply_button_icon(preview_btn, "play", 16)
+	UITheme.style_button(preview_btn, "primary", ss.high_contrast_hud)
+	preview_btn.pressed.connect(func():
+		UITheme.play_ui_sfx("click", preview_btn)
+		if hud.dialogue_system == null:
+			hud.push_log("Voice system not ready.")
+			return
+		if ss.player_voice_profile == "custom_user" and hud.dialogue_system.has_method("preview_custom_voice"):
+			hud.dialogue_system.call("preview_custom_voice")
+		elif hud.dialogue_system.has_method("preview_player_voice"):
+			hud.dialogue_system.call("preview_player_voice", ss.player_voice_profile)
+		hud.push_log("Previewing voice profile: %s" % ss.player_voice_profile)
+	)
+	btn_row.add_child(preview_btn)
+
+	var rescan_btn := Button.new()
+	rescan_btn.text = "Rescan Custom Voices"
+	UITheme.style_button(rescan_btn, "secondary", ss.high_contrast_hud)
+	rescan_btn.pressed.connect(func():
+		UITheme.play_ui_sfx("click", rescan_btn)
+		rescan_packs.call()
+		hud.push_log("Rescanned user://custom_voices/.")
+	)
+	btn_row.add_child(rescan_btn)
+
+	var open_folder_btn := Button.new()
+	open_folder_btn.text = "Open Voices Folder"
+	UITheme.style_button(open_folder_btn, "ghost", ss.high_contrast_hud)
+	open_folder_btn.pressed.connect(func():
+		UITheme.play_ui_sfx("click", open_folder_btn)
+		var folder_path: String = ProjectSettings.globalize_path("user://custom_voices/")
+		if hud.dialogue_system != null and hud.dialogue_system.has_method("get_custom_voices_dir_path"):
+			folder_path = String(hud.dialogue_system.call("get_custom_voices_dir_path"))
+		DirAccess.make_dir_recursive_absolute(folder_path)
+		if DisplayServer.get_name() != "headless":
+			OS.shell_open(folder_path)
+		hud.push_log("Custom voices folder: %s" % folder_path)
+	)
+	btn_row.add_child(open_folder_btn)
+
+	aud_v.add_child(btn_row)
+	aud_v.add_child(status_lbl)
 
 
 static func _build_controller_tab(hud: HUDController, v: VBoxContainer) -> void:
@@ -566,6 +722,96 @@ static func _build_report_form(hud: HUDController, ses_v: VBoxContainer) -> void
 	ses_v.add_child(rep_det_row)
 
 
+static func _build_vr_tab(hud: HUDController, vr_v: VBoxContainer, sync_fns: Array[Callable]) -> void:
+	var hdr := Label.new()
+	hdr.text = "VR / XR (Oculus & OpenXR)"
+	UITheme.apply_bold_font(hdr, 14, UITheme.COLOR_BRASS_BRIGHT)
+	vr_v.add_child(hdr)
+
+	var status_lbl := Label.new()
+	status_lbl.name = "VRRuntimeStatusLabel"
+	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	status_lbl.add_theme_color_override("font_color", Color(0.72, 0.90, 0.98))
+	vr_v.add_child(status_lbl)
+
+	var headsets_lbl := Label.new()
+	headsets_lbl.name = "VRSupportedHeadsetsLabel"
+	headsets_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	headsets_lbl.text = "Supported Headsets: Oculus / Meta Quest, Valve Index, HTC Vive, Pico & OpenXR"
+	headsets_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+	vr_v.add_child(headsets_lbl)
+
+	var tip_lbl := Label.new()
+	tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	tip_lbl.text = "Tip: Flat desktop mode starts automatically when no headset is active. To enter stereo VR on PC/Quest Link/SteamVR, launch with --xr-mode on."
+	tip_lbl.add_theme_font_size_override("font_size", 12)
+	tip_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+	vr_v.add_child(tip_lbl)
+	vr_v.add_child(HSeparator.new())
+
+	if hud.settings_system == null:
+		status_lbl.text = "Status: " + VRXRManager.DEFAULT_DESKTOP_STATUS
+		return
+
+	var ss: SettingsSystem = hud.settings_system
+	var refresh_vr_status := func():
+		var mgr: VRXRManager = (hud.player.vr_xr_manager if (hud.player != null and "vr_xr_manager" in hud.player) else null) as VRXRManager
+		if mgr != null:
+			status_lbl.text = "Status: " + mgr.runtime_status
+		else:
+			status_lbl.text = "Status: " + (VRXRManager.DEFAULT_DESKTOP_STATUS if ss.vr_enabled else VRXRManager.DISABLED_DESKTOP_STATUS)
+	refresh_vr_status.call()
+	sync_fns.append(refresh_vr_status)
+
+	_add_check(hud, vr_v, sync_fns, "Enable VR / OpenXR Auto-Detection (Oculus / Meta Quest / SteamVR)", func(): return ss.vr_enabled, func(on: bool):
+		ss.vr_enabled = on
+		refresh_vr_status.call()
+	)
+
+	var opt_row := HFlowContainer.new()
+	opt_row.add_theme_constant_override("h_separation", 8)
+	opt_row.add_theme_constant_override("v_separation", 6)
+	_add_option(hud, opt_row, sync_fns, "Locomotion: ", SettingsSystem.VR_LOCOMOTION_MODES, func(): return ss.vr_locomotion_mode, func(v: String): ss.vr_locomotion_mode = v)
+	_add_option(hud, opt_row, sync_fns, "Turning: ", SettingsSystem.VR_TURN_MODES, func(): return ss.vr_turn_mode, func(v: String): ss.vr_turn_mode = v)
+	_add_option(hud, opt_row, sync_fns, "Snap Angle (°): ", SettingsSystem.VR_SNAP_TURN_ANGLES, func(): return str(int(round(ss.vr_snap_turn_angle))), func(v: String): ss.vr_snap_turn_angle = float(v))
+	vr_v.add_child(opt_row)
+
+	var comfort_row := HFlowContainer.new()
+	comfort_row.add_theme_constant_override("h_separation", 12)
+	_add_check(hud, comfort_row, sync_fns, "Peripheral Comfort Vignette (Anti-Motion-Sickness)", func(): return ss.vr_comfort_vignette, func(on: bool): ss.vr_comfort_vignette = on)
+	_add_check(hud, comfort_row, sync_fns, "Seated VR Mode (+0.35m Eye Lift)", func(): return ss.vr_seated_mode, func(on: bool): ss.vr_seated_mode = on)
+	vr_v.add_child(comfort_row)
+
+	_add_slider(hud, vr_v, sync_fns, "VR Eye Height Offset: %+.2fm", -0.50, 0.50, 0.05, func(): return ss.vr_height_offset, func(v: float): ss.vr_height_offset = v)
+	_add_slider(hud, vr_v, sync_fns, "VR World Scale: %.2fx", 0.85, 1.15, 0.05, func(): return ss.vr_world_scale, func(v: float): ss.vr_world_scale = v)
+	_add_slider(hud, vr_v, sync_fns, "World-Space VR HUD Distance: %.2fm", 1.20, 2.80, 0.10, func(): return ss.vr_hud_distance, func(v: float): ss.vr_hud_distance = v)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 8)
+	var recenter_btn := Button.new()
+	recenter_btn.name = "RecenterVRViewButton"
+	recenter_btn.text = "Recenter VR View"
+	recenter_btn.pressed.connect(func():
+		var mgr: VRXRManager = (hud.player.vr_xr_manager if (hud.player != null and "vr_xr_manager" in hud.player) else null) as VRXRManager
+		if mgr != null and mgr.recenter_vr_view():
+			hud.push_log("VR HMD view & floating HUD recentered.")
+		else:
+			hud.push_log("VR Recenter queued (no active HMD session in Desktop Mode).")
+	)
+	btn_row.add_child(recenter_btn)
+
+	var reset_vr_btn := Button.new()
+	reset_vr_btn.name = "ResetVRDefaultsButton"
+	reset_vr_btn.text = "Reset VR Comfort Defaults"
+	reset_vr_btn.pressed.connect(func():
+		ss.reset_vr_defaults()
+		hud._apply_settings_now()
+		hud.push_log("VR / OpenXR settings restored to comfort defaults.")
+	)
+	btn_row.add_child(reset_vr_btn)
+	vr_v.add_child(btn_row)
+
+
 static func _build_controls_tab(ctl_v: VBoxContainer) -> void:
 	var kb_title := Label.new()
 	kb_title.text = "KEYBINDS & CONTROLS (Toggle on-HUD tip anytime with [F1])"
@@ -596,6 +842,15 @@ static func _build_controls_tab(ctl_v: VBoxContainer) -> void:
 • D-Pad Left/Up/Right — Skills Z/X/C | D-Pad Down — Bloodline Ability V
 • Start/Options — Stats & Quick Actions | Back/Share — Map"""
 	ctl_v.add_child(kb_pad)
+	ctl_v.add_child(HSeparator.new())
+
+	var kb_vr := Label.new()
+	kb_vr.autowrap_mode = TextServer.AUTOWRAP_WORD
+	kb_vr.text = """=== VR / OPENXR (Oculus / Meta Quest Touch, Valve Index, HTC Vive, Pico) ===
+• Left Stick / Pad — Smooth Locomotion or Parabolic Teleport Arc | Right Stick / Pad — Snap / Smooth Turn
+• Right Trigger — Primary Attack & Laser UI Click | Left Trigger / Grip — Interact & Grappling Hook
+• A / X — Jump | B / Right Grip — Dodge & Parry | Y / R3 — Radial Quick Wheel | Menu / L3 — Pause & VR Settings"""
+	ctl_v.add_child(kb_vr)
 
 
 static func _build_credits_tab(hud: HUDController, cred_v: VBoxContainer) -> void:

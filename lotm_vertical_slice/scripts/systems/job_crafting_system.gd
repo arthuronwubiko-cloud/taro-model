@@ -28,6 +28,18 @@ const STATION_PROXIMITY_RADIUS := 6.5
 const SNAP_GRID_SIZE := 4.0
 const MAX_STACK := 5000
 const MATERIAL_WEIGHT_MULT := 0.25
+const ARCHITECTURAL_PIECE_IDS: Array[String] = [
+	"arch_gothic_archway",
+	"arch_vaulted_corridor",
+	"arch_grand_double_door",
+	"arch_stained_glass_window",
+	"arch_grand_staircase",
+	"arch_battlement_parapet",
+	"arch_fluted_column",
+	"arch_cloister_roof",
+	"arch_stone_bridge",
+	"arch_floating_chandelier"
+]
 
 var starting_jobs: Array[Dictionary] = []
 var jobs_by_id: Dictionary = {}
@@ -700,12 +712,23 @@ func _consume_from_station_then_player(item_name: String, qty: int, station_uid:
 # ARK-Style Modular Shelter Building & Job House Placement
 # ---------------------------------------------------------------------------
 
+func get_architectural_pieces() -> Array[Dictionary]:
+	ensure_catalog_loaded()
+	var out: Array[Dictionary] = []
+	for pid in ARCHITECTURAL_PIECE_IDS:
+		if recipes_by_id.has(pid):
+			out.append((recipes_by_id[pid] as Dictionary).duplicate(true))
+	return out
+
+
 func snap_shelter_position(piece_id: String, raw_pos: Vector3, _yaw: float = 0.0) -> Vector3:
 	var snapped_x: float = round(raw_pos.x / SNAP_GRID_SIZE) * SNAP_GRID_SIZE
 	var snapped_z: float = round(raw_pos.z / SNAP_GRID_SIZE) * SNAP_GRID_SIZE
 	var snapped_y: float = raw_pos.y
-	if piece_id == "shelter_roof":
+	if piece_id == "shelter_roof" or piece_id == "arch_cloister_roof":
 		snapped_y = raw_pos.y + 3.2
+	elif piece_id == "arch_floating_chandelier":
+		snapped_y = raw_pos.y + 3.8
 	return Vector3(snapped_x, snapped_y, snapped_z)
 
 
@@ -731,10 +754,12 @@ func place_shelter_piece(
 	var pos: Vector3 = snap_shelter_position(piece_id, raw_pos, rot_y)
 	if world != null and world.has_method("get_terrain_height"):
 		var gy: float = float(world.call("get_terrain_height", pos.x, pos.z))
-		if piece_id != "shelter_roof":
-			pos.y = maxf(pos.y, gy)
-		else:
+		if piece_id == "shelter_roof" or piece_id == "arch_cloister_roof":
 			pos.y = gy + 3.2
+		elif piece_id == "arch_floating_chandelier":
+			pos.y = gy + 3.8
+		else:
+			pos.y = maxf(pos.y, gy)
 
 	var uid: String = "sh_%s_%d" % [piece_id, _next_uid]
 	_next_uid += 1
@@ -745,6 +770,8 @@ func place_shelter_piece(
 		"name": String(recipe.get("name", piece_id)),
 		"category": String(recipe.get("category", "shelter")),
 		"glb": String(recipe.get("glb", "")),
+		"auto_open": bool(recipe.get("auto_open", piece_id == "shelter_doorframe" or piece_id == "arch_grand_double_door")),
+		"door_open": false,
 		"pos": pos,
 		"rot_y": rot_y,
 		"node": null
@@ -843,13 +870,44 @@ func build_shelter_piece_node(entry: Dictionary) -> StaticBody3D:
 	wood_mat.albedo_color = Color(0.39, 0.27, 0.18)
 	wood_mat.roughness = 0.86
 
+	var dark_wood_mat := StandardMaterial3D.new()
+	dark_wood_mat.albedo_color = Color(0.24, 0.16, 0.12)
+	dark_wood_mat.roughness = 0.78
+
 	var stone_mat := StandardMaterial3D.new()
 	stone_mat.albedo_color = Color(0.45, 0.43, 0.40)
 	stone_mat.roughness = 0.90
 
+	var marble_mat := StandardMaterial3D.new()
+	marble_mat.albedo_color = Color(0.84, 0.81, 0.75)
+	marble_mat.roughness = 0.52
+
+	var slate_mat := StandardMaterial3D.new()
+	slate_mat.albedo_color = Color(0.24, 0.28, 0.36)
+	slate_mat.roughness = 0.74
+
+	var brass_mat := StandardMaterial3D.new()
+	brass_mat.albedo_color = Color(0.82, 0.64, 0.26)
+	brass_mat.metallic = 0.78
+	brass_mat.roughness = 0.32
+
 	var cloth_mat := StandardMaterial3D.new()
 	cloth_mat.albedo_color = Color(0.68, 0.22, 0.22)
 	cloth_mat.roughness = 0.92
+
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.26, 0.56, 0.92, 0.72)
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_mat.roughness = 0.18
+	glass_mat.emission_enabled = true
+	glass_mat.emission = Color(0.22, 0.48, 0.86)
+	glass_mat.emission_energy_multiplier = 0.45
+
+	var glow_mat := StandardMaterial3D.new()
+	glow_mat.albedo_color = Color(1.0, 0.86, 0.48)
+	glow_mat.emission_enabled = true
+	glow_mat.emission = Color(1.0, 0.80, 0.36)
+	glow_mat.emission_energy_multiplier = 1.25
 
 	if not glb_path.is_empty():
 		var target_h: float = 7.5 if String(entry.get("category", "")) == "job_houses" else 3.2
@@ -900,6 +958,144 @@ func build_shelter_piece_node(entry: Dictionary) -> StaticBody3D:
 			_add_part_box(root, Vector3(1.32, 0.24, 2.08), Vector3(0.0, 0.56, 0.0), cloth_mat)
 			_add_part_box(root, Vector3(1.45, 0.95, 0.14), Vector3(0.0, 0.55, -1.1), wood_mat)
 			_add_col_box(root, Vector3(1.45, 0.9, 2.3), Vector3(0.0, 0.45, 0.0))
+		"arch_gothic_archway":
+			# Walkable 3.2m wide x 4.2m tall Gothic Stone Archway with pointed voussoirs & wall sconces
+			for sx in [-1.85, 1.85]:
+				_add_part_box(root, Vector3(0.70, 0.45, 0.92), Vector3(sx, 0.225, 0.0), stone_mat)
+				_add_part_box(root, Vector3(0.56, 3.85, 0.76), Vector3(sx, 2.25, 0.0), marble_mat)
+				_add_part_box(root, Vector3(0.72, 0.28, 0.88), Vector3(sx, 4.22, 0.0), stone_mat)
+				_add_part_box(root, Vector3(0.18, 0.28, 0.18), Vector3(sx * 0.78, 2.85, 0.42), glow_mat)
+				_add_col_box(root, Vector3(0.64, 4.5, 0.84), Vector3(sx, 2.25, 0.0))
+			var arch_l := _add_part_box(root, Vector3(1.95, 0.42, 0.74), Vector3(-0.88, 4.65, 0.0), stone_mat)
+			arch_l.rotation.z = 0.44
+			var arch_r := _add_part_box(root, Vector3(1.95, 0.42, 0.74), Vector3(0.88, 4.65, 0.0), stone_mat)
+			arch_r.rotation.z = -0.44
+			_add_part_box(root, Vector3(0.54, 0.62, 0.84), Vector3(0.0, 5.05, 0.0), brass_mat)
+			_add_col_box(root, Vector3(4.2, 0.55, 0.76), Vector3(0.0, 4.85, 0.0))
+		"arch_vaulted_corridor":
+			# Walk-through 4m x 4m Vaulted Cloister Hallway (open front & back)
+			_add_part_box(root, Vector3(4.2, 0.24, 4.2), Vector3(0.0, 0.12, 0.0), stone_mat)
+			_add_col_box(root, Vector3(4.2, 0.24, 4.2), Vector3(0.0, 0.12, 0.0))
+			for sx in [-1.95, 1.95]:
+				for sz in [-1.6, 1.6]:
+					_add_part_cyl(root, 0.22, 0.26, 4.2, Vector3(sx, 2.22, sz), marble_mat)
+				_add_part_box(root, Vector3(0.32, 0.35, 4.2), Vector3(sx, 4.35, 0.0), stone_mat)
+				_add_col_box(root, Vector3(0.45, 4.3, 4.0), Vector3(sx, 2.25, 0.0))
+			var v_l := _add_part_box(root, Vector3(2.35, 0.28, 4.2), Vector3(-0.98, 4.92, 0.0), slate_mat)
+			v_l.rotation.z = 0.42
+			var v_r := _add_part_box(root, Vector3(2.35, 0.28, 4.2), Vector3(0.98, 4.92, 0.0), slate_mat)
+			v_r.rotation.z = -0.42
+			_add_part_box(root, Vector3(0.32, 0.34, 4.3), Vector3(0.0, 5.42, 0.0), brass_mat)
+			_add_col_box(root, Vector3(4.2, 0.35, 4.2), Vector3(0.0, 5.15, 0.0))
+		"arch_grand_double_door":
+			# Grand Academy Auto-Opening Double Door (3.2m clear opening!)
+			for sx in [-1.9, 1.9]:
+				_add_part_box(root, Vector3(0.62, 4.4, 0.64), Vector3(sx, 2.2, 0.0), stone_mat)
+				_add_col_box(root, Vector3(0.62, 4.4, 0.64), Vector3(sx, 2.2, 0.0))
+			_add_part_box(root, Vector3(4.4, 0.68, 0.70), Vector3(0.0, 4.42, 0.0), stone_mat)
+			_add_col_box(root, Vector3(4.4, 0.68, 0.70), Vector3(0.0, 4.42, 0.0))
+			# Twin hinged door leaves (pivot around jambs so update_auto_doors swings them open!)
+			var left_pivot := Node3D.new()
+			left_pivot.name = "DoorLeafLeft"
+			left_pivot.position = Vector3(-1.58, 0.0, 0.0)
+			root.add_child(left_pivot)
+			_add_part_box(left_pivot, Vector3(1.52, 4.02, 0.16), Vector3(0.76, 2.02, 0.0), dark_wood_mat)
+			_add_part_box(left_pivot, Vector3(0.18, 0.48, 0.22), Vector3(1.32, 1.85, 0.0), brass_mat)
+			var right_pivot := Node3D.new()
+			right_pivot.name = "DoorLeafRight"
+			right_pivot.position = Vector3(1.58, 0.0, 0.0)
+			root.add_child(right_pivot)
+			_add_part_box(right_pivot, Vector3(1.52, 4.02, 0.16), Vector3(-0.76, 2.02, 0.0), dark_wood_mat)
+			_add_part_box(right_pivot, Vector3(0.18, 0.48, 0.22), Vector3(-1.32, 1.85, 0.0), brass_mat)
+		"arch_stained_glass_window":
+			# Mullioned Stained-Glass Window Wall (Gothic tracery + luminous jewel glass)
+			_add_part_box(root, Vector3(4.0, 0.95, 0.42), Vector3(0.0, 0.475, 0.0), stone_mat)
+			_add_part_box(root, Vector3(4.0, 0.65, 0.42), Vector3(0.0, 4.15, 0.0), stone_mat)
+			for sx in [-1.75, 1.75]:
+				_add_part_box(root, Vector3(0.50, 3.0, 0.42), Vector3(sx, 2.45, 0.0), stone_mat)
+			for mx in [-0.62, 0.0, 0.62]:
+				_add_part_box(root, Vector3(0.10, 2.9, 0.18), Vector3(mx, 2.45, 0.0), marble_mat)
+			_add_part_box(root, Vector3(3.0, 0.10, 0.18), Vector3(0.0, 2.45, 0.0), marble_mat)
+			_add_part_box(root, Vector3(2.96, 2.86, 0.08), Vector3(0.0, 2.45, 0.0), glass_mat)
+			_add_part_torus(root, 0.36, 0.46, Vector3(0.0, 3.35, 0.0), brass_mat)
+			_add_col_box(root, Vector3(4.0, 4.5, 0.42), Vector3(0.0, 2.25, 0.0))
+		"arch_grand_staircase":
+			# Sweeping Grand Stone Staircase with crimson runner & carved balustrades
+			for i in range(8):
+				var sy: float = float(i + 1) * 0.40
+				var sz: float = -1.75 + float(i) * 0.50
+				_add_part_box(root, Vector3(3.8, 0.40, 0.54), Vector3(0.0, sy - 0.20, sz), marble_mat)
+				_add_part_box(root, Vector3(1.6, 0.05, 0.56), Vector3(0.0, sy + 0.02, sz), cloth_mat)
+			for sx in [-1.85, 1.85]:
+				var rail := _add_part_box(root, Vector3(0.22, 0.72, 4.35), Vector3(sx, 1.85, 0.0), stone_mat)
+				rail.rotation.x = -0.66
+				_add_part_cyl(root, 0.18, 0.22, 1.15, Vector3(sx, 0.58, -1.95), brass_mat)
+				_add_part_cyl(root, 0.18, 0.22, 1.15, Vector3(sx, 3.55, 1.95), brass_mat)
+			var ramp_col := CollisionShape3D.new()
+			var ramp_box := BoxShape3D.new()
+			ramp_box.size = Vector3(3.8, 0.45, 4.85)
+			ramp_col.shape = ramp_box
+			ramp_col.position = Vector3(0.0, 1.55, 0.0)
+			ramp_col.rotation.x = -0.66
+			root.add_child(ramp_col)
+		"arch_battlement_parapet":
+			# Crenellated Keep Battlement with walkable wall-walk deck & merlons
+			_add_part_box(root, Vector3(4.0, 0.36, 2.2), Vector3(0.0, 0.18, 0.0), stone_mat)
+			_add_col_box(root, Vector3(4.0, 0.36, 2.2), Vector3(0.0, 0.18, 0.0))
+			_add_part_box(root, Vector3(4.0, 1.10, 0.42), Vector3(0.0, 0.85, 0.90), stone_mat)
+			for mx in [-1.5, 0.0, 1.5]:
+				_add_part_box(root, Vector3(0.86, 0.72, 0.46), Vector3(mx, 1.72, 0.90), marble_mat)
+			_add_col_box(root, Vector3(4.0, 1.9, 0.48), Vector3(0.0, 1.1, 0.90))
+		"arch_fluted_column":
+			# Fluted Marble Academy Column with molded plinth & gilded capital
+			_add_part_box(root, Vector3(1.15, 0.36, 1.15), Vector3(0.0, 0.18, 0.0), stone_mat)
+			_add_part_cyl(root, 0.42, 0.46, 0.24, Vector3(0.0, 0.48, 0.0), marble_mat)
+			_add_part_cyl(root, 0.34, 0.38, 3.65, Vector3(0.0, 2.42, 0.0), marble_mat)
+			for fi in range(6):
+				var ang: float = float(fi) * TAU / 6.0
+				_add_part_cyl(root, 0.06, 0.06, 3.55, Vector3(cos(ang) * 0.34, 2.42, sin(ang) * 0.34), stone_mat)
+			_add_part_cyl(root, 0.50, 0.36, 0.32, Vector3(0.0, 4.38, 0.0), brass_mat)
+			_add_part_box(root, Vector3(1.15, 0.24, 1.15), Vector3(0.0, 4.62, 0.0), stone_mat)
+			_add_col_box(root, Vector3(0.92, 4.74, 0.92), Vector3(0.0, 2.37, 0.0))
+		"arch_cloister_roof":
+			# Pitched Slate Cloister Roof with timber ridge & gable fascia
+			var slope_l := _add_part_box(root, Vector3(2.75, 0.24, 4.4), Vector3(-1.12, 0.85, 0.0), slate_mat)
+			slope_l.rotation.z = 0.58
+			var slope_r := _add_part_box(root, Vector3(2.75, 0.24, 4.4), Vector3(1.12, 0.85, 0.0), slate_mat)
+			slope_r.rotation.z = -0.58
+			_add_part_box(root, Vector3(0.32, 0.32, 4.5), Vector3(0.0, 1.62, 0.0), dark_wood_mat)
+			_add_part_box(root, Vector3(4.3, 0.16, 4.3), Vector3(0.0, 0.08, 0.0), wood_mat)
+			_add_col_box(root, Vector3(4.3, 0.32, 4.3), Vector3(0.0, 0.16, 0.0))
+		"arch_stone_bridge":
+			# Walkable Arched Stone Bridge Span with parapets & lantern bollards
+			_add_part_box(root, Vector3(4.0, 0.38, 4.2), Vector3(0.0, 0.36, 0.0), stone_mat)
+			_add_col_box(root, Vector3(4.0, 0.42, 4.2), Vector3(0.0, 0.34, 0.0))
+			for sx in [-1.82, 1.82]:
+				_add_part_box(root, Vector3(0.34, 0.95, 4.2), Vector3(sx, 0.98, 0.0), marble_mat)
+				_add_col_box(root, Vector3(0.36, 1.0, 4.2), Vector3(sx, 1.0, 0.0))
+				for sz in [-1.8, 1.8]:
+					_add_part_box(root, Vector3(0.46, 1.38, 0.46), Vector3(sx, 1.22, sz), stone_mat)
+					_add_part_box(root, Vector3(0.20, 0.28, 0.20), Vector3(sx, 2.02, sz), glow_mat)
+			for sz in [-1.75, 1.75]:
+				_add_part_box(root, Vector3(3.8, 0.85, 0.55), Vector3(0.0, -0.25, sz), stone_mat)
+		"arch_floating_chandelier":
+			# Arcane Lantern Chandelier (wrought brass rings + glowing crystal candles + OmniLight3D)
+			_add_part_cyl(root, 0.06, 0.06, 1.25, Vector3(0.0, 0.65, 0.0), brass_mat)
+			_add_part_torus(root, 0.82, 0.92, Vector3(0.0, 0.0, 0.0), brass_mat)
+			_add_part_torus(root, 0.42, 0.50, Vector3(0.0, 0.35, 0.0), brass_mat)
+			for ci in range(6):
+				var cang: float = float(ci) * TAU / 6.0
+				var cp := Vector3(cos(cang) * 0.87, 0.22, sin(cang) * 0.87)
+				_add_part_cyl(root, 0.06, 0.06, 0.34, cp, marble_mat)
+				_add_part_cyl(root, 0.04, 0.07, 0.16, cp + Vector3(0.0, 0.24, 0.0), glow_mat)
+			var clight := OmniLight3D.new()
+			clight.position = Vector3(0.0, -0.15, 0.0)
+			clight.light_color = Color(1.0, 0.86, 0.54)
+			clight.light_energy = 1.65
+			clight.omni_range = 14.0
+			clight.shadow_enabled = false
+			clight.light_bake_mode = Light3D.BAKE_DISABLED
+			root.add_child(clight)
 		_:
 			_add_part_box(root, Vector3(1.8, 0.4, 1.8), Vector3(0.0, 0.2, 0.0), stone_mat)
 			_add_col_box(root, Vector3(1.8, 0.4, 1.8), Vector3(0.0, 0.2, 0.0))
@@ -911,6 +1107,34 @@ func _add_part_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -
 	var bm := BoxMesh.new()
 	bm.size = size
 	mi.mesh = bm
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+func _add_part_cyl(parent: Node3D, top_r: float, bot_r: float, h: float, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = top_r
+	cm.bottom_radius = bot_r
+	cm.height = h
+	cm.radial_segments = 12
+	mi.mesh = cm
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+func _add_part_torus(parent: Node3D, inner_r: float, outer_r: float, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = inner_r
+	tm.outer_radius = outer_r
+	tm.rings = 16
+	tm.ring_segments = 10
+	mi.mesh = tm
 	mi.position = pos
 	mi.material_override = mat
 	parent.add_child(mi)
@@ -1120,7 +1344,8 @@ func is_target_locked(target_uid: String) -> bool:
 func update_auto_doors(player_pos: Vector3, open_radius: float = 3.2) -> int:
 	var changed: int = 0
 	for sh in placed_shelter_pieces:
-		if String(sh.get("piece_id", "")) != "shelter_doorframe":
+		var pid: String = String(sh.get("piece_id", ""))
+		if pid != "shelter_doorframe" and pid != "arch_grand_double_door":
 			continue
 		if not bool(sh.get("auto_open", true)):
 			continue
@@ -1131,6 +1356,14 @@ func update_auto_doors(player_pos: Vector3, open_radius: float = 3.2) -> int:
 		var was_open: bool = bool(sh.get("door_open", false))
 		if should_open != was_open:
 			sh["door_open"] = should_open
+			var dnode: Variant = sh.get("node", null)
+			if dnode is Node3D and is_instance_valid(dnode):
+				var left_leaf := (dnode as Node3D).get_node_or_null("DoorLeafLeft") as Node3D
+				var right_leaf := (dnode as Node3D).get_node_or_null("DoorLeafRight") as Node3D
+				if left_leaf != null:
+					left_leaf.rotation_degrees.y = -88.0 if should_open else 0.0
+				if right_leaf != null:
+					right_leaf.rotation_degrees.y = 88.0 if should_open else 0.0
 			changed += 1
 	return changed
 

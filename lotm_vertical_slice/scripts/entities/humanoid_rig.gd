@@ -170,6 +170,10 @@ func _init() -> void:
 	_build_skinned_body_mesh()
 	_apply_default_materials()
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		NodeUtils.clear_meshes_recursive(self)
+
 static func _floor_skin_srgb(col: Color) -> Color:
 	return Color(
 		maxf(col.r, SKIN_ALBEDO_FLOOR.r),
@@ -429,14 +433,24 @@ static func resolve_colorway_texture(outfit_id: String, palette_key: String) -> 
 func adopt_character_key(char_key: String) -> bool:
 	if char_key.is_empty():
 		return false
-	if _external_model_loaded and _external_model_key == char_key:
+	var resolved_key := char_key
+	if not GlbAssetLibrary.MODEL_PATHS.has(resolved_key):
+		if resolved_key.begins_with("vm_") and GlbAssetLibrary.MODEL_PATHS.has("char_" + resolved_key):
+			resolved_key = "char_" + resolved_key
+		elif resolved_key.ends_with("_npc"):
+			var trimmed := resolved_key.trim_suffix("_npc")
+			if GlbAssetLibrary.MODEL_PATHS.has(trimmed):
+				resolved_key = trimmed
+			elif trimmed.begins_with("vm_") and GlbAssetLibrary.MODEL_PATHS.has("char_" + trimmed):
+				resolved_key = "char_" + trimmed
+	if _external_model_loaded and _external_model_key == resolved_key:
 		return true
-	var inst := GlbAssetLibrary.instantiate(char_key)
+	var inst := GlbAssetLibrary.instantiate(resolved_key)
 	if inst == null:
 		return false
 	if adopt_external_node(inst):
-		_external_model_key = char_key
-		if _external_root != null and char_key in [
+		_external_model_key = resolved_key
+		if _external_root != null and resolved_key in [
 			"char_vm_straw_hat_farmer",
 			"char_vm_masked_jester",
 			"char_vm_forest_elf",
@@ -1486,7 +1500,8 @@ func apply_appearance(cfg: Dictionary, combat: CombatAndCraftingSystem = null, a
 				_current_body_type = String(vmeta.get("body_type", _current_body_type))
 				_current_outfit_id = String(vmeta.get("outfit", _current_outfit_id))
 		if bool(cfg.get("use_quaternius", _external_model_loaded)) or not req_variant_key.is_empty():
-			var target_key := req_variant_key if not req_variant_key.is_empty() else resolve_character_key(_current_body_type, _current_outfit_id, hair_style)
+			var preserve_vault := req_variant_key.is_empty() and _external_model_loaded and is_vault_model_key(_external_model_key)
+			var target_key := _external_model_key if preserve_vault else (req_variant_key if not req_variant_key.is_empty() else resolve_character_key(_current_body_type, _current_outfit_id, hair_style))
 			if target_key != _external_model_key:
 				if adopt_character_key(target_key):
 					var parent_node := get_parent()
@@ -1675,11 +1690,15 @@ func _apply_external_toon_materials(armored: bool) -> void:
 			elif preset == "hair":
 				opts["albedo_color"] = hair_mult
 				opts["outline_width"] = 0.0036
-				opts["shadow_softness"] = 0.14
-				opts["lit_brightness"] = 0.46
+				opts["shadow_softness"] = 0.16
+				opts["lit_brightness"] = 0.45
 				opts["midtone_brightness"] = 0.30
-				opts["rim"] = 0.0
-				opts["roughness"] = 0.96
+				opts["rim_strength"] = 0.06
+				opts["hair_specular_strength"] = 0.07
+				opts["hair_specular_width"] = 0.26
+				opts["specular_amount"] = 0.05
+				opts["face_shading_strength"] = 0.38
+				opts["roughness"] = 0.94
 				opts.erase("normal_tex")
 			elif preset == "eye":
 				opts["albedo_color"] = _eye_color.lerp(Color.WHITE, 0.32)
@@ -1768,6 +1787,7 @@ func refresh_weapon_visual(combat: CombatAndCraftingSystem) -> void:
 		return
 	# Detach old weapon immediately so rapid slot switching never overlaps two meshes.
 	for c in weapon_root.get_children():
+		NodeUtils.clear_meshes_recursive(c)
 		weapon_root.remove_child(c)
 		c.queue_free()
 
@@ -1782,7 +1802,10 @@ func refresh_weapon_visual(combat: CombatAndCraftingSystem) -> void:
 		if _try_spawn_weapon_by_id(reg_id, rarity):
 			return
 		var w_key := _sanitize_asset_key(String(w.get("id", w_name)))
-		var w_paths: Array[String] = ["res://assets/models/weapons/%s.glb" % w_key]
+		var w_paths: Array[String] = []
+		if not reg_id.is_empty() and Model3DLoader.THIRD_PARTY_ASSET_OVERRIDES.has(reg_id):
+			w_paths.append(String(Model3DLoader.THIRD_PARTY_ASSET_OVERRIDES[reg_id]))
+		w_paths.append("res://assets/models/weapons/%s.glb" % w_key)
 		if not reg_id.is_empty():
 			var reg_glb := String(Asset3DSpecRegistry.get_asset(reg_id).get("glb_path", ""))
 			if not reg_glb.is_empty():
@@ -2093,6 +2116,7 @@ func _rebuild_hair(hair_style: String, hair_mat: Material) -> void:
 	if hair_root == null:
 		return
 	for c in hair_root.get_children():
+		NodeUtils.clear_meshes_recursive(c)
 		c.queue_free()
 
 	var hair_mesh := ArrayMesh.new()
@@ -2221,6 +2245,7 @@ func _rebuild_facial_feature(feat: String, metal_mat: Material, glow_col: Color)
 	if facial_feature_root == null:
 		return
 	for c in facial_feature_root.get_children():
+		NodeUtils.clear_meshes_recursive(c)
 		c.queue_free()
 	var gold_mat := make_pbr_mat(Color(0.95, 0.78, 0.25), 0.22, 0.5, 0.9)
 	var scar_mat := make_pbr_mat(Color(0.55, 0.16, 0.18), 0.65, 0.2)
@@ -2359,6 +2384,7 @@ func _rebuild_headgear(gear_name: String, coat_mat: Material, accent_mat: Materi
 	if headgear_root == null:
 		return
 	for c in headgear_root.get_children():
+		NodeUtils.clear_meshes_recursive(c)
 		c.queue_free()
 	match gear_name:
 		"Victorian Top Hat", "Captain Tricorne":
@@ -2584,6 +2610,7 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 			continue
 		for c in root_n.get_children():
 			if root_n == race_traits_root or c.name.begins_with("RaceTrait_"):
+				NodeUtils.clear_meshes_recursive(c)
 				c.queue_free()
 
 	var skin_mat := make_pbr_mat(_floor_skin_srgb(skin_col), 0.58, 0.35)

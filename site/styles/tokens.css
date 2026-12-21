@@ -49,6 +49,12 @@
   --radius-lg: 12px;
   --container-max: 1180px;
   --nav-height: 70px;
+
+  /* Motion Curves (Compositor-only transitions) */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-fast: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --motion-micro: 180ms;
+  --motion-reveal: 560ms;
 }
 
 :root[data-theme="day"] {

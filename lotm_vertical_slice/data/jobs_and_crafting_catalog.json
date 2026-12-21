@@ -1,10 +1,34 @@
 {
   "schema_version": 1,
   "quality_tiers": [
-    { "tier": 0, "id": "common", "name": "Common", "multiplier": 1.0, "color": "#EAE0CC" },
-    { "tier": 1, "id": "fine", "name": "Fine", "multiplier": 1.15, "color": "#56C8E8" },
-    { "tier": 2, "id": "masterwork", "name": "Masterwork", "multiplier": 1.35, "color": "#E6BC63" },
-    { "tier": 3, "id": "mythic", "name": "Mythic", "multiplier": 1.6, "color": "#C478FF" }
+    {
+      "tier": 0,
+      "id": "common",
+      "name": "Common",
+      "multiplier": 1.0,
+      "color": "#EAE0CC"
+    },
+    {
+      "tier": 1,
+      "id": "fine",
+      "name": "Fine",
+      "multiplier": 1.15,
+      "color": "#56C8E8"
+    },
+    {
+      "tier": 2,
+      "id": "masterwork",
+      "name": "Masterwork",
+      "multiplier": 1.35,
+      "color": "#E6BC63"
+    },
+    {
+      "tier": 3,
+      "id": "mythic",
+      "name": "Mythic",
+      "multiplier": 1.6,
+      "color": "#C478FF"
+    }
   ],
   "starting_jobs": [
     {
@@ -17,10 +41,24 @@
       "house_glb": "res://assets/third_party/environment/q_blacksmith.glb",
       "accent_color": "#D96B43",
       "bonus_label": "+20% Forge Quality & +15% Forging XP",
-      "bonus_categories": ["gear", "workstations"],
+      "bonus_categories": [
+        "gear",
+        "workstations"
+      ],
       "description": "Master of hammered iron, edged steel, and enduring armor.",
-      "starter_blueprints": ["iron_forge", "house_iron_forge", "taros_broadsword", "iron_reinforced_hull"],
-      "starter_materials": { "Iron Ingot": 10, "Hardwood": 8, "Stone Block": 12, "Charcoal": 6, "Spirit Crystal": 2 }
+      "starter_blueprints": [
+        "iron_forge",
+        "house_iron_forge",
+        "taros_broadsword",
+        "iron_reinforced_hull"
+      ],
+      "starter_materials": {
+        "Iron Ingot": 10,
+        "Hardwood": 8,
+        "Stone Block": 12,
+        "Charcoal": 6,
+        "Spirit Crystal": 2
+      }
     },
     {
       "id": "mason",
@@ -32,10 +70,24 @@
       "house_glb": "res://assets/third_party/environment/q_watchtower_stone.glb",
       "accent_color": "#A39B8B",
       "bonus_label": "+20% Shelter Quality & +15% Building XP",
-      "bonus_categories": ["shelter", "job_houses"],
+      "bonus_categories": [
+        "shelter",
+        "job_houses"
+      ],
       "description": "Architect of vaulted keeps, dressed stone foundations, and hearth walls.",
-      "starter_blueprints": ["masonry_wheel", "house_masonry_tower", "shelter_foundation", "shelter_wall"],
-      "starter_materials": { "Stone Block": 24, "Hardwood": 12, "Iron Ingot": 4, "Clay Mortar": 8, "Spirit Crystal": 1 }
+      "starter_blueprints": [
+        "masonry_wheel",
+        "house_masonry_tower",
+        "shelter_foundation",
+        "shelter_wall"
+      ],
+      "starter_materials": {
+        "Stone Block": 24,
+        "Hardwood": 12,
+        "Iron Ingot": 4,
+        "Clay Mortar": 8,
+        "Spirit Crystal": 1
+      }
     },
     {
       "id": "alchemist",
@@ -47,10 +99,24 @@
       "house_glb": "res://assets/third_party/environment/q_house_2.glb",
       "accent_color": "#3A9D7A",
       "bonus_label": "+20% Elixir & Charm Quality & +15% Alchemy XP",
-      "bonus_categories": ["charms", "consumables"],
+      "bonus_categories": [
+        "charms",
+        "consumables"
+      ],
       "description": "Distiller of moonlight tonics, luminous salves, and infused reagents.",
-      "starter_blueprints": ["alchemy_alembic", "house_apothecary", "vitality_elixir", "moonlight_charm"],
-      "starter_materials": { "Moonlight Herb": 10, "Spirit Crystal": 4, "Hardwood": 8, "Stone Block": 8, "Charcoal": 6 }
+      "starter_blueprints": [
+        "alchemy_alembic",
+        "house_apothecary",
+        "vitality_elixir",
+        "moonlight_charm"
+      ],
+      "starter_materials": {
+        "Moonlight Herb": 10,
+        "Spirit Crystal": 4,
+        "Hardwood": 8,
+        "Stone Block": 8,
+        "Charcoal": 6
+      }
     },
     {
       "id": "shipwright",
@@ -62,10 +128,24 @@
       "house_glb": "res://assets/third_party/environment/q_port.glb",
       "accent_color": "#56C8E8",
       "bonus_label": "+20% Ship Part Quality & +15% Carpentry XP",
-      "bonus_categories": ["ship_parts", "shelter"],
+      "bonus_categories": [
+        "ship_parts",
+        "shelter"
+      ],
       "description": "Builder of wave-cut keels, braced masts, and stormproof harbor craft.",
-      "starter_blueprints": ["shipwright_bench", "house_harbor_loft", "iron_reinforced_hull", "gale_canvas_sails"],
-      "starter_materials": { "Hardwood": 18, "Woven Linen": 8, "Iron Ingot": 6, "Stone Block": 8, "Charcoal": 4 }
+      "starter_blueprints": [
+        "shipwright_bench",
+        "house_harbor_loft",
+        "iron_reinforced_hull",
+        "gale_canvas_sails"
+      ],
+      "starter_materials": {
+        "Hardwood": 18,
+        "Woven Linen": 8,
+        "Iron Ingot": 6,
+        "Stone Block": 8,
+        "Charcoal": 4
+      }
     },
     {
       "id": "tailor",
@@ -77,10 +157,24 @@
       "house_glb": "res://assets/third_party/environment/q_house_3.glb",
       "accent_color": "#C89B3C",
       "bonus_label": "+20% Textile & Bed Quality & +15% Tailoring XP",
-      "bonus_categories": ["gear", "shelter"],
+      "bonus_categories": [
+        "gear",
+        "shelter"
+      ],
       "description": "Weaver of sea-wind sails, travelers' cloaks, and restful canopy beds.",
-      "starter_blueprints": ["weaver_loom", "house_loomhouse", "shelter_bed", "voyager_cloak"],
-      "starter_materials": { "Woven Linen": 14, "Hardwood": 10, "Moonlight Herb": 4, "Iron Ingot": 3, "Stone Block": 6 }
+      "starter_blueprints": [
+        "weaver_loom",
+        "house_loomhouse",
+        "shelter_bed",
+        "voyager_cloak"
+      ],
+      "starter_materials": {
+        "Woven Linen": 14,
+        "Hardwood": 10,
+        "Moonlight Herb": 4,
+        "Iron Ingot": 3,
+        "Stone Block": 6
+      }
     },
     {
       "id": "arcanist",
@@ -92,10 +186,24 @@
       "house_glb": "res://assets/third_party/environment/q_tower_house.glb",
       "accent_color": "#9E66FA",
       "bonus_label": "+20% Runic Resonance & +15% Arcane Craft XP",
-      "bonus_categories": ["charms", "workstations"],
+      "bonus_categories": [
+        "charms",
+        "workstations"
+      ],
       "description": "Inscriber of brass sigils, resonant shards, and warded hearthstones.",
-      "starter_blueprints": ["runic_table", "house_runic_spire", "warding_sigil", "moonlight_charm"],
-      "starter_materials": { "Spirit Crystal": 6, "Astral Essence": 3, "Stone Block": 10, "Hardwood": 8, "Iron Ingot": 4 }
+      "starter_blueprints": [
+        "runic_table",
+        "house_runic_spire",
+        "warding_sigil",
+        "moonlight_charm"
+      ],
+      "starter_materials": {
+        "Spirit Crystal": 6,
+        "Astral Essence": 3,
+        "Stone Block": 10,
+        "Hardwood": 8,
+        "Iron Ingot": 4
+      }
     }
   ],
   "workstations": [
@@ -107,7 +215,11 @@
       "accent_glb": "res://assets/third_party/props/q_barrel.glb",
       "accent_color": "#D96B43",
       "description": "Smelts ingots, reforges blades, and tempers heavy hull bracing.",
-      "starter_storage": { "Iron Ingot": 6, "Charcoal": 8, "Hardwood": 4 }
+      "starter_storage": {
+        "Iron Ingot": 6,
+        "Charcoal": 8,
+        "Hardwood": 4
+      }
     },
     {
       "id": "masonry_wheel",
@@ -117,7 +229,11 @@
       "accent_glb": "res://assets/third_party/props/ph_crate.glb",
       "accent_color": "#A39B8B",
       "description": "Shapes foundations, stone walls, arches, and vaulted Job Houses.",
-      "starter_storage": { "Stone Block": 14, "Clay Mortar": 6, "Hardwood": 4 }
+      "starter_storage": {
+        "Stone Block": 14,
+        "Clay Mortar": 6,
+        "Hardwood": 4
+      }
     },
     {
       "id": "alchemy_alembic",
@@ -127,7 +243,11 @@
       "accent_glb": "res://assets/third_party/props/pm_vase_large.glb",
       "accent_color": "#3A9D7A",
       "description": "Brews restorative elixirs, resistance tonics, and infused charms.",
-      "starter_storage": { "Moonlight Herb": 6, "Charcoal": 5, "Spirit Crystal": 2 }
+      "starter_storage": {
+        "Moonlight Herb": 6,
+        "Charcoal": 5,
+        "Spirit Crystal": 2
+      }
     },
     {
       "id": "shipwright_bench",
@@ -137,7 +257,11 @@
       "accent_glb": "res://assets/third_party/props/q_anchor.glb",
       "accent_color": "#56C8E8",
       "description": "Fits braced ship hulls, cargo holds, oars, and timber shelter frames.",
-      "starter_storage": { "Hardwood": 10, "Iron Ingot": 4, "Woven Linen": 4 }
+      "starter_storage": {
+        "Hardwood": 10,
+        "Iron Ingot": 4,
+        "Woven Linen": 4
+      }
     },
     {
       "id": "weaver_loom",
@@ -147,7 +271,11 @@
       "accent_glb": "res://assets/third_party/props/q_flag_wall.glb",
       "accent_color": "#C89B3C",
       "description": "Looms sea-wind sails, lined cloaks, tapestries, and canopy bedding.",
-      "starter_storage": { "Woven Linen": 8, "Hardwood": 4, "Moonlight Herb": 2 }
+      "starter_storage": {
+        "Woven Linen": 8,
+        "Hardwood": 4,
+        "Moonlight Herb": 2
+      }
     },
     {
       "id": "runic_table",
@@ -157,7 +285,11 @@
       "accent_glb": "res://assets/third_party/props/ores/pm-crystal-crossroads__Crystal_Cluster.glb",
       "accent_color": "#9E66FA",
       "description": "Attunes resonant shards, astral charms, and masterwork gear infusions.",
-      "starter_storage": { "Spirit Crystal": 4, "Astral Essence": 2, "Stone Block": 4 }
+      "starter_storage": {
+        "Spirit Crystal": 4,
+        "Astral Essence": 2,
+        "Stone Block": 4
+      }
     },
     {
       "id": "upgrade_station",
@@ -167,7 +299,11 @@
       "accent_glb": "res://assets/third_party/props/ores/pm-crystal-crossroads__Crystal_Small_01.glb",
       "accent_color": "#E6BC63",
       "description": "Deterministically upgrades weapon, armor, and tool rarities (Common to Mythic) at any level.",
-      "starter_storage": { "Iron Ingot": 4, "Spirit Crystal": 3, "Hardwood": 4 }
+      "starter_storage": {
+        "Iron Ingot": 4,
+        "Spirit Crystal": 3,
+        "Hardwood": 4
+      }
     },
     {
       "id": "creature_hatchery",
@@ -177,7 +313,11 @@
       "accent_glb": "res://assets/third_party/props/pm_vase_large.glb",
       "accent_color": "#E6BC63",
       "description": "Auto-collects and warms fertilized creature eggs for steady incubation.",
-      "starter_storage": { "Charcoal": 6, "Spirit Crystal": 2, "Woven Linen": 4 }
+      "starter_storage": {
+        "Charcoal": 6,
+        "Spirit Crystal": 2,
+        "Woven Linen": 4
+      }
     },
     {
       "id": "creature_nanny",
@@ -187,16 +327,73 @@
       "accent_glb": "res://assets/third_party/props/q_basket.glb",
       "accent_color": "#3A9D7A",
       "description": "Auto-feeds and imprints nearby tamed juvenile creatures.",
-      "starter_storage": { "Moonlight Herb": 6, "Hardwood": 4 }
+      "starter_storage": {
+        "Moonlight Herb": 6,
+        "Hardwood": 4
+      }
     }
   ],
   "village_workstation_spawns": [
-    { "station_id": "iron_forge", "pos": [14.0, 0.0, 12.0], "rot_y": 0.4, "label": "Village Iron Forge" },
-    { "station_id": "masonry_wheel", "pos": [-16.0, 0.0, 10.0], "rot_y": -0.3, "label": "Village Masonry Wheel" },
-    { "station_id": "alchemy_alembic", "pos": [18.0, 0.0, -8.0], "rot_y": 1.2, "label": "Village Alchemy Alembic" },
-    { "station_id": "shipwright_bench", "pos": [42.0, 0.0, 4.0], "rot_y": 1.57, "label": "Harbor Shipwright Bench" },
-    { "station_id": "weaver_loom", "pos": [-12.0, 0.0, -14.0], "rot_y": 0.0, "label": "Village Weaver Loom" },
-    { "station_id": "runic_table", "pos": [6.0, 0.0, -18.0], "rot_y": 3.14, "label": "Village Runic Table" }
+    {
+      "station_id": "iron_forge",
+      "pos": [
+        14.0,
+        0.0,
+        12.0
+      ],
+      "rot_y": 0.4,
+      "label": "Village Iron Forge"
+    },
+    {
+      "station_id": "masonry_wheel",
+      "pos": [
+        -16.0,
+        0.0,
+        10.0
+      ],
+      "rot_y": -0.3,
+      "label": "Village Masonry Wheel"
+    },
+    {
+      "station_id": "alchemy_alembic",
+      "pos": [
+        18.0,
+        0.0,
+        -8.0
+      ],
+      "rot_y": 1.2,
+      "label": "Village Alchemy Alembic"
+    },
+    {
+      "station_id": "shipwright_bench",
+      "pos": [
+        42.0,
+        0.0,
+        4.0
+      ],
+      "rot_y": 1.57,
+      "label": "Harbor Shipwright Bench"
+    },
+    {
+      "station_id": "weaver_loom",
+      "pos": [
+        -12.0,
+        0.0,
+        -14.0
+      ],
+      "rot_y": 0.0,
+      "label": "Village Weaver Loom"
+    },
+    {
+      "station_id": "runic_table",
+      "pos": [
+        6.0,
+        0.0,
+        -18.0
+      ],
+      "rot_y": 3.14,
+      "label": "Village Runic Table"
+    }
   ],
   "recipes": [
     {
@@ -209,7 +406,11 @@
       "job_id": "blacksmith",
       "required_level": 1,
       "xp_reward": 35,
-      "cost": { "Iron Ingot": 4, "Stone Block": 6, "Hardwood": 2 }
+      "cost": {
+        "Iron Ingot": 4,
+        "Stone Block": 6,
+        "Hardwood": 2
+      }
     },
     {
       "id": "masonry_wheel",
@@ -221,7 +422,10 @@
       "job_id": "mason",
       "required_level": 1,
       "xp_reward": 35,
-      "cost": { "Stone Block": 8, "Hardwood": 4 }
+      "cost": {
+        "Stone Block": 8,
+        "Hardwood": 4
+      }
     },
     {
       "id": "alchemy_alembic",
@@ -233,7 +437,11 @@
       "job_id": "alchemist",
       "required_level": 1,
       "xp_reward": 35,
-      "cost": { "Iron Ingot": 2, "Moonlight Herb": 3, "Stone Block": 4 }
+      "cost": {
+        "Iron Ingot": 2,
+        "Moonlight Herb": 3,
+        "Stone Block": 4
+      }
     },
     {
       "id": "shipwright_bench",
@@ -245,7 +453,10 @@
       "job_id": "shipwright",
       "required_level": 1,
       "xp_reward": 35,
-      "cost": { "Hardwood": 8, "Iron Ingot": 3 }
+      "cost": {
+        "Hardwood": 8,
+        "Iron Ingot": 3
+      }
     },
     {
       "id": "weaver_loom",
@@ -257,7 +468,10 @@
       "job_id": "tailor",
       "required_level": 1,
       "xp_reward": 35,
-      "cost": { "Hardwood": 6, "Woven Linen": 3 }
+      "cost": {
+        "Hardwood": 6,
+        "Woven Linen": 3
+      }
     },
     {
       "id": "runic_table",
@@ -269,7 +483,11 @@
       "job_id": "arcanist",
       "required_level": 1,
       "xp_reward": 40,
-      "cost": { "Stone Block": 6, "Spirit Crystal": 2, "Hardwood": 4 }
+      "cost": {
+        "Stone Block": 6,
+        "Spirit Crystal": 2,
+        "Hardwood": 4
+      }
     },
     {
       "id": "upgrade_station",
@@ -281,7 +499,11 @@
       "job_id": "blacksmith",
       "required_level": 1,
       "xp_reward": 45,
-      "cost": { "Iron Ingot": 4, "Spirit Crystal": 2, "Hardwood": 4 }
+      "cost": {
+        "Iron Ingot": 4,
+        "Spirit Crystal": 2,
+        "Hardwood": 4
+      }
     },
     {
       "id": "creature_hatchery",
@@ -293,7 +515,11 @@
       "job_id": "arcanist",
       "required_level": 1,
       "xp_reward": 45,
-      "cost": { "Stone Block": 6, "Charcoal": 4, "Spirit Crystal": 2 }
+      "cost": {
+        "Stone Block": 6,
+        "Charcoal": 4,
+        "Spirit Crystal": 2
+      }
     },
     {
       "id": "creature_nanny",
@@ -305,7 +531,11 @@
       "job_id": "alchemist",
       "required_level": 1,
       "xp_reward": 45,
-      "cost": { "Hardwood": 6, "Moonlight Herb": 4, "Iron Ingot": 2 }
+      "cost": {
+        "Hardwood": 6,
+        "Moonlight Herb": 4,
+        "Iron Ingot": 2
+      }
     },
     {
       "id": "ckf_battlement",
@@ -317,7 +547,10 @@
       "job_id": "mason",
       "required_level": 1,
       "xp_reward": 24,
-      "cost": { "Stone Block": 6, "Clay Mortar": 2 }
+      "cost": {
+        "Stone Block": 6,
+        "Clay Mortar": 2
+      }
     },
     {
       "id": "ckf_keep_wall",
@@ -329,7 +562,10 @@
       "job_id": "mason",
       "required_level": 1,
       "xp_reward": 24,
-      "cost": { "Stone Block": 8, "Hardwood": 2 }
+      "cost": {
+        "Stone Block": 8,
+        "Hardwood": 2
+      }
     },
     {
       "id": "ckf_arch_gate",
@@ -342,7 +578,10 @@
       "required_level": 1,
       "xp_reward": 35,
       "glb": "res://assets/third_party/environment/q_arch_gothic.glb",
-      "cost": { "Stone Block": 10, "Iron Ingot": 4 }
+      "cost": {
+        "Stone Block": 10,
+        "Iron Ingot": 4
+      }
     },
     {
       "id": "ckf_turret_keep",
@@ -355,7 +594,10 @@
       "required_level": 1,
       "xp_reward": 55,
       "glb": "res://assets/third_party/environment/q_watchtower_stone.glb",
-      "cost": { "Stone Block": 16, "Hardwood": 6 }
+      "cost": {
+        "Stone Block": 16,
+        "Hardwood": 6
+      }
     },
     {
       "id": "ckf_drawbridge",
@@ -367,7 +609,10 @@
       "job_id": "shipwright",
       "required_level": 1,
       "xp_reward": 40,
-      "cost": { "Hardwood": 12, "Iron Ingot": 4 }
+      "cost": {
+        "Hardwood": 12,
+        "Iron Ingot": 4
+      }
     },
     {
       "id": "ckf_gothic_window",
@@ -379,7 +624,184 @@
       "job_id": "mason",
       "required_level": 1,
       "xp_reward": 26,
-      "cost": { "Stone Block": 6, "Spirit Crystal": 1 }
+      "cost": {
+        "Stone Block": 6,
+        "Spirit Crystal": 1
+      }
+    },
+    {
+      "id": "arch_gothic_archway",
+      "name": "Gothic Stone Archway",
+      "category": "shelter",
+      "output_type": "shelter",
+      "output_id": "arch_gothic_archway",
+      "station_id": "masonry_wheel",
+      "job_id": "mason",
+      "required_level": 1,
+      "xp_reward": 30,
+      "snap_grid": 4.0,
+      "architectural_pack": "dawnspire_masonry",
+      "cost": {
+        "Stone Block": 8,
+        "Clay Mortar": 2
+      }
+    },
+    {
+      "id": "arch_vaulted_corridor",
+      "name": "Vaulted Cloister Hallway",
+      "category": "shelter",
+      "output_type": "shelter",
+      "output_id": "arch_vaulted_corridor",
+      "station_id": "masonry_wheel",
+      "job_id": "mason",
+      "required_level": 1,
+      "xp_reward": 34,
+      "snap_grid": 4.0,
+      "architectural_pack": "dawnspire_masonry",
+      "cost": {
+        "Stone Block": 10,
+        "Hardwood": 4
+      }
+    },
+    {
+      "id": "arch_grand_double_door",
+      "name": "Grand Academy Double Door",
+      "category": "shelter",
+      "output_type": "shelter",
+      "output_id": "arch_grand_double_door",
+      "station_id": "masonry_wheel",
+      "job_id": "mason",
+      "required_level": 1,
+      "xp_reward": 32,
+      "snap_grid": 4.0,
+      "auto_open": true,
+      "architectural_pack": "dawnspire_doors",
+      "cost": {
+        "Hardwood": 8,
+        "Iron Ingot": 3,
+        "Stone Block": 4
+      }
+    },
+    {
+      "id": "arch_stained_glass_window",
+      "name": "Mullioned Stained-Glass Window Wall",
+      "category": "shelter",
+      "output_type": "shelter",
+      "output_id": "arch_stained_glass_window",
+      "station_id": "masonry_wheel",
+      "job_id": "arcanist",
+      "required_level": 1,
+      "xp_reward": 32,
+      "snap_grid": 4.0,
+      "architectural_pack": "dawnspire_windows",
+      "cost": {
+        "Stone Block": 6,
+        "Spirit Crystal": 2,
+        "Iron Ingot": 1
+      }
+    },
+    {
+      "id": "arch_grand_staircase",
+      "name": "Grand Stone Staircase",
+      "category": "shelter",
+      "output_type": "shelter",
+      "output_id": "arch_grand_staircase",
+      "station_id": "masonry_wheel",
+      "job_id": "mason",
+      "required_level": 1,
+      "xp_reward": 30,
+      "snap_grid": 4.0,
+      "architectural_pack": "dawnspire_masonry",
+      "cost": {
+        "Stone Block": 10,
+        "Woven Linen": 2
+      }
+    },
+    {
+      "id": "arch_battlement_parapet",
+      "name": "Crenellated Keep Battlement",
+      "category": "shelter",
+      "output_type": "shelter",
+      "output_id": "arch_battlement_parapet",
+      "station_id": "masonry_wheel",
+      "job_id": "mason",
+      "required_level": 1,
+      "xp_reward": 28,
+      "snap_grid": 4.0,
+      "architectural_pack": "dawnspire_fortification",
+      "cost": {
+        "Stone Block": 8,
+        "Iron Ingot": 2
+      }
+    },
+    {
+      "id": "arch_fluted_column",
+      "name": "Fluted Marble Academy Column",
+      "category": "shelter",
+      "output_type": "shelter",
+      "output_id": "arch_fluted_column",
+      "station_id": "masonry_wheel",
+      "job_id": "mason",
+      "required_level": 1,
+      "xp_reward": 24,
+      "snap_grid": 4.0,
+      "architectural_pack": "dawnspire_masonry",
+      "cost": {
+        "Stone Block": 6,
+        "Clay Mortar": 2
+      }
+    },
+    {
+      "id": "arch_cloister_roof",
+      "name": "Pitched Slate Cloister Roof",
+      "category": "shelter",
+      "output_type": "shelter",
+      "output_id": "arch_cloister_roof",
+      "station_id": "masonry_wheel",
+      "job_id": "mason",
+      "required_level": 1,
+      "xp_reward": 28,
+      "snap_grid": 4.0,
+      "architectural_pack": "dawnspire_roofs",
+      "cost": {
+        "Stone Block": 6,
+        "Hardwood": 6
+      }
+    },
+    {
+      "id": "arch_stone_bridge",
+      "name": "Arched Stone Bridge Span",
+      "category": "shelter",
+      "output_type": "shelter",
+      "output_id": "arch_stone_bridge",
+      "station_id": "masonry_wheel",
+      "job_id": "shipwright",
+      "required_level": 1,
+      "xp_reward": 36,
+      "snap_grid": 4.0,
+      "architectural_pack": "dawnspire_bridges",
+      "cost": {
+        "Stone Block": 12,
+        "Hardwood": 4
+      }
+    },
+    {
+      "id": "arch_floating_chandelier",
+      "name": "Arcane Lantern Chandelier",
+      "category": "shelter",
+      "output_type": "shelter",
+      "output_id": "arch_floating_chandelier",
+      "station_id": "runic_table",
+      "job_id": "arcanist",
+      "required_level": 1,
+      "xp_reward": 34,
+      "snap_grid": 4.0,
+      "architectural_pack": "dawnspire_lighting",
+      "cost": {
+        "Iron Ingot": 4,
+        "Spirit Crystal": 2,
+        "Charcoal": 2
+      }
     },
     {
       "id": "master_pickaxe",
@@ -392,7 +814,10 @@
       "required_level": 1,
       "xp_reward": 40,
       "reusable": true,
-      "cost": { "Iron Ingot": 4, "Hardwood": 2 }
+      "cost": {
+        "Iron Ingot": 4,
+        "Hardwood": 2
+      }
     },
     {
       "id": "master_hatchet",
@@ -405,7 +830,10 @@
       "required_level": 1,
       "xp_reward": 40,
       "reusable": true,
-      "cost": { "Iron Ingot": 3, "Hardwood": 3 }
+      "cost": {
+        "Iron Ingot": 3,
+        "Hardwood": 3
+      }
     },
     {
       "id": "master_sickle",
@@ -418,7 +846,10 @@
       "required_level": 1,
       "xp_reward": 38,
       "reusable": true,
-      "cost": { "Iron Ingot": 2, "Hardwood": 2 }
+      "cost": {
+        "Iron Ingot": 2,
+        "Hardwood": 2
+      }
     },
     {
       "id": "master_taming_whip",
@@ -431,7 +862,11 @@
       "required_level": 1,
       "xp_reward": 42,
       "reusable": true,
-      "cost": { "Woven Linen": 4, "Hardwood": 2, "Iron Ingot": 1 }
+      "cost": {
+        "Woven Linen": 4,
+        "Hardwood": 2,
+        "Iron Ingot": 1
+      }
     },
     {
       "id": "shelter_foundation",
@@ -444,7 +879,10 @@
       "required_level": 1,
       "xp_reward": 18,
       "snap_grid": 4.0,
-      "cost": { "Stone Block": 4, "Hardwood": 3 }
+      "cost": {
+        "Stone Block": 4,
+        "Hardwood": 3
+      }
     },
     {
       "id": "shelter_wall",
@@ -457,7 +895,10 @@
       "required_level": 1,
       "xp_reward": 14,
       "snap_grid": 4.0,
-      "cost": { "Hardwood": 3, "Stone Block": 2 }
+      "cost": {
+        "Hardwood": 3,
+        "Stone Block": 2
+      }
     },
     {
       "id": "shelter_doorframe",
@@ -470,7 +911,10 @@
       "required_level": 1,
       "xp_reward": 16,
       "snap_grid": 4.0,
-      "cost": { "Hardwood": 4, "Iron Ingot": 1 }
+      "cost": {
+        "Hardwood": 4,
+        "Iron Ingot": 1
+      }
     },
     {
       "id": "shelter_window",
@@ -483,7 +927,10 @@
       "required_level": 1,
       "xp_reward": 15,
       "snap_grid": 4.0,
-      "cost": { "Hardwood": 3, "Stone Block": 2 }
+      "cost": {
+        "Hardwood": 3,
+        "Stone Block": 2
+      }
     },
     {
       "id": "shelter_roof",
@@ -496,7 +943,10 @@
       "required_level": 1,
       "xp_reward": 18,
       "snap_grid": 4.0,
-      "cost": { "Hardwood": 5, "Stone Block": 1 }
+      "cost": {
+        "Hardwood": 5,
+        "Stone Block": 1
+      }
     },
     {
       "id": "shelter_pillar",
@@ -510,7 +960,9 @@
       "xp_reward": 12,
       "snap_grid": 4.0,
       "glb": "res://assets/third_party/environment/q_column_round.glb",
-      "cost": { "Stone Block": 3 }
+      "cost": {
+        "Stone Block": 3
+      }
     },
     {
       "id": "shelter_stairs",
@@ -523,7 +975,10 @@
       "required_level": 1,
       "xp_reward": 15,
       "snap_grid": 4.0,
-      "cost": { "Hardwood": 4, "Stone Block": 1 }
+      "cost": {
+        "Hardwood": 4,
+        "Stone Block": 1
+      }
     },
     {
       "id": "shelter_campfire",
@@ -536,7 +991,10 @@
       "required_level": 1,
       "xp_reward": 15,
       "glb": "res://assets/third_party/props/ph_fire_pit.glb",
-      "cost": { "Stone Block": 4, "Hardwood": 2 }
+      "cost": {
+        "Stone Block": 4,
+        "Hardwood": 2
+      }
     },
     {
       "id": "shelter_bed",
@@ -548,7 +1006,10 @@
       "job_id": "tailor",
       "required_level": 1,
       "xp_reward": 25,
-      "cost": { "Hardwood": 4, "Woven Linen": 3 }
+      "cost": {
+        "Hardwood": 4,
+        "Woven Linen": 3
+      }
     },
     {
       "id": "house_iron_forge",
@@ -561,7 +1022,11 @@
       "required_level": 1,
       "xp_reward": 90,
       "glb": "res://assets/third_party/environment/q_blacksmith.glb",
-      "cost": { "Stone Block": 12, "Hardwood": 8, "Iron Ingot": 6 }
+      "cost": {
+        "Stone Block": 12,
+        "Hardwood": 8,
+        "Iron Ingot": 6
+      }
     },
     {
       "id": "house_masonry_tower",
@@ -574,7 +1039,10 @@
       "required_level": 1,
       "xp_reward": 90,
       "glb": "res://assets/third_party/environment/q_watchtower_stone.glb",
-      "cost": { "Stone Block": 18, "Hardwood": 6 }
+      "cost": {
+        "Stone Block": 18,
+        "Hardwood": 6
+      }
     },
     {
       "id": "house_apothecary",
@@ -587,7 +1055,11 @@
       "required_level": 1,
       "xp_reward": 90,
       "glb": "res://assets/third_party/environment/q_house_2.glb",
-      "cost": { "Hardwood": 12, "Stone Block": 8, "Moonlight Herb": 4 }
+      "cost": {
+        "Hardwood": 12,
+        "Stone Block": 8,
+        "Moonlight Herb": 4
+      }
     },
     {
       "id": "house_harbor_loft",
@@ -600,7 +1072,11 @@
       "required_level": 1,
       "xp_reward": 90,
       "glb": "res://assets/third_party/environment/q_port.glb",
-      "cost": { "Hardwood": 16, "Iron Ingot": 4, "Woven Linen": 4 }
+      "cost": {
+        "Hardwood": 16,
+        "Iron Ingot": 4,
+        "Woven Linen": 4
+      }
     },
     {
       "id": "house_loomhouse",
@@ -613,7 +1089,11 @@
       "required_level": 1,
       "xp_reward": 90,
       "glb": "res://assets/third_party/environment/q_house_3.glb",
-      "cost": { "Hardwood": 10, "Woven Linen": 8, "Stone Block": 6 }
+      "cost": {
+        "Hardwood": 10,
+        "Woven Linen": 8,
+        "Stone Block": 6
+      }
     },
     {
       "id": "house_runic_spire",
@@ -626,7 +1106,11 @@
       "required_level": 1,
       "xp_reward": 95,
       "glb": "res://assets/third_party/environment/q_tower_house.glb",
-      "cost": { "Stone Block": 14, "Spirit Crystal": 4, "Hardwood": 6 }
+      "cost": {
+        "Stone Block": 14,
+        "Spirit Crystal": 4,
+        "Hardwood": 6
+      }
     },
     {
       "id": "taros_broadsword",
@@ -638,7 +1122,10 @@
       "job_id": "blacksmith",
       "required_level": 1,
       "xp_reward": 45,
-      "cost": { "Iron Ingot": 4, "Hardwood": 2 }
+      "cost": {
+        "Iron Ingot": 4,
+        "Hardwood": 2
+      }
     },
     {
       "id": "voyager_cloak",
@@ -650,7 +1137,10 @@
       "job_id": "tailor",
       "required_level": 1,
       "xp_reward": 40,
-      "cost": { "Woven Linen": 4, "Moonlight Herb": 1 }
+      "cost": {
+        "Woven Linen": 4,
+        "Moonlight Herb": 1
+      }
     },
     {
       "id": "iron_reinforced_hull",
@@ -662,7 +1152,10 @@
       "job_id": "shipwright",
       "required_level": 1,
       "xp_reward": 55,
-      "cost": { "Hardwood": 6, "Iron Ingot": 4 }
+      "cost": {
+        "Hardwood": 6,
+        "Iron Ingot": 4
+      }
     },
     {
       "id": "gale_canvas_sails",
@@ -674,7 +1167,10 @@
       "job_id": "shipwright",
       "required_level": 1,
       "xp_reward": 50,
-      "cost": { "Woven Linen": 6, "Hardwood": 3 }
+      "cost": {
+        "Woven Linen": 6,
+        "Hardwood": 3
+      }
     },
     {
       "id": "vitality_elixir",
@@ -686,7 +1182,10 @@
       "job_id": "alchemist",
       "required_level": 1,
       "xp_reward": 24,
-      "cost": { "Moonlight Herb": 2, "Charcoal": 1 }
+      "cost": {
+        "Moonlight Herb": 2,
+        "Charcoal": 1
+      }
     },
     {
       "id": "moonlight_charm",
@@ -698,7 +1197,10 @@
       "job_id": "arcanist",
       "required_level": 1,
       "xp_reward": 50,
-      "cost": { "Spirit Crystal": 2, "Moonlight Herb": 2 }
+      "cost": {
+        "Spirit Crystal": 2,
+        "Moonlight Herb": 2
+      }
     },
     {
       "id": "warding_sigil",
@@ -710,50 +1212,994 @@
       "job_id": "arcanist",
       "required_level": 1,
       "xp_reward": 55,
-      "cost": { "Spirit Crystal": 2, "Astral Essence": 1, "Iron Ingot": 1 }
+      "cost": {
+        "Spirit Crystal": 2,
+        "Astral Essence": 1,
+        "Iron Ingot": 1
+      }
+    },
+    {
+      "id": "steam_dynamo",
+      "name": "Steam Dynamo",
+      "category": "workstations",
+      "output_type": "thermal_machine",
+      "output_id": "steam_dynamo",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 65,
+      "cost": {
+        "Iron Ingot": 6,
+        "Charcoal": 4,
+        "Stone Block": 4
+      }
+    },
+    {
+      "id": "hydro_kinetic_dynamo",
+      "name": "Hydro-Kinetic Dynamo",
+      "category": "workstations",
+      "output_type": "thermal_machine",
+      "output_id": "hydro_kinetic_dynamo",
+      "station_id": "shipwright_bench",
+      "job_id": "shipwright",
+      "required_level": 1,
+      "xp_reward": 65,
+      "cost": {
+        "Hardwood": 6,
+        "Iron Ingot": 4,
+        "Spirit Crystal": 1
+      }
+    },
+    {
+      "id": "fluxduct",
+      "name": "Arcane Fluxduct",
+      "category": "workstations",
+      "output_type": "thermal_conduit",
+      "output_id": "fluxduct",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 25,
+      "cost": {
+        "Iron Ingot": 2,
+        "Spirit Crystal": 1
+      }
+    },
+    {
+      "id": "thermal_energy_cell",
+      "name": "Thermal Energy Cell",
+      "category": "workstations",
+      "output_type": "thermal_storage",
+      "output_id": "thermal_energy_cell",
+      "station_id": "runic_table",
+      "job_id": "arcanist",
+      "required_level": 1,
+      "xp_reward": 80,
+      "cost": {
+        "Iron Ingot": 4,
+        "Spirit Crystal": 4,
+        "Stone Block": 4
+      }
+    },
+    {
+      "id": "pulverizer",
+      "name": "Arcane Pulverizer",
+      "category": "workstations",
+      "output_type": "thermal_machine",
+      "output_id": "pulverizer",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 75,
+      "cost": {
+        "Iron Ingot": 6,
+        "Stone Block": 6,
+        "Spirit Crystal": 2
+      }
+    },
+    {
+      "id": "arcane_air_conditioner",
+      "name": "Arcane Air Conditioner",
+      "category": "workstations",
+      "output_type": "thermal_regulator",
+      "output_id": "arcane_air_conditioner",
+      "station_id": "runic_table",
+      "job_id": "arcanist",
+      "required_level": 1,
+      "xp_reward": 70,
+      "cost": {
+        "Iron Ingot": 4,
+        "Spirit Crystal": 3,
+        "Moonlight Herb": 2
+      }
+    },
+    {
+      "id": "water_bucket",
+      "name": "Iron Water Bucket",
+      "category": "gear",
+      "output_type": "tool",
+      "output_id": "water_bucket",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 20,
+      "cost": {
+        "Iron Ingot": 3
+      }
+    },
+    {
+      "id": "smeltery_controller",
+      "name": "Molten Smeltery Controller",
+      "category": "workstations",
+      "output_type": "smeltery_block",
+      "output_id": "smeltery_controller",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 90,
+      "cost": {
+        "Iron Ingot": 6,
+        "Stone Block": 10,
+        "Charcoal": 4
+      }
+    },
+    {
+      "id": "smeltery_drain",
+      "name": "Smeltery Molten Drain",
+      "category": "workstations",
+      "output_type": "smeltery_block",
+      "output_id": "smeltery_drain",
+      "station_id": "masonry_wheel",
+      "job_id": "mason",
+      "required_level": 1,
+      "xp_reward": 50,
+      "cost": {
+        "Stone Block": 6,
+        "Iron Ingot": 4
+      }
+    },
+    {
+      "id": "casting_table",
+      "name": "Modular Casting Table",
+      "category": "workstations",
+      "output_type": "smeltery_block",
+      "output_id": "casting_table",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 60,
+      "cost": {
+        "Stone Block": 6,
+        "Iron Ingot": 3,
+        "Hardwood": 2
+      }
+    },
+    {
+      "id": "casting_basin",
+      "name": "Alloy Casting Basin",
+      "category": "workstations",
+      "output_type": "smeltery_block",
+      "output_id": "casting_basin",
+      "station_id": "masonry_wheel",
+      "job_id": "mason",
+      "required_level": 1,
+      "xp_reward": 60,
+      "cost": {
+        "Stone Block": 8,
+        "Iron Ingot": 2
+      }
+    },
+    {
+      "id": "gold_part_cast",
+      "name": "Reusable Gold Part Cast",
+      "category": "gear",
+      "output_type": "smeltery_cast",
+      "output_id": "gold_part_cast",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 45,
+      "cost": {
+        "Iron Ingot": 2,
+        "Spirit Crystal": 1
+      }
+    },
+    {
+      "id": "cryo_coolant_bucket",
+      "name": "Cryo Coolant Bucket",
+      "category": "consumables",
+      "output_type": "fluid_bucket",
+      "output_id": "cryo_coolant_bucket",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 40,
+      "cost": {
+        "Iron Ingot": 3,
+        "Spirit Crystal": 1,
+        "Moonlight Herb": 2
+      }
+    },
+    {
+      "id": "lava_bucket",
+      "name": "Molten Lava Bucket",
+      "category": "gear",
+      "output_type": "fluid_bucket",
+      "output_id": "lava_bucket",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 35,
+      "cost": {
+        "Iron Ingot": 3,
+        "Charcoal": 2
+      }
+    },
+    {
+      "id": "taros_oil_bucket",
+      "name": "Taros Oil Bucket",
+      "category": "consumables",
+      "output_type": "fluid_bucket",
+      "output_id": "taros_oil_bucket",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 40,
+      "cost": {
+        "Iron Ingot": 3,
+        "Charcoal": 3
+      }
+    },
+    {
+      "id": "water_wheel",
+      "name": "Oak Water Wheel",
+      "category": "workstations",
+      "output_type": "kinetic_generator",
+      "output_id": "water_wheel",
+      "station_id": "shipwright_bench",
+      "job_id": "shipwright",
+      "required_level": 1,
+      "xp_reward": 45,
+      "cost": {
+        "Hardwood": 8,
+        "Iron Ingot": 2
+      }
+    },
+    {
+      "id": "large_water_wheel",
+      "name": "Large Aqueduct Water Wheel",
+      "category": "workstations",
+      "output_type": "kinetic_generator",
+      "output_id": "large_water_wheel",
+      "station_id": "shipwright_bench",
+      "job_id": "shipwright",
+      "required_level": 1,
+      "xp_reward": 65,
+      "cost": {
+        "Hardwood": 14,
+        "Iron Ingot": 4
+      }
+    },
+    {
+      "id": "windmill_bearing",
+      "name": "Windmill Bearing",
+      "category": "workstations",
+      "output_type": "kinetic_generator",
+      "output_id": "windmill_bearing",
+      "station_id": "shipwright_bench",
+      "job_id": "shipwright",
+      "required_level": 1,
+      "xp_reward": 60,
+      "cost": {
+        "Hardwood": 8,
+        "Stone Block": 4,
+        "Iron Ingot": 4
+      }
+    },
+    {
+      "id": "steam_engine",
+      "name": "Brass Steam Engine",
+      "category": "workstations",
+      "output_type": "kinetic_generator",
+      "output_id": "steam_engine",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 95,
+      "cost": {
+        "Iron Ingot": 8,
+        "Stone Block": 6,
+        "Charcoal": 6,
+        "Spirit Crystal": 2
+      }
+    },
+    {
+      "id": "cogwheel",
+      "name": "Small Cogwheel",
+      "category": "gear",
+      "output_type": "kinetic_transmission",
+      "output_id": "cogwheel",
+      "station_id": "shipwright_bench",
+      "job_id": "shipwright",
+      "required_level": 1,
+      "xp_reward": 20,
+      "cost": {
+        "Hardwood": 3,
+        "Iron Ingot": 1
+      }
+    },
+    {
+      "id": "large_cogwheel",
+      "name": "Large Cogwheel",
+      "category": "gear",
+      "output_type": "kinetic_transmission",
+      "output_id": "large_cogwheel",
+      "station_id": "shipwright_bench",
+      "job_id": "shipwright",
+      "required_level": 1,
+      "xp_reward": 30,
+      "cost": {
+        "Hardwood": 6,
+        "Iron Ingot": 2
+      }
+    },
+    {
+      "id": "mechanical_belt",
+      "name": "Mechanical Conveyor Belt",
+      "category": "gear",
+      "output_type": "kinetic_transmission",
+      "output_id": "mechanical_belt",
+      "station_id": "weaver_loom",
+      "job_id": "tailor",
+      "required_level": 1,
+      "xp_reward": 30,
+      "cost": {
+        "Woven Linen": 6,
+        "Iron Ingot": 2
+      }
+    },
+    {
+      "id": "mechanical_press",
+      "name": "Mechanical Stamping Press",
+      "category": "workstations",
+      "output_type": "kinetic_processor",
+      "output_id": "mechanical_press",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 65,
+      "cost": {
+        "Iron Ingot": 8,
+        "Hardwood": 4,
+        "Stone Block": 4
+      }
+    },
+    {
+      "id": "mechanical_mixer",
+      "name": "Mechanical Whisk Mixer",
+      "category": "workstations",
+      "output_type": "kinetic_processor",
+      "output_id": "mechanical_mixer",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 60,
+      "cost": {
+        "Iron Ingot": 6,
+        "Hardwood": 4,
+        "Spirit Crystal": 1
+      }
+    },
+    {
+      "id": "crushing_wheels",
+      "name": "Paired Crushing Wheels",
+      "category": "workstations",
+      "output_type": "kinetic_processor",
+      "output_id": "crushing_wheels",
+      "station_id": "masonry_wheel",
+      "job_id": "mason",
+      "required_level": 1,
+      "xp_reward": 85,
+      "cost": {
+        "Stone Block": 14,
+        "Iron Ingot": 6,
+        "Hardwood": 4
+      }
+    },
+    {
+      "id": "food_honey_glazed_toast",
+      "name": "Honey-Glazed Toast",
+      "category": "consumables",
+      "output_type": "harvest_food",
+      "output_id": "honey_glazed_toast",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 18,
+      "cost": {
+        "Moonlight Herb": 1,
+        "Hardwood": 1
+      }
+    },
+    {
+      "id": "food_spiced_shepherds_pie",
+      "name": "Spiced Shepherd's Pie",
+      "category": "consumables",
+      "output_type": "harvest_food",
+      "output_id": "spiced_shepherds_pie",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 28,
+      "cost": {
+        "Raw Prime Meat": 1,
+        "Moonlight Herb": 1
+      }
+    },
+    {
+      "id": "food_smoked_harbor_chowder",
+      "name": "Smoked Harbor Chowder",
+      "category": "consumables",
+      "output_type": "harvest_food",
+      "output_id": "smoked_harbor_chowder",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 30,
+      "cost": {
+        "Moonlight Herb": 2,
+        "Purified Water": 1
+      }
+    },
+    {
+      "id": "food_dawnspire_berry_tart",
+      "name": "Dawnspire Berry Tart",
+      "category": "consumables",
+      "output_type": "harvest_food",
+      "output_id": "dawnspire_berry_tart",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 36,
+      "cost": {
+        "Moonlight Herb": 2,
+        "Spirit Crystal": 1
+      }
+    },
+    {
+      "id": "food_truffle_mushroom_risotto",
+      "name": "Truffle Mushroom Risotto",
+      "category": "consumables",
+      "output_type": "harvest_food",
+      "output_id": "truffle_mushroom_risotto",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 48,
+      "cost": {
+        "Moonlight Herb": 3,
+        "Spirit Crystal": 1
+      }
+    },
+    {
+      "id": "food_sovereign_roast_platter",
+      "name": "Sovereign Roast Platter",
+      "category": "consumables",
+      "output_type": "harvest_food",
+      "output_id": "sovereign_roast_platter",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 55,
+      "cost": {
+        "Raw Prime Meat": 2,
+        "Moonlight Herb": 2,
+        "Spirit Crystal": 1
+      }
+    },
+    {
+      "id": "perfume_amber_cedar_cologne",
+      "name": "Amber Cedar Cologne",
+      "category": "consumables",
+      "output_type": "perfume",
+      "output_id": "amber_cedar_cologne",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 32,
+      "cost": {
+        "Hardwood": 2,
+        "Moonlight Herb": 1
+      }
+    },
+    {
+      "id": "perfume_velvet_rose_elixir",
+      "name": "Velvet Rose Elixir",
+      "category": "consumables",
+      "output_type": "perfume",
+      "output_id": "velvet_rose_elixir",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 34,
+      "cost": {
+        "Moonlight Herb": 2,
+        "Spirit Crystal": 1
+      }
+    },
+    {
+      "id": "perfume_sea_salt_bergamot",
+      "name": "Sea Salt Bergamot",
+      "category": "consumables",
+      "output_type": "perfume",
+      "output_id": "sea_salt_bergamot",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 32,
+      "cost": {
+        "Moonlight Herb": 1,
+        "Purified Water": 2
+      }
+    },
+    {
+      "id": "perfume_spiced_saffron_musk",
+      "name": "Spiced Saffron Musk",
+      "category": "consumables",
+      "output_type": "perfume",
+      "output_id": "spiced_saffron_musk",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 34,
+      "cost": {
+        "Moonlight Herb": 2,
+        "Hardwood": 1
+      }
+    },
+    {
+      "id": "perfume_brass_ozone_tincture",
+      "name": "Brass Ozone Tincture",
+      "category": "consumables",
+      "output_type": "perfume",
+      "output_id": "brass_ozone_tincture",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 35,
+      "cost": {
+        "Iron Ingot": 1,
+        "Spirit Crystal": 1,
+        "Moonlight Herb": 1
+      }
+    },
+    {
+      "id": "perfume_whisperwood_pine_mist",
+      "name": "Whisperwood Pine Mist",
+      "category": "consumables",
+      "output_type": "perfume",
+      "output_id": "whisperwood_pine_mist",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 32,
+      "cost": {
+        "Hardwood": 2,
+        "Moonlight Herb": 2
+      }
+    },
+    {
+      "id": "ammo_iron_arrows",
+      "name": "Iron Arrows",
+      "category": "gear",
+      "output_type": "ammo",
+      "output_id": "iron_arrows",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 18,
+      "cost": {
+        "Iron Ingot": 1,
+        "Hardwood": 2
+      }
+    },
+    {
+      "id": "ammo_silver_tipped_arrows",
+      "name": "Silver-Tipped Arrows",
+      "category": "gear",
+      "output_type": "ammo",
+      "output_id": "silver_tipped_arrows",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 26,
+      "cost": {
+        "Iron Ingot": 2,
+        "Hardwood": 2,
+        "Spirit Crystal": 1
+      }
+    },
+    {
+      "id": "ammo_astral_bolts",
+      "name": "Astral Bolts",
+      "category": "gear",
+      "output_type": "ammo",
+      "output_id": "astral_bolts",
+      "station_id": "runic_table",
+      "job_id": "arcanist",
+      "required_level": 1,
+      "xp_reward": 36,
+      "cost": {
+        "Iron Ingot": 2,
+        "Spirit Crystal": 2
+      }
+    },
+    {
+      "id": "ammo_fire_rounds",
+      "name": "Fire Rounds",
+      "category": "gear",
+      "output_type": "ammo",
+      "output_id": "fire_rounds",
+      "station_id": "iron_forge",
+      "job_id": "blacksmith",
+      "required_level": 1,
+      "xp_reward": 32,
+      "cost": {
+        "Iron Ingot": 2,
+        "Charcoal": 2
+      }
+    },
+    {
+      "id": "ammo_frost_rounds",
+      "name": "Frost Rounds",
+      "category": "gear",
+      "output_type": "ammo",
+      "output_id": "frost_rounds",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 32,
+      "cost": {
+        "Iron Ingot": 2,
+        "Spirit Crystal": 1
+      }
+    },
+    {
+      "id": "ammo_shadow_piercers",
+      "name": "Shadow Piercers",
+      "category": "gear",
+      "output_type": "ammo",
+      "output_id": "shadow_piercers",
+      "station_id": "runic_table",
+      "job_id": "arcanist",
+      "required_level": 1,
+      "xp_reward": 38,
+      "cost": {
+        "Iron Ingot": 2,
+        "Spirit Crystal": 2,
+        "Moonlight Herb": 1
+      }
+    },
+    {
+      "id": "ammo_sunlight_shells",
+      "name": "Sunlight Shells",
+      "category": "gear",
+      "output_type": "ammo",
+      "output_id": "sunlight_shells",
+      "station_id": "runic_table",
+      "job_id": "arcanist",
+      "required_level": 1,
+      "xp_reward": 42,
+      "cost": {
+        "Iron Ingot": 2,
+        "Spirit Crystal": 2,
+        "Astral Essence": 1
+      }
+    },
+    {
+      "id": "ammo_lucky_clover_darts",
+      "name": "Lucky Clover Darts",
+      "category": "gear",
+      "output_type": "ammo",
+      "output_id": "lucky_clover_darts",
+      "station_id": "alchemy_alembic",
+      "job_id": "alchemist",
+      "required_level": 1,
+      "xp_reward": 28,
+      "cost": {
+        "Hardwood": 2,
+        "Moonlight Herb": 2
+      }
     }
   ],
   "profession_items": [
-    { "id": "raw_iron_ore", "name": "Raw Iron Ore", "profession": "blacksmith", "tier": 1, "role": "material", "xp_value": 15 },
-    { "id": "coal_coke_fuel", "name": "Coal Coke Fuel", "profession": "blacksmith", "tier": 1, "role": "material", "xp_value": 18 },
-    { "id": "smelted_iron_ingot", "name": "Smelted Iron Ingot", "profession": "blacksmith", "tier": 2, "role": "mastery", "xp_value": 30 },
-    { "id": "tempered_whetstone", "name": "Tempered Whetstone", "profession": "blacksmith", "tier": 2, "role": "tool", "xp_value": 35 },
-    { "id": "forged_rivets", "name": "Forged Rivets", "profession": "blacksmith", "tier": 3, "role": "mastery", "xp_value": 45 },
-    { "id": "smith_tongs", "name": "Smith Tongs", "profession": "blacksmith", "tier": 3, "role": "tool", "xp_value": 55 },
-
-    { "id": "quarry_stone", "name": "Quarry Stone", "profession": "mason", "tier": 1, "role": "material", "xp_value": 15 },
-    { "id": "mortar_clay", "name": "Mortar Clay", "profession": "mason", "tier": 1, "role": "material", "xp_value": 18 },
-    { "id": "masonry_chisel", "name": "Masonry Chisel", "profession": "mason", "tier": 2, "role": "tool", "xp_value": 32 },
-    { "id": "dressed_ashlar_block", "name": "Dressed Ashlar Block", "profession": "mason", "tier": 2, "role": "mastery", "xp_value": 38 },
-    { "id": "polished_marble_trim", "name": "Polished Marble Trim", "profession": "mason", "tier": 3, "role": "mastery", "xp_value": 48 },
-    { "id": "keystone_slab", "name": "Keystone Slab", "profession": "mason", "tier": 4, "role": "mastery", "xp_value": 60 },
-
-    { "id": "wild_herbs", "name": "Wild Herbs", "profession": "alchemist", "tier": 1, "role": "material", "xp_value": 15 },
-    { "id": "crystal_dust", "name": "Crystal Dust", "profession": "alchemist", "tier": 1, "role": "material", "xp_value": 20 },
-    { "id": "distilled_phial", "name": "Distilled Phial", "profession": "alchemist", "tier": 2, "role": "tool", "xp_value": 34 },
-    { "id": "alchemical_catalyst", "name": "Alchemical Catalyst", "profession": "alchemist", "tier": 2, "role": "mastery", "xp_value": 40 },
-    { "id": "essence_tincture", "name": "Essence Tincture", "profession": "alchemist", "tier": 3, "role": "mastery", "xp_value": 50 },
-    { "id": "philosopher_salt", "name": "Philosopher Salt", "profession": "alchemist", "tier": 4, "role": "mastery", "xp_value": 65 },
-
-    { "id": "seasoned_timber", "name": "Seasoned Timber", "profession": "shipwright", "tier": 1, "role": "material", "xp_value": 15 },
-    { "id": "tar_pitch", "name": "Tar Pitch", "profession": "shipwright", "tier": 1, "role": "material", "xp_value": 18 },
-    { "id": "canvas_bolt", "name": "Canvas Bolt", "profession": "shipwright", "tier": 2, "role": "mastery", "xp_value": 30 },
-    { "id": "brass_compass", "name": "Brass Compass", "profession": "shipwright", "tier": 2, "role": "tool", "xp_value": 38 },
-    { "id": "oak_ship_ribs", "name": "Oak Ship Ribs", "profession": "shipwright", "tier": 3, "role": "mastery", "xp_value": 48 },
-    { "id": "rigging_rope", "name": "Rigging Rope", "profession": "shipwright", "tier": 3, "role": "material", "xp_value": 42 },
-
-    { "id": "flax_fiber", "name": "Flax Fiber", "profession": "tailor", "tier": 1, "role": "material", "xp_value": 15 },
-    { "id": "woven_cloth", "name": "Woven Cloth", "profession": "tailor", "tier": 1, "role": "material", "xp_value": 20 },
-    { "id": "dyed_silk_thread", "name": "Dyed Silk Thread", "profession": "tailor", "tier": 2, "role": "mastery", "xp_value": 32 },
-    { "id": "bone_needle", "name": "Bone Needle", "profession": "tailor", "tier": 2, "role": "tool", "xp_value": 35 },
-    { "id": "leather_trim", "name": "Leather Trim", "profession": "tailor", "tier": 3, "role": "material", "xp_value": 42 },
-    { "id": "fine_mantle_bolt", "name": "Fine Mantle Bolt", "profession": "tailor", "tier": 4, "role": "mastery", "xp_value": 58 },
-
-    { "id": "spirit_crystal_shard", "name": "Spirit Crystal Shard", "profession": "arcanist", "tier": 1, "role": "material", "xp_value": 18 },
-    { "id": "runic_ink", "name": "Runic Ink", "profession": "arcanist", "tier": 1, "role": "material", "xp_value": 22 },
-    { "id": "parchment_scroll", "name": "Parchment Scroll", "profession": "arcanist", "tier": 2, "role": "tool", "xp_value": 34 },
-    { "id": "resonance_prism", "name": "Resonance Prism", "profession": "arcanist", "tier": 3, "role": "mastery", "xp_value": 48 },
-    { "id": "astral_wax", "name": "Astral Wax", "profession": "arcanist", "tier": 3, "role": "material", "xp_value": 45 },
-    { "id": "leystone_focus", "name": "Leystone Focus", "profession": "arcanist", "tier": 4, "role": "mastery", "xp_value": 65 }
+    {
+      "id": "raw_iron_ore",
+      "name": "Raw Iron Ore",
+      "profession": "blacksmith",
+      "tier": 1,
+      "role": "material",
+      "xp_value": 15
+    },
+    {
+      "id": "coal_coke_fuel",
+      "name": "Coal Coke Fuel",
+      "profession": "blacksmith",
+      "tier": 1,
+      "role": "material",
+      "xp_value": 18
+    },
+    {
+      "id": "smelted_iron_ingot",
+      "name": "Smelted Iron Ingot",
+      "profession": "blacksmith",
+      "tier": 2,
+      "role": "mastery",
+      "xp_value": 30
+    },
+    {
+      "id": "tempered_whetstone",
+      "name": "Tempered Whetstone",
+      "profession": "blacksmith",
+      "tier": 2,
+      "role": "tool",
+      "xp_value": 35
+    },
+    {
+      "id": "forged_rivets",
+      "name": "Forged Rivets",
+      "profession": "blacksmith",
+      "tier": 3,
+      "role": "mastery",
+      "xp_value": 45
+    },
+    {
+      "id": "smith_tongs",
+      "name": "Smith Tongs",
+      "profession": "blacksmith",
+      "tier": 3,
+      "role": "tool",
+      "xp_value": 55
+    },
+    {
+      "id": "quarry_stone",
+      "name": "Quarry Stone",
+      "profession": "mason",
+      "tier": 1,
+      "role": "material",
+      "xp_value": 15
+    },
+    {
+      "id": "mortar_clay",
+      "name": "Mortar Clay",
+      "profession": "mason",
+      "tier": 1,
+      "role": "material",
+      "xp_value": 18
+    },
+    {
+      "id": "masonry_chisel",
+      "name": "Masonry Chisel",
+      "profession": "mason",
+      "tier": 2,
+      "role": "tool",
+      "xp_value": 32
+    },
+    {
+      "id": "dressed_ashlar_block",
+      "name": "Dressed Ashlar Block",
+      "profession": "mason",
+      "tier": 2,
+      "role": "mastery",
+      "xp_value": 38
+    },
+    {
+      "id": "polished_marble_trim",
+      "name": "Polished Marble Trim",
+      "profession": "mason",
+      "tier": 3,
+      "role": "mastery",
+      "xp_value": 48
+    },
+    {
+      "id": "keystone_slab",
+      "name": "Keystone Slab",
+      "profession": "mason",
+      "tier": 4,
+      "role": "mastery",
+      "xp_value": 60
+    },
+    {
+      "id": "wild_herbs",
+      "name": "Wild Herbs",
+      "profession": "alchemist",
+      "tier": 1,
+      "role": "material",
+      "xp_value": 15
+    },
+    {
+      "id": "crystal_dust",
+      "name": "Crystal Dust",
+      "profession": "alchemist",
+      "tier": 1,
+      "role": "material",
+      "xp_value": 20
+    },
+    {
+      "id": "distilled_phial",
+      "name": "Distilled Phial",
+      "profession": "alchemist",
+      "tier": 2,
+      "role": "tool",
+      "xp_value": 34
+    },
+    {
+      "id": "alchemical_catalyst",
+      "name": "Alchemical Catalyst",
+      "profession": "alchemist",
+      "tier": 2,
+      "role": "mastery",
+      "xp_value": 40
+    },
+    {
+      "id": "essence_tincture",
+      "name": "Essence Tincture",
+      "profession": "alchemist",
+      "tier": 3,
+      "role": "mastery",
+      "xp_value": 50
+    },
+    {
+      "id": "philosopher_salt",
+      "name": "Philosopher Salt",
+      "profession": "alchemist",
+      "tier": 4,
+      "role": "mastery",
+      "xp_value": 65
+    },
+    {
+      "id": "seasoned_timber",
+      "name": "Seasoned Timber",
+      "profession": "shipwright",
+      "tier": 1,
+      "role": "material",
+      "xp_value": 15
+    },
+    {
+      "id": "tar_pitch",
+      "name": "Tar Pitch",
+      "profession": "shipwright",
+      "tier": 1,
+      "role": "material",
+      "xp_value": 18
+    },
+    {
+      "id": "canvas_bolt",
+      "name": "Canvas Bolt",
+      "profession": "shipwright",
+      "tier": 2,
+      "role": "mastery",
+      "xp_value": 30
+    },
+    {
+      "id": "brass_compass",
+      "name": "Brass Compass",
+      "profession": "shipwright",
+      "tier": 2,
+      "role": "tool",
+      "xp_value": 38
+    },
+    {
+      "id": "oak_ship_ribs",
+      "name": "Oak Ship Ribs",
+      "profession": "shipwright",
+      "tier": 3,
+      "role": "mastery",
+      "xp_value": 48
+    },
+    {
+      "id": "rigging_rope",
+      "name": "Rigging Rope",
+      "profession": "shipwright",
+      "tier": 3,
+      "role": "material",
+      "xp_value": 42
+    },
+    {
+      "id": "flax_fiber",
+      "name": "Flax Fiber",
+      "profession": "tailor",
+      "tier": 1,
+      "role": "material",
+      "xp_value": 15
+    },
+    {
+      "id": "woven_cloth",
+      "name": "Woven Cloth",
+      "profession": "tailor",
+      "tier": 1,
+      "role": "material",
+      "xp_value": 20
+    },
+    {
+      "id": "dyed_silk_thread",
+      "name": "Dyed Silk Thread",
+      "profession": "tailor",
+      "tier": 2,
+      "role": "mastery",
+      "xp_value": 32
+    },
+    {
+      "id": "bone_needle",
+      "name": "Bone Needle",
+      "profession": "tailor",
+      "tier": 2,
+      "role": "tool",
+      "xp_value": 35
+    },
+    {
+      "id": "leather_trim",
+      "name": "Leather Trim",
+      "profession": "tailor",
+      "tier": 3,
+      "role": "material",
+      "xp_value": 42
+    },
+    {
+      "id": "fine_mantle_bolt",
+      "name": "Fine Mantle Bolt",
+      "profession": "tailor",
+      "tier": 4,
+      "role": "mastery",
+      "xp_value": 58
+    },
+    {
+      "id": "spirit_crystal_shard",
+      "name": "Spirit Crystal Shard",
+      "profession": "arcanist",
+      "tier": 1,
+      "role": "material",
+      "xp_value": 18
+    },
+    {
+      "id": "runic_ink",
+      "name": "Runic Ink",
+      "profession": "arcanist",
+      "tier": 1,
+      "role": "material",
+      "xp_value": 22
+    },
+    {
+      "id": "parchment_scroll",
+      "name": "Parchment Scroll",
+      "profession": "arcanist",
+      "tier": 2,
+      "role": "tool",
+      "xp_value": 34
+    },
+    {
+      "id": "resonance_prism",
+      "name": "Resonance Prism",
+      "profession": "arcanist",
+      "tier": 3,
+      "role": "mastery",
+      "xp_value": 48
+    },
+    {
+      "id": "astral_wax",
+      "name": "Astral Wax",
+      "profession": "arcanist",
+      "tier": 3,
+      "role": "material",
+      "xp_value": 45
+    },
+    {
+      "id": "leystone_focus",
+      "name": "Leystone Focus",
+      "profession": "arcanist",
+      "tier": 4,
+      "role": "mastery",
+      "xp_value": 65
+    }
   ]
 }

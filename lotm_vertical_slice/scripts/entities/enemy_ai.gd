@@ -10,6 +10,9 @@ extends CharacterBody3D
 signal defeated(tier: String, reward: Dictionary)
 signal duel_defeated(species_name: String)
 
+const HUB_SAFE_ZONE_RADIUS := 50.0
+const HUB_DISENGAGE_RADIUS := 42.0
+
 const SHARED_DROPS_BY_CLASS := {
 	"Beast":       ["Monster Hide", "Raw Prime Meat"],
 	"Dragon":      ["Dragon Scale", "Ember Gland"],
@@ -200,7 +203,7 @@ const SPECIES_CATALOG := {
 		"class": "Aquatic", "tier": "Hard", "biome": "Azure Coast & Sea", "temperament": "Aggressive", "archetype": "serpent",
 		"mechanic": "TIDE_PULL", "special_drop": "Leviathan Coral Fin",
 		"base_hp": 325.0, "shield": 120.0, "dmg": 24.0, "speed": 6.3, "scale": 1.62,
-		"primary": Color(0.06, 0.30, 0.46), "accent": Color(0.92, 0.42, 0.58), "eye": Color(0.32, 1.0, 0.92)
+		"primary": Color(0.05, 0.24, 0.40), "accent": Color(0.14, 0.38, 0.52), "eye": Color(0.32, 1.0, 0.92)
 	},
 	"Abyssal_Kraken": {
 		"class": "Aquatic", "tier": "Boss", "biome": "Azure Coast & Sea", "temperament": "Alpha", "archetype": "titan",
@@ -452,6 +455,10 @@ static func _load_pbr_texture(res_path: String) -> Texture2D:
 	_pbr_texture_cache[res_path] = tex
 	return tex
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		NodeUtils.clear_meshes_recursive(self)
+
 func setup(enemy_tier: String, pos: Vector3, player: PlayerController, prog: ProgressionSystem) -> void:
 	var sp: String = String(TIER_DEFAULT_SPECIES.get(enemy_tier, "Thorn_Raptor"))
 	var lvl := randi_range(5, 25) if enemy_tier in ["Weak", "Small"] else (randi_range(30, 75) if enemy_tier == "Medium" else randi_range(85, 145))
@@ -540,7 +547,8 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	var loaded_glb: Node3D = CreatureAssetLibrary.instantiate(species_name)
 	if loaded_glb != null:
 		var tint_info: Array = CreatureAssetLibrary.get_tint(species_name)
-		ToonMaterialLibrary.apply_creature_toon(loaded_glb, tint_info[0] as Color, accent_color, float(tint_info[1]))
+		var sec_tint: Color = (tint_info[2] as Color) if tint_info.size() >= 3 else accent_color
+		ToonMaterialLibrary.apply_creature_toon(loaded_glb, tint_info[0] as Color, sec_tint, float(tint_info[1]))
 	elif not mob_id.is_empty() and not glb_path.is_empty() and ResourceLoader.exists(glb_path):
 		loaded_glb = Model3DLoader.load_asset(mob_id)
 	if loaded_glb != null:
@@ -1498,8 +1506,30 @@ func tame_creature() -> void:
 	add_to_group("tamed_mounts")
 	_update_label()
 
+func _is_gameplay_active() -> bool:
+	if not is_instance_valid(target_player):
+		return false
+	if target_player.world and target_player.world.is_paused:
+		return false
+	if target_player.ui_blocking_input:
+		return false
+	var scene_root: Node = target_player.get_parent()
+	if scene_root != null:
+		var hud_node: Node = scene_root.get_node_or_null("HUD")
+		if hud_node != null and hud_node.get("game_started") != null and not bool(hud_node.get("game_started")):
+			return false
+	return true
+
 func _physics_process(delta: float) -> void:
-	if is_instance_valid(target_player) and target_player.world and target_player.world.is_paused:
+	if not _is_gameplay_active():
+		provoked = false
+		is_winding_up = false
+		boss_slam_windup = 0.0
+		if boss_slam_ring:
+			boss_slam_ring.visible = false
+		velocity = Vector3.ZERO
+		if is_instance_valid(label_3d) and label_3d.visible:
+			label_3d.visible = false
 		return
 	if is_tamed and is_mounted:
 		anim_phase += delta * 9.0
@@ -1661,6 +1691,22 @@ func _physics_process(delta: float) -> void:
 			_clamp_to_world_floor()
 			_update_label()
 			return
+
+		if not is_tamed and not is_duel_opponent:
+			var hub_xz := Vector2(global_position.x, global_position.z)
+			if hub_xz.length() < HUB_DISENGAGE_RADIUS:
+				provoked = false
+				is_winding_up = false
+				boss_slam_windup = 0.0
+				if boss_slam_ring:
+					boss_slam_ring.visible = false
+				var away_hub: Vector2 = hub_xz.normalized() if hub_xz.length() > 0.05 else Vector2(1.0, 0.0)
+				velocity.x = move_toward(velocity.x, away_hub.x * move_speed * 1.15, 16.0 * delta)
+				velocity.z = move_toward(velocity.z, away_hub.y * move_speed * 1.15, 16.0 * delta)
+				rotation.y = lerp_angle(rotation.y, atan2(-away_hub.x, -away_hub.y), delta * 8.0)
+				move_and_slide()
+				_clamp_to_world_floor()
+				return
 
 		if dist < aggro_range:
 			if not provoked and (tier == "Boss" or temperament == "Alpha" or temperament == "Aggressive"):

@@ -35,6 +35,7 @@ const RANGE_BY_KIND := {
 static var _registry: Array[WeakRef] = []
 static var _registered_ids: Dictionary = {}
 static var _cutscene_active: bool = false
+static var _global_suppressed: bool = false
 static var _hud_exclusion_rects: Array[Rect2] = []
 static var _targeted_enemy_id: int = 0
 
@@ -52,6 +53,7 @@ static func clear_registry() -> void:
 	_hud_exclusion_rects.clear()
 	_targeted_enemy_id = 0
 	_cutscene_active = false
+	_global_suppressed = false
 
 
 static func set_hud_exclusion_rects(rects: Array[Rect2]) -> void:
@@ -73,6 +75,16 @@ static func set_cutscene_active(active: bool) -> void:
 
 static func is_cutscene_active() -> bool:
 	return _cutscene_active
+
+
+static func set_global_suppressed(suppressed: bool) -> void:
+	_global_suppressed = suppressed
+	if suppressed:
+		_hide_all_registered()
+
+
+static func is_global_suppressed() -> bool:
+	return _global_suppressed
 
 
 static func _count_visible_registered() -> int:
@@ -133,7 +145,7 @@ static func configure_label(lbl: Label3D, kind: String = "interact", col: Color 
 	if not lbl.is_in_group("taros_billboard_label"):
 		lbl.add_to_group("taros_billboard_label")
 	_register_label(lbl)
-	if _cutscene_active or _count_visible_registered() >= MAX_VISIBLE_LABELS:
+	if _cutscene_active or _global_suppressed or _count_visible_registered() >= MAX_VISIBLE_LABELS:
 		lbl.visible = false
 	return lbl
 
@@ -297,6 +309,7 @@ static func _get_label_camera(lbl: Label3D, tree: SceneTree) -> Camera3D:
 
 static func update_visibility_budget(camera_pos: Vector3, cutscene_active: bool = false, tree: SceneTree = null) -> void:
 	_cutscene_active = cutscene_active
+	var suppressed_all: bool = cutscene_active or _global_suppressed
 	_adopt_group_labels(tree)
 
 	var candidates: Array[Dictionary] = []
@@ -310,7 +323,7 @@ static func update_visibility_budget(camera_pos: Vector3, cutscene_active: bool 
 		if lbl == null:
 			_registry.remove_at(i)
 			continue
-		if cutscene_active or lbl.get_parent() == null:
+		if suppressed_all or lbl.get_parent() == null:
 			lbl.visible = false
 			continue
 		var kind: String = String(lbl.get_meta("billboard_kind", "interact"))

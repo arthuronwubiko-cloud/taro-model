@@ -845,6 +845,8 @@ static func create_material(preset: String = "cloth", options: Dictionary = {}) 
 			mat.set_shader_parameter("ground_reflect_tint", cfg["ground_reflect_tint"])
 		mat.set_shader_parameter("face_shading_strength", float(options.get("face_shading_strength", cfg.get("face_shading_strength", 0.0))))
 		mat.set_shader_parameter("detail_smoothing", float(options.get("detail_smoothing", cfg.get("detail_smoothing", 0.30))))
+		var default_micro: float = 0.16 if p in ["stone", "wood", "building", "bark", "prop", "leather"] else (0.09 if p in ["creature", "scales"] else 0.0)
+		mat.set_shader_parameter("micro_detail_strength", float(options.get("micro_detail_strength", cfg.get("micro_detail_strength", default_micro))))
 		mat.set_shader_parameter("unshaded_boost", float(options.get("unshaded_boost", cfg.get("unshaded_boost", 0.0))))
 		mat.set_shader_parameter("emission_color", emission_col)
 		mat.set_shader_parameter("emission_energy", minf(emission_energy, 2.2))
@@ -864,8 +866,8 @@ static func create_material(preset: String = "cloth", options: Dictionary = {}) 
 	if cfg.has("rim_color"):
 		mat.set_shader_parameter("rim_color", options.get("rim_color", cfg["rim_color"]))
 	mat.set_shader_parameter("hair_specular_strength", float(options.get("hair_specular_strength", cfg.get("hair_specular_strength", 0.0))))
-	if cfg.has("hair_specular_width"):
-		mat.set_shader_parameter("hair_specular_width", float(cfg["hair_specular_width"]))
+	if cfg.has("hair_specular_width") or options.has("hair_specular_width"):
+		mat.set_shader_parameter("hair_specular_width", float(options.get("hair_specular_width", cfg.get("hair_specular_width", 0.14))))
 	if cfg.has("hair_specular_color"):
 		mat.set_shader_parameter("hair_specular_color", cfg["hair_specular_color"])
 	mat.set_shader_parameter("foliage_translucency", float(options.get("foliage_translucency", cfg.get("foliage_translucency", 0.0))))
@@ -1055,35 +1057,37 @@ static func apply_environment_preset(env: Environment, quality_tier: String = "b
 	if env == null:
 		return
 	var t := quality_tier.to_lower().strip_edges()
-	var is_low := (t == "low_power" or t == "low power" or t == "low power mode")
-	var is_high := (t == "high" or t == "high_res" or t == "high-res" or t == "high_res_effects" or t == "ultra" or t == "effect")
+	var is_low := (t == "low_power" or t == "low power" or t == "low power mode" or t == "low")
+	var is_ultra := (t == "ultra")
+	var is_high := is_ultra or (t == "high" or t == "high_res" or t == "high-res" or t == "high_res_effects" or t == "effect")
 
-	# ACES keeps highlights crisp without blowing portals/plaza cobblestone into flat #FFFFFF
+	# ACES Filmic keeps highlights crisp and shadows richly saturated without blowing portals/cobblestone to #FFFFFF
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.86
-	env.tonemap_white = 1.65
+	env.tonemap_exposure = 0.93 if is_ultra else (0.90 if is_high else 0.86)
+	env.tonemap_white = 1.82 if is_high else 1.65
 
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12 if not is_low else 1.06
-	env.adjustment_contrast = 1.06 if not is_low else 1.03
+	env.adjustment_saturation = 1.16 if is_ultra else (1.14 if is_high else (1.12 if not is_low else 1.06))
+	env.adjustment_contrast = 1.08 if is_high else (1.06 if not is_low else 1.03)
 
 	if is_low:
 		env.glow_enabled = false
 		env.glow_intensity = 0.0
 	else:
 		env.glow_enabled = true
-		env.glow_hdr_threshold = 1.45
-		env.glow_hdr_scale = 1.18
-		env.glow_bloom = 0.06 if is_high else 0.02
-		env.glow_intensity = 0.36 if is_high else 0.22
+		env.glow_normalized = true
+		env.glow_hdr_threshold = 1.28 if is_high else 1.45
+		env.glow_hdr_scale = 1.32 if is_high else 1.18
+		env.glow_bloom = 0.08 if is_ultra else (0.06 if is_high else 0.02)
+		env.glow_intensity = 0.48 if is_ultra else (0.40 if is_high else 0.22)
 
-	# Only enable SSAO on Forward+ / Mobile when explicitly high tier (never in gl_compatibility/headless)
+	# Only enable SSAO on Forward+ / Mobile when explicitly High/Ultra tier (never in gl_compatibility/headless)
 	var render_method := String(ProjectSettings.get_setting("rendering/renderer/rendering_method", "gl_compatibility"))
 	var is_compat := render_method == "gl_compatibility" or DisplayServer.get_name() == "headless"
 	if not is_compat and is_high:
 		env.ssao_enabled = true
-		env.ssao_radius = 0.85
-		env.ssao_intensity = 1.1
+		env.ssao_radius = 0.95 if is_ultra else 0.85
+		env.ssao_intensity = 1.20 if is_ultra else 1.05
 	else:
 		env.ssao_enabled = false
 
@@ -1099,10 +1103,22 @@ static func _populate_options_from_material(opts: Dictionary, mat: Material, pre
 	if mat is BaseMaterial3D:
 		var bm := mat as BaseMaterial3D
 		var col: Color = bm.albedo_color
+		var mat_n_l := bm.resource_name.to_lower()
 		if opts.has("tint") and float(opts.get("tint_strength", 0.0)) > 0.001:
 			col = col.lerp(opts["tint"] as Color, clampf(float(opts["tint_strength"]), 0.0, 1.0))
 		elif opts.has("primary_tint") and float(opts.get("tint_strength", 0.0)) > 0.001:
-			var target := (opts["accent_tint"] as Color) if (surface_idx > 0 and opts.has("accent_tint")) else (opts["primary_tint"] as Color)
+			var p_tint: Color = opts["primary_tint"] as Color
+			var a_tint: Color = (opts["accent_tint"] as Color) if opts.has("accent_tint") else p_tint
+			# Keep upper/dorsal ("top", "body", "main", "skin") surfaces on primary_tint even if surface_idx > 0
+			# (e.g. q_fish_shark.glb puts Bottom at surface 0 and Top+dorsal fins at surface 1).
+			var use_accent: bool = (
+				mat_n_l.contains("bottom")
+				or mat_n_l.contains("belly")
+				or mat_n_l.contains("accent")
+				or mat_n_l.contains("trim")
+				or (surface_idx > 0 and not (mat_n_l == "top" or mat_n_l.contains("body") or mat_n_l.contains("main") or mat_n_l.contains("back") or mat_n_l.contains("dorsal")))
+			)
+			var target := a_tint if use_accent else p_tint
 			col = col.lerp(target, clampf(float(opts["tint_strength"]), 0.0, 1.0))
 		if not opts.has("albedo_color"):
 			opts["albedo_color"] = _clamp_color_floor(col)

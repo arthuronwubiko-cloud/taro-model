@@ -53,3 +53,31 @@ static func collect_meshes_recursive(root: Node, out: Array[MeshInstance3D]) -> 
 		out.append(root as MeshInstance3D)
 	for child in root.get_children():
 		collect_meshes_recursive(child, out)
+
+## Detaches all mesh, skin, multimesh, and particle mesh RIDs in `root` before freeing
+## so Godot 4.3's headless dummy renderer never calls mesh_get_surface_count on a dead RID.
+static func clear_meshes_recursive(root: Node) -> void:
+	if root == null or not is_instance_valid(root):
+		return
+	if root is MeshInstance3D:
+		var mi := root as MeshInstance3D
+		mi.skin = null
+		mi.skeleton = NodePath()
+		mi.mesh = null
+	elif root is MultiMeshInstance3D:
+		var mmi := root as MultiMeshInstance3D
+		if mmi.multimesh != null:
+			mmi.multimesh.instance_count = 0
+			mmi.multimesh.mesh = null
+		mmi.multimesh = null
+	elif root is CPUParticles3D:
+		var cp := root as CPUParticles3D
+		cp.emitting = false
+		cp.mesh = null
+	elif root is GPUParticles3D:
+		var gp := root as GPUParticles3D
+		gp.emitting = false
+		gp.draw_pass_1 = null
+	for child in root.get_children():
+		clear_meshes_recursive(child)
+

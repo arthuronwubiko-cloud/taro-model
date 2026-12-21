@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "voice_count": 34,
   "distinct_model_count": 11,
   "voices": {
@@ -1479,86 +1479,126 @@
         {
           "speaker": "Player (Male)",
           "voice_id": "player_male",
-          "text": "Hah!",
-          "voice_file": "res://assets/audio/voice/player/player_male_attack_light_00.ogg"
+          "text": "Attack light!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/attack_0.ogg"
         },
         {
           "speaker": "Player (Male)",
           "voice_id": "player_male",
-          "text": "Strike!",
-          "voice_file": "res://assets/audio/voice/player/player_male_attack_light_01.ogg"
+          "text": "Attack light!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/attack_1.ogg"
+        },
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Attack light!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/attack_2.ogg"
         }
       ],
       "attack_heavy": [
         {
           "speaker": "Player (Male)",
           "voice_id": "player_male",
-          "text": "Break through!",
-          "voice_file": "res://assets/audio/voice/player/player_male_attack_heavy_00.ogg"
+          "text": "Attack heavy!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/heavy_0.ogg"
         },
         {
           "speaker": "Player (Male)",
           "voice_id": "player_male",
-          "text": "Take this!",
-          "voice_file": "res://assets/audio/voice/player/player_male_attack_heavy_01.ogg"
+          "text": "Attack heavy!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/heavy_1.ogg"
         }
       ],
       "dodge": [
         {
           "speaker": "Player (Male)",
           "voice_id": "player_male",
-          "text": "Too slow!",
-          "voice_file": "res://assets/audio/voice/player/player_male_dodge_00.ogg"
+          "text": "Dodge!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/dodge_0.ogg"
         },
         {
           "speaker": "Player (Male)",
           "voice_id": "player_male",
-          "text": "Missed me!",
-          "voice_file": "res://assets/audio/voice/player/player_male_dodge_01.ogg"
+          "text": "Dodge!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/dodge_1.ogg"
         }
       ],
       "parry": [
         {
           "speaker": "Player (Male)",
           "voice_id": "player_male",
-          "text": "Not today!",
-          "voice_file": "res://assets/audio/voice/player/player_male_parry_00.ogg"
-        },
-        {
-          "speaker": "Player (Male)",
-          "voice_id": "player_male",
-          "text": "Blocked!",
-          "voice_file": "res://assets/audio/voice/player/player_male_parry_01.ogg"
+          "text": "Parry!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/parry_0.ogg"
         }
       ],
       "hurt": [
         {
           "speaker": "Player (Male)",
           "voice_id": "player_male",
-          "text": "Gah!",
-          "voice_file": "res://assets/audio/voice/player/player_male_hurt_00.ogg"
+          "text": "Hurt!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/hurt_0.ogg"
         },
         {
           "speaker": "Player (Male)",
           "voice_id": "player_male",
-          "text": "Stay sharp!",
-          "voice_file": "res://assets/audio/voice/player/player_male_hurt_01.ogg"
+          "text": "Hurt!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/hurt_1.ogg"
+        },
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Hurt!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/hurt_2.ogg"
         }
       ],
       "level_up": [
         {
           "speaker": "Player (Male)",
           "voice_id": "player_male",
-          "text": "My Sequence ascends!",
-          "voice_file": "res://assets/audio/voice/player/player_male_level_up_00.ogg"
+          "text": "Level up!",
+          "voice_file": "res://assets/third_party/voices/real_human/kenney_voiceover/male_level_up.ogg"
+        },
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Level up!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/victory_0.ogg"
         }
       ],
       "shrine_awaken": [
         {
           "speaker": "Player (Male)",
           "voice_id": "player_male",
-          "text": "The Tarot answers!",
-          "voice_file": "res://assets/audio/voice/player/player_male_shrine_awaken_00.ogg"
+          "text": "Shrine awaken!",
+          "voice_file": "res://assets/third_party/voices/real_human/kenney_voiceover/male_power_up.ogg"
+        },
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Shrine awaken!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/victory_1.ogg"
+        }
+      ],
+      "greeting": [
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Greeting!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/greeting_0.ogg"
+        }
+      ],
+      "victory": [
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Victory!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/victory_0.ogg"
+        },
+        {
+          "speaker": "Player (Male)",
+          "voice_id": "player_male",
+          "text": "Victory!",
+          "voice_file": "res://assets/third_party/voices/real_human/heroic_baritone/victory_1.ogg"
         }
       ]
     },
@@ -1567,86 +1607,120 @@
         {
           "speaker": "Player (Female)",
           "voice_id": "player_female",
-          "text": "Hah!",
-          "voice_file": "res://assets/audio/voice/player/player_female_attack_light_00.ogg"
+          "text": "Attack light!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/attack_0.ogg"
         },
         {
           "speaker": "Player (Female)",
           "voice_id": "player_female",
-          "text": "Strike!",
-          "voice_file": "res://assets/audio/voice/player/player_female_attack_light_01.ogg"
+          "text": "Attack light!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/attack_1.ogg"
         }
       ],
       "attack_heavy": [
         {
           "speaker": "Player (Female)",
           "voice_id": "player_female",
-          "text": "Break through!",
-          "voice_file": "res://assets/audio/voice/player/player_female_attack_heavy_00.ogg"
+          "text": "Attack heavy!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/heavy_0.ogg"
         },
         {
           "speaker": "Player (Female)",
           "voice_id": "player_female",
-          "text": "Take this!",
-          "voice_file": "res://assets/audio/voice/player/player_female_attack_heavy_01.ogg"
+          "text": "Attack heavy!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/heavy_1.ogg"
         }
       ],
       "dodge": [
         {
           "speaker": "Player (Female)",
           "voice_id": "player_female",
-          "text": "Too slow!",
-          "voice_file": "res://assets/audio/voice/player/player_female_dodge_00.ogg"
+          "text": "Dodge!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/dodge_0.ogg"
         },
         {
           "speaker": "Player (Female)",
           "voice_id": "player_female",
-          "text": "Missed me!",
-          "voice_file": "res://assets/audio/voice/player/player_female_dodge_01.ogg"
+          "text": "Dodge!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/dodge_1.ogg"
         }
       ],
       "parry": [
         {
           "speaker": "Player (Female)",
           "voice_id": "player_female",
-          "text": "Not today!",
-          "voice_file": "res://assets/audio/voice/player/player_female_parry_00.ogg"
-        },
-        {
-          "speaker": "Player (Female)",
-          "voice_id": "player_female",
-          "text": "Blocked!",
-          "voice_file": "res://assets/audio/voice/player/player_female_parry_01.ogg"
+          "text": "Parry!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/parry_0.ogg"
         }
       ],
       "hurt": [
         {
           "speaker": "Player (Female)",
           "voice_id": "player_female",
-          "text": "Gah!",
-          "voice_file": "res://assets/audio/voice/player/player_female_hurt_00.ogg"
+          "text": "Hurt!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/hurt_0.ogg"
         },
         {
           "speaker": "Player (Female)",
           "voice_id": "player_female",
-          "text": "Stay sharp!",
-          "voice_file": "res://assets/audio/voice/player/player_female_hurt_01.ogg"
+          "text": "Hurt!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/hurt_1.ogg"
         }
       ],
       "level_up": [
         {
           "speaker": "Player (Female)",
           "voice_id": "player_female",
-          "text": "My Sequence ascends!",
-          "voice_file": "res://assets/audio/voice/player/player_female_level_up_00.ogg"
+          "text": "Level up!",
+          "voice_file": "res://assets/third_party/voices/real_human/kenney_voiceover/female_level_up.ogg"
+        },
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Level up!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/victory_0.ogg"
         }
       ],
       "shrine_awaken": [
         {
           "speaker": "Player (Female)",
           "voice_id": "player_female",
-          "text": "The Tarot answers!",
-          "voice_file": "res://assets/audio/voice/player/player_female_shrine_awaken_00.ogg"
+          "text": "Shrine awaken!",
+          "voice_file": "res://assets/third_party/voices/real_human/kenney_voiceover/female_power_up.ogg"
+        },
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Shrine awaken!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/greeting_0.ogg"
+        }
+      ],
+      "greeting": [
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Greeting!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/greeting_0.ogg"
+        },
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Greeting!",
+          "voice_file": "res://assets/third_party/voices/real_human/kenney_voiceover/female_ready.ogg"
+        }
+      ],
+      "victory": [
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Victory!",
+          "voice_file": "res://assets/third_party/voices/real_human/spirited_alto/victory_0.ogg"
+        },
+        {
+          "speaker": "Player (Female)",
+          "voice_id": "player_female",
+          "text": "Victory!",
+          "voice_file": "res://assets/third_party/voices/real_human/kenney_voiceover/female_congratulations.ogg"
         }
       ]
     },
@@ -1655,87 +1729,947 @@
         {
           "speaker": "Player (Neutral)",
           "voice_id": "player_neutral",
-          "text": "Hah!",
-          "voice_file": "res://assets/audio/voice/player/player_neutral_attack_light_00.ogg"
+          "text": "Attack light!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/attack_0.ogg"
         },
         {
           "speaker": "Player (Neutral)",
           "voice_id": "player_neutral",
-          "text": "Strike!",
-          "voice_file": "res://assets/audio/voice/player/player_neutral_attack_light_01.ogg"
+          "text": "Attack light!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/attack_1.ogg"
         }
       ],
       "attack_heavy": [
         {
           "speaker": "Player (Neutral)",
           "voice_id": "player_neutral",
-          "text": "Break through!",
-          "voice_file": "res://assets/audio/voice/player/player_neutral_attack_heavy_00.ogg"
+          "text": "Attack heavy!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/heavy_0.ogg"
         },
         {
           "speaker": "Player (Neutral)",
           "voice_id": "player_neutral",
-          "text": "Take this!",
-          "voice_file": "res://assets/audio/voice/player/player_neutral_attack_heavy_01.ogg"
+          "text": "Attack heavy!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/heavy_1.ogg"
         }
       ],
       "dodge": [
         {
           "speaker": "Player (Neutral)",
           "voice_id": "player_neutral",
-          "text": "Too slow!",
-          "voice_file": "res://assets/audio/voice/player/player_neutral_dodge_00.ogg"
+          "text": "Dodge!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/dodge_0.ogg"
         },
         {
           "speaker": "Player (Neutral)",
           "voice_id": "player_neutral",
-          "text": "Missed me!",
-          "voice_file": "res://assets/audio/voice/player/player_neutral_dodge_01.ogg"
+          "text": "Dodge!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/dodge_1.ogg"
         }
       ],
       "parry": [
         {
           "speaker": "Player (Neutral)",
           "voice_id": "player_neutral",
-          "text": "Not today!",
-          "voice_file": "res://assets/audio/voice/player/player_neutral_parry_00.ogg"
-        },
-        {
-          "speaker": "Player (Neutral)",
-          "voice_id": "player_neutral",
-          "text": "Blocked!",
-          "voice_file": "res://assets/audio/voice/player/player_neutral_parry_01.ogg"
+          "text": "Parry!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/parry_0.ogg"
         }
       ],
       "hurt": [
         {
           "speaker": "Player (Neutral)",
           "voice_id": "player_neutral",
-          "text": "Gah!",
-          "voice_file": "res://assets/audio/voice/player/player_neutral_hurt_00.ogg"
+          "text": "Hurt!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/hurt_0.ogg"
         },
         {
           "speaker": "Player (Neutral)",
           "voice_id": "player_neutral",
-          "text": "Stay sharp!",
-          "voice_file": "res://assets/audio/voice/player/player_neutral_hurt_01.ogg"
+          "text": "Hurt!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/hurt_1.ogg"
         }
       ],
       "level_up": [
         {
           "speaker": "Player (Neutral)",
           "voice_id": "player_neutral",
-          "text": "My Sequence ascends!",
-          "voice_file": "res://assets/audio/voice/player/player_neutral_level_up_00.ogg"
+          "text": "Level up!",
+          "voice_file": "res://assets/third_party/voices/real_human/kenney_voiceover/female_power_up.ogg"
+        },
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Level up!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/victory_0.ogg"
         }
       ],
       "shrine_awaken": [
         {
           "speaker": "Player (Neutral)",
           "voice_id": "player_neutral",
-          "text": "The Tarot answers!",
-          "voice_file": "res://assets/audio/voice/player/player_neutral_shrine_awaken_00.ogg"
+          "text": "Shrine awaken!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/heavy_0.ogg"
+        },
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Shrine awaken!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/greeting_0.ogg"
         }
+      ],
+      "greeting": [
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Greeting!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/greeting_0.ogg"
+        }
+      ],
+      "victory": [
+        {
+          "speaker": "Player (Neutral)",
+          "voice_id": "player_neutral",
+          "text": "Victory!",
+          "voice_file": "res://assets/third_party/voices/real_human/arcane_mystic/victory_0.ogg"
+        }
+      ]
+    }
+  },
+  "real_human_profiles": {
+    "heroic_baritone": {
+      "id": "heroic_baritone",
+      "label": "Heroic Baritone (Male)",
+      "description": "Warm, resolute adventurer voice (Real Human, wolfwoot CC0)",
+      "gender_hint": "male",
+      "is_custom": false,
+      "source": "wolfwoot-male-adventurer-rpg",
+      "default_pitch": 1.0,
+      "clips": {
+        "attack": [
+          "res://assets/third_party/voices/real_human/heroic_baritone/attack_0.ogg",
+          "res://assets/third_party/voices/real_human/heroic_baritone/attack_1.ogg",
+          "res://assets/third_party/voices/real_human/heroic_baritone/attack_2.ogg"
+        ],
+        "attack_light": [
+          "res://assets/third_party/voices/real_human/heroic_baritone/attack_0.ogg",
+          "res://assets/third_party/voices/real_human/heroic_baritone/attack_1.ogg",
+          "res://assets/third_party/voices/real_human/heroic_baritone/attack_2.ogg"
+        ],
+        "heavy": [
+          "res://assets/third_party/voices/real_human/heroic_baritone/heavy_0.ogg",
+          "res://assets/third_party/voices/real_human/heroic_baritone/heavy_1.ogg"
+        ],
+        "attack_heavy": [
+          "res://assets/third_party/voices/real_human/heroic_baritone/heavy_0.ogg",
+          "res://assets/third_party/voices/real_human/heroic_baritone/heavy_1.ogg"
+        ],
+        "dodge": [
+          "res://assets/third_party/voices/real_human/heroic_baritone/dodge_0.ogg",
+          "res://assets/third_party/voices/real_human/heroic_baritone/dodge_1.ogg"
+        ],
+        "parry": [
+          "res://assets/third_party/voices/real_human/heroic_baritone/parry_0.ogg"
+        ],
+        "hurt": [
+          "res://assets/third_party/voices/real_human/heroic_baritone/hurt_0.ogg",
+          "res://assets/third_party/voices/real_human/heroic_baritone/hurt_1.ogg",
+          "res://assets/third_party/voices/real_human/heroic_baritone/hurt_2.ogg"
+        ],
+        "greeting": [
+          "res://assets/third_party/voices/real_human/heroic_baritone/greeting_0.ogg"
+        ],
+        "victory": [
+          "res://assets/third_party/voices/real_human/heroic_baritone/victory_0.ogg",
+          "res://assets/third_party/voices/real_human/heroic_baritone/victory_1.ogg"
+        ],
+        "level_up": [
+          "res://assets/third_party/voices/real_human/kenney_voiceover/male_level_up.ogg",
+          "res://assets/third_party/voices/real_human/heroic_baritone/victory_0.ogg"
+        ],
+        "shrine_awaken": [
+          "res://assets/third_party/voices/real_human/kenney_voiceover/male_power_up.ogg",
+          "res://assets/third_party/voices/real_human/heroic_baritone/victory_1.ogg"
+        ]
+      }
+    },
+    "spirited_alto": {
+      "id": "spirited_alto",
+      "label": "Spirited Alto (Female)",
+      "description": "Clear, expressive fighter voice (Real Human, Cici Fyre CC0)",
+      "gender_hint": "female",
+      "is_custom": false,
+      "source": "cicifyre-female-rpg-voice-starter-pack",
+      "default_pitch": 1.0,
+      "clips": {
+        "attack": [
+          "res://assets/third_party/voices/real_human/spirited_alto/attack_0.ogg",
+          "res://assets/third_party/voices/real_human/spirited_alto/attack_1.ogg"
+        ],
+        "attack_light": [
+          "res://assets/third_party/voices/real_human/spirited_alto/attack_0.ogg",
+          "res://assets/third_party/voices/real_human/spirited_alto/attack_1.ogg"
+        ],
+        "heavy": [
+          "res://assets/third_party/voices/real_human/spirited_alto/heavy_0.ogg",
+          "res://assets/third_party/voices/real_human/spirited_alto/heavy_1.ogg"
+        ],
+        "attack_heavy": [
+          "res://assets/third_party/voices/real_human/spirited_alto/heavy_0.ogg",
+          "res://assets/third_party/voices/real_human/spirited_alto/heavy_1.ogg"
+        ],
+        "dodge": [
+          "res://assets/third_party/voices/real_human/spirited_alto/dodge_0.ogg",
+          "res://assets/third_party/voices/real_human/spirited_alto/dodge_1.ogg"
+        ],
+        "parry": [
+          "res://assets/third_party/voices/real_human/spirited_alto/parry_0.ogg"
+        ],
+        "hurt": [
+          "res://assets/third_party/voices/real_human/spirited_alto/hurt_0.ogg",
+          "res://assets/third_party/voices/real_human/spirited_alto/hurt_1.ogg"
+        ],
+        "greeting": [
+          "res://assets/third_party/voices/real_human/spirited_alto/greeting_0.ogg",
+          "res://assets/third_party/voices/real_human/kenney_voiceover/female_ready.ogg"
+        ],
+        "victory": [
+          "res://assets/third_party/voices/real_human/spirited_alto/victory_0.ogg",
+          "res://assets/third_party/voices/real_human/kenney_voiceover/female_congratulations.ogg"
+        ],
+        "level_up": [
+          "res://assets/third_party/voices/real_human/kenney_voiceover/female_level_up.ogg",
+          "res://assets/third_party/voices/real_human/spirited_alto/victory_0.ogg"
+        ],
+        "shrine_awaken": [
+          "res://assets/third_party/voices/real_human/kenney_voiceover/female_power_up.ogg",
+          "res://assets/third_party/voices/real_human/spirited_alto/greeting_0.ogg"
+        ]
+      }
+    },
+    "seasoned_veteran": {
+      "id": "seasoned_veteran",
+      "label": "Seasoned Veteran (Deep)",
+      "description": "Gravelly, battle-hardened combat voice (Real Human, HaelDB CC0)",
+      "gender_hint": "male",
+      "is_custom": false,
+      "source": "haeldb-male-grunt-yelling",
+      "default_pitch": 0.94,
+      "clips": {
+        "attack": [
+          "res://assets/third_party/voices/real_human/seasoned_veteran/attack_0.ogg",
+          "res://assets/third_party/voices/real_human/seasoned_veteran/attack_1.ogg"
+        ],
+        "attack_light": [
+          "res://assets/third_party/voices/real_human/seasoned_veteran/attack_0.ogg",
+          "res://assets/third_party/voices/real_human/seasoned_veteran/attack_1.ogg"
+        ],
+        "heavy": [
+          "res://assets/third_party/voices/real_human/seasoned_veteran/heavy_0.ogg",
+          "res://assets/third_party/voices/real_human/seasoned_veteran/heavy_1.ogg"
+        ],
+        "attack_heavy": [
+          "res://assets/third_party/voices/real_human/seasoned_veteran/heavy_0.ogg",
+          "res://assets/third_party/voices/real_human/seasoned_veteran/heavy_1.ogg"
+        ],
+        "dodge": [
+          "res://assets/third_party/voices/real_human/seasoned_veteran/dodge_0.ogg",
+          "res://assets/third_party/voices/real_human/seasoned_veteran/dodge_1.ogg"
+        ],
+        "parry": [
+          "res://assets/third_party/voices/real_human/seasoned_veteran/parry_0.ogg"
+        ],
+        "hurt": [
+          "res://assets/third_party/voices/real_human/seasoned_veteran/hurt_0.ogg",
+          "res://assets/third_party/voices/real_human/seasoned_veteran/hurt_1.ogg"
+        ],
+        "greeting": [
+          "res://assets/third_party/voices/real_human/seasoned_veteran/greeting_0.ogg",
+          "res://assets/third_party/voices/real_human/kenney_fighter/prepare_yourself.ogg"
+        ],
+        "victory": [
+          "res://assets/third_party/voices/real_human/seasoned_veteran/victory_0.ogg",
+          "res://assets/third_party/voices/real_human/kenney_fighter/flawless_victory.ogg"
+        ],
+        "level_up": [
+          "res://assets/third_party/voices/real_human/kenney_voiceover/male_objective_achieved.ogg",
+          "res://assets/third_party/voices/real_human/seasoned_veteran/victory_0.ogg"
+        ],
+        "shrine_awaken": [
+          "res://assets/third_party/voices/real_human/kenney_fighter/fight.ogg",
+          "res://assets/third_party/voices/real_human/seasoned_veteran/heavy_0.ogg"
+        ]
+      }
+    },
+    "swift_rogue": {
+      "id": "swift_rogue",
+      "label": "Swift Rogue (Agile)",
+      "description": "Sharp, nimble duelist cadence (Real Human, Cici Fyre Type 2 CC0)",
+      "gender_hint": "female",
+      "is_custom": false,
+      "source": "cicifyre-female-rpg-voice-starter-pack",
+      "default_pitch": 1.03,
+      "clips": {
+        "attack": [
+          "res://assets/third_party/voices/real_human/swift_rogue/attack_0.ogg",
+          "res://assets/third_party/voices/real_human/swift_rogue/attack_1.ogg"
+        ],
+        "attack_light": [
+          "res://assets/third_party/voices/real_human/swift_rogue/attack_0.ogg",
+          "res://assets/third_party/voices/real_human/swift_rogue/attack_1.ogg"
+        ],
+        "heavy": [
+          "res://assets/third_party/voices/real_human/swift_rogue/heavy_0.ogg",
+          "res://assets/third_party/voices/real_human/swift_rogue/heavy_1.ogg"
+        ],
+        "attack_heavy": [
+          "res://assets/third_party/voices/real_human/swift_rogue/heavy_0.ogg",
+          "res://assets/third_party/voices/real_human/swift_rogue/heavy_1.ogg"
+        ],
+        "dodge": [
+          "res://assets/third_party/voices/real_human/swift_rogue/dodge_0.ogg",
+          "res://assets/third_party/voices/real_human/swift_rogue/dodge_1.ogg"
+        ],
+        "parry": [
+          "res://assets/third_party/voices/real_human/swift_rogue/parry_0.ogg"
+        ],
+        "hurt": [
+          "res://assets/third_party/voices/real_human/swift_rogue/hurt_0.ogg",
+          "res://assets/third_party/voices/real_human/swift_rogue/hurt_1.ogg"
+        ],
+        "greeting": [
+          "res://assets/third_party/voices/real_human/swift_rogue/greeting_0.ogg",
+          "res://assets/third_party/voices/real_human/kenney_voiceover/female_go.ogg"
+        ],
+        "victory": [
+          "res://assets/third_party/voices/real_human/swift_rogue/victory_0.ogg",
+          "res://assets/third_party/voices/real_human/kenney_voiceover/female_correct.ogg"
+        ],
+        "level_up": [
+          "res://assets/third_party/voices/real_human/kenney_voiceover/female_level_up.ogg",
+          "res://assets/third_party/voices/real_human/swift_rogue/victory_0.ogg"
+        ],
+        "shrine_awaken": [
+          "res://assets/third_party/voices/real_human/kenney_voiceover/female_objective_achieved.ogg",
+          "res://assets/third_party/voices/real_human/swift_rogue/greeting_0.ogg"
+        ]
+      }
+    },
+    "arcane_mystic": {
+      "id": "arcane_mystic",
+      "label": "Arcane Mystic (Ethereal)",
+      "description": "Poised, spellcasting mystic voice (Real Human, Cici Fyre Type 3 CC0)",
+      "gender_hint": "neutral",
+      "is_custom": false,
+      "source": "cicifyre-female-rpg-voice-starter-pack",
+      "default_pitch": 0.97,
+      "clips": {
+        "attack": [
+          "res://assets/third_party/voices/real_human/arcane_mystic/attack_0.ogg",
+          "res://assets/third_party/voices/real_human/arcane_mystic/attack_1.ogg"
+        ],
+        "attack_light": [
+          "res://assets/third_party/voices/real_human/arcane_mystic/attack_0.ogg",
+          "res://assets/third_party/voices/real_human/arcane_mystic/attack_1.ogg"
+        ],
+        "heavy": [
+          "res://assets/third_party/voices/real_human/arcane_mystic/heavy_0.ogg",
+          "res://assets/third_party/voices/real_human/arcane_mystic/heavy_1.ogg"
+        ],
+        "attack_heavy": [
+          "res://assets/third_party/voices/real_human/arcane_mystic/heavy_0.ogg",
+          "res://assets/third_party/voices/real_human/arcane_mystic/heavy_1.ogg"
+        ],
+        "dodge": [
+          "res://assets/third_party/voices/real_human/arcane_mystic/dodge_0.ogg",
+          "res://assets/third_party/voices/real_human/arcane_mystic/dodge_1.ogg"
+        ],
+        "parry": [
+          "res://assets/third_party/voices/real_human/arcane_mystic/parry_0.ogg"
+        ],
+        "hurt": [
+          "res://assets/third_party/voices/real_human/arcane_mystic/hurt_0.ogg",
+          "res://assets/third_party/voices/real_human/arcane_mystic/hurt_1.ogg"
+        ],
+        "greeting": [
+          "res://assets/third_party/voices/real_human/arcane_mystic/greeting_0.ogg"
+        ],
+        "victory": [
+          "res://assets/third_party/voices/real_human/arcane_mystic/victory_0.ogg"
+        ],
+        "level_up": [
+          "res://assets/third_party/voices/real_human/kenney_voiceover/female_power_up.ogg",
+          "res://assets/third_party/voices/real_human/arcane_mystic/victory_0.ogg"
+        ],
+        "shrine_awaken": [
+          "res://assets/third_party/voices/real_human/arcane_mystic/heavy_0.ogg",
+          "res://assets/third_party/voices/real_human/arcane_mystic/greeting_0.ogg"
+        ]
+      }
+    },
+    "custom_user": {
+      "id": "custom_user",
+      "label": "Custom Voice (Your Own Files)",
+      "description": "Drop your own .ogg or .wav recordings into user://custom_voices/<pack>/",
+      "gender_hint": "neutral",
+      "is_custom": true,
+      "source": "user://custom_voices/",
+      "default_pitch": 1.0,
+      "clips": {}
+    }
+  },
+  "real_human_villains": {
+    "Oni_Hanpon": [
+      {
+        "speaker": "Oni Hanpon",
+        "voice_id": "villain_oni_hanpon",
+        "voice_file": "res://assets/third_party/voices/real_human/villains/growl_0.ogg",
+        "pitch": 0.86
+      },
+      {
+        "speaker": "Oni Hanpon",
+        "voice_id": "villain_oni_hanpon",
+        "voice_file": "res://assets/third_party/voices/real_human/villains/growl_1.ogg",
+        "pitch": 0.88
+      },
+      {
+        "speaker": "Oni Hanpon",
+        "voice_id": "villain_oni_hanpon",
+        "voice_file": "res://assets/third_party/voices/real_human/kenney_fighter/prepare_yourself.ogg",
+        "pitch": 0.84
+      }
+    ],
+    "Oni_Tennen_Suit": [
+      {
+        "speaker": "Oni Tennen Suit",
+        "voice_id": "villain_oni_tennen",
+        "voice_file": "res://assets/third_party/voices/real_human/villains/growl_2.ogg",
+        "pitch": 0.96
+      },
+      {
+        "speaker": "Oni Tennen Suit",
+        "voice_id": "villain_oni_tennen",
+        "voice_file": "res://assets/third_party/voices/real_human/villains/growl_3.ogg",
+        "pitch": 0.98
+      },
+      {
+        "speaker": "Oni Tennen Suit",
+        "voice_id": "villain_oni_tennen",
+        "voice_file": "res://assets/third_party/voices/real_human/kenney_fighter/final_round.ogg",
+        "pitch": 0.9
+      }
+    ],
+    "Obsidian_Oni": [
+      {
+        "speaker": "Obsidian Oni",
+        "voice_id": "villain_oni_hanpon",
+        "voice_file": "res://assets/third_party/voices/real_human/villains/growl_4.ogg",
+        "pitch": 0.85
+      },
+      {
+        "speaker": "Obsidian Oni",
+        "voice_id": "villain_oni_hanpon",
+        "voice_file": "res://assets/third_party/voices/real_human/kenney_fighter/fight.ogg",
+        "pitch": 0.85
+      }
+    ],
+    "Alpha_Taros_Rex": [
+      {
+        "speaker": "Alpha Taros Rex",
+        "voice_id": "villain_alpha_rex",
+        "voice_file": "res://assets/third_party/voices/real_human/villains/growl_5.ogg",
+        "pitch": 0.78
+      },
+      {
+        "speaker": "Alpha Taros Rex",
+        "voice_id": "villain_alpha_rex",
+        "voice_file": "res://assets/third_party/voices/real_human/villains/growl_6.ogg",
+        "pitch": 0.76
+      },
+      {
+        "speaker": "Alpha Taros Rex",
+        "voice_id": "villain_alpha_rex",
+        "voice_file": "res://assets/third_party/voices/real_human/kenney_fighter/combo_breaker.ogg",
+        "pitch": 0.8
+      }
+    ],
+    "Alley_Gargoyle": [
+      {
+        "speaker": "Alley Gargoyle",
+        "voice_id": "villain_gargoyle",
+        "voice_file": "res://assets/third_party/voices/real_human/villains/growl_7.ogg",
+        "pitch": 1.12
+      },
+      {
+        "speaker": "Alley Gargoyle",
+        "voice_id": "villain_gargoyle",
+        "voice_file": "res://assets/third_party/voices/real_human/kenney_fighter/loser.ogg",
+        "pitch": 0.95
+      }
+    ]
+  },
+  "npc_interaction_voices": {
+    "npc_forgemaster": {
+      "profile": "seasoned_veteran",
+      "pitch": 0.91,
+      "greet": [
+        "res://assets/third_party/voices/real_human/seasoned_veteran/greeting_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/npc_male/trade_0.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_male/theft_0.ogg"
+      ]
+    },
+    "npc_alchemist": {
+      "profile": "arcane_mystic",
+      "pitch": 0.96,
+      "greet": [
+        "res://assets/third_party/voices/real_human/arcane_mystic/greeting_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_correct.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_female_hurt/hurt_0.ogg"
+      ]
+    },
+    "npc_merchant": {
+      "profile": "spirited_alto",
+      "pitch": 1.0,
+      "greet": [
+        "res://assets/third_party/voices/real_human/npc_merchant_female/greet_0.ogg",
+        "res://assets/third_party/voices/real_human/npc_merchant_female/greet_1.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/npc_merchant_female/trade_0.ogg",
+        "res://assets/third_party/voices/real_human/npc_merchant_female/trade_1.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_merchant_female/theft_0.ogg",
+        "res://assets/third_party/voices/real_human/npc_merchant_female/theft_1.ogg"
+      ]
+    },
+    "npc_captain": {
+      "profile": "seasoned_veteran",
+      "pitch": 0.87,
+      "greet": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_ready.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_go.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/seasoned_veteran/heavy_0.ogg"
+      ]
+    },
+    "npc_orin": {
+      "profile": "heroic_baritone",
+      "pitch": 1.1,
+      "greet": [
+        "res://assets/third_party/voices/real_human/npc_male/greet_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_power_up.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_male/theft_1.ogg"
+      ]
+    },
+    "npc_archivist": {
+      "profile": "arcane_mystic",
+      "pitch": 0.92,
+      "greet": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_ready.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_objective_achieved.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_wrong.ogg"
+      ]
+    },
+    "npc_constable": {
+      "profile": "heroic_baritone",
+      "pitch": 0.94,
+      "greet": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_hold.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_correct.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/kenney_fighter/prepare_yourself.ogg"
+      ]
+    },
+    "npc_oracle": {
+      "profile": "arcane_mystic",
+      "pitch": 1.04,
+      "greet": [
+        "res://assets/third_party/voices/real_human/arcane_mystic/victory_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/arcane_mystic/greeting_0.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/arcane_mystic/hurt_0.ogg"
+      ]
+    },
+    "npc_barkeep": {
+      "profile": "heroic_baritone",
+      "pitch": 0.89,
+      "greet": [
+        "res://assets/third_party/voices/real_human/heroic_baritone/greeting_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/npc_male/trade_1.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_male/theft_0.ogg"
+      ]
+    },
+    "npc_tilda": {
+      "profile": "swift_rogue",
+      "pitch": 1.09,
+      "greet": [
+        "res://assets/third_party/voices/real_human/swift_rogue/greeting_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_power_up.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/swift_rogue/hurt_0.ogg"
+      ]
+    },
+    "npc_vane": {
+      "profile": "heroic_baritone",
+      "pitch": 1.14,
+      "greet": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_go.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_level_up.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/heroic_baritone/hurt_0.ogg"
+      ]
+    },
+    "npc_rell": {
+      "profile": "seasoned_veteran",
+      "pitch": 0.98,
+      "greet": [
+        "res://assets/third_party/voices/real_human/npc_male/greet_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/npc_male/trade_0.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_male/theft_1.ogg"
+      ]
+    },
+    "npc_isolde": {
+      "profile": "spirited_alto",
+      "pitch": 0.94,
+      "greet": [
+        "res://assets/third_party/voices/real_human/npc_merchant_female/greet_1.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_go.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_merchant_female/theft_1.ogg"
+      ]
+    },
+    "npc_sylva": {
+      "profile": "swift_rogue",
+      "pitch": 1.02,
+      "greet": [
+        "res://assets/third_party/voices/real_human/swift_rogue/victory_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/swift_rogue/greeting_0.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/swift_rogue/hurt_1.ogg"
+      ]
+    },
+    "npc_tariq": {
+      "profile": "heroic_baritone",
+      "pitch": 0.96,
+      "greet": [
+        "res://assets/third_party/voices/real_human/heroic_baritone/victory_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/npc_male/trade_1.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/heroic_baritone/heavy_0.ogg"
+      ]
+    },
+    "npc_bjorn": {
+      "profile": "seasoned_veteran",
+      "pitch": 0.84,
+      "greet": [
+        "res://assets/third_party/voices/real_human/seasoned_veteran/greeting_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/seasoned_veteran/victory_0.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/seasoned_veteran/heavy_1.ogg"
+      ]
+    },
+    "npc_armament_tutor": {
+      "profile": "seasoned_veteran",
+      "pitch": 0.95,
+      "greet": [
+        "res://assets/third_party/voices/real_human/kenney_fighter/prepare_yourself.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_fighter/combo.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/kenney_fighter/loser.ogg"
+      ]
+    },
+    "npc_observation_tutor": {
+      "profile": "spirited_alto",
+      "pitch": 1.05,
+      "greet": [
+        "res://assets/third_party/voices/real_human/spirited_alto/greeting_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_correct.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/spirited_alto/hurt_0.ogg"
+      ]
+    },
+    "townsfolk": {
+      "profile": "heroic_baritone",
+      "pitch": 1.02,
+      "greet": [
+        "res://assets/third_party/voices/real_human/npc_male/greet_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/npc_male/trade_0.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_male/theft_0.ogg"
+      ]
+    },
+    "tutorial_instructor": {
+      "profile": "heroic_baritone",
+      "pitch": 0.98,
+      "greet": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_ready.ogg",
+        "res://assets/third_party/voices/real_human/heroic_baritone/greeting_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_correct.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_hold.ogg"
+      ]
+    }
+  },
+  "profession_interaction_voices": {
+    "Blacksmith": {
+      "profile": "seasoned_veteran",
+      "pitch": 0.9,
+      "greet": [
+        "res://assets/third_party/voices/real_human/seasoned_veteran/greeting_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/npc_male/trade_0.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_male/theft_0.ogg"
+      ]
+    },
+    "Alchemist": {
+      "profile": "arcane_mystic",
+      "pitch": 0.97,
+      "greet": [
+        "res://assets/third_party/voices/real_human/arcane_mystic/greeting_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_power_up.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_female_hurt/hurt_0.ogg"
+      ]
+    },
+    "Librarian": {
+      "profile": "arcane_mystic",
+      "pitch": 0.91,
+      "greet": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_ready.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_correct.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_wrong.ogg"
+      ]
+    },
+    "Farmer": {
+      "profile": "heroic_baritone",
+      "pitch": 1.04,
+      "greet": [
+        "res://assets/third_party/voices/real_human/heroic_baritone/greeting_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/npc_male/trade_1.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_male/theft_1.ogg"
+      ]
+    },
+    "Fisherman": {
+      "profile": "seasoned_veteran",
+      "pitch": 0.94,
+      "greet": [
+        "res://assets/third_party/voices/real_human/npc_male/greet_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_correct.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/seasoned_veteran/hurt_0.ogg"
+      ]
+    },
+    "Shepherd": {
+      "profile": "spirited_alto",
+      "pitch": 1.03,
+      "greet": [
+        "res://assets/third_party/voices/real_human/spirited_alto/greeting_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/npc_merchant_female/trade_0.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_merchant_female/theft_0.ogg"
+      ]
+    },
+    "Fletcher": {
+      "profile": "swift_rogue",
+      "pitch": 1.01,
+      "greet": [
+        "res://assets/third_party/voices/real_human/swift_rogue/greeting_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/swift_rogue/victory_0.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/swift_rogue/hurt_0.ogg"
+      ]
+    },
+    "Butcher": {
+      "profile": "seasoned_veteran",
+      "pitch": 0.86,
+      "greet": [
+        "res://assets/third_party/voices/real_human/seasoned_veteran/heavy_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/npc_male/trade_0.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_male/theft_0.ogg"
+      ]
+    },
+    "Artificer": {
+      "profile": "heroic_baritone",
+      "pitch": 1.12,
+      "greet": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_go.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_power_up.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_male/theft_1.ogg"
+      ]
+    },
+    "Cleric": {
+      "profile": "arcane_mystic",
+      "pitch": 1.05,
+      "greet": [
+        "res://assets/third_party/voices/real_human/arcane_mystic/victory_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/arcane_mystic/greeting_0.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_wrong.ogg"
+      ]
+    },
+    "Cartographer": {
+      "profile": "spirited_alto",
+      "pitch": 0.96,
+      "greet": [
+        "res://assets/third_party/voices/real_human/npc_merchant_female/greet_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/female_objective_achieved.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_merchant_female/theft_1.ogg"
+      ]
+    },
+    "Merchant": {
+      "profile": "spirited_alto",
+      "pitch": 1.0,
+      "greet": [
+        "res://assets/third_party/voices/real_human/npc_merchant_female/greet_0.ogg",
+        "res://assets/third_party/voices/real_human/npc_merchant_female/greet_1.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/npc_merchant_female/trade_0.ogg",
+        "res://assets/third_party/voices/real_human/npc_merchant_female/trade_1.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_merchant_female/theft_0.ogg",
+        "res://assets/third_party/voices/real_human/npc_merchant_female/theft_1.ogg"
+      ]
+    },
+    "Guard": {
+      "profile": "heroic_baritone",
+      "pitch": 0.93,
+      "greet": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_hold.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_correct.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/kenney_fighter/prepare_yourself.ogg"
+      ]
+    },
+    "Instructor": {
+      "profile": "heroic_baritone",
+      "pitch": 0.98,
+      "greet": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_ready.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_correct.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/kenney_voiceover/male_hold.ogg"
+      ]
+    },
+    "Default": {
+      "profile": "heroic_baritone",
+      "pitch": 1.0,
+      "greet": [
+        "res://assets/third_party/voices/real_human/npc_male/greet_0.ogg"
+      ],
+      "trade": [
+        "res://assets/third_party/voices/real_human/npc_male/trade_0.ogg"
+      ],
+      "theft": [
+        "res://assets/third_party/voices/real_human/npc_male/theft_0.ogg"
       ]
     }
   }

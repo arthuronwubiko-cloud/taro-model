@@ -62,8 +62,9 @@ uniform float face_shading_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float foliage_translucency : hint_range(0.0, 1.5) = 0.0;
 uniform float wind_sway_strength : hint_range(0.0, 0.25) = 0.0;
 
-// Unifying PBR Detail Dampening & Eyes/Emissive
+// Unifying PBR Detail Dampening, Procedural Micro-Grain & Eyes/Emissive
 uniform float detail_smoothing : hint_range(0.0, 1.0) = 0.28;
+uniform float micro_detail_strength : hint_range(0.0, 0.5) = 0.0;
 uniform float unshaded_boost : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float emission_energy : hint_range(0.0, 2.5) = 0.0;
@@ -74,15 +75,39 @@ uniform vec2 uv_offset = vec2(0.0, 0.0);
 
 varying vec2 v_uv;
 varying vec3 v_local_pos;
+varying vec3 v_world_pos;
 varying vec3 v_view_up;
+
+float hash31_toon(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float micro_noise3(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	vec3 u = f * f * (3.0 - 2.0 * f);
+	float n000 = hash31_toon(i);
+	float n100 = hash31_toon(i + vec3(1.0, 0.0, 0.0));
+	float n010 = hash31_toon(i + vec3(0.0, 1.0, 0.0));
+	float n110 = hash31_toon(i + vec3(1.0, 1.0, 0.0));
+	float n001 = hash31_toon(i + vec3(0.0, 0.0, 1.0));
+	float n101 = hash31_toon(i + vec3(1.0, 0.0, 1.0));
+	float n011 = hash31_toon(i + vec3(0.0, 1.0, 1.0));
+	float n111 = hash31_toon(i + vec3(1.0, 1.0, 1.0));
+	return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+	           mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z);
+}
 
 void vertex() {
 	v_uv = UV * uv_scale + uv_offset;
 	v_local_pos = VERTEX;
+	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_world_pos = world_pos;
 	v_view_up = normalize((MODELVIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 
 	if (wind_sway_strength > 0.001) {
-		vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		float h_mask = clamp(VERTEX.y * 0.35, 0.0, 1.0);
 		float phase = TIME * 2.1 + world_pos.x * 0.75 + world_pos.z * 0.65;
 		VERTEX.x += sin(phase) * wind_sway_strength * h_mask;
@@ -102,19 +127,29 @@ void fragment() {
 		base_alpha *= tex_col.a;
 	}
 
+	float eff_rough = roughness;
+	if (micro_detail_strength > 0.001) {
+		float cam_d = length(v_world_pos - CAMERA_POSITION_WORLD);
+		float m_fade = 1.0 - smoothstep(16.0, 52.0, cam_d);
+		if (m_fade > 0.005) {
+			float g = (micro_noise3(v_world_pos * 5.2) - 0.5) * micro_detail_strength * m_fade;
+			base_col *= (1.0 + g * 0.45);
+			eff_rough = clamp(eff_rough - g * 0.35, 0.05, 1.0);
+		}
+	}
+
 	// Enforce #12141A albedo floor in both sRGB (gl_compatibility) and linear (Forward+)
 	vec3 floor_srgb = vec3(0.0706, 0.0784, 0.1020);
 	vec3 floor_lin = vec3(0.00605, 0.00699, 0.01033);
 	vec3 albedo_floor = OUTPUT_IS_SRGB ? floor_srgb : floor_lin;
 	base_col = max(base_col, albedo_floor);
 
-	float eff_rough = roughness;
 	float eff_metal = metallic;
 	float eff_ao = 1.0;
 	if (use_orm_tex > 0.5) {
 		vec3 orm = texture(orm_tex, v_uv).rgb;
 		eff_ao = mix(1.0, orm.r, ao_strength);
-		eff_rough = clamp(mix(roughness, orm.g, 0.75), 0.05, 1.0);
+		eff_rough = clamp(mix(eff_rough, orm.g, 0.75), 0.05, 1.0);
 		eff_metal = clamp(mix(metallic, orm.b, 0.75), 0.0, 1.0);
 	}
 
@@ -149,7 +184,7 @@ void light() {
 	vec3 v = normalize(VIEW);
 	vec3 h = normalize(l + v);
 
-	// SDF-ish face-normal smoothing: softens vertical/micro creases so anime faces read clean
+	// SDF-ish face/hair-card normal smoothing: softens vertical/micro creases so anime faces & hair cards read clean
 	if (face_shading_strength > 0.001) {
 		vec3 smooth_n = normalize(vec3(n.x, n.y * 0.32, n.z));
 		n = normalize(mix(n, smooth_n, face_shading_strength));
@@ -168,8 +203,11 @@ void light() {
 	float mid_soft = max(soft * 1.45, 0.03);
 	float band2 = smoothstep(midtone_threshold - mid_soft, midtone_threshold + mid_soft, lit_metric) * band1;
 
-	vec3 ramp = mix(shadow_tint.rgb * shadow_brightness, midtone_tint.rgb * midtone_brightness, band1);
-	ramp = mix(ramp, vec3(lit_brightness), band2);
+	// Warm sunlit key / cool indigo-slate shadow color shift
+	vec3 cool_shadow = mix(shadow_tint.rgb, vec3(0.42, 0.49, 0.78), 0.22) * shadow_brightness;
+	vec3 warm_lit = vec3(1.025, 1.00, 0.965) * lit_brightness;
+	vec3 ramp = mix(cool_shadow, midtone_tint.rgb * midtone_brightness, band1);
+	ramp = mix(ramp, warm_lit, band2);
 
 	// Warm terminator glow along shadow edge (skin & leaves)
 	if (terminator_warmth > 0.001) {
@@ -198,19 +236,19 @@ void light() {
 		spec_acc += rim_col * rim_mask * rim_strength * 0.42 * (0.28 + 0.72 * sun_side) * (0.35 + 0.65 * eff_atten);
 	}
 
-	// 2. Hair Angel-Ring Anisotropic Highlight (sharp Kajiya-Kay dual-ring ribbon)
+	// 2. Hair Angel-Ring Anisotropic Highlight (albedo-modulated soft luster — never harsh white bands on dark hair cards)
 	if (hair_specular_strength > 0.001) {
 		float strand_wave = sin(v_uv.x * 26.0 + v_local_pos.x * 18.0) * 0.14;
 		vec3 hair_dir = normalize(v_view_up - n * dot(n, v_view_up) + vec3(0.0001, 0.0001, 0.0001));
 		vec3 shifted_b = normalize(hair_dir + n * (strand_wave - 0.16));
 		float bdot_h = dot(shifted_b, h);
 		float sin_th = sqrt(max(1.0 - bdot_h * bdot_h, 0.0001));
-		float w_outer = clamp(hair_specular_width * 0.18, 0.008, 0.045);
-		float w_inner = w_outer * 0.45;
-		float ring_main = smoothstep(1.0 - w_outer, 1.0 - w_outer * 0.35, sin_th);
-		float ring_core = smoothstep(1.0 - w_inner, 1.0 - w_inner * 0.25, sin_th);
-		float hair_vis = smoothstep(0.05, 0.45, ndotl) * (0.25 + 0.75 * atten_band);
-		spec_acc += hair_specular_color.rgb * (ring_main * 0.24 + ring_core * 0.36) * hair_specular_strength * hair_vis;
+		float w_outer = clamp(hair_specular_width * 0.24, 0.015, 0.085);
+		float ring_main = smoothstep(1.0 - w_outer * 1.35, 1.0 - w_outer * 0.22, sin_th);
+		float hair_lum = clamp(dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+		vec3 tinted_sheen = mix(ALBEDO * 1.6 + vec3(0.08, 0.09, 0.14), hair_specular_color.rgb, clamp(hair_lum * 1.35, 0.14, 0.86));
+		float hair_vis = smoothstep(0.08, 0.50, ndotl) * (0.25 + 0.75 * atten_band);
+		spec_acc += tinted_sheen * (ring_main * 0.34) * hair_specular_strength * hair_vis;
 	}
 
 	// 3. Stylized Metal Stepped Specular & Horizon Reflection

@@ -154,8 +154,10 @@ static func instantiate_path(res_path: String, cast_shadows: bool = true) -> Nod
 						var packed := PackedScene.new()
 						if packed.pack(root_node) == OK:
 							_packed_cache[res_path] = packed
+						NodeUtils.clear_meshes_recursive(root_node)
 						root_node.free()
 					elif root_node != null:
+						NodeUtils.clear_meshes_recursive(root_node)
 						root_node.free()
 
 	var inst: Node3D = null
@@ -166,6 +168,7 @@ static func instantiate_path(res_path: String, cast_shadows: bool = true) -> Nod
 			if n is Node3D:
 				inst = n as Node3D
 			elif n != null:
+				NodeUtils.clear_meshes_recursive(n)
 				n.free()
 
 	if inst == null:

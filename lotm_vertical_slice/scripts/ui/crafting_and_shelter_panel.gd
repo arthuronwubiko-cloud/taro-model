@@ -25,6 +25,7 @@ var job_crafting: JobCraftingSystem = null
 var active_station_uid: String = ""
 var active_category: String = "all"
 var use_infused_shard: bool = false
+var search_query: String = ""
 
 var _title_lbl: Label
 var _job_lbl: Label
@@ -32,6 +33,7 @@ var _rep_lbl: Label
 var _station_lbl: Label
 var _status_lbl: Label
 var _shard_check: CheckButton
+var _search_edit: LineEdit
 var _tab_buttons: Dictionary = {}
 var _recipe_list: VBoxContainer
 var _player_inv_list: VBoxContainer
@@ -180,6 +182,18 @@ func _build_ui() -> void:
 		refresh()
 	)
 	tab_row.add_child(_shard_check)
+
+	# --- Live Search Bar ---
+	_search_edit = LineEdit.new()
+	_search_edit.name = "RecipeSearchEdit"
+	_search_edit.placeholder_text = "Search recipes, gear, or materials..."
+	_search_edit.clear_button_enabled = true
+	_search_edit.custom_minimum_size = Vector2(0, 32)
+	_search_edit.text_changed.connect(func(new_text: String):
+		search_query = new_text.strip_edges().to_lower()
+		_rebuild_recipes()
+	)
+	root.add_child(_search_edit)
 
 	# --- Main Split: Recipes (Left) | ARK Dual Storage (Right) ---
 	var split := HBoxContainer.new()
@@ -340,8 +354,20 @@ func _rebuild_recipes() -> void:
 	for c in _recipe_list.get_children():
 		c.queue_free()
 	var list: Array[Dictionary] = job_crafting.get_recipes(active_category)
+	var q: String = search_query.strip_edges().to_lower()
 	for rec in list:
 		var rid: String = String(rec.get("id", ""))
+		if not q.is_empty():
+			var hay: String = (rid + " " + String(rec.get("name", ""))).to_lower()
+			var matched: bool = hay.contains(q)
+			if not matched:
+				var rec_cost: Dictionary = rec.get("cost", {})
+				for mn_k in rec_cost.keys():
+					if String(mn_k).to_lower().contains(q):
+						matched = true
+						break
+			if not matched:
+				continue
 		var check: Dictionary = job_crafting.can_craft(rid, active_station_uid, true)
 		var ok: bool = bool(check.get("ok", false))
 		var q_prev: Dictionary = job_crafting.preview_quality_tier(rid, active_station_uid, use_infused_shard)

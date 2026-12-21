@@ -18,6 +18,7 @@ signal fruit_purchased(fruit_id: String, npc_id: String)
 signal blueprint_purchased(blueprint_id: String, npc_id: String)
 signal boat_upgrade_purchased(upgrade_id: String, npc_id: String)
 signal profession_xp_awarded(profession: String, xp_gain: int, npc_id: String)
+signal villager_foreshadowing_line(npc_id: String, speaker: String, target_volume: int, character_name: String, line: String)
 
 const PROFESSION_LEVELUP_ITEMS := {
 	"blacksmith": ["raw_iron_ore", "coal_coke_fuel", "smelted_iron_ingot", "tempered_whetstone", "forged_rivets", "smith_tongs"],
@@ -104,6 +105,8 @@ var combat_and_crafting: Node = null
 var fruit_system: Node = null
 var job_crafting_system: Node = null
 var dialogue_system: Node = null
+var lore_chronicle: LoreChronicleSystem = null
+var harvest_food_system: Node = null
 
 # Village-wide reputation [-100, +100]
 var village_reputation: int = 0
@@ -136,6 +139,46 @@ func _ensure_catalog() -> void:
 		_build_trade_catalog()
 
 
+func get_lore_chronicle() -> LoreChronicleSystem:
+	if lore_chronicle != null and is_instance_valid(lore_chronicle):
+		return lore_chronicle
+	if dialogue_system != null and dialogue_system.has_method("get_lore_chronicle"):
+		lore_chronicle = dialogue_system.call("get_lore_chronicle") as LoreChronicleSystem
+		if lore_chronicle != null and is_instance_valid(lore_chronicle):
+			return lore_chronicle
+	lore_chronicle = LoreChronicleSystem.new()
+	lore_chronicle.name = "LoreChronicleSystem"
+	add_child(lore_chronicle)
+	return lore_chronicle
+
+
+func get_villager_greeting_with_foreshadowing(npc_id: String, current_volume: int = 1) -> Dictionary:
+	## Interaction-only brief foreshadowing line for a villager/trader (zero ambient chatter).
+	var prof := "unemployed"
+	var display_name := npc_id
+	if _villagers.has(npc_id):
+		var v: Dictionary = _villagers[npc_id] as Dictionary
+		prof = String(v.get("profession", "unemployed"))
+		display_name = String(v.get("name", npc_id))
+	var clue := get_lore_chronicle().get_npc_foreshadowing_line(npc_id, current_volume, prof)
+	if clue.is_empty():
+		return {}
+	clue["profession"] = prof
+	if not display_name.is_empty() and String(clue.get("speaker", "")).begins_with("Village "):
+		clue["speaker"] = display_name
+	if _villagers.has(npc_id):
+		(_villagers[npc_id] as Dictionary)["last_foreshadowing_line"] = String(clue.get("line", ""))
+	emit_signal(
+		"villager_foreshadowing_line",
+		npc_id,
+		String(clue.get("speaker", display_name)),
+		int(clue.get("target_volume", 0)),
+		String(clue.get("character_name", "")),
+		String(clue.get("line", ""))
+	)
+	return clue
+
+
 func bind_systems(p_progression: Node = null, p_combat: Node = null, p_fruit: Node = null, p_dialogue: Node = null) -> void:
 	if p_progression != null:
 		progression = p_progression
@@ -145,6 +188,8 @@ func bind_systems(p_progression: Node = null, p_combat: Node = null, p_fruit: No
 		fruit_system = p_fruit
 	if p_dialogue != null:
 		dialogue_system = p_dialogue
+		if dialogue_system.has_method("get_lore_chronicle"):
+			lore_chronicle = dialogue_system.call("get_lore_chronicle") as LoreChronicleSystem
 
 
 func bind_job_crafting_system(jcs: Node) -> void:
@@ -160,6 +205,28 @@ func bind_job_crafting_system(jcs: Node) -> void:
 	if jcs.has_signal("workstation_lifted") and not jcs.is_connected("workstation_lifted", Callable(self, "_on_jcs_workstation_lifted")):
 		jcs.connect("workstation_lifted", Callable(self, "_on_jcs_workstation_lifted"))
 	rescan_workstations()
+
+
+func bind_harvest_food_system(hfs: Node) -> void:
+	harvest_food_system = hfs
+
+
+func get_perfume_affinity_bonus(npc_id: String) -> float:
+	if harvest_food_system == null or not harvest_food_system.has_method("get_npc_affinity_bonus"):
+		return 0.0
+	var prof: String = ""
+	if _villagers.has(npc_id):
+		prof = String((_villagers[npc_id] as Dictionary).get("profession", ""))
+	return float(harvest_food_system.call("get_npc_affinity_bonus", npc_id, prof))
+
+
+func get_perfume_trade_multiplier(npc_id: String) -> float:
+	if harvest_food_system == null or not harvest_food_system.has_method("get_trade_yield_multiplier"):
+		return 1.0
+	var prof: String = ""
+	if _villagers.has(npc_id):
+		prof = String((_villagers[npc_id] as Dictionary).get("profession", ""))
+	return float(harvest_food_system.call("get_trade_yield_multiplier", npc_id, prof))
 
 
 func _on_jcs_workstation_placed(ws_data: Dictionary) -> void:
@@ -591,7 +658,11 @@ func get_effective_price(npc_id: String, offer: Dictionary) -> int:
 	if mode == "sell":
 		# Selling payout never increases from negative reputation penalty.
 		return base_gold
-	return maxi(1, int(round(float(base_gold) * get_price_multiplier(npc_id))))
+	var mult: float = get_price_multiplier(npc_id)
+	var perfume_aff: float = get_perfume_affinity_bonus(npc_id)
+	if perfume_aff > 0.0:
+		mult *= (1.0 - perfume_aff)
+	return maxi(1, int(round(float(base_gold) * mult)))
 
 
 # ---------------------------------------------------------------------------
@@ -693,8 +764,15 @@ func execute_trade(npc_id: String, offer_id: String) -> Dictionary:
 	for mat_name in req_mats.keys():
 		_consume_material(String(mat_name), int(req_mats[mat_name]))
 
-	# Grant outputs
-	var gold_reward: int = int(target.get("gold_reward", 0))
+	# Grant outputs (with subtle +5% matching NPC perfume trade yield boost)
+	var base_gold_reward: int = int(target.get("gold_reward", 0))
+	var perfume_mult: float = get_perfume_trade_multiplier(npc_id)
+	var perfume_aff: float = get_perfume_affinity_bonus(npc_id)
+	var gold_reward: int = base_gold_reward
+	var perfume_bonus_gold: int = 0
+	if base_gold_reward > 0 and perfume_mult > 1.0:
+		gold_reward = maxi(base_gold_reward + 1, int(round(float(base_gold_reward) * perfume_mult)))
+		perfume_bonus_gold = gold_reward - base_gold_reward
 	if gold_reward > 0:
 		_add_gold(gold_reward)
 	var out_mats: Dictionary = target.get("output_materials", {})
@@ -748,6 +826,7 @@ func execute_trade(npc_id: String, offer_id: String) -> Dictionary:
 	if leveled_up:
 		emit_signal("villager_tier_up", npc_id, new_tier, String(t_info["name"]))
 
+	var foreshadowing := get_villager_greeting_with_foreshadowing(npc_id, 1)
 	var res := {
 		"ok": true,
 		"npc_id": npc_id,
@@ -756,6 +835,9 @@ func execute_trade(npc_id: String, offer_id: String) -> Dictionary:
 		"mode": mode,
 		"gold_spent": eff_gold if mode == "buy" else 0,
 		"gold_earned": gold_reward,
+		"perfume_yield_multiplier": perfume_mult,
+		"perfume_affinity_bonus": perfume_aff,
+		"perfume_bonus_gold": perfume_bonus_gold,
 		"remaining_stock": cur_st - 1,
 		"xp_gained": xp_gain,
 		"profession_xp_gained": prof_xp_gain,
@@ -764,6 +846,7 @@ func execute_trade(npc_id: String, offer_id: String) -> Dictionary:
 		"tier_name": String(t_info["name"]),
 		"leveled_up": leveled_up,
 		"profession_locked": true,
+		"foreshadowing": foreshadowing,
 	}
 	emit_signal("trade_completed", npc_id, offer_id, res)
 	return res

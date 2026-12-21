@@ -78,6 +78,8 @@ var dialogue_system: DialogueAndVoiceSystem
 var aura_haki: AuraHakiSystem
 var skill_tree: SkillTreeSystem
 var weather_system: WeatherCrisisSystem = null
+var tutorial_system: TutorialModeSystem = null
+var vr_xr_manager: VRXRManager = null
 var _pre_haki_materials: Dictionary = {} # MeshInstance3D -> outfit/skin Material captured before Armament coating
 var _modular_armor_nodes: Array[Node3D] = []
 
@@ -91,6 +93,25 @@ var body_type: String = "male"
 var avatar_root: Node3D
 var humanoid_rig: HumanoidRig = null
 var humanoid_anim: HumanoidAnimator = null
+var epic_fight_motion: EpicFightMotionSystem = null
+var meditation_system: MeditationCultivationSystem = null
+var _meditation_aura_ring: MeshInstance3D = null
+var harvest_food_system: HarvestFoodAndPerfumeSystem = null
+var equipped_ammo_id: String = ""
+var equipped_armor_override: String = ""
+var equipped_armor_rarity_override: int = 0
+var equipped_weapon_override: Variant = null
+var equipped_weapon_rarity_override: int = -1
+var core_attribute_points: Dictionary = {
+	"strength": 10,
+	"agility": 10,
+	"vitality": 10,
+	"endurance": 10,
+	"intelligence": 10,
+	"wisdom": 10,
+	"perception": 10,
+	"luck": 10,
+}
 var evolution_visual_root: Node3D
 var left_arm: MeshInstance3D
 var right_arm: MeshInstance3D
@@ -1919,6 +1940,12 @@ func _build_player_visuals_and_camera() -> void:
 	humanoid_anim.name = "HumanoidAnimator"
 	add_child(humanoid_anim)
 	humanoid_anim.bind(humanoid_rig)
+
+	epic_fight_motion = EpicFightMotionSystem.new()
+	epic_fight_motion.name = "EpicFightMotionSystem"
+	add_child(epic_fight_motion)
+	if humanoid_anim.has_method("set_epic_fight_motion"):
+		humanoid_anim.call("set_epic_fight_motion", epic_fight_motion)
 	if has_ext:
 		humanoid_rig.apply_appearance({
 			"use_quaternius": true,
@@ -3087,6 +3114,63 @@ func _process(delta: float) -> void:
 				)
 				wnode.rotation_degrees = wnode.rotation_degrees.lerp(target_rot, clampf(delta * 8.0, 0.0, 1.0))
 
+func toggle_combat_stance() -> String:
+	if epic_fight_motion == null:
+		return EpicFightMotionSystem.STANCE_EXPLORATION
+	var next_stance := epic_fight_motion.toggle_combat_stance()
+	status_message.emit("Combat Stance Engaged" if next_stance == EpicFightMotionSystem.STANCE_COMBAT else "Exploration Stance")
+	return next_stance
+
+func toggle_meditation() -> bool:
+	if meditation_system == null:
+		return false
+	var now_meditating: bool = meditation_system.toggle_meditation()
+	_update_meditation_aura_ring(0.0)
+	if now_meditating:
+		var seq_rank: int = progression.sequence_rank if progression != null else 9
+		var avail_xp: int = progression.xp if progression != null else 0
+		status_message.emit("Meditation Stance — %s" % meditation_system.format_cultivation_hud_line(seq_rank, avail_xp))
+	else:
+		status_message.emit("Meditation paused (%s)." % meditation_system.format_timer())
+	return now_meditating
+
+func _ensure_meditation_aura_ring() -> void:
+	if _meditation_aura_ring != null and is_instance_valid(_meditation_aura_ring):
+		return
+	var ring := MeshInstance3D.new()
+	ring.name = "MeditationAuraRing"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.72
+	torus.outer_radius = 0.84
+	torus.rings = 18
+	torus.ring_segments = 12
+	ring.mesh = torus
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.35, 0.88, 1.0, 0.55)
+	mat.emission_enabled = true
+	mat.emission = Color(0.28, 0.82, 1.0)
+	mat.emission_energy_multiplier = 1.65
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = mat
+	ring.position = Vector3(0.0, 0.08, 0.0)
+	ring.visible = false
+	add_child(ring)
+	_meditation_aura_ring = ring
+
+func _update_meditation_aura_ring(delta: float) -> void:
+	var active: bool = meditation_system != null and meditation_system.is_meditating
+	if not active:
+		if _meditation_aura_ring != null and is_instance_valid(_meditation_aura_ring):
+			_meditation_aura_ring.visible = false
+		return
+	_ensure_meditation_aura_ring()
+	if _meditation_aura_ring != null and is_instance_valid(_meditation_aura_ring):
+		_meditation_aura_ring.visible = true
+		var pulse: float = 1.0 + 0.06 * sin(meditation_system.aura_pulse_phase)
+		_meditation_aura_ring.scale = Vector3(pulse, 1.0, pulse)
+		_meditation_aura_ring.rotate_y(delta * 0.65)
+
 func _trigger_parry_stance() -> void:
 	if combat == null:
 		return
@@ -3099,6 +3183,10 @@ func _trigger_parry_stance() -> void:
 	if racial and racial.buff_remaining > 0.0 and racial.active_race == "SYLVAN_ELF":
 		bonus += 0.08 * (skill_tree.get_racial_potency_mult() if skill_tree else 1.0)
 	var parry_res := combat.trigger_parry(bonus)
+	if epic_fight_motion != null:
+		epic_fight_motion.start_guard()
+	if tutorial_system != null and tutorial_system.is_active():
+		tutorial_system.record_timed_parry()
 	if humanoid_anim:
 		humanoid_anim.trigger_parry()
 	if parry_res == "READY" and world != null and is_inside_tree():
@@ -3386,7 +3474,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_7:
 				cast_fruit_skill(2)
 			KEY_V:
-				_trigger_racial_ability()
+				if meditation_system != null and not event.shift_pressed:
+					toggle_meditation()
+				else:
+					_trigger_racial_ability()
 			KEY_F:
 				_trigger_parry_stance()
 			KEY_T:
@@ -3537,6 +3628,28 @@ func trigger_mobile_action(action_name: String) -> void:
 			place_ping()
 		"interact":
 			_handle_interact()
+
+func trigger_vr_action(action_name: String) -> void:
+	if ui_blocking_input:
+		return
+	match action_name:
+		"attack_primary":
+			_primary_fire_or_grapple()
+		"interact_use":
+			if combat and combat.has_any_hook() and (combat.active_slot == 3 or is_grappling):
+				_toggle_grapple()
+			else:
+				_handle_interact()
+		"jump":
+			_handle_jump_pressed()
+		"dodge_parry":
+			if is_aiming_or_parry_preferred():
+				_trigger_parry_stance()
+			else:
+				_perform_blox_dash()
+
+func is_aiming_or_parry_preferred() -> bool:
+	return combat != null and combat.is_aiming_ads
 
 func _toggle_armament_from_input() -> void:
 	_get_ability_aura_ctrl().toggle_armament_from_input()
@@ -3801,6 +3914,15 @@ func _physics_process(delta: float) -> void:
 	elif crossplay and crossplay.virtual_move_axis.length() > 0.05:
 		input_vec = crossplay.virtual_move_axis
 
+	if vr_xr_manager != null and vr_xr_manager.is_vr_active:
+		var vr_frame: Dictionary = vr_xr_manager.consume_vr_motion_frame()
+		var vr_yaw: float = float(vr_frame.get("yaw_delta_rad", 0.0))
+		if absf(vr_yaw) > 0.0001:
+			rotate_y(vr_yaw)
+		var vr_move: Vector2 = vr_frame.get("move_vec", Vector2.ZERO) as Vector2
+		if vr_move.length() > 0.05:
+			input_vec = vr_move.limit_length(1.0)
+
 	var direction := (transform.basis * Vector3(input_vec.x, 0.0, input_vec.y)).normalized()
 	if compass_auto_move and not compass_paused and direction.length() < 0.05:
 		direction = compass_move_dir.normalized()
@@ -3925,11 +4047,22 @@ func _physics_process(delta: float) -> void:
 
 		move_and_slide()
 
-	# Skeletal AnimationTree + Analytical 2-Bone Leg IK + Ground Raycasting + Look-At
+	# Skeletal AnimationTree + Analytical 2-Bone Leg IK + Ground Raycasting + Look-At + Epic Fight Motion
+	if epic_fight_motion != null and not ui_blocking_input:
+		epic_fight_motion.tick(delta, motion_active or is_aiming or is_instance_valid(locked_target))
+	if meditation_system != null and meditation_system.is_meditating:
+		var move_speed_horiz := Vector2(velocity.x, velocity.z).length()
+		if move_speed_horiz > 0.45 or is_flying or is_grappling or (not is_on_floor() and absf(velocity.y) > 0.5):
+			if meditation_system.interrupt_on_combat_or_movement("movement"):
+				status_message.emit("Meditation interrupted by movement (%s)." % meditation_system.format_timer())
+		elif not ui_blocking_input:
+			meditation_system.tick_meditation(delta)
+	_update_meditation_aura_ring(delta)
+	var is_meditation_seated: bool = meditation_system != null and meditation_system.is_meditating
 	if humanoid_anim and humanoid_rig and humanoid_anim.is_ready():
 		var vel_local := global_transform.basis.inverse() * velocity
 		var look_pitch := cam_pivot.rotation.x if cam_pivot != null else 0.0
-		humanoid_anim.enable_ik = is_on_floor() and not is_flying and not is_mounted_or_vehicle
+		humanoid_anim.enable_ik = is_on_floor() and not is_flying and not is_mounted_or_vehicle and not is_meditation_seated
 		humanoid_anim.update(delta, {
 			"vel_local": vel_local,
 			"max_speed": move_speed,
@@ -3937,7 +4070,7 @@ func _physics_process(delta: float) -> void:
 			"is_flying": is_flying,
 			"is_crouching": is_crouching,
 			"is_aiming": is_aiming,
-			"is_seated": is_mounted_or_vehicle,
+			"is_seated": is_mounted_or_vehicle or is_meditation_seated,
 			"is_grappling": is_grappling,
 			"look_yaw": 0.0,
 			"look_pitch": look_pitch,
@@ -4009,7 +4142,8 @@ func _physics_process(delta: float) -> void:
 		var cam_fwd3 := -camera.global_transform.basis.z if camera != null else -transform.basis.z
 		world.update_chunks_around(global_position, Vector2(cam_fwd3.x, cam_fwd3.z), Vector2(velocity.x, velocity.z))
 		_update_build_preview()
-		if global_position.distance_squared_to(_last_region_probe_pos) >= 0.5625:
+		var in_tutorial: bool = tutorial_system != null and tutorial_system.is_active()
+		if not in_tutorial and global_position.distance_squared_to(_last_region_probe_pos) >= 0.5625:
 			_last_region_probe_pos = global_position
 			var new_region := world.get_region_name(global_position)
 			if new_region != current_region:
@@ -4270,15 +4404,28 @@ func _perform_blox_dash() -> void:
 	var dodge_dir := (transform.basis * Vector3(input_vec.x, 0.0, input_vec.y)).normalized()
 	if dodge_dir.length() < 0.1:
 		dodge_dir = -transform.basis.z.normalized()
-	velocity = dodge_dir * 19.5 + Vector3(0, 2.0, 0)
+	var is_sprinting_dodge := Input.is_action_pressed("sprint") or _controller_sprint_toggle
+	var dodge_speed := 19.5
+	var dodge_label := "Dodge Roll [i-Frames]!"
+	if epic_fight_motion != null:
+		var ef_dodge := epic_fight_motion.perform_dodge(Vector3(input_vec.x, 0.0, input_vec.y), is_sprinting_dodge)
+		dodge_iframe_timer = maxf(dodge_iframe_timer, float(ef_dodge.get("iframe_sec", 0.35)))
+		if bool(ef_dodge.get("is_step_dodge", false)):
+			dodge_speed = float(ef_dodge.get("speed", 15.5))
+			dodge_label = "Step-Dodge [i-Frames]!"
+	velocity = dodge_dir * dodge_speed + Vector3(0, 2.0, 0)
 	if humanoid_anim:
 		humanoid_anim.trigger_dodge()
 	if world:
 		world.spawn_vfx_burst(global_position + Vector3(0, 0.8, 0), Color(0.82, 0.92, 1.0, 0.55), 0.55)
-	status_message.emit("Dodge Roll [i-Frames]!")
+	status_message.emit(dodge_label)
+	if tutorial_system != null and tutorial_system.is_active():
+		tutorial_system.record_dodge_roll()
 
 func _trigger_blox_skill(key_name: String) -> void:
 	_get_ability_aura_ctrl().trigger_blox_skill(key_name)
+	if tutorial_system != null and tutorial_system.is_active():
+		tutorial_system.record_active_skill_cast(key_name)
 
 func _spawn_escalated_skill_vfx(key_name: String, radius: float, scale_mult: float, evo_tier: int, seq_factor: float) -> void:
 	_get_ability_aura_ctrl().spawn_escalated_skill_vfx(key_name, radius, scale_mult, evo_tier, seq_factor)
@@ -4300,6 +4447,8 @@ func _toggle_grapple() -> void:
 		var hit_normal: Vector3 = hit.get("normal", (global_position - grapple_point).normalized()) as Vector3
 		grapple_length = clampf(global_position.distance_to(grapple_point) * 0.88, 4.0, max_range)
 		is_grappling = true
+		if tutorial_system != null and tutorial_system.is_active():
+			tutorial_system.record_grapple_hook()
 		_grapple_launch_timer = 0.04
 		_grapple_recoil_timer = 0.0
 		var hook_col: Color = spec.get("color", Color(0.784, 0.608, 0.235)) as Color
@@ -4559,6 +4708,8 @@ func _perform_attack() -> void:
 	combo_step = (combo_step % 3) + 1
 	combo_reset_timer = 1.45
 	_start_combat_motion(motion_weapon_name, wtype)
+	if epic_fight_motion != null:
+		epic_fight_motion.begin_attack(wtype if not wtype.is_empty() else motion_weapon_name, combo_step)
 	if humanoid_anim:
 		humanoid_anim.trigger_combo(combo_step)
 	var attack_forward := -transform.basis.z.normalized()
@@ -4811,8 +4962,17 @@ func _place_holographic_ping() -> void:
 	status_message.emit("3D Holographic Ping placed!")
 
 func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
-	if combat == null or progression == null or creative_mode or god_mode:
+	if combat == null or progression == null or creative_mode or god_mode or ui_blocking_input:
 		return
+	var scene_root: Node = get_parent()
+	if scene_root != null:
+		var hud_node: Node = scene_root.get_node_or_null("HUD")
+		if hud_node != null and hud_node.get("game_started") != null and not bool(hud_node.get("game_started")):
+			return
+	if meditation_system != null and meditation_system.is_meditating:
+		if meditation_system.interrupt_on_combat_or_movement("combat_damage"):
+			_update_meditation_aura_ring(0.0)
+			status_message.emit("Meditation disrupted by combat (%s)!" % meditation_system.format_timer())
 	if racial and racial.buff_remaining > 0.0 and racial.active_race == "SPIRIT_KIN":
 		var phase_chance := clampf(0.60 * (skill_tree.get_racial_potency_mult() if skill_tree else 1.0), 0.1, 0.9)
 		if randf() < phase_chance:
@@ -5025,9 +5185,262 @@ func cast_fruit_skill(slot_index: int) -> Dictionary:
 	else:
 		var sname: String = String(res.get("skill_name", "Mystic Fruit Skill"))
 		var dmg_dealt: float = float(res.get("total_damage_dealt", 0.0))
+		if tutorial_system != null and tutorial_system.is_active():
+			tutorial_system.record_active_skill_cast(sname)
 		if dmg_dealt > 0.0:
 			status_message.emit("%s hit for %.0f DMG!" % [sname, dmg_dealt])
 		else:
 			status_message.emit("Cast %s!" % sname)
 	return res
+
+
+# ---------------------------------------------------------------------------
+# Dynamic Equipment, Weapon (ALL 54 + Modular), Armor/Attire & Ammo Stat Bonuses
+# ---------------------------------------------------------------------------
+
+func equip_ammo(ammo_id: String) -> bool:
+	var key: String = ammo_id.strip_edges().to_lower()
+	if key.is_empty():
+		equipped_ammo_id = ""
+		return true
+	if GameCatalog.AMMO_CATALOG.has(key):
+		equipped_ammo_id = key
+		return true
+	for ak in GameCatalog.AMMO_CATALOG.keys():
+		var ad: Dictionary = GameCatalog.AMMO_CATALOG[ak] as Dictionary
+		if String(ad.get("name", "")).to_lower() == key:
+			equipped_ammo_id = String(ak)
+			return true
+	return false
+
+
+func equip_weapon_by_name(weapon_name: String, rarity_tier: int = 0) -> bool:
+	var clean: String = weapon_name.strip_edges()
+	if clean.is_empty():
+		equipped_weapon_override = null
+		equipped_weapon_rarity_override = -1
+		return true
+	equipped_weapon_override = clean
+	equipped_weapon_rarity_override = clampi(rarity_tier, GameCatalog.LootRarity.COMMON, GameCatalog.LootRarity.MYTHIC)
+	if combat != null:
+		for i in range(GameCatalog.WEAPONS.size()):
+			if String(GameCatalog.WEAPONS[i].get("name", "")).to_lower() == clean.to_lower():
+				var found_pos: int = -1
+				for j in range(combat.owned_weapons.size()):
+					if int(combat.owned_weapons[j].get("index", -1)) == i:
+						found_pos = j
+						combat.owned_weapons[j]["rarity"] = equipped_weapon_rarity_override
+						break
+				if found_pos < 0:
+					combat.owned_weapons.append({"index": i, "rarity": equipped_weapon_rarity_override})
+					found_pos = combat.owned_weapons.size() - 1
+				combat.equipped_owned_weapon_pos = found_pos
+				break
+	return true
+
+
+func equip_modular_weapon(modular_weapon_dict: Dictionary) -> bool:
+	if modular_weapon_dict.is_empty():
+		return false
+	var copy: Dictionary = modular_weapon_dict.duplicate(true)
+	copy["is_modular"] = true
+	equipped_weapon_override = copy
+	equipped_weapon_rarity_override = GameCatalog.parse_rarity(copy.get("rarity", copy.get("rarity_tier", 0)), 0)
+	return true
+
+
+func clear_weapon_override() -> void:
+	equipped_weapon_override = null
+	equipped_weapon_rarity_override = -1
+
+
+func equip_armor_by_name(armor_name: String, rarity_tier: int = 0) -> bool:
+	var clean: String = armor_name.strip_edges()
+	equipped_armor_override = clean
+	equipped_armor_rarity_override = clampi(rarity_tier, GameCatalog.LootRarity.COMMON, GameCatalog.LootRarity.MYTHIC)
+	if combat != null:
+		if clean.is_empty():
+			combat.equipped_armor = {}
+		else:
+			for a in GameCatalog.ARMORS:
+				if String(a.get("name", "")).to_lower() == clean.to_lower():
+					combat.equipped_armor = a.duplicate(true)
+					combat.equipped_armor["rarity"] = equipped_armor_rarity_override
+					break
+	return true
+
+
+func _sync_core_attributes_from_progression() -> void:
+	if progression == null:
+		return
+	core_attribute_points["strength"] = maxi(int(core_attribute_points.get("strength", 10)), int(progression.stats.get("Strength", 10)))
+	core_attribute_points["endurance"] = maxi(int(core_attribute_points.get("endurance", 10)), int(progression.stats.get("Stamina", 10)))
+	core_attribute_points["intelligence"] = maxi(int(core_attribute_points.get("intelligence", 10)), int(progression.stats.get("Codesses", 10)))
+	core_attribute_points["luck"] = maxi(int(core_attribute_points.get("luck", 10)), int(progression.stats.get("Luck", 10)))
+
+
+func allocate_core_attribute(attr_key: String, amount: int = 1) -> bool:
+	var key: String = attr_key.strip_edges().to_lower()
+	if not core_attribute_points.has(key) or amount <= 0:
+		return false
+	_sync_core_attributes_from_progression()
+	if progression != null:
+		if progression.unspent_stat_points < amount:
+			return false
+		progression.unspent_stat_points -= amount
+		core_attribute_points[key] = int(core_attribute_points[key]) + amount
+		match key:
+			"strength":
+				progression.stats["Strength"] = int(core_attribute_points[key])
+			"endurance", "vitality":
+				if key == "endurance":
+					progression.stats["Stamina"] = int(core_attribute_points[key])
+			"intelligence":
+				progression.stats["Codesses"] = int(core_attribute_points[key])
+			"luck":
+				progression.stats["Luck"] = int(core_attribute_points[key])
+		progression.recompute_derived_pools()
+		progression.stats_changed.emit()
+		return true
+	core_attribute_points[key] = int(core_attribute_points[key]) + amount
+	return true
+
+
+func get_equipped_weapon_info() -> Dictionary:
+	if equipped_weapon_override != null:
+		if equipped_weapon_override is Dictionary:
+			var wd: Dictionary = (equipped_weapon_override as Dictionary).duplicate(true)
+			var r: int = equipped_weapon_rarity_override if equipped_weapon_rarity_override >= 0 else GameCatalog.parse_rarity(wd.get("rarity", 0), 0)
+			return {"name": String(wd.get("name", "Modular Weapon")), "rarity": r, "spec": wd}
+		elif equipped_weapon_override is String and not String(equipped_weapon_override).is_empty():
+			var wname: String = String(equipped_weapon_override)
+			var r2: int = equipped_weapon_rarity_override if equipped_weapon_rarity_override >= 0 else 0
+			return {"name": wname, "rarity": r2, "spec": wname}
+	if combat != null and combat.has_any_weapon():
+		var w: Dictionary = combat.get_equipped_weapon()
+		var wr: int = combat.get_equipped_weapon_rarity()
+		return {"name": String(w.get("name", "Bare Fists")), "rarity": wr, "spec": w}
+	return {"name": "Bare Fists", "rarity": 0, "spec": ""}
+
+
+func get_equipped_armor_name() -> String:
+	if not equipped_armor_override.is_empty():
+		return equipped_armor_override
+	if combat != null and not combat.equipped_armor.is_empty():
+		return String(combat.equipped_armor.get("name", ""))
+	if progression != null and not progression.starter_attire.is_empty():
+		return progression.starter_attire
+	return ""
+
+
+func get_total_equipment_stat_bonuses() -> Dictionary:
+	var totals: Dictionary = {
+		"strength": 0,
+		"agility": 0,
+		"vitality": 0,
+		"endurance": 0,
+		"intelligence": 0,
+		"wisdom": 0,
+		"perception": 0,
+		"luck": 0,
+		"crit_rate": 0.0,
+		"evasion": 0.0,
+		"defense_bonus": 0,
+		"damage_bonus": 0,
+		"elemental_res": {"dark": 0, "fire": 0, "ice": 0, "light": 0},
+	}
+
+	var w_info: Dictionary = get_equipped_weapon_info()
+	var weapon_bonuses: Dictionary = GameCatalog.get_weapon_stat_bonuses(w_info["spec"], int(w_info["rarity"]))
+
+	var armor_name: String = get_equipped_armor_name()
+	var armor_rarity: int = equipped_armor_rarity_override
+	if equipped_armor_override.is_empty() and combat != null and not combat.equipped_armor.is_empty():
+		armor_rarity = GameCatalog.parse_rarity(combat.equipped_armor.get("rarity", 0), 0)
+	var armor_bonuses: Dictionary = GameCatalog.get_armor_stat_bonuses(armor_name, armor_rarity)
+
+	var ammo_bonuses: Dictionary = GameCatalog.get_ammo_stat_bonuses(equipped_ammo_id)
+
+	var perfume_luck: int = 0
+	var food_bonuses: Dictionary = {}
+	if harvest_food_system != null:
+		perfume_luck = harvest_food_system.get_perfume_luck_bonus()
+		food_bonuses = harvest_food_system.get_active_food_stat_bonuses()
+
+	var total_res: Dictionary = totals["elemental_res"] as Dictionary
+	for src in [weapon_bonuses, armor_bonuses, ammo_bonuses]:
+		var sd: Dictionary = src as Dictionary
+		for stat_k in GameCatalog.CORE_STAT_KEYS:
+			totals[stat_k] = int(totals[stat_k]) + int(sd.get(stat_k, 0))
+		totals["crit_rate"] = float(totals["crit_rate"]) + float(sd.get("crit_rate", 0.0))
+		totals["evasion"] = float(totals["evasion"]) + float(sd.get("evasion", 0.0))
+		totals["defense_bonus"] = int(totals["defense_bonus"]) + int(sd.get("defense_bonus", 0))
+		totals["damage_bonus"] = int(totals["damage_bonus"]) + int(sd.get("damage_bonus", 0))
+		var sres: Dictionary = sd.get("elemental_res", {}) as Dictionary
+		for rk in ["dark", "fire", "ice", "light"]:
+			total_res[rk] = int(total_res[rk]) + int(sres.get(rk, 0))
+
+	for fk in food_bonuses.keys():
+		var fkl: String = String(fk).to_lower()
+		if totals.has(fkl):
+			totals[fkl] = int(totals[fkl]) + int(food_bonuses[fk])
+
+	totals["luck"] = int(totals["luck"]) + perfume_luck
+	totals["elemental_res"] = total_res
+	totals["sources"] = {
+		"weapon": weapon_bonuses,
+		"armor": armor_bonuses,
+		"ammo": ammo_bonuses,
+		"perfume_luck": perfume_luck,
+		"food": food_bonuses,
+	}
+	return totals
+
+
+func get_effective_core_attributes() -> Dictionary:
+	_sync_core_attributes_from_progression()
+	var bonuses: Dictionary = get_total_equipment_stat_bonuses()
+	var out: Dictionary = {}
+	for stat_k in GameCatalog.CORE_STAT_KEYS:
+		var base_val: int = int(core_attribute_points.get(stat_k, 10))
+		var bonus_val: int = int(bonuses.get(stat_k, 0))
+		out[stat_k] = {
+			"base": base_val,
+			"bonus": bonus_val,
+			"total": base_val + bonus_val,
+		}
+	return out
+
+
+func get_combat_metrics() -> Dictionary:
+	var eff: Dictionary = get_effective_core_attributes()
+	var bonuses: Dictionary = get_total_equipment_stat_bonuses()
+	var str_tot: int = int((eff["strength"] as Dictionary)["total"])
+	var agi_tot: int = int((eff["agility"] as Dictionary)["total"])
+	var vit_tot: int = int((eff["vitality"] as Dictionary)["total"])
+	var end_tot: int = int((eff["endurance"] as Dictionary)["total"])
+	var int_tot: int = int((eff["intelligence"] as Dictionary)["total"])
+	var wis_tot: int = int((eff["wisdom"] as Dictionary)["total"])
+	var per_tot: int = int((eff["perception"] as Dictionary)["total"])
+	var lck_tot: int = int((eff["luck"] as Dictionary)["total"])
+
+	var atk_power: int = int(round(float(str_tot) * 2.2 + float(agi_tot) * 0.6 + float(bonuses.get("damage_bonus", 0))))
+	var defense: int = int(round(float(vit_tot) * 1.4 + float(end_tot) * 1.6 + float(bonuses.get("defense_bonus", 0))))
+	var magic_atk: int = int(round(float(int_tot) * 2.4 + float(wis_tot) * 1.1 + float(bonuses.get("damage_bonus", 0)) * 0.35))
+	var crit_rate_pct: float = clampf(5.0 + float(per_tot) * 0.45 + float(lck_tot) * 0.35 + float(bonuses.get("crit_rate", 0.0)) * 100.0, 5.0, 95.0)
+	var crit_damage_pct: float = 150.0 + float(str_tot) * 0.5 + float(per_tot) * 0.6
+	var evasion_pct: float = clampf(2.0 + float(agi_tot) * 0.45 + float(lck_tot) * 0.15 + float(bonuses.get("evasion", 0.0)) * 100.0, 2.0, 75.0)
+	var elem_res: Dictionary = (bonuses.get("elemental_res", {"dark": 0, "fire": 0, "ice": 0, "light": 0}) as Dictionary).duplicate(true)
+
+	return {
+		"atk_power": atk_power,
+		"defense": defense,
+		"magic_atk": magic_atk,
+		"crit_rate": snappedf(crit_rate_pct, 0.1),
+		"crit_damage": snappedf(crit_damage_pct, 0.1),
+		"evasion": snappedf(evasion_pct, 0.1),
+		"luck": lck_tot,
+		"elemental_res": elem_res,
+	}
+
 

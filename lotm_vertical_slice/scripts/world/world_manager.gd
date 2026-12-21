@@ -252,7 +252,14 @@ var optimizer: LowSpecMemoryAndHDDOptimizer
 var teleport_system: TeleportSystem
 var settings_system: SettingsSystem
 var weather_system: WeatherCrisisSystem = null
-var sleep_system: SleepAndInsomniaSystem = null
+var sleep_system: SleepAndInsomniaSystem = null:
+	set(value):
+		sleep_system = value
+		if sleep_system != null:
+			AcademyAndArchitectureBuilder.register_dorm_beds_with_sleep_system(sleep_system)
+		if creature_spawner != null and is_instance_valid(creature_spawner):
+			creature_spawner.sleep_system = sleep_system
+var creature_spawner: CreatureSpawningSystem = null
 var world_seed: int = DEFAULT_WORLD_SEED
 var region_store: ChunkRegionStore = null
 var chunk_load_radius: int = 3
@@ -299,7 +306,7 @@ func _get_weather_fx() -> WorldWeatherFx:
 		_weather_fx = WorldWeatherFx.new(self)
 	return _weather_fx
 
-var time_of_day_sec: float = 420.0
+var time_of_day_sec: float = DAY_CYCLE_SECONDS * (9.5 / 24.0)
 var wave_time: float = 0.0
 var is_paused: bool = false
 var last_player_chunk := Vector2i(99999, 99999)
@@ -377,18 +384,33 @@ var _wind_streak_mat: StandardMaterial3D = null
 var _precip_soft_tex: GradientTexture2D = null
 
 static func _clear_meshes_recursive(n: Node) -> void:
-	if n is MeshInstance3D:
-		(n as MeshInstance3D).mesh = null
-	elif n is MultiMeshInstance3D:
-		(n as MultiMeshInstance3D).multimesh = null
-	for c in n.get_children():
-		_clear_meshes_recursive(c)
+	NodeUtils.clear_meshes_recursive(n)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		_clear_meshes_recursive(self)
 
+func _init() -> void:
+	_ensure_creature_spawner()
+
+func _enter_tree() -> void:
+	_ensure_creature_spawner()
+
+func _ready() -> void:
+	_ensure_creature_spawner()
+
+func _ensure_creature_spawner() -> CreatureSpawningSystem:
+	if creature_spawner != null and is_instance_valid(creature_spawner):
+		return creature_spawner
+	creature_spawner = CreatureSpawningSystem.new()
+	creature_spawner.name = "CreatureSpawningSystem"
+	creature_spawner.sleep_system = sleep_system
+	creature_spawner.register_town_streetlamps()
+	add_child(creature_spawner)
+	return creature_spawner
+
 func setup(low_spec_optimizer: LowSpecMemoryAndHDDOptimizer, tp_sys: TeleportSystem = null, set_sys: SettingsSystem = null) -> void:
+	_ensure_creature_spawner()
 	optimizer = low_spec_optimizer
 	if optimizer != null and not optimizer.chunk_evicted.is_connected(_on_optimizer_chunk_evicted):
 		optimizer.chunk_evicted.connect(_on_optimizer_chunk_evicted)
@@ -522,6 +544,7 @@ func _build_natural_caves() -> void:
 func _rebuild_landmarks() -> void:
 	_build_hub_landmarks()
 	WorldDressingHelper.build_dawnlight_plaza(self, Callable(self, "_add_landmark_child"))
+	AcademyAndArchitectureBuilder.build_all(self, Callable(self, "_add_landmark_child"), sleep_system)
 	WorldDressingHelper.build_harbor_pier_and_lighthouse(self, Callable(self, "_add_landmark_child"))
 	WorldDressingHelper.build_tinkertown_district(self, Callable(self, "_add_landmark_child"))
 	WorldDressingHelper.build_odyssey_sanctuary(self, Callable(self, "_add_landmark_child"), ODYSSEY_SANCTUARY_POS)
@@ -533,6 +556,15 @@ func _rebuild_landmarks() -> void:
 	_build_voiced_npcs()
 	_build_far_towns()
 	_register_stored_portals()
+
+func get_accessible_buildings() -> Array[Dictionary]:
+	return AcademyAndArchitectureBuilder.get_accessible_buildings()
+
+func get_accessible_building(building_id: String) -> Dictionary:
+	return AcademyAndArchitectureBuilder.get_accessible_building(building_id)
+
+func is_position_inside_building(world_pos: Vector3) -> Dictionary:
+	return AcademyAndArchitectureBuilder.is_position_inside_building(world_pos)
 
 func _add_landmark_child(n: Node) -> void:
 	if _landmarks_root != null and is_instance_valid(_landmarks_root):
@@ -614,7 +646,21 @@ func _get_label_camera_pos() -> Vector3:
 			return cam.global_position
 	return last_player_pos + Vector3(0.0, 1.8, 0.0)
 
+func _is_title_menu_active() -> bool:
+	var p: Node = get_parent()
+	if p != null:
+		var hud = p.get("hud")
+		if hud == null:
+			hud = p.get_node_or_null("HUD")
+		if hud != null and is_instance_valid(hud) and hud.get("game_started") != null:
+			return not bool(hud.get("game_started"))
+	return false
+
 func _is_cutscene_or_creator_active() -> bool:
+	if BillboardLabelHelper.is_global_suppressed():
+		return true
+	if _is_title_menu_active():
+		return true
 	var p: Node = get_parent()
 	if p != null:
 		var dlg = p.get("dialogue_system")
@@ -637,12 +683,21 @@ func _process_pending_lod_upgrades() -> void:
 func _process(delta: float) -> void:
 	if not is_paused:
 		wave_time += delta
-		time_of_day_sec = fmod(time_of_day_sec + delta, DAY_CYCLE_SECONDS)
-		if sleep_system != null:
-			sleep_system.tick_day_cycle(delta)
+		if _is_title_menu_active():
+			# Bright sunlit golden-morning panorama (~09:30 AM) while on Title/Menu/Creator/Loading
+			time_of_day_sec = DAY_CYCLE_SECONDS * (9.5 / 24.0)
+		else:
+			time_of_day_sec = fmod(time_of_day_sec + delta, DAY_CYCLE_SECONDS)
+			if sleep_system != null:
+				sleep_system.tick_day_cycle(delta)
+			if creature_spawner != null and is_instance_valid(creature_spawner):
+				var sp_pos := _get_label_camera_pos()
+				var sp_biome := get_biome_at(sp_pos.x, sp_pos.z)
+				creature_spawner.tick_spawner(delta, sp_pos, time_of_day_sec, false, sp_biome)
 		_update_day_night_lighting()
 		_update_weather_particles(delta)
 		_update_moored_ships_buoyancy()
+		_update_npcs_articulation(delta)
 	else:
 		if _precip_particles != null and is_instance_valid(_precip_particles):
 			_precip_particles.speed_scale = 0.0
@@ -691,6 +746,10 @@ func find_nearest_bed(world_pos: Vector3, max_dist: float = 4.5) -> Dictionary:
 		var reg_bed: Dictionary = sleep_system.find_nearest_bed(world_pos, max_dist)
 		if not reg_bed.is_empty():
 			return reg_bed
+	for dbed in AcademyAndArchitectureBuilder.get_dorm_beds():
+		var bpos: Vector3 = dbed.get("pos", Vector3.ZERO) as Vector3
+		if world_pos.distance_to(bpos) <= max_dist:
+			return dbed
 	return find_nearest_placed_of_type(world_pos, "bed", max_dist)
 
 func _coast_radius(angle: float) -> float:
@@ -1256,7 +1315,7 @@ func _update_day_night_lighting() -> void:
 	var flash: float = 0.0
 	var flash_col: Color = Color(0.85, 0.92, 1.0)
 
-	if weather_system != null:
+	if weather_system != null and not _is_title_menu_active():
 		var atmos: Dictionary = weather_system.get_atmosphere_state()
 		sun_energy_mult = float(atmos.get("sun_energy_mult", 1.0))
 		sun_tint = atmos.get("sun_color_tint", base_sun_color) as Color
@@ -3382,7 +3441,7 @@ func _prune_evicted_chunk_nodes() -> void:
 
 func _build_hub_landmarks() -> void:
 	_make_station("RealisticForge", Vector3(-8, 0.0, -6), Vector3(3.2, 2.8, 2.6), Color(0.85, 0.35, 0.12), "REALISTIC FORGE [E]")
-	_make_station("RitualCauldron", Vector3(8, 0.0, -6), Vector3(1.8, 1.5, 1.8), Color(0.32, 0.78, 0.92), "RITUAL CAULDRON [E]")
+	_make_station("RitualCauldron", Vector3(8, 0.0, -6), Vector3(1.28, 0.92, 1.28), Color(0.32, 0.78, 0.92), "RITUAL CAULDRON [E]")
 	_make_station("MerchantStall", Vector3(11, 0.0, 6), Vector3(3.6, 3.0, 2.4), Color(0.75, 0.56, 0.22), "MERCHANT SHOP [E]")
 	for tpos in [Vector3(-5, 0, -5), Vector3(5, 0, -5), Vector3(-5, 0, 5), Vector3(5, 0, 5)]:
 		_make_standing_torch(tpos)
@@ -3574,6 +3633,7 @@ func _build_voiced_npcs() -> void:
 	]
 	for d in defs:
 		_spawn_npc(String(d["id"]), String(d["name"]), d["pos"], d["color"])
+	AcademyAndArchitectureBuilder.spawn_academy_and_guild_npcs(self, Callable(self, "_add_landmark_child"), npcs)
 
 func _spawn_npc(npc_id: String, npc_name: String, bp: Vector3, npc_color: Color) -> void:
 	var gy := get_terrain_height(bp.x, bp.z)
@@ -3584,6 +3644,9 @@ func _spawn_npc(npc_id: String, npc_name: String, bp: Vector3, npc_color: Color)
 	var to_center := Vector3(-bp.x, 0.0, -bp.z)
 	if to_center.length_squared() > 1.0:
 		npc.rotation.y = atan2(-to_center.x, -to_center.z)
+
+	# Insert NPC into WorldLandmarks BEFORE binding/advancing AnimationTree so frame-0 pose applies in-tree!
+	_add_landmark_child(npc)
 
 	var rig := HumanoidRig.new()
 	rig.name = "NpcHumanoidRig"
@@ -3623,7 +3686,9 @@ func _spawn_npc(npc_id: String, npc_name: String, bp: Vector3, npc_color: Color)
 	anim.name = "NpcAnimator"
 	npc.add_child(anim)
 	anim.bind(rig)
-	anim.update(0.016, {
+	var phase_seed := float(h % 19) * 0.11
+	var posed_now := anim.is_ready()
+	anim.update(0.05 + phase_seed, {
 		"vel_local": Vector3.ZERO,
 		"max_speed": 10.0,
 		"on_floor": true,
@@ -3640,26 +3705,46 @@ func _spawn_npc(npc_id: String, npc_name: String, bp: Vector3, npc_color: Color)
 	var lbl: Label3D = BillboardLabelHelper.create_label("%s [E to Talk]" % npc_name, Vector3(0.0, 2.18, 0.0), "npc", Color(1.0, 0.94, 0.75))
 	npc.add_child(lbl)
 
-	_add_landmark_child(npc)
-	npcs.append({"id": npc_id, "name": npc_name, "pos": wp, "node": npc, "rig": rig, "anim": anim})
+	npcs.append({"id": npc_id, "name": npc_name, "pos": wp, "node": npc, "rig": rig, "anim": anim, "initial_posed": posed_now, "phase_seed": phase_seed})
 
 func _update_npcs_articulation(delta: float) -> void:
+	var focus_pos: Vector3 = _get_label_camera_pos()
 	for entry in npcs:
 		var npc_node := entry.get("node") as Node3D
 		var anim := entry.get("anim") as HumanoidAnimator
 		if npc_node == null or anim == null or not is_instance_valid(npc_node):
 			continue
-		var d2 := npc_node.global_position.distance_squared_to(last_player_pos)
-		if d2 > 32.0 * 32.0:
+		var initial_posed: bool = bool(entry.get("initial_posed", false))
+		if not initial_posed and anim.is_ready():
+			# Guarantee 100% of NPCs leave T-pose on frame 0 regardless of distance (Chronicler intro cutscene safe!)
+			anim.update(0.05 + float(entry.get("phase_seed", 0.0)), {
+				"vel_local": Vector3.ZERO,
+				"max_speed": 10.0,
+				"on_floor": true,
+				"is_flying": false,
+				"is_crouching": false,
+				"is_aiming": false,
+				"is_seated": false,
+				"is_grappling": false,
+				"look_yaw": 0.0,
+				"look_pitch": 0.0,
+				"world": self
+			})
+			entry["initial_posed"] = true
+			initial_posed = true
+		var npc_gp: Vector3 = npc_node.global_position if npc_node.is_inside_tree() else npc_node.position
+		var d2 := minf(npc_gp.distance_squared_to(last_player_pos), npc_gp.distance_squared_to(focus_pos))
+		if d2 > 96.0 * 96.0:
 			continue
 		var look_yaw := 0.0
 		var look_pitch := 0.0
-		if d2 <= 12.0 * 12.0:
-			var to_p := (last_player_pos + Vector3(0.0, 1.55, 0.0)) - (npc_node.global_position + Vector3(0.0, 1.60, 0.0))
+		var d2_player := npc_gp.distance_squared_to(last_player_pos)
+		if d2_player <= 12.0 * 12.0:
+			var to_p := (last_player_pos + Vector3(0.0, 1.55, 0.0)) - (npc_gp + Vector3(0.0, 1.60, 0.0))
 			var flat := Vector3(to_p.x, 0.0, to_p.z)
 			if flat.length_squared() > 0.04:
 				var desired_yaw := atan2(-flat.x, -flat.z)
-				if d2 <= 6.0 * 6.0:
+				if d2_player <= 6.0 * 6.0:
 					npc_node.rotation.y = lerp_angle(npc_node.rotation.y, desired_yaw, clampf(delta * 3.5, 0.0, 1.0))
 				look_yaw = wrapf(desired_yaw - npc_node.rotation.y, -PI, PI)
 				look_pitch = clampf(atan2(to_p.y, flat.length()), -0.45, 0.45)

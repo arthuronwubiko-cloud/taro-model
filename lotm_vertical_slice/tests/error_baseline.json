@@ -1,7 +1,7 @@
 {
-  "description": "Allowlist of remaining headless Godot 4.3 engine ERROR lines: dummy-renderer 'mesh_get_surface_count' (Parameter m null) emitted when a MeshInstance/skeleton-bound instance outlives its mesh RID during test teardown. All !is_inside_tree() Transform3D errors were fixed (enemy_ai.setup_species, world weather particles). Never raise these numbers.",
-  "max_total": 16,
+  "description": "Allowlist of remaining headless Godot 4.3 engine ERROR lines: dummy-renderer 'mesh_get_surface_count' (Parameter m null) emitted on Label3D/SubViewport shutdown during test teardown (tightened from 134 -> 16 -> 3). Never raise these numbers.",
+  "max_total": 3,
   "allowed": {
-    "ERROR: Parameter \"m\" is null.": 16
+    "ERROR: Parameter \"m\" is null.": 3
   }
 }

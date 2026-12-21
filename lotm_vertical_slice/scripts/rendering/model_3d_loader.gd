@@ -34,56 +34,65 @@ const MATERIAL_PROFILE_CONFIG := {
 }
 
 const THIRD_PARTY_ASSET_OVERRIDES := {
-	# Melee swords & blades (exact 1-based match to GameCatalog.WEAPONS)
+	# 54/54 Weapons mapped 100% to real downloaded third-party CC0 GLBs (zero legacy fallback)
 	"wpn_01": "res://assets/third_party/weapons/q_sword.glb",               # Iron Shortsword
-	"wpn_02": "res://assets/third_party/weapons/q_sword_2.glb",             # Longsword
-	"wpn_03": "res://assets/third_party/weapons/ph_katana.glb",             # Katana
-	"wpn_04": "res://assets/third_party/weapons/ph_saber.glb",              # Saber
-	"wpn_05": "res://assets/third_party/weapons/ph_estoc.glb",              # Rapier
-	"wpn_06": "res://assets/third_party/weapons/q_sword_big.glb",           # Greatsword
-	"wpn_07": "res://assets/third_party/weapons/q_claymore.glb",            # Claymore
-	"wpn_08": "res://assets/third_party/weapons/q_dagger.glb",              # Dagger
+	"wpn_02": "res://assets/third_party/weapons/ph_saber.glb",              # Saber
+	"wpn_03": "res://assets/third_party/weapons/ph_saber.glb",              # Segmented Whip-Sword
+	"wpn_04": "res://assets/third_party/weapons/ph_estoc.glb",              # Rapier
+	"wpn_05": "res://assets/third_party/weapons/q_claymore.glb",            # Claymore
+	"wpn_06": "res://assets/third_party/weapons/ph_katana.glb",             # Katana
+	"wpn_07": "res://assets/third_party/weapons/q_sword_big.glb",           # Yoruba Ida Sword
+	"wpn_08": "res://assets/third_party/weapons/ph_hatchet.glb",            # Kukri
 	"wpn_09": "res://assets/third_party/weapons/ph_ornate_dagger.glb",      # Parrying Dagger
-	"wpn_10": "res://assets/third_party/weapons/ph_battleaxe.glb",          # Battleaxe
-	"wpn_11": "res://assets/third_party/weapons/q_axe_double.glb",          # Halberd
-	"wpn_12": "res://assets/third_party/weapons/q_spear.glb",               # Pike
-	"wpn_13": "res://assets/third_party/weapons/q_spear.glb",               # Lance
+	"wpn_10": "res://assets/third_party/weapons/q_dagger.glb",              # Dagger
+	"wpn_11": "res://assets/third_party/weapons/ph_battleaxe.glb",          # Battleaxe
+	"wpn_12": "res://assets/third_party/weapons/q_scythe.glb",              # Scythe (WEAPONS[18])
+	"wpn_13": "res://assets/third_party/weapons/ph_machete.glb",            # Machete
 	"wpn_14": "res://assets/third_party/weapons/ph_ornate_warhammer.glb",   # Warhammer
 	"wpn_15": "res://assets/third_party/weapons/ph_ornate_mace.glb",        # Flanged Mace
-	"wpn_16": "res://assets/third_party/weapons/ph_ornate_mace.glb",        # Morningstar
-	"wpn_17": "res://assets/third_party/weapons/kk_staff.glb",              # Quarterstaff
-	"wpn_18": "res://assets/third_party/weapons/q_axe_double.glb",          # Glaive
-	"wpn_19": "res://assets/third_party/weapons/q_scythe.glb",              # Scythe
-	"wpn_20": "res://assets/third_party/weapons/ph_ornate_dagger.glb",      # Kukri
-	"wpn_21": "res://assets/third_party/weapons/ph_machete.glb",            # Machete
-	"wpn_22": "res://assets/third_party/weapons/q_spear.glb",               # Nguni Assegai Spear
-	"wpn_23": "res://assets/third_party/weapons/q_cutlass.glb",             # Yoruba Ida Sword
-	"wpn_24": "res://assets/third_party/weapons/ph_saber.glb",              # Segmented Whip-Sword
-	"wpn_25": "res://assets/third_party/weapons/q_cutlass.glb",             # Twin Hook-Swords
-	"wpn_26": "res://assets/third_party/weapons/q_hammer_double.glb",       # Meteor Hammer
-	# Firearms
-	"wpn_27": "res://assets/third_party/weapons/q_flintlock_pistol.glb",    # Flintlock Pistol
-	"wpn_28": "res://assets/third_party/weapons/q_revolver_1.glb",          # Six-Chamber Revolver
-	"wpn_29": "res://assets/third_party/weapons/q_revolver_3.glb",          # Silver-Lined Revolver
-	"wpn_30": "res://assets/third_party/weapons/q_shotgun_double.glb",      # Coach Shotgun
-	"wpn_31": "res://assets/third_party/weapons/q_rifle.glb",               # Lever Carbine
-	"wpn_32": "res://assets/third_party/weapons/ph_bolt_action_rifle.glb",  # Bolt-Action Rifle
-	"wpn_33": "res://assets/third_party/weapons/q_sniper_1.glb",            # Spirit-Scope Marksman
-	"wpn_34": "res://assets/third_party/weapons/q_smg_1.glb",               # Clockwork SMG
-	"wpn_35": "res://assets/third_party/weapons/q_shotgun_1.glb",           # Gatling Crank Gun
-	"wpn_36": "res://assets/third_party/weapons/q_shotgun_double.glb",      # Steam Blunderbuss
-	# Bows & Crossbows (real CC0 KayKit crossbows)
-	"wpn_37": "res://assets/third_party/weapons/q_bow_wooden.glb",          # Shortbow
-	"wpn_38": "res://assets/third_party/weapons/q_bow_golden.glb",          # Longbow
-	"wpn_39": "res://assets/third_party/weapons/kk_crossbow_1h.glb",        # Hand Crossbow
-	"wpn_40": "res://assets/third_party/weapons/kk_crossbow_2h.glb",        # Siege Arbalest
-	"wpn_41": "res://assets/third_party/weapons/kk_crossbow_skeleton.glb",  # Grappling Crossbow
-	# Arcane staves & wands (real CC0 KayKit staves/wands)
-	"wpn_42": "res://assets/third_party/weapons/kk_wand.glb",               # Spirit Wand
-	"wpn_43": "res://assets/third_party/weapons/kk_staff.glb",              # Runic Staff
-	"wpn_44": "res://assets/third_party/weapons/kk_staff_skeleton.glb",     # Crystal Focus Orb
-	"wpn_45": "res://assets/third_party/weapons/kk_staff.glb",              # Sun-Emblem Scepter
+	"wpn_16": "res://assets/third_party/weapons/q_hammer_double.glb",       # Morningstar
+	"wpn_17": "res://assets/third_party/weapons/q_axe_double.glb",          # Halberd
+	"wpn_18": "res://assets/third_party/weapons/q_spear.glb",               # Pike
+	"wpn_19": "res://assets/third_party/weapons/q_spear.glb",               # Lance
+	"wpn_20": "res://assets/third_party/weapons/q_spear.glb",               # Nguni Assegai Spear
+	"wpn_21": "res://assets/third_party/weapons/kk_staff.glb",              # Quarterstaff
+	"wpn_22": "res://assets/third_party/weapons/ph_bearded_axe.glb",        # Glaive
+	# Gauntlets, Claws & Additional Melee Variants (wpn_23..wpn_31, wpn_49, wpn_50, wpn_53)
+	"wpn_23": "res://assets/third_party/weapons/ph_ornate_dagger.glb",      # Mermen Coral-Fang Claws
+	"wpn_24": "res://assets/third_party/weapons/kk_shield_spikes.glb",      # Iron Knuckle Gauntlets
+	"wpn_25": "res://assets/third_party/weapons/kk_shield_badge.glb",       # Dragonscale Cestus Gauntlets
+	"wpn_26": "res://assets/third_party/weapons/ph_hammer.glb",             # Brass Steam-Fist Gauntlets
+	"wpn_27": "res://assets/third_party/weapons/q_dagger.glb",              # Steel Tiger Claws
+	"wpn_28": "res://assets/third_party/weapons/q_sword_2.glb",             # Longsword
+	"wpn_29": "res://assets/third_party/weapons/q_axe.glb",                 # Raptor-Talon Fighting Claws
+	"wpn_30": "res://assets/third_party/weapons/q_hammer_small.glb",        # Obsidian Oni-Brawler Gauntlets
+	"wpn_31": "res://assets/third_party/weapons/q_cutlass.glb",             # Astral Shadow-Reaper Claws
+	"wpn_49": "res://assets/third_party/weapons/q_sword_big.glb",           # Greatsword
+	"wpn_50": "res://assets/third_party/weapons/q_cutlass.glb",             # Twin Hook-Swords
+	"wpn_53": "res://assets/third_party/weapons/ph_sledgehammer.glb",       # Meteor Hammer
+	# Firearms (wpn_32..wpn_41)
+	"wpn_32": "res://assets/third_party/weapons/q_revolver_1.glb",          # Six-Chamber Revolver
+	"wpn_33": "res://assets/third_party/weapons/q_flintlock_pistol.glb",    # Flintlock Pistol
+	"wpn_34": "res://assets/third_party/weapons/q_shotgun_double.glb",      # Coach Shotgun
+	"wpn_35": "res://assets/third_party/weapons/q_pistol_2.glb",            # Steam Blunderbuss
+	"wpn_36": "res://assets/third_party/weapons/q_rifle.glb",               # Lever Carbine
+	"wpn_37": "res://assets/third_party/weapons/ph_bolt_action_rifle.glb",  # Bolt-Action Rifle
+	"wpn_38": "res://assets/third_party/weapons/q_sniper_1.glb",            # Spirit-Scope Marksman
+	"wpn_39": "res://assets/third_party/weapons/q_smg_1.glb",               # Clockwork SMG
+	"wpn_40": "res://assets/third_party/weapons/q_shotgun_1.glb",           # Gatling Crank Gun
+	"wpn_41": "res://assets/third_party/weapons/q_revolver_3.glb",          # Silver-Lined Revolver
+	# Arcane staves, wands & astral blade (wpn_42..wpn_46)
+	"wpn_42": "res://assets/third_party/weapons/kk_staff.glb",              # Runic Staff
+	"wpn_43": "res://assets/third_party/weapons/kk_staff.glb",              # Sun-Emblem Scepter
+	"wpn_44": "res://assets/third_party/weapons/kk_wand.glb",               # Spirit Wand
+	"wpn_45": "res://assets/third_party/weapons/kk_staff_skeleton.glb",     # Crystal Focus Orb
 	"wpn_46": "res://assets/third_party/weapons/q_sword_golden.glb",        # Dragonsteel Astral Blade
+	# Bows & Crossbows (wpn_47, wpn_48, wpn_51, wpn_52, wpn_54)
+	"wpn_47": "res://assets/third_party/weapons/q_bow_wooden.glb",          # Shortbow
+	"wpn_48": "res://assets/third_party/weapons/q_bow_golden.glb",          # Longbow
+	"wpn_51": "res://assets/third_party/weapons/kk_crossbow_1h.glb",        # Hand Crossbow
+	"wpn_52": "res://assets/third_party/weapons/kk_crossbow_2h.glb",        # Siege Arbalest
+	"wpn_54": "res://assets/third_party/weapons/kk_crossbow_skeleton.glb",  # Grappling Crossbow
 	# Real 3D Grappling Hooks (CC0 anchor claw GLB)
 	"hook_01": "res://assets/third_party/environment/q_anchor.glb",
 	"hook_02": "res://assets/third_party/environment/q_anchor.glb",
@@ -154,8 +163,10 @@ static func load_third_party_glb(res_path: String) -> Node3D:
 						var packed := PackedScene.new()
 						if packed.pack(scene_node) == OK:
 							_third_party_packed_cache[res_path] = packed
+						NodeUtils.clear_meshes_recursive(scene_node)
 						scene_node.free()
 					elif scene_node != null:
+						NodeUtils.clear_meshes_recursive(scene_node)
 						scene_node.free()
 	var ps := _third_party_packed_cache.get(res_path) as PackedScene
 	if ps != null:
@@ -285,7 +296,16 @@ static func _wrap_and_align_weapon(asset_id: String, tp_path: String, inst: Node
 	var rot_deg := Vector3(-90.0, 0.0, 0.0)
 	var grip_frac := 0.20 # fraction from the handle/pommel end toward the tip along the long axis
 	var is_melee_held := false
-	if "estoc" in fname:
+	var custom_grip := false
+	var grip_local := raw_bounds.get_center()
+	if "scythe" in fname:
+		# q_scythe.glb shaft already runs along Z (butt +0.495 -> blade tip -1.155) at X ~= -0.26;
+		# roll -75 deg around Z so the curved steel blade sweeps downward/forward cleanly.
+		rot_deg = Vector3(0.0, 0.0, -75.0)
+		grip_local = Vector3(raw_bounds.position.x + sz.x * 0.21, raw_bounds.get_center().y, raw_bounds.position.z + sz.z * 0.72)
+		custom_grip = true
+		is_melee_held = true
+	elif "estoc" in fname:
 		rot_deg = Vector3.ZERO
 		grip_frac = 0.80
 		is_melee_held = true
@@ -301,7 +321,7 @@ static func _wrap_and_align_weapon(asset_id: String, tp_path: String, inst: Node
 	elif sz.x >= sz.y and sz.x >= sz.z:
 		rot_deg = Vector3(0.0, 90.0, 0.0)
 		grip_frac = 0.28
-	elif "spear" in fname or "staff" in fname or "scythe" in fname:
+	elif "spear" in fname or "staff" in fname:
 		rot_deg = Vector3(-90.0, 0.0, 0.0)
 		grip_frac = 0.38
 		is_melee_held = true
@@ -316,13 +336,13 @@ static func _wrap_and_align_weapon(asset_id: String, tp_path: String, inst: Node
 		is_melee_held = true
 
 	# Compute grip point in raw local space of `inst` along the dominant axis.
-	var grip_local := raw_bounds.get_center()
-	if sz.y >= sz.x and sz.y >= sz.z:
-		grip_local.y = raw_bounds.position.y + sz.y * grip_frac
-	elif sz.x >= sz.y and sz.x >= sz.z:
-		grip_local.x = raw_bounds.position.x + sz.x * grip_frac
-	else:
-		grip_local.z = raw_bounds.position.z + sz.z * grip_frac
+	if not custom_grip:
+		if sz.y >= sz.x and sz.y >= sz.z:
+			grip_local.y = raw_bounds.position.y + sz.y * grip_frac
+		elif sz.x >= sz.y and sz.x >= sz.z:
+			grip_local.x = raw_bounds.position.x + sz.x * grip_frac
+		else:
+			grip_local.z = raw_bounds.position.z + sz.z * grip_frac
 
 	var wrap := Node3D.new()
 	wrap.name = asset_id
@@ -393,7 +413,8 @@ static func _post_process_third_party_asset(asset_id: String, inst: Node3D, spec
 		crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		inst.add_child(crystal)
 	elif asset_id == "prop_02":
-		# Ritual Cauldron with glowing arcane brew
+		# Ritual Cauldron seated cleanly at waist height (~0.89m) with glowing arcane brew
+		inst.scale = Vector3.ONE * 0.66
 		ToonMaterialLibrary.apply_to(inst, "prop", {"outline": false})
 		var brew := MeshInstance3D.new()
 		var bdisc := CylinderMesh.new()

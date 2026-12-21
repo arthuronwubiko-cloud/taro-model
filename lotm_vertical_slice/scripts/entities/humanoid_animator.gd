@@ -34,6 +34,8 @@ var _has_look_at_offset: bool = false
 var _hips_base_pos: Vector3 = Vector3.ZERO
 var _hips_written_pos: Vector3 = Vector3.ZERO
 var _has_hips_ik_offset: bool = false
+var epic_fight_motion: EpicFightMotionSystem = null
+var last_epic_fight_offsets: Dictionary = {}
 
 const EXT_CLIP_ALIASES: Dictionary = {
 	"walk": "walk_fwd",
@@ -187,13 +189,28 @@ func _ingest_anim_player_clips(src_player: AnimationPlayer, lib: AnimationLibrar
 					if s_idx >= 0 and d_idx >= 0:
 						var s_p_idx := src_skel.get_bone_parent(s_idx)
 						var d_p_idx := skeleton.get_bone_parent(d_idx)
-						var s_p_glob := src_skel.get_bone_global_rest(s_p_idx).basis.orthonormalized().get_rotation_quaternion() if s_p_idx >= 0 else Quaternion.IDENTITY
-						var d_p_glob := skeleton.get_bone_global_rest(d_p_idx).basis.orthonormalized().get_rotation_quaternion() if d_p_idx >= 0 else Quaternion.IDENTITY
+						var s_p_basis := src_skel.get_bone_global_rest(s_p_idx).basis.orthonormalized() if s_p_idx >= 0 else Basis.IDENTITY
+						var d_p_basis := skeleton.get_bone_global_rest(d_p_idx).basis.orthonormalized() if d_p_idx >= 0 else Basis.IDENTITY
+						var s_p_glob := s_p_basis.get_rotation_quaternion()
+						var d_p_glob := d_p_basis.get_rotation_quaternion()
 						var s_rest := src_skel.get_bone_rest(s_idx)
 						var d_rest := skeleton.get_bone_rest(d_idx)
 						var s_local_q := s_rest.basis.orthonormalized().get_rotation_quaternion()
 						var d_local_q := d_rest.basis.orthonormalized().get_rotation_quaternion()
-						if tr_t == Animation.TYPE_ROTATION_3D and (s_p_glob.angle_to(d_p_glob) > 0.02 or s_local_q.angle_to(d_local_q) > 0.02):
+						var is_ext_rig: bool = rig != null and rig.is_external_model_loaded()
+						if tr_t == Animation.TYPE_ROTATION_3D and is_ext_rig:
+							# Parent-consistent limb-axis retargeting: strips A-pose vs T-pose rest-angle offsets
+							# on arm chains so A-pose characters (Vault Models) never double-fold arms into hips.
+							var q_p_roll := _compute_retarget_roll_offset(src_skel, s_p_idx, skeleton, d_p_idx)
+							var q_c_roll := _compute_retarget_roll_offset(src_skel, s_idx, skeleton, d_idx)
+							if q_p_roll.angle_to(Quaternion.IDENTITY) > 0.01 or q_c_roll.angle_to(Quaternion.IDENTITY) > 0.01:
+								var q_p_roll_inv := q_p_roll.inverse()
+								var kc_ext := dup.track_get_key_count(tr_i)
+								for ki in range(kc_ext):
+									var q_src_ext: Quaternion = dup.track_get_key_value(tr_i, ki)
+									var q_dst_ext: Quaternion = (q_p_roll_inv * q_src_ext * q_c_roll).normalized()
+									dup.track_set_key_value(tr_i, ki, q_dst_ext)
+						elif tr_t == Animation.TYPE_ROTATION_3D and (s_p_glob.angle_to(d_p_glob) > 0.02 or s_local_q.angle_to(d_local_q) > 0.02):
 							var s_local_inv := s_local_q.inverse()
 							var s_p_inv := s_p_glob.inverse()
 							var d_p_inv := d_p_glob.inverse()
@@ -243,6 +260,28 @@ func _ingest_anim_player_clips(src_player: AnimationPlayer, lib: AnimationLibrar
 						lib.remove_animation(rdir_clip)
 					lib.add_animation(rdir_clip, rdup)
 
+const _ARM_RETARGET_CANONICALS: Array[String] = [
+	"LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand",
+	"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"
+]
+
+static func _compute_retarget_roll_offset(src_skel: Skeleton3D, s_idx: int, dst_skel: Skeleton3D, d_idx: int) -> Quaternion:
+	if s_idx < 0 or d_idx < 0:
+		return Quaternion.IDENTITY
+	var s_b := src_skel.get_bone_global_rest(s_idx).basis.orthonormalized()
+	var d_b := dst_skel.get_bone_global_rest(d_idx).basis.orthonormalized()
+	var s_q := s_b.get_rotation_quaternion()
+	var d_q := d_b.get_rotation_quaternion()
+	var canon := HumanoidRig.canonical_from_bone_name(dst_skel.get_bone_name(d_idx))
+	if canon in _ARM_RETARGET_CANONICALS:
+		var dir_s := s_b.y.normalized()
+		var dir_d := d_b.y.normalized()
+		if dir_s.length_squared() > 0.5 and dir_d.length_squared() > 0.5 and dir_s.dot(dir_d) > -0.999:
+			var q_pose_diff := Quaternion(dir_s, dir_d).normalized()
+			var s_aligned := (q_pose_diff * s_q).normalized()
+			return (s_aligned.inverse() * d_q).normalized()
+	return (s_q.inverse() * d_q).normalized()
+
 func _find_anim_player_recursive(n: Node) -> AnimationPlayer:
 	return NodeUtils.find_anim_player_recursive(n)
 
@@ -250,6 +289,8 @@ func _merge_external_animations(lib: AnimationLibrary) -> void:
 	external_clip_count = 0
 	if rig != null and rig.get_external_anim_player() != null:
 		_ingest_anim_player_clips(rig.get_external_anim_player(), lib, skeleton)
+	if rig == null or not rig.is_external_model_loaded():
+		return
 	for shared_anim_path in [
 		"res://assets/third_party/characters/ual_animations.glb",
 		"res://assets/models/animations/humanoid.glb"
@@ -260,6 +301,7 @@ func _merge_external_animations(lib: AnimationLibrary) -> void:
 			var ext_skel := NodeUtils.find_skeleton_recursive(inst)
 			if ext_ap != null:
 				_ingest_anim_player_clips(ext_ap, lib, ext_skel)
+			NodeUtils.clear_meshes_recursive(inst)
 			inst.free()
 			if external_clip_count > 0:
 				break
@@ -470,6 +512,46 @@ func update(delta: float, state: Dictionary) -> void:
 			_apply_upper_body_look_at(d, look_yaw, look_pitch)
 		elif _has_look_at_offset:
 			_restore_look_at_base_poses()
+
+	if epic_fight_motion != null and is_instance_valid(epic_fight_motion) and not is_seated and not is_dead_state:
+		_apply_epic_fight_pose_offsets()
+
+func set_epic_fight_motion(ef: EpicFightMotionSystem) -> void:
+	epic_fight_motion = ef
+
+func _apply_epic_fight_pose_offsets() -> void:
+	if skeleton == null or epic_fight_motion == null:
+		return
+	var ef_state: Dictionary = epic_fight_motion.get_active_pose_state()
+	var offsets: Dictionary = epic_fight_motion.compute_joint_pose_offsets(ef_state, float(ef_state.get("t", 0.0)))
+	last_epic_fight_offsets = offsets
+	var action: String = String(ef_state.get("action", "idle"))
+	var weight: float = 1.0 if action != "idle" else clampf(epic_fight_motion.stance_blend, 0.0, 1.0)
+	if weight <= 0.01:
+		return
+	var hips_idx := _find_bone("Hips")
+	if hips_idx >= 0 and hips_idx < skeleton.get_bone_count():
+		var hp := skeleton.get_bone_pose_position(hips_idx)
+		skeleton.set_bone_pose_position(hips_idx, hp + Vector3(0.0, float(offsets.get("hips_y", 0.0)) * weight, 0.0))
+	var bone_deltas := [
+		["Spine", Vector3(0.0, float(offsets.get("spine_yaw", 0.0)) * 0.55 * weight, 0.0)],
+		["Chest", Vector3(float(offsets.get("chest_pitch", 0.0)) * weight, float(offsets.get("spine_yaw", 0.0)) * 0.45 * weight, 0.0)],
+		["RightUpperArm", Vector3(float(offsets.get("r_arm_pitch", 0.0)) * 0.35 * weight, float(offsets.get("r_arm_yaw", 0.0)) * 0.45 * weight, 0.0)],
+		["LeftUpperArm", Vector3(float(offsets.get("l_arm_pitch", 0.0)) * 0.35 * weight, 0.0, 0.0)],
+		["LeftLowerLeg", Vector3(-float(offsets.get("knee_bend", 0.0)) * 0.45 * weight, 0.0, 0.0)],
+		["RightLowerLeg", Vector3(-float(offsets.get("knee_bend", 0.0)) * 0.45 * weight, 0.0, 0.0)],
+	]
+	for item in bone_deltas:
+		var idx := _find_bone(String(item[0]))
+		if idx < 0 or idx >= skeleton.get_bone_count():
+			continue
+		var euler: Vector3 = item[1] as Vector3
+		if euler.length_squared() < 1e-6:
+			continue
+		var cur_q := skeleton.get_bone_pose_rotation(idx)
+		var delta_q := Quaternion.from_euler(euler)
+		skeleton.set_bone_pose_rotation(idx, (cur_q * delta_q).normalized())
+		skeleton.force_update_bone_child_transform(idx)
 
 # --- Analytical 2-Bone IK Solver (Exact Law of Cosines, Zero Knee Pop) ---
 

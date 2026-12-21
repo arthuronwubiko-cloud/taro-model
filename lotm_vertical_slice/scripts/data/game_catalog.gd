@@ -506,11 +506,11 @@ const WEAPONS: Array[Dictionary] = [
 ## Canonical semantic mapping of all 54 WEAPONS to their matching 3D manifest GLBs (wpn_01..54)
 const WEAPON_ASSET_ID_MAP := {
 	"Iron Shortsword": "wpn_01",
-	"Longsword": "wpn_01",
+	"Longsword": "wpn_28",
 	"Katana": "wpn_06",
 	"Saber": "wpn_02",
 	"Rapier": "wpn_04",
-	"Greatsword": "wpn_05",
+	"Greatsword": "wpn_49",
 	"Claymore": "wpn_05",
 	"Dagger": "wpn_10",
 	"Parrying Dagger": "wpn_09",
@@ -529,11 +529,11 @@ const WEAPON_ASSET_ID_MAP := {
 	"Nguni Assegai Spear": "wpn_20",
 	"Yoruba Ida Sword": "wpn_07",
 	"Segmented Whip-Sword": "wpn_03",
-	"Twin Hook-Swords": "wpn_08",
-	"Meteor Hammer": "wpn_16",
+	"Twin Hook-Swords": "wpn_50",
+	"Meteor Hammer": "wpn_53",
 	"Flintlock Pistol": "wpn_33",
 	"Six-Chamber Revolver": "wpn_32",
-	"Silver-Lined Revolver": "wpn_32",
+	"Silver-Lined Revolver": "wpn_41",
 	"Coach Shotgun": "wpn_34",
 	"Lever Carbine": "wpn_36",
 	"Bolt-Action Rifle": "wpn_37",
@@ -1103,3 +1103,549 @@ static func build_pbr_material(profile_key: String, rarity: int = LootRarity.COM
 		mat.emission_energy_multiplier = 0.22
 
 	return mat
+
+
+# ---------------------------------------------------------------------------
+# Dynamic Equipment, Weapon (ALL 54 + Modular), Armor/Attire & Ammo Stat Bonuses
+# ---------------------------------------------------------------------------
+
+const CORE_STAT_KEYS: Array[String] = [
+	"strength", "agility", "vitality", "endurance",
+	"intelligence", "wisdom", "perception", "luck"
+]
+
+## 8 Equippable Ammo Types with distinct dynamic stat & elemental bonuses
+const AMMO_CATALOG: Dictionary = {
+	"iron_arrows": {
+		"id": "iron_arrows",
+		"name": "Iron Arrows",
+		"ammo_type": "arrow",
+		"damage_bonus": 4,
+		"strength": 1, "agility": 2, "vitality": 0, "endurance": 0,
+		"intelligence": 0, "wisdom": 0, "perception": 3, "luck": 0,
+		"crit_rate": 0.02, "evasion": 0.0,
+		"elemental_res": {"dark": 0, "fire": 0, "ice": 0, "light": 0},
+	},
+	"silver_tipped_arrows": {
+		"id": "silver_tipped_arrows",
+		"name": "Silver-Tipped Arrows",
+		"ammo_type": "arrow",
+		"damage_bonus": 8,
+		"strength": 1, "agility": 3, "vitality": 0, "endurance": 0,
+		"intelligence": 1, "wisdom": 2, "perception": 4, "luck": 1,
+		"crit_rate": 0.04, "evasion": 0.01,
+		"elemental_res": {"dark": 4, "fire": 0, "ice": 0, "light": 5},
+	},
+	"astral_bolts": {
+		"id": "astral_bolts",
+		"name": "Astral Bolts",
+		"ammo_type": "bolt",
+		"damage_bonus": 12,
+		"strength": 0, "agility": 2, "vitality": 0, "endurance": 0,
+		"intelligence": 5, "wisdom": 3, "perception": 4, "luck": 2,
+		"crit_rate": 0.05, "evasion": 0.01,
+		"elemental_res": {"dark": 3, "fire": 0, "ice": 2, "light": 6},
+	},
+	"fire_rounds": {
+		"id": "fire_rounds",
+		"name": "Fire Rounds",
+		"ammo_type": "round",
+		"damage_bonus": 11,
+		"strength": 4, "agility": 1, "vitality": 0, "endurance": 1,
+		"intelligence": 2, "wisdom": 0, "perception": 3, "luck": 0,
+		"crit_rate": 0.04, "evasion": 0.0,
+		"elemental_res": {"dark": 0, "fire": 8, "ice": 0, "light": 2},
+	},
+	"frost_rounds": {
+		"id": "frost_rounds",
+		"name": "Frost Rounds",
+		"ammo_type": "round",
+		"damage_bonus": 10,
+		"strength": 1, "agility": 2, "vitality": 0, "endurance": 1,
+		"intelligence": 4, "wisdom": 2, "perception": 3, "luck": 0,
+		"crit_rate": 0.03, "evasion": 0.01,
+		"elemental_res": {"dark": 0, "fire": 0, "ice": 8, "light": 0},
+	},
+	"shadow_piercers": {
+		"id": "shadow_piercers",
+		"name": "Shadow Piercers",
+		"ammo_type": "bolt",
+		"damage_bonus": 13,
+		"strength": 1, "agility": 5, "vitality": 0, "endurance": 0,
+		"intelligence": 2, "wisdom": 0, "perception": 5, "luck": 3,
+		"crit_rate": 0.07, "evasion": 0.02,
+		"elemental_res": {"dark": 8, "fire": 0, "ice": 0, "light": 0},
+	},
+	"sunlight_shells": {
+		"id": "sunlight_shells",
+		"name": "Sunlight Shells",
+		"ammo_type": "shell",
+		"damage_bonus": 14,
+		"strength": 4, "agility": 0, "vitality": 2, "endurance": 1,
+		"intelligence": 2, "wisdom": 4, "perception": 3, "luck": 1,
+		"crit_rate": 0.04, "evasion": 0.0,
+		"elemental_res": {"dark": 5, "fire": 4, "ice": 0, "light": 9},
+	},
+	"lucky_clover_darts": {
+		"id": "lucky_clover_darts",
+		"name": "Lucky Clover Darts",
+		"ammo_type": "dart",
+		"damage_bonus": 7,
+		"strength": 0, "agility": 4, "vitality": 0, "endurance": 0,
+		"intelligence": 0, "wisdom": 1, "perception": 3, "luck": 7,
+		"crit_rate": 0.06, "evasion": 0.03,
+		"elemental_res": {"dark": 2, "fire": 2, "ice": 2, "light": 2},
+	},
+}
+
+## Armor, Attire & Outfit Dynamic Stat Bonuses (all 14 ARMORS + cultural attire + classic sets)
+const ARMOR_ATTIRE_BONUSES: Dictionary = {
+	# 14 Catalog Armors
+	"Leather Trenchcoat": {
+		"strength": 1, "agility": 3, "vitality": 2, "endurance": 2,
+		"intelligence": 0, "wisdom": 0, "perception": 2, "luck": 1,
+		"defense_bonus": 8, "evasion": 0.03, "crit_rate": 0.01,
+		"elemental_res": {"dark": 2, "fire": 2, "ice": 4, "light": 2},
+	},
+	"Ironspire Watch Coat": {
+		"strength": 2, "agility": 2, "vitality": 3, "endurance": 3,
+		"intelligence": 1, "wisdom": 1, "perception": 3, "luck": 0,
+		"defense_bonus": 12, "evasion": 0.02, "crit_rate": 0.01,
+		"elemental_res": {"dark": 4, "fire": 3, "ice": 5, "light": 4},
+	},
+	"Chainmail Hauberk": {
+		"strength": 3, "agility": 1, "vitality": 5, "endurance": 4,
+		"intelligence": 0, "wisdom": 0, "perception": 0, "luck": 0,
+		"defense_bonus": 18, "evasion": 0.01, "crit_rate": 0.0,
+		"elemental_res": {"dark": 3, "fire": 4, "ice": 3, "light": 3},
+	},
+	"Whisperwoods Ranger Garb": {
+		"strength": 1, "agility": 6, "vitality": 2, "endurance": 3,
+		"intelligence": 0, "wisdom": 2, "perception": 5, "luck": 2,
+		"defense_bonus": 15, "evasion": 0.06, "crit_rate": 0.03,
+		"elemental_res": {"dark": 5, "fire": 2, "ice": 6, "light": 4},
+	},
+	"Sunscorch Desert Mail": {
+		"strength": 3, "agility": 4, "vitality": 4, "endurance": 5,
+		"intelligence": 0, "wisdom": 1, "perception": 2, "luck": 1,
+		"defense_bonus": 20, "evasion": 0.03, "crit_rate": 0.01,
+		"elemental_res": {"dark": 2, "fire": 14, "ice": 0, "light": 8},
+	},
+	"Frostpeak Fur-Plate": {
+		"strength": 4, "agility": 1, "vitality": 7, "endurance": 6,
+		"intelligence": 0, "wisdom": 2, "perception": 1, "luck": 0,
+		"defense_bonus": 25, "evasion": 0.01, "crit_rate": 0.0,
+		"elemental_res": {"dark": 3, "fire": 2, "ice": 18, "light": 3},
+	},
+	"Tinkertown Brass Exo-Plate": {
+		"strength": 6, "agility": 2, "vitality": 6, "endurance": 6,
+		"intelligence": 4, "wisdom": 1, "perception": 3, "luck": 1,
+		"defense_bonus": 30, "evasion": 0.01, "crit_rate": 0.02,
+		"elemental_res": {"dark": 4, "fire": 10, "ice": 6, "light": 6},
+	},
+	"Mermen Abyssal Scale-Mail": {
+		"strength": 3, "agility": 5, "vitality": 6, "endurance": 5,
+		"intelligence": 4, "wisdom": 5, "perception": 3, "luck": 2,
+		"defense_bonus": 32, "evasion": 0.05, "crit_rate": 0.02,
+		"elemental_res": {"dark": 10, "fire": 8, "ice": 14, "light": 4},
+	},
+	"Sanguine Crimson Vestments": {
+		"strength": 1, "agility": 3, "vitality": 4, "endurance": 3,
+		"intelligence": 8, "wisdom": 7, "perception": 3, "luck": 3,
+		"defense_bonus": 28, "evasion": 0.04, "crit_rate": 0.04,
+		"elemental_res": {"dark": 16, "fire": 6, "ice": 4, "light": 6},
+	},
+	"Steel Knight Cuirass": {
+		"strength": 7, "agility": 1, "vitality": 9, "endurance": 8,
+		"intelligence": 0, "wisdom": 1, "perception": 1, "luck": 0,
+		"defense_bonus": 38, "evasion": 0.0, "crit_rate": 0.01,
+		"elemental_res": {"dark": 6, "fire": 8, "ice": 8, "light": 10},
+	},
+	"Oni Hanpon War-Armor": {
+		"strength": 10, "agility": 3, "vitality": 10, "endurance": 8,
+		"intelligence": 1, "wisdom": 1, "perception": 2, "luck": 1,
+		"defense_bonus": 42, "evasion": 0.02, "crit_rate": 0.04,
+		"elemental_res": {"dark": 12, "fire": 14, "ice": 4, "light": 4},
+	},
+	"Oni Tennen Spirit-Suit": {
+		"strength": 3, "agility": 6, "vitality": 7, "endurance": 6,
+		"intelligence": 10, "wisdom": 9, "perception": 5, "luck": 3,
+		"defense_bonus": 40, "evasion": 0.06, "crit_rate": 0.04,
+		"elemental_res": {"dark": 18, "fire": 8, "ice": 10, "light": 12},
+	},
+	"Dragonsteel Sovereign Plate": {
+		"strength": 11, "agility": 3, "vitality": 13, "endurance": 12,
+		"intelligence": 4, "wisdom": 4, "perception": 3, "luck": 2,
+		"defense_bonus": 50, "evasion": 0.02, "crit_rate": 0.03,
+		"elemental_res": {"dark": 12, "fire": 22, "ice": 12, "light": 14},
+	},
+	"Astral Archon Regalia": {
+		"strength": 4, "agility": 5, "vitality": 9, "endurance": 8,
+		"intelligence": 14, "wisdom": 13, "perception": 7, "luck": 6,
+		"defense_bonus": 48, "evasion": 0.06, "crit_rate": 0.06,
+		"elemental_res": {"dark": 18, "fire": 14, "ice": 14, "light": 24},
+	},
+	# Classic Archetype Armor & Attire Aliases
+	"Knight Plate": {
+		"strength": 6, "agility": 1, "vitality": 8, "endurance": 7,
+		"intelligence": 0, "wisdom": 1, "perception": 1, "luck": 0,
+		"defense_bonus": 34, "evasion": 0.0, "crit_rate": 0.01,
+		"elemental_res": {"dark": 5, "fire": 7, "ice": 7, "light": 9},
+	},
+	"Noble Regalia": {
+		"strength": 1, "agility": 2, "vitality": 3, "endurance": 2,
+		"intelligence": 5, "wisdom": 6, "perception": 3, "luck": 5,
+		"defense_bonus": 16, "evasion": 0.03, "crit_rate": 0.02,
+		"elemental_res": {"dark": 6, "fire": 4, "ice": 4, "light": 12},
+	},
+	"Ranger Leather": {
+		"strength": 2, "agility": 6, "vitality": 3, "endurance": 3,
+		"intelligence": 0, "wisdom": 1, "perception": 5, "luck": 2,
+		"defense_bonus": 16, "evasion": 0.06, "crit_rate": 0.03,
+		"elemental_res": {"dark": 4, "fire": 3, "ice": 5, "light": 3},
+	},
+	"Wizard Vestments": {
+		"strength": 0, "agility": 2, "vitality": 2, "endurance": 2,
+		"intelligence": 8, "wisdom": 7, "perception": 3, "luck": 2,
+		"defense_bonus": 14, "evasion": 0.03, "crit_rate": 0.03,
+		"elemental_res": {"dark": 10, "fire": 8, "ice": 8, "light": 10},
+	},
+	"Peasant Garb": {
+		"strength": 1, "agility": 1, "vitality": 2, "endurance": 2,
+		"intelligence": 0, "wisdom": 0, "perception": 1, "luck": 2,
+		"defense_bonus": 4, "evasion": 0.02, "crit_rate": 0.0,
+		"elemental_res": {"dark": 1, "fire": 1, "ice": 1, "light": 1},
+	},
+	"Thermal Fur Coat": {
+		"strength": 2, "agility": 1, "vitality": 5, "endurance": 5,
+		"intelligence": 0, "wisdom": 1, "perception": 1, "luck": 0,
+		"defense_bonus": 18, "evasion": 0.01, "crit_rate": 0.0,
+		"elemental_res": {"dark": 2, "fire": 4, "ice": 16, "light": 2},
+	},
+	"Obsidian Aegis": {
+		"strength": 8, "agility": 0, "vitality": 11, "endurance": 10,
+		"intelligence": 2, "wisdom": 2, "perception": 1, "luck": 0,
+		"defense_bonus": 46, "evasion": 0.0, "crit_rate": 0.01,
+		"elemental_res": {"dark": 16, "fire": 18, "ice": 8, "light": 8},
+	},
+	# Cultural Starter Attire Sets
+	"Woven Agbada & Fila": {
+		"strength": 1, "agility": 1, "vitality": 2, "endurance": 2,
+		"intelligence": 2, "wisdom": 3, "perception": 1, "luck": 3,
+		"defense_bonus": 6, "evasion": 0.02, "crit_rate": 0.01,
+		"elemental_res": {"dark": 3, "fire": 4, "ice": 2, "light": 5},
+	},
+	"Isiagu Lion-Head Tunic": {
+		"strength": 3, "agility": 2, "vitality": 3, "endurance": 2,
+		"intelligence": 1, "wisdom": 2, "perception": 2, "luck": 2,
+		"defense_bonus": 8, "evasion": 0.02, "crit_rate": 0.02,
+		"elemental_res": {"dark": 3, "fire": 5, "ice": 2, "light": 4},
+	},
+	"Embroidered Babban Riga": {
+		"strength": 1, "agility": 1, "vitality": 2, "endurance": 3,
+		"intelligence": 2, "wisdom": 3, "perception": 2, "luck": 3,
+		"defense_bonus": 7, "evasion": 0.02, "crit_rate": 0.01,
+		"elemental_res": {"dark": 2, "fire": 6, "ice": 2, "light": 5},
+	},
+	"Indigo Nomad Tunic": {
+		"strength": 1, "agility": 3, "vitality": 2, "endurance": 3,
+		"intelligence": 1, "wisdom": 2, "perception": 3, "luck": 2,
+		"defense_bonus": 7, "evasion": 0.04, "crit_rate": 0.01,
+		"elemental_res": {"dark": 4, "fire": 5, "ice": 3, "light": 3},
+	},
+	"Beaded Nguni Mantle": {
+		"strength": 3, "agility": 3, "vitality": 3, "endurance": 3,
+		"intelligence": 0, "wisdom": 1, "perception": 2, "luck": 1,
+		"defense_bonus": 9, "evasion": 0.03, "crit_rate": 0.02,
+		"elemental_res": {"dark": 3, "fire": 4, "ice": 3, "light": 3},
+	},
+	"Coastal Kanzu": {
+		"strength": 1, "agility": 3, "vitality": 2, "endurance": 2,
+		"intelligence": 2, "wisdom": 2, "perception": 3, "luck": 2,
+		"defense_bonus": 6, "evasion": 0.04, "crit_rate": 0.01,
+		"elemental_res": {"dark": 2, "fire": 3, "ice": 5, "light": 4},
+	},
+	"Victorian Trenchcoat": {
+		"strength": 1, "agility": 2, "vitality": 2, "endurance": 2,
+		"intelligence": 3, "wisdom": 2, "perception": 3, "luck": 2,
+		"defense_bonus": 8, "evasion": 0.03, "crit_rate": 0.02,
+		"elemental_res": {"dark": 5, "fire": 2, "ice": 4, "light": 3},
+	},
+	"Silk Scholar Robes": {
+		"strength": 0, "agility": 1, "vitality": 1, "endurance": 1,
+		"intelligence": 4, "wisdom": 4, "perception": 2, "luck": 2,
+		"defense_bonus": 5, "evasion": 0.02, "crit_rate": 0.01,
+		"elemental_res": {"dark": 4, "fire": 3, "ice": 3, "light": 6},
+	},
+}
+
+static func _empty_stat_bonus_dict() -> Dictionary:
+	return {
+		"strength": 0,
+		"agility": 0,
+		"vitality": 0,
+		"endurance": 0,
+		"intelligence": 0,
+		"wisdom": 0,
+		"perception": 0,
+		"luck": 0,
+		"crit_rate": 0.0,
+		"evasion": 0.0,
+		"defense_bonus": 0,
+		"damage_bonus": 0,
+		"elemental_res": {"dark": 0, "fire": 0, "ice": 0, "light": 0},
+	}
+
+static func get_weapon_stat_bonuses(weapon_name_or_dict: Variant, rarity_tier: int = 0) -> Dictionary:
+	var out: Dictionary = _empty_stat_bonus_dict()
+	var wname: String = ""
+	var wtype: String = ""
+	var wdmg: float = 18.0
+	var wlvl: int = 1
+	var r: int = clampi(rarity_tier, LootRarity.COMMON, LootRarity.MYTHIC)
+	var is_modular: bool = false
+	var mod_blueprint: String = ""
+	var mod_elemental: float = 0.0
+
+	if weapon_name_or_dict is Dictionary:
+		var wd: Dictionary = weapon_name_or_dict as Dictionary
+		wname = String(wd.get("name", ""))
+		wtype = String(wd.get("type", ""))
+		if wd.has("rarity") and rarity_tier == 0:
+			r = parse_rarity(wd.get("rarity", 0), 0)
+		elif wd.has("rarity_tier") and rarity_tier == 0:
+			r = parse_rarity(wd.get("rarity_tier", 0), 0)
+		if wd.has("blueprint") or wd.has("head_material") or bool(wd.get("is_modular", false)):
+			is_modular = true
+			mod_blueprint = String(wd.get("blueprint", wd.get("blueprint_id", "sword"))).to_lower()
+			wdmg = maxf(12.0, float(wd.get("damage", wd.get("dmg", 24.0))))
+			wlvl = clampi(int(wdmg / 2.2), 1, 50)
+			mod_elemental = float(wd.get("elemental_bonus", 0.0))
+		else:
+			wdmg = float(wd.get("dmg", wd.get("damage", 18.0)))
+			wlvl = int(wd.get("lvl", 1))
+	elif weapon_name_or_dict is String:
+		wname = String(weapon_name_or_dict).strip_edges()
+
+	if wname.is_empty() or wname.to_lower() == "bare fists":
+		return out
+
+	# Resolve canonical WEAPONS entry if present
+	if not is_modular:
+		var lower_name: String = wname.to_lower()
+		for entry in WEAPONS:
+			if String(entry.get("name", "")).to_lower() == lower_name:
+				wname = String(entry["name"])
+				wtype = String(entry.get("type", "melee"))
+				wdmg = float(entry.get("dmg", 18))
+				wlvl = int(entry.get("lvl", 1))
+				break
+
+	var lname: String = wname.to_lower()
+	var ltype: String = wtype.to_lower()
+	# Scale power budget smoothly by weapon tier/damage & rarity (never a flat +5!)
+	var base_tier: int = maxi(1, int(round(wdmg / 9.5 + float(wlvl) * 0.16)))
+	var rarity_mult: float = 1.0 + float(r) * 0.30
+	var primary: int = maxi(2, int(round(float(base_tier) * 1.15 * rarity_mult)))
+	var secondary: int = maxi(1, int(round(float(base_tier) * 0.72 * rarity_mult)))
+	var tertiary: int = maxi(1, int(round(float(base_tier) * 0.45 * rarity_mult)))
+
+	var res: Dictionary = out["elemental_res"] as Dictionary
+
+	# Determine weapon archetype
+	var is_heavy: bool = (
+		"greatsword" in lname or "claymore" in lname or "battleaxe" in lname
+		or "warhammer" in lname or "mace" in lname or "morningstar" in lname
+		or "meteor hammer" in lname
+		or mod_blueprint in ["greatsword", "battleaxe", "warhammer", "pickaxe"]
+	)
+	var is_polearm: bool = (
+		"spear" in lname or "halberd" in lname or "pike" in lname
+		or "lance" in lname or "glaive" in lname or "scythe" in lname
+		or "quarterstaff" in lname or mod_blueprint == "spear"
+	)
+	var is_dagger_claw_gauntlet: bool = (
+		ltype in ["claw", "gauntlet"] or "dagger" in lname or "claw" in lname
+		or "gauntlet" in lname or "cestus" in lname or mod_blueprint == "claws"
+	)
+	var is_ranged: bool = (
+		ltype in ["bow", "crossbow", "firearm"] or "bow" in lname
+		or "pistol" in lname or "revolver" in lname or "shotgun" in lname
+		or "carbine" in lname or "rifle" in lname or "marksman" in lname
+		or "smg" in lname or "gatling" in lname or "blunderbuss" in lname
+		or "arbalest" in lname or mod_blueprint == "bow"
+	)
+	var is_arcane: bool = (
+		ltype == "arcane" or "staff" in lname or "wand" in lname
+		or "scepter" in lname or "focus" in lname or "orb" in lname
+		or "astral blade" in lname or mod_blueprint == "staff"
+	)
+
+	if is_arcane and not ("quarterstaff" in lname):
+		out["intelligence"] = primary
+		out["wisdom"] = secondary
+		out["luck"] = tertiary
+		if "blade" in lname:
+			out["strength"] = maxi(2, secondary)
+		out["crit_rate"] = snappedf(0.02 + float(r) * 0.015 + float(wlvl) * 0.001, 0.005)
+		out["evasion"] = snappedf(0.01 + float(r) * 0.005, 0.005)
+		res["light"] = 3 + r * 2
+		res["dark"] = 2 + r * 2
+	elif is_heavy:
+		out["strength"] = primary
+		out["vitality"] = secondary
+		out["endurance"] = tertiary
+		out["crit_rate"] = snappedf(0.015 + float(r) * 0.01, 0.005)
+		out["defense_bonus"] = maxi(2, secondary)
+		res["fire"] = 2 + r
+	elif is_ranged:
+		out["perception"] = primary
+		out["agility"] = secondary
+		out["luck"] = tertiary
+		out["crit_rate"] = snappedf(0.035 + float(r) * 0.018 + float(wlvl) * 0.001, 0.005)
+		out["evasion"] = snappedf(0.015 + float(r) * 0.006, 0.005)
+		if "silver" in lname or "spirit" in lname:
+			res["dark"] = 4 + r * 2
+			res["light"] = 3 + r
+	elif is_dagger_claw_gauntlet:
+		out["agility"] = primary
+		out["perception"] = secondary
+		out["luck"] = tertiary
+		if ltype == "gauntlet" or "gauntlet" in lname or "cestus" in lname:
+			out["strength"] = maxi(2, secondary)
+			out["endurance"] = maxi(1, tertiary)
+		out["crit_rate"] = snappedf(0.04 + float(r) * 0.02, 0.005)
+		out["evasion"] = snappedf(0.03 + float(r) * 0.01, 0.005)
+		if "shadow" in lname or "obsidian" in lname:
+			res["dark"] = 5 + r * 2
+		elif "coral" in lname or "mermen" in lname:
+			res["ice"] = 5 + r * 2
+		elif "dragon" in lname:
+			res["fire"] = 6 + r * 2
+	elif is_polearm:
+		out["strength"] = primary
+		out["agility"] = secondary
+		out["perception"] = tertiary
+		if "quarterstaff" in lname:
+			out["wisdom"] = maxi(1, tertiary)
+		out["crit_rate"] = snappedf(0.025 + float(r) * 0.014, 0.005)
+		out["evasion"] = snappedf(0.015 + float(r) * 0.005, 0.005)
+		if "scythe" in lname:
+			res["dark"] = 4 + r * 2
+	else:
+		# Swords, Katanas, Sabers, Rapiers, Kukris, Machetes, Ida, Whip-Sword, Hook-Swords
+		out["strength"] = primary
+		out["agility"] = secondary
+		out["perception"] = tertiary
+		out["crit_rate"] = snappedf(0.03 + float(r) * 0.015, 0.005)
+		out["evasion"] = snappedf(0.02 + float(r) * 0.006, 0.005)
+
+	if is_modular and mod_elemental > 0.0:
+		out["intelligence"] = int(out["intelligence"]) + maxi(1, int(round(mod_elemental * 0.25)))
+		res["light"] = int(res["light"]) + maxi(1, int(round(mod_elemental * 0.2)))
+
+	out["damage_bonus"] = int(round(wdmg * float(RARITY_DAMAGE_MULT.get(r, 1.0))))
+	out["elemental_res"] = res
+	return out
+
+static func get_armor_stat_bonuses(armor_id: Variant, rarity_tier: int = 0) -> Dictionary:
+	var out: Dictionary = _empty_stat_bonus_dict()
+	var aname: String = ""
+	var r: int = clampi(rarity_tier, LootRarity.COMMON, LootRarity.MYTHIC)
+
+	if armor_id is Dictionary:
+		var ad: Dictionary = armor_id as Dictionary
+		aname = String(ad.get("name", ""))
+		if ad.has("rarity") and rarity_tier == 0:
+			r = parse_rarity(ad.get("rarity", 0), 0)
+	elif armor_id is String:
+		aname = String(armor_id).strip_edges()
+
+	if aname.is_empty():
+		return out
+
+	var found: Dictionary = {}
+	if ARMOR_ATTIRE_BONUSES.has(aname):
+		found = ARMOR_ATTIRE_BONUSES[aname] as Dictionary
+	else:
+		var lower: String = aname.to_lower()
+		for k in ARMOR_ATTIRE_BONUSES.keys():
+			var kl: String = String(k).to_lower()
+			if kl == lower or (kl.length() >= 8 and lower.begins_with(kl)):
+				found = ARMOR_ATTIRE_BONUSES[k] as Dictionary
+				break
+
+	if not found.is_empty():
+		var mult: float = 1.0 + float(r) * 0.25
+		for stat_k in CORE_STAT_KEYS:
+			var base_v: int = int(found.get(stat_k, 0))
+			out[stat_k] = int(round(float(base_v) * mult)) if base_v > 0 else 0
+		out["defense_bonus"] = int(round(float(found.get("defense_bonus", 0)) * mult))
+		out["evasion"] = snappedf(float(found.get("evasion", 0.0)) * (1.0 + float(r) * 0.15), 0.005)
+		out["crit_rate"] = snappedf(float(found.get("crit_rate", 0.0)) * (1.0 + float(r) * 0.15), 0.005)
+		var res_src: Dictionary = found.get("elemental_res", {}) as Dictionary
+		var res_out: Dictionary = out["elemental_res"] as Dictionary
+		for rk in ["dark", "fire", "ice", "light"]:
+			res_out[rk] = int(round(float(res_src.get(rk, 0)) * mult))
+		out["elemental_res"] = res_out
+		return out
+
+	# Shield fallback (23 catalog shields)
+	var shield_idx: int = SHIELDS.find(aname)
+	if shield_idx < 0:
+		var lower_s: String = aname.to_lower()
+		for i in range(SHIELDS.size()):
+			if SHIELDS[i].to_lower() == lower_s:
+				shield_idx = i
+				break
+	if shield_idx >= 0:
+		var tier_val: int = 1 + shield_idx / 4
+		var mult_s: float = 1.0 + float(r) * 0.25
+		out["vitality"] = int(round(float(tier_val + 1) * mult_s))
+		out["endurance"] = int(round(float(tier_val + 2) * mult_s))
+		out["strength"] = int(round(float(maxi(1, tier_val / 2)) * mult_s))
+		out["defense_bonus"] = int(round(float(10 + shield_idx * 2) * mult_s))
+		var res_s: Dictionary = out["elemental_res"] as Dictionary
+		res_s["fire"] = 2 + tier_val
+		res_s["ice"] = 2 + tier_val
+		res_s["dark"] = 2 + tier_val
+		res_s["light"] = 2 + tier_val
+		out["elemental_res"] = res_s
+	return out
+
+static func get_ammo_stat_bonuses(ammo_id: Variant) -> Dictionary:
+	var out: Dictionary = _empty_stat_bonus_dict()
+	var key: String = ""
+	if ammo_id is Dictionary:
+		key = String((ammo_id as Dictionary).get("id", (ammo_id as Dictionary).get("name", ""))).strip_edges().to_lower()
+	elif ammo_id is String:
+		key = String(ammo_id).strip_edges().to_lower()
+	if key.is_empty():
+		return out
+
+	var spec: Dictionary = {}
+	if AMMO_CATALOG.has(key):
+		spec = AMMO_CATALOG[key] as Dictionary
+	else:
+		for ak in AMMO_CATALOG.keys():
+			var ad: Dictionary = AMMO_CATALOG[ak] as Dictionary
+			if String(ad.get("name", "")).to_lower() == key:
+				spec = ad
+				break
+	if spec.is_empty():
+		return out
+
+	for stat_k in CORE_STAT_KEYS:
+		out[stat_k] = int(spec.get(stat_k, 0))
+	out["crit_rate"] = float(spec.get("crit_rate", 0.0))
+	out["evasion"] = float(spec.get("evasion", 0.0))
+	out["damage_bonus"] = int(spec.get("damage_bonus", 0))
+	var res_src: Dictionary = spec.get("elemental_res", {}) as Dictionary
+	out["elemental_res"] = {
+		"dark": int(res_src.get("dark", 0)),
+		"fire": int(res_src.get("fire", 0)),
+		"ice": int(res_src.get("ice", 0)),
+		"light": int(res_src.get("light", 0)),
+	}
+	return out
+

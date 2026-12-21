@@ -187,4 +187,7 @@ godot --headless --path lotm_vertical_slice --script res://tests/run_tests.gd
 | **Camera drift on an older gamepad** | Open Settings `[O]` -> increase **Right Stick Deadzone** in `0.01` steps (up from `0.08`) until drift stops. |
 | **No NPC Voice Audio on Linux** | Install `speech-dispatcher` and `espeak-ng` from the table above and restart the game. On-screen subtitles remain active even when TTS is muted. |
 | **Stuck inside a closed menu or cursor won't lock** | Press `Esc` to close the active overlay, then left-click once inside the 3D viewport to capture the mouse look cursor. |
+| **Custom Voice Drop-In & Interaction-Only Voices** | NPC voices play only when you interact directly. Drop custom voice clips into your user voice folder alongside the bundled real-life human voice packs and OS TTS fallback. |
+| **Accessibility, UI/UX & Gated Tutorial** | Standalone builds ship with Colorblind Accessibility modes, Radial Wheel, Dynamic Crosshair, Top Compass, and a Valorant/Apex-inspired gated tutorial arena for new saves. |
+
 

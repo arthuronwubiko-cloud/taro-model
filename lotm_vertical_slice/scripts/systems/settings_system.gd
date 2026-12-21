@@ -21,11 +21,23 @@ const EFFECTS_MODES: Array[String] = ["High-Res Effects", "High (Effect Mode)", 
 const POWER_MODES: Array[String] = ["High Fidelity", "Balanced", "Low Power Mode"]
 const SHADOWS_MODES: Array[String] = ["High", "Low", "Off"]
 const TOON_OUTLINE_MODES: Array[String] = ["Auto", "On", "Off"]
+const GRAPHICS_TIERS: Array[String] = ["low", "balanced", "high", "ultra"]
+const AA_MODES: Array[String] = ["Auto (Preset)", "Off", "FXAA", "MSAA 2x + FXAA", "MSAA 4x + FXAA"]
+const ANISO_MODES: Array[String] = ["Auto (Preset)", "Off", "4x", "8x", "16x"]
 const CAMERA_VIEWS: Array[String] = ["First-Person", "Third-Person Back", "Third-Person Front"]
 const DISPLAY_MODES: Array[String] = ["Windowed", "Borderless", "Fullscreen"]
 const VSYNC_MODES: Array[String] = ["On", "Off", "Adaptive"]
 const FPS_CAPS: Array[String] = ["Auto (Preset)", "30 FPS", "60 FPS", "90 FPS", "120 FPS", "Unlimited"]
 const JOIN_POLICIES: Array[String] = ["Everyone", "Room Code Only", "Solo Locked"]
+const HUD_MODES: Array[String] = ["always_on", "dynamic", "minimal"]
+const HUD_STYLES: Array[String] = ["rpg_hud", "java_edition", "java_classic", "minimal"]
+const COLORBLIND_MODES: Array[String] = ["off", "protanopia", "deuteranopia", "tritanopia"]
+const VR_LOCOMOTION_MODES: Array[String] = ["smooth", "teleport"]
+const VR_TURN_MODES: Array[String] = ["snap", "smooth"]
+const VR_SNAP_TURN_ANGLES: Array[String] = ["30", "45", "60"]
+const PLAYER_VOICE_PROFILES: Array[String] = [
+	"heroic_baritone", "spirited_alto", "seasoned_veteran", "swift_rogue", "arcane_mystic", "custom_user"
+]
 const MODERATION_BLOCKLIST: Array[String] = [
 	"damn", "hell", "crap", "shit", "fuck", "bitch", "asshole", "bastard", "dick", "slut", "whore"
 ]
@@ -45,7 +57,7 @@ var camera_bob_strength: float = 1.0        # 0.0 .. 1.0
 var shift_lock_enabled: bool = true         # [Left Alt] toggle between locked look & free cursor
 var tts_voices_enabled: bool = true
 
-# Video, Display, Chunks, Particles & Power Settings (ARK + Chunk Streaming)
+# Video, Display, Chunks, Particles & Power Settings (ARK + Chunk Streaming + Stylized HD Pipeline)
 var display_mode: String = "Windowed"
 var vsync_mode: String = "On"
 var fps_cap_mode: String = "60 FPS"
@@ -60,16 +72,28 @@ var effects_mode: String = "Balanced"
 var power_mode: String = "Balanced"
 var shadows_mode: String = "High"
 var toon_outline_mode: String = "Auto"
+var graphics_tier: String = "balanced"      # low / balanced / high / ultra
+var aa_mode: String = "Auto (Preset)"
+var anisotropic_mode: String = "Auto (Preset)"
+var ssao_hd_enabled: bool = true
 
-# Audio & Accessibility Settings
+# Audio, Real-Life Voices & Accessibility Settings
 var master_volume: float = 1.0              # 0.0 .. 1.0
 var music_volume: float = 0.75              # 0.0 .. 1.0
 var sfx_volume: float = 0.90                # 0.0 .. 1.0
 var voice_volume: float = 0.85              # 0.0 .. 1.0
-var ambient_whispers_enabled: bool = true
+var ambient_whispers_enabled: bool = false
+var ambient_npc_chatter_enabled: bool = false
 var ambient_volume: float = 0.45            # 0.0 .. 1.0
 var voice_rate_scale: float = 1.0           # 0.75 .. 1.35
+var player_voice_profile: String = "heroic_baritone"
+var custom_voice_pack: String = ""
+var player_voice_pitch: float = 1.0         # 0.80 .. 1.25
+var prefer_real_human_voices: bool = true
 var subtitles_enabled: bool = true
+var subtitle_bg_opacity: float = 0.78       # 0.35 .. 0.95
+var directional_audio_captions: bool = true
+var colorblind_mode: String = "off"         # off / protanopia / deuteranopia / tritanopia
 var reduced_motion: bool = false
 var high_contrast_hud: bool = true
 var combat_cues_enabled: bool = true
@@ -78,11 +102,14 @@ var caption_text_size: int = 16
 var diagnostics_enabled: bool = false
 
 # HUD, Telemetry & Pause Behavior
+var hud_mode: String = "always_on"          # always_on / dynamic / minimal
+var hud_style: String = "rpg_hud"           # rpg_hud / java_edition / java_classic / minimal
+var hud_opacity: float = 0.95               # 0.40 .. 1.00
 var show_minimap: bool = true
 var show_controls_legend: bool = true
 var show_crosshair: bool = true
 var show_performance_stats: bool = false
-var ui_scale: float = 1.0                   # 0.85 .. 1.25
+var ui_scale: float = 1.0                   # 0.85 .. 1.35
 var auto_pause_in_menu: bool = true
 
 # Moderated Session Safety & Privacy Settings
@@ -90,8 +117,20 @@ var safe_chat_filter: bool = true
 var streamer_privacy_mode: bool = false
 var multiplayer_join_policy: String = "Room Code Only"
 
-# Sandbox Creative Mode
+# Gameplay & Tutorial State
 var creative_mode: bool = false
+var tutorial_completed: bool = false
+
+# VR / OpenXR Settings (Oculus / Meta Quest, Valve Index, HTC Vive, Pico & OpenXR)
+var vr_enabled: bool = true
+var vr_locomotion_mode: String = "smooth"
+var vr_turn_mode: String = "snap"
+var vr_snap_turn_angle: float = 45.0
+var vr_comfort_vignette: bool = true
+var vr_seated_mode: bool = false
+var vr_height_offset: float = 0.0
+var vr_world_scale: float = 1.0
+var vr_hud_distance: float = 1.8
 
 # Industry-standard Controller Settings (ControllerConfig holds the data + math)
 var pad_layout_preset: String = "Default"
@@ -178,17 +217,32 @@ func get_vfx_emission_multiplier() -> float:
 		_:
 			return 0.0
 
+func resolve_effective_graphics_tier() -> String:
+	if power_mode == "Low Power Mode" or effects_mode == "Off":
+		return "low"
+	if graphics_tier == "ultra" and power_mode == "High Fidelity" and effects_mode == "High-Res Effects":
+		return "ultra"
+	if power_mode == "High Fidelity" or effects_mode == "High-Res Effects" or effects_mode == "High (Effect Mode)":
+		return "ultra" if graphics_tier == "ultra" else "high"
+	if effects_mode == "Low Spark" or shadows_mode in ["Low", "Off"]:
+		return "low"
+	return "balanced"
+
 func apply_preset(preset_name: String) -> String:
 	var p := preset_name.to_lower().strip_edges()
 	match p:
-		"low_power", "low power", "low power mode":
+		"low_power", "low power", "low power mode", "low":
 			render_distance = 260.0
 			chunk_load_radius = 2
 			particles_mode = "Minimal"
 			effects_mode = "Low Spark"
 			power_mode = "Low Power Mode"
 			shadows_mode = "Off"
-			return "Applied [Low Power Mode] preset (260m render, 5x5 chunks, Low Spark, 30 FPS battery cap)."
+			graphics_tier = "low"
+			aa_mode = "Off"
+			anisotropic_mode = "Off"
+			ssao_hd_enabled = false
+			return "Applied [Low Power Mode] preset (260m render, 5x5 chunks, 1024 atlas, 0x MSAA, 30 FPS battery cap)."
 		"low_spark", "low spark":
 			render_distance = 500.0
 			chunk_load_radius = 3
@@ -196,7 +250,11 @@ func apply_preset(preset_name: String) -> String:
 			effects_mode = "Low Spark"
 			power_mode = "Balanced"
 			shadows_mode = "Low"
-			return "Applied [Low Spark] preset (subtle VFX sparks, 500m render, 7x7 chunks)."
+			graphics_tier = "low"
+			aa_mode = "Off"
+			anisotropic_mode = "4x"
+			ssao_hd_enabled = false
+			return "Applied [Low Spark] preset (subtle VFX sparks, 500m render, 7x7 chunks, 1024 shadows)."
 		"effect", "effect mode", "high":
 			render_distance = 1000.0
 			chunk_load_radius = 4
@@ -204,7 +262,11 @@ func apply_preset(preset_name: String) -> String:
 			effects_mode = "High (Effect Mode)"
 			power_mode = "High Fidelity"
 			shadows_mode = "High"
-			return "Applied [Effect Mode] preset (maximum particles, bloom glow, 1000m render, 9x9 chunks)."
+			graphics_tier = "high"
+			aa_mode = "Auto (Preset)"
+			anisotropic_mode = "16x"
+			ssao_hd_enabled = true
+			return "Applied [High / Effect Mode] preset (MSAA 2x + FXAA, 16x Aniso, 4096 PCF13 shadows, ACES HDR bloom, 1000m render)."
 		"high_res", "high-res", "high res", "high_res_effects":
 			render_distance = 1100.0
 			chunk_load_radius = 3
@@ -212,7 +274,11 @@ func apply_preset(preset_name: String) -> String:
 			effects_mode = "High-Res Effects"
 			power_mode = "High Fidelity"
 			shadows_mode = "High"
-			return "Applied [High-Res Effects] preset (multi-layer shockwave VFX, HDR bloom, dynamic spell light, 1100m render, 7x7 chunks)."
+			graphics_tier = "high"
+			aa_mode = "Auto (Preset)"
+			anisotropic_mode = "16x"
+			ssao_hd_enabled = true
+			return "Applied [High-Res Effects] preset (MSAA 2x + FXAA, 16x Aniso, 4096 PCF13 shadows, HDR bloom, 1100m render, 7x7 chunks)."
 		"ultra":
 			render_distance = 1200.0
 			chunk_load_radius = 5
@@ -220,7 +286,11 @@ func apply_preset(preset_name: String) -> String:
 			effects_mode = "High-Res Effects"
 			power_mode = "High Fidelity"
 			shadows_mode = "High"
-			return "Applied [Ultra] preset (1200m render, 11x11 chunks, High-Res Effects & shadows)."
+			graphics_tier = "ultra"
+			aa_mode = "Auto (Preset)"
+			anisotropic_mode = "16x"
+			ssao_hd_enabled = true
+			return "Applied [Ultra] preset (MSAA 4x + FXAA, 16x Aniso, 4096 PCF13 shadows, ACES HDR bloom & aerial fog, 1200m render, 11x11 chunks)."
 		_:
 			render_distance = 750.0
 			chunk_load_radius = 2
@@ -228,7 +298,144 @@ func apply_preset(preset_name: String) -> String:
 			effects_mode = "Balanced"
 			power_mode = "Balanced"
 			shadows_mode = "High"
-			return "Applied [Balanced] preset (750m render, 5x5 chunks, balanced VFX)."
+			graphics_tier = "balanced"
+			aa_mode = "Auto (Preset)"
+			anisotropic_mode = "Auto (Preset)"
+			ssao_hd_enabled = false
+			return "Applied [Balanced] preset (750m render, 5x5 chunks, 2048 shadows, FXAA, 8GB-safe balanced VFX)."
+
+## Configures Viewport AA (MSAA 2x/4x + FXAA), Anisotropic 16x texture sharpness,
+## 4096/2048/1024 shadow atlas + soft PCF13 cascade splits, and ACES HDR WorldEnvironment.
+## Safe across OpenGL3 (gl_compatibility), Forward+, and headless CI.
+func apply_hd_graphics_pipeline(vp: Viewport, sun: DirectionalLight3D, env: Environment) -> Dictionary:
+	var tier := resolve_effective_graphics_tier()
+	var is_headless := DisplayServer.get_name() == "headless"
+
+	# 1. Anti-Aliasing & Anisotropic Texture Sharpness
+	var target_msaa: int = Viewport.MSAA_DISABLED
+	var target_fxaa: int = Viewport.SCREEN_SPACE_AA_DISABLED
+	match aa_mode:
+		"Off":
+			target_msaa = Viewport.MSAA_DISABLED
+			target_fxaa = Viewport.SCREEN_SPACE_AA_DISABLED
+		"FXAA":
+			target_msaa = Viewport.MSAA_DISABLED
+			target_fxaa = Viewport.SCREEN_SPACE_AA_FXAA
+		"MSAA 2x + FXAA":
+			target_msaa = Viewport.MSAA_2X
+			target_fxaa = Viewport.SCREEN_SPACE_AA_FXAA
+		"MSAA 4x + FXAA":
+			target_msaa = Viewport.MSAA_4X
+			target_fxaa = Viewport.SCREEN_SPACE_AA_FXAA
+		_:
+			if tier == "ultra":
+				target_msaa = Viewport.MSAA_4X
+				target_fxaa = Viewport.SCREEN_SPACE_AA_FXAA
+			elif tier == "high":
+				target_msaa = Viewport.MSAA_2X
+				target_fxaa = Viewport.SCREEN_SPACE_AA_FXAA
+			elif tier == "balanced":
+				target_msaa = Viewport.MSAA_DISABLED
+				target_fxaa = Viewport.SCREEN_SPACE_AA_FXAA
+			else:
+				target_msaa = Viewport.MSAA_DISABLED
+				target_fxaa = Viewport.SCREEN_SPACE_AA_DISABLED
+
+	var aniso_enum: int = 2 # 4x default on Balanced
+	match anisotropic_mode:
+		"Off":
+			aniso_enum = 0
+		"4x":
+			aniso_enum = 2
+		"8x":
+			aniso_enum = 3
+		"16x":
+			aniso_enum = 4
+		_:
+			if tier == "ultra" or tier == "high":
+				aniso_enum = 4 # 16x anisotropic filtering
+			elif tier == "balanced":
+				aniso_enum = 2 # 4x anisotropic filtering (8GB safe)
+			else:
+				aniso_enum = 0
+
+	ProjectSettings.set_setting("rendering/textures/default_filters/anisotropic_filtering_level", aniso_enum)
+	if vp != null:
+		vp.msaa_3d = target_msaa as Viewport.MSAA
+		vp.screen_space_aa = target_fxaa as Viewport.ScreenSpaceAA
+
+	# 2. Directional Shadow Atlas (4096 High/Ultra, 2048 Balanced, 1024 Low) & Soft PCF13 Cascades
+	var shadow_atlas_size: int = 4096 if (tier == "ultra" or tier == "high") else (2048 if tier == "balanced" else 1024)
+	var soft_filter_q: int = RenderingServer.SHADOW_QUALITY_SOFT_HIGH if (tier == "ultra" or tier == "high") else (RenderingServer.SHADOW_QUALITY_SOFT_LOW if tier == "balanced" else RenderingServer.SHADOW_QUALITY_HARD)
+	if not is_headless:
+		RenderingServer.directional_shadow_atlas_set_size(shadow_atlas_size, true)
+		RenderingServer.directional_soft_shadow_filter_set_quality(soft_filter_q as RenderingServer.ShadowQuality)
+		RenderingServer.positional_soft_shadow_filter_set_quality(soft_filter_q as RenderingServer.ShadowQuality)
+
+	if sun != null:
+		var shadows_on: bool = (shadows_mode != "Off") and (power_mode != "Low Power Mode")
+		sun.shadow_enabled = shadows_on
+		sun.set_meta("shadow_atlas_size", shadow_atlas_size)
+		sun.set_meta("shadow_filter_quality", soft_filter_q)
+		if tier == "ultra" or tier == "high":
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			sun.directional_shadow_blend_splits = true
+			sun.directional_shadow_split_1 = 0.065
+			sun.directional_shadow_split_2 = 0.19
+			sun.directional_shadow_split_3 = 0.45
+			sun.directional_shadow_max_distance = 275.0 if tier == "ultra" else 225.0
+			sun.shadow_bias = 0.026
+			sun.shadow_normal_bias = 1.35
+			sun.shadow_blur = 1.15
+		elif tier == "balanced":
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			sun.directional_shadow_blend_splits = false
+			sun.directional_shadow_split_1 = 0.08
+			sun.directional_shadow_split_2 = 0.22
+			sun.directional_shadow_split_3 = 0.48
+			sun.directional_shadow_max_distance = 155.0
+			sun.shadow_bias = 0.04
+			sun.shadow_normal_bias = 1.60
+			sun.shadow_blur = 1.0
+		else:
+			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			sun.directional_shadow_blend_splits = false
+			sun.directional_shadow_max_distance = 68.0
+			sun.shadow_bias = 0.05
+			sun.shadow_normal_bias = 1.80
+			sun.shadow_blur = 0.85
+
+	# 3. WorldEnvironment Post-Processing (ACES Filmic, Calibrated HDR Bloom, Aerial Perspective Fog, SSAO)
+	if env != null:
+		ToonMaterialLibrary.apply_environment_preset(env, tier)
+		if not ssao_hd_enabled:
+			env.ssao_enabled = false
+		if power_mode == "Low Power Mode" or effects_mode == "Off":
+			env.glow_enabled = false
+			env.glow_intensity = 0.0
+		elif tier == "ultra" or tier == "high":
+			env.glow_enabled = true
+			env.glow_normalized = true
+			env.glow_hdr_threshold = 1.28
+			env.glow_hdr_scale = 1.32
+			env.glow_intensity = 0.56 if tier == "ultra" else (0.50 if effects_mode == "High-Res Effects" else 0.42)
+			env.glow_bloom = 0.08 if tier == "ultra" else 0.06
+		env.fog_enabled = fog_enabled and (power_mode != "Low Power Mode")
+		if env.fog_enabled:
+			env.fog_density = clampf(1.8 / maxf(render_distance, 150.0), 0.0008, 0.009)
+			env.fog_aerial_perspective = 0.54 if tier == "ultra" else (0.44 if tier == "high" else 0.24)
+			env.fog_sun_scatter = 0.22 if (tier == "ultra" or tier == "high") else 0.08
+		env.adjustment_enabled = true
+		env.adjustment_brightness = clampf(gamma_brightness, 0.70, 1.60)
+
+	return {
+		"tier": tier,
+		"msaa_3d": target_msaa,
+		"screen_space_aa": target_fxaa,
+		"anisotropic_enum": aniso_enum,
+		"shadow_atlas_size": shadow_atlas_size,
+		"shadow_filter_quality": soft_filter_q,
+	}
 
 func apply_all(
 	player: PlayerController,
@@ -260,14 +467,21 @@ func apply_all(
 		if player.camera:
 			player.camera.far = clampf(render_distance, 150.0, 1200.0)
 		player.set_creative_mode(creative_mode)
+		if player.vr_xr_manager != null:
+			player.vr_xr_manager.apply_vr_settings(self)
 
-	# 2. World Render Distance, Chunk Radius, Shadows, Fog, Gamma, Toon Quality & Effect Mode Glow
-	var toon_tier: String = "low_power" if power_mode == "Low Power Mode" else ("high" if (effects_mode == "High-Res Effects" or effects_mode == "High (Effect Mode)") else "balanced")
+	# 2. World Render Distance, Chunk Radius, Shadows, Fog, Gamma, Toon Quality & Stylized HD Pipeline
+	var eff_tier: String = resolve_effective_graphics_tier()
+	var toon_tier: String = "low_power" if power_mode == "Low Power Mode" else eff_tier
 	var outline_override: int = 1 if toon_outline_mode == "On" else (0 if toon_outline_mode == "Off" else -1)
 	ToonMaterialLibrary.set_quality_profile(toon_tier, outline_override)
+	var active_vp: Viewport = get_viewport() if is_inside_tree() else null
+	var sun_ref: DirectionalLight3D = world.sun_light if world != null else null
+	var env_ref: Environment = (world.world_env.environment if (world != null and world.world_env != null) else null)
+	apply_hd_graphics_pipeline(active_vp, sun_ref, env_ref)
 	if world:
 		var new_r := clampi(chunk_load_radius, 1, 6)
-		var desired_res := 8 if power_mode == "Low Power Mode" else 12
+		var desired_res := 8 if power_mode == "Low Power Mode" else (16 if eff_tier == "ultra" else 12)
 		var res_changed := world.chunk_mesh_grid_res != desired_res
 		if res_changed:
 			world.chunk_mesh_grid_res = desired_res
@@ -278,24 +492,6 @@ func apply_all(
 			world.last_player_chunk = Vector2i(99999, 99999) # Force chunk ring refresh
 			if player:
 				world.update_chunks_around(player.global_position)
-		if world.sun_light:
-			world.sun_light.shadow_enabled = (shadows_mode != "Off") and (power_mode != "Low Power Mode")
-			world.sun_light.directional_shadow_max_distance = 220.0 if is_high_res_effects() else (160.0 if shadows_mode == "High" else 70.0)
-		if world.world_env and world.world_env.environment:
-			var env := world.world_env.environment
-			ToonMaterialLibrary.apply_environment_preset(env, toon_tier)
-			var hi_glow: bool = (effects_mode == "High (Effect Mode)" or effects_mode == "High-Res Effects") and (power_mode != "Low Power Mode")
-			if hi_glow:
-				env.glow_enabled = true
-				env.glow_intensity = 0.85 if effects_mode == "High-Res Effects" else 0.58
-				env.glow_bloom = 0.14 if effects_mode == "High-Res Effects" else 0.05
-			elif power_mode == "Low Power Mode" or effects_mode == "Off":
-				env.glow_enabled = false
-				env.glow_intensity = 0.0
-			env.fog_enabled = fog_enabled and (power_mode != "Low Power Mode")
-			env.fog_density = clampf(1.8 / maxf(render_distance, 150.0), 0.0008, 0.009)
-			env.adjustment_enabled = true
-			env.adjustment_brightness = clampf(gamma_brightness, 0.70, 1.60)
 
 	# 3. Display Mode, VSync, Render Scale, Optimizer Chunk Budget & FPS Cap
 	if DisplayServer.get_name() != "headless":
@@ -306,21 +502,23 @@ func apply_all(
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 			_:
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-		match vsync_mode:
-			"Off":
-				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-			"Adaptive":
-				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ADAPTIVE)
-			_:
-				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
-	if is_inside_tree() and get_viewport() != null:
-		var vp: Viewport = get_viewport()
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		if player != null and player.vr_xr_manager != null and player.vr_xr_manager.is_vr_active:
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		else:
+			match vsync_mode:
+				"Off":
+					DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+				"Adaptive":
+					DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ADAPTIVE)
+				_:
+					DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	if active_vp != null:
+		active_vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		var target_scale: float = clampf(render_scale, 0.50, 1.0)
-		if auto_render_scale:
-			var hw_cap: float = HardwareScaler.compute_recommended_3d_scale(vp)
+		if auto_render_scale and eff_tier != "ultra" and eff_tier != "high":
+			var hw_cap: float = HardwareScaler.compute_recommended_3d_scale(active_vp)
 			target_scale = minf(target_scale, hw_cap)
-		vp.scaling_3d_scale = clampf(target_scale, 0.50, 1.0)
+		active_vp.scaling_3d_scale = clampf(target_scale, 0.50, 1.0)
 
 	if optimizer:
 		var side := (clampi(chunk_load_radius, 1, 6) * 2) + 1
@@ -368,6 +566,20 @@ func apply_all(
 		dialogue_sys.ambient_volume = clampf(ambient_volume * master_volume, 0.0, 1.0)
 		dialogue_sys.voice_rate_scale = clampf(voice_rate_scale, 0.75, 1.35)
 		dialogue_sys.subtitles_enabled = subtitles_enabled
+		if "ambient_npc_chatter_enabled" in dialogue_sys:
+			dialogue_sys.set("ambient_npc_chatter_enabled", ambient_npc_chatter_enabled)
+		if "prefer_real_human_voices" in dialogue_sys:
+			dialogue_sys.set("prefer_real_human_voices", prefer_real_human_voices)
+		if "player_voice_pitch" in dialogue_sys:
+			dialogue_sys.set("player_voice_pitch", clampf(player_voice_pitch, 0.80, 1.25))
+		if dialogue_sys.has_method("set_player_voice_profile"):
+			dialogue_sys.call("set_player_voice_profile", player_voice_profile)
+		elif "player_voice_profile" in dialogue_sys:
+			dialogue_sys.set("player_voice_profile", player_voice_profile)
+		if dialogue_sys.has_method("set_custom_voice_pack"):
+			dialogue_sys.call("set_custom_voice_pack", custom_voice_pack)
+		elif "custom_voice_pack" in dialogue_sys:
+			dialogue_sys.set("custom_voice_pack", custom_voice_pack)
 		if not tts_voices_enabled or dialogue_sys.voice_volume <= 0.005:
 			DisplayServer.tts_stop()
 
@@ -482,19 +694,34 @@ func reset_all_defaults() -> void:
 	power_mode = "Balanced"
 	shadows_mode = "High"
 	toon_outline_mode = "Auto"
+	graphics_tier = "balanced"
+	aa_mode = "Auto (Preset)"
+	anisotropic_mode = "Auto (Preset)"
+	ssao_hd_enabled = true
 	master_volume = 1.0
 	music_volume = 0.75
 	sfx_volume = 0.90
 	voice_volume = 0.85
-	ambient_whispers_enabled = true
+	ambient_whispers_enabled = false
+	ambient_npc_chatter_enabled = false
 	ambient_volume = 0.45
 	voice_rate_scale = 1.0
+	player_voice_profile = "heroic_baritone"
+	custom_voice_pack = ""
+	player_voice_pitch = 1.0
+	prefer_real_human_voices = true
 	subtitles_enabled = true
+	subtitle_bg_opacity = 0.78
+	directional_audio_captions = true
+	colorblind_mode = "off"
 	reduced_motion = false
 	high_contrast_hud = true
 	combat_cues_enabled = true
 	camera_shake_enabled = true
 	caption_text_size = 16
+	hud_mode = "always_on"
+	hud_style = "rpg_hud"
+	hud_opacity = 0.95
 	show_minimap = true
 	show_controls_legend = true
 	show_crosshair = true
@@ -505,10 +732,26 @@ func reset_all_defaults() -> void:
 	streamer_privacy_mode = false
 	multiplayer_join_policy = "Room Code Only"
 	creative_mode = false
+	reset_vr_defaults(false)
 	reset_controller_defaults()
 	_save_dirty = true
 	_save_debounce_timer = 0.1
 	settings_changed.emit()
+
+func reset_vr_defaults(emit_change: bool = true) -> void:
+	vr_enabled = true
+	vr_locomotion_mode = "smooth"
+	vr_turn_mode = "snap"
+	vr_snap_turn_angle = 45.0
+	vr_comfort_vignette = true
+	vr_seated_mode = false
+	vr_height_offset = 0.0
+	vr_world_scale = 1.0
+	vr_hud_distance = 1.8
+	if emit_change:
+		_save_dirty = true
+		_save_debounce_timer = 0.1
+		settings_changed.emit()
 
 func get_prompt_style() -> String:
 	if pad_button_prompts != "Auto-Detect":
@@ -549,20 +792,35 @@ func save_settings(path_override: String = "") -> void:
 	cfg.set_value("video", "power_mode", power_mode)
 	cfg.set_value("video", "shadows_mode", shadows_mode)
 	cfg.set_value("video", "toon_outline_mode", toon_outline_mode)
+	cfg.set_value("video", "graphics_tier", graphics_tier)
+	cfg.set_value("video", "aa_mode", aa_mode)
+	cfg.set_value("video", "anisotropic_mode", anisotropic_mode)
+	cfg.set_value("video", "ssao_hd_enabled", ssao_hd_enabled)
 	cfg.set_value("audio", "master_volume", master_volume)
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	cfg.set_value("audio", "voice_volume", voice_volume)
 	cfg.set_value("audio", "ambient_whispers_enabled", ambient_whispers_enabled)
+	cfg.set_value("audio", "ambient_npc_chatter_enabled", ambient_npc_chatter_enabled)
 	cfg.set_value("audio", "ambient_volume", ambient_volume)
 	cfg.set_value("audio", "voice_rate_scale", voice_rate_scale)
+	cfg.set_value("audio", "player_voice_profile", player_voice_profile)
+	cfg.set_value("audio", "custom_voice_pack", custom_voice_pack)
+	cfg.set_value("audio", "player_voice_pitch", player_voice_pitch)
+	cfg.set_value("audio", "prefer_real_human_voices", prefer_real_human_voices)
 	cfg.set_value("audio", "subtitles_enabled", subtitles_enabled)
 	cfg.set_value("audio", "reduced_motion", reduced_motion)
 	cfg.set_value("accessibility", "high_contrast_hud", high_contrast_hud)
 	cfg.set_value("accessibility", "combat_cues_enabled", combat_cues_enabled)
 	cfg.set_value("accessibility", "camera_shake_enabled", camera_shake_enabled)
 	cfg.set_value("accessibility", "caption_text_size", caption_text_size)
+	cfg.set_value("accessibility", "subtitle_bg_opacity", subtitle_bg_opacity)
+	cfg.set_value("accessibility", "directional_audio_captions", directional_audio_captions)
+	cfg.set_value("accessibility", "colorblind_mode", colorblind_mode)
 	cfg.set_value("privacy", "diagnostics_enabled", diagnostics_enabled)
+	cfg.set_value("hud", "hud_mode", hud_mode)
+	cfg.set_value("hud", "hud_style", hud_style)
+	cfg.set_value("hud", "hud_opacity", hud_opacity)
 	cfg.set_value("hud", "show_minimap", show_minimap)
 	cfg.set_value("hud", "show_controls_legend", show_controls_legend)
 	cfg.set_value("hud", "show_crosshair", show_crosshair)
@@ -573,6 +831,16 @@ func save_settings(path_override: String = "") -> void:
 	cfg.set_value("safety", "streamer_privacy_mode", streamer_privacy_mode)
 	cfg.set_value("safety", "multiplayer_join_policy", multiplayer_join_policy)
 	cfg.set_value("gameplay", "creative_mode", creative_mode)
+	cfg.set_value("gameplay", "tutorial_completed", tutorial_completed)
+	cfg.set_value("vr", "vr_enabled", vr_enabled)
+	cfg.set_value("vr", "vr_locomotion_mode", vr_locomotion_mode)
+	cfg.set_value("vr", "vr_turn_mode", vr_turn_mode)
+	cfg.set_value("vr", "vr_snap_turn_angle", vr_snap_turn_angle)
+	cfg.set_value("vr", "vr_comfort_vignette", vr_comfort_vignette)
+	cfg.set_value("vr", "vr_seated_mode", vr_seated_mode)
+	cfg.set_value("vr", "vr_height_offset", vr_height_offset)
+	cfg.set_value("vr", "vr_world_scale", vr_world_scale)
+	cfg.set_value("vr", "vr_hud_distance", vr_hud_distance)
 	cfg.set_value("controller", "layout_preset", pad_layout_preset)
 	cfg.set_value("controller", "bindings", pad_bindings)
 	cfg.set_value("controller", "look_sens_x", pad_look_sens_x)
@@ -638,25 +906,54 @@ func load_settings(path_override: String = "") -> void:
 	toon_outline_mode = String(cfg.get_value("video", "toon_outline_mode", "Auto"))
 	if not TOON_OUTLINE_MODES.has(toon_outline_mode):
 		toon_outline_mode = "Auto"
+	graphics_tier = String(cfg.get_value("video", "graphics_tier", "balanced")).to_lower()
+	if not GRAPHICS_TIERS.has(graphics_tier):
+		graphics_tier = "balanced"
+	aa_mode = String(cfg.get_value("video", "aa_mode", "Auto (Preset)"))
+	if not AA_MODES.has(aa_mode):
+		aa_mode = "Auto (Preset)"
+	anisotropic_mode = String(cfg.get_value("video", "anisotropic_mode", "Auto (Preset)"))
+	if not ANISO_MODES.has(anisotropic_mode):
+		anisotropic_mode = "Auto (Preset)"
+	ssao_hd_enabled = bool(cfg.get_value("video", "ssao_hd_enabled", true))
 	master_volume = clampf(float(cfg.get_value("audio", "master_volume", 1.0)), 0.0, 1.0)
 	music_volume = clampf(float(cfg.get_value("audio", "music_volume", 0.75)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.90)), 0.0, 1.0)
 	voice_volume = clampf(float(cfg.get_value("audio", "voice_volume", 0.85)), 0.0, 1.0)
-	ambient_whispers_enabled = bool(cfg.get_value("audio", "ambient_whispers_enabled", true))
+	ambient_whispers_enabled = bool(cfg.get_value("audio", "ambient_whispers_enabled", false))
+	ambient_npc_chatter_enabled = bool(cfg.get_value("audio", "ambient_npc_chatter_enabled", false))
 	ambient_volume = clampf(float(cfg.get_value("audio", "ambient_volume", 0.45)), 0.0, 1.0)
 	voice_rate_scale = clampf(float(cfg.get_value("audio", "voice_rate_scale", 1.0)), 0.75, 1.35)
+	player_voice_profile = String(cfg.get_value("audio", "player_voice_profile", "heroic_baritone"))
+	if not PLAYER_VOICE_PROFILES.has(player_voice_profile):
+		player_voice_profile = "heroic_baritone"
+	custom_voice_pack = String(cfg.get_value("audio", "custom_voice_pack", ""))
+	player_voice_pitch = clampf(float(cfg.get_value("audio", "player_voice_pitch", 1.0)), 0.80, 1.25)
+	prefer_real_human_voices = bool(cfg.get_value("audio", "prefer_real_human_voices", true))
 	subtitles_enabled = bool(cfg.get_value("audio", "subtitles_enabled", true))
 	reduced_motion = bool(cfg.get_value("audio", "reduced_motion", false))
 	high_contrast_hud = bool(cfg.get_value("accessibility", "high_contrast_hud", true))
 	combat_cues_enabled = bool(cfg.get_value("accessibility", "combat_cues_enabled", true))
 	camera_shake_enabled = bool(cfg.get_value("accessibility", "camera_shake_enabled", true))
 	caption_text_size = clampi(int(cfg.get_value("accessibility", "caption_text_size", 16)), 14, 24)
+	subtitle_bg_opacity = clampf(float(cfg.get_value("accessibility", "subtitle_bg_opacity", 0.78)), 0.35, 0.95)
+	directional_audio_captions = bool(cfg.get_value("accessibility", "directional_audio_captions", true))
+	colorblind_mode = String(cfg.get_value("accessibility", "colorblind_mode", "off")).to_lower()
+	if not COLORBLIND_MODES.has(colorblind_mode):
+		colorblind_mode = "off"
 	diagnostics_enabled = bool(cfg.get_value("privacy", "diagnostics_enabled", false))
+	hud_mode = String(cfg.get_value("hud", "hud_mode", "always_on")).to_lower()
+	if not HUD_MODES.has(hud_mode):
+		hud_mode = "always_on"
+	hud_style = String(cfg.get_value("hud", "hud_style", "rpg_hud")).to_lower()
+	if not HUD_STYLES.has(hud_style):
+		hud_style = "rpg_hud"
+	hud_opacity = clampf(float(cfg.get_value("hud", "hud_opacity", 0.95)), 0.40, 1.0)
 	show_minimap = bool(cfg.get_value("hud", "show_minimap", true))
 	show_controls_legend = bool(cfg.get_value("hud", "show_controls_legend", true))
 	show_crosshair = bool(cfg.get_value("hud", "show_crosshair", true))
 	show_performance_stats = bool(cfg.get_value("hud", "show_performance_stats", false))
-	ui_scale = clampf(float(cfg.get_value("hud", "ui_scale", 1.0)), 0.85, 1.25)
+	ui_scale = clampf(float(cfg.get_value("hud", "ui_scale", 1.0)), 0.85, 1.35)
 	auto_pause_in_menu = bool(cfg.get_value("hud", "auto_pause_in_menu", true))
 	safe_chat_filter = bool(cfg.get_value("safety", "safe_chat_filter", true))
 	streamer_privacy_mode = bool(cfg.get_value("safety", "streamer_privacy_mode", false))
@@ -664,6 +961,26 @@ func load_settings(path_override: String = "") -> void:
 	if not JOIN_POLICIES.has(multiplayer_join_policy):
 		multiplayer_join_policy = "Room Code Only"
 	creative_mode = bool(cfg.get_value("gameplay", "creative_mode", false))
+	tutorial_completed = bool(cfg.get_value("gameplay", "tutorial_completed", false))
+	vr_enabled = bool(cfg.get_value("vr", "vr_enabled", true))
+	vr_locomotion_mode = String(cfg.get_value("vr", "vr_locomotion_mode", "smooth")).to_lower()
+	if not VR_LOCOMOTION_MODES.has(vr_locomotion_mode):
+		vr_locomotion_mode = "smooth"
+	vr_turn_mode = String(cfg.get_value("vr", "vr_turn_mode", "snap")).to_lower()
+	if not VR_TURN_MODES.has(vr_turn_mode):
+		vr_turn_mode = "snap"
+	var loaded_snap_deg: float = float(cfg.get_value("vr", "vr_snap_turn_angle", 45.0))
+	if absf(loaded_snap_deg - 30.0) < 7.5:
+		vr_snap_turn_angle = 30.0
+	elif absf(loaded_snap_deg - 60.0) < 7.5:
+		vr_snap_turn_angle = 60.0
+	else:
+		vr_snap_turn_angle = 45.0
+	vr_comfort_vignette = bool(cfg.get_value("vr", "vr_comfort_vignette", true))
+	vr_seated_mode = bool(cfg.get_value("vr", "vr_seated_mode", false))
+	vr_height_offset = clampf(float(cfg.get_value("vr", "vr_height_offset", 0.0)), -0.5, 0.5)
+	vr_world_scale = clampf(float(cfg.get_value("vr", "vr_world_scale", 1.0)), 0.85, 1.15)
+	vr_hud_distance = clampf(float(cfg.get_value("vr", "vr_hud_distance", 1.8)), 1.2, 2.8)
 	pad_layout_preset = String(cfg.get_value("controller", "layout_preset", "Default"))
 	pad_bindings = ControllerConfig.sanitize_bindings(cfg.get_value("controller", "bindings", {}))
 	pad_look_sens_x = float(cfg.get_value("controller", "look_sens_x", ControllerConfig.DEFAULT_LOOK_SENS))

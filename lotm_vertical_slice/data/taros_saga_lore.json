@@ -1,0 +1,1123 @@
+{
+  "schema_version": "2.0",
+  "saga_overview": {
+    "saga_title": "Legends of the Taros: The Twenty-Seven Volume Cycle",
+    "game_title": "Legends of the Taros: The Day Has Come",
+    "narrative_voice": "Korean Seinen Manhwa & Webnovel × American Prestige Arcane Thriller",
+    "starting_location": "Dawnspire Arcane Academy & Dawnlight Hub",
+    "total_volumes": 27,
+    "playable_volumes_count": 6,
+    "playable_volume_numbers": [1, 2, 3, 4, 5, 6],
+    "primary_foreshadowed_volumes": [7, 8, 11],
+    "foreshadowing_offsets_after_playable": {
+      "first_after_finale": 7,
+      "second_after_finale": 8,
+      "fifth_after_finale": 11
+    },
+    "acting_method_tenets": [
+      "First Tenet — Wear the Title, Keep Your Pulse: Act the role of your Sequence in public so the astral remnant digests, never mistaking the costume for the person wearing it.",
+      "Second Tenet — Pay Every Price Up Front: Every Sequence potion borrows sanity from tomorrow; digest the remnant before drinking the next phial or your own shadow takes the chair.",
+      "Third Tenet — Never Look Twice at an Uninvited Monocle: Things older than Dawnspire walk the Fifth Epoch wearing polite smiles. If a stranger knows a date not yet printed, end the conversation and burn your coat."
+    ],
+    "epochs_chronology": [
+      {
+        "epoch": 1,
+        "name": "First Epoch — The Age of Uncut Obsidian",
+        "summary": "Before nations or calendars, twenty-seven primordial seats fractured from the Astral Firmament and were pinned beneath Odyssey Sanctuary by the First Seal."
+      },
+      {
+        "epoch": 2,
+        "name": "Second Epoch — Dynasty of the Seven Leviathans",
+        "summary": "Colossal abyssal sovereigns and volcanic titans ruled bare oceans and ash plains while early bloodlines hunted raw Sequence marrow just to survive dawn."
+      },
+      {
+        "epoch": 3,
+        "name": "Third Epoch — The Choir of Sleepless Bells",
+        "summary": "Cathedral-cities kept entire populations awake for seventy-two hours at a stretch to chant containment liturgies—until half a continent went mad in one night."
+      },
+      {
+        "epoch": 4,
+        "name": "Fourth Epoch — The Divided Crowns & Iron Treaties",
+        "summary": "Four rival dynasties minted unmarked star-gold, waged secret Sequence wars, and buried their forbidden charts across uncharted reefs before vanishing in the Red Eclipse."
+      },
+      {
+        "epoch": 5,
+        "name": "Fifth Epoch — The Age of Brass, Steam & Dawnspire",
+        "summary": "Steam-cars, clockwork foundries, and Dawnspire Arcane Academy's crisp uniforms mask a cold underground war over the cracking First-Epoch Seal."
+      }
+    ],
+    "volumes_catalog": [
+      {
+        "volume": 1,
+        "roman": "I",
+        "title": "First Bell at Dawnspire",
+        "era": "Fifth Epoch · Year 1349 (Autumn Term)",
+        "playable_in_game": true,
+        "primary_foreshadow_target": false,
+        "quest_range": "act1_01..act1_12",
+        "summary": "A late-entry transfer initiate touches a forbidden shrine inside Dawnspire Arcane Academy, awakens the Unwritten Card, masters the first rules of the Acting Discipline, and pulls a crimson wax seal from a murdered watchman's alley gargoyle."
+      },
+      {
+        "volume": 2,
+        "roman": "II",
+        "title": "Thorns Beneath the Cloister",
+        "era": "Fifth Epoch · Year 1349 (Deep Autumn)",
+        "playable_in_game": true,
+        "primary_foreshadow_target": false,
+        "quest_range": "act1_13..act1_24",
+        "summary": "A Dawnspire field exam in Emerald Whisperwoods turns into an inside-job ambush. You awaken Armament and Observation Auras amid grafted beasts—and lose your first Academy dueling partner at the Waygate choke point."
+      },
+      {
+        "volume": 3,
+        "roman": "III",
+        "title": "Ash on the Red Meridian",
+        "era": "Fifth Epoch · Year 1349 (Early Winter)",
+        "playable_in_game": true,
+        "primary_foreshadow_target": false,
+        "quest_range": "act1_25..act1_40",
+        "summary": "Tracking faculty contraband across Sunscorch Desert and Frostpeak Tundra leads straight to Dawnspire's top prodigy rival, forcing a lethal duel in the snow outside Tinkertown's Brass Border Gate."
+      },
+      {
+        "volume": 4,
+        "roman": "IV",
+        "title": "The Faceless Gears of Ironspire",
+        "era": "Fifth Epoch · Year 1350 (Midwinter Smog)",
+        "playable_in_game": true,
+        "primary_foreshadow_target": false,
+        "quest_range": "act2_01..act2_14",
+        "summary": "Operating under shifting guises through Tinkertown foundries and Ironspire salons, you expose the Brass Rebellion as a blood-battery dry run—at the cost of your senior Dawnspire mentor's life."
+      },
+      {
+        "volume": 5,
+        "roman": "V",
+        "title": "Blood on the Abyssal Charts",
+        "era": "Fifth Epoch · Year 1350 (Storm Season)",
+        "playable_in_game": true,
+        "primary_foreshadow_target": false,
+        "quest_range": "act2_15..act2_28",
+        "summary": "Commanding a galleon out of Harbor of Dawn, you hunt Mystic Fruits and Fourth-Epoch star-charts through Oni boarding parties until a veteran harbor ally blows the basalt narrows to buy your passage."
+      },
+      {
+        "volume": 6,
+        "roman": "VI",
+        "title": "The Day the Seal Cracked",
+        "era": "Fifth Epoch · Year 1350 (The Red Solstice)",
+        "playable_in_game": true,
+        "primary_foreshadow_target": false,
+        "quest_range": "act2_29..act2_40",
+        "summary": "Across Obsidian Ashlands and Odyssey Sanctuary, you fell the Abyssal Kraken and Alpha Taros Rex as the First Astral Seal fractures—ending in Sera Lin's ultimate sacrifice and a chilling curtain-raiser for Volumes VII, VIII, and XI."
+      },
+      {
+        "volume": 7,
+        "roman": "VII",
+        "title": "The Undying Masquerade",
+        "era": "Fifth Epoch · Year 1351 (Parliament Winter)",
+        "playable_in_game": false,
+        "primary_foreshadow_target": true,
+        "quest_range": "Future Arc (1st Volume After Finale)",
+        "summary": "Lord Corvus Bellweather ('The Glass Regent') cashes in Dawnspire's debt-bonds with unmarked Fourth-Epoch gold while Sister Maren Vane ('The Velvet Confessor') purges three-day insomniacs across High Ironspire's opera vaults."
+      },
+      {
+        "volume": 8,
+        "roman": "VIII",
+        "title": "The Scarlet Bell & The Silver Monocle",
+        "era": "Fifth Epoch · Year 1351 (The Silent Bell Month)",
+        "playable_in_game": false,
+        "primary_foreshadow_target": true,
+        "quest_range": "Future Arc (2nd Volume After Finale)",
+        "summary": "Soren Noctis ('The Archivist in the Silver Monocle') steps out of unprinted almanacs to steal entire timelines as Admiral Cassian Drell's ghost-dreadnought The Ninth Meridian bombards the coastal cathedrals."
+      },
+      {
+        "volume": 9,
+        "roman": "IX",
+        "title": "Parliament of Wax & Mirrors",
+        "era": "Fifth Epoch · Year 1352",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "Every minister in the Northern Parliament turns out to be wearing borrowed skin; only a dead classmate's cipher distinguishes human pulse from glass puppetry."
+      },
+      {
+        "volume": 10,
+        "roman": "X",
+        "title": "Funeral at the Ninth Meridian",
+        "era": "Fifth Epoch · Year 1352",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "A three-fleet naval war at the edge of the world's waterfall exposes what became of the Fourth Epoch's vanished royal armadas."
+      },
+      {
+        "volume": 11,
+        "roman": "XI",
+        "title": "The Eleventh Throne & The Ash Crown",
+        "era": "Fifth Epoch · Year 1354 (The Iron Coronation)",
+        "playable_in_game": false,
+        "primary_foreshadow_target": true,
+        "quest_range": "Future Arc (5th Volume After Finale)",
+        "summary": "Lady Vespera Hollow ('The Sovereign of the Eleventh Ledger') triggers her long-hoarded Ashlands weapon stockpile to crown a mortal vessel, waking the first audible pulse of The Pale Sovereign beneath the 27th Card."
+      },
+      {
+        "volume": 12,
+        "roman": "XII",
+        "title": "Liturgy of the Seventy-Second Hour",
+        "era": "Fifth Epoch · Year 1354",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "An entire metropolis is barred from sleeping for three straight nights as Third-Epoch bell towers rise intact out of the riverbed."
+      },
+      {
+        "volume": 13,
+        "roman": "XIII",
+        "title": "Ashes of the First Cloister",
+        "era": "Fifth Epoch · Year 1355",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "Returning to a besieged Dawnspire Arcane Academy as an outlawed Ascendant to defend its surviving juniors from High Cathedral inquisitors."
+      },
+      {
+        "volume": 14,
+        "roman": "XIV",
+        "title": "The Clockmaker Who Ate Tomorrow",
+        "era": "Fifth Epoch · Year 1355",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "Twelve hours disappear from every timepiece in the hemisphere, and only those who mastered Chronos-tier Acting remember who died inside the missing day."
+      },
+      {
+        "volume": 15,
+        "roman": "XV",
+        "title": "orchard of Salt & Bone",
+        "era": "Fifth Epoch · Year 1356",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "Tracing the true origin of Mystic Fruits to a drowned Second-Epoch orchard rooted in petrified leviathan ribs."
+      },
+      {
+        "volume": 16,
+        "roman": "XVI",
+        "title": "The Red Eclipse Treaty",
+        "era": "Fifth Epoch · Year 1356",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "Unearthing the blood contract signed by the Four Dynasties before they erased their own names from Fourth-Epoch history."
+      },
+      {
+        "volume": 17,
+        "roman": "XVII",
+        "title": "Saints of the Cold Foundry",
+        "era": "Fifth Epoch · Year 1357",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "Machine-grafted saints march out of Frostpeak's deepest crevasse carrying blueprints drafted two thousand years before steam engines."
+      },
+      {
+        "volume": 18,
+        "roman": "XVIII",
+        "title": "A Monocle Cracked in Half",
+        "era": "Fifth Epoch · Year 1357",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "A high-altitude chess match of stolen identities against Soren Noctis across three burning airships above the Starfall Plateau."
+      },
+      {
+        "volume": 19,
+        "roman": "XIX",
+        "title": "The Quietest Cathedral",
+        "era": "Fifth Epoch · Year 1358",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "Descending beneath the Velvet Confessor's basilica where every brick is mortared with confiscated dreams."
+      },
+      {
+        "volume": 20,
+        "roman": "XX",
+        "title": "Twenty-Six Chairs in the Mist",
+        "era": "Fifth Epoch · Year 1358",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "Holders of the surviving high cards convene above the veiled astral sea—discovering one chair has been occupied from the very first day."
+      },
+      {
+        "volume": 21,
+        "roman": "XXI",
+        "title": "Winter of the Unbound Bloodlines",
+        "era": "Fifth Epoch · Year 1359",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "Ancient bloodline accords collapse across all six realms, leaving only the Neutral Banner's ragged remnant holding the civilian sanctuaries."
+      },
+      {
+        "volume": 22,
+        "roman": "XXII",
+        "title": "The Last Galleon Out of Dawn",
+        "era": "Fifth Epoch · Year 1359",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "An evacuation armada sails into the boiling Abyssal Trench to retrieve the anchor Sera Lin forged out of her own spirit."
+      },
+      {
+        "volume": 23,
+        "roman": "XXIII",
+        "title": "Apotheosis of Iron & Cinder",
+        "era": "Sixth Epoch Dawn · Year 0",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "The Fifth Epoch's brass sky-towers fall silent as the Six Seals give way simultaneously across the meridian."
+      },
+      {
+        "volume": 24,
+        "roman": "XXIV",
+        "title": "Names Left on the Memorial Wall",
+        "era": "Sixth Epoch Dawn · Year 0",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "Every keepsake carried since Dawnspire's first autumn becomes a human anchor preventing high-sequence dissolution."
+      },
+      {
+        "volume": 25,
+        "roman": "XXV",
+        "title": "Court of the Pale Sovereign",
+        "era": "Sixth Epoch Dawn · Year 1",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "Stepping across the threshold of the First Epoch's uncut obsidian throne room where the Sleeper Beneath the 27th Card opens its eyes."
+      },
+      {
+        "volume": 26,
+        "roman": "XXVI",
+        "title": "The Unwritten Wager",
+        "era": "Sixth Epoch Dawn · Year 1",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Future Arc",
+        "summary": "With twenty-six cards burned to ash, the blank face of the Unwritten Card is finally inscribed in mortal ink."
+      },
+      {
+        "volume": 27,
+        "roman": "XXVII",
+        "title": "When the Morning Bell Rings Again",
+        "era": "Sixth Epoch · Year 2",
+        "playable_in_game": false,
+        "primary_foreshadow_target": false,
+        "quest_range": "Grand Finale",
+        "summary": "The cycle closes where it began: an autumn bell over rebuilt Dawnspire courtyards, and one quiet seat kept empty for those who paid the bill."
+      }
+    ]
+  },
+  "playable_volumes": [
+    {
+      "volume": 1,
+      "roman": "I",
+      "title": "First Bell at Dawnspire",
+      "quest_start": "act1_01",
+      "quest_end": "act1_12",
+      "regions": ["Dawnlight Town", "Dawnspire Arcane Academy", "Dawnlight Hub Plaza"],
+      "landmark_buildings": [
+        "Dawnspire Arcane Academy (Great Hall & Memorial Alcove, Grand Astral Library, Student Dormitory Hall, Arcane Dueling Cloister, Artificer/Alchemy Workshop Hall)",
+        "Taros Adventurers' & Ascendants' Guildhall",
+        "Cathedral of the Sleepless Star",
+        "Blackthorn Watch-House & Sealed Vault",
+        "The Crimson Divination Parlor & Club",
+        "Dawnlight Stone Gatehouse"
+      ],
+      "central_mystery": "Who murdered Night-Watchman Garrett outside Blackthorn Watch-House, left an Unwritten Taros Card burning in your coat pocket, and stamped a Fourth-Epoch crimson wax seal inside an Alley Gargoyle's jaw while you were registering your Rank-F license at the Taros Guildhall?",
+      "acting_tenet": "Act the initiate before you play the predator: earn your Guildhall brass tag, learn steel and lantern discipline along Dawnspire Avenue, and keep your real name off the Cathedral roll.",
+      "climactic_twist": "Inside The Crimson Divination Parlor, Oracle Sybil turns three blank cards and goes pale—the crimson wax seal belongs to an endowment fund sitting inside Dawnspire's restricted faculty registry and cross-referenced in the Blackthorn Sealed Vault.",
+      "cliffhanger": "\"Funny,\" Sera Lin whispers in the Grand Astral Library. \"The donor who paid for our Whisperwoods field exam died two hundred years ago—and signed the receipt at the Guildhall yesterday.\""
+    },
+    {
+      "volume": 2,
+      "roman": "II",
+      "title": "Thorns Beneath the Cloister",
+      "quest_start": "act1_13",
+      "quest_end": "act1_24",
+      "regions": ["Emerald Whisperwoods", "Dawnspire Dueling Cloister", "Sunscorch Border"],
+      "landmark_buildings": [
+        "Dawnlight Stone Gatehouse",
+        "Dawnspire Arcane Dueling Cloister",
+        "Dawnspire Great Hall Memorial Alcove"
+      ],
+      "central_mystery": "Why are Whisperwoods apex predators sporting surgical brass resonance pins under their scales, and which Dawnspire instructor altered the patrol routes to march third-year squads straight into a feeding ring?",
+      "acting_tenet": "Composure under slaughter: awaken Armament and Observation Auras not out of rage, but with the cold precision of a surgeon cutting out rot.",
+      "climactic_twist": "The Forest Wyrm wasn't hunting students—it was stampeding away from an astral siphon planted under the First Waygate. Kaelen 'Jae-Min' Vance shatters his dueling sabre holding the breach so you and Sera make it across.",
+      "cliffhanger": "You carve Vance's name into Dawnspire's Memorial Alcove before your knuckles stop bleeding. His cracked crest points south—toward the Red-Sand Solar Observatory and the desert courier carrying the other half of the siphon."
+    },
+    {
+      "volume": 3,
+      "roman": "III",
+      "title": "Ash on the Red Meridian",
+      "quest_start": "act1_25",
+      "quest_end": "act1_40",
+      "regions": ["Sunscorch Desert", "Frostpeak Tundra", "Brass Border Gate"],
+      "landmark_buildings": [
+        "The Red-Sand Solar Observatory",
+        "The Frostpeak Bell-Monastery",
+        "Brass Border Gate"
+      ],
+      "central_mystery": "What syndicate is smuggling desert basilisk eyes out of the Red-Sand Solar Observatory and tundra wraith lanterns past the Frostpeak Bell-Monastery toward Tinkertown—using Dawnspire top-rank cipher shorthand?",
+      "acting_tenet": "Mercy without spine is just assisted suicide: when an Ascendant lets greed eat their Sequence, put them down cleanly before they take a town with them.",
+      "climactic_twist": "Waiting in the snow outside the Brass Border Gate is Vex Marrow—Dawnspire's number-one prodigy—his veins black from an undigested parasite draught traded to him by a financier in Fourth-Epoch gold.",
+      "cliffhanger": "As Vex's pulse fades in the snowdrifts, he laughs through blood: \"You think you beat the conspiracy? Idiot. Tinkertown's whole skyline—and the Cathedral of the Brass & Steam—is the ritual circle.\""
+    },
+    {
+      "volume": 4,
+      "roman": "IV",
+      "title": "The Faceless Gears of Ironspire",
+      "quest_start": "act2_01",
+      "quest_end": "act2_14",
+      "regions": ["Tinkertown Clockwork District", "Ironspire Metropolis", "Harbor Supply Road"],
+      "landmark_buildings": [
+        "Cathedral of the Brass & Steam",
+        "The Gilded Exchange & Noble Salon Hall",
+        "Ironspire Clockwork Foundry & Detective Annex"
+      ],
+      "central_mystery": "Why is the Grand Gear-Spire beneath the Cathedral of the Brass & Steam skipping one heartbeat every midnight, and who is passing unmarked Fourth-Epoch gold inside the Gilded Exchange salons to sabotage the astral pressure valves?",
+      "acting_tenet": "A hundred faces, one cold center: walk the Gilded Exchange's marble salons and the Ironspire Clockwork Foundry catwalks alike without letting either crowd guess which hand holds the blade.",
+      "climactic_twist": "The Brass Rebellion is a staged cull engineered to charge an underground Astral Coil. Professor Rowan Halstead intercepts the bell-tower assassins meant for you, holding the alley alone until his pocket-chronometer stops at 00:00.",
+      "cliffhanger": "Pinned inside Halstead's blood-soaked coat is a shipping manifest bound for Harbor of Dawn—co-signed by 'C. Bellweather' and stamped with an eleven-spoked crown."
+    },
+    {
+      "volume": 5,
+      "roman": "V",
+      "title": "Blood on the Abyssal Charts",
+      "quest_start": "act2_15",
+      "quest_end": "act2_28",
+      "regions": ["Harbor of Dawn", "Azure Coast & High Seas", "Basalt Ridge Outpost"],
+      "landmark_buildings": [
+        "Cathedral of the Tempest Tide",
+        "The Admiralty Guildhall & Salt-Barrel Tavern"
+      ],
+      "central_mystery": "Why are armored Oni war-suits and deep-sea predators converging on Fourth-Epoch lighthouse coordinates filed in the Admiralty Guildhall, and what cargo did the ghost flagship The Ninth Meridian leave floating past the Cathedral of the Tempest Tide?",
+      "acting_tenet": "At sea, hesitation drowns faster than iron: read the wind, ration your Mystic Fruit power, and never yield the helm.",
+      "climactic_twist": "An Oni vanguard traps the Harbor flotilla inside the basalt narrows. Quartermaster Elena Cross locks the rudder of her powder-cutter, salutes Dawnspire's colors once, and turns the ambush fleet into driftwood.",
+      "cliffhanger": "From the smoking water, Navigator Isolde fishes up an iron logbook stamped with an omen no sailor wants to read aloud: the First-Epoch Seal inside the Sunken Astral Citadel has three days left."
+    },
+    {
+      "volume": 6,
+      "roman": "VI",
+      "title": "The Day the Seal Cracked",
+      "quest_start": "act2_29",
+      "quest_end": "act2_40",
+      "regions": ["Obsidian Ashlands", "Abyssal Trench", "Odyssey Sanctuary"],
+      "landmark_buildings": [
+        "The Sunken Astral Citadel & Chamber of the Twenty-Seven Seats"
+      ],
+      "central_mystery": "What sleeps behind the First-Epoch Astral Seal beneath the Chamber of the Twenty-Seven Seats, and why did twenty-six prior eras fail to stop the Alpha Taros Rex from battering its keystone?",
+      "acting_tenet": "When the sky splits, act as the nail that holds the board: digest despair, brew the final draught, and stand where everyone else ran.",
+      "climactic_twist": "Slaying the Abyssal Kraken and Alpha Taros Rex stops the rampage, but the First Seal's keystone inside the Chamber of the Twenty-Seven Seats has already spider-webbed. Sera Lin steps into the blinding geometric rift, rewriting her own spirit into a living lock so the abyss cannot swallow Dawnspire.",
+      "cliffhanger": "The rift seals to a hairline scar—leaving Sera's ink-stained key at your boots and a polite voice echoing from nowhere: \"Six volumes down, transfer student. Adjust your coat; the Glass Regent's masquerade starts in winter, and my silver monocle hates tardiness.\""
+    }
+  ],
+  "academy_bonds_and_fallen": [
+    {
+      "char_id": "student_kaelen_vance",
+      "npc_id": "npc_student_kaelen",
+      "aliases": ["npc_kaelen_vance", "npc_jaemin", "kaelen_vance"],
+      "name": "Kaelen 'Jae-Min' Vance",
+      "role": "Dawnspire Cloister Dueling Partner (3rd-Year Vanguard)",
+      "death_volume": 2,
+      "death_quest_id": "act1_20",
+      "fate_type": "heroic_sacrifice",
+      "cause": "Held the Emerald Whisperwoods First Waygate breach alone against a grafted wyrm pack so his squad could escape.",
+      "keepsake": "Vance's Cracked Cloister Crest",
+      "memorial_epitaph": "Kaelen 'Jae-Min' Vance — Third-Year Vanguard. His blade broke; his guard never did."
+    },
+    {
+      "char_id": "rival_vex_marrow",
+      "npc_id": "npc_rival_vex",
+      "aliases": ["npc_vex_marrow", "vex_marrow"],
+      "name": "Vex Marrow",
+      "role": "Dawnspire First-Seat Prodigy Turned Syndicate Siphon-Bearer",
+      "death_volume": 3,
+      "death_quest_id": "act1_39",
+      "fate_type": "lethal_duel",
+      "cause": "Drank an unstable Fourth-Epoch parasite draught for power; defeated and put to rest by his rival at the Brass Border Gate.",
+      "keepsake": "Marrow's Scorched Silver Signet",
+      "memorial_epitaph": "Vex Marrow — First-Seat Scholar. Chased a higher Sequence than mortal lungs could pay for."
+    },
+    {
+      "char_id": "mentor_rowan_halstead",
+      "npc_id": "npc_prof_rowan",
+      "aliases": ["npc_rowan_halstead", "rowan_halstead"],
+      "name": "Professor Rowan Halstead",
+      "role": "Dawnspire Senior Chair of Tactical Acting & Sequence Discipline",
+      "death_volume": 4,
+      "death_quest_id": "act2_13",
+      "fate_type": "betrayal_ambush",
+      "cause": "Intercepted a three-man clockwork assassination cell in Ironspire's midnight fog to protect the Glass Regent's shipping ledger.",
+      "keepsake": "Halstead's Stopped Pocket-Chronometer",
+      "memorial_epitaph": "Prof. Rowan Halstead — Chair of Tactical Acting. Taught us to wear masks, and died with his own face clean."
+    },
+    {
+      "char_id": "ally_elena_cross",
+      "npc_id": "npc_elena_cross",
+      "aliases": ["npc_veteran_elena", "elena_cross"],
+      "name": "Quartermaster Elena Cross",
+      "role": "Dawnspire Maritime Alumna & Harbor Vanguard Officer",
+      "death_volume": 5,
+      "death_quest_id": "act2_25",
+      "fate_type": "naval_last_stand",
+      "cause": "Steered a powder-laden cutter straight into the Oni blockade flagship at the Basalt Narrows to break the encirclement.",
+      "keepsake": "Elena's Salt-Stained Brass Sextant",
+      "memorial_epitaph": "Elena Cross — Dawnspire Class of '38, Harbor Vanguard. Paid the tide in iron and fire."
+    },
+    {
+      "char_id": "prodigy_sera_lin",
+      "npc_id": "npc_student_sera",
+      "aliases": ["npc_sera_lin", "sera_lin"],
+      "name": "Sera Lin",
+      "role": "Dawnspire Restricted Archives Prodigy & Cipher Specialist",
+      "death_volume": 6,
+      "death_quest_id": "act2_39",
+      "fate_type": "seal_anchor_sacrifice",
+      "cause": "Walked willingly into the fractured First-Epoch Astral Seal beneath Odyssey Sanctuary to become its living geometric lock.",
+      "keepsake": "Sera's Ink-Stained Restricted Key",
+      "memorial_epitaph": "Sera Lin — Restricted Archives Scholar. She read the twenty-seventh page and locked the door behind us."
+    }
+  ],
+  "foreshadowed_characters": [
+    {
+      "character_id": "corvus_bellweather",
+      "name": "Lord Corvus Bellweather",
+      "epithet": "The Glass Regent",
+      "target_volume": 7,
+      "target_volume_title": "The Undying Masquerade",
+      "offset_after_playable": 1,
+      "affiliation": "High Ironspire Exchequer & Unmarked Fourth-Epoch Syndicate",
+      "signature_motif": "Unmarked Fourth-Epoch star-gold sovereigns and shattered brass astrolabes bought at triple value.",
+      "profile": "A soft-spoken metropolitan financier who bankrolled Dawnspire's corrupted field expedition and bought every broken clockwork astrolabe in Tinkertown without ever signing his own handwriting twice."
+    },
+    {
+      "character_id": "sister_maren_vane",
+      "name": "Sister Maren Vane",
+      "epithet": "The Velvet Confessor",
+      "target_volume": 7,
+      "target_volume_title": "The Undying Masquerade",
+      "offset_after_playable": 1,
+      "affiliation": "High Cathedral Tribunal of Quiet Hours",
+      "signature_motif": "Velvet-gloved audit ledgers and quarantine warrants for anyone awake past seventy-two hours.",
+      "profile": "A chillingly polite Cathedral auditor tracking sleepers and three-day insomniacs who wake muttering a forbidden Third-Epoch bell liturgy—turning sleep deprivation itself into a heresy trial."
+    },
+    {
+      "character_id": "soren_noctis",
+      "name": "Soren Noctis",
+      "epithet": "The Archivist in the Silver Monocle",
+      "target_volume": 8,
+      "target_volume_title": "The Scarlet Bell & The Silver Monocle",
+      "offset_after_playable": 2,
+      "affiliation": "Unregistered · Chronicler of Unprinted Almanacs",
+      "signature_motif": "A thin silver monocle pinched over his right eye and library call-slips dated three years in the future.",
+      "profile": "A smiling stranger spotted at Dawnspire's gate in Volume I, Frostpeak's blizzard ridges in Volume III, and Harbor of Dawn's seawall in Volume V—borrowing almanacs that haven't been written yet and asking travelers what year the bells stopped ringing."
+    },
+    {
+      "character_id": "admiral_cassian_drell",
+      "name": "Admiral Cassian Drell",
+      "epithet": "The Salt-Crowned Commodore",
+      "target_volume": 8,
+      "target_volume_title": "The Scarlet Bell & The Silver Monocle",
+      "offset_after_playable": 2,
+      "affiliation": "Rogue Dreadnought Flagship The Ninth Meridian",
+      "signature_motif": "Barnacle-encrusted brass cannonballs and black storm-lanterns burning underwater.",
+      "profile": "Former Supreme Commodore of the Northern Fleet who vanished with the dreadnought The Ninth Meridian, now sighted steering dead into category-five hurricanes hunting an Uncatalogued Abyssal Fruit."
+    },
+    {
+      "character_id": "lady_vespera_hollow",
+      "name": "Lady Vespera Hollow",
+      "epithet": "The Sovereign of the Eleventh Ledger",
+      "target_volume": 11,
+      "target_volume_title": "The Eleventh Throne & The Ash Crown",
+      "offset_after_playable": 5,
+      "affiliation": "The Eleventh Throne Munitions & Relic Cartel",
+      "signature_motif": "Black-lacquered freight manifests stamped with an eleven-spoked ash crown.",
+      "profile": "An untouchable high-society arms broker quietly cornering every ton of Obsidian Ashlands slag and dead Ascendants' crests for an 'Iron Coronation' scheduled five winters ahead."
+    },
+    {
+      "character_id": "the_pale_sovereign",
+      "name": "The Pale Sovereign",
+      "epithet": "The Sleeper Beneath the 27th Card",
+      "target_volume": 11,
+      "target_volume_title": "The Eleventh Throne & The Ash Crown",
+      "offset_after_playable": 5,
+      "affiliation": "First-Epoch Obsidian Sub-Stratum (Sealed Beneath Odyssey Sanctuary)",
+      "signature_motif": "A slow, subterranean second heartbeat heard through stone whenever a Sequence potion boils crimson.",
+      "profile": "The ancient pre-Epoch entity pinned beneath the Twenty-Seven Volume Cycle whose waking pulse vibrates through Odyssey Sanctuary's cracked floor—waiting for the Eleventh Throne to turn the key."
+    }
+  ],
+  "npc_brief_conversations": {
+    "npc_archivist": {
+      "speaker": "Archivist Maren",
+      "clues": [
+        {
+          "clue_id": "clue_archivist_monocle_v8",
+          "min_volume": 1,
+          "target_volume": 8,
+          "character_id": "soren_noctis",
+          "character_name": "Soren Noctis",
+          "line": "A polite young man in a silver monocle signed out our Year 1351 Dawnspire Almanac this morning. Problem is, initiate... it's still 1349, and that shelf was empty."
+        },
+        {
+          "clue_id": "clue_archivist_confessor_v7",
+          "min_volume": 2,
+          "target_volume": 7,
+          "character_id": "sister_maren_vane",
+          "character_name": "Sister Maren Vane",
+          "line": "Students keep confusing my name with Sister Maren Vane from the High Cathedral. Pray you never meet the other Maren—she audits insomniacs who talk in their sleep, and her witnesses don't come back."
+        }
+      ],
+      "memorial_overrides": {
+        "prodigy_sera_lin": "Sera Lin left her restricted desk spotless before sailing for Odyssey... only a folded slip warning me to burn every call-card signed by Soren Noctis."
+      }
+    },
+    "npc_forgemaster": {
+      "speaker": "Forgemaster Kaelen",
+      "clues": [
+        {
+          "clue_id": "clue_forgemaster_hollow_v11",
+          "min_volume": 1,
+          "target_volume": 11,
+          "character_id": "lady_vespera_hollow",
+          "character_name": "Lady Vespera Hollow",
+          "line": "Some factor for Lady Vespera Hollow offered triple sovereigns for every scrap of Obsidian Ashlands slag in my bins. Said she's forging an 'Iron Coronation' five winters out."
+        },
+        {
+          "clue_id": "clue_forgemaster_bellweather_v7",
+          "min_volume": 3,
+          "target_volume": 7,
+          "character_id": "corvus_bellweather",
+          "character_name": "Lord Corvus Bellweather",
+          "line": "Bit this gold coin a courier paid me with—unmarked Fourth-Epoch mint. That's Lord Corvus Bellweather's calling card. Rich bastards in Ironspire are buying up broken steel like war's already declared."
+        }
+      ],
+      "memorial_overrides": {
+        "student_kaelen_vance": "Young Vance shared my given name, y'know. Kid had me sharpen his Cloister sabre twice a week—swore he'd never take a step backward. Heard he kept his word in the woods."
+      }
+    },
+    "npc_oracle": {
+      "speaker": "Oracle Sybil",
+      "clues": [
+        {
+          "clue_id": "clue_oracle_pale_sovereign_v11",
+          "min_volume": 1,
+          "target_volume": 11,
+          "character_id": "the_pale_sovereign",
+          "character_name": "The Pale Sovereign",
+          "line": "Count the deck carefully, Dawnspire initiate: twenty-six cards carry names, yours is unwritten, and beneath the twenty-seventh something pale just matched its heartbeat to yours."
+        },
+        {
+          "clue_id": "clue_oracle_monocle_v8",
+          "min_volume": 4,
+          "target_volume": 8,
+          "character_id": "soren_noctis",
+          "character_name": "Soren Noctis",
+          "line": "I tried to read the eighth winter ahead and saw a silver monocle staring back through my own crystal—smiling, adjusting its rim, and thanking me for the seat."
+        }
+      ]
+    },
+    "npc_sylva": {
+      "speaker": "Ranger Sylva",
+      "clues": [
+        {
+          "clue_id": "clue_sylva_confessor_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "sister_maren_vane",
+          "character_name": "Sister Maren Vane",
+          "line": "Don't skip three nights of sleep out here. Two scouts went seventy-two hours without a bed, started muttering a Third-Epoch hymn, and Sister Maren Vane's black carriage took them before dawn."
+        }
+      ],
+      "memorial_overrides": {
+        "student_kaelen_vance": "I buried what was left of Vance's broken sabre beside the Whisperwoods Waygate. Even the raptors give that stone a wide berth—and Sister Maren Vane's riders still ask what he saw."
+      }
+    },
+    "npc_tariq": {
+      "speaker": "Nomad Tariq",
+      "clues": [
+        {
+          "clue_id": "clue_tariq_hollow_v11",
+          "min_volume": 2,
+          "target_volume": 11,
+          "character_id": "lady_vespera_hollow",
+          "character_name": "Lady Vespera Hollow",
+          "line": "Heavy wagons cross the red dunes at moonset under an eleven-spoked ash crown. Lady Vespera Hollow's teamsters don't haul spice—they haul volcanic coffins lined with lead."
+        }
+      ],
+      "memorial_overrides": {
+        "rival_vex_marrow": "That Dawnspire first-seat boy, Vex Marrow, passed my camp burning with fever and clutching unmarked Fourth-Epoch coins. Whatever bargain he struck with the Glass Regent ate him hollow."
+      }
+    },
+    "npc_bjorn": {
+      "speaker": "Frostwarden Bjorn",
+      "clues": [
+        {
+          "clue_id": "clue_bjorn_monocle_v8",
+          "min_volume": 2,
+          "target_volume": 8,
+          "character_id": "soren_noctis",
+          "character_name": "Soren Noctis",
+          "line": "Met a bare-headed gentleman in a whiteout gale—no frost on his coat, just a silver monocle over his right eye. Asked me what year the bells stopped ringing, tipped his hat, and walked up a sheer ice cliff."
+        }
+      ],
+      "memorial_overrides": {
+        "rival_vex_marrow": "Saw the scorch marks by the Brass Border Gate where you put Vex Marrow down. Clean work. A man who loses his Acting center in the tundra becomes worse than any wraith."
+      }
+    },
+    "npc_orin": {
+      "speaker": "Machinist Orin",
+      "clues": [
+        {
+          "clue_id": "clue_orin_bellweather_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "corvus_bellweather",
+          "character_name": "Lord Corvus Bellweather",
+          "line": "Every busted astrolabe in Tinkertown got bought out overnight by Lord Corvus Bellweather's clerks! Who pays Fourth-Epoch gold for cracked brass gears that don't even tell solar time?"
+        }
+      ],
+      "memorial_overrides": {
+        "mentor_rowan_halstead": "Professor Halstead threw me clear when the bell-tower conduit blew. Right before the assassins closed in, he told me: 'Tell my transfer student—follow Bellweather's gold.'"
+      }
+    },
+    "npc_tilda": {
+      "speaker": "Clocksmith Tilda",
+      "clues": [
+        {
+          "clue_id": "clue_tilda_bellweather_v7",
+          "min_volume": 3,
+          "target_volume": 7,
+          "character_id": "corvus_bellweather",
+          "character_name": "Lord Corvus Bellweather",
+          "line": "Lord Corvus Bellweather commissioned forty mask-clasps with zero spring tension—built for a 'winter masquerade' in Ironspire where nobody's supposed to take their face off."
+        }
+      ]
+    },
+    "npc_vane": {
+      "speaker": "Inventor Vane",
+      "clues": [
+        {
+          "clue_id": "clue_vane_confessor_v7",
+          "min_volume": 3,
+          "target_volume": 7,
+          "character_id": "sister_maren_vane",
+          "character_name": "Sister Maren Vane",
+          "line": "My cousin Sister Maren Vane sent me a polite letter advising me to sleep eight hours a night before winter. Coming from the Velvet Confessor, that's not family warmth—that's a subpoena!"
+        },
+        {
+          "clue_id": "clue_vane_pale_sovereign_v11",
+          "min_volume": 5,
+          "target_volume": 11,
+          "character_id": "the_pale_sovereign",
+          "character_name": "The Pale Sovereign",
+          "line": "Check my seismograph needle—forty beats a minute, straight up from the First-Epoch bedrock! That's not tectonic pressure, that's the Sleeper Beneath the 27th Card rolling over!"
+        }
+      ]
+    },
+    "npc_captain": {
+      "speaker": "Captain Thorne",
+      "clues": [
+        {
+          "clue_id": "clue_captain_drell_v8",
+          "min_volume": 1,
+          "target_volume": 8,
+          "character_id": "admiral_cassian_drell",
+          "character_name": "Admiral Cassian Drell",
+          "line": "Three lookouts spotted The Ninth Meridian off the black reef—sails shredded, lanterns burning green underwater, and Admiral Cassian Drell steering dead into a hurricane after an Abyssal Fruit."
+        }
+      ],
+      "memorial_overrides": {
+        "ally_elena_cross": "Elena Cross learned her knots at Dawnspire and taught half my crew to hold an oar. Raise a glass at low tide, kid—even Cassian Drell's ghost fleet wouldn't cross the narrows she burned."
+      }
+    },
+    "npc_rell": {
+      "speaker": "Quartermaster Rell",
+      "clues": [
+        {
+          "clue_id": "clue_rell_hollow_v11",
+          "min_volume": 3,
+          "target_volume": 11,
+          "character_id": "lady_vespera_hollow",
+          "character_name": "Lady Vespera Hollow",
+          "line": "Check dock four's manifest if you don't believe me: twelve hundred crates of Ashlands slag chartered to Lady Vespera Hollow, bonded under the 'Eleventh Ledger' seal."
+        }
+      ]
+    },
+    "npc_isolde": {
+      "speaker": "Navigator Isolde",
+      "clues": [
+        {
+          "clue_id": "clue_isolde_monocle_drell_v8",
+          "min_volume": 4,
+          "target_volume": 8,
+          "character_id": "soren_noctis",
+          "character_name": "Soren Noctis",
+          "line": "A stranger in a silver monocle stood on the Harbor seawall watching Admiral Drell's storm-front. He told me, 'Don't chart the eighth meridian yet, navigator—the bell hasn't rung it into place.'"
+        }
+      ]
+    },
+    "npc_merchant": {
+      "speaker": "Merchant Amara",
+      "clues": [
+        {
+          "clue_id": "clue_amara_bellweather_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "corvus_bellweather",
+          "character_name": "Lord Corvus Bellweather",
+          "line": "Money talks louder than bloodlines lately—Lord Corvus Bellweather's agents are quietly buying up Dawnspire tuition notes with Fourth-Epoch gold. Keep your ledger clean."
+        }
+      ]
+    },
+    "npc_alchemist": {
+      "speaker": "Alchemist Vesper",
+      "clues": [
+        {
+          "clue_id": "clue_vesper_confessor_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "sister_maren_vane",
+          "character_name": "Sister Maren Vane",
+          "line": "Digest your Sequence through strict Acting, and sleep before the third midnight. Sister Maren Vane's auditors can smell third-day insomnia on an Ascendant's breath from across a plaza."
+        }
+      ]
+    },
+    "npc_constable": {
+      "speaker": "Constable Bram",
+      "clues": [
+        {
+          "clue_id": "clue_bram_confessor_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "sister_maren_vane",
+          "character_name": "Sister Maren Vane",
+          "line": "High Cathedral jurisdiction overrides my badge after midnight now. Sister Maren Vane sent word: anyone wandering sleepless for three days gets booked under Third-Epoch containment law."
+        }
+      ]
+    },
+    "npc_barkeep": {
+      "speaker": "Barkeep Doren",
+      "clues": [
+        {
+          "clue_id": "clue_doren_drell_v8",
+          "min_volume": 1,
+          "target_volume": 8,
+          "character_id": "admiral_cassian_drell",
+          "character_name": "Admiral Cassian Drell",
+          "line": "Old Bosun Pike washed ashore swearing Admiral Cassian Drell paid his tavern tab in Fourth-Epoch pearls—from the deck of a flagship that sank twelve winters ago."
+        }
+      ]
+    },
+    "npc_armament_tutor": {
+      "speaker": "Master Kenji",
+      "clues": [
+        {
+          "clue_id": "clue_kenji_hollow_v11",
+          "min_volume": 2,
+          "target_volume": 11,
+          "character_id": "lady_vespera_hollow",
+          "character_name": "Lady Vespera Hollow",
+          "line": "Lady Vespera Hollow tried to hire three of my senior disciples as bodyguards for an 'Eleventh Throne' convoy. I sent her courier back with his sword in two pieces."
+        }
+      ]
+    },
+    "npc_observation_tutor": {
+      "speaker": "Seer Kora",
+      "clues": [
+        {
+          "clue_id": "clue_kora_monocle_v8",
+          "min_volume": 2,
+          "target_volume": 8,
+          "character_id": "soren_noctis",
+          "character_name": "Soren Noctis",
+          "line": "Rule one of Observation Aura: if your inner eye brushes a man wearing a silver monocle on his right socket, shut your sight immediately. Soren Noctis notices everyone who notices him."
+        }
+      ]
+    },
+    "npc_student_kaelen": {
+      "speaker": "Student Kaelen Vance",
+      "clues": [
+        {
+          "clue_id": "clue_student_kaelen_bellweather_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "corvus_bellweather",
+          "character_name": "Lord Corvus Bellweather",
+          "line": "Keep your guard up, transfer! Half the upperclassmen sold their family crests to Lord Corvus Bellweather's scholarship trust—not me. Nobody owns my blade."
+        }
+      ]
+    },
+    "npc_student_sera": {
+      "speaker": "Student Sera Lin",
+      "clues": [
+        {
+          "clue_id": "clue_student_sera_pale_v11",
+          "min_volume": 1,
+          "target_volume": 11,
+          "character_id": "the_pale_sovereign",
+          "character_name": "The Pale Sovereign",
+          "line": "I cross-checked Dawnspire's founding charter in the Restricted Stacks: there aren't twenty-six Taros volumes, there are twenty-seven—and the ink on the last page is cold enough to frost glass."
+        }
+      ],
+      "memorial_overrides": {
+        "student_kaelen_vance": "Vance didn't die for an exam grade. Somebody on our own faculty sold our patrol map to the Glass Regent, and I'm not sleeping until I pull every name out of the archives."
+      }
+    },
+    "npc_prof_rowan": {
+      "speaker": "Professor Rowan Halstead",
+      "clues": [
+        {
+          "clue_id": "clue_prof_rowan_monocle_v8",
+          "min_volume": 1,
+          "target_volume": 8,
+          "character_id": "soren_noctis",
+          "character_name": "Soren Noctis",
+          "line": "Listen once, initiate: Acting keeps your mind whole, steel keeps your ribs whole, and if Soren Noctis offers you a silver-rimmed lens at the courtyard gate, walk straight back inside."
+        }
+      ],
+      "memorial_overrides": {
+        "student_kaelen_vance": "I signed Vance's Whisperwoods deployment order trusting the Sub-Dean's seal. That blood is on my ledger—and whoever stamped Fourth-Epoch wax on it will answer in iron."
+      }
+    },
+    "npc_rival_vex": {
+      "speaker": "Rival Vex Marrow",
+      "clues": [
+        {
+          "clue_id": "clue_rival_vex_bellweather_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "corvus_bellweather",
+          "character_name": "Lord Corvus Bellweather",
+          "line": "Still playing by the Acting textbook, late-entry? Lord Corvus Bellweather says Dawnspire is a nursery pen—real Ascendants take what's behind the winter masquerade."
+        }
+      ]
+    },
+    "npc_elena_cross": {
+      "speaker": "Quartermaster Elena Cross",
+      "clues": [
+        {
+          "clue_id": "clue_elena_drell_v8",
+          "min_volume": 1,
+          "target_volume": 8,
+          "character_id": "admiral_cassian_drell",
+          "character_name": "Admiral Cassian Drell",
+          "line": "Dawnspire taught me theory; the sea taught me funerals. Admiral Cassian Drell's ghost flagship took two cutters off the eastern shoals last week—arm your hull before you clear the breakwater."
+        }
+      ]
+    },
+    "npc_academy_prefect": {
+      "speaker": "Academy Prefect",
+      "clues": [
+        {
+          "clue_id": "clue_prefect_confessor_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "sister_maren_vane",
+          "character_name": "Sister Maren Vane",
+          "line": "Dormitory curfew is strictly enforced! Sister Maren Vane's Cathedral auditors demanded our sleep-check roll after three fourth-years woke up chanting in Third-Epoch liturgical script."
+        }
+      ],
+      "memorial_overrides": {
+        "student_kaelen_vance": "We lit an extra lantern in the Great Hall Memorial Alcove for Kaelen Vance. Half the first-years volunteered for Cloister guard duty this morning.",
+        "mentor_rowan_halstead": "Tactical Acting lectures are suspended—Professor Halstead's chair sits draped in black brass-cloth, and nobody dares touch his chalk."
+      }
+    },
+    "npc_cloister_duelist": {
+      "speaker": "Cloister Duelist",
+      "clues": [
+        {
+          "clue_id": "clue_duelist_hollow_v11",
+          "min_volume": 1,
+          "target_volume": 11,
+          "character_id": "lady_vespera_hollow",
+          "character_name": "Lady Vespera Hollow",
+          "line": "Scouts from Lady Vespera Hollow's syndicate watched our sparring brackets from the gallery yesterday—marking down anyone whose Sequence leans toward flame or iron."
+        }
+      ],
+      "memorial_overrides": {
+        "rival_vex_marrow": "Hard to believe Vex Marrow threw away the First Seat for black-market Sequence phials. The Cloister ring feels colder since word came back from the Brass Border."
+      }
+    },
+    "npc_library_scholar": {
+      "speaker": "Library Scholar",
+      "clues": [
+        {
+          "clue_id": "clue_scholar_monocle_v8",
+          "min_volume": 1,
+          "target_volume": 8,
+          "character_id": "soren_noctis",
+          "character_name": "Soren Noctis",
+          "line": "Check the margins of Shelf IX—someone wearing a silver monocle penciled corrections into our Fourth-Epoch naval dates and signed the margin 'S. Noctis, Vol. VIII.'"
+        }
+      ],
+      "memorial_overrides": {
+        "prodigy_sera_lin": "We kept Sera Lin's astrolabe spinning on the center table. Every midnight it clicks twenty-seven times and points dead south toward Odyssey Sanctuary."
+      }
+    },
+    "npc_guildmaster_voss": {
+      "speaker": "Guildmaster Voss",
+      "clues": [
+        {
+          "clue_id": "clue_guildmaster_voss_hollow_v11",
+          "min_volume": 1,
+          "target_volume": 11,
+          "character_id": "lady_vespera_hollow",
+          "character_name": "Lady Vespera Hollow",
+          "line": "Welcome to the Taros Adventurers' Guild, Rank-F initiate. Take honest bounties outside Dawnlight Gate—and burn any S-Rank contract stamped with an eleven-spoked crown. Lady Vespera Hollow buys Ascendants by the dozen, and none of them collect their second paycheck."
+        },
+        {
+          "clue_id": "clue_guildmaster_voss_drell_v8",
+          "min_volume": 3,
+          "target_volume": 8,
+          "character_id": "admiral_cassian_drell",
+          "character_name": "Admiral Cassian Drell",
+          "line": "Suspended all deep-water bounties past the eastern shelf. Admiral Cassian Drell's ghost flagship The Ninth Meridian sank two Guild sloops in dead calm water without firing a single flare."
+        }
+      ],
+      "memorial_overrides": {
+        "mentor_rowan_halstead": "Rowan Halstead held an S-Rank Guild license before he ever took a chalk at Dawnspire. His brass tag stays nailed above our hearth—nobody else gets to wear that number.",
+        "ally_elena_cross": "Elena Cross cleared more harbor bounties than half the Admiralty combined. The board's still pinned with her last reef-chart in black ribbon."
+      }
+    },
+    "npc_guild_receptionist": {
+      "speaker": "Guild Receptionist",
+      "clues": [
+        {
+          "clue_id": "clue_guild_receptionist_bellweather_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "corvus_bellweather",
+          "character_name": "Lord Corvus Bellweather",
+          "line": "Sign the ledger for your Rank-F brass tag—and steer clear of the private desk bounties paid in unmarked Fourth-Epoch gold. Lord Corvus Bellweather's clerks posted three recovery jobs this week for 'broken astrolabes' nobody's seen since the last century."
+        },
+        {
+          "clue_id": "clue_guild_receptionist_monocle_v8",
+          "min_volume": 2,
+          "target_volume": 8,
+          "character_id": "soren_noctis",
+          "character_name": "Soren Noctis",
+          "line": "A gentleman pinching a silver monocle over his right eye paid his Guild dues three years in advance and left a forwarding address marked 'Volume VIII — Silent Bell Month.' I filed it under strange patrons."
+        }
+      ],
+      "memorial_overrides": {
+        "student_kaelen_vance": "Kaelen Vance registered his F-Rank tag right beside yours last week... I haven't had the heart to cross his name off the active roster yet."
+      }
+    },
+    "townsfolk": {
+      "speaker": "Townsfolk",
+      "clues": [
+        {
+          "clue_id": "clue_townsfolk_confessor_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "sister_maren_vane",
+          "character_name": "Sister Maren Vane",
+          "line": "Lock your shutters and get to a proper bed before the third night, traveler—Sister Maren Vane's velvet carriage took the baker's boy after he stayed awake mumbling old bell-prayers."
+        }
+      ]
+    },
+    "profession_blacksmith": {
+      "speaker": "Village Blacksmith",
+      "clues": [
+        {
+          "clue_id": "clue_prof_blacksmith_hollow_v11",
+          "min_volume": 1,
+          "target_volume": 11,
+          "character_id": "lady_vespera_hollow",
+          "character_name": "Lady Vespera Hollow",
+          "line": "Coal's dear this month—Lady Vespera Hollow's buyers reserved half the Ashlands coke output under an eleven-spoked crown stamp."
+        }
+      ]
+    },
+    "profession_mason": {
+      "speaker": "Village Mason",
+      "clues": [
+        {
+          "clue_id": "clue_prof_mason_pale_v11",
+          "min_volume": 1,
+          "target_volume": 11,
+          "character_id": "the_pale_sovereign",
+          "character_name": "The Pale Sovereign",
+          "line": "Put your palm against deep quarry foundation stone at dusk and you'll feel a slow second pulse—old masons call it the Sleeper Beneath the 27th Card."
+        }
+      ]
+    },
+    "profession_alchemist": {
+      "speaker": "Village Alchemist",
+      "clues": [
+        {
+          "clue_id": "clue_prof_alchemist_confessor_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "sister_maren_vane",
+          "character_name": "Sister Maren Vane",
+          "line": "Stocking extra sleeping draughts all week—nobody wants Sister Maren Vane auditing their bedside if third-night insomnia hits."
+        }
+      ]
+    },
+    "profession_shipwright": {
+      "speaker": "Village Shipwright",
+      "clues": [
+        {
+          "clue_id": "clue_prof_shipwright_drell_v8",
+          "min_volume": 1,
+          "target_volume": 8,
+          "character_id": "admiral_cassian_drell",
+          "character_name": "Admiral Cassian Drell",
+          "line": "Reinforce your oak ribs before sailing past the shelf—wreckage came back with cannon marks from Admiral Cassian Drell's Ninth Meridian."
+        }
+      ]
+    },
+    "profession_tailor": {
+      "speaker": "Village Tailor",
+      "clues": [
+        {
+          "clue_id": "clue_prof_tailor_bellweather_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "corvus_bellweather",
+          "character_name": "Lord Corvus Bellweather",
+          "line": "Dyed Silk's sold out from here to Ironspire—Lord Corvus Bellweather ordered three hundred Domino cloaks for his winter Undying Masquerade."
+        }
+      ]
+    },
+    "profession_arcanist": {
+      "speaker": "Village Arcanist",
+      "clues": [
+        {
+          "clue_id": "clue_prof_arcanist_monocle_v8",
+          "min_volume": 1,
+          "target_volume": 8,
+          "character_id": "soren_noctis",
+          "character_name": "Soren Noctis",
+          "line": "Never trade runic ink to a customer pinching a silver monocle over his right eye—Soren Noctis paid me with a scroll bearing my own signature from next winter."
+        }
+      ]
+    },
+    "profession_unemployed": {
+      "speaker": "Dawnlight Villager",
+      "clues": [
+        {
+          "clue_id": "clue_prof_villager_bellweather_v7",
+          "min_volume": 1,
+          "target_volume": 7,
+          "character_id": "corvus_bellweather",
+          "character_name": "Lord Corvus Bellweather",
+          "line": "Folks near Dawnspire's gate say a Glass Regent from Ironspire has been buying up old watchmen's ledgers for unmarked gold."
+        }
+      ]
+    }
+  }
+}

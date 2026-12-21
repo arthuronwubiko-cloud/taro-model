@@ -1,16 +1,104 @@
 class_name HUDStarterMenu
 extends RefCounted
 
-## Builds and manages the 3-view Title Hub, Male/Female 3-Tab Character Creator,
-## and Direct Co-op Multiplayer Hub without blocking the right-side 3D hero showcase.
+## Builds and manages the Minecraft: Java Edition Title Screen, Select World / Create New World flow,
+## Male/Female 3-Tab Character Creator, and Direct Co-op Multiplayer Hub.
+## Preserves sunlit 09:30 panorama, zero HUD/nameplates on menus, and unclipped Creator dropdowns.
 
 const UITheme := preload("res://scripts/ui/taros_ui_theme.gd")
 const WorldCreationPanelScript := preload("res://scripts/ui/world_creation_panel.gd")
 const LoadingScreenOverlayScript := preload("res://scripts/ui/loading_screen_overlay.gd")
 
+const _TITLE_SPLASHES: Array[String] = [
+	"Sail the Archipelago!",
+	"34 Beasts & 9 Mystic Fruits!",
+	"Forge Your Own Shelter!",
+	"Master 22 Pathways!",
+	"Dawnlight Hub Awaits!",
+	"Co-op Ready · Cross-Play!"
+]
+
+
+class _FlankVectorIcon:
+	extends Control
+
+	var kind: String = "voice"
+
+	func _init(p_kind: String = "voice") -> void:
+		kind = p_kind
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var col := Color("#FFF6D6")
+		var sh := Color(0.03, 0.04, 0.07, 0.90)
+		if kind == "voice":
+			# Crisp vector speaker horn + soundwave arcs
+			var horn := PackedVector2Array([
+				c + Vector2(-9.0, -3.5),
+				c + Vector2(-4.5, -3.5),
+				c + Vector2(0.5, -8.0),
+				c + Vector2(0.5, 8.0),
+				c + Vector2(-4.5, 3.5),
+				c + Vector2(-9.0, 3.5),
+			])
+			draw_colored_polygon(horn, col)
+			draw_arc(c + Vector2(1.5, 0.0), 4.8, -0.75, 0.75, 12, sh, 2.8)
+			draw_arc(c + Vector2(1.5, 0.0), 4.8, -0.75, 0.75, 12, UITheme.COLOR_JAVA_SPLASH, 1.8)
+			draw_arc(c + Vector2(1.5, 0.0), 8.2, -0.85, 0.85, 14, col, 1.6)
+		else:
+			# Crisp vector Accessibility emblem (star-person silhouette inside luminous ring)
+			draw_arc(c, 11.0, 0.0, TAU, 24, sh, 2.6)
+			draw_arc(c, 11.0, 0.0, TAU, 24, col, 1.6)
+			draw_circle(c + Vector2(0.0, -5.5), 2.3, UITheme.COLOR_JAVA_SPLASH)
+			draw_line(c + Vector2(-6.5, -1.8), c + Vector2(6.5, -1.8), col, 2.0)
+			draw_line(c + Vector2(0.0, -1.8), c + Vector2(0.0, 3.2), col, 2.2)
+			draw_line(c + Vector2(0.0, 3.0), c + Vector2(-3.8, 8.0), col, 2.0)
+			draw_line(c + Vector2(0.0, 3.0), c + Vector2(3.8, 8.0), col, 2.0)
+
+
+class _TitleJavaOverlay:
+	extends Control
+
+	var hud_ref: HUDController = null
+	var owner_panel: Control = null
+	var splash_label: Label = null
+	var pulse_time: float = 0.0
+
+	func _init() -> void:
+		name = "TitleJavaOverlay"
+		top_level = true
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(delta: float) -> void:
+		if owner_panel != null:
+			var want_vis: bool = owner_panel.visible and hud_ref != null and not hud_ref.game_started and hud_ref._start_active_view == "title"
+			if visible != want_vis:
+				visible = want_vis
+		if not visible:
+			return
+		step_splash_pulse(delta)
+
+	func step_splash_pulse(delta: float) -> void:
+		if splash_label == null:
+			return
+		splash_label.pivot_offset = splash_label.size * 0.5
+		var reduced: bool = hud_ref != null and hud_ref.settings_system != null and hud_ref.settings_system.reduced_motion
+		if reduced:
+			splash_label.scale = Vector2.ONE
+			return
+		pulse_time += delta
+		# Smooth ~2 Hz scale pulse matching Minecraft: Java Edition splash cadence
+		var wave: float = 0.5 + 0.5 * sin(pulse_time * TAU * 2.0)
+		var s: float = lerpf(1.0, 1.075, wave)
+		splash_label.scale = Vector2(s, s)
+
 
 static func build(hud: HUDController) -> void:
 	hud.start_panel = PanelContainer.new()
+	hud.start_panel.name = "StartPanel"
 	hud.start_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	hud.start_panel.offset_left = 18.0
 	hud.start_panel.offset_right = 458.0
@@ -31,6 +119,7 @@ static func build(hud: HUDController) -> void:
 	hud.add_child(hud.start_panel)
 
 	hud.world_creation_panel = WorldCreationPanelScript.new()
+	hud.world_creation_panel.bind_voice_context(hud.settings_system, hud.dialogue_system)
 	hud.world_creation_panel.back_requested.connect(func(): show_view(hud, "title"))
 	hud.world_creation_panel.open_creator_requested.connect(func():
 		show_view(hud, "creator")
@@ -65,135 +154,298 @@ static func build(hud: HUDController) -> void:
 
 static func _build_title_view(hud: HUDController, root_margin: VBoxContainer) -> void:
 	var v := VBoxContainer.new()
+	v.name = "TitleView"
 	hud._start_view_title = v
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 8)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	var logo_tex := load("res://assets/legends_of_taros_logo.jpg") as Texture2D
-	if logo_tex != null:
-		var logo_frame := PanelContainer.new()
-		var lbox := StyleBoxFlat.new()
-		lbox.bg_color = Color(0.02, 0.02, 0.03, 1.0)
-		lbox.border_color = Color(UITheme.COLOR_BRASS.r, UITheme.COLOR_BRASS.g, UITheme.COLOR_BRASS.b, 0.65)
-		lbox.set_border_width_all(1)
-		lbox.set_corner_radius_all(8)
-		lbox.set_content_margin_all(4)
-		logo_frame.add_theme_stylebox_override("panel", lbox)
-		var logo_rect := TextureRect.new()
-		logo_rect.texture = logo_tex
-		logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		logo_rect.custom_minimum_size = Vector2(0.0, 92.0)
-		logo_frame.add_child(logo_rect)
-		v.add_child(logo_frame)
+	var overlay := _TitleJavaOverlay.new()
+	overlay.hud_ref = hud
+	overlay.owner_panel = hud.start_panel
+	v.add_child(overlay)
+
+	# 1. Wordmark + Edition Subtitle + Tilted Pulsing Splash Text (~12%–28% from top)
+	var header_anchor := Control.new()
+	header_anchor.name = "TitleWordmarkBlock"
+	header_anchor.anchor_left = 0.5
+	header_anchor.anchor_right = 0.5
+	header_anchor.anchor_top = 0.12
+	header_anchor.anchor_bottom = 0.30
+	header_anchor.offset_left = -320.0
+	header_anchor.offset_right = 320.0
+	header_anchor.offset_top = 0.0
+	header_anchor.offset_bottom = 0.0
+	header_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(header_anchor)
+
+	var header_v := VBoxContainer.new()
+	header_v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	header_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	header_v.add_theme_constant_override("separation", 4)
+	header_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_anchor.add_child(header_v)
 
 	var title_h := Label.new()
+	title_h.name = "TitleWordmarkLabel"
 	title_h.text = "LEGENDS OF THE TAROS"
 	title_h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	UITheme.apply_display_font(title_h, 20, UITheme.COLOR_BRASS_BRIGHT)
-	v.add_child(title_h)
+	UITheme.apply_display_font(title_h, 38, Color("#F8ECD0"))
+	title_h.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.07, 0.96))
+	title_h.add_theme_constant_override("outline_size", 6)
+	title_h.add_theme_color_override("font_shadow_color", Color(0.02, 0.02, 0.04, 0.92))
+	title_h.add_theme_constant_override("shadow_offset_x", 2)
+	title_h.add_theme_constant_override("shadow_offset_y", 3)
+	header_v.add_child(title_h)
+
+	var sub_center := CenterContainer.new()
+	sub_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sub_pill := PanelContainer.new()
+	sub_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sub_sb := StyleBoxFlat.new()
+	sub_sb.bg_color = Color(0.05, 0.06, 0.10, 0.58)
+	sub_sb.border_color = Color(0.90, 0.74, 0.39, 0.85)
+	sub_sb.set_border_width_all(1)
+	sub_sb.set_corner_radius_all(3)
+	sub_sb.content_margin_left = 18.0
+	sub_sb.content_margin_right = 18.0
+	sub_sb.content_margin_top = 3.0
+	sub_sb.content_margin_bottom = 3.0
+	sub_pill.add_theme_stylebox_override("panel", sub_sb)
 
 	var title_sub := Label.new()
-	title_sub.text = "The Day Has Come · Fifth Epoch Action RPG"
+	title_sub.name = "TitleEditionSubtitleLabel"
+	title_sub.text = "THE DAY HAS COME"
 	title_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title_sub.add_theme_font_size_override("font_size", 12)
-	title_sub.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
-	v.add_child(title_sub)
-	v.add_child(HSeparator.new())
+	UITheme.apply_display_font(title_sub, 14, Color("#FFF3D1"))
+	title_sub.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.07, 0.95))
+	title_sub.add_theme_constant_override("outline_size", 3)
+	sub_pill.add_child(title_sub)
+	sub_center.add_child(sub_pill)
+	header_v.add_child(sub_center)
 
-	_build_title_buttons(hud, v)
+	# Tilted Pulsing Splash Text anchored at bottom-right corner of the wordmark/subtitle block
+	var splash_lbl := Label.new()
+	splash_lbl.name = "TitleSplashLabel"
+	splash_lbl.text = _TITLE_SPLASHES[Time.get_ticks_msec() % _TITLE_SPLASHES.size()]
+	splash_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	splash_lbl.anchor_left = 1.0
+	splash_lbl.anchor_right = 1.0
+	splash_lbl.anchor_top = 1.0
+	splash_lbl.anchor_bottom = 1.0
+	splash_lbl.offset_left = -250.0
+	splash_lbl.offset_right = 20.0
+	splash_lbl.offset_top = -34.0
+	splash_lbl.offset_bottom = -4.0
+	splash_lbl.rotation_degrees = -19.0
+	UITheme.apply_bold_font(splash_lbl, 16, UITheme.COLOR_JAVA_SPLASH)
+	splash_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.01, 0.96))
+	splash_lbl.add_theme_constant_override("outline_size", 3)
+	splash_lbl.add_theme_color_override("font_shadow_color", Color(0.04, 0.03, 0.01, 0.90))
+	splash_lbl.add_theme_constant_override("shadow_offset_x", 2)
+	splash_lbl.add_theme_constant_override("shadow_offset_y", 2)
+	splash_lbl.pivot_offset = Vector2(135.0, 15.0)
+	splash_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_anchor.add_child(splash_lbl)
+	overlay.splash_label = splash_lbl
+
+	# 2. Centered Button Stack starting around ~46% screen height (Java Edition 1.20/1.21 exact geometry)
+	_build_title_buttons(hud, overlay)
+
+	# 3. Exact Java Edition Corner Footers (100% opaque white with 1px dark drop shadow, inset 10px)
+	var ver_footer := Label.new()
+	ver_footer.name = "TitleVersionFooterLabel"
+	ver_footer.text = "Legends of the Taros v1.0 (Godot 4.3)"
+	ver_footer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	ver_footer.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	ver_footer.offset_left = 10.0
+	ver_footer.offset_bottom = -10.0
+	ver_footer.offset_top = -32.0
+	ver_footer.offset_right = 340.0
+	UITheme.apply_bold_font(ver_footer, 12, Color("#FFFFFF"))
+	ver_footer.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.05, 0.95))
+	ver_footer.add_theme_constant_override("shadow_offset_x", 1)
+	ver_footer.add_theme_constant_override("shadow_offset_y", 1)
+	ver_footer.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.88))
+	ver_footer.add_theme_constant_override("outline_size", 2)
+	ver_footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(ver_footer)
+
+	var copy_btn := Button.new()
+	copy_btn.name = "TitleCopyrightFooterButton"
+	copy_btn.text = "Open-License Community Build · Attribution & Copyright"
+	copy_btn.flat = true
+	copy_btn.set_meta("compact_toggle", true)
+	copy_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	copy_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	copy_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	copy_btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	copy_btn.offset_right = -10.0
+	copy_btn.offset_bottom = -10.0
+	copy_btn.offset_top = -34.0
+	copy_btn.offset_left = -460.0
+	copy_btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var bf: Font = UITheme.get_bold_font()
+	if bf != null:
+		copy_btn.add_theme_font_override("font", bf)
+	copy_btn.add_theme_font_size_override("font_size", 12)
+	copy_btn.add_theme_color_override("font_color", Color("#FFFFFF"))
+	copy_btn.add_theme_color_override("font_hover_color", UITheme.COLOR_JAVA_SPLASH)
+	copy_btn.add_theme_color_override("font_focus_color", UITheme.COLOR_JAVA_SPLASH)
+	copy_btn.add_theme_color_override("font_pressed_color", UITheme.COLOR_BRASS_BRIGHT)
+	copy_btn.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.90))
+	copy_btn.add_theme_constant_override("outline_size", 2)
+	copy_btn.pressed.connect(func(): hud.open_settings_page("credits"))
+	overlay.add_child(copy_btn)
+
 	root_margin.add_child(v)
 
 
-static func _build_title_buttons(hud: HUDController, v: VBoxContainer) -> void:
-	var play_box := VBoxContainer.new()
-	play_box.add_theme_constant_override("separation", 2)
+static func _build_title_buttons(hud: HUDController, overlay: Control) -> void:
+	# Total width = 44 (left flank) + 8 + 400 (primary column) + 8 + 44 (right flank) = 504px
+	var stack := VBoxContainer.new()
+	stack.name = "JavaTitleButtonStack"
+	stack.anchor_left = 0.5
+	stack.anchor_right = 0.5
+	stack.anchor_top = 0.46
+	stack.anchor_bottom = 0.93
+	stack.offset_left = -252.0
+	stack.offset_right = 252.0
+	stack.offset_top = 0.0
+	stack.offset_bottom = 0.0
+	stack.add_theme_constant_override("separation", 8)
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(stack)
+
+	# Primary 1: Singleplayer / Play World (400x44 centered)
+	var row_p1 := CenterContainer.new()
+	row_p1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud._title_continue_btn = Button.new()
-	hud._title_continue_btn.text = "Play"
-	hud._title_continue_btn.custom_minimum_size = Vector2(0.0, 46.0)
-	UITheme.apply_button_icon(hud._title_continue_btn, "checkmark", 18)
+	hud._title_continue_btn.name = "TitleSingleplayerButton"
+	hud._title_continue_btn.text = "Singleplayer / Play World"
+	hud._title_continue_btn.custom_minimum_size = Vector2(400.0, 44.0)
+	UITheme.style_java_button(hud._title_continue_btn, false, 400.0, "primary")
 	hud._title_continue_btn.pressed.connect(func():
-		if hud.save_manager != null and not hud.save_manager.get_latest_slot().is_empty():
-			continue_saved(hud)
-		else:
-			open_worlds_view(hud, "create")
+		open_worlds_view(hud, "select")
 	)
-	play_box.add_child(hud._title_continue_btn)
+	row_p1.add_child(hud._title_continue_btn)
+	stack.add_child(row_p1)
+	hud._title_worlds_btn = hud._title_continue_btn
 
 	hud._title_continue_sub_lbl = Label.new()
-	hud._title_continue_sub_lbl.text = "Start a new world or resume your journey"
-	hud._title_continue_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hud._title_continue_sub_lbl.add_theme_font_size_override("font_size", 11)
-	hud._title_continue_sub_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
-	play_box.add_child(hud._title_continue_sub_lbl)
-	v.add_child(play_box)
+	hud._title_continue_sub_lbl.visible = false
+	row_p1.add_child(hud._title_continue_sub_lbl)
 
-	hud._title_worlds_btn = Button.new()
-	hud._title_worlds_btn.text = "Worlds"
-	hud._title_worlds_btn.custom_minimum_size = Vector2(0.0, 44.0)
-	UITheme.apply_button_icon(hud._title_worlds_btn, "menuList", 16)
-	hud._title_worlds_btn.pressed.connect(func(): open_worlds_view(hud, "select"))
-	v.add_child(hud._title_worlds_btn)
-
-	hud._title_new_btn = hud._title_worlds_btn
-
-	hud._title_creator_btn = Button.new()
-	hud._title_creator_btn.text = "Character Creator"
-	hud._title_creator_btn.custom_minimum_size = Vector2(0.0, 44.0)
-	UITheme.apply_button_icon(hud._title_creator_btn, "star", 16)
-	hud._title_creator_btn.pressed.connect(func():
-		show_view(hud, "creator")
-		apply_live_preview(hud)
+	# Primary 2: Proving Grounds (Tutorial) (400x44 centered)
+	var row_p2 := CenterContainer.new()
+	row_p2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud._title_tutorial_btn = Button.new()
+	hud._title_tutorial_btn.name = "TitleTutorialButton"
+	hud._title_tutorial_btn.text = "Proving Grounds (Tutorial)"
+	hud._title_tutorial_btn.custom_minimum_size = Vector2(400.0, 44.0)
+	UITheme.style_java_button(hud._title_tutorial_btn, false, 400.0, "standard")
+	hud._title_tutorial_btn.pressed.connect(func():
+		if hud.has_method("start_tutorial_mode"):
+			hud.call("start_tutorial_mode")
 	)
-	v.add_child(hud._title_creator_btn)
+	row_p2.add_child(hud._title_tutorial_btn)
+	stack.add_child(row_p2)
 
-	hud._title_mp_btn = Button.new()
-	hud._title_mp_btn.text = "Multiplayer (Co-op)"
-	hud._title_mp_btn.custom_minimum_size = Vector2(0.0, 44.0)
-	UITheme.apply_button_icon(hud._title_mp_btn, "multiplayer", 18)
-	hud._title_mp_btn.pressed.connect(func(): show_view(hud, "multiplayer"))
-	v.add_child(hud._title_mp_btn)
+	# Primary 3: Create New World & Hero (400x44 centered)
+	var row_p3 := CenterContainer.new()
+	row_p3.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud._title_new_btn = Button.new()
+	hud._title_new_btn.name = "TitleCreateWorldHeroButton"
+	hud._title_new_btn.text = "Create New World & Hero"
+	hud._title_new_btn.custom_minimum_size = Vector2(400.0, 44.0)
+	UITheme.style_java_button(hud._title_new_btn, false, 400.0, "standard")
+	hud._title_new_btn.pressed.connect(func():
+		open_worlds_view(hud, "create")
+	)
+	row_p3.add_child(hud._title_new_btn)
+	stack.add_child(row_p3)
+	hud._title_creator_btn = hud._title_new_btn
 
+	# Larger vertical spacer (18px total between primary stack and bottom utility row; 8 + 10 = 18px)
+	var util_spacer := Control.new()
+	util_spacer.name = "JavaUtilityRowSpacer"
+	util_spacer.custom_minimum_size = Vector2(0.0, 10.0)
+	util_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(util_spacer)
+
+	# Bottom Utility Row: [44x44 Voice & Audio] [8px] [196x44 Settings...] [8px] [196x44 Credits & Legal] [8px] [44x44 Accessibility]
 	var util_row := HBoxContainer.new()
+	util_row.name = "JavaBottomUtilityRow"
+	util_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	util_row.add_theme_constant_override("separation", 8)
+	util_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var voice_btn := Button.new()
+	voice_btn.name = "TitleVoiceAudioIconButton"
+	voice_btn.text = ""
+	voice_btn.tooltip_text = "Voices & Audio Settings"
+	voice_btn.custom_minimum_size = Vector2(44.0, 44.0)
+	UITheme.style_java_button(voice_btn, false, 44.0, "icon")
+	voice_btn.add_child(_FlankVectorIcon.new("voice"))
+	voice_btn.pressed.connect(func(): hud.open_settings_page("audio"))
+	hud._title_voice_icon_btn = voice_btn
+	util_row.add_child(voice_btn)
+
 	hud._title_settings_btn = Button.new()
-	hud._title_settings_btn.text = "Settings"
-	hud._title_settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud._title_settings_btn.custom_minimum_size = Vector2(0.0, 44.0)
-	UITheme.apply_button_icon(hud._title_settings_btn, "gear", 16)
+	hud._title_settings_btn.name = "TitleSettingsButton"
+	hud._title_settings_btn.text = "Settings..."
+	hud._title_settings_btn.custom_minimum_size = Vector2(196.0, 44.0)
+	UITheme.style_java_button(hud._title_settings_btn, false, 196.0, "standard")
 	hud._title_settings_btn.pressed.connect(func(): hud.open_settings_page("general"))
 	util_row.add_child(hud._title_settings_btn)
 
 	var cred_btn := Button.new()
-	cred_btn.text = "Credits"
-	cred_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cred_btn.custom_minimum_size = Vector2(0.0, 44.0)
-	UITheme.apply_button_icon(cred_btn, "information", 16)
+	cred_btn.name = "TitleCreditsButton"
+	cred_btn.text = "Credits & Legal"
+	cred_btn.custom_minimum_size = Vector2(196.0, 44.0)
+	UITheme.style_java_button(cred_btn, false, 196.0, "standard")
 	cred_btn.pressed.connect(func(): hud.open_settings_page("credits"))
 	hud._title_credits_btn = cred_btn
 	util_row.add_child(cred_btn)
-	v.add_child(util_row)
+
+	var a11y_btn := Button.new()
+	a11y_btn.name = "TitleAccessibilityIconButton"
+	a11y_btn.text = ""
+	a11y_btn.tooltip_text = "Accessibility & HUD Settings"
+	a11y_btn.custom_minimum_size = Vector2(44.0, 44.0)
+	UITheme.style_java_button(a11y_btn, false, 44.0, "icon")
+	a11y_btn.add_child(_FlankVectorIcon.new("accessibility"))
+	a11y_btn.pressed.connect(func(): hud.open_settings_page("general"))
+	hud._title_accessibility_icon_btn = a11y_btn
+	util_row.add_child(a11y_btn)
+
+	stack.add_child(util_row)
+
+	# Clean secondary split pair (196 | 8 | 196 = 400px): Multiplayer (Co-op) | Quit Game
+	var extra_center := CenterContainer.new()
+	extra_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var extra_row := HBoxContainer.new()
+	extra_row.name = "JavaSecondaryUtilityRow"
+	extra_row.add_theme_constant_override("separation", 8)
+
+	hud._title_mp_btn = Button.new()
+	hud._title_mp_btn.name = "TitleMultiplayerButton"
+	hud._title_mp_btn.text = "Multiplayer (Co-op)"
+	hud._title_mp_btn.custom_minimum_size = Vector2(196.0, 44.0)
+	UITheme.style_java_button(hud._title_mp_btn, false, 196.0, "standard")
+	hud._title_mp_btn.pressed.connect(func(): show_view(hud, "multiplayer"))
+	extra_row.add_child(hud._title_mp_btn)
 
 	hud._title_quit_btn = Button.new()
+	hud._title_quit_btn.name = "TitleQuitButton"
 	hud._title_quit_btn.text = "Quit Game"
-	hud._title_quit_btn.custom_minimum_size = Vector2(0.0, 44.0)
-	UITheme.apply_button_icon(hud._title_quit_btn, "power", 16)
+	hud._title_quit_btn.custom_minimum_size = Vector2(196.0, 44.0)
+	UITheme.style_java_button(hud._title_quit_btn, false, 196.0, "danger")
 	hud._title_quit_btn.pressed.connect(func(): _on_title_quit_pressed(hud))
-	v.add_child(hud._title_quit_btn)
+	extra_row.add_child(hud._title_quit_btn)
 
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(spacer)
-
-	var note := Label.new()
-	note.text = "Controller & KBM Ready · [Esc] Pause · v0.9"
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	note.add_theme_font_size_override("font_size", 11)
-	note.add_theme_color_override("font_color", UITheme.COLOR_TEXT_DISABLED)
-	v.add_child(note)
+	extra_center.add_child(extra_row)
+	stack.add_child(extra_center)
 
 
 static func _on_title_quit_pressed(hud: HUDController) -> void:
@@ -236,8 +488,21 @@ static func _build_creator_view(hud: HUDController, root_margin: VBoxContainer) 
 	_build_creator_tab_identity(hud, tabs_stack)
 	_build_creator_tab_face(hud, tabs_stack)
 	_build_creator_tab_build(hud, tabs_stack)
+	_ensure_creator_dropdown_bounds(tabs_stack)
 	_build_creator_footer(hud, v)
 	root_margin.add_child(v)
+
+
+static func _ensure_creator_dropdown_bounds(node: Node) -> void:
+	if node is OptionButton:
+		var opt := node as OptionButton
+		opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		opt.fit_to_longest_item = false
+		opt.clip_text = true
+		opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		opt.custom_minimum_size = Vector2(maxf(opt.custom_minimum_size.x, 120.0), maxf(opt.custom_minimum_size.y, 34.0))
+	for child in node.get_children():
+		_ensure_creator_dropdown_bounds(child)
 
 
 static func _build_creator_body_and_tabs(hud: HUDController, v: VBoxContainer) -> void:
@@ -323,6 +588,7 @@ static func _build_creator_tab_identity(hud: HUDController, tabs_stack: VBoxCont
 	hud.start_name_edit = LineEdit.new()
 	hud.start_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud.start_name_edit.placeholder_text = "Character Name"
+	UITheme.style_java_input(hud.start_name_edit, false)
 	name_row.add_child(hud.start_name_edit)
 	var rand_name_btn := Button.new()
 	rand_name_btn.text = "Random"
@@ -369,6 +635,42 @@ static func _build_creator_tab_identity(hud: HUDController, tabs_stack: VBoxCont
 	hud.start_race_lineage_label.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
 	tab.add_child(hud.start_race_lineage_label)
 
+	var voice_lbl := Label.new()
+	voice_lbl.text = "Character Voice (Real-Life Human Actor / Custom):"
+	tab.add_child(voice_lbl)
+	var voice_row := HBoxContainer.new()
+	voice_row.add_theme_constant_override("separation", 6)
+	var voice_opt := OptionButton.new()
+	voice_opt.name = "CreatorVoiceProfileOption"
+	voice_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v_ids: Array[String] = []
+	for pid: String in SettingsSystem.PLAYER_VOICE_PROFILES:
+		v_ids.append(pid)
+		voice_opt.add_item(pid.replace("_", " ").capitalize())
+	if hud.settings_system != null:
+		voice_opt.selected = maxi(0, v_ids.find(hud.settings_system.player_voice_profile))
+	voice_opt.item_selected.connect(func(idx: int):
+		if idx >= 0 and idx < v_ids.size() and hud.settings_system != null:
+			hud.settings_system.player_voice_profile = v_ids[idx]
+			hud._apply_settings_now()
+			UITheme.play_ui_sfx("click", voice_opt)
+	)
+	voice_row.add_child(voice_opt)
+	var vprev_btn := Button.new()
+	vprev_btn.name = "CreatorVoicePreviewButton"
+	vprev_btn.text = "▶ Preview"
+	UITheme.style_java_button(vprev_btn, hud.settings_system != null and hud.settings_system.high_contrast_hud, 88.0, "standard")
+	vprev_btn.pressed.connect(func():
+		UITheme.play_ui_sfx("click", vprev_btn)
+		if hud.dialogue_system != null and hud.settings_system != null:
+			if hud.settings_system.player_voice_profile == "custom_user" and hud.dialogue_system.has_method("preview_custom_voice"):
+				hud.dialogue_system.call("preview_custom_voice")
+			elif hud.dialogue_system.has_method("preview_player_voice"):
+				hud.dialogue_system.call("preview_player_voice", hud.settings_system.player_voice_profile)
+	)
+	voice_row.add_child(vprev_btn)
+	tab.add_child(voice_row)
+
 	var slbl := Label.new()
 	slbl.text = "World Seed:"
 	tab.add_child(slbl)
@@ -376,7 +678,9 @@ static func _build_creator_tab_identity(hud: HUDController, tabs_stack: VBoxCont
 	seed_row.add_theme_constant_override("separation", 6)
 	hud.start_seed_edit = LineEdit.new()
 	hud.start_seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud.start_seed_edit.placeholder_text = "Leave blank for a random seed"
 	hud.start_seed_edit.text = str(WorldManager.DEFAULT_WORLD_SEED)
+	UITheme.style_java_input(hud.start_seed_edit, false)
 	seed_row.add_child(hud.start_seed_edit)
 	var rnd_seed_btn := Button.new()
 	rnd_seed_btn.text = "Random"
@@ -507,16 +811,17 @@ static func _build_creator_footer(hud: HUDController, v: VBoxContainer) -> void:
 	var cr_foot := HBoxContainer.new()
 	cr_foot.add_theme_constant_override("separation", 8)
 	hud._creator_back_btn = Button.new()
-	hud._creator_back_btn.text = "Back to Title"
+	hud._creator_back_btn.text = "Back"
 	hud._creator_back_btn.custom_minimum_size = Vector2(136.0, 48.0)
-	hud._creator_back_btn.pressed.connect(func(): show_view(hud, "title"))
+	UITheme.style_java_button(hud._creator_back_btn, false, 136.0, "standard")
+	hud._creator_back_btn.pressed.connect(func(): open_worlds_view(hud, "create"))
 	cr_foot.add_child(hud._creator_back_btn)
 
 	hud._creator_enter_btn = Button.new()
-	hud._creator_enter_btn.text = "NEXT: WORLD"
+	hud._creator_enter_btn.text = "Done · World Setup"
 	hud._creator_enter_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud._creator_enter_btn.custom_minimum_size = Vector2(0.0, 48.0)
-	UITheme.apply_button_icon(hud._creator_enter_btn, "star", 18)
+	UITheme.style_java_button(hud._creator_enter_btn, false, 0.0, "primary")
 	hud._creator_enter_btn.pressed.connect(func():
 		apply_live_preview(hud)
 		open_worlds_view(hud, "create")
@@ -619,10 +924,12 @@ static func _build_mp_host_join_controls(hud: HUDController, mp_v: VBoxContainer
 	hud._mp_host_edit = LineEdit.new()
 	hud._mp_host_edit.placeholder_text = "Host / IP (e.g. 127.0.0.1)"
 	hud._mp_host_edit.text = "127.0.0.1"
+	UITheme.style_java_input(hud._mp_host_edit, false)
 	mp_v.add_child(hud._mp_host_edit)
 
 	hud._mp_code_edit = LineEdit.new()
 	hud._mp_code_edit.placeholder_text = "Room Code (e.g. TAROS-...)"
+	UITheme.style_java_input(hud._mp_code_edit, false)
 	mp_v.add_child(hud._mp_code_edit)
 
 	var join_act_row := HBoxContainer.new()
@@ -704,6 +1011,26 @@ static func _build_mp_unavailable_modes(hud: HUDController, mp_v: VBoxContainer)
 		mp_v.add_child(row_card)
 
 
+static func sync_start_panel_backdrop(hud: HUDController) -> void:
+	if hud.start_panel == null:
+		return
+	var hc: bool = hud.settings_system != null and hud.settings_system.high_contrast_hud
+	if hud._start_active_view == "title":
+		# Full-bleed un-scrimmed sunlit panorama on Title Screen!
+		hud.start_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		hud.start_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	else:
+		UITheme.style_panel(hud.start_panel, true, UITheme.COLOR_BRASS, hc, 14, 12)
+		hud.start_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	if hud._start_view_title != null:
+		var ov: Control = hud._start_view_title.get_node_or_null("TitleJavaOverlay") as Control
+		if ov != null:
+			ov.visible = hud.start_panel.visible and not hud.game_started and hud._start_active_view == "title"
+	if not hud.game_started and hud.player != null and hud.player.avatar_root != null:
+		var on_title_view: bool = hud.start_panel.visible and hud._start_active_view == "title" and (hud.world_creation_panel == null or not hud.world_creation_panel.visible)
+		hud.player.avatar_root.visible = not on_title_view
+
+
 static func show_view(hud: HUDController, view_id: String) -> void:
 	hud._start_active_view = view_id if view_id in ["title", "creator", "multiplayer"] else "title"
 	hud._title_quit_armed = false
@@ -719,6 +1046,7 @@ static func show_view(hud: HUDController, view_id: String) -> void:
 		hud._start_view_creator.visible = (hud._start_active_view == "creator")
 	if hud._start_view_multiplayer != null:
 		hud._start_view_multiplayer.visible = (hud._start_active_view == "multiplayer")
+	sync_start_panel_backdrop(hud)
 	if hud._start_active_view == "title":
 		refresh_title_state(hud)
 		if hud._title_continue_btn != null and hud._title_continue_btn.is_inside_tree():
@@ -733,6 +1061,7 @@ static func show_view(hud: HUDController, view_id: String) -> void:
 		refresh_mp_state(hud)
 		if hud._mp_host_btn != null and hud._mp_host_btn.is_inside_tree():
 			hud._mp_host_btn.grab_focus()
+	hud._sync_gameplay_hud_visibility()
 
 
 static func open_worlds_view(hud: HUDController, sub_view: String = "select") -> void:
@@ -741,13 +1070,16 @@ static func open_worlds_view(hud: HUDController, sub_view: String = "select") ->
 		hud._title_quit_btn.text = "Quit Game"
 	if hud.start_panel != null:
 		hud.start_panel.visible = false
+	sync_start_panel_backdrop(hud)
 	if hud.world_creation_panel != null:
+		hud.world_creation_panel.bind_voice_context(hud.settings_system, hud.dialogue_system)
 		hud.world_creation_panel.refresh_saved_worlds(hud.save_manager)
 		if hud.start_seed_edit != null and not hud.start_seed_edit.text.strip_edges().is_empty():
 			hud.world_creation_panel.set_seed_text(hud.start_seed_edit.text.strip_edges())
 		sync_world_hero_summary(hud)
 		hud.world_creation_panel.show_view(sub_view)
 		hud.world_creation_panel.visible = true
+	hud._sync_gameplay_hud_visibility()
 
 
 static func refresh_title_state(hud: HUDController) -> void:
@@ -755,14 +1087,10 @@ static func refresh_title_state(hud: HUDController) -> void:
 	var has_save: bool = not latest_slot.is_empty()
 	if hud._title_continue_btn != null:
 		hud._title_continue_btn.disabled = false
-		hud._title_continue_btn.text = "Continue Journey" if has_save else "Play"
+		hud._title_continue_btn.text = "Singleplayer / Play World"
+		hud._title_continue_btn.tooltip_text = ("Select World · Latest save: %s" % latest_slot.capitalize()) if has_save else "Select or create a singleplayer world"
 	if hud._title_continue_sub_lbl != null:
-		if has_save:
-			hud._title_continue_sub_lbl.text = "Resume latest save (%s slot)" % latest_slot.capitalize()
-			hud._title_continue_sub_lbl.add_theme_color_override("font_color", Color("#4FC4A6"))
-		else:
-			hud._title_continue_sub_lbl.text = "Create a new world and begin your adventure"
-			hud._title_continue_sub_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+		hud._title_continue_sub_lbl.text = ("Resume latest save (%s slot)" % latest_slot.capitalize()) if has_save else "Create a new world and begin your adventure"
 	refresh_mp_state(hud)
 
 
@@ -819,9 +1147,8 @@ static func sync_creator_tab_pills(hud: HUDController) -> void:
 		var tb: Button = hud._creator_tab_buttons[k] as Button
 		if tb != null:
 			var is_sel: bool = (String(k) == hud._creator_active_tab)
-			var base: String = String(tab_labels.get(k, String(k)))
-			tb.text = ("● " + base) if is_sel else base
-			UITheme.style_pill(tb, UITheme.COLOR_BRASS, UITheme.COLOR_SLATE, hc, is_sel, 6)
+			tb.text = String(tab_labels.get(k, String(k)))
+			UITheme.style_java_tab_button(tb, is_sel, hc)
 
 
 static func apply_live_preview(hud: HUDController) -> void:
@@ -877,7 +1204,7 @@ static func refresh_race_lineage(hud: HUDController) -> void:
 
 static func continue_saved(hud: HUDController) -> void:
 	if hud.save_manager == null or hud.save_manager.get_latest_slot().is_empty():
-		hud.push_log("No save file found — create a hero in New Journey.")
+		hud.push_log("No save file found — create a hero in Create New World.")
 		refresh_title_state(hud)
 		return
 	if hud.player != null and hud.player.appearance_state.is_empty():
@@ -933,7 +1260,7 @@ static func confirm_starter(hud: HUDController) -> void:
 		hud.core_loop.start()
 	if hud._sync_settings_ui.is_valid():
 		hud._sync_settings_ui.call()
-	hud.push_log("Entered world as %s (%s · %s). Press [F1] for Controls." % [chosen_name, race_data["name"], job_label])
+	hud.push_log("Entered world as %s (%s · %s). Press [F1] Controls · [T] Chat." % [chosen_name, race_data["name"], job_label])
 	if hud.dialogue_system != null and hud.story_system != null and not hud.story_system.seen_cutscenes.has("prologue"):
 		hud.story_system.seen_cutscenes["prologue"] = true
 		hud.dialogue_system.play_cutscene("prologue")
@@ -964,14 +1291,21 @@ static func _sync_creator_job_from_id(hud: HUDController, job_id: String) -> voi
 static func _enter_gameplay(hud: HUDController) -> void:
 	if hud.start_panel != null:
 		hud.start_panel.visible = false
+	sync_start_panel_backdrop(hud)
 	if hud.world_creation_panel != null:
 		hud.world_creation_panel.visible = false
 	hud.game_started = true
 	hud._minimap_dirty = true
+	var want_creative: bool = String(hud._active_world_config.get("game_mode", "")).to_lower() == "creative"
+	if not hud._active_world_config.is_empty():
+		if hud.player != null:
+			hud.player.set_creative_mode(want_creative)
+		if hud.settings_system != null:
+			hud.settings_system.creative_mode = want_creative
 	hud._gameplay_builder.on_enter_world(hud)
 	hud._sync_gameplay_hud_visibility()
 	if hud.combat != null:
-		hud.combat.survival_active = true
+		hud.combat.survival_active = not want_creative
 	if hud.player != null:
 		hud.player.set_preview_mode(false)
 		hud.player.set_ui_blocking(false)
@@ -986,6 +1320,7 @@ static func start_new_world_flow(hud: HUDController, config: Dictionary) -> void
 		hud.world_creation_panel.visible = false
 	if hud.start_panel != null:
 		hud.start_panel.visible = false
+	sync_start_panel_backdrop(hud)
 
 	var is_headless: bool = DisplayServer.get_name() == "headless"
 	var reduced: bool = hud.settings_system != null and hud.settings_system.reduced_motion
@@ -1029,6 +1364,7 @@ static func _launch_saved_world_with_loading(hud: HUDController, slot_name: Stri
 		hud.world_creation_panel.visible = false
 	if hud.start_panel != null:
 		hud.start_panel.visible = false
+	sync_start_panel_backdrop(hud)
 	if hud.loading_screen_overlay == null:
 		if hud.save_manager != null and hud.save_manager.load_game(slot_name):
 			_enter_gameplay(hud)
@@ -1141,6 +1477,8 @@ static func return_to_title(hud: HUDController) -> void:
 	hud._paused_by_esc_menu = false
 	hud._opened_settings_from_title = false
 	hud.game_started = false
+	if hud.has_method("close_chat_log_input"):
+		hud.call("close_chat_log_input")
 	if hud.world_creation_panel != null:
 		hud.world_creation_panel.visible = false
 	if hud.loading_screen_overlay != null:

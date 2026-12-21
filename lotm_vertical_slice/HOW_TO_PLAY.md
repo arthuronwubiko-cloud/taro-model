@@ -230,3 +230,18 @@ Open the Command Console with **`/`** at any time:
 
 For **every syntax pathway, option, and argument**, read [lotm_vertical_slice/WIKI_COMMANDS.md](lotm_vertical_slice/WIKI_COMMANDS.md).
 
+---
+
+## 10. Expanded Vertical Slice Systems (Shipped)
+
+- **26 Adult Character Variants & Shared NPCs:** `18` Quaternius (`CC0 1.0`) adult rigs + `8` Vault Models (`CC-BY 4.0`) stylized heroes normalized via Blender, shared across both the Character Creator and randomized village NPCs.
+- **34 Non-Chibi Creatures, 4 Shiny! Variants & 3 Anti-Cheese Bosses:** Grounded non-chibi fauna plus `4` rare `Shiny!` variants (*Solar-Gilded*, *Abyssal-Prism*, *Astral-Flame*, *Frost-Crystal*), `3` Anti-Cheese Boss encounters, and collectable **Taros Soul Orbs**.
+- **25+ CC0 Weapons & 3D Grapple Hook:** Expanded melee/ranged CC0 arsenal paired with physics-driven 3D grapple hook traversal.
+- **4-Tier Sailing Boats & 9 Mystic Fruits (Mine Piece-Inspired):** Craft and sail `4` vessel tiers from Harbor of Dawn and wield `9` Elemental, Beast-Form, or Arcane Mystic Fruits (deep ocean water weakens fruit users).
+- **ARK / S+ / CS / CKF Crafting & Shelter Building (Zero Level Locks):** All workstations, shelter pieces, job houses, ship parts, charms, and elixirs unlock at **Level 1+**—pulling from nearby station storage first. Includes **6 Starting Jobs**, **36 Profession Level-Up Items**, and **5-Tier Villager Trades**.
+- **Minecraft 20-Minute Day/Night, Beds & Insomnia:** Full 20-minute solar cycle; rest at placed Camp Beds or Canopy Beds to restore health and stave off rising Insomnia.
+- **JourneyMap Standard-Color Minimap, 6 Natural Caves & Odyssey Sanctuary:** Color-coded minimap with legend, `6` explorable crystal caves, the coastal **Odyssey Sanctuary** island, **Arcane Spyglass (`F4`)**, and **Creature Finder (`F6`)**.
+- **Real-Life Human Voices, Custom Drop-In & Interaction-Only Audio:** Natural human voice synthesis that speaks only on direct NPC interaction, plus custom voice drop-in support.
+- **Top-50 UI/UX & Valorant/Apex Gated Tutorial Mode:** Includes a Radial Wheel, Dynamic Crosshair, Top Compass bar, Colorblind Accessibility presets, and a step-by-step gated tutorial mode for new saves.
+
+

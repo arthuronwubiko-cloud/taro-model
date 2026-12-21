@@ -164,36 +164,36 @@ func _remove_dir_recursive(path: String) -> void:
 
 
 func clear_mesh_refs_recursive(n: Node) -> void:
+	NodeUtils.clear_meshes_recursive(n)
+
+
+## Frees every MeshInstance3D under `n` individually in two passes:
+## Pass 1 nulls `.mesh` and `.skin` on ALL found MeshInstance3Ds (and particle/multimesh nodes)
+## BEFORE freeing any node so nested child MeshInstance3Ds never outlive their Mesh RID;
+## Pass 2 detaches and frees from leaves up (reverse post-order).
+func free_mesh_instances_recursive(n: Node) -> void:
 	if n == null or not is_instance_valid(n):
 		return
-	if n is MeshInstance3D:
-		var mi: MeshInstance3D = n as MeshInstance3D
-		mi.mesh = null
-	for c in n.get_children():
-		clear_mesh_refs_recursive(c)
-
-
-## Frees every MeshInstance3D under `n` individually (mesh nulled first, detached
-## from its parent). Freeing the whole tree at once makes the dummy renderer call
-## mesh_get_surface_count on an already-released mesh RID ("Parameter m is null").
-func free_mesh_instances_recursive(n: Node) -> void:
 	var found: Array[MeshInstance3D] = []
 	collect_mesh_instances_recursive(n, found)
 	for mi in found:
+		if is_instance_valid(mi):
+			mi.skin = null
+			mi.skeleton = NodePath()
+			mi.mesh = null
+	_detach_particle_and_multimesh_meshes(n)
+	for idx in range(found.size() - 1, -1, -1):
+		var mi: MeshInstance3D = found[idx]
 		if mi == n or not is_instance_valid(mi):
 			continue
-		mi.mesh = null
 		var mp: Node = mi.get_parent()
 		if mp != null:
 			mp.remove_child(mi)
 		mi.free()
-	if n is MeshInstance3D:
-		(n as MeshInstance3D).mesh = null
-	_detach_particle_and_multimesh_meshes(n)
 
 
-## CPUParticles3D / MultiMeshInstance3D keep an internal multimesh bound to a mesh RID;
-## dropping that mesh before the node is freed avoids a stale dirty-instance update.
+## CPUParticles3D / GPUParticles3D / MultiMeshInstance3D keep internal mesh RIDs;
+## dropping those meshes before the node is freed avoids a stale dirty-instance update.
 func _detach_particle_and_multimesh_meshes(n: Node) -> void:
 	if n == null or not is_instance_valid(n):
 		return
@@ -201,8 +201,19 @@ func _detach_particle_and_multimesh_meshes(n: Node) -> void:
 		var cp: CPUParticles3D = n as CPUParticles3D
 		cp.emitting = false
 		cp.mesh = null
+	elif n is GPUParticles3D:
+		var gp: GPUParticles3D = n as GPUParticles3D
+		gp.emitting = false
+		gp.draw_pass_1 = null
 	elif n is MultiMeshInstance3D:
-		(n as MultiMeshInstance3D).multimesh = null
+		var mmi: MultiMeshInstance3D = n as MultiMeshInstance3D
+		if mmi.multimesh != null:
+			mmi.multimesh.instance_count = 0
+			mmi.multimesh.mesh = null
+		mmi.multimesh = null
+	elif n is Label3D:
+		var lbl: Label3D = n as Label3D
+		lbl.text = ""
 	for c in n.get_children():
 		_detach_particle_and_multimesh_meshes(c)
 
@@ -212,6 +223,9 @@ func cleanup_tracked() -> void:
 		var n: Node = _tracked_nodes[i]
 		if n != null and is_instance_valid(n):
 			free_mesh_instances_recursive(n)
+	for i in range(_tracked_nodes.size() - 1, -1, -1):
+		var n: Node = _tracked_nodes[i]
+		if n != null and is_instance_valid(n):
 			var p: Node = n.get_parent()
 			if p != null and is_instance_valid(p):
 				p.remove_child(n)

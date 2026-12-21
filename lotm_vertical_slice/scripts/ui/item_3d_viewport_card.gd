@@ -417,6 +417,7 @@ static func clear_viewport_pool() -> void:
 		RenderingServer.frame_post_draw.disconnect(_on_bake_frame_post_draw)
 	for vp in _viewport_pool:
 		if is_instance_valid(vp):
+			NodeUtils.clear_meshes_recursive(vp)
 			if vp.get_parent() != null:
 				vp.get_parent().remove_child(vp)
 			vp.free()

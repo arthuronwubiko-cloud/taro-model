@@ -20,6 +20,16 @@ const COLOR_EMERALD := Color("#3A9D7A")
 const COLOR_CYAN := Color("#56C8E8")
 const COLOR_SHADOW := Color(0.04, 0.05, 0.07, 0.88)
 
+const COLOR_JAVA_SPLASH := Color("#FFE852")
+const COLOR_JAVA_XP := Color("#7CFF5B")
+const COLOR_JAVA_XP_DARK := Color("#132310")
+const COLOR_JAVA_HARDCORE := Color("#FF5555")
+const COLOR_JAVA_SPECIAL := Color("#FFE066")
+const COLOR_JAVA_FOCUS_BORDER := Color("#FFF6D6")
+const COLOR_RPG_HP := Color("#D9383A")
+const COLOR_RPG_SP := Color("#3888F2")
+const COLOR_RPG_ST := Color("#E6A832")
+
 const MIN_TARGET_PX: int = 44
 const FOCUS_RING_WIDTH: int = 2
 
@@ -514,3 +524,368 @@ static func style_progress_bar(
 	bar.add_theme_stylebox_override("background", bg_sb)
 	bar.add_theme_stylebox_override("fill", fill_sb)
 	bar.add_theme_color_override("font_color", COLOR_PARCHMENT)
+
+
+const COLORBLIND_MODES: Array[String] = ["off", "protanopia", "deuteranopia", "tritanopia"]
+
+
+static func remap_color_for_accessibility(col: Color, mode: String = "off") -> Color:
+	var m: String = mode.to_lower().strip_edges()
+	if m.is_empty() or m == "off" or m == "none":
+		return col
+	var r: float = col.r
+	var g: float = col.g
+	var b: float = col.b
+	var out_r: float = r
+	var out_g: float = g
+	var out_b: float = b
+	match m:
+		"protanopia":
+			# Shift red-green axis toward high-contrast blue/gold/amber
+			out_r = clampf(0.18 * r + 0.52 * g + 0.30 * b, 0.0, 1.0)
+			out_g = clampf(0.12 * r + 0.62 * g + 0.26 * b, 0.0, 1.0)
+			out_b = clampf(0.55 * r + 0.05 * g + 0.72 * b, 0.0, 1.0)
+			if r > g + 0.18:
+				out_r = clampf(r * 0.96, 0.0, 1.0)
+				out_g = clampf(g * 0.45 + 0.22 * r, 0.0, 1.0)
+				out_b = clampf(b * 0.35 + 0.58 * r, 0.0, 1.0)
+			elif g > r + 0.14:
+				out_r = clampf(0.10 + r * 0.28, 0.0, 1.0)
+				out_g = clampf(0.76 * g + 0.18, 0.0, 1.0)
+				out_b = clampf(0.88 * maxf(b, g * 0.85), 0.0, 1.0)
+		"deuteranopia":
+			# Okabe-Ito inspired blue/vermilion-orange/yellow separation
+			out_r = clampf(0.625 * r + 0.375 * g, 0.0, 1.0)
+			out_g = clampf(0.300 * r + 0.520 * g + 0.180 * b, 0.0, 1.0)
+			out_b = clampf(0.280 * g + 0.780 * b, 0.0, 1.0)
+			if r > g + 0.18:
+				out_r = clampf(0.95 * r + 0.05, 0.0, 1.0)
+				out_g = clampf(0.50 * r + 0.15 * g, 0.0, 1.0)
+				out_b = clampf(0.12 + 0.25 * b, 0.0, 1.0)
+			elif g > r + 0.14:
+				out_r = clampf(0.12 + 0.20 * r, 0.0, 1.0)
+				out_g = clampf(0.62 * g + 0.12, 0.0, 1.0)
+				out_b = clampf(0.90 * maxf(b, g * 0.90), 0.0, 1.0)
+		"tritanopia":
+			# Shift blue-yellow axis toward high-contrast crimson/cyan/teal
+			out_r = clampf(0.95 * r + 0.05 * g, 0.0, 1.0)
+			out_g = clampf(0.08 * r + 0.43 * g + 0.49 * b, 0.0, 1.0)
+			out_b = clampf(0.47 * g + 0.53 * b, 0.0, 1.0)
+			if b > r + 0.16 and b > g + 0.08:
+				out_r = clampf(0.08 + 0.12 * r, 0.0, 1.0)
+				out_g = clampf(0.72 * b + 0.22 * g, 0.0, 1.0)
+				out_b = clampf(0.78 * b + 0.12, 0.0, 1.0)
+	return Color(out_r, out_g, out_b, col.a)
+
+
+static func animate_panel_open(panel: Control, reduced_motion: bool = false, duration: float = 0.18) -> void:
+	if panel == null:
+		return
+	if panel.has_meta("_taros_modal_tween"):
+		var old_tw: Variant = panel.get_meta("_taros_modal_tween")
+		if old_tw is Tween and (old_tw as Tween).is_valid():
+			(old_tw as Tween).kill()
+	panel.visible = true
+	if reduced_motion or not panel.is_inside_tree() or duration <= 0.0:
+		panel.modulate.a = 1.0
+		panel.scale = Vector2.ONE
+		return
+	panel.pivot_offset = panel.size * 0.5
+	panel.modulate.a = 0.0
+	panel.scale = Vector2(0.97, 0.97)
+	var tw: Tween = panel.create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_CUBIC)
+	tw.set_ease(Tween.EASE_OUT)
+	tw.tween_property(panel, "modulate:a", 1.0, duration)
+	tw.tween_property(panel, "scale", Vector2.ONE, duration)
+	panel.set_meta("_taros_modal_tween", tw)
+
+
+static func animate_panel_close(panel: Control, reduced_motion: bool = false, duration: float = 0.13) -> void:
+	if panel == null:
+		return
+	if panel.has_meta("_taros_modal_tween"):
+		var old_tw: Variant = panel.get_meta("_taros_modal_tween")
+		if old_tw is Tween and (old_tw as Tween).is_valid():
+			(old_tw as Tween).kill()
+	if reduced_motion or not panel.is_inside_tree() or not panel.visible or duration <= 0.0:
+		panel.visible = false
+		panel.modulate.a = 1.0
+		panel.scale = Vector2.ONE
+		return
+	panel.pivot_offset = panel.size * 0.5
+	var tw: Tween = panel.create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_CUBIC)
+	tw.set_ease(Tween.EASE_IN)
+	tw.tween_property(panel, "modulate:a", 0.0, duration)
+	tw.tween_property(panel, "scale", Vector2(0.975, 0.975), duration)
+	tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(panel):
+			panel.visible = false
+			panel.modulate.a = 1.0
+			panel.scale = Vector2.ONE
+	)
+	panel.set_meta("_taros_modal_tween", tw)
+
+
+static func play_ui_sfx(kind: String = "click", _node: Node = null) -> void:
+	if AudioManager.instance == null:
+		return
+	var k: String = kind.to_lower().strip_edges()
+	var sfx_id: String = "ui_click"
+	var vol_db: float = -6.0
+	var pitch: float = 1.0
+	match k:
+		"hover":
+			sfx_id = "ui_hover"
+			vol_db = -14.0
+			pitch = 1.12
+		"open":
+			sfx_id = "ui_open"
+			vol_db = -8.0
+			pitch = 1.04
+		"close":
+			sfx_id = "ui_close"
+			vol_db = -9.0
+			pitch = 0.90
+		"confirm":
+			sfx_id = "ui_confirm"
+			vol_db = -6.0
+			pitch = 1.08
+		"error":
+			sfx_id = "ui_error"
+			vol_db = -7.0
+			pitch = 0.78
+		_:
+			sfx_id = "ui_click"
+			vol_db = -8.0
+			pitch = 1.0
+	if AudioManager.instance.has_method("play_ui_sfx"):
+		AudioManager.instance.call("play_ui_sfx", k)
+	elif AudioManager.instance.has_method("play_sfx"):
+		AudioManager.instance.call("play_sfx", sfx_id, vol_db, pitch)
+
+
+static func bind_button_sfx(btn: BaseButton) -> void:
+	if btn == null or btn.has_meta("_taros_sfx_bound"):
+		return
+	btn.set_meta("_taros_sfx_bound", true)
+	btn.mouse_entered.connect(func() -> void:
+		if not btn.disabled:
+			play_ui_sfx("hover", btn)
+	)
+	btn.pressed.connect(func() -> void:
+		play_ui_sfx("click", btn)
+	)
+
+
+static func style_java_button(
+	btn: Button,
+	high_contrast: bool = false,
+	min_width: float = 0.0,
+	variant: String = "standard",
+	pad_h: int = 12,
+	pad_v: int = 8
+) -> void:
+	if btn == null:
+		return
+	if not btn.has_meta("compact_toggle"):
+		btn.custom_minimum_size = Vector2(
+			maxf(btn.custom_minimum_size.x, min_width),
+			maxf(btn.custom_minimum_size.y, float(MIN_TARGET_PX))
+		)
+	var norm_bg := Color(0.18, 0.21, 0.28, 0.94)
+	var hov_bg := Color(0.25, 0.30, 0.40, 0.98)
+	var prs_bg := Color(0.11, 0.13, 0.18, 0.98)
+	var norm_bd := COLOR_BRASS_BRIGHT if high_contrast else Color(0.60, 0.64, 0.74, 0.92)
+	var txt_col := Color("#FFFFFF")
+	match variant:
+		"primary":
+			norm_bg = Color(0.21, 0.25, 0.34, 0.96)
+			hov_bg = Color(0.29, 0.35, 0.47, 0.99)
+			norm_bd = COLOR_BRASS_BRIGHT
+		"danger":
+			norm_bg = Color(0.38, 0.14, 0.18, 0.95)
+			hov_bg = Color(0.52, 0.19, 0.24, 0.98)
+			prs_bg = Color(0.26, 0.09, 0.12, 0.98)
+			norm_bd = COLOR_CRIMSON_BRIGHT
+		"icon":
+			pad_h = 4
+			pad_v = 4
+
+	var sb_norm := StyleBoxFlat.new()
+	sb_norm.bg_color = norm_bg
+	sb_norm.border_color = norm_bd
+	sb_norm.border_width_top = 2 if high_contrast else 1
+	sb_norm.border_width_left = 2 if high_contrast else 1
+	sb_norm.border_width_right = 2 if high_contrast else 1
+	sb_norm.border_width_bottom = 2
+	sb_norm.set_corner_radius_all(2)
+	sb_norm.shadow_color = Color(0.02, 0.03, 0.05, 0.85)
+	sb_norm.shadow_size = 1
+	sb_norm.shadow_offset = Vector2(0.0, 1.0)
+	sb_norm.content_margin_left = float(pad_h)
+	sb_norm.content_margin_right = float(pad_h)
+	sb_norm.content_margin_top = float(pad_v)
+	sb_norm.content_margin_bottom = float(pad_v)
+
+	var sb_hov := StyleBoxFlat.new()
+	sb_hov.bg_color = hov_bg
+	sb_hov.border_color = COLOR_JAVA_FOCUS_BORDER
+	sb_hov.set_border_width_all(2)
+	sb_hov.set_corner_radius_all(2)
+	sb_hov.shadow_color = Color(0.02, 0.03, 0.05, 0.90)
+	sb_hov.shadow_size = 2
+	sb_hov.shadow_offset = Vector2(0.0, 1.0)
+	sb_hov.content_margin_left = float(pad_h)
+	sb_hov.content_margin_right = float(pad_h)
+	sb_hov.content_margin_top = float(pad_v)
+	sb_hov.content_margin_bottom = float(pad_v)
+
+	var sb_prs := StyleBoxFlat.new()
+	sb_prs.bg_color = prs_bg
+	sb_prs.border_color = COLOR_BRASS_BRIGHT
+	sb_prs.set_border_width_all(2)
+	sb_prs.set_corner_radius_all(2)
+	sb_prs.content_margin_left = float(pad_h)
+	sb_prs.content_margin_right = float(pad_h)
+	sb_prs.content_margin_top = float(pad_v + 1)
+	sb_prs.content_margin_bottom = float(maxi(2, pad_v - 1))
+
+	var sb_dis := StyleBoxFlat.new()
+	sb_dis.bg_color = Color(0.08, 0.09, 0.12, 0.86)
+	sb_dis.border_color = Color(0.20, 0.22, 0.28, 0.72)
+	sb_dis.set_border_width_all(1)
+	sb_dis.set_corner_radius_all(2)
+	sb_dis.content_margin_left = float(pad_h)
+	sb_dis.content_margin_right = float(pad_h)
+	sb_dis.content_margin_top = float(pad_v)
+	sb_dis.content_margin_bottom = float(pad_v)
+
+	btn.add_theme_stylebox_override("normal", sb_norm)
+	btn.add_theme_stylebox_override("hover", sb_hov)
+	btn.add_theme_stylebox_override("focus", sb_hov)
+	btn.add_theme_stylebox_override("pressed", sb_prs)
+	btn.add_theme_stylebox_override("disabled", sb_dis)
+
+	btn.add_theme_color_override("font_color", txt_col)
+	btn.add_theme_color_override("font_hover_color", COLOR_JAVA_FOCUS_BORDER)
+	btn.add_theme_color_override("font_focus_color", COLOR_JAVA_FOCUS_BORDER)
+	btn.add_theme_color_override("font_pressed_color", COLOR_BRASS_BRIGHT)
+	btn.add_theme_color_override("font_disabled_color", Color("#8E8A80"))
+	btn.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.07, 0.92))
+	btn.add_theme_constant_override("outline_size", 2)
+	bind_button_sfx(btn)
+
+
+static func style_java_tab_button(btn: Button, active: bool, high_contrast: bool = false) -> void:
+	if btn == null:
+		return
+	btn.custom_minimum_size = Vector2(maxf(btn.custom_minimum_size.x, 96.0), maxf(btn.custom_minimum_size.y, float(MIN_TARGET_PX)))
+	var sb := StyleBoxFlat.new()
+	if active:
+		sb.bg_color = Color(0.15, 0.18, 0.25, 0.96)
+		sb.border_color = COLOR_JAVA_FOCUS_BORDER if high_contrast else Color("#E6DFCF")
+		sb.border_width_top = 2
+		sb.border_width_left = 2
+		sb.border_width_right = 2
+		sb.border_width_bottom = 0
+		sb.corner_radius_top_left = 3
+		sb.corner_radius_top_right = 3
+		sb.content_margin_left = 12.0
+		sb.content_margin_right = 12.0
+		sb.content_margin_top = 5.0
+		sb.content_margin_bottom = 9.0
+	else:
+		sb.bg_color = Color(0.07, 0.08, 0.11, 0.88)
+		sb.border_color = Color(0.42, 0.46, 0.54, 0.65)
+		sb.border_width_top = 1
+		sb.border_width_left = 1
+		sb.border_width_right = 1
+		sb.border_width_bottom = 1
+		sb.corner_radius_top_left = 3
+		sb.corner_radius_top_right = 3
+		sb.content_margin_left = 12.0
+		sb.content_margin_right = 12.0
+		sb.content_margin_top = 8.0
+		sb.content_margin_bottom = 6.0
+
+	var sb_hov := sb.duplicate() as StyleBoxFlat
+	sb_hov.border_color = COLOR_JAVA_FOCUS_BORDER
+	if not active:
+		sb_hov.bg_color = Color(0.12, 0.14, 0.20, 0.94)
+
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_stylebox_override("hover", sb_hov)
+	btn.add_theme_stylebox_override("focus", sb_hov)
+	btn.add_theme_stylebox_override("pressed", sb)
+	btn.add_theme_color_override("font_color", Color("#FFFFFF") if active else COLOR_TEXT_SECONDARY)
+	btn.add_theme_color_override("font_hover_color", COLOR_JAVA_FOCUS_BORDER)
+	btn.add_theme_color_override("font_focus_color", COLOR_JAVA_FOCUS_BORDER)
+	btn.add_theme_color_override("font_pressed_color", Color("#FFFFFF"))
+	btn.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.06, 0.90))
+	btn.add_theme_constant_override("outline_size", 2)
+
+	var uline: ColorRect = btn.get_node_or_null("JavaTabUnderline") as ColorRect
+	if uline == null:
+		uline = ColorRect.new()
+		uline.name = "JavaTabUnderline"
+		uline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		uline.color = COLOR_JAVA_SPLASH
+		uline.anchor_left = 0.22
+		uline.anchor_right = 0.78
+		uline.anchor_top = 1.0
+		uline.anchor_bottom = 1.0
+		uline.offset_top = -5.0
+		uline.offset_bottom = -3.0
+		btn.add_child(uline)
+	uline.visible = active
+	bind_button_sfx(btn)
+
+
+static func style_java_input(edit: LineEdit, high_contrast: bool = false) -> void:
+	if edit == null:
+		return
+	edit.custom_minimum_size = Vector2(edit.custom_minimum_size.x, maxf(edit.custom_minimum_size.y, float(MIN_TARGET_PX)))
+	var sb_norm := StyleBoxFlat.new()
+	sb_norm.bg_color = Color(0.03, 0.04, 0.06, 0.94)
+	sb_norm.border_color = COLOR_BRASS_BRIGHT if high_contrast else Color("#8C92A4")
+	sb_norm.set_border_width_all(2 if high_contrast else 1)
+	sb_norm.set_corner_radius_all(2)
+	sb_norm.content_margin_left = 10.0
+	sb_norm.content_margin_right = 10.0
+	sb_norm.content_margin_top = 8.0
+	sb_norm.content_margin_bottom = 8.0
+
+	var sb_foc := sb_norm.duplicate() as StyleBoxFlat
+	sb_foc.border_color = COLOR_JAVA_FOCUS_BORDER
+	sb_foc.set_border_width_all(2)
+
+	edit.add_theme_stylebox_override("normal", sb_norm)
+	edit.add_theme_stylebox_override("focus", sb_foc)
+	edit.add_theme_color_override("font_color", Color("#FFFFFF"))
+	edit.add_theme_color_override("font_placeholder_color", Color("#8E94A4"))
+	edit.add_theme_color_override("caret_color", COLOR_JAVA_SPLASH)
+
+
+static func style_java_hotbar_slot(panel: PanelContainer, active: bool, high_contrast: bool = false, is_offhand: bool = false) -> void:
+	if panel == null:
+		return
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.16, 0.20, 0.28, 0.92) if active else Color(0.07, 0.09, 0.13, 0.78)
+	if active:
+		sb.border_color = COLOR_JAVA_FOCUS_BORDER
+		sb.set_border_width_all(2)
+	else:
+		sb.border_color = (COLOR_CYAN if is_offhand else Color("#6C7488")) if not high_contrast else COLOR_BRASS_BRIGHT
+		sb.set_border_width_all(2 if high_contrast else 1)
+	sb.set_corner_radius_all(2)
+	sb.content_margin_left = 3.0
+	sb.content_margin_right = 3.0
+	sb.content_margin_top = 2.0
+	sb.content_margin_bottom = 2.0
+	panel.add_theme_stylebox_override("panel", sb)
+
+

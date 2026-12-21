@@ -87,46 +87,58 @@ void fragment() {
 	bw = (bw_sum > 0.001) ? (bw / bw_sum) : vec4(1.0, 0.0, 0.0, 0.0);
 
 	// Dual-octave rotated & stochastic UV tiling breakup to eliminate 7m repetition
+	float cam_dist = length(v_world_pos - CAMERA_POSITION_WORLD);
+	float detail_fade = 1.0 - smoothstep(55.0, 210.0, cam_dist);
+	float micro_grain_fade = 1.0 - smoothstep(14.0, 48.0, cam_dist);
+
 	vec2 uv_a = v_world_pos.xz * detail_uv_scale;
 	vec2 uv_b = rotate_uv(v_world_pos.xz, 0.7986, 0.6018) * (detail_uv_scale * 0.63) + vec2(0.37, 0.71);
-	float breakup = smoothstep(0.22, 0.78, value_noise(v_world_pos.xz * 0.065));
+	float breakup = smoothstep(0.20, 0.80, value_noise(v_world_pos.xz * 0.065));
 
-	vec3 grass_alb = mix(texture(detail_albedo_tex, uv_a).rgb, texture(detail_albedo_tex, uv_b).rgb, breakup);
-	vec3 grass_nrm = mix(texture(detail_normal_tex, uv_a).rgb, texture(detail_normal_tex, uv_b).rgb, breakup);
+	vec3 grass_alb_hi = mix(texture(detail_albedo_tex, uv_a).rgb, texture(detail_albedo_tex, uv_b).rgb, breakup);
+	vec3 grass_alb_lo = texture(detail_albedo_tex, v_world_pos.xz * (detail_uv_scale * 0.13)).rgb;
+	vec3 grass_alb = mix(grass_alb_lo, grass_alb_hi, detail_fade);
+	vec3 grass_nrm = mix(vec3(0.5, 0.5, 1.0), mix(texture(detail_normal_tex, uv_a).rgb, texture(detail_normal_tex, uv_b).rgb, breakup), detail_fade);
 	vec3 grass_orm = mix(texture(detail_orm_tex, uv_a).rgb, texture(detail_orm_tex, uv_b).rgb, breakup);
 
+	// Anti-aliased 3-scale stochastic sand blending + aerial distance fade eliminates sand-stripe moire!
 	vec2 sand_uv_a = rotate_uv(v_world_pos.xz, 0.8829, -0.4695) * (detail_uv_scale * 0.72);
 	vec2 sand_uv_b = rotate_uv(v_world_pos.xz, 0.4226, 0.9063) * (detail_uv_scale * 0.41) + vec2(0.53, 0.19);
-	float cam_dist = length(v_world_pos - CAMERA_POSITION_WORLD);
-	float sand_detail_fade = 1.0 - smoothstep(45.0, 185.0, cam_dist);
-	vec3 sand_alb = mix(texture(sand_albedo_tex, sand_uv_a).rgb, texture(sand_albedo_tex, sand_uv_b).rgb, breakup);
-	vec3 sand_nrm_raw = mix(texture(sand_normal_tex, sand_uv_a).rgb, texture(sand_normal_tex, sand_uv_b).rgb, breakup);
-	vec3 sand_nrm = mix(vec3(0.5, 0.5, 1.0), sand_nrm_raw, sand_detail_fade * 0.55);
-	vec3 sand_orm = mix(texture(sand_orm_tex, sand_uv_a).rgb, texture(sand_orm_tex, sand_uv_b).rgb, breakup);
+	vec2 sand_uv_macro = rotate_uv(v_world_pos.xz, -0.6018, 0.7986) * (detail_uv_scale * 0.085) + vec2(0.17, 0.63);
+	float sand_detail_fade = 1.0 - smoothstep(36.0, 135.0, cam_dist);
+	float sand_stoch = smoothstep(0.18, 0.82, value_noise(rotate_uv(v_world_pos.xz, 0.65, -0.76) * 0.085));
+	vec3 sand_alb_near = mix(texture(sand_albedo_tex, sand_uv_a).rgb, texture(sand_albedo_tex, sand_uv_b).rgb, sand_stoch);
+	vec3 sand_alb_macro = mix(texture(sand_albedo_tex, sand_uv_macro).rgb, vec3(0.76, 0.67, 0.52), 0.38);
+	vec3 sand_alb = mix(sand_alb_macro, sand_alb_near, sand_detail_fade);
+	vec3 sand_nrm_raw = mix(texture(sand_normal_tex, sand_uv_a).rgb, texture(sand_normal_tex, sand_uv_b).rgb, sand_stoch);
+	vec3 sand_nrm = mix(vec3(0.5, 0.5, 1.0), sand_nrm_raw, sand_detail_fade * 0.52);
+	vec3 sand_orm = mix(vec3(0.92, 0.78, 0.0), mix(texture(sand_orm_tex, sand_uv_a).rgb, texture(sand_orm_tex, sand_uv_b).rgb, sand_stoch), sand_detail_fade);
 
-	vec3 stone_alb = mix(texture(cliff_albedo_tex, uv_a).rgb, texture(cliff_albedo_tex, uv_b).rgb, breakup);
-	vec3 stone_nrm = mix(texture(cliff_normal_tex, uv_a).rgb, texture(cliff_normal_tex, uv_b).rgb, breakup);
+	vec3 stone_alb_hi = mix(texture(cliff_albedo_tex, uv_a).rgb, texture(cliff_albedo_tex, uv_b).rgb, breakup);
+	vec3 stone_alb = mix(texture(cliff_albedo_tex, v_world_pos.xz * (cliff_uv_scale * 0.17)).rgb, stone_alb_hi, detail_fade);
+	vec3 stone_nrm = mix(vec3(0.5, 0.5, 1.0), mix(texture(cliff_normal_tex, uv_a).rgb, texture(cliff_normal_tex, uv_b).rgb, breakup), detail_fade);
 	vec3 stone_orm = mix(texture(cliff_orm_tex, uv_a).rgb, texture(cliff_orm_tex, uv_b).rgb, breakup);
 
 	vec2 snow_uv = v_world_pos.xz * snow_uv_scale;
 	vec3 snow_alb = texture(snow_albedo_tex, snow_uv).rgb * vec3(0.78, 0.83, 0.88);
-	vec3 snow_nrm = texture(snow_normal_tex, snow_uv).rgb;
+	vec3 snow_nrm = mix(vec3(0.5, 0.5, 1.0), texture(snow_normal_tex, snow_uv).rgb, detail_fade);
 	vec3 snow_orm = texture(snow_orm_tex, snow_uv).rgb;
 
 	vec3 det_alb = grass_alb * bw.r + sand_alb * bw.g + stone_alb * bw.b + snow_alb * bw.a;
 	vec3 det_nrm = normalize((grass_nrm * bw.r + sand_nrm * bw.g + stone_nrm * bw.b + snow_nrm * bw.a) * 2.0 - 1.0) * 0.5 + 0.5;
 	vec3 det_orm = grass_orm * bw.r + sand_orm * bw.g + stone_orm * bw.b + snow_orm * bw.a;
 
-	// Macro noise modulation across 30m+ expanses
+	// Macro noise modulation + close-range HD micro-detail grain (eliminates flat plastic look up close)
 	vec2 macro_uv = v_world_pos.xz * 0.032;
 	vec3 macro_alb = texture(macro_noise_tex, macro_uv).rgb;
 	vec3 macro_nrm = texture(macro_normal_tex, macro_uv).rgb;
 	float macro_var = value_noise(v_world_pos.xz * 0.025);
+	float micro_grain = (value_noise(rotate_uv(v_world_pos.xz, 0.819, 0.574) * 3.4) - 0.5) * micro_grain_fade;
 
 	// Continuous cross-chunk vertex color blending combined with biome detail
 	vec3 base_tint = v_vert_color.rgb * biome_albedo.rgb;
 	vec3 non_snow_col = base_tint * mix(vec3(0.84), det_alb * 1.18, 0.72) * mix(vec3(0.88), macro_alb * 1.14, 0.55);
-	non_snow_col *= mix(0.92, 1.08, macro_var);
+	non_snow_col *= mix(0.92, 1.08, macro_var) * (1.0 + micro_grain * 0.075);
 	vec3 frost_tinted = snow_alb * mix(vec3(0.92), base_tint * 1.12, 0.25) * mix(0.94, 1.04, macro_var);
 	vec3 ground_col = mix(non_snow_col, frost_tinted, bw.a);
 
@@ -163,7 +175,7 @@ void fragment() {
 
 	float biome_rough = 0.77 * bw.r + 0.78 * bw.g + 0.75 * bw.b + 0.52 * bw.a;
 	float eff_base_rough = mix(base_roughness, biome_rough, 0.85);
-	float eff_rough = clamp(eff_base_rough * mix(0.85, 1.15, surf_orm.g), 0.08, 1.0);
+	float eff_rough = clamp(eff_base_rough * mix(0.85, 1.15, surf_orm.g) - micro_grain * 0.08, 0.08, 1.0);
 	eff_rough = mix(eff_rough, min(eff_rough, 0.22), weather_wetness);
 	eff_rough = mix(eff_rough, 0.10, flat_puddle * 0.55);
 	eff_rough = mix(eff_rough, 0.48, max(snow_mask, bw.a * 0.5) * 0.85);
@@ -173,15 +185,15 @@ void fragment() {
 
 	float eff_metal = mix(base_metallic * clamp(surf_orm.b * 1.4, 0.0, 1.0), 0.02, max(snow_mask, bw.a) * 0.9);
 
-	float dist_norm_fade = mix(1.0, 0.14, smoothstep(85.0, 420.0, cam_dist));
+	float dist_norm_fade = mix(1.0, 0.12, smoothstep(75.0, 380.0, cam_dist));
 	ALBEDO = max(surf_alb, albedo_floor);
 	ROUGHNESS = clamp(eff_rough, 0.06, 1.0);
 	METALLIC = clamp(eff_metal, 0.0, 1.0);
 	SPECULAR = clamp(eff_spec, 0.0, 1.0);
 	AO = clamp(mix(0.68, 1.0, surf_orm.r), 0.0, 1.0);
-	AO_LIGHT_AFFECT = 0.28;
+	AO_LIGHT_AFFECT = 0.30;
 	NORMAL_MAP = surf_nrm;
-	NORMAL_MAP_DEPTH = mix(normal_strength, normal_strength * 0.85, weather_wetness) * (1.0 - flat_puddle * 0.5) * dist_norm_fade;
+	NORMAL_MAP_DEPTH = mix(normal_strength * 1.12, normal_strength * 0.85, weather_wetness) * (1.0 - flat_puddle * 0.5) * dist_norm_fade;
 }
 
 void light() {
@@ -199,8 +211,12 @@ void light() {
 	float band1 = smoothstep(-0.06, 0.14, lit_metric) * mix(1.0, atten_band, 0.85);
 	float band2 = smoothstep(0.30, 0.58, lit_metric) * band1;
 
-	vec3 cel_col = mix(toon_shadow_tint.rgb * 0.10, toon_midtone_tint.rgb * 0.30, band1);
-	cel_col = mix(cel_col, vec3(0.48), band2);
+	// Rich cool indigo-slate shadows paired with warm sunlit key light for painterly anime depth
+	vec3 shadow_col = mix(toon_shadow_tint.rgb, vec3(0.36, 0.45, 0.74), 0.35) * 0.11;
+	vec3 mid_col = toon_midtone_tint.rgb * 0.31;
+	vec3 lit_col = vec3(0.50, 0.49, 0.465);
+	vec3 cel_col = mix(shadow_col, mid_col, band1);
+	cel_col = mix(cel_col, lit_col, band2);
 
 	DIFFUSE_LIGHT += mix(vec3(pbr_diff), cel_col, toon_strength) * LIGHT_COLOR * INV_PI;
 

@@ -1,0 +1,14 @@
+Asset ID: holly-daniel-female-merchant-voices
+Title: Female merchant voices
+Creator / Owner: Holly Daniel
+Website: OpenGameArt.org (https://opengameart.org)
+Source Page: https://opengameart.org/content/female-merchant-voices
+Download URL: https://opengameart.org/sites/default/files/merchant_female.wav
+License: CC-BY 3.0
+License URL: https://creativecommons.org/licenses/by/3.0/
+Commercial Use Permitted: Yes
+Modifications Permitted: Yes
+Retrieved UTC: 2026-12-21T06:47:06Z
+
+Notes / Original License Excerpt:
+Licensed under Creative Commons Attribution 3.0 (CC-BY 3.0) on OpenGameArt.org. Attribution to Holly Daniel required.

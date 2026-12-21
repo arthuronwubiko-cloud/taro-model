@@ -40,16 +40,19 @@ void sky() {
 	vec3 base_sky = mix(night_col, day_col, smoothstep(0.05, 0.85, daylight));
 	base_sky = mix(base_sky, dawn_col, clamp(dawn_factor, 0.0, 1.0));
 
-	// Horizon atmospheric blend so ocean/terrain meet sky seamlessly
-	float horizon_band = pow(max(1.0 - abs(dir.y), 0.0001), 4.0);
-	base_sky = mix(base_sky, horizon_tint.rgb * mix(0.28, 1.0, daylight), horizon_band * 0.28);
+	// Horizon atmospheric blend + rich azure zenith depth so distant islands have painterly aerial perspective
+	float zenith_boost = smoothstep(0.08, 0.72, dir.y) * daylight * (1.0 - storm_blend * 0.8);
+	base_sky = mix(base_sky, base_sky * vec3(0.90, 0.97, 1.10), zenith_boost * 0.35);
+	float horizon_band = pow(max(1.0 - abs(dir.y), 0.0001), 3.6);
+	base_sky = mix(base_sky, horizon_tint.rgb * mix(0.28, 1.0, daylight), horizon_band * 0.30);
 
-	// Subtle crisp sun & moon discs
+	// Crisp sun & moon discs with warm golden Mie aureole scattering
 	vec3 sdir = normalize(sun_dir);
 	float sun_dot = max(dot(dir, sdir), 0.0);
 	float sun_disc = smoothstep(0.9986, 0.9994, sun_dot) * daylight * (1.0 - storm_blend * 0.85);
-	float sun_halo = pow(max(sun_dot, 0.0001), 36.0) * 0.22 * daylight * (1.0 - storm_blend * 0.75);
-	base_sky += vec3(1.0, 0.92, 0.76) * (sun_disc * 1.4 + sun_halo);
+	float sun_halo = pow(max(sun_dot, 0.0001), 40.0) * 0.24 * daylight * (1.0 - storm_blend * 0.75);
+	float sun_mie_scatter = pow(max(sun_dot, 0.0001), 8.0) * 0.085 * daylight * (1.0 - storm_blend * 0.8);
+	base_sky += vec3(1.0, 0.93, 0.78) * (sun_disc * 1.42 + sun_halo) + vec3(1.0, 0.84, 0.58) * sun_mie_scatter;
 
 	float moon_dot = max(dot(dir, -sdir), 0.0);
 	float moon_disc = smoothstep(0.9990, 0.9996, moon_dot) * (1.0 - daylight) * (1.0 - storm_blend * 0.85);

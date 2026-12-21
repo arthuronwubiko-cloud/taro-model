@@ -1,0 +1,14 @@
+Asset ID: haeldb-male-grunt-yelling
+Title: Male Grunt/Yelling sounds
+Creator / Owner: HaelDB
+Website: OpenGameArt.org (https://opengameart.org)
+Source Page: https://opengameart.org/content/male-gruntyelling-sounds
+Download URL: https://opengameart.org/sites/default/files/yelling%20sounds.zip
+License: CC0 1.0
+License URL: https://creativecommons.org/publicdomain/zero/1.0/
+Commercial Use Permitted: Yes
+Modifications Permitted: Yes
+Retrieved UTC: 2026-12-21T06:47:06Z
+
+Notes / Original License Excerpt:
+Released under Creative Commons Zero (CC0 1.0) on OpenGameArt.org.

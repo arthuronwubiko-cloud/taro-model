@@ -87,6 +87,7 @@ var world_ref: WorldManager = null
 var player_ref: Node3D = null
 var teleport_system: TeleportSystem = null
 var job_crafting_system: Node = null
+var colorblind_mode: String = "off"
 
 var _terrain_img: Image = null
 var _terrain_tex: ImageTexture = null
@@ -96,6 +97,10 @@ var _sample_accum: float = 0.0
 var _pulse_time: float = 0.0
 var _title_lbl: Label = null
 var _footer_lbl: Label = null
+
+
+func _a11y_color(col: Color) -> Color:
+	return UITheme.remap_color_for_accessibility(col, colorblind_mode)
 
 
 func _init() -> void:
@@ -503,7 +508,7 @@ func _draw() -> void:
 			var nd: Dictionary = n_var as Dictionary
 			var pr_n: Dictionary = project_world_to_minimap(nd.get("pos", Vector3.ZERO) as Vector3, ppos, heading, r - 4.0, map_world_r, rotate_with_player)
 			if not bool(pr_n["clamped"]):
-				draw_circle(c + (pr_n["offset"] as Vector2), 2.2, COLOR_NPC)
+				draw_circle(c + (pr_n["offset"] as Vector2), 2.2, _a11y_color(COLOR_NPC))
 		if world_ref.has_method("get_natural_caves"):
 			for cv_var in world_ref.call("get_natural_caves") as Array:
 				var cv: Dictionary = cv_var as Dictionary
@@ -511,7 +516,7 @@ func _draw() -> void:
 				var pr_c: Dictionary = project_world_to_minimap(cpos, ppos, heading, r - 4.0, map_world_r, rotate_with_player)
 				if not bool(pr_c["clamped"]):
 					var cpt: Vector2 = c + (pr_c["offset"] as Vector2)
-					draw_circle(cpt, 4.0, COLOR_CAVE)
+					draw_circle(cpt, 4.0, _a11y_color(COLOR_CAVE))
 					draw_arc(cpt, 4.0, 0.0, TAU, 10, Color(0.24, 0.14, 0.06), 1.2, true)
 		if world_ref.has_method("get_boats"):
 			for b_var in world_ref.call("get_boats") as Array:
@@ -520,7 +525,7 @@ func _draw() -> void:
 					var bp: Vector3 = bn.global_position if bn.is_inside_tree() else bn.position
 					var pr_b: Dictionary = project_world_to_minimap(bp, ppos, heading, r - 4.0, map_world_r, rotate_with_player)
 					if not bool(pr_b["clamped"]):
-						_draw_diamond(c + (pr_b["offset"] as Vector2), 3.8, COLOR_BOAT)
+						_draw_diamond(c + (pr_b["offset"] as Vector2), 3.8, _a11y_color(COLOR_BOAT))
 
 	if job_crafting_system != null and job_crafting_system.has_method("get_workstations"):
 		for ws_var in job_crafting_system.call("get_workstations") as Array:
@@ -530,7 +535,7 @@ func _draw() -> void:
 			var pr_w: Dictionary = project_world_to_minimap(wp_pos, ppos, heading, r - 4.0, map_world_r, rotate_with_player)
 			if not bool(pr_w["clamped"]):
 				var pt: Vector2 = c + (pr_w["offset"] as Vector2)
-				draw_rect(Rect2(pt - Vector2(2.6, 2.6), Vector2(5.2, 5.2)), resolve_workstation_color(sid))
+				draw_rect(Rect2(pt - Vector2(2.6, 2.6), Vector2(5.2, 5.2)), _a11y_color(resolve_workstation_color(sid)))
 
 	if is_inside_tree() and get_tree() != null:
 		for e_node in get_tree().get_nodes_in_group("enemies"):
@@ -545,7 +550,7 @@ func _draw() -> void:
 					var is_tamed: bool = bool(en.get("is_tamed")) if en.get("is_tamed") != null else false
 					var is_passive: bool = bool(en.get("is_passive")) if en.get("is_passive") != null else false
 					var role: String = "boss" if is_boss else ("tamed" if is_tamed else ("passive" if is_passive else "hostile"))
-					var ecol: Color = resolve_creature_color(role, shiny, sv)
+					var ecol: Color = _a11y_color(resolve_creature_color(role, shiny, sv))
 					if shiny:
 						_draw_star(pt_e, 5.4, ecol)
 					elif is_boss:
@@ -556,20 +561,21 @@ func _draw() -> void:
 	# Custom waypoints
 	for wp in shared_waypoints:
 		var pr_wp: Dictionary = project_world_to_minimap(wp.get("pos", Vector3.ZERO) as Vector3, ppos, heading, r - 3.0, map_world_r, rotate_with_player)
-		_draw_diamond(c + (pr_wp["offset"] as Vector2), 3.8 if bool(pr_wp["clamped"]) else 4.2, wp.get("color", Color.GOLD) as Color)
+		_draw_diamond(c + (pr_wp["offset"] as Vector2), 3.8 if bool(pr_wp["clamped"]) else 4.2, _a11y_color(wp.get("color", Color.GOLD) as Color))
 
 	# Auto Last-Death marker (crimson X)
 	if not shared_last_death.is_empty():
 		var pr_d: Dictionary = project_world_to_minimap(shared_last_death.get("pos", Vector3.ZERO) as Vector3, ppos, heading, r - 3.0, map_world_r, rotate_with_player)
 		var pd: Vector2 = c + (pr_d["offset"] as Vector2)
-		draw_line(pd + Vector2(-4, -4), pd + Vector2(4, 4), Color(0.98, 0.22, 0.22), 2.0)
-		draw_line(pd + Vector2(-4, 4), pd + Vector2(4, -4), Color(0.98, 0.22, 0.22), 2.0)
+		var dcol: Color = _a11y_color(Color(0.98, 0.22, 0.22))
+		draw_line(pd + Vector2(-4, -4), pd + Vector2(4, 4), dcol, 2.0)
+		draw_line(pd + Vector2(-4, 4), pd + Vector2(4, -4), dcol, 2.0)
 
 	# Active Der Dino Finder / Waypoint beacon (pulsing ring)
 	if not shared_finder_beacon.is_empty():
 		var pr_bc: Dictionary = project_world_to_minimap(shared_finder_beacon.get("pos", Vector3.ZERO) as Vector3, ppos, heading, r - 3.0, map_world_r, rotate_with_player)
 		var pbc: Vector2 = c + (pr_bc["offset"] as Vector2)
-		var bcol: Color = shared_finder_beacon.get("color", Color(0.28, 0.94, 1.0)) as Color
+		var bcol: Color = _a11y_color(shared_finder_beacon.get("color", Color(0.28, 0.94, 1.0)) as Color)
 		var pulse_r: float = 5.5 + sin(_pulse_time * 5.0) * 2.5
 		draw_arc(pbc, pulse_r, 0.0, TAU, 16, bcol, 1.8, true)
 		_draw_star(pbc, 4.6, bcol) if bool(shared_finder_beacon.get("is_shiny", false)) else _draw_diamond(pbc, 4.0, bcol)

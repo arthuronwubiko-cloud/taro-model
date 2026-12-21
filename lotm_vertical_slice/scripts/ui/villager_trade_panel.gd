@@ -10,6 +10,7 @@ signal panel_closed()
 signal trade_executed(npc_id: String, offer_id: String, result: Dictionary)
 
 var trade_system: VillagerTradeSystem = null
+var dialogue_sys: Node = null
 var active_npc_id: String = ""
 
 var _name_lbl: Label
@@ -35,6 +36,21 @@ func _init() -> void:
 	_build_ui()
 
 
+func bind_dialogue_system(ds: Node) -> void:
+	dialogue_sys = ds
+
+
+func _trigger_npc_voice(npc_id: String, event_type: String) -> void:
+	if dialogue_sys == null or not dialogue_sys.has_method("play_npc_interaction_voice"):
+		return
+	var role: String = "villager"
+	if trade_system != null and not npc_id.is_empty():
+		var v: Dictionary = trade_system.get_villager(npc_id)
+		if not v.is_empty():
+			role = String(v.get("profession", "villager"))
+	dialogue_sys.call("play_npc_interaction_voice", npc_id, role, event_type)
+
+
 func bind_trade_system(sys: VillagerTradeSystem) -> void:
 	trade_system = sys
 	if trade_system != null:
@@ -52,6 +68,7 @@ func open_for_villager(npc_id: String) -> void:
 	active_npc_id = npc_id
 	visible = true
 	_feedback_lbl.text = ""
+	_trigger_npc_voice(npc_id, "greet")
 	refresh()
 
 
@@ -454,6 +471,7 @@ func _on_trade_clicked(offer_id: String) -> void:
 		return
 	var res: Dictionary = trade_system.execute_trade(active_npc_id, offer_id)
 	if bool(res.get("ok", false)):
+		_trigger_npc_voice(active_npc_id, "trade")
 		var msg: String = "Traded: %s (+%d XP)" % [String(res.get("title", offer_id)), int(res.get("xp_gained", 0))]
 		if bool(res.get("leveled_up", false)):
 			msg += " — TIER UP: %s!" % String(res.get("tier_name", ""))
@@ -492,6 +510,7 @@ func _on_reputation_changed(_npc_id: String, _new_rep: int, _delta: int, _reason
 
 func _on_theft_reacted(npc_id: String, _ws_id: String, reaction_text: String) -> void:
 	if visible and npc_id == active_npc_id:
+		_trigger_npc_voice(npc_id, "theft")
 		_feedback_lbl.text = reaction_text
 		_feedback_lbl.add_theme_color_override("font_color", TarosUITheme.COLOR_CRIMSON_BRIGHT)
 		refresh()
