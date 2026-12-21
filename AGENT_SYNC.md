@@ -6,7 +6,7 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 <!-- AGENT_SYNC:SESSIONS_START -->
 | Session / Account | Agent Mix | Status | Active Task | Locked / Touched Files | Updated (UTC) |
 | --- | --- | --- | --- | --- | --- |
-| `arthuronwubiko-cloud/devbox` | Antigravity | IDLE | Versioned standalone releases (v1.7.0+), macOS manifest verify fix & web release sync | (none) | 2026-12-21 21:01:55 UTC |
+| `arthuronwubiko-cloud/devbox` | Antigravity | IDLE | Replace missing curl in export container with Node 22 streaming uploader | (none) | 2026-12-21 21:14:24 UTC |
 <!-- AGENT_SYNC:SESSIONS_END -->
 
 ## Shared Handoff Queue (Read This First)
@@ -15,10 +15,17 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 - [ ] Switch repo visibility to Public in GitHub Settings if public visitors should download GitHub Release binaries without signing into GitHub
 - [ ] Review/merge PR from docs/sync-and-site-fixes; switch repo visibility to Public if public visitors should download GitHub Release binaries without signing in
 - [ ] Monitor v1.7.0 Build Standalone Game run for commit 540fe63, verify v1.7.0 release & Vercel sync, then bump to v1.7.1 when next game build lands on main.
+- [ ] Watch Build Standalone Game run for commit d8659fc to publish v1.7.0 and sync Vercel.
 <!-- AGENT_SYNC:HANDOFF_END -->
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 21:14:24 UTC — `arthuronwubiko-cloud/devbox` [DONE] <!-- entry_id:8b4112c27b9b -->
+- **Agent Mix:** Antigravity
+- **Task & Changes:** Replace missing curl in export container with Node 22 streaming uploader — Added scripts/upload-release-staging.mjs (node:https + createReadStream + retry + idempotent asset delete) and wired it into release.yml export staging step so barichello/godot-ci:4.3 uploads Windows/Linux/manifest without curl.
+- **Files:** `scripts/upload-release-staging.mjs`, `.github/workflows/release.yml` | **Branch/Commit:** `main @ d8659fc` | **Verification:** `node --check, YAML, verify:site, verify:release, test:packager & 2MB mock HTTP server streaming test passed`
+- **Handoff / Next:** Watch Build Standalone Game run for commit d8659fc to publish v1.7.0 and sync Vercel.
+
 ### 2026-12-21 21:14:19 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-d8659fc -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `d8659fc`: fix(ci): stream GitHub Release staging assets via Node 22 instead of curl
