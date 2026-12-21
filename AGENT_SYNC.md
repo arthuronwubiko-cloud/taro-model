@@ -6,7 +6,7 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 <!-- AGENT_SYNC:SESSIONS_START -->
 | Session / Account | Agent Mix | Status | Active Task | Locked / Touched Files | Updated (UTC) |
 | --- | --- | --- | --- | --- | --- |
-| `arthuronwubiko-cloud/devbox` | Antigravity + browser verifier | ACTIVE | Deslop static site | site/, scripts/verify-site.mjs, docs/SITE-DESIGN-AND-AUDITS.md | 2026-12-21 21:27:19 UTC |
+| `arthuronwubiko-cloud/devbox` | Antigravity + browser verifier | IDLE | Deslop static site | (none) | 2026-12-21 21:34:51 UTC |
 <!-- AGENT_SYNC:SESSIONS_END -->
 
 ## Shared Handoff Queue (Read This First)
@@ -16,10 +16,17 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 - [ ] Review/merge PR from docs/sync-and-site-fixes; switch repo visibility to Public if public visitors should download GitHub Release binaries without signing in
 - [ ] Monitor v1.7.0 Build Standalone Game run for commit 540fe63, verify v1.7.0 release & Vercel sync, then bump to v1.7.1 when next game build lands on main.
 - [ ] Watch Build Standalone Game run for commit d8659fc to publish v1.7.0 and sync Vercel.
+- [ ] User swaps gameplay screenshots in site/assets/gameplay/01.jpg-06.jpg (optional captions in site/index.html) and reviews/commits changes.
 <!-- AGENT_SYNC:HANDOFF_END -->
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 21:34:51 UTC — `arthuronwubiko-cloud/devbox` [DONE] <!-- entry_id:236ad28ee510 -->
+- **Agent Mix:** Antigravity + browser verifier
+- **Task & Changes:** Deslop static site — Rebuilt site/ as a slim Obsidian & Antique Brass editorial showcase: single dark palette (no violet/glass/day-toggle/left-striped cards), seamless blended emblem hero, 6 drop-in gameplay slots (site/assets/gameplay/01-06.jpg) with keyboard-accessible lightbox, bullet-only About section, trimmed /install & /play with collapsible disclosures, clean /legal attributions, trimmed game-data.js & app.js, updated verify-site.mjs & docs/SITE-DESIGN-AND-AUDITS.md.
+- **Files:** `site/`, `scripts/verify-site.mjs`, `docs/SITE-DESIGN-AND-AUDITS.md` | **Branch/Commit:** `main @ d8659fc` | **Verification:** `node --check passed; npm run verify passed (16/16 WCAG AA >= 4.5:1, 177 licenses, CSP/SEO/DOM/IP/anti-jargon checks); sync-site-release.mjs roundtrip zero drift; browser QA passed on /, /install, /play, /legal at 1280x800 and 375x812 (0 console errors, 0 overflow, lightbox/tabs/filters verified).`
+- **Handoff / Next:** User swaps gameplay screenshots in site/assets/gameplay/01.jpg-06.jpg (optional captions in site/index.html) and reviews/commits changes.
+
 ### 2026-12-21 21:24:47 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-ace5c21 -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `ace5c21`: Integrate all 32 seamless PBR+ORM texture profiles and Omni-Surface/Fluid shaders across world, architecture, smeltery, mill, aqueduct, landmarks, weather, enemies & weapons
