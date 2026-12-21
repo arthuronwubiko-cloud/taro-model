@@ -9,3 +9,7 @@ lotm_vertical_slice/import.log
 mcp/
 .DS_Store
 *.tmp
+/core
+/core.*
+/lotm_vertical_slice/core
+/lotm_vertical_slice/core.*
