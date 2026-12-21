@@ -6,7 +6,7 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 <!-- AGENT_SYNC:SESSIONS_START -->
 | Session / Account | Agent Mix | Status | Active Task | Locked / Touched Files | Updated (UTC) |
 | --- | --- | --- | --- | --- | --- |
-| `arthuronwubiko-cloud/devbox` | primary agent | IDLE | macOS-first 30-Agent Carbon/Hydrogen Overhaul (7 Modeling + 3 Core Engine/UI/macOS Parts) | (none) | 2026-12-14 16:52:03 UTC |
+| `arthuronwubiko-cloud/devbox` | Antigravity | ACTIVE | Versioned standalone releases (v1.7.0+), macOS manifest verify fix & web release sync | .github/workflows/release.yml, scripts/package-release.mjs, scripts/verify-release.mjs, scripts/test-package-release.mjs, scripts/verify-site.mjs, scripts/bump-version.mjs, scripts/sync-site-release.mjs, package.json, vercel.json, lotm_vertical_slice/project.godot, lotm_vertical_slice/export_presets.cfg, lotm_vertical_slice/scripts/ui/hud_starter_menu.gd, lotm_vertical_slice/tests/suites/test_java_rpg_hud.gd, site/index.html, site/install.html, site/scripts/release-meta.js, site/scripts/app.js, site/styles/main.css, HOW_TO_INSTALL.md, lotm_vertical_slice/HOW_TO_INSTALL.md | 2026-12-21 20:57:54 UTC |
 <!-- AGENT_SYNC:SESSIONS_END -->
 
 ## Shared Handoff Queue (Read This First)
