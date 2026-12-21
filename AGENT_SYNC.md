@@ -18,6 +18,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 21:01:34 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-540fe63 -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `540fe63`: feat(release): versioned v1.7.0 standalone builds, macOS manifest verify fix & web release sync
+- **Files:** `.github/workflows/release.yml`, `HOW_TO_INSTALL.md`, `lotm_vertical_slice/HOW_TO_INSTALL.md`, `lotm_vertical_slice/export_presets.cfg`, `lotm_vertical_slice/project.godot`, `lotm_vertical_slice/scripts/ui/hud_starter_menu.gd`, `lotm_vertical_slice/tests/suites/test_java_rpg_hud.gd`, `package.json`, `scripts/bump-version.mjs`, `scripts/package-release.mjs`, `scripts/sync-site-release.mjs`, `scripts/test-package-release.mjs`, `scripts/verify-release.mjs`, `scripts/verify-site.mjs`, `site/index.html`, `site/install.html`, `site/scripts/app.js`, `site/scripts/release-meta.js`, `site/styles/main.css`, `vercel.json` | **Branch/Commit:** `main @ 540fe63` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-21 20:50:26 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-e18f57d -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `e18f57d`: Bypass Actions artifact storage quota in release.yml via direct GitHub Release staging
