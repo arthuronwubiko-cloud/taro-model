@@ -18,6 +18,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 20:21:14 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-616d6f6 -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `616d6f6`: Update website gallery with Wave 2 live renders & fix release CI disk space (ENOSPC)
+- **Files:** `.github/workflows/release.yml`, `site/assets/academy-interior.jpg`, `site/assets/branching-dialogue.jpg`, `site/assets/crafting-shelter-ui.jpg`, `site/assets/hud-wave2.jpg`, `site/assets/smeltery-conveyor.jpg`, `site/index.html` | **Branch/Commit:** `main @ 616d6f6` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-21 20:01:14 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-645140a -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `645140a`: Top-50 Wave 2 overhaul: vector HUD icons, DnD inventory, combat VFX, branching dialogue, architectural cohesion & diegetic 3D systems
