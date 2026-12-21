@@ -18,6 +18,7 @@ on:
       - 'scripts/package-release.mjs'
       - 'scripts/test-package-release.mjs'
       - 'scripts/verify-release.mjs'
+      - 'scripts/upload-release-staging.mjs'
       - 'package.json'
       - '.github/workflows/release.yml'
   workflow_dispatch:
@@ -246,53 +247,11 @@ jobs:
           STAGING_TAG: ci-staging-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          if ! command -v curl >/dev/null 2>&1; then
-            echo "::error::curl is required to upload staging release assets."
-            exit 1
-          fi
-          REL_JSON="$(curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GH_REPO}/releases/tags/${STAGING_TAG}")"
-          REL_ID="$(node -e 'const d = JSON.parse(process.argv[1]); process.stdout.write(d.id ? String(d.id) : "");' "$REL_JSON")"
-          if [ -z "$REL_ID" ]; then
-            PAYLOAD="$(node -e 'process.stdout.write(JSON.stringify({
-              tag_name: process.env.STAGING_TAG,
-              target_commitish: process.env.GITHUB_SHA,
-              name: `CI Staging v${process.env.APP_VERSION} ${process.env.GITHUB_SHA.slice(0, 7)} (run ${process.env.GITHUB_RUN_ID})`,
-              body: "Temporary pre-release staging assets used by release.yml to bypass Actions artifact storage quota.",
-              draft: false,
-              prerelease: true
-            }));')"
-            REL_JSON="$(curl -fsSL -X POST \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              -H "Content-Type: application/json" \
-              -d "$PAYLOAD" \
-              "https://api.github.com/repos/${GH_REPO}/releases")"
-            REL_ID="$(node -e 'const d = JSON.parse(process.argv[1]); process.stdout.write(String(d.id));' "$REL_JSON")"
-          fi
-          echo "Staging release id=${REL_ID} tag=${STAGING_TAG}"
-          for f in \
+          node scripts/upload-release-staging.mjs \
             "dist/${APP}-v${APP_VERSION}-Windows-x64.exe" \
             "dist/${APP}-v${APP_VERSION}-Windows-x64.zip" \
             "dist/${APP}-v${APP_VERSION}-Linux-x86_64.tar.gz" \
-            "dist/release-manifest.json"; do
-            NAME="$(basename "$f")"
-            # Delete any existing asset with same name for idempotency
-            EXISTING_ID="$(curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/${GH_REPO}/releases/${REL_ID}/assets?per_page=100" | \
-              node -e 'const fs = require("node:fs"); const a = JSON.parse(fs.readFileSync(0,"utf8")); const hit = Array.isArray(a) ? a.find(x => x.name === process.argv[1]) : null; process.stdout.write(hit ? String(hit.id) : "");' "$NAME")"
-            if [ -n "$EXISTING_ID" ]; then
-              curl -fsSL -X DELETE -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
-                "https://api.github.com/repos/${GH_REPO}/releases/assets/${EXISTING_ID}" >/dev/null
-            fi
-            echo "Uploading ${NAME} ($(stat -c%s "$f") bytes)..."
-            curl -fsSL --retry 3 --retry-delay 5 -X POST \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              -H "Content-Type: application/octet-stream" \
-              --data-binary @"$f" \
-              "https://uploads.github.com/repos/${GH_REPO}/releases/${REL_ID}/assets?name=${NAME}" >/dev/null
-          done
+            "dist/release-manifest.json"
 
   macos-export:
     name: Export, Code-Sign, Smoke-Test & UDZO .dmg (native macos-latest)
