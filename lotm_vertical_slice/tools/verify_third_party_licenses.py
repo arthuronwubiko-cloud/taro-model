@@ -77,7 +77,10 @@ _BANNED_IP_B64 = (
     "YWNlfEZhcmJhdXRpfEt2YXN0aXJ8QW5rZXdlbHR8QmFja2x1bmR8TG9yZCBvZiBNeXN0ZXJpZXN8"
     "QmV5b25kZXJ8TG9UTQ=="
 )
-BANNED_IP_RE = re.compile(base64.b64decode(_BANNED_IP_B64).decode("utf-8"), re.IGNORECASE)
+BANNED_IP_RE = re.compile(
+    r"\b(?:" + base64.b64decode(_BANNED_IP_B64).decode("utf-8") + r")\b",
+    re.IGNORECASE,
+)
 
 
 def sha256_file(path: str) -> str:

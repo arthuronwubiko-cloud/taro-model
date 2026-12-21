@@ -206,7 +206,7 @@ func _update_precip_emitter(kind: String, wind_vec: Vector3, precip_budget: int,
 		pp.material_override = target_mat
 	_apply_precip_style(pp, kind, wind_vec, reduced_motion_on, speed_mult)
 	pp.visible = true
-	pp.emitting = true
+	pp.emitting = _world.is_inside_tree() and pp.is_inside_tree()
 
 func _apply_precip_style(pp: CPUParticles3D, kind: String, wind_vec: Vector3, reduced_motion_on: bool, speed_mult: float) -> void:
 	match kind:
@@ -292,7 +292,7 @@ func _update_wind_emitter(kind: String, wind_vec: Vector3, wind_budget: int, red
 		_:
 			wp.color = Color(0.82, 0.78, 0.68, 0.48)
 	wp.visible = true
-	wp.emitting = true
+	wp.emitting = _world.is_inside_tree() and wp.is_inside_tree()
 
 func apply_weather_surface_state(wetness: float, snow_cover: float) -> void:
 	if _world == null:

@@ -57,26 +57,30 @@ func acquire_shader_vfx_entry() -> Dictionary:
 func update_active_vfx(delta: float) -> void:
 	if _world == null:
 		return
-	for entry in _world._shader_vfx_pool:
-		var timer: float = float(entry["timer"])
-		if timer <= 0.0:
-			continue
-		timer = maxf(0.0, timer - delta)
-		entry["timer"] = timer
-		var mi: MeshInstance3D = entry["node"] as MeshInstance3D
-		var mat: ShaderMaterial = entry["mat"] as ShaderMaterial
-		if timer <= 0.0:
-			if is_instance_valid(mi):
-				mi.visible = false
-		else:
-			var dur: float = maxf(float(entry["duration"]), 0.001)
-			var progress: float = clampf(1.0 - (timer / dur), 0.0, 1.0)
-			if mat != null:
-				mat.set_shader_parameter("sweep_progress", clampf(progress * 1.15, 0.0, 1.0))
-				mat.set_shader_parameter("dissolve_amount", clampf((progress - 0.28) / 0.72, 0.0, 1.0))
-			if is_instance_valid(mi):
-				var s: float = lerpf(float(entry["start_scale"]), float(entry["end_scale"]), progress)
-				mi.scale = Vector3.ONE * s
+	if _world._active_shader_vfx_count > 0:
+		var active_now := 0
+		for entry in _world._shader_vfx_pool:
+			var timer: float = float(entry["timer"])
+			if timer <= 0.0:
+				continue
+			timer = maxf(0.0, timer - delta)
+			entry["timer"] = timer
+			var mi: MeshInstance3D = entry["node"] as MeshInstance3D
+			var mat: ShaderMaterial = entry["mat"] as ShaderMaterial
+			if timer <= 0.0:
+				if is_instance_valid(mi):
+					mi.visible = false
+			else:
+				active_now += 1
+				var dur: float = maxf(float(entry["duration"]), 0.001)
+				var progress: float = clampf(1.0 - (timer / dur), 0.0, 1.0)
+				if mat != null:
+					mat.set_shader_parameter("sweep_progress", clampf(progress * 1.15, 0.0, 1.0))
+					mat.set_shader_parameter("dissolve_amount", clampf((progress - 0.28) / 0.72, 0.0, 1.0))
+				if is_instance_valid(mi):
+					var s: float = lerpf(float(entry["start_scale"]), float(entry["end_scale"]), progress)
+					mi.scale = Vector3.ONE * s
+		_world._active_shader_vfx_count = active_now
 
 	for i in range(_world._spark_particles.size() - 1, -1, -1):
 		var sp: Dictionary = _world._spark_particles[i]
@@ -222,6 +226,7 @@ func spawn_slash_arc_vfx(
 	entry["timer"] = eff_dur
 	entry["start_scale"] = start_s
 	entry["end_scale"] = end_s
+	_world._active_shader_vfx_count += 1
 
 func spawn_shockwave_ring(
 	world_pos: Vector3,
@@ -275,6 +280,7 @@ func spawn_shockwave_ring(
 	entry["timer"] = eff_dur
 	entry["start_scale"] = start_s
 	entry["end_scale"] = end_s
+	_world._active_shader_vfx_count += 1
 
 func spawn_holographic_ping(world_pos: Vector3, label_text: String = "PING") -> void:
 	if _world == null:
@@ -305,5 +311,8 @@ func spawn_holographic_ping(world_pos: Vector3, label_text: String = "PING") -> 
 	if _world.active_pings.size() > 6:
 		var old: Dictionary = _world.active_pings.pop_front()
 		if is_instance_valid(old["node"]):
+			if _world != null and _world.has_method("_clear_meshes_recursive"):
+				_world._clear_meshes_recursive(old["node"] as Node)
 			(old["node"] as Node).queue_free()
-	BillboardLabelHelper.update_visibility_budget(_world._get_label_camera_pos(), _world._is_cutscene_or_creator_active(), _world.get_tree())
+	if _world.is_inside_tree():
+		BillboardLabelHelper.update_visibility_budget(_world._get_label_camera_pos(), _world._is_cutscene_or_creator_active(), _world.get_tree())

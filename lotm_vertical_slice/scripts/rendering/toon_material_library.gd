@@ -918,6 +918,12 @@ static func _infer_surface_preset(mi: MeshInstance3D, mat: Material, root_preset
 	if combined.contains("hair") or combined.contains("bang") or combined.contains("ponytail") or combined.contains("mane"):
 		return "hair"
 
+	# Check explicit vegetation keywords before metal ("crown") so Tree_Crown resolves to foliage
+	if combined.contains("leaf") or combined.contains("leaves") or combined.contains("foliage") or combined.contains("canopy") or combined.contains("bush") or combined.contains("shrub"):
+		return "foliage"
+	if combined.contains("tree") and combined.contains("crown"):
+		return "foliage"
+
 	# Check headgear/armor/clothing BEFORE "head" so Male_Noble_Head_Crown / Female_Ranger_Head_Hood
 	# resolve to metal/cloth instead of face!
 	if combined.contains("metal") or combined.contains("steel") or combined.contains("iron") or combined.contains("gold") or combined.contains("brass") or combined.contains("blade") or combined.contains("armor") or combined.contains("plate") or combined.contains("cuirass") or combined.contains("pauldron") or combined.contains("greave") or combined.contains("gauntlet") or combined.contains("guard") or combined.contains("buckle") or combined.contains("pommel") or combined.contains("helm") or combined.contains("crown") or combined.contains("emblem"):
@@ -944,7 +950,7 @@ static func _infer_surface_preset(mi: MeshInstance3D, mat: Material, root_preset
 		return "creature"
 
 	# Check vegetation & environment
-	if combined.contains("leaf") or combined.contains("leaves") or combined.contains("foliage") or combined.contains("canopy") or combined.contains("crown") or combined.contains("bush") or combined.contains("shrub"):
+	if combined.contains("crown"):
 		return "foliage"
 	if combined.contains("bark") or combined.contains("trunk") or combined.contains("branch"):
 		return "bark"
@@ -1052,24 +1058,24 @@ static func apply_environment_preset(env: Environment, quality_tier: String = "b
 	var is_low := (t == "low_power" or t == "low power" or t == "low power mode")
 	var is_high := (t == "high" or t == "high_res" or t == "high-res" or t == "high_res_effects" or t == "ultra" or t == "effect")
 
-	# ACES keeps highlights crisp without blowing portals/lamps into flat #FFFFFF
+	# ACES keeps highlights crisp without blowing portals/plaza cobblestone into flat #FFFFFF
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.96
-	env.tonemap_white = 1.45
+	env.tonemap_exposure = 0.86
+	env.tonemap_white = 1.65
 
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.15 if not is_low else 1.08
-	env.adjustment_contrast = 1.05 if not is_low else 1.02
+	env.adjustment_saturation = 1.12 if not is_low else 1.06
+	env.adjustment_contrast = 1.06 if not is_low else 1.03
 
 	if is_low:
 		env.glow_enabled = false
 		env.glow_intensity = 0.0
 	else:
 		env.glow_enabled = true
-		env.glow_hdr_threshold = 1.32
-		env.glow_hdr_scale = 1.25
-		env.glow_bloom = 0.08 if is_high else 0.03
-		env.glow_intensity = 0.45 if is_high else 0.28
+		env.glow_hdr_threshold = 1.45
+		env.glow_hdr_scale = 1.18
+		env.glow_bloom = 0.06 if is_high else 0.02
+		env.glow_intensity = 0.36 if is_high else 0.22
 
 	# Only enable SSAO on Forward+ / Mobile when explicitly high tier (never in gl_compatibility/headless)
 	var render_method := String(ProjectSettings.get_setting("rendering/renderer/rendering_method", "gl_compatibility"))
@@ -1143,9 +1149,15 @@ static func _apply_character_color_overrides(opts: Dictionary, sub_preset: Strin
 	match sub_preset:
 		"skin", "face":
 			if source_opts.has("skin_color"):
-				opts["albedo_color"] = _clamp_color_floor(source_opts["skin_color"] as Color)
+				var skin_col: Color = _clamp_color_floor(source_opts["skin_color"] as Color)
 				if bool(source_opts.get("replace_skin_texture", false)):
+					opts["albedo_color"] = skin_col
 					opts["albedo_tex"] = null
+				elif opts.get("albedo_tex", null) != null:
+					# Softly tint painted face/skin textures so baked eyes, sclera, and lips stay crisp.
+					opts["albedo_color"] = Color.WHITE.lerp(skin_col, 0.35)
+				else:
+					opts["albedo_color"] = skin_col
 		"hair":
 			if source_opts.has("hair_color"):
 				opts["albedo_color"] = _clamp_color_floor(source_opts["hair_color"] as Color)

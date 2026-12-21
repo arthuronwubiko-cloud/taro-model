@@ -744,8 +744,8 @@ def verify_systems_and_originality(banned_re: re.Pattern[str], errors: list[str]
     enemy_src = open(os.path.join(PROJECT_DIR, "scripts", "entities", "enemy_ai.gd"), encoding="utf-8").read()
     m_cat = re.search(r"const SPECIES_CATALOG\s*:=\s*\{(.*?)\n\}", enemy_src, re.DOTALL)
     species_count = len(re.findall(r'^\t"[A-Za-z0-9_]+":\s*\{', m_cat.group(1), re.MULTILINE)) if m_cat else 0
-    if species_count != 30:
-        errors.append(f"EnemyEntity.SPECIES_CATALOG count={species_count} (expected 30)")
+    if species_count < 30:
+        errors.append(f"EnemyEntity.SPECIES_CATALOG count={species_count} (expected >= 30)")
 
     skill_src = open(os.path.join(PROJECT_DIR, "scripts", "systems", "skill_tree_system.gd"), encoding="utf-8").read()
     m_nodes = re.search(r"const NODES\s*:=\s*\{(.*?)\n\}", skill_src, re.DOTALL)

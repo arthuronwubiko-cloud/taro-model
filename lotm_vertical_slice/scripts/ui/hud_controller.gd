@@ -10,6 +10,8 @@ const StarterMenuScript := preload("res://scripts/ui/hud_starter_menu.gd")
 const StationPanelsScript := preload("res://scripts/ui/hud_station_panels.gd")
 const MapPanelScript := preload("res://scripts/ui/hud_map_panel.gd")
 const SettingsPanelScript := preload("res://scripts/ui/hud_settings_panel.gd")
+const WorldCreationPanelScript := preload("res://scripts/ui/world_creation_panel.gd")
+const LoadingScreenOverlayScript := preload("res://scripts/ui/loading_screen_overlay.gd")
 
 ## Thin HUD orchestrator delegating layout/updates to modular UI builders:
 ## - HUDGameplayBuilder (minimal <=15% exploration HUD, contextual hotbar, fading toasts, cached _process)
@@ -161,6 +163,8 @@ var _pad_status_lbl: Label
 
 # Panels
 var start_panel: PanelContainer
+var world_creation_panel: WorldCreationPanel
+var loading_screen_overlay: LoadingScreenOverlay
 var stats_panel: PanelContainer
 var quick_journal_btn: Button
 var forge_panel: PanelContainer
@@ -171,6 +175,13 @@ var journal_panel: PanelContainer
 var settings_panel: PanelContainer
 var command_panel: PanelContainer
 var skill_tree_panel: PanelContainer
+var crafting_shelter_panel: CraftingAndShelterPanel
+var job_crafting: JobCraftingSystem
+var villager_trade_panel: VillagerTradePanel
+var villager_trades: VillagerTradeSystem
+var spyglass_inspector: SpyglassInspector
+var spyglass_overlay: SpyglassOverlay
+var creature_finder_panel: CreatureFinderPanel
 
 # Start menu controls
 var _start_active_view: String = "title"
@@ -180,6 +191,8 @@ var _start_view_multiplayer: VBoxContainer
 var _title_continue_btn: Button
 var _title_continue_sub_lbl: Label
 var _title_new_btn: Button
+var _title_worlds_btn: Button
+var _title_creator_btn: Button
 var _title_mp_btn: Button
 var _title_settings_btn: Button
 var _title_quit_btn: Button
@@ -192,6 +205,9 @@ var _creator_tab_buttons: Dictionary = {}
 var _creator_tab_containers: Dictionary = {}
 var _creator_back_btn: Button
 var _creator_enter_btn: Button
+var _creator_variant_opt: OptionButton
+var _creator_randomize_btn: Button
+var _active_world_config: Dictionary = {}
 var _mp_status_panel: PanelContainer
 var _mp_status_label: Label
 var _mp_host_btn: Button
@@ -519,12 +535,22 @@ func _handle_gameplay_hotkey(keycode: int) -> void:
 				open_settings_page("general")
 		KEY_N:
 			_toggle_panel(skill_tree_panel)
+		KEY_I:
+			toggle_crafting_panel()
 		KEY_SLASH:
 			_toggle_panel(command_panel)
 			if command_panel != null and command_panel.visible and command_input != null and command_input.is_inside_tree():
 				command_input.text = "/"
 				command_input.grab_focus()
 				command_input.caret_column = 1
+		KEY_F4, KEY_PERIOD:
+			if spyglass_inspector != null:
+				var cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() != null else null
+				spyglass_inspector.toggle(cam)
+				get_viewport().set_input_as_handled()
+		KEY_F6:
+			toggle_creature_finder()
+			get_viewport().set_input_as_handled()
 		KEY_ESCAPE:
 			_handle_escape_key()
 
@@ -536,12 +562,15 @@ func _handle_escape_key() -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var other_open: bool = false
-	for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, command_panel, skill_tree_panel]:
+	for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel]:
 		if p != null and p.visible:
 			other_open = true
 			break
 	if (settings_panel != null and settings_panel.visible) or other_open:
 		_close_all_panels()
+	elif spyglass_inspector != null and spyglass_inspector.is_active:
+		var esc_cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() != null else null
+		spyglass_inspector.set_active(false, esc_cam)
 	else:
 		open_settings_page("general")
 	get_viewport().set_input_as_handled()
@@ -640,7 +669,7 @@ func enqueue_banner_toast(title: String, subtitle: String = "", accent: Color = 
 
 
 func _close_all_panels() -> void:
-	for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel]:
+	for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel]:
 		if p != null:
 			p.visible = false
 	if esc_menu_backdrop != null:
@@ -662,11 +691,159 @@ func _close_all_panels() -> void:
 	_update_core_loop_visibility()
 
 
+func attach_job_crafting(system: JobCraftingSystem) -> void:
+	job_crafting = system
+	if crafting_shelter_panel == null:
+		crafting_shelter_panel = CraftingAndShelterPanel.new()
+		add_child(crafting_shelter_panel)
+		crafting_shelter_panel.closed.connect(func():
+			if player != null:
+				player.set_ui_blocking(false)
+		)
+		crafting_shelter_panel.request_lift_station.connect(func(uid: String):
+			if job_crafting != null:
+				job_crafting.lift_workstation(uid)
+		)
+		crafting_shelter_panel.request_place_carried_station.connect(func(idx: int):
+			if job_crafting != null and player != null:
+				var fwd: Vector3 = -player.global_transform.basis.z
+				fwd.y = 0.0
+				if fwd.length() < 0.01:
+					fwd = Vector3(0.0, 0.0, -1.0)
+				job_crafting.place_carried_workstation(idx, player.global_position + fwd.normalized() * 3.0, player.rotation.y, world, world)
+		)
+		crafting_shelter_panel.request_place_shelter_piece.connect(func(piece_id: String):
+			if job_crafting != null and player != null:
+				var fwd2: Vector3 = -player.global_transform.basis.z
+				fwd2.y = 0.0
+				if fwd2.length() < 0.01:
+					fwd2 = Vector3(0.0, 0.0, -1.0)
+				job_crafting.place_shelter_piece(piece_id, player.global_position + fwd2.normalized() * 4.0, player.rotation.y, world, world, true)
+		)
+	crafting_shelter_panel.bind_system(system)
+
+
+func open_crafting_panel(station_uid: String = "") -> void:
+	if crafting_shelter_panel == null:
+		return
+	_close_all_panels()
+	crafting_shelter_panel.open_for_station(station_uid)
+	if player != null:
+		player.set_ui_blocking(true)
+
+
+func toggle_crafting_panel() -> void:
+	if crafting_shelter_panel == null:
+		return
+	if crafting_shelter_panel.visible:
+		crafting_shelter_panel.close_panel()
+	else:
+		open_crafting_panel("")
+
+
+func attach_villager_trades(system: VillagerTradeSystem) -> void:
+	villager_trades = system
+	if villager_trade_panel == null:
+		villager_trade_panel = VillagerTradePanel.new()
+		villager_trade_panel.anchor_left = 0.5
+		villager_trade_panel.anchor_top = 0.5
+		villager_trade_panel.anchor_right = 0.5
+		villager_trade_panel.anchor_bottom = 0.5
+		villager_trade_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		villager_trade_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+		add_child(villager_trade_panel)
+		villager_trade_panel.panel_closed.connect(func():
+			if player != null and game_started:
+				player.set_ui_blocking(false)
+		)
+	villager_trade_panel.bind_trade_system(system)
+
+
+func open_villager_trade_panel(npc_id: String) -> void:
+	if villager_trade_panel == null:
+		return
+	_close_all_panels()
+	villager_trade_panel.open_for_villager(npc_id)
+	if player != null:
+		player.set_ui_blocking(true)
+
+
+func toggle_nearest_villager_trade(max_dist: float = 8.0) -> bool:
+	if villager_trade_panel == null or villager_trades == null:
+		return false
+	if villager_trade_panel.visible:
+		villager_trade_panel.close_panel()
+		return false
+	var ppos: Vector3 = player.global_position if player != null else Vector3.ZERO
+	var best_id: String = ""
+	var best_d: float = max_dist
+	for v in villager_trades.get_all_villagers():
+		var d: float = (v.get("pos", Vector3.ZERO) as Vector3).distance_to(ppos)
+		if d <= best_d:
+			best_d = d
+			best_id = String(v.get("id", ""))
+	if best_id.is_empty():
+		return false
+	open_villager_trade_panel(best_id)
+	return true
+
+
+func attach_spyglass(system: SpyglassInspector) -> void:
+	spyglass_inspector = system
+	if spyglass_overlay == null:
+		spyglass_overlay = SpyglassOverlay.new()
+		add_child(spyglass_overlay)
+	spyglass_overlay.bind_inspector(system)
+
+
+func ensure_creature_finder() -> CreatureFinderPanel:
+	if creature_finder_panel == null:
+		creature_finder_panel = CreatureFinderPanel.new()
+		creature_finder_panel.visible = false
+		add_child(creature_finder_panel)
+		creature_finder_panel.beacon_selected.connect(func(info: Dictionary):
+			var pos: Vector3 = info.get("position", info.get("pos", Vector3.ZERO)) as Vector3
+			var lbl: String = String(info.get("name", info.get("species", "Target")))
+			var is_sh: bool = bool(info.get("is_shiny", false))
+			MinimapWidget.set_finder_beacon(pos, lbl, is_sh, String(info.get("id", "")))
+			push_log("Finder Beacon set: %s" % lbl)
+		)
+		creature_finder_panel.beacon_cleared.connect(func():
+			MinimapWidget.clear_finder_beacon()
+			push_log("Finder Beacon cleared.")
+		)
+		creature_finder_panel.closed.connect(func():
+			_close_all_panels()
+		)
+	if creature_finder_panel != null and world != null and player != null:
+		creature_finder_panel.bind_context(world, player)
+	return creature_finder_panel
+
+
+func toggle_creature_finder() -> void:
+	var panel: CreatureFinderPanel = ensure_creature_finder()
+	if panel.visible:
+		_close_all_panels()
+	else:
+		_close_all_panels()
+		panel.refresh_scan()
+		panel.visible = true
+		if player != null:
+			player.ui_blocking_input = true
+
+
 func _process(delta: float) -> void:
 	if player == null or progression == null or combat == null or not game_started:
 		return
 	if dialogue_system != null:
 		dialogue_system.tick_ambient_whispers(delta, player.current_region, player.ui_blocking_input)
+	if spyglass_inspector != null and spyglass_inspector.is_active:
+		if _has_open_modal_panel():
+			spyglass_inspector.clear_target()
+		else:
+			var cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() != null else null
+			var excl: Array = [player.get_rid()] if player != null else []
+			spyglass_inspector.inspect_from_camera(cam, excl)
 	_gameplay_builder.sync_frame(self, delta)
 
 
@@ -681,7 +858,11 @@ func _is_cutscene_active() -> bool:
 func _has_open_modal_panel() -> bool:
 	if not game_started or (start_panel != null and start_panel.visible):
 		return true
-	for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel]:
+	if world_creation_panel != null and world_creation_panel.visible:
+		return true
+	if loading_screen_overlay != null and loading_screen_overlay.visible:
+		return true
+	for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel]:
 		if p != null and p.visible:
 			return true
 	return false
@@ -833,9 +1014,11 @@ func _style_named_buttons(hc: bool) -> void:
 		UITheme.style_pill(esc_menu_btn, UITheme.COLOR_BRASS, UITheme.COLOR_OBSIDIAN, hc, false, 6)
 	var btn_styles: Array[Array] = [
 		[_title_new_btn, "primary", 0.0], [_title_continue_btn, "emerald", 0.0],
+		[_title_worlds_btn, "secondary", 0.0], [_title_creator_btn, "secondary", 0.0],
 		[_title_mp_btn, "secondary", 0.0], [_title_settings_btn, "secondary", 0.0],
 		[_title_quit_btn, "danger", 0.0], [_creator_enter_btn, "primary", 0.0],
-		[_creator_back_btn, "secondary", 136.0], [_mp_host_btn, "primary", 0.0],
+		[_creator_back_btn, "secondary", 136.0], [_creator_randomize_btn, "secondary", 0.0],
+		[_mp_host_btn, "primary", 0.0],
 		[_mp_join_btn, "arcane", 0.0], [_mp_copy_btn, "secondary", 108.0],
 		[_mp_disconnect_btn, "danger", 0.0], [_mp_enter_world_btn, "emerald", 0.0],
 		[_mp_back_btn, "secondary", 136.0], [_resume_menu_btn, "primary", 0.0],
@@ -860,6 +1043,8 @@ func _propagate_theme_to_children(hc: bool) -> void:
 		StarterMenuScript.sync_body_type_pills(self)
 	if not _creator_tab_buttons.is_empty():
 		StarterMenuScript.sync_creator_tab_pills(self)
+	if world_creation_panel != null:
+		world_creation_panel.apply_theme_tokens(hc)
 	if not _settings_tab_buttons.is_empty():
 		SettingsPanelScript.select_tab(self, _active_settings_tab)
 	_rebuild_waygate_buttons()

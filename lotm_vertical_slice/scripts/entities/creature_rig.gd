@@ -21,7 +21,11 @@ var _eye_mat: StandardMaterial3D
 var _stride_phase: float = 0.0
 var _anim_time: float = 0.0
 var _ko_blend: float = 0.0
+var _dead_blend: float = 0.0
+var _hit_blend: float = 0.0
 var _windup_blend: float = 0.0
+var _smooth_look_yaw: float = 0.0
+var _smooth_look_pitch: float = 0.0
 var _bone_map: Dictionary = {} # String -> int
 var _bone_rest_pos: Dictionary = {} # String -> Vector3
 var _external_model_loaded: bool = false
@@ -115,28 +119,13 @@ func adopt_external_node(inst: Node) -> bool:
 	return true
 
 func _collect_meshes_recursive(n: Node, out: Array[MeshInstance3D]) -> void:
-	if n is MeshInstance3D:
-		out.append(n as MeshInstance3D)
-	for c in n.get_children():
-		_collect_meshes_recursive(c, out)
+	NodeUtils.collect_meshes_recursive(n, out)
 
 func _find_skeleton_recursive(n: Node) -> Skeleton3D:
-	if n is Skeleton3D:
-		return n as Skeleton3D
-	for c in n.get_children():
-		var found := _find_skeleton_recursive(c)
-		if found != null:
-			return found
-	return null
+	return NodeUtils.find_skeleton_recursive(n)
 
 func _find_anim_player_recursive(n: Node) -> AnimationPlayer:
-	if n is AnimationPlayer:
-		return n as AnimationPlayer
-	for c in n.get_children():
-		var found := _find_anim_player_recursive(c)
-		if found != null:
-			return found
-	return null
+	return NodeUtils.find_anim_player_recursive(n)
 
 func _bone_global_rest_pos(bname: String) -> Vector3:
 	if skeleton == null or not _bone_map.has(bname):
@@ -884,23 +873,52 @@ func update_animation(delta: float, state: Dictionary) -> void:
 
 	var vel: Vector3 = state.get("velocity", Vector3.ZERO)
 	var horiz_speed := Vector2(vel.x, vel.z).length()
+	var is_dead := bool(state.get("is_dead", false))
 	var is_ko := float(state.get("knocked_out_timer", 0.0)) > 0.0
 	var is_stun := float(state.get("stun_timer", 0.0)) > 0.0
+	var is_hit := float(state.get("hit_flash_timer", 0.0)) > 0.0
 	var is_windup := bool(state.get("is_winding_up", false)) or float(state.get("boss_slam_windup", 0.0)) > 0.0
+	var raw_yaw := float(state.get("look_yaw", 0.0))
+	var raw_pitch := float(state.get("look_pitch", 0.0))
+	var wrapped_yaw := wrapf(raw_yaw, -PI, PI) if is_finite(raw_yaw) else 0.0
+	var rear_fade := 1.0 - clampf((absf(wrapped_yaw) - 1.55) / 0.85, 0.0, 1.0)
+	var safe_yaw := clampf(wrapped_yaw, -0.60, 0.60) * rear_fade
+	var safe_pitch := clampf(raw_pitch, -0.38, 0.38) * rear_fade if is_finite(raw_pitch) else 0.0
+	if is_dead or is_ko:
+		safe_yaw = 0.0
+		safe_pitch = 0.0
+	_smooth_look_yaw = clampf(lerpf(_smooth_look_yaw, safe_yaw, clampf(d * 8.0, 0.0, 1.0)), -0.60, 0.60)
+	_smooth_look_pitch = clampf(lerpf(_smooth_look_pitch, safe_pitch, clampf(d * 8.0, 0.0, 1.0)), -0.38, 0.38)
 
 	if _external_model_loaded:
 		if _external_anim_player != null:
 			var chosen := ""
-			if is_ko:
-				chosen = _pick_external_anim_name(["knockout", "death", "down", "idle"])
+			var fallback_kind := "idle"
+			if is_dead:
+				chosen = _pick_external_anim_name(["die", "death", "dead", "knockout", "down", "idle"])
+				fallback_kind = "death"
+			elif is_ko:
+				chosen = _pick_external_anim_name(["knockout", "die", "death", "down", "idle"])
+				fallback_kind = "death"
+			elif is_hit:
+				chosen = _pick_external_anim_name(["hit", "hurt", "damage", "stun", "idle"])
+				fallback_kind = "hit"
 			elif is_stun:
-				chosen = _pick_external_anim_name(["stun", "hit", "idle"])
+				chosen = _pick_external_anim_name(["stun", "hit", "hurt", "idle"])
+				fallback_kind = "hit"
 			elif is_windup:
-				chosen = _pick_external_anim_name(["attack", "windup", "roar", "bite"])
+				chosen = _pick_external_anim_name(["attack", "bite", "windup", "roar", "strike"])
+				fallback_kind = "attack"
 			elif horiz_speed > 0.25:
-				chosen = _pick_external_anim_name(["run", "walk", "move"])
+				chosen = _pick_external_anim_name(["run", "gallop", "flying", "fly", "walk", "move", "swim"])
+				fallback_kind = "walk"
 			else:
-				chosen = _pick_external_anim_name(["idle", "breathe"])
+				chosen = _pick_external_anim_name(["flying", "fly", "idle", "breathe"])
+				fallback_kind = "idle"
+			if chosen.is_empty():
+				chosen = CreatureAssetLibrary.resolve_clip(_external_anim_player, fallback_kind)
+			if chosen.is_empty():
+				chosen = CreatureAssetLibrary.resolve_clip(_external_anim_player, "idle")
 			if not chosen.is_empty() and (not _external_anim_player.is_playing() or _external_anim_player.current_animation != chosen):
 				_external_anim_player.play(chosen, 0.12)
 		return
@@ -908,28 +926,36 @@ func update_animation(delta: float, state: Dictionary) -> void:
 	if skeleton == null:
 		return
 
-	_ko_blend = lerpf(_ko_blend, 1.0 if is_ko else 0.0, clampf(d * 8.0, 0.0, 1.0))
-	_windup_blend = lerpf(_windup_blend, 1.0 if (is_windup and not is_ko and not is_stun) else 0.0, clampf(d * 12.0, 0.0, 1.0))
+	_dead_blend = lerpf(_dead_blend, 1.0 if is_dead else 0.0, clampf(d * 8.0, 0.0, 1.0))
+	_ko_blend = lerpf(_ko_blend, 1.0 if (is_ko and not is_dead) else 0.0, clampf(d * 8.0, 0.0, 1.0))
+	_hit_blend = lerpf(_hit_blend, 1.0 if (is_hit and not is_ko and not is_dead) else 0.0, clampf(d * 18.0, 0.0, 1.0))
+	_windup_blend = lerpf(_windup_blend, 1.0 if (is_windup and not is_ko and not is_stun and not is_dead) else 0.0, clampf(d * 12.0, 0.0, 1.0))
 
-	if horiz_speed > 0.25 and not is_ko and not is_stun:
+	if horiz_speed > 0.25 and not is_ko and not is_stun and not is_dead:
 		_stride_phase += d * maxf(2.5, horiz_speed * 1.95)
-	var move_amp := clampf(horiz_speed / 5.5, 0.0, 1.0) if (not is_ko and not is_stun) else 0.0
+	var move_amp := clampf(horiz_speed / 5.5, 0.0, 1.0) if (not is_ko and not is_stun and not is_dead) else 0.0
 	var breath := sin(_anim_time * 2.2)
 	var blend := clampf(d * 12.0, 0.0, 1.0)
 
+	if _dead_blend > 0.05:
+		_animate_knockout(_dead_blend)
+		_apply_proxy_rotations()
+		return
+
 	if _ko_blend > 0.05:
 		_animate_knockout(_ko_blend)
+		_apply_proxy_rotations()
 		return
 
 	match archetype:
 		"serpent":
 			_animate_serpent(blend, move_amp, breath)
 		"arachnid":
-			_animate_arachnid(blend, move_amp, breath)
+			_animate_arachnid(blend, move_amp, breath, is_stun)
 		"wyvern":
-			_animate_wyvern(blend, move_amp, breath)
+			_animate_wyvern(blend, move_amp, breath, is_stun)
 		"quadruped":
-			_animate_quadruped(blend, move_amp, breath)
+			_animate_quadruped(blend, move_amp, breath, is_stun)
 		"oni", "titan", "golem", "biped":
 			_animate_biped_heavy(blend, move_amp, breath, is_stun)
 		_:
@@ -940,12 +966,18 @@ func _apply_proxy_rotations() -> void:
 	if skeleton == null:
 		return
 	if head_joint != null and is_instance_valid(head_joint) and _bone_map.has("Head"):
-		head_joint.rotation = skeleton.get_bone_pose_rotation(int(_bone_map["Head"])).get_euler()
+		var q := skeleton.get_bone_pose_rotation(int(_bone_map["Head"])).normalized()
+		var eul := q.get_euler()
+		head_joint.rotation = Vector3(
+			clampf(eul.x, -0.75, 0.75),
+			clampf(eul.y, -0.85, 0.85),
+			clampf(eul.z, -0.45, 0.45)
+		)
 	for lp in leg_pivots:
 		if lp and is_instance_valid(lp) and lp.has_meta("bone_name"):
 			var bname: String = String(lp.get_meta("bone_name"))
 			if _bone_map.has(bname):
-				lp.rotation = skeleton.get_bone_pose_rotation(int(_bone_map[bname])).get_euler()
+				lp.rotation = skeleton.get_bone_pose_rotation(int(_bone_map[bname])).normalized().get_euler()
 
 func _animate_knockout(k: float) -> void:
 	# Grounded skeletal collapse (no rigid tipping board)
@@ -953,6 +985,7 @@ func _animate_knockout(k: float) -> void:
 	_pose_rot("Pelvis", Vector3(0.0, 0.0, 0.85 * k), k)
 	_pose_rot("Spine", Vector3(-0.35 * k, 0.0, 0.25 * k), k)
 	_pose_rot("Chest", Vector3(-0.30 * k, 0.0, 0.20 * k), k)
+	_pose_rot("Neck", Vector3(-0.18 * k, 0.12 * k, 0.0), k)
 	_pose_rot("Head", Vector3(-0.35 * k, 0.20 * k, 0.0), k)
 	_pose_rot("Jaw", Vector3(-0.35 * k, 0.0, 0.0), k)
 	_pose_rot("LeftUpperLeg", Vector3(0.65 * k, 0.0, -0.45 * k), k)
@@ -964,16 +997,22 @@ func _animate_theropod(blend: float, move_amp: float, breath: float, is_stun: bo
 	var s := sin(_stride_phase)
 	var c := cos(_stride_phase)
 	var bob := absf(s) * 0.08 * move_amp + breath * 0.018
+	var hit_recoil := 0.24 * _hit_blend
 	_pose_pos("Pelvis", Vector3(0.0, bob, 0.0), blend)
-	_pose_rot("Pelvis", Vector3(-0.08 * move_amp + (0.28 if _windup_blend > 0.1 else 0.0) * _windup_blend, c * 0.10 * move_amp, 0.0), blend)
-	_pose_rot("Chest", Vector3(-0.08 * move_amp + 0.32 * _windup_blend - (0.35 if is_stun else 0.0), -c * 0.12 * move_amp, 0.0), blend)
-	_pose_rot("Neck", Vector3(0.18 * _windup_blend + breath * 0.04, 0.0, 0.0), blend)
-	_pose_rot("Head", Vector3(-0.12 * _windup_blend + (0.28 if is_stun else 0.0), sin(_anim_time * 3.0) * (0.18 if is_stun else 0.0), 0.0), blend)
-	_pose_rot("Jaw", Vector3(-0.55 * _windup_blend - 0.04 * (0.5 + 0.5 * breath), 0.0, 0.0), blend)
+	_pose_rot("Pelvis", Vector3(-0.08 * move_amp + 0.28 * _windup_blend + hit_recoil * 0.5, c * 0.10 * move_amp, 0.0), blend)
+	_pose_rot("Chest", Vector3(-0.08 * move_amp + 0.32 * _windup_blend - (0.35 if is_stun else 0.0) + hit_recoil, -c * 0.14 * move_amp + _smooth_look_yaw * 0.20, 0.0), blend)
+	_pose_rot("Neck", Vector3(0.18 * _windup_blend + breath * 0.04 + _smooth_look_pitch * 0.40, _smooth_look_yaw * 0.35, 0.0), blend)
+	_pose_rot("Head", Vector3(
+		clampf(-0.12 * _windup_blend + (0.28 if is_stun else 0.0) + hit_recoil * 0.6 + _smooth_look_pitch * 0.60, -0.55, 0.55),
+		clampf((sin(_anim_time * 3.0) * 0.16 if is_stun else 0.0) + _smooth_look_yaw * 0.45, -0.60, 0.60),
+		0.0
+	), blend)
+	_pose_rot("Jaw", Vector3(-0.55 * _windup_blend - 0.04 * (0.5 + 0.5 * breath) - 0.18 * _hit_blend, 0.0, 0.0), blend)
 
-	_pose_rot("Tail1", Vector3(0.04 * breath, s * 0.22 * move_amp + sin(_anim_time * 1.4) * 0.08, 0.0), blend)
-	_pose_rot("Tail2", Vector3(0.0, s * 0.28 * move_amp + sin(_anim_time * 1.4 - 0.6) * 0.10, 0.0), blend)
-	_pose_rot("Tail3", Vector3(0.0, s * 0.32 * move_amp + sin(_anim_time * 1.4 - 1.2) * 0.12, 0.0), blend)
+	var tail_whip := 1.0 + _windup_blend * 0.65
+	_pose_rot("Tail1", Vector3(0.04 * breath, (s * 0.22 * move_amp + sin(_anim_time * 1.4) * 0.08) * tail_whip, 0.0), blend)
+	_pose_rot("Tail2", Vector3(0.0, (s * 0.28 * move_amp + sin(_anim_time * 1.4 - 0.6) * 0.10) * tail_whip, 0.0), blend)
+	_pose_rot("Tail3", Vector3(0.0, (s * 0.32 * move_amp + sin(_anim_time * 1.4 - 1.2) * 0.12) * tail_whip, 0.0), blend)
 
 	var l_hip := s * 0.58 * move_amp
 	var r_hip := -s * 0.58 * move_amp
@@ -986,16 +1025,23 @@ func _animate_theropod(blend: float, move_amp: float, breath: float, is_stun: bo
 	_pose_rot("RightLowerLeg", Vector3(r_knee, 0.0, 0.0), blend)
 	_pose_rot("RightFoot", Vector3(-(r_hip + r_knee), 0.0, 0.0), blend)
 
-func _animate_quadruped(blend: float, move_amp: float, breath: float) -> void:
+func _animate_quadruped(blend: float, move_amp: float, breath: float, is_stun: bool = false) -> void:
 	var s := sin(_stride_phase)
 	var c := cos(_stride_phase)
+	var hit_recoil := 0.20 * _hit_blend
 	_pose_pos("Pelvis", Vector3(0.0, absf(s) * 0.03 * move_amp + breath * 0.012, 0.0), blend)
-	_pose_rot("Spine", Vector3(0.08 * _windup_blend + s * 0.06 * move_amp, c * 0.08 * move_amp, 0.0), blend)
-	_pose_rot("Chest", Vector3(0.28 * _windup_blend, -c * 0.08 * move_amp, 0.0), blend)
-	_pose_rot("Neck", Vector3(0.20 * _windup_blend + breath * 0.04, 0.0, 0.0), blend)
-	_pose_rot("Jaw", Vector3(-0.48 * _windup_blend, 0.0, 0.0), blend)
-	_pose_rot("Tail1", Vector3(0.0, sin(_anim_time * 2.4) * 0.18, 0.0), blend)
-	_pose_rot("Tail2", Vector3(0.0, sin(_anim_time * 2.4 - 0.6) * 0.24, 0.0), blend)
+	_pose_rot("Spine", Vector3(0.08 * _windup_blend + s * 0.06 * move_amp + hit_recoil * 0.5, c * 0.10 * move_amp, 0.0), blend)
+	_pose_rot("Chest", Vector3(0.28 * _windup_blend + hit_recoil * 0.4, -c * 0.10 * move_amp + _smooth_look_yaw * 0.18, 0.0), blend)
+	_pose_rot("Neck", Vector3(0.20 * _windup_blend + breath * 0.04 + _smooth_look_pitch * 0.40, _smooth_look_yaw * 0.35, 0.0), blend)
+	_pose_rot("Head", Vector3(
+		clampf(-0.10 * _windup_blend + (0.24 if is_stun else 0.0) + hit_recoil * 0.5 + _smooth_look_pitch * 0.60, -0.50, 0.50),
+		clampf((sin(_anim_time * 3.0) * 0.16 if is_stun else 0.0) + _smooth_look_yaw * 0.45, -0.60, 0.60),
+		0.0
+	), blend)
+	_pose_rot("Jaw", Vector3(-0.48 * _windup_blend - 0.12 * _hit_blend, 0.0, 0.0), blend)
+	var tail_amp := 1.0 + move_amp * 0.45 + _windup_blend * 0.55
+	_pose_rot("Tail1", Vector3(0.04 * breath, sin(_anim_time * 2.4) * 0.18 * tail_amp, 0.0), blend)
+	_pose_rot("Tail2", Vector3(0.0, sin(_anim_time * 2.4 - 0.6) * 0.24 * tail_amp, 0.0), blend)
 
 	# Alternating diagonal trot: FL & RR together, FR & RL together, with carpal/hock flexion & paw counter-rotation
 	var fl_u := s * 0.50 * move_amp
@@ -1033,11 +1079,17 @@ func _animate_quadruped(blend: float, move_amp: float, breath: float) -> void:
 func _animate_biped_heavy(blend: float, move_amp: float, breath: float, is_stun: bool) -> void:
 	var s := sin(_stride_phase)
 	var c := cos(_stride_phase)
+	var hit_recoil := 0.24 * _hit_blend
 	_pose_pos("Pelvis", Vector3(0.0, absf(s) * 0.06 * move_amp + breath * 0.015, 0.0), blend)
-	_pose_rot("Spine", Vector3(-0.08 * move_amp + 0.18 * _windup_blend - (0.30 if is_stun else 0.0), -c * 0.10 * move_amp, 0.0), blend)
-	_pose_rot("Chest", Vector3(-0.06 * move_amp + 0.22 * _windup_blend, -c * 0.12 * move_amp, 0.0), blend)
-	_pose_rot("Head", Vector3(-0.10 * _windup_blend + (0.30 if is_stun else 0.0), sin(_anim_time * 3.0) * (0.20 if is_stun else 0.0), 0.0), blend)
-	_pose_rot("Jaw", Vector3(-0.48 * _windup_blend, 0.0, 0.0), blend)
+	_pose_rot("Spine", Vector3(-0.08 * move_amp + 0.18 * _windup_blend - (0.30 if is_stun else 0.0) + hit_recoil * 0.6, -c * 0.12 * move_amp + _smooth_look_yaw * 0.18, 0.0), blend)
+	_pose_rot("Chest", Vector3(-0.06 * move_amp + 0.22 * _windup_blend + hit_recoil * 0.5, -c * 0.14 * move_amp + _smooth_look_yaw * 0.22, 0.0), blend)
+	_pose_rot("Neck", Vector3(breath * 0.03 + _smooth_look_pitch * 0.38, _smooth_look_yaw * 0.28, 0.0), blend)
+	_pose_rot("Head", Vector3(
+		clampf(-0.10 * _windup_blend + (0.28 if is_stun else 0.0) + hit_recoil * 0.5 + _smooth_look_pitch * 0.55, -0.50, 0.50),
+		clampf((sin(_anim_time * 3.0) * 0.18 if is_stun else 0.0) + _smooth_look_yaw * 0.42, -0.60, 0.60),
+		0.0
+	), blend)
+	_pose_rot("Jaw", Vector3(-0.48 * _windup_blend - 0.14 * _hit_blend, 0.0, 0.0), blend)
 
 	_pose_rot("LeftUpperLeg", Vector3(s * 0.55 * move_amp, 0.0, 0.0), blend)
 	_pose_rot("LeftLowerLeg", Vector3(-maxf(0.0, c) * 0.78 * move_amp - 0.10, 0.0, 0.0), blend)
@@ -1050,16 +1102,22 @@ func _animate_biped_heavy(blend: float, move_amp: float, breath: float, is_stun:
 		_pose_rot("RightUpperArm", Vector3(1.85 * _windup_blend, 0.0, 0.25), blend)
 		_pose_rot("RightLowerArm", Vector3(0.55 * _windup_blend, 0.0, 0.0), blend)
 	else:
-		_pose_rot("LeftUpperArm", Vector3(-s * 0.58 * move_amp + 0.12, 0.0, -0.14), blend)
+		_pose_rot("LeftUpperArm", Vector3(-s * 0.58 * move_amp + 0.12 + hit_recoil * 0.8, 0.0, -0.14), blend)
 		_pose_rot("LeftLowerArm", Vector3(0.45 + maxf(0.0, -s) * 0.45 * move_amp, 0.0, 0.0), blend)
-		_pose_rot("RightUpperArm", Vector3(s * 0.58 * move_amp + 0.12, 0.0, 0.14), blend)
+		_pose_rot("RightUpperArm", Vector3(s * 0.58 * move_amp + 0.12 + hit_recoil * 0.8, 0.0, 0.14), blend)
 		_pose_rot("RightLowerArm", Vector3(0.45 + maxf(0.0, s) * 0.45 * move_amp, 0.0, 0.0), blend)
 
-func _animate_arachnid(blend: float, move_amp: float, breath: float) -> void:
+func _animate_arachnid(blend: float, move_amp: float, breath: float, is_stun: bool = false) -> void:
 	_pose_pos("Pelvis", Vector3(0.0, breath * 0.02 + absf(sin(_stride_phase)) * 0.04 * move_amp, 0.0), blend)
-	_pose_rot("Tail1", Vector3(0.25 * _windup_blend + breath * 0.06, 0.0, 0.0), blend)
-	_pose_rot("Tail2", Vector3(0.42 * _windup_blend + breath * 0.08, 0.0, 0.0), blend)
-	_pose_rot("Jaw", Vector3(-0.40 * _windup_blend, 0.0, 0.0), blend)
+	_pose_rot("Chest", Vector3(0.05 * _hit_blend, sin(_stride_phase * 0.5) * 0.05 * move_amp, 0.0), blend)
+	_pose_rot("Head", Vector3(
+		clampf(-0.08 * _windup_blend + (0.18 if is_stun else 0.0) + _smooth_look_pitch * 0.55, -0.42, 0.42),
+		clampf((sin(_anim_time * 3.0) * 0.14 if is_stun else 0.0) + _smooth_look_yaw * 0.50, -0.55, 0.55),
+		0.0
+	), blend)
+	_pose_rot("Tail1", Vector3(0.25 * _windup_blend + breath * 0.06, sin(_anim_time * 1.8) * 0.08, 0.0), blend)
+	_pose_rot("Tail2", Vector3(0.42 * _windup_blend + breath * 0.08, sin(_anim_time * 1.8 - 0.5) * 0.12, 0.0), blend)
+	_pose_rot("Jaw", Vector3(-0.40 * _windup_blend - 0.10 * _hit_blend, 0.0, 0.0), blend)
 
 	# Alternating tripod gait: {L0, R1, L2} vs {R0, L1, R2}
 	for r_i in range(3):
@@ -1073,23 +1131,30 @@ func _animate_arachnid(blend: float, move_amp: float, breath: float) -> void:
 			_pose_rot(tag + "_Femur", Vector3(0.0, 0.0, side * lift * 0.8), blend)
 			_pose_rot(tag + "_Tibia", Vector3(0.0, 0.0, -side * lift * 0.35), blend)
 
-func _animate_wyvern(blend: float, move_amp: float, breath: float) -> void:
+func _animate_wyvern(blend: float, move_amp: float, breath: float, is_stun: bool = false) -> void:
 	var flap_phase := _anim_time * (5.2 if move_amp > 0.1 else 2.8)
 	var flap := sin(flap_phase) * (0.48 if move_amp > 0.1 else 0.24)
 	var lag := sin(flap_phase - 0.65) * (0.42 if move_amp > 0.1 else 0.18)
+	var hit_recoil := 0.20 * _hit_blend
 
 	_pose_pos("Pelvis", Vector3(0.0, -flap * 0.12 + breath * 0.02, 0.0), blend)
-	_pose_rot("Chest", Vector3(0.25 * _windup_blend, 0.0, 0.0), blend)
-	_pose_rot("Neck", Vector3(0.22 * _windup_blend + breath * 0.05, 0.0, 0.0), blend)
-	_pose_rot("Jaw", Vector3(-0.58 * _windup_blend, 0.0, 0.0), blend)
+	_pose_rot("Chest", Vector3(0.25 * _windup_blend + hit_recoil * 0.5, sin(_anim_time * 1.6) * 0.05 * move_amp, 0.0), blend)
+	_pose_rot("Neck", Vector3(0.22 * _windup_blend + breath * 0.05 + _smooth_look_pitch * 0.40, _smooth_look_yaw * 0.35, 0.0), blend)
+	_pose_rot("Head", Vector3(
+		clampf(-0.14 * _windup_blend + (0.22 if is_stun else 0.0) + hit_recoil * 0.5 + _smooth_look_pitch * 0.55, -0.50, 0.50),
+		clampf((sin(_anim_time * 3.0) * 0.14 if is_stun else 0.0) + _smooth_look_yaw * 0.45, -0.60, 0.60),
+		0.0
+	), blend)
+	_pose_rot("Jaw", Vector3(-0.58 * _windup_blend - 0.14 * _hit_blend, 0.0, 0.0), blend)
 
-	_pose_rot("LeftWingInner", Vector3(0.0, 0.0, -flap - 0.20), blend)
+	_pose_rot("LeftWingInner", Vector3(0.08 * _windup_blend, 0.0, -flap - 0.20), blend)
 	_pose_rot("LeftWingOuter", Vector3(0.0, 0.0, -lag), blend)
-	_pose_rot("RightWingInner", Vector3(0.0, 0.0, flap + 0.20), blend)
+	_pose_rot("RightWingInner", Vector3(0.08 * _windup_blend, 0.0, flap + 0.20), blend)
 	_pose_rot("RightWingOuter", Vector3(0.0, 0.0, lag), blend)
 
-	_pose_rot("Tail1", Vector3(0.0, sin(_anim_time * 2.0) * 0.18, 0.0), blend)
-	_pose_rot("Tail2", Vector3(0.0, sin(_anim_time * 2.0 - 0.7) * 0.24, 0.0), blend)
+	var tail_amp := 1.0 + _windup_blend * 0.50
+	_pose_rot("Tail1", Vector3(0.04 * breath, sin(_anim_time * 2.0) * 0.18 * tail_amp, 0.0), blend)
+	_pose_rot("Tail2", Vector3(0.0, sin(_anim_time * 2.0 - 0.7) * 0.24 * tail_amp, 0.0), blend)
 
 	var s := sin(_stride_phase) * 0.45 * move_amp
 	var c := cos(_stride_phase)
@@ -1106,5 +1171,9 @@ func _animate_serpent(blend: float, move_amp: float, breath: float) -> void:
 		var yaw := sin(_anim_time * speed_f - float(i) * 0.85) * amp
 		var pitch := (0.14 * _windup_blend if i >= 3 else 0.0) + breath * 0.02
 		_pose_rot(bname, Vector3(pitch, yaw, 0.0), blend)
-	_pose_rot("Head", Vector3(-0.18 * _windup_blend, -sin(_anim_time * speed_f - 3.0) * amp * 0.5, 0.0), blend)
-	_pose_rot("Jaw", Vector3(-0.56 * _windup_blend, 0.0, 0.0), blend)
+	_pose_rot("Head", Vector3(
+		clampf(-0.18 * _windup_blend + 0.16 * _hit_blend + _smooth_look_pitch * 0.55, -0.50, 0.50),
+		clampf(-sin(_anim_time * speed_f - 3.0) * amp * 0.5 + _smooth_look_yaw * 0.45, -0.60, 0.60),
+		0.0
+	), blend)
+	_pose_rot("Jaw", Vector3(-0.56 * _windup_blend - 0.12 * _hit_blend, 0.0, 0.0), blend)

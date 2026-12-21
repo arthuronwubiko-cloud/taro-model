@@ -11,8 +11,8 @@ uniform float daylight : hint_range(0.0, 1.0) = 0.85;
 uniform float dawn_factor : hint_range(0.0, 1.0) = 0.15;
 uniform float storm_blend : hint_range(0.0, 1.0) = 0.0;
 uniform float lightning_flash : hint_range(0.0, 1.0) = 0.0;
-uniform float exposure_day : hint_range(0.2, 2.0) = 0.88;
-uniform float exposure_night : hint_range(0.2, 3.0) = 1.45;
+uniform float exposure_day : hint_range(0.2, 2.0) = 0.78;
+uniform float exposure_night : hint_range(0.2, 3.0) = 0.36;
 uniform vec4 horizon_tint : source_color = vec4(0.68, 0.72, 0.78, 1.0);
 uniform vec4 storm_sky_tint : source_color = vec4(0.22, 0.25, 0.32, 1.0);
 uniform vec3 sun_dir = vec3(0.35, 0.72, -0.55);
@@ -30,17 +30,19 @@ void sky() {
 
 	vec3 day_col = texture(sky_day_tex, uv).rgb * exposure_day;
 	vec3 dawn_col = texture(sky_dawn_tex, uv).rgb * (exposure_day * 0.95);
-	vec3 night_col = texture(sky_night_tex, uv).rgb * exposure_night;
-
-	// Ensure night sky retains readable deep indigo zenith + subtle starlight
-	night_col = max(night_col, vec3(0.045, 0.060, 0.125));
+	// Suppress blurry brown-grey bokeh from night HDRI and shift to crisp midnight indigo
+	vec3 raw_night = max(texture(sky_night_tex, uv).rgb, vec3(0.0001));
+	vec3 night_col = pow(max(raw_night, vec3(0.0001)), vec3(1.55)) * exposure_night * vec3(0.45, 0.56, 0.95);
+	float zenith = clamp(dir.y, 0.0, 1.0);
+	vec3 midnight_grad = mix(vec3(0.04, 0.06, 0.14), vec3(0.015, 0.025, 0.075), zenith);
+	night_col = mix(midnight_grad, night_col + midnight_grad * 0.6, 0.45);
 
 	vec3 base_sky = mix(night_col, day_col, smoothstep(0.05, 0.85, daylight));
 	base_sky = mix(base_sky, dawn_col, clamp(dawn_factor, 0.0, 1.0));
 
 	// Horizon atmospheric blend so ocean/terrain meet sky seamlessly
 	float horizon_band = pow(max(1.0 - abs(dir.y), 0.0001), 4.0);
-	base_sky = mix(base_sky, horizon_tint.rgb, horizon_band * 0.28);
+	base_sky = mix(base_sky, horizon_tint.rgb * mix(0.28, 1.0, daylight), horizon_band * 0.28);
 
 	// Subtle crisp sun & moon discs
 	vec3 sdir = normalize(sun_dir);
@@ -50,9 +52,9 @@ void sky() {
 	base_sky += vec3(1.0, 0.92, 0.76) * (sun_disc * 1.4 + sun_halo);
 
 	float moon_dot = max(dot(dir, -sdir), 0.0);
-	float moon_disc = smoothstep(0.9988, 0.9995, moon_dot) * (1.0 - daylight) * (1.0 - storm_blend * 0.85);
-	float moon_halo = pow(max(moon_dot, 0.0001), 48.0) * 0.16 * (1.0 - daylight);
-	base_sky += vec3(0.72, 0.84, 1.0) * (moon_disc * 1.2 + moon_halo);
+	float moon_disc = smoothstep(0.9990, 0.9996, moon_dot) * (1.0 - daylight) * (1.0 - storm_blend * 0.85);
+	float moon_halo = pow(max(moon_dot, 0.0001), 72.0) * 0.14 * (1.0 - daylight);
+	base_sky += vec3(0.76, 0.86, 1.0) * (moon_disc * 1.1 + moon_halo);
 
 	// Weather storm darkening + lightning flash
 	base_sky = mix(base_sky, storm_sky_tint.rgb * (0.45 + 0.55 * daylight), clamp(storm_blend * 0.72, 0.0, 0.85));
@@ -64,5 +66,5 @@ void sky() {
 		base_sky = mix(base_sky, ground_col, smoothstep(-0.02, -0.25, dir.y));
 	}
 
-	COLOR = clamp(base_sky, vec3(0.01), vec3(2.2));
+	COLOR = clamp(base_sky, vec3(0.01), vec3(1.8));
 }

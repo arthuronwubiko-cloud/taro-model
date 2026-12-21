@@ -586,5 +586,1033 @@
     "retrieved_utc": "2026-12-19T08:44:05Z",
     "sha256": "d1105b5b07695d08fa9fa3879c5c9a6a95236b60fcf161bb8a504d067f8db8bc",
     "license_text_path": "assets/third_party/creatures/license_texts/quaternius-ultimate-monsters.txt"
+  },
+  {
+    "asset_id": "q-dino-trex",
+    "species_targets": [
+      "Alpha_Taros_Rex"
+    ],
+    "local_path": "assets/third_party/creatures/q_dino_trex.glb",
+    "category": "creatures",
+    "website_name": "Quaternius (via quaternius-showcase)",
+    "website_url": "https://quaternius.com/packs/animateddinosaurs.html",
+    "source_page_url": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/dinosaurs_pack/Trex.glb",
+    "download_url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/dinosaurs_pack/Trex.glb",
+    "creator_or_owner": "Quaternius",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"q_dino_trex\" by Quaternius (CC0-1.0) \u2014 https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/dinosaurs_pack/Trex.glb",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "e1c9862deef89f096c7d85dacf62aa9ce48089e5867d2bf632ed1e1733013349",
+    "bytes": 336568,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 40,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 29,
+      "animations": [
+        "Armature|TRex_Attack",
+        "Armature|TRex_Death",
+        "Armature|TRex_Idle",
+        "Armature|TRex_Jump",
+        "Armature|TRex_Run",
+        "Armature|TRex_Walk"
+      ]
+    },
+    "notes": "Boss T-Rex replacing cute q_monster_dino.glb",
+    "local_paths": [
+      "assets/third_party/creatures/q_dino_trex.glb"
+    ]
+  },
+  {
+    "asset_id": "q-dino-velociraptor",
+    "species_targets": [
+      "Thorn_Raptor"
+    ],
+    "local_path": "assets/third_party/creatures/q_dino_velociraptor.glb",
+    "category": "creatures",
+    "website_name": "Quaternius (via quaternius-showcase)",
+    "website_url": "https://quaternius.com/packs/animateddinosaurs.html",
+    "source_page_url": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/dinosaurs_pack/Velociraptor.glb",
+    "download_url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/dinosaurs_pack/Velociraptor.glb",
+    "creator_or_owner": "Quaternius",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"q_dino_velociraptor\" by Quaternius (CC0-1.0) \u2014 https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/dinosaurs_pack/Velociraptor.glb",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "1d9ecad0a65c0c858a216ff25f224d02b18ce86fa0ed4df8f9ecece43f3a745c",
+    "bytes": 285828,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 40,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 29,
+      "animations": [
+        "Armature|Velociraptor_Attack",
+        "Armature|Velociraptor_Death",
+        "Armature|Velociraptor_Idle",
+        "Armature|Velociraptor_Jump",
+        "Armature|Velociraptor_Run",
+        "Armature|Velociraptor_Walk"
+      ]
+    },
+    "notes": "Real raptor replacing chibi q_monster_birb.glb",
+    "local_paths": [
+      "assets/third_party/creatures/q_dino_velociraptor.glb"
+    ]
+  },
+  {
+    "asset_id": "q-dino-triceratops",
+    "species_targets": [
+      "Dune_Carapace"
+    ],
+    "local_path": "assets/third_party/creatures/q_dino_triceratops.glb",
+    "category": "creatures",
+    "website_name": "Quaternius (via quaternius-showcase)",
+    "website_url": "https://quaternius.com/packs/animateddinosaurs.html",
+    "source_page_url": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/dinosaurs_pack/Triceratops.glb",
+    "download_url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/dinosaurs_pack/Triceratops.glb",
+    "creator_or_owner": "Quaternius",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"q_dino_triceratops\" by Quaternius (CC0-1.0) \u2014 https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/dinosaurs_pack/Triceratops.glb",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "79ade346de5e778a58ce8c253c7e6dbd505499176a616583d1a29fa4624f498c",
+    "bytes": 309684,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 42,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 29,
+      "animations": [
+        "Armature|Triceratops_Attack",
+        "Armature|Triceratops_Death",
+        "Armature|Triceratops_Idle",
+        "Armature|Triceratops_Jump",
+        "Armature|Triceratops_Run",
+        "Armature|Triceratops_Walk"
+      ]
+    },
+    "notes": "Armored desert quadruped replacing cute armabee_evolved",
+    "local_paths": [
+      "assets/third_party/creatures/q_dino_triceratops.glb"
+    ]
+  },
+  {
+    "asset_id": "q-dino-stegosaurus",
+    "species_targets": [
+      "Mossback_Strider"
+    ],
+    "local_path": "assets/third_party/creatures/q_dino_stegosaurus.glb",
+    "category": "creatures",
+    "website_name": "Quaternius (via quaternius-showcase)",
+    "website_url": "https://quaternius.com/packs/animateddinosaurs.html",
+    "source_page_url": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/dinosaurs_pack/Stegosaurus.glb",
+    "download_url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/dinosaurs_pack/Stegosaurus.glb",
+    "creator_or_owner": "Quaternius",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"q_dino_stegosaurus\" by Quaternius (CC0-1.0) \u2014 https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/dinosaurs_pack/Stegosaurus.glb",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "a3dff577342e98f847d1ec4985f28d594c47d2e7d9b05cab78ae8aecf2272f35",
+    "bytes": 423036,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 42,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 29,
+      "animations": [
+        "Armature|Stegosaurus_Attack",
+        "Armature|Stegosaurus_Death",
+        "Armature|Stegosaurus_Idle",
+        "Armature|Stegosaurus_Jump",
+        "Armature|Stegosaurus_Run",
+        "Armature|Stegosaurus_Walk"
+      ]
+    },
+    "notes": "Plated forest strider upgrade option for Mossback_Strider",
+    "local_paths": [
+      "assets/third_party/creatures/q_dino_stegosaurus.glb"
+    ]
+  },
+  {
+    "asset_id": "q-enemy-spider",
+    "species_targets": [
+      "Emerald_Mantis"
+    ],
+    "local_path": "assets/third_party/creatures/q_enemy_spider.glb",
+    "category": "creatures",
+    "website_name": "Quaternius (via quaternius-showcase)",
+    "website_url": "https://quaternius.com/packs/easyenemies.html",
+    "source_page_url": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/easy_enemies_pack/Spider.glb",
+    "download_url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/easy_enemies_pack/Spider.glb",
+    "creator_or_owner": "Quaternius",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"q_enemy_spider\" by Quaternius (CC0-1.0) \u2014 https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/easy_enemies_pack/Spider.glb",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "d759e35f6cf5adc7eb7e3f70135cd2a808787fc36337a523015592ba840ccd6d",
+    "bytes": 449008,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 62,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 39,
+      "animations": [
+        "SpiderArmature|Spider_Attack",
+        "SpiderArmature|Spider_Death",
+        "SpiderArmature|Spider_Idle",
+        "SpiderArmature|Spider_Jump",
+        "SpiderArmature|Spider_Walk"
+      ]
+    },
+    "notes": "Arachnid replacing chibi q_monster_alien.glb",
+    "local_paths": [
+      "assets/third_party/creatures/q_enemy_spider.glb"
+    ]
+  },
+  {
+    "asset_id": "q-enemy-wasp",
+    "species_targets": [
+      "Sandstorm_Scarab"
+    ],
+    "local_path": "assets/third_party/creatures/q_enemy_wasp.glb",
+    "category": "creatures",
+    "website_name": "Quaternius (via quaternius-showcase)",
+    "website_url": "https://quaternius.com/packs/easyenemies.html",
+    "source_page_url": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/easy_enemies_pack/Wasp.glb",
+    "download_url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/easy_enemies_pack/Wasp.glb",
+    "creator_or_owner": "Quaternius",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"q_enemy_wasp\" by Quaternius (CC0-1.0) \u2014 https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/easy_enemies_pack/Wasp.glb",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "050fe9f39c61f62c00691303fa44f85cbd6548d385f27d95011fa9936d2b48a3",
+    "bytes": 441256,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 42,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 29,
+      "animations": [
+        "WaspArmature|Wasp_Attack",
+        "WaspArmature|Wasp_Death",
+        "WaspArmature|Wasp_Flying"
+      ]
+    },
+    "notes": "Serious flying insect replacing cute armabee",
+    "local_paths": [
+      "assets/third_party/creatures/q_enemy_wasp.glb"
+    ]
+  },
+  {
+    "asset_id": "q-enemy-snake-angry",
+    "species_targets": [
+      "Mirage_Serpent"
+    ],
+    "local_path": "assets/third_party/creatures/q_enemy_snake_angry.glb",
+    "category": "creatures",
+    "website_name": "Quaternius (via quaternius-showcase)",
+    "website_url": "https://quaternius.com/packs/easyenemies.html",
+    "source_page_url": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/easy_enemies_pack/Snake_angry.glb",
+    "download_url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/easy_enemies_pack/Snake_angry.glb",
+    "creator_or_owner": "Quaternius",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"q_enemy_snake_angry\" by Quaternius (CC0-1.0) \u2014 https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/easy_enemies_pack/Snake_angry.glb",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "41aab79b037ac1e3ee7935e73b264c3961c08cd74225ef1a60e2f1ac907e79e5",
+    "bytes": 226508,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 23,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 15,
+      "animations": [
+        "SnakeArmature|Snake_Attack",
+        "SnakeArmature|Snake_Idle",
+        "SnakeArmature|Snake_Jump",
+        "SnakeArmature|Snake_Walk"
+      ]
+    },
+    "notes": "Real serpent replacing cute glub blob",
+    "local_paths": [
+      "assets/third_party/creatures/q_enemy_snake_angry.glb"
+    ]
+  },
+  {
+    "asset_id": "q-enemy-snake",
+    "species_targets": [
+      "Sea_Serpent"
+    ],
+    "local_path": "assets/third_party/creatures/q_enemy_snake.glb",
+    "category": "creatures",
+    "website_name": "Quaternius (via quaternius-showcase)",
+    "website_url": "https://quaternius.com/packs/easyenemies.html",
+    "source_page_url": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/easy_enemies_pack/Snake.glb",
+    "download_url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/easy_enemies_pack/Snake.glb",
+    "creator_or_owner": "Quaternius",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"q_enemy_snake\" by Quaternius (CC0-1.0) \u2014 https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/easy_enemies_pack/Snake.glb",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "70b4af1088dec939e167b07c0a5e69992a4851beac8bd24a9da1189b65ae101c",
+    "bytes": 216696,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 23,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 15,
+      "animations": [
+        "SnakeArmature|Snake_Attack",
+        "SnakeArmature|Snake_Idle",
+        "SnakeArmature|Snake_Jump",
+        "SnakeArmature|Snake_Walk"
+      ]
+    },
+    "notes": "Serpent replacing cute blob_fish",
+    "local_paths": [
+      "assets/third_party/creatures/q_enemy_snake.glb"
+    ]
+  },
+  {
+    "asset_id": "q-fish-shark",
+    "species_targets": [
+      "Reef_Leviathan"
+    ],
+    "local_path": "assets/third_party/creatures/q_fish_shark.glb",
+    "category": "creatures",
+    "website_name": "Quaternius (via quaternius-showcase)",
+    "website_url": "https://quaternius.com/packs/animatedfish.html",
+    "source_page_url": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/fish_pack/Shark.glb",
+    "download_url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/fish_pack/Shark.glb",
+    "creator_or_owner": "Quaternius",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"q_fish_shark\" by Quaternius (CC0-1.0) \u2014 https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/fish_pack/Shark.glb",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "6d5cf3cd7ea749583b622a306cfcae4de85432efcc74a1ec6f52e5430cf13aff",
+    "bytes": 77732,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 15,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 8,
+      "animations": [
+        "Armature|Swim"
+      ]
+    },
+    "notes": "Shark replacing cute fish",
+    "local_paths": [
+      "assets/third_party/creatures/q_fish_shark.glb"
+    ]
+  },
+  {
+    "asset_id": "q-fish-manta-ray",
+    "species_targets": [
+      "Abyssal_Kraken"
+    ],
+    "local_path": "assets/third_party/creatures/q_fish_manta_ray.glb",
+    "category": "creatures",
+    "website_name": "Quaternius (via quaternius-showcase)",
+    "website_url": "https://quaternius.com/packs/animatedfish.html",
+    "source_page_url": "https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/fish_pack/Manta_ray.glb",
+    "download_url": "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/fish_pack/Manta_ray.glb",
+    "creator_or_owner": "Quaternius",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"q_fish_manta_ray\" by Quaternius (CC0-1.0) \u2014 https://github.com/trebeljahr/quaternius-showcase/blob/main/public/glb/fish_pack/Manta_ray.glb",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "32597a7752bac30dfceec15d2702e1fe4065f1f5cccc7ddd8e8196cb6fc2d51b",
+    "bytes": 101788,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 20,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 13,
+      "animations": [
+        "Armature|Swim"
+      ]
+    },
+    "notes": "Rigged aquatic fallback for Abyssal_Kraken",
+    "local_paths": [
+      "assets/third_party/creatures/q_fish_manta_ray.glb"
+    ]
+  },
+  {
+    "asset_id": "oga-cethiel-dragon",
+    "species_targets": [
+      "Forest_Wyrm"
+    ],
+    "local_path": "assets/third_party/creatures/oga_cethiel_dragon.glb",
+    "category": "creatures",
+    "website_name": "OpenGameArt.org (via oosawak/cc0-monsters)",
+    "website_url": "https://opengameart.org/content/cethiels-dragon-3d",
+    "source_page_url": "https://opengameart.org/content/cethiels-dragon-3d",
+    "download_url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/cethiels-dragon-3d/dragon-2_79b.glb",
+    "creator_or_owner": "kooow (Cethiel's Dragon 3D)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"oga_cethiel_dragon\" by kooow (Cethiel's Dragon 3D) (CC0-1.0) \u2014 https://opengameart.org/content/cethiels-dragon-3d",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "28546255044ab1bdcc822efca699543f7206aa216ef311ddb7cb17450f471791",
+    "bytes": 309204,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 34,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 32,
+      "animations": [
+        "Attack",
+        "Die",
+        "Idle",
+        "Walk"
+      ]
+    },
+    "notes": "Rigged animated dragon (Attack, Die, Idle, Walk)",
+    "local_paths": [
+      "assets/third_party/creatures/oga_cethiel_dragon.glb"
+    ]
+  },
+  {
+    "asset_id": "oga-earth-dragon",
+    "species_targets": [
+      "Rime_Drake",
+      "Ash_Wyvern"
+    ],
+    "local_path": "assets/third_party/creatures/oga_earth_dragon.glb",
+    "category": "creatures",
+    "website_name": "OpenGameArt.org (via oosawak/cc0-monsters)",
+    "website_url": "https://opengameart.org/content/earth-dragon-lowpoly",
+    "source_page_url": "https://opengameart.org/content/earth-dragon-lowpoly",
+    "download_url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/earth-dragon-lowpoly/earthdragon.glb",
+    "creator_or_owner": "kooow",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"oga_earth_dragon\" by kooow (CC0-1.0) \u2014 https://opengameart.org/content/earth-dragon-lowpoly",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "c1dd24984471dd86afa671b8c4811695b92e2ab2a890e0855149658ececc1e19",
+    "bytes": 1310584,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 84,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 82,
+      "animations": [
+        "metarig|metarig|metarig.002|metarig|metarigAction|metarig|metar"
+      ]
+    },
+    "notes": "Rigged dragon for Rime_Drake and Ash_Wyvern (tint differentiated)",
+    "local_paths": [
+      "assets/third_party/creatures/oga_earth_dragon.glb"
+    ]
+  },
+  {
+    "asset_id": "oga-forest-monster",
+    "species_targets": [
+      "Oni_Hanpon"
+    ],
+    "local_path": "assets/third_party/creatures/oga_forest_monster.glb",
+    "category": "creatures",
+    "website_name": "OpenGameArt.org (via oosawak/cc0-monsters)",
+    "website_url": "https://opengameart.org/content/forest-monster",
+    "source_page_url": "https://opengameart.org/content/forest-monster",
+    "download_url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/forest-monster/forest-monster-final.glb",
+    "creator_or_owner": "Alopex",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"oga_forest_monster\" by Alopex (CC0-1.0) \u2014 https://opengameart.org/content/forest-monster",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "1be90968b26ecd27bf1dbe67f42ab74ddd4d75d920819ad30735aec563404c22",
+    "bytes": 910848,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 80,
+      "meshes": 3,
+      "skins": 1,
+      "joints": 76,
+      "animations": [
+        "Attack",
+        "Dying",
+        "Idle",
+        "Melee_Hold",
+        "Stand",
+        "Walk"
+      ]
+    },
+    "notes": "Rigged animated brute (Attack, Dying, Idle, Melee_Hold, Stand, Walk)",
+    "local_paths": [
+      "assets/third_party/creatures/oga_forest_monster.glb"
+    ]
+  },
+  {
+    "asset_id": "oga-swamp-limule",
+    "species_targets": [
+      "Sunscale_Scorpion"
+    ],
+    "local_path": "assets/third_party/creatures/oga_swamp_limule.glb",
+    "category": "creatures",
+    "website_name": "OpenGameArt.org (via oosawak/cc0-monsters)",
+    "website_url": "https://opengameart.org/content/swamp-limule",
+    "source_page_url": "https://opengameart.org/content/swamp-limule",
+    "download_url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/swamp-limule/limule-final.glb",
+    "creator_or_owner": "Snabisch",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"oga_swamp_limule\" by Snabisch (CC0-1.0) \u2014 https://opengameart.org/content/swamp-limule",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "c9e666344855c925152e05e22ce8e8f7360cf1d6d4f8ce4847402010f005d9b5",
+    "bytes": 717736,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 61,
+      "meshes": 2,
+      "skins": 1,
+      "joints": 57,
+      "animations": [
+        "Attack.000",
+        "Attack.001",
+        "Attack.002",
+        "Forward",
+        "Idle",
+        "Left",
+        "OnBack",
+        "OnBack.Attack",
+        "Right"
+      ]
+    },
+    "notes": "Armored carapace arachnid/limule (Attack x3, Forward, Idle, Left, Right)",
+    "local_paths": [
+      "assets/third_party/creatures/oga_swamp_limule.glb"
+    ]
+  },
+  {
+    "asset_id": "oga-cobra",
+    "species_targets": [
+      "Solar_Basilisk"
+    ],
+    "local_path": "assets/third_party/creatures/oga_cobra.glb",
+    "category": "creatures",
+    "website_name": "OpenGameArt.org (via oosawak/cc0-monsters)",
+    "website_url": "https://opengameart.org/content/cobra-0",
+    "source_page_url": "https://opengameart.org/content/cobra-0",
+    "download_url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/cobra-0/cobra.glb",
+    "creator_or_owner": "VWolfdog",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"oga_cobra\" by VWolfdog (CC0-1.0) \u2014 https://opengameart.org/content/cobra-0",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "fb51dff8c596c6eb3c6156977a9eaaa1b9adaf57a082f3e388a576a99e682cb4",
+    "bytes": 30604,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 32,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 30,
+      "animations": []
+    },
+    "notes": "Rigged hooded cobra replacing cute glub_evolved",
+    "local_paths": [
+      "assets/third_party/creatures/oga_cobra.glb"
+    ]
+  },
+  {
+    "asset_id": "oga-hornet-wasp",
+    "species_targets": [
+      "Permafrost_Beetle"
+    ],
+    "local_path": "assets/third_party/creatures/oga_hornet_wasp.glb",
+    "category": "creatures",
+    "website_name": "OpenGameArt.org (via oosawak/cc0-monsters)",
+    "website_url": "https://opengameart.org/content/3d-hornetwasp",
+    "source_page_url": "https://opengameart.org/content/3d-hornetwasp",
+    "download_url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/3d-hornetwasp/hornet6-animating.glb",
+    "creator_or_owner": "kooow",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"oga_hornet_wasp\" by kooow (CC0-1.0) \u2014 https://opengameart.org/content/3d-hornetwasp",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "0d846cb7a5e4e11a013037a19531ae07c592dc213f929a0cf439de9b3654abba",
+    "bytes": 292240,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 69,
+      "meshes": 2,
+      "skins": 1,
+      "joints": 66,
+      "animations": [
+        "Idle"
+      ]
+    },
+    "notes": "Rigged insect replacing cute mushnub blob",
+    "local_paths": [
+      "assets/third_party/creatures/oga_hornet_wasp.glb"
+    ]
+  },
+  {
+    "asset_id": "oga-vampire-bat",
+    "species_targets": [
+      "Alley_Gargoyle"
+    ],
+    "local_path": "assets/third_party/creatures/oga_vampire_bat.glb",
+    "category": "creatures",
+    "website_name": "OpenGameArt.org (via oosawak/cc0-monsters)",
+    "website_url": "https://opengameart.org/content/vampire-bat-animated",
+    "source_page_url": "https://opengameart.org/content/vampire-bat-animated",
+    "download_url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/vampire-bat-animated/bat_v5.glb",
+    "creator_or_owner": "Danimal",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"oga_vampire_bat\" by Danimal (CC0-1.0) \u2014 https://opengameart.org/content/vampire-bat-animated",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "688aa4e6a466f3a26c7b98d6d16d0ee3294dc5e18899f000329ff4e541c4168f",
+    "bytes": 3661832,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 71,
+      "meshes": 5,
+      "skins": 2,
+      "joints": 64,
+      "animations": [
+        "Bat_Attack",
+        "Bat_Die",
+        "Bat_Flying",
+        "Bat_Die",
+        "Bat_Flying",
+        "Bat_preview_position"
+      ]
+    },
+    "notes": "Rigged flying vampire bat replacing cute fly_demon",
+    "local_paths": [
+      "assets/third_party/creatures/oga_vampire_bat.glb"
+    ]
+  },
+  {
+    "asset_id": "oga-butterfly",
+    "species_targets": [
+      "Cinder_Moth"
+    ],
+    "local_path": "assets/third_party/creatures/oga_butterfly.glb",
+    "category": "creatures",
+    "website_name": "OpenGameArt.org (via oosawak/cc0-monsters)",
+    "website_url": "https://opengameart.org/content/butterfly-animated",
+    "source_page_url": "https://opengameart.org/content/butterfly-animated",
+    "download_url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/butterfly-animated/butterfly.glb",
+    "creator_or_owner": "Zuxal",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"oga_butterfly\" by Zuxal (CC0-1.0) \u2014 https://opengameart.org/content/butterfly-animated",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "e1a8143c1a6d1555586ec7acdb9050ddef047e5b8e50f3b98c273eea51bef849",
+    "bytes": 77428,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 27,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 25,
+      "animations": [
+        "Flying",
+        "Sitting1",
+        "Sitting2"
+      ]
+    },
+    "notes": "Animated moth/butterfly flyer replacing cute hywirl",
+    "local_paths": [
+      "assets/third_party/creatures/oga_butterfly.glb"
+    ]
+  },
+  {
+    "asset_id": "grab3d-stone-golem",
+    "species_targets": [
+      "Magma_Golem"
+    ],
+    "local_path": "assets/third_party/creatures/grab3d_stone_golem.glb",
+    "category": "creatures",
+    "website_name": "Grab3D (via oosawak/cc0-monsters)",
+    "website_url": "https://grab3d.com/models/creatures/stone-golem/",
+    "source_page_url": "https://grab3d.com/models/creatures/stone-golem/",
+    "download_url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/stone-golem/rigged/stone-golem-rigged.glb",
+    "creator_or_owner": "Grab3D",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"grab3d_stone_golem\" by Grab3D (CC0-1.0) \u2014 https://grab3d.com/models/creatures/stone-golem/",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "4016d0d25d1a765d4813446a17179c5adca5ded5e7d6fc095e8c7d8d6955a76c",
+    "bytes": 14705580,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 26,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 24,
+      "animations": [
+        "run",
+        "walk"
+      ]
+    },
+    "notes": "Heavy rigged animated golem (run, walk) replacing cute golemings",
+    "local_paths": [
+      "assets/third_party/creatures/grab3d_stone_golem.glb"
+    ]
+  },
+  {
+    "asset_id": "grab3d-werewolf",
+    "species_targets": [
+      "Canopy_Stalker"
+    ],
+    "local_path": "assets/third_party/creatures/grab3d_werewolf.glb",
+    "category": "creatures",
+    "website_name": "Grab3D (via oosawak/cc0-monsters)",
+    "website_url": "https://grab3d.com/models/creatures/werewolf/",
+    "source_page_url": "https://grab3d.com/models/creatures/werewolf/",
+    "download_url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/werewolf/rigged/werewolf-rigged.glb",
+    "creator_or_owner": "Grab3D",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"grab3d_werewolf\" by Grab3D (CC0-1.0) \u2014 https://grab3d.com/models/creatures/werewolf/",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "c233b104647192042d9b49b89b6c677d13e2b85b88e8ac700779c92f4c7ddc5a",
+    "bytes": 14284052,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 26,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 24,
+      "animations": [
+        "run",
+        "walk"
+      ]
+    },
+    "notes": "Rigged animated predator (run, walk) for Canopy_Stalker",
+    "local_paths": [
+      "assets/third_party/creatures/grab3d_werewolf.glb"
+    ]
+  },
+  {
+    "asset_id": "grab3d-yeti",
+    "species_targets": [
+      "Glacial_Mammoth"
+    ],
+    "local_path": "assets/third_party/creatures/grab3d_yeti.glb",
+    "category": "creatures",
+    "website_name": "Grab3D (via oosawak/cc0-monsters)",
+    "website_url": "https://grab3d.com/models/creatures/yeti/",
+    "source_page_url": "https://grab3d.com/models/creatures/yeti/",
+    "download_url": "https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/grab3d/yeti/rigged/yeti-rigged.glb",
+    "creator_or_owner": "Grab3D",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"grab3d_yeti\" by Grab3D (CC0-1.0) \u2014 https://grab3d.com/models/creatures/yeti/",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "eb86683e83a92dcb006c8ec850474f76a6c423f26d5c57d616033fd4992ecdb6",
+    "bytes": 14702240,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 26,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 24,
+      "animations": [
+        "run",
+        "walk"
+      ]
+    },
+    "notes": "Rigged animated tundra titan (run, walk)",
+    "local_paths": [
+      "assets/third_party/creatures/grab3d_yeti.glb"
+    ]
+  },
+  {
+    "asset_id": "atlas-scorpio-05",
+    "species_targets": [
+      "Clockwork_Stalker"
+    ],
+    "local_path": "assets/third_party/creatures/atlas_scorpio_05.glb",
+    "category": "creatures",
+    "website_name": "GitHub (RamonLinares/atlas-09)",
+    "website_url": "https://github.com/RamonLinares/atlas-09",
+    "source_page_url": "https://github.com/RamonLinares/atlas-09/blob/main/SCORPIO-05.md",
+    "download_url": "https://raw.githubusercontent.com/RamonLinares/atlas-09/main/public/models/scorpio-05.glb",
+    "creator_or_owner": "Ramon Linares",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"atlas_scorpio_05\" by Ramon Linares (CC0-1.0) \u2014 https://github.com/RamonLinares/atlas-09/blob/main/SCORPIO-05.md",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "afb72490df0a7b0f4700403e21b4173f6d10e256e1bdcf358475b6aad053210d",
+    "bytes": 7752248,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 33,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 30,
+      "animations": [
+        "Backflip",
+        "ClawSlash",
+        "KneelFire",
+        "Run",
+        "Sentinel",
+        "StingerStrike"
+      ]
+    },
+    "notes": "Rigged animated mechanical construct (18 bones, PBR baked)",
+    "local_paths": [
+      "assets/third_party/creatures/atlas_scorpio_05.glb"
+    ]
+  },
+  {
+    "asset_id": "atlas-titan-06",
+    "species_targets": [
+      "Steam_Sentinel"
+    ],
+    "local_path": "assets/third_party/creatures/atlas_titan_06.glb",
+    "category": "creatures",
+    "website_name": "GitHub (RamonLinares/atlas-09)",
+    "website_url": "https://github.com/RamonLinares/atlas-09",
+    "source_page_url": "https://github.com/RamonLinares/atlas-09/blob/main/TITAN-06.md",
+    "download_url": "https://raw.githubusercontent.com/RamonLinares/atlas-09/main/public/models/titan-06.glb",
+    "creator_or_owner": "Ramon Linares",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"atlas_titan_06\" by Ramon Linares (CC0-1.0) \u2014 https://github.com/RamonLinares/atlas-09/blob/main/TITAN-06.md",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "853daa4c4d8b6c1e3b867244ca1400de585cd4ba8f587e4bc03020259eb36bf1",
+    "bytes": 5978432,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 23,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 16,
+      "animations": [
+        "Backflip",
+        "ChestBeam",
+        "KneelFire",
+        "RocketPunch",
+        "Run",
+        "Sentinel"
+      ]
+    },
+    "notes": "Rigged animated heavy automaton sentinel (18 bones, PBR baked)",
+    "local_paths": [
+      "assets/third_party/creatures/atlas_titan_06.glb"
+    ]
+  },
+  {
+    "asset_id": "atlas-ronin-04",
+    "species_targets": [
+      "Oni_Tennen_Suit"
+    ],
+    "local_path": "assets/third_party/creatures/atlas_ronin_04.glb",
+    "category": "creatures",
+    "website_name": "GitHub (RamonLinares/atlas-09)",
+    "website_url": "https://github.com/RamonLinares/atlas-09",
+    "source_page_url": "https://github.com/RamonLinares/atlas-09/blob/main/RONIN-04.md",
+    "download_url": "https://raw.githubusercontent.com/RamonLinares/atlas-09/main/public/models/ronin-04.glb",
+    "creator_or_owner": "Ramon Linares",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"atlas_ronin_04\" by Ramon Linares (CC0-1.0) \u2014 https://github.com/RamonLinares/atlas-09/blob/main/RONIN-04.md",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "c73ba62bb8f6f2398f57085f211f01a4f150ff872e203dec2360ce2285d13cbc",
+    "bytes": 7598824,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 24,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 21,
+      "animations": [
+        "Backflip",
+        "BladeSalute",
+        "HitChest",
+        "HitHead",
+        "KneelFire",
+        "Knockback",
+        "PunchCombo",
+        "Run",
+        "Sentinel",
+        "SwordBlock",
+        "SwordCombo",
+        "SwordSlash"
+      ]
+    },
+    "notes": "Rigged animated armored samurai/oni spirit-suit (18 bones, PBR baked)",
+    "local_paths": [
+      "assets/third_party/creatures/atlas_ronin_04.glb"
+    ]
+  },
+  {
+    "asset_id": "atlas-seraph-03",
+    "species_targets": [
+      "Cryo_Wraith"
+    ],
+    "local_path": "assets/third_party/creatures/atlas_seraph_03.glb",
+    "category": "creatures",
+    "website_name": "GitHub (RamonLinares/atlas-09)",
+    "website_url": "https://github.com/RamonLinares/atlas-09",
+    "source_page_url": "https://github.com/RamonLinares/atlas-09/blob/main/SERAPH-03.md",
+    "download_url": "https://raw.githubusercontent.com/RamonLinares/atlas-09/main/public/models/seraph-03.glb",
+    "creator_or_owner": "Ramon Linares",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"atlas_seraph_03\" by Ramon Linares (CC0-1.0) \u2014 https://github.com/RamonLinares/atlas-09/blob/main/SERAPH-03.md",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "68b88df32fd5948816ac689c925c1473fcd6f82c602158b8cadfb19c011831fe",
+    "bytes": 7034096,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 35,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 32,
+      "animations": [
+        "Backflip",
+        "Flight",
+        "HitChest",
+        "HitHead",
+        "KneelFire",
+        "Knockback",
+        "Run",
+        "Sentinel",
+        "WingDeploy"
+      ]
+    },
+    "notes": "Rigged winged spirit wraith silhouette (18 bones, PBR baked)",
+    "local_paths": [
+      "assets/third_party/creatures/atlas_seraph_03.glb"
+    ]
+  },
+  {
+    "asset_id": "atlas-vanguard-07",
+    "species_targets": [
+      "Obsidian_Oni"
+    ],
+    "local_path": "assets/third_party/creatures/atlas_vanguard_07.glb",
+    "category": "creatures",
+    "website_name": "GitHub (RamonLinares/atlas-09)",
+    "website_url": "https://github.com/RamonLinares/atlas-09",
+    "source_page_url": "https://github.com/RamonLinares/atlas-09/blob/main/VANGUARD-07.md",
+    "download_url": "https://raw.githubusercontent.com/RamonLinares/atlas-09/main/public/models/vanguard-07.glb",
+    "creator_or_owner": "Ramon Linares",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Downloaded unmodified GLB for non-commercial test build evaluation",
+    "attribution_text": "\"atlas_vanguard_07\" by Ramon Linares (CC0-1.0) \u2014 https://github.com/RamonLinares/atlas-09/blob/main/VANGUARD-07.md",
+    "retrieved_utc": "2026-12-20T23:29:55Z",
+    "sha256": "b2c198b4dd8569d215ef13d416349ffddf643a5618f9862f897d6b1d08a1401f",
+    "bytes": 6582908,
+    "rig_info": {
+      "valid": true,
+      "gltf_version": 2,
+      "nodes": 24,
+      "meshes": 1,
+      "skins": 1,
+      "joints": 19,
+      "animations": [
+        "Backflip",
+        "BoostJump",
+        "KneelFire",
+        "RifleBurst",
+        "Run",
+        "Sentinel",
+        "ShieldGuard"
+      ]
+    },
+    "notes": "Rigged heavy obsidian armored warrior (18 bones, PBR baked)",
+    "local_paths": [
+      "assets/third_party/creatures/atlas_vanguard_07.glb"
+    ]
   }
 ]

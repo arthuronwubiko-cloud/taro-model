@@ -94,5 +94,42 @@
       "assets/third_party/characters/ual_animations.glb": "4d9c69047f2d55e075af05eb0eb9d2aa9f9673d6efb427b22c95de3f9288685c"
     },
     "notes": "Secondary source page: https://quaternius.com/packs/universalanimationlibrary2.html (CC0 1.0)."
+  },
+  {
+    "asset_id": "vault-models-stylized-characters",
+    "title": "Vault Models Stylized Fantasy Characters (8-Character Pack)",
+    "local_paths": [
+      "assets/third_party/characters/vm_blacksmith_npc.glb",
+      "assets/third_party/characters/vm_forest_elf.glb",
+      "assets/third_party/characters/vm_golden_oracle.glb",
+      "assets/third_party/characters/vm_straw_hat_farmer.glb",
+      "assets/third_party/characters/vm_vampire_elf.glb",
+      "assets/third_party/characters/vm_burgundy_witch.glb",
+      "assets/third_party/characters/vm_masked_jester.glb",
+      "assets/third_party/characters/vm_elf_officer.glb"
+    ],
+    "category": "characters",
+    "website_name": "Sketchfab / Vault 3D",
+    "website_url": "https://sketchfab.com/Vault_Models",
+    "source_page_url": "https://vault3d.app",
+    "download_url": "https://vault3d.app",
+    "creator_or_owner": "Vault Models",
+    "license_name": "CC-BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "commercial_use": true,
+    "modifications_made": "Normalized scale to 1.72m adult height with grounded feet (y=0) via Blender bpy; removed stray Icosphere helper meshes from 4 pre-rigged GLBs (vm_blacksmith_npc, vm_forest_elf, vm_golden_oracle, vm_straw_hat_farmer); rigged 4 static A-pose GLBs (vm_vampire_elf, vm_burgundy_witch, vm_masked_jester, vm_elf_officer) with 22-bone HumanoidRig-compatible armatures via Blender bpy.",
+    "attribution_text": "Stylized Fantasy Characters by Vault Models (Sketchfab / Vault 3D), CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+    "retrieved_utc": "2026-12-20T23:47:00Z",
+    "sha256": {
+      "assets/third_party/characters/vm_blacksmith_npc.glb": "f65e886cce6b44b0c17e7daa9103245ec056d86c02763f3c755b31705dbb7400",
+      "assets/third_party/characters/vm_forest_elf.glb": "97d56a55430e509de3696883a804f2aed095647adf9a203bf3640a19b21db22b",
+      "assets/third_party/characters/vm_golden_oracle.glb": "d66073e2f52093f2a8d71562203b9330266e59b339d5b6ac13955fe12253c547",
+      "assets/third_party/characters/vm_straw_hat_farmer.glb": "75b1f4c3f8764db8ff7db415817cea1bc6e6d5c6fa47fd3673aaac712d258d67",
+      "assets/third_party/characters/vm_vampire_elf.glb": "6a0e3a3cf2beeaa397b40c5f81876701a2eb3a3c35a9ae2e57990fae0441ce60",
+      "assets/third_party/characters/vm_burgundy_witch.glb": "9dfb855f8b8db1abc3ab966205a057e4b7afd0bf7959aee7ce170034d1659f6c",
+      "assets/third_party/characters/vm_masked_jester.glb": "269f031a85a7a8544be17ce8531a581bc1cd77fb36812eb3875f76d887e897a7",
+      "assets/third_party/characters/vm_elf_officer.glb": "426b022a8346cc066fd80d653a94f63de84ee345d12128c6ce8f79397d6043e8"
+    },
+    "notes": "Non-commercial test build attribution. Included models: Low Poly Blacksmith NPC, Rigged (https://vault3d.app/market/b963d34b-44e8-5acc-8d04-3173b1009b3a); Low Poly Forest Elf - Rigged 3D Character (https://vault3d.app/market/d7bef70d-da04-5acf-814c-3732680905fb); Low Poly Golden Oracle - Rigged 3D Character (https://vault3d.app/market/1d1e4b6a-852c-5885-a321-05125c7d585e); Low Poly Straw Hat Farmer - Rigged 3D Character (https://vault3d.app/market/84c26747-b9f5-5803-af11-4fb19278635b); Low Poly Vampire Elf (https://vault3d.app/market/1e89821f-e128-533e-a1eb-b61394ae5b63); Low Poly Burgundy Witch (https://vault3d.app/market/0b202e35-148e-54c7-b673-8d6ac96b592b); Low Poly Masked Jester (https://vault3d.app/market/df4cd519-4a0f-58fb-bcf7-c2ba73f3664e); Low Poly Elf Officer (https://vault3d.app/market/f30d1955-f234-5c02-85ef-75ea7d984666)"
   }
 ]

@@ -1,0 +1,537 @@
+{
+	"schema_version": 1,
+	"title": "Legends of the Taros — Mystic Fruits Catalog",
+	"rarities": {
+		"common": {
+			"label": "Common",
+			"color": "#B8C0CC",
+			"convert_xp": 1200,
+			"spawn_weight": 42
+		},
+		"rare": {
+			"label": "Rare",
+			"color": "#4CC9F0",
+			"convert_xp": 2400,
+			"spawn_weight": 28
+		},
+		"epic": {
+			"label": "Epic",
+			"color": "#C77DFF",
+			"convert_xp": 3600,
+			"spawn_weight": 17
+		},
+		"legendary": {
+			"label": "Legendary",
+			"color": "#FFE066",
+			"convert_xp": 75000,
+			"spawn_weight": 9
+		},
+		"mythical": {
+			"label": "Mythical",
+			"color": "#FF4D8D",
+			"convert_xp": 450000,
+			"spawn_weight": 4
+		}
+	},
+	"categories": {
+		"elemental": {
+			"label": "Elemental",
+			"short_label": "ELEM",
+			"description": "Commands a raw natural force. Grants brief phase evasion against strikes lacking Armament Aura."
+		},
+		"beast_form": {
+			"label": "Beast-Form",
+			"short_label": "BEAST",
+			"description": "Awakens a primal transformation. Boosts speed, strength, and vitality while transformed."
+		},
+		"arcane": {
+			"label": "Arcane",
+			"short_label": "ARCANE",
+			"description": "Channels exotic force, gravity, and tremor phenomena to dominate the battlefield."
+		}
+	},
+	"fruits": [
+		{
+			"id": "ember_seed",
+			"name": "Ember-Heart Fruit",
+			"category": "elemental",
+			"rarity": "common",
+			"shape": "spiky_orb",
+			"accent_hex": "#FF6B35",
+			"secondary_hex": "#FFD166",
+			"description": "A warm ember-cored fruit radiating sparks. Grants volatile flame strikes and ash dashes.",
+			"elemental_evade_chance": 0.30,
+			"skills": [
+				{
+					"slot": 0,
+					"id": "cinder_bolt",
+					"name": "Cinder Bolt",
+					"unlock_level": 1,
+					"energy_cost": 12.0,
+					"cooldown": 2.4,
+					"base_damage": 26.0,
+					"range": 14.0,
+					"radius": 2.0,
+					"vfx_type": "fire_projectile",
+					"sfx_key": "fire_cast"
+				},
+				{
+					"slot": 1,
+					"id": "ash_dash",
+					"name": "Ash Dash",
+					"unlock_level": 5,
+					"energy_cost": 18.0,
+					"cooldown": 5.5,
+					"base_damage": 32.0,
+					"range": 10.0,
+					"radius": 3.0,
+					"vfx_type": "fire_dash",
+					"sfx_key": "dash"
+				},
+				{
+					"slot": 2,
+					"id": "solar_flare_ring",
+					"name": "Solar Flare Ring",
+					"unlock_level": 12,
+					"energy_cost": 30.0,
+					"cooldown": 9.5,
+					"base_damage": 64.0,
+					"range": 6.5,
+					"radius": 6.5,
+					"vfx_type": "fire_nova",
+					"sfx_key": "explosion"
+				}
+			]
+		},
+		{
+			"id": "mist_pear",
+			"name": "Tide-Mist Fruit",
+			"category": "elemental",
+			"rarity": "rare",
+			"shape": "pear",
+			"accent_hex": "#64D2FF",
+			"secondary_hex": "#E0FBFC",
+			"description": "Condenses ocean vapor into whipping fog lashes and concealing mist veils.",
+			"elemental_evade_chance": 0.35,
+			"skills": [
+				{
+					"slot": 0,
+					"id": "fog_lash",
+					"name": "Fog Lash",
+					"unlock_level": 1,
+					"energy_cost": 14.0,
+					"cooldown": 2.8,
+					"base_damage": 30.0,
+					"range": 13.0,
+					"radius": 2.6,
+					"vfx_type": "mist_wave",
+					"sfx_key": "wind_slash"
+				},
+				{
+					"slot": 1,
+					"id": "vapor_veil",
+					"name": "Vapor Veil",
+					"unlock_level": 5,
+					"energy_cost": 20.0,
+					"cooldown": 7.0,
+					"base_damage": 20.0,
+					"range": 5.0,
+					"radius": 4.5,
+					"vfx_type": "mist_shield",
+					"sfx_key": "arcane_buff"
+				},
+				{
+					"slot": 2,
+					"id": "monsoon_vortex",
+					"name": "Monsoon Vortex",
+					"unlock_level": 12,
+					"energy_cost": 34.0,
+					"cooldown": 10.5,
+					"base_damage": 72.0,
+					"range": 9.0,
+					"radius": 7.0,
+					"vfx_type": "mist_vortex",
+					"sfx_key": "storm_burst"
+				}
+			]
+		},
+		{
+			"id": "gale_lime",
+			"name": "Storm-Volt Fruit",
+			"category": "elemental",
+			"rarity": "legendary",
+			"shape": "citrus",
+			"accent_hex": "#FFE066",
+			"secondary_hex": "#4EA8DE",
+			"description": "Crackles with skyfire arcs. Unlocks blinding lightning lances and thunder pillars.",
+			"elemental_evade_chance": 0.42,
+			"skills": [
+				{
+					"slot": 0,
+					"id": "arc_lance",
+					"name": "Arc Lance",
+					"unlock_level": 1,
+					"energy_cost": 16.0,
+					"cooldown": 2.2,
+					"base_damage": 44.0,
+					"range": 18.0,
+					"radius": 2.2,
+					"vfx_type": "lightning_bolt",
+					"sfx_key": "lightning"
+				},
+				{
+					"slot": 1,
+					"id": "flash_step",
+					"name": "Flash Step",
+					"unlock_level": 5,
+					"energy_cost": 22.0,
+					"cooldown": 5.0,
+					"base_damage": 40.0,
+					"range": 14.0,
+					"radius": 3.4,
+					"vfx_type": "lightning_blink",
+					"sfx_key": "dash"
+				},
+				{
+					"slot": 2,
+					"id": "thunder_pillar",
+					"name": "Thunder Pillar",
+					"unlock_level": 12,
+					"energy_cost": 40.0,
+					"cooldown": 11.0,
+					"base_damage": 96.0,
+					"range": 12.0,
+					"radius": 6.0,
+					"vfx_type": "lightning_pillar",
+					"sfx_key": "thunder_strike"
+				}
+			]
+		},
+		{
+			"id": "magma_crown",
+			"name": "Obsidian Magma Fruit",
+			"category": "elemental",
+			"rarity": "mythical",
+			"shape": "crowned",
+			"accent_hex": "#FF3B1F",
+			"secondary_hex": "#2B1B17",
+			"description": "Volcanic fury sealed inside a dark crowned rind. Melts stone and rains molten slag.",
+			"elemental_evade_chance": 0.45,
+			"skills": [
+				{
+					"slot": 0,
+					"id": "molten_fist",
+					"name": "Molten Fist",
+					"unlock_level": 1,
+					"energy_cost": 18.0,
+					"cooldown": 2.5,
+					"base_damage": 52.0,
+					"range": 10.0,
+					"radius": 3.2,
+					"vfx_type": "magma_fist",
+					"sfx_key": "heavy_hit"
+				},
+				{
+					"slot": 1,
+					"id": "slag_eruption",
+					"name": "Slag Eruption",
+					"unlock_level": 5,
+					"energy_cost": 26.0,
+					"cooldown": 6.5,
+					"base_damage": 74.0,
+					"range": 9.0,
+					"radius": 5.5,
+					"vfx_type": "magma_eruption",
+					"sfx_key": "explosion"
+				},
+				{
+					"slot": 2,
+					"id": "caldera_rain",
+					"name": "Caldera Rain",
+					"unlock_level": 12,
+					"energy_cost": 46.0,
+					"cooldown": 13.0,
+					"base_damage": 120.0,
+					"range": 14.0,
+					"radius": 8.5,
+					"vfx_type": "magma_rain",
+					"sfx_key": "meteor"
+				}
+			]
+		},
+		{
+			"id": "hare_gourd",
+			"name": "Wind-Strider Fruit",
+			"category": "beast_form",
+			"rarity": "common",
+			"shape": "gourd",
+			"accent_hex": "#7AE582",
+			"secondary_hex": "#E9F5DB",
+			"description": "Imparts nimble leap strength and a Gale Form transformation boosting movement speed.",
+			"form_speed_mult": 1.25,
+			"form_damage_mult": 1.15,
+			"form_regen_per_sec": 2.0,
+			"skills": [
+				{
+					"slot": 0,
+					"id": "spring_kick",
+					"name": "Spring Kick",
+					"unlock_level": 1,
+					"energy_cost": 10.0,
+					"cooldown": 2.0,
+					"base_damage": 24.0,
+					"range": 7.0,
+					"radius": 2.4,
+					"vfx_type": "wind_kick",
+					"sfx_key": "hit"
+				},
+				{
+					"slot": 1,
+					"id": "gale_form",
+					"name": "Gale Form",
+					"unlock_level": 5,
+					"energy_cost": 20.0,
+					"cooldown": 12.0,
+					"base_damage": 0.0,
+					"range": 0.0,
+					"radius": 3.0,
+					"form_duration": 10.0,
+					"vfx_type": "beast_transform",
+					"sfx_key": "beast_roar"
+				},
+				{
+					"slot": 2,
+					"id": "cyclone_dive",
+					"name": "Cyclone Dive",
+					"unlock_level": 12,
+					"energy_cost": 28.0,
+					"cooldown": 8.5,
+					"base_damage": 58.0,
+					"range": 11.0,
+					"radius": 5.0,
+					"vfx_type": "wind_nova",
+					"sfx_key": "wind_slash"
+				}
+			]
+		},
+		{
+			"id": "fang_fig",
+			"name": "Dire-Wolf Fruit",
+			"category": "beast_form",
+			"rarity": "epic",
+			"shape": "gourd",
+			"accent_hex": "#C77DFF",
+			"secondary_hex": "#3C096C",
+			"description": "Awakens the predator within. Grants rending claw combos and a ferocious Lupine Form.",
+			"form_speed_mult": 1.22,
+			"form_damage_mult": 1.32,
+			"form_regen_per_sec": 3.5,
+			"skills": [
+				{
+					"slot": 0,
+					"id": "rend_claw",
+					"name": "Rend Claw",
+					"unlock_level": 1,
+					"energy_cost": 14.0,
+					"cooldown": 2.2,
+					"base_damage": 38.0,
+					"range": 6.0,
+					"radius": 2.8,
+					"vfx_type": "claw_slash",
+					"sfx_key": "slash"
+				},
+				{
+					"slot": 1,
+					"id": "lupine_form",
+					"name": "Lupine Form",
+					"unlock_level": 5,
+					"energy_cost": 26.0,
+					"cooldown": 14.0,
+					"base_damage": 0.0,
+					"range": 0.0,
+					"radius": 4.0,
+					"form_duration": 12.0,
+					"vfx_type": "beast_transform",
+					"sfx_key": "beast_roar"
+				},
+				{
+					"slot": 2,
+					"id": "apex_howl",
+					"name": "Apex Howl",
+					"unlock_level": 12,
+					"energy_cost": 36.0,
+					"cooldown": 10.5,
+					"base_damage": 84.0,
+					"range": 8.5,
+					"radius": 7.5,
+					"vfx_type": "sonic_howl",
+					"sfx_key": "roar_shockwave"
+				}
+			]
+		},
+		{
+			"id": "phoenix_plum",
+			"name": "Sun-Plume Fruit",
+			"category": "beast_form",
+			"rarity": "mythical",
+			"shape": "crowned",
+			"accent_hex": "#FFB703",
+			"secondary_hex": "#48CAE4",
+			"description": "Radiates celestial rebirth flames. Grants restorative Revival Form and sweeping solar wings.",
+			"form_speed_mult": 1.30,
+			"form_damage_mult": 1.28,
+			"form_regen_per_sec": 7.0,
+			"skills": [
+				{
+					"slot": 0,
+					"id": "talon_flame",
+					"name": "Talon Flame",
+					"unlock_level": 1,
+					"energy_cost": 16.0,
+					"cooldown": 2.3,
+					"base_damage": 48.0,
+					"range": 9.0,
+					"radius": 3.0,
+					"vfx_type": "solar_slash",
+					"sfx_key": "fire_cast"
+				},
+				{
+					"slot": 1,
+					"id": "revival_form",
+					"name": "Revival Form",
+					"unlock_level": 5,
+					"energy_cost": 30.0,
+					"cooldown": 16.0,
+					"base_damage": 0.0,
+					"range": 0.0,
+					"radius": 4.5,
+					"form_duration": 14.0,
+					"vfx_type": "phoenix_transform",
+					"sfx_key": "phoenix_cry"
+				},
+				{
+					"slot": 2,
+					"id": "rebirth_nova",
+					"name": "Rebirth Nova",
+					"unlock_level": 12,
+					"energy_cost": 44.0,
+					"cooldown": 12.5,
+					"base_damage": 112.0,
+					"range": 10.0,
+					"radius": 8.5,
+					"vfx_type": "phoenix_nova",
+					"sfx_key": "explosion"
+				}
+			]
+		},
+		{
+			"id": "force_apple",
+			"name": "Iron-Pulse Fruit",
+			"category": "arcane",
+			"rarity": "rare",
+			"shape": "apple",
+			"accent_hex": "#4CC9F0",
+			"secondary_hex": "#7209B7",
+			"description": "Manipulates kinetic and magnetic fields to repel foes, guard strikes, and slam anchors.",
+			"skills": [
+				{
+					"slot": 0,
+					"id": "repel_palm",
+					"name": "Repel Palm",
+					"unlock_level": 1,
+					"energy_cost": 12.0,
+					"cooldown": 2.6,
+					"base_damage": 32.0,
+					"range": 10.0,
+					"radius": 3.5,
+					"vfx_type": "kinetic_wave",
+					"sfx_key": "arcane_blast"
+				},
+				{
+					"slot": 1,
+					"id": "magnet_guard",
+					"name": "Magnet Guard",
+					"unlock_level": 5,
+					"energy_cost": 20.0,
+					"cooldown": 8.0,
+					"base_damage": 28.0,
+					"range": 6.0,
+					"radius": 4.5,
+					"vfx_type": "arcane_shield",
+					"sfx_key": "parry"
+				},
+				{
+					"slot": 2,
+					"id": "heavy_anchor",
+					"name": "Heavy Anchor",
+					"unlock_level": 12,
+					"energy_cost": 32.0,
+					"cooldown": 10.0,
+					"base_damage": 76.0,
+					"range": 11.0,
+					"radius": 6.0,
+					"vfx_type": "gravity_slam",
+					"sfx_key": "heavy_hit"
+				}
+			]
+		},
+		{
+			"id": "quake_core",
+			"name": "Rift-Tremor Fruit",
+			"category": "arcane",
+			"rarity": "mythical",
+			"shape": "crowned",
+			"accent_hex": "#F72585",
+			"secondary_hex": "#3A0CA3",
+			"description": "Fractures air and stone with devastating shockwaves capable of cracking the horizon.",
+			"skills": [
+				{
+					"slot": 0,
+					"id": "crack_strike",
+					"name": "Crack Strike",
+					"unlock_level": 1,
+					"energy_cost": 18.0,
+					"cooldown": 2.6,
+					"base_damage": 54.0,
+					"range": 11.0,
+					"radius": 3.8,
+					"vfx_type": "quake_crack",
+					"sfx_key": "quake_hit"
+				},
+				{
+					"slot": 1,
+					"id": "fault_wave",
+					"name": "Fault Wave",
+					"unlock_level": 5,
+					"energy_cost": 28.0,
+					"cooldown": 7.5,
+					"base_damage": 80.0,
+					"range": 15.0,
+					"radius": 5.5,
+					"vfx_type": "quake_wave",
+					"sfx_key": "explosion"
+				},
+				{
+					"slot": 2,
+					"id": "sea_breaker_quake",
+					"name": "Sea-Breaker Quake",
+					"unlock_level": 12,
+					"energy_cost": 48.0,
+					"cooldown": 14.0,
+					"base_damage": 135.0,
+					"range": 16.0,
+					"radius": 10.0,
+					"vfx_type": "quake_cataclysm",
+					"sfx_key": "quake_cataclysm"
+				}
+			]
+		}
+	],
+	"default_world_spawns": [
+		{"fruit_id": "ember_seed", "pos": [18.0, 0.0, 22.0], "label": "Harbor Cove Altar"},
+		{"fruit_id": "mist_pear", "pos": [92.0, 0.0, -14.0], "label": "Dawn Pier Tidepool"},
+		{"fruit_id": "fang_fig", "pos": [-36.0, 0.0, -28.0], "label": "Whisperwoods Shrine"},
+		{"fruit_id": "force_apple", "pos": [44.0, 0.0, 52.0], "label": "Sunken Ruin Pedestal"},
+		{"fruit_id": "gale_lime", "pos": [-68.0, 0.0, 38.0], "label": "Stormcrest Cliff"}
+	]
+}

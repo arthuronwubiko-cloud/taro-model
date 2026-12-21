@@ -27,7 +27,13 @@ func test_player_and_raptor_rigs_expose_and_animate_joints() -> void:
 	enemy.is_winding_up = true
 	enemy.windup_timer = 0.25
 	enemy._animate_creature(1.0 / 60.0)
-	assert_gt(absf(enemy.head_joint.rotation.x), 0.001, "enemy windup animation articulates head joint")
+	if is_instance_valid(enemy.creature_rig):
+		if enemy.creature_rig._external_model_loaded and enemy.creature_rig._external_anim_player != null:
+			assert_true(enemy.creature_rig._external_anim_player.is_playing() and not enemy.creature_rig._external_anim_player.current_animation.is_empty(), "enemy windup animation plays external GLB attack clip")
+		else:
+			assert_gt(enemy.creature_rig._windup_blend, 0.001, "enemy windup animation drives CreatureRig pose blend")
+	else:
+		assert_gt(absf(enemy.head_joint.rotation.x), 0.001, "enemy windup animation articulates head joint")
 
 
 func test_cinder_moth_wings_kraken_silhouette_and_scorpion_tail() -> void:

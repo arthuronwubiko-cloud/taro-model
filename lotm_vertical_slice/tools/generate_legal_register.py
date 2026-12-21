@@ -159,6 +159,126 @@ def _md_esc(val: Any) -> str:
     return s
 
 
+DESIGN_REFERENCES = [
+    {
+        "name": "Vault Models (Sketchfab / Vault 3D)",
+        "role": "Character Pack Source & Stylized Fantasy Reference (8 CC-BY 4.0 models integrated)",
+        "url": "https://sketchfab.com/Vault_Models",
+        "secondary_url": "https://vault3d.app",
+        "license_or_note": "CC-BY 4.0 (integrated models formally recorded in assets/third_party/characters/LICENSES.json)",
+    },
+    {
+        "name": "Mine Piece Wiki (Rivrs / Mineberry Documentation)",
+        "role": "Design Reference Only (Sailing Boats, Ability Fruit Categories & Progression Concepts)",
+        "url": "https://rivrs-documentations.gitbook.io/mineberry-wiki/minepiece-wiki-en",
+        "license_or_note": "Reference only — zero copyrighted code, textures, models, or trademarks copied; all Taros systems are original implementations.",
+    },
+    {
+        "name": "ARK Community Mod Concepts (Structures Plus / S+, Cybers Structures QoL+, Dino Storage v2, Pelayori's Cryo Storage, ARK Additions / Additions Ascended, Teraxititan, Shiny! Dinos Ascended, Super Spyglass Plus, Awesome SpyGlass!, Der Dino Finder, Utilities Plus, CKF Remastered, JV's Resource Stack, Upgrade Station, Astraeos)",
+        "role": "Design Reference Only (Grid-Snap Shelter QoL, Auto-Doors, PIN Locks, Hatchery/Nanny, Soul Orb & Cryo Storage, Taming Variety, Endgame Titan, Shiny Variants, Live Stat Inspector & Creature Finder, Utility Tools, Stonework Castles, 5k Stacks, Upgrade Station, Odyssey Sanctuary)",
+        "url": "https://ark.wiki.gg",
+        "license_or_note": "Design reference only — zero external mod files, code, textures, models, or trademarks copied; all Taros systems are original GDScript implementations.",
+    },
+    {
+        "name": "JourneyMap (Minecraft Mod)",
+        "role": "Design Reference Only (Rotating Minimap, Custom Waypoints, Last-Death Marker, Cave & Variant Color Legend)",
+        "url": "https://www.curseforge.com/minecraft/mc-mods/journeymap",
+        "license_or_note": "Design reference only — zero external mod files, code, textures, models, or trademarks copied; all Taros UI/map code is original GDScript.",
+    },
+]
+
+USAGE_STATUS_NOTICE = (
+    "Non-commercial test build / evaluation prototype: All integrated third-party assets are cleared "
+    "under commercial-permitting open licenses (CC0 1.0, CC-BY 3.0/4.0, MIT, Apache-2.0, BSD, SIL OFL 1.1, "
+    "Public Domain) with full attribution provided below."
+)
+
+COPYRIGHT_TERMS_AND_CONDITIONS = [
+    {
+        "scope": "Original Project Work (Legends of the Taros: The Day Has Come)",
+        "license": "Original Project IP (Non-Commercial Test Build)",
+        "url": "",
+        "terms": (
+            "All original GDScript systems, custom GLSL/Godot shaders, procedural geometry, lore, character/location "
+            "names, UI layouts, and project tooling are owned by the Legends of the Taros Project Authors. This build "
+            "is provided for non-commercial testing and evaluation only; no external redistribution, resale, or "
+            "sublicensing of original project IP is granted without express written permission from the Project Authors."
+        ),
+    },
+    {
+        "scope": "CC0 1.0 Assets (Quaternius, Poly Haven, OpenGameArt, Grab3D, RamonLinares/atlas-09, ToxSam/Polygonal Mind, Kenney, Hugging Face)",
+        "license": "CC0 1.0 Universal",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "terms": (
+            "Creators waive all copyright and related rights to the fullest extent permitted by law. Assets may be "
+            "copied, modified, distributed, and performed — even for commercial purposes — without permission or "
+            "mandatory attribution. Provided AS IS without warranties; creators are credited voluntarily for audit traceability."
+        ),
+    },
+    {
+        "scope": "CC-BY 4.0 Assets (Vault Models Stylized Characters; Hugging Face CC-BY 4.0 Voices)",
+        "license": "CC-BY 4.0",
+        "url": "https://creativecommons.org/licenses/by/4.0/",
+        "terms": (
+            "May be shared, adapted, and used commercially provided appropriate credit is given (creator, title, "
+            "source URL, license link), modifications are indicated (e.g., Blender bpy normalization/rigging, format "
+            "conversion), and no additional legal or technological restrictions prevent others from exercising license rights."
+        ),
+    },
+    {
+        "scope": "MIT License Assets (Godot Engine 4.3+; Benjamin Canac / avelune Character Assembly)",
+        "license": "MIT",
+        "url": "https://opensource.org/licenses/MIT",
+        "terms": (
+            "Permission is granted free of charge to use, copy, modify, merge, publish, distribute, sublicense, "
+            "and/or sell copies, subject to retaining the original copyright notice and permission notice in copies "
+            "or substantial portions of the software/asset package. Provided AS IS without warranty."
+        ),
+    },
+    {
+        "scope": "Apache-2.0 Assets (Hugging Face Apache-2.0 Voice Model)",
+        "license": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "terms": (
+            "Grants a perpetual, worldwide, royalty-free copyright and patent license to reproduce, modify, and "
+            "distribute. Requires retaining copyright, patent, trademark, and attribution notices, stating significant "
+            "modifications, and including the Apache-2.0 license text / NOTICE file where applicable."
+        ),
+    },
+    {
+        "scope": "SIL Open Font License 1.1 (Google Fonts Typography)",
+        "license": "OFL-1.1",
+        "url": "https://scripts.sil.org/OFL",
+        "terms": (
+            "Fonts may be used, studied, modified, and bundled with software/games (including commercial builds) "
+            "provided the copyright notice and OFL-1.1 text remain included. Standalone font files may NOT be sold "
+            "by themselves, and modified versions must honor Reserved Font Names."
+        ),
+    },
+    {
+        "scope": "Public Domain Assets & Voice Datasets (Hugging Face)",
+        "license": "Public Domain",
+        "url": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "terms": (
+            "Works free of known copyright restrictions may be freely copied, modified, and distributed for any "
+            "purpose. Dataset provenance is recorded in assets/third_party/voices/LICENSES.json for audit traceability."
+        ),
+    },
+    {
+        "scope": "Design & Research Reference Notice (Sketchfab / Vault 3D & Mine Piece Wiki / Rivrs)",
+        "license": "Reference Only — Separate Copyrights Reserved",
+        "url": "https://rivrs-documentations.gitbook.io/mineberry-wiki/minepiece-wiki-en",
+        "terms": (
+            "Vault Models characters integrated into this project are used strictly under their published CC-BY 4.0 "
+            "license (https://sketchfab.com/Vault_Models | https://vault3d.app). The Mine Piece Wiki (Rivrs / Mineberry) "
+            "was consulted strictly as a high-level gameplay design reference (sailing boat tiers, ability fruit categories, "
+            "sea-water weakness). All external trademarks, wiki text, art, code, and proprietary IP remain the exclusive "
+            "property of their respective owners and are NOT copied or claimed here."
+        ),
+    },
+]
+
+
 def build_credits_json(grouped: dict[str, list[dict[str, Any]]], generated_utc: str) -> dict[str, Any]:
     third_party_entries: list[dict[str, Any]] = []
     by_category: dict[str, list[dict[str, Any]]] = {}
@@ -191,6 +311,7 @@ def build_credits_json(grouped: dict[str, list[dict[str, Any]]], generated_utc: 
     return {
         "schema_version": "1.0",
         "game_title": "Legends of the Taros: The Day Has Come",
+        "usage_status": USAGE_STATUS_NOTICE,
         "generated_utc": generated_utc,
         "register_doc": "res://docs/legal/THIRD_PARTY_ASSET_LICENSE_REGISTER.md",
         "legal_notice_doc": "res://LEGAL_AND_ATTRIBUTION.md",
@@ -207,6 +328,8 @@ def build_credits_json(grouped: dict[str, list[dict[str, Any]]], generated_utc: 
                 "url": "https://godotengine.org/license",
             },
         ],
+        "design_references": DESIGN_REFERENCES,
+        "copyright_terms_and_conditions": COPYRIGHT_TERMS_AND_CONDITIONS,
         "third_party_count": len(third_party_entries),
         "third_party_assets": third_party_entries,
         "categories": by_category,
@@ -225,6 +348,7 @@ def build_markdown(grouped: dict[str, list[dict[str, Any]]], generated_utc: str)
     lines.append("**Project:** *Legends of the Taros: The Day Has Come* (`lotm_vertical_slice`)  ")
     lines.append("**Document ID:** `TAROS-LEGAL-REG-001`  ")
     lines.append(f"**Generated (UTC):** `{generated_utc}`  ")
+    lines.append(f"**Usage Status:** {USAGE_STATUS_NOTICE}  ")
     lines.append("**Source of Truth:** `lotm_vertical_slice/assets/third_party/*/LICENSES.json` (generated automatically via `tools/generate_legal_register.py`)  ")
     lines.append("")
     lines.append("> **LEGAL DISCLAIMER — NOT LEGAL ADVICE:** This register is an internal engineering and compliance inventory prepared for attribution tracking, provenance verification, and commercial-readiness review. **This document does not constitute formal legal advice and creates no attorney-client relationship.** Before commercial distribution, publishing, or licensing transactions, qualified intellectual-property counsel should independently review all source URLs, license texts, dataset clearances, and platform terms.")
@@ -302,6 +426,16 @@ def build_markdown(grouped: dict[str, list[dict[str, Any]]], generated_utc: str)
             f"{info['modifications']} | {info['attribution']} | {info['obligations']} |"
         )
     lines.append("")
+    lines.append("## 4.5 Copyright Terms & Conditions")
+    lines.append("")
+    lines.append("The following copyright terms and conditions govern original project work, every open license used in `lotm_vertical_slice/`, and external design references. Licenses bearing `NC`, `ND`, `CC-BY-SA`, `GPL`/`AGPL`, personal-use, or editorial-only restrictions are prohibited by `tools/verify_third_party_licenses.py`.")
+    lines.append("")
+    lines.append("| Scope | License / Status | Key Terms & Conditions |")
+    lines.append("| :--- | :--- | :--- |")
+    for item in COPYRIGHT_TERMS_AND_CONDITIONS:
+        lic_cell = f"[{_md_esc(item['license'])}]({item['url']})" if item.get("url") else _md_esc(item["license"])
+        lines.append(f"| {_md_esc(item['scope'])} | {lic_cell} | {_md_esc(item['terms'])} |")
+    lines.append("")
     lines.append("## 5. Compliance Procedures & Automated Gatekeeping")
     lines.append("")
     lines.append("1. **Pre-Download Clearance:** Contributors must inspect the authoritative asset source page (and for voice models, both the model card and underlying training dataset license) before downloading. Any asset bearing `NC`, `ND`, `CC-BY-SA`, `GPL`/`AGPL`, \"Personal Use Only\", \"Editorial Only\", or unclear terms is strictly rejected.")
@@ -319,11 +453,24 @@ def build_markdown(grouped: dict[str, list[dict[str, Any]]], generated_utc: str)
     lines.append("- **Retention Policy:** Retain license snapshots and prior revisions of this register in version control (`git`) for the commercial lifecycle of the title plus applicable statutory limitation periods.")
     lines.append("- **Takedown / Replacement Protocol:** If any upstream claim, license ambiguity, or provenance defect is discovered post-integration, the affected `asset_id` must be quarantined/removed immediately, replaced with a verified CC0/CC-BY alternative, and this register regenerated.")
     lines.append("")
+    lines.append("## 7.5 Design & Research Reference Credits")
+    lines.append("")
+    lines.append("The following external references informed visual style or gameplay design concepts (non-commercial test usage; zero unauthorized third-party code, textures, models, or trademarks copied):")
+    lines.append("")
+    lines.append("| Reference | Role | URL | License / Note |")
+    lines.append("| :--- | :--- | :--- | :--- |")
+    for ref in DESIGN_REFERENCES:
+        url_cell = f"[{ref['url']}]({ref['url']})"
+        if ref.get("secondary_url"):
+            url_cell += f" / [{ref['secondary_url']}]({ref['secondary_url']})"
+        lines.append(f"| {_md_esc(ref['name'])} | {_md_esc(ref['role'])} | {url_cell} | {_md_esc(ref['license_or_note'])} |")
+    lines.append("")
     lines.append("## 8. Revision History")
     lines.append("")
     lines.append("| Version | Date (UTC) | Author / Role | Summary of Changes |")
     lines.append("| :--- | :--- | :--- | :--- |")
-    lines.append(f"| `1.0` | `{generated_utc[:10]}` | Compliance & Legal Engineering (`@legal`) | Established formal register schema, automated verifier, credits export (`data/credits.json`), and recorded `{len(all_records)}` third-party asset(s). |")
+    lines.append(f"| `1.0` | `2026-12-14` | Compliance & Legal Engineering (`@legal`) | Established formal register schema, automated verifier, and initial credits export (`data/credits.json`). |")
+    lines.append(f"| `1.1` | `{generated_utc[:10]}` | Final Legal Audit (`@legal-final`) | Audited all 11 categories (`{len(all_records)}` verified asset records incl. Vault Models CC-BY 4.0, creatures, ores, props, weapons, audio, voices); added non-commercial test usage notice and Sketchfab/Mine Piece reference credits; fixed `BANNED_IP_RE` word-boundary check in `verify_third_party_licenses.py`. |")
     lines.append("")
     lines.append("## 9. Review & Approval Sign-Off")
     lines.append("")
@@ -436,6 +583,8 @@ def build_html_for_pdf(grouped: dict[str, list[dict[str, Any]]], generated_utc: 
   {''.join(sections_html)}
   <h2>3. License Summaries &amp; Obligations</h2>
   <table><thead><tr><th>License</th><th>Full Name</th><th>Commercial Use</th><th>Attribution</th><th>Key Obligations</th></tr></thead><tbody>{''.join(lic_rows)}</tbody></table>
+  <h2>3.5 Copyright Terms &amp; Conditions</h2>
+  <table><thead><tr><th>Scope</th><th>License / Status</th><th>Terms &amp; Conditions</th></tr></thead><tbody>{''.join(f"<tr><td>{html.escape(c['scope'])}</td><td>{html.escape(c['license'])}</td><td>{html.escape(c['terms'])}</td></tr>" for c in COPYRIGHT_TERMS_AND_CONDITIONS)}</tbody></table>
   <h2>4. Compliance, Disclaimers, Record-Keeping &amp; Approval</h2>
   <p><strong>Compliance:</strong> Verified by <code>tools/verify_third_party_licenses.py</code> (SHA-256 integrity, commercial-only allowlist, license text snapshots). <strong>Warranty Disclaimer:</strong> Third-party assets are provided by upstream licensors "AS IS" without implied warranties or indemnities. <strong>Approval Sign-Off:</strong> Automated Technical Audit: <em>Verified</em> ({html.escape(generated_utc[:10])}) | Producer: ________________ | Legal Counsel: ________________</p>
 </body>
@@ -523,6 +672,11 @@ def write_docx(grouped: dict[str, list[dict[str, Any]]], generated_utc: str, doc
             space_after=120,
         ),
         _docx_p(
+            f"USAGE STATUS: {USAGE_STATUS_NOTICE}",
+            size_half_pt=18,
+            space_after=100,
+        ),
+        _docx_p(
             "LEGAL DISCLAIMER — NOT LEGAL ADVICE: This document is an engineering and compliance inventory and does not constitute legal advice. Qualified counsel should review all source URLs, license texts, and dataset clearances prior to commercial release.",
             bold=True,
             size_half_pt=18,
@@ -575,6 +729,12 @@ def write_docx(grouped: dict[str, list[dict[str, Any]]], generated_utc: str, doc
         body_parts.append(_docx_p("", space_after=80))
 
     body_parts.extend([
+        _docx_p("2.5 Copyright Terms & Conditions", bold=True, size_half_pt=24, space_after=100),
+        _docx_table(
+            ["Scope", "License / Status", "Terms & Conditions"],
+            [[c["scope"], c["license"], c["terms"]] for c in COPYRIGHT_TERMS_AND_CONDITIONS],
+        ),
+        _docx_p("", space_after=80),
         _docx_p("3. Compliance, Warranty Disclaimer & Approval", bold=True, size_half_pt=24, space_after=100),
         _docx_p(
             "All listed assets are verified by tools/verify_third_party_licenses.py for commercial-safe licensing and SHA-256 integrity. Third-party assets are provided by upstream licensors AS IS without implied warranties or indemnities. Automated Technical Audit: Verified | Producer Sign-off: ________________ | Legal Counsel Sign-off: ________________",

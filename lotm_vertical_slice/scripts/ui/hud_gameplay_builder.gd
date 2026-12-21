@@ -62,6 +62,19 @@ var _controls_manual_toggle: bool = false
 var _last_skill_cd_nonzero: bool = false
 
 
+var _fruit_row_box: VBoxContainer = null
+var _fruit_header_label: Label = null
+var _fruit_xp_bar: ProgressBar = null
+var _fruit_skills_label: Label = null
+var _fruit_sea_warn_label: Label = null
+var _cached_fruit_key: String = ""
+var _fruit_accum: float = 0.25
+
+var _insomnia_warn_label: Label = null
+var _cached_insomnia_key: String = ""
+var _insomnia_accum: float = 0.25
+
+
 func build_all(hud: HUDController) -> void:
 	_build_vitals_cluster(hud)
 	_build_top_compass_and_target(hud)
@@ -95,6 +108,8 @@ func _build_vitals_cluster(hud: HUDController) -> void:
 	_build_crest_row(hud, vit_v)
 	_build_vital_bars(hud, vit_v)
 	_build_weather_row(hud, vit_v)
+	_build_fruit_row(vit_v)
+	_build_insomnia_row(vit_v)
 
 	hud.vitals_panel.add_child(vit_v)
 	hud._tl_cluster.add_child(hud.vitals_panel)
@@ -367,8 +382,10 @@ func _build_crosshair_and_prompt(hud: HUDController) -> void:
 
 	hud.interact_prompt_panel = PanelContainer.new()
 	hud.interact_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hud.interact_prompt_panel.offset_left = -165.0
-	hud.interact_prompt_panel.offset_right = 165.0
+	hud.interact_prompt_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hud.interact_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.interact_prompt_panel.offset_left = -180.0
+	hud.interact_prompt_panel.offset_right = 180.0
 	hud.interact_prompt_panel.offset_bottom = -94.0
 	hud.interact_prompt_panel.offset_top = -128.0
 	hud.interact_prompt_panel.visible = false
@@ -579,6 +596,8 @@ func sync_frame(hud: HUDController, delta: float) -> void:
 	_sync_crest_and_aura(hud)
 	_sync_vitals(hud, delta, red_motion)
 	_sync_weather(hud, delta, hc)
+	_sync_fruit_hud(hud, delta)
+	_sync_insomnia_hud(hud, delta)
 	_sync_bottom_left_status(hud)
 	_sync_hotbar(hud, hc)
 	_sync_target_bar(hud, delta, cutscene_active)
@@ -970,6 +989,12 @@ func _sync_banner_toast(hud: HUDController, delta: float, hc: bool, red_motion: 
 	if cutscene_active:
 		hud.banner_toast_panel.visible = false
 		return
+	# Keep banner toast clear of the target/boss health bar directly beneath the compass
+	var target_up: bool = hud.target_panel != null and hud.target_panel.visible
+	var want_top: float = 112.0 if target_up else 44.0
+	if absf(hud.banner_toast_panel.offset_top - want_top) > 0.5:
+		hud.banner_toast_panel.offset_top = want_top
+		hud.banner_toast_panel.offset_bottom = want_top + 54.0
 	if not hud._banner_active and not hud._banner_queue.is_empty():
 		var next_b: Dictionary = hud._banner_queue[0]
 		hud._banner_queue.remove_at(0)
@@ -1003,6 +1028,12 @@ func _sync_interact_prompt(hud: HUDController, delta: float, dialogue_playing: b
 			hud.interact_prompt_panel.visible = false
 			_cached_prompt_key = ""
 		return
+	# Clear the expanded combat skill row above the hotbar so prompts never collide
+	var skills_up: bool = hud._skill_row_box != null and hud._skill_row_box.visible
+	var want_bottom: float = -124.0 if skills_up else -94.0
+	if absf(hud.interact_prompt_panel.offset_bottom - want_bottom) > 0.5:
+		hud.interact_prompt_panel.offset_bottom = want_bottom
+		hud.interact_prompt_panel.offset_top = want_bottom - 34.0
 	_interact_accum += delta
 	if _interact_accum < 0.1:
 		return
@@ -1014,10 +1045,30 @@ func _sync_interact_prompt(hud: HUDController, delta: float, dialogue_playing: b
 			_cached_prompt_key = ""
 	else:
 		hud.interact_prompt_panel.visible = true
-		var p_txt: String = String(near.get("label", "Interact"))
-		if p_txt != _cached_prompt_key:
-			_cached_prompt_key = p_txt
-			hud.interact_prompt_label.text = "Press [E] to %s" % p_txt
+		var p_id: String = String(near.get("id", ""))
+		var p_txt: String = String(near.get("label", "Interact")).strip_edges()
+		if p_txt.begins_with("[E] "):
+			p_txt = p_txt.substr(4).strip_edges()
+		var cache_k: String = "%s|%s" % [p_id, p_txt]
+		if cache_k != _cached_prompt_key:
+			_cached_prompt_key = cache_k
+			var hc: bool = hud.settings_system != null and hud.settings_system.high_contrast_hud
+			var accent: Color = UITheme.COLOR_BRASS_BRIGHT
+			var prefix: String = ""
+			match p_id:
+				"mine_prop":
+					accent = Color("#F0A83C")
+					prefix = "⛏ "
+				"shrine", "waygate":
+					accent = UITheme.COLOR_CYAN
+					prefix = "✦ "
+				"mount_tame":
+					accent = UITheme.COLOR_EMERALD
+				"npc":
+					accent = UITheme.COLOR_PARCHMENT
+			hud.interact_prompt_label.text = "%sPress [E] to %s" % [prefix, p_txt]
+			hud.interact_prompt_label.add_theme_color_override("font_color", accent)
+			UITheme.style_panel(hud.interact_prompt_panel, true, accent, hc, 12, 6)
 
 
 func _sync_toast_feed(hud: HUDController, delta: float, red_motion: bool, cutscene_active: bool) -> void:
@@ -1100,6 +1151,7 @@ func _sync_nameplate_exclusions(hud: HUDController, delta: float) -> void:
 	var rects: Array[Rect2] = []
 	var candidates: Array[Control] = [
 		hud._tl_cluster, hud.loop_hud, hud.top_panel, hud.target_panel,
+		hud.banner_toast_panel, hud.interact_prompt_panel,
 		hud.minimap_panel, hud.esc_menu_btn, hud.hb_panel, hud.bl_panel,
 		hud.br_panel, hud.subtitle_panel
 	]
@@ -1107,3 +1159,140 @@ func _sync_nameplate_exclusions(hud: HUDController, delta: float) -> void:
 		if ctrl != null and ctrl.visible and ctrl.modulate.a > 0.05:
 			rects.append(ctrl.get_global_rect().abs().grow(6.0))
 	BillboardHelper.set_hud_exclusion_rects(rects)
+
+
+func _build_fruit_row(vit_v: VBoxContainer) -> void:
+	_fruit_row_box = VBoxContainer.new()
+	_fruit_row_box.name = "MysticFruitHudBox"
+	_fruit_row_box.visible = false
+	_fruit_row_box.add_theme_constant_override("separation", 2)
+
+	_fruit_header_label = Label.new()
+	_fruit_header_label.add_theme_font_size_override("font_size", 10)
+	_fruit_header_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_fruit_header_label.clip_text = true
+	_fruit_header_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_fruit_row_box.add_child(_fruit_header_label)
+
+	_fruit_xp_bar = ProgressBar.new()
+	_fruit_xp_bar.min_value = 0.0
+	_fruit_xp_bar.max_value = 100.0
+	_fruit_xp_bar.value = 0.0
+	_fruit_xp_bar.show_percentage = false
+	_fruit_xp_bar.custom_minimum_size = Vector2(0.0, 4.0)
+	_fruit_row_box.add_child(_fruit_xp_bar)
+
+	_fruit_skills_label = Label.new()
+	_fruit_skills_label.add_theme_font_size_override("font_size", 9)
+	_fruit_skills_label.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT)
+	_fruit_skills_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_fruit_skills_label.clip_text = true
+	_fruit_skills_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_fruit_row_box.add_child(_fruit_skills_label)
+
+	_fruit_sea_warn_label = Label.new()
+	_fruit_sea_warn_label.text = "SEA-WEAKENED — BOARD A BOAT!"
+	_fruit_sea_warn_label.add_theme_font_size_override("font_size", 10)
+	_fruit_sea_warn_label.add_theme_color_override("font_color", Color(0.32, 0.85, 1.0))
+	_fruit_sea_warn_label.visible = false
+	_fruit_row_box.add_child(_fruit_sea_warn_label)
+
+	vit_v.add_child(_fruit_row_box)
+
+
+func _sync_fruit_hud(hud: HUDController, delta: float) -> void:
+	if _fruit_row_box == null:
+		return
+	_fruit_accum += delta
+	if _fruit_accum < 0.15:
+		return
+	_fruit_accum = 0.0
+	var root_parent: Node = hud.get_parent()
+	if root_parent == null:
+		return
+	var fruit_node: Node = root_parent.get_node_or_null("FruitPowerSystem")
+	if fruit_node == null or not fruit_node.has_method("get_hud_summary"):
+		if _fruit_row_box.visible:
+			_fruit_row_box.visible = false
+		return
+
+	var summary: Dictionary = fruit_node.call("get_hud_summary") as Dictionary
+	var active: bool = bool(summary.get("active", false))
+	var sea_weak: bool = bool(summary.get("sea_weakness", false))
+	_fruit_row_box.visible = active or sea_weak
+	if not _fruit_row_box.visible:
+		_cached_fruit_key = ""
+		return
+
+	var fname: String = String(summary.get("name", "Mystic Fruit"))
+	var cat_short: String = String(summary.get("category_short", ""))
+	var lv: int = int(summary.get("level", 1))
+	var xp: int = int(summary.get("xp", 0))
+	var next_xp: int = maxi(1, int(summary.get("next_xp", 100)))
+	var asc: int = int(summary.get("ascension", 0))
+	var form_on: bool = bool(summary.get("form_active", false))
+	var accent_hex: String = String(summary.get("accent_hex", "#4CC9F0"))
+	var skills_arr: Array = summary.get("skills", []) as Array
+
+	var skill_parts: PackedStringArray = PackedStringArray()
+	for idx: int in range(skills_arr.size()):
+		var sd: Dictionary = skills_arr[idx] as Dictionary
+		var unlocked: bool = bool(sd.get("unlocked", false))
+		var cd: float = float(sd.get("cooldown", 0.0))
+		if not unlocked:
+			skill_parts.append("[%d]:Lv%d" % [idx + 5, int(sd.get("unlock_level", 1))])
+		elif cd > 0.0:
+			skill_parts.append("[%d]:%.0fs" % [idx + 5, cd])
+		else:
+			skill_parts.append("[%d]:RDY" % [idx + 5])
+	var skills_txt: String = "  ".join(skill_parts)
+
+	var cache_key: String = "%s|%d|%d|%d|%s|%s|%s" % [fname, lv, xp, asc, str(sea_weak), str(form_on), skills_txt]
+	if cache_key == _cached_fruit_key:
+		return
+	_cached_fruit_key = cache_key
+
+	var star_txt: String = (" ★%d" % asc) if asc > 0 else ""
+	var form_txt: String = " [FORM]" if form_on else ""
+	_fruit_header_label.text = "[%s] %s · Lv.%d%s%s" % [cat_short, fname, lv, star_txt, form_txt]
+	_fruit_header_label.add_theme_color_override("font_color", Color.from_string(accent_hex, Color(0.4, 0.85, 1.0)))
+	_fruit_xp_bar.max_value = float(next_xp)
+	_fruit_xp_bar.value = float(xp)
+	_fruit_skills_label.text = skills_txt
+	_fruit_sea_warn_label.visible = sea_weak
+
+
+func _build_insomnia_row(vit_v: VBoxContainer) -> void:
+	_insomnia_warn_label = Label.new()
+	_insomnia_warn_label.name = "InsomniaHudWarn"
+	_insomnia_warn_label.text = ""
+	_insomnia_warn_label.add_theme_font_size_override("font_size", 10)
+	_insomnia_warn_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.30))
+	_insomnia_warn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_insomnia_warn_label.visible = false
+	vit_v.add_child(_insomnia_warn_label)
+
+
+func _sync_insomnia_hud(hud: HUDController, delta: float) -> void:
+	if _insomnia_warn_label == null:
+		return
+	_insomnia_accum += delta
+	if _insomnia_accum < 0.25:
+		return
+	_insomnia_accum = 0.0
+	var root_parent: Node = hud.get_parent()
+	if root_parent == null:
+		return
+	var sleep_node: Node = root_parent.get_node_or_null("SleepAndInsomniaSystem")
+	if sleep_node == null or not sleep_node.has_method("get_insomnia_hud_text"):
+		if _insomnia_warn_label.visible:
+			_insomnia_warn_label.visible = false
+		return
+	var warn_txt: String = String(sleep_node.call("get_insomnia_hud_text"))
+	if warn_txt == _cached_insomnia_key:
+		return
+	_cached_insomnia_key = warn_txt
+	_insomnia_warn_label.text = warn_txt
+	_insomnia_warn_label.visible = not warn_txt.is_empty()
+
+

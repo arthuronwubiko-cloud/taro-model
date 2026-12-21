@@ -29,6 +29,7 @@ func setup(ply: PlayerController, wld: WorldManager) -> void:
 	generator.mix_rate = 22050
 	generator.buffer_length = 0.12
 	_impact_player.stream = generator
+	_impact_player.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") != -1 else &"Master"
 	_impact_player.volume_db = -7.0
 	add_child(_impact_player)
 

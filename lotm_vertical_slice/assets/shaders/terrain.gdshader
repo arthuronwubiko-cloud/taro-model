@@ -95,9 +95,14 @@ void fragment() {
 	vec3 grass_nrm = mix(texture(detail_normal_tex, uv_a).rgb, texture(detail_normal_tex, uv_b).rgb, breakup);
 	vec3 grass_orm = mix(texture(detail_orm_tex, uv_a).rgb, texture(detail_orm_tex, uv_b).rgb, breakup);
 
-	vec3 sand_alb = mix(texture(sand_albedo_tex, uv_a).rgb, texture(sand_albedo_tex, uv_b).rgb, breakup);
-	vec3 sand_nrm = mix(texture(sand_normal_tex, uv_a).rgb, texture(sand_normal_tex, uv_b).rgb, breakup);
-	vec3 sand_orm = mix(texture(sand_orm_tex, uv_a).rgb, texture(sand_orm_tex, uv_b).rgb, breakup);
+	vec2 sand_uv_a = rotate_uv(v_world_pos.xz, 0.8829, -0.4695) * (detail_uv_scale * 0.72);
+	vec2 sand_uv_b = rotate_uv(v_world_pos.xz, 0.4226, 0.9063) * (detail_uv_scale * 0.41) + vec2(0.53, 0.19);
+	float cam_dist = length(v_world_pos - CAMERA_POSITION_WORLD);
+	float sand_detail_fade = 1.0 - smoothstep(45.0, 185.0, cam_dist);
+	vec3 sand_alb = mix(texture(sand_albedo_tex, sand_uv_a).rgb, texture(sand_albedo_tex, sand_uv_b).rgb, breakup);
+	vec3 sand_nrm_raw = mix(texture(sand_normal_tex, sand_uv_a).rgb, texture(sand_normal_tex, sand_uv_b).rgb, breakup);
+	vec3 sand_nrm = mix(vec3(0.5, 0.5, 1.0), sand_nrm_raw, sand_detail_fade * 0.55);
+	vec3 sand_orm = mix(texture(sand_orm_tex, sand_uv_a).rgb, texture(sand_orm_tex, sand_uv_b).rgb, breakup);
 
 	vec3 stone_alb = mix(texture(cliff_albedo_tex, uv_a).rgb, texture(cliff_albedo_tex, uv_b).rgb, breakup);
 	vec3 stone_nrm = mix(texture(cliff_normal_tex, uv_a).rgb, texture(cliff_normal_tex, uv_b).rgb, breakup);
@@ -168,6 +173,7 @@ void fragment() {
 
 	float eff_metal = mix(base_metallic * clamp(surf_orm.b * 1.4, 0.0, 1.0), 0.02, max(snow_mask, bw.a) * 0.9);
 
+	float dist_norm_fade = mix(1.0, 0.14, smoothstep(85.0, 420.0, cam_dist));
 	ALBEDO = max(surf_alb, albedo_floor);
 	ROUGHNESS = clamp(eff_rough, 0.06, 1.0);
 	METALLIC = clamp(eff_metal, 0.0, 1.0);
@@ -175,7 +181,7 @@ void fragment() {
 	AO = clamp(mix(0.68, 1.0, surf_orm.r), 0.0, 1.0);
 	AO_LIGHT_AFFECT = 0.28;
 	NORMAL_MAP = surf_nrm;
-	NORMAL_MAP_DEPTH = mix(normal_strength, normal_strength * 0.85, weather_wetness) * (1.0 - flat_puddle * 0.5);
+	NORMAL_MAP_DEPTH = mix(normal_strength, normal_strength * 0.85, weather_wetness) * (1.0 - flat_puddle * 0.5) * dist_norm_fade;
 }
 
 void light() {

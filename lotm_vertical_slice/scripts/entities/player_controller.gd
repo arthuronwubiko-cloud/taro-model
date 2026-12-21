@@ -230,6 +230,8 @@ var motion_elapsed: float = 0.0
 var motion_duration: float = 0.0
 var motion_active: bool = false
 var melee_impact_pending: bool = false
+var _attack_buffer_timer: float = 0.0
+var _melee_swing_seq: int = 0
 var active_motion_profile: Dictionary = {}
 var dodge_iframe_timer: float = 0.0
 var perfect_dodge_buff_timer: float = 0.0
@@ -301,17 +303,24 @@ func set_creative_mode(enabled: bool) -> void:
 	if not enabled:
 		is_flying = false
 
+var _camera_ctrl: PlayerCameraController = null
+var _ability_aura_ctrl: PlayerAbilityAuraController = null
+
+func _get_camera_ctrl() -> PlayerCameraController:
+	if _camera_ctrl == null:
+		_camera_ctrl = PlayerCameraController.new(self)
+	return _camera_ctrl
+
+func _get_ability_aura_ctrl() -> PlayerAbilityAuraController:
+	if _ability_aura_ctrl == null:
+		_ability_aura_ctrl = PlayerAbilityAuraController.new(self)
+	return _ability_aura_ctrl
+
 func set_camera_perspective(mode: int) -> void:
-	camera_perspective = clampi(mode, 0, 2)
-	if avatar_root and (preview_camera == null or not preview_camera.current):
-		avatar_root.visible = (camera_perspective != CameraPerspective.FIRST_PERSON)
-	if cam_pivot:
-		cam_pivot.rotation.y = PI if camera_perspective == CameraPerspective.THIRD_PERSON_FRONT else 0.0
-	var names := ["First-Person View", "Third-Person Back View", "Third-Person Front View"]
-	status_message.emit("Camera [F5]: %s" % names[camera_perspective])
+	_get_camera_ctrl().set_camera_perspective(mode)
 
 func cycle_camera_perspective() -> void:
-	set_camera_perspective((camera_perspective + 1) % 3)
+	_get_camera_ctrl().cycle_camera_perspective()
 
 func setup(
 	prog: ProgressionSystem,
@@ -1754,53 +1763,47 @@ func _build_player_visuals_and_camera() -> void:
 	_grapple_hook_head = Node3D.new()
 	_grapple_hook_head.name = "GrappleHookClawHead"
 	_grapple_hook_head.visible = false
-	var brass_claw_mat := _make_anime_mat(Color(0.784, 0.608, 0.235), 0.26, 0.55, 0.85)
-	var collar := MeshInstance3D.new()
-	var collar_cyl := CylinderMesh.new()
-	collar_cyl.top_radius = 0.075
-	collar_cyl.bottom_radius = 0.095
-	collar_cyl.height = 0.20
-	collar_cyl.radial_segments = 10
-	collar.mesh = collar_cyl
-	collar.rotation_degrees.x = 90.0
-	collar.material_override = brass_claw_mat
-	_grapple_hook_head.add_child(collar)
 
 	_grapple_hook_core = MeshInstance3D.new()
 	var core_sph := SphereMesh.new()
-	core_sph.radius = 0.068
-	core_sph.height = 0.136
+	core_sph.radius = 0.055
+	core_sph.height = 0.11
 	core_sph.radial_segments = 12
 	core_sph.rings = 8
 	_grapple_hook_core.mesh = core_sph
-	_grapple_hook_core.position = Vector3(0.0, 0.0, -0.04)
+	_grapple_hook_core.position = Vector3(0.0, 0.0, -0.02)
 	_grapple_hook_core_mat = _make_glow_mat(Color(0.620, 0.400, 0.980), 2.1, 1.0)
 	_grapple_hook_core.material_override = _grapple_hook_core_mat
 	_grapple_hook_head.add_child(_grapple_hook_core)
 
-	for prong_idx in range(3):
-		var prong_piv := Node3D.new()
-		prong_piv.rotation.z = float(prong_idx) * (TAU / 3.0)
-		var arm := MeshInstance3D.new()
-		var arm_box := BoxMesh.new()
-		arm_box.size = Vector3(0.036, 0.16, 0.055)
-		arm.mesh = arm_box
-		arm.position = Vector3(0.0, 0.11, -0.07)
-		arm.rotation_degrees.x = -34.0
-		arm.material_override = brass_claw_mat
-		prong_piv.add_child(arm)
-		var tip := MeshInstance3D.new()
-		var tip_cyl := CylinderMesh.new()
-		tip_cyl.top_radius = 0.005
-		tip_cyl.bottom_radius = 0.024
-		tip_cyl.height = 0.14
-		tip_cyl.radial_segments = 6
-		tip.mesh = tip_cyl
-		tip.position = Vector3(0.0, 0.15, -0.15)
-		tip.rotation_degrees.x = -76.0
-		tip.material_override = brass_claw_mat
-		prong_piv.add_child(tip)
-		_grapple_hook_head.add_child(prong_piv)
+	var hook_glb: Node3D = Model3DLoader.load_weapon_asset("hook_01", 0)
+	if hook_glb != null:
+		hook_glb.name = "GrappleHookGLB"
+		_grapple_hook_head.add_child(hook_glb)
+	else:
+		var brass_claw_mat := _make_anime_mat(Color(0.784, 0.608, 0.235), 0.26, 0.55, 0.85)
+		var collar := MeshInstance3D.new()
+		var collar_cyl := CylinderMesh.new()
+		collar_cyl.top_radius = 0.075
+		collar_cyl.bottom_radius = 0.095
+		collar_cyl.height = 0.20
+		collar_cyl.radial_segments = 10
+		collar.mesh = collar_cyl
+		collar.rotation_degrees.x = 90.0
+		collar.material_override = brass_claw_mat
+		_grapple_hook_head.add_child(collar)
+		for prong_idx in range(3):
+			var prong_piv := Node3D.new()
+			prong_piv.rotation.z = float(prong_idx) * (TAU / 3.0)
+			var arm := MeshInstance3D.new()
+			var arm_box := BoxMesh.new()
+			arm_box.size = Vector3(0.036, 0.16, 0.055)
+			arm.mesh = arm_box
+			arm.position = Vector3(0.0, 0.11, -0.07)
+			arm.rotation_degrees.x = -34.0
+			arm.material_override = brass_claw_mat
+			prong_piv.add_child(arm)
+			_grapple_hook_head.add_child(prong_piv)
 	add_child(_grapple_hook_head)
 
 	_observation_aura_root = Node3D.new()
@@ -2328,6 +2331,7 @@ func apply_appearance_by_keys(state: Dictionary) -> void:
 	var body_key := _normalize_body_type(String(state.get("body_type", body_type)))
 	var cult_key := String(state.get("culture", appearance_state.get("culture", progression.culture if progression else "")))
 	var attire_key := String(state.get("attire", appearance_state.get("attire", progression.starter_attire if progression else "")))
+	var variant_key := String(state.get("variant_key", appearance_state.get("variant_key", "")))
 	var normalized := {
 		"face_key": face_key, "facial_feature": feat_key, "eye_key": eye_key,
 		"skin_key": skin_key, "hair_style": hair_style, "hair_col_key": hair_key,
@@ -2338,12 +2342,15 @@ func apply_appearance_by_keys(state: Dictionary) -> void:
 		normalized["culture"] = cult_key
 	if not attire_key.is_empty():
 		normalized["attire"] = attire_key
+	if not variant_key.is_empty():
+		normalized["variant_key"] = variant_key
 	appearance_state = normalized
 	apply_full_appearance({
 		"state": normalized,
 		"body_type": body_key,
 		"culture": cult_key,
 		"attire": attire_key,
+		"variant_key": variant_key,
 		"face": GameCatalog.HOGWARTS_FACE_PRESETS.get(face_key, GameCatalog.HOGWARTS_FACE_PRESETS["Face 01 · Noble Balanced"]),
 		"facial_feature": feat_key,
 		"eye_color": GameCatalog.EYE_COLORS.get(eye_key, Color(0.95, 0.78, 0.28)),
@@ -2355,6 +2362,35 @@ func apply_appearance_by_keys(state: Dictionary) -> void:
 		"headgear": gear_key,
 		"race": race_key
 	})
+
+func set_character_variant(variant_key: String) -> bool:
+	if humanoid_rig == null:
+		return false
+	var meta := HumanoidRig.get_variant_metadata(variant_key)
+	if meta.is_empty():
+		return false
+	var updated := appearance_state.duplicate()
+	updated["variant_key"] = variant_key
+	updated["body_type"] = String(meta.get("body_type", body_type))
+	body_type = _normalize_body_type(String(updated["body_type"]))
+	updated["attire"] = String(meta.get("outfit", updated.get("attire", "Noble")))
+	apply_appearance_by_keys(updated)
+	if humanoid_rig.is_external_model_loaded():
+		refresh_weapon_visual()
+	return humanoid_rig._external_model_key == variant_key
+
+func randomize_character_appearance(seed_key: String = "") -> Dictionary:
+	var eff_seed := seed_key if not seed_key.is_empty() else "player_%d" % Time.get_ticks_usec()
+	var profile := HumanoidRig.build_randomized_character_profile(eff_seed)
+	var updated := appearance_state.duplicate()
+	for k in ["variant_key", "body_type", "face_key", "facial_feature", "eye_key", "skin_key", "hair_style", "hair_col_key", "palette_key", "headgear", "attire"]:
+		if profile.has(k):
+			updated[k] = profile[k]
+	body_type = _normalize_body_type(String(updated.get("body_type", body_type)))
+	apply_appearance_by_keys(updated)
+	if humanoid_rig != null and humanoid_rig.is_external_model_loaded():
+		refresh_weapon_visual()
+	return updated
 
 func update_race_appearance(new_race: String) -> void:
 	var updated := appearance_state.duplicate()
@@ -2652,28 +2688,13 @@ func _rebuild_headgear(gear_name: String, coat_mat: Material, accent_mat: Materi
 			headgear_root.add_child(mask)
 
 func _find_node_by_name_recursive(node: Node, target_name: String) -> Node:
-	if node.name == target_name:
-		return node
-	for child in node.get_children():
-		var found := _find_node_by_name_recursive(child, target_name)
-		if found != null:
-			return found
-	return null
+	return NodeUtils.find_node_by_name_recursive(node, target_name)
 
 func _find_node_by_name_any(node: Node, names: Array[String]) -> Node:
-	if String(node.name) in names:
-		return node
-	for child in node.get_children():
-		var found := _find_node_by_name_any(child, names)
-		if found != null:
-			return found
-	return null
+	return NodeUtils.find_node_by_name_any(node, names)
 
 func _collect_meshes_recursive_node(node: Node, out: Array[MeshInstance3D]) -> void:
-	if node is MeshInstance3D:
-		out.append(node as MeshInstance3D)
-	for child in node.get_children():
-		_collect_meshes_recursive_node(child, out)
+	NodeUtils.collect_meshes_recursive(node, out)
 
 func _update_equipped_weapon_shot_flex(draw_amount: float, is_firing: bool) -> void:
 	if _equipped_weapon_glb == null or not is_instance_valid(_equipped_weapon_glb):
@@ -2709,14 +2730,14 @@ func _update_equipped_weapon_shot_flex(draw_amount: float, is_firing: bool) -> v
 		bolt.visible = not is_firing
 		bolt.position.z = lerpf(0.0, 0.22, d)
 
-func _equip_glb_in_weapon_joint(asset_id: String) -> bool:
+func _equip_glb_in_weapon_joint(asset_id: String, rarity: int = 0) -> bool:
 	if weapon_joint == null or asset_id.is_empty():
 		return false
 	var spec: Dictionary = Asset3DSpecRegistry.get_asset(asset_id)
 	var glb_path: String = String(spec.get("glb_path", ""))
-	if glb_path.is_empty() or not ResourceLoader.exists(glb_path):
+	if glb_path.is_empty() and not Model3DLoader.THIRD_PARTY_ASSET_OVERRIDES.has(asset_id) and not Model3DLoader.STUDIO_WEAPON_FALLBACKS.has(asset_id):
 		return false
-	var glb_node: Node3D = Model3DLoader.load_asset(asset_id)
+	var glb_node: Node3D = Model3DLoader.load_weapon_asset(asset_id, rarity)
 	if glb_node == null:
 		return false
 	_equipped_weapon_glb = glb_node
@@ -2729,23 +2750,43 @@ func _equip_glb_in_weapon_joint(asset_id: String) -> bool:
 			if cur is Node3D:
 				rel_xf = (cur as Node3D).transform * rel_xf
 			cur = cur.get_parent()
-		glb_node.transform = rel_xf.affine_inverse()
+		glb_node.position = -(glb_node.basis * rel_xf.origin)
 	return true
 
 func refresh_weapon_visual() -> void:
-	if combat == null or weapon_mesh == null:
+	if combat == null:
 		return
+	# Switching slots/weapons cancels any in-flight melee impact check.
+	if melee_impact_pending:
+		melee_impact_pending = false
+		_melee_swing_seq += 1
 	if _equipped_weapon_glb != null and is_instance_valid(_equipped_weapon_glb):
+		if _equipped_weapon_glb.get_parent():
+			_equipped_weapon_glb.get_parent().remove_child(_equipped_weapon_glb)
 		_equipped_weapon_glb.queue_free()
 		_equipped_weapon_glb = null
+	var use_ext_rig := (humanoid_rig != null and humanoid_rig.is_external_model_loaded())
+	if use_ext_rig:
+		if weapon_mesh != null:
+			weapon_mesh.visible = false
+		humanoid_rig.refresh_weapon_visual(combat)
+		if torso_mesh and coat_mesh and left_arm and right_arm:
+			torso_mesh.visible = false
+			coat_mesh.visible = false
+			left_arm.visible = false
+			right_arm.visible = false
+		return
+	if weapon_mesh == null:
+		return
 	if combat.active_slot == 2 and combat.has_any_weapon():
 		var w := combat.get_equipped_weapon()
 		var weapon_name := String(w["name"])
+		var rarity := combat.get_equipped_weapon_rarity()
 		var asset_id := Asset3DSpecRegistry.find_asset_id_by_source_name(weapon_name)
 		if asset_id.is_empty() and combat.equipped_owned_weapon_pos >= 0 and combat.equipped_owned_weapon_pos < combat.owned_weapons.size():
 			var entry: Dictionary = combat.owned_weapons[combat.equipped_owned_weapon_pos]
 			asset_id = "wpn_%02d" % clampi(int(entry.get("index", 0)) + 1, 1, 54)
-		if _equip_glb_in_weapon_joint(asset_id):
+		if _equip_glb_in_weapon_joint(asset_id, rarity):
 			weapon_mesh.visible = false
 		else:
 			weapon_mesh.visible = true
@@ -2756,13 +2797,13 @@ func refresh_weapon_visual() -> void:
 			weapon_box.size = dimensions
 			weapon_mesh.mesh = weapon_box
 			weapon_mesh.position = Vector3(0.0, 0.0, -dimensions.z * 0.5 - 0.12)
-			weapon_mesh.material_override = GameCatalog.build_pbr_material(profile, combat.get_equipped_weapon_rarity())
+			weapon_mesh.material_override = GameCatalog.build_pbr_material(profile, rarity)
 	elif combat.active_slot == 3 and combat.has_any_hook():
 		var hook_type := 0
 		if combat.equipped_owned_hook_pos >= 0 and combat.equipped_owned_hook_pos < combat.owned_hooks.size():
 			hook_type = int(combat.owned_hooks[combat.equipped_owned_hook_pos])
 		var hook_id := "hook_%02d" % clampi(hook_type + 1, 1, 5)
-		if _equip_glb_in_weapon_joint(hook_id):
+		if _equip_glb_in_weapon_joint(hook_id, 0):
 			weapon_mesh.visible = false
 		else:
 			weapon_mesh.visible = true
@@ -2777,12 +2818,15 @@ func refresh_weapon_visual() -> void:
 			mat.roughness = 0.3
 			weapon_mesh.material_override = mat
 	elif combat.active_slot == 4:
-		weapon_mesh.visible = true
-		var arcane_box := BoxMesh.new()
-		arcane_box.size = Vector3(0.10, 0.12, 1.18)
-		weapon_mesh.mesh = arcane_box
-		weapon_mesh.position = Vector3(0.0, 0.0, -0.70)
-		weapon_mesh.material_override = GameCatalog.build_pbr_material("ARCANE_CRYSTAL_AND_GOLD", GameCatalog.LootRarity.EPIC)
+		if _equip_glb_in_weapon_joint("wpn_42", GameCatalog.LootRarity.EPIC):
+			weapon_mesh.visible = false
+		else:
+			weapon_mesh.visible = true
+			var arcane_box := BoxMesh.new()
+			arcane_box.size = Vector3(0.10, 0.12, 1.18)
+			weapon_mesh.mesh = arcane_box
+			weapon_mesh.position = Vector3(0.0, 0.0, -0.70)
+			weapon_mesh.material_override = GameCatalog.build_pbr_material("ARCANE_CRYSTAL_AND_GOLD", GameCatalog.LootRarity.EPIC)
 	else:
 		weapon_mesh.visible = false
 	if torso_mesh and coat_mesh and left_arm and right_arm:
@@ -2957,313 +3001,16 @@ func get_active_pathway_vfx_colors() -> Dictionary:
 	}
 
 func refresh_pathway_evolution_visuals(force: bool = false) -> void:
-	var p_name := progression.pathway if progression != null else _evo_pathway_name
-	var s_rank := progression.sequence_rank if progression != null else _evo_seq_rank
-	var m_ratio := 0.0
-	if skill_tree != null:
-		m_ratio = clampf(float(skill_tree.unlocked_nodes.size()) / float(maxi(1, SkillTreeSystem.NODES.size())), 0.0, 1.0)
-	elif progression == null:
-		m_ratio = _evo_mastery_ratio
-	var armored := combat != null and not combat.equipped_armor.is_empty()
-	var sig := "%s|%d|%.2f|%s|%s" % [p_name, s_rank, m_ratio, body_type, str(armored)]
-	if not force and sig == _last_evo_signature:
-		return
-	_last_evo_signature = sig
-	apply_pathway_evolution_visuals(p_name, s_rank, m_ratio)
+	_get_ability_aura_ctrl().refresh_pathway_evolution_visuals(force)
 
 func _restore_pre_haki_materials() -> void:
-	for m in _pre_haki_materials.keys():
-		if is_instance_valid(m):
-			m.material_override = _pre_haki_materials[m]
-	_pre_haki_materials.clear()
+	_get_ability_aura_ctrl().restore_pre_haki_materials()
 
 func _make_glow_mat(col: Color, energy: float, alpha: float = 1.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(col.r, col.g, col.b, alpha)
-	m.metallic = 0.65
-	m.roughness = 0.24
-	m.emission_enabled = true
-	m.emission = col
-	m.emission_energy_multiplier = energy
-	if alpha < 0.99:
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	return m
+	return _get_ability_aura_ctrl().make_glow_mat(col, energy, alpha)
 
 func apply_pathway_evolution_visuals(pathway_name: String, seq_rank: int, mastery_ratio: float = 0.0) -> void:
-	if avatar_root == null:
-		return
-	if evolution_visual_root == null:
-		evolution_visual_root = Node3D.new()
-		evolution_visual_root.name = "PathwayEvolutionRoot"
-		avatar_root.add_child(evolution_visual_root)
-
-	_evo_pathway_name = pathway_name if not pathway_name.is_empty() else "Unawakened Mortal"
-	_evo_seq_rank = clampi(seq_rank, 0, 10)
-	_evo_mastery_ratio = clampf(mastery_ratio, 0.0, 1.0)
-	_last_evo_signature = "%s|%d|%.2f|%s|%s" % [_evo_pathway_name, _evo_seq_rank, _evo_mastery_ratio, body_type, str(combat != null and not combat.equipped_armor.is_empty())]
-
-	for c in evolution_visual_root.get_children():
-		c.queue_free()
-	_evo_halo_group = null
-	_evo_halo_rings.clear()
-	_evo_orbit_rings.clear()
-	_evo_motes.clear()
-	_evo_dorsal_crest = null
-	_evo_cuff_left = null
-	_evo_cuff_right = null
-	_evo_mantle_group = null
-
-	var pal := _get_pathway_evolution_palette(_evo_pathway_name)
-	var primary_col := Color(pal.get("primary", Color(0.16, 0.19, 0.26)))
-	var accent_col := Color(pal.get("accent", Color(0.78, 0.61, 0.24)))
-	var emissive_col := Color(pal.get("emissive", Color(0.62, 0.40, 0.98)))
-	if _evo_pathway_name == "Unawakened Mortal" and _evo_mastery_ratio >= 0.85:
-		accent_col = Color(0.78, 0.61, 0.24)
-		emissive_col = Color(0.95, 0.80, 0.34)
-
-	var haki_was_active := aura_haki != null and aura_haki.armament_active
-	if haki_was_active:
-		_restore_pre_haki_materials()
-
-	# Base clothing restore before applying tier overrides
-	var armored := combat != null and not combat.equipped_armor.is_empty()
-	var base_col := Color(combat.equipped_armor.get("color", _base_coat_color)) if armored else _base_coat_color
-	var is_transcendent := (_evo_seq_rank <= 3 or _evo_mastery_ratio >= 0.85)
-	var is_mid_seq := (not is_transcendent and (_evo_seq_rank <= 6 or _evo_mastery_ratio >= 0.55))
-	var is_low_seq := (not is_transcendent and not is_mid_seq and (_evo_seq_rank <= 9 or _evo_mastery_ratio >= 0.25))
-
-	var coat_col := base_col
-	if is_transcendent and not armored:
-		coat_col = base_col.lerp(primary_col, 0.72)
-	elif is_mid_seq and not armored:
-		coat_col = base_col.lerp(primary_col, 0.28)
-	var coat_mat := _make_anime_mat(coat_col, 0.50 if is_transcendent else (0.55 if armored else 0.66), 0.62 if is_transcendent else 0.5, 0.35 if is_transcendent else (0.25 if armored else 0.0))
-	if is_transcendent:
-		coat_mat.emission_enabled = true
-		coat_mat.emission = emissive_col
-		coat_mat.emission_energy_multiplier = 0.16
-	for coat_part in [torso_mesh, chest_relief_mesh, collar_mesh, lapels_mesh, coat_mesh, left_arm, right_arm, left_forearm, right_forearm]:
-		if coat_part:
-			coat_part.material_override = coat_mat
-	if lapels_mesh and _resolve_attire_archetype() in ["agbada", "isiagu", "haori"]:
-		lapels_mesh.material_override = _make_anime_mat(_base_accent_color, 0.40, 0.5, 0.40)
-
-	# Elevated coat collar for Seq 6..0 (or Mastery >= 0.85)
-	if collar_mesh:
-		if is_transcendent:
-			collar_mesh.scale = Vector3(1.06, 1.65, 1.06)
-			collar_mesh.position = Vector3(0.0, 1.495, 0.015)
-		elif is_mid_seq:
-			collar_mesh.scale = Vector3(1.03, 1.45, 1.03)
-			collar_mesh.position = Vector3(0.0, 1.485, 0.012)
-		else:
-			collar_mesh.scale = Vector3.ONE
-			collar_mesh.position = Vector3(0.0, 1.47, 0.01)
-
-	# Eye luminescence & SSS skin rune-vein luminescence per Sequence tier
-	var eye_energy := 0.75
-	var eye_col := _base_eye_color
-	var skin_rune_strength := 0.0
-	if is_transcendent:
-		var t := clampf(maxf(float(3 - _evo_seq_rank) / 3.0, (_evo_mastery_ratio - 0.85) / 0.15), 0.0, 1.0)
-		eye_energy = lerpf(2.4, 3.2, t)
-		eye_col = _base_eye_color.lerp(emissive_col, 0.90)
-		skin_rune_strength = lerpf(1.05, 1.65, t)
-	elif is_mid_seq:
-		var t := clampf(float(6 - _evo_seq_rank) / 2.0, 0.0, 1.0)
-		eye_energy = lerpf(1.75, 2.15, t)
-		eye_col = _base_eye_color.lerp(emissive_col, 0.72)
-		skin_rune_strength = lerpf(0.45, 0.85, t)
-	elif is_low_seq:
-		var t := clampf(float(9 - _evo_seq_rank) / 2.0, 0.0, 1.0)
-		eye_energy = lerpf(1.15, 1.60, t)
-		eye_col = _base_eye_color.lerp(emissive_col, 0.48)
-		skin_rune_strength = 0.0
-
-	_eye_base_lum_col = eye_col
-	_eye_base_lum_energy = eye_energy
-	_refresh_eye_luminescence()
-
-	if _skin_sss_material != null:
-		_skin_sss_material.set_shader_parameter("sequence_glow_strength", skin_rune_strength)
-		_skin_sss_material.set_shader_parameter("sequence_glow_color", emissive_col)
-
-	# Tier 1: Seq 10 clean Victorian attire + optional martial brass crest if mastery_ratio > 0.25
-	if not is_low_seq and not is_mid_seq and not is_transcendent:
-		if _evo_mastery_ratio > 0.25:
-			var crest := MeshInstance3D.new()
-			crest.name = "MartialBrassCrest"
-			var cm := BoxMesh.new()
-			cm.size = Vector3(0.08, 0.08, 0.02)
-			crest.mesh = cm
-			crest.position = Vector3(-0.08, 1.33, -0.145)
-			crest.rotation_degrees.z = 45.0
-			crest.material_override = _make_anime_mat(Color(0.78, 0.61, 0.24), 0.26, 0.55, 0.85)
-			evolution_visual_root.add_child(crest)
-		if haki_was_active:
-			_refresh_armament_aura_visual(aura_haki.armament_stage)
-		if aura_haki != null:
-			_refresh_observation_aura_visual()
-		return
-
-	# Tier 2 (Seq 9..7) & higher: arcane cuff/sash trim + 2 floating spirit motes
-	var trim_energy := 1.3 if is_low_seq else (1.8 if is_mid_seq else 2.5)
-	var trim_mat := _make_glow_mat(emissive_col, trim_energy, 1.0)
-
-	var cuff_torus := TorusMesh.new()
-	cuff_torus.inner_radius = 0.056
-	cuff_torus.outer_radius = 0.072
-	var cuff_y := -0.49 * (0.97 if body_type == "female" else 1.0)
-	var cuff_scale := Vector3(0.86, 1.0, 0.86) if body_type == "female" else Vector3.ONE
-	_evo_cuff_left = MeshInstance3D.new()
-	_evo_cuff_left.name = "ArcaneCuffTrim_L"
-	_evo_cuff_left.mesh = cuff_torus
-	_evo_cuff_left.material_override = trim_mat
-	if left_shoulder != null and is_instance_valid(left_shoulder):
-		_evo_cuff_left.transform = left_shoulder.transform * Transform3D(Basis().scaled(cuff_scale), Vector3(0.0, cuff_y, -0.036))
-	evolution_visual_root.add_child(_evo_cuff_left)
-
-	_evo_cuff_right = MeshInstance3D.new()
-	_evo_cuff_right.name = "ArcaneCuffTrim_R"
-	_evo_cuff_right.mesh = cuff_torus
-	_evo_cuff_right.material_override = trim_mat
-	if right_shoulder != null and is_instance_valid(right_shoulder):
-		_evo_cuff_right.transform = right_shoulder.transform * Transform3D(Basis().scaled(cuff_scale), Vector3(0.0, cuff_y, -0.036))
-	evolution_visual_root.add_child(_evo_cuff_right)
-
-	var sash_trim := MeshInstance3D.new()
-	sash_trim.name = "ArcaneSashTrim"
-	var st_mesh := TorusMesh.new()
-	st_mesh.inner_radius = 0.165 if body_type == "female" else 0.188
-	st_mesh.outer_radius = 0.182 if body_type == "female" else 0.206
-	sash_trim.mesh = st_mesh
-	sash_trim.scale = Vector3(1.06, 0.70, 0.72)
-	sash_trim.position = Vector3(0.0, 1.145 if body_type == "female" else 1.07, 0.0)
-	sash_trim.material_override = trim_mat
-	evolution_visual_root.add_child(sash_trim)
-
-	var mote_mesh := SphereMesh.new()
-	mote_mesh.radius = 0.036
-	mote_mesh.height = 0.072
-	var mote_mat := _make_glow_mat(emissive_col, trim_energy + 0.5, 0.92)
-	for i in range(2):
-		var mote := MeshInstance3D.new()
-		mote.name = "SpiritMote_%d" % i
-		mote.mesh = mote_mesh
-		mote.material_override = mote_mat
-		evolution_visual_root.add_child(mote)
-		_evo_motes.append(mote)
-
-	# Tier 3 (Seq 6..4) & higher: floating dorsal sigil crest + ethereal hem shimmer
-	if is_mid_seq or is_transcendent:
-		var hem_shimmer := MeshInstance3D.new()
-		hem_shimmer.name = "EtherealHemShimmer"
-		var hem_torus := TorusMesh.new()
-		hem_torus.inner_radius = 0.245 if body_type == "female" else 0.225
-		hem_torus.outer_radius = 0.268 if body_type == "female" else 0.245
-		hem_shimmer.mesh = hem_torus
-		hem_shimmer.scale = Vector3(1.06, 0.65, 0.76)
-		hem_shimmer.position = Vector3(0.0, 0.59, 0.02)
-		hem_shimmer.material_override = _make_glow_mat(emissive_col, trim_energy, 0.72)
-		evolution_visual_root.add_child(hem_shimmer)
-
-		_evo_dorsal_crest = Node3D.new()
-		_evo_dorsal_crest.name = "DorsalSigilCrest"
-		_evo_dorsal_crest.position = Vector3(0.0, 1.34, 0.28)
-		evolution_visual_root.add_child(_evo_dorsal_crest)
-		var sigil_ring := MeshInstance3D.new()
-		var sr := TorusMesh.new()
-		sr.inner_radius = 0.14
-		sr.outer_radius = 0.165
-		sigil_ring.mesh = sr
-		sigil_ring.rotation_degrees.x = 90.0
-		sigil_ring.material_override = trim_mat
-		_evo_dorsal_crest.add_child(sigil_ring)
-		var sigil_core := MeshInstance3D.new()
-		sigil_core.mesh = _build_sigil_crest_mesh()
-		sigil_core.material_override = _make_glow_mat(accent_col, trim_energy + 0.3, 0.90)
-		_evo_dorsal_crest.add_child(sigil_core)
-
-	# Tier 4 (Seq 3..0 or mastery_ratio >= 0.85): rotating multi-ring astral halo/crown, orbiting sequence rings, full mantle transformation
-	if is_transcendent:
-		_evo_halo_group = Node3D.new()
-		_evo_halo_group.name = "AstralHaloCrown"
-		var head_pos := head_joint.position if head_joint != null else Vector3(0.0, 1.67, 0.0)
-		_evo_halo_group.position = head_pos + Vector3(0.0, 0.08, 0.16)
-		evolution_visual_root.add_child(_evo_halo_group)
-
-		var halo_mat := _make_glow_mat(emissive_col, 2.8, 0.95)
-		var crown_mat := _make_glow_mat(accent_col, 2.4, 1.0)
-		for r_idx in range(2):
-			var r_pivot := Node3D.new()
-			r_pivot.name = "HaloRing_%d" % r_idx
-			var r_mesh := MeshInstance3D.new()
-			var tm := TorusMesh.new()
-			tm.inner_radius = 0.22 if r_idx == 0 else 0.30
-			tm.outer_radius = 0.242 if r_idx == 0 else 0.322
-			r_mesh.mesh = tm
-			r_mesh.rotation_degrees.x = 90.0
-			r_mesh.material_override = halo_mat if r_idx == 0 else crown_mat
-			r_pivot.add_child(r_mesh)
-			if r_idx == 1:
-				for sp in range(6):
-					var spike := MeshInstance3D.new()
-					var cm := CylinderMesh.new()
-					cm.top_radius = 0.004
-					cm.bottom_radius = 0.018
-					cm.height = 0.09
-					spike.mesh = cm
-					var a := float(sp) / 6.0 * TAU
-					spike.position = Vector3(cos(a) * 0.34, sin(a) * 0.34, 0.0)
-					spike.rotation.z = a - PI * 0.5
-					spike.material_override = crown_mat
-					r_pivot.add_child(spike)
-			_evo_halo_group.add_child(r_pivot)
-			_evo_halo_rings.append(r_pivot)
-
-		# Orbiting Sequence Rings around torso/shoulders
-		for o_idx in range(2):
-			var orbit := Node3D.new()
-			orbit.name = "OrbitingSequenceRing_%d" % o_idx
-			orbit.position = Vector3(0.0, 1.24, 0.0)
-			orbit.rotation_degrees = Vector3(24.0 if o_idx == 0 else -22.0, 0.0, 18.0 if o_idx == 0 else -20.0)
-			var om := MeshInstance3D.new()
-			var ot := TorusMesh.new()
-			ot.inner_radius = 0.56 if o_idx == 0 else 0.66
-			ot.outer_radius = 0.578 if o_idx == 0 else 0.678
-			om.mesh = ot
-			om.material_override = _make_glow_mat(emissive_col if o_idx == 0 else accent_col, 2.2, 0.85)
-			orbit.add_child(om)
-			evolution_visual_root.add_child(orbit)
-			_evo_orbit_rings.append(orbit)
-
-		# Full pathway-tinted Sovereign Mantle transformation
-		_evo_mantle_group = Node3D.new()
-		_evo_mantle_group.name = "PathwayMantleTransform"
-		evolution_visual_root.add_child(_evo_mantle_group)
-		var mantle_mat := _make_anime_mat(primary_col, 0.42, 0.70, 0.32)
-		mantle_mat.emission_enabled = true
-		mantle_mat.emission = emissive_col
-		mantle_mat.emission_energy_multiplier = 0.28
-		var sh_x := 0.36 if body_type == "female" else 0.43
-		for side in [-1.0, 1.0]:
-			var pauldron := MeshInstance3D.new()
-			pauldron.mesh = _build_mantle_pauldron_mesh(0.18, 0.09, 0.24)
-			pauldron.position = Vector3(side * sh_x, 1.48, 0.0)
-			pauldron.rotation_degrees.z = -side * 16.0
-			pauldron.material_override = mantle_mat
-			_evo_mantle_group.add_child(pauldron)
-			var wing_drape := MeshInstance3D.new()
-			wing_drape.mesh = _build_mantle_drape_mesh()
-			wing_drape.position = Vector3(side * 0.24, 1.02, 0.22)
-			wing_drape.rotation_degrees = Vector3(12.0, -side * 18.0, side * 8.0)
-			wing_drape.material_override = mantle_mat
-			_evo_mantle_group.add_child(wing_drape)
-
-	if haki_was_active:
-		_refresh_armament_aura_visual(aura_haki.armament_stage)
-	if aura_haki != null:
-		_refresh_observation_aura_visual()
+	_get_ability_aura_ctrl().apply_pathway_evolution_visuals(pathway_name, seq_rank, mastery_ratio)
 
 func _process(delta: float) -> void:
 	if evolution_visual_root == null or delta <= 0.0:
@@ -3343,12 +3090,19 @@ func _process(delta: float) -> void:
 func _trigger_parry_stance() -> void:
 	if combat == null:
 		return
+	# Parry immediately cancels trailing swing recovery for crisp defensive responsiveness.
+	if melee_impact_pending:
+		melee_impact_pending = false
+		_melee_swing_seq += 1
+	motion_active = false
 	var bonus := skill_tree.get_parry_window_bonus() if skill_tree else 0.0
 	if racial and racial.buff_remaining > 0.0 and racial.active_race == "SYLVAN_ELF":
 		bonus += 0.08 * (skill_tree.get_racial_potency_mult() if skill_tree else 1.0)
-	combat.trigger_parry(bonus)
+	var parry_res := combat.trigger_parry(bonus)
 	if humanoid_anim:
 		humanoid_anim.trigger_parry()
+	if parry_res == "READY" and world != null and is_inside_tree():
+		world.spawn_vfx_burst(global_position + Vector3(0.0, 1.15, 0.0) - transform.basis.z.normalized() * 0.45, Color(0.95, 0.80, 0.30, 0.65), 0.42)
 
 func set_ui_blocking(blocked: bool) -> void:
 	ui_blocking_input = blocked
@@ -3370,6 +3124,16 @@ func get_nearby_interactable() -> Dictionary:
 				if global_position.distance_to(n.global_position) <= board_range:
 					var verb := "Board Ship" if String(v["type"]) == "ship" else "Drive"
 					return {"id": "vehicle", "label": "%s (%s)" % [verb, v["name"]], "vehicle": v}
+		if world.has_method("get_shipwright_position"):
+			var sw_pos: Vector3 = world.call("get_shipwright_position") as Vector3
+			if global_position.distance_to(sw_pos) <= 6.0:
+				return {"id": "shipwright", "label": "Summon Boat (Harbor Shipwright)"}
+	var fruit_sys_near: Node = _get_fruit_system()
+	if fruit_sys_near != null and fruit_sys_near.has_method("find_nearest_pickup"):
+		var pickup_n: Node3D = fruit_sys_near.call("find_nearest_pickup", global_position, 3.8) as Node3D
+		if pickup_n != null and is_instance_valid(pickup_n):
+			var fn: String = String(pickup_n.get_meta("fruit_name", "Mystic Fruit"))
+			return {"id": "mystic_fruit", "label": "Harvest %s" % fn, "pickup": pickup_n}
 	if get_tree() != null:
 		for node in get_tree().get_nodes_in_group("tamed_mounts"):
 			if node is EnemyEntity:
@@ -3389,9 +3153,11 @@ func get_nearby_interactable() -> Dictionary:
 		if global_position.distance_to(st["pos"]) <= float(st["range"]):
 			return st
 	if world:
-		var near_bed := world.find_nearest_placed_of_type(global_position, "bed", 4.5)
+		var near_bed: Dictionary = world.find_nearest_bed(global_position, 4.5) if world.has_method("find_nearest_bed") else world.find_nearest_placed_of_type(global_position, "bed", 4.5)
 		if not near_bed.is_empty():
-			return {"id": "camp_bed", "label": "Rest at Camp Bed & Set Respawn", "pos": near_bed["pos"]}
+			var bname: String = String(near_bed.get("name", "Camp Bed"))
+			var bid_n: String = String(near_bed.get("id", "camp_bed"))
+			return {"id": "camp_bed", "bed_id": bid_n, "label": "Sleep in %s & Set Respawn" % bname, "pos": near_bed["pos"]}
 		for npc in world.npcs:
 			if global_position.distance_to(npc["pos"]) <= 4.2:
 				return {"id": "npc", "label": "Talk to %s" % npc["name"], "npc_id": npc["id"]}
@@ -3613,6 +3379,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				_trigger_blox_skill("X")
 			KEY_C:
 				_trigger_blox_skill("C")
+			KEY_5:
+				cast_fruit_skill(0)
+			KEY_6:
+				cast_fruit_skill(1)
+			KEY_7:
+				cast_fruit_skill(2)
 			KEY_V:
 				_trigger_racial_ability()
 			KEY_F:
@@ -3646,6 +3418,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					shift_lock_active = not shift_lock_active
 					Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if shift_lock_active else Input.MOUSE_MODE_VISIBLE)
 					status_message.emit("Shift Lock: ON (Camera Locked)" if shift_lock_active else "Shift Lock: OFF (Free Cursor — press Left Alt to re-lock)")
+			KEY_R:
+				_try_lift_nearby_workstation()
+			KEY_Y:
+				_try_place_carried_workstation()
 			_:
 				handled = false
 		if handled:
@@ -3726,23 +3502,7 @@ func pad_rumble(weak: float, strong: float, duration: float) -> void:
 ## Aim assist (controller only, industry convention): look slowdown when the reticle is over
 ## an enemy, plus a gentle yaw pull while aiming down sights. Strength from Settings.
 func _find_aim_assist_target(max_dist: float = 32.0, cone_deg: float = 9.0) -> Node3D:
-	if camera == null:
-		return null
-	var fwd := -camera.global_transform.basis.z
-	var best: Node3D = null
-	var best_dot := cos(deg_to_rad(cone_deg))
-	for node in get_tree().get_nodes_in_group("enemies"):
-		if node is Node3D:
-			var n3 := node as Node3D
-			var to: Vector3 = (n3.global_position + Vector3(0, 1.0, 0)) - camera.global_position
-			var d := to.length()
-			if d < 0.5 or d > max_dist:
-				continue
-			var dot := fwd.dot(to / d)
-			if dot > best_dot:
-				best_dot = dot
-				best = n3
-	return best
+	return _get_camera_ctrl().find_aim_assist_target(max_dist, cone_deg)
 
 func toggle_torch() -> void:
 	torch_enabled = not torch_enabled
@@ -3753,10 +3513,7 @@ func toggle_torch() -> void:
 	status_message.emit("Handheld Torch: %s" % ("ON" if torch_enabled else "OFF"))
 
 func trigger_camera_shake(strength: float, duration: float) -> void:
-	if not camera_shake_enabled:
-		return
-	camera_shake_strength = maxf(camera_shake_strength, clampf(strength, 0.0, 1.5))
-	camera_shake_timer = maxf(camera_shake_timer, clampf(duration, 0.03, 0.35))
+	_get_camera_ctrl().trigger_camera_shake(strength, duration)
 
 func place_ping() -> void:
 	_place_holographic_ping()
@@ -3782,122 +3539,22 @@ func trigger_mobile_action(action_name: String) -> void:
 			_handle_interact()
 
 func _toggle_armament_from_input() -> void:
-	if aura_haki == null:
-		return
-	status_message.emit(aura_haki.toggle_armament())
-	if aura_haki.armament_active and world != null and is_inside_tree():
-		var s_rank := progression.sequence_rank if progression != null else 10
-		var ring_col := aura_haki.get_armament_vfx_color(s_rank)
-		world.spawn_shockwave_ring(global_position + Vector3(0.0, 0.25, 0.0), ring_col, 1.8 + float(aura_haki.armament_stage) * 0.25, 0.26, Vector3.UP, Color(0.918, 0.878, 0.800), 2.3)
+	_get_ability_aura_ctrl().toggle_armament_from_input()
 
 func _toggle_observation_from_input() -> void:
-	if aura_haki == null:
-		return
-	status_message.emit(aura_haki.toggle_observation())
-	if aura_haki.observation_active and world != null and is_inside_tree():
-		var s_rank := progression.sequence_rank if progression != null else 10
-		var obs_col := aura_haki.get_observation_vfx_color(s_rank)
-		world.spawn_shockwave_ring(global_position + Vector3(0.0, 1.25, 0.0), obs_col, 2.2, 0.28, Vector3.UP, Color(0.620, 0.400, 0.980), 2.2)
+	_get_ability_aura_ctrl().toggle_observation_from_input()
 
 func _refresh_eye_luminescence() -> void:
-	var final_col := _eye_base_lum_col
-	var final_energy := _eye_base_lum_energy
-	if aura_haki != null and aura_haki.observation_active:
-		var obs_col := aura_haki.get_observation_vfx_color(progression.sequence_rank if progression != null else _evo_seq_rank)
-		final_col = _eye_base_lum_col.lerp(obs_col, 0.72)
-		final_energy = maxf(_eye_base_lum_energy, 2.15 + float(get_evolution_vfx_tier()) * 0.28)
-	for e in eye_meshes:
-		if e and e.material_override is StandardMaterial3D:
-			var emat := e.material_override as StandardMaterial3D
-			emat.albedo_color = final_col
-			emat.emission_enabled = true
-			emat.emission = final_col
-			emat.emission_energy_multiplier = final_energy
+	_get_ability_aura_ctrl().refresh_eye_luminescence()
 
 func _refresh_observation_aura_visual() -> void:
-	var obs_on := aura_haki != null and aura_haki.observation_unlocked and aura_haki.observation_active
-	if _observation_aura_root != null and is_instance_valid(_observation_aura_root):
-		_observation_aura_root.visible = obs_on
-		if obs_on and _observation_halo_mat != null and aura_haki != null:
-			var s_rank := progression.sequence_rank if progression != null else _evo_seq_rank
-			var obs_params := aura_haki.get_observation_shader_params(s_rank, get_evolution_mastery_ratio(), reduced_motion)
-			for key in obs_params.keys():
-				_observation_halo_mat.set_shader_parameter(String(key), obs_params[key])
-	if _armament_shader_mat != null and is_instance_valid(_armament_shader_mat) and aura_haki != null and aura_haki.armament_active:
-		var s_rank := progression.sequence_rank if progression != null else _evo_seq_rank
-		var pal := get_active_pathway_vfx_colors()
-		var path_accent: Color = pal.get("emissive", Color(0.784, 0.608, 0.235)) as Color
-		var arm_params := aura_haki.get_armament_shader_params(s_rank, get_evolution_mastery_ratio(), reduced_motion, path_accent)
-		for key in arm_params.keys():
-			_armament_shader_mat.set_shader_parameter(String(key), arm_params[key])
-	_refresh_eye_luminescence()
+	_get_ability_aura_ctrl().refresh_observation_aura_visual()
 
 func _refresh_armament_aura_visual(stage: int) -> void:
-	if aura_haki == null:
-		return
-	var coated: Array[MeshInstance3D] = [left_arm, right_arm]
-	for extra in [left_hand, right_hand, left_forearm, right_forearm, torso_mesh, chest_relief_mesh, lapels_mesh, collar_mesh, coat_mesh, left_leg, right_leg, left_shin, right_shin]:
-		if extra != null and is_instance_valid(extra):
-			coated.append(extra)
-	if not aura_haki.armament_active:
-		# Restore the exact outfit & SSS skin materials captured before the aura coated the body.
-		for mesh in _pre_haki_materials.keys():
-			if is_instance_valid(mesh):
-				mesh.material_override = _pre_haki_materials[mesh]
-		_pre_haki_materials.clear()
-		_armament_shader_mat = null
-		if humanoid_rig != null:
-			humanoid_rig.apply_armament_stage(false, stage)
-		return
-	if _pre_haki_materials.is_empty():
-		for mesh in coated:
-			if is_instance_valid(mesh):
-				_pre_haki_materials[mesh] = mesh.material_override
-	# Reset any previously coated part to its outfit/skin first (keeps coverage correct per stage).
-	for mesh in _pre_haki_materials.keys():
-		if is_instance_valid(mesh):
-			mesh.material_override = _pre_haki_materials[mesh]
-
-	var haki_mat := ShaderMaterial.new()
-	haki_mat.shader = AURA_HAKI_SHADER
-	var s_rank := progression.sequence_rank if progression != null else _evo_seq_rank
-	var pal := get_active_pathway_vfx_colors()
-	var path_accent: Color = pal.get("emissive", Color(0.784, 0.608, 0.235)) as Color
-	var params := aura_haki.get_armament_shader_params(s_rank, get_evolution_mastery_ratio(), reduced_motion, path_accent)
-	for key in params.keys():
-		haki_mat.set_shader_parameter(String(key), params[key])
-	_armament_shader_mat = haki_mat
-
-	# Progressive body coverage (Stage 0-2 Knuckles/Forearms/Arms -> Stage 3 Torso -> Stage 4-5 Full Body)
-	if left_hand: left_hand.material_override = haki_mat
-	if right_hand: right_hand.material_override = haki_mat
-	if stage >= 1:
-		if left_forearm: left_forearm.material_override = haki_mat
-		if right_forearm: right_forearm.material_override = haki_mat
-	if stage >= 2:
-		if left_arm: left_arm.material_override = haki_mat
-		if right_arm: right_arm.material_override = haki_mat
-	if stage >= 3 and torso_mesh:
-		torso_mesh.material_override = haki_mat
-		if chest_relief_mesh: chest_relief_mesh.material_override = haki_mat
-		if lapels_mesh: lapels_mesh.material_override = haki_mat
-	if stage >= 4 and left_leg and right_leg:
-		left_leg.material_override = haki_mat
-		right_leg.material_override = haki_mat
-		if left_shin: left_shin.material_override = haki_mat
-		if right_shin: right_shin.material_override = haki_mat
-		if stage >= 5 and coat_mesh:
-			coat_mesh.material_override = haki_mat
-			if collar_mesh: collar_mesh.material_override = haki_mat
-	if humanoid_rig != null:
-		humanoid_rig.apply_armament_stage(true, stage)
+	_get_ability_aura_ctrl().refresh_armament_aura_visual(stage)
 
 func trigger_fov_kick(degrees: float, duration: float = 0.25) -> void:
-	if reduced_motion:
-		return
-	_fov_impulse_deg = maxf(_fov_impulse_deg, clampf(degrees, 0.0, 12.0))
-	_fov_impulse_duration = maxf(0.08, duration)
-	_fov_impulse_timer = _fov_impulse_duration
+	_get_camera_ctrl().trigger_fov_kick(degrees, duration)
 
 func _primary_fire_or_grapple() -> void:
 	if combat and combat.active_slot == 3:
@@ -3961,6 +3618,11 @@ func _physics_process(delta: float) -> void:
 			combat.hydration = 100.0
 	if attack_cooldown > 0.0:
 		attack_cooldown = maxf(0.0, attack_cooldown - delta)
+	if _attack_buffer_timer > 0.0:
+		_attack_buffer_timer = maxf(0.0, _attack_buffer_timer - delta)
+		if attack_cooldown <= 0.0 and not melee_impact_pending and not ui_blocking_input:
+			_attack_buffer_timer = 0.0
+			_perform_attack()
 	if dash_cooldown > 0.0:
 		dash_cooldown = maxf(0.0, dash_cooldown - delta)
 	if combo_reset_timer > 0.0:
@@ -4181,9 +3843,27 @@ func _physics_process(delta: float) -> void:
 	else:
 		if world:
 			var sea_y := world.get_ocean_wave_height(global_position.x, global_position.z)
-			if is_in_vehicle and String(active_vehicle["type"]) == "ship":
+			var fruit_sys_phys: Node = _get_fruit_system()
+			var riding_boat: bool = is_in_vehicle and String(active_vehicle["type"]) == "ship"
+			var is_raining_now: bool = weather_system != null and weather_system.has_method("is_precipitating") and bool(weather_system.call("is_precipitating"))
+			var sea_weak_now: bool = false
+			var sink_spd: float = 0.0
+			if fruit_sys_phys != null and fruit_sys_phys.has_method("update_water_weakness"):
+				var terr_y: float = world.get_terrain_height(global_position.x, global_position.z)
+				var wk_res: Dictionary = fruit_sys_phys.call("update_water_weakness", delta, global_position.y, terr_y, sea_y, riding_boat, is_raining_now, progression) as Dictionary
+				sea_weak_now = bool(wk_res.get("weakened", false))
+				sink_spd = float(wk_res.get("sink_speed", 0.0))
+				if fruit_sys_phys.has_method("get_speed_multiplier"):
+					move_speed *= float(fruit_sys_phys.call("get_speed_multiplier"))
+				if fruit_sys_phys.has_method("get_form_regen_per_sec") and progression != null:
+					var regen_ps: float = float(fruit_sys_phys.call("get_form_regen_per_sec"))
+					if regen_ps > 0.0 and progression.hp < progression.max_hp:
+						progression.hp = minf(progression.max_hp, progression.hp + regen_ps * delta)
+			if riding_boat:
 				global_position.y = lerpf(global_position.y, sea_y + 1.35, delta * 8.0)
 				velocity.y = 0.0
+			elif sea_weak_now:
+				velocity.y = lerpf(velocity.y, -sink_spd, delta * 4.5)
 			elif global_position.y < sea_y:
 				velocity.y = lerpf(velocity.y, (sea_y - global_position.y) * 6.5, delta * 5.0)
 			elif not is_on_floor():
@@ -4297,9 +3977,23 @@ func _physics_process(delta: float) -> void:
 	# Keep boarded Ship / Steam-Car / Tamed Mount synced smoothly with player
 	if is_in_vehicle and is_instance_valid(active_vehicle["node"]):
 		var vnode: Node3D = active_vehicle["node"]
-		var y_off := -0.85 if String(active_vehicle["type"]) == "ship" else 0.55
-		vnode.global_position = global_position + Vector3(0, y_off, 0)
-		vnode.rotation.y = rotation.y
+		if vnode is BoatController:
+			var boat := vnode as BoatController
+			var throttle: float = 0.0
+			var steer: float = 0.0
+			if not ui_blocking_input:
+				throttle = clampf(-input_vec.y, -1.0, 1.0)
+				steer = clampf(input_vec.x, -1.0, 1.0)
+			var boost_pressed: bool = (not ui_blocking_input) and (Input.is_action_just_pressed("sprint") or Input.is_action_just_pressed("jump"))
+			boat.step_sailing(delta, throttle, steer, boost_pressed, world)
+			global_position = boat.global_position + Vector3(0.0, boat.get_deck_height_offset(), 0.0)
+			rotation.y = boat.rotation.y
+			var b_fwd := Vector3(-sin(boat.rotation.y), 0.0, -cos(boat.rotation.y))
+			velocity = b_fwd * boat.current_speed
+		else:
+			var y_off := -0.85 if String(active_vehicle["type"]) == "ship" else 0.55
+			vnode.global_position = global_position + Vector3(0, y_off, 0)
+			vnode.rotation.y = rotation.y
 	if is_riding_mount:
 		active_mount.global_position = global_position - Vector3(0.0, 0.85, 0.0)
 		active_mount.rotation.y = rotation.y
@@ -4350,8 +4044,14 @@ func exit_active_vehicle() -> void:
 	if active_vehicle.is_empty():
 		return
 	var vname := String(active_vehicle["name"])
+	var vnode: Node3D = active_vehicle.get("node") as Node3D
 	active_vehicle = {}
-	global_position += Vector3(2.8, 0.8, 0.0)
+	if vnode is BoatController and is_instance_valid(vnode):
+		var boat := vnode as BoatController
+		boat.set_piloted(false)
+		global_position = boat.get_safe_disembark_position(world)
+	else:
+		global_position += Vector3(2.8, 0.8, 0.0)
 	status_message.emit("Disembarked %s." % vname)
 
 func exit_active_mount() -> void:
@@ -4368,10 +4068,27 @@ func exit_active_mount() -> void:
 func _handle_interact() -> void:
 	var near := get_nearby_interactable()
 	if near.is_empty():
+		var jcs_near: Node = _get_job_crafting_system()
+		if jcs_near != null and jcs_near.has_method("find_nearest_workstation"):
+			var ws_near: Dictionary = jcs_near.call("find_nearest_workstation", global_position, 4.8) as Dictionary
+			if not ws_near.is_empty():
+				var hud_n: Node = get_parent().get_node_or_null("HUD") if get_parent() != null else null
+				if hud_n != null and hud_n.has_method("open_crafting_panel"):
+					hud_n.call("open_crafting_panel", String(ws_near.get("uid", "")))
+				status_message.emit("Opened %s [E] — [R] Lift/Steal, [I] Close." % String(ws_near.get("name", "Workstation")))
+				return
 		status_message.emit("Walk closer to an NPC, Mount, Ore Vein, Bed, Ship, Car, Waygate, Shrine, or Craft Station [E / Square / X].")
 		return
 	var st_id := String(near["id"])
 	match st_id:
+		"mystic_fruit":
+			var fsys_i: Node = _get_fruit_system()
+			var pnode: Node3D = near.get("pickup", null) as Node3D
+			if fsys_i != null and pnode != null and fsys_i.has_method("collect_pickup"):
+				var cres: Dictionary = fsys_i.call("collect_pickup", pnode, true) as Dictionary
+				if bool(cres.get("ok", false)):
+					var fid_c: String = String(cres.get("fruit_id", ""))
+					status_message.emit("Harvested %s!" % fid_c.replace("_", " ").capitalize())
 		"npc":
 			if dialogue_system and story_system and progression:
 				var npc_id := String(near["npc_id"])
@@ -4416,28 +4133,51 @@ func _handle_interact() -> void:
 				status_message.emit("Mounted %s! (Shift = Sprint, [E] = Dismount)" % mob.species_name.replace("_", " "))
 		"camp_bed":
 			var bpos: Vector3 = near.get("pos", global_position) as Vector3
-			respawn_position = bpos + Vector3(0.0, 1.5, 0.0)
-			if progression != null:
-				progression.hp = progression.max_hp
-				progression.stamina = progression.max_stamina
-				progression.spirituality = progression.max_spirituality
-				progression.stats_changed.emit()
-			if world != null:
-				var hour_now := (world.time_of_day_sec / WorldManager.DAY_CYCLE_SECONDS) * 24.0
-				if hour_now >= 18.0 or hour_now < 6.0:
-					world.time_of_day_sec = WorldManager.DAY_CYCLE_SECONDS * 0.25 # 06:00 Dawn
-				world.spawn_vfx_burst(bpos + Vector3(0, 0.8, 0), Color(0.45, 1.0, 0.65, 0.9), 1.0)
-			status_message.emit("Rested at Camp Bed! Full HP/Stamina/Spirit & Respawn Point set.")
+			var bid_i: String = String(near.get("bed_id", "camp_bed"))
+			if world != null and world.sleep_system != null:
+				var sres: Dictionary = world.sleep_system.sleep_at_bed(bid_i, bpos, self, progression, world)
+				status_message.emit(String(sres.get("message", "Rested at Bed! Respawn Point set & Insomnia cleared.")))
+			else:
+				respawn_position = bpos + Vector3(0.0, 1.5, 0.0)
+				if progression != null:
+					progression.hp = progression.max_hp
+					progression.stamina = progression.max_stamina
+					progression.spirituality = progression.max_spirituality
+					progression.stats_changed.emit()
+				if world != null:
+					if SleepAndInsomniaSystem.is_night_or_dusk(world.time_of_day_sec):
+						world.time_of_day_sec = SleepAndInsomniaSystem.DAWN_TIME_SEC
+					world.spawn_vfx_burst(bpos + Vector3(0, 0.8, 0), Color(0.45, 1.0, 0.65, 0.9), 1.0)
+				status_message.emit("Rested at Camp Bed! Full HP/Stamina/Spirit & Respawn Point set.")
 		"mine_prop":
 			harvest_nearest_resource()
+		"shipwright":
+			if world != null and world.has_method("summon_player_boat"):
+				var lvl: int = int(progression.level) if progression != null else 1
+				var gold: int = int(progression.gold_pounds) if progression != null else 0
+				var chosen_tier: String = "skiff"
+				for cand in ["galleon", "brigantine", "sloop", "skiff"]:
+					if BoatController.is_tier_unlocked(cand, lvl, gold):
+						chosen_tier = cand
+						break
+				var summoned: Node = world.call("summon_player_boat", chosen_tier, lvl, gold) as Node
+				if summoned is BoatController:
+					var sb := summoned as BoatController
+					status_message.emit("Shipwright launched %s at the pier! Walk to the dock edge and press [E] to sail." % sb.display_name)
 		"vehicle_exit":
 			exit_active_vehicle()
 		"vehicle":
 			active_vehicle = near["vehicle"]
 			var vnode: Node3D = active_vehicle["node"]
-			if is_instance_valid(vnode):
-				global_position = vnode.global_position + Vector3(0, 1.4, 0)
 			var is_ship := String(active_vehicle["type"]) == "ship"
+			if is_instance_valid(vnode):
+				if vnode is BoatController:
+					var boat := vnode as BoatController
+					boat.set_piloted(true)
+					global_position = boat.global_position + Vector3(0.0, boat.get_deck_height_offset(), 0.0)
+					rotation.y = boat.rotation.y
+				else:
+					global_position = vnode.global_position + Vector3(0, 1.4, 0)
 			if story_system:
 				if is_ship:
 					story_system.complete_side_mission("sm_harbor", progression)
@@ -4447,8 +4187,10 @@ func _handle_interact() -> void:
 					story_system.complete_side_mission("sm_steam_car", progression)
 					story_system.unlock_achievement("road_baron")
 					story_system.notify("steam_car", 1, progression)
-			var mode_str := "Sailing" if is_ship else "Driving"
-			status_message.emit("%s %s! (Hold Shift for Turbo/Full Sail, Press E to disembark)" % [mode_str, active_vehicle["name"]])
+			if is_ship:
+				status_message.emit("Sailing %s! (W/S Sail, A/D Steer, Shift Wind Burst, E Disembark)" % active_vehicle["name"])
+			else:
+				status_message.emit("Driving %s! (Hold Shift for Turbo, Press E to disembark)" % active_vehicle["name"])
 		"waygate":
 			if teleport_system:
 				var res := teleport_system.discover_waygate(String(near["gate_id"]), progression)
@@ -4502,6 +4244,12 @@ func _perform_blox_dash() -> void:
 	_last_dash_ms = now_ms
 	dash_cooldown = 0.85
 	dodge_iframe_timer = 0.35 # Epic Fight invincibility frames during dodge roll
+	if melee_impact_pending:
+		melee_impact_pending = false
+		_melee_swing_seq += 1
+	motion_active = false
+	attack_cooldown = minf(attack_cooldown, 0.10)
+	_attack_buffer_timer = 0.0
 	_play_bark("dodge")
 
 	var input_vec := Vector2.ZERO
@@ -4530,130 +4278,10 @@ func _perform_blox_dash() -> void:
 	status_message.emit("Dodge Roll [i-Frames]!")
 
 func _trigger_blox_skill(key_name: String) -> void:
-	if combat == null or progression == null:
-		return
-	var res := combat.try_trigger_blox_skill(key_name, progression)
-	if not bool(res.get("ok", false)):
-		status_message.emit(String(res.get("message", "")))
-		return
-	var dmg := float(res["damage"])
-	var weave_tag := ""
-	var weave_mult := skill_tree.get_spell_weave_mult() if skill_tree else 1.30
-	if spell_weave_timer > 0.0:
-		dmg *= weave_mult
-		spell_weave_timer = 0.0
-		weave_tag = " [SPELL-WEAVE +%d%%!]" % int(round((weave_mult - 1.0) * 100.0))
-	if perfect_dodge_buff_timer > 0.0:
-		dmg *= (skill_tree.get_perfect_dodge_counter_mult() if skill_tree else 1.25)
-		perfect_dodge_buff_timer = 0.0
-	if rift_ambush_timer > 0.0:
-		dmg *= 1.25
-		rift_ambush_timer = 0.0
-		weave_tag += " [RIFT AMBUSH +25%!]"
-	if archon_buff_timer > 0.0:
-		dmg *= 1.25
-		archon_buff_timer = 0.0
-		weave_tag += " [ARCHON WEAVE!]"
-	if combat.active_slot == 4 and skill_tree and skill_tree.has_archon_weave():
-		archon_buff_timer = 4.0
-
-	var seq_rank := progression.sequence_rank
-	var seq_factor := clampf(float(10 - clampi(seq_rank, 0, 10)) / 10.0, 0.0, 1.0)
-	var mastery := get_evolution_mastery_ratio()
-	var evo_tier := get_evolution_vfx_tier()
-	var scale_mult := 1.0 + seq_factor * 0.25 + mastery * 0.15
-
-	var radius := float(res["radius"]) * (1.0 + seq_factor * 0.18 + mastery * 0.10)
-	var kb_mag := float(res["knockback"]) * (1.0 + seq_factor * 0.14)
-	if key_name == "C" and skill_tree and skill_tree.has_juggernaut_shockwave():
-		radius *= 1.15
-		dmg *= 1.15
-	var is_hook := combat.active_slot == 3
-	var arm_active := aura_haki != null and aura_haki.armament_active
-	var gb_mult := 1.85 * (skill_tree.get_guard_break_mult(is_hook, not is_on_floor(), arm_active) if skill_tree else 1.0)
-	var torpor_mult := skill_tree.get_torpor_mult(false, is_hook) if skill_tree else 1.0
-	var status_tag := "BURNING" if (key_name == "C" and skill_tree and skill_tree.has_cataclysm_burn()) else ""
-	var pull_in := key_name == "C" and is_hook and skill_tree != null and skill_tree.has_cyclone_pull()
-	var hits := 0
-	var first_hit_pos := Vector3.ZERO
-	var shattered_pos := Vector3.ZERO
-	var did_shatter := false
-	for node in get_tree().get_nodes_in_group("enemies"):
-		if node is EnemyEntity:
-			var e := node as EnemyEntity
-			if e.global_position.distance_to(global_position) <= radius:
-				var had_shield := e.shield_hp > 0.0
-				var dir_vec: Vector3 = (global_position - e.global_position) if pull_in else (e.global_position - global_position)
-				var kb := dir_vec.normalized() * kb_mag
-				e.take_damage(dmg, kb, status_tag, gb_mult, torpor_mult)
-				if hits == 0:
-					first_hit_pos = e.global_position + Vector3(0.0, 1.1, 0.0)
-				if had_shield and e.shield_hp <= 0.0 and not did_shatter:
-					did_shatter = true
-					shattered_pos = e.global_position + Vector3(0.0, 1.2, 0.0)
-				hits += 1
-				if aura_haki and arm_active:
-					aura_haki.record_armament_hit(1)
-	if did_shatter and combat_feedback != null:
-		combat_feedback.trigger_shield_shatter_feedback(shattered_pos, scale_mult)
-	elif hits > 0 and combat_feedback != null:
-		combat_feedback.register_hit(dmg, first_hit_pos, key_name == "C", "finisher" if (key_name == "C" and evo_tier >= 2) else "strike")
-	if world != null and is_inside_tree():
-		_spawn_escalated_skill_vfx(key_name, radius, scale_mult, evo_tier, seq_factor)
-	status_message.emit("[%s] %s!%s (%d hit%s, %.0f dmg)" % [key_name, res["name"], weave_tag, hits, "" if hits == 1 else "s", dmg])
+	_get_ability_aura_ctrl().trigger_blox_skill(key_name)
 
 func _spawn_escalated_skill_vfx(key_name: String, radius: float, scale_mult: float, evo_tier: int, seq_factor: float) -> void:
-	if world == null:
-		return
-	var pal := get_active_pathway_vfx_colors()
-	var primary_col: Color = pal.get("emissive", Color(0.620, 0.400, 0.980)) as Color
-	var accent_col: Color = pal.get("accent", Color(0.784, 0.608, 0.235)) as Color
-	var core_col: Color = pal.get("core", Color(0.918, 0.878, 0.800)) as Color
-	if combat != null and combat.active_slot == 3:
-		var hook_spec := combat.get_equipped_hook_spec()
-		primary_col = (hook_spec.get("color", Color(0.784, 0.608, 0.235)) as Color).lerp(primary_col, seq_factor * 0.4)
-	elif aura_haki != null and aura_haki.armament_active and combat != null and combat.active_slot <= 2:
-		primary_col = primary_col.lerp(aura_haki.get_armament_vfx_color(progression.sequence_rank if progression != null else 10), 0.55)
-	var forward := -transform.basis.z.normalized()
-	var center := global_position + Vector3(0.0, 1.15, 0.0)
-	var hdr := 2.0 + seq_factor * 1.1 + float(evo_tier) * 0.25
-	match key_name:
-		"Z":
-			var arc_r := clampf(2.1 * scale_mult + float(evo_tier) * 0.45, 2.0, 5.2)
-			var slash_basis := transform.basis * Basis(Vector3.FORWARD, deg_to_rad(-18.0))
-			world.spawn_slash_arc_vfx(center + forward * 1.1, slash_basis, core_col, primary_col, arc_r, 0.28 + seq_factor * 0.10, 2.5 + seq_factor * 0.6, 0.20, false, hdr)
-			world.spawn_vfx_burst(center + forward * 1.5, primary_col, clampf(0.85 * scale_mult, 0.7, 1.8), evo_tier >= 2, forward, false)
-			world.spawn_directional_sparks(center + forward * 1.4, forward, primary_col, accent_col, 3 + evo_tier, 0.32, 7.5 + float(evo_tier) * 1.4, evo_tier >= 2)
-			if evo_tier >= 2:
-				var cross_basis := transform.basis * Basis(Vector3.FORWARD, deg_to_rad(22.0))
-				world.spawn_slash_arc_vfx(center + forward * 1.25, cross_basis, core_col, accent_col, arc_r * 1.08, 0.24, 2.65, 0.22, true, hdr)
-			if evo_tier >= 3:
-				world.spawn_shockwave_ring(center + forward * 1.3, primary_col, arc_r * 0.95, 0.24, forward, core_col, hdr)
-		"X":
-			var impact_pos := center + forward * 1.9
-			var x_basis := transform.basis * Basis(Vector3.FORWARD, deg_to_rad(68.0))
-			var x_rad := clampf(radius * 0.34 * scale_mult, 1.6, 5.0)
-			world.spawn_vfx_burst(impact_pos, primary_col, clampf(radius * 0.20 * scale_mult, 0.9, 2.3), true, forward, false)
-			world.spawn_slash_arc_vfx(impact_pos, x_basis, core_col, primary_col, x_rad, 0.34, 3.05, 0.22, false, hdr)
-			world.spawn_shockwave_ring(global_position + forward * 1.9 + Vector3(0.0, 0.2, 0.0), primary_col, x_rad * 1.15, 0.28, Vector3.UP, core_col, hdr)
-			world.spawn_directional_sparks(impact_pos, forward + Vector3.UP * 0.35, primary_col, core_col, 4 + evo_tier, 0.38, 8.2 + float(evo_tier) * 1.3, true)
-			if evo_tier >= 2:
-				world.spawn_shockwave_ring(impact_pos, accent_col, x_rad * 0.90, 0.24, forward, core_col, hdr)
-		_:
-			var c_rad := clampf(radius * 0.42 * scale_mult, 2.2, 7.2)
-			world.spawn_vfx_burst(center, primary_col, clampf(radius * 0.24 * scale_mult, 1.2, 2.8), true, Vector3.UP, false)
-			world.spawn_shockwave_ring(global_position + Vector3(0.0, 0.18, 0.0), primary_col, c_rad, 0.34, Vector3.UP, core_col, hdr)
-			world.spawn_directional_sparks(center, Vector3.UP, primary_col, accent_col, 5 + evo_tier, 0.42, 9.0 + float(evo_tier) * 1.5, true)
-			var c_basis_a := transform.basis * Basis(Vector3.FORWARD, deg_to_rad(-16.0))
-			world.spawn_slash_arc_vfx(center + forward * 0.9, c_basis_a, core_col, primary_col, c_rad * 0.85, 0.38, 3.4, 0.24, false, hdr)
-			if evo_tier >= 2:
-				var c_basis_b := transform.basis * Basis(Vector3.FORWARD, deg_to_rad(20.0))
-				world.spawn_slash_arc_vfx(center + forward * 0.9, c_basis_b, core_col, accent_col, c_rad * 0.95, 0.34, 3.5, 0.26, true, hdr)
-				world.spawn_shockwave_ring(center, accent_col, c_rad * 0.78, 0.30, Vector3.UP, core_col, hdr)
-			if evo_tier >= 3:
-				trigger_fov_kick(4.5, 0.24)
-				if camera_shake_enabled:
-					trigger_camera_shake(0.55, 0.18)
+	_get_ability_aura_ctrl().spawn_escalated_skill_vfx(key_name, radius, scale_mult, evo_tier, seq_factor)
 
 func _toggle_grapple() -> void:
 	if is_grappling:
@@ -4751,7 +4379,9 @@ func _update_grapple_rope_mesh() -> void:
 		var head_pos := grapple_point - dir * (launch_t * 1.4)
 		if _grapple_hook_head.is_inside_tree():
 			_grapple_hook_head.global_position = head_pos
-			_grapple_hook_head.look_at(grapple_point + dir, up_ref)
+			var look_target := grapple_point + dir
+			if not head_pos.is_equal_approx(look_target):
+				_grapple_hook_head.look_at(look_target, up_ref)
 		else:
 			_grapple_hook_head.look_at_from_position(head_pos, grapple_point + dir, up_ref)
 		_grapple_hook_head.scale = Vector3.ONE * (1.25 if launch_t > 0.0 else 1.0)
@@ -4789,7 +4419,9 @@ func _update_grapple_recoil_mesh() -> void:
 		_grapple_hook_head.visible = true
 		if _grapple_hook_head.is_inside_tree():
 			_grapple_hook_head.global_position = tip
-			_grapple_hook_head.look_at(tip + dir, up_ref)
+			var look_target := tip + dir
+			if not tip.is_equal_approx(look_target):
+				_grapple_hook_head.look_at(look_target, up_ref)
 		else:
 			_grapple_hook_head.look_at_from_position(tip, tip + dir, up_ref)
 		_grapple_hook_head.scale = Vector3.ONE * lerpf(0.75, 1.15, recoil_t)
@@ -4883,7 +4515,11 @@ func _play_bark(category: String) -> void:
 		dialogue_system.play_player_bark(category, body_type)
 
 func _perform_attack() -> void:
-	if attack_cooldown > 0.0 or melee_impact_pending or combat == null or progression == null:
+	if combat == null or progression == null:
+		return
+	if attack_cooldown > 0.0 or melee_impact_pending:
+		# Buffer rapid combo inputs so follow-up hits fire cleanly on frame 1 of recovery.
+		_attack_buffer_timer = 0.18
 		return
 	_play_bark("attack_heavy" if (combat.active_slot == 2 and combat.has_any_weapon()) else "attack_light")
 	var is_ranged := false
@@ -4967,15 +4603,22 @@ func _perform_attack() -> void:
 			var p_em: Color = pal.get("emissive", Color(0.620, 0.400, 0.980)) as Color
 			var p_core: Color = pal.get("core", Color(0.918, 0.878, 0.800)) as Color
 			world.spawn_slash_arc_vfx(global_position + Vector3(0.0, 1.25, 0.0) + attack_forward * 0.9, transform.basis, p_core, p_em, 1.3 + seq_factor * 0.7, 0.25, 2.0, 0.16, combo_step == 2, 2.1 + seq_factor * 0.7)
-		var hit := _raycast_from_camera(max_range)
+		var hit := _raycast_from_camera(max_range) if (is_inside_tree() and camera != null) else {}
 		if not hit.is_empty():
-			var collider: Object = hit["collider"]
+			var collider: Object = hit.get("collider", null)
+			var enemy: EnemyEntity = null
 			if collider is EnemyEntity:
-				var enemy := collider as EnemyEntity
+				enemy = collider as EnemyEntity
+			elif collider is Node and (collider as Node).get_parent() is EnemyEntity:
+				enemy = (collider as Node).get_parent() as EnemyEntity
+			if enemy != null and is_instance_valid(enemy) and enemy.is_inside_tree() and enemy.hp > 0.0:
 				var had_shield := enemy.shield_hp > 0.0
 				var is_headshot: bool = float(hit["position"].y) > (enemy.global_position.y + 1.35)
 				var dmg := combat.compute_attack_damage(progression, is_headshot, combo_mult)
-				var kb_dir := (enemy.global_position - global_position).normalized()
+				if aura_haki:
+					dmg *= aura_haki.get_armament_damage_mult()
+				var raw_kb := enemy.global_position - global_position
+				var kb_dir := raw_kb.normalized() if raw_kb.length_squared() > 0.0001 else attack_forward
 				enemy.take_damage(dmg, kb_dir * 8.0, "", guard_break, torpor_mult)
 				spell_weave_timer = 1.25
 				if combat.active_slot == 4 and skill_tree and skill_tree.has_archon_weave():
@@ -5001,11 +4644,12 @@ func _perform_attack() -> void:
 		return
 
 	melee_impact_pending = true
+	var swing_seq := _melee_swing_seq
 	var impact_delay := motion_duration * clampf(float(motion_profile.get("impact", 0.62)), 0.05, 0.95)
 	await get_tree().create_timer(impact_delay).timeout
-	melee_impact_pending = false
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or swing_seq != _melee_swing_seq or not is_inside_tree():
 		return
+	melee_impact_pending = false
 
 	# Dynamic Melee Cleave Arc (hits all enemies in front cone — Epic Fight / Hammerwatch feel!)
 	var forward := -transform.basis.z.normalized()
@@ -5022,14 +4666,18 @@ func _perform_attack() -> void:
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if node is EnemyEntity:
 			var e := node as EnemyEntity
+			if not is_instance_valid(e) or not e.is_inside_tree() or e.hp <= 0.0:
+				continue
 			var to_e: Vector3 = e.global_position - global_position
 			var d := to_e.length()
-			if d <= max_range and (d < 1.8 or forward.dot(to_e.normalized()) > 0.25):
+			var flat_to_e := Vector3(to_e.x, 0.0, to_e.z)
+			var flat_dir := flat_to_e.normalized() if flat_to_e.length_squared() > 0.0001 else forward
+			if d <= max_range and absf(to_e.y) <= 3.2 and (d < 1.8 or forward.dot(flat_dir) > 0.25):
 				if landed_enemy == null:
 					landed_enemy = e
 				var had_shield := e.shield_hp > 0.0
 				var kb_strength := 7.0 if combo_step < 3 else 14.5
-				e.take_damage(dmg, to_e.normalized() * kb_strength, "", guard_break, torpor_mult)
+				e.take_damage(dmg, flat_dir * kb_strength, "", guard_break, torpor_mult)
 				if had_shield and e.shield_hp <= 0.0 and not any_shield_shattered:
 					any_shield_shattered = true
 					shattered_pos = e.global_position + Vector3(0.0, 1.2, 0.0)
@@ -5251,6 +4899,8 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 		progression.stats_changed.emit()
 
 func respawn_character() -> String:
+	var death_pos: Vector3 = global_position if is_inside_tree() else position
+	MinimapWidget.set_last_death_waypoint(death_pos, current_region)
 	if not active_vehicle.is_empty():
 		exit_active_vehicle()
 	if active_mount != null and is_instance_valid(active_mount):
@@ -5312,9 +4962,72 @@ func _update_build_preview() -> void:
 	_build_preview_node.visible = true
 
 func _raycast_from_camera(max_dist: float) -> Dictionary:
-	var space := get_world_3d().direct_space_state
-	var origin := camera.global_position
-	var target := origin + (-camera.global_transform.basis.z * max_dist)
-	var query := PhysicsRayQueryParameters3D.create(origin, target)
-	query.exclude = [get_rid()]
-	return space.intersect_ray(query)
+	return _get_camera_ctrl().raycast_from_camera(max_dist)
+
+
+func _get_fruit_system() -> Node:
+	var p: Node = get_parent()
+	if p == null:
+		return null
+	return p.get_node_or_null("FruitPowerSystem")
+
+
+func _get_job_crafting_system() -> Node:
+	var p: Node = get_parent()
+	if p == null:
+		return null
+	return p.get_node_or_null("JobCraftingSystem")
+
+
+func _try_lift_nearby_workstation() -> void:
+	var jcs: Node = _get_job_crafting_system()
+	if jcs == null or not jcs.has_method("find_nearest_workstation"):
+		return
+	var ws: Dictionary = jcs.call("find_nearest_workstation", global_position, 4.8) as Dictionary
+	if ws.is_empty():
+		status_message.emit("Move closer to a workstation to lift/steal it [R].")
+		return
+	var res: Dictionary = jcs.call("lift_workstation", String(ws.get("uid", ""))) as Dictionary
+	if bool(res.get("ok", false)):
+		if bool(res.get("was_stolen", false)):
+			status_message.emit("Stole %s! (-15 Rep) Press [Y] to place it elsewhere." % String(ws.get("name", "workstation")))
+		else:
+			status_message.emit("Lifted %s into inventory. Press [Y] to place it." % String(ws.get("name", "workstation")))
+
+
+func _try_place_carried_workstation() -> void:
+	var jcs: Node = _get_job_crafting_system()
+	if jcs == null or not jcs.has_method("get_carried_workstations"):
+		return
+	var carried: Array = jcs.call("get_carried_workstations") as Array
+	if carried.is_empty():
+		status_message.emit("No carried workstations — craft or lift one first [I / R].")
+		return
+	var fwd: Vector3 = -global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length() < 0.01:
+		fwd = Vector3(0.0, 0.0, -1.0)
+	var place_pos: Vector3 = global_position + fwd.normalized() * 3.0
+	var res: Dictionary = jcs.call("place_carried_workstation", 0, place_pos, rotation.y, world, world) as Dictionary
+	if bool(res.get("ok", false)):
+		var st: Dictionary = res.get("station", {}) as Dictionary
+		status_message.emit("Placed %s! [E] Open Storage · [R] Lift." % String(st.get("name", "workstation")))
+
+
+func cast_fruit_skill(slot_index: int) -> Dictionary:
+	var fsys: Node = _get_fruit_system()
+	if fsys == null or not fsys.has_method("cast_fruit_skill"):
+		return {"ok": false, "reason": "FruitPowerSystem unavailable."}
+	var res: Dictionary = fsys.call("cast_fruit_skill", slot_index, self, world, progression) as Dictionary
+	if not bool(res.get("ok", false)):
+		var reason: String = String(res.get("reason", "Cannot cast fruit skill."))
+		status_message.emit(reason)
+	else:
+		var sname: String = String(res.get("skill_name", "Mystic Fruit Skill"))
+		var dmg_dealt: float = float(res.get("total_damage_dealt", 0.0))
+		if dmg_dealt > 0.0:
+			status_message.emit("%s hit for %.0f DMG!" % [sname, dmg_dealt])
+		else:
+			status_message.emit("Cast %s!" % sname)
+	return res
+

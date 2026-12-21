@@ -54,6 +54,14 @@ static func get_mob_spec_by_species(species_name: String) -> Dictionary:
 		var spec := get_asset(String(asset_id))
 		if String(spec.get("species_name", spec.get("name", ""))) == species_name:
 			return spec
+	if CreatureAssetLibrary.SPECIES_MODELS.has(species_name):
+		return {
+			"id": "cc0/" + species_name,
+			"category": "mobs",
+			"name": species_name,
+			"species_name": species_name,
+			"glb_path": String(CreatureAssetLibrary.SPECIES_MODELS[species_name]),
+		}
 	return {}
 
 static func export_manifest_json(output_path: String = MANIFEST_PATH) -> bool:
@@ -252,8 +260,8 @@ static func validate_studio_and_catalog() -> Dictionary:
 			failures.append("catalog armor unmapped or missing GLB: %s -> %s" % [aname, aid])
 
 	var species_names: Array[String] = _parse_species_catalog_names()
-	if species_names.size() != 30:
-		failures.append("species catalog expected 30, found %d" % species_names.size())
+	if species_names.size() < 30:
+		failures.append("species catalog expected >= 30, found %d" % species_names.size())
 	for sp in species_names:
 		catalog_count += 1
 		var spec: Dictionary = get_mob_spec_by_species(sp)

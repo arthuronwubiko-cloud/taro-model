@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           if grep -rIniwE "Moretti|Klein|Amon|Aurmir|Soniathrym|Lilith|Flegrea|Gregrace|Farbauti|Kvastir|Ankewelt|Backlund|Lord of Mysteries|Beyonder|LoTM" \
-               --exclude-dir=.git --exclude=godot-check.yml lotm_vertical_slice HOW_TO_INSTALL.md HOW_TO_PLAY.md site; then
+               --exclude-dir=.git --exclude=godot-check.yml --exclude=release.yml lotm_vertical_slice HOW_TO_INSTALL.md HOW_TO_PLAY.md site; then
             echo "::error::Found non-original names. All names and lore must be original."
             exit 1
           fi
@@ -62,11 +62,11 @@ jobs:
       - name: Verify 145 Manifest GLBs, 40 Studio GLBs, PBR textures & shaders
         run: |
           set -euo pipefail
-          python3 -B lotm_vertical_slice/tools/verify_overhaul_assets_and_gdscript.py
+          npm run verify:assets
       - name: Verify third-party asset licenses and SHA-256 hashes
         run: |
           set -euo pipefail
-          python3 -B lotm_vertical_slice/tools/verify_third_party_licenses.py
+          npm run verify:licenses
       - name: Test CI engine-ERROR gate script
         run: |
           set -euo pipefail

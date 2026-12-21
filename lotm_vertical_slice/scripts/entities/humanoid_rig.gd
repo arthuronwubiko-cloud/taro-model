@@ -37,22 +37,22 @@ const BONE_ALIASES: Dictionary = {
 	"Chest": ["mixamorig:Spine2", "mixamorig_Spine2", "mixamorig:Spine1", "spine_03", "spine_02", "DEF-spine.003", "chest", "upper_chest"],
 	"Neck": ["mixamorig:Neck", "mixamorig_Neck", "neck_01", "DEF-spine.004", "neck"],
 	"Head": ["mixamorig:Head", "mixamorig_Head", "head", "DEF-spine.006"],
-	"LeftShoulder": ["mixamorig:LeftShoulder", "mixamorig_LeftShoulder", "clavicle_l", "DEF-shoulder.L"],
-	"LeftUpperArm": ["mixamorig:LeftArm", "mixamorig_LeftArm", "upperarm_l", "DEF-upper_arm.L", "upper_arm.L"],
-	"LeftLowerArm": ["mixamorig:LeftForeArm", "mixamorig_LeftForeArm", "lowerarm_l", "DEF-forearm.L", "forearm.L"],
-	"LeftHand": ["mixamorig:LeftHand", "mixamorig_LeftHand", "hand_l", "DEF-hand.L", "hand.L"],
-	"RightShoulder": ["mixamorig:RightShoulder", "mixamorig_RightShoulder", "clavicle_r", "DEF-shoulder.R"],
-	"RightUpperArm": ["mixamorig:RightArm", "mixamorig_RightArm", "upperarm_r", "DEF-upper_arm.R", "upper_arm.R"],
-	"RightLowerArm": ["mixamorig:RightForeArm", "mixamorig_RightForeArm", "lowerarm_r", "DEF-forearm.R", "forearm.R"],
-	"RightHand": ["mixamorig:RightHand", "mixamorig_RightHand", "hand_r", "DEF-hand.R", "hand.R"],
-	"LeftUpperLeg": ["mixamorig:LeftUpLeg", "mixamorig_LeftUpLeg", "thigh_l", "DEF-thigh.L", "thigh.L"],
-	"LeftLowerLeg": ["mixamorig:LeftLeg", "mixamorig_LeftLeg", "calf_l", "DEF-shin.L", "shin.L"],
-	"LeftFoot": ["mixamorig:LeftFoot", "mixamorig_LeftFoot", "foot_l", "DEF-foot.L", "foot.L"],
-	"LeftToes": ["mixamorig:LeftToeBase", "mixamorig_LeftToeBase", "ball_l", "DEF-toe.L", "toe.L"],
-	"RightUpperLeg": ["mixamorig:RightUpLeg", "mixamorig_RightUpLeg", "thigh_r", "DEF-thigh.R", "thigh.R"],
-	"RightLowerLeg": ["mixamorig:RightLeg", "mixamorig_RightLeg", "calf_r", "DEF-shin.R", "shin.R"],
-	"RightFoot": ["mixamorig:RightFoot", "mixamorig_RightFoot", "foot_r", "DEF-foot.R", "foot.R"],
-	"RightToes": ["mixamorig:RightToeBase", "mixamorig_RightToeBase", "ball_r", "DEF-toe.R", "toe.R"]
+	"LeftShoulder": ["mixamorig:LeftShoulder", "mixamorig_LeftShoulder", "clavicle_l", "clavicle.L", "LeftClavicle", "DEF-shoulder.L"],
+	"LeftUpperArm": ["mixamorig:LeftArm", "mixamorig_LeftArm", "upperarm_l", "upper_arm.L", "UpperArm.L", "DEF-upper_arm.L"],
+	"LeftLowerArm": ["mixamorig:LeftForeArm", "mixamorig_LeftForeArm", "lowerarm_l", "forearm.L", "Forearm.L", "DEF-forearm.L"],
+	"LeftHand": ["mixamorig:LeftHand", "mixamorig_LeftHand", "hand_l", "hand.L", "Hand.L", "DEF-hand.L"],
+	"RightShoulder": ["mixamorig:RightShoulder", "mixamorig_RightShoulder", "clavicle_r", "clavicle.R", "RightClavicle", "DEF-shoulder.R"],
+	"RightUpperArm": ["mixamorig:RightArm", "mixamorig_RightArm", "upperarm_r", "upper_arm.R", "UpperArm.R", "DEF-upper_arm.R"],
+	"RightLowerArm": ["mixamorig:RightForeArm", "mixamorig_RightForeArm", "lowerarm_r", "forearm.R", "Forearm.R", "DEF-forearm.R"],
+	"RightHand": ["mixamorig:RightHand", "mixamorig_RightHand", "hand_r", "hand.R", "Hand.R", "DEF-hand.R"],
+	"LeftUpperLeg": ["mixamorig:LeftUpLeg", "mixamorig_LeftUpLeg", "thigh_l", "thigh.L", "Thigh.L", "DEF-thigh.L"],
+	"LeftLowerLeg": ["mixamorig:LeftLeg", "mixamorig_LeftLeg", "calf_l", "shin.L", "Shin.L", "DEF-shin.L"],
+	"LeftFoot": ["mixamorig:LeftFoot", "mixamorig_LeftFoot", "foot_l", "foot.L", "Foot.L", "DEF-foot.L"],
+	"LeftToes": ["mixamorig:LeftToeBase", "mixamorig_LeftToeBase", "ball_l", "toe.L", "Toe.L", "DEF-toe.L"],
+	"RightUpperLeg": ["mixamorig:RightUpLeg", "mixamorig_RightUpLeg", "thigh_r", "thigh.R", "Thigh.R", "DEF-thigh.R"],
+	"RightLowerLeg": ["mixamorig:RightLeg", "mixamorig_RightLeg", "calf_r", "shin.R", "Shin.R", "DEF-shin.R"],
+	"RightFoot": ["mixamorig:RightFoot", "mixamorig_RightFoot", "foot_r", "foot.R", "Foot.R", "DEF-foot.R"],
+	"RightToes": ["mixamorig:RightToeBase", "mixamorig_RightToeBase", "ball_r", "toe.R", "Toe.R", "DEF-toe.R"]
 }
 
 # Surface indices on the continuous skinned body ArrayMesh
@@ -264,6 +264,124 @@ static func resolve_outfit_from_cfg(attire: String, palette_key: String, armored
 		return "Peasant"
 	return "Noble"
 
+static func is_vault_model_key(char_key: String) -> bool:
+	return char_key.begins_with("char_vm_")
+
+static func get_main_character_variants() -> Array[Dictionary]:
+	return [
+		# 18 Cohesive 65-bone Quaternius Modular Fantasy Characters (ual_animations.glb compatible)
+		{"key": "char_noble_male_parted", "label": "Noble Sovereign (M · Parted)", "pack": "quaternius", "body_type": "male", "outfit": "Noble", "hair": "SimpleParted", "tex": ""},
+		{"key": "char_noble_male_buzzed", "label": "Noble Tactician (M · Buzzed)", "pack": "quaternius", "body_type": "male", "outfit": "Noble", "hair": "Buzzed", "tex": "T_Noble_2.png"},
+		{"key": "char_noble_female_long", "label": "Noble Envoy (F · Long)", "pack": "quaternius", "body_type": "female", "outfit": "Noble", "hair": "Long", "tex": ""},
+		{"key": "char_noble_female_buns", "label": "Noble Diplomat (F · Buns)", "pack": "quaternius", "body_type": "female", "outfit": "Noble", "hair": "Buns", "tex": "T_Noble_3.png"},
+		{"key": "char_knight_male", "label": "Vanguard Knight (M)", "pack": "quaternius", "body_type": "male", "outfit": "Knight", "hair": "SimpleParted", "tex": ""},
+		{"key": "char_knight_female", "label": "Vanguard Knight (F)", "pack": "quaternius", "body_type": "female", "outfit": "Knight", "hair": "Long", "tex": "T_Knight_2.png"},
+		{"key": "char_ranger_male_parted", "label": "Taros Ranger (M · Parted)", "pack": "quaternius", "body_type": "male", "outfit": "Ranger", "hair": "SimpleParted", "tex": ""},
+		{"key": "char_ranger_male_buzzed", "label": "Taros Tracker (M · Buzzed)", "pack": "quaternius", "body_type": "male", "outfit": "Ranger", "hair": "Buzzed", "tex": "T_Ranger_3.png"},
+		{"key": "char_ranger_female_long", "label": "Taros Scout (F · Long)", "pack": "quaternius", "body_type": "female", "outfit": "Ranger", "hair": "Long", "tex": ""},
+		{"key": "char_ranger_female_buns", "label": "Taros Warden (F · Buns)", "pack": "quaternius", "body_type": "female", "outfit": "Ranger", "hair": "Buns", "tex": "T_Ranger_3.png"},
+		{"key": "char_wizard_male_parted", "label": "Arcane Scholar (M · Parted)", "pack": "quaternius", "body_type": "male", "outfit": "Wizard", "hair": "SimpleParted", "tex": ""},
+		{"key": "char_wizard_male_buzzed", "label": "Runic Mystic (M · Buzzed)", "pack": "quaternius", "body_type": "male", "outfit": "Wizard", "hair": "Buzzed", "tex": "T_Wizard_2.png"},
+		{"key": "char_wizard_female_long", "label": "Arcane Seer (F · Long)", "pack": "quaternius", "body_type": "female", "outfit": "Wizard", "hair": "Long", "tex": ""},
+		{"key": "char_wizard_female_buns", "label": "Astrolabe Mage (F · Buns)", "pack": "quaternius", "body_type": "female", "outfit": "Wizard", "hair": "Buns", "tex": "T_Wizard_3.png"},
+		{"key": "char_peasant_male_parted", "label": "Harbor Drifter (M · Parted)", "pack": "quaternius", "body_type": "male", "outfit": "Peasant", "hair": "SimpleParted", "tex": ""},
+		{"key": "char_peasant_male_buzzed", "label": "Frontier Miner (M · Buzzed)", "pack": "quaternius", "body_type": "male", "outfit": "Peasant", "hair": "Buzzed", "tex": "T_Peasant_2.png"},
+		{"key": "char_peasant_female_long", "label": "Village Artisan (F · Long)", "pack": "quaternius", "body_type": "female", "outfit": "Peasant", "hair": "Long", "tex": ""},
+		{"key": "char_peasant_female_buns", "label": "Wayfarer (F · Buns)", "pack": "quaternius", "body_type": "female", "outfit": "Peasant", "hair": "Buns", "tex": "T_Peasant_2.png"},
+		# 8 Vault Models Stylized Fantasy Characters (CC BY 4.0, normalized 1.72m rigged GLBs)
+		{"key": "char_vm_blacksmith", "label": "Vault · Master Blacksmith (M)", "pack": "vault_models", "body_type": "male", "outfit": "Peasant", "hair": "Buzzed", "tex": ""},
+		{"key": "char_vm_straw_hat_farmer", "label": "Vault · Straw Hat Adventurer (M)", "pack": "vault_models", "body_type": "male", "outfit": "Peasant", "hair": "SimpleParted", "tex": ""},
+		{"key": "char_vm_masked_jester", "label": "Vault · Masked Jester (M)", "pack": "vault_models", "body_type": "male", "outfit": "Noble", "hair": "SimpleParted", "tex": ""},
+		{"key": "char_vm_forest_elf", "label": "Vault · Forest Elf Ranger (F)", "pack": "vault_models", "body_type": "female", "outfit": "Ranger", "hair": "Long", "tex": ""},
+		{"key": "char_vm_golden_oracle", "label": "Vault · Golden Oracle (F)", "pack": "vault_models", "body_type": "female", "outfit": "Wizard", "hair": "Long", "tex": ""},
+		{"key": "char_vm_vampire_elf", "label": "Vault · Sanguine Elf (F)", "pack": "vault_models", "body_type": "female", "outfit": "Noble", "hair": "Long", "tex": ""},
+		{"key": "char_vm_burgundy_witch", "label": "Vault · Burgundy Witch (F)", "pack": "vault_models", "body_type": "female", "outfit": "Wizard", "hair": "Long", "tex": ""},
+		{"key": "char_vm_elf_officer", "label": "Vault · Elf Officer (F)", "pack": "vault_models", "body_type": "female", "outfit": "Knight", "hair": "Long", "tex": ""}
+	]
+
+static func get_shared_character_pool() -> Array[String]:
+	var pool: Array[String] = []
+	for entry in get_main_character_variants():
+		pool.append(String(entry["key"]))
+	return pool
+
+static func get_variant_metadata(variant_key: String) -> Dictionary:
+	for entry in get_main_character_variants():
+		if String(entry["key"]) == variant_key:
+			return entry
+	return {}
+
+## Deterministic randomizer across the shared main-character model pool.
+## Randomizes model variant, facial definition (face preset, skin, eye, hair, facial feature, beard),
+## and dressing (outfit, colorway texture, palette, modular headgear).
+static func build_randomized_character_profile(seed_key: String, preferred_body_type: String = "") -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	var seed_val := absi(seed_key.hash())
+	if seed_val == 0:
+		seed_val = 1337
+	rng.seed = seed_val
+
+	var variants := get_main_character_variants()
+	var filtered: Array[Dictionary] = []
+	var pref := preferred_body_type.to_lower()
+	if pref == "male" or pref == "female":
+		for v in variants:
+			if String(v.get("body_type", "")) == pref:
+				filtered.append(v)
+	var pick_pool: Array[Dictionary] = filtered if not filtered.is_empty() else variants
+	var picked: Dictionary = pick_pool[rng.randi_range(0, pick_pool.size() - 1)]
+
+	var face_keys: Array = GameCatalog.HOGWARTS_FACE_PRESETS.keys()
+	var skin_keys: Array = GameCatalog.ARK_ANIME_SKIN_TONES.keys()
+	var eye_keys: Array = GameCatalog.EYE_COLORS.keys()
+	var hair_col_keys: Array = GameCatalog.ARK_ANIME_HAIR_COLORS.keys()
+	var pal_keys: Array = GameCatalog.OUTFIT_PALETTES.keys()
+	var hair_styles: Array[String] = GameCatalog.HAIR_STYLES
+	var feat_pool: Array[String] = ["None", "None", "Crystal Monocle", "Gold Nose Ring", "Twin Brow Piercings", "Anime Cheek Cross-Scar", "Under-Eye Shadow Liner"]
+
+	var face_key := String(face_keys[rng.randi_range(0, face_keys.size() - 1)])
+	var skin_key := String(skin_keys[rng.randi_range(0, skin_keys.size() - 1)])
+	var eye_key := String(eye_keys[rng.randi_range(0, eye_keys.size() - 1)])
+	var hair_col_key := String(hair_col_keys[rng.randi_range(0, hair_col_keys.size() - 1)])
+	var pal_key := String(pal_keys[rng.randi_range(0, pal_keys.size() - 1)])
+	var hair_style := String(hair_styles[rng.randi_range(0, hair_styles.size() - 1)])
+	var facial_feature := String(feat_pool[rng.randi_range(0, feat_pool.size() - 1)])
+	var body := String(picked.get("body_type", "male"))
+	var outfit := String(picked.get("outfit", "Noble"))
+	var pal_dict: Dictionary = GameCatalog.OUTFIT_PALETTES.get(pal_key, GameCatalog.OUTFIT_PALETTES["Midnight Victorian"])
+	var tex := resolve_colorway_texture(outfit, pal_key)
+	if tex.is_empty():
+		tex = String(picked.get("tex", ""))
+
+	var gear_pool: Array[String] = ["None", "None", "None", "Brass Steam Goggles", "Silver Circlet", "Mystic Cowl", "Captain Tricorne"]
+	var headgear := String(gear_pool[rng.randi_range(0, gear_pool.size() - 1)])
+	return {
+		"variant_key": String(picked["key"]),
+		"body_type": body,
+		"outfit": outfit,
+		"attire": outfit,
+		"hair": String(picked.get("hair", "SimpleParted")),
+		"hair_style": hair_style,
+		"beard": (body == "male" and rng.randf() < 0.38),
+		"tex": tex,
+		"face_key": face_key,
+		"face": GameCatalog.HOGWARTS_FACE_PRESETS.get(face_key, GameCatalog.HOGWARTS_FACE_PRESETS["Face 01 · Noble Balanced"]),
+		"skin_key": skin_key,
+		"skin": GameCatalog.ARK_ANIME_SKIN_TONES.get(skin_key, Color(0.42, 0.27, 0.18)),
+		"eye_key": eye_key,
+		"eye_color": GameCatalog.EYE_COLORS.get(eye_key, Color(0.95, 0.78, 0.28)),
+		"hair_col_key": hair_col_key,
+		"hair_color": GameCatalog.ARK_ANIME_HAIR_COLORS.get(hair_col_key, Color(0.08, 0.08, 0.10)),
+		"palette_key": pal_key,
+		"palette": pal_dict,
+		"facial_feature": facial_feature,
+		"headgear": headgear,
+		"show_hood": (outfit == "Ranger" and rng.randf() < 0.35),
+		"hide_armet": (outfit == "Knight" and rng.randf() < 0.55),
+		"hide_crown": (outfit == "Noble" and rng.randf() < 0.65),
+		"seed_key": seed_key
+	}
+
 static func resolve_character_key(body_type: String, outfit_id: String, hair_style: String) -> String:
 	var is_fem := (body_type.to_lower() == "female")
 	var gender := "female" if is_fem else "male"
@@ -318,24 +436,43 @@ func adopt_character_key(char_key: String) -> bool:
 		return false
 	if adopt_external_node(inst):
 		_external_model_key = char_key
+		if _external_root != null and char_key in [
+			"char_vm_straw_hat_farmer",
+			"char_vm_masked_jester",
+			"char_vm_forest_elf",
+			"char_vm_golden_oracle",
+			"char_vm_vampire_elf",
+			"char_vm_elf_officer"
+		]:
+			_external_root.rotation.y += PI
 		return true
 	return false
 
-## Optional drop-in hook: adopts res://assets/models/player.glb, mapped NPC GLBs, or Quaternius character keys.
+## Optional drop-in hook: adopts res://assets/models/player.glb, mapped NPC GLBs, or shared 26-model character pool.
 func try_adopt_external_glb(res_path: String = "res://assets/models/player.glb") -> bool:
 	var fname := res_path.get_file().get_basename()
+	var is_npc_path := res_path.contains("/npcs/") or fname.begins_with("npc_")
 	if NPC_PROFILES.has(fname):
+		var rand_prof := build_randomized_character_profile(fname, String((NPC_PROFILES[fname] as Dictionary).get("body_type", "")))
 		_npc_profile = (NPC_PROFILES[fname] as Dictionary).duplicate()
-		var prof := _npc_profile
-		_current_body_type = String(prof.get("body_type", "male"))
-		_current_outfit_id = String(prof.get("outfit", "Noble"))
-		var key := resolve_character_key(_current_body_type, _current_outfit_id, String(prof.get("hair", "SimpleParted")))
+		for rk in ["face_key", "face", "skin", "eye_color", "hair_color", "facial_feature", "palette_key", "palette", "seed_key"]:
+			if not _npc_profile.has(rk):
+				_npc_profile[rk] = rand_prof[rk]
+		_current_body_type = String(_npc_profile.get("body_type", "male"))
+		_current_outfit_id = String(_npc_profile.get("outfit", "Noble"))
+		var key := resolve_character_key(_current_body_type, _current_outfit_id, String(_npc_profile.get("hair", "SimpleParted")))
 		if adopt_character_key(key):
 			return true
-	elif fname == "npc_default":
+	elif is_npc_path:
 		if _external_model_loaded:
 			return true
-		if adopt_character_key("char_peasant_male_parted"):
+		var npc_seed := String(get_parent().name) if (get_parent() != null and not String(get_parent().name).is_empty()) else fname
+		var rand_npc := build_randomized_character_profile(npc_seed)
+		_npc_profile = rand_npc.duplicate()
+		_current_body_type = String(rand_npc.get("body_type", "male"))
+		_current_outfit_id = String(rand_npc.get("outfit", "Noble"))
+		var pool_key := String(rand_npc.get("variant_key", "char_peasant_male_parted"))
+		if adopt_character_key(pool_key):
 			return true
 	if GlbAssetLibrary.MODEL_PATHS.has(res_path):
 		return adopt_character_key(res_path)
@@ -442,8 +579,10 @@ func _rebind_attachments_to_skeleton(target_skel: Skeleton3D) -> void:
 			hroot.basis = head_align
 	if weapon_root and is_instance_valid(weapon_root):
 		if _external_model_loaded and target_skel.find_bone("pelvis") >= 0:
-			weapon_root.basis = _get_char_space_alignment("RightHand")
-			weapon_root.position = Vector3.ZERO
+			var align_basis := _get_char_space_alignment("RightHand")
+			weapon_root.basis = align_basis
+			# Shift from wrist bone origin into the palm grip in character-aligned space.
+			weapon_root.position = align_basis * Vector3(0.0, -0.02, -0.05)
 		else:
 			weapon_root.basis = Basis.IDENTITY
 			weapon_root.position = Vector3(0.0, -0.02, -0.03)
@@ -1314,31 +1453,40 @@ func apply_armament_stage(active: bool, stage: int) -> void:
 
 func apply_appearance(cfg: Dictionary, combat: CombatAndCraftingSystem = null, aura_haki: AuraHakiSystem = null, variant_idx: int = 0) -> void:
 	_dragonborn_variant = variant_idx
-	_skin_color = _floor_skin_srgb(Color(cfg.get("skin", Color(0.42, 0.27, 0.18))))
-	_hair_color = _floor_skin_srgb(Color(cfg.get("hair_color", Color(0.08, 0.08, 0.10))))
-	_eye_color = Color(cfg.get("eye_color", Color(0.95, 0.78, 0.28)))
-	var hair_style: String = String(cfg.get("hair_style", "Victorian Swept"))
+	var state_dict: Dictionary = cfg.get("state", {}) if cfg.get("state") is Dictionary else {}
+	var has_npc_prof := not _npc_profile.is_empty()
+	_skin_color = _floor_skin_srgb(Color(_npc_profile.get("skin", cfg.get("skin", Color(0.42, 0.27, 0.18))) if has_npc_prof else cfg.get("skin", Color(0.42, 0.27, 0.18))))
+	_hair_color = _floor_skin_srgb(Color(_npc_profile.get("hair_color", cfg.get("hair_color", Color(0.08, 0.08, 0.10))) if has_npc_prof else cfg.get("hair_color", Color(0.08, 0.08, 0.10))))
+	_eye_color = Color(_npc_profile.get("eye_color", cfg.get("eye_color", Color(0.95, 0.78, 0.28))) if has_npc_prof else cfg.get("eye_color", Color(0.95, 0.78, 0.28)))
+	var hair_style: String = String(_npc_profile.get("hair_style", cfg.get("hair_style", "Victorian Swept")) if has_npc_prof else cfg.get("hair_style", "Victorian Swept"))
 	var build_scale: Vector3 = cfg.get("build", Vector3.ONE)
-	var face: Dictionary = cfg.get("face", GameCatalog.HOGWARTS_FACE_PRESETS["Face 01 · Noble Balanced"])
-	var palette: Dictionary = cfg.get("palette", GameCatalog.OUTFIT_PALETTES["Midnight Victorian"])
+	var face: Dictionary = _npc_profile.get("face", cfg.get("face", GameCatalog.HOGWARTS_FACE_PRESETS["Face 01 · Noble Balanced"])) if has_npc_prof else cfg.get("face", GameCatalog.HOGWARTS_FACE_PRESETS["Face 01 · Noble Balanced"])
+	var palette: Dictionary = _npc_profile.get("palette", cfg.get("palette", GameCatalog.OUTFIT_PALETTES["Midnight Victorian"])) if (has_npc_prof and _npc_profile.has("palette")) else cfg.get("palette", GameCatalog.OUTFIT_PALETTES["Midnight Victorian"])
 	var headgear: String = String(cfg.get("headgear", "None"))
-	var facial_feature: String = String(cfg.get("facial_feature", "None"))
+	if has_npc_prof and headgear == "None" and _npc_profile.has("headgear"):
+		headgear = String(_npc_profile.get("headgear", "None"))
+	var facial_feature: String = String(_npc_profile.get("facial_feature", cfg.get("facial_feature", "None")) if has_npc_prof else cfg.get("facial_feature", "None"))
 	var race_name: String = String(cfg.get("race", "Human"))
 
-	var state_dict: Dictionary = cfg.get("state", {}) if cfg.get("state") is Dictionary else {}
 	var req_body := String(cfg.get("body_type", state_dict.get("body_type", _current_body_type))).to_lower()
 	if req_body != "female":
 		req_body = "male"
 	var req_attire := String(cfg.get("attire", state_dict.get("attire", "")))
 	var req_pal_key := String(state_dict.get("palette_key", _current_palette_key))
+	var req_variant_key := String(cfg.get("variant_key", state_dict.get("variant_key", "")))
 	var armored := combat != null and not combat.equipped_armor.is_empty()
 
 	if _npc_profile.is_empty():
 		_current_body_type = req_body
 		_current_palette_key = req_pal_key
 		_current_outfit_id = resolve_outfit_from_cfg(req_attire, req_pal_key, armored)
-		if bool(cfg.get("use_quaternius", _external_model_loaded)):
-			var target_key := resolve_character_key(_current_body_type, _current_outfit_id, hair_style)
+		if not req_variant_key.is_empty():
+			var vmeta := get_variant_metadata(req_variant_key)
+			if not vmeta.is_empty():
+				_current_body_type = String(vmeta.get("body_type", _current_body_type))
+				_current_outfit_id = String(vmeta.get("outfit", _current_outfit_id))
+		if bool(cfg.get("use_quaternius", _external_model_loaded)) or not req_variant_key.is_empty():
+			var target_key := req_variant_key if not req_variant_key.is_empty() else resolve_character_key(_current_body_type, _current_outfit_id, hair_style)
 			if target_key != _external_model_key:
 				if adopt_character_key(target_key):
 					var parent_node := get_parent()
@@ -1391,7 +1539,7 @@ func apply_appearance(cfg: Dictionary, combat: CombatAndCraftingSystem = null, a
 
 	var hide_custom_headgear := false
 	if _external_model_loaded:
-		hide_custom_headgear = _apply_external_modular_toggles(headgear, race_name)
+		hide_custom_headgear = _apply_external_modular_toggles(headgear, race_name, cfg)
 		_apply_external_toon_materials(armored)
 	else:
 		_rebuild_hair(hair_style, hair_mat)
@@ -1402,13 +1550,17 @@ func apply_appearance(cfg: Dictionary, combat: CombatAndCraftingSystem = null, a
 	if aura_haki and aura_haki.armament_active:
 		apply_armament_stage(true, aura_haki.armament_stage)
 
-func _apply_external_modular_toggles(headgear: String, race_name: String) -> bool:
+func _apply_external_modular_toggles(headgear: String, race_name: String, cfg: Dictionary = {}) -> bool:
+	if is_vault_model_key(_external_model_key):
+		return false
 	var has_hood := false
 	var has_armet := false
 	var has_crown := false
+	var cfg_hide_armet := bool(cfg.get("hide_armet", false))
+	var cfg_hide_crown := bool(cfg.get("hide_crown", false))
 	var want_hood := (headgear == "Mystic Cowl") or bool(_npc_profile.get("show_hood", false))
-	var want_armet := (_current_outfit_id == "Knight") and headgear == "None" and not bool(_npc_profile.get("hide_armet", false))
-	var want_crown := (headgear == "Silver Circlet") or (_current_outfit_id == "Noble" and _npc_profile.is_empty() and headgear == "None") or (_current_outfit_id == "Noble" and not _npc_profile.is_empty() and not bool(_npc_profile.get("hide_crown", false)))
+	var want_armet := (_current_outfit_id == "Knight") and headgear == "None" and not bool(_npc_profile.get("hide_armet", false)) and not cfg_hide_armet
+	var want_crown := (headgear == "Silver Circlet") or (_current_outfit_id == "Noble" and _npc_profile.is_empty() and headgear == "None" and not cfg_hide_crown) or (_current_outfit_id == "Noble" and not _npc_profile.is_empty() and not bool(_npc_profile.get("hide_crown", false)) and not cfg_hide_crown)
 	var want_beard := bool(_npc_profile.get("beard", false)) or (_npc_profile.is_empty() and _current_body_type == "male" and (race_name == "Ironforge Dwarf" or race_name == "Highlander"))
 
 	for m in _external_meshes:
@@ -1457,6 +1609,25 @@ func _classify_external_surface(mi: MeshInstance3D, orig_mat: Material) -> Strin
 	return "cloth"
 
 func _apply_external_toon_materials(armored: bool) -> void:
+	if is_vault_model_key(_external_model_key):
+		# Vault Models GLBs use a single painted face+outfit atlas; preserve it cleanly with subtle toon shading & colorway tint
+		var vm_tint := Color.WHITE.lerp(_coat_color.lerp(Color.WHITE, 0.55), 0.16 if _npc_profile.is_empty() else 0.24)
+		for m in _external_meshes:
+			if m == null or not is_instance_valid(m) or m.mesh == null:
+				continue
+			var orig_arr: Array = _external_orig_mats.get(m, [])
+			for s in range(m.mesh.get_surface_count()):
+				var orig_mat: Material = (orig_arr[s] as Material) if s < orig_arr.size() else m.get_active_material(s)
+				var opts: Dictionary = {"outline_width": 0.0038, "custom_cache_bypass": true, "albedo_color": vm_tint}
+				if orig_mat is BaseMaterial3D:
+					var bm := orig_mat as BaseMaterial3D
+					if bm.albedo_texture != null:
+						opts["albedo_tex"] = bm.albedo_texture
+					if bm.normal_texture != null:
+						opts["normal_tex"] = bm.normal_texture
+				var vm_toon := ToonMaterialLibrary.create_material("cloth", opts)
+				m.set_surface_override_material(s, vm_toon)
+		return
 	var alt_tex_path := String(_npc_profile.get("tex", ""))
 	if not alt_tex_path.is_empty() and not alt_tex_path.begins_with("res://"):
 		alt_tex_path = TEXTURE_DIR + alt_tex_path
@@ -1503,7 +1674,13 @@ func _apply_external_toon_materials(armored: bool) -> void:
 				opts["outline_width"] = 0.0036
 			elif preset == "hair":
 				opts["albedo_color"] = hair_mult
-				opts["outline_width"] = 0.0040
+				opts["outline_width"] = 0.0036
+				opts["shadow_softness"] = 0.14
+				opts["lit_brightness"] = 0.46
+				opts["midtone_brightness"] = 0.30
+				opts["rim"] = 0.0
+				opts["roughness"] = 0.96
+				opts.erase("normal_tex")
 			elif preset == "eye":
 				opts["albedo_color"] = _eye_color.lerp(Color.WHITE, 0.32)
 				opts["outline"] = false
@@ -1561,18 +1738,51 @@ func _try_spawn_external_weapon(paths: Array[String]) -> bool:
 					return true
 	return false
 
+func _align_weapon_node_to_grip(glb_node: Node3D) -> void:
+	if glb_node == null:
+		return
+	var grip_socket := glb_node.find_child("Grip_Socket", true, false) as Node3D
+	if grip_socket == null:
+		return
+	var rel_xf := Transform3D.IDENTITY
+	var cur: Node = grip_socket
+	while cur != null and cur != glb_node:
+		if cur is Node3D:
+			rel_xf = (cur as Node3D).transform * rel_xf
+		cur = cur.get_parent()
+	# Preserve glb_node.basis (scale and orientation set by Model3DLoader).
+	glb_node.position = -(glb_node.basis * rel_xf.origin)
+
+func _try_spawn_weapon_by_id(asset_id: String, rarity: int = 0) -> bool:
+	if weapon_root == null or asset_id.is_empty():
+		return false
+	var glb_node := Model3DLoader.load_weapon_asset(asset_id, rarity)
+	if glb_node == null:
+		return false
+	weapon_root.add_child(glb_node)
+	_align_weapon_node_to_grip(glb_node)
+	return true
+
 func refresh_weapon_visual(combat: CombatAndCraftingSystem) -> void:
 	if weapon_root == null or combat == null:
 		return
+	# Detach old weapon immediately so rapid slot switching never overlaps two meshes.
 	for c in weapon_root.get_children():
+		weapon_root.remove_child(c)
 		c.queue_free()
 
 	if combat.active_slot == 2 and combat.has_any_weapon():
 		var w := combat.get_equipped_weapon()
 		var w_name := String(w.get("name", ""))
+		var rarity := combat.get_equipped_weapon_rarity()
+		var reg_id: String = Asset3DSpecRegistry.find_asset_id_by_source_name(w_name)
+		if reg_id.is_empty() and combat.equipped_owned_weapon_pos >= 0 and combat.equipped_owned_weapon_pos < combat.owned_weapons.size():
+			var entry: Dictionary = combat.owned_weapons[combat.equipped_owned_weapon_pos]
+			reg_id = "wpn_%02d" % clampi(int(entry.get("index", 0)) + 1, 1, 54)
+		if _try_spawn_weapon_by_id(reg_id, rarity):
+			return
 		var w_key := _sanitize_asset_key(String(w.get("id", w_name)))
 		var w_paths: Array[String] = ["res://assets/models/weapons/%s.glb" % w_key]
-		var reg_id: String = Asset3DSpecRegistry.find_asset_id_by_source_name(w_name)
 		if not reg_id.is_empty():
 			var reg_glb := String(Asset3DSpecRegistry.get_asset(reg_id).get("glb_path", ""))
 			if not reg_glb.is_empty():
@@ -1581,7 +1791,7 @@ func refresh_weapon_visual(combat: CombatAndCraftingSystem) -> void:
 		if _try_spawn_external_weapon(w_paths):
 			return
 		var profile := String(w.get("profile", "FORGED_STEEL_BLADE"))
-		var blade_mat := GameCatalog.build_pbr_material(profile, combat.get_equipped_weapon_rarity())
+		var blade_mat := GameCatalog.build_pbr_material(profile, rarity)
 		var grip_mat := make_pbr_mat(Color(0.20, 0.13, 0.08), 0.78, 0.15)
 		var guard_mat := make_pbr_mat(_accent_color, 0.32, 0.50, 0.75)
 
@@ -1613,6 +1823,12 @@ func refresh_weapon_visual(combat: CombatAndCraftingSystem) -> void:
 		blade.material_override = blade_mat
 		weapon_root.add_child(blade)
 	elif combat.active_slot == 3 and combat.has_any_hook():
+		var hook_type := 0
+		if combat.equipped_owned_hook_pos >= 0 and combat.equipped_owned_hook_pos < combat.owned_hooks.size():
+			hook_type = int(combat.owned_hooks[combat.equipped_owned_hook_pos])
+		var hook_id := "hook_%02d" % clampi(hook_type + 1, 1, 5)
+		if _try_spawn_weapon_by_id(hook_id, 0):
+			return
 		if _try_spawn_external_weapon(["res://assets/models/weapons/hook.glb"]):
 			return
 		var spec := combat.get_equipped_hook_spec()
@@ -1640,6 +1856,8 @@ func refresh_weapon_visual(combat: CombatAndCraftingSystem) -> void:
 			prong.material_override = hook_mat
 			weapon_root.add_child(prong)
 	elif combat.active_slot == 4:
+		if _try_spawn_weapon_by_id("wpn_42", GameCatalog.LootRarity.EPIC):
+			return
 		if _try_spawn_external_weapon(["res://assets/models/weapons/staff.glb"]):
 			return
 		var staff_mat := make_pbr_mat(Color(0.24, 0.17, 0.12), 0.65, 0.25)
@@ -2144,24 +2362,26 @@ func _rebuild_headgear(gear_name: String, coat_mat: Material, accent_mat: Materi
 		c.queue_free()
 	match gear_name:
 		"Victorian Top Hat", "Captain Tricorne":
-			# Seated cleanly above crown (local y >= 0.258 => world >= 1.858m, clearing skull & hair)
+			# Seat snugly on crown: external Quaternius/Vault Head bone sits higher than procedural HEAD_BONE_Y
 			var is_tri: bool = gear_name.contains("Tricorne")
+			var brim_y := 0.215 if _external_model_loaded else 0.275
+			var crown_h := 0.105 if is_tri else 0.155
 			var brim := MeshInstance3D.new()
 			var bm := CylinderMesh.new()
-			bm.top_radius = 0.23 if is_tri else 0.19
+			bm.top_radius = 0.160 if is_tri else 0.140
 			bm.bottom_radius = bm.top_radius
-			bm.height = 0.018
+			bm.height = 0.014
 			brim.mesh = bm
-			brim.position = Vector3(0.0, 0.268, HEAD_ZC)
+			brim.position = Vector3(0.0, brim_y, 0.0 if _external_model_loaded else HEAD_ZC)
 			brim.material_override = coat_mat
 			headgear_root.add_child(brim)
 			var crown := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
-			cm.top_radius = 0.125
-			cm.bottom_radius = 0.115
-			cm.height = 0.13 if is_tri else 0.20
+			cm.top_radius = 0.095
+			cm.bottom_radius = 0.088
+			cm.height = crown_h
 			crown.mesh = cm
-			crown.position = Vector3(0.0, 0.34 if is_tri else 0.37, HEAD_ZC)
+			crown.position = Vector3(0.0, brim_y + crown_h * 0.5, 0.0 if _external_model_loaded else HEAD_ZC)
 			crown.material_override = coat_mat
 			headgear_root.add_child(crown)
 		"Tribal Fila / Cap":

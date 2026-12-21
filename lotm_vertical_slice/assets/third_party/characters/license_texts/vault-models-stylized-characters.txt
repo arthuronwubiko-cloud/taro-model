@@ -1,0 +1,11 @@
+Creative Commons Attribution 4.0 International (CC-BY 4.0)
+Asset Pack: Vault Models Stylized Fantasy Characters (8-Character Pack)
+Creator / Owner: Vault Models
+Website: Sketchfab / Vault 3D (https://sketchfab.com/Vault_Models | https://vault3d.app)
+License URL: https://creativecommons.org/licenses/by/4.0/
+
+Usage: Non-commercial test build attribution for Legends of the Taros.
+Modifications: Normalized to 1.72m adult height with grounded feet (y=0) via Blender bpy;
+removed stray Icosphere helper meshes from 4 pre-rigged GLBs (vm_blacksmith_npc, vm_forest_elf,
+vm_golden_oracle, vm_straw_hat_farmer); rigged 4 static A-pose GLBs (vm_vampire_elf,
+vm_burgundy_witch, vm_masked_jester, vm_elf_officer) with 22-bone HumanoidRig-compatible armatures.

@@ -14,10 +14,10 @@
     "license_name": "CC0 1.0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
     "commercial_use": true,
-    "modifications_made": "Converted 1K glTF to packed GLB (512px textures, grounded)",
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
     "attribution_text": "\"Treasure Chest\" by Rico Cilliers (Poly Haven), CC0 1.0",
-    "retrieved_utc": "2026-12-14T18:12:00Z",
-    "sha256": "090b99fb8c0ac4c19c98ecdf080851fc770e5ff1fbcf08399cda28ff4bca2964",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "f3f3f9cdefc1803053a6a67c2e06aff2e7e1377f51658efa56ec8e1c30e8b679",
     "license_text_path": "assets/third_party/props/license_texts/polyhaven-prop-treasure-chest.txt"
   },
   {
@@ -255,5 +255,236 @@
     "retrieved_utc": "2026-12-14T18:12:00Z",
     "sha256": "8f30cbeb1a59c96028b35a6b9ec3dafb1d7875e9659317d90194ae3afa650652",
     "license_text_path": "assets/third_party/props/license_texts/quaternius-cars-vintage-car.txt"
+  },
+  {
+    "asset_id": "pm-crystal-crossroads-crystal-base",
+    "category": "props",
+    "website_name": "Open Source 3D Assets (ToxSam / Polygonal Mind)",
+    "website_url": "https://github.com/ToxSam/open-source-3D-assets",
+    "source_page_url": "https://raw.githubusercontent.com/ToxSam/open-source-3D-assets/main/data/assets/pm-crystal-crossroads.json",
+    "download_url": "https://raw.githubusercontent.com/ToxSam/cc0-models-Polygonal-Mind/main/projects/crystal-crossroads/Crystal_Base.glb",
+    "creator_or_owner": "Polygonal Mind (curated by ToxSam)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Copied into res://assets/third_party/props/ores/ for mineable ore and crystal vein nodes; tinted/emissive materials applied at runtime.",
+    "attribution_text": "Crystal_Base by Polygonal Mind (via ToxSam/open-source-3D-assets, CC0 1.0 Public Domain).",
+    "retrieved_utc": "2026-12-20T23:28:56Z",
+    "sha256": "339d9f43c61d26964cdcfef6900347ade436f9f3c8634b67eae6fef2b268594c",
+    "local_paths": [
+      "assets/third_party/props/ores/pm-crystal-crossroads__Crystal_Base.glb"
+    ],
+    "title": "Crystal Base",
+    "license_text_path": "assets/third_party/props/license_texts/ToxSam-open-source-3D-assets-CC0-LICENSE.txt"
+  },
+  {
+    "asset_id": "pm-crystal-crossroads-crystal-cluster",
+    "category": "props",
+    "website_name": "Open Source 3D Assets (ToxSam / Polygonal Mind)",
+    "website_url": "https://github.com/ToxSam/open-source-3D-assets",
+    "source_page_url": "https://raw.githubusercontent.com/ToxSam/open-source-3D-assets/main/data/assets/pm-crystal-crossroads.json",
+    "download_url": "https://raw.githubusercontent.com/ToxSam/cc0-models-Polygonal-Mind/main/projects/crystal-crossroads/Crystal_Cluster.glb",
+    "creator_or_owner": "Polygonal Mind (curated by ToxSam)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Copied into res://assets/third_party/props/ores/ for mineable ore and crystal vein nodes; tinted/emissive materials applied at runtime.",
+    "attribution_text": "Crystal_Cluster by Polygonal Mind (via ToxSam/open-source-3D-assets, CC0 1.0 Public Domain).",
+    "retrieved_utc": "2026-12-20T23:28:56Z",
+    "sha256": "42985985987e549c126b6b4b57c0e504ef5109cdc4f566ecb08752f671377bdc",
+    "local_paths": [
+      "assets/third_party/props/ores/pm-crystal-crossroads__Crystal_Cluster.glb"
+    ],
+    "title": "Crystal Cluster",
+    "license_text_path": "assets/third_party/props/license_texts/ToxSam-open-source-3D-assets-CC0-LICENSE.txt"
+  },
+  {
+    "asset_id": "pm-crystal-crossroads-crystal-clustersurrounded",
+    "category": "props",
+    "website_name": "Open Source 3D Assets (ToxSam / Polygonal Mind)",
+    "website_url": "https://github.com/ToxSam/open-source-3D-assets",
+    "source_page_url": "https://raw.githubusercontent.com/ToxSam/open-source-3D-assets/main/data/assets/pm-crystal-crossroads.json",
+    "download_url": "https://raw.githubusercontent.com/ToxSam/cc0-models-Polygonal-Mind/main/projects/crystal-crossroads/Crystal_ClusterSurrounded.glb",
+    "creator_or_owner": "Polygonal Mind (curated by ToxSam)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Copied into res://assets/third_party/props/ores/ for mineable ore and crystal vein nodes; tinted/emissive materials applied at runtime.",
+    "attribution_text": "Crystal_ClusterSurrounded by Polygonal Mind (via ToxSam/open-source-3D-assets, CC0 1.0 Public Domain).",
+    "retrieved_utc": "2026-12-20T23:28:56Z",
+    "sha256": "e22bcff71e695892a34b66f3cf78eab5cc96ae144045224d727657753734dd2b",
+    "local_paths": [
+      "assets/third_party/props/ores/pm-crystal-crossroads__Crystal_ClusterSurrounded.glb"
+    ],
+    "title": "Crystal Clustersurrounded",
+    "license_text_path": "assets/third_party/props/license_texts/ToxSam-open-source-3D-assets-CC0-LICENSE.txt"
+  },
+  {
+    "asset_id": "pm-crystal-crossroads-crystal-small-01",
+    "category": "props",
+    "website_name": "Open Source 3D Assets (ToxSam / Polygonal Mind)",
+    "website_url": "https://github.com/ToxSam/open-source-3D-assets",
+    "source_page_url": "https://raw.githubusercontent.com/ToxSam/open-source-3D-assets/main/data/assets/pm-crystal-crossroads.json",
+    "download_url": "https://raw.githubusercontent.com/ToxSam/cc0-models-Polygonal-Mind/main/projects/crystal-crossroads/Crystal_Small_01.glb",
+    "creator_or_owner": "Polygonal Mind (curated by ToxSam)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Copied into res://assets/third_party/props/ores/ for mineable ore and crystal vein nodes; tinted/emissive materials applied at runtime.",
+    "attribution_text": "Crystal_Small_01 by Polygonal Mind (via ToxSam/open-source-3D-assets, CC0 1.0 Public Domain).",
+    "retrieved_utc": "2026-12-20T23:28:56Z",
+    "sha256": "a6aa2ae598d406a0ced9c294e7040afc1440b8d405210c924fae00762e1f9ca6",
+    "local_paths": [
+      "assets/third_party/props/ores/pm-crystal-crossroads__Crystal_Small_01.glb"
+    ],
+    "title": "Crystal Small 01",
+    "license_text_path": "assets/third_party/props/license_texts/ToxSam-open-source-3D-assets-CC0-LICENSE.txt"
+  },
+  {
+    "asset_id": "pm-crystal-crossroads-crystal-small-02",
+    "category": "props",
+    "website_name": "Open Source 3D Assets (ToxSam / Polygonal Mind)",
+    "website_url": "https://github.com/ToxSam/open-source-3D-assets",
+    "source_page_url": "https://raw.githubusercontent.com/ToxSam/open-source-3D-assets/main/data/assets/pm-crystal-crossroads.json",
+    "download_url": "https://raw.githubusercontent.com/ToxSam/cc0-models-Polygonal-Mind/main/projects/crystal-crossroads/Crystal_Small_02.glb",
+    "creator_or_owner": "Polygonal Mind (curated by ToxSam)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Copied into res://assets/third_party/props/ores/ for mineable ore and crystal vein nodes; tinted/emissive materials applied at runtime.",
+    "attribution_text": "Crystal_Small_02 by Polygonal Mind (via ToxSam/open-source-3D-assets, CC0 1.0 Public Domain).",
+    "retrieved_utc": "2026-12-20T23:28:56Z",
+    "sha256": "45031babbdd2a80e809c7022f82c294c5f60dd8d10a4b1b6974c817eeefff6b3",
+    "local_paths": [
+      "assets/third_party/props/ores/pm-crystal-crossroads__Crystal_Small_02.glb"
+    ],
+    "title": "Crystal Small 02",
+    "license_text_path": "assets/third_party/props/license_texts/ToxSam-open-source-3D-assets-CC0-LICENSE.txt"
+  },
+  {
+    "asset_id": "pm-crystal-crossroads-crystal-small-03",
+    "category": "props",
+    "website_name": "Open Source 3D Assets (ToxSam / Polygonal Mind)",
+    "website_url": "https://github.com/ToxSam/open-source-3D-assets",
+    "source_page_url": "https://raw.githubusercontent.com/ToxSam/open-source-3D-assets/main/data/assets/pm-crystal-crossroads.json",
+    "download_url": "https://raw.githubusercontent.com/ToxSam/cc0-models-Polygonal-Mind/main/projects/crystal-crossroads/Crystal_Small_03.glb",
+    "creator_or_owner": "Polygonal Mind (curated by ToxSam)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Copied into res://assets/third_party/props/ores/ for mineable ore and crystal vein nodes; tinted/emissive materials applied at runtime.",
+    "attribution_text": "Crystal_Small_03 by Polygonal Mind (via ToxSam/open-source-3D-assets, CC0 1.0 Public Domain).",
+    "retrieved_utc": "2026-12-20T23:28:56Z",
+    "sha256": "80dee22d0973b03853c99855db5e09a1cfc3f02e3ef3bb137fdab1f798f53af8",
+    "local_paths": [
+      "assets/third_party/props/ores/pm-crystal-crossroads__Crystal_Small_03.glb"
+    ],
+    "title": "Crystal Small 03",
+    "license_text_path": "assets/third_party/props/license_texts/ToxSam-open-source-3D-assets-CC0-LICENSE.txt"
+  },
+  {
+    "asset_id": "pm-crystal-crossroads-crystal-small-04",
+    "category": "props",
+    "website_name": "Open Source 3D Assets (ToxSam / Polygonal Mind)",
+    "website_url": "https://github.com/ToxSam/open-source-3D-assets",
+    "source_page_url": "https://raw.githubusercontent.com/ToxSam/open-source-3D-assets/main/data/assets/pm-crystal-crossroads.json",
+    "download_url": "https://raw.githubusercontent.com/ToxSam/cc0-models-Polygonal-Mind/main/projects/crystal-crossroads/Crystal_Small_04.glb",
+    "creator_or_owner": "Polygonal Mind (curated by ToxSam)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Copied into res://assets/third_party/props/ores/ for mineable ore and crystal vein nodes; tinted/emissive materials applied at runtime.",
+    "attribution_text": "Crystal_Small_04 by Polygonal Mind (via ToxSam/open-source-3D-assets, CC0 1.0 Public Domain).",
+    "retrieved_utc": "2026-12-20T23:28:56Z",
+    "sha256": "14073becde8bbac8264481b582693ff90737200a34463403271c584d9ec4d9aa",
+    "local_paths": [
+      "assets/third_party/props/ores/pm-crystal-crossroads__Crystal_Small_04.glb"
+    ],
+    "title": "Crystal Small 04",
+    "license_text_path": "assets/third_party/props/license_texts/ToxSam-open-source-3D-assets-CC0-LICENSE.txt"
+  },
+  {
+    "asset_id": "pm-crystal-crossroads-vase-large",
+    "title": "Vase_Large",
+    "local_paths": [
+      "assets/third_party/props/pm_vase_large.glb"
+    ],
+    "category": "props",
+    "website_name": "Open Source 3D Assets (ToxSam / Polygonal Mind)",
+    "website_url": "https://github.com/ToxSam/open-source-3D-assets",
+    "source_page_url": "https://raw.githubusercontent.com/ToxSam/open-source-3D-assets/main/data/assets/pm-crystal-crossroads.json",
+    "download_url": "https://raw.githubusercontent.com/ToxSam/cc0-models-Polygonal-Mind/main/projects/crystal-crossroads/Vase_Large.glb",
+    "creator_or_owner": "Polygonal Mind (curated by ToxSam)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Copied CC0 GLB into props/; toon-shaded via ToonMaterialLibrary",
+    "attribution_text": "\"Vase_Large\" by Polygonal Mind (via ToxSam/open-source-3D-assets), CC0 1.0",
+    "retrieved_utc": "2026-12-20T23:28:56Z",
+    "sha256": "033852560672f188794d548286a3fbb49fec74632777ca427a8af07d4663a25e",
+    "license_text_path": "assets/third_party/props/license_texts/pm-crystal-crossroads-vase-large.txt"
+  },
+  {
+    "asset_id": "polyhaven-prop-seadogs-compass",
+    "title": "Seadog's Compass",
+    "local_paths": [
+      "assets/third_party/props/ph_seadogs_compass.glb"
+    ],
+    "category": "props",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/seadogs_compass",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/seadogs_compass/seadogs_compass_1k.gltf",
+    "creator_or_owner": "Benny Weimer",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
+    "attribution_text": "\"Seadog's Compass\" by Benny Weimer (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "d2df55d302612460362be9ba38d73afd1bf2693b1c77bc78446e444539b8bd82",
+    "license_text_path": "assets/third_party/props/license_texts/polyhaven-prop-seadogs-compass.txt"
+  },
+  {
+    "asset_id": "polyhaven-prop-cannon-01",
+    "title": "Cannon 01",
+    "local_paths": [
+      "assets/third_party/props/ph_cannon_01.glb"
+    ],
+    "category": "props",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/cannon_01",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/cannon_01/cannon_01_1k.gltf",
+    "creator_or_owner": "Yann Kervran, James Ray Cock",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
+    "attribution_text": "\"Cannon 01\" by Yann Kervran, James Ray Cock (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "c6f2a2aab070461c8b13c67afd50e2a3d33fadeadbe00863f08d3404a0d24c9c",
+    "license_text_path": "assets/third_party/props/license_texts/polyhaven-prop-cannon-01.txt"
+  },
+  {
+    "asset_id": "polyhaven-prop-military-crate",
+    "title": "Wooden Military Crate",
+    "local_paths": [
+      "assets/third_party/props/ph_military_crate.glb"
+    ],
+    "category": "props",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/wooden_military_crate",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_military_crate/wooden_military_crate_1k.gltf",
+    "creator_or_owner": "Prabhjinder Singh",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
+    "attribution_text": "\"Wooden Military Crate\" by Prabhjinder Singh (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "ed588380ffcb274264721b4eb86d2133a35880a45dc7bd1969ce49ed14dcb57f",
+    "license_text_path": "assets/third_party/props/license_texts/polyhaven-prop-military-crate.txt"
   }
 ]

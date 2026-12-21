@@ -6,6 +6,13 @@ extends RefCounted
 
 const UITheme := preload("res://scripts/ui/taros_ui_theme.gd")
 const StationPanels := preload("res://scripts/ui/hud_station_panels.gd")
+const MinimapW := preload("res://scripts/ui/minimap_widget.gd")
+
+const COLOR_ODYSSEY := Color(0.94, 0.92, 0.86)
+const COLOR_DEATH := Color(0.98, 0.20, 0.22)
+const COLOR_SHINY := Color(1.0, 0.86, 0.22)
+const COLOR_BOAT := Color(0.32, 0.88, 0.95)
+const COLOR_WORKSTATION := Color(0.95, 0.62, 0.24)
 
 
 static func build(hud: HUDController) -> void:
@@ -32,6 +39,7 @@ static func build(hud: HUDController) -> void:
 
 	StationPanels.make_modal_header(hud, v, "WORLD MAP & ASTRAL WAYGATES")
 	_build_map_preview_section(hud, v)
+	_build_custom_waypoints_section(hud, v)
 	_build_waygate_section(hud, v)
 	_build_crossplay_save_section(hud, v)
 
@@ -53,15 +61,165 @@ static func _build_map_preview_section(hud: HUDController, v: VBoxContainer) -> 
 	v.add_child(hud.worldmap_tex_rect)
 
 	var legend_lbl := Label.new()
-	legend_lbl.text = "Legend: Visited Terrain · Slate=Fog · Gold=Town · Cyan=Waygate · Green=Bed · Magenta=Anchor"
+	legend_lbl.text = "COLOR LEGEND  |  Player: White · NPC: Lt.Green · Boat: Blue · Cave: Brown · Odyssey Ruins: Ivory · Last Death: Red X"
 	legend_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
-	legend_lbl.add_theme_font_size_override("font_size", 11)
+	legend_lbl.add_theme_font_size_override("font_size", 10)
 	legend_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
 	v.add_child(legend_lbl)
+
+	var legend_grid := GridContainer.new()
+	legend_grid.name = "MapColorLegendGrid"
+	legend_grid.columns = 4
+	legend_grid.add_theme_constant_override("h_separation", 8)
+	legend_grid.add_theme_constant_override("v_separation", 2)
+	var legend_items: Array[Dictionary] = [
+		{"l": "★ Solar-Gilded", "c": MinimapW.SHINY_VARIANT_COLORS["Solar-Gilded"]},
+		{"l": "★ Abyssal-Prism", "c": MinimapW.SHINY_VARIANT_COLORS["Abyssal-Prism"]},
+		{"l": "★ Astral-Flame", "c": MinimapW.SHINY_VARIANT_COLORS["Astral-Flame"]},
+		{"l": "★ Frost-Crystal", "c": MinimapW.SHINY_VARIANT_COLORS["Frost-Crystal"]},
+		{"l": "Passive Wild", "c": MinimapW.CREATURE_ROLE_COLORS["passive"]},
+		{"l": "Hostile Wild", "c": MinimapW.CREATURE_ROLE_COLORS["hostile"]},
+		{"l": "Boss", "c": MinimapW.CREATURE_ROLE_COLORS["boss"]},
+		{"l": "Tamed", "c": MinimapW.CREATURE_ROLE_COLORS["tamed"]},
+		{"l": "Blacksmith", "c": MinimapW.WORKSTATION_COLORS["iron_forge"]},
+		{"l": "Mason", "c": MinimapW.WORKSTATION_COLORS["masonry_wheel"]},
+		{"l": "Alchemist", "c": MinimapW.WORKSTATION_COLORS["alchemy_alembic"]},
+		{"l": "Shipwright", "c": MinimapW.WORKSTATION_COLORS["shipwright_bench"]},
+		{"l": "Tailor", "c": MinimapW.WORKSTATION_COLORS["weaver_loom"]},
+		{"l": "Arcanist", "c": MinimapW.WORKSTATION_COLORS["runic_table"]},
+		{"l": "S+/CS Station", "c": MinimapW.WORKSTATION_COLORS["upgrade_station"]},
+		{"l": "Natural Cave", "c": MinimapW.COLOR_CAVE},
+		{"l": "Ore: Spirit/Gold", "c": MinimapW.ORE_COLORS["spirit_crystal"]},
+		{"l": "Ore: Geode/Obs", "c": MinimapW.ORE_COLORS["astral_geode"]},
+		{"l": "Fruit: Elem/Beast", "c": MinimapW.FRUIT_COLORS["elemental"]},
+		{"l": "Fruit: Arcane", "c": MinimapW.FRUIT_COLORS["arcane"]},
+	]
+	for li in legend_items:
+		var chip := HBoxContainer.new()
+		chip.add_theme_constant_override("separation", 4)
+		var sw := ColorRect.new()
+		sw.custom_minimum_size = Vector2(9.0, 9.0)
+		sw.color = li["c"] as Color
+		chip.add_child(sw)
+		var cl := Label.new()
+		cl.text = String(li["l"])
+		cl.add_theme_font_size_override("font_size", 10)
+		cl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
+		chip.add_child(cl)
+		legend_grid.add_child(chip)
+	v.add_child(legend_grid)
 
 	hud.map_info_label = Label.new()
 	hud.map_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(hud.map_info_label)
+
+
+static func _build_custom_waypoints_section(hud: HUDController, v: VBoxContainer) -> void:
+	v.add_child(HSeparator.new())
+	var wp_title := Label.new()
+	wp_title.text = "CUSTOM WAYPOINTS & BEACONS:"
+	wp_title.add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT)
+	v.add_child(wp_title)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var name_edit := LineEdit.new()
+	name_edit.name = "WaypointNameEdit"
+	name_edit.placeholder_text = "Waypoint name..."
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_edit)
+
+	var color_opt := OptionButton.new()
+	color_opt.name = "WaypointColorOption"
+	var preset_names: Array[String] = ["Gold", "Cyan", "Crimson", "Emerald", "Amethyst", "Ivory"]
+	for cname in preset_names:
+		color_opt.add_item(cname)
+	row.add_child(color_opt)
+
+	var wp_list := VBoxContainer.new()
+	wp_list.name = "WaypointListVBox"
+
+	var add_btn := Button.new()
+	add_btn.text = "+ Add Here"
+	add_btn.pressed.connect(func():
+		var pos := Vector3.ZERO
+		if hud.player != null and is_instance_valid(hud.player):
+			pos = hud.player.global_position if hud.player.is_inside_tree() else hud.player.position
+		var chosen_col_name: String = preset_names[clampi(color_opt.selected, 0, preset_names.size() - 1)]
+		var wp: Dictionary = MinimapW.add_waypoint(name_edit.text, pos, MinimapW.resolve_color_preset(chosen_col_name))
+		name_edit.text = ""
+		hud.push_log("Waypoint added: %s" % String(wp.get("name", "Waypoint")))
+		rebuild_waypoint_rows(hud, wp_list)
+		refresh_worldmap_texture(hud)
+	)
+	row.add_child(add_btn)
+
+	var clr_beacon_btn := Button.new()
+	clr_beacon_btn.text = "Clear Beacon"
+	clr_beacon_btn.pressed.connect(func():
+		MinimapW.clear_finder_beacon()
+		hud.push_log("Map beacon cleared.")
+		rebuild_waypoint_rows(hud, wp_list)
+		refresh_worldmap_texture(hud)
+	)
+	row.add_child(clr_beacon_btn)
+	v.add_child(row)
+	v.add_child(wp_list)
+	rebuild_waypoint_rows(hud, wp_list)
+
+
+static func rebuild_waypoint_rows(hud: HUDController, wp_list: VBoxContainer) -> void:
+	if wp_list == null:
+		return
+	for c in wp_list.get_children():
+		c.queue_free()
+	var last_death: Dictionary = MinimapW.get_last_death_waypoint()
+	if not last_death.is_empty():
+		var dp: Vector3 = last_death.get("pos", Vector3.ZERO) as Vector3
+		var drow := HBoxContainer.new()
+		var dlbl := Label.new()
+		dlbl.text = "[X] %s (%.0f, %.0f)" % [String(last_death.get("name", "Last Death")), dp.x, dp.z]
+		dlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dlbl.add_theme_color_override("font_color", COLOR_DEATH)
+		drow.add_child(dlbl)
+		var dbeacon := Button.new()
+		dbeacon.text = "Beacon"
+		dbeacon.pressed.connect(func():
+			MinimapW.set_finder_beacon(dp, String(last_death.get("name", "Last Death")), false, "last_death")
+			hud.push_log("Beacon set to Last Death location.")
+			refresh_worldmap_texture(hud)
+		)
+		drow.add_child(dbeacon)
+		wp_list.add_child(drow)
+	for wp_var in MinimapW.get_waypoints():
+		var wp: Dictionary = wp_var as Dictionary
+		var wid: String = String(wp.get("id", ""))
+		var wpos: Vector3 = wp.get("pos", Vector3.ZERO) as Vector3
+		var wcol: Color = wp.get("color", Color.GOLD) as Color
+		var wrow := HBoxContainer.new()
+		var wlbl := Label.new()
+		wlbl.text = "◆ %s (%.0f, %.0f)" % [String(wp.get("name", "Waypoint")), wpos.x, wpos.z]
+		wlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		wlbl.add_theme_color_override("font_color", wcol)
+		wrow.add_child(wlbl)
+		var b_btn := Button.new()
+		b_btn.text = "Beacon"
+		var cap_name: String = String(wp.get("name", "Waypoint"))
+		b_btn.pressed.connect(func():
+			MinimapW.set_finder_beacon(wpos, cap_name, false, wid)
+			hud.push_log("Beacon set: %s" % cap_name)
+			refresh_worldmap_texture(hud)
+		)
+		wrow.add_child(b_btn)
+		var del_btn := Button.new()
+		del_btn.text = "Delete"
+		del_btn.pressed.connect(func():
+			MinimapW.remove_waypoint(wid)
+			rebuild_waypoint_rows(hud, wp_list)
+			refresh_worldmap_texture(hud)
+		)
+		wrow.add_child(del_btn)
+		wp_list.add_child(wrow)
 
 
 static func _build_waygate_section(hud: HUDController, v: VBoxContainer) -> void:
@@ -232,8 +390,37 @@ static func render_journeymap_image(hud: HUDController, img: Image, center_chunk
 			var ad: Dictionary = a as Dictionary
 			var ac: Vector2i = hud.world.world_to_chunk(ad["pos"] as Vector3)
 			_plot_map_marker(img, (ac.x - center_chunk.x) + half_span, (ac.y - center_chunk.y) + half_span, 0, Color(0.95, 0.35, 0.92))
+	# Naturally occurring caves (Brown)
+	if hud.world.has_method("get_natural_caves"):
+		for cv_var in hud.world.call("get_natural_caves") as Array:
+			var cv: Dictionary = cv_var as Dictionary
+			var cv_c: Vector2i = hud.world.world_to_chunk(cv.get("position", cv.get("pos", Vector3.ZERO)) as Vector3)
+			_plot_map_marker(img, (cv_c.x - center_chunk.x) + half_span, (cv_c.y - center_chunk.y) + half_span, 1, MinimapW.COLOR_CAVE)
+	# Odyssey Sanctuary Ruins island marker
+	var od_pos: Vector3 = MinimapW.resolve_odyssey_ruins_pos(hud.world)
+	var od_c: Vector2i = hud.world.world_to_chunk(od_pos)
+	_plot_map_marker(img, (od_c.x - center_chunk.x) + half_span, (od_c.y - center_chunk.y) + half_span, 1, COLOR_ODYSSEY)
+	# Custom JourneyMap waypoints
+	for wp in MinimapW.get_waypoints():
+		var wc: Vector2i = hud.world.world_to_chunk(wp.get("pos", Vector3.ZERO) as Vector3)
+		_plot_map_marker(img, (wc.x - center_chunk.x) + half_span, (wc.y - center_chunk.y) + half_span, 0, wp.get("color", Color.GOLD) as Color)
+	# Player marker drawn before high-priority Last-Death X & active beacon so nearby alerts stay visible
 	_plot_map_marker(img, half_span, half_span, 1, Color(1.0, 1.0, 1.0))
 	_plot_map_marker(img, half_span + roundi(fwd3.x * 2.0), half_span + roundi(fwd3.z * 2.0), 0, Color(1.0, 0.25, 0.25))
+	# Auto Last-Death waypoint (crimson X)
+	var last_death: Dictionary = MinimapW.get_last_death_waypoint()
+	if not last_death.is_empty():
+		var dc: Vector2i = hud.world.world_to_chunk(last_death.get("pos", Vector3.ZERO) as Vector3)
+		var dx: int = (dc.x - center_chunk.x) + half_span
+		var dy: int = (dc.y - center_chunk.y) + half_span
+		for off: int in [-1, 0, 1]:
+			_plot_map_marker(img, dx + off, dy + off, 0, COLOR_DEATH)
+			_plot_map_marker(img, dx + off, dy - off, 0, COLOR_DEATH)
+	# Der Dino Finder / Waypoint active beacon
+	var beacon: Dictionary = MinimapW.get_active_beacon()
+	if not beacon.is_empty():
+		var bcn_c: Vector2i = hud.world.world_to_chunk(beacon.get("pos", Vector3.ZERO) as Vector3)
+		_plot_map_marker(img, (bcn_c.x - center_chunk.x) + half_span, (bcn_c.y - center_chunk.y) + half_span, 1, beacon.get("color", COLOR_SHINY) as Color)
 
 
 static func render_tactical_minimap_image(hud: HUDController, img: Image, center_pos: Vector3, fwd3: Vector3) -> void:
@@ -298,11 +485,43 @@ static func _paint_minimap_markers(hud: HUDController, img: Image, center_pos: V
 			if bool(g.get("unlocked", false)):
 				_plot_single_world_pt(img, g.get("pos", Vector3.ZERO) as Vector3, center_pos, half_x, half_y, px_per_m, w, h, 1, Color(0.28, 0.94, 1.0))
 		_plot_world_markers(img, hud.teleport_system.personal_anchors, center_pos, half_x, half_y, px_per_m, w, h, 1, Color(0.95, 0.35, 0.92))
-	_plot_world_markers(img, hud.world.npcs, center_pos, half_x, half_y, px_per_m, w, h, 0, Color(0.32, 0.94, 0.58))
+	_plot_world_markers(img, hud.world.npcs, center_pos, half_x, half_y, px_per_m, w, h, 0, MinimapW.COLOR_NPC)
+	if hud.world.has_method("get_natural_caves"):
+		for cv_var in hud.world.call("get_natural_caves") as Array:
+			var cv: Dictionary = cv_var as Dictionary
+			_plot_single_world_pt(img, cv.get("position", cv.get("pos", Vector3.ZERO)) as Vector3, center_pos, half_x, half_y, px_per_m, w, h, 1, MinimapW.COLOR_CAVE)
+	if hud.world.has_method("get_boats"):
+		for b_var in hud.world.call("get_boats") as Array:
+			if b_var is Node3D and is_instance_valid(b_var):
+				var bn := b_var as Node3D
+				_plot_single_world_pt(img, bn.global_position if bn.is_inside_tree() else bn.position, center_pos, half_x, half_y, px_per_m, w, h, 1, MinimapW.COLOR_BOAT)
 	if hud.is_inside_tree() and hud.get_tree() != null:
 		for e_node in hud.get_tree().get_nodes_in_group("enemies"):
 			if e_node is Node3D and is_instance_valid(e_node):
-				_plot_single_world_pt(img, (e_node as Node3D).global_position, center_pos, half_x, half_y, px_per_m, w, h, 0, Color(0.96, 0.26, 0.32))
+				var en := e_node as Node3D
+				var shiny: bool = bool(en.get("is_shiny")) if en.get("is_shiny") != null else false
+				var sv: String = String(en.get("shiny_variant")) if en.get("shiny_variant") != null else ""
+				var is_boss: bool = bool(en.get("is_boss")) if en.get("is_boss") != null else false
+				var is_tamed: bool = bool(en.get("is_tamed")) if en.get("is_tamed") != null else false
+				var is_passive: bool = bool(en.get("is_passive")) if en.get("is_passive") != null else false
+				var role: String = "boss" if is_boss else ("tamed" if is_tamed else ("passive" if is_passive else "hostile"))
+				var ecol: Color = MinimapW.resolve_creature_color(role, shiny, sv)
+				_plot_single_world_pt(img, en.global_position, center_pos, half_x, half_y, px_per_m, w, h, 1 if (shiny or is_boss) else 0, ecol)
+	var od_pos: Vector3 = MinimapW.resolve_odyssey_ruins_pos(hud.world)
+	_plot_single_world_pt(img, od_pos, center_pos, half_x, half_y, px_per_m, w, h, 1, COLOR_ODYSSEY)
+	for wp in MinimapW.get_waypoints():
+		_plot_single_world_pt(img, wp.get("pos", Vector3.ZERO) as Vector3, center_pos, half_x, half_y, px_per_m, w, h, 1, wp.get("color", Color.GOLD) as Color)
+	var last_death: Dictionary = MinimapW.get_last_death_waypoint()
+	if not last_death.is_empty():
+		var dp: Vector3 = last_death.get("pos", Vector3.ZERO) as Vector3
+		var dpx: int = roundi(half_x + (dp.x - center_pos.x) * px_per_m)
+		var dpy: int = roundi(half_y + (dp.z - center_pos.z) * px_per_m)
+		for off: int in [-1, 0, 1]:
+			_plot_map_marker(img, dpx + off, dpy + off, 0, COLOR_DEATH)
+			_plot_map_marker(img, dpx + off, dpy - off, 0, COLOR_DEATH)
+	var beacon: Dictionary = MinimapW.get_active_beacon()
+	if not beacon.is_empty():
+		_plot_single_world_pt(img, beacon.get("pos", Vector3.ZERO) as Vector3, center_pos, half_x, half_y, px_per_m, w, h, 1, beacon.get("color", COLOR_SHINY) as Color)
 	var cx: int = roundi(half_x)
 	var cy: int = roundi(half_y)
 	_plot_map_marker(img, cx, cy, 1, Color(1.0, 1.0, 1.0))
@@ -336,7 +555,8 @@ static func refresh_minimap_texture(hud: HUDController) -> void:
 		hud._minimap_chevron.set("heading_dir", f2.normalized() if f2.length_squared() > 0.0001 else Vector2(0.0, -1.0))
 		hud._minimap_chevron.queue_redraw()
 	if hud.minimap_footer_label != null:
-		hud.minimap_footer_label.text = "[%d, %d] · ±96m" % [pc.x, pc.y]
+		var in_cave: bool = hud.world.has_method("is_position_in_cave") and bool(hud.world.call("is_position_in_cave", hud.player.global_position))
+		hud.minimap_footer_label.text = ("%s[%d, %d] · ±96m" % ["Cave · " if in_cave else "", pc.x, pc.y])
 
 
 static func refresh_worldmap_texture(hud: HUDController) -> void:

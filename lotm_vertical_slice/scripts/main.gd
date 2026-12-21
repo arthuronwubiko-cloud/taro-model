@@ -14,6 +14,9 @@ var story_system: StoryAndFactionSystem
 var settings_system: SettingsSystem
 var command_system: CommandSystem
 var aura_haki: AuraHakiSystem
+var fruit_system: FruitPowerSystem
+var job_crafting: JobCraftingSystem
+var villager_trades: VillagerTradeSystem
 var skill_tree: SkillTreeSystem
 var world_manager: WorldManager
 var player: PlayerController
@@ -21,6 +24,9 @@ var core_loop: CoreLoopSystem
 var combat_feedback: CombatFeedbackSystem
 var release_diagnostics: ReleaseDiagnostics
 var weather_system: WeatherCrisisSystem
+var sleep_system: SleepAndInsomniaSystem
+var spyglass_inspector: SpyglassInspector
+var creature_storage: CreatureStorageSystem
 var _remote_player_nodes: Dictionary = {}
 var _handled_network_nonces: Dictionary = {}
 var hud: HUDController
@@ -82,6 +88,17 @@ func _ready() -> void:
 	aura_haki.name = "AuraHakiSystem"
 	add_child(aura_haki)
 
+	fruit_system = FruitPowerSystem.new()
+	fruit_system.name = "FruitPowerSystem"
+	fruit_system.aura_haki = aura_haki
+	add_child(fruit_system)
+
+	job_crafting = JobCraftingSystem.new()
+	job_crafting.name = "JobCraftingSystem"
+	job_crafting.combat_and_crafting = combat_and_crafting
+	job_crafting.progression = progression
+	add_child(job_crafting)
+
 	skill_tree = SkillTreeSystem.new()
 	skill_tree.name = "SkillTreeSystem"
 	add_child(skill_tree)
@@ -110,7 +127,8 @@ func _ready() -> void:
 
 	player = PlayerController.new()
 	player.name = "Player"
-	player.position = Vector3(0.0, 2.2, 6.0)
+	var spawn_y: float = world_manager.get_terrain_height(0.0, 6.0) + 0.05 if world_manager != null else 0.05
+	player.position = Vector3(0.0, spawn_y, 6.0)
 	add_child(player)
 	player.setup(progression, combat_and_crafting, racial_abilities, world_manager, online_crossplay, teleport_system, story_system, dialogue_system, aura_haki, skill_tree)
 
@@ -120,6 +138,11 @@ func _ready() -> void:
 	world_manager.weather_system = weather_system
 	player.weather_system = weather_system
 	weather_system.setup(world_manager, player, low_spec_optimizer, settings_system)
+
+	sleep_system = SleepAndInsomniaSystem.new()
+	sleep_system.name = "SleepAndInsomniaSystem"
+	add_child(sleep_system)
+	world_manager.sleep_system = sleep_system
 
 	combat_feedback = CombatFeedbackSystem.new()
 	combat_feedback.name = "CombatFeedbackSystem"
@@ -245,6 +268,41 @@ func _ready() -> void:
 	)
 
 	_spawn_biome_ark_creatures()
+	fruit_system.fruit_event.connect(hud.push_log)
+	fruit_system.audio_manager = audio_manager
+	fruit_system.spawn_world_fruit_pickups(world_manager, world_manager)
+	if job_crafting != null:
+		job_crafting.audio_manager = audio_manager
+		job_crafting.crafting_event.connect(hud.push_log)
+		job_crafting.spawn_village_workstations(world_manager, world_manager)
+		hud.attach_job_crafting(job_crafting)
+	creature_storage = CreatureStorageSystem.new()
+	creature_storage.name = "CreatureStorageSystem"
+	add_child(creature_storage)
+	spyglass_inspector = SpyglassInspector.new()
+	spyglass_inspector.name = "SpyglassInspector"
+	spyglass_inspector.job_crafting = job_crafting
+	spyglass_inspector.creature_storage = creature_storage
+	add_child(spyglass_inspector)
+	hud.attach_spyglass(spyglass_inspector)
+	villager_trades = VillagerTradeSystem.new()
+	villager_trades.name = "VillagerTradeSystem"
+	add_child(villager_trades)
+	villager_trades.bind_systems(progression, combat_and_crafting, fruit_system, dialogue_system)
+	villager_trades.bind_job_crafting_system(job_crafting)
+	villager_trades.sync_villagers_from_world(world_manager.npcs)
+	villager_trades.villager_theft_reacted.connect(func(_id: String, _ws: String, msg: String):
+		hud.push_log(msg)
+	)
+	villager_trades.villager_tier_up.connect(func(nid: String, new_tier: int, tier_name: String):
+		hud.push_log("%s promoted to Tier %d (%s)!" % [nid, new_tier, tier_name])
+	)
+	hud.attach_villager_trades(villager_trades)
+	sleep_system.insomnia_changed.connect(func(days: int, mult: float):
+		villager_trades.on_day_changed(days)
+		if days >= SleepAndInsomniaSystem.INSOMNIA_STEP_DAYS:
+			hud.push_log("Restless: Day %d — Mob Spawns %.1fx, find a Bed!" % [days, mult])
+	)
 	world_manager.chunk_built.connect(_on_world_chunk_built)
 	world_manager.world_seed_changed.connect(_on_world_seed_changed)
 	world_manager.placed_portal_changed.connect(hud._rebuild_waygate_buttons)
@@ -287,9 +345,22 @@ func _on_world_chunk_built(coord: Vector2i, center: Vector3, biome: String) -> v
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int((world_manager.world_seed * 2654435761) ^ (coord.x * 92821) ^ (coord.y * 68917) ^ 0x5bd1)
 	var low_spec := low_spec_optimizer != null and low_spec_optimizer.is_8gb_hdd_profile_active
-	var count := rng.randi_range(0, 1 if low_spec else 2)
-	if count == 0:
+	var spawn_mult: float = world_manager.get_mob_spawn_rate_multiplier() if world_manager != null else 1.0
+	var base_max: int = 1 if low_spec else 2
+	var base_count: int = rng.randi_range(0, base_max)
+	if base_count == 0:
 		return
+	var count: int = maxi(1, int(round(float(base_count) * spawn_mult)))
+	var active_wild: int = 0
+	for k_key in _chunk_creatures.keys():
+		var arr_e: Array = _chunk_creatures[k_key] as Array
+		for e_node in arr_e:
+			if is_instance_valid(e_node):
+				active_wild += 1
+	var cap: int = world_manager.get_scaled_enemy_spawn_cap() if world_manager != null else SleepAndInsomniaSystem.BASE_ENEMY_SPAWN_CAP
+	if active_wild >= cap:
+		return
+	count = mini(count, cap - active_wild)
 	var list: Array = FAR_SPECIES[biome]
 	var made: Array = []
 	for k in range(count):
@@ -485,3 +556,20 @@ func register_enemy_defeat_handler(enemy: EnemyEntity, sp_name: String) -> void:
 		if skill_tree and skill_tree.has_skill("w_key_void") and teleport_system:
 			teleport_system.blink_cooldown_remaining = 0.0
 	)
+
+
+func _process(delta: float) -> void:
+	if creature_storage == null or job_crafting == null:
+		return
+	var has_hatchery := false
+	var has_nanny := false
+	for ws_var in job_crafting.world_workstations:
+		var sid := String((ws_var as Dictionary).get("station_id", ""))
+		if sid == "creature_hatchery":
+			has_hatchery = true
+		elif sid == "creature_nanny":
+			has_nanny = true
+	if has_hatchery:
+		creature_storage.tick_hatchery(delta)
+	if has_nanny:
+		creature_storage.tick_nanny_imprint(delta)

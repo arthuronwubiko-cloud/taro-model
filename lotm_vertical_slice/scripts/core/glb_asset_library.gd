@@ -78,7 +78,15 @@ const MODEL_PATHS := {
 	"char_peasant_male_parted": "res://assets/third_party/characters/Peasant_Male_SimpleParted.glb",
 	"char_peasant_male_buzzed": "res://assets/third_party/characters/Peasant_Male_Buzzed.glb",
 	"char_peasant_female_long": "res://assets/third_party/characters/Peasant_Female_Long.glb",
-	"char_peasant_female_buns": "res://assets/third_party/characters/Peasant_Female_Buns.glb"
+	"char_peasant_female_buns": "res://assets/third_party/characters/Peasant_Female_Buns.glb",
+	"char_vm_blacksmith": "res://assets/third_party/characters/vm_blacksmith_npc.glb",
+	"char_vm_forest_elf": "res://assets/third_party/characters/vm_forest_elf.glb",
+	"char_vm_golden_oracle": "res://assets/third_party/characters/vm_golden_oracle.glb",
+	"char_vm_straw_hat_farmer": "res://assets/third_party/characters/vm_straw_hat_farmer.glb",
+	"char_vm_vampire_elf": "res://assets/third_party/characters/vm_vampire_elf.glb",
+	"char_vm_burgundy_witch": "res://assets/third_party/characters/vm_burgundy_witch.glb",
+	"char_vm_masked_jester": "res://assets/third_party/characters/vm_masked_jester.glb",
+	"char_vm_elf_officer": "res://assets/third_party/characters/vm_elf_officer.glb"
 }
 
 static var _packed_cache: Dictionary = {}

@@ -506,9 +506,20 @@ func _play_clip_on_bus(
 func play_villain_taunt(species_name: String, world_pos: Vector3 = Vector3.ZERO) -> String:
 	_ensure_voice_cast_loaded()
 	var villains: Dictionary = _voice_cast_data.get("villains", {}) as Dictionary
-	if not villains.has(species_name):
+	var lookup_key: String = species_name
+	if not villains.has(lookup_key):
+		var norm_key: String = species_name.strip_edges().replace(" ", "_")
+		if villains.has(norm_key):
+			lookup_key = norm_key
+		else:
+			var low_key: String = norm_key.to_lower()
+			for vk in villains.keys():
+				if String(vk).to_lower() == low_key:
+					lookup_key = String(vk)
+					break
+	if not villains.has(lookup_key):
 		return ""
-	var pool: Array = villains[species_name] as Array
+	var pool: Array = villains[lookup_key] as Array
 	if pool.is_empty():
 		return ""
 	var picked: Dictionary = pool[randi() % pool.size()] as Dictionary

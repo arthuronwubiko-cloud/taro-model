@@ -258,5 +258,446 @@
       "assets/third_party/weapons/q_smg_1.glb": "94cef4b40bb3fd0fad3210a50998a6b273daa45e6d49532938475296a0c653ac"
     },
     "license_text_path": "assets/third_party/weapons/license_texts/quaternius-ultimate-guns.txt"
+  },
+  {
+    "asset_id": "polyhaven-wpn-antique-katana-01",
+    "title": "Antique Katana 01",
+    "local_paths": [
+      "assets/third_party/weapons/ph_katana.glb"
+    ],
+    "category": "weapons",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/antique_katana_01",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/antique_katana_01/antique_katana_01_1k.gltf",
+    "creator_or_owner": "Tal Swicegood",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
+    "attribution_text": "\"Antique Katana 01\" by Tal Swicegood (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "d9b76e75a187cc4d6222a619b4f75137385f47bd337ce2739b16b90d13b6dfdf",
+    "license_text_path": "assets/third_party/weapons/license_texts/polyhaven-wpn-antique-katana-01.txt"
+  },
+  {
+    "asset_id": "polyhaven-wpn-antique-estoc",
+    "title": "Antique Estoc",
+    "local_paths": [
+      "assets/third_party/weapons/ph_estoc.glb"
+    ],
+    "category": "weapons",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/antique_estoc",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/antique_estoc/antique_estoc_1k.gltf",
+    "creator_or_owner": "James Ray Cock, Ulan Cabanilla",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
+    "attribution_text": "\"Antique Estoc\" by James Ray Cock, Ulan Cabanilla (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "631102046886795a49ec867337fa7184459acd933320176527a44ad772b91a27",
+    "license_text_path": "assets/third_party/weapons/license_texts/polyhaven-wpn-antique-estoc.txt"
+  },
+  {
+    "asset_id": "polyhaven-wpn-machete",
+    "title": "Machete",
+    "local_paths": [
+      "assets/third_party/weapons/ph_machete.glb"
+    ],
+    "category": "weapons",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/machete",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/machete/machete_1k.gltf",
+    "creator_or_owner": "Ulan Cabanilla",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
+    "attribution_text": "\"Machete\" by Ulan Cabanilla (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "5cabd1fb787432026c95dbddc99a6ab42e9f681ab3978fdaff485fe8b35e3abd",
+    "license_text_path": "assets/third_party/weapons/license_texts/polyhaven-wpn-machete.txt"
+  },
+  {
+    "asset_id": "polyhaven-wpn-bolt-action-rifle",
+    "title": "Bolt Action Rifle 7.62",
+    "local_paths": [
+      "assets/third_party/weapons/ph_bolt_action_rifle.glb"
+    ],
+    "category": "weapons",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/bolt_action_rifle_7_62",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/bolt_action_rifle_7_62/bolt_action_rifle_7_62_1k.gltf",
+    "creator_or_owner": "Mateusz Sadek",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
+    "attribution_text": "\"Bolt Action Rifle 7.62\" by Mateusz Sadek (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "8f5b1a8852a1726a6447da12b895beb12af4b99aeca831bce3081c422a9608b5",
+    "license_text_path": "assets/third_party/weapons/license_texts/polyhaven-wpn-bolt-action-rifle.txt"
+  },
+  {
+    "asset_id": "polyhaven-wpn-service-pistol",
+    "title": "Service Pistol",
+    "local_paths": [
+      "assets/third_party/weapons/ph_service_pistol.glb"
+    ],
+    "category": "weapons",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/service_pistol",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/service_pistol/service_pistol_1k.gltf",
+    "creator_or_owner": "Mateusz Sadek",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
+    "attribution_text": "\"Service Pistol\" by Mateusz Sadek (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "cfa7cd8ecacfe8fd3ac1c188e22e22869b846fa00bccb1935730b591f13c81f9",
+    "license_text_path": "assets/third_party/weapons/license_texts/polyhaven-wpn-service-pistol.txt"
+  },
+  {
+    "asset_id": "polyhaven-wpn-kite-shield",
+    "title": "Kite Shield",
+    "local_paths": [
+      "assets/third_party/weapons/ph_kite_shield.glb"
+    ],
+    "category": "weapons",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/kite_shield",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/kite_shield/kite_shield_1k.gltf",
+    "creator_or_owner": "Ulan Cabanilla",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
+    "attribution_text": "\"Kite Shield\" by Ulan Cabanilla (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "76e9526ab2f143570dd69f969662edec2a75cc99e69b4dbf3ee1dc0eca7beb79",
+    "license_text_path": "assets/third_party/weapons/license_texts/polyhaven-wpn-kite-shield.txt"
+  },
+  {
+    "asset_id": "polyhaven-wpn-hatchet",
+    "title": "Hatchet",
+    "local_paths": [
+      "assets/third_party/weapons/ph_hatchet.glb"
+    ],
+    "category": "weapons",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/hatchet",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/hatchet/hatchet_1k.gltf",
+    "creator_or_owner": "James Ray Cock, Ulan Cabanilla",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
+    "attribution_text": "\"Hatchet\" by James Ray Cock, Ulan Cabanilla (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "75f4aa4109c44ce173217a230456c6a8fff5e981996f34e7c43f56ebc1884688",
+    "license_text_path": "assets/third_party/weapons/license_texts/polyhaven-wpn-hatchet.txt"
+  },
+  {
+    "asset_id": "polyhaven-wpn-sledgehammer-01",
+    "title": "Sledgehammer 01",
+    "local_paths": [
+      "assets/third_party/weapons/ph_sledgehammer.glb"
+    ],
+    "category": "weapons",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/sledgehammer_01",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/sledgehammer_01/sledgehammer_01_1k.gltf",
+    "creator_or_owner": "Dylan Guzman",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
+    "attribution_text": "\"Sledgehammer 01\" by Dylan Guzman (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "14090d9451ff292e8bec30b01355c9adc5c7f63130bf4f082af75429cc6a46cb",
+    "license_text_path": "assets/third_party/weapons/license_texts/polyhaven-wpn-sledgehammer-01.txt"
+  },
+  {
+    "asset_id": "polyhaven-wpn-cross-pein-hammer",
+    "title": "Cross Pein Hammer",
+    "local_paths": [
+      "assets/third_party/weapons/ph_cross_pein_hammer.glb"
+    ],
+    "category": "weapons",
+    "website_name": "Poly Haven",
+    "website_url": "https://polyhaven.com",
+    "source_page_url": "https://polyhaven.com/a/cross_pein_hammer",
+    "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/cross_pein_hammer/cross_pein_hammer_1k.gltf",
+    "creator_or_owner": "Tics",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB (textures capped at 512px)",
+    "attribution_text": "\"Cross Pein Hammer\" by Tics (Poly Haven), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "b0def5ee4e25f396e9eb863998ee9c9ce7588fe1598d71c138a08264c1ca4390",
+    "license_text_path": "assets/third_party/weapons/license_texts/polyhaven-wpn-cross-pein-hammer.txt"
+  },
+  {
+    "asset_id": "kaykit-adv-crossbow-1handed",
+    "title": "KayKit crossbow 1handed",
+    "local_paths": [
+      "assets/third_party/weapons/kk_crossbow_1h.glb"
+    ],
+    "category": "weapons",
+    "website_name": "KayKit (GitHub)",
+    "website_url": "https://kaylousberg.com",
+    "source_page_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "download_url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/gltf/crossbow_1handed.gltf",
+    "creator_or_owner": "Kay Lousberg (KayKit)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB",
+    "attribution_text": "\"KayKit crossbow 1handed\" by Kay Lousberg (KayKit) (KayKit (GitHub)), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "932cddce1a697d19334f1f9c8dbdc228e0d04a9e5d29e294938419a85d1b542d",
+    "license_text_path": "assets/third_party/weapons/license_texts/kaykit-adv-crossbow-1handed.txt"
+  },
+  {
+    "asset_id": "kaykit-adv-crossbow-2handed",
+    "title": "KayKit crossbow 2handed",
+    "local_paths": [
+      "assets/third_party/weapons/kk_crossbow_2h.glb"
+    ],
+    "category": "weapons",
+    "website_name": "KayKit (GitHub)",
+    "website_url": "https://kaylousberg.com",
+    "source_page_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "download_url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/gltf/crossbow_2handed.gltf",
+    "creator_or_owner": "Kay Lousberg (KayKit)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB",
+    "attribution_text": "\"KayKit crossbow 2handed\" by Kay Lousberg (KayKit) (KayKit (GitHub)), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "468ebd677dc16b6b0ce970c9c634388eadb866befb1f54eddfa0099d8a17ad91",
+    "license_text_path": "assets/third_party/weapons/license_texts/kaykit-adv-crossbow-2handed.txt"
+  },
+  {
+    "asset_id": "kaykit-skel-crossbow",
+    "title": "KayKit Skeleton Crossbow",
+    "local_paths": [
+      "assets/third_party/weapons/kk_crossbow_skeleton.glb"
+    ],
+    "category": "weapons",
+    "website_name": "KayKit (GitHub)",
+    "website_url": "https://kaylousberg.com",
+    "source_page_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0",
+    "download_url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_character_pack_skeletons/Assets/gltf/Skeleton_Crossbow.gltf",
+    "creator_or_owner": "Kay Lousberg (KayKit)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB",
+    "attribution_text": "\"KayKit Skeleton Crossbow\" by Kay Lousberg (KayKit) (KayKit (GitHub)), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "d51eb86feb2731427529967bea9e35b14f71c0eeb08674118781fd0377fcb13f",
+    "license_text_path": "assets/third_party/weapons/license_texts/kaykit-skel-crossbow.txt"
+  },
+  {
+    "asset_id": "kaykit-adv-staff",
+    "title": "KayKit staff",
+    "local_paths": [
+      "assets/third_party/weapons/kk_staff.glb"
+    ],
+    "category": "weapons",
+    "website_name": "KayKit (GitHub)",
+    "website_url": "https://kaylousberg.com",
+    "source_page_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "download_url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/gltf/staff.gltf",
+    "creator_or_owner": "Kay Lousberg (KayKit)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB",
+    "attribution_text": "\"KayKit staff\" by Kay Lousberg (KayKit) (KayKit (GitHub)), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "14579eea0e31dd91affa1cd7abe88aac1a4a5cf14c8eba588f63b2cf133744a7",
+    "license_text_path": "assets/third_party/weapons/license_texts/kaykit-adv-staff.txt"
+  },
+  {
+    "asset_id": "kaykit-skel-staff",
+    "title": "KayKit Skeleton Staff",
+    "local_paths": [
+      "assets/third_party/weapons/kk_staff_skeleton.glb"
+    ],
+    "category": "weapons",
+    "website_name": "KayKit (GitHub)",
+    "website_url": "https://kaylousberg.com",
+    "source_page_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0",
+    "download_url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_character_pack_skeletons/Assets/gltf/Skeleton_Staff.gltf",
+    "creator_or_owner": "Kay Lousberg (KayKit)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB",
+    "attribution_text": "\"KayKit Skeleton Staff\" by Kay Lousberg (KayKit) (KayKit (GitHub)), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "92b6dfe64a4921034b73187cdadde8325d5f0510c486858f9ac94525d59a9018",
+    "license_text_path": "assets/third_party/weapons/license_texts/kaykit-skel-staff.txt"
+  },
+  {
+    "asset_id": "kaykit-adv-wand",
+    "title": "KayKit wand",
+    "local_paths": [
+      "assets/third_party/weapons/kk_wand.glb"
+    ],
+    "category": "weapons",
+    "website_name": "KayKit (GitHub)",
+    "website_url": "https://kaylousberg.com",
+    "source_page_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "download_url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/gltf/wand.gltf",
+    "creator_or_owner": "Kay Lousberg (KayKit)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB",
+    "attribution_text": "\"KayKit wand\" by Kay Lousberg (KayKit) (KayKit (GitHub)), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "d316a6ae7867d2d97cb824d4f10ba13121459e8b1429a2ea4a170eb1001c6233",
+    "license_text_path": "assets/third_party/weapons/license_texts/kaykit-adv-wand.txt"
+  },
+  {
+    "asset_id": "kaykit-adv-quiver",
+    "title": "KayKit quiver",
+    "local_paths": [
+      "assets/third_party/weapons/kk_quiver.glb"
+    ],
+    "category": "weapons",
+    "website_name": "KayKit (GitHub)",
+    "website_url": "https://kaylousberg.com",
+    "source_page_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "download_url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/gltf/quiver.gltf",
+    "creator_or_owner": "Kay Lousberg (KayKit)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB",
+    "attribution_text": "\"KayKit quiver\" by Kay Lousberg (KayKit) (KayKit (GitHub)), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "6819661479027f243ba1d123e019e98742fdba33f2b7e5abf4cb9b7cf10db96d",
+    "license_text_path": "assets/third_party/weapons/license_texts/kaykit-adv-quiver.txt"
+  },
+  {
+    "asset_id": "kaykit-adv-arrow",
+    "title": "KayKit arrow",
+    "local_paths": [
+      "assets/third_party/weapons/kk_arrow.glb"
+    ],
+    "category": "weapons",
+    "website_name": "KayKit (GitHub)",
+    "website_url": "https://kaylousberg.com",
+    "source_page_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "download_url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/gltf/arrow.gltf",
+    "creator_or_owner": "Kay Lousberg (KayKit)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB",
+    "attribution_text": "\"KayKit arrow\" by Kay Lousberg (KayKit) (KayKit (GitHub)), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "b005ae878ff2a91a83481f7273f07aee56f9a92e2510631cf71d8a3dd46974ae",
+    "license_text_path": "assets/third_party/weapons/license_texts/kaykit-adv-arrow.txt"
+  },
+  {
+    "asset_id": "kaykit-adv-shield-round",
+    "title": "KayKit shield round",
+    "local_paths": [
+      "assets/third_party/weapons/kk_shield_round.glb"
+    ],
+    "category": "weapons",
+    "website_name": "KayKit (GitHub)",
+    "website_url": "https://kaylousberg.com",
+    "source_page_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "download_url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/gltf/shield_round.gltf",
+    "creator_or_owner": "Kay Lousberg (KayKit)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB",
+    "attribution_text": "\"KayKit shield round\" by Kay Lousberg (KayKit) (KayKit (GitHub)), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "46009242d7ec3920c4bd337ba6ad552e1923bddd37df4277393382c233c3595d",
+    "license_text_path": "assets/third_party/weapons/license_texts/kaykit-adv-shield-round.txt"
+  },
+  {
+    "asset_id": "kaykit-adv-shield-spikes",
+    "title": "KayKit shield spikes",
+    "local_paths": [
+      "assets/third_party/weapons/kk_shield_spikes.glb"
+    ],
+    "category": "weapons",
+    "website_name": "KayKit (GitHub)",
+    "website_url": "https://kaylousberg.com",
+    "source_page_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "download_url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/gltf/shield_spikes.gltf",
+    "creator_or_owner": "Kay Lousberg (KayKit)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB",
+    "attribution_text": "\"KayKit shield spikes\" by Kay Lousberg (KayKit) (KayKit (GitHub)), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "bd3ff83843531fb145e29c9f4e1b27aea4f934b3401c0ae12212e41ecb22f900",
+    "license_text_path": "assets/third_party/weapons/license_texts/kaykit-adv-shield-spikes.txt"
+  },
+  {
+    "asset_id": "kaykit-adv-shield-square",
+    "title": "KayKit shield square",
+    "local_paths": [
+      "assets/third_party/weapons/kk_shield_square.glb"
+    ],
+    "category": "weapons",
+    "website_name": "KayKit (GitHub)",
+    "website_url": "https://kaylousberg.com",
+    "source_page_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "download_url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/gltf/shield_square.gltf",
+    "creator_or_owner": "Kay Lousberg (KayKit)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB",
+    "attribution_text": "\"KayKit shield square\" by Kay Lousberg (KayKit) (KayKit (GitHub)), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "18b35c9c2e5c59b5eb7ca7a7baa39b9e1a405f8b9447921e090ff5c45cbb476d",
+    "license_text_path": "assets/third_party/weapons/license_texts/kaykit-adv-shield-square.txt"
+  },
+  {
+    "asset_id": "kaykit-adv-shield-badge",
+    "title": "KayKit shield badge",
+    "local_paths": [
+      "assets/third_party/weapons/kk_shield_badge.glb"
+    ],
+    "category": "weapons",
+    "website_name": "KayKit (GitHub)",
+    "website_url": "https://kaylousberg.com",
+    "source_page_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "download_url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/addons/kaykit_character_pack_adventures/Assets/gltf/shield_badge.gltf",
+    "creator_or_owner": "Kay Lousberg (KayKit)",
+    "license_name": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "commercial_use": true,
+    "modifications_made": "Packed self-contained GLB",
+    "attribution_text": "\"KayKit shield badge\" by Kay Lousberg (KayKit) (KayKit (GitHub)), CC0 1.0",
+    "retrieved_utc": "2026-12-21T00:00:00Z",
+    "sha256": "7c90576225f00d3403c17ec86c30d219be727f59e0f1f17bc8997e018abdb652",
+    "license_text_path": "assets/third_party/weapons/license_texts/kaykit-adv-shield-badge.txt"
   }
 ]

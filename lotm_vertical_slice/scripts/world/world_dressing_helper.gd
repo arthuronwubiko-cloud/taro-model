@@ -116,23 +116,30 @@ static func _spawn_prop_glb(
 	inst.scale = Vector3.ONE * scale_mul
 	return inst
 
+static func _tag_practical_light(light: OmniLight3D, base_energy: float) -> void:
+	if light == null:
+		return
+	light.light_energy = base_energy
+	light.set_meta("base_energy", base_energy)
+	light.add_to_group("taros_practical_light")
+
 static func _add_street_lamp(pos: Vector3, yaw_deg: float, add_cb: Callable) -> void:
 	var lamp := _spawn_prop_glb("%s/ph_street_lamp.glb" % PROP_ROOT, pos, yaw_deg, 1.0, "prop")
 	if lamp == null:
 		return
 	var light := OmniLight3D.new()
 	light.position = Vector3(0.0, 3.45, 0.0)
-	light.light_color = Color(1.0, 0.78, 0.42)
-	light.light_energy = 1.85
-	light.omni_range = 15.0
+	light.light_color = Color(1.0, 0.84, 0.56)
+	light.omni_range = 14.0
 	light.shadow_enabled = false
 	light.light_bake_mode = Light3D.BAKE_DISABLED
+	_tag_practical_light(light, 1.55)
 	lamp.add_child(light)
 	add_cb.call(lamp)
 
 static func build_dawnlight_plaza(world: Node3D, add_cb: Callable) -> void:
-	var cobble_mat := get_pbr_toon_material("cobblestone", 12.0, "stone", Color(0.86, 0.85, 0.84))
-	var curb_mat := get_pbr_toon_material("stone_wall", 4.5, "stone", Color(0.76, 0.74, 0.72))
+	var cobble_mat := get_pbr_toon_material("cobblestone", 12.0, "stone", Color(0.76, 0.75, 0.74))
+	var curb_mat := get_pbr_toon_material("stone_wall", 4.5, "stone", Color(0.68, 0.67, 0.66))
 
 	# 1. Main Cobblestone Courtyard Disc (flush at Y=0.03 across flat hub radius 17.5m)
 	var plaza_body := StaticBody3D.new()
@@ -169,7 +176,7 @@ static func build_dawnlight_plaza(world: Node3D, add_cb: Callable) -> void:
 		walk_mi.mesh = walk_box
 		walk_mi.position.y = -0.055
 		walk_mi.rotation_degrees.y = rot_y
-		walk_mi.material_override = get_pbr_toon_material("cobblestone", 8.0, "stone", Color(0.82, 0.80, 0.78))
+		walk_mi.material_override = get_pbr_toon_material("cobblestone", 8.0, "stone", Color(0.72, 0.70, 0.69))
 		plaza_body.add_child(walk_mi)
 
 	var p_col := CollisionShape3D.new()
@@ -238,10 +245,10 @@ static func build_dawnlight_plaza(world: Node3D, add_cb: Callable) -> void:
 	var f_light := OmniLight3D.new()
 	f_light.position = Vector3(0.0, 2.2, 0.0)
 	f_light.light_color = Color(0.45, 0.82, 1.0)
-	f_light.light_energy = 1.45
-	f_light.omni_range = 10.5
+	f_light.omni_range = 10.0
 	f_light.shadow_enabled = false
 	f_light.light_bake_mode = Light3D.BAKE_DISABLED
+	_tag_practical_light(f_light, 1.15)
 	fountain.add_child(f_light)
 
 	var f_col := CollisionShape3D.new()
@@ -289,6 +296,12 @@ static func build_dawnlight_plaza(world: Node3D, add_cb: Callable) -> void:
 		["%s/q_flowers.glb" % ENV_ROOT, Vector3(3.0, 0.0, 2.8), 75.0, 1.2, Vector3.ZERO],
 		["%s/q_flowers.glb" % ENV_ROOT, Vector3(-3.0, 0.0, -2.8), 140.0, 1.2, Vector3.ZERO],
 		["%s/q_flowers.glb" % ENV_ROOT, Vector3(3.0, 0.0, -2.8), 210.0, 1.2, Vector3.ZERO],
+		["%s/pm_vase_large.glb" % PROP_ROOT, Vector3(-2.6, 0.0, 18.0), 15.0, 0.72, Vector3.ZERO],
+		["%s/pm_vase_large.glb" % PROP_ROOT, Vector3(2.6, 0.0, 18.0), -25.0, 0.72, Vector3.ZERO],
+		["%s/pm_vase_large.glb" % PROP_ROOT, Vector3(11.6, 0.0, 4.2), 60.0, 0.62, Vector3.ZERO],
+		["%s/pm_vase_large.glb" % PROP_ROOT, Vector3(-13.2, 0.0, 8.2), -45.0, 0.62, Vector3.ZERO],
+		["%s/ph_lantern.glb" % PROP_ROOT, Vector3(-1.8, 0.0, 16.4), 0.0, 0.9, Vector3.ZERO],
+		["%s/ph_lantern.glb" % PROP_ROOT, Vector3(1.8, 0.0, 16.4), 180.0, 0.9, Vector3.ZERO],
 	]
 	for p in props:
 		var pp: Vector3 = p[1] as Vector3
@@ -320,45 +333,37 @@ static func build_grapple_watchtower(idx: int, terrain_y: float, pos_xz: Vector2
 	# Stone masonry foundation plinth extending below water/terrain slopes
 	var plinth := MeshInstance3D.new()
 	var pbox := BoxMesh.new()
-	pbox.size = Vector3(5.2, 6.0, 5.2)
+	pbox.size = Vector3(3.8, 4.4, 3.8)
 	plinth.mesh = pbox
-	plinth.position.y = -2.2
-	plinth.material_override = get_pbr_toon_material("stone_wall", 2.5, "stone")
+	plinth.position.y = -1.5
+	plinth.material_override = get_pbr_toon_material("stone_wall", 2.5, "stone", Color(0.70, 0.69, 0.68))
 	tower.add_child(plinth)
 
-	# Real medieval watchtower GLB (alternating stone & fortified timber watchtowers)
+	# Real medieval watchtower GLB — preserve authentic stone/wood/crimson GLB material colors!
 	var model_path := "%s/q_watchtower_stone.glb" % ENV_ROOT if (idx % 2 == 0) else "%s/q_watchtower_wood.glb" % ENV_ROOT
 	var glb := Model3DLoader.load_third_party_glb(model_path)
 	if glb != null:
-		glb.position.y = 0.65
+		glb.position.y = 0.45
+		glb.scale = Vector3.ONE * 0.72
 		glb.rotation_degrees.y = float(idx) * 45.0
 		ToonMaterialLibrary.apply_to(glb, "building", {"outline": false})
 		tower.add_child(glb)
 
-	# Brass grapple anchor ring + beacon brazier at tower crest (~17.5m)
-	var anchor := MeshInstance3D.new()
-	var ator := TorusMesh.new()
-	ator.inner_radius = 1.45
-	ator.outer_radius = 1.75
-	anchor.mesh = ator
-	anchor.position.y = 17.6
-	anchor.material_override = ToonMaterialLibrary.create_material("metal", {"albedo_color": Color(0.86, 0.68, 0.24), "outline": false})
-	tower.add_child(anchor)
-
+	# Soft warm lantern beacon seated inside the tower battlements (~11.4m)
 	var beacon := OmniLight3D.new()
-	beacon.position.y = 18.4
-	beacon.light_color = Color(1.0, 0.72, 0.30)
-	beacon.light_energy = 2.2
-	beacon.omni_range = 24.0
+	beacon.position.y = 11.4
+	beacon.light_color = Color(0.95, 0.84, 0.62)
+	beacon.omni_range = 16.0
 	beacon.shadow_enabled = false
 	beacon.light_bake_mode = Light3D.BAKE_DISABLED
+	_tag_practical_light(beacon, 0.95)
 	tower.add_child(beacon)
 
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(4.2, 22.0, 4.2)
+	shape.size = Vector3(3.2, 14.5, 3.2)
 	col.shape = shape
-	col.position.y = 11.0
+	col.position.y = 7.25
 	tower.add_child(col)
 	return tower
 
@@ -389,10 +394,36 @@ static func build_harbor_pier_and_lighthouse(world: Node3D, add_cb: Callable) ->
 			piling.material_override = plank_mat
 			pier.add_child(piling)
 
-	var port_glb := _spawn_prop_glb("%s/q_port.glb" % ENV_ROOT, Vector3(-11.0, 0.3, -4.5), 90.0, 1.15, "building")
+	# Timber approach causeway bridging shoreline (x=114) to pier west end (x=125)
+	var causeway_mi := MeshInstance3D.new()
+	var cbox := BoxMesh.new()
+	cbox.size = Vector3(12.0, 0.5, 6.4)
+	causeway_mi.mesh = cbox
+	causeway_mi.position = Vector3(-19.5, -0.05, 0.0)
+	causeway_mi.material_override = plank_mat
+	pier.add_child(causeway_mi)
+	for cx_p in [-24.0, -18.0]:
+		for cz_p in [-2.6, 2.6]:
+			var cpiling := MeshInstance3D.new()
+			var cpcyl := CylinderMesh.new()
+			cpcyl.top_radius = 0.24
+			cpcyl.bottom_radius = 0.28
+			cpcyl.height = 4.6
+			cpiling.mesh = cpcyl
+			cpiling.position = Vector3(cx_p, -1.4, cz_p)
+			cpiling.material_override = plank_mat
+			pier.add_child(cpiling)
+	var ccol := CollisionShape3D.new()
+	var cs := BoxShape3D.new()
+	cs.size = Vector3(12.0, 0.5, 6.4)
+	ccol.shape = cs
+	ccol.position = Vector3(-19.5, -0.05, 0.0)
+	pier.add_child(ccol)
+
+	var port_glb := _spawn_prop_glb("%s/q_port.glb" % ENV_ROOT, Vector3(-11.0, 0.28, -4.5), 90.0, 1.15, "building")
 	if port_glb != null:
 		pier.add_child(port_glb)
-	var dock_glb := _spawn_prop_glb("%s/q_dock.glb" % ENV_ROOT, Vector3(8.5, 0.25, 4.2), 0.0, 1.0, "prop")
+	var dock_glb := _spawn_prop_glb("%s/q_dock.glb" % ENV_ROOT, Vector3(8.5, 0.16, 4.2), 0.0, 1.0, "prop")
 	if dock_glb != null:
 		pier.add_child(dock_glb)
 	for cx in [-6.0, 6.0]:
@@ -409,11 +440,11 @@ static func build_harbor_pier_and_lighthouse(world: Node3D, add_cb: Callable) ->
 	if lamp != null:
 		var pl := OmniLight3D.new()
 		pl.position = Vector3(0.0, 3.4, 0.0)
-		pl.light_color = Color(1.0, 0.80, 0.45)
-		pl.light_energy = 2.2
-		pl.omni_range = 18.0
+		pl.light_color = Color(1.0, 0.84, 0.56)
+		pl.omni_range = 16.0
 		pl.shadow_enabled = false
 		pl.light_bake_mode = Light3D.BAKE_DISABLED
+		_tag_practical_light(pl, 1.6)
 		lamp.add_child(pl)
 		pier.add_child(lamp)
 
@@ -439,39 +470,39 @@ static func build_harbor_pier_and_lighthouse(world: Node3D, add_cb: Callable) ->
 	base.material_override = stone_mat
 	lh.add_child(base)
 
-	var ltower := _spawn_prop_glb("%s/q_watchtower_stone.glb" % ENV_ROOT, Vector3(0.0, 2.1, 0.0), 0.0, 1.05, "building")
+	var ltower := _spawn_prop_glb("%s/q_watchtower_stone.glb" % ENV_ROOT, Vector3(0.0, 2.1, 0.0), 0.0, 0.92, "building")
 	if ltower != null:
 		lh.add_child(ltower)
 
 	var lantern_orb := MeshInstance3D.new()
 	var orb_mesh := SphereMesh.new()
-	orb_mesh.radius = 0.85
-	orb_mesh.height = 1.7
+	orb_mesh.radius = 0.72
+	orb_mesh.height = 1.44
 	lantern_orb.mesh = orb_mesh
-	lantern_orb.position.y = 19.8
+	lantern_orb.position.y = 17.6
 	lantern_orb.material_override = ToonMaterialLibrary.create_material("emissive", {
-		"albedo_color": Color(1.0, 0.88, 0.52),
-		"emission_color": Color(1.0, 0.82, 0.38),
-		"emission_energy": 1.3,
+		"albedo_color": Color(0.98, 0.90, 0.68),
+		"emission_color": Color(0.96, 0.86, 0.56),
+		"emission_energy": 1.05,
 		"outline": false,
 	})
 	lh.add_child(lantern_orb)
 
 	var beacon := OmniLight3D.new()
-	beacon.position.y = 20.0
-	beacon.light_color = Color(1.0, 0.85, 0.45)
-	beacon.light_energy = 4.0
-	beacon.omni_range = 42.0
+	beacon.position.y = 17.8
+	beacon.light_color = Color(0.96, 0.88, 0.68)
+	beacon.omni_range = 34.0
 	beacon.shadow_enabled = false
 	beacon.light_bake_mode = Light3D.BAKE_DISABLED
+	_tag_practical_light(beacon, 2.4)
 	lh.add_child(beacon)
 
 	var lcol := CollisionShape3D.new()
 	var lshape := CylinderShape3D.new()
-	lshape.radius = 2.4
-	lshape.height = 18.0
+	lshape.radius = 2.2
+	lshape.height = 16.5
 	lcol.shape = lshape
-	lcol.position.y = 9.0
+	lcol.position.y = 8.25
 	lh.add_child(lcol)
 	add_cb.call(lh)
 
@@ -506,11 +537,11 @@ static func build_tinkertown_district(world: Node3D, add_cb: Callable) -> void:
 
 	var lamp := OmniLight3D.new()
 	lamp.position.y = 15.5
-	lamp.light_color = Color(1.0, 0.72, 0.25)
-	lamp.light_energy = 3.4
-	lamp.omni_range = 32.0
+	lamp.light_color = Color(0.98, 0.80, 0.45)
+	lamp.omni_range = 28.0
 	lamp.shadow_enabled = false
 	lamp.light_bake_mode = Light3D.BAKE_DISABLED
+	_tag_practical_light(lamp, 2.2)
 	spire.add_child(lamp)
 
 	var lbl: Label3D = BillboardLabelHelper.create_label("TINKERTOWN — GRAND GEAR-SPIRE (ACT II)", Vector3(0.0, 18.8, 0.0), "landmark", Color(1.0, 0.86, 0.42))
@@ -745,3 +776,300 @@ static func add_multimesh_ground_cover(
 		fmmi.visibility_range_end_margin = 6.0
 		fmmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		chunk_root.add_child(fmmi)
+
+static func build_odyssey_sanctuary(world: Node3D, add_cb: Callable, origin: Vector3 = Vector3(240.0, 0.0, -90.0)) -> StaticBody3D:
+	# Mythic Odyssey Expansion Island — terraced marble temple ruins & ancient guardian statue
+	# built strictly from already-recorded CC0 assets (zero extra unrecorded files).
+	var island := StaticBody3D.new()
+	island.name = "Odyssey_Sanctuary"
+	island.position = origin
+
+	var stone_base_mat := get_pbr_toon_material("stone_wall", 4.5, "stone", Color(0.62, 0.64, 0.66))
+	var marble_mat := get_pbr_toon_material("stone_wall", 3.5, "stone", Color(0.88, 0.86, 0.81))
+	var trim_marble_mat := get_pbr_toon_material("cobblestone", 5.0, "stone", Color(0.84, 0.82, 0.77))
+
+	# 1. Natural coastal bedrock shelf anchored below ocean floor
+	var base := MeshInstance3D.new()
+	var base_cyl := CylinderMesh.new()
+	base_cyl.top_radius = 25.0
+	base_cyl.bottom_radius = 29.5
+	base_cyl.height = 6.0
+	base_cyl.radial_segments = 24
+	base.mesh = base_cyl
+	base.position.y = -2.2
+	base.material_override = stone_base_mat
+	island.add_child(base)
+
+	var base_col := CollisionShape3D.new()
+	var base_shape := CylinderShape3D.new()
+	base_shape.radius = 25.0
+	base_shape.height = 6.0
+	base_col.shape = base_shape
+	base_col.position.y = -2.2
+	island.add_child(base_col)
+
+	# 2. Stepped ivory-marble temple dais
+	var dais := MeshInstance3D.new()
+	var dais_cyl := CylinderMesh.new()
+	dais_cyl.top_radius = 16.5
+	dais_cyl.bottom_radius = 18.0
+	dais_cyl.height = 1.6
+	dais_cyl.radial_segments = 24
+	dais.mesh = dais_cyl
+	dais.position.y = 1.2
+	dais.material_override = trim_marble_mat
+	island.add_child(dais)
+
+	var dais_col := CollisionShape3D.new()
+	var dais_shape := CylinderShape3D.new()
+	dais_shape.radius = 16.5
+	dais_shape.height = 1.6
+	dais_col.shape = dais_shape
+	dais_col.position.y = 1.2
+	island.add_child(dais_col)
+
+	# West-facing marble entry staircase leading up from boat mooring side
+	for si in range(3):
+		var step := MeshInstance3D.new()
+		var sbox := BoxMesh.new()
+		sbox.size = Vector3(2.4 + float(2 - si) * 1.1, 0.45, 6.2)
+		step.mesh = sbox
+		step.position = Vector3(-16.8 - float(2 - si) * 0.9, 0.8 + float(si) * 0.42, 0.0)
+		step.material_override = marble_mat
+		island.add_child(step)
+
+	# 3. Peristyle marble colonnade (10 round columns with subtle ancient ruin variation)
+	for ci in range(10):
+		var ang := float(ci) * TAU / 10.0
+		# Leave west entry sightline open
+		if absf(wrapf(ang - PI, -PI, PI)) < 0.38:
+			continue
+		var col_pos := Vector3(cos(ang) * 13.6, 2.0, sin(ang) * 13.6)
+		var col_h := 1.15 if (ci % 4 != 2) else 0.72
+		var col_glb := _spawn_prop_glb("%s/q_column_round.glb" % ENV_ROOT, col_pos, rad_to_deg(ang), col_h, "building")
+		if col_glb != null:
+			island.add_child(col_glb)
+
+	# 4. Central sanctuary pavilion + ancient stag guardian statue on pedestal
+	var gazebo := _spawn_prop_glb("%s/q_gazebo.glb" % ENV_ROOT, Vector3(0.0, 2.0, 0.0), 0.0, 1.35, "building")
+	if gazebo != null:
+		island.add_child(gazebo)
+
+	var ped := MeshInstance3D.new()
+	var pcyl := CylinderMesh.new()
+	pcyl.top_radius = 1.65
+	pcyl.bottom_radius = 2.0
+	pcyl.height = 1.1
+	ped.mesh = pcyl
+	ped.position = Vector3(0.0, 2.55, 0.0)
+	ped.material_override = marble_mat
+	island.add_child(ped)
+
+	var guardian := _spawn_prop_glb("%s/q_statue_stag.glb" % ENV_ROOT, Vector3(0.0, 3.1, 0.0), -90.0, 1.25, "building")
+	if guardian != null:
+		island.add_child(guardian)
+
+	# 5. Eastern temple arch portal overlook with swirling anime portal vortex
+	var arch := _spawn_prop_glb("%s/q_arch_gothic.glb" % ENV_ROOT, Vector3(11.2, 2.0, 0.0), 90.0, 1.35, "building")
+	if arch != null:
+		island.add_child(arch)
+	var vortex := MeshInstance3D.new()
+	vortex.name = "OdysseyPortalVortex"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(3.6, 5.2)
+	vortex.mesh = qm
+	vortex.position = Vector3(11.2, 4.9, 0.0)
+	vortex.rotation_degrees.y = -90.0
+	vortex.material_override = ToonMaterialLibrary.create_portal_material(Color(0.18, 0.62, 0.96), Color(0.76, 0.56, 1.0), 1.05)
+	island.add_child(vortex)
+
+	# 6. Classical amphora vases, coastal palms, mossy boulders & warm braziers
+	var dressings := [
+		["%s/pm_vase_large.glb" % PROP_ROOT, Vector3(-14.6, 2.0, -4.2), 18.0, 0.95, "prop"],
+		["%s/pm_vase_large.glb" % PROP_ROOT, Vector3(-14.6, 2.0, 4.2), -24.0, 0.95, "prop"],
+		["%s/q_tree_palm_1.glb" % ENV_ROOT, Vector3(-12.5, 0.8, -17.5), 25.0, 1.15, "foliage"],
+		["%s/q_tree_palm_1.glb" % ENV_ROOT, Vector3(14.5, 0.8, -15.5), 140.0, 1.25, "foliage"],
+		["%s/q_tree_palm_1.glb" % ENV_ROOT, Vector3(12.0, 0.8, 17.0), -60.0, 1.10, "foliage"],
+		["%s/q_tree_palm_1.glb" % ENV_ROOT, Vector3(-10.5, 0.8, 18.2), 75.0, 1.20, "foliage"],
+		["%s/q_rock_moss_1.glb" % ENV_ROOT, Vector3(-19.5, 0.6, -12.0), 40.0, 1.55, "rock"],
+		["%s/q_rock_moss_1.glb" % ENV_ROOT, Vector3(18.5, 0.6, 10.5), 120.0, 1.45, "rock"],
+		["%s/q_flowers.glb" % ENV_ROOT, Vector3(-5.0, 2.0, -4.8), 10.0, 1.35, "foliage"],
+		["%s/q_flowers.glb" % ENV_ROOT, Vector3(-5.0, 2.0, 4.8), 95.0, 1.35, "foliage"],
+	]
+	for d in dressings:
+		var dnode := _spawn_prop_glb(String(d[0]), d[1] as Vector3, float(d[2]), float(d[3]), String(d[4]))
+		if dnode != null:
+			island.add_child(dnode)
+
+	for bz in [-5.8, 5.8]:
+		var brazier := _spawn_prop_glb("%s/ph_fire_pit.glb" % PROP_ROOT, Vector3(-9.5, 2.0, bz), 0.0, 1.1, "prop")
+		if brazier != null:
+			var bl := OmniLight3D.new()
+			bl.position = Vector3(0.0, 1.6, 0.0)
+			bl.light_color = Color(1.0, 0.82, 0.48)
+			bl.omni_range = 18.0
+			bl.shadow_enabled = false
+			bl.light_bake_mode = Light3D.BAKE_DISABLED
+			_tag_practical_light(bl, 1.65)
+			brazier.add_child(bl)
+			island.add_child(brazier)
+
+	var lbl: Label3D = BillboardLabelHelper.create_label("ODYSSEY SANCTUARY — ANCIENT TEMPLE RUINS", Vector3(0.0, 10.2, 0.0), "landmark", Color(0.95, 0.90, 0.72))
+	island.add_child(lbl)
+
+	add_cb.call(island)
+	return island
+
+static func build_natural_cave(cave_def: Dictionary, add_cb: Callable) -> StaticBody3D:
+	var cave_id := String(cave_def.get("id", "cave_0"))
+	var cave_name := String(cave_def.get("name", "Crystal Grotto"))
+	var origin: Vector3 = cave_def.get("position", Vector3.ZERO) as Vector3
+	var radius := clampf(float(cave_def.get("radius", 9.0)), 6.0, 14.0)
+	var ore_tier := String(cave_def.get("ore_tier", "Spirit Crystal"))
+	var yaw_rad := float(cave_def.get("yaw_rad", 0.0))
+
+	var cave := StaticBody3D.new()
+	cave.name = "NaturalCave_%s" % cave_id
+	cave.position = origin
+	cave.rotation.y = yaw_rad
+
+	var rock_mat := get_pbr_toon_material("stone_wall", 3.5, "stone", Color(0.32, 0.34, 0.38))
+	var dark_rock_mat := get_pbr_toon_material("stone_wall", 4.5, "stone", Color(0.22, 0.24, 0.28))
+
+	# 1. Grounded natural rock floor disc with 6m deep bedrock skirt (zero floating on slopes)
+	var floor_mi := MeshInstance3D.new()
+	var fcyl := CylinderMesh.new()
+	fcyl.top_radius = radius
+	fcyl.bottom_radius = radius + 3.2
+	fcyl.height = 6.0
+	fcyl.radial_segments = 16
+	floor_mi.mesh = fcyl
+	floor_mi.position = Vector3(0.0, -2.95, 0.0)
+	floor_mi.material_override = dark_rock_mat
+	cave.add_child(floor_mi)
+
+	var fcol := CollisionShape3D.new()
+	var fshape := CylinderShape3D.new()
+	fshape.radius = radius
+	fshape.height = 6.0
+	fcol.shape = fshape
+	fcol.position = Vector3(0.0, -2.95, 0.0)
+	cave.add_child(fcol)
+
+	# 2. Vaulted organic rock arch dome surrounding chamber (open front entrance facing -Z)
+	var arch_segments := 7
+	for si in range(arch_segments):
+		var t := float(si) / float(arch_segments - 1)
+		var ang := lerpf(0.32, PI - 0.32, t)
+		var pillar_x := cos(ang) * (radius * 0.92)
+		var pillar_z := sin(ang) * (radius * 0.85)
+		var rib := MeshInstance3D.new()
+		var rcaps := SphereMesh.new()
+		rcaps.radius = radius * 0.48
+		rcaps.height = radius * 0.96
+		rcaps.radial_segments = 10
+		rcaps.rings = 6
+		rib.mesh = rcaps
+		rib.position = Vector3(pillar_x, radius * 0.24, pillar_z)
+		rib.scale = Vector3(1.18, 1.02, 1.08)
+		rib.material_override = rock_mat if (si % 2 == 0) else dark_rock_mat
+		cave.add_child(rib)
+
+	# Overhead cavern roof cap leaving front doorway open
+	var roof := MeshInstance3D.new()
+	var rmesh := SphereMesh.new()
+	rmesh.radius = radius * 0.98
+	rmesh.height = radius * 0.96
+	rmesh.radial_segments = 12
+	rmesh.rings = 6
+	roof.mesh = rmesh
+	roof.position = Vector3(0.0, radius * 0.62, radius * 0.18)
+	roof.scale = Vector3(1.08, 0.48, 0.95)
+	roof.material_override = dark_rock_mat
+	cave.add_child(roof)
+
+	# 3. Natural rock archway boulders framing the entrance + hillside blend
+	for side in [-1.0, 1.0]:
+		var bglb := _spawn_prop_glb("%s/q_rock_moss_1.glb" % ENV_ROOT, Vector3(side * (radius * 0.62), 0.0, -radius * 0.62), side * 42.0, 1.65, "rock")
+		if bglb != null:
+			cave.add_child(bglb)
+		var bcol := _spawn_prop_glb("%s/q_rock_1.glb" % ENV_ROOT, Vector3(side * (radius * 0.78), 0.0, -radius * 0.15), side * 120.0, 1.45, "rock")
+		if bcol != null:
+			cave.add_child(bcol)
+
+	# 4. Stalactites hanging from vault ceiling & stalagmites on edges
+	for st in range(5):
+		var st_ang := float(st) * 1.25 + 0.4
+		var st_r := radius * 0.48
+		var cone := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.34
+		cm.bottom_radius = 0.04
+		cm.height = 1.6 + float(st % 3) * 0.45
+		cm.radial_segments = 6
+		cone.mesh = cm
+		cone.position = Vector3(cos(st_ang) * st_r, radius * 0.68 - cm.height * 0.3, sin(st_ang) * st_r * 0.8 + 0.8)
+		cone.material_override = rock_mat
+		cave.add_child(cone)
+
+	# 5. Glowing crystal ore veins grounded inside the cavern floor
+	var ore_tint := Color(0.28, 0.88, 1.0)
+	var ore_glb_path := "%s/ores/pm-crystal-crossroads__Crystal_Cluster.glb" % PROP_ROOT
+	if ore_tier == "Astral Geode":
+		ore_tint = Color(0.72, 0.40, 1.0)
+		ore_glb_path = "%s/ores/pm-crystal-crossroads__Crystal_ClusterSurrounded.glb" % PROP_ROOT
+	elif ore_tier == "Obsidian":
+		ore_tint = Color(0.92, 0.38, 0.16)
+		ore_glb_path = "%s/ores/pm-crystal-crossroads__Crystal_Small_02.glb" % PROP_ROOT
+	elif ore_tier == "Sun-Gold":
+		ore_tint = Color(1.0, 0.82, 0.26)
+		ore_glb_path = "%s/ores/pm-crystal-crossroads__Crystal_Small_01.glb" % PROP_ROOT
+
+	var ore_mat := StandardMaterial3D.new()
+	ore_mat.albedo_color = ore_tint
+	ore_mat.metallic = 0.35
+	ore_mat.roughness = 0.22
+	ore_mat.emission_enabled = true
+	ore_mat.emission = ore_tint
+	ore_mat.emission_energy_multiplier = 0.95
+
+	var ore_positions := [
+		Vector3(-radius * 0.42, 0.0, radius * 0.28),
+		Vector3(radius * 0.38, 0.0, radius * 0.32),
+		Vector3(0.0, 0.0, radius * 0.56),
+	]
+	for oi in range(ore_positions.size()):
+		var oglb := Model3DLoader.load_third_party_glb(ore_glb_path)
+		if oglb != null:
+			oglb.position = ore_positions[oi]
+			oglb.scale = Vector3.ONE * (0.42 if oi == 2 else 0.34)
+			oglb.rotation_degrees.y = float(oi) * 95.0
+			for child in oglb.find_children("*", "MeshInstance3D", true, false):
+				var mi := child as MeshInstance3D
+				mi.material_override = ore_mat
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			cave.add_child(oglb)
+
+	# 6. Treasure chest tucked at the back of the cave
+	var chest := _spawn_prop_glb("%s/ph_treasure_chest.glb" % PROP_ROOT, Vector3(0.0, 0.05, radius * 0.34), 180.0, 1.0, "prop")
+	if chest != null:
+		cave.add_child(chest)
+
+	# 7. Dim atmospheric interior light (shadow_enabled = false for 8GB perf budget)
+	var light := OmniLight3D.new()
+	light.position = Vector3(0.0, radius * 0.42, radius * 0.12)
+	light.light_color = ore_tint.lerp(Color(0.95, 0.88, 0.76), 0.35)
+	light.light_energy = 1.45
+	light.omni_range = radius * 1.85
+	light.shadow_enabled = false
+	light.light_bake_mode = Light3D.BAKE_DISABLED
+	_tag_practical_light(light, 1.45)
+	cave.add_child(light)
+
+	var lbl: Label3D = BillboardLabelHelper.create_label("%s (%s)" % [cave_name, ore_tier], Vector3(0.0, radius * 0.85, -radius * 0.55), "landmark", ore_tint.lightened(0.2))
+	cave.add_child(lbl)
+
+	add_cb.call(cave)
+	return cave
+
+

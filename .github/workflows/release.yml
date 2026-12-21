@@ -51,6 +51,15 @@ jobs:
         run: |
           set -euo pipefail
           pip install --no-cache-dir numpy pillow
+      - name: Block third-party IP names
+        run: |
+          set -euo pipefail
+          if grep -rIniwE "Moretti|Klein|Amon|Aurmir|Soniathrym|Lilith|Flegrea|Gregrace|Farbauti|Kvastir|Ankewelt|Backlund|Lord of Mysteries|Beyonder|LoTM" \
+               --exclude-dir=.git --exclude=godot-check.yml --exclude=release.yml lotm_vertical_slice HOW_TO_INSTALL.md HOW_TO_PLAY.md site; then
+            echo "::error::Found non-original names. All names and lore must be original."
+            exit 1
+          fi
+          echo "Originality scan passed."
       - name: Verify site, third-party licenses, 3D assets, release readiness & packager
         env:
           RELEASE_SIGNING_REQUIRED: ${{ startsWith(github.ref, 'refs/tags/') && '1' || '0' }}
@@ -133,8 +142,8 @@ jobs:
           set -euo pipefail
           godot --headless --import 2>&1 | tee /tmp/import.log
           tail -n 20 /tmp/import.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Fatal error" /tmp/import.log; then
-            echo "::error::GDScript parse errors found during import."
+          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|Failed to load script|Fatal error" /tmp/import.log; then
+            echo "::error::GDScript or shader parse errors found during import."
             exit 1
           fi
       - name: Export Windows (.exe, engine embedded)
@@ -143,7 +152,7 @@ jobs:
           mkdir -p build/windows
           OUT="$(readlink -f build)/windows/${APP}.exe"
           cd "$PROJECT_PATH" && godot --headless --export-release "Windows Desktop" "$OUT" 2>&1 | tee /tmp/exp_win.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/exp_win.log; then exit 1; fi
+          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/exp_win.log; then exit 1; fi
           test -s "$OUT"
       - name: Export Linux (x86_64, engine embedded)
         run: |
@@ -151,7 +160,7 @@ jobs:
           mkdir -p build/linux
           OUT="$(readlink -f build)/linux/${APP}.x86_64"
           cd "$PROJECT_PATH" && godot --headless --export-release "Linux" "$OUT" 2>&1 | tee /tmp/exp_lin.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/exp_lin.log; then exit 1; fi
+          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/exp_lin.log; then exit 1; fi
           test -s "$OUT"
       - name: Export macOS Universal staging bundle
         run: |
@@ -160,7 +169,7 @@ jobs:
           MACDIR="$(readlink -f build)/macos"
           OUT="${MACDIR}/Legends of the Taros.app"
           cd "$PROJECT_PATH" && godot --headless --export-release "macOS" "$OUT" 2>&1 | tee /tmp/exp_mac.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/exp_mac.log; then exit 1; fi
+          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/exp_mac.log; then exit 1; fi
           test -d "$OUT/Contents/MacOS"
       - name: Verify macOS staging bundle layout
         run: |
@@ -265,7 +274,7 @@ jobs:
           chmod +x "$GODOT_BIN"
 
           (cd "$PROJECT_PATH" && "$GODOT_BIN" --headless --import 2>&1 | tee /tmp/mac_import.log)
-          (cd "$PROJECT_PATH" && "$GODOT_BIN" --headless -s res://tests/run_tests.gd 2>&1 | tee /tmp/mac_test.log)
+          (cd "$PROJECT_PATH" && "$GODOT_BIN" --headless -s res://tests/run_tests.gd -- --junit=res://tests/junit-report.xml 2>&1 | tee /tmp/mac_test.log)
           python3 -B lotm_vertical_slice/tools/check_godot_errors.py \
             --log /tmp/mac_import.log \
             --log /tmp/mac_test.log \
@@ -276,7 +285,7 @@ jobs:
           mkdir -p /tmp/mac-export /tmp/dmg-stage
           APP_PATH="/tmp/mac-export/Legends of the Taros.app"
           (cd "$PROJECT_PATH" && "$GODOT_BIN" --headless --export-release "macOS" "$APP_PATH" 2>&1 | tee /tmp/mac_export.log)
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/mac_export.log; then
+          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/mac_export.log; then
             exit 1
           fi
           test -d "$APP_PATH/Contents/MacOS"
@@ -331,7 +340,7 @@ jobs:
 
           echo "Running native macOS headless boot smoke test..."
           "$BIN_PATH" --headless --quit-after 3 2>&1 | tee /tmp/mac_smoke.log
-          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Fatal error" /tmp/mac_smoke.log; then
+          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|Failed to load script|Fatal error" /tmp/mac_smoke.log; then
             echo "::error::macOS headless smoke test logged script or parse errors"
             exit 1
           fi
@@ -390,6 +399,12 @@ jobs:
           '
           node scripts/verify-release.mjs --manifest dist/release-manifest.json
           ls -lh dist
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-release-test-report
+          path: lotm_vertical_slice/tests/junit-report.xml
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: macos-signed

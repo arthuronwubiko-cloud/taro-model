@@ -816,7 +816,11 @@ func _on_player_status_message(msg: String) -> void:
 		play_sfx("block", -2.0, 0.06)
 	elif low.contains("grappled with"):
 		play_sfx("grapple", -2.5, 0.06)
-	elif low.contains("loot:") or low.contains("acquired") or low.contains("bought") or low.contains("harvested"):
+	elif low.contains("harvested"):
+		if low.contains("ore") or low.contains("vein") or low.contains("crystal") or low.contains("geode") or low.contains("obsidian") or low.contains("gold") or low.contains("stone"):
+			play_sfx("hit", -3.5, 0.12)
+		play_sfx("pickup", -2.0, 0.06)
+	elif low.contains("loot:") or low.contains("acquired") or low.contains("bought"):
 		play_sfx("pickup", -2.5, 0.06)
 	elif low.contains("brewed"):
 		play_sfx("cauldron_brew", -2.0, 0.05)
@@ -985,8 +989,11 @@ func _evaluate_music_and_ambient_state() -> void:
 
 		for eid in _tracked_enemies.keys():
 			var rec: Dictionary = _tracked_enemies[eid] as Dictionary
-			var en: EnemyEntity = rec.get("node") as EnemyEntity
-			if en == null or not is_instance_valid(en) or not en.is_inside_tree():
+			var raw_node: Variant = rec.get("node")
+			if not is_instance_valid(raw_node):
+				continue
+			var en: EnemyEntity = raw_node as EnemyEntity
+			if en == null or not en.is_inside_tree():
 				continue
 			var d := ppos.distance_to(en.global_position)
 			if (en.tier == "Boss" or en.temperament == "Alpha") and d < 42.0 and (en.provoked or d < 24.0):
@@ -1087,8 +1094,12 @@ func _poll_enemy_hurt_cues() -> void:
 	var dead_ids: Array = []
 	for eid in _tracked_enemies.keys():
 		var rec: Dictionary = _tracked_enemies[eid] as Dictionary
-		var en: EnemyEntity = rec.get("node") as EnemyEntity
-		if en == null or not is_instance_valid(en):
+		var raw_node: Variant = rec.get("node")
+		if not is_instance_valid(raw_node):
+			dead_ids.append(eid)
+			continue
+		var en: EnemyEntity = raw_node as EnemyEntity
+		if en == null:
 			dead_ids.append(eid)
 			continue
 		var prev_f: float = float(rec.get("prev_flash", 0.0))

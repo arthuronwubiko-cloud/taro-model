@@ -417,3 +417,32 @@ func test_spatial_shrine_lookup_matches_brute_force_and_proximity() -> void:
 	assert_true(far_res.is_empty(), "bounded spatial shrine lookup returns empty beyond interact range")
 	assert_contains(wld.get_nearest_shrine_hint(sh_pos), String(first_shrine["label"]), "get_nearest_shrine_hint formats nearest shrine label")
 
+
+func test_natural_caves_deterministic_with_entrances_and_ores() -> void:
+	var wld: Node = track_child(WorldScript.new())
+	wld._init_noise_generators(55123)
+	wld.world_seed = 55123
+	wld._landmarks_root = track_child(Node3D.new(), wld)
+	wld._build_natural_caves()
+
+	var caves: Array[Dictionary] = wld.get_natural_caves()
+	assert_eq(caves.size(), 6, "deterministic world spawns 6 natural explorable caves")
+	var first_pos: Vector3 = caves[0]["position"] as Vector3
+	assert_true(wld.is_position_in_cave(first_pos), "is_position_in_cave returns true inside cave center")
+	assert_true(not wld.is_position_in_cave(Vector3.ZERO), "is_position_in_cave returns false at hub plaza")
+
+	var odyssey_pos: Vector3 = wld.get_odyssey_sanctuary_position()
+	assert_gt(odyssey_pos.x, 200.0, "Odyssey_Sanctuary island lies east across the sea from Harbor of Dawn")
+
+	# Confirm determinism across rebuilds with same seed
+	var wld2: Node = track_child(WorldScript.new())
+	wld2._init_noise_generators(55123)
+	wld2.world_seed = 55123
+	wld2._landmarks_root = track_child(Node3D.new(), wld2)
+	wld2._build_natural_caves()
+	var caves2: Array[Dictionary] = wld2.get_natural_caves()
+	assert_eq(caves2.size(), caves.size(), "same seed yields identical cave count")
+	assert_approx((caves2[0]["position"] as Vector3).distance_to(first_pos), 0.0, 0.001, "same seed yields identical cave coordinates")
+	assert_true(not String(caves[0].get("ore_tier", "")).is_empty(), "cave entry carries ore_tier metadata for JourneyMap & mining")
+
+

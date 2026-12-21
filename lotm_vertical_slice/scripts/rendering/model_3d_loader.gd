@@ -34,44 +34,77 @@ const MATERIAL_PROFILE_CONFIG := {
 }
 
 const THIRD_PARTY_ASSET_OVERRIDES := {
-	"wpn_01": "res://assets/third_party/weapons/q_sword.glb",
-	"wpn_02": "res://assets/third_party/weapons/ph_saber.glb",
-	"wpn_03": "res://assets/third_party/weapons/q_sword_2.glb",
-	"wpn_04": "res://assets/third_party/weapons/q_sword_2.glb",
-	"wpn_05": "res://assets/third_party/weapons/q_claymore.glb",
-	"wpn_06": "res://assets/third_party/weapons/ph_saber.glb",
-	"wpn_07": "res://assets/third_party/weapons/q_sword_golden.glb",
-	"wpn_08": "res://assets/third_party/weapons/q_cutlass.glb",
-	"wpn_09": "res://assets/third_party/weapons/ph_ornate_dagger.glb",
-	"wpn_10": "res://assets/third_party/weapons/q_dagger.glb",
-	"wpn_11": "res://assets/third_party/weapons/ph_battleaxe.glb",
-	"wpn_12": "res://assets/third_party/weapons/q_scythe.glb",
-	"wpn_13": "res://assets/third_party/weapons/ph_bearded_axe.glb",
-	"wpn_14": "res://assets/third_party/weapons/q_hammer_double.glb",
-	"wpn_15": "res://assets/third_party/weapons/ph_ornate_mace.glb",
-	"wpn_16": "res://assets/third_party/weapons/ph_ornate_warhammer.glb",
-	"wpn_17": "res://assets/third_party/weapons/q_axe_double.glb",
-	"wpn_18": "res://assets/third_party/weapons/q_spear.glb",
-	"wpn_19": "res://assets/third_party/weapons/q_spear.glb",
-	"wpn_20": "res://assets/third_party/weapons/q_spear.glb",
-	"wpn_21": "res://assets/third_party/weapons/q_spear.glb",
-	"wpn_22": "res://assets/third_party/weapons/q_axe.glb",
-	"wpn_23": "res://assets/third_party/weapons/q_spear.glb",
-	"wpn_32": "res://assets/third_party/weapons/q_revolver_1.glb",
-	"wpn_33": "res://assets/third_party/weapons/q_flintlock_pistol.glb",
-	"wpn_34": "res://assets/third_party/weapons/q_shotgun_double.glb",
-	"wpn_35": "res://assets/third_party/weapons/q_shotgun_1.glb",
-	"wpn_36": "res://assets/third_party/weapons/q_rifle.glb",
-	"wpn_37": "res://assets/third_party/weapons/q_rifle.glb",
-	"wpn_38": "res://assets/third_party/weapons/q_sniper_1.glb",
-	"wpn_39": "res://assets/third_party/weapons/q_smg_1.glb",
-	"wpn_40": "res://assets/third_party/weapons/q_sniper_1.glb",
-	"wpn_41": "res://assets/third_party/weapons/q_shotgun_double.glb",
-	"wpn_46": "res://assets/third_party/weapons/q_sword_big.glb",
-	"wpn_47": "res://assets/third_party/weapons/q_bow_wooden.glb",
-	"wpn_48": "res://assets/third_party/weapons/q_bow_golden.glb",
-	"wpn_49": "res://assets/third_party/weapons/q_bow_wooden.glb",
-	"wpn_50": "res://assets/third_party/weapons/q_bow_golden.glb",
+	# Melee swords & blades (exact 1-based match to GameCatalog.WEAPONS)
+	"wpn_01": "res://assets/third_party/weapons/q_sword.glb",               # Iron Shortsword
+	"wpn_02": "res://assets/third_party/weapons/q_sword_2.glb",             # Longsword
+	"wpn_03": "res://assets/third_party/weapons/ph_katana.glb",             # Katana
+	"wpn_04": "res://assets/third_party/weapons/ph_saber.glb",              # Saber
+	"wpn_05": "res://assets/third_party/weapons/ph_estoc.glb",              # Rapier
+	"wpn_06": "res://assets/third_party/weapons/q_sword_big.glb",           # Greatsword
+	"wpn_07": "res://assets/third_party/weapons/q_claymore.glb",            # Claymore
+	"wpn_08": "res://assets/third_party/weapons/q_dagger.glb",              # Dagger
+	"wpn_09": "res://assets/third_party/weapons/ph_ornate_dagger.glb",      # Parrying Dagger
+	"wpn_10": "res://assets/third_party/weapons/ph_battleaxe.glb",          # Battleaxe
+	"wpn_11": "res://assets/third_party/weapons/q_axe_double.glb",          # Halberd
+	"wpn_12": "res://assets/third_party/weapons/q_spear.glb",               # Pike
+	"wpn_13": "res://assets/third_party/weapons/q_spear.glb",               # Lance
+	"wpn_14": "res://assets/third_party/weapons/ph_ornate_warhammer.glb",   # Warhammer
+	"wpn_15": "res://assets/third_party/weapons/ph_ornate_mace.glb",        # Flanged Mace
+	"wpn_16": "res://assets/third_party/weapons/ph_ornate_mace.glb",        # Morningstar
+	"wpn_17": "res://assets/third_party/weapons/kk_staff.glb",              # Quarterstaff
+	"wpn_18": "res://assets/third_party/weapons/q_axe_double.glb",          # Glaive
+	"wpn_19": "res://assets/third_party/weapons/q_scythe.glb",              # Scythe
+	"wpn_20": "res://assets/third_party/weapons/ph_ornate_dagger.glb",      # Kukri
+	"wpn_21": "res://assets/third_party/weapons/ph_machete.glb",            # Machete
+	"wpn_22": "res://assets/third_party/weapons/q_spear.glb",               # Nguni Assegai Spear
+	"wpn_23": "res://assets/third_party/weapons/q_cutlass.glb",             # Yoruba Ida Sword
+	"wpn_24": "res://assets/third_party/weapons/ph_saber.glb",              # Segmented Whip-Sword
+	"wpn_25": "res://assets/third_party/weapons/q_cutlass.glb",             # Twin Hook-Swords
+	"wpn_26": "res://assets/third_party/weapons/q_hammer_double.glb",       # Meteor Hammer
+	# Firearms
+	"wpn_27": "res://assets/third_party/weapons/q_flintlock_pistol.glb",    # Flintlock Pistol
+	"wpn_28": "res://assets/third_party/weapons/q_revolver_1.glb",          # Six-Chamber Revolver
+	"wpn_29": "res://assets/third_party/weapons/q_revolver_3.glb",          # Silver-Lined Revolver
+	"wpn_30": "res://assets/third_party/weapons/q_shotgun_double.glb",      # Coach Shotgun
+	"wpn_31": "res://assets/third_party/weapons/q_rifle.glb",               # Lever Carbine
+	"wpn_32": "res://assets/third_party/weapons/ph_bolt_action_rifle.glb",  # Bolt-Action Rifle
+	"wpn_33": "res://assets/third_party/weapons/q_sniper_1.glb",            # Spirit-Scope Marksman
+	"wpn_34": "res://assets/third_party/weapons/q_smg_1.glb",               # Clockwork SMG
+	"wpn_35": "res://assets/third_party/weapons/q_shotgun_1.glb",           # Gatling Crank Gun
+	"wpn_36": "res://assets/third_party/weapons/q_shotgun_double.glb",      # Steam Blunderbuss
+	# Bows & Crossbows (real CC0 KayKit crossbows)
+	"wpn_37": "res://assets/third_party/weapons/q_bow_wooden.glb",          # Shortbow
+	"wpn_38": "res://assets/third_party/weapons/q_bow_golden.glb",          # Longbow
+	"wpn_39": "res://assets/third_party/weapons/kk_crossbow_1h.glb",        # Hand Crossbow
+	"wpn_40": "res://assets/third_party/weapons/kk_crossbow_2h.glb",        # Siege Arbalest
+	"wpn_41": "res://assets/third_party/weapons/kk_crossbow_skeleton.glb",  # Grappling Crossbow
+	# Arcane staves & wands (real CC0 KayKit staves/wands)
+	"wpn_42": "res://assets/third_party/weapons/kk_wand.glb",               # Spirit Wand
+	"wpn_43": "res://assets/third_party/weapons/kk_staff.glb",              # Runic Staff
+	"wpn_44": "res://assets/third_party/weapons/kk_staff_skeleton.glb",     # Crystal Focus Orb
+	"wpn_45": "res://assets/third_party/weapons/kk_staff.glb",              # Sun-Emblem Scepter
+	"wpn_46": "res://assets/third_party/weapons/q_sword_golden.glb",        # Dragonsteel Astral Blade
+	# Real 3D Grappling Hooks (CC0 anchor claw GLB)
+	"hook_01": "res://assets/third_party/environment/q_anchor.glb",
+	"hook_02": "res://assets/third_party/environment/q_anchor.glb",
+	"hook_03": "res://assets/third_party/environment/q_anchor.glb",
+	"hook_04": "res://assets/third_party/environment/q_anchor.glb",
+	"hook_05": "res://assets/third_party/environment/q_anchor.glb",
+	# Shields & Essential Profession Tools
+	"shield_kite": "res://assets/third_party/weapons/ph_kite_shield.glb",
+	"shield_round": "res://assets/third_party/weapons/kk_shield_round.glb",
+	"shield_spikes": "res://assets/third_party/weapons/kk_shield_spikes.glb",
+	"shield_square": "res://assets/third_party/weapons/kk_shield_square.glb",
+	"shield_badge": "res://assets/third_party/weapons/kk_shield_badge.glb",
+	"shield_heater": "res://assets/third_party/weapons/q_shield_heater.glb",
+	"tool_smith_hammer": "res://assets/third_party/weapons/ph_cross_pein_hammer.glb",
+	"tool_hammer": "res://assets/third_party/weapons/ph_cross_pein_hammer.glb",
+	"tool_hatchet": "res://assets/third_party/weapons/ph_hatchet.glb",
+	"tool_sledgehammer": "res://assets/third_party/weapons/ph_sledgehammer.glb",
+	"tool_service_pistol": "res://assets/third_party/weapons/ph_service_pistol.glb",
+	"tool_quiver": "res://assets/third_party/weapons/kk_quiver.glb",
+	"tool_arrow": "res://assets/third_party/weapons/kk_arrow.glb",
+	# Props & World
 	"prop_01": "res://assets/third_party/environment/q_blacksmith.glb",
 	"prop_02": "res://assets/third_party/props/q_cauldron.glb",
 	"prop_03": "res://assets/third_party/props/q_market_stand_1.glb",
@@ -80,17 +113,13 @@ const THIRD_PARTY_ASSET_OVERRIDES := {
 	"prop_06": "res://assets/third_party/props/q_vintage_car.glb",
 	"prop_07": "res://assets/third_party/environment/q_ship_large.glb",
 	"prop_08": "res://assets/third_party/environment/q_arch_gothic.glb",
+	"prop_compass": "res://assets/third_party/props/ph_seadogs_compass.glb",
+	"prop_cannon": "res://assets/third_party/props/ph_cannon_01.glb",
+	"prop_treasure_chest": "res://assets/third_party/props/ph_treasure_chest.glb",
+	"prop_military_crate": "res://assets/third_party/props/ph_military_crate.glb",
 }
 
-const STUDIO_WEAPON_FALLBACKS := {
-	"wpn_42": {"key": "staff", "rot": Vector3(-90.0, 0.0, 0.0), "scale": 0.92, "grip_offset": Vector3(0.0, 0.0, 0.45)},
-	"wpn_43": {"key": "staff", "rot": Vector3(-90.0, 0.0, 0.0), "scale": 0.62, "grip_offset": Vector3(0.0, 0.0, 0.25)},
-	"wpn_44": {"key": "staff", "rot": Vector3(-90.0, 0.0, 0.0), "scale": 0.42, "grip_offset": Vector3(0.0, 0.0, 0.14)},
-	"wpn_51": {"key": "crossbow", "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.72, "grip_offset": Vector3(0.0, 0.0, 0.0)},
-	"wpn_52": {"key": "crossbow", "rot": Vector3(0.0, 0.0, 0.0), "scale": 1.0, "grip_offset": Vector3(0.0, 0.0, 0.0)},
-	"wpn_53": {"key": "crossbow", "rot": Vector3(0.0, 0.0, 0.0), "scale": 0.96, "grip_offset": Vector3(0.0, 0.0, 0.0)},
-	"wpn_54": {"key": "crossbow", "rot": Vector3(0.0, 0.0, 0.0), "scale": 1.08, "grip_offset": Vector3(0.0, 0.0, 0.0)},
-}
+const STUDIO_WEAPON_FALLBACKS := {}
 
 static var _material_cache: Dictionary = {}
 static var _third_party_packed_cache: Dictionary = {}
@@ -134,11 +163,27 @@ static func load_third_party_glb(res_path: String) -> Node3D:
 	return null
 
 static func load_weapon_asset(asset_id: String, rarity: int = 0, optimizer: LowSpecMemoryAndHDDOptimizer = null) -> Node3D:
+	if THIRD_PARTY_ASSET_OVERRIDES.has(asset_id) and Asset3DSpecRegistry.get_asset(asset_id).is_empty():
+		var tp_path := String(THIRD_PARTY_ASSET_OVERRIDES[asset_id])
+		var tp_inst := load_third_party_glb(tp_path)
+		if tp_inst != null:
+			var wrap := _wrap_and_align_weapon(asset_id, tp_path, tp_inst, {"category": "weapons", "subcategory": asset_id}, rarity)
+			var distance_scale := 0.82 if (optimizer != null and optimizer.is_8gb_hdd_profile_active) else 1.0
+			_apply_visibility_range(wrap, distance_scale)
+			return wrap
 	return load_asset(asset_id, optimizer, rarity)
 
 static func load_asset(asset_id: String, optimizer: LowSpecMemoryAndHDDOptimizer = null, rarity: int = 0) -> Node3D:
 	var spec := Asset3DSpecRegistry.get_asset(asset_id)
 	if spec.is_empty():
+		if THIRD_PARTY_ASSET_OVERRIDES.has(asset_id):
+			var tp_only := load_third_party_glb(String(THIRD_PARTY_ASSET_OVERRIDES[asset_id]))
+			if tp_only != null:
+				tp_only.name = asset_id
+				ToonMaterialLibrary.apply_to(tp_only, "prop", {"outline": false})
+				var dscale := 0.82 if (optimizer != null and optimizer.is_8gb_hdd_profile_active) else 1.0
+				_apply_visibility_range(tp_only, dscale)
+				return tp_only
 		push_error("Model3DLoader: unknown asset id %s" % asset_id)
 		return null
 
@@ -166,6 +211,10 @@ static func load_asset(asset_id: String, optimizer: LowSpecMemoryAndHDDOptimizer
 		var tp_path := String(THIRD_PARTY_ASSET_OVERRIDES[asset_id])
 		var tp_inst := load_third_party_glb(tp_path)
 		if tp_inst != null:
+			if category == "weapons" or asset_id.begins_with("hook_") or asset_id.begins_with("shield_") or asset_id.begins_with("tool_"):
+				var wrap := _wrap_and_align_weapon(asset_id, tp_path, tp_inst, spec, rarity)
+				_apply_visibility_range(wrap, distance_scale)
+				return wrap
 			tp_inst.name = asset_id
 			_post_process_third_party_asset(asset_id, tp_inst, spec, rarity)
 			_apply_visibility_range(tp_inst, distance_scale)
@@ -184,21 +233,123 @@ static func load_asset(asset_id: String, optimizer: LowSpecMemoryAndHDDOptimizer
 		push_warning("Model3DLoader: failed to instantiate %s; using procedural fallback" % glb_path)
 	return build_fallback(asset_id, spec)
 
+static func _target_weapon_length(file_name: String, asset_id: String, sub: String) -> float:
+	if "dagger" in file_name or "dagger" in sub:
+		return 0.48
+	if "pistol" in file_name or "revolver" in file_name:
+		return 0.42
+	if "hatchet" in file_name or "cross_pein" in file_name or "ph_hammer" in file_name:
+		return 0.46
+	if "anchor" in file_name or asset_id.begins_with("hook_"):
+		return 1.05
+	if "wand" in file_name:
+		return 0.52
+	if "shield" in file_name or asset_id.begins_with("shield_"):
+		return 0.82
+	if "arrow" in file_name:
+		return 0.72
+	if "quiver" in file_name:
+		return 0.65
+	if "spear" in file_name or "scythe" in file_name or "staff" in file_name:
+		return 1.72
+	if "claymore" in file_name or "sword_big" in file_name or "axe_double" in file_name:
+		return 1.32
+	if "warhammer" in file_name or "sledgehammer" in file_name or "hammer_double" in file_name:
+		return 1.05
+	if "crossbow" in file_name:
+		return 0.88 if "1h" in file_name else 1.08
+	if "bow" in file_name:
+		return 1.16
+	if "sniper" in file_name or "bolt_action" in file_name:
+		return 1.12
+	if "rifle" in file_name or "shotgun" in file_name or "smg" in file_name:
+		return 0.92
+	if "battleaxe" in file_name or "bearded_axe" in file_name or "mace" in file_name or "q_axe" in file_name:
+		return 0.86
+	return 1.04
+
+static func _wrap_and_align_weapon(asset_id: String, tp_path: String, inst: Node3D, spec: Dictionary, rarity: int) -> Node3D:
+	var fname := tp_path.get_file().to_lower()
+	var sub := String(spec.get("subcategory", "")).to_lower()
+	var raw_bounds := get_model_aabb(inst)
+	var sz := raw_bounds.size
+	var longest := maxf(sz.x, maxf(sz.y, sz.z))
+	var target_len := _target_weapon_length(fname, asset_id, sub)
+	var s := (target_len / longest) if longest > 0.005 else 1.0
+
+	# Determine native forward axis of the GLB from actual bounds audit:
+	# - Firearms (q_rifle/revolver/shotgun/pistol/smg/sniper, ph_bolt_action, ph_service_pistol): +X -> rotate +90 Y to -Z
+	# - KayKit crossbows: +Z -> rotate 180 Y to -Z
+	# - ph_estoc: already -Z
+	# - Melee/axes/hammers/staves/wands/spears/bows/anchors: +Y -> rotate -90 X to -Z
+	var rot_deg := Vector3(-90.0, 0.0, 0.0)
+	var grip_frac := 0.20 # fraction from the handle/pommel end toward the tip along the long axis
+	var is_melee_held := false
+	if "estoc" in fname:
+		rot_deg = Vector3.ZERO
+		grip_frac = 0.80
+		is_melee_held = true
+	elif "crossbow" in fname:
+		rot_deg = Vector3(0.0, 180.0, 0.0)
+		grip_frac = 0.36
+	elif "shield" in fname:
+		rot_deg = Vector3.ZERO
+		grip_frac = 0.50
+	elif "bow" in fname:
+		rot_deg = Vector3(0.0, 0.0, 0.0)
+		grip_frac = 0.50
+	elif sz.x >= sz.y and sz.x >= sz.z:
+		rot_deg = Vector3(0.0, 90.0, 0.0)
+		grip_frac = 0.28
+	elif "spear" in fname or "staff" in fname or "scythe" in fname:
+		rot_deg = Vector3(-90.0, 0.0, 0.0)
+		grip_frac = 0.38
+		is_melee_held = true
+	elif "hammer" in fname or "mace" in fname or "axe" in fname or "hatchet" in fname or "sledgehammer" in fname:
+		rot_deg = Vector3(-90.0, 0.0, 0.0)
+		grip_frac = 0.18
+		is_melee_held = true
+	elif "anchor" in fname:
+		rot_deg = Vector3(-90.0, 0.0, 0.0)
+		grip_frac = 0.88
+	else:
+		is_melee_held = true
+
+	# Compute grip point in raw local space of `inst` along the dominant axis.
+	var grip_local := raw_bounds.get_center()
+	if sz.y >= sz.x and sz.y >= sz.z:
+		grip_local.y = raw_bounds.position.y + sz.y * grip_frac
+	elif sz.x >= sz.y and sz.x >= sz.z:
+		grip_local.x = raw_bounds.position.x + sz.x * grip_frac
+	else:
+		grip_local.z = raw_bounds.position.z + sz.z * grip_frac
+
+	var wrap := Node3D.new()
+	wrap.name = asset_id
+	inst.rotation_degrees = rot_deg
+	inst.scale = Vector3.ONE * s
+	inst.position = -(inst.basis * grip_local)
+
+	if is_melee_held:
+		# Tilt melee/polearm blades outward (-Y) and upward (+X) from the right fist
+		# so long blades clear the right hip, coat, and torso in Idle_Loop.
+		var hand_pivot := Node3D.new()
+		hand_pivot.name = "MeleeHandPivot"
+		hand_pivot.rotation_degrees = Vector3(32.0, -24.0, 0.0)
+		hand_pivot.add_child(inst)
+		wrap.add_child(hand_pivot)
+	else:
+		wrap.add_child(inst)
+
+	var grip := Node3D.new()
+	grip.name = "Grip_Socket"
+	wrap.add_child(grip)
+	apply_weapon_rarity(wrap, rarity)
+	return wrap
+
 static func _post_process_third_party_asset(asset_id: String, inst: Node3D, spec: Dictionary, rarity: int) -> void:
 	var category := String(spec.get("category", "items"))
 	if category == "weapons":
-		if asset_id == "wpn_08":
-			inst.scale = Vector3.ONE * 0.56
-		elif asset_id == "wpn_17":
-			inst.scale = Vector3.ONE * 1.45
-		elif asset_id == "wpn_22":
-			inst.scale = Vector3.ONE * 1.48
-		elif asset_id == "wpn_23":
-			inst.scale = Vector3.ONE * 1.05
-		if inst.find_child("Grip_Socket", true, false) == null:
-			var grip := Node3D.new()
-			grip.name = "Grip_Socket"
-			inst.add_child(grip)
 		apply_weapon_rarity(inst, rarity)
 		return
 
@@ -277,13 +428,13 @@ static func apply_weapon_rarity(weapon_root: Node3D, rarity: int = 0) -> void:
 		Color(0.96, 0.20, 0.28),
 	]
 	var rim_col: Color = rarity_cols[r]
-	var toon_opts := {"outline": true, "outline_width": 0.0045}
+	var toon_opts := {"outline": true, "outline_width": 0.0038}
 	if r > 0:
 		toon_opts["rim_color"] = rim_col
-		toon_opts["rim_strength"] = 0.42 + float(r) * 0.14
+		toon_opts["rim_strength"] = 0.16 + float(r) * 0.06
 	ToonMaterialLibrary.apply_to(weapon_root, "weapon", toon_opts)
-	if r <= 0:
-		return
+	# Avoid bulky TorusMesh/PrismMesh collars clipping around the character's wrist/hand.
+	return
 
 	var bounds := get_model_aabb(weapon_root)
 	var span_z := maxf(bounds.size.z, 0.30)
@@ -310,7 +461,7 @@ static func apply_weapon_rarity(weapon_root: Node3D, rarity: int = 0) -> void:
 	gem_mat.roughness = 0.14
 	gem_mat.emission_enabled = true
 	gem_mat.emission = gem_col
-	gem_mat.emission_energy_multiplier = 0.55 + float(r) * 0.16
+	gem_mat.emission_energy_multiplier = 0.45 + float(r) * 0.10
 
 	# Guard/collar filigree ring (Rare+)
 	var collar := MeshInstance3D.new()

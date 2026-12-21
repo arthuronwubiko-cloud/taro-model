@@ -207,6 +207,31 @@ const SPECIES_CATALOG := {
 		"mechanic": "TIDE_PULL", "special_drop": "Kraken Ink-Heart",
 		"base_hp": 540.0, "shield": 200.0, "dmg": 30.0, "speed": 5.4, "scale": 1.88,
 		"primary": Color(0.14, 0.10, 0.30), "accent": Color(0.28, 0.84, 0.96), "eye": Color(0.98, 0.28, 0.56)
+	},
+	# === ENDGAME & ADDITIONS ASCENDED-INSPIRED (4) ===
+	"Taros_Element_Titan": {
+		"class": "Construct", "tier": "Boss", "biome": "Obsidian Ashlands", "temperament": "Alpha", "archetype": "titan",
+		"mechanic": "ALPHA_SLAM", "special_drop": "Element Titan Core",
+		"base_hp": 820.0, "shield": 300.0, "dmg": 38.0, "speed": 5.2, "scale": 2.15,
+		"primary": Color(0.20, 0.14, 0.38), "accent": Color(0.32, 0.86, 1.0), "eye": Color(1.0, 0.82, 0.24)
+	},
+	"River_Leviathan_Croc": {
+		"class": "Reptile", "tier": "Hard", "biome": "Azure Coast & Sea", "temperament": "Aggressive", "archetype": "raptor",
+		"mechanic": "CHARGE_RUSH", "special_drop": "Leviathan Jaw-Scale",
+		"base_hp": 310.0, "shield": 95.0, "dmg": 24.0, "speed": 6.2, "scale": 1.48,
+		"primary": Color(0.18, 0.34, 0.20), "accent": Color(0.56, 0.66, 0.28), "eye": Color(0.95, 0.86, 0.22)
+	},
+	"Apex_Spine_Saurian": {
+		"class": "Dragon", "tier": "Hard", "biome": "Obsidian Ashlands", "temperament": "Aggressive", "archetype": "quadruped",
+		"mechanic": "ONI_RAGE", "special_drop": "Apex Dorsal Spine",
+		"base_hp": 380.0, "shield": 140.0, "dmg": 26.0, "speed": 5.6, "scale": 1.62,
+		"primary": Color(0.46, 0.14, 0.16), "accent": Color(0.94, 0.56, 0.18), "eye": Color(1.0, 0.32, 0.18)
+	},
+	"Ancient_Sea_Tortoise": {
+		"class": "Aquatic", "tier": "Medium", "biome": "Azure Coast & Sea", "temperament": "Passive", "archetype": "quadruped",
+		"mechanic": "SHELL_FORTIFY", "special_drop": "Ancient Tidal Shell",
+		"base_hp": 360.0, "shield": 180.0, "dmg": 14.0, "speed": 3.8, "scale": 1.72,
+		"primary": Color(0.16, 0.38, 0.36), "accent": Color(0.70, 0.60, 0.36), "eye": Color(0.42, 0.90, 0.84)
 	}
 }
 
@@ -263,10 +288,75 @@ var anim_phase: float = 0.0
 var attack_recovery_timer: float = 0.0
 var attack_recovery_duration: float = 0.34
 
+const TAMING_METHODS_BY_SPECIES := {
+	"Mossback_Strider": "passive_offering",
+	"Glimmer_Stag": "passive_offering",
+	"Dune_Carapace": "passive_offering",
+	"Glacial_Mammoth": "passive_offering",
+	"Tide_Snapper": "passive_offering",
+	"Thorn_Raptor": "torpor_knockout",
+	"Canopy_Stalker": "torpor_knockout",
+	"Emerald_Mantis": "torpor_knockout",
+	"Sunscale_Scorpion": "torpor_knockout",
+	"Mirage_Serpent": "torpor_knockout",
+	"Solar_Basilisk": "torpor_knockout",
+	"Frost_Direwolf": "torpor_knockout",
+	"Sea_Serpent": "torpor_knockout",
+	"Reef_Leviathan": "torpor_knockout",
+	"Clockwork_Stalker": "duel_shield_break",
+	"Steam_Sentinel": "duel_shield_break",
+	"Oni_Hanpon": "duel_shield_break",
+	"Oni_Tennen_Suit": "duel_shield_break",
+	"Magma_Golem": "duel_shield_break",
+	"Obsidian_Oni": "duel_shield_break",
+	"Alpha_Taros_Rex": "duel_shield_break",
+	"Abyssal_Kraken": "duel_shield_break",
+	"Forest_Wyrm": "sky_bait_lure",
+	"Sandstorm_Scarab": "sky_bait_lure",
+	"Rime_Drake": "sky_bait_lure",
+	"Cryo_Wraith": "sky_bait_lure",
+	"Permafrost_Beetle": "sky_bait_lure",
+	"Alley_Gargoyle": "sky_bait_lure",
+	"Ash_Wyvern": "sky_bait_lure",
+	"Cinder_Moth": "sky_bait_lure",
+	"Taros_Element_Titan": "duel_shield_break",
+	"River_Leviathan_Croc": "torpor_knockout",
+	"Apex_Spine_Saurian": "duel_shield_break",
+	"Ancient_Sea_Tortoise": "passive_offering",
+}
+
+const SHINY_SPAWN_CHANCE: float = 0.06
+const SHINY_VARIANTS := {
+	"Solar-Gilded": Color(1.0, 0.84, 0.28),
+	"Abyssal-Prism": Color(0.26, 0.92, 0.96),
+	"Astral-Flame": Color(0.98, 0.36, 0.82),
+	"Frost-Crystal": Color(0.56, 0.86, 1.0),
+}
+
+const ELEMENTAL_WEAKNESS_BY_CLASS := {
+	"Beast": "Fire / Bleed",
+	"Dragon": "Frost / Piercing",
+	"Insect": "Fire / Gale",
+	"Aquatic": "Storm / Lightning",
+	"Spirit": "Arcane / Sunfire",
+	"Construct": "Lightning / Impact",
+	"Oni / Yokai": "Radiant / Silver",
+	"Reptile": "Frost / Impact",
+}
+
 var boss_slam_cooldown: float = 6.5
 var boss_slam_windup: float = 0.0
 var boss_slam_ring: MeshInstance3D
 var boss_phase: int = 1
+var taming_method: String = "torpor_knockout"
+var tamed: bool = false
+var traits: Array = []
+var is_shiny: bool = false
+var shiny_variant: String = ""
+var anti_cheese_cooldown: float = 0.0
+var enrage_armor_ratio: float = 0.0
+var _hover_offset: float = 0.0
+var _taunt_cooldown: float = 0.0
 
 const ALBEDO_FLOOR := Color(0.0706, 0.0784, 0.1020, 1.0)
 
@@ -423,6 +513,11 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	head_joint = null
 	tail_mesh = null
 	_active_telegraph_key = ""
+	taming_method = String(TAMING_METHODS_BY_SPECIES.get(species_name, "torpor_knockout"))
+	anti_cheese_cooldown = 0.0
+	enrage_armor_ratio = 0.0
+	is_shiny = false
+	shiny_variant = ""
 	var sc := float(cfg["scale"]) * randf_range(0.94, 1.07)
 
 	var col := CollisionShape3D.new()
@@ -434,7 +529,9 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	add_child(col)
 
 	model_root = Node3D.new()
+	_hover_offset = CreatureAssetLibrary.get_hover_offset(species_name)
 	model_root.scale = Vector3.ONE * sc
+	model_root.position.y = _hover_offset * sc
 	add_child(model_root)
 
 	var mob_spec: Dictionary = Asset3DSpecRegistry.get_mob_spec_by_species(species_name)
@@ -453,6 +550,9 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	else:
 		_build_ark_creature_mesh(base_color, accent_color, eye_color)
 		_collect_mesh_telegraph_targets(model_root)
+
+	if tier == "Boss":
+		_attach_boss_silhouette_props(accent_color, eye_color)
 
 	if tier == "Boss" or temperament == "Alpha":
 		boss_slam_ring = MeshInstance3D.new()
@@ -473,7 +573,7 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 		add_child(boss_slam_ring)
 
 	label_3d = Label3D.new()
-	label_3d.position.y = 2.55 * sc
+	label_3d.position.y = (2.55 + _hover_offset + (0.65 if tier == "Boss" else 0.0)) * sc
 	label_3d.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label_3d.visibility_range_begin = 0.0
 	label_3d.visibility_range_end = 26.0
@@ -490,6 +590,8 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	add_child(label_3d)
 	_update_label()
 	_update_visual_telegraph()
+	if not is_duel_opponent and not tamed and randf() < SHINY_SPAWN_CHANCE:
+		apply_shiny_variant()
 	if is_instance_valid(target_player) and not is_duel_opponent:
 		_is_dormant = global_position.distance_squared_to(target_player.global_position) > AI_SLEEP_DISTANCE * AI_SLEEP_DISTANCE
 		visible = not _is_dormant
@@ -542,31 +644,13 @@ func _make_mat(col: Color, rough: float = 0.58, metal: float = 0.15, emit: bool 
 	return m
 
 func _find_animation_player_recursive(node: Node) -> AnimationPlayer:
-	if node is AnimationPlayer:
-		return node as AnimationPlayer
-	for child in node.get_children():
-		var found := _find_animation_player_recursive(child)
-		if found != null:
-			return found
-	return null
+	return NodeUtils.find_anim_player_recursive(node)
 
 func _find_skeleton_recursive(node: Node) -> Skeleton3D:
-	if node is Skeleton3D:
-		return node as Skeleton3D
-	for child in node.get_children():
-		var found := _find_skeleton_recursive(child)
-		if found != null:
-			return found
-	return null
+	return NodeUtils.find_skeleton_recursive(node)
 
 func _find_node_recursive(node: Node, target_name: String) -> Node:
-	if node.name == target_name:
-		return node
-	for child in node.get_children():
-		var found := _find_node_recursive(child, target_name)
-		if found != null:
-			return found
-	return null
+	return NodeUtils.find_node_by_name_recursive(node, target_name)
 
 func _collect_mesh_telegraph_targets(node: Node) -> void:
 	if node is MeshInstance3D:
@@ -604,6 +688,18 @@ func _collect_mesh_telegraph_targets(node: Node) -> void:
 		_collect_mesh_telegraph_targets(child)
 
 func _bind_glb_creature_nodes(glb_root: Node3D, mob_spec: Dictionary) -> void:
+	if creature_rig == null or not is_instance_valid(creature_rig):
+		creature_rig = CreatureRig.new()
+		creature_rig.name = "CreatureRig"
+		creature_rig.archetype = archetype
+		model_root.add_child(creature_rig)
+	else:
+		creature_rig.archetype = archetype
+	if glb_root != null and not creature_rig.is_external_model_loaded():
+		var saved_xf: Transform3D = glb_root.transform
+		creature_rig.adopt_external_node(glb_root)
+		glb_root.transform = saved_xf
+
 	_anim_player = _find_animation_player_recursive(glb_root)
 	if _anim_player != null:
 		for loop_kind in ["idle", "walk"]:
@@ -1172,22 +1268,212 @@ func _apply_phase_two_visuals(active: bool) -> void:
 			flare.visible = active
 			flare.scale = Vector3(1.18, 1.28, 1.18) if active else Vector3.ONE * 0.2
 
+func _attach_boss_silhouette_props(accent_color: Color, eye_color: Color) -> void:
+	var top_y := 1.45 if species_name == "Alpha_Taros_Rex" else 0.72
+	var center_x := 0.0
+	var center_z := 0.0
+	var span_x := 0.85
+	if _glb_instance != null:
+		var box := CreatureAssetLibrary._combined_aabb(_glb_instance)
+		if box.size.length() > 0.05:
+			center_x = box.position.x + box.size.x * 0.5
+			center_z = box.position.z + box.size.z * 0.5
+			top_y = box.position.y + box.size.y
+			span_x = maxf(box.size.x, box.size.z * 0.5)
+	var ring_inner := clampf(span_x * 0.16, 0.18, 0.38)
+	var ring_outer := ring_inner + 0.045
+	var crown_root := Node3D.new()
+	crown_root.name = "Boss_Silhouette_Crown"
+	var crown_y := (top_y * 0.58) if species_name == "Alpha_Taros_Rex" else (top_y + ring_outer * 0.45)
+	crown_root.position = Vector3(center_x, crown_y, center_z)
+	model_root.add_child(crown_root)
+
+	var crest_mat := StandardMaterial3D.new()
+	crest_mat.albedo_color = accent_color
+	crest_mat.emission_enabled = true
+	crest_mat.emission = eye_color
+	crest_mat.emission_energy_multiplier = 1.45
+	crest_mat.metallic = 0.65
+	crest_mat.roughness = 0.28
+
+	# Boss dorsal/crown halo ring sized to actual normalized mesh
+	var halo := MeshInstance3D.new()
+	halo.name = "Boss_Halo_Ring"
+	var torus := TorusMesh.new()
+	torus.inner_radius = ring_inner
+	torus.outer_radius = ring_outer
+	torus.rings = 18
+	torus.ring_segments = 8
+	halo.mesh = torus
+	halo.rotation_degrees = Vector3(72.0, 0.0, 0.0) if species_name == "Alpha_Taros_Rex" else Vector3(12.0, 0.0, 0.0)
+	halo.material_override = crest_mat
+	crown_root.add_child(halo)
+
+	# 3 regal crown spikes scaled proportionally to the ring
+	var spike_h := clampf(ring_inner * 1.15, 0.20, 0.42)
+	for i in range(3):
+		var spike := MeshInstance3D.new()
+		spike.name = "Boss_Crown_Spike_%d" % i
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.012
+		cyl.bottom_radius = clampf(ring_inner * 0.18, 0.035, 0.075)
+		cyl.height = spike_h if i == 1 else spike_h * 0.72
+		cyl.radial_segments = 6
+		spike.mesh = cyl
+		var x_off := (float(i) - 1.0) * (ring_inner * 0.65)
+		spike.position = Vector3(x_off, cyl.height * 0.48, 0.0)
+		spike.rotation_degrees = Vector3(0.0, 0.0, -x_off * 60.0)
+		spike.material_override = crest_mat
+		crown_root.add_child(spike)
+
 func _enter_boss_phase_two() -> void:
 	if boss_phase >= 2:
 		return
 	boss_phase = 2
+	enrage_armor_ratio = 0.22
 	move_speed = minf(base_move_speed * 1.30, move_speed * 1.22)
 	attack_damage = minf(base_attack_damage * 1.30, attack_damage * 1.22)
 	mechanic_cooldown = 0.0
 	boss_slam_cooldown = 0.0
 	_apply_phase_two_visuals(true)
+	_play_taunt()
 	if target_player:
-		target_player.status_message.emit("%s entered PHASE II — Enraged!" % species_name.replace("_", " "))
+		target_player.status_message.emit("%s entered PHASE II — Enraged (Armor Up)!" % species_name.replace("_", " "))
 		if target_player.world:
 			target_player.world.spawn_vfx_burst(global_position + Vector3(0, 1.8, 0), Color(1.0, 0.20, 0.10, 0.92), 2.2, true)
 	_update_label()
 
+func get_taming_method() -> String:
+	return taming_method if not taming_method.is_empty() else String(TAMING_METHODS_BY_SPECIES.get(species_name, "torpor_knockout"))
+
+func apply_shiny_variant(variant_name: String = "") -> String:
+	if is_shiny:
+		return shiny_variant
+	var keys := SHINY_VARIANTS.keys()
+	var chosen := variant_name.strip_edges()
+	if chosen.is_empty() or not SHINY_VARIANTS.has(chosen):
+		chosen = String(keys[randi() % keys.size()])
+	is_shiny = true
+	shiny_variant = chosen
+	max_hp *= 1.25
+	hp = max_hp
+	attack_damage *= 1.25
+	move_speed *= 1.12
+	var glow_col: Color = SHINY_VARIANTS[chosen] as Color
+	if not traits.has("Shiny: %s" % chosen):
+		traits.append("Shiny: %s" % chosen)
+	if is_instance_valid(model_root):
+		var rim_mat := StandardMaterial3D.new()
+		rim_mat.albedo_color = Color(glow_col.r, glow_col.g, glow_col.b, 0.22)
+		rim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rim_mat.emission_enabled = true
+		rim_mat.emission = glow_col
+		rim_mat.emission_energy_multiplier = 1.65
+		rim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		for mi in _all_mesh_instances:
+			if is_instance_valid(mi):
+				mi.material_overlay = rim_mat
+	return shiny_variant
+
+func get_color_regions() -> Dictionary:
+	var cfg: Dictionary = SPECIES_CATALOG.get(species_name, {}) as Dictionary
+	var p: Color = cfg.get("primary", Color(0.5, 0.5, 0.5)) as Color
+	var a: Color = cfg.get("accent", Color(0.8, 0.8, 0.8)) as Color
+	var e: Color = cfg.get("eye", Color(1.0, 0.9, 0.3)) as Color
+	return {
+		"primary": "#" + p.to_html(false).to_upper(),
+		"secondary": "#" + a.to_html(false).to_upper(),
+		"accent": "#" + e.to_html(false).to_upper(),
+		"primary_color": p,
+		"secondary_color": a,
+		"accent_color": e,
+	}
+
+func get_spyglass_stats() -> Dictionary:
+	var cfg: Dictionary = SPECIES_CATALOG.get(species_name, {}) as Dictionary
+	var shared: Array = SHARED_DROPS_BY_CLASS.get(creature_class, []) as Array
+	var drops: Array[String] = []
+	for d in shared:
+		drops.append(String(d))
+	if not special_drop.is_empty():
+		drops.append(special_drop)
+	if is_shiny:
+		drops.append("Runic Shard x3 (Shiny Bonus)")
+		drops.append("Mystic Fruit Roll")
+	return {
+		"kind": "creature",
+		"name": ("%s [%s]" % [species_name.replace("_", " "), shiny_variant]) if is_shiny else species_name.replace("_", " "),
+		"species_name": species_name,
+		"creature_class": creature_class,
+		"tier": tier,
+		"is_boss": tier == "Boss",
+		"boss_phase": boss_phase,
+		"is_shiny": is_shiny,
+		"shiny_variant": shiny_variant,
+		"color_regions": get_color_regions(),
+		"archetype": archetype,
+		"temperament": temperament,
+		"level": wild_level,
+		"hp": hp,
+		"max_hp": max_hp,
+		"shield_hp": shield_hp,
+		"torpor": torpor,
+		"max_torpor": max_torpor,
+		"torpor_pct": clampf((torpor / maxf(1.0, max_torpor)) * 100.0, 0.0, 100.0),
+		"tamed": tamed,
+		"taming_method": get_taming_method(),
+		"enrage_armor_ratio": enrage_armor_ratio,
+		"stat_points": {
+			"hp": maxi(1, int(round(max_hp / 28.0))),
+			"atk": maxi(1, int(round(attack_damage * 0.75 + float(wild_level) * 0.2))),
+			"def": maxi(1, int(round(float(wild_level) * 0.35 + (4.0 if float(cfg.get("shield", 0.0)) > 0.0 else 1.0)))),
+			"spd": maxi(1, int(round(move_speed * 1.4))),
+		},
+		"weakness": String(ELEMENTAL_WEAKNESS_BY_CLASS.get(creature_class, "Impact")),
+		"drops": drops,
+		"traits": traits.duplicate(),
+	}
+
+func should_trigger_anti_cheese(target_pos: Vector3) -> bool:
+	if tier != "Boss":
+		return false
+	if anti_cheese_cooldown > 0.0 or knocked_out_timer > 0.0 or stun_timer > 0.0:
+		return false
+	var my_pos: Vector3 = global_position if is_inside_tree() else position
+	var dy := target_pos.y - my_pos.y
+	var flat_dist := Vector2(target_pos.x - my_pos.x, target_pos.z - my_pos.z).length()
+	return dy > 2.8 or flat_dist > 10.5
+
+func trigger_anti_cheese_response(target_pos: Vector3) -> String:
+	if tier != "Boss":
+		return ""
+	var my_pos: Vector3 = global_position if is_inside_tree() else position
+	var dy := target_pos.y - my_pos.y
+	var to_target := target_pos - my_pos
+	var flat := Vector3(to_target.x, 0.0, to_target.z)
+	var dir := flat.normalized() if flat.length() > 0.05 else Vector3.FORWARD
+	anti_cheese_cooldown = 4.5 if boss_phase >= 2 else 6.0
+	var action := "seismic_shockwave" if dy > 2.8 else "gap_closer_leap"
+	if action == "gap_closer_leap":
+		velocity.x = dir.x * maxf(move_speed * 2.15, 13.0)
+		velocity.z = dir.z * maxf(move_speed * 2.15, 13.0)
+		velocity.y = 5.5
+	else:
+		if is_instance_valid(target_player) and target_player.global_position.distance_to(target_pos) <= 4.5:
+			target_player.receive_enemy_attack(attack_damage * (1.25 if boss_phase >= 2 else 1.05), self)
+	if is_instance_valid(target_player):
+		target_player.status_message.emit(
+			"%s unleashes anti-cheese %s!" % [species_name.replace("_", " "), "SEISMIC SHOCKWAVE" if action == "seismic_shockwave" else "LEAPING CHARGE"]
+		)
+		if target_player.world:
+			var fx_col := Color(0.98, 0.34, 0.14, 0.85) if species_name == "Alpha_Taros_Rex" else Color(0.22, 0.62, 0.96, 0.85)
+			target_player.world.spawn_vfx_burst(target_pos + Vector3(0, 0.5, 0), fx_col, 2.8, true)
+	return action
+
 func _clamp_to_world_floor() -> void:
+	if is_instance_valid(model_root) and _hover_offset > 0.01:
+		var bob := sin(anim_phase * 0.85) * 0.22
+		model_root.position.y = (_hover_offset + bob) * model_root.scale.y
 	if not is_instance_valid(target_player) or target_player.world == null:
 		return
 	var floor_y := target_player.world.get_terrain_height(global_position.x, global_position.z)
@@ -1236,6 +1522,8 @@ func _physics_process(delta: float) -> void:
 	if _is_dormant:
 		return
 	anim_phase += delta * 5.0
+	if _taunt_cooldown > 0.0:
+		_taunt_cooldown = maxf(0.0, _taunt_cooldown - delta)
 	if hit_flash_timer > 0.0:
 		hit_flash_timer = maxf(0.0, hit_flash_timer - delta)
 	if attack_recovery_timer > 0.0:
@@ -1306,6 +1594,8 @@ func _physics_process(delta: float) -> void:
 		mechanic_cooldown = maxf(0.0, mechanic_cooldown - delta)
 	if boss_slam_cooldown > 0.0:
 		boss_slam_cooldown = maxf(0.0, boss_slam_cooldown - delta)
+	if anti_cheese_cooldown > 0.0:
+		anti_cheese_cooldown = maxf(0.0, anti_cheese_cooldown - delta)
 
 	if is_instance_valid(target_player):
 		var dist := global_position.distance_to(target_player.global_position)
@@ -1373,10 +1663,15 @@ func _physics_process(delta: float) -> void:
 			return
 
 		if dist < aggro_range:
+			if not provoked and (tier == "Boss" or temperament == "Alpha" or temperament == "Aggressive"):
+				provoked = true
+				_play_taunt()
 			var to_p := (target_player.global_position - global_position)
 			to_p.y = 0.0
 			if to_p.length() > 0.1:
 				rotation.y = lerp_angle(rotation.y, atan2(-to_p.x, -to_p.z), delta * 8.0)
+			if tier == "Boss" and should_trigger_anti_cheese(target_player.global_position):
+				trigger_anti_cheese_response(target_player.global_position)
 			if mechanic_cooldown <= 0.0 and dist <= 16.0:
 				_trigger_signature_mechanic(dist)
 			if (tier == "Boss" or temperament == "Alpha") and dist <= 6.4 and boss_slam_cooldown <= 0.0:
@@ -1415,13 +1710,28 @@ func _animate_creature(delta: float) -> void:
 		attack_t = 1.0 - attack_recovery_timer / maxf(attack_recovery_duration, 0.001)
 		attack_weight = 1.0 - attack_t
 
+	var is_dead_state := hp <= 0.0
+	var rig_look_yaw := 0.0
+	var rig_look_pitch := 0.0
+	if not is_dead_state and knocked_out_timer <= 0.0 and stun_timer <= 0.0 and is_instance_valid(target_player) and provoked:
+		var to_t := target_player.global_position - global_position
+		var flat_len := Vector2(to_t.x, to_t.z).length()
+		if flat_len > 0.25 and flat_len < 30.0:
+			var target_y_angle := atan2(-to_t.x, -to_t.z)
+			rig_look_yaw = wrapf(target_y_angle - rotation.y, -PI, PI)
+			rig_look_pitch = clampf(atan2(to_t.y, flat_len), -0.38, 0.38)
+
 	if is_instance_valid(creature_rig):
 		creature_rig.update_animation(delta, {
 			"velocity": velocity,
+			"is_dead": is_dead_state,
 			"knocked_out_timer": knocked_out_timer,
 			"stun_timer": stun_timer,
+			"hit_flash_timer": hit_flash_timer,
 			"is_winding_up": is_winding_up,
 			"boss_slam_windup": boss_slam_windup,
+			"look_yaw": rig_look_yaw,
+			"look_pitch": rig_look_pitch,
 		})
 
 	if _anim_player != null:
@@ -1441,13 +1751,16 @@ func _animate_creature(delta: float) -> void:
 			for flare in phase_two_meshes:
 				if is_instance_valid(flare) and flare.visible:
 					flare.scale = Vector3(1.18 * p2_pulse, 1.28 * p2_pulse, 1.18 * p2_pulse)
-		if head_joint:
+		if head_joint and not is_instance_valid(creature_rig):
 			var idle_head := sin(anim_phase * 0.75) * 0.05
 			var attack_head := 0.0
 			if attack_weight > 0.0:
 				attack_head = -0.32 * sin(clampf(attack_t, 0.0, 1.0) * PI)
-			head_joint.rotation.x = lerpf(head_joint.rotation.x, idle_head + attack_head, delta * 10.0)
-			head_joint.rotation.y = lerpf(head_joint.rotation.y, sin(anim_phase * 0.45) * 0.08, delta * 7.0)
+			var target_hx := clampf(idle_head + attack_head + rig_look_pitch * 0.5, -0.50, 0.50)
+			var target_hy := clampf(sin(anim_phase * 0.45) * 0.08 + clampf(rig_look_yaw, -0.55, 0.55) * 0.5, -0.60, 0.60)
+			head_joint.rotation.x = lerpf(head_joint.rotation.x, target_hx, delta * 10.0)
+			head_joint.rotation.y = lerpf(head_joint.rotation.y, target_hy, delta * 7.0)
+			head_joint.rotation.z = lerpf(head_joint.rotation.z, 0.0, delta * 10.0)
 		return
 
 	if is_instance_valid(body_mesh):
@@ -1457,13 +1770,16 @@ func _animate_creature(delta: float) -> void:
 			strike_lift = sin(clampf(attack_t, 0.0, 1.0) * PI) * 0.10
 		body_mesh.position.y = lerpf(body_mesh.position.y, body_base_position.y + breath + strike_lift, delta * 10.0)
 
-	if head_joint:
+	if head_joint and not is_instance_valid(creature_rig):
 		var idle_head := sin(anim_phase * 0.75) * 0.05
 		var attack_head := 0.0
 		if attack_weight > 0.0:
 			attack_head = -0.32 * sin(clampf(attack_t, 0.0, 1.0) * PI)
-		head_joint.rotation.x = lerpf(head_joint.rotation.x, idle_head + attack_head, delta * 10.0)
-		head_joint.rotation.y = lerpf(head_joint.rotation.y, sin(anim_phase * 0.45) * 0.08, delta * 7.0)
+		var target_hx := clampf(idle_head + attack_head + rig_look_pitch * 0.5, -0.50, 0.50)
+		var target_hy := clampf(sin(anim_phase * 0.45) * 0.08 + clampf(rig_look_yaw, -0.55, 0.55) * 0.5, -0.60, 0.60)
+		head_joint.rotation.x = lerpf(head_joint.rotation.x, target_hx, delta * 10.0)
+		head_joint.rotation.y = lerpf(head_joint.rotation.y, target_hy, delta * 7.0)
+		head_joint.rotation.z = lerpf(head_joint.rotation.z, 0.0, delta * 10.0)
 
 	for i in range(leg_pivots.size()):
 		var pivot := leg_pivots[i]
@@ -1548,8 +1864,11 @@ func _animate_creature(delta: float) -> void:
 				flare.scale = Vector3(1.18 * p2_pulse, 1.28 * p2_pulse, 1.18 * p2_pulse)
 
 func _play_taunt() -> void:
+	if _taunt_cooldown > 0.0:
+		return
 	if not is_instance_valid(target_player) or target_player.dialogue_system == null or not is_inside_tree():
 		return
+	_taunt_cooldown = 14.0
 	target_player.dialogue_system.play_villain_taunt(species_name, global_position)
 
 func _update_visual_telegraph() -> void:
@@ -1645,6 +1964,8 @@ func take_damage(amount: float, knockback: Vector3, status_effect: String = "", 
 		final_dmg *= 1.65
 	elif vulnerable_timer > 0.0:
 		final_dmg *= 1.50
+	elif enrage_armor_ratio > 0.0:
+		final_dmg *= clampf(1.0 - enrage_armor_ratio, 0.25, 1.0)
 
 	hp -= final_dmg
 	if (tier == "Boss" or temperament == "Alpha") and hp > 0.0 and get_boss_phase_for_health_ratio(hp / maxf(1.0, max_hp)) >= 2:

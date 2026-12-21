@@ -29,8 +29,8 @@ void fragment() {
 	float cel_pattern = smoothstep(0.32, 0.52, pattern);
 
 	vec3 col = mix(outer_color.rgb, inner_color.rgb, cel_pattern);
-	col = mix(col, core_color.rgb, clamp(core_mask * 0.85 + rim_ring * 0.65 + rings * 0.25, 0.0, 1.0));
+	col = mix(col, core_color.rgb, clamp(core_mask * 0.72 + rim_ring * 0.55 + rings * 0.22, 0.0, 0.78));
 
-	ALBEDO = col * min(glow_energy, 1.45);
+	ALBEDO = col * min(glow_energy, 1.32);
 	ALPHA = clamp((edge_fade * 0.88 + rim_ring * 0.75) * opacity, 0.0, 1.0);
 }
