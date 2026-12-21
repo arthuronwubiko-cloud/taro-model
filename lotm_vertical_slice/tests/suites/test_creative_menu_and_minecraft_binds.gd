@@ -242,8 +242,8 @@ func test_creative_panel_spawn_entry_covers_core_categories() -> void:
 	assert_eq(String(prog.pathway), "Chronos Weaver", "spawning pathway updates progression.pathway")
 	assert_true(bool((panel.spawn_entry("seq:3") as Dictionary).get("ok", false)), "set sequence succeeds")
 	assert_eq(int(prog.sequence_rank), 3, "spawning sequence updates progression.sequence_rank")
-	assert_true(bool((panel.spawn_entry("race:Elf") as Dictionary).get("ok", false)), "set race succeeds")
-	assert_eq(String(prog.race_name), "Elf", "spawning race updates progression.race_name")
+	assert_true(bool((panel.spawn_entry("race:Highlander") as Dictionary).get("ok", false)), "set race succeeds")
+	assert_eq(String(prog.race_name), "Highlander", "spawning race updates progression.race_name")
 
 	assert_true(bool((panel.spawn_entry("qa:gold") as Dictionary).get("ok", false)), "qa:gold succeeds")
 	assert_true(bool((panel.spawn_entry("qa:xp") as Dictionary).get("ok", false)), "qa:xp succeeds")

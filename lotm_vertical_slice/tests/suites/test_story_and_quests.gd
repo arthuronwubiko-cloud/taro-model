@@ -146,14 +146,19 @@ func test_seq0_cauldron_brew_succeeds() -> void:
 	var CombatScript := preload("res://scripts/systems/combat_and_crafting.gd")
 	var prog: Node = track_node(ProgScript.new())
 	var combat: Node = track_node(CombatScript.new())
+	prog.pathway = "Chronos Weaver"
 	prog.sequence_rank = 0
+	combat.add_material("Astral Essence", 1)
+	combat.add_material("Moonlight Herb", 1)
 	var brew_res: Dictionary = combat.brew_ritual_cauldron_potion(prog)
 	assert_true(bool(brew_res.get("ok", false)), "Seq 0 ritual cauldron brew succeeds with Sovereign Astral Elixir")
 
 
 func test_globe_trotter_waygate_lord_tracking_ordering_and_reset() -> void:
+	var ProgScript := preload("res://scripts/systems/progression_system.gd")
+	var prog: Node = track_node(ProgScript.new())
 	for biome_name: String in StoryScript.CANONICAL_SIX_BIOMES:
-		story.record_biome_visit(biome_name)
+		story.record_biome_visit(biome_name, prog)
 	var gt_ach: Dictionary = story.achievements.get("globe_trotter", {}) as Dictionary
 	assert_true(bool(gt_ach.get("unlocked", false)), "globe_trotter unlocks across all 6 canonical biomes")
 
