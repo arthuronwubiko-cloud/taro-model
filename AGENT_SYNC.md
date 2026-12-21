@@ -21,6 +21,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 22:11:30 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-c037b83 -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `c037b83`: docs: sync all manuals, changelog, architecture notes, and verification log to v1.7.1
+- **Files:** `HOW_TO_INSTALL.md`, `HOW_TO_PLAY.md`, `README.md`, `VERIFICATION-LOG.md`, `docs/SITE-DESIGN-AND-AUDITS.md`, `docs/TEXTURE-AND-VFX-AI-GUIDE.md`, `lotm_vertical_slice/CHANGELOG.md`, `lotm_vertical_slice/DOWNLOAD_GUIDE.md`, `lotm_vertical_slice/HOW_TO_INSTALL.md`, `lotm_vertical_slice/HOW_TO_PLAY.md`, `lotm_vertical_slice/README.md`, `lotm_vertical_slice/WIKI_COMMANDS.md`, `lotm_vertical_slice/assets/models/README.md`, `lotm_vertical_slice/tests/README.md` | **Branch/Commit:** `main @ c037b83` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-21 21:41:09 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-a5d815e -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `a5d815e`: chore(release): bump version to v1.7.1 for Omni-Surface PBR integration
