@@ -6,7 +6,7 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 <!-- AGENT_SYNC:SESSIONS_START -->
 | Session / Account | Agent Mix | Status | Active Task | Locked / Touched Files | Updated (UTC) |
 | --- | --- | --- | --- | --- | --- |
-| `arthuronwubiko-cloud/devbox` | Antigravity | IDLE | Replace missing curl in export container with Node 22 streaming uploader | (none) | 2026-12-21 21:14:24 UTC |
+| `arthuronwubiko-cloud/devbox` | Antigravity + browser verifier | ACTIVE | Deslop static site | site/, scripts/verify-site.mjs, docs/SITE-DESIGN-AND-AUDITS.md | 2026-12-21 21:27:19 UTC |
 <!-- AGENT_SYNC:SESSIONS_END -->
 
 ## Shared Handoff Queue (Read This First)
