@@ -4,7 +4,7 @@
   "version": "1.7.1",
   "tag": "v1.7.1",
   "buildDate": "2026-12-21",
-  "commit": "a5d815e",
+  "commit": "c037b83",
   "pendingVersion": "",
   "legacyFilenames": false,
   "baseUrl": "https://github.com/arthuronwubiko-cloud/taro-model/releases/download/v1.7.1",
