@@ -20,6 +20,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 21:24:47 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-ace5c21 -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `ace5c21`: Integrate all 32 seamless PBR+ORM texture profiles and Omni-Surface/Fluid shaders across world, architecture, smeltery, mill, aqueduct, landmarks, weather, enemies & weapons
+- **Files:** `lotm_vertical_slice/assets/shaders/omni_surface_master.gdshader`, `lotm_vertical_slice/scripts/entities/enemy_ai.gd`, `lotm_vertical_slice/scripts/rendering/model_3d_loader.gd`, `lotm_vertical_slice/scripts/rendering/omni_surface_library.gd`, `lotm_vertical_slice/scripts/systems/create_kinetics_system.gd`, `lotm_vertical_slice/scripts/systems/modular_smeltery_forging_system.gd`, `lotm_vertical_slice/scripts/systems/water_flow_system.gd`, `lotm_vertical_slice/scripts/world/academy_and_architecture_builder.gd`, `lotm_vertical_slice/scripts/world/world_dressing_helper.gd`, `lotm_vertical_slice/scripts/world/world_manager.gd`, `lotm_vertical_slice/tests/suites/test_omni_surface_architecture.gd`, `lotm_vertical_slice/tests/suites/test_top50_world_diegetic.gd` | **Branch/Commit:** `main @ ace5c21` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-21 21:17:11 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-34ab9d7 -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `34ab9d7`: Use Node 22 streaming fetch() instead of curl for release staging upload
