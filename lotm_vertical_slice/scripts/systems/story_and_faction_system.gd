@@ -865,8 +865,9 @@ func reset_for_new_game() -> void:
 		q["done"] = false
 	for k in achievements.keys():
 		achievements[k]["unlocked"] = false
-	if _lore_chronicle != null:
-		_lore_chronicle = null
+	if lore_chronicle != null and is_instance_valid(lore_chronicle):
+		lore_chronicle.discovered_clues.clear()
+		lore_chronicle.fallen_characters.clear()
 	roll_world_race_favorability()
 
 func set_tracked_quest(qid: String) -> bool:

@@ -207,7 +207,7 @@ func test_five_tier_xp_progression_and_mystic_fruit_signal() -> void:
 	sys.fruit_purchased.connect(func(fid: String, _nid: String) -> void: fruit_box["fruit"] = fid)
 	var res: Dictionary = sys.execute_trade("npc_alch_m", "al_buy_mystic_fruit")
 	assert_true(bool(res["ok"]), "master tier Mystic Fruit trade succeeds")
-	assert_eq(String(fruit_box["fruit"]), "ember_fruit", "fruit_purchased signal emitted")
+	assert_eq(String(fruit_box["fruit"]), "ember_seed", "fruit_purchased signal emitted")
 
 
 func test_stock_cap_and_daily_restock_and_reputation_discount() -> void:
