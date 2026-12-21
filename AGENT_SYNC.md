@@ -19,6 +19,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 21:14:19 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-d8659fc -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `d8659fc`: fix(ci): stream GitHub Release staging assets via Node 22 instead of curl
+- **Files:** `.github/workflows/release.yml`, `scripts/upload-release-staging.mjs` | **Branch/Commit:** `main @ d8659fc` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-21 21:01:55 UTC — `arthuronwubiko-cloud/devbox` [DONE] <!-- entry_id:54f88310412e -->
 - **Agent Mix:** Antigravity
 - **Task & Changes:** Versioned standalone releases (v1.7.0+), macOS manifest verify fix & web release sync — Set version 1.7.0 in project.godot/export_presets.cfg/dynamic title footer; added bump-version.mjs & sync-site-release.mjs; switched SHA-256 hashing to 8MB chunks, versioned all artifact filenames, added --platform filtering in verify-release.mjs, fixed macOS-export manifest verify bug, added full publish SHA-256 check, legacy latest-build cleanup & site auto-sync; added CSP-safe release-meta.js & banner with zero-404 pending state, must-revalidate header & updated HOW_TO_INSTALL.md parity.
