@@ -1,12 +1,17 @@
 # Legends of the Taros — Terrain, Texture & Special Effects (VFX) AI Generation Guide
 
-This document catalogs every **terrain biome**, **world prop**, **PBR material profile**, **character/creature surface**, and **special effect (VFX)** in the game so you can generate matching seamless PBR textures, sprite sheets, decals, and skyboxes with AI tools.
+This document catalogs every **terrain biome**, **world prop**, **PBR material profile**, **character/creature surface**, and **special effect (VFX)** in the game so you can generate custom replacement or upscaled seamless PBR textures, sprite sheets, decals, and skyboxes with AI tools.
+
+> **Current Implemented Shader & PBR Architecture (`v1.7.1`):**
+> - **12 GL Compatibility-safe `.gdshader` files** under `lotm_vertical_slice/assets/shaders/`: `omni_surface_master.gdshader`, `omni_fluid_energy.gdshader`, `terrain.gdshader`, `ocean_water.gdshader`, `character_skin_sss.gdshader`, `aura_haki_rim.gdshader`, `vfx_slash_arc.gdshader`, `anime_toon.gdshader`, `anime_toon_cutout.gdshader`, `anime_toon_outline.gdshader`, `anime_portal.gdshader`, and `taros_sky_hdri.gdshader`.
+> - **`OmniSurfaceLibrary` (`lotm_vertical_slice/scripts/rendering/omni_surface_library.gd`):** **44 calibrated domain presets** across `6` matrices (`characters`, `creatures`, `nature`, `architecture`, `machinery`, `vfx_fluid`) with dynamic wetness/mud/dissolve/vein helpers.
+> - **96 / 96 seamless `512×512` RGB PBR+ORM PNGs** across **`32` profiles** (`_albedo`, `_normal` `+Y` green-up, packed `R=AO / G=Roughness / B=Metallic` `_orm`) integrated across world terrain, Dawnlight architecture, smeltery, Create mill/conveyor, aqueduct, landmarks, dynamic weather wetness, enemies, and weapons.
 
 ---
 
 ## 1. Terrain & Biome Textures (11 Biomes + Ocean)
 
-Defined in [`WorldManager`](file:///home/antigravity/arthuronwubiko-cloud/taro-model/lotm_vertical_slice/scripts/world/world_manager.gd). All terrain chunks currently use `StandardMaterial3D` with `roughness = 0.88` and flat base albedo colors—ideal for replacing with seamless tileable PBR texture sets (`Albedo`, `Normal`, `Roughness`, `AO`, `Height`).
+Defined in [`WorldManager`](file:///home/antigravity/arthuronwubiko-cloud/taro-model/lotm_vertical_slice/scripts/world/world_manager.gd). Terrain chunks use `terrain.gdshader` and `OmniSurfaceLibrary` presets wired to seamless `512×512` PBR+ORM biome profiles (with dynamic weather wetness). The prompt table below serves as a reference for generating custom `2048×2048` AI replacements or high-res overrides (`Albedo`, `Normal`, `Roughness`, `AO`, `Height`).
 
 | Biome | Base Albedo (RGB / Hex) | World Props & Landmarks | AI Seamless Terrain Texture Prompt |
 | :--- | :--- | :--- | :--- |

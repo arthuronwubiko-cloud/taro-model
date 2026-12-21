@@ -30,11 +30,15 @@ Comprehensive engineering record of the **Ironspire Almanac** static web applica
 - **Vercel Static Delivery (`version: 2`, `framework: null`, `outputDirectory: "site"`):**
   - Clean URL routing enabled (`cleanUrls: true`, `trailingSlash: false`): `/` -> `index.html`, `/install` -> `install.html`, `/play` -> `play.html`, `/legal` -> `legal.html`.
   - Pre-deploy verification command (`buildCommand: "node scripts/verify-site.mjs"`).
+  - `/scripts/release-meta.js` ships with `Cache-Control: public, max-age=0, must-revalidate` so browsers always fetch the latest release version immediately after `publish` auto-syncs `main`.
   - Zero external npm packages (`package.json` uses Node v22 built-in modules only).
 - **Client Data Modules (`site/scripts/`):**
-  - `game-data.js`: Static catalog exposing all 45 Skill Tree nodes, 30 creatures across 11 biomes and 8 classifications, 30 Original Arcane Paths, 10 Bloodline Lineages (lore only), Top 10 Gaming Linux Distros, Controls Matrix (4 profiles with remappable controller details), and 13 key Slash Commands (including `/controller status`).
-  - `app.js`: Pure `createElement` / `textContent` DOM renderer (zero `innerHTML`). Enforces Skill Tree `requires` graph rules, leaf refunds (`15g`), full resets (`50g`), Realistic Forge scoring (`0.72` Heat / `0.85` Timing), Bestiary filters, OS/Distro copy buttons, OS-aware standalone `.exe`/`.dmg`/`.tar.gz` download auto-highlight (`initOsDownloadDetect`), and Day/Night `localStorage` toggle (`taros-folio-theme`).
+  - `release-meta.js`: Auto-generated CSP-safe metadata (`window.TAROS_RELEASE`) updated by `scripts/sync-site-release.mjs` (and automatically by `.github/workflows/release.yml` on `publish`); currently pointing to **`v1.7.1`** (`a5d815e`, live commit `74f0aa6`).
+  - `game-data.js`: Static catalog exposing all 45 Skill Tree nodes, 30 core creatures across 11 biomes and 8 classifications, 30 Original Arcane Paths, 10 Bloodline Lineages (lore only), Top 10 Gaming Linux Distros, Controls Matrix, and key Slash Commands.
+  - `app.js`: Pure `createElement` / `textContent` DOM renderer (zero `innerHTML`). Includes `initReleaseVersionUi()` (hydrates `#release-version-banner`, `[data-dl-asset]` links, and `[data-dl-filename]` labels from `window.TAROS_RELEASE`), version-aware `initOsDownloadDetect()`, Skill Tree `requires` graph rules, leaf refunds (`15g`), full resets (`50g`), Realistic Forge scoring (`0.72` Heat / `0.85` Timing), Bestiary filters, OS/Distro copy buttons, and Day/Night `localStorage` toggle (`taros-folio-theme`).
   - `motion.js`: Progressive `IntersectionObserver` scroll transitions with instant fallback under `prefers-reduced-motion: reduce`.
+- **Wave 2 In-Engine Gallery Assets (`site/assets/`):**
+  - Includes `odyssey-sanctuary.jpg`, `harbor-dock-boats.jpg`, `loading-screen.jpg`, `crafting-shelter-ui.jpg`, `hud-wave2.jpg`, `branching-dialogue.jpg`, `smeltery-conveyor.jpg`, and `academy-interior.jpg`.
 
 ---
 

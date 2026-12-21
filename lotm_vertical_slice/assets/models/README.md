@@ -1,6 +1,6 @@
 # Option A — External `.glb` Character, Creature, Weapon & Animation Pipeline
 
-*Legends of the Taros* ships with procedural skeletal rigs (`HumanoidRig`, `HumanoidAnimator`, and `CreatureRig`), and automatically loads any high-fidelity `.glb` (glTF 2.0) models or motion-captured animations placed in this directory — with zero code changes needed.
+*Legends of the Taros* ships with procedural skeletal rigs (`HumanoidRig`, `HumanoidAnimator`, and `CreatureRig`), **`145` Manifest GLBs**, **`40` Studio GLBs**, and **`177` verified commercial-safe third-party asset records** (see [`../LEGAL_AND_ATTRIBUTION.md`](../LEGAL_AND_ATTRIBUTION.md)), and automatically loads any high-fidelity `.glb` (glTF 2.0) models or motion-captured animations placed in this directory — with zero code changes needed.
 
 ---
 

@@ -11,36 +11,39 @@
 
 ## Direct Standalone Downloads (Zero Dependencies)
 
-Each standalone release is published under a versioned tag (`v1.7.0`, `v1.7.1`, etc.) with versioned filenames (`LegendsOfTheTaros-v<version>-*`) on the [Latest GitHub Release](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest) page and the live portal [`https://taro-model.vercel.app/install`](https://taro-model.vercel.app/install).
+Current release: **`v1.7.1`** (`2026-12-21`). Each standalone release is published under a versioned tag (`v1.7.1`, `v1.7.2`, etc.) with versioned filenames (`LegendsOfTheTaros-v<version>-*`) on the [Latest GitHub Release](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest) page and the live auto-synced portal [`https://taro-model.vercel.app/install`](https://taro-model.vercel.app/install).
 
-| Platform | Package | Filename Pattern | Notes |
+| Platform | Package | Filename (`v1.7.1`) | Notes |
 | :--- | :--- | :--- | :--- |
-| **Windows 10/11 (64-bit)** | Self-contained `.exe` (or `.zip`) | `LegendsOfTheTaros-v<version>-Windows-x64.exe` · `LegendsOfTheTaros-v<version>-Windows-x64.zip` | Single executable with embedded runtime; no installer or Godot needed. |
-| **macOS 10.13+ (Apple Silicon & Intel)** | Universal 2 `.dmg` / `.zip` | `LegendsOfTheTaros-v<version>-macOS-Universal.dmg` · `LegendsOfTheTaros-v<version>-macOS-Universal.zip` | Native `arm64` (M1–M4) + `x86_64` (Intel) bundle. Use the `.zip` if the `.dmg` will not open. |
-| **Linux (`x86_64`)** | Standalone binary archive | `LegendsOfTheTaros-v<version>-Linux-x86_64.tar.gz` | Works across SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS & Arch. |
+| **Windows 10/11 (64-bit)** | Self-contained `.exe` (or `.zip`) | `LegendsOfTheTaros-v1.7.1-Windows-x64.exe` (~673 MB) · `LegendsOfTheTaros-v1.7.1-Windows-x64.zip` (~603 MB) | Single executable with embedded runtime; no installer or Godot needed. |
+| **macOS 10.13+ (Apple Silicon & Intel)** | Universal 2 `.zip` / `.dmg` | `LegendsOfTheTaros-v1.7.1-macOS-Universal.zip` (~625 MB) · `LegendsOfTheTaros-v1.7.1-macOS-Universal.dmg` (~636 MB) | Native `arm64` (M1–M4) + `x86_64` (Intel) bundle. Use the `.zip` if the `.dmg` will not open. |
+| **Linux (`x86_64`)** | Standalone binary archive | `LegendsOfTheTaros-v1.7.1-Linux-x86_64.tar.gz` (~597 MB) | Works across SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS & Arch. |
 
 > **Always download the newest versioned build** directly from [`https://taro-model.vercel.app/install`](https://taro-model.vercel.app/install) or [GitHub Releases (`Latest`)](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest).
 
 ---
 
-## Automated Release Packager (Contributors)
+## Automated Release Packager & CI Tooling (Contributors)
 
-The release packager validates each exported binary before creating installable artifacts:
+Release versioning is driven from `lotm_vertical_slice/project.godot` (`config/version`) and mirrored in `lotm_vertical_slice/export_presets.cfg` (`[preset.1.options]`):
 
 ```bash
-npm run test:packager
+npm run version:bump -- --patch   # or explicit X.Y.Z / --minor
+npm run verify:release            # checks version parity, macOS HiDPI/Universal & GLBs
+npm run test:packager             # validates versioned artifacts + --platform manifest filtering
 npm run package:release -- --build-dir build --dist-dir dist
+npm run site:sync-release -- --version 1.7.1 --tag v1.7.1 --date 2026-12-21 --commit <sha7>
 ```
 
 It produces:
 
-- Windows x64 `.exe` and `.zip`
-- macOS Universal 2 `.zip`, `.tar`, and `.dmg` (`arm64` + `x86_64`)
-- Linux x86_64 `.tar.gz` with executable permissions
-- `release-manifest.json` with byte sizes and SHA-256 checksums
+- Versioned Windows x64 `.exe` and `.zip` (`LegendsOfTheTaros-v<version>-Windows-x64.*`)
+- Versioned macOS Universal 2 `.zip`, `.tar`, and `.dmg` (`arm64` + `x86_64`)
+- Versioned Linux x86_64 `.tar.gz` with executable permissions
+- `release-manifest.json` with `version`, `tag`, byte sizes, and 8 MB chunked SHA-256 checksums
 - A compatibility manifest for the ten supported gaming Linux distributions
 
-The GitHub release workflow runs the packager tests before export, packages the desktop builds, and uses the same packager to create the macOS DMG in the release job.
+In CI (`.github/workflows/release.yml`), Windows and Linux binaries are staged via the pure-Node 22 streaming uploader (`scripts/upload-release-staging.mjs`), signed macOS Universal artifacts are built on native `macos-latest` and checked with `--platform macos`, `publish` verifies every artifact SHA-256 before publishing the tagged release as `Latest` and auto-syncing `site/scripts/release-meta.js`, `site/index.html`, and `site/install.html` back to `main` (triggering Vercel production with `Cache-Control: public, max-age=0, must-revalidate`).
 
 ---
 
@@ -52,17 +55,17 @@ The GitHub release workflow runs the packager tests before export, packages the 
 | **CPU** | Intel i3-6100U / Ryzen 3 / Apple M1 | Intel i5-11400H / Ryzen 5 5600 / Apple M1 Pro+ |
 | **RAM** | **8 GB** (`Balanced` 60 FPS default, `5×5` chunk ring `/chunks 2`, macOS Retina HiDPI auto-scaling; `Low Power Mode` optional for 4 GB battery laptops) | **12–16 GB+** (`High-Res Effects` pooled shockwaves/HDR bloom/lights & `7×7`–`11×11` Ultra chunks) |
 | **GPU / Graphics** | Intel HD 520 / UHD 620 / Iris Plus / Apple Silicon (OpenGL Compatibility / Metal) | Dedicated Vulkan 1.2+ or Apple Metal 3 GPU |
-| **Storage** | 250 MB free (single ZSTD compressed save slots) | 1 GB SSD free (fast chunk streaming) |
+| **Storage** | **1 GB free** (covers ~600–675 MB standalone binary + ZSTD saves) | **2 GB SSD free** (fast chunk streaming & extra saves) |
 | **Input** | Trackpad + Keyboard, Mouse + Keyboard, Touch, or Controller | Mouse + Keyboard or PS5 DualSense / Xbox / Switch Pro Gamepad |
 
 ---
 
 ## 2. Installing on macOS (Apple Silicon M1/M2/M3/M4 & Intel Macs)
 
-*Legends of the Taros* builds as a self-contained **Universal 2 `.dmg`** covering both `arm64` (Apple Silicon) and `x86_64` (Intel) with `NSHighResolutionCapable` Retina HiDPI scaling (`HardwareScaler` keeps crisp 2× UI while tuning 3D render scale for smooth 60 FPS on `3360×2100` displays) and no external Godot installation required.
+*Legends of the Taros* builds as a self-contained **Universal 2 `.zip` / `.dmg`** covering both `arm64` (Apple Silicon) and `x86_64` (Intel) with `NSHighResolutionCapable` Retina HiDPI scaling (`HardwareScaler` keeps crisp 2× UI while tuning 3D render scale for smooth 60 FPS on `3360×2100` displays) and no external Godot installation required.
 
 ### Option A — Play the Standalone macOS Release (`.zip`, recommended — or `.dmg`)
-1. Download [`LegendsOfTheTaros-macOS-Universal.zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.zip) (a `.dmg` is also published as [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg)).
+1. Download `LegendsOfTheTaros-v1.7.1-macOS-Universal.zip` (recommended) or `LegendsOfTheTaros-v1.7.1-macOS-Universal.dmg` from [`https://taro-model.vercel.app/install`](https://taro-model.vercel.app/install) or [GitHub Releases (`Latest`)](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest).
 2. Double-click the `.zip` (Safari/Finder unzip it automatically) and drag **Legends of the Taros.app** into **Applications**. If you use the `.dmg`, open it and drag the app across instead.
 3. Because this indie release is Apple ad-hoc signed with `--deep` and game-runtime entitlements on native macOS CI (rather than paid-developer notarized):
    - **macOS 15 Sequoia+ (GUI):** Double-click **Legends of the Taros.app** once, click **Done**, then open **System Settings -> Privacy & Security**, scroll to **Security**, and click **Open Anyway** *(Apple removed Finder right-click -> Open in Sequoia)*.
@@ -90,8 +93,8 @@ godot --path lotm_vertical_slice
 ## 3. Installing on Windows (Windows 10 & Windows 11 64-bit)
 
 ### Option A — Play the Standalone Windows Release (`.exe` or `.zip`)
-1. Download [`LegendsOfTheTaros-Windows-x64.exe`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.exe) directly—or download [`LegendsOfTheTaros-Windows-x64.zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.zip) and extract it to a folder such as `C:\Games\LegendsOfTheTaros\`.
-2. Double-click **`LegendsOfTheTaros.exe`**—the engine runtime and packed game assets are already embedded inside the `.exe`, so no Godot installation is needed.
+1. Download `LegendsOfTheTaros-v1.7.1-Windows-x64.exe` directly—or download `LegendsOfTheTaros-v1.7.1-Windows-x64.zip` and extract it to a folder such as `C:\Games\LegendsOfTheTaros\`—from [`https://taro-model.vercel.app/install`](https://taro-model.vercel.app/install) or [GitHub Releases (`Latest`)](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest).
+2. Double-click the `.exe`—the engine runtime and packed game assets are already embedded inside the `.exe`, so no Godot installation is needed.
 3. If Windows SmartScreen appears on an unsigned indie executable, click **More info -> Run anyway**.
 4. **Drivers:** Keep DirectX/Vulkan drivers updated (Intel Arc/Iris, NVIDIA GeForce, or AMD Adrenalin). Built-in Windows SAPI voices handle all 16+ NPC TTS cutscenes automatically.
 
@@ -113,8 +116,9 @@ godot --path lotm_vertical_slice
 All Top 10 gaming Linux distributions run *Legends of the Taros* natively via **Vulkan** (or `--rendering-driver opengl3` for older integrated GPUs) with plug-and-play PS5/Xbox/Switch controller `udev` rules.
 
 ### Option A — Standalone Linux Binary (No Godot Required)
+Download `LegendsOfTheTaros-v1.7.1-Linux-x86_64.tar.gz` from [`https://taro-model.vercel.app/install`](https://taro-model.vercel.app/install) or [GitHub Releases (`Latest`)](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest), then extract and run:
 ```bash
-tar -xzf LegendsOfTheTaros-Linux-x86_64.tar.gz
+tar -xzf LegendsOfTheTaros-v1.7.1-Linux-x86_64.tar.gz
 chmod +x LegendsOfTheTaros.x86_64
 ./LegendsOfTheTaros.x86_64
 ```

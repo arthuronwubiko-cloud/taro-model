@@ -90,4 +90,8 @@ python3 -B lotm_vertical_slice/tools/check_godot_errors.py \
 ```
 
 - **Zero-tolerance fatal patterns:** `SCRIPT ERROR`, `Parse Error`, `Failed to load script`, `Fatal error`, `[FAIL]`, `FAIL:`.
-- **Engine `ERROR:` gate:** Any unlisted `ERROR:` line, or any allowlisted `ERROR:` line whose occurrence count exceeds `error_baseline.json`, fails the build. Use `--strict` to require 0 `ERROR:` lines.
+- **Engine `ERROR:` gate:** Any unlisted `ERROR:` line, or any allowlisted `ERROR:` line whose occurrence count exceeds `error_baseline.json` (currently `max_total: 4` for dummy-renderer `Label3D` teardown in `--headless` mode), fails the build. Use `--strict` to require 0 `ERROR:` lines.
+
+## Current Baseline (`v1.7.1` · CI Run `50905781749`)
+- **Godot 4.3 headless suite:** `45 / 45` suites, `254 / 254` test cases, `7,172 / 7,172` assertions passed (`0` failed).
+- **Related repo-root checks:** `npm run verify`, `npm run verify:assets`, `npm run test:ci`, `npm run verify:release`, `npm run test:packager`.

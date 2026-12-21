@@ -121,3 +121,28 @@ Executed via live Chromium browser automation on Desktop (`1280×800`) and Mobil
   - `node scripts/verify-site.mjs` -> exit `0` (guide parity, `11` files originality/hygiene, `4` HTML pages CSP/DOM/SEO, Night/Day WCAG 2.1 AA contrast, `30` creatures, `45` skill nodes).
   - `node scripts/test-package-release.mjs` -> exit `0` (`Release packager test passed.`).
   - CI originality grep (`.github/workflows/godot-check.yml`) -> exit `1` (`0` matches).
+
+---
+
+## 10. Current Release Verification — `v1.7.1` (`2026-12-21`)
+- **Active Release & Portal:**
+  - **GitHub Release (`Latest`):** [`v1.7.1`](https://github.com/arthuronwubiko-cloud/taro-model/releases/tag/v1.7.1) (`Legends of the Taros v1.7.1 (2026-12-21, a5d815e)`, published `2026-12-21T22:02:49Z`); previous [`v1.7.0`](https://github.com/arthuronwubiko-cloud/taro-model/releases/tag/v1.7.0) (`d8659fc`, `2026-12-21T21:39:29Z`) archived; stale Dec 13 `latest-build` and temporary `ci-staging-*` pre-releases deleted.
+  - **Versioned Assets (`v1.7.0` / `v1.7.1`):** `LegendsOfTheTaros-v<version>-Windows-x64.exe`, `-Windows-x64.zip`, `-macOS-Universal.zip`, `-macOS-Universal.dmg`, `-Linux-x86_64.tar.gz`, and `release-manifest.json` (8 MB chunked SHA-256 verified on `publish`).
+  - **Vercel Production (`https://taro-model.vercel.app`):** Deployment `dpl_BjUja5oBNZsRAXeRWV17DNDVd7KE` (`READY`) at commit `74f0aa6` (`chore(site): point downloads to v1.7.1 (a5d815e)`), with `Cache-Control: public, max-age=0, must-revalidate` on `/scripts/release-meta.js`.
+- **GitHub Actions CI — `v1.7.1` (`a5d815e`):**
+  - **`Godot Check` (`50905781749`):** `4 / 4` jobs passed (`Copyright / originality scan`, `Vercel static website & guide parity verification`, `3D Asset, License, Shader, Release & Packager Verification`, `Import, parse, test & engine ERROR gate (Godot 4.3 headless)`).
+    - **Headless Godot 4.3 test suite:** `Suites: 45 passed, 0 failed (45 total)` · `Test cases: 254 passed, 0 failed (254 total)` · `Assertions: 7172 passed, 0 failed (7172 total)`.
+    - **Engine ERROR gate:** `Total engine ERROR lines: 4 (baseline max_total=4)` -> `GODOT ERROR GATE PASSED.`
+    - **Overhaul audit (`verify_overhaul_assets_and_gdscript.py`):** `145/145` Manifest GLBs (`max_dim_err=0.000000m`, `orphaned=0`), `40/40` Studio GLBs, `96/96` PNGs across `32` profiles (`512x512 RGB`, seamless, `+Y` normals, `#12141A` floor), `12` `.gdshader` files (GL Compatibility & `pow()` guards clean), `149` `.gd` files (`100` runtime scripts), `34` species, `45` skill nodes, `31` pathways, `8` weather states, `0` banned IP tokens.
+    - **Third-party licenses (`verify_third_party_licenses.py`):** `177 asset record(s) verified, all hashes & commercial-use licenses valid, 0 unrecorded files.`
+    - **Omni-Surface PBR (`86f84a6`):** `44` domain presets across `6` matrices wired to all `32` seamless `512×512` PBR+ORM profiles.
+  - **`Build Standalone Game` (`50905782061`):** `4 / 4` jobs passed (`21m41s`) — Windows/Linux/macOS export, Node 22 streaming staging upload (`scripts/upload-release-staging.mjs`), native macOS Universal code-sign/smoke-test/`.dmg` (`--platform macos` manifest verification), full SHA-256 verification & `v1.7.1` release publish, and automatic `site/` sync (`74f0aa6`).
+- **Local Verification (Doc Sync Session @ `74f0aa6`, `2026-12-21T22:10Z`):**
+  - `cmp -s HOW_TO_INSTALL.md lotm_vertical_slice/HOW_TO_INSTALL.md` -> exit `0` (identical).
+  - `cmp -s HOW_TO_PLAY.md lotm_vertical_slice/HOW_TO_PLAY.md` -> exit `0` (identical).
+  - `npm run verify` -> exit `0` (`verify-site.mjs` + `177` license records passed).
+  - `npm run test:ci` -> exit `0` (`Ran 6 tests in 0.017s — OK`).
+  - `npm run verify:release` -> exit `0` (`145 Manifest GLBs + 40 Studio GLBs + macOS Universal HiDPI`).
+  - `npm run test:packager` -> exit `0` (`Release packager test passed (version 1.7.1, platform-filtered manifest verification OK).`).
+  - Local VM note: `numpy`/`pillow` and `godot` are not installed in this Linux devbox container, so `verify:assets` and headless Godot tests run in GitHub Actions (confirmed green above in `50905781749`).
+

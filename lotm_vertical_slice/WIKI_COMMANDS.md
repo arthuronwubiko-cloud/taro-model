@@ -37,6 +37,7 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 | `/heal` | — | *(none)* | Fully restores HP, Stamina, Spirituality, Hunger (`100%`), and Hydration (`100%`). | `/heal` |
 | `/speed <mult>` | — | Any number `0.5` – `5.0` (default `1.0`) | Multiplies your walking, sprinting, vehicle, and Creative Flight speed. | `/speed 2.5` |
 | `/camera <view>` | `/cam`, `/view`, `/pov` | `first` (`1`, `fp`), `third` (`back`, `2`), `front` (`selfie`, `3`), or `cycle` | Switches between all 3 Minecraft-style camera perspectives: **First-Person**, **Third-Person Back**, and **Third-Person Front** (also bound to **`F5`**). | `/camera first` |
+| `/torch` | — | *(none)* | Toggles your handheld torch ON/OFF (handled by `HUDController.submit_chat_or_command`; also bound to **`[B]`**). | `/torch` |
 
 ---
 
@@ -70,7 +71,7 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 
 | Command | Exact Options / Arguments | What It Does | Example |
 | :--- | :--- | :--- | :--- |
-| `/race <option>` | Any of the 10 Race names below (prefix match works), `reroll`, or `list` | Instantly changes your Bloodline Race, updates your active Bloodline Ability (`[V]`), and rolls a subtle individual visual variation. | `/race Dragonborn` |
+| `/race <option>` | Any of the 10 Race names below (prefix match works), `reroll`, or `list` | Instantly changes your Bloodline Race, updates your active Bloodline Ability (`[Shift+V]`; `[V]` meditates), and rolls a subtle individual visual variation. | `/race Dragonborn` |
 
 **All 10 Valid Races:**
 `Human` · `Highlander` · `Sanguine` · `Giant-Kin` · `Ironforge Dwarf` · `Elf-Descendant` · `Spirit-Touched` · `Abyss-Blood` · `Mermen` *(Aquatic)* · `Dragonborn`
@@ -89,8 +90,8 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 | `/give hook [tier]` | Integer `0` – `4` (default `1`) | Grants that Grappling Hook tier and equips it to Slot `[3]`. | `/give hook 4` |
 | `/give banner` | *(none)* | Grants and raises the **Neutral Banner** (`1.0×` neutral trade prices). | `/give banner` |
 | `/give bundle` | *(none)* | Grants `+10` Iron Ingots, `+5` Spirit Crystals, `+5` Moonlight Herbs, and `+3` Astral Essence. | `/give bundle` |
-| `/haki <action>` | `status`, `unlock`, `armament`, `observation`, `stage <0-5>` | Controls **Blox Fruits-style Armament Aura (`[H]`)** and **Observation Instinct (`[K]`)** (normally learned from voiced tutors Master Kenji & Seer Kora). | `/haki stage 5` |
-| `/skill <action>` | `status`, `points <n>`, `unlock <id>`, `refund <id>`, `respec` | Manages the **5-Branch / 45-Node Skill Tree (`[N]`)** (Combat, Grapple, Waypoint, Arcane, Aura). Supports Leaf-Node Undo (`15g` / Free in Creative) and Full Respec (`50g` / Free in Creative). | `/skill points 10` |
+| `/haki <action>` | `status`, `unlock`, `armament`, `observation`, `stage <0-5>` | Controls **Blox Fruits-style Armament Aura (`[H]`)** and **Observation Instinct (`[Shift+H]`)** (normally learned from voiced tutors Master Kenji & Seer Kora). | `/haki stage 5` |
+| `/skill <action>` | `status`, `points <n>`, `unlock <id>`, `refund <id>`, `respec` | Manages the **5-Branch / 45-Node Skill Tree (`[N]` / `[K]`)** (Combat, Grapple, Waypoint, Arcane, Aura). Supports Leaf-Node Undo (`15g` / Free in Creative) and Full Respec (`50g` / Free in Creative). | `/skill points 10` |
 
 ### Gauntlets & Fighting Claws (`/give weapon <46-53>`)
 - **Gauntlets:** `46` Iron Knuckle Gauntlets · `47` Brass Steam-Fist Gauntlets · `48` Dragonscale Cestus Gauntlets · `49` Obsidian Oni-Brawler Gauntlets
@@ -193,7 +194,7 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 | `/tphub` | `/home` | *(none)* | Returns immediately to Dawnlight Hub Plaza `(0, 2, 6)`. | `/tphub` |
 | `/biome` | `/pos`, `/whereami` | *(none)* | Prints your current Biome, Region, and `(X, Y, Z)` coordinates. | `/biome` |
 | `/seed [val\|random]` | — | *(none)* prints active seed · `<integer>` sets deterministic world seed · `random` rolls a fresh seed | Inspects or switches the procedural World Seed and isolates persistent chunk region storage per seed. | `/seed random` |
-| `/build [tool\|off]` | — | `dig`, `raise`, `block`, `wall`, `torch`, `bed`, `portal`, or `off` | Toggles **`[B]` Build & Terraform Mode** directly to a chosen tool (or disables it cleanly). | `/build portal` |
+| `/build [tool\|off]` | — | `dig`, `raise`, `block`, `wall`, `torch`, `bed`, `portal`, or `off` | Toggles **`[Shift+B]` Build & Terraform Mode** directly to a chosen tool (or disables it cleanly). | `/build portal` |
 | `/mine` | — | *(none)* | Harvests the nearest mineable ore vein within reach (same as pressing `[E]` beside a vein). | `/mine` |
 | `/chunkinfo` | — | *(none)* | Prints current `24×24m` chunk `(cx, cz)`, `16×16` region file `(rx, rz)`, active/cached/dirty chunk counts, and explored Fog-of-War count. | `/chunkinfo` |
 | `/time <val>` | — | `dawn` (`06:00`), `day` (`09:00`), `noon` (`12:00`), `dusk` (`18:30`), `night` (`23:00`), or any hour `0` – `23.9` | Sets the world time of day and updates sun/sky lighting. | `/time dusk` |
@@ -238,7 +239,7 @@ Each main quest has one objective, shown in the Journal `[J]` as **>> CURRENT QU
 - **Speak with \<NPC\> [E]**: talk to that NPC *while the quest is active* (talking earlier does not count).
 - **Travel to \<Biome\>**: counts the first time you enter it, even if you went there earlier.
 - **Defeat \<Species\> xN** / **Defeat N creatures in total**: kills made earlier count toward later quests.
-- **One-off actions**: Torch `[T]`, Journal `[J]`, Ping `[P]`, Shrine, Steam-Car, Ship, Parry `[F]`, Perfect Dodge `[Q]`, Duel, Torpor knockout, Brew, Forge, Waygates, Skill nodes `[N]`, Auras `[H]`/`[K]`, Level.
+- **One-off actions**: Torch `[B]` (or `/torch`), Journal `[J]`, Ping `[P]`, Shrine, Steam-Car, Ship, Parry `[F]`, Perfect Dodge `[Q]`, Duel, Torpor knockout, Brew, Forge, Waygates, Skill nodes `[N]`/`[K]`, Auras `[H]`/`[Shift+H]`, Level.
 - **Soft gate:** Act II quests start counting only after all 40 Act I quests are done. Free roam stays open the whole time.
 - Controller players: **Options/Start → Quick Actions** has Journal, Torch, Ping and Save buttons.
 - `/mission complete <id>` still force-completes any quest for testing.
