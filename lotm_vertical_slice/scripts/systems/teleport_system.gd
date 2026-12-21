@@ -91,6 +91,14 @@ func fast_travel_to_waygate(gate_id: String, player: PlayerController, world: Wo
 			return _execute_teleport(String(g["name"]), g["pos"] + Vector3(0, 1.5, 2.5), player, world)
 	return {"ok": false, "message": "Waygate not found."}
 
+func trim_anchors_to_limit() -> void:
+	var max_anchors := MAX_PERSONAL_ANCHORS + (skill_tree.get_max_anchors_bonus() if skill_tree else 0)
+	while personal_anchors.size() > max_anchors:
+		var removed: Dictionary = personal_anchors.pop_front()
+		var old_node = removed.get("node")
+		if old_node != null and is_instance_valid(old_node):
+			(old_node as Node).queue_free()
+
 func place_personal_anchor(player_pos: Vector3, region_name: String, world: WorldManager) -> Dictionary:
 	var max_anchors := MAX_PERSONAL_ANCHORS + (skill_tree.get_max_anchors_bonus() if skill_tree else 0)
 	var anchor_name := "Anchor #%d (%s)" % [personal_anchors.size() + 1, region_name]

@@ -395,23 +395,223 @@ static func _build_merchant_armor_and_supplies(hud: HUDController, v: VBoxContai
 
 static func build_journal_panel(hud: HUDController) -> void:
 	hud.journal_panel = PanelContainer.new()
-	var v: VBoxContainer = _make_modal_scroll(hud.journal_panel, 360.0, 275.0)
-	make_modal_header(hud, v, "STORY JOURNAL & QUESTS")
-	v.add_child(HSeparator.new())
+	var v: VBoxContainer = _make_modal_scroll(hud.journal_panel, 440.0, 305.0)
+	make_modal_header(hud, v, "STORY JOURNAL, BOUNTIES & ACHIEVEMENTS")
+
+	var tab_bar := HFlowContainer.new()
+	tab_bar.name = "JournalTabBar"
+	tab_bar.add_theme_constant_override("h_separation", 4)
+	tab_bar.add_theme_constant_override("v_separation", 4)
+	v.add_child(tab_bar)
+
+	var body_host := VBoxContainer.new()
+	body_host.name = "JournalTabBody"
+	body_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_host.add_theme_constant_override("separation", 6)
+	v.add_child(body_host)
+
+	var summary_box := VBoxContainer.new()
+	summary_box.name = "JournalSummaryContainer"
 	hud.journal_label = Label.new()
 	hud.journal_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	v.add_child(hud.journal_label)
-	v.add_child(HSeparator.new())
+	summary_box.add_child(hud.journal_label)
+	summary_box.add_child(HSeparator.new())
 	var chron_hdr := Label.new()
 	chron_hdr.text = "6-VOLUME TAROS CHRONICLE · FORESHADOWING (VOL. VII / VIII / XI) · ACADEMY MEMORIALS"
 	chron_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD
 	UITheme.apply_display_font(chron_hdr, 12, UITheme.COLOR_BRASS_BRIGHT)
-	v.add_child(chron_hdr)
+	summary_box.add_child(chron_hdr)
 	hud.journal_chronicle_label = Label.new()
 	hud.journal_chronicle_label.name = "JournalChronicleLabel"
 	hud.journal_chronicle_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	v.add_child(hud.journal_chronicle_label)
+	summary_box.add_child(hud.journal_chronicle_label)
+	body_host.add_child(summary_box)
+
+	var interactive_box := VBoxContainer.new()
+	interactive_box.name = "JournalInteractiveList"
+	interactive_box.visible = false
+	interactive_box.add_theme_constant_override("separation", 5)
+	body_host.add_child(interactive_box)
+
+	hud.set_meta("journal_tab", "active")
+	hud.set_meta("ach_filter", "all")
+	hud.set_meta("ach_search", "")
+
+	var tab_defs: Array[Array] = [
+		["active", "Active"],
+		["act1", "Act I"],
+		["act2", "Act II"],
+		["side", "Side"],
+		["bounties", "Bounties"],
+		["achievements", "Achievements"],
+		["chronicle", "Chronicle"],
+	]
+	for td: Array in tab_defs:
+		var tid: String = String(td[0])
+		var tb := Button.new()
+		tb.text = String(td[1])
+		var cap_id: String = tid
+		tb.pressed.connect(func():
+			hud.set_meta("journal_tab", cap_id)
+			refresh_journal_tab(hud)
+		)
+		tab_bar.add_child(tb)
+
 	hud.add_child(hud.journal_panel)
+
+
+static func refresh_journal_tab(hud: HUDController) -> void:
+	if hud.journal_panel == null:
+		return
+	var cur_tab: String = String(hud.get_meta("journal_tab", "active"))
+	var summary_box: Control = hud.journal_panel.find_child("JournalSummaryContainer", true, false) as Control
+	var list_box: VBoxContainer = hud.journal_panel.find_child("JournalInteractiveList", true, false) as VBoxContainer
+	var tab_bar: Control = hud.journal_panel.find_child("JournalTabBar", true, false) as Control
+	if tab_bar != null:
+		var tab_keys: Array[String] = ["active", "act1", "act2", "side", "bounties", "achievements", "chronicle"]
+		var idx := 0
+		for ch in tab_bar.get_children():
+			if ch is Button and idx < tab_keys.size():
+				UITheme.style_pill(ch as Button, UITheme.COLOR_BRASS, UITheme.COLOR_SLATE, true, tab_keys[idx] == cur_tab, 6)
+			idx += 1
+	if summary_box != null:
+		summary_box.visible = (cur_tab == "active" or cur_tab == "chronicle")
+	if list_box == null:
+		return
+	for c in list_box.get_children():
+		list_box.remove_child(c)
+		c.queue_free()
+	list_box.visible = (cur_tab != "chronicle")
+	if cur_tab == "chronicle" or hud.story_system == null:
+		return
+	var st: StoryAndFactionSystem = hud.story_system
+	if cur_tab == "active":
+		var qsum: Dictionary = st.get_tracked_quest_summary()
+		var hdr := Label.new()
+		hdr.text = "TRACKED: %s (%d/%d) — %s" % [String(qsum.get("title", "")), int(qsum.get("progress", 0)), int(qsum.get("target", 1)), String(qsum.get("subtitle", ""))]
+		hdr.autowrap_mode = TextServer.AUTOWRAP_WORD
+		UITheme.apply_bold_font(hdr, 12, UITheme.COLOR_BRASS_BRIGHT)
+		list_box.add_child(hdr)
+		return
+	if cur_tab == "act1" or cur_tab == "act2":
+		var pfx: String = "act1_" if cur_tab == "act1" else "act2_"
+		for m: Dictionary in st.main_missions:
+			var mid: String = String(m.get("id", ""))
+			if not mid.begins_with(pfx):
+				continue
+			var row := HBoxContainer.new()
+			var lbl := Label.new()
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl.text = "[%s] %s — %s" % ["DONE" if bool(m.get("done", false)) else "OPEN", mid, String(m.get("title", ""))]
+			row.add_child(lbl)
+			if not bool(m.get("done", false)):
+				var tbtn := Button.new()
+				tbtn.text = "Tracking" if st.tracked_quest_id == mid else "Track"
+				var cap_m: String = mid
+				tbtn.pressed.connect(func():
+					st.set_tracked_quest(cap_m)
+					refresh_journal_tab(hud)
+				)
+				row.add_child(tbtn)
+			list_box.add_child(row)
+		return
+	if cur_tab == "side":
+		for q: Dictionary in st.side_quests:
+			var sqid: String = String(q.get("id", ""))
+			var row := HBoxContainer.new()
+			var lbl := Label.new()
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+			lbl.text = "[%d/%d] %s — %s" % [int(q.get("progress", 0)), int(q.get("target", 1)), String(q.get("title", "")), String(q.get("desc", ""))]
+			row.add_child(lbl)
+			if not bool(q.get("done", false)):
+				var tbtn := Button.new()
+				tbtn.text = "Tracking" if st.tracked_quest_id == sqid else "Track"
+				var cap_q: String = sqid
+				tbtn.pressed.connect(func():
+					st.set_tracked_quest(cap_q)
+					refresh_journal_tab(hud)
+				)
+				row.add_child(tbtn)
+			list_box.add_child(row)
+		return
+	if cur_tab == "bounties":
+		if hud.guild_system == null:
+			var na := Label.new()
+			na.text = "Guild system unavailable."
+			list_box.add_child(na)
+			return
+		var g_hdr := Label.new()
+		g_hdr.text = "Guild Rank %s · %d GP · Active Contracts: %d" % [hud.guild_system.current_rank, hud.guild_system.guild_points, hud.guild_system.get_active_bounties().size()]
+		UITheme.apply_bold_font(g_hdr, 12, UITheme.COLOR_BRASS_BRIGHT)
+		list_box.add_child(g_hdr)
+		for ab: Dictionary in hud.guild_system.get_active_bounties():
+			var al := Label.new()
+			al.text = "• [ACTIVE %d/%d] %s" % [int(ab.get("progress", 0)), int(ab.get("target", 1)), String(ab.get("title", ""))]
+			list_box.add_child(al)
+		for av: Dictionary in hud.guild_system.get_available_bounties(true):
+			var vl := Label.new()
+			vl.text = "• [Rank %s] %s — %s" % [String(av.get("min_rank", "F")), String(av.get("title", "")), String(av.get("summary", ""))]
+			vl.autowrap_mode = TextServer.AUTOWRAP_WORD
+			list_box.add_child(vl)
+		return
+	if cur_tab == "achievements":
+		var filt: String = String(hud.get_meta("ach_filter", "all"))
+		var srch: String = String(hud.get_meta("ach_search", "")).to_lower()
+		var total_a: int = st.achievements.size()
+		var done_a: int = 0
+		for ak in st.achievements.keys():
+			if bool((st.achievements[ak] as Dictionary).get("unlocked", false)):
+				done_a += 1
+		var top_row := HBoxContainer.new()
+		var cnt_lbl := Label.new()
+		cnt_lbl.text = "ACHIEVEMENTS: %d / %d" % [done_a, total_a]
+		UITheme.apply_bold_font(cnt_lbl, 12, UITheme.COLOR_BRASS_BRIGHT)
+		top_row.add_child(cnt_lbl)
+		var s_edit := LineEdit.new()
+		s_edit.placeholder_text = "Search achievements..."
+		s_edit.text = String(hud.get_meta("ach_search", ""))
+		s_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s_edit.text_submitted.connect(func(txt: String):
+			hud.set_meta("ach_search", txt)
+			refresh_journal_tab(hud)
+		)
+		top_row.add_child(s_edit)
+		for fkey: String in ["all", "unlocked", "locked"]:
+			var fb := Button.new()
+			fb.text = fkey.capitalize()
+			var cap_f: String = fkey
+			fb.pressed.connect(func():
+				hud.set_meta("ach_filter", cap_f)
+				refresh_journal_tab(hud)
+			)
+			UITheme.style_pill(fb, UITheme.COLOR_BRASS, UITheme.COLOR_SLATE, true, fkey == filt, 5)
+			top_row.add_child(fb)
+		list_box.add_child(top_row)
+		for ak_v in st.achievements.keys():
+			var aid: String = String(ak_v)
+			var ad: Dictionary = st.achievements[ak_v] as Dictionary
+			var is_u: bool = bool(ad.get("unlocked", false))
+			if filt == "unlocked" and not is_u: continue
+			if filt == "locked" and is_u: continue
+			var ttl: String = String(ad.get("title", aid))
+			var dsc: String = String(ad.get("desc", ""))
+			if not srch.is_empty() and not (ttl + " " + dsc + " " + aid).to_lower().contains(srch): continue
+			var ap: Dictionary = st.get_achievement_progress(aid)
+			var row_a := VBoxContainer.new()
+			var al := Label.new()
+			al.text = "%s %s — %s" % ["★" if is_u else "○", ttl, dsc]
+			al.autowrap_mode = TextServer.AUTOWRAP_WORD
+			al.add_theme_color_override("font_color", UITheme.COLOR_BRASS_BRIGHT if is_u else UITheme.COLOR_TEXT_SECONDARY)
+			row_a.add_child(al)
+			if int(ap.get("target", 1)) > 1:
+				var pb := ProgressBar.new()
+				pb.min_value = 0
+				pb.max_value = int(ap.get("target", 1))
+				pb.value = int(ap.get("current", 0))
+				pb.custom_minimum_size = Vector2(0, 6)
+				row_a.add_child(pb)
+			list_box.add_child(row_a)
 
 
 static func build_command_console(hud: HUDController) -> void:
@@ -458,6 +658,7 @@ static func refresh_modal_labels(hud: HUDController) -> void:
 		if hud.journal_label != null:
 			hud.journal_label.text = hud.story_system.get_journal_summary(hud.progression.race_name)
 		_refresh_merchant_labels(hud)
+	refresh_journal_tab(hud)
 	if hud.journal_chronicle_label != null:
 		var lc: LoreChronicleSystem = hud.lore_chronicle_system
 		if lc == null and hud.story_system != null and hud.story_system.has_method("_ensure_lore_chronicle"):

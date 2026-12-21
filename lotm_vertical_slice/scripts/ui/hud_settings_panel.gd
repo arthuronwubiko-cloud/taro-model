@@ -205,9 +205,24 @@ static func _build_general_camera_and_hud(hud: HUDController, gen_v: VBoxContain
 	cam_opt.item_selected.connect(func(idx: int):
 		ss.camera_view = idx
 		hud._apply_settings_now()
+		if hud.game_started and hud.story_system != null:
+			hud.story_system.unlock_achievement("new_perspective")
 	)
 	gen_v.add_child(cam_opt)
 	sync_fns.append(func(): cam_opt.selected = clampi(ss.camera_view, 0, SettingsSystem.CAMERA_VIEWS.size() - 1))
+
+	var kb_opt := OptionButton.new()
+	kb_opt.add_item("Keyboard Layout: Standard RPG (E=Interact, Shift=Sprint, Ctrl=Crouch)")
+	kb_opt.add_item("Keyboard Layout: Minecraft Classic (E=Inventory, Shift=Crouch, Ctrl=Sprint, R=Interact)")
+	kb_opt.selected = 1 if ss.keyboard_preset == "minecraft" else 0
+	kb_opt.item_selected.connect(func(idx: int):
+		ss.keyboard_preset = "minecraft" if idx == 1 else "default"
+		ss.apply_keyboard_preset(ss.keyboard_preset)
+		hud._apply_settings_now()
+		hud.push_log("Keyboard Layout: %s" % ("Minecraft Classic" if idx == 1 else "Standard RPG"))
+	)
+	gen_v.add_child(kb_opt)
+	sync_fns.append(func(): kb_opt.selected = 1 if ss.keyboard_preset == "minecraft" else 0)
 
 	_add_slider(hud, gen_v, sync_fns, "Camera Distance: %.1fm", 2.4, 8.0, 0.2, func(): return ss.camera_distance, func(v: float): ss.camera_distance = v)
 	_add_slider(hud, gen_v, sync_fns, "Camera Shoulder Offset: %+.2fm", -1.1, 1.1, 0.05, func(): return ss.camera_shoulder_offset, func(v: float): ss.camera_shoulder_offset = v)
@@ -264,8 +279,14 @@ static func _build_general_camera_and_hud(hud: HUDController, gen_v: VBoxContain
 	_add_slider(hud, gen_v, sync_fns, "HUD Opacity: %.0f%%", 40.0, 100.0, 5.0, func(): return ss.hud_opacity * 100.0, func(v: float): ss.hud_opacity = v / 100.0)
 	_add_slider(hud, gen_v, sync_fns, "Caption Text Size: %.0fpx", 14.0, 24.0, 1.0, func(): return float(ss.caption_text_size), func(v: float): ss.caption_text_size = int(v))
 	_add_slider(hud, gen_v, sync_fns, "Subtitle Background Opacity: %.0f%%", 35.0, 95.0, 5.0, func(): return ss.subtitle_bg_opacity * 100.0, func(v: float): ss.subtitle_bg_opacity = v / 100.0)
-	_add_check(hud, gen_v, sync_fns, "Creative Mode (Double-Tap Space to Fly)", func(): return ss.creative_mode, func(on: bool):
+	_add_check(hud, gen_v, sync_fns, "Creative Mode (Double-Tap Space to Fly · [E]/[I] Spawn Menu)", func(): return ss.creative_mode, func(on: bool):
 		ss.creative_mode = on
+		if hud.combat != null:
+			hud.combat.survival_active = not on
+		if hud.get("skill_constellation") != null and (hud.get("skill_constellation") as Node).has_method("refresh"):
+			(hud.get("skill_constellation") as Node).call("refresh")
+		if hud.get("creative_inventory_panel") != null and not on and (hud.get("creative_inventory_panel") as Control).visible:
+			(hud.get("creative_inventory_panel") as Control).visible = false
 		hud.push_log("Creative Mode: %s" % ("ENABLED" if on else "DISABLED"))
 	)
 
@@ -820,16 +841,17 @@ static func _build_controls_tab(ctl_v: VBoxContainer) -> void:
 
 	var kb_laptop := Label.new()
 	kb_laptop.autowrap_mode = TextServer.AUTOWRAP_WORD
-	kb_laptop.text = """=== KEYBOARD & MOUSE ===
+	kb_laptop.text = """=== KEYBOARD & MOUSE (Standard RPG / Minecraft Classic in General Tab) ===
 • W / A / S / D — Move, steer Vehicles & Mounts, or fly in Creative Mode
-• Shift — Sprint / Turbo | Ctrl — Crouch (Ctrl + Space = Bullet Jump)
+• Standard: Shift=Sprint, Ctrl=Crouch | Minecraft: Shift=Crouch, Ctrl=Sprint, R=Interact
 • Space — Jump / Double-Tap Space in Creative to Fly / Advance Dialogue
-• LMB — Attack, Shoot, Grappling Hook, or Build ([B]) | RMB — Aim (ADS) / Aim-Glide
-• Middle-Click or L — Target Lock-On | 1-4 / Wheel — Hotbar | Left Alt — Shift-Lock
-• Z / X / C — Pathway Skills | V — Bloodline Ability | F — Parry | Q — Dodge Roll
-• E — Interact (NPCs, Vehicles, Ore, Tame/Ride, Shrines, Stations)
-• B — Build Mode | G / U — Astral Blink / Anchor | F1 — Toggle HUD Keybind Tip | F5 — Camera
-• Tab — Stats | M — Map | J — Journal | N — Skill Tree | / — Commands | Esc/O — Settings"""
+• LMB — Attack, Shoot, Grappling Hook, or Build | RMB — Aim (ADS) / Aim-Glide
+• Middle-Click or L — Target Lock-On | 1-9 / Wheel — Hotbar, Fruits & Spyglass | Left Alt — Shift-Lock
+• Z / X / Shift+C — Pathway Skills | Shift+V — Bloodline | V — Meditate | F — Parry | Q — Dodge
+• H / Shift+H — Armament / Observation Aura | B — Torch | Shift+B — Build Mode | G / U — Blink / Anchor
+• E — Interact (or Creative/Inventory Menu when clear / Minecraft preset) | I — Inventory & Workshop
+• F1 — HUD Tip | F3 — Coords & FPS | F4 — Spyglass | F5 — Camera | F6 — Creature Finder
+• Tab — Radial Wheel | C — Stats | M — Map | J — Journal & Achievements | N — Skill Tree | T / / — Chat & Cmds | Esc/O — Settings"""
 	ctl_v.add_child(kb_laptop)
 	ctl_v.add_child(HSeparator.new())
 

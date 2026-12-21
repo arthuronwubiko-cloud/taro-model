@@ -283,7 +283,8 @@ var _prev_combo_step: int = 0
 var _prev_dodge_timer: float = 0.0
 var _tracked_enemies: Dictionary = {} # instance_id -> {node, prev_flash, family}
 var _hooked_buttons: Dictionary = {} # instance_id -> true
-var _initialized_signals: bool = false
+var _bound_instance_ids: Dictionary = {}
+var _last_quest_sfx_ms: int = -1000
 var _last_played_cue: String = ""
 var _last_played_path: String = ""
 
@@ -760,29 +761,35 @@ func bind_game_systems(
 		_last_player_pos = _player.global_position
 		_was_on_floor = _player.is_on_floor()
 
-	if _initialized_signals:
-		return
-	_initialized_signals = true
-
 	if get_tree() != null:
 		if not get_tree().node_added.is_connected(_on_tree_node_added):
 			get_tree().node_added.connect(_on_tree_node_added)
 		_scan_existing_tree_nodes(get_tree().root)
 
-	if progression_sys != null:
+	if progression_sys != null and not _bound_instance_ids.has(progression_sys.get_instance_id()):
+		_bound_instance_ids[progression_sys.get_instance_id()] = true
 		progression_sys.leveled_up.connect(func(_lvl: int): play_sfx("level_up", -1.5, 0.02))
 		progression_sys.pathway_awakened.connect(func(_p: String, _r: int): play_sfx("shrine", -1.0, 0.03))
 
-	if combat_sys != null:
+	if combat_sys != null and not _bound_instance_ids.has(combat_sys.get_instance_id()):
+		_bound_instance_ids[combat_sys.get_instance_id()] = true
 		combat_sys.item_crafted.connect(func(_item: String, _rar: int): play_sfx("crafting_forge", -2.0, 0.05))
 
-	if teleport_sys != null:
+	if teleport_sys != null and not _bound_instance_ids.has(teleport_sys.get_instance_id()):
+		_bound_instance_ids[teleport_sys.get_instance_id()] = true
 		teleport_sys.teleport_executed.connect(func(_d: String, pos: Vector3): play_sfx_3d("portal", pos, -1.0, 0.04))
 		teleport_sys.waygate_discovered.connect(func(_g: String): play_sfx("shrine", -2.0, 0.04))
 
-	if story_sys != null:
-		story_sys.achievement_unlocked.connect(func(_t: String, _d: String): play_sfx("quest_complete", -2.0, 0.02))
-		story_sys.mission_completed.connect(func(_c: String, _t: String, _r: String): play_sfx("quest_complete", -2.0, 0.02))
+	if story_sys != null and not _bound_instance_ids.has(story_sys.get_instance_id()):
+		_bound_instance_ids[story_sys.get_instance_id()] = true
+		var play_qc := func():
+			var now_ms := Time.get_ticks_msec()
+			if now_ms - _last_quest_sfx_ms < 150:
+				return
+			_last_quest_sfx_ms = now_ms
+			play_sfx("quest_complete", -2.0, 0.02)
+		story_sys.achievement_unlocked.connect(func(_t: String, _d: String): play_qc.call())
+		story_sys.mission_completed.connect(func(_c: String, _t: String, _r: String): play_qc.call())
 
 	if _weather != null:
 		_weather.weather_changed.connect(func(_prev: String, next_state: String, _crisis: bool):

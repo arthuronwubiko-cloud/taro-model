@@ -532,6 +532,9 @@ var _has_bed_cached: bool = false
 
 var _combat_overlay: CombatHudOverlay = null
 var _compass_bar: CompassBarWidget = null
+var _active_quest_card: PanelContainer = null
+var _active_quest_title: Label = null
+var _active_quest_sub: Label = null
 var _hud_idle_timer: float = 0.0
 var _dynamic_hud_alpha: float = 1.0
 var _last_hud_hp: float = -1.0
@@ -907,6 +910,7 @@ func _build_banner_toast(hud: HUDController) -> void:
 	hud.banner_toast_panel.offset_right = 210.0
 	hud.banner_toast_panel.offset_top = 54.0
 	hud.banner_toast_panel.offset_bottom = 108.0
+	hud.banner_toast_panel.z_index = 60
 	hud.banner_toast_panel.visible = false
 	hud.banner_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -925,6 +929,26 @@ func _build_banner_toast(hud: HUDController) -> void:
 	bt_v.add_child(hud.banner_toast_sub_label)
 	hud.banner_toast_panel.add_child(bt_v)
 	hud.add_child(hud.banner_toast_panel)
+	_active_quest_card = PanelContainer.new()
+	_active_quest_card.name = "ActiveQuestTrackerCard"
+	_active_quest_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_active_quest_card.offset_left = 14.0
+	_active_quest_card.offset_top = 114.0
+	_active_quest_card.offset_right = 278.0
+	_active_quest_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_active_quest_card.visible = false
+	var aq_v := VBoxContainer.new()
+	aq_v.add_theme_constant_override("separation", 2)
+	_active_quest_title = Label.new()
+	UITheme.apply_bold_font(_active_quest_title, 11, UITheme.COLOR_BRASS_BRIGHT)
+	aq_v.add_child(_active_quest_title)
+	_active_quest_sub = Label.new()
+	_active_quest_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_active_quest_sub.add_theme_font_size_override("font_size", 10)
+	aq_v.add_child(_active_quest_sub)
+	_active_quest_card.add_child(aq_v)
+	UITheme.style_minimal_hud_card(_active_quest_card, UITheme.COLOR_BRASS, false, 8, 5, UITheme.RADIUS_SM)
+	hud.add_child(_active_quest_card)
 
 
 func _build_minimap_and_menu_btn(hud: HUDController) -> void:
@@ -1317,7 +1341,7 @@ func _build_bottom_corners(hud: HUDController) -> void:
 	var log_v := VBoxContainer.new()
 	log_v.add_theme_constant_override("separation", 4)
 	hud.controls_legend_label = Label.new()
-	hud.controls_legend_label.text = "[1-9] Hotbar · [LMB/RMB] Strike/Aim · [Q] Dodge · [E] Interact · [T] Java Chat\n[C] Stat Sheet · [I] Workshop · [K] Skill Tree · [M] Map · [J] Journal · [G] Spyglass\n[B] Torch · [Shift+B] Build · [V] Meditate · [Shift+R] Stance · [Shift+H] Obs Haki · [Shift+C] Skill C · [Shift+1/2/3] Fruit · [F1] Help"
+	hud.controls_legend_label.text = "[1-9] Hotbar · [LMB/RMB] Strike/Aim · [Q] Dodge · [E] Interact · [T] Java Chat\n[E] Creative/Inv · [C] Stat Sheet · [I] Workshop · [N] Skill Tree · [M] Map · [J] Journal · [F4] Spyglass · [F3] Coords\n[B] Torch · [Shift+B] Build · [V] Meditate · [Shift+R] Stance · [Shift+H] Obs Haki · [Shift+C] Skill C · [Shift+1/2/3] Fruit · [F1] Help"
 	hud.controls_legend_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hud.controls_legend_label.add_theme_font_size_override("font_size", 10)
 	hud.controls_legend_label.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
@@ -1615,7 +1639,19 @@ func _sync_compass_bar_widget(hud: HUDController, cutscene_active: bool) -> void
 	if not MinimapWidget.shared_last_death.is_empty():
 		_compass_bar.set_marker("last_death", "death", MinimapWidget.shared_last_death.get("pos", Vector3.ZERO) as Vector3, "Death")
 	if not MinimapWidget.shared_finder_beacon.is_empty():
-		_compass_bar.set_marker("finder_beacon", "beacon", MinimapWidget.shared_finder_beacon.get("pos", Vector3.ZERO) as Vector3, String(MinimapWidget.shared_finder_beacon.get("name", "Beacon")))
+		_compass_bar.set_marker("finder_beacon", "beacon", MinimapWidget.shared_finder_beacon.get("pos", Vector3.ZERO) as Vector3, String(MinimapWidget.shared_finder_beacon.get("label", MinimapWidget.shared_finder_beacon.get("name", "Beacon"))))
+	if hud.story_system != null and hud.story_system.has_method("get_tracked_quest_summary"):
+		var qs: Dictionary = hud.story_system.call("get_tracked_quest_summary") as Dictionary
+		var qwp: Vector3 = qs.get("waypoint_pos", Vector3.ZERO) as Vector3
+		if qwp.length_squared() > 1.0:
+			_compass_bar.set_marker("tracked_quest", "quest", qwp, "Quest")
+	if _active_quest_card != null and _active_quest_title != null and _active_quest_sub != null:
+		var show_aq: bool = show_cb and (hud.core_loop == null or not hud.core_loop.active or hud.core_loop.completed) and hud.story_system != null
+		_active_quest_card.visible = show_aq
+		if show_aq and hud.story_system.has_method("get_tracked_quest_summary"):
+			var qs2: Dictionary = hud.story_system.call("get_tracked_quest_summary") as Dictionary
+			_active_quest_title.text = "QUEST: %s (%d/%d)" % [String(qs2.get("title", "")), int(qs2.get("progress", 0)), int(qs2.get("target", 1))]
+			_active_quest_sub.text = String(qs2.get("subtitle", ""))
 
 
 func _sync_dynamic_hud_opacity(hud: HUDController, delta: float, cutscene_active: bool) -> void:
@@ -2263,8 +2299,13 @@ func _sync_banner_toast(hud: HUDController, delta: float, hc: bool, red_motion: 
 	var want_top: float = 122.0 if target_up else 54.0
 	if absf(hud.banner_toast_panel.offset_top - want_top) > 0.5:
 		hud.banner_toast_panel.offset_top = want_top
-		hud.banner_toast_panel.offset_bottom = want_top + 54.0
+		hud.banner_toast_panel.offset_bottom = want_top + 68.0
 	if not hud._banner_active and not hud._banner_queue.is_empty():
+		if hud._banner_queue.size() > 4:
+			var extra_n: int = hud._banner_queue.size() - 1
+			var first_b: Dictionary = hud._banner_queue[0]
+			hud._banner_queue.clear()
+			hud._banner_queue.append({"title": String(first_b.get("title", "Achievements")), "subtitle": "+ %d more unlocked! Check [J] -> Achievements" % extra_n, "accent": first_b.get("accent", UITheme.COLOR_BRASS_BRIGHT)})
 		var next_b: Dictionary = hud._banner_queue[0]
 		hud._banner_queue.remove_at(0)
 		hud._banner_active = true
@@ -2408,7 +2449,11 @@ func _sync_perf_and_map(hud: HUDController, delta: float) -> void:
 			var cap_c: int = hud.optimizer.get_max_active_chunks() if hud.optimizer != null else 0
 			var warm_c: int = hud.world._warm_mesh_cache.size() if hud.world != null else 0
 			var net_str: String = "%s (%d)" % [hud.crossplay.network_mode, hud.crossplay.connected_peers.size()] if hud.crossplay != null else "SOLO"
-			hud.perf_stats_label.text = "%d FPS (%.1fms) · %.0f MB · %d/%d (%d) · %s" % [int(fps), ms, ram_mb, act_c, cap_c, warm_c, net_str]
+			var ppos_dbg: Vector3 = hud.player.global_position if (hud.player != null and hud.player.is_inside_tree()) else Vector3.ZERO
+			var b_dbg: String = hud.world.get_biome_at(ppos_dbg.x, ppos_dbg.z) if hud.world != null else "--"
+			var ch_dbg: Vector2i = hud.world.world_to_chunk(ppos_dbg) if hud.world != null else Vector2i.ZERO
+			var spd_dbg: float = hud.player.velocity.length() if hud.player != null else 0.0
+			hud.perf_stats_label.text = "%d FPS (%.1fms) · XYZ %.1f / %.1f / %.1f · Chunk %d,%d · %s · %.1fm/s · %.0f MB · %d/%d (%d) · %s" % [int(fps), ms, ppos_dbg.x, ppos_dbg.y, ppos_dbg.z, ch_dbg.x, ch_dbg.y, b_dbg, spd_dbg, ram_mb, act_c, cap_c, warm_c, net_str]
 
 
 func _sync_nameplate_exclusions(hud: HUDController, delta: float) -> void:

@@ -10,6 +10,7 @@ signal bounty_accepted_ui(bounty_id: String)
 signal bounty_claimed_ui(bounty_id: String, reward: Dictionary)
 
 var guild_system: GuildSystem = null
+var progression: ProgressionSystem = null
 var combat_system: Node = null
 var job_crafting_system: Node = null
 var active_npc_id: String = ""
@@ -128,11 +129,15 @@ func claim_bounty_by_id(bounty_id: String) -> Dictionary:
 		var gp: int = int(res.get("gp_awarded", 0))
 		var gold: int = int(res.get("gold_awarded", 0))
 		var items: Array = res.get("items", []) as Array
-		if combat_system != null and combat_system.has_method("add_gold") and gold > 0:
-			combat_system.call("add_gold", gold)
-		if job_crafting_system != null and job_crafting_system.has_method("add_material"):
+		var prog_ref: ProgressionSystem = progression
+		if prog_ref == null and get_parent() != null and get_parent().get("progression") is ProgressionSystem:
+			prog_ref = get_parent().get("progression") as ProgressionSystem
+		if prog_ref != null and gold > 0:
+			prog_ref.gold_pounds += gold
+			prog_ref.stats_changed.emit()
+		if combat_system != null and combat_system.has_method("add_material"):
 			for it in items:
-				job_crafting_system.call("add_material", String(it), 1)
+				combat_system.call("add_material", String(it), 1)
 		var promo_str: String = ""
 		if bool(res.get("promoted", false)):
 			promo_str = " · PROMOTED TO RANK %s!" % String(res.get("new_rank", ""))
@@ -448,7 +453,7 @@ func _rebuild_available_list() -> void:
 		info.add_child(t_lbl)
 
 		var desc_lbl := Label.new()
-		desc_lbl.text = String(b.get("description", ""))
+		desc_lbl.text = String(b.get("summary", b.get("description", "")))
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		TarosUITheme.apply_bold_font(desc_lbl, 11, TarosUITheme.COLOR_TEXT_SECONDARY)

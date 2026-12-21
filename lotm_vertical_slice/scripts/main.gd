@@ -262,6 +262,8 @@ func _ready() -> void:
 	hud.attach_core_loop(core_loop)
 	aura_haki.aura_event.connect(hud.push_log)
 	aura_haki.observation_changed.connect(func():
+		if save_manager != null and save_manager.is_applying_save:
+			return
 		if aura_haki.observation_unlocked:
 			story_system.set_stat_max("haki_obs", 1, progression)
 	)
@@ -277,10 +279,13 @@ func _ready() -> void:
 	racial_abilities.skill_tree = skill_tree
 	story_system.skill_tree = skill_tree
 	command_system.enemy_spawn_hook = Callable(self, "register_enemy_defeat_handler")
+	if core_loop != null:
+		core_loop.enemy_spawn_hook = Callable(self, "register_enemy_defeat_handler")
 
 	save_manager = SaveManager.new()
 	save_manager.name = "SaveManager"
 	add_child(save_manager)
+	save_manager.guild_system = guild_system
 	save_manager.setup(low_spec_optimizer, progression, combat_and_crafting, racial_abilities, story_system, skill_tree, aura_haki, player, command_system, teleport_system, world_manager, core_loop, weather_system)
 	save_manager.save_event.connect(hud.push_log)
 	command_system.save_manager = save_manager
@@ -314,6 +319,8 @@ func _ready() -> void:
 
 	# Wire global story/achievement events (single level-up handler; HUD no longer duplicates it)
 	progression.leveled_up.connect(func(lvl: int):
+		if save_manager != null and save_manager.is_applying_save:
+			return
 		skill_tree.grant_skill_points(1)
 		hud.push_log("LEVEL UP! Now Level %d (+3 Stat Points, +1 Skill Tree Point — press [N])" % lvl)
 		story_system.set_stat_max("level", lvl, progression)
@@ -323,8 +330,12 @@ func _ready() -> void:
 			story_system.unlock_achievement("level_10")
 	)
 	combat_and_crafting.item_crafted.connect(func(_item_name: String, rarity: int):
+		if save_manager != null and save_manager.is_applying_save:
+			return
 		story_system.unlock_achievement("armed_and_ready")
 		story_system.notify("forge", 1, progression)
+		if guild_system != null:
+			guild_system.record_event_progress("ore_pulverized", 1)
 		if rarity >= GameCatalog.LootRarity.RARE:
 			story_system.complete_side_mission("sm_forge", progression)
 			story_system.notify("forge_rare", 1, progression)
@@ -332,10 +343,17 @@ func _ready() -> void:
 			story_system.unlock_achievement("forge_master")
 	)
 	combat_and_crafting.loadout_changed.connect(func():
+		if save_manager != null and save_manager.is_applying_save:
+			return
 		if combat_and_crafting.has_any_weapon():
 			story_system.set_stat_max("weapon", 1, progression)
+			story_system.unlock_achievement("armed_and_ready")
+		if combat_and_crafting.has_any_hook():
+			story_system.unlock_achievement("hooked_in")
 	)
 	teleport_system.waygate_discovered.connect(func(_gname: String):
+		if save_manager != null and save_manager.is_applying_save:
+			return
 		story_system.advance_side_quest("sq_waygates", 1, progression)
 		story_system.advance_side_quest("sq_all_waygates", 1, progression)
 		story_system.notify("waygates", 1, progression)
@@ -346,6 +364,13 @@ func _ready() -> void:
 			story_system.unlock_achievement("waygate_lord")
 	)
 	skill_tree.skill_tree_changed.connect(func():
+		if teleport_system != null and teleport_system.has_method("trim_anchors_to_limit"):
+			teleport_system.trim_anchors_to_limit()
+		if aura_haki != null:
+			aura_haki.observation_dodges = mini(aura_haki.observation_dodges, aura_haki.get_max_observation_dodges())
+			aura_haki.observation_changed.emit()
+		if save_manager != null and save_manager.is_applying_save:
+			return
 		var keystones := 0
 		for nid in skill_tree.unlocked_nodes.keys():
 			if bool(SkillTreeSystem.NODES[nid]["keystone"]): keystones += 1
@@ -353,6 +378,8 @@ func _ready() -> void:
 		story_system.set_stat_max("keystones", keystones, progression)
 	)
 	aura_haki.armament_stage_changed.connect(func(stage: int):
+		if save_manager != null and save_manager.is_applying_save:
+			return
 		if aura_haki.armament_unlocked:
 			story_system.set_stat_max("haki_arm", 1, progression)
 			story_system.set_stat_max("arm_stage", stage, progression)
@@ -364,6 +391,14 @@ func _ready() -> void:
 	fruit_system.spawn_world_fruit_pickups(world_manager, world_manager)
 	if job_crafting != null:
 		job_crafting.audio_manager = audio_manager
+		if job_crafting.has_signal("item_crafted"):
+			job_crafting.connect("item_crafted", func(_item_id: String, _tier: int):
+				if save_manager != null and save_manager.is_applying_save:
+					return
+				story_system.notify("forge", 1, progression)
+				if guild_system != null:
+					guild_system.record_event_progress("ore_pulverized", 1)
+			)
 		job_crafting.crafting_event.connect(hud.push_log)
 		job_crafting.spawn_village_workstations(world_manager, world_manager)
 		hud.attach_job_crafting(job_crafting)
@@ -392,6 +427,19 @@ func _ready() -> void:
 	hud.attach_harvest_food_system(harvest_food_system, guild_system, fruit_system, meditation_system)
 	var lore_chr: LoreChronicleSystem = story_system._ensure_lore_chronicle() if story_system != null and story_system.has_method("_ensure_lore_chronicle") else null
 	hud.attach_extended_workshop_systems(modular_smeltery_system, create_kinetics_system, thermodynamics_system, water_flow_system, lore_chr, meditation_system)
+	if hud.crafting_shelter_panel != null and hud.crafting_shelter_panel.has_signal("modular_weapon_forged"):
+		hud.crafting_shelter_panel.connect("modular_weapon_forged", func(w: Dictionary):
+			if save_manager != null and save_manager.is_applying_save:
+				return
+			var tr := int(w.get("tier", 0))
+			story_system.unlock_achievement("armed_and_ready")
+			story_system.notify("forge", 1, progression)
+			if tr >= 2:
+				story_system.complete_side_mission("sm_forge", progression)
+				story_system.notify("forge_rare", 1, progression)
+			if tr >= 3:
+				story_system.unlock_achievement("forge_master")
+		)
 	villager_trades.sync_villagers_from_world(world_manager.npcs)
 	villager_trades.villager_theft_reacted.connect(func(_id: String, _ws: String, msg: String):
 		hud.push_log(msg)
@@ -413,14 +461,14 @@ func _ready() -> void:
 
 const FAR_SPECIES := {
 	"Verdant Heartlands": ["Mossback_Strider", "Glimmer_Stag", "Thorn_Raptor"],
-	"Emerald Whisperwoods": ["Mossback_Strider", "Canopy_Stalker", "Emerald_Mantis", "Thorn_Raptor"],
-	"Sunscorch Desert": ["Dune_Carapace", "Sunscale_Scorpion", "Sandstorm_Scarab", "Mirage_Serpent"],
+	"Emerald Whisperwoods": ["Mossback_Strider", "Canopy_Stalker", "Emerald_Mantis", "Thorn_Raptor", "Forest_Wyrm"],
+	"Sunscorch Desert": ["Dune_Carapace", "Sunscale_Scorpion", "Sandstorm_Scarab", "Mirage_Serpent", "Solar_Basilisk"],
 	"Frostpeak Tundra": ["Frost_Direwolf", "Permafrost_Beetle", "Cryo_Wraith", "Glacial_Mammoth"],
 	"Obsidian Ashlands": ["Cinder_Moth", "Ash_Wyvern", "Magma_Golem", "Obsidian_Oni"],
-	"Mirrorlake Marshes": ["Tide_Snapper", "Mossback_Strider", "Emerald_Mantis"],
+	"Mirrorlake Marshes": ["Tide_Snapper", "Mossback_Strider", "Emerald_Mantis", "Sea_Serpent", "Reef_Leviathan"],
 	"Crimson Canyons": ["Alley_Gargoyle", "Clockwork_Stalker", "Steam_Sentinel", "Oni_Hanpon"],
 	"Skyreach Peaks": ["Rime_Drake", "Glacial_Mammoth", "Oni_Tennen_Suit", "Ash_Wyvern"],
-	"Starfall Plateau": ["Cryo_Wraith", "Steam_Sentinel", "Oni_Tennen_Suit", "Alpha_Taros_Rex"]
+	"Starfall Plateau": ["Cryo_Wraith", "Steam_Sentinel", "Oni_Tennen_Suit", "Alpha_Taros_Rex", "Abyssal_Kraken"]
 }
 var _chunk_creatures: Dictionary = {} # Vector2i -> Array of EnemyEntity
 
@@ -661,8 +709,15 @@ func register_enemy_defeat_handler(enemy: EnemyEntity, sp_name: String) -> void:
 			story_system.unlock_achievement("gem_hunter")
 		if sp_name in ["Oni_Hanpon", "Oni_Tennen_Suit", "Obsidian_Oni"]:
 			story_system.unlock_achievement("oni_slayer")
-		if sp_name in ["Sea_Serpent", "Reef_Leviathan", "Abyssal_Kraken"]:
+		if sp_name in ["Sea_Serpent", "Reef_Leviathan"]:
 			story_system.unlock_achievement("serpent_tamer")
+		if guild_system != null:
+			if sp_name.contains("Wolf") or sp_name.contains("Direwolf"):
+				guild_system.record_event_progress("wolf_defeated", 1)
+			if sp_name.contains("Stalker"):
+				guild_system.record_event_progress("cave_stalker_defeated", 1)
+			if t == "Boss":
+				guild_system.record_event_progress("boss_cinder_sovereign_defeated", 1)
 		if t == "Boss":
 			story_system.unlock_achievement("apex_predator")
 		if skill_tree and skill_tree.has_skill("w_key_void") and teleport_system:

@@ -76,6 +76,8 @@ var armor_hp_bonus: float = 0.0
 var skill_hp_bonus: float = 0.0
 var skill_spirit_bonus: float = 0.0
 var alchemy_spirit_bonus: float = 0.0
+var breakthrough_hp_bonus: float = 0.0
+var breakthrough_spirit_bonus: float = 0.0
 var xp_multiplier_bonus: float = 1.0
 
 func sync_race_bonuses(rname: String) -> void:
@@ -192,9 +194,9 @@ func get_arcane_damage_multiplier() -> float:
 	return 1.0 + float(stats["Codesses"]) * 0.018
 
 func recompute_derived_pools() -> void:
-	max_hp = maxf(MIN_MAX_HP, BASE_MAX_HP + float(level - 1) * HP_PER_LEVEL + float(stats["Strength"] - 10) * HP_PER_STRENGTH + float(stats["Stamina"] - 10) * HP_PER_STAMINA + race_hp_bonus + armor_hp_bonus + skill_hp_bonus)
+	max_hp = maxf(MIN_MAX_HP, BASE_MAX_HP + float(level - 1) * HP_PER_LEVEL + float(stats["Strength"] - 10) * HP_PER_STRENGTH + float(stats["Stamina"] - 10) * HP_PER_STAMINA + race_hp_bonus + armor_hp_bonus + skill_hp_bonus + breakthrough_hp_bonus)
 	max_stamina = maxf(60.0, 100.0 + float(stats["Stamina"] - 10) * 1.8)
-	max_spirituality = maxf(40.0, 80.0 + float(stats["Codesses"] - 10) * 2.2 + float(10 - sequence_rank) * 25.0 + race_spirit_bonus + skill_spirit_bonus + alchemy_spirit_bonus)
+	max_spirituality = maxf(40.0, 80.0 + float(stats["Codesses"] - 10) * 2.2 + float(10 - sequence_rank) * 25.0 + race_spirit_bonus + skill_spirit_bonus + alchemy_spirit_bonus + breakthrough_spirit_bonus)
 	hp = minf(hp, max_hp)
 	stamina = minf(stamina, max_stamina)
 	spirituality = minf(spirituality, max_spirituality)
@@ -218,6 +220,8 @@ func to_save_dict() -> Dictionary:
 		"gems": race_gems,
 		"stats": stats.duplicate(),
 		"alchemy_spirit": alchemy_spirit_bonus,
+		"breakthrough_hp": breakthrough_hp_bonus,
+		"breakthrough_spirit": breakthrough_spirit_bonus,
 		"hp": hp,
 		"stamina": stamina,
 		"spirit": spirituality
@@ -237,6 +241,8 @@ func from_save_dict(d: Dictionary) -> void:
 	gold_pounds = maxi(0, int(d.get("gold", d.get("gold_pounds", 0))))
 	race_gems = maxi(0, int(d.get("gems", 0)))
 	alchemy_spirit_bonus = maxf(0.0, float(d.get("alchemy_spirit", 0.0)))
+	breakthrough_hp_bonus = maxf(0.0, float(d.get("breakthrough_hp", 0.0)))
+	breakthrough_spirit_bonus = maxf(0.0, float(d.get("breakthrough_spirit", 0.0)))
 	var st_raw = d.get("stats", {})
 	if st_raw is Dictionary:
 		var st := st_raw as Dictionary

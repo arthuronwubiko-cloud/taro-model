@@ -29,6 +29,8 @@ var teleport_system: TeleportSystem
 var world_manager: WorldManager
 var core_loop: CoreLoopSystem
 var weather_system: WeatherCrisisSystem = null
+var guild_system: GuildSystem = null
+var is_applying_save: bool = false
 var _last_autosave_ms: int = -AUTOSAVE_MIN_INTERVAL_MS
 
 func setup(opt: LowSpecMemoryAndHDDOptimizer, prog: ProgressionSystem, cmb: CombatAndCraftingSystem,
@@ -50,7 +52,7 @@ func setup(opt: LowSpecMemoryAndHDDOptimizer, prog: ProgressionSystem, cmb: Comb
 	core_loop = loop
 	weather_system = wth_sys
 	if story:
-		story.mission_completed.connect(func(_c: String, _t: String, _r: String): autosave())
+		story.mission_completed.connect(func(_c: String, _t: String, _r: String): call_deferred("autosave"))
 
 func has_save(slot: String = "manual") -> bool:
 	return FileAccess.file_exists(String(SLOT_PATHS.get(slot, SLOT_PATHS["manual"])))
@@ -150,11 +152,17 @@ func build_payload() -> Dictionary:
 		d["duel_wins"] = command_system.duel_wins
 	if core_loop:
 		d["core_loop"] = core_loop.to_save_dict()
+	if guild_system:
+		d["guild"] = guild_system.to_save_dict()
 	if weather_system:
 		d["weather"] = weather_system.serialize_state()
 	return d
 
 func apply_payload(d: Dictionary, slot_hint: String = "manual") -> void:
+	is_applying_save = true
+	var saved_hp := -1.0
+	var saved_spirit := -1.0
+	var saved_stamina := -1.0
 	if world_manager and d.get("world") is Dictionary:
 		var wd: Dictionary = d["world"] as Dictionary
 		var saved_seed := int(wd.get("seed", WorldManager.DEFAULT_WORLD_SEED))
@@ -166,7 +174,11 @@ func apply_payload(d: Dictionary, slot_hint: String = "manual") -> void:
 			world_manager.discovered_regions = (raw_reg as Dictionary).duplicate()
 	var raw_pd = d.get("progression", {})
 	if raw_pd is Dictionary and not (raw_pd as Dictionary).is_empty():
-		progression.from_save_dict(raw_pd as Dictionary)
+		var pd_dict: Dictionary = raw_pd as Dictionary
+		saved_hp = float(pd_dict.get("hp", -1.0))
+		saved_spirit = float(pd_dict.get("spirit", pd_dict.get("spirituality", -1.0)))
+		saved_stamina = float(pd_dict.get("stamina", -1.0))
+		progression.from_save_dict(pd_dict)
 		if racial:
 			racial.set_character_race(progression.race_name)
 	if combat and d.get("combat") is Dictionary:
@@ -177,17 +189,29 @@ func apply_payload(d: Dictionary, slot_hint: String = "manual") -> void:
 			combat.loadout_changed.emit()
 	if story and d.get("story") is Dictionary:
 		story.from_save_dict(d["story"] as Dictionary)
-	if skill_tree and d.get("skill_tree") is Dictionary:
-		var sd: Dictionary = d["skill_tree"]
-		skill_tree.skill_points = int(sd.get("points", 0))
-		skill_tree.unlocked_nodes.clear()
-		var raw_nodes = sd.get("nodes", [])
-		if raw_nodes is Array:
-			for nid in raw_nodes:
-				if SkillTreeSystem.NODES.has(String(nid)):
-					skill_tree.unlocked_nodes[String(nid)] = true
+	if skill_tree:
+		if d.get("skill_tree") is Dictionary and not (d["skill_tree"] as Dictionary).is_empty():
+			var sd: Dictionary = d["skill_tree"]
+			skill_tree.skill_points = maxi(0, int(sd.get("points", 3)))
+			skill_tree.unlocked_nodes.clear()
+			var raw_nodes = sd.get("nodes", [])
+			if raw_nodes is Array:
+				for nid in raw_nodes:
+					if SkillTreeSystem.NODES.has(String(nid)):
+						skill_tree.unlocked_nodes[String(nid)] = true
+		else:
+			skill_tree.skill_points = 3
+			skill_tree.unlocked_nodes.clear()
 		skill_tree.sync_progression_bonuses(progression, false)
 		skill_tree.skill_tree_changed.emit()
+	if saved_hp >= 0.0:
+		progression.hp = clampf(saved_hp, 1.0, progression.max_hp)
+	if saved_spirit >= 0.0:
+		progression.spirituality = clampf(saved_spirit, 0.0, progression.max_spirituality)
+	if saved_stamina >= 0.0:
+		progression.stamina = clampf(saved_stamina, 0.0, progression.max_stamina)
+	if guild_system and d.get("guild") is Dictionary:
+		guild_system.from_save_dict(d["guild"] as Dictionary)
 	if aura_haki and d.get("haki") is Dictionary:
 		var hd: Dictionary = d["haki"]
 		aura_haki.armament_unlocked = bool(hd.get("arm_unlocked", false))
@@ -245,4 +269,5 @@ func apply_payload(d: Dictionary, slot_hint: String = "manual") -> void:
 			weather_system.deserialize_state(raw_wth as Dictionary)
 		else:
 			weather_system.set_weather(WeatherCrisisSystem.STATE_CLEAR, 180.0, true)
+	is_applying_save = false
 	progression.stats_changed.emit()

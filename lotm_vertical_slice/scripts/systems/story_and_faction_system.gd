@@ -117,6 +117,9 @@ var quest_stats: Dictionary = {}          # stat_key -> int (kills, talk:npc_x, 
 var quest_baselines: Dictionary = {}      # quest_id -> stat value snapshot when the quest became active
 var fallen_characters: Dictionary = {}    # char_id -> memorial entry Dictionary (Vol. II-VI consequences)
 var _gate_notice_shown: bool = false
+var tracked_quest_id: String = ""
+var _advancing_story: bool = false
+const CANONICAL_SIX_BIOMES: Array[String] = ["Emerald Whisperwoods", "Sunscorch Desert", "Frostpeak Tundra", "Obsidian Ashlands", "Harbor of Dawn", "Tinkertown Clockwork District"]
 var skill_tree: SkillTreeSystem = null
 var lore_chronicle: LoreChronicleSystem = null
 
@@ -388,13 +391,13 @@ func _build_campaign_quests_and_achievements() -> void:
 
 	# === 40 MINECRAFT-STYLE ACTION & CARRYING ACHIEVEMENTS ===
 	var extra_achs := {
-		"taking_inventory":  {"title": "Taking Inventory",          "desc": "Open your Stats & Gear menu [Tab]."},
+		"taking_inventory":  {"title": "Taking Inventory",          "desc": "Open your Inventory, Stats, or Creative Menu [E / C / I]."},
 		"armed_and_ready":   {"title": "Armed & Ready",             "desc": "Acquire and carry a Weapon in Slot [2]."},
 		"hooked_in":         {"title": "Hooked In!",                "desc": "Acquire and carry a Grappling Hook in Slot [3]."},
 		"torchbearer":       {"title": "Let There Be Light",        "desc": "Carry and ignite your Handheld Torch [B]."},
 		"cartographer_ping": {"title": "Mark the Spot",             "desc": "Place a 3D Holographic Ping [P]."},
 		"new_perspective":   {"title": "A New Perspective",         "desc": "Switch Minecraft Camera Perspectives [F5]."},
-		"tinkerer_settings": {"title": "Fine-Tuned",                "desc": "Open the Roblox/Minecraft Settings Menu [O]."},
+		"tinkerer_settings": {"title": "Fine-Tuned",                "desc": "Open the Pause & Settings Menu [Esc / O]."},
 		"story_reader":      {"title": "Chronicle Keeper",          "desc": "Open your Story Journal [J]."},
 		"command_architect": {"title": "Command Architect",         "desc": "Execute your first Slash Command [/]."},
 		"neutral_envoy":     {"title": "Voice of the Accord",       "desc": "Carry and raise the Neutral Banner."},
@@ -405,7 +408,7 @@ func _build_campaign_quests_and_achievements() -> void:
 		"ashland_voyager":   {"title": "Ashland Voyager",           "desc": "Set foot in Obsidian Ashlands."},
 		"harbor_explorer":   {"title": "Harbor of Dawn",            "desc": "Arrive at the coastal Harbor of Dawn."},
 		"globe_trotter":     {"title": "Master of Six Biomes",      "desc": "Discover all 6 distinct Biomes."},
-		"waygate_lord":      {"title": "Waygate Sovereign",         "desc": "Ignite 3 or more Astral Waygates."},
+		"waygate_lord":      {"title": "Waygate Lord",              "desc": "Ignite 3 or more Astral Waygates."},
 		"sea_captain":       {"title": "Captain of the Endless Sea","desc": "Board and sail a Galleon Ship [E]."},
 		"road_baron":        {"title": "Steam-Car Baron",           "desc": "Board and drive a Victorian Steam-Car [E]."},
 		"first_blood":       {"title": "First Blood",               "desc": "Defeat your first wild creature."},
@@ -486,6 +489,9 @@ func get_trade_price(base_price: int, race_name: String) -> int:
 func buy_neutral_banner(progression: ProgressionSystem) -> Dictionary:
 	if neutral_banner_owned:
 		neutral_banner_active = not neutral_banner_active
+		if neutral_banner_active:
+			complete_side_mission("sm_banner", progression)
+			unlock_achievement("neutral_envoy")
 		favorability_changed.emit()
 		return {"ok": true, "message": "Neutral Banner: %s" % ("RAISED (Trade Neutralized)" if neutral_banner_active else "LOWERED")}
 	if progression.gold_pounds < 45:
@@ -511,14 +517,19 @@ func record_npc_talk(npc_id: String, progression: ProgressionSystem) -> void:
 		"npc_barkeep", "npc_constable": complete_side_mission("sm_desert_guide", progression)
 		"npc_isolde", "npc_rell": complete_side_mission("sm_tundra_guide", progression)
 		"npc_tilda", "npc_vane": complete_side_mission("sm_clockwork_tour", progression)
-	notify("talks", 1, progression)
+	set_stat_max("talks", talked_npcs.size(), progression)
 	notify("talk:" + npc_id, 1, progression)
 
 func record_biome_visit(biome_name: String, progression: ProgressionSystem) -> void:
-	if not visited_biomes.has(biome_name):
-		visited_biomes[biome_name] = true
-		if visited_biomes.size() >= 6:
-			unlock_achievement("globe_trotter")
+	var canonical := "Harbor of Dawn" if biome_name == "Azure Coast & Sea" else biome_name
+	if not visited_biomes.has(canonical):
+		visited_biomes[canonical] = true
+	var canon_count := 0
+	for cb: String in CANONICAL_SIX_BIOMES:
+		if visited_biomes.has(cb):
+			canon_count += 1
+	if canon_count >= 6:
+		unlock_achievement("globe_trotter")
 	match biome_name:
 		"Tinkertown Clockwork District":
 			unlock_achievement("tinkertown")
@@ -557,25 +568,30 @@ func _quest_progress(qid: String) -> int:
 	if trig.is_empty():
 		return 0
 	var key := String(trig[0])
+	if key == "talks":
+		return maxi(talked_npcs.size(), get_stat(key))
 	var val := get_stat(key)
 	if key.begins_with("talk:"):
-		if not quest_baselines.has(qid):
-			quest_baselines[qid] = val
-		val -= int(quest_baselines[qid])
-	return val
+		if quest_baselines.has(qid):
+			val -= int(quest_baselines[qid])
+	return maxi(0, val)
 
 func _advance_story(progression: ProgressionSystem) -> void:
-	# Loop so several already-satisfied quests chain-complete in order.
+	if _advancing_story:
+		return
+	_advancing_story = true
+	# Loop so several already-satisfied quests chain-complete in order without re-entrancy.
 	for _guard in range(90):
 		var act_prefix := "act1_" if not is_tinkertown_story_unlocked() else "act2_"
 		var cur := get_current_quest(act_prefix)
 		if cur.is_empty():
-			return
+			break
 		var qid := String(cur["id"])
 		var trig: Array = QUEST_TRIGGERS.get(qid, [])
 		if trig.is_empty() or _quest_progress(qid) < int(trig[1]):
-			return
+			break
 		complete_main_mission(qid, progression)
+	_advancing_story = false
 
 func get_objective_text(qid: String) -> String:
 	var trig: Array = QUEST_TRIGGERS.get(qid, [])
@@ -693,6 +709,7 @@ func to_save_dict() -> Dictionary:
 		"visited": visited_biomes.duplicate(), "cutscenes": seen_cutscenes.duplicate(),
 		"fallen_characters": merged_fallen,
 		"discovered_clues": (lc_save.get("discovered_clues", {}) as Dictionary).duplicate(true),
+		"tracked_quest_id": tracked_quest_id,
 	}
 
 func _safe_dict(v: Variant) -> Dictionary:
@@ -700,19 +717,32 @@ func _safe_dict(v: Variant) -> Dictionary:
 
 func from_save_dict(d: Dictionary) -> void:
 	# Restores state silently (no XP/gold re-grant, no achievement popups).
-	var main_done: Array = d.get("main_done", [])
+	var main_raw: Variant = d.get("main_done", [])
+	var main_done: Array = main_raw as Array if main_raw is Array else []
 	for m in main_missions:
 		m["done"] = main_done.has(String(m["id"]))
 	var side_prog: Dictionary = _safe_dict(d.get("side", {}))
 	for q in side_quests:
-		var sp_raw = side_prog.get(String(q["id"]), [])
+		var sqid := String(q["id"])
+		q["progress"] = 1 if sqid in ["sq_16", "sq_17"] else 0
+		q["done"] = false
+		var sp_raw: Variant = side_prog.get(sqid, [])
 		if sp_raw is Array and (sp_raw as Array).size() == 2:
 			var sp := sp_raw as Array
 			q["progress"] = int(sp[0])
 			q["done"] = bool(sp[1])
-	var ach_unlocked: Array = d.get("achievements", [])
+	var ach_raw: Variant = d.get("achievements", [])
+	var ach_unlocked: Array = ach_raw as Array if ach_raw is Array else []
 	for k in achievements.keys():
 		achievements[k]["unlocked"] = ach_unlocked.has(String(k))
+	# Reconcile per-quest achievements for completed quests
+	for m in main_missions:
+		if bool(m["done"]) and achievements.has("ach_" + String(m["id"])):
+			achievements["ach_" + String(m["id"])]["unlocked"] = true
+	for q in side_quests:
+		if bool(q["done"]) and achievements.has("ach_" + String(q["id"])):
+			achievements["ach_" + String(q["id"])]["unlocked"] = true
+	tracked_quest_id = String(d.get("tracked_quest_id", ""))
 	quest_stats = _safe_dict(d.get("stats", {}))
 	quest_baselines = _safe_dict(d.get("baselines", {}))
 	if d.has("favorability") and d["favorability"] is Dictionary:
@@ -731,30 +761,32 @@ func from_save_dict(d: Dictionary) -> void:
 	_prime_current_baselines()
 	favorability_changed.emit()
 
-func unlock_achievement(ach_id: String) -> void:
+func unlock_achievement(ach_id: String) -> bool:
 	if not achievements.has(ach_id):
-		return
+		return false
 	var a: Dictionary = achievements[ach_id]
 	if bool(a["unlocked"]):
-		return
+		return false
 	a["unlocked"] = true
 	achievement_unlocked.emit(String(a["title"]), String(a["desc"]))
+	return true
 
-func complete_main_mission(mid: String, progression: ProgressionSystem) -> void:
+func complete_main_mission(mid: String, progression: ProgressionSystem) -> bool:
 	var resolved := String(MISSION_ALIASES.get(mid, mid))
 	for m in main_missions:
 		if String(m["id"]) == resolved and not bool(m["done"]):
 			m["done"] = true
+			# Unlock achievement BEFORE add_xp / mission_completed so autosaves capture both atomically.
+			unlock_achievement("ach_" + resolved)
 			var gold_gain := int(m["gold"])
 			if skill_tree:
 				gold_gain = int(round(float(gold_gain) * skill_tree.get_quest_duel_gold_mult()))
 			if progression:
-				progression.add_xp(int(m["xp"]))
 				progression.gold_pounds += gold_gain
+				progression.add_xp(int(m["xp"]))
 				progression.stats_changed.emit()
+			_prime_current_baselines()
 			mission_completed.emit("MAIN QUEST", String(m["title"]), "+%d XP, +%dg" % [m["xp"], gold_gain])
-			# Every single quest grants its own dedicated Achievement!
-			unlock_achievement("ach_" + resolved)
 			var fallen_entry := _ensure_lore_chronicle().check_quest_character_fall(resolved)
 			if not fallen_entry.is_empty():
 				var fcid := String(fallen_entry.get("char_id", ""))
@@ -766,12 +798,17 @@ func complete_main_mission(mid: String, progression: ProgressionSystem) -> void:
 						String(VOLUME_ROMANS.get(int(fallen_entry.get("volume", 1)), "I")),
 						String(fallen_entry.get("keepsake", ""))
 					])
-			_prime_current_baselines()
 			if resolved == "act1_40" and is_tinkertown_story_unlocked():
 				story_notice.emit("ACT I COMPLETE (Vol. I-III)! Vol. IV — The Faceless Gears of Ironspire has begun.")
+			if tracked_quest_id == resolved:
+				tracked_quest_id = ""
 			var nxt := get_current_quest("act1_" if not is_tinkertown_story_unlocked() else "act2_")
 			if not nxt.is_empty():
 				story_notice.emit("NEXT QUEST [Vol. %s]: %s — %s" % [String(VOLUME_ROMANS.get(int(nxt.get("volume", 1)), "I")), nxt["title"], get_objective_text(String(nxt["id"]))])
+			if not _advancing_story:
+				_advance_story(progression)
+			return true
+	return false
 
 func _prime_current_baselines() -> void:
 	# Only the ACTIVE act: Act II talk baselines are taken when Act II actually starts.
@@ -784,27 +821,145 @@ func _prime_current_baselines() -> void:
 		if not trig.is_empty() and String(trig[0]).begins_with("talk:") and not quest_baselines.has(qid):
 			quest_baselines[qid] = get_stat(String(trig[0]))
 
-func complete_side_mission(smid: String, progression: ProgressionSystem) -> void:
+func complete_side_mission(smid: String, progression: ProgressionSystem) -> bool:
 	var resolved := String(MISSION_ALIASES.get(smid, smid))
-	advance_side_quest(resolved, 999, progression)
+	return advance_side_quest(resolved, 999, progression)
 
-func advance_side_quest(sqid: String, amount: int, progression: ProgressionSystem) -> void:
+func advance_side_quest(sqid: String, amount: int, progression: ProgressionSystem) -> bool:
 	var resolved := String(MISSION_ALIASES.get(sqid, sqid))
 	for q in side_quests:
 		if String(q["id"]) == resolved and not bool(q["done"]):
 			q["progress"] = mini(int(q["target"]), int(q["progress"]) + amount)
 			if int(q["progress"]) >= int(q["target"]):
 				q["done"] = true
+				unlock_achievement("ach_" + resolved)
 				var gold_gain := int(q["gold"])
 				if skill_tree:
 					gold_gain = int(round(float(gold_gain) * skill_tree.get_quest_duel_gold_mult()))
 				if progression:
-					progression.add_xp(int(q["xp"]))
 					progression.gold_pounds += gold_gain
+					progression.add_xp(int(q["xp"]))
 					progression.stats_changed.emit()
+				if tracked_quest_id == resolved:
+					tracked_quest_id = ""
 				mission_completed.emit("SIDE QUEST", String(q["title"]), "+%d XP, +%dg" % [q["xp"], gold_gain])
-				# Every side quest also grants its own dedicated Achievement!
-				unlock_achievement("ach_" + resolved)
+				return true
+	return false
+
+func reset_for_new_game() -> void:
+	quest_stats.clear()
+	quest_baselines.clear()
+	talked_npcs.clear()
+	visited_biomes.clear()
+	seen_cutscenes.clear()
+	fallen_characters.clear()
+	neutral_banner_owned = false
+	neutral_banner_active = false
+	_gate_notice_shown = false
+	tracked_quest_id = ""
+	for m in main_missions:
+		m["done"] = false
+	for q in side_quests:
+		var sqid := String(q["id"])
+		q["progress"] = 1 if sqid in ["sq_16", "sq_17"] else 0
+		q["done"] = false
+	for k in achievements.keys():
+		achievements[k]["unlocked"] = false
+	if _lore_chronicle != null:
+		_lore_chronicle = null
+	roll_world_race_favorability()
+
+func set_tracked_quest(qid: String) -> bool:
+	var resolved := String(MISSION_ALIASES.get(qid, qid))
+	for m in main_missions:
+		if String(m["id"]) == resolved:
+			tracked_quest_id = resolved
+			return true
+	for q in side_quests:
+		if String(q["id"]) == resolved:
+			tracked_quest_id = resolved
+			return true
+	return false
+
+func _get_waypoint_for_objective(key: String) -> Dictionary:
+	if key.begins_with("visit:"):
+		var bn := key.substr(6)
+		match bn:
+			"Tinkertown Clockwork District": return {"pos": Vector3(68, 0, 54), "region": bn}
+			"Emerald Whisperwoods": return {"pos": Vector3(-72, 0, -56), "region": bn}
+			"Sunscorch Desert": return {"pos": Vector3(88, 0, -76), "region": bn}
+			"Frostpeak Tundra": return {"pos": Vector3(-86, 0, 68), "region": bn}
+			"Obsidian Ashlands": return {"pos": Vector3(12, 0, -112), "region": bn}
+			"Harbor of Dawn", "Azure Coast & Sea": return {"pos": Vector3(132, 0, 8), "region": "Harbor of Dawn"}
+	if key == "forge" or key == "forge_rare": return {"pos": Vector3(-8, 0, -6), "region": "Dawnlight Hub Plaza"}
+	if key == "brew": return {"pos": Vector3(8, 0, -6), "region": "Dawnlight Hub Plaza"}
+	if key == "weapon": return {"pos": Vector3(11, 0, 6), "region": "Dawnlight Hub Plaza"}
+	if key == "ship": return {"pos": Vector3(143, 0, 3), "region": "Harbor of Dawn"}
+	if key == "steam_car": return {"pos": Vector3(-19, 0, 11), "region": "Dawnlight Hub Plaza"}
+	return {"pos": Vector3.ZERO, "region": "Dawnlight Hub Plaza"}
+
+func get_tracked_quest_summary() -> Dictionary:
+	if not tracked_quest_id.is_empty():
+		for m in main_missions:
+			if String(m["id"]) == tracked_quest_id and not bool(m["done"]):
+				var t_arr: Array = QUEST_TRIGGERS.get(tracked_quest_id, ["", 1])
+				var wp := _get_waypoint_for_objective(String(t_arr[0]))
+				return {
+					"id": tracked_quest_id, "title": String(m["title"]),
+					"subtitle": get_objective_text(tracked_quest_id),
+					"progress": mini(_quest_progress(tracked_quest_id), maxi(1, int(t_arr[1]))),
+					"target": maxi(1, int(t_arr[1])), "kind": "main",
+					"waypoint_pos": wp["pos"], "region": String(wp["region"])
+				}
+		for q in side_quests:
+			if String(q["id"]) == tracked_quest_id and not bool(q["done"]):
+				return {
+					"id": tracked_quest_id, "title": String(q["title"]),
+					"subtitle": String(q.get("desc", "")),
+					"progress": int(q["progress"]), "target": int(q["target"]),
+					"kind": "side", "waypoint_pos": Vector3.ZERO, "region": "Optional"
+				}
+	var a1 := get_act1_completed_count()
+	var cur := get_current_quest("act1_" if a1 < 40 else "act2_")
+	if not cur.is_empty():
+		var cqid := String(cur["id"])
+		var t_arr2: Array = QUEST_TRIGGERS.get(cqid, ["", 1])
+		var wp2 := _get_waypoint_for_objective(String(t_arr2[0]))
+		return {
+			"id": cqid, "title": String(cur["title"]),
+			"subtitle": get_objective_text(cqid),
+			"progress": mini(_quest_progress(cqid), maxi(1, int(t_arr2[1]))),
+			"target": maxi(1, int(t_arr2[1])), "kind": "main",
+			"waypoint_pos": wp2["pos"], "region": String(wp2["region"])
+		}
+	return {"id": "", "title": "All Main Quests Complete", "subtitle": "Free roam & hunt optional quests / bounties.", "progress": 80, "target": 80, "kind": "complete", "waypoint_pos": Vector3.ZERO, "region": ""}
+
+func get_achievement_progress(ach_id: String) -> Dictionary:
+	if not achievements.has(ach_id):
+		return {"current": 0, "target": 1}
+	if bool(achievements[ach_id].get("unlocked", false)):
+		return {"current": 1, "target": 1}
+	if ach_id.begins_with("ach_"):
+		var qid := ach_id.substr(4)
+		if QUEST_TRIGGERS.has(qid):
+			var t_arr: Array = QUEST_TRIGGERS[qid]
+			return {"current": mini(_quest_progress(qid), maxi(1, int(t_arr[1]))), "target": maxi(1, int(t_arr[1]))}
+		for q in side_quests:
+			if String(q["id"]) == qid:
+				return {"current": int(q["progress"]), "target": maxi(1, int(q["target"]))}
+	match ach_id:
+		"monster_hunter": return {"current": mini(get_stat("kills"), 10), "target": 10}
+		"social_butterfly": return {"current": mini(talked_npcs.size(), 5), "target": 5}
+		"globe_trotter":
+			var c := 0
+			for cb: String in CANONICAL_SIX_BIOMES:
+				if visited_biomes.has(cb): c += 1
+			return {"current": c, "target": 6}
+		"waygate_lord": return {"current": mini(get_stat("waygates"), 3), "target": 3}
+		"duel_champion": return {"current": mini(get_stat("duel"), 3), "target": 3}
+		"level_5": return {"current": mini(get_stat("level"), 5), "target": 5}
+		"level_10": return {"current": mini(get_stat("level"), 10), "target": 10}
+	return {"current": 0, "target": 1}
 
 func get_active_quest_hud_line() -> String:
 	var a1 := get_act1_completed_count()

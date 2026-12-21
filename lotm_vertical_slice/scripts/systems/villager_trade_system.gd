@@ -1005,7 +1005,7 @@ func _build_trade_catalog() -> void:
 			{"id": "al_buy_crystal", "tier": 2, "mode": "buy", "title": "Refined Spirit Crystal", "desc": "Alchemical reagent ×2", "gold_cost": 42, "output_materials": {"Spirit Crystal": 2, "essence_tincture": 1}, "max_stock": 6, "xp_gain": 9},
 			{"id": "al_buy_shard", "tier": 3, "mode": "buy", "title": "Philosopher Salt & Shard", "desc": "Boosts crafting quality tier", "gold_cost": 80, "input_materials": {"Moonlight Herb": 1}, "output_materials": {"philosopher_salt": 2, "Runic Resonance Shard": 1}, "max_stock": 4, "xp_gain": 15},
 			{"id": "al_buy_alch_bp", "tier": 4, "mode": "buy", "title": "Blueprint: Apothecary Cottage", "desc": "Signature Alchemist Job House", "gold_cost": 145, "output_materials": {"Blueprint: Apothecary Cottage": 1}, "blueprint_id": "job_house_alchemist", "max_stock": 2, "xp_gain": 22},
-			{"id": "al_buy_mystic_fruit", "tier": 5, "mode": "buy", "title": "Rare Mystic Fruit: Ember", "desc": "Grants elemental fruit power", "gold_cost": 320, "input_materials": {"Spirit Crystal": 2}, "fruit_id": "ember_fruit", "output_materials": {"Mystic Fruit (Ember)": 1}, "max_stock": 1, "xp_gain": 40},
+			{"id": "al_buy_mystic_fruit", "tier": 5, "mode": "buy", "title": "Rare Mystic Fruit: Ember", "desc": "Grants elemental fruit power", "gold_cost": 320, "input_materials": {"Spirit Crystal": 2}, "fruit_id": "ember_seed", "output_materials": {"Mystic Fruit (Ember)": 1}, "max_stock": 1, "xp_gain": 40},
 		],
 		"shipwright": [
 			{"id": "sw_sell_wood", "tier": 1, "mode": "sell", "title": "Sell Hardwood Planks", "desc": "3× Hardwood → 22 Gold", "input_materials": {"Hardwood": 3}, "gold_reward": 22, "max_stock": 10, "xp_gain": 4},
@@ -1030,6 +1030,6 @@ func _build_trade_catalog() -> void:
 			{"id": "ar_buy_shard", "tier": 2, "mode": "buy", "title": "Resonance Prism & Wax", "desc": "Catalyst for Masterwork gear", "gold_cost": 48, "output_materials": {"resonance_prism": 1, "astral_wax": 2, "Runic Resonance Shard": 1}, "max_stock": 5, "xp_gain": 11},
 			{"id": "ar_buy_essence", "tier": 3, "mode": "buy", "title": "Leystone Focus & Essence", "desc": "Rare arcane mastery catalyst", "gold_cost": 90, "input_materials": {"Spirit Crystal": 1}, "output_materials": {"leystone_focus": 1, "Astral Essence": 1}, "max_stock": 3, "xp_gain": 16},
 			{"id": "ar_buy_ar_bp", "tier": 4, "mode": "buy", "title": "Blueprint: Arcanist Sanctum", "desc": "Signature Arcanist Job House", "gold_cost": 160, "output_materials": {"Blueprint: Arcanist Sanctum": 1}, "blueprint_id": "job_house_arcanist", "max_stock": 2, "xp_gain": 24},
-			{"id": "ar_buy_mystic_fruit", "tier": 5, "mode": "buy", "title": "Rare Mystic Fruit: Tide", "desc": "Grants mythic ocean fruit power", "gold_cost": 350, "input_materials": {"Astral Essence": 1}, "fruit_id": "tide_fruit", "output_materials": {"Mystic Fruit (Tide)": 1}, "max_stock": 1, "xp_gain": 42},
+			{"id": "ar_buy_mystic_fruit", "tier": 5, "mode": "buy", "title": "Rare Mystic Fruit: Tide", "desc": "Grants mythic ocean fruit power", "gold_cost": 350, "input_materials": {"Astral Essence": 1}, "fruit_id": "mist_pear", "output_materials": {"Mystic Fruit (Tide)": 1}, "max_stock": 1, "xp_gain": 42},
 		],
 	}

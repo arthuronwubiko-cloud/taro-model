@@ -436,6 +436,22 @@ func get_npc_briefing(npc_id: String) -> String:
 # Serialization
 # ---------------------------------------------------------------------------
 
+func to_save_dict() -> Dictionary:
+	return to_dict()
+
+func from_save_dict(data: Dictionary) -> void:
+	from_dict(data)
+
+func reset_for_new_game() -> void:
+	registered = false
+	adventurer_name = "Initiate"
+	guild_points = 0
+	current_rank = "F"
+	total_gold_earned = 0
+	total_bounties_completed = 0
+	_active_bounties.clear()
+	_completed_bounties.clear()
+
 func to_dict() -> Dictionary:
 	return {
 		"registered": registered,

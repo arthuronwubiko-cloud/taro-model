@@ -89,6 +89,14 @@ var _pending_vr_move_vec: Vector2 = Vector2.ZERO
 var _pending_vr_yaw_delta: float = 0.0
 var _hud_refresh_accum: float = 0.0
 var _simulated_test_rig: bool = false
+var full_body_avatar_enabled: bool = true
+var _gauntlet_visuals: Array[MeshInstance3D] = []
+var _has_sim_vr_targets: bool = false
+var _sim_head_local: Transform3D = Transform3D(Basis.IDENTITY, Vector3(0.0, BASE_STANDING_EYE_HEIGHT_M, 0.0))
+var _sim_left_hand_local: Transform3D = Transform3D(Basis.IDENTITY, Vector3(-0.28, 1.15, -0.35))
+var _sim_right_hand_local: Transform3D = Transform3D(Basis.IDENTITY, Vector3(0.28, 1.15, -0.35))
+var _sim_left_grip: float = 0.0
+var _sim_right_grip: float = 0.0
 
 
 func _ready() -> void:
@@ -336,6 +344,7 @@ func _build_or_attach_vr_rig(attach_target: Node3D = null) -> void:
 
 	# 5. World-Space Floating VR HUD Panel (SubViewport + QuadMesh with lazy follow)
 	_build_world_space_hud(xr_origin)
+	_sync_full_body_vr_avatar_visibility(true)
 
 
 func _build_arcane_hand_visual(ctrl: XRController3D, side_label: String, accent_col: Color) -> void:
@@ -352,6 +361,7 @@ func _build_arcane_hand_visual(ctrl: XRController3D, side_label: String, accent_
 	gauntlet.material_override = cuff_mat
 	gauntlet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ctrl.add_child(gauntlet)
+	_gauntlet_visuals.append(gauntlet)
 
 	var orb := MeshInstance3D.new()
 	orb.name = side_label + "ArcaneOrb"
@@ -522,7 +532,10 @@ func _build_world_space_hud(origin_node: XROrigin3D) -> void:
 
 ## Cleanly nulls mesh references before freeing to prevent Godot 4.3 dummy-renderer RID warnings.
 func teardown_vr_rig() -> void:
+	_sync_full_body_vr_avatar_visibility(false)
 	_simulated_test_rig = false
+	_has_sim_vr_targets = false
+	_gauntlet_visuals.clear()
 	if vr_hud_viewport != null and is_instance_valid(vr_hud_viewport):
 		vr_hud_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		vr_hud_viewport.world_3d = null
@@ -551,6 +564,88 @@ func teardown_vr_rig() -> void:
 	vr_hud_compass_label = null
 	vr_hud_objective_label = null
 	vr_hud_weapon_label = null
+
+
+func _sync_full_body_vr_avatar_visibility(entering_vr: bool) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var rig_obj: Node = player.get("humanoid_rig") as Node
+	if rig_obj != null and is_instance_valid(rig_obj):
+		if entering_vr and full_body_avatar_enabled:
+			var av: Node3D = player.get("avatar_root") as Node3D
+			if av != null and is_instance_valid(av):
+				av.visible = true
+			if rig_obj is Node3D:
+				(rig_obj as Node3D).visible = true
+			if rig_obj.has_method("set_head_visible_for_vr"):
+				rig_obj.call("set_head_visible_for_vr", false)
+			for gv in _gauntlet_visuals:
+				if gv != null and is_instance_valid(gv):
+					gv.visible = false
+		else:
+			if rig_obj.has_method("set_head_visible_for_vr"):
+				rig_obj.call("set_head_visible_for_vr", true)
+			for gv in _gauntlet_visuals:
+				if gv != null and is_instance_valid(gv):
+					gv.visible = true
+
+
+func set_simulated_vr_targets(
+	head_local: Transform3D,
+	left_hand_local: Transform3D,
+	right_hand_local: Transform3D,
+	left_grip: float = 0.0,
+	right_grip: float = 0.0
+) -> void:
+	_has_sim_vr_targets = true
+	_sim_head_local = head_local
+	_sim_left_hand_local = left_hand_local
+	_sim_right_hand_local = right_hand_local
+	_sim_left_grip = clampf(left_grip, 0.0, 1.0)
+	_sim_right_grip = clampf(right_grip, 0.0, 1.0)
+	if xr_camera != null and is_instance_valid(xr_camera):
+		xr_camera.transform = head_local
+	if left_controller != null and is_instance_valid(left_controller):
+		left_controller.transform = left_hand_local
+	if right_controller != null and is_instance_valid(right_controller):
+		right_controller.transform = right_hand_local
+
+
+func get_vr_body_pose_targets() -> Dictionary:
+	var active_now: bool = full_body_avatar_enabled and (is_vr_active or (_simulated_test_rig and _has_sim_vr_targets))
+	if not active_now:
+		return {"active": false}
+	var standing_eye: float = BASE_STANDING_EYE_HEIGHT_M + get_effective_height_offset()
+	var head_xf: Transform3D = _sim_head_local
+	var l_xf: Transform3D = _sim_left_hand_local
+	var r_xf: Transform3D = _sim_right_hand_local
+	var l_grip: float = _sim_left_grip
+	var r_grip: float = _sim_right_grip
+	if is_vr_active and xr_camera != null and left_controller != null and right_controller != null:
+		head_xf = xr_camera.transform
+		l_xf = left_controller.transform
+		r_xf = right_controller.transform
+		l_grip = maxf(left_controller.get_float(&"grip"), left_controller.get_float(&"interact_use"))
+		r_grip = maxf(right_controller.get_float(&"grip"), right_controller.get_float(&"attack_primary"))
+	elif not _has_sim_vr_targets and xr_camera != null and left_controller != null and right_controller != null:
+		head_xf = xr_camera.transform
+		l_xf = left_controller.transform
+		r_xf = right_controller.transform
+	var crouch_ratio: float = clampf((standing_eye - head_xf.origin.y) / 0.65, 0.0, 1.0)
+	var on_floor_v: bool = true
+	if player != null and player is CharacterBody3D:
+		on_floor_v = (player as CharacterBody3D).is_on_floor()
+	return {
+		"active": true,
+		"standing_eye_height": standing_eye,
+		"head_local": head_xf,
+		"left_hand_local": l_xf,
+		"right_hand_local": r_xf,
+		"left_grip": l_grip,
+		"right_grip": r_grip,
+		"crouch_ratio": crouch_ratio,
+		"on_floor": on_floor_v,
+	}
 
 
 static func _null_meshes_recursive(n: Node) -> void:
@@ -1062,6 +1157,16 @@ func _refresh_world_hud_contents() -> void:
 
 	if vr_hud_objective_label != null and story_system != null and story_system.has_method("get_tracked_quest_summary"):
 		var q_var: Variant = story_system.call("get_tracked_quest_summary")
-		var q_sum: String = ((q_var as String) if (q_var is String) else str(q_var)).strip_edges()
+		var q_sum: String = ""
+		if q_var is Dictionary:
+			var qd: Dictionary = q_var as Dictionary
+			var q_title: String = String(qd.get("title", "")).strip_edges()
+			var q_sub: String = String(qd.get("subtitle", "")).strip_edges()
+			var q_prog: int = int(qd.get("progress", 0))
+			var q_tgt: int = maxi(1, int(qd.get("target", 1)))
+			if not q_title.is_empty():
+				q_sum = "%s (%d/%d) — %s" % [q_title, q_prog, q_tgt, q_sub] if not q_sub.is_empty() else "%s (%d/%d)" % [q_title, q_prog, q_tgt]
+		else:
+			q_sum = ((q_var as String) if (q_var is String) else str(q_var)).strip_edges()
 		if not q_sum.is_empty():
 			vr_hud_objective_label.text = "Objective: %s" % q_sum

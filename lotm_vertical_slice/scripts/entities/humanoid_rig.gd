@@ -101,11 +101,15 @@ var skin: Skin
 var body_mesh_instance: MeshInstance3D
 
 # BoneAttachment3D sockets for equipment, hair, headgear, facial features & race traits
+signal skeleton_changed(new_skeleton: Skeleton3D)
+
 var attach_head: BoneAttachment3D
 var attach_chest: BoneAttachment3D
 var attach_hips: BoneAttachment3D
 var attach_left_hand: BoneAttachment3D
 var attach_right_hand: BoneAttachment3D
+var attach_left_upper_arm: BoneAttachment3D
+var attach_right_upper_arm: BoneAttachment3D
 var attach_left_arm: BoneAttachment3D
 var attach_right_arm: BoneAttachment3D
 
@@ -139,6 +143,9 @@ var _npc_profile: Dictionary = {}
 var _current_body_type: String = "male"
 var _current_outfit_id: String = "Noble"
 var _current_palette_key: String = "Midnight Victorian"
+var _wing_anim_entries: Array[Dictionary] = []
+var _vr_head_hidden: bool = false
+var _vr_hidden_head_meshes: Array[MeshInstance3D] = []
 
 const TEXTURE_DIR := "res://assets/third_party/characters/textures/"
 
@@ -430,6 +437,30 @@ static func resolve_colorway_texture(outfit_id: String, palette_key: String) -> 
 			return ""
 	return ""
 
+func _get_all_bone_attachments() -> Array[BoneAttachment3D]:
+	var out: Array[BoneAttachment3D] = []
+	for att in [
+		attach_head, attach_chest, attach_hips,
+		attach_left_hand, attach_right_hand,
+		attach_left_upper_arm, attach_right_upper_arm,
+		attach_left_arm, attach_right_arm
+	]:
+		if att != null and is_instance_valid(att):
+			out.append(att)
+	return out
+
+func get_rig_to_skeleton_transform() -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var cur: Node = skeleton
+	while cur != null and cur != self:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf
+
+func _get_rig_to_skeleton_transform() -> Transform3D:
+	return get_rig_to_skeleton_transform()
+
 func adopt_character_key(char_key: String) -> bool:
 	if char_key.is_empty():
 		return false
@@ -456,9 +487,14 @@ func adopt_character_key(char_key: String) -> bool:
 			"char_vm_forest_elf",
 			"char_vm_golden_oracle",
 			"char_vm_vampire_elf",
-			"char_vm_elf_officer"
+			"char_vm_elf_officer",
+			"char_vm_burgundy_witch"
 		]:
 			_external_root.rotation.y += PI
+			_rebind_attachments_to_skeleton(skeleton)
+		skeleton_changed.emit(skeleton)
+		if _vr_head_hidden:
+			set_head_visible_for_vr(false)
 		return true
 	return false
 
@@ -495,6 +531,7 @@ func try_adopt_external_glb(res_path: String = "res://assets/models/player.glb")
 		return false
 	if adopt_external_node(inst):
 		_external_model_key = res_path
+		skeleton_changed.emit(skeleton)
 		return true
 	return false
 
@@ -509,16 +546,13 @@ func adopt_external_node(inst: Node) -> bool:
 		else:
 			inst.free()
 		return false
+	_vr_hidden_head_meshes.clear()
 	if _external_root != null and is_instance_valid(_external_root):
-		for att in [attach_head, attach_chest, attach_hips, attach_left_hand, attach_right_hand, attach_left_arm, attach_right_arm]:
-			if att and is_instance_valid(att) and att.get_parent() == _external_root.get_parent():
-				pass
 		if _proc_skeleton and is_instance_valid(_proc_skeleton):
-			for att in [attach_head, attach_chest, attach_hips, attach_left_hand, attach_right_hand, attach_left_arm, attach_right_arm]:
-				if att and is_instance_valid(att):
-					if att.get_parent():
-						att.get_parent().remove_child(att)
-					_proc_skeleton.add_child(att)
+			for att in _get_all_bone_attachments():
+				if att.get_parent():
+					att.get_parent().remove_child(att)
+				_proc_skeleton.add_child(att)
 		if _external_root.get_parent():
 			_external_root.get_parent().remove_child(_external_root)
 		if _external_root.is_inside_tree():
@@ -566,33 +600,225 @@ func _collect_meshes_recursive(n: Node, out: Array[MeshInstance3D]) -> void:
 	NodeUtils.collect_meshes_recursive(n, out)
 
 func _get_char_space_alignment(canonical_bone: String) -> Basis:
-	if skeleton == null or not _external_model_loaded or skeleton.find_bone("pelvis") < 0:
+	if skeleton == null or not _external_model_loaded:
 		return Basis.IDENTITY
 	var idx := resolve_bone_index(canonical_bone)
 	if idx < 0:
 		return Basis.IDENTITY
-	var bone_rest_basis := skeleton.get_bone_global_rest(idx).basis
-	return (bone_rest_basis.inverse() * Basis(Vector3.UP, PI)).orthonormalized()
+	var combined: Basis = get_rig_to_skeleton_transform().basis * skeleton.get_bone_global_rest(idx).basis
+	if absf(combined.determinant()) < 1e-8:
+		return Basis.IDENTITY
+	# Preserve inverse scale so Vault Models' 1.72x Rig parent scale is cleanly canceled on BoneAttachment3D children.
+	return combined.inverse()
+
+func _get_char_space_scale_factor(canonical_bone: String) -> float:
+	if skeleton == null or not _external_model_loaded:
+		return 1.0
+	var idx := resolve_bone_index(canonical_bone)
+	if idx < 0:
+		return 1.0
+	var combined: Basis = get_rig_to_skeleton_transform().basis * skeleton.get_bone_global_rest(idx).basis
+	return maxf(0.05, combined.get_scale().y)
+
+func _get_limb_bone_frame(parent_canon: String, child_canon: String, side_sign: float, frac: float, surface_radius: float) -> Transform3D:
+	var p_idx := resolve_bone_index(parent_canon)
+	var c_idx := resolve_bone_index(child_canon)
+	var align_p := _get_char_space_alignment(parent_canon)
+	if skeleton == null or p_idx < 0 or c_idx < 0:
+		return Transform3D(align_p, align_p * Vector3(side_sign * surface_radius, -0.10, 0.0))
+	var r2s := get_rig_to_skeleton_transform()
+	var p0: Vector3 = r2s * skeleton.get_bone_global_rest(p_idx).origin
+	var p1: Vector3 = r2s * skeleton.get_bone_global_rest(c_idx).origin
+	var seg := p1 - p0
+	var limb_len := seg.length()
+	var along_char := (seg / limb_len) if limb_len > 1e-4 else Vector3(0.0, -1.0, 0.0)
+	var out_hint := Vector3(side_sign * 0.72, 0.0, 0.69).normalized()
+	var out_char := out_hint - along_char * out_hint.dot(along_char)
+	if out_char.length_squared() < 1e-5:
+		out_char = Vector3(side_sign, 0.0, 0.0) - along_char * (along_char.x * side_sign)
+	if out_char.length_squared() < 1e-5:
+		out_char = Vector3(0.0, 0.0, 1.0)
+	out_char = out_char.normalized()
+	var x_char := along_char.cross(out_char).normalized()
+	var z_char := x_char.cross(along_char).normalized()
+	var limb_char_basis := Basis(x_char, along_char, z_char)
+	var char_offset := along_char * (limb_len * frac) + out_char * surface_radius
+	return Transform3D(align_p * limb_char_basis, align_p * char_offset)
+
+func _get_anatomy_metrics() -> Dictionary:
+	var is_vault := _external_model_loaded and is_vault_model_key(_external_model_key)
+	var is_quat := _external_model_loaded and not is_vault and skeleton != null and skeleton.find_bone("pelvis") >= 0
+	var is_fem := (_current_body_type == "female")
+	var back_pad := 0.018 if _current_outfit_id in ["Knight", "Wizard"] else 0.0
+	if is_vault:
+		var is_scaled_vm := _external_model_key in [
+			"char_vm_blacksmith_npc",
+			"char_vm_forest_elf",
+			"char_vm_golden_oracle",
+			"char_vm_straw_hat_farmer"
+		]
+		return {
+			"crown_y": 0.275 if not is_scaled_vm else 0.285,
+			"ear": Vector3(0.095 if not is_scaled_vm else 0.100, 0.122, 0.022),
+			"horn_root": Vector3(0.056, 0.215, -0.022),
+			"cheek": Vector3(0.052, 0.095, -0.098),
+			"chin": Vector3(0.0, -0.012, -0.072),
+			"wing_root": Vector3(0.080, 0.145, 0.112),
+			"back_z": 0.118,
+			"chest_y_mid": 0.09,
+			"forearm_r": 0.042,
+			"upper_arm_r": 0.054,
+			"is_female": is_fem,
+			"is_vault": true
+		}
+	if is_quat:
+		if is_fem:
+			return {
+				"crown_y": 0.217,
+				"ear": Vector3(0.082, 0.095, 0.024),
+				"horn_root": Vector3(0.052, 0.174, -0.016),
+				"cheek": Vector3(0.048, 0.076, -0.076),
+				"chin": Vector3(0.0, -0.046, -0.054),
+				"wing_root": Vector3(0.072, 0.082, 0.106 + back_pad),
+				"back_z": 0.112 + back_pad,
+				"chest_y_mid": 0.02,
+				"forearm_r": 0.036,
+				"upper_arm_r": 0.048,
+				"is_female": true,
+				"is_vault": false
+			}
+		return {
+			"crown_y": 0.210,
+			"ear": Vector3(0.084, 0.092, 0.010),
+			"horn_root": Vector3(0.055, 0.172, -0.018),
+			"cheek": Vector3(0.052, 0.074, -0.086),
+			"chin": Vector3(0.0, -0.052, -0.064),
+			"wing_root": Vector3(0.086, 0.085, 0.118 + back_pad),
+			"back_z": 0.128 + back_pad,
+			"chest_y_mid": 0.02,
+			"forearm_r": 0.042,
+			"upper_arm_r": 0.056,
+			"is_female": false,
+			"is_vault": false
+		}
+	return {
+		"crown_y": 0.245,
+		"ear": Vector3(0.086, 0.088, 0.012),
+		"horn_root": Vector3(0.056, 0.195, -0.020),
+		"cheek": Vector3(0.050, 0.075, -0.070),
+		"chin": Vector3(0.0, -0.018, -0.056),
+		"wing_root": Vector3(0.084, 0.085, 0.112),
+		"back_z": 0.122,
+		"chest_y_mid": 0.02,
+		"forearm_r": 0.042,
+		"upper_arm_r": 0.054,
+		"is_female": is_fem,
+		"is_vault": false
+	}
+
+func resolve_finger_chains() -> Dictionary:
+	var result: Dictionary = {"left": [], "right": []}
+	if skeleton == null or not is_instance_valid(skeleton):
+		return result
+	var left_names: Array[String] = [
+		"index_01_l", "index_02_l", "index_03_l",
+		"middle_01_l", "middle_02_l", "middle_03_l",
+		"ring_01_l", "ring_02_l", "ring_03_l",
+		"pinky_01_l", "pinky_02_l", "pinky_03_l",
+		"thumb_01_l", "thumb_02_l",
+		"fingers.L", "thumb.L", "Fingers.L", "Thumb.L"
+	]
+	var right_names: Array[String] = [
+		"index_01_r", "index_02_r", "index_03_r",
+		"middle_01_r", "middle_02_r", "middle_03_r",
+		"ring_01_r", "ring_02_r", "ring_03_r",
+		"pinky_01_r", "pinky_02_r", "pinky_03_r",
+		"thumb_01_r", "thumb_02_r",
+		"fingers.R", "thumb.R", "Fingers.R", "Thumb.R"
+	]
+	var l_arr: Array[int] = []
+	for bn in left_names:
+		var bi := skeleton.find_bone(bn)
+		if bi >= 0 and not l_arr.has(bi):
+			l_arr.append(bi)
+	var r_arr: Array[int] = []
+	for bn in right_names:
+		var bi := skeleton.find_bone(bn)
+		if bi >= 0 and not r_arr.has(bi):
+			r_arr.append(bi)
+	result["left"] = l_arr
+	result["right"] = r_arr
+	return result
+
+func set_head_visible_for_vr(vis: bool) -> void:
+	_vr_head_hidden = not vis
+	if hair_root != null and is_instance_valid(hair_root):
+		hair_root.visible = vis and (not _external_model_loaded)
+	if headgear_root != null and is_instance_valid(headgear_root):
+		headgear_root.visible = vis
+	if facial_feature_root != null and is_instance_valid(facial_feature_root):
+		facial_feature_root.visible = vis
+	if race_traits_root != null and is_instance_valid(race_traits_root):
+		race_traits_root.visible = vis
+	if vis:
+		for hmi in _vr_hidden_head_meshes:
+			if hmi != null and is_instance_valid(hmi):
+				hmi.visible = true
+		_vr_hidden_head_meshes.clear()
+		if skeleton != null and is_instance_valid(skeleton):
+			var h_idx := resolve_bone_index("Head")
+			if h_idx >= 0:
+				var hs: Vector3 = _face_sculpt_cfg.get("head_scale", Vector3.ONE) as Vector3
+				skeleton.set_bone_pose_scale(h_idx, Vector3(clampf(hs.x, 0.88, 1.14), clampf(hs.y, 0.90, 1.12), clampf(hs.z, 0.90, 1.10)))
+	else:
+		_vr_hidden_head_meshes.clear()
+		for emi in _external_meshes:
+			if emi == null or not is_instance_valid(emi):
+				continue
+			var nl := String(emi.name).to_lower()
+			if nl.contains("head") or nl.contains("hair") or nl.contains("brow") or nl.contains("eye") or nl.contains("face") or nl.contains("beard") or nl.contains("hat") or nl.contains("crown") or nl.contains("helm") or nl.contains("mask"):
+				if emi.visible:
+					emi.visible = false
+					_vr_hidden_head_meshes.append(emi)
+		if skeleton != null and is_instance_valid(skeleton):
+			var h_idx := resolve_bone_index("Head")
+			if h_idx >= 0:
+				skeleton.set_bone_pose_scale(h_idx, Vector3(0.001, 0.001, 0.001))
+
+func update_race_trait_animations(delta: float, anim_time: float, is_airborne_flap: bool, reduced_motion: bool = false) -> void:
+	if _wing_anim_entries.is_empty():
+		return
+	var amp_deg := 0.0 if reduced_motion else (18.0 if is_airborne_flap else 4.5)
+	var freq := 6.5 if is_airborne_flap else 1.5
+	var flap := sin(anim_time * freq) * deg_to_rad(amp_deg)
+	var _unused_d := delta
+	for entry in _wing_anim_entries:
+		var wn: Node3D = entry.get("node", null) as Node3D
+		if wn == null or not is_instance_valid(wn):
+			continue
+		var side := float(entry.get("side", 1.0))
+		var base_b: Basis = entry.get("base_basis", wn.basis) as Basis
+		var delta_b := Basis(Vector3.UP, side * flap)
+		wn.basis = base_b * delta_b
 
 func _rebind_attachments_to_skeleton(target_skel: Skeleton3D) -> void:
-	for att in [attach_head, attach_chest, attach_hips, attach_left_hand, attach_right_hand, attach_left_arm, attach_right_arm]:
-		if att and is_instance_valid(att):
-			var canonical: String = String(_att_canonical_bones.get(att, att.bone_name))
-			var resolved_idx := resolve_bone_index(canonical)
-			var resolved_name := resolve_bone_name(canonical)
-			if att.get_parent():
-				att.get_parent().remove_child(att)
-			target_skel.add_child(att)
-			att.use_external_skeleton = false
-			if resolved_idx >= 0:
-				att.bone_name = resolved_name
-				att.bone_idx = resolved_idx
+	for att in _get_all_bone_attachments():
+		var canonical: String = String(_att_canonical_bones.get(att, att.bone_name))
+		var resolved_idx := resolve_bone_index(canonical)
+		var resolved_name := resolve_bone_name(canonical)
+		if att.get_parent():
+			att.get_parent().remove_child(att)
+		target_skel.add_child(att)
+		att.use_external_skeleton = false
+		if resolved_idx >= 0:
+			att.bone_name = resolved_name
+			att.bone_idx = resolved_idx
 	var head_align := _get_char_space_alignment("Head")
 	for hroot in [hair_root, headgear_root, facial_feature_root, race_traits_root]:
 		if hroot and is_instance_valid(hroot):
 			hroot.basis = head_align
 	if weapon_root and is_instance_valid(weapon_root):
-		if _external_model_loaded and target_skel.find_bone("pelvis") >= 0:
+		if _external_model_loaded:
 			var align_basis := _get_char_space_alignment("RightHand")
 			weapon_root.basis = align_basis
 			# Shift from wrist bone origin into the palm grip in character-aligned space.
@@ -661,6 +887,8 @@ func _build_bone_attachments() -> void:
 	attach_hips = _make_attachment("AttachHips", "Hips")
 	attach_left_hand = _make_attachment("AttachLeftHand", "LeftHand")
 	attach_right_hand = _make_attachment("AttachRightHand", "RightHand")
+	attach_left_upper_arm = _make_attachment("AttachLeftUpperArm", "LeftUpperArm")
+	attach_right_upper_arm = _make_attachment("AttachRightUpperArm", "RightUpperArm")
 	attach_left_arm = _make_attachment("AttachLeftLowerArm", "LeftLowerArm")
 	attach_right_arm = _make_attachment("AttachRightLowerArm", "RightLowerArm")
 
@@ -2453,16 +2681,172 @@ func _rebuild_headgear(gear_name: String, coat_mat: Material, accent_mat: Materi
 			strap_mi.material_override = accent_mat
 			headgear_root.add_child(strap_mi)
 
-func _add_pointed_ears(mat: Material, ear_len: float = 0.12) -> void:
+func _build_sculpted_tube_array(pts: Array[Vector3], rads_x: Array[float], rads_z: Array[float], n_seg: int = 8) -> ArrayMesh:
+	var verts: Array[Vector3] = []
+	var norms: Array[Vector3] = []
+	var uvs: Array[Vector2] = []
+	var indices: Array[int] = []
+	var n_pts := pts.size()
+	for i in range(n_pts):
+		var c: Vector3 = pts[i]
+		var rx: float = float(rads_x[i])
+		var rz: float = float(rads_z[i])
+		var tang: Vector3 = (pts[1] - pts[0]) if i == 0 else ((pts[n_pts - 1] - pts[n_pts - 2]) if i == n_pts - 1 else (pts[i + 1] - pts[i - 1]))
+		tang = tang.normalized() if tang.length_squared() > 1e-8 else Vector3.UP
+		var ref := Vector3.FORWARD if absf(tang.z) < 0.85 else Vector3.RIGHT
+		var u_ax := tang.cross(ref).normalized()
+		var v_ax := u_ax.cross(tang).normalized()
+		for k in range(n_seg):
+			var ang := (float(k) / float(n_seg)) * TAU
+			var off := u_ax * (cos(ang) * rx) + v_ax * (sin(ang) * rz)
+			verts.append(c + off)
+			norms.append(off.normalized() if off.length_squared() > 1e-8 else Vector3.UP)
+			uvs.append(Vector2(float(k) / float(n_seg), float(i) / float(maxi(1, n_pts - 1))))
+	for i in range(n_pts - 1):
+		var ctr := (pts[i] + pts[i + 1]) * 0.5
+		for k in range(n_seg):
+			var k2 := (k + 1) % n_seg
+			var i00 := i * n_seg + k
+			var i01 := i * n_seg + k2
+			var i10 := (i + 1) * n_seg + k
+			var i11 := (i + 1) * n_seg + k2
+			var out_d := (verts[i00] + verts[i11]) * 0.5 - ctr
+			_st_add_tri_outward(null, verts, norms, indices, i00, i10, i11, out_d)
+			_st_add_tri_outward(null, verts, norms, indices, i00, i11, i01, out_d)
+	var mesh := ArrayMesh.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(verts.size()):
+		st.set_normal(norms[i].normalized() if norms[i].length_squared() > 1e-8 else Vector3.UP)
+		st.set_uv(uvs[i])
+		st.add_vertex(verts[i])
+	for idx in indices:
+		st.add_index(idx)
+	st.commit(mesh)
+	return mesh
+
+func _build_curved_horn_mesh(side: float, horn_len: float, tilt_deg: float, sweep_back: float = 0.72) -> ArrayMesh:
+	var pts: Array[Vector3] = []
+	var rx: Array[float] = []
+	var rz: Array[float] = []
+	var tilt_rad := deg_to_rad(tilt_deg)
+	var steps := 7
+	for i in range(steps):
+		var t := float(i) / float(steps - 1)
+		var out_x := side * (sin(tilt_rad) * horn_len * pow(t, 0.92))
+		var up_y := horn_len * (0.85 * t - 0.14 * t * t)
+		var back_z := horn_len * sweep_back * pow(t, 1.35)
+		pts.append(Vector3(out_x, up_y - 0.014, back_z))
+		var ridge := 1.0 + (0.14 * sin(t * TAU * 3.0) if i > 0 and i < steps - 1 else 0.0)
+		var base_r := lerpf(0.029 if i == 0 else 0.023, 0.004, pow(t, 0.85)) * ridge
+		rx.append(base_r)
+		rz.append(base_r * 1.12)
+	return _build_sculpted_tube_array(pts, rx, rz, 8)
+
+func _build_pointed_ear_mesh(side: float, ear_len: float, fin_like: bool = false) -> ArrayMesh:
+	var pts: Array[Vector3] = []
+	var rx: Array[float] = []
+	var rz: Array[float] = []
+	var steps := 6
+	for i in range(steps):
+		var t := float(i) / float(steps - 1)
+		# Root embeds 1.8cm into temple (t=0 at -side*0.018), sweeping outward, slightly upward, and backward (+Z).
+		var px := side * lerpf(-0.018, ear_len * 0.82, t)
+		var py := ear_len * (0.28 * t + (0.10 * sin(t * PI) if fin_like else 0.0))
+		var pz := ear_len * (0.58 * pow(t, 1.1))
+		pts.append(Vector3(px, py, pz))
+		var w_y := lerpf(0.026 if fin_like else 0.022, 0.004, pow(t, 0.9))
+		var w_x := lerpf(0.015, 0.003, pow(t, 0.9))
+		rx.append(w_x)
+		rz.append(w_y * (1.28 if fin_like else 1.0))
+	return _build_sculpted_tube_array(pts, rx, rz, 8)
+
+func _build_dorsal_fin_mesh() -> ArrayMesh:
+	var fin := ArrayMesh.new()
+	var verts: Array[Vector3] = []
+	var norms: Array[Vector3] = []
+	var uvs: Array[Vector2] = []
+	var indices: Array[int] = []
+	# Root curve embeds into thoracic spine (Z = -0.025) from lumbar (-0.15) up to upper-back (+0.14), never sticking out the neck.
+	var base_pts: Array[Vector3] = [
+		Vector3(0.0, -0.15, -0.025),
+		Vector3(0.0, -0.07, -0.022),
+		Vector3(0.0, 0.01, -0.020),
+		Vector3(0.0, 0.09, -0.022),
+		Vector3(0.0, 0.14, -0.030)
+	]
+	var crest_pts: Array[Vector3] = [
+		Vector3(0.0, -0.14, 0.035),
+		Vector3(0.0, -0.05, 0.095),
+		Vector3(0.0, 0.03, 0.138),
+		Vector3(0.0, 0.11, 0.160),
+		Vector3(0.0, 0.16, 0.090)
+	]
+	var n := base_pts.size()
+	for side_x in [-1.0, 1.0]:
+		var b_start := verts.size()
+		for i in range(n):
+			var half_t := lerpf(0.014, 0.009, float(i) / float(n - 1))
+			verts.append(base_pts[i] + Vector3(side_x * half_t, 0.0, 0.0))
+			norms.append(Vector3(side_x, 0.0, 0.0))
+			uvs.append(Vector2(0.0, float(i) / float(n - 1)))
+			verts.append(crest_pts[i] + Vector3(side_x * 0.003, 0.0, 0.0))
+			norms.append(Vector3(side_x * 0.9, 0.0, 0.4).normalized())
+			uvs.append(Vector2(1.0, float(i) / float(n - 1)))
+		for i in range(n - 1):
+			var i00 := b_start + i * 2
+			var i01 := i00 + 1
+			var i10 := i00 + 2
+			var i11 := i00 + 3
+			var out_d := Vector3(side_x, 0.0, 0.0)
+			_st_add_tri_outward(null, verts, norms, indices, i00, i10, i11, out_d)
+			_st_add_tri_outward(null, verts, norms, indices, i00, i11, i01, out_d)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(verts.size()):
+		st.set_normal(norms[i].normalized() if norms[i].length_squared() > 1e-8 else Vector3.RIGHT)
+		st.set_uv(uvs[i])
+		st.add_vertex(verts[i])
+	for idx in indices:
+		st.add_index(idx)
+	st.commit(fin)
+	return fin
+
+func _build_limb_plate_mesh(length: float, width: float, height: float, fin_sweep: bool = false) -> ArrayMesh:
+	var pts: Array[Vector3] = []
+	var rx: Array[float] = []
+	var rz: Array[float] = []
+	var steps := 5
+	for i in range(steps):
+		var t := float(i) / float(steps - 1)
+		var y_off := (t - 0.5) * length
+		var z_off := (0.045 * sin(t * PI) + 0.028 * t) if fin_sweep else (0.012 * sin(t * PI))
+		pts.append(Vector3(0.0, y_off, z_off - 0.015))
+		var taper := 0.35 + 0.65 * sin(t * PI)
+		rx.append(maxf(0.004, width * taper))
+		rz.append(maxf(0.004, height * taper))
+	return _build_sculpted_tube_array(pts, rx, rz, 6)
+
+func _build_braided_beard_mesh() -> ArrayMesh:
+	var pts: Array[Vector3] = [
+		Vector3(0.0, 0.015, 0.012),
+		Vector3(0.0, -0.025, -0.010),
+		Vector3(0.0, -0.075, -0.016),
+		Vector3(0.0, -0.125, -0.010),
+		Vector3(0.0, -0.165, -0.002)
+	]
+	var rx: Array[float] = [0.056, 0.050, 0.036, 0.022, 0.010]
+	var rz: Array[float] = [0.030, 0.034, 0.028, 0.020, 0.010]
+	return _build_sculpted_tube_array(pts, rx, rz, 8)
+
+func _add_pointed_ears(mat: Material, ear_len: float = 0.12, fin_like: bool = false) -> void:
+	var anat: Dictionary = _get_anatomy_metrics()
+	var ear_base: Vector3 = anat.get("ear", Vector3(0.084, 0.092, 0.012)) as Vector3
 	for side in [-1.0, 1.0]:
 		var ear := MeshInstance3D.new()
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.006
-		cone.bottom_radius = 0.026
-		cone.height = ear_len
-		ear.mesh = cone
-		ear.position = Vector3(side * 0.128, 0.10, 0.012)
-		ear.rotation_degrees = Vector3(0.0, side * 15.0, -side * 72.0)
+		ear.name = "RaceTrait_Ear_%s" % ("R" if side > 0.0 else "L")
+		ear.mesh = _build_pointed_ear_mesh(side, ear_len * 0.80, fin_like)
+		ear.position = Vector3(side * ear_base.x, ear_base.y, ear_base.z)
 		ear.material_override = mat
 		race_traits_root.add_child(ear)
 
@@ -2470,12 +2854,13 @@ func _build_dragon_wing_mesh(w_span: float, side: float) -> ArrayMesh:
 	var wing_mesh := ArrayMesh.new()
 	var s_len: float = maxf(0.45, w_span)
 
-	# --- Surface 0: Tapered Wing Spars (Shoulder -> Elbow -> Carpus + Alula + 3 Curved Digits) ---
+	# --- Surface 0: Scapular Root Collar + Tapered Wing Spars (Shoulder -> Elbow -> Carpus + Alula + 3 Curved Digits) ---
 	var spar_verts: Array[Vector3] = []
 	var spar_norms: Array[Vector3] = []
 	var spar_uvs: Array[Vector2] = []
 	var spar_indices: Array[int] = []
 
+	var p_socket := Vector3(-side * 0.015, -0.015, -0.045)
 	var p_root := Vector3(0.0, 0.0, 0.0)
 	var p_elbow := Vector3(side * 0.18 * s_len, 0.22, -0.02)
 	var p_carpus := Vector3(side * 0.42 * s_len, 0.36, 0.05)
@@ -2485,7 +2870,7 @@ func _build_dragon_wing_mesh(w_span: float, side: float) -> ArrayMesh:
 	var d3_pts: Array[Vector3] = [p_carpus, Vector3(side * 0.52 * s_len, -0.04, 0.08), Vector3(side * 0.62 * s_len, -0.32, 0.12)]
 
 	var spar_chains: Array = [
-		[[p_root, p_elbow, p_carpus], [0.026, 0.022, 0.018]],
+		[[p_socket, p_root, p_elbow, p_carpus], [0.050, 0.036, 0.022, 0.018]],
 		[[p_carpus, p_alula], [0.014, 0.004]],
 		[d1_pts, [0.016, 0.011, 0.004]],
 		[d2_pts, [0.015, 0.010, 0.004]],
@@ -2539,7 +2924,8 @@ func _build_dragon_wing_mesh(w_span: float, side: float) -> ArrayMesh:
 	var mem_uvs: Array[Vector2] = []
 	var mem_indices: Array[int] = []
 
-	var p_flank := Vector3(side * 0.04, -0.34, 0.02)
+	# Flank curves inward into the mid-lower back beside the spine so it never floats off the waist.
+	var p_flank := Vector3(-side * 0.035, -0.24, -0.025)
 	var web_bays: Array = [
 		[p_carpus, d1_pts[2], d2_pts[2], 0.028],
 		[p_carpus, d2_pts[2], d3_pts[2], 0.032],
@@ -2605,13 +2991,28 @@ func _build_dragon_wing_mesh(w_span: float, side: float) -> ArrayMesh:
 	return wing_mesh
 
 func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Material, hair_mat: Material) -> void:
-	for root_n in [race_traits_root, attach_chest, attach_left_arm, attach_right_arm]:
-		if root_n == null:
+	_wing_anim_entries.clear()
+	for root_n in [race_traits_root, attach_chest, attach_left_upper_arm, attach_right_upper_arm, attach_left_arm, attach_right_arm]:
+		if root_n == null or not is_instance_valid(root_n):
 			continue
-		for c in root_n.get_children():
-			if root_n == race_traits_root or c.name.begins_with("RaceTrait_"):
+		var kids: Array[Node] = root_n.get_children()
+		for c in kids:
+			if root_n == race_traits_root or String(c.name).begins_with("RaceTrait_"):
+				root_n.remove_child(c)
 				NodeUtils.clear_meshes_recursive(c)
 				c.queue_free()
+
+	var anat: Dictionary = _get_anatomy_metrics()
+	var horn_root_v: Vector3 = anat.get("horn_root", Vector3(0.055, 0.172, -0.018)) as Vector3
+	var cheek_v: Vector3 = anat.get("cheek", Vector3(0.052, 0.074, -0.086)) as Vector3
+	var chin_v: Vector3 = anat.get("chin", Vector3(0.0, -0.052, -0.064)) as Vector3
+	var wing_root_v: Vector3 = anat.get("wing_root", Vector3(0.086, 0.085, 0.118)) as Vector3
+	var back_z: float = float(anat.get("back_z", 0.125))
+	var chest_y_mid: float = float(anat.get("chest_y_mid", 0.02))
+	var forearm_r: float = float(anat.get("forearm_r", 0.042))
+	var upper_arm_r: float = float(anat.get("upper_arm_r", 0.054))
+	var is_fem: bool = bool(anat.get("is_female", false))
+	var chest_align := _get_char_space_alignment("Chest")
 
 	var skin_mat := make_pbr_mat(_floor_skin_srgb(skin_col), 0.58, 0.35)
 	match race_name:
@@ -2624,94 +3025,128 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 			wing_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 			var mark_mat := make_pbr_mat(Color(0.92, 0.74, 0.26), 0.3, 0.6, 0.4)
 
-			_add_pointed_ears(skin_mat, 0.13)
+			_add_pointed_ears(skin_mat, 0.12, false)
 			for side in [-1.0, 1.0]:
 				for row in [0, 1]:
 					var mark := MeshInstance3D.new()
+					mark.name = "RaceTrait_CheekMark"
 					var mb := BoxMesh.new()
-					mb.size = Vector3(0.030, 0.008, 0.009)
+					mb.size = Vector3(0.026, 0.007, 0.009)
 					mark.mesh = mb
-					mark.position = Vector3(side * 0.056, 0.075 - float(row) * 0.020, -0.084)
-					mark.rotation_degrees = Vector3(0.0, -side * 22.0, side * 14.0)
+					mark.position = Vector3(side * cheek_v.x, cheek_v.y - float(row) * 0.017, cheek_v.z + 0.002)
+					mark.rotation_degrees = Vector3(0.0, -side * 24.0, side * 14.0)
 					mark.material_override = mark_mat
 					race_traits_root.add_child(mark)
 
 				var horn := MeshInstance3D.new()
-				var hc := CylinderMesh.new()
-				hc.top_radius = 0.008
-				hc.bottom_radius = 0.026
-				hc.height = float(v["horn_len"])
-				horn.mesh = hc
-				horn.position = Vector3(side * 0.068, 0.23, 0.00)
-				horn.rotation_degrees = Vector3(-28.0, 0.0, -side * float(v["horn_tilt"]))
+				horn.name = "RaceTrait_Horn_%s" % ("R" if side > 0.0 else "L")
+				horn.mesh = _build_curved_horn_mesh(side, float(v["horn_len"]) * 0.90, float(v["horn_tilt"]), 0.68)
+				horn.position = Vector3(side * horn_root_v.x, horn_root_v.y, horn_root_v.z)
 				horn.material_override = horn_mat
 				race_traits_root.add_child(horn)
 
-				# Sculpted multi-spar + scalloped membrane Dragonborn wings parented to Chest bone (~35 deg dihedral)
+				# Sculpted multi-spar + scalloped membrane Dragonborn wings rooted into scapulae (~35 deg dihedral)
 				var w_span := float(v["wing_span"])
 				var wing := MeshInstance3D.new()
-				wing.name = "RaceTrait_Wing"
+				wing.name = "RaceTrait_Wing" if side < 0.0 else "RaceTrait_Wing_R"
 				wing.mesh = _build_dragon_wing_mesh(w_span, side)
-				var chest_align := _get_char_space_alignment("Chest")
-				var wing_local_xf := Transform3D(Basis.from_euler(Vector3(deg_to_rad(10.0), deg_to_rad(-side * 35.0), deg_to_rad(side * 14.0))), Vector3(side * 0.13, 0.10, 0.12))
-				wing.transform = Transform3D(chest_align, Vector3.ZERO) * wing_local_xf
+				var wing_local_xf := Transform3D(
+					Basis.from_euler(Vector3(deg_to_rad(8.0), deg_to_rad(-side * 34.0), deg_to_rad(side * 12.0))),
+					Vector3(side * wing_root_v.x, wing_root_v.y, wing_root_v.z)
+				)
+				var composed_wing_xf := Transform3D(chest_align, Vector3.ZERO) * wing_local_xf
+				wing.transform = composed_wing_xf
 				wing.set_surface_override_material(0, scale_mat)
 				wing.set_surface_override_material(1, wing_mat)
 				attach_chest.add_child(wing)
+				_wing_anim_entries.append({"node": wing, "side": side, "base_basis": composed_wing_xf.basis})
+
+				var att_uarm := attach_left_upper_arm if side < 0.0 else attach_right_upper_arm
+				var u_canon := "LeftUpperArm" if side < 0.0 else "RightUpperArm"
+				var l_canon := "LeftLowerArm" if side < 0.0 else "RightLowerArm"
+				if att_uarm != null:
+					var sh_scale := MeshInstance3D.new()
+					sh_scale.name = "RaceTrait_ShoulderScale"
+					sh_scale.mesh = _build_limb_plate_mesh(0.11, 0.030, 0.022, false)
+					sh_scale.transform = _get_limb_bone_frame(u_canon, l_canon, side, 0.25, upper_arm_r * 0.85)
+					sh_scale.material_override = scale_mat
+					att_uarm.add_child(sh_scale)
 
 				var att_arm := attach_left_arm if side < 0.0 else attach_right_arm
-				if att_arm and not _external_model_loaded:
+				var h_canon := "LeftHand" if side < 0.0 else "RightHand"
+				if att_arm != null:
 					var scale_pad := MeshInstance3D.new()
 					scale_pad.name = "RaceTrait_Scale"
-					var sb := BoxMesh.new()
-					sb.size = Vector3(0.032, 0.18, 0.08)
-					scale_pad.mesh = sb
-					scale_pad.position = Vector3(side * 0.055, -0.06, 0.0)
+					scale_pad.mesh = _build_limb_plate_mesh(0.16, 0.024, 0.018, false)
+					scale_pad.transform = _get_limb_bone_frame(l_canon, h_canon, side, 0.45, forearm_r * 0.82)
 					scale_pad.material_override = scale_mat
 					att_arm.add_child(scale_pad)
 		"Ironforge Dwarf":
-			if not (_external_model_loaded and _current_body_type == "male"):
-				var beard := MeshInstance3D.new()
-				var bb := CapsuleMesh.new()
-				bb.radius = 0.068
-				bb.height = 0.18
-				beard.mesh = bb
-				beard.position = Vector3(0.0, -0.045, -0.060)
-				beard.material_override = hair_mat
-				race_traits_root.add_child(beard)
+			var has_native_beard := _external_model_loaded and _current_body_type == "male" and (not is_vault_model_key(_external_model_key) or _external_model_key == "char_vm_blacksmith_npc")
+			if not has_native_beard:
+				if not is_fem:
+					var beard := MeshInstance3D.new()
+					beard.name = "RaceTrait_DwarfBeard"
+					beard.mesh = _build_braided_beard_mesh()
+					beard.position = chin_v
+					beard.material_override = hair_mat
+					race_traits_root.add_child(beard)
+					var clasp := MeshInstance3D.new()
+					clasp.name = "RaceTrait_BeardClasp"
+					var cm := TorusMesh.new()
+					cm.inner_radius = 0.018
+					cm.outer_radius = 0.026
+					clasp.mesh = cm
+					clasp.position = chin_v + Vector3(0.0, -0.095, -0.014)
+					clasp.rotation_degrees.x = 90.0
+					clasp.material_override = accent_mat
+					race_traits_root.add_child(clasp)
+				else:
+					# Sculpted dwarven side-braids with gold rings framing cheeks without mouth clipping.
+					for side in [-1.0, 1.0]:
+						var braid := MeshInstance3D.new()
+						braid.name = "RaceTrait_DwarfBraid"
+						braid.mesh = _build_limb_plate_mesh(0.16, 0.018, 0.016, false)
+						braid.position = Vector3(side * (cheek_v.x + 0.026), cheek_v.y - 0.05, cheek_v.z + 0.048)
+						braid.material_override = hair_mat
+						race_traits_root.add_child(braid)
+						var ring := MeshInstance3D.new()
+						var rm := TorusMesh.new()
+						rm.inner_radius = 0.014
+						rm.outer_radius = 0.020
+						ring.mesh = rm
+						ring.position = Vector3(side * (cheek_v.x + 0.026), cheek_v.y - 0.11, cheek_v.z + 0.048)
+						ring.rotation_degrees.x = 90.0
+						ring.material_override = accent_mat
+						race_traits_root.add_child(ring)
 		"Elf-Descendant", "Sanguine":
-			_add_pointed_ears(skin_mat, 0.13)
+			_add_pointed_ears(skin_mat, 0.13, false)
 		"Mermen":
 			var fin_mat := make_pbr_mat(Color(0.18, 0.78, 0.76), 0.30, 0.55, 0.40)
-			_add_pointed_ears(fin_mat, 0.15)
+			fin_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			_add_pointed_ears(fin_mat, 0.14, true)
 			var dorsal := MeshInstance3D.new()
 			dorsal.name = "RaceTrait_Dorsal"
-			var db := BoxMesh.new()
-			db.size = Vector3(0.04, 0.44, 0.22)
-			dorsal.mesh = db
-			dorsal.transform = Transform3D(_get_char_space_alignment("Chest"), _get_char_space_alignment("Chest") * Vector3(0.0, 0.02, 0.16))
+			dorsal.mesh = _build_dorsal_fin_mesh()
+			dorsal.transform = Transform3D(chest_align, chest_align * Vector3(0.0, chest_y_mid, back_z))
 			dorsal.material_override = fin_mat
 			attach_chest.add_child(dorsal)
-			if not _external_model_loaded:
-				for att_arm in [attach_left_arm, attach_right_arm]:
-					var side_sign := -1.0 if att_arm == attach_left_arm else 1.0
+			for side_sign in [-1.0, 1.0]:
+				var att_arm := attach_left_arm if side_sign < 0.0 else attach_right_arm
+				var l_canon := "LeftLowerArm" if side_sign < 0.0 else "RightLowerArm"
+				var h_canon := "LeftHand" if side_sign < 0.0 else "RightHand"
+				if att_arm != null:
 					var arm_fin := MeshInstance3D.new()
 					arm_fin.name = "RaceTrait_ArmFin"
-					var af := BoxMesh.new()
-					af.size = Vector3(0.03, 0.22, 0.13)
-					arm_fin.mesh = af
-					arm_fin.position = Vector3(side_sign * 0.06, -0.10, 0.03)
+					arm_fin.mesh = _build_limb_plate_mesh(0.19, 0.010, 0.048, true)
+					arm_fin.transform = _get_limb_bone_frame(l_canon, h_canon, side_sign, 0.52, forearm_r * 0.72)
 					arm_fin.material_override = fin_mat
 					att_arm.add_child(arm_fin)
 		"Abyss-Blood":
 			for side in [-1.0, 1.0]:
 				var horn := MeshInstance3D.new()
-				var hc := CylinderMesh.new()
-				hc.top_radius = 0.007
-				hc.bottom_radius = 0.024
-				hc.height = 0.15
-				horn.mesh = hc
-				horn.position = Vector3(side * 0.062, 0.22, -0.015)
-				horn.rotation_degrees = Vector3(-18.0, 0.0, -side * 14.0)
+				horn.name = "RaceTrait_AbyssHorn_%s" % ("R" if side > 0.0 else "L")
+				horn.mesh = _build_curved_horn_mesh(side, 0.15, 22.0, 0.62)
+				horn.position = Vector3(side * (horn_root_v.x - 0.004), horn_root_v.y - 0.008, horn_root_v.z - 0.004)
 				horn.material_override = accent_mat
 				race_traits_root.add_child(horn)

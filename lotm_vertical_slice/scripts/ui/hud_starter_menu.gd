@@ -1320,6 +1320,15 @@ static func confirm_starter(hud: HUDController) -> void:
 		hud.racial.set_character_race(String(race_data["name"]))
 	apply_live_preview(hud)
 	_enter_gameplay(hud)
+	if hud.story_system != null and hud.story_system.has_method("reset_for_new_game"):
+		hud.story_system.reset_for_new_game()
+	if hud.guild_system != null and hud.guild_system.has_method("reset_for_new_game"):
+		hud.guild_system.reset_for_new_game()
+	if hud.world != null:
+		hud.world.discovered_regions.clear()
+	if hud.command_system != null:
+		hud.command_system.duel_wins = 0
+	hud._banner_queue.clear()
 	if hud.core_loop != null:
 		hud.core_loop.start()
 	if hud._sync_settings_ui.is_valid():
@@ -1547,7 +1556,10 @@ static func return_to_title(hud: HUDController) -> void:
 		hud.world_creation_panel.visible = false
 	if hud.loading_screen_overlay != null:
 		hud.loading_screen_overlay.visible = false
-	for p in [hud.stats_panel, hud.forge_panel, hud.cauldron_panel, hud.merchant_panel, hud.map_panel, hud.journal_panel, hud.settings_panel, hud.command_panel, hud.skill_tree_panel]:
+	var cre_p: Control = hud.get("creative_inventory_panel") as Control
+	if cre_p != null:
+		cre_p.visible = false
+	for p in [hud.stats_panel, hud.system_stat_sheet_panel, hud.forge_panel, hud.cauldron_panel, hud.merchant_panel, hud.map_panel, hud.journal_panel, hud.settings_panel, hud.command_panel, hud.skill_tree_panel, hud.crafting_shelter_panel, hud.villager_trade_panel, hud.creature_finder_panel, hud.guild_bounty_panel]:
 		if p != null:
 			p.visible = false
 	if hud.esc_menu_backdrop != null:

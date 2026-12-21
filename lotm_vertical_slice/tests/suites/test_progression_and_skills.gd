@@ -132,3 +132,61 @@ func test_skill_tree_route_planner_search_and_mastery() -> void:
 	var summary: Dictionary = skill_tree.get_build_summary(progression)
 	assert_false(String(summary.get("archetype_title", "")).is_empty(), "build summary produces archetype title")
 	assert_false(String(summary.get("sequence_summary", "")).is_empty(), "build summary produces sequence summary")
+
+
+func test_meditation_breakthrough_survives_sync_and_arm_active_gates_bonuses() -> void:
+	var MedScript := preload("res://scripts/systems/meditation_cultivation_system.gd")
+	var med: Node = track_node(MedScript.new())
+	progression.sequence_rank = 9
+	progression.xp = MedScript.get_required_xp_sacrifice(9) + 100
+	med.start_meditation()
+	med.tick_meditation(MedScript.get_required_cultivation_seconds(9) + 1.0)
+	var bres: Dictionary = med.apply_breakthrough_to_progression(progression)
+	assert_true(bool(bres.get("ok", false)), "meditation breakthrough succeeds")
+	var hp_after_bt: float = progression.max_hp
+	var sp_after_bt: float = progression.max_spirituality
+	assert_gt(progression.breakthrough_hp_bonus, 0.0, "breakthrough records separate breakthrough_hp_bonus")
+	assert_gt(progression.breakthrough_spirit_bonus, 0.0, "breakthrough records separate breakthrough_spirit_bonus")
+
+	skill_tree.sync_progression_bonuses(progression, false)
+	assert_approx(progression.max_hp, hp_after_bt, 0.001, "sync_progression_bonuses preserves breakthrough HP bonus")
+	assert_approx(progression.max_spirituality, sp_after_bt, 0.001, "sync_progression_bonuses preserves breakthrough Spirit bonus")
+
+	skill_tree.skill_points = 30
+	skill_tree.unlock_node("a_root", progression)
+	skill_tree.unlock_node("a_arm_power", progression)
+	var dr_off: float = skill_tree.get_damage_reduction_bonus(false)
+	var dr_on: float = skill_tree.get_damage_reduction_bonus(true)
+	assert_gt(dr_on, dr_off, "arm_active=true activates Aura DR bonus")
+
+
+func test_creative_free_unlock_and_path_enforce_prereqs_with_zero_sp() -> void:
+	skill_tree.skill_points = 0
+	assert_false(bool((skill_tree.can_unlock("c_heavy", true) as Dictionary).get("ok", false)), "creative can_unlock still enforces prerequisites")
+	assert_false(bool((skill_tree.unlock_node("c_heavy", progression, true) as Dictionary).get("ok", false)), "creative unlock_node still enforces prerequisites")
+	assert_true(bool((skill_tree.can_unlock("c_root", true) as Dictionary).get("ok", false)), "creative can_unlock allows root with 0 SP")
+	assert_true(bool((skill_tree.unlock_node("c_root", progression, true) as Dictionary).get("ok", false)), "creative unlock_node unlocks root for free")
+	assert_eq(skill_tree.skill_points, 0, "creative free unlock leaves SP at 0")
+
+	var path_res: Dictionary = skill_tree.unlock_path_to("c_key_titan", progression, true)
+	assert_true(bool(path_res.get("ok", false)), "creative unlock_path_to unlocks full route with 0 SP")
+	assert_true(skill_tree.has_skill("c_key_titan"), "creative unlock_path_to acquires keystone")
+	assert_eq(skill_tree.skill_points, 0, "creative unlock_path_to costs 0 SP")
+
+
+func test_save_manager_round_trip_clamps_hp_and_spirit() -> void:
+	var SaveMgrScript := preload("res://scripts/systems/save_manager.gd")
+	var save_mgr: Node = track_node(SaveMgrScript.new())
+	save_mgr.progression = progression
+	save_mgr.skill_tree = skill_tree
+	save_mgr.combat = combat
+
+	progression.recompute_derived_pools()
+	var pd: Dictionary = progression.to_save_dict()
+	pd["hp"] = 99999.0
+	pd["spirit"] = 99999.0
+	save_mgr.apply_payload({"progression": pd, "skill_tree": {"points": skill_tree.skill_points, "nodes": skill_tree.unlocked_nodes.keys()}})
+
+	assert_approx(progression.hp, progression.max_hp, 0.001, "apply_payload clamps hp to max_hp")
+	assert_approx(progression.spirituality, progression.max_spirituality, 0.001, "apply_payload clamps saved 'spirit' to max_spirituality")
+

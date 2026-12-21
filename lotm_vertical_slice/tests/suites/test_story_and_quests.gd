@@ -108,3 +108,75 @@ func test_story_save_round_trip_preserves_quests_achievements_and_stats() -> voi
 	var ach: Dictionary = restored.achievements.get("first_blood", {}) as Dictionary
 	assert_true(bool(ach.get("unlocked", false)), "save round-trip preserves unlocked achievements")
 	assert_eq(int(restored.get_stat("torch")), int(story.get_stat("torch")), "save round-trip preserves quest stat counters")
+
+
+func test_guild_bounty_payouts_save_roundtrip_and_reset() -> void:
+	var GuildScript := preload("res://scripts/systems/guild_system.gd")
+	var BountyPanelScript := preload("res://scripts/ui/guild_bounty_panel.gd")
+	var ProgScript := preload("res://scripts/systems/progression_system.gd")
+	var CombatScript := preload("res://scripts/systems/combat_and_crafting.gd")
+
+	var guild: Node = track_node(GuildScript.new())
+	var prog: Node = track_node(ProgScript.new())
+	var combat: Node = track_node(CombatScript.new())
+	var panel: Node = track_node(BountyPanelScript.new())
+	panel.progression = prog
+	panel.bind_system(guild, combat, null)
+
+	var bid: String = "bounty_whisperwoods_hunt"
+	assert_true(bool((guild.accept_bounty(bid) as Dictionary).get("ok", false)), "bounty accepted")
+	guild.record_progress(bid, 5)
+	var gold_before: int = int(prog.gold_pounds)
+	var claim_res: Dictionary = panel.claim_bounty_by_id(bid)
+	assert_true(bool(claim_res.get("ok", false)), "GuildBountyPanel claims ready bounty")
+	assert_gt(float(prog.gold_pounds), float(gold_before), "bounty claim pays out real gold pounds")
+	assert_gt(float(int(claim_res.get("gold_awarded", 0))), 0.0, "claim result reports gold_awarded")
+
+	var saved_guild: Dictionary = guild.to_save_dict()
+	var guild_restored: Node = track_node(GuildScript.new())
+	guild_restored.from_save_dict(saved_guild)
+	assert_true(guild_restored.get_completed_bounty_ids().has(bid), "guild save round-trip preserves completed bounty")
+
+	guild_restored.reset_for_new_game()
+	assert_true(guild_restored.get_completed_bounty_ids().is_empty(), "guild reset_for_new_game clears completed bounties")
+
+
+func test_seq0_cauldron_brew_succeeds() -> void:
+	var ProgScript := preload("res://scripts/systems/progression_system.gd")
+	var CombatScript := preload("res://scripts/systems/combat_and_crafting.gd")
+	var prog: Node = track_node(ProgScript.new())
+	var combat: Node = track_node(CombatScript.new())
+	prog.sequence_rank = 0
+	var brew_res: Dictionary = combat.brew_ritual_cauldron_potion(prog)
+	assert_true(bool(brew_res.get("ok", false)), "Seq 0 ritual cauldron brew succeeds with Sovereign Astral Elixir")
+
+
+func test_globe_trotter_waygate_lord_tracking_ordering_and_reset() -> void:
+	for biome_name: String in StoryScript.CANONICAL_SIX_BIOMES:
+		story.record_biome_visit(biome_name)
+	var gt_ach: Dictionary = story.achievements.get("globe_trotter", {}) as Dictionary
+	assert_true(bool(gt_ach.get("unlocked", false)), "globe_trotter unlocks across all 6 canonical biomes")
+
+	var wl_title: String = String((story.achievements.get("waygate_lord", {}) as Dictionary).get("title", ""))
+	var sq17_title: String = String((story.achievements.get("ach_sq_17", {}) as Dictionary).get("title", ""))
+	assert_false(wl_title.is_empty(), "waygate_lord has non-empty title")
+	assert_true(wl_title != sq17_title, "waygate_lord title is distinct from ach_sq_17")
+
+	assert_true(story.set_tracked_quest("act1_01"), "set_tracked_quest accepts active mission")
+	assert_eq(story.tracked_quest_id, "act1_01", "tracked_quest_id updates cleanly")
+	var summary: Dictionary = story.get_tracked_quest_summary()
+	assert_eq(String(summary.get("id", "")), "act1_01", "get_tracked_quest_summary returns tracked quest id")
+	assert_false(String(summary.get("title", "")).is_empty(), "get_tracked_quest_summary includes title")
+
+	var ach_before_mission_flag: Array[bool] = [false]
+	story.mission_completed.connect(func(_cat: String, _title: String, _reward: String):
+		var a1_ach: Dictionary = story.achievements.get("ach_act1_01", {}) as Dictionary
+		ach_before_mission_flag[0] = bool(a1_ach.get("unlocked", false))
+	)
+	_satisfy_quest(story, "act1_01")
+	assert_true(ach_before_mission_flag[0], "ach_<qid> is already unlocked before mission_completed emits")
+
+	story.reset_for_new_game()
+	assert_eq(story.get_act1_completed_count(), 0, "reset_for_new_game resets Act I quest count")
+	assert_eq(story.tracked_quest_id, "", "reset_for_new_game clears tracked_quest_id")
+

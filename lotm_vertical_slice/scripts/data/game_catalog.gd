@@ -729,7 +729,11 @@ const ITEM_BASE_RARITY := {
 	"Tidal Shell Plate": LootRarity.COMMON,
 	"Abyssal Serpent Fang": LootRarity.EPIC,
 	"Leviathan Coral Fin": LootRarity.LEGENDARY,
-	"Kraken Ink-Heart": LootRarity.MYTHIC
+	"Kraken Ink-Heart": LootRarity.MYTHIC,
+	"Element Titan Core": LootRarity.MYTHIC,
+	"Leviathan Jaw-Scale": LootRarity.LEGENDARY,
+	"Apex Dorsal Spine": LootRarity.MYTHIC,
+	"Ancient Tidal Shell": LootRarity.EPIC
 }
 
 const ITEM_BASE_COLORS := {

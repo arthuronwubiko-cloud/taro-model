@@ -5,7 +5,7 @@ extends Node
 ## Cyberpunk 2077 2.0, Borderlands 3, Diablo IV, FFX, Skyrim, Baldur's Gate 3, Ghost of Tsushima):
 ## - 5 Pillars: Combat & Brawler, Grapple & Acrobatics, Waypoint & Astral Mobility, Arcane Pathway, Aura & Bloodline
 ## - True DAG branching (Root -> Tier 2 Fork -> Tier 3 Specialization -> Tier 4 Build-Defining Keystones)
-## - All Special Attacks ([Z]/[X]/[C]), Grapple Arts, Waypoint/Blink Arts & Aura Mastery grow from this tree
+## - All Special Attacks ([Z]/[X]/[Shift+C]), Grapple Arts, Waypoint/Blink Arts & Aura Mastery grow from this tree
 ## - Gaming-Consensus Respec: Leaf-Node Undo (15g / Free in Creative) + Full Respec (50g / Free in Creative)
 ##   with automatic anti-orphan prerequisite protection.
 
@@ -28,7 +28,7 @@ const NODES := {
 	"c_heavy":       {"branch": "combat", "tier": 2, "name": "Crushing Cleave",     "cost": 1, "requires": ["c_root"],        "keystone": false, "desc": "Left Fork: +25% 3rd-Hit Heavy Finisher damage & +20% Torpor buildup."},
 	"c_brawler":     {"branch": "combat", "tier": 2, "name": "Claw & Fist Tempo",   "cost": 1, "requires": ["c_root"],        "keystone": false, "desc": "Right Fork: -18% attack cooldown with Gauntlets, Claws & Combat fists."},
 	"c_breaker":     {"branch": "combat", "tier": 3, "name": "Shield Shatterer",    "cost": 1, "requires": ["c_heavy"],       "keystone": false, "desc": "Unlocks [X] Impact Surge & +45% Guard Break power vs Arcane Shields."},
-	"c_slam":        {"branch": "combat", "tier": 3, "name": "Seismic Finisher",    "cost": 1, "requires": ["c_heavy"],       "keystone": false, "desc": "Unlocks [C] Ground Slam AoE (+35% radius & knockback)."},
+	"c_slam":        {"branch": "combat", "tier": 3, "name": "Seismic Finisher",    "cost": 1, "requires": ["c_heavy"],       "keystone": false, "desc": "Unlocks [Shift+C] Ground Slam AoE (+35% radius & knockback)."},
 	"c_parry":       {"branch": "combat", "tier": 3, "name": "Iron Reflexes",       "cost": 1, "requires": ["c_brawler"],     "keystone": false, "desc": "Widens Critical Parry [F] window & +35% reflected parry damage."},
 	"c_dodge":       {"branch": "combat", "tier": 3, "name": "Phantom Footwork",    "cost": 1, "requires": ["c_brawler"],     "keystone": false, "desc": "Perfect Dodge [Q] grants +50% counter damage & restores +35 Stamina."},
 	"c_key_titan":   {"branch": "combat", "tier": 4, "name": "KEYSTONE: Juggernaut","cost": 2, "requires": ["c_breaker", "c_slam"],  "keystone": true, "desc": "Every 3rd combo hit unleashes a shockwave (+40% DMG, massive Torpor)."},
@@ -38,7 +38,7 @@ const NODES := {
 	"g_root":        {"branch": "grapple", "tier": 1, "name": "Tether Mastery",     "cost": 1, "requires": [],                "keystone": false, "desc": "Unlocks [Z] Reel Pull special & +15% Grappling Hook range."},
 	"g_zip":         {"branch": "grapple", "tier": 2, "name": "Kinetic Zip-Slam",   "cost": 1, "requires": ["g_root"],        "keystone": false, "desc": "Left Fork: Unlocks [X] Zip Slam (+30% pull speed & aerial slam DMG)."},
 	"g_glide":       {"branch": "grapple", "tier": 2, "name": "Thermal Aim-Glide",  "cost": 1, "requires": ["g_root"],        "keystone": false, "desc": "Right Fork: Doubles Aim-Glide duration & +15% sprint/parkour speed."},
-	"g_cyclone":     {"branch": "grapple", "tier": 3, "name": "Tether Cyclone",     "cost": 1, "requires": ["g_zip"],         "keystone": false, "desc": "Unlocks [C] Tether Cyclone AoE pulling foes inward for heavy burst."},
+	"g_cyclone":     {"branch": "grapple", "tier": 3, "name": "Tether Cyclone",     "cost": 1, "requires": ["g_zip"],         "keystone": false, "desc": "Unlocks [Shift+C] Tether Cyclone AoE pulling foes inward for heavy burst."},
 	"g_snare":       {"branch": "grapple", "tier": 3, "name": "Viper Hook-Break",   "cost": 1, "requires": ["g_zip"],         "keystone": false, "desc": "Hook skills deal +40% Arcane Shield shatter & +25% Torpor."},
 	"g_reach":       {"branch": "grapple", "tier": 3, "name": "Skyline Long-Line",  "cost": 1, "requires": ["g_glide"],       "keystone": false, "desc": "+35% Grappling Hook max range & stronger Bullet Jump impulse."},
 	"g_wall":        {"branch": "grapple", "tier": 3, "name": "Shadow Acrobat",     "cost": 1, "requires": ["g_glide"],       "keystone": false, "desc": "-30% Dodge Roll stamina cost & faster aerial recovery."},
@@ -60,20 +60,20 @@ const NODES := {
 	"p_root":        {"branch": "arcane", "tier": 1, "name": "Spirit Conduit",      "cost": 1, "requires": [],                "keystone": false, "desc": "Unlocks [Z] Pathway Bolt mastery & +25 Max Spirituality."},
 	"p_distort":     {"branch": "arcane", "tier": 2, "name": "Arcane Distortion",   "cost": 1, "requires": ["p_root"],        "keystone": false, "desc": "Left Fork: Unlocks [X] Pathway Distortion (+25% Arcane AoE damage)."},
 	"p_weave":       {"branch": "arcane", "tier": 2, "name": "Spell-Weaver's Flow", "cost": 1, "requires": ["p_root"],        "keystone": false, "desc": "Right Fork: Boosts Melee -> Skill Spell-Weave bonus from +30% to +50%."},
-	"p_domain":      {"branch": "arcane", "tier": 3, "name": "Domain Expansion",    "cost": 1, "requires": ["p_distort"],     "keystone": false, "desc": "Unlocks [C] Pathway Domain Burst (+35% radius & heavy knockback)."},
-	"p_overload":    {"branch": "arcane", "tier": 3, "name": "Astral Overload",     "cost": 1, "requires": ["p_distort"],     "keystone": false, "desc": "-20% cooldown on all [Z]/[X]/[C] Pathway Skills."},
+	"p_domain":      {"branch": "arcane", "tier": 3, "name": "Domain Expansion",    "cost": 1, "requires": ["p_distort"],     "keystone": false, "desc": "Unlocks [Shift+C] Pathway Domain Burst (+35% radius & heavy knockback)."},
+	"p_overload":    {"branch": "arcane", "tier": 3, "name": "Astral Overload",     "cost": 1, "requires": ["p_distort"],     "keystone": false, "desc": "-20% cooldown on all [Z]/[X]/[Shift+C] Pathway Skills."},
 	"p_siphon":      {"branch": "arcane", "tier": 3, "name": "Spirit Siphon",       "cost": 1, "requires": ["p_weave"],       "keystone": false, "desc": "Melee hits restore +8 Spirituality & extend Spell-Weave window."},
 	"p_alchemy":     {"branch": "arcane", "tier": 3, "name": "Ritual Savant",       "cost": 1, "requires": ["p_weave"],       "keystone": false, "desc": "Cauldron Potions grant +50% bonus Max Spirituality & instant heal."},
-	"p_key_cataclysm":{"branch": "arcane","tier": 4, "name": "KEYSTONE: Cataclysm", "cost": 2, "requires": ["p_domain", "p_overload"], "keystone": true, "desc": "[C] Domain Burst deals +60% damage & ignites all foes in range."},
+	"p_key_cataclysm":{"branch": "arcane","tier": 4, "name": "KEYSTONE: Cataclysm", "cost": 2, "requires": ["p_domain", "p_overload"], "keystone": true, "desc": "[Shift+C] Domain Burst deals +60% damage & ignites all foes in range."},
 	"p_key_archon":  {"branch": "arcane", "tier": 4, "name": "KEYSTONE: Archon",    "cost": 2, "requires": ["p_siphon", "p_alchemy"],  "keystone": true, "desc": "Every Spell-Weave restores HP & grants +25% all damage for 5s."},
 
 	# === BRANCH 5: AURA (HAKI), BLOODLINE & SURVIVAL (9) ===
-	"a_root":        {"branch": "aura", "tier": 1, "name": "Awakened Will",         "cost": 1, "requires": [],                "keystone": false, "desc": "+50% faster Armament [H] & Observation [K] XP leveling."},
+	"a_root":        {"branch": "aura", "tier": 1, "name": "Awakened Will",         "cost": 1, "requires": [],                "keystone": false, "desc": "+50% faster Armament [H] & Observation [Shift+H] XP leveling."},
 	"a_arm_power":   {"branch": "aura", "tier": 2, "name": "Obsidian Hardening",    "cost": 1, "requires": ["a_root"],        "keystone": false, "desc": "Left Fork: +15% Armament Aura [H] melee/weapon damage & +10% DR."},
 	"a_obs_sense":   {"branch": "aura", "tier": 2, "name": "Sixth Sense",           "cost": 1, "requires": ["a_root"],        "keystone": false, "desc": "Right Fork: +1 extra Observation Dodge charge & 25% faster recharge."},
 	"a_arm_break":   {"branch": "aura", "tier": 3, "name": "Conqueror's Impact",    "cost": 1, "requires": ["a_arm_power"],   "keystone": false, "desc": "Armament-coated strikes deal +35% Arcane Shield shatter."},
-	"a_armor_mast":  {"branch": "aura", "tier": 3, "name": "Forged Bastion",        "cost": 1, "requires": ["a_arm_power"],   "keystone": false, "desc": "+10% extra Damage Reduction & +40 Max HP from equipped Armor."},
-	"a_blood_cd":    {"branch": "aura", "tier": 3, "name": "Ancient Bloodline",     "cost": 1, "requires": ["a_obs_sense"],   "keystone": false, "desc": "-30% Bloodline Racial Ability [V] cooldown & +25% potency."},
+	"a_armor_mast":  {"branch": "aura", "tier": 3, "name": "Forged Bastion",        "cost": 1, "requires": ["a_arm_power"],   "keystone": false, "desc": "+10% extra Damage Reduction & +40 Max HP."},
+	"a_blood_cd":    {"branch": "aura", "tier": 3, "name": "Ancient Bloodline",     "cost": 1, "requires": ["a_obs_sense"],   "keystone": false, "desc": "-30% Bloodline Racial Ability [Shift+V] cooldown & +25% potency."},
 	"a_diplomat":    {"branch": "aura", "tier": 3, "name": "Silver-Tongue Envoy",   "cost": 1, "requires": ["a_obs_sense"],   "keystone": false, "desc": "Extra 15% merchant discount & +25% bonus Gold from duels/quests."},
 	"a_key_sovereign":{"branch": "aura","tier": 4, "name": "KEYSTONE: Aura Sovereign","cost": 2,"requires": ["a_arm_break", "a_armor_mast"], "keystone": true, "desc": "Armament Aura grants +25% bonus damage & stun immunity on Heavy hits."},
 	"a_key_sage":    {"branch": "aura", "tier": 4, "name": "KEYSTONE: Instinct Sage","cost": 2, "requires": ["a_blood_cd", "a_diplomat"],    "keystone": true, "desc": "+2 max Observation Dodges & dodging heals 10% HP."}
@@ -86,13 +86,13 @@ var skill_points: int = 3 # Start with 3 points so players immediately experienc
 var unlocked_nodes: Dictionary = {} # node_id -> true
 
 func grant_skill_points(amount: int) -> void:
-	skill_points += amount
+	skill_points = maxi(0, skill_points + amount)
 	skill_tree_changed.emit()
 
 func has_skill(node_id: String) -> bool:
 	return bool(unlocked_nodes.get(node_id, false))
 
-func can_unlock(node_id: String) -> Dictionary:
+func can_unlock(node_id: String, free_unlock: bool = false) -> Dictionary:
 	if not NODES.has(node_id):
 		return {"ok": false, "reason": "Unknown skill node '%s'." % node_id}
 	if has_skill(node_id):
@@ -102,9 +102,9 @@ func can_unlock(node_id: String) -> Dictionary:
 		if not has_skill(String(req)):
 			var rname := String(NODES[String(req)]["name"])
 			return {"ok": false, "reason": "Requires [%s] first." % rname}
-	if skill_points < int(n["cost"]):
+	if not free_unlock and skill_points < int(n["cost"]):
 		return {"ok": false, "reason": "Need %d Skill Point(s) (have %d)." % [int(n["cost"]), skill_points]}
-	return {"ok": true, "reason": "Ready to unlock."}
+	return {"ok": true, "reason": "Ready to unlock (Free)." if free_unlock else "Ready to unlock."}
 
 func sync_progression_bonuses(progression: ProgressionSystem, heal_delta: bool = false) -> void:
 	if progression == null:
@@ -121,12 +121,22 @@ func sync_progression_bonuses(progression: ProgressionSystem, heal_delta: bool =
 			progression.spirituality = minf(progression.max_spirituality, progression.spirituality + (progression.skill_spirit_bonus - prev_sp))
 	progression.stats_changed.emit()
 
-func unlock_node(node_id: String, progression: ProgressionSystem = null) -> Dictionary:
-	var chk := can_unlock(node_id)
-	if not bool(chk["ok"]):
-		return chk
+func unlock_node(node_id: String, progression: ProgressionSystem = null, free_unlock: bool = false) -> Dictionary:
+	if not NODES.has(node_id):
+		return {"ok": false, "reason": "Unknown skill node '%s'." % node_id}
+	if has_skill(node_id):
+		return {"ok": false, "reason": "Already unlocked."}
 	var n: Dictionary = NODES[node_id]
-	skill_points -= int(n["cost"])
+	if not free_unlock:
+		var chk := can_unlock(node_id)
+		if not bool(chk["ok"]):
+			return chk
+		skill_points -= int(n["cost"])
+	else:
+		for req in n["requires"]:
+			if not has_skill(String(req)):
+				var rname := String(NODES[String(req)]["name"])
+				return {"ok": false, "reason": "Requires [%s] first." % rname}
 	unlocked_nodes[node_id] = true
 	sync_progression_bonuses(progression, true)
 	var msg := "UNLOCKED SKILL: [%s] — %s" % [n["name"], n["desc"]]
@@ -182,12 +192,12 @@ func respec_all(progression: ProgressionSystem, free_respec: bool = false) -> Di
 	return {"ok": true, "message": msg}
 
 # === LIVE COMBAT, MOBILITY, WAYPOINT, ARCANE & AURA MODIFIERS (ALL 45 NODES WIRED) ===
-func get_melee_damage_mult() -> float:
+func get_melee_damage_mult(arm_active: bool = false) -> float:
 	var m := 1.0
 	if has_skill("c_root"): m += 0.10
 	if has_skill("c_key_titan"): m += 0.20
-	if has_skill("a_arm_power"): m += 0.15
-	if has_skill("a_key_sovereign"): m += 0.25
+	if arm_active and has_skill("a_arm_power"): m += 0.15
+	if arm_active and has_skill("a_key_sovereign"): m += 0.25
 	return m
 
 func get_heavy_finisher_mult() -> float:
@@ -229,23 +239,41 @@ func has_juggernaut_shockwave() -> bool:
 func has_blademaster_reset() -> bool:
 	return has_skill("c_key_duelist")
 
-func get_skill_damage_mult(key_name: String) -> float:
+func get_skill_damage_mult(key_name: String, active_slot: int = 0) -> float:
 	var m := 1.0
-	if key_name == "Z" and (has_skill("c_root") or has_skill("p_root") or has_skill("g_root")): m += 0.18
-	if key_name == "X" and (has_skill("c_breaker") or has_skill("p_distort") or has_skill("g_zip")): m += 0.25
-	if key_name == "C" and (has_skill("c_slam") or has_skill("p_domain") or has_skill("g_cyclone")): m += 0.35
-	if key_name == "C" and has_skill("p_key_cataclysm"): m += 0.60
+	var any_s := (active_slot == 0)
+	if key_name == "Z":
+		if (any_s or active_slot in [1, 2]) and has_skill("c_root"): m += 0.18
+		elif (any_s or active_slot == 3) and has_skill("g_root"): m += 0.18
+		elif (any_s or active_slot == 4) and has_skill("p_root"): m += 0.18
+	if key_name == "X":
+		if (any_s or active_slot in [1, 2]) and has_skill("c_breaker"): m += 0.25
+		elif (any_s or active_slot == 3) and has_skill("g_zip"): m += 0.25
+		elif (any_s or active_slot == 4) and has_skill("p_distort"): m += 0.25
+	if key_name == "C":
+		if (any_s or active_slot in [1, 2]) and has_skill("c_slam"): m += 0.35
+		elif (any_s or active_slot == 3) and has_skill("g_cyclone"): m += 0.35
+		elif (any_s or active_slot == 4) and has_skill("p_domain"): m += 0.35
+		if (any_s or active_slot == 4) and has_skill("p_key_cataclysm"): m += 0.60
 	return m
 
-func get_skill_radius_mult(key_name: String) -> float:
-	if key_name == "C" and (has_skill("c_slam") or has_skill("p_domain")):
+func get_skill_radius_mult(key_name: String, active_slot: int = 0) -> float:
+	var any_s := (active_slot == 0)
+	if key_name == "C" and (((any_s or active_slot in [1, 2]) and has_skill("c_slam")) or ((any_s or active_slot == 4) and has_skill("p_domain"))):
 		return 1.35
 	return 1.0
 
-func get_skill_knockback_mult(key_name: String) -> float:
-	if key_name == "C" and (has_skill("c_slam") or has_skill("p_domain")):
+func get_skill_knockback_mult(key_name: String, active_slot: int = 0) -> float:
+	var any_s := (active_slot == 0)
+	if key_name == "C" and (((any_s or active_slot in [1, 2]) and has_skill("c_slam")) or ((any_s or active_slot == 4) and has_skill("p_domain"))):
 		return 1.35
 	return 1.0
+
+func get_spell_weave_duration() -> float:
+	return 2.5 if has_skill("p_siphon") else 1.25
+
+func get_merchant_price_mult() -> float:
+	return get_merchant_discount_mult()
 
 func get_skill_cooldown_mult() -> float:
 	return 0.80 if has_skill("p_overload") else 1.0
@@ -342,9 +370,9 @@ func get_haki_xp_gain(base_xp: int = 1) -> int:
 		return maxi(base_xp + 1, int(ceil(float(base_xp) * 1.5)))
 	return base_xp
 
-func get_damage_reduction_bonus() -> float:
+func get_damage_reduction_bonus(arm_active: bool = false) -> float:
 	var dr := 0.0
-	if has_skill("a_arm_power"): dr += 0.10
+	if arm_active and has_skill("a_arm_power"): dr += 0.10
 	if has_skill("a_armor_mast"): dr += 0.10
 	return dr
 
@@ -465,7 +493,7 @@ func get_unlock_path_cost(target_node_id: String) -> int:
 			total += int(n.get("cost", 1))
 	return total
 
-func unlock_path_to(target_node_id: String, progression: ProgressionSystem = null) -> Dictionary:
+func unlock_path_to(target_node_id: String, progression: ProgressionSystem = null, free_unlock: bool = false) -> Dictionary:
 	if not NODES.has(target_node_id):
 		return {
 			"ok": false,
@@ -496,8 +524,8 @@ func unlock_path_to(target_node_id: String, progression: ProgressionSystem = nul
 			"path": [] as Array[String],
 			"message": "No unlock path found for [%s]." % target_name
 		}
-	var total_cost: int = get_unlock_path_cost(target_node_id)
-	if skill_points < total_cost:
+	var total_cost: int = 0 if free_unlock else get_unlock_path_cost(target_node_id)
+	if not free_unlock and skill_points < total_cost:
 		var missing: int = total_cost - skill_points
 		return {
 			"ok": false,
@@ -508,7 +536,8 @@ func unlock_path_to(target_node_id: String, progression: ProgressionSystem = nul
 			"message": "Need %d Skill Point(s) to unlock route to [%s] (%d more needed)." % [total_cost, target_name, missing]
 		}
 
-	skill_points -= total_cost
+	if not free_unlock:
+		skill_points -= total_cost
 	var unlocked_names: Array[String] = []
 	for nid: String in path:
 		unlocked_nodes[nid] = true

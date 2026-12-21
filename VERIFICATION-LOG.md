@@ -146,3 +146,19 @@ Executed via live Chromium browser automation on Desktop (`1280×800`) and Mobil
   - `npm run test:packager` -> exit `0` (`Release packager test passed (version 1.7.1, platform-filtered manifest verification OK).`).
   - Local VM note: `numpy`/`pillow` and `godot` are not installed in this Linux devbox container, so `verify:assets` and headless Godot tests run in GitHub Actions (confirmed green above in `50905781749`).
 
+---
+
+## 11. `v1.7.2` Local Verification (`2026-12-21`)
+- **Scope (`v1.7.2`):** Racial body-part attachments fix, full-body + OpenXR VR procedural articulation, 9-tab Minecraft-style Creative Spawn Menu, Minecraft keybind preset + `[F3]` debug overlay, quest/bounty/achievement/skill-tree fixes, tabbed `[J]` Journal + 140-achievement browser, Active Quest Tracker HUD + gold compass marker, Creative free skill/route unlocks, 2 new test suites (`test_creative_menu_and_minecraft_binds.gd`, `test_full_body_articulation_and_race_attachments.gd`), 2 expanded suites (`test_story_and_quests.gd`, `test_progression_and_skills.gd`), synced manuals/changelog/wiki, and version bump `1.7.1 -> 1.7.2`.
+- **Checks Passed:**
+  - Static GDScript check across all modified/new `.gd` files: `0` space indents, `0` duplicate top-level functions, `0` missing `res://` preload/load paths.
+  - Creative menu icon validation: all icon names verified against PNGs in `lotm_vertical_slice/assets/third_party/ui/icons/`.
+  - `cmp -s HOW_TO_INSTALL.md lotm_vertical_slice/HOW_TO_INSTALL.md` and `cmp -s HOW_TO_PLAY.md lotm_vertical_slice/HOW_TO_PLAY.md` -> exit `0` (identical).
+  - `npm run verify` -> exit `0` (`verify-site.mjs` passed + `177` license records verified).
+  - `npm run test:ci` -> exit `0` (`Ran 6 tests in 0.014s — OK`).
+  - `npm run verify:release` -> exit `0` (`145 Manifest GLBs + 40 Studio GLBs + macOS Universal HiDPI`).
+  - `npm run test:packager` -> exit `0` (`Release packager test passed (version 1.7.2, platform-filtered manifest verification OK).`).
+  - Word-boundary originality scan (`rg -inw`) -> `0` matches.
+- **Note:** `numpy`/`pillow` and `godot` are absent in this Linux devbox container; headless Godot 4.3 tests (`47` suites) and `verify_overhaul_assets_and_gdscript.py` run in GitHub Actions `Godot Check` upon push to `main`.
+
+

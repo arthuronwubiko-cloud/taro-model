@@ -4,7 +4,7 @@ extends Node
 ## Blox Fruits-Inspired Armament Aura & Observation (Instinct) Aura System:
 ## - Armament Aura [H]: Learned from Master Kenji (Aura Tutor). Levels up on every melee/gauntlet/claw/sword
 ##   hit while active across 6 Blox Fruits visual stages (Stage 0 Hands -> Stage 5 Full-Body Obsidian-Gold Aura).
-## - Observation Aura [K]: Learned from Seer Kora (Instinct Tutor). Grants rechargeable automatic Instinct Dodges
+## - Observation Aura [Shift+H]: Learned from Seer Kora (Instinct Tutor). Grants rechargeable automatic Instinct Dodges
 ##   (2 up to 8 charges) and levels up every time you evade a hit while active.
 
 signal aura_event(msg: String)
@@ -63,7 +63,7 @@ func unlock_observation(progression: ProgressionSystem, free_unlock: bool = fals
 		observation_changed.emit()
 		return {"ok": true, "message": "Observation Aura already learned (XP: %d, Max Dodges: %d)." % [observation_xp, get_max_observation_dodges()]}
 	if not free_unlock and progression and progression.gold_pounds < 100:
-		return {"ok": false, "message": "Seer Kora requires 100g to awaken Observation Aura [K]."}
+		return {"ok": false, "message": "Seer Kora requires 100g to awaken Observation Aura [Shift+H]."}
 	if not free_unlock and progression:
 		progression.gold_pounds -= 100
 		progression.stats_changed.emit()
@@ -71,7 +71,7 @@ func unlock_observation(progression: ProgressionSystem, free_unlock: bool = fals
 	observation_active = true
 	observation_dodges = get_max_observation_dodges()
 	observation_changed.emit()
-	return {"ok": true, "message": "AWAKENED OBSERVATION AURA [K]! Auto-dodge enemy strikes to level Instinct up to 8+ Dodge Charges!"}
+	return {"ok": true, "message": "AWAKENED OBSERVATION AURA [Shift+H]! Auto-dodge enemy strikes to level Instinct up to 8+ Dodge Charges!"}
 
 func toggle_armament() -> String:
 	if not armament_unlocked:
@@ -82,10 +82,10 @@ func toggle_armament() -> String:
 
 func toggle_observation() -> String:
 	if not observation_unlocked:
-		return "Find Seer Kora (Instinct Tutor, Whisperwoods Ridge at x=-28, z=-34) to learn Observation Aura [K]!"
+		return "Find Seer Kora (Instinct Tutor, Whisperwoods Ridge at x=-28, z=-34) to learn Observation Aura [Shift+H]!"
 	observation_active = not observation_active
 	observation_changed.emit()
-	return "Observation Aura [K]: %s (%d/%d Dodges)" % ["ACTIVE" if observation_active else "OFF", observation_dodges, get_max_observation_dodges()]
+	return "Observation Aura [Shift+H]: %s (%d/%d Dodges)" % ["ACTIVE" if observation_active else "OFF", observation_dodges, get_max_observation_dodges()]
 
 func record_armament_hit(xp_gain: int = 1) -> void:
 	if not armament_unlocked or not armament_active:

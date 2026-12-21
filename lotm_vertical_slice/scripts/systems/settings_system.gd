@@ -32,6 +32,7 @@ const JOIN_POLICIES: Array[String] = ["Everyone", "Room Code Only", "Solo Locked
 const HUD_MODES: Array[String] = ["always_on", "dynamic", "minimal"]
 const HUD_STYLES: Array[String] = ["rpg_hud", "java_edition", "java_classic", "minimal"]
 const COLORBLIND_MODES: Array[String] = ["off", "protanopia", "deuteranopia", "tritanopia"]
+const KEYBOARD_PRESETS: Array[String] = ["default", "minecraft"]
 const VR_LOCOMOTION_MODES: Array[String] = ["smooth", "teleport"]
 const VR_TURN_MODES: Array[String] = ["snap", "smooth"]
 const VR_SNAP_TURN_ANGLES: Array[String] = ["30", "45", "60"]
@@ -54,6 +55,7 @@ var camera_view: int = 1                    # 0=First-Person, 1=Third-Person Bac
 var camera_distance: float = 4.6            # 2.4 .. 8.0 meters
 var camera_shoulder_offset: float = 0.55    # -1.1 .. 1.1 meters (Left .. Right shoulder)
 var camera_bob_strength: float = 1.0        # 0.0 .. 1.0
+var keyboard_preset: String = "default"
 var shift_lock_enabled: bool = true         # [Left Alt] toggle between locked look & free cursor
 var tts_voices_enabled: bool = true
 
@@ -460,6 +462,8 @@ func apply_all(
 		player.camera_bob_strength = 0.0 if reduced_motion else clampf(camera_bob_strength, 0.0, 1.0)
 		player.combat_cues_enabled = combat_cues_enabled
 		player.camera_shake_enabled = camera_shake_enabled and not reduced_motion
+		player.keyboard_preset = keyboard_preset
+		apply_keyboard_preset(keyboard_preset)
 		player.shift_lock_enabled = shift_lock_enabled
 		if not shift_lock_enabled:
 			player.shift_lock_active = false
@@ -614,6 +618,25 @@ func apply_controller(player: PlayerController) -> void:
 	player.pad_vibration_strength = clampf(pad_vibration_strength, 0.0, 1.0) if pad_vibration_enabled else 0.0
 	player.pad_aim_assist_strength = ControllerConfig.aim_assist_strength(pad_aim_assist)
 
+func apply_keyboard_preset(preset_name: String) -> void:
+	var target := preset_name.to_lower().strip_edges()
+	keyboard_preset = "minecraft" if target == "minecraft" else "default"
+	var crouch_key := KEY_SHIFT if keyboard_preset == "minecraft" else KEY_CTRL
+	var sprint_key := KEY_CTRL if keyboard_preset == "minecraft" else KEY_SHIFT
+	for pair in [["crouch", crouch_key], ["sprint", sprint_key]]:
+		var action_name: String = String(pair[0])
+		var kcode: int = int(pair[1])
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name)
+		var existing := InputMap.action_get_events(action_name)
+		for ev in existing:
+			if ev is InputEventKey:
+				InputMap.action_erase_event(action_name, ev)
+		var kev := InputEventKey.new()
+		kev.physical_keycode = kcode as Key
+		kev.keycode = kcode as Key
+		InputMap.action_add_event(action_name, kev)
+
 func apply_controller_preset(preset: String) -> void:
 	if not ControllerConfig.LAYOUT_PRESETS.has(preset):
 		preset = "Default"
@@ -678,6 +701,8 @@ func reset_all_defaults() -> void:
 	camera_distance = 4.6
 	camera_shoulder_offset = 0.55
 	camera_bob_strength = 1.0
+	keyboard_preset = "default"
+	apply_keyboard_preset("default")
 	shift_lock_enabled = true
 	tts_voices_enabled = true
 	display_mode = "Windowed"
@@ -776,6 +801,7 @@ func save_settings(path_override: String = "") -> void:
 	cfg.set_value("controls", "camera_distance", camera_distance)
 	cfg.set_value("controls", "camera_shoulder_offset", camera_shoulder_offset)
 	cfg.set_value("controls", "camera_bob_strength", camera_bob_strength)
+	cfg.set_value("controls", "keyboard_preset", keyboard_preset)
 	cfg.set_value("controls", "shift_lock_enabled", shift_lock_enabled)
 	cfg.set_value("controls", "tts_voices_enabled", tts_voices_enabled)
 	cfg.set_value("video", "display_mode", display_mode)
@@ -880,6 +906,9 @@ func load_settings(path_override: String = "") -> void:
 	camera_distance = clampf(float(cfg.get_value("controls", "camera_distance", 4.6)), 2.4, 8.0)
 	camera_shoulder_offset = clampf(float(cfg.get_value("controls", "camera_shoulder_offset", 0.55)), -1.1, 1.1)
 	camera_bob_strength = clampf(float(cfg.get_value("controls", "camera_bob_strength", 1.0)), 0.0, 1.0)
+	keyboard_preset = String(cfg.get_value("controls", "keyboard_preset", "default")).to_lower()
+	if not KEYBOARD_PRESETS.has(keyboard_preset):
+		keyboard_preset = "default"
 	shift_lock_enabled = bool(cfg.get_value("controls", "shift_lock_enabled", true))
 	tts_voices_enabled = bool(cfg.get_value("controls", "tts_voices_enabled", true))
 	display_mode = String(cfg.get_value("video", "display_mode", "Windowed"))

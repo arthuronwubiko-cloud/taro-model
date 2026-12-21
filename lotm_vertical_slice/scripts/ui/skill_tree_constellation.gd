@@ -242,6 +242,8 @@ func setup(st: SkillTreeSystem, prog: ProgressionSystem = null, set_sys: Setting
 
 func set_creative_mode(enabled: bool) -> void:
 	creative_mode = enabled
+	if _canvas != null:
+		_canvas.creative_mode = enabled
 	refresh()
 
 func focus_default() -> void:
@@ -892,6 +894,7 @@ func refresh() -> void:
 
 	if _canvas != null:
 		_canvas.skill_tree = skill_tree
+		_canvas.creative_mode = creative_mode
 		_canvas.selected_node_id = _selected_node_id
 		_canvas.branch_mastered_map = {}
 		for bkey: String in SkillTreeScript.BRANCH_ORDER:
@@ -914,7 +917,7 @@ func _refresh_inspector() -> void:
 	var cost_val: int = int(nd.get("cost", 1))
 	var is_ks: bool = bool(nd.get("keystone", false))
 	var is_unlocked: bool = skill_tree.has_skill(nid)
-	var can_chk: Dictionary = skill_tree.can_unlock(nid)
+	var can_chk: Dictionary = skill_tree.can_unlock(nid, creative_mode)
 	var can_buy: bool = bool(can_chk.get("ok", false))
 	var sel_path: Array[String] = skill_tree.get_unlock_path(nid)
 	var path_cost: int = skill_tree.get_unlock_path_cost(nid)
@@ -939,8 +942,8 @@ func _refresh_inspector_status_pill(is_unlocked: bool, can_buy: bool, sel_path: 
 		_insp_status_lbl.text = "READY"
 		_insp_status_lbl.add_theme_color_override("font_color", UITheme.COLOR_EMERALD)
 		UITheme.style_pill(_insp_status_panel, UITheme.COLOR_EMERALD, UITheme.COLOR_SLATE, hc, true, 12)
-	elif not sel_path.is_empty() and skill_tree.skill_points >= path_cost:
-		_insp_status_lbl.text = "ROUTE %d SP" % path_cost
+	elif not sel_path.is_empty() and (creative_mode or skill_tree.skill_points >= path_cost):
+		_insp_status_lbl.text = "ROUTE FREE" if creative_mode else "ROUTE %d SP" % path_cost
 		_insp_status_lbl.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT)
 		UITheme.style_pill(_insp_status_panel, UITheme.COLOR_VIOLET, UITheme.COLOR_SLATE, hc, true, 12)
 	else:
@@ -1003,15 +1006,15 @@ func _refresh_inspector_route_and_actions(nid: String, cost_val: int, is_unlocke
 		_insp_route_lbl.text = "Planned Route (%d SP): %s" % [path_cost, " -> ".join(step_names)]
 		_insp_route_lbl.add_theme_color_override("font_color", UITheme.COLOR_CYAN)
 
-	_unlock_node_btn.text = "Unlocked ✓" if is_unlocked else "Unlock Node (%d SP)" % cost_val
+	_unlock_node_btn.text = "Unlocked ✓" if is_unlocked else ("Unlock Node (Free)" if creative_mode else "Unlock Node (%d SP)" % cost_val)
 	_unlock_node_btn.disabled = is_unlocked or not can_buy
 	UITheme.style_button(_unlock_node_btn, "primary" if can_buy else "secondary", hc)
 
 	var show_route_btn: bool = not is_unlocked and sel_path.size() > 1
 	_unlock_path_btn.visible = show_route_btn
 	if show_route_btn:
-		var can_buy_path: bool = skill_tree.skill_points >= path_cost
-		_unlock_path_btn.text = "Unlock Full Path (%d SP · %d nodes)" % [path_cost, sel_path.size()] if can_buy_path else "Need %d SP for Full Path (%d missing)" % [path_cost, path_cost - skill_tree.skill_points]
+		var can_buy_path: bool = creative_mode or skill_tree.skill_points >= path_cost
+		_unlock_path_btn.text = ("Unlock Full Path (Free · %d nodes)" % sel_path.size() if creative_mode else "Unlock Full Path (%d SP · %d nodes)" % [path_cost, sel_path.size()]) if can_buy_path else "Need %d SP for Full Path (%d missing)" % [path_cost, path_cost - skill_tree.skill_points]
 		_unlock_path_btn.disabled = not can_buy_path
 		UITheme.style_button(_unlock_path_btn, "arcane" if can_buy_path else "ghost", hc)
 
@@ -1036,7 +1039,7 @@ func _sync_respec_controls() -> void:
 	UITheme.style_button(_respec_btn, "danger" if has_any else "ghost", hc)
 
 	_respec_confirm_row.visible = _respec_armed and has_any
-	_respec_confirm_btn.text = "Confirm Respec (-%s)" % full_str
+	_respec_confirm_btn.text = "Confirm Respec (Free)" if creative_mode else "Confirm Respec (-%s)" % full_str
 	UITheme.style_button(_respec_confirm_btn, "danger", hc)
 	UITheme.style_button(_respec_cancel_btn, "secondary", hc, 84.0)
 
@@ -1084,7 +1087,7 @@ func _refresh_build_summary(summary: Dictionary) -> void:
 func _on_unlock_node_pressed() -> void:
 	if skill_tree == null or _selected_node_id.is_empty():
 		return
-	var res: Dictionary = skill_tree.unlock_node(_selected_node_id, progression)
+	var res: Dictionary = skill_tree.unlock_node(_selected_node_id, progression, creative_mode)
 	if bool(res.get("ok", false)) and _canvas != null:
 		var is_mastered: bool = false
 		if SkillTreeScript.NODES.has(_selected_node_id):
@@ -1101,7 +1104,7 @@ func _on_unlock_path_pressed() -> void:
 	if skill_tree == null or _selected_node_id.is_empty():
 		return
 	var path_ids: Array[String] = skill_tree.get_unlock_path(_selected_node_id)
-	var res: Dictionary = skill_tree.unlock_path_to(_selected_node_id, progression)
+	var res: Dictionary = skill_tree.unlock_path_to(_selected_node_id, progression, creative_mode)
 	if bool(res.get("ok", false)) and _canvas != null and not path_ids.is_empty():
 		var is_mastered: bool = false
 		if SkillTreeScript.NODES.has(_selected_node_id):
@@ -1146,6 +1149,7 @@ class _ConstellationCanvas extends Control:
 	const MAX_ZOOM: float = 1.85
 
 	var skill_tree: SkillTreeSystem
+	var creative_mode: bool = false
 	var node_positions: Dictionary = {}
 	var selected_node_id: String = "c_root"
 	var hovered_node_id: String = ""
@@ -1192,15 +1196,24 @@ class _ConstellationCanvas extends Control:
 				"phase": rng.randf_range(0.0, TAU)
 			})
 
+	var _initial_fit_done: bool = false
+
 	func _ready() -> void:
 		resized.connect(_auto_fit_initial)
 		focus_entered.connect(queue_redraw)
 		focus_exited.connect(queue_redraw)
+		mouse_exited.connect(func():
+			if not hovered_node_id.is_empty():
+				hovered_node_id = ""
+				node_hovered_req.emit("")
+				queue_redraw()
+		)
 		_auto_fit_initial()
 
 	func _auto_fit_initial() -> void:
-		if size.x <= 10.0 or size.y <= 10.0:
+		if _initial_fit_done or size.x <= 10.0 or size.y <= 10.0:
 			return
+		_initial_fit_done = true
 		if active_branch_filter == "all":
 			var min_dim: float = minf(size.x, size.y)
 			var fit_z: float = clampf(min_dim / 1080.0, MIN_ZOOM, 0.85)
@@ -1212,8 +1225,10 @@ class _ConstellationCanvas extends Control:
 
 	func step_zoom(delta_z: float) -> void:
 		_target_zoom = clampf(_target_zoom + delta_z, MIN_ZOOM, MAX_ZOOM)
+		_target_pan = _clamp_pan(_target_pan, _target_zoom)
 		if reduced_motion:
 			zoom = _target_zoom
+			pan_offset = _target_pan
 		queue_redraw()
 
 	func _clamp_pan(p: Vector2, z: float) -> Vector2:
@@ -1368,6 +1383,12 @@ class _ConstellationCanvas extends Control:
 			if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_MIDDLE or mb.button_index == MOUSE_BUTTON_RIGHT:
 				if mb.pressed:
 					grab_focus()
+					if mb.button_index == MOUSE_BUTTON_LEFT and mb.double_click:
+						var dbl_id: String = _hit_test_node(mb.position)
+						if not dbl_id.is_empty():
+							node_activated_req.emit(dbl_id, mb.shift_pressed)
+							accept_event()
+							return
 					_dragging = true
 					_drag_moved = false
 					_drag_start_mouse = mb.position
@@ -1378,10 +1399,7 @@ class _ConstellationCanvas extends Control:
 					if was_click:
 						var hit_id: String = _hit_test_node(mb.position)
 						if not hit_id.is_empty():
-							if mb.double_click:
-								node_activated_req.emit(hit_id, mb.shift_pressed)
-							else:
-								node_selected_req.emit(hit_id)
+							node_selected_req.emit(hit_id)
 				accept_event()
 				return
 
@@ -1559,8 +1577,9 @@ class _ConstellationCanvas extends Control:
 			var h_tier: int = int(h_nd.get("tier", 1))
 			var h_cost: int = int(h_nd.get("cost", 1))
 			var h_un: bool = skill_tree != null and skill_tree.has_skill(hovered_node_id)
-			var h_ok: bool = skill_tree != null and bool(skill_tree.can_unlock(hovered_node_id).get("ok", false))
-			var h_sub: String = "✓ UNLOCKED · Tier %d" % h_tier if h_un else ("READY · %d SP · Tier %d" % [h_cost, h_tier] if h_ok else "LOCKED · %d SP · Tier %d" % [h_cost, h_tier])
+			var h_ok: bool = skill_tree != null and bool(skill_tree.can_unlock(hovered_node_id, creative_mode).get("ok", false))
+			var h_cost_lbl: String = "Free" if creative_mode else ("%d SP" % h_cost)
+			var h_sub: String = "✓ UNLOCKED · Tier %d" % h_tier if h_un else ("READY · %s · Tier %d" % [h_cost_lbl, h_tier] if h_ok else "LOCKED · %s · Tier %d" % [h_cost_lbl, h_tier])
 			var sz1: Vector2 = font.get_string_size(h_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 			var sz2: Vector2 = font.get_string_size(h_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
 			var box_w: float = maxf(sz1.x, sz2.x) + 18.0
@@ -1730,7 +1749,7 @@ class _ConstellationCanvas extends Control:
 		var tier_val: int = int(nd.get("tier", 1))
 		var bkey: String = String(nd.get("branch", "combat"))
 		var is_unlocked: bool = skill_tree != null and skill_tree.has_skill(nid)
-		var is_avail: bool = skill_tree != null and bool(skill_tree.can_unlock(nid).get("ok", false))
+		var is_avail: bool = skill_tree != null and bool(skill_tree.can_unlock(nid, creative_mode).get("ok", false))
 		var is_planned: bool = planned_set.has(nid)
 		var is_selected: bool = nid == selected_node_id
 		var is_hovered: bool = nid == hovered_node_id

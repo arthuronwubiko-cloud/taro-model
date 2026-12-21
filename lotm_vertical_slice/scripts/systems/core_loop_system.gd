@@ -63,6 +63,7 @@ var attack_count: int = 0
 var elapsed_seconds: float = 0.0
 var trial_enemy: EnemyEntity = null
 var target_label: String = ""
+var enemy_spawn_hook: Callable = Callable()
 
 func setup(
 	prog: ProgressionSystem,
@@ -196,6 +197,9 @@ func _sync_from_existing_progress() -> void:
 	elif attack_count < 3:
 		_advance_to(Stage.PRACTICE)
 		_spawn_trial_enemy()
+	elif stage == Stage.CONFRONT:
+		_advance_to(Stage.CONFRONT)
+		_spawn_trial_enemy()
 	elif is_instance_valid(trial_enemy):
 		_advance_to(Stage.CONFRONT)
 	else:
@@ -210,6 +214,7 @@ func _advance_to(next_stage: int) -> void:
 		target_label = "Trial Mossback"
 	elif stage == Stage.UPGRADE:
 		target_label = "First Upgrade"
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		upgrade_options_available.emit()
 	else:
 		target_label = ""
@@ -228,6 +233,8 @@ func _spawn_trial_enemy() -> void:
 	trial_enemy.is_duel_opponent = true
 	world.get_parent().add_child(trial_enemy)
 	trial_enemy.setup_species("Mossback_Strider", 5, pos, player, progression)
+	if enemy_spawn_hook.is_valid():
+		enemy_spawn_hook.call(trial_enemy, "Mossback_Strider")
 	trial_enemy.defeated.connect(_on_trial_enemy_defeated)
 	trial_enemy.duel_defeated.connect(func(_species_name: String):
 		if stage == Stage.CONFRONT:

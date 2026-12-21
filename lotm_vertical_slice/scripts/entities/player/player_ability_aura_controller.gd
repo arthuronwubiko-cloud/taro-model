@@ -535,19 +535,20 @@ func trigger_blox_skill(key_name: String) -> void:
 		dmg *= weave_mult
 		_player.spell_weave_timer = 0.0
 		weave_tag = " [SPELL-WEAVE +%d%%!]" % int(round((weave_mult - 1.0) * 100.0))
+		if _player.skill_tree and _player.skill_tree.has_archon_weave():
+			_player.archon_buff_timer = 5.0
+			_player.progression.hp = minf(_player.progression.max_hp, _player.progression.hp + _player.progression.max_hp * 0.12)
+			_player.progression.stats_changed.emit()
 	if _player.perfect_dodge_buff_timer > 0.0:
 		dmg *= (_player.skill_tree.get_perfect_dodge_counter_mult() if _player.skill_tree else 1.25)
 		_player.perfect_dodge_buff_timer = 0.0
 	if _player.rift_ambush_timer > 0.0:
-		dmg *= 1.25
+		dmg *= 1.40
 		_player.rift_ambush_timer = 0.0
-		weave_tag += " [RIFT AMBUSH +25%!]"
+		weave_tag += " [RIFT AMBUSH +40%!]"
 	if _player.archon_buff_timer > 0.0:
 		dmg *= 1.25
-		_player.archon_buff_timer = 0.0
 		weave_tag += " [ARCHON WEAVE!]"
-	if _player.combat.active_slot == 4 and _player.skill_tree and _player.skill_tree.has_archon_weave():
-		_player.archon_buff_timer = 4.0
 
 	var seq_rank: int = _player.progression.sequence_rank
 	var seq_factor: float = clampf(float(10 - clampi(seq_rank, 0, 10)) / 10.0, 0.0, 1.0)

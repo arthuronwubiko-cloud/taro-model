@@ -320,9 +320,13 @@ func apply_breakthrough_to_progression(prog: Node) -> Dictionary:
 	var hp_bonus: float = float(res["hp_bonus"])
 	var mp_bonus: float = float(res["mp_bonus"])
 	var attr_bonus: int = int(res["all_attributes_bonus"])
-	if prog.get("skill_hp_bonus") != null:
+	if prog.get("breakthrough_hp_bonus") != null:
+		prog.set("breakthrough_hp_bonus", float(prog.get("breakthrough_hp_bonus")) + hp_bonus)
+	elif prog.get("skill_hp_bonus") != null:
 		prog.set("skill_hp_bonus", float(prog.get("skill_hp_bonus")) + hp_bonus)
-	if prog.get("skill_spirit_bonus") != null:
+	if prog.get("breakthrough_spirit_bonus") != null:
+		prog.set("breakthrough_spirit_bonus", float(prog.get("breakthrough_spirit_bonus")) + mp_bonus)
+	elif prog.get("skill_spirit_bonus") != null:
 		prog.set("skill_spirit_bonus", float(prog.get("skill_spirit_bonus")) + mp_bonus)
 	var stats_dict: Variant = prog.get("stats")
 	if stats_dict is Dictionary:

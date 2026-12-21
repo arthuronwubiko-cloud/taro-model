@@ -14,11 +14,11 @@ const GlyphHelper := preload("res://scripts/ui/input_glyph_helper.gd")
 const SLICES: Array[Dictionary] = [
 	{"id": "workshop", "label": "Workshop & Shelter", "action": "workshop", "glyph": "[I]", "icon": "hammer"},
 	{"id": "journeymap", "label": "JourneyMap", "action": "map", "glyph": "[M]", "icon": "compass"},
-	{"id": "spyglass", "label": "Arcane Spyglass", "action": "spyglass", "glyph": "[V]", "icon": "eye"},
-	{"id": "creature_finder", "label": "Creature Finder", "action": "finder", "glyph": "[K]", "icon": "target"},
-	{"id": "skill_constellation", "label": "Skill Constellation", "action": "skills", "glyph": "[P]", "icon": "star"},
-	{"id": "soul_orb_storage", "label": "Soul Orb Storage", "action": "soul_orb", "glyph": "[O]", "icon": "flask"},
-	{"id": "summon_boat", "label": "Summon Boat", "action": "boat", "glyph": "[B]", "icon": "anchor"},
+	{"id": "spyglass", "label": "Arcane Spyglass", "action": "spyglass", "glyph": "[F4]", "icon": "eye"},
+	{"id": "creature_finder", "label": "Creature Finder", "action": "finder", "glyph": "[F6]", "icon": "target"},
+	{"id": "skill_constellation", "label": "Skill Constellation", "action": "skills", "glyph": "[N]", "icon": "star"},
+	{"id": "soul_orb_storage", "label": "Soul Orb Storage", "action": "soul_orb", "glyph": "[I]", "icon": "flask"},
+	{"id": "summon_boat", "label": "Summon Boat", "action": "boat", "glyph": "[E]", "icon": "anchor"},
 	{"id": "voice_emote", "label": "Voice Bark / Emote", "action": "emote", "glyph": "[T]", "icon": "megaphone"},
 ]
 

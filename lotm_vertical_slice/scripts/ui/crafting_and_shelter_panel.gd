@@ -470,8 +470,8 @@ func ui_forge_modular_weapon(
 	if bool(weapon.get("ok", false)):
 		last_forged_weapon = weapon
 		forged_weapons.append(weapon)
-		if job_crafting != null and job_crafting.has_method("add_material"):
-			job_crafting.add_material(String(weapon.get("name", "Modular Weapon")), 1)
+		if combat_ref != null and combat_ref.has_method("add_material"):
+			combat_ref.add_material(String(weapon.get("name", "Modular Weapon")), 1)
 		modular_weapon_forged.emit(weapon)
 		_set_status("Forged [%s] %s · DMG %.1f · SPD %.2f · DUR %d · Slots %d" % [
 			String(weapon.get("tier_name", "Common")),
@@ -530,7 +530,7 @@ func ui_add_kinetic_generator(kind: String) -> Dictionary:
 		var lg_id: String = "ui_large_cog_%d" % _kinetics_counter
 		var sm_id: String = "ui_small_cog_%d" % _kinetics_counter
 		kinetics_system.register_kinetic_node(lg_id, "large_cogwheel", pos)
-		kinetics_system.register_kinetic_node(sm_id, "small_cogwheel", pos + Vector3(1, 0, 0))
+		kinetics_system.register_kinetic_node(sm_id, "cogwheel", pos + Vector3(1, 0, 0))
 		kinetics_system.connect_nodes(anchor, lg_id, "shaft")
 		kinetics_system.connect_nodes(lg_id, sm_id, "mesh")
 		var summary3: Dictionary = kinetics_system.evaluate_network()
@@ -557,8 +557,8 @@ func ui_stamp_sheet(ingot_id: String = "brass_ingot") -> Dictionary:
 		return {"ok": false, "reason": "queue_failed"}
 	var tick_res: Dictionary = kinetics_system.tick_kinetics(4.0)
 	var out_name: String = ingot_id.replace("_ingot", "_sheet")
-	if job_crafting != null and job_crafting.has_method("add_material"):
-		job_crafting.add_material(out_name, 1)
+	if combat_ref != null and combat_ref.has_method("add_material"):
+		combat_ref.add_material(out_name, 1)
 	_set_status("Mechanical Press stamped 1x %s!" % out_name.replace("_", " ").capitalize(), TarosUITheme.COLOR_EMERALD)
 	refresh()
 	return {"ok": true, "output": out_name, "tick": tick_res}
@@ -578,8 +578,8 @@ func ui_crush_ore(ore_id: String = "raw_iron_ore") -> Dictionary:
 			kinetics_system.tick_kinetics(6.0)
 			ok_any = true
 			var out_item: String = ore_id.replace("raw_", "crushed_")
-			if job_crafting != null and job_crafting.has_method("add_material"):
-				job_crafting.add_material(out_item, 2)
+			if combat_ref != null and combat_ref.has_method("add_material"):
+				combat_ref.add_material(out_item, 2)
 			produced_msg = "Crushing Wheels produced 2x %s!" % out_item.replace("_", " ").capitalize()
 	if thermo_system != null:
 		if thermo_system.get_flux_node("ui_dynamo").is_empty():
@@ -637,9 +637,9 @@ func ui_eat_food(food_id: String) -> Dictionary:
 	if bool(res.get("ok", false)):
 		food_eaten_ui.emit(food_id, res)
 		_set_status("Ate %s · +%.0f HP, +%.0f MP · Fatigue %.0f%% · Diversity %d" % [
-			String(res.get("name", food_id)),
-			float(res.get("hp_restore", 0.0)),
-			float(res.get("mp_restore", 0.0)),
+			String(res.get("food_name", res.get("name", food_id))),
+			float(res.get("hp_restored", res.get("hp_restore", 0.0))),
+			float(res.get("mp_restored", res.get("mp_restore", 0.0))),
 			harvest_system.get_fatigue_pct(),
 			harvest_system.well_fed_diversity_streak
 		], TarosUITheme.COLOR_EMERALD)
@@ -1226,7 +1226,7 @@ func _build_smeltery_tab() -> void:
 		_get_active_job_id().capitalize(),
 		_get_active_job_level(),
 		"SPECIALTY MATCH!" if bool(job_bonus.get("is_specialty", false)) else "General Craft",
-		float(job_bonus.get("tier_roll_bonus", 0.0)),
+		float(job_bonus.get("tier_roll_shift", 0.0)),
 		String((ModularSmelteryForgingSystem.QUALITY_TIERS[clampi(int(job_bonus.get("min_tier_floor", 0)), 0, 5)] as Dictionary)["name"])
 	]
 	TarosUITheme.apply_bold_font(bonus_lbl, 11, TarosUITheme.COLOR_EMERALD if bool(job_bonus.get("is_specialty", false)) else TarosUITheme.COLOR_TEXT_SECONDARY)

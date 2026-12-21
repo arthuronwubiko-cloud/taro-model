@@ -20,11 +20,14 @@ var _collapsed: bool = false
 var _upgrade_buttons: Array[Button] = []
 var _high_contrast: bool = false
 var _current_stage: int = CoreLoopSystem.Stage.AWAKEN
+var _core_loop_ref: CoreLoopSystem = null
+var tutorial_system: Node = null
 var _pulse_time: float = 0.0
 
 
 func setup(core_loop: CoreLoopSystem, high_contrast: bool = false) -> void:
 	_high_contrast = high_contrast
+	_core_loop_ref = core_loop
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	offset_left = 14.0
 	offset_top = 112.0
@@ -213,7 +216,23 @@ func apply_theme_tokens(high_contrast: bool = false) -> void:
 		UITheme.style_button(btn, variant, high_contrast)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or _current_stage != CoreLoopSystem.Stage.UPGRADE or _core_loop_ref == null:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var choice_key := ""
+		match (event as InputEventKey).keycode:
+			KEY_1: choice_key = "vanguard"
+			KEY_2: choice_key = "grapple"
+			KEY_3: choice_key = "arcane"
+		if not choice_key.is_empty():
+			_core_loop_ref.choose_upgrade(choice_key)
+			get_viewport().set_input_as_handled()
+
 func _process(delta: float) -> void:
+	if tutorial_system != null and tutorial_system.has_method("is_active") and bool(tutorial_system.call("is_active")):
+		visible = false
+		return
 	if not visible or _current_stage != CoreLoopSystem.Stage.UPGRADE:
 		return
 	_pulse_time += delta

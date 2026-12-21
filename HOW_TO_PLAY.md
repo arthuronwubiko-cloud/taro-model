@@ -159,6 +159,8 @@ Earn Skill Points by leveling up and clearing major milestones. Open **`[N]`** (
 ### Respec & Reversibility Rules
 - **Leaf Node Undo:** Any unlocked node with no unlocked children can be refunded cleanly for **`15g`** (free in Creative Mode).
 - **Full Branch Reset:** Click **Full Respec** inside `[N]` (or `/skill respec`) to refund **all spent Skill Points** for **`50g`** (free in Creative Mode).
+- **Creative Free Unlocks & Route Planner:** In Creative Mode, unlocking individual nodes or an entire planned prerequisite route is free (`0 SP`), while still enforcing branch prerequisites.
+- **Meditation Breakthroughs Preserved:** Permanent HP and Spirituality surges from Meditation Sequence breakthroughs are tracked separately and never overwritten when respec'ing or syncing skill tree bonuses.
 - **Tier-4 Keystones** (`2 SP`) require **both Tier-3 nodes** beneath that side of the branch.
 
 ---
@@ -213,15 +215,22 @@ The world spans roughly **3.5 km across** inside a **`2000m` globe-wrap** and st
 - **Act I — The Shattered Deck (`40` Main Quests):** Guides you from awakening a Shrine and learning Aura across the Whisperwoods, Sunscorch Desert, and Frostpeak Tundra right to Tinkertown's gates.
 - **Act II — The Gears of Tinkertown (`40` Main Quests):** Soft-gated behind completing **40/40 Act I Quests** (free roam remains completely open!), culminating in cleansing Tinkertown, battling *Oni-Hanpon* & *Oni-Tennen Suit*, sailing past the *Sea Serpent*, and slaying the *Alpha Taros Rex*.
 - **Optional Side Quests (`20` Quests):** Non-required missions covering sailing galleons, steam-cars, 1v1 duels, alchemy, library rumors, and waygate cartography.
-- **140 Achievements:** **All 100 quests** automatically unlock their own achievement, alongside **40 Minecraft-style action & carrying achievements** (*Taking Inventory*, *Let There Be Light*, *Not Today!*, *Trophy Collector*, *Lights Out!*).
+- **140 Achievements & Browser (`[J]`):** **All 100 quests** automatically unlock their own achievement before completion rewards fire, alongside **40 Minecraft-style action & carrying achievements** (*Taking Inventory*, *Let There Be Light*, *Not Today!*, *Trophy Collector*, *Lights Out!*). Open the tabbed **`[J]` Journal** to search, filter, and inspect progress bars across all 140 achievements.
+- **Quest Tracker & Gold Compass Marker:** Use the **Track** buttons inside **`[J]`** (or `/mission track <id>`) to pin any Main or Side Quest to the persistent HUD Active Quest Tracker card and display a gold compass marker (also summarized inside OpenXR VR HUD). Guild Bounties award real gold pounds & materials and persist across saves.
 - **Neutral Banner (`45g`):** World races roll initial Favorability (`-35` to `+35`) affecting Merchant pricing. Buy & raise the **Neutral Banner** from Merchant Amara to reset all racial trade bias cleanly to `1.0×`.
 - **Survival & Saving:** Watch **Hunger** and **Hydration** (`Supply Bundle` at Merchant Amara restocks `100%`). Press `[M]` -> **Save Game** or type `/save` anytime; autosaves trigger after quests and persist your World Seed alongside ZSTD chunk region edits and Fog-of-War.
 
 ---
 
-## 9. Compass Navigation, Controller, Creative Mode & Console Commands (`/`)
+## 9. Compass Navigation, Minecraft Keybinds, Creative Menu & Console Commands (`/`)
 
 Press **`T`** for Java Chat or **`/`** for the Command Console at any time:
+
+- **Minecraft-Style Creative Spawn Menu (`[E]` / `[I]` in Creative Mode, or `/creative`):**
+  - Open **9 searchable tabs** (*Search All*, *Weapons & Shields*, *Armor & Tools*, *Materials & Ores*, *Food & Elixirs*, *Fruits & Vehicles*, *Build & Stations*, *Creatures & NPCs*, *Powers & World*) to spawn, grant, equip, place, summon, or configure items, rarity/quantity, creature level/shiny/tamed flags, pathways, sequences, races, Aura stages, time, weather, and quick actions.
+- **Minecraft Keybind Preset (`[Esc]` Settings → `Keyboard Layout` or `/keybinds minecraft|default`):**
+  - **Minecraft Preset:** `[E]` Creative/Inventory · `[I]` Inventory/Creative · `[R]` Interact · `[Shift]` Crouch · `[Ctrl]` Sprint · `[1]`–`[9]` Hotbar/Fruits/Spyglass · `[F3]` XYZ/Chunk/Biome/Speed/FPS Debug Overlay · `[F5]` Camera · `[T]` Chat · `/` Commands · Double-Tap `Space` Fly.
+  - **Default Preset:** `[E]` Interact · `[I]` Inventory/Creative · `[Shift]` Sprint · `[Ctrl]` Crouch.
 
 - **Compass Auto-Navigation:**
   - `/compass move` or `/compass NE` — Point your hands-free auto-walk toward any cardinal/intercardinal heading (`N, NE, E, SE, S, SW, W, NW`) or degree bearing.
@@ -231,7 +240,7 @@ Press **`T`** for Java Chat or **`/`** for the Command Console at any time:
   - `/torch` — Toggle your handheld torch (same as `[B]`).
   - `/seed [value|random]` — Inspect, set a deterministic World Seed, or roll a fresh procedural seed.
   - `/build [dig|raise|block|wall|torch|bed|portal|off]`, `/mine`, `/chunkinfo`, and `/chunks <1-6>` — Control Build Mode, harvest nearby ore veins, inspect ZSTD region counts, and tune chunk radius (`3×3` up to `13×13`).
-  - `/gmc` / `/gms` — Toggle Creative Mode (**Double-Tap `Space` to Fly**, unlimited resources, free Respec, switch any of the 30 Pathways live) vs. Survival Mode.
+  - `/gmc` / `/gms` — Toggle Creative Mode (**Double-Tap `Space` to Fly**, unlimited resources, free Skill Tree unlocks & Respec, switch any of the 30 Pathways live) vs. Survival Mode.
   - `/controller status|reset|layout|vibration|aimassist|invert` — Configure controller presets and tuning directly from chat.
   - `/settings [reset]` & `/resetchar` — Inspect or reset all `[Esc]` Settings tabs back to defaults, or respawn safely at your Camp Bed / Hub bed.
   - `/camera 1|2|3` (or `F5`), `/weather <clear|overcast|rain|wind|snow|blood_tempest|ash_blizzard|astral_maelstrom|crisis|status> [duration_sec]`, `/duel start Oni_Hanpon`, `/preset low_power|balanced|effect|high_res|ultra`, `/fx high_res|high|balanced|low_spark|off`, `/chunks 2` (`5×5` default), `/pause` / `/resume`, `/help`.
@@ -240,7 +249,10 @@ For **every syntax pathway, option, and argument**, read [lotm_vertical_slice/WI
 
 ---
 
-## 10. Shipped Phase 2, Wave 2 & Omni-Surface PBR Systems (`v1.7.1`)
+## 10. Shipped Phase 2, Wave 2, Omni-Surface PBR & `v1.7.2` Systems
+
+- **Racial Attachments & Full-Body VR/Desktop Articulation (`v1.7.2`):** Unified bone-attached traits across all `10` playable races, `26` external GLBs, and fallback rig (eliminating floating/duplicated/backwards/overscaled parts), plus universal character-space procedural articulation (`skeleton_changed` auto-rebind, 2-bone IK across idle/walk/run/fly/swim/grapple) and OpenXR VR full-body IK (HMD head/neck/spine/crouch, dual arm IK, wrists, finger curl, ground-planted foot stepping, head hidden in VR and restored on teardown).
+- **Creative Menu, Minecraft Keybinds & Core System Fixes (`v1.7.2`):** 9-tab Creative Spawn Menu (`/creative`), `Keyboard Layout: Default | Minecraft` (`/keybinds`), `[F3]` Debug overlay, Quest/Guild Bounty/Achievement/Skill Tree bug fixes, tabbed `[J]` Journal + 140-Achievement Browser, Active Quest Tracker HUD + gold compass marker, and Creative free skill/route unlocks.
 
 - **Omni-Surface PBR & Fluid Shader Architecture (`v1.7.1`):** `12` GL Compatibility-safe `.gdshader` files (including `omni_surface_master.gdshader` and `omni_fluid_energy.gdshader`) and **`44` calibrated domain presets** in `omni_surface_library.gd` across `6` matrices wired to all **`32` seamless `512×512` PBR+ORM profiles** (`96/96` PNGs), driving world terrain, Dawnlight architecture, smeltery, Create mill/conveyor, aqueduct, landmarks, dynamic weather wetness, enemies, and weapons.
 - **Dawnspire Arcane Academy, Guildhall & 6-Volume Saga:** Gothic limestone **Dawnspire Arcane Academy & Great Hall**, **Taros Adventurers' & Ascendants' Guildhall** (`GuildBountyPanel`), Cathedral & Blackthorn Watch-House with quoins/buttresses/corbels/sconces/banners/rugs, plus the playable **6-Volume Saga** (part of the 27-volume chronicle).

@@ -219,6 +219,7 @@ var input_glyph_helper: InputGlyphHelper
 var rich_tooltip: RichTooltipPanel
 var modal_nav_strip: PanelContainer
 var system_stat_sheet_panel: SystemStatSheetPanel
+var creative_inventory_panel: CreativeInventoryPanel
 var harvest_food_system: HarvestFoodAndPerfumeSystem
 var guild_system: GuildSystem
 var guild_bounty_panel: GuildBountyPanelScript
@@ -615,13 +616,11 @@ func get_hud_style() -> String:
 
 
 func is_creative_hud_mode() -> bool:
-	if player != null and player.creative_mode:
-		return true
-	if settings_system != null and settings_system.creative_mode:
-		return true
-	if String(_active_world_config.get("game_mode", "")).to_lower() == "creative":
-		return true
-	return false
+	if player != null:
+		return player.creative_mode
+	if settings_system != null:
+		return settings_system.creative_mode
+	return String(_active_world_config.get("game_mode", "")).to_lower() == "creative"
 
 
 func set_player_oxygen_ratio(ratio: float) -> void:
@@ -644,8 +643,11 @@ func get_effective_armor_points() -> int:
 		pts += maxf(4.0, float(combat.equipped_armor.get("hp_bonus", combat.equipped_armor.get("defense", 10.0))) * 0.20)
 	if progression != null and progression.armor_hp_bonus > 0.0:
 		pts = maxf(pts, progression.armor_hp_bonus * 0.20)
-	if player != null and player.aura_haki != null and player.aura_haki.armament_active:
+	var arm_on: bool = player != null and player.aura_haki != null and player.aura_haki.armament_active
+	if arm_on:
 		pts += 4.0 + float(player.aura_haki.armament_stage) * 2.0
+	if skill_tree != null:
+		pts += skill_tree.get_damage_reduction_bonus(arm_on) * 20.0
 	return clampi(roundi(pts), 0, 20)
 
 
@@ -803,10 +805,10 @@ func _handle_gameplay_hotkey(keycode: int, shift_pressed: bool = false) -> void:
 		KEY_M:
 			_toggle_panel(map_panel)
 		KEY_J:
-			_toggle_panel(journal_panel)
 			if story_system != null:
 				story_system.unlock_achievement("story_reader")
 				story_system.notify("journal", 1, progression)
+			_toggle_panel(journal_panel)
 		KEY_O:
 			if settings_panel != null and settings_panel.visible:
 				_close_all_panels()
@@ -814,8 +816,30 @@ func _handle_gameplay_hotkey(keycode: int, shift_pressed: bool = false) -> void:
 				open_settings_page("general")
 		KEY_N, KEY_K:
 			_toggle_panel(skill_tree_panel)
+		KEY_E:
+			if creative_inventory_panel != null and creative_inventory_panel.visible:
+				_close_all_panels()
+			elif crafting_shelter_panel != null and crafting_shelter_panel.visible:
+				_close_all_panels()
+			elif not _has_open_modal_panel():
+				if is_creative_hud_mode():
+					toggle_creative_menu(true)
+				else:
+					toggle_crafting_panel()
+			else:
+				handled = false
 		KEY_I:
-			toggle_crafting_panel()
+			if story_system != null:
+				story_system.unlock_achievement("taking_inventory")
+			if is_creative_hud_mode():
+				toggle_creative_menu()
+			else:
+				toggle_crafting_panel()
+		KEY_F3:
+			if settings_system != null:
+				settings_system.show_performance_stats = not settings_system.show_performance_stats
+				_sync_gameplay_hud_visibility()
+				push_log("Debug Coords & FPS [F3]: %s" % ("ON" if settings_system.show_performance_stats else "OFF"))
 		KEY_C:
 			if shift_pressed:
 				handled = false
@@ -856,7 +880,7 @@ func _handle_escape_key() -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var other_open: bool = false
-	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel, guild_bounty_panel]:
+	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel, guild_bounty_panel, creative_inventory_panel]:
 		if p != null and p.visible:
 			other_open = true
 			break
@@ -915,6 +939,8 @@ func _toggle_panel(target: PanelContainer) -> void:
 		if opening and target != null:
 			move_child(esc_menu_backdrop, get_child_count() - 1)
 			move_child(target, get_child_count() - 1)
+			if modal_nav_strip != null:
+				move_child(modal_nav_strip, get_child_count() - 1)
 	_update_core_loop_visibility()
 	if player != null:
 		player.set_ui_blocking(opening)
@@ -934,7 +960,7 @@ func _toggle_panel(target: PanelContainer) -> void:
 func open_settings_page(tab_id: String = "general") -> void:
 	close_chat_log_input()
 	_opened_settings_from_title = not game_started
-	for p in [stats_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, command_panel, skill_tree_panel]:
+	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel, guild_bounty_panel, creative_inventory_panel]:
 		if p != null:
 			p.visible = false
 	if _opened_settings_from_title and start_panel != null:
@@ -957,7 +983,7 @@ func open_settings_page(tab_id: String = "general") -> void:
 		if (crossplay == null or crossplay.network_mode == "OFFLINE_SOLO") and world != null and not world.is_paused:
 			world.is_paused = true
 			_paused_by_esc_menu = true
-	if story_system != null:
+	if game_started and story_system != null:
 		story_system.unlock_achievement("tinkerer_settings")
 	if settings_panel != null:
 		_animate_modal_open_and_focus(settings_panel, true)
@@ -985,7 +1011,7 @@ func enqueue_banner_toast(title: String, subtitle: String = "", accent: Color = 
 
 func _close_all_panels() -> void:
 	close_chat_log_input()
-	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel, guild_bounty_panel]:
+	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel, guild_bounty_panel, creative_inventory_panel]:
 		if p != null:
 			p.visible = false
 	if radial_wheel != null and radial_wheel.visible:
@@ -1081,6 +1107,7 @@ func attach_guild_system(p_guild: GuildSystem) -> void:
 			if player != null and game_started:
 				player.set_ui_blocking(false)
 		)
+	guild_bounty_panel.progression = progression
 	guild_bounty_panel.bind_system(guild_system, combat, job_crafting)
 
 
@@ -1226,7 +1253,7 @@ func toggle_creature_finder() -> void:
 		panel.refresh_scan()
 		panel.visible = true
 		if player != null:
-			player.ui_blocking_input = true
+			player.set_ui_blocking(true)
 
 
 func _process(delta: float) -> void:
@@ -1250,6 +1277,8 @@ func _process(delta: float) -> void:
 			or (settings_panel != null and settings_panel.visible)
 			or (stats_panel != null and stats_panel.visible)
 			or (system_stat_sheet_panel != null and system_stat_sheet_panel.visible)
+			or (journal_panel != null and journal_panel.visible)
+			or (creative_inventory_panel != null and creative_inventory_panel.visible)
 		)
 		modal_nav_strip.visible = show_nav
 	if spyglass_inspector != null and spyglass_inspector.is_active:
@@ -1279,7 +1308,7 @@ func _has_open_modal_panel() -> bool:
 		return true
 	if radial_wheel != null and radial_wheel.visible:
 		return true
-	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel, guild_bounty_panel]:
+	for p in [stats_panel, system_stat_sheet_panel, forge_panel, cauldron_panel, merchant_panel, map_panel, journal_panel, settings_panel, command_panel, skill_tree_panel, crafting_shelter_panel, villager_trade_panel, creature_finder_panel, guild_bounty_panel, creative_inventory_panel]:
 		if p != null and p.visible:
 			return true
 	return false
@@ -1394,11 +1423,13 @@ func _build_modal_nav_strip() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 5)
 	var nav_items: Array[Array] = [
+		["Creative [E]", "creative"],
 		["Stats [C]", "stats"],
 		["Workshop [I]", "workshop"],
+		["Journal [J]", "journal"],
 		["Guild", "guild"],
 		["Map [M]", "map"],
-		["Skills [K]", "skills"],
+		["Skills [N]", "skills"],
 		["Finder [F6]", "finder"],
 		["Settings [Esc]", "settings"]
 	]
@@ -1412,6 +1443,10 @@ func _build_modal_nav_strip() -> void:
 		btn.pressed.connect(func() -> void:
 			UITheme.play_ui_sfx("click", btn)
 			match target_id:
+				"creative":
+					toggle_creative_menu(true)
+				"journal":
+					_toggle_panel(journal_panel)
 				"stats":
 					toggle_system_stat_sheet()
 				"workshop":
@@ -1458,16 +1493,49 @@ func attach_harvest_food_system(hfs: HarvestFoodAndPerfumeSystem, p_guild: Guild
 		crafting_shelter_panel.bind_extended_systems(smeltery_system, kinetics_system, thermo_system, water_flow_system, harvest_food_system, progression, combat)
 
 
+func ensure_creative_inventory() -> CreativeInventoryPanel:
+	if creative_inventory_panel == null:
+		creative_inventory_panel = CreativeInventoryPanel.new()
+		add_child(creative_inventory_panel)
+		creative_inventory_panel.setup(self)
+	return creative_inventory_panel
+
+
+func toggle_creative_menu(force_open: bool = false) -> void:
+	var panel: CreativeInventoryPanel = ensure_creative_inventory()
+	if panel.visible and not force_open:
+		_close_all_panels()
+		return
+	_close_all_panels()
+	panel.open_panel()
+	if story_system != null:
+		story_system.unlock_achievement("taking_inventory")
+	if esc_menu_backdrop != null:
+		esc_menu_backdrop.color = Color(0.02, 0.03, 0.05, 0.42)
+		esc_menu_backdrop.visible = true
+		move_child(esc_menu_backdrop, get_child_count() - 1)
+		move_child(panel, get_child_count() - 1)
+	if modal_nav_strip != null:
+		modal_nav_strip.visible = true
+		move_child(modal_nav_strip, get_child_count() - 1)
+	if player != null:
+		player.set_ui_blocking(true)
+	_update_core_loop_visibility()
+
+
 func toggle_system_stat_sheet() -> void:
 	var panel: SystemStatSheetPanel = _ensure_system_stat_sheet()
 	if panel.visible:
 		_close_all_panels()
 		return
 	_close_all_panels()
+	if story_system != null:
+		story_system.unlock_achievement("taking_inventory")
 	panel.refresh()
 	panel.visible = true
 	if modal_nav_strip != null:
 		modal_nav_strip.visible = true
+		move_child(modal_nav_strip, get_child_count() - 1)
 	if player != null:
 		player.set_ui_blocking(true)
 	_update_core_loop_visibility()
@@ -1490,7 +1558,18 @@ func _on_radial_action_selected(action_id: String) -> void:
 		"soul_orb_storage":
 			_toggle_panel(stats_panel)
 		"summon_boat":
-			push_log("Summoning vessel at nearest shoreline...")
+			if world != null and world.has_method("summon_player_boat"):
+				var lvl_b: int = int(progression.level) if progression != null else 1
+				var g_b: int = int(progression.gold_pounds) if progression != null else 0
+				var chosen: String = "skiff"
+				for cand in ["galleon", "brigantine", "sloop", "skiff"]:
+					if BoatController.is_tier_unlocked(cand, lvl_b, g_b):
+						chosen = cand
+						break
+				world.call("summon_player_boat", chosen, lvl_b, g_b)
+				push_log("Summoned [%s] at the Harbor Pier!" % chosen.capitalize())
+			else:
+				push_log("Summoning vessel unavailable.")
 		"voice_emote":
 			if dialogue_system != null and settings_system != null:
 				if dialogue_system.has_method("preview_player_voice"):
@@ -1922,6 +2001,8 @@ func attach_tutorial_system(sys: TutorialModeSystem) -> void:
 		tutorial_overlay.name = "TutorialHudOverlay"
 		add_child(tutorial_overlay)
 	tutorial_overlay.bind_tutorial_system(tutorial_system)
+	if loop_hud != null:
+		loop_hud.tutorial_system = sys
 
 
 func start_tutorial_mode() -> void:
@@ -2004,7 +2085,7 @@ func _build_skill_tree_panel() -> void:
 func _rebuild_skill_tree_ui() -> void:
 	if skill_constellation == null:
 		return
-	skill_constellation.set_creative_mode(player != null and player.creative_mode)
+	skill_constellation.set_creative_mode(is_creative_hud_mode())
 	skill_constellation.refresh()
 
 

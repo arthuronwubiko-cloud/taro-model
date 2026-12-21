@@ -58,9 +58,11 @@ var polarity_mods: Array[Dictionary] = [
 	{"name": "Aether Conduit", "polarity": "Umbra", "dmg_bonus": 0.15}
 ]
 
-# Armor
+# Armor & Shields
 var equipped_armor: Dictionary = {}
 var owned_armors: Array[Dictionary] = []
+var equipped_shield: String = ""
+var owned_shields: Array[String] = []
 
 # Optional Skill Tree link (set by main.gd) so [Z]/[X]/[C] damage & cooldown nodes apply.
 var skill_tree: SkillTreeSystem = null
@@ -71,6 +73,53 @@ func add_material(item_name: String, qty: int = 1) -> void:
 
 func get_material(item_name: String) -> int:
 	return int(materials.get(item_name, 0))
+
+func clear_inventory() -> void:
+	owned_weapons.clear()
+	equipped_owned_weapon_pos = -1
+	owned_hooks.clear()
+	equipped_owned_hook_pos = -1
+	owned_armors.clear()
+	equipped_armor = {}
+	owned_shields.clear()
+	equipped_shield = ""
+	materials.clear()
+	active_slot = 1
+	loadout_changed.emit()
+
+func equip_shield(shield_name: String) -> bool:
+	var clean := shield_name.strip_edges()
+	if clean.is_empty():
+		equipped_shield = ""
+		loadout_changed.emit()
+		return true
+	if not owned_shields.has(clean):
+		owned_shields.append(clean)
+	equipped_shield = clean
+	loadout_changed.emit()
+	return true
+
+func consume_supply_item(item_name: String, progression: ProgressionSystem = null) -> Dictionary:
+	if not consume_material(item_name, 1):
+		return {"ok": false, "message": "No %s left." % item_name}
+	var low := item_name.to_lower()
+	if low.contains("health") or low.contains("ration"):
+		if progression:
+			progression.hp = minf(progression.max_hp, progression.hp + (45.0 if low.contains("health") else 25.0))
+			progression.stats_changed.emit()
+		if low.contains("ration"):
+			hunger = minf(100.0, hunger + 30.0)
+			survival_changed.emit()
+		return {"ok": true, "message": "Used %s!" % item_name}
+	if low.contains("spirit") or low.contains("water"):
+		if progression:
+			progression.spirituality = minf(progression.max_spirituality, progression.spirituality + (40.0 if low.contains("spirit") else 12.0))
+			progression.stats_changed.emit()
+		if low.contains("water"):
+			hydration = minf(100.0, hydration + 35.0)
+			survival_changed.emit()
+		return {"ok": true, "message": "Used %s!" % item_name}
+	return {"ok": true, "message": "Consumed %s." % item_name}
 
 func consume_material(item_name: String, qty: int) -> bool:
 	if qty <= 0:
@@ -266,9 +315,9 @@ func try_trigger_blox_skill(key_name: String, progression: ProgressionSystem) ->
 	var kb := 10.0 if key_name != "C" else 16.0
 	if skill_tree:
 		cd *= skill_tree.get_skill_cooldown_mult()
-		mult *= skill_tree.get_skill_damage_mult(key_name)
-		radius *= skill_tree.get_skill_radius_mult(key_name)
-		kb *= skill_tree.get_skill_knockback_mult(key_name)
+		mult *= skill_tree.get_skill_damage_mult(key_name, active_slot)
+		radius *= skill_tree.get_skill_radius_mult(key_name, active_slot)
+		kb *= skill_tree.get_skill_knockback_mult(key_name, active_slot)
 	var title := ""
 
 	match active_slot:
@@ -341,22 +390,28 @@ func awaken_random_pathway_from_shrine(progression: ProgressionSystem) -> Dictio
 func brew_ritual_cauldron_potion(progression: ProgressionSystem) -> Dictionary:
 	if progression.pathway == "Unawakened Mortal":
 		return {"ok": false, "message": "You have no Pathway yet! Explore the map and find an Unknown Pathway Shrine [E] first."}
-	if progression.sequence_rank <= 0:
-		return {"ok": false, "message": "You have already ascended to Sequence 0 (True God) of %s!" % progression.pathway}
 	if int(materials.get("Astral Essence", 0)) < 1 or int(materials.get("Moonlight Herb", 0)) < 1:
 		return {"ok": false, "message": "Need 1 Astral Essence + 1 Moonlight Herb."}
 	materials["Astral Essence"] -= 1
 	materials["Moonlight Herb"] -= 1
 
-	progression.awaken_pathway(progression.pathway)
+	var msg := ""
+	if progression.sequence_rank <= 0:
+		materials["Spirit Elixir"] = int(materials.get("Spirit Elixir", 0)) + 1
+		progression.hp = progression.max_hp
+		progression.spirituality = progression.max_spirituality
+		msg = "Brewed Sovereign Astral Elixir! (+1 Spirit Elixir, Full HP & Spirit!)"
+	else:
+		progression.awaken_pathway(progression.pathway)
+		msg = "Ritual Potion Digested! Advanced %s to Sequence %d!" % [progression.pathway, progression.sequence_rank]
 	if skill_tree and skill_tree.has_ritual_savant():
-		progression.alchemy_spirit_bonus += 25.0
+		progression.alchemy_spirit_bonus += 12.5
 		progression.recompute_derived_pools()
 		progression.hp = minf(progression.max_hp, progression.hp + ProgressionSystem.BASE_MAX_HP * 0.35)
+	progression.stats_changed.emit()
 	hunger = minf(100.0, hunger + 20.0)
 	hydration = minf(100.0, hydration + 35.0)
 	loadout_changed.emit()
-	var msg := "Ritual Potion Digested! Advanced %s to Sequence %d!" % [progression.pathway, progression.sequence_rank]
 	combat_event.emit(msg)
 	return {"ok": true, "message": msg}
 
@@ -380,18 +435,21 @@ func buy_hook_from_merchant(progression: ProgressionSystem, hook_type: int, pric
 	combat_event.emit(msg)
 	return {"ok": true, "message": msg}
 
-func buy_merchant_bundle(progression: ProgressionSystem) -> Dictionary:
-	if progression.gold_pounds < 40:
-		return {"ok": false, "message": "Need 40 Gold Pounds."}
-	progression.gold_pounds -= 40
-	materials["Iron Ingot"] += 3
-	materials["Moonlight Herb"] += 2
-	materials["Astral Essence"] += 1
+func buy_merchant_bundle(progression: ProgressionSystem, price: int = 40) -> Dictionary:
+	var final_price := price
+	if skill_tree and skill_tree.has_method("get_merchant_price_mult"):
+		final_price = maxi(1, int(round(float(price) * float(skill_tree.call("get_merchant_price_mult")))))
+	if progression.gold_pounds < final_price:
+		return {"ok": false, "message": "Need %d Gold Pounds." % final_price}
+	progression.gold_pounds -= final_price
+	materials["Iron Ingot"] = int(materials.get("Iron Ingot", 0)) + 3
+	materials["Moonlight Herb"] = int(materials.get("Moonlight Herb", 0)) + 2
+	materials["Astral Essence"] = int(materials.get("Astral Essence", 0)) + 1
 	hunger = 100.0
 	hydration = 100.0
 	progression.stats_changed.emit()
-	combat_event.emit("Purchased Supply Bundle (-40g).")
-	return {"ok": true, "message": "Supplies restocked!"}
+	combat_event.emit("Purchased Supply Bundle (-%dg)." % final_price)
+	return {"ok": true, "message": "Supplies restocked (-%dg)!" % final_price}
 
 # === SAVE / LOAD ===
 func to_save_dict() -> Dictionary:
@@ -400,7 +458,7 @@ func to_save_dict() -> Dictionary:
 		"weapons": owned_weapons.duplicate(true), "weapon_pos": equipped_owned_weapon_pos,
 		"hooks": owned_hooks.duplicate(), "hook_pos": equipped_owned_hook_pos,
 		"materials": materials.duplicate(), "armor": equipped_armor.duplicate(),
-		"armors": owned_armors.duplicate(true), "hunger": hunger, "hydration": hydration
+		"armors": owned_armors.duplicate(true), "shields": owned_shields.duplicate(), "equipped_shield": equipped_shield, "hunger": hunger, "hydration": hydration
 	}
 
 func from_save_dict(d: Dictionary) -> void:
@@ -421,6 +479,10 @@ func from_save_dict(d: Dictionary) -> void:
 	for a in d.get("armors", []):
 		if a is Dictionary:
 			owned_armors.append((a as Dictionary).duplicate())
+	owned_shields.clear()
+	for sh in d.get("shields", []):
+		owned_shields.append(String(sh))
+	equipped_shield = String(d.get("equipped_shield", ""))
 	hunger = float(d.get("hunger", 100.0))
 	hydration = float(d.get("hydration", 100.0))
 	_last_logged_hunger = int(hunger)

@@ -24,12 +24,12 @@ const GRAVITY := 20.0
 const STICK_DEADZONE := 0.16 # legacy fallback; live values come from SettingsSystem controller tab
 
 const INTERACT_STATIONS := [
-	{"id": "forge", "label": "Realistic Forge", "pos": Vector3(-8, 0.6, -6), "range": 5.5},
-	{"id": "cauldron", "label": "Ritual Cauldron", "pos": Vector3(8, 0.7, -6), "range": 5.5},
-	{"id": "merchant", "label": "Merchant Shop", "pos": Vector3(11, 1.2, 6), "range": 6.0},
-	{"id": "smeltery_forge", "label": "Smeltery Forge (Workshop)", "pos": Vector3(-14.0, 0.6, -6.0), "range": 5.5, "workshop_tab": "Smeltery"},
-	{"id": "steampunk_mill", "label": "Create Steampunk Mill (Create & Flux)", "pos": Vector3(20.0, 0.6, 48.0), "range": 8.0, "workshop_tab": "Create & Flux"},
-	{"id": "culinary_hearth", "label": "Culinary Hearth & Perfumery", "pos": Vector3(4.0, 0.6, 10.0), "range": 5.5, "workshop_tab": "Kitchen & Perfumes"}
+	{"id": "forge", "label": "Realistic Forge", "pos": Vector3(-8, 0.6, -6), "range": 3.6},
+	{"id": "cauldron", "label": "Ritual Cauldron", "pos": Vector3(8, 0.7, -6), "range": 3.6},
+	{"id": "merchant", "label": "Merchant Shop", "pos": Vector3(11, 1.2, 6), "range": 3.6},
+	{"id": "smeltery_forge", "label": "Smeltery Forge (Workshop)", "pos": Vector3(-14.0, 0.6, -6.0), "range": 3.6, "workshop_tab": "Smeltery"},
+	{"id": "steampunk_mill", "label": "Create Steampunk Mill (Create & Flux)", "pos": Vector3(20.0, 0.6, 48.0), "range": 4.8, "workshop_tab": "Create & Flux"},
+	{"id": "culinary_hearth", "label": "Culinary Hearth & Perfumery", "pos": Vector3(4.0, 0.6, 10.0), "range": 3.6, "workshop_tab": "Kitchen & Perfumes"}
 ]
 
 const SKIN_SSS_SHADER := preload("res://assets/shaders/character_skin_sss.gdshader")
@@ -214,6 +214,9 @@ var base_fov: float = 75.0
 var camera_distance: float = 4.6
 var camera_bob_strength: float = 1.0
 var reduced_motion: bool = false
+var keyboard_preset: String = "default"
+var _prev_char_yaw: float = 0.0
+var _look_yaw_smoothed: float = 0.0
 var shift_lock_enabled: bool = true
 var shift_lock_active: bool = true
 var _cam_base_y: float = 1.62
@@ -1993,7 +1996,7 @@ func _build_player_visuals_and_camera() -> void:
 		humanoid_rig.scale = Vector3.ONE
 
 func _set_legacy_doll_visible(vis: bool) -> void:
-	for n in [neck_mesh, torso_mesh, chest_relief_mesh, collar_mesh, lapels_mesh, sash_mesh, belt_buckle_mesh, coat_mesh, head_joint, left_shoulder, right_shoulder, left_hip, right_hip]:
+	for n in [neck_mesh, torso_mesh, chest_relief_mesh, collar_mesh, lapels_mesh, sash_mesh, belt_buckle_mesh, coat_mesh, head_joint, left_shoulder, right_shoulder, left_hip, right_hip, race_traits_root]:
 		if n != null and is_instance_valid(n):
 			n.visible = vis
 
@@ -2092,7 +2095,9 @@ func set_body_type(new_type: String) -> void:
 	appearance_state["body_type"] = body_type
 	_apply_body_type_tailoring()
 	var race_key := String(appearance_state.get("race", progression.race_name if progression else "Human"))
-	if race_traits_root != null:
+	if humanoid_rig != null and humanoid_rig.is_external_model_loaded():
+		humanoid_rig.apply_appearance(appearance_state, combat, aura_haki, dragonborn_variant_idx)
+	elif race_traits_root != null:
 		var accent_mat := _make_anime_mat(_base_accent_color, 0.40, 0.5, 0.35)
 		var hair_mat := _make_hair_mat(_base_hair_color)
 		_rebuild_race_traits(race_key, _base_skin_color, accent_mat, hair_mat)
@@ -2360,14 +2365,24 @@ func apply_full_appearance(cfg: Dictionary) -> void:
 	if belt_buckle_mesh:
 		belt_buckle_mesh.material_override = accent_mat
 
-	_apply_body_type_tailoring()
-	_rebuild_facial_feature(facial_feature, accent_mat, eye_col)
-	_rebuild_headgear(headgear, coat_mat, accent_mat)
-	_rebuild_race_traits(race_name, skin_col, accent_mat, hair_mat)
-	refresh_pathway_evolution_visuals(true)
 	if humanoid_rig != null:
 		humanoid_rig.apply_appearance(cfg, combat, aura_haki, dragonborn_variant_idx)
 		humanoid_rig.scale = Vector3.ONE
+	var ext_loaded := humanoid_rig != null and humanoid_rig.is_external_model_loaded()
+	_set_legacy_doll_visible(not ext_loaded)
+	_apply_body_type_tailoring()
+	_rebuild_facial_feature(facial_feature, accent_mat, eye_col)
+	_rebuild_headgear(headgear, coat_mat, accent_mat)
+	if ext_loaded:
+		_dragon_wing_nodes.clear()
+		if race_traits_root != null:
+			for c in race_traits_root.get_children():
+				race_traits_root.remove_child(c)
+				c.queue_free()
+			race_traits_root.visible = false
+	else:
+		_rebuild_race_traits(race_name, skin_col, accent_mat, hair_mat)
+	refresh_pathway_evolution_visuals(true)
 	if aura_haki and aura_haki.armament_active:
 		_refresh_armament_aura_visual(aura_haki.armament_stage)
 
@@ -2473,6 +2488,7 @@ func _rebuild_race_traits(race_name: String, skin_col: Color, accent_mat: Materi
 	if race_traits_root == null:
 		return
 	for c in race_traits_root.get_children():
+		race_traits_root.remove_child(c)
 		c.queue_free()
 
 	var skin_mat: Material = _skin_sss_material if _skin_sss_material != null else _make_skin_sss_mat(skin_col)
@@ -3179,17 +3195,19 @@ func _process(delta: float) -> void:
 	if _bow_draw_timer > 0.0:
 		_bow_draw_timer = maxf(0.0, _bow_draw_timer - delta)
 
+	var _wing_spread_now := is_flying or is_aim_gliding
+	if humanoid_rig != null and humanoid_rig.has_method("update_race_trait_animations"):
+		humanoid_rig.update_race_trait_animations(delta, _evo_anim_time, _wing_spread_now, reduced_motion)
 	if not _dragon_wing_nodes.is_empty():
-		var wing_spread := is_flying or is_aim_gliding
-		var flap := sin(_evo_anim_time * 4.5) * (2.5 if reduced_motion else 8.0) if wing_spread else 0.0
+		var flap := sin(_evo_anim_time * 4.5) * (2.5 if reduced_motion else 8.0) if _wing_spread_now else 0.0
 		for entry in _dragon_wing_nodes:
 			var wnode: Node3D = entry.get("node") as Node3D
 			var s_sign := float(entry.get("side", 1.0))
 			if wnode != null and is_instance_valid(wnode):
 				var target_rot := Vector3(
-					14.0 if wing_spread else 10.0,
-					-s_sign * (12.0 if wing_spread else 35.0) - s_sign * flap,
-					s_sign * (22.0 if wing_spread else 14.0) + s_sign * flap * 0.5
+					14.0 if _wing_spread_now else 10.0,
+					-s_sign * (12.0 if _wing_spread_now else 35.0) - s_sign * flap,
+					s_sign * (22.0 if _wing_spread_now else 14.0) + s_sign * flap * 0.5
 				)
 				wnode.rotation_degrees = wnode.rotation_degrees.lerp(target_rot, clampf(delta * 8.0, 0.0, 1.0))
 
@@ -3283,60 +3301,86 @@ func get_nearby_interactable() -> Dictionary:
 		return {"id": "mount_exit", "label": "Dismount %s" % active_mount.species_name.replace("_", " ")}
 	if not active_vehicle.is_empty():
 		return {"id": "vehicle_exit", "label": "Disembark %s" % active_vehicle["name"]}
+	var candidates: Array[Dictionary] = []
 	if world:
 		for v in world.vehicles:
 			var n: Node3D = v["node"]
 			if is_instance_valid(n):
-				var board_range := 9.0 if String(v["type"]) == "ship" else 5.5
-				if global_position.distance_to(n.global_position) <= board_range:
+				var vd := global_position.distance_to(n.global_position)
+				var board_range := 9.0 if String(v["type"]) == "ship" else 5.2
+				if vd <= board_range:
 					var verb := "Board Ship" if String(v["type"]) == "ship" else "Drive"
-					return {"id": "vehicle", "label": "%s (%s)" % [verb, v["name"]], "vehicle": v}
+					candidates.append({"score": vd + 0.4, "data": {"id": "vehicle", "label": "%s (%s)" % [verb, v["name"]], "vehicle": v}})
 		if world.has_method("get_shipwright_position"):
 			var sw_pos: Vector3 = world.call("get_shipwright_position") as Vector3
-			if global_position.distance_to(sw_pos) <= 6.0:
-				return {"id": "shipwright", "label": "Summon Boat (Harbor Shipwright)"}
+			var sw_d := global_position.distance_to(sw_pos)
+			if sw_d <= 4.5:
+				candidates.append({"score": sw_d, "data": {"id": "shipwright", "label": "Summon Boat (Harbor Shipwright)"}})
 	var fruit_sys_near: Node = _get_fruit_system()
 	if fruit_sys_near != null and fruit_sys_near.has_method("find_nearest_pickup"):
 		var pickup_n: Node3D = fruit_sys_near.call("find_nearest_pickup", global_position, 3.8) as Node3D
 		if pickup_n != null and is_instance_valid(pickup_n):
 			var fn: String = String(pickup_n.get_meta("fruit_name", "Mystic Fruit"))
-			return {"id": "mystic_fruit", "label": "Harvest %s" % fn, "pickup": pickup_n}
+			candidates.append({"score": global_position.distance_to(pickup_n.global_position) - 0.5, "data": {"id": "mystic_fruit", "label": "Harvest %s" % fn, "pickup": pickup_n}})
 	if get_tree() != null:
 		for node in get_tree().get_nodes_in_group("tamed_mounts"):
 			if node is EnemyEntity:
 				var e := node as EnemyEntity
-				if global_position.distance_to(e.global_position) <= 5.0:
-					return {"id": "mount_ride", "label": "Ride %s" % e.species_name.replace("_", " "), "enemy": e}
+				var md := global_position.distance_to(e.global_position)
+				if md <= 5.0:
+					candidates.append({"score": md, "data": {"id": "mount_ride", "label": "Ride %s" % e.species_name.replace("_", " "), "enemy": e}})
 		for node in get_tree().get_nodes_in_group("enemies"):
 			if node is EnemyEntity:
 				var e := node as EnemyEntity
-				if e.knocked_out_timer > 0.0 and e.tier != "Boss" and global_position.distance_to(e.global_position) <= 5.2:
-					return {"id": "mount_tame", "label": "Tame %s (1 Moonlight Herb)" % e.species_name.replace("_", " "), "enemy": e}
+				var ed := global_position.distance_to(e.global_position)
+				if e.knocked_out_timer > 0.0 and e.tier != "Boss" and ed <= 5.2:
+					candidates.append({"score": ed - 0.3, "data": {"id": "mount_tame", "label": "Tame %s (1 Moonlight Herb)" % e.species_name.replace("_", " "), "enemy": e}})
 	if teleport_system:
 		for g in teleport_system.waygates:
-			if global_position.distance_to(g["pos"]) <= 5.5:
-				return {"id": "waygate", "label": "Attune Waygate (%s)" % g["name"], "gate_id": g["id"]}
+			var gd := global_position.distance_to(g["pos"])
+			if gd <= 4.6:
+				candidates.append({"score": gd + 0.15, "data": {"id": "waygate", "label": "Attune Waygate (%s)" % g["name"], "gate_id": g["id"]}})
 	for st in INTERACT_STATIONS:
 		var st_pos: Vector3 = st["pos"] as Vector3
 		var horiz_dist := Vector2(global_position.x - st_pos.x, global_position.z - st_pos.z).length()
 		if horiz_dist <= float(st["range"]) and absf(global_position.y - st_pos.y) <= 8.0:
-			return st
+			candidates.append({"score": horiz_dist, "data": st})
 	if world:
 		var near_bed: Dictionary = world.find_nearest_bed(global_position, 4.5) if world.has_method("find_nearest_bed") else world.find_nearest_placed_of_type(global_position, "bed", 4.5)
 		if not near_bed.is_empty():
+			var bpos: Vector3 = near_bed["pos"] as Vector3
 			var bname: String = String(near_bed.get("name", "Camp Bed"))
 			var bid_n: String = String(near_bed.get("id", "camp_bed"))
-			return {"id": "camp_bed", "bed_id": bid_n, "label": "Sleep in %s & Set Respawn" % bname, "pos": near_bed["pos"]}
+			candidates.append({"score": global_position.distance_to(bpos), "data": {"id": "camp_bed", "bed_id": bid_n, "label": "Sleep in %s & Set Respawn" % bname, "pos": bpos}})
 		for npc in world.npcs:
-			if global_position.distance_to(npc["pos"]) <= 4.2:
-				return {"id": "npc", "label": "Talk to %s" % npc["name"], "npc_id": npc["id"], "pos": npc["pos"]}
-		var near_shrine: Dictionary = world.find_nearest_shrine(global_position, 5.5)
+			var nd := global_position.distance_to(npc["pos"])
+			if nd <= 4.2:
+				var npc_bias := -1.2 if nd <= 2.6 else 0.0
+				candidates.append({"score": nd + npc_bias, "data": {"id": "npc", "label": "Talk to %s" % npc["name"], "npc_id": npc["id"], "pos": npc["pos"]}})
+		var near_shrine: Dictionary = world.find_nearest_shrine(global_position, 5.2)
 		if not near_shrine.is_empty():
-			return {"id": "shrine", "label": "Commune with %s" % near_shrine["label"]}
+			var sh_d := global_position.distance_to(near_shrine.get("pos", global_position) as Vector3) if near_shrine.has("pos") else 2.2
+			candidates.append({"score": sh_d, "data": {"id": "shrine", "label": "Commune with %s" % near_shrine["label"]}})
 		var near_ore := world.find_nearest_mineable(global_position, 4.5)
 		if not near_ore.is_empty():
-			return {"id": "mine_prop", "label": "Harvest %s (+%s)" % [near_ore["kind"], near_ore["material"]], "prop": near_ore}
-	return {}
+			var od := global_position.distance_to(near_ore.get("pos", global_position) as Vector3) if near_ore.has("pos") else 3.0
+			candidates.append({"score": od + 0.5, "data": {"id": "mine_prop", "label": "Harvest %s (+%s)" % [near_ore["kind"], near_ore["material"]], "prop": near_ore}})
+	if candidates.is_empty():
+		return {}
+	var best_entry: Dictionary = candidates[0]
+	for cand in candidates:
+		if float(cand["score"]) < float(best_entry["score"]):
+			best_entry = cand
+	return best_entry["data"] as Dictionary
+
+func has_nearby_interactable() -> bool:
+	if not get_nearby_interactable().is_empty():
+		return true
+	var jcs_near: Node = _get_job_crafting_system()
+	if jcs_near != null and jcs_near.has_method("find_nearest_workstation"):
+		var ws_near: Dictionary = jcs_near.call("find_nearest_workstation", global_position, 4.8) as Dictionary
+		return not ws_near.is_empty()
+	return false
 
 func toggle_build_mode(tool_name: String = "") -> String:
 	var low := tool_name.to_lower().strip_edges()
@@ -3551,7 +3595,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				if build_mode_active:
 					cycle_build_tool(1)
 			KEY_E:
-				_handle_interact()
+				if keyboard_preset == "minecraft" and not event.shift_pressed:
+					handled = false
+				elif has_nearby_interactable() or event.shift_pressed:
+					_handle_interact()
+				else:
+					handled = false
 			KEY_Q:
 				_perform_blox_dash()
 			KEY_Z:
@@ -3578,6 +3627,20 @@ func _unhandled_input(event: InputEvent) -> void:
 					pass
 				else:
 					cast_fruit_skill(2)
+			KEY_8:
+				if combat and combat.select_hotbar_slot(8, progression):
+					pass
+				else:
+					cast_fruit_skill(3)
+			KEY_9:
+				if combat and combat.select_hotbar_slot(9, progression):
+					pass
+				else:
+					var hud_sg: Node = get_parent().get_node_or_null("HUD") if get_parent() != null else null
+					if hud_sg != null and hud_sg.get("spyglass_inspector") != null:
+						var sg_obj = hud_sg.get("spyglass_inspector")
+						if sg_obj != null and sg_obj.has_method("toggle"):
+							sg_obj.call("toggle", camera)
 			KEY_V:
 				if meditation_system != null and not event.shift_pressed:
 					toggle_meditation()
@@ -3616,6 +3679,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if event.shift_pressed:
 					toggle_combat_stance()
+				elif keyboard_preset == "minecraft" and has_nearby_interactable():
+					_handle_interact()
 				else:
 					_try_lift_nearby_workstation()
 			KEY_Y:
@@ -3890,18 +3955,23 @@ func _physics_process(delta: float) -> void:
 		if humanoid_anim and humanoid_rig and humanoid_anim.is_ready():
 			var in_preview := preview_camera != null and preview_camera.current
 			var is_mounted_ui := (not active_vehicle.is_empty()) or (active_mount != null and is_instance_valid(active_mount))
-			humanoid_anim.enable_ik = not in_preview and is_on_floor()
+			var vr_pose_ui: Dictionary = vr_xr_manager.get_vr_body_pose_targets() if (vr_xr_manager != null and vr_xr_manager.has_method("get_vr_body_pose_targets")) else {}
+			humanoid_anim.enable_ik = not in_preview and is_on_floor() and vr_pose_ui.is_empty()
 			humanoid_anim.update(delta, {
 				"vel_local": Vector3.ZERO,
 				"max_speed": SPRINT_SPEED,
 				"on_floor": true if in_preview else is_on_floor(),
 				"is_flying": false,
+				"is_swimming": false,
+				"is_aim_gliding": false,
 				"is_crouching": false,
 				"is_aiming": false,
 				"is_seated": is_mounted_ui,
 				"is_grappling": false,
+				"grapple_point": Vector3.ZERO,
 				"look_yaw": 0.0,
 				"look_pitch": 0.0,
+				"vr_pose": vr_pose_ui,
 				"owner_rid": get_rid(),
 				"world": world
 			})
@@ -4196,18 +4266,35 @@ func _physics_process(delta: float) -> void:
 	if humanoid_anim and humanoid_rig and humanoid_anim.is_ready():
 		var vel_local := global_transform.basis.inverse() * velocity
 		var look_pitch := cam_pivot.rotation.x if cam_pivot != null else 0.0
-		humanoid_anim.enable_ik = is_on_floor() and not is_flying and not is_mounted_or_vehicle and not is_meditation_seated
+		var yaw_delta := wrapf(rotation.y - _prev_char_yaw, -PI, PI)
+		_prev_char_yaw = rotation.y
+		var target_look_yaw := clampf(yaw_delta * 6.0, -0.55, 0.55)
+		if is_instance_valid(locked_target):
+			var to_lt := locked_target.global_position - global_position
+			if to_lt.length_squared() > 0.04:
+				target_look_yaw = clampf(wrapf(atan2(-to_lt.x, -to_lt.z) - rotation.y, -PI, PI), -0.85, 0.85)
+		_look_yaw_smoothed = lerpf(_look_yaw_smoothed, target_look_yaw, clampf(delta * 10.0, 0.0, 1.0))
+		var is_swimming_now := false
+		if world != null and not is_in_vehicle and not is_riding_mount and not is_flying:
+			var sea_probe := world.get_ocean_wave_height(global_position.x, global_position.z)
+			is_swimming_now = (global_position.y < sea_probe - 0.15) and (world.get_terrain_height(global_position.x, global_position.z) < sea_probe - 0.35)
+		var vr_pose_now: Dictionary = vr_xr_manager.get_vr_body_pose_targets() if (vr_xr_manager != null and vr_xr_manager.has_method("get_vr_body_pose_targets")) else {}
+		humanoid_anim.enable_ik = is_on_floor() and not is_flying and not is_swimming_now and not is_mounted_or_vehicle and not is_meditation_seated and vr_pose_now.is_empty()
 		humanoid_anim.update(delta, {
 			"vel_local": vel_local,
-			"max_speed": move_speed,
+			"max_speed": SPRINT_SPEED,
 			"on_floor": is_on_floor(),
 			"is_flying": is_flying,
+			"is_swimming": is_swimming_now,
+			"is_aim_gliding": is_aim_gliding,
 			"is_crouching": is_crouching,
 			"is_aiming": is_aiming,
 			"is_seated": is_mounted_or_vehicle or is_meditation_seated,
 			"is_grappling": is_grappling,
-			"look_yaw": 0.0,
+			"grapple_point": grapple_point,
+			"look_yaw": _look_yaw_smoothed,
 			"look_pitch": look_pitch,
+			"vr_pose": vr_pose_now,
 			"owner_rid": get_rid(),
 			"world": world
 		})
@@ -4290,12 +4377,13 @@ func _physics_process(delta: float) -> void:
 						progression.stats_changed.emit()
 					status_message.emit("DISCOVERED REGION: %s (+30 XP, +15g)" % new_region)
 					if story_system:
-						story_system.record_biome_visit(new_region, progression)
 						if new_region == "Tinkertown Clockwork District" and dialogue_system and not story_system.seen_cutscenes.has("tinkertown_arrival"):
 							story_system.seen_cutscenes["tinkertown_arrival"] = true
 							dialogue_system.play_cutscene("tinkertown_arrival")
 				else:
 					status_message.emit("Entered %s" % new_region)
+				if story_system:
+					story_system.record_biome_visit(new_region, progression)
 			if teleport_system:
 				teleport_system.check_proximity_waygate_discovery(global_position, progression)
 
@@ -4390,6 +4478,9 @@ func _handle_interact() -> void:
 					status_message.emit("Need 1 Moonlight Herb to tame an unconscious creature!")
 					return
 				mob.tame_creature()
+				if story_system and progression:
+					story_system.notify("kill:" + mob.species_name, 1, progression)
+					story_system.notify("tame", 1, progression)
 				active_mount = mob
 				mob.is_mounted = true
 				mob._update_label()
@@ -4478,10 +4569,10 @@ func _handle_interact() -> void:
 			if combat and progression:
 				var was_unawakened := progression.pathway == "Unawakened Mortal"
 				combat.awaken_random_pathway_from_shrine(progression)
-				if was_unawakened and story_system:
+				if story_system and progression.pathway != "Unawakened Mortal":
 					story_system.set_stat_max("shrine", 1, progression)
 					story_system.unlock_achievement("fate_sealed")
-					if dialogue_system and not story_system.seen_cutscenes.has("awakening"):
+					if was_unawakened and dialogue_system and not story_system.seen_cutscenes.has("awakening"):
 						story_system.seen_cutscenes["awakening"] = true
 						dialogue_system.play_cutscene("awakening")
 		"smeltery_forge", "steampunk_mill", "culinary_hearth":
@@ -4858,18 +4949,20 @@ func _perform_attack() -> void:
 		max_range = 60.0
 	else:
 		attack_cooldown = 0.26
-	if skill_tree and (combat.active_slot == 1 or wtype in ["gauntlet", "claw"]):
-		attack_cooldown *= skill_tree.get_brawler_cooldown_mult()
 	var motion_profile := CombatMotionProfiles.get_profile(motion_weapon_name, wtype)
 	var motion_reach := float(motion_profile.get("reach", 1.0))
 	if not is_ranged:
 		max_range = maxf(max_range, 4.4 + motion_reach * 0.34)
-	attack_cooldown = maxf(attack_cooldown, float(motion_profile.get("duration", 0.36)) * 0.86)
+	var brawler_mult := skill_tree.get_brawler_cooldown_mult() if (skill_tree and (combat.active_slot == 1 or wtype in ["gauntlet", "claw"])) else 1.0
+	attack_cooldown = maxf(attack_cooldown, float(motion_profile.get("duration", 0.36)) * 0.86) * brawler_mult
 
 	# Epic Fight 3-Hit Combo Chain
 	combo_step = (combo_step % 3) + 1
 	combo_reset_timer = 1.45
 	_start_combat_motion(motion_weapon_name, wtype)
+	if brawler_mult < 1.0:
+		motion_duration *= brawler_mult
+		swing_anim_timer = motion_duration
 	var ef_weapon_key := wtype if not wtype.is_empty() else motion_weapon_name
 	var ef_profile: Dictionary = {}
 	if epic_fight_motion != null:
@@ -4904,16 +4997,14 @@ func _perform_attack() -> void:
 		perfect_dodge_buff_timer = 0.0
 		combo_tag += " + COUNTER!"
 	if rift_ambush_timer > 0.0:
-		combo_mult *= 1.25
+		combo_mult *= 1.40
 		rift_ambush_timer = 0.0
 		combo_tag += " + AMBUSH!"
 	if duelist_crit_timer > 0.0:
-		combo_mult *= 1.25
-		duelist_crit_timer = 0.0
+		combo_mult *= 1.30
 		combo_tag += " + DUELIST!"
 	if archon_buff_timer > 0.0:
 		combo_mult *= 1.25
-		archon_buff_timer = 0.0
 		combo_tag += " + ARCHON!"
 
 	if is_ranged:
@@ -4957,12 +5048,7 @@ func _perform_attack() -> void:
 				if ranged_spark_parent != null:
 					var r_spark_col := CombatJuiceVFX.COLOR_CRIT if ranged_crit else Color(1.0, 0.85, 0.35, 0.92)
 					CombatJuiceVFX.spawn_impact_burst(ranged_spark_parent, hit["position"] as Vector3, r_spark_col, 10 if ranged_crit else 7)
-				spell_weave_timer = 1.25
-				if combat.active_slot == 4 and skill_tree and skill_tree.has_archon_weave():
-					archon_buff_timer = 4.0
-				if skill_tree and skill_tree.has_spirit_siphon():
-					progression.spirituality = minf(progression.max_spirituality, progression.spirituality + 8.0)
-					progression.stats_changed.emit()
+				spell_weave_timer = skill_tree.get_spell_weave_duration() if (skill_tree and skill_tree.has_method("get_spell_weave_duration")) else 1.25
 				if world:
 					var hit_col := Color(1.0, 0.85, 0.35, 0.85)
 					if wtype == "arcane":
@@ -5001,7 +5087,7 @@ func _perform_attack() -> void:
 	if aura_haki:
 		dmg *= aura_haki.get_armament_damage_mult()
 	if skill_tree:
-		dmg *= skill_tree.get_melee_damage_mult()
+		dmg *= skill_tree.get_melee_damage_mult(arm_active)
 	var melee_spark_parent: Node = world if world != null else get_parent()
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if node is EnemyEntity:
@@ -5032,10 +5118,10 @@ func _perform_attack() -> void:
 				if enemy_shattered and not any_shield_shattered:
 					any_shield_shattered = true
 					shattered_pos = e.global_position + Vector3(0.0, 1.2, 0.0)
-				if combo_step == 3 and skill_tree and skill_tree.has_sovereign_heavy_stagger():
+				if combo_step == 3 and arm_active and skill_tree and skill_tree.has_sovereign_heavy_stagger():
 					e.stun_timer = maxf(e.stun_timer, 0.7)
 				melee_hits += 1
-				spell_weave_timer = 1.25
+				spell_weave_timer = skill_tree.get_spell_weave_duration() if (skill_tree and skill_tree.has_method("get_spell_weave_duration")) else 1.25
 				if skill_tree and skill_tree.has_spirit_siphon():
 					progression.spirituality = minf(progression.max_spirituality, progression.spirituality + 8.0)
 				if aura_haki:
@@ -5046,7 +5132,7 @@ func _perform_attack() -> void:
 		for node in get_tree().get_nodes_in_group("enemies"):
 			if node is EnemyEntity:
 				var e := node as EnemyEntity
-				if e.global_position.distance_to(global_position) <= 7.5:
+				if is_instance_valid(e) and e.hp > 0.0 and e.global_position.distance_to(global_position) <= 7.5:
 					var sk_kb: Vector3 = (e.global_position - global_position).normalized() * 12.0
 					e.take_damage(dmg * 0.45, sk_kb, "", guard_break * 1.2, torpor_mult)
 		if world:
@@ -5181,23 +5267,7 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 		if meditation_system.interrupt_on_combat_or_movement("combat_damage"):
 			_update_meditation_aura_ring(0.0)
 			status_message.emit("Meditation disrupted by combat (%s)!" % meditation_system.format_timer())
-	if racial and racial.buff_remaining > 0.0 and racial.active_race == "SPIRIT_KIN":
-		var phase_chance := clampf(0.60 * (skill_tree.get_racial_potency_mult() if skill_tree else 1.0), 0.1, 0.9)
-		if randf() < phase_chance:
-			if world:
-				world.spawn_vfx_burst(global_position + Vector3(0, 1.1, 0), Color(0.65, 0.55, 1.0, 0.85), 1.1, true)
-			status_message.emit("Astral Veil Phase — Slipped past incoming strike!")
-			return
-	# Blox Fruits-style Observation Aura (Instinct) automatic dodge
-	if aura_haki and aura_haki.try_observation_dodge():
-		if skill_tree and skill_tree.has_sage_dodge_heal():
-			progression.hp = minf(progression.max_hp, progression.hp + progression.max_hp * 0.10)
-			progression.stats_changed.emit()
-		if world:
-			var obs_col := aura_haki.get_observation_vfx_color(progression.sequence_rank)
-			world.spawn_vfx_burst(global_position + Vector3(0, 1.1, 0), obs_col, 1.2 + float(get_evolution_vfx_tier()) * 0.15, true)
-		return
-	# Perfect Dodge i-Frames (Epic Fight / Hogwarts Legacy evasive counter!)
+	# Perfect Dodge i-Frames checked FIRST so active [Q] dodges are never swallowed by passive auto-evade
 	if dodge_iframe_timer > 0.0:
 		perfect_dodge_buff_timer = 3.0
 		var stam_restore := skill_tree.get_perfect_dodge_stamina_restore() if skill_tree else 25.0
@@ -5206,6 +5276,7 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 			combat.skill_cooldowns["Z"] = 0.0
 			combat.skill_cooldowns["X"] = 0.0
 			duelist_crit_timer = 4.0
+		progression.stats_changed.emit()
 		if world:
 			world.spawn_vfx_burst(global_position + Vector3(0, 1.1, 0), Color(0.35, 0.95, 1.0, 0.85), 1.1, true)
 		if story_system:
@@ -5216,19 +5287,46 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 		return
 
 	var reflect_mult := skill_tree.get_parry_reflect_mult() if skill_tree else 1.0
-	var eval := combat.evaluate_incoming_hit(raw_damage, reflect_mult)
-	var eval_res := String(eval.get("result", "HIT"))
+	var parry_window_open := combat.parry_window_timer > 0.0
+	var eval: Dictionary = {}
+	var eval_res := "HIT"
+	if parry_window_open:
+		eval = combat.evaluate_incoming_hit(raw_damage, reflect_mult)
+		eval_res = String(eval.get("result", "HIT"))
+	if eval_res != "CRITICAL_PARRY" and eval_res != "SEMI_PARRY":
+		if racial and racial.buff_remaining > 0.0 and racial.active_race == "SPIRIT_KIN":
+			var phase_chance := clampf(0.60 * (skill_tree.get_racial_potency_mult() if skill_tree else 1.0), 0.1, 0.9)
+			if randf() < phase_chance:
+				if world:
+					world.spawn_vfx_burst(global_position + Vector3(0, 1.1, 0), Color(0.65, 0.55, 1.0, 0.85), 1.1, true)
+				status_message.emit("Astral Veil Phase — Slipped past incoming strike!")
+				return
+		# Blox Fruits-style Observation Aura (Instinct) automatic dodge
+		if aura_haki and aura_haki.try_observation_dodge():
+			if skill_tree and skill_tree.has_sage_dodge_heal():
+				progression.hp = minf(progression.max_hp, progression.hp + progression.max_hp * 0.10)
+				progression.stats_changed.emit()
+			if world:
+				var obs_col := aura_haki.get_observation_vfx_color(progression.sequence_rank)
+				world.spawn_vfx_burst(global_position + Vector3(0, 1.1, 0), obs_col, 1.2 + float(get_evolution_vfx_tier()) * 0.15, true)
+			return
+		if eval.is_empty():
+			eval = combat.evaluate_incoming_hit(raw_damage, reflect_mult)
+			eval_res = String(eval.get("result", "HIT"))
+
+	var arm_active_def := aura_haki != null and aura_haki.armament_active
 	var dmg := float(eval["damage_taken"])
 	var total_dr := combat.get_armor_damage_reduction()
 	if skill_tree:
-		total_dr += skill_tree.get_damage_reduction_bonus()
+		total_dr += skill_tree.get_damage_reduction_bonus(arm_active_def)
 	if racial and racial.buff_remaining > 0.0 and racial.active_race == "DRAGONBORN":
 		total_dr += 0.25 * (skill_tree.get_racial_potency_mult() if skill_tree else 1.0)
 	dmg *= (1.0 - clampf(total_dr, 0.0, 0.80)) # Hard cap 80% DR so armor + skills never grant immunity
 	if aura_haki:
 		dmg *= aura_haki.get_armament_defense_mult()
 	if racial and racial.buff_remaining > 0.0 and racial.active_race == "IRONFORGE_DWARF":
-		dmg *= 0.55
+		var d_red := clampf(0.45 * (skill_tree.get_racial_potency_mult() if skill_tree else 1.0), 0.1, 0.72)
+		dmg *= (1.0 - d_red)
 	progression.hp = maxf(0.0, progression.hp - dmg)
 	if dmg > 0.0 and eval_res not in ["CRITICAL_PARRY", "SEMI_PARRY"]:
 		_play_bark("hurt")
@@ -5253,21 +5351,22 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 		# Hit rumble scales with the share of the 100-HP baseline lost in one blow.
 		var hit_share := clampf(dmg / ProgressionSystem.BASE_MAX_HP, 0.0, 1.0)
 		pad_rumble(0.35 + hit_share, 0.15 + hit_share * 1.6, 0.18 + hit_share * 0.3)
-	if float(eval["reflect_damage"]) > 0.0 and is_instance_valid(attacker):
-		var kb := (attacker.global_position - global_position).normalized() * 12.0
-		if eval_res == "CRITICAL_PARRY":
-			pad_rumble(0.9, 0.6, 0.22)
+	if eval_res == "CRITICAL_PARRY":
+		pad_rumble(0.9, 0.6, 0.22)
+		if skill_tree and skill_tree.has_blademaster_reset():
+			combat.skill_cooldowns["Z"] = 0.0
+			combat.skill_cooldowns["X"] = 0.0
+			duelist_crit_timer = 4.0
+		if story_system:
+			story_system.unlock_achievement("master_parry")
+			story_system.notify("parry", 1, progression)
+		if is_instance_valid(attacker) and float(eval["reflect_damage"]) > 0.0:
+			var kb := (attacker.global_position - global_position).normalized() * 12.0
 			attacker.apply_parry_break(float(eval["reflect_damage"]), 2.2, kb)
-			if skill_tree and skill_tree.has_blademaster_reset():
-				combat.skill_cooldowns["Z"] = 0.0
-				combat.skill_cooldowns["X"] = 0.0
-				duelist_crit_timer = 4.0
-			if story_system:
-				story_system.unlock_achievement("master_parry")
-				story_system.notify("parry", 1, progression)
-		else:
-			attacker.take_damage(float(eval["reflect_damage"]), kb, "", 1.2)
-			attacker.stun_timer = 0.6
+	elif float(eval["reflect_damage"]) > 0.0 and is_instance_valid(attacker):
+		var kb := (attacker.global_position - global_position).normalized() * 12.0
+		attacker.take_damage(float(eval["reflect_damage"]), kb, "", 1.2)
+		attacker.stun_timer = 0.6
 	if progression.hp <= 0.0:
 		respawn_character()
 	else:
@@ -5482,6 +5581,8 @@ func equip_armor_by_name(armor_name: String, rarity_tier: int = 0) -> bool:
 					combat.equipped_armor = a.duplicate(true)
 					combat.equipped_armor["rarity"] = equipped_armor_rarity_override
 					break
+		if combat.has_method("sync_armor_bonus"):
+			combat.sync_armor_bonus(progression)
 	return true
 
 
@@ -5639,8 +5740,11 @@ func get_combat_metrics() -> Dictionary:
 	var per_tot: int = int((eff["perception"] as Dictionary)["total"])
 	var lck_tot: int = int((eff["luck"] as Dictionary)["total"])
 
-	var atk_power: int = int(round(float(str_tot) * 2.2 + float(agi_tot) * 0.6 + float(bonuses.get("damage_bonus", 0))))
-	var defense: int = int(round(float(vit_tot) * 1.4 + float(end_tot) * 1.6 + float(bonuses.get("defense_bonus", 0))))
+	var arm_on: bool = aura_haki != null and aura_haki.armament_active
+	var sk_atk_m: float = skill_tree.get_melee_damage_mult(arm_on) if skill_tree != null else 1.0
+	var sk_dr_b: float = skill_tree.get_damage_reduction_bonus(arm_on) if skill_tree != null else 0.0
+	var atk_power: int = int(round((float(str_tot) * 2.2 + float(agi_tot) * 0.6 + float(bonuses.get("damage_bonus", 0))) * sk_atk_m))
+	var defense: int = int(round((float(vit_tot) * 1.4 + float(end_tot) * 1.6 + float(bonuses.get("defense_bonus", 0))) * (1.0 + sk_dr_b)))
 	var magic_atk: int = int(round(float(int_tot) * 2.4 + float(wis_tot) * 1.1 + float(bonuses.get("damage_bonus", 0)) * 0.35))
 	var crit_rate_pct: float = clampf(5.0 + float(per_tot) * 0.45 + float(lck_tot) * 0.35 + float(bonuses.get("crit_rate", 0.0)) * 100.0, 5.0, 95.0)
 	var crit_damage_pct: float = 150.0 + float(str_tot) * 0.5 + float(per_tot) * 0.6

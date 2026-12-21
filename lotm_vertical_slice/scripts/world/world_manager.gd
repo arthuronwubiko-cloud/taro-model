@@ -19,7 +19,7 @@ const SLASH_ARC_SHADER := preload("res://assets/shaders/vfx_slash_arc.gdshader")
 const TERRAIN_SHADER := preload("res://assets/shaders/terrain.gdshader")
 const OCEAN_WATER_SHADER := preload("res://assets/shaders/ocean_water.gdshader")
 const BOAT_CONTROLLER_SCRIPT := preload("res://scripts/entities/boat_controller.gd")
-const HARBOR_SHIPWRIGHT_POS := Vector3(136.0, -0.8, 2.0)
+const HARBOR_SHIPWRIGHT_POS := Vector3(143.0, -0.8, 3.0)
 const HARBOR_BOAT_SPAWN_POS := Vector3(154.0, -1.6, 10.0)
 const MAX_SHADER_VFX_NODES := 16
 const MAX_SHADER_VFX_NODES_8GB := 8
@@ -3915,11 +3915,11 @@ func _build_astral_waygates() -> void:
 		return
 	var gate_defs := [
 		{"id": "hub", "name": "Dawnlight Hub Waygate", "pos": Vector3(0, 0, -14), "unlocked": true},
-		{"id": "tinkertown", "name": "Tinkertown Clockwork Gate", "pos": Vector3(62, 0, 46), "unlocked": false},
+		{"id": "tinkertown", "name": "Tinkertown Clockwork Gate", "pos": Vector3(56.0, 0, 42.0), "unlocked": false},
 		{"id": "harbor", "name": "Harbor of Dawn Pier", "pos": Vector3(124, 0, 2), "unlocked": false},
 		{"id": "highland", "name": "Misty Highland Ridge", "pos": Vector3(-56, 0, -26), "unlocked": false},
 		{"id": "spires", "name": "Sunken Spire Valley", "pos": Vector3(6, 0, -76), "unlocked": false},
-		{"id": "embercliff", "name": "Embercliff Coast", "pos": Vector3(72, 0, 48), "unlocked": false},
+		{"id": "embercliff", "name": "Embercliff Coast", "pos": Vector3(82.0, 0, 42.0), "unlocked": false},
 		{"id": "north_ruins", "name": "Northern Ruins Watch", "pos": Vector3(-18, 0, 74), "unlocked": false}
 	]
 	for gd in gate_defs:
@@ -4155,7 +4155,7 @@ func _build_far_towns() -> void:
 
 func _build_boardable_cars_and_ships() -> void:
 	vehicles.clear()
-	_spawn_steam_car("car_hub", "Victorian Steam-Car", Vector3(-12, 0.75, 8))
+	_spawn_steam_car("car_hub", "Victorian Steam-Car", Vector3(-19.0, 0.75, 11.0))
 	_spawn_steam_car("car_harbor", "Harbor Roadster", Vector3(114, get_terrain_height(114, 6) + 0.75, 6))
 	_spawn_sailing_ship("ship_skiff", "Harbor Skiff", Vector3(148.0, -1.6, 12.0), "skiff")
 	_spawn_sailing_ship("ship_sloop", "Gale Sloop", Vector3(162.0, -1.6, -12.0), "sloop")

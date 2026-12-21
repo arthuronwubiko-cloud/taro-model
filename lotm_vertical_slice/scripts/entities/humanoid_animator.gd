@@ -37,6 +37,35 @@ var _has_hips_ik_offset: bool = false
 var epic_fight_motion: EpicFightMotionSystem = null
 var last_epic_fight_offsets: Dictionary = {}
 
+# Universal character-space <-> skeleton-space mapping (handles Quaternius PI flip & Vault 1.72x scale)
+var _char_to_skel_basis: Basis = Basis.IDENTITY
+var _skel_to_char_basis: Basis = Basis.IDENTITY
+var _skel_unit_scale: float = 1.0
+var _proc_time: float = 0.0
+var _finger_chains: Dictionary = {"left": [], "right": []}
+var _bound_rig: HumanoidRig = null
+var _prev_state_name: String = ""
+
+# VR full-body procedural stepping state (world-space foot planting)
+var _vr_foot_init: bool = false
+var _vr_foot_l_world: Vector3 = Vector3.ZERO
+var _vr_foot_r_world: Vector3 = Vector3.ZERO
+var _vr_step_active_side: int = 0 # 0=none, -1=left, +1=right
+var _vr_step_t: float = 0.0
+var _vr_step_from: Vector3 = Vector3.ZERO
+var _vr_step_to: Vector3 = Vector3.ZERO
+var _vr_hip_drop_smooth: float = 0.0
+var _vr_last_hips_pose_pos: Vector3 = Vector3.ZERO
+var _vr_active: bool = false
+var last_vr_ik_state: Dictionary = {}
+
+const PREFERRED_ALIASES: Dictionary = {
+	"walk_fwd": "walk_loop",
+	"aim_stance": "pistol_idle_loop",
+	"dodge_roll": "roll",
+	"run_fwd": "sprint_loop"
+}
+
 const EXT_CLIP_ALIASES: Dictionary = {
 	"walk": "walk_fwd",
 	"walk_formal": "walk_fwd",
@@ -151,18 +180,36 @@ func _ingest_anim_player_clips(src_player: AnimationPlayer, lib: AnimationLibrar
 		return
 	var ingested: Dictionary = {}
 	var ingested_exact: Dictionary = {}
+	var ingested_pref: Dictionary = {}
+	var hip_pos_scale: float = 1.0
+	if src_skel != null and skeleton != null and src_skel != skeleton:
+		var s_hip_idx := src_skel.find_bone("pelvis")
+		if s_hip_idx < 0:
+			s_hip_idx = src_skel.find_bone("Hips")
+		var d_hip_idx := _find_bone("Hips")
+		if s_hip_idx >= 0 and d_hip_idx >= 0:
+			var s_hy := absf(src_skel.get_bone_global_rest(s_hip_idx).origin.y)
+			var d_hy := absf(skeleton.get_bone_global_rest(d_hip_idx).origin.y)
+			if s_hy > 0.2 and d_hy > 0.2:
+				hip_pos_scale = clampf(d_hy / s_hy, 0.35, 2.0)
+
 	for anim_name in src_player.get_animation_list():
 		var raw_s := String(anim_name)
 		var target_clip := _match_external_clip_name(raw_s)
 		if target_clip.is_empty():
 			continue
-		var short_s := raw_s.get_slice("/", raw_s.get_slice_count("/") - 1).to_lower().strip_edges().replace(" ", "_").replace("-", "_")
+		var raw_low := raw_s.get_slice("/", raw_s.get_slice_count("/") - 1).to_lower().strip_edges().replace(" ", "_").replace("-", "_")
+		var short_s := raw_low
 		if short_s.ends_with("_armature"):
 			short_s = short_s.substr(0, short_s.length() - 9)
 		if short_s.ends_with("_loop"):
 			short_s = short_s.substr(0, short_s.length() - 5)
 		var is_exact := short_s in ALL_CLIP_NAMES
-		if ingested_exact.has(target_clip) and not is_exact:
+		var pref_raw := String(PREFERRED_ALIASES.get(target_clip, ""))
+		var is_preferred := (not pref_raw.is_empty() and (raw_low == pref_raw or raw_low == pref_raw + "_armature"))
+		if ingested_pref.has(target_clip) and not is_preferred:
+			continue
+		if ingested_exact.has(target_clip) and not is_exact and not is_preferred:
 			continue
 		var src_anim := src_player.get_animation(anim_name)
 		if src_anim == null:
@@ -170,6 +217,8 @@ func _ingest_anim_player_clips(src_player: AnimationPlayer, lib: AnimationLibrar
 		var dup := src_anim.duplicate(true) as Animation
 		if dup == null:
 			continue
+		var seen_tracks: Dictionary = {}
+		var tracks_to_remove: Array[int] = []
 		for tr_i in range(dup.get_track_count()):
 			var tr_t := dup.track_get_type(tr_i)
 			if tr_t == Animation.TYPE_ROTATION_3D or tr_t == Animation.TYPE_POSITION_3D or tr_t == Animation.TYPE_SCALE_3D:
@@ -181,6 +230,12 @@ func _ingest_anim_player_clips(src_player: AnimationPlayer, lib: AnimationLibrar
 				var new_s := String(new_p)
 				var new_colon := new_s.find(":")
 				var target_bone := new_s.substr(new_colon + 1) if new_colon >= 0 else ""
+				# Prevent duplicate bone tracks (e.g. spine_02 + spine_03 both mapping to Chest on Vault Models).
+				var dedup_key := "%d:%s" % [int(tr_t), new_s]
+				if seen_tracks.has(dedup_key):
+					tracks_to_remove.append(tr_i)
+					continue
+				seen_tracks[dedup_key] = true
 				dup.track_set_path(tr_i, new_p)
 
 				if src_skel != null and skeleton != null and src_skel != skeleton and not raw_bone.is_empty() and not target_bone.is_empty():
@@ -220,14 +275,16 @@ func _ingest_anim_player_clips(src_player: AnimationPlayer, lib: AnimationLibrar
 								var q_delta_skel: Quaternion = s_p_glob * (q_src * s_local_inv) * s_p_inv
 								var q_dst: Quaternion = (d_p_inv * q_delta_skel * d_p_glob * d_local_q).normalized()
 								dup.track_set_key_value(tr_i, ki, q_dst)
-						elif tr_t == Animation.TYPE_POSITION_3D and s_p_glob.angle_to(d_p_glob) > 0.15:
+						elif tr_t == Animation.TYPE_POSITION_3D and (s_p_glob.angle_to(d_p_glob) > 0.15 or absf(hip_pos_scale - 1.0) > 0.05):
 							var d_p_inv_pos := d_p_glob.inverse()
 							var kc_p := dup.track_get_key_count(tr_i)
 							for ki in range(kc_p):
 								var p_src: Vector3 = dup.track_get_key_value(tr_i, ki)
-								var p_delta_skel: Vector3 = s_p_glob * (p_src - s_rest.origin)
+								var p_delta_skel: Vector3 = (s_p_glob * (p_src - s_rest.origin)) * hip_pos_scale
 								var p_dst: Vector3 = d_rest.origin + d_p_inv_pos * p_delta_skel
 								dup.track_set_key_value(tr_i, ki, p_dst)
+		for ri in range(tracks_to_remove.size() - 1, -1, -1):
+			dup.remove_track(tracks_to_remove[ri])
 		if target_clip in LOOPING_CLIPS:
 			dup.loop_mode = Animation.LOOP_LINEAR
 		else:
@@ -238,6 +295,8 @@ func _ingest_anim_player_clips(src_player: AnimationPlayer, lib: AnimationLibrar
 		ingested[target_clip] = true
 		if is_exact:
 			ingested_exact[target_clip] = true
+		if is_preferred:
+			ingested_pref[target_clip] = true
 		external_clip_count += 1
 
 	# Fill directional locomotion aliases if external pack only shipped forward walk/run
@@ -306,10 +365,35 @@ func _merge_external_animations(lib: AnimationLibrary) -> void:
 			if external_clip_count > 0:
 				break
 
+func _cache_rig_frame() -> void:
+	_skel_to_char_basis = Basis.IDENTITY
+	_char_to_skel_basis = Basis.IDENTITY
+	_skel_unit_scale = 1.0
+	_finger_chains = {"left": [], "right": []}
+	if rig == null or not is_instance_valid(rig) or skeleton == null or not is_instance_valid(skeleton):
+		return
+	var r2s: Transform3D = rig.get_rig_to_skeleton_transform()
+	var sc: Vector3 = r2s.basis.get_scale()
+	_skel_unit_scale = maxf(0.05, sc.y)
+	_skel_to_char_basis = r2s.basis.orthonormalized()
+	_char_to_skel_basis = _skel_to_char_basis.inverse()
+	_finger_chains = rig.resolve_finger_chains()
+
+func _on_rig_skeleton_changed(_new_skel: Skeleton3D) -> void:
+	rebind_to_rig()
+
 func bind(target_rig: HumanoidRig) -> void:
+	if _bound_rig != null and is_instance_valid(_bound_rig) and _bound_rig != target_rig:
+		var old_cb := Callable(self, "_on_rig_skeleton_changed")
+		if _bound_rig.has_signal("skeleton_changed") and _bound_rig.is_connected("skeleton_changed", old_cb):
+			_bound_rig.disconnect("skeleton_changed", old_cb)
 	rig = target_rig
+	_bound_rig = target_rig
 	if rig == null:
 		return
+	var cb := Callable(self, "_on_rig_skeleton_changed")
+	if rig.has_signal("skeleton_changed") and not rig.is_connected("skeleton_changed", cb):
+		rig.connect("skeleton_changed", cb)
 	if anim_player != null and is_instance_valid(anim_player):
 		if anim_player.get_parent():
 			anim_player.get_parent().remove_child(anim_player)
@@ -325,6 +409,7 @@ func bind(target_rig: HumanoidRig) -> void:
 
 	skeleton = rig.skeleton
 	_skel_prefix = rig.get_skeleton_track_prefix()
+	_cache_rig_frame()
 
 	anim_player = AnimationPlayer.new()
 	anim_player.name = "AnimationPlayer"
@@ -359,13 +444,26 @@ func reset_look_at_cache() -> void:
 	_hip_y_offset = 0.0
 	_smooth_yaw = 0.0
 	_smooth_pitch = 0.0
+	_vr_foot_init = false
+	_vr_step_active_side = 0
+	_vr_step_t = 0.0
+	_vr_hip_drop_smooth = 0.0
 
 func rebind_to_rig() -> void:
-	if rig != null:
+	if rig != null and is_instance_valid(rig):
 		bind(rig)
 
 func is_ready() -> bool:
-	return rig != null and is_instance_valid(rig) and skeleton != null and anim_tree != null and anim_tree.is_inside_tree()
+	return (
+		rig != null
+		and is_instance_valid(rig)
+		and skeleton != null
+		and is_instance_valid(skeleton)
+		and skeleton == rig.skeleton
+		and anim_tree != null
+		and is_instance_valid(anim_tree)
+		and anim_tree.is_inside_tree()
+	)
 
 func trigger_combo(step: int) -> void:
 	if anim_tree == null or _is_dead:
@@ -389,7 +487,7 @@ func trigger_spell() -> void:
 func trigger_interact() -> void:
 	if anim_tree == null or _is_dead:
 		return
-	anim_tree.set("parameters/action_select/transition_request", "parry_guard")
+	anim_tree.set("parameters/action_select/transition_request", "interact")
 	anim_tree.set("parameters/action_oneshot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 
 func trigger_hit() -> void:
@@ -437,14 +535,23 @@ func trigger_land() -> void:
 		_sm_playback.travel("Land")
 
 func update(delta: float, state: Dictionary) -> void:
-	if rig == null or skeleton == null or anim_tree == null:
+	if rig == null or not is_instance_valid(rig):
+		return
+	if skeleton == null or not is_instance_valid(skeleton) or skeleton != rig.skeleton:
+		rebind_to_rig()
+		if skeleton == null or not is_instance_valid(skeleton) or anim_tree == null:
+			return
+	if anim_tree == null or not is_instance_valid(anim_tree):
 		return
 	var d := clampf(delta, 0.0, 0.05)
+	_proc_time += d
 
 	var vel_local: Vector3 = state.get("vel_local", Vector3.ZERO)
-	var max_speed := maxf(1.0, float(state.get("max_speed", 12.0)))
+	var max_speed := maxf(1.0, float(state.get("max_speed", 12.2)))
 	var on_floor := bool(state.get("on_floor", true))
 	var is_flying := bool(state.get("is_flying", false))
+	var is_swimming := bool(state.get("is_swimming", false))
+	var is_aim_gliding := bool(state.get("is_aim_gliding", false))
 	var is_crouching := bool(state.get("is_crouching", false))
 	var is_aiming := bool(state.get("is_aiming", false))
 	var is_seated := bool(state.get("is_seated", false))
@@ -453,6 +560,9 @@ func update(delta: float, state: Dictionary) -> void:
 	var look_pitch := float(state.get("look_pitch", 0.0))
 	var owner_rid: RID = state.get("owner_rid", RID())
 	var world_ref: WorldManager = state.get("world", null) as WorldManager
+	var vr_pose_var: Variant = state.get("vr_pose", {})
+	var vr_pose: Dictionary = (vr_pose_var as Dictionary) if (vr_pose_var is Dictionary) else {}
+	var vr_on: bool = bool(vr_pose.get("active", false))
 
 	_land_timer = maxf(0.0, _land_timer - d)
 	_dodge_timer = maxf(0.0, _dodge_timer - d)
@@ -467,12 +577,13 @@ func update(delta: float, state: Dictionary) -> void:
 		target_state = "Seated"
 	elif _dodge_timer > 0.0:
 		target_state = "Dodge"
-	elif not on_floor and not is_flying:
+	elif not on_floor and not is_flying and not is_swimming:
 		target_state = "JumpRise" if (vel_local.y > 0.6 or is_grappling) else "Fall"
 	elif _land_timer > 0.0 and Vector2(vel_local.x, vel_local.z).length() < 3.5:
 		target_state = "Land"
 	elif is_crouching:
 		target_state = "Crouch"
+	_prev_state_name = target_state
 
 	if _sm_playback == null and anim_tree != null:
 		_sm_playback = anim_tree.get("parameters/locomotion/playback") as AnimationNodeStateMachinePlayback
@@ -494,24 +605,39 @@ func update(delta: float, state: Dictionary) -> void:
 	_crouch_blend = lerpf(_crouch_blend, crouch_speed, clampf(d * 10.0, 0.0, 1.0))
 	anim_tree.set("parameters/locomotion/Crouch/blend_position", _crouch_blend)
 
-	var target_aim := 1.0 if (is_aiming and not is_seated and _dodge_timer <= 0.0 and not is_dead_state) else 0.0
+	var target_aim := 1.0 if (is_aiming and not is_seated and _dodge_timer <= 0.0 and not is_dead_state and not vr_on) else 0.0
 	_aim_blend = lerpf(_aim_blend, target_aim, clampf(d * 14.0, 0.0, 1.0))
 	anim_tree.set("parameters/aim_blend/blend_amount", _aim_blend)
 
-	# Advance AnimationTree manually inside tree, then layer analytical 2-bone IK + Look-At on top
+	# Advance AnimationTree manually inside tree, then layer universal procedural articulation + IK
 	if anim_tree.is_inside_tree() and anim_tree.active:
 		anim_tree.advance(d)
-		if enable_ik and not rig.is_external_model_loaded() and on_floor and not is_seated and not is_flying and _dodge_timer <= 0.0 and not is_dead_state:
-			_solve_foot_ik_and_pelvis(d, owner_rid, world_ref)
-		else:
-			_hip_y_offset = lerpf(_hip_y_offset, 0.0, clampf(d * 10.0, 0.0, 1.0))
-			if _has_hips_ik_offset:
-				_restore_hips_ik_base_pos()
+	elif anim_tree.active:
+		anim_tree.advance(d)
 
-		if enable_look_at and not is_seated and _dodge_timer <= 0.0 and not is_dead_state:
-			_apply_upper_body_look_at(d, look_yaw, look_pitch)
-		elif _has_look_at_offset:
-			_restore_look_at_base_poses()
+	if vr_on and not is_dead_state:
+		_vr_active = true
+		apply_vr_full_body_ik(d, vr_pose, owner_rid, world_ref)
+		return
+	elif _vr_active:
+		_vr_active = false
+		_vr_foot_init = false
+
+	# Desktop / NPC full-body procedural articulation layer (works across ALL 26 GLBs + fallback!)
+	if not is_dead_state:
+		_apply_procedural_full_body_articulation(d, vel_local, max_speed, on_floor, is_flying, is_swimming, is_aim_gliding, is_crouching, is_seated, is_grappling, state.get("grapple_point", Vector3.ZERO) as Vector3)
+
+	if enable_ik and on_floor and not is_seated and not is_flying and not is_swimming and _dodge_timer <= 0.0 and not is_dead_state:
+		_solve_foot_ik_and_pelvis(d, owner_rid, world_ref)
+	else:
+		_hip_y_offset = lerpf(_hip_y_offset, 0.0, clampf(d * 10.0, 0.0, 1.0))
+		if _has_hips_ik_offset:
+			_restore_hips_ik_base_pos()
+
+	if enable_look_at and not is_seated and _dodge_timer <= 0.0 and not is_dead_state:
+		_apply_upper_body_look_at(d, look_yaw, look_pitch)
+	elif _has_look_at_offset:
+		_restore_look_at_base_poses()
 
 	if epic_fight_motion != null and is_instance_valid(epic_fight_motion) and not is_seated and not is_dead_state:
 		_apply_epic_fight_pose_offsets()
@@ -519,8 +645,44 @@ func update(delta: float, state: Dictionary) -> void:
 func set_epic_fight_motion(ef: EpicFightMotionSystem) -> void:
 	epic_fight_motion = ef
 
+func _apply_char_space_bone_delta(canonical: String, char_euler: Vector3, snapshot_map: Dictionary = {}, written_map: Dictionary = {}) -> void:
+	if skeleton == null or not is_instance_valid(skeleton):
+		return
+	var idx := _find_bone(canonical)
+	if idx < 0 or idx >= skeleton.get_bone_count():
+		return
+	var cur_q := skeleton.get_bone_pose_rotation(idx)
+	var base_q := cur_q
+	if not snapshot_map.is_empty() and written_map.has(idx) and cur_q.angle_to(written_map[idx] as Quaternion) < 0.005 and snapshot_map.has(idx):
+		base_q = snapshot_map[idx] as Quaternion
+	elif not snapshot_map.is_empty() or not written_map.is_empty():
+		snapshot_map[idx] = cur_q
+	var q_char := Quaternion.from_euler(char_euler).normalized()
+	var b_skel := _char_to_skel_basis * Basis(q_char) * _skel_to_char_basis
+	var parent_idx := skeleton.get_bone_parent(idx)
+	var p_basis := skeleton.get_bone_global_pose(parent_idx).basis.orthonormalized() if parent_idx >= 0 else Basis.IDENTITY
+	var q_parent := (p_basis.inverse() * b_skel * p_basis).get_rotation_quaternion().normalized()
+	var final_q := (q_parent * base_q).normalized()
+	skeleton.set_bone_pose_rotation(idx, final_q)
+	skeleton.force_update_bone_child_transform(idx)
+	if not written_map.is_empty() or not snapshot_map.is_empty():
+		written_map[idx] = final_q
+
+func _apply_char_space_hips_offset(delta_char_m: Vector3) -> void:
+	if skeleton == null or not is_instance_valid(skeleton):
+		return
+	var hips_idx := _find_bone("Hips")
+	if hips_idx < 0 or hips_idx >= skeleton.get_bone_count():
+		return
+	var delta_skel := _char_to_skel_basis * (delta_char_m / maxf(0.05, _skel_unit_scale))
+	var parent_idx := skeleton.get_bone_parent(hips_idx)
+	var delta_parent := skeleton.get_bone_global_pose(parent_idx).basis.orthonormalized().inverse() * delta_skel if parent_idx >= 0 else delta_skel
+	var hp := skeleton.get_bone_pose_position(hips_idx)
+	skeleton.set_bone_pose_position(hips_idx, hp + delta_parent)
+	skeleton.force_update_bone_child_transform(hips_idx)
+
 func _apply_epic_fight_pose_offsets() -> void:
-	if skeleton == null or epic_fight_motion == null:
+	if skeleton == null or not is_instance_valid(skeleton) or epic_fight_motion == null:
 		return
 	var ef_state: Dictionary = epic_fight_motion.get_active_pose_state()
 	var offsets: Dictionary = epic_fight_motion.compute_joint_pose_offsets(ef_state, float(ef_state.get("t", 0.0)))
@@ -529,29 +691,119 @@ func _apply_epic_fight_pose_offsets() -> void:
 	var weight: float = 1.0 if action != "idle" else clampf(epic_fight_motion.stance_blend, 0.0, 1.0)
 	if weight <= 0.01:
 		return
-	var hips_idx := _find_bone("Hips")
-	if hips_idx >= 0 and hips_idx < skeleton.get_bone_count():
-		var hp := skeleton.get_bone_pose_position(hips_idx)
-		skeleton.set_bone_pose_position(hips_idx, hp + Vector3(0.0, float(offsets.get("hips_y", 0.0)) * weight, 0.0))
+	var hy := float(offsets.get("hips_y", 0.0)) * weight
+	if absf(hy) > 1e-4:
+		_apply_char_space_hips_offset(Vector3(0.0, hy, 0.0))
 	var bone_deltas := [
 		["Spine", Vector3(0.0, float(offsets.get("spine_yaw", 0.0)) * 0.55 * weight, 0.0)],
 		["Chest", Vector3(float(offsets.get("chest_pitch", 0.0)) * weight, float(offsets.get("spine_yaw", 0.0)) * 0.45 * weight, 0.0)],
-		["RightUpperArm", Vector3(float(offsets.get("r_arm_pitch", 0.0)) * 0.35 * weight, float(offsets.get("r_arm_yaw", 0.0)) * 0.45 * weight, 0.0)],
-		["LeftUpperArm", Vector3(float(offsets.get("l_arm_pitch", 0.0)) * 0.35 * weight, 0.0, 0.0)],
+		["RightUpperArm", Vector3(float(offsets.get("r_arm_pitch", 0.0)) * 0.45 * weight, float(offsets.get("r_arm_yaw", 0.0)) * 0.50 * weight, 0.0)],
+		["LeftUpperArm", Vector3(float(offsets.get("l_arm_pitch", 0.0)) * 0.45 * weight, 0.0, 0.0)],
 		["LeftLowerLeg", Vector3(-float(offsets.get("knee_bend", 0.0)) * 0.45 * weight, 0.0, 0.0)],
 		["RightLowerLeg", Vector3(-float(offsets.get("knee_bend", 0.0)) * 0.45 * weight, 0.0, 0.0)],
 	]
 	for item in bone_deltas:
-		var idx := _find_bone(String(item[0]))
-		if idx < 0 or idx >= skeleton.get_bone_count():
-			continue
 		var euler: Vector3 = item[1] as Vector3
 		if euler.length_squared() < 1e-6:
 			continue
-		var cur_q := skeleton.get_bone_pose_rotation(idx)
-		var delta_q := Quaternion.from_euler(euler)
-		skeleton.set_bone_pose_rotation(idx, (cur_q * delta_q).normalized())
-		skeleton.force_update_bone_child_transform(idx)
+		_apply_char_space_bone_delta(String(item[0]), euler)
+
+func _apply_procedural_full_body_articulation(
+	_delta: float,
+	vel_local: Vector3,
+	max_speed: float,
+	on_floor: bool,
+	is_flying: bool,
+	is_swimming: bool,
+	is_aim_gliding: bool,
+	is_crouching: bool,
+	is_seated: bool,
+	is_grappling: bool,
+	grapple_point_world: Vector3
+) -> void:
+	if skeleton == null or not is_instance_valid(skeleton):
+		return
+	var h_speed := Vector2(vel_local.x, vel_local.z).length()
+	var speed_ratio := clampf(h_speed / maxf(1.0, max_speed), 0.0, 1.25)
+
+	# 1. Alive breathing & gentle weight-shift (always active so idle never looks frozen)
+	var breath := sin(_proc_time * 1.75)
+	var sway := sin(_proc_time * 0.92)
+	var breath_amp := 1.0 if not is_seated else 0.75
+	_apply_char_space_bone_delta("Chest", Vector3(breath * 0.032 * breath_amp, sway * 0.018 * breath_amp, sway * 0.012 * breath_amp))
+	_apply_char_space_bone_delta("Spine", Vector3(-breath * 0.016 * breath_amp, -sway * 0.014 * breath_amp, 0.0))
+	_apply_char_space_bone_delta("LeftShoulder", Vector3(0.0, 0.0, breath * 0.022 * breath_amp))
+	_apply_char_space_bone_delta("RightShoulder", Vector3(0.0, 0.0, -breath * 0.022 * breath_amp))
+	if h_speed < 0.35 and not is_flying and not is_swimming and not is_seated:
+		_apply_char_space_bone_delta("Head", Vector3(breath * 0.020, sin(_proc_time * 0.62) * 0.045, 0.0))
+		_apply_char_space_bone_delta("LeftUpperArm", Vector3(0.025 * breath, 0.0, -0.028 * (0.5 + 0.5 * breath)))
+		_apply_char_space_bone_delta("RightUpperArm", Vector3(-0.020 * breath, 0.0, 0.028 * (0.5 + 0.5 * breath)))
+
+	if is_seated:
+		return
+
+	# 2. Creative Flight: forward aerodynamic posture + swept arms + trailing legs
+	if is_flying:
+		var fwd_tilt := clampf(-vel_local.z / 18.0, -0.35, 1.0) * 0.45
+		var bank := clampf(-vel_local.x / 18.0, -1.0, 1.0) * 0.25
+		var hover := sin(_proc_time * 2.4) * 0.05
+		_apply_char_space_bone_delta("Spine", Vector3(-fwd_tilt * 0.65 - 0.10, 0.0, bank * 0.5))
+		_apply_char_space_bone_delta("Chest", Vector3(-fwd_tilt * 0.35, 0.0, bank * 0.5))
+		_apply_char_space_bone_delta("Head", Vector3(fwd_tilt * 0.75 + 0.08, 0.0, -bank * 0.3))
+		_apply_char_space_bone_delta("LeftUpperArm", Vector3(-0.32 - fwd_tilt * 0.55, 0.0, -0.28 - absf(hover)))
+		_apply_char_space_bone_delta("RightUpperArm", Vector3(-0.32 - fwd_tilt * 0.55, 0.0, 0.28 + absf(hover)))
+		_apply_char_space_bone_delta("LeftUpperLeg", Vector3(-0.22 - fwd_tilt * 0.4, 0.0, -0.06))
+		_apply_char_space_bone_delta("RightUpperLeg", Vector3(-0.10 - fwd_tilt * 0.4, 0.0, 0.06))
+		_apply_char_space_bone_delta("LeftLowerLeg", Vector3(-0.32, 0.0, 0.0))
+		_apply_char_space_bone_delta("RightLowerLeg", Vector3(-0.18, 0.0, 0.0))
+		return
+
+	# 3. Ocean Swimming: prone stroke & alternating flutter kick
+	if is_swimming:
+		var stroke := _proc_time * (5.2 if h_speed > 0.5 else 2.2)
+		_apply_char_space_bone_delta("Spine", Vector3(-0.48, sin(stroke) * 0.12, 0.0))
+		_apply_char_space_bone_delta("Chest", Vector3(-0.36, -sin(stroke) * 0.18, 0.0))
+		_apply_char_space_bone_delta("Head", Vector3(0.55, 0.0, 0.0))
+		_apply_char_space_bone_delta("LeftUpperArm", Vector3(0.95 + sin(stroke) * 0.75, 0.0, -0.35 + cos(stroke) * 0.35))
+		_apply_char_space_bone_delta("RightUpperArm", Vector3(0.95 - sin(stroke) * 0.75, 0.0, 0.35 - cos(stroke) * 0.35))
+		_apply_char_space_bone_delta("LeftUpperLeg", Vector3(sin(stroke * 1.6) * 0.38, 0.0, -0.05))
+		_apply_char_space_bone_delta("RightUpperLeg", Vector3(-sin(stroke * 1.6) * 0.38, 0.0, 0.05))
+		_apply_char_space_bone_delta("LeftLowerLeg", Vector3(-0.28 - maxf(0.0, sin(stroke * 1.6)) * 0.32, 0.0, 0.0))
+		_apply_char_space_bone_delta("RightLowerLeg", Vector3(-0.28 - maxf(0.0, -sin(stroke * 1.6)) * 0.32, 0.0, 0.0))
+		return
+
+	# 4. Aim-Glide / Airborne
+	if is_aim_gliding:
+		_apply_char_space_bone_delta("Spine", Vector3(-0.20, 0.0, 0.0))
+		_apply_char_space_bone_delta("LeftUpperArm", Vector3(0.25, 0.0, -1.05))
+		_apply_char_space_bone_delta("RightUpperArm", Vector3(0.25, 0.0, 1.05))
+		_apply_char_space_bone_delta("LeftLowerArm", Vector3(0.35, 0.0, 0.0))
+		_apply_char_space_bone_delta("RightLowerArm", Vector3(0.35, 0.0, 0.0))
+		return
+
+	# 5. Grappling hook right-arm IK reach toward world grapple target
+	if is_grappling and grapple_point_world.length_squared() > 0.01:
+		var skel_inv := skeleton.global_transform.affine_inverse()
+		var target_skel: Vector3 = skel_inv * grapple_point_world
+		solve_limb_two_bone_ik_on_skeleton("RightUpperArm", "RightLowerArm", "RightHand", target_skel, _char_to_skel_basis * Vector3(0.4, -0.5, 0.7))
+
+	# 6. Velocity-driven locomotion lean, bank, strafe counter-twist & dynamic limb reinforcement
+	if h_speed > 0.35 and on_floor:
+		var fwd_r := clampf(-vel_local.z / maxf(1.0, max_speed), -1.0, 1.0)
+		var lat_r := clampf(vel_local.x / maxf(1.0, max_speed), -1.0, 1.0)
+		var stride_freq := lerpf(6.0, 11.2, clampf(speed_ratio, 0.0, 1.0))
+		var ph := _proc_time * stride_freq
+		var s := sin(ph)
+		var lean_amt := 0.16 if not is_crouching else 0.24
+		_apply_char_space_bone_delta("Spine", Vector3(-fwd_r * lean_amt, -lat_r * 0.18 + s * 0.04 * speed_ratio, -lat_r * 0.09))
+		_apply_char_space_bone_delta("Chest", Vector3(-fwd_r * lean_amt * 0.6, -s * 0.07 * speed_ratio, -lat_r * 0.06))
+		if absf(lat_r) > 0.25 or fwd_r < -0.2:
+			_apply_char_space_bone_delta("LeftUpperLeg", Vector3(s * 0.18 * (1.0 - absf(fwd_r)), 0.0, -lat_r * s * 0.18))
+			_apply_char_space_bone_delta("RightUpperLeg", Vector3(-s * 0.18 * (1.0 - absf(fwd_r)), 0.0, lat_r * s * 0.18))
+		# Light additive arm pump keeps arms expressive across all GLBs during walk/run/strafe blends.
+		var pump := 0.20 * speed_ratio
+		_apply_char_space_bone_delta("LeftUpperArm", Vector3(s * pump, 0.0, -0.05))
+		_apply_char_space_bone_delta("RightUpperArm", Vector3(-s * pump, 0.0, 0.05))
 
 # --- Analytical 2-Bone IK Solver (Exact Law of Cosines, Zero Knee Pop) ---
 
@@ -613,6 +865,196 @@ static func solve_two_bone_ik(
 		"lower_basis": lower_basis
 	}
 
+## Universal rig-agnostic 2-bone IK solver operating directly on any Skeleton3D (Procedural, Quaternius, Vault).
+## Swings each bone's actual parent-to-child vector toward the Law-of-Cosines target, eliminating rest-axis flips.
+func solve_limb_two_bone_ik_on_skeleton(
+	upper_canon: String,
+	lower_canon: String,
+	end_canon: String,
+	target_end_skel: Vector3,
+	pole_dir_skel: Vector3,
+	weight: float = 1.0
+) -> bool:
+	if skeleton == null or not is_instance_valid(skeleton) or weight <= 0.001:
+		return false
+	var u_idx := _find_bone(upper_canon)
+	var l_idx := _find_bone(lower_canon)
+	var e_idx := _find_bone(end_canon)
+	if u_idx < 0 or l_idx < 0 or e_idx < 0:
+		return false
+
+	var p_root := skeleton.get_bone_global_pose(u_idx).origin
+	var p_mid_cur := skeleton.get_bone_global_pose(l_idx).origin
+	var p_end_cur := skeleton.get_bone_global_pose(e_idx).origin
+	var l1 := maxf(0.05, p_root.distance_to(p_mid_cur))
+	var l2 := maxf(0.05, p_mid_cur.distance_to(p_end_cur))
+
+	var ik := solve_two_bone_ik(p_root, target_end_skel, l1, l2, pole_dir_skel)
+	var p_mid_tgt: Vector3 = ik["mid_pos"] as Vector3
+	var p_end_tgt: Vector3 = ik["end_pos"] as Vector3
+
+	var u_cur := (p_mid_cur - p_root).normalized()
+	var u_tgt := (p_mid_tgt - p_root).normalized()
+	var l_tgt := (p_end_tgt - p_mid_tgt).normalized()
+	if u_cur.length_squared() < 1e-6 or u_tgt.length_squared() < 1e-6 or l_tgt.length_squared() < 1e-6:
+		return false
+
+	var q_swing_u := Quaternion(u_cur, u_tgt).normalized() if u_cur.dot(u_tgt) > -0.999 else Quaternion(pole_dir_skel.normalized(), PI)
+	# Align upper bone's current bend-plane hint cleanly onto target bend plane
+	var u_parent_idx := skeleton.get_bone_parent(u_idx)
+	var p_glob_u := skeleton.get_bone_global_pose(u_parent_idx).basis.orthonormalized().get_rotation_quaternion() if u_parent_idx >= 0 else Quaternion.IDENTITY
+	var cur_local_u := skeleton.get_bone_pose_rotation(u_idx)
+	var q_delta_u_parent := p_glob_u.inverse() * q_swing_u * p_glob_u
+	var target_local_u := (q_delta_u_parent * cur_local_u).normalized()
+	skeleton.set_bone_pose_rotation(u_idx, cur_local_u.slerp(target_local_u, clampf(weight, 0.0, 1.0)).normalized())
+	skeleton.force_update_bone_child_transform(u_idx)
+
+	var p_mid_new := skeleton.get_bone_global_pose(l_idx).origin
+	var p_end_new := skeleton.get_bone_global_pose(e_idx).origin
+	var l_cur := (p_end_new - p_mid_new).normalized()
+	if l_cur.length_squared() < 1e-6:
+		return false
+	var q_swing_l := Quaternion(l_cur, l_tgt).normalized() if l_cur.dot(l_tgt) > -0.999 else Quaternion(pole_dir_skel.normalized(), PI)
+	var u_glob_l := skeleton.get_bone_global_pose(u_idx).basis.orthonormalized().get_rotation_quaternion()
+	var cur_local_l := skeleton.get_bone_pose_rotation(l_idx)
+	var q_delta_l_parent := u_glob_l.inverse() * q_swing_l * u_glob_l
+	var target_local_l := (q_delta_l_parent * cur_local_l).normalized()
+	skeleton.set_bone_pose_rotation(l_idx, cur_local_l.slerp(target_local_l, clampf(weight, 0.0, 1.0)).normalized())
+	skeleton.force_update_bone_child_transform(l_idx)
+	return true
+
+func apply_vr_full_body_ik(delta: float, vr_pose: Dictionary, owner_rid: RID = RID(), world_ref: WorldManager = null) -> void:
+	if skeleton == null or not is_instance_valid(skeleton) or rig == null:
+		return
+	var skel_xf: Transform3D = skeleton.global_transform if skeleton.is_inside_tree() else Transform3D.IDENTITY
+	var skel_inv: Transform3D = skel_xf.affine_inverse()
+	var standing_eye := maxf(1.1, float(vr_pose.get("standing_eye_height", 1.65)))
+	var head_local: Transform3D = vr_pose.get("head_local", Transform3D(Basis.IDENTITY, Vector3(0.0, standing_eye, 0.0))) as Transform3D
+	var left_hand_local: Transform3D = vr_pose.get("left_hand_local", Transform3D(Basis.IDENTITY, Vector3(-0.28, 1.15, -0.35))) as Transform3D
+	var right_hand_local: Transform3D = vr_pose.get("right_hand_local", Transform3D(Basis.IDENTITY, Vector3(0.28, 1.15, -0.35))) as Transform3D
+	var left_grip: float = clampf(float(vr_pose.get("left_grip", 0.0)), 0.0, 1.0)
+	var right_grip: float = clampf(float(vr_pose.get("right_grip", 0.0)), 0.0, 1.0)
+	var on_floor: bool = bool(vr_pose.get("on_floor", true))
+
+	# 1. Pelvis physical crouch & subtle XZ follow beneath HMD head
+	var eye_drop := clampf(head_local.origin.y - standing_eye, -0.68, 0.14)
+	_vr_hip_drop_smooth = lerpf(_vr_hip_drop_smooth, eye_drop, clampf(delta * 14.0, 0.0, 1.0))
+	var lean_xz := Vector3(clampf(head_local.origin.x, -0.24, 0.24), 0.0, clampf(head_local.origin.z, -0.24, 0.24))
+	_apply_char_space_hips_offset(Vector3(lean_xz.x, _vr_hip_drop_smooth, lean_xz.z))
+
+	# 2. HMD head -> Neck -> Chest -> Spine tracking (distributed pitch/yaw/roll)
+	var hmd_eul := head_local.basis.orthonormalized().get_euler(EULER_ORDER_YXZ)
+	var head_pitch := clampf(hmd_eul.x, -1.05, 1.05)
+	var head_yaw := clampf(hmd_eul.y, -1.32, 1.32)
+	var head_roll := clampf(hmd_eul.z, -0.60, 0.60)
+	var torso_yaw := clampf(head_yaw, -0.65, 0.65)
+	_apply_char_space_bone_delta("Spine", Vector3(head_pitch * 0.12 + maxf(0.0, -_vr_hip_drop_smooth) * 0.45, torso_yaw * 0.25, head_roll * 0.10))
+	_apply_char_space_bone_delta("Chest", Vector3(head_pitch * 0.18, torso_yaw * 0.35, head_roll * 0.15))
+	_apply_char_space_bone_delta("Neck", Vector3(head_pitch * 0.28, head_yaw * 0.30, head_roll * 0.28))
+	_apply_char_space_bone_delta("Head", Vector3(head_pitch * 0.42, head_yaw * 0.40, head_roll * 0.42))
+
+	# 3. Dual 6-DOF Arm IK (Clavicle shrug + universal 2-bone IK + wrist pose + finger curl)
+	var rig_world_xf: Transform3D = rig.global_transform if rig.is_inside_tree() else Transform3D.IDENTITY
+	var solved_hands := {}
+	for side_cfg in [
+		["left", -1.0, "LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand", left_hand_local, left_grip],
+		["right", 1.0, "RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand", right_hand_local, right_grip]
+	]:
+		var skey: String = String(side_cfg[0])
+		var side_sign: float = float(side_cfg[1])
+		var sh_c: String = String(side_cfg[2])
+		var ua_c: String = String(side_cfg[3])
+		var la_c: String = String(side_cfg[4])
+		var h_c: String = String(side_cfg[5])
+		var hand_char_xf: Transform3D = side_cfg[6] as Transform3D
+		var grip_val: float = float(side_cfg[7])
+
+		var sh_lift := clampf((hand_char_xf.origin.y - 1.32) * 0.35, -0.10, 0.26)
+		var sh_fwd := clampf((-hand_char_xf.origin.z - 0.38) * 0.28, -0.10, 0.22)
+		_apply_char_space_bone_delta(sh_c, Vector3(0.0, side_sign * sh_fwd, -side_sign * sh_lift))
+
+		var target_hand_world: Vector3 = rig_world_xf * hand_char_xf.origin
+		var target_hand_skel: Vector3 = skel_inv * target_hand_world
+		var pole_char := Vector3(side_sign * 0.58, -0.45, 0.68).normalized()
+		var ok := solve_limb_two_bone_ik_on_skeleton(ua_c, la_c, h_c, target_hand_skel, _char_to_skel_basis * pole_char, 1.0)
+		solved_hands[skey] = ok
+
+		# Match hand wrist orientation in character space relative to forearm
+		var h_idx := _find_bone(h_c)
+		if h_idx >= 0:
+			var l_idx := _find_bone(la_c)
+			var l_glob := skeleton.get_bone_global_pose(l_idx).basis.orthonormalized() if l_idx >= 0 else Basis.IDENTITY
+			var target_char_b := hand_char_xf.basis.orthonormalized()
+			var align_rest := skeleton.get_bone_global_rest(h_idx).basis.orthonormalized()
+			var target_skel_b := _char_to_skel_basis * target_char_b * (_skel_to_char_basis * align_rest)
+			var local_q := (l_glob.inverse() * target_skel_b).orthonormalized().get_rotation_quaternion()
+			var cur_hq := skeleton.get_bone_pose_rotation(h_idx)
+			skeleton.set_bone_pose_rotation(h_idx, cur_hq.slerp(local_q, 0.75).normalized())
+			skeleton.force_update_bone_child_transform(h_idx)
+
+		# Analog finger curl from trigger/grip
+		var fingers_arr: Array = _finger_chains.get(skey, []) as Array
+		if not fingers_arr.is_empty() and grip_val > 0.02:
+			for f_bi_v in fingers_arr:
+				var f_bi: int = int(f_bi_v)
+				var f_rest := skeleton.get_bone_rest(f_bi).basis.orthonormalized().get_rotation_quaternion()
+				var curl_q := Quaternion(Vector3.RIGHT, grip_val * 0.95)
+				skeleton.set_bone_pose_rotation(f_bi, (f_rest * curl_q).normalized())
+
+	# 4. Procedural VR Foot Stepping & 2-Bone Leg IK (ground-planted feet!)
+	var hips_idx := _find_bone("Hips")
+	if hips_idx >= 0 and on_floor:
+		var hips_world := skel_xf * skeleton.get_bone_global_pose(hips_idx).origin
+		var sole_h := 0.07
+		var fwd_world := -rig_world_xf.basis.z.normalized()
+		var right_world := rig_world_xf.basis.x.normalized()
+		var ideal_l := hips_world - right_world * 0.12
+		var ideal_r := hips_world + right_world * 0.12
+		var g_l := _sample_ground(ideal_l, owner_rid, world_ref)
+		var g_r := _sample_ground(ideal_r, owner_rid, world_ref)
+		ideal_l.y = (g_l["pos"] as Vector3).y + sole_h if bool(g_l["hit"]) else rig_world_xf.origin.y + sole_h
+		ideal_r.y = (g_r["pos"] as Vector3).y + sole_h if bool(g_r["hit"]) else rig_world_xf.origin.y + sole_h
+
+		if not _vr_foot_init:
+			_vr_foot_l_world = ideal_l
+			_vr_foot_r_world = ideal_r
+			_vr_foot_init = true
+
+		if _vr_step_active_side == 0:
+			var dl := Vector2(_vr_foot_l_world.x - ideal_l.x, _vr_foot_l_world.z - ideal_l.z).length()
+			var dr := Vector2(_vr_foot_r_world.x - ideal_r.x, _vr_foot_r_world.z - ideal_r.z).length()
+			if maxf(dl, dr) > 0.28:
+				_vr_step_active_side = -1 if dl >= dr else 1
+				_vr_step_t = 0.0
+				_vr_step_from = _vr_foot_l_world if _vr_step_active_side < 0 else _vr_foot_r_world
+				_vr_step_to = (ideal_l if _vr_step_active_side < 0 else ideal_r) + fwd_world * 0.06
+		else:
+			_vr_step_t += delta / 0.22
+			var u := clampf(_vr_step_t, 0.0, 1.0)
+			var arc_p := _vr_step_from.lerp(_vr_step_to, u)
+			arc_p.y += sin(u * PI) * 0.12
+			if _vr_step_active_side < 0:
+				_vr_foot_l_world = arc_p
+			else:
+				_vr_foot_r_world = arc_p
+			if u >= 1.0:
+				_vr_step_active_side = 0
+
+		var knee_pole_skel := _char_to_skel_basis * Vector3(0.0, 0.0, -1.0)
+		solve_limb_two_bone_ik_on_skeleton("LeftUpperLeg", "LeftLowerLeg", "LeftFoot", skel_inv * _vr_foot_l_world, knee_pole_skel, 1.0)
+		solve_limb_two_bone_ik_on_skeleton("RightUpperLeg", "RightLowerLeg", "RightFoot", skel_inv * _vr_foot_r_world, knee_pole_skel, 1.0)
+
+	last_vr_ik_state = {
+		"hip_drop": _vr_hip_drop_smooth,
+		"head_pitch": head_pitch,
+		"head_yaw": head_yaw,
+		"left_arm_solved": bool(solved_hands.get("left", false)),
+		"right_arm_solved": bool(solved_hands.get("right", false)),
+		"step_side": _vr_step_active_side,
+		"foot_l": _vr_foot_l_world,
+		"foot_r": _vr_foot_r_world
+	}
+
 func _sample_ground(world_xz: Vector3, owner_rid: RID, world_ref: WorldManager) -> Dictionary:
 	var space := rig.get_world_3d().direct_space_state if (rig.is_inside_tree() and rig.get_world_3d() != null) else null
 	if space != null:
@@ -637,8 +1079,8 @@ func _solve_foot_ik_and_pelvis(delta: float, owner_rid: RID, world_ref: WorldMan
 	var hips_idx := _find_bone("Hips")
 	if hips_idx < 0:
 		return
-	var skel_xf := skeleton.global_transform
-	var skel_inv := skel_xf.affine_inverse()
+	var skel_xf: Transform3D = skeleton.global_transform if skeleton.is_inside_tree() else Transform3D.IDENTITY
+	var skel_inv: Transform3D = skel_xf.affine_inverse()
 	var sole_height := 0.07
 
 	var foot_configs := [
@@ -659,10 +1101,8 @@ func _solve_foot_ik_and_pelvis(delta: float, owner_rid: RID, world_ref: WorldMan
 		var g := _sample_ground(ft_world, owner_rid, world_ref)
 		g["anim_skel"] = ft_skel
 		if bool(g.get("hit", false)):
-			var g_skel := skel_inv * (g["pos"] as Vector3)
-			g["ground_skel"] = g_skel
-			# Only adjust pelvis for ground differences within stepable range
-			var dy := g_skel.y
+			var g_char := _skel_to_char_basis * (skel_inv * (g["pos"] as Vector3))
+			var dy := g_char.y
 			if absf(dy) <= 0.42:
 				if not has_sample or dy < min_delta_y:
 					min_delta_y = dy
@@ -677,56 +1117,40 @@ func _solve_foot_ik_and_pelvis(delta: float, owner_rid: RID, world_ref: WorldMan
 		base_hips_pos = _hips_base_pos
 	else:
 		_hips_base_pos = cur_hips_pos
-	var next_hips_pos := base_hips_pos + Vector3(0.0, _hip_y_offset, 0.0)
+	var p_idx := skeleton.get_bone_parent(hips_idx)
+	var off_skel := _char_to_skel_basis * Vector3(0.0, _hip_y_offset / maxf(0.05, _skel_unit_scale), 0.0)
+	var off_parent := skeleton.get_bone_global_pose(p_idx).basis.orthonormalized().inverse() * off_skel if p_idx >= 0 else off_skel
+	var next_hips_pos := base_hips_pos + off_parent
 	skeleton.set_bone_pose_position(hips_idx, next_hips_pos)
 	skeleton.force_update_bone_child_transform(hips_idx)
 	_hips_written_pos = next_hips_pos
 	_has_hips_ik_offset = true
 
-	var hips_basis := skeleton.get_bone_global_pose(hips_idx).basis
+	var char_up_skel := (_char_to_skel_basis * Vector3.UP).normalized()
+	var pole_fwd_skel := (_char_to_skel_basis * Vector3.FORWARD).normalized()
 	for i in range(2):
 		var g: Dictionary = samples[i]
 		if not bool(g.get("hit", false)):
 			continue
-		var hip_idx := _find_bone(String(foot_configs[i][0]))
-		var knee_idx := _find_bone(String(foot_configs[i][1]))
 		var ft_idx := _find_bone(String(foot_configs[i][2]))
-		if hip_idx < 0 or knee_idx < 0 or ft_idx < 0:
+		if ft_idx < 0:
 			continue
-
-		var p_hip := skeleton.get_bone_global_pose(hip_idx).origin
-		var p_knee := skeleton.get_bone_global_pose(knee_idx).origin
 		var p_ft := skeleton.get_bone_global_pose(ft_idx).origin
-		var l1 := maxf(0.1, p_hip.distance_to(p_knee))
-		var l2 := maxf(0.1, p_knee.distance_to(p_ft))
-
-		var ground_skel: Vector3 = g["ground_skel"]
-		var anim_sole_lift := maxf(0.0, p_ft.y - sole_height - ground_skel.y)
-		var target_ft_y := maxf(p_ft.y, ground_skel.y + sole_height) if p_ft.y > ground_skel.y + sole_height + 0.02 else ground_skel.y + sole_height
-		# Blend smoothly so swing lift is preserved while planted foot hugs exact terrain height
+		var g_skel := skel_inv * (g["pos"] as Vector3)
+		var anim_sole_lift := maxf(0.0, (p_ft - g_skel).dot(char_up_skel) - sole_height / maxf(0.05, _skel_unit_scale))
 		var plant_weight := clampf(1.0 - (anim_sole_lift / 0.14), 0.0, 1.0)
-		var target_skel := Vector3(p_ft.x, lerpf(p_ft.y, target_ft_y, maxf(plant_weight, 0.85 if p_ft.y < ground_skel.y + sole_height else 0.0)), p_ft.z)
-
-		# Derive knee pole from pelvis forward (-Z) slightly biased toward animated knee direction
-		var pelv_fwd := -(hips_basis.z).normalized()
-		var anim_knee_off := (p_knee - (p_hip + p_ft) * 0.5)
-		var pole := (pelv_fwd * 0.75 + Vector3(anim_knee_off.x, 0.0, anim_knee_off.z) * 0.25).normalized()
-
-		var ik := solve_two_bone_ik(p_hip, target_skel, l1, l2, pole)
-		var upper_b: Basis = ik["upper_basis"]
-		var lower_b: Basis = ik["lower_basis"]
-		var local_u := (hips_basis.inverse() * upper_b).orthonormalized()
-		var local_l := (upper_b.inverse() * lower_b).orthonormalized()
-		skeleton.set_bone_pose_rotation(hip_idx, local_u.get_rotation_quaternion())
-		skeleton.set_bone_pose_rotation(knee_idx, local_l.get_rotation_quaternion())
-		skeleton.force_update_bone_child_transform(hip_idx)
+		if plant_weight <= 0.05:
+			continue
+		var target_skel := p_ft + char_up_skel * ((g_skel + char_up_skel * (sole_height / maxf(0.05, _skel_unit_scale)) - p_ft).dot(char_up_skel))
+		solve_limb_two_bone_ik_on_skeleton(String(foot_configs[i][0]), String(foot_configs[i][1]), String(foot_configs[i][2]), target_skel, pole_fwd_skel, maxf(plant_weight, 0.75))
 
 		# Align ankle cleanly to sloped terrain when foot is near ground contact
-		if plant_weight > 0.05:
+		var knee_idx := _find_bone(String(foot_configs[i][1]))
+		if knee_idx >= 0:
 			var n_world: Vector3 = g["normal"]
 			var n_skel := (skel_inv.basis * n_world).normalized()
-			var slope_align := Quaternion(Vector3.UP, n_skel)
-			var lower_global_rot := skeleton.get_bone_global_pose(knee_idx).basis.get_rotation_quaternion()
+			var slope_align := Quaternion(char_up_skel, n_skel)
+			var lower_global_rot := skeleton.get_bone_global_pose(knee_idx).basis.orthonormalized().get_rotation_quaternion()
 			var anim_ft_local := skeleton.get_bone_pose_rotation(ft_idx)
 			var target_ft_local := lower_global_rot.inverse() * slope_align * (lower_global_rot * anim_ft_local)
 			skeleton.set_bone_pose_rotation(ft_idx, anim_ft_local.slerp(target_ft_local, plant_weight * 0.85))
@@ -788,6 +1212,8 @@ func _apply_upper_body_look_at(delta: float, yaw_rad: float, pitch_rad: float) -
 		["Head", 0.32, 0.34]
 	]
 	_has_look_at_offset = true
+	var char_up_skel := (_char_to_skel_basis * Vector3.UP).normalized()
+	var char_right_skel := (_char_to_skel_basis * Vector3.RIGHT).normalized()
 	for item in chain:
 		var idx := _find_bone(String(item[0]))
 		if idx < 0 or idx >= skeleton.get_bone_count():
@@ -800,16 +1226,15 @@ func _apply_upper_body_look_at(delta: float, yaw_rad: float, pitch_rad: float) -
 		else:
 			_look_at_base_q[idx] = cur_q
 
-		# Express skeleton-space UP/RIGHT in parent bone's current pose space for pre-multiplication:
-		# new_pose = parent_inv * Q_skel * parent * base_q = Q_parent * base_q
+		# Express character-space UP/RIGHT in parent bone's current pose space for pre-multiplication.
 		var parent_idx := skeleton.get_bone_parent(idx)
-		var up_ax := Vector3.UP
-		var right_ax := Vector3.RIGHT
+		var up_ax := char_up_skel
+		var right_ax := char_right_skel
 		if parent_idx >= 0:
 			var p_basis := skeleton.get_bone_global_pose(parent_idx).basis.orthonormalized()
 			var p_inv := p_basis.inverse()
-			var u := p_inv * Vector3.UP
-			var r := p_inv * Vector3.RIGHT
+			var u := p_inv * char_up_skel
+			var r := p_inv * char_right_skel
 			if u.length_squared() > 1e-6:
 				up_ax = u.normalized()
 			if r.length_squared() > 1e-6:

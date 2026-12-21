@@ -64,9 +64,12 @@ func execute_command(raw_input: String) -> String:
 		return ""
 	var cmd := parts[0].to_lower()
 	var args: PackedStringArray = parts.slice(1)
-	if story_system:
+	var out := _dispatch_command(cmd, args)
+	if story_system and not out.begins_with("Unknown command"):
 		story_system.unlock_achievement("command_architect")
+	return out
 
+func _dispatch_command(cmd: String, args: PackedStringArray) -> String:
 	match cmd:
 		"help", "?":
 			return _cmd_help(args)
@@ -133,8 +136,12 @@ func execute_command(raw_input: String) -> String:
 			return _cmd_banner(args)
 		"cutscene":
 			return _cmd_cutscene(args)
-		"mission":
+		"mission", "quest", "quests":
 			return _cmd_mission(args)
+		"creative":
+			return _cmd_creative(args)
+		"keybinds", "keys", "controls":
+			return _cmd_keybinds(args)
 		"achievement", "ach":
 			return _cmd_achievement(args)
 		"compass", "nav":
@@ -200,6 +207,8 @@ func _cmd_fly() -> String:
 	player.is_flying = not player.is_flying
 	if player.is_flying:
 		player.velocity.y = 0.0
+		if story_system:
+			story_system.unlock_achievement("creative_wings")
 	return "Creative Flight: %s (Space=Up, Ctrl=Down, Shift=Fast)" % ("ENABLED" if player.is_flying else "DISABLED")
 
 func _cmd_god() -> String:
@@ -247,6 +256,10 @@ func _cmd_pathway(args: PackedStringArray) -> String:
 	progression.pathway = chosen
 	if progression.sequence_rank >= 10:
 		progression.sequence_rank = 9
+	progression.recompute_derived_pools()
+	progression.spirituality = progression.max_spirituality
+	if combat:
+		combat.loadout_changed.emit()
 	progression.stats_changed.emit()
 	return "Pathway changed to [%s] (Seq %d)!" % [chosen, progression.sequence_rank]
 
@@ -313,17 +326,24 @@ func _cmd_give(args: PackedStringArray) -> String:
 			combat.loadout_changed.emit()
 			if story_system:
 				story_system.set_stat_max("weapon", 1, progression)
+				story_system.unlock_achievement("armed_and_ready")
+				story_system.notify("weapon", 1, progression)
 			return "Gave Mythic [%s] (Index %d, Equipped to Slot [2])." % [w["name"], idx]
 		"hook":
 			var hid := clampi(int(args[1]) if args.size() > 1 else 1, 0, GameCatalog.GRAPPLING_HOOK_SPECS.size() - 1)
 			combat.acquire_hook(hid)
 			combat.active_slot = 3
 			combat.loadout_changed.emit()
+			if story_system:
+				story_system.unlock_achievement("hooked_in")
+				story_system.notify("hook", 1, progression)
 			return "Gave Grappling Hook Tier %d (Equipped to Slot [3])." % hid
 		"banner":
 			if story_system:
 				story_system.neutral_banner_owned = true
 				story_system.neutral_banner_active = true
+				story_system.unlock_achievement("neutral_envoy")
+				story_system.notify("banner", 1, progression)
 				return "Gave & Raised the Neutral Banner (Race Standing locked to Neutral 1.0x)."
 			return "Story system unavailable."
 		"armor":
@@ -427,6 +447,8 @@ func _cmd_camera(args: PackedStringArray) -> String:
 		if settings_system:
 			settings_system.camera_view = player.camera_perspective
 			settings_system.save_settings()
+		if story_system:
+			story_system.unlock_achievement("new_perspective")
 		return "Cycled camera perspective [F5]."
 	var mode := args[0].to_lower()
 	match mode:
@@ -441,6 +463,8 @@ func _cmd_camera(args: PackedStringArray) -> String:
 	if settings_system:
 		settings_system.camera_view = player.camera_perspective
 		settings_system.save_settings()
+	if story_system:
+		story_system.unlock_achievement("new_perspective")
 	return "Camera perspective set to [%s]." % SettingsSystem.CAMERA_VIEWS[player.camera_perspective]
 
 func _cmd_duel(args: PackedStringArray) -> String:
@@ -497,6 +521,8 @@ func _cmd_duel(args: PackedStringArray) -> String:
 			if player:
 				player.status_message.emit("★ DUEL VICTORY vs %s! (+%dg, +150 XP | Total Wins: %d)" % [sp_def.replace("_", " "), gold_gain, duel_wins])
 		)
+		if enemy_spawn_hook.is_valid():
+			enemy_spawn_hook.call(enemy, matched)
 		active_duel_enemy = enemy
 		world.spawn_vfx_burst(pos + Vector3(0, 1.0, 0), Color(1.0, 0.78, 0.20, 0.85), 2.0, true)
 		return "1v1 DUEL STARTED vs [%s] (Lvl %d, %s)! Defeat them for +120g, +150 XP & guaranteed Special Drop!" % [matched.replace("_", " "), lvl, enemy.creature_class]
@@ -613,10 +639,20 @@ func _cmd_killall() -> String:
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if node is EnemyEntity:
 			var e := node as EnemyEntity
-			e.hp = 0.0
-			e._die_and_respawn()
+			if e.is_tamed:
+				continue
+			if e.is_duel_opponent and e == active_duel_enemy:
+				active_duel_enemy = null
+			e.hp = e.max_hp
+			e.stun_timer = 0.0
+			e.knocked_out_timer = 0.0
+			if e.name.begins_with("Summoned_") or e.name.begins_with("Duel_") or e.name.begins_with("CreativeSpawn_"):
+				e.queue_free()
+			else:
+				e.global_position = e.spawn_origin
+				e.velocity = Vector3.ZERO
 			count += 1
-	return "Defeated/reset %d active creatures." % count
+	return "Cleared/reset %d wild & summoned creatures (tamed mounts spared)." % count
 
 func _cmd_tp(args: PackedStringArray) -> String:
 	if player == null or args.size() < 3:
@@ -637,7 +673,9 @@ func _cmd_tpbiome(args: PackedStringArray) -> String:
 		"desert": Vector3(88, 5.0, -76),
 		"tundra": Vector3(-86, 8.0, 68),
 		"ashlands": Vector3(12, 8.0, -112),
-		"harbor": Vector3(132, 3.0, 8)
+		"harbor": Vector3(132, 3.0, 8),
+		"ironspire": Vector3(72, 4.0, 48),
+		"embercliff": Vector3(72, 4.0, 48)
 	}
 	if args.is_empty() or args[0].to_lower() == "list":
 		return "Biomes: " + ", ".join(biome_spots.keys())
@@ -843,6 +881,9 @@ func _cmd_banner(args: PackedStringArray) -> String:
 		return "Usage: /banner <on|off>"
 	story_system.neutral_banner_owned = true
 	story_system.neutral_banner_active = args[0].to_lower() in ["on", "true", "1"]
+	if story_system.neutral_banner_active:
+		story_system.unlock_achievement("neutral_envoy")
+		story_system.notify("banner", 1, progression)
 	return "Neutral Banner: %s." % ("RAISED (Neutral 1.0x)" if story_system.neutral_banner_active else "LOWERED")
 
 func _cmd_cutscene(args: PackedStringArray) -> String:
@@ -851,27 +892,68 @@ func _cmd_cutscene(args: PackedStringArray) -> String:
 	dialogue_system.play_cutscene(args[0].to_lower())
 	return "Playing voiced cutscene [%s]..." % args[0].to_lower()
 
+func _cmd_creative(_args: PackedStringArray) -> String:
+	var hud_node: Node = get_parent().get_node_or_null("HUD") if get_parent() != null else null
+	if hud_node != null and hud_node.has_method("toggle_creative_menu"):
+		hud_node.call("toggle_creative_menu", true)
+		return "Opened Creative Spawn Menu! Press [E] or [I] anytime."
+	return _cmd_gamemode(PackedStringArray(["creative"]))
+
+func _cmd_keybinds(args: PackedStringArray) -> String:
+	if settings_system == null:
+		return "Settings system unavailable."
+	if args.is_empty():
+		return "Keyboard Preset: [%s] | Usage: /keybinds <default|minecraft>" % settings_system.keyboard_preset
+	var want := args[0].to_lower()
+	if want not in ["default", "minecraft"]:
+		return "Usage: /keybinds <default|minecraft>"
+	settings_system.keyboard_preset = want
+	settings_system.apply_keyboard_preset(want)
+	settings_system.apply_all(player, world, optimizer, dialogue_system)
+	return "Keyboard preset set to [%s] (%s)." % [want.capitalize(), "E=Inventory, Shift=Crouch, Ctrl=Sprint, R=Interact" if want == "minecraft" else "E=Interact, I=Inventory, Shift=Sprint, Ctrl=Crouch"]
+
 func _cmd_mission(args: PackedStringArray) -> String:
 	if story_system == null or progression == null:
 		return "Story system unavailable."
 	if args.is_empty() or args[0].to_lower() == "list":
-		return "Main IDs: act1_01..act1_40, act2_01..act2_40 | Side IDs: sq_01..sq_20 (legacy aliases supported) | " + story_system.get_active_quest_hud_line()
-	if args[0].to_lower() == "complete" and args.size() > 1:
+		return "Main IDs: act1_01..act1_40, act2_01..act2_40 | Side IDs: sq_01..sq_20 | " + story_system.get_active_quest_hud_line()
+	var sub := args[0].to_lower()
+	if sub == "track" and args.size() > 1:
+		if story_system.has_method("set_tracked_quest") and bool(story_system.call("set_tracked_quest", args[1])):
+			return "Now tracking quest [%s]." % args[1]
+		return "Unknown quest ID '%s'." % args[1]
+	if sub == "complete" and args.size() > 1:
 		var mid := args[1]
-		story_system.complete_main_mission(mid, progression)
-		story_system.complete_side_mission(mid, progression)
+		var ok_m := story_system.complete_main_mission(mid, progression)
+		var ok_s := story_system.complete_side_mission(mid, progression)
+		if not ok_m and not ok_s:
+			return "Unknown or already completed mission '%s'." % mid
 		return "Completed mission [%s]." % mid
-	return "Usage: /mission <list|complete <id>>"
+	return "Usage: /mission <list|track <id>|complete <id>>"
 
 func _cmd_achievement(args: PackedStringArray) -> String:
 	if story_system == null or args.is_empty():
-		return "Usage: /achievement <id|all>"
-	if args[0].to_lower() == "all":
+		return "Usage: /achievement <id|all|list>"
+	var tok := args[0].to_lower()
+	if tok == "list":
+		var done := 0
 		for k in story_system.achievements.keys():
-			story_system.unlock_achievement(String(k))
-		return "Unlocked all %d Achievements!" % story_system.achievements.size()
-	story_system.unlock_achievement(args[0])
-	return "Triggered achievement [%s]." % args[0]
+			if bool(story_system.achievements[k].get("unlocked", false)):
+				done += 1
+		return "Achievements: %d / %d unlocked. Open [J] -> Achievements tab to browse all." % [done, story_system.achievements.size()]
+	if tok == "all":
+		var unlocked_n := 0
+		for k in story_system.achievements.keys():
+			if not bool(story_system.achievements[k].get("unlocked", false)):
+				story_system.achievements[k]["unlocked"] = true
+				unlocked_n += 1
+		if unlocked_n > 0:
+			story_system.achievement_unlocked.emit("All %d Achievements Unlocked!" % story_system.achievements.size(), "Completed every milestone in the realm.")
+		return "Unlocked %d remaining achievements (%d total)!" % [unlocked_n, story_system.achievements.size()]
+	if not story_system.achievements.has(args[0]):
+		return "Unknown achievement ID '%s'." % args[0]
+	var ok_a := story_system.unlock_achievement(args[0])
+	return "Unlocked achievement [%s]!" % args[0] if ok_a else "Achievement [%s] was already unlocked." % args[0]
 
 func _cmd_save(args: PackedStringArray = PackedStringArray()) -> String:
 	if save_manager == null:

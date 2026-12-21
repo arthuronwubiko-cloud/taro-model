@@ -37,6 +37,8 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 | `/heal` | — | *(none)* | Fully restores HP, Stamina, Spirituality, Hunger (`100%`), and Hydration (`100%`). | `/heal` |
 | `/speed <mult>` | — | Any number `0.5` – `5.0` (default `1.0`) | Multiplies your walking, sprinting, vehicle, and Creative Flight speed. | `/speed 2.5` |
 | `/camera <view>` | `/cam`, `/view`, `/pov` | `first` (`1`, `fp`), `third` (`back`, `2`), `front` (`selfie`, `3`), or `cycle` | Switches between all 3 Minecraft-style camera perspectives: **First-Person**, **Third-Person Back**, and **Third-Person Front** (also bound to **`F5`**). | `/camera first` |
+| `/creative` | — | *(none)* | Opens the **Minecraft-Style Creative Spawn Menu** (also bound to **`[E]` / `[I]`** in Creative Mode), with 9 searchable tabs to spawn/grant/equip/place/summon items, gear, fruits, buildings, creatures, NPCs, pathways, sequences, races, and quick actions. | `/creative` |
+| `/keybinds <preset>` | `/keys`, `/controls` | `default` **or** `minecraft` | Switches between **Default** (`E`=Interact, `I`=Inventory, `Shift`=Sprint, `Ctrl`=Crouch) and **Minecraft** (`E`=Inventory/Creative, `Shift`=Crouch, `Ctrl`=Sprint, `R`=Interact) keyboard presets and persists the choice in settings. | `/keybinds minecraft` |
 | `/torch` | — | *(none)* | Toggles your handheld torch ON/OFF (handled by `HUDController.submit_chat_or_command`; also bound to **`[B]`**). | `/torch` |
 
 ---
@@ -229,8 +231,8 @@ Control your heading, move directly by compass bearing, auto-walk hands-free tow
 | `/favorability <race> <val>` | `/favor` | `<race>` = any of the 10 Races; `<val>` = `-35` (Distrusted) to `+35` (Honored) | Sets regional standing for that race, immediately changing merchant prices and NPC dialogue. | `/favorability Dragonborn 35` |
 | `/banner <state>` | — | `on` / `true` / `1` **or** `off` / `false` / `0` | Grants and raises/lowers the Neutral Banner (locks trade prices to `1.0×`). | `/banner on` |
 | `/cutscene <id>` | — | `prologue`, `awakening`, `tinkertown_arrival` | Replays any voiced cutscene with typewriter subtitles. | `/cutscene tinkertown_arrival` |
-| `/mission <action>` | — | `list` **or** `complete <id>` | Lists or completes any Main or Side Mission ID below. | `/mission complete m3_tinkertown` |
-| `/achievement <id>` | `/ach` | Any Achievement ID below **or** `all` | Unlocks a specific achievement or all 140 achievements at once. | `/achievement all` |
+| `/mission <action>` | `/quest`, `/quests` | `list`, `track <id>`, **or** `complete <id>` | Lists missions, pins a mission to the HUD Active Quest Tracker & gold compass marker, or force-completes any Main or Side Mission ID below. | `/mission track act1_01` |
+| `/achievement <id>` | `/ach` | `list`, any Achievement ID below, **or** `all` | Lists unlocked/total achievement progress, unlocks a specific achievement, or unlocks all 140 achievements at once. | `/achievement list` |
 | `/save [slot]` | — | *(none)* = `manual` **or** `manual` / `auto` | Saves level, stats, gold, gear, materials, quests, achievements, skill tree, auras, race, position, **world seed**, and flushes all ZSTD **chunk region edits & Fog-of-War**. `manual` → `user://legends_of_taros_save.zstd`, `auto` → `user://taros_autosave.zstd`. | `/save` · `/save auto` |
 | `/load [slot]` | `/continue` | *(none)* = most recent slot **or** `manual` / `auto` | Loads a save (default: most recent slot, matching Starter Menu CONTINUE) and restores its world seed, sculpted chunks, placed structures, respawn bed, and JourneyMap Fog-of-War. | `/load` · `/load manual` |
 

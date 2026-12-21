@@ -23,7 +23,7 @@ static func migrate(payload: Dictionary) -> Dictionary:
 		var raw_weapons = combat_data.get("weapons", [])
 		var has_weapon := raw_weapons is Array and (raw_weapons as Array).size() > 0
 		migrated["core_loop"] = {
-			"active": not has_shrine or has_weapon,
+			"active": true,
 			"completed": false,
 			"stage": 2 if has_shrine and has_weapon else (1 if has_shrine else 0),
 			"attack_count": 0,
