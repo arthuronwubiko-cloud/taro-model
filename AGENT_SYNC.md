@@ -22,6 +22,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 23:56:33 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-52a3a2b -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `52a3a2b`: ci(release): parallelize verify, win/linux, and macos export jobs with race-safe staging
+- **Files:** `.github/workflows/release.yml`, `scripts/package-release.mjs`, `scripts/test-package-release.mjs`, `scripts/upload-release-staging.mjs` | **Branch/Commit:** `main @ 52a3a2b` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-21 23:26:16 UTC — `arthuronwubiko-cloud/devbox` [DONE] <!-- entry_id:23898bb7fd86 -->
 - **Agent Mix:** primary agent
 - **Task & Changes:** v1.7.2: Race attachments, full-body + VR articulation, Creative Menu, Minecraft keybinds, quest/achievement/skill-tree fixes, tests & docs — Fixed all 10 racial body-part attachments, added full-body + OpenXR VR procedural articulation, added 9-tab Creative Spawn Menu, added Minecraft keyboard preset + F3 overlay, fixed quest/bounty/achievement/skill-tree systems + tabbed [J] Journal + 140-achievement browser + tracker HUD/compass, added 2 new & expanded 2 test suites, updated docs, bumped version 1.7.1 -> 1.7.2
