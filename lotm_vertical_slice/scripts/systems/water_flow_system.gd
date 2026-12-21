@@ -144,10 +144,14 @@ var _step_count: int = 0
 var _visual_root: Node3D = null
 var _visual_materials: Dictionary = {}
 var _visual_dirty: bool = true
+var _foam_ripples: Array[Dictionary] = []
+var _foam_anim_time: float = 0.0
 var auto_simulate: bool = true
 
 
 func _process(delta: float) -> void:
+	if delta > 0.0 and _visual_root != null and is_instance_valid(_visual_root):
+		update_water_visuals(delta)
 	if not auto_simulate or _cells.is_empty():
 		return
 	tick(delta)
@@ -1008,6 +1012,22 @@ func _ensure_canal_stone_material(key: String, col: Color, rough: float = 0.84, 
 	return mat
 
 
+func _ensure_foam_ripple_material() -> StandardMaterial3D:
+	if _visual_materials.has("water_foam_chevron"):
+		return _visual_materials["water_foam_chevron"] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.84, 0.96, 1.0, 0.62)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.16
+	mat.metallic = 0.04
+	mat.emission_enabled = true
+	mat.emission = Color(0.66, 0.90, 1.0)
+	mat.emission_energy_multiplier = 0.28
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_visual_materials["water_foam_chevron"] = mat
+	return mat
+
+
 func build_water_channel_visuals(parent: Node3D) -> Node3D:
 	if parent == null:
 		return null
@@ -1024,9 +1044,13 @@ func build_water_channel_visuals(parent: Node3D) -> Node3D:
 		_visual_root.name = "WaterFlowVisuals"
 		parent.add_child(_visual_root)
 
+	_foam_ripples.clear()
+	_foam_anim_time = 0.0
+
 	var stone_bed_mat := _ensure_canal_stone_material("canal_bed_stone", Color(0.46, 0.45, 0.43), 0.88)
 	var stone_curb_mat := _ensure_canal_stone_material("canal_curb_stone", Color(0.68, 0.66, 0.62), 0.80)
 	var brass_spout_mat := _ensure_canal_stone_material("canal_brass_spout", Color(0.82, 0.64, 0.26), 0.32, 0.78)
+	var foam_mat := _ensure_foam_ripple_material()
 	var has_terrain: bool = parent.has_method("get_terrain_height")
 
 	for cell_var in _cells.keys():
@@ -1105,6 +1129,70 @@ func build_water_channel_visuals(parent: Node3D) -> Node3D:
 				mesh_inst.add_child(spout_mi)
 
 		var flow_vel: Vector3 = get_flow_velocity_at_cell(c)
+
+		# Subtle scrolling white/cyan foam chevron ripples on water cells (attached as children of FluidCell!)
+		if ftype == "water":
+			if falling:
+				var fall_span: float = tier_step_y + 0.06
+				for fi in range(2):
+					var f_streak := MeshInstance3D.new()
+					f_streak.name = "WaterFoamFall_%d" % fi
+					var f_box := BoxMesh.new()
+					f_box.size = Vector3(0.52, 0.16, strip_w * 0.62)
+					f_streak.mesh = f_box
+					f_streak.material_override = foam_mat
+					f_streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					mesh_inst.add_child(f_streak)
+					_foam_ripples.append({
+						"node": f_streak,
+						"mode": "fall",
+						"dir": Vector3(0.0, -1.0, 0.0),
+						"speed": 1.45,
+						"phase": float(fi) * 0.5,
+						"span": fall_span,
+						"base_y": 0.0,
+					})
+			else:
+				var horiz := Vector2(flow_vel.x, flow_vel.z)
+				var h_speed: float = horiz.length()
+				var dir_vec := Vector3(1.0, 0.0, 0.0)
+				var anim_speed: float = 0.32
+				var ripple_count: int = 1
+				if h_speed > 0.05:
+					var h_norm: Vector2 = horiz / h_speed
+					dir_vec = Vector3(h_norm.x, 0.0, h_norm.y)
+					anim_speed = clampf(h_speed * 0.38, 0.55, 1.85)
+					ripple_count = 2
+				var yaw_rad: float = atan2(-dir_vec.z, dir_vec.x)
+				var surf_y: float = strip_h * 0.5 + 0.014
+				for ri in range(ripple_count):
+					var chevron := Node3D.new()
+					chevron.name = "WaterFoamChevron_%d" % ri
+					chevron.position = Vector3(0.0, surf_y, 0.0)
+					chevron.rotation.y = yaw_rad
+					mesh_inst.add_child(chevron)
+					# Two angled foam wings forming a sleek downstream chevron ripple
+					for wing_s in [-1.0, 1.0]:
+						var wing := MeshInstance3D.new()
+						wing.name = "FoamWing_%s" % ("L" if wing_s < 0.0 else "R")
+						var wbox := BoxMesh.new()
+						wbox.size = Vector3(0.46, 0.018, 0.10)
+						wing.mesh = wbox
+						wing.position = Vector3(-0.10, 0.0, wing_s * 0.17)
+						wing.rotation_degrees = Vector3(0.0, wing_s * 32.0, 0.0)
+						wing.material_override = foam_mat
+						wing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						chevron.add_child(wing)
+					_foam_ripples.append({
+						"node": chevron,
+						"mode": "flow",
+						"dir": dir_vec,
+						"speed": anim_speed,
+						"phase": float(ri) * 0.5 + fposmod(float(c.x * 7 + c.z * 13) * 0.17, 0.5),
+						"span": CELL_SIZE * 0.72,
+						"base_y": surf_y,
+					})
+
 		mesh_inst.set_meta("cell", c)
 		mesh_inst.set_meta("fluid_type", ftype)
 		mesh_inst.set_meta("subtype", String(data.get("subtype", "")))
@@ -1114,7 +1202,45 @@ func build_water_channel_visuals(parent: Node3D) -> Node3D:
 		_visual_root.add_child(mesh_inst)
 
 	_visual_dirty = false
+	update_water_visuals(0.0)
 	return _visual_root
+
+
+func update_water_visuals(delta_sec: float) -> void:
+	if _visual_root == null or not is_instance_valid(_visual_root):
+		return
+	if delta_sec > 0.0:
+		_foam_anim_time += delta_sec
+	for entry in _foam_ripples:
+		var rnode: Node3D = entry.get("node", null) as Node3D
+		if rnode == null or not is_instance_valid(rnode):
+			continue
+		var speed: float = float(entry.get("speed", 0.6))
+		var span: float = float(entry.get("span", 1.2))
+		var u: float = fposmod(float(entry.get("phase", 0.0)) + _foam_anim_time * speed, 1.0)
+		var offset_along: float = (u - 0.5) * span
+		var dir: Vector3 = entry.get("dir", Vector3.RIGHT) as Vector3
+		var base_y: float = float(entry.get("base_y", 0.0))
+		rnode.position = Vector3(0.0, base_y, 0.0) + dir * offset_along
+		var fade_s: float = clampf(sin(u * PI) * 1.15, 0.22, 1.0)
+		rnode.scale = Vector3(fade_s, 1.0, fade_s)
+
+
+func get_foam_ripple_count() -> int:
+	return _foam_ripples.size()
+
+
+func get_foam_ripple_nodes() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for entry in _foam_ripples:
+		var n: Node3D = entry.get("node", null) as Node3D
+		if n != null and is_instance_valid(n):
+			out.append(n)
+	return out
+
+
+func get_foam_anim_time() -> float:
+	return _foam_anim_time
 
 
 # ---------------------------------------------------------------------------

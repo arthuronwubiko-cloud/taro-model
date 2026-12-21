@@ -182,6 +182,23 @@ func _ready() -> void:
 	modular_smeltery_system.name = "ModularSmelteryForgingSystem"
 	modular_smeltery_system.set_water_flow_system(water_flow_system)
 	add_child(modular_smeltery_system)
+	modular_smeltery_system.add_fuel("coal", 1.0)
+	var smeltery_pos := Vector3(29.5, 0.0, 47.0)
+	var smeltery_candidates: Array[Vector2] = [
+		Vector2(29.5, 47.0),
+		Vector2(26.8, 50.5),
+		Vector2(32.5, 49.0),
+		Vector2(18.5, 51.5),
+	]
+	for cand in smeltery_candidates:
+		var gy: float = world_manager.get_terrain_height(cand.x, cand.y) if world_manager != null else 0.0
+		var test_p := Vector3(cand.x, gy, cand.y)
+		if world_manager == null or world_manager.is_position_inside_building(test_p, 3.0).is_empty():
+			smeltery_pos = test_p
+			break
+	var smeltery_vis: Node3D = modular_smeltery_system.build_diegetic_smeltery_visuals(world_manager, smeltery_pos)
+	if smeltery_vis != null:
+		smeltery_vis.rotation.y = -0.65
 
 	create_kinetics_system = CreateKineticsSystem.new()
 	create_kinetics_system.name = "CreateKineticsSystem"

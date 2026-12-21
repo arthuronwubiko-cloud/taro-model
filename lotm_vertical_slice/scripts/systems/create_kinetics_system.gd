@@ -338,11 +338,15 @@ var stress_utilization_pct: float = 0.0
 var is_overstressed: bool = false
 
 ## 3D Steampunk Mill visuals
+const CONVEYOR_TRACK_SPAN_M: float = 3.2
 var _visual_root: Node3D = null
 var _visual_parts: Dictionary = {}
 var _visual_angles_rad: Dictionary = {}
 var _visual_node_bindings: Dictionary = {}
 var _press_phase_rad: float = 0.0
+var _conveyor_items: Array[Dictionary] = []
+var _conveyor_rollers: Array[Node3D] = []
+var _conveyor_progress: float = 0.0
 
 
 func set_water_flow_system(wfs: WaterFlowSystem) -> void:
@@ -1104,6 +1108,7 @@ func setup_dawnlight_town_mill(aqueduct_origin: Vector3i = Vector3i(6, 0, 21)) -
 		"small_cog": "town_small_cog",
 		"flywheel": "town_small_cog",
 		"press": "town_mechanical_press",
+		"conveyor": "town_small_cog",
 	}
 
 	return evaluate_network()
@@ -1140,6 +1145,9 @@ func build_steampunk_mill_visuals(parent: Node3D, base_pos: Vector3 = Vector3.IN
 
 	_visual_parts.clear()
 	_visual_angles_rad.clear()
+	_conveyor_items.clear()
+	_conveyor_rollers.clear()
+	_conveyor_progress = 0.0
 
 	var origin: Vector3 = base_pos
 	if origin == Vector3.INF:
@@ -1325,12 +1333,105 @@ func build_steampunk_mill_visuals(parent: Node3D, base_pos: Vector3 = Vector3.IN
 	press_head.material_override = mat_iron
 	_visual_root.add_child(press_head)
 
+	# 6. Animated Steampunk Conveyor Belt w/ 5 Gliding Brass/Copper Ingots & Cogs
+	var mat_belt := _make_material(Color(0.16, 0.15, 0.14), 0.04, 0.88)
+	var conveyor := Node3D.new()
+	conveyor.name = "SteampunkConveyorBelt"
+	conveyor.position = Vector3(1.55, 0.44, 3.8)
+	_visual_root.add_child(conveyor)
+
+	var track := MeshInstance3D.new()
+	track.name = "ConveyorBeltTrack"
+	var track_mesh := BoxMesh.new()
+	track_mesh.size = Vector3(CONVEYOR_TRACK_SPAN_M + 0.44, 0.14, 0.66)
+	track.mesh = track_mesh
+	track.material_override = mat_belt
+	conveyor.add_child(track)
+
+	# Riveted brass side guide rails & grounded support stanchions
+	for rz in [-0.36, 0.36]:
+		var rail := MeshInstance3D.new()
+		rail.name = "ConveyorRail_%s" % ("N" if rz < 0.0 else "S")
+		var rail_mesh := BoxMesh.new()
+		rail_mesh.size = Vector3(CONVEYOR_TRACK_SPAN_M + 0.50, 0.18, 0.06)
+		rail.mesh = rail_mesh
+		rail.position = Vector3(0.0, 0.03, rz)
+		rail.material_override = mat_brass
+		conveyor.add_child(rail)
+	for lx in [-1.55, 0.0, 1.55]:
+		var leg := MeshInstance3D.new()
+		leg.name = "ConveyorLeg_%.1f" % lx
+		var leg_mesh := BoxMesh.new()
+		leg_mesh.size = Vector3(0.16, 0.44, 0.70)
+		leg.mesh = leg_mesh
+		leg.position = Vector3(lx, -0.22, 0.0)
+		leg.material_override = mat_oak
+		conveyor.add_child(leg)
+
+	# Twin rotating iron/brass belt drive rollers
+	for rx in [-(CONVEYOR_TRACK_SPAN_M * 0.5 + 0.22), (CONVEYOR_TRACK_SPAN_M * 0.5 + 0.22)]:
+		var roller_pivot := Node3D.new()
+		roller_pivot.name = "ConveyorRoller_%s" % ("L" if rx < 0.0 else "R")
+		roller_pivot.position = Vector3(rx, 0.0, 0.0)
+		conveyor.add_child(roller_pivot)
+		var roller_mi := MeshInstance3D.new()
+		roller_mi.name = "RollerCylinder"
+		var r_cyl := CylinderMesh.new()
+		r_cyl.top_radius = 0.12
+		r_cyl.bottom_radius = 0.12
+		r_cyl.height = 0.78
+		r_cyl.radial_segments = 10
+		roller_mi.mesh = r_cyl
+		roller_mi.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		roller_mi.material_override = mat_iron
+		roller_pivot.add_child(roller_mi)
+		_conveyor_rollers.append(roller_pivot)
+
+	# 5 Gliding Brass/Copper Ingots & Stamped Brass Cogs along the belt
+	var item_count: int = 5
+	for ii in range(item_count):
+		var item_node := Node3D.new()
+		item_node.name = "ConveyorIngot_%d" % ii
+		var base_u: float = float(ii) / float(item_count)
+		var start_x: float = lerpf(-CONVEYOR_TRACK_SPAN_M * 0.5, CONVEYOR_TRACK_SPAN_M * 0.5, base_u)
+		item_node.position = Vector3(start_x, 0.14, 0.0)
+		conveyor.add_child(item_node)
+
+		var is_cog: bool = (ii % 3 == 2)
+		var is_copper: bool = (ii % 2 == 1)
+		if is_cog:
+			var cog_mi := MeshInstance3D.new()
+			cog_mi.name = "StampedBrassCog"
+			var cog_cyl := CylinderMesh.new()
+			cog_cyl.top_radius = 0.18
+			cog_cyl.bottom_radius = 0.18
+			cog_cyl.height = 0.08
+			cog_cyl.radial_segments = 8
+			cog_mi.mesh = cog_cyl
+			cog_mi.material_override = mat_brass
+			item_node.add_child(cog_mi)
+		else:
+			var ingot_mi := MeshInstance3D.new()
+			ingot_mi.name = "CopperIngotMesh" if is_copper else "BrassIngotMesh"
+			var ingot_box := BoxMesh.new()
+			ingot_box.size = Vector3(0.32, 0.11, 0.18)
+			ingot_mi.mesh = ingot_box
+			ingot_mi.material_override = mat_copper if is_copper else mat_brass
+			item_node.add_child(ingot_mi)
+
+		_conveyor_items.append({
+			"node": item_node,
+			"base_u": base_u,
+			"is_cog": is_cog,
+		})
+
 	_visual_parts = {
 		"water_wheel": wheel_pivot,
 		"large_cog": large_cog_pivot,
 		"small_cog": small_cog_pivot,
 		"flywheel": flywheel_pivot,
 		"press": press_head,
+		"conveyor": conveyor,
 	}
 	_visual_angles_rad = {
 		"water_wheel": 0.0,
@@ -1352,6 +1453,7 @@ func update_visuals(delta_sec: float) -> void:
 		"small_cog": -WATER_WHEEL_RPM * 2.0,
 		"flywheel": -WATER_WHEEL_RPM * 2.0,
 		"press": -WATER_WHEEL_RPM * 2.0,
+		"conveyor": -WATER_WHEEL_RPM * 2.0,
 	}
 
 	for part_key in ["water_wheel", "large_cog", "small_cog", "flywheel"]:
@@ -1371,6 +1473,23 @@ func update_visuals(delta_sec: float) -> void:
 			_press_phase_rad += (press_rpm / 60.0) * TAU * delta_sec
 			press_head.position.y = 1.35 + 0.25 * absf(sin(_press_phase_rad))
 
+	var conveyor_rpm: float = absf(_resolve_visual_rpm("conveyor", absf(float(default_rpms["conveyor"]))))
+	if conveyor_rpm > 0.001:
+		var belt_cycles_per_sec: float = (conveyor_rpm / 60.0) * 0.45
+		_conveyor_progress += belt_cycles_per_sec * delta_sec
+		var roller_d_rad: float = (conveyor_rpm / 60.0) * TAU * delta_sec
+		for roller in _conveyor_rollers:
+			if roller != null and is_instance_valid(roller):
+				roller.rotation.z -= roller_d_rad
+		for item_entry in _conveyor_items:
+			var item_node: Node3D = item_entry.get("node", null) as Node3D
+			if item_node == null or not is_instance_valid(item_node):
+				continue
+			var u: float = fposmod(float(item_entry["base_u"]) + _conveyor_progress, 1.0)
+			item_node.position.x = lerpf(-CONVEYOR_TRACK_SPAN_M * 0.5, CONVEYOR_TRACK_SPAN_M * 0.5, u)
+			if bool(item_entry.get("is_cog", false)):
+				item_node.rotation.y += roller_d_rad * 0.5
+
 
 func _resolve_visual_rpm(part_key: String, fallback_rpm: float) -> float:
 	var bound_id: String = String(_visual_node_bindings.get(part_key, ""))
@@ -1381,6 +1500,19 @@ func _resolve_visual_rpm(part_key: String, fallback_rpm: float) -> float:
 
 func get_visual_angle_rad(part_key: String) -> float:
 	return float(_visual_angles_rad.get(part_key, 0.0))
+
+
+func get_conveyor_item_nodes() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for entry in _conveyor_items:
+		var n: Node3D = entry.get("node", null) as Node3D
+		if n != null and is_instance_valid(n):
+			out.append(n)
+	return out
+
+
+func get_conveyor_progress() -> float:
+	return _conveyor_progress
 
 
 func get_visual_root() -> Node3D:

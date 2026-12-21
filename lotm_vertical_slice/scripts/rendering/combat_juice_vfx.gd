@@ -15,6 +15,9 @@ const OUTLINE_DARK := Color(0.0706, 0.0784, 0.1020, 0.96)
 
 const POPUP_LIFETIME := 0.75
 const DODGE_STREAK_LIFETIME := 0.22
+const IMPACT_BURST_LIFETIME := 0.32
+const PARRY_FLASH_LIFETIME := 0.25
+const DANGER_RING_DEFAULT_LIFETIME := 0.65
 
 
 static func spawn_damage_popup(
@@ -338,3 +341,246 @@ static func update_shiny_sparkle_aura(aura: Node3D, delta: float) -> void:
 			var pulse := 0.82 + 0.34 * absf(sin(phase + float(i) * 1.1))
 			star.scale = Vector3.ONE * pulse
 			star.rotation.y += dt * 2.2
+
+
+static func spawn_impact_burst(
+	parent: Node,
+	world_pos: Vector3,
+	color: Color,
+	count: int = 8
+) -> Node3D:
+	if parent == null or not is_instance_valid(parent):
+		return null
+
+	var shard_count := clampi(count, 1, 24)
+	var root := Node3D.new()
+	root.name = "CombatImpactBurst"
+	root.set_meta("combat_juice_kind", "impact_burst")
+	root.set_meta("lifetime", IMPACT_BURST_LIFETIME)
+	root.set_meta("shard_count", shard_count)
+
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = color
+
+	var is_headless := DisplayServer.get_name() == "headless"
+	var shards: Array[MeshInstance3D] = []
+	var dirs: Array[Vector3] = []
+	var golden_angle := 2.3999632
+	for i in range(shard_count):
+		var theta := float(i) * golden_angle + randf_range(-0.22, 0.22)
+		var elev := randf_range(0.16, 0.78)
+		var dir := Vector3(cos(theta), elev, sin(theta)).normalized()
+		dirs.append(dir)
+
+		var shard := MeshInstance3D.new()
+		shard.name = "ImpactShard_%d" % i
+		var box := BoxMesh.new()
+		box.size = Vector3(0.055, 0.055, 0.26)
+		shard.mesh = box
+		shard.material_override = mat
+		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shard.rotation = Vector3(-asin(clampf(dir.y, -1.0, 1.0)), atan2(-dir.x, -dir.z), 0.0)
+		if is_headless:
+			shard.visible = false
+		root.add_child(shard)
+		shards.append(shard)
+
+	parent.add_child(root)
+	if root.is_inside_tree():
+		root.global_position = world_pos
+		var tw: Tween = root.create_tween()
+		tw.set_parallel(true)
+		for i in range(shards.size()):
+			var s := shards[i]
+			var travel := dirs[i] * randf_range(0.65, 1.35)
+			tw.tween_property(s, "position", travel, IMPACT_BURST_LIFETIME) \
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(s, "scale", Vector3(0.14, 0.14, 0.14), IMPACT_BURST_LIFETIME)
+		tw.tween_property(mat, "albedo_color:a", 0.0, IMPACT_BURST_LIFETIME)
+		tw.chain().tween_callback(func():
+			if is_instance_valid(root):
+				if DisplayServer.get_name() == "headless":
+					for s in shards:
+						if is_instance_valid(s):
+							s.mesh = null
+				root.queue_free()
+		)
+	else:
+		root.position = world_pos
+
+	return root
+
+
+static func spawn_parry_flash(parent: Node, world_pos: Vector3) -> Node3D:
+	if parent == null or not is_instance_valid(parent):
+		return null
+
+	var root := Node3D.new()
+	root.name = "CombatParryFlash"
+	root.set_meta("combat_juice_kind", "parry_flash")
+	root.set_meta("lifetime", PARRY_FLASH_LIFETIME)
+
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gold_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gold_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	gold_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	gold_mat.no_depth_test = true
+	gold_mat.albedo_color = Color(1.0, 0.86, 0.30, 0.94)
+
+	var cyan_mat := StandardMaterial3D.new()
+	cyan_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cyan_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cyan_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	cyan_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cyan_mat.no_depth_test = true
+	cyan_mat.albedo_color = Color(0.28, 0.95, 1.0, 0.96)
+
+	var is_headless := DisplayServer.get_name() == "headless"
+
+	var outer_ring := MeshInstance3D.new()
+	outer_ring.name = "ParryGoldRing"
+	var outer_torus := TorusMesh.new()
+	outer_torus.inner_radius = 0.24
+	outer_torus.outer_radius = 0.34
+	outer_torus.rings = 18
+	outer_torus.ring_segments = 8
+	outer_ring.mesh = outer_torus
+	outer_ring.material_override = gold_mat
+	outer_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if is_headless:
+		outer_ring.visible = false
+	root.add_child(outer_ring)
+
+	var inner_ring := MeshInstance3D.new()
+	inner_ring.name = "ParryCyanRing"
+	var inner_torus := TorusMesh.new()
+	inner_torus.inner_radius = 0.14
+	inner_torus.outer_radius = 0.22
+	inner_torus.rings = 16
+	inner_torus.ring_segments = 8
+	inner_ring.mesh = inner_torus
+	inner_ring.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	inner_ring.material_override = cyan_mat
+	inner_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if is_headless:
+		inner_ring.visible = false
+	root.add_child(inner_ring)
+
+	root.scale = Vector3.ONE * 0.35
+	parent.add_child(root)
+	if root.is_inside_tree():
+		root.global_position = world_pos
+		var tw: Tween = root.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(root, "scale", Vector3.ONE * 2.65, PARRY_FLASH_LIFETIME) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(gold_mat, "albedo_color:a", 0.0, PARRY_FLASH_LIFETIME)
+		tw.tween_property(cyan_mat, "albedo_color:a", 0.0, PARRY_FLASH_LIFETIME)
+		tw.chain().tween_callback(func():
+			if is_instance_valid(root):
+				if DisplayServer.get_name() == "headless":
+					if is_instance_valid(outer_ring):
+						outer_ring.mesh = null
+					if is_instance_valid(inner_ring):
+						inner_ring.mesh = null
+				root.queue_free()
+		)
+	else:
+		root.position = world_pos
+
+	return root
+
+
+static func spawn_danger_ring(
+	parent: Node,
+	world_pos: Vector3,
+	radius: float,
+	duration: float = DANGER_RING_DEFAULT_LIFETIME,
+	color: Color = Color(1.0, 0.24, 0.18, 0.72)
+) -> Node3D:
+	if parent == null or not is_instance_valid(parent):
+		return null
+
+	var r := maxf(radius, 0.5)
+	var dur := maxf(duration, 0.08)
+	var root := Node3D.new()
+	root.name = "CombatDangerRing"
+	root.set_meta("combat_juice_kind", "danger_ring")
+	root.set_meta("lifetime", dur)
+	root.set_meta("radius", r)
+
+	var outer_mat := StandardMaterial3D.new()
+	outer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	outer_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	outer_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	outer_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	outer_mat.albedo_color = Color(color.r, color.g, color.b, clampf(color.a + 0.18, 0.0, 1.0))
+
+	var fill_mat := StandardMaterial3D.new()
+	fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fill_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fill_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	fill_mat.albedo_color = Color(color.r, color.g, color.b, color.a * 0.42)
+
+	var is_headless := DisplayServer.get_name() == "headless"
+
+	var border_ring := MeshInstance3D.new()
+	border_ring.name = "DangerBorderRing"
+	var torus := TorusMesh.new()
+	torus.inner_radius = maxf(0.12, r - 0.14)
+	torus.outer_radius = r
+	torus.rings = 24
+	torus.ring_segments = 6
+	border_ring.mesh = torus
+	border_ring.material_override = outer_mat
+	border_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if is_headless:
+		border_ring.visible = false
+	root.add_child(border_ring)
+
+	var fill_disc := MeshInstance3D.new()
+	fill_disc.name = "DangerFillDisc"
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = r
+	cyl.bottom_radius = r
+	cyl.height = 0.03
+	cyl.radial_segments = 24
+	fill_disc.mesh = cyl
+	fill_disc.scale = Vector3(0.12, 1.0, 0.12)
+	fill_disc.material_override = fill_mat
+	fill_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if is_headless:
+		fill_disc.visible = false
+	root.add_child(fill_disc)
+
+	var ground_pos := world_pos + Vector3(0.0, 0.08, 0.0)
+	parent.add_child(root)
+	if root.is_inside_tree():
+		root.global_position = ground_pos
+		var tw: Tween = root.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(fill_disc, "scale", Vector3(1.0, 1.0, 1.0), dur) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(fill_mat, "albedo_color:a", color.a * 0.78, dur * 0.78)
+		tw.tween_property(outer_mat, "albedo_color:a", 0.0, dur * 0.22).set_delay(dur * 0.78)
+		tw.tween_property(fill_mat, "albedo_color:a", 0.0, dur * 0.22).set_delay(dur * 0.78)
+		tw.chain().tween_callback(func():
+			if is_instance_valid(root):
+				if DisplayServer.get_name() == "headless":
+					if is_instance_valid(border_ring):
+						border_ring.mesh = null
+					if is_instance_valid(fill_disc):
+						fill_disc.mesh = null
+				root.queue_free()
+		)
+	else:
+		root.position = ground_pos
+
+	return root
+

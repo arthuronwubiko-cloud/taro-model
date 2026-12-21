@@ -70,6 +70,11 @@ var subtitle_speaker_label: Label
 var subtitle_meta_label: Label
 var subtitle_label: Label
 var subtitle_prompt_label: Label
+var subtitle_choices_box: GridContainer
+var _active_dialogue_npc_id: String = ""
+var _active_dialogue_speaker: String = ""
+var _active_dialogue_choices: Array[Dictionary] = []
+var _dialogue_choice_buttons: Array[Button] = []
 var journal_label: Label
 var journal_chronicle_label: Label
 var temperature_pill_label: Label
@@ -457,12 +462,25 @@ func _connect_dialogue_crossplay_player() -> void:
 						subtitle_meta_label.text = "  ·  ".join(meta_parts)
 					subtitle_label.add_theme_color_override("font_color", Color("#F6EFE0"))
 					subtitle_label.text = "\"%s\"" % vis_text
+					if not is_cs and is_npc_speaker:
+						var seq_npc_id: String = dialogue_system.current_sequence_id if not dialogue_system.current_sequence_id.is_empty() else speaker.to_lower().replace(" ", "_")
+						if _active_dialogue_npc_id != seq_npc_id or _dialogue_choice_buttons.is_empty():
+							_populate_dialogue_choices(seq_npc_id, speaker)
+						_focus_dialogue_camera_for_npc(seq_npc_id)
+					else:
+						_clear_dialogue_choices()
 					if subtitle_prompt_label != null:
-						subtitle_prompt_label.text = "[Space / Enter] Continue  ·  [Esc] Skip" if is_cs else "[Space] Continue  ·  [Esc] Skip"
+						if subtitle_choices_box != null and subtitle_choices_box.visible:
+							subtitle_prompt_label.text = "Select a response above  ·  [Space] Continue  ·  [Esc] Close"
+						else:
+							subtitle_prompt_label.text = "[Space / Enter] Continue  ·  [Esc] Skip" if is_cs else "[Space] Continue  ·  [Esc] Skip"
 		)
 		dialogue_system.sequence_finished.connect(func(_sid: String):
+			_clear_dialogue_choices()
 			if subtitle_panel != null:
 				subtitle_panel.visible = false
+			if player != null and player.has_method("clear_dialogue_camera_focus"):
+				player.clear_dialogue_camera_focus()
 			_sync_gameplay_hud_visibility()
 		)
 		dialogue_system.ambient_whisper_heard.connect(func(side_lbl: String, wtxt: String):
@@ -738,6 +756,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if dialogue_system != null and dialogue_system.is_playing:
 		if event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+			_clear_dialogue_choices()
+			if player != null and player.has_method("clear_dialogue_camera_focus"):
+				player.clear_dialogue_camera_focus()
 			dialogue_system.queue.clear()
 			dialogue_system.visible_chars = float(dialogue_system.active_full_text.length())
 			dialogue_system.advance_or_skip()
@@ -862,6 +883,22 @@ func _focus_first_control(root_node: Node) -> bool:
 	return false
 
 
+func _animate_modal_open_and_focus(panel: Control, focus_control: bool = true) -> void:
+	if panel == null or not is_instance_valid(panel):
+		return
+	var reduced: bool = settings_system != null and settings_system.reduced_motion
+	if not reduced and DisplayServer.get_name() != "headless" and panel.is_inside_tree():
+		panel.modulate.a = 0.0
+		panel.scale = Vector2(0.96, 0.96)
+		panel.pivot_offset = panel.size * 0.5
+		var tw: Tween = panel.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(panel, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(panel, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if focus_control:
+		_focus_first_control(panel)
+
+
 func _toggle_panel(target: PanelContainer) -> void:
 	if target == settings_panel:
 		if settings_panel != null and settings_panel.visible:
@@ -885,10 +922,13 @@ func _toggle_panel(target: PanelContainer) -> void:
 		_refresh_modal_labels()
 		if target == skill_tree_panel:
 			_rebuild_skill_tree_ui()
+			_animate_modal_open_and_focus(target, false)
 			if skill_constellation != null:
 				skill_constellation.focus_default()
 		elif target != command_panel:
-			_focus_first_control(target)
+			_animate_modal_open_and_focus(target, true)
+		else:
+			_animate_modal_open_and_focus(target, false)
 
 
 func open_settings_page(tab_id: String = "general") -> void:
@@ -920,7 +960,7 @@ func open_settings_page(tab_id: String = "general") -> void:
 	if story_system != null:
 		story_system.unlock_achievement("tinkerer_settings")
 	if settings_panel != null:
-		_focus_first_control(settings_panel)
+		_animate_modal_open_and_focus(settings_panel, true)
 
 
 func select_settings_tab(tab_id: String) -> void:
@@ -1518,6 +1558,15 @@ func _build_subtitle_bar() -> void:
 	UITheme.apply_hud_shadow(subtitle_label)
 	dlg_v.add_child(subtitle_label)
 
+	subtitle_choices_box = GridContainer.new()
+	subtitle_choices_box.name = "DialogueChoicesContainer"
+	subtitle_choices_box.columns = 2
+	subtitle_choices_box.visible = false
+	subtitle_choices_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	subtitle_choices_box.add_theme_constant_override("h_separation", 8)
+	subtitle_choices_box.add_theme_constant_override("v_separation", 6)
+	dlg_v.add_child(subtitle_choices_box)
+
 	subtitle_prompt_label = Label.new()
 	subtitle_prompt_label.name = "DialoguePromptLabel"
 	subtitle_prompt_label.text = "[Space] Continue  ·  [Esc] Skip"
@@ -1527,6 +1576,131 @@ func _build_subtitle_bar() -> void:
 
 	subtitle_panel.add_child(dlg_v)
 	add_child(subtitle_panel)
+
+
+func _focus_dialogue_camera_for_npc(npc_id: String) -> void:
+	if player == null or not player.has_method("set_dialogue_camera_focus"):
+		return
+	if player.has_method("is_dialogue_camera_focus_active") and bool(player.call("is_dialogue_camera_focus_active")):
+		return
+	if world != null and "npcs" in world:
+		for npc_entry in world.npcs:
+			if npc_entry is Dictionary and String((npc_entry as Dictionary).get("id", "")) == npc_id:
+				var npos: Variant = (npc_entry as Dictionary).get("pos", null)
+				if npos is Vector3:
+					player.set_dialogue_camera_focus(npos as Vector3)
+					return
+
+
+func _clear_dialogue_choices() -> void:
+	_active_dialogue_npc_id = ""
+	_active_dialogue_speaker = ""
+	_active_dialogue_choices.clear()
+	_dialogue_choice_buttons.clear()
+	if subtitle_choices_box != null:
+		for ch in subtitle_choices_box.get_children():
+			ch.queue_free()
+		subtitle_choices_box.visible = false
+	if subtitle_panel != null:
+		subtitle_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _populate_dialogue_choices(npc_id: String, speaker: String) -> void:
+	_clear_dialogue_choices()
+	if dialogue_system == null or subtitle_choices_box == null or not dialogue_system.has_method("get_npc_dialogue_choices"):
+		return
+	var active_perf_id: String = harvest_food_system.active_perfume_id if harvest_food_system != null else ""
+	var choices: Array[Dictionary] = dialogue_system.get_npc_dialogue_choices(npc_id, lore_chronicle_system, active_perf_id)
+	if choices.is_empty():
+		return
+	_active_dialogue_npc_id = npc_id
+	_active_dialogue_speaker = speaker
+	_active_dialogue_choices = choices
+	var hc: bool = settings_system != null and settings_system.high_contrast_hud
+	for ch_dict: Dictionary in choices:
+		var cid: String = String(ch_dict.get("id", ""))
+		var clabel: String = String(ch_dict.get("label", cid.capitalize()))
+		var btn := Button.new()
+		btn.name = "DialogueChoice_%s" % cid
+		btn.text = clabel
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(220.0, 32.0)
+		btn.set_meta("compact_toggle", true)
+		btn.set_meta("choice_id", cid)
+		btn.add_theme_font_size_override("font_size", 12)
+		var variant := "primary" if cid == "service" else ("emerald" if cid == "affinity" else ("danger" if cid == "leave" else "secondary"))
+		UITheme.style_button(btn, variant, hc, 0.0)
+		btn.pressed.connect(func() -> void:
+			UITheme.play_ui_sfx("click", btn)
+			select_dialogue_choice(cid)
+		)
+		subtitle_choices_box.add_child(btn)
+		_dialogue_choice_buttons.append(btn)
+	subtitle_choices_box.visible = true
+	if subtitle_panel != null:
+		subtitle_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func select_dialogue_choice(choice_id: String) -> Dictionary:
+	var chosen: Dictionary = {}
+	for ch_dict: Dictionary in _active_dialogue_choices:
+		if String(ch_dict.get("id", "")) == choice_id:
+			chosen = ch_dict
+			break
+	if chosen.is_empty():
+		return {}
+	var reply: String = String(chosen.get("reply_text", ""))
+	var aff_delta: int = int(chosen.get("affinity_delta", 0))
+	var action_id: String = String(chosen.get("action", ""))
+	var npc_id_copy: String = _active_dialogue_npc_id
+	var speaker_copy: String = _active_dialogue_speaker
+
+	if aff_delta != 0:
+		if story_system != null and progression != null and story_system.has_method("shift_race_favorability"):
+			story_system.shift_race_favorability(progression.race_name, aff_delta)
+		var bonus_pct: int = int(chosen.get("affinity_bonus_pct", 0))
+		if bonus_pct > 0:
+			push_log("%s appreciated your fragrance (+%d%% Affinity, +%d Favor)." % [speaker_copy if not speaker_copy.is_empty() else "Resident", bonus_pct, aff_delta])
+		else:
+			push_log("%s warmed to you (+%d Favor)." % [speaker_copy if not speaker_copy.is_empty() else "Resident", aff_delta])
+
+	if action_id == "close":
+		_clear_dialogue_choices()
+		if dialogue_system != null:
+			dialogue_system.queue.clear()
+			dialogue_system.stop_voice()
+			dialogue_system.is_playing = false
+			dialogue_system.is_cutscene_active = false
+		if subtitle_panel != null:
+			subtitle_panel.visible = false
+		if player != null and player.has_method("clear_dialogue_camera_focus"):
+			player.clear_dialogue_camera_focus()
+		_sync_gameplay_hud_visibility()
+		return chosen
+
+	if subtitle_label != null and not reply.is_empty():
+		subtitle_label.text = "\"%s\"" % reply
+	if dialogue_system != null and dialogue_system.has_method("play_npc_interaction_voice"):
+		dialogue_system.play_npc_interaction_voice(npc_id_copy, "", "greet")
+
+	match action_id:
+		"open_guild":
+			_clear_dialogue_choices()
+			if player != null and player.has_method("clear_dialogue_camera_focus"):
+				player.clear_dialogue_camera_focus()
+			open_guild_panel(npc_id_copy)
+		"open_merchant":
+			_clear_dialogue_choices()
+			if player != null and player.has_method("clear_dialogue_camera_focus"):
+				player.clear_dialogue_camera_focus()
+			open_station("merchant")
+		"open_workshop":
+			_clear_dialogue_choices()
+			if player != null and player.has_method("clear_dialogue_camera_focus"):
+				player.clear_dialogue_camera_focus()
+			open_crafting_panel("")
+
+	return chosen
 
 
 func _build_starter_menu() -> void:

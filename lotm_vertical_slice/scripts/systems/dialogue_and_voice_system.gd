@@ -1174,3 +1174,82 @@ func build_npc_dialogue(npc_id: String, race_name: String, favor_label: String, 
 			"foreshadow_character": String(clue_info.get("character_name", "")),
 		})
 	return fb_lines
+
+
+func get_npc_dialogue_choices(npc_id: String, lore_sys: Node = null, active_perfume_id: String = "") -> Array[Dictionary]:
+	_ensure_voice_cast_loaded()
+	var key := npc_id.strip_edges().to_lower()
+
+	# 1. Lore / Foreshadowed Arc choice
+	var lore_reply := "Whispers along the Brass Border speak of an Unwritten Card turning beneath the Fifth Epoch sky—keep your lantern lit and watch the academy cloisters."
+	var clue_dict: Dictionary = {}
+	if lore_sys != null and lore_sys.has_method("get_npc_foreshadowing_line"):
+		clue_dict = lore_sys.call("get_npc_foreshadowing_line", npc_id, 1) as Dictionary
+	else:
+		clue_dict = get_lore_chronicle().get_npc_foreshadowing_line(npc_id, 1)
+	if not clue_dict.is_empty():
+		var mem_txt := String(clue_dict.get("memorial_line", ""))
+		var clue_txt := mem_txt if not mem_txt.is_empty() else String(clue_dict.get("line", ""))
+		if not clue_txt.is_empty():
+			lore_reply = clue_txt
+
+	# 2. Contextual Service choice (Guild / Trade / Workshop)
+	var service_label := "Open Adventurers' Guild & Services"
+	var service_reply := "Dawnlight's Guildhall and workshops stand open—let us see what contracts or tools fit your Sequence."
+	var service_action := "open_guild"
+	if key.contains("guild") or key.contains("voss") or key.contains("receptionist") or key.contains("captain") or key.contains("thorne") or key.contains("constable") or key.contains("bram"):
+		service_label = "Open Guild Bounties & Rank Ledger"
+		service_reply = "The Taros Adventurers' Guild ledger is open—choose a bounty that tests your Sequence."
+		service_action = "open_guild"
+	elif key.contains("merchant") or key.contains("amara") or key.contains("quartermaster") or key.contains("rell") or key.contains("elena") or key.contains("barkeep") or key.contains("doren") or key.contains("trader"):
+		service_label = "Browse Trade Goods & Curiosities"
+		service_reply = "Fresh stock from Harbor of Dawn and Tinkertown just cleared customs—take a look."
+		service_action = "open_merchant"
+	elif key.contains("forge") or key.contains("kaelen") or key.contains("alchemist") or key.contains("vesper") or key.contains("orin") or key.contains("tilda") or key.contains("vane") or key.contains("smith") or key.contains("machinist"):
+		service_label = "Open Workshop, Forge & Alchemy"
+		service_reply = "Step up to the bench—the crucibles are hot and the brass gears are freshly oiled."
+		service_action = "open_workshop"
+
+	# 3. Affinity / Compliment (+5% Affinity boost when wearing an active perfume)
+	var perf_clean := active_perfume_id.strip_edges()
+	var has_perfume := not perf_clean.is_empty()
+	var perf_pretty := perf_clean.replace("_", " ").capitalize()
+	var affinity_label := "Compliment (✦ %s +5%% Affinity)" % perf_pretty if has_perfume else "Offer a Warm Compliment"
+	var affinity_reply := "What an exquisite fragrance of %s—your courtesy leaves a lasting mark on Dawnlight! (+5%% Affinity)" % perf_pretty if has_perfume else "Kind words travel further than brass sovereigns in this town. Thank you, wayfarer."
+	var affinity_delta := 5 if has_perfume else 2
+
+	# 4. Leave / Farewell
+	var choices: Array[Dictionary] = [
+		{
+			"id": "lore",
+			"label": "Ask about the Foreshadowed Arc",
+			"reply_text": lore_reply,
+			"affinity_delta": 1,
+			"action": "",
+		},
+		{
+			"id": "service",
+			"label": service_label,
+			"reply_text": service_reply,
+			"affinity_delta": 0,
+			"action": service_action,
+		},
+		{
+			"id": "affinity",
+			"label": affinity_label,
+			"reply_text": affinity_reply,
+			"affinity_delta": affinity_delta,
+			"affinity_bonus_pct": 5 if has_perfume else 0,
+			"perfume_bonus_applied": has_perfume,
+			"action": "affinity_boost",
+		},
+		{
+			"id": "leave",
+			"label": "Farewell",
+			"reply_text": "May the Fifth Epoch winds keep your lantern lit, traveler.",
+			"affinity_delta": 0,
+			"action": "close",
+		},
+	]
+	return choices
+

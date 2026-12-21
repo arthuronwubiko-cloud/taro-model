@@ -616,6 +616,271 @@ static func _add_gothic_rose_window(
 	return rose
 
 
+static func _add_corner_stone_quoins(
+	parent: Node3D,
+	width: float,
+	depth: float,
+	wall_h: float,
+	quoin_mat: Material
+) -> void:
+	var half_w: float = width * 0.5
+	var half_d: float = depth * 0.5
+	var course_h: float = 0.44
+	var step_y: float = 0.50
+	var courses: int = maxi(4, int(floor((wall_h - 0.52) / step_y)))
+	var quoin_idx: int = 0
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			for ci in range(courses):
+				var y_pos: float = 0.48 + float(ci) * step_y
+				if y_pos + course_h * 0.5 > wall_h - 0.16:
+					break
+				var long_x: bool = (ci % 2 == 0)
+				var bx: float = 0.68 if long_x else 0.40
+				var bz: float = 0.40 if long_x else 0.68
+				var px: float = sx * (half_w - bx * 0.5 + 0.11)
+				var pz: float = sz * (half_d - bz * 0.5 + 0.11)
+				var qm := _add_box(parent, Vector3(bx, course_h, bz), Vector3(px, y_pos, pz), quoin_mat)
+				qm.name = "CornerQuoin_%d" % quoin_idx
+				quoin_idx += 1
+
+
+static func _add_sloped_exterior_buttress(
+	parent: Node3D,
+	buttress_name: String,
+	side: float,
+	wall_x: float,
+	z_pos: float,
+	wall_h: float,
+	wall_t: float,
+	stone_mat: Material,
+	cap_mat: Material
+) -> Node3D:
+	var b := Node3D.new()
+	b.name = buttress_name
+	b.position = Vector3(wall_x + side * (wall_t * 0.5), 0.0, z_pos)
+	parent.add_child(b)
+
+	var lower_h: float = wall_h * 0.48
+	var upper_h: float = maxf(1.2, wall_h * 0.40)
+	# Heavy stepped lower pier anchored cleanly into plinth
+	_add_box(b, Vector3(0.56, lower_h, 0.54), Vector3(side * 0.28, lower_h * 0.5, 0.0), stone_mat)
+	# Sloped lower weathercap shedding rainwater outward
+	_add_box(b, Vector3(0.62, 0.16, 0.60), Vector3(side * 0.30, lower_h + 0.08, 0.0), cap_mat, Vector3(0.0, 0.0, -side * 26.0))
+	# Narrower upper buttress shaft rising toward the eave cornice
+	_add_box(b, Vector3(0.36, upper_h, 0.42), Vector3(side * 0.18, lower_h + upper_h * 0.5, 0.0), stone_mat)
+	# Upper sloped stone coping cap
+	_add_box(b, Vector3(0.44, 0.14, 0.48), Vector3(side * 0.20, lower_h + upper_h + 0.06, 0.0), cap_mat, Vector3(0.0, 0.0, -side * 28.0))
+	return b
+
+
+static func _add_eave_corbel_brackets(
+	parent: Node3D,
+	width: float,
+	depth: float,
+	wall_h: float,
+	wall_t: float,
+	corbel_mat: Material
+) -> void:
+	var half_w: float = width * 0.5
+	var half_d: float = depth * 0.5
+	var count: int = maxi(4, int(floor(depth / 2.2)))
+	var c_idx: int = 0
+	for side in [-1.0, 1.0]:
+		var wall_outer_x: float = side * half_w
+		for ci in range(count):
+			var tz: float = lerpf(-half_d + 1.0, half_d - 1.0, float(ci) / maxf(1.0, float(count - 1)))
+			var corbel := Node3D.new()
+			corbel.name = "EaveCorbel_%d" % c_idx
+			corbel.position = Vector3(wall_outer_x, wall_h - 0.18, tz)
+			parent.add_child(corbel)
+			# Upper stepped corbel ledge & angled timber/stone knee brace supporting overhang
+			_add_box(corbel, Vector3(0.56, 0.16, 0.22), Vector3(side * 0.26, 0.06, 0.0), corbel_mat)
+			_add_box(corbel, Vector3(0.46, 0.14, 0.18), Vector3(side * 0.16, -0.22, 0.0), corbel_mat, Vector3(0.0, 0.0, side * 42.0))
+			c_idx += 1
+
+
+static func _add_roof_ridge_crest_and_chimney(
+	parent: Node3D,
+	width: float,
+	depth: float,
+	wall_h: float,
+	roof_rise: float,
+	open_sides: bool,
+	stone_mat: Material,
+	trim_mat: Material,
+	accent_mat: Material
+) -> void:
+	var half_w: float = width * 0.5
+	var half_d: float = depth * 0.5
+	var ridge_y: float = wall_h + roof_rise + 0.34
+	var crest_count: int = maxi(5, int(floor((depth + 0.8) / 1.55)))
+	for ci in range(crest_count):
+		var cz: float = lerpf(-half_d - 0.4, half_d + 0.4, float(ci) / maxf(1.0, float(crest_count - 1)))
+		var is_finial: bool = (ci == 0 or ci == crest_count - 1 or ci % 2 == 0)
+		var tile := _add_box(
+			parent,
+			Vector3(0.24, 0.34 if is_finial else 0.20, 0.44),
+			Vector3(0.0, ridge_y + (0.06 if is_finial else 0.0), cz),
+			accent_mat if is_finial else trim_mat
+		)
+		tile.name = "RoofRidgeCrest_%d" % ci
+
+	if not open_sides:
+		var chimney := Node3D.new()
+		chimney.name = "ChimneyStack"
+		var ch_x: float = -half_w * 0.54
+		var ch_z: float = -half_d * 0.42
+		var roof_slope_y: float = wall_h + roof_rise * 0.46
+		var ch_h: float = roof_rise * 0.62 + 1.65
+		chimney.position = Vector3(ch_x, roof_slope_y, ch_z)
+		parent.add_child(chimney)
+
+		var flue_dark := _get_mat("chimney_flue_soot", Color(0.14, 0.13, 0.14), 0.92)
+		var ember_hint := _get_mat("chimney_warm_glow", Color(0.95, 0.52, 0.20), 0.55, 0.0, Color(0.95, 0.46, 0.14), 0.55)
+		_add_box(chimney, Vector3(1.18, ch_h, 1.18), Vector3(0.0, ch_h * 0.5, 0.0), stone_mat)
+		_add_box(chimney, Vector3(1.38, 0.22, 1.38), Vector3(0.0, ch_h - 0.12, 0.0), trim_mat)
+		_add_box(chimney, Vector3(1.48, 0.20, 1.48), Vector3(0.0, ch_h + 0.08, 0.0), trim_mat)
+		_add_cyl(chimney, 0.24, 0.28, 0.38, Vector3(-0.22, ch_h + 0.34, 0.0), flue_dark, 8)
+		_add_cyl(chimney, 0.24, 0.28, 0.38, Vector3(0.22, ch_h + 0.34, 0.0), flue_dark, 8)
+		_add_box(chimney, Vector3(0.64, 0.08, 0.64), Vector3(0.0, ch_h + 0.19, 0.0), ember_hint)
+
+
+static func _add_grounded_base_plinth(
+	parent: Node3D,
+	width: float,
+	depth: float,
+	wall_t: float,
+	door_w: float,
+	open_rear: bool,
+	open_sides: bool
+) -> Node3D:
+	var plinth := Node3D.new()
+	plinth.name = "GroundedBasePlinth"
+	parent.add_child(plinth)
+	var basalt_mat := _get_mat("grounded_base_plinth_basalt", Color(0.21, 0.20, 0.22), 0.88, 0.04)
+	var half_w: float = width * 0.5
+	var half_d: float = depth * 0.5
+	var side_w: float = maxf(0.7, (width - door_w) * 0.5)
+	var half_door: float = door_w * 0.5
+	var pl_h: float = 0.48
+	var pl_y: float = 0.18
+
+	# Left & Right exterior contact-shadow base skirt
+	if not open_sides:
+		for sx in [-1.0, 1.0]:
+			_add_box(plinth, Vector3(wall_t + 0.36, pl_h, depth + 0.36), Vector3(sx * (half_w - wall_t * 0.5), pl_y, 0.0), basalt_mat)
+	# Front left/right wall base piers (leaving doorway 100% open!)
+	for sx in [-1.0, 1.0]:
+		var cx: float = sx * (half_door + side_w * 0.5)
+		_add_box(plinth, Vector3(side_w + 0.18, pl_h, wall_t + 0.36), Vector3(cx, pl_y, half_d - wall_t * 0.5), basalt_mat)
+		if open_rear:
+			_add_box(plinth, Vector3(side_w + 0.18, pl_h, wall_t + 0.36), Vector3(cx, pl_y, -half_d + wall_t * 0.5), basalt_mat)
+	if not open_rear:
+		_add_box(plinth, Vector3(width + 0.36, pl_h, wall_t + 0.36), Vector3(0.0, pl_y, -half_d + wall_t * 0.5), basalt_mat)
+	return plinth
+
+
+static func _add_interior_storytelling_props(
+	parent: Node3D,
+	width: float,
+	depth: float,
+	wall_h: float,
+	wall_t: float,
+	door_w: float,
+	open_sides: bool,
+	category: String,
+	accent_mat: Material
+) -> void:
+	var half_w: float = width * 0.5
+	var half_d: float = depth * 0.5
+	var crimson := _get_mat("tapestry_crimson", Color(0.58, 0.15, 0.19), 0.86)
+	var navy := _get_mat("tapestry_navy", Color(0.16, 0.25, 0.48), 0.86)
+	var gold_trim := _get_mat("tapestry_gold_trim", Color(0.86, 0.68, 0.28), 0.42, 0.65)
+
+	# 1. Warm woven ceremonial runner rug along central interior aisle (purely visual, flush at y = 0.022)
+	var rug := Node3D.new()
+	rug.name = "InteriorRunnerRug"
+	parent.add_child(rug)
+	var rug_w: float = clampf(door_w - 0.75, 2.0, 3.1)
+	var rug_d: float = maxf(4.0, depth - 2.6)
+	var rug_body_mat: Material = navy if (category == "academy") else crimson
+	_add_box(rug, Vector3(rug_w, 0.016, rug_d), Vector3(0.0, 0.022, 0.0), rug_body_mat)
+	for edge_x in [-rug_w * 0.45, rug_w * 0.45]:
+		_add_box(rug, Vector3(0.12, 0.019, rug_d - 0.18), Vector3(edge_x, 0.024, 0.0), gold_trim)
+	for end_z in [-rug_d * 0.48, rug_d * 0.48]:
+		_add_box(rug, Vector3(rug_w - 0.06, 0.019, 0.16), Vector3(0.0, 0.024, end_z), gold_trim)
+
+	# 2. Woven crimson & navy wall banners/tapestries hanging between interior windows
+	if not open_sides:
+		var win_count: int = maxi(2, int(floor(depth / 4.2)))
+		var bay_span: float = (depth - 4.8) / maxf(1.0, float(win_count - 1))
+		var b_idx: int = 0
+		for side in [-1.0, 1.0]:
+			var inner_x: float = side * (half_w - wall_t - 0.08)
+			for wi in range(win_count - 1):
+				var wz: float = lerpf(-half_d + 2.4, half_d - 2.4, float(wi) / maxf(1.0, float(win_count - 1))) + bay_span * 0.5
+				var banner := Node3D.new()
+				banner.name = "InteriorBanner_%d" % b_idx
+				banner.position = Vector3(inner_x, minf(wall_h - 1.75, 4.35), wz)
+				parent.add_child(banner)
+				var cloth_mat: Material = crimson if (b_idx % 2 == 0) else navy
+				_add_box(banner, Vector3(0.06, 2.05, 0.82), Vector3(0.0, 0.0, 0.0), cloth_mat)
+				_add_box(banner, Vector3(0.075, 1.85, 0.16), Vector3(-side * 0.01, 0.0, 0.0), gold_trim)
+				_add_box(banner, Vector3(0.10, 0.10, 0.98), Vector3(0.0, 1.06, 0.0), accent_mat)
+				_add_box(banner, Vector3(0.08, 0.10, 0.84), Vector3(0.0, -1.04, 0.0), gold_trim)
+				b_idx += 1
+
+
+static func _add_carved_bookshelf(
+	parent: Node3D,
+	shelf_name: String,
+	pos: Vector3,
+	yaw_deg: float = 0.0,
+	add_collision: bool = true
+) -> Node3D:
+	var shelf := Node3D.new()
+	shelf.name = shelf_name
+	shelf.position = pos
+	shelf.rotation_degrees.y = yaw_deg
+	parent.add_child(shelf)
+
+	var mahogany := _get_mat("mahogany_shelf", Color(0.30, 0.16, 0.11), 0.74)
+	var trim_wood := _get_mat("carved_mahogany_trim", Color(0.40, 0.23, 0.14), 0.68)
+	var brass := _get_mat("arch_brass", Color(0.84, 0.66, 0.28), 0.30, 0.78)
+	var book_mats: Array[Material] = [
+		_get_mat("book_crimson", Color(0.62, 0.16, 0.18), 0.80),
+		_get_mat("book_navy", Color(0.18, 0.26, 0.52), 0.80),
+		_get_mat("book_emerald", Color(0.18, 0.46, 0.30), 0.80),
+		_get_mat("book_ochre", Color(0.72, 0.54, 0.22), 0.80),
+	]
+
+	# Main carved mahogany cabinet + base kickplate + upper crown cornice
+	_add_box(shelf, Vector3(0.82, 4.4, 2.7), Vector3(0.0, 2.2, 0.0), mahogany)
+	_add_box(shelf, Vector3(0.94, 0.24, 2.86), Vector3(0.0, 4.44, 0.0), trim_wood)
+	_add_box(shelf, Vector3(0.90, 0.22, 2.80), Vector3(0.0, 0.11, 0.0), trim_wood)
+	for sz in [-1.28, 1.28]:
+		_add_box(shelf, Vector3(0.88, 4.2, 0.16), Vector3(0.0, 2.2, sz), trim_wood)
+	# 4 shelves of multi-colored leather-bound tomes facing local +X
+	for si in range(4):
+		var sy: float = 0.74 + float(si) * 0.96
+		_add_box(shelf, Vector3(0.86, 0.08, 2.52), Vector3(0.04, sy - 0.30, 0.0), trim_wood)
+		for seg in range(3):
+			var bz: float = -0.80 + float(seg) * 0.80
+			_add_box(shelf, Vector3(0.28, 0.48 + float((si + seg) % 2) * 0.08, 0.72), Vector3(0.34, sy, bz), book_mats[(si + seg) % book_mats.size()])
+		_add_box(shelf, Vector3(0.16, 0.34, 0.06), Vector3(0.38, sy - 0.06, 1.18), brass)
+	if add_collision and parent is StaticBody3D:
+		var local_rot := Basis(Vector3.UP, deg_to_rad(yaw_deg))
+		var col_sz: Vector3 = Vector3(0.86, 4.5, 2.76)
+		var rotated_sz := Vector3(
+			absf(local_rot.x.x) * col_sz.x + absf(local_rot.z.x) * col_sz.z,
+			col_sz.y,
+			absf(local_rot.x.z) * col_sz.x + absf(local_rot.z.z) * col_sz.z
+		)
+		_add_col_box(parent, rotated_sz, pos + Vector3(0.0, 2.25, 0.0))
+	return shelf
+
+
 static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dictionary) -> Dictionary:
 	var bid: String = String(spec["id"])
 	var bname: String = String(spec["name"])
@@ -634,9 +899,9 @@ static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dict
 
 	var half_w: float = width * 0.5
 	var half_d: float = depth * 0.5
-	# Guarantee 100% dry-land placement (y >= 1.2m) so ZERO buildings ever sit in the ocean!
+	# Guarantee 100% dry-land placement (center.y >= 1.50m) so ZERO buildings ever sit in the ocean!
 	var xz: Vector2 = _find_dry_land_pos(world, raw_xz.x, raw_xz.y, 1.1, half_w, half_d)
-	var base_y: float = _compute_footprint_base_y(world, xz, half_w, half_d, yaw_rad, 1.2)
+	var base_y: float = _compute_footprint_base_y(world, xz, half_w, half_d, yaw_rad, 1.50)
 
 	var body := StaticBody3D.new()
 	body.name = "WalkthroughBuilding_%s" % bid
@@ -662,6 +927,7 @@ static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dict
 	_add_box(body, Vector3(width + 1.45, 0.28, depth + 1.45), Vector3(0.0, -0.26, 0.0), trim_mat)
 	_add_box(body, Vector3(width + 0.3, 0.22, depth + 0.3), Vector3(0.0, -0.11, 0.0), floor_mat)
 	_add_col_box(body, Vector3(width + 0.6, 0.50, depth + 0.6), Vector3(0.0, -0.25, 0.0))
+	_add_grounded_base_plinth(body, width, depth, wall_t, door_w, open_rear, open_sides)
 
 	# Checkered Central Walkway Runner Tiles (purely visual, flush at y = +0.012)
 	var runner_steps: int = maxi(4, int(floor(depth / 2.2)))
@@ -686,7 +952,8 @@ static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dict
 		_add_col_box(body, Vector3(width, wall_h, wall_t), Vector3(0.0, wall_h * 0.5, -half_d + wall_t * 0.5))
 		_add_gothic_rose_window(body, Vector3(0.0, minf(wall_h - 1.5, 4.7), -half_d + wall_t + 0.04), 0.96, accent_mat, glass_mat)
 
-	# 5. Left & Right Side Walls (either open colonnade piers OR solid stone walls with framed mullion windows & cornice trim)
+	# 5. Left & Right Side Walls (either open colonnade piers OR solid stone walls with framed mullion windows, sloped buttresses & cornice trim)
+	var buttress_idx: int = 0
 	for side in [-1.0, 1.0]:
 		var wx: float = side * (half_w - wall_t * 0.5)
 		if open_sides:
@@ -698,21 +965,26 @@ static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dict
 				_add_col_box(body, Vector3(0.75, wall_h, 0.75), Vector3(wx, wall_h * 0.5, bz))
 			_add_box(body, Vector3(wall_t + 0.25, 0.65, depth), Vector3(wx, wall_h - 0.32, 0.0), wall_mat)
 			_add_col_box(body, Vector3(wall_t + 0.25, 0.65, depth), Vector3(wx, wall_h - 0.32, 0.0))
+			_add_sloped_exterior_buttress(body, "Buttress_%d" % buttress_idx, side, wx, 0.0, wall_h, wall_t, wall_mat, trim_mat)
+			buttress_idx += 1
 		else:
 			_add_box(body, Vector3(wall_t, wall_h, depth - wall_t * 2.0), Vector3(wx, wall_h * 0.5, 0.0), wall_mat)
 			_add_col_box(body, Vector3(wall_t, wall_h, depth - wall_t * 2.0), Vector3(wx, wall_h * 0.5, 0.0))
-			# Subtle horizontal limestone eave cornice & corner quoins
+			# Subtle horizontal limestone eave cornice
 			_add_box(body, Vector3(wall_t + 0.24, 0.22, depth + 0.24), Vector3(wx, wall_h - 0.14, 0.0), trim_mat)
-			for corner_z in [-half_d + 0.32, half_d - 0.32]:
-				_add_box(body, Vector3(wall_t + 0.26, wall_h, 0.52), Vector3(wx, wall_h * 0.5, corner_z), trim_mat)
-			# Exterior buttress pilasters + recessed stone-framed 6-pane mullion windows
+			# Sloped exterior stone wall buttresses + recessed stone-framed 6-pane mullion windows
 			var win_count: int = maxi(2, int(floor(depth / 4.2)))
 			var bay_span: float = (depth - 4.8) / maxf(1.0, float(win_count - 1))
 			for wi in range(win_count):
 				var wz: float = lerpf(-half_d + 2.4, half_d - 2.4, float(wi) / maxf(1.0, float(win_count - 1)))
 				_add_framed_mullion_window(body, wx, wall_h * 0.52, wz, wall_t, 2.55, 1.35, glass_mat, trim_mat)
 				if wi < win_count - 1:
-					_add_box(body, Vector3(wall_t + 0.30, wall_h, 0.42), Vector3(wx, wall_h * 0.5, wz + bay_span * 0.5), trim_mat)
+					_add_sloped_exterior_buttress(body, "Buttress_%d" % buttress_idx, side, wx, wz + bay_span * 0.5, wall_h, wall_t, wall_mat, trim_mat)
+					buttress_idx += 1
+
+	# Alternating dressed limestone corner quoins + corbelled roof-eave brackets on every building!
+	_add_corner_stone_quoins(body, width, depth, wall_h, trim_mat)
+	_add_eave_corbel_brackets(body, width, depth, wall_h, wall_t, trim_mat)
 
 	# 6. High Vaulted Pitched Roof & Ceiling Ribs (strictly >= wall_h so camera never clips!)
 	var roof_rise: float = float(spec.get("roof_rise", 2.8))
@@ -723,6 +995,7 @@ static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dict
 	_add_box(body, Vector3(slope_len, 0.34, depth + 1.4), Vector3(-half_span * 0.5, roof_mid_y, 0.0), roof_mat, Vector3(0.0, 0.0, slope_deg))
 	_add_box(body, Vector3(slope_len, 0.34, depth + 1.4), Vector3(half_span * 0.5, roof_mid_y, 0.0), roof_mat, Vector3(0.0, 0.0, -slope_deg))
 	_add_box(body, Vector3(0.45, 0.45, depth + 1.7), Vector3(0.0, wall_h + roof_rise + 0.08, 0.0), accent_mat)
+	_add_roof_ridge_crest_and_chimney(body, width, depth, wall_h, roof_rise, open_sides, wall_mat, trim_mat, accent_mat)
 	# Overhead roof collision well above player & camera
 	_add_col_box(body, Vector3(width + 0.6, 0.45, depth + 0.6), Vector3(0.0, wall_h + 0.45, 0.0))
 
@@ -735,7 +1008,8 @@ static func _create_walkthrough_building(world: Node, parent: Node3D, spec: Dict
 		)
 		_add_box(body, Vector3(width + 0.4, 0.32, 0.72), Vector3(0.0, wall_h + 0.06, gz_sign * (half_d + 0.08)), trim_mat)
 
-	# 7. Interior Lighting & Landmark Signpost
+	# 7. Interior Storytelling Props (Woven Runner Rug + Crimson/Navy Wall Tapestries) & Interior Lighting
+	_add_interior_storytelling_props(body, width, depth, wall_h, wall_t, door_w, open_sides, category, accent_mat)
 	_add_floating_chandelier(body, Vector3(0.0, wall_h - 1.15, 0.0), light_col, 1.75)
 	if depth >= 15.0:
 		_add_floating_chandelier(body, Vector3(0.0, wall_h - 1.15, -half_d * 0.48), light_col, 1.35)
@@ -814,7 +1088,10 @@ static func _add_wall_with_open_archway(
 ) -> void:
 	var side_w: float = maxf(0.8, (width - door_w) * 0.5)
 	var half_door: float = door_w * 0.5
-	var flame_mat := _get_mat("arch_candle_flame", Color(1.0, 0.90, 0.56), 0.25, 0.0, Color(1.0, 0.82, 0.38), 1.35)
+	var brass_mat := _get_mat("arch_brass", Color(0.84, 0.66, 0.28), 0.30, 0.78)
+	var iron_mat := _get_mat("sconce_wrought_iron", Color(0.20, 0.19, 0.22), 0.52, 0.68)
+	var sconce_glow := _get_mat("sconce_amber_glass", Color(1.0, 0.86, 0.48), 0.18, 0.0, Color(1.0, 0.76, 0.34), 1.45)
+	var face_tag: String = "Front" if out_sign > 0.0 else "Rear"
 
 	# Left & Right solid wall piers — leaving x in [-half_door, +half_door] 100% OPEN!
 	for sx in [-1.0, 1.0]:
@@ -824,8 +1101,17 @@ static func _add_wall_with_open_archway(
 		# Decorative doorway jamb pilaster strictly outside the clear doorway opening
 		var jamb_x: float = sx * (half_door + 0.26)
 		_add_box(body, Vector3(0.46, door_h + 0.35, wall_t + 0.34), Vector3(jamb_x, (door_h + 0.35) * 0.5, z_pos), trim_mat)
-		# Warm entrance lantern sconce outside each jamb
-		_add_box(body, Vector3(0.18, 0.28, 0.18), Vector3(jamb_x, 2.95, z_pos + out_sign * (wall_t * 0.5 + 0.26)), flame_mat)
+		# Handcrafted warm brass wall-sconce lantern flanking each doorway jamb (zero blocking collision!)
+		var sconce := Node3D.new()
+		sconce.name = "WallSconce_%s_%s" % [face_tag, "L" if sx < 0.0 else "R"]
+		sconce.position = Vector3(jamb_x, 2.95, z_pos + out_sign * (wall_t * 0.5 + 0.18))
+		body.add_child(sconce)
+		_add_box(sconce, Vector3(0.18, 0.46, 0.06), Vector3(0.0, 0.0, 0.0), brass_mat)
+		_add_box(sconce, Vector3(0.06, 0.06, 0.28), Vector3(0.0, 0.06, out_sign * 0.14), iron_mat)
+		_add_box(sconce, Vector3(0.05, 0.22, 0.05), Vector3(0.0, -0.05, out_sign * 0.09), iron_mat, Vector3(out_sign * 38.0, 0.0, 0.0))
+		_add_cyl(sconce, 0.12, 0.09, 0.30, Vector3(0.0, 0.18, out_sign * 0.26), sconce_glow, 6)
+		_add_cyl(sconce, 0.03, 0.16, 0.14, Vector3(0.0, 0.38, out_sign * 0.26), brass_mat, 6)
+		_add_cyl(sconce, 0.12, 0.08, 0.06, Vector3(0.0, 0.02, out_sign * 0.26), brass_mat, 6)
 
 	# Upper lintel wall strictly ABOVE door_h (>= 4.0m)
 	var lintel_h: float = maxf(0.65, wall_h - door_h)
@@ -897,6 +1183,10 @@ static func _build_academy_great_hall(world: Node, parent: Node3D) -> void:
 			_add_box(body, Vector3(0.96, 0.32, 0.96), Vector3(sx, 0.16, cz), brass)
 			_add_col_box(body, Vector3(0.75, 7.2, 0.75), Vector3(sx, 3.6, cz))
 
+	# Tall Carved Academy Archive Bookshelves tucked flush against the front flanking piers (clear of doorway & columns!)
+	_add_carved_bookshelf(body, "CarvedBookshelf_HallW", Vector3(-4.8, 0.0, 7.82), 90.0, true)
+	_add_carved_bookshelf(body, "CarvedBookshelf_HallE", Vector3(4.8, 0.0, 7.82), 90.0, true)
+
 	# Long Mahogany Lecture / Dining Tables + Benches flanking the central aisle (|x| = 4.2..6.2)
 	for sx in [-5.6, 5.6]:
 		for tz in [-2.6, 2.8]:
@@ -957,22 +1247,13 @@ static func _build_astral_library(world: Node, parent: Node3D) -> void:
 	var mahogany := _get_mat("mahogany_shelf", Color(0.30, 0.16, 0.11), 0.74)
 	var brass := _get_mat("arch_brass", Color(0.84, 0.66, 0.28), 0.30, 0.78)
 	var astral_core := _get_mat("astral_core", Color(0.38, 0.84, 1.0), 0.18, 0.2, Color(0.34, 0.82, 1.0), 1.35)
-	var book_mats: Array[Material] = [
-		_get_mat("book_crimson", Color(0.62, 0.16, 0.18), 0.80),
-		_get_mat("book_navy", Color(0.18, 0.26, 0.52), 0.80),
-		_get_mat("book_emerald", Color(0.18, 0.46, 0.30), 0.80),
-		_get_mat("book_ochre", Color(0.72, 0.54, 0.22), 0.80),
-	]
 
-	# Tall Multi-Tier Mahogany Bookshelves lining Left & Right Walls
+	# Tall Carved Multi-Tier Mahogany Bookshelves lining Left & Right Walls
+	var shelf_idx: int = 0
 	for sx in [-5.3, 5.3]:
 		for bz in [-3.8, 0.0, 3.8]:
-			_add_box(body, Vector3(0.85, 4.6, 2.8), Vector3(sx, 2.3, bz), mahogany)
-			_add_col_box(body, Vector3(0.85, 4.6, 2.8), Vector3(sx, 2.3, bz))
-			for shelf_i in range(4):
-				var sy: float = 0.75 + float(shelf_i) * 1.02
-				var inset_x: float = sx - signf(sx) * 0.36
-				_add_box(body, Vector3(0.28, 0.52, 2.4), Vector3(inset_x, sy, bz), book_mats[(shelf_i + int(absf(bz))) % book_mats.size()])
+			_add_carved_bookshelf(body, "CarvedBookshelf_%d" % shelf_idx, Vector3(sx, 0.0, bz), 0.0 if sx < 0.0 else 180.0, true)
+			shelf_idx += 1
 
 	# Central Brass Astrolabe Monument at rear focal point (z = -3.8, keeping (0,0,0) interior_pos wide open!)
 	var astro := Node3D.new()
@@ -1026,6 +1307,10 @@ static func _build_dormitory_wing(world: Node, parent: Node3D, sleep_sys: SleepA
 	_add_box(body, Vector3(3.4, 3.6, 1.3), Vector3(0.0, 1.8, -5.9), stone)
 	_add_box(body, Vector3(1.8, 0.35, 0.7), Vector3(0.0, 0.24, -5.2), embers)
 	_add_interior_light(body, Vector3(0.0, 1.2, -4.8), Color(1.0, 0.62, 0.28), 1.5, 14.0)
+
+	# Scholar study bookshelves flanking the common room alcoves
+	_add_carved_bookshelf(body, "CarvedBookshelf_DormW", Vector3(-5.15, 0.0, 0.8), 0.0, true)
+	_add_carved_bookshelf(body, "CarvedBookshelf_DormE", Vector3(5.15, 0.0, 0.8), 180.0, true)
 
 	# Two Functional Sleepable Canopy Beds in Left & Right Dormitory Alcoves!
 	var bed_configs := [

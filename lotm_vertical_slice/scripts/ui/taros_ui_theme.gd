@@ -630,6 +630,95 @@ static func animate_panel_close(panel: Control, reduced_motion: bool = false, du
 	panel.set_meta("_taros_modal_tween", tw)
 
 
+static func _is_headless_display() -> bool:
+	return DisplayServer.get_name().to_lower() == "headless"
+
+
+static func animate_modal_open(panel: Control, reduced_motion: bool = false) -> void:
+	if panel == null:
+		return
+	if panel.has_meta("_taros_modal_tween"):
+		var old_tw: Variant = panel.get_meta("_taros_modal_tween")
+		if old_tw is Tween and (old_tw as Tween).is_valid():
+			(old_tw as Tween).kill()
+	panel.visible = true
+	if reduced_motion or _is_headless_display() or not panel.is_inside_tree():
+		panel.modulate.a = 1.0
+		panel.scale = Vector2.ONE
+		return
+	panel.pivot_offset = panel.size * 0.5
+	panel.modulate.a = 0.0
+	panel.scale = Vector2(0.94, 0.94)
+	var tw: Tween = panel.create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_CUBIC)
+	tw.set_ease(Tween.EASE_OUT)
+	tw.tween_property(panel, "modulate:a", 1.0, 0.16)
+	tw.tween_property(panel, "scale", Vector2.ONE, 0.16)
+	panel.set_meta("_taros_modal_tween", tw)
+
+
+static func animate_modal_close(panel: Control, reduced_motion: bool = false) -> void:
+	if panel == null:
+		return
+	if panel.has_meta("_taros_modal_tween"):
+		var old_tw: Variant = panel.get_meta("_taros_modal_tween")
+		if old_tw is Tween and (old_tw as Tween).is_valid():
+			(old_tw as Tween).kill()
+	if reduced_motion or _is_headless_display() or not panel.is_inside_tree() or not panel.visible:
+		panel.visible = false
+		panel.modulate.a = 1.0
+		panel.scale = Vector2.ONE
+		return
+	panel.pivot_offset = panel.size * 0.5
+	var tw: Tween = panel.create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_CUBIC)
+	tw.set_ease(Tween.EASE_IN)
+	tw.tween_property(panel, "modulate:a", 0.0, 0.12)
+	tw.tween_property(panel, "scale", Vector2(0.95, 0.95), 0.12)
+	tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(panel):
+			panel.visible = false
+			panel.modulate.a = 1.0
+			panel.scale = Vector2.ONE
+	)
+	panel.set_meta("_taros_modal_tween", tw)
+
+
+static func focus_first_interactive(root: Node) -> Control:
+	if root == null:
+		return null
+	var found: Control = _find_first_interactive_recursive(root)
+	if found != null and found.is_inside_tree():
+		found.grab_focus()
+	return found
+
+
+static func _find_first_interactive_recursive(node: Node) -> Control:
+	if node == null:
+		return null
+	if node is Control:
+		var ctrl := node as Control
+		if not ctrl.visible:
+			return null
+		if ctrl.focus_mode != Control.FOCUS_NONE:
+			if ctrl is OptionButton:
+				if not (ctrl as OptionButton).disabled:
+					return ctrl
+			elif ctrl is Button:
+				if not (ctrl as Button).disabled:
+					return ctrl
+			elif ctrl is LineEdit:
+				if (ctrl as LineEdit).editable:
+					return ctrl
+	for child in node.get_children():
+		var hit: Control = _find_first_interactive_recursive(child)
+		if hit != null:
+			return hit
+	return null
+
+
 static func play_ui_sfx(kind: String = "click", _node: Node = null) -> void:
 	if AudioManager.instance == null:
 		return

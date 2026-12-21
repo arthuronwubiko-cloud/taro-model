@@ -57,6 +57,75 @@ var _kinetics_counter: int = 0
 var _ac_counter: int = 0
 var _pool_counter: int = 0
 
+class InventoryItemRow:
+	extends HBoxContainer
+
+	var material_id: String = ""
+	var quantity: int = 0
+	var source_container: String = "player" # "player" or "station"
+	var panel_ref: CraftingAndShelterPanel = null
+
+	func _init(p_mat: String = "", p_qty: int = 0, p_source: String = "player", p_panel: CraftingAndShelterPanel = null) -> void:
+		material_id = p_mat
+		quantity = p_qty
+		source_container = p_source
+		panel_ref = p_panel
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		tooltip_text = "Drag to transfer %s between Bag & Workstation" % p_mat
+
+	func _get_drag_data(_at_position: Vector2) -> Variant:
+		if material_id.is_empty() or quantity <= 0:
+			return null
+		var payload: Dictionary = {
+			"type": "taros_inv_item",
+			"material_id": material_id,
+			"quantity": quantity,
+			"transfer_qty": 1,
+			"source": source_container,
+		}
+		if is_inside_tree() and DisplayServer.get_name().to_lower() != "headless":
+			var preview := PanelContainer.new()
+			TarosUITheme.style_panel(preview, true, TarosUITheme.COLOR_BRASS_BRIGHT, false, 8, 4)
+			var plbl := Label.new()
+			plbl.text = "%s x%d" % [material_id, quantity]
+			TarosUITheme.apply_bold_font(plbl, 12, TarosUITheme.COLOR_BRASS_BRIGHT)
+			preview.add_child(plbl)
+			set_drag_preview(preview)
+		return payload
+
+	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+		if panel_ref == null or not (data is Dictionary):
+			return false
+		return panel_ref.can_accept_inventory_drop(data as Dictionary, source_container)
+
+	func _drop_data(_at_position: Vector2, data: Variant) -> void:
+		if panel_ref == null or not (data is Dictionary):
+			return
+		panel_ref.handle_inventory_drop(data as Dictionary, source_container)
+
+
+class InventoryDropZone:
+	extends VBoxContainer
+
+	var target_container: String = "player"
+	var panel_ref: CraftingAndShelterPanel = null
+
+	func _init(p_target: String = "player", p_panel: CraftingAndShelterPanel = null) -> void:
+		target_container = p_target
+		panel_ref = p_panel
+		mouse_filter = Control.MOUSE_FILTER_PASS
+
+	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+		if panel_ref == null or not (data is Dictionary):
+			return false
+		return panel_ref.can_accept_inventory_drop(data as Dictionary, target_container)
+
+	func _drop_data(_at_position: Vector2, data: Variant) -> void:
+		if panel_ref == null or not (data is Dictionary):
+			return
+		panel_ref.handle_inventory_drop(data as Dictionary, target_container)
+
+
 var _title_lbl: Label
 var _job_lbl: Label
 var _rep_lbl: Label
@@ -67,17 +136,20 @@ var _search_edit: LineEdit
 var _tab_buttons: Dictionary = {}
 var _recipe_list: VBoxContainer
 var _left_panel_title: Label
-var _player_inv_list: VBoxContainer
-var _station_inv_list: VBoxContainer
+var _player_inv_list: InventoryDropZone
+var _station_inv_list: InventoryDropZone
 var _station_inv_header: Label
+var _sort_inv_btn: Button
 var _lift_btn: Button
 var _place_station_btn: Button
 var _place_shelter_btn: Button
+var inventory_sort_mode: String = "az" # "az" or "qty"
 var _built: bool = false
 
 
 func _ready() -> void:
 	_build_ui()
+
 
 
 func bind_system(system: JobCraftingSystem) -> void:
@@ -120,12 +192,22 @@ func bind_extended_systems(
 		refresh()
 
 
+func _is_reduced_motion() -> bool:
+	var p: Node = get_parent()
+	if p != null and "settings_system" in p:
+		var ss: Variant = p.get("settings_system")
+		if ss != null and "reduced_motion" in ss:
+			return bool(ss.get("reduced_motion"))
+	return false
+
+
 func open_for_station(station_uid: String = "") -> void:
 	if not _built:
 		_build_ui()
 	active_station_uid = station_uid
-	visible = true
 	refresh()
+	TarosUITheme.animate_modal_open(self, _is_reduced_motion())
+	TarosUITheme.focus_first_interactive(self)
 
 
 func _resolve_tab_id(tab_name: String) -> String:
@@ -152,8 +234,9 @@ func open_to_tab(tab_name: String, station_uid: String = "") -> void:
 	if not _built:
 		_build_ui()
 	active_station_uid = station_uid
-	visible = true
 	select_tab(_resolve_tab_id(tab_name))
+	TarosUITheme.animate_modal_open(self, _is_reduced_motion())
+	TarosUITheme.focus_first_interactive(self)
 
 
 func select_tab(tab_id: String) -> void:
@@ -170,8 +253,72 @@ func get_tab_button(tab_id: String) -> Button:
 
 
 func close_panel() -> void:
-	visible = false
+	TarosUITheme.animate_modal_close(self, _is_reduced_motion())
 	closed.emit()
+
+
+func toggle_inventory_sort() -> String:
+	inventory_sort_mode = "qty" if inventory_sort_mode == "az" else "az"
+	if _sort_inv_btn != null:
+		_sort_inv_btn.text = "Sort: Qty" if inventory_sort_mode == "qty" else "Sort: A-Z"
+	refresh()
+	return inventory_sort_mode
+
+
+func get_sorted_player_material_keys() -> Array[String]:
+	var out: Array[String] = []
+	if job_crafting == null:
+		return out
+	var bag: Dictionary = job_crafting.get_player_materials_snapshot()
+	for k in bag.keys():
+		if int(bag[k]) > 0:
+			out.append(String(k))
+	if inventory_sort_mode == "qty":
+		out.sort_custom(func(a: String, b: String) -> bool:
+			var qa: int = int(bag.get(a, 0))
+			var qb: int = int(bag.get(b, 0))
+			if qa != qb:
+				return qa > qb
+			return a.nocasecmp_to(b) < 0
+		)
+	else:
+		out.sort_custom(func(a: String, b: String) -> bool:
+			return a.nocasecmp_to(b) < 0
+		)
+	return out
+
+
+func can_accept_inventory_drop(payload: Dictionary, target_container: String) -> bool:
+	if String(payload.get("type", "")) != "taros_inv_item":
+		return false
+	var mat_id: String = String(payload.get("material_id", ""))
+	var src: String = String(payload.get("source", ""))
+	if mat_id.is_empty() or src.is_empty() or src == target_container:
+		return false
+	if job_crafting == null or active_station_uid.is_empty():
+		return false
+	return (src == "player" and target_container == "station") or (src == "station" and target_container == "player")
+
+
+func handle_inventory_drop(payload: Dictionary, target_container: String) -> bool:
+	if not can_accept_inventory_drop(payload, target_container):
+		return false
+	var mat_id: String = String(payload.get("material_id", ""))
+	var src: String = String(payload.get("source", ""))
+	var qty: int = clampi(int(payload.get("transfer_qty", 1)), 1, maxi(1, int(payload.get("quantity", 1))))
+	var ok: bool = false
+	if src == "player" and target_container == "station":
+		ok = job_crafting.deposit_to_station(active_station_uid, mat_id, qty)
+		if ok:
+			_set_status("Deposited %dx %s into Workstation." % [qty, mat_id], TarosUITheme.COLOR_CYAN)
+	elif src == "station" and target_container == "player":
+		ok = job_crafting.withdraw_from_station(active_station_uid, mat_id, qty)
+		if ok:
+			_set_status("Withdrew %dx %s to Player Bag." % [qty, mat_id], TarosUITheme.COLOR_EMERALD)
+	if ok:
+		refresh()
+	return ok
+
 
 
 func _set_status(msg: String, col: Color) -> void:
@@ -679,14 +826,36 @@ func _build_ui() -> void:
 	right_col.add_theme_constant_override("separation", 8)
 	split.add_child(right_col)
 
-	var bag_panel := _make_subpanel("Player Inventory (Click → to deposit)")
+	var bag_panel := _make_subpanel("Player Inventory (Drag or →)")
 	bag_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_col.add_child(bag_panel)
+	var bag_v: VBoxContainer = bag_panel.get_child(0) as VBoxContainer
+	var bag_title_lbl: Label = bag_v.get_child(0) as Label
+	bag_v.remove_child(bag_title_lbl)
+	var bag_hdr_row := HBoxContainer.new()
+	bag_hdr_row.name = "PlayerInventoryHeaderRow"
+	bag_hdr_row.add_theme_constant_override("separation", 6)
+	bag_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bag_hdr_row.add_child(bag_title_lbl)
+	_sort_inv_btn = Button.new()
+	_sort_inv_btn.name = "PlayerInventorySortBtn"
+	_sort_inv_btn.text = "Sort: A-Z"
+	_sort_inv_btn.tooltip_text = "Toggle Player Inventory sort order (A-Z / Quantity)"
+	_sort_inv_btn.set_meta("compact_toggle", true)
+	_sort_inv_btn.add_theme_font_size_override("font_size", 11)
+	_sort_inv_btn.custom_minimum_size = Vector2(78, 22)
+	_sort_inv_btn.pressed.connect(func():
+		toggle_inventory_sort()
+	)
+	bag_hdr_row.add_child(_sort_inv_btn)
+	bag_v.add_child(bag_hdr_row)
 	var bag_scroll := ScrollContainer.new()
 	bag_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	bag_panel.get_child(0).add_child(bag_scroll)
-	_player_inv_list = VBoxContainer.new()
+	bag_v.add_child(bag_scroll)
+	_player_inv_list = InventoryDropZone.new("player", self)
+	_player_inv_list.name = "PlayerInventoryList"
 	_player_inv_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_player_inv_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_player_inv_list.add_theme_constant_override("separation", 4)
 	bag_scroll.add_child(_player_inv_list)
 
@@ -697,8 +866,10 @@ func _build_ui() -> void:
 	var st_scroll := ScrollContainer.new()
 	st_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	st_panel.get_child(0).add_child(st_scroll)
-	_station_inv_list = VBoxContainer.new()
+	_station_inv_list = InventoryDropZone.new("station", self)
+	_station_inv_list.name = "StationInventoryList"
 	_station_inv_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_station_inv_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_station_inv_list.add_theme_constant_override("separation", 4)
 	st_scroll.add_child(_station_inv_list)
 
@@ -1429,27 +1600,32 @@ func _build_kitchen_perfumes_tab() -> void:
 
 func _rebuild_inventories(active_ws: Dictionary) -> void:
 	for c in _player_inv_list.get_children():
+		_player_inv_list.remove_child(c)
 		c.queue_free()
 	for c in _station_inv_list.get_children():
+		_station_inv_list.remove_child(c)
 		c.queue_free()
 
 	var bag: Dictionary = job_crafting.get_player_materials_snapshot()
 	var can_transfer: bool = not active_ws.is_empty()
-	for mat_name in bag.keys():
-		var qty: int = int(bag[mat_name])
+	var sorted_keys: Array[String] = get_sorted_player_material_keys()
+	for mat_name: String in sorted_keys:
+		var qty: int = int(bag.get(mat_name, 0))
 		if qty <= 0:
 			continue
-		var r := HBoxContainer.new()
+		var r := InventoryItemRow.new(mat_name, qty, "player", self)
+		r.name = "PlayerInvRow_%s" % mat_name.replace(" ", "_")
 		var lbl := Label.new()
-		lbl.text = "%s: %d" % [String(mat_name), qty]
+		lbl.text = "%s: %d" % [mat_name, qty]
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		TarosUITheme.apply_bold_font(lbl, 12, TarosUITheme.COLOR_PARCHMENT)
 		r.add_child(lbl)
 		if can_transfer:
 			var dep_btn := Button.new()
 			dep_btn.text = "→ Deposit"
 			dep_btn.custom_minimum_size = Vector2(78, 24)
-			var m_key: String = String(mat_name)
+			var m_key: String = mat_name
 			dep_btn.pressed.connect(func():
 				job_crafting.deposit_to_station(active_station_uid, m_key, 1)
 			)
@@ -1458,20 +1634,36 @@ func _rebuild_inventories(active_ws: Dictionary) -> void:
 
 	if can_transfer:
 		var st_inv: Dictionary = active_ws.get("station_inventory", {})
-		for mat_name in st_inv.keys():
+		var st_keys: Array[String] = []
+		for sk in st_inv.keys():
+			if int(st_inv[sk]) > 0:
+				st_keys.append(String(sk))
+		if inventory_sort_mode == "qty":
+			st_keys.sort_custom(func(a: String, b: String) -> bool:
+				var qa: int = int(st_inv.get(a, 0))
+				var qb: int = int(st_inv.get(b, 0))
+				if qa != qb:
+					return qa > qb
+				return a.nocasecmp_to(b) < 0
+			)
+		else:
+			st_keys.sort_custom(func(a: String, b: String) -> bool:
+				return a.nocasecmp_to(b) < 0
+			)
+		for mat_name: String in st_keys:
 			var qty: int = int(st_inv[mat_name])
-			if qty <= 0:
-				continue
-			var r2 := HBoxContainer.new()
+			var r2 := InventoryItemRow.new(mat_name, qty, "station", self)
+			r2.name = "StationInvRow_%s" % mat_name.replace(" ", "_")
 			var lbl2 := Label.new()
-			lbl2.text = "%s: %d" % [String(mat_name), qty]
+			lbl2.text = "%s: %d" % [mat_name, qty]
 			lbl2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			TarosUITheme.apply_bold_font(lbl2, 12, TarosUITheme.COLOR_CYAN)
 			r2.add_child(lbl2)
 			var w_btn := Button.new()
 			w_btn.text = "← Take"
 			w_btn.custom_minimum_size = Vector2(68, 24)
-			var m_key2: String = String(mat_name)
+			var m_key2: String = mat_name
 			w_btn.pressed.connect(func():
 				job_crafting.withdraw_from_station(active_station_uid, m_key2, 1)
 			)

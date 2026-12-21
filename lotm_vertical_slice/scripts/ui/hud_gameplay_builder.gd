@@ -6,6 +6,7 @@ extends RefCounted
 ## and all HUD icons/pips are crisp stylized vector primitives (zero blocky pixel art).
 
 const UITheme := preload("res://scripts/ui/taros_ui_theme.gd")
+const IconPainter := preload("res://scripts/ui/hud_icon_painter.gd")
 const BillboardHelper := preload("res://scripts/rendering/billboard_label_helper.gd")
 
 const COMPASS_DIRS: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
@@ -137,62 +138,46 @@ class _ClockPhaseIcon:
 				draw_line(c + d * 4.4, c + d * 6.2, UITheme.COLOR_JAVA_SPLASH, 1.3)
 
 
-class _HotbarItemGlyph:
+class _LowHpVignette:
 	extends Control
 
-	var kind: String = "fists"
-	var unlocked: bool = true
-	var active: bool = false
+	var vignette_alpha: float = 0.0
 
-	func _init(p_kind: String = "fists") -> void:
-		kind = p_kind
+	func _init() -> void:
+		name = "LowHpVignette"
 		set_anchors_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		visible = false
 
-	func set_glyph_state(p_kind: String, p_unlocked: bool, p_active: bool) -> void:
-		if kind == p_kind and unlocked == p_unlocked and active == p_active:
+	func set_vignette_alpha(alpha_val: float) -> void:
+		var clamped: float = clampf(alpha_val, 0.0, 1.0)
+		if absf(clamped - vignette_alpha) < 0.004 and visible == (clamped > 0.005):
 			return
-		kind = p_kind
-		unlocked = p_unlocked
-		active = p_active
-		queue_redraw()
+		vignette_alpha = clamped
+		visible = clamped > 0.005
+		if visible:
+			queue_redraw()
 
 	func _draw() -> void:
-		var sz: Vector2 = size if size.x > 8.0 else Vector2(32.0, 32.0)
-		var c: Vector2 = Vector2(sz.x * 0.5, sz.y * 0.46)
-		var col: Color = (Color("#FFF3D1") if active else Color("#D6DCEB")) if unlocked else Color(0.45, 0.48, 0.56, 0.45)
-		match kind:
-			"fists":
-				draw_circle(c, 5.2, Color(col.r, col.g, col.b, 0.25))
-				draw_arc(c, 5.2, 0.0, TAU, 16, col, 1.5)
-				draw_line(c + Vector2(-3.0, 0.0), c + Vector2(3.0, 0.0), col, 1.5)
-			"weapon":
-				draw_line(c + Vector2(-5.5, 5.5), c + Vector2(5.5, -5.5), col, 2.0)
-				draw_line(c + Vector2(-3.8, 1.0), c + Vector2(-1.0, 3.8), UITheme.COLOR_BRASS_BRIGHT if unlocked else col, 1.8)
-			"grapple", "offhand":
-				var anchor_col: Color = UITheme.COLOR_CYAN if unlocked else col
-				draw_line(c + Vector2(-4.5, 4.5), c + Vector2(3.5, -3.5), anchor_col, 1.8)
-				draw_arc(c + Vector2(2.0, -2.0), 4.2, -2.4, 0.9, 10, anchor_col, 1.6)
-			"arcane":
-				var arc_col: Color = UITheme.COLOR_VIOLET if unlocked else col
-				var star := PackedVector2Array([
-					c + Vector2(0.0, -6.0),
-					c + Vector2(4.8, 0.0),
-					c + Vector2(0.0, 6.0),
-					c + Vector2(-4.8, 0.0),
-				])
-				draw_colored_polygon(star, Color(arc_col.r, arc_col.g, arc_col.b, 0.40))
-				var star_cl: PackedVector2Array = star.duplicate()
-				star_cl.append(star[0])
-				draw_polyline(star_cl, arc_col, 1.4)
-			"fruit":
-				var fr_col: Color = Color("#4CC9F0") if unlocked else col
-				draw_circle(c + Vector2(0.0, 1.0), 4.8, Color(fr_col.r, fr_col.g, fr_col.b, 0.42))
-				draw_arc(c + Vector2(0.0, 1.0), 4.8, 0.0, TAU, 16, fr_col, 1.4)
-				draw_arc(c + Vector2(0.5, -4.5), 2.4, 0.0, PI, 8, UITheme.COLOR_JAVA_XP if unlocked else col, 1.3)
-			"spyglass":
-				draw_line(c + Vector2(-5.0, 4.0), c + Vector2(4.5, -3.5), UITheme.COLOR_BRASS_BRIGHT, 2.2)
-				draw_circle(c + Vector2(4.8, -3.8), 2.2, UITheme.COLOR_CYAN)
+		if vignette_alpha <= 0.005:
+			return
+		var sz: Vector2 = size
+		if sz.x < 16.0 or sz.y < 16.0:
+			return
+		var edge_x: float = maxf(24.0, sz.x * 0.065)
+		var edge_y: float = maxf(20.0, sz.y * 0.080)
+		var layers: int = 4
+		for i: int in range(layers):
+			var t: float = float(layers - i) / float(layers)
+			var a: float = vignette_alpha * 0.14 * t * t
+			var col := Color(0.76, 0.08, 0.14, a)
+			var bx: float = edge_x * (float(i + 1) / float(layers))
+			var by: float = edge_y * (float(i + 1) / float(layers))
+			draw_rect(Rect2(0.0, 0.0, sz.x, by), col, true)
+			draw_rect(Rect2(0.0, sz.y - by, sz.x, by), col, true)
+			draw_rect(Rect2(0.0, by, bx, maxf(0.0, sz.y - by * 2.0)), col, true)
+			draw_rect(Rect2(sz.x - bx, by, bx, maxf(0.0, sz.y - by * 2.0)), col, true)
+
 
 
 class _JavaExperienceBar:
@@ -498,6 +483,20 @@ var _status_strip_accum: float = 0.3
 var _combat_context_timer: float = 0.0
 var _item_tooltip_timer: float = 0.0
 var _damage_flash_timer: float = 0.0
+var _hp_heal_flash_timer: float = 0.0
+var _hp_shake_timer: float = 0.0
+var _mp_pulse_timer: float = 0.0
+var _st_pulse_timer: float = 0.0
+var _prev_mp_val: float = -1.0
+var _prev_st_val: float = -1.0
+var _low_hp_vignette: _LowHpVignette = null
+var _low_hp_vignette_alpha: float = 0.0
+var _low_hp_vignette_pulse: float = 0.0
+
+var _level_up_banner_panel: PanelContainer = null
+var _level_up_title_label: Label = null
+var _level_up_sub_label: Label = null
+var _level_up_timer: float = 0.0
 
 var _toast_entries: Array[Dictionary] = []
 var _controls_tip_remaining: float = 0.0
@@ -509,9 +508,9 @@ var _clock_phase_icon: _ClockPhaseIcon = null
 var _rpg_armor_pill: PanelContainer = null
 var _rpg_armor_label: Label = null
 var _java_bars_container: VBoxContainer = null
-var _hotbar_glyphs: Array[_HotbarItemGlyph] = []
+var _hotbar_glyphs: Array[HudIconPainter] = []
 var _hotbar_mini_bars: Array[ProgressBar] = []
-var _offhand_glyph: _HotbarItemGlyph = null
+var _offhand_glyph: HudIconPainter = null
 var _offhand_cd_bar: ProgressBar = null
 
 var _fruit_row_box: VBoxContainer = null
@@ -543,13 +542,86 @@ func build_all(hud: HUDController) -> void:
 	_cached_hotbar_names.resize(HOTBAR_SLOT_COUNT)
 	for i in range(HOTBAR_SLOT_COUNT):
 		_cached_hotbar_names[i] = ""
+	_build_low_hp_vignette(hud)
 	_build_vitals_cluster(hud)
 	_build_top_compass_and_target(hud)
 	_build_banner_toast(hud)
+	_build_level_up_banner(hud)
 	_build_minimap_and_menu_btn(hud)
 	_build_crosshair_and_prompt(hud)
 	_build_hotbar_panel(hud)
 	_build_bottom_corners(hud)
+
+
+func _build_low_hp_vignette(hud: HUDController) -> void:
+	_low_hp_vignette = _LowHpVignette.new()
+	hud.add_child(_low_hp_vignette)
+
+
+func _build_level_up_banner(hud: HUDController) -> void:
+	_level_up_banner_panel = PanelContainer.new()
+	_level_up_banner_panel.name = "LevelUpBannerPanel"
+	_level_up_banner_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_level_up_banner_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_level_up_banner_panel.offset_left = -220.0
+	_level_up_banner_panel.offset_right = 220.0
+	_level_up_banner_panel.offset_top = 86.0
+	_level_up_banner_panel.offset_bottom = 148.0
+	_level_up_banner_panel.visible = false
+	_level_up_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.style_panel(_level_up_banner_panel, true, UITheme.COLOR_BRASS_BRIGHT, false, 16, 10)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var emblem_l := IconPainter.new("xp", Vector2(22.0, 22.0))
+	emblem_l.name = "LevelUpEmblemLeft"
+	row.add_child(emblem_l)
+
+	var txt_v := VBoxContainer.new()
+	txt_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	txt_v.add_theme_constant_override("separation", 2)
+	txt_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	_level_up_title_label = Label.new()
+	_level_up_title_label.name = "LevelUpBannerTitle"
+	_level_up_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_level_up_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_display_font(_level_up_title_label, 16, UITheme.COLOR_JAVA_SPLASH)
+	txt_v.add_child(_level_up_title_label)
+
+	_level_up_sub_label = Label.new()
+	_level_up_sub_label.name = "LevelUpBannerSubtitle"
+	_level_up_sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_level_up_sub_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UITheme.apply_bold_font(_level_up_sub_label, 11, UITheme.COLOR_PARCHMENT)
+	UITheme.apply_hud_shadow(_level_up_sub_label)
+	txt_v.add_child(_level_up_sub_label)
+
+	row.add_child(txt_v)
+
+	var emblem_r := IconPainter.new("xp", Vector2(22.0, 22.0))
+	emblem_r.name = "LevelUpEmblemRight"
+	row.add_child(emblem_r)
+
+	_level_up_banner_panel.add_child(row)
+	hud.add_child(_level_up_banner_panel)
+
+
+func show_level_up_banner(title: String, subtitle: String = "", duration: float = 3.2, reduced_motion: bool = false) -> void:
+	if _level_up_banner_panel == null:
+		return
+	var clean_title: String = title.strip_edges()
+	if clean_title.is_empty():
+		return
+	_level_up_title_label.text = clean_title
+	_level_up_sub_label.text = subtitle.strip_edges()
+	_level_up_sub_label.visible = not _level_up_sub_label.text.is_empty()
+	_level_up_timer = maxf(0.5, duration)
+	UITheme.animate_modal_open(_level_up_banner_panel, reduced_motion)
+
 
 
 func _build_vitals_cluster(hud: HUDController) -> void:
@@ -1087,7 +1159,14 @@ func _build_hotbar_panel(hud: HUDController) -> void:
 	var off_overlay := Control.new()
 	off_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	off_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_offhand_glyph = _HotbarItemGlyph.new("offhand")
+	_offhand_glyph = IconPainter.new("hook", Vector2(16.0, 16.0))
+	_offhand_glyph.name = "OffhandIconPainter"
+	_offhand_glyph.anchor_left = 0.5
+	_offhand_glyph.anchor_right = 0.5
+	_offhand_glyph.offset_left = -8.0
+	_offhand_glyph.offset_right = 8.0
+	_offhand_glyph.offset_top = 4.0
+	_offhand_glyph.offset_bottom = 20.0
 	off_overlay.add_child(_offhand_glyph)
 
 	hud.java_offhand_label = Label.new()
@@ -1122,7 +1201,7 @@ func _build_hotbar_panel(hud: HUDController) -> void:
 	_hotbar_glyphs.clear()
 	_hotbar_mini_bars.clear()
 
-	var slot_kinds: Array[String] = ["fists", "weapon", "grapple", "arcane", "fruit", "fruit", "fruit", "fruit", "spyglass"]
+	var slot_kinds: Array[String] = ["fist", "blade", "hook", "path", "potion", "potion", "potion", "potion", "spy"]
 	for slot_idx: int in range(1, HOTBAR_SLOT_COUNT + 1):
 		var slot_pan := PanelContainer.new()
 		slot_pan.name = "HotbarSlot_%d" % slot_idx
@@ -1133,22 +1212,29 @@ func _build_hotbar_panel(hud: HUDController) -> void:
 		cell_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 		cell_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-		var glyph := _HotbarItemGlyph.new(slot_kinds[slot_idx - 1])
+		var glyph: HudIconPainter = IconPainter.new(slot_kinds[slot_idx - 1], Vector2(16.0, 16.0))
+		glyph.name = "HotbarIcon_%d" % slot_idx
+		glyph.anchor_left = 0.5
+		glyph.anchor_right = 0.5
+		glyph.offset_left = -8.0
+		glyph.offset_right = 8.0
+		glyph.offset_top = 2.0
+		glyph.offset_bottom = 18.0
 		cell_root.add_child(glyph)
 		_hotbar_glyphs.append(glyph)
 
 		var key_num := Label.new()
 		key_num.name = "SlotKeyNumber"
 		key_num.text = str(slot_idx)
-		key_num.position = Vector2(2.0, 0.0)
-		key_num.add_theme_font_size_override("font_size", 8)
+		key_num.position = Vector2(1.0, 0.0)
+		key_num.add_theme_font_size_override("font_size", 7)
 		key_num.add_theme_color_override("font_color", Color("#C8CFDE"))
 		UITheme.apply_hud_shadow(key_num)
 		cell_root.add_child(key_num)
 
 		var slot_lbl := Label.new()
 		slot_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		slot_lbl.offset_top = -14.0
+		slot_lbl.offset_top = -12.0
 		slot_lbl.offset_bottom = -2.0
 		slot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		slot_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
@@ -1350,7 +1436,7 @@ func sync_frame(hud: HUDController, delta: float) -> void:
 	_sync_compass(hud, delta)
 	_sync_minimap(hud, delta)
 	_sync_crest_and_aura(hud)
-	_sync_vitals(hud, delta, red_motion)
+	_sync_vitals(hud, delta, red_motion, cutscene_active)
 	_sync_weather(hud, delta, hc)
 	_sync_fruit_hud(hud, delta)
 	_sync_insomnia_hud(hud, delta)
@@ -1361,6 +1447,7 @@ func sync_frame(hud: HUDController, delta: float) -> void:
 	_sync_target_bar(hud, delta, cutscene_active)
 	_sync_skills_contextual(hud, delta, hc, red_motion)
 	_sync_banner_toast(hud, delta, hc, red_motion, cutscene_active)
+	_sync_level_up_banner(hud, delta, red_motion, cutscene_active)
 	_sync_interact_prompt(hud, delta, dialogue_playing, cutscene_active)
 	_sync_toast_feed(hud, delta, red_motion, cutscene_active)
 	_sync_perf_and_map(hud, delta)
@@ -1660,12 +1747,18 @@ func _sync_crest_and_aura(hud: HUDController) -> void:
 				hud.aura_pill_label.text = " · ".join(parts)
 
 
-func _sync_vitals(hud: HUDController, delta: float, red_motion: bool) -> void:
+func _sync_vitals(hud: HUDController, delta: float, red_motion: bool, cutscene_active: bool = false) -> void:
+	var hp_ratio: float = 1.0
 	if hud.hp_bar != null and hud.hp_val_label != null:
 		var max_hp_v: float = maxf(1.0, hud.progression.max_hp)
 		var cur_hp: float = clampf(hud.progression.hp, 0.0, hud.progression.max_hp)
-		if hud._last_hp_value >= 0.0 and cur_hp < hud._last_hp_value - 0.5:
-			_damage_flash_timer = 0.0 if red_motion else 0.18
+		hp_ratio = cur_hp / max_hp_v
+		if hud._last_hp_value >= 0.0:
+			if cur_hp < hud._last_hp_value - 0.5:
+				_damage_flash_timer = 0.0 if red_motion else 0.22
+				_hp_shake_timer = 0.0 if red_motion else 0.18
+			elif cur_hp > hud._last_hp_value + 0.5:
+				_hp_heal_flash_timer = 0.0 if red_motion else 0.28
 		hud.hp_bar.max_value = max_hp_v
 		hud.hp_bar.value = cur_hp
 		var hp_i: int = roundi(hud.progression.hp)
@@ -1677,24 +1770,69 @@ func _sync_vitals(hud: HUDController, delta: float, red_motion: bool) -> void:
 		_update_hp_ghost_and_pulse(hud, cur_hp, max_hp_v, delta, red_motion)
 
 	if hud.stamina_bar != null and hud.stamina_val_label != null:
+		var cur_sta: float = clampf(hud.progression.stamina, 0.0, hud.progression.max_stamina)
+		if _prev_st_val >= 0.0 and absf(cur_sta - _prev_st_val) > 2.0 and not red_motion:
+			_st_pulse_timer = 0.22
+		_prev_st_val = cur_sta
 		hud.stamina_bar.max_value = maxf(1.0, hud.progression.max_stamina)
-		hud.stamina_bar.value = clampf(hud.progression.stamina, 0.0, hud.progression.max_stamina)
+		hud.stamina_bar.value = cur_sta
 		var sta_i: int = roundi(hud.progression.stamina)
 		var msta_i: int = roundi(hud.progression.max_stamina)
 		if sta_i != _cached_sta_int or msta_i != _cached_max_sta_int:
 			_cached_sta_int = sta_i
 			_cached_max_sta_int = msta_i
 			hud.stamina_val_label.text = "%d/%d" % [sta_i, msta_i]
+		if _st_pulse_timer > 0.0:
+			_st_pulse_timer = maxf(0.0, _st_pulse_timer - delta)
+			var st_t: float = clampf(_st_pulse_timer / 0.22, 0.0, 1.0)
+			hud.stamina_bar.modulate = Color.WHITE.lerp(Color(1.30, 1.22, 0.78, 1.0), st_t)
+		elif hud.stamina_bar.modulate != Color.WHITE:
+			hud.stamina_bar.modulate = Color.WHITE
 
 	if hud.spirit_bar != null and hud.spirit_val_label != null:
+		var cur_spi: float = clampf(hud.progression.spirituality, 0.0, hud.progression.max_spirituality)
+		if _prev_mp_val >= 0.0 and absf(cur_spi - _prev_mp_val) > 2.0 and not red_motion:
+			_mp_pulse_timer = 0.22
+		_prev_mp_val = cur_spi
 		hud.spirit_bar.max_value = maxf(1.0, hud.progression.max_spirituality)
-		hud.spirit_bar.value = clampf(hud.progression.spirituality, 0.0, hud.progression.max_spirituality)
+		hud.spirit_bar.value = cur_spi
 		var spi_i: int = roundi(hud.progression.spirituality)
 		var mspi_i: int = roundi(hud.progression.max_spirituality)
 		if spi_i != _cached_spi_int or mspi_i != _cached_max_spi_int:
 			_cached_spi_int = spi_i
 			_cached_max_spi_int = mspi_i
 			hud.spirit_val_label.text = "%d/%d" % [spi_i, mspi_i]
+		if _mp_pulse_timer > 0.0:
+			_mp_pulse_timer = maxf(0.0, _mp_pulse_timer - delta)
+			var mp_t: float = clampf(_mp_pulse_timer / 0.22, 0.0, 1.0)
+			hud.spirit_bar.modulate = Color.WHITE.lerp(Color(0.82, 1.18, 1.38, 1.0), mp_t)
+		elif hud.spirit_bar.modulate != Color.WHITE:
+			hud.spirit_bar.modulate = Color.WHITE
+
+	var allow_vignette: bool = hud.game_started and not cutscene_active and not hud.is_creative_hud_mode() and hud.progression.hp > 0.0
+	update_low_hp_vignette(hp_ratio, delta, red_motion, allow_vignette)
+
+
+func update_low_hp_vignette(hp_ratio: float, delta: float, red_motion: bool = false, allow_show: bool = true) -> void:
+	if _low_hp_vignette == null:
+		return
+	var is_low: bool = allow_show and hp_ratio < 0.30 and hp_ratio > 0.0
+	var target_alpha: float = 0.0
+	if is_low:
+		var severity: float = clampf((0.30 - hp_ratio) / 0.30, 0.15, 1.0)
+		if red_motion:
+			target_alpha = 0.55 * severity
+		else:
+			_low_hp_vignette_pulse += delta * 4.5
+			var beat: float = 0.78 + 0.22 * sin(_low_hp_vignette_pulse)
+			target_alpha = clampf(0.75 * severity * beat, 0.12, 0.85)
+	else:
+		_low_hp_vignette_pulse = 0.0
+	if red_motion or UITheme._is_headless_display():
+		_low_hp_vignette_alpha = target_alpha
+	else:
+		_low_hp_vignette_alpha = move_toward(_low_hp_vignette_alpha, target_alpha, delta * 3.2)
+	_low_hp_vignette.set_vignette_alpha(_low_hp_vignette_alpha)
 
 
 func _update_hp_ghost_and_pulse(hud: HUDController, cur_hp: float, max_hp_v: float, delta: float, red_motion: bool) -> void:
@@ -1713,7 +1851,27 @@ func _update_hp_ghost_and_pulse(hud: HUDController, cur_hp: float, max_hp_v: flo
 	if hud.hp_ghost_bar != null:
 		hud.hp_ghost_bar.max_value = max_hp_v
 		hud.hp_ghost_bar.value = hud._hp_ghost_value
-	if cur_hp / max_hp_v <= 0.25 and cur_hp > 0.0:
+
+	# Decay heal shimmer and damage micro-shake timers
+	if _hp_heal_flash_timer > 0.0:
+		_hp_heal_flash_timer = maxf(0.0, _hp_heal_flash_timer - delta)
+	if _hp_shake_timer > 0.0:
+		_hp_shake_timer = maxf(0.0, _hp_shake_timer - delta)
+		if not red_motion and _hp_shake_timer > 0.0:
+			var mag: float = 2.4 * (_hp_shake_timer / 0.18)
+			hud.hp_bar.position.x = sin(_hp_shake_timer * 75.0) * mag
+		else:
+			hud.hp_bar.position.x = 0.0
+	elif absf(hud.hp_bar.position.x) > 0.01:
+		hud.hp_bar.position.x = 0.0
+
+	if _damage_flash_timer > 0.0 and not red_motion:
+		var df_t: float = clampf(_damage_flash_timer / 0.22, 0.0, 1.0)
+		hud.hp_bar.modulate = Color.WHITE.lerp(Color(1.45, 0.72, 0.72, 1.0), df_t)
+	elif _hp_heal_flash_timer > 0.0 and not red_motion:
+		var hf_t: float = clampf(_hp_heal_flash_timer / 0.28, 0.0, 1.0)
+		hud.hp_bar.modulate = Color.WHITE.lerp(Color(0.62, 1.38, 0.90, 1.0), hf_t)
+	elif cur_hp / max_hp_v <= 0.25 and cur_hp > 0.0:
 		if red_motion:
 			hud.hp_bar.modulate = Color(1.0, 0.72, 0.72, 1.0)
 			hud.hp_val_label.add_theme_color_override("font_color", UITheme.COLOR_CRIMSON_BRIGHT)
@@ -1725,6 +1883,21 @@ func _update_hp_ghost_and_pulse(hud: HUDController, cur_hp: float, max_hp_v: flo
 		hud._low_hp_pulse_accum = 0.0
 		hud.hp_bar.modulate = Color.WHITE
 		hud.hp_val_label.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT)
+
+
+func _sync_level_up_banner(_hud: HUDController, delta: float, red_motion: bool, cutscene_active: bool) -> void:
+	if _level_up_banner_panel == null or not _level_up_banner_panel.visible:
+		return
+	if cutscene_active:
+		_level_up_banner_panel.visible = false
+		_level_up_timer = 0.0
+		return
+	_level_up_timer = maxf(0.0, _level_up_timer - delta)
+	if _level_up_timer <= 0.0:
+		UITheme.animate_modal_close(_level_up_banner_panel, red_motion)
+	elif not red_motion and _level_up_timer < 0.45:
+		_level_up_banner_panel.modulate.a = clampf(_level_up_timer / 0.45, 0.0, 1.0)
+
 
 
 func _sync_weather(hud: HUDController, delta: float, hc: bool) -> void:
@@ -1855,7 +2028,7 @@ func _resolve_nine_slot_info(hud: HUDController, slot_num: int) -> Dictionary:
 				short_name = "Hook"
 			4:
 				short_name = "Path"
-		var kinds: Array[String] = ["fists", "weapon", "grapple", "arcane"]
+		var kinds: Array[String] = ["fist", "blade", "hook", "path"]
 		return {"short": short_name, "full": raw_name, "unlocked": unlocked, "kind": kinds[slot_num - 1]}
 	elif slot_num <= 8:
 		var f_idx: int = slot_num - 5
@@ -1864,10 +2037,29 @@ func _resolve_nine_slot_info(hud: HUDController, slot_num: int) -> Dictionary:
 			var sd: Dictionary = skills_arr[f_idx] as Dictionary
 			var unl: bool = bool(sd.get("unlocked", false))
 			var sname: String = String(sd.get("name", "Fruit %d" % (f_idx + 1)))
-			return {"short": sname.substr(0, 5), "full": sname, "unlocked": unl, "kind": "fruit"}
-		return {"short": "", "full": "Mystic Slot %d" % slot_num, "unlocked": false, "kind": "fruit"}
+			return {"short": sname.substr(0, 5), "full": sname, "unlocked": unl, "kind": "potion"}
+		return {"short": "", "full": "Mystic Slot %d" % slot_num, "unlocked": false, "kind": "potion"}
 	else:
-		return {"short": "Spy", "full": "Arcane Spyglass [G / F4]", "unlocked": true, "kind": "spyglass"}
+		return {"short": "Spy", "full": "Arcane Spyglass [G / F4]", "unlocked": true, "kind": "spy"}
+
+
+func trigger_hotbar_slot_bounce(slot_pan: Control, red_motion: bool = false) -> void:
+	if slot_pan == null:
+		return
+	if slot_pan.has_meta("_hotbar_bounce_tween"):
+		var old_tw: Variant = slot_pan.get_meta("_hotbar_bounce_tween")
+		if old_tw is Tween and (old_tw as Tween).is_valid():
+			(old_tw as Tween).kill()
+	if red_motion or UITheme._is_headless_display() or not slot_pan.is_inside_tree():
+		slot_pan.scale = Vector2.ONE
+		return
+	slot_pan.pivot_offset = slot_pan.size * 0.5
+	slot_pan.scale = Vector2(1.12, 1.12)
+	var tw: Tween = slot_pan.create_tween()
+	tw.set_trans(Tween.TRANS_BACK)
+	tw.set_ease(Tween.EASE_OUT)
+	tw.tween_property(slot_pan, "scale", Vector2.ONE, 0.14)
+	slot_pan.set_meta("_hotbar_bounce_tween", tw)
 
 
 func _sync_hotbar(hud: HUDController, delta: float, hc: bool, red_motion: bool) -> void:
@@ -1876,7 +2068,7 @@ func _sync_hotbar(hud: HUDController, delta: float, hc: bool, red_motion: bool) 
 		var has_hook: bool = hud.combat.has_any_hook()
 		var grappling_now: bool = hud.player != null and hud.player.is_grappling
 		if _offhand_glyph != null:
-			_offhand_glyph.set_glyph_state("offhand", has_hook or true, grappling_now)
+			_offhand_glyph.set_icon("hook", has_hook or true, grappling_now)
 		if hud.java_offhand_label != null:
 			hud.java_offhand_label.text = "[G]" if has_hook else "[Q]"
 		if _offhand_cd_bar != null:
@@ -1894,7 +2086,7 @@ func _sync_hotbar(hud: HUDController, delta: float, hc: bool, red_motion: bool) 
 		var is_active: bool = (s == active_s)
 
 		if idx < _hotbar_glyphs.size():
-			_hotbar_glyphs[idx].set_glyph_state(String(info["kind"]), unlocked, is_active)
+			_hotbar_glyphs[idx].set_icon(String(info["kind"]), unlocked, is_active)
 
 		if idx < hud._hotbar_slot_labels.size():
 			if _cached_hotbar_names[idx] != short_txt or slot_changed:
@@ -1906,6 +2098,8 @@ func _sync_hotbar(hud: HUDController, delta: float, hc: bool, red_motion: bool) 
 				)
 		if idx < hud._hotbar_slot_panels.size() and slot_changed:
 			UITheme.style_java_hotbar_slot(hud._hotbar_slot_panels[idx], is_active, hc, false)
+			if is_active and hud._last_active_hotbar_slot != -1:
+				trigger_hotbar_slot_bounce(hud._hotbar_slot_panels[idx], red_motion)
 		if idx < _hotbar_mini_bars.size():
 			_hotbar_mini_bars[idx].visible = unlocked and s <= 4
 		if is_active and slot_changed and hud._last_active_hotbar_slot != -1:

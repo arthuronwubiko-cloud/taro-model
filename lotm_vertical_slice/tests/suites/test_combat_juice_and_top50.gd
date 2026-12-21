@@ -131,6 +131,9 @@ func test_shiny_sparkle_aura_preserves_telegraph_overlays() -> void:
 	var enemy: EnemyEntity = _EnemyEntity.new()
 	host.add_child(enemy)
 	enemy.setup_species("Thorn_Raptor", 5, Vector3.ZERO, null, null)
+	# setup_species has a small RNG chance to roll a random wild shiny; reset for deterministic test
+	enemy.is_shiny = false
+	enemy.shiny_variant = ""
 
 	var chosen: String = enemy.apply_shiny_variant("Solar-Gilded")
 	assert_eq(chosen, "Solar-Gilded", "apply_shiny_variant applies requested shiny variant")

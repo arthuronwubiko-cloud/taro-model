@@ -1085,3 +1085,184 @@ static func build_natural_cave(cave_def: Dictionary, add_cb: Callable) -> Static
 	return cave
 
 
+static func _lm_std_mat(albedo: Color, rough: float = 0.80, metal: float = 0.0, emit: Color = Color.BLACK, emit_energy: float = 0.0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = albedo
+	mat.roughness = rough
+	mat.metallic = metal
+	if emit_energy > 0.001:
+		mat.emission_enabled = true
+		mat.emission = emit
+		mat.emission_energy_multiplier = emit_energy
+	return mat
+
+
+static func _lm_box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+static func _lm_cyl(parent: Node3D, node_name: String, top_r: float, bot_r: float, height: float, pos: Vector3, mat: Material, segs: int = 10, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var cm := CylinderMesh.new()
+	cm.top_radius = top_r
+	cm.bottom_radius = bot_r
+	cm.height = height
+	cm.radial_segments = segs
+	mi.mesh = cm
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+static func _lm_col_box(parent: StaticBody3D, size: Vector3, pos: Vector3) -> CollisionShape3D:
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	cs.position = pos
+	parent.add_child(cs)
+	return cs
+
+
+static func build_biome_landmark(
+	kind: String,
+	pos: Vector3,
+	yaw_rad: float,
+	accent: Color,
+	add_cb: Callable
+) -> Node3D:
+	var norm_kind: String = kind.strip_edges().to_lower()
+	if norm_kind != "ruin_arch" and norm_kind != "rune_monolith" and norm_kind != "trail_waymarker":
+		norm_kind = "trail_waymarker"
+
+	var landmark := StaticBody3D.new()
+	landmark.name = "BiomeLandmark_%s" % norm_kind
+	landmark.position = pos
+	landmark.rotation.y = yaw_rad
+	landmark.set_meta("landmark_kind", norm_kind)
+	landmark.set_meta("world_pos", pos)
+
+	var stone_mat := _lm_std_mat(Color(0.56, 0.54, 0.50), 0.86, 0.02)
+	var dark_stone_mat := _lm_std_mat(Color(0.34, 0.33, 0.35), 0.88, 0.04)
+	var moss_mat := _lm_std_mat(Color(0.24, 0.44, 0.24), 0.88, 0.0)
+	var oak_mat := _lm_std_mat(Color(0.40, 0.27, 0.16), 0.82, 0.02)
+	var iron_mat := _lm_std_mat(Color(0.22, 0.23, 0.26), 0.48, 0.76)
+	var brass_mat := _lm_std_mat(Color(0.84, 0.66, 0.28), 0.30, 0.80)
+	var lantern_glow := _lm_std_mat(Color(1.0, 0.86, 0.48), 0.18, 0.0, Color(1.0, 0.78, 0.36), 1.55)
+	var accent_glow := _lm_std_mat(accent.lightened(0.15), 0.20, 0.12, accent, 1.65)
+	var cloth_mat := _lm_std_mat(accent.lerp(Color(0.68, 0.18, 0.20), 0.35), 0.85, 0.0)
+
+	match norm_kind:
+		"ruin_arch":
+			# Twin moss-draped stone pillars grounded deeply into terrain + broken carved stone lintel + hanging lantern
+			for side in [-1.0, 1.0]:
+				var px: float = side * 2.45
+				var tag: String = "L" if side < 0.0 else "R"
+				_lm_box(landmark, "RuinPlinth_%s" % tag, Vector3(1.55, 3.6, 1.55), Vector3(px, -1.35, 0.0), dark_stone_mat)
+				_lm_cyl(landmark, "RuinPillar_%s" % tag, 0.46, 0.56, 5.2, Vector3(px, 3.05, 0.0), stone_mat, 10)
+				_lm_box(landmark, "RuinCapital_%s" % tag, Vector3(1.42, 0.42, 1.42), Vector3(px, 5.75, 0.0), stone_mat)
+				_lm_col_box(landmark, Vector3(1.25, 5.8, 1.25), Vector3(px, 2.9, 0.0))
+				# Moss drapes cascading along weathered masonry
+				_lm_box(landmark, "MossDrape_%s_Top" % tag, Vector3(0.88, 0.48, 1.48), Vector3(px, 5.45, 0.0), moss_mat, Vector3(0.0, 0.0, side * 8.0))
+				_lm_box(landmark, "MossDrape_%s_Side" % tag, Vector3(0.24, 1.65, 0.62), Vector3(px + side * 0.48, 3.85, 0.18), moss_mat)
+			# Broken stone lintel spanning left-to-center + weathered fractured right shoulder
+			_lm_box(landmark, "BrokenLintel", Vector3(4.3, 0.68, 1.15), Vector3(-0.65, 6.26, 0.0), stone_mat, Vector3(0.0, 0.0, -4.0))
+			_lm_box(landmark, "BrokenVoussoirR", Vector3(1.85, 0.62, 1.10), Vector3(2.05, 6.18, 0.0), stone_mat, Vector3(0.0, 0.0, 14.0))
+			_lm_box(landmark, "MossDrape_Lintel", Vector3(2.2, 0.24, 1.18), Vector3(-0.9, 6.62, 0.0), moss_mat)
+			# Hanging brass chain lantern suspended cleanly under lintel
+			var lantern := Node3D.new()
+			lantern.name = "HangingLantern"
+			lantern.position = Vector3(-0.15, 5.15, 0.0)
+			landmark.add_child(lantern)
+			_lm_cyl(lantern, "LanternChain", 0.035, 0.035, 0.85, Vector3(0.0, 0.42, 0.0), iron_mat, 6)
+			_lm_cyl(lantern, "LanternCap", 0.06, 0.24, 0.18, Vector3(0.0, -0.02, 0.0), brass_mat, 6)
+			_lm_cyl(lantern, "LanternGlass", 0.16, 0.14, 0.34, Vector3(0.0, -0.26, 0.0), lantern_glow, 6)
+			_lm_cyl(lantern, "LanternBase", 0.18, 0.12, 0.08, Vector3(0.0, -0.46, 0.0), brass_mat, 6)
+			var arch_light := OmniLight3D.new()
+			arch_light.position = Vector3(0.0, -0.35, 0.0)
+			arch_light.light_color = Color(1.0, 0.82, 0.46)
+			arch_light.omni_range = 13.0
+			arch_light.shadow_enabled = false
+			arch_light.light_bake_mode = Light3D.BAKE_DISABLED
+			_tag_practical_light(arch_light, 1.35)
+			lantern.add_child(arch_light)
+
+		"rune_monolith":
+			# Stepped stone altar dais grounded -3.0m into slopes + tall carved central obelisk + 4 standing rune stones
+			_lm_cyl(landmark, "BaseAltarSkirt", 3.4, 4.1, 3.4, Vector3(0.0, -1.45, 0.0), dark_stone_mat, 12)
+			_lm_cyl(landmark, "BaseAltar", 2.6, 2.9, 0.48, Vector3(0.0, 0.48, 0.0), stone_mat, 12)
+			_lm_col_box(landmark, Vector3(2.2, 6.2, 2.2), Vector3(0.0, 3.1, 0.0))
+
+			# Central carved obelisk with glowing sigil bands & tapered crown
+			_lm_cyl(landmark, "CentralObelisk", 0.48, 0.84, 5.8, Vector3(0.0, 3.55, 0.0), dark_stone_mat, 6)
+			_lm_cyl(landmark, "ObeliskPyramidion", 0.04, 0.48, 0.95, Vector3(0.0, 6.90, 0.0), stone_mat, 6)
+			for bi in range(3):
+				var by: float = 2.0 + float(bi) * 1.45
+				var rad: float = lerpf(0.76, 0.56, float(bi) / 2.0)
+				_lm_cyl(landmark, "RuneSigilBand_%d" % bi, rad, rad, 0.16, Vector3(0.0, by, 0.0), accent_glow, 6)
+
+			# Ring of 4 angled outer monolith stones encircling the altar
+			for mi in range(4):
+				var ang: float = float(mi) * TAU / 4.0 + 0.42
+				var mx: float = cos(ang) * 2.55
+				var mz: float = sin(ang) * 2.55
+				var mh: float = 2.8 + float(mi % 2) * 0.75
+				_lm_box(landmark, "MonolithStone_%d" % mi, Vector3(0.62, mh, 0.46), Vector3(mx, mh * 0.5 + 0.25, mz), stone_mat, Vector3(6.0, rad_to_deg(-ang), -5.0))
+				_lm_box(landmark, "MonolithSigil_%d" % mi, Vector3(0.68, 0.18, 0.52), Vector3(mx, mh * 0.65 + 0.25, mz), accent_glow, Vector3(6.0, rad_to_deg(-ang), -5.0))
+
+			var mono_light := OmniLight3D.new()
+			mono_light.position = Vector3(0.0, 4.2, 0.0)
+			mono_light.light_color = accent.lightened(0.25)
+			mono_light.omni_range = 15.0
+			mono_light.shadow_enabled = false
+			mono_light.light_bake_mode = Light3D.BAKE_DISABLED
+			_tag_practical_light(mono_light, 1.45)
+			landmark.add_child(mono_light)
+
+		_: # "trail_waymarker"
+			# Grounded stacked stone cairn base + tall oak signpost + directional arrows + warm trail lantern + cloth pennant
+			_lm_cyl(landmark, "StoneCairnBase", 1.15, 1.55, 2.8, Vector3(0.0, -1.05, 0.0), dark_stone_mat, 10)
+			_lm_cyl(landmark, "StoneCairnTier", 0.78, 1.05, 0.55, Vector3(0.0, 0.62, 0.0), stone_mat, 8)
+			_lm_box(landmark, "WaymarkerPost", Vector3(0.24, 4.4, 0.24), Vector3(0.0, 2.75, 0.0), oak_mat)
+			_lm_col_box(landmark, Vector3(0.95, 4.6, 0.95), Vector3(0.0, 2.3, 0.0))
+			# Directional wooden sign arrow boards
+			_lm_box(landmark, "SignArrow_0", Vector3(1.38, 0.28, 0.08), Vector3(0.56, 3.65, 0.12), oak_mat, Vector3(0.0, 14.0, 0.0))
+			_lm_box(landmark, "SignArrow_1", Vector3(1.24, 0.26, 0.08), Vector3(-0.48, 3.22, -0.10), oak_mat, Vector3(0.0, -24.0, 0.0))
+			# Iron bracket & glowing trail lantern
+			_lm_box(landmark, "LanternBracket", Vector3(0.75, 0.07, 0.07), Vector3(0.38, 4.35, 0.0), iron_mat)
+			var t_lantern := Node3D.new()
+			t_lantern.name = "TrailLantern"
+			t_lantern.position = Vector3(0.72, 3.98, 0.0)
+			landmark.add_child(t_lantern)
+			_lm_cyl(t_lantern, "TrailLanternGlass", 0.13, 0.11, 0.28, Vector3.ZERO, lantern_glow, 6)
+			_lm_cyl(t_lantern, "TrailLanternCap", 0.04, 0.18, 0.14, Vector3(0.0, 0.20, 0.0), brass_mat, 6)
+			# Fluttering cloth pennant tied near post crown
+			_lm_box(landmark, "PennantRod", Vector3(0.92, 0.05, 0.05), Vector3(-0.46, 4.62, 0.0), brass_mat)
+			_lm_box(landmark, "ClothPennant", Vector3(0.86, 0.42, 0.04), Vector3(-0.48, 4.36, 0.06), cloth_mat, Vector3(10.0, 8.0, -6.0))
+			var trail_light := OmniLight3D.new()
+			trail_light.position = Vector3(0.72, 4.0, 0.0)
+			trail_light.light_color = Color(1.0, 0.84, 0.48)
+			trail_light.omni_range = 12.5
+			trail_light.shadow_enabled = false
+			trail_light.light_bake_mode = Light3D.BAKE_DISABLED
+			_tag_practical_light(trail_light, 1.30)
+			landmark.add_child(trail_light)
+
+	if add_cb.is_valid():
+		add_cb.call(landmark)
+	return landmark
+
+
+

@@ -547,6 +547,88 @@ func _build_natural_caves() -> void:
 		natural_caves.append(cave_def)
 		WorldDressingHelper.build_natural_cave(cave_def, Callable(self, "_add_landmark_child"))
 
+var wilderness_landmarks: Array[Dictionary] = []
+
+func get_wilderness_landmarks() -> Array[Dictionary]:
+	return wilderness_landmarks
+
+func _is_clear_for_wilderness_landmark(px: float, pz: float, py: float, placed: Array[Dictionary]) -> bool:
+	if py < 1.4 or py > 34.0:
+		return false
+	if Vector2(px, pz).length() < 82.0:
+		return false
+	if not is_position_inside_building(Vector3(px, py + 1.0, pz), 12.0).is_empty():
+		return false
+	for cave_var in natural_caves:
+		var cave: Dictionary = cave_var as Dictionary
+		var cp: Vector3 = cave.get("position", Vector3.ZERO) as Vector3
+		var cr: float = float(cave.get("radius", 9.0)) + 14.0
+		if Vector2(px - cp.x, pz - cp.z).length() < cr:
+			return false
+	for lm in placed:
+		var lp: Vector3 = lm.get("position", Vector3.ZERO) as Vector3
+		if Vector2(px - lp.x, pz - lp.z).length() < 20.0:
+			return false
+	return true
+
+func _build_wilderness_landmarks() -> void:
+	wilderness_landmarks.clear()
+	var templates := [
+		{"id": "lm_whisper_arch",    "kind": "ruin_arch",       "dist": 92.0,  "ang": -2.35, "accent": Color(0.32, 0.86, 0.56)},
+		{"id": "lm_heartland_marker","kind": "trail_waymarker", "dist": 88.0,  "ang": -1.55, "accent": Color(0.96, 0.78, 0.32)},
+		{"id": "lm_sunscorch_mono",  "kind": "rune_monolith",   "dist": 106.0, "ang": -0.78, "accent": Color(1.00, 0.68, 0.24)},
+		{"id": "lm_eastern_marker",  "kind": "trail_waymarker", "dist": 96.0,  "ang": -0.22, "accent": Color(0.36, 0.80, 0.96)},
+		{"id": "lm_coast_arch",      "kind": "ruin_arch",       "dist": 102.0, "ang": 0.35,  "accent": Color(0.30, 0.76, 0.94)},
+		{"id": "lm_canyon_mono",     "kind": "rune_monolith",   "dist": 114.0, "ang": 0.92,  "accent": Color(0.94, 0.42, 0.24)},
+		{"id": "lm_south_marker",    "kind": "trail_waymarker", "dist": 90.0,  "ang": 1.62,  "accent": Color(0.92, 0.74, 0.34)},
+		{"id": "lm_frost_arch",      "kind": "ruin_arch",       "dist": 112.0, "ang": 2.28,  "accent": Color(0.54, 0.86, 1.00)},
+		{"id": "lm_marsh_mono",      "kind": "rune_monolith",   "dist": 104.0, "ang": 2.95,  "accent": Color(0.44, 0.92, 0.76)},
+		{"id": "lm_west_marker",     "kind": "trail_waymarker", "dist": 94.0,  "ang": -2.85, "accent": Color(0.86, 0.34, 0.38)},
+		{"id": "lm_ashland_mono",    "kind": "rune_monolith",   "dist": 134.0, "ang": -1.92, "accent": Color(0.84, 0.36, 0.98)},
+		{"id": "lm_starfall_arch",   "kind": "ruin_arch",       "dist": 146.0, "ang": 1.24,  "accent": Color(0.72, 0.48, 1.00)},
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed + 13337
+	for t_var in templates:
+		var t: Dictionary = t_var as Dictionary
+		var kind: String = String(t["kind"])
+		var accent: Color = t["accent"] as Color
+		var base_ang: float = float(t["ang"]) + rng.randf_range(-0.14, 0.14)
+		var base_dist: float = float(t["dist"]) + rng.randf_range(-4.0, 10.0)
+		var chosen_x: float = cos(base_ang) * base_dist
+		var chosen_z: float = sin(base_ang) * base_dist
+		var chosen_y: float = get_terrain_height(chosen_x, chosen_z)
+		var found: bool = _is_clear_for_wilderness_landmark(chosen_x, chosen_z, chosen_y, wilderness_landmarks)
+		if not found:
+			for probe_dist in [86.0, 98.0, 112.0, 128.0, 146.0, 166.0, 188.0]:
+				for ang_off in [0.0, 0.18, -0.18, 0.38, -0.38, 0.62, -0.62, 0.90, -0.90]:
+					var pa: float = base_ang + float(ang_off)
+					var px: float = cos(pa) * float(probe_dist)
+					var pz: float = sin(pa) * float(probe_dist)
+					var py: float = get_terrain_height(px, pz)
+					if _is_clear_for_wilderness_landmark(px, pz, py, wilderness_landmarks):
+						chosen_x = px
+						chosen_z = pz
+						chosen_y = py
+						found = true
+						break
+				if found:
+					break
+		if not found:
+			continue
+		var pos := Vector3(chosen_x, chosen_y, chosen_z)
+		var yaw: float = atan2(-chosen_x, -chosen_z) + rng.randf_range(-0.35, 0.35)
+		var node: Node3D = WorldDressingHelper.build_biome_landmark(kind, pos, yaw, accent, Callable(self, "_add_landmark_child"))
+		wilderness_landmarks.append({
+			"id": String(t["id"]),
+			"kind": kind,
+			"biome": get_biome_at(chosen_x, chosen_z),
+			"position": pos,
+			"yaw_rad": yaw,
+			"accent": accent,
+			"node": node,
+		})
+
 func _rebuild_landmarks() -> void:
 	_build_hub_landmarks()
 	WorldDressingHelper.build_dawnlight_plaza(self, Callable(self, "_add_landmark_child"))
@@ -555,6 +637,7 @@ func _rebuild_landmarks() -> void:
 	WorldDressingHelper.build_tinkertown_district(self, Callable(self, "_add_landmark_child"))
 	WorldDressingHelper.build_odyssey_sanctuary(self, Callable(self, "_add_landmark_child"), ODYSSEY_SANCTUARY_POS)
 	_build_natural_caves()
+	_build_wilderness_landmarks()
 	_build_grapple_spires()
 	_build_pathway_shrines()
 	_build_astral_waygates()
@@ -1300,10 +1383,11 @@ func _build_environment_and_sun() -> void:
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.44
+	env.ambient_light_energy = 0.46
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.58, 0.62, 0.68)
-	env.fog_density = 0.0025
+	env.fog_light_color = Color(0.76, 0.74, 0.68)
+	env.fog_density = 0.0019
+	env.fog_sky_affect = 0.35
 	ToonMaterialLibrary.apply_environment_preset(env, "balanced")
 	world_env.environment = env
 	add_child(world_env)
@@ -1320,12 +1404,15 @@ func _update_day_night_lighting() -> void:
 	sun_light.rotation.x = -clampf(sin(angle), -0.25, 1.0) * 1.35 - 0.15
 	sun_light.rotation.y = frac * TAU
 	var daylight: float = clampf(sin(angle) * 1.4, 0.0, 1.0)
-	var base_sun_energy: float = lerpf(0.24, 1.35, daylight)
-	var base_sun_color: Color = Color(0.45, 0.55, 0.85).lerp(Color(1.0, 0.94, 0.82), daylight)
-	var base_sky_top: Color = Color(0.05, 0.07, 0.14).lerp(Color(0.16, 0.26, 0.44), daylight)
-	var base_sky_horizon: Color = Color(0.14, 0.15, 0.24).lerp(Color(0.68, 0.58, 0.48), daylight)
-	var base_fog_color: Color = Color(0.14, 0.16, 0.24).lerp(Color(0.58, 0.62, 0.68), daylight)
-	var base_fog_density: float = clampf(1.8 / maxf(settings_system.render_distance, 150.0), 0.0008, 0.009) if settings_system != null else 0.0025
+	var dawn_factor: float = clampf(1.0 - absf(daylight - 0.32) * 3.2, 0.0, 1.0)
+	var base_sun_energy: float = lerpf(0.24, 1.38, daylight)
+	var base_sun_color: Color = Color(0.45, 0.55, 0.85).lerp(Color(1.0, 0.95, 0.84), daylight)
+	var base_sky_top: Color = Color(0.05, 0.07, 0.14).lerp(Color(0.18, 0.30, 0.48), daylight)
+	var base_sky_horizon: Color = Color(0.14, 0.15, 0.24).lerp(Color(0.74, 0.64, 0.52), daylight)
+	# Subtle warm sunlit atmospheric horizon mist in daytime & golden hour (GL Compatibility safe)
+	var day_mist_col: Color = Color(0.76, 0.74, 0.68).lerp(Color(0.84, 0.72, 0.58), dawn_factor * 0.55)
+	var base_fog_color: Color = Color(0.13, 0.16, 0.25).lerp(day_mist_col, daylight)
+	var base_fog_density: float = clampf(1.55 / maxf(settings_system.render_distance, 150.0), 0.0008, 0.008) if settings_system != null else 0.0019
 
 	var sun_energy_mult: float = 1.0
 	var sun_tint: Color = base_sun_color
@@ -1362,7 +1449,6 @@ func _update_day_night_lighting() -> void:
 		var env: Environment = world_env.environment
 		var eff_horizon: Color = base_sky_horizon.lerp(sky_horizon_tint, sky_blend).lerp(flash_col, clampf(flash * 0.55, 0.0, 0.60))
 		if env.sky != null and env.sky.sky_material is ShaderMaterial:
-			var dawn_factor: float = clampf(1.0 - absf(daylight - 0.32) * 3.2, 0.0, 1.0)
 			var sun_dir: Vector3 = sun_light.global_transform.basis.z if sun_light.is_inside_tree() else Vector3(cos(angle), sin(angle), -0.35).normalized()
 			WorldDressingHelper.update_hdri_sky(
 				env.sky.sky_material as ShaderMaterial,
@@ -1377,12 +1463,13 @@ func _update_day_night_lighting() -> void:
 			var sky_mat: ProceduralSkyMaterial = env.sky.sky_material as ProceduralSkyMaterial
 			sky_mat.sky_top_color = base_sky_top.lerp(sky_top_tint, sky_blend).lerp(flash_col, clampf(flash * 0.45, 0.0, 0.50))
 			sky_mat.sky_horizon_color = eff_horizon
-		env.ambient_light_energy = lerpf(0.46, 0.34, sky_blend * 0.55) + flash * 0.25
+		env.ambient_light_energy = lerpf(0.48, 0.34, sky_blend * 0.55) + flash * 0.25
 		var allow_fog: bool = (settings_system == null) or (settings_system.fog_enabled and settings_system.power_mode != "Low Power Mode")
 		env.fog_enabled = allow_fog
 		if allow_fog:
 			env.fog_light_color = base_fog_color.lerp(w_fog_color, w_fog_blend).lerp(flash_col, clampf(flash * 0.40, 0.0, 0.45))
 			env.fog_density = clampf(base_fog_density * w_fog_density_mult, 0.0008, 0.035)
+			env.fog_sky_affect = lerpf(0.35, 0.62, sky_blend)
 	if is_inside_tree() and get_tree() != null:
 		var practical_mul: float = lerpf(1.25, 0.45, daylight)
 		for pl_node in get_tree().get_nodes_in_group("taros_practical_light"):

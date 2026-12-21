@@ -111,19 +111,23 @@ jobs:
             --require-summary
       - name: Upload JUnit test report
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: godot-junit-report
           path: lotm_vertical_slice/tests/junit-report.xml
+          retention-days: 3
           if-no-files-found: ignore
       - name: Upload failure logs
         if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: godot-failure-logs
           path: |
             lotm_vertical_slice/import.log
             lotm_vertical_slice/test.log
+          retention-days: 3
           if-no-files-found: ignore
 
   report-godot-failure:

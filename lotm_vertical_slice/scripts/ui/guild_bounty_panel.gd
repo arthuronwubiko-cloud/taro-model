@@ -60,16 +60,26 @@ func bind_system(p_guild: GuildSystem, p_combat: Node = null, p_job_crafting: No
 		refresh()
 
 
+func _is_reduced_motion() -> bool:
+	var p: Node = get_parent()
+	if p != null and "settings_system" in p:
+		var ss: Variant = p.get("settings_system")
+		if ss != null and "reduced_motion" in ss:
+			return bool(ss.get("reduced_motion"))
+	return false
+
+
 func open_panel(npc_id: String = "") -> void:
 	if not _built:
 		_build_ui()
 	active_npc_id = npc_id
-	visible = true
 	refresh()
+	TarosUITheme.animate_modal_open(self, _is_reduced_motion())
+	TarosUITheme.focus_first_interactive(self)
 
 
 func close_panel() -> void:
-	visible = false
+	TarosUITheme.animate_modal_close(self, _is_reduced_motion())
 	closed.emit()
 
 

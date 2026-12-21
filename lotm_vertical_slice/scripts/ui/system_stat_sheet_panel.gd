@@ -86,10 +86,44 @@ var _active_skills_lbl: Label
 var _passive_traits_lbl: Label
 
 var _built: bool = false
+var _animating_open: bool = false
 
 
 func _ready() -> void:
 	_ensure_built()
+
+
+func _is_reduced_motion() -> bool:
+	var p: Node = get_parent()
+	if p != null and "settings_system" in p:
+		var ss: Variant = p.get("settings_system")
+		if ss != null and "reduced_motion" in ss:
+			return bool(ss.get("reduced_motion"))
+	return false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and visible and not _animating_open:
+		_ensure_built()
+		_animating_open = true
+		TarosUITheme.animate_modal_open(self, _is_reduced_motion())
+		TarosUITheme.focus_first_interactive(self)
+		_animating_open = false
+
+
+func open_panel() -> void:
+	_ensure_built()
+	refresh()
+	_animating_open = true
+	TarosUITheme.animate_modal_open(self, _is_reduced_motion())
+	TarosUITheme.focus_first_interactive(self)
+	_animating_open = false
+
+
+func close_panel() -> void:
+	TarosUITheme.animate_modal_close(self, _is_reduced_motion())
+	close_requested.emit()
+
 
 
 func _ensure_built() -> void:

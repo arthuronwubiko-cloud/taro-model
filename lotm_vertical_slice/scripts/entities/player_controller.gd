@@ -293,6 +293,12 @@ var _idle_right_hip_rot: Vector3 = Vector3.ZERO
 var locked_target: EnemyEntity = null
 var lock_on_reticle: Node3D = null
 var _hitstop_timer: float = 0.0
+var _combat_squash_timer: float = 0.0
+var _combat_squash_duration: float = 0.14
+var _combat_squash_target: Vector3 = Vector3.ONE
+var _dialogue_cam_focus_active: bool = false
+var _dialogue_cam_focus_pos: Vector3 = Vector3.ZERO
+var _dialogue_cam_focus_blend: float = 0.0
 var camera_shake_strength: float = 0.0
 var camera_shake_timer: float = 0.0
 var camera_shake_enabled: bool = true
@@ -348,6 +354,23 @@ func set_camera_perspective(mode: int) -> void:
 
 func cycle_camera_perspective() -> void:
 	_get_camera_ctrl().cycle_camera_perspective()
+
+func set_dialogue_camera_focus(npc_pos: Vector3) -> void:
+	_dialogue_cam_focus_active = true
+	_dialogue_cam_focus_pos = npc_pos
+
+func clear_dialogue_camera_focus() -> void:
+	_dialogue_cam_focus_active = false
+
+func is_dialogue_camera_focus_active() -> bool:
+	return _dialogue_cam_focus_active
+
+func _trigger_combat_squash(target_scale: Vector3, duration: float = 0.14) -> void:
+	if reduced_motion:
+		return
+	_combat_squash_target = target_scale
+	_combat_squash_duration = maxf(0.05, duration)
+	_combat_squash_timer = _combat_squash_duration
 
 func setup(
 	prog: ProgressionSystem,
@@ -3306,7 +3329,7 @@ func get_nearby_interactable() -> Dictionary:
 			return {"id": "camp_bed", "bed_id": bid_n, "label": "Sleep in %s & Set Respawn" % bname, "pos": near_bed["pos"]}
 		for npc in world.npcs:
 			if global_position.distance_to(npc["pos"]) <= 4.2:
-				return {"id": "npc", "label": "Talk to %s" % npc["name"], "npc_id": npc["id"]}
+				return {"id": "npc", "label": "Talk to %s" % npc["name"], "npc_id": npc["id"], "pos": npc["pos"]}
 		var near_shrine: Dictionary = world.find_nearest_shrine(global_position, 5.5)
 		if not near_shrine.is_empty():
 			return {"id": "shrine", "label": "Commune with %s" % near_shrine["label"]}
@@ -3968,7 +3991,12 @@ func _physics_process(delta: float) -> void:
 		_fov_impulse_timer = 0.0
 		_fov_impulse_deg = 0.0
 	var target_fov := clampf(base_fov - 25.0, 40.0, 85.0) if is_aiming else clampf(base_fov + speed_fov_boost, 55.0, 120.0)
-	camera.fov = lerpf(camera.fov, target_fov, delta * (12.0 if not is_grappling else 10.0))
+	_dialogue_cam_focus_blend = lerpf(_dialogue_cam_focus_blend, 1.0 if _dialogue_cam_focus_active else 0.0, clampf(delta * 6.5, 0.0, 1.0))
+	if _dialogue_cam_focus_blend > 0.005 and not is_aiming:
+		var dlg_zoom_weight := _dialogue_cam_focus_blend * (0.5 if reduced_motion else 1.0)
+		target_fov = lerpf(target_fov, clampf(base_fov - 8.5, 48.0, 80.0), dlg_zoom_weight)
+	if camera != null:
+		camera.fov = lerpf(camera.fov, target_fov, delta * (12.0 if not is_grappling else 10.0))
 	var target_arm_len := 0.0
 	var target_arm_x := 0.0
 	if camera_perspective == CameraPerspective.FIRST_PERSON:
@@ -3981,8 +4009,18 @@ func _physics_process(delta: float) -> void:
 		target_arm_len = clampf(camera_distance * 0.52, 1.8, 3.6) if is_aiming else camera_distance
 		var side_sign := 1.0 if camera_shoulder_offset >= 0.0 else -1.0
 		target_arm_x = (camera_shoulder_offset + side_sign * 0.25) if is_aiming else camera_shoulder_offset
-	spring_arm.spring_length = lerpf(spring_arm.spring_length, target_arm_len, delta * 12.0)
-	spring_arm.position.x = lerpf(spring_arm.position.x, target_arm_x, delta * 12.0)
+		if _dialogue_cam_focus_blend > 0.005 and not is_aiming:
+			target_arm_len = lerpf(target_arm_len, clampf(camera_distance * 0.72, 2.2, 3.4), _dialogue_cam_focus_blend)
+			target_arm_x = lerpf(target_arm_x, camera_shoulder_offset + side_sign * 0.32, _dialogue_cam_focus_blend)
+	if spring_arm != null:
+		spring_arm.spring_length = lerpf(spring_arm.spring_length, target_arm_len, delta * 12.0)
+		spring_arm.position.x = lerpf(spring_arm.position.x, target_arm_x, delta * 12.0)
+	if _dialogue_cam_focus_active:
+		var to_npc := _dialogue_cam_focus_pos - global_position
+		to_npc.y = 0.0
+		if to_npc.length_squared() > 0.04:
+			var desired_yaw := atan2(-to_npc.x, -to_npc.z)
+			rotation.y = lerp_angle(rotation.y, desired_yaw, clampf(delta * 4.5, 0.0, 1.0))
 
 	var input_vec := Vector2.ZERO
 	if Input.is_action_pressed("move_forward"):
@@ -3997,6 +4035,8 @@ func _physics_process(delta: float) -> void:
 		input_vec = joy_move.limit_length(1.0)
 	elif crossplay and crossplay.virtual_move_axis.length() > 0.05:
 		input_vec = crossplay.virtual_move_axis
+	if _dialogue_cam_focus_active and input_vec.length() > 0.25:
+		clear_dialogue_camera_focus()
 
 	if vr_xr_manager != null and vr_xr_manager.is_vr_active:
 		var vr_frame: Dictionary = vr_xr_manager.consume_vr_motion_frame()
@@ -4320,6 +4360,8 @@ func _handle_interact() -> void:
 		"npc":
 			if dialogue_system and story_system and progression:
 				var npc_id := String(near["npc_id"])
+				if near.has("pos") and near["pos"] is Vector3:
+					set_dialogue_camera_focus(near["pos"] as Vector3)
 				var fav_lbl := story_system.get_favorability_label(progression.race_name)
 				var lines := dialogue_system.build_npc_dialogue(npc_id, progression.race_name, fav_lbl, story_system.neutral_banner_active, progression.pathway)
 				dialogue_system.start_dialogue(npc_id, lines, false)
@@ -4735,6 +4777,13 @@ func _update_player_motion(delta: float) -> void:
 			)
 	elif camera:
 		camera.position = camera.position.lerp(Vector3.ZERO, delta * 18.0)
+	if _combat_squash_timer > 0.0:
+		_combat_squash_timer = maxf(0.0, _combat_squash_timer - delta)
+		if avatar_root != null:
+			var sq_t := clampf(_combat_squash_timer / maxf(_combat_squash_duration, 0.01), 0.0, 1.0)
+			avatar_root.scale = Vector3.ONE.lerp(_combat_squash_target, sin(sq_t * PI))
+	elif avatar_root != null and not avatar_root.scale.is_equal_approx(Vector3.ONE):
+		avatar_root.scale = avatar_root.scale.lerp(Vector3.ONE, clampf(delta * 16.0, 0.0, 1.0))
 	if _hitstop_timer > 0.0:
 		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
 		return
@@ -4821,8 +4870,15 @@ func _perform_attack() -> void:
 	combo_step = (combo_step % 3) + 1
 	combo_reset_timer = 1.45
 	_start_combat_motion(motion_weapon_name, wtype)
+	var ef_weapon_key := wtype if not wtype.is_empty() else motion_weapon_name
+	var ef_profile: Dictionary = {}
 	if epic_fight_motion != null:
-		epic_fight_motion.begin_attack(wtype if not wtype.is_empty() else motion_weapon_name, combo_step)
+		ef_profile = epic_fight_motion.begin_attack(ef_weapon_key, combo_step)
+	else:
+		ef_profile = EpicFightMotionSystem.get_attack_profile(ef_weapon_key, combo_step)
+	var ef_lunge_speed: float = float(ef_profile.get("lunge_speed", 4.5 if combo_step < 3 else 7.5))
+	var ef_squash_scale: Vector3 = ef_profile.get("squash_scale", Vector3(1.05, 0.95, 1.05)) as Vector3
+	_trigger_combat_squash(ef_squash_scale, 0.14)
 	if humanoid_anim:
 		humanoid_anim.trigger_combo(combo_step)
 	var attack_forward := -transform.basis.z.normalized()
@@ -4861,6 +4917,8 @@ func _perform_attack() -> void:
 		combo_tag += " + ARCHON!"
 
 	if is_ranged:
+		if ef_lunge_speed < 0.0:
+			velocity += attack_forward * ef_lunge_speed * 0.45
 		var seq_factor := clampf(float(10 - clampi(progression.sequence_rank, 0, 10)) / 10.0, 0.0, 1.0)
 		if world != null and is_inside_tree() and wtype == "arcane":
 			var pal := get_active_pathway_vfx_colors()
@@ -4895,6 +4953,10 @@ func _perform_attack() -> void:
 					trigger_local_hitstop(0.045)
 				else:
 					_spawn_combat_popup(ranged_pop_pos, "%d" % int(roundf(dmg)), CombatJuiceVFX.COLOR_NORMAL, false)
+				var ranged_spark_parent: Node = world if world != null else get_parent()
+				if ranged_spark_parent != null:
+					var r_spark_col := CombatJuiceVFX.COLOR_CRIT if ranged_crit else Color(1.0, 0.85, 0.35, 0.92)
+					CombatJuiceVFX.spawn_impact_burst(ranged_spark_parent, hit["position"] as Vector3, r_spark_col, 10 if ranged_crit else 7)
 				spell_weave_timer = 1.25
 				if combat.active_slot == 4 and skill_tree and skill_tree.has_archon_weave():
 					archon_buff_timer = 4.0
@@ -4928,7 +4990,8 @@ func _perform_attack() -> void:
 
 	# Dynamic Melee Cleave Arc (hits all enemies in front cone — Epic Fight / Hammerwatch feel!)
 	var forward := -transform.basis.z.normalized()
-	velocity += forward * (4.5 if combo_step < 3 else 7.5) # Forward combat lunge momentum
+	velocity += forward * maxf(ef_lunge_speed, 3.5) # Tactile weapon-class forward lunge impulse
+	_trigger_combat_squash(ef_squash_scale, 0.12)
 	var melee_hits := 0
 	var landed_enemy: EnemyEntity = null
 	var any_shield_shattered := false
@@ -4939,6 +5002,7 @@ func _perform_attack() -> void:
 		dmg *= aura_haki.get_armament_damage_mult()
 	if skill_tree:
 		dmg *= skill_tree.get_melee_damage_mult()
+	var melee_spark_parent: Node = world if world != null else get_parent()
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if node is EnemyEntity:
 			var e := node as EnemyEntity
@@ -4962,6 +5026,9 @@ func _perform_attack() -> void:
 					_spawn_combat_popup(pop_pos, "CRIT! %d" % int(roundf(dmg)), CombatJuiceVFX.COLOR_CRIT, true)
 				else:
 					_spawn_combat_popup(pop_pos, "%d" % int(roundf(dmg)), CombatJuiceVFX.COLOR_NORMAL, false)
+				if melee_spark_parent != null:
+					var m_spark_col := CombatJuiceVFX.COLOR_STAGGER if enemy_shattered else (CombatJuiceVFX.COLOR_CRIT if is_melee_crit else Color(1.0, 0.84, 0.36, 0.94))
+					CombatJuiceVFX.spawn_impact_burst(melee_spark_parent, e.global_position + Vector3(0.0, 1.15, 0.0), m_spark_col, 10 if (is_melee_crit or enemy_shattered) else 8)
 				if enemy_shattered and not any_shield_shattered:
 					any_shield_shattered = true
 					shattered_pos = e.global_position + Vector3(0.0, 1.2, 0.0)
@@ -5172,6 +5239,9 @@ func receive_enemy_attack(raw_damage: float, attacker: EnemyEntity) -> void:
 		_spawn_combat_popup(parry_pos + Vector3(0.0, 0.35, 0.0), "PARRY!" if is_perfect_parry else "PARRY", CombatJuiceVFX.COLOR_PARRY, is_perfect_parry)
 		if is_perfect_parry:
 			trigger_local_hitstop(0.045)
+			var parry_vfx_parent: Node = world if world != null else get_parent()
+			if parry_vfx_parent != null:
+				CombatJuiceVFX.spawn_parry_flash(parry_vfx_parent, parry_pos)
 		if combat_feedback != null:
 			combat_feedback.trigger_parry_feedback(parry_pos, is_perfect_parry, float(eval["reflect_damage"]))
 		elif world != null:

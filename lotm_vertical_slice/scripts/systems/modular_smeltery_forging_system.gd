@@ -306,6 +306,24 @@ var forged_weapons: Array[Dictionary] = []
 var _weapon_serial: int = 0
 var water_flow_system: WaterFlowSystem = null
 
+## Diegetic 3D Smeltery visuals state
+var _diegetic_visual_root: Node3D = null
+var _crucible_basin_mesh: MeshInstance3D = null
+var _crucible_mat: StandardMaterial3D = null
+var _pour_stream_mesh: MeshInstance3D = null
+var _pour_stream_mat: StandardMaterial3D = null
+var _mold_molten_mesh: MeshInstance3D = null
+var _mold_molten_mat: StandardMaterial3D = null
+var _ember_motes: Array[Dictionary] = []
+var _ember_mat: StandardMaterial3D = null
+var _hearth_light: OmniLight3D = null
+var _diegetic_anim_time: float = 0.0
+
+
+func _process(delta: float) -> void:
+	if delta > 0.0 and _diegetic_visual_root != null and is_instance_valid(_diegetic_visual_root):
+		update_diegetic_smeltery_visuals(delta)
+
 
 func set_water_flow_system(wfs: WaterFlowSystem) -> void:
 	water_flow_system = wfs
@@ -794,6 +812,260 @@ func apply_modifier(weapon_dict: Dictionary, mod_id: String, crafter_job: String
 		"slots_max": max_slots,
 		"weapon": weapon_dict,
 	}
+
+
+# ---------------------------------------------------------------------------
+# 5. Diegetic 3D Molten Smeltery & Casting Pour Visuals (Headless-Safe)
+# ---------------------------------------------------------------------------
+
+func _make_smeltery_mat(albedo: Color, rough: float = 0.72, metal: float = 0.0, emit: Color = Color.BLACK, emit_energy: float = 0.0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = albedo
+	mat.roughness = rough
+	mat.metallic = metal
+	if emit_energy > 0.001:
+		mat.emission_enabled = true
+		mat.emission = emit
+		mat.emission_energy_multiplier = emit_energy
+	return mat
+
+
+func _add_smeltery_box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+func _add_smeltery_cyl(parent: Node3D, node_name: String, top_r: float, bot_r: float, height: float, pos: Vector3, mat: Material, segs: int = 12) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var cm := CylinderMesh.new()
+	cm.top_radius = top_r
+	cm.bottom_radius = bot_r
+	cm.height = height
+	cm.radial_segments = segs
+	mi.mesh = cm
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+func get_diegetic_visual_root() -> Node3D:
+	return _diegetic_visual_root
+
+
+func get_diegetic_heat_factor() -> float:
+	return clampf((get_smeltery_temp_c() - AMBIENT_TEMP_C) / maxf(1.0, MAX_SMELTERY_TEMP_C - AMBIENT_TEMP_C), 0.0, 1.0)
+
+
+func build_diegetic_smeltery_visuals(parent: Node3D, world_pos: Vector3) -> Node3D:
+	if parent == null:
+		return null
+
+	if _diegetic_visual_root != null and is_instance_valid(_diegetic_visual_root):
+		if _diegetic_visual_root.get_parent() != parent:
+			if _diegetic_visual_root.get_parent() != null:
+				_diegetic_visual_root.get_parent().remove_child(_diegetic_visual_root)
+			parent.add_child(_diegetic_visual_root)
+		for child in _diegetic_visual_root.get_children():
+			_diegetic_visual_root.remove_child(child)
+			child.queue_free()
+	else:
+		_diegetic_visual_root = Node3D.new()
+		_diegetic_visual_root.name = "DiegeticMoltenSmeltery"
+		parent.add_child(_diegetic_visual_root)
+
+	_diegetic_visual_root.position = world_pos
+	_ember_motes.clear()
+
+	var mat_seared_stone := _make_smeltery_mat(Color(0.32, 0.30, 0.31), 0.86, 0.04)
+	var mat_dressed_stone := _make_smeltery_mat(Color(0.56, 0.54, 0.50), 0.80, 0.02)
+	var mat_iron := _make_smeltery_mat(Color(0.24, 0.25, 0.29), 0.42, 0.80)
+	var mat_brass := _make_smeltery_mat(Color(0.84, 0.66, 0.28), 0.28, 0.84)
+
+	_crucible_mat = _make_smeltery_mat(Color(1.0, 0.46, 0.12), 0.22, 0.10, Color(1.0, 0.42, 0.08), 1.4)
+	_pour_stream_mat = _make_smeltery_mat(Color(1.0, 0.58, 0.14), 0.16, 0.12, Color(1.0, 0.54, 0.10), 1.8)
+	_mold_molten_mat = _make_smeltery_mat(Color(1.0, 0.50, 0.12), 0.20, 0.15, Color(1.0, 0.46, 0.08), 1.5)
+	_ember_mat = _make_smeltery_mat(Color(1.0, 0.72, 0.22), 0.15, 0.0, Color(1.0, 0.62, 0.14), 2.0)
+
+	# 1. Grounded Carved Stone Furnace Hearth (deep base skirt prevents slope floating)
+	var hearth := Node3D.new()
+	hearth.name = "SmelteryStoneHearth"
+	_diegetic_visual_root.add_child(hearth)
+
+	_add_smeltery_box(hearth, "SmelteryFoundationPad", Vector3(3.6, 2.0, 3.4), Vector3(0.0, -0.96, 0.2), mat_dressed_stone)
+	_add_smeltery_box(hearth, "HearthPlinth", Vector3(2.8, 0.42, 2.3), Vector3(0.0, 0.21, -0.15), mat_seared_stone)
+	# Multi-block crucible chamber side & rear walls
+	_add_smeltery_box(hearth, "HearthWallL", Vector3(0.46, 1.95, 2.1), Vector3(-1.05, 1.38, -0.15), mat_seared_stone)
+	_add_smeltery_box(hearth, "HearthWallR", Vector3(0.46, 1.95, 2.1), Vector3(1.05, 1.38, -0.15), mat_seared_stone)
+	_add_smeltery_box(hearth, "HearthWallBack", Vector3(2.4, 2.10, 0.48), Vector3(0.0, 1.45, -0.96), mat_seared_stone)
+	_add_smeltery_box(hearth, "HearthFrontApron", Vector3(1.66, 0.88, 0.36), Vector3(0.0, 0.84, 0.72), mat_seared_stone)
+	_add_smeltery_box(hearth, "HearthFrontLintel", Vector3(2.56, 0.40, 0.50), Vector3(0.0, 2.28, 0.72), mat_dressed_stone)
+	# Iron reinforcement straps & rivets wrapping the seared furnace
+	for by in [0.62, 1.52, 2.14]:
+		_add_smeltery_box(hearth, "IronBand_%.2f" % by, Vector3(2.64, 0.10, 2.24), Vector3(0.0, by, -0.15), mat_iron)
+	# Tapered chimney hood + brass collar
+	_add_smeltery_cyl(hearth, "SmelteryChimneyHood", 0.56, 1.18, 1.25, Vector3(0.0, 3.05, -0.20), mat_seared_stone, 8)
+	_add_smeltery_cyl(hearth, "SmelteryFlueStack", 0.46, 0.52, 1.10, Vector3(0.0, 4.15, -0.20), mat_iron, 8)
+	_add_smeltery_cyl(hearth, "SmelteryFlueCollar", 0.58, 0.58, 0.16, Vector3(0.0, 3.66, -0.20), mat_brass, 8)
+	# Side Fuel Reservoir Tank (left flank)
+	_add_smeltery_cyl(hearth, "FuelTankBody", 0.42, 0.42, 1.45, Vector3(-1.62, 0.92, -0.25), mat_iron, 10)
+	_add_smeltery_cyl(hearth, "FuelTankSightGlass", 0.18, 0.18, 0.92, Vector3(-1.62, 0.92, 0.18), _crucible_mat, 8)
+
+	# 2. Pulsing Glowing Molten Crucible Basin
+	_crucible_basin_mesh = _add_smeltery_box(
+		_diegetic_visual_root,
+		"MoltenCrucibleBasin",
+		Vector3(1.58, 0.24, 1.32),
+		Vector3(0.0, 1.30, -0.10),
+		_crucible_mat
+	)
+	_crucible_basin_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	# 3. Brass Casting Spout + Animated Glowing Orange Molten Pouring Stream
+	_add_smeltery_box(_diegetic_visual_root, "CastingBrassSpout", Vector3(0.32, 0.22, 0.58), Vector3(0.0, 1.42, 1.06), mat_brass)
+	_add_smeltery_cyl(_diegetic_visual_root, "CastingSpoutNozzle", 0.11, 0.08, 0.18, Vector3(0.0, 1.28, 1.32), mat_brass, 8)
+
+	_pour_stream_mesh = _add_smeltery_cyl(
+		_diegetic_visual_root,
+		"MoltenPouringStream",
+		0.075,
+		0.062,
+		0.68,
+		Vector3(0.0, 0.94, 1.32),
+		_pour_stream_mat,
+		8
+	)
+	_pour_stream_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	# 4. Casting Ingot Mold Table positioned cleanly under the pouring stream
+	var mold := Node3D.new()
+	mold.name = "CastingIngotMold"
+	mold.position = Vector3(0.0, 0.0, 1.32)
+	_diegetic_visual_root.add_child(mold)
+
+	_add_smeltery_box(mold, "CastingTableBase", Vector3(1.12, 0.56, 0.86), Vector3(0.0, 0.28, 0.0), mat_dressed_stone)
+	_add_smeltery_box(mold, "CastingTableIronRim", Vector3(1.18, 0.12, 0.92), Vector3(0.0, 0.58, 0.0), mat_iron)
+	# Brass ingot cast frame borders
+	_add_smeltery_box(mold, "IngotCastFrameN", Vector3(0.76, 0.12, 0.09), Vector3(0.0, 0.67, -0.22), mat_brass)
+	_add_smeltery_box(mold, "IngotCastFrameS", Vector3(0.76, 0.12, 0.09), Vector3(0.0, 0.67, 0.22), mat_brass)
+	_add_smeltery_box(mold, "IngotCastFrameW", Vector3(0.09, 0.12, 0.52), Vector3(-0.34, 0.67, 0.0), mat_brass)
+	_add_smeltery_box(mold, "IngotCastFrameE", Vector3(0.09, 0.12, 0.52), Vector3(0.34, 0.67, 0.0), mat_brass)
+
+	_mold_molten_mesh = _add_smeltery_box(
+		mold,
+		"MoltenIngotFill",
+		Vector3(0.58, 0.09, 0.34),
+		Vector3(0.0, 0.66, 0.0),
+		_mold_molten_mat
+	)
+	_mold_molten_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	# 5. Rising Amber Ember Motes (8 floating glowing sparks rising dynamically with temperature)
+	for ei in range(8):
+		var mote := _add_smeltery_box(
+			_diegetic_visual_root,
+			"SmelteryEmberMote_%d" % ei,
+			Vector3(0.07, 0.07, 0.07),
+			Vector3(0.0, 1.45, 0.2),
+			_ember_mat
+		)
+		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var from_pour: bool = (ei % 3 == 0)
+		_ember_motes.append({
+			"node": mote,
+			"phase": float(ei) / 8.0,
+			"origin": Vector3(0.0, 0.76, 1.32) if from_pour else Vector3(0.0, 1.44, -0.08),
+			"radius": 0.22 if from_pour else 0.52,
+			"rise_h": 1.35 if from_pour else 2.45,
+			"angle_offset": float(ei) * 1.15,
+		})
+
+	# 6. Warm Practical Hearth Light (shadow_enabled = false for GL Compatibility & 8GB budget)
+	_hearth_light = OmniLight3D.new()
+	_hearth_light.name = "SmelteryHearthLight"
+	_hearth_light.position = Vector3(0.0, 1.75, 1.25)
+	_hearth_light.light_color = Color(1.0, 0.62, 0.24)
+	_hearth_light.omni_range = 13.5
+	_hearth_light.shadow_enabled = false
+	_hearth_light.light_bake_mode = Light3D.BAKE_DISABLED
+	_diegetic_visual_root.add_child(_hearth_light)
+
+	update_diegetic_smeltery_visuals(0.0)
+	return _diegetic_visual_root
+
+
+func update_diegetic_smeltery_visuals(delta: float) -> void:
+	if _diegetic_visual_root == null or not is_instance_valid(_diegetic_visual_root):
+		return
+	if delta > 0.0:
+		_diegetic_anim_time += delta
+
+	var heat_t: float = get_diegetic_heat_factor()
+	var pulse_freq: float = lerpf(2.0, 6.2, heat_t)
+	var pulse: float = 0.5 + 0.5 * sin(_diegetic_anim_time * pulse_freq)
+	var stream_pulse: float = 0.5 + 0.5 * sin(_diegetic_anim_time * (pulse_freq * 1.65) + 0.9)
+
+	# Color shifts from deep smoldering ember red -> blazing molten amber-orange -> white-gold at 1450C
+	var cool_col := Color(0.68, 0.20, 0.06)
+	var hot_col := Color(1.0, 0.52, 0.10)
+	var peak_col := Color(1.0, 0.84, 0.34)
+	var molten_col: Color = cool_col.lerp(hot_col, clampf(heat_t * 1.35, 0.0, 1.0)).lerp(peak_col, clampf((heat_t - 0.65) / 0.35, 0.0, 1.0))
+
+	if _crucible_mat != null:
+		_crucible_mat.albedo_color = molten_col
+		_crucible_mat.emission = molten_col
+		_crucible_mat.emission_energy_multiplier = lerpf(0.45, 2.85, heat_t) + pulse * lerpf(0.10, 0.55, heat_t)
+	if _crucible_basin_mesh != null and is_instance_valid(_crucible_basin_mesh):
+		_crucible_basin_mesh.position.y = 1.28 + heat_t * 0.06 + sin(_diegetic_anim_time * 3.0) * 0.015
+
+	if _pour_stream_mat != null:
+		var stream_col: Color = molten_col.lightened(0.14 * heat_t)
+		_pour_stream_mat.albedo_color = stream_col
+		_pour_stream_mat.emission = stream_col
+		_pour_stream_mat.emission_energy_multiplier = lerpf(0.55, 3.45, heat_t) + stream_pulse * lerpf(0.12, 0.65, heat_t)
+	if _pour_stream_mesh != null and is_instance_valid(_pour_stream_mesh):
+		var thickness_s: float = lerpf(0.58, 1.18, heat_t) + stream_pulse * 0.14
+		_pour_stream_mesh.scale = Vector3(thickness_s, 1.0 + 0.04 * sin(_diegetic_anim_time * 9.0), thickness_s)
+
+	if _mold_molten_mat != null:
+		_mold_molten_mat.albedo_color = molten_col
+		_mold_molten_mat.emission = molten_col
+		_mold_molten_mat.emission_energy_multiplier = lerpf(0.38, 2.65, heat_t) + pulse * lerpf(0.08, 0.45, heat_t)
+	if _mold_molten_mesh != null and is_instance_valid(_mold_molten_mesh):
+		var fill_scale_y: float = lerpf(0.45, 1.15, heat_t) + 0.08 * pulse
+		_mold_molten_mesh.scale = Vector3(1.0, fill_scale_y, 1.0)
+
+	if _ember_mat != null:
+		_ember_mat.emission = molten_col.lightened(0.25)
+		_ember_mat.emission_energy_multiplier = lerpf(0.85, 3.60, heat_t)
+
+	var rise_speed: float = lerpf(0.22, 0.88, heat_t)
+	for entry in _ember_motes:
+		var mote: Node3D = entry.get("node", null) as Node3D
+		if mote == null or not is_instance_valid(mote):
+			continue
+		var u: float = fposmod(float(entry["phase"]) + _diegetic_anim_time * rise_speed, 1.0)
+		var orig: Vector3 = entry["origin"] as Vector3
+		var rad: float = float(entry["radius"]) * (0.45 + 0.55 * u)
+		var ang: float = float(entry["angle_offset"]) + _diegetic_anim_time * (1.8 + heat_t * 2.2) + u * TAU
+		var rise_h: float = float(entry["rise_h"]) * lerpf(0.60, 1.18, heat_t)
+		mote.position = orig + Vector3(cos(ang) * rad, u * rise_h, sin(ang) * rad)
+		var size_t: float = sin(u * PI) * lerpf(0.55, 1.35, heat_t)
+		mote.scale = Vector3.ONE * maxf(0.05, size_t)
+		mote.rotation = Vector3(ang * 0.7, ang, ang * 0.5)
+
+	if _hearth_light != null and is_instance_valid(_hearth_light):
+		_hearth_light.light_color = Color(1.0, 0.54, 0.18).lerp(Color(1.0, 0.76, 0.36), heat_t)
+		_hearth_light.light_energy = lerpf(0.65, 2.55, heat_t) + pulse * lerpf(0.08, 0.35, heat_t)
 
 
 # ---------------------------------------------------------------------------

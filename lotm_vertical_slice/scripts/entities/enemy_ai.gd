@@ -368,6 +368,7 @@ const ALBEDO_FLOOR := Color(0.0706, 0.0784, 0.1020, 1.0)
 
 var label_3d: Label3D
 var model_root: Node3D
+var _model_base_scale: Vector3 = Vector3.ONE
 var creature_rig: CreatureRig
 var body_mesh: MeshInstance3D = null
 var body_base_position: Vector3 = Vector3.ZERO
@@ -544,7 +545,8 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 
 	model_root = Node3D.new()
 	_hover_offset = CreatureAssetLibrary.get_hover_offset(species_name)
-	model_root.scale = Vector3.ONE * sc
+	_model_base_scale = Vector3.ONE * sc
+	model_root.scale = _model_base_scale
 	model_root.position.y = _hover_offset * sc
 	add_child(model_root)
 
@@ -1729,6 +1731,7 @@ func _physics_process(delta: float) -> void:
 			if (tier == "Boss" or temperament == "Alpha") and dist <= 6.4 and boss_slam_cooldown <= 0.0:
 				boss_slam_windup = 0.75 if boss_phase >= 2 else 1.1
 				if boss_slam_ring: boss_slam_ring.visible = true
+				_spawn_attack_danger_ring(6.8, boss_slam_windup, Color(1.0, 0.18, 0.14, 0.78))
 				_update_label()
 			elif dist > 2.6:
 				var dir := to_p.normalized()
@@ -1737,6 +1740,7 @@ func _physics_process(delta: float) -> void:
 			elif attack_cooldown <= 0.0:
 				is_winding_up = true
 				windup_timer = 0.55
+				_spawn_attack_danger_ring(3.2, windup_timer, Color(1.0, 0.24, 0.18, 0.72))
 				_update_label()
 		else:
 			velocity.x = move_toward(velocity.x, 0.0, 12.0 * delta)
@@ -1745,13 +1749,21 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_clamp_to_world_floor()
 
+func _spawn_attack_danger_ring(radius: float, duration: float, col: Color = Color(1.0, 0.24, 0.18, 0.72)) -> Node3D:
+	var ring_parent: Node = get_parent()
+	if ring_parent == null and is_instance_valid(target_player) and target_player.world != null:
+		ring_parent = target_player.world
+	if ring_parent == null or not is_instance_valid(ring_parent):
+		return null
+	return CombatJuiceVFX.spawn_danger_ring(ring_parent, global_position, radius, duration, col)
+
 func _animate_creature(delta: float) -> void:
 	var movement := clampf(Vector2(velocity.x, velocity.z).length() / maxf(move_speed, 0.01), 0.0, 1.0)
 	var cadence := 1.22 if boss_phase >= 2 else 1.0
 	var gait := sin(anim_phase * cadence * (1.15 + movement * 0.65))
 	var attack_t := -1.0
 	var attack_weight := 0.0
-	if is_winding_up:
+	if is_winding_up or boss_slam_windup > 0.0:
 		var windup_total := 0.55
 		if boss_slam_windup > 0.0:
 			windup_total = 1.1 if boss_phase < 2 else 0.75
@@ -1788,7 +1800,18 @@ func _animate_creature(delta: float) -> void:
 
 	if model_root:
 		var lean := 0.08 if boss_phase >= 2 else 0.0
-		if attack_weight > 0.0:
+		var target_scale := _model_base_scale
+		if is_winding_up or boss_slam_windup > 0.0:
+			var clamped_t := clampf(attack_t, 0.0, 1.0)
+			if clamped_t < 0.75:
+				var coil := sin((clamped_t / 0.75) * PI * 0.5)
+				lean -= 0.28 * coil
+				target_scale = Vector3(_model_base_scale.x * (1.0 + 0.07 * coil), _model_base_scale.y * (1.0 - 0.10 * coil), _model_base_scale.z * (1.0 + 0.07 * coil))
+			else:
+				var snap := (clamped_t - 0.75) / 0.25
+				lean += 0.34 * snap
+				target_scale = Vector3(_model_base_scale.x * (1.0 - 0.05 * snap), _model_base_scale.y * (1.0 + 0.07 * snap), _model_base_scale.z * (1.0 + 0.09 * snap))
+		elif attack_weight > 0.0:
 			lean += 0.22 * sin(clampf(attack_t, 0.0, 1.0) * PI)
 		var recoil_pitch := 0.0
 		var recoil_roll := 0.0
@@ -1800,6 +1823,7 @@ func _animate_creature(delta: float) -> void:
 			recoil_pitch = -0.16 * (hit_flash_timer / 0.16)
 		model_root.rotation.x = lerpf(model_root.rotation.x, lean + recoil_pitch, clampf(delta * 16.0, 0.0, 1.0))
 		model_root.rotation.z = lerpf(model_root.rotation.z, sin(anim_phase * 0.55) * 0.025 * movement + recoil_roll, clampf(delta * 14.0, 0.0, 1.0))
+		model_root.scale = model_root.scale.lerp(target_scale, clampf(delta * 14.0, 0.0, 1.0))
 
 	if _shiny_sparkle_aura != null and is_instance_valid(_shiny_sparkle_aura):
 		CombatJuiceVFX.update_shiny_sparkle_aura(_shiny_sparkle_aura, delta)
@@ -1998,6 +2022,9 @@ func take_damage(amount: float, knockback: Vector3, status_effect: String = "", 
 	hit_flash_timer = 0.16
 	_hit_recoil_timer = 0.18
 	_hit_recoil_roll_sign = 1.0 if (randi() % 2 == 0) else -1.0
+	if is_inside_tree() and get_parent() != null:
+		var spark_col := Color(0.40, 0.92, 1.0, 0.95) if shield_hp > 0.0 else Color(1.0, 0.74, 0.26, 0.95)
+		CombatJuiceVFX.spawn_impact_burst(get_parent(), global_position + Vector3(0.0, 1.15, 0.0), spark_col, 7)
 	var final_dmg := amount
 
 	torpor = minf(max_torpor, torpor + amount * 0.42 * guard_break_power * torpor_mult)

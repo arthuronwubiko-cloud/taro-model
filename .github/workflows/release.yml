@@ -101,17 +101,21 @@ jobs:
             --require-summary
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: release-test-report
           path: lotm_vertical_slice/tests/junit-report.xml
+          retention-days: 3
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: failure()
+        continue-on-error: true
         with:
           name: release-test-failure-logs
           path: |
             lotm_vertical_slice/import.log
             lotm_vertical_slice/test.log
+          retention-days: 3
           if-no-files-found: ignore
 
   export:
@@ -218,11 +222,13 @@ jobs:
             dist/${{ env.APP }}-Windows-x64.exe
             dist/${{ env.APP }}-Windows-x64.zip
             dist/${{ env.APP }}-Linux-x86_64.tar.gz
+          retention-days: 3
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: release-manifest-partial
           path: dist/release-manifest.json
+          retention-days: 3
           if-no-files-found: error
 
   macos-export:
