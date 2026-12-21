@@ -18,6 +18,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 20:50:26 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-e18f57d -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `e18f57d`: Bypass Actions artifact storage quota in release.yml via direct GitHub Release staging
+- **Files:** `.github/workflows/release.yml` | **Branch/Commit:** `main @ e18f57d` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-21 20:38:11 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-0aca938 -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `0aca938`: Add Unified Omni-Surface PBR, Hybrid Voxel & Fluid/Energy shaders and preset library
