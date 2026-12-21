@@ -21,6 +21,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 21:40:53 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-b5fd33a -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `b5fd33a`: refactor(site): deslop static site into obsidian-and-brass showcase
+- **Files:** `docs/SITE-DESIGN-AND-AUDITS.md`, `scripts/verify-site.mjs`, `site/assets/academy-interior.jpg`, `site/assets/branching-dialogue.jpg`, `site/assets/combat-waygate.jpg`, `site/assets/crafting-shelter-ui.jpg`, `site/assets/gameplay/01.jpg`, `site/assets/gameplay/02.jpg`, `site/assets/gameplay/03.jpg`, `site/assets/gameplay/04.jpg`, `site/assets/gameplay/05.jpg`, `site/assets/gameplay/06.jpg`, `site/assets/harbor-dock-boats.jpg`, `site/assets/hero-tinkertown.jpg`, `site/assets/hud-wave2.jpg`, `site/assets/icon.svg`, `site/assets/loading-screen.jpg`, `site/assets/odyssey-sanctuary.jpg`, `site/assets/smeltery-conveyor.jpg`, `site/index.html`, `site/install.html`, `site/legal.html`, `site/play.html`, `site/scripts/app.js`, `site/scripts/game-data.js`, `site/styles/main.css`, `site/styles/tokens.css` | **Branch/Commit:** `main @ b5fd33a` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-21 21:40:39 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-86f84a6 -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `86f84a6`: Integrate all 32 seamless PBR+ORM texture profiles and Omni-Surface/Fluid shaders across world, architecture, smeltery, mill, aqueduct, landmarks, weather, enemies & weapons
