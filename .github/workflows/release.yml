@@ -123,6 +123,8 @@ jobs:
     needs: [verify-and-test]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: write
     container:
       image: barichello/godot-ci:4.3
     defaults:
@@ -224,27 +226,68 @@ jobs:
           rm -f "dist/${APP}-macOS-Universal.tar" "dist/${APP}-macOS-Universal.zip"
           rm -rf build
           ls -lh dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desktop-builds
-          path: |
-            dist/${{ env.APP }}-Windows-x64.exe
-            dist/${{ env.APP }}-Windows-x64.zip
-            dist/${{ env.APP }}-Linux-x86_64.tar.gz
-          retention-days: 3
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-manifest-partial
-          path: dist/release-manifest.json
-          retention-days: 3
-          if-no-files-found: error
+      - name: Stage Windows, Linux & partial manifest on GitHub Release (bypasses Actions artifact quota)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STAGING_TAG: ci-staging-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if ! command -v curl >/dev/null 2>&1; then
+            echo "::error::curl is required to upload staging release assets."
+            exit 1
+          fi
+          REL_JSON="$(curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GH_REPO}/releases/tags/${STAGING_TAG}")"
+          REL_ID="$(node -e 'const d = JSON.parse(process.argv[1]); process.stdout.write(d.id ? String(d.id) : "");' "$REL_JSON")"
+          if [ -z "$REL_ID" ]; then
+            PAYLOAD="$(node -e 'process.stdout.write(JSON.stringify({
+              tag_name: process.env.STAGING_TAG,
+              target_commitish: process.env.GITHUB_SHA,
+              name: `CI Staging ${process.env.GITHUB_SHA.slice(0, 7)} (run ${process.env.GITHUB_RUN_ID})`,
+              body: "Temporary pre-release staging assets used by release.yml to bypass Actions artifact storage quota.",
+              draft: false,
+              prerelease: true
+            }));')"
+            REL_JSON="$(curl -fsSL -X POST \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD" \
+              "https://api.github.com/repos/${GH_REPO}/releases")"
+            REL_ID="$(node -e 'const d = JSON.parse(process.argv[1]); process.stdout.write(String(d.id));' "$REL_JSON")"
+          fi
+          echo "Staging release id=${REL_ID} tag=${STAGING_TAG}"
+          for f in \
+            "dist/${APP}-Windows-x64.exe" \
+            "dist/${APP}-Windows-x64.zip" \
+            "dist/${APP}-Linux-x86_64.tar.gz" \
+            "dist/release-manifest.json"; do
+            NAME="$(basename "$f")"
+            # Delete any existing asset with same name for idempotency
+            EXISTING_ID="$(curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GH_REPO}/releases/${REL_ID}/assets?per_page=100" | \
+              node -e 'const fs = require("node:fs"); const a = JSON.parse(fs.readFileSync(0,"utf8")); const hit = Array.isArray(a) ? a.find(x => x.name === process.argv[1]) : null; process.stdout.write(hit ? String(hit.id) : "");' "$NAME")"
+            if [ -n "$EXISTING_ID" ]; then
+              curl -fsSL -X DELETE -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${GH_REPO}/releases/assets/${EXISTING_ID}" >/dev/null
+            fi
+            echo "Uploading ${NAME} ($(stat -c%s "$f") bytes)..."
+            curl -fsSL --retry 3 --retry-delay 5 -X POST \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary @"$f" \
+              "https://uploads.github.com/repos/${GH_REPO}/releases/${REL_ID}/assets?name=${NAME}" >/dev/null
+          done
 
   macos-export:
     name: Export, Code-Sign, Smoke-Test & UDZO .dmg (native macos-latest)
     needs: [verify-and-test, export]
     runs-on: macos-latest
     timeout-minutes: 25
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -253,10 +296,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-manifest-partial
-          path: dist
+      - name: Download partial manifest from staging GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STAGING_TAG: ci-staging-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "$STAGING_TAG" --pattern "release-manifest.json" --dir dist --clobber
       - name: Cache Godot 4.3 macOS binary & export templates
         id: cache-godot-macos
         uses: actions/cache@v4
@@ -419,18 +467,24 @@ jobs:
           ls -lh dist
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: macos-release-test-report
           path: lotm_vertical_slice/tests/junit-report.xml
+          retention-days: 3
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-signed
-          path: |
-            dist/${{ env.APP }}-macOS-Universal.zip
-            dist/${{ env.APP }}-macOS-Universal.dmg
-            dist/release-manifest.json
-          if-no-files-found: error
+      - name: Upload signed macOS artifacts & updated manifest to staging GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STAGING_TAG: ci-staging-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          gh release upload "$STAGING_TAG" \
+            "dist/${APP}-macOS-Universal.zip" \
+            "dist/${APP}-macOS-Universal.dmg" \
+            "dist/release-manifest.json" \
+            --clobber
 
   publish:
     name: Publish GitHub Release
@@ -441,14 +495,25 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: desktop-builds
-          path: dist
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos-signed
-          path: dist
+      - name: Download all staged artifacts from staging GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STAGING_TAG: ci-staging-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "$STAGING_TAG" --dir dist --clobber
+          for req in \
+            "dist/${APP}-Windows-x64.exe" \
+            "dist/${APP}-Windows-x64.zip" \
+            "dist/${APP}-Linux-x86_64.tar.gz" \
+            "dist/${APP}-macOS-Universal.zip" \
+            "dist/${APP}-macOS-Universal.dmg" \
+            "dist/release-manifest.json"; do
+            test -s "$req"
+          done
+          ls -lh dist
       - name: Create / refresh release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -482,4 +547,15 @@ jobs:
             gh release upload "$TAG" dist/* --clobber
           else
             gh release create "$TAG" dist/* --title "$TITLE" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          fi
+      - name: Clean up temporary staging prerelease
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STAGING_TAG: ci-staging-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if gh release view "$STAGING_TAG" >/dev/null 2>&1; then
+            gh release delete "$STAGING_TAG" --yes --cleanup-tag || true
           fi
