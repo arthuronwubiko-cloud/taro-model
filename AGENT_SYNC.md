@@ -20,6 +20,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 21:17:11 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-34ab9d7 -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `34ab9d7`: Use Node 22 streaming fetch() instead of curl for release staging upload
+- **Files:** `.github/workflows/release.yml` | **Branch/Commit:** `main @ 34ab9d7` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-21 21:14:24 UTC — `arthuronwubiko-cloud/devbox` [DONE] <!-- entry_id:8b4112c27b9b -->
 - **Agent Mix:** Antigravity
 - **Task & Changes:** Replace missing curl in export container with Node 22 streaming uploader — Added scripts/upload-release-staging.mjs (node:https + createReadStream + retry + idempotent asset delete) and wired it into release.yml export staging step so barichello/godot-ci:4.3 uploads Windows/Linux/manifest without curl.
