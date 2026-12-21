@@ -18,6 +18,8 @@
     "test:ci": "python3 -B -m unittest lotm_vertical_slice/tests/test_check_godot_errors.py",
     "verify:release": "node scripts/verify-release.mjs",
     "package:release": "node scripts/package-release.mjs",
-    "test:packager": "node scripts/test-package-release.mjs"
+    "test:packager": "node scripts/test-package-release.mjs",
+    "version:bump": "node scripts/bump-version.mjs",
+    "site:sync-release": "node scripts/sync-site-release.mjs"
   }
 }

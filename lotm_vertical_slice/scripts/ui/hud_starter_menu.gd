@@ -318,7 +318,8 @@ static func _build_title_view(hud: HUDController, root_margin: VBoxContainer) ->
 	# 3. Exact Java Edition Corner Footers (100% opaque white with 1px dark drop shadow, inset 10px)
 	var ver_footer := Label.new()
 	ver_footer.name = "TitleVersionFooterLabel"
-	ver_footer.text = "Legends of the Taros v1.0 (Godot 4.3)"
+	var app_ver: String = str(ProjectSettings.get_setting("application/config/version", "1.7.0"))
+	ver_footer.text = "Legends of the Taros v%s (Godot 4.3)" % app_ver
 	ver_footer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	ver_footer.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	ver_footer.offset_left = 10.0

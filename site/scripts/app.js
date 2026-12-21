@@ -860,7 +860,58 @@
     }
   }
 
+  function initReleaseVersionUi() {
+    var rel = window.TAROS_RELEASE;
+    if (!rel || !rel.baseUrl || !rel.assets) return;
+
+    document.querySelectorAll('[data-dl-asset]').forEach(function (link) {
+      var key = link.getAttribute('data-dl-asset');
+      if (key && Object.prototype.hasOwnProperty.call(rel.assets, key)) {
+        link.setAttribute('href', rel.baseUrl + '/' + rel.assets[key]);
+      }
+    });
+
+    document.querySelectorAll('[data-dl-filename]').forEach(function (codeEl) {
+      var key = codeEl.getAttribute('data-dl-filename');
+      if (key && Object.prototype.hasOwnProperty.call(rel.assets, key)) {
+        codeEl.textContent = rel.assets[key];
+      }
+    });
+
+    var banner = document.getElementById('release-version-banner');
+    if (banner) {
+      while (banner.firstChild) banner.removeChild(banner.firstChild);
+      var label = rel.legacyFilenames
+        ? 'Legacy build (' + rel.tag + ', ' + rel.buildDate + ' · ' + rel.commit + ')'
+        : 'v' + rel.version;
+      if (rel.pendingVersion) {
+        banner.appendChild(el('strong', '', 'Live Download: ' + label));
+        banner.appendChild(document.createTextNode(' — '));
+        banner.appendChild(el('code', '', 'v' + rel.pendingVersion));
+        banner.appendChild(document.createTextNode(' is currently building and will replace these links automatically once published.'));
+      } else {
+        banner.appendChild(el('strong', '', 'Current Release: ' + label));
+        banner.appendChild(document.createTextNode(' · Built ' + rel.buildDate + ' · Commit '));
+        banner.appendChild(el('code', '', rel.commit));
+        banner.appendChild(document.createTextNode(' · Tag '));
+        banner.appendChild(el('code', '', rel.tag));
+      }
+    }
+  }
+
   function initOsDownloadDetect() {
+    var rel = window.TAROS_RELEASE || null;
+    var hasVersion = rel && rel.version && !rel.legacyFilenames;
+    var verPart = hasVersion ? 'v' + rel.version + ' ' : '';
+    var baseUrl = (rel && rel.baseUrl)
+      ? rel.baseUrl
+      : 'https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download';
+    var assets = (rel && rel.assets) ? rel.assets : {
+      windowsExe: 'LegendsOfTheTaros-Windows-x64.exe',
+      macosZip: 'LegendsOfTheTaros-macOS-Universal.zip',
+      linuxTar: 'LegendsOfTheTaros-Linux-x86_64.tar.gz'
+    };
+
     var raw = '';
     if (navigator.userAgentData && navigator.userAgentData.platform) {
       raw = String(navigator.userAgentData.platform);
@@ -875,18 +926,18 @@
     if (low.indexOf('win') !== -1) {
       detected = 'windows';
       label = 'Windows 10/11 (64-bit)';
-      url = 'https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.exe';
-      ctaText = 'Download for Windows (.exe)';
+      url = baseUrl + '/' + assets.windowsExe;
+      ctaText = 'Download ' + verPart + 'for Windows (.exe)';
     } else if (low.indexOf('mac') !== -1 || low.indexOf('darwin') !== -1) {
       detected = 'macos';
       label = 'macOS Universal (Apple Silicon & Intel)';
-      url = 'https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.zip';
-      ctaText = 'Download for macOS (.zip)';
+      url = baseUrl + '/' + assets.macosZip;
+      ctaText = 'Download ' + verPart + 'for macOS (.zip)';
     } else if (low.indexOf('linux') !== -1 || low.indexOf('x11') !== -1) {
       detected = 'linux';
       label = 'Linux x86_64';
-      url = 'https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Linux-x86_64.tar.gz';
-      ctaText = 'Download for Linux (.tar.gz)';
+      url = baseUrl + '/' + assets.linuxTar;
+      ctaText = 'Download ' + verPart + 'for Linux (.tar.gz)';
     }
     if (!detected) return;
 
@@ -898,7 +949,8 @@
 
     var noteEl = document.getElementById('detected-os-note');
     if (noteEl) {
-      noteEl.textContent = 'Detected system: ' + label + ' — recommended standalone package highlighted below (no Godot install needed).';
+      var relNote = hasVersion ? ' (release v' + rel.version + ')' : '';
+      noteEl.textContent = 'Detected system: ' + label + relNote + ' — recommended standalone package highlighted below (no Godot install needed).';
     }
 
     document.querySelectorAll('[data-dl-card]').forEach(function (card) {
@@ -1007,6 +1059,7 @@
     initInstallPage();
     initPlayPage();
     initAscensionAndWeatherShowcase();
+    initReleaseVersionUi();
     initOsDownloadDetect();
   });
 })();

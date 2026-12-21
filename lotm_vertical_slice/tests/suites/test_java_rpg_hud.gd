@@ -106,7 +106,8 @@ func test_java_title_screen_wordmark_tilted_pulsing_splash_buttons_and_footers()
 	var ver_lbl: Label = hud.start_panel.find_child("TitleVersionFooterLabel", true, false) as Label
 	var copy_btn: Button = hud.start_panel.find_child("TitleCopyrightFooterButton", true, false) as Button
 	assert_not_null(ver_lbl, "Bottom-left version footer exists")
-	assert_eq(ver_lbl.text, "Legends of the Taros v1.0 (Godot 4.3)", "Exact Java Edition bottom-left version string")
+	var expected_ver: String = "Legends of the Taros v%s (Godot 4.3)" % str(ProjectSettings.get_setting("application/config/version", "1.7.0"))
+	assert_eq(ver_lbl.text, expected_ver, "Exact Java Edition bottom-left version string")
 	assert_not_null(copy_btn, "Bottom-right copyright footer button exists")
 	assert_eq(copy_btn.text, "Open-License Community Build · Attribution & Copyright", "Exact Java Edition bottom-right attribution string")
 

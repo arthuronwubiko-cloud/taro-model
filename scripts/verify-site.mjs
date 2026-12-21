@@ -80,6 +80,7 @@ async function main() {
     'site/styles/tokens.css',
     'site/styles/main.css',
     'site/scripts/game-data.js',
+    'site/scripts/release-meta.js',
     'site/scripts/motion.js',
     'site/scripts/app.js',
     'site/assets/legends_of_taros_logo.jpg',
@@ -169,7 +170,7 @@ async function main() {
         continue;
       }
       assert(!target.startsWith('http://'), `${hf} uses insecure http:// link: ${target}`);
-      const cleanTarget = target.split('#')[0];
+      const cleanTarget = target.split('#')[0].split('?')[0];
       if (!cleanTarget) continue;
       if (validRoutes.has(cleanTarget)) continue;
       const resolvedRel = cleanTarget.startsWith('/') ? `site${cleanTarget}` : path.posix.join('site', cleanTarget);
@@ -179,12 +180,12 @@ async function main() {
 
   for (const dlPage of ['site/index.html', 'site/install.html']) {
     const dlHtml = await readText(dlPage);
-    assert(dlHtml.includes('LegendsOfTheTaros-Windows-x64.exe'), `${dlPage} missing standalone Windows .exe download link`);
-    assert(dlHtml.includes('LegendsOfTheTaros-macOS-Universal.dmg'), `${dlPage} missing standalone macOS .dmg download link`);
-    assert(dlHtml.includes('LegendsOfTheTaros-Linux-x86_64.tar.gz'), `${dlPage} missing standalone Linux .tar.gz download link`);
+    assert(/LegendsOfTheTaros(?:-v\d+\.\d+(?:\.\d+)?)?-Windows-x64\.exe/.test(dlHtml), `${dlPage} missing standalone Windows .exe download link`);
+    assert(/LegendsOfTheTaros(?:-v\d+\.\d+(?:\.\d+)?)?-macOS-Universal\.dmg/.test(dlHtml), `${dlPage} missing standalone macOS .dmg download link`);
+    assert(/LegendsOfTheTaros(?:-v\d+\.\d+(?:\.\d+)?)?-Linux-x86_64\.tar\.gz/.test(dlHtml), `${dlPage} missing standalone Linux .tar.gz download link`);
   }
 
-  for (const jf of ['site/scripts/game-data.js', 'site/scripts/motion.js', 'site/scripts/app.js']) {
+  for (const jf of ['site/scripts/game-data.js', 'site/scripts/release-meta.js', 'site/scripts/motion.js', 'site/scripts/app.js']) {
     const js = await readText(jf);
     assert(!/\.innerHTML\s*=/.test(js), `${jf} assigns innerHTML (must use safe DOM methods)`);
     assert(!/\b(eval|document\.write)\s*\(/.test(js), `${jf} uses unsafe eval/document.write`);

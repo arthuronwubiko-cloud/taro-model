@@ -13,6 +13,14 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const root = process.cwd();
+const projectGodot = readFileSync(join(root, 'lotm_vertical_slice/project.godot'), 'utf8');
+const versionMatch = projectGodot.match(/^config\/version="([^"]+)"/m);
+if (!versionMatch) {
+  throw new Error('lotm_vertical_slice/project.godot is missing config/version');
+}
+const version = versionMatch[1];
+const prefix = `LegendsOfTheTaros-v${version}`;
+
 const workspace = mkdtempSync(join(tmpdir(), 'taros-package-test-'));
 const buildDir = join(workspace, 'build');
 const distDir = join(workspace, 'dist');
@@ -58,17 +66,19 @@ try {
   }
 
   const expected = [
-    'LegendsOfTheTaros-Windows-x64.exe',
-    'LegendsOfTheTaros-Windows-x64.zip',
-    'LegendsOfTheTaros-Linux-x86_64.tar.gz',
-    'LegendsOfTheTaros-macOS-Universal.zip',
-    'LegendsOfTheTaros-macOS-Universal.tar',
+    `${prefix}-Windows-x64.exe`,
+    `${prefix}-Windows-x64.zip`,
+    `${prefix}-Linux-x86_64.tar.gz`,
+    `${prefix}-macOS-Universal.zip`,
+    `${prefix}-macOS-Universal.tar`,
   ];
   for (const file of expected) {
     assert(existsSync(join(distDir, file)), `Missing packaged artifact: ${file}`);
   }
 
   const manifest = JSON.parse(readFileSync(join(distDir, 'release-manifest.json'), 'utf8'));
+  assert(manifest.version === version, `Manifest version mismatch: expected ${version}, got ${manifest.version}`);
+  assert(manifest.tag === `v${version}`, `Manifest tag mismatch: expected v${version}, got ${manifest.tag}`);
   assert(manifest.artifacts.length === 4, 'Manifest should contain four packaged artifacts');
   assert(manifest.linuxCompatibility.length === 10, 'Manifest should list ten Linux gaming distributions');
   assert(
@@ -80,11 +90,12 @@ try {
     assert(statSync(join(distDir, entry.file)).size === entry.bytes, `Size mismatch for ${entry.file}`);
   }
 
-  const linuxMode = statSync(join(distDir, 'LegendsOfTheTaros-Linux-x86_64.tar.gz')).mode & 0o777;
+  const linuxArchive = join(distDir, `${prefix}-Linux-x86_64.tar.gz`);
+  const linuxMode = statSync(linuxArchive).mode & 0o777;
   assert(linuxMode !== 0, 'Linux archive should be readable');
   const linuxListing = spawnSync(
     'tar',
-    ['-tvzf', join(distDir, 'LegendsOfTheTaros-Linux-x86_64.tar.gz')],
+    ['-tvzf', linuxArchive],
     { encoding: 'utf8' }
   );
   assert(linuxListing.status === 0, 'Linux archive should be readable by tar');
@@ -104,7 +115,7 @@ try {
       join(root, 'scripts/package-release.mjs'),
       '--dmg-only',
       '--app-tar',
-      join(distDir, 'LegendsOfTheTaros-macOS-Universal.tar'),
+      join(distDir, `${prefix}-macOS-Universal.tar`),
       '--dist-dir',
       distDir,
     ],
@@ -115,11 +126,43 @@ try {
     }
   );
   assert(dmgResult.status === 0, dmgResult.stderr || dmgResult.stdout);
-  assert(existsSync(join(distDir, 'LegendsOfTheTaros-macOS-Universal.dmg')), 'DMG-only packaging should create the macOS disk image');
+  assert(existsSync(join(distDir, `${prefix}-macOS-Universal.dmg`)), 'DMG-only packaging should create the versioned macOS disk image');
   const dmgManifest = JSON.parse(readFileSync(join(distDir, 'release-manifest.json'), 'utf8'));
-  assert(dmgManifest.artifacts.some((entry) => entry.format === 'dmg'), 'Manifest should include the DMG artifact');
+  assert(dmgManifest.version === version, 'DMG manifest should preserve version');
+  assert(dmgManifest.tag === `v${version}`, 'DMG manifest should preserve tag');
+  assert(dmgManifest.artifacts.some((entry) => entry.format === 'dmg' && entry.file === `${prefix}-macOS-Universal.dmg`), 'Manifest should include the versioned DMG artifact');
 
-  console.log('Release packager test passed.');
+  // Verify full and platform-filtered verify-release.mjs manifest modes
+  const verifyScript = join(root, 'scripts/verify-release.mjs');
+  const manifestPath = join(distDir, 'release-manifest.json');
+  for (const args of [
+    ['--manifest', manifestPath],
+    ['--manifest', manifestPath, '--platform', 'windows', '--platform', 'linux'],
+    ['--manifest', manifestPath, '--platform', 'macos'],
+  ]) {
+    const vRes = spawnSync(process.execPath, [verifyScript, ...args], { cwd: root, encoding: 'utf8' });
+    assert(vRes.status === 0, `verify-release.mjs ${args.join(' ')} failed: ${vRes.stderr || vRes.stdout}`);
+  }
+
+  // Prove macos-only verification passes even when Windows/Linux files are absent
+  rmSync(join(distDir, `${prefix}-Windows-x64.exe`));
+  rmSync(join(distDir, `${prefix}-Windows-x64.zip`));
+  rmSync(join(distDir, `${prefix}-Linux-x86_64.tar.gz`));
+  const macOnlyRes = spawnSync(
+    process.execPath,
+    [verifyScript, '--manifest', manifestPath, '--platform', 'macos'],
+    { cwd: root, encoding: 'utf8' }
+  );
+  assert(macOnlyRes.status === 0, `verify-release.mjs macOS-only check failed with missing Win/Linux: ${macOnlyRes.stderr || macOnlyRes.stdout}`);
+
+  const fullShouldFailRes = spawnSync(
+    process.execPath,
+    [verifyScript, '--manifest', manifestPath],
+    { cwd: root, encoding: 'utf8' }
+  );
+  assert(fullShouldFailRes.status !== 0, 'Unfiltered verify-release.mjs should fail when Win/Linux artifacts are missing');
+
+  console.log(`Release packager test passed (version ${version}, platform-filtered manifest verification OK).`);
 } finally {
   rmSync(workspace, { recursive: true, force: true });
 }

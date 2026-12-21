@@ -1,12 +1,15 @@
 import {
   chmodSync,
+  closeSync,
   copyFileSync,
   existsSync,
   mkdtempSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
+  readSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -91,7 +94,20 @@ function requireMagic(path, expected, label) {
 }
 
 function sha256(path) {
-  return createHash('sha256').update(readFileSync(path)).digest('hex');
+  const hash = createHash('sha256');
+  const fd = openSync(path, 'r');
+  try {
+    const chunkSize = 8 * 1024 * 1024;
+    const buffer = Buffer.allocUnsafe(chunkSize);
+    while (true) {
+      const bytesRead = readSync(fd, buffer, 0, chunkSize, null);
+      if (bytesRead <= 0) break;
+      hash.update(bytesRead === chunkSize ? buffer : buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest('hex');
 }
 
 function manifestEntry(path, platform, architecture, format) {
@@ -110,6 +126,7 @@ function writeManifest(distDir, entries, version) {
     schemaVersion: 1,
     application: APP_NAME,
     version,
+    tag: `v${version}`,
     generatedAt: new Date().toISOString(),
     artifacts: entries,
     linuxCompatibility: TOP_TEN_LINUX_DISTROS,
@@ -218,11 +235,12 @@ function packageAll(buildDir, distDir, version) {
   requireMagic(macExecutable, [0xca, 0xfe, 0xba, 0xbe], 'macOS universal executable');
 
   chmodSync(linuxBinary, 0o755);
-  const windowsPackage = join(distDir, `${APP_NAME}-Windows-x64.exe`);
-  const windowsZip = join(distDir, `${APP_NAME}-Windows-x64.zip`);
-  const linuxTar = join(distDir, `${APP_NAME}-Linux-x86_64.tar.gz`);
-  const macZip = join(distDir, `${APP_NAME}-macOS-Universal.zip`);
-  const macTar = join(distDir, `${APP_NAME}-macOS-Universal.tar`);
+  const prefix = `${APP_NAME}-v${version}`;
+  const windowsPackage = join(distDir, `${prefix}-Windows-x64.exe`);
+  const windowsZip = join(distDir, `${prefix}-Windows-x64.zip`);
+  const linuxTar = join(distDir, `${prefix}-Linux-x86_64.tar.gz`);
+  const macZip = join(distDir, `${prefix}-macOS-Universal.zip`);
+  const macTar = join(distDir, `${prefix}-macOS-Universal.tar`);
 
   copyFileSync(windowsExe, windowsPackage);
   run('zip', ['-j', '-9', windowsZip, windowsPackage], { cwd: distDir });
@@ -246,7 +264,7 @@ function packageDmgOnly(appTar, distDir, version) {
     const appDir = join(extractionDir, MAC_APP_NAME);
     const macExecutable = findMacExecutable(appDir);
     requireMagic(macExecutable, [0xca, 0xfe, 0xba, 0xbe], 'macOS universal executable');
-    const dmgPath = join(distDir, `${APP_NAME}-macOS-Universal.dmg`);
+    const dmgPath = join(distDir, `${APP_NAME}-v${version}-macOS-Universal.dmg`);
     packageMacDmg(appDir, distDir, dmgPath);
     requireFile(dmgPath, 'macOS DMG');
 
@@ -257,11 +275,13 @@ function packageDmgOnly(appTar, distDir, version) {
           schemaVersion: 1,
           application: APP_NAME,
           version,
+          tag: `v${version}`,
           generatedAt: new Date().toISOString(),
           artifacts: [],
           linuxCompatibility: TOP_TEN_LINUX_DISTROS,
         };
     manifest.version = version;
+    manifest.tag = `v${version}`;
     manifest.generatedAt = new Date().toISOString();
     manifest.artifacts = manifest.artifacts.filter((entry) => entry.file !== basename(dmgPath));
     manifest.artifacts.push(manifestEntry(dmgPath, 'macos', 'arm64+x86_64', 'dmg'));

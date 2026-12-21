@@ -11,11 +11,15 @@
 
 ## Direct Standalone Downloads (Zero Dependencies)
 
-| Platform | Package | Link | Notes |
+Each standalone release is published under a versioned tag (`v1.7.0`, `v1.7.1`, etc.) with versioned filenames (`LegendsOfTheTaros-v<version>-*`) on the [Latest GitHub Release](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest) page and the live portal [`https://taro-model.vercel.app/install`](https://taro-model.vercel.app/install).
+
+| Platform | Package | Filename Pattern | Notes |
 | :--- | :--- | :--- | :--- |
-| **Windows 10/11 (64-bit)** | Self-contained `.exe` (or `.zip`) | [`LegendsOfTheTaros-Windows-x64.exe`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.exe) · [`Portable .zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Windows-x64.zip) | Single executable with embedded runtime; no installer or Godot needed. |
-| **macOS 10.13+ (Apple Silicon & Intel)** | Universal 2 `.dmg` | [`LegendsOfTheTaros-macOS-Universal.dmg`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.dmg) | Native `arm64` (M1–M4) + `x86_64` (Intel) bundle. Use the [`.zip`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-macOS-Universal.zip) if the `.dmg` will not open. |
-| **Linux (`x86_64`)** | Standalone binary archive | [`LegendsOfTheTaros-Linux-x86_64.tar.gz`](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest/download/LegendsOfTheTaros-Linux-x86_64.tar.gz) | Works across SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS & Arch. |
+| **Windows 10/11 (64-bit)** | Self-contained `.exe` (or `.zip`) | `LegendsOfTheTaros-v<version>-Windows-x64.exe` · `LegendsOfTheTaros-v<version>-Windows-x64.zip` | Single executable with embedded runtime; no installer or Godot needed. |
+| **macOS 10.13+ (Apple Silicon & Intel)** | Universal 2 `.dmg` / `.zip` | `LegendsOfTheTaros-v<version>-macOS-Universal.dmg` · `LegendsOfTheTaros-v<version>-macOS-Universal.zip` | Native `arm64` (M1–M4) + `x86_64` (Intel) bundle. Use the `.zip` if the `.dmg` will not open. |
+| **Linux (`x86_64`)** | Standalone binary archive | `LegendsOfTheTaros-v<version>-Linux-x86_64.tar.gz` | Works across SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS & Arch. |
+
+> **Always download the newest versioned build** directly from [`https://taro-model.vercel.app/install`](https://taro-model.vercel.app/install) or [GitHub Releases (`Latest`)](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest).
 
 ---
 

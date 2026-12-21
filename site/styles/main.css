@@ -992,6 +992,29 @@ details p {
   }
 }
 
+.release-version-banner {
+  margin: 0 0 1rem;
+  padding: 0.7rem 0.95rem;
+  background-color: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent-gold);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.release-version-banner strong {
+  color: var(--accent-gold);
+}
+
+.release-version-banner code {
+  padding: 0.1rem 0.35rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--badge-neutral-bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
 .os-detect-note {
   margin-bottom: 1rem;
   padding: 0.65rem 0.9rem;

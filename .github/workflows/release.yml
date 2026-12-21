@@ -135,6 +135,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Read app version from project.godot
+        run: |
+          set -euo pipefail
+          APP_VERSION="$(node -e '
+            const fs = require("node:fs");
+            const txt = fs.readFileSync("lotm_vertical_slice/project.godot", "utf8");
+            const m = txt.match(/^config\/version="([^"]+)"/m);
+            if (!m) throw new Error("Missing config/version");
+            process.stdout.write(m[1]);
+          ')"
+          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
+          echo "Exporting version ${APP_VERSION}"
       - name: Install export templates
         run: |
           set -euo pipefail
@@ -223,8 +235,9 @@ jobs:
           rm -rf "$PROJECT_PATH/.godot" ~/.local/share/godot/export_templates /root/.local/share/godot/export_templates
           df -h
           npm run package:release -- --build-dir build --dist-dir dist
-          rm -f "dist/${APP}-macOS-Universal.tar" "dist/${APP}-macOS-Universal.zip"
+          rm -f "dist/${APP}-v${APP_VERSION}-macOS-Universal.tar" "dist/${APP}-v${APP_VERSION}-macOS-Universal.zip"
           rm -rf build
+          node scripts/verify-release.mjs --manifest dist/release-manifest.json --platform windows --platform linux
           ls -lh dist
       - name: Stage Windows, Linux & partial manifest on GitHub Release (bypasses Actions artifact quota)
         env:
@@ -244,7 +257,7 @@ jobs:
             PAYLOAD="$(node -e 'process.stdout.write(JSON.stringify({
               tag_name: process.env.STAGING_TAG,
               target_commitish: process.env.GITHUB_SHA,
-              name: `CI Staging ${process.env.GITHUB_SHA.slice(0, 7)} (run ${process.env.GITHUB_RUN_ID})`,
+              name: `CI Staging v${process.env.APP_VERSION} ${process.env.GITHUB_SHA.slice(0, 7)} (run ${process.env.GITHUB_RUN_ID})`,
               body: "Temporary pre-release staging assets used by release.yml to bypass Actions artifact storage quota.",
               draft: false,
               prerelease: true
@@ -259,9 +272,9 @@ jobs:
           fi
           echo "Staging release id=${REL_ID} tag=${STAGING_TAG}"
           for f in \
-            "dist/${APP}-Windows-x64.exe" \
-            "dist/${APP}-Windows-x64.zip" \
-            "dist/${APP}-Linux-x86_64.tar.gz" \
+            "dist/${APP}-v${APP_VERSION}-Windows-x64.exe" \
+            "dist/${APP}-v${APP_VERSION}-Windows-x64.zip" \
+            "dist/${APP}-v${APP_VERSION}-Linux-x86_64.tar.gz" \
             "dist/release-manifest.json"; do
             NAME="$(basename "$f")"
             # Delete any existing asset with same name for idempotency
@@ -293,6 +306,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Read app version from project.godot
+        run: |
+          set -euo pipefail
+          APP_VERSION="$(node -e '
+            const fs = require("node:fs");
+            const txt = fs.readFileSync("lotm_vertical_slice/project.godot", "utf8");
+            const m = txt.match(/^config\/version="([^"]+)"/m);
+            if (!m) throw new Error("Missing config/version");
+            process.stdout.write(m[1]);
+          ')"
+          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
+          echo "Exporting macOS version ${APP_VERSION}"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -411,24 +436,26 @@ jobs:
             exit 1
           fi
 
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist/${APP}-macOS-Universal.zip"
+          MAC_ZIP="dist/${APP}-v${APP_VERSION}-macOS-Universal.zip"
+          MAC_DMG="dist/${APP}-v${APP_VERSION}-macOS-Universal.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$MAC_ZIP"
           cp -R "$APP_PATH" /tmp/dmg-stage/
           ln -s /Applications /tmp/dmg-stage/Applications
           export COPYFILE_DISABLE=1
           xattr -cr /tmp/dmg-stage
-          hdiutil create -volname "Legends of the Taros" -srcfolder /tmp/dmg-stage -ov -format UDZO "dist/${APP}-macOS-Universal.dmg"
+          hdiutil create -volname "Legends of the Taros" -srcfolder /tmp/dmg-stage -ov -format UDZO "$MAC_DMG"
 
           if [[ -n "${MACOS_SIGNING_IDENTITY:-}" && -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ]]; then
-            xcrun notarytool submit "dist/${APP}-macOS-Universal.dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
-            xcrun stapler staple "dist/${APP}-macOS-Universal.dmg"
+            xcrun notarytool submit "$MAC_DMG" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
+            xcrun stapler staple "$MAC_DMG"
           fi
 
-          hdiutil verify "dist/${APP}-macOS-Universal.dmg"
+          hdiutil verify "$MAC_DMG"
           MOUNT_DIR="/tmp/dmg-verify-mount"
           rm -rf "$MOUNT_DIR"
           mkdir -p "$MOUNT_DIR"
           trap 'hdiutil detach "$MOUNT_DIR" -force >/dev/null 2>&1 || true' EXIT
-          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$MOUNT_DIR" "dist/${APP}-macOS-Universal.dmg"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$MOUNT_DIR" "$MAC_DMG"
           MOUNTED_APP="$MOUNT_DIR/Legends of the Taros.app"
           test -d "$MOUNTED_APP"
           codesign --verify --deep --strict --verbose=2 "$MOUNTED_APP"
@@ -444,9 +471,26 @@ jobs:
             const path = require("node:path");
             const manifestPath = "dist/release-manifest.json";
             const app = process.env.APP;
+            const ver = process.env.APP_VERSION;
             const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-            const zipFile = `${app}-macOS-Universal.zip`;
-            const dmgFile = `${app}-macOS-Universal.dmg`;
+            const zipFile = `${app}-v${ver}-macOS-Universal.zip`;
+            const dmgFile = `${app}-v${ver}-macOS-Universal.dmg`;
+            const sha256File = (filePath) => {
+              const hash = crypto.createHash("sha256");
+              const fd = fs.openSync(filePath, "r");
+              try {
+                const chunkSize = 8 * 1024 * 1024;
+                const buf = Buffer.allocUnsafe(chunkSize);
+                while (true) {
+                  const n = fs.readSync(fd, buf, 0, chunkSize, null);
+                  if (n <= 0) break;
+                  hash.update(n === chunkSize ? buf : buf.subarray(0, n));
+                }
+              } finally {
+                fs.closeSync(fd);
+              }
+              return hash.digest("hex");
+            };
             const makeEntry = (file, format) => {
               const full = path.join("dist", file);
               return {
@@ -455,15 +499,17 @@ jobs:
                 architecture: "arm64+x86_64",
                 format,
                 bytes: fs.statSync(full).size,
-                sha256: crypto.createHash("sha256").update(fs.readFileSync(full)).digest("hex"),
+                sha256: sha256File(full),
               };
             };
+            manifest.version = ver;
+            manifest.tag = `v${ver}`;
             manifest.generatedAt = new Date().toISOString();
-            manifest.artifacts = manifest.artifacts.filter((e) => e.file !== zipFile && e.file !== dmgFile);
+            manifest.artifacts = manifest.artifacts.filter((e) => e.platform !== "macos");
             manifest.artifacts.push(makeEntry(zipFile, "zip"), makeEntry(dmgFile, "dmg"));
             fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
           '
-          node scripts/verify-release.mjs --manifest dist/release-manifest.json
+          node scripts/verify-release.mjs --manifest dist/release-manifest.json --platform macos
           ls -lh dist
       - uses: actions/upload-artifact@v4
         if: always()
@@ -481,8 +527,8 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload "$STAGING_TAG" \
-            "dist/${APP}-macOS-Universal.zip" \
-            "dist/${APP}-macOS-Universal.dmg" \
+            "dist/${APP}-v${APP_VERSION}-macOS-Universal.zip" \
+            "dist/${APP}-v${APP_VERSION}-macOS-Universal.dmg" \
             "dist/release-manifest.json" \
             --clobber
 
@@ -491,10 +537,13 @@ jobs:
     needs: [export, macos-export]
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: write
     steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Download all staged artifacts from staging GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -504,50 +553,151 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           gh release download "$STAGING_TAG" --dir dist --clobber
+          APP_VERSION="$(node -e '
+            const fs = require("node:fs");
+            const m = JSON.parse(fs.readFileSync("dist/release-manifest.json", "utf8"));
+            if (!m.version) throw new Error("Manifest missing version");
+            process.stdout.write(String(m.version));
+          ')"
+          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
           for req in \
-            "dist/${APP}-Windows-x64.exe" \
-            "dist/${APP}-Windows-x64.zip" \
-            "dist/${APP}-Linux-x86_64.tar.gz" \
-            "dist/${APP}-macOS-Universal.zip" \
-            "dist/${APP}-macOS-Universal.dmg" \
+            "dist/${APP}-v${APP_VERSION}-Windows-x64.exe" \
+            "dist/${APP}-v${APP_VERSION}-Windows-x64.zip" \
+            "dist/${APP}-v${APP_VERSION}-Linux-x86_64.tar.gz" \
+            "dist/${APP}-v${APP_VERSION}-macOS-Universal.zip" \
+            "dist/${APP}-v${APP_VERSION}-macOS-Universal.dmg" \
             "dist/release-manifest.json"; do
             test -s "$req"
           done
+          node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            const path = require("node:path");
+            const manifest = JSON.parse(fs.readFileSync("dist/release-manifest.json", "utf8"));
+            if (!Array.isArray(manifest.artifacts) || manifest.artifacts.length < 5) {
+              throw new Error(`Expected >=5 artifacts in manifest, got ${manifest.artifacts?.length}`);
+            }
+            const sha256File = (filePath) => {
+              const hash = crypto.createHash("sha256");
+              const fd = fs.openSync(filePath, "r");
+              try {
+                const chunkSize = 8 * 1024 * 1024;
+                const buf = Buffer.allocUnsafe(chunkSize);
+                while (true) {
+                  const n = fs.readSync(fd, buf, 0, chunkSize, null);
+                  if (n <= 0) break;
+                  hash.update(n === chunkSize ? buf : buf.subarray(0, n));
+                }
+              } finally {
+                fs.closeSync(fd);
+              }
+              return hash.digest("hex");
+            };
+            for (const entry of manifest.artifacts) {
+              const full = path.join("dist", entry.file);
+              const bytes = fs.statSync(full).size;
+              if (bytes !== Number(entry.bytes)) {
+                throw new Error(`Byte size mismatch for ${entry.file}: expected ${entry.bytes}, got ${bytes}`);
+              }
+              const sha = sha256File(full);
+              if (sha !== String(entry.sha256 || "").toLowerCase()) {
+                throw new Error(`SHA-256 mismatch for ${entry.file}: expected ${entry.sha256}, got ${sha}`);
+              }
+              console.log(`Verified ${entry.file} (${bytes} bytes, sha256 ${sha.slice(0, 12)}...)`);
+            }
+          '
           ls -lh dist
-      - name: Create / refresh release
+      - name: Create / refresh versioned release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           ls -lh dist
-          cat > notes.md <<'EOF'
-          Standalone builds of **Legends of the Taros: The Day Has Come**. No Godot, runtime or installer needed:
-          the engine is embedded in each download.
+          BUILD_DATE="$(date -u +%Y-%m-%d)"
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v${APP_VERSION}"
+          fi
+          TITLE="Legends of the Taros ${TAG} (${BUILD_DATE}, ${GITHUB_SHA::7})"
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+          echo "BUILD_DATE=${BUILD_DATE}" >> "$GITHUB_ENV"
+          cat > notes.md <<EOF
+          Standalone builds of **Legends of the Taros: The Day Has Come** — release **${TAG}** (${BUILD_DATE}, commit \`${GITHUB_SHA::7}\`). No Godot, runtime or installer needed: the engine is embedded in each download.
 
           | Platform | File | How to run |
           | --- | --- | --- |
-          | Windows 10/11 (x64) | `LegendsOfTheTaros-Windows-x64.exe` (or `.zip`) | Double-click. SmartScreen: **More info → Run anyway** (unsigned indie build). |
-          | macOS 10.13+ (Apple Silicon + Intel) | `LegendsOfTheTaros-macOS-Universal.zip` (recommended) or `.dmg` | Unzip or mount `.dmg` and drag **Legends of the Taros.app** to **Applications**. **macOS 15 Sequoia+:** double-click once → **Done** → **System Settings → Privacy & Security → Open Anyway** (Apple removed right-click → Open in Sequoia). **macOS 14 Sonoma & earlier:** right-click → **Open**. **Terminal (all macOS):** `xattr -cr "/Applications/Legends of the Taros.app"`. |
-          | Linux x86_64 (SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS, Mint, Arch, Manjaro, openSUSE) | `LegendsOfTheTaros-Linux-x86_64.tar.gz` | `tar -xzf` then `./LegendsOfTheTaros.x86_64` |
+          | Windows 10/11 (x64) | \`${APP}-v${APP_VERSION}-Windows-x64.exe\` (or \`.zip\`) | Double-click. SmartScreen: **More info → Run anyway** (unsigned indie build). |
+          | macOS 10.13+ (Apple Silicon + Intel) | \`${APP}-v${APP_VERSION}-macOS-Universal.zip\` (recommended) or \`.dmg\` | Unzip or mount \`.dmg\` and drag **Legends of the Taros.app** to **Applications**. **macOS 15 Sequoia+:** double-click once → **Done** → **System Settings → Privacy & Security → Open Anyway** (Apple removed right-click → Open in Sequoia). **macOS 14 Sonoma & earlier:** right-click → **Open**. **Terminal (all macOS):** \`xattr -cr "/Applications/Legends of the Taros.app"\`. |
+          | Linux x86_64 (SteamOS, Bazzite, Nobara, Ubuntu, Fedora, Pop!_OS, Mint, Arch, Manjaro, openSUSE) | \`${APP}-v${APP_VERSION}-Linux-x86_64.tar.gz\` | \`tar -xzf\` then \`./LegendsOfTheTaros.x86_64\` |
 
           See HOW_TO_INSTALL.md and HOW_TO_PLAY.md in the repository for the full guides.
           EOF
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-            TITLE="Legends of the Taros ${TAG}"
-          else
-            TAG="latest-build"
-            TITLE="Legends of the Taros — Latest Build ($(date -u +%Y-%m-%d), ${GITHUB_SHA::7})"
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release delete "$TAG" --yes --cleanup-tag
-            fi
-          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
-          else
-            gh release create "$TAG" dist/* --title "$TITLE" --notes-file notes.md --target "$GITHUB_SHA" --latest
+            gh release delete "$TAG" --yes --cleanup-tag
           fi
+          gh release create "$TAG" dist/* --title "$TITLE" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          if [[ "$TAG" != "latest-build" ]] && gh release view "latest-build" >/dev/null 2>&1; then
+            gh release delete "latest-build" --yes --cleanup-tag || true
+          fi
+      - name: Checkout site files for release sync
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: repo-sync
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /site/
+            /scripts/
+            /package.json
+            /vercel.json
+            /HOW_TO_INSTALL.md
+            /HOW_TO_PLAY.md
+            /lotm_vertical_slice/HOW_TO_INSTALL.md
+            /lotm_vertical_slice/HOW_TO_PLAY.md
+      - name: Sync website download links to published version
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        working-directory: repo-sync
+        run: |
+          set -euo pipefail
+          node scripts/sync-site-release.mjs \
+            --version "$APP_VERSION" \
+            --tag "$RELEASE_TAG" \
+            --date "$BUILD_DATE" \
+            --commit "${GITHUB_SHA::7}"
+          npm run verify:site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/scripts/release-meta.js site/index.html site/install.html
+          if git diff --cached --quiet; then
+            echo "Site release metadata already up to date for ${RELEASE_TAG}."
+            exit 0
+          fi
+          git commit -m "chore(site): point downloads to ${RELEASE_TAG} (${GITHUB_SHA::7})"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              echo "Pushed site sync for ${RELEASE_TAG}."
+              exit 0
+            fi
+            echo "Push attempt ${attempt} failed; fetching and rebasing..."
+            git fetch origin main
+            git rebase origin/main
+            node scripts/sync-site-release.mjs \
+              --version "$APP_VERSION" \
+              --tag "$RELEASE_TAG" \
+              --date "$BUILD_DATE" \
+              --commit "${GITHUB_SHA::7}"
+            npm run verify:site
+            git add site/scripts/release-meta.js site/index.html site/install.html
+            if ! git diff --cached --quiet; then
+              git commit --amend --no-edit
+            fi
+          done
+          exit 1
       - name: Clean up temporary staging prerelease
         if: always()
         env:

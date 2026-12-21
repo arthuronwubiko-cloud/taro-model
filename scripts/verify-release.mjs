@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,7 +36,32 @@ function requireGlbHeader(filePath, label) {
   }
 }
 
-requireProjectMatch(/^config\/version="[^"]+"/m, 'application version');
+function sha256File(filePath) {
+  const hash = createHash('sha256');
+  const fd = openSync(filePath, 'r');
+  try {
+    const chunkSize = 8 * 1024 * 1024;
+    const buffer = Buffer.allocUnsafe(chunkSize);
+    while (true) {
+      const bytesRead = readSync(fd, buffer, 0, chunkSize, null);
+      if (bytesRead <= 0) break;
+      hash.update(bytesRead === chunkSize ? buffer : buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest('hex');
+}
+
+const versionMatch = project.match(/^config\/version="([^"]+)"/m);
+if (!versionMatch) {
+  throw new Error('Missing release requirement in project.godot: application version');
+}
+const projectVersion = versionMatch[1];
+if (!/^\d+\.\d+(?:\.\d+)?$/.test(projectVersion)) {
+  throw new Error(`Invalid project.godot config/version format '${projectVersion}' (expected X.Y or X.Y.Z)`);
+}
+
 requirePresetMatch(/^name="Windows Desktop"/m, 'Windows export preset');
 requirePresetMatch(/^name="macOS"/m, 'macOS export preset');
 requirePresetMatch(/^name="Linux"/m, 'Linux export preset');
@@ -51,6 +76,13 @@ if (!/^binary_format\/architecture="universal"/m.test(macOptions)) {
 }
 if (!/^display\/high_res=true/m.test(macOptions)) {
   throw new Error('macOS export preset must configure display/high_res=true');
+}
+const macShortVer = macOptions.match(/^application\/short_version="([^"]+)"/m)?.[1];
+const macVer = macOptions.match(/^application\/version="([^"]+)"/m)?.[1];
+if (macShortVer !== projectVersion || macVer !== projectVersion) {
+  throw new Error(
+    `macOS preset version mismatch: short_version='${macShortVer}', version='${macVer}', expected '${projectVersion}' from project.godot`
+  );
 }
 
 // Validate 145 Manifest GLBs
@@ -82,8 +114,10 @@ for (const file of studioGlbs) {
   requireGlbHeader(join(studioDir, file), `studio:${file}`);
 }
 
-// Optional --manifest <dist/release-manifest.json> SHA-256 & byte-size verification
+// Optional --manifest <dist/release-manifest.json> with repeatable --platform <name> filter
 const argv = process.argv.slice(2);
+const manifestArgs = [];
+const platformFilters = new Set();
 for (let i = 0; i < argv.length; i += 1) {
   if (argv[i] === '--manifest') {
     const relOrAbs = argv[i + 1];
@@ -91,26 +125,45 @@ for (let i = 0; i < argv.length; i += 1) {
       throw new Error('Missing path argument after --manifest');
     }
     i += 1;
-    const distManifestPath = resolve(relOrAbs);
-    const distDir = dirname(distManifestPath);
-    const distManifest = JSON.parse(readFileSync(distManifestPath, 'utf8'));
-    const artifacts = Array.isArray(distManifest.artifacts) ? distManifest.artifacts : [];
-    if (artifacts.length === 0) {
-      throw new Error(`Release manifest contains no artifacts: ${distManifestPath}`);
+    manifestArgs.push(relOrAbs);
+  } else if (argv[i] === '--platform') {
+    const plat = argv[i + 1];
+    if (!plat) {
+      throw new Error('Missing value after --platform');
     }
-    for (const entry of artifacts) {
-      const artifactPath = join(distDir, String(entry.file || ''));
-      if (!existsSync(artifactPath) || !statSync(artifactPath).isFile()) {
-        throw new Error(`Missing artifact listed in manifest: ${artifactPath}`);
-      }
-      const actualBytes = statSync(artifactPath).size;
-      if (actualBytes !== Number(entry.bytes)) {
-        throw new Error(`Byte size mismatch for ${entry.file}: expected ${entry.bytes}, got ${actualBytes}`);
-      }
-      const actualSha = createHash('sha256').update(readFileSync(artifactPath)).digest('hex');
-      if (actualSha !== String(entry.sha256 || '').toLowerCase()) {
-        throw new Error(`SHA-256 mismatch for ${entry.file}: expected ${entry.sha256}, got ${actualSha}`);
-      }
+    i += 1;
+    platformFilters.add(plat.toLowerCase());
+  }
+}
+
+for (const relOrAbs of manifestArgs) {
+  const distManifestPath = resolve(relOrAbs);
+  const distDir = dirname(distManifestPath);
+  const distManifest = JSON.parse(readFileSync(distManifestPath, 'utf8'));
+  const artifacts = Array.isArray(distManifest.artifacts) ? distManifest.artifacts : [];
+  if (artifacts.length === 0) {
+    throw new Error(`Release manifest contains no artifacts: ${distManifestPath}`);
+  }
+  const selected = platformFilters.size > 0
+    ? artifacts.filter((entry) => platformFilters.has(String(entry.platform || '').toLowerCase()))
+    : artifacts;
+  if (selected.length === 0) {
+    throw new Error(
+      `Release manifest ${distManifestPath} contains no artifacts matching platforms: ${[...platformFilters].join(', ')}`
+    );
+  }
+  for (const entry of selected) {
+    const artifactPath = join(distDir, String(entry.file || ''));
+    if (!existsSync(artifactPath) || !statSync(artifactPath).isFile()) {
+      throw new Error(`Missing artifact listed in manifest: ${artifactPath}`);
+    }
+    const actualBytes = statSync(artifactPath).size;
+    if (actualBytes !== Number(entry.bytes)) {
+      throw new Error(`Byte size mismatch for ${entry.file}: expected ${entry.bytes}, got ${actualBytes}`);
+    }
+    const actualSha = sha256File(artifactPath);
+    if (actualSha !== String(entry.sha256 || '').toLowerCase()) {
+      throw new Error(`SHA-256 mismatch for ${entry.file}: expected ${entry.sha256}, got ${actualSha}`);
     }
   }
 }
