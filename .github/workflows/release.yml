@@ -121,7 +121,6 @@ jobs:
 
   export:
     name: Export Windows & Linux (Godot 4.3 templates)
-    needs: [verify-and-test]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -189,56 +188,14 @@ jobs:
           cd "$PROJECT_PATH" && godot --headless --export-release "Linux" "$OUT" 2>&1 | tee /tmp/exp_lin.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/exp_lin.log; then exit 1; fi
           test -s "$OUT"
-      - name: Export macOS Universal staging bundle
-        run: |
-          set -euo pipefail
-          mkdir -p build/macos
-          MACDIR="$(readlink -f build)/macos"
-          OUT="${MACDIR}/Legends of the Taros.app"
-          cd "$PROJECT_PATH" && godot --headless --export-release "macOS" "$OUT" 2>&1 | tee /tmp/exp_mac.log
-          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/exp_mac.log; then exit 1; fi
-          test -d "$OUT/Contents/MacOS"
-      - name: Verify macOS staging bundle layout
-        run: |
-          set -euo pipefail
-          APPDIR="$GITHUB_WORKSPACE/build/macos/Legends of the Taros.app"
-          ls -la "$APPDIR/Contents/MacOS"
-          PLIST="$APPDIR/Contents/Info.plist"
-          EXE="$(node -e '
-            const fs = require("node:fs");
-            const xml = fs.readFileSync(process.argv[1], "utf8");
-            const m = xml.match(/<key>CFBundleExecutable<\/key>\s*<string>([^<]+)<\/string>/);
-            process.stdout.write(m ? m[1] : "");
-          ' "$PLIST")"
-          HIGH_RES="$(node -e '
-            const fs = require("node:fs");
-            const xml = fs.readFileSync(process.argv[1], "utf8");
-            process.stdout.write(/<key>NSHighResolutionCapable<\/key>\s*<true\s*\/>/.test(xml) ? "true" : "false");
-          ' "$PLIST")"
-          test -n "$EXE"
-          test -s "$APPDIR/Contents/MacOS/$EXE"
-          chmod +x "$APPDIR/Contents/MacOS/$EXE"
-          MAGIC="$(head -c 4 "$APPDIR/Contents/MacOS/$EXE" | od -An -tx1 | tr -d ' \n')"
-          echo "CFBundleExecutable: $EXE | NSHighResolutionCapable: $HIGH_RES | Mach-O magic: $MAGIC"
-          if [ "$MAGIC" != "cafebabe" ]; then
-            echo "::error::macOS executable is not a Universal Mach-O binary (expected cafebabe, got $MAGIC)"
-            exit 1
-          fi
-          if [ "$HIGH_RES" != "true" ]; then
-            echo "::error::Info.plist must set NSHighResolutionCapable=true"
-            exit 1
-          fi
-          ls "$APPDIR/Contents/Resources/"*.pck >/dev/null
-          test -d "$APPDIR/Contents/_CodeSignature"
       - name: Free disk space & Package
         run: |
           set -euo pipefail
           rm -rf "$PROJECT_PATH/.godot" ~/.local/share/godot/export_templates /root/.local/share/godot/export_templates
           df -h
-          npm run package:release -- --build-dir build --dist-dir dist
-          rm -f "dist/${APP}-v${APP_VERSION}-macOS-Universal.tar" "dist/${APP}-v${APP_VERSION}-macOS-Universal.zip"
+          npm run package:release -- --build-dir build --dist-dir dist --skip-macos --manifest-name release-manifest-win-linux.json
           rm -rf build
-          node scripts/verify-release.mjs --manifest dist/release-manifest.json --platform windows --platform linux
+          node scripts/verify-release.mjs --manifest dist/release-manifest-win-linux.json --platform windows --platform linux
           ls -lh dist
       - name: Stage Windows, Linux & partial manifest on GitHub Release (bypasses Actions artifact quota)
         env:
@@ -251,11 +208,10 @@ jobs:
             "dist/${APP}-v${APP_VERSION}-Windows-x64.exe" \
             "dist/${APP}-v${APP_VERSION}-Windows-x64.zip" \
             "dist/${APP}-v${APP_VERSION}-Linux-x86_64.tar.gz" \
-            "dist/release-manifest.json"
+            "dist/release-manifest-win-linux.json"
 
   macos-export:
     name: Export, Code-Sign, Smoke-Test & UDZO .dmg (native macos-latest)
-    needs: [verify-and-test, export]
     runs-on: macos-latest
     timeout-minutes: 25
     permissions:
@@ -280,15 +236,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Download partial manifest from staging GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          STAGING_TAG: ci-staging-${{ github.run_id }}-${{ github.run_attempt }}
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          gh release download "$STAGING_TAG" --pattern "release-manifest.json" --dir dist --clobber
       - name: Cache Godot 4.3 macOS binary & export templates
         id: cache-godot-macos
         uses: actions/cache@v4
@@ -395,6 +342,7 @@ jobs:
             exit 1
           fi
 
+          mkdir -p dist
           MAC_ZIP="dist/${APP}-v${APP_VERSION}-macOS-Universal.zip"
           MAC_DMG="dist/${APP}-v${APP_VERSION}-macOS-Universal.dmg"
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$MAC_ZIP"
@@ -428,10 +376,9 @@ jobs:
             const fs = require("node:fs");
             const crypto = require("node:crypto");
             const path = require("node:path");
-            const manifestPath = "dist/release-manifest.json";
+            const manifestPath = "dist/release-manifest-macos.json";
             const app = process.env.APP;
             const ver = process.env.APP_VERSION;
-            const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
             const zipFile = `${app}-v${ver}-macOS-Universal.zip`;
             const dmgFile = `${app}-v${ver}-macOS-Universal.dmg`;
             const sha256File = (filePath) => {
@@ -461,14 +408,17 @@ jobs:
                 sha256: sha256File(full),
               };
             };
-            manifest.version = ver;
-            manifest.tag = `v${ver}`;
-            manifest.generatedAt = new Date().toISOString();
-            manifest.artifacts = manifest.artifacts.filter((e) => e.platform !== "macos");
-            manifest.artifacts.push(makeEntry(zipFile, "zip"), makeEntry(dmgFile, "dmg"));
+            const manifest = {
+              schemaVersion: 1,
+              application: app,
+              version: ver,
+              tag: `v${ver}`,
+              generatedAt: new Date().toISOString(),
+              artifacts: [makeEntry(zipFile, "zip"), makeEntry(dmgFile, "dmg")],
+            };
             fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
           '
-          node scripts/verify-release.mjs --manifest dist/release-manifest.json --platform macos
+          node scripts/verify-release.mjs --manifest dist/release-manifest-macos.json --platform macos
           ls -lh dist
       - uses: actions/upload-artifact@v4
         if: always()
@@ -478,22 +428,21 @@ jobs:
           path: lotm_vertical_slice/tests/junit-report.xml
           retention-days: 3
           if-no-files-found: ignore
-      - name: Upload signed macOS artifacts & updated manifest to staging GitHub Release
+      - name: Upload signed macOS artifacts & macOS manifest to staging GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           STAGING_TAG: ci-staging-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          gh release upload "$STAGING_TAG" \
+          node scripts/upload-release-staging.mjs \
             "dist/${APP}-v${APP_VERSION}-macOS-Universal.zip" \
             "dist/${APP}-v${APP_VERSION}-macOS-Universal.dmg" \
-            "dist/release-manifest.json" \
-            --clobber
+            "dist/release-manifest-macos.json"
 
   publish:
     name: Publish GitHub Release
-    needs: [export, macos-export]
+    needs: [verify-and-test, export, macos-export]
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -514,9 +463,26 @@ jobs:
           gh release download "$STAGING_TAG" --dir dist --clobber
           APP_VERSION="$(node -e '
             const fs = require("node:fs");
-            const m = JSON.parse(fs.readFileSync("dist/release-manifest.json", "utf8"));
-            if (!m.version) throw new Error("Manifest missing version");
-            process.stdout.write(String(m.version));
+            const wlPath = "dist/release-manifest-win-linux.json";
+            const macPath = "dist/release-manifest-macos.json";
+            const wl = JSON.parse(fs.readFileSync(wlPath, "utf8"));
+            const mac = JSON.parse(fs.readFileSync(macPath, "utf8"));
+            if (!wl.version || wl.version !== mac.version) {
+              throw new Error(`Manifest version mismatch: win-linux=${wl.version}, macos=${mac.version}`);
+            }
+            const merged = {
+              schemaVersion: 1,
+              application: wl.application || mac.application,
+              version: wl.version,
+              tag: `v${wl.version}`,
+              generatedAt: new Date().toISOString(),
+              artifacts: [...(wl.artifacts || []), ...(mac.artifacts || [])],
+              linuxCompatibility: wl.linuxCompatibility || [],
+            };
+            fs.writeFileSync("dist/release-manifest.json", `${JSON.stringify(merged, null, 2)}\n`);
+            fs.rmSync(wlPath, { force: true });
+            fs.rmSync(macPath, { force: true });
+            process.stdout.write(String(merged.version));
           ')"
           echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
           for req in \
@@ -659,6 +625,26 @@ jobs:
           exit 1
       - name: Clean up temporary staging prerelease
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STAGING_TAG: ci-staging-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if gh release view "$STAGING_TAG" >/dev/null 2>&1; then
+            gh release delete "$STAGING_TAG" --yes --cleanup-tag || true
+          fi
+
+  cleanup-staging:
+    name: Clean Up Temporary Staging Release
+    needs: [verify-and-test, export, macos-export, publish]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Delete temporary staging prerelease if present
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

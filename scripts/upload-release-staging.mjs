@@ -129,33 +129,43 @@ function uploadAssetStream(relId, filePath) {
 }
 
 async function getOrCreateStagingRelease() {
-  const getRes = await apiRequest(
-    'GET',
-    `${apiBase}/repos/${repo}/releases/tags/${encodeURIComponent(stagingTag)}`
-  );
-  if (getRes.status >= 200 && getRes.status < 300) {
-    const parsed = JSON.parse(getRes.text);
-    if (parsed?.id) return String(parsed.id);
-  } else if (getRes.status !== 404) {
-    throw new Error(`Failed checking staging release (${getRes.status}): ${getRes.text.slice(0, 500)}`);
-  }
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    const getRes = await apiRequest(
+      'GET',
+      `${apiBase}/repos/${repo}/releases/tags/${encodeURIComponent(stagingTag)}`
+    );
+    if (getRes.status >= 200 && getRes.status < 300) {
+      const parsed = JSON.parse(getRes.text);
+      if (parsed?.id) return String(parsed.id);
+    } else if (getRes.status !== 404) {
+      throw new Error(`Failed checking staging release (${getRes.status}): ${getRes.text.slice(0, 500)}`);
+    }
 
-  const createRes = await apiRequest('POST', `${apiBase}/repos/${repo}/releases`, {
-    tag_name: stagingTag,
-    target_commitish: commitSha,
-    name: `CI Staging v${appVersion} ${commitSha.slice(0, 7)} (run ${runId})`,
-    body: 'Temporary pre-release staging assets used by release.yml to bypass Actions artifact storage quota.',
-    draft: false,
-    prerelease: true,
-  });
-  if (createRes.status < 200 || createRes.status >= 300) {
+    const createRes = await apiRequest('POST', `${apiBase}/repos/${repo}/releases`, {
+      tag_name: stagingTag,
+      target_commitish: commitSha,
+      name: `CI Staging v${appVersion} ${commitSha.slice(0, 7)} (run ${runId})`,
+      body: 'Temporary pre-release staging assets used by release.yml to bypass Actions artifact storage quota.',
+      draft: false,
+      prerelease: true,
+    });
+    if (createRes.status >= 200 && createRes.status < 300) {
+      const created = JSON.parse(createRes.text);
+      if (!created?.id) {
+        throw new Error(`Created staging release missing id: ${createRes.text.slice(0, 500)}`);
+      }
+      return String(created.id);
+    }
+    if (createRes.status === 422 || createRes.status === 409) {
+      lastErr = new Error(`Race creating staging release (${createRes.status}): ${createRes.text.slice(0, 500)}`);
+      console.log(`Staging release ${stagingTag} creation raced (HTTP ${createRes.status}, attempt ${attempt}/4); retrying GET...`);
+      await sleep(2000);
+      continue;
+    }
     throw new Error(`Failed creating staging release (${createRes.status}): ${createRes.text.slice(0, 500)}`);
   }
-  const created = JSON.parse(createRes.text);
-  if (!created?.id) {
-    throw new Error(`Created staging release missing id: ${createRes.text.slice(0, 500)}`);
-  }
-  return String(created.id);
+  throw lastErr || new Error(`Could not get or create staging release ${stagingTag}`);
 }
 
 async function deleteExistingAssetIfPresent(relId, name) {
@@ -167,6 +177,9 @@ async function deleteExistingAssetIfPresent(relId, name) {
   const hit = Array.isArray(assets) ? assets.find((entry) => entry?.name === name) : null;
   if (!hit?.id) return;
   const delRes = await apiRequest('DELETE', `${apiBase}/repos/${repo}/releases/assets/${hit.id}`);
+  if (delRes.status === 404) {
+    return;
+  }
   if (delRes.status < 200 || delRes.status >= 300) {
     throw new Error(`Failed deleting existing asset ${name} (${delRes.status}): ${delRes.text.slice(0, 500)}`);
   }

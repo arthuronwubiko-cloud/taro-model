@@ -162,7 +162,44 @@ try {
   );
   assert(fullShouldFailRes.status !== 0, 'Unfiltered verify-release.mjs should fail when Win/Linux artifacts are missing');
 
-  console.log(`Release packager test passed (version ${version}, platform-filtered manifest verification OK).`);
+  // Verify --skip-macos and --manifest-name for parallel Windows/Linux packaging without macOS build dir
+  const wlWorkspace = mkdtempSync(join(tmpdir(), 'taros-package-wl-test-'));
+  try {
+    const wlBuildDir = join(wlWorkspace, 'build');
+    const wlDistDir = join(wlWorkspace, 'dist');
+    writeBinary(join(wlBuildDir, 'windows/LegendsOfTheTaros.exe'), [0x4d, 0x5a, 0x90, 0x00]);
+    writeBinary(join(wlBuildDir, 'linux/LegendsOfTheTaros.x86_64'), [0x7f, 0x45, 0x4c, 0x46, 0x02]);
+    const wlRes = spawnSync(
+      process.execPath,
+      [
+        join(root, 'scripts/package-release.mjs'),
+        '--build-dir',
+        wlBuildDir,
+        '--dist-dir',
+        wlDistDir,
+        '--skip-macos',
+        '--manifest-name',
+        'release-manifest-win-linux.json',
+      ],
+      { cwd: root, encoding: 'utf8' }
+    );
+    assert(wlRes.status === 0, `--skip-macos packaging failed: ${wlRes.stderr || wlRes.stdout}`);
+    const wlManifestPath = join(wlDistDir, 'release-manifest-win-linux.json');
+    assert(existsSync(wlManifestPath), 'Missing release-manifest-win-linux.json');
+    const wlManifest = JSON.parse(readFileSync(wlManifestPath, 'utf8'));
+    assert(wlManifest.artifacts.length === 3, `Expected 3 win/linux artifacts, got ${wlManifest.artifacts.length}`);
+    assert(!wlManifest.artifacts.some((e) => e.platform === 'macos'), 'win/linux manifest must not include macos artifacts');
+    const wlVerify = spawnSync(
+      process.execPath,
+      [verifyScript, '--manifest', wlManifestPath, '--platform', 'windows', '--platform', 'linux'],
+      { cwd: root, encoding: 'utf8' }
+    );
+    assert(wlVerify.status === 0, `verify-release.mjs win/linux manifest check failed: ${wlVerify.stderr || wlVerify.stdout}`);
+  } finally {
+    rmSync(wlWorkspace, { recursive: true, force: true });
+  }
+
+  console.log(`Release packager test passed (version ${version}, platform-filtered manifest verification OK, --skip-macos OK).`);
 } finally {
   rmSync(workspace, { recursive: true, force: true });
 }

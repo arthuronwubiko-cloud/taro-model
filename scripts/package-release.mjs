@@ -40,6 +40,8 @@ function parseArgs(argv) {
     buildDir: 'build',
     distDir: 'dist',
     dmgOnly: false,
+    skipMacos: false,
+    manifestName: 'release-manifest.json',
     appTar: '',
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -54,6 +56,11 @@ function parseArgs(argv) {
     } else if (key === '--app-tar' && value) {
       args.appTar = value;
       index += 1;
+    } else if (key === '--manifest-name' && value) {
+      args.manifestName = value;
+      index += 1;
+    } else if (key === '--skip-macos') {
+      args.skipMacos = true;
     } else if (key === '--dmg-only') {
       args.dmgOnly = true;
     } else {
@@ -121,7 +128,7 @@ function manifestEntry(path, platform, architecture, format) {
   };
 }
 
-function writeManifest(distDir, entries, version) {
+function writeManifest(distDir, entries, version, manifestName = 'release-manifest.json') {
   const manifest = {
     schemaVersion: 1,
     application: APP_NAME,
@@ -131,7 +138,7 @@ function writeManifest(distDir, entries, version) {
     artifacts: entries,
     linuxCompatibility: TOP_TEN_LINUX_DISTROS,
   };
-  writeFileSync(join(distDir, 'release-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  writeFileSync(join(distDir, manifestName), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 function readVersion() {
@@ -221,39 +228,50 @@ function extractAppTar(appTar, destination) {
   run('tar', ['-xf', appTar, '-C', destination]);
 }
 
-function packageAll(buildDir, distDir, version) {
+function packageAll(buildDir, distDir, version, options = {}) {
+  const skipMacos = Boolean(options.skipMacos);
+  const manifestName = options.manifestName || 'release-manifest.json';
   mkdirSync(distDir, { recursive: true });
   const windowsExe = join(buildDir, 'windows', `${APP_NAME}.exe`);
   const linuxBinary = join(buildDir, 'linux', `${APP_NAME}.x86_64`);
-  const macAppDir = join(buildDir, 'macos', MAC_APP_NAME);
 
   requireFile(windowsExe, 'Windows executable');
   requireFile(linuxBinary, 'Linux executable');
   requireMagic(windowsExe, [0x4d, 0x5a], 'Windows executable');
   requireMagic(linuxBinary, [0x7f, 0x45, 0x4c, 0x46], 'Linux executable');
-  const macExecutable = findMacExecutable(macAppDir);
-  requireMagic(macExecutable, [0xca, 0xfe, 0xba, 0xbe], 'macOS universal executable');
+
+  let macAppDir = '';
+  if (!skipMacos) {
+    macAppDir = join(buildDir, 'macos', MAC_APP_NAME);
+    const macExecutable = findMacExecutable(macAppDir);
+    requireMagic(macExecutable, [0xca, 0xfe, 0xba, 0xbe], 'macOS universal executable');
+  }
 
   chmodSync(linuxBinary, 0o755);
   const prefix = `${APP_NAME}-v${version}`;
   const windowsPackage = join(distDir, `${prefix}-Windows-x64.exe`);
   const windowsZip = join(distDir, `${prefix}-Windows-x64.zip`);
   const linuxTar = join(distDir, `${prefix}-Linux-x86_64.tar.gz`);
-  const macZip = join(distDir, `${prefix}-macOS-Universal.zip`);
-  const macTar = join(distDir, `${prefix}-macOS-Universal.tar`);
 
   copyFileSync(windowsExe, windowsPackage);
   run('zip', ['-j', '-9', windowsZip, windowsPackage], { cwd: distDir });
   run('tar', ['-C', join(buildDir, 'linux'), '-czf', linuxTar, basename(linuxBinary)]);
-  run('zip', ['-qry', '-9', macZip, MAC_APP_NAME], { cwd: join(buildDir, 'macos') });
-  run('tar', ['-C', join(buildDir, 'macos'), '-cf', macTar, MAC_APP_NAME]);
 
-  writeManifest(distDir, [
+  const entries = [
     manifestEntry(windowsPackage, 'windows', 'x64', 'exe'),
     manifestEntry(windowsZip, 'windows', 'x64', 'zip'),
-    manifestEntry(macZip, 'macos', 'arm64+x86_64', 'zip'),
     manifestEntry(linuxTar, 'linux', 'x86_64', 'tar.gz'),
-  ], version);
+  ];
+
+  if (!skipMacos) {
+    const macZip = join(distDir, `${prefix}-macOS-Universal.zip`);
+    const macTar = join(distDir, `${prefix}-macOS-Universal.tar`);
+    run('zip', ['-qry', '-9', macZip, MAC_APP_NAME], { cwd: join(buildDir, 'macos') });
+    run('tar', ['-C', join(buildDir, 'macos'), '-cf', macTar, MAC_APP_NAME]);
+    entries.splice(2, 0, manifestEntry(macZip, 'macos', 'arm64+x86_64', 'zip'));
+  }
+
+  writeManifest(distDir, entries, version, manifestName);
 }
 
 function packageDmgOnly(appTar, distDir, version) {
@@ -299,7 +317,10 @@ const version = readVersion();
 if (args.dmgOnly) {
   packageDmgOnly(resolve(args.appTar), distDir, version);
 } else {
-  packageAll(buildDir, distDir, version);
+  packageAll(buildDir, distDir, version, {
+    skipMacos: args.skipMacos,
+    manifestName: args.manifestName,
+  });
 }
 
 console.log(`Packaged ${APP_NAME} ${version} into ${distDir}`);
