@@ -1386,8 +1386,21 @@ func apply_shiny_variant(variant_name: String = "") -> String:
 		for mi in _all_mesh_instances:
 			if is_instance_valid(mi):
 				mi.material_overlay = rim_mat
+				if mi.material_override is ShaderMaterial:
+					var sm := mi.material_override as ShaderMaterial
+					if sm.shader == OmniSurfaceLibrary.OMNI_SOLID_SHADER:
+						sm.set_shader_parameter("edge_or_vein_emission", glow_col)
+						OmniSurfaceLibrary.apply_state(sm, -1.0, -1.0, -1.0, 0.82)
 	_shiny_sparkle_aura = CombatJuiceVFX.attach_shiny_sparkle_aura(self, glow_col)
 	return shiny_variant
+
+func set_omni_dissolve(amount: float) -> void:
+	var d := clampf(amount, 0.0, 1.0)
+	for mi in _all_mesh_instances:
+		if is_instance_valid(mi) and mi.material_override is ShaderMaterial:
+			var sm := mi.material_override as ShaderMaterial
+			if sm.shader == OmniSurfaceLibrary.OMNI_SOLID_SHADER:
+				OmniSurfaceLibrary.apply_state(sm, -1.0, -1.0, d, -1.0)
 
 func get_color_regions() -> Dictionary:
 	var cfg: Dictionary = SPECIES_CATALOG.get(species_name, {}) as Dictionary

@@ -309,11 +309,11 @@ var water_flow_system: WaterFlowSystem = null
 ## Diegetic 3D Smeltery visuals state
 var _diegetic_visual_root: Node3D = null
 var _crucible_basin_mesh: MeshInstance3D = null
-var _crucible_mat: StandardMaterial3D = null
+var _crucible_mat: ShaderMaterial = null
 var _pour_stream_mesh: MeshInstance3D = null
-var _pour_stream_mat: StandardMaterial3D = null
+var _pour_stream_mat: ShaderMaterial = null
 var _mold_molten_mesh: MeshInstance3D = null
-var _mold_molten_mat: StandardMaterial3D = null
+var _mold_molten_mat: ShaderMaterial = null
 var _ember_motes: Array[Dictionary] = []
 var _ember_mat: StandardMaterial3D = null
 var _hearth_light: OmniLight3D = null
@@ -886,14 +886,14 @@ func build_diegetic_smeltery_visuals(parent: Node3D, world_pos: Vector3) -> Node
 	_diegetic_visual_root.position = world_pos
 	_ember_motes.clear()
 
-	var mat_seared_stone := _make_smeltery_mat(Color(0.32, 0.30, 0.31), 0.86, 0.04)
-	var mat_dressed_stone := _make_smeltery_mat(Color(0.56, 0.54, 0.50), 0.80, 0.02)
-	var mat_iron := _make_smeltery_mat(Color(0.24, 0.25, 0.29), 0.42, 0.80)
-	var mat_brass := _make_smeltery_mat(Color(0.84, 0.66, 0.28), 0.28, 0.84)
+	var mat_seared_stone: Material = OmniSurfaceLibrary.get_preset_material("biome_ash", {"primary_albedo": Color(0.36, 0.34, 0.35, 1.0), "base_roughness": 0.88, "state_mud_grime": 0.35})
+	var mat_dressed_stone: Material = OmniSurfaceLibrary.get_preset_material("masonry_stone", {"primary_albedo": Color(0.60, 0.57, 0.53, 1.0), "base_roughness": 0.82, "state_mud_grime": 0.42})
+	var mat_iron: Material = OmniSurfaceLibrary.get_preset_material("rusted_engine", {"primary_albedo": Color(0.28, 0.29, 0.32, 1.0), "base_roughness": 0.54, "metallic_base": 0.88})
+	var mat_brass: Material = OmniSurfaceLibrary.get_preset_material("brass_clockwork", {"primary_albedo": Color(0.86, 0.68, 0.28, 1.0)})
 
-	_crucible_mat = _make_smeltery_mat(Color(1.0, 0.46, 0.12), 0.22, 0.10, Color(1.0, 0.42, 0.08), 1.4)
-	_pour_stream_mat = _make_smeltery_mat(Color(1.0, 0.58, 0.14), 0.16, 0.12, Color(1.0, 0.54, 0.10), 1.8)
-	_mold_molten_mat = _make_smeltery_mat(Color(1.0, 0.50, 0.12), 0.20, 0.15, Color(1.0, 0.46, 0.08), 1.5)
+	_crucible_mat = OmniSurfaceLibrary.get_preset_material("fluid_molten_metal", {"flow_speed": 0.42, "wave_amplitude": 0.010, "emission_energy": 2.4})
+	_pour_stream_mat = OmniSurfaceLibrary.get_preset_material("fluid_molten_metal", {"flow_speed": 1.65, "wave_amplitude": 0.008, "emission_energy": 3.1})
+	_mold_molten_mat = OmniSurfaceLibrary.get_preset_material("fluid_molten_metal", {"flow_speed": 0.28, "wave_amplitude": 0.006, "emission_energy": 2.2})
 	_ember_mat = _make_smeltery_mat(Color(1.0, 0.72, 0.22), 0.15, 0.0, Color(1.0, 0.62, 0.14), 2.0)
 
 	# 1. Grounded Carved Stone Furnace Hearth (deep base skirt prevents slope floating)
@@ -1021,25 +1021,28 @@ func update_diegetic_smeltery_visuals(delta: float) -> void:
 	var molten_col: Color = cool_col.lerp(hot_col, clampf(heat_t * 1.35, 0.0, 1.0)).lerp(peak_col, clampf((heat_t - 0.65) / 0.35, 0.0, 1.0))
 
 	if _crucible_mat != null:
-		_crucible_mat.albedo_color = molten_col
-		_crucible_mat.emission = molten_col
-		_crucible_mat.emission_energy_multiplier = lerpf(0.45, 2.85, heat_t) + pulse * lerpf(0.10, 0.55, heat_t)
+		_crucible_mat.set_shader_parameter("shallow_color", molten_col)
+		_crucible_mat.set_shader_parameter("deep_color", molten_col.darkened(0.55))
+		_crucible_mat.set_shader_parameter("emission_tint", molten_col)
+		_crucible_mat.set_shader_parameter("emission_energy", lerpf(0.75, 3.65, heat_t) + pulse * lerpf(0.15, 0.65, heat_t))
 	if _crucible_basin_mesh != null and is_instance_valid(_crucible_basin_mesh):
 		_crucible_basin_mesh.position.y = 1.28 + heat_t * 0.06 + sin(_diegetic_anim_time * 3.0) * 0.015
 
 	if _pour_stream_mat != null:
 		var stream_col: Color = molten_col.lightened(0.14 * heat_t)
-		_pour_stream_mat.albedo_color = stream_col
-		_pour_stream_mat.emission = stream_col
-		_pour_stream_mat.emission_energy_multiplier = lerpf(0.55, 3.45, heat_t) + stream_pulse * lerpf(0.12, 0.65, heat_t)
+		_pour_stream_mat.set_shader_parameter("shallow_color", stream_col)
+		_pour_stream_mat.set_shader_parameter("deep_color", stream_col.darkened(0.45))
+		_pour_stream_mat.set_shader_parameter("emission_tint", stream_col)
+		_pour_stream_mat.set_shader_parameter("emission_energy", lerpf(0.85, 4.25, heat_t) + stream_pulse * lerpf(0.18, 0.75, heat_t))
 	if _pour_stream_mesh != null and is_instance_valid(_pour_stream_mesh):
 		var thickness_s: float = lerpf(0.58, 1.18, heat_t) + stream_pulse * 0.14
 		_pour_stream_mesh.scale = Vector3(thickness_s, 1.0 + 0.04 * sin(_diegetic_anim_time * 9.0), thickness_s)
 
 	if _mold_molten_mat != null:
-		_mold_molten_mat.albedo_color = molten_col
-		_mold_molten_mat.emission = molten_col
-		_mold_molten_mat.emission_energy_multiplier = lerpf(0.38, 2.65, heat_t) + pulse * lerpf(0.08, 0.45, heat_t)
+		_mold_molten_mat.set_shader_parameter("shallow_color", molten_col)
+		_mold_molten_mat.set_shader_parameter("deep_color", molten_col.darkened(0.55))
+		_mold_molten_mat.set_shader_parameter("emission_tint", molten_col)
+		_mold_molten_mat.set_shader_parameter("emission_energy", lerpf(0.65, 3.35, heat_t) + pulse * lerpf(0.12, 0.55, heat_t))
 	if _mold_molten_mesh != null and is_instance_valid(_mold_molten_mesh):
 		var fill_scale_y: float = lerpf(0.45, 1.15, heat_t) + 0.08 * pulse
 		_mold_molten_mesh.scale = Vector3(1.0, fill_scale_y, 1.0)

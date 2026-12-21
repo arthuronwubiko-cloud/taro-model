@@ -93,9 +93,42 @@ static func is_position_inside_building(world_pos: Vector3, margin: float = 0.0)
 	return {}
 
 
-static func _get_mat(key: String, col: Color, rough: float = 0.78, metal: float = 0.0, emit: Color = Color.BLACK, emit_energy: float = 0.0, alpha: float = 1.0) -> StandardMaterial3D:
+static func _get_mat(key: String, col: Color, rough: float = 0.78, metal: float = 0.0, emit: Color = Color.BLACK, emit_energy: float = 0.0, alpha: float = 1.0) -> Material:
 	if _mat_cache.has(key):
-		return _mat_cache[key] as StandardMaterial3D
+		return _mat_cache[key] as Material
+	var lk := key.to_lower()
+	if emit_energy <= 0.001 and alpha < 0.99 and (lk.contains("glass") or lk.contains("window")):
+		var glass_mat := OmniSurfaceLibrary.get_preset_material("window_glass", {
+			"shallow_color": Color(maxf(col.r, 0.25), maxf(col.g, 0.30), maxf(col.b, 0.38), clampf(alpha, 0.28, 0.72)),
+			"deep_color": Color(maxf(col.r * 0.45, 0.10), maxf(col.g * 0.48, 0.14), maxf(col.b * 0.55, 0.20), clampf(alpha + 0.14, 0.38, 0.84)),
+			"base_roughness": clampf(rough, 0.03, 0.22),
+		})
+		_mat_cache[key] = glass_mat
+		return glass_mat
+	if emit_energy <= 0.001 and alpha >= 0.99:
+		if lk.contains("iron") or lk.contains("mullion"):
+			var iron_mat := OmniSurfaceLibrary.get_preset_material("cast_iron", {
+				"primary_albedo": Color(maxf(col.r, 0.18), maxf(col.g, 0.18), maxf(col.b, 0.20), 1.0),
+				"base_roughness": clampf(rough, 0.25, 0.82),
+				"metallic_base": maxf(metal, 0.78),
+			})
+			_mat_cache[key] = iron_mat
+			return iron_mat
+		if lk.contains("tracery") or lk.contains("plinth"):
+			var stone_mat := OmniSurfaceLibrary.get_preset_material("masonry_stone", {
+				"primary_albedo": Color(maxf(col.r, 0.24), maxf(col.g, 0.24), maxf(col.b, 0.26), 1.0),
+				"base_roughness": clampf(rough, 0.55, 0.94),
+				"state_mud_grime": 0.42,
+			})
+			_mat_cache[key] = stone_mat
+			return stone_mat
+		if lk.contains("mahogany") or lk.contains("timber") or lk.contains("wood") or lk.contains("oak"):
+			var wood_mat := OmniSurfaceLibrary.get_preset_material("weathered_timber", {
+				"primary_albedo": Color(maxf(col.r, 0.20), maxf(col.g, 0.14), maxf(col.b, 0.10), 1.0),
+				"base_roughness": clampf(rough, 0.38, 0.90),
+			})
+			_mat_cache[key] = wood_mat
+			return wood_mat
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(maxf(col.r, 0.072), maxf(col.g, 0.080), maxf(col.b, 0.104), alpha)
 	mat.roughness = rough
@@ -111,34 +144,30 @@ static func _get_mat(key: String, col: Color, rough: float = 0.78, metal: float 
 
 
 static func _get_pbr_stone(prefix: String, uv_scale: float, preset: String, tint: Color) -> Material:
-	var key := "lit_pbr_%s_%.2f_%s_%s" % [prefix, uv_scale, preset, tint.to_html(false)]
+	var key := "omni_pbr_%s_%.2f_%s_%s" % [prefix, uv_scale, preset, tint.to_html(false)]
 	if _mat_cache.has(key):
 		return _mat_cache[key] as Material
-	var mat := StandardMaterial3D.new()
 	# Lift dark tints slightly so shadowed Gothic walls read as sunlit limestone/ashlar, never pitch-black #111
 	var lifted := Color(
-		maxf(tint.r, 0.36 if preset == "stone" else 0.24),
-		maxf(tint.g, 0.35 if preset == "stone" else 0.22),
-		maxf(tint.b, 0.33 if preset == "stone" else 0.20),
+		maxf(tint.r, 0.38 if preset == "stone" else 0.26),
+		maxf(tint.g, 0.37 if preset == "stone" else 0.24),
+		maxf(tint.b, 0.35 if preset == "stone" else 0.22),
 		1.0
 	)
-	mat.albedo_color = lifted
-	mat.roughness = 0.80 if preset == "stone" else 0.74
-	mat.metallic = 0.04 if preset == "stone" else 0.02
-	mat.uv1_triplanar = true
-	var tri_s: float = clampf(uv_scale * 0.055, 0.14, 0.42)
-	mat.uv1_scale = Vector3(tri_s, tri_s, tri_s)
-	var nrm: Texture2D = WorldDressingHelper._load_tex("%s/%s_normal.jpg" % [WorldDressingHelper.TEX_ROOT, prefix])
-	if nrm != null:
-		mat.normal_enabled = true
-		mat.normal_texture = nrm
-		mat.normal_scale = 0.55
-	var alb: Texture2D = WorldDressingHelper._load_tex("%s/%s_albedo.jpg" % [WorldDressingHelper.TEX_ROOT, prefix])
-	if alb != null and preset != "stone":
-		mat.albedo_texture = alb
-	elif alb != null and prefix == "cobblestone":
-		mat.albedo_texture = alb
-		mat.albedo_color = lifted.lightened(0.28)
+	var tri_s: float = clampf(uv_scale * 0.085, 0.18, 0.65)
+	var omni_preset := "masonry_stone"
+	if prefix.contains("cobble"):
+		omni_preset = "cobblestone_road"
+	elif prefix.contains("floor") or prefix.contains("plank"):
+		omni_preset = "interior_floorboard"
+	elif preset != "stone" and (prefix.contains("wood") or prefix.contains("timber") or prefix.contains("bark")):
+		omni_preset = "weathered_timber"
+	var mat := OmniSurfaceLibrary.get_preset_material(omni_preset, {
+		"primary_albedo": lifted,
+		"uv_or_world_scale": tri_s,
+		"base_roughness": 0.82 if preset == "stone" else 0.74,
+		"state_mud_grime": 0.36 if omni_preset != "interior_floorboard" else 0.0,
+	})
 	_mat_cache[key] = mat
 	return mat
 

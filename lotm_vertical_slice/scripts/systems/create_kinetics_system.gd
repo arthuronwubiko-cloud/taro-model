@@ -1164,11 +1164,11 @@ func build_steampunk_mill_visuals(parent: Node3D, base_pos: Vector3 = Vector3.IN
 
 	_visual_root.position = origin
 
-	var mat_oak := _make_material(Color(0.45, 0.29, 0.16), 0.05, 0.78)
-	var mat_brass := _make_material(Color(0.84, 0.66, 0.26), 0.82, 0.28)
-	var mat_copper := _make_material(Color(0.78, 0.42, 0.24), 0.75, 0.34)
-	var mat_iron := _make_material(Color(0.28, 0.30, 0.34), 0.78, 0.42)
-	var mat_stone := _make_material(Color(0.62, 0.60, 0.56), 0.02, 0.86)
+	var mat_oak: Material = OmniSurfaceLibrary.get_preset_material("weathered_timber", {"primary_albedo": Color(0.50, 0.34, 0.20, 1.0)})
+	var mat_brass: Material = OmniSurfaceLibrary.get_preset_material("brass_clockwork", {"primary_albedo": Color(0.86, 0.68, 0.28, 1.0)})
+	var mat_copper: Material = OmniSurfaceLibrary.get_preset_material("brass_clockwork", {"primary_albedo": Color(0.82, 0.44, 0.26, 1.0), "base_roughness": 0.34})
+	var mat_iron: Material = OmniSurfaceLibrary.get_preset_material("oil_slick_metal", {"primary_albedo": Color(0.34, 0.36, 0.40, 1.0), "base_roughness": 0.36, "metallic_base": 0.88})
+	var mat_stone: Material = OmniSurfaceLibrary.get_preset_material("masonry_stone", {"primary_albedo": Color(0.66, 0.64, 0.59, 1.0), "state_mud_grime": 0.42})
 
 	# 0. Grounded Carved Stone Millstone Terrace & Timber Axle Stanchions (never floats over terrain!)
 	var mill_pad := MeshInstance3D.new()
@@ -1334,7 +1334,7 @@ func build_steampunk_mill_visuals(parent: Node3D, base_pos: Vector3 = Vector3.IN
 	_visual_root.add_child(press_head)
 
 	# 6. Animated Steampunk Conveyor Belt w/ 5 Gliding Brass/Copper Ingots & Cogs
-	var mat_belt := _make_material(Color(0.16, 0.15, 0.14), 0.04, 0.88)
+	var mat_belt: Material = OmniSurfaceLibrary.get_preset_material("character_leather", {"primary_albedo": Color(0.20, 0.18, 0.17, 1.0), "base_roughness": 0.84})
 	var conveyor := Node3D.new()
 	conveyor.name = "SteampunkConveyorBelt"
 	conveyor.position = Vector3(1.55, 0.44, 3.8)

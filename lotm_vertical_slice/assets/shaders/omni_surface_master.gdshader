@@ -20,11 +20,11 @@ uniform float alpha_cutout_threshold : hint_range(0.01, 0.99) = 0.5;
 // --- 2. CORE PBR & MICRO-DETAIL CHANNELS ---
 group_uniforms Base_PBR;
 uniform vec4 primary_albedo : source_color = vec4(0.45, 0.42, 0.38, 1.0);
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 // ORM+ Packing: R = Ambient Occlusion, G = Roughness Multiplier, B = Metallic (or Subsurface Thickness on Organics)
-uniform sampler2D orm_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D micro_normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D orm_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D micro_normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform float micro_uv_multiplier : hint_range(1.0, 50.0) = 8.0;
 uniform float normal_depth : hint_range(0.0, 3.0) = 1.0;
 uniform float micro_normal_depth : hint_range(0.0, 2.0) = 0.45;
@@ -87,13 +87,6 @@ vec2 snap_coords(vec2 coords, float density) {
 	return (density > 0.5) ? (floor(coords * density) + 0.5) / density : coords;
 }
 
-vec4 sample_triplanar(sampler2D tex, vec3 w_pos, vec3 weights, float scale, float snap_density) {
-	vec2 uv_x = snap_coords(w_pos.zy * scale, snap_density);
-	vec2 uv_y = snap_coords(w_pos.xz * scale, snap_density);
-	vec2 uv_z = snap_coords(w_pos.xy * scale, snap_density);
-	return texture(tex, uv_x) * weights.x + texture(tex, uv_y) * weights.y + texture(tex, uv_z) * weights.z;
-}
-
 void vertex() {
 	v_local_pos = VERTEX;
 	v_local_normal = normalize(NORMAL);
@@ -138,10 +131,14 @@ void fragment() {
 	vec3 micro_n_map;
 
 	if (use_world_triplanar) {
-		raw_albedo = sample_triplanar(albedo_tex, v_world_pos, tri_weights, uv_or_world_scale, texel_grid_density);
-		raw_orm = sample_triplanar(orm_tex, v_world_pos, tri_weights, uv_or_world_scale, texel_grid_density).rgb;
-		base_n_map = sample_triplanar(normal_tex, v_world_pos, tri_weights, uv_or_world_scale, texel_grid_density).rgb;
-		micro_n_map = sample_triplanar(micro_normal_tex, v_world_pos, tri_weights, uv_or_world_scale * micro_uv_multiplier, texel_grid_density).rgb;
+		vec2 uv_x = snap_coords(v_world_pos.zy * uv_or_world_scale, texel_grid_density);
+		vec2 uv_y = snap_coords(v_world_pos.xz * uv_or_world_scale, texel_grid_density);
+		vec2 uv_z = snap_coords(v_world_pos.xy * uv_or_world_scale, texel_grid_density);
+		vec2 dom_uv = (tri_weights.y >= tri_weights.x && tri_weights.y >= tri_weights.z) ? uv_y : ((tri_weights.x >= tri_weights.z) ? uv_x : uv_z);
+		raw_albedo = texture(albedo_tex, uv_x) * tri_weights.x + texture(albedo_tex, uv_y) * tri_weights.y + texture(albedo_tex, uv_z) * tri_weights.z;
+		raw_orm = texture(orm_tex, dom_uv).rgb;
+		base_n_map = (texture(normal_tex, uv_x) * tri_weights.x + texture(normal_tex, uv_y) * tri_weights.y + texture(normal_tex, uv_z) * tri_weights.z).rgb;
+		micro_n_map = texture(micro_normal_tex, snap_coords(dom_uv * micro_uv_multiplier, texel_grid_density)).rgb;
 	} else {
 		raw_albedo = texture(albedo_tex, base_uv);
 		raw_orm = texture(orm_tex, base_uv).rgb;
@@ -155,7 +152,7 @@ void fragment() {
 
 	vec3 albedo = raw_albedo.rgb * primary_albedo.rgb * mix(0.88, 1.12, macro_n);
 	float roughness = clamp(base_roughness * mix(0.75, 1.25, raw_orm.g) * mix(0.9, 1.1, macro_n), 0.03, 1.0);
-	float metallic = clamp(metallic_base * max(raw_orm.b, step(0.01, metallic_base)), 0.0, 1.0);
+	float metallic = clamp(metallic_base * mix(1.0, raw_orm.b, clamp(metallic_base * 2.0, 0.0, 1.0)), 0.0, 1.0);
 	float ao = raw_orm.r;
 
 	if (enable_countershading) {

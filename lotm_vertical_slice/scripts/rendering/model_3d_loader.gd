@@ -554,6 +554,26 @@ static func apply_weapon_rarity(weapon_root: Node3D, rarity: int = 0) -> void:
 		halo2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		trim_root.add_child(halo2)
 
+static func resolve_omni_weapon_preset(asset_id: String, rarity: int = 0) -> String:
+	var low := asset_id.to_lower()
+	if rarity >= 4 or low.contains("arcane") or low.contains("staff") or low.contains("wand") or low.contains("relic"):
+		return "arcane_crystal_gold"
+	if low.contains("oni") or low.contains("katana") or low.contains("cursed") or low.contains("shadow"):
+		return "oni_lacquer"
+	if low.contains("gun") or low.contains("rifle") or low.contains("pistol") or low.contains("cannon") or low.contains("crossbow"):
+		return "gunmetal_stock"
+	if low.contains("brass") or low.contains("clock") or low.contains("steam") or low.contains("hook"):
+		return "brass_clockwork"
+	if rarity >= 3:
+		return "gold_ornament"
+	return "forged_blade"
+
+static func apply_omni_weapon_finish(weapon_root: Node3D, asset_id: String = "", rarity: int = 0) -> int:
+	if weapon_root == null:
+		return 0
+	var preset := resolve_omni_weapon_preset(asset_id, rarity)
+	return OmniSurfaceLibrary.apply_preset(weapon_root, preset)
+
 static func instantiate_asset(asset_id: String, low_spec_mode: bool = false) -> Node3D:
 	if low_spec_mode:
 		var optimizer := LowSpecMemoryAndHDDOptimizer.new()

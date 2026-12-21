@@ -138,8 +138,8 @@ static func _add_street_lamp(pos: Vector3, yaw_deg: float, add_cb: Callable) -> 
 	add_cb.call(lamp)
 
 static func build_dawnlight_plaza(world: Node3D, add_cb: Callable) -> void:
-	var cobble_mat := get_pbr_toon_material("cobblestone", 12.0, "stone", Color(0.76, 0.75, 0.74))
-	var curb_mat := get_pbr_toon_material("stone_wall", 4.5, "stone", Color(0.68, 0.67, 0.66))
+	var cobble_mat: Material = OmniSurfaceLibrary.get_preset_material("cobblestone_road", {"primary_albedo": Color(0.50, 0.48, 0.45, 1.0), "uv_or_world_scale": 0.45})
+	var curb_mat: Material = OmniSurfaceLibrary.get_preset_material("masonry_stone", {"primary_albedo": Color(0.58, 0.56, 0.52, 1.0), "uv_or_world_scale": 0.36, "state_mud_grime": 0.38})
 
 	# 1. Main Cobblestone Courtyard Disc (flush at Y=0.03 across flat hub radius 17.5m)
 	var plaza_body := StaticBody3D.new()
@@ -942,8 +942,8 @@ static func build_natural_cave(cave_def: Dictionary, add_cb: Callable) -> Static
 	cave.position = origin
 	cave.rotation.y = yaw_rad
 
-	var rock_mat := get_pbr_toon_material("stone_wall", 3.5, "stone", Color(0.32, 0.34, 0.38))
-	var dark_rock_mat := get_pbr_toon_material("stone_wall", 4.5, "stone", Color(0.22, 0.24, 0.28))
+	var rock_mat: Material = OmniSurfaceLibrary.get_preset_material("biome_cliff_moss", {"primary_albedo": Color(0.40, 0.42, 0.46, 1.0), "state_wetness": 0.42})
+	var dark_rock_mat: Material = OmniSurfaceLibrary.get_preset_material("biome_ash", {"primary_albedo": Color(0.26, 0.28, 0.32, 1.0), "state_wetness": 0.55})
 
 	# 1. Grounded natural rock floor disc with 6m deep bedrock skirt (zero floating on slopes)
 	var floor_mi := MeshInstance3D.new()
@@ -1154,15 +1154,15 @@ static func build_biome_landmark(
 	landmark.set_meta("landmark_kind", norm_kind)
 	landmark.set_meta("world_pos", pos)
 
-	var stone_mat := _lm_std_mat(Color(0.56, 0.54, 0.50), 0.86, 0.02)
-	var dark_stone_mat := _lm_std_mat(Color(0.34, 0.33, 0.35), 0.88, 0.04)
-	var moss_mat := _lm_std_mat(Color(0.24, 0.44, 0.24), 0.88, 0.0)
-	var oak_mat := _lm_std_mat(Color(0.40, 0.27, 0.16), 0.82, 0.02)
-	var iron_mat := _lm_std_mat(Color(0.22, 0.23, 0.26), 0.48, 0.76)
-	var brass_mat := _lm_std_mat(Color(0.84, 0.66, 0.28), 0.30, 0.80)
+	var stone_mat: Material = OmniSurfaceLibrary.get_preset_material("masonry_stone", {"primary_albedo": Color(0.62, 0.59, 0.54, 1.0), "state_mud_grime": 0.42})
+	var dark_stone_mat: Material = OmniSurfaceLibrary.get_preset_material("arcane_rune_corrupted" if norm_kind == "rune_monolith" else "biome_cliff_moss", {"primary_albedo": Color(0.36, 0.35, 0.38, 1.0), "edge_or_vein_emission": accent.lightened(0.20), "state_vein_glow": 0.75 if norm_kind == "rune_monolith" else 0.0})
+	var moss_mat: Material = OmniSurfaceLibrary.get_preset_material("biome_grass", {"primary_albedo": Color(0.28, 0.46, 0.24, 1.0)})
+	var oak_mat: Material = OmniSurfaceLibrary.get_preset_material("tree_bark", {"primary_albedo": Color(0.42, 0.29, 0.18, 1.0)})
+	var iron_mat: Material = OmniSurfaceLibrary.get_preset_material("cast_iron", {"primary_albedo": Color(0.28, 0.29, 0.32, 1.0)})
+	var brass_mat: Material = OmniSurfaceLibrary.get_preset_material("brass_clockwork", {"primary_albedo": Color(0.86, 0.68, 0.30, 1.0)})
 	var lantern_glow := _lm_std_mat(Color(1.0, 0.86, 0.48), 0.18, 0.0, Color(1.0, 0.78, 0.36), 1.55)
-	var accent_glow := _lm_std_mat(accent.lightened(0.15), 0.20, 0.12, accent, 1.65)
-	var cloth_mat := _lm_std_mat(accent.lerp(Color(0.68, 0.18, 0.20), 0.35), 0.85, 0.0)
+	var accent_glow: Material = OmniSurfaceLibrary.get_preset_material("arcane_crystal_gold", {"primary_albedo": accent.lightened(0.25), "edge_or_vein_emission": accent.lightened(0.18), "emission_hdr_energy": 2.8, "state_vein_glow": 0.88})
+	var cloth_mat: Material = OmniSurfaceLibrary.get_preset_material("character_cloth", {"primary_albedo": accent.lerp(Color(0.68, 0.18, 0.20), 0.35)})
 
 	match norm_kind:
 		"ruin_arch":

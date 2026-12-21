@@ -2494,6 +2494,7 @@ func _build_biome_macro_noise_texture(
 
 func apply_weather_surface_state(wetness: float, snow_cover: float) -> void:
 	_get_weather_fx().apply_weather_surface_state(wetness, snow_cover)
+	OmniSurfaceLibrary.set_global_wetness(wetness)
 
 func _collect_local_aabb(node: Node, xform: Transform3D, state: Dictionary) -> void:
 	if node is MeshInstance3D:

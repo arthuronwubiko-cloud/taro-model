@@ -36,7 +36,7 @@ func test_shaders_load_and_gl_compat_clean() -> void:
 
 func test_all_domain_presets_and_pbr_calibration() -> void:
 	var presets: Array[String] = _OmniLib.list_presets()
-	assert_eq(presets.size(), 27, "all 27 domain presets registered across 6 matrices")
+	assert_eq(presets.size(), 44, "all 44 domain presets registered across 6 matrices")
 
 	var domains_seen: Dictionary = {}
 	for pname in presets:
@@ -100,3 +100,25 @@ func test_preset_caching_overrides_state_and_apply() -> void:
 	assert_eq(applied_count, 1, "apply_preset configures descendant MeshInstance3D")
 	assert_true(mi.material_override is ShaderMaterial, "applied material is a ShaderMaterial")
 	assert_eq((mi.material_override as ShaderMaterial).shader, _OmniLib.OMNI_FLUID_SHADER, "fluid preset binds companion fluid shader")
+
+
+func test_all_32_texture_profiles_and_live_wetness() -> void:
+	var cov: Dictionary = _OmniLib.get_texture_profile_coverage()
+	assert_eq(int(cov["total_profiles"]), 32, "all 32 seamless PBR+ORM texture profiles registered")
+	assert_eq(int(cov["mapped_profiles"]), 32, "all 32 texture profiles mapped to presets")
+	assert_eq(int(cov["loaded_profiles"]), 32, "all 32 albedo+normal+orm PNG triplets load cleanly: %s" % str(cov["missing"]))
+
+	var stone_mat: ShaderMaterial = _OmniLib.get_preset_material("masonry_stone")
+	assert_not_null(stone_mat.get_shader_parameter("albedo_tex"), "masonry_stone binds real stone_albedo.png")
+	assert_not_null(stone_mat.get_shader_parameter("orm_tex"), "masonry_stone binds real stone_orm.png")
+	var updated := _OmniLib.set_global_wetness(0.75)
+	assert_true(updated >= 1, "global rain wetness updates cached exterior presets")
+	assert_approx(float(stone_mat.get_shader_parameter("state_wetness")), 0.75, 0.001, "masonry_stone receives live rain wetness")
+
+	var host := track_child(Node3D.new()) as Node3D
+	var blade := MeshInstance3D.new()
+	blade.mesh = BoxMesh.new()
+	host.add_child(blade)
+	assert_eq(Model3DLoader.resolve_omni_weapon_preset("oni_katana", 2), "oni_lacquer", "katana resolves oni_lacquer preset")
+	assert_eq(Model3DLoader.resolve_omni_weapon_preset("arcane_staff", 4), "arcane_crystal_gold", "mythic staff resolves arcane_crystal_gold preset")
+	assert_eq(Model3DLoader.apply_omni_weapon_finish(host, "steel_sword", 1), 1, "apply_omni_weapon_finish wires ShaderMaterial")

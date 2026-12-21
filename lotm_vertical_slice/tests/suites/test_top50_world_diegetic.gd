@@ -103,7 +103,7 @@ func test_diegetic_molten_smeltery_visuals_and_temp_responsiveness() -> void:
 
 	# Ambient baseline vs lava-heated (1350C) dynamic intensification
 	var cool_heat: float = smeltery.get_diegetic_heat_factor()
-	var cool_stream_emit: float = (stream.material_override as StandardMaterial3D).emission_energy_multiplier
+	var cool_stream_emit: float = float((stream.material_override as ShaderMaterial).get_shader_parameter("emission_energy")) if stream.material_override is ShaderMaterial else (stream.material_override as StandardMaterial3D).emission_energy_multiplier
 	var cool_light_e: float = light.light_energy
 	var ember_pos_before: Vector3 = ember0.position
 
@@ -111,7 +111,7 @@ func test_diegetic_molten_smeltery_visuals_and_temp_responsiveness() -> void:
 	smeltery.update_diegetic_smeltery_visuals(0.45)
 
 	var hot_heat: float = smeltery.get_diegetic_heat_factor()
-	var hot_stream_emit: float = (stream.material_override as StandardMaterial3D).emission_energy_multiplier
+	var hot_stream_emit: float = float((stream.material_override as ShaderMaterial).get_shader_parameter("emission_energy")) if stream.material_override is ShaderMaterial else (stream.material_override as StandardMaterial3D).emission_energy_multiplier
 	var hot_light_e: float = light.light_energy
 	assert_gt(hot_heat, cool_heat + 0.80, "Heating smeltery with lava increases heat factor dynamically")
 	assert_gt(hot_stream_emit, cool_stream_emit + 1.5, "Molten pouring stream emission intensifies with smeltery temperature")

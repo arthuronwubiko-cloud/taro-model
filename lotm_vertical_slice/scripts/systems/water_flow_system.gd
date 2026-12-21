@@ -976,38 +976,69 @@ func build_dawnlight_town_aqueduct(origin_cell: Vector3i = Vector3i(6, 0, 21)) -
 # 3D Flowing Fluid Mesh Builder (Headless-Safe, Carved Stone Canal Troughs)
 # ---------------------------------------------------------------------------
 
-func _ensure_visual_material(fluid_type: String = "water") -> StandardMaterial3D:
+func _ensure_visual_material(fluid_type: String = "water") -> Material:
 	var key: String = fluid_type.to_lower()
 	if not FLUID_TYPES.has(key):
 		key = "water"
 	if _visual_materials.has(key):
-		return _visual_materials[key] as StandardMaterial3D
+		return _visual_materials[key] as Material
 	var spec: Dictionary = FLUID_TYPES[key] as Dictionary
-	var mat := StandardMaterial3D.new()
 	var col: Color = spec.get("color", Color(0.16, 0.56, 0.78, 0.78)) as Color
+	var mat: Material = null
 	if key == "water":
-		col = Color(0.16, 0.56, 0.78, 0.78)
-	mat.albedo_color = col
-	if col.a < 0.99:
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.08 if key == "water" or key == "cryo_coolant" else 0.28
-	mat.metallic = 0.35 if key == "molten_metal" else (0.12 if key == "water" else 0.05)
-	if key == "lava" or key == "molten_metal":
-		mat.emission_enabled = true
-		mat.emission = Color(col.r, col.g, col.b, 1.0)
-		mat.emission_energy_multiplier = 1.4
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat = OmniSurfaceLibrary.get_preset_material("fluid_water", {
+			"shallow_color": Color(0.18, 0.66, 0.84, 0.76),
+			"deep_color": Color(0.06, 0.26, 0.44, 0.90),
+			"flow_speed": 1.15,
+			"wave_amplitude": 0.018,
+		})
+	elif key == "cryo_coolant":
+		mat = OmniSurfaceLibrary.get_preset_material("fluid_water", {
+			"shallow_color": Color(0.28, 0.84, 0.96, 0.76),
+			"deep_color": Color(0.08, 0.42, 0.68, 0.88),
+			"emission_tint": Color(0.26, 0.82, 0.98, 1.0),
+			"emission_energy": 0.45,
+			"flow_speed": 0.85,
+		})
+	elif key == "lava" or key == "molten_metal":
+		mat = OmniSurfaceLibrary.get_preset_material("fluid_molten_metal", {
+			"shallow_color": Color(col.r, col.g, col.b, 1.0),
+			"deep_color": Color(col.r * 0.42, col.g * 0.16, col.b * 0.08, 1.0),
+			"emission_tint": Color(col.r, col.g, col.b, 1.0),
+			"emission_energy": 2.6,
+		})
+	else:
+		mat = OmniSurfaceLibrary.get_preset_material("fluid_water", {
+			"shallow_color": col,
+			"deep_color": col.darkened(0.45),
+			"base_alpha": clampf(col.a, 0.45, 0.95),
+		})
 	_visual_materials[key] = mat
 	return mat
 
 
-func _ensure_canal_stone_material(key: String, col: Color, rough: float = 0.84, metal: float = 0.0) -> StandardMaterial3D:
+func _ensure_canal_stone_material(key: String, col: Color, rough: float = 0.84, metal: float = 0.0) -> Material:
 	if _visual_materials.has(key):
-		return _visual_materials[key] as StandardMaterial3D
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.roughness = rough
-	mat.metallic = metal
+		return _visual_materials[key] as Material
+	var mat: Material = null
+	if key.contains("brass") or metal >= 0.5:
+		mat = OmniSurfaceLibrary.get_preset_material("brass_clockwork", {
+			"primary_albedo": col,
+			"base_roughness": clampf(rough, 0.18, 0.70),
+		})
+	elif key.contains("bed"):
+		mat = OmniSurfaceLibrary.get_preset_material("cobblestone_road", {
+			"primary_albedo": col,
+			"base_roughness": clampf(rough, 0.40, 0.92),
+			"state_wetness": 0.88,
+		})
+	else:
+		mat = OmniSurfaceLibrary.get_preset_material("masonry_stone", {
+			"primary_albedo": col,
+			"base_roughness": clampf(rough, 0.40, 0.92),
+			"state_wetness": 0.55,
+			"state_mud_grime": 0.35,
+		})
 	_visual_materials[key] = mat
 	return mat
 
