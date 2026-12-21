@@ -21,6 +21,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 21:41:09 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-a5d815e -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `a5d815e`: chore(release): bump version to v1.7.1 for Omni-Surface PBR integration
+- **Files:** `lotm_vertical_slice/export_presets.cfg`, `lotm_vertical_slice/project.godot` | **Branch/Commit:** `main @ a5d815e` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-21 21:40:53 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-b5fd33a -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `b5fd33a`: refactor(site): deslop static site into obsidian-and-brass showcase
