@@ -6,7 +6,7 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 <!-- AGENT_SYNC:SESSIONS_START -->
 | Session / Account | Agent Mix | Status | Active Task | Locked / Touched Files | Updated (UTC) |
 | --- | --- | --- | --- | --- | --- |
-| `arthuronwubiko-cloud/devbox` | Antigravity | ACTIVE | Versioned standalone releases (v1.7.0+), macOS manifest verify fix & web release sync | .github/workflows/release.yml, scripts/package-release.mjs, scripts/verify-release.mjs, scripts/test-package-release.mjs, scripts/verify-site.mjs, scripts/bump-version.mjs, scripts/sync-site-release.mjs, package.json, vercel.json, lotm_vertical_slice/project.godot, lotm_vertical_slice/export_presets.cfg, lotm_vertical_slice/scripts/ui/hud_starter_menu.gd, lotm_vertical_slice/tests/suites/test_java_rpg_hud.gd, site/index.html, site/install.html, site/scripts/release-meta.js, site/scripts/app.js, site/styles/main.css, HOW_TO_INSTALL.md, lotm_vertical_slice/HOW_TO_INSTALL.md | 2026-12-21 20:57:54 UTC |
+| `arthuronwubiko-cloud/devbox` | Antigravity | IDLE | Versioned standalone releases (v1.7.0+), macOS manifest verify fix & web release sync | (none) | 2026-12-21 21:01:55 UTC |
 <!-- AGENT_SYNC:SESSIONS_END -->
 
 ## Shared Handoff Queue (Read This First)
@@ -14,10 +14,17 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 - [ ] User pushes local main commit 1daf9eb to origin main (git push origin main) as remote HTTPS push proxy returned HTTP 403.
 - [ ] Switch repo visibility to Public in GitHub Settings if public visitors should download GitHub Release binaries without signing into GitHub
 - [ ] Review/merge PR from docs/sync-and-site-fixes; switch repo visibility to Public if public visitors should download GitHub Release binaries without signing in
+- [ ] Monitor v1.7.0 Build Standalone Game run for commit 540fe63, verify v1.7.0 release & Vercel sync, then bump to v1.7.1 when next game build lands on main.
 <!-- AGENT_SYNC:HANDOFF_END -->
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-21 21:01:55 UTC — `arthuronwubiko-cloud/devbox` [DONE] <!-- entry_id:54f88310412e -->
+- **Agent Mix:** Antigravity
+- **Task & Changes:** Versioned standalone releases (v1.7.0+), macOS manifest verify fix & web release sync — Set version 1.7.0 in project.godot/export_presets.cfg/dynamic title footer; added bump-version.mjs & sync-site-release.mjs; switched SHA-256 hashing to 8MB chunks, versioned all artifact filenames, added --platform filtering in verify-release.mjs, fixed macOS-export manifest verify bug, added full publish SHA-256 check, legacy latest-build cleanup & site auto-sync; added CSP-safe release-meta.js & banner with zero-404 pending state, must-revalidate header & updated HOW_TO_INSTALL.md parity.
+- **Files:** `.github/workflows/release.yml`, `scripts/package-release.mjs`, `scripts/verify-release.mjs`, `scripts/test-package-release.mjs`, `scripts/verify-site.mjs`, `scripts/bump-version.mjs`, `scripts/sync-site-release.mjs`, `package.json`, `vercel.json`, `lotm_vertical_slice/project.godot`, `lotm_vertical_slice/export_presets.cfg`, `lotm_vertical_slice/scripts/ui/hud_starter_menu.gd`, `lotm_vertical_slice/tests/suites/test_java_rpg_hud.gd`, `site/index.html`, `site/install.html`, `site/scripts/release-meta.js`, `site/scripts/app.js`, `site/styles/main.css`, `HOW_TO_INSTALL.md`, `lotm_vertical_slice/HOW_TO_INSTALL.md` | **Branch/Commit:** `main @ 540fe63` | **Verification:** `verify, test:ci, verify:release, test:packager, node --check, YAML, originality, HOW_TO_INSTALL parity & sync roundtrip passed; verify:assets runs in CI (no local numpy)`
+- **Handoff / Next:** Monitor v1.7.0 Build Standalone Game run for commit 540fe63, verify v1.7.0 release & Vercel sync, then bump to v1.7.1 when next game build lands on main.
+
 ### 2026-12-21 21:01:34 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-540fe63 -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `540fe63`: feat(release): versioned v1.7.0 standalone builds, macOS manifest verify fix & web release sync
