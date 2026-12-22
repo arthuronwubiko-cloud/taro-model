@@ -22,6 +22,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-22 00:48:26 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-30de45a -->
+- **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
+- **Task & Changes:** Git commit `30de45a`: fix(v1.7.3): fix limbo bone accumulation, restore mouse/RMB-drag camera look, bind arrow keys
+- **Files:** `HOW_TO_PLAY.md`, `lotm_vertical_slice/CHANGELOG.md`, `lotm_vertical_slice/HOW_TO_PLAY.md`, `lotm_vertical_slice/export_presets.cfg`, `lotm_vertical_slice/project.godot`, `lotm_vertical_slice/scripts/entities/humanoid_animator.gd`, `lotm_vertical_slice/scripts/entities/player_controller.gd`, `lotm_vertical_slice/scripts/systems/settings_system.gd`, `lotm_vertical_slice/scripts/ui/hud_settings_panel.gd`, `lotm_vertical_slice/scripts/ui/input_glyph_helper.gd`, `lotm_vertical_slice/scripts/ui/tutorial_hud_overlay.gd`, `lotm_vertical_slice/tests/suites/test_creative_menu_and_minecraft_binds.gd`, `lotm_vertical_slice/tests/suites/test_full_body_articulation_and_race_attachments.gd` | **Branch/Commit:** `main @ 30de45a` | **Verification:** `git commit hook`
+- **Handoff / Next:** Pull latest commit or inspect active session log.
+
 ### 2026-12-21 23:56:33 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-52a3a2b -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `52a3a2b`: ci(release): parallelize verify, win/linux, and macos export jobs with race-safe staging
