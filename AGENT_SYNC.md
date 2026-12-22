@@ -6,7 +6,7 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 <!-- AGENT_SYNC:SESSIONS_START -->
 | Session / Account | Agent Mix | Status | Active Task | Locked / Touched Files | Updated (UTC) |
 | --- | --- | --- | --- | --- | --- |
-| `arthuronwubiko-cloud/devbox` | primary agent | IDLE | v1.7.2: Race attachments, full-body + VR articulation, Creative Menu, Minecraft keybinds, quest/achievement/skill-tree fixes, tests & docs | (none) | 2026-12-21 23:26:16 UTC |
+| `arthuronwubiko-cloud/devbox` | primary agent | IDLE | v1.7.3: Fixed limbo bone accumulation, restored mouse/RMB-drag camera look, bound arrow keys, parallelized release CI | (none) | 2026-12-22 00:57:48 UTC |
 <!-- AGENT_SYNC:SESSIONS_END -->
 
 ## Shared Handoff Queue (Read This First)
@@ -22,6 +22,12 @@ Shared live coordination log on the `agent-sync` branch. Read Active Sessions an
 
 ## Activity Log (Newest First)
 <!-- AGENT_SYNC:LOG_START -->
+### 2026-12-22 00:57:48 UTC — `arthuronwubiko-cloud/devbox` [DONE] <!-- entry_id:dab1e3b3a069 -->
+- **Agent Mix:** primary agent
+- **Task & Changes:** v1.7.3: Fixed limbo bone accumulation, restored mouse/RMB-drag camera look, bound arrow keys, parallelized release CI — Restored pre-procedural bone pose snapshots before AnimationTree.advance() in HumanoidAnimator (fixing 60fps compounding limbo bend), fixed PlayerController vr_pose active check, restored _cam_look_accum consumption via apply_mouse_look_step() + RMB-drag look when cursor free, bound Up/Down/Left/Right arrows alongside WASD in project.godot & SettingsSystem, added 600-frame anti-limbo + arrow/camera regression tests, parallelized release.yml (8m10s total release)
+- **Files:** (none) | **Branch/Commit:** `main@ae9d330` | **Verification:** `Godot Check 50938601274 & Build Standalone Game 50938601240 green; v1.7.3 GitHub Release (Latest) + https://taro-model.vercel.app live on v1.7.3 (ae9d330)`
+- **Handoff / Next:** (none)
+
 ### 2026-12-22 00:48:26 UTC — `arthuronwubiko-cloud/devbox` [COMMIT] <!-- entry_id:commit-30de45a -->
 - **Agent Mix:** git post-commit hook (arthuronwubiko-cloud)
 - **Task & Changes:** Git commit `30de45a`: fix(v1.7.3): fix limbo bone accumulation, restore mouse/RMB-drag camera look, bind arrow keys
