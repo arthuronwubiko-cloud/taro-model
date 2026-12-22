@@ -843,7 +843,7 @@ static func _build_controls_tab(ctl_v: VBoxContainer) -> void:
 	kb_laptop.autowrap_mode = TextServer.AUTOWRAP_WORD
 	kb_laptop.text = """=== KEYBOARD & MOUSE (Standard RPG / Minecraft Classic in General Tab) ===
 • W / A / S / D — Move, steer Vehicles & Mounts, or fly in Creative Mode
-• Standard: Shift=Sprint, Ctrl=Crouch | Minecraft: Shift=Crouch, Ctrl=Sprint, R=Interact
+• Move: WASD / Arrow Keys | Look: Mouse (or RMB-Drag when cursor free) | Standard: Shift=Sprint, Ctrl=Crouch | Minecraft: Shift=Crouch, Ctrl=Sprint, R=Interact
 • Space — Jump / Double-Tap Space in Creative to Fly / Advance Dialogue
 • LMB — Attack, Shoot, Grappling Hook, or Build | RMB — Aim (ADS) / Aim-Glide
 • Middle-Click or L — Target Lock-On | 1-9 / Wheel — Hotbar, Fruits & Spyglass | Left Alt — Shift-Lock

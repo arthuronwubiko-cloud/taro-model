@@ -169,3 +169,58 @@ func test_vr_full_body_ik_drives_pose_hides_head_and_restores_on_teardown() -> v
 
 	vr.teardown_vr_rig()
 	assert_false(bool(rig.get("_vr_head_hidden")), "teardown_vr_rig restores head visibility")
+
+
+func _max_bone_angle_from_rest(skel: Skeleton3D, rest_map: Dictionary) -> float:
+	var worst: float = 0.0
+	for bname_v in rest_map.keys():
+		var bi: int = skel.find_bone(String(bname_v))
+		if bi < 0:
+			continue
+		var diff: float = skel.get_bone_pose_rotation(bi).angle_to(rest_map[bname_v] as Quaternion)
+		if diff > worst:
+			worst = diff
+	return worst
+
+
+func _assert_no_limbo_for_rig(label: String, use_external_key: String) -> void:
+	var rig: Node3D = track_child(HumanoidRigScript.new()) as Node3D
+	if not use_external_key.is_empty():
+		var adopted: bool = rig.adopt_character_key(use_external_key)
+		if not adopted:
+			return
+	var anim: Node = track_child(HumanoidAnimatorScript.new())
+	anim.bind(rig)
+	var skel: Skeleton3D = rig.skeleton as Skeleton3D
+	assert_not_null(skel, label + " exposes a Skeleton3D")
+	if skel == null:
+		return
+
+	var tracked_bones: Array[String] = []
+	var rest_map: Dictionary = {}
+	for canon in ["Spine", "Chest", "Head"]:
+		var bi: int = anim._find_bone(canon)
+		if bi >= 0:
+			var bname: String = skel.get_bone_name(bi)
+			tracked_bones.append(bname)
+			rest_map[bname] = skel.get_bone_rest(bi).basis.orthonormalized().get_rotation_quaternion()
+	assert_gt(float(tracked_bones.size()), 0.0, label + " exposes Spine/Chest/Head bones")
+
+	# 300 frames idle (5 seconds at 60 fps) — must NEVER compound into limbo
+	for _i in range(300):
+		anim.update(1.0 / 60.0, {"vel_local": Vector3.ZERO, "on_floor": true})
+	var worst_idle: float = _max_bone_angle_from_rest(skel, rest_map)
+	assert_true(worst_idle < 0.55, "%s idle Spine/Chest/Head stay bounded after 300 frames (got %.3f rad)" % [label, worst_idle])
+
+	# 300 frames holding W (forward run, 5 seconds at 60 fps) — articulates cleanly without compounding
+	for _i in range(300):
+		anim.update(1.0 / 60.0, {"vel_local": Vector3(0.0, 0.0, -8.0), "max_speed": 10.0, "on_floor": true})
+	var worst_run: float = _max_bone_angle_from_rest(skel, rest_map)
+	assert_true(worst_run < 0.75, "%s run Spine/Chest/Head stay bounded after 300 frames (got %.3f rad)" % [label, worst_run])
+	assert_gt(worst_run, 0.001, "%s still articulates procedurally during run" % label)
+
+
+func test_no_frame_accumulation_limbo_over_600_frames_idle_and_wasd() -> void:
+	_assert_no_limbo_for_rig("procedural_rig", "")
+	_assert_no_limbo_for_rig("external_vm_blacksmith", "char_vm_blacksmith")
+

@@ -34,6 +34,10 @@ var _has_look_at_offset: bool = false
 var _hips_base_pos: Vector3 = Vector3.ZERO
 var _hips_written_pos: Vector3 = Vector3.ZERO
 var _has_hips_ik_offset: bool = false
+var _proc_base_rot: Dictionary = {} # bone_idx -> Quaternion
+var _proc_written_rot: Dictionary = {} # bone_idx -> Quaternion
+var _proc_base_pos: Dictionary = {} # bone_idx -> Vector3
+var _proc_written_pos: Dictionary = {} # bone_idx -> Vector3
 var epic_fight_motion: EpicFightMotionSystem = null
 var last_epic_fight_offsets: Dictionary = {}
 
@@ -448,6 +452,10 @@ func reset_look_at_cache() -> void:
 	_vr_step_active_side = 0
 	_vr_step_t = 0.0
 	_vr_hip_drop_smooth = 0.0
+	_proc_base_rot.clear()
+	_proc_written_rot.clear()
+	_proc_base_pos.clear()
+	_proc_written_pos.clear()
 
 func rebind_to_rig() -> void:
 	if rig != null and is_instance_valid(rig):
@@ -499,6 +507,7 @@ func trigger_hit() -> void:
 
 func trigger_death() -> void:
 	_is_dead = true
+	_restore_procedural_base_poses()
 	_restore_look_at_base_poses()
 	_smooth_yaw = 0.0
 	_smooth_pitch = 0.0
@@ -513,6 +522,7 @@ func trigger_death() -> void:
 
 func clear_death() -> void:
 	_is_dead = false
+	_restore_procedural_base_poses()
 	reset_look_at_cache()
 	if _sm_playback == null and anim_tree != null:
 		_sm_playback = anim_tree.get("parameters/locomotion/playback") as AnimationNodeStateMachinePlayback
@@ -545,6 +555,7 @@ func update(delta: float, state: Dictionary) -> void:
 		return
 	var d := clampf(delta, 0.0, 0.05)
 	_proc_time += d
+	_restore_procedural_base_poses()
 
 	var vel_local: Vector3 = state.get("vel_local", Vector3.ZERO)
 	var max_speed := maxf(1.0, float(state.get("max_speed", 12.2)))
@@ -645,19 +656,79 @@ func update(delta: float, state: Dictionary) -> void:
 func set_epic_fight_motion(ef: EpicFightMotionSystem) -> void:
 	epic_fight_motion = ef
 
+func _begin_proc_rot_edit(idx: int) -> void:
+	if skeleton == null or not is_instance_valid(skeleton) or idx < 0 or idx >= skeleton.get_bone_count():
+		return
+	if not _proc_base_rot.has(idx):
+		_proc_base_rot[idx] = skeleton.get_bone_pose_rotation(idx)
+
+func _end_proc_rot_edit(idx: int, final_q: Quaternion) -> void:
+	if idx >= 0:
+		_proc_written_rot[idx] = final_q
+
+func _begin_proc_pos_edit(idx: int) -> void:
+	if skeleton == null or not is_instance_valid(skeleton) or idx < 0 or idx >= skeleton.get_bone_count():
+		return
+	if not _proc_base_pos.has(idx):
+		_proc_base_pos[idx] = skeleton.get_bone_pose_position(idx)
+
+func _end_proc_pos_edit(idx: int, final_p: Vector3) -> void:
+	if idx >= 0:
+		_proc_written_pos[idx] = final_p
+
+func _restore_procedural_base_poses() -> void:
+	if skeleton == null or not is_instance_valid(skeleton):
+		_proc_base_rot.clear()
+		_proc_written_rot.clear()
+		_proc_base_pos.clear()
+		_proc_written_pos.clear()
+		return
+	var b_count: int = skeleton.get_bone_count()
+	var any_restored: bool = false
+	for idx_v in _proc_written_rot.keys():
+		var idx: int = int(idx_v)
+		if idx < 0 or idx >= b_count or not _proc_base_rot.has(idx):
+			continue
+		var cur_q: Quaternion = skeleton.get_bone_pose_rotation(idx)
+		var written_q: Quaternion = _proc_written_rot[idx] as Quaternion
+		if cur_q.angle_to(written_q) < 0.02:
+			skeleton.set_bone_pose_rotation(idx, (_proc_base_rot[idx] as Quaternion).normalized())
+			any_restored = true
+	for idx_v in _proc_written_pos.keys():
+		var idx: int = int(idx_v)
+		if idx < 0 or idx >= b_count or not _proc_base_pos.has(idx):
+			continue
+		var cur_p: Vector3 = skeleton.get_bone_pose_position(idx)
+		var written_p: Vector3 = _proc_written_pos[idx] as Vector3
+		if cur_p.distance_squared_to(written_p) < 0.0004:
+			skeleton.set_bone_pose_position(idx, _proc_base_pos[idx] as Vector3)
+			any_restored = true
+	_proc_base_rot.clear()
+	_proc_written_rot.clear()
+	_proc_base_pos.clear()
+	_proc_written_pos.clear()
+	if any_restored:
+		skeleton.force_update_all_bone_transforms()
+
 func _apply_char_space_bone_delta(canonical: String, char_euler: Vector3, snapshot_map: Dictionary = {}, written_map: Dictionary = {}) -> void:
 	if skeleton == null or not is_instance_valid(skeleton):
 		return
 	var idx := _find_bone(canonical)
 	if idx < 0 or idx >= skeleton.get_bone_count():
 		return
+	_begin_proc_rot_edit(idx)
 	var cur_q := skeleton.get_bone_pose_rotation(idx)
 	var base_q := cur_q
 	if not snapshot_map.is_empty() and written_map.has(idx) and cur_q.angle_to(written_map[idx] as Quaternion) < 0.005 and snapshot_map.has(idx):
 		base_q = snapshot_map[idx] as Quaternion
 	elif not snapshot_map.is_empty() or not written_map.is_empty():
 		snapshot_map[idx] = cur_q
-	var q_char := Quaternion.from_euler(char_euler).normalized()
+	var safe_euler := Vector3(
+		clampf(char_euler.x, -1.45, 1.45),
+		clampf(char_euler.y, -1.45, 1.45),
+		clampf(char_euler.z, -1.45, 1.45)
+	)
+	var q_char := Quaternion.from_euler(safe_euler).normalized()
 	var b_skel := _char_to_skel_basis * Basis(q_char) * _skel_to_char_basis
 	var parent_idx := skeleton.get_bone_parent(idx)
 	var p_basis := skeleton.get_bone_global_pose(parent_idx).basis.orthonormalized() if parent_idx >= 0 else Basis.IDENTITY
@@ -665,6 +736,7 @@ func _apply_char_space_bone_delta(canonical: String, char_euler: Vector3, snapsh
 	var final_q := (q_parent * base_q).normalized()
 	skeleton.set_bone_pose_rotation(idx, final_q)
 	skeleton.force_update_bone_child_transform(idx)
+	_end_proc_rot_edit(idx, final_q)
 	if not written_map.is_empty() or not snapshot_map.is_empty():
 		written_map[idx] = final_q
 
@@ -674,12 +746,15 @@ func _apply_char_space_hips_offset(delta_char_m: Vector3) -> void:
 	var hips_idx := _find_bone("Hips")
 	if hips_idx < 0 or hips_idx >= skeleton.get_bone_count():
 		return
+	_begin_proc_pos_edit(hips_idx)
 	var delta_skel := _char_to_skel_basis * (delta_char_m / maxf(0.05, _skel_unit_scale))
 	var parent_idx := skeleton.get_bone_parent(hips_idx)
 	var delta_parent := skeleton.get_bone_global_pose(parent_idx).basis.orthonormalized().inverse() * delta_skel if parent_idx >= 0 else delta_skel
 	var hp := skeleton.get_bone_pose_position(hips_idx)
-	skeleton.set_bone_pose_position(hips_idx, hp + delta_parent)
+	var next_pos := hp + delta_parent
+	skeleton.set_bone_pose_position(hips_idx, next_pos)
 	skeleton.force_update_bone_child_transform(hips_idx)
+	_end_proc_pos_edit(hips_idx, next_pos)
 
 func _apply_epic_fight_pose_offsets() -> void:
 	if skeleton == null or not is_instance_valid(skeleton) or epic_fight_motion == null:
@@ -783,7 +858,7 @@ func _apply_procedural_full_body_articulation(
 
 	# 5. Grappling hook right-arm IK reach toward world grapple target
 	if is_grappling and grapple_point_world.length_squared() > 0.01:
-		var skel_inv := skeleton.global_transform.affine_inverse()
+		var skel_inv: Transform3D = (skeleton.global_transform if skeleton.is_inside_tree() else Transform3D.IDENTITY).affine_inverse()
 		var target_skel: Vector3 = skel_inv * grapple_point_world
 		solve_limb_two_bone_ik_on_skeleton("RightUpperArm", "RightLowerArm", "RightHand", target_skel, _char_to_skel_basis * Vector3(0.4, -0.5, 0.7))
 
@@ -903,24 +978,30 @@ func solve_limb_two_bone_ik_on_skeleton(
 	# Align upper bone's current bend-plane hint cleanly onto target bend plane
 	var u_parent_idx := skeleton.get_bone_parent(u_idx)
 	var p_glob_u := skeleton.get_bone_global_pose(u_parent_idx).basis.orthonormalized().get_rotation_quaternion() if u_parent_idx >= 0 else Quaternion.IDENTITY
+	_begin_proc_rot_edit(u_idx)
 	var cur_local_u := skeleton.get_bone_pose_rotation(u_idx)
 	var q_delta_u_parent := p_glob_u.inverse() * q_swing_u * p_glob_u
 	var target_local_u := (q_delta_u_parent * cur_local_u).normalized()
-	skeleton.set_bone_pose_rotation(u_idx, cur_local_u.slerp(target_local_u, clampf(weight, 0.0, 1.0)).normalized())
+	var final_local_u := cur_local_u.slerp(target_local_u, clampf(weight, 0.0, 1.0)).normalized()
+	skeleton.set_bone_pose_rotation(u_idx, final_local_u)
 	skeleton.force_update_bone_child_transform(u_idx)
+	_end_proc_rot_edit(u_idx, final_local_u)
 
 	var p_mid_new := skeleton.get_bone_global_pose(l_idx).origin
 	var p_end_new := skeleton.get_bone_global_pose(e_idx).origin
 	var l_cur := (p_end_new - p_mid_new).normalized()
 	if l_cur.length_squared() < 1e-6:
 		return false
+	_begin_proc_rot_edit(l_idx)
 	var q_swing_l := Quaternion(l_cur, l_tgt).normalized() if l_cur.dot(l_tgt) > -0.999 else Quaternion(pole_dir_skel.normalized(), PI)
 	var u_glob_l := skeleton.get_bone_global_pose(u_idx).basis.orthonormalized().get_rotation_quaternion()
 	var cur_local_l := skeleton.get_bone_pose_rotation(l_idx)
 	var q_delta_l_parent := u_glob_l.inverse() * q_swing_l * u_glob_l
 	var target_local_l := (q_delta_l_parent * cur_local_l).normalized()
-	skeleton.set_bone_pose_rotation(l_idx, cur_local_l.slerp(target_local_l, clampf(weight, 0.0, 1.0)).normalized())
+	var final_local_l := cur_local_l.slerp(target_local_l, clampf(weight, 0.0, 1.0)).normalized()
+	skeleton.set_bone_pose_rotation(l_idx, final_local_l)
 	skeleton.force_update_bone_child_transform(l_idx)
+	_end_proc_rot_edit(l_idx, final_local_l)
 	return true
 
 func apply_vr_full_body_ik(delta: float, vr_pose: Dictionary, owner_rid: RID = RID(), world_ref: WorldManager = null) -> void:
@@ -988,18 +1069,24 @@ func apply_vr_full_body_ik(delta: float, vr_pose: Dictionary, owner_rid: RID = R
 			var align_rest := skeleton.get_bone_global_rest(h_idx).basis.orthonormalized()
 			var target_skel_b := _char_to_skel_basis * target_char_b * (_skel_to_char_basis * align_rest)
 			var local_q := (l_glob.inverse() * target_skel_b).orthonormalized().get_rotation_quaternion()
+			_begin_proc_rot_edit(h_idx)
 			var cur_hq := skeleton.get_bone_pose_rotation(h_idx)
-			skeleton.set_bone_pose_rotation(h_idx, cur_hq.slerp(local_q, 0.75).normalized())
+			var final_hq := cur_hq.slerp(local_q, 0.75).normalized()
+			skeleton.set_bone_pose_rotation(h_idx, final_hq)
 			skeleton.force_update_bone_child_transform(h_idx)
+			_end_proc_rot_edit(h_idx, final_hq)
 
 		# Analog finger curl from trigger/grip
 		var fingers_arr: Array = _finger_chains.get(skey, []) as Array
 		if not fingers_arr.is_empty() and grip_val > 0.02:
 			for f_bi_v in fingers_arr:
 				var f_bi: int = int(f_bi_v)
+				_begin_proc_rot_edit(f_bi)
 				var f_rest := skeleton.get_bone_rest(f_bi).basis.orthonormalized().get_rotation_quaternion()
 				var curl_q := Quaternion(Vector3.RIGHT, grip_val * 0.95)
-				skeleton.set_bone_pose_rotation(f_bi, (f_rest * curl_q).normalized())
+				var final_fq := (f_rest * curl_q).normalized()
+				skeleton.set_bone_pose_rotation(f_bi, final_fq)
+				_end_proc_rot_edit(f_bi, final_fq)
 
 	# 4. Procedural VR Foot Stepping & 2-Bone Leg IK (ground-planted feet!)
 	var hips_idx := _find_bone("Hips")
@@ -1120,9 +1207,11 @@ func _solve_foot_ik_and_pelvis(delta: float, owner_rid: RID, world_ref: WorldMan
 	var p_idx := skeleton.get_bone_parent(hips_idx)
 	var off_skel := _char_to_skel_basis * Vector3(0.0, _hip_y_offset / maxf(0.05, _skel_unit_scale), 0.0)
 	var off_parent := skeleton.get_bone_global_pose(p_idx).basis.orthonormalized().inverse() * off_skel if p_idx >= 0 else off_skel
+	_begin_proc_pos_edit(hips_idx)
 	var next_hips_pos := base_hips_pos + off_parent
 	skeleton.set_bone_pose_position(hips_idx, next_hips_pos)
 	skeleton.force_update_bone_child_transform(hips_idx)
+	_end_proc_pos_edit(hips_idx, next_hips_pos)
 	_hips_written_pos = next_hips_pos
 	_has_hips_ik_offset = true
 
@@ -1151,10 +1240,13 @@ func _solve_foot_ik_and_pelvis(delta: float, owner_rid: RID, world_ref: WorldMan
 			var n_skel := (skel_inv.basis * n_world).normalized()
 			var slope_align := Quaternion(char_up_skel, n_skel)
 			var lower_global_rot := skeleton.get_bone_global_pose(knee_idx).basis.orthonormalized().get_rotation_quaternion()
+			_begin_proc_rot_edit(ft_idx)
 			var anim_ft_local := skeleton.get_bone_pose_rotation(ft_idx)
 			var target_ft_local := lower_global_rot.inverse() * slope_align * (lower_global_rot * anim_ft_local)
-			skeleton.set_bone_pose_rotation(ft_idx, anim_ft_local.slerp(target_ft_local, plant_weight * 0.85))
+			var final_ft_q := anim_ft_local.slerp(target_ft_local, plant_weight * 0.85).normalized()
+			skeleton.set_bone_pose_rotation(ft_idx, final_ft_q)
 			skeleton.force_update_bone_child_transform(ft_idx)
+			_end_proc_rot_edit(ft_idx, final_ft_q)
 
 func _restore_hips_ik_base_pos() -> void:
 	if skeleton == null:
@@ -1242,9 +1334,11 @@ func _apply_upper_body_look_at(delta: float, yaw_rad: float, pitch_rad: float) -
 
 		var q_yaw := Quaternion(up_ax, _smooth_yaw * float(item[1]))
 		var q_pitch := Quaternion(right_ax, _smooth_pitch * float(item[2]))
+		_begin_proc_rot_edit(idx)
 		var final_q := (q_yaw * q_pitch * base_q).normalized()
 		skeleton.set_bone_pose_rotation(idx, final_q)
 		skeleton.force_update_bone_child_transform(idx)
+		_end_proc_rot_edit(idx, final_q)
 		_look_at_written_q[idx] = final_q
 
 # --- AnimationTree Construction ---

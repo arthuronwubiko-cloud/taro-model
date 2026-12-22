@@ -48,7 +48,7 @@ const KEYBOARD_GLYPHS: Dictionary = {
 	"cancel": "[Esc]",
 	"pause": "[Esc]",
 	"confirm": "[Enter]",
-	"move": "[WASD]",
+	"move": "[WASD / Arrows]",
 	"look": "[Mouse]",
 	"zoom": "[Scroll]",
 }

@@ -169,6 +169,7 @@ static func filter_safe_text(raw: String, enabled: bool = true) -> String:
 	return _safe_regex.sub(raw, "***", true)
 
 func _ready() -> void:
+	ensure_arrow_movement_bindings()
 	load_settings()
 
 func _process(delta: float) -> void:
@@ -618,7 +619,32 @@ func apply_controller(player: PlayerController) -> void:
 	player.pad_vibration_strength = clampf(pad_vibration_strength, 0.0, 1.0) if pad_vibration_enabled else 0.0
 	player.pad_aim_assist_strength = ControllerConfig.aim_assist_strength(pad_aim_assist)
 
+static func ensure_arrow_movement_bindings() -> void:
+	for pair in [
+		["move_forward", KEY_UP],
+		["move_back", KEY_DOWN],
+		["move_left", KEY_LEFT],
+		["move_right", KEY_RIGHT],
+	]:
+		var action_name: String = String(pair[0])
+		var arrow_key: int = int(pair[1])
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name)
+		var has_arrow: bool = false
+		for ev in InputMap.action_get_events(action_name):
+			if ev is InputEventKey:
+				var ek: InputEventKey = ev as InputEventKey
+				if ek.keycode == arrow_key or ek.physical_keycode == arrow_key:
+					has_arrow = true
+					break
+		if not has_arrow:
+			var kev := InputEventKey.new()
+			kev.physical_keycode = arrow_key as Key
+			kev.keycode = arrow_key as Key
+			InputMap.action_add_event(action_name, kev)
+
 func apply_keyboard_preset(preset_name: String) -> void:
+	ensure_arrow_movement_bindings()
 	var target := preset_name.to_lower().strip_edges()
 	keyboard_preset = "minecraft" if target == "minecraft" else "default"
 	var crouch_key := KEY_SHIFT if keyboard_preset == "minecraft" else KEY_CTRL

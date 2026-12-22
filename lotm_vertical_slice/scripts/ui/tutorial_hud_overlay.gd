@@ -367,7 +367,7 @@ func _format_glyph(action_id: String) -> String:
 		return String(_glyph_helper.call("format_action", action_id))
 	match action_id:
 		"look": return "[Mouse]"
-		"move": return "[WASD]"
+		"move": return "[WASD / Arrows]"
 		"sprint": return "[Shift]"
 		"jump": return "[Space]"
 		"dodge": return "[Ctrl]"

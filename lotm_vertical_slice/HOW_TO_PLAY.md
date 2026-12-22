@@ -229,12 +229,12 @@ Press **`T`** for Java Chat or **`/`** for the Command Console at any time:
 - **Minecraft-Style Creative Spawn Menu (`[E]` / `[I]` in Creative Mode, or `/creative`):**
   - Open **9 searchable tabs** (*Search All*, *Weapons & Shields*, *Armor & Tools*, *Materials & Ores*, *Food & Elixirs*, *Fruits & Vehicles*, *Build & Stations*, *Creatures & NPCs*, *Powers & World*) to spawn, grant, equip, place, summon, or configure items, rarity/quantity, creature level/shiny/tamed flags, pathways, sequences, races, Aura stages, time, weather, and quick actions.
 - **Minecraft Keybind Preset (`[Esc]` Settings → `Keyboard Layout` or `/keybinds minecraft|default`):**
-  - **Minecraft Preset:** `[E]` Creative/Inventory · `[I]` Inventory/Creative · `[R]` Interact · `[Shift]` Crouch · `[Ctrl]` Sprint · `[1]`–`[9]` Hotbar/Fruits/Spyglass · `[F3]` XYZ/Chunk/Biome/Speed/FPS Debug Overlay · `[F5]` Camera · `[T]` Chat · `/` Commands · Double-Tap `Space` Fly.
-  - **Default Preset:** `[E]` Interact · `[I]` Inventory/Creative · `[Shift]` Sprint · `[Ctrl]` Crouch.
+  - **Minecraft Preset:** `[WASD / Arrow Keys]` Move · `Mouse` / `RMB-Drag` Look · `[E]` Creative/Inventory · `[I]` Inventory/Creative · `[R]` Interact · `[Shift]` Crouch · `[Ctrl]` Sprint · `[1]`–`[9]` Hotbar/Fruits/Spyglass · `[F3]` XYZ/Chunk/Biome/Speed/FPS Debug Overlay · `[F5]` Camera · `[T]` Chat · `/` Commands · Double-Tap `Space` Fly.
+  - **Default Preset:** `[WASD / Arrow Keys]` Move · `Mouse` / `RMB-Drag` Look · `[E]` Interact · `[I]` Inventory/Creative · `[Shift]` Sprint · `[Ctrl]` Crouch.
 
 - **Compass Auto-Navigation:**
   - `/compass move` or `/compass NE` — Point your hands-free auto-walk toward any cardinal/intercardinal heading (`N, NE, E, SE, S, SW, W, NW`) or degree bearing.
-  - `/compass pause` / `/compass resume` / `/compass stop` — Pause mid-walk or turn off auto-walk cleanly (manual `WASD` overrides automatically).
+  - `/compass pause` / `/compass resume` / `/compass stop` — Pause mid-walk or turn off auto-walk cleanly (manual `WASD` / `Arrow Keys` overrides automatically).
   - `/compass target waygate` (or `shrine`, `hub`, `tinkertown`) — Locks heading automatically to the nearest landmark.
 - **World Streaming, Building & Sandbox Shortcuts:**
   - `/torch` — Toggle your handheld torch (same as `[B]`).

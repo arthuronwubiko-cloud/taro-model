@@ -317,3 +317,52 @@ func test_creative_quest_and_keybinds_commands() -> void:
 	var out_kb_def: String = cmd.execute_command("/keybinds default")
 	assert_eq(settings.keyboard_preset, "default", "/keybinds default restores default preset")
 	assert_true(out_kb_def.to_lower().contains("default"), "/keybinds default confirms switch")
+
+
+func _action_has_key(action_name: String, keycode: int) -> bool:
+	for ev in InputMap.action_get_events(action_name):
+		if ev is InputEventKey:
+			var ek: InputEventKey = ev as InputEventKey
+			if ek.keycode == keycode or ek.physical_keycode == keycode:
+				return true
+	return false
+
+
+func test_arrow_keys_bound_to_movement_and_mouse_camera_look_works() -> void:
+	var settings: Node = track_node(SettingsScript.new())
+	for preset in ["default", "minecraft"]:
+		settings.apply_keyboard_preset(preset)
+		assert_true(_action_has_key("move_forward", KEY_UP), "%s preset binds KEY_UP to move_forward" % preset)
+		assert_true(_action_has_key("move_back", KEY_DOWN), "%s preset binds KEY_DOWN to move_back" % preset)
+		assert_true(_action_has_key("move_left", KEY_LEFT), "%s preset binds KEY_LEFT to move_left" % preset)
+		assert_true(_action_has_key("move_right", KEY_RIGHT), "%s preset binds KEY_RIGHT to move_right" % preset)
+		assert_true(_action_has_key("move_forward", KEY_W), "%s preset keeps KEY_W bound" % preset)
+		assert_true(_action_has_key("move_back", KEY_S), "%s preset keeps KEY_S bound" % preset)
+		assert_true(_action_has_key("move_left", KEY_A), "%s preset keeps KEY_A bound" % preset)
+		assert_true(_action_has_key("move_right", KEY_D), "%s preset keeps KEY_D bound" % preset)
+
+	var ply: Node3D = track_child(PlayerScript.new()) as Node3D
+	if ply.cam_pivot == null:
+		var pivot := Node3D.new()
+		ply.add_child(pivot)
+		ply.cam_pivot = pivot
+	ply.ui_blocking_input = false
+	ply.rotation = Vector3.ZERO
+	ply.cam_pivot.rotation = Vector3.ZERO
+	ply._cam_look_accum = Vector2(120.0, -80.0)
+	for _i in range(20):
+		ply.apply_mouse_look_step(0.016, false)
+	assert_gt(absf(ply.rotation.y), 0.05, "mouse look rotates player yaw")
+	assert_gt(absf(ply.cam_pivot.rotation.x), 0.05, "mouse look rotates cam_pivot pitch")
+	assert_true(ply._cam_look_accum.length() < 10.0, "mouse look drains _cam_look_accum toward zero")
+
+	# Verify pitch clamping and UI-block accumulator clear
+	ply._cam_look_accum = Vector2(0.0, -5000.0)
+	for _j in range(15):
+		ply.apply_mouse_look_step(0.05, false)
+	assert_true(ply.cam_pivot.rotation.x >= -1.251 and ply.cam_pivot.rotation.x <= 1.151, "camera pitch stays clamped to [-1.25, 1.15]")
+
+	ply._cam_look_accum = Vector2(45.0, -30.0)
+	ply.set_ui_blocking(true)
+	assert_eq(ply._cam_look_accum, Vector2.ZERO, "set_ui_blocking(true) clears pending camera look delta")
+

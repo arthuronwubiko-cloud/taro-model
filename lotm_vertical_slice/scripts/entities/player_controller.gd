@@ -352,6 +352,23 @@ func _get_ability_aura_ctrl() -> PlayerAbilityAuraController:
 		_ability_aura_ctrl = PlayerAbilityAuraController.new(self)
 	return _ability_aura_ctrl
 
+func apply_mouse_look_step(delta: float, is_aiming: bool = false) -> void:
+	if _cam_look_accum.length_squared() <= 0.000001 or cam_pivot == null:
+		return
+	var blend: float = 1.0 if mouse_smoothing <= 0.01 else clampf(delta * lerpf(32.0, 9.0, clampf(mouse_smoothing, 0.0, 0.85)), 0.08, 1.0)
+	var step_delta: Vector2 = _cam_look_accum * blend
+	_cam_look_accum -= step_delta
+	if _cam_look_accum.length_squared() < 0.000001:
+		_cam_look_accum = Vector2.ZERO
+	if _dialogue_cam_focus_active and step_delta.length() > 2.0:
+		clear_dialogue_camera_focus()
+	var eff_sens: float = mouse_sensitivity * (mouse_ads_sensitivity if is_aiming else 1.0)
+	var mx_sign: float = 1.0 if invert_x else -1.0
+	var my_sign: float = 1.0 if invert_y else -1.0
+	rotate_y(mx_sign * step_delta.x * eff_sens)
+	cam_pivot.rotate_x(my_sign * step_delta.y * eff_sens)
+	cam_pivot.rotation.x = clampf(cam_pivot.rotation.x, -1.25, 1.15)
+
 func set_camera_perspective(mode: int) -> void:
 	_get_camera_ctrl().set_camera_perspective(mode)
 
@@ -388,6 +405,7 @@ func setup(
 	skill_sys: SkillTreeSystem = null,
 	wth_sys: WeatherCrisisSystem = null
 ) -> void:
+	SettingsSystem.ensure_arrow_movement_bindings()
 	progression = prog
 	combat = comb
 	racial = rac
@@ -3292,6 +3310,7 @@ func _trigger_parry_stance() -> void:
 func set_ui_blocking(blocked: bool) -> void:
 	ui_blocking_input = blocked
 	if blocked:
+		_cam_look_accum = Vector2.ZERO
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	else:
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if shift_lock_active else Input.MOUSE_MODE_VISIBLE)
@@ -3534,11 +3553,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if ui_blocking_input:
 		return
 
-	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and (Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)):
 		_cam_look_accum += event.relative
 
 	if event is InputEventMouseButton and event.pressed:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+			if event.button_index == MOUSE_BUTTON_RIGHT and not shift_lock_active:
+				return
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 			return
 		match event.button_index:
@@ -3956,7 +3977,7 @@ func _physics_process(delta: float) -> void:
 			var in_preview := preview_camera != null and preview_camera.current
 			var is_mounted_ui := (not active_vehicle.is_empty()) or (active_mount != null and is_instance_valid(active_mount))
 			var vr_pose_ui: Dictionary = vr_xr_manager.get_vr_body_pose_targets() if (vr_xr_manager != null and vr_xr_manager.has_method("get_vr_body_pose_targets")) else {}
-			humanoid_anim.enable_ik = not in_preview and is_on_floor() and vr_pose_ui.is_empty()
+			humanoid_anim.enable_ik = not in_preview and is_on_floor() and not bool(vr_pose_ui.get("active", false))
 			humanoid_anim.update(delta, {
 				"vel_local": Vector3.ZERO,
 				"max_speed": SPRINT_SPEED,
@@ -4041,6 +4062,7 @@ func _physics_process(delta: float) -> void:
 	var is_aiming := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or joy_aiming
 	if combat:
 		combat.is_aiming_ads = is_aiming
+	apply_mouse_look_step(delta, is_aiming)
 	var impulse_boost := 0.0
 	if _fov_impulse_timer > 0.0:
 		_fov_impulse_timer = maxf(0.0, _fov_impulse_timer - delta)
@@ -4279,7 +4301,7 @@ func _physics_process(delta: float) -> void:
 			var sea_probe := world.get_ocean_wave_height(global_position.x, global_position.z)
 			is_swimming_now = (global_position.y < sea_probe - 0.15) and (world.get_terrain_height(global_position.x, global_position.z) < sea_probe - 0.35)
 		var vr_pose_now: Dictionary = vr_xr_manager.get_vr_body_pose_targets() if (vr_xr_manager != null and vr_xr_manager.has_method("get_vr_body_pose_targets")) else {}
-		humanoid_anim.enable_ik = is_on_floor() and not is_flying and not is_swimming_now and not is_mounted_or_vehicle and not is_meditation_seated and vr_pose_now.is_empty()
+		humanoid_anim.enable_ik = is_on_floor() and not is_flying and not is_swimming_now and not is_mounted_or_vehicle and not is_meditation_seated and not bool(vr_pose_now.get("active", false))
 		humanoid_anim.update(delta, {
 			"vel_local": vel_local,
 			"max_speed": SPRINT_SPEED,
