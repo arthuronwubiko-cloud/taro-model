@@ -148,7 +148,7 @@ def _min_part_vdist(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def verify_glbs(banned_re: re.Pattern[str], errors: list[str], summaries: list[str]) -> None:
-    manifest_path = os.path.join(TOOLS_DIR, "asset_3d_manifest.json")
+    manifest_path = os.path.join(os.path.dirname(TOOLS_DIR), "data", "asset_3d_manifest.json")
     with open(manifest_path, encoding="utf-8") as f:
         manifest = json.load(f)
     assets: dict[str, dict[str, Any]] = manifest.get("assets", {})
@@ -736,7 +736,26 @@ def verify_gdscript(errors: list[str], summaries: list[str]) -> None:
             if not os.path.exists(target):
                 errors.append(f"{rel}: missing res:// asset referenced ({rpath})")
 
-    summaries.append(f"GDScript Audit: verified {len(gd_files)} .gd files (delimiters, tabs, unique funcs, res:// links, zero Variant := hazards)")
+    # F1 guard: runtime code (outside tests/ and tools/) must not reference export-excluded folders.
+    excluded_prefixes: set[str] = set()
+    presets_path = os.path.join(PROJECT_DIR, "export_presets.cfg")
+    if os.path.exists(presets_path):
+        for m_ex in re.finditer(r'^exclude_filter="([^"]*)"', open(presets_path, encoding="utf-8").read(), re.M):
+            for pat in m_ex.group(1).split(","):
+                pat = pat.strip()
+                if pat.endswith("/*"):
+                    excluded_prefixes.add("res://" + pat[:-1])
+    for gf in gd_files:
+        rel = os.path.relpath(gf, PROJECT_DIR).replace(os.sep, "/")
+        if rel.startswith("tests/") or rel.startswith("tools/"):
+            continue
+        txt = open(gf, encoding="utf-8").read()
+        for m_any in re.finditer(r'"(res://[^"]+)"', txt):
+            for pref in excluded_prefixes:
+                if m_any.group(1).startswith(pref):
+                    errors.append(f"{rel}: runtime reference to export-excluded path ({m_any.group(1)})")
+
+    summaries.append(f"GDScript Audit: verified {len(gd_files)} .gd files (delimiters, tabs, unique funcs, res:// links, export-exclusion guard, zero Variant := hazards)")
 
 
 def verify_systems_and_originality(banned_re: re.Pattern[str], errors: list[str], summaries: list[str]) -> None:

@@ -196,7 +196,10 @@ func get_lore_chronicle() -> LoreChronicleSystem:
 	return lore_chronicle
 
 func _is_headless_audio_disabled() -> bool:
-	return DisplayServer.get_name() == "headless" or OS.has_feature("headless")
+	return AudioManager.is_headless_audio()
+
+func _tts_ready() -> bool:
+	return AudioManager.tts_available()
 
 func _enter_tree() -> void:
 	_ensure_local_players()
@@ -209,6 +212,9 @@ func _ready() -> void:
 		cached_voice_id = ""
 		return
 	# Silent optional OS TTS fallback only when an unscripted runtime line has no OGG file
+	if not _tts_ready():
+		cached_voice_id = ""
+		return
 	var voices := DisplayServer.tts_get_voices_for_language("en")
 	if not voices.is_empty():
 		cached_voice_id = voices[0]
@@ -346,7 +352,7 @@ func stop_voice() -> void:
 	_last_used_audio_manager = false
 	if _voice_player != null and is_instance_valid(_voice_player) and _voice_player.playing:
 		_voice_player.stop()
-	if not _is_headless_audio_disabled():
+	if _tts_ready():
 		DisplayServer.tts_stop()
 
 func _is_voice_busy() -> bool:
@@ -357,7 +363,7 @@ func _is_voice_busy() -> bool:
 				return true
 	if _voice_player != null and is_instance_valid(_voice_player) and _voice_player.playing:
 		return true
-	if not _is_headless_audio_disabled() and DisplayServer.tts_is_speaking():
+	if _tts_ready() and DisplayServer.tts_is_speaking():
 		return true
 	return false
 
@@ -410,7 +416,7 @@ func tick_ambient_whispers(delta: float, region_name: String, is_ui_open: bool) 
 		var pitch_sc := clampf(voice_rate_scale, 0.85, 1.20)
 		var w_db := -5.0 + linear_to_db(clampf(ambient_volume, 0.05, 1.0))
 		_play_clip_on_bus(whisper_file, "Passing Whisper", whisper_vid, w_db, pitch_sc, _whisper_player, false)
-	elif not _is_headless_audio_disabled() and not cached_voice_id.is_empty() and not DisplayServer.tts_is_speaking():
+	elif _tts_ready() and not cached_voice_id.is_empty() and not DisplayServer.tts_is_speaking():
 		var w_vol := clampi(int(roundf(ambient_volume * 65.0)), 0, 100)
 		if w_vol > 0:
 			var rand_pitch := randf_range(0.78, 1.28)
@@ -539,6 +545,8 @@ func _speak_line(speaker: String, text: String, voice_file: String = "", voice_i
 	var prof: Dictionary = VOICE_PROFILES.get(speaker, {"pitch": 1.0, "rate": 1.0}) as Dictionary
 	var pitch := float(prof["pitch"]) + randf_range(-0.04, 0.04)
 	var rate := clampf((float(prof["rate"]) + randf_range(-0.03, 0.03)) * voice_rate_scale, 0.5, 2.0)
+	if not _tts_ready() or cached_voice_id.is_empty():
+		return
 	DisplayServer.tts_speak(text, cached_voice_id, vol, pitch, rate, 0, true)
 
 func _play_clip_on_bus(

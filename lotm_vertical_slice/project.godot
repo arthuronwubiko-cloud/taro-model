@@ -9,7 +9,7 @@ config/name="Legends of the Taros: The Day Has Come"
 config/version="1.7.3"
 config/description="Original Godot 4.3+ Action-RPG Vertical Slice featuring dynamic 3-hit melee combos, telegraphed parries, perfect dodge i-frames, spell-weaving, boss AoE telegraphs, live 3D character creator, controller support, 8GB normal RAM/HDD optimization, and High-Res Effects mode."
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.3", "GL Compatibility")
+config/features=PackedStringArray("4.6", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [display]

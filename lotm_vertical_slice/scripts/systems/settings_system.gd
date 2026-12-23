@@ -585,7 +585,7 @@ func apply_all(
 			dialogue_sys.call("set_custom_voice_pack", custom_voice_pack)
 		elif "custom_voice_pack" in dialogue_sys:
 			dialogue_sys.set("custom_voice_pack", custom_voice_pack)
-		if not tts_voices_enabled or dialogue_sys.voice_volume <= 0.005:
+		if (not tts_voices_enabled or dialogue_sys.voice_volume <= 0.005) and AudioManager.tts_available():
 			DisplayServer.tts_stop()
 
 	# 5. Session Safety Join Policy

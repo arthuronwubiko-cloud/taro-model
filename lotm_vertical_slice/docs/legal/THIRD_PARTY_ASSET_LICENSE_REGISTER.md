@@ -27,7 +27,7 @@ This register covers **100% of external third-party assets** included in `lotm_v
 
 **Current Registered Asset Count:** `177` third-party asset records across `11` active categories.
 
-Original procedural geometry (`tools/asset_3d_manifest.json` 145 GLBs, `assets/models/studio/` 40 Studio GLBs), custom GDScript systems, custom GLSL/Godot shaders, and original lore remain the proprietary/original work of the Project Authors and are outside third-party asset entries (Godot Engine 4.3 runtime is licensed separately under MIT).
+Original procedural geometry (`data/asset_3d_manifest.json` 145 GLBs, `assets/models/studio/` 40 Studio GLBs), custom GDScript systems, custom GLSL/Godot shaders, and original lore remain the proprietary/original work of the Project Authors and are outside third-party asset entries (Godot Engine 4.3 runtime is licensed separately under MIT).
 
 ## 3. Per-Asset License Register (Grouped by Category)
 

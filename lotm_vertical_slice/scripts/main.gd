@@ -45,6 +45,11 @@ var harvest_food_system: HarvestFoodAndPerfumeSystem = null
 
 func _ready() -> void:
 	randomize()
+	if SmokeAutoplay.requested():
+		var smoke := SmokeAutoplay.new()
+		smoke.name = "SmokeAutoplay"
+		smoke.main_node = self
+		add_child(smoke)
 
 	hardware_scaler = HardwareScaler.new()
 	hardware_scaler.name = "HardwareScaler"

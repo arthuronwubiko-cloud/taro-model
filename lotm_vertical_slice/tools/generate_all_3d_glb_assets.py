@@ -35,7 +35,7 @@ except ImportError:
 
 TAU = math.tau
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MANIFEST_PATH = os.path.join(ROOT, "tools", "asset_3d_manifest.json")
+MANIFEST_PATH = os.path.join(ROOT, "data", "asset_3d_manifest.json")
 OUTPUT_ROOT = os.path.join(ROOT, "assets", "models")
 
 ASSET_CATEGORY_DIRS = {

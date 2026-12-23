@@ -86,7 +86,7 @@ if (macShortVer !== projectVersion || macVer !== projectVersion) {
 }
 
 // Validate 145 Manifest GLBs
-const manifestPath = join(projectDir, 'tools/asset_3d_manifest.json');
+const manifestPath = join(projectDir, 'data/asset_3d_manifest.json');
 const manifestJson = JSON.parse(readFileSync(manifestPath, 'utf8'));
 const assets = manifestJson.assets || {};
 const assetEntries = Object.entries(assets);

@@ -390,7 +390,8 @@ static func _build_title_buttons(hud: HUDController, overlay: Control) -> void:
 	hud._title_continue_btn.custom_minimum_size = Vector2(400.0, 44.0)
 	UITheme.style_java_button(hud._title_continue_btn, false, 400.0, "primary")
 	hud._title_continue_btn.pressed.connect(func():
-		open_worlds_view(hud, "select")
+		# First-time players have no worlds: skip the empty Select screen and go straight to Create.
+		open_worlds_view(hud, singleplayer_entry_view(hud))
 	)
 	row_p1.add_child(hud._title_continue_btn)
 	stack.add_child(row_p1)
@@ -1126,6 +1127,13 @@ static func show_view(hud: HUDController, view_id: String) -> void:
 		if hud._mp_host_btn != null and hud._mp_host_btn.is_inside_tree():
 			hud._mp_host_btn.grab_focus()
 	hud._sync_gameplay_hud_visibility()
+
+
+## Returns "select" when at least one saved world exists, otherwise "create" (F9 onboarding fix).
+static func singleplayer_entry_view(hud: HUDController) -> String:
+	if hud == null or hud.save_manager == null:
+		return "create"
+	return "select" if not hud.save_manager.get_latest_slot().is_empty() else "create"
 
 
 static func open_worlds_view(hud: HUDController, sub_view: String = "select") -> void:

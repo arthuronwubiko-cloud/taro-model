@@ -550,9 +550,7 @@ func adopt_external_node(inst: Node) -> bool:
 	if _external_root != null and is_instance_valid(_external_root):
 		if _proc_skeleton and is_instance_valid(_proc_skeleton):
 			for att in _get_all_bone_attachments():
-				if att.get_parent():
-					att.get_parent().remove_child(att)
-				_proc_skeleton.add_child(att)
+				_reparent_attachment(att, _proc_skeleton, String(_att_canonical_bones.get(att, att.bone_name)))
 		if _external_root.get_parent():
 			_external_root.get_parent().remove_child(_external_root)
 		if _external_root.is_inside_tree():
@@ -801,18 +799,32 @@ func update_race_trait_animations(delta: float, anim_time: float, is_airborne_fl
 		var delta_b := Basis(Vector3.UP, side * flap)
 		wn.basis = base_b * delta_b
 
+## Moves a BoneAttachment3D to another skeleton without stale bindings (F2).
+## Leaving the tree unbinds `skeleton_updated` from the old skeleton; the bone index is cleared
+## while detached (no skeleton => no warning) so the attachment re-resolves `bone_name` against the
+## new skeleton exactly once on enter-tree. Stale indices from a 35-bone imported rig used to hit
+## the 22-bone procedural skeleton and spam connect/disconnect + out-of-bounds errors.
+func _reparent_attachment(att: BoneAttachment3D, target_skel: Skeleton3D, target_bone: String) -> void:
+	if att == null or target_skel == null:
+		return
+	if att.get_parent():
+		att.get_parent().remove_child(att)
+	if att.use_external_skeleton:
+		att.use_external_skeleton = false
+	att.bone_idx = -1
+	att.bone_name = target_bone
+	target_skel.add_child(att)
+
+
 func _rebind_attachments_to_skeleton(target_skel: Skeleton3D) -> void:
 	for att in _get_all_bone_attachments():
 		var canonical: String = String(_att_canonical_bones.get(att, att.bone_name))
 		var resolved_idx := resolve_bone_index(canonical)
 		var resolved_name := resolve_bone_name(canonical)
-		if att.get_parent():
-			att.get_parent().remove_child(att)
-		target_skel.add_child(att)
-		att.use_external_skeleton = false
-		if resolved_idx >= 0:
-			att.bone_name = resolved_name
-			att.bone_idx = resolved_idx
+		# Already bound to the right bone on the right skeleton: leave the signal binding alone.
+		if att.get_parent() == target_skel and resolved_idx >= 0 and att.bone_idx == resolved_idx:
+			continue
+		_reparent_attachment(att, target_skel, resolved_name if resolved_idx >= 0 else canonical)
 	var head_align := _get_char_space_alignment("Head")
 	for hroot in [hair_root, headgear_root, facial_feature_root, race_traits_root]:
 		if hroot and is_instance_valid(hroot):
@@ -875,10 +887,10 @@ func _build_skeleton_and_skin() -> void:
 func _make_attachment(att_name: String, bone_name: String) -> BoneAttachment3D:
 	var att := BoneAttachment3D.new()
 	att.name = att_name
-	att.bone_name = bone_name
-	att.bone_idx = skeleton.find_bone(bone_name)
 	_att_canonical_bones[att] = bone_name
+	# Parent first, then set bone_name once: binding happens a single time against this skeleton.
 	skeleton.add_child(att)
+	att.bone_name = bone_name
 	return att
 
 func _build_bone_attachments() -> void:

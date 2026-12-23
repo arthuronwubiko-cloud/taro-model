@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate tools/asset_3d_manifest.json from the master specification tables."""
+"""Generate data/asset_3d_manifest.json from the master specification tables."""
 
 import json
 import os
@@ -7,7 +7,7 @@ import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEC_PATH = "/Users/mac/Downloads/master_3d_asset_copilot_specification.md"
-OUTPUT_PATH = os.path.join(ROOT, "tools", "asset_3d_manifest.json")
+OUTPUT_PATH = os.path.join(ROOT, "data", "asset_3d_manifest.json")
 
 SPECIES_SOURCE_NAMES = [
     "Mossback_Strider", "Glimmer_Stag", "Thorn_Raptor", "Canopy_Stalker",

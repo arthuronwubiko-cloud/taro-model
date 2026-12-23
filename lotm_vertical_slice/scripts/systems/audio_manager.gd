@@ -317,7 +317,38 @@ func _ready() -> void:
 
 
 static func is_headless_audio() -> bool:
-	return DisplayServer.get_name() == "headless" or OS.has_feature("headless")
+	if DisplayServer.get_name() == "headless" or OS.has_feature("headless"):
+		return true
+	# Real display but no audio device (Dummy driver fallback): treat as headless audio.
+	if AudioServer.has_method("get_driver_name"):
+		return String(AudioServer.call("get_driver_name")) == "Dummy"
+	return false
+
+
+static var _tts_probe_done: bool = false
+static var _tts_probe_ok: bool = false
+
+## True only when OS text-to-speech can actually be used. On Linux, Godot's TTS backend dlopens
+## Speech Dispatcher; if it is missing every tts_* call logs `Parameter "synth" is null`.
+static func tts_available() -> bool:
+	if _tts_probe_done:
+		return _tts_probe_ok
+	_tts_probe_done = true
+	_tts_probe_ok = false
+	if is_headless_audio():
+		return false
+	if not bool(ProjectSettings.get_setting("audio/general/text_to_speech", false)):
+		return false
+	if OS.get_name() in ["Linux", "FreeBSD", "NetBSD", "OpenBSD", "BSD"]:
+		var found := false
+		for lib_path in ["/usr/lib/x86_64-linux-gnu/libspeechd.so.2", "/usr/lib/aarch64-linux-gnu/libspeechd.so.2", "/usr/lib64/libspeechd.so.2", "/usr/lib/libspeechd.so.2", "/usr/local/lib/libspeechd.so.2"]:
+			if FileAccess.file_exists(lib_path):
+				found = true
+				break
+		if not found:
+			return false
+	_tts_probe_ok = true
+	return true
 
 
 static func ensure_audio_buses() -> void:

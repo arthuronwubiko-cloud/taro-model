@@ -776,9 +776,8 @@ func _bind_glb_creature_nodes(glb_root: Node3D, mob_spec: Dictionary) -> void:
 			if bname.begins_with("Leg_") and bname.ends_with("_01"):
 				var ba := BoneAttachment3D.new()
 				ba.name = "%s_Pivot" % bname
-				ba.bone_name = bname
-				ba.bone_idx = bi
 				skel.add_child(ba)
+				ba.bone_name = bname
 				leg_pivots.append(ba)
 
 	if leg_pivots.is_empty() and archetype != "serpent":

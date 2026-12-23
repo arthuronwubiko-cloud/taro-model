@@ -1,7 +1,7 @@
 class_name Asset3DSpecRegistry
 extends RefCounted
 
-const MANIFEST_PATH := "res://tools/asset_3d_manifest.json"
+const MANIFEST_PATH := "res://data/asset_3d_manifest.json"
 const ASSET_COUNT := 145
 
 static var ASSETS: Dictionary = {}

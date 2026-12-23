@@ -81,7 +81,7 @@ jobs:
           npm run test:packager
 
   godot-tests:
-    name: Import, parse, test & engine ERROR gate (Godot 4.3 headless)
+    name: Import, parse, test & engine ERROR gate (Godot 4.6.3 headless)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -91,14 +91,14 @@ jobs:
           set -euo pipefail
           docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD/lotm_vertical_slice:/p" -w /p \
-            barichello/godot-ci:4.3 \
+            barichello/godot-ci:4.6.3 \
             godot --headless --import 2>&1 | tee lotm_vertical_slice/import.log
       - name: Run headless test suite
         run: |
           set -euo pipefail
           docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD/lotm_vertical_slice:/p" -w /p \
-            barichello/godot-ci:4.3 \
+            barichello/godot-ci:4.6.3 \
             godot --headless -s res://tests/run_tests.gd -- --junit=res://tests/junit-report.xml 2>&1 | tee lotm_vertical_slice/test.log
       - name: Gate on script errors and engine ERROR baseline
         if: always()
