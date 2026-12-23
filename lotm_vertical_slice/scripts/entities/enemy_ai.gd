@@ -266,6 +266,10 @@ var max_shield: float = 0.0
 var shield_hp: float = 0.0
 var max_torpor: float = 100.0
 var torpor: float = 0.0
+var max_posture: float = 80.0
+var posture: float = 0.0
+var posture_broken_timer: float = 0.0
+var _posture_decay_delay: float = 0.0
 var knocked_out_timer: float = 0.0
 var is_tamed: bool = false
 var is_mounted: bool = false
@@ -288,6 +292,46 @@ var vulnerable_timer: float = 0.0
 var burn_timer: float = 0.0
 var hit_flash_timer: float = 0.0
 var _hit_recoil_timer: float = 0.0
+var nav_agent: NavigationAgent3D = null
+
+
+func ensure_nav_agent() -> NavigationAgent3D:
+	if nav_agent != null and is_instance_valid(nav_agent):
+		return nav_agent
+	var existing := get_node_or_null("NavigationAgent3D") as NavigationAgent3D
+	if existing != null:
+		nav_agent = existing
+		return nav_agent
+	nav_agent = NavigationAgent3D.new()
+	nav_agent.name = "NavigationAgent3D"
+	nav_agent.path_desired_distance = 1.2
+	nav_agent.target_desired_distance = 2.2
+	nav_agent.avoidance_enabled = true
+	nav_agent.radius = 0.75
+	nav_agent.neighbor_distance = 5.0
+	nav_agent.max_neighbors = 6
+	add_child(nav_agent)
+	return nav_agent
+
+
+func get_nav_steer_direction(target_pos: Vector3) -> Vector3:
+	var direct := target_pos - (global_position if is_inside_tree() else position)
+	direct.y = 0.0
+	var fallback := direct.normalized() if direct.length() > 0.05 else Vector3.FORWARD
+	if not is_inside_tree():
+		return fallback
+	var agent := ensure_nav_agent()
+	if agent == null or get_world_3d() == null or not get_world_3d().navigation_map.is_valid():
+		return fallback
+	agent.target_position = target_pos
+	if agent.is_navigation_finished():
+		return fallback
+	var next_pt: Vector3 = agent.get_next_path_position()
+	var step := next_pt - global_position
+	step.y = 0.0
+	if step.length() < 0.15:
+		return fallback
+	return step.normalized()
 var _hit_recoil_roll_sign: float = 1.0
 var _shiny_sparkle_aura: Node3D = null
 var anim_phase: float = 0.0
@@ -501,6 +545,10 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	mount_speed = clampf(16.0 + move_speed * 1.4, 18.0, 26.0)
 	base_attack_damage = attack_damage
 	base_move_speed = move_speed
+	max_posture = maxf(55.0, max_hp * (0.55 if tier == "Boss" else 0.48))
+	posture = 0.0
+	posture_broken_timer = 0.0
+	_posture_decay_delay = 0.0
 	base_color = cfg["primary"]
 	boss_phase = 1
 	var accent_color: Color = cfg["accent"]
@@ -1356,6 +1404,7 @@ func _enter_boss_phase_two() -> void:
 	boss_slam_cooldown = 0.0
 	_apply_phase_two_visuals(true)
 	_play_taunt()
+	TarosEventBus.get_bus().boss_phase_changed.emit(self, species_name, boss_phase)
 	if target_player:
 		target_player.status_message.emit("%s entered PHASE II — Enraged (Armor Up)!" % species_name.replace("_", " "))
 		if target_player.world:
@@ -1699,6 +1748,13 @@ func _physics_process(delta: float) -> void:
 			_update_label()
 			return
 
+		if posture_broken_timer > 0.0:
+			posture_broken_timer = maxf(0.0, posture_broken_timer - delta)
+		if _posture_decay_delay > 0.0:
+			_posture_decay_delay = maxf(0.0, _posture_decay_delay - delta)
+		elif posture > 0.0 and posture_broken_timer <= 0.0:
+			posture = maxf(0.0, posture - 12.0 * delta)
+
 		if is_winding_up:
 			windup_timer -= delta
 			velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
@@ -1706,6 +1762,7 @@ func _physics_process(delta: float) -> void:
 			if windup_timer <= 0.0:
 				is_winding_up = false
 				attack_cooldown = 1.35
+				CombatSquadDirector.get_director().release_attack_token(self)
 				if dist <= 3.3:
 					target_player.receive_enemy_attack(attack_damage, self)
 				attack_recovery_duration = 0.34
@@ -1720,6 +1777,7 @@ func _physics_process(delta: float) -> void:
 			if hub_xz.length() < HUB_DISENGAGE_RADIUS:
 				provoked = false
 				is_winding_up = false
+				CombatSquadDirector.get_director().release_attack_token(self)
 				boss_slam_windup = 0.0
 				if boss_slam_ring:
 					boss_slam_ring.visible = false
@@ -1749,15 +1807,31 @@ func _physics_process(delta: float) -> void:
 				_spawn_attack_danger_ring(6.8, boss_slam_windup, Color(1.0, 0.18, 0.14, 0.78))
 				_update_label()
 			elif dist > 2.6:
-				var dir := to_p.normalized()
+				var dir: Vector3 = get_nav_steer_direction(target_player.global_position)
 				velocity.x = move_toward(velocity.x, dir.x * move_speed, 16.0 * delta)
 				velocity.z = move_toward(velocity.z, dir.z * move_speed, 16.0 * delta)
 			elif attack_cooldown <= 0.0:
-				is_winding_up = true
-				windup_timer = 0.55
-				_spawn_attack_danger_ring(3.2, windup_timer, Color(1.0, 0.24, 0.18, 0.72))
-				_update_label()
+				var is_boss_tier: bool = tier == "Boss" or temperament == "Alpha"
+				if CombatSquadDirector.get_director().request_attack_token(self, is_boss_tier):
+					is_winding_up = true
+					windup_timer = 0.55
+					_spawn_attack_danger_ring(3.2, windup_timer, Color(1.0, 0.24, 0.18, 0.72))
+					_update_label()
+				else:
+					var flank_pos: Vector3 = CombatSquadDirector.get_director().get_flank_target_position(
+						self,
+						target_player.global_position,
+						4.8,
+						float(Time.get_ticks_msec()) * 0.001
+					)
+					var to_flank := flank_pos - global_position
+					to_flank.y = 0.0
+					if to_flank.length() > 0.35:
+						var fdir := to_flank.normalized()
+						velocity.x = move_toward(velocity.x, fdir.x * move_speed * 0.78, 12.0 * delta)
+						velocity.z = move_toward(velocity.z, fdir.z * move_speed * 0.78, 12.0 * delta)
 		else:
+			CombatSquadDirector.get_director().release_attack_token(self)
 			velocity.x = move_toward(velocity.x, 0.0, 12.0 * delta)
 			velocity.z = move_toward(velocity.z, 0.0, 12.0 * delta)
 
@@ -2030,6 +2104,30 @@ func _update_visual_telegraph() -> void:
 		if is_instance_valid(creature_rig):
 			creature_rig.set_telegraph_emission(not next_key.is_empty(), Color(rig_col.r, rig_col.g, rig_col.b), rig_energy)
 
+func apply_posture_damage(posture_amount: float) -> bool:
+	if posture_amount <= 0.0 or posture_broken_timer > 0.0:
+		return false
+	_posture_decay_delay = 3.5
+	posture = minf(max_posture, posture + posture_amount)
+	if posture >= max_posture:
+		posture = 0.0
+		posture_broken_timer = 2.4
+		stun_timer = maxf(stun_timer, 2.4)
+		vulnerable_timer = maxf(vulnerable_timer, 3.0)
+		is_winding_up = false
+		boss_slam_windup = 0.0
+		if boss_slam_ring:
+			boss_slam_ring.visible = false
+		CombatSquadDirector.get_director().release_attack_token(self)
+		var pos_w: Vector3 = global_position if is_inside_tree() else position
+		TarosEventBus.get_bus().enemy_posture_broken.emit(self, species_name, pos_w)
+		if target_player:
+			target_player.status_message.emit("POSTURE BROKEN on %s! Riposte Window (+50%% DMG)!" % species_name.replace("_", " "))
+			if target_player.world:
+				target_player.world.spawn_vfx_burst(pos_w + Vector3(0.0, 1.3, 0.0), Color(1.0, 0.84, 0.28, 0.92), 1.65, true)
+		return true
+	return false
+
 func take_damage(amount: float, knockback: Vector3, status_effect: String = "", guard_break_power: float = 1.0, torpor_mult: float = 1.0) -> void:
 	if not provoked:
 		_play_taunt()
@@ -2041,6 +2139,7 @@ func take_damage(amount: float, knockback: Vector3, status_effect: String = "", 
 		var spark_col := Color(0.40, 0.92, 1.0, 0.95) if shield_hp > 0.0 else Color(1.0, 0.74, 0.26, 0.95)
 		CombatJuiceVFX.spawn_impact_burst(get_parent(), global_position + Vector3(0.0, 1.15, 0.0), spark_col, 7)
 	var final_dmg := amount
+	var is_riposte_window := posture_broken_timer > 0.0
 
 	torpor = minf(max_torpor, torpor + amount * 0.42 * guard_break_power * torpor_mult)
 	if torpor >= max_torpor and knocked_out_timer <= 0.0:
@@ -2077,6 +2176,12 @@ func take_damage(amount: float, knockback: Vector3, status_effect: String = "", 
 	elif enrage_armor_ratio > 0.0:
 		final_dmg *= clampf(1.0 - enrage_armor_ratio, 0.25, 1.0)
 
+	if not is_riposte_window and shield_hp <= 0.0:
+		apply_posture_damage(amount * 0.55 * guard_break_power)
+	elif is_riposte_window:
+		var rip_pos: Vector3 = global_position if is_inside_tree() else position
+		TarosEventBus.get_bus().enemy_riposte_landed.emit(self, final_dmg, rip_pos)
+
 	hp -= final_dmg
 	if (tier == "Boss" or temperament == "Alpha") and hp > 0.0 and get_boss_phase_for_health_ratio(hp / maxf(1.0, max_hp)) >= 2:
 		_enter_boss_phase_two()
@@ -2094,6 +2199,10 @@ func apply_parry_break(reflect_damage: float, stun_sec: float, knockback: Vector
 	stun_timer = stun_sec
 	vulnerable_timer = 4.5
 	is_winding_up = false
+	CombatSquadDirector.get_director().release_attack_token(self)
+	var parry_pos: Vector3 = global_position if is_inside_tree() else position
+	TarosEventBus.get_bus().player_perfect_parry.emit(self, parry_pos)
+	apply_posture_damage(max_posture * 0.65)
 	take_damage(reflect_damage, knockback, "", 2.0)
 
 func _grant_species_drops() -> String:
@@ -2113,6 +2222,7 @@ func _grant_species_drops() -> String:
 	return "Loot: %s" % shared_item
 
 func _die_and_respawn() -> void:
+	CombatSquadDirector.get_director().release_attack_token(self)
 	var loot_str := _grant_species_drops()
 	if progression:
 		var reward := progression.grant_monster_kill_reward(tier)
@@ -2127,6 +2237,8 @@ func _die_and_respawn() -> void:
 	hp = max_hp
 	shield_hp = max_shield
 	torpor = 0.0
+	posture = 0.0
+	posture_broken_timer = 0.0
 	knocked_out_timer = 0.0
 	provoked = false
 	move_speed = base_move_speed

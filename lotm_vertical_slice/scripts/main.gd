@@ -140,7 +140,13 @@ func _ready() -> void:
 	if world_manager.world_env and world_manager.world_env.environment:
 		hardware_scaler.apply_environment_tuning(world_manager.world_env.environment)
 
-	player = PlayerController.new()
+	var nav_mgr := WorldNavigationManager.new()
+	nav_mgr.name = "WorldNavigationManager"
+	add_child(nav_mgr)
+	nav_mgr.build_region_from_world(world_manager, 72.0, 6.0)
+
+	var player_scene := ResourceLoader.load("res://scenes/entities/Player.tscn") as PackedScene if ResourceLoader.exists("res://scenes/entities/Player.tscn") else null
+	player = (player_scene.instantiate() as PlayerController) if player_scene != null else PlayerController.new()
 	player.name = "Player"
 	var spawn_y: float = maxf(world_manager.get_terrain_height(0.0, 6.0), 0.0) + 0.05 if world_manager != null else 0.05
 	player.position = Vector3(0.0, spawn_y, 6.0)
@@ -243,7 +249,8 @@ func _ready() -> void:
 	command_system.setup(progression, combat_and_crafting, racial_abilities, world_manager, player, low_spec_optimizer, teleport_system, story_system, dialogue_system, settings_system, aura_haki, skill_tree, weather_system)
 	settings_system.apply_all(player, world_manager, low_spec_optimizer, dialogue_system, online_crossplay)
 
-	hud = HUDController.new()
+	var hud_scene := ResourceLoader.load("res://scenes/ui/HUD.tscn") as PackedScene if ResourceLoader.exists("res://scenes/ui/HUD.tscn") else null
+	hud = (hud_scene.instantiate() as HUDController) if hud_scene != null else HUDController.new()
 	hud.name = "HUD"
 	add_child(hud)
 	hud.setup(

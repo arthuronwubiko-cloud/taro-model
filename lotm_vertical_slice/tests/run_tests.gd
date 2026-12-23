@@ -229,6 +229,8 @@ func _reset_global_state() -> void:
 		["res://scripts/rendering/model_3d_loader.gd", "clear_material_cache"],
 		["res://scripts/core/glb_asset_library.gd", "clear_cache"],
 		["res://scripts/rendering/billboard_label_helper.gd", "clear_registry"],
+		["res://scripts/core/event_bus.gd", "clear_for_shutdown"],
+		["res://scripts/systems/combat_squad_director.gd", "clear_for_shutdown"],
 	]
 	for pair in reset_targets:
 		var scr: GDScript = load(String(pair[0])) as GDScript

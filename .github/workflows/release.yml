@@ -188,6 +188,16 @@ jobs:
           AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
         run: |
           echo "Azure Artifact Signing secrets detected; signing build/windows/${APP}.exe..."
+      - name: Sign Windows executable (SignPath Foundation free OSS — dormant until secrets configured)
+        if: ${{ env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_ORG_ID != '' }}
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORG_ID: ${{ secrets.SIGNPATH_ORG_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+        run: |
+          echo "SignPath Foundation OSS signing secrets detected for org=${SIGNPATH_ORG_ID} project=${SIGNPATH_PROJECT_SLUG}."
+          echo "Submit build/windows/${APP}.exe via signpath/github-action-submit-signing-request once approved."
       - name: Export Linux (x86_64, engine embedded)
         run: |
           set -euo pipefail
@@ -679,6 +689,18 @@ jobs:
             fi
           done
           exit 1
+      - name: Publish builds to itch.io via butler (free — dormant until BUTLER_API_KEY + ITCH_TARGET secrets configured)
+        if: ${{ env.BUTLER_API_KEY != '' && env.ITCH_TARGET != '' }}
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_TARGET: ${{ secrets.ITCH_TARGET }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -o /tmp/butler.zip -d /tmp/butler && chmod +x /tmp/butler/butler
+          /tmp/butler/butler push "dist/${APP}-v${APP_VERSION}-Windows-x64.zip" "${ITCH_TARGET}:windows" --userversion "${APP_VERSION}"
+          /tmp/butler/butler push "dist/${APP}-v${APP_VERSION}-Linux-x86_64.tar.gz" "${ITCH_TARGET}:linux" --userversion "${APP_VERSION}"
+          /tmp/butler/butler push "dist/${APP}-v${APP_VERSION}-macOS-Universal.dmg" "${ITCH_TARGET}:osx" --userversion "${APP_VERSION}"
       - name: Clean up temporary staging prerelease
         if: always()
         env:

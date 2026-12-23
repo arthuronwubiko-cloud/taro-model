@@ -308,8 +308,10 @@ var camera_shake_enabled: bool = true
 var camera_shake_scale: float = 1.0
 var _coyote_timer: float = 0.0
 var _jump_buffer_timer: float = 0.0
+var _dodge_buffer_timer: float = 0.0
 const COYOTE_TIME_SEC: float = 0.12
 const JUMP_BUFFER_SEC: float = 0.15
+const DODGE_BUFFER_SEC: float = 0.18
 var combat_cues_enabled: bool = true
 var combat_feedback: CombatFeedbackSystem
 var _network_action_nonce: int = 0
@@ -3936,6 +3938,11 @@ func _physics_process(delta: float) -> void:
 			_perform_attack()
 	if dash_cooldown > 0.0:
 		dash_cooldown = maxf(0.0, dash_cooldown - delta)
+	if _dodge_buffer_timer > 0.0:
+		_dodge_buffer_timer = maxf(0.0, _dodge_buffer_timer - delta)
+		if dash_cooldown <= 0.0 and not ui_blocking_input:
+			_dodge_buffer_timer = 0.0
+			_perform_blox_dash()
 	if combo_reset_timer > 0.0:
 		combo_reset_timer = maxf(0.0, combo_reset_timer - delta)
 		if combo_reset_timer <= 0.0:
@@ -4644,6 +4651,7 @@ func _toggle_target_lock() -> void:
 func _perform_blox_dash() -> void:
 	var now_ms: int = Time.get_ticks_msec()
 	if dash_cooldown > 0.0 or (_last_dash_ms > 0 and (now_ms - _last_dash_ms) < 250):
+		_dodge_buffer_timer = DODGE_BUFFER_SEC
 		return
 	var dash_cost := skill_tree.get_dodge_stamina_cost() if skill_tree else 18.0
 	if progression and progression.stamina < dash_cost:

@@ -287,6 +287,15 @@ var _bound_instance_ids: Dictionary = {}
 var _last_quest_sfx_ms: int = -1000
 var _last_played_cue: String = ""
 var _last_played_path: String = ""
+var current_acoustic_zone: String = "outdoor"
+var combat_intensity: float = 0.0
+
+const ACOUSTIC_PRESETS := {
+	"outdoor": {"room_size": 0.22, "damping": 0.68, "wet": 0.05, "lowpass_on": false, "cutoff_hz": 20500.0},
+	"interior": {"room_size": 0.48, "damping": 0.45, "wet": 0.18, "lowpass_on": false, "cutoff_hz": 18000.0},
+	"cave": {"room_size": 0.86, "damping": 0.24, "wet": 0.40, "lowpass_on": false, "cutoff_hz": 15000.0},
+	"underwater": {"room_size": 0.72, "damping": 0.80, "wet": 0.34, "lowpass_on": true, "cutoff_hz": 780.0},
+}
 
 
 func _init() -> void:
@@ -850,6 +859,17 @@ func bind_game_systems(
 			_combat_timer = 8.0
 		)
 
+	var bus := TarosEventBus.get_bus()
+	if not _bound_instance_ids.has(bus.get_instance_id()):
+		_bound_instance_ids[bus.get_instance_id()] = true
+		bus.combat_intensity_changed.connect(func(intensity: float, _cnt: int):
+			set_combat_intensity(intensity)
+		)
+		bus.enemy_posture_broken.connect(func(_en: Node3D, _sp: String, wpos: Vector3):
+			play_sfx_3d("shield_shatter", wpos + Vector3(0.0, 1.2, 0.0), -1.0, 0.04, 34.0)
+			_combat_timer = 10.0
+		)
+
 	if _player != null:
 		_player.combat_hit_landed.connect(func(_enemy: EnemyEntity):
 			_combat_timer = 8.0
@@ -1124,7 +1144,52 @@ func _poll_player_foley(delta: float) -> void:
 		play_sfx_3d("dodge", pos + Vector3(0.0, 0.9, 0.0), -3.0, 0.08, 24.0)
 	_prev_dodge_timer = _player.dodge_iframe_timer
 
+	var next_zone: String = _detect_acoustic_zone(pos)
+	if next_zone != current_acoustic_zone:
+		set_acoustic_environment(next_zone)
+
 	var _unused := delta
+
+
+func _detect_acoustic_zone(pos: Vector3) -> String:
+	if pos.y < -0.35:
+		return "underwater"
+	if _world != null and is_instance_valid(_world):
+		if _world.is_position_in_cave(pos):
+			return "cave"
+		var bldg: Dictionary = _world.is_position_inside_building(pos)
+		if not bldg.is_empty():
+			return "interior"
+	return "outdoor"
+
+
+func set_acoustic_environment(zone: String) -> void:
+	var target_zone: String = zone if ACOUSTIC_PRESETS.has(zone) else "outdoor"
+	var prev_zone: String = current_acoustic_zone
+	current_acoustic_zone = target_zone
+	var preset: Dictionary = ACOUSTIC_PRESETS[target_zone] as Dictionary
+	var sfx_idx: int = AudioServer.get_bus_index(BUS_SFX)
+	if sfx_idx != -1:
+		var fx_count: int = AudioServer.get_bus_effect_count(sfx_idx)
+		for i in range(fx_count):
+			var fx: AudioEffect = AudioServer.get_bus_effect(sfx_idx, i)
+			if fx is AudioEffectReverb:
+				var rev: AudioEffectReverb = fx as AudioEffectReverb
+				rev.room_size = float(preset.get("room_size", 0.22))
+				rev.damping = float(preset.get("damping", 0.68))
+				rev.wet = float(preset.get("wet", 0.05))
+			elif fx is AudioEffectLowPassFilter:
+				var lpf: AudioEffectLowPassFilter = fx as AudioEffectLowPassFilter
+				lpf.cutoff_hz = float(preset.get("cutoff_hz", 20500.0))
+				AudioServer.set_bus_effect_enabled(sfx_idx, i, bool(preset.get("lowpass_on", false)))
+	if prev_zone != target_zone:
+		TarosEventBus.get_bus().acoustic_zone_changed.emit(prev_zone, target_zone)
+
+
+func set_combat_intensity(level: float) -> void:
+	combat_intensity = clampf(level, 0.0, 1.0)
+	if combat_intensity > 0.05:
+		_combat_timer = maxf(_combat_timer, 4.0 + combat_intensity * 4.0)
 
 
 func _detect_surface_footstep_cue(pos: Vector3) -> String:
