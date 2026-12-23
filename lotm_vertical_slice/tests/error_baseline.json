@@ -1,7 +1,8 @@
 {
-  "description": "Allowlist of remaining headless Godot 4.6.3 dummy-renderer ERROR lines: material_get_instance_shader_parameters (Parameter material null) emitted during external GLB teardown in --headless mode (3 deterministic hits across 48 suites).",
-  "max_total": 3,
+  "description": "Allowlist of headless Godot 4.6.3 engine ERROR lines: (1) dummy-renderer material_get_instance_shader_parameters (3 deterministic hits during external GLB teardown) and (2) missing libfontconfig1 in minimal barichello/godot-ci:4.6.3 Docker container (0 on desktop/macOS, 10 in container).",
+  "max_total": 13,
   "allowed": {
-    "ERROR: Parameter \"material\" is null.": 3
+    "ERROR: Parameter \"material\" is null.": 3,
+    "ERROR: Unable to load fontconfig, system font support is disabled.": 10
   }
 }
