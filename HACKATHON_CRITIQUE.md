@@ -1,4 +1,4 @@
-# Legends of the Taros — Hackathon Judge Critique (v1.7.3 → Resolved in v1.8.0)
+# Legends of the Taros — Hackathon Judge Critique (v1.7.3 → Resolved in v1.8.0 / v1.8.1)
 
 > [!NOTE]
 > **v1.8.0 Remediation Update (`2026-12-23`):** All P0/P1 fixes and approved upgrades from this critique have been implemented and verified for release **v1.8.0**:
@@ -17,6 +17,7 @@
 > - **F13 (Repo Hygiene):** Moved internal AI-skill docs (`ALL-SKILLS.md`, `SKILLS-INVENTORY.md`, `skills/`) into `docs/internal/` (no history rewrite).
 > - **Models, Animation & Art (`U1`, `U13`, Creature Audit):** Natural 3.6 s relaxed breathing idle (`humanoid_animator.gd`); translucent Fresnel + scrolling-noise barrier shader and triplanar cobble/stone materials (`tutorial_proving_grounds.gd`); biological scales (`1.50 m`–`4.60 m`), `180°` Quaternius forward yaw fixes, and randomized idle phase across all 34 creatures (`creature_asset_library.gd`, `enemy_ai.gd`, `docs/CREATURE_AUDIT.md`).
 > - **Engine & Multiplayer (`U2`, `U9`, `U11`):** Upgraded Godot `4.3` → `4.6.3`; added `MultiplayerSpawner` + `NetworkedPlayerProxy` (`MultiplayerSynchronizer`) + `docs/MULTIPLAYER.md`; added `camera_shake_scale`, `ui_scale_factor`, and `ACCESSIBILITY_CHECKLIST.md`.
+> - **v1.8.1 Follow-up (`2026-12-23`):** Visually verified Godot 4.6.3 live render (`docs/critique/v181_proving_grounds.jpg`) — fixed Godot 4.6 GLB empty `MeshInstance3D.skeleton` skinning T-pose across all humanoids & 34 creatures, added explicit 12-triangle runtime `BlendSpace2D` triangulation, compacted `TutorialHudOverlay` to top-left, added plain-language stat tooltips + tutorial stat-badge deferral, added `PlayerCameraHelper` + `RigAttachmentHelper` + `.editorconfig` + line-count ratchet (`F12`), added typed `ItemSpecResource` / `CreatureSpeciesResource` (`U6`), added `AudioManager.toggle_master_mute()` & `VR (Experimental)` label, generated `docs/legal/third-party-sbom.json` (177 assets), added `tools/audit_asset_footprint.py`, and expanded tests to **48/48 suites (282/282 tests)** with **0 runtime ERRORs**.
 > - **Not done / requires external credentials or GPU hardware:** Real GPU 60s video trailer recording, itch.io `butler` deploy (needs itch API key), live code-signing execution (needs Azure/Apple secrets), full god-object split of all 5,800-line scripts (kept surgical to protect stability), and Git LFS history rewrite (explicitly excluded).
 
 

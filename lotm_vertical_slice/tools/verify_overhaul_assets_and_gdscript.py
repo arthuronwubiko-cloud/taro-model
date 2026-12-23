@@ -755,6 +755,20 @@ def verify_gdscript(errors: list[str], summaries: list[str]) -> None:
                 if m_any.group(1).startswith(pref):
                     errors.append(f"{rel}: runtime reference to export-excluded path ({m_any.group(1)})")
 
+    # F12 line-count ratchet: prevent god-object scripts from growing further
+    line_ratchet = {
+        "scripts/entities/player_controller.gd": 5810,
+        "scripts/world/world_manager.gd": 4300,
+        "scripts/entities/humanoid_rig.gd": 3160,
+        "scripts/ui/hud_gameplay_builder.gd": 2650,
+    }
+    for rel_p, max_lines in line_ratchet.items():
+        full_p = os.path.join(PROJECT_DIR, rel_p)
+        if os.path.exists(full_p):
+            n_lines = len(open(full_p, encoding="utf-8").read().splitlines())
+            if n_lines > max_lines:
+                errors.append(f"{rel_p}: line-count ratchet exceeded ({n_lines} > {max_lines}); extract new logic into a component script")
+
     summaries.append(f"GDScript Audit: verified {len(gd_files)} .gd files (delimiters, tabs, unique funcs, res:// links, export-exclusion guard, zero Variant := hazards)")
 
 

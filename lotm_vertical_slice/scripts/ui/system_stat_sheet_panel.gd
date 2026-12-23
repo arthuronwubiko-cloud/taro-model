@@ -363,8 +363,23 @@ func _add_attribute_row(parent: Control, attr_key: String, display_name: String)
 	row.add_child(val_lbl)
 	_attr_value_labels[attr_key] = val_lbl
 
+	var tip_map: Dictionary = {
+		"strength": "+3 Melee ATK, +2% Heavy Stagger",
+		"agility": "+1.5% Move Speed, +1.0% Evasion & Crit",
+		"vitality": "+10 Max HP, +2% Stagger Resist",
+		"endurance": "+8 Max Stamina, +4% Stamina Regen",
+		"intelligence": "+3 Arcane/Pathway Power, +8 Max Spirit",
+		"wisdom": "+4% Spirit Regen, +2% Status Resist",
+		"perception": "+1.2% Crit Rate, +5% Crit Damage",
+		"luck": "+2% Loot Quality, +1% Rare Drop Chance",
+	}
+	var tip_txt: String = String(tip_map.get(attr_key, "+1 %s" % display_name))
+	row.tooltip_text = "%s: %s" % [display_name, tip_txt]
+	name_lbl.tooltip_text = row.tooltip_text
+	val_lbl.tooltip_text = row.tooltip_text
 	var plus_btn := Button.new()
 	plus_btn.text = "[+]"
+	plus_btn.tooltip_text = "Allocate +1 %s (%s)" % [display_name, tip_txt]
 	plus_btn.add_theme_font_size_override("font_size", 11)
 	plus_btn.custom_minimum_size = Vector2(34.0, 22.0)
 	plus_btn.pressed.connect(func() -> void:

@@ -1926,14 +1926,7 @@ func _build_player_visuals_and_camera() -> void:
 	add_child(cam_pivot)
 
 	spring_arm = SpringArm3D.new()
-	var cam_sphere := SphereShape3D.new()
-	cam_sphere.radius = 0.25
-	spring_arm.shape = cam_sphere
-	spring_arm.collision_mask = 1
-	spring_arm.add_excluded_object(get_rid())
-	spring_arm.spring_length = camera_distance
-	spring_arm.margin = 0.25
-	spring_arm.position = Vector3(camera_shoulder_offset, 0.2, 0.0)
+	PlayerCameraHelper.configure_spring_arm(spring_arm, get_rid(), camera_distance, camera_shoulder_offset)
 	cam_pivot.add_child(spring_arm)
 
 	camera = Camera3D.new()
@@ -4117,19 +4110,7 @@ func _physics_process(delta: float) -> void:
 			target_arm_len = lerpf(target_arm_len, clampf(camera_distance * 0.72, 2.2, 3.4), _dialogue_cam_focus_blend)
 			target_arm_x = lerpf(target_arm_x, camera_shoulder_offset + side_sign * 0.32, _dialogue_cam_focus_blend)
 	if spring_arm != null:
-		var clamped_arm_x := target_arm_x
-		if absf(target_arm_x) > 0.02 and is_inside_tree() and get_world_3d() != null and cam_pivot != null:
-			var space_state := get_world_3d().direct_space_state
-			if space_state != null:
-				var ray_from := cam_pivot.global_position + Vector3(0.0, 0.2, 0.0)
-				var side_dir := cam_pivot.global_transform.basis.x * signf(target_arm_x)
-				var ray_to := ray_from + side_dir * (absf(target_arm_x) + 0.25)
-				var q := PhysicsRayQueryParameters3D.create(ray_from, ray_to, 1, [get_rid()])
-				var hit: Dictionary = space_state.intersect_ray(q)
-				if not hit.is_empty():
-					var hit_pos: Vector3 = hit.get("position", ray_to) as Vector3
-					var safe_dist := maxf(0.0, ray_from.distance_to(hit_pos) - 0.25)
-					clamped_arm_x = signf(target_arm_x) * minf(absf(target_arm_x), safe_dist)
+		var clamped_arm_x := PlayerCameraHelper.resolve_wall_safe_shoulder_x(self, cam_pivot, get_rid(), target_arm_x)
 		spring_arm.spring_length = lerpf(spring_arm.spring_length, target_arm_len, delta * 12.0)
 		spring_arm.position.x = lerpf(spring_arm.position.x, clamped_arm_x, delta * 14.0)
 	if _dialogue_cam_focus_active:

@@ -1,0 +1,1247 @@
+{
+  "schemaVersion": 1,
+  "format": "taros-third-party-sbom",
+  "generatedAt": "2026-12-23T12:49:25Z",
+  "assetCount": 177,
+  "assets": [
+    {
+      "path": "assets/third_party/ambience",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/ambient/rain_loop.ogg': 'cb14dd3da3747654735da744f74fa54307cafff79796b72d11f538c6ca26428a'}"
+    },
+    {
+      "path": "assets/third_party/ambience",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/ambient/wind_loop.ogg': '079e7d2f8c917ee17b16862b41482365de66e6bfa758f672d11e3e8c0b893b57'}"
+    },
+    {
+      "path": "assets/third_party/ambience",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/ambient/thunder_01.ogg': '137a7a95d331962695861aa3b43ae73aecbaf5be8806321495dd4855f6c1c8a6', 'assets/audio/ambient/thunder_02.ogg': 'd4406aeb7e1811ed3c880b2335d00bd604239c69f1d1d1ef4ff182660f1916c3'}"
+    },
+    {
+      "path": "assets/third_party/ambience",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/ambient/town_ambience.ogg': 'fc907332fa65b98064e3d4b5eb03272d9df8d092907b40ce7b41e16187a33e41'}"
+    },
+    {
+      "path": "assets/third_party/ambience",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/ambient/night_ambience.ogg': 'f9325cb1febc6b1e5e5731ca8358043c69fddaf449b2890b687f6b67d06cc7d0'}"
+    },
+    {
+      "path": "assets/third_party/ambience",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/ambient/wild_ambience.ogg': '314daa2c1f5f3cf3a36d4af84daf6027571530455aa78044156bf8b1959de3be'}"
+    },
+    {
+      "path": "assets/third_party/ambience",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/ambient/tinkertown_ambience.ogg': '8026a8b3760dc9e17bf098c130162c5596ca9f8176e485142cc57c25ad7a41bf'}"
+    },
+    {
+      "path": "assets/third_party/characters",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/characters/Knight_Female.glb': 'ead91df703b49831b1ec68b205515a3ce5eac48b3ddb2030c9d027e67e8e0ad6', 'assets/third_party/characters/Knight_Male.glb': '5cb809f98f6508def35a642aaf948bf09a386b8b0c45e15ca8771defec3af723', 'assets/third_party/characters/Noble_Female_Buns.glb': '6f05f0edc99a0442b04762c88fbe0d4f7d9d4de358fb01434a4f053ea4e54004', 'assets/third_party/characters/Noble_Female_Long.glb': '9dc7b3c881a7fdc3ac7eb4e83d1f43ca77e9c46782b17f2bb749b63a95112642', 'assets/third_party/characters/Noble_Male_Buzzed.glb': '575e3841609d0e253e4f17e007dca8662e3b07390a14b4041ec5edb1c20b25d1', 'assets/third_party/characters/Noble_Male_SimpleParted.glb': '57ce845ac26041df4abbec8cc04258a8a5086220d6c94931a2bc94b91e95bdf6', 'assets/third_party/characters/Peasant_Female_Buns.glb': '2976b968a2dec7aa4443f6fd84851def0b609c2c54be6f84730a44a1f63b102c', 'assets/third_party/characters/Peasant_Female_Long.glb': '48516d32ae89d6f6053762daafebedd1c156713c65d84f11a58a42c303326737', 'assets/third_party/characters/Peasant_Male_Buzzed.glb': '81fa9ab054eb562de39221ce5b5f4d21b4f2107bd524f5b9c98f89b4946b8ab8', 'assets/third_party/characters/Peasant_Male_SimpleParted.glb': '2e85c07c28abc2e2ffd55ac04c5fb5ba1cec1dc98fa1183b5f8c24cf0af96daa', 'assets/third_party/characters/Ranger_Female_Buns.glb': '25727466986802a70a35d1d22e83eb920475087f2d1e6eeea8f1e6043c7cd2f4', 'assets/third_party/characters/Ranger_Female_Long.glb': '8c17ca1022e9d601b8458674d75707dd7dc6dd4083022e892d871f6a57d4868c', 'assets/third_party/characters/Ranger_Male_Buzzed.glb': '7b64a4fbc7ad03f5f725ffe8a90a7ffcfee16059cfbc56eb8ed34c5bedcdc43f', 'assets/third_party/characters/Ranger_Male_SimpleParted.glb': '4c93274ec57172e936f57af76ca3c271685bff7b640fcfeca48f7a30061e3b12', 'assets/third_party/characters/Wizard_Female_Buns.glb': '40da231221090eb0de67a750268ea9e57bcd1cae998f5c687230323253315b82', 'assets/third_party/characters/Wizard_Female_Long.glb': 'cfdcd529c1d20713e6f32c254b90b56c06a62c24a30418c3965fb929679fb646', 'assets/third_party/characters/Wizard_Male_Buzzed.glb': 'b3b6966cee09e431612704b1209dc57ce62236a632fab4bce1ed59fbb9732b95', 'assets/third_party/characters/Wizard_Male_SimpleParted.glb': '0050933818f0b7d3bf6e99f1efea38b2974cc59d5ef51a0c744e0eebf136f510', 'assets/third_party/characters/textures/T_Knight_2.png': 'df8f8175cbb4a31e62a377857fdd1ba602a53ae5e7058fdee8eabc4c6786fad1', 'assets/third_party/characters/textures/T_Knight_3.png': '34c92ba53fdc7450129598d5dd9771a90f8858aa19322dba9d19e40291ab0d95', 'assets/third_party/characters/textures/T_Noble_2.png': 'ff3537aae5c379380aa849cac66ba9c7e62acad930589e7531394496b774c3c9', 'assets/third_party/characters/textures/T_Noble_3.png': '15632e554b06ea0089c83d911b94e779c613df7519c40a303bc2abfe2b3b629d', 'assets/third_party/characters/textures/T_Peasant_2.png': '0542897e2baf29bb9a55d5355da83fb418e5f9551c5ab861f33dc7ca50377935', 'assets/third_party/characters/textures/T_Ranger_3.png': '62ae9d459126c5b2634e98ccb1d3a7627db79f2a4ee9c103da0a5a4a4d22253c', 'assets/third_party/characters/textures/T_Wizard_2.png': '6082e0b9c27789ee9d3e50a76693b9b062695e485e2511192902a9009f4549bd', 'assets/third_party/characters/textures/T_Wizard_3.png': 'b920fb2446b23966f5a51e0a0daabfcde8ba3f11fb1ab06c286e0062c0613c0e'}"
+    },
+    {
+      "path": "assets/third_party/characters",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/characters/ual_animations.glb': '4d9c69047f2d55e075af05eb0eb9d2aa9f9673d6efb427b22c95de3f9288685c'}"
+    },
+    {
+      "path": "assets/third_party/characters",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/characters/vm_blacksmith_npc.glb': '19c3b013c8b016c8bc631bb0b05461615844db947f8704d375cd946cb3c0d951', 'assets/third_party/characters/vm_forest_elf.glb': '97d56a55430e509de3696883a804f2aed095647adf9a203bf3640a19b21db22b', 'assets/third_party/characters/vm_golden_oracle.glb': 'd66073e2f52093f2a8d71562203b9330266e59b339d5b6ac13955fe12253c547', 'assets/third_party/characters/vm_straw_hat_farmer.glb': '75b1f4c3f8764db8ff7db415817cea1bc6e6d5c6fa47fd3673aaac712d258d67', 'assets/third_party/characters/vm_vampire_elf.glb': '6a0e3a3cf2beeaa397b40c5f81876701a2eb3a3c35a9ae2e57990fae0441ce60', 'assets/third_party/characters/vm_burgundy_witch.glb': '9dfb855f8b8db1abc3ab966205a057e4b7afd0bf7959aee7ce170034d1659f6c', 'assets/third_party/characters/vm_masked_jester.glb': '25cb9ed50d581f26fcce2966f5456827bb65b88aa007ff3ed46f1d023b9a838c', 'assets/third_party/characters/vm_elf_officer.glb': '426b022a8346cc066fd80d653a94f63de84ee345d12128c6ce8f79397d6043e8'}"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "fb9681e83ad95c88842e7f4efa17066b9dd94de68b89fcefb0e037ef7a95b2c0"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "46c849f445d9ae25b11568b72c09a75ed3e17c79b36c5e8bc58ffadb41812ecf"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "be287c4e8bd0e20d84d50b73e8eda7a9cfa94b599b66a705b9eed968ffbb9c58"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "142291b6f9114c2fc9ac8e51ffda8d9f959c5726036c3ea9946be173b608a5aa"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "372ef3195b0cf39973be249140e22ca8fcf3d9e226e06d5d896740b3191b4840"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "81c283c10d71b3252c31e378b8bca3450bcfb7980fac9fe599827edceb14412d"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "9e1fc084e5b1c5c99e38a877391b43fbed8fe6e134846e44cd4ce8e993175870"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "4c33cdf67540cabe01817a9020c4f6b5df07af05a3a676c37e44944071038c53"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "af39167b46476ae5b708914dccbe44dbd662430dcf323329c807d3c447e723b5"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "306cbcc684bcb680d8c4023f2265679fbf710af1c5607ae3aa9c6073b1975c41"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "4b8848449ce565207380c1a99e11949b9c649ce3fa67f4b9d4ba282fdce08301"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "70231316711db3d6aef7e62468571290f5942cb94346e3fe8e2f56f7e2ea5575"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "45344017507b7b9e49662114f46a2f0f00431e7abf18c168455356bdcf541df8"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "54f0c1425f9f4b43a0c009a852fb4dd5ea8b9002f6733ebde1cac282e3bb03c4"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "69f96a588d3a4139cc55382fbaebebe2bf23008f49c288b6487b06a4a2316faa"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "ad95ad12ed67831bf1dacb35e5431248bff75adbe52a0668dd0fb71c1d2498f9"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "ff05f253ec4059be6da20b208854e1073a33537b575204ee239aa18038ed7f68"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "5a333277d2498e83150ae86f0cf21dffde6921ad1dc092423a060c1daef5fea4"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "d8800604c34794885f6d8a2bf449d3ed33529f911f15f63952d065a617952439"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "2acdb52f1c13fec9511c827801f25b45242ca0a7d4be6dba8a0fa74746ba161b"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "bb936113f2e359c13487e1e40fc83349505b801bb958ad17935c1d5abe83f188"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "99ef4aabda0c9eab8739f4c78de4caf938c5c2aa45a52c156df5217809e22a2c"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "067ecff647aca332983211e67a8c597910a97503f81872354d72f4c1156151d0"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "0680fb3346ff33704de240104e1a58bf8241e541888de161ea50e82003e8faa3"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "78c8603e951ba02ae817476c10f2e7787f60be6293a08026cbf3455d64d95402"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "53de4c6df83b71b5433ee16148fe62cea336b99e92dd9b18238e5e920f1dcf7b"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "c50128a1aa401798199f0472552d34af1f5c88014b1c367f764c7b987e6380b7"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "d1105b5b07695d08fa9fa3879c5c9a6a95236b60fcf161bb8a504d067f8db8bc"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "e1c9862deef89f096c7d85dacf62aa9ce48089e5867d2bf632ed1e1733013349"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "1d9ecad0a65c0c858a216ff25f224d02b18ce86fa0ed4df8f9ecece43f3a745c"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "79ade346de5e778a58ce8c253c7e6dbd505499176a616583d1a29fa4624f498c"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "a3dff577342e98f847d1ec4985f28d594c47d2e7d9b05cab78ae8aecf2272f35"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "d759e35f6cf5adc7eb7e3f70135cd2a808787fc36337a523015592ba840ccd6d"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "050fe9f39c61f62c00691303fa44f85cbd6548d385f27d95011fa9936d2b48a3"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "41aab79b037ac1e3ee7935e73b264c3961c08cd74225ef1a60e2f1ac907e79e5"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "70b4af1088dec939e167b07c0a5e69992a4851beac8bd24a9da1189b65ae101c"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "6d5cf3cd7ea749583b622a306cfcae4de85432efcc74a1ec6f52e5430cf13aff"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "32597a7752bac30dfceec15d2702e1fe4065f1f5cccc7ddd8e8196cb6fc2d51b"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "28546255044ab1bdcc822efca699543f7206aa216ef311ddb7cb17450f471791"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "c1dd24984471dd86afa671b8c4811695b92e2ab2a890e0855149658ececc1e19"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "1be90968b26ecd27bf1dbe67f42ab74ddd4d75d920819ad30735aec563404c22"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "c9e666344855c925152e05e22ce8e8f7360cf1d6d4f8ce4847402010f005d9b5"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "fb51dff8c596c6eb3c6156977a9eaaa1b9adaf57a082f3e388a576a99e682cb4"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "0d846cb7a5e4e11a013037a19531ae07c592dc213f929a0cf439de9b3654abba"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "688aa4e6a466f3a26c7b98d6d16d0ee3294dc5e18899f000329ff4e541c4168f"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "e1a8143c1a6d1555586ec7acdb9050ddef047e5b8e50f3b98c273eea51bef849"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "4016d0d25d1a765d4813446a17179c5adca5ded5e7d6fc095e8c7d8d6955a76c"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "c233b104647192042d9b49b89b6c677d13e2b85b88e8ac700779c92f4c7ddc5a"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "eb86683e83a92dcb006c8ec850474f76a6c423f26d5c57d616033fd4992ecdb6"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "afb72490df0a7b0f4700403e21b4173f6d10e256e1bdcf358475b6aad053210d"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "853daa4c4d8b6c1e3b867244ca1400de585cd4ba8f587e4bc03020259eb36bf1"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "c73ba62bb8f6f2398f57085f211f01a4f150ff872e203dec2360ce2285d13cbc"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "68b88df32fd5948816ac689c925c1473fcd6f82c602158b8cadfb19c011831fe"
+    },
+    {
+      "path": "assets/third_party/creatures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "b2c198b4dd8569d215ef13d416349ffddf643a5618f9862f897d6b1d08a1401f"
+    },
+    {
+      "path": "assets/third_party/environment",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "206c67e3a1b992282821cf06662bdd69bbb4915c1c4444a66338a40d6a7d4e34"
+    },
+    {
+      "path": "assets/third_party/environment",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "ee70fb8c8fb3e34566802191d83b299e179ecc392b97639e6c750f66e161c8e2"
+    },
+    {
+      "path": "assets/third_party/environment",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "3cc2486bdf545b1b3358ba8f2fa1ebb13211d2c6b45a376f39b8d3217ec7c028"
+    },
+    {
+      "path": "assets/third_party/environment",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/environment/q_bell_tower.glb': 'c5cd5177c0cd4bb5d7071e70e141dad8286f6909a679b4e47222e34e7e7f12fd', 'assets/third_party/environment/q_blacksmith.glb': '683335bcd37872dbda81d39502c89ab6b6ca2a9fd15b7a219d94efd0e1634ae0', 'assets/third_party/environment/q_house_1.glb': '387b83d5390c8fc6170d26ec99147600b3d5f7b739cea810bd0e8b1f4f4bb0eb', 'assets/third_party/environment/q_house_2.glb': '1ff677a8e73450480fdd6b6861b42b73b9ce556e7f016ccca0d282ffc37a9bce', 'assets/third_party/environment/q_house_3.glb': '823fa9436dc04743a15454747e84a3f2a77f99edce83ba20fce02db12ace5651', 'assets/third_party/environment/q_house_4.glb': '3c6016e5baa4aab814c12a27929bd56e454fbb82c80d79e749a79c0316c5d04f', 'assets/third_party/environment/q_inn.glb': 'd5595ad36c2140d6102d4fad52336f8bf8fd5979fba7d4a087529e720c3d1e88', 'assets/third_party/environment/q_windmill.glb': 'e329412c6fb4d991ec8cf52661b5df803b33699a914fbced9be1ab73a918d730', 'assets/third_party/environment/q_well.glb': '9fee51171902c387375cc579129a74cac73470927eda6e3cc21e94fcc28bd469', 'assets/third_party/environment/q_gazebo.glb': '2f37fb3d3a2de4941653c24f3c007192412439e09c7ff655e33bd174d64e4f36'}"
+    },
+    {
+      "path": "assets/third_party/environment",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/environment/q_watchtower_stone.glb': 'a5b23666153cc61581cb8677c1ec23117f93e803126240e2fe34fd56370f22f3', 'assets/third_party/environment/q_watchtower_wood.glb': '272d216c18214efa8c5a042f51b57d972ae0e98f360cdced735e0eb09108e010', 'assets/third_party/environment/q_tower_house.glb': '0b62cf0f2f7d3e111dcd74210154458280cd9df3257e5a4385a678de39d3822b', 'assets/third_party/environment/q_market_plaza.glb': '25a6f80e87c61e7be0aa5b94c6991358fe2cc7e034e3fff2abe330db4b16a587', 'assets/third_party/environment/q_port.glb': '4ff26ee65afeac03ff01f1d69a5901a0d80923caa7cf77a98ca8a310b4a2ad74'}"
+    },
+    {
+      "path": "assets/third_party/environment",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/environment/q_arch_gothic.glb': 'd434214df151ca9cfb58179251e29ea384662962270419749b995fb5dbbe1096', 'assets/third_party/environment/q_column_round.glb': '20a4ef2e189c78a166a1c9c8879eeed7fcace8c7cad7a0f59b6a6d3af50447b4', 'assets/third_party/environment/q_statue_stag.glb': '45dff2a5cea0f83858da6b16131e19a2cbcc3344d0a3ea9d08795637b63b1a8f'}"
+    },
+    {
+      "path": "assets/third_party/environment",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/environment/q_dock.glb': '16dc415272ab4d9a6abb450813c1af80e33e86bf0c2297486d825d420df5e852', 'assets/third_party/environment/q_ship_large.glb': 'a5b450d8db09e6fbb6e3af654b5f8d854a3e75f22a47dead73d37b989fbbf908', 'assets/third_party/environment/q_ship_small.glb': 'a2698da1466d4d2761235a268860085e970f4adf678f9755eafb1443678140d4'}"
+    },
+    {
+      "path": "assets/third_party/environment",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/environment/q_tree_common_1.glb': 'ca4fd8d30bc6fd9da126ce88a38afc6ddc24ba90d8b9fc541ae0683420f27f4b', 'assets/third_party/environment/q_tree_common_3.glb': '78c8c9d3ac0b9e38de2d804edde2735e53bd50cd3a3f0145fab67e9d54a230b9', 'assets/third_party/environment/q_tree_birch_1.glb': '62c1ea5eb7add3b2b59e101c87c763f49388df7c72f81638bc57f7c75869f7f9', 'assets/third_party/environment/q_tree_pine_1.glb': 'd8848fbd3c9b86a98f4432a8aa60d5613e4dd3891ba15595e63abc2c4d49892d', 'assets/third_party/environment/q_tree_pine_3.glb': 'f9b2eea0632e80f99deca91efe7882bd63ce3a46c9489fb795d9d25773ffcf8c', 'assets/third_party/environment/q_tree_pine_snow_1.glb': '0ff727d6d3d55af529d1ceedaa6a716c04c8028acec2e8bab8ede75d347b5548', 'assets/third_party/environment/q_tree_palm_1.glb': '76d8d227c765ec9cc7516d2486b1bc7d5b458a1257825ef5a6661d7b9513c8ae', 'assets/third_party/environment/q_cactus_1.glb': '8d92ab53bb6d6576c872084fb2834f0dd2dedcc0c3e193d4fc559a62702dcb83', 'assets/third_party/environment/q_bush_1.glb': '78a6d5adcb9c4346d576e2900842cffe5845308e9ad7866d0765937468461dad', 'assets/third_party/environment/q_bush_berries.glb': 'a981add822db70ff9a33b58b3d4b564328d4d6941acf649ec4cca2d6045888cf', 'assets/third_party/environment/q_rock_1.glb': 'a2840a004c49d9ed27e03dc788bc8d33d51b2766d93225d7319a6251263c8fee', 'assets/third_party/environment/q_rock_moss_1.glb': '68bc0b1491187671cd1f3262a17830ab41a5da4941dc0276d5ca36fae0f04433', 'assets/third_party/environment/q_grass.glb': '0bc5c971a10f458087ffd6dcbc70dea2fc6711b41ffd4d7124b4f5d5844e5fd5', 'assets/third_party/environment/q_flowers.glb': '2b68cd4791f5696c94d8f179fd481752169f8b9e1df2f62930a042864c56314c'}"
+    },
+    {
+      "path": "assets/third_party/music",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/music/title.ogg': '73abe54b506a15381bf532ef17cf62e36b8c9d8765f47552875bac962328eedd'}"
+    },
+    {
+      "path": "assets/third_party/music",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/music/exploration_day.ogg': '3bf7cba872f7e58675a2b33124f23fbee512b74d556e16213613b4dc8bd41e11'}"
+    },
+    {
+      "path": "assets/third_party/music",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/music/town_day.ogg': 'b28159e6079a8af4446f9ae80219ac5b45879b6edfba0a02ca6e836894b2c8c1'}"
+    },
+    {
+      "path": "assets/third_party/music",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/music/exploration_night.ogg': '1db96759ed79469b2e53c1404d831986b97f5160d5f45735925c3c043323275a'}"
+    },
+    {
+      "path": "assets/third_party/music",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/music/combat.ogg': '6cdeb03d4b29c3da74a9441fe9c797a54e993494bf9ed63fd830b7cfaf39c6b5'}"
+    },
+    {
+      "path": "assets/third_party/music",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/music/boss.ogg': '0725e1ad66c2b007c2171130926718ef882550dd3aad84f676604479f0d6da2b'}"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "f3f3f9cdefc1803053a6a67c2e06aff2e7e1377f51658efa56ec8e1c30e8b679"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "da3e5cce73ea124d4b1ba786c9777119c86b3f40c763cc724665ebc843954791"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "c9d71f09de278b68ef2e26534dc0169fe00830d1c0af448b9a1b0df021168e0b"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "d84102318b5b155a47bd8dbe1b4d73086ac2a4d8d48fd0ce4068b051b7a662a3"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "9b310814830a826b94595832330cb26c892089f060a02ea9adc6f4973fe4ef1d"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "3071351f81e94aed9af0c46d6dd638c9b8f481fa8be2c84b501fba1f42d9b3e6"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "046b041bc95d7ae747e124bb696055cf6cc790e3b8d349a761990f7f835ada6d"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/props/q_market_stand_1.glb': 'c58a9e4570f47ebf97eb80d4e2de93488a6ebc7ffd544ceaedea797cd2826c2c', 'assets/third_party/props/q_market_stand_2.glb': '02f1cbd183d32e2c698888014e01b067021572e1473458e21358f16b8d0060b0', 'assets/third_party/props/q_cart.glb': 'c20caecc522dafcbcecaf30767db617e4cd892433909800e658b40e9fa919cda', 'assets/third_party/props/q_bench.glb': 'd772ac2ffc2613ca041cf280342bdcf99538b0cbfeee48eb5042dbc60525c83b', 'assets/third_party/props/q_fence.glb': 'd7b2615681815a8bb50447d48556e3db250b754321e9b9570da1af74406cb69a', 'assets/third_party/props/q_bonfire.glb': '02528e6bb71b575ad4aa8dcf11d5108208128fc25ee2d94c77353c779c68c8f5', 'assets/third_party/props/q_cauldron.glb': '910bfe73a20344ad5aa475ba7e1e67feada7517a1deb10842783e774b692b3a0', 'assets/third_party/props/q_barrel.glb': '8871e472abc0a7b04971373477db9c5b25647250841d8db6e95f2f094d87521f', 'assets/third_party/props/q_crate.glb': 'db8158a4cef4116c4acd65f01a5df19c1a98df8295a4a0066715ed8f2b50f8ae'}"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/props/q_cannon.glb': 'a747ca7ef79128fc5d20fb2bfa5dff44690368148217fe35d33dbdea664a9bb1', 'assets/third_party/props/q_anchor.glb': '3c905101d0204972be54c46bb3c4f42a5995d98179ca31564fb0d71d4ce66368'}"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/props/q_flag_wall.glb': 'a619da14f126f810d7585b4cdc6c1552d51d76a09aa943a6d5f3afdfc4eaf310', 'assets/third_party/props/q_torch.glb': '41599ae57c923668deb58c3e8c4551527e7b4c0639e03acd3aaa751adf0b08e0'}"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "8f30cbeb1a59c96028b35a6b9ec3dafb1d7875e9659317d90194ae3afa650652"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "339d9f43c61d26964cdcfef6900347ade436f9f3c8634b67eae6fef2b268594c"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "42985985987e549c126b6b4b57c0e504ef5109cdc4f566ecb08752f671377bdc"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "e22bcff71e695892a34b66f3cf78eab5cc96ae144045224d727657753734dd2b"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "a6aa2ae598d406a0ced9c294e7040afc1440b8d405210c924fae00762e1f9ca6"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "45031babbdd2a80e809c7022f82c294c5f60dd8d10a4b1b6974c817eeefff6b3"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "80dee22d0973b03853c99855db5e09a1cfc3f02e3ef3bb137fdab1f798f53af8"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "14073becde8bbac8264481b582693ff90737200a34463403271c584d9ec4d9aa"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "033852560672f188794d548286a3fbb49fec74632777ca427a8af07d4663a25e"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "d2df55d302612460362be9ba38d73afd1bf2693b1c77bc78446e444539b8bd82"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "c6f2a2aab070461c8b13c67afd50e2a3d33fadeadbe00863f08d3404a0d24c9c"
+    },
+    {
+      "path": "assets/third_party/props",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "ed588380ffcb274264721b4eb86d2133a35880a45dc7bd1969ce49ed14dcb57f"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/ui_click_01.ogg': '9eec100f9828b5cc0fa797720315c212be39ec31f278adbace4ab611b7509b01', 'assets/audio/sfx/ui_click_02.ogg': '529f7de26cbedd6eb0bfb8d51e7cd39223915c5d0deda41a645b3ed22e4a2c1b', 'assets/audio/sfx/ui_click_03.ogg': '47fd2cdc788f0b20836a4130b4915ea00dfc3def773007365e82bae04df13a9b', 'assets/audio/sfx/ui_confirm_01.ogg': '9cae4cfc3f01aafe865570c1e0036e5a87c74b051271eaafa4fafb43917cf12b', 'assets/audio/sfx/ui_confirm_02.ogg': 'b83253712ebdebd9697e0f7efcfbda1dd3acb9ccb6101d703f6129996e703371', 'assets/audio/sfx/ui_back_01.ogg': '8e5f3df4d038591b663386412af8167015563f0d4cde72470ff5c3958c8dfef7', 'assets/audio/sfx/ui_back_02.ogg': '32ad8737c7246f6626b387833d56388ede520d4412000fb6f881016eab15604b', 'assets/audio/sfx/ui_error_01.ogg': 'c1508e0166e0eb20fad1ef55671587205f96b64f99eb57f9d2132ed25508093f'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/ui_hover_01.ogg': '6f03fd6a483e4eb273feebab9ded9d458aef24724066e413bd6709d20b4a0e19', 'assets/audio/sfx/ui_hover_02.ogg': '9d9a8eef0c62dc2f4a9c71759c365bfd6187ca46235fdfc0755f5c7060e848d1'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/footstep_stone_01.ogg': '23b103f3019d4023c2b79768c9bb52d60829a49c0bf4d279f8c60abe348610c1', 'assets/audio/sfx/footstep_stone_02.ogg': 'a81d2ac8182b027021f36a500eec86f477f5a57c71ad7c4c68c7533055abd900', 'assets/audio/sfx/footstep_stone_03.ogg': 'fd61c4e31b9b3bc6800f9a4208f5b54bd2da768bed3bc5ff8980bc6024c5ac6b', 'assets/audio/sfx/footstep_stone_04.ogg': '6d4b14198181d169ddc732365c0bd528a9dec808346ed5bf615f536f1b0d27d0', 'assets/audio/sfx/footstep_grass_01.ogg': 'd127b5c79bded2092034274636b35d80bc2426402dbf63b7b9deb0e76da5aee2', 'assets/audio/sfx/footstep_grass_02.ogg': '2b2491db8468da1c70f9d840f9ed4a13d699c02b940ad3c0882456b2b978c84a', 'assets/audio/sfx/footstep_grass_03.ogg': '160fc0f0a7212711162532f1494bcb3df6e71e19b4ea4858722aca5addb84ca3', 'assets/audio/sfx/footstep_grass_04.ogg': '7736ab758ab6ca8028e2b25a8f4eaa6cb320e0041b7dd61ed1dde1c0a41d1e52', 'assets/audio/sfx/footstep_wood_01.ogg': '2f1c540cca18c84b12cbea57f4039192166fdc151a64bc8cc4656a1c7c3e057f', 'assets/audio/sfx/footstep_wood_02.ogg': 'b7c8679f4d89d916c1f42c9dfdcd5c5c0aef72c4cb88e75f522b7569d0cebd93', 'assets/audio/sfx/footstep_wood_03.ogg': 'f8a4c86ed2e1808969e70e807d172c93ce33b14e2a471fe63ded417bb8f0f66a', 'assets/audio/sfx/footstep_wood_04.ogg': '78521ef71e2f38902f893c1c577440ca7f1920dc847ae27357ae165252373a63', 'assets/audio/sfx/footstep_snow_01.ogg': 'c96df940d293cf1478fdd8c05326d8924c945b3770b4e100dd470622f1cc9f17', 'assets/audio/sfx/footstep_snow_02.ogg': '2d6080bd964b622a1f655df547c06830abd7a7036c9034508c804c7d172c5d89', 'assets/audio/sfx/land_01.ogg': '2b27293f523ba1983c1ade1d07b180924f23d43c4cf5ac5adfd2aea266c05845', 'assets/audio/sfx/land_02.ogg': 'dcb3aa2b2d27a160f2d6bce095fb8bc4758bd54d76c06ef82817f422d666cf9e', 'assets/audio/sfx/hit_01.ogg': 'e8ea684ea3aca621df884a43c7b0c97e932e6942e0683f624d962b00a49b5143', 'assets/audio/sfx/hit_02.ogg': '5219807776475339dbc146f6ff9fa6c62f59a836782d5fd50fd0f025821cd3dc', 'assets/audio/sfx/hit_03.ogg': '36e84afc6383520c825ab72fde7db76f3de00e20a5c5b3470d1550dd4991202e', 'assets/audio/sfx/crit_01.ogg': 'd72d676bc769fc3cccb30718bd5a238c1d3a3a12ee83947a87fae10d2da32b11', 'assets/audio/sfx/crit_02.ogg': '7425cf9a4d98d74c909255ae1671d1a3f2a9caf345c7b4565c04acc3b6d7e8dd', 'assets/audio/sfx/block_01.ogg': '3f72a6f7caaa2200dc6c2cec0c614f853faeb5d3c78d948ccc195f3dfec0f102', 'assets/audio/sfx/block_02.ogg': '23dbe6c94b522ea977062855504ffe0a6ff31436fda6264afd043d873d89014f', 'assets/audio/sfx/shield_shatter_01.ogg': '5109b2cb4b553c5f3e11204999ff917f0ee5eff509cbd27962dc2524f9c23282', 'assets/audio/sfx/shield_shatter_02.ogg': '70290f32561d9b921bb8bd72fd039af142383543002cb63f664fbd3b72aa74f1', 'assets/audio/sfx/enemy_hurt_construct_01.ogg': 'df3bef6b7e4a57d789f69fb5b24ff3f9f155e30aef688c83cd93a4eec296881f', 'assets/audio/sfx/enemy_hurt_construct_02.ogg': '71566fa1f5e3294676038986262c87dbd8f97c6a722b3e428782c2ef40b82440'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/jump_01.ogg': 'd224fb96a714e497b33a80f58c80b488a858835d2ac5c774d2bcb93f77e4cc44', 'assets/audio/sfx/jump_02.ogg': '7c07b6353da5109e499638b1f2493cc7e17017af8fb98e4bee52a18b3def37f2', 'assets/audio/sfx/pickup_01.ogg': 'dbf669c5696df845d13d5af40244db9ce88b529d56e6339a75fd55dcb0626bd6', 'assets/audio/sfx/pickup_02.ogg': '5f76027f6cec995b24fa958c7f83492b66233d63d37738c5edc769823ef113f9', 'assets/audio/sfx/grapple_01.ogg': '9a95a5c4bbb9b58de438f41971189e4d3bc08168182f71d6ddb455897729ef9f'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/level_up_01.ogg': '01b0a6bdcaf015d2f4293e3c4eebe092c770a7d23b4d711f8a008d8d8842b343', 'assets/audio/sfx/quest_complete_01.ogg': '150be9ece3c663129954a540d2762dfc429523ed24191b0b8b76d95cef2194a9'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/dodge_01.ogg': '7efe0ed456d32883b6a50934a4a9543d8d5fff456557daa8cc02b0b6ba2ee232', 'assets/audio/sfx/dodge_02.ogg': '25cd23cfd6d398b10b2fc67af644e892ae3f7556e4b24feba5449ccdfe9a12ea', 'assets/audio/sfx/swing_heavy_03.ogg': 'b4a83bfe80e27f84ff916aa4e6319a98d4cfa6d9ab9a94aae901eab51c68054f'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/swing_light_01.ogg': '2383abbe44049e2801d9148f8f0bc8e78d55a2e1115f3e2d72642689109e8a06', 'assets/audio/sfx/swing_light_02.ogg': '8d0a98ca93e059aabdc3c73f883112c5c3cccd9934adf5301afbd37392fd98ce', 'assets/audio/sfx/swing_light_03.ogg': 'be896a8059f1cb3f415906ad5aa99a53e06b1645db183a76e4a48552f0421d70', 'assets/audio/sfx/swing_heavy_01.ogg': 'a06df20095e7f2965c53193983a65e58d9af96bc91f83924551fec4d3969d7ce', 'assets/audio/sfx/swing_heavy_02.ogg': '32eae143f0012d18e415abace597a8a24fae7af1e1da48eebe23ffe5bd84133c', 'assets/audio/sfx/parry_01.ogg': 'e56df2359ddaa2fed75f17d96ae166cf9fe8136aa0df4b06a913832cda73bfba', 'assets/audio/sfx/parry_02.ogg': '6546147dcf098cece360010ff863312249f4bdc3214b046e7705b15d05e11dab', 'assets/audio/sfx/parry_03.ogg': '7d76a26af44873ebc64a72b18abe5abb185be3d6776b57e6cf4b86326ede837b'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/pickup_03.ogg': '68f25f2a24380ce0dd90eddc7e48ff7cdaff7d6ec245627537bc9bcb3160e17a', 'assets/audio/sfx/arcane_cast_01.ogg': '57c6058fce5a4772c9e8d39c279e22ea64abe0cc90760f0a66720d512afbb73d', 'assets/audio/sfx/arcane_cast_02.ogg': '69342d7756d8301210fe883bdfb23be663a5389a51b105976e11c6e3f7f4440e', 'assets/audio/sfx/grapple_02.ogg': '23db693e0c2ddd06a58f09f3428318add8a0cbb865e84d6795670760953d867e', 'assets/audio/sfx/enemy_death_dragon_02.ogg': 'e5c5445f3eadcb351bd9c770d457b81ef2b06876c651324e945b369cc45def99'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/thunder_03.ogg': '7044b51f89fb4d38fa1f452a1420d8a9bda62d6ecff14537e6669c09d734fd3a', 'assets/audio/sfx/enemy_death_construct_01.ogg': 'af24579ba873df6aa3687b20ee9a43c1edb13045efc337c626f9996583298f8c', 'assets/audio/sfx/enemy_death_construct_02.ogg': '86063ca87f932c02f79848fbcad6bb17146145d23f0578c4207130bcd0348c48', 'assets/audio/sfx/ranged_fire_01.ogg': 'f1832ca708ccc277228085f7302897d3ee4fd81e3ef27fc5a64a2a5b476573bb'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/enemy_hurt_beast_01.ogg': 'ba4a21ec0a123c35a965326935ac56e5673395e448a6c8184c6b7d148c42787e', 'assets/audio/sfx/enemy_hurt_beast_02.ogg': '3d633b2a2a544a68b22a37140f8ab13928200a046a16a1a73acacaf36dfee842', 'assets/audio/sfx/enemy_hurt_insect_01.ogg': '7bc1bf1055371ab795d3da0a9edd79dd744ac50131ebfd536c84f4186dc8328d', 'assets/audio/sfx/enemy_hurt_insect_02.ogg': '9179587e14caa04efde44987b9aa4f50c23c46a3bfad78ab75a5a9eefe5b7ff9', 'assets/audio/sfx/enemy_hurt_spirit_02.ogg': 'b4ee421134fb47e00d63138d18d5dd987742c35a2d2709f423ed97f4aa5887c0', 'assets/audio/sfx/enemy_hurt_oni_01.ogg': '1a2ce985837b8cfa66143c9b420bf24fe1ea455c575a439c328fc75690794a38', 'assets/audio/sfx/enemy_hurt_oni_02.ogg': 'fbcaea4882658748ccc314cea9edec079b505531417610c5b27cf5cbd674c1cd', 'assets/audio/sfx/enemy_hurt_reptile_01.ogg': '9bb0dea2d01b6f26234d69393a810f37d51e1952f3ba717b4dd6b894dfc9b224', 'assets/audio/sfx/enemy_hurt_reptile_02.ogg': 'b54bf2634ecaddbacc9bf8cd55e7f581bd442a8fbd6ca503813137e602bf93c9'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/enemy_death_insect_01.ogg': '299e01423dd2d36ceb07a90249d08229916feda6c8e2fa5f9f27484a88a6c096', 'assets/audio/sfx/enemy_death_insect_02.ogg': 'a5d804f887d3fa4b4a5c7aa2b822e1396c4aa7082b80e9e48afdc707f373c95c', 'assets/audio/sfx/enemy_death_oni_01.ogg': '78e55f75a879e1c268f3840bff7660c2686ca76117a6d1df918ac47e7c74d424', 'assets/audio/sfx/enemy_death_oni_02.ogg': '312d528a311138c0caa87b53a7ce18f352dfac41e49ca5ee399f86f1932079bb', 'assets/audio/sfx/enemy_death_reptile_01.ogg': '665e842fc7ef583be9de59d67b658cc302d9e38b8c838e1f59e63d36e5cedceb', 'assets/audio/sfx/enemy_death_reptile_02.ogg': 'c11d90b645887570761e8614300b1a1416ddce201ce42b04cdd6ef9bcfe6a0af'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/enemy_death_beast_01.ogg': '33c4ba5c6308490c1cb55eb28453100b975a4ad40e9f86c851de1db50cb45b36', 'assets/audio/sfx/enemy_death_beast_02.ogg': 'd7accbb414278d9229331b06a056255bfc82ebc11c0033b4f2030c7dae3b365a'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/enemy_hurt_dragon_01.ogg': '3bc746b0c701cdfe9e02cb751c0866f18410e8ee75849af26a67957fd501ded9', 'assets/audio/sfx/enemy_hurt_dragon_02.ogg': '28c3509bf1f6ea11631ffbafdb4ed104db13258d205f1c6ec239d8492d07ab66'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/enemy_death_dragon_01.ogg': '056bb793bf794a472d4bed444e88a4a684d39530c9546051fda4f75d45746791'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/enemy_hurt_aquatic_01.ogg': '53a67513160a140daff86d859dea580d5a563339db199ca9a54849ff3f010287', 'assets/audio/sfx/enemy_hurt_aquatic_02.ogg': '65146479e772eda5a491ca1761ca235a1f2696cb94c175c88fcf9ee95422c9ff', 'assets/audio/sfx/enemy_death_aquatic_01.ogg': '6e811ab9ac04ef0dee29dddc2d5ec918de63263c31610457ad1fd481f91fc5d1', 'assets/audio/sfx/enemy_death_aquatic_02.ogg': '4b3a050a9ffe92e5ff278445d7e77da5c5daafc69b544ebbc3ae86e8dcc83f8d'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/enemy_hurt_spirit_01.ogg': '7e0038b57fb6047b208c15ce5a7037d0c6264c9ce7b84a3d3f2fe46789cb51fd', 'assets/audio/sfx/enemy_death_spirit_01.ogg': '6ed4e709c5b40597154328b4dd1ad8475f20ec71303030bbf634e780145a8ad9'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/shrine_01.ogg': '43c3a2bbfd76aa1c83d2be67ad51a81d246fab57540ffbb801c58f99021c05ef', 'assets/audio/sfx/shrine_02.ogg': '5d5699ed7232effb4ee7be76e15f482926505ada165113333fd9e0e58bcdb54b', 'assets/audio/sfx/cauldron_brew_01.ogg': '9f54bd5c7a7a02aaaa0a1e61511b1d32de4ae2d4545de134b448d96d09ad975e'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/portal_01.ogg': 'f5762c722d11c2b83c3dc0fdeb70695d52553d30166edb029a4cb7624bb9725a', 'assets/audio/sfx/portal_02.ogg': '48c0e7f98137c2a42c47b6e12a6c28dbcf1948856f2f1bc34c71b1c893138153'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/crafting_forge_01.ogg': '0f7b710531186ccd2bbf655fe13d4b8e809bd343ed84fb996ab460276ab4f3ca'}"
+    },
+    {
+      "path": "assets/third_party/sfx",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/sfx/crafting_forge_02.ogg': 'f926d94102015bc62d3fc5f58c968c77eb2e72b12badd8ef191c174b6851268a'}"
+    },
+    {
+      "path": "assets/third_party/textures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/textures/cobblestone_albedo.jpg': '300160be8b260b074ca5e0a3b2711569052dce6c3827964e11477c8408158306', 'assets/third_party/textures/cobblestone_normal.jpg': 'd0f687b15f8b46712fc7a93501e58f2f4e099035f4a0027b7e4ab43f8014a25f', 'assets/third_party/textures/cobblestone_rough.jpg': '30ef30fc9eda87148180a05716affda2366745cec93fb3c22627c2de48e5df83'}"
+    },
+    {
+      "path": "assets/third_party/textures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/textures/stone_wall_albedo.jpg': 'd6fdc2998e922facdb293b67c50c2a8c237d95667a8fef04a256b39eee56936f', 'assets/third_party/textures/stone_wall_normal.jpg': '846602fac986ff2c1aca63e0462639c8824029b81aac6ac692a4f24529eff409', 'assets/third_party/textures/stone_wall_rough.jpg': '1477d8c364f879c7f43e597c255c79e087a6cf604741b90db5d915a1d8767bc7'}"
+    },
+    {
+      "path": "assets/third_party/textures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/textures/wood_planks_albedo.jpg': '8d7d66742b404665d2a79234d5f68acf627514b61a0b9a98248a500c22a343be', 'assets/third_party/textures/wood_planks_normal.jpg': '213c397645a0185ac6a67e78171f3c149ccdf6b3b703a4077a9c6fa9924b97eb', 'assets/third_party/textures/wood_planks_rough.jpg': '39e13e86c395b2661911f14603b247fa9502501b1b94a35e36e48c7c1622e342'}"
+    },
+    {
+      "path": "assets/third_party/textures",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/textures/roof_tiles_albedo.jpg': 'dfbc98f175bf6df4a742bc8fafb7163186adcd88f361d60350c952922d12a84f', 'assets/third_party/textures/roof_tiles_normal.jpg': 'fb9d45cd22f308b9fae26372a8d26f1b17f86c2697a45fd4dfb96c7e554f6f77', 'assets/third_party/textures/roof_tiles_rough.jpg': 'd55e0cd78fc9e93cfecd35580c4b33e915a734a7333cc77a02544e93b9fd066c'}"
+    },
+    {
+      "path": "assets/third_party/ui",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "f4d83d34d1f6c741193e4acf4b3dff9531e5a67b6aa65228d00a7db72a4e0f34"
+    },
+    {
+      "path": "assets/third_party/ui",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/ui/fonts/Lato-Regular.ttf': 'd636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251', 'assets/third_party/ui/fonts/Lato-Bold.ttf': '8a0aace75d33794eece4b28187bfc1df0bbd2888b5d8a56e01788c8d65d16be1'}"
+    },
+    {
+      "path": "assets/third_party/ui",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/ui/icons/barsHorizontal.png': '3b8529604d7c8a3a28aa39709b8838031c87062a8e5a5ee0087c7e9d0357a14d', 'assets/third_party/ui/icons/checkmark.png': '00e3025322ddb4948598b7fb8d385762073de7b2b534d2cfd44372072608a92a', 'assets/third_party/ui/icons/cross.png': '8293e3758e7df2eb1c5bb8d6979cccc826e66c28f8c703e6cbb0a54a3c0efc33', 'assets/third_party/ui/icons/exclamation.png': '60faed6673976798a058071fade4861fa246638d9619a5bd261e93e766c69928', 'assets/third_party/ui/icons/gamepad.png': '409ec081344f893b7103c98ec3aec00b1709a4ee74679e3da2b877d9fb0a2275', 'assets/third_party/ui/icons/gear.png': '50b313ffe97db1733e529d5b0f5ac91eed5c0c8ffee1034bbb7766508e4f720c', 'assets/third_party/ui/icons/information.png': 'dc6909b9d262528156a8afd6247696d0ea39ff533a722ca8d3432c5957544e05', 'assets/third_party/ui/icons/locked.png': 'b83e9f3d17e94a054fa0add775e89eb6973052dca9185a4b5fface1d14cf9cd1', 'assets/third_party/ui/icons/menuList.png': '50ef2bcb14b49f4ea652416caa1a91fcfc43d4c8a02dbcbcde4485f4963c74eb', 'assets/third_party/ui/icons/multiplayer.png': 'e9c3199ee5c296f438598bf3ee959ecc476ee07ea24463702c72ce2a5356f11b', 'assets/third_party/ui/icons/power.png': 'afb30d057282be0d610e789d1dcc156a91b2f1f2d31e412041c6652ec36a8153', 'assets/third_party/ui/icons/save.png': 'a8204ded82d12288c3510c8e0c0033e04f26958ef31aba3087f67288e3e1a7ed', 'assets/third_party/ui/icons/star.png': '8e10578b82d6d46aff27a9939f4c1adccd1be6dc93c8302c9e28d281e126aae2', 'assets/third_party/ui/icons/target.png': 'afd40325569fa91bfc690856dc4c70901bbd7c2e27dedc9fe3847258c61bbc81', 'assets/third_party/ui/icons/trophy.png': '9525a3a01eb4ffddbb1c6dd9444ffa20876d18843d7ddd44e6c80d28744e8714', 'assets/third_party/ui/icons/unlocked.png': 'fd9e8d852f72f9c315eadf3448515bbfba229ec6ded636f647855f5317da6a80', 'assets/third_party/ui/icons/warning.png': 'dcd64b5bbf8073c222581e7da1ce74ad29d64762345ff5825300b823b3fba8f5', 'assets/third_party/ui/icons/wrench.png': '024ffc10111b23b5f3fcf820cbb1959942cbfe54a4466141d7d6a8df1fa21db2', 'assets/third_party/ui/icons/zoomIn.png': '249d5efc862ff82e61315dd1f776432ee588aeaf16f87019d176255ba4f5cbf6', 'assets/third_party/ui/icons/zoomOut.png': 'a5304aa80ab12e4319599799f67c088f4b6adc270dc77fee8b2ec18ee85d91a0'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/voice/cutscene/awakening_01.ogg': 'b047ff5252d8bfda5d03cf30ba6decefce6196368971c1f630767e8e4b8c70cf', 'assets/audio/voice/cutscene/prologue_00.ogg': 'f9c59d018913ca91fab069542a603fe3e557bfae06de2bc87b265ef5fa7bb37b', 'assets/audio/voice/cutscene/prologue_01.ogg': 'b82f5d8448ec05afd397e06a3e652adc6e0826db7635d84b77dc393845d1a777', 'assets/audio/voice/cutscene/prologue_02.ogg': 'febdc212d576dee93fc915b822114febbae48a17a71fb9c3b50cff1183893ff4', 'assets/audio/voice/cutscene/tinkertown_arrival_00.ogg': '85916fb9eea68490090d5de66085de6954c8b606dbe4ff0d810166a35bf50bba'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/voice/npc/npc_forgemaster_followup_00.ogg': '6f2008efdeb51834f44bdafe369f2d217f9bfb19da176bdf9a073d1b11a829e6', 'assets/audio/voice/npc/npc_forgemaster_opener_00.ogg': 'cbcd4bd297504827805a14de077bfed06bc19438a42b4a85c42f1af656f49e22', 'assets/audio/voice/npc/npc_forgemaster_opener_01.ogg': '71541ccc01ca4a9e683584a9156ba416a689acfb8f769b12cf292727f7ae80b8', 'assets/audio/voice/npc/npc_forgemaster_opener_02.ogg': '8a1be45392420ba3917940284efb566f255dcc50ae7642eac86b8108beb4a6cd', 'assets/audio/voice/npc/npc_forgemaster_standing_banner_00.ogg': '67daff124210088c3d43f6a570859ecd2f6651ff0d4643f07ddb2ad9f941ad56', 'assets/audio/voice/npc/npc_forgemaster_standing_banner_01.ogg': 'b4dd9d349110ce8e83466b2c5ec23ea4461117e513ed83237892ca9c104648bc', 'assets/audio/voice/npc/npc_forgemaster_standing_distrusted.ogg': '19a2e91968627a02f11842b03854216e78b1617ed864695bcbd2e9293c9dd09f', 'assets/audio/voice/npc/npc_forgemaster_standing_favored.ogg': '3ca252ba99919ae2cbc8d97b7a468911562a21905deb08c5df832202dba9049b', 'assets/audio/voice/npc/npc_forgemaster_standing_honored.ogg': '38e2c41fdad2ffda4f46c920e3e7749aa1bbda5cf9be6c81917839628e23834e', 'assets/audio/voice/npc/npc_forgemaster_standing_neutral.ogg': 'deefc0f329cabc6416fcf20c93745e720795c4e6292f7b9c51326126a0f1c88c', 'assets/audio/voice/npc/npc_forgemaster_standing_wary.ogg': '14e75d020845c3ae6e13d09c85d9270a8ccb80dac15209bd73e4ec058303553c', 'assets/audio/voice/villain/obsidian_oni_taunt_00.ogg': '8e20b9ba6153585aab5d2fb41494e84774ae0d71cef1cdd96e29ebc843eb22bd', 'assets/audio/voice/villain/obsidian_oni_taunt_01.ogg': '4f37a48ed134d43498611cca67d24ddf2e78df1672a7f62d29a81d65420e61f9', 'assets/audio/voice/villain/obsidian_oni_taunt_02.ogg': 'd4b6f78cb0476ae03b68626afe560cab63ef9926227ae8e0245bf58aec756359', 'assets/audio/voice/villain/oni_hanpon_taunt_00.ogg': '1ece6a19f16d70ecfb20d06ac8f6471ac031efd42011f40d7ff7a55b59da1d31', 'assets/audio/voice/villain/oni_hanpon_taunt_01.ogg': 'b23f17ebc94df51e2e67b7fdc28a4340e4c41c18c14762028d3759bc3586eda5', 'assets/audio/voice/villain/oni_hanpon_taunt_02.ogg': 'e8681b186eebd485009a678b1dd38c9b301c3b5e51576db6117e13deac428e4e'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/voice/cutscene/tinkertown_arrival_01.ogg': '8f43133e6dae5eab19dd5187e0d70563756afc667b03306cc7693ace0b2dfe0d', 'assets/audio/voice/npc/npc_orin_followup_00.ogg': '0d7f1c15b608a6ea68fc7eefd3a0e436790bd0d6c4d46788ff39cf750accb563', 'assets/audio/voice/npc/npc_orin_opener_00.ogg': '9da180f5c24c7213a7e63186ba211a4e48461f352450c1b45185c7432ccf4406', 'assets/audio/voice/npc/npc_orin_opener_01.ogg': 'd1e97937cef98d4a9b4eeb0b6c6361486c5f97ce4c36742a988ffb9568fc2372', 'assets/audio/voice/player/player_male_attack_heavy_00.ogg': '2bc0e4888f4d1d298ced3020153218cf2e104c89328b1686e4760a4b847463f5', 'assets/audio/voice/player/player_male_attack_heavy_01.ogg': '9e62ce76ea702020aa2d6f2c7205f0c9a89a1caa048961b95ed51182090a1ab0', 'assets/audio/voice/player/player_male_attack_light_00.ogg': '0331294d3d4a7aebd79a9216419c98dac173caa00736bb26190a07f41bfb4b16', 'assets/audio/voice/player/player_male_attack_light_01.ogg': '0656b853670218ef59c1c03b1884e24c7c436eb404a0de1b47946ca88f76c4b7', 'assets/audio/voice/player/player_male_dodge_00.ogg': '00dc1d53502b853b540cbdba1e41ab5d205622b72880fee29ae9a9d98d500caa', 'assets/audio/voice/player/player_male_dodge_01.ogg': 'f28d79203c6c9b4e8cbb71355cbdad89db4661f973f93105f6ccd55b313b1335', 'assets/audio/voice/player/player_male_hurt_00.ogg': 'd3f2788c70269532f2000d495baefb7b6ddfcda7f4509859abe53011de74aaa2', 'assets/audio/voice/player/player_male_hurt_01.ogg': '1d39467c6b1865e1c76cabf8d29df3303eed8e5d9d96ab559e68d51fdef02263', 'assets/audio/voice/player/player_male_level_up_00.ogg': 'b02c1b88a50981459b60b486fd8fb315ed3f4b37a48cb029591773d3160784fe', 'assets/audio/voice/player/player_male_parry_00.ogg': 'bc3ba52beca7666bc3f12657f785e05f877f35e5b0c9a3c227ceb60b117d5977', 'assets/audio/voice/player/player_male_parry_01.ogg': '3e8a67a10b23b87167736166b4249f9bbeff9d9c161128b876ad3f031918b64e', 'assets/audio/voice/player/player_male_shrine_awaken_00.ogg': 'd2b243caf2984ed422d8cbff201265d32b5704ff94675e3ab1a9d48bd84e17bd', 'assets/audio/voice/whisper/whisper_dawnlight_hub_plaza_03.ogg': '38121bafbae1fdbc3eaa8f09ca518f0951a5399a7abc627945b5cf1493130f53', 'assets/audio/voice/whisper/whisper_obsidian_ashlands_01.ogg': '9a2284b5fa0d2c6a5145a6780451344315adacf3e64e34f04999b7ea47c76a1c', 'assets/audio/voice/whisper/whisper_tinkertown_clockwork_district_00.ogg': 'c43624f9ae8c7da3a78e42c78ad17d8e120dcb563f174a78224225837500ce3a'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/voice/npc/npc_merchant_followup_00.ogg': 'f57786250c3c2a4056296e5ee5e3366bbf127984b8ea50a418ec418c165f7d92', 'assets/audio/voice/npc/npc_merchant_opener_00.ogg': '976f19c5fc16809359cf3983ec0a12c8b8d22e728173a2531e02332fefb327a0', 'assets/audio/voice/npc/npc_merchant_opener_01.ogg': '96d9c0ca34177b918a066374c954d71c2aa434bebae2c014de1a29c946f0f64e', 'assets/audio/voice/npc/npc_merchant_standing_banner_00.ogg': '8055c4ea5a2cbf7b2ae038210405749c76a6ee841e2731840e8985dfac290c49', 'assets/audio/voice/npc/npc_merchant_standing_banner_01.ogg': 'f67fbd2607e0177a8661762f1e3d6db68d78555688a9ae7bc0b876475e6f0de2', 'assets/audio/voice/npc/npc_merchant_standing_distrusted.ogg': '60531b2a1a5c3362845f971729b84069ffda0a67f693dae1ea809747fd189bde', 'assets/audio/voice/npc/npc_merchant_standing_favored.ogg': '7d67e52dd10f95d4706f1268dc28ff2d31246c32f6e3ecde65633b90d4c61e0f', 'assets/audio/voice/npc/npc_merchant_standing_honored.ogg': 'bb0f988dc1258183d52d514aba75be08778dc3c622f320668030c3e9ddc6039f', 'assets/audio/voice/npc/npc_merchant_standing_neutral.ogg': '7b6ff983577c324c1ea3259b7039af057721d7650392884a583a19ac756cfd66', 'assets/audio/voice/npc/npc_merchant_standing_wary.ogg': '5f60fc6d015c9f0c7107b19c65aefa3641b650806025196f59d97d6108428c4d', 'assets/audio/voice/whisper/whisper_emerald_whisperwoods_00.ogg': '70978edf01330bf6d58f390ad1d0e61a7378b2d404eb03729e099894d4453730', 'assets/audio/voice/whisper/whisper_frostpeak_tundra_01.ogg': 'e4763739fb1f7d59b6f0a9afe329d4442e031eb56507fdbeb029ea83daab027c'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/voice/npc/npc_observation_tutor_followup_00.ogg': 'b45f347847a930517d1646a3a5e1d4478de41f6c960db13d0d444e2a33d1a6c4', 'assets/audio/voice/npc/npc_observation_tutor_opener_00.ogg': '1c4985308b4deaca1ec813ba4e9ad6268aa63b67aa6200f6fc73d91fc88255e3', 'assets/audio/voice/npc/npc_observation_tutor_opener_01.ogg': '693b7e8f3a5c701ea7466ddf2bfbef57ffd1fc56b2fad3fb3ac3833e3a4d424f', 'assets/audio/voice/whisper/whisper_dawnlight_hub_plaza_00.ogg': '68ec00f0df3c171c2848cb2f39e20f4069b683618ecda1eb35120cb6b0d9e8c4', 'assets/audio/voice/whisper/whisper_sunscorch_desert_01.ogg': 'de9e2c1aabccc785cf661a16ef72ae906656a1d12642a2fba83580ac96d57b5d'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/voice/npc/npc_constable_opener_00.ogg': '8925d2d05c60737c6e45dc742ae42e57a936915920e08e44e97cc1d42f235419', 'assets/audio/voice/npc/npc_constable_opener_01.ogg': '9a7fffee97fbe99c20ad143ed4e6f39c7424c65824061bf2763183b68c1c8680', 'assets/audio/voice/npc/npc_constable_standing_banner_00.ogg': '14d6be9dd23a23e901d4b63cc0886ecd57217612164251bf3f31d13804db6245', 'assets/audio/voice/npc/npc_constable_standing_banner_01.ogg': '3fbac1e285818741c530fbbb1dc8db9b95357c7ee959f214a485b52868a69b5a', 'assets/audio/voice/npc/npc_constable_standing_distrusted.ogg': 'e609c91a55116179020c3a145d10115b8a908870c92e00a7fc6ffb530ed434bb', 'assets/audio/voice/npc/npc_constable_standing_favored.ogg': '5123e5d8bfadf0008d7c296b21b1a9e6203ef34ba63af1aaa5dd783120a9b1bc', 'assets/audio/voice/npc/npc_constable_standing_honored.ogg': 'b7d11490de1bf9f12f18055182b9cdb2f8efe4b6f36dd6af741fd416e450ff89', 'assets/audio/voice/npc/npc_constable_standing_neutral.ogg': '4afce8e90b2f404542a931ea4f5e44489a7d43065c38928ab70c4be1a8dae819', 'assets/audio/voice/npc/npc_constable_standing_wary.ogg': '1a29593435cb507412c613e1381b6125958c8e6f590abb51668b8c3fce78d39e', 'assets/audio/voice/npc/townsfolk_opener_00.ogg': '4c0c6f3c59b95557357d769498e1f4571bb9e9ff3e8c36841337f7a0a7a5e2db', 'assets/audio/voice/npc/townsfolk_standing_banner_00.ogg': '48ce9cd59df9f5cd147cb9620c568a3dd5f56e9956cbb9a1ea8feb113811bb10', 'assets/audio/voice/npc/townsfolk_standing_banner_01.ogg': 'a2384f7b9bbc8ad8e32fc48f8c6504593a5d7079f3446e5ad61891fcedf89af5', 'assets/audio/voice/npc/townsfolk_standing_distrusted.ogg': 'f16c6ef00db397fdbb211f4b87030452afbcf5c3e430130b0441d6ae02fd60fb', 'assets/audio/voice/npc/townsfolk_standing_favored.ogg': '0ae45836e3927eb8199e2ffbb0cb014286fef172670f339a9fd873e60c6b1770', 'assets/audio/voice/npc/townsfolk_standing_honored.ogg': '121f3007fb9b30651d817d247e10c8c0f58984f8aec9810d12f6fc336bdf8f7f', 'assets/audio/voice/npc/townsfolk_standing_neutral.ogg': 'a6cccf918bcd7b7932c7ded15f122ebc1efc81dd9a543f6c5714e8672ba0fa95', 'assets/audio/voice/npc/townsfolk_standing_wary.ogg': '76b1a9fb89f268192ba10734fdfbab4eb0989b75b309ff8619a0b5631260f2a2', 'assets/audio/voice/whisper/whisper_dawnlight_hub_plaza_02.ogg': 'f053a7ad252843181edbd4eedc1c2c5a8bd5d77abd3efba24f9ed3f458c45dd9', 'assets/audio/voice/whisper/whisper_obsidian_ashlands_00.ogg': '85806be0f24b7f22069f59436277bb4011e51befe809bff15e424e68719f9dca', 'assets/audio/voice/whisper/whisper_sunscorch_desert_00.ogg': 'c39027def30141df2c53e232c84b5ab302378f6712ab175855d460b722933c48', 'assets/audio/voice/whisper/whisper_tinkertown_clockwork_district_02.ogg': '972beacc4c1fc323ab2d2181696416c864a9c04806ed872f9cdf04e11b8d684c'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/voice/npc/npc_barkeep_opener_00.ogg': '9a8fa9412a1ac285854f17d3627f11f8c17e6712ca163808fbb95a9aede076bb', 'assets/audio/voice/npc/npc_barkeep_opener_01.ogg': '77ae79671b81437b8c268e927c662358b8a92f974fd5389fc08ba22860c90a33', 'assets/audio/voice/npc/npc_barkeep_standing_banner_00.ogg': '9302faec7ddfe9dcb6d9d7a47853de9cfab2ad5ba9beb0ffe7dc1a0fa8c8acb1', 'assets/audio/voice/npc/npc_barkeep_standing_banner_01.ogg': '24d7ae6ec58c83a2db8168bc2deff79cd5df9aceaead1aa370f23b0cc0e82bc0', 'assets/audio/voice/npc/npc_barkeep_standing_distrusted.ogg': 'c3e43ad0bb36b272fff2819bd1f98eb9bcc0c6fff48612094408caeb8c3a1b56', 'assets/audio/voice/npc/npc_barkeep_standing_favored.ogg': '7cb4c20b28841e13a9fab8a8494dc446d2d98b79760a51bbb0669b8bc8387108', 'assets/audio/voice/npc/npc_barkeep_standing_honored.ogg': 'eae4a33756e2bbcc78b26a8d0acd807f87825dea56eab6d3757e7cffdc5d4f71', 'assets/audio/voice/npc/npc_barkeep_standing_neutral.ogg': '02b6dd044bf6c43a88ca1a6a3d10144ffa20ab0be90d0a6ad872f7f333ec2327', 'assets/audio/voice/npc/npc_barkeep_standing_wary.ogg': 'e9cdccd784d5202f21fc5fffc60ea93f3f44e20d6a3930202f613b1ac1203fdf', 'assets/audio/voice/villain/alley_gargoyle_taunt_00.ogg': '0bc77bd5ed4bafd21cbb94a904fd5ee0e99c1aea8903235bc291568e7ebc16b7', 'assets/audio/voice/villain/alley_gargoyle_taunt_01.ogg': '5164144f9c23470dca72df006064c952b539ce1c0f7b8f0b8c2a8e3d36ab4f89', 'assets/audio/voice/villain/alley_gargoyle_taunt_02.ogg': 'd0060ccebe3697c84de9228dea8ebd2f3488ce13d625953c64f19be490e9710f'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/voice/npc/alchemist_pathway_abyssal_maw.ogg': 'e141c28022e1ab4dd80b5c79b5b7b3c0061c1a8b091c429257d74bc2e6d91a7f', 'assets/audio/voice/npc/alchemist_pathway_arcane_hermit.ogg': '19d834f46dbf784c572fa9933942b16b8e1d571b01ac2ef780c06c401d6c53a8', 'assets/audio/voice/npc/alchemist_pathway_ash_nomad.ogg': '444a499f40588f2ed54ce88058899a2955bae57c25e1b3b3df62320f0b9a1639', 'assets/audio/voice/npc/alchemist_pathway_bound_wraith.ogg': 'ea47c94092276e9e97d42b906aa81d526893e8db7589140fee96edab9d8e95f6', 'assets/audio/voice/npc/alchemist_pathway_calamity_witch.ogg': 'e5d33f86516d9dcc5bec041ef72547d16643ffd95b0865febb97f84f69084f93', 'assets/audio/voice/npc/alchemist_pathway_chronos_weaver.ogg': '7262e5efc3f487609de5de3aa9109a96f55a8a7a8e63e03772d07ccee44a043f', 'assets/audio/voice/npc/alchemist_pathway_crimson_lunar.ogg': 'f16a72c36a07f3b51c6efaa8e421e3b9319766d41ce11c345e5f1cab5bcc306f', 'assets/audio/voice/npc/alchemist_pathway_dusk_colossus.ogg': '94a34b7b360c5fc45d4d5ce723694c2333d522db0b24dd8dbbc01558685f3cc4', 'assets/audio/voice/npc/alchemist_pathway_fate_spinner.ogg': '822b3303dfdf49021d5da7725f888f6764844208f2f97a8b0f55217b24e01cc5', 'assets/audio/voice/npc/alchemist_pathway_forge_savant.ogg': 'd10d9386ca54961d1581071f747a1c1e27798e7ffeba5169c7b8a388a15cea65', 'assets/audio/voice/npc/alchemist_pathway_gilded_miser.ogg': 'df16f87cbcb8e176c16b5613f8da55d3c8dcee383637f68b718d127a62c5a7ad', 'assets/audio/voice/npc/alchemist_pathway_iron_orator.ogg': 'c1194da89b837646536e55a6911b940f0c23147af8c0139e07482474374a50a3', 'assets/audio/voice/npc/alchemist_pathway_ivory_scholar.ogg': '33b30cc41e1b037518d0f58c76009aac7039092b2b411bb9fc4cc6f56dd8b1f0', 'assets/audio/voice/npc/alchemist_pathway_law_arbiter.ogg': '2e7594777e28c2d7a11f5ff4d5cfa64e950fb31cdc52e3bec2fff7eafd313e87', 'assets/audio/voice/npc/alchemist_pathway_mind_architect.ogg': '654eae75ae56c8295c6d24b5ad3365cca60bf7363dba59a7d662bc3b865cf988', 'assets/audio/voice/npc/alchemist_pathway_mirage_dancer.ogg': '6357de1c3f10321dffea5831fac8b0b4fa6b0e517cbf3f2bf2f7b9d5dd7ca4d5', 'assets/audio/voice/npc/alchemist_pathway_nocturne_veil.ogg': 'a91aed35ff868700aeaafd45258363b9a69fe10278e3d40635a5eac9539a2d54', 'assets/audio/voice/npc/alchemist_pathway_pale_ferryman.ogg': '05dd6ee438ada1750f8ea3c0a0eb1360d23d3415b462180bc684bb7d8d2a6fe7', 'assets/audio/voice/npc/alchemist_pathway_penitent_shade.ogg': '488b11e6ac086b6a62301ac793aa6b8568e561f9e0d70e252c5de154edc663d5', 'assets/audio/voice/npc/alchemist_pathway_rift_walker.ogg': '513c7c34f7b839804f4155912bf5b7f0abec547d8b97bc0a468bd5aac105c9c6', 'assets/audio/voice/npc/alchemist_pathway_seer_of_fog.ogg': '425c15f2813845f9a9eb6e793922225f9906f23e7d7ba74c4fea8af2e1111b96', 'assets/audio/voice/npc/alchemist_pathway_shadow_sovereign.ogg': 'd5c8378c2b45ce05ec693ec28fadd47c5296c253cd3805d72e9e4c9c318c1c2a', 'assets/audio/voice/npc/alchemist_pathway_solar_herald.ogg': 'dca6cc5b366ec79184278854f4be9871e4f4b2f22f40c8a4d25a5ed38cc10ed8', 'assets/audio/voice/npc/alchemist_pathway_soul_broker.ogg': '265291d029a7ae84c1b9a10b636208b347fa631c0cb88114667b4d4e220a1d8b', 'assets/audio/voice/npc/alchemist_pathway_star_magistrate.ogg': '822e6486ba1a597e093dc77a283ba4347f280c69e806f20757a8d625d78c92b9', 'assets/audio/voice/npc/alchemist_pathway_tempest_sovereign.ogg': '35658fc3da32f7724731d7f39925733c75ba4c9631ea191e7b882053f88ea015', 'assets/audio/voice/npc/alchemist_pathway_thorn_penitent.ogg': '2a18cfd28816d4c0afb10d298c82e402021fb4eed3f6b8aeae42f39116afab5e', 'assets/audio/voice/npc/alchemist_pathway_unawakened_mortal.ogg': 'bd8be8441b96a19c75ec6094eb775b5f81376218419bea151dba03d5640b0cad', 'assets/audio/voice/npc/alchemist_pathway_verdant_matron.ogg': '144384d0911b90053ad3f6d583d017af45868c8f9fcaa683b46253ea0e3c5008', 'assets/audio/voice/npc/alchemist_pathway_waking_dreamer.ogg': '4eb93fe7796c1a0343ed06d3447652f55e28368c229235fd8d84e86c9098533c', 'assets/audio/voice/npc/alchemist_pathway_war_marshal.ogg': '6e25103a34106519df824a899877dde161c1a3f83b0f68d1274c81ff6d8a8cca', 'assets/audio/voice/npc/npc_alchemist_followup_00.ogg': 'e569f5e30a197868c63b71838ef708d16743aecaed5ab6add11a6ed77a5226e9', 'assets/audio/voice/npc/npc_alchemist_opener_00.ogg': 'f1e9901566eaa53b9d8bb14d5f75464eac4b3ac7dadd5f1bbbdcb9c484260f08', 'assets/audio/voice/npc/npc_vane_opener_00.ogg': 'c478e2f557794be9fac0e832e6f475514fbb80a43bb9cf524822ef26cf48b975', 'assets/audio/voice/npc/npc_vane_opener_01.ogg': '4aabd84e523382e7037731245f05f10def7419380e51b1d9186c0c168099a415', 'assets/audio/voice/player/player_neutral_attack_heavy_00.ogg': '4ab8a4196eb975c859e0887fc7b2749634712d338b9df95f0cf82a83e9c4c6ce', 'assets/audio/voice/player/player_neutral_attack_heavy_01.ogg': 'f03ec658cbd483e26ea22c24d8f992209d719c492607b4fec6de8745b1245cd1', 'assets/audio/voice/player/player_neutral_attack_light_00.ogg': '3496885a171c92487a6e41a9a77fcb5e9b5c40745de91df1ad06336c149a8fcf', 'assets/audio/voice/player/player_neutral_attack_light_01.ogg': 'c946b931a0562721a5dac1cf9ce7482bb0bdfc0bbf7fccce09ce381688d38a00', 'assets/audio/voice/player/player_neutral_dodge_00.ogg': '4645ed048e4da61548baf73854c3a484b7a4a3d73691e2711a13920fb9ffd000', 'assets/audio/voice/player/player_neutral_dodge_01.ogg': '57ef5adf8650c68bb283d37d320eaeadd5d975efb56bb3e733700e8c4c3e5bb8', 'assets/audio/voice/player/player_neutral_hurt_00.ogg': 'd4dd9c82a4fe9f1f73b39755a128305104bd6f6f10abfa137e812118bf76a4e4', 'assets/audio/voice/player/player_neutral_hurt_01.ogg': '1e6d3b0d79cd18fa8fcebe1364a4caddcbf56c15fb2a46dc8232fc3ca6760fd4', 'assets/audio/voice/player/player_neutral_level_up_00.ogg': '7c4a275254820faa8ff652a94e1ee7022ac66005497844a851fd3337d5447d6a', 'assets/audio/voice/player/player_neutral_parry_00.ogg': '2aa8f0c9a48bec0ae8bfeda69372e7c68dac7b6582d42212d9e990ae665cb400', 'assets/audio/voice/player/player_neutral_parry_01.ogg': 'ff48cb54976cc1c43619902c2005741415ab39455baef3bfc44405b17ac67408', 'assets/audio/voice/player/player_neutral_shrine_awaken_00.ogg': 'd9f0fdf5f6e1fffb8e60194a13e2982e85c7b7c4e31687d12fa34fd06de6242c', 'assets/audio/voice/villain/oni_tennen_suit_taunt_00.ogg': '6847d7ee605590283cb7481d367882feed40edfd720de84774c4e58c44b6ef70', 'assets/audio/voice/villain/oni_tennen_suit_taunt_01.ogg': 'a3750863411688c74e80b0abf04b7dbf1f43b14c16d7f875dd423cce14472d7b', 'assets/audio/voice/villain/oni_tennen_suit_taunt_02.ogg': 'a74b62504a4ffc37f1f5095622381dbd1d271f03f3c262074e3061d3a373d437'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/voice/cutscene/awakening_00.ogg': 'a2ddb4c72f67036473fb88258a7ed74c073c6ab99f8d12ddaecf64f5e40dfb2e', 'assets/audio/voice/npc/npc_oracle_opener_00.ogg': 'c291e01947fd684b0c687912aa2c15de5332ea77e94f26b33feea3cfb2144818', 'assets/audio/voice/npc/npc_oracle_opener_01.ogg': '1924ad4db008986ebb1644204aafd7bc42e0df4c9dd8086a86e5e03660c121b4', 'assets/audio/voice/npc/npc_oracle_opener_02.ogg': '7ce54639a03e048213bb3fb9266cfae0b5dd518b4a9a66bbdbaef39f8c5a94c9'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/voice/npc/npc_archivist_followup_00.ogg': 'a5dbede4a0ce72e916b7b14dd9a2d86d95d130470e65e956d288d05381b9fada', 'assets/audio/voice/npc/npc_archivist_opener_00.ogg': 'b773ee28bbec9c31436e9eef87bd21614537e492055b7c35328f6f13359b7e38', 'assets/audio/voice/npc/npc_archivist_opener_01.ogg': 'fa09587dc7e41b5248abf2dbcdad6741d6c5d9fea98c468a8c4ea0e40ca0b5e9', 'assets/audio/voice/npc/npc_tilda_opener_00.ogg': 'afb2540393c6ce1b2eb00465e5956b8b51777bb4fd9773fbe53b88c79156fa79', 'assets/audio/voice/npc/npc_tilda_opener_01.ogg': '56c6a58fa7ee5974bcc877246cc7ba9fb3a84caf4634db06180871ec8b79a087', 'assets/audio/voice/whisper/whisper_dawnlight_hub_plaza_01.ogg': '34f20205612b40590748bfc278ffab8d55a3742688dd66ffc98a414ab7989d4c', 'assets/audio/voice/whisper/whisper_emerald_whisperwoods_01.ogg': '2d17f079b9d7f75db28a702c9403f82e25ef1deff07ca2a5df65a598b444dbc9', 'assets/audio/voice/whisper/whisper_harbor_of_dawn_00.ogg': '7f022d24ed0336de6078d698b400672e2b20696bc6342e7d993a0d31ebad9b19'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/audio/voice/npc/npc_armament_tutor_followup_00.ogg': '0d7aa216b2dcc785e1a202176045e8be8b87728e9e4096f70472442987dc263d', 'assets/audio/voice/npc/npc_armament_tutor_opener_00.ogg': '323ac0fb324be4afaa9a9976ed2b9f3ceece18e05d54bd74b45b7152657cf430', 'assets/audio/voice/npc/npc_armament_tutor_opener_01.ogg': 'b94e6e2b90918a770abf4e972350c70dd3e3cf3a32e192b878c1cb059c3c8668', 'assets/audio/voice/npc/npc_bjorn_opener_00.ogg': '0a2555cdb01165534c0acbca64cc4743db844b0fe656179409a5ab973edd2c1d', 'assets/audio/voice/npc/npc_bjorn_opener_01.ogg': '120c4b90357a08e1cdc442d39d58b62df2d405597d77259cb38d86c2f07d3f0b', 'assets/audio/voice/npc/npc_captain_followup_00.ogg': 'ec00f68f0772a571d07fb0a2f23bf0a731bb5a9c95e107ca72c6d03212d2bc93', 'assets/audio/voice/npc/npc_captain_opener_00.ogg': 'd57b3284df3b46d947766891dedec17e8a114887159a64b43d6aa477fdaa6697', 'assets/audio/voice/npc/npc_captain_opener_01.ogg': '3be411ad71cd9fb39db5e760a83b753ea0c2f08b339a9ae1f13fc4a19a5c6797', 'assets/audio/voice/npc/npc_isolde_opener_00.ogg': '38536a199aa0760b2473aac4b20f94c33bd4ca247b11eca7de6c6935aef5d236', 'assets/audio/voice/npc/npc_isolde_opener_01.ogg': '609854acad86274677e3c5c70f18fdb4f3935547c0837052cfc523a61241c646', 'assets/audio/voice/npc/npc_rell_opener_00.ogg': 'ad715f5c5d9390ea246a17ac6409c0798e7b297cbd3ffea919cdc9a7f56e5a69', 'assets/audio/voice/npc/npc_rell_opener_01.ogg': '7a5fcd4a4d8fb90db4e1ba9a2c66d26a3199d93713b40139c5586bc4afd72120', 'assets/audio/voice/npc/npc_rell_standing_banner_00.ogg': '13a7c26e2edafa695ec5aabc829616f3f4fb5037a3fa76e474cc2cecb7b2c652', 'assets/audio/voice/npc/npc_rell_standing_banner_01.ogg': 'd285fcf6c5da7d2d8f18ded39d2f00b95f3a76363fad55061a1e7dd0d3bec972', 'assets/audio/voice/npc/npc_rell_standing_distrusted.ogg': '2474ab121c4cb5a3fa44379627127d901d80f5108046d4878555c9b7d90a318d', 'assets/audio/voice/npc/npc_rell_standing_favored.ogg': '2495af7c988a420b746739bfa38f5b87375f8ed0a326acd94d3044fb13302fee', 'assets/audio/voice/npc/npc_rell_standing_honored.ogg': 'b88a13ba763bc5f5f36803edd8ef19c6a706dd4d577665f18c92c80cca86833b', 'assets/audio/voice/npc/npc_rell_standing_neutral.ogg': '2d90a103dc943ecbed4bd714cbd5cab249c08145fddcb97f135e8b20cdeb85dd', 'assets/audio/voice/npc/npc_rell_standing_wary.ogg': '5588bcb9de80862b7566251833c812b1895149f276e1bc0d57f0e013951e2ec1', 'assets/audio/voice/npc/npc_sylva_opener_00.ogg': '5d92a3ce242e1b8423337bba2ef1e617887a5bdfea80ffb7987b075abc877af6', 'assets/audio/voice/npc/npc_sylva_opener_01.ogg': 'a275c1522adcde20dc2bbb1b08e3fd183ab3579dc2246c8668e0c177a7b67424', 'assets/audio/voice/npc/npc_tariq_opener_00.ogg': '95d53b3e0bc24918c88c94b4cfbdf470a0a23fe838de4e093eceaa7b8964465b', 'assets/audio/voice/npc/npc_tariq_opener_01.ogg': '25b1aa9dd0bfbba8d0eedc170bb20e4c1020d434f856c0b504cd5865ac7143d2', 'assets/audio/voice/npc/npc_tariq_standing_banner_00.ogg': 'e8b0c2c191998d720920b9889207130a6264ab7b0bda8385af178c49d8cb7b7d', 'assets/audio/voice/npc/npc_tariq_standing_banner_01.ogg': '73b6447c20d1c8d50a9bc4b0d490472d944e9d5b868fdb66085874025ba7d860', 'assets/audio/voice/npc/npc_tariq_standing_distrusted.ogg': '23faf88d33faec304801e85728db434c0f139f3c798eefdf8b5ccb49aeddfbb3', 'assets/audio/voice/npc/npc_tariq_standing_favored.ogg': 'e755349927c8ae37ebbb6b89e7f39adafae71323c6046bbdd465bb49fc578882', 'assets/audio/voice/npc/npc_tariq_standing_honored.ogg': '16309ab9b2e0b7be9ed9734b86c9b8a000de2458af6c2aca259c9b1140c2d04e', 'assets/audio/voice/npc/npc_tariq_standing_neutral.ogg': 'fdb1e3f36846be2342e75fcb5903ecf1de1bc84bf829733dee4c8969dfe02ab4', 'assets/audio/voice/npc/npc_tariq_standing_wary.ogg': '72791f7cca9f1e993c8537edbc3664cbc47fc456b6f5f1bc736b230e2dbfa496', 'assets/audio/voice/player/player_female_attack_heavy_00.ogg': '999afe33d052b2f72fbbc29ffefda695da31b6c3db7e002fe19b348b19ccdff8', 'assets/audio/voice/player/player_female_attack_heavy_01.ogg': '92cb5c9306d4498127a94e8c2e6618017fd9897c32d3b46e1626727b036d18a1', 'assets/audio/voice/player/player_female_attack_light_00.ogg': '761493dd1d63063e311b586f7810d1e058e401770446f9377c33fbf6303cbc5e', 'assets/audio/voice/player/player_female_attack_light_01.ogg': '338a0692a1beeffa992f743a1ce4529db58123acbf64cdf4ce0d79aab165b174', 'assets/audio/voice/player/player_female_dodge_00.ogg': '91313409c8283899e46ac715724301568ebc05ba59695f9cbf5103e2fa9ec793', 'assets/audio/voice/player/player_female_dodge_01.ogg': 'f3f68e4d4bf89da2023677a58e95fb4cb7a6f88d7d6da1d7eaab5e526ab7d8e0', 'assets/audio/voice/player/player_female_hurt_00.ogg': '125e8bdbd9111d8b4da9ea85c38a69b58a252c958cc12791be948e728738e904', 'assets/audio/voice/player/player_female_hurt_01.ogg': '89066ac1097af0cdff23bc47deace1b4171dafa27efb2a157b32fa379c1f612a', 'assets/audio/voice/player/player_female_level_up_00.ogg': 'bb0e65997fdecef84abb162a074fcc73f6ecde1776369f0963c1c74e04417f55', 'assets/audio/voice/player/player_female_parry_00.ogg': '3bdaa8606bea2363732489f477bba56193bf66bb4f9217053e4905e68136d0db', 'assets/audio/voice/player/player_female_parry_01.ogg': '6438d1e0b9594f251bcf8a9789fe5fc0209fdf3ef7dfdf64a8913b8b06593c38', 'assets/audio/voice/player/player_female_shrine_awaken_00.ogg': 'dab4e88c8d418510ad660842fd91e4c41d22ad9ff52c7480860b7cb0f79a628e', 'assets/audio/voice/villain/alpha_taros_rex_taunt_00.ogg': 'cb3f8abd448d133a6db77d9bf09327c855d71e4d9fe0f015a976083324c622c2', 'assets/audio/voice/villain/alpha_taros_rex_taunt_01.ogg': '99f3e670a03bcf9350124765e8dcacdd42381554317ba614805c705b1384ded4', 'assets/audio/voice/villain/alpha_taros_rex_taunt_02.ogg': '02a5f81a6831d33c081cbcf7b075e5edcfe7685752a3f0f1a5811f15b4f314f1', 'assets/audio/voice/villain/alpha_taros_rex_taunt_03.ogg': '4484269efac2799e30e8699946708a2d520b0fcdae788f46012491adfc5166c0', 'assets/audio/voice/whisper/whisper_frostpeak_tundra_00.ogg': '6edbe98ee7ab8bcc694845ec32529117f49940e0bcbee3f324f76a0c75255425', 'assets/audio/voice/whisper/whisper_harbor_of_dawn_01.ogg': '6cc1e342e4c80fa6f795f4997a16a582a2f16a4270dbebc3a9425af91e48f056', 'assets/audio/voice/whisper/whisper_tinkertown_clockwork_district_01.ogg': '1b6dd1e95055a1beadc69327567bdffacd8ca0a3f9d62c2bed7c5eed02bc90ff'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/voices/real_human/heroic_baritone/attack_0.ogg': '635ff44c98f84fcbbff1d719d8753fecf53c0a509f5422a22be9ef0080156e87', 'assets/third_party/voices/real_human/heroic_baritone/attack_1.ogg': '07a4f6973a1457093bf131f399b7fb7860bf48dad0e4abc3cf8764d4a581617e', 'assets/third_party/voices/real_human/heroic_baritone/attack_2.ogg': '896023a9ab39b2b5bffc5c9ec009bd1194af3c6819367921bdf87ff7ba21734e', 'assets/third_party/voices/real_human/heroic_baritone/dodge_0.ogg': '620f46dbd23583d3de8b590c720f56eefa7a25483334464aa1de20ec867cfe90', 'assets/third_party/voices/real_human/heroic_baritone/dodge_1.ogg': 'e521f0ee487311127f618be5ed29cd205f1405923c7d15840f6d33469656ab31', 'assets/third_party/voices/real_human/heroic_baritone/greeting_0.ogg': '3ea523bee83153a9fa1cd116ccb97c050e78577435e9c5e768e0f5c5d4cb00d1', 'assets/third_party/voices/real_human/heroic_baritone/heavy_0.ogg': '8c5aad3ab6067a6967b4b01cf595c4b7aeecee9a0c7b1e6be6a51038fe4b1943', 'assets/third_party/voices/real_human/heroic_baritone/heavy_1.ogg': '58bb4ec9446af7ebc1c3212cb4db25ccd40add68edc169d375e19848befb6779', 'assets/third_party/voices/real_human/heroic_baritone/hurt_0.ogg': '458521a4efa51b2f6872e845ae3bc50a3de4dff15b3b706f1f946f0ecb4f6612', 'assets/third_party/voices/real_human/heroic_baritone/hurt_1.ogg': '77ad08f351c68a40b14ba86987d354add51ce61a3cae8a32eac396aa61773972', 'assets/third_party/voices/real_human/heroic_baritone/hurt_2.ogg': '01faa84a129ba701e33106d8cd0ed95705eb4707d72a381b942033490fb595de', 'assets/third_party/voices/real_human/heroic_baritone/parry_0.ogg': 'b0be9de3a3839e1bbf2465ec0aac2517d3ee6743188f72694868b233f596bd2b', 'assets/third_party/voices/real_human/heroic_baritone/victory_0.ogg': 'e07a3e2ae7af0d97979e9204babb831c57d541c5983c5d6033f8f3e7a7ce33a6', 'assets/third_party/voices/real_human/heroic_baritone/victory_1.ogg': '5ceddae86f49c88faa4a0e68cee3593a6b121e2fc5cd5ac9b9ed9852efaac17d', 'assets/third_party/voices/real_human/npc_male/greet_0.ogg': 'b27f0f250667f6c03d8bf0461f5dd1bda2fc52e13995bd483f732071a70ebe23', 'assets/third_party/voices/real_human/npc_male/theft_0.ogg': '64976b26856128490577a6e54e3ad70dd14db3ac617e0d8cc1b959b9e4c319cd', 'assets/third_party/voices/real_human/npc_male/theft_1.ogg': '8d95c7a5e8481163cc9049f8c1392da11351192b2d23984061ca5c0977ebf950', 'assets/third_party/voices/real_human/npc_male/trade_0.ogg': '0716e43b3846f4eb8ed57c8d1c0f31b969878d0d395b8e26e861b011b77220dc', 'assets/third_party/voices/real_human/npc_male/trade_1.ogg': '265daeb584c9ee91d36dc3e4fc8feaa5073d91c52bbbbd12b888901e3def010b'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/voices/real_human/arcane_mystic/attack_0.ogg': '4e4c23287a18f36bf90a567f99be00d90274cafd3ca9d9a100a99951bea1b318', 'assets/third_party/voices/real_human/arcane_mystic/attack_1.ogg': '2382fca1fd54bb73fe8e3325524e265b531a0f5e7f864c6cf2c7799d51febb46', 'assets/third_party/voices/real_human/arcane_mystic/dodge_0.ogg': '20e9e15248b15341f085c226203652693ac7f5d5fd5613173ec105c1715e955e', 'assets/third_party/voices/real_human/arcane_mystic/dodge_1.ogg': '10b7b7b026f8dbdb8e0085c48d538f93f23369a52e171e05a4c8759821db8ac9', 'assets/third_party/voices/real_human/arcane_mystic/greeting_0.ogg': '13fd3d836c239aad82a3382abe131810c745fb3b7bc6b441a9b3b78e007aee08', 'assets/third_party/voices/real_human/arcane_mystic/heavy_0.ogg': '9e87c8c63229900ff3c31772fe15339d06021d2fed5ff4c93a9a01d2b2f967f4', 'assets/third_party/voices/real_human/arcane_mystic/heavy_1.ogg': '81c2fa499ae55c968229ea4130338f457bc98667900b0113999a78363d9a021b', 'assets/third_party/voices/real_human/arcane_mystic/hurt_0.ogg': '45a110fa45440f0c8b5adc9ea557457c5f08b9f0eba8da4e4099e0af4fcf7a07', 'assets/third_party/voices/real_human/arcane_mystic/hurt_1.ogg': 'ca23ea133853ab11e58dee96845a6fb6ebc46909682c363dbdf2b2d5023735a6', 'assets/third_party/voices/real_human/arcane_mystic/parry_0.ogg': '1f3107b2dc6ec7e783070f0c3f32812d067a4581c641a520af8bc708e38df9bd', 'assets/third_party/voices/real_human/arcane_mystic/victory_0.ogg': '30d9a713b0fdb75c9d59be8cb9fe0ef59992d1fc2cdc48dfec40df392adef00f', 'assets/third_party/voices/real_human/spirited_alto/attack_0.ogg': '38e11794a3049dc7a45998bbd38be8268463540093b5a7f1eb1756306a5842c7', 'assets/third_party/voices/real_human/spirited_alto/attack_1.ogg': 'fa9941c7bdcbefe6b8f35f90fa7d875352a3d71757f4e90338f8fc1bfeea5077', 'assets/third_party/voices/real_human/spirited_alto/dodge_0.ogg': '55215edee3dc7d59d490985a9e962748c2d0e1b90bedae7531bb9dbc6753be75', 'assets/third_party/voices/real_human/spirited_alto/dodge_1.ogg': 'fc94516523c496ecb6c8422d933a7dcbc91dda54a0f095c07dcd9d529ee1b918', 'assets/third_party/voices/real_human/spirited_alto/greeting_0.ogg': 'ab3ca3424884428028e3a5e50371b184bef87ca41550b8f093ea42b46900253d', 'assets/third_party/voices/real_human/spirited_alto/heavy_0.ogg': '13b8746cbc0db5f45384120025101d30b6f94c850e29e5d85f5c83c882c2d491', 'assets/third_party/voices/real_human/spirited_alto/heavy_1.ogg': '5b9019e80b6fc07bb72ebce9aca7608822eb7e09e5851f77e8586aea1f9c78af', 'assets/third_party/voices/real_human/spirited_alto/hurt_0.ogg': '04cdd3a457e29437819c3c871a44e19cd6c81db62e803f42c39b8e60c9bdf13f', 'assets/third_party/voices/real_human/spirited_alto/hurt_1.ogg': 'c968e5333dd9a9de90e8cf06e9b900ffc3457a01165c751a2e069b895a42677d', 'assets/third_party/voices/real_human/spirited_alto/parry_0.ogg': '0d7dcbd2882f59e6903a317436913ffcdf3fad10a9329d4c92848ff45e80ea86', 'assets/third_party/voices/real_human/spirited_alto/victory_0.ogg': 'd7b307414e0626a1e8487c07e6107d2a43e442724386b22b34b1acea66141670', 'assets/third_party/voices/real_human/swift_rogue/attack_0.ogg': '1e9ef6fdcb8abc4e418dc6ed38a1297d809072774d95152e57fb0ba5428a44c1', 'assets/third_party/voices/real_human/swift_rogue/attack_1.ogg': '30e49edf62add1a7ab23f754c9e7193da18cc8566856bdba0dd0dd7ee5eb1b0a', 'assets/third_party/voices/real_human/swift_rogue/dodge_0.ogg': '154f8d9ba9da57a118c1aa719ba29dccc243800ea20c7d2e447eb49d79337ba7', 'assets/third_party/voices/real_human/swift_rogue/dodge_1.ogg': '24e4db38491e7b18e887d548942a83a7ecdc88d5c74e6b8970de6d3c42a0b10d', 'assets/third_party/voices/real_human/swift_rogue/greeting_0.ogg': '20ddc2b23ee82eda697a9c1b48786f3d93dac009cb7364d79cc395c2230749a2', 'assets/third_party/voices/real_human/swift_rogue/heavy_0.ogg': 'aad57fe3f6e42b57692babe8a63d26a9d4d6e19841635e230989a0fd1d4fc5a6', 'assets/third_party/voices/real_human/swift_rogue/heavy_1.ogg': 'ff7614e6d869e83fb6342879fe589f56f07d308639ba86d32ecccbe83740a92e', 'assets/third_party/voices/real_human/swift_rogue/hurt_0.ogg': 'ec2159597f3a4e4faf87d81eb09f244a74ec9b9ee8ee838d42098d1961fd3f53', 'assets/third_party/voices/real_human/swift_rogue/hurt_1.ogg': '1f56f3e335334902cea6644d5821c9dc12c0a4cb7ea371393af9fef5cf3b84d6', 'assets/third_party/voices/real_human/swift_rogue/parry_0.ogg': 'b49caa61c57bf0a4aa33e79b3c6f986676617a43adde4e2cd07c555103c87ee3', 'assets/third_party/voices/real_human/swift_rogue/victory_0.ogg': 'eb2464f6ef74d56a63b13f2234ddbd298a9a0b703182395bd083044ef94504d5'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/voices/real_human/seasoned_veteran/attack_0.ogg': '27dc50ffa9919fa924ad4e169506ee05b819b9a886b63de7e0810ce8deeac35c', 'assets/third_party/voices/real_human/seasoned_veteran/attack_1.ogg': 'e0838efe8f078a91de5fd4cac46cc59fbcc09c0f5ebd04cb8470b9f33812fdee', 'assets/third_party/voices/real_human/seasoned_veteran/dodge_0.ogg': '0ced50d802e283909a6643e0d4b78176ade022588aabd19a853e44d0f0e934c0', 'assets/third_party/voices/real_human/seasoned_veteran/dodge_1.ogg': 'c11db8e19ee5a8747dccac56fb2939b48e787093c81b7943a98f684c0bdd26f7', 'assets/third_party/voices/real_human/seasoned_veteran/greeting_0.ogg': '27d814659616a05fa9261e58e39e7d120eeaf0f03c103d49cc62e3654fb7858b', 'assets/third_party/voices/real_human/seasoned_veteran/heavy_0.ogg': 'c29c2c355e86f5b31127d21ee0a63746c5860a6e98bde566c2f88a7bc541a100', 'assets/third_party/voices/real_human/seasoned_veteran/heavy_1.ogg': '9f0c79ddc14c2972da284ce75c11a832df16a463940f7f7ec0f3bfdcfe8b1f32', 'assets/third_party/voices/real_human/seasoned_veteran/hurt_0.ogg': 'ace6936600e6266dea58ab27ceeebac379e6523ff4b222ed4749caadf5309847', 'assets/third_party/voices/real_human/seasoned_veteran/hurt_1.ogg': '7ba03f21e15843e53b0e9b60293301f489a2f1365f68a66e2bb88168e5952355', 'assets/third_party/voices/real_human/seasoned_veteran/parry_0.ogg': 'c5227fba2b9883866549a00001993d32bd9426f50d3fd4faf7bbe25e424a5d10', 'assets/third_party/voices/real_human/seasoned_veteran/victory_0.ogg': '2270a9ab0451b6fd0513d7c35b80632a37e534d7a8e04d8afcdc9f574083e138'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/voices/real_human/kenney_voiceover/female_congratulations.ogg': '1b3075ca00f2e3b965d9cfda9afc227cc250b2d650e9cd507f342b839d97838e', 'assets/third_party/voices/real_human/kenney_voiceover/female_correct.ogg': '9318199087cd16a3bec6ca5e1d806cac3b866aafb7b3aade01dbada6f59f9212', 'assets/third_party/voices/real_human/kenney_voiceover/female_go.ogg': '81e61fee0c1c6bbfcc70a7e7773275cb7271aa34c0cf6388788149a70cac2b8f', 'assets/third_party/voices/real_human/kenney_voiceover/female_level_up.ogg': '9100de16a1e6277d69d3cf1ac7ce9082225cb630b379c75ddf75ab37cc79608a', 'assets/third_party/voices/real_human/kenney_voiceover/female_objective_achieved.ogg': '4bd64d71523068221dae7d30c3de562563625567b3ae4dfe86509d9ef384acab', 'assets/third_party/voices/real_human/kenney_voiceover/female_power_up.ogg': '0f174a2d6e58f8986eb9e28d0068619776439362e2747b1b6f504eddc9418e4b', 'assets/third_party/voices/real_human/kenney_voiceover/female_ready.ogg': 'e4f190a174e3c7554a9d8ae59e3aacdb0e1e719e84e559eb192eb59252df0784', 'assets/third_party/voices/real_human/kenney_voiceover/female_wrong.ogg': '3bb486ec2850ee114d3b0ecf48558e3f2e13c1d4fdd614ef9c0fdbedc2d26068', 'assets/third_party/voices/real_human/kenney_voiceover/male_congratulations.ogg': 'c46dbbad32946cd148278dfabf8073223d9afcc9872e30a1bcc871ae80b0b2dd', 'assets/third_party/voices/real_human/kenney_voiceover/male_correct.ogg': '6b819c925befa9d0245eb3a83b482daf73bf2d1b93b16d83be123f5230fbf7e5', 'assets/third_party/voices/real_human/kenney_voiceover/male_go.ogg': '6a78d2e1b6d4f7fa5be216119241bd89fdb4a9613d735802b86b502a32f78676', 'assets/third_party/voices/real_human/kenney_voiceover/male_hold.ogg': '81cee334288dd3f3dd09d9e27c9ae37a0b61321f40505da32edb1dc0b5bb73fd', 'assets/third_party/voices/real_human/kenney_voiceover/male_level_up.ogg': '201c23e8fd91cc6a2f40079527b127b7f6d2bdf323dbd2231172f10488d418b2', 'assets/third_party/voices/real_human/kenney_voiceover/male_objective_achieved.ogg': '0c122ad4044be3d6c0d4a8be84c7292f0dc2c7af66078bcc2b7b798f7600458b', 'assets/third_party/voices/real_human/kenney_voiceover/male_power_up.ogg': '65ff7f8bb6b24d41114f11ad69c5791eef4a565c0a94f33bdaf22cd0f7dd02c3', 'assets/third_party/voices/real_human/kenney_voiceover/male_ready.ogg': 'b93a083760352c9e58cfcf14d68e5b322a212f5212d405b14919864c807217b4'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/voices/real_human/kenney_fighter/combo.ogg': '5bf11c2a278134ca8d66e7af8f6bd5ad6d027bb3e7443c954f47fe60b8bc7421', 'assets/third_party/voices/real_human/kenney_fighter/combo_breaker.ogg': '1b181cd9cb3ac89e93265d95f332fac3884fdc33ac0930b2a2a64def63e05807', 'assets/third_party/voices/real_human/kenney_fighter/fight.ogg': '5b635157512ca860000b51105e56d056a248c3d954c5480b392ffed73fc416b8', 'assets/third_party/voices/real_human/kenney_fighter/final_round.ogg': 'dc23bbf99185e33047c2657c59705e312b7b1665bb83c1a4baf1d9e5b0251990', 'assets/third_party/voices/real_human/kenney_fighter/flawless_victory.ogg': 'f2ef334ec42791bf68e97d9474aee2f07c9d0cc11a211704684506469fbcc76e', 'assets/third_party/voices/real_human/kenney_fighter/loser.ogg': '2ddc0f6c9fe3b1868f511af66622f18acbe6dda090b6d8948e6a535d10ee311d', 'assets/third_party/voices/real_human/kenney_fighter/prepare_yourself.ogg': 'd300e0c17fc96381cb138b40639712ad3a82de0d1422aef82f1547bb3c0b76a3'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/voices/real_human/villains/growl_0.ogg': 'e66167dd1d059e29e82ea8595b589be173597ab767034b56b5f596137adc8cd8', 'assets/third_party/voices/real_human/villains/growl_1.ogg': '50007e96ae7670cc0a7f8a83cb53d6c40417e7ddb6de8aac28a052c30bf3f199', 'assets/third_party/voices/real_human/villains/growl_2.ogg': 'e12b23a6a1bd4da419bca1a44af51a6e535c1568ef03061028f2cfaae22de747', 'assets/third_party/voices/real_human/villains/growl_3.ogg': '88dfecae4c5262a54f45cfc07fcf608375114ac330d30ca76d7611b1aa224952', 'assets/third_party/voices/real_human/villains/growl_4.ogg': '8d406ff1ed5550f9d648a65583af94eda9620514c5accf4452d59a21f4ab6957', 'assets/third_party/voices/real_human/villains/growl_5.ogg': 'b9ad3297dd5d2735c6e1a25994b809367fb75d2191de66d9430f8e68b161cd9b', 'assets/third_party/voices/real_human/villains/growl_6.ogg': 'a3d38b302dab60f12f0e0076cf38c8d4c69dd14de5782a20cd650b00e282979e', 'assets/third_party/voices/real_human/villains/growl_7.ogg': '70ec607e6e03021d34215e7e523fb0345f95ee21c9d9cb5d1a1aba097b8f5e17'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/voices/real_human/npc_merchant_female/greet_0.ogg': 'a221297f0b0c4999f4a5e910c9e659575fb0cecd5971921b386df9f8114d8d32', 'assets/third_party/voices/real_human/npc_merchant_female/greet_1.ogg': 'baf32e26adcec2d6e5749bcf20170d4776940747e95f9b927edd31fb7e49d1eb', 'assets/third_party/voices/real_human/npc_merchant_female/theft_0.ogg': '35095a101cd988e6e451ce6f59582685580f91a47d2db4f19b1a69b7c1a5dcb6', 'assets/third_party/voices/real_human/npc_merchant_female/theft_1.ogg': '18e68d263cade0b757696f88e9fa64a949f07865108087559f24455bf368e257', 'assets/third_party/voices/real_human/npc_merchant_female/trade_0.ogg': '674fd18cf88a5181a09e1f42570ddab27f748973643d80ecd5b9c64606ac7587', 'assets/third_party/voices/real_human/npc_merchant_female/trade_1.ogg': '681e0f2be8aa50401965798e95177cf04bf779f991b795ad7c4108e487f80ce2'}"
+    },
+    {
+      "path": "assets/third_party/voices",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/voices/real_human/npc_female_hurt/hurt_0.ogg': 'c212e25f00c654cfc5e8a13a63df4719795e35c703379fbfb091f4647413e610', 'assets/third_party/voices/real_human/npc_female_hurt/hurt_1.ogg': '41af67d6b7a89f09dcfa098bff4b6667ddfea7d35925a96624d5144c1f1cdf5c', 'assets/third_party/voices/real_human/npc_female_hurt/hurt_2.ogg': 'd811a704c130f15cc0b028cba9bb4d55afbaf72abc9cd61f31825fa4d064429d'}"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "05dd8f93ba54e1f0b5fc540c16c3db06d19f8881c6c14d8d78dd80ef76d74e52"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "cc7cb3ebbd44a88ad5353fe4e0f4987ff185aa834bef6ea84d495affd7fc006f"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "6cf1d73d3cbaa385e8e8d83dca856839de4e0cc4b7f1995b934e2a9116de8618"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "ff52a3c6f75ef5715fa265c8263a4df35cefcc00e2606270529995846678a2bf"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "1c0774130b8e98a9680b0531aed6ba852ce1ea974a2315457af49162aa65183a"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "575ef2ee9765fbe75276c892e6135ff4e5d2833567618e0ab2f7d0e3be064fe4"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "a51d7ed5d6fd74e9560615609caeb544623bd70242b82c936326b7b68e11b01a"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/weapons/q_sword.glb': 'ed996ccb70adf881d0631d2d21644bbd135c50a76a0b0e9d522c3e4eb61f4595', 'assets/third_party/weapons/q_sword_2.glb': 'fc0952f3a3025b9fc7546eeba65cd71946136c23e38836dfe38211175c61a637', 'assets/third_party/weapons/q_sword_big.glb': '7ada6c5c03c615aba541101ef87c9a1f40bf8689213e22d67d131bc78a750d51', 'assets/third_party/weapons/q_sword_golden.glb': 'c75b8af5b8210447793f073251da7c636acdd72dafd10abb178520b1e0edaa81', 'assets/third_party/weapons/q_claymore.glb': 'db629a59aa79d9c12b3dc925dee4f8b5264f5decd5ed8a45a22d62948cf2eae0', 'assets/third_party/weapons/q_dagger.glb': 'bf4dd318be9db2edeb39f9b553f41cb9781682056cb3e2dd616e4bdee3e8fbe9', 'assets/third_party/weapons/q_axe.glb': '66cb566aa4074cb36aa6e13bffec9f96f133d5b7f5e73a755e78c731d7cda7c9', 'assets/third_party/weapons/q_axe_double.glb': '00005a4fade53c49433a75b2db241759131d8ba2487ac35b0a377a67e3a7dedb', 'assets/third_party/weapons/q_hammer_double.glb': '15c9179e0f02b57522b59568e458f5f818466db7bda1aa5e088860303ff42c88', 'assets/third_party/weapons/q_hammer_small.glb': '827104010081cbf73ecd55a50987c2ad1d8e334b625eff415cdc1fae60d51bde', 'assets/third_party/weapons/q_scythe.glb': '5a15183563d2389cd1dec2a5dfeb323e7ab6cd09b626b3b3e0f7b729f63d44ac', 'assets/third_party/weapons/q_spear.glb': 'afa044009b454189c13fd810762c304881b621df2832ac35704fb517b25b56a9', 'assets/third_party/weapons/q_bow_wooden.glb': '99ffdc4dcd44723b0ef5ea63385913c65722d41c4532a91340a2eb713b9ab3ef', 'assets/third_party/weapons/q_bow_golden.glb': '89b697db7053ea40ddc8f0176165b90c29032209af97a9ca8a74bb6452477946', 'assets/third_party/weapons/q_shield_heater.glb': 'e467d8a81b5f27bf85cc7d2134af62f19eaf63c996a4a6a4a9e92c31cb2f17be'}"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/weapons/q_cutlass.glb': 'ea942a72e2d893c3e3ed48db15fc343d878875f1b5c7da14245771a70cd77db9', 'assets/third_party/weapons/q_flintlock_pistol.glb': '5e98b00a7b73569271da315db7df60e133c3bb5688c5def2e28bc53d6ad41d5e', 'assets/third_party/weapons/q_rifle.glb': 'b7faa147ca1ff63c7d61184c05004ecc803793a6bf94962af2dd0afc62dee777', 'assets/third_party/weapons/q_shotgun_double.glb': '117f94140d4ea0c72a80f56ea8997030d66cfa8fa2ed9a73bbaf759478f3b4bb'}"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "{'assets/third_party/weapons/q_revolver_1.glb': '9135a7f7a2d487e9f391c5c4aee3e3c46dd3c16dae9bf41c9d016ce79fdc54b0', 'assets/third_party/weapons/q_revolver_3.glb': 'aa4e2cff264850c9b48d46f79c5ef70eff30d8a72811d2390df2790b925313fa', 'assets/third_party/weapons/q_pistol_2.glb': '75c5718f7503d60cd2756b901325e5d6da40095180dfad530d1451e2baa3e004', 'assets/third_party/weapons/q_shotgun_1.glb': '1b3ca5b086c7ad8fe6817d6c930cf0ab9346a9c80152159d7bd3eebe52e3718f', 'assets/third_party/weapons/q_sniper_1.glb': '59794af4e90d4d4f750a11a55d1422da644e5edd6aee400548c950efd259a675', 'assets/third_party/weapons/q_smg_1.glb': '94cef4b40bb3fd0fad3210a50998a6b273daa45e6d49532938475296a0c653ac'}"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "d9b76e75a187cc4d6222a619b4f75137385f47bd337ce2739b16b90d13b6dfdf"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "631102046886795a49ec867337fa7184459acd933320176527a44ad772b91a27"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "5cabd1fb787432026c95dbddc99a6ab42e9f681ab3978fdaff485fe8b35e3abd"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "8f5b1a8852a1726a6447da12b895beb12af4b99aeca831bce3081c422a9608b5"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "cfa7cd8ecacfe8fd3ac1c188e22e22869b846fa00bccb1935730b591f13c81f9"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "76e9526ab2f143570dd69f969662edec2a75cc99e69b4dbf3ee1dc0eca7beb79"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "75f4aa4109c44ce173217a230456c6a8fff5e981996f34e7c43f56ebc1884688"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "14090d9451ff292e8bec30b01355c9adc5c7f63130bf4f082af75429cc6a46cb"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "b0def5ee4e25f396e9eb863998ee9c9ce7588fe1598d71c138a08264c1ca4390"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "932cddce1a697d19334f1f9c8dbdc228e0d04a9e5d29e294938419a85d1b542d"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "468ebd677dc16b6b0ce970c9c634388eadb866befb1f54eddfa0099d8a17ad91"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "d51eb86feb2731427529967bea9e35b14f71c0eeb08674118781fd0377fcb13f"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "14579eea0e31dd91affa1cd7abe88aac1a4a5cf14c8eba588f63b2cf133744a7"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "92b6dfe64a4921034b73187cdadde8325d5f0510c486858f9ac94525d59a9018"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "d316a6ae7867d2d97cb824d4f10ba13121459e8b1429a2ea4a170eb1001c6233"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "6819661479027f243ba1d123e019e98742fdba33f2b7e5abf4cb9b7cf10db96d"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "b005ae878ff2a91a83481f7273f07aee56f9a92e2510631cf71d8a3dd46974ae"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "46009242d7ec3920c4bd337ba6ad552e1923bddd37df4277393382c233c3595d"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "bd3ff83843531fb145e29c9f4e1b27aea4f934b3401c0ae12212e41ecb22f900"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "18b35c9c2e5c59b5eb7ca7a7baa39b9e1a405f8b9447921e090ff5c45cbb476d"
+    },
+    {
+      "path": "assets/third_party/weapons",
+      "license": "UNKNOWN",
+      "author": "Unknown",
+      "source": "",
+      "sha256": "7c90576225f00d3403c17ec86c30d219be727f59e0f1f17bc8997e018abdb652"
+    }
+  ]
+}

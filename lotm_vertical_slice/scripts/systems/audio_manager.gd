@@ -351,6 +351,21 @@ static func tts_available() -> bool:
 	return true
 
 
+## Toggles Master bus mute state (returns new muted state, §4.11 audio QA).
+static func toggle_master_mute() -> bool:
+	var idx := AudioServer.get_bus_index(&"Master")
+	if idx == -1:
+		return false
+	var next_muted := not AudioServer.is_bus_mute(idx)
+	AudioServer.set_bus_mute(idx, next_muted)
+	return next_muted
+
+
+static func is_master_muted() -> bool:
+	var idx := AudioServer.get_bus_index(&"Master")
+	return idx != -1 and AudioServer.is_bus_mute(idx)
+
+
 static func ensure_audio_buses() -> void:
 	if AudioServer.get_bus_count() < 5 and ResourceLoader.exists("res://default_bus_layout.tres"):
 		var layout := ResourceLoader.load("res://default_bus_layout.tres") as AudioBusLayout

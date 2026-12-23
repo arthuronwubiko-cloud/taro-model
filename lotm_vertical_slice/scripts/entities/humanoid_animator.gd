@@ -1365,10 +1365,20 @@ func _build_blend_tree() -> AnimationNodeBlendTree:
 		[Vector2(0.5, 0.0), "walk_right"],
 		[Vector2(1.0, 0.0), "run_right"]
 	]
+	bs2.auto_triangles = false
 	for p in pts:
 		var anim_node := AnimationNodeAnimation.new()
 		anim_node.animation = String(p[1])
 		bs2.add_blend_point(anim_node, p[0] as Vector2)
+	# Godot 4.6 auto_triangles only runs in the editor; explicitly triangulate the 9-point
+	# locomotion diamond (inner walk quad + outer run ring) so Ground blends at runtime (no T-pose!).
+	var tris: Array[Array] = [
+		[0, 1, 7], [0, 7, 3], [0, 3, 5], [0, 5, 1],
+		[1, 2, 8], [1, 8, 7], [7, 8, 4], [7, 4, 3],
+		[3, 4, 6], [3, 6, 5], [5, 6, 2], [5, 2, 1],
+	]
+	for tri in tris:
+		bs2.add_triangle(int(tri[0]), int(tri[1]), int(tri[2]))
 	sm.add_node("Ground", bs2, Vector2(0, 0))
 
 	# 2. Crouch 1D BlendSpace

@@ -180,6 +180,7 @@ static func instantiate(species: String) -> Node3D:
 	if inst == null:
 		return null
 	_strip_helper_meshes(inst, path.get_file())
+	_bind_empty_skinned_meshes(inst)
 	var wrap := Node3D.new()
 	wrap.name = "Creature_%s" % species
 	wrap.add_child(inst)
@@ -283,3 +284,36 @@ static func resolve_clip(player: AnimationPlayer, kind: String) -> String:
 			if not low.contains("preview") and not low.contains("reset") and not low.contains("t-pose"):
 				return String(aname)
 	return ""
+
+
+## Returns a statically typed CreatureSpeciesResource for the given species (U6).
+static func get_species_resource(species: String) -> CreatureSpeciesResource:
+	if not SPECIES_MODELS.has(species):
+		return null
+	var res := CreatureSpeciesResource.new()
+	res.species_id = species
+	res.model_path = String(SPECIES_MODELS[species])
+	res.target_size_m = get_target_size(species)
+	res.hover_offset_m = get_hover_offset(species)
+	res.is_flyer = is_flyer(species)
+	res.yaw_offset_deg = float(MODEL_YAW_OFFSET_DEG.get(res.model_path.get_file(), 0.0))
+	var tint_arr: Array = get_tint(species)
+	if tint_arr.size() >= 2:
+		res.tint_color = tint_arr[0] as Color
+		res.tint_strength = float(tint_arr[1])
+	return res
+
+## Godot 4.6 GLB imports can leave MeshInstance3D.skeleton empty even when a Skin is present.
+static func _bind_empty_skinned_meshes(root: Node) -> void:
+	var skel: Skeleton3D = NodeUtils.find_skeleton_recursive(root)
+	if skel == null:
+		return
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			if mi.skin != null and mi.skeleton.is_empty():
+				mi.skeleton = mi.get_path_to(skel)
+		for c in n.get_children():
+			stack.append(c)

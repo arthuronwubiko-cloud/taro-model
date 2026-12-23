@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.8.1 (`2026-12-23`)
+- **Fixed Godot 4.6.3 Skinned Mesh T-Pose (`humanoid_rig.gd`, `creature_asset_library.gd`, `humanoid_animator.gd`):**
+  - Explicitly bound empty `MeshInstance3D.skeleton` `NodePath`s to their `Skeleton3D` on Godot 4.6 GLB imports across all 26 humanoid rigs and all 34 creature species (eliminating T-pose rendering while bones animated underneath).
+  - Explicitly triangulated the 9-point `AnimationNodeBlendSpace2D` locomotion diamond (12 runtime triangles, `auto_triangles = false`) so `Ground` locomotion blends cleanly outside the Godot editor.
+- **UI, Onboarding, Audio & VR Polish (§4.9, §4.11, §4.14, §4.22):**
+  - Compacted `TutorialHudOverlay` to a top-left card below the vitals cluster so the center crosshair and arena sightline stay unobstructed.
+  - Added plain-language stat tooltips to every attribute row and `[+]` button in `system_stat_sheet_panel.gd`, and deferred `stat_points_badge` during active Proving Grounds tutorial (`hud_gameplay_builder.gd`).
+  - Added `AudioManager.toggle_master_mute()` / `is_master_muted()` and labeled VR as `VR / XR (Experimental — Oculus & OpenXR)` in `hud_settings_panel.gd`.
+- **Architecture, Typed Resources, Footprint & SBOM (`F12`, `U6`, `U12`, §4.24):**
+  - Extracted `PlayerCameraHelper` (`scripts/entities/player/player_camera_helper.gd`) and `RigAttachmentHelper` (`scripts/entities/rig/rig_attachment_helper.gd`), added root `.editorconfig`, and enabled a god-object line-count ratchet in `verify_overhaul_assets_and_gdscript.py`.
+  - Added typed `Resource` classes `ItemSpecResource` (`Asset3DSpecRegistry.get_spec_resource`) and `CreatureSpeciesResource` (`CreatureAssetLibrary.get_species_resource`).
+  - Added `tools/audit_asset_footprint.py` (543.6 MiB across 1,406 runtime files) and `tools/generate_sbom.py` → `docs/legal/third-party-sbom.json` (177 third-party asset records).
+  - Expanded `test_v180_critique_fixes.gd` to 282 total tests (adding Godot 4.6 non-T-pose & explicit skinning checks, typed `Resource` checks, compact tutorial card, master mute, and 2-peer multiplayer authority checks).
+
 ## v1.8.0 (`2026-12-23`)
 - **Godot 4.6.3 Engine Upgrade (`project.godot`, `godot-check.yml`, `release.yml`):** Upgraded from Godot 4.3 to Godot 4.6.3 (GL Compatibility) across local builds, CI tests, Linux/Windows/macOS export templates, and re-baselined the headless error gate (`error_baseline.json`: 3/3 dummy-renderer teardown lines, down from 4).
 - **Zero-Error Exported Runtime (`F1`, `F2`, `F6`, `F7`):**

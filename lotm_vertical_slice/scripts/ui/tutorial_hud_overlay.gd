@@ -64,21 +64,20 @@ func _build_ui() -> void:
 	if _card != null:
 		return
 	_ensure_full_rect_layout()
-	# Top-center checklist card right below the Compass (Compass ends at y=52)
+	# Compact top-left checklist card below the vitals card so the center crosshair stays unobstructed (F8)
 	_card = PanelContainer.new()
 	_card.name = "TutorialChecklistCard"
-	_card.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_card.anchor_left = 0.5
-	_card.anchor_right = 0.5
+	_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_card.anchor_left = 0.0
+	_card.anchor_right = 0.0
 	_card.anchor_top = 0.0
 	_card.anchor_bottom = 0.0
-	_card.offset_left = -220.0
-	_card.offset_right = 220.0
-	_card.offset_top = 56.0
-	_card.offset_bottom = 260.0
-	_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_card.offset_left = 12.0
+	_card.offset_right = 342.0
+	_card.offset_top = 116.0
+	_card.offset_bottom = 296.0
+	_card.grow_horizontal = Control.GROW_DIRECTION_END
 	_card.grow_vertical = Control.GROW_DIRECTION_END
-	_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 	var card_style := StyleBoxFlat.new()
 	card_style.bg_color = Color(0.07, 0.08, 0.11, 0.88)
@@ -124,7 +123,7 @@ func _build_ui() -> void:
 	_stage_sub_lbl = Label.new()
 	_stage_sub_lbl.text = "Complete every objective to dissolve the arcane gate."
 	_stage_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stage_sub_lbl.custom_minimum_size = Vector2(400.0, 0.0)
+	_stage_sub_lbl.custom_minimum_size = Vector2(296.0, 0.0)
 	_stage_sub_lbl.add_theme_font_size_override("font_size", 11)
 	_stage_sub_lbl.add_theme_color_override("font_color", UITheme.COLOR_TEXT_SECONDARY)
 	vbox.add_child(_stage_sub_lbl)

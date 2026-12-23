@@ -2050,9 +2050,12 @@ func sync_temperature_pill(hud: HUDController) -> void:
 
 func _sync_bottom_left_status(hud: HUDController) -> void:
 	var pts: int = hud.progression.unspent_stat_points
-	if hud.stat_points_badge != null and hud.stat_points_badge_lbl != null and pts != _cached_stat_pts:
-		_cached_stat_pts = pts
-		hud.stat_points_badge.visible = (pts > 0)
+	var in_tut: bool = hud.tutorial_system != null and hud.tutorial_system.is_active
+	if hud.stat_points_badge != null and hud.stat_points_badge_lbl != null:
+		var show_pts: bool = (pts > 0) and not in_tut
+		if pts != _cached_stat_pts or hud.stat_points_badge.visible != show_pts:
+			_cached_stat_pts = pts
+			hud.stat_points_badge.visible = show_pts
 		if pts > 0:
 			hud.stat_points_badge_lbl.text = "★ %d Stat Pts [C]" % pts
 

@@ -11,7 +11,7 @@ const TAB_DEFS: Array[Array] = [
 	["video", "Video"],
 	["audio", "Audio"],
 	["controller", "Controller"],
-	["vr", "VR / XR"],
+	["vr", "VR (Exp.)"],
 	["session", "Session"],
 	["controls", "Controls"],
 	["credits", "Credits"]
@@ -751,7 +751,7 @@ static func _build_report_form(hud: HUDController, ses_v: VBoxContainer) -> void
 
 static func _build_vr_tab(hud: HUDController, vr_v: VBoxContainer, sync_fns: Array[Callable]) -> void:
 	var hdr := Label.new()
-	hdr.text = "VR / XR (Oculus & OpenXR)"
+	hdr.text = "VR / XR (Experimental — Oculus & OpenXR)"
 	UITheme.apply_bold_font(hdr, 14, UITheme.COLOR_BRASS_BRIGHT)
 	vr_v.add_child(hdr)
 

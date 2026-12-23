@@ -285,3 +285,10 @@ static func validate_studio_and_catalog() -> Dictionary:
 		"catalog_count": catalog_count,
 		"failures": failures
 	}
+
+## Returns a statically typed ItemSpecResource for the given asset ID (U6).
+static func get_spec_resource(asset_id: String) -> ItemSpecResource:
+	var raw: Dictionary = get_spec(asset_id)
+	if raw.is_empty():
+		return null
+	return ItemSpecResource.from_dict(asset_id, raw)

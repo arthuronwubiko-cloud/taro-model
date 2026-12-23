@@ -151,5 +151,12 @@ func _finish() -> void:
 	for k: Key in [KEY_LEFT, KEY_UP, KEY_RIGHT]:
 		_key(k, false)
 	var moved := _max_displacement > 0.5
+	var ply := _get_player()
+	if ply != null and ply.get("humanoid_rig") != null and ply.get("humanoid_anim") != null:
+		var hrig: HumanoidRig = ply.get("humanoid_rig") as HumanoidRig
+		var hanim: HumanoidAnimator = ply.get("humanoid_anim") as HumanoidAnimator
+		var li := hrig.resolve_bone_index("LeftUpperArm")
+		var ang := rad_to_deg(hrig.skeleton.get_bone_rest(li).basis.get_rotation_quaternion().angle_to(hrig.skeleton.get_bone_pose_rotation(li))) if li >= 0 else -1.0
+		print("[SMOKE] RIG ready=%s ext=%s clips=%d tree_active=%s arm_deg=%.1f" % [str(hanim.is_ready()), str(hrig.is_external_model_loaded()), hanim.external_clip_count, str(hanim.anim_tree != null and hanim.anim_tree.active), ang])
 	print("[SMOKE] RESULT moved=%s displacement=%.2f yaw_changed=%s fps=%d" % [str(moved), _max_displacement, str(_yaw_changed), Engine.get_frames_per_second()])
 	get_tree().quit(0 if moved else 1)

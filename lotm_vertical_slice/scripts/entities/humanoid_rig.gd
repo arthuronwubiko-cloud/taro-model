@@ -576,6 +576,8 @@ func adopt_external_node(inst: Node) -> bool:
 	for emi in _external_meshes:
 		if emi == null or emi.mesh == null:
 			continue
+		if emi.skin != null and emi.skeleton.is_empty() and ext_skel != null:
+			emi.skeleton = emi.get_path_to(ext_skel)
 		var mats: Array[Material] = []
 		for s in range(emi.mesh.get_surface_count()):
 			mats.append(emi.get_active_material(s))
@@ -805,15 +807,7 @@ func update_race_trait_animations(delta: float, anim_time: float, is_airborne_fl
 ## new skeleton exactly once on enter-tree. Stale indices from a 35-bone imported rig used to hit
 ## the 22-bone procedural skeleton and spam connect/disconnect + out-of-bounds errors.
 func _reparent_attachment(att: BoneAttachment3D, target_skel: Skeleton3D, target_bone: String) -> void:
-	if att == null or target_skel == null:
-		return
-	if att.get_parent():
-		att.get_parent().remove_child(att)
-	if att.use_external_skeleton:
-		att.use_external_skeleton = false
-	att.bone_idx = -1
-	att.bone_name = target_bone
-	target_skel.add_child(att)
+	RigAttachmentHelper.reparent_attachment(att, target_skel, target_bone)
 
 
 func _rebind_attachments_to_skeleton(target_skel: Skeleton3D) -> void:
@@ -885,13 +879,7 @@ func _build_skeleton_and_skin() -> void:
 		skin.add_bind(i, inv_bind)
 
 func _make_attachment(att_name: String, bone_name: String) -> BoneAttachment3D:
-	var att := BoneAttachment3D.new()
-	att.name = att_name
-	_att_canonical_bones[att] = bone_name
-	# Parent first, then set bone_name once: binding happens a single time against this skeleton.
-	skeleton.add_child(att)
-	att.bone_name = bone_name
-	return att
+	return RigAttachmentHelper.make_attachment(skeleton, att_name, bone_name, _att_canonical_bones)
 
 func _build_bone_attachments() -> void:
 	attach_head = _make_attachment("AttachHead", "Head")
