@@ -21,5 +21,8 @@
     "test:packager": "node scripts/test-package-release.mjs",
     "version:bump": "node scripts/bump-version.mjs",
     "site:sync-release": "node scripts/sync-site-release.mjs"
+  },
+  "dependencies": {
+    "@vercel/blob": "^3.0.1"
   }
 }

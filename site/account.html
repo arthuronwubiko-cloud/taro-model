@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Player Account &amp; Cloud Saves — Legends of the Taros</title>
+  <meta name="description" content="Sign in or create a free Legends of the Taros player account to manage your profile and cloud save slots.">
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/main.css">
+  <link rel="stylesheet" href="/styles/account.css">
+  <script src="/scripts/app.js" defer></script>
+  <script src="/scripts/account.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand" aria-label="Legends of the Taros Home">
+        <img src="/assets/legends_of_taros_logo.jpg" alt="Legends of the Taros Emblem" class="brand-crest" width="34" height="34">
+        <span class="brand-name">Legends of the Taros</span>
+      </a>
+
+      <nav aria-label="Primary Navigation">
+        <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+        <ul id="primary-nav" class="nav-links">
+          <li><a href="/">Overview</a></li>
+          <li><a href="/install">How to Install</a></li>
+          <li><a href="/play">How to Play</a></li>
+          <li><a href="/account" aria-current="page">Account</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button id="theme-toggle" class="btn btn-theme" type="button" aria-pressed="false" aria-label="Switch to Day Vellum theme">Day Vellum</button>
+        <a href="/install#downloads" class="btn btn-primary btn-sm">Download Game</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="account-main">
+    <div class="container account-shell">
+      <div class="account-card">
+        <p class="account-eyebrow">Taros Player Network · Free Cloud Profile</p>
+        <h1 class="account-title">Player Account &amp; Cloud Saves</h1>
+        <p class="account-subtitle">Sign in to keep your character profile and up to 3 cloud save slots synced across desktop &amp; VR devices. Offline play always remains available.</p>
+
+        <div id="auth-status" class="account-status" role="status" aria-live="polite">Checking session...</div>
+
+        <section id="signed-out-view" class="account-panel" hidden>
+          <div class="account-tabs" role="tablist" aria-label="Account Mode">
+            <button id="tab-login" class="account-tab is-active" type="button" role="tab" aria-selected="true">Sign In</button>
+            <button id="tab-register" class="account-tab" type="button" role="tab" aria-selected="false">Create Account</button>
+          </div>
+
+          <form id="auth-form" class="account-form" novalidate>
+            <div id="field-username" class="form-row" hidden>
+              <label for="input-username">Display Name</label>
+              <input id="input-username" name="username" type="text" autocomplete="username" minlength="3" maxlength="28" placeholder="Dawnlight Seeker">
+            </div>
+
+            <div class="form-row">
+              <label for="input-email">Email Address</label>
+              <input id="input-email" name="email" type="email" autocomplete="email" required placeholder="adventurer@example.com">
+            </div>
+
+            <div class="form-row">
+              <label for="input-password">Password</label>
+              <input id="input-password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="At least 8 characters">
+            </div>
+
+            <button id="auth-submit" class="btn btn-primary account-submit" type="submit">Sign In</button>
+          </form>
+        </section>
+
+        <section id="signed-in-view" class="account-panel" hidden>
+          <div class="profile-summary">
+            <div>
+              <p class="profile-label">Signed in as</p>
+              <h2 id="profile-username" class="profile-name">Adventurer</h2>
+              <p id="profile-email" class="profile-email"></p>
+            </div>
+            <button id="btn-logout" class="btn btn-secondary btn-sm" type="button">Sign Out</button>
+          </div>
+
+          <div class="cloud-saves-box">
+            <h3>Cloud Save Slot 1</h3>
+            <p id="cloud-save-summary" class="cloud-save-meta">Checking cloud save slot...</p>
+            <div class="cloud-save-actions">
+              <button id="btn-refresh-save" class="btn btn-secondary btn-sm" type="button">Refresh Slot</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Legends of the Taros: The Day Has Come · Free Player Account &amp; Cloud Saves · <a href="/legal">Legal &amp; Attribution</a></p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -298,3 +298,24 @@ func test_phase4_offline_session_telemetry_report_card() -> void:
 	assert_eq(int(card.get("posture_breaks", 0)), 4, "posture breaks counted accurately")
 	assert_approx(float(card.get("total_riposte_damage", 0.0)), 180.0, 0.1, "riposte damage summed accurately")
 	assert_eq(int(card.get("acoustic_zones_explored", 0)), 1, "acoustic zones tracked")
+
+
+func test_account_auth_client_session_and_offline_guard() -> void:
+	var client := AccountAuthClient.new()
+	track_node(client)
+	client.sign_out_local()
+	assert_false(client.is_signed_in(), "starts signed out in offline mode")
+	assert_eq(client.upload_cloud_save(1, {"hp": 100}), ERR_UNAUTHORIZED, "blocks cloud upload when signed out")
+
+	var ok := client.apply_auth_response(200, {
+		"token": "jwt.test.token",
+		"user": {"id": "taros_123", "username": "DawnSeeker", "email": "seeker@taros.gg"}
+	})
+	assert_true(ok, "apply_auth_response accepts valid 200 login payload")
+	assert_true(client.is_signed_in(), "client reports signed in")
+	assert_eq(client.get_display_name(), "DawnSeeker", "display name matches user")
+
+	var headers := client.get_auth_headers()
+	assert_true(headers.has("Authorization: Bearer jwt.test.token"), "Bearer auth header attached")
+	client.sign_out_local()
+	assert_false(client.is_signed_in(), "sign_out_local clears session cleanly")

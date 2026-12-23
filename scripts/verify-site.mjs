@@ -146,8 +146,8 @@ async function main() {
   notices.push(`Originality & copy hygiene check passed across ${textFiles.length} files.`);
 
   // 4. Security & CSP check across HTML & JS + local asset link verification
-  const htmlFiles = ['site/index.html', 'site/install.html', 'site/play.html', 'site/legal.html'];
-  const validRoutes = new Set(['/', '/install', '/play', '/legal']);
+  const htmlFiles = ['site/index.html', 'site/install.html', 'site/play.html', 'site/legal.html', 'site/account.html'];
+  const validRoutes = new Set(['/', '/install', '/play', '/legal', '/account']);
 
   for (const hf of htmlFiles) {
     const html = await readText(hf);
@@ -185,12 +185,12 @@ async function main() {
     assert(/LegendsOfTheTaros(?:-v\d+\.\d+(?:\.\d+)?)?-Linux-x86_64\.tar\.gz/.test(dlHtml), `${dlPage} missing standalone Linux .tar.gz download link`);
   }
 
-  for (const jf of ['site/scripts/game-data.js', 'site/scripts/release-meta.js', 'site/scripts/motion.js', 'site/scripts/app.js']) {
+  for (const jf of ['site/scripts/game-data.js', 'site/scripts/release-meta.js', 'site/scripts/motion.js', 'site/scripts/app.js', 'site/scripts/account.js']) {
     const js = await readText(jf);
     assert(!/\.innerHTML\s*=/.test(js), `${jf} assigns innerHTML (must use safe DOM methods)`);
     assert(!/\b(eval|document\.write)\s*\(/.test(js), `${jf} uses unsafe eval/document.write`);
   }
-  notices.push('Security, CSP, DOM-safety, SEO, and link checks passed across all 4 HTML pages.');
+  notices.push(`Security, CSP, DOM-safety, SEO, and link checks passed across all ${htmlFiles.length} HTML pages.`);
 
   // 5. Anti-cliche CSS guard & WCAG 2.1 AA contrast check on both Night and Day themes
   const tokensCss = await readText('site/styles/tokens.css');
