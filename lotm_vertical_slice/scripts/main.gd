@@ -246,6 +246,23 @@ func _ready() -> void:
 	core_loop.setup(progression, combat_and_crafting, story_system, skill_tree, player, world_manager)
 	player.combat_hit_landed.connect(core_loop.record_attack)
 
+	var feature_flags := FeatureFlagsSystem.new()
+	feature_flags.name = "FeatureFlagsSystem"
+	add_child(feature_flags)
+
+	var golden_path := GoldenPathAndDisclosureSystem.new()
+	golden_path.name = "GoldenPathAndDisclosureSystem"
+	golden_path.progressive_disclosure_enabled = feature_flags.get_bool("progressive_disclosure_enabled", true)
+	add_child(golden_path)
+	golden_path.bind_event_bus()
+	player.combat_hit_landed.connect(func(_e: EnemyEntity): golden_path.record_milestone("first_hit"))
+	progression.pathway_awakened.connect(func(_p: String, _r: int): golden_path.record_milestone("pathway_awakened"))
+
+	var session_telemetry := SessionTelemetrySummary.new()
+	session_telemetry.name = "SessionTelemetrySummary"
+	add_child(session_telemetry)
+	session_telemetry.bind_event_bus()
+
 	command_system.setup(progression, combat_and_crafting, racial_abilities, world_manager, player, low_spec_optimizer, teleport_system, story_system, dialogue_system, settings_system, aura_haki, skill_tree, weather_system)
 	settings_system.apply_all(player, world_manager, low_spec_optimizer, dialogue_system, online_crossplay)
 

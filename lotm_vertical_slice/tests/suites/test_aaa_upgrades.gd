@@ -207,3 +207,94 @@ func test_authored_tscn_prefabs_instantiate_cleanly() -> void:
 	assert_true(e_inst is EnemyEntity, "EnemyBase.tscn instantiates EnemyEntity")
 	assert_not_null(e_inst.get_node_or_null("NavigationAgent3D"), "EnemyBase.tscn includes NavigationAgent3D")
 	assert_true(h_inst is HUDController, "HUD.tscn instantiates HUDController")
+
+
+func test_phase3_golden_path_and_progressive_disclosure() -> void:
+	TarosEventBus.reset_for_tests()
+	var gp := GoldenPathAndDisclosureSystem.new()
+	track_node(gp)
+	gp.bind_event_bus()
+
+	assert_true(gp.is_feature_unlocked("movement"), "movement unlocked at Awakening")
+	assert_false(gp.is_feature_unlocked("smeltery"), "late-game smeltery hidden at Awakening")
+	assert_false(gp.is_feature_unlocked("create_kinetics"), "late-game kinetics hidden at Awakening")
+
+	gp.creative_bypass = true
+	assert_true(gp.is_feature_unlocked("smeltery"), "Creative Mode bypasses progressive disclosure")
+	gp.creative_bypass = false
+
+	assert_true(gp.record_milestone("first_hit"), "first hit advances to FIRST_COMBAT")
+	assert_true(gp.record_milestone("first_dodge"), "dodge advances to PARRY_AND_POSTURE")
+	TarosEventBus.get_bus().player_perfect_parry.emit(null, Vector3.ZERO)
+	assert_eq(gp.current_stage, GoldenPathAndDisclosureSystem.Stage.PATHWAY_AWAKENING, "perfect parry advances to PATHWAY_AWAKENING")
+	assert_true(gp.is_feature_unlocked("skill_tree"), "skill_tree unlocks at PATHWAY_AWAKENING")
+
+	var saved := gp.to_dict()
+	var gp2 := GoldenPathAndDisclosureSystem.new()
+	track_node(gp2)
+	gp2.from_dict(saved)
+	assert_eq(gp2.current_stage, GoldenPathAndDisclosureSystem.Stage.PATHWAY_AWAKENING, "Golden Path stage persists across save/load")
+	gp2.record_milestone("pathway_awakened")
+	gp2.record_milestone("miniboss_defeated")
+	assert_true(gp2.is_feature_unlocked("smeltery"), "OPEN_WORLD unlocks all late-game systems")
+
+
+func test_phase3_enemy_archetype_ai_tactics() -> void:
+	var raptor := EnemyEntity.new()
+	var titan := EnemyEntity.new()
+	var wyvern := EnemyEntity.new()
+	track_node(raptor)
+	track_node(titan)
+	track_node(wyvern)
+	raptor.archetype = "raptor"
+	titan.archetype = "titan"
+	wyvern.archetype = "wyvern"
+
+	var rt := raptor.get_archetype_tactics()
+	var tt := titan.get_archetype_tactics()
+	var wt := wyvern.get_archetype_tactics()
+	assert_eq(String(rt.get("style", "")), "flanker", "raptor uses flanker AI")
+	assert_eq(String(tt.get("style", "")), "juggernaut", "titan uses juggernaut AI")
+	assert_eq(String(wt.get("style", "")), "skirmisher", "wyvern uses skirmisher AI")
+	assert_gt(float(rt.get("flank_speed_mult", 0.0)), float(tt.get("flank_speed_mult", 0.0)), "flankers orbit faster than juggernauts")
+	assert_gt(float(tt.get("posture_mult", 0.0)), float(rt.get("posture_mult", 0.0)), "juggernauts have higher posture resistance")
+	assert_gt(float(wt.get("orbit_radius", 0.0)), float(rt.get("orbit_radius", 0.0)), "skirmishers keep wider orbit distance")
+
+
+func test_phase4_offline_feature_flags_and_clamping() -> void:
+	CombatSquadDirector.reset_for_tests()
+	var ff := FeatureFlagsSystem.new()
+	track_node(ff)
+	assert_eq(ff.last_source, "offline_defaults", "starts in 100% offline defaults mode")
+	assert_approx(ff.get_float("boss_hp_mult"), 1.0, 0.001, "default boss_hp_mult is 1.0")
+	assert_false(ff.apply_remote_json("not valid json"), "rejects malformed JSON safely")
+
+	var ok := ff.apply_remote_json('{"boss_hp_mult": 99.0, "squad_max_tokens": 3, "seasonal_event": "starfall_festival"}')
+	assert_true(ok, "valid Vercel flags JSON applies cleanly")
+	assert_approx(ff.get_float("boss_hp_mult"), 3.0, 0.001, "out-of-range boss_hp_mult is safely clamped")
+	assert_eq(CombatSquadDirector.get_director().max_tokens, 3, "squad_max_tokens syncs to CombatSquadDirector")
+	assert_eq(String(ff.get_flag("seasonal_event")), "starfall_festival", "valid seasonal event accepted")
+
+
+func test_phase4_offline_session_telemetry_report_card() -> void:
+	TarosEventBus.reset_for_tests()
+	var tel := SessionTelemetrySummary.new()
+	track_node(tel)
+	tel.bind_event_bus()
+
+	assert_eq(tel.compute_mastery_grade(), "C", "fresh session starts at grade C")
+	var bus := TarosEventBus.get_bus()
+	for i in range(4):
+		bus.player_perfect_parry.emit(null, Vector3.ZERO)
+		bus.enemy_posture_broken.emit(null, "Thorn_Raptor", Vector3.ZERO)
+		bus.enemy_riposte_landed.emit(null, 45.0, Vector3.ZERO)
+	bus.boss_phase_changed.emit(null, "Alpha_Taros_Rex", 2)
+	bus.acoustic_zone_changed.emit("outdoor", "cave")
+	tel.record_enemy_defeated()
+
+	var card := tel.get_report_card()
+	assert_eq(String(card.get("grade", "")), "S", "high combat mastery achieves grade S")
+	assert_eq(int(card.get("parries_landed", 0)), 4, "parries counted accurately")
+	assert_eq(int(card.get("posture_breaks", 0)), 4, "posture breaks counted accurately")
+	assert_approx(float(card.get("total_riposte_damage", 0.0)), 180.0, 0.1, "riposte damage summed accurately")
+	assert_eq(int(card.get("acoustic_zones_explored", 0)), 1, "acoustic zones tracked")

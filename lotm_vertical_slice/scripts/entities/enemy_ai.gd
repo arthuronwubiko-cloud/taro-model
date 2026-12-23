@@ -332,6 +332,41 @@ func get_nav_steer_direction(target_pos: Vector3) -> Vector3:
 	if step.length() < 0.15:
 		return fallback
 	return step.normalized()
+
+
+func get_archetype_tactics() -> Dictionary:
+	var arch := archetype.to_lower()
+	if arch in ["raptor", "wolf", "pack"]:
+		return {
+			"style": "flanker",
+			"flank_speed_mult": 1.20,
+			"orbit_radius": 3.8,
+			"windup_sec": 0.45,
+			"posture_mult": 0.90,
+		}
+	if arch in ["titan", "golem", "oni", "alpha_rex"]:
+		return {
+			"style": "juggernaut",
+			"flank_speed_mult": 0.72,
+			"orbit_radius": 5.4,
+			"windup_sec": 0.72,
+			"posture_mult": 1.35,
+		}
+	if arch in ["wyvern", "serpent", "spirit"]:
+		return {
+			"style": "skirmisher",
+			"flank_speed_mult": 1.08,
+			"orbit_radius": 6.4,
+			"windup_sec": 0.52,
+			"posture_mult": 0.95,
+		}
+	return {
+		"style": "brawler",
+		"flank_speed_mult": 0.85,
+		"orbit_radius": 4.8,
+		"windup_sec": 0.55,
+		"posture_mult": 1.0,
+	}
 var _hit_recoil_roll_sign: float = 1.0
 var _shiny_sparkle_aura: Node3D = null
 var anim_phase: float = 0.0
@@ -545,7 +580,8 @@ func setup_species(sp_name: String, lvl: int, pos: Vector3, player: PlayerContro
 	mount_speed = clampf(16.0 + move_speed * 1.4, 18.0, 26.0)
 	base_attack_damage = attack_damage
 	base_move_speed = move_speed
-	max_posture = maxf(55.0, max_hp * (0.55 if tier == "Boss" else 0.48))
+	var tactics := get_archetype_tactics()
+	max_posture = maxf(55.0, max_hp * (0.55 if tier == "Boss" else 0.48) * float(tactics.get("posture_mult", 1.0)))
 	posture = 0.0
 	posture_broken_timer = 0.0
 	_posture_decay_delay = 0.0
@@ -1812,24 +1848,26 @@ func _physics_process(delta: float) -> void:
 				velocity.z = move_toward(velocity.z, dir.z * move_speed, 16.0 * delta)
 			elif attack_cooldown <= 0.0:
 				var is_boss_tier: bool = tier == "Boss" or temperament == "Alpha"
+				var tactics := get_archetype_tactics()
 				if CombatSquadDirector.get_director().request_attack_token(self, is_boss_tier):
 					is_winding_up = true
-					windup_timer = 0.55
+					windup_timer = float(tactics.get("windup_sec", 0.55))
 					_spawn_attack_danger_ring(3.2, windup_timer, Color(1.0, 0.24, 0.18, 0.72))
 					_update_label()
 				else:
 					var flank_pos: Vector3 = CombatSquadDirector.get_director().get_flank_target_position(
 						self,
 						target_player.global_position,
-						4.8,
+						float(tactics.get("orbit_radius", 4.8)),
 						float(Time.get_ticks_msec()) * 0.001
 					)
 					var to_flank := flank_pos - global_position
 					to_flank.y = 0.0
 					if to_flank.length() > 0.35:
 						var fdir := to_flank.normalized()
-						velocity.x = move_toward(velocity.x, fdir.x * move_speed * 0.78, 12.0 * delta)
-						velocity.z = move_toward(velocity.z, fdir.z * move_speed * 0.78, 12.0 * delta)
+						var fmult: float = float(tactics.get("flank_speed_mult", 0.85))
+						velocity.x = move_toward(velocity.x, fdir.x * move_speed * fmult, 12.0 * delta)
+						velocity.z = move_toward(velocity.z, fdir.z * move_speed * fmult, 12.0 * delta)
 		else:
 			CombatSquadDirector.get_director().release_attack_token(self)
 			velocity.x = move_toward(velocity.x, 0.0, 12.0 * delta)

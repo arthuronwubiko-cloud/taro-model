@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "offline_only": true,
+  "progressive_disclosure_enabled": true,
+  "boss_hp_mult": 1.0,
+  "xp_gain_mult": 1.0,
+  "posture_damage_mult": 1.0,
+  "squad_max_tokens": 2,
+  "seasonal_event": "none"
+}
