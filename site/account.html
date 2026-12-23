@@ -48,7 +48,16 @@
 
         <div id="auth-status" class="account-status" role="status" aria-live="polite">Checking session...</div>
 
+        <div id="device-banner" class="device-banner" hidden>
+          <p class="device-banner-title">Linking Downloaded Game App</p>
+          <p class="device-banner-copy">Sign-in code: <strong id="device-code-display"></strong>. Sign in with Google or email below to connect your game automatically.</p>
+        </div>
+
         <section id="signed-out-view" class="account-panel" hidden>
+          <a id="btn-google-auth" href="/api/auth/google/start" class="btn btn-google">Continue with Google</a>
+
+          <div class="account-divider"><span>or use email</span></div>
+
           <div class="account-tabs" role="tablist" aria-label="Account Mode">
             <button id="tab-login" class="account-tab is-active" type="button" role="tab" aria-selected="true">Sign In</button>
             <button id="tab-register" class="account-tab" type="button" role="tab" aria-selected="false">Create Account</button>
@@ -82,6 +91,12 @@
               <p id="profile-email" class="profile-email"></p>
             </div>
             <button id="btn-logout" class="btn btn-secondary btn-sm" type="button">Sign Out</button>
+          </div>
+
+          <div id="device-approve-box" class="device-approve-box" hidden>
+            <h3>Connect Legends of the Taros App</h3>
+            <p class="cloud-save-meta">Click below to finish signing into your downloaded game (code <strong id="device-approve-code"></strong>).</p>
+            <button id="btn-approve-device" class="btn btn-primary btn-sm" type="button">Approve &amp; Sign In to Game</button>
           </div>
 
           <div class="cloud-saves-box">

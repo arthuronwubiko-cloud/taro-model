@@ -512,6 +512,46 @@ static func _build_title_buttons(hud: HUDController, overlay: Control) -> void:
 	extra_center.add_child(extra_row)
 	stack.add_child(extra_center)
 
+	# Minecraft-style "Sign in with Google" account bar directly on the downloaded app title screen
+	var auth_client := AccountAuthClient.new()
+	auth_client.name = "TitleAccountAuthClient"
+	hud.add_child(auth_client)
+
+	var acct_center := CenterContainer.new()
+	acct_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var acct_btn := Button.new()
+	acct_btn.name = "TitleGoogleSignInButton"
+	acct_btn.custom_minimum_size = Vector2(400.0, 38.0)
+	UITheme.style_java_button(acct_btn, false, 400.0, "standard")
+	var refresh_acct_btn := func() -> void:
+		if auth_client.is_signed_in():
+			acct_btn.text = "Google Account: %s  (Sign Out)" % auth_client.get_display_name()
+		else:
+			acct_btn.text = "Sign in with Google  (Cloud Saves)"
+	refresh_acct_btn.call()
+	auth_client.device_code_ready.connect(func(code: String, _url: String):
+		acct_btn.text = "Browser Opened (%s) — Waiting for Google..." % code
+	)
+	auth_client.auth_succeeded.connect(func(_user: Dictionary):
+		refresh_acct_btn.call()
+	)
+	auth_client.signed_out.connect(func():
+		refresh_acct_btn.call()
+	)
+	auth_client.auth_failed.connect(func(_err: String):
+		if not auth_client.is_signed_in():
+			acct_btn.text = "Sign in with Google  (Retry / Play Offline)"
+	)
+	acct_btn.pressed.connect(func():
+		if auth_client.is_signed_in():
+			auth_client.sign_out_local()
+		else:
+			acct_btn.text = "Connecting to Google Sign-In..."
+			auth_client.begin_device_sign_in()
+	)
+	acct_center.add_child(acct_btn)
+	stack.add_child(acct_center)
+
 
 static func _on_title_quit_pressed(hud: HUDController) -> void:
 	if not hud._title_quit_armed:

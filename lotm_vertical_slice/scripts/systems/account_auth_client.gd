@@ -9,6 +9,7 @@ extends Node
 signal auth_succeeded(user: Dictionary)
 signal auth_failed(error_message: String)
 signal signed_out
+signal device_code_ready(code: String, verification_url: String)
 signal cloud_save_synced(slot: int, updated_at: String)
 signal cloud_save_loaded(slot: int, save_record: Dictionary)
 
@@ -18,7 +19,9 @@ const SESSION_FILE_PATH := "user://account_session.json"
 var api_base_url: String = DEFAULT_API_BASE
 var session_token: String = ""
 var current_user: Dictionary = {}
+var active_device_code: String = ""
 var _http: HTTPRequest = null
+var _poll_timer: Timer = null
 var _pending_op: String = ""
 var _pending_slot: int = 1
 
@@ -50,6 +53,43 @@ func _ensure_http() -> HTTPRequest:
 		_http.request_completed.connect(_on_request_completed)
 		add_child(_http)
 	return _http
+
+
+func _ensure_poll_timer() -> Timer:
+	if _poll_timer == null or not is_instance_valid(_poll_timer):
+		_poll_timer = Timer.new()
+		_poll_timer.name = "DevicePollTimer"
+		_poll_timer.wait_time = 3.0
+		_poll_timer.one_shot = false
+		_poll_timer.timeout.connect(_poll_device_status)
+		add_child(_poll_timer)
+	return _poll_timer
+
+
+func begin_device_sign_in() -> Error:
+	cancel_device_sign_in()
+	_pending_op = "device_start"
+	return _ensure_http().request(api_base_url + "/api/auth/device/start", get_auth_headers(), HTTPClient.METHOD_POST, "{}")
+
+
+func cancel_device_sign_in() -> void:
+	active_device_code = ""
+	if _poll_timer != null and is_instance_valid(_poll_timer):
+		_poll_timer.stop()
+
+
+func _poll_device_status() -> void:
+	if active_device_code.is_empty():
+		cancel_device_sign_in()
+		return
+	if _http != null and _http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	_pending_op = "device_poll"
+	_ensure_http().request(
+		"%s/api/auth/device/poll?code=%s" % [api_base_url, active_device_code.uri_encode()],
+		get_auth_headers(),
+		HTTPClient.METHOD_GET
+	)
 
 
 func register_account(username: String, email: String, password: String) -> Error:
@@ -95,6 +135,7 @@ func download_cloud_save(slot: int = 1) -> Error:
 
 
 func sign_out_local() -> void:
+	cancel_device_sign_in()
 	session_token = ""
 	current_user = {}
 	if FileAccess.file_exists(SESSION_FILE_PATH):
@@ -131,6 +172,7 @@ func load_local_session() -> bool:
 
 func apply_auth_response(status_code: int, payload: Dictionary) -> bool:
 	if status_code >= 200 and status_code < 300 and payload.has("token") and payload.get("user") is Dictionary:
+		cancel_device_sign_in()
 		session_token = String(payload["token"])
 		current_user = (payload["user"] as Dictionary).duplicate(true)
 		save_local_session()
@@ -150,6 +192,24 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 	if parser.parse(text) == OK and parser.data is Dictionary:
 		payload = parser.data as Dictionary
 	match _pending_op:
+		"device_start":
+			var code := String(payload.get("code", ""))
+			var vurl := String(payload.get("verificationUrl", api_base_url + "/account"))
+			if response_code >= 200 and response_code < 300 and not code.is_empty():
+				active_device_code = code
+				device_code_ready.emit(code, vurl)
+				if DisplayServer.get_name() != "headless":
+					OS.shell_open(vurl)
+				_ensure_poll_timer().start()
+			else:
+				auth_failed.emit(String(payload.get("error", "Unable to start Google Sign-In.")))
+		"device_poll":
+			var st := String(payload.get("status", "pending"))
+			if st == "approved":
+				apply_auth_response(200, payload)
+			elif st in ["expired", "not_found", "consumed"]:
+				cancel_device_sign_in()
+				auth_failed.emit("Sign-in code expired. Click Sign in with Google again.")
 		"register", "login":
 			apply_auth_response(response_code, payload)
 		"save_upload":

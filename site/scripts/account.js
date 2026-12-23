@@ -17,8 +17,28 @@
   const btnLogout = document.getElementById('btn-logout');
   const btnRefreshSave = document.getElementById('btn-refresh-save');
   const cloudSaveSummary = document.getElementById('cloud-save-summary');
+  const btnGoogleAuth = document.getElementById('btn-google-auth');
+  const deviceBanner = document.getElementById('device-banner');
+  const deviceCodeDisplay = document.getElementById('device-code-display');
+  const deviceApproveBox = document.getElementById('device-approve-box');
+  const deviceApproveCode = document.getElementById('device-approve-code');
+  const btnApproveDevice = document.getElementById('btn-approve-device');
+
+  const params = new URLSearchParams(window.location.search);
+  const pendingDeviceCode = (params.get('code') || '').trim().toUpperCase();
+  const deviceAlreadyApproved = params.get('device_approved') === '1';
+  const googleParam = params.get('google') || '';
+  const googleError = params.get('google_error') || '';
 
   let mode = 'login';
+
+  if (pendingDeviceCode && !deviceAlreadyApproved) {
+    deviceBanner.hidden = false;
+    deviceCodeDisplay.textContent = pendingDeviceCode;
+    if (btnGoogleAuth) {
+      btnGoogleAuth.href = `/api/auth/google/start?code=${encodeURIComponent(pendingDeviceCode)}`;
+    }
+  }
 
   function setStatus(message, isError = false) {
     if (!statusEl) return;
@@ -37,6 +57,32 @@
     inputUsername.required = isReg;
     inputPassword.autocomplete = isReg ? 'new-password' : 'current-password';
     authSubmit.textContent = isReg ? 'Create Free Account' : 'Sign In';
+  }
+
+  async function approveDeviceCode(code) {
+    if (!code) return;
+    if (btnApproveDevice) btnApproveDevice.disabled = true;
+    setStatus(`Linking downloaded game app (${code})...`);
+    try {
+      const resp = await fetch('/api/auth/device/approve', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        setStatus(data.error || 'Could not link game app.', true);
+      } else {
+        deviceBanner.hidden = true;
+        deviceApproveBox.hidden = true;
+        setStatus('Game app signed in! You can return to Legends of the Taros now.', false);
+      }
+    } catch {
+      setStatus('Network error linking game app.', true);
+    } finally {
+      if (btnApproveDevice) btnApproveDevice.disabled = false;
+    }
   }
 
   async function refreshCloudSave() {
@@ -65,14 +111,31 @@
     signedInView.hidden = false;
     profileUsername.textContent = user.username || 'Adventurer';
     profileEmail.textContent = user.email || '';
-    setStatus('Signed in to Taros Player Network.', false);
+
+    if (deviceAlreadyApproved) {
+      deviceBanner.hidden = true;
+      deviceApproveBox.hidden = true;
+      setStatus('Google account connected and game app signed in! You can return to Legends of the Taros.', false);
+    } else if (pendingDeviceCode) {
+      deviceApproveBox.hidden = false;
+      deviceApproveCode.textContent = pendingDeviceCode;
+      setStatus('Signed in! Click "Approve & Sign In to Game" below to finish linking.', false);
+    } else {
+      setStatus('Signed in to Taros Player Network.', false);
+    }
     refreshCloudSave();
   }
 
-  function showSignedOut(msg = 'Sign in or create a free account to enable cloud saves.') {
+  function showSignedOut(msg = 'Sign in with Google or create a free account.') {
     signedInView.hidden = true;
     signedOutView.hidden = false;
-    setStatus(msg, false);
+    if (googleParam === 'unconfigured') {
+      setStatus('Google Sign-In needs GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET added in Vercel Settings. Email sign-in is active now.', true);
+    } else if (googleError) {
+      setStatus(`Google sign-in did not complete (${googleError}). Please try again.`, true);
+    } else {
+      setStatus(msg, false);
+    }
   }
 
   async function checkSession() {
@@ -119,6 +182,9 @@
       } else if (data.user) {
         inputPassword.value = '';
         showSignedIn(data.user);
+        if (pendingDeviceCode && !deviceAlreadyApproved) {
+          await approveDeviceCode(pendingDeviceCode);
+        }
       }
     } catch {
       setStatus('Network error contacting authentication server.', true);
@@ -126,6 +192,8 @@
       authSubmit.disabled = false;
     }
   });
+
+  btnApproveDevice?.addEventListener('click', () => approveDeviceCode(pendingDeviceCode));
 
   btnLogout?.addEventListener('click', async () => {
     try {

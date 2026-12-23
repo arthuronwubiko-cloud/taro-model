@@ -6,6 +6,9 @@ import loginHandler from '../api/auth/login.js';
 import meHandler from '../api/auth/me.js';
 import logoutHandler from '../api/auth/logout.js';
 import savesHandler from '../api/saves.js';
+import deviceStartHandler from '../api/auth/device/start.js';
+import deviceApproveHandler from '../api/auth/device/approve.js';
+import devicePollHandler from '../api/auth/device/poll.js';
 
 process.env.TAROS_AUTH_SECRET = 'test_secret_0123456789abcdef0123456789abcdef';
 
@@ -131,14 +134,46 @@ async function run() {
   assert.equal(rSaveGet.json().found, true);
   assert.equal(rSaveGet.json().save.data.gold, 450);
 
-  // 7. Logout clears cookie
+  // 7. Minecraft-style Device Sign-In flow (start -> pending -> approve -> approved -> consumed)
+  const rDevStart = mockRes();
+  await deviceStartHandler(mockReq({ method: 'POST', headers: { host: 'taro-model.vercel.app' } }), rDevStart);
+  assert.equal(rDevStart.statusCode, 200);
+  const devCode = rDevStart.json().code;
+  assert.match(devCode, /^[A-Z0-9]{4}-[A-Z0-9]{4}$/, 'device code has XXXX-XXXX format');
+
+  const rPoll1 = mockRes();
+  await devicePollHandler(mockReq({ method: 'GET', url: `/api/auth/device/poll?code=${devCode}` }), rPoll1);
+  assert.equal(rPoll1.json().status, 'pending', 'unapproved code polls as pending');
+
+  const rApprove = mockRes();
+  await deviceApproveHandler(
+    mockReq({
+      method: 'POST',
+      headers: { authorization: `Bearer ${loginToken}` },
+      body: { code: devCode },
+    }),
+    rApprove
+  );
+  assert.equal(rApprove.statusCode, 200, 'authenticated user approves device code');
+
+  const rPoll2 = mockRes();
+  await devicePollHandler(mockReq({ method: 'GET', url: `/api/auth/device/poll?code=${devCode}` }), rPoll2);
+  assert.equal(rPoll2.json().status, 'approved', 'desktop app receives approved status');
+  assert.ok(rPoll2.json().token, 'desktop app receives Bearer token');
+  assert.equal(rPoll2.json().user.username, 'DawnSeeker', 'desktop app receives user profile');
+
+  const rPoll3 = mockRes();
+  await devicePollHandler(mockReq({ method: 'GET', url: `/api/auth/device/poll?code=${devCode}` }), rPoll3);
+  assert.equal(rPoll3.json().status, 'consumed', 'code cannot be replayed after consumption');
+
+  // 8. Logout clears cookie
   const rOut = mockRes();
   await logoutHandler(mockReq({ method: 'POST' }), rOut);
   assert.equal(rOut.statusCode, 200);
   assert.ok(rOut.getHeaders()['set-cookie'].includes('Max-Age=0'));
 
   setTestMemoryStore(null);
-  console.log('AUTH & CLOUD SAVES API TESTS PASSED (7/7 scenarios).');
+  console.log('AUTH, DEVICE SIGN-IN & CLOUD SAVES API TESTS PASSED (8/8 scenarios).');
 }
 
 run().catch((err) => {

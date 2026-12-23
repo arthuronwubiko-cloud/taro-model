@@ -172,7 +172,7 @@ async function main() {
       assert(!target.startsWith('http://'), `${hf} uses insecure http:// link: ${target}`);
       const cleanTarget = target.split('#')[0].split('?')[0];
       if (!cleanTarget) continue;
-      if (validRoutes.has(cleanTarget)) continue;
+      if (validRoutes.has(cleanTarget) || cleanTarget.startsWith('/api/')) continue;
       const resolvedRel = cleanTarget.startsWith('/') ? `site${cleanTarget}` : path.posix.join('site', cleanTarget);
       assert(await exists(resolvedRel), `${hf} links to missing local file: ${target} (${resolvedRel})`);
     }
