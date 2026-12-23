@@ -1,6 +1,6 @@
 # Legends of the Taros: The Day Has Come
 
-> <!-- README_RELEASE_START -->**Current Release: [`v1.7.3`](https://github.com/arthuronwubiko-cloud/taro-model/releases/tag/v1.7.3)** (`2026-12-22`, commit `30de45a`) · [Download page](https://taro-model.vercel.app/install) · [All releases](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest)<!-- README_RELEASE_END -->
+> <!-- README_RELEASE_START -->**Current Release: [`v1.8.0`](https://github.com/arthuronwubiko-cloud/taro-model/releases/tag/v1.8.0)** (`2026-12-23`, commit `42f73b5`) · [Download page](https://taro-model.vercel.app/install) · [All releases](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest)<!-- README_RELEASE_END -->
 
 **Ascend through 31 arcane pathways, forge relics, tame 34 wild species, and fight telegraphed bosses across an open-world 3D Action RPG built in Godot 4.6.3 (GL Compatibility)** — shipped as single-file standalone downloads for Windows, macOS Universal, and Linux with zero runtime setup required.
 
