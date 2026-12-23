@@ -40,7 +40,7 @@
 <!-- slide -->
 ![Walking toward the gate — translucent wall with tiled yellow squares fills the screen](docs/critique/p_2.jpg)
 <!-- slide -->
-![Camera clipping into geometry — no SpringArm3D collision; player embedded in wall](docs/critique/p_3.jpg)
+![Camera clipping into geometry — SpringArm3D exists but lacks shape/mask/exclusion and offsets laterally into walls](docs/critique/p_3.jpg)
 <!-- slide -->
 ![F3 overlay drawn on top of the player card; compass distance labels overlap](docs/critique/p_6.jpg)
 ````
@@ -123,125 +123,371 @@
 - **Improve:** design a 5-minute golden path: spawn → first fight with juicy feedback → first pathway power → small boss → reward screen. Cut or hide everything not on that path for the demo build.
 
 ### 6. Controls & Feel — 4.5
-- Regressions caught only by the user: limbo pose, lost mouse-look, missing arrow keys. In my run the camera entered walls and the player embedded into geometry.
-- **Improve:** `SpringArm3D` with collision mask for the camera; coyote time + input buffering on jump/attack; add input-simulation scene tests (see §6 Fix F4) for WASD, arrows, mouse-look, jump, attack.
+- **Good:** Arrow keys and Minecraft-preset bindings exist (`SettingsSystem`), mouse-look step was restored in `v1.7.3`, and `player_controller.gd:1923–1926` already mounts `camera` on a `SpringArm3D` (`spring_arm.margin = 0.25`).
+- **Weak:** Three control regressions reached the user (limbo pose, lost mouse-look, missing arrow keys). In my run the camera clipped into geometry because `spring_arm` leaves `collision_mask` at default `1`, leaves `shape = null` (zero-thickness raycast), never calls `add_excluded_object(get_rid())`, and shifts its origin laterally (`Vector3(camera_shoulder_offset, 0.2, 0.0)`), letting the ray origin start inside right-hand walls.
+- **How to improve:**
+  1. Attach a `SphereShape3D` (`radius = 0.25`) to `spring_arm.shape`, explicitly assign `spring_arm.collision_mask` to the world geometry layer(s), call `spring_arm.add_excluded_object(get_rid())`, and do a secondary raycast from `cam_pivot` to the shoulder offset before positioning `spring_arm`.
+  2. Add coyote time (~0.12 s) and jump/attack input buffering (~0.15 s).
+  3. Add automated input-simulation scene tests (see §5.1 Fix **F4**) covering WASD, arrows, relative mouse motion, jump, attack, and 300-frame pose-drift bounds.
 
 ### 7. Visual Art — 5.5
-- Menu composition is attractive. In-world: mismatched fidelity (blocky houses vs photoreal cobbles), translucent tutorial gate with tiled yellow squares that fills the screen, saturated flat ground planes.
-- **Improve:** pick one art direction (stylised toon is the best fit for the existing toon material library); unify texel density; add fog, colour grading (`Environment` adjustments) and baked/ SDFGI-free lightmaps (`LightmapGI` works in Compatibility).
+- **Good:** Main menu composition (`s_75.jpg`) has strong brass/navy hierarchy and good framing.
+- **Weak:** In-world mixes mismatched fidelity (blocky walls vs photoreal cobbles), the tutorial barrier gate fills the screen with repeating yellow rectangles, and flat ground planes look saturated and untextured.
+- **How to improve:**
+  1. Commit to **one** cohesive style — stylised toon matches the existing `toon_material_library.gd` best.
+  2. Standardise texel density across buildings, terrain, and props; break up repeating cobbles with world-space triplanar detail or macro noise.
+  3. Replace the tiled yellow rectangles on `tutorial_proving_grounds.gd:323` barrier gates with a subtle Fresnel + soft scrolling-noise shader so players can read the arena beyond.
+  4. Add atmospheric depth fog, ACES/filmic tonemapping, subtle colour grading (`Environment` adjustments), and `LightmapGI` (supported in GL Compatibility) for the hub plaza.
 
 ### 8. Animation — 4.0
-- Purely procedural motion produces robotic idles and generic swings; no anticipation/follow-through.
-- **Improve:** retarget a base locomotion + combat set (Mixamo / Quaternius Universal Animation Library, CC0) via Godot's `BoneMap`/`SkeletonProfileHumanoid`, drive with an `AnimationTree` blend space, and keep procedural layers (look-at, foot IK, hit reactions) **on top** rather than instead.
+- **Good:** Full procedural rig with 22 `SkeletonProfileHumanoid`-aligned bones (`humanoid_rig.gd:8–15`) and runtime snapshots to prevent bone accumulation.
+- **Weak:** Purely procedural motion yields robotic fists-clenched idles (`g_1.jpg`) and lacks anticipation, arcs, and follow-through.
+- **How to improve:**
+  1. Import a CC0 base clip set (Quaternius Universal Animation Library or Mixamo) retargeted via `BoneMap` + `SkeletonProfileHumanoid`.
+  2. Drive locomotion/combat states with an `AnimationTree` (`StateMachine` + `BlendSpace1D`/`2D`).
+  3. Keep procedural code purely as **additive overlays** (head/torso look-at, foot IK, hit flinch, breathing, VR hand tracking).
 
 ### 9. UI / HUD — 6.0
-- Issues seen: compass distance labels overlapping each other; F3 debug overlay drawn over the player card; minimap empty (solid blue); tutorial panel occluding the crosshair area; ~14 HUD widgets visible at once.
-- **Improve:** a HUD layout grid with safe areas; auto-hide secondary widgets out of combat; collision-avoid compass markers; move F3 to its own `CanvasLayer` at top-right.
+- **Good:** Cohesive brass/navy theme, crisp hotbar icons, and accessibility-aware palette helper in `minimap_widget.gd`.
+- **Weak:** Seen directly in `p_1.jpg` and `p_6.jpg`:
+  - `hud_gameplay_builder.gd:676–682` mounts `hud.perf_stats_panel` directly inside `hud._tl_cluster`, so F3 stretches across and overlaps the player card.
+  - `compass_bar_widget.gd:175–201` draws every marker's `"%dm"` distance label unconditionally with no horizontal collision avoidance, stacking text on top of text.
+  - The minimap displays solid blue in the Proving Grounds (`Chunk 66,66 · Azure Coast & Sea` sits over water with no terrain baked into `_terrain_tex`).
+  - The tutorial objective card occupies top-center right above the crosshair, and ~14 widgets stay visible simultaneously.
+- **How to improve:**
+  1. Reparent `hud.perf_stats_panel` onto its own dedicated `CanvasLayer` anchored top-right (or stacked multi-line top-left/top-right with a translucent backdrop, Minecraft-style).
+  2. Sort compass markers by priority/distance in `compass_bar_widget.gd` and suppress or stagger distance labels within `56 px` of an already-placed label.
+  3. Render a local geometry overlay (platforms, rings, gates, dummy) on the minimap inside Proving Grounds, or fall back to a clean stylized arena schematic when `_terrain_tex` is uniform water.
+  4. Compact the tutorial panel to a narrow top-right or left-side checklist card during active play, and auto-fade non-combat HUD strips when idle.
 
 ### 10. Onboarding — 6.5
-- Proving Grounds is a strong idea with clear key hints `[WASD / Arrows]`.
-- In my run the "Look around (0/25)" objective did not advance while the mouse moved (may be a synthetic-input artefact, but worth verifying with relative motion).
-- "Singleplayer" with zero saves shows an empty list — route first-time players straight into Create World.
+- **Good:** Proving Grounds gives clear step-by-step checklists and key hints (`[WASD / Arrows]`).
+- **Weak:** `hud_starter_menu.gd:392–394` unconditionally calls `open_worlds_view(hud, "select")` even with zero saved worlds, dropping new players onto an empty dead-end screen (`g_1.jpg`). Also, the "Look around (0/25)" check didn't advance with synthetic cursor motion in Xvfb (needs verification with relative mouse deltas).
+- **How to improve:**
+  1. In `hud_starter_menu.gd`, check `SaveManager` world count on Singleplayer click; if `0`, route straight to `open_worlds_view(hud, "create")` (or offer a 1-click "Quick Start").
+  2. Verify the "Look around" objective reads `InputEventMouseMotion.relative` (not global cursor position) and works cleanly with right-drag look as well as captured mouse.
+  3. Add a brief visual pulse/arrow pointing to the first ring and a skip confirmation modal only once.
 
 ### 11. Audio — 6.0
-- Large library; unverifiable here. `Parameter "synth" is null` when no audio device exists.
-- **Improve:** guard procedural synth creation; add audio buses with ducking (music under dialogue/combat); add per-bus sliders (check present in Settings).
+- **Good:** 313 OGG files across `ambient/`, `music/`, `sfx/`, and `voice/`; pooled 2D/3D players with anti-repeat jitter and music ducking for dialogue (`audio_manager.gd:6–9`).
+- **Weak:** Couldn't audition sound in the sandbox. `audio_manager.gd:319–320` defines `is_headless_audio()` using only `DisplayServer.get_name() == "headless" or OS.has_feature("headless")`, missing `AudioServer.get_driver_name() == "Dummy"` (which triggers on real displays without an audio device and accompanies `Parameter "synth" is null`).
+- **How to improve:**
+  1. Expand `is_headless_audio()` to include `AudioServer.get_driver_name() == "Dummy"` and null-check any generator/synth playback object before invoking it.
+  2. Smoke-test audio bus levels and voice-over ducking on a real machine; add a master mute hotkey and ambient cross-fade check to QA.
 
 ### 12. World Design — 5.5
-- Code-built architecture is consistent but boxy; lacks silhouettes/landmarks for navigation.
-- **Improve:** hand-place a hub in the editor; use Terrain3D for real terrain; apply "weenie" landmark principle (tall unique structure per biome).
+- **Good:** Multiple biomes, Academy plaza, and chunk store (`chunk_region_store.gd`) are wired up.
+- **Weak:** Code-generated geometry reads boxy and uniform; weak silhouettes make orientation hard without the compass.
+- **How to improve:**
+  1. Hand-author the hub plaza and tutorial arena as `.tscn` scenes in the Godot editor for deliberate lighting, sightlines, and prop storytelling.
+  2. Adopt **Terrain3D** for sculpted macro terrain with hardware LODs instead of flat generated slabs.
+  3. Place one tall, unmistakable silhouette landmark per biome ("weenie" principle) visible from spawn.
 
 ### 13. Narrative & Quests — 7.0
-- Volume is impressive (80 main + 20 side). Risk: fetch-quest padding.
-- **Improve:** ship 5 excellent quests with voiced/animated beats rather than 100 text quests for the demo.
+- **Good:** Deep saga bible (27 volumes planned), 100 quests (80 main + 20 side), dialogue/voice hooks.
+- **Weak:** Breadth invites fetch-quest padding; quality and pacing are unproven in real play.
+- **How to improve:**
+  1. Curate a flagship 5-quest vertical-slice arc for demos/judges where every quest introduces a distinct mechanic, landmark, or boss beat.
+  2. Trim dialogue to punchy 1–2 line cards with optional codex expansion so players stay in motion.
 
 ### 14. Progression — 7.0
-- Rich systems. Risk of overwhelming new players (10 stat points available at Lvl 1 immediately).
-- **Improve:** gate system unlocks over the first hour (progressive disclosure).
+- **Good:** 45-node constellation skill tree, 31 pathways, 140 achievements, crafting, smeltery/forging, taming.
+- **Weak:** Dumping 10 stat points on a level-1 player immediately overwhelms newcomers before they know what stats do.
+- **How to improve:**
+  1. Use progressive disclosure: unlock stat allocation after the first level-up, skill tree after the first pathway choice, and crafting stations via quest breadcrumbs.
+  2. Add plain-language tooltip previews ("+10 HP, +2% stagger resist") next to each stat button.
 
 ### 15. Testing & QA — 6.0
-- 47 suites / 269 tests / 7,324 assertions — excellent unit coverage.
-- But the shipped binary emits ~650 engine errors in 3 minutes, and three feel-breaking regressions passed CI.
-- **Improve:** see Fixes F1–F4.
+- **Good:** 47 suites / 269 tests / 7,324 assertions in headless CI is far stronger than typical hackathon repos.
+- **Weak:** Zero scene/input/export tests — so **654 engine ERROR lines** and three player-facing control bugs shipped cleanly past CI.
+- **How to improve:**
+  1. Add the exported-binary Xvfb smoke test (**F3**) to `.github/workflows/release.yml` and gate releases on `ERROR` count.
+  2. Add GdUnit4 `SceneRunner` input/feel regression tests (**F4**) and an automated `res://` export-filter coverage check (**F1**).
+  3. Add a lightweight screenshot diff check on main menu, tutorial start, and F3 HUD after UI changes.
 
 ### 16. CI/CD — 8.5
-- Parallel export, race-safe staging, manifest hashing, version parity, site sync. Outstanding.
-- **Improve:** add an exported-build smoke test (Xvfb, 90 s, gate on `ERROR` count) — proven feasible in this review; add code signing; publish to itch.io via butler.
+- **Good:** Parallel 8m10s releases, race-safe staging, SHA-256 manifests, version parity, originality scan, macOS signing/notarization hooks already wired into `.github/workflows/release.yml:329–355`.
+- **Weak:** No exported-build smoke test on Linux, no Windows code-signing step, no public distribution target beyond the private GitHub Release.
+- **How to improve:**
+  1. Add a `smoke-linux` job after Linux export running the packaged binary for 90 s under `xvfb-run` + `LIBGL_ALWAYS_SOFTWARE=1`.
+  2. Add Windows Authenticode signing (Azure Artifact Signing) mirroring the existing macOS secret pattern.
+  3. Add an `itch.io` deploy job via `butler push` for delta-patched public updates.
 
 ### 17. Documentation — 7.0
-- Comprehensive but long, marketing-heavy, and drifting (README says `v1.7.1`, current is `v1.7.3`).
-- **Improve:** generate the version/verification block from `release-manifest.json` in CI; move AI-skill docs out of the game repo; put a GIF + 3 bullets at the top.
+- **Good:** Thorough coverage (`HOW_TO_PLAY.md`, `HOW_TO_INSTALL.md`, `WIKI_COMMANDS.md`, `CHANGELOG.md`, `VERIFICATION-LOG.md`, legal register).
+- **Weak:** Drifting versions (`README.md` still shows `v1.7.1` on `v1.7.3`) because `scripts/sync-site-release.mjs` only updates `site/index.html`, `site/install.html`, and `site/scripts/release-meta.js`. Root also mixes unrelated AI-skill docs (`ALL-SKILLS.md`, `SKILLS-INVENTORY.md`, `skills/`).
+- **How to improve:**
+  1. Extend `scripts/sync-site-release.mjs` to update the version badge and verification block in root `README.md` from `release-manifest.json`.
+  2. Put a 10-second GIF + 3-bullet pitch + single download button above the fold in `README.md`.
+  3. Move `ALL-SKILLS.md`, `SKILLS-INVENTORY.md`, and `skills/` into a dedicated branch/repo or `docs/internal/`.
 
 ### 18. Website — 7.5
-- Strict security headers and WCAG checks are exemplary.
-- **Improve:** downloads must work publicly (see F0); add screenshots/trailer; add an "Is it safe?" note about unsigned builds until signing exists.
+- **Good:** Fast static HTML/CSS/JS, strict CSP + HSTS + `X-Frame-Options: DENY`, WCAG AA verification script (`npm run verify:site`).
+- **Weak:** Every download button on `taro-model.vercel.app/install` returns 404 for unauthenticated visitors because it links to the private GitHub repo; no in-game screenshots/video on the landing page.
+- **How to improve:**
+  1. Repoint `site/scripts/release-meta.js` and `site/install.html` to a public release endpoint (see **F0**).
+  2. Embed curated screenshots (`docs/critique/` style, after polish!) and a 60-second trailer preview.
+  3. Add an "Unsigned build? Here's why & SHA-256 verification" callout until **F11** signing is live.
 
-### 19. Distribution — 2.5
-- `https://github.com/arthuronwubiko-cloud/taro-model/releases/latest` → **404** unauthenticated. Every download button on `taro-model.vercel.app/install` points at that private repo.
-- **Improve:** see F0.
+### 19. Distribution / Access — 2.5
+- **Good:** Versioned filenames (`LegendsOfTheTaros-v1.7.3-*`), SHA-256 manifest, cross-platform archives (Windows `.exe`/`.zip`, macOS Universal `.dmg`/`.zip`, Linux `.tar.gz`).
+- **Weak:** `arthuronwubiko-cloud/taro-model` is **PRIVATE**, so `https://github.com/arthuronwubiko-cloud/taro-model/releases/latest` and every download button on the live website return **404** to anyone without repo credentials.
+- **How to improve:**
+  1. **Fastest (5 min):** publish binaries to a **public** companion repo (`taro-model-releases`) from `.github/workflows/release.yml`, keeping source private — or make this repo public.
+  2. **Best player UX:** push builds to **itch.io** via `butler` (supports delta patches + public page + optional browser embed).
+  3. **CI guardrail:** add a `curl -sfIL` check on every published download URL inside `release.yml` (unauthenticated) so a 404 can never pass silently again.
 
 ### 20. Accessibility — 6.0
-- **Improve:** run through the Game Accessibility Guidelines "Basic" list: subtitle size/background, colour-blind filters, camera shake toggle, hold-vs-toggle options, UI scale, FOV slider, VR comfort (vignette, snap turn).
+- **Good:** Dedicated accessibility button on the title screen, WCAG AA site checks, full key remapping, arrow-key movement, colour-blind helper referenced in `minimap_widget.gd`.
+- **Weak:** Missing systematic audit against Game Accessibility Guidelines "Basic" tier (subtitle sizing/background opacity, camera shake toggle, hold-vs-toggle sprint/aim, UI scale slider, FOV slider, VR comfort vignette/snap-turn).
+- **How to improve:**
+  1. Create an `ACCESSIBILITY_CHECKLIST.md` mapped directly to the Game Accessibility Guidelines "Basic" items and wire each missing toggle into `SettingsSystem`.
+  2. Add a global UI scale factor (`ProjectSettings` / `get_tree().root.content_scale_factor`) and a camera-shake multiplier (`0.0–1.0`).
+  3. Ensure every spoken/dialogue cue displays high-contrast, resizable subtitles with speaker labels.
 
-### 21. Performance — 5.0
-- 655 MB single binary; no profiling evidence; no visibility ranges/LOD evidence for open world.
-- **Improve:** use Godot Profiler + Monitors; set `visibility_range_end` on props; compress textures (VRAM compressed/ETC2-ASTC); target a ≤250 MB download.
+### 21. Performance & Footprint — 5.0
+- **Good:** Uses GL Compatibility renderer (widest hardware reach) and includes `hardware_scaler.gd` + `low_spec_optimizer.gd` + chunk ring caps.
+- **Weak:** Single Linux binary is **655 MB** (~597 MB compressed download), with no published GPU profiling baseline, no verified LOD/occlusion setup, and uncompressed/large assets inflating load times. (Software OpenGL ran at ~4 FPS, so real GPU FPS wasn't measured.)
+- **How to improve:**
+  1. Audit the `.pck` contents by byte size (`--export-pack` + script listing top 30 files) to see what drives the 655 MB footprint (likely 96 PBR PNGs, 313 OGGs, and 185 GLBs).
+  2. Switch textures to VRAM-compressed formats (S3TC/BPTC desktop, ETC2/ASTC mobile), cap non-hero textures at 512–1024px, re-encode oversized music OGGs at 96–128 kbps VBR. Target **≤ 250 MB** download.
+  3. Profile a 5-minute run in Godot's Profiler/Monitors on real hardware; record draw calls, VRAM, and frame-time p95 in `VERIFICATION-LOG.md`.
+  4. Apply `visibility_range_end` + fade margins on props and `MultiMeshInstance3D` for repeated foliage/rocks.
 
-### 22. VR — 4.5
-- **Improve:** adopt Godot XR Tools for locomotion/comfort; verify on Quest Link/SteamVR; record a 30-second VR clip for the pitch.
+### 22. VR (OpenXR) — 4.5
+- **Good:** `openxr_action_map.tres`, `vr_xr_manager.gd`, and procedural VR IK plumbing are already in place.
+- **Weak:** Zero hardware-verified recordings or playtest notes; no documented comfort suite (snap-turn, teleport/vignette, seated-height calibration).
+- **How to improve:**
+  1. Integrate **Godot XR Tools** for tested locomotion, snap/smooth turn, comfort vignette, and trigger/grip-responsive rigged hands.
+  2. Run a real headset smoke pass (Quest Link or SteamVR) verifying scale, IPD comfort, UI legibility, and frame pacing (≥ 72 Hz).
+  3. Capture a 30-second headset clip; if untested before a hackathon deadline, label VR as **Experimental** so judges don't dock completeness for it.
 
-### 23. Multiplayer — 3.5
-- **Improve:** rebuild on `MultiplayerSpawner` + `MultiplayerSynchronizer`; test two instances in CI with `--headless` server + client; or drop from the pitch until proven.
+### 23. Multiplayer / Co-op — 3.5
+- **Good:** `online_crossplay.gd` (453 lines) already models room codes, join policies, mute/block/report moderation, cooldowns, and nonces.
+- **Weak:** Hand-rolled state sync instead of Godot 4's `MultiplayerSpawner` / `MultiplayerSynchronizer`; no automated 2-peer integration test; unverified across real networks/NAT.
+- **How to improve:**
+  1. Migrate entity/player replication to `MultiplayerSpawner` + `MultiplayerSynchronizer` (authority-validated actions, interpolation buffer).
+  2. Add a CI job that launches 1 headless server + 2 headless clients, joins a room code, moves/attacks, and asserts synced state.
+  3. Add relay/UPnP or clear LAN/port-forward instructions, or temporarily hide Co-op behind an "Alpha" flag for judging.
 
-### 24. Security & Legal — 7.5
-- **Improve:** Windows signing via Azure Artifact Signing; macOS Developer ID + notarization; publish SBOM of third-party assets.
+### 24. Security, Legal & Licensing — 7.5
+- **Good:** 177 third-party assets tracked and SHA-256 verified by `verify_third_party_licenses.py`; originality word-boundary grep in CI; strict web CSP/HSTS; release manifest checksums.
+- **Weak:** Unsigned Windows `.exe` (SmartScreen warning) and ad-hoc signed macOS `.dmg` (Gatekeeper block) unless secrets are configured (`release.yml:329–355`).
+- **How to improve:**
+  1. Configure **Azure Artifact Signing** (Windows) via OIDC in GitHub Actions so players don't hit SmartScreen blocks.
+  2. Provision Apple Developer ID certificate + `notarytool` secrets so the existing macOS signing/notarization path runs on every release.
+  3. Publish a machine-readable SBOM/attribution JSON alongside each release.
 
 ### 25. Repo Hygiene — 5.0
-- **Improve:** migrate `*.glb, *.png, *.ogg` to Git LFS (or a separate asset repo/submodule); keep game repo focused.
+- **Good:** Clean git history, `.github/workflows` well-separated, consistent folder hierarchy under `lotm_vertical_slice/`.
+- **Weak:** **450.52 MiB** packfile with no Git LFS (slow clones, bloated diffs), plus unrelated AI-agent skill inventories sitting at the repo root (`ALL-SKILLS.md`, `SKILLS-INVENTORY.md`, `skills/`).
+- **How to improve:**
+  1. Adopt **Git LFS** for `*.glb`, `*.png`, `*.jpg`, `*.ogg`, `*.wav` (coordinate a one-time `git lfs migrate` or track going forward via `.gitattributes` to avoid rewriting shared history).
+  2. Move agent-workflow docs (`ALL-SKILLS.md`, `SKILLS-INVENTORY.md`, `skills/`) out of the repo root into `.github/` or a separate tooling repo.
+  3. Add a lightweight `.editorconfig` and `gdformat`/`gdlint` config (`gdtoolkit`) to enforce file-length limits and formatting.
 
-### 26. Pitch — 5.0
-- **Improve:** 60-second trailer, 3 GIFs (combat, transformation, VR), one-sentence hook, "Play in browser" Web export if feasible (Compatibility renderer supports Web).
+### 26. Pitch / Demo-ability — 5.0
+- **Good:** Website portal exists, strong title screen visual, deep feature inventory.
+- **Weak:** README opens with text metrics (`45/45 suites`, `177 assets`) instead of showing the game in motion; no 60-second trailer, no GIFs, no single-sentence hook, no browser-playable demo.
+- **How to improve:**
+  1. Write a sharp 1-sentence hook (who you are, the core verb, the twist).
+  2. Record a tight **60-second trailer** (10s hook → 20s movement/combat → 15s pathway transformation → 10s boss/world → 5s download CTA) and put 3 short GIFs at the top of `README.md`.
+  3. Test exporting a trimmed **Web (HTML5/WASM)** vertical slice (GL Compatibility supports Web!) so hackathon judges can click "Play" in-browser with zero download friction.
 
 ---
 
 ## 5. Changes That Need To Be **Fixed** (prioritised)
 
-| ID | Priority | Problem | How to fix |
-| :-: | :-: | :--- | :--- |
-| **F0** | P0 | Public downloads 404 (private repo). | Either make the repo public, **or** create a public `taro-model-releases` repo and have `release.yml` publish assets there, **or** upload release assets to Vercel Blob / itch.io and point `site/install.html` at those URLs. |
-| **F1** | P0 | `res://tools/asset_3d_manifest.json` excluded from export → 96 errors + empty item cards. | Move the manifest to `res://data/asset_3d_manifest.json` (and update `MANIFEST_PATH` in `scripts/data/asset_3d_spec_registry.gd`), or narrow the exclude to `tools/*.py,tools/*.mjs`. Add a test that every `res://` path referenced by runtime code exists under the export filters. |
-| **F2** | P0 | ~550 `skeleton_updated` connect/disconnect errors from `BoneAttachment3D`. | In `humanoid_rig.gd`, create each attachment once, `add_child()` it under the `Skeleton3D` **before** setting `bone_name`, and never re-assign `bone_name`/`set_external_skeleton` on an already-bound attachment; when re-binding is needed, `queue_free()` and recreate. Guard any manual reparent with `if att.get_parent() != skel`. |
-| **F3** | P0 | CI ERROR gate doesn't cover the exported game. | Add a `smoke-linux` job: download the Linux artifact, `Xvfb :99 &`, run the binary 90 s with `--rendering-driver opengl3`, parse `ERROR:` lines with `check_godot_errors.py` against a separate baseline. (This exact procedure worked in this review.) |
-| **F4** | P1 | Feel regressions (mouse-look, arrows, limbo) not caught. | Add GdUnit4 `SceneRunner` tests: simulate `ui_up`/`move_forward`, arrow keys, `InputEventMouseMotion`; assert player position/yaw changes and bone poses stay within rest-pose bounds after 300 frames. |
-| **F5** | P1 | Camera clips into walls; player embeds in geometry near gate. | Put the camera on a `SpringArm3D` (collision mask = world), add margin 0.2; check gate collision shapes match visuals. |
-| **F6** | P1 | `Dictionary is in read-only state`. | Find `const` dictionaries mutated at runtime (`grep -n "^const .*= {"` then search for writes); use `.duplicate(true)` before mutation or make them `var`. |
-| **F7** | P1 | `Parameter "synth" is null` on Dummy audio driver. | Null-check the generator/playback before use in `audio_manager.gd`. |
-| **F8** | P1 | HUD overlaps: F3 overlay over player card; compass labels stacked; blank minimap. | Move F3 to its own `CanvasLayer` anchored top-right; de-overlap compass markers (hide distance text when markers within N px); render minimap from a top-down `SubViewport` or hide until it has data. |
-| **F9** | P1 | Singleplayer with no saves dead-ends. | If `worlds.is_empty()`, open Create World directly. |
-| **F10** | P2 | README/docs stale (`v1.7.1`). | Generate the README version block from `release-manifest.json` in the release workflow (`site:sync-release` already exists — extend it to README). |
-| **F11** | P2 | Unsigned binaries. | Windows: Azure Artifact Signing action; macOS: Developer ID + `notarytool` (secrets already gated by `RELEASE_SIGNING_REQUIRED`). |
-| **F12** | P2 | God-object scripts. | Component split plan in §4.3; enforce max 1,000 lines via gdlint in CI. |
-| **F13** | P2 | Repo size 450 MB pack, no LFS. | `git lfs migrate import --include="*.glb,*.png,*.ogg,*.jpg"` on a new branch; coordinate with collaborators. |
+| ID | Priority | Effort | Problem | Summary Fix |
+| :-: | :-: | :-: | :--- | :--- |
+| **F0** | P0 | 15–30 min | Public downloads 404 (private repo). | Publish release binaries to a public repo/itch.io/Vercel Blob and add an unauthenticated `curl -sfIL` gate. |
+| **F1** | P0 | 15 min | `res://tools/asset_3d_manifest.json` excluded from export (`export_presets.cfg:9,32,68,91`) → 96 errors + empty item cards. | Move manifest to `res://data/asset_3d_manifest.json` and update `asset_3d_spec_registry.gd:4`; add export-filter test. |
+| **F2** | P0 | 1–2 hr | ~546 `skeleton_updated` connect/disconnect errors in `humanoid_rig.gd:804–815,875–881`. | Recreate or safely unbind `BoneAttachment3D` without double-assigning `bone_name` + `bone_idx` after re-parenting. |
+| **F3** | P0 | 1 hr | CI ERROR gate doesn't cover the exported game binary. | Add a `smoke-linux` job running the packaged binary 90 s under Xvfb and gating on `ERROR:` count. |
+| **F4** | P1 | 1–2 days | Feel regressions (mouse-look, arrows, limbo) not caught. | Add GdUnit4 `SceneRunner` tests for WASD, arrows, relative mouse motion, and 300-frame pose-drift bounds. |
+| **F5** | P1 | 1 hr | Camera clips into walls despite `SpringArm3D` (`player_controller.gd:1923–1926`). | Set `spring_arm.shape` (`SphereShape3D`), explicit `collision_mask`, `add_excluded_object(get_rid())`, and guard shoulder offset. |
+| **F6** | P1 | 30 min | `Dictionary is in read-only state` (2 runtime errors). | Locate the mutated `const` Dictionary at runtime with stack traces / `var` or `.duplicate(true)`. |
+| **F7** | P1 | 15 min | `Parameter "synth" is null` on Dummy audio driver. | Check `AudioServer.get_driver_name() == "Dummy"` in `audio_manager.gd:319–320` and null-guard synth playback. |
+| **F8** | P1 | 2–3 hr | HUD overlaps: F3 over player card (`hud_gameplay_builder.gd:676–682`), stacked compass labels (`compass_bar_widget.gd:175–201`), blank water minimap. | Move F3 to its own top-right `CanvasLayer`, de-overlap compass distance labels, draw Proving Grounds arena schematic on minimap. |
+| **F9** | P1 | 15 min | Singleplayer with zero saves dead-ends (`hud_starter_menu.gd:392–394`). | Route to `open_worlds_view(hud, "create")` when no saved worlds exist. |
+| **F10** | P2 | 30 min | `README.md` drifted to `v1.7.1`. | Extend `scripts/sync-site-release.mjs` to update `README.md` version and verification snapshot from `release-manifest.json`. |
+| **F11** | P2 | 0.5–1 day | Unsigned Windows `.exe`; ad-hoc macOS `.dmg` without secrets. | Add Azure Artifact Signing (Windows) and populate Apple Developer ID + `notarytool` secrets for `release.yml:329–355`. |
+| **F12** | P2 | 3–5 days | God-object scripts (`player_controller.gd` 5,787 lines, `world_manager.gd` 4,282). | Split into focused child-node components (≤ 600 lines each) and enforce via `gdlint` in CI. |
+| **F13** | P2 | 2 hr | 450.52 MiB git pack with no Git LFS. | Track `*.glb, *.png, *.jpg, *.ogg, *.wav` in Git LFS (coordinate before rewriting history). |
+
+### 5.1 Step-by-Step Fix Implementation Guides
+
+- **F0 — Fix 404 Public Downloads (P0 · Score impact: Distribution 2.5 → 8.5)**
+  1. Choose one hosting path:
+     - **Option A (fastest, keeps code private):** create a public repo `arthuronwubiko-cloud/taro-model-releases` and change `release.yml` publish job to upload binaries + `release-manifest.json` there via a fine-grained PAT (`RELEASES_REPO_TOKEN`).
+     - **Option B (simplest):** make `taro-model` public (note: audit history for secrets first).
+     - **Option C (best player experience):** push binaries via `itch.io butler` (`butler push ...`) and update `site/scripts/release-meta.js` + `site/install.html`.
+  2. Add an unauthenticated URL smoke check at the end of `release.yml`:
+     ```bash
+     for url in $(jq -r '.assets[].url' dist/release-manifest.json); do
+       curl -sfIL "$url" >/dev/null || { echo "::error::Download 404/unreachable: $url"; exit 1; }
+     done
+     ```
+  3. **Verify:** open `https://taro-model.vercel.app/install` in an incognito browser and confirm every button starts downloading without login.
+
+- **F1 — Include `asset_3d_manifest.json` in Exported Builds (P0 · Fixes 96 errors + empty item cards)**
+  1. Move `lotm_vertical_slice/tools/asset_3d_manifest.json` → `lotm_vertical_slice/data/asset_3d_manifest.json` (and update any Python/Node tools that generate or verify it).
+  2. Update `lotm_vertical_slice/scripts/data/asset_3d_spec_registry.gd:4`:
+     ```gdscript
+     const MANIFEST_PATH := "res://data/asset_3d_manifest.json"
+     ```
+  3. Add a unit test in `lotm_vertical_slice/tests/` (and check in `verify_overhaul_assets_and_gdscript.py`) that parses `export_presets.cfg` `exclude_filter` and fails if any `res://` literal in runtime `scripts/` matches an excluded folder.
+  4. **Verify:** run the exported binary and confirm `grep -c "Asset3DSpecRegistry\|unknown asset" /tmp/game.log` returns `0` and hotbar cards render 3D meshes (`wpn_01`, `itm_11`, `hook_01`).
+
+- **F2 — Eliminate `skeleton_updated` Signal Errors (P0 · Fixes ~546 errors)**
+  1. Look at `lotm_vertical_slice/scripts/entities/humanoid_rig.gd:804–815` and `875–881`:
+     - `_make_attachment()` assigns `att.bone_name` and `att.bone_idx` *before* `skeleton.add_child(att)`.
+     - `_rebind_attachments_to_skeleton()` removes and re-adds each `BoneAttachment3D` while it is already bound, toggles `att.use_external_skeleton = false`, and writes **both** `att.bone_name` and `att.bone_idx`.
+  2. Fix both sites:
+     - In `_make_attachment()`: call `skeleton.add_child(att)` first, then assign **only** `att.bone_name = bone_name` (Godot resolves `bone_idx` internally).
+     - In `_rebind_attachments_to_skeleton()`: if `att.get_parent() != target_skel`, clear `att.bone_name = ""` before `remove_child(att)`, reparent to `target_skel`, ensure `use_external_skeleton = false`, then set `att.bone_name = resolved_name` once — **or** `queue_free()` and instantiate a fresh `BoneAttachment3D` on `target_skel` moving only its child nodes across.
+  3. **Verify:** run the exported build for 60 s and switch races/models; confirm `skeleton_updated` errors drop from `546` to `0`.
+
+- **F3 — Exported-Build Smoke Test in CI (P0 · Prevents future silent regressions)**
+  1. Add a `smoke-linux` job to `.github/workflows/release.yml` depending on `export-windows-linux`:
+     - Install `xvfb`, `libgl1-mesa-dri`, `mesa-utils`.
+     - Extract `LegendsOfTheTaros-*-Linux-x86_64.tar.gz`.
+     - Run `xvfb-run -a -s "-screen 0 1280x720x24" env LIBGL_ALWAYS_SOFTWARE=1 timeout 90 ./LegendsOfTheTaros.x86_64 --rendering-driver opengl3 > game.log 2>&1 || true`.
+     - Feed `game.log` into `lotm_vertical_slice/tools/check_godot_errors.py` with a dedicated `runtime_error_baseline.json` (start at `0` once F1/F2/F6/F7 are fixed).
+  2. Optionally capture a screenshot with `import -window root` and upload it as a workflow artifact for fast visual PR checks.
+
+- **F4 — Automated Input & Feel Regression Tests (P1)**
+  1. Install **GdUnit4** under `addons/gdUnit4/` (excluded from release exports via `export_presets.cfg`).
+  2. Write scene tests using `scene_runner("res://scenes/main.tscn")`:
+     - **Movement:** hold `move_forward`, `ui_up`, `ui_left`, `ui_right`; assert horizontal displacement > threshold.
+     - **Camera look:** inject `InputEventMouseMotion` with `relative = Vector2(120, -40)`; assert camera yaw/pitch changed in the expected direction and the tutorial "Look around" counter increments.
+     - **Anti-limbo pose:** run 300 physics frames with alternating movement/idle/jump; assert spine/hips/limb rotations stay within documented rest-pose clamps (no unbounded accumulation).
+  3. Run GdUnit4 in `godot-check.yml` and publish its JUnit XML report.
+
+- **F5 — Fix `SpringArm3D` Camera Clipping (P1)**
+  1. In `lotm_vertical_slice/scripts/entities/player_controller.gd:1923–1926`, configure collision properly:
+     ```gdscript
+     var cam_shape := SphereShape3D.new()
+     cam_shape.radius = 0.25
+     spring_arm.shape = cam_shape
+     spring_arm.collision_mask = 1 # verify all walls/gates share layer 1
+     spring_arm.add_excluded_object(get_rid())
+     ```
+  2. Before shifting `spring_arm.position.x = camera_shoulder_offset`, sweep/raycast from `cam_pivot.global_position` toward the shoulder offset and clamp `x` when a wall sits beside the player's right shoulder.
+  3. Verify `tutorial_proving_grounds.gd` walls and barrier gate pillars have `StaticBody3D` shapes on layer `1` matching their visible meshes.
+
+- **F6 — Fix Read-Only Dictionary Mutation (P1)**
+  1. Run with `--debug` / verbose stack traces in the exported/editor run to capture the exact script & line throwing `Dictionary is in read-only state` (two occurrences in `game3.log`).
+  2. Replace in-place mutation of any `const` Dictionary (or frozen resource dict) with `.duplicate(true)` prior to editing, or convert to `var` if intentionally mutable.
+  3. **Verify:** `grep -c "read-only state" game.log` equals `0`.
+
+- **F7 — Guard Dummy Audio Driver / Null Synth (P1)**
+  1. In `lotm_vertical_slice/scripts/systems/audio_manager.gd:319–320`:
+     ```gdscript
+     static func is_headless_audio() -> bool:
+     	return DisplayServer.get_name() == "headless" or OS.has_feature("headless") or AudioServer.get_driver_name() == "Dummy"
+     ```
+  2. Guard any procedural stream/synth playback setup when `is_headless_audio()` is true or the playback object is `null`.
+  3. **Verify:** `grep -c 'Parameter "synth" is null' game.log` equals `0` under Xvfb without ALSA.
+
+- **F8 — Fix HUD Overlaps & Blank Minimap (P1)**
+  1. **F3 panel (`hud_gameplay_builder.gd:676–682`):** remove `hud.perf_stats_panel` from `hud._tl_cluster`, mount it on a dedicated `CanvasLayer` (`layer = 20`) anchored `PRESET_TOP_RIGHT` (or `PRESET_TOP_LEFT` below the player card with line breaks, max width `420 px`).
+  2. **Compass bar (`compass_bar_widget.gd:175–201`):** track occupied horizontal label ranges (`Array[Vector2]`) sorted by priority (`death` → `quest` → nearest POI) and skip or vertically stagger `"%dm"` labels that collide within `56 px`.
+  3. **Minimap:** when in Proving Grounds (or when `_terrain_tex` samples uniform water), draw the arena footprint, active waypoint rings, barrier gates, and dummy marker directly on the minimap canvas.
+  4. **Verify:** inspect fresh screenshots of `p_1` and `p_6` — zero overlapping text.
+
+- **F9 — Fix First-Time Singleplayer Dead End (P1)**
+  1. In `lotm_vertical_slice/scripts/ui/hud_starter_menu.gd:392–394`, change the `Singleplayer / Play World` handler to inspect saved worlds first:
+     ```gdscript
+     var has_saves: bool = hud.save_manager != null and not hud.save_manager.list_world_slots().is_empty()
+     open_worlds_view(hud, "select" if has_saves else "create")
+     ```
+  2. **Verify:** on a clean user data directory, clicking Singleplayer opens Create World directly.
+
+- **F10 — Automate README Version Sync (P2)**
+  1. Extend `scripts/sync-site-release.mjs` (133 lines) to replace the version badge and verification snapshot block in `README.md` using the same release metadata JSON it already writes to `site/scripts/release-meta.js`.
+  2. Add a check in `scripts/verify-site.mjs` asserting `README.md`'s displayed version matches `lotm_vertical_slice/project.godot`.
+
+- **F11 — Code Signing & Notarization (P2)**
+  1. **Windows:** add `Azure/artifact-signing-action` to the `export-windows-linux` job in `release.yml`, authenticating via GitHub OIDC (`id-token: write`) to sign both `.exe` files before zipping/manifesting.
+  2. **macOS:** provision `MACOS_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID`, and `APPLE_APP_SPECIFIC_PASSWORD` repo secrets — the signing/notarization logic in `release.yml:329–355` is already implemented!
+
+- **F12 — Incremental God-Object Split (P2)**
+  1. Extract without rewriting everything at once (strangler pattern):
+     - `player_controller.gd` (5,787 lines) → `PlayerMovement`, `PlayerCamera`, `PlayerCombat`, `PlayerInput`, `PlayerInteraction` child nodes (each ≤ 600 lines).
+     - `humanoid_rig.gd` (3,152 lines) → `RigSkeletonBuilder`, `RigAttachments`, `RigExternalLoader`, `RigRaceTraits`.
+     - `world_manager.gd` (4,282 lines) → `BiomeDirector`, `ChunkStreamer`, `SpawnCoordinator`.
+  2. Convert the title screen, HUD clusters, and player rig into `.tscn` scenes so layouts are tweakable in the editor.
+  3. Add `gdtoolkit` (`gdlint`) in CI with a ratchet rule preventing any file from growing past its current line count.
+
+- **F13 — Git LFS & Repo Hygiene (P2)**
+  1. Enable Git LFS for binary assets (`git lfs track "*.glb" "*.png" "*.jpg" "*.ogg" "*.wav"`), stopping future repo bloat immediately; schedule a one-time `git lfs migrate` only when collaborators can re-clone cleanly.
+  2. Move `ALL-SKILLS.md`, `SKILLS-INVENTORY.md`, and `skills/` out of the game repo root (into `.github/internal/` or a separate tooling repo).
 
 ---
 
 ## 6. Changes That Can Be **Upgraded**
 
-| ID | Area | Upgrade | Why |
-| :-: | :--- | :--- | :--- |
-| U1 | Animation | Retargeted mocap base layer (Mixamo / Quaternius UAL) in `AnimationTree` + procedural overlays. | Biggest single visual-quality jump; fixes "stiff" complaint permanently. |
-| U2 | Engine | Upgrade to Godot 4.4/4.5+ for `LookAtModifier3D`, `SpringBoneSimulator3D`, and (4.6) the new IK modifier stack (Two-Bone, FABRIK, CCD). | Replaces hand-rolled IK with engine-native, faster solvers. |
-| U3 | VR | Godot XR Tools (comfort vignette, snap turn, hands) + full-body IK template. | Industry-standard comfort and hand presence. |
-| U4 | Game feel | Hit-stop, screen shake (toggleable), particles on hit, damage numbers easing, sound layering. | "Juice it or lose it" — cheapest way to make combat feel good. |
-| U5 | Terrain | Terrain3D GDExtension for sculpted terrain with LOD. | Replaces boxy code-built ground; better open-world performance. |
-| U6 | Data | Move catalogs to typed `Resource`s editable in the inspector. | Type safety, designer workflow, smaller scripts. |
-| U7 | Testing | GdUnit4 with JUnit XML output in CI + coverage of input/scene flows; screenshot golden tests on key screens. | Catches feel/UI regressions automatically. |
-| U8 | Distribution | itch.io via butler (`setup-butler` action) + Web export demo. | One-click play for judges; delta patching. |
-| U9 | Multiplayer | `MultiplayerSpawner`/`Synchronizer`, dedicated headless server build. | Robust replication instead of custom sync. |
-| U10 | Pitch | Trailer + GIFs at README top; press-kit page on the site. | Judges decide in seconds. |
-| U11 | Accessibility | GAG Basic checklist + Xbox Accessibility Guidelines review. | Low effort, high judging goodwill. |
-| U12 | Performance | Visibility ranges, MultiMesh for props, VRAM-compressed textures, occlusion culling. | Shrinks download and raises FPS on low-spec. |
-| U13 | Art | Unify to the existing toon pipeline; colour grading LUT; fog; `LightmapGI`. | Cohesion beats asset count. |
+| ID | Area | Impact | Effort | Upgrade | Why |
+| :-: | :--- | :---: | :---: | :--- | :--- |
+| **U1** | Animation | High | 2–3 days | Retargeted mocap base layer (Mixamo / Quaternius UAL) in `AnimationTree` + procedural overlays. | Biggest single visual-quality jump; fixes "stiff" complaint permanently. |
+| **U2** | Engine | Med-High | 1–2 days | Upgrade to Godot 4.4/4.5+ for `LookAtModifier3D`, `SpringBoneSimulator3D`, and (4.6) the new IK modifier stack. | Replaces hand-rolled IK with engine-native, faster solvers. |
+| **U3** | VR | Medium | 2–3 days | Godot XR Tools (comfort vignette, snap turn, hands) + full-body IK template. | Industry-standard comfort and hand presence. |
+| **U4** | Game feel | High | 1–2 days | Hit-stop, screen shake (toggleable), particles on hit, damage numbers easing, sound layering. | "Juice it or lose it" — cheapest way to make combat feel great. |
+| **U5** | Terrain | Med-High | 3–5 days | Terrain3D GDExtension for sculpted terrain with LOD. | Replaces boxy code-built ground; better open-world performance. |
+| **U6** | Data | Medium | 2–4 days | Move catalogs from `const` Dictionaries to typed `Resource`s (`.tres`) editable in the inspector. | Type safety, designer workflow, smaller scripts. |
+| **U7** | Testing | High | 2–3 days | GdUnit4 with JUnit XML output in CI + input/scene flows + screenshot golden tests. | Catches feel/UI regressions automatically. |
+| **U8** | Distribution | High | 0.5 day | itch.io via `butler` (`setup-butler` action) + trimmed Web (WASM) demo export. | One-click play for judges; delta patching. |
+| **U9** | Multiplayer | Medium | 1 week | `MultiplayerSpawner` / `MultiplayerSynchronizer`, dedicated headless server build + 2-client CI test. | Robust replication instead of custom sync. |
+| **U10** | Pitch | High | 0.5–1 day | 60-second trailer + 3 GIFs at README top; press-kit page on the site. | Judges decide in seconds. |
+| **U11** | Accessibility | Medium | 1 day | GAG Basic checklist + Xbox Accessibility Guidelines review. | Low effort, high judging goodwill. |
+| **U12** | Performance | Med-High | 2–3 days | Visibility ranges, MultiMesh for props, VRAM-compressed textures, OGG re-encoding, occlusion culling. | Shrinks 655 MB binary and raises FPS on low-spec. |
+| **U13** | Art | High | 2–4 days | Unify to the existing toon pipeline; colour grading LUT; fog; `LightmapGI`. | Cohesion beats asset count. |
+
+### 6.1 Concrete Upgrade Playbooks
+
+- **U1 — Hybrid Animation (`4.0 → ~7.5`)**
+  1. Start with just **6 clips** from Quaternius Universal Animation Library (CC0) or Mixamo: `Idle`, `Walk`, `Run`, `Jump`, `Attack_Light`, `Hit_React`.
+  2. Import with `BoneMap` mapped to `SkeletonProfileHumanoid` as an `AnimationLibrary`.
+  3. Wire a `StateMachine` inside `AnimationTree` (`Locomotion` `BlendSpace1D` fed by horizontal speed + one-shot attack/hit nodes).
+  4. Keep `humanoid_animator.gd` strictly for additive layers (head look-at, torso twist, foot grounding, breathing, VR hand tracking).
+
+- **U2 — Godot 4.4–4.6 Upgrade Path (`4.0/4.5 → ~7.0`)**
+  1. Branch `chore/godot-upgrade`, bump `GODOT_VERSION` in `godot-check.yml` and `release.yml`, fix any deprecation warnings.
+  2. Replace manual head-aim math with `LookAtModifier3D`, cloth/hair/tail bounce with `SpringBoneSimulator3D`, and (on 4.6) swap custom limb IK for native Two-Bone / FABRIK / CCD modifiers.
+
+- **U3 — VR Comfort Upgrade (`4.5 → ~7.0`)**
+  1. Add `godot-xr-tools` addon; adopt `MovementDirect` + `MovementTurn` (snap turn default, smooth optional) + `MovementVignette`.
+  2. Replace unverified hand poses with XR Tools rigged hands driven by `openxr_action_map.tres` trigger/grip floats.
+
+- **U4 — Combat "Juice" Sprint (`5.0 → ~7.5`)**
+  1. Add a 40–60 ms hit-stop (`Engine.time_scale = 0.05` via real-time timer, never blocking UI) on heavy/crit hits.
+  2. Add trauma-based decaying camera shake multiplied by a Settings accessibility slider (`0.0–1.0`).
+  3. Spawn a pooled spark/slash decal + directional knockback + eased floating damage number + 2-layer pitch-varied impact SFX on every strike.
+
+- **U5 — Terrain3D Migration (`5.5 → ~7.5`)**
+  1. Prototype one biome (e.g. hub coast + forest edge) with `Terrain3D` GDExtension in GL Compatibility, keeping `chunk_region_store.gd` for dynamic props/structures.
+  2. Verify Linux/Windows/macOS export templates bundle the GDExtension binaries cleanly.
+
+- **U6 — Typed `Resource` Catalogs (`6.0 → ~8.0`)**
+  1. Define `@export`-driven `ItemData`, `CreatureSpeciesData`, `QuestData`, and `PathwayData` subclasses of `Resource`.
+  2. Write a one-off Python/GDScript converter to export existing `const` dictionary catalogs (`game_catalog.gd`, `enemy_ai.gd`) to `.tres` files, eliminating read-only dictionary bugs (**F6**) structurally.
+
+- **U8 — Frictionless Judge Demo (`2.5 → ~9.0` combined with F0)**
+  1. Create an `itch.io` project page with screenshots + trailer.
+  2. Add `butler push` jobs to `release.yml` for `windows`, `macos`, `linux`, and (if size allows) a trimmed `html5` vertical-slice build (< 100 MB) containing only the Proving Grounds + 1 boss arena.
+
+- **U10 — Pitch & Visual Proof (`5.0 → ~8.0`)**
+  1. Record three 5-second MP4/GIF loops (combat combo, pathway transformation, hub vista) from a real GPU run.
+  2. Rewrite the top 15 lines of `README.md`: Title → 1-sentence hook → Hero GIF → "Download / Play in Browser" buttons → 3 key pillars. Move test-count badges and verification tables below the fold.
+
+- **U12 — Binary Size & FPS Budget (`5.0 → ~7.5`)**
+  1. Run a `.pck` size breakdown script in CI printing the top 25 largest files and category totals (GLBs / PNGs / OGGs / scripts).
+  2. Re-encode ambient/music OGGs to 96–128 kbps VBR, enable VRAM compression on textures, strip unused studio-only GLBs from exported builds via `export_presets.cfg`, and add `visibility_range_end` LOD fades on world props. Target **≤ 250 MB** compressed download.
+
+- **U13 — Visual Cohesion Pass (`5.5 → ~7.5`)**
+  1. Audit textures in the hub & Proving Grounds; tint/stylize photoreal cobbles toward the toon palette and replace the repeating yellow-square barrier texture (`tutorial_proving_grounds.gd:323`).
+  2. Add a shared `Environment` resource with subtle height/depth fog, filmic tonemapping, and gentle warm/cool split-toning. Bake `LightmapGI` for the static plaza.
 
 ---
 
@@ -326,10 +572,60 @@
 
 ---
 
-## 10. 48-Hour Action Plan (to jump from 5.8 → ~7.5)
+## 10. Phased Improvement Roadmap (5.8 → ~8.8)
 
-1. **F0** public downloads (biggest score gain: Distribution 2.5 → 8).
-2. **F1 + F2 + F6 + F7** — zero-error exported build; **F3** smoke gate so it stays that way.
-3. **F5 + F8 + F9** — camera collision, HUD de-clutter, first-run flow.
-4. **U1** — retarget one idle/walk/run/attack set; keep procedural overlays.
-5. **U10** — 60-second trailer + GIFs in README; update README to `v1.7.3` (F10).
+### Phase 1 — 48-Hour Hackathon Rescue (5.8 → ~7.0)
+Focus: unblock judges, ship a zero-error exported build, fix visible HUD/camera issues, and prove the pitch in 60 seconds.
+
+| Step | Items | Est. Effort | Exit Criteria |
+| :-: | :--- | :---: | :--- |
+| 1 | **F0** (public download links) + URL check | 30 min | Incognito `curl -sfIL` returns `200` for every download link on `taro-model.vercel.app/install`. |
+| 2 | **F1** (move manifest) + **F2** (`BoneAttachment3D`) + **F6** (read-only dict) + **F7** (Dummy audio guard) | 3 hr | Exported Linux binary runs 90 s with **0** `ERROR:` lines; hotbar 3D item cards render. |
+| 3 | **F3** (`smoke-linux` CI job) | 1 hr | Release workflow blocks automatically if exported runtime logs any unallowlisted `ERROR:`. |
+| 4 | **F5** (`SpringArm3D` shape/mask/exclusion) + **F8** (F3 layer, compass de-overlap, minimap) + **F9** (0-save Singleplayer flow) | 4 hr | Camera never clips into Proving Grounds walls; zero overlapping HUD text; Singleplayer opens Create World with 0 saves. |
+| 5 | **F10** (`README.md` auto-sync) + **U10** (60 s trailer + 3 GIFs) | 4–6 hr | `README.md` matches `project.godot` version automatically and shows gameplay above the fold. |
+
+### Phase 2 — 2-Week Quality & Feel Sprint (~7.0 → ~8.0)
+Focus: elevate the actual player experience from "wide prototype" to "memorable game".
+
+| Step | Items | Est. Effort | Exit Criteria |
+| :-: | :--- | :---: | :--- |
+| 1 | **U1** (6 retargeted mocap clips + `AnimationTree`) | 2–3 days | Player transitions smoothly through Idle/Walk/Run/Jump/Attack/Hit with procedural overlays on top. |
+| 2 | **U4** (combat juice: hit-stop, shake slider, particles, SFX layers) | 1–2 days | Combat encounter feels punchy; 5-minute golden path plays smoothly start-to-finish. |
+| 3 | **U13** (visual cohesion + barrier gate shader + `Environment` fog/grading) | 2–4 days | Consistent stylised palette in hub & Proving Grounds; readable barrier gate. |
+| 4 | **F4 / U7** (GdUnit4 `SceneRunner` input & anti-limbo tests) | 2–3 days | Automated tests cover WASD, arrows, relative mouse-look, and 300-frame bone drift. |
+| 5 | **U8** (itch.io via `butler` + optional Web vertical slice) + **U11** (GAG Basic checklist) | 1.5 days | One-click public install/play; accessibility checklist documented and wired. |
+
+### Phase 3 — Post-Hackathon Architecture & Production (~8.0 → ~8.8)
+Focus: long-term maintainability, performance, and platform trust.
+
+| Step | Items | Est. Effort | Exit Criteria |
+| :-: | :--- | :---: | :--- |
+| 1 | **F12** (split god objects + `.tscn` scenes + `gdlint` ratchet) | 3–5 days | No newly split component > 600 lines; UI/rig inspectable in Godot editor. |
+| 2 | **U6** (typed `Resource` catalogs) + **F13** (Git LFS + root hygiene) | 3–4 days | Catalogs editable as `.tres`; new binaries tracked in LFS; agent docs moved out of root. |
+| 3 | **U12** (`.pck` audit, texture/OGG compression, LODs) | 2–3 days | Download size **≤ 250 MB**; real-GPU frame-time p95 recorded in `VERIFICATION-LOG.md`. |
+| 4 | **F11** (Windows Azure Artifact Signing + macOS notarization) | 0.5–1 day | Zero SmartScreen/Gatekeeper warnings on fresh Windows/macOS machines. |
+| 5 | **U2** (Godot 4.4–4.6 upgrade) + **U3** (Godot XR Tools verified on headset) + **U9** (`MultiplayerSynchronizer` + 2-client CI) | 1–2 weeks | Native IK modifiers, hardware-verified VR clip, automated 2-peer multiplayer test passing. |
+
+### Projected Score Lift by Phase
+
+| Category | Weight | Current (`v1.7.3`) | After Phase 1 | After Phase 2 | After Phase 3 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Technical Execution | 30% | 6.5 | 7.3 | 8.0 | 9.0 |
+| Innovation / Originality | 15% | 7.0 | 7.2 | 7.8 | 8.2 |
+| Design & UX | 20% | 5.0 | 5.8 | 7.6 | 8.4 |
+| Completeness / Working Demo | 20% | 5.0 | 7.0 | 8.2 | 9.0 |
+| Presentation | 15% | 5.5 | 8.0 | 8.5 | 9.0 |
+| **Weighted Total** | 100% | **5.8** | **~7.0** | **~8.0** | **~8.8** |
+
+---
+
+## 11. How This Critique Itself Can Be Improved
+
+To keep this audit honest and make future passes even sharper:
+
+1. **No real GPU benchmarking:** the sandbox ran software OpenGL (`llvmpipe`) at ~4 FPS, so frame pacing, draw-call bottlenecks, shader cost, and true input responsiveness were not measured. *Upgrade:* add a 5-minute GPU run capturing Godot's Monitors (FPS p95/p99, VRAM, draw calls, physics time).
+2. **No audio auditioning:** all 313 OGG files went unlistened because Xvfb has no sound device. *Upgrade:* do a human listening pass checking music loops, volume balance, spatial attenuation, and voice-over ducking.
+3. **Partial gameplay coverage:** only the title screen, empty world selector, and Stage 1 of the Proving Grounds were exercised. Combat, crafting, skill tree, biomes, bosses, VR, and co-op were judged from code and docs rather than live play. *Upgrade:* script or record a 10-minute playthrough spanning combat, a pathway transformation, a biome transition, and a boss fight.
+4. **No external human playtesters:** a single AI judge catches engineering and layout bugs well, but misses "is it fun?" friction. *Upgrade:* run a 3-player blind playtest (first 10 minutes, no coaching) and fold their drop-off timestamps into §4.5 and §4.10.
+5. **No automated code-metric baseline:** `gdlint`, cyclomatic complexity, dead-code scan, and `.pck` size breakdown weren't run because Godot/gdtoolkit aren't installed locally. *Upgrade:* run `gdlint` and a `.pck` size report in CI so future critiques track objective trend lines.
