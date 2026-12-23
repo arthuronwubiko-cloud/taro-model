@@ -1567,34 +1567,62 @@ func _anim_death() -> Animation:
 	return a
 
 func _anim_idle() -> Animation:
+	# Natural 3.6s contrapposto breathing idle with relaxed arms and soft weight shift (U1).
 	var a := Animation.new()
-	a.length = 2.4
+	a.length = 3.6
 	a.loop_mode = Animation.LOOP_LINEAR
 	_add_pos_track(a, "Hips", [
-		[0.0, Vector3(0.0, 0.935, 0.0)],
-		[1.2, Vector3(0.0, 0.943, 0.0)],
-		[2.4, Vector3(0.0, 0.935, 0.0)]
+		[0.0, Vector3(-0.012, 0.934, 0.0)],
+		[0.9, Vector3(0.004, 0.942, 0.0)],
+		[1.8, Vector3(0.014, 0.938, 0.0)],
+		[2.7, Vector3(-0.002, 0.944, 0.0)],
+		[3.6, Vector3(-0.012, 0.934, 0.0)]
 	])
-	_add_rot_track(a, "Hips", [[0.0, Vector3(0.0, -0.07, 0.0)], [1.2, Vector3(0.0, -0.05, 0.0)], [2.4, Vector3(0.0, -0.07, 0.0)]])
-	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.02, 0.04, 0.0)], [1.2, Vector3(0.01, 0.03, 0.0)], [2.4, Vector3(-0.02, 0.04, 0.0)]])
-	_add_rot_track(a, "Chest", [[0.0, Vector3(-0.03, 0.04, 0.0)], [1.2, Vector3(0.025, 0.03, 0.0)], [2.4, Vector3(-0.03, 0.04, 0.0)]])
-	_add_rot_track(a, "Neck", [[0.0, Vector3(0.01, -0.01, 0.0)], [1.2, Vector3(-0.01, 0.01, 0.0)], [2.4, Vector3(0.01, -0.01, 0.0)]])
-	_add_rot_track(a, "Head", [[0.0, Vector3(0.02, -0.02, 0.0)], [1.2, Vector3(-0.01, 0.01, 0.0)], [2.4, Vector3(0.02, -0.02, 0.0)]])
+	_add_rot_track(a, "Hips", [
+		[0.0, Vector3(0.01, -0.08, -0.025)],
+		[1.8, Vector3(-0.01, -0.03, 0.02)],
+		[3.6, Vector3(0.01, -0.08, -0.025)]
+	])
+	_add_rot_track(a, "Spine", [
+		[0.0, Vector3(-0.02, 0.04, 0.018)],
+		[1.8, Vector3(0.018, 0.015, -0.014)],
+		[3.6, Vector3(-0.02, 0.04, 0.018)]
+	])
+	_add_rot_track(a, "Chest", [
+		[0.0, Vector3(-0.03, 0.04, 0.01)],
+		[0.9, Vector3(0.02, 0.025, 0.0)],
+		[1.8, Vector3(0.035, 0.015, -0.01)],
+		[2.7, Vector3(0.01, 0.03, 0.0)],
+		[3.6, Vector3(-0.03, 0.04, 0.01)]
+	])
+	_add_rot_track(a, "Neck", [
+		[0.0, Vector3(0.01, -0.02, 0.0)],
+		[1.8, Vector3(-0.015, 0.03, 0.01)],
+		[3.6, Vector3(0.01, -0.02, 0.0)]
+	])
+	_add_rot_track(a, "Head", [
+		[0.0, Vector3(0.015, -0.03, -0.01)],
+		[1.8, Vector3(-0.01, 0.04, 0.015)],
+		[3.6, Vector3(0.015, -0.03, -0.01)]
+	])
 
-	_add_rot_track(a, "LeftUpperLeg", [[0.0, Vector3(0.05, 0.0, -0.05)], [2.4, Vector3(0.05, 0.0, -0.05)]])
-	_add_rot_track(a, "LeftLowerLeg", [[0.0, Vector3(-0.10, 0.0, 0.0)], [2.4, Vector3(-0.10, 0.0, 0.0)]])
-	_add_rot_track(a, "LeftFoot", [[0.0, Vector3(0.05, 0.0, 0.05)], [2.4, Vector3(0.05, 0.0, 0.05)]])
+	_add_rot_track(a, "LeftUpperLeg", [[0.0, Vector3(0.04, 0.0, -0.045)], [1.8, Vector3(0.02, 0.0, -0.035)], [3.6, Vector3(0.04, 0.0, -0.045)]])
+	_add_rot_track(a, "LeftLowerLeg", [[0.0, Vector3(-0.08, 0.0, 0.0)], [1.8, Vector3(-0.05, 0.0, 0.0)], [3.6, Vector3(-0.08, 0.0, 0.0)]])
+	_add_rot_track(a, "LeftFoot", [[0.0, Vector3(0.04, 0.0, 0.045)], [1.8, Vector3(0.03, 0.0, 0.035)], [3.6, Vector3(0.04, 0.0, 0.045)]])
 
-	_add_rot_track(a, "RightUpperLeg", [[0.0, Vector3(-0.04, 0.0, 0.05)], [2.4, Vector3(-0.04, 0.0, 0.05)]])
-	_add_rot_track(a, "RightLowerLeg", [[0.0, Vector3(-0.08, 0.0, 0.0)], [2.4, Vector3(-0.08, 0.0, 0.0)]])
-	_add_rot_track(a, "RightFoot", [[0.0, Vector3(0.04, 0.0, -0.05)], [2.4, Vector3(0.04, 0.0, -0.05)]])
+	_add_rot_track(a, "RightUpperLeg", [[0.0, Vector3(-0.03, 0.0, 0.045)], [1.8, Vector3(-0.05, 0.0, 0.055)], [3.6, Vector3(-0.03, 0.0, 0.045)]])
+	_add_rot_track(a, "RightLowerLeg", [[0.0, Vector3(-0.06, 0.0, 0.0)], [1.8, Vector3(-0.09, 0.0, 0.0)], [3.6, Vector3(-0.06, 0.0, 0.0)]])
+	_add_rot_track(a, "RightFoot", [[0.0, Vector3(0.03, 0.0, -0.045)], [1.8, Vector3(0.04, 0.0, -0.055)], [3.6, Vector3(0.03, 0.0, -0.045)]])
 
-	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.06, 0.0, -0.11)], [1.2, Vector3(0.09, 0.0, -0.14)], [2.4, Vector3(0.06, 0.0, -0.11)]])
-	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.32, 0.0, 0.0)], [1.2, Vector3(0.38, 0.0, 0.0)], [2.4, Vector3(0.32, 0.0, 0.0)]])
-	_add_rot_track(a, "LeftHand", [[0.0, Vector3(0.04, 0.0, 0.0)], [1.2, Vector3(-0.02, 0.0, 0.0)], [2.4, Vector3(0.04, 0.0, 0.0)]])
-	_add_rot_track(a, "RightUpperArm", [[0.0, Vector3(0.04, 0.0, 0.11)], [1.2, Vector3(0.07, 0.0, 0.14)], [2.4, Vector3(0.04, 0.0, 0.11)]])
-	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.36, 0.0, 0.0)], [1.2, Vector3(0.42, 0.0, 0.0)], [2.4, Vector3(0.36, 0.0, 0.0)]])
-	_add_rot_track(a, "RightHand", [[0.0, Vector3(0.06, 0.0, 0.0)], [1.2, Vector3(0.0, 0.0, 0.0)], [2.4, Vector3(0.06, 0.0, 0.0)]])
+	# Relaxed hanging arms with soft elbow bend (eliminates stiff clenched-fist battle stance in idle)
+	_add_rot_track(a, "LeftShoulder", [[0.0, Vector3(0.0, 0.0, -0.02)], [1.8, Vector3(0.0, 0.0, -0.05)], [3.6, Vector3(0.0, 0.0, -0.02)]])
+	_add_rot_track(a, "RightShoulder", [[0.0, Vector3(0.0, 0.0, 0.02)], [1.8, Vector3(0.0, 0.0, 0.05)], [3.6, Vector3(0.0, 0.0, 0.02)]])
+	_add_rot_track(a, "LeftUpperArm", [[0.0, Vector3(0.02, 0.0, -0.07)], [1.8, Vector3(0.05, 0.02, -0.10)], [3.6, Vector3(0.02, 0.0, -0.07)]])
+	_add_rot_track(a, "LeftLowerArm", [[0.0, Vector3(0.14, 0.0, 0.0)], [1.8, Vector3(0.20, 0.0, 0.0)], [3.6, Vector3(0.14, 0.0, 0.0)]])
+	_add_rot_track(a, "LeftHand", [[0.0, Vector3(0.02, 0.0, 0.03)], [1.8, Vector3(-0.03, 0.0, 0.01)], [3.6, Vector3(0.02, 0.0, 0.03)]])
+	_add_rot_track(a, "RightUpperArm", [[0.0, Vector3(0.02, 0.0, 0.07)], [1.8, Vector3(0.04, -0.02, 0.10)], [3.6, Vector3(0.02, 0.0, 0.07)]])
+	_add_rot_track(a, "RightLowerArm", [[0.0, Vector3(0.16, 0.0, 0.0)], [1.8, Vector3(0.22, 0.0, 0.0)], [3.6, Vector3(0.16, 0.0, 0.0)]])
+	_add_rot_track(a, "RightHand", [[0.0, Vector3(0.02, 0.0, -0.03)], [1.8, Vector3(-0.03, 0.0, -0.01)], [3.6, Vector3(0.02, 0.0, -0.03)]])
 	return a
 
 ## 8-phase biomechanical walk or run cycle (dir_sign = +1 forward, -1 backward).

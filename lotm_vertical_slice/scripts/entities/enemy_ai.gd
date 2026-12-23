@@ -728,6 +728,9 @@ func _bind_glb_creature_nodes(glb_root: Node3D, mob_spec: Dictionary) -> void:
 		var idle_clip := CreatureAssetLibrary.resolve_clip(_anim_player, "idle")
 		if not idle_clip.is_empty():
 			_anim_player.play(idle_clip)
+			var idle_anim: Animation = _anim_player.get_animation(idle_clip)
+			if idle_anim != null and idle_anim.length > 0.05:
+				_anim_player.seek(randf() * idle_anim.length, true)
 			_current_anim = idle_clip
 
 	var vfx_name := String(mob_spec.get("vfx_socket_name", "VFX_Origin"))

@@ -16,30 +16,50 @@ const BARRIER_SHADER_CODE: String = """
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
 
-uniform vec4 base_color : source_color = vec4(0.32, 0.78, 0.92, 0.42);
-uniform vec4 rim_color : source_color = vec4(0.86, 0.72, 0.34, 0.92);
+uniform vec4 base_color : source_color = vec4(0.24, 0.76, 0.94, 0.14);
+uniform vec4 rim_color : source_color = vec4(0.86, 0.72, 0.34, 0.88);
 uniform float dissolve : hint_range(0.0, 1.0) = 0.0;
-uniform float time_scale = 1.6;
+uniform float time_scale = 1.2;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(
+		mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+		u.y
+	);
+}
 
 void fragment() {
 	float t = TIME * time_scale;
-	float scan = 0.5 + 0.5 * sin(UV.y * 54.0 - t * 3.0);
-	float diamond = abs(fract(UV.x * 8.0 + UV.y * 6.0) - 0.5) + abs(fract(UV.x * 8.0 - UV.y * 6.0) - 0.5);
-	float hex_grid = smoothstep(0.68, 0.76, diamond);
-	float edge_x = 1.0 - smoothstep(0.0, 0.14, min(UV.x, 1.0 - UV.x));
-	float edge_y = 1.0 - smoothstep(0.0, 0.12, min(UV.y, 1.0 - UV.y));
+	// Subtle Fresnel rim + soft scrolling energy wisps (no opaque tiled squares)
+	float fresnel = pow(clamp(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 2.4);
+	float wisp_a = vnoise(UV * vec2(4.5, 3.2) + vec2(t * 0.25, -t * 0.42));
+	float wisp_b = vnoise(UV * vec2(8.0, 5.5) + vec2(-t * 0.18, -t * 0.65));
+	float wisp = smoothstep(0.32, 0.78, wisp_a * 0.6 + wisp_b * 0.4);
+	float edge_x = 1.0 - smoothstep(0.0, 0.10, min(UV.x, 1.0 - UV.x));
+	float edge_y = 1.0 - smoothstep(0.0, 0.10, min(UV.y, 1.0 - UV.y));
 	float border = max(edge_x, edge_y);
 
-	float noise_band = fract(sin(dot(floor(UV * vec2(18.0, 26.0)), vec2(12.9898, 78.233))) * 43758.5453);
-	float fade_mask = smoothstep(dissolve - 0.12, dissolve + 0.06, noise_band + (1.0 - UV.y) * 0.35);
+	float dissolve_n = vnoise(UV * vec2(9.0, 12.0));
+	float fade_mask = smoothstep(dissolve - 0.12, dissolve + 0.08, dissolve_n + (1.0 - UV.y) * 0.35);
 
-	vec3 col = mix(base_color.rgb, rim_color.rgb, clamp(border * 0.85 + hex_grid * 0.55 + scan * 0.18, 0.0, 1.0));
-	float alpha = (base_color.a + border * 0.45 + hex_grid * 0.25 + scan * 0.10) * fade_mask;
+	float rim_mix = clamp(border * 0.78 + fresnel * 0.45 + wisp * 0.22, 0.0, 1.0);
+	vec3 col = mix(base_color.rgb, rim_color.rgb, rim_mix);
+	float alpha = (base_color.a * 0.35 + border * 0.48 + fresnel * 0.26 + wisp * 0.10) * fade_mask;
 	if (alpha < 0.02) {
 		discard;
 	}
 	ALBEDO = col;
-	ALPHA = clamp(alpha, 0.0, 0.92);
+	ALPHA = clamp(alpha, 0.0, 0.72);
 }
 """
 
@@ -71,8 +91,22 @@ func build_proving_grounds() -> void:
 	var total_len: float = STAGE_LENGTH * float(BARRIER_COUNT) + 12.0
 	var mid_z: float = -total_len * 0.5 + 8.0
 
-	var mat_stone := _make_pbr_mat(Color("#4E5058"), 0.86, 0.04)
-	var mat_cobble := _make_pbr_mat(Color("#383B44"), 0.88, 0.05)
+	var mat_stone := _make_pbr_mat(Color("#545864"), 0.86, 0.04)
+	mat_stone.uv1_triplanar = true
+	mat_stone.uv1_world_triplanar = true
+	mat_stone.uv1_scale = Vector3(0.22, 0.22, 0.22)
+	var mat_cobble := _make_pbr_mat(Color("#404450"), 0.88, 0.05)
+	mat_cobble.uv1_triplanar = true
+	mat_cobble.uv1_world_triplanar = true
+	mat_cobble.uv1_scale = Vector3(0.18, 0.18, 0.18)
+	var cobble_tex_path := "res://assets/textures/terrain_cobble_albedo.png"
+	if ResourceLoader.exists(cobble_tex_path):
+		mat_cobble.albedo_texture = ResourceLoader.load(cobble_tex_path) as Texture2D
+		mat_cobble.albedo_color = Color("#7E8494")
+	var stone_tex_path := "res://assets/textures/stone_albedo.png"
+	if ResourceLoader.exists(stone_tex_path):
+		mat_stone.albedo_texture = ResourceLoader.load(stone_tex_path) as Texture2D
+		mat_stone.albedo_color = Color("#8C909C")
 	var mat_trim := _make_pbr_mat(Color("#7C7263"), 0.72, 0.08)
 	var mat_brass := _make_pbr_mat(Color("#C89B3C"), 0.34, 0.82)
 	var mat_gold := _make_pbr_mat(Color("#E6BC63"), 0.24, 0.90)
@@ -83,6 +117,7 @@ func build_proving_grounds() -> void:
 	# Courtyard floor slab with subtle border coping
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "CourtyardFloor"
+	floor_body.collision_layer = 1
 	var floor_col := CollisionShape3D.new()
 	var floor_box := BoxShape3D.new()
 	floor_box.size = Vector3(LANE_WIDTH + 4.0, 0.8, total_len)
@@ -105,6 +140,7 @@ func build_proving_grounds() -> void:
 		var side: float = float(side_val)
 		var wall_x: float = side * (LANE_WIDTH * 0.5 + 1.0)
 		var wall_body := StaticBody3D.new()
+		wall_body.collision_layer = 1
 		var wall_col := CollisionShape3D.new()
 		var wall_shape := BoxShape3D.new()
 		wall_shape.size = Vector3(1.1, 2.2, total_len)
@@ -310,10 +346,10 @@ func _build_barrier_gate(idx: int, z_pos: float, is_graduation: bool, stone_mat:
 	var smat := ShaderMaterial.new()
 	smat.shader = shader
 	if is_graduation:
-		smat.set_shader_parameter("base_color", Color(0.95, 0.78, 0.30, 0.46))
+		smat.set_shader_parameter("base_color", Color(0.95, 0.78, 0.30, 0.22))
 		smat.set_shader_parameter("rim_color", Color(1.0, 0.94, 0.65, 0.96))
 	else:
-		smat.set_shader_parameter("base_color", Color(0.24, 0.76, 0.94, 0.40))
+		smat.set_shader_parameter("base_color", Color(0.24, 0.76, 0.94, 0.18))
 		smat.set_shader_parameter("rim_color", Color(0.86, 0.70, 0.32, 0.92))
 	smat.set_shader_parameter("dissolve", 0.0)
 
@@ -329,6 +365,7 @@ func _build_barrier_gate(idx: int, z_pos: float, is_graduation: bool, stone_mat:
 	# Physical barrier collider
 	var body := StaticBody3D.new()
 	body.name = "BarrierCollider"
+	body.collision_layer = 1
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(span_w - 0.4, gate_h, 0.45)

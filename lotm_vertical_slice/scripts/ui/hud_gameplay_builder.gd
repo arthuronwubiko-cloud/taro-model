@@ -673,13 +673,36 @@ func _build_vitals_cluster(hud: HUDController) -> void:
 	hud.vitals_panel.add_child(vit_v)
 	hud._tl_cluster.add_child(hud.vitals_panel)
 
+	var perf_layer := CanvasLayer.new()
+	perf_layer.name = "PerfStatsOverlayLayer"
+	perf_layer.layer = 20
+	hud.add_child(perf_layer)
 	hud.perf_stats_panel = PanelContainer.new()
+	hud.perf_stats_panel.name = "PerfStatsPanel"
 	hud.perf_stats_panel.visible = false
+	hud.perf_stats_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.perf_stats_panel.anchor_left = 1.0
+	hud.perf_stats_panel.anchor_right = 1.0
+	hud.perf_stats_panel.anchor_top = 0.0
+	hud.perf_stats_panel.anchor_bottom = 0.0
+	hud.perf_stats_panel.offset_left = -436.0
+	hud.perf_stats_panel.offset_right = -12.0
+	hud.perf_stats_panel.offset_top = 12.0
+	hud.perf_stats_panel.offset_bottom = 84.0
+	var perf_sb := StyleBoxFlat.new()
+	perf_sb.bg_color = Color(0.05, 0.07, 0.11, 0.84)
+	perf_sb.border_color = UITheme.COLOR_BRASS
+	perf_sb.set_border_width_all(1)
+	perf_sb.set_corner_radius_all(5)
+	perf_sb.set_content_margin_all(7)
+	hud.perf_stats_panel.add_theme_stylebox_override("panel", perf_sb)
 	hud.perf_stats_label = Label.new()
 	hud.perf_stats_label.text = "PERF: -- FPS"
+	hud.perf_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hud.perf_stats_label.add_theme_font_size_override("font_size", 11)
+	hud.perf_stats_label.add_theme_color_override("font_color", UITheme.COLOR_PARCHMENT)
 	hud.perf_stats_panel.add_child(hud.perf_stats_label)
-	hud._tl_cluster.add_child(hud.perf_stats_panel)
+	perf_layer.add_child(hud.perf_stats_panel)
 
 
 func _build_crest_row(hud: HUDController, parent_v: VBoxContainer) -> void:

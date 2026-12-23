@@ -100,6 +100,8 @@ var reduced_motion: bool = false
 var high_contrast_hud: bool = true
 var combat_cues_enabled: bool = true
 var camera_shake_enabled: bool = true
+var camera_shake_scale: float = 1.0         # 0.0 .. 1.0
+var ui_scale_factor: float = 1.0            # 0.85 .. 1.35
 var caption_text_size: int = 16
 var diagnostics_enabled: bool = false
 
@@ -463,6 +465,7 @@ func apply_all(
 		player.camera_bob_strength = 0.0 if reduced_motion else clampf(camera_bob_strength, 0.0, 1.0)
 		player.combat_cues_enabled = combat_cues_enabled
 		player.camera_shake_enabled = camera_shake_enabled and not reduced_motion
+		player.camera_shake_scale = clampf(camera_shake_scale, 0.0, 1.0)
 		player.keyboard_preset = keyboard_preset
 		apply_keyboard_preset(keyboard_preset)
 		player.shift_lock_enabled = shift_lock_enabled
@@ -769,6 +772,8 @@ func reset_all_defaults() -> void:
 	high_contrast_hud = true
 	combat_cues_enabled = true
 	camera_shake_enabled = true
+	camera_shake_scale = 1.0
+	ui_scale_factor = 1.0
 	caption_text_size = 16
 	hud_mode = "always_on"
 	hud_style = "rpg_hud"
@@ -865,6 +870,8 @@ func save_settings(path_override: String = "") -> void:
 	cfg.set_value("accessibility", "high_contrast_hud", high_contrast_hud)
 	cfg.set_value("accessibility", "combat_cues_enabled", combat_cues_enabled)
 	cfg.set_value("accessibility", "camera_shake_enabled", camera_shake_enabled)
+	cfg.set_value("accessibility", "camera_shake_scale", camera_shake_scale)
+	cfg.set_value("accessibility", "ui_scale_factor", ui_scale_factor)
 	cfg.set_value("accessibility", "caption_text_size", caption_text_size)
 	cfg.set_value("accessibility", "subtitle_bg_opacity", subtitle_bg_opacity)
 	cfg.set_value("accessibility", "directional_audio_captions", directional_audio_captions)
@@ -990,6 +997,8 @@ func load_settings(path_override: String = "") -> void:
 	high_contrast_hud = bool(cfg.get_value("accessibility", "high_contrast_hud", true))
 	combat_cues_enabled = bool(cfg.get_value("accessibility", "combat_cues_enabled", true))
 	camera_shake_enabled = bool(cfg.get_value("accessibility", "camera_shake_enabled", true))
+	camera_shake_scale = clampf(float(cfg.get_value("accessibility", "camera_shake_scale", 1.0)), 0.0, 1.0)
+	ui_scale_factor = clampf(float(cfg.get_value("accessibility", "ui_scale_factor", 1.0)), 0.85, 1.35)
 	caption_text_size = clampi(int(cfg.get_value("accessibility", "caption_text_size", 16)), 14, 24)
 	subtitle_bg_opacity = clampf(float(cfg.get_value("accessibility", "subtitle_bg_opacity", 0.78)), 0.35, 0.95)
 	directional_audio_captions = bool(cfg.get_value("accessibility", "directional_audio_captions", true))

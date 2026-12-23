@@ -1,0 +1,5 @@
+{
+  "description": "Zero-tolerance engine ERROR baseline for the exported Linux binary Xvfb smoke test (F3).",
+  "max_total": 0,
+  "allowed": {}
+}

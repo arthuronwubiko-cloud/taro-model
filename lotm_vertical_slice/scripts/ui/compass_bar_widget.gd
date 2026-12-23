@@ -172,7 +172,16 @@ func _draw() -> void:
 		draw_string_outline(font, Vector2(x - 14.0, 20.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 28.0, fsz, 3, outline_col)
 		draw_string(font, Vector2(x - 14.0, 20.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 28.0, fsz, col)
 
-	for proj: Dictionary in get_projected_markers():
+	var projected: Array[Dictionary] = get_projected_markers()
+	projected.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var pa := 0 if String(a.get("kind", "")) == "death" else (1 if String(a.get("kind", "")) == "quest" else 2)
+		var pb := 0 if String(b.get("kind", "")) == "death" else (1 if String(b.get("kind", "")) == "quest" else 2)
+		if pa != pb:
+			return pa < pb
+		return float(a.get("distance_m", 9999.0)) < float(b.get("distance_m", 9999.0))
+	)
+	var placed_label_xs: Array[float] = []
+	for proj: Dictionary in projected:
 		var x: float = center_x + float(proj["norm_x"]) * half_span
 		var col: Color = proj["color"] as Color
 		var kind: String = String(proj["kind"])
@@ -194,7 +203,14 @@ func _draw() -> void:
 			draw_circle(pip_pos, 4.8, Color(0.03, 0.04, 0.06, 0.94))
 			draw_circle(pip_pos, 3.3, col)
 
-		var dist_txt: String = "%dm" % dist_i
-		var text_col: Color = col.lerp(Color.WHITE, 0.45)
-		draw_string_outline(font, Vector2(x - 28.0, h + 18.0), dist_txt, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 11, 3, outline_col)
-		draw_string(font, Vector2(x - 28.0, h + 18.0), dist_txt, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 11, text_col)
+		var collides := false
+		for px: float in placed_label_xs:
+			if absf(x - px) < 56.0:
+				collides = true
+				break
+		if not collides:
+			placed_label_xs.append(x)
+			var dist_txt: String = "%dm" % dist_i
+			var text_col: Color = col.lerp(Color.WHITE, 0.45)
+			draw_string_outline(font, Vector2(x - 28.0, h + 18.0), dist_txt, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 11, 3, outline_col)
+			draw_string(font, Vector2(x - 28.0, h + 18.0), dist_txt, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 11, text_col)

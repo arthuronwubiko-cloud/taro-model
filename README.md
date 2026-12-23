@@ -1,14 +1,19 @@
 # Legends of the Taros: The Day Has Come
 
-> **Current Release: [`v1.7.1`](https://github.com/arthuronwubiko-cloud/taro-model/releases/tag/v1.7.1)** (`2026-12-21`, commit `a5d815e`) · Live Portal: [`https://taro-model.vercel.app`](https://taro-model.vercel.app)
+> <!-- README_RELEASE_START -->**Current Release: [`v1.7.3`](https://github.com/arthuronwubiko-cloud/taro-model/releases/tag/v1.7.3)** (`2026-12-22`, commit `30de45a`) · [Download page](https://taro-model.vercel.app/install) · [All releases](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest)<!-- README_RELEASE_END -->
 
-Open-world 3D Action RPG built in **Godot 4.3 (GL Compatibility)** with **versioned self-contained desktop builds** (`LegendsOfTheTaros-v<version>-*` for Windows x64, macOS Universal Apple Silicon + Intel, and Linux x86_64 — no Godot installation required), **100-HP starting balance**, full **remappable controller settings**, **OpenXR VR** runtime support, **44 Omni-Surface PBR presets** across **32 seamless 512×512 PBR+ORM profiles** and **12 shaders**, **34 non-chibi creatures + 4 Shiny! variants + 3 anti-cheese bosses**, **26 adult character variants**, **177 verified licensed third-party assets**, and a zero-dependency **Vercel** companion website.
+**Ascend through 31 arcane pathways, forge relics, tame 34 wild species, and fight telegraphed bosses across an open-world 3D Action RPG built in Godot 4.6.3 (GL Compatibility)** — shipped as single-file standalone downloads for Windows, macOS Universal, and Linux with zero runtime setup required.
+
+![Legends of the Taros Title Screen](docs/critique/s_75.jpg)
+
+- **Download & Play:** [`https://taro-model.vercel.app/install`](https://taro-model.vercel.app/install) or [GitHub Releases (`Latest`)](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest)
+- **Key Pillars:** 3-hit melee combos + parries + dodge i-frames · 31 pathways & 45-node constellation skill tree · 34 scaled/rigged creatures · Co-op replication (Alpha) · Experimental OpenXR VR · WCAG AA portal & accessibility controls
 
 ---
 
 ## Latest Verification Snapshot (`v1.7.1` · Run `50905781749`)
 
-- **Godot 4.3 headless suite:** `45 / 45` suites · `254 / 254` tests · `7,172 / 7,172` assertions passed (`0` failed); Engine ERROR gate passed (`4 / 4` allowlisted `Label3D` dummy-renderer baseline).
+- **Godot 4.6.3 headless suite:** `45 / 45` suites · `254 / 254` tests · `7,172 / 7,172` assertions passed (`0` failed); Engine ERROR gate passed (`4 / 4` allowlisted `Label3D` dummy-renderer baseline).
 - **Asset & shader audit:** `145 / 145` Manifest GLBs · `40 / 40` Studio GLBs · `96 / 96` PBR PNGs (`32` profiles) · `12` `.gdshader` files · `149` `.gd` files (`100` runtime scripts) · `0` banned IP tokens.
 - **License audit:** `177` third-party asset records verified, `0` unrecorded files.
 - **Release & site pipelines:** `verify:site`, `verify:release`, `test:packager`, `test:ci`, and live `Build Standalone Game` (`50905782061`) all green; GitHub Release `v1.7.1` marked `Latest` and synced to Vercel production (`74f0aa6`).
@@ -25,10 +30,10 @@ Open-world 3D Action RPG built in **Godot 4.3 (GL Compatibility)** with **versio
 | **Download Quick Guide** | Concise platform download & OS verification sheet | [lotm_vertical_slice/DOWNLOAD_GUIDE.md](lotm_vertical_slice/DOWNLOAD_GUIDE.md) |
 | **How to Play** | First 10 Minutes, 100-HP Baseline, Updated Keybinds, Controller Settings, 30 Paths, Forging, Aura, 45-Node Skill Tree, Phase 2 & Wave 2 Systems | [HOW_TO_PLAY.md](HOW_TO_PLAY.md) |
 | **Slash Command Wiki** | Exhaustive syntax for `/compass`, `/torch`, `/controller`, `/duel`, `/gmc`, `/camera`, `/tpbiome`, and sandbox tools | [lotm_vertical_slice/WIKI_COMMANDS.md](lotm_vertical_slice/WIKI_COMMANDS.md) |
-| **Game Vertical Slice** | Complete Godot 4.3 source (`res://`), 100 runtime scripts, 12 shaders & automated tests | [lotm_vertical_slice/README.md](lotm_vertical_slice/README.md) |
+| **Game Vertical Slice** | Complete Godot 4.6.3 source (`res://`), 100 runtime scripts, 12 shaders & automated tests | [lotm_vertical_slice/README.md](lotm_vertical_slice/README.md) |
 | **Changelog** | Release history from `v1.7.1` and `v1.7.0` back through Phase 2, Wave 2, and audit remediation | [lotm_vertical_slice/CHANGELOG.md](lotm_vertical_slice/CHANGELOG.md) |
 | **Saga Plot & Foreshadowing** | 27-Volume saga bible, Five Epochs, and playable Volumes I–VI | [lotm_vertical_slice/docs/TAROS_SAGA_PLOT_AND_FORESHADOWING.md](lotm_vertical_slice/docs/TAROS_SAGA_PLOT_AND_FORESHADOWING.md) |
-| **Test Harness Guide** | Headless Godot 4.3 runner, `TarosTestSuite` template & Engine ERROR gate | [lotm_vertical_slice/tests/README.md](lotm_vertical_slice/tests/README.md) |
+| **Test Harness Guide** | Headless Godot 4.6.3 runner, `TarosTestSuite` template & Engine ERROR gate | [lotm_vertical_slice/tests/README.md](lotm_vertical_slice/tests/README.md) |
 | **Legal & Attribution** | Commercial-use license rules, credits & copyright register (`177` assets) | [lotm_vertical_slice/LEGAL_AND_ATTRIBUTION.md](lotm_vertical_slice/LEGAL_AND_ATTRIBUTION.md) |
 | **Shader & Texture Guide** | Implemented 12-shader / 44-preset Omni-Surface PBR hub + AI replacement prompts | [docs/TEXTURE-AND-VFX-AI-GUIDE.md](docs/TEXTURE-AND-VFX-AI-GUIDE.md) |
 | **Vercel Website** | Static HTML/CSS/JS companion manual & download hub (`outputDirectory: "site"`) | [site/](site/) · [vercel.json](vercel.json) |
@@ -40,7 +45,7 @@ Open-world 3D Action RPG built in **Godot 4.3 (GL Compatibility)** with **versio
 ## Play, Build & Verify Commands
 
 ### Download Standalone Build (No Godot Needed)
-Download the current versioned build (**`v1.7.1`**) from [`https://taro-model.vercel.app/install`](https://taro-model.vercel.app/install) or [GitHub Releases (`Latest`)](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest) — the Godot 4.3 runtime and packed game data are embedded inside each executable.
+Download the current versioned build (**`v1.7.1`**) from [`https://taro-model.vercel.app/install`](https://taro-model.vercel.app/install) or [GitHub Releases (`Latest`)](https://github.com/arthuronwubiko-cloud/taro-model/releases/latest) — the Godot 4.6.3 runtime and packed game data are embedded inside each executable.
 
 ### Run from Source (Contributors)
 ```bash

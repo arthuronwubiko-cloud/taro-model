@@ -305,6 +305,11 @@ var _dialogue_cam_focus_blend: float = 0.0
 var camera_shake_strength: float = 0.0
 var camera_shake_timer: float = 0.0
 var camera_shake_enabled: bool = true
+var camera_shake_scale: float = 1.0
+var _coyote_timer: float = 0.0
+var _jump_buffer_timer: float = 0.0
+const COYOTE_TIME_SEC: float = 0.12
+const JUMP_BUFFER_SEC: float = 0.15
 var combat_cues_enabled: bool = true
 var combat_feedback: CombatFeedbackSystem
 var _network_action_nonce: int = 0
@@ -1921,6 +1926,11 @@ func _build_player_visuals_and_camera() -> void:
 	add_child(cam_pivot)
 
 	spring_arm = SpringArm3D.new()
+	var cam_sphere := SphereShape3D.new()
+	cam_sphere.radius = 0.25
+	spring_arm.shape = cam_sphere
+	spring_arm.collision_mask = 1
+	spring_arm.add_excluded_object(get_rid())
 	spring_arm.spring_length = camera_distance
 	spring_arm.margin = 0.25
 	spring_arm.position = Vector3(camera_shoulder_offset, 0.2, 0.0)
@@ -3887,7 +3897,9 @@ func _handle_jump_pressed() -> void:
 		_grapple_recoil_timer = 0.08
 		_grapple_recoil_point = grapple_point
 		velocity.y = maxf(velocity.y, 10.5)
-	elif is_on_floor():
+	elif is_on_floor() or _coyote_timer > 0.0:
+		_coyote_timer = 0.0
+		_jump_buffer_timer = 0.0
 		if is_crouching:
 			var forward_dir := -camera.global_transform.basis.z.normalized()
 			var bj_mult := skill_tree.get_bullet_jump_mult() if skill_tree else 1.0
@@ -4105,8 +4117,21 @@ func _physics_process(delta: float) -> void:
 			target_arm_len = lerpf(target_arm_len, clampf(camera_distance * 0.72, 2.2, 3.4), _dialogue_cam_focus_blend)
 			target_arm_x = lerpf(target_arm_x, camera_shoulder_offset + side_sign * 0.32, _dialogue_cam_focus_blend)
 	if spring_arm != null:
+		var clamped_arm_x := target_arm_x
+		if absf(target_arm_x) > 0.02 and is_inside_tree() and get_world_3d() != null and cam_pivot != null:
+			var space_state := get_world_3d().direct_space_state
+			if space_state != null:
+				var ray_from := cam_pivot.global_position + Vector3(0.0, 0.2, 0.0)
+				var side_dir := cam_pivot.global_transform.basis.x * signf(target_arm_x)
+				var ray_to := ray_from + side_dir * (absf(target_arm_x) + 0.25)
+				var q := PhysicsRayQueryParameters3D.create(ray_from, ray_to, 1, [get_rid()])
+				var hit: Dictionary = space_state.intersect_ray(q)
+				if not hit.is_empty():
+					var hit_pos: Vector3 = hit.get("position", ray_to) as Vector3
+					var safe_dist := maxf(0.0, ray_from.distance_to(hit_pos) - 0.25)
+					clamped_arm_x = signf(target_arm_x) * minf(absf(target_arm_x), safe_dist)
 		spring_arm.spring_length = lerpf(spring_arm.spring_length, target_arm_len, delta * 12.0)
-		spring_arm.position.x = lerpf(spring_arm.position.x, target_arm_x, delta * 12.0)
+		spring_arm.position.x = lerpf(spring_arm.position.x, clamped_arm_x, delta * 14.0)
 	if _dialogue_cam_focus_active:
 		var to_npc := _dialogue_cam_focus_pos - global_position
 		to_npc.y = 0.0
@@ -4212,9 +4237,18 @@ func _physics_process(delta: float) -> void:
 		if is_on_floor():
 			aim_glide_timer = skill_tree.get_aim_glide_duration() if skill_tree else 2.6
 			is_aim_gliding = false
+			_coyote_timer = COYOTE_TIME_SEC
+		else:
+			_coyote_timer = maxf(0.0, _coyote_timer - delta)
 
 		if Input.is_action_just_pressed("jump") and not is_in_vehicle:
+			_jump_buffer_timer = JUMP_BUFFER_SEC
 			_handle_jump_pressed()
+		elif _jump_buffer_timer > 0.0 and not is_in_vehicle:
+			_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
+			if is_on_floor():
+				_jump_buffer_timer = 0.0
+				_handle_jump_pressed()
 
 		if is_aiming and not is_on_floor() and not is_mounted_or_vehicle:
 			if is_on_wall():
@@ -4880,12 +4914,13 @@ func _emit_weapon_trail_arc() -> void:
 		world.spawn_shockwave_ring(global_position + forward * 1.4 + Vector3(0.0, 0.22, 0.0), trail_col, arc_radius * 0.95, 0.22, Vector3.UP, core_col, hdr)
 
 func _update_player_motion(delta: float) -> void:
-	if camera_shake_timer > 0.0:
+	if camera_shake_timer > 0.0 and camera_shake_enabled and camera_shake_scale > 0.001:
 		camera_shake_timer = maxf(0.0, camera_shake_timer - delta)
+		var eff_shake := camera_shake_strength * clampf(camera_shake_scale, 0.0, 1.0) * (0.35 if reduced_motion else 1.0)
 		if camera:
 			camera.position = Vector3(
-				randf_range(-camera_shake_strength, camera_shake_strength) * 0.08,
-				randf_range(-camera_shake_strength, camera_shake_strength) * 0.06,
+				randf_range(-eff_shake, eff_shake) * 0.08,
+				randf_range(-eff_shake, eff_shake) * 0.06,
 				0.0
 			)
 	elif camera:
@@ -4932,7 +4967,7 @@ func _update_player_motion(delta: float) -> void:
 
 	if phase >= 1.0:
 		motion_active = false
-		active_motion_profile.clear()
+		active_motion_profile = {}
 
 func _play_bark(category: String) -> void:
 	if dialogue_system != null and is_instance_valid(dialogue_system):

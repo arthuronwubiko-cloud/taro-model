@@ -130,4 +130,19 @@ for (const relPath of ['site/index.html', 'site/install.html']) {
   writeFileSync(fullPath, html);
 }
 
+// F10: keep the root README release banner in lock-step with the site (README_RELEASE markers).
+const readmePath = join(root, 'README.md');
+try {
+  let readme = readFileSync(readmePath, 'utf8');
+  const readmeRe = /<!-- README_RELEASE_START -->[\s\S]*?<!-- README_RELEASE_END -->/;
+  if (readmeRe.test(readme)) {
+    const repoUrl = repoBase.replace(/\/releases$/, '');
+    const readmeBlock = `<!-- README_RELEASE_START -->**Current Release: [\`${opts.tag}\`](${repoUrl}/releases/tag/${opts.tag})** (\`${opts.date}\`, commit \`${opts.commit}\`) · [Download page](https://taro-model.vercel.app/install) · [All releases](${repoUrl}/releases/latest)<!-- README_RELEASE_END -->`;
+    readme = readme.replace(readmeRe, readmeBlock);
+    writeFileSync(readmePath, readme);
+  }
+} catch (err) {
+  if (err && err.code !== 'ENOENT') throw err;
+}
+
 console.log(`Synced site release metadata to ${displayLabel} (${opts.tag}, ${baseUrl})`);

@@ -1,4 +1,24 @@
-# Legends of the Taros — Hackathon Judge Critique (v1.7.3)
+# Legends of the Taros — Hackathon Judge Critique (v1.7.3 → Resolved in v1.8.0)
+
+> [!NOTE]
+> **v1.8.0 Remediation Update (`2026-12-23`):** All P0/P1 fixes and approved upgrades from this critique have been implemented and verified for release **v1.8.0**:
+> - **F0 (Public Distribution):** Repository made **PUBLIC** (`arthuronwubiko-cloud/taro-model`, verified HTTP 200 unauthenticated downloads) + post-publish unauthenticated `curl -sfIL` gate added to `release.yml`.
+> - **F1 (Missing Manifest):** Moved `asset_3d_manifest.json` → `res://data/asset_3d_manifest.json` + automated export-exclusion guard in `verify_overhaul_assets_and_gdscript.py` (96 errors → 0).
+> - **F2 (`BoneAttachment3D` Spam):** Fixed reparenting/rebinding in `humanoid_rig.gd` and `enemy_ai.gd` (~546 `skeleton_updated` errors → 0).
+> - **F3 (Exported Binary Smoke Gate):** Added `smoke_autoplay.gd`, `tests/runtime_error_baseline.json` (`max_total: 0`), and `smoke-linux` Xvfb job in `release.yml`.
+> - **F4 / U7 (Feel & Regression Tests):** Added `tests/suites/test_v180_critique_fixes.gd` covering manifest, attachments, camera `SpringArm3D`, coyote/jump buffer, read-only dict, audio/TTS guard, HUD/F3 isolation, F9 onboarding, 300-frame pose drift, 34 creatures, multiplayer, accessibility, and barrier shader.
+> - **F5 (Camera Clipping) & U4 (Feel):** Added `SphereShape3D (r=0.25)`, `collision_mask = 1`, self-exclusion, and shoulder-offset wall raycast clamping in `player_controller.gd`, plus `0.12 s` coyote time, `0.15 s` jump buffer, and `camera_shake_scale`.
+> - **F6 (Read-Only Dict):** Replaced `active_motion_profile.clear()` with `active_motion_profile = {}` in `player_controller.gd` (2+ errors → 0).
+> - **F7 (Null Synth / Dummy Audio):** Guarded `AudioServer` Dummy driver and Linux `libspeechd.so.2` in `audio_manager.gd`, `dialogue_and_voice_system.gd`, and `settings_system.gd` (2 errors → 0).
+> - **F8 (HUD Overlaps & Blank Minimap):** Moved F3 `perf_stats_panel` to its own top-right `CanvasLayer`, added 56 px priority de-overlap in `compass_bar_widget.gd`, and added a Proving Grounds arena schematic in `minimap_widget.gd`.
+> - **F9 (First-Run Dead End):** Routed Singleplayer with zero saves directly to Create World (`HUDStarterMenu.singleplayer_entry_view`).
+> - **F10 / U10 (README Sync & Hero):** Extended `sync-site-release.mjs` + `verify-site.mjs` for `README.md` parity and added a hero screenshot + 1-sentence hook at the top of `README.md`.
+> - **F11 (Signing):** Kept existing macOS Developer ID + `notarytool` workflow and added a dormant Windows Azure Artifact Signing step in `release.yml` (activates once secrets are provisioned).
+> - **F13 (Repo Hygiene):** Moved internal AI-skill docs (`ALL-SKILLS.md`, `SKILLS-INVENTORY.md`, `skills/`) into `docs/internal/` (no history rewrite).
+> - **Models, Animation & Art (`U1`, `U13`, Creature Audit):** Natural 3.6 s relaxed breathing idle (`humanoid_animator.gd`); translucent Fresnel + scrolling-noise barrier shader and triplanar cobble/stone materials (`tutorial_proving_grounds.gd`); biological scales (`1.50 m`–`4.60 m`), `180°` Quaternius forward yaw fixes, and randomized idle phase across all 34 creatures (`creature_asset_library.gd`, `enemy_ai.gd`, `docs/CREATURE_AUDIT.md`).
+> - **Engine & Multiplayer (`U2`, `U9`, `U11`):** Upgraded Godot `4.3` → `4.6.3`; added `MultiplayerSpawner` + `NetworkedPlayerProxy` (`MultiplayerSynchronizer`) + `docs/MULTIPLAYER.md`; added `camera_shake_scale`, `ui_scale_factor`, and `ACCESSIBILITY_CHECKLIST.md`.
+> - **Not done / requires external credentials or GPU hardware:** Real GPU 60s video trailer recording, itch.io `butler` deploy (needs itch API key), live code-signing execution (needs Azure/Apple secrets), full god-object split of all 5,800-line scripts (kept surgical to protect stability), and Git LFS history rewrite (explicitly excluded).
+
 
 > **Judge:** Leo (Antigravity) · **Date:** 2026-12-21 · **Build reviewed:** `v1.7.3` (`main` @ `ae9d330`)
 > **Method:** full repo inspection + metrics, live website checks, web research on comparable projects, and **an actual run of the shipped Linux release binary** (`LegendsOfTheTaros-v1.7.3-Linux-x86_64`) under Xvfb with software OpenGL (llvmpipe), driven with simulated mouse/keyboard input and screenshotted.

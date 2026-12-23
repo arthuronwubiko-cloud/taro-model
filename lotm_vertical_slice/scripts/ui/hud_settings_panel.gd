@@ -259,6 +259,12 @@ static func _build_general_camera_and_hud(hud: HUDController, gen_v: VBoxContain
 	_add_check(hud, hud_grid, sync_fns, "High Contrast HUD", func(): return ss.high_contrast_hud, func(on: bool): ss.high_contrast_hud = on)
 	_add_check(hud, hud_grid, sync_fns, "Combat Readability Cues", func(): return ss.combat_cues_enabled, func(on: bool): ss.combat_cues_enabled = on)
 	_add_check(hud, hud_grid, sync_fns, "Camera Shake", func(): return ss.camera_shake_enabled, func(on: bool): ss.camera_shake_enabled = on)
+	_add_slider(hud, hud_grid, sync_fns, "Camera Shake Intensity: %.0f%%", 0.0, 100.0, 5.0, func(): return ss.camera_shake_scale * 100.0, func(v: float): ss.camera_shake_scale = v / 100.0)
+	_add_slider(hud, hud_grid, sync_fns, "UI Scale: %.0f%%", 85.0, 135.0, 5.0, func(): return ss.ui_scale_factor * 100.0, func(v: float):
+		ss.ui_scale_factor = v / 100.0
+		if hud.get_tree() != null and hud.get_tree().root != null:
+			hud.get_tree().root.content_scale_factor = clampf(ss.ui_scale_factor, 0.85, 1.35)
+	)
 	_add_check(hud, hud_grid, sync_fns, "Opt-In Local Diagnostics", func(): return ss.diagnostics_enabled, func(on: bool): ss.diagnostics_enabled = on)
 	_add_check(hud, hud_grid, sync_fns, "Auto-Pause Solo in [Esc] Menu", func(): return ss.auto_pause_in_menu, func(on: bool): _on_auto_pause_toggled(hud, ss, on))
 	_add_check(hud, hud_grid, sync_fns, "Directional Audio Captions", func(): return ss.directional_audio_captions, func(on: bool): ss.directional_audio_captions = on)

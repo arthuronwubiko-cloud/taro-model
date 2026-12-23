@@ -57,8 +57,62 @@ const FLYER_HOVER_OFFSETS := {
 	"Abyssal_Kraken": 1.40,
 }
 
-## Optional forward yaw fix (degrees) for models not facing -Z in Godot.
-const MODEL_YAW_OFFSET_DEG := {}
+## Forward yaw fix (degrees) for glTF packs exported facing +Z instead of Godot's -Z forward.
+const MODEL_YAW_OFFSET_DEG := {
+	"q_dino_stegosaurus.glb": 180.0,
+	"q_dino_velociraptor.glb": 180.0,
+	"q_dino_triceratops.glb": 180.0,
+	"q_dino_trex.glb": 180.0,
+	"q_animal_stag.glb": 180.0,
+	"q_animal_fox.glb": 180.0,
+	"q_animal_wolf.glb": 180.0,
+	"q_animal_bull.glb": 180.0,
+	"q_enemy_spider.glb": 180.0,
+	"q_enemy_wasp.glb": 180.0,
+	"q_enemy_snake.glb": 180.0,
+	"q_enemy_snake_angry.glb": 180.0,
+	"q_fish_shark.glb": 180.0,
+	"q_fish_manta_ray.glb": 180.0,
+}
+
+## Per-species target longest dimension (meters, relative to a 1.8 m humanoid) so moths/foxes
+## don't match titans/T-Rexes in scale. Falls back to TARGET_SIZE (2.6 m).
+const SPECIES_TARGET_SIZES := {
+	"Canopy_Stalker": 1.65,
+	"Cinder_Moth": 1.50,
+	"Sandstorm_Scarab": 1.55,
+	"Permafrost_Beetle": 1.60,
+	"Alley_Gargoyle": 1.85,
+	"Tide_Snapper": 1.75,
+	"Emerald_Mantis": 1.95,
+	"Sunscale_Scorpion": 2.05,
+	"Clockwork_Stalker": 2.15,
+	"Frost_Direwolf": 2.25,
+	"Mirage_Serpent": 2.40,
+	"Solar_Basilisk": 2.55,
+	"Sea_Serpent": 2.85,
+	"Glimmer_Stag": 2.65,
+	"Thorn_Raptor": 2.60,
+	"Cryo_Wraith": 2.55,
+	"Oni_Tennen_Suit": 2.50,
+	"Oni_Hanpon": 2.85,
+	"Obsidian_Oni": 3.00,
+	"Steam_Sentinel": 3.10,
+	"Magma_Golem": 3.25,
+	"River_Leviathan_Croc": 3.15,
+	"Ancient_Sea_Tortoise": 3.20,
+	"Dune_Carapace": 3.30,
+	"Mossback_Strider": 3.40,
+	"Apex_Spine_Saurian": 3.55,
+	"Glacial_Mammoth": 3.65,
+	"Reef_Leviathan": 3.60,
+	"Abyssal_Kraken": 3.80,
+	"Forest_Wyrm": 3.90,
+	"Rime_Drake": 4.00,
+	"Ash_Wyvern": 4.20,
+	"Alpha_Taros_Rex": 4.40,
+	"Taros_Element_Titan": 4.60,
+}
 
 ## species -> [tint colour, strength] tuned for rich non-blown-out biome cohesion
 const SPECIES_TINTS := {
@@ -110,6 +164,9 @@ static func get_hover_offset(species: String) -> float:
 static func is_flyer(species: String) -> bool:
 	return FLYER_HOVER_OFFSETS.has(species)
 
+static func get_target_size(species: String) -> float:
+	return float(SPECIES_TARGET_SIZES.get(species, TARGET_SIZE))
+
 static func instantiate(species: String) -> Node3D:
 	if not has_species(species):
 		return null
@@ -128,7 +185,8 @@ static func instantiate(species: String) -> Node3D:
 	wrap.add_child(inst)
 	var box := _combined_aabb(inst)
 	if box.size.length() > 0.001:
-		var s := TARGET_SIZE / maxf(box.size.x, maxf(box.size.y, box.size.z))
+		var target_sz := get_target_size(species)
+		var s := target_sz / maxf(box.size.x, maxf(box.size.y, box.size.z))
 		inst.scale = Vector3.ONE * s
 		inst.position = Vector3(-(box.position.x + box.size.x * 0.5) * s, -box.position.y * s, -(box.position.z + box.size.z * 0.5) * s)
 	var yaw_off := float(MODEL_YAW_OFFSET_DEG.get(path.get_file(), 0.0))

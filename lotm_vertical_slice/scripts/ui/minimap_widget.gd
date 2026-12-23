@@ -470,7 +470,10 @@ func _draw() -> void:
 
 	# Obsidian backdrop circle & clipped rotated terrain texture
 	draw_circle(c, r + 4.0, Color(0.06, 0.07, 0.10, 0.92))
-	if _terrain_tex != null:
+	var in_proving_grounds: bool = ppos.distance_to(TutorialProvingGrounds.ISOLATED_ORIGIN) < 160.0
+	if in_proving_grounds:
+		_draw_proving_grounds_schematic(c, r, ppos, heading, map_world_r)
+	elif _terrain_tex != null:
 		draw_set_transform(c, -heading if rotate_with_player else 0.0, Vector2.ONE)
 		draw_texture_rect(_terrain_tex, Rect2(Vector2(-r, -r), Vector2(r * 2.0, r * 2.0)), false, Color(1, 1, 1, 0.94))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -606,3 +609,32 @@ func _draw_star(center: Vector2, outer_r: float, col: Color) -> void:
 		var rad: float = outer_r if i % 2 == 0 else inner_r
 		pts.append(center + Vector2(cos(a), sin(a)) * rad)
 	draw_colored_polygon(pts, col)
+
+
+func _draw_proving_grounds_schematic(c: Vector2, r: float, ppos: Vector3, heading: float, map_world_r: float) -> void:
+	# Stylized arena blueprint when inside the sky-island Proving Grounds (instead of uniform ocean blue).
+	draw_circle(c, r, Color(0.11, 0.14, 0.19, 0.96))
+	var origin: Vector3 = TutorialProvingGrounds.ISOLATED_ORIGIN
+	var arena_corners: Array[Vector3] = [
+		origin + Vector3(-16.0, 0.0, 12.0),
+		origin + Vector3(16.0, 0.0, 12.0),
+		origin + Vector3(16.0, 0.0, -78.0),
+		origin + Vector3(-16.0, 0.0, -78.0),
+	]
+	var poly := PackedVector2Array()
+	for corner: Vector3 in arena_corners:
+		var pr: Dictionary = project_world_to_minimap(corner, ppos, heading, r - 6.0, map_world_r, rotate_with_player)
+		poly.append(c + (pr["offset"] as Vector2))
+	if poly.size() == 4:
+		draw_colored_polygon(poly, Color(0.24, 0.27, 0.31, 0.88))
+		for i in range(4):
+			draw_line(poly[i], poly[(i + 1) % 4], UITheme.COLOR_BRASS, 1.5, true)
+	# Barrier gate bands
+	for gz: float in [-8.0, -24.0, -40.0, -56.0, -72.0]:
+		var p_l: Dictionary = project_world_to_minimap(origin + Vector3(-14.0, 0.0, gz), ppos, heading, r - 6.0, map_world_r, rotate_with_player)
+		var p_r: Dictionary = project_world_to_minimap(origin + Vector3(14.0, 0.0, gz), ppos, heading, r - 6.0, map_world_r, rotate_with_player)
+		draw_line(c + (p_l["offset"] as Vector2), c + (p_r["offset"] as Vector2), Color(0.32, 0.82, 0.96, 0.65), 1.6, true)
+	# Training dummy marker
+	var d_pr: Dictionary = project_world_to_minimap(origin + Vector3(0.0, 0.0, -39.0), ppos, heading, r - 6.0, map_world_r, rotate_with_player)
+	if not bool(d_pr["clamped"]):
+		draw_circle(c + (d_pr["offset"] as Vector2), 3.6, Color(0.95, 0.52, 0.22))

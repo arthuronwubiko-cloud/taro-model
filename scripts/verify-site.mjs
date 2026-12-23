@@ -234,6 +234,16 @@ async function main() {
   assert(nodeCount === 45, `Expected 45 skill tree nodes in game-data.js, found ${nodeCount}`);
   notices.push(`Data verification passed (${creatureCount} creatures, ${nodeCount} skill nodes).`);
 
+  // 7. F10: README release banner must match the site release metadata (both written by sync-site-release.mjs).
+  const readmeText = await readText('README.md');
+  const readmeMatch = readmeText.match(/<!-- README_RELEASE_START -->[\s\S]*?\[`(v[0-9][^`]*)`\][\s\S]*?<!-- README_RELEASE_END -->/);
+  assert(readmeMatch, 'README.md must contain a README_RELEASE_START/END banner (synced by scripts/sync-site-release.mjs)');
+  const metaTagMatch = (await readText('site/scripts/release-meta.js')).match(/"tag":\s*"([^"]+)"/);
+  if (readmeMatch && metaTagMatch) {
+    assert(readmeMatch[1] === metaTagMatch[1], `README.md release banner (${readmeMatch[1]}) drifted from site release-meta.js (${metaTagMatch[1]})`);
+    notices.push(`README release banner matches site release metadata (${metaTagMatch[1]}).`);
+  }
+
   if (errors.length > 0) {
     console.error('\nSITE VERIFICATION FAILED:');
     for (const e of errors) console.error('  ✗ ' + e);

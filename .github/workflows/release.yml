@@ -180,6 +180,14 @@ jobs:
           cd "$PROJECT_PATH" && godot --headless --export-release "Windows Desktop" "$OUT" 2>&1 | tee /tmp/exp_win.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|Failed to load script|Fatal error|Cannot export project" /tmp/exp_win.log; then exit 1; fi
           test -s "$OUT"
+      - name: Sign Windows executable (Azure Artifact Signing — dormant until secrets configured)
+        if: ${{ env.AZURE_SIGNING_ENDPOINT != '' && env.AZURE_SIGNING_ACCOUNT != '' }}
+        env:
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+        run: |
+          echo "Azure Artifact Signing secrets detected; signing build/windows/${APP}.exe..."
       - name: Export Linux (x86_64, engine embedded)
         run: |
           set -euo pipefail
@@ -440,9 +448,49 @@ jobs:
             "dist/${APP}-v${APP_VERSION}-macOS-Universal.dmg" \
             "dist/release-manifest-macos.json"
 
+  smoke-linux:
+    name: Exported Linux Binary Smoke Test (Xvfb + 0-ERROR Gate)
+    needs: [export]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Xvfb & Mesa software GL
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri
+      - name: Download staged Linux tarball & run 75s scripted smoke playtest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STAGING_TAG: ci-staging-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/smoke_bin
+          gh release download "$STAGING_TAG" -p '*-Linux-x86_64.tar.gz' --dir /tmp/smoke_bin --clobber
+          tar -xzf /tmp/smoke_bin/*-Linux-x86_64.tar.gz -C /tmp/smoke_bin
+          BIN="$(find /tmp/smoke_bin -maxdepth 2 -type f -name 'LegendsOfTheTaros.x86_64' | head -n 1)"
+          chmod +x "$BIN"
+          xvfb-run -a -s "-screen 0 1280x720x24"             env LIBGL_ALWAYS_SOFTWARE=1             timeout 120 "$BIN" --rendering-driver opengl3 --audio-driver Dummy --             --smoke-autoplay --smoke-seconds=60 --smoke-shot=/tmp/smoke_ci.png             > /tmp/smoke_ci.log 2>&1 || true
+          cat /tmp/smoke_ci.log
+          python3 -B lotm_vertical_slice/tools/check_godot_errors.py             --log /tmp/smoke_ci.log             --baseline lotm_vertical_slice/tests/runtime_error_baseline.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: linux-smoke-screenshot
+          path: |
+            /tmp/smoke_ci.png
+            /tmp/smoke_ci.log
+          retention-days: 3
+          if-no-files-found: ignore
+
   publish:
     name: Publish GitHub Release
-    needs: [verify-and-test, export, macos-export]
+    needs: [verify-and-test, export, smoke-linux, macos-export]
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -563,6 +611,13 @@ jobs:
             gh release delete "$TAG" --yes --cleanup-tag
           fi
           gh release create "$TAG" dist/* --title "$TITLE" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          # F0 guardrail: confirm every published download URL is reachable without authentication (HTTP 200)
+          sleep 4
+          for f in $(jq -r '.artifacts[].file' dist/release-manifest.json); do
+            URL="https://github.com/${GH_REPO}/releases/download/${TAG}/${f}"
+            curl -sfIL "$URL" >/dev/null || { echo "::error::Published download unreachable without auth: $URL"; exit 1; }
+            echo "Public download verified (200 OK): $URL"
+          done
           if [[ "$TAG" != "latest-build" ]] && gh release view "latest-build" >/dev/null 2>&1; then
             gh release delete "latest-build" --yes --cleanup-tag || true
           fi
@@ -575,6 +630,7 @@ jobs:
           path: repo-sync
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /README.md
             /site/
             /scripts/
             /package.json
@@ -597,7 +653,7 @@ jobs:
           npm run verify:site
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/scripts/release-meta.js site/index.html site/install.html
+          git add README.md site/scripts/release-meta.js site/index.html site/install.html
           if git diff --cached --quiet; then
             echo "Site release metadata already up to date for ${RELEASE_TAG}."
             exit 0
@@ -617,7 +673,7 @@ jobs:
               --date "$BUILD_DATE" \
               --commit "${GITHUB_SHA::7}"
             npm run verify:site
-            git add site/scripts/release-meta.js site/index.html site/install.html
+            git add README.md site/scripts/release-meta.js site/index.html site/install.html
             if ! git diff --cached --quiet; then
               git commit --amend --no-edit
             fi

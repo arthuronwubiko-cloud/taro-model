@@ -40,11 +40,79 @@ var _local_sequence: int = 0
 var _join_display_name: String = "Traveler"
 var virtual_move_axis: Vector2 = Vector2.ZERO
 var virtual_look_axis: Vector2 = Vector2.ZERO
+var replicated_players_root: Node3D = null
+var player_spawner: MultiplayerSpawner = null
+var _peer_proxies: Dictionary = {}
 
 func _ready() -> void:
 	detect_runtime_hardware_platform()
+	_ensure_replication_nodes()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+
+
+func _ensure_replication_nodes() -> void:
+	if replicated_players_root == null:
+		replicated_players_root = Node3D.new()
+		replicated_players_root.name = "ReplicatedPlayers"
+		add_child(replicated_players_root)
+	if player_spawner == null:
+		player_spawner = MultiplayerSpawner.new()
+		player_spawner.name = "PlayerSpawner"
+		player_spawner.spawn_path = NodePath("../ReplicatedPlayers")
+		player_spawner.spawn_function = Callable(self, "_spawn_networked_player_proxy")
+		add_child(player_spawner)
+
+
+func _spawn_networked_player_proxy(data: Variant) -> Node:
+	var d: Dictionary = data as Dictionary if data is Dictionary else {}
+	var pid: int = int(d.get("peer_id", 1))
+	var pname: String = String(d.get("display_name", "Traveler"))
+	var pos: Vector3 = d.get("position", Vector3.ZERO) as Vector3
+	var proxy := NetworkedPlayerProxy.new()
+	proxy.configure_for_peer(pid, pname, pos)
+	_peer_proxies[pid] = proxy
+	return proxy
+
+
+func spawn_replicated_peer(peer_id: int, display_name: String = "Traveler", initial_pos: Vector3 = Vector3.ZERO) -> NetworkedPlayerProxy:
+	_ensure_replication_nodes()
+	if _peer_proxies.has(peer_id) and is_instance_valid(_peer_proxies[peer_id]):
+		return _peer_proxies[peer_id] as NetworkedPlayerProxy
+	var payload := {"peer_id": peer_id, "display_name": display_name, "position": initial_pos}
+	var spawned: Node = null
+	if player_spawner != null and is_inside_tree() and multiplayer.multiplayer_peer != null:
+		spawned = player_spawner.spawn(payload)
+	else:
+		spawned = _spawn_networked_player_proxy(payload)
+		if replicated_players_root != null and spawned.get_parent() == null:
+			replicated_players_root.add_child(spawned)
+	return spawned as NetworkedPlayerProxy
+
+
+func despawn_replicated_peer(peer_id: int) -> void:
+	if _peer_proxies.has(peer_id):
+		var proxy: Node = _peer_proxies[peer_id] as Node
+		_peer_proxies.erase(peer_id)
+		if proxy != null and is_instance_valid(proxy):
+			proxy.queue_free()
+
+
+func get_replicated_peer(peer_id: int) -> NetworkedPlayerProxy:
+	if _peer_proxies.has(peer_id) and is_instance_valid(_peer_proxies[peer_id]):
+		return _peer_proxies[peer_id] as NetworkedPlayerProxy
+	return null
+
+
+func _sync_proxy_state(peer_id: int, state: Dictionary) -> void:
+	var proxy := get_replicated_peer(peer_id)
+	if proxy == null:
+		proxy = spawn_replicated_peer(peer_id, String(connected_peers.get(peer_id, "Peer_%d" % peer_id)))
+	if proxy != null:
+		var pos_v: Vector3 = state.get("position", Vector3.ZERO) as Vector3
+		var yaw_f: float = float(state.get("yaw", 0.0))
+		var anim_s: String = String(state.get("anim_state", "idle"))
+		proxy.apply_authoritative_state(pos_v, yaw_f, anim_s)
 
 func detect_runtime_hardware_platform() -> Dictionary:
 	var os_name := OS.get_name()
@@ -239,6 +307,7 @@ func _accept_authoritative_player_state(peer_id: int, snapshot: Dictionary) -> v
 	if safe.is_empty():
 		return
 	_authoritative_states[peer_id] = safe
+	_sync_proxy_state(peer_id, safe)
 	authoritative_player_state.emit(peer_id, safe)
 	for remote_peer in connected_peers.keys():
 		if int(remote_peer) != peer_id:
@@ -252,6 +321,7 @@ func receive_authoritative_player_snapshot(peer_id: int, snapshot: Dictionary) -
 	if safe.is_empty():
 		return
 	_authoritative_states[peer_id] = safe
+	_sync_proxy_state(peer_id, safe)
 	authoritative_player_state.emit(peer_id, safe)
 
 func _sanitize_authoritative_snapshot(peer_id: int, snapshot: Dictionary) -> Dictionary:
@@ -442,6 +512,7 @@ func submit_room_join_request(room_code: String, display_name: String) -> void:
 	roster_changed.emit()
 
 func _on_peer_disconnected(peer_id: int) -> void:
+	despawn_replicated_peer(peer_id)
 	pending_join_peers.erase(peer_id)
 	connected_peers.erase(peer_id)
 	_authoritative_states.erase(peer_id)
