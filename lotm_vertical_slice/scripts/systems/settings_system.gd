@@ -623,27 +623,40 @@ func apply_controller(player: PlayerController) -> void:
 	player.pad_aim_assist_strength = ControllerConfig.aim_assist_strength(pad_aim_assist)
 
 static func ensure_arrow_movement_bindings() -> void:
+	# Roblox-exact arrow & zoom bindings:
+	# Up/Down = forward/back, Left/Right = rotate camera left/right (not strafe), I/O = zoom in/out.
+	for erase_pair in [["move_left", KEY_LEFT], ["move_right", KEY_RIGHT]]:
+		var act: String = String(erase_pair[0])
+		var bad_key: int = int(erase_pair[1])
+		if InputMap.has_action(act):
+			for ev in InputMap.action_get_events(act):
+				if ev is InputEventKey:
+					var ek: InputEventKey = ev as InputEventKey
+					if ek.keycode == bad_key or ek.physical_keycode == bad_key:
+						InputMap.action_erase_event(act, ev)
 	for pair in [
 		["move_forward", KEY_UP],
 		["move_back", KEY_DOWN],
-		["move_left", KEY_LEFT],
-		["move_right", KEY_RIGHT],
+		["camera_rotate_left", KEY_LEFT],
+		["camera_rotate_right", KEY_RIGHT],
+		["camera_zoom_in", KEY_I],
+		["camera_zoom_out", KEY_O],
 	]:
 		var action_name: String = String(pair[0])
-		var arrow_key: int = int(pair[1])
+		var bind_key: int = int(pair[1])
 		if not InputMap.has_action(action_name):
 			InputMap.add_action(action_name)
-		var has_arrow: bool = false
+		var has_key: bool = false
 		for ev in InputMap.action_get_events(action_name):
 			if ev is InputEventKey:
 				var ek: InputEventKey = ev as InputEventKey
-				if ek.keycode == arrow_key or ek.physical_keycode == arrow_key:
-					has_arrow = true
+				if ek.keycode == bind_key or ek.physical_keycode == bind_key:
+					has_key = true
 					break
-		if not has_arrow:
+		if not has_key:
 			var kev := InputEventKey.new()
-			kev.physical_keycode = arrow_key as Key
-			kev.keycode = arrow_key as Key
+			kev.physical_keycode = bind_key as Key
+			kev.keycode = bind_key as Key
 			InputMap.action_add_event(action_name, kev)
 
 func apply_keyboard_preset(preset_name: String) -> void:

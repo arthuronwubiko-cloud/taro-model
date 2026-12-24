@@ -143,3 +143,92 @@ func raycast_from_camera(max_dist: float) -> Dictionary:
 	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, target)
 	query.exclude = [_player.get_rid()]
 	return space.intersect_ray(query)
+
+
+const ROBLOX_ARROW_TURN_SPEED: float = 2.25 # rad/s for Left/Right Arrow yaw
+const ROBLOX_KEY_ZOOM_SPEED: float = 7.5   # m/s while holding I / O
+const ROBLOX_WHEEL_ZOOM_STEP: float = 0.75 # m per scroll wheel notch
+const ROBLOX_MIN_ZOOM: float = 0.0
+const ROBLOX_MAX_ZOOM: float = 12.0
+const ROBLOX_FIRST_PERSON_THRESHOLD: float = 0.35
+
+
+func apply_roblox_keyboard_camera(delta: float) -> void:
+	var yaw_dir: float = 0.0
+	if InputMap.has_action("camera_rotate_left") and Input.is_action_pressed("camera_rotate_left"):
+		yaw_dir += 1.0
+	if InputMap.has_action("camera_rotate_right") and Input.is_action_pressed("camera_rotate_right"):
+		yaw_dir -= 1.0
+	if absf(yaw_dir) > 0.01:
+		var x_sign: float = -1.0 if _player.invert_x else 1.0
+		_player.rotate_y(yaw_dir * x_sign * ROBLOX_ARROW_TURN_SPEED * delta)
+	var zoom_dir: float = 0.0
+	if InputMap.has_action("camera_zoom_in") and Input.is_action_pressed("camera_zoom_in"):
+		zoom_dir -= 1.0
+	if InputMap.has_action("camera_zoom_out") and Input.is_action_pressed("camera_zoom_out"):
+		zoom_dir += 1.0
+	if absf(zoom_dir) > 0.01:
+		adjust_roblox_zoom(zoom_dir * ROBLOX_KEY_ZOOM_SPEED * delta)
+
+
+func adjust_roblox_zoom(delta_dist: float) -> void:
+	_player.camera_distance = clampf(_player.camera_distance + delta_dist, ROBLOX_MIN_ZOOM, ROBLOX_MAX_ZOOM)
+	if _player.camera_distance <= ROBLOX_FIRST_PERSON_THRESHOLD:
+		if _player.camera_perspective != PlayerController.CameraPerspective.FIRST_PERSON:
+			_player.camera_perspective = PlayerController.CameraPerspective.FIRST_PERSON
+			if _player.avatar_root and (_player.preview_camera == null or not _player.preview_camera.current):
+				_player.avatar_root.visible = false
+	else:
+		if _player.camera_perspective == PlayerController.CameraPerspective.FIRST_PERSON:
+			_player.camera_perspective = PlayerController.CameraPerspective.THIRD_PERSON_BACK
+			if _player.avatar_root and (_player.preview_camera == null or not _player.preview_camera.current):
+				_player.avatar_root.visible = true
+
+
+func toggle_shift_lock() -> void:
+	if not _player.shift_lock_enabled:
+		return
+	_player.shift_lock_active = not _player.shift_lock_active
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if _player.shift_lock_active else Input.MOUSE_MODE_VISIBLE)
+	_player.status_message.emit(
+		"Shift Lock: ON (Camera Locked)" if _player.shift_lock_active
+		else "Shift Lock: OFF (Free Cursor — Hold Right-Click to orbit, Left Shift/Alt to re-lock)"
+	)
+
+
+func handle_roblox_mouse_button(event: InputEventMouseButton) -> bool:
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.pressed:
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+			if _player.build_mode_active:
+				_player.call("_dismantle_at_cursor")
+		else:
+			if not _player.shift_lock_active:
+				Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		return true
+	if not event.pressed:
+		return false
+	match event.button_index:
+		MOUSE_BUTTON_WHEEL_UP:
+			if event.alt_pressed and _player.combat:
+				_player.combat.cycle_hotbar_slot(-1, _player.progression)
+			else:
+				adjust_roblox_zoom(-ROBLOX_WHEEL_ZOOM_STEP)
+			return true
+		MOUSE_BUTTON_WHEEL_DOWN:
+			if event.alt_pressed and _player.combat:
+				_player.combat.cycle_hotbar_slot(1, _player.progression)
+			else:
+				adjust_roblox_zoom(ROBLOX_WHEEL_ZOOM_STEP)
+			return true
+		MOUSE_BUTTON_LEFT:
+			if _player.build_mode_active:
+				_player.call("_apply_build_tool")
+			else:
+				_player.call("_primary_fire_or_grapple")
+			return true
+		MOUSE_BUTTON_MIDDLE:
+			_player.call("_toggle_target_lock")
+			return true
+	return false
+

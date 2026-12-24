@@ -334,8 +334,12 @@ func test_arrow_keys_bound_to_movement_and_mouse_camera_look_works() -> void:
 		settings.apply_keyboard_preset(preset)
 		assert_true(_action_has_key("move_forward", KEY_UP), "%s preset binds KEY_UP to move_forward" % preset)
 		assert_true(_action_has_key("move_back", KEY_DOWN), "%s preset binds KEY_DOWN to move_back" % preset)
-		assert_true(_action_has_key("move_left", KEY_LEFT), "%s preset binds KEY_LEFT to move_left" % preset)
-		assert_true(_action_has_key("move_right", KEY_RIGHT), "%s preset binds KEY_RIGHT to move_right" % preset)
+		assert_false(_action_has_key("move_left", KEY_LEFT), "%s preset removes KEY_LEFT from move_left (Roblox camera rotate)" % preset)
+		assert_false(_action_has_key("move_right", KEY_RIGHT), "%s preset removes KEY_RIGHT from move_right (Roblox camera rotate)" % preset)
+		assert_true(_action_has_key("camera_rotate_left", KEY_LEFT), "%s preset binds KEY_LEFT to camera_rotate_left" % preset)
+		assert_true(_action_has_key("camera_rotate_right", KEY_RIGHT), "%s preset binds KEY_RIGHT to camera_rotate_right" % preset)
+		assert_true(_action_has_key("camera_zoom_in", KEY_I), "%s preset binds KEY_I to camera_zoom_in" % preset)
+		assert_true(_action_has_key("camera_zoom_out", KEY_O), "%s preset binds KEY_O to camera_zoom_out" % preset)
 		assert_true(_action_has_key("move_forward", KEY_W), "%s preset keeps KEY_W bound" % preset)
 		assert_true(_action_has_key("move_back", KEY_S), "%s preset keeps KEY_S bound" % preset)
 		assert_true(_action_has_key("move_left", KEY_A), "%s preset keeps KEY_A bound" % preset)
@@ -347,6 +351,7 @@ func test_arrow_keys_bound_to_movement_and_mouse_camera_look_works() -> void:
 		ply.add_child(pivot)
 		ply.cam_pivot = pivot
 	ply.ui_blocking_input = false
+	assert_false(ply.shift_lock_active, "Roblox camera starts with Shift-Lock OFF (free cursor + RMB orbit)")
 	ply.rotation = Vector3.ZERO
 	ply.cam_pivot.rotation = Vector3.ZERO
 	ply._cam_look_accum = Vector2(120.0, -80.0)
@@ -355,6 +360,19 @@ func test_arrow_keys_bound_to_movement_and_mouse_camera_look_works() -> void:
 	assert_gt(absf(ply.rotation.y), 0.05, "mouse look rotates player yaw")
 	assert_gt(absf(ply.cam_pivot.rotation.x), 0.05, "mouse look rotates cam_pivot pitch")
 	assert_true(ply._cam_look_accum.length() < 10.0, "mouse look drains _cam_look_accum toward zero")
+
+	# Verify Roblox zoom-in -> seamless First-Person and zoom-out -> Third-Person Back
+	var cam_ctrl: PlayerCameraController = ply._get_camera_ctrl()
+	ply.camera_distance = 5.0
+	ply.camera_perspective = PlayerController.CameraPerspective.THIRD_PERSON_BACK
+	cam_ctrl.adjust_roblox_zoom(-5.0)
+	assert_eq(ply.camera_perspective, PlayerController.CameraPerspective.FIRST_PERSON, "Zooming to 0m enters First-Person (Roblox)")
+	cam_ctrl.adjust_roblox_zoom(3.0)
+	assert_eq(ply.camera_perspective, PlayerController.CameraPerspective.THIRD_PERSON_BACK, "Zooming out returns to Third-Person Back (Roblox)")
+	cam_ctrl.toggle_shift_lock()
+	assert_true(ply.shift_lock_active, "Shift-Lock toggles ON")
+	cam_ctrl.toggle_shift_lock()
+	assert_false(ply.shift_lock_active, "Shift-Lock toggles OFF")
 
 	# Verify pitch clamping and UI-block accumulator clear
 	ply._cam_look_accum = Vector2(0.0, -5000.0)

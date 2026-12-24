@@ -219,7 +219,7 @@ var keyboard_preset: String = "default"
 var _prev_char_yaw: float = 0.0
 var _look_yaw_smoothed: float = 0.0
 var shift_lock_enabled: bool = true
-var shift_lock_active: bool = true
+var shift_lock_active: bool = false
 var _cam_base_y: float = 1.62
 var speed_multiplier: float = 1.0
 var camera_perspective: int = CameraPerspective.THIRD_PERSON_BACK
@@ -3541,27 +3541,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and (Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)):
 		_cam_look_accum += event.relative
 
-	if event is InputEventMouseButton and event.pressed:
-		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
-			if event.button_index == MOUSE_BUTTON_RIGHT and not shift_lock_active:
-				return
-			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-			return
-		match event.button_index:
-			MOUSE_BUTTON_LEFT:
-				if build_mode_active:
-					_apply_build_tool()
-				else:
-					_primary_fire_or_grapple()
-			MOUSE_BUTTON_RIGHT:
-				if build_mode_active:
-					_dismantle_at_cursor()
-			MOUSE_BUTTON_MIDDLE:
-				_toggle_target_lock()
-			MOUSE_BUTTON_WHEEL_UP:
-				if combat: combat.cycle_hotbar_slot(-1, progression)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				if combat: combat.cycle_hotbar_slot(1, progression)
+	if event is InputEventMouseButton:
+		_get_camera_ctrl().handle_roblox_mouse_button(event as InputEventMouseButton)
 
 	# Plug-and-play PS5 / Xbox / Switch / Standard Controller buttons — fully remappable
 	# (Settings > Controller). Actions are looked up through pad_bindings, never hardcoded.
@@ -3677,11 +3658,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					_toggle_observation_from_input()
 				else:
 					_toggle_armament_from_input()
-			KEY_ALT:
-				if shift_lock_enabled:
-					shift_lock_active = not shift_lock_active
-					Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if shift_lock_active else Input.MOUSE_MODE_VISIBLE)
-					status_message.emit("Shift Lock: ON (Camera Locked)" if shift_lock_active else "Shift Lock: OFF (Free Cursor — press Left Alt to re-lock)")
+			KEY_ALT, KEY_SHIFT:
+				_get_camera_ctrl().toggle_shift_lock()
 			KEY_R:
 				if event.shift_pressed:
 					toggle_combat_stance()
@@ -4050,11 +4028,12 @@ func _physics_process(delta: float) -> void:
 					var yaw_err := flat_fwd.normalized().signed_angle_to(flat_to.normalized(), Vector3.UP)
 					rotate_y(clampf(yaw_err, -0.25, 0.25) * pad_aim_assist_strength * 3.0 * delta)
 
-	# Standard popular-game over-the-shoulder aiming (Hold RMB or L2) + motion-safe speed/grapple FOV kick
-	var is_aiming := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or joy_aiming
+	# Roblox camera: RMB orbits cleanly without ADS zoom when Shift-Lock is OFF; ADS only on Shift-Lock+RMB or gamepad aim
+	var is_aiming := (shift_lock_active and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)) or joy_aiming
 	if combat:
 		combat.is_aiming_ads = is_aiming
 	apply_mouse_look_step(delta, is_aiming)
+	_get_camera_ctrl().apply_roblox_keyboard_camera(delta)
 	var impulse_boost := 0.0
 	if _fov_impulse_timer > 0.0:
 		_fov_impulse_timer = maxf(0.0, _fov_impulse_timer - delta)
@@ -4092,7 +4071,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		target_arm_len = clampf(camera_distance * 0.52, 1.8, 3.6) if is_aiming else camera_distance
 		var side_sign := 1.0 if camera_shoulder_offset >= 0.0 else -1.0
-		target_arm_x = (camera_shoulder_offset + side_sign * 0.25) if is_aiming else camera_shoulder_offset
+		var base_shoulder := camera_shoulder_offset if shift_lock_active else 0.0
+		target_arm_x = (base_shoulder + side_sign * 0.25) if is_aiming else base_shoulder
 		if _dialogue_cam_focus_blend > 0.005 and not is_aiming:
 			target_arm_len = lerpf(target_arm_len, clampf(camera_distance * 0.72, 2.2, 3.4), _dialogue_cam_focus_blend)
 			target_arm_x = lerpf(target_arm_x, camera_shoulder_offset + side_sign * 0.32, _dialogue_cam_focus_blend)

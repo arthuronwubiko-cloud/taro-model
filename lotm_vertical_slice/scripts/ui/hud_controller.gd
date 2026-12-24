@@ -809,7 +809,7 @@ func _handle_gameplay_hotkey(keycode: int, shift_pressed: bool = false) -> void:
 				story_system.unlock_achievement("story_reader")
 				story_system.notify("journal", 1, progression)
 			_toggle_panel(journal_panel)
-		KEY_O:
+		KEY_F10:
 			if settings_panel != null and settings_panel.visible:
 				_close_all_panels()
 			else:
@@ -828,7 +828,7 @@ func _handle_gameplay_hotkey(keycode: int, shift_pressed: bool = false) -> void:
 					toggle_crafting_panel()
 			else:
 				handled = false
-		KEY_I:
+		KEY_TAB:
 			if story_system != null:
 				story_system.unlock_achievement("taking_inventory")
 			if is_creative_hud_mode():

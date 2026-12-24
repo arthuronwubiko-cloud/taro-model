@@ -236,7 +236,7 @@ static func _build_general_camera_and_hud(hud: HUDController, gen_v: VBoxContain
 	var gen_checks := HFlowContainer.new()
 	_add_check(hud, gen_checks, sync_fns, "Invert Mouse X", func(): return ss.invert_x, func(on: bool): ss.invert_x = on)
 	_add_check(hud, gen_checks, sync_fns, "Invert Mouse Y", func(): return ss.invert_y, func(on: bool): ss.invert_y = on)
-	_add_check(hud, gen_checks, sync_fns, "Shift-Lock [Left Alt]", func(): return ss.shift_lock_enabled, func(on: bool): ss.shift_lock_enabled = on)
+	_add_check(hud, gen_checks, sync_fns, "Shift-Lock [Left Shift / Alt]", func(): return ss.shift_lock_enabled, func(on: bool): ss.shift_lock_enabled = on)
 	_add_check(hud, gen_checks, sync_fns, "Reduced Motion", func(): return ss.reduced_motion, func(on: bool): ss.reduced_motion = on)
 	gen_v.add_child(gen_checks)
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.9.1 (`2026-12-24`)
+- **Exact Roblox Camera & Controls (`player_camera_controller.gd`, `player_controller.gd`, `settings_system.gd`, `hud_controller.gd`):**
+  - **Arrow Keys:** `↑` / `↓` move forward/backward; `←` / `→` rotate the camera left/right (`camera_rotate_left` / `camera_rotate_right`) instead of strafing (`A`/`D` strafe left/right).
+  - **Roblox Camera Orbit & Shift Lock:** Starts in free-cursor mode (`shift_lock_active = false`, centered behind character). Hold **Right-Click + Drag** to orbit 360° freely and release to restore free cursor; press **`Left Shift` or `Left Alt`** to toggle **Shift Lock** (cursor locked + over-the-shoulder offset).
+  - **Roblox Zoom (`I` / `O` + Scroll Wheel):** `I` / Scroll Up zooms in seamlessly to **First-Person** (hiding the avatar at `0.0m`); `O` / Scroll Down zooms back out to Third-Person (up to `12.0m`). Hotbar cycling remains on `1`–`4` and `Alt + Scroll`.
+  - **Reassigned HUD Shortcuts:** Freed `I` and `O` for Roblox zoom — Inventory/Crafting/Creative Menu is on **`E` / `Tab`** and Settings is on **`Esc` / `F10`**.
+  - **Verification:** Updated `test_creative_menu_and_minecraft_binds.gd` — **50/50 suites, 301/301 tests, 7,723/7,723 assertions passed (`0` failed)**.
+
 ## v1.9.0 (`2026-12-24`)
 - **120 Devil Fruits — Complete 111 MinePiece Roster + 9 Original Taros Fruits (`data/fruits_catalog.json`, `fruit_power_system.gd`, `devil_fruit_audit.gd`):**
   - Expanded catalog from 9 to **120 fruits** (74 canon Zoan/Paramecia/Logia + `#64B` Resurrection + 36 rarity-tiered & awakened exclusives + 9 original Taros fruits), each with 4-skill movesets, passive, awakening, and procedural swirled-rind PBR profiles.
