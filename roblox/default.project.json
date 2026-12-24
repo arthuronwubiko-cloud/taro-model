@@ -1,0 +1,39 @@
+{
+  "name": "LegendsOfTheTaros",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "Client": {
+          "$path": "src/client"
+        }
+      }
+    },
+    "Lighting": {
+      "$className": "Lighting",
+      "$properties": {
+        "Ambient": [0.16, 0.14, 0.22],
+        "OutdoorAmbient": [0.28, 0.26, 0.36],
+        "Brightness": 2.4,
+        "ClockTime": 16.8,
+        "FogEnd": 450,
+        "GlobalShadows": true,
+        "Technology": "ShadowMap"
+      }
+    }
+  }
+}
