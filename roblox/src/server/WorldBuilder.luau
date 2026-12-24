@@ -452,9 +452,13 @@ function WorldBuilder.build()
 	world.Name = "TarosWorld"
 	world.Parent = Workspace
 
-	-- Vast First Sea Ocean Surface (covers all 21 permanent islands + phenomena rim)
-	local ocean = makePart(world, "FirstSeaOcean", Vector3.new(80000, 4, 80000), CFrame.new(0, Islands.OCEAN_Y - 2, 0), Color3.fromRGB(22, 102, 164), Enum.Material.Glass)
+	-- Vast First Sea Ocean Surface (SpecialMesh bypasses Roblox's 2,048-stud Part.Size limit -> 143,360 x 143,360 studs)
+	local ocean = makePart(world, "FirstSeaOcean", Vector3.new(2048, 4, 2048), CFrame.new(0, Islands.OCEAN_Y - 2, 0), Color3.fromRGB(22, 102, 164), Enum.Material.Glass, false)
 	ocean.Transparency = 0.20
+	local oceanMesh = Instance.new("SpecialMesh")
+	oceanMesh.MeshType = Enum.MeshType.Brick
+	oceanMesh.Scale = Vector3.new(70, 1, 70)
+	oceanMesh.Parent = ocean
 
 	-- Build all 21 Permanent Islands (#0..#20)
 	for _, isl in ipairs(Islands.LIST) do

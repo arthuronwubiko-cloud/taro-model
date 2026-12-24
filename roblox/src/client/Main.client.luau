@@ -5,12 +5,14 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
+local Islands = require(Shared:WaitForChild("Islands"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local VfxController = require(script.Parent:WaitForChild("VfxController"))
@@ -186,3 +188,25 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 		stopSprintIfHeld()
 	end
 end)
+
+-- Seamless infinite ocean collision floor following the player X/Z across the expanded First Sea
+local clientOceanFloor = Instance.new("Part")
+clientOceanFloor.Name = "ClientOceanFloor"
+clientOceanFloor.Size = Vector3.new(2048, 4, 2048)
+clientOceanFloor.Anchored = true
+clientOceanFloor.CanCollide = true
+clientOceanFloor.Transparency = 1
+clientOceanFloor.CFrame = CFrame.new(0, Islands.OCEAN_Y - 2, 0)
+clientOceanFloor.Parent = Workspace
+
+RunService.Heartbeat:Connect(function()
+	local ch = player.Character
+	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
+	if hrp and hrp:IsA("BasePart") then
+		local p = hrp.Position
+		if (Vector2.new(p.X, p.Z) - Vector2.new(clientOceanFloor.Position.X, clientOceanFloor.Position.Z)).Magnitude > 512 then
+			clientOceanFloor.CFrame = CFrame.new(p.X, Islands.OCEAN_Y - 2, p.Z)
+		end
+	end
+end)
+

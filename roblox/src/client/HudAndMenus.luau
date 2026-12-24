@@ -486,9 +486,21 @@ local function renderJourneyMapModal()
 	modalTitle.Text = "JOURNEYMAP · FIRST SEA NAUTICAL CHART (21 ISLANDS)"
 	modalSub.Text = dayInfo
 
+	local playerPos: Vector3? = nil
+	local ch = player.Character
+	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
+	if hrp and hrp:IsA("BasePart") then
+		playerPos = hrp.Position
+	end
+
 	local sc = makeScroller(modalContent)
 	for _, isl in ipairs(Islands.LIST) do
 		local isHome = (isl.id == homeId)
+		local distTag = ""
+		if playerPos then
+			local d = math.floor((Vector3.new(playerPos.X, 0, playerPos.Z) - Vector3.new(isl.center.X, 0, isl.center.Z)).Magnitude)
+			distTag = string.format(" · %d studs", d)
+		end
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, -8, 0, 46)
 		row.BackgroundColor3 = if isHome then Color3.fromRGB(28, 48, 62) else Color3.fromRGB(22, 26, 38)
@@ -504,8 +516,8 @@ local function renderJourneyMapModal()
 		lbl.Font = Enum.Font.GothamBold
 		lbl.TextSize = 13
 		lbl.TextColor3 = isl.accentColor
-		local tag = if isHome then " [HOME ANCHOR]" elseif isl.hasCaves then " [CAVES]" else ""
-		lbl.Text = string.format("#%d %s (Lv %d-%d)%s", isl.index, isl.name, isl.minLevel, isl.maxLevel, tag)
+		local tag = if isHome then " [HOME]" elseif isl.hasCaves then " [CAVES]" else ""
+		lbl.Text = string.format("#%d %s (Lv %d-%d)%s%s", isl.index, isl.name, isl.minLevel, isl.maxLevel, distTag, tag)
 		lbl.Parent = row
 
 		local sail = Instance.new("TextButton")
