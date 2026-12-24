@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.9.0 (`2026-12-24`)
+- **120 Devil Fruits — Complete 111 MinePiece Roster + 9 Original Taros Fruits (`data/fruits_catalog.json`, `fruit_power_system.gd`, `devil_fruit_audit.gd`):**
+  - Expanded catalog from 9 to **120 fruits** (74 canon Zoan/Paramecia/Logia + `#64B` Resurrection + 36 rarity-tiered & awakened exclusives + 9 original Taros fruits), each with 4-skill movesets, passive, awakening, and procedural swirled-rind PBR profiles.
+  - Added `#70 Yami Yami no Mi` dual-fruit secondary slot (`can_equip_secondary_fruit()`, `equip_secondary_fruit()`), MinePiece EXP Books (`pocket_book` +1,000, `ancient_book` +5,000, `enchanted_book` +20,000), chest/canopy/cave-pedestal drop tables (`roll_world_fruit_drop()`), `20` default world spawns, and `DevilFruitAudit` validator.
+- **Auto-Generating 3D Caves (`auto_cave_generator.gd`, `world_manager.gd`):**
+  - Added deterministic 64-bit seeded **Cheese + Spaghetti + Noodle** 3D cave density fields, geological depth strata (`topsoil -> stone -> deep_slate -> basalt`), underground water aquifers, deep magma lakes, stalactites, bioluminescent fungi, ore veins, Devil Fruit pedestals, and RAM-safe `unload_chunk()` cleanup.
+- **Physically Realistic 3D PBR Grappling Hook & `MaterialFactory` (`realistic_grapple_rig.gd`, `material_factory.gd`, `player_controller.gd`):**
+  - Built cached 256×256 seamless `FastNoiseLite` procedural PBR `MaterialFactory` presets (anisotropic gunmetal, weathered brass, heat-blued steel, braided steel rope, swirled fruit rinds, harvest foliage, soft-touch patina rubber).
+  - Wired `RealisticGrappleRig` into `PlayerController` with gunmetal winch housing, rotating brass spool drum, heat-blued muzzle guide, articulated 4-prong spring-steel folding talon claw, 12-segment cylindrical braided-steel Verlet rope, and genuine radial pendulum-swing constraint + motorized reel-in/out.
+- **Full HarvestCraft (1 & 2) System (`data/harvestcraft_catalog.json`, `harvestcraft_system.gd`):**
+  - Added 6 Biome Wild Gardens (*Windy, Frost, Shaded, Soggy, Tropical, Arid*), 20 seasonal crops, 8 perennial Orchard Fruit Trees, 3 non-destructive Bark/Spice Trees (*Cinnamon, Maple, Paperbark*), Wild Beehives & Apiaries (with pollination boost), Baited Ground & Water Traps, 8 Kitchen Utensils + Presser + Churn/Fermenter + Town Market Block, 16 culinary chains, and Spice of Life dietary milestones.
+- **Modular Analog Stick Hardware & 30-Mod `WorldPermissionService` (`analog_stick_hardware_widget.gd`, `world_permission_service.gd`):**
+  - Added Left Tactical Low-Profile Concave & Right Extended Sniper Convex 3D PBR gimbal sticks (±25° dual-axis tilt, L3/R3 axial click travel).
+  - Added `WorldPermissionService` unifying LuckPerms roles, FTB Chunks grid claims & explosion protection, Ledger/CoreProtect ring-buffer rollback, Spark live 8 GB RAM telemetry, Chunky throttled pre-gen queue, and the 30-mod `tag:` registry.
+- **Verification (`test_v190_master_systems.gd`):** Expanded test suite to **49 suites / 288 tests / 7,621 assertions** (0 failed) + live Xvfb Godot 4.6.3 smoke test (**0 runtime engine `ERROR` lines**).
+
 ## v1.8.1 (`2026-12-23`)
 - **Fixed Godot 4.6.3 Skinned Mesh T-Pose (`humanoid_rig.gd`, `creature_asset_library.gd`, `humanoid_animator.gd`):**
   - Explicitly bound empty `MeshInstance3D.skeleton` `NodePath`s to their `Skeleton3D` on Godot 4.6 GLB imports across all 26 humanoid rigs and all 34 creature species (eliminating T-pose rendering while bones animated underneath).

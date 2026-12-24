@@ -47,7 +47,8 @@ var active_fruit_id: String = ""
 var active_fruit_level: int = 1
 var active_fruit_xp: int = 0
 var ascension_tier: int = 0
-var skill_cooldowns: Array[float] = [0.0, 0.0, 0.0]
+var skill_cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var secondary_fruit_id: String = "" # Unlocked when active fruit has allows_dual_fruit (e.g. #70 yami_yami_dark)
 
 # Elemental phase evasion state
 var elemental_evade_cooldown: float = 0.0
@@ -248,7 +249,7 @@ func eat_fruit(fruit_id: String, replace_existing: bool = true) -> Dictionary:
 	active_fruit_level = 1
 	active_fruit_xp = 0
 	ascension_tier = 0
-	skill_cooldowns = [0.0, 0.0, 0.0]
+	skill_cooldowns = [0.0, 0.0, 0.0, 0.0]
 	active_form_remaining = 0.0
 	active_form_duration = 0.0
 	elemental_evade_cooldown = 0.0
@@ -271,7 +272,7 @@ func reset_active_fruit() -> Dictionary:
 	active_fruit_level = 1
 	active_fruit_xp = 0
 	ascension_tier = 0
-	skill_cooldowns = [0.0, 0.0, 0.0]
+	skill_cooldowns = [0.0, 0.0, 0.0, 0.0]
 	active_form_remaining = 0.0
 	active_form_duration = 0.0
 	elemental_evade_cooldown = 0.0
@@ -658,6 +659,11 @@ func evaluate_sea_weakness(player_y: float, terrain_y: float, ocean_y: float, is
 
 
 func update_water_weakness(delta: float, player_y: float, terrain_y: float, ocean_y: float, is_riding_boat: bool, is_raining: bool, progression: ProgressionSystem = null) -> Dictionary:
+	var cur_spec: Dictionary = fruits_by_id.get(active_fruit_id, {}) as Dictionary
+	if bool(cur_spec.get("sea_weakness_exempt", false)):
+		sea_weakness_active = false
+		sea_weakness_depth = 0.0
+		return {"weakened": false, "sink_speed": 0.0, "depth": 0.0}
 	var should_weaken: bool = evaluate_sea_weakness(player_y, terrain_y, ocean_y, is_riding_boat, is_raining)
 	var changed: bool = (should_weaken != sea_weakness_active)
 	sea_weakness_active = should_weaken
@@ -938,3 +944,69 @@ func _play_sfx(sfx_key: String) -> void:
 	if audio_manager.has_method("play_sfx"):
 		audio_manager.call("play_sfx", sfx_key)
 
+
+
+## Returns true when the active fruit unlocks a 2nd Devil Fruit slot (#70 Yami Yami no Mi).
+func can_equip_secondary_fruit() -> bool:
+	var spec: Dictionary = fruits_by_id.get(active_fruit_id, {}) as Dictionary
+	return bool(spec.get("allows_dual_fruit", false))
+
+
+## Equips a second Devil Fruit when the primary fruit allows dual-fruit mastery (Yami Dark Fruit).
+func equip_secondary_fruit(fruit_id: String) -> Dictionary:
+	if not can_equip_secondary_fruit():
+		return {"ok": false, "reason": "Requires Yami Yami no Mi (Dark Fruit) as primary fruit to hold a 2nd fruit."}
+	if not fruits_by_id.has(fruit_id):
+		return {"ok": false, "reason": "Unknown fruit: %s" % fruit_id}
+	if fruit_id == active_fruit_id:
+		return {"ok": false, "reason": "Cannot equip the same fruit in both slots."}
+	if get_fruit_count(fruit_id) <= 0:
+		return {"ok": false, "reason": "You do not own %s." % fruit_id}
+	owned_fruits[fruit_id] = maxi(0, int(owned_fruits.get(fruit_id, 0)) - 1)
+	secondary_fruit_id = fruit_id
+	fruit_event.emit("Dual-Fruit Vessel: bound %s in secondary slot!" % String((fruits_by_id[fruit_id] as Dictionary).get("name", fruit_id)))
+	return {"ok": true, "secondary_fruit_id": secondary_fruit_id}
+
+
+## Applies a MinePiece EXP Book (pocket_book +1000, ancient_book +5000, enchanted_book +20000).
+func apply_exp_book(book_id: String) -> Dictionary:
+	if active_fruit_id.is_empty():
+		return {"ok": false, "reason": "No active fruit equipped."}
+	var xp_map: Dictionary = {"pocket_book": 1000, "ancient_book": 5000, "enchanted_book": 20000}
+	if not xp_map.has(book_id):
+		return {"ok": false, "reason": "Unknown EXP book: %s" % book_id}
+	var gain: int = int(xp_map[book_id])
+	if has_method("add_mastery_xp"):
+		call("add_mastery_xp", gain)
+	else:
+		active_fruit_xp += gain
+		mastery_changed.emit(active_fruit_level, active_fruit_xp, active_fruit_level * 1200)
+	return {"ok": true, "book_id": book_id, "xp_gained": gain}
+
+
+## Deterministic infinite-world Devil Fruit drop roller for chests (wood/iron/gold), canopies, and caves.
+func roll_world_fruit_drop(source: String = "wood_chest", rng: RandomNumberGenerator = null) -> String:
+	if not catalog_loaded:
+		load_catalog()
+	var r: RandomNumberGenerator = rng if rng != null else RandomNumberGenerator.new()
+	if rng == null:
+		r.randomize()
+	var tables: Dictionary = {
+		"wood_chest": {"chance": 0.22, "rarities": ["common", "rare"]},
+		"iron_chest": {"chance": 0.45, "rarities": ["rare", "epic"]},
+		"gold_chest": {"chance": 0.78, "rarities": ["epic", "legendary", "mythical"]},
+		"canopy_drop": {"chance": 0.14, "rarities": ["common", "rare", "epic", "legendary"]},
+		"cave_pedestal": {"chance": 0.85, "rarities": ["rare", "epic", "legendary", "mythical"]},
+	}
+	var tbl: Dictionary = tables.get(source, tables["wood_chest"]) as Dictionary
+	if r.randf() > float(tbl.get("chance", 0.25)):
+		return ""
+	var allowed: Array = tbl.get("rarities", ["common"]) as Array
+	var pool: Array[String] = []
+	for fid: String in fruit_order:
+		var spec: Dictionary = fruits_by_id.get(fid, {}) as Dictionary
+		if String(spec.get("rarity", "common")) in allowed:
+			pool.append(fid)
+	if pool.is_empty():
+		return ""
+	return pool[r.randi() % pool.size()]

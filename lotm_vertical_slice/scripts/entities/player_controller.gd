@@ -174,6 +174,7 @@ var _grapple_hook_core_mat: StandardMaterial3D
 var _grapple_launch_timer: float = 0.0
 var _grapple_recoil_timer: float = 0.0
 var _grapple_recoil_point: Vector3 = Vector3.ZERO
+var realistic_grapple_rig: RealisticGrappleRig = null
 var walk_cycle: float = 0.0
 var _was_on_floor: bool = true
 
@@ -1858,31 +1859,10 @@ func _build_player_visuals_and_camera() -> void:
 	if hook_glb != null:
 		hook_glb.name = "GrappleHookGLB"
 		_grapple_hook_head.add_child(hook_glb)
-	else:
-		var brass_claw_mat := _make_anime_mat(Color(0.784, 0.608, 0.235), 0.26, 0.55, 0.85)
-		var collar := MeshInstance3D.new()
-		var collar_cyl := CylinderMesh.new()
-		collar_cyl.top_radius = 0.075
-		collar_cyl.bottom_radius = 0.095
-		collar_cyl.height = 0.20
-		collar_cyl.radial_segments = 10
-		collar.mesh = collar_cyl
-		collar.rotation_degrees.x = 90.0
-		collar.material_override = brass_claw_mat
-		_grapple_hook_head.add_child(collar)
-		for prong_idx in range(3):
-			var prong_piv := Node3D.new()
-			prong_piv.rotation.z = float(prong_idx) * (TAU / 3.0)
-			var arm := MeshInstance3D.new()
-			var arm_box := BoxMesh.new()
-			arm_box.size = Vector3(0.036, 0.16, 0.055)
-			arm.mesh = arm_box
-			arm.position = Vector3(0.0, 0.11, -0.07)
-			arm.rotation_degrees.x = -34.0
-			arm.material_override = brass_claw_mat
-			prong_piv.add_child(arm)
-			_grapple_hook_head.add_child(prong_piv)
 	add_child(_grapple_hook_head)
+	realistic_grapple_rig = RealisticGrappleRig.new()
+	realistic_grapple_rig.name = "RealisticGrappleRig"
+	add_child(realistic_grapple_rig)
 
 	_observation_aura_root = Node3D.new()
 	_observation_aura_root.name = "ObservationAuraRoot"
@@ -4279,9 +4259,16 @@ func _physics_process(delta: float) -> void:
 			if air_drift.length_squared() > 0.0001:
 				velocity.x += air_drift.x * delta * 0.90
 				velocity.z += air_drift.z * delta * 0.90
+			if realistic_grapple_rig != null:
+				var reel_in: float = 1.0 if Input.is_action_pressed("jump") else (-0.5 if Input.is_action_pressed("crouch") else 0.0)
+				velocity = realistic_grapple_rig.solve_pendulum_velocity(global_position, velocity, delta, reel_in)
+				grapple_length = realistic_grapple_rig.rope_length
+				realistic_grapple_rig.update_visuals(_get_grapple_anchor_origin(), grapple_point, delta)
 			_update_grapple_rope_mesh()
 		else:
 			is_grappling = false
+			if realistic_grapple_rig != null and realistic_grapple_rig.state != RealisticGrappleRig.GrappleState.IDLE:
+				realistic_grapple_rig.release()
 			if _grapple_recoil_timer <= 0.0:
 				if grapple_rope != null:
 					grapple_rope.visible = false
@@ -4723,6 +4710,8 @@ func _toggle_grapple() -> void:
 		is_grappling = false
 		_grapple_recoil_timer = 0.08
 		_grapple_recoil_point = grapple_point
+		if realistic_grapple_rig != null:
+			realistic_grapple_rig.release()
 		return
 	if combat == null or not combat.has_any_hook():
 		status_message.emit("Acquire a Grappling Hook at the Merchant Shop [E] first!")
@@ -4735,6 +4724,8 @@ func _toggle_grapple() -> void:
 		var hit_normal: Vector3 = hit.get("normal", (global_position - grapple_point).normalized()) as Vector3
 		grapple_length = clampf(global_position.distance_to(grapple_point) * 0.88, 4.0, max_range)
 		is_grappling = true
+		if realistic_grapple_rig != null:
+			realistic_grapple_rig.anchor_at(grapple_point, _get_grapple_anchor_origin())
 		if tutorial_system != null and tutorial_system.is_active():
 			tutorial_system.record_grapple_hook()
 		_grapple_launch_timer = 0.04

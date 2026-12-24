@@ -162,3 +162,15 @@ Executed via live Chromium browser automation on Desktop (`1280×800`) and Mobil
 - **Note:** `numpy`/`pillow` and `godot` are absent in this Linux devbox container; headless Godot 4.3 tests (`47` suites) and `verify_overhaul_assets_and_gdscript.py` run in GitHub Actions `Godot Check` upon push to `main`.
 
 
+
+---
+
+## 12. `v1.9.0` Local Verification (`2026-12-24`)
+- **Scope (`v1.9.0`):** 120-fruit catalog (111 MinePiece + 9 Taros) + `DevilFruitAudit` + Yami dual-fruit & EXP books; `AutoCaveGenerator` (Cheese/Spaghetti/Noodle 3D caves, strata, aquifers, magma, chunk unload); `MaterialFactory` procedural PBR + `RealisticGrappleRig` (winch, brass spool, 4-prong talon claw, 12-segment Verlet braided rope, pendulum solver); full `HarvestCraftSystem` (6 wild gardens, 20 crops, 8 fruit trees, 3 bark trees, apiculture, ground/water traps, 8 utensils, presser/churn/market, Spice of Life); `AnalogStickHardwareWidget`; `WorldPermissionService` (LuckPerms, FTB Chunks, Ledger rollback, Spark telemetry, Chunky pre-gen, 30-mod `tag:` registry); and `test_v190_master_systems.gd`.
+- **Checks Passed (Godot 4.6.3 GL Compatibility):**
+  - `npm run verify` -> exit `0` (`verify-site.mjs` + `177` third-party license records).
+  - `npm run verify:assets` -> exit `0` (`145` manifest GLBs, `40` studio GLBs, `96` PBR PNGs, `12` `.gdshader` files, `167` `.gd` files, `0` banned IP tokens, `0` Variant `:=` hazards).
+  - `~/godot/Godot_v4.6.3-stable_linux.x86_64 --headless --path lotm_vertical_slice -s res://tests/run_tests.gd` -> **49/49 suites, 288/288 tests, 7,621/7,621 assertions passed (`0` failed)**.
+  - `check_godot_errors.py --baseline error_baseline.json --require-summary` -> **PASSED** (`3 <= 13` known dummy-renderer teardown lines).
+  - Live Xvfb software-GL smoke test (`--rendering-method gl_compatibility --audio-driver Dummy -- --smoke-autoplay --smoke-seconds=15`) + `check_godot_errors.py --strict` -> **PASSED (`0` runtime engine `ERROR` lines)**.
+  - `npm run test:ci && npm run verify:release && npm run test:packager` -> exit `0`.

@@ -1,0 +1,146 @@
+{
+	"schema_version": 1,
+	"wild_gardens": {
+		"windy_garden": {
+			"display_name": "Windy Garden",
+			"biomes": ["plains", "meadow", "highland", "savanna"],
+			"drops": ["wheat_seed", "oats_seed", "corn_seed", "onion_seed", "mustard_seed", "strawberry_seed", "ginger_seed"]
+		},
+		"frost_garden": {
+			"display_name": "Frost Garden",
+			"biomes": ["taiga", "snowy_tundra", "alpine", "mountains"],
+			"drops": ["broccoli_seed", "cauliflower_seed", "parsnip_seed", "peas_seed", "raspberry_seed", "winter_squash_seed", "spinach_seed"]
+		},
+		"shaded_garden": {
+			"display_name": "Shaded Garden",
+			"biomes": ["forest", "dark_forest", "birch_forest", "grove"],
+			"drops": ["garlic_seed", "lettuce_seed", "radish_seed", "sweet_potato_seed", "tea_leaf_seed", "white_mushroom_spore", "blackberry_seed"]
+		},
+		"soggy_garden": {
+			"display_name": "Soggy Garden",
+			"biomes": ["swamp", "river", "marsh", "bog"],
+			"drops": ["rice_seed", "cranberry_seed", "celery_seed", "water_chestnut_seed", "scallion_seed", "brussels_sprout_seed"]
+		},
+		"tropical_garden": {
+			"display_name": "Tropical Garden",
+			"biomes": ["jungle", "coastal", "island", "beach"],
+			"drops": ["pineapple_seed", "chili_pepper_seed", "coffee_bean_seed", "kiwi_seed", "ginger_seed", "taro_root_seed", "soybean_seed"]
+		},
+		"arid_garden": {
+			"display_name": "Arid Garden",
+			"biomes": ["desert", "badlands", "canyon", "arid_plateau"],
+			"drops": ["agave_seed", "cactus_fruit_seed", "chickpea_seed", "lentil_seed", "sesame_seed", "cassava_seed"]
+		}
+	},
+	"crops": [
+		{"id": "wheat", "category": "grain", "stages": 4, "growth_seconds": 45.0, "seasons": ["spring", "summer", "autumn"], "albedo": "#C9A24B", "tag": "tag:crop"},
+		{"id": "oats", "category": "grain", "stages": 4, "growth_seconds": 42.0, "seasons": ["spring", "summer"], "albedo": "#D2BA78", "tag": "tag:crop"},
+		{"id": "rice", "category": "grain", "stages": 4, "growth_seconds": 48.0, "seasons": ["spring", "summer", "autumn"], "albedo": "#7EA352", "tag": "tag:crop"},
+		{"id": "corn", "category": "grain", "stages": 4, "growth_seconds": 55.0, "seasons": ["summer", "autumn"], "albedo": "#E4C144", "tag": "tag:crop"},
+		{"id": "soybean", "category": "legume", "stages": 4, "growth_seconds": 40.0, "seasons": ["spring", "summer"], "albedo": "#6E9A44", "tag": "tag:crop"},
+		{"id": "chickpea", "category": "legume", "stages": 4, "growth_seconds": 44.0, "seasons": ["summer", "autumn"], "albedo": "#B99D5C", "tag": "tag:crop"},
+		{"id": "lentil", "category": "legume", "stages": 4, "growth_seconds": 40.0, "seasons": ["spring", "autumn"], "albedo": "#9C6E42", "tag": "tag:crop"},
+		{"id": "onion", "category": "root", "stages": 4, "growth_seconds": 36.0, "seasons": ["spring", "autumn"], "albedo": "#B98B56", "tag": "tag:crop"},
+		{"id": "garlic", "category": "root", "stages": 4, "growth_seconds": 38.0, "seasons": ["spring", "autumn", "winter"], "albedo": "#DFD8C8", "tag": "tag:crop"},
+		{"id": "ginger", "category": "spice", "stages": 4, "growth_seconds": 46.0, "seasons": ["summer", "autumn"], "albedo": "#C49558", "tag": "tag:crop"},
+		{"id": "sweet_potato", "category": "root", "stages": 4, "growth_seconds": 42.0, "seasons": ["summer", "autumn"], "albedo": "#B95D3A", "tag": "tag:crop"},
+		{"id": "taro_root", "category": "root", "stages": 4, "growth_seconds": 48.0, "seasons": ["spring", "summer"], "albedo": "#7F5F8E", "tag": "tag:crop"},
+		{"id": "spinach", "category": "greens", "stages": 3, "growth_seconds": 30.0, "seasons": ["spring", "autumn", "winter"], "albedo": "#3C7A3D", "tag": "tag:crop"},
+		{"id": "lettuce", "category": "greens", "stages": 3, "growth_seconds": 28.0, "seasons": ["spring", "summer"], "albedo": "#64A84B", "tag": "tag:crop"},
+		{"id": "chili_pepper", "category": "spice", "stages": 4, "growth_seconds": 44.0, "seasons": ["summer"], "albedo": "#C83228", "tag": "tag:crop"},
+		{"id": "strawberry", "category": "berry", "stages": 4, "growth_seconds": 35.0, "seasons": ["spring", "summer"], "albedo": "#CF3245", "tag": "tag:crop"},
+		{"id": "tea_leaf", "category": "beverage", "stages": 4, "growth_seconds": 50.0, "seasons": ["spring", "summer", "autumn"], "albedo": "#457D3A", "tag": "tag:crop"},
+		{"id": "coffee_bean", "category": "beverage", "stages": 4, "growth_seconds": 54.0, "seasons": ["summer", "autumn"], "albedo": "#6B3E2B", "tag": "tag:crop"},
+		{"id": "pineapple", "category": "fruit", "stages": 4, "growth_seconds": 58.0, "seasons": ["summer"], "albedo": "#D8A62E", "tag": "tag:crop"},
+		{"id": "sesame", "category": "spice", "stages": 4, "growth_seconds": 38.0, "seasons": ["summer", "autumn"], "albedo": "#D6C8A4", "tag": "tag:crop"}
+	],
+	"fruit_trees": [
+		{"id": "apple_tree", "fruit_id": "apple", "regrow_seconds": 75.0, "pod_color": "#C93232", "biomes": ["forest", "plains"]},
+		{"id": "peach_tree", "fruit_id": "peach", "regrow_seconds": 80.0, "pod_color": "#E28E62", "biomes": ["plains", "meadow"]},
+		{"id": "mango_tree", "fruit_id": "mango", "regrow_seconds": 85.0, "pod_color": "#E5A02A", "biomes": ["jungle", "coastal"]},
+		{"id": "banana_tree", "fruit_id": "banana", "regrow_seconds": 78.0, "pod_color": "#E6CB3E", "biomes": ["jungle", "island"]},
+		{"id": "lemon_tree", "fruit_id": "lemon", "regrow_seconds": 72.0, "pod_color": "#DFCE38", "biomes": ["coastal", "plains"]},
+		{"id": "avocado_tree", "fruit_id": "avocado", "regrow_seconds": 90.0, "pod_color": "#456C35", "biomes": ["jungle", "forest"]},
+		{"id": "cherry_tree", "fruit_id": "cherry", "regrow_seconds": 70.0, "pod_color": "#A82032", "biomes": ["forest", "meadow"]},
+		{"id": "coconut_tree", "fruit_id": "coconut", "regrow_seconds": 88.0, "pod_color": "#6E4B2F", "biomes": ["beach", "island"]}
+	],
+	"bark_trees": [
+		{"id": "cinnamon_tree", "harvest_item": "cinnamon_bark", "regrow_seconds": 95.0, "bark_color": "#8E4B2A", "non_destructive": true},
+		{"id": "maple_tree", "harvest_item": "maple_syrup", "regrow_seconds": 90.0, "bark_color": "#9B5232", "non_destructive": true},
+		{"id": "paperbark_tree", "harvest_item": "paperbark_sheet", "regrow_seconds": 85.0, "bark_color": "#CBB99B", "non_destructive": true}
+	],
+	"apiculture": {
+		"wild_beehive_drops": ["honeycomb", "beeswax", "queen_bee"],
+		"apiary_cycle_seconds": 60.0,
+		"apiary_outputs": ["honey_jar", "beeswax", "royal_jelly"],
+		"pollination_radius": 8.0,
+		"pollination_growth_mult": 1.35
+	},
+	"traps": {
+		"ground_trap": {
+			"placement": "forest_or_grass_soil",
+			"baits": {
+				"grain_bait": ["raw_chicken", "turkey_meat", "feather", "egg"],
+				"veggie_bait": ["raw_rabbit", "venison", "leather_pelt"],
+				"fruit_bait": ["raw_pork", "venison", "boar_pelt"]
+			},
+			"cycle_seconds": 55.0
+		},
+		"water_trap": {
+			"placement": "submerged_river_or_ocean",
+			"baits": {
+				"fish_bait": ["cod", "salmon", "crab", "shrimp", "clam", "scallop", "oyster"]
+			},
+			"cycle_seconds": 50.0
+		}
+	},
+	"utensils": [
+		"cutting_board",
+		"skillet",
+		"saucepan",
+		"pot",
+		"bakeware",
+		"mortar_and_pestle",
+		"juicer",
+		"mixing_bowl"
+	],
+	"machines": [
+		"presser",
+		"churn_fermenter",
+		"market_block"
+	],
+	"recipes": [
+		{"id": "flour", "station": "mortar_and_pestle", "inputs": {"wheat": 1}, "output": "flour", "qty": 2, "meal": false},
+		{"id": "dough", "station": "mixing_bowl", "inputs": {"flour": 1, "fresh_water": 1}, "output": "dough", "qty": 2, "meal": false},
+		{"id": "artisan_bread", "station": "bakeware", "inputs": {"dough": 1}, "output": "artisan_bread", "qty": 1, "meal": true, "heal": 14, "stamina": 22},
+		{"id": "fresh_pasta", "station": "cutting_board", "inputs": {"dough": 1}, "output": "fresh_pasta", "qty": 2, "meal": false},
+		{"id": "cheese_curds", "station": "churn_fermenter", "inputs": {"fresh_milk": 1}, "output": "cheese_curds", "qty": 2, "meal": false},
+		{"id": "aged_cheese", "station": "pot", "inputs": {"cheese_curds": 1, "salt": 1}, "output": "aged_cheese", "qty": 1, "meal": true, "heal": 12, "stamina": 18},
+		{"id": "cooking_oil", "station": "presser", "inputs": {"sesame": 1}, "output": "cooking_oil", "qty": 2, "meal": false},
+		{"id": "soy_milk", "station": "presser", "inputs": {"soybean": 1}, "output": "soy_milk", "qty": 2, "meal": false},
+		{"id": "silken_tofu", "station": "presser", "inputs": {"soy_milk": 1}, "output": "silken_tofu", "qty": 2, "meal": false},
+		{"id": "pineapple_juice", "station": "juicer", "inputs": {"pineapple": 1}, "output": "pineapple_juice", "qty": 1, "meal": true, "heal": 10, "stamina": 24},
+		{"id": "garlic_herb_skillet_steak", "station": "skillet", "inputs": {"venison": 1, "garlic": 1, "cooking_oil": 1}, "output": "garlic_herb_skillet_steak", "qty": 1, "meal": true, "heal": 28, "stamina": 35},
+		{"id": "spiced_taro_ramen", "station": "pot", "inputs": {"fresh_pasta": 1, "taro_root": 1, "ginger": 1, "chili_pepper": 1}, "output": "spiced_taro_ramen", "qty": 1, "meal": true, "heal": 34, "stamina": 42},
+		{"id": "honey_cinnamon_toast", "station": "skillet", "inputs": {"artisan_bread": 1, "honey_jar": 1, "cinnamon_bark": 1}, "output": "honey_cinnamon_toast", "qty": 1, "meal": true, "heal": 22, "stamina": 32},
+		{"id": "maple_glazed_shrimp", "station": "saucepan", "inputs": {"shrimp": 1, "maple_syrup": 1, "garlic": 1}, "output": "maple_glazed_shrimp", "qty": 1, "meal": true, "heal": 30, "stamina": 38},
+		{"id": "cheesy_crab_bake", "station": "bakeware", "inputs": {"crab": 1, "aged_cheese": 1, "spinach": 1}, "output": "cheesy_crab_bake", "qty": 1, "meal": true, "heal": 36, "stamina": 45},
+		{"id": "espresso_tonic", "station": "saucepan", "inputs": {"coffee_bean": 1, "fresh_water": 1}, "output": "espresso_tonic", "qty": 1, "meal": true, "heal": 8, "stamina": 50}
+	],
+	"market_offers": [
+		{"item_id": "wheat_seed", "price_berries": 15, "category": "seed"},
+		{"item_id": "rice_seed", "price_berries": 18, "category": "seed"},
+		{"item_id": "soybean_seed", "price_berries": 20, "category": "seed"},
+		{"item_id": "taro_root_seed", "price_berries": 25, "category": "seed"},
+		{"item_id": "apple_tree_sapling", "price_berries": 60, "category": "sapling"},
+		{"item_id": "cinnamon_tree_sapling", "price_berries": 85, "category": "sapling"},
+		{"item_id": "maple_tree_sapling", "price_berries": 85, "category": "sapling"},
+		{"item_id": "queen_bee", "price_berries": 120, "category": "apiculture"},
+		{"item_id": "dairy_cow_spawn", "price_berries": 180, "category": "livestock"}
+	],
+	"spice_of_life_milestones": [
+		{"unique_meals": 3, "bonus_max_hp": 10.0, "bonus_max_stamina": 10.0},
+		{"unique_meals": 6, "bonus_max_hp": 20.0, "bonus_max_stamina": 20.0},
+		{"unique_meals": 10, "bonus_max_hp": 35.0, "bonus_max_stamina": 35.0}
+	]
+}

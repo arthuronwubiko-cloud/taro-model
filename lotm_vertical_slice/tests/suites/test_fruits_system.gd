@@ -31,7 +31,7 @@ func test_catalog_categories_and_rarities() -> void:
 		seen_cats[cat] = true
 		seen_rarities[rar] = true
 		var skills: Array = fdata.get("skills", []) as Array
-		assert_eq(skills.size(), 3, "fruit %s defines 3 moveset skills" % fid)
+		assert_true(skills.size() >= 3, "fruit %s defines at least 3 moveset skills" % fid)
 
 	assert_true(seen_cats.has("elemental"), "catalog includes elemental category")
 	assert_true(seen_cats.has("beast_form"), "catalog includes beast_form category")

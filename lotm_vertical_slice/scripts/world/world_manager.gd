@@ -477,6 +477,7 @@ func _init_noise_generators(seed_val: int) -> void:
 
 const ODYSSEY_SANCTUARY_POS := Vector3(240.0, 0.0, -90.0)
 var natural_caves: Array[Dictionary] = []
+var auto_cave_generator: AutoCaveGenerator = null
 
 func get_odyssey_sanctuary_position() -> Vector3:
 	return ODYSSEY_SANCTUARY_POS + Vector3(0.0, 2.0, 0.0)
@@ -497,6 +498,7 @@ func is_position_in_cave(pos: Vector3) -> bool:
 
 func _build_natural_caves() -> void:
 	natural_caves.clear()
+	auto_cave_generator = AutoCaveGenerator.new(world_seed)
 	var templates := [
 		{"id": "cave_emerald", "name": "Mossy Grotto", "biome": "Emerald Whisperwoods", "ore_tier": "Spirit Crystal", "dist": 98.0, "ang": 0.65, "radius": 8.5},
 		{"id": "cave_obsidian", "name": "Ashen Vent Cavern", "biome": "Obsidian Ashlands", "ore_tier": "Obsidian", "dist": 106.0, "ang": 2.10, "radius": 9.5},
@@ -546,6 +548,20 @@ func _build_natural_caves() -> void:
 		}
 		natural_caves.append(cave_def)
 		WorldDressingHelper.build_natural_cave(cave_def, Callable(self, "_add_landmark_child"))
+	# Auto-generate procedural 3D caves across surrounding infinite chunks
+	for r_cx in range(-4, 5):
+		for r_cz in range(-4, 5):
+			stream_auto_caves_for_chunk(r_cx, r_cz)
+
+
+func stream_auto_caves_for_chunk(cx: int, cz: int) -> Array[Dictionary]:
+	if auto_cave_generator == null:
+		auto_cave_generator = AutoCaveGenerator.new(world_seed)
+	var bname: String = get_biome_at(float(cx) * CHUNK_SIZE, float(cz) * CHUNK_SIZE)
+	var spawned: Array[Dictionary] = auto_cave_generator.generate_caves_for_chunk(cx, cz, CHUNK_SIZE, Callable(self, "get_terrain_height"), bname)
+	for cd: Dictionary in spawned:
+		natural_caves.append(cd)
+	return spawned
 
 var wilderness_landmarks: Array[Dictionary] = []
 

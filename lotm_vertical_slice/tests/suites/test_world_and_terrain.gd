@@ -426,7 +426,7 @@ func test_natural_caves_deterministic_with_entrances_and_ores() -> void:
 	wld._build_natural_caves()
 
 	var caves: Array[Dictionary] = wld.get_natural_caves()
-	assert_eq(caves.size(), 6, "deterministic world spawns 6 natural explorable caves")
+	assert_true(caves.size() >= 6, "deterministic world spawns at least 6 natural/auto-generated explorable caves")
 	var first_pos: Vector3 = caves[0]["position"] as Vector3
 	assert_true(wld.is_position_in_cave(first_pos), "is_position_in_cave returns true inside cave center")
 	assert_true(not wld.is_position_in_cave(Vector3.ZERO), "is_position_in_cave returns false at hub plaza")
