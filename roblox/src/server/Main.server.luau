@@ -149,6 +149,20 @@ Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, 
 		session.dodgeCooldownUntil = now + CombatConfig.DODGE_COOLDOWN_SEC
 		PlayerDataService.syncClient(player)
 
+	elseif action == "SprintStart" then
+		if session.stamina >= CombatConfig.SPRINT_MIN_STAMINA and not session.sprinting then
+			session.sprinting = true
+			PlayerDataService.applyDerivedStats(player, false)
+			PlayerDataService.syncClient(player)
+		end
+
+	elseif action == "SprintStop" then
+		if session.sprinting then
+			session.sprinting = false
+			PlayerDataService.applyDerivedStats(player, false)
+			PlayerDataService.syncClient(player)
+		end
+
 	elseif action == "ToggleAura" then
 		session.auraActive = not session.auraActive
 		PlayerDataService.updateAuraVisual(player)
@@ -386,7 +400,18 @@ task.spawn(function()
 			local session = PlayerDataService.getSession(player)
 			if session then
 				local changed = false
-				if session.stamina < session.maxStamina then
+				local char = player.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local isMoving = hrp ~= nil and Vector3.new(hrp.AssemblyLinearVelocity.X, 0, hrp.AssemblyLinearVelocity.Z).Magnitude > 2.5
+
+				if session.sprinting and isMoving then
+					session.stamina = math.max(0, session.stamina - CombatConfig.SPRINT_STAMINA_DRAIN_PER_SEC * dt)
+					changed = true
+					if session.stamina <= 0 then
+						session.sprinting = false
+						PlayerDataService.applyDerivedStats(player, false)
+					end
+				elseif session.stamina < session.maxStamina then
 					session.stamina = math.min(session.maxStamina, session.stamina + CombatConfig.STAMINA_REGEN_PER_SEC * dt)
 					changed = true
 				end

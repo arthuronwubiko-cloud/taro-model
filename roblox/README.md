@@ -28,6 +28,7 @@ rojo serve
 ## Controls
 | Key | Action |
 | :--- | :--- |
+| `Shift` (Hold) | Sprint (1.55x speed, drains Stamina while moving) |
 | `Left Click` | 3-Hit Melee Combo |
 | `F` | Critical Parry (reflects damage & staggers telegraphed hits) |
 | `Q` | Dodge Roll (i-frames) |

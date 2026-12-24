@@ -655,8 +655,8 @@ function HudAndMenus.init()
 
 	-- 4. Bottom-Right Controls & Menu Buttons
 	local bar = Instance.new("Frame")
-	bar.Size = UDim2.fromOffset(430, 74)
-	bar.Position = UDim2.new(1, -446, 1, -90)
+	bar.Size = UDim2.fromOffset(470, 74)
+	bar.Position = UDim2.new(1, -486, 1, -90)
 	bar.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
 	bar.BackgroundTransparency = 0.18
 	bar.Parent = screenGui
@@ -668,9 +668,9 @@ function HudAndMenus.init()
 	keysHint.Size = UDim2.new(1, -20, 0, 22)
 	keysHint.BackgroundTransparency = 1
 	keysHint.Font = Enum.Font.GothamBold
-	keysHint.TextSize = 12
+	keysHint.TextSize = 11
 	keysHint.TextColor3 = Color3.fromRGB(205, 212, 228)
-	keysHint.Text = "[LMB] 3-Hit Combo · [F] Parry · [Q] Dodge · [H] Aura · [Z/X/C] Skills"
+	keysHint.Text = "[Shift] Sprint · [LMB] Combo · [F] Parry · [Q] Dodge · [H] Aura · [Z/X/C] Skills"
 	keysHint.Parent = bar
 
 	local buttonsRow = Instance.new("Frame")

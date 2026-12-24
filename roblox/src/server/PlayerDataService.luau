@@ -32,6 +32,7 @@ export type RuntimeSession = {
 	spirit: number,
 	maxSpirit: number,
 	auraActive: boolean,
+	sprinting: boolean,
 	comboStep: number,
 	lastSwingTime: number,
 	parryUntil: number,
@@ -270,7 +271,8 @@ function PlayerDataService.applyDerivedStats(player: Player, healDelta: boolean?
 			elseif hum.Health > newMaxHp then
 				hum.Health = newMaxHp
 			end
-			hum.WalkSpeed = CombatConfig.BASE_WALK_SPEED * bonuses.moveSpeedMult
+			local sprintMult = if session.sprinting then CombatConfig.SPRINT_SPEED_MULT else 1.0
+			hum.WalkSpeed = CombatConfig.BASE_WALK_SPEED * bonuses.moveSpeedMult * sprintMult
 		end
 	end
 end
@@ -293,6 +295,7 @@ function PlayerDataService.syncClient(player: Player)
 		spirit = math.floor(session.spirit + 0.5),
 		maxSpirit = session.maxSpirit,
 		auraActive = session.auraActive,
+		sprinting = session.sprinting,
 		xpForNext = PlayerDataService.getXpForNextLevel(session.profile.level),
 	})
 end
@@ -369,6 +372,7 @@ function PlayerDataService.loadPlayer(player: Player)
 		spirit = CombatConfig.BASE_MAX_SPIRIT,
 		maxSpirit = CombatConfig.BASE_MAX_SPIRIT,
 		auraActive = false,
+		sprinting = false,
 		comboStep = 0,
 		lastSwingTime = 0,
 		parryUntil = 0,

@@ -3,7 +3,9 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
@@ -14,12 +16,30 @@ local HudAndMenus = require(script.Parent:WaitForChild("HudAndMenus"))
 
 local player = Players.LocalPlayer
 local combatEvent = Remotes.getEvent("CombatAction")
+local sprintHeld = false
+local lastFovSprint = false
+
+local function setSprintFov(active: boolean)
+	if active == lastFovSprint then
+		return
+	end
+	lastFovSprint = active
+	local cam = Workspace.CurrentCamera
+	if cam then
+		TweenService:Create(cam, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			FieldOfView = if active then 78 else 70,
+		}):Play()
+	end
+end
 
 HudAndMenus.init()
 
 -- Remote listeners
 Remotes.getEvent("StateSync").OnClientEvent:Connect(function(state)
 	HudAndMenus.updateState(state)
+	if typeof(state) == "table" then
+		setSprintFov(state.sprinting == true)
+	end
 end)
 
 Remotes.getEvent("BossState").OnClientEvent:Connect(function(payload)
@@ -32,6 +52,10 @@ end)
 
 Remotes.getEvent("OpenStation").OnClientEvent:Connect(function(stationKey)
 	if typeof(stationKey) == "string" then
+		if sprintHeld then
+			sprintHeld = false
+			combatEvent:FireServer({ action = "SprintStop" })
+		end
 		HudAndMenus.openModal(stationKey)
 	end
 end)
@@ -90,12 +114,24 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 
 	-- Menu Hotkeys
 	if input.KeyCode == Enum.KeyCode.P then
+		if sprintHeld then
+			sprintHeld = false
+			combatEvent:FireServer({ action = "SprintStop" })
+		end
 		HudAndMenus.openModal("Pathways")
 		return
 	elseif input.KeyCode == Enum.KeyCode.K then
+		if sprintHeld then
+			sprintHeld = false
+			combatEvent:FireServer({ action = "SprintStop" })
+		end
 		HudAndMenus.openModal("SkillTree")
 		return
 	elseif input.KeyCode == Enum.KeyCode.B then
+		if sprintHeld then
+			sprintHeld = false
+			combatEvent:FireServer({ action = "SprintStop" })
+		end
 		HudAndMenus.openModal("Forge")
 		return
 	elseif input.KeyCode == Enum.KeyCode.Escape then
@@ -108,7 +144,10 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		return
 	end
 
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+	if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+		sprintHeld = true
+		combatEvent:FireServer({ action = "SprintStart" })
+	elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
 		combatEvent:FireServer({ action = "Melee" })
 	elseif input.KeyCode == Enum.KeyCode.F then
 		combatEvent:FireServer({ action = "Parry" })
@@ -122,5 +161,14 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		combatEvent:FireServer({ action = "SkillX" })
 	elseif input.KeyCode == Enum.KeyCode.C then
 		combatEvent:FireServer({ action = "SkillC" })
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+		if sprintHeld then
+			sprintHeld = false
+			combatEvent:FireServer({ action = "SprintStop" })
+		end
 	end
 end)
