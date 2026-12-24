@@ -111,6 +111,19 @@ function Pathways.getSequencePowerMultiplier(sequenceRank: number): number
 	return 1.0 + (10 - clamped) * 0.10
 end
 
+Pathways.SEQUENCE_MILESTONES = {
+	[9] = { role = "Awakened",    unlock = "Unlocks [Z] Pathway Bolt & +10% Power" },
+	[8] = { role = "Adept",       unlock = "Reinforced Spirit Pool (+20% Power, +12 HP)" },
+	[7] = { role = "Ascendant",   unlock = "Unlocks [X] Pathway Distortion AoE (+30% Power)" },
+	[6] = { role = "Conduit",     unlock = "Deepened Resonance (+40% Power, +32 Spirit)" },
+	[5] = { role = "Gatekeeper",  unlock = "Unlocks [C] Pathway Domain Burst (+50% Power)" },
+	[4] = { role = "Demigod",     unlock = "Half-Mythical Form (+60% Power, +36 HP)" },
+	[3] = { role = "Saint",       unlock = "Astral Sovereignty (+70% Power, +56 Spirit)" },
+	[2] = { role = "Angel",       unlock = "Celestial Authority (+80% Power, +48 HP)" },
+	[1] = { role = "Archon",      unlock = "Near-Deity Ascendancy (+90% Power)" },
+	[0] = { role = "Sovereign",   unlock = "True Sequence 0 Sovereign (+100% Power)" },
+}
+
 function Pathways.getInfo(pathwayName: string): PathwayInfo
 	local name = if Pathways.isValid(pathwayName) then pathwayName else "Unawakened Mortal"
 	local palette = Pathways.getPalette(name)
@@ -120,7 +133,7 @@ function Pathways.getInfo(pathwayName: string): PathwayInfo
 		boltName = name == "Unawakened Mortal" and "Spirit Bolt" or (name .. " Bolt"),
 		distortionName = name == "Unawakened Mortal" and "Arcane Pulse" or (name .. " Distortion"),
 		domainName = name == "Unawakened Mortal" and "Astral Burst" or (name .. " Domain"),
-		passiveDesc = "+10% Arcane & Melee power per Sequence ascended (Seq 10 -> Seq 0).",
+		passiveDesc = "+10% Arcane & Melee power per Sequence ascended (Seq 9 -> Seq 0).",
 	}
 end
 

@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
+local Islands = require(Shared:WaitForChild("Islands"))
 local Pathways = require(Shared:WaitForChild("Pathways"))
 local SkillTree = require(Shared:WaitForChild("SkillTree"))
 local WeaponsAndForging = require(Shared:WaitForChild("WeaponsAndForging"))
@@ -19,6 +20,10 @@ local EnemyAIServer = require(script.Parent:WaitForChild("EnemyAIServer"))
 Remotes.getFolder()
 WorldBuilder.build()
 EnemyAIServer.start()
+
+Remotes.getEvent("ClientReady").OnServerEvent:Connect(function(player: Player)
+	PlayerDataService.syncClient(player)
+end)
 
 -- 2. Player Lifecycle & Auto-Save
 Players.PlayerAdded:Connect(function(player: Player)
@@ -213,7 +218,7 @@ Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, 
 	end
 end)
 
--- 4. Pathway Selection & Sequence Ascension Handler (31 Pathways)
+-- 4. Pathway Selection (STRICT SINGLE-PATHWAY LOCK) & Sequence Ascension
 Remotes.getEvent("PathwayAction").OnServerEvent:Connect(function(player: Player, payload: any)
 	if typeof(payload) ~= "table" then
 		return
@@ -224,26 +229,33 @@ Remotes.getEvent("PathwayAction").OnServerEvent:Connect(function(player: Player,
 	end
 
 	if payload.action == "Select" and typeof(payload.pathway) == "string" then
-		if not Pathways.isValid(payload.pathway) then
+		if not Pathways.isValid(payload.pathway) or payload.pathway == "Unawakened Mortal" then
+			return
+		end
+		-- Enforce: cannot be on more than one pathway at a time!
+		if session.profile.pathway ~= "Unawakened Mortal" then
+			PlayerDataService.notify(
+				player,
+				"Locked to [" .. session.profile.pathway .. "] — you can only walk ONE Pathway!",
+				Color3.fromRGB(255, 128, 98)
+			)
 			return
 		end
 		session.profile.pathway = payload.pathway
-		if payload.pathway ~= "Unawakened Mortal" and session.profile.sequence == 10 then
-			session.profile.sequence = 9
-		end
+		session.profile.sequence = 9
 		session.dirty = true
 		PlayerDataService.applyDerivedStats(player, true)
 		PlayerDataService.updateAuraVisual(player)
 		PlayerDataService.notify(
 			player,
-			"Awakened Pathway: " .. payload.pathway .. " (Seq " .. tostring(session.profile.sequence) .. ")",
+			"AWAKENED PATHWAY: " .. payload.pathway .. " (Sequence 9) — Bound to this path!",
 			Pathways.getPalette(payload.pathway).emissive
 		)
 		PlayerDataService.syncClient(player)
 
 	elseif payload.action == "Ascend" then
 		if session.profile.pathway == "Unawakened Mortal" then
-			PlayerDataService.notify(player, "Choose one of the 30 Arcane Pathways first!", Color3.fromRGB(255, 162, 92))
+			PlayerDataService.notify(player, "Visit Oracle Vespera on Isle of the 30 Paths to awaken your Pathway!", Color3.fromRGB(255, 162, 92))
 			return
 		end
 		if session.profile.sequence <= 0 then
@@ -262,7 +274,7 @@ Remotes.getEvent("PathwayAction").OnServerEvent:Connect(function(player: Player,
 		PlayerDataService.applyDerivedStats(player, true)
 		PlayerDataService.notify(
 			player,
-			string.format("PATHWAY BREAKTHROUGH! Ascended to Sequence %d (+1 Skill Point)!", session.profile.sequence),
+			string.format("PATHWAY BREAKTHROUGH! %s -> Sequence %d (+1 Skill Point)!", session.profile.pathway, session.profile.sequence),
 			Pathways.getPalette(session.profile.pathway).emissive
 		)
 		PlayerDataService.syncClient(player)
@@ -336,7 +348,15 @@ Remotes.getEvent("SkillTreeAction").OnServerEvent:Connect(function(player: Playe
 	end
 end)
 
--- 6. Blacksmith Forging & Equipping Handler
+-- 6. Blacksmith Forging (Proximity-Gated to Blacksmith Aldric) & Backpack Equip
+local function isNearPosition(player: Player, targetPos: Vector3, maxDist: number): boolean
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return false
+	end
+	return (hrp.Position - targetPos).Magnitude <= maxDist
+end
+
 Remotes.getEvent("ForgeAction").OnServerEvent:Connect(function(player: Player, payload: any)
 	if typeof(payload) ~= "table" or typeof(payload.weaponId) ~= "string" then
 		return
@@ -349,7 +369,7 @@ Remotes.getEvent("ForgeAction").OnServerEvent:Connect(function(player: Player, p
 
 	if payload.action == "Equip" then
 		if not session.profile.ownedWeapons[wpn.id] then
-			PlayerDataService.notify(player, "Forge this weapon first!", Color3.fromRGB(255, 128, 128))
+			PlayerDataService.notify(player, "Visit Blacksmith Aldric on Ironforge Isle to forge this weapon!", Color3.fromRGB(255, 128, 128))
 			return
 		end
 		session.profile.equippedWeapon = wpn.id
@@ -359,6 +379,10 @@ Remotes.getEvent("ForgeAction").OnServerEvent:Connect(function(player: Player, p
 		PlayerDataService.syncClient(player)
 
 	elseif payload.action == "Forge" then
+		if not isNearPosition(player, WorldBuilder.FORGE_POS, 28) then
+			PlayerDataService.notify(player, "You must stand near Blacksmith Aldric's Forge on Ironforge Isle!", Color3.fromRGB(255, 128, 98))
+			return
+		end
 		if session.profile.ownedWeapons[wpn.id] then
 			session.profile.equippedWeapon = wpn.id
 			PlayerDataService.attachWeaponModel(player)
@@ -385,6 +409,65 @@ Remotes.getEvent("ForgeAction").OnServerEvent:Connect(function(player: Player, p
 		PlayerDataService.attachWeaponModel(player)
 		PlayerDataService.notify(player, "FORGED & EQUIPPED: " .. wpn.name .. "!", Color3.fromRGB(255, 212, 92))
 		PlayerDataService.syncClient(player)
+	end
+end)
+
+-- 7. Smeltery Kiln Handler (Proximity-Gated to Kiln Master Kael)
+Remotes.getEvent("KilnAction").OnServerEvent:Connect(function(player: Player, payload: any)
+	if typeof(payload) ~= "table" or payload.action ~= "Smelt" or typeof(payload.recipeId) ~= "string" then
+		return
+	end
+	local session = PlayerDataService.getSession(player)
+	local recipe = WeaponsAndForging.KILN_RECIPES[payload.recipeId]
+	if not session or not recipe then
+		return
+	end
+	if not isNearPosition(player, WorldBuilder.KILN_POS, 28) then
+		PlayerDataService.notify(player, "You must stand near Kiln Master Kael's Kiln on Ironforge Isle!", Color3.fromRGB(255, 128, 98))
+		return
+	end
+	if session.profile.gold < recipe.goldCost then
+		PlayerDataService.notify(player, string.format("Need %d Gold to smelt %s.", recipe.goldCost, recipe.outputMat), Color3.fromRGB(255, 128, 128))
+		return
+	end
+	for matName, needed in pairs(recipe.inputs) do
+		if (session.profile.materials[matName] or 0) < needed then
+			PlayerDataService.notify(player, string.format("Need %d %s to smelt %s.", needed, matName, recipe.outputMat), Color3.fromRGB(255, 128, 128))
+			return
+		end
+	end
+	session.profile.gold -= recipe.goldCost
+	for matName, needed in pairs(recipe.inputs) do
+		session.profile.materials[matName] = (session.profile.materials[matName] or 0) - needed
+	end
+	session.profile.materials[recipe.outputMat] = (session.profile.materials[recipe.outputMat] or 0) + recipe.outputQty
+	session.dirty = true
+	PlayerDataService.notify(
+		player,
+		string.format("SMELTED: +%d %s!", recipe.outputQty, recipe.outputMat),
+		Color3.fromRGB(255, 178, 72)
+	)
+	PlayerDataService.syncClient(player)
+end)
+
+-- 8. Harbor Boat Spawning & Fixed 5-Island Fast Travel
+Remotes.getEvent("HarborAction").OnServerEvent:Connect(function(player: Player, payload: any)
+	if typeof(payload) ~= "table" or typeof(payload.islandId) ~= "string" then
+		return
+	end
+	local isl = Islands.getById(payload.islandId)
+	if not isl then
+		return
+	end
+	if payload.action == "SpawnBoat" then
+		WorldBuilder.spawnBoat(isl.id)
+		PlayerDataService.notify(player, "Sailboat launched at " .. isl.name .. " dock!", Color3.fromRGB(98, 224, 255))
+	elseif payload.action == "WarpIsland" then
+		local char = player.Character
+		if char then
+			char:PivotTo(CFrame.new(isl.warpPos))
+			PlayerDataService.notify(player, "Arrived at " .. isl.name .. "!", isl.accentColor)
+		end
 	end
 end)
 

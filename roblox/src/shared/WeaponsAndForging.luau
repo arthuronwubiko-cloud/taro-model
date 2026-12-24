@@ -160,6 +160,62 @@ WeaponsAndForging.WEAPONS = {
 	},
 }
 
+WeaponsAndForging.KILN_RECIPE_ORDER = {
+	"smelt_silver",
+	"smelt_obsidian",
+	"smelt_astral_steel",
+	"smelt_dragonbone",
+	"smelt_soul_amber",
+}
+
+WeaponsAndForging.KILN_RECIPES = {
+	smelt_silver = {
+		id = "smelt_silver",
+		name = "Refine Silver Ingot",
+		outputMat = "Silver",
+		outputQty = 2,
+		goldCost = 10,
+		inputs = { Iron = 2, Copper = 2 },
+		desc = "Purify raw Iron & Copper in the kiln into refined Silver.",
+	},
+	smelt_obsidian = {
+		id = "smelt_obsidian",
+		name = "Temper Obsidian Glass",
+		outputMat = "Obsidian",
+		outputQty = 2,
+		goldCost = 15,
+		inputs = { Iron = 3, Tin = 2 },
+		desc = "Superheat Iron & Tin under volcanic pressure into Obsidian.",
+	},
+	smelt_astral_steel = {
+		id = "smelt_astral_steel",
+		name = "Forge Astral Steel",
+		outputMat = "Astral Steel",
+		outputQty = 1,
+		goldCost = 35,
+		inputs = { Obsidian = 2, Silver = 2 },
+		desc = "Infuse Obsidian & Silver with starfire to yield Astral Steel.",
+	},
+	smelt_dragonbone = {
+		id = "smelt_dragonbone",
+		name = "Calcine Dragonbone",
+		outputMat = "Dragonbone",
+		outputQty = 1,
+		goldCost = 60,
+		inputs = { ["Astral Steel"] = 2, Obsidian = 2 },
+		desc = "High-temperature ritual smelting for sovereign weapon cores.",
+	},
+	smelt_soul_amber = {
+		id = "smelt_soul_amber",
+		name = "Crystallize Soul Amber",
+		outputMat = "Soul Amber",
+		outputQty = 1,
+		goldCost = 75,
+		inputs = { ["Astral Steel"] = 2, Silver = 3 },
+		desc = "Condense pure astral resonance into glowing Soul Amber.",
+	},
+}
+
 function WeaponsAndForging.getWeapon(weaponId: string): WeaponDef
 	return WeaponsAndForging.WEAPONS[weaponId] or WeaponsAndForging.WEAPONS.iron_shortsword
 end

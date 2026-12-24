@@ -1,5 +1,5 @@
 --!strict
--- Centralized RemoteEvent & RemoteFunction registry under ReplicatedStorage/TarosRemotes
+-- Centralized RemoteEvent registry under ReplicatedStorage/TarosRemotes
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -7,14 +7,17 @@ local RunService = game:GetService("RunService")
 local FOLDER_NAME = "TarosRemotes"
 
 local EVENT_NAMES = {
-	"CombatAction",       -- Client -> Server: { action = "Melee" | "Parry" | "Dodge" | "ToggleAura" | "SkillZ" | "SkillX" | "SkillC" }
-	"CombatFeedback",     -- Server -> Client: VFX, hit numbers, parry flash, stagger, telegraphs
+	"ClientReady",        -- Client -> Server: Request immediate StateSync & BossState after listeners connect
+	"CombatAction",       -- Client -> Server: Melee, Parry, Dodge, SprintStart/Stop, ToggleAura, SkillZ/X/C
+	"CombatFeedback",     -- Server -> Client: VFX, hit numbers, parry flash, stagger
 	"StateSync",          -- Server -> Client: Full player profile & resource snapshot
 	"BossState",          -- Server -> Client: Boss HP bar & phase state
-	"OpenStation",        -- Server -> Client: "Pathways" | "SkillTree" | "Forge"
+	"OpenStation",        -- Server -> Client: { station = "Pathways" | "SkillTree" | "Forge" | "Kiln" | "Harbor", stationPos = Vector3? }
 	"PathwayAction",      -- Client -> Server: { action = "Select" | "Ascend", pathway = string? }
 	"SkillTreeAction",    -- Client -> Server: { action = "Unlock" | "RefundLeaf" | "FullRespec", nodeId = string? }
 	"ForgeAction",        -- Client -> Server: { action = "Forge" | "Equip", weaponId = string }
+	"KilnAction",         -- Client -> Server: { action = "Smelt", recipeId = string }
+	"HarborAction",       -- Client -> Server: { action = "SpawnBoat" | "WarpIsland", islandId = string }
 	"ToastMessage",       -- Server -> Client: { text = string, color = Color3? }
 }
 

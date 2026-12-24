@@ -1,5 +1,5 @@
 --!strict
--- Main Client Bootstrap: Combat Controls (LMB/F/Q/H/Z/X/C), Dodge Physics, HUD & Modal Wiring
+-- Main Client Bootstrap: Combat Controls, Shift Sprint, Dodge Physics, HUD & Proximity Station Wiring
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -32,6 +32,13 @@ local function setSprintFov(active: boolean)
 	end
 end
 
+local function stopSprintIfHeld()
+	if sprintHeld then
+		sprintHeld = false
+		combatEvent:FireServer({ action = "SprintStop" })
+	end
+end
+
 HudAndMenus.init()
 
 -- Remote listeners
@@ -50,13 +57,13 @@ Remotes.getEvent("CombatFeedback").OnClientEvent:Connect(function(payload)
 	VfxController.handleFeedback(payload)
 end)
 
-Remotes.getEvent("OpenStation").OnClientEvent:Connect(function(stationKey)
-	if typeof(stationKey) == "string" then
-		if sprintHeld then
-			sprintHeld = false
-			combatEvent:FireServer({ action = "SprintStop" })
-		end
-		HudAndMenus.openModal(stationKey)
+Remotes.getEvent("OpenStation").OnClientEvent:Connect(function(payload)
+	if typeof(payload) == "table" and typeof(payload.station) == "string" then
+		stopSprintIfHeld()
+		HudAndMenus.openModal(payload.station, payload.stationPos)
+	elseif typeof(payload) == "string" then
+		stopSprintIfHeld()
+		HudAndMenus.openModal(payload)
 	end
 end)
 
@@ -65,6 +72,9 @@ Remotes.getEvent("ToastMessage").OnClientEvent:Connect(function(payload)
 		HudAndMenus.showToast(payload.text, payload.color)
 	end
 end)
+
+-- Notify server that client listeners are ready (fixes initial 0 SP / 0 Gold race condition!)
+Remotes.getEvent("ClientReady"):FireServer()
 
 -- Smooth client-side Dodge Roll impulse on player's own Roblox avatar
 local lastLocalDodge = 0
@@ -106,40 +116,29 @@ local function performDodgeDash()
 	end)
 end
 
--- Input Handling
+-- Input Handling (NO global Forge/Kiln hotkey — strictly NPC proximity!)
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed then
 		return
 	end
 
-	-- Menu Hotkeys
 	if input.KeyCode == Enum.KeyCode.P then
-		if sprintHeld then
-			sprintHeld = false
-			combatEvent:FireServer({ action = "SprintStop" })
-		end
+		stopSprintIfHeld()
 		HudAndMenus.openModal("Pathways")
 		return
 	elseif input.KeyCode == Enum.KeyCode.K then
-		if sprintHeld then
-			sprintHeld = false
-			combatEvent:FireServer({ action = "SprintStop" })
-		end
+		stopSprintIfHeld()
 		HudAndMenus.openModal("SkillTree")
 		return
-	elseif input.KeyCode == Enum.KeyCode.B then
-		if sprintHeld then
-			sprintHeld = false
-			combatEvent:FireServer({ action = "SprintStop" })
-		end
-		HudAndMenus.openModal("Forge")
+	elseif input.KeyCode == Enum.KeyCode.I then
+		stopSprintIfHeld()
+		HudAndMenus.openModal("Items")
 		return
 	elseif input.KeyCode == Enum.KeyCode.Escape then
 		HudAndMenus.closeModal()
 		return
 	end
 
-	-- Block combat inputs while a modal UI is open
 	if HudAndMenus.isModalOpen() then
 		return
 	end
@@ -166,9 +165,6 @@ end)
 
 UserInputService.InputEnded:Connect(function(input: InputObject)
 	if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
-		if sprintHeld then
-			sprintHeld = false
-			combatEvent:FireServer({ action = "SprintStop" })
-		end
+		stopSprintIfHeld()
 	end
 end)
