@@ -1,9 +1,16 @@
 --!strict
--- Blox Fruits-style Fixed 5-Island Ocean World Builder
--- Zero infinite generation: builds a shimmering ocean + exactly 5 distinct themed islands,
--- wooden docks, Harbor Navigators, proximity-gated Blacksmith Forge & Smeltery Kiln, and Spawn Boat helper.
+-- Organic Non-Square 21-Island First Sea Builder + 6 Vaulted Phenomena in ServerStorage.VaultedPhenomena
+-- Features:
+--   * Multi-octave Perlin/Simplex jagged coastlines & multi-part split-gorge/chained-islet layouts
+--   * Selective handcrafted caves ONLY on #5, #7, #11, #13, #14, #15, #19
+--   * Walk-through Fake Walls (CanCollide = false, tagged "FakeWall") hiding secret teachers/sellers/sanctuaries
+--   * Dockside Persistent Home Point Anchors + 6-Tier Boat Dealers on EVERY permanent island (#0..#20)
+--   * PBR Future Lighting & Atmosphere calibration
 
+local CollectionService = game:GetService("CollectionService")
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -13,22 +20,16 @@ local NpcRigBuilder = require(script.Parent:WaitForChild("NpcRigBuilder"))
 
 local WorldBuilder = {}
 
-WorldBuilder.TRAINING_SPAWNS = {
-	Vector3.new(-165, 2, -360),
-	Vector3.new(-125, 2, -360),
-	Vector3.new(-145, 2, -385),
-}
+-- Populated at build time for EnemyAIServer & WildFruitTreeService
+WorldBuilder.ISLAND_MOB_SPAWNS = {} :: { [number]: { Vector3 } }
+WorldBuilder.ISLAND_BOSS_SPAWNS = {} :: { [number]: Vector3 }
+WorldBuilder.FRUIT_SPAWN_TREES = {} :: { Vector3 }
 
-WorldBuilder.BOSS_SPAWN = Vector3.new(145, 2, -372)
-WorldBuilder.FORGE_POS = Vector3.new(224, 2, -158)
-WorldBuilder.KILN_POS = Vector3.new(258, 2, -158)
-WorldBuilder.SHRINE_POS = Vector3.new(-240, 2, -156)
-
-local function addPart(parent: Instance, name: string, size: Vector3, pos: Vector3, color: Color3, material: Enum.Material): Part
+local function makePart(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material): Part
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Size = size
-	p.Position = pos
+	p.CFrame = cf
 	p.Color = color
 	p.Material = material
 	p.Anchored = true
@@ -38,128 +39,201 @@ local function addPart(parent: Instance, name: string, size: Vector3, pos: Vecto
 	return p
 end
 
-local function addCylinder(parent: Instance, name: string, height: number, radius: number, pos: Vector3, color: Color3, material: Enum.Material): Part
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Shape = Enum.PartType.Cylinder
-	p.Size = Vector3.new(height, radius * 2, radius * 2)
-	p.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
-	p.Color = color
-	p.Material = material
-	p.Anchored = true
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.Parent = parent
-	return p
-end
-
-local function addStationPrompt(parent: BasePart, actionText: string, objectText: string, stationKey: string, stationPos: Vector3?)
+local function addPrompt(parent: BasePart, actionText: string, objectText: string, stationKey: string, extra: { [string]: any }?)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = actionText
 	prompt.ObjectText = objectText
 	prompt.KeyboardCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = 14
+	prompt.MaxActivationDistance = 15
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = parent
 
 	prompt.Triggered:Connect(function(player: Player)
-		Remotes.getEvent("OpenStation"):FireClient(player, {
+		local payload: { [string]: any } = {
 			station = stationKey,
-			stationPos = stationPos or parent.Position,
-		})
+			stationPos = parent.Position,
+		}
+		if extra then
+			for k, v in pairs(extra) do
+				payload[k] = v
+			end
+		end
+		Remotes.getEvent("OpenStation"):FireClient(player, payload)
 	end)
 end
 
-local function addTree(parent: Instance, pos: Vector3, leafColor: Color3)
-	addPart(parent, "Trunk", Vector3.new(2.2, 11, 2.2), pos + Vector3.new(0, 5.5, 0), Color3.fromRGB(98, 66, 42), Enum.Material.Wood)
-	local canopy = addPart(parent, "Canopy", Vector3.new(10, 7, 10), pos + Vector3.new(0, 12.5, 0), leafColor, Enum.Material.Grass)
-	canopy.Shape = Enum.PartType.Ball
+-- Sculpt an organic non-square "circle-ish" landmass using radial Perlin noise lobes
+local function sculptOrganicLobe(parent: Instance, center: Vector3, baseRadius: number, seed: number, topColor: Color3, shoreColor: Color3, topMat: Enum.Material)
+	local segments = 14
+	for i = 1, segments do
+		local ang = (i / segments) * math.pi * 2
+		local n1 = math.noise(math.cos(ang) * 1.4, math.sin(ang) * 1.4, seed * 0.13)
+		local n2 = math.noise(math.cos(ang) * 3.1, math.sin(ang) * 3.1, seed * 0.37)
+		local r = baseRadius * (0.78 + n1 * 0.24 + n2 * 0.10)
+		local lobeR = r * 0.48
+		local offset = Vector3.new(math.cos(ang) * (r * 0.56), 0, math.sin(ang) * (r * 0.56))
+
+		-- Shore wedge
+		local shore = makePart(
+			parent,
+			"ShoreLobe_" .. tostring(i),
+			Vector3.new(6, lobeR * 2.2, lobeR * 2.2),
+			CFrame.new(center + offset + Vector3.new(0, -3.0, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			shoreColor,
+			Enum.Material.Sand
+		)
+		shore.Shape = Enum.PartType.Cylinder
+
+		-- Elevated jagged turf lobe
+		local elev = 0.8 + math.abs(n1) * 3.2
+		local turf = makePart(
+			parent,
+			"TurfLobe_" .. tostring(i),
+			Vector3.new(2.6 + elev, lobeR * 1.9, lobeR * 1.9),
+			CFrame.new(center + offset + Vector3.new(0, elev * 0.4, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			topColor,
+			topMat
+		)
+		turf.Shape = Enum.PartType.Cylinder
+	end
+
+	-- Core plateau so center combat area is smooth & playable
+	local core = makePart(
+		parent,
+		"CorePlateau",
+		Vector3.new(4.2, baseRadius * 1.25, baseRadius * 1.25),
+		CFrame.new(center + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		topColor,
+		topMat
+	)
+	core.Shape = Enum.PartType.Cylinder
 end
 
-local function addIslandBase(world: Instance, isl: Islands.IslandDef)
-	local folder = Instance.new("Folder")
-	folder.Name = "Island_" .. isl.id
-	folder.Parent = world
+-- Build a FruitSpawnTree (tagged for WildFruitTreeService 3/day spawner, max 1 fruit per tree)
+local function addFruitTree(parent: Instance, pos: Vector3, leafColor: Color3)
+	makePart(parent, "FruitTreeTrunk", Vector3.new(2.4, 13, 2.4), CFrame.new(pos + Vector3.new(0, 6.5, 0)), Color3.fromRGB(96, 62, 38), Enum.Material.Wood)
+	local canopy = makePart(parent, "FruitSpawnTree", Vector3.new(12, 8.5, 12), CFrame.new(pos + Vector3.new(0, 14.5, 0)), leafColor, Enum.Material.Grass)
+	canopy.Shape = Enum.PartType.Ball
+	CollectionService:AddTag(canopy, "FruitSpawnTree")
+	table.insert(WorldBuilder.FRUIT_SPAWN_TREES, pos + Vector3.new(0, 2.2, 0))
+end
 
-	-- Underwater rocky shelf + sandy/rocky beach + elevated turf
-	addCylinder(folder, "Shelf", 10, isl.radius + 10, isl.center + Vector3.new(0, -8, 0), isl.shoreColor, Enum.Material.Rock)
-	addCylinder(folder, "Shore", 4, isl.radius + 3, isl.center + Vector3.new(0, -2, 0), isl.shoreColor, Enum.Material.Sand)
-	addCylinder(folder, "Turf", 2.2, isl.radius - 4, isl.center + Vector3.new(0, 0.2, 0), isl.topColor, isl.topMaterial)
+-- Selective Handcrafted Cave (ONLY on flagged islands #5, #7, #11, #13, #14, #15, #19)
+local function addSelectiveCave(parent: Instance, center: Vector3, radius: number, rockColor: Color3, accentColor: Color3)
+	local cavePos = center + Vector3.new(radius * 0.42, 4, -radius * 0.35)
+	makePart(parent, "CaveArchLeft", Vector3.new(6, 16, 18), CFrame.new(cavePos + Vector3.new(-8, 6, 0)), rockColor, Enum.Material.Rock)
+	makePart(parent, "CaveArchRight", Vector3.new(6, 16, 18), CFrame.new(cavePos + Vector3.new(8, 6, 0)), rockColor, Enum.Material.Rock)
+	makePart(parent, "CaveRoof", Vector3.new(22, 5, 20), CFrame.new(cavePos + Vector3.new(0, 15, 0)), rockColor, Enum.Material.Rock)
+	makePart(parent, "CaveBack", Vector3.new(22, 16, 4), CFrame.new(cavePos + Vector3.new(0, 6, -9)), rockColor, Enum.Material.Rock)
+	local crystal = makePart(parent, "CaveCrystal", Vector3.new(2.4, 5.5, 2.4), CFrame.new(cavePos + Vector3.new(0, 2.8, -4)), accentColor, Enum.Material.Neon)
+	local pl = Instance.new("PointLight")
+	pl.Color = accentColor
+	pl.Range = 28
+	pl.Brightness = 1.8
+	pl.Parent = crystal
+end
 
-	-- Floating Island Name Sign Beacon
-	local beacon = addPart(folder, "IslandBeacon", Vector3.new(1, 1, 1), isl.center + Vector3.new(0, 32, 0), isl.accentColor, Enum.Material.Neon)
-	beacon.Transparency = 1
-	beacon.CanCollide = false
-	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(280, 54)
-	bb.MaxDistance = 420
-	bb.AlwaysOnTop = false
-	bb.Adornee = beacon
-	bb.Parent = beacon
+-- Flush Walk-Through Fake Wall (CanCollide = false, shimmers under Observation Haki K)
+local function addFakeWallChamber(parent: Instance, isl: Islands.IslandDef)
+	if not isl.fakeWallSecret then
+		return
+	end
+	local chamberPos = isl.center + Vector3.new(-isl.radius * 0.42, 4, -isl.radius * 0.32)
+	-- Solid outer walls
+	makePart(parent, "SecretWallL", Vector3.new(2, 12, 14), CFrame.new(chamberPos + Vector3.new(-7, 5, 0)), isl.shoreColor, Enum.Material.Rock)
+	makePart(parent, "SecretWallR", Vector3.new(2, 12, 14), CFrame.new(chamberPos + Vector3.new(7, 5, 0)), isl.shoreColor, Enum.Material.Rock)
+	makePart(parent, "SecretWallB", Vector3.new(16, 12, 2), CFrame.new(chamberPos + Vector3.new(0, 5, -7)), isl.shoreColor, Enum.Material.Rock)
+	makePart(parent, "SecretRoof", Vector3.new(16, 2, 16), CFrame.new(chamberPos + Vector3.new(0, 11.5, 0)), isl.shoreColor, Enum.Material.Rock)
 
-	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, 0, 0.58, 0)
-	title.BackgroundTransparency = 1
-	title.Font = Enum.Font.GothamBlack
-	title.TextScaled = true
-	title.TextColor3 = isl.accentColor
-	title.TextStrokeTransparency = 0.2
-	title.Text = isl.name
-	title.Parent = bb
+	-- Flush illusory walk-through front wall!
+	local fakeWall = makePart(parent, "FakeWall", Vector3.new(12, 11, 1.4), CFrame.new(chamberPos + Vector3.new(0, 5, 7)), isl.shoreColor, Enum.Material.Rock)
+	fakeWall.CanCollide = false
+	CollectionService:AddTag(fakeWall, "FakeWall")
 
-	local sub = Instance.new("TextLabel")
-	sub.Position = UDim2.new(0, 0, 0.58, 0)
-	sub.Size = UDim2.new(1, 0, 0.42, 0)
-	sub.BackgroundTransparency = 1
-	sub.Font = Enum.Font.GothamBold
-	sub.TextScaled = true
-	sub.TextColor3 = Color3.fromRGB(238, 240, 248)
-	sub.TextStrokeTransparency = 0.25
-	sub.Text = isl.subtitle
-	sub.Parent = bb
+	-- Secret Master / Awakener NPC inside the chamber
+	local npc = NpcRigBuilder.buildRig({
+		name = if isl.sanctuaryId then ("Awakener Sanctuary " .. tostring(isl.sanctuaryId)) else "Secret Master",
+		title = isl.fakeWallSecret,
+		position = chamberPos + Vector3.new(0, 0.5, -2),
+		skinColor = Color3.fromRGB(206, 184, 174),
+		torsoColor = Color3.fromRGB(38, 28, 62),
+		limbColor = Color3.fromRGB(26, 22, 44),
+		accentColor = isl.accentColor,
+		eyeColor = isl.accentColor,
+		cloakColor = Color3.fromRGB(22, 18, 38),
+		hasCrown = isl.sanctuaryId ~= nil,
+		anchored = true,
+	})
+	npc.Parent = parent
+	if npc.PrimaryPart then
+		local stationKey = if isl.sanctuaryId then "PathwayAwakener" else "SwordSeller"
+		addPrompt(npc.PrimaryPart, "Speak to Secret Master", isl.fakeWallSecret, stationKey, {
+			islandIndex = isl.index,
+			sanctuaryId = isl.sanctuaryId,
+		})
+	end
+end
 
-	-- Wooden Pier / Dock + Harbor Navigator NPC
-	local dockDir = (isl.boatSpawnPos - isl.dockPos)
-	local flatDir = Vector3.new(dockDir.X, 0, dockDir.Z).Unit
-	local pierCenter = isl.dockPos + flatDir * 7
-	local pier = Instance.new("Part")
-	pier.Name = "WoodenPier"
-	pier.Size = Vector3.new(10, 1.2, 18)
-	pier.CFrame = CFrame.lookAt(Vector3.new(pierCenter.X, 0.2, pierCenter.Z), Vector3.new(isl.boatSpawnPos.X, 0.2, isl.boatSpawnPos.Z))
-	pier.Color = Color3.fromRGB(118, 82, 50)
-	pier.Material = Enum.Material.WoodPlanks
-	pier.Anchored = true
-	pier.Parent = folder
+-- Build Dock + Persistent Home Point Anchor + 6-Tier Boat Dealer on EVERY island (#0..#20)
+local function addDockAndHomeAnchor(parent: Instance, isl: Islands.IslandDef)
+	local dockPos = Islands.getDockPosition(isl)
+	local boatPos = Islands.getBoatSpawnPosition(isl)
+	local dir = Vector3.new(boatPos.X - dockPos.X, 0, boatPos.Z - dockPos.Z).Unit
 
-	local navPos = isl.dockPos - flatDir * 3
-	local nav = NpcRigBuilder.buildRig({
-		name = "Harbor Navigator",
-		title = "BOATS & ISLANDS [E]",
-		position = Vector3.new(navPos.X, 1.3, navPos.Z),
+	local pier = makePart(
+		parent,
+		"WoodenPier",
+		Vector3.new(12, 1.4, 24),
+		CFrame.lookAt(dockPos + dir * 10, boatPos),
+		Color3.fromRGB(118, 82, 48),
+		Enum.Material.WoodPlanks
+	)
+
+	-- Persistent Home Point Anchor Crystal
+	local anchorCrystal = makePart(
+		parent,
+		"HomePointAnchor",
+		Vector3.new(2.2, 6.2, 2.2),
+		CFrame.new(dockPos + Vector3.new(-5, 4.2, 0)),
+		Color3.fromRGB(98, 232, 255),
+		Enum.Material.Neon
+	)
+	addPrompt(anchorCrystal, "Set Home Point", "Home Anchor (" .. isl.name .. ")", "SetHomePoint", {
+		islandId = isl.id,
+		islandName = isl.name,
+	})
+
+	-- Dockside Boat Dealer NPC
+	local dealer = NpcRigBuilder.buildRig({
+		name = "Boat Dealer",
+		title = "6-TIER BOATS & SAILING [E]",
+		position = dockPos + Vector3.new(5, 1.5, 0),
 		skinColor = Color3.fromRGB(214, 168, 134),
 		torsoColor = Color3.fromRGB(28, 72, 118),
 		limbColor = Color3.fromRGB(24, 48, 78),
 		accentColor = Color3.fromRGB(98, 224, 255),
 		eyeColor = Color3.fromRGB(160, 240, 255),
-		cloakColor = Color3.fromRGB(22, 46, 82),
 		anchored = true,
 	})
-	nav.Parent = folder
-	if nav.PrimaryPart then
-		nav:PivotTo(CFrame.lookAt(nav.PrimaryPart.Position, Vector3.new(isl.center.X, 4, isl.center.Z)))
-		addStationPrompt(nav.PrimaryPart, "Sail / Fast Travel", "Harbor Navigator", "Harbor", nav.PrimaryPart.Position)
+	dealer.Parent = parent
+	if dealer.PrimaryPart then
+		addPrompt(dealer.PrimaryPart, "Open Boat Dealer", "Boats & Chart (" .. isl.name .. ")", "BoatDealer", {
+			islandId = isl.id,
+		})
 	end
 
-	return folder
+	-- Keep pier referenced cleanly
+	pier.CastShadow = true
 end
 
--- Spawn a drivable Roblox-native Wooden Sailboat at an island's dock
-function WorldBuilder.spawnBoat(islandId: string): Model?
+-- Spawn a drivable boat from the 6-Tier Boat Catalog
+function WorldBuilder.spawnBoat(islandId: string, boatId: string): Model?
 	local isl = Islands.getById(islandId)
 	if not isl then
 		return nil
 	end
+	local tier = Islands.getBoatTier(boatId)
 
 	local boatsFolder = Workspace:FindFirstChild("TarosBoats")
 	if not boatsFolder then
@@ -168,47 +242,47 @@ function WorldBuilder.spawnBoat(islandId: string): Model?
 		boatsFolder.Parent = Workspace
 	end
 
-	-- Keep at most 6 boats active so ocean stays clean
 	local children = boatsFolder:GetChildren()
-	if #children >= 6 then
+	if #children >= 10 then
 		children[1]:Destroy()
 	end
 
 	local boat = Instance.new("Model")
-	boat.Name = "TarosSailboat"
+	boat.Name = "Boat_" .. tier.id
 
+	local spawnPos = Islands.getBoatSpawnPosition(isl)
 	local hull = Instance.new("Part")
 	hull.Name = "Hull"
-	hull.Size = Vector3.new(8, 2.2, 16)
-	hull.Color = Color3.fromRGB(122, 80, 44)
+	hull.Size = Vector3.new(8.5, 2.4, tier.hullLength)
+	hull.Color = tier.hullColor
 	hull.Material = Enum.Material.WoodPlanks
-	hull.CFrame = CFrame.new(isl.boatSpawnPos + Vector3.new(0, 1.5, 0))
+	hull.CFrame = CFrame.new(spawnPos + Vector3.new(0, 1.4, 0))
 	hull.Parent = boat
 
 	local seat = Instance.new("VehicleSeat")
 	seat.Name = "DriverSeat"
 	seat.Size = Vector3.new(2.4, 1, 2.4)
-	seat.Color = Color3.fromRGB(58, 42, 32)
-	seat.MaxSpeed = 68
-	seat.Torque = 24
-	seat.TurnSpeed = 2.4
-	seat.CFrame = hull.CFrame * CFrame.new(0, 1.6, 2)
+	seat.Color = Color3.fromRGB(48, 36, 28)
+	seat.MaxSpeed = tier.speed
+	seat.Torque = 28
+	seat.TurnSpeed = 2.6
+	seat.CFrame = hull.CFrame * CFrame.new(0, 1.7, 2)
 	seat.Parent = boat
 
 	local mast = Instance.new("Part")
 	mast.Name = "Mast"
-	mast.Size = Vector3.new(0.8, 12, 0.8)
-	mast.Color = Color3.fromRGB(96, 62, 36)
+	mast.Size = Vector3.new(0.9, 13, 0.9)
+	mast.Color = Color3.fromRGB(92, 58, 34)
 	mast.Material = Enum.Material.Wood
-	mast.CFrame = hull.CFrame * CFrame.new(0, 7, -1)
+	mast.CFrame = hull.CFrame * CFrame.new(0, 7.5, -1)
 	mast.Parent = boat
 
 	local sail = Instance.new("Part")
 	sail.Name = "Sail"
-	sail.Size = Vector3.new(7.5, 7, 0.3)
-	sail.Color = Color3.fromRGB(246, 238, 222)
+	sail.Size = Vector3.new(8.5, 7.5, 0.35)
+	sail.Color = tier.sailColor
 	sail.Material = Enum.Material.Fabric
-	sail.CFrame = hull.CFrame * CFrame.new(0, 8.2, -1.6)
+	sail.CFrame = hull.CFrame * CFrame.new(0, 8.8, -1.6)
 	sail.Parent = boat
 
 	for _, p in ipairs({ seat, mast, sail }) do
@@ -218,17 +292,15 @@ function WorldBuilder.spawnBoat(islandId: string): Model?
 		w.Parent = p
 	end
 
-	-- Keep boat floating smoothly on the ocean plane
 	local att = Instance.new("Attachment")
 	att.Parent = hull
 	local alignOrient = Instance.new("AlignOrientation")
 	alignOrient.Mode = Enum.OrientationAlignmentMode.OneAttachment
 	alignOrient.Attachment0 = att
-	alignOrient.MaxTorque = 100000
+	alignOrient.MaxTorque = 120000
 	alignOrient.Responsiveness = 12
 	alignOrient.Parent = hull
 
-	-- Simple rudder & propulsion loop driven by VehicleSeat throttle/steer
 	task.spawn(function()
 		local yaw = 0
 		while boat.Parent and hull.Parent do
@@ -237,8 +309,8 @@ function WorldBuilder.spawnBoat(islandId: string): Model?
 				yaw -= seat.SteerFloat * 1.9 * dt
 				alignOrient.CFrame = CFrame.Angles(0, yaw, 0)
 				local fwd = hull.CFrame.LookVector
-				local speed = seat.ThrottleFloat * 62
-				hull.AssemblyLinearVelocity = Vector3.new(fwd.X * speed, (Islands.OCEAN_Y + 1.4 - hull.Position.Y) * 6, fwd.Z * speed)
+				local spd = seat.ThrottleFloat * tier.speed
+				hull.AssemblyLinearVelocity = Vector3.new(fwd.X * spd, (Islands.OCEAN_Y + 1.4 - hull.Position.Y) * 6, fwd.Z * spd)
 			else
 				alignOrient.CFrame = CFrame.Angles(0, yaw, 0)
 				hull.AssemblyLinearVelocity = Vector3.new(hull.AssemblyLinearVelocity.X * 0.88, (Islands.OCEAN_Y + 1.4 - hull.Position.Y) * 6, hull.AssemblyLinearVelocity.Z * 0.88)
@@ -251,192 +323,272 @@ function WorldBuilder.spawnBoat(islandId: string): Model?
 	return boat
 end
 
+-- Build #0 Sanctuary of the Tarot (Peaceful Center Hub NPCs)
+local function populateSanctuaryHub(hubFolder: Folder, isl: Islands.IslandDef)
+	local npcSpecs = {
+		{ name = "Fruit Gacha Dealer", title = "RANDOM DEVIL FRUIT (V|)", pos = Vector3.new(-28, 3, -18), station = "FruitGacha", col = Color3.fromRGB(192, 102, 255) },
+		{ name = "Pathway Gacha Oracle", title = "1/30 EQUAL-ODDS PATHWAY", pos = Vector3.new(28, 3, -18), station = "PathwayGacha", col = Color3.fromRGB(102, 232, 248) },
+		{ name = "Devil Fruit Trader", title = "STOCK (V|) & PERM ROBUX", pos = Vector3.new(-28, 3, 22), station = "FruitTrader", col = Color3.fromRGB(255, 198, 62) },
+		{ name = "Stat Refund Mystic", title = "REFUND STATS (2,500 TAROTS)", pos = Vector3.new(28, 3, 22), station = "StatRefund", col = Color3.fromRGB(255, 132, 48) },
+		{ name = "Safe-Zone Trading Table", title = "TRADE FRUITS & CATALYSTS", pos = Vector3.new(0, 3, 30), station = "TradingTable", col = Color3.fromRGB(82, 232, 138) },
+		{ name = "Title Specialist", title = "EQUIP TITLES (105+) [E]", pos = Vector3.new(0, 3, -30), station = "TitleSpecialist", col = Color3.fromRGB(245, 206, 98) },
+	}
+	for _, spec in ipairs(npcSpecs) do
+		local rig = NpcRigBuilder.buildRig({
+			name = spec.name,
+			title = spec.title,
+			position = isl.center + spec.pos,
+			skinColor = Color3.fromRGB(224, 202, 188),
+			torsoColor = Color3.fromRGB(36, 32, 56),
+			limbColor = Color3.fromRGB(26, 24, 42),
+			accentColor = spec.col,
+			eyeColor = spec.col,
+			cloakColor = Color3.fromRGB(24, 20, 44),
+			hasCrown = true,
+			anchored = true,
+		})
+		rig.Parent = hubFolder
+		if rig.PrimaryPart then
+			addPrompt(rig.PrimaryPart, "Interact", spec.name, spec.station, { islandIndex = 0 })
+		end
+	end
+
+	-- Top-Aura Leaderboard Statue Plinth in Center
+	local statueBase = makePart(hubFolder, "TopAuraPlinth", Vector3.new(16, 4, 16), CFrame.new(isl.center + Vector3.new(0, 3.5, 0)), Color3.fromRGB(218, 178, 68), Enum.Material.Marble)
+	local statue = NpcRigBuilder.buildRig({
+		name = "Top Aura Sovereign",
+		title = "GLOBAL AURA LEADERBOARD",
+		position = isl.center + Vector3.new(0, 6, 0),
+		scale = 1.65,
+		skinColor = Color3.fromRGB(245, 212, 112),
+		torsoColor = Color3.fromRGB(224, 178, 52),
+		limbColor = Color3.fromRGB(198, 152, 42),
+		accentColor = Color3.fromRGB(255, 236, 132),
+		eyeColor = Color3.fromRGB(255, 255, 255),
+		hasCrown = true,
+		anchored = true,
+	})
+	statue.Parent = hubFolder
+	statueBase.CastShadow = true
+end
+
+-- Build all 6 Vaulted Phenomena inside ServerStorage.VaultedPhenomena
+local function buildVaultedPhenomena()
+	local vault = ServerStorage:FindFirstChild("VaultedPhenomena") :: Folder?
+	if vault then
+		vault:Destroy()
+	end
+	vault = Instance.new("Folder")
+	vault.Name = "VaultedPhenomena"
+	vault.Parent = ServerStorage
+
+	for _, ph in ipairs(Islands.PHENOMENA) do
+		local model = Instance.new("Model")
+		model.Name = "Phenomenon_" .. ph.id
+		sculptOrganicLobe(model, ph.center, ph.radius, ph.index * 17, Color3.fromRGB(58, 52, 72), Color3.fromRGB(42, 38, 52), Enum.Material.Basalt)
+
+		-- Landmark Beacon / Special NPC (Pathway Eraser on #22, Fruit Eraser on #24, Grand Clocktower on #26)
+		if ph.index == 26 then
+			makePart(model, "GrandClocktower", Vector3.new(36, 360, 36), CFrame.new(ph.center + Vector3.new(0, 180, 0)), Color3.fromRGB(212, 175, 55), Enum.Material.Metal)
+		end
+
+		local stationKey = if ph.index == 22
+			then "PathwayEraser"
+			elseif ph.index == 24 then "FruitEraser"
+			elseif ph.index == 21 then "BlackMarket"
+			else "PhenomenonVault"
+
+		local npc = NpcRigBuilder.buildRig({
+			name = ph.specialNpc or ph.name,
+			title = "TIMED PHENOMENON [E]",
+			position = ph.center + Vector3.new(0, 3, 0),
+			scale = 1.25,
+			skinColor = Color3.fromRGB(214, 206, 224),
+			torsoColor = Color3.fromRGB(34, 24, 48),
+			limbColor = Color3.fromRGB(24, 18, 36),
+			accentColor = ph.accentColor,
+			eyeColor = ph.accentColor,
+			hasCrown = true,
+			anchored = true,
+		})
+		npc.Parent = model
+		if npc.PrimaryPart then
+			addPrompt(npc.PrimaryPart, "Interact", ph.specialNpc or ph.name, stationKey, { phenomenonId = ph.id })
+		end
+
+		model.Parent = vault
+	end
+end
+
 function WorldBuilder.build()
+	table.clear(WorldBuilder.ISLAND_MOB_SPAWNS)
+	table.clear(WorldBuilder.ISLAND_BOSS_SPAWNS)
+	table.clear(WorldBuilder.FRUIT_SPAWN_TREES)
+
+	-- PBR Future Lighting & Atmosphere
+	Lighting.Technology = Enum.Technology.Future
+	if not Lighting:FindFirstChildOfClass("Atmosphere") then
+		local atmo = Instance.new("Atmosphere")
+		atmo.Density = 0.28
+		atmo.Offset = 0.2
+		atmo.Glare = 0.2
+		atmo.Haze = 1.4
+		atmo.Parent = Lighting
+	end
+
 	local old = Workspace:FindFirstChild("TarosWorld")
 	if old then
 		old:Destroy()
 	end
 
-	-- Hide default Baseplate beneath the ocean
 	local baseplate = Workspace:FindFirstChild("Baseplate")
 	if baseplate and baseplate:IsA("BasePart") then
 		baseplate.Transparency = 1
 		baseplate.CanCollide = false
-		baseplate.Position = Vector3.new(0, -120, 0)
+		baseplate.Position = Vector3.new(0, -180, 0)
 	end
 
 	local world = Instance.new("Folder")
 	world.Name = "TarosWorld"
 	world.Parent = Workspace
 
-	-- Shimmering Ocean Surface (Blox Fruits style)
-	local ocean = addPart(world, "TarosOcean", Vector3.new(1800, 4, 1800), Vector3.new(0, Islands.OCEAN_Y - 2, -200), Color3.fromRGB(24, 108, 168), Enum.Material.Glass)
-	ocean.Transparency = 0.22
-	-- Solid seabed floor slightly underneath so players can wade/walk if they fall off a boat
-	addPart(world, "OceanBed", Vector3.new(1800, 4, 1800), Vector3.new(0, Islands.OCEAN_Y - 5, -200), Color3.fromRGB(18, 66, 108), Enum.Material.Sand)
+	-- Vast First Sea Ocean Surface (covers all 21 permanent islands + phenomena rim)
+	local ocean = makePart(world, "FirstSeaOcean", Vector3.new(80000, 4, 80000), CFrame.new(0, Islands.OCEAN_Y - 2, 0), Color3.fromRGB(22, 102, 164), Enum.Material.Glass)
+	ocean.Transparency = 0.20
 
-	-- Build all 5 Fixed Islands
-	local islandFolders: { [string]: Folder } = {}
+	-- Build all 21 Permanent Islands (#0..#20)
 	for _, isl in ipairs(Islands.LIST) do
-		islandFolders[isl.id] = addIslandBase(world, isl)
-	end
+		local folder = Instance.new("Folder")
+		folder.Name = string.format("Island_%02d_%s", isl.index, isl.id)
+		folder.Parent = world
 
-	-- === ISLAND 1: DAWNLIGHT STARTER ISLAND ===
-	local hub = islandFolders["dawnlight_hub"]
-	addPart(hub, "PlazaStone", Vector3.new(44, 0.8, 44), Vector3.new(0, 1.5, 0), Color3.fromRGB(76, 80, 96), Enum.Material.Cobblestone)
-
-	local spawnLoc = Instance.new("SpawnLocation")
-	spawnLoc.Name = "DawnlightSpawn"
-	spawnLoc.Size = Vector3.new(10, 1, 10)
-	spawnLoc.Position = Vector3.new(0, 2.2, 20)
-	spawnLoc.Anchored = true
-	spawnLoc.Color = Color3.fromRGB(224, 178, 66)
-	spawnLoc.Material = Enum.Material.SmoothPlastic
-	spawnLoc.Neutral = true
-	spawnLoc.Parent = hub
-
-	-- Astral Constellation Pillar & Sage Orin
-	local starPillar = addPart(hub, "ConstellationObelisk", Vector3.new(2.6, 8, 2.6), Vector3.new(0, 5.5, -8), Color3.fromRGB(245, 206, 98), Enum.Material.Neon)
-	addStationPrompt(starPillar, "Open Constellation Tree", "45-Node Skill Tree", "SkillTree", starPillar.Position)
-
-	local sageNpc = NpcRigBuilder.buildRig({
-		name = "Sage Orin",
-		title = "SKILL CONSTELLATION [E]",
-		position = Vector3.new(6, 1.8, -5),
-		skinColor = Color3.fromRGB(115, 76, 52),
-		torsoColor = Color3.fromRGB(30, 46, 78),
-		limbColor = Color3.fromRGB(26, 32, 54),
-		accentColor = Color3.fromRGB(248, 208, 92),
-		eyeColor = Color3.fromRGB(112, 224, 255),
-		cloakColor = Color3.fromRGB(22, 34, 62),
-		anchored = true,
-	})
-	sageNpc.Parent = hub
-	if sageNpc.PrimaryPart then
-		sageNpc:PivotTo(CFrame.lookAt(sageNpc.PrimaryPart.Position, Vector3.new(0, 4, 20)))
-		addStationPrompt(sageNpc.PrimaryPart, "Open Skill Tree", "Sage Orin", "SkillTree", sageNpc.PrimaryPart.Position)
-	end
-
-	-- Trees on Dawnlight Starter Island
-	for _, offset in ipairs({ Vector3.new(-32, 1.3, 18), Vector3.new(32, 1.3, 18), Vector3.new(-36, 1.3, -20), Vector3.new(36, 1.3, -20) }) do
-		addTree(hub, offset, Color3.fromRGB(58, 138, 68))
-	end
-
-	-- === ISLAND 2: ISLE OF THE 30 PATHS (PATHWAY SHRINE) ===
-	local shrineIsle = islandFolders["pathway_shrine"]
-	local sc = WorldBuilder.SHRINE_POS
-	addPart(shrineIsle, "ShrinePlinth", Vector3.new(18, 1.6, 18), sc, Color3.fromRGB(50, 42, 78), Enum.Material.Marble)
-	local shrineCrystal = addPart(shrineIsle, "PathwayCrystal", Vector3.new(3.4, 10, 3.4), sc + Vector3.new(0, 5.8, 0), Color3.fromRGB(168, 108, 255), Enum.Material.Neon)
-	addStationPrompt(shrineCrystal, "Awaken / Develop Pathway", "Pathway Shrine", "Pathways", sc)
-	local sl = Instance.new("PointLight")
-	sl.Color = Color3.fromRGB(178, 122, 255)
-	sl.Range = 36
-	sl.Brightness = 2.2
-	sl.Parent = shrineCrystal
-
-	local oracleNpc = NpcRigBuilder.buildRig({
-		name = "Oracle Vespera",
-		title = "PATHWAY AWAKENING [E]",
-		position = sc + Vector3.new(7, 1, 7),
-		skinColor = Color3.fromRGB(228, 208, 200),
-		torsoColor = Color3.fromRGB(54, 34, 88),
-		limbColor = Color3.fromRGB(36, 26, 62),
-		accentColor = Color3.fromRGB(186, 134, 255),
-		eyeColor = Color3.fromRGB(210, 175, 255),
-		cloakColor = Color3.fromRGB(32, 20, 56),
-		hasCrown = true,
-		anchored = true,
-	})
-	oracleNpc.Parent = shrineIsle
-	if oracleNpc.PrimaryPart then
-		oracleNpc:PivotTo(CFrame.lookAt(oracleNpc.PrimaryPart.Position, Vector3.new(-240, 4, -122)))
-		addStationPrompt(oracleNpc.PrimaryPart, "Awaken Pathway", "Oracle Vespera", "Pathways", sc)
-	end
-
-	-- === ISLAND 3: IRONFORGE & KILN ISLE (PROXIMITY-GATED FORGE & KILN) ===
-	local forgeIsle = islandFolders["ironforge_isle"]
-
-	-- Blacksmith Forge Station
-	local fp = WorldBuilder.FORGE_POS
-	addPart(forgeIsle, "ForgePlatform", Vector3.new(16, 1.4, 16), fp, Color3.fromRGB(64, 52, 48), Enum.Material.Slate)
-	local anvil = addPart(forgeIsle, "BlacksmithAnvil", Vector3.new(3.8, 2.6, 2.4), fp + Vector3.new(0, 2.0, 0), Color3.fromRGB(48, 52, 62), Enum.Material.Metal)
-	addStationPrompt(anvil, "Open Blacksmith Forge", "Weapon Forge", "Forge", fp)
-
-	local smithNpc = NpcRigBuilder.buildRig({
-		name = "Blacksmith Aldric",
-		title = "BLACKSMITH FORGE [E]",
-		position = fp + Vector3.new(5, 0.8, 5),
-		skinColor = Color3.fromRGB(178, 126, 94),
-		torsoColor = Color3.fromRGB(72, 44, 34),
-		limbColor = Color3.fromRGB(54, 48, 46),
-		accentColor = Color3.fromRGB(255, 148, 52),
-		eyeColor = Color3.fromRGB(255, 190, 95),
-		weaponColor = Color3.fromRGB(235, 142, 46),
-		anchored = true,
-	})
-	smithNpc.Parent = forgeIsle
-	if smithNpc.PrimaryPart then
-		smithNpc:PivotTo(CFrame.lookAt(smithNpc.PrimaryPart.Position, Vector3.new(240, 4, -122)))
-		addStationPrompt(smithNpc.PrimaryPart, "Open Weapon Forge", "Blacksmith Aldric", "Forge", fp)
-	end
-
-	-- Smeltery Kiln Station
-	local kp = WorldBuilder.KILN_POS
-	addPart(forgeIsle, "KilnPlatform", Vector3.new(16, 1.4, 16), kp, Color3.fromRGB(58, 44, 42), Enum.Material.Basalt)
-	local kilnDome = addPart(forgeIsle, "SmelteryKiln", Vector3.new(6.5, 6.5, 6.5), kp + Vector3.new(0, 3.8, 0), Color3.fromRGB(92, 54, 44), Enum.Material.Brick)
-	local kilnCore = addPart(forgeIsle, "KilnCore", Vector3.new(3.2, 3.2, 1.0), kp + Vector3.new(0, 3.2, 3.2), Color3.fromRGB(255, 118, 28), Enum.Material.Neon)
-	addStationPrompt(kilnDome, "Open Smeltery Kiln", "Alloy Kiln", "Kiln", kp)
-	local kl = Instance.new("PointLight")
-	kl.Color = Color3.fromRGB(255, 124, 36)
-	kl.Range = 28
-	kl.Brightness = 2.4
-	kl.Parent = kilnCore
-
-	local kilnNpc = NpcRigBuilder.buildRig({
-		name = "Kiln Master Kael",
-		title = "SMELTERY KILN [E]",
-		position = kp + Vector3.new(-5, 0.8, 5),
-		skinColor = Color3.fromRGB(142, 98, 72),
-		torsoColor = Color3.fromRGB(86, 36, 28),
-		limbColor = Color3.fromRGB(48, 38, 36),
-		accentColor = Color3.fromRGB(255, 108, 36),
-		eyeColor = Color3.fromRGB(255, 168, 56),
-		cloakColor = Color3.fromRGB(64, 24, 20),
-		anchored = true,
-	})
-	kilnNpc.Parent = forgeIsle
-	if kilnNpc.PrimaryPart then
-		kilnNpc:PivotTo(CFrame.lookAt(kilnNpc.PrimaryPart.Position, Vector3.new(240, 4, -122)))
-		addStationPrompt(kilnNpc.PrimaryPart, "Smelt Alloys", "Kiln Master Kael", "Kiln", kp)
-	end
-
-	-- === ISLAND 4: ASHEN OUTPOST (TRAINING) ===
-	local outpost = islandFolders["ashen_outpost"]
-	addPart(outpost, "RuinedTower", Vector3.new(12, 18, 12), Vector3.new(-145, 10, -372), Color3.fromRGB(68, 62, 66), Enum.Material.Cobblestone)
-	for _, offset in ipairs({ Vector3.new(-175, 1.3, -345), Vector3.new(-115, 1.3, -345) }) do
-		addTree(outpost, offset, Color3.fromRGB(132, 74, 48))
-	end
-
-	-- === ISLAND 5: TITAN'S SANCTUM (BOSS ISLAND) ===
-	local bossIsle = islandFolders["titan_sanctum"]
-	local bossRing = addCylinder(bossIsle, "BossArcaneRing", 0.3, 28, Vector3.new(145, 1.45, -372), Color3.fromRGB(245, 118, 32), Enum.Material.Neon)
-	bossRing.Transparency = 0.68
-	bossRing.CanCollide = false
-
-	for _, dx in ipairs({ -30, 30 }) do
-		for _, dz in ipairs({ -30, 30 }) do
-			local px = 145 + dx
-			local pz = -372 + dz
-			addPart(bossIsle, "BossPillar", Vector3.new(5, 18, 5), Vector3.new(px, 10, pz), Color3.fromRGB(54, 44, 58), Enum.Material.Basalt)
-			local flame = addPart(bossIsle, "BossBrazier", Vector3.new(3.2, 3.2, 3.2), Vector3.new(px, 20.6, pz), Color3.fromRGB(255, 96, 36), Enum.Material.Neon)
-			flame.Shape = Enum.PartType.Ball
-			local pl = Instance.new("PointLight")
-			pl.Color = Color3.fromRGB(255, 112, 42)
-			pl.Range = 36
-			pl.Brightness = 2.2
-			pl.Parent = flame
+		-- Organic non-square coastline sculpting (plus multi-part split-gorge / chained islets)
+		if isl.shape == "SplitGorge" then
+			sculptOrganicLobe(folder, isl.center + Vector3.new(-isl.radius * 0.45, 0, 0), isl.radius * 0.65, isl.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
+			sculptOrganicLobe(folder, isl.center + Vector3.new(isl.radius * 0.45, 0, 0), isl.radius * 0.65, isl.seed + 7, isl.topColor, isl.shoreColor, isl.topMaterial)
+			makePart(folder, "GorgeBridge", Vector3.new(isl.radius * 0.6, 1.5, 14), CFrame.new(isl.center + Vector3.new(0, 3, 0)), Color3.fromRGB(118, 86, 54), Enum.Material.WoodPlanks)
+		elseif isl.shape == "ChainedIslets" then
+			sculptOrganicLobe(folder, isl.center, isl.radius * 0.85, isl.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
+			sculptOrganicLobe(folder, isl.center + Vector3.new(isl.radius * 0.78, 0, isl.radius * 0.35), isl.radius * 0.42, isl.seed + 11, isl.topColor, isl.shoreColor, isl.topMaterial)
+			sculptOrganicLobe(folder, isl.center + Vector3.new(-isl.radius * 0.72, 0, -isl.radius * 0.32), isl.radius * 0.38, isl.seed + 19, isl.topColor, isl.shoreColor, isl.topMaterial)
+		else
+			sculptOrganicLobe(folder, isl.center, isl.radius, isl.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
 		end
+
+		-- Persistent Home Anchor + 6-Tier Boat Dealer on EVERY island
+		addDockAndHomeAnchor(folder, isl)
+
+		-- Selective caves ONLY on flagged islands (#5, #7, #11, #13, #14, #15, #19)
+		if isl.hasCaves then
+			addSelectiveCave(folder, isl.center, isl.radius, isl.shoreColor, isl.accentColor)
+		end
+
+		-- Walk-through Fake Walls
+		addFakeWallChamber(folder, isl)
+
+		-- Island #0 Hub vs Progression Islands #1..#20
+		if isl.index == 0 then
+			populateSanctuaryHub(folder, isl)
+		else
+			-- True Lv 1 Default SpawnLocation on Island #1 Tethered Docks of Tingen!
+			if isl.index == 1 then
+				local sp = Instance.new("SpawnLocation")
+				sp.Name = "TingenStarterSpawn"
+				sp.Size = Vector3.new(12, 1, 12)
+				sp.Position = Islands.getHomeSpawnPosition(isl)
+				sp.Anchored = true
+				sp.Neutral = true
+				sp.Color = Color3.fromRGB(218, 176, 68)
+				sp.Parent = folder
+			end
+
+			-- Quest Giver NPC (STRICT Quest-Only Verits V| & Boss Tarots!)
+			local qNpc = NpcRigBuilder.buildRig({
+				name = string.format("Quest Giver (#%d)", isl.index),
+				title = string.format("LV %d-%d QUESTS [E]", isl.minLevel, isl.maxLevel),
+				position = isl.center + Vector3.new(0, 3, isl.radius * 0.36),
+				skinColor = Color3.fromRGB(218, 182, 152),
+				torsoColor = Color3.fromRGB(48, 62, 92),
+				limbColor = Color3.fromRGB(36, 44, 66),
+				accentColor = Color3.fromRGB(245, 206, 98),
+				eyeColor = Color3.fromRGB(255, 232, 128),
+				anchored = true,
+			})
+			qNpc.Parent = folder
+			if qNpc.PrimaryPart then
+				addPrompt(qNpc.PrimaryPart, "Accept Quest", string.format("%s Quests (Lv %d-%d)", isl.name, isl.minLevel, isl.maxLevel), "QuestGiver", {
+					islandIndex = isl.index,
+				})
+			end
+
+			-- Second Safe-Zone Title Specialist NPC on #6 Baratie Wreck Galley
+			if isl.index == 6 then
+				local tsNpc = NpcRigBuilder.buildRig({
+					name = "Title Specialist",
+					title = "EQUIP TITLES (105+) [E]",
+					position = isl.center + Vector3.new(18, 3, isl.radius * 0.32),
+					skinColor = Color3.fromRGB(224, 202, 188),
+					torsoColor = Color3.fromRGB(36, 32, 56),
+					limbColor = Color3.fromRGB(26, 24, 42),
+					accentColor = Color3.fromRGB(245, 206, 98),
+					eyeColor = Color3.fromRGB(255, 224, 112),
+					cloakColor = Color3.fromRGB(24, 20, 44),
+					hasCrown = true,
+					anchored = true,
+				})
+				tsNpc.Parent = folder
+				if tsNpc.PrimaryPart then
+					addPrompt(tsNpc.PrimaryPart, "Equip Titles", "Title Specialist (Baratie Safe Zone)", "TitleSpecialist", { islandIndex = 6 })
+				end
+			end
+
+			-- 2 FruitSpawnTrees per progression island for the 3/day Wild Fruit Tree Spawner
+			addFruitTree(folder, isl.center + Vector3.new(isl.radius * 0.52, 2, isl.radius * 0.22), Color3.fromRGB(58, 136, 72))
+			addFruitTree(folder, isl.center + Vector3.new(-isl.radius * 0.52, 2, isl.radius * 0.25), Color3.fromRGB(68, 146, 82))
+
+			-- Record Mob & Boss Spawn Positions
+			WorldBuilder.ISLAND_MOB_SPAWNS[isl.index] = {
+				isl.center + Vector3.new(-28, 3, -10),
+				isl.center + Vector3.new(28, 3, -10),
+				isl.center + Vector3.new(0, 3, -28),
+			}
+			WorldBuilder.ISLAND_BOSS_SPAWNS[isl.index] = isl.center + Vector3.new(0, 3, -isl.radius * 0.48)
+		end
+
+		-- Floating Island Sky-Sign Beacon
+		local beacon = makePart(folder, "SkyBeacon", Vector3.new(1, 1, 1), CFrame.new(isl.center + Vector3.new(0, 58, 0)), isl.accentColor, Enum.Material.Neon)
+		beacon.Transparency = 1
+		beacon.CanCollide = false
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(320, 56)
+		bb.MaxDistance = 1200
+		bb.Adornee = beacon
+		bb.Parent = beacon
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 0.58)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamBlack
+		lbl.TextScaled = true
+		lbl.TextColor3 = isl.accentColor
+		lbl.TextStrokeTransparency = 0.2
+		lbl.Text = string.format("#%d %s", isl.index, isl.name)
+		lbl.Parent = bb
+
+		local sub = Instance.new("TextLabel")
+		sub.Position = UDim2.fromScale(0, 0.58)
+		sub.Size = UDim2.fromScale(1, 0.42)
+		sub.BackgroundTransparency = 1
+		sub.Font = Enum.Font.GothamBold
+		sub.TextScaled = true
+		sub.TextColor3 = Color3.fromRGB(240, 244, 252)
+		sub.TextStrokeTransparency = 0.25
+		sub.Text = if isl.index == 0 then "PEACEFUL CENTER SAFE HUB" else string.format("Lv %d - %d · Boss: %s", isl.minLevel, isl.maxLevel, isl.bossName or "Guardian")
+		sub.Parent = bb
 	end
+
+	-- Build 6 Vaulted Phenomena in ServerStorage.VaultedPhenomena
+	buildVaultedPhenomena()
 end
 
 return WorldBuilder

@@ -1,0 +1,13 @@
+[package]
+name = "arthuronwubiko/legends-of-the-taros-first-sea"
+version = "1.0.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+
+# Optional OSS packages from the 68-repo roblox-first-sea-oss-stack.
+# Core game modules also run zero-dependency out of the box via `rojo serve`.
+[dependencies]
+Janitor = "howmanysmall/janitor@1.15.7"
+t = "osyrisrblx/t@3.1.1"
+Zone = "1foreverhd/zoneplus@3.2.0"
+CameraShaker = "sleitnick/shake@1.1.0"

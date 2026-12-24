@@ -1,0 +1,58 @@
+--!strict
+-- Single Ultra-Cheap High-Effectiveness Grapple: "Tingen Harbor Grapple" (100 Verits V| in Hotbar Slot [3])
+-- Sold on #1 Tethered Docks of Tingen & #0 Sanctuary of the Tarot (no multi-tier grapples, no crafting bench!)
+
+local TingenHarborGrapple = {
+	id = "tingen_harbor_grapple",
+	name = "Tingen Harbor Grapple",
+	slot = 3, -- Equips into Slot [3] Auxiliary (Sword / Gun / Tingen Harbor Grapple)
+	veritPrice = 100,
+	sellerIslands = { 0, 1 }, -- #0 Sanctuary of the Tarot & #1 Tethered Docks of Tingen
+
+	-- PBR Victorian Gunmetal & Brass Winch Gauntlet
+	gauntletColor = Color3.fromRGB(58, 62, 72),
+	spoolAccentColor = Color3.fromRGB(224, 159, 62),
+	metalness = 0.92,
+	roughness = 0.24,
+	pooledCableSegments = 7, -- 6-to-8 pooled 3D braided steel segments (8GB-RAM friendly)
+
+	-- M1 Swing / Grapple (0 Energy on Terrain, 1.2s CD)
+	m1 = {
+		name = "Harbor Talon Swing",
+		energyCostTerrain = 0,
+		cooldown = 1.2,
+		clawSpeed = 320,
+		maxRange = 240,
+		crosshairMagnetRadius = 3.5,
+		slingshotMinSpeed = 135,
+		slingshotMaxSpeed = 155,
+		seawaterRescueGraceSec = 0.6,
+	},
+
+	-- [Z] Pneumatic Zip-Blitz (Mastery Lv 1, 4s CD)
+	zMove = {
+		name = "Pneumatic Zip-Blitz",
+		masteryUnlock = 1,
+		cooldown = 4.0,
+		energyCost = 18,
+		zipSpeed = 175,
+		baseDamage = 34,
+		inheritsPathwayM1 = true,
+		forgeSavantBonus = 0.15,
+	},
+
+	-- [X] Whiplash Sky-Slam (Mastery Lv 15, 7.5s CD)
+	xMove = {
+		name = "Whiplash Sky-Slam",
+		masteryUnlock = 15,
+		cooldown = 7.5,
+		energyCost = 28,
+		antiAirYankRange = 110,
+		baseDamage = 52,
+		guardChip = true,
+		inheritsPathwayM1 = true,
+		forgeSavantBonus = 0.15,
+	},
+}
+
+return TingenHarborGrapple

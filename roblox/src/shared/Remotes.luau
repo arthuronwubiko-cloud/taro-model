@@ -7,17 +7,22 @@ local RunService = game:GetService("RunService")
 local FOLDER_NAME = "TarosRemotes"
 
 local EVENT_NAMES = {
-	"ClientReady",        -- Client -> Server: Request immediate StateSync & BossState after listeners connect
-	"CombatAction",       -- Client -> Server: Melee, Parry, Dodge, SprintStart/Stop, ToggleAura, SkillZ/X/C
-	"CombatFeedback",     -- Server -> Client: VFX, hit numbers, parry flash, stagger
-	"StateSync",          -- Server -> Client: Full player profile & resource snapshot
+	"ClientReady",        -- Client -> Server: Request immediate StateSync & ClockSnapshot
+	"CombatAction",       -- Client -> Server: Melee, Parry (R), Dodge (Q), Sprint, Haki (J/K), FlashStep (T), Skills (Z-G), HotbarSlot
+	"CombatFeedback",     -- Server -> Client: VFX, hit numbers, parry flash, stagger, buffered stun
+	"StateSync",          -- Server -> Client: Full player profile (Verits, Tarots, Aura, 10 Stats, Fruit, Pathway, Titles)
 	"BossState",          -- Server -> Client: Boss HP bar & phase state
-	"OpenStation",        -- Server -> Client: { station = "Pathways" | "SkillTree" | "Forge" | "Kiln" | "Harbor", stationPos = Vector3? }
-	"PathwayAction",      -- Client -> Server: { action = "Select" | "Ascend", pathway = string? }
-	"SkillTreeAction",    -- Client -> Server: { action = "Unlock" | "RefundLeaf" | "FullRespec", nodeId = string? }
-	"ForgeAction",        -- Client -> Server: { action = "Forge" | "Equip", weaponId = string }
-	"KilnAction",         -- Client -> Server: { action = "Smelt", recipeId = string }
-	"HarborAction",       -- Client -> Server: { action = "SpawnBoat" | "WarpIsland", islandId = string }
+	"ClockSync",          -- Server -> Client: 40-min Day/Night & 20-Day Phenomenon countdown
+	"OpenStation",        -- Server -> Client: Station modal trigger
+	"PathwayAction",      -- Client -> Server: RollGacha, AscendDemigod, ErasePathway
+	"FruitAction",        -- Client -> Server: RollGacha, BuyStock, BuyPerm, EquipPerm, ConsumePhysical, EraseFruit
+	"StatAction",         -- Client -> Server: Allocate (10 stats, 9 pts/lvl), Refund (2,500 Tarots)
+	"WeaponAction",       -- Client -> Server: BuyFromSwordSeller (Verits V|), Equip
+	"QuestAction",        -- Client -> Server: Accept, Abandon
+	"HarborAction",       -- Client -> Server: SpawnBoat (6 tiers), SetHomePoint, WarpIsland
+	"TitleAction",        -- Client -> Server: Equip, Unequip, TogglePlainWhite (Title Specialist NPC only)
+	"TitleUnlocked",      -- Server -> Client: Non-vocal Blox-Fruits slide-in Title Unlocked banner
+	"PromoCodeAction",    -- Client -> Server: Redeem ("FIRSTSEA", "VERITBOOST", "TAROTS500", "STATRESET", "AURA2X")
 	"ToastMessage",       -- Server -> Client: { text = string, color = Color3? }
 }
 

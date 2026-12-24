@@ -1,0 +1,254 @@
+--!strict
+-- Unified Client Controller for:
+--   1. Dedicated OverheadTitleGui (BillboardGui, MaxDistance = 140, UIGradient shimmer, Plain-White toggle)
+--   2. Single TextChatService.OnIncomingMessage + OnChatWindowAdded binding (server-authoritative attributes)
+--   3. Non-vocal Blox-Fruits-style slide-in TITLE UNLOCKED banner + crystalline-brass chime SFX
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local TextChatService = game:GetService("TextChatService")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local TitleRegistry = require(Shared:WaitForChild("TitleRegistry"))
+
+local ChatAndOverheadTitleController = {}
+
+local shimmerGradients: { UIGradient } = {}
+
+local function applyShimmer(parent: GuiObject, hex1: string, hex2: string)
+	local old = parent:FindFirstChildOfClass("UIGradient")
+	if old then old:Destroy() end
+	if hex2 == "" then
+		return
+	end
+	local c1 = TitleRegistry.hexToColor3(hex1)
+	local c2 = TitleRegistry.hexToColor3(hex2)
+	local grad = Instance.new("UIGradient")
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, c1),
+		ColorSequenceKeypoint.new(0.5, c2),
+		ColorSequenceKeypoint.new(1, c1),
+	})
+	grad.Parent = parent
+	table.insert(shimmerGradients, grad)
+end
+
+-- 1. Dedicated OverheadTitleGui above every player's Head (MaxDistance = 140)
+local function updatePlayerOverhead(targetPlayer: Player)
+	local char = targetPlayer.Character
+	if not char then return end
+	local head = char:FindFirstChild("Head")
+	if not head or not head:IsA("BasePart") then return end
+
+	local titleText = tostring(targetPlayer:GetAttribute("EquippedTitleText") or "")
+	local titleHex = tostring(targetPlayer:GetAttribute("EquippedTitleHex") or "#FFFFFF")
+	local gradHex2 = tostring(targetPlayer:GetAttribute("EquippedTitleGradientHex") or "")
+
+	local existing = head:FindFirstChild("OverheadTitleGui") :: BillboardGui?
+	if titleText == "" then
+		if existing then existing:Destroy() end
+		return
+	end
+
+	if not existing then
+		existing = Instance.new("BillboardGui")
+		existing.Name = "OverheadTitleGui"
+		existing.Size = UDim2.fromOffset(260, 32)
+		existing.StudsOffset = Vector3.new(0, 2.7, 0)
+		existing.AlwaysOnTop = false
+		existing.MaxDistance = 140
+		existing.Adornee = head
+		existing.Parent = head
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "TitleLabel"
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamBlack
+		lbl.TextScaled = true
+		lbl.TextStrokeTransparency = 0.2
+		lbl.Parent = existing
+	end
+
+	local lbl = existing:FindFirstChild("TitleLabel") :: TextLabel?
+	if lbl then
+		lbl.Text = "[" .. titleText .. "]"
+		lbl.TextColor3 = if gradHex2 ~= "" then Color3.new(1, 1, 1) else TitleRegistry.hexToColor3(titleHex)
+		applyShimmer(lbl, titleHex, gradHex2)
+	end
+end
+
+local function watchPlayer(targetPlayer: Player)
+	targetPlayer.CharacterAdded:Connect(function()
+		task.defer(function()
+			updatePlayerOverhead(targetPlayer)
+		end)
+	end)
+	targetPlayer:GetAttributeChangedSignal("EquippedTitleText"):Connect(function()
+		updatePlayerOverhead(targetPlayer)
+	end)
+	targetPlayer:GetAttributeChangedSignal("EquippedTitleHex"):Connect(function()
+		updatePlayerOverhead(targetPlayer)
+	end)
+	targetPlayer:GetAttributeChangedSignal("EquippedTitleGradientHex"):Connect(function()
+		updatePlayerOverhead(targetPlayer)
+	end)
+	if targetPlayer.Character then
+		updatePlayerOverhead(targetPlayer)
+	end
+end
+
+-- 2. Single Unified TextChatService Prefix & Gradient Binding
+local function initTextChat()
+	TextChatService.OnIncomingMessage = function(message: TextChatMessage): TextChatMessageProperties
+		local props = Instance.new("TextChatMessageProperties")
+		if message.TextSource then
+			local sender = Players:GetPlayerByUserId(message.TextSource.UserId)
+			if sender then
+				local titleText = tostring(sender:GetAttribute("EquippedTitleText") or "")
+				local titleHex = tostring(sender:GetAttribute("EquippedTitleHex") or "#FFFFFF")
+				if titleText ~= "" then
+					props.PrefixText = string.format(
+						'<font color="%s"><b>[%s]</b></font> %s',
+						titleHex,
+						titleText,
+						message.PrefixText
+					)
+				end
+			end
+		end
+		return props
+	end
+
+	-- Animated UIGradient shimmer on Mythical / Arch-Sequence chat prefixes
+	TextChatService.OnChatWindowAdded = function(message: TextChatMessage): ChatWindowMessageProperties
+		local props = Instance.new("ChatWindowMessageProperties")
+		if message.TextSource then
+			local sender = Players:GetPlayerByUserId(message.TextSource.UserId)
+			if sender then
+				local gradHex2 = tostring(sender:GetAttribute("EquippedTitleGradientHex") or "")
+				local titleHex = tostring(sender:GetAttribute("EquippedTitleHex") or "#FFFFFF")
+				if gradHex2 ~= "" then
+					local prefixProps = Instance.new("ChatWindowMessageProperties")
+					local grad = Instance.new("UIGradient")
+					local c1 = TitleRegistry.hexToColor3(titleHex)
+					local c2 = TitleRegistry.hexToColor3(gradHex2)
+					grad.Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, c1),
+						ColorSequenceKeypoint.new(0.5, c2),
+						ColorSequenceKeypoint.new(1, c1),
+					})
+					grad.Parent = prefixProps
+					table.insert(shimmerGradients, grad)
+					props.PrefixTextProperties = prefixProps
+				end
+			end
+		end
+		return props
+	end
+end
+
+-- 3. Non-Vocal Blox-Fruits Slide-In Banner + Crystalline-Brass Chime SFX
+local function showUnlockBanner(payload: any)
+	if typeof(payload) ~= "table" then return end
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local gui = playerGui:FindFirstChild("TarosTitleBannerGui") :: ScreenGui?
+	if not gui then
+		gui = Instance.new("ScreenGui")
+		gui.Name = "TarosTitleBannerGui"
+		gui.ResetOnSpawn = false
+		gui.DisplayOrder = 50
+		gui.Parent = playerGui
+	end
+
+	local banner = Instance.new("Frame")
+	banner.Size = UDim2.fromOffset(480, 62)
+	banner.Position = UDim2.new(0.5, -240, 0, -76)
+	banner.BackgroundColor3 = Color3.fromRGB(14, 16, 26)
+	banner.BackgroundTransparency = 0.08
+	banner.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = banner
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = TitleRegistry.hexToColor3(tostring(payload.hex or "#FFD700"))
+	stroke.Thickness = 2
+	stroke.Parent = banner
+
+	local sub = Instance.new("TextLabel")
+	sub.Position = UDim2.fromOffset(12, 6)
+	sub.Size = UDim2.new(1, -24, 0, 18)
+	sub.BackgroundTransparency = 1
+	sub.Font = Enum.Font.GothamBlack
+	sub.TextSize = 12
+	sub.TextColor3 = Color3.fromRGB(245, 206, 98)
+	sub.Text = "TITLE UNLOCKED"
+	sub.Parent = banner
+
+	local main = Instance.new("TextLabel")
+	main.Position = UDim2.fromOffset(12, 24)
+	main.Size = UDim2.new(1, -24, 0, 30)
+	main.BackgroundTransparency = 1
+	main.Font = Enum.Font.GothamBlack
+	main.TextSize = 18
+	main.TextColor3 = if payload.gradientHex2 then Color3.new(1, 1, 1) else TitleRegistry.hexToColor3(tostring(payload.hex or "#FFFFFF"))
+	main.Text = string.format("[%s] %s", tostring(payload.number or ""), tostring(payload.name or ""))
+	main.Parent = banner
+	if typeof(payload.gradientHex2) == "string" and payload.gradientHex2 ~= "" then
+		applyShimmer(main, tostring(payload.hex or "#FFD700"), payload.gradientHex2)
+	end
+
+	-- Non-vocal crystalline chime SFX
+	local sfx = Instance.new("Sound")
+	sfx.SoundId = "rbxassetid://9114222045"
+	sfx.Volume = 0.45
+	sfx.Parent = SoundService
+	sfx:Play()
+	sfx.Ended:Connect(function() sfx:Destroy() end)
+
+	TweenService:Create(banner, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Position = UDim2.new(0.5, -240, 0, 44),
+	}):Play()
+
+	task.delay(4.2, function()
+		if banner and banner.Parent then
+			local out = TweenService:Create(banner, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Position = UDim2.new(0.5, -240, 0, -76),
+			})
+			out:Play()
+			out.Completed:Connect(function()
+				banner:Destroy()
+			end)
+		end
+	end)
+end
+
+function ChatAndOverheadTitleController.init()
+	initTextChat()
+
+	Players.PlayerAdded:Connect(watchPlayer)
+	for _, p in ipairs(Players:GetPlayers()) do
+		watchPlayer(p)
+	end
+
+	Remotes.getEvent("TitleUnlocked").OnClientEvent:Connect(showUnlockBanner)
+
+	-- Animate shimmer gradients smoothly
+	RunService.RenderStepped:Connect(function()
+		local offset = math.sin(os.clock() * 1.8) * 0.45
+		for i = #shimmerGradients, 1, -1 do
+			local g = shimmerGradients[i]
+			if g and g.Parent then
+				g.Offset = Vector2.new(offset, 0)
+			else
+				table.remove(shimmerGradients, i)
+			end
+		end
+	end)
+end
+
+return ChatAndOverheadTitleController

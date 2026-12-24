@@ -1,102 +1,453 @@
 --!strict
--- Fixed Archipelago Configuration (Blox Fruits style: exactly 5 distinct islands on an ocean, no infinite generator)
+-- First Sea Master Archipelago: #0 Sanctuary of the Tarot + #1..#20 Progression Islands (Lv 1 -> Lv 1,850)
+-- + #21..#26 Vaulted Timed Phenomena (20-Day Master Clock) + 6-Tier Boat Catalog
+
+export type IslandShape =
+	"CrescentLagoon"
+	| "ChainedIslets"
+	| "JaggedPeninsula"
+	| "SplitGorge"
+	| "RingAtoll"
+	| "FloatingArchipelago"
 
 export type IslandDef = {
+	index: number,
 	id: string,
 	name: string,
-	subtitle: string,
+	minLevel: number,
+	maxLevel: number,
 	center: Vector3,
 	radius: number,
-	warpPos: Vector3,
-	dockPos: Vector3,
-	boatSpawnPos: Vector3,
+	shape: IslandShape,
+	hasCaves: boolean,
+	isSafeZone: boolean,
+	bossPathway: string?,
+	bossName: string?,
+	fakeWallSecret: string?,
+	sanctuaryId: number?,
 	topColor: Color3,
 	shoreColor: Color3,
 	topMaterial: Enum.Material,
 	accentColor: Color3,
+	gravityMult: number,
+	seed: number,
+}
+
+export type PhenomenonDef = {
+	index: number,
+	id: string,
+	name: string,
+	center: Vector3,
+	radius: number,
+	activeDays: { number },
+	isSafeZone: boolean,
+	specialNpc: string?,
+	accentColor: Color3,
+	desc: string,
+}
+
+export type BoatTier = {
+	id: string,
+	name: string,
+	veritPrice: number,
+	speed: number,
+	hullLength: number,
+	hullColor: Color3,
+	sailColor: Color3,
+	hasSkyTrenchCrystal: boolean,
+	gamepassOptional: boolean,
 }
 
 local Islands = {}
 
-Islands.MAX_ISLANDS = 5
 Islands.OCEAN_Y = -4
+Islands.TOTAL_PERMANENT = 21 -- #0..#20
 
-Islands.LIST = {
+-- 6-Tier Blox-Fruits-Mirrored Boat Catalog (Available at EVERY island dock #0..#20)
+Islands.BOAT_TIERS: { BoatTier } = {
 	{
-		id = "dawnlight_hub",
-		name = "Dawnlight Starter Island",
-		subtitle = "Safe Hub · Constellation Sage · Harbor",
-		center = Vector3.new(0, 0, 0),
-		radius = 62,
-		warpPos = Vector3.new(0, 4, 24),
-		dockPos = Vector3.new(0, 2, -62),
-		boatSpawnPos = Vector3.new(0, -2.5, -78),
-		topColor = Color3.fromRGB(68, 132, 74),
-		shoreColor = Color3.fromRGB(218, 198, 146),
-		topMaterial = Enum.Material.Grass,
-		accentColor = Color3.fromRGB(245, 206, 98),
+		id = "dinghy",
+		name = "Dinghy / Rowboat",
+		veritPrice = 0,
+		speed = 55,
+		hullLength = 12,
+		hullColor = Color3.fromRGB(122, 82, 48),
+		sailColor = Color3.fromRGB(238, 232, 218),
+		hasSkyTrenchCrystal = false,
+		gamepassOptional = false,
 	},
 	{
-		id = "pathway_shrine",
-		name = "Isle of the 30 Paths",
-		subtitle = "Pathway Awakening Shrine · Oracle Vespera",
-		center = Vector3.new(-240, 0, -150),
-		radius = 52,
-		warpPos = Vector3.new(-240, 4, -122),
-		dockPos = Vector3.new(-194, 2, -124),
-		boatSpawnPos = Vector3.new(-178, -2.5, -116),
-		topColor = Color3.fromRGB(62, 54, 96),
-		shoreColor = Color3.fromRGB(162, 152, 186),
-		topMaterial = Enum.Material.Marble,
-		accentColor = Color3.fromRGB(178, 122, 255),
+		id = "sloop",
+		name = "Sloop",
+		veritPrice = 300,
+		speed = 70,
+		hullLength = 16,
+		hullColor = Color3.fromRGB(108, 70, 40),
+		sailColor = Color3.fromRGB(246, 240, 224),
+		hasSkyTrenchCrystal = false,
+		gamepassOptional = false,
 	},
 	{
-		id = "ironforge_isle",
-		name = "Ironforge & Kiln Isle",
-		subtitle = "Blacksmith Forge & Alloy Smeltery Kiln",
-		center = Vector3.new(240, 0, -150),
-		radius = 54,
-		warpPos = Vector3.new(240, 4, -122),
-		dockPos = Vector3.new(192, 2, -124),
-		boatSpawnPos = Vector3.new(176, -2.5, -116),
-		topColor = Color3.fromRGB(78, 66, 62),
-		shoreColor = Color3.fromRGB(58, 52, 54),
-		topMaterial = Enum.Material.Slate,
-		accentColor = Color3.fromRGB(255, 138, 46),
+		id = "brigantine",
+		name = "Brigantine",
+		veritPrice = 1500,
+		speed = 85,
+		hullLength = 22,
+		hullColor = Color3.fromRGB(88, 56, 36),
+		sailColor = Color3.fromRGB(235, 224, 198),
+		hasSkyTrenchCrystal = false,
+		gamepassOptional = false,
 	},
 	{
-		id = "ashen_outpost",
-		name = "Ashen Outpost Island",
-		subtitle = "Lv. 1-10 Combat · Ashen Marauders",
-		center = Vector3.new(-145, 0, -355),
-		radius = 58,
-		warpPos = Vector3.new(-145, 4, -314),
-		dockPos = Vector3.new(-145, 2, -296),
-		boatSpawnPos = Vector3.new(-145, -2.5, -280),
-		topColor = Color3.fromRGB(92, 74, 62),
-		shoreColor = Color3.fromRGB(142, 118, 92),
-		topMaterial = Enum.Material.Ground,
-		accentColor = Color3.fromRGB(238, 94, 52),
+		id = "grand_brigade",
+		name = "Grand Brigade",
+		veritPrice = 4000,
+		speed = 95,
+		hullLength = 28,
+		hullColor = Color3.fromRGB(68, 46, 34),
+		sailColor = Color3.fromRGB(245, 206, 98),
+		hasSkyTrenchCrystal = false,
+		gamepassOptional = false,
 	},
 	{
-		id = "titan_sanctum",
-		name = "Titan's Sanctum (Boss)",
-		subtitle = "Trial Boss · Taros Element Titan",
-		center = Vector3.new(145, 0, -365),
-		radius = 64,
-		warpPos = Vector3.new(145, 4, -318),
-		dockPos = Vector3.new(145, 2, -300),
-		boatSpawnPos = Vector3.new(145, -2.5, -284),
-		topColor = Color3.fromRGB(48, 40, 54),
-		shoreColor = Color3.fromRGB(36, 30, 42),
-		topMaterial = Enum.Material.Basalt,
-		accentColor = Color3.fromRGB(255, 96, 36),
+		id = "cannon_galleon",
+		name = "Cannon Galleon",
+		veritPrice = 5000,
+		speed = 102,
+		hullLength = 34,
+		hullColor = Color3.fromRGB(52, 38, 34),
+		sailColor = Color3.fromRGB(186, 46, 54),
+		hasSkyTrenchCrystal = true,
+		gamepassOptional = false,
+	},
+	{
+		id = "sentinel_speedboat",
+		name = "Sentinel Luxury Speedboat",
+		veritPrice = 1000000,
+		speed = 145,
+		hullLength = 24,
+		hullColor = Color3.fromRGB(224, 230, 242),
+		sailColor = Color3.fromRGB(72, 212, 255),
+		hasSkyTrenchCrystal = true,
+		gamepassOptional = true,
 	},
 }
+
+-- 21 Permanent First Sea Islands (#0 Center Safe Hub + #1..#20 Progression Islands)
+Islands.LIST: { IslandDef } = {
+	-- #0 Peaceful Center Hub (NOT Starter Spawn!)
+	{
+		index = 0, id = "sanctuary_tarot", name = "Sanctuary of the Tarot",
+		minLevel = 0, maxLevel = 0, center = Vector3.new(0, 0, 0), radius = 135,
+		shape = "CrescentLagoon", hasCaves = false, isSafeZone = true,
+		bossPathway = nil, bossName = nil, fakeWallSecret = nil, sanctuaryId = nil,
+		topColor = Color3.fromRGB(228, 224, 214), shoreColor = Color3.fromRGB(232, 214, 170),
+		topMaterial = Enum.Material.Marble, accentColor = Color3.fromRGB(245, 206, 98),
+		gravityMult = 1.0, seed = 100,
+	},
+	-- #1 True Level 1 Starter Spawn (Lv 1-25)
+	{
+		index = 1, id = "tingen_docks", name = "Tethered Docks of Tingen",
+		minLevel = 1, maxLevel = 25, center = Vector3.new(-3400, 0, 1800), radius = 115,
+		shape = "ChainedIslets", hasCaves = false, isSafeZone = true,
+		bossPathway = "Seer of Fog", bossName = "Gray Fog Diviner",
+		fakeWallSecret = "Starter Sword Seller (Cutlass, Katana, Dual Katana)", sanctuaryId = nil,
+		topColor = Color3.fromRGB(78, 86, 96), shoreColor = Color3.fromRGB(168, 158, 134),
+		topMaterial = Enum.Material.Cobblestone, accentColor = Color3.fromRGB(207, 216, 220),
+		gravityMult = 0.85, seed = 101,
+	},
+	-- #2 (Lv 25-55)
+	{
+		index = 2, id = "windmill_terrace", name = "Windmill Gale-Terrace",
+		minLevel = 25, maxLevel = 55, center = Vector3.new(-1600, 0, 2900), radius = 110,
+		shape = "JaggedPeninsula", hasCaves = false, isSafeZone = false,
+		bossPathway = "Ash Nomad", bossName = "Cinder Gale Raider",
+		fakeWallSecret = "Air-Jump & Buso Haki Teacher", sanctuaryId = nil,
+		topColor = Color3.fromRGB(74, 138, 76), shoreColor = Color3.fromRGB(218, 198, 146),
+		topMaterial = Enum.Material.Grass, accentColor = Color3.fromRGB(255, 118, 52),
+		gravityMult = 1.0, seed = 102,
+	},
+	-- #3 (Lv 55-95)
+	{
+		index = 3, id = "smog_foundry", name = "Ironclad Smog-Foundry",
+		minLevel = 55, maxLevel = 95, center = Vector3.new(1750, 0, 2750), radius = 118,
+		shape = "ChainedIslets", hasCaves = false, isSafeZone = false,
+		bossPathway = "Forge Savant", bossName = "Foundry Savant Overseer",
+		fakeWallSecret = "Fake Boiler Wall: Pipe, Gauntlets & Flash-Step Teacher", sanctuaryId = nil,
+		topColor = Color3.fromRGB(72, 66, 68), shoreColor = Color3.fromRGB(58, 54, 56),
+		topMaterial = Enum.Material.Slate, accentColor = Color3.fromRGB(224, 159, 62),
+		gravityMult = 1.0, seed = 103,
+	},
+	-- #4 (Lv 95-145)
+	{
+		index = 4, id = "mangrove_fen", name = "Whispering Mangrove Fen",
+		minLevel = 95, maxLevel = 145, center = Vector3.new(3300, 0, 950), radius = 122,
+		shape = "SplitGorge", hasCaves = false, isSafeZone = false,
+		bossPathway = "Verdant Matron", bossName = "Briar Matron",
+		fakeWallSecret = "Fake Root Wall: Awakener Sanctuary I", sanctuaryId = 1,
+		topColor = Color3.fromRGB(48, 98, 66), shoreColor = Color3.fromRGB(88, 76, 58),
+		topMaterial = Enum.Material.Mud, accentColor = Color3.fromRGB(149, 213, 178),
+		gravityMult = 1.0, seed = 104,
+	},
+	-- #5 (Lv 145-205) [HAS CAVES]
+	{
+		index = 5, id = "astrolabe_atoll", name = "Brass Astrolabe Atoll",
+		minLevel = 145, maxLevel = 205, center = Vector3.new(2550, 0, -2350), radius = 126,
+		shape = "RingAtoll", hasCaves = true, isSafeZone = false,
+		bossPathway = "Ivory Scholar", bossName = "Grand Astrolabe Magister",
+		fakeWallSecret = "Fake Library Wall: Observation Haki Master (750k V|) & Sanctuary II", sanctuaryId = 2,
+		topColor = Color3.fromRGB(224, 214, 184), shoreColor = Color3.fromRGB(186, 156, 92),
+		topMaterial = Enum.Material.Marble, accentColor = Color3.fromRGB(201, 162, 39),
+		gravityMult = 1.0, seed = 105,
+	},
+	-- #6 (Lv 205-275)
+	{
+		index = 6, id = "baratie_galley", name = "Baratie Wreck Galley",
+		minLevel = 205, maxLevel = 275, center = Vector3.new(-1550, 0, -3050), radius = 115,
+		shape = "ChainedIslets", hasCaves = false, isSafeZone = true,
+		bossPathway = "Gilded Miser", bossName = "Auric Buccaneer Baron",
+		fakeWallSecret = "Fake Galley Wall: Tier-1 Style Master & Dual-Blade Seller", sanctuaryId = nil,
+		topColor = Color3.fromRGB(122, 86, 56), shoreColor = Color3.fromRGB(192, 172, 132),
+		topMaterial = Enum.Material.WoodPlanks, accentColor = Color3.fromRGB(255, 215, 0),
+		gravityMult = 1.0, seed = 106,
+	},
+	-- #7 (Lv 275-355) [HAS CAVES]
+	{
+		index = 7, id = "alabaster_dunes", name = "Shattered Alabaster Dunes",
+		minLevel = 275, maxLevel = 355, center = Vector3.new(-5400, 0, -1400), radius = 132,
+		shape = "SplitGorge", hasCaves = true, isSafeZone = false,
+		bossPathway = "Mirage Dancer", bossName = "Fata Morgana Queen",
+		fakeWallSecret = "Fake Sandstone Mural: Awakener Sanctuary III", sanctuaryId = 3,
+		topColor = Color3.fromRGB(232, 206, 156), shoreColor = Color3.fromRGB(218, 186, 128),
+		topMaterial = Enum.Material.Sand, accentColor = Color3.fromRGB(244, 162, 97),
+		gravityMult = 0.78, seed = 107,
+	},
+	-- #8 (Lv 355-440)
+	{
+		index = 8, id = "aegis_bastion", name = "Aegis Bastion Fortress",
+		minLevel = 355, maxLevel = 440, center = Vector3.new(-5100, 0, 3400), radius = 128,
+		shape = "JaggedPeninsula", hasCaves = false, isSafeZone = false,
+		bossPathway = "Law Arbiter", bossName = "High Disciplinary Paladin",
+		fakeWallSecret = "Master Sword Seller (Dual-Headed Blade)", sanctuaryId = nil,
+		topColor = Color3.fromRGB(98, 104, 122), shoreColor = Color3.fromRGB(72, 76, 88),
+		topMaterial = Enum.Material.Slate, accentColor = Color3.fromRGB(255, 183, 3),
+		gravityMult = 1.15, seed = 108,
+	},
+	-- #9 (Lv 440-530)
+	{
+		index = 9, id = "inverted_canopy", name = "The Inverted Canopy",
+		minLevel = 440, maxLevel = 530, center = Vector3.new(-800, 0, 5800), radius = 124,
+		shape = "FloatingArchipelago", hasCaves = false, isSafeZone = false,
+		bossPathway = "Thorn Penitent", bossName = "Iron-Rose Flagellant",
+		fakeWallSecret = "Fake Bark Wall: Awakener Sanctuary IV", sanctuaryId = 4,
+		topColor = Color3.fromRGB(62, 94, 62), shoreColor = Color3.fromRGB(76, 56, 44),
+		topMaterial = Enum.Material.Grass, accentColor = Color3.fromRGB(229, 56, 59),
+		gravityMult = 0.9, seed = 109,
+	},
+	-- #10 (Lv 530-625)
+	{
+		index = 10, id = "marionette_theatre", name = "Marionette Theatre of Balam",
+		minLevel = 530, maxLevel = 625, center = Vector3.new(4300, 0, 4400), radius = 130,
+		shape = "SplitGorge", hasCaves = false, isSafeZone = false,
+		bossPathway = "Fate Spinner", bossName = "Quicksilver Conductor",
+		fakeWallSecret = "Fake Curtain: Style Master & Awakener Sanctuary V", sanctuaryId = 5,
+		topColor = Color3.fromRGB(92, 42, 54), shoreColor = Color3.fromRGB(62, 54, 68),
+		topMaterial = Enum.Material.Slate, accentColor = Color3.fromRGB(229, 231, 235),
+		gravityMult = 1.0, seed = 110,
+	},
+	-- #11 (Lv 625-725) [HAS CAVES]
+	{
+		index = 11, id = "titan_turtle", name = "Petrified Titan-Turtle",
+		minLevel = 625, maxLevel = 725, center = Vector3.new(6300, 0, 600), radius = 134,
+		shape = "RingAtoll", hasCaves = true, isSafeZone = false,
+		bossPathway = "Arcane Hermit", bossName = "Constellation Sage",
+		fakeWallSecret = "Fake Carapace Wall: Bisento Seller & Awakener Sanctuary VI", sanctuaryId = 6,
+		topColor = Color3.fromRGB(84, 96, 86), shoreColor = Color3.fromRGB(64, 72, 68),
+		topMaterial = Enum.Material.Rock, accentColor = Color3.fromRGB(76, 201, 240),
+		gravityMult = 0.85, seed = 111,
+	},
+	-- #12 (Lv 725-830)
+	{
+		index = 12, id = "cathedral_leodero", name = "Forsaken Cathedral of Leodero",
+		minLevel = 725, maxLevel = 830, center = Vector3.new(5400, 0, -4100), radius = 132,
+		shape = "ChainedIslets", hasCaves = false, isSafeZone = false,
+		bossPathway = "Tempest Sovereign", bossName = "Leodero Storm Prelate",
+		fakeWallSecret = nil, sanctuaryId = nil,
+		topColor = Color3.fromRGB(48, 62, 86), shoreColor = Color3.fromRGB(38, 48, 68),
+		topMaterial = Enum.Material.Basalt, accentColor = Color3.fromRGB(0, 119, 182),
+		gravityMult = 0.92, seed = 112,
+	},
+	-- #13 (Lv 830-940) [HAS CAVES]
+	{
+		index = 13, id = "bone_caldera", name = "Bone-Forge Caldera",
+		minLevel = 830, maxLevel = 940, center = Vector3.new(900, 0, -6400), radius = 136,
+		shape = "RingAtoll", hasCaves = true, isSafeZone = false,
+		bossPathway = "War Marshal", bossName = "Iron-Blooded War Marshal",
+		fakeWallSecret = "Fake Basalt Wall: Obsidian Greatsword & Awakener Sanctuary VII", sanctuaryId = 7,
+		topColor = Color3.fromRGB(62, 42, 40), shoreColor = Color3.fromRGB(44, 34, 34),
+		topMaterial = Enum.Material.Basalt, accentColor = Color3.fromRGB(217, 4, 41),
+		gravityMult = 1.0, seed = 113,
+	},
+	-- #14 (Lv 940-1,055) [HAS CAVES]
+	{
+		index = 14, id = "cryo_glacier", name = "Cryo-Prism Glacier",
+		minLevel = 940, maxLevel = 1055, center = Vector3.new(-4200, 0, -5400), radius = 132,
+		shape = "SplitGorge", hasCaves = true, isSafeZone = false,
+		bossPathway = "Waking Dreamer", bossName = "Lucid Glacier Architect",
+		fakeWallSecret = "Fake Frost Wall: Tier-2 Fighting Style Master", sanctuaryId = nil,
+		topColor = Color3.fromRGB(186, 224, 248), shoreColor = Color3.fromRGB(142, 192, 232),
+		topMaterial = Enum.Material.Ice, accentColor = Color3.fromRGB(205, 180, 219),
+		gravityMult = 1.0, seed = 114,
+	},
+	-- #15 (Lv 1,055-1,175) [HAS CAVES]
+	{
+		index = 15, id = "moonlit_reef", name = "Moonlit Blood-Reef",
+		minLevel = 1055, maxLevel = 1175, center = Vector3.new(-9200, 0, -2600), radius = 136,
+		shape = "CrescentLagoon", hasCaves = true, isSafeZone = false,
+		bossPathway = "Crimson Lunar", bossName = "Scarlet Moon Sovereign",
+		fakeWallSecret = "Fake Coral Wall: Awakener Sanctuary VIII", sanctuaryId = 8,
+		topColor = Color3.fromRGB(82, 34, 48), shoreColor = Color3.fromRGB(128, 52, 68),
+		topMaterial = Enum.Material.Rock, accentColor = Color3.fromRGB(255, 10, 84),
+		gravityMult = 1.0, seed = 115,
+	},
+	-- #16 (Lv 1,175-1,300)
+	{
+		index = 16, id = "sky_trench", name = "Shattered Sky-Trench",
+		minLevel = 1175, maxLevel = 1300, center = Vector3.new(-7400, 0, 6200), radius = 130,
+		shape = "SplitGorge", hasCaves = false, isSafeZone = false,
+		bossPathway = "Rift Walker", bossName = "Horizon Planeswalker",
+		fakeWallSecret = nil, sanctuaryId = nil,
+		topColor = Color3.fromRGB(48, 38, 76), shoreColor = Color3.fromRGB(68, 56, 102),
+		topMaterial = Enum.Material.Slate, accentColor = Color3.fromRGB(0, 245, 212),
+		gravityMult = 0.85, seed = 116,
+	},
+	-- #17 (Lv 1,300-1,430)
+	{
+		index = 17, id = "impel_spire", name = "Impel Spire Sea-Prison",
+		minLevel = 1300, maxLevel = 1430, center = Vector3.new(2600, 0, 9200), radius = 136,
+		shape = "JaggedPeninsula", hasCaves = false, isSafeZone = false,
+		bossPathway = "Soul Broker", bossName = "Grand Contract Warden",
+		fakeWallSecret = "Warden Seller (Eclipse Katana & Shadow-Reaper Claws)", sanctuaryId = nil,
+		topColor = Color3.fromRGB(44, 48, 58), shoreColor = Color3.fromRGB(36, 38, 46),
+		topMaterial = Enum.Material.Basalt, accentColor = Color3.fromRGB(0, 245, 212),
+		gravityMult = 1.2, seed = 117,
+	},
+	-- #18 (Lv 1,430-1,565)
+	{
+		index = 18, id = "wano_crag", name = "Emerald Scale Wano-Crag",
+		minLevel = 1430, maxLevel = 1565, center = Vector3.new(9600, 0, 3200), radius = 142,
+		shape = "ChainedIslets", hasCaves = false, isSafeZone = false,
+		bossPathway = "Dusk Colossus", bossName = "Silver-Dusk Giant King",
+		fakeWallSecret = "Fake Waterfall Curtain: Mythical Wano Tri-Blade, Dragonsteel Blade & Sanctuary IX", sanctuaryId = 9,
+		topColor = Color3.fromRGB(54, 118, 78), shoreColor = Color3.fromRGB(96, 86, 76),
+		topMaterial = Enum.Material.Grass, accentColor = Color3.fromRGB(247, 127, 0),
+		gravityMult = 1.0, seed = 118,
+	},
+	-- #19 (Lv 1,565-1,705) [HAS CAVES]
+	{
+		index = 19, id = "biolume_abyss", name = "Aberrant Biolume Abyss",
+		minLevel = 1565, maxLevel = 1705, center = Vector3.new(8200, 0, -6800), radius = 140,
+		shape = "RingAtoll", hasCaves = true, isSafeZone = false,
+		bossPathway = "Shadow Sovereign", bossName = "True Umbral Monarch",
+		fakeWallSecret = "Fake Mycelium Wall: Secret Martial Master", sanctuaryId = nil,
+		topColor = Color3.fromRGB(36, 30, 56), shoreColor = Color3.fromRGB(28, 22, 42),
+		topMaterial = Enum.Material.Basalt, accentColor = Color3.fromRGB(224, 170, 255),
+		gravityMult = 0.95, seed = 119,
+	},
+	-- #20 (Lv 1,705-1,850)
+	{
+		index = 20, id = "sefirah_throne", name = "Sefirah Astral Throne",
+		minLevel = 1705, maxLevel = 1850, center = Vector3.new(0, 0, -10800), radius = 155,
+		shape = "FloatingArchipelago", hasCaves = false, isSafeZone = false,
+		bossPathway = "Star Magistrate", bossName = "Chronos & Star Magistrate",
+		fakeWallSecret = "Fake Astral Pillar: Awakener Sanctuary X & Second-Sea Awakening Preview Chamber", sanctuaryId = 10,
+		topColor = Color3.fromRGB(218, 214, 228), shoreColor = Color3.fromRGB(168, 154, 192),
+		topMaterial = Enum.Material.Marble, accentColor = Color3.fromRGB(255, 170, 0),
+		gravityMult = 0.82, seed = 120,
+	},
+}
+
+-- 6 Vaulted Timed Phenomena (#21..#26) — Locked in ServerStorage.VaultedPhenomena when closed!
+Islands.PHENOMENA: { PhenomenonDef } = {
+	{
+		index = 21, id = "floating_bazaar", name = "Floating Black-Market Bazaar",
+		center = Vector3.new(0, 0, 14500), radius = 110,
+		activeDays = { 0, 5, 10, 15 }, isSafeZone = true,
+		specialNpc = "Black-Market Auctioneer (Verits & Tarots)",
+		accentColor = Color3.fromRGB(255, 215, 0),
+		desc = "Every 5 Days (Days 0, 5, 10, 15): Safe-Zone Verit & Tarot Auctions.",
+	},
+	{
+		index = 22, id = "calderon_graveyard", name = "Calderon's Drifting Graveyard",
+		center = Vector3.new(-25800, 0, -25800), radius = 135,
+		activeDays = { 2 }, isSafeZone = false,
+		specialNpc = "PATHWAY ERASER NPC",
+		accentColor = Color3.fromRGB(82, 183, 136),
+		desc = "Day 2 (Extreme NW Rim): Ghost-ship Tarot chests & Pathway Eraser NPC.",
+	},
+	{
+		index = 23, id = "boiling_salt_flats", name = "The Boiling Salt-Flats & Mirage Geysers",
+		center = Vector3.new(0, 0, 33000), radius = 140,
+		activeDays = { 7 }, isSafeZone = false,
+		specialNpc = "Salt-Flat Tarot Crystal Vents",
+		accentColor = Color3.fromRGB(255, 180, 92),
+		desc = "Day 7 (Far South Rim): Gravity-inverting steam pillars & Tarot crystal vents.",
+	},
+	{
+		index = 24, id = "leviathan_carcass", name = "The Leviathan Carcass",
+		center = Vector3.new(26200, 0, 26200), radius = 145,
+		activeDays = { 12 }, isSafeZone = false,
+		specialNpc = "FRUIT ERASER NPC",
+		accentColor = Color3.fromRGB(255, 78, 102),
+		desc = "Day 12 (Extreme SE Rim): Zero-G blood orbs, Tarot marrow nodes & Fruit Eraser NPC.",
+	},
+	{
+		index = 25, id = "aurora_ice_ribbon", name = "The Aurora Borealis Ice-Ribbon",
+		center = Vector3.new(24400, 0, -24400), radius = 135,
+		activeDays = { 17 }, isSafeZone = false,
+		specialNpc = "Aurora Sky-Highway Crystals",
+		accentColor = Color3.fromRGB(98, 245, 212),
+		desc = "Day 17 (Far NE Rim): Corkscrew aurora sky-highway & high-altitude Tarot caches.",
+	},
+	{
+		index = 26, id = "grand_clock_chronos", name = "The Grand Clock of Chronos",
+		center = Vector3.new(-26800, 0, 26800), radius = 150,
+		activeDays = { 4, 9, 14, 19 }, isSafeZone = false,
+		specialNpc = "Chronos Apex Clocktower Vault",
+		accentColor = Color3.fromRGB(255, 224, 112),
+		desc = "48h/27h Apex Event snapped to quiet Days 4/9/14/19: 1,200-stud rising clocktower.",
+	},
+}
+
+function Islands.getDockPosition(isl: IslandDef): Vector3
+	local toCenter = Vector3.new(-isl.center.X, 0, -isl.center.Z)
+	local dir = if toCenter.Magnitude > 1 then toCenter.Unit else Vector3.new(0, 0, -1)
+	return isl.center + dir * (isl.radius + 8) + Vector3.new(0, 2, 0)
+end
+
+function Islands.getBoatSpawnPosition(isl: IslandDef): Vector3
+	local toCenter = Vector3.new(-isl.center.X, 0, -isl.center.Z)
+	local dir = if toCenter.Magnitude > 1 then toCenter.Unit else Vector3.new(0, 0, -1)
+	return isl.center + dir * (isl.radius + 32) + Vector3.new(0, Islands.OCEAN_Y + 1.5, 0)
+end
+
+function Islands.getHomeSpawnPosition(isl: IslandDef): Vector3
+	local dock = Islands.getDockPosition(isl)
+	return dock + Vector3.new(0, 4, 0)
+end
 
 function Islands.getById(id: string): IslandDef?
 	for _, isl in ipairs(Islands.LIST) do
 		if isl.id == id then
+			return isl
+		end
+	end
+	return nil
+end
+
+function Islands.getByIndex(idx: number): IslandDef?
+	for _, isl in ipairs(Islands.LIST) do
+		if isl.index == idx then
 			return isl
 		end
 	end
@@ -114,6 +465,15 @@ function Islands.getNearestIsland(pos: Vector3): IslandDef
 		end
 	end
 	return best
+end
+
+function Islands.getBoatTier(boatId: string): BoatTier
+	for _, b in ipairs(Islands.BOAT_TIERS) do
+		if b.id == boatId then
+			return b
+		end
+	end
+	return Islands.BOAT_TIERS[1]
 end
 
 return Islands
