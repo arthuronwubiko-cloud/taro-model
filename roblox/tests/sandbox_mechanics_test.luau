@@ -410,9 +410,9 @@ for _, pid in ipairs(AccessoriesAndPassives.PASSIVE_ORDER) do
 end
 check(numericPassivesOk, "All 8 passives have numeric stat modifiers")
 
--- TitleRegistry: 115 titles, #021 mentions Slot 3, zero "Carrots"
+-- TitleRegistry: 116 titles, #021 mentions Slot 3, zero "Carrots"
 local titleCount = #TitleRegistry.LIST
-check(titleCount == 115, "115 total Titles (incl. CP2B t146..t153 + 2 admin)", tostring(titleCount))
+check(titleCount == 116, "116 total Titles (incl. CP2B t146..t153 + #000/#A01/#A02 admin)", tostring(titleCount))
 
 local t021 = TitleRegistry.get("t021")
 check(t021 ~= nil and string.find(t021.requirement, "Slot 3", 1, true) ~= nil, "Title #021 references Slot 3", t021 and t021.requirement or "nil")
@@ -713,6 +713,31 @@ check(titlesOk, "All 8 CP2B Titles (t146..t153) registered in TitleRegistry")
 local isl2 = Islands.getById("windmill_terrace")
 check(isl2 ~= nil and isl2.id == "gull_cry_lighthouse" and isl2.name == "Gull-Cry Lighthouse",
 	"Islands.getById('windmill_terrace') aliases to gull_cry_lighthouse")
+
+-- =========================================================================
+-- 10. Checkpoint 2C: Developer Arsenal (Shinmei, Pathway #31, Seq 0 Lock)
+-- =========================================================================
+section("10. Checkpoint 2C: Developer Arsenal & Security Invariants")
+local DevArsenalConfig = loadMod("DevArsenalConfig")
+check(DevArsenalConfig.isDeveloperFruit("DevFruit_Shinmei")
+	and DevArsenalConfig.isDeveloperPathway("DevPathway_GrayFogPillar")
+	and not DevArsenalConfig.isDeveloperId("flame"),
+	"DevArsenalConfig ID guards classify Shinmei & Pathway #31 accurately")
+check(DevilFruitRegistry.get("DevFruit_Shinmei") == nil
+	and PathwayRegistry.get("DevPathway_GrayFogPillar") == nil,
+	"Public DevilFruitRegistry & PathwayRegistry exclude Developer Arsenal")
+check(PathwayRegistry.getSequencePassiveMult(0) == 2.00
+	and PathwayRegistry.getSequenceFromMastery(600, true, 3) >= 1
+	and PathwayRegistry.getSequenceFromMastery(600, true, 1) >= 7,
+	"Sequence 0 grants 2.00x passive mult while public ladder clamps >= 1 / Sea 1 >= 7")
+local dFlags = DevArsenalConfig.createDefaultDevFlags()
+check(dFlags.m1OneShot == false and dFlags.seq0Suppression == false and dFlags.zeroCooldown == false and dFlags.infiniteEnergy == false,
+	"Locked A4 safe defaults: M1 1HP inspect, Seq0 suppression OFF, ZeroCD OFF, InfEnergy OFF")
+local t000 = TitleRegistry.get("t_admin_shinmei")
+check(t000 ~= nil and t000.number == "#000" and t000.adminOnly == true,
+	"Title #000 Architect of Shinmei registered as adminOnly")
+check(DevArsenalConfig.TRUE_STUN_DURATION_SEC == 30.0 and DevArsenalConfig.KICK_WITNESS_DELAY_SEC == 0.45,
+	"Shinmei Stasis == 30.0s & Banishment witness cue == 0.45s")
 
 -- =========================================================================
 -- Summary

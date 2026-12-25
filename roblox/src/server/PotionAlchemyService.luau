@@ -9,6 +9,7 @@ local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 local PathwaySanctumConfig = require(Shared:WaitForChild("PathwaySanctumConfig"))
 local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
+local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local LoadoutExclusivityService = require(script.Parent:WaitForChild("LoadoutExclusivityService"))
@@ -47,6 +48,9 @@ function PotionAlchemyService.brewPotion(player: Player, isNearCauldron: boolean
 	local pid = profile.activePathwayId
 	if not pid then
 		return false, "Awaken a Sequence 9 Pathway with Madame Daly first (5,000 V|)."
+	end
+	if DevArsenalConfig.isDeveloperPathway(pid) or (profile.pathwaySequence or 9) <= 0 then
+		return false, "Sequence 0 / Developer Pathways are excluded from public cauldron alchemy."
 	end
 	local curSeq = profile.pathwaySequence or 9
 	local targetSeq = curSeq - 1
@@ -177,6 +181,9 @@ function PotionAlchemyService.drinkPotion(player: Player): (boolean, string)
 	local pid = profile.activePathwayId
 	if not pid then
 		return false, "You have no active Pathway."
+	end
+	if DevArsenalConfig.isDeveloperPathway(pid) or (profile.pathwaySequence or 9) <= 0 then
+		return false, "Sequence 0 / Developer Pathways cannot consume public Sequence Potions."
 	end
 	local curSeq = profile.pathwaySequence or 9
 	local targetSeq = curSeq - 1

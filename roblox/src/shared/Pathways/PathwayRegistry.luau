@@ -76,8 +76,9 @@ function PathwayRegistry.getSequenceFromMastery(mastery: number, demigodUnlocked
 	return raw
 end
 
--- Passive & M1 Modifier Escalation: Seq 9 = 1.0x, Seq 7 = 1.15x, Seq 4 = 1.30x, Seq 2/1 = 1.50x
+-- Passive & M1 Modifier Escalation: Seq 9 = 1.0x, Seq 7 = 1.15x, Seq 4 = 1.30x, Seq 2/1 = 1.50x, Seq 0 (Dev True Deity) = 2.00x
 function PathwayRegistry.getSequencePassiveMult(seq: number): number
+	if seq <= 0 then return 2.00 end
 	if seq <= 2 then return 1.50 end
 	if seq <= 4 then return 1.30 end
 	if seq <= 7 then return 1.15 end

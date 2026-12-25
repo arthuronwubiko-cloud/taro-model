@@ -4,6 +4,7 @@
 --   * Wires 1-4 Hotbar, Screen-Tap/LMB M1, Z/X/C/V/F/G Skills, R Parry, Q Dash, Shift Sprint, J/K Haki, M JourneyMap
 
 local CollectionService = game:GetService("CollectionService")
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
+local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local Islands = require(Shared:WaitForChild("Islands"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
@@ -25,6 +27,34 @@ local combatEvent = Remotes.getEvent("CombatAction")
 local sprintHeld = false
 local blockHeld = false
 local lastFovSprint = false
+local localIsAuthDev = false
+local stasisBound = false
+
+local function setStasisInputSink(active: boolean)
+	if active and not stasisBound then
+		stasisBound = true
+		pcall(function()
+			ContextActionService:BindActionAtPriority(
+				"ShinmeiStasisLockContext",
+				function()
+					return Enum.ContextActionResult.Sink
+				end,
+				false,
+				5000,
+				Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D,
+				Enum.KeyCode.Space, Enum.KeyCode.Q, Enum.KeyCode.R, Enum.KeyCode.T,
+				Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.V,
+				Enum.KeyCode.F, Enum.KeyCode.G, Enum.KeyCode.One, Enum.KeyCode.Two,
+				Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.UserInputType.MouseButton1
+			)
+		end)
+	elseif not active and stasisBound then
+		stasisBound = false
+		pcall(function()
+			ContextActionService:UnbindAction("ShinmeiStasisLockContext")
+		end)
+	end
+end
 
 local function setSprintFov(active: boolean)
 	if active == lastFovSprint then return end
@@ -111,6 +141,12 @@ Remotes.getEvent("StateSync").OnClientEvent:Connect(function(state)
 				ch:SetAttribute("EquippedSlot", state.activeHotbarSlot)
 			end
 		end
+		if typeof(state.isAuthorizedDev) == "boolean" then
+			localIsAuthDev = state.isAuthorizedDev
+		end
+		if typeof(state.devTrueStunRemaining) == "number" then
+			setStasisInputSink(state.devTrueStunRemaining > 0)
+		end
 		if typeof(state.profile) == "table" then
 			local p = state.profile
 			if typeof(p.ownedGrapple) == "boolean" then
@@ -126,6 +162,17 @@ Remotes.getEvent("StateSync").OnClientEvent:Connect(function(state)
 				then p.activeDevilFruitId
 				else nil
 		end
+	end
+end)
+
+player:GetAttributeChangedSignal("DevTrueStunned"):Connect(function()
+	setStasisInputSink(player:GetAttribute("DevTrueStunned") == true)
+end)
+
+Remotes.getEvent("DevArsenalSync").OnClientEvent:Connect(function(snap)
+	if typeof(snap) == "table" then
+		localIsAuthDev = snap.authorized == true
+		HudAndMenus.updateDevArsenal(snap)
 	end
 end)
 
@@ -146,6 +193,14 @@ Remotes.getEvent("BossState").OnClientEvent:Connect(function(payload)
 end)
 
 Remotes.getEvent("CombatFeedback").OnClientEvent:Connect(function(payload)
+	if typeof(payload) == "table" then
+		local tUid = tonumber(payload.targetUserId)
+		if payload.kind == "ShinmeiStasisLock" and (not tUid or tUid == player.UserId) then
+			setStasisInputSink(true)
+		elseif payload.kind == "ShinmeiStasisRelease" and (not tUid or tUid == player.UserId) then
+			setStasisInputSink(false)
+		end
+	end
 	VfxController.handleFeedback(payload)
 end)
 
@@ -236,6 +291,13 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		stopBlockIfHeld()
 		HudAndMenus.openModal("Items")
 		return
+	elseif input.KeyCode == Enum.KeyCode.F8 then
+		if localIsAuthDev then
+			stopSprintIfHeld()
+			stopBlockIfHeld()
+			HudAndMenus.openModal("DevArsenal")
+		end
+		return
 	end
 
 	if HudAndMenus.isModalOpen() then return end
@@ -288,17 +350,17 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		-- #31 Conqueror's Aura Shockwave Burst (H)
 		Remotes.getEvent("FeatureAction"):FireServer({ action = "ConquerorBurst" })
 	elseif input.KeyCode == Enum.KeyCode.Z then
-		combatEvent:FireServer({ action = "Skill", key = "Z" })
+		combatEvent:FireServer({ action = "Skill", key = "Z", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.X then
-		combatEvent:FireServer({ action = "Skill", key = "X" })
+		combatEvent:FireServer({ action = "Skill", key = "X", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.C then
-		combatEvent:FireServer({ action = "Skill", key = "C" })
+		combatEvent:FireServer({ action = "Skill", key = "C", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.V then
-		combatEvent:FireServer({ action = "Skill", key = "V" })
+		combatEvent:FireServer({ action = "Skill", key = "V", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.F then
-		combatEvent:FireServer({ action = "Skill", key = "F" })
+		combatEvent:FireServer({ action = "Skill", key = "F", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.G then
-		combatEvent:FireServer({ action = "Skill", key = "G" })
+		combatEvent:FireServer({ action = "Skill", key = "G", targetPos = getCrosshairAimPos(320) })
 	end
 end)
 
@@ -508,8 +570,16 @@ RunService.Heartbeat:Connect(function()
 
 	local activeFruitAttr = player:GetAttribute("ActiveDevilFruitId")
 	local activeFruit = if typeof(activeFruitAttr) == "string" and activeFruitAttr ~= "" then activeFruitAttr else localActiveFruitId
+	local isShinmeiFruit = DevArsenalConfig.isDeveloperFruit(activeFruit)
+	if player:GetAttribute("FlightPhase") == true and localIsAuthDev then
+		for _, part in ipairs(char:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.CanCollide = false
+			end
+		end
+	end
 	local waterWalkCol = if typeof(activeFruit) == "string" then WATER_WALK_FRUITS[activeFruit] else nil
-	local isNonWalkerFruit = typeof(activeFruit) == "string" and activeFruit ~= "" and waterWalkCol == nil
+	local isNonWalkerFruit = (not isShinmeiFruit) and typeof(activeFruit) == "string" and activeFruit ~= "" and waterWalkCol == nil
 	local inWater = p.Y <= Islands.OCEAN_Y + 0.3
 
 	if inWater then

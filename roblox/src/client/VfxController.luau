@@ -1050,6 +1050,104 @@ function VfxController.handleFeedback(payload: any)
 			spawnOrbBurst(payload.position + Vector3.new(0, 1.5, 0), 1.5, 14, col, 0.55, 0.45)
 			spawnRing(payload.position, 2.0, 18, col, 0.65)
 		end
+
+	elseif kind == "ShinmeiErasure" then
+		local pos = if typeof(payload.position) == "Vector3" then payload.position else nil
+		playFoley("HeavyImpact", pos)
+		playHaptic("GameplayExplosion")
+		if pos then
+			local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(217, 206, 174)
+			local rad = tonumber(payload.radius) or 22
+			addCameraShake(0.9, 0.35)
+			spawnOrbBurst(pos, 2.0, rad, col, 0.55, 0.35)
+			spawnRing(pos, 2.5, rad * 1.25, Color3.fromRGB(178, 56, 118), 0.65)
+		end
+
+	elseif kind == "ShinmeiStasisLock" then
+		local pos = if typeof(payload.position) == "Vector3" then payload.position else nil
+		playFoley("ParryClang", pos)
+		if pos then
+			spawnRing(pos, 1.5, 14, Color3.fromRGB(217, 198, 112), 0.85)
+		end
+		local tUid = tonumber(payload.targetUserId)
+		local dur = tonumber(payload.duration) or 30.0
+		if tUid then
+			local tp = Players:GetPlayerByUserId(tUid)
+			local head = tp and tp.Character and tp.Character:FindFirstChild("Head")
+			if head and head:IsA("BasePart") then
+				local old = head:FindFirstChild("ShinmeiSealBillboard")
+				if old then old:Destroy() end
+				local bb = Instance.new("BillboardGui")
+				bb.Name = "ShinmeiSealBillboard"
+				bb.Size = UDim2.fromOffset(180, 32)
+				bb.StudsOffset = Vector3.new(0, 3.6, 0)
+				bb.MaxDistance = 160
+				bb.AlwaysOnTop = false
+				bb.Parent = head
+				local lbl = Instance.new("TextLabel")
+				lbl.Size = UDim2.fromScale(1, 1)
+				lbl.BackgroundColor3 = Color3.fromRGB(22, 18, 30)
+				lbl.BackgroundTransparency = 0.2
+				lbl.Font = Enum.Font.GothamBlack
+				lbl.TextSize = 12
+				lbl.TextStrokeTransparency = 1
+				lbl.TextColor3 = Color3.fromRGB(240, 212, 112)
+				lbl.Text = string.format("[SHINMEI SEAL: %.1fs]", dur)
+				lbl.Parent = bb
+				local st = Instance.new("UIStroke")
+				st.Color = Color3.fromRGB(217, 198, 112)
+				st.Thickness = 1.5
+				st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+				st.Parent = lbl
+				task.spawn(function()
+					local left = dur
+					while left > 0 and bb.Parent do
+						lbl.Text = string.format("[SHINMEI SEAL: %.1fs]", left)
+						task.wait(0.25)
+						left -= 0.25
+					end
+					if bb.Parent then bb:Destroy() end
+				end)
+			end
+		end
+
+	elseif kind == "ShinmeiStasisRelease" then
+		playFoley("ParryClang", if typeof(payload.position) == "Vector3" then payload.position else nil)
+		local tUid = tonumber(payload.targetUserId)
+		if tUid then
+			local tp = Players:GetPlayerByUserId(tUid)
+			local head = tp and tp.Character and tp.Character:FindFirstChild("Head")
+			if head then
+				local old = head:FindFirstChild("ShinmeiSealBillboard")
+				if old then old:Destroy() end
+			end
+		end
+
+	elseif kind == "ShinmeiBanishment" then
+		local pos = if typeof(payload.position) == "Vector3" then payload.position else nil
+		playFoley("HeavyImpact", pos)
+		playHaptic("HeavyImpact")
+		if pos then
+			addCameraShake(0.65, 0.40)
+			spawnRing(pos + Vector3.new(0, 6, 0), 3.0, 22, Color3.fromRGB(217, 206, 174), 0.75)
+			spawnOrbBurst(pos + Vector3.new(0, 3, 0), 2.0, 18, Color3.fromRGB(178, 56, 118), 0.55, 0.4)
+		end
+
+	elseif kind == "ShinmeiChronosDome" then
+		local pos = if typeof(payload.position) == "Vector3" then payload.position else nil
+		playFoley("HakiHum", pos)
+		if pos then
+			spawnOrbBurst(pos, 8.0, math.min(180, (tonumber(payload.radius) or 350) * 0.45), Color3.fromRGB(217, 206, 174), 1.2, 0.82)
+			spawnRing(pos, 4.0, math.min(200, (tonumber(payload.radius) or 350) * 0.5), Color3.fromRGB(192, 168, 96), 1.1)
+		end
+
+	elseif kind == "GrayFogCathedral" then
+		local pos = if typeof(payload.position) == "Vector3" then payload.position else nil
+		playFoley("HakiHum", pos)
+		if pos then
+			spawnOrbBurst(pos, 6.0, 86, Color3.fromRGB(143, 123, 168), 1.1, 0.78)
+			spawnRing(pos, 3.0, 96, Color3.fromRGB(217, 206, 174), 1.2)
+		end
 	end
 end
 

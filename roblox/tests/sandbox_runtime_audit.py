@@ -415,6 +415,36 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         f"missing={missing_2b}, init5000={cfg_ok}, atlas63={atlas_ok}, worldBuilder={wb_ok}",
     )
 
+    # 2m. Checkpoint 2C: Developer Arsenal (Shinmei Fruit, Pathway #31, Seq 0 RBAC Lock & Pool Isolation)
+    cp2c_paths = [
+        SRC_ROOT / "shared" / "DevArsenalConfig.luau",
+        SRC_ROOT / "server" / "AdminWhitelist.luau",
+        SRC_ROOT / "server" / "DeveloperArsenalService.luau",
+    ]
+    missing_2c = [p.name for p in cp2c_paths if not p.exists()]
+    rbac_txt = (SRC_ROOT / "server" / "AdminRBACService.luau").read_text(encoding="utf-8") if (SRC_ROOT / "server" / "AdminRBACService.luau").exists() else ""
+    dev_txt = (SRC_ROOT / "server" / "DeveloperArsenalService.luau").read_text(encoding="utf-8") if (SRC_ROOT / "server" / "DeveloperArsenalService.luau").exists() else ""
+    trd_txt = (SRC_ROOT / "server" / "TradingService.luau").read_text(encoding="utf-8") if (SRC_ROOT / "server" / "TradingService.luau").exists() else ""
+    pds_txt = (SRC_ROOT / "server" / "PlayerDataService.luau").read_text(encoding="utf-8") if (SRC_ROOT / "server" / "PlayerDataService.luau").exists() else ""
+    hooks_ok = (
+        "isAuthorizedDeveloper" in rbac_txt
+        and "canEvictTarget" in rbac_txt
+        and "applyDeveloperTrueStun" in dev_txt
+        and "cancelActiveTradeFor" in trd_txt
+        and "ProfileDevStrip" in pds_txt
+    )
+    pool_leak_hits: List[str] = []
+    for pf in files:
+        if pf.name.startswith("Fruits_") or pf.name.startswith("Pathways_") or pf.name in ("WildFruitTreeService.luau", "QuestGiverAtlas.luau"):
+            txt = "\n".join(stripped[pf])
+            if "DevFruit_Shinmei" in txt or "DevPathway_GrayFogPillar" in txt:
+                pool_leak_hits.append(pf.name)
+    record(
+        "Checkpoint 2C (DevArsenalConfig, AdminWhitelist, RBAC locks, zero public pool leak)",
+        len(missing_2c) == 0 and hooks_ok and len(pool_leak_hits) == 0,
+        f"missing={missing_2c}, hooks={hooks_ok}, poolLeaks={pool_leak_hits}",
+    )
+
 
 # ---------------------------------------------------------------------------
 # 3. Cross-File Contract & Security Regression Checks

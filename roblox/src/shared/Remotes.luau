@@ -41,6 +41,7 @@ local EVENT_NAMES = {
 	"BlacksmithAction",   -- Client -> Server: TemperWeapon (+1..+3 deterministic on #3 Smog-Foundry)
 	"AlchemyAction",      -- Client -> Server: BrewPotion, DrinkPotion, TransmuteCharacteristic, InspectCompendium
 	"OnboardingSync",     -- Server -> Client: FirstJoinFocus, PierBeacon, Lv25SanctumHint, QuestRepeatWindow
+	"DevArsenalSync",     -- Server -> Client: RBAC-verified Developer Arsenal state (Shinmei, Pathway #31, Seq 0)
 }
 
 local Remotes = {}

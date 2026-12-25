@@ -396,6 +396,7 @@ def _build_luau_playtest_bundle() -> str:
         ("PathwaySanctumConfig", SHARED_DIR / "PathwaySanctumConfig.luau"),
         ("PotionRegistry", SHARED_DIR / "PotionRegistry.luau"),
         ("QuestGiverAtlas", SHARED_DIR / "QuestGiverAtlas.luau"),
+        ("DevArsenalConfig", SHARED_DIR / "DevArsenalConfig.luau"),
         ("Fruits/DevilFruitTypes", SHARED_DIR / "Fruits" / "DevilFruitTypes.luau"),
         ("Fruits/Fruits_Common_Uncommon", SHARED_DIR / "Fruits" / "Fruits_Common_Uncommon.luau"),
         ("Fruits/Fruits_Rare", SHARED_DIR / "Fruits" / "Fruits_Rare.luau"),
@@ -1061,6 +1062,106 @@ do
       and initCost == 5000 and rerollV == 30000 and rerollT == 150,
     string.format("atlas=%s q1=%d grapple=%s gate=%d->%d pity=%.2f titles=%s (%s)",
       tostring(okAtlas), q1 and q1.RewardVerits or 0, tostring(boughtGrapple), seqBeforeDrink, seqAfterDrink, hardRate, tostring(t2bOk), atlasMsg))
+end
+
+-- Flow 19: Checkpoint 2C Developer Arsenal & Zero-Trust RBAC Security Specs
+do
+  local DevArsenalConfig = require({{ __modKey = "DevArsenalConfig" }})
+
+  -- Public pool isolation check
+  local inFruitReg = (DevilFruitRegistry.get(DevArsenalConfig.SHINMEI_FRUIT_ID) ~= nil)
+  local inPathReg = (PathwayRegistry.get(DevArsenalConfig.GRAY_FOG_PATHWAY_ID) ~= nil)
+  local poolIsolated = (not inFruitReg) and (not inPathReg)
+
+  -- Sequence 0 2.00x mult vs public >= 1 clamp
+  local seq0Mult = PathwayRegistry.getSequencePassiveMult(0)
+  local pubMaxSea3 = PathwayRegistry.getSequenceFromMastery(600, true, 3)
+  local pubMaxSea1 = PathwayRegistry.getSequenceFromMastery(600, true, 1)
+
+  -- Simulated session-load sanitizer for unauthorized UserId vs authorized dev
+  local function loadSanitize(raw, isAuthDev)
+    local out = {{
+      activeDevilFruitId = raw.activeDevilFruitId,
+      activePathwayId = raw.activePathwayId,
+      pathwaySequence = raw.pathwaySequence,
+      archivedPrevFruit = raw.archivedPrevFruit,
+      archivedPrevPathway = raw.archivedPrevPathway,
+      archivedPrevSeq = raw.archivedPrevSeq or 9,
+      auditStripped = false,
+    }}
+    if not isAuthDev then
+      if DevArsenalConfig.isDeveloperFruit(out.activeDevilFruitId) then
+        out.activeDevilFruitId = out.archivedPrevFruit
+        out.auditStripped = true
+      end
+      if DevArsenalConfig.isDeveloperPathway(out.activePathwayId) then
+        out.activePathwayId = out.archivedPrevPathway
+        out.pathwaySequence = math.max(7, out.archivedPrevSeq)
+        out.auditStripped = true
+      elseif out.pathwaySequence == 0 then
+        out.pathwaySequence = 7
+        out.auditStripped = true
+      end
+    end
+    return out
+  end
+  local spoofed = loadSanitize({{
+    activeDevilFruitId = DevArsenalConfig.SHINMEI_FRUIT_ID,
+    activePathwayId = DevArsenalConfig.GRAY_FOG_PATHWAY_ID,
+    pathwaySequence = 0,
+    archivedPrevFruit = "flame",
+    archivedPrevPathway = "seer",
+    archivedPrevSeq = 8,
+  }}, false)
+  local devLoaded = loadSanitize({{
+    activeDevilFruitId = DevArsenalConfig.SHINMEI_FRUIT_ID,
+    activePathwayId = DevArsenalConfig.GRAY_FOG_PATHWAY_ID,
+    pathwaySequence = 0,
+  }}, true)
+
+  -- Equip/Unequip archive restoration + A4 safe defaults
+  local flags = DevArsenalConfig.createDefaultDevFlags()
+  local defaultsSafe = (flags.m1OneShot == false) and (flags.seq0Suppression == false)
+
+  -- 30.0s DeveloperTrueStun clears counter-buffer & supports early-release toggle
+  local stunState = {{ devTrueStunUntil = 0, bufferedCounterKey = "Z" }}
+  local nowTs = 100.0
+  local function toggleStasis(casterAuth)
+    if not casterAuth then return false end
+    if nowTs < stunState.devTrueStunUntil then
+      stunState.devTrueStunUntil = 0
+      return true
+    end
+    stunState.devTrueStunUntil = nowTs + DevArsenalConfig.TRUE_STUN_DURATION_SEC
+    stunState.bufferedCounterKey = nil
+    return true
+  end
+  local s1 = toggleStasis(true)
+  local lockedCleared = (stunState.devTrueStunUntil == 130.0 and stunState.bufferedCounterKey == nil)
+  local s2 = toggleStasis(true)
+  local earlyReleased = (stunState.devTrueStunUntil == 0)
+
+  -- [C] Creator & peer-rank immunity guard
+  local creatorId = 1001
+  local function canEvict(casterId, casterRank, targetId, targetRank)
+    if casterRank < 3 then return false end
+    if casterId == targetId or targetId == creatorId then return false end
+    return casterRank > targetRank
+  end
+  local evictOk = (not canEvict(2002, 3, creatorId, 4))
+    and (not canEvict(2002, 3, 2003, 3))
+    and (not canEvict(3003, 0, 4004, 0))
+    and canEvict(2002, 3, 4004, 0)
+
+  local t000 = TitleRegistry.get(DevArsenalConfig.SHINMEI_TITLE_ID)
+  check("Flow 19: Checkpoint 2C (Dev Arsenal isolation, Seq 0 2.00x, RBAC strip, 30s stun, [C] immunity, #000)",
+    poolIsolated and seq0Mult == 2.0 and pubMaxSea3 >= 1 and pubMaxSea1 == 7
+      and spoofed.auditStripped and spoofed.activeDevilFruitId == "flame" and spoofed.activePathwayId == "seer" and spoofed.pathwaySequence == 8
+      and devLoaded.activeDevilFruitId == DevArsenalConfig.SHINMEI_FRUIT_ID and devLoaded.pathwaySequence == 0
+      and defaultsSafe and s1 and lockedCleared and s2 and earlyReleased and evictOk
+      and t000 ~= nil and t000.number == "#000" and t000.adminOnly == true,
+    string.format("iso=%s seq0=%.2f spoofStrip=%s stun=%s/%s evictGuard=%s",
+      tostring(poolIsolated), seq0Mult, tostring(spoofed.auditStripped), tostring(lockedCleared), tostring(earlyReleased), tostring(evictOk)))
 end
 
 print(string.format("\\nLuau VM Beta Flows: %d PASSED, %d FAILED.", passed, failed))

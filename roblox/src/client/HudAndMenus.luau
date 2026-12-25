@@ -32,6 +32,7 @@ local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local PathwaySanctumConfig = require(Shared:WaitForChild("PathwaySanctumConfig"))
 local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
+local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local TarosStyleSheet = require(script.Parent:WaitForChild("TarosStyleSheet"))
 local QuestAndApothecaryUI = require(script.Parent:WaitForChild("QuestAndApothecaryUI"))
@@ -153,6 +154,9 @@ local repeatToken = 0
 local lastRepeatQuestId: string? = nil
 local compassTargetPos: Vector3? = nil
 local compassTargetLabel: string? = nil
+local devArsenalBtn: TextButton? = nil
+local latestDevArsenal: any = nil
+local isAuthDevLocal = false
 local menuDrawer: Frame
 
 -- Compact contextual status micro-bars (Fury / LogiaBar / Posture)
@@ -515,6 +519,28 @@ local function renderPathwayModal()
 			Remotes.getEvent("HarborAction"):FireServer({ action = "WarpIsland", islandId = "gull_cry_lighthouse" })
 			HudAndMenus.closeModal()
 		end)
+		return
+	end
+
+	if DevArsenalConfig.isDeveloperPathway(p.activePathwayId) then
+		local dp = DevArsenalConfig.GRAY_FOG_PATHWAY_DEF
+		modalTitle.Text = string.upper(dp.name) .. " (#31 · SEQUENCE 0 TRUE DEITY)"
+		modalSub.Text = dp.passive
+		local info = Instance.new("TextLabel")
+		info.Size = UDim2.new(1, -8, 0, 120)
+		info.BackgroundColor3 = Color3.fromRGB(32, 26, 44)
+		info.Font = Enum.Font.GothamBold
+		info.TextSize = 12
+		info.TextWrapped = true
+		info.TextStrokeTransparency = 1
+		info.TextColor3 = dp.primaryColor
+		info.Text = string.format(
+			"M1: %s\n[Z] %s\n[X] %s (30.0s Stasis)\n[C] %s (Safe Kick)\n[V] %s\n[F] %s\n[G] %s",
+			dp.m1Mod.name, dp.moves.Z, dp.moves.X, dp.moves.C, dp.moves.V, dp.moves.F, dp.moves.G
+		)
+		info.Parent = sc
+		styleCorner(info, 8)
+		styleStroke(info, dp.accentColor, 1.6)
 		return
 	end
 
@@ -1371,6 +1397,64 @@ local function renderStationModal(name: string, meta: any)
 	elseif name == "ApothecaryCauldron" then
 		QuestAndApothecaryUI.renderApothecaryModal(sc, modalTitle, modalSub, p, function()
 			renderStationModal(name, meta)
+		end)
+
+	elseif name == "DevArsenal" then
+		if not isAuthDevLocal then
+			modalTitle.Text = "ACCESS DENIED"
+			modalSub.Text = "Requires Server AdminWhitelist LeadDev/Owner authorization."
+			return
+		end
+		local flags = (latestDevArsenal and latestDevArsenal.devFlags) or (latestState and latestState.devFlags) or DevArsenalConfig.createDefaultDevFlags()
+		local shinmeiOn = DevArsenalConfig.isDeveloperFruit(p and p.activeDevilFruitId)
+		local dpOn = DevArsenalConfig.isDeveloperPathway(p and p.activePathwayId)
+		modalTitle.Text = "DEVELOPER ARSENAL · SHINMEI & PATHWAY #31"
+		modalSub.Text = string.format("Seq: %d · Zero '/' chat commands · Server-verified AdminWhitelist RBAC", (p and p.pathwaySequence) or 9)
+
+		local function addDevBtn(text: string, bg: Color3, borderCol: Color3, onClick: () -> ())
+			local b = Instance.new("TextButton")
+			b.Size = UDim2.new(1, -8, 0, 40)
+			b.BackgroundColor3 = bg
+			b.Font = Enum.Font.GothamBlack
+			b.TextSize = 12
+			b.TextStrokeTransparency = 1
+			b.TextColor3 = Color3.fromRGB(246, 244, 238)
+			b.Text = text
+			b.Parent = sc
+			styleCorner(b, 6)
+			styleStroke(b, borderCol, 1.4)
+			b.MouseButton1Click:Connect(onClick)
+		end
+
+		addDevBtn(if shinmeiOn then "UNEQUIP SHINMEI FRUIT (Restore Archived Fruit)" else "EQUIP SHINMEI FRUIT [Slot 2]", if shinmeiOn then Color3.fromRGB(138, 48, 86) else Color3.fromRGB(72, 56, 38), Color3.fromRGB(217, 206, 174), function()
+			Remotes.getEvent("AdminAction"):FireServer({ action = "EquipShinmei" })
+		end)
+		addDevBtn(if dpOn then "UNEQUIP PATHWAY #31 (Restore Archived Pathway)" else "EQUIP PATHWAY #31: PILLAR OF THE GRAY FOG (Seq 0)", if dpOn then Color3.fromRGB(98, 62, 138) else Color3.fromRGB(54, 42, 76), Color3.fromRGB(143, 123, 168), function()
+			Remotes.getEvent("AdminAction"):FireServer({ action = "EquipDevPathway" })
+		end)
+		addDevBtn("SET SEQUENCE -> 0 (TRUE DEITY · 2.00x PASSIVE)", Color3.fromRGB(62, 48, 82), Color3.fromRGB(217, 206, 174), function()
+			Remotes.getEvent("AdminAction"):FireServer({ action = "SetSequence", sequence = 0 })
+		end)
+		addDevBtn("SET SEQUENCE -> 7 (FIRST SEA APEX TEST)", Color3.fromRGB(40, 56, 74), Color3.fromRGB(138, 178, 212), function()
+			Remotes.getEvent("AdminAction"):FireServer({ action = "SetSequence", sequence = 7 })
+		end)
+		addDevBtn("RELEASE SHINMEI STASIS ON SELF", Color3.fromRGB(48, 92, 68), Color3.fromRGB(128, 224, 164), function()
+			Remotes.getEvent("AdminAction"):FireServer({ action = "ReleaseStun" })
+		end)
+		addDevBtn("M1 MODE: " .. (if flags.m1OneShot then "TRUE ONE-SHOT [ON]" else "1 HP INSPECT [SAFE DEFAULT]"), if flags.m1OneShot then Color3.fromRGB(148, 42, 58) else Color3.fromRGB(42, 62, 54), Color3.fromRGB(217, 206, 174), function()
+			Remotes.getEvent("AdminAction"):FireServer({ action = "SetDevFlags", flags = { m1OneShot = not flags.m1OneShot } })
+		end)
+		addDevBtn("SEQ 0 PRESENCE SUPPRESSION: " .. (if flags.seq0Suppression then "ON" else "OFF (DEFAULT)"), Color3.fromRGB(44, 38, 62), Color3.fromRGB(168, 146, 208), function()
+			Remotes.getEvent("AdminAction"):FireServer({ action = "SetDevFlags", flags = { seq0Suppression = not flags.seq0Suppression } })
+		end)
+		addDevBtn("ZERO COOLDOWN: " .. (if flags.zeroCooldown then "ON" else "OFF"), Color3.fromRGB(36, 48, 68), Color3.fromRGB(118, 188, 232), function()
+			Remotes.getEvent("AdminAction"):FireServer({ action = "SetDevFlags", flags = { zeroCooldown = not flags.zeroCooldown } })
+		end)
+		addDevBtn("INFINITE BLUE ENERGY: " .. (if flags.infiniteEnergy then "ON" else "OFF"), Color3.fromRGB(36, 62, 86), Color3.fromRGB(88, 204, 242), function()
+			Remotes.getEvent("AdminAction"):FireServer({ action = "SetDevFlags", flags = { infiniteEnergy = not flags.infiniteEnergy } })
+		end)
+		addDevBtn("CELESTIAL FLIGHT PHASE (NOCLIP): " .. (if flags.flightPhase then "ON" else "OFF"), Color3.fromRGB(52, 48, 36), Color3.fromRGB(217, 198, 112), function()
+			Remotes.getEvent("AdminAction"):FireServer({ action = "SetDevFlags", flags = { flightPhase = not flags.flightPhase } })
 		end)
 
 	elseif name == "BoatDealer" then
@@ -2545,16 +2629,28 @@ local function rebuildContextualSkills(slot: number, profile: any)
 			table.insert(skills, { key = mv.key, label = mv.name .. lockedTag })
 		end
 	elseif slot == 2 and profile.activeDevilFruitId then
-		local f = DevilFruitRegistry.get(profile.activeDevilFruitId)
-		if f then
+		if DevArsenalConfig.isDeveloperFruit(profile.activeDevilFruitId) then
+			local m = DevArsenalConfig.SHINMEI_FRUIT_DEF.moves
 			skills = {
-				{ key = "Z", label = f.moves.z },
-				{ key = "X", label = f.moves.x },
-				{ key = "C", label = f.moves.c },
-				{ key = "V", label = f.moves.v },
-				{ key = "F", label = f.moves.f },
-				{ key = "G", label = f.moves.g },
+				{ key = "Z", label = m.z },
+				{ key = "X", label = m.x },
+				{ key = "C", label = m.c },
+				{ key = "V", label = m.v },
+				{ key = "F", label = m.f },
+				{ key = "G", label = m.g },
 			}
+		else
+			local f = DevilFruitRegistry.get(profile.activeDevilFruitId)
+			if f then
+				skills = {
+					{ key = "Z", label = f.moves.z },
+					{ key = "X", label = f.moves.x },
+					{ key = "C", label = f.moves.c },
+					{ key = "V", label = f.moves.v },
+					{ key = "F", label = f.moves.f },
+					{ key = "G", label = f.moves.g },
+				}
+			end
 		end
 	elseif slot == 3 then
 		if profile.equippedWeapon == TingenHarborGrapple.id and profile.ownedGrapple then
@@ -2570,22 +2666,34 @@ local function rebuildContextualSkills(slot: number, profile: any)
 			}
 		end
 	elseif slot == 4 and profile.activePathwayId then
-		local path = PathwayRegistry.get(profile.activePathwayId)
-		if path then
-			local pMas = (profile.masteryArchive and profile.masteryArchive["pathway:" .. path.id]) or 1
-			local u = PathwayRegistry.SEA1_SKILL_UNLOCKS
-			local function lblWithLock(k: string, rawName: string): string
-				local req = (u :: any)[k] or 1
-				return if pMas < req then (rawName .. " (M" .. tostring(req) .. ")") else rawName
-			end
+		if DevArsenalConfig.isDeveloperPathway(profile.activePathwayId) then
+			local m = DevArsenalConfig.GRAY_FOG_PATHWAY_DEF.moves
 			skills = {
-				{ key = "Z", label = lblWithLock("Z", path.sequences[9].moves.Z) },
-				{ key = "X", label = lblWithLock("X", path.sequences[9].moves.X) },
-				{ key = "C", label = lblWithLock("C", path.sequences[8].moves.C) },
-				{ key = "V", label = lblWithLock("V", path.sequences[8].moves.V) },
-				{ key = "F", label = lblWithLock("F", path.sequences[7].moves.F) },
-				{ key = "G", label = lblWithLock("G", path.sequences[7].moves.G) },
+				{ key = "Z", label = m.Z },
+				{ key = "X", label = m.X },
+				{ key = "C", label = m.C },
+				{ key = "V", label = m.V },
+				{ key = "F", label = m.F },
+				{ key = "G", label = m.G },
 			}
+		else
+			local path = PathwayRegistry.get(profile.activePathwayId)
+			if path then
+				local pMas = (profile.masteryArchive and profile.masteryArchive["pathway:" .. path.id]) or 1
+				local u = PathwayRegistry.SEA1_SKILL_UNLOCKS
+				local function lblWithLock(k: string, rawName: string): string
+					local req = (u :: any)[k] or 1
+					return if pMas < req then (rawName .. " (M" .. tostring(req) .. ")") else rawName
+				end
+				skills = {
+					{ key = "Z", label = lblWithLock("Z", path.sequences[9].moves.Z) },
+					{ key = "X", label = lblWithLock("X", path.sequences[9].moves.X) },
+					{ key = "C", label = lblWithLock("C", path.sequences[8].moves.C) },
+					{ key = "V", label = lblWithLock("V", path.sequences[8].moves.V) },
+					{ key = "F", label = lblWithLock("F", path.sequences[7].moves.F) },
+					{ key = "G", label = lblWithLock("G", path.sequences[7].moves.G) },
+				}
+			end
 		end
 	end
 
@@ -2793,10 +2901,29 @@ local function applyResponsiveLayout()
 	end
 end
 
+function HudAndMenus.updateDevArsenal(snap: any)
+	latestDevArsenal = snap
+	if typeof(snap) == "table" and snap.authorized == true then
+		isAuthDevLocal = true
+		if devArsenalBtn then
+			devArsenalBtn.Visible = true
+		end
+	end
+	if modalBackdrop and modalBackdrop.Visible and activeModalName == "DevArsenal" then
+		renderStationModal("DevArsenal", activeModalMeta)
+	end
+end
+
 function HudAndMenus.updateState(state: any)
 	latestState = state
 	if not screenGui or typeof(state) ~= "table" or typeof(state.profile) ~= "table" then return end
 	local p = state.profile
+	if typeof(state.isAuthorizedDev) == "boolean" then
+		isAuthDevLocal = state.isAuthorizedDev
+		if devArsenalBtn then
+			devArsenalBtn.Visible = isAuthDevLocal
+		end
+	end
 
 	veritsLabel.Text = "V| " .. tostring(p.verits)
 	tarotsLabel.Text = "𝕋 " .. tostring(p.tarots) .. " Tarots"
@@ -2831,8 +2958,13 @@ function HudAndMenus.updateState(state: any)
 		then "Tingen Grapple"
 		else WeaponsCatalog.getWeapon(p.equippedWeapon).name
 	local activeFDef = if p.activeDevilFruitId then DevilFruitRegistry.get(p.activeDevilFruitId) else nil
-	local fruitName = if activeFDef then activeFDef.name else "No Fruit"
-	local pathName = if p.activePathwayId and PathwayRegistry.get(p.activePathwayId)
+	local fruitName = if DevArsenalConfig.isDeveloperFruit(p.activeDevilFruitId)
+		then DevArsenalConfig.SHINMEI_FRUIT_DEF.name
+		elseif activeFDef then activeFDef.name
+		else "No Fruit"
+	local pathName = if DevArsenalConfig.isDeveloperPathway(p.activePathwayId)
+		then "Gray Fog Pillar"
+		elseif p.activePathwayId and PathwayRegistry.get(p.activePathwayId)
 		then (PathwayRegistry.get(p.activePathwayId) :: any).name
 		else "Mortal"
 	local labels = { "[1] Melee", "[2] " .. fruitName, "[3] " .. slot3Name, "[4] " .. pathName }
@@ -3000,6 +3132,7 @@ function HudAndMenus.updateState(state: any)
 			or activeModalName == "PathwaySanctum"
 			or activeModalName == "OrderMentor"
 			or activeModalName == "ApothecaryCauldron"
+			or activeModalName == "DevArsenal"
 			or activeModalName == "PathwayAwakener"
 			or activeModalName == "BlackMarket"
 			or activeModalName == "PhenomenonVault"
@@ -3440,6 +3573,26 @@ function HudAndMenus.init()
 		menuDrawerOpen = not menuDrawerOpen
 		menuDrawer.Visible = menuDrawerOpen
 		syncQuestCardVisibility()
+	end)
+
+	-- Hidden RBAC-only Developer Arsenal trigger (zero '/' chat commands; shown strictly when server confirms LeadDev/Owner)
+	devArsenalBtn = Instance.new("TextButton")
+	devArsenalBtn.Position = UDim2.fromOffset(100, 62)
+	devArsenalBtn.Size = UDim2.fromOffset(58, 24)
+	devArsenalBtn.BackgroundColor3 = Color3.fromRGB(68, 42, 86)
+	devArsenalBtn.Font = Enum.Font.GothamBlack
+	devArsenalBtn.TextSize = 10
+	devArsenalBtn.TextStrokeTransparency = 1
+	devArsenalBtn.TextColor3 = Color3.fromRGB(240, 218, 152)
+	devArsenalBtn.Text = "[DEV]"
+	devArsenalBtn.Visible = isAuthDevLocal
+	devArsenalBtn.Parent = leftCol
+	styleCorner(devArsenalBtn, 5)
+	styleStroke(devArsenalBtn, Color3.fromRGB(217, 206, 174), 1.3)
+	devArsenalBtn.MouseButton1Click:Connect(function()
+		if isAuthDevLocal then
+			HudAndMenus.openModal("DevArsenal")
+		end
 	end)
 
 	-- Compact Active Quest Chip (anchored in upper-left below currency/menu, above y=210px on 844x390)

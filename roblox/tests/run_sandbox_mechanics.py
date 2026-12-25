@@ -43,6 +43,7 @@ MODULE_MAP = {
     "PathwaySanctumConfig": SRC_SHARED / "PathwaySanctumConfig.luau",
     "PotionRegistry": SRC_SHARED / "PotionRegistry.luau",
     "QuestGiverAtlas": SRC_SHARED / "QuestGiverAtlas.luau",
+    "DevArsenalConfig": SRC_SHARED / "DevArsenalConfig.luau",
 }
 
 ROBLOX_SHIM = r"""

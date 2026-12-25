@@ -24,9 +24,11 @@ local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
+local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
+local AdminRBACService = require(script.Parent:WaitForChild("AdminRBACService"))
 local AllyService = require(script.Parent:WaitForChild("AllyService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
 local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
@@ -116,6 +118,9 @@ export type PlayerProfile = {
 	lootedBossFullPotion: boolean,
 	sea2AscensionSeal: boolean,
 	archivedPathways: { [string]: ProfileSchema_v2.ArchivedPathwayEntry },
+	archivedDevPrevFruitId: string?,
+	archivedDevPrevPathwayId: string?,
+	archivedDevPrevSeq: number?,
 }
 
 export type RuntimeSession = {
@@ -137,6 +142,9 @@ export type RuntimeSession = {
 	dodgeCooldownUntil: number,
 	stunUntil: number,
 	bufferedCounterKey: string?,
+	devTrueStunUntil: number,
+	devTrueStunCasterId: number?,
+	devFlags: DevArsenalConfig.DevFlags,
 	combatTagUntil: number,
 	permFruitSwapCooldownUntil: number,
 	channelLockUntil: number,
@@ -263,19 +271,24 @@ local function sanitizeProfile(raw: any): PlayerProfile
 		end
 	end
 
-	if typeof(raw.activeDevilFruitId) == "string" and DevilFruitRegistry.get(raw.activeDevilFruitId) then
-		def.activeDevilFruitId = raw.activeDevilFruitId
+	if typeof(raw.activeDevilFruitId) == "string" then
+		if DevArsenalConfig.isDeveloperFruit(raw.activeDevilFruitId) then
+			-- Retained strictly when verified at session load in onPlayerAdded
+			def.activeDevilFruitId = raw.activeDevilFruitId
+		elseif DevilFruitRegistry.get(raw.activeDevilFruitId) then
+			def.activeDevilFruitId = raw.activeDevilFruitId
+		end
 	end
 	if typeof(raw.ownedPermFruits) == "table" then
 		for fid, owned in pairs(raw.ownedPermFruits) do
-			if owned == true and DevilFruitRegistry.get(fid) then
+			if owned == true and not DevArsenalConfig.isDeveloperId(fid) and DevilFruitRegistry.get(fid) then
 				def.ownedPermFruits[fid] = true
 			end
 		end
 	end
 	if typeof(raw.fruitStorageBag) == "table" then
 		for fid, cnt in pairs(raw.fruitStorageBag) do
-			if typeof(cnt) == "number" and cnt > 0 and DevilFruitRegistry.get(fid) then
+			if typeof(cnt) == "number" and cnt > 0 and not DevArsenalConfig.isDeveloperId(fid) and DevilFruitRegistry.get(fid) then
 				def.fruitStorageBag[fid] = math.floor(cnt)
 			end
 		end
@@ -290,16 +303,35 @@ local function sanitizeProfile(raw: any): PlayerProfile
 			end
 		end
 	end
-	if typeof(raw.activePathwayId) == "string" and PathwayRegistry.get(raw.activePathwayId) then
-		def.activePathwayId = raw.activePathwayId
-		def.demigodUnlocked = raw.demigodUnlocked == true
-		local seaMinSeq = MasteryConfig.SEA_PLAYER_MIN_SEQ[resolvedSeaId] or 7
-		local savedSeq = tonumber(raw.pathwaySequence)
-		if savedSeq and savedSeq == savedSeq then
-			def.pathwaySequence = math.clamp(math.floor(savedSeq), seaMinSeq, 9)
-		else
-			local m = def.masteryArchive["pathway:" .. raw.activePathwayId] or 1
-			def.pathwaySequence = math.max(seaMinSeq, PathwayRegistry.getSequenceFromMastery(m, def.demigodUnlocked, resolvedSeaId))
+	if typeof(raw.archivedDevPrevFruitId) == "string" and DevilFruitRegistry.get(raw.archivedDevPrevFruitId) then
+		def.archivedDevPrevFruitId = raw.archivedDevPrevFruitId
+	end
+	if typeof(raw.archivedDevPrevPathwayId) == "string" and PathwayRegistry.get(raw.archivedDevPrevPathwayId) then
+		def.archivedDevPrevPathwayId = raw.archivedDevPrevPathwayId
+	end
+	if typeof(raw.archivedDevPrevSeq) == "number" then
+		def.archivedDevPrevSeq = math.clamp(math.floor(raw.archivedDevPrevSeq), 1, 9)
+	end
+	if typeof(raw.activePathwayId) == "string" then
+		if DevArsenalConfig.isDeveloperPathway(raw.activePathwayId) then
+			def.activePathwayId = raw.activePathwayId
+			def.pathwaySequence = 0
+		elseif PathwayRegistry.get(raw.activePathwayId) then
+			def.activePathwayId = raw.activePathwayId
+			def.demigodUnlocked = raw.demigodUnlocked == true
+			local seaMinSeq = MasteryConfig.SEA_PLAYER_MIN_SEQ[resolvedSeaId] or 7
+			local savedSeq = tonumber(raw.pathwaySequence)
+			if savedSeq and savedSeq == savedSeq then
+				-- Preserve 0 temporarily so onPlayerAdded can distinguish authorized dev vs audit-strip
+				if math.floor(savedSeq) == 0 then
+					def.pathwaySequence = 0
+				else
+					def.pathwaySequence = math.clamp(math.floor(savedSeq), seaMinSeq, 9)
+				end
+			else
+				local m = def.masteryArchive["pathway:" .. raw.activePathwayId] or 1
+				def.pathwaySequence = math.max(seaMinSeq, PathwayRegistry.getSequenceFromMastery(m, def.demigodUnlocked, resolvedSeaId))
+			end
 		end
 	end
 	if typeof(raw.ownedWeapons) == "table" then
@@ -926,6 +958,9 @@ function PlayerDataService.syncClient(player: Player)
 		end
 	end
 	player:SetAttribute("PotionReady", potionReady)
+	local isAuthDev = AdminRBACService.isAuthorizedDeveloper(player)
+	local devStunRem = math.max(0, (session.devTrueStunUntil or 0) - os.clock())
+	player:SetAttribute("DevTrueStunned", devStunRem > 0)
 
 	Remotes.getEvent("StateSync"):FireClient(player, {
 		profile = session.profile,
@@ -948,6 +983,7 @@ function PlayerDataService.syncClient(player: Player)
 		logiaMax = math.floor(tonumber(sAny.logiaBarMax) or 0),
 		bufferedCounterKey = session.bufferedCounterKey,
 		stunRemaining = math.max(0, (session.stunUntil or 0) - os.clock()),
+		devTrueStunRemaining = devStunRem,
 		isFlying = isFlying,
 		baseFlightSpeed = baseFlightSpeed,
 		observationUnlocked = session.profile.observationUnlocked == true,
@@ -965,6 +1001,9 @@ function PlayerDataService.syncClient(player: Player)
 		fastMode = session.profile.fastMode,
 		uiTheme = session.profile.uiTheme,
 		potionReady = potionReady,
+		isAuthorizedDev = isAuthDev,
+		devRole = AdminRBACService.getRole(player),
+		devFlags = if isAuthDev then session.devFlags else nil,
 		xpForNext = StatConfig.getXpForNextLevel(session.profile.level),
 	})
 end
@@ -1146,6 +1185,30 @@ function PlayerDataService.loadPlayer(player: Player)
 	end
 
 	local profile = sanitizeProfile(loaded)
+	local isAuthDev = AdminRBACService.isAuthorizedDeveloper(player)
+	local strippedReasons: { string } = {}
+	if isAuthDev then
+		if DevArsenalConfig.isDeveloperId(profile.activeDevilFruitId) or DevArsenalConfig.isDeveloperId(profile.activePathwayId) or profile.pathwaySequence == 0 then
+			profile.unlockedTitles[DevArsenalConfig.SHINMEI_TITLE_ID] = true
+		end
+	else
+		if DevArsenalConfig.isDeveloperFruit(profile.activeDevilFruitId) then
+			table.insert(strippedReasons, "fruit=" .. tostring(profile.activeDevilFruitId))
+			profile.activeDevilFruitId = profile.archivedDevPrevFruitId
+		end
+		if DevArsenalConfig.isDeveloperPathway(profile.activePathwayId) then
+			table.insert(strippedReasons, "pathway=" .. tostring(profile.activePathwayId))
+			profile.activePathwayId = profile.archivedDevPrevPathwayId
+			local seaMinSeq = MasteryConfig.SEA_PLAYER_MIN_SEQ[profile.currentSeaId or 1] or 7
+			profile.pathwaySequence = math.max(seaMinSeq, profile.archivedDevPrevSeq or 9)
+		elseif profile.pathwaySequence == 0 then
+			table.insert(strippedReasons, "seq=0")
+			local seaMinSeq = MasteryConfig.SEA_PLAYER_MIN_SEQ[profile.currentSeaId or 1] or 7
+			profile.pathwaySequence = seaMinSeq
+		end
+		profile.unlockedTitles[DevArsenalConfig.SHINMEI_TITLE_ID] = nil
+	end
+
 	local derived = StatConfig.computeDerived(profile.stats)
 	local session: RuntimeSession = {
 		profile = profile,
@@ -1166,16 +1229,23 @@ function PlayerDataService.loadPlayer(player: Player)
 		dodgeCooldownUntil = 0,
 		stunUntil = 0,
 		bufferedCounterKey = nil,
+		devTrueStunUntil = 0,
+		devTrueStunCasterId = nil,
+		devFlags = DevArsenalConfig.createDefaultDevFlags(),
 		combatTagUntil = 0,
 		permFruitSwapCooldownUntil = 0,
 		channelLockUntil = 0,
 		skillCooldowns = {},
-		dirty = false,
+		dirty = #strippedReasons > 0,
 		loadFailed = loadFailed,
 		sessionLockId = SERVER_LOCK_ID,
 		lastLockRefresh = os.time(),
 	}
 	sessions[player] = session
+
+	if #strippedReasons > 0 then
+		AdminRBACService.recordAudit(player, "None", "ProfileDevStrip", player.UserId, "stripped: " .. table.concat(strippedReasons, ", "))
+	end
 
 	if loadFailed then
 		PlayerDataService.notify(player, "Cloud save temporarily locked/unavailable — session is read-only to protect your progress.", Color3.fromRGB(255, 168, 92))
@@ -1311,6 +1381,10 @@ task.spawn(function()
 		end
 	end
 end)
+
+function PlayerDataService.endSessionAndSave(player: Player)
+	PlayerDataService.savePlayer(player, true)
+end
 
 function PlayerDataService.unloadPlayer(player: Player)
 	PlayerDataService.savePlayer(player, true)

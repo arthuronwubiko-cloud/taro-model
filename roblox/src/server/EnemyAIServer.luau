@@ -794,12 +794,20 @@ local function resetEnemyOnLeash(enemy: EnemyInstance)
 	enemy.humanoid:MoveTo(enemy.homePos)
 end
 
+local frozenUntilByEnemy: { [Model]: number } = {}
+
 local function runLoop(enemy: EnemyInstance)
 	task.spawn(function()
 		while enemy.alive and enemy.model.Parent do
 			task.wait(0.28)
 			if not enemy.alive then break end
 			local now = os.clock()
+			local freezeUntil = frozenUntilByEnemy[enemy.model]
+			if freezeUntil and now < freezeUntil then
+				enemy.root.AssemblyLinearVelocity = Vector3.zero
+				enemy.humanoid:MoveTo(enemy.root.Position)
+				continue
+			end
 			-- #36 Mob Leash-Back & Anti-Kite Reset (full HP/phase/contributor wipe!)
 			local nearSafePier = false
 			local safeZone = if WorldBuilder.SAFE_PIER_ZONES then WorldBuilder.SAFE_PIER_ZONES[enemy.islandIndex] else nil
@@ -1076,6 +1084,45 @@ function EnemyAIServer.start()
 			end
 		end
 	end)
+end
+
+function EnemyAIServer.purgeNear(center: Vector3, radius: number): number
+	local purged = 0
+	local toClear: { Model } = {}
+	for model, enemy in pairs(activeEnemies) do
+		if enemy.alive and enemy.root and enemy.root.Parent then
+			if (enemy.root.Position - center).Magnitude <= radius then
+				enemy.alive = false
+				frozenUntilByEnemy[model] = nil
+				table.insert(toClear, model)
+			end
+		end
+	end
+	for _, model in ipairs(toClear) do
+		activeEnemies[model] = nil
+		if model.Parent then
+			model:Destroy()
+		end
+		purged += 1
+	end
+	return purged
+end
+
+function EnemyAIServer.freezeDome(center: Vector3, radius: number, durationSec: number): number
+	local untilTs = os.clock() + math.max(1, durationSec)
+	local count = 0
+	for model, enemy in pairs(activeEnemies) do
+		if enemy.alive and enemy.root and enemy.root.Parent then
+			if (enemy.root.Position - center).Magnitude <= radius then
+				frozenUntilByEnemy[model] = untilTs
+				enemy.staggeredUntil = math.max(enemy.staggeredUntil or 0, untilTs)
+				enemy.root.AssemblyLinearVelocity = Vector3.zero
+				enemy.humanoid:MoveTo(enemy.root.Position)
+				count += 1
+			end
+		end
+	end
+	return count
 end
 
 return EnemyAIServer

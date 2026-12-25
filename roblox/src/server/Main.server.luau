@@ -26,6 +26,7 @@ local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 local PathwaySanctumConfig = require(Shared:WaitForChild("PathwaySanctumConfig"))
 local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
+local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
@@ -34,6 +35,7 @@ local AdminRBACService = require(script.Parent:WaitForChild("AdminRBACService"))
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
 local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
 local EnemyAIServer = require(script.Parent:WaitForChild("EnemyAIServer"))
+local DeveloperArsenalService = require(script.Parent:WaitForChild("DeveloperArsenalService"))
 local PathwayDivinerService = require(script.Parent:WaitForChild("PathwayDivinerService"))
 local PhenomenaClockService = require(script.Parent:WaitForChild("PhenomenaClockService"))
 local PotionAlchemyService = require(script.Parent:WaitForChild("PotionAlchemyService"))
@@ -93,6 +95,24 @@ AdminRBACService.registerDebugHooks({
 	simulateBossDrop = function(target: Player, islandIndex: number)
 		PotionDropResolver.resolveHumanoidKillDrops(target, islandIndex, true, 1.0, 4)
 		return true, "Simulated Boss drop for island #" .. tostring(islandIndex)
+	end,
+	equipShinmei = function(actor: Player, target: Player)
+		return DeveloperArsenalService.equipShinmei(actor, target)
+	end,
+	equipDevPathway = function(actor: Player, target: Player)
+		return DeveloperArsenalService.equipDevPathway(actor, target)
+	end,
+	setSequence = function(actor: Player, target: Player, seq: number)
+		return DeveloperArsenalService.setSequence(actor, target, seq)
+	end,
+	releaseStun = function(actor: Player, target: Player)
+		return DeveloperArsenalService.releaseDeveloperTrueStun(actor, target)
+	end,
+	setDevFlags = function(actor: Player, flags: { [string]: any })
+		return DeveloperArsenalService.setDevFlags(actor, flags)
+	end,
+	getDevStatus = function(actor: Player)
+		return DeveloperArsenalService.getDevStatus(actor)
 	end,
 })
 
@@ -840,7 +860,11 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 	local duoState = getDuoResonanceState(player, session)
 	local pMods = getPassiveMods(session)
 
-	-- Allow releasing block even while stunned
+	-- Allow releasing block even while normally stunned (unless sealed by unbreakable DeveloperTrueStun)
+	if now < ((session :: any).devTrueStunUntil or 0) then
+		return
+	end
+
 	if action == "BlockStop" or (action == "HoldBlock" and payload.active == false) then
 		if sAny.blocking then
 			sAny.blocking = false
@@ -868,6 +892,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			task.delay(delaySec, function()
 				local liveSession = PlayerDataService.getSession(player)
 				if not liveSession then return end
+				if os.clock() < ((liveSession :: any).devTrueStunUntil or 0) then return end
 				local lAny = liveSession :: any
 				if liveSession.stunUntil == scheduledFor and liveSession.bufferedCounterKey == queueKey and lAny.bufferedCounterPayload then
 					local replay = lAny.bufferedCounterPayload
@@ -916,7 +941,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 
 	elseif action == "ToggleBuso" then
 		if session.profile.busoHakiStage < 1 then
-			PlayerDataService.notify(player, "Unlock Busoshoku Haki on Island #2 Windmill Gale-Terrace (25,000 V|)!", Color3.fromRGB(255, 148, 92))
+			PlayerDataService.notify(player, "Unlock Busoshoku Haki on Island #2 Gull-Cry Lighthouse (25,000 V|)!", Color3.fromRGB(255, 148, 92))
 			return
 		end
 		if not session.busoActive and session.energy < CombatConfig.AURA_SPIRIT_DRAIN_PER_SEC then
@@ -976,6 +1001,17 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 	elseif action == "Melee" then
 		sAny.blocking = false
 		local slot = session.activeHotbarSlot
+		if (slot == 2 and DevArsenalConfig.isDeveloperFruit(session.profile.activeDevilFruitId))
+			or (slot == 4 and DevArsenalConfig.isDeveloperPathway(session.profile.activePathwayId))
+		then
+			local aimPos = if typeof(payload.targetPos) == "Vector3"
+				then payload.targetPos
+				elseif typeof(payload.aimPos) == "Vector3"
+				then payload.aimPos
+				else (hrp.Position + hrp.CFrame.LookVector * 14)
+			DeveloperArsenalService.handleDevM1(player, session, aimPos, slot == 4)
+			return
+		end
 		local activeStyle = CombatStyleRegistry.get(session.profile.activeCombatStyleId)
 		local baseDmg = activeStyle.baseDamage
 		local statMult = derived.meleeMult
@@ -1193,6 +1229,12 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		local baseDmgs = { Z = 32, X = 46, C = 60, V = 78, F = 24, G = 115 }
 
 		local slot = session.activeHotbarSlot
+		if (slot == 2 and DevArsenalConfig.isDeveloperFruit(session.profile.activeDevilFruitId))
+			or (slot == 4 and DevArsenalConfig.isDeveloperPathway(session.profile.activePathwayId))
+		then
+			DeveloperArsenalService.handleDevSkill(player, session, slot, key, payload, setPlayerFlying)
+			return
+		end
 		local activeStyle = CombatStyleRegistry.get(session.profile.activeCombatStyleId)
 		local styleMove: CombatStyleRegistry.CombatStyleMove? = nil
 		local temperWeaponId: string? = nil
@@ -1274,18 +1316,27 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			end
 		end
 
-		local cost = if styleMove then styleMove.energy elseif skillSpec then skillSpec.energy else (energyCosts[key] or 20)
+		local isDev = AdminRBACService.isAuthorizedDeveloper(player)
+		local dFlags = if isDev then (session :: any).devFlags else nil
+		local zeroCd = dFlags ~= nil and dFlags.zeroCooldown == true
+		local infEnergy = dFlags ~= nil and dFlags.infiniteEnergy == true
+
+		local cost = if infEnergy then 0 elseif styleMove then styleMove.energy elseif skillSpec then skillSpec.energy else (energyCosts[key] or 20)
 		local baseCd = if styleMove then styleMove.cd elseif skillSpec then skillSpec.cd else (cds[key] or 4.0)
-		if now < (session.skillCooldowns[key] or 0) then return end
-		if session.energy < cost then
+		if not zeroCd and now < (session.skillCooldowns[key] or 0) then return end
+		if not infEnergy and session.energy < cost then
 			PlayerDataService.notify(player, "Not enough Blue Energy!", Color3.fromRGB(112, 204, 255))
 			return
 		end
 
 		local pveBonusMult, pvpBonusMult, profCdMult = computeSplitDamageMults(player, session, hum, derived, isFruitOrPathway, slot, masteryKey, key, temperWeaponId)
-		session.energy -= cost
+		if not infEnergy then
+			session.energy -= cost
+		end
 		local duoHaste = math.max(0.76, 1.0 - duoState.totalBonus) -- Mutual-Ally stacking +6% self / +3%xN radiated haste
-		session.skillCooldowns[key] = now + baseCd * derived.skillHasteMult * pMods.cdMult * duoHaste * profCdMult
+		if not zeroCd then
+			session.skillCooldowns[key] = now + baseCd * derived.skillHasteMult * pMods.cdMult * duoHaste * profCdMult
+		end
 
 		local behavior = if styleMove then styleMove.archetype elseif skillSpec then skillSpec.behavior else (if key == "G" then "GiantFinisher" elseif key == "C" then "PiercingBeam" elseif key == "X" then "LinearDash" elseif key == "V" then "GrabSlam" else "Projectile")
 		local chargeSec = if typeof(payload.chargeDuration) == "number" and payload.chargeDuration == payload.chargeDuration then math.clamp(payload.chargeDuration, 0, 1.2) else 0
@@ -2406,8 +2457,39 @@ task.spawn(function()
 				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 				local isMoving = hrp ~= nil and Vector3.new(hrp.AssemblyLinearVelocity.X, 0, hrp.AssemblyLinearVelocity.Z).Magnitude > 2.5
 
-				-- Keep Accessory / Lineage / Swift / HoldBlock stats applied cleanly
-				applyExtraEquipmentStats(player, session)
+				-- Keep Accessory / Lineage / Swift / HoldBlock stats applied cleanly (unless locked by DeveloperTrueStun)
+				local devStunUntil = (session :: any).devTrueStunUntil or 0
+				if now < devStunUntil then
+					if hum then
+						hum.WalkSpeed = 0
+						hum.JumpHeight = 0
+					end
+					if hrp then
+						hrp.AssemblyLinearVelocity = Vector3.zero
+						hrp.AssemblyAngularVelocity = Vector3.zero
+					end
+				else
+					if devStunUntil > 0 then
+						(session :: any).devTrueStunUntil = 0
+						(session :: any).devTrueStunCasterId = nil
+						player:SetAttribute("DevTrueStunned", false)
+						PlayerDataService.applyDerivedStats(player, false)
+						if hrp then
+							EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, 160, {
+								kind = "ShinmeiStasisRelease",
+								targetUserId = player.UserId,
+								position = hrp.Position,
+							}, {})
+						end
+						changed = true
+					end
+					applyExtraEquipmentStats(player, session)
+				end
+
+				local devFlags = (session :: any).devFlags
+				if devFlags and devFlags.infiniteEnergy == true and AdminRBACService.isAuthorizedDeveloper(player) then
+					session.energy = session.maxEnergy
+				end
 
 				local lin = AccessoriesAndPassives.getLineage(p.lineageId)
 				local lowHpStylish = (p.activePassiveId == "stylish_heal" and hum ~= nil and hum.Health > 0 and (hum.Health / math.max(1, hum.MaxHealth)) <= 0.5)
@@ -2468,11 +2550,12 @@ task.spawn(function()
 				local f = if fid then DevilFruitRegistry.get(fid) else nil
 
 				if sAny.isFlying then
-					local stillCanFly = f ~= nil and f.mobility == "Flight" and hum ~= nil and hum.Health > 0 and now >= (session.stunUntil or 0)
+					local isShinmei = DevArsenalConfig.isDeveloperFruit(fid)
+					local stillCanFly = (isShinmei or (f ~= nil and f.mobility == "Flight")) and hum ~= nil and hum.Health > 0 and now >= (session.stunUntil or 0)
 					if not stillCanFly then
 						setPlayerFlying(player, session, false, 0)
 						changed = true
-					else
+					elseif not isShinmei then
 						session.energy = math.max(0, session.energy - 4.0 * dt)
 						changed = true
 						if session.energy <= 0 then

@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
+local AdminWhitelist = require(script.Parent:WaitForChild("AdminWhitelist"))
 
 export type RoleName = "None" | "QA" | "GameModerator" | "LeadDev" | "Owner"
 
@@ -56,14 +57,30 @@ local AdminRBACService = {}
 AdminRBACService.RBAC_CONFIG = {
 	OWNER_USER_IDS = {} :: { [number]: boolean },
 	ROLE_BY_USER_ID = {} :: { [number]: RoleName },
-	GROUP_ID = 0,
+	GROUP_ID = AdminWhitelist.GROUP_ID,
 	GROUP_ROLE_THRESHOLDS = {
-		Owner = 255,
-		LeadDev = 240,
-		GameModerator = 200,
-		QA = 150,
+		Owner = AdminWhitelist.GROUP_ROLE_THRESHOLDS.Owner,
+		LeadDev = AdminWhitelist.GROUP_ROLE_THRESHOLDS.LeadDev,
+		GameModerator = AdminWhitelist.GROUP_ROLE_THRESHOLDS.GameModerator,
+		QA = AdminWhitelist.GROUP_ROLE_THRESHOLDS.QA,
 	},
 }
+
+for uid, enabled in pairs(AdminWhitelist.OWNER_USER_IDS) do
+	if enabled == true then
+		AdminRBACService.RBAC_CONFIG.OWNER_USER_IDS[uid] = true
+	end
+end
+for uid, enabled in pairs(AdminWhitelist.LEAD_DEV_USER_IDS) do
+	if enabled == true and not AdminRBACService.RBAC_CONFIG.ROLE_BY_USER_ID[uid] then
+		AdminRBACService.RBAC_CONFIG.ROLE_BY_USER_ID[uid] = "LeadDev"
+	end
+end
+for uid, r in pairs(AdminWhitelist.ROLE_BY_USER_ID) do
+	if ROLE_RANK[r] ~= nil then
+		AdminRBACService.RBAC_CONFIG.ROLE_BY_USER_ID[uid] = r :: RoleName
+	end
+end
 
 -- Auto-authorize place creator as Owner when running in a published universe
 if game.CreatorId > 0 then
@@ -189,7 +206,7 @@ function AdminRBACService.getRole(player: Player): RoleName
 	end
 
 	-- Studio-only local solo test fallback (never granted on live servers)
-	if bestRank == 0 and RunService:IsStudio() then
+	if bestRank == 0 and AdminWhitelist.STUDIO_LOCAL_OWNER_FALLBACK and RunService:IsStudio() then
 		return "Owner"
 	end
 	return bestRole
@@ -203,6 +220,40 @@ end
 
 function AdminRBACService.isAdmin(player: Player): boolean
 	return AdminRBACService.hasRole(player, "QA")
+end
+
+function AdminRBACService.getRankWeight(player: Player): number
+	return ROLE_RANK[AdminRBACService.getRole(player)] or 0
+end
+
+function AdminRBACService.isAuthorizedDeveloper(player: Player): boolean
+	return AdminRBACService.hasRole(player, "LeadDev")
+end
+
+function AdminRBACService.isAuthorizedDeveloperUserId(userId: number): boolean
+	local r = roleOfUserId(userId)
+	return (ROLE_RANK[r] or 0) >= (ROLE_RANK.LeadDev)
+end
+
+-- Profile-safe Server Kick immunity check (protects Universe Creator & equal/higher-rank staff)
+function AdminRBACService.canEvictTarget(caster: Player, target: Player): (boolean, string)
+	if not AdminRBACService.isAuthorizedDeveloper(caster) then
+		return false, "[RBAC GUARD] Unauthorized Developer action."
+	end
+	if caster == target or caster.UserId == target.UserId then
+		return false, "[RBAC GUARD] Cannot evict yourself."
+	end
+	if game.CreatorId > 0 and target.UserId == game.CreatorId then
+		return false, "[RBAC GUARD] Cannot kick Universe Creator or equal/higher-tier Developer."
+	end
+	if AdminRBACService.getRankWeight(caster) <= AdminRBACService.getRankWeight(target) then
+		return false, "[RBAC GUARD] Cannot kick Universe Creator or equal/higher-tier Developer."
+	end
+	return true, "OK"
+end
+
+function AdminRBACService.recordAudit(actor: Player?, role: RoleName, action: string, targetUserId: number?, detail: string)
+	appendAudit(actor, role, action, targetUserId, detail)
 end
 
 -- Creator/Admin Self-Ban Guard (protects Creator, Owners, and configured staff from accidental/hostile bans)
@@ -584,8 +635,108 @@ function AdminRBACService.init(pds: any?)
 					notifyAdmin(player, tostring(msg), ok == true)
 				end
 			end
+
+		elseif action == "EquipShinmei" then
+			if not AdminRBACService.isAuthorizedDeveloper(player) then notifyAdmin(player, "[RBAC GUARD] Requires LeadDev+ role.", false); return end
+			local h = debugHooksRef
+			if h and h.equipShinmei then
+				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				if target then
+					local ok, msg = h.equipShinmei(player, target)
+					appendAudit(player, actorRole, "EquipShinmei", target.UserId, tostring(msg))
+					notifyAdmin(player, tostring(msg), ok == true)
+				end
+			end
+
+		elseif action == "EquipDevPathway" then
+			if not AdminRBACService.isAuthorizedDeveloper(player) then notifyAdmin(player, "[RBAC GUARD] Requires LeadDev+ role.", false); return end
+			local h = debugHooksRef
+			if h and h.equipDevPathway then
+				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				if target then
+					local ok, msg = h.equipDevPathway(player, target)
+					appendAudit(player, actorRole, "EquipDevPathway", target.UserId, tostring(msg))
+					notifyAdmin(player, tostring(msg), ok == true)
+				end
+			end
+
+		elseif action == "SetSequence" then
+			if not AdminRBACService.isAuthorizedDeveloper(player) then notifyAdmin(player, "[RBAC GUARD] Requires LeadDev+ role.", false); return end
+			local h = debugHooksRef
+			local seq = tonumber(payload.sequence)
+			if h and h.setSequence and seq then
+				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				if target then
+					local ok, msg = h.setSequence(player, target, math.floor(seq))
+					appendAudit(player, actorRole, "SetSequence", target.UserId, "seq=" .. tostring(math.floor(seq)))
+					notifyAdmin(player, tostring(msg), ok == true)
+				end
+			end
+
+		elseif action == "ReleaseStun" then
+			if not AdminRBACService.isAuthorizedDeveloper(player) then notifyAdmin(player, "[RBAC GUARD] Requires LeadDev+ role.", false); return end
+			local h = debugHooksRef
+			if h and h.releaseStun then
+				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				if target then
+					local ok, msg = h.releaseStun(player, target)
+					appendAudit(player, actorRole, "ReleaseStun", target.UserId, tostring(msg))
+					notifyAdmin(player, tostring(msg), ok == true)
+				end
+			end
+
+		elseif action == "SetDevFlags" then
+			if not AdminRBACService.isAuthorizedDeveloper(player) then notifyAdmin(player, "[RBAC GUARD] Requires LeadDev+ role.", false); return end
+			local h = debugHooksRef
+			if h and h.setDevFlags and typeof(payload.flags) == "table" then
+				local ok, msg = h.setDevFlags(player, payload.flags)
+				appendAudit(player, actorRole, "SetDevFlags", player.UserId, tostring(msg))
+				notifyAdmin(player, tostring(msg), ok == true)
+			end
+
+		elseif action == "GetDevStatus" then
+			if not AdminRBACService.isAuthorizedDeveloper(player) then notifyAdmin(player, "[RBAC GUARD] Requires LeadDev+ role.", false); return end
+			local h = debugHooksRef
+			if h and h.getDevStatus then
+				local snap = h.getDevStatus(player)
+				if snap then
+					Remotes.getEvent("DevArsenalSync"):FireClient(player, snap)
+				end
+			end
 		end
 	end)
+end
+
+function AdminRBACService.executeConchCommand(player: Player, cmd: string, args: { any }?): (boolean, string)
+	if not AdminRBACService.isAuthorizedDeveloper(player) then
+		return false, "[RBAC GUARD] Unauthorized Conch command."
+	end
+	local h = debugHooksRef
+	if not h then
+		return false, "Debug hooks unavailable."
+	end
+	local a = args or {}
+	local low = string.lower(cmd)
+	local target = if typeof(a[1]) == "Instance" and a[1]:IsA("Player") then a[1] else player
+	if low == "shinmei" or low == "dev_fruit" then
+		if h.equipShinmei then
+			return h.equipShinmei(player, target)
+		end
+	elseif low == "dev_pathway" then
+		if h.equipDevPathway then
+			return h.equipDevPathway(player, target)
+		end
+	elseif low == "set_sequence" then
+		local seq = tonumber(a[2]) or tonumber(a[1])
+		if h.setSequence and seq then
+			return h.setSequence(player, target, math.floor(seq))
+		end
+	elseif low == "release_stun" then
+		if h.releaseStun then
+			return h.releaseStun(player, target)
+		end
+	end
+	return false, "Unknown developer command: " .. cmd
 end
 
 function AdminRBACService.registerDebugHooks(hooks: { [string]: any })

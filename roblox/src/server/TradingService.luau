@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local Fruits = Shared:WaitForChild("Fruits")
 local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
@@ -154,7 +155,7 @@ local function validateOfferOwnership(player: Player, offer: TradeOffer): boolea
 
 	local needed: { [string]: number } = {}
 	for _, fid in ipairs(offer) do
-		if not DevilFruitRegistry.get(fid) then
+		if DevArsenalConfig.isDeveloperId(fid) or not DevilFruitRegistry.get(fid) then
 			return false
 		end
 		needed[fid] = (needed[fid] or 0) + 1
@@ -752,6 +753,29 @@ function TradingService.init(pds: any)
 			clearTrade(trade, "Trade cancelled: " .. p.Name .. " left the server.")
 		end
 	end)
+end
+
+function TradingService.cancelActiveTradeFor(player: Player, reason: string?): boolean
+	local uid = player.UserId
+	pendingInvitesByTarget[uid] = nil
+	for targetUid, bucket in pairs(pendingInvitesByTarget) do
+		if bucket[uid] then
+			bucket[uid] = nil
+			if next(bucket) == nil then
+				pendingInvitesByTarget[targetUid] = nil
+			end
+			local target = Players:GetPlayerByUserId(targetUid)
+			if target then
+				syncIdleInvites(target)
+			end
+		end
+	end
+	local trade = activeTradeByPlayer[player]
+	if trade then
+		clearTrade(trade, reason or ("Trade cancelled: " .. player.Name .. " was removed from the server."))
+		return true
+	end
+	return false
 end
 
 return TradingService

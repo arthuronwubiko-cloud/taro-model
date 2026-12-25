@@ -161,6 +161,7 @@ local LIST: { TitleDef } = {
 	-- === ADMIN / CREATOR WHITELIST TITLES ===
 	{ id = "t_admin_creator", number = "#A01", name = "Creator of the Taros", category = "20-Day Sea Phenomena", hex = "#FFD700", gradientHex2 = "#FF1744", requirement = "Server AdminWhitelist Exclusive.", adminOnly = true },
 	{ id = "t_admin_seq0", number = "#A02", name = "True Sequence 0 Deity", category = "Pathway Arch-Sequences", hex = "#FFFDF0", gradientHex2 = "#9D4EDD", requirement = "Server AdminWhitelist Exclusive.", adminOnly = true },
+	{ id = "t_admin_shinmei", number = "#000", name = "Sequence 0 • Architect of Shinmei", category = "Pathway Arch-Sequences", hex = "#D9CEAE", gradientHex2 = "#B23876", requirement = "Server AdminWhitelist Developer Exclusive.", adminOnly = true },
 }
 
 TitleRegistry.LIST = LIST
