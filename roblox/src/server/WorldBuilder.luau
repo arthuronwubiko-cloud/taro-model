@@ -16,7 +16,9 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatStyleRegistry = require(Shared:WaitForChild("CombatStyleRegistry"))
 local Islands = require(Shared:WaitForChild("Islands"))
+local PathwaySanctumConfig = require(Shared:WaitForChild("PathwaySanctumConfig"))
 local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
+local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local MaterialRegistryService = require(script.Parent:WaitForChild("MaterialRegistryService"))
 local NpcRigBuilder = require(script.Parent:WaitForChild("NpcRigBuilder"))
@@ -27,7 +29,20 @@ local WorldBuilder = {}
 WorldBuilder.ISLAND_MOB_SPAWNS = {} :: { [number]: { Vector3 } }
 WorldBuilder.ISLAND_BOSS_SPAWNS = {} :: { [number]: Vector3 }
 WorldBuilder.FRUIT_SPAWN_TREES = {} :: { Vector3 }
+WorldBuilder.SAFE_PIER_ZONES = {} :: { [number]: { center: Vector3, radius: number } }
+WorldBuilder.TITAN_TURTLE_SHRINE = nil :: { model: Model, origin: Vector3, rightDir: Vector3, dockDir: Vector3 }?
 WorldBuilder.onChestOpened = nil :: ((player: Player, tier: string, verits: number, tarots: number) -> ())?
+
+function WorldBuilder.updateTitanTurtleShrine(t: number)
+	local s = WorldBuilder.TITAN_TURTLE_SHRINE
+	if not s or not s.model or not s.model.Parent then
+		return
+	end
+	local sway = math.sin(t * 0.45) * 6.0
+	local bob = math.cos(t * 0.9) * 0.8
+	local target = s.origin + s.rightDir * sway + Vector3.new(0, bob, 0)
+	s.model:PivotTo(CFrame.lookAt(target, target + s.dockDir))
+end
 
 local NO_SHADOW_EXACT: { [string]: boolean } = {
 	Door = true,
@@ -1304,8 +1319,12 @@ local function addFakeWallChamber(parent: Instance, isl: Islands.IslandDef, plat
 	fakeWall.CanCollide = false
 	CollectionService:AddTag(fakeWall, "FakeWall")
 
+	local isRelicLore = string.find(isl.fakeWallSecret, "Relic Lore Plaque", 1, true) ~= nil
 	local npc = NpcRigBuilder.buildRig({
-		name = if isl.sanctuaryId then ("Awakener Sanctuary " .. tostring(isl.sanctuaryId)) else "Secret Master",
+		name = if isl.index == 5
+			then "Observation Haki Master"
+			elseif isl.index == 20 then "Preview Archivist"
+			else "Secret Master",
 		title = isl.fakeWallSecret,
 		position = chamberPos + Vector3.new(0, 1.0, -2),
 		skinColor = Color3.fromRGB(206, 184, 174),
@@ -1314,15 +1333,18 @@ local function addFakeWallChamber(parent: Instance, isl: Islands.IslandDef, plat
 		accentColor = isl.accentColor,
 		eyeColor = isl.accentColor,
 		cloakColor = Color3.fromRGB(22, 18, 38),
-		hasCrown = isl.sanctuaryId ~= nil,
+		hasCrown = isl.index == 20,
 		anchored = true,
 	})
 	npc.Parent = parent
 	if npc.PrimaryPart then
-		local stationKey = if isl.sanctuaryId then "PathwayAwakener" else "SwordSeller"
+		local stationKey = if isl.index == 20
+			then "Sea2PreviewChamber"
+			elseif isl.index == 5 then "SwordSeller"
+			elseif isRelicLore then "SwordSeller"
+			else "SwordSeller"
 		addPrompt(npc.PrimaryPart, "Speak to Secret Master", isl.fakeWallSecret, stationKey, {
 			islandIndex = isl.index,
-			sanctuaryId = isl.sanctuaryId,
 		})
 	end
 end
@@ -1549,14 +1571,14 @@ local function populateSanctuaryHub(hubFolder: Instance, isl: Islands.IslandDef)
 	end
 	addBiomeFloraProps(hubFolder, isl, groundY, isl.center)
 
-	-- 6 Hub NPCs inside styled Market Kiosks around the center
+	-- Hub NPCs inside styled Market Kiosks around the center (Pathway/Potion NPCs strictly live on #2 Gull-Cry Lighthouse!)
 	local npcSpecs = {
 		{ name = "Fruit Gacha Dealer", title = "RANDOM DEVIL FRUIT (V|)", pos = Vector3.new(-28, groundY, -18), station = "FruitGacha", col = Color3.fromRGB(172, 98, 214) },
-		{ name = "Pathway Gacha Oracle", title = "1/30 EQUAL-ODDS PATHWAY", pos = Vector3.new(28, groundY, -18), station = "PathwayGacha", col = Color3.fromRGB(88, 192, 214) },
+		{ name = "Grand Chronicler Forsythe", title = "FIRST-SEA HUB QUESTS [E]", pos = Vector3.new(28, groundY, -18), station = "QuestGiver", col = Color3.fromRGB(216, 184, 108) },
 		{ name = "Devil Fruit Trader", title = "STOCK (V|) & PERM ROBUX", pos = Vector3.new(-28, groundY, 22), station = "FruitTrader", col = Color3.fromRGB(212, 174, 58) },
 		{ name = "Stat Refund Mystic", title = "REFUND STATS (2,500 TAROTS)", pos = Vector3.new(28, groundY, 22), station = "StatRefund", col = Color3.fromRGB(212, 118, 48) },
 		{ name = "Safe-Zone Trading Table", title = "TRADE FRUITS & CATALYSTS", pos = Vector3.new(0, groundY, 32), station = "TradingTable", col = Color3.fromRGB(78, 186, 122) },
-		{ name = "Title Specialist", title = "EQUIP TITLES (105+) [E]", pos = Vector3.new(0, groundY, -32), station = "TitleSpecialist", col = Color3.fromRGB(212, 182, 88) },
+		{ name = "Title Specialist", title = "EQUIP TITLES (115+) [E]", pos = Vector3.new(0, groundY, -32), station = "TitleSpecialist", col = Color3.fromRGB(212, 182, 88) },
 		{ name = "Combat Style Master", title = "SWAP OWNED STYLES [E]", pos = Vector3.new(-36, groundY, 2), station = "CombatStyleTrainer", col = Color3.fromRGB(218, 128, 62) },
 	}
 	for _, spec in ipairs(npcSpecs) do
@@ -1789,6 +1811,29 @@ local function buildVaultedPhenomena()
 			addPrompt(npc.PrimaryPart, "Interact", ph.specialNpc or ph.name, stationKey, { phenomenonId = ph.id })
 		end
 
+		local phAtlas = QuestGiverAtlas.getByFirstSeaIndex(ph.index)
+		if phAtlas then
+			local wNpc = NpcRigBuilder.buildRig({
+				name = phAtlas.NPCDisplayName,
+				title = phAtlas.NPCRoleTitle .. " [E]",
+				position = ph.center + Vector3.new(12, 3, 6),
+				scale = 1.05,
+				skinColor = Color3.fromRGB(214, 192, 168),
+				torsoColor = Color3.fromRGB(42, 48, 68),
+				limbColor = Color3.fromRGB(32, 36, 52),
+				accentColor = ph.accentColor,
+				eyeColor = ph.accentColor,
+				anchored = true,
+			})
+			wNpc.Parent = model
+			if wNpc.PrimaryPart then
+				addPrompt(wNpc.PrimaryPart, "Accept Quest", phAtlas.IslandDisplayName .. " Quests", "QuestGiver", {
+					islandIndex = ph.index,
+					islandId = phAtlas.IslandId,
+				})
+			end
+		end
+
 		model.Parent = vault
 	end
 end
@@ -2007,10 +2052,11 @@ function WorldBuilder.build()
 
 			-- True Lv 1 Default SpawnLocation on solid town ground of Island #1 Tethered Docks of Tingen!
 			if isl.index == 1 then
+				local spawnPos = Islands.getHomeSpawnPosition(isl)
 				local sp = Instance.new("SpawnLocation")
 				sp.Name = "TingenStarterSpawn"
 				sp.Size = Vector3.new(14, 1, 14)
-				sp.Position = Islands.getHomeSpawnPosition(isl) - Vector3.new(0, 3.8, 0)
+				sp.Position = spawnPos - Vector3.new(0, 3.8, 0)
 				sp.Anchored = true
 				sp.Neutral = true
 				sp.Color = Color3.fromRGB(204, 168, 66)
@@ -2018,13 +2064,25 @@ function WorldBuilder.build()
 				PbrPalette.applySurface(sp, "TarosMarbleTemple", Color3.fromRGB(204, 168, 66))
 				CollectionService:AddTag(sp, "PbrHeroStone")
 				sp.Parent = folder
+				WorldBuilder.SAFE_PIER_ZONES[1] = { center = spawnPos, radius = 42 }
+				-- Victorian Gaslamp Archway framing Sergeant Dunn Smith 18 studs ahead
+				local archPos = spawnPos - dockDir * 10
+				for _, s in ipairs({ -1, 1 }) do
+					makePart(folder, "TingenArchPillar_" .. tostring(s), Vector3.new(1.8, 12, 1.8), CFrame.new(archPos + rightDir * (s * 7.5) + Vector3.new(0, 2.5, 0)), Color3.fromRGB(68, 64, 72), Enum.Material.Metal)
+				end
+				local archBar = makePart(folder, "TingenArchBeam", Vector3.new(17, 1.6, 2.2), CFrame.lookAt(archPos + Vector3.new(0, 8.8, 0), spawnPos + Vector3.new(0, 8.8, 0)), Color3.fromRGB(194, 152, 62), Enum.Material.Metal)
+				PbrPalette.applySurface(archBar, "TarosBrushedBrass")
 			end
 
-			-- 1. Quest Giver NPC right in the Town Plaza
+			-- 1. Atlas-Driven Quest Giver NPC right in the Safe Pier / Town Plaza
+			local qAtlas = QuestGiverAtlas.getByFirstSeaIndex(isl.index)
+			local qPos = if isl.index == 1
+				then (Islands.getHomeSpawnPosition(isl) - dockDir * 18 - Vector3.new(0, 3.8, 0))
+				else (plazaPos - rightDir * 12 + dockDir * 1)
 			local qNpc = NpcRigBuilder.buildRig({
-				name = string.format("Quest Giver (#%d)", isl.index),
-				title = string.format("LV %d-%d QUESTS [E]", isl.minLevel, isl.maxLevel),
-				position = plazaPos - rightDir * 12 + dockDir * 1,
+				name = if qAtlas then qAtlas.NPCDisplayName else string.format("Quest Giver (#%d)", isl.index),
+				title = if qAtlas then (qAtlas.NPCRoleTitle .. " [E]") else string.format("LV %d-%d QUESTS [E]", isl.minLevel, isl.maxLevel),
+				position = qPos,
 				skinColor = Color3.fromRGB(218, 182, 152),
 				torsoColor = Color3.fromRGB(48, 62, 92),
 				limbColor = Color3.fromRGB(36, 44, 66),
@@ -2036,7 +2094,62 @@ function WorldBuilder.build()
 			if qNpc.PrimaryPart then
 				addPrompt(qNpc.PrimaryPart, "Accept Quest", string.format("%s Quests (Lv %d-%d)", isl.name, isl.minLevel, isl.maxLevel), "QuestGiver", {
 					islandIndex = isl.index,
+					islandId = if qAtlas then qAtlas.IslandId else nil,
 				})
+				-- Golden [!] Scroll Beacon for Sergeant Dunn Smith on Island #1
+				if isl.index == 1 then
+					local bbEx = Instance.new("BillboardGui")
+					bbEx.Name = "OnboardingQuestBeacon"
+					bbEx.Size = UDim2.fromOffset(48, 48)
+					bbEx.StudsOffset = Vector3.new(0, 4.8, 0)
+					bbEx.MaxDistance = 180
+					bbEx.Adornee = qNpc.PrimaryPart
+					bbEx.Parent = qNpc.PrimaryPart
+					local exLbl = Instance.new("TextLabel")
+					exLbl.Size = UDim2.fromScale(1, 1)
+					exLbl.BackgroundTransparency = 1
+					exLbl.Font = Enum.Font.GothamBlack
+					exLbl.TextScaled = true
+					exLbl.TextColor3 = Color3.fromRGB(255, 212, 72)
+					exLbl.TextStrokeTransparency = 1
+					exLbl.Text = "[!]"
+					exLbl.Parent = bbEx
+				end
+			end
+
+			-- Spline-attached Moving Shrine for #11 Petrified Titan-Turtle (Pilgrim Prior Shen)
+			if isl.index == 11 then
+				WorldBuilder.TITAN_TURTLE_SHRINE = {
+					model = qNpc,
+					origin = qPos,
+					rightDir = rightDir,
+					dockDir = dockDir,
+				}
+			end
+
+			-- Mirrored Lower & Upper Waterfall Lock Pilot on #16 Shattered Sky-Trench (Astrolabe Pilot Caelum)
+			if isl.index == 16 and qAtlas then
+				local upperPos = plazaPos - dockDir * 28 + Vector3.new(0, 18, 0)
+				local upperPad = makePart(folder, "UpperWaterfallLockDeck", Vector3.new(18, 1.5, 18), CFrame.new(upperPos - Vector3.new(0, 1.0, 0)), Color3.fromRGB(64, 54, 96), Enum.Material.Slate)
+				PbrPalette.applySurface(upperPad, "TarosWeatheredSlate")
+				local qUpper = NpcRigBuilder.buildRig({
+					name = qAtlas.NPCDisplayName .. " (Upper Lock)",
+					title = "UPPER LOCK PILOT [E]",
+					position = upperPos,
+					skinColor = Color3.fromRGB(218, 182, 152),
+					torsoColor = Color3.fromRGB(48, 62, 92),
+					limbColor = Color3.fromRGB(36, 44, 66),
+					accentColor = Color3.fromRGB(42, 202, 180),
+					eyeColor = Color3.fromRGB(42, 202, 180),
+					anchored = true,
+				})
+				qUpper.Parent = folder
+				if qUpper.PrimaryPart then
+					addPrompt(qUpper.PrimaryPart, "Accept Quest", "Upper Waterfall Lock Quests", "QuestGiver", {
+						islandIndex = 16,
+						islandId = qAtlas.IslandId,
+					})
+				end
 			end
 
 			-- 2. Open Sword & Weapon Trader NPC (sells Swords + 100 V| Tingen Harbor Grapple on #1!)
@@ -2059,11 +2172,112 @@ function WorldBuilder.build()
 				})
 			end
 
+			-- 2b. Consolidated First-Sea Pathway & Apothecary Sanctum on #2 Gull-Cry Lighthouse
+			if isl.index == 2 then
+				local sanctumPos = plazaPos - dockDir * 24 + rightDir * 4
+				WorldBuilder.SAFE_PIER_ZONES[2] = { center = sanctumPos, radius = 46 }
+
+				-- Lighthouse Tower Shell & Brass Lantern Crown
+				local towerBase = makePart(folder, "GullCrySanctumBase", Vector3.new(28, 22, 28), CFrame.new(sanctumPos + Vector3.new(0, 10, 0)), Color3.fromRGB(178, 172, 158), Enum.Material.Cobblestone)
+				PbrPalette.applySurface(towerBase, "TarosCarvedStone")
+				towerBase.Transparency = 0.25
+				towerBase.CanCollide = false
+				local lanternCrown = makePart(folder, "GullCryLanternCrown", Vector3.new(18, 8, 18), CFrame.new(sanctumPos + Vector3.new(0, 28, 0)), Color3.fromRGB(194, 152, 62), Enum.Material.Metal)
+				PbrPalette.applySurface(lanternCrown, "TarosBrushedBrass")
+				lanternCrown.CanCollide = false
+				local beaconCore = makePart(folder, "GullCryBeaconCore", Vector3.new(8, 5, 8), CFrame.new(sanctumPos + Vector3.new(0, 28, 0)), Color3.fromRGB(217, 198, 128), Enum.Material.Neon)
+				beaconCore.CanCollide = false
+				beaconCore.CastShadow = false
+
+				-- Ground-Floor: Master Apothecary Old Neil + 3-Retort Brass Alembic Cauldron
+				local neilPos = sanctumPos + rightDir * -8 + dockDir * 6
+				local cauldron = makePart(folder, "AlembicCauldron", Vector3.new(4.2, 3.2, 4.2), CFrame.new(neilPos + dockDir * 4 + Vector3.new(0, 1.4, 0)), Color3.fromRGB(48, 36, 56), Enum.Material.Metal)
+				PbrPalette.applySurface(cauldron, "TarosBrushedBrass", Color3.fromRGB(194, 152, 62))
+				local neilNpc = NpcRigBuilder.buildRig({
+					name = "Master Apothecary Old Neil",
+					title = "SEQUENCE POTIONS & 3:1 TRANSMUTE [E]",
+					position = neilPos,
+					skinColor = Color3.fromRGB(214, 192, 174),
+					torsoColor = Color3.fromRGB(54, 42, 36),
+					limbColor = Color3.fromRGB(38, 30, 26),
+					accentColor = Color3.fromRGB(102, 224, 212),
+					eyeColor = Color3.fromRGB(102, 224, 212),
+					cloakColor = Color3.fromRGB(44, 34, 28),
+					anchored = true,
+				})
+				neilNpc.Parent = folder
+				if neilNpc.PrimaryPart then
+					addPrompt(neilNpc.PrimaryPart, "Open Apothecary Cauldron", "Master Apothecary Old Neil", "ApothecaryCauldron", { islandIndex = 2 })
+				end
+
+				-- Mid-Tower: Madame Daly, Tarot Pathway Diviner (5,000 V| Initiation / 30,000 V| or 150 T Reroll)
+				local dalyPos = sanctumPos + rightDir * 8 + dockDir * 6
+				local dalyNpc = NpcRigBuilder.buildRig({
+					name = "Madame Daly",
+					title = "PATHWAY DIVINER (5,000 V| INIT) [E]",
+					position = dalyPos,
+					skinColor = Color3.fromRGB(220, 198, 192),
+					torsoColor = Color3.fromRGB(48, 28, 68),
+					limbColor = Color3.fromRGB(32, 20, 48),
+					accentColor = Color3.fromRGB(178, 112, 224),
+					eyeColor = Color3.fromRGB(204, 152, 238),
+					cloakColor = Color3.fromRGB(28, 18, 42),
+					hasCrown = true,
+					anchored = true,
+				})
+				dalyNpc.Parent = folder
+				if dalyNpc.PrimaryPart then
+					addPrompt(dalyNpc.PrimaryPart, "Awaken / Reroll Pathway", "Madame Daly (5,000 V| Init)", "PathwaySanctum", { islandIndex = 2 })
+				end
+
+				-- Upper Stained-Glass Cloister: Council of Six Order Mentors
+				for mi, mentor in ipairs(PathwaySanctumConfig.COUNCIL_MENTORS) do
+					local ang = ((mi - 1) / 6) * math.pi * 2
+					local mPos = sanctumPos + Vector3.new(math.cos(ang) * 14, 0, math.sin(ang) * 14) - dockDir * 10
+					local mNpc = NpcRigBuilder.buildRig({
+						name = mentor.mentorName,
+						title = mentor.title .. " [E]",
+						position = mPos,
+						skinColor = Color3.fromRGB(210, 192, 178),
+						torsoColor = Color3.fromRGB(36, 32, 48),
+						limbColor = Color3.fromRGB(26, 22, 36),
+						accentColor = mentor.accentColor,
+						eyeColor = mentor.accentColor,
+						anchored = true,
+					})
+					mNpc.Parent = folder
+					if mNpc.PrimaryPart then
+						addPrompt(mNpc.PrimaryPart, "Consult Order Mentor", mentor.mentorName, "OrderMentor", {
+							islandIndex = 2,
+							mentorFamily = mentor.family,
+						})
+					end
+				end
+
+				-- Exterior Spiral Stair Gallery: Air-Walk (Geppo) Teacher (10,000 V|)
+				local geppoPos = sanctumPos + rightDir * 20
+				local geppoNpc = NpcRigBuilder.buildRig({
+					name = "Air-Walk Footwork Teacher",
+					title = "GEPPO AIR-WALK (10,000 V|) [E]",
+					position = geppoPos,
+					skinColor = Color3.fromRGB(212, 188, 168),
+					torsoColor = Color3.fromRGB(34, 62, 72),
+					limbColor = Color3.fromRGB(24, 44, 52),
+					accentColor = Color3.fromRGB(112, 232, 198),
+					eyeColor = Color3.fromRGB(168, 245, 218),
+					anchored = true,
+				})
+				geppoNpc.Parent = folder
+				if geppoNpc.PrimaryPart then
+					addPrompt(geppoNpc.PrimaryPart, "Learn Air-Walk", "Geppo Footwork Teacher (10,000 V|)", "PathwaySanctum", { islandIndex = 2 })
+				end
+			end
+
 			-- 3. Second Safe-Zone Title Specialist NPC on #6 Baratie Wreck Galley
 			if isl.index == 6 then
 				local tsNpc = NpcRigBuilder.buildRig({
 					name = "Title Specialist",
-					title = "EQUIP TITLES (105+) [E]",
+					title = "EQUIP TITLES (115+) [E]",
 					position = plazaPos - dockDir * 14,
 					skinColor = Color3.fromRGB(224, 202, 188),
 					torsoColor = Color3.fromRGB(36, 32, 56),

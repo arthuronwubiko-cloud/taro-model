@@ -84,6 +84,7 @@ local liveOpsFlags: LiveOpsFlags = {
 local auditBuffer: { AuditEntry } = {}
 local auditStore: DataStore? = nil
 local playerDataServiceRef: any = nil
+local debugHooksRef: { [string]: any }? = nil
 local initialized = false
 
 local function initAuditStore()
@@ -523,8 +524,72 @@ function AdminRBACService.init(pds: any?)
 			)
 			appendAudit(player, actorRole, "InspectProfile", target.UserId, summary)
 			notifyAdmin(player, summary, true)
+
+		elseif action == "QuestSet" then
+			if not AdminRBACService.hasRole(player, "QA") then notifyAdmin(player, "Requires QA+ role.", false); return end
+			local h = debugHooksRef
+			if h and h.questSet and typeof(payload.questId) == "string" then
+				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				if target then
+					local ok, msg = h.questSet(target, payload.questId)
+					appendAudit(player, actorRole, "QuestSet", target.UserId, payload.questId)
+					notifyAdmin(player, tostring(msg), ok == true)
+				end
+			end
+
+		elseif action == "QuestComplete" then
+			if not AdminRBACService.hasRole(player, "QA") then notifyAdmin(player, "Requires QA+ role.", false); return end
+			local h = debugHooksRef
+			if h and h.questComplete then
+				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				if target then
+					h.questComplete(target)
+					appendAudit(player, actorRole, "QuestComplete", target.UserId, "forced completion")
+					notifyAdmin(player, "Completed active quest for " .. target.Name, true)
+				end
+			end
+
+		elseif action == "GrantPotion" then
+			if not AdminRBACService.hasRole(player, "LeadDev") then notifyAdmin(player, "Requires LeadDev+ role.", false); return end
+			local h = debugHooksRef
+			if h and h.grantPotion and typeof(payload.pathwayId) == "string" and typeof(payload.seq) == "number" then
+				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				if target then
+					local ok, msg = h.grantPotion(target, payload.pathwayId, math.floor(payload.seq))
+					appendAudit(player, actorRole, "GrantPotion", target.UserId, payload.pathwayId .. "_Seq" .. tostring(math.floor(payload.seq)))
+					notifyAdmin(player, tostring(msg), ok == true)
+				end
+			end
+
+		elseif action == "GrantReagents" then
+			if not AdminRBACService.hasRole(player, "LeadDev") then notifyAdmin(player, "Requires LeadDev+ role.", false); return end
+			local h = debugHooksRef
+			if h and h.grantReagents and typeof(payload.family) == "string" and typeof(payload.grade) == "number" and typeof(payload.count) == "number" then
+				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				if target then
+					local ok, msg = h.grantReagents(target, payload.family, math.floor(payload.grade), math.floor(payload.count))
+					appendAudit(player, actorRole, "GrantReagents", target.UserId, payload.family .. "_G" .. tostring(math.floor(payload.grade)) .. "x" .. tostring(math.floor(payload.count)))
+					notifyAdmin(player, tostring(msg), ok == true)
+				end
+			end
+
+		elseif action == "SimulateBossDrop" then
+			if not AdminRBACService.hasRole(player, "QA") then notifyAdmin(player, "Requires QA+ role.", false); return end
+			local h = debugHooksRef
+			if h and h.simulateBossDrop and typeof(payload.islandIndex) == "number" then
+				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				if target then
+					local ok, msg = h.simulateBossDrop(target, math.floor(payload.islandIndex))
+					appendAudit(player, actorRole, "SimulateBossDrop", target.UserId, "island=" .. tostring(math.floor(payload.islandIndex)))
+					notifyAdmin(player, tostring(msg), ok == true)
+				end
+			end
 		end
 	end)
+end
+
+function AdminRBACService.registerDebugHooks(hooks: { [string]: any })
+	debugHooksRef = hooks
 end
 
 return AdminRBACService

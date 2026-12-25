@@ -1,0 +1,141 @@
+--!strict
+-- Humanoid Reagent Loot Tables & Personalized Boss Full-Potion Smart-Drop Resolver
+-- Zero creatures/animals/crops. Enforces hard Per-Sea caps, Soft/Hard Pity ceilings,
+-- and Zero-Waste Distilled Arcana Cache fallbacks.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local PathwaySanctumConfig = require(Shared:WaitForChild("PathwaySanctumConfig"))
+local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
+local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
+
+local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
+local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
+local TitleService = require(script.Parent:WaitForChild("TitleService"))
+
+local PotionDropResolver = {}
+
+local function getSeaSuppIds(seaId: number): (string, string)
+	if seaId == 2 then
+		return "BacklundAetherPhial_S2", "QuicksilverTarotSalt_S2"
+	elseif seaId == 3 then
+		return "SefirahStarPhial_S3", "AstralAmbrosia_S3"
+	end
+	return "SpiritEtherPhial_S1", "TarotSalt_S1"
+end
+
+function PotionDropResolver.resolveHumanoidKillDrops(
+	player: Player,
+	islandIndex: number,
+	isBoss: boolean,
+	bossDamageShare: number,
+	mobTierIndex: number?,
+	rngRoll: (() -> number)?
+): { [string]: any }
+	local summary: { [string]: any } = { reagents = {}, fullPotionKey = nil, cacheAwarded = false }
+	local session = PlayerDataService.getSession(player)
+	if not session then
+		return summary
+	end
+	local roll = rngRoll or math.random
+	local profile = session.profile
+	local atlasEntry = QuestGiverAtlas.getByFirstSeaIndex(islandIndex)
+	local seaId = if atlasEntry then atlasEntry.SeaId else (profile.currentSeaId or 1)
+	local islandFamily = if atlasEntry then atlasEntry.ArchetypeDropFamily else "Trickster"
+	local islandGrade = PotionRegistry.getSeaGradeClamp(seaId, if atlasEntry and atlasEntry.CharacteristicGrade then atlasEntry.CharacteristicGrade else 8)
+	local phialId, saltId = getSeaSuppIds(seaId)
+
+	if not isBoss then
+		local tier = math.clamp(math.floor(mobTierIndex or 1), 1, 4)
+		if roll() <= PotionRegistry.MOB_PHIAL_DROP_CHANCE then
+			PlayerDataService.addReagent(player, phialId, 1)
+			summary.reagents[phialId] = 1
+		end
+		if roll() <= PotionRegistry.MOB_SALT_DROP_CHANCE then
+			PlayerDataService.addReagent(player, saltId, 1)
+			summary.reagents[saltId] = 1
+		end
+		local charChance = if tier >= 4
+			then PotionRegistry.MOB_T4_CHAR_DROP_CHANCE
+			elseif tier == 3 then PotionRegistry.MOB_T3_CHAR_DROP_CHANCE
+			else 0
+		if charChance > 0 and roll() <= charChance then
+			local cId = PotionRegistry.getCharReagentId(islandFamily, islandGrade)
+			PlayerDataService.addReagent(player, cId, 1)
+			summary.reagents[cId] = 1
+		end
+		return summary
+	end
+
+	-- Apex / Phenomenon Boss Full-Potion Smart-Drop Evaluation (>= 10% damage share)
+	if bossDamageShare < PotionRegistry.BOSS_POTION_MIN_DAMAGE_SHARE then
+		return summary
+	end
+
+	local pid = profile.activePathwayId
+	local curSeq = profile.pathwaySequence or 9
+	local seaCeiling = PotionRegistry.getSeaSequenceCeiling(seaId)
+	local isOuterRim = (islandIndex >= 15 and islandIndex <= 20) or (islandIndex >= 22 and islandIndex <= 26)
+	local targetSeq = PotionRegistry.resolveSmartTargetSequence(curSeq, seaId, islandGrade)
+	local pityKey = tostring(targetSeq)
+	local curPity = profile.bossPotionPity[pityKey] or 0
+	local effRate = PotionRegistry.getEffectiveBossDropRate(targetSeq, curPity, isOuterRim)
+
+	if roll() <= effRate then
+		-- Reset pity on successful Full-Potion roll
+		profile.bossPotionPity[pityKey] = nil
+		local isMortal = (pid == nil)
+		local atSeaCeiling = (curSeq <= seaCeiling)
+		local potKey = if pid then PotionRegistry.getPotionKey(pid, targetSeq) else nil
+		local alreadyOwned = (potKey ~= nil and (profile.elixirVault[potKey] or 0) > 0)
+
+		if isMortal or atSeaCeiling or alreadyOwned then
+			-- Zero-Waste Distilled Arcana Cache fallback
+			local fam = if pid then PathwaySanctumConfig.getFamilyForPathway(pid) else islandFamily
+			local cacheCharId = PotionRegistry.getCharReagentId(fam, seaCeiling)
+			local bonusTarots = if seaId == 3 then 650 elseif seaId == 2 then 320 else (if isOuterRim then 180 else 100)
+			PlayerDataService.addReagent(player, cacheCharId, 2)
+			profile.tarots += bonusTarots
+			TelemetryService.logEconomy(player, "Source", "Tarots", bonusTarots, profile.tarots, "Gameplay", "arcana_cache_" .. tostring(islandIndex))
+			summary.cacheAwarded = true
+			summary.reagents[cacheCharId] = 2
+			summary.bonusTarots = bonusTarots
+			session.dirty = true
+			PlayerDataService.notify(
+				player,
+				string.format("DISTILLED ARCANA CACHE! +2x %s & +%d Tarots!", PotionRegistry.getReagentDisplayName(cacheCharId), bonusTarots),
+				Color3.fromRGB(255, 212, 92)
+			)
+		elseif potKey then
+			PlayerDataService.addElixir(player, potKey, 1)
+			profile.lootedBossFullPotion = true
+			TitleService.unlock(player, profile :: any, "t147")
+			summary.fullPotionKey = potKey
+			session.dirty = true
+			PlayerDataService.notify(
+				player,
+				string.format("FULL POTION DROP! %s (Sequence %d) added to Elixir Vault!", potKey, targetSeq),
+				Color3.fromRGB(198, 132, 255)
+			)
+		end
+	else
+		-- Miss: increment Boss pity & roll 65% consolation Characteristic drop
+		profile.bossPotionPity[pityKey] = curPity + 1
+		session.dirty = true
+		if roll() <= PotionRegistry.BOSS_CONSOLATION_CHAR_CHANCE then
+			local cId = PotionRegistry.getCharReagentId(islandFamily, islandGrade)
+			PlayerDataService.addReagent(player, cId, 1)
+			summary.reagents[cId] = 1
+			PlayerDataService.notify(
+				player,
+				string.format("Consolation Reagent: +1x %s (Boss Pity %d)", PotionRegistry.getReagentDisplayName(cId), curPity + 1),
+				Color3.fromRGB(168, 224, 255)
+			)
+		end
+	end
+
+	PlayerDataService.syncClient(player)
+	return summary
+end
+
+return PotionDropResolver

@@ -33,6 +33,14 @@ export type EligibilityItem = {
 	requiredText: string,
 }
 
+export type ArchivedPathwayEntry = {
+	sequence: number,
+	masteryLevel: number,
+	masteryExp: number,
+	digestionProgress: number,
+	moveProficiency: { [string]: number },
+}
+
 export type HorizonFields = {
 	schemaVersion: number,
 	currentSeaId: number,
@@ -46,6 +54,16 @@ export type HorizonFields = {
 	seq7DigestionPct: number,
 	defeatedBossIslands: { [string]: boolean },
 	transitTicketId: string?,
+	isFirstJoin: boolean,
+	onboardingFunnelStep: number,
+	completedIslandQuests: { [string]: { [string]: number } },
+	alchemyReagents: { [string]: number },
+	elixirVault: { [string]: number },
+	bossPotionPity: { [string]: number },
+	brewedPotionsCareerCount: number,
+	lootedBossFullPotion: boolean,
+	sea2AscensionSeal: boolean,
+	archivedPathways: { [string]: ArchivedPathwayEntry },
 }
 
 export type UiThemeId = "VictorianTarotGold" | "HighContrastPvP"
@@ -86,7 +104,7 @@ ProfileSchema_v2.SEAS = {
 		minLevel = 1850,
 		maxLevel = 3250,
 		maxPlayerSequence = 4,
-		maxPlayerMasteryCap = 400,
+		maxPlayerMasteryCap = 450,
 		placeIdAttr = "Sea2PlaceId",
 		unlockedByDefault = false,
 		gateReq = {
@@ -127,6 +145,16 @@ function ProfileSchema_v2.createDefaultHorizonFields(): HorizonFields
 		seq7DigestionPct = 0,
 		defeatedBossIslands = {},
 		transitTicketId = nil,
+		isFirstJoin = true,
+		onboardingFunnelStep = 1,
+		completedIslandQuests = {},
+		alchemyReagents = {},
+		elixirVault = {},
+		bossPotionPity = {},
+		brewedPotionsCareerCount = 0,
+		lootedBossFullPotion = false,
+		sea2AscensionSeal = false,
+		archivedPathways = {},
 	}
 end
 
@@ -147,6 +175,16 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 		target.seq7DigestionPct = defaults.seq7DigestionPct
 		target.defeatedBossIslands = defaults.defeatedBossIslands
 		target.transitTicketId = nil
+		target.isFirstJoin = defaults.isFirstJoin
+		target.onboardingFunnelStep = defaults.onboardingFunnelStep
+		target.completedIslandQuests = defaults.completedIslandQuests
+		target.alchemyReagents = defaults.alchemyReagents
+		target.elixirVault = defaults.elixirVault
+		target.bossPotionPity = defaults.bossPotionPity
+		target.brewedPotionsCareerCount = defaults.brewedPotionsCareerCount
+		target.lootedBossFullPotion = defaults.lootedBossFullPotion
+		target.sea2AscensionSeal = defaults.sea2AscensionSeal
+		target.archivedPathways = defaults.archivedPathways
 		return
 	end
 
@@ -255,6 +293,99 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 	else
 		target.transitTicketId = nil
 	end
+
+	-- Checkpoint 2B: First-join flag (legacy profiles with progress default to false)
+	if typeof(raw.isFirstJoin) == "boolean" then
+		target.isFirstJoin = raw.isFirstJoin
+	elseif (tonumber(raw.level) or 1) > 1 or raw.activePathwayId ~= nil or (tonumber(raw.verits) or 0) > 0 then
+		target.isFirstJoin = false
+	else
+		target.isFirstJoin = true
+	end
+
+	local rawStep = tonumber(raw.onboardingFunnelStep)
+	target.onboardingFunnelStep = if rawStep and rawStep == rawStep then math.clamp(math.floor(rawStep), 1, 5) else 1
+
+	-- Completed Island Quests: [IslandId][QuestId] = count
+	local completed: { [string]: { [string]: number } } = {}
+	if typeof(raw.completedIslandQuests) == "table" then
+		for islId, qmap in pairs(raw.completedIslandQuests) do
+			if typeof(islId) == "string" and typeof(qmap) == "table" then
+				local cleanMap: { [string]: number } = {}
+				for qid, cnt in pairs(qmap) do
+					if typeof(qid) == "string" and typeof(cnt) == "number" and cnt > 0 then
+						cleanMap[qid] = math.floor(cnt)
+					end
+				end
+				completed[islId] = cleanMap
+			end
+		end
+	end
+	target.completedIslandQuests = completed
+
+	-- Alchemy Reagents (stackable integer counts)
+	local reagents: { [string]: number } = {}
+	if typeof(raw.alchemyReagents) == "table" then
+		for rid, cnt in pairs(raw.alchemyReagents) do
+			if typeof(rid) == "string" and typeof(cnt) == "number" and cnt == cnt and cnt > 0 then
+				reagents[rid] = math.floor(cnt)
+			end
+		end
+	end
+	target.alchemyReagents = reagents
+
+	-- Ready-to-drink Sequence Potions ("<PathwayId>_Seq<8..1>")
+	local elixirs: { [string]: number } = {}
+	if typeof(raw.elixirVault) == "table" then
+		for pk, cnt in pairs(raw.elixirVault) do
+			if typeof(pk) == "string" and typeof(cnt) == "number" and cnt == cnt and cnt > 0 then
+				elixirs[pk] = math.floor(cnt)
+			end
+		end
+	end
+	target.elixirVault = elixirs
+
+	-- Boss Full-Potion Pity (JSON-safe string keys "8".."1")
+	local pity: { [string]: number } = {}
+	if typeof(raw.bossPotionPity) == "table" then
+		for sk, cnt in pairs(raw.bossPotionPity) do
+			local sn = tonumber(tostring(sk))
+			if sn and sn >= 1 and sn <= 8 and typeof(cnt) == "number" and cnt == cnt and cnt > 0 then
+				pity[tostring(math.floor(sn))] = math.floor(cnt)
+			end
+		end
+	end
+	target.bossPotionPity = pity
+
+	local rawBrew = tonumber(raw.brewedPotionsCareerCount)
+	target.brewedPotionsCareerCount = if rawBrew and rawBrew == rawBrew then math.max(0, math.floor(rawBrew)) else 0
+	target.lootedBossFullPotion = raw.lootedBossFullPotion == true
+	target.sea2AscensionSeal = raw.sea2AscensionSeal == true
+
+	-- Archived Pathways (preserves Sequence, Mastery & Proficiency when switching)
+	local archived: { [string]: ArchivedPathwayEntry } = {}
+	if typeof(raw.archivedPathways) == "table" then
+		for pid, entry in pairs(raw.archivedPathways) do
+			if typeof(pid) == "string" and pid ~= "" and typeof(entry) == "table" then
+				local mpClean: { [string]: number } = {}
+				if typeof(entry.moveProficiency) == "table" then
+					for mk, mv in pairs(entry.moveProficiency) do
+						if typeof(mk) == "string" and typeof(mv) == "number" and mv == mv then
+							mpClean[mk] = math.clamp(mv, 0, 100)
+						end
+					end
+				end
+				archived[pid] = {
+					sequence = math.clamp(math.floor(tonumber(entry.sequence) or 9), 1, 9),
+					masteryLevel = math.clamp(math.floor(tonumber(entry.masteryLevel) or 1), 1, 600),
+					masteryExp = math.max(0, math.floor(tonumber(entry.masteryExp) or 0)),
+					digestionProgress = math.clamp(tonumber(entry.digestionProgress) or 0, 0, 100),
+					moveProficiency = mpClean,
+				}
+			end
+		end
+	end
+	target.archivedPathways = archived
 end
 
 function ProfileSchema_v2.getSea(seaId: number): SeaDef

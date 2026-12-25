@@ -39,6 +39,8 @@ local EVENT_NAMES = {
 	"LiveOpsSync",        -- Server -> Client: LiveOps multipliers, feature toggles & maintenance drain warnings
 	"CombatStyleAction",  -- Client -> Server: Buy (Verits V| only on trainer island), Equip (owned at #0 Sanctuary or trainer)
 	"BlacksmithAction",   -- Client -> Server: TemperWeapon (+1..+3 deterministic on #3 Smog-Foundry)
+	"AlchemyAction",      -- Client -> Server: BrewPotion, DrinkPotion, TransmuteCharacteristic, InspectCompendium
+	"OnboardingSync",     -- Server -> Client: FirstJoinFocus, PierBeacon, Lv25SanctumHint, QuestRepeatWindow
 }
 
 local Remotes = {}

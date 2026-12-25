@@ -24,7 +24,7 @@ local MasteryConfig = {}
 -- Universal Per-Sea Caps across ALL 4 Pillars (Combat Style, Devil Fruit, Weapon/Grapple, Pathway)
 MasteryConfig.SEA_MASTERY_CAPS = {
 	[1] = 180, -- Place 1: First Sea (Lv 1 - 1,850)
-	[2] = 400, -- Place 2: Second Sea (Lv 1,850 - 3,250)
+	[2] = 450, -- Place 2: Second Sea (Lv 1,850 - 3,250)
 	[3] = 600, -- Place 3: Third Sea (Lv 3,250 - 4,650)
 }
 
@@ -94,7 +94,7 @@ function MasteryConfig.assertNPCPassSeaLimits(seaId: number, isBoss: boolean, re
 end
 
 -- 3-Layer Split Ability Scaling:
---   Layer 1: Global Mastery (1..180: +0..+14%, 181..400: +14..+24%, 401..600: +24..+32%)
+--   Layer 1: Global Mastery (1..180: +0..+14%, 181..450: +14..+24%, 451..600: +24..+32%)
 --   Layer 2: Per-Move Proficiency (0..100%: +0..+12% dmg, -0..-8% CD)
 --   Layer 3: #3 Blacksmith Star-Tempering (0..5: +6% per star, +18% max in Sea 1)
 function MasteryConfig.computeSplitScalingBonus(
@@ -106,10 +106,10 @@ function MasteryConfig.computeSplitScalingBonus(
 	local masteryBonus = 0
 	if m <= 180 then
 		masteryBonus = ((m - 1) / 179) * 0.14
-	elseif m <= 400 then
-		masteryBonus = 0.14 + ((m - 180) / 220) * 0.10
+	elseif m <= 450 then
+		masteryBonus = 0.14 + ((m - 180) / 270) * 0.10
 	else
-		masteryBonus = 0.24 + ((m - 400) / 200) * 0.08
+		masteryBonus = 0.24 + ((m - 450) / 150) * 0.08
 	end
 
 	local pct = math.clamp(tonumber(proficiencyPct) or 0, 0, 100)

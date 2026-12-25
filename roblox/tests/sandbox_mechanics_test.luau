@@ -410,9 +410,9 @@ for _, pid in ipairs(AccessoriesAndPassives.PASSIVE_ORDER) do
 end
 check(numericPassivesOk, "All 8 passives have numeric stat modifiers")
 
--- TitleRegistry: 107 titles, #021 mentions Slot 3, zero "Carrots"
+-- TitleRegistry: 115 titles, #021 mentions Slot 3, zero "Carrots"
 local titleCount = #TitleRegistry.LIST
-check(titleCount == 107, "107 total Titles (105 numbered + 2 admin)", tostring(titleCount))
+check(titleCount == 115, "115 total Titles (incl. CP2B t146..t153 + 2 admin)", tostring(titleCount))
 
 local t021 = TitleRegistry.get("t021")
 check(t021 ~= nil and string.find(t021.requirement, "Slot 3", 1, true) ~= nil, "Title #021 references Slot 3", t021 and t021.requirement or "nil")
@@ -598,7 +598,7 @@ local MasteryConfig = loadMod("MasteryConfig")
 local CombatStyleRegistry = loadMod("CombatStyleRegistry")
 
 check(MasteryConfig.getMasteryCap(1) == 180, "Sea 1 Mastery cap == 180")
-check(MasteryConfig.getMasteryCap(2) == 400 and MasteryConfig.getMasteryCap(3) == 600, "Sea 2/3 Mastery caps == 400 / 600")
+check(MasteryConfig.getMasteryCap(2) == 450 and MasteryConfig.getMasteryCap(3) == 600, "Sea 2/3 Mastery caps == 450 / 600")
 check(MasteryConfig.clampMasteryForSea(999, 1) == 180, "clampMasteryForSea clamps 999 -> 180 in Sea 1")
 check(MasteryConfig.getWeaponTemperCap(1) == 3, "Sea 1 Blacksmith Star-Temper cap == +3")
 check(PathwayRegistry.getSequenceFromMastery(180, true, 1) == 7, "Sea 1 Player hard-capped at Seq 7")
@@ -634,6 +634,85 @@ end
 check(tier1Count == 6 and tier1VeritsOnly == 6, "6 First-Sea Tier-1 Combat Styles are Verits-only (0 Tarots)", string.format("%d/%d", tier1VeritsOnly, tier1Count))
 check(TitleRegistry.get("t007").requirement:find("180") ~= nil and TitleRegistry.get("t008").requirement:find("180") ~= nil,
 	"Titles #007 & #008 aligned to Mastery 180 First Sea cap")
+
+-- =========================================================================
+-- 9. Checkpoint 2B: 63-Island Quest Atlas, #2 Pathway Sanctum & Potion Alchemy
+-- =========================================================================
+section("9. Checkpoint 2B: 63-Island Quest Atlas, #2 Sanctum & Potion Alchemy")
+local PathwaySanctumConfig = loadMod("PathwaySanctumConfig")
+local PotionRegistry = loadMod("PotionRegistry")
+local QuestGiverAtlas = loadMod("QuestGiverAtlas")
+
+local atlasOk, atlasMsg = QuestGiverAtlas.assertEveryIslandAcrossAllSeasHasQuestGiver()
+check(atlasOk, "assertEveryIslandAcrossAllSeasHasQuestGiver() passes", atlasMsg)
+
+local seaCounts = { [1] = 0, [2] = 0, [3] = 0 }
+local totalQuests = 0
+for _, entry in ipairs(QuestGiverAtlas.ALL) do
+	seaCounts[entry.SeaId] = (seaCounts[entry.SeaId] or 0) + 1
+	totalQuests += #entry.Quests
+end
+check(seaCounts[1] == 27 and seaCounts[2] == 19 and seaCounts[3] == 17,
+	"63 islands partitioned as 27 Sea 1 + 19 Sea 2 + 17 Sea 3",
+	string.format("%d+%d+%d", seaCounts[1], seaCounts[2], seaCounts[3]))
+check(totalQuests >= 270, "270+ quests across all 63 islands", tostring(totalQuests))
+
+-- All 30 pathways mapped 1-to-1 to 6 ArchetypeFamily orders
+local famSet: { [string]: boolean } = {}
+for _, fam in ipairs(PathwaySanctumConfig.FAMILIES) do
+	famSet[fam] = true
+end
+local mappedOk = true
+for _, pDef in ipairs(PathwayRegistry.ALL) do
+	local fam = PathwaySanctumConfig.getFamilyForPathway(pDef.id)
+	if not famSet[fam] then
+		mappedOk = false
+	end
+end
+check(mappedOk and #PathwaySanctumConfig.FAMILIES == 6 and #PathwaySanctumConfig.COUNCIL_MENTORS == 6,
+	"All 30 pathways mapped to 6 ArchetypeFamily orders & Council Mentors")
+
+-- Pricing constants
+check(PathwaySanctumConfig.PATHWAY_INITIATION_COST_VERITS == 5000
+	and PathwaySanctumConfig.PATHWAY_REROLL_COST_VERITS == 30000
+	and PathwaySanctumConfig.PATHWAY_REROLL_COST_TAROTS == 150
+	and PotionRegistry.TRANSMUTE_INPUT_COUNT == 3
+	and PotionRegistry.TRANSMUTE_TAROT_COST == 25,
+	"5,000 V| init, 30,000 V| / 150 T reroll, 3:1 transmute (25 T)")
+
+-- Per-Sea ceilings & grade clamps
+check(PotionRegistry.getSeaSequenceCeiling(1) == 7
+	and PotionRegistry.getSeaSequenceCeiling(2) == 4
+	and PotionRegistry.getSeaSequenceCeiling(3) == 1,
+	"Per-Sea Sequence ceilings == 7 / 4 / 1")
+check(PotionRegistry.getSeaGradeClamp(1, 3) >= 7
+	and PotionRegistry.getSeaGradeClamp(2, 1) >= 4
+	and PotionRegistry.getSeaGradeClamp(3, 1) >= 1,
+	"Per-Sea Characteristic grade clamps >= 7 / >= 4 / >= 1")
+
+-- Oklab vial color bounds [0.06, 0.85]
+local oklabOk = true
+for _, pDef in ipairs(PathwayRegistry.ALL) do
+	local c = PotionRegistry.computeOklabVialColor(pDef.hex[1], pDef.hex[2] or pDef.hex[1], 0.5)
+	if c.R < 0.055 or c.R > 0.855 or c.G < 0.055 or c.G > 0.855 or c.B < 0.055 or c.B > 0.855 then
+		oklabOk = false
+	end
+end
+check(oklabOk, "Oklab vial colors stay within [0.06, 0.85] across all 30 pathways")
+
+-- Titles t146..t153 present
+local titlesOk = true
+for n = 146, 153 do
+	if not TitleRegistry.get("t" .. tostring(n)) then
+		titlesOk = false
+	end
+end
+check(titlesOk, "All 8 CP2B Titles (t146..t153) registered in TitleRegistry")
+
+-- Islands #2 Gull-Cry Lighthouse rename & alias
+local isl2 = Islands.getById("windmill_terrace")
+check(isl2 ~= nil and isl2.id == "gull_cry_lighthouse" and isl2.name == "Gull-Cry Lighthouse",
+	"Islands.getById('windmill_terrace') aliases to gull_cry_lighthouse")
 
 -- =========================================================================
 -- Summary

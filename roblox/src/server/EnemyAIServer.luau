@@ -24,6 +24,8 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local NpcRigBuilder = require(script.Parent:WaitForChild("NpcRigBuilder"))
 local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
+local PotionDropResolver = require(script.Parent:WaitForChild("PotionDropResolver"))
+local QuestService = require(script.Parent:WaitForChild("QuestService"))
 local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
@@ -38,6 +40,7 @@ export type EnemyInstance = {
 	name: string,
 	pathwayName: string,
 	sequenceNum: number,
+	mobTierIndex: number,
 	isBoss: boolean,
 	hasAutoHaki: boolean,
 	model: Model,
@@ -211,57 +214,6 @@ function EnemyAIServer.getEnemyFromModel(model: Model): EnemyInstance?
 	return activeEnemies[model]
 end
 
-local function processQuestKill(player: Player, enemy: EnemyInstance)
-	local session = PlayerDataService.getSession(player)
-	if not session or not session.profile.activeQuest then
-		return
-	end
-	local q = session.profile.activeQuest
-	if q.islandIndex ~= enemy.islandIndex then return end
-	if (q.kind == "Boss") ~= enemy.isBoss then return end
-
-	q.progress += 1
-	if q.progress >= q.required then
-		local isl = Islands.getByIndex(q.islandIndex)
-		if isl then
-			local tier = MobScalingFormula.getIslandCombatTier(isl.index, isl.minLevel, isl.maxLevel)
-			local vGain = if q.kind == "Boss" then tier.questVeritsBoss else tier.questVeritsMob
-			local xpGain = if q.kind == "Boss" then tier.questXpBoss else tier.questXpMob
-			local tGain = if q.kind == "Boss" then tier.questTarotsBoss else 0
-			local aGain = if q.kind == "Boss" then tier.questAuraBoss else 0
-
-			session.profile.verits += vGain
-			session.profile.tarots += tGain
-			TelemetryService.logEconomy(player, "Source", "Verits", vGain, session.profile.verits, "Gameplay", "quest_" .. q.kind .. "_" .. tostring(isl.index))
-			if tGain > 0 then
-				TelemetryService.logEconomy(player, "Source", "Tarots", tGain, session.profile.tarots, "Gameplay", "quest_boss_" .. tostring(isl.index))
-			end
-			if q.kind == "Boss" then
-				TelemetryService.logProgressionComplete(player, "FirstSeaIslandQuests", isl.index, isl.name)
-			end
-			-- PvE Aura cap at 2,500,000
-			if session.profile.aura < 2500000 then
-				session.profile.aura = math.min(2500000, session.profile.aura + aGain)
-			end
-			session.profile.activeQuest = nil
-			session.dirty = true
-
-			if isl.index == 1 then
-				TitleService.unlock(player, session.profile :: any, "t001")
-			end
-
-			local msg = string.format("QUEST COMPLETE! +%d V|", vGain)
-			if tGain > 0 then
-				msg ..= string.format(" · +%d Tarots · +%d Aura", tGain, aGain)
-			end
-			PlayerDataService.notify(player, msg, Color3.fromRGB(102, 238, 152))
-			PlayerDataService.grantCharacterXp(player, xpGain, nil, nil)
-		end
-	else
-		PlayerDataService.syncClient(player)
-	end
-end
-
 function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amount: number, masteryKey: string, isCrit: boolean?, label: string?)
 	if not enemy.alive or enemy.humanoid.Health <= 0 then return end
 
@@ -340,10 +292,12 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 			})
 		end
 
-		-- STRICT QUEST-ONLY VERITS: kills award Character XP + Item Mastery EXP only;
+		-- STRICT QUEST-ONLY VERITS: kills award Character XP + Item Mastery EXP + Humanoid Alchemy Reagents;
 		-- Verits (V|) & Boss Tarots are paid exclusively upon Quest completion!
 		-- Boss credit requires >= 8% damage share (or killer blow).
 		local totalDmg = math.max(1, enemy.totalDamageDealt)
+		local deathPos = enemy.root.Position
+		QuestService.onEnemyKilled(attacker, enemy.islandIndex, enemy.isBoss, enemy.contributors, totalDmg, deathPos)
 		for player, info in pairs(enemy.contributors) do
 			if player.Parent == Players then
 				local share = info.dmg / totalDmg
@@ -351,7 +305,13 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 				if qualifies then
 					local masteryGain = if enemy.isBoss then 18 else 6
 					PlayerDataService.grantCharacterXp(player, enemy.killXp, info.masteryKey, masteryGain)
-					processQuestKill(player, enemy)
+					PotionDropResolver.resolveHumanoidKillDrops(
+						player,
+						enemy.islandIndex,
+						enemy.isBoss,
+						if player == attacker and enemy.isBoss then math.max(share, 0.10) else share,
+						enemy.mobTierIndex
+					)
 
 					-- Record defeated Boss Island (JSON-safe string key) for Sea 2 Ferryman Gate eligibility
 					if enemy.isBoss then
@@ -841,7 +801,12 @@ local function runLoop(enemy: EnemyInstance)
 			if not enemy.alive then break end
 			local now = os.clock()
 			-- #36 Mob Leash-Back & Anti-Kite Reset (full HP/phase/contributor wipe!)
-			if enemy.root.Position.Y < -2 or (enemy.root.Position - enemy.homePos).Magnitude > 90 then
+			local nearSafePier = false
+			local safeZone = if WorldBuilder.SAFE_PIER_ZONES then WorldBuilder.SAFE_PIER_ZONES[enemy.islandIndex] else nil
+			if safeZone and (enemy.root.Position - safeZone.center).Magnitude < (safeZone.radius + 10) then
+				nearSafePier = true
+			end
+			if enemy.root.Position.Y < -2 or (enemy.root.Position - enemy.homePos).Magnitude > 90 or nearSafePier then
 				resetEnemyOnLeash(enemy)
 				continue
 			end
@@ -966,6 +931,7 @@ function EnemyAIServer.spawnIslandMob(islandIndex: number, pos: Vector3)
 		name = rig.Name,
 		pathwayName = "Unawakened",
 		sequenceNum = MasteryConfig.assertNPCPassSeaLimits(1, false, math.max(7, 9 - math.floor((islandIndex - 1) / 8))),
+		mobTierIndex = math.clamp(1 + ((math.floor(pos.X) + math.floor(pos.Z)) % 4), 1, 4),
 		isBoss = false,
 		hasAutoHaki = false,
 		model = rig,
@@ -1033,6 +999,7 @@ function EnemyAIServer.spawnIslandBoss(islandIndex: number, pos: Vector3)
 		name = rig.Name,
 		pathwayName = isl.bossPathway or "Seer of Fog",
 		sequenceNum = MasteryConfig.assertNPCPassSeaLimits(1, true, math.max(6, 8 - math.floor((islandIndex - 1) / 7))),
+		mobTierIndex = 4,
 		isBoss = true,
 		hasAutoHaki = true,
 		model = rig,

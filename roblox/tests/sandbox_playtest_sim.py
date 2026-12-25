@@ -202,6 +202,18 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
             title_path = SERVER_DIR / "TitleService.luau"
             actions |= _extract_actions_from_block(_read_text(title_path))
             notes = "delegates to TitleService.handleAction"
+        elif name == "QuestAction":
+            quest_path = SERVER_DIR / "QuestService.luau"
+            actions |= _extract_actions_from_block(_read_text(quest_path))
+            notes = "delegates to QuestService.handleAction"
+        elif name == "PathwayAction":
+            pw_path = SERVER_DIR / "PathwayDivinerService.luau"
+            actions |= _extract_actions_from_block(_read_text(pw_path))
+            notes = "delegates to PathwayDivinerService.handleAction"
+        elif name == "AlchemyAction":
+            alc_path = SERVER_DIR / "PotionAlchemyService.luau"
+            actions |= _extract_actions_from_block(_read_text(alc_path))
+            notes = "delegates to PotionAlchemyService.handleAction"
         register(name, main_path, ln, actions, notes)
 
     # 2. AllyService.luau
@@ -380,6 +392,10 @@ def _build_luau_playtest_bundle() -> str:
         ("ProfileSchema_v2", SHARED_DIR / "ProfileSchema_v2.luau"),
         ("MasteryConfig", SHARED_DIR / "MasteryConfig.luau"),
         ("CombatStyleRegistry", SHARED_DIR / "CombatStyleRegistry.luau"),
+        ("QuestAndAlchemyTypes", SHARED_DIR / "QuestAndAlchemyTypes.luau"),
+        ("PathwaySanctumConfig", SHARED_DIR / "PathwaySanctumConfig.luau"),
+        ("PotionRegistry", SHARED_DIR / "PotionRegistry.luau"),
+        ("QuestGiverAtlas", SHARED_DIR / "QuestGiverAtlas.luau"),
         ("Fruits/DevilFruitTypes", SHARED_DIR / "Fruits" / "DevilFruitTypes.luau"),
         ("Fruits/Fruits_Common_Uncommon", SHARED_DIR / "Fruits" / "Fruits_Common_Uncommon.luau"),
         ("Fruits/Fruits_Rare", SHARED_DIR / "Fruits" / "Fruits_Rare.luau"),
@@ -903,7 +919,7 @@ do
   local PathwayRegistry = require({{ __modKey = "Pathways/PathwayRegistry" }})
 
   local clampOk = MasteryConfig.clampMasteryForSea(500, 1) == 180
-    and MasteryConfig.clampMasteryForSea(500, 2) == 400
+    and MasteryConfig.clampMasteryForSea(500, 2) == 450
     and MasteryConfig.clampMasteryForSea(900, 3) == 600
   local seqOk = PathwayRegistry.getSequenceFromMastery(180, true, 1) == 7
     and PathwayRegistry.SEA1_SKILL_UNLOCKS.G == 150
@@ -935,6 +951,116 @@ do
   check("Flow 17: Checkpoint 2 (Sea 1 caps, Seq 7 unlock, split scaling PvP/PvE, temper recipes, 6 Tier-1 styles)",
     clampOk and seqOk and splitOk and temperOk and tier1Count == 6 and tier1VeritsOnly,
     string.format("clamp=%s seq=%s pvp=%.2f pve=%.2f temper=%s tier1=%d", tostring(clampOk), tostring(seqOk), pvpBonus, pveBonus, tostring(temperOk), tier1Count))
+end
+
+-- Flow 18: Checkpoint 2B End-to-End (63-island atlas, 0 V| -> Q1 -> Grapple, 5,000 V| Init vs 30,000 V|/150 T Reroll,
+-- Mandatory Potion Gate, Brew/Drink, 3:1 Transmute, Boss Smart-Drop + Hard Pity + Zero-Waste Cache, Titles t146..t153)
+do
+  local PathwaySanctumConfig = require({{ __modKey = "PathwaySanctumConfig" }})
+  local PotionRegistry = require({{ __modKey = "PotionRegistry" }})
+  local QuestGiverAtlas = require({{ __modKey = "QuestGiverAtlas" }})
+
+  local okAtlas, atlasMsg = QuestGiverAtlas.assertEveryIslandAcrossAllSeasHasQuestGiver()
+  local e1, q1 = QuestGiverAtlas.getQuestById("Sea1_01_Q1")
+  local wallet = 0
+  local tarotWallet = 200
+  local boughtGrapple = false
+  if e1 and q1 then
+    wallet += q1.RewardVerits
+  end
+  if wallet >= TingenHarborGrapple.veritPrice then
+    wallet -= TingenHarborGrapple.veritPrice
+    boughtGrapple = true
+  end
+
+  -- First-time initiation (5,000 V|) vs repeat reroll (30,000 V| or 150 T) with archive
+  local activePathway = nil
+  local activeSeq = 9
+  local archived = {{}}
+  local initCost = PathwaySanctumConfig.PATHWAY_INITIATION_COST_VERITS
+  local rerollV = PathwaySanctumConfig.PATHWAY_REROLL_COST_VERITS
+  local rerollT = PathwaySanctumConfig.PATHWAY_REROLL_COST_TAROTS
+  wallet = 5000
+  if activePathway == nil and wallet >= initCost then
+    wallet -= initCost
+    activePathway = "seer"
+    activeSeq = 9
+  end
+  local initOk = (activePathway == "seer" and wallet == 0)
+
+  -- Mandatory Potion Gate: reaching Mastery 110 does NOT auto-promote without drinking Seq 8 Potion
+  local mastery = 110
+  local seqBeforeDrink = activeSeq
+  local rec8 = PotionRegistry.getRecipe(8)
+  local fam = PathwaySanctumConfig.getFamilyForPathway("seer")
+  local charId8 = PotionRegistry.getCharReagentId(fam, 8)
+  local reagents = {{
+    [charId8] = rec8.charCount,
+    [rec8.phialId] = rec8.phialCount,
+    [rec8.saltId] = rec8.saltCount,
+  }}
+  local vault = {{}}
+  local brewOk = false
+  if reagents[charId8] >= rec8.charCount and reagents[rec8.phialId] >= rec8.phialCount and reagents[rec8.saltId] >= rec8.saltCount then
+    reagents[charId8] -= rec8.charCount
+    reagents[rec8.phialId] -= rec8.phialCount
+    reagents[rec8.saltId] -= rec8.saltCount
+    local k8 = PotionRegistry.getPotionKey("seer", 8)
+    vault[k8] = (vault[k8] or 0) + 1
+    brewOk = true
+  end
+  local drinkOk = false
+  local seqAfterDrink = activeSeq
+  local k8 = PotionRegistry.getPotionKey("seer", 8)
+  if (vault[k8] or 0) > 0 and mastery >= rec8.masteryReq then
+    vault[k8] -= 1
+    activeSeq = 8
+    seqAfterDrink = activeSeq
+    drinkOk = true
+  end
+
+  -- Repeat reroll archives prior sequence/mastery
+  local rerollOk = false
+  if activePathway ~= nil and tarotWallet >= rerollT then
+    tarotWallet -= rerollT
+    archived[activePathway] = {{ sequence = activeSeq, masteryLevel = mastery }}
+    activePathway = "hunter"
+    activeSeq = 9
+    rerollOk = true
+  end
+
+  -- 3:1 Off-family Transmutation (25 Tarots)
+  local offFam = "Bulwark"
+  local offChar = PotionRegistry.getCharReagentId(offFam, 8)
+  local transReag = {{ [offChar] = 3 }}
+  local transmuteOk = false
+  tarotWallet = 25
+  if transReag[offChar] >= PotionRegistry.TRANSMUTE_INPUT_COUNT and tarotWallet >= PotionRegistry.TRANSMUTE_TAROT_COST then
+    transReag[offChar] -= PotionRegistry.TRANSMUTE_INPUT_COUNT
+    tarotWallet -= PotionRegistry.TRANSMUTE_TAROT_COST
+    local targetChar = PotionRegistry.getCharReagentId(fam, 8)
+    transReag[targetChar] = (transReag[targetChar] or 0) + 1
+    transmuteOk = (transReag[targetChar] == 1 and tarotWallet == 0)
+  end
+
+  -- Boss smart-drop & Hard Pity + Zero-Waste Sea-ceiling clamp check
+  local smartSeq = PotionRegistry.resolveSmartTargetSequence(8, 1)
+  local hardRate = PotionRegistry.getEffectiveBossDropRate(8, rec8.hardPity, false)
+  local sea1Clamp = (PotionRegistry.resolveSmartTargetSequence(7, 1) == 7)
+
+  -- Titles t146..t153 check
+  local t2bOk = true
+  for n = 146, 153 do
+    if not TitleRegistry.get("t" .. tostring(n)) then t2bOk = false end
+  end
+
+  check("Flow 18: Checkpoint 2B (63 islands, 0 V|->Q1->Grapple, 5k Init/Archive, Potion Gate, 3:1 Transmute, Hard Pity, t146..t153)",
+    okAtlas and boughtGrapple and initOk and seqBeforeDrink == 9 and brewOk and drinkOk
+      and rerollOk and archived["seer"] ~= nil and archived["seer"].sequence == 8
+      and transmuteOk and smartSeq == 7 and hardRate >= 1.0 and sea1Clamp and t2bOk
+      and initCost == 5000 and rerollV == 30000 and rerollT == 150,
+    string.format("atlas=%s q1=%d grapple=%s gate=%d->%d pity=%.2f titles=%s (%s)",
+      tostring(okAtlas), q1 and q1.RewardVerits or 0, tostring(boughtGrapple), seqBeforeDrink, seqAfterDrink, hardRate, tostring(t2bOk), atlasMsg))
 end
 
 print(string.format("\\nLuau VM Beta Flows: %d PASSED, %d FAILED.", passed, failed))

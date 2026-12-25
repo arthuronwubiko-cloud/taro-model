@@ -24,20 +24,28 @@ local DevilFruitTypes = require(Fruits:WaitForChild("DevilFruitTypes"))
 local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
+local PathwaySanctumConfig = require(Shared:WaitForChild("PathwaySanctumConfig"))
+local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
 local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
+local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
+local AdminRBACService = require(script.Parent:WaitForChild("AdminRBACService"))
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
 local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
 local EnemyAIServer = require(script.Parent:WaitForChild("EnemyAIServer"))
+local PathwayDivinerService = require(script.Parent:WaitForChild("PathwayDivinerService"))
 local PhenomenaClockService = require(script.Parent:WaitForChild("PhenomenaClockService"))
+local PotionAlchemyService = require(script.Parent:WaitForChild("PotionAlchemyService"))
+local PotionDropResolver = require(script.Parent:WaitForChild("PotionDropResolver"))
+local QuestService = require(script.Parent:WaitForChild("QuestService"))
 local WildFruitTreeService = require(script.Parent:WaitForChild("WildFruitTreeService"))
 local LoadoutExclusivityService = require(script.Parent:WaitForChild("LoadoutExclusivityService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
 local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
 
--- 1. Boot Remotes, World, Clock, Wild Fruit Trees & Humanoid Enemies
+-- 1. Boot Remotes, World, Quest Atlas, Clock, Wild Fruit Trees & Humanoid Enemies
 Remotes.getFolder()
 
 -- #3 Treasure Chest Reward Callback
@@ -59,10 +67,47 @@ local function safeBoot(label: string, fn: () -> ())
 end
 
 safeBoot("WorldBuilder.build", WorldBuilder.build)
+safeBoot("QuestService.init", QuestService.init)
 safeBoot("EnemyAIServer.start", EnemyAIServer.start)
 
+-- Register RBAC-only QA/LeadDev testing hooks (zero '/' chat commands for normal players)
+AdminRBACService.registerDebugHooks({
+	questSet = function(target: Player, questId: string)
+		return QuestService.acceptQuestById(target, questId, true)
+	end,
+	questComplete = function(target: Player)
+		QuestService.completeActiveQuest(target)
+	end,
+	grantPotion = function(target: Player, pathwayId: string, seq: number)
+		local potKey = PotionRegistry.getPotionKey(pathwayId, seq)
+		PlayerDataService.addElixir(target, potKey, 1)
+		PlayerDataService.syncClient(target)
+		return true, "Granted potion " .. potKey
+	end,
+	grantReagents = function(target: Player, family: string, grade: number, count: number)
+		local rid = PotionRegistry.getCharReagentId(family, math.clamp(grade, 1, 8))
+		PlayerDataService.addReagent(target, rid, math.max(1, count))
+		PlayerDataService.syncClient(target)
+		return true, string.format("Granted %dx %s", math.max(1, count), rid)
+	end,
+	simulateBossDrop = function(target: Player, islandIndex: number)
+		PotionDropResolver.resolveHumanoidKillDrops(target, islandIndex, true, 1.0, 4)
+		return true, "Simulated Boss drop for island #" .. tostring(islandIndex)
+	end,
+})
+
+local prevActivePhenomId: string? = nil
 safeBoot("PhenomenaClockService.start", function()
 	PhenomenaClockService.start(function(snap)
+		if prevActivePhenomId and prevActivePhenomId ~= snap.activePhenomenonId then
+			for _, ph in ipairs(Islands.PHENOMENA) do
+				if ph.id == prevActivePhenomId then
+					QuestService.onPhenomenonDespawn(ph.index)
+					break
+				end
+			end
+		end
+		prevActivePhenomId = snap.activePhenomenonId
 		Remotes.getEvent("ClockSync"):FireAllClients(snap)
 		if snap.activePhenomenonName then
 			for _, p in ipairs(Players:GetPlayers()) do
@@ -112,7 +157,6 @@ local SeaDangerService = tryRequireService("SeaDangerService")
 local GrappleService = tryRequireService("GrappleService")
 local TradingService = tryRequireService("TradingService")
 local SeaRouterService = tryRequireService("SeaRouterService")
-local AdminRBACService = tryRequireService("AdminRBACService")
 local LagCompService = tryRequireService("LagCompService")
 
 safeBoot("AllyService.init", function()
@@ -1523,89 +1567,23 @@ Remotes.getEvent("StatAction").OnServerEvent:Connect(function(player: Player, pa
 	end
 end)
 
--- 5. Pathway Gacha (1/30 Equal Odds, Strict 1-Pathway Limit) & Eraser
+-- 5. Pathway Diviner (#2 Gull-Cry Lighthouse: 5,000 V| Init, 30,000 V|/150 T Reroll) & #22 Eraser
 Remotes.getEvent("PathwayAction").OnServerEvent:Connect(function(player: Player, payload: any)
-	if typeof(payload) ~= "table" then return end
-	local session = PlayerDataService.getSession(player)
-	if not session then return end
-
-	if payload.action == "RollGacha" then
-		local useTarots = payload.currency == "Tarots"
-		local tCost = PathwayRegistry.GACHA_TAROT_COST
-		local vCost = PathwayRegistry.getGachaVeritCost(session.profile.level)
-		if useTarots then
-			if session.profile.tarots < tCost then
-				PlayerDataService.notify(player, "Need 150 Tarots for instant Pathway Reroll!", Color3.fromRGB(255, 128, 128))
-				return
+	PathwayDivinerService.handleAction(
+		player,
+		payload,
+		function(p: Player): boolean
+			local isl2 = Islands.getByIndex(PathwaySanctumConfig.SANCTUM_ISLAND_INDEX)
+			return isl2 ~= nil and isNearPosition(p, isl2.center, isl2.radius + 55)
+		end,
+		function(p: Player): boolean
+			local snap = PhenomenaClockService.getSnapshot()
+			if snap.activePhenomenonId == PathwaySanctumConfig.ERASER_PHENOMENON_ID and snap.activePhenomenonCenter then
+				return isNearPosition(p, snap.activePhenomenonCenter, 220)
 			end
-		else
-			if session.profile.verits < vCost then
-				PlayerDataService.notify(player, string.format("Need %d V| to roll Pathway Gacha!", vCost), Color3.fromRGB(255, 128, 128))
-				return
-			end
+			return false
 		end
-		-- P0 FIX: Verify LoadoutExclusivityService.setActivePathway succeeds BEFORE deducting currency!
-		local rolled = PathwayRegistry.rollGacha()
-		local ok, msg = LoadoutExclusivityService.setActivePathway(session.profile :: any, session :: any, rolled.id)
-		if not ok then
-			PlayerDataService.notify(player, msg, Color3.fromRGB(255, 128, 128))
-			return
-		end
-		if useTarots then
-			session.profile.tarots -= tCost
-		else
-			session.profile.verits -= vCost
-		end
-		session.dirty = true
-		TitleService.unlock(player, session.profile :: any, "t031")
-		PlayerDataService.updateVisuals(player)
-		local seqNow = session.profile.pathwaySequence or 9
-		PlayerDataService.notify(player, string.format("ROLLED PATHWAY: %s (Seq %d)!", rolled.name, seqNow), PathwayRegistry.hexToColor3(rolled.hex[1]))
-		PlayerDataService.syncClient(player)
-
-	elseif payload.action == "DemigodRitual" then
-		-- Hidden Sanctuary Demigod Ritual (Seq 6-4 unlock in Second Sea / Place 2)
-		if (session.profile.currentSeaId or 1) == 1 then
-			PlayerDataService.notify(player, "First Sea caps Players at Sequence 7! Demigod Rituals (Seq 6–4) unlock in Second Sea (Place 2).", Color3.fromRGB(255, 198, 92))
-			return
-		end
-		local pid = session.profile.activePathwayId
-		if not pid then
-			PlayerDataService.notify(player, "Bind a Pathway before performing the Demigod Ritual!", Color3.fromRGB(255, 148, 92))
-			return
-		end
-		if session.profile.demigodUnlocked == true then
-			PlayerDataService.notify(player, "The Demigod Ritual is already complete!", Color3.fromRGB(255, 212, 92))
-			return
-		end
-		local mastery = session.profile.masteryArchive["pathway:" .. pid] or 1
-		if mastery < 200 then
-			PlayerDataService.notify(player, string.format("Reach Pathway Mastery 200 (Seq 5) first! (Current: %d/200)", mastery), Color3.fromRGB(255, 168, 92))
-			return
-		end
-		if session.profile.tarots < 500 then
-			PlayerDataService.notify(player, "Need 500 Tarots to complete the Demigod Ritual!", Color3.fromRGB(255, 128, 128))
-			return
-		end
-		session.profile.tarots -= 500
-		session.profile.demigodUnlocked = true
-		session.profile.pathwaySequence = PathwayRegistry.getSequenceFromMastery(mastery, true, session.profile.currentSeaId or 1)
-		session.dirty = true
-		TitleService.unlock(player, session.profile :: any, "t032")
-		PlayerDataService.updateVisuals(player)
-		PlayerDataService.notify(player, string.format("DEMIGOD RITUAL COMPLETE! Unlocked Seq 4–1 (Now Seq %d)!", session.profile.pathwaySequence or 4), Color3.fromRGB(255, 212, 72))
-		PlayerDataService.syncClient(player)
-
-	elseif payload.action == "ErasePathway" then
-		local ok, msg = LoadoutExclusivityService.erasePathway(session.profile :: any)
-		if ok then
-			session.dirty = true
-			TitleService.unlock(player, session.profile :: any, "t083")
-			PlayerDataService.updateVisuals(player)
-			PlayerDataService.syncClient(player)
-		end
-		PlayerDataService.notify(player, msg, Color3.fromRGB(178, 223, 219))
-	end
+	)
 end)
 
 -- 6. Devil Fruit Gacha, Stock Trader (Verits V|), Permanent Fruits, Physical Consumption & Eraser (Strict 1-Fruit Limit)
@@ -1761,6 +1739,10 @@ Remotes.getEvent("WeaponAction").OnServerEvent:Connect(function(player: Player, 
 			session.profile.verits -= TingenHarborGrapple.veritPrice
 			session.profile.ownedGrapple = true
 			session.profile.equippedWeapon = TingenHarborGrapple.id
+			if (session.profile.onboardingFunnelStep or 1) < 3 then
+				session.profile.onboardingFunnelStep = 3
+				TelemetryService.logFunnelStep(player, "FirstSeaOnboarding", 3, "BoughtTingenGrapple")
+			end
 			session.dirty = true
 			PlayerDataService.attachSlot3Model(player)
 			PlayerDataService.notify(player, "Purchased & Equipped Tingen Harbor Grapple (100 V|) in Slot [3]!", TingenHarborGrapple.spoolAccentColor)
@@ -1795,33 +1777,17 @@ Remotes.getEvent("WeaponAction").OnServerEvent:Connect(function(player: Player, 
 	end
 end)
 
--- 8. Quest Giver (Strict Quest-Only Verits V| & Boss Tarots, 60-stud NPC Proximity Auth)
+-- 8. 63-Island Three-Sea Quest Service (Strict Quest-Only Verits V| & Boss Tarots, Safe-Pier Proximity Auth)
 Remotes.getEvent("QuestAction").OnServerEvent:Connect(function(player: Player, payload: any)
-	if typeof(payload) ~= "table" then return end
-	local session = PlayerDataService.getSession(player)
-	if not session then return end
+	QuestService.handleAction(player, payload, isNearQuestNpc)
+end)
 
-	if payload.action == "Abandon" then
-		session.profile.activeQuest = nil
-		PlayerDataService.syncClient(player)
-	elseif payload.action == "Accept" and typeof(payload.islandIndex) == "number" then
-		local isl = Islands.getByIndex(math.floor(payload.islandIndex))
-		if not isl or isl.index == 0 then return end
-		if not isNearQuestNpc(player, isl) then
-			PlayerDataService.notify(player, "Move closer to the Island Quest Giver NPC to accept quests!", Color3.fromRGB(255, 148, 92))
-			return
-		end
-		local isBoss = (payload.kind == "Boss")
-		session.profile.activeQuest = {
-			islandIndex = isl.index,
-			kind = if isBoss then "Boss" else "Mob",
-			targetName = if isBoss then (isl.bossName or "Boss") else (isl.name .. " Raider"),
-			required = if isBoss then 1 else 5,
-			progress = 0,
-		}
-		PlayerDataService.notify(player, "Quest Accepted: Defeat " .. session.profile.activeQuest.targetName .. "!", Color3.fromRGB(245, 206, 98))
-		PlayerDataService.syncClient(player)
-	end
+-- 8b. Old Neil Alembic Cauldron & Sequence Potion Ascension (Island #2 Gull-Cry Lighthouse)
+Remotes.getEvent("AlchemyAction").OnServerEvent:Connect(function(player: Player, payload: any)
+	PotionAlchemyService.handleAction(player, payload, function(p: Player): boolean
+		local isl2 = Islands.getByIndex(PathwaySanctumConfig.SANCTUM_ISLAND_INDEX)
+		return isl2 ~= nil and isNearPosition(p, isl2.center, isl2.radius + 55)
+	end)
 end)
 
 -- 9. Harbor Boats (6 Tiers), Persistent Home Anchor & Island Chart Sailing (Auth-Gated)
@@ -1966,6 +1932,9 @@ Players.PlayerRemoving:Connect(function(leaving: Player)
 	warpCooldowns[leaving] = nil
 	conquerorCooldowns[leaving] = nil
 	flashStepCooldowns[leaving] = nil
+	PathwayDivinerService.cleanupPlayer(leaving)
+	PotionAlchemyService.cleanupPlayer(leaving)
+	QuestService.cleanupPlayer(leaving)
 end)
 
 Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player, payload: any)
@@ -2420,6 +2389,7 @@ task.spawn(function()
 		saveTimer += dt
 		syncTimer += dt
 		local now = os.clock()
+		WorldBuilder.updateTitanTurtleShrine(now)
 		local allowSync = (syncTimer >= 0.5)
 		if allowSync then
 			syncTimer = 0

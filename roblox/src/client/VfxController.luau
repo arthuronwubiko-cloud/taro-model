@@ -1040,6 +1040,16 @@ function VfxController.handleFeedback(payload: any)
 
 	elseif kind == "HakiHum" then
 		playFoley("HakiHum")
+
+	elseif kind == "PotionAscension" then
+		playFoley("HakiHum", if typeof(payload.position) == "Vector3" then payload.position else nil)
+		playHaptic("HeavyImpact")
+		if typeof(payload.position) == "Vector3" then
+			local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(217, 184, 92)
+			addCameraShake(0.45, 0.25)
+			spawnOrbBurst(payload.position + Vector3.new(0, 1.5, 0), 1.5, 14, col, 0.55, 0.45)
+			spawnRing(payload.position, 2.0, 18, col, 0.65)
+		end
 	end
 end
 

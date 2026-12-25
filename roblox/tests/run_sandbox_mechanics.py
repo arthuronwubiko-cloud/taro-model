@@ -39,6 +39,10 @@ MODULE_MAP = {
     "ProfileSchema_v2": SRC_SHARED / "ProfileSchema_v2.luau",
     "MasteryConfig": SRC_SHARED / "MasteryConfig.luau",
     "CombatStyleRegistry": SRC_SHARED / "CombatStyleRegistry.luau",
+    "QuestAndAlchemyTypes": SRC_SHARED / "QuestAndAlchemyTypes.luau",
+    "PathwaySanctumConfig": SRC_SHARED / "PathwaySanctumConfig.luau",
+    "PotionRegistry": SRC_SHARED / "PotionRegistry.luau",
+    "QuestGiverAtlas": SRC_SHARED / "QuestGiverAtlas.luau",
 }
 
 ROBLOX_SHIM = r"""

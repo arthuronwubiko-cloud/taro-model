@@ -29,8 +29,12 @@ local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
+local PathwaySanctumConfig = require(Shared:WaitForChild("PathwaySanctumConfig"))
+local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
+local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local TarosStyleSheet = require(script.Parent:WaitForChild("TarosStyleSheet"))
+local QuestAndApothecaryUI = require(script.Parent:WaitForChild("QuestAndApothecaryUI"))
 
 local HudAndMenus = {}
 
@@ -141,6 +145,14 @@ local masteryFill: Frame
 local masteryText: TextLabel
 local questCard: Frame
 local questText: TextLabel
+local questProgFill: Frame
+local questRepeatBtn: TextButton
+local potionReadyBadge: TextLabel
+local repeatWindowActive = false
+local repeatToken = 0
+local lastRepeatQuestId: string? = nil
+local compassTargetPos: Vector3? = nil
+local compassTargetLabel: string? = nil
 local menuDrawer: Frame
 
 -- Compact contextual status micro-bars (Fury / LogiaBar / Posture)
@@ -375,9 +387,96 @@ local function renderItemsModal()
 			end
 		end
 	end
+
+	-- Elixir Vault (Sequence Potions) & Alchemy Reagents
+	local vaultHdr = Instance.new("TextLabel")
+	vaultHdr.Size = UDim2.new(1, -8, 0, 22)
+	vaultHdr.BackgroundTransparency = 1
+	vaultHdr.TextXAlignment = Enum.TextXAlignment.Left
+	vaultHdr.Font = Enum.Font.GothamBlack
+	vaultHdr.TextSize = 12
+	vaultHdr.TextStrokeTransparency = 1
+	vaultHdr.TextColor3 = Color3.fromRGB(112, 232, 198)
+	vaultHdr.Text = "ELIXIR VAULT (READY-TO-DRINK SEQUENCE POTIONS)"
+	vaultHdr.Parent = sc
+
+	local hasVault = false
+	for potKey, qty in pairs(p.elixirVault or {}) do
+		if qty > 0 then
+			hasVault = true
+			local kCopy = potKey
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.new(1, -8, 0, 42)
+			btn.BackgroundColor3 = Color3.fromRGB(28, 62, 58)
+			btn.Font = Enum.Font.GothamBlack
+			btn.TextSize = 12
+			btn.TextStrokeTransparency = 1
+			btn.TextColor3 = Color3.fromRGB(238, 250, 246)
+			btn.Text = string.format("POTION x%d: %s — CLICK TO DRINK & ASCEND", qty, kCopy)
+			btn.Parent = sc
+			styleCorner(btn, 6)
+			styleStroke(btn, Color3.fromRGB(96, 212, 184), 1.4)
+			btn.MouseButton1Click:Connect(function()
+				Remotes.getEvent("AlchemyAction"):FireServer({ action = "DrinkPotion", potionKey = kCopy })
+			end)
+		end
+	end
+	if not hasVault then
+		local emptyV = Instance.new("TextLabel")
+		emptyV.Size = UDim2.new(1, -8, 0, 24)
+		emptyV.BackgroundTransparency = 1
+		emptyV.TextXAlignment = Enum.TextXAlignment.Left
+		emptyV.Font = Enum.Font.GothamBold
+		emptyV.TextSize = 11
+		emptyV.TextStrokeTransparency = 1
+		emptyV.TextColor3 = Color3.fromRGB(162, 174, 192)
+		emptyV.Text = "No Sequence Potions stored. Brew at Old Neil on #2 Gull-Cry Lighthouse or loot Bosses."
+		emptyV.Parent = sc
+	end
+
+	local reagHdr = Instance.new("TextLabel")
+	reagHdr.Size = UDim2.new(1, -8, 0, 22)
+	reagHdr.BackgroundTransparency = 1
+	reagHdr.TextXAlignment = Enum.TextXAlignment.Left
+	reagHdr.Font = Enum.Font.GothamBlack
+	reagHdr.TextSize = 12
+	reagHdr.TextStrokeTransparency = 1
+	reagHdr.TextColor3 = Color3.fromRGB(224, 194, 112)
+	reagHdr.Text = "ALCHEMY REAGENTS & CHARACTERISTICS"
+	reagHdr.Parent = sc
+
+	local hasReag = false
+	for rid, qty in pairs(p.alchemyReagents or {}) do
+		if qty > 0 then
+			hasReag = true
+			local rLbl = Instance.new("TextLabel")
+			rLbl.Size = UDim2.new(1, -8, 0, 22)
+			rLbl.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
+			rLbl.TextXAlignment = Enum.TextXAlignment.Left
+			rLbl.Font = Enum.Font.GothamBold
+			rLbl.TextSize = 11
+			rLbl.TextStrokeTransparency = 1
+			rLbl.TextColor3 = Color3.fromRGB(228, 224, 206)
+			rLbl.Text = string.format("  • %s  x%d", PotionRegistry.getReagentDisplayName(rid), qty)
+			rLbl.Parent = sc
+			styleCorner(rLbl, 4)
+		end
+	end
+	if not hasReag then
+		local emptyR = Instance.new("TextLabel")
+		emptyR.Size = UDim2.new(1, -8, 0, 22)
+		emptyR.BackgroundTransparency = 1
+		emptyR.TextXAlignment = Enum.TextXAlignment.Left
+		emptyR.Font = Enum.Font.GothamBold
+		emptyR.TextSize = 11
+		emptyR.TextStrokeTransparency = 1
+		emptyR.TextColor3 = Color3.fromRGB(162, 174, 192)
+		emptyR.Text = "No Alchemy Reagents yet. Defeat humanoid mobs & complete Quests."
+		emptyR.Parent = sc
+	end
 end
 
--- 3. Single-Pathway Sacred Development Tree (Seq 9 -> Seq 1) + 1/30 Equal-Odds Gacha
+-- 3. Single-Pathway Sacred Development Tree (Seq 9 -> Seq 1) + #2 Gull-Cry Lighthouse Guidance
 local function renderPathwayModal()
 	clearChildren(modalContent)
 	local p = latestState and latestState.profile
@@ -385,34 +484,36 @@ local function renderPathwayModal()
 
 	local sc = makeScroller(modalContent)
 	if not p.activePathwayId then
-		modalTitle.Text = "UNAWAKENED MORTAL · 1/30 PATHWAY GACHA"
-		modalSub.Text = "Strict 1-Pathway Maximum! Roll an equal-odds (3.333%) Sequence 9 Pathway using Verits (V|) or Tarots."
+		modalTitle.Text = "UNAWAKENED MORTAL · #2 GULL-CRY LIGHTHOUSE"
+		modalSub.Text = string.format("Visit Madame Daly on Island #2 Gull-Cry Lighthouse for your %d V| Sequence 9 Initiation (1/30 Equal Odds).", PathwaySanctumConfig.PATHWAY_INITIATION_COST_VERITS)
 
-		local vCost = PathwayRegistry.getGachaVeritCost(p.level)
-		local rollV = Instance.new("TextButton")
-		rollV.Size = UDim2.new(1, -8, 0, 48)
-		rollV.BackgroundColor3 = Color3.fromRGB(82, 186, 255)
-		rollV.Font = Enum.Font.GothamBlack
-		rollV.TextSize = 15
-		rollV.TextColor3 = Color3.fromRGB(12, 18, 28)
-		rollV.Text = string.format("ROLL 1/30 PATHWAY GACHA (%d V|)", vCost)
-		rollV.Parent = sc
-		styleCorner(rollV, 8)
-		rollV.MouseButton1Click:Connect(function()
-			Remotes.getEvent("PathwayAction"):FireServer({ action = "RollGacha", currency = "Verits" })
+		local initBtn = Instance.new("TextButton")
+		initBtn.Size = UDim2.new(1, -8, 0, 48)
+		initBtn.BackgroundColor3 = Color3.fromRGB(168, 92, 232)
+		initBtn.Font = Enum.Font.GothamBlack
+		initBtn.TextSize = 14
+		initBtn.TextStrokeTransparency = 1
+		initBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		initBtn.Text = string.format("AWAKEN SEQUENCE 9 (%d V| — AT #2 GULL-CRY LIGHTHOUSE)", PathwaySanctumConfig.PATHWAY_INITIATION_COST_VERITS)
+		initBtn.Parent = sc
+		styleCorner(initBtn, 8)
+		initBtn.MouseButton1Click:Connect(function()
+			Remotes.getEvent("PathwayAction"):FireServer({ action = "Initiate" })
 		end)
 
-		local rollT = Instance.new("TextButton")
-		rollT.Size = UDim2.new(1, -8, 0, 48)
-		rollT.BackgroundColor3 = Color3.fromRGB(168, 92, 245)
-		rollT.Font = Enum.Font.GothamBlack
-		rollT.TextSize = 15
-		rollT.TextColor3 = Color3.fromRGB(255, 255, 255)
-		rollT.Text = "INSTANT PATHWAY REROLL (150 TAROTS)"
-		rollT.Parent = sc
-		styleCorner(rollT, 8)
-		rollT.MouseButton1Click:Connect(function()
-			Remotes.getEvent("PathwayAction"):FireServer({ action = "RollGacha", currency = "Tarots" })
+		local sailBtn = Instance.new("TextButton")
+		sailBtn.Size = UDim2.new(1, -8, 0, 46)
+		sailBtn.BackgroundColor3 = Color3.fromRGB(216, 172, 48)
+		sailBtn.Font = Enum.Font.GothamBlack
+		sailBtn.TextSize = 14
+		sailBtn.TextStrokeTransparency = 1
+		sailBtn.TextColor3 = Color3.fromRGB(16, 18, 24)
+		sailBtn.Text = "SAIL TO #2 GULL-CRY LIGHTHOUSE"
+		sailBtn.Parent = sc
+		styleCorner(sailBtn, 8)
+		sailBtn.MouseButton1Click:Connect(function()
+			Remotes.getEvent("HarborAction"):FireServer({ action = "WarpIsland", islandId = "gull_cry_lighthouse" })
+			HudAndMenus.closeModal()
 		end)
 		return
 	end
@@ -638,10 +739,24 @@ local function renderJourneyMapModal()
 		lbl.BackgroundTransparency = 1
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
 		lbl.Font = Enum.Font.GothamBold
-		lbl.TextSize = 13
-		lbl.TextColor3 = isl.accentColor
+		lbl.TextSize = 12
+		lbl.TextStrokeTransparency = 1
+		lbl.TextColor3 = if isl.index == 2 then Color3.fromRGB(245, 208, 92) else isl.accentColor
 		local tag = if isHome then " [HOME]" elseif isl.hasCaves then " [CAVES]" else ""
-		lbl.Text = string.format("#%d %s (Lv %d-%d)%s%s", isl.index, isl.name, isl.minLevel, isl.maxLevel, distTag, tag)
+		local qEntry = QuestGiverAtlas.getByFirstSeaIndex(isl.index)
+		local qBadge = ""
+		if qEntry then
+			local doneMap = (p and p.completedIslandQuests and p.completedIslandQuests[qEntry.IslandId]) or {}
+			local doneCnt = 0
+			for _, qSpec in ipairs(qEntry.Quests) do
+				if (doneMap[qSpec.QuestId] or 0) > 0 then
+					doneCnt += 1
+				end
+			end
+			qBadge = string.format(" [!] (%d/%d)", doneCnt, #qEntry.Quests)
+		end
+		local sanctumBadge = if isl.index == 2 then " [TAROT+ALEMBIC SANCTUM]" else ""
+		lbl.Text = string.format("#%d %s (Lv %d-%d)%s%s%s%s", isl.index, isl.name, isl.minLevel, isl.maxLevel, distTag, tag, qBadge, sanctumBadge)
 		lbl.Parent = row
 
 		local sail = Instance.new("TextButton")
@@ -1244,38 +1359,18 @@ local function renderStationModal(name: string, meta: any)
 	local p = latestState and latestState.profile
 
 	if name == "QuestGiver" then
-		local idx = (meta and meta.islandIndex) or 1
-		local isl = Islands.getByIndex(idx) or Islands.LIST[2]
-		local tier = MobScalingFormula.getIslandCombatTier(isl.index, isl.minLevel, isl.maxLevel)
-		modalTitle.Text = string.format("QUEST GIVER · #%d %s", isl.index, isl.name)
-		modalSub.Text = "STRICT QUEST-ONLY VERITS (V|) & BOSS TAROTS (NO RAIDS)"
+		QuestAndApothecaryUI.renderQuestGiverModal(sc, modalTitle, modalSub, meta, p, HudAndMenus.closeModal)
 
-		local mobBtn = Instance.new("TextButton")
-		mobBtn.Size = UDim2.new(1, -8, 0, 56)
-		mobBtn.BackgroundColor3 = Color3.fromRGB(36, 48, 72)
-		mobBtn.Font = Enum.Font.GothamBlack
-		mobBtn.TextSize = 14
-		mobBtn.TextColor3 = Color3.fromRGB(245, 212, 102)
-		mobBtn.Text = string.format("MOB HUNT: Defeat 5 %s Raiders  ->  +%d V|  ·  +%d XP", isl.name, tier.questVeritsMob, tier.questXpMob)
-		mobBtn.Parent = sc
-		styleCorner(mobBtn, 8)
-		mobBtn.MouseButton1Click:Connect(function()
-			Remotes.getEvent("QuestAction"):FireServer({ action = "Accept", islandIndex = isl.index, kind = "Mob" })
-			HudAndMenus.closeModal()
+	elseif name == "PathwaySanctum" or name == "OrderMentor" then
+		local m = meta or {}
+		activeModalMeta = m
+		QuestAndApothecaryUI.renderPathwaySanctumModal(sc, modalTitle, modalSub, m, p, function()
+			renderStationModal(name, m)
 		end)
 
-		local bossBtn = Instance.new("TextButton")
-		bossBtn.Size = UDim2.new(1, -8, 0, 56)
-		bossBtn.BackgroundColor3 = Color3.fromRGB(72, 32, 42)
-		bossBtn.Font = Enum.Font.GothamBlack
-		bossBtn.TextSize = 14
-		bossBtn.TextColor3 = Color3.fromRGB(255, 198, 112)
-		bossBtn.Text = string.format("BOSS BOUNTY: Defeat %s  ->  +%d V| · +%d Tarots · +%d Aura", isl.bossName or "Boss", tier.questVeritsBoss, tier.questTarotsBoss, tier.questAuraBoss)
-		bossBtn.Parent = sc
-		styleCorner(bossBtn, 8)
-		bossBtn.MouseButton1Click:Connect(function()
-			Remotes.getEvent("QuestAction"):FireServer({ action = "Accept", islandIndex = isl.index, kind = "Boss" })
-			HudAndMenus.closeModal()
+	elseif name == "ApothecaryCauldron" then
+		QuestAndApothecaryUI.renderApothecaryModal(sc, modalTitle, modalSub, p, function()
+			renderStationModal(name, meta)
 		end)
 
 	elseif name == "BoatDealer" then
@@ -2243,7 +2338,7 @@ function HudAndMenus.openModal(name: string, meta: any?)
 		Remotes.getEvent("StatAction"):FireServer({ action = "Refund" })
 		return
 	elseif name == "PathwayGacha" then
-		name = "Pathways"
+		name = "PathwaySanctum"
 	elseif name == "TitleSpecialist" then
 		name = "Titles"
 	end
@@ -2253,7 +2348,7 @@ function HudAndMenus.openModal(name: string, meta: any?)
 		return
 	end
 	activeModalName = name
-	activeModalMeta = meta
+	activeModalMeta = meta or {}
 	modalBackdrop.Visible = true
 
 	if name == "Stats" then renderStatsModal()
@@ -2303,10 +2398,11 @@ function HudAndMenus.openModal(name: string, meta: any?)
 			local cdef = AccessoriesAndPassives.AURA_COLORS[cid]
 			addActionRow(string.format("BUSO AURA COLOR: %s (%d Tarots) — CLICK TO BUY/EQUIP", cdef.name, cdef.tarotCost), Color3.fromRGB(26, 28, 40), cdef.color, { action = "BuyAuraColor", colorId = cid })
 		end
-	else renderStationModal(name, meta) end
+	else renderStationModal(name, activeModalMeta) end
 end
 
 function HudAndMenus.closeModal()
+	QuestAndApothecaryUI.stopVialSpin()
 	activeModalName = nil
 	activeModalMeta = nil
 	if modalBackdrop then modalBackdrop.Visible = false end
@@ -2393,17 +2489,28 @@ end
 local function syncQuestCardVisibility()
 	if not questCard then return end
 	local compact = isCompactLayout()
+	if questRepeatBtn then
+		local showRepeat = repeatWindowActive and not hasActiveQuest
+		questRepeatBtn.Visible = showRepeat and (not compact or not menuDrawerOpen)
+		if compact then
+			questRepeatBtn.Position = UDim2.fromOffset(0, 90)
+			questRepeatBtn.Size = UDim2.fromOffset(192, 34)
+		else
+			questRepeatBtn.Position = UDim2.fromOffset(0, if menuDrawerOpen then 278 else 108)
+			questRepeatBtn.Size = UDim2.fromOffset(210, 36)
+		end
+	end
 	if not hasActiveQuest then
 		questCard.Visible = false
 		return
 	end
 	if compact then
 		questCard.Position = UDim2.fromOffset(0, 90)
-		questCard.Size = UDim2.fromOffset(192, 44)
+		questCard.Size = UDim2.fromOffset(192, 48)
 		questCard.Visible = not menuDrawerOpen
 	else
 		questCard.Position = UDim2.fromOffset(0, if menuDrawerOpen then 278 else 108)
-		questCard.Size = UDim2.fromOffset(210, 48)
+		questCard.Size = UDim2.fromOffset(210, 52)
 		questCard.Visible = true
 	end
 end
@@ -2817,12 +2924,24 @@ function HudAndMenus.updateState(state: any)
 	instinctPill.Text = string.format("[K] Instinct (%d/4)", tonumber(state.instinctDodges) or 0)
 	instinctPill.BackgroundColor3 = if state.instinctActive then Color3.fromRGB(32, 132, 186) else Color3.fromRGB(26, 28, 40)
 
-	-- Active Quest Tracker Card
+	-- Active Quest Tracker Card & Progress Bar
 	if p.activeQuest then
 		hasActiveQuest = true
-		questText.Text = string.format("QUEST: %s (%d / %d)", p.activeQuest.targetName, p.activeQuest.progress, p.activeQuest.required)
+		local qTitle = p.activeQuest.title or p.activeQuest.targetName or "Quest"
+		local qProg = tonumber(p.activeQuest.progress) or 0
+		local qReq = math.max(1, tonumber(p.activeQuest.required) or 1)
+		questText.Text = string.format("%s (%d / %d)", qTitle, qProg, qReq)
+		if questProgFill then
+			questProgFill.Size = UDim2.fromScale(math.clamp(qProg / qReq, 0, 1), 1)
+		end
 	else
 		hasActiveQuest = false
+		if questProgFill then
+			questProgFill.Size = UDim2.fromScale(0, 1)
+		end
+	end
+	if potionReadyBadge then
+		potionReadyBadge.Visible = (state.potionReady == true)
 	end
 	syncQuestCardVisibility()
 
@@ -2877,7 +2996,19 @@ function HudAndMenus.updateState(state: any)
 		elseif activeModalName == "JourneyMap" then renderJourneyMapModal()
 		elseif activeModalName == "Allies" then renderAlliesModal()
 		elseif activeModalName == "TradingTable" then renderTradingTableModal()
-		elseif activeModalName == "PathwayAwakener" or activeModalName == "BlackMarket" or activeModalName == "PhenomenonVault" or activeModalName == "FruitTrader" or activeModalName == "Sea2FerrymanGate" or activeModalName == "Sea2PreviewChamber" or activeModalName == "CombatStyleTrainer" or activeModalName == "BlacksmithForge" then
+		elseif activeModalName == "QuestGiver"
+			or activeModalName == "PathwaySanctum"
+			or activeModalName == "OrderMentor"
+			or activeModalName == "ApothecaryCauldron"
+			or activeModalName == "PathwayAwakener"
+			or activeModalName == "BlackMarket"
+			or activeModalName == "PhenomenonVault"
+			or activeModalName == "FruitTrader"
+			or activeModalName == "Sea2FerrymanGate"
+			or activeModalName == "Sea2PreviewChamber"
+			or activeModalName == "CombatStyleTrainer"
+			or activeModalName == "BlacksmithForge"
+		then
 			renderStationModal(activeModalName, activeModalMeta)
 		end
 	end
@@ -3003,6 +3134,33 @@ function HudAndMenus.init()
 	uiScaleObj = Instance.new("UIScale")
 	uiScaleObj.Scale = 1.0
 	uiScaleObj.Parent = screenGui
+
+	QuestAndApothecaryUI.init()
+	QuestAndApothecaryUI.bindCallbacks(
+		function(questId: string, title: string, durationSec: number)
+			repeatToken += 1
+			local myTok = repeatToken
+			lastRepeatQuestId = questId
+			repeatWindowActive = true
+			if questRepeatBtn then
+				questRepeatBtn.Text = string.format("[REPEAT] %s", title)
+			end
+			syncQuestCardVisibility()
+			task.delay(math.max(1, durationSec), function()
+				if repeatToken == myTok then
+					repeatWindowActive = false
+					syncQuestCardVisibility()
+				end
+			end)
+		end,
+		function(targetPos: Vector3?, label: string?)
+			compassTargetPos = targetPos
+			compassTargetLabel = label
+		end,
+		function(text: string, color: Color3)
+			HudAndMenus.showToast(text, color)
+		end
+	)
 
 	-- Reset mobile Geppo air-jump counter on land
 	local function hookGeppoCharacter(char: Model)
@@ -3287,7 +3445,7 @@ function HudAndMenus.init()
 	-- Compact Active Quest Chip (anchored in upper-left below currency/menu, above y=210px on 844x390)
 	questCard = Instance.new("Frame")
 	questCard.Position = UDim2.fromOffset(0, 90)
-	questCard.Size = UDim2.fromOffset(192, 44)
+	questCard.Size = UDim2.fromOffset(192, 48)
 	questCard.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
 	questCard.BackgroundTransparency = 0.14
 	questCard.Visible = false
@@ -3297,7 +3455,7 @@ function HudAndMenus.init()
 
 	questText = Instance.new("TextLabel")
 	questText.Position = UDim2.fromOffset(6, 3)
-	questText.Size = UDim2.new(1, -40, 1, -6)
+	questText.Size = UDim2.new(1, -40, 1, -13)
 	questText.BackgroundTransparency = 1
 	questText.TextWrapped = true
 	questText.TextXAlignment = Enum.TextXAlignment.Left
@@ -3308,9 +3466,24 @@ function HudAndMenus.init()
 	questText.Text = ""
 	questText.Parent = questCard
 
+	local questProgBg = Instance.new("Frame")
+	questProgBg.Position = UDim2.new(0, 6, 1, -8)
+	questProgBg.Size = UDim2.new(1, -12, 0, 4)
+	questProgBg.BackgroundColor3 = Color3.fromRGB(28, 34, 48)
+	questProgBg.BorderSizePixel = 0
+	questProgBg.Parent = questCard
+	styleCorner(questProgBg, 2)
+
+	questProgFill = Instance.new("Frame")
+	questProgFill.Size = UDim2.fromScale(0, 1)
+	questProgFill.BackgroundColor3 = Color3.fromRGB(240, 198, 72)
+	questProgFill.BorderSizePixel = 0
+	questProgFill.Parent = questProgBg
+	styleCorner(questProgFill, 2)
+
 	local ab = Instance.new("TextButton")
-	ab.Position = UDim2.new(1, -32, 0.5, -12)
-	ab.Size = UDim2.fromOffset(26, 24)
+	ab.Position = UDim2.new(1, -32, 0.5, -14)
+	ab.Size = UDim2.fromOffset(26, 22)
 	ab.BackgroundColor3 = Color3.fromRGB(168, 46, 54)
 	ab.Font = Enum.Font.GothamBlack
 	ab.TextSize = 11
@@ -3321,6 +3494,27 @@ function HudAndMenus.init()
 	styleCorner(ab, 4)
 	ab.MouseButton1Click:Connect(function()
 		Remotes.getEvent("QuestAction"):FireServer({ action = "Abandon" })
+	end)
+
+	questRepeatBtn = Instance.new("TextButton")
+	questRepeatBtn.Position = UDim2.fromOffset(0, 90)
+	questRepeatBtn.Size = UDim2.fromOffset(192, 34)
+	questRepeatBtn.BackgroundColor3 = Color3.fromRGB(48, 92, 66)
+	questRepeatBtn.Font = Enum.Font.GothamBlack
+	questRepeatBtn.TextSize = 11
+	questRepeatBtn.TextWrapped = true
+	questRepeatBtn.TextStrokeTransparency = 1
+	questRepeatBtn.TextColor3 = Color3.fromRGB(246, 250, 244)
+	questRepeatBtn.Text = "[REPEAT QUEST]"
+	questRepeatBtn.Visible = false
+	questRepeatBtn.Parent = leftCol
+	styleCorner(questRepeatBtn, 6)
+	styleStroke(questRepeatBtn, Color3.fromRGB(112, 224, 152), 1.4)
+	questRepeatBtn.MouseButton1Click:Connect(function()
+		local qid = lastRepeatQuestId
+		repeatWindowActive = false
+		syncQuestCardVisibility()
+		Remotes.getEvent("QuestAction"):FireServer({ action = "Repeat", questId = qid })
 	end)
 
 	-- Bottom-Center 4-Slot Hotbar + Stacked HP / Energy / XP / Mastery Bars (Responsive, capped width 420 mobile / 540 desktop)
@@ -3472,6 +3666,23 @@ function HudAndMenus.init()
 		b.MouseButton1Click:Connect(function()
 			Remotes.getEvent("CombatAction"):FireServer({ action = "SelectHotbar", slot = i })
 		end)
+		if i == 4 then
+			potionReadyBadge = Instance.new("TextLabel")
+			potionReadyBadge.AnchorPoint = Vector2.new(0.5, 1)
+			potionReadyBadge.Position = UDim2.new(0.5, 0, 0, -2)
+			potionReadyBadge.Size = UDim2.new(1, 4, 0, 14)
+			potionReadyBadge.BackgroundColor3 = Color3.fromRGB(36, 118, 92)
+			potionReadyBadge.Font = Enum.Font.GothamBlack
+			potionReadyBadge.TextSize = 8
+			potionReadyBadge.TextStrokeTransparency = 1
+			potionReadyBadge.TextColor3 = Color3.fromRGB(244, 255, 246)
+			potionReadyBadge.Text = "POTION READY!"
+			potionReadyBadge.Visible = false
+			potionReadyBadge.ZIndex = 6
+			potionReadyBadge.Parent = b
+			styleCorner(potionReadyBadge, 4)
+			styleStroke(potionReadyBadge, Color3.fromRGB(118, 242, 186), 1.0)
+		end
 		hotbarButtons[i] = b
 	end
 
@@ -3861,7 +4072,12 @@ function HudAndMenus.init()
 			local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hrp then
 				local isl = Islands.getNearestIsland(hrp.Position)
-				islandBanner.Text = string.format("#%d %s (Lv %d-%d)", isl.index, isl.name, isl.minLevel, isl.maxLevel)
+				local txt = string.format("#%d %s (Lv %d-%d)", isl.index, isl.name, isl.minLevel, isl.maxLevel)
+				if compassTargetPos and compassTargetLabel then
+					local dist = math.floor((compassTargetPos - hrp.Position).Magnitude)
+					txt ..= string.format(" · -> %s (%dst)", compassTargetLabel, dist)
+				end
+				islandBanner.Text = txt
 				islandBanner.TextColor3 = isl.accentColor
 			end
 		end

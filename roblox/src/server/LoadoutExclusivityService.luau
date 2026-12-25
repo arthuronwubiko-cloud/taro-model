@@ -16,6 +16,9 @@ export type ExclusivityProfile = {
 	pathwaySequence: number?,              -- 9..1 (0 = Server AdminWhitelist only)
 	demigodUnlocked: boolean?,             -- Required to advance past Sequence 5 into Seq 4..1
 	masteryArchive: { [string]: number },  -- Preserves earned Mastery per fruit/pathway/weapon ID
+	archivedPathways: { [string]: { sequence: number, masteryLevel: number, masteryExp: number, digestionProgress: number, moveProficiency: { [string]: number } } }?,
+	moveProficiency: { [string]: number }?,
+	seq7DigestionPct: number?,
 }
 
 export type ExclusivityRuntime = {
@@ -94,7 +97,33 @@ function LoadoutExclusivityService.eraseDevilFruit(profile: ExclusivityProfile):
 	return true, "Erased " .. old .. ". Seawater weakness removed (Mastery Archive preserved)."
 end
 
--- Bind / Overwrite single Active Pathway (strictly 1 Pathway at a time)
+local function archiveCurrentPathway(profile: ExclusivityProfile)
+	local oldId = profile.activePathwayId
+	if not oldId then
+		return
+	end
+	profile.archivedPathways = profile.archivedPathways or {}
+	local arch = profile.archivedPathways :: { [string]: any }
+	local oldMastery = profile.masteryArchive["pathway:" .. oldId] or 1
+	local mpCopy: { [string]: number } = {}
+	if typeof(profile.moveProficiency) == "table" then
+		local prefix = "pathway:" .. oldId .. ":"
+		for mk, mv in pairs(profile.moveProficiency :: any) do
+			if typeof(mk) == "string" and string.sub(mk, 1, #prefix) == prefix then
+				mpCopy[mk] = mv
+			end
+		end
+	end
+	arch[oldId] = {
+		sequence = math.clamp(math.floor(profile.pathwaySequence or 9), 1, 9),
+		masteryLevel = oldMastery,
+		masteryExp = 0,
+		digestionProgress = math.clamp(profile.seq7DigestionPct or 0, 0, 100),
+		moveProficiency = mpCopy,
+	}
+end
+
+-- Bind / Overwrite single Active Pathway (strictly 1 Pathway at a time; archives old & restores saved Sequence)
 function LoadoutExclusivityService.setActivePathway(
 	profile: ExclusivityProfile,
 	rt: ExclusivityRuntime,
@@ -103,26 +132,43 @@ function LoadoutExclusivityService.setActivePathway(
 	if LoadoutExclusivityService.isInCombat(rt) then
 		return false, "Cannot awaken or switch Pathways while in combat!"
 	end
+	if profile.activePathwayId and profile.activePathwayId ~= pathwayId then
+		archiveCurrentPathway(profile)
+	end
 	profile.activePathwayId = pathwayId
+	local arch = profile.archivedPathways
+	local restored = if arch then arch[pathwayId] else nil
+	if restored then
+		profile.masteryArchive["pathway:" .. pathwayId] = math.max(1, restored.masteryLevel or 1)
+		profile.pathwaySequence = math.clamp(math.floor(restored.sequence or 9), 1, 9)
+		profile.seq7DigestionPct = math.clamp(restored.digestionProgress or 0, 0, 100)
+		if typeof(restored.moveProficiency) == "table" then
+			profile.moveProficiency = profile.moveProficiency or {}
+			for mk, mv in pairs(restored.moveProficiency) do
+				(profile.moveProficiency :: any)[mk] = mv
+			end
+		end
+		return true, string.format("Restored Pathway: %s (Sequence %d · Mastery %d).", pathwayId, profile.pathwaySequence or 9, profile.masteryArchive["pathway:" .. pathwayId] or 1)
+	end
+
 	local savedMastery = profile.masteryArchive["pathway:" .. pathwayId] or 1
 	profile.masteryArchive["pathway:" .. pathwayId] = savedMastery
-	-- Derive Sequence 9..1 from Mastery honoring demigodUnlocked (caps at Seq 5 until Ritual is completed)
-	local demigodUnlocked = profile.demigodUnlocked == true
-	local seq = PathwayRegistry.getSequenceFromMastery(savedMastery, demigodUnlocked)
-	profile.pathwaySequence = seq
-	local capNote = if savedMastery >= 200 and not demigodUnlocked then " [Capped at Seq 5: Demigod Ritual required]" else ""
-	return true, string.format("Bound to Pathway: %s (Sequence %d · Mastery %d).%s", pathwayId, seq, savedMastery, capNote)
+	-- Mandatory Sequence Potion Gate: brand-new Pathway always begins at Sequence 9!
+	profile.pathwaySequence = 9
+	profile.seq7DigestionPct = 0
+	return true, string.format("Bound to Pathway: %s (Sequence 9 · Mastery %d).", pathwayId, savedMastery)
 end
 
--- Complete Pathway Reset to UnawakenedMortal (Pathway Eraser NPC on #22 Calderón's Graveyard, Day 2)
+-- Complete Pathway Reset to UnawakenedMortal (Pathway Eraser NPC on #22 Calderon's Graveyard, Day 2)
 function LoadoutExclusivityService.erasePathway(profile: ExclusivityProfile): (boolean, string)
 	if not profile.activePathwayId then
 		return false, "You are already an Unawakened Mortal."
 	end
 	local old = profile.activePathwayId
+	archiveCurrentPathway(profile)
 	profile.activePathwayId = nil
 	profile.pathwaySequence = nil
-	return true, "Erased " .. old .. ". Returned to Unawakened Mortal."
+	return true, "Erased " .. old .. ". Returned to Unawakened Mortal (progress archived)."
 end
 
 -- 4-Slot Hotbar Channeling Isolation (1 active tool in hand at a time: [1] Melee, [2] Fruit, [3] Weapon/Grapple, [4] Pathway)

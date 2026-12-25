@@ -376,6 +376,45 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         f"mc={mc_ok}, lc={lc_ok}, {cs_detail}, vfx={vfx_ok}",
     )
 
+    # 2l. Checkpoint 2B: 63-Island Quest Atlas, #2 Consolidated Pathway & Apothecary Sanctum, Alchemy & Drop Resolver
+    cp2b_paths = [
+        SRC_ROOT / "shared" / "QuestAndAlchemyTypes.luau",
+        SRC_ROOT / "shared" / "PathwaySanctumConfig.luau",
+        SRC_ROOT / "shared" / "PotionRegistry.luau",
+        SRC_ROOT / "shared" / "QuestGiverAtlas.luau",
+        SRC_ROOT / "server" / "QuestService.luau",
+        SRC_ROOT / "server" / "PathwayDivinerService.luau",
+        SRC_ROOT / "server" / "PotionAlchemyService.luau",
+        SRC_ROOT / "server" / "PotionDropResolver.luau",
+        SRC_ROOT / "client" / "QuestAndApothecaryUI.luau",
+    ]
+    missing_2b = [p.name for p in cp2b_paths if not p.exists()]
+    cfg_ok = False
+    atlas_ok = False
+    wb_ok = False
+    cfg_path = SRC_ROOT / "shared" / "PathwaySanctumConfig.luau"
+    if cfg_path.exists():
+        ct = cfg_path.read_text(encoding="utf-8")
+        cfg_ok = "PATHWAY_INITIATION_COST_VERITS = 5000" in ct
+    atlas_path = SRC_ROOT / "shared" / "QuestGiverAtlas.luau"
+    if atlas_path.exists():
+        at = atlas_path.read_text(encoding="utf-8")
+        atlas_ok = "assertEveryIslandAcrossAllSeasHasQuestGiver" in at and "63" in at
+    wb_path = SRC_ROOT / "server" / "WorldBuilder.luau"
+    if wb_path.exists():
+        wbt = wb_path.read_text(encoding="utf-8")
+        wb_ok = (
+            'station = "PathwayGacha"' not in wbt
+            and '"ApothecaryCauldron"' in wbt
+            and '"PathwaySanctum"' in wbt
+            and "Grand Chronicler Forsythe" in wbt
+        )
+    record(
+        "Checkpoint 2B (9 files, 5000 V| Init, 63-Island Atlas, #0 clean & #2 Sanctum)",
+        len(missing_2b) == 0 and cfg_ok and atlas_ok and wb_ok,
+        f"missing={missing_2b}, init5000={cfg_ok}, atlas63={atlas_ok}, worldBuilder={wb_ok}",
+    )
+
 
 # ---------------------------------------------------------------------------
 # 3. Cross-File Contract & Security Regression Checks
@@ -612,12 +651,14 @@ def check_service_contracts(stripped: Dict[Path, List[str]]) -> None:
         "Found last_stand strictly gated on HP <= 0.20" if has_last_stand_gate else "Missing <= 0.20 gate near last_stand",
     )
 
-    # Check currency deducted AFTER setActivePathway succeeds
+    # Check currency deducted AFTER setActivePathway succeeds (delegated to PathwayDivinerService.luau)
     deduct_after_ok = False
-    for idx, line in enumerate(m_lines):
+    pds_div = SRC_ROOT / "server" / "PathwayDivinerService.luau"
+    div_lines = stripped[pds_div] if pds_div in stripped else m_lines
+    for idx, line in enumerate(div_lines):
         if "setActivePathway" in line:
-            window_before = "\n".join(m_lines[max(0, idx - 6) : idx])
-            window_after = "\n".join(m_lines[idx : min(len(m_lines), idx + 15)])
+            window_before = "\n".join(div_lines[max(0, idx - 6) : idx])
+            window_after = "\n".join(div_lines[idx : min(len(div_lines), idx + 20)])
             if re.search(r"(verits|tarots)\s*-=", window_after, re.IGNORECASE) or re.search(
                 r"spend(Verits|Tarots)", window_after, re.IGNORECASE
             ):
@@ -625,7 +666,7 @@ def check_service_contracts(stripped: Dict[Path, List[str]]) -> None:
                     deduct_after_ok = True
                     break
     record(
-        "Main.server deducts currency AFTER setActivePathway succeeds",
+        "PathwayDivinerService deducts currency AFTER setActivePathway succeeds",
         deduct_after_ok,
         "Verified post-success deduction" if deduct_after_ok else "Could not confirm post-success deduction",
     )

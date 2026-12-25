@@ -148,6 +148,16 @@ local LIST: { TitleDef } = {
 	{ id = "t104", number = "#104", name = "Master of the Twelfth Hour", category = "20-Day Sea Phenomena", hex = "#D4AF37", gradientHex2 = "#00E5FF", requirement = "Defeat Chronos Bell-Keeper during #26 Grand Clock of Chronos." },
 	{ id = "t105", number = "#105", name = "Lord of the Tarot", category = "20-Day Sea Phenomena", hex = "#FFD700", gradientHex2 = "#B388FF", requirement = "Unlock 50+ unique Titles across the First Sea." },
 
+	-- === CATEGORY 9: ALCHEMY & CROSS-SEA GUILD TITLES (#146 - #153) ===
+	{ id = "t146", number = "#146", name = "Tingen Apothecary", category = "Alchemy & Guild", hex = "#64DFDF", requirement = "Concoct your first Sequence Potion with Master Apothecary Old Neil on #2." },
+	{ id = "t147", number = "#147", name = "Favored by Convergence", category = "Alchemy & Guild", hex = "#B388FF", requirement = "Loot a personalized Full Sequence Potion directly from an Apex Boss." },
+	{ id = "t148", number = "#148", name = "Master of Characteristics", category = "Alchemy & Guild", hex = "#FFD166", requirement = "Drink a Sequence 7 Potion to reach the First-Sea Beyonder Ceiling." },
+	{ id = "t149", number = "#149", name = "Grand Alchemist of the Cauldron", category = "Alchemy & Guild", hex = "#4EA8DE", gradientHex2 = "#FFD166", requirement = "Transmute & brew 10 Sequence Potions across your career." },
+	{ id = "t150", number = "#150", name = "Vessel of Pure Convergence", category = "Alchemy & Guild", hex = "#FFFDF0", gradientHex2 = "#9D4EDD", requirement = "Ascend to Sequence 1 by consuming an Arch-Sequence Potion [SEA 2/3 HORIZON]." },
+	{ id = "t151", number = "#151", name = "Guild Sovereign of the Unified Horizon", category = "Alchemy & Guild", hex = "#FFD700", gradientHex2 = "#4EA8DE", requirement = "Complete at least one quest on every permanent First-Sea island (#0-#20)." },
+	{ id = "t152", number = "#152", name = "High Envoy of Port Backlund", category = "Alchemy & Guild", hex = "#90E0EF", gradientHex2 = "#E09F3E", requirement = "Complete at least one quest on every permanent Second-Sea island (Sea2_00-Sea2_14) [SEA 2/3 HORIZON]." },
+	{ id = "t153", number = "#153", name = "Grand Chronicler of All Sixty-Three Isles", category = "Alchemy & Guild", hex = "#FFD700", gradientHex2 = "#C77DFF", requirement = "Complete quests across every permanent island and at least one Phenomenon in Sea 1, Sea 2, and Sea 3." },
+
 	-- === ADMIN / CREATOR WHITELIST TITLES ===
 	{ id = "t_admin_creator", number = "#A01", name = "Creator of the Taros", category = "20-Day Sea Phenomena", hex = "#FFD700", gradientHex2 = "#FF1744", requirement = "Server AdminWhitelist Exclusive.", adminOnly = true },
 	{ id = "t_admin_seq0", number = "#A02", name = "True Sequence 0 Deity", category = "Pathway Arch-Sequences", hex = "#FFFDF0", gradientHex2 = "#9D4EDD", requirement = "Server AdminWhitelist Exclusive.", adminOnly = true },

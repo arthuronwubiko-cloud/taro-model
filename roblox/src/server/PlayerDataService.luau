@@ -23,20 +23,26 @@ local Fruits = Shared:WaitForChild("Fruits")
 local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
+local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
 local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local AllyService = require(script.Parent:WaitForChild("AllyService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
+local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
 local ZoanRigBuilder = require(script.Parent:WaitForChild("ZoanRigBuilder"))
 
 export type ActiveQuest = {
+	questId: string?,
+	islandId: string?,
 	islandIndex: number,
-	kind: "Mob" | "Boss",
+	kind: string,
 	targetName: string,
+	title: string?,
 	required: number,
 	progress: number,
+	acceptedAt: number?,
 }
 
 export type PlayerProfile = {
@@ -67,7 +73,7 @@ export type PlayerProfile = {
 	observationUnlocked: boolean,
 	airJumpUnlocked: boolean,
 	flashStepUnlocked: boolean,
-	-- 105 Titles & Promo Codes
+	-- 115 Titles & Promo Codes
 	unlockedTitles: { [string]: boolean },
 	equippedTitleId: string?,
 	titlePlainWhite: boolean,
@@ -87,7 +93,7 @@ export type PlayerProfile = {
 	fastMode: boolean,
 	uiTheme: string,
 	processedReceipts: { [string]: boolean },
-	-- Cross-Sea Horizon Schema (ProfileSchema_v2)
+	-- Cross-Sea Horizon & Checkpoint 2B Schema (ProfileSchema_v2)
 	schemaVersion: number,
 	currentSeaId: number,
 	unlockedSeas: { [string]: boolean },
@@ -100,6 +106,16 @@ export type PlayerProfile = {
 	seq7DigestionPct: number,
 	defeatedBossIslands: { [string]: boolean },
 	transitTicketId: string?,
+	isFirstJoin: boolean,
+	onboardingFunnelStep: number,
+	completedIslandQuests: { [string]: { [string]: number } },
+	alchemyReagents: { [string]: number },
+	elixirVault: { [string]: number },
+	bossPotionPity: { [string]: number },
+	brewedPotionsCareerCount: number,
+	lootedBossFullPotion: boolean,
+	sea2AscensionSeal: boolean,
+	archivedPathways: { [string]: ProfileSchema_v2.ArchivedPathwayEntry },
 }
 
 export type RuntimeSession = {
@@ -161,7 +177,7 @@ local function createDefaultProfile(): PlayerProfile
 	return {
 		level = 1,
 		xp = 0,
-		verits = 250, -- Enough to grab Tingen Harbor Grapple (100 V|) after testing
+		verits = 0, -- Q1 on Island #1 pays 150 V| immediately to afford the 100 V| Tingen Harbor Grapple!
 		tarots = 0,
 		aura = 0,
 		statPoints = StatConfig.POINTS_PER_LEVEL, -- Start with 9 Stat Points immediately!
@@ -211,6 +227,16 @@ local function createDefaultProfile(): PlayerProfile
 		seq7DigestionPct = 0,
 		defeatedBossIslands = {},
 		transitTicketId = nil,
+		isFirstJoin = true,
+		onboardingFunnelStep = 1,
+		completedIslandQuests = {},
+		alchemyReagents = {},
+		elixirVault = {},
+		bossPotionPity = {},
+		brewedPotionsCareerCount = 0,
+		lootedBossFullPotion = false,
+		sea2AscensionSeal = false,
+		archivedPathways = {},
 	}
 end
 
@@ -267,8 +293,14 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	if typeof(raw.activePathwayId) == "string" and PathwayRegistry.get(raw.activePathwayId) then
 		def.activePathwayId = raw.activePathwayId
 		def.demigodUnlocked = raw.demigodUnlocked == true
-		local m = def.masteryArchive["pathway:" .. raw.activePathwayId] or 1
-		def.pathwaySequence = PathwayRegistry.getSequenceFromMastery(m, def.demigodUnlocked, resolvedSeaId)
+		local seaMinSeq = MasteryConfig.SEA_PLAYER_MIN_SEQ[resolvedSeaId] or 7
+		local savedSeq = tonumber(raw.pathwaySequence)
+		if savedSeq and savedSeq == savedSeq then
+			def.pathwaySequence = math.clamp(math.floor(savedSeq), seaMinSeq, 9)
+		else
+			local m = def.masteryArchive["pathway:" .. raw.activePathwayId] or 1
+			def.pathwaySequence = math.max(seaMinSeq, PathwayRegistry.getSequenceFromMastery(m, def.demigodUnlocked, resolvedSeaId))
+		end
 	end
 	if typeof(raw.ownedWeapons) == "table" then
 		for wid, owned in pairs(raw.ownedWeapons) do
@@ -281,8 +313,11 @@ local function sanitizeProfile(raw: any): PlayerProfile
 		def.equippedWeapon = raw.equippedWeapon
 	end
 	def.ownedGrapple = raw.ownedGrapple == true
-	if typeof(raw.homeIslandId) == "string" and Islands.getById(raw.homeIslandId) then
-		def.homeIslandId = raw.homeIslandId
+	if typeof(raw.homeIslandId) == "string" then
+		local mapped = if raw.homeIslandId == "windmill_terrace" then "gull_cry_lighthouse" else raw.homeIslandId
+		if Islands.getById(mapped) then
+			def.homeIslandId = mapped
+		end
 	end
 	def.busoHakiStage = if typeof(raw.busoHakiStage) == "number" then math.clamp(math.floor(raw.busoHakiStage), 0, 5) else def.busoHakiStage
 	def.busoHakiHits = if typeof(raw.busoHakiHits) == "number" then math.max(0, math.floor(raw.busoHakiHits)) else 0
@@ -874,6 +909,24 @@ function PlayerDataService.syncClient(player: Player)
 	local fruitStock, fruitStockResetIn = AccessoriesAndPassives.getRotatingFruitStock(os.time(), PLAYABLE_FRUIT_IDS)
 	player:SetAttribute("ActiveDevilFruitId", ProfileSchema_v2.sanitizeAttributeString(session.profile.activeDevilFruitId))
 
+	local potionReady = false
+	if session.profile.activePathwayId then
+		local curSeq = session.profile.pathwaySequence or 9
+		local targetSeq = curSeq - 1
+		local seaId = session.profile.currentSeaId or 1
+		if targetSeq >= PotionRegistry.getSeaSequenceCeiling(seaId) then
+			local potKey = PotionRegistry.getPotionKey(session.profile.activePathwayId, targetSeq)
+			local recipe = PotionRegistry.getRecipe(targetSeq)
+			local curMas = session.profile.masteryArchive["pathway:" .. session.profile.activePathwayId] or 1
+			if recipe and (session.profile.elixirVault[potKey] or 0) > 0 and curMas >= recipe.masteryReq then
+				if (recipe.digestionReq or 0) <= 0 or (session.profile.seq7DigestionPct or 0) >= recipe.digestionReq then
+					potionReady = true
+				end
+			end
+		end
+	end
+	player:SetAttribute("PotionReady", potionReady)
+
 	Remotes.getEvent("StateSync"):FireClient(player, {
 		profile = session.profile,
 		hp = math.floor(hp + 0.5),
@@ -911,6 +964,7 @@ function PlayerDataService.syncClient(player: Player)
 		mobileUiScale = session.profile.mobileUiScale,
 		fastMode = session.profile.fastMode,
 		uiTheme = session.profile.uiTheme,
+		potionReady = potionReady,
 		xpForNext = StatConfig.getXpForNextLevel(session.profile.level),
 	})
 end
@@ -921,6 +975,22 @@ function PlayerDataService.notify(player: Player, text: string, color: Color3?)
 		color = color or Color3.fromRGB(245, 206, 98),
 	})
 end
+
+function PlayerDataService.addReagent(player: Player, reagentId: string, count: number)
+	local session = sessions[player]
+	if not session or typeof(reagentId) ~= "string" or count <= 0 then return end
+	session.profile.alchemyReagents[reagentId] = (session.profile.alchemyReagents[reagentId] or 0) + math.floor(count)
+	session.dirty = true
+end
+
+function PlayerDataService.addElixir(player: Player, potionKey: string, count: number)
+	local session = sessions[player]
+	if not session or typeof(potionKey) ~= "string" or count <= 0 then return end
+	session.profile.elixirVault[potionKey] = (session.profile.elixirVault[potionKey] or 0) + math.floor(count)
+	session.dirty = true
+end
+
+local soulReadyNotified: { [Player]: number } = {}
 
 function PlayerDataService.grantCharacterXp(player: Player, xpGain: number, masteryKey: string?, masteryGain: number?)
 	local session = sessions[player]
@@ -935,7 +1005,8 @@ function PlayerDataService.grantCharacterXp(player: Player, xpGain: number, mast
 		leveledUp = true
 	end
 
-	-- Item-Specific Kill Mastery (Universal Per-Sea Cap: Sea 1 = 180, Sea 2 = 400, Sea 3 = 600)
+	-- Item-Specific Kill Mastery (Universal Per-Sea Cap: Sea 1 = 180, Sea 2 = 450, Sea 3 = 600)
+	-- Mandatory Sequence Potion Gate: NEVER auto-promote pathwaySequence on mastery alone!
 	if masteryKey and masteryGain and masteryGain > 0 then
 		local seaId = session.profile.currentSeaId or 1
 		local cur = session.profile.masteryArchive[masteryKey] or 1
@@ -947,15 +1018,18 @@ function PlayerDataService.grantCharacterXp(player: Player, xpGain: number, mast
 			TitleService.unlock(player, session.profile :: any, "t008")
 		end
 		if session.profile.activePathwayId and masteryKey == ("pathway:" .. session.profile.activePathwayId) then
-			local newSeq = PathwayRegistry.getSequenceFromMastery(nextVal, session.profile.demigodUnlocked, seaId)
-			if session.profile.pathwaySequence and newSeq < session.profile.pathwaySequence then
-				session.profile.pathwaySequence = newSeq
-				PlayerDataService.notify(player, string.format("PATHWAY SEQUENCE ASCENDED -> Sequence %d!", newSeq), Color3.fromRGB(102, 232, 248))
-				if newSeq == 1 then
-					local p = PathwayRegistry.get(session.profile.activePathwayId)
-					if p and p.archTitleId then
-						TitleService.unlock(player, session.profile :: any, p.archTitleId)
-					end
+			local curSeq = session.profile.pathwaySequence or 9
+			local targetSeq = curSeq - 1
+			local seaCeiling = PotionRegistry.getSeaSequenceCeiling(seaId)
+			if targetSeq >= seaCeiling then
+				local recipe = PotionRegistry.getRecipe(targetSeq)
+				if recipe and nextVal >= recipe.masteryReq and soulReadyNotified[player] ~= targetSeq then
+					soulReadyNotified[player] = targetSeq
+					PlayerDataService.notify(
+						player,
+						string.format("[SOUL READY] Mastery Lv %d reached! Visit Old Neil on #2 Gull-Cry Lighthouse or drink your Seq %d Potion!", nextVal, targetSeq),
+						Color3.fromRGB(102, 232, 248)
+					)
 				end
 			end
 		end
@@ -1114,6 +1188,26 @@ function PlayerDataService.loadPlayer(player: Player)
 			PlayerDataService.applyDerivedStats(player, false)
 			hum.Health = hum.MaxHealth
 			PlayerDataService.updateVisuals(player)
+			if session.profile.isFirstJoin == true then
+				local isl1 = Islands.getByIndex(1)
+				if isl1 then
+					local spawnPos = Islands.getHomeSpawnPosition(isl1)
+					local dunnTarget = Vector3.new(isl1.center.X, spawnPos.Y, isl1.center.Z)
+					local dir = Vector3.new(dunnTarget.X - spawnPos.X, 0, dunnTarget.Z - spawnPos.Z)
+					local fwd = if dir.Magnitude > 0.1 then dir.Unit else Vector3.new(0, 0, -1)
+					local dunnPos = spawnPos + fwd * 18
+					Remotes.getEvent("OnboardingSync"):FireClient(player, {
+						kind = "FirstJoinFocus",
+						spawnPos = spawnPos,
+						targetPos = dunnPos,
+						showPierBeam = true,
+					})
+				end
+				session.profile.isFirstJoin = false
+				session.profile.onboardingFunnelStep = math.max(session.profile.onboardingFunnelStep or 1, 1)
+				session.dirty = true
+				TelemetryService.logFunnelStep(player, "FirstSeaOnboarding", 1, "SpawnedTingenPier")
+			end
 			PlayerDataService.syncClient(player)
 		end)
 		hum.HealthChanged:Connect(function()
@@ -1221,6 +1315,7 @@ end)
 function PlayerDataService.unloadPlayer(player: Player)
 	PlayerDataService.savePlayer(player, true)
 	sessions[player] = nil
+	soulReadyNotified[player] = nil
 end
 
 function PlayerDataService.saveAll()
