@@ -36,6 +36,7 @@ MODULE_MAP = {
     "AccessoriesAndPassives": SRC_SHARED / "AccessoriesAndPassives.luau",
     "TitleRegistry": SRC_SHARED / "TitleRegistry.luau",
     "PbrPalette": SRC_SHARED / "PbrPalette.luau",
+    "ProfileSchema_v2": SRC_SHARED / "ProfileSchema_v2.luau",
 }
 
 ROBLOX_SHIM = r"""
@@ -97,7 +98,11 @@ local fakeScriptParent = {
 	FindFirstChild = function(_, name) return name end,
 }
 script = { Parent = fakeScriptParent }
-Workspace = { GetServerTimeNow = function() return os.clock() end, GetDescendants = function() return {} end }
+Workspace = { GetServerTimeNow = function() return os.clock() end, GetDescendants = function() return {} end, GetAttribute = function() return nil end }
+local _origType = type
+function typeof(x)
+	return _origType(x)
+end
 Players = { GetPlayerByUserId = function() return nil end, GetPlayers = function() return {} end }
 ReplicatedStorage = { WaitForChild = function(_, name) return name end }
 MaterialService = { FindFirstChild = function() return nil end }

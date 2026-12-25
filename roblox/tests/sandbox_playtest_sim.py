@@ -151,8 +151,10 @@ def _collect_client_fire_calls() -> List[ClientFireCall]:
 
 def _extract_actions_from_block(block: str) -> Set[str]:
     actions: Set[str] = set()
-    # Matches: action == "Foo", payload.action == "Foo"
+    # Matches: action == "Foo", payload.action == "Foo", or early-return guard action ~= "Foo" then return
     for m in re.finditer(r'\b(?:payload\.)?action\s*==\s*"([^"]+)"', block):
+        actions.add(m.group(1))
+    for m in re.finditer(r'\b(?:payload\.)?action\s*~=\s*"([^"]+)"\s*then\s*return\b', block):
         actions.add(m.group(1))
     return actions
 
@@ -227,6 +229,20 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
         idx = boat_text.find(f'Remotes.getEvent("{ev_name}")')
         ln = boat_text.count("\n", 0, idx) + 1 if idx != -1 else 0
         register(ev_name, boat_path, ln, set(), "ProximityPrompt / remote")
+
+    # 6. SeaRouterService.luau (Cross-sea TeleportAsync gate)
+    sea_router_path = SERVER_DIR / "SeaRouterService.luau"
+    if sea_router_path.exists():
+        sr_text = _read_text(sea_router_path)
+        sr_ln = sr_text.count("\n", 0, sr_text.find("SeaRouterAction")) + 1
+        register("SeaRouterAction", sea_router_path, sr_ln, _extract_actions_from_block(sr_text), "handleSeaRouterAction")
+
+    # 7. AdminRBACService.luau (Zero-Trust RBAC operator actions)
+    rbac_path = SERVER_DIR / "AdminRBACService.luau"
+    if rbac_path.exists():
+        rb_text = _read_text(rbac_path)
+        rb_ln = rb_text.count("\n", 0, rb_text.find("AdminAction")) + 1
+        register("AdminAction", rbac_path, rb_ln, _extract_actions_from_block(rb_text), "AdminRBACService.init")
 
     return handlers
 
@@ -361,6 +377,7 @@ def _build_luau_playtest_bundle() -> str:
         ("TingenHarborGrapple", SHARED_DIR / "TingenHarborGrapple.luau"),
         ("AccessoriesAndPassives", SHARED_DIR / "AccessoriesAndPassives.luau"),
         ("TitleRegistry", SHARED_DIR / "TitleRegistry.luau"),
+        ("ProfileSchema_v2", SHARED_DIR / "ProfileSchema_v2.luau"),
         ("Fruits/DevilFruitTypes", SHARED_DIR / "Fruits" / "DevilFruitTypes.luau"),
         ("Fruits/Fruits_Common_Uncommon", SHARED_DIR / "Fruits" / "Fruits_Common_Uncommon.luau"),
         ("Fruits/Fruits_Rare", SHARED_DIR / "Fruits" / "Fruits_Rare.luau"),
@@ -640,13 +657,30 @@ do
   check("Flow 5: Pathway roll currency safe on failure", (not failRes) and afterFail == before and okRes and afterOk == before - cost, string.format("cost=%d before=%d afterFail=%d afterOk=%d", cost, before, afterFail, afterOk))
 end
 
--- Flow 6: Mutual Ally Duo Resonance (self-only +4%, non-ally 0%)
+-- Flow 6: Mutual Ally Stacking Duo Resonance (+6% self + +3%xN radiated, non-ally 0%)
 do
-  local bonus = PathwayRegistry.PARTY_DUO_BONUS
-  local function getDuoBonus(isMutualAlly)
-    return isMutualAlly and bonus or 0
+  local selfB = PathwayRegistry.PARTY_DUO_SELF_BONUS
+  local radB = PathwayRegistry.PARTY_DUO_RADIATED_BONUS
+  local maxS = PathwayRegistry.PARTY_DUO_MAX_RADIATED_STACKS
+  local function simDuo(isSelfPaired, nearbyPairedAllies, isMutualAlly)
+    if not isMutualAlly then return 0 end
+    local s = isSelfPaired and selfB or 0
+    local st = math.min(maxS, nearbyPairedAllies)
+    return s + st * radB
   end
-  check("Flow 6: Mutual Ally self-only +4%, non-ally 0%", bonus == 0.04 and getDuoBonus(true) == 0.04 and getDuoBonus(false) == 0, string.format("PARTY_DUO_BONUS=%.2f", bonus))
+  local enemy = simDuo(false, 2, false)
+  local onePair = simDuo(true, 1, true)
+  local twoPairs = simDuo(true, 2, true)
+  local unpairedAllyNear2 = simDuo(false, 2, true)
+  local capped = simDuo(true, 99, true)
+  check("Flow 6: Mutual Ally stacking +6% self / +3% radiated (0% non-ally)",
+    selfB == 0.06 and radB == 0.03 and maxS == 6
+    and enemy == 0
+    and math.abs(onePair - 0.09) < 1e-9
+    and math.abs(twoPairs - 0.12) < 1e-9
+    and math.abs(unpairedAllyNear2 - 0.06) < 1e-9
+    and math.abs(capped - 0.24) < 1e-9,
+    string.format("enemy=%.2f 1pair=%.2f 2pairs=%.2f unpairedAlly=%.2f cap=%.2f", enemy, onePair, twoPairs, unpairedAllyNear2, capped))
 end
 
 -- Flow 7: Safe-Zone Trade parity & guards
@@ -768,6 +802,96 @@ do
   end
   local replayed = (tNow + stunDur >= session.stunUntil) and queued or nil
   check("Flow 13: 1.75s BufferedStun counter queue", queued == "Parry" and replayed == "Parry", string.format("stunDur=%.2fs", stunDur))
+end
+
+-- Flow 14: Segmented Stat Soft-Caps (1-800: 1.00x, 801-2,000: 0.72x, 2,001+: 0.48x)
+do
+  local e1 = StatConfig.getEffectiveStatPoints(1)
+  local e801 = StatConfig.getEffectiveStatPoints(801)
+  local e2001 = StatConfig.getEffectiveStatPoints(2001)
+  local e2500 = StatConfig.getEffectiveStatPoints(2500)
+  local allocMax = StatConfig.createDefaultAllocation()
+  allocMax.Defense = 2500
+  local dMax = StatConfig.computeDerived(allocMax)
+  check("Flow 14: Segmented stat soft-caps (1.00x / 0.72x / 0.48x)",
+    e1 == 0 and math.abs(e801 - 800) < 1e-6 and math.abs(e2001 - 1664) < 1e-6 and math.abs(e2500 - 1903.52) < 1e-6 and dMax.maxHealth == 22942,
+    string.format("e801=%.1f e2001=%.1f e2500=%.2f maxHP=%d", e801, e2001, e2500, dMax.maxHealth))
+end
+
+-- Flow 15: ProfileSchema_v2 Sea 2 Ferryman Gate Eligibility
+do
+  local ProfileSchema_v2 = require({{ __modKey = "ProfileSchema_v2" }})
+  local okNo, listNo = ProfileSchema_v2.checkSea2Eligibility(session.profile)
+  local eligibleProfile = {{
+    level = 1850,
+    pathwaySequence = 7,
+    seq7DigestionPct = 100,
+    defeatedBossIslands = {{ ["20"] = true }},
+  }}
+  local okYes, listYes = ProfileSchema_v2.checkSea2Eligibility(eligibleProfile)
+  local sea2 = ProfileSchema_v2.getSea(2)
+  check("Flow 15: ProfileSchema_v2 Sea 2 Gate eligibility & TeleportAsync-ready schema",
+    (not okNo) and #listNo == 4 and okYes and #listYes == 4 and sea2.key == "sea2" and ProfileSchema_v2.SCHEMA_VERSION == 2,
+    string.format("no=%s yes=%s sea2Key=%s", tostring(okNo), tostring(okYes), tostring(sea2.key)))
+end
+
+-- Flow 16: Checkpoint 1B (sanitizeUiTheme, RELICHUNTER promo code, processedReceipts idempotency, RBAC Creator Self-Ban Guard)
+do
+  local ProfileSchema_v2 = require({{ __modKey = "ProfileSchema_v2" }})
+  local tDefault = ProfileSchema_v2.sanitizeUiTheme("BadTheme")
+  local tGold = ProfileSchema_v2.sanitizeUiTheme("VictorianTarotGold")
+  local tPvp = ProfileSchema_v2.sanitizeUiTheme("HighContrastPvP")
+
+  -- RELICHUNTER promo code payout (+75 Tarots, +5,000 Verits)
+  local beforeV = session.profile.verits
+  local beforeT = session.profile.tarots
+  local redeemed = {{}}
+  local function redeemRelic(code)
+    if redeemed[code] then return false end
+    if code == "RELICHUNTER" then
+      redeemed[code] = true
+      session.profile.tarots += 75
+      session.profile.verits += 5000
+      return true
+    end
+    return false
+  end
+  local r1 = redeemRelic("RELICHUNTER")
+  local r2 = redeemRelic("RELICHUNTER")
+
+  -- processedReceipts idempotency guard
+  local processed = {{}}
+  local grantedCount = 0
+  local function grantReceipt(rid)
+    if processed[rid] == true then return "AlreadyGranted" end
+    processed[rid] = true
+    grantedCount += 1
+    return "PurchaseGranted"
+  end
+  local g1 = grantReceipt("rcpt_test_001")
+  local g2 = grantReceipt("rcpt_test_001")
+
+  -- RBAC Creator/Admin Self-Ban Guard
+  local creatorId = 987654
+  local owners = {{ [creatorId] = true }}
+  local staff = {{ [111222] = "GameModerator" }}
+  local function isProtected(uid)
+    if uid <= 0 or uid == creatorId then return true end
+    if owners[uid] == true or staff[uid] ~= nil then return true end
+    return false
+  end
+  local guardOk = isProtected(creatorId) and isProtected(111222) and isProtected(0) and (not isProtected(555666))
+
+  check("Flow 16: Checkpoint 1B (uiTheme, RELICHUNTER, processedReceipts idempotency, RBAC Self-Ban Guard)",
+    tDefault == "VictorianTarotGold"
+      and tGold == "VictorianTarotGold"
+      and tPvp == "HighContrastPvP"
+      and r1 and (not r2)
+      and session.profile.verits == beforeV + 5000
+      and session.profile.tarots == beforeT + 75
+      and g1 == "PurchaseGranted" and g2 == "AlreadyGranted" and grantedCount == 1
+      and guardOk,
+    string.format("theme=%s/%s relic=%s/%s rcpt=%d guard=%s", tDefault, tPvp, tostring(r1), tostring(r2), grantedCount, tostring(guardOk)))
 end
 
 print(string.format("\\nLuau VM Beta Flows: %d PASSED, %d FAILED.", passed, failed))

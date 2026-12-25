@@ -22,8 +22,8 @@ local EVENT_NAMES = {
 	"HarborAction",       -- Client -> Server: SpawnBoat (6 tiers), SetHomePoint, WarpIsland
 	"TitleAction",        -- Client -> Server: Equip, Unequip, TogglePlainWhite (Title Specialist NPC only)
 	"TitleUnlocked",      -- Server -> Client: Non-vocal Blox-Fruits slide-in Title Unlocked banner
-	"PromoCodeAction",    -- Client -> Server: Redeem ("FIRSTSEA", "VERITBOOST", "TAROTS500", "STATRESET", "AURA2X")
-	"FeatureAction",      -- Client -> Server: EquipAccessory, RollPassive, RollLineage, BuyAuraColor, ClaimDaily, ClaimChest
+	"PromoCodeAction",    -- Client -> Server: Redeem ("FIRSTSEA", "FIRSTSEA2026", "VERITBOOST", "VERITSBOOST", "TAROTS500", "STATRESET", "LINEAGEREROLL", "AURA2X", "RELICHUNTER")
+	"FeatureAction",      -- Client -> Server: EquipAccessory, RollPassive, RollLineage, BuyAuraColor, ClaimDaily, ClaimChest, SaveSettings
 	"ServerTicker",       -- Server -> AllClients: Boss kills, Mythical pulls, Wild Fruit Notifier radar
 	"ToastMessage",       -- Server -> Client: { text = string, color = Color3? }
 	"AllyAction",         -- Client -> Server: Invite, Accept, Decline, Unally
@@ -34,6 +34,9 @@ local EVENT_NAMES = {
 	"BoatRepair",         -- Client -> Server: Repair boat hull using Verits (V|)
 	"GrappleCast",        -- Client -> Server: Tingen Harbor Grapple latch / zip validation
 	"GrappleSync",        -- Server -> Client: Replicated grapple beam/latch state
+	"SeaRouterAction",    -- Client -> Server: InspectGate, TravelToSea (TeleportService:TeleportAsync)
+	"AdminAction",        -- Client -> Server: Zero-Trust RBAC operator action (Owner/LeadDev/GameModerator/QA only)
+	"LiveOpsSync",        -- Server -> Client: LiveOps multipliers, feature toggles & maintenance drain warnings
 }
 
 local Remotes = {}

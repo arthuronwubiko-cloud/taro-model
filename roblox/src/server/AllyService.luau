@@ -3,7 +3,10 @@
 --   * Symmetric mutual allies (Invite -> Accept / Decline, Unally)
 --   * Rate-limited invites (5s per target) + 20s pending expiry
 --   * Friendly-fire gate: AllyService.canDamage(attacker, target)
---   * STRICT SELF-ONLY +4% Duo-Pathway Resonance (180 studs, mutual Allies only, ZERO outgoing buff sharing)
+--   * Mutual-Ally-Only Stacking Duo-Pathway Resonance (180 studs):
+--       +6% full self bonus when paired with a Mutual Ally + +3% (50% diminished)
+--       radiated buff per active paired Mutual Ally in range (capped at 6 stacks).
+--       NEVER triggers from or buffs enemies or strangers.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +19,15 @@ local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 export type PendingInvite = {
 	fromUserId: number,
 	expiresAt: number,
+}
+
+export type DuoResonanceState = {
+	active: boolean,
+	selfActive: boolean,
+	selfBonus: number,
+	radiatedStacks: number,
+	radiatedBonus: number,
+	totalBonus: number,
 }
 
 local INVITE_RATE_LIMIT_SEC = 5
@@ -87,39 +99,101 @@ function AllyService.getAllies(player: Player): { Player }
 	return out
 end
 
--- STRICT SELF-ONLY +4% Duo-Pathway Resonance:
--- Evaluates ONLY mutual Allies within 180 studs whose active Pathway pairs with myPathwayId.
--- Returns true solely for `player`; NEVER radiates buffs onto the Ally and NEVER triggers from enemies/strangers.
-function AllyService.hasSelfOnlyDuoResonance(
-	player: Player,
-	myPathwayId: string?,
+-- Returns true iff `subject` has an active Pathway paired with at least one Mutual Ally within range.
+local function hasOwnMatchingAllyPair(
+	subject: Player,
+	range: number,
 	getPlayerPathwayIdFn: (Player) -> string?
 ): boolean
-	if not myPathwayId or myPathwayId == "" then
+	local subjectPath = getPlayerPathwayIdFn(subject)
+	if not subjectPath or subjectPath == "" then
 		return false
 	end
-	local myChar = player.Character
-	local myHrp = if myChar then myChar:FindFirstChild("HumanoidRootPart") else nil
-	if not myHrp or not myHrp:IsA("BasePart") then
+	local sChar = subject.Character
+	local sHrp = if sChar then sChar:FindFirstChild("HumanoidRootPart") else nil
+	if not sHrp or not sHrp:IsA("BasePart") then
 		return false
 	end
-
-	local range = PathwayRegistry.PARTY_DUO_RANGE or 180
 	for _, other in ipairs(Players:GetPlayers()) do
-		if other ~= player and other.Parent == Players and AllyService.areAllies(player, other) then
+		if other ~= subject and other.Parent == Players and AllyService.areAllies(subject, other) then
 			local oChar = other.Character
 			local oHrp = if oChar then oChar:FindFirstChild("HumanoidRootPart") else nil
-			if oHrp and oHrp:IsA("BasePart") then
-				if (oHrp.Position - myHrp.Position).Magnitude <= range then
-					local otherPathwayId = getPlayerPathwayIdFn(other)
-					if otherPathwayId and otherPathwayId ~= "" and PathwayRegistry.hasPartyDuoResonance(myPathwayId, otherPathwayId) then
-						return true
-					end
+			if oHrp and oHrp:IsA("BasePart") and (oHrp.Position - sHrp.Position).Magnitude <= range then
+				local otherPath = getPlayerPathwayIdFn(other)
+				if otherPath and otherPath ~= "" and PathwayRegistry.hasPartyDuoResonance(subjectPath, otherPath) then
+					return true
 				end
 			end
 		end
 	end
 	return false
+end
+
+-- Mutual-Ally-Only Stacking Diminished Duo-Pathway Resonance:
+--   * Self paired with a Mutual Ally within 180 studs -> +6% (PARTY_DUO_SELF_BONUS)
+--   * Each Mutual Ally within 180 studs who has an active paired Mutual Ally radiates +3% (50% diminished),
+--     stacking up to PARTY_DUO_MAX_RADIATED_STACKS (6).
+--   * NEVER triggers from or radiates to enemies or unallied players.
+function AllyService.computeDuoResonance(
+	player: Player,
+	getPlayerPathwayIdFn: (Player) -> string?
+): DuoResonanceState
+	local range = PathwayRegistry.PARTY_DUO_RANGE or 180
+	local selfBonusVal = PathwayRegistry.PARTY_DUO_SELF_BONUS or 0.06
+	local radBonusVal = PathwayRegistry.PARTY_DUO_RADIATED_BONUS or 0.03
+	local maxStacks = PathwayRegistry.PARTY_DUO_MAX_RADIATED_STACKS or 6
+
+	local myChar = player.Character
+	local myHrp = if myChar then myChar:FindFirstChild("HumanoidRootPart") else nil
+	if not myHrp or not myHrp:IsA("BasePart") then
+		return {
+			active = false,
+			selfActive = false,
+			selfBonus = 0,
+			radiatedStacks = 0,
+			radiatedBonus = 0,
+			totalBonus = 0,
+		}
+	end
+
+	local selfActive = hasOwnMatchingAllyPair(player, range, getPlayerPathwayIdFn)
+	local selfBonus = if selfActive then selfBonusVal else 0
+
+	local radiatedStacks = 0
+	for _, ally in ipairs(Players:GetPlayers()) do
+		if ally ~= player and ally.Parent == Players and AllyService.areAllies(player, ally) then
+			local aChar = ally.Character
+			local aHrp = if aChar then aChar:FindFirstChild("HumanoidRootPart") else nil
+			if aHrp and aHrp:IsA("BasePart") and (aHrp.Position - myHrp.Position).Magnitude <= range then
+				if hasOwnMatchingAllyPair(ally, range, getPlayerPathwayIdFn) then
+					radiatedStacks += 1
+					if radiatedStacks >= maxStacks then
+						break
+					end
+				end
+			end
+		end
+	end
+
+	local radiatedBonus = radiatedStacks * radBonusVal
+	local totalBonus = selfBonus + radiatedBonus
+	return {
+		active = totalBonus > 0,
+		selfActive = selfActive,
+		selfBonus = selfBonus,
+		radiatedStacks = radiatedStacks,
+		radiatedBonus = radiatedBonus,
+		totalBonus = totalBonus,
+	}
+end
+
+-- Backward-compatible wrapper delegating to computeDuoResonance.
+function AllyService.hasSelfOnlyDuoResonance(
+	player: Player,
+	_myPathwayId: string?,
+	getPlayerPathwayIdFn: (Player) -> string?
+): boolean
+	return AllyService.computeDuoResonance(player, getPlayerPathwayIdFn).active
 end
 
 function AllyService.syncPlayer(player: Player)

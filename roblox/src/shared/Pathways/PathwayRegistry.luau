@@ -25,8 +25,11 @@ ingest(Batch2)
 ingest(Batch3)
 
 PathwayRegistry.GACHA_TAROT_COST = 150
-PathwayRegistry.DUAL_TAG_BONUS = 0.05  -- +5% Fruit/Pathway dmg & M1 modifier potency
-PathwayRegistry.PARTY_DUO_BONUS = 0.04 -- +4% Energy Regen & Cooldown Haste within 180 studs (STRICTLY self-only for mutual Ally)
+PathwayRegistry.DUAL_TAG_BONUS = 0.05          -- +5% Fruit/Pathway dmg & M1 modifier potency
+PathwayRegistry.PARTY_DUO_SELF_BONUS = 0.06      -- +6% full self buff when paired with Mutual Ally within 180 studs
+PathwayRegistry.PARTY_DUO_RADIATED_BONUS = 0.03  -- +3% (50% diminished) radiated per active paired Mutual Ally within 180 studs (stacking)
+PathwayRegistry.PARTY_DUO_MAX_RADIATED_STACKS = 6 -- Anti-exploit cap across max ally roster (+18% radiated max, +24% total max)
+PathwayRegistry.PARTY_DUO_BONUS = 0.06           -- Backward-compatible alias to PARTY_DUO_SELF_BONUS
 PathwayRegistry.PARTY_DUO_RANGE = 180
 
 function PathwayRegistry.get(idOrName: string): any?
@@ -76,9 +79,10 @@ function PathwayRegistry.hasDualTagResonance(pathwayId: string?, fruitId: string
 	return false
 end
 
--- Check [+4% SELF-ONLY DUO RESONANCE] for the evaluating player against one mutual Ally's Pathway.
--- Zero outgoing buff sharing: each player evaluates independently via AllyService.hasSelfOnlyDuoResonance.
--- NEVER triggers from enemies or unallied players, and never pushes buffs onto pathwayB's owner.
+-- Check Mutual-Ally-Only Duo-Pathway pairing for the evaluating player against one mutual Ally's Pathway.
+-- Paired players receive +6% full self buff (PARTY_DUO_SELF_BONUS), and each active paired Mutual Ally within
+-- 180 studs radiates a 50% diminished +3% buff (PARTY_DUO_RADIATED_BONUS), stacking up to 6 stacks.
+-- NEVER triggers from or radiates to enemies or unallied players.
 function PathwayRegistry.hasPartyDuoResonance(pathwayA: string?, pathwayB: string?): boolean
 	if not pathwayA or not pathwayB then
 		return false

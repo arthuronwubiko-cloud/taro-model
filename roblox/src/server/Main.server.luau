@@ -22,6 +22,7 @@ local DevilFruitTypes = require(Fruits:WaitForChild("DevilFruitTypes"))
 local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
+local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
@@ -32,6 +33,7 @@ local WildFruitTreeService = require(script.Parent:WaitForChild("WildFruitTreeSe
 local LoadoutExclusivityService = require(script.Parent:WaitForChild("LoadoutExclusivityService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
+local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
 
 -- 1. Boot Remotes, World, Clock, Wild Fruit Trees & Humanoid Enemies
 Remotes.getFolder()
@@ -107,6 +109,8 @@ local BoatService = tryRequireService("BoatService")
 local SeaDangerService = tryRequireService("SeaDangerService")
 local GrappleService = tryRequireService("GrappleService")
 local TradingService = tryRequireService("TradingService")
+local SeaRouterService = tryRequireService("SeaRouterService")
+local AdminRBACService = tryRequireService("AdminRBACService")
 
 safeBoot("AllyService.init", function()
 	if AllyService and type(AllyService.init) == "function" then
@@ -116,6 +120,11 @@ end)
 safeBoot("BoatService.init", function()
 	if BoatService and type(BoatService.init) == "function" then
 		BoatService.init(PlayerDataService.getSession)
+	end
+end)
+safeBoot("SeaRouterService.init", function()
+	if SeaRouterService and type(SeaRouterService.init) == "function" then
+		SeaRouterService.init()
 	end
 end)
 safeBoot("SeaDangerService.init", function()
@@ -133,14 +142,27 @@ safeBoot("TradingService.init", function()
 		TradingService.init(PlayerDataService)
 	end
 end)
+safeBoot("AdminRBACService.init", function()
+	if AdminRBACService and type(AdminRBACService.init) == "function" then
+		AdminRBACService.init(PlayerDataService)
+	end
+end)
 
 -- 2. Player Lifecycle & ClientReady Handshake
+local onboardingFunnelLogged: { [Player]: boolean } = {}
 Remotes.getEvent("ClientReady").OnServerEvent:Connect(function(player: Player)
 	if not PlayerDataService.getSession(player) then
 		PlayerDataService.loadPlayer(player)
 	end
 	PlayerDataService.syncClient(player)
 	Remotes.getEvent("ClockSync"):FireClient(player, PhenomenaClockService.getSnapshot())
+	if AdminRBACService and type(AdminRBACService.getLiveOpsFlags) == "function" then
+		Remotes.getEvent("LiveOpsSync"):FireClient(player, AdminRBACService.getLiveOpsFlags())
+	end
+	if not onboardingFunnelLogged[player] then
+		onboardingFunnelLogged[player] = true
+		TelemetryService.logFunnelStep(player, "FirstSeaOnboarding", 1, "JoinedFirstSea")
+	end
 end)
 
 Players.PlayerAdded:Connect(function(p)
@@ -149,7 +171,10 @@ end)
 for _, p in ipairs(Players:GetPlayers()) do
 	task.spawn(PlayerDataService.loadPlayer, p)
 end
-Players.PlayerRemoving:Connect(PlayerDataService.unloadPlayer)
+Players.PlayerRemoving:Connect(function(p)
+	onboardingFunnelLogged[p] = nil
+	PlayerDataService.unloadPlayer(p)
+end)
 game:BindToClose(PlayerDataService.saveAll)
 
 -- 2b. Idempotent MarketplaceService.ProcessReceipt Handler for Permanent Robux Fruits
@@ -173,7 +198,7 @@ MarketplaceService.ProcessReceipt = function(receiptInfo: any): Enum.ProductPurc
 	end
 
 	local receiptId = tostring(receiptInfo.PurchaseId)
-	local p = session.profile :: any
+	local p = session.profile
 	p.processedReceipts = p.processedReceipts or {}
 	if p.processedReceipts[receiptId] == true then
 		return Enum.ProductPurchaseDecision.PurchaseGranted
@@ -201,6 +226,7 @@ MarketplaceService.ProcessReceipt = function(receiptInfo: any): Enum.ProductPurc
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 
+	TelemetryService.logCustom(player, "PermFruitPurchase_" .. fruitId, 1)
 	local fDef = DevilFruitRegistry.get(fruitId)
 	local fName = if fDef then fDef.name else fruitId
 	PlayerDataService.notify(player, "PERMANENT FRUIT UNLOCKED: " .. fName .. "!", if fDef then fDef.color else Color3.fromRGB(255, 212, 72))
@@ -575,14 +601,36 @@ local function getPlayerPathwayId(target: Player): string?
 	return if s then s.profile.activePathwayId else nil
 end
 
-local function hasSelfDuoResonance(player: Player, session: any): boolean
-	if not AllyService or type(AllyService.hasSelfOnlyDuoResonance) ~= "function" then
-		return false
+local function getDuoResonanceState(player: Player, _session: any): {
+	active: boolean,
+	selfActive: boolean,
+	selfBonus: number,
+	radiatedStacks: number,
+	radiatedBonus: number,
+	totalBonus: number,
+}
+	if not AllyService or type(AllyService.computeDuoResonance) ~= "function" then
+		return {
+			active = false,
+			selfActive = false,
+			selfBonus = 0,
+			radiatedStacks = 0,
+			radiatedBonus = 0,
+			totalBonus = 0,
+		}
 	end
-	local myPathway = session.profile.activePathwayId
-	if not myPathway then return false end
-	local ok, result = pcall(AllyService.hasSelfOnlyDuoResonance, player, myPathway, getPlayerPathwayId)
-	return ok and result == true
+	local ok, result = pcall(AllyService.computeDuoResonance, player, getPlayerPathwayId)
+	if ok and typeof(result) == "table" then
+		return result
+	end
+	return {
+		active = false,
+		selfActive = false,
+		selfBonus = 0,
+		radiatedStacks = 0,
+		radiatedBonus = 0,
+		totalBonus = 0,
+	}
 end
 
 -- Wire Accessory hpBonus/energyBonus/speedBonus + Lineage speedMult + HoldBlock / Swift speed cleanly
@@ -626,7 +674,7 @@ local function applyExtraEquipmentStats(player: Player, session: any)
 	end
 end
 
--- P0 Additive Damage Bucket Cap (1 + min(0.85, haki + dualTag + selfDuo + seq + acc + passive + lineage))
+-- P0 Additive Damage Bucket Cap (1 + min(0.85, haki + dualTag + allyDuoTotal + seq + acc + passive + lineage))
 -- P1 last_stand strictly gated on HP <= 20%!
 local function computeAdditiveDamageMult(
 	player: Player,
@@ -644,13 +692,12 @@ local function computeAdditiveDamageMult(
 		then (CombatConfig.AURA_BASE_DAMAGE_BONUS + session.profile.busoHakiStage * CombatConfig.AURA_STAGE_BONUS + derived.hakiCoatingBonus * 0.5)
 		else 0
 
-	-- Dual-Tag (+5%) & Self-Only Mutual Ally Duo (+4%)
+	-- Dual-Tag (+5%) & Mutual-Ally Stacking Duo (+6% self + +3% x N radiated)
 	local dualTag = if isFruitOrPathway and PathwayRegistry.hasDualTagResonance(session.profile.activePathwayId, session.profile.activeDevilFruitId)
 		then PathwayRegistry.DUAL_TAG_BONUS
 		else 0
-	local selfDuo = if isFruitOrPathway and hasSelfDuoResonance(player, session)
-		then PathwayRegistry.PARTY_DUO_BONUS
-		else 0
+	local duoState = if isFruitOrPathway then getDuoResonanceState(player, session) else nil
+	local selfDuo = if duoState then duoState.totalBonus else 0
 
 	-- Pathway Sequence passive escalation (+ M1 potency for Pathway slot)
 	local seqBonus = 0
@@ -709,7 +756,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 	local now = os.clock()
 	local sAny = session :: any
 	local derived = StatConfig.computeDerived(session.profile.stats)
-	local duoSelf = hasSelfDuoResonance(player, session)
+	local duoState = getDuoResonanceState(player, session)
 	local pMods = getPassiveMods(session)
 
 	-- Allow releasing block even while stunned
@@ -1122,7 +1169,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		end
 
 		session.energy -= cost
-		local duoHaste = if duoSelf then 0.96 else 1.0 -- strictly self-only +4% Duo Resonance haste
+		local duoHaste = math.max(0.76, 1.0 - duoState.totalBonus) -- Mutual-Ally stacking +6% self / +3%xN radiated haste
 		session.skillCooldowns[key] = now + baseCd * derived.skillHasteMult * pMods.cdMult * duoHaste
 
 		local behavior = if skillSpec then skillSpec.behavior else (if key == "G" then "GiantFinisher" elseif key == "C" then "PiercingBeam" elseif key == "X" then "LinearDash" elseif key == "V" then "GrabSlam" else "Projectile")
@@ -1776,13 +1823,25 @@ end)
 
 local PROMO_CODES: { [string]: (Player, PlayerDataService.RuntimeSession) -> string } = {
 	FIRSTSEA = function(_p, s) s.profile.verits += 5000 return "+5,000 Verits (V|)!" end,
+	FIRSTSEA2026 = function(_p, s)
+		s.profile.verits += 10000
+		s.profile.tarots += 100
+		return "+10,000 Verits (V|) & +100 Tarots!"
+	end,
 	VERITBOOST = function(_p, s) s.profile.verits += 15000 return "+15,000 Verits (V|)!" end,
+	VERITSBOOST = function(_p, s) s.profile.verits += 15000 return "+15,000 Verits (V|)!" end,
 	TAROTS500 = function(_p, s) s.profile.tarots += 500 return "+500 Tarots!" end,
+	LINEAGEREROLL = function(_p, s) s.profile.tarots += 100 return "+100 Tarots (Race/Lineage Reroll)!" end,
 	STATRESET = function(_p, s)
 		local fresh, pts = StatService.refundAll(s.profile.level, s.profile.stats)
 		s.profile.stats = fresh
 		s.profile.statPoints = pts + StatConfig.POINTS_PER_LEVEL
 		return "Free Stat Reset applied!"
+	end,
+	RELICHUNTER = function(_p, s)
+		s.profile.tarots += 75
+		s.profile.verits += 5000
+		return "+75 Tarots & +5,000 Verits (V|)!"
 	end,
 	AURA2X = function(_p, s) s.profile.aura += 25000 return "+25,000 Aura!" end,
 }
@@ -1802,7 +1861,17 @@ Remotes.getEvent("PromoCodeAction").OnServerEvent:Connect(function(player: Playe
 		return
 	end
 	session.profile.redeemedCodes[code] = true
+	local beforeVerits = session.profile.verits
+	local beforeTarots = session.profile.tarots
 	local rewardText = handler(player, session)
+	local dVerits = session.profile.verits - beforeVerits
+	local dTarots = session.profile.tarots - beforeTarots
+	if dVerits > 0 then
+		TelemetryService.logEconomy(player, "Source", "Verits", dVerits, session.profile.verits, "TimedReward", "promo_" .. code)
+	end
+	if dTarots > 0 then
+		TelemetryService.logEconomy(player, "Source", "Tarots", dTarots, session.profile.tarots, "TimedReward", "promo_" .. code)
+	end
 	session.dirty = true
 	TitleService.unlock(player, session.profile :: any, "t072")
 	PlayerDataService.applyDerivedStats(player, true)
@@ -1939,6 +2008,9 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		if typeof(payload.fastMode) == "boolean" then
 			p.fastMode = payload.fastMode
 		end
+		if typeof(payload.uiTheme) == "string" then
+			p.uiTheme = ProfileSchema_v2.sanitizeUiTheme(payload.uiTheme)
+		end
 		session.dirty = true
 		PlayerDataService.syncClient(player)
 
@@ -1967,7 +2039,9 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		session.profile.tarots -= 100
 		local pickId = AccessoriesAndPassives.LINEAGE_ORDER[math.random(1, #AccessoriesAndPassives.LINEAGE_ORDER)]
 		p.lineageId = pickId
+		p.raceId = pickId
 		p.lineageTier = math.max(1, p.lineageTier or 1)
+		p.raceVersion = math.max(1, p.raceVersion or 1)
 		local def = AccessoriesAndPassives.getLineage(pickId)
 		session.dirty = true
 		syncSwimBonusAttr(player, session)
@@ -2168,7 +2242,8 @@ task.spawn(function()
 
 				local lin = AccessoriesAndPassives.getLineage(p.lineageId)
 				local lowHpStylish = (p.activePassiveId == "stylish_heal" and hum ~= nil and hum.Health > 0 and (hum.Health / math.max(1, hum.MaxHealth)) <= 0.5)
-				local regenMult = (lin.regenMult or 1.0) * (if lowHpStylish then 2.0 else 1.0)
+				local duoTick = getDuoResonanceState(player, session)
+				local regenMult = (lin.regenMult or 1.0) * (if lowHpStylish then 2.0 else 1.0) * (1.0 + duoTick.totalBonus)
 
 				-- Busoshoku Haki spirit drain (AURA_SPIRIT_DRAIN_PER_SEC, halved at Stage 5!)
 				if session.busoActive and session.profile.busoHakiStage >= 1 then

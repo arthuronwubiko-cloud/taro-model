@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local TitleRegistry = require(Shared:WaitForChild("TitleRegistry"))
+local AdminRBACService = require(script.Parent:WaitForChild("AdminRBACService"))
 
 export type TitleProfileSlice = {
 	unlockedTitles: { [string]: boolean },
@@ -19,10 +20,14 @@ export type TitleProfileSlice = {
 
 local TitleService = {}
 
--- Server-side AdminWhitelist (add creator UserIds here)
+-- Server-side AdminWhitelist (add creator UserIds here; unified with AdminRBACService)
 TitleService.ADMIN_WHITELIST = {
 	-- [12345678] = true,
 }
+
+local function isAuthorizedAdmin(player: Player): boolean
+	return TitleService.ADMIN_WHITELIST[player.UserId] == true or AdminRBACService.isAdmin(player)
+end
 
 local function countUnlocked(unlocked: { [string]: boolean }): number
 	local n = 0
@@ -55,7 +60,7 @@ function TitleService.unlock(player: Player, slice: TitleProfileSlice, titleId: 
 	if not def then
 		return false
 	end
-	if def.adminOnly and not TitleService.ADMIN_WHITELIST[player.UserId] then
+	if def.adminOnly and not isAuthorizedAdmin(player) then
 		return false
 	end
 	if slice.unlockedTitles[titleId] then
@@ -100,7 +105,7 @@ function TitleService.checkProgressionUnlocks(player: Player, slice: TitleProfil
 	if tarots >= 1000 then TitleService.unlock(player, slice, "t067") end
 	if tarots >= 10000 then TitleService.unlock(player, slice, "t068") end
 
-	if TitleService.ADMIN_WHITELIST[player.UserId] then
+	if isAuthorizedAdmin(player) then
 		TitleService.unlock(player, slice, "t_admin_creator")
 		TitleService.unlock(player, slice, "t_admin_seq0")
 	end

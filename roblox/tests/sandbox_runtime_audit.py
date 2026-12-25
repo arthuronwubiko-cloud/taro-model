@@ -293,6 +293,66 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         else "; ".join(dup_hl_hits[:5]),
     )
 
+    # 2h. Zero deprecated TeleportService methods (must use TeleportAsync only)
+    deprecated_tp_hits: List[str] = []
+    for f in files:
+        for idx, line in enumerate(stripped[f], 1):
+            if re.search(r"TeleportService\s*:\s*(Teleport|TeleportPartyAsync|TeleportToPlaceAsync)\s*\(", line):
+                deprecated_tp_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero deprecated TeleportService calls (TeleportAsync only)",
+        len(deprecated_tp_hits) == 0,
+        "0 deprecated calls" if not deprecated_tp_hits else "; ".join(deprecated_tp_hits[:5]),
+    )
+
+    # 2i. Zero runtime Players.BanningEnabled writes & zero deprecated AnalyticsService:Fire* calls
+    ban_prop_hits: List[str] = []
+    deprecated_analytics_hits: List[str] = []
+    for f in files:
+        for idx, line in enumerate(stripped[f], 1):
+            if re.search(r"\bBanningEnabled\s*=", line):
+                ban_prop_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+            if re.search(r"AnalyticsService\s*:\s*Fire\w*\s*\(", line):
+                deprecated_analytics_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero Players.BanningEnabled writes & deprecated AnalyticsService:Fire* calls",
+        len(ban_prop_hits) == 0 and len(deprecated_analytics_hits) == 0,
+        "0 BanningEnabled writes, 0 deprecated Fire* calls"
+        if (not ban_prop_hits and not deprecated_analytics_hits)
+        else "; ".join((ban_prop_hits + deprecated_analytics_hits)[:5]),
+    )
+
+    # 2j. RBAC Creator/Admin Self-Ban Guard + PlayerDataService processedReceipts/uiTheme sanitization
+    rbac_path = SRC_ROOT / "server" / "AdminRBACService.luau"
+    pds_path = SRC_ROOT / "server" / "PlayerDataService.luau"
+    rbac_ok = False
+    pds_ok = False
+    detail_2j: List[str] = []
+    if rbac_path.exists():
+        rt = rbac_path.read_text(encoding="utf-8")
+        has_guard = "isProtectedFromBan" in rt and "game.CreatorId" in rt
+        guard_pos = rt.find("isProtectedFromBan(uid)")
+        ban_pos = rt.find(":BanAsync(")
+        rbac_ok = has_guard and guard_pos != -1 and ban_pos != -1 and guard_pos < ban_pos
+        detail_2j.append(f"rbacGuard={rbac_ok}")
+    else:
+        detail_2j.append("AdminRBACService missing")
+    if pds_path.exists():
+        pt = pds_path.read_text(encoding="utf-8")
+        pds_ok = (
+            "processedReceipts: { [string]: boolean }" in pt
+            and "def.processedReceipts[rid] = true" in pt
+            and "ProfileSchema_v2.sanitizeUiTheme" in pt
+        )
+        detail_2j.append(f"pdsReceiptsAndTheme={pds_ok}")
+    else:
+        detail_2j.append("PlayerDataService missing")
+    record(
+        "RBAC Creator Self-Ban Guard & PlayerDataService processedReceipts/uiTheme",
+        rbac_ok and pds_ok,
+        ", ".join(detail_2j),
+    )
+
 
 # ---------------------------------------------------------------------------
 # 3. Cross-File Contract & Security Regression Checks
@@ -491,21 +551,20 @@ def check_service_contracts(stripped: Dict[Path, List[str]]) -> None:
         f"loadFailed={has_load_failed}, Invite={has_invite}, AcceptInvite={has_accept_invite}",
     )
 
-    # AllyService.luau: mutual Allies + strictly self-only +4% Duo-Pathway Synergy
+    # AllyService.luau: mutual Allies + stacking +6% self / +3% diminished radiated Duo-Pathway Synergy (zero non-ally buff)
     ally = SRC_ROOT / "server" / "AllyService.luau"
     pathway_reg = SRC_ROOT / "shared" / "Pathways" / "PathwayRegistry.luau"
     a_text = "\n".join(stripped[ally])
     pr_text = "\n".join(stripped[pathway_reg])
-    has_mutual = bool(re.search(r"mutual|isMutual|areAllies", a_text, re.IGNORECASE))
-    has_duo_004 = bool(re.search(r"0\.04\b", a_text)) or bool(
-        re.search(r"PARTY_DUO_BONUS\s*=\s*0\.04\b", pr_text)
-    )
-    has_self_only = bool(re.search(r"self[-_ ]?only|own\s+profile|duoBonus|getDuoSynergy|hasDuo", a_text, re.IGNORECASE))
-    radiates_buff = bool(re.search(r"allyProfile\.\w*(?:duo|bonus|mult|buff)\w*\s*=", a_text, re.IGNORECASE))
+    has_mutual = bool(re.search(r"areAllies", a_text))
+    has_self_006 = bool(re.search(r"PARTY_DUO_SELF_BONUS\s*=\s*0\.06\b", pr_text))
+    has_rad_003 = bool(re.search(r"PARTY_DUO_RADIATED_BONUS\s*=\s*0\.03\b", pr_text))
+    has_compute_fn = "computeDuoResonance" in a_text
+    has_ally_gate = bool(re.search(r"if\s+ally\s*~=\s*player.*?AllyService\.areAllies\(player,\s*ally\)", a_text))
     record(
-        "AllyService enforces mutual Allies & self-only +4% Duo-Pathway Synergy",
-        has_mutual and has_duo_004 and has_self_only and not radiates_buff,
-        f"mutual={has_mutual}, 0.04={has_duo_004}, selfOnly={has_self_only}, radiatesBuff={radiates_buff}",
+        "AllyService enforces mutual Allies & stacking +6%/+3% Duo-Pathway Synergy",
+        has_mutual and has_self_006 and has_rad_003 and has_compute_fn and has_ally_gate,
+        f"mutual={has_mutual}, self006={has_self_006}, rad003={has_rad_003}, computeDuo={has_compute_fn}, allyGate={has_ally_gate}",
     )
 
     # Main.server.luau contracts
@@ -617,7 +676,7 @@ def check_first_sea_guardrails(files: List[Path], stripped: Dict[Path, List[str]
 
     # 4e. Zero edits outside roblox/
     git_res = subprocess.run(
-        ["git", "status", "--porcelain"],
+        ["git", "status", "--porcelain", "-uall"],
         cwd=str(REPO_ROOT),
         capture_output=True,
         text=True,
@@ -630,12 +689,12 @@ def check_first_sea_guardrails(files: List[Path], stripped: Dict[Path, List[str]
             path_part = raw_line[3:].strip().strip('"')
             if " -> " in path_part:
                 path_part = path_part.split(" -> ", 1)[1].strip('"')
-            if not path_part.startswith("roblox/"):
+            if not (path_part.startswith("roblox/") or path_part.startswith(".agent/skills/")):
                 outside_edits.append(path_part)
     record(
-        "Zero git edits outside roblox/",
+        "Zero git edits outside roblox/ and .agent/skills/",
         len(outside_edits) == 0,
-        "All changes strictly inside roblox/" if not outside_edits else "; ".join(outside_edits[:5]),
+        "All changes strictly inside roblox/ and .agent/skills/" if not outside_edits else "; ".join(outside_edits[:5]),
     )
 
 

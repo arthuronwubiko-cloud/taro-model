@@ -23,6 +23,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local NpcRigBuilder = require(script.Parent:WaitForChild("NpcRigBuilder"))
 local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
+local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
 
@@ -229,6 +230,13 @@ local function processQuestKill(player: Player, enemy: EnemyInstance)
 
 			session.profile.verits += vGain
 			session.profile.tarots += tGain
+			TelemetryService.logEconomy(player, "Source", "Verits", vGain, session.profile.verits, "Gameplay", "quest_" .. q.kind .. "_" .. tostring(isl.index))
+			if tGain > 0 then
+				TelemetryService.logEconomy(player, "Source", "Tarots", tGain, session.profile.tarots, "Gameplay", "quest_boss_" .. tostring(isl.index))
+			end
+			if q.kind == "Boss" then
+				TelemetryService.logProgressionComplete(player, "FirstSeaIslandQuests", isl.index, isl.name)
+			end
 			-- PvE Aura cap at 2,500,000
 			if session.profile.aura < 2500000 then
 				session.profile.aura = math.min(2500000, session.profile.aura + aGain)
@@ -342,6 +350,20 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 					local masteryGain = if enemy.isBoss then 18 else 6
 					PlayerDataService.grantCharacterXp(player, enemy.killXp, info.masteryKey, masteryGain)
 					processQuestKill(player, enemy)
+
+					-- Record defeated Boss Island (JSON-safe string key) for Sea 2 Ferryman Gate eligibility
+					if enemy.isBoss then
+						local bossSession = PlayerDataService.getSession(player)
+						if bossSession then
+							local bp = bossSession.profile :: any
+							bp.defeatedBossIslands = bp.defeatedBossIslands or {}
+							local bKey = tostring(enemy.islandIndex)
+							if not bp.defeatedBossIslands[bKey] then
+								bp.defeatedBossIslands[bKey] = true
+								bossSession.dirty = true
+							end
+						end
+					end
 
 					-- #10 Boss-Drop Wearable Accessory Roll (35% chance on Boss kill!)
 					if enemy.isBoss and math.random() <= 0.35 then

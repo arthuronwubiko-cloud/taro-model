@@ -5,7 +5,8 @@ registry = "https://github.com/UpliftGames/wally-index"
 realm = "shared"
 
 # Verified Official Wally Packages (from repo-scout GitHub API + wally-index audit)
-# Note: All game scripts in src/ also run zero-dependency out of the box via `rojo serve`.
+# Note: All game scripts in src/ (including ProfileSchema_v2 & SeaRouterService) run
+#       zero-dependency out of the box via `rojo serve` without requiring `wally install`.
 [dependencies]
 ShapecastHitbox = "teamswordphin/shapecasthitbox@0.2.9"
 TopbarPlus = "1foreverhd/topbarplus@3.5.0"
@@ -15,3 +16,13 @@ Shake = "sleitnick/shake@1.1.0"
 
 [server-dependencies]
 ProfileStore = "lm-loleris/profilestore@1.0.3"
+
+# Optional Pillar V / Testing Wally Packages (uncomment if running `wally install`;
+# core src/ scripts remain 100% zero-dependency out of the box with `rojo serve`)
+# [dependencies]
+# Promise = "evaera/promise@4.0.0"
+# Iris = "sirmallard/iris@2.5.0"
+# Conch = "alicesaidhi/conch@0.2.3"
+# [dev-dependencies]
+# JestLua = "jsdotlua/jest@3.10.0"
+

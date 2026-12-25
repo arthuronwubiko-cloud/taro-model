@@ -1,0 +1,530 @@
+--!strict
+-- Pillar V Zero-Trust RBAC Administration, Moderation (BanAsync), Cross-Server LiveOps & Immutable Audit Log
+-- Acyclic module: requires ONLY Remotes and TelemetryService. PlayerDataService is injected via init().
+-- Zero '/' chat commands for normal players. Moderation banning must be enabled in Studio Explorer Properties.
+
+local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local MessagingService = game:GetService("MessagingService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
+
+export type RoleName = "None" | "QA" | "GameModerator" | "LeadDev" | "Owner"
+
+export type LiveOpsFlags = {
+	xpMult: number,
+	veritsMult: number,
+	tarotsMult: number,
+	masteryMult: number,
+	gachaEnabled: boolean,
+	tradingEnabled: boolean,
+	maintenanceDrainActive: boolean,
+	maintenanceMessage: string,
+}
+
+export type AuditEntry = {
+	id: string,
+	timestamp: number,
+	actorUserId: number,
+	actorRole: RoleName,
+	action: string,
+	targetUserId: number?,
+	detail: string,
+}
+
+local ROLE_RANK: { [string]: number } = {
+	None = 0,
+	QA = 1,
+	GameModerator = 2,
+	LeadDev = 3,
+	Owner = 4,
+}
+
+local LIVEOPS_TOPIC = "TarosLiveOps_v1"
+local AUDIT_STORE_NAME = "TarosAuditLog_v1"
+local MAX_AUDIT_BUFFER = 200
+local MAX_DISPLAY_REASON = 400
+local MAX_PRIVATE_REASON = 1000
+
+local AdminRBACService = {}
+
+AdminRBACService.RBAC_CONFIG = {
+	OWNER_USER_IDS = {} :: { [number]: boolean },
+	ROLE_BY_USER_ID = {} :: { [number]: RoleName },
+	GROUP_ID = 0,
+	GROUP_ROLE_THRESHOLDS = {
+		Owner = 255,
+		LeadDev = 240,
+		GameModerator = 200,
+		QA = 150,
+	},
+}
+
+-- Auto-authorize place creator as Owner when running in a published universe
+if game.CreatorId > 0 then
+	AdminRBACService.RBAC_CONFIG.OWNER_USER_IDS[game.CreatorId] = true
+end
+
+local liveOpsFlags: LiveOpsFlags = {
+	xpMult = 1.0,
+	veritsMult = 1.0,
+	tarotsMult = 1.0,
+	masteryMult = 1.0,
+	gachaEnabled = true,
+	tradingEnabled = true,
+	maintenanceDrainActive = false,
+	maintenanceMessage = "",
+}
+
+local auditBuffer: { AuditEntry } = {}
+local auditStore: DataStore? = nil
+local playerDataServiceRef: any = nil
+local initialized = false
+
+local function initAuditStore()
+	local ok, store = pcall(function()
+		return DataStoreService:GetDataStore(AUDIT_STORE_NAME)
+	end)
+	if ok then
+		auditStore = store
+	end
+end
+
+local function appendAudit(actor: Player?, role: RoleName, action: string, targetUserId: number?, detail: string)
+	local entry: AuditEntry = {
+		id = HttpService:GenerateGUID(false),
+		timestamp = os.time(),
+		actorUserId = if actor then actor.UserId else 0,
+		actorRole = role,
+		action = string.sub(action, 1, 64),
+		targetUserId = targetUserId,
+		detail = string.sub(detail, 1, 300),
+	}
+	table.insert(auditBuffer, entry)
+	if #auditBuffer > MAX_AUDIT_BUFFER then
+		table.remove(auditBuffer, 1)
+	end
+
+	local ds = auditStore
+	if ds then
+		task.spawn(function()
+			pcall(function()
+				local dayKey = "audit_" .. tostring(math.floor(entry.timestamp / 86400))
+				ds:UpdateAsync(dayKey, function(old: any)
+					local list: { any } = if typeof(old) == "table" then old else {}
+					table.insert(list, entry)
+					while #list > MAX_AUDIT_BUFFER do
+						table.remove(list, 1)
+					end
+					return list
+				end)
+			end)
+		end)
+	end
+end
+
+local function clampReason(text: any, maxLen: number, fallback: string): string
+	if typeof(text) ~= "string" then
+		return fallback
+	end
+	local trimmed = string.gsub(text, "^%s*(.-)%s*$", "%1")
+	if trimmed == "" then
+		return fallback
+	end
+	if #trimmed > maxLen then
+		return string.sub(trimmed, 1, maxLen)
+	end
+	return trimmed
+end
+
+local function roleOfUserId(userId: number): RoleName
+	if userId <= 0 then
+		return "None"
+	end
+	if game.CreatorId > 0 and userId == game.CreatorId then
+		return "Owner"
+	end
+	if AdminRBACService.RBAC_CONFIG.OWNER_USER_IDS[userId] == true then
+		return "Owner"
+	end
+	local mapped = AdminRBACService.RBAC_CONFIG.ROLE_BY_USER_ID[userId]
+	if mapped and ROLE_RANK[mapped] ~= nil then
+		return mapped
+	end
+	return "None"
+end
+
+function AdminRBACService.getRole(player: Player): RoleName
+	local bestRole: RoleName = roleOfUserId(player.UserId)
+	local bestRank = ROLE_RANK[bestRole] or 0
+
+	local groupId = AdminRBACService.RBAC_CONFIG.GROUP_ID
+	if groupId > 0 and player.UserId > 0 then
+		local ok, groupRank = pcall(function()
+			return player:GetRankInGroup(groupId)
+		end)
+		if ok and typeof(groupRank) == "number" then
+			local th = AdminRBACService.RBAC_CONFIG.GROUP_ROLE_THRESHOLDS
+			local groupRole: RoleName = "None"
+			if groupRank >= th.Owner then
+				groupRole = "Owner"
+			elseif groupRank >= th.LeadDev then
+				groupRole = "LeadDev"
+			elseif groupRank >= th.GameModerator then
+				groupRole = "GameModerator"
+			elseif groupRank >= th.QA then
+				groupRole = "QA"
+			end
+			if (ROLE_RANK[groupRole] or 0) > bestRank then
+				bestRole = groupRole
+				bestRank = ROLE_RANK[groupRole] or 0
+			end
+		end
+	end
+
+	-- Studio-only local solo test fallback (never granted on live servers)
+	if bestRank == 0 and RunService:IsStudio() then
+		return "Owner"
+	end
+	return bestRole
+end
+
+function AdminRBACService.hasRole(player: Player, minRole: RoleName): boolean
+	local curRank = ROLE_RANK[AdminRBACService.getRole(player)] or 0
+	local reqRank = ROLE_RANK[minRole] or 99
+	return curRank >= reqRank
+end
+
+function AdminRBACService.isAdmin(player: Player): boolean
+	return AdminRBACService.hasRole(player, "QA")
+end
+
+-- Creator/Admin Self-Ban Guard (protects Creator, Owners, and configured staff from accidental/hostile bans)
+function AdminRBACService.isProtectedFromBan(targetUserId: number): boolean
+	if typeof(targetUserId) ~= "number" or targetUserId ~= targetUserId or targetUserId <= 0 then
+		return true
+	end
+	local uid = math.floor(targetUserId)
+	if game.CreatorId > 0 and uid == game.CreatorId then
+		return true
+	end
+	if AdminRBACService.RBAC_CONFIG.OWNER_USER_IDS[uid] == true then
+		return true
+	end
+	if AdminRBACService.RBAC_CONFIG.ROLE_BY_USER_ID[uid] ~= nil then
+		return true
+	end
+	return false
+end
+
+function AdminRBACService.getLiveOpsFlags(): LiveOpsFlags
+	return {
+		xpMult = liveOpsFlags.xpMult,
+		veritsMult = liveOpsFlags.veritsMult,
+		tarotsMult = liveOpsFlags.tarotsMult,
+		masteryMult = liveOpsFlags.masteryMult,
+		gachaEnabled = liveOpsFlags.gachaEnabled,
+		tradingEnabled = liveOpsFlags.tradingEnabled,
+		maintenanceDrainActive = liveOpsFlags.maintenanceDrainActive,
+		maintenanceMessage = liveOpsFlags.maintenanceMessage,
+	}
+end
+
+function AdminRBACService.getAuditBuffer(): { AuditEntry }
+	local copy: { AuditEntry } = {}
+	for i, e in ipairs(auditBuffer) do
+		copy[i] = e
+	end
+	return copy
+end
+
+local function broadcastLiveOps()
+	local ev = Remotes.getEvent("LiveOpsSync")
+	local snap = AdminRBACService.getLiveOpsFlags()
+	ev:FireAllClients(snap)
+end
+
+local function applyLiveOpsFlagLocal(flagName: string, value: any): boolean
+	if flagName == "xpMult" or flagName == "veritsMult" or flagName == "tarotsMult" or flagName == "masteryMult" then
+		if typeof(value) ~= "number" or value ~= value then
+			return false
+		end
+		(liveOpsFlags :: any)[flagName] = math.clamp(value, 0.5, 5.0)
+		return true
+	elseif flagName == "gachaEnabled" or flagName == "tradingEnabled" then
+		if typeof(value) ~= "boolean" then
+			return false
+		end
+		(liveOpsFlags :: any)[flagName] = value
+		return true
+	elseif flagName == "maintenanceMessage" then
+		if typeof(value) ~= "string" then
+			return false
+		end
+		liveOpsFlags.maintenanceMessage = clampReason(value, 180, "")
+		return true
+	end
+	return false
+end
+
+local function triggerMaintenanceDrainLocal(message: string)
+	local safeMsg = clampReason(message, 180, "SERVER MAINTENANCE DRAIN: Saving all profiles...")
+	liveOpsFlags.maintenanceDrainActive = true
+	liveOpsFlags.maintenanceMessage = safeMsg
+	broadcastLiveOps()
+	for _, p in ipairs(Players:GetPlayers()) do
+		Remotes.getEvent("ToastMessage"):FireClient(p, {
+			text = safeMsg,
+			color = Color3.fromRGB(255, 168, 72),
+		})
+	end
+	if playerDataServiceRef and type(playerDataServiceRef.saveAll) == "function" then
+		task.spawn(playerDataServiceRef.saveAll)
+	end
+end
+
+local function publishLiveOpsMessage(msg: { [string]: any })
+	pcall(function()
+		MessagingService:PublishAsync(LIVEOPS_TOPIC, msg)
+	end)
+end
+
+function AdminRBACService.banPlayer(
+	actor: Player?,
+	targetUserId: number,
+	durationSec: number,
+	displayReason: string,
+	privateReason: string,
+	applyDeviceBlock: boolean?
+): (boolean, string)
+	local actorRole: RoleName = if actor then AdminRBACService.getRole(actor) else "Owner"
+	if actor and not AdminRBACService.hasRole(actor, "GameModerator") then
+		return false, "Insufficient RBAC role (requires GameModerator+)."
+	end
+	if typeof(targetUserId) ~= "number" or targetUserId ~= targetUserId then
+		return false, "Invalid target UserId."
+	end
+	local uid = math.floor(targetUserId)
+	if AdminRBACService.isProtectedFromBan(uid) then
+		appendAudit(actor, actorRole, "BanBlockedGuard", uid, "Blocked by Creator/Admin Self-Ban Guard")
+		return false, "Blocked by Creator/Admin Self-Ban Guard."
+	end
+	-- Roblox BanAsync rejects Duration == 0; must be -1 (permanent) or >= 60 seconds
+	if typeof(durationSec) ~= "number" or durationSec ~= durationSec or (durationSec ~= -1 and durationSec < 60) then
+		return false, "Invalid ban duration (must be -1 for permanent or >= 60 seconds)."
+	end
+
+	local safeDisplay = clampReason(displayReason, MAX_DISPLAY_REASON, "Suspended by moderation.")
+	local safePrivate = clampReason(privateReason, MAX_PRIVATE_REASON, "No private note provided.")
+	local deviceBlock = (applyDeviceBlock ~= false)
+
+	local config = {
+		UserIds = { uid },
+		ApplyToUniverse = true,
+		Duration = math.floor(durationSec),
+		DisplayReason = safeDisplay,
+		PrivateReason = safePrivate,
+		ExcludeAltAccounts = false,
+		ApplyDeviceBlock = deviceBlock,
+	}
+
+	local ok, err = pcall(function()
+		(Players :: any):BanAsync(config)
+	end)
+	if not ok then
+		appendAudit(actor, actorRole, "BanAsyncError", uid, tostring(err))
+		return false, "BanAsync failed: " .. tostring(err)
+	end
+
+	appendAudit(
+		actor,
+		actorRole,
+		"BanUser",
+		uid,
+		string.format("dur=%d deviceBlock=%s reason=%s", config.Duration, tostring(deviceBlock), safePrivate)
+	)
+	if actor then
+		TelemetryService.logCustom(actor, "AdminBanAsync", 1)
+	end
+	return true, string.format("Banned UserId %d (dur=%ds).", uid, config.Duration)
+end
+
+function AdminRBACService.unbanPlayer(actor: Player, targetUserId: number): (boolean, string)
+	local actorRole = AdminRBACService.getRole(actor)
+	if not AdminRBACService.hasRole(actor, "LeadDev") then
+		return false, "Insufficient RBAC role (requires LeadDev+)."
+	end
+	if typeof(targetUserId) ~= "number" or targetUserId ~= targetUserId or targetUserId <= 0 then
+		return false, "Invalid target UserId."
+	end
+	local uid = math.floor(targetUserId)
+
+	local ok, err = pcall(function()
+		(Players :: any):UnbanAsync({
+			UserIds = { uid },
+			ApplyToUniverse = true,
+		})
+	end)
+	if not ok then
+		appendAudit(actor, actorRole, "UnbanAsyncError", uid, tostring(err))
+		return false, "UnbanAsync failed: " .. tostring(err)
+	end
+
+	appendAudit(actor, actorRole, "UnbanUser", uid, "Universe unban applied")
+	TelemetryService.logCustom(actor, "AdminUnbanAsync", 1)
+	return true, string.format("Unbanned UserId %d.", uid)
+end
+
+-- Production-server-only API (fails safely in Studio / client contexts)
+function AdminRBACService.getBanHistory(actor: Player, targetUserId: number): (boolean, any)
+	if not AdminRBACService.hasRole(actor, "GameModerator") then
+		return false, "Insufficient RBAC role (requires GameModerator+)."
+	end
+	if typeof(targetUserId) ~= "number" or targetUserId ~= targetUserId or targetUserId <= 0 then
+		return false, "Invalid target UserId."
+	end
+	local uid = math.floor(targetUserId)
+	local ok, pages = pcall(function()
+		return (Players :: any):GetBanHistoryAsync(uid)
+	end)
+	if not ok then
+		return false, "GetBanHistoryAsync unavailable (production servers only): " .. tostring(pages)
+	end
+	return true, pages
+end
+
+local function notifyAdmin(player: Player, text: string, ok: boolean)
+	Remotes.getEvent("ToastMessage"):FireClient(player, {
+		text = "[RBAC] " .. text,
+		color = if ok then Color3.fromRGB(102, 232, 248) else Color3.fromRGB(255, 118, 118),
+	})
+end
+
+function AdminRBACService.init(pds: any?)
+	if initialized then
+		return
+	end
+	initialized = true
+	playerDataServiceRef = pds
+	initAuditStore()
+
+	pcall(function()
+		MessagingService:SubscribeAsync(LIVEOPS_TOPIC, function(envelope: any)
+			local data = if typeof(envelope) == "table" then envelope.Data else nil
+			if typeof(data) ~= "table" then
+				return
+			end
+			if data.kind == "MaintenanceDrain" then
+				triggerMaintenanceDrainLocal(data.message)
+			elseif data.kind == "SetLiveOpsFlag" and typeof(data.flag) == "string" then
+				if applyLiveOpsFlagLocal(data.flag, data.value) then
+					broadcastLiveOps()
+				end
+			end
+		end)
+	end)
+
+	Remotes.getEvent("AdminAction").OnServerEvent:Connect(function(player: Player, payload: any)
+		if typeof(payload) ~= "table" then
+			return
+		end
+		if not AdminRBACService.hasRole(player, "QA") then
+			warn("[Taros RBAC] Rejected unauthorized AdminAction from", player.Name, player.UserId)
+			return
+		end
+
+		local action = payload.action
+		local actorRole = AdminRBACService.getRole(player)
+
+		if action == "GetStatus" then
+			local snap: { [string]: any } = AdminRBACService.getLiveOpsFlags()
+			snap.role = actorRole
+			snap.auditCount = #auditBuffer
+			Remotes.getEvent("LiveOpsSync"):FireClient(player, snap)
+
+		elseif action == "SetLiveOpsFlag" then
+			if not AdminRBACService.hasRole(player, "LeadDev") then
+				notifyAdmin(player, "Requires LeadDev+ role.", false)
+				return
+			end
+			local flagName = payload.flag
+			if typeof(flagName) ~= "string" then
+				notifyAdmin(player, "Missing flag name.", false)
+				return
+			end
+			if not applyLiveOpsFlagLocal(flagName, payload.value) then
+				notifyAdmin(player, "Invalid flag or value: " .. flagName, false)
+				return
+			end
+			appendAudit(player, actorRole, "SetLiveOpsFlag", nil, flagName .. "=" .. tostring(payload.value))
+			broadcastLiveOps()
+			publishLiveOpsMessage({ kind = "SetLiveOpsFlag", flag = flagName, value = payload.value })
+			notifyAdmin(player, string.format("LiveOps %s updated -> %s", flagName, tostring(payload.value)), true)
+
+		elseif action == "DrainServer" then
+			if not AdminRBACService.hasRole(player, "Owner") then
+				notifyAdmin(player, "Requires Owner role.", false)
+				return
+			end
+			local msg = clampReason(payload.message, 180, "SERVER MAINTENANCE DRAIN: Saving all profiles...")
+			appendAudit(player, actorRole, "DrainServer", nil, msg)
+			triggerMaintenanceDrainLocal(msg)
+			publishLiveOpsMessage({ kind = "MaintenanceDrain", message = msg })
+			notifyAdmin(player, "Maintenance drain broadcast & saveAll triggered.", true)
+
+		elseif action == "BanUser" then
+			local ok, msg = AdminRBACService.banPlayer(
+				player,
+				payload.targetUserId,
+				payload.durationSec,
+				payload.displayReason,
+				payload.privateReason,
+				payload.applyDeviceBlock
+			)
+			notifyAdmin(player, msg, ok)
+
+		elseif action == "UnbanUser" then
+			local ok, msg = AdminRBACService.unbanPlayer(player, payload.targetUserId)
+			notifyAdmin(player, msg, ok)
+
+		elseif action == "InspectProfile" then
+			local uid = tonumber(payload.targetUserId)
+			if not uid then
+				notifyAdmin(player, "Invalid targetUserId.", false)
+				return
+			end
+			local target = Players:GetPlayerByUserId(math.floor(uid))
+			if not target then
+				notifyAdmin(player, "Target player is not in this server.", false)
+				return
+			end
+			local sess = if playerDataServiceRef and type(playerDataServiceRef.getSession) == "function"
+				then playerDataServiceRef.getSession(target)
+				else nil
+			if not sess then
+				notifyAdmin(player, "Target session not loaded.", false)
+				return
+			end
+			local p = sess.profile
+			local summary = string.format(
+				"%s | Lv.%d | V|=%d | T=%d | Aura=%d | Fruit=%s | Pathway=%s",
+				target.Name,
+				tonumber(p.level) or 1,
+				tonumber(p.verits) or 0,
+				tonumber(p.tarots) or 0,
+				tonumber(p.aura) or 0,
+				tostring(p.activeDevilFruitId or "None"),
+				tostring(p.activePathwayId or "Mortal")
+			)
+			appendAudit(player, actorRole, "InspectProfile", target.UserId, summary)
+			notifyAdmin(player, summary, true)
+		end
+	end)
+end
+
+return AdminRBACService

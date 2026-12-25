@@ -2078,6 +2078,54 @@ function WorldBuilder.build()
 				end
 			end
 
+			-- 4. Second-Sea Astral Ferryman Gate & Locked Awakening / Race V2 Preview Monolith on #20 Sefirah Astral Throne
+			if isl.index == 20 then
+				local gatePos = plazaPos - dockDir * 18 - rightDir * 16
+				local gateBase = makePart(folder, "Sea2AstralGateBase", Vector3.new(18, 2.0, 8), CFrame.lookAt(gatePos, gatePos + dockDir), Color3.fromRGB(198, 192, 180), Enum.Material.Marble)
+				PbrPalette.applySurface(gateBase, "TarosMarbleTemple", Color3.fromRGB(198, 192, 180))
+				CollectionService:AddTag(gateBase, "PbrHeroStone")
+				for _, side in ipairs({ -1, 1 }) do
+					local pilPos = gatePos + rightDir * (side * 6.5) + Vector3.new(0, 8.5, 0)
+					local pillar = makePart(folder, "Sea2GatePillar_" .. tostring(side), Vector3.new(2.6, 15, 2.6), CFrame.lookAt(pilPos, pilPos + dockDir), Color3.fromRGB(198, 192, 180), Enum.Material.Marble)
+					PbrPalette.applySurface(pillar, "TarosMarbleTemple", Color3.fromRGB(198, 192, 180))
+				end
+				local arch = makePart(folder, "Sea2GateArch", Vector3.new(16, 2.8, 3.2), CFrame.lookAt(gatePos + Vector3.new(0, 16.5, 0), gatePos + Vector3.new(0, 16.5, 0) + dockDir), Color3.fromRGB(194, 152, 62), Enum.Material.Metal)
+				PbrPalette.applySurface(arch, "TarosBrushedBrass", Color3.fromRGB(194, 152, 62))
+				CollectionService:AddTag(arch, "PbrHeroMetal")
+				local veil = makePart(folder, "Sea2GatePortalVeil", Vector3.new(10.5, 13.5, 0.4), CFrame.lookAt(gatePos + Vector3.new(0, 8.5, 0), gatePos + Vector3.new(0, 8.5, 0) + dockDir), Color3.fromRGB(98, 186, 214), Enum.Material.Ice)
+				veil.Transparency = 0.42
+				veil.CanCollide = false
+				veil.CastShadow = false
+
+				local ferryman = NpcRigBuilder.buildRig({
+					name = "Astral Ferryman",
+					title = "SECOND SEA GATE (LV 1,850 + SEQ 7) [E]",
+					position = gatePos + dockDir * 5.2,
+					skinColor = Color3.fromRGB(198, 192, 206),
+					torsoColor = Color3.fromRGB(28, 32, 58),
+					limbColor = Color3.fromRGB(22, 24, 42),
+					accentColor = Color3.fromRGB(102, 208, 216),
+					eyeColor = Color3.fromRGB(168, 214, 216),
+					cloakColor = Color3.fromRGB(20, 22, 44),
+					hasCrown = true,
+					anchored = true,
+				})
+				ferryman.Parent = folder
+				if ferryman.PrimaryPart then
+					addPrompt(ferryman.PrimaryPart, "Inspect Sea 2 Gate", "Astral Ferryman (Place 2)", "Sea2FerrymanGate", { islandIndex = 20 })
+				end
+
+				local monoPos = plazaPos - dockDir * 18 + rightDir * 16
+				local plinth = makePart(folder, "Sea2PreviewPlinth", Vector3.new(9, 2.2, 9), CFrame.new(monoPos + Vector3.new(0, 1.1, 0)), Color3.fromRGB(68, 62, 86), Enum.Material.Slate)
+				PbrPalette.applySurface(plinth, "TarosMarbleTemple", Color3.fromRGB(132, 124, 148))
+				local monolith = makePart(folder, "Sea2PreviewMonolith", Vector3.new(4.2, 11.5, 2.2), CFrame.lookAt(monoPos + Vector3.new(0, 7.6, 0), monoPos + Vector3.new(0, 7.6, 0) + dockDir), Color3.fromRGB(162, 112, 208), Enum.Material.Glass)
+				PbrPalette.applySurface(monolith, "TarosBrushedBrass", Color3.fromRGB(162, 112, 208))
+				monolith.Transparency = 0.22
+				local crest = makePart(folder, "Sea2PreviewCrest", Vector3.new(5.2, 1.4, 2.8), CFrame.lookAt(monoPos + Vector3.new(0, 13.8, 0), monoPos + Vector3.new(0, 13.8, 0) + dockDir), Color3.fromRGB(194, 152, 62), Enum.Material.Metal)
+				PbrPalette.applySurface(crest, "TarosBrushedBrass", Color3.fromRGB(194, 152, 62))
+				addPrompt(monolith, "View Previews", "Awakening & Race V2 Preview Chamber", "Sea2PreviewChamber", { islandIndex = 20 })
+			end
+
 			-- 6 Hostile Humanoid Mob Spawn Points + Elevated Boss Arena Spawn (cleanly atop plateauGroundY)
 			local backDir = -dockDir
 			local mobY = plateauGroundY + 0.7

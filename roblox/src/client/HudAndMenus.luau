@@ -26,7 +26,9 @@ local Fruits = Shared:WaitForChild("Fruits")
 local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
+local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local TarosStyleSheet = require(script.Parent:WaitForChild("TarosStyleSheet"))
 
 local HudAndMenus = {}
 
@@ -41,6 +43,7 @@ local menuDrawerOpen = false
 local crosshairEnabled = false
 local mobileScale = 1.0
 local fastMode = false
+local uiTheme: string = ProfileSchema_v2.DEFAULT_UI_THEME
 local settingsLoadedFromServer = false
 local mobileSprintOn = false
 local zoanFormOn = false
@@ -173,7 +176,14 @@ local modalSub: TextLabel
 local modalContent: Frame
 
 local function isCompactLayout(): boolean
-	if UserInputService.TouchEnabled then
+	local prefTouch = false
+	pcall(function()
+		local pref = (UserInputService :: any).PreferredInput
+		if pref == (Enum :: any).PreferredInput.Touch then
+			prefTouch = true
+		end
+	end)
+	if prefTouch or UserInputService.TouchEnabled then
 		return true
 	end
 	local cam = Workspace.CurrentCamera
@@ -228,12 +238,15 @@ local function renderStatsModal()
 	local p = latestState and latestState.profile
 	if not p then return end
 	modalTitle.Text = "CHARACTER STATS (9 POINTS / LEVEL)"
-	modalSub.Text = string.format("Available Stat Points: %d  ·  Level: %d / 1,850  ·  Tarots: %d", p.statPoints, p.level, p.tarots)
+	modalSub.Text = string.format("Points: %d · Lv %d/1,850 · Tarots: %d · Soft-Caps: 1-800 (1.00x) · 801-2,000 (0.72x) · 2,001+ (0.48x)", p.statPoints, p.level, p.tarots)
 
 	local sc = makeScroller(modalContent)
 	for _, key in ipairs(StatConfig.ORDER) do
 		local meta = StatConfig.META[key]
 		local val = (p.stats :: any)[key] or 1
+		local effTxt = if val > (StatConfig.SOFT_CAP_TIER1 + 1)
+			then string.format(" (Eff %.0f)", StatConfig.getEffectiveStatPoints(val) + 1)
+			else ""
 
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, -8, 0, 44)
@@ -249,8 +262,9 @@ local function renderStatsModal()
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
 		lbl.Font = Enum.Font.GothamBlack
 		lbl.TextSize = 14
+		lbl.TextStrokeTransparency = 1
 		lbl.TextColor3 = meta.color
-		lbl.Text = string.format("[%s] %s — Lv.%d", meta.category, meta.label, val)
+		lbl.Text = string.format("[%s] %s — Lv.%d%s", meta.category, meta.label, val, effTxt)
 		lbl.Parent = row
 
 		local desc = Instance.new("TextLabel")
@@ -549,7 +563,7 @@ end
 local function renderCodesModal()
 	clearChildren(modalContent)
 	modalTitle.Text = "REDEEM PROMO CODES"
-	modalSub.Text = "Try: FIRSTSEA · VERITBOOST · TAROTS500 · STATRESET · AURA2X (One-time per account)"
+	modalSub.Text = "Try: FIRSTSEA2026 · RELICHUNTER · TAROTS500 · VERITSBOOST · STATRESET · LINEAGEREROLL · AURA2X (One-time per account)"
 
 	local box = Instance.new("TextBox")
 	box.Position = UDim2.fromOffset(10, 20)
@@ -645,14 +659,18 @@ local function renderJourneyMapModal()
 	end
 end
 
--- 6B. Mutual Allies Modal (Blox-Fruits Style + Self-Only +4% Duo Resonance Badge)
+-- 6B. Mutual Allies Modal (Blox-Fruits Style + Stacking +6% Self / +3% Radiated Duo Resonance)
 local function renderAlliesModal()
 	clearChildren(modalContent)
-	local selfDuo = latestState and latestState.selfDuoResonance == true
+	local duoActive = latestState and latestState.selfDuoResonance == true
+	local selfB = (latestState and tonumber(latestState.duoSelfBonus)) or 0
+	local radStacks = (latestState and tonumber(latestState.duoRadiatedStacks)) or 0
+	local radB = (latestState and tonumber(latestState.duoRadiatedBonus)) or 0
+	local totalB = (latestState and tonumber(latestState.duoTotalBonus)) or 0
 	modalTitle.Text = "MUTUAL ALLIES & INVITES"
-	modalSub.Text = if selfDuo
-		then "SELF-ONLY +4% DUO RESONANCE ACTIVE (Mutual Ally within 180 studs · Zero outgoing buff sharing)"
-		else "Invite nearby players to disable friendly fire. Paired Pathways grant SELF-ONLY +4% within 180 studs."
+	modalSub.Text = if duoActive
+		then string.format("ALLY DUO ACTIVE: +%d%% TOTAL (+%d%% Self + +%d%%×%d Radiated · <=180 studs · Mutual Allies only)", math.floor(totalB * 100 + 0.5), math.floor(selfB * 100 + 0.5), 3, radStacks)
+		else "Mutual Allies only (<=180 studs): +6% Self when paired + +3%×N diminished aura from active paired Allies (zero enemy/stranger buff)."
 
 	local sc = makeScroller(modalContent)
 	local allySet: { [number]: boolean } = {}
@@ -666,6 +684,7 @@ local function renderAlliesModal()
 		pHdr.TextXAlignment = Enum.TextXAlignment.Left
 		pHdr.Font = Enum.Font.GothamBlack
 		pHdr.TextSize = 12
+		pHdr.TextStrokeTransparency = 1
 		pHdr.TextColor3 = Color3.fromRGB(102, 232, 248)
 		pHdr.Text = "PENDING ALLY INVITES"
 		pHdr.Parent = sc
@@ -685,6 +704,7 @@ local function renderAlliesModal()
 			lbl.TextXAlignment = Enum.TextXAlignment.Left
 			lbl.Font = Enum.Font.GothamBold
 			lbl.TextSize = 12
+			lbl.TextStrokeTransparency = 1
 			lbl.TextColor3 = Color3.new(1, 1, 1)
 			lbl.Text = string.format("%s (%ds left)", tostring(inv.name), tonumber(inv.expiresIn) or 0)
 			lbl.Parent = row
@@ -695,6 +715,7 @@ local function renderAlliesModal()
 			acc.BackgroundColor3 = Color3.fromRGB(58, 178, 98)
 			acc.Font = Enum.Font.GothamBlack
 			acc.TextSize = 11
+			acc.TextStrokeTransparency = 1
 			acc.TextColor3 = Color3.new(1, 1, 1)
 			acc.Text = "ACCEPT"
 			acc.Parent = row
@@ -709,6 +730,7 @@ local function renderAlliesModal()
 			dec.BackgroundColor3 = Color3.fromRGB(168, 52, 62)
 			dec.Font = Enum.Font.GothamBlack
 			dec.TextSize = 11
+			dec.TextStrokeTransparency = 1
 			dec.TextColor3 = Color3.new(1, 1, 1)
 			dec.Text = "DECLINE"
 			dec.Parent = row
@@ -725,8 +747,9 @@ local function renderAlliesModal()
 	aHdr.TextXAlignment = Enum.TextXAlignment.Left
 	aHdr.Font = Enum.Font.GothamBlack
 	aHdr.TextSize = 12
+	aHdr.TextStrokeTransparency = 1
 	aHdr.TextColor3 = Color3.fromRGB(118, 242, 162)
-	aHdr.Text = string.format("CURRENT MUTUAL ALLIES (%d)", #allies)
+	aHdr.Text = string.format("CURRENT MUTUAL ALLIES (%d) · Radiated: +%d%%", #allies, math.floor(radB * 100 + 0.5))
 	aHdr.Parent = sc
 
 	if #allies == 0 then
@@ -735,6 +758,7 @@ local function renderAlliesModal()
 		empty.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
 		empty.Font = Enum.Font.Gotham
 		empty.TextSize = 12
+		empty.TextStrokeTransparency = 1
 		empty.TextColor3 = Color3.fromRGB(164, 172, 192)
 		empty.Text = "No mutual allies yet. Invite a player below."
 		empty.Parent = sc
@@ -747,16 +771,16 @@ local function renderAlliesModal()
 			local distTxt = if distNum >= 0 then string.format("%d studs", distNum) else "—"
 			local row = Instance.new("Frame")
 			row.Size = UDim2.new(1, -8, 0, 42)
-			row.BackgroundColor3 = if selfDuo and inRange
+			row.BackgroundColor3 = if duoActive and inRange
 				then Color3.fromRGB(20, 46, 36)
 				elseif inRange then Color3.fromRGB(22, 36, 32)
 				else Color3.fromRGB(22, 26, 34)
 			row.Parent = sc
 			styleCorner(row, 6)
-			styleStroke(row, if selfDuo and inRange
+			styleStroke(row, if duoActive and inRange
 				then Color3.fromRGB(82, 232, 148)
 				elseif inRange then Color3.fromRGB(72, 178, 118)
-				else Color3.fromRGB(68, 78, 96), if selfDuo and inRange then 1.6 else 1.2)
+				else Color3.fromRGB(68, 78, 96), if duoActive and inRange then 1.6 else 1.2)
 
 			local lbl = Instance.new("TextLabel")
 			lbl.Position = UDim2.fromOffset(10, 0)
@@ -767,7 +791,7 @@ local function renderAlliesModal()
 			lbl.TextSize = 12
 			lbl.TextStrokeTransparency = 1
 			lbl.TextColor3 = if inRange then Color3.fromRGB(232, 248, 238) else Color3.fromRGB(168, 178, 194)
-			lbl.Text = string.format("%s · %s%s", tostring(a.name), distTxt, if selfDuo and inRange then " · [SELF-ONLY ALLY DUO +4%]" else (if inRange then " · [<=180 studs]" else " · [>180 studs]"))
+			lbl.Text = string.format("%s · %s%s", tostring(a.name), distTxt, if duoActive and inRange then string.format(" · [ALLY DUO +%d%%]", math.floor(totalB * 100 + 0.5)) else (if inRange then " · [<=180 studs]" else " · [>180 studs]"))
 			lbl.Parent = row
 
 			local unally = Instance.new("TextButton")
@@ -1731,9 +1755,199 @@ local function renderStationModal(name: string, meta: any)
 			Remotes.getEvent("FeatureAction"):FireServer({ action = "ClaimPhenomenonVault", phenomenonId = phId })
 		end)
 
+	elseif name == "Sea2FerrymanGate" then
+		local eligible, checklist = ProfileSchema_v2.checkSea2Eligibility(p or {})
+		local unlockedSea2 = (p and p.unlockedSeas and p.unlockedSeas.sea2 == true) or eligible
+		modalTitle.Text = "ISLAND #20 · SECOND SEA ASTRAL FERRYMAN GATE"
+		modalSub.Text = if unlockedSea2
+			then "Passage Unlocked! Depart from Place 1 (First Sea) to Place 2: The Fog-Shattered Archipelago."
+			else "Complete all 4 First-Sea milestones to unlock Second Sea (Place 2: Lv 1,850 - 3,250)."
+
+		for _, item in ipairs(checklist) do
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, -8, 0, 44)
+			row.BackgroundColor3 = if item.met then Color3.fromRGB(20, 44, 34) else Color3.fromRGB(28, 22, 34)
+			row.Parent = sc
+			styleCorner(row, 6)
+			styleStroke(row, if item.met then Color3.fromRGB(82, 232, 148) else Color3.fromRGB(168, 128, 72), 1.3)
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Position = UDim2.fromOffset(12, 0)
+			lbl.Size = UDim2.new(0.68, -12, 1, 0)
+			lbl.BackgroundTransparency = 1
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 13
+			lbl.TextStrokeTransparency = 1
+			lbl.TextColor3 = if item.met then Color3.fromRGB(142, 248, 178) else Color3.fromRGB(238, 212, 168)
+			lbl.Text = string.format("[%s] %s — %s", if item.met then "DONE" else "LOCKED", item.label, item.currentText)
+			lbl.Parent = row
+
+			local reqLbl = Instance.new("TextLabel")
+			reqLbl.Position = UDim2.new(0.68, 0, 0, 0)
+			reqLbl.Size = UDim2.new(0.32, -12, 1, 0)
+			reqLbl.BackgroundTransparency = 1
+			reqLbl.TextXAlignment = Enum.TextXAlignment.Right
+			reqLbl.Font = Enum.Font.Gotham
+			reqLbl.TextSize = 11
+			reqLbl.TextStrokeTransparency = 1
+			reqLbl.TextColor3 = Color3.fromRGB(186, 194, 212)
+			reqLbl.Text = "Req: " .. item.requiredText
+			reqLbl.Parent = row
+		end
+
+		local checkBtn = Instance.new("TextButton")
+		checkBtn.Size = UDim2.new(1, -8, 0, 40)
+		checkBtn.BackgroundColor3 = Color3.fromRGB(36, 74, 108)
+		checkBtn.Font = Enum.Font.GothamBlack
+		checkBtn.TextSize = 13
+		checkBtn.TextStrokeTransparency = 1
+		checkBtn.TextColor3 = Color3.new(1, 1, 1)
+		checkBtn.Text = "CHECK GATE STATUS"
+		checkBtn.Parent = sc
+		styleCorner(checkBtn, 6)
+		styleStroke(checkBtn, Color3.fromRGB(102, 212, 248), 1.3)
+		checkBtn.MouseButton1Click:Connect(function()
+			Remotes.getEvent("SeaRouterAction"):FireServer({ action = "InspectGate" })
+		end)
+
+		local travelBtn = Instance.new("TextButton")
+		travelBtn.Size = UDim2.new(1, -8, 0, 44)
+		travelBtn.BackgroundColor3 = if unlockedSea2 then Color3.fromRGB(48, 156, 98) else Color3.fromRGB(58, 52, 68)
+		travelBtn.Font = Enum.Font.GothamBlack
+		travelBtn.TextSize = 14
+		travelBtn.TextStrokeTransparency = 1
+		travelBtn.TextColor3 = if unlockedSea2 then Color3.new(1, 1, 1) else Color3.fromRGB(168, 162, 182)
+		travelBtn.Text = if unlockedSea2 then "SAIL TO SECOND SEA (PLACE 2)" else "SECOND SEA SEALED (COMPLETE CHECKLIST)"
+		travelBtn.Parent = sc
+		styleCorner(travelBtn, 7)
+		styleStroke(travelBtn, if unlockedSea2 then Color3.fromRGB(118, 255, 178) else Color3.fromRGB(98, 92, 118), 1.5)
+		travelBtn.MouseButton1Click:Connect(function()
+			Remotes.getEvent("SeaRouterAction"):FireServer({ action = "TravelToSea", targetSeaId = 2 })
+		end)
+
+	elseif name == "Sea2PreviewChamber" then
+		modalTitle.Text = "LOCKED SECOND-SEA AWAKENING & RACE V2–V4 PREVIEW CHAMBER"
+		modalSub.Text = "Horizon Roadmap (Pocket-Arena Crucibles + Tarots Rituals in Place 2 & Place 3)."
+
+		local activeF = if p and p.activeDevilFruitId then DevilFruitRegistry.get(p.activeDevilFruitId) else nil
+		if activeF and activeF.moves and activeF.moves.awakenedPreview then
+			local ap = activeF.moves.awakenedPreview
+			local actCard = Instance.new("Frame")
+			actCard.Size = UDim2.new(1, -8, 0, 88)
+			actCard.BackgroundColor3 = Color3.fromRGB(30, 22, 46)
+			actCard.Parent = sc
+			styleCorner(actCard, 8)
+			styleStroke(actCard, activeF.color, 1.6)
+
+			local aTop = Instance.new("TextLabel")
+			aTop.Position = UDim2.fromOffset(12, 8)
+			aTop.Size = UDim2.new(1, -24, 0, 22)
+			aTop.BackgroundTransparency = 1
+			aTop.TextXAlignment = Enum.TextXAlignment.Left
+			aTop.Font = Enum.Font.GothamBlack
+			aTop.TextSize = 13
+			aTop.TextStrokeTransparency = 1
+			aTop.TextColor3 = activeF.color
+			aTop.Text = string.format("YOUR ACTIVE FRUIT AWAKENING PREVIEW: %s [LOCKED · SEA 2]", activeF.name)
+			aTop.Parent = actCard
+
+			local aMoves = Instance.new("TextLabel")
+			aMoves.Position = UDim2.fromOffset(12, 32)
+			aMoves.Size = UDim2.new(1, -24, 0, 48)
+			aMoves.BackgroundTransparency = 1
+			aMoves.TextWrapped = true
+			aMoves.TextXAlignment = Enum.TextXAlignment.Left
+			aMoves.Font = Enum.Font.Gotham
+			aMoves.TextSize = 11
+			aMoves.TextStrokeTransparency = 1
+			aMoves.TextColor3 = Color3.fromRGB(224, 216, 242)
+			aMoves.Text = string.format("Z: %s  ·  X: %s  ·  C: %s  ·  V: %s  ·  F: %s  ·  G: %s\nPocket-Arena Crucible Cost Preview: Tarots",
+				tostring(ap.z or "?"), tostring(ap.x or "?"), tostring(ap.c or "?"), tostring(ap.v or "?"), tostring(ap.f or "?"), tostring(ap.g or "?"))
+			aMoves.Parent = actCard
+		end
+
+		local roadCard = Instance.new("Frame")
+		roadCard.Size = UDim2.new(1, -8, 0, 74)
+		roadCard.BackgroundColor3 = Color3.fromRGB(22, 26, 40)
+		roadCard.Parent = sc
+		styleCorner(roadCard, 7)
+		styleStroke(roadCard, Color3.fromRGB(224, 174, 48), 1.3)
+
+		local rTop = Instance.new("TextLabel")
+		rTop.Position = UDim2.fromOffset(12, 8)
+		rTop.Size = UDim2.new(1, -24, 0, 20)
+		rTop.BackgroundTransparency = 1
+		rTop.TextXAlignment = Enum.TextXAlignment.Left
+		rTop.Font = Enum.Font.GothamBlack
+		rTop.TextSize = 12
+		rTop.TextStrokeTransparency = 1
+		rTop.TextColor3 = Color3.fromRGB(245, 206, 98)
+		rTop.Text = string.format("RACE EVOLUTION HORIZON (Current: %s · V%d)", tostring((p and p.raceId) or "mortal_vanguard"), tonumber(p and p.raceVersion) or 1)
+		rTop.Parent = roadCard
+
+		local rDesc = Instance.new("TextLabel")
+		rDesc.Position = UDim2.fromOffset(12, 30)
+		rDesc.Size = UDim2.new(1, -24, 0, 36)
+		rDesc.BackgroundTransparency = 1
+		rDesc.TextWrapped = true
+		rDesc.TextXAlignment = Enum.TextXAlignment.Left
+		rDesc.Font = Enum.Font.Gotham
+		rDesc.TextSize = 11
+		rDesc.TextStrokeTransparency = 1
+		rDesc.TextColor3 = Color3.fromRGB(204, 214, 232)
+		rDesc.Text = "V1: Active in First Sea  →  V2 & V3: Place 2 (Fog-Shattered Archipelago)  →  V4: Place 3 (Astral Rim & Abyssal Crown)."
+		rDesc.Parent = roadCard
+
+		local prevHdr = Instance.new("TextLabel")
+		prevHdr.Size = UDim2.new(1, -8, 0, 24)
+		prevHdr.BackgroundTransparency = 1
+		prevHdr.TextXAlignment = Enum.TextXAlignment.Left
+		prevHdr.Font = Enum.Font.GothamBlack
+		prevHdr.TextSize = 12
+		prevHdr.TextStrokeTransparency = 1
+		prevHdr.TextColor3 = Color3.fromRGB(204, 152, 255)
+		prevHdr.Text = "LOCKED SECOND-SEA PREVIEW FRUITS (5)"
+		prevHdr.Parent = sc
+
+		for _, f in ipairs(DevilFruitRegistry.ALL) do
+			if f.secondSeaPreviewOnly then
+				local fCard = Instance.new("Frame")
+				fCard.Size = UDim2.new(1, -8, 0, 46)
+				fCard.BackgroundColor3 = Color3.fromRGB(20, 20, 32)
+				fCard.Parent = sc
+				styleCorner(fCard, 6)
+				styleStroke(fCard, Color3.fromRGB(108, 86, 158), 1.2)
+
+				local fLbl = Instance.new("TextLabel")
+				fLbl.Position = UDim2.fromOffset(10, 4)
+				fLbl.Size = UDim2.new(1, -20, 0, 18)
+				fLbl.BackgroundTransparency = 1
+				fLbl.TextXAlignment = Enum.TextXAlignment.Left
+				fLbl.Font = Enum.Font.GothamBlack
+				fLbl.TextSize = 12
+				fLbl.TextStrokeTransparency = 1
+				fLbl.TextColor3 = f.color
+				fLbl.Text = string.format("[LOCKED] %s [%s] %s", f.num, f.rarity, f.name)
+				fLbl.Parent = fCard
+
+				local fSub = Instance.new("TextLabel")
+				fSub.Position = UDim2.fromOffset(10, 23)
+				fSub.Size = UDim2.new(1, -20, 0, 18)
+				fSub.BackgroundTransparency = 1
+				fSub.TextXAlignment = Enum.TextXAlignment.Left
+				fSub.Font = Enum.Font.Gotham
+				fSub.TextSize = 11
+				fSub.TextStrokeTransparency = 1
+				fSub.TextColor3 = Color3.fromRGB(178, 172, 204)
+				fSub.Text = string.format("Sea 2 Awakened G Preview: %s", tostring(f.moves.awakenedPreview.g))
+				fSub.Parent = fCard
+			end
+		end
+
 	elseif name == "Settings" then
-		modalTitle.Text = "UX SETTINGS · MOBILE SCALE & FAST MODE"
-		modalSub.Text = "Clean Blox-Fruits-style UI Scale (75% - 125%) & 8GB-RAM Fast Mode (Saved to Profile)"
+		modalTitle.Text = "UX SETTINGS · MOBILE SCALE, THEME & FAST MODE"
+		modalSub.Text = "Clean Blox-Fruits-style UI Scale (75% - 125%), StyleSheet Theme & 8GB-RAM Fast Mode (Saved to Profile)"
 
 		for _, pct in ipairs({ 75, 90, 100, 110, 125 }) do
 			local b = Instance.new("TextButton")
@@ -1753,10 +1967,33 @@ local function renderStationModal(name: string, meta: any)
 					action = "SaveSettings",
 					mobileUiScale = mobileScale,
 					fastMode = fastMode,
+					uiTheme = uiTheme,
 				})
 				renderStationModal("Settings", nil)
 			end)
 		end
+
+		local thBtn = Instance.new("TextButton")
+		thBtn.Size = UDim2.new(1, -8, 0, 42)
+		thBtn.BackgroundColor3 = if uiTheme == "HighContrastPvP" then Color3.fromRGB(22, 104, 126) else Color3.fromRGB(118, 86, 28)
+		thBtn.Font = Enum.Font.GothamBlack
+		thBtn.TextSize = 13
+		thBtn.TextStrokeTransparency = 1
+		thBtn.TextColor3 = Color3.new(1, 1, 1)
+		thBtn.Text = "UI Theme: " .. (if uiTheme == "HighContrastPvP" then "High-Contrast PvP" else "Victorian Tarot Gold")
+		thBtn.Parent = sc
+		styleCorner(thBtn, 6)
+		thBtn.MouseButton1Click:Connect(function()
+			uiTheme = if uiTheme == "HighContrastPvP" then "VictorianTarotGold" else "HighContrastPvP"
+			TarosStyleSheet.applyTheme(uiTheme)
+			Remotes.getEvent("FeatureAction"):FireServer({
+				action = "SaveSettings",
+				mobileUiScale = mobileScale,
+				fastMode = fastMode,
+				uiTheme = uiTheme,
+			})
+			renderStationModal("Settings", nil)
+		end)
 
 		local fm = Instance.new("TextButton")
 		fm.Size = UDim2.new(1, -8, 0, 42)
@@ -1774,6 +2011,7 @@ local function renderStationModal(name: string, meta: any)
 				action = "SaveSettings",
 				mobileUiScale = mobileScale,
 				fastMode = fastMode,
+				uiTheme = uiTheme,
 			})
 			renderStationModal("Settings", nil)
 		end)
@@ -2249,7 +2487,7 @@ function HudAndMenus.updateState(state: any)
 	local p = state.profile
 
 	veritsLabel.Text = "V| " .. tostring(p.verits)
-	tarotsLabel.Text = "T " .. tostring(p.tarots) .. " Tarots"
+	tarotsLabel.Text = "𝕋 " .. tostring(p.tarots) .. " Tarots"
 	auraLabel.Text = "Aura " .. tostring(p.aura)
 	levelValueLabel.Text = tostring(p.level)
 
@@ -2342,6 +2580,15 @@ function HudAndMenus.updateState(state: any)
 	local allyOn = (state.selfDuoResonance == true)
 	resonanceBadge.Visible = dualOn
 	selfDuoBadge.Visible = allyOn
+	if allyOn then
+		local totPct = math.floor(((tonumber(state.duoTotalBonus) or 0.06) * 100) + 0.5)
+		local stacks = tonumber(state.duoRadiatedStacks) or 0
+		if stacks > 0 then
+			selfDuoBadge.Text = string.format("[ALLY DUO +%d%% (%dx)]", totPct, stacks)
+		else
+			selfDuoBadge.Text = string.format("[ALLY DUO +%d%%]", totPct)
+		end
+	end
 	if dualOn and allyOn then
 		resonanceBadge.Position = UDim2.new(0.5, -108, 0, badgeY)
 		selfDuoBadge.Position = UDim2.new(0.5, 108, 0, badgeY)
@@ -2386,6 +2633,11 @@ function HudAndMenus.updateState(state: any)
 		elseif typeof(p.fastMode) == "boolean" then
 			fastMode = p.fastMode
 		end
+		local srvTheme = if typeof(state.uiTheme) == "string" then state.uiTheme elseif typeof(p.uiTheme) == "string" then p.uiTheme else nil
+		if srvTheme then
+			uiTheme = ProfileSchema_v2.sanitizeUiTheme(srvTheme)
+			TarosStyleSheet.applyTheme(uiTheme)
+		end
 	end
 
 	if mobileZoanBtn then
@@ -2420,7 +2672,7 @@ function HudAndMenus.updateState(state: any)
 		elseif activeModalName == "JourneyMap" then renderJourneyMapModal()
 		elseif activeModalName == "Allies" then renderAlliesModal()
 		elseif activeModalName == "TradingTable" then renderTradingTableModal()
-		elseif activeModalName == "PathwayAwakener" or activeModalName == "BlackMarket" or activeModalName == "PhenomenonVault" or activeModalName == "FruitTrader" then
+		elseif activeModalName == "PathwayAwakener" or activeModalName == "BlackMarket" or activeModalName == "PhenomenonVault" or activeModalName == "FruitTrader" or activeModalName == "Sea2FerrymanGate" or activeModalName == "Sea2PreviewChamber" then
 			renderStationModal(activeModalName, activeModalMeta)
 		end
 	end
@@ -2756,7 +3008,7 @@ function HudAndMenus.init()
 	tarotsLabel.TextSize = 13
 	tarotsLabel.TextColor3 = Color3.fromRGB(204, 150, 255)
 	tarotsLabel.TextStrokeTransparency = 1
-	tarotsLabel.Text = "T 0 Tarots"
+	tarotsLabel.Text = "𝕋 0 Tarots"
 	tarotsLabel.Parent = currencyCard
 
 	auraLabel = Instance.new("TextLabel")
@@ -2951,7 +3203,7 @@ function HudAndMenus.init()
 	selfDuoBadge.TextSize = 10
 	selfDuoBadge.TextStrokeTransparency = 1
 	selfDuoBadge.TextColor3 = Color3.fromRGB(82, 218, 138)
-	selfDuoBadge.Text = "[SELF-ONLY ALLY DUO +4%]"
+	selfDuoBadge.Text = "[ALLY DUO +6%]"
 	selfDuoBadge.Visible = false
 	selfDuoBadge.Parent = bottomCenter
 	styleCorner(selfDuoBadge, 4)
@@ -3311,10 +3563,32 @@ function HudAndMenus.init()
 	modalContent.Parent = modalFrame
 
 	applyResponsiveLayout()
+	TarosStyleSheet.attach(screenGui, {
+		modalFrame = modalFrame,
+		currencyCard = currencyCard,
+		islandBanner = islandBanner,
+		clockBanner = clockBanner,
+		modalTitle = modalTitle,
+	})
+	TarosStyleSheet.applyTheme(uiTheme)
+
+	Remotes.getEvent("LiveOpsSync").OnClientEvent:Connect(function(payload: any)
+		if typeof(payload) ~= "table" then return end
+		if payload.maintenanceDrainActive == true then
+			local msg = if typeof(payload.maintenanceMessage) == "string" and payload.maintenanceMessage ~= ""
+				then payload.maintenanceMessage
+				else "SERVER MAINTENANCE DRAIN: Saving all profiles..."
+			HudAndMenus.showToast(msg, Color3.fromRGB(255, 168, 72))
+		end
+	end)
+
 	local cam = Workspace.CurrentCamera
 	if cam then
 		cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyResponsiveLayout)
 	end
+	pcall(function()
+		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(applyResponsiveLayout)
+	end)
 
 	-- Listen for BufferedStun / CounterQueued Feedback directly so cyan #00E5FF [COUNTER QUEUED] flashes cleanly
 	Remotes.getEvent("CombatFeedback").OnClientEvent:Connect(function(payload: any)

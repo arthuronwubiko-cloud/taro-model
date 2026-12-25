@@ -45,6 +45,7 @@ local WaveMath = loadMod("WaveMath")
 local WeaponsCatalog = loadMod("WeaponsCatalog")
 local AccessoriesAndPassives = loadMod("AccessoriesAndPassives")
 local TitleRegistry = loadMod("TitleRegistry")
+local ProfileSchema_v2 = loadMod("ProfileSchema_v2")
 local TradingParity = loadMod("TradingParity")
 
 -- =========================================================================
@@ -62,9 +63,11 @@ check(baseDerived.maxHealth == 100, "Lv1 Defense=1 maxHealth == 100", tostring(b
 local maxDefAlloc = StatConfig.createDefaultAllocation()
 maxDefAlloc.Defense = StatConfig.STAT_CAP
 local maxDefDerived = StatConfig.computeDerived(maxDefAlloc)
-local hpPerPt = (maxDefDerived.maxHealth - baseDerived.maxHealth) / (StatConfig.STAT_CAP - 1)
-check(math.abs(hpPerPt - 12) < 1e-9, "Defense scaling == +12 HP/pt", tostring(hpPerPt))
-check(maxDefDerived.maxHealth == 30088, "Max Defense (2500) maxHealth == 30,088", tostring(maxDefDerived.maxHealth))
+check(StatConfig.getEffectiveStatPoints(1) == 0, "Effective stat points(1) == 0", tostring(StatConfig.getEffectiveStatPoints(1)))
+check(math.abs(StatConfig.getEffectiveStatPoints(801) - 800.0) < 1e-6, "Effective stat points(801) == 800.0", tostring(StatConfig.getEffectiveStatPoints(801)))
+check(math.abs(StatConfig.getEffectiveStatPoints(2001) - 1664.0) < 1e-6, "Effective stat points(2001) == 1664.0", tostring(StatConfig.getEffectiveStatPoints(2001)))
+check(math.abs(StatConfig.getEffectiveStatPoints(2500) - 1903.52) < 1e-6, "Effective stat points(2500) == 1903.52", tostring(StatConfig.getEffectiveStatPoints(2500)))
+check(maxDefDerived.maxHealth == 22942, "Soft-capped Max Defense (2500) maxHealth == 22,942", tostring(maxDefDerived.maxHealth))
 
 -- Check XP curve exponent 1.42 and endgame quests/level ~15-25 (NOT 569!)
 local xp1 = StatConfig.getXpForNextLevel(1)
@@ -474,8 +477,8 @@ local cHitCapped = CombatConfig.SKILLS.C.baseDamage * (1 + additiveBonus) * (1 +
 local pvpBurst4Skills = gHitCapped + zHitCapped + xHitCapped + cHitCapped
 print(string.format("  [info] PvP 25%%-damped stat 4-skill burst (Z+X+C+G)=%.1f (%.1f%% of maxHP)", pvpBurst4Skills, (pvpBurst4Skills / maxHp) * 100))
 
-check(ttkRawM1 > 2.5, "Lv1850 M1-only TTK against 30,088 HP > 2.5s (no 0.9s 1-shot)", string.format("TTK=%.2fs", ttkRawM1))
-check(gBurstRaw < maxHp, "Lv1850 single G finisher < 30,088 HP (no 1-shot)", string.format("G=%.1f vs HP=%d", gBurstRaw, maxHp))
+check(ttkRawM1 > 2.5, "Lv1850 M1-only TTK against 22,942 HP > 2.5s (no 0.9s 1-shot)", string.format("TTK=%.2fs", ttkRawM1))
+check(gBurstRaw < maxHp, "Lv1850 single G finisher < 22,942 HP (no 1-shot)", string.format("G=%.1f vs HP=%d", gBurstRaw, maxHp))
 
 -- Trading Parity Simulation (uses exact logic extracted from live TradingService.luau)
 check(TradingParity.isParityValid({}, {}) == false, "Empty (0, 0) trade rejected")
@@ -546,6 +549,46 @@ for _, wid in ipairs(WeaponsCatalog.ORDER) do
 	end
 end
 check(overblownWeapons == 0, "All 24 weapons bladeColor/accentColor <= 217 RGB", tostring(overblownWeapons))
+
+-- =========================================================================
+-- 7. ProfileSchema_v2 Horizon & Stacking Mutual-Ally Synergy Constants
+-- =========================================================================
+section("7. ProfileSchema_v2 & Stacking Duo Constants")
+
+check(ProfileSchema_v2.SCHEMA_VERSION == 2, "ProfileSchema_v2.SCHEMA_VERSION == 2", tostring(ProfileSchema_v2.SCHEMA_VERSION))
+check(ProfileSchema_v2.SEAS[1] ~= nil and ProfileSchema_v2.SEAS[2] ~= nil and ProfileSchema_v2.SEAS[3] ~= nil, "ProfileSchema_v2 defines 3 Seas (Sea 1-3)")
+
+local horizonDef = ProfileSchema_v2.createDefaultHorizonFields()
+check(horizonDef.currentSeaId == 1 and horizonDef.unlockedSeas.sea1 == true and horizonDef.unlockedSeas.sea2 == nil, "Default horizon starts in sea1 only (string-keyed)")
+check(horizonDef.raceVersion == 1 and horizonDef.activeCombatStyleId == "tingen_street_brawling", "Default raceVersion=1 and starter combat style")
+
+local okEmpty, listEmpty = ProfileSchema_v2.checkSea2Eligibility({ level = 1 })
+check(not okEmpty and #listEmpty == 4, "Sea 2 eligibility rejects Lv 1 with 4-item checklist")
+
+local okFull, listFull = ProfileSchema_v2.checkSea2Eligibility({
+	level = 1850,
+	pathwaySequence = 7,
+	seq7DigestionPct = 100,
+	defeatedBossIslands = { ["20"] = true },
+})
+check(okFull and #listFull == 4, "Sea 2 eligibility accepts Lv 1850 + Seq 7 + 100% + Boss #20")
+
+local longAttr = ProfileSchema_v2.sanitizeAttributeString(string.rep("x", 80))
+check(#longAttr == 50, "sanitizeAttributeString clamps to <= 50 chars", tostring(#longAttr))
+
+local sanTarget: any = { lineageId = "tideborn" }
+ProfileSchema_v2.sanitizeHorizonFields({
+	unlockedSeas = { [2] = true },
+	defeatedBossIslands = { [20] = true },
+	seq7DigestionPct = 140,
+	raceVersion = 9,
+}, sanTarget)
+check(sanTarget.unlockedSeas.sea2 == true and sanTarget.defeatedBossIslands["20"] == true and sanTarget.raceId == "tideborn" and sanTarget.seq7DigestionPct == 100 and sanTarget.raceVersion == 4,
+	"sanitizeHorizonFields normalizes sparse keys, syncs raceId<->lineageId, and clamps fields")
+
+check(PathwayRegistry.PARTY_DUO_SELF_BONUS == 0.06, "PARTY_DUO_SELF_BONUS == 0.06", tostring(PathwayRegistry.PARTY_DUO_SELF_BONUS))
+check(PathwayRegistry.PARTY_DUO_RADIATED_BONUS == 0.03, "PARTY_DUO_RADIATED_BONUS == 0.03", tostring(PathwayRegistry.PARTY_DUO_RADIATED_BONUS))
+check(PathwayRegistry.PARTY_DUO_MAX_RADIATED_STACKS == 6, "PARTY_DUO_MAX_RADIATED_STACKS == 6", tostring(PathwayRegistry.PARTY_DUO_MAX_RADIATED_STACKS))
 
 -- =========================================================================
 -- Summary

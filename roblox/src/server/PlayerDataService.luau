@@ -22,6 +22,7 @@ local Fruits = Shared:WaitForChild("Fruits")
 local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
+local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local AllyService = require(script.Parent:WaitForChild("AllyService"))
@@ -83,6 +84,21 @@ export type PlayerProfile = {
 	activeQuest: ActiveQuest?,
 	mobileUiScale: number,
 	fastMode: boolean,
+	uiTheme: string,
+	processedReceipts: { [string]: boolean },
+	-- Cross-Sea Horizon Schema (ProfileSchema_v2)
+	schemaVersion: number,
+	currentSeaId: number,
+	unlockedSeas: { [string]: boolean },
+	raceId: string,
+	raceVersion: number,
+	activeCombatStyleId: string,
+	ownedCombatStyles: { [string]: boolean },
+	moveProficiency: { [string]: number },
+	weaponTemperLevel: { [string]: number },
+	seq7DigestionPct: number,
+	defeatedBossIslands: { [string]: boolean },
+	transitTicketId: string?,
 }
 
 export type RuntimeSession = {
@@ -180,6 +196,20 @@ local function createDefaultProfile(): PlayerProfile
 		activeQuest = nil,
 		mobileUiScale = 1.0,
 		fastMode = false,
+		uiTheme = ProfileSchema_v2.DEFAULT_UI_THEME,
+		processedReceipts = {},
+		schemaVersion = ProfileSchema_v2.SCHEMA_VERSION,
+		currentSeaId = 1,
+		unlockedSeas = { sea1 = true },
+		raceId = "mortal_vanguard",
+		raceVersion = 1,
+		activeCombatStyleId = ProfileSchema_v2.DEFAULT_COMBAT_STYLE_ID,
+		ownedCombatStyles = { [ProfileSchema_v2.DEFAULT_COMBAT_STYLE_ID] = true },
+		moveProficiency = {},
+		weaponTemperLevel = {},
+		seq7DigestionPct = 0,
+		defeatedBossIslands = {},
+		transitTicketId = nil,
 	}
 end
 
@@ -286,6 +316,21 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	def.lastDailyClaimDay = if typeof(raw.lastDailyClaimDay) == "number" then math.max(0, math.floor(raw.lastDailyClaimDay)) else 0
 	def.mobileUiScale = if typeof(raw.mobileUiScale) == "number" then math.clamp(raw.mobileUiScale, 0.75, 1.25) else 1.0
 	def.fastMode = raw.fastMode == true
+	def.uiTheme = ProfileSchema_v2.sanitizeUiTheme(raw.uiTheme)
+	if typeof(raw.processedReceipts) == "table" then
+		local kept = 0
+		for rid, v in pairs(raw.processedReceipts) do
+			if typeof(rid) == "string" and #rid > 0 and #rid <= 80 and v == true then
+				def.processedReceipts[rid] = true
+				kept += 1
+				if kept >= 500 then
+					break
+				end
+			end
+		end
+	end
+	-- Sanitize Cross-Sea Horizon fields (syncing raceId <-> lineageId cleanly)
+	ProfileSchema_v2.sanitizeHorizonFields(raw, def)
 	return def
 end
 
@@ -786,10 +831,12 @@ function PlayerDataService.applyDerivedStats(player: Player, healDelta: boolean?
 		end
 	end
 
-	-- Replicate server-authoritative attributes & Roblox leaderstats
+	-- Replicate server-authoritative attributes & Roblox leaderstats (<= 64 attrs, <= 50 chars)
 	player:SetAttribute("Verits", session.profile.verits)
 	player:SetAttribute("Tarots", session.profile.tarots)
 	player:SetAttribute("Aura", session.profile.aura)
+	player:SetAttribute("CurrentSeaId", session.profile.currentSeaId)
+	player:SetAttribute("RaceVersion", session.profile.raceVersion)
 	StatService.ensureLeaderstats(player, session.profile.level, session.profile.aura, session.profile.verits)
 	TitleService.replicateEquippedAttributes(player, {
 		unlockedTitles = session.profile.unlockedTitles,
@@ -806,7 +853,7 @@ function PlayerDataService.syncClient(player: Player)
 	local hp = if hum then hum.Health else StatConfig.BASE_HEALTH
 	local maxHp = if hum then hum.MaxHealth else StatConfig.BASE_HEALTH
 	local dualRes = PathwayRegistry.hasDualTagResonance(session.profile.activePathwayId, session.profile.activeDevilFruitId)
-	local selfDuoRes = AllyService.hasSelfOnlyDuoResonance(player, session.profile.activePathwayId, function(other: Player): string?
+	local duoState = AllyService.computeDuoResonance(player, function(other: Player): string?
 		local s = sessions[other]
 		return if s then s.profile.activePathwayId else nil
 	end)
@@ -821,7 +868,7 @@ function PlayerDataService.syncClient(player: Player)
 		or (if char then tonumber(char:GetAttribute("BaseFlightSpeed")) else nil)
 		or 0
 	local fruitStock, fruitStockResetIn = AccessoriesAndPassives.getRotatingFruitStock(os.time(), PLAYABLE_FRUIT_IDS)
-	player:SetAttribute("ActiveDevilFruitId", session.profile.activeDevilFruitId or "")
+	player:SetAttribute("ActiveDevilFruitId", ProfileSchema_v2.sanitizeAttributeString(session.profile.activeDevilFruitId))
 
 	Remotes.getEvent("StateSync"):FireClient(player, {
 		profile = session.profile,
@@ -852,9 +899,14 @@ function PlayerDataService.syncClient(player: Player)
 		fruitStock = fruitStock,
 		fruitStockResetIn = fruitStockResetIn,
 		dualTagResonance = dualRes,
-		selfDuoResonance = selfDuoRes,
+		selfDuoResonance = duoState.active,
+		duoSelfBonus = duoState.selfBonus,
+		duoRadiatedBonus = duoState.radiatedBonus,
+		duoRadiatedStacks = duoState.radiatedStacks,
+		duoTotalBonus = duoState.totalBonus,
 		mobileUiScale = session.profile.mobileUiScale,
 		fastMode = session.profile.fastMode,
+		uiTheme = session.profile.uiTheme,
 		xpForNext = StatConfig.getXpForNextLevel(session.profile.level),
 	})
 end

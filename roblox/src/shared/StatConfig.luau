@@ -66,6 +66,13 @@ StatConfig.REFUND_TAROT_COST = 2500
 StatConfig.BASE_HEALTH = 100
 StatConfig.BASE_ENERGY = 100
 
+-- Segmented soft-cap tiers (applied to invested points = rawPoints - 1)
+StatConfig.SOFT_CAP_TIER1 = 800
+StatConfig.SOFT_CAP_TIER2 = 2000
+StatConfig.SOFT_CAP_MULT1 = 1.00
+StatConfig.SOFT_CAP_MULT2 = 0.72
+StatConfig.SOFT_CAP_MULT3 = 0.48
+
 StatConfig.ORDER = {
 	"Melee",
 	"Defense",
@@ -174,34 +181,42 @@ function StatConfig.getXpForNextLevel(level: number): number
 	return math.floor(75 + (level ^ 1.42) * 28)
 end
 
-function StatConfig.computeDerived(alloc: StatAllocation): DerivedCombatStats
-	local melee = math.max(1, alloc.Melee or 1)
-	local def = math.max(1, alloc.Defense or 1)
-	local sword = math.max(1, alloc.Sword or 1)
-	local gun = math.max(1, alloc.Gun or 1)
-	local fruit = math.max(1, alloc.DevilFruit or 1)
-	local spirit = math.max(1, alloc.PathwaySpirituality or 1)
-	local haki = math.max(1, alloc.HakiResonance or 1)
-	local tempo = math.max(1, alloc.TempoAgility or 1)
-	local tenacity = math.max(1, alloc.TenacityWillpower or 1)
-	local precision = math.max(1, alloc.PrecisionFerocity or 1)
+function StatConfig.getEffectiveStatPoints(rawPoints: number): number
+	local invested = math.max(0, math.floor(rawPoints) - 1)
+	local seg1 = math.min(invested, StatConfig.SOFT_CAP_TIER1)
+	local seg2 = math.clamp(invested - StatConfig.SOFT_CAP_TIER1, 0, StatConfig.SOFT_CAP_TIER2 - StatConfig.SOFT_CAP_TIER1)
+	local seg3 = math.max(0, invested - StatConfig.SOFT_CAP_TIER2)
+	return seg1 * StatConfig.SOFT_CAP_MULT1 + seg2 * StatConfig.SOFT_CAP_MULT2 + seg3 * StatConfig.SOFT_CAP_MULT3
+end
 
-	-- Soft-capped utility stats scaling smoothly all the way to STAT_CAP (2,500)
-	local capSpan = math.max(1, StatConfig.STAT_CAP - 1)
-	local tempoRatio = math.clamp((tempo - 1) / capSpan, 0, 1.0)
-	local tenacityRatio = math.clamp((tenacity - 1) / capSpan, 0, 1.0)
-	local precRatio = math.clamp((precision - 1) / capSpan, 0, 1.0)
-	local hakiRatio = math.clamp((haki - 1) / capSpan, 0, 1.0)
+function StatConfig.computeDerived(alloc: StatAllocation): DerivedCombatStats
+	local effMelee = StatConfig.getEffectiveStatPoints(alloc.Melee or 1)
+	local effDef = StatConfig.getEffectiveStatPoints(alloc.Defense or 1)
+	local effSword = StatConfig.getEffectiveStatPoints(alloc.Sword or 1)
+	local effGun = StatConfig.getEffectiveStatPoints(alloc.Gun or 1)
+	local effFruit = StatConfig.getEffectiveStatPoints(alloc.DevilFruit or 1)
+	local effSpirit = StatConfig.getEffectiveStatPoints(alloc.PathwaySpirituality or 1)
+	local effHaki = StatConfig.getEffectiveStatPoints(alloc.HakiResonance or 1)
+	local effTempo = StatConfig.getEffectiveStatPoints(alloc.TempoAgility or 1)
+	local effTenacity = StatConfig.getEffectiveStatPoints(alloc.TenacityWillpower or 1)
+	local effPrecision = StatConfig.getEffectiveStatPoints(alloc.PrecisionFerocity or 1)
+
+	-- Segmented soft-capped utility ratios scaling smoothly all the way to STAT_CAP (2,500)
+	local effCap = math.max(1, StatConfig.getEffectiveStatPoints(StatConfig.STAT_CAP))
+	local tempoRatio = math.clamp(effTempo / effCap, 0, 1.0)
+	local tenacityRatio = math.clamp(effTenacity / effCap, 0, 1.0)
+	local precRatio = math.clamp(effPrecision / effCap, 0, 1.0)
+	local hakiRatio = math.clamp(effHaki / effCap, 0, 1.0)
 
 	return {
-		maxHealth = StatConfig.BASE_HEALTH + (def - 1) * 12,
-		maxEnergy = StatConfig.BASE_ENERGY + (melee - 1) * 5,
-		meleeMult = 1.0 + (melee - 1) * 0.012,
-		swordMult = 1.0 + (sword - 1) * 0.012,
-		gunMult = 1.0 + (gun - 1) * 0.012,
-		fruitMult = 1.0 + (fruit - 1) * 0.012,
-		pathwayMult = 1.0 + (spirit - 1) * 0.012,
-		pathwayM1Potency = 1.0 + math.min(0.60, (spirit - 1) * 0.00035),
+		maxHealth = StatConfig.BASE_HEALTH + math.floor(effDef * 12 + 0.5),
+		maxEnergy = StatConfig.BASE_ENERGY + math.floor(effMelee * 5 + 0.5),
+		meleeMult = 1.0 + effMelee * 0.012,
+		swordMult = 1.0 + effSword * 0.012,
+		gunMult = 1.0 + effGun * 0.012,
+		fruitMult = 1.0 + effFruit * 0.012,
+		pathwayMult = 1.0 + effSpirit * 0.012,
+		pathwayM1Potency = 1.0 + math.min(0.60, effSpirit * 0.00035),
 		hakiArmorPierce = hakiRatio * 0.35,
 		hakiCoatingBonus = hakiRatio * 0.28,
 		instinctRadiusBonus = hakiRatio * 80,
