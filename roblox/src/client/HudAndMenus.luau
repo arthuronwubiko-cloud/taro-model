@@ -87,6 +87,7 @@ end
 
 local function styleStroke(inst: GuiObject, col: Color3, t: number?)
 	local s = Instance.new("UIStroke")
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Color = col
 	s.Thickness = t or 1.5
 	s.Parent = inst
@@ -1074,61 +1075,70 @@ function HudAndMenus.init()
 
 	-- Left-Edge Currencies (Verits V|, Tarots, Aura), Quest Card & Collapsible Menu Drawer
 	local leftCol = Instance.new("Frame")
-	leftCol.Position = UDim2.fromOffset(12, 64)
+	leftCol.Position = UDim2.fromOffset(14, 128)
 	leftCol.Size = UDim2.fromOffset(210, 290)
 	leftCol.BackgroundTransparency = 1
 	leftCol.Parent = screenGui
 
+	local currencyCard = Instance.new("Frame")
+	currencyCard.Size = UDim2.fromOffset(180, 66)
+	currencyCard.BackgroundColor3 = Color3.fromRGB(16, 18, 28)
+	currencyCard.BackgroundTransparency = 0.2
+	currencyCard.Parent = leftCol
+	styleCorner(currencyCard, 6)
+	styleStroke(currencyCard, Color3.fromRGB(64, 72, 96), 1.2)
+
 	veritsLabel = Instance.new("TextLabel")
-	veritsLabel.Size = UDim2.fromOffset(200, 22)
+	veritsLabel.Position = UDim2.fromOffset(8, 4)
+	veritsLabel.Size = UDim2.fromOffset(164, 20)
 	veritsLabel.BackgroundTransparency = 1
 	veritsLabel.TextXAlignment = Enum.TextXAlignment.Left
-	veritsLabel.Font = Enum.Font.GothamBlack
-	veritsLabel.TextSize = 16
-	veritsLabel.TextColor3 = Color3.fromRGB(64, 232, 92)
-	veritsLabel.TextStrokeTransparency = 0.3
+	veritsLabel.Font = Enum.Font.GothamBold
+	veritsLabel.TextSize = 15
+	veritsLabel.TextColor3 = Color3.fromRGB(82, 232, 112)
+	veritsLabel.TextStrokeTransparency = 1
 	veritsLabel.Text = "V| 250"
-	veritsLabel.Parent = leftCol
+	veritsLabel.Parent = currencyCard
 
 	tarotsLabel = Instance.new("TextLabel")
-	tarotsLabel.Position = UDim2.fromOffset(0, 22)
-	tarotsLabel.Size = UDim2.fromOffset(200, 20)
+	tarotsLabel.Position = UDim2.fromOffset(8, 24)
+	tarotsLabel.Size = UDim2.fromOffset(164, 19)
 	tarotsLabel.BackgroundTransparency = 1
 	tarotsLabel.TextXAlignment = Enum.TextXAlignment.Left
-	tarotsLabel.Font = Enum.Font.GothamBlack
+	tarotsLabel.Font = Enum.Font.GothamBold
 	tarotsLabel.TextSize = 14
-	tarotsLabel.TextColor3 = Color3.fromRGB(196, 128, 255)
-	tarotsLabel.TextStrokeTransparency = 0.3
+	tarotsLabel.TextColor3 = Color3.fromRGB(204, 150, 255)
+	tarotsLabel.TextStrokeTransparency = 1
 	tarotsLabel.Text = "T 0 Tarots"
-	tarotsLabel.Parent = leftCol
+	tarotsLabel.Parent = currencyCard
 
 	auraLabel = Instance.new("TextLabel")
-	auraLabel.Position = UDim2.fromOffset(0, 42)
-	auraLabel.Size = UDim2.fromOffset(200, 18)
+	auraLabel.Position = UDim2.fromOffset(8, 44)
+	auraLabel.Size = UDim2.fromOffset(164, 18)
 	auraLabel.BackgroundTransparency = 1
 	auraLabel.TextXAlignment = Enum.TextXAlignment.Left
-	auraLabel.Font = Enum.Font.GothamBold
+	auraLabel.Font = Enum.Font.GothamMedium
 	auraLabel.TextSize = 12
-	auraLabel.TextColor3 = Color3.fromRGB(255, 206, 92)
-	auraLabel.TextStrokeTransparency = 0.3
+	auraLabel.TextColor3 = Color3.fromRGB(248, 210, 108)
+	auraLabel.TextStrokeTransparency = 1
 	auraLabel.Text = "Aura 0"
-	auraLabel.Parent = leftCol
+	auraLabel.Parent = currencyCard
 
 	local menuToggle = Instance.new("TextButton")
-	menuToggle.Position = UDim2.fromOffset(0, 66)
+	menuToggle.Position = UDim2.fromOffset(0, 74)
 	menuToggle.Size = UDim2.fromOffset(104, 28)
 	menuToggle.BackgroundColor3 = Color3.fromRGB(216, 174, 34)
-	menuToggle.Font = Enum.Font.GothamBlack
+	menuToggle.Font = Enum.Font.GothamBold
 	menuToggle.TextSize = 13
-	menuToggle.TextColor3 = Color3.new(1, 1, 1)
-	menuToggle.TextStrokeTransparency = 0.3
+	menuToggle.TextColor3 = Color3.fromRGB(16, 16, 22)
+	menuToggle.TextStrokeTransparency = 1
 	menuToggle.Text = "Menu"
 	menuToggle.Parent = leftCol
 	styleCorner(menuToggle, 5)
-	styleStroke(menuToggle, Color3.fromRGB(16, 16, 20), 2)
+	styleStroke(menuToggle, Color3.fromRGB(16, 16, 20), 1.5)
 
 	menuDrawer = Instance.new("Frame")
-	menuDrawer.Position = UDim2.fromOffset(0, 100)
+	menuDrawer.Position = UDim2.fromOffset(0, 108)
 	menuDrawer.Size = UDim2.fromOffset(208, 130)
 	menuDrawer.BackgroundTransparency = 1
 	menuDrawer.Visible = false

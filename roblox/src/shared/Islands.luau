@@ -186,7 +186,7 @@ Islands.LIST = {
 		bossPathway = "Verdant Matron", bossName = "Briar Matron",
 		fakeWallSecret = "Fake Root Wall: Awakener Sanctuary I", sanctuaryId = 1,
 		topColor = Color3.fromRGB(48, 98, 66), shoreColor = Color3.fromRGB(88, 76, 58),
-		topMaterial = Enum.Material.Mud, accentColor = Color3.fromRGB(149, 213, 178),
+		topMaterial = Enum.Material.Slate, accentColor = Color3.fromRGB(149, 213, 178),
 		gravityMult = 1.0, seed = 104,
 	},
 	-- #5 (Lv 145-205) [HAS CAVES]
@@ -263,7 +263,7 @@ Islands.LIST = {
 		bossPathway = "Arcane Hermit", bossName = "Constellation Sage",
 		fakeWallSecret = "Fake Carapace Wall: Bisento Seller & Awakener Sanctuary VI", sanctuaryId = 6,
 		topColor = Color3.fromRGB(84, 96, 86), shoreColor = Color3.fromRGB(64, 72, 68),
-		topMaterial = Enum.Material.Rock, accentColor = Color3.fromRGB(76, 201, 240),
+		topMaterial = Enum.Material.Slate, accentColor = Color3.fromRGB(76, 201, 240),
 		gravityMult = 0.85, seed = 111,
 	},
 	-- #12 (Lv 725-830)
@@ -307,7 +307,7 @@ Islands.LIST = {
 		bossPathway = "Crimson Lunar", bossName = "Scarlet Moon Sovereign",
 		fakeWallSecret = "Fake Coral Wall: Awakener Sanctuary VIII", sanctuaryId = 8,
 		topColor = Color3.fromRGB(82, 34, 48), shoreColor = Color3.fromRGB(128, 52, 68),
-		topMaterial = Enum.Material.Rock, accentColor = Color3.fromRGB(255, 10, 84),
+		topMaterial = Enum.Material.Slate, accentColor = Color3.fromRGB(255, 10, 84),
 		gravityMult = 1.0, seed = 115,
 	},
 	-- #16 (Lv 1,175-1,300)

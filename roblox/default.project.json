@@ -29,10 +29,10 @@
         "Ambient": [0.16, 0.14, 0.22],
         "OutdoorAmbient": [0.28, 0.26, 0.36],
         "Brightness": 2.4,
-        "ClockTime": 16.8,
-        "FogEnd": 450,
+        "ClockTime": 14.5,
+        "FogEnd": 6000,
         "GlobalShadows": true,
-        "Technology": "ShadowMap"
+        "Technology": "Future"
       }
     }
   }

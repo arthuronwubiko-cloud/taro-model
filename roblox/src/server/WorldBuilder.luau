@@ -122,10 +122,10 @@ end
 -- Selective Handcrafted Cave (ONLY on flagged islands #5, #7, #11, #13, #14, #15, #19)
 local function addSelectiveCave(parent: Instance, center: Vector3, radius: number, rockColor: Color3, accentColor: Color3)
 	local cavePos = center + Vector3.new(radius * 0.42, 4, -radius * 0.35)
-	makePart(parent, "CaveArchLeft", Vector3.new(6, 16, 18), CFrame.new(cavePos + Vector3.new(-8, 6, 0)), rockColor, Enum.Material.Rock)
-	makePart(parent, "CaveArchRight", Vector3.new(6, 16, 18), CFrame.new(cavePos + Vector3.new(8, 6, 0)), rockColor, Enum.Material.Rock)
-	makePart(parent, "CaveRoof", Vector3.new(22, 5, 20), CFrame.new(cavePos + Vector3.new(0, 15, 0)), rockColor, Enum.Material.Rock)
-	makePart(parent, "CaveBack", Vector3.new(22, 16, 4), CFrame.new(cavePos + Vector3.new(0, 6, -9)), rockColor, Enum.Material.Rock)
+	makePart(parent, "CaveArchLeft", Vector3.new(6, 16, 18), CFrame.new(cavePos + Vector3.new(-8, 6, 0)), rockColor, Enum.Material.Slate)
+	makePart(parent, "CaveArchRight", Vector3.new(6, 16, 18), CFrame.new(cavePos + Vector3.new(8, 6, 0)), rockColor, Enum.Material.Slate)
+	makePart(parent, "CaveRoof", Vector3.new(22, 5, 20), CFrame.new(cavePos + Vector3.new(0, 15, 0)), rockColor, Enum.Material.Slate)
+	makePart(parent, "CaveBack", Vector3.new(22, 16, 4), CFrame.new(cavePos + Vector3.new(0, 6, -9)), rockColor, Enum.Material.Slate)
 	local crystal = makePart(parent, "CaveCrystal", Vector3.new(2.4, 5.5, 2.4), CFrame.new(cavePos + Vector3.new(0, 2.8, -4)), accentColor, Enum.Material.Neon)
 	local pl = Instance.new("PointLight")
 	pl.Color = accentColor
@@ -141,13 +141,13 @@ local function addFakeWallChamber(parent: Instance, isl: Islands.IslandDef)
 	end
 	local chamberPos = isl.center + Vector3.new(-isl.radius * 0.42, 4, -isl.radius * 0.32)
 	-- Solid outer walls
-	makePart(parent, "SecretWallL", Vector3.new(2, 12, 14), CFrame.new(chamberPos + Vector3.new(-7, 5, 0)), isl.shoreColor, Enum.Material.Rock)
-	makePart(parent, "SecretWallR", Vector3.new(2, 12, 14), CFrame.new(chamberPos + Vector3.new(7, 5, 0)), isl.shoreColor, Enum.Material.Rock)
-	makePart(parent, "SecretWallB", Vector3.new(16, 12, 2), CFrame.new(chamberPos + Vector3.new(0, 5, -7)), isl.shoreColor, Enum.Material.Rock)
-	makePart(parent, "SecretRoof", Vector3.new(16, 2, 16), CFrame.new(chamberPos + Vector3.new(0, 11.5, 0)), isl.shoreColor, Enum.Material.Rock)
+	makePart(parent, "SecretWallL", Vector3.new(2, 12, 14), CFrame.new(chamberPos + Vector3.new(-7, 5, 0)), isl.shoreColor, Enum.Material.Slate)
+	makePart(parent, "SecretWallR", Vector3.new(2, 12, 14), CFrame.new(chamberPos + Vector3.new(7, 5, 0)), isl.shoreColor, Enum.Material.Slate)
+	makePart(parent, "SecretWallB", Vector3.new(16, 12, 2), CFrame.new(chamberPos + Vector3.new(0, 5, -7)), isl.shoreColor, Enum.Material.Slate)
+	makePart(parent, "SecretRoof", Vector3.new(16, 2, 16), CFrame.new(chamberPos + Vector3.new(0, 11.5, 0)), isl.shoreColor, Enum.Material.Slate)
 
 	-- Flush illusory walk-through front wall!
-	local fakeWall = makePart(parent, "FakeWall", Vector3.new(12, 11, 1.4), CFrame.new(chamberPos + Vector3.new(0, 5, 7)), isl.shoreColor, Enum.Material.Rock)
+	local fakeWall = makePart(parent, "FakeWall", Vector3.new(12, 11, 1.4), CFrame.new(chamberPos + Vector3.new(0, 5, 7)), isl.shoreColor, Enum.Material.Slate)
 	fakeWall.CanCollide = false
 	CollectionService:AddTag(fakeWall, "FakeWall")
 
@@ -425,14 +425,13 @@ function WorldBuilder.build()
 	table.clear(WorldBuilder.ISLAND_BOSS_SPAWNS)
 	table.clear(WorldBuilder.FRUIT_SPAWN_TREES)
 
-	-- PBR Future Lighting & Atmosphere
-	Lighting.Technology = Enum.Technology.Future
+	-- Atmosphere (Lighting.Technology is set via default.project.json because it is not scriptable at runtime)
 	if not Lighting:FindFirstChildOfClass("Atmosphere") then
 		local atmo = Instance.new("Atmosphere")
-		atmo.Density = 0.28
+		atmo.Density = 0.22
 		atmo.Offset = 0.2
-		atmo.Glare = 0.2
-		atmo.Haze = 1.4
+		atmo.Glare = 0.08
+		atmo.Haze = 0.9
 		atmo.Parent = Lighting
 	end
 
