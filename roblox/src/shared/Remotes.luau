@@ -23,6 +23,8 @@ local EVENT_NAMES = {
 	"TitleAction",        -- Client -> Server: Equip, Unequip, TogglePlainWhite (Title Specialist NPC only)
 	"TitleUnlocked",      -- Server -> Client: Non-vocal Blox-Fruits slide-in Title Unlocked banner
 	"PromoCodeAction",    -- Client -> Server: Redeem ("FIRSTSEA", "VERITBOOST", "TAROTS500", "STATRESET", "AURA2X")
+	"FeatureAction",      -- Client -> Server: EquipAccessory, RollPassive, RollLineage, BuyAuraColor, ClaimDaily, ClaimChest
+	"ServerTicker",       -- Server -> AllClients: Boss kills, Mythical pulls, Wild Fruit Notifier radar
 	"ToastMessage",       -- Server -> Client: { text = string, color = Color3? }
 }
 

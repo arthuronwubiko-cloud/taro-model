@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local Islands = require(Shared:WaitForChild("Islands"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
+local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
 local WeaponsCatalog = require(Shared:WaitForChild("WeaponsCatalog"))
 local TingenHarborGrapple = require(Shared:WaitForChild("TingenHarborGrapple"))
 local Fruits = Shared:WaitForChild("Fruits")
@@ -31,6 +32,17 @@ local TitleService = require(script.Parent:WaitForChild("TitleService"))
 
 -- 1. Boot Remotes, World, Clock, Wild Fruit Trees & Humanoid Enemies
 Remotes.getFolder()
+
+-- #3 Treasure Chest Reward Callback
+WorldBuilder.onChestOpened = function(player: Player, tier: string, verits: number, tarots: number)
+	local session = PlayerDataService.getSession(player)
+	if not session then return end
+	session.profile.verits += verits
+	session.profile.tarots += tarots
+	session.dirty = true
+	PlayerDataService.notify(player, string.format("%s CHEST OPENED! +%d V|%s", string.upper(tier), verits, if tarots > 0 then (" +" .. tostring(tarots) .. " Tarots") else ""), Color3.fromRGB(255, 212, 72))
+	PlayerDataService.syncClient(player)
+end
 
 local function safeBoot(label: string, fn: () -> ())
 	local ok, err = xpcall(fn, debug.traceback)
@@ -597,6 +609,131 @@ Remotes.getEvent("PromoCodeAction").OnServerEvent:Connect(function(player: Playe
 	PlayerDataService.applyDerivedStats(player, true)
 	PlayerDataService.notify(player, "CODE REDEEMED (" .. code .. "): " .. rewardText, Color3.fromRGB(102, 238, 162))
 	PlayerDataService.syncClient(player)
+end)
+
+-- 10b. Blox Fruits & King Legacy Feature Actions (Passives #20, Lineages #21, Aura Colors #22, Daily #49, Conqueror #31, FlashStep #6)
+local conquerorCooldowns: { [Player]: number } = {}
+local flashStepCooldowns: { [Player]: number } = {}
+
+Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player, payload: any)
+	if typeof(payload) ~= "table" then return end
+	local session = PlayerDataService.getSession(player)
+	if not session then return end
+	local p = session.profile :: any
+	local action = payload.action
+	local now = os.clock()
+
+	if action == "ConquerorBurst" then
+		-- #31 Conqueror's Aura Shockwave (H)
+		if now < (conquerorCooldowns[player] or 0) then
+			PlayerDataService.notify(player, string.format("Conqueror's Aura recharging (%.1fs)", (conquerorCooldowns[player] or 0) - now), Color3.fromRGB(255, 168, 92))
+			return
+		end
+		if session.energy < 25 then return end
+		session.energy -= 25
+		conquerorCooldowns[player] = now + 18
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp then
+			Remotes.getEvent("CombatFeedback"):FireAllClients({
+				kind = "ImpactBurst",
+				position = hrp.Position,
+				radius = 55,
+				color = Color3.fromRGB(186, 48, 255),
+			})
+			local stunned = 0
+			for _, enemy in ipairs(findEnemiesInRadius(hrp.Position, 65)) do
+				enemy.staggeredUntil = now + 3.0
+				EnemyAIServer.damageEnemy(enemy, player, 28 + session.profile.level * 1.4, "melee:combat", true, "CONQUEROR!")
+				stunned += 1
+			end
+			PlayerDataService.notify(player, string.format("CONQUEROR'S AURA BURST! (%d foes overwhelmed)", stunned), Color3.fromRGB(212, 132, 255))
+		end
+		PlayerDataService.syncClient(player)
+
+	elseif action == "FlashStep" and typeof(payload.targetPos) == "Vector3" then
+		-- #6 Flash-Step (Soru / T)
+		if now < (flashStepCooldowns[player] or 0) then return end
+		if session.energy < 12 then return end
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hrp then return end
+		local delta = payload.targetPos - hrp.Position
+		if delta.Magnitude > 78 then
+			delta = delta.Unit * 78
+		end
+		session.energy -= 12
+		flashStepCooldowns[player] = now + 5.5
+		Remotes.getEvent("CombatFeedback"):FireAllClients({ kind = "DodgeFlash", position = hrp.Position })
+		char:PivotTo(CFrame.new(hrp.Position + delta, hrp.Position + delta + hrp.CFrame.LookVector))
+		Remotes.getEvent("CombatFeedback"):FireAllClients({ kind = "DodgeFlash", position = hrp.Position })
+		PlayerDataService.syncClient(player)
+
+	elseif action == "RollPassive" then
+		-- #20 Rollable Combat Passive (100 Tarots)
+		if session.profile.tarots < 100 then
+			PlayerDataService.notify(player, "Need 100 Tarots to roll a Combat Passive!", Color3.fromRGB(255, 132, 132))
+			return
+		end
+		session.profile.tarots -= 100
+		local pickId = AccessoriesAndPassives.PASSIVE_ORDER[math.random(1, #AccessoriesAndPassives.PASSIVE_ORDER)]
+		p.activePassiveId = pickId
+		local def = AccessoriesAndPassives.getPassive(pickId)
+		session.dirty = true
+		PlayerDataService.notify(player, "ROLLED PASSIVE: " .. (if def then def.name else pickId) .. "!", if def then def.color else Color3.new(1, 1, 1))
+		PlayerDataService.syncClient(player)
+
+	elseif action == "RollLineage" then
+		-- #21 Rollable Lineage / Race (100 Tarots)
+		if session.profile.tarots < 100 then
+			PlayerDataService.notify(player, "Need 100 Tarots to reroll Lineage!", Color3.fromRGB(255, 132, 132))
+			return
+		end
+		session.profile.tarots -= 100
+		local pickId = AccessoriesAndPassives.LINEAGE_ORDER[math.random(1, #AccessoriesAndPassives.LINEAGE_ORDER)]
+		p.lineageId = pickId
+		p.lineageTier = math.max(1, p.lineageTier or 1)
+		local def = AccessoriesAndPassives.getLineage(pickId)
+		session.dirty = true
+		PlayerDataService.applyDerivedStats(player, false)
+		PlayerDataService.notify(player, "LINEAGE AWAKENED: " .. def.name .. " (V" .. tostring(p.lineageTier) .. ")!", def.color)
+		PlayerDataService.syncClient(player)
+
+	elseif action == "BuyAuraColor" and typeof(payload.colorId) == "string" then
+		-- #22 Custom Busoshoku Aura Color
+		local def = AccessoriesAndPassives.AURA_COLORS[payload.colorId]
+		if not def then return end
+		p.ownedAuraColors = p.ownedAuraColors or { obsidian = true }
+		if not p.ownedAuraColors[def.id] then
+			if session.profile.tarots < def.tarotCost then
+				PlayerDataService.notify(player, string.format("Need %d Tarots for %s Aura!", def.tarotCost, def.name), Color3.fromRGB(255, 132, 132))
+				return
+			end
+			session.profile.tarots -= def.tarotCost
+			p.ownedAuraColors[def.id] = true
+		end
+		p.activeAuraColorId = def.id
+		session.dirty = true
+		PlayerDataService.updateVisuals(player)
+		PlayerDataService.notify(player, "AURA COLOR EQUIPPED: " .. def.name, def.color)
+		PlayerDataService.syncClient(player)
+
+	elseif action == "ClaimDaily" then
+		-- #49 7-Day Daily Login Reward
+		local today = math.floor(os.time() / 86400)
+		if p.lastDailyClaimDay == today then
+			PlayerDataService.notify(player, "Daily Reward already claimed today! Come back tomorrow.", Color3.fromRGB(255, 186, 92))
+			return
+		end
+		p.dailyStreak = ((p.dailyStreak or 0) % 7) + 1
+		p.lastDailyClaimDay = today
+		local rew = AccessoriesAndPassives.DAILY_REWARDS[p.dailyStreak]
+		session.profile.verits += rew.verits
+		session.profile.tarots += rew.tarots
+		session.dirty = true
+		PlayerDataService.notify(player, "DAILY REWARD CLAIMED: " .. rew.label, Color3.fromRGB(102, 238, 162))
+		PlayerDataService.syncClient(player)
+	end
 end)
 
 -- 11. Single Merged Blue Energy Regen + Sprint Drain + Auto-Save Loop

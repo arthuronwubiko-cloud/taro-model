@@ -20,9 +20,16 @@ export type ClockSnapshot = {
 	isNight: boolean,
 	clockTime: number,       -- 0..24
 	secondsRemainingInDay: number,
+	moonPhase: string,       -- 8-phase Lunar Cycle (#44)
+	isFullMoon: boolean,
 	activePhenomenonId: string?,
 	activePhenomenonName: string?,
 	activePhenomenonCenter: Vector3?,
+}
+
+local MOON_PHASES = {
+	"New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous",
+	"Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent",
 }
 
 local PhenomenaClockService = {}
@@ -72,12 +79,16 @@ function PhenomenaClockService.getSnapshot(): ClockSnapshot
 	-- Map 0..1200s -> 6:00..18:00 Daylight, 1200..2400s -> 18:00..30:00 (wrapping 0..24) Nighttime
 	local clockTime = (6 + (secInDay / DAY_LENGTH_SEC) * 24) % 24
 	local ph = getPhenomenonForDay(daySlot, elapsed)
+	local moonIdx = (dayIndex % 8) + 1
+	local moonPhase = MOON_PHASES[moonIdx]
 
 	return {
 		daySlot = daySlot,
 		isNight = isNight,
 		clockTime = clockTime,
 		secondsRemainingInDay = math.floor(DAY_LENGTH_SEC - secInDay),
+		moonPhase = moonPhase,
+		isFullMoon = isNight and moonIdx == 5,
 		activePhenomenonId = if ph then ph.id else nil,
 		activePhenomenonName = if ph then ph.name else nil,
 		activePhenomenonCenter = if ph then ph.center else nil,

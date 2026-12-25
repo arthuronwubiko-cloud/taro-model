@@ -168,6 +168,18 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		combatEvent:FireServer({ action = "ToggleBuso" })
 	elseif input.KeyCode == Enum.KeyCode.K then
 		combatEvent:FireServer({ action = "ToggleInstinct" })
+	elseif input.KeyCode == Enum.KeyCode.T then
+		-- #6 Flash-Step (Soru / T) toward camera/crosshair direction
+		local ch = player.Character
+		local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
+		local cam = Workspace.CurrentCamera
+		if hrp and hrp:IsA("BasePart") and cam then
+			local targetPos = hrp.Position + cam.CFrame.LookVector * 65
+			Remotes.getEvent("FeatureAction"):FireServer({ action = "FlashStep", targetPos = targetPos })
+		end
+	elseif input.KeyCode == Enum.KeyCode.H then
+		-- #31 Conqueror's Aura Shockwave Burst (H)
+		Remotes.getEvent("FeatureAction"):FireServer({ action = "ConquerorBurst" })
 	elseif input.KeyCode == Enum.KeyCode.Z then
 		combatEvent:FireServer({ action = "Skill", key = "Z" })
 	elseif input.KeyCode == Enum.KeyCode.X then
@@ -180,6 +192,51 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		combatEvent:FireServer({ action = "Skill", key = "F" })
 	elseif input.KeyCode == Enum.KeyCode.G then
 		combatEvent:FireServer({ action = "Skill", key = "G" })
+	end
+end)
+
+-- #5 Multi-Jump Air-Walk (Geppo) with Glowing Expanding Air-Step Rings!
+local airJumpsUsed = 0
+local MAX_AIR_JUMPS = 6
+local lastAirJump = 0
+
+local function spawnGeppoRing(pos: Vector3)
+	local ring = Instance.new("Part")
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.18, 3.2, 3.2)
+	ring.Color = Color3.fromRGB(224, 244, 255)
+	ring.Material = Enum.Material.Neon
+	ring.Transparency = 0.25
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CFrame = CFrame.new(pos - Vector3.new(0, 2.8, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Parent = Workspace
+	TweenService:Create(ring, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.08, 8.5, 8.5),
+		Transparency = 1,
+	}):Play()
+	task.delay(0.35, function()
+		if ring.Parent then ring:Destroy() end
+	end)
+end
+
+UserInputService.JumpRequest:Connect(function()
+	local ch = player.Character
+	local hum = if ch then ch:FindFirstChildOfClass("Humanoid") else nil
+	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
+	if not hum or not hrp or not hrp:IsA("BasePart") or hum.Health <= 0 then return end
+	local st = hum:GetState()
+	if st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping then
+		local now = os.clock()
+		if airJumpsUsed < MAX_AIR_JUMPS and (now - lastAirJump) > 0.22 then
+			airJumpsUsed += 1
+			lastAirJump = now
+			hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 54, hrp.AssemblyLinearVelocity.Z)
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+			spawnGeppoRing(hrp.Position)
+		end
+	else
+		airJumpsUsed = 0
 	end
 end)
 

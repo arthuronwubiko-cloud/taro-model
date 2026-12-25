@@ -15,6 +15,9 @@ local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local Islands = require(Shared:WaitForChild("Islands"))
 local MobScalingFormula = require(Shared:WaitForChild("MobScalingFormula"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
+local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
+local Fruits = Shared:WaitForChild("Fruits")
+local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local NpcRigBuilder = require(script.Parent:WaitForChild("NpcRigBuilder"))
@@ -212,12 +215,25 @@ local function applyEnemyStrike(enemy: EnemyInstance, strikePos: Vector3, radius
 		if hum and hrp and session and hum.Health > 0 then
 			local dist = (Vector3.new(hrp.Position.X, strikePos.Y, hrp.Position.Z) - strikePos).Magnitude
 			if dist <= radius then
-				-- 1. Observation Haki Instinct Auto-Dodge
-				if session.instinctActive and session.instinctDodges > 0 then
-					session.instinctDodges -= 1
-					PlayerDataService.notify(player, string.format("INSTINCT DODGE! (%d/4 left)", session.instinctDodges), Color3.fromRGB(128, 224, 255))
-					PlayerDataService.syncClient(player)
-				-- 2. Critical Parry (R)
+				-- 1. True Logia Elemental Reflex (#8 — auto-dodge lower-level non-Haki mobs; Bosses always pierce!)
+				local activeFruit = if session.profile.activeDevilFruitId then DevilFruitRegistry.get(session.profile.activeDevilFruitId) else nil
+				if activeFruit and activeFruit.family == "Logia" and not enemy.hasAutoHaki and session.profile.level >= enemy.level then
+					PlayerDataService.notify(player, "ELEMENTAL REFLEX! (" .. activeFruit.name .. ")", activeFruit.color)
+					Remotes.getEvent("CombatFeedback"):FireClient(player, { kind = "DodgeFlash", position = hrp.Position })
+				-- 2. Observation Haki Instinct Auto-Dodge (with #15 Boss Instinct Break!)
+				elseif session.instinctActive and session.instinctDodges > 0 then
+					if enemy.isBoss and math.random() < 0.35 then
+						session.instinctActive = false
+						session.instinctDodges = 0
+						PlayerDataService.notify(player, "INSTINCT BROKEN BY BOSS!", Color3.fromRGB(255, 82, 82))
+						hum:TakeDamage(math.max(1, math.floor(damage * 0.75)))
+						PlayerDataService.syncClient(player)
+					else
+						session.instinctDodges -= 1
+						PlayerDataService.notify(player, string.format("INSTINCT DODGE! (%d/4 left)", session.instinctDodges), Color3.fromRGB(128, 224, 255))
+						PlayerDataService.syncClient(player)
+					end
+				-- 3. Critical Parry (R)
 				elseif now <= session.parryUntil then
 					session.parryUntil = 0
 					session.profile.parriesLanded += 1
@@ -228,15 +244,19 @@ local function applyEnemyStrike(enemy: EnemyInstance, strikePos: Vector3, radius
 					PlayerDataService.notify(player, "CRITICAL PARRY! Enemy Staggered!", Color3.fromRGB(255, 224, 96))
 					Remotes.getEvent("CombatFeedback"):FireAllClients({ kind = "ParryFlash", position = hrp.Position })
 					PlayerDataService.syncClient(player)
-				-- 3. Dash i-Frames (Q)
+				-- 4. Dash i-Frames (Q)
 				elseif now <= session.iframeUntil then
 					PlayerDataService.notify(player, "PERFECT DODGE!", Color3.fromRGB(98, 232, 255))
 					Remotes.getEvent("CombatFeedback"):FireClient(player, { kind = "DodgeFlash", position = hrp.Position })
-				-- 4. Normal Hit (Boss Auto-Haki pierces Logia immunity!)
+				-- 5. Normal Hit (Boss Auto-Haki pierces Logia immunity!)
 				else
 					local derived = StatConfig.computeDerived(session.profile.stats)
 					local dr = if session.busoActive then (0.15 + derived.hakiCoatingBonus * 0.5) else 0
 					local mitigated = math.max(1, math.floor(damage * (1 - math.min(dr, 0.65)) + 0.5))
+					-- #20 Reflect Strike passive
+					if (session.profile :: any).activePassiveId == "reflect_strike" then
+						EnemyAIServer.damageEnemy(enemy, player, mitigated * 0.12, "melee:combat", false, "REFLECT!")
+					end
 					hum:TakeDamage(mitigated)
 					PlayerDataService.syncClient(player)
 				end
@@ -251,6 +271,12 @@ local function runLoop(enemy: EnemyInstance)
 			task.wait(0.28)
 			if not enemy.alive then break end
 			local now = os.clock()
+			-- #36 Mob Leash-Back & Anti-Kite Reset (never dragged into ocean!)
+			if enemy.root.Position.Y < -2 or (enemy.root.Position - enemy.homePos).Magnitude > 90 then
+				enemy.model:PivotTo(CFrame.new(enemy.homePos + Vector3.new(0, 3, 0)))
+				enemy.humanoid:MoveTo(enemy.homePos)
+				continue
+			end
 			if now < enemy.staggeredUntil then
 				enemy.humanoid:MoveTo(enemy.root.Position)
 				continue

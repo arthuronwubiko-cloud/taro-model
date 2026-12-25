@@ -24,6 +24,7 @@ local WorldBuilder = {}
 WorldBuilder.ISLAND_MOB_SPAWNS = {} :: { [number]: { Vector3 } }
 WorldBuilder.ISLAND_BOSS_SPAWNS = {} :: { [number]: Vector3 }
 WorldBuilder.FRUIT_SPAWN_TREES = {} :: { Vector3 }
+WorldBuilder.onChestOpened = nil :: ((player: Player, tier: string, verits: number, tarots: number) -> ())?
 
 local function makePart(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material): Part
 	local p = Instance.new("Part")
@@ -380,13 +381,62 @@ local function populateIslandTownAndNature(folder: Instance, isl: Islands.Island
 		local ang = (t / 10) * math.pi * 2 + (isl.seed * 0.19)
 		local dist = r * (0.55 + (t % 2) * 0.16)
 		local tPos = isl.center + Vector3.new(math.cos(ang) * dist, groundY, math.sin(ang) * dist)
-		-- Keep the dock entrance clear
 		if (tPos - plazaPos).Magnitude > 26 then
 			addScenicTree(folder, tPos, leafCol, 0.9 + (t % 3) * 0.18)
 		end
 	end
 	addFruitTree(folder, isl.center + rightDir * (r * 0.56) + Vector3.new(0, groundY, 0), leafCol)
 	addFruitTree(folder, isl.center - rightDir * (r * 0.56) + Vector3.new(0, groundY, 0), leafCol)
+
+	-- #3 Interactive Hidden Treasure Chests (Bronze / Silver / Gold — respawn on timer!)
+	local chestTiers = {
+		{ tier = "Bronze", col = Color3.fromRGB(168, 108, 54), verits = 400 + isl.index * 180, tarots = 0, pos = leftHousePos + rightDir * 12 + Vector3.new(0, 1.4, 0), respawn = 90 },
+		{ tier = "Silver", col = Color3.fromRGB(204, 214, 228), verits = 900 + isl.index * 360, tarots = 5, pos = towerPos + dockDir * 9 + Vector3.new(0, 1.4, 0), respawn = 150 },
+		{ tier = "Gold", col = Color3.fromRGB(255, 206, 58), verits = 2000 + isl.index * 720, tarots = 18, pos = isl.center - dockDir * (r * 0.52) + rightDir * 14 + Vector3.new(0, 12.2, 0), respawn = 240 },
+	}
+	for _, ch in ipairs(chestTiers) do
+		local chest = makePart(folder, ch.tier .. "Chest", Vector3.new(3.6, 2.4, 2.6), CFrame.new(ch.pos), ch.col, Enum.Material.Metal)
+		local lid = makePart(folder, ch.tier .. "ChestTrim", Vector3.new(3.8, 0.5, 2.8), CFrame.new(ch.pos + Vector3.new(0, 1.1, 0)), Color3.fromRGB(48, 36, 28), Enum.Material.WoodPlanks)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText = "Open " .. ch.tier .. " Chest"
+		prompt.ObjectText = string.format("+%d V|%s", ch.verits, if ch.tarots > 0 then (" +" .. tostring(ch.tarots) .. " Tarots") else "")
+		prompt.KeyboardCode = Enum.KeyCode.E
+		prompt.HoldDuration = 0.25
+		prompt.MaxActivationDistance = 12
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = chest
+		local onCooldown = false
+		prompt.Triggered:Connect(function(player: Player)
+			if onCooldown then return end
+			onCooldown = true
+			chest.Transparency = 0.85
+			lid.Transparency = 0.85
+			prompt.Enabled = false
+			if WorldBuilder.onChestOpened then
+				WorldBuilder.onChestOpened(player, ch.tier, ch.verits, ch.tarots)
+			end
+			task.delay(ch.respawn, function()
+				if chest.Parent then
+					chest.Transparency = 0
+					lid.Transparency = 0
+					prompt.Enabled = true
+					onCooldown = false
+				end
+			end)
+		end)
+	end
+
+	-- #43 Astral Fast-Travel Portal on key hub islands (#1, #6, #12, #20)
+	if isl.index == 1 or isl.index == 6 or isl.index == 12 or isl.index == 20 then
+		local portalPos = plazaPos - dockDir * 16 + Vector3.new(0, 5.5, 0)
+		makePart(folder, "PortalPillarL", Vector3.new(2.2, 12, 2.2), CFrame.new(portalPos - rightDir * 5.2), Color3.fromRGB(224, 218, 238), Enum.Material.Marble)
+		makePart(folder, "PortalPillarR", Vector3.new(2.2, 12, 2.2), CFrame.new(portalPos + rightDir * 5.2), Color3.fromRGB(224, 218, 238), Enum.Material.Marble)
+		makePart(folder, "PortalArch", Vector3.new(13, 2.2, 2.6), CFrame.new(portalPos + Vector3.new(0, 6.2, 0)), Color3.fromRGB(245, 206, 98), Enum.Material.Metal)
+		local gate = makePart(folder, "AstralGate", Vector3.new(8.5, 10.5, 0.8), CFrame.lookAt(portalPos, plazaPos), Color3.fromRGB(92, 212, 255), Enum.Material.Neon)
+		gate.Transparency = 0.35
+		gate.CanCollide = false
+		addPrompt(gate, "Astral Warp", "JourneyMap Fast-Travel Gate", "JourneyMap", { islandIndex = isl.index })
+	end
 end
 
 -- =========================================================================

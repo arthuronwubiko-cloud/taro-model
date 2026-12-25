@@ -15,6 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
 local MobScalingFormula = require(Shared:WaitForChild("MobScalingFormula"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
+local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
 local WeaponsCatalog = require(Shared:WaitForChild("WeaponsCatalog"))
 local TingenHarborGrapple = require(Shared:WaitForChild("TingenHarborGrapple"))
 local TitleRegistry = require(Shared:WaitForChild("TitleRegistry"))
@@ -759,6 +760,40 @@ function HudAndMenus.openModal(name: string, meta: any?)
 	elseif name == "Titles" then renderTitlesModal()
 	elseif name == "Codes" then renderCodesModal()
 	elseif name == "JourneyMap" then renderJourneyMapModal()
+	elseif name == "Powers" then
+		clearChildren(modalContent)
+		local sc = makeScroller(modalContent)
+		local p: any = (latestState and latestState.profile) or {}
+		local lin = AccessoriesAndPassives.getLineage(p.lineageId)
+		local pas = AccessoriesAndPassives.getPassive(p.activePassiveId)
+		local auraCol = AccessoriesAndPassives.getAuraColor(p.activeAuraColorId)
+		modalTitle.Text = "POWERS, LINEAGE, AURA COLORS & DAILY STREAK"
+		modalSub.Text = string.format("Lineage: %s | Passive: %s | Aura: %s | Controls: [Space x6] Geppo · [T] Flash-Step · [H] Conqueror Burst", lin.name, if pas then pas.name else "None", auraCol.name)
+
+		local function addActionRow(text: string, bg: Color3, col: Color3, payload: { [string]: any })
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.new(1, -8, 0, 44)
+			btn.BackgroundColor3 = bg
+			btn.Font = Enum.Font.GothamBold
+			btn.TextSize = 13
+			btn.TextColor3 = col
+			btn.Text = text
+			btn.Parent = sc
+			styleCorner(btn, 6)
+			styleStroke(btn, col, 1.3)
+			btn.MouseButton1Click:Connect(function()
+				Remotes.getEvent("FeatureAction"):FireServer(payload)
+			end)
+		end
+
+		addActionRow("CLAIM 7-DAY DAILY LOGIN REWARD (Verits V| + Tarots)", Color3.fromRGB(28, 72, 48), Color3.fromRGB(118, 255, 168), { action = "ClaimDaily" })
+		addActionRow("ROLL COMBAT PASSIVE (100 Tarots) — Current: " .. (if pas then (pas.name .. " — " .. pas.desc) else "None"), Color3.fromRGB(48, 32, 74), Color3.fromRGB(218, 168, 255), { action = "RollPassive" })
+		addActionRow("ROLL LINEAGE / RACE (100 Tarots) — Current: " .. lin.name .. " (" .. lin.v1Desc .. ")", Color3.fromRGB(28, 48, 74), lin.color, { action = "RollLineage" })
+
+		for _, cid in ipairs(AccessoriesAndPassives.AURA_COLOR_ORDER) do
+			local cdef = AccessoriesAndPassives.AURA_COLORS[cid]
+			addActionRow(string.format("BUSO AURA COLOR: %s (%d Tarots) — CLICK TO BUY/EQUIP", cdef.name, cdef.tarotCost), Color3.fromRGB(26, 28, 40), cdef.color, { action = "BuyAuraColor", colorId = cid })
+		end
 	else renderStationModal(name, meta) end
 end
 
@@ -1153,6 +1188,7 @@ function HudAndMenus.init()
 		{ label = "Items / Bag", key = "Items" },
 		{ label = "Pathway", key = "Pathways" },
 		{ label = "Titles", key = "Titles" },
+		{ label = "Powers/Daily", key = "Powers" },
 		{ label = "Codes", key = "Codes" },
 		{ label = "JourneyMap", key = "JourneyMap" },
 		{ label = "Settings", key = "Settings" },
