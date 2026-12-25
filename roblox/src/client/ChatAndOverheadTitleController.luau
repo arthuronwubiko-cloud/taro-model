@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TextChatService = game:GetService("TextChatService")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
@@ -17,13 +18,37 @@ local TitleRegistry = require(Shared:WaitForChild("TitleRegistry"))
 
 local ChatAndOverheadTitleController = {}
 
-local shimmerGradients: { UIGradient } = {}
+local CHAT_SHIMMER_CAP = 40
+local OVERHEAD_MAX_DISTANCE = 140
 
-local function applyShimmer(parent: GuiObject, hex1: string, hex2: string)
+-- Fixed 40-entry ring buffer for chat UIGradient shimmers (drops/destroys oldest)
+local chatShimmerRing: { UIGradient? } = {}
+local chatRingHead = 1
+
+-- Overhead BillboardGui shimmers keyed by Player so camera distance > 140 studs is skipped
+type OverheadShimmerEntry = {
+	grad: UIGradient,
+	head: BasePart,
+}
+local overheadShimmers: { [Player]: OverheadShimmerEntry } = {}
+
+-- Active unlock-banner shimmers (auto-pruned when banner is destroyed)
+local bannerShimmers: { UIGradient } = {}
+
+local function pushChatShimmer(grad: UIGradient)
+	local evicted = chatShimmerRing[chatRingHead]
+	if evicted and evicted ~= grad and evicted.Parent then
+		evicted:Destroy()
+	end
+	chatShimmerRing[chatRingHead] = grad
+	chatRingHead = (chatRingHead % CHAT_SHIMMER_CAP) + 1
+end
+
+local function createShimmerGradient(parent: Instance, hex1: string, hex2: string): UIGradient?
 	local old = parent:FindFirstChildOfClass("UIGradient")
 	if old then old:Destroy() end
 	if hex2 == "" then
-		return
+		return nil
 	end
 	local c1 = TitleRegistry.hexToColor3(hex1)
 	local c2 = TitleRegistry.hexToColor3(hex2)
@@ -34,13 +59,23 @@ local function applyShimmer(parent: GuiObject, hex1: string, hex2: string)
 		ColorSequenceKeypoint.new(1, c1),
 	})
 	grad.Parent = parent
-	table.insert(shimmerGradients, grad)
+	return grad
+end
+
+local function applyBannerShimmer(parent: GuiObject, hex1: string, hex2: string)
+	local grad = createShimmerGradient(parent, hex1, hex2)
+	if grad then
+		table.insert(bannerShimmers, grad)
+	end
 end
 
 -- 1. Dedicated OverheadTitleGui above every player's Head (MaxDistance = 140)
 local function updatePlayerOverhead(targetPlayer: Player)
 	local char = targetPlayer.Character
-	if not char then return end
+	if not char then
+		overheadShimmers[targetPlayer] = nil
+		return
+	end
 	local head = char:FindFirstChild("Head")
 	if not head or not head:IsA("BasePart") then return end
 
@@ -50,6 +85,7 @@ local function updatePlayerOverhead(targetPlayer: Player)
 
 	local existing = head:FindFirstChild("OverheadTitleGui") :: BillboardGui?
 	if titleText == "" then
+		overheadShimmers[targetPlayer] = nil
 		if existing then existing:Destroy() end
 		return
 	end
@@ -60,7 +96,7 @@ local function updatePlayerOverhead(targetPlayer: Player)
 		existing.Size = UDim2.fromOffset(260, 32)
 		existing.StudsOffset = Vector3.new(0, 2.7, 0)
 		existing.AlwaysOnTop = false
-		existing.MaxDistance = 140
+		existing.MaxDistance = OVERHEAD_MAX_DISTANCE
 		existing.Adornee = head
 		existing.Parent = head
 
@@ -70,7 +106,7 @@ local function updatePlayerOverhead(targetPlayer: Player)
 		lbl.BackgroundTransparency = 1
 		lbl.Font = Enum.Font.GothamBlack
 		lbl.TextScaled = true
-		lbl.TextStrokeTransparency = 0.2
+		lbl.TextStrokeTransparency = 0.25
 		lbl.Parent = existing
 	end
 
@@ -78,7 +114,12 @@ local function updatePlayerOverhead(targetPlayer: Player)
 	if lbl then
 		lbl.Text = "[" .. titleText .. "]"
 		lbl.TextColor3 = if gradHex2 ~= "" then Color3.new(1, 1, 1) else TitleRegistry.hexToColor3(titleHex)
-		applyShimmer(lbl, titleHex, gradHex2)
+		local grad = createShimmerGradient(lbl, titleHex, gradHex2)
+		if grad then
+			overheadShimmers[targetPlayer] = { grad = grad, head = head }
+		else
+			overheadShimmers[targetPlayer] = nil
+		end
 	end
 end
 
@@ -130,7 +171,7 @@ local function initTextChat()
 		return props
 	end
 
-	-- Animated UIGradient shimmer on Mythical / Arch-Sequence chat prefixes
+	-- Animated UIGradient shimmer on Mythical / Arch-Sequence chat prefixes (capped at 40-entry ring buffer)
 	TextChatService.OnChatWindowAdded = function(message: TextChatMessage): ChatWindowMessageProperties
 		local props = Instance.new("ChatWindowMessageProperties")
 		if message.TextSource then
@@ -149,7 +190,7 @@ local function initTextChat()
 						ColorSequenceKeypoint.new(1, c1),
 					})
 					grad.Parent = prefixProps
-					table.insert(shimmerGradients, grad)
+					pushChatShimmer(grad)
 					props.PrefixTextProperties = prefixProps
 				end
 			end
@@ -192,6 +233,7 @@ local function showUnlockBanner(payload: any)
 	sub.BackgroundTransparency = 1
 	sub.Font = Enum.Font.GothamBlack
 	sub.TextSize = 12
+	sub.TextStrokeTransparency = 1
 	sub.TextColor3 = Color3.fromRGB(245, 206, 98)
 	sub.Text = "TITLE UNLOCKED"
 	sub.Parent = banner
@@ -202,11 +244,12 @@ local function showUnlockBanner(payload: any)
 	main.BackgroundTransparency = 1
 	main.Font = Enum.Font.GothamBlack
 	main.TextSize = 18
+	main.TextStrokeTransparency = 1
 	main.TextColor3 = if payload.gradientHex2 then Color3.new(1, 1, 1) else TitleRegistry.hexToColor3(tostring(payload.hex or "#FFFFFF"))
 	main.Text = string.format("[%s] %s", tostring(payload.number or ""), tostring(payload.name or ""))
 	main.Parent = banner
 	if typeof(payload.gradientHex2) == "string" and payload.gradientHex2 ~= "" then
-		applyShimmer(main, tostring(payload.hex or "#FFD700"), payload.gradientHex2)
+		applyBannerShimmer(main, tostring(payload.hex or "#FFD700"), payload.gradientHex2)
 	end
 
 	-- Non-vocal crystalline chime SFX
@@ -238,21 +281,46 @@ function ChatAndOverheadTitleController.init()
 	initTextChat()
 
 	Players.PlayerAdded:Connect(watchPlayer)
+	Players.PlayerRemoving:Connect(function(leaving: Player)
+		overheadShimmers[leaving] = nil
+	end)
 	for _, p in ipairs(Players:GetPlayers()) do
 		watchPlayer(p)
 	end
 
 	Remotes.getEvent("TitleUnlocked").OnClientEvent:Connect(showUnlockBanner)
 
-	-- Animate shimmer gradients smoothly
+	-- Animate capped chat ring buffer, active banners, and <= 140-stud overhead gradients
 	RunService.RenderStepped:Connect(function()
-		local offset = math.sin(os.clock() * 1.8) * 0.45
-		for i = #shimmerGradients, 1, -1 do
-			local g = shimmerGradients[i]
+		local offsetVec = Vector2.new(math.sin(os.clock() * 1.8) * 0.45, 0)
+
+		for i = 1, CHAT_SHIMMER_CAP do
+			local g = chatShimmerRing[i]
+			if g then
+				if g.Parent then
+					g.Offset = offsetVec
+				else
+					chatShimmerRing[i] = nil
+				end
+			end
+		end
+
+		local cam = Workspace.CurrentCamera
+		local camPos = if cam then cam.CFrame.Position else nil
+		for targetPlayer, entry in pairs(overheadShimmers) do
+			if not entry.grad.Parent or not entry.head.Parent then
+				overheadShimmers[targetPlayer] = nil
+			elseif camPos and (entry.head.Position - camPos).Magnitude <= OVERHEAD_MAX_DISTANCE then
+				entry.grad.Offset = offsetVec
+			end
+		end
+
+		for i = #bannerShimmers, 1, -1 do
+			local g = bannerShimmers[i]
 			if g and g.Parent then
-				g.Offset = Vector2.new(offset, 0)
+				g.Offset = offsetVec
 			else
-				table.remove(shimmerGradients, i)
+				table.remove(bannerShimmers, i)
 			end
 		end
 	end)

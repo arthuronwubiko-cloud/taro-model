@@ -9,9 +9,12 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local Islands = require(Shared:WaitForChild("Islands"))
 local MobScalingFormula = require(Shared:WaitForChild("MobScalingFormula"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
@@ -41,6 +44,61 @@ local fastMode = false
 local settingsLoadedFromServer = false
 local mobileSprintOn = false
 local zoanFormOn = false
+local zoanFormName = "Base"
+local localEnergy = 100
+local mobileBlockHeld = false
+local hasActiveQuest = false
+local lastSkillSig = ""
+
+local function getGrappleController(): any
+	local mod = script.Parent and script.Parent:FindFirstChild("GrappleController")
+	if not mod then return nil end
+	local ok, ctrl = pcall(require, mod)
+	return if ok then ctrl else nil
+end
+
+local function getVfxController(): any
+	local mod = script.Parent and script.Parent:FindFirstChild("VfxController")
+	if not mod then return nil end
+	local ok, ctrl = pcall(require, mod)
+	return if ok then ctrl else nil
+end
+
+-- Deterministic 4-hour LCG Fruit Stock fallback (synced with os.time() 4h window)
+local function getFourHourFruitStock(): { any }
+	local playable = DevilFruitRegistry.PLAYABLE
+	if not playable or #playable == 0 then return {} end
+	local bucket = math.floor(os.time() / 14400)
+	local seed = (bucket * 1103515245 + 12345) % 2147483648
+	local picked: { any } = {}
+	local seen: { [string]: boolean } = {}
+	local targetCount = math.min(6, #playable)
+	local guard = 0
+	while #picked < targetCount and guard < 80 do
+		guard += 1
+		seed = (seed * 1103515245 + 12345) % 2147483648
+		local idx = (seed % #playable) + 1
+		local f = playable[idx]
+		if f and not seen[f.id] then
+			seen[f.id] = true
+			table.insert(picked, f)
+		end
+	end
+	return picked
+end
+
+-- Stun / buffered counter queue state (1.75s stun cyan #00E5FF flash)
+local localStunUntil = 0
+local bufferedCounterKey: string? = nil
+local stunResetToken = 0
+local skillButtonsByKey: { [string]: TextButton } = {}
+local skillBaseTextByKey: { [string]: string } = {}
+
+-- Mobile Geppo air-jump tracking
+local mobileAirJumpsUsed = 0
+local mobileLastAirJump = 0
+local MAX_MOBILE_AIR_JUMPS = 6
+local mobileLastDodge = 0
 
 -- UI References
 local screenGui: ScreenGui
@@ -53,12 +111,21 @@ local bossHpFill: Frame
 local bossHpText: TextLabel
 local toastLabel: TextLabel
 local crosshairFrame: Frame
+local tradeInviteBanner: Frame
+local tradeInviteLabel: TextLabel
 
--- Bottom-Left & Left-Edge Refs
+-- Left-Edge & Bottom-Center Refs
+local leftCol: Frame
+local currencyCard: Frame
+local menuToggleBtn: TextButton
 local veritsLabel: TextLabel
 local tarotsLabel: TextLabel
 local auraLabel: TextLabel
 local levelValueLabel: TextLabel
+local diamondBadge: Frame
+local bottomCenter: Frame
+local bcLimit: UISizeConstraint
+local hotbarRow: Frame
 local energyFill: Frame
 local energyText: TextLabel
 local xpFill: Frame
@@ -71,15 +138,32 @@ local questCard: Frame
 local questText: TextLabel
 local menuDrawer: Frame
 
+-- Compact contextual status micro-bars (Fury / LogiaBar / Posture)
+local statusStrip: Frame
+local furyBg: Frame
+local furyFill: Frame
+local furyText: TextLabel
+local logiaBg: Frame
+local logiaFill: Frame
+local logiaText: TextLabel
+local postureBg: Frame
+local postureFill: Frame
+local postureText: TextLabel
+
 -- 4-Slot Hotbar & Right-Side Contextual Skills + Haki Pills
 local hotbarButtons: { TextButton } = {}
 local resonanceBadge: TextLabel
+local selfDuoBadge: TextLabel
+local rightTop: Frame
+local aimBtn: TextButton
 local skillStackFrame: Frame
 local busoPill: TextButton
 local instinctPill: TextButton
 local mobileCluster: Frame
 local mobileSprintBtn: TextButton?
 local mobileZoanBtn: TextButton?
+local mobileBlockBtn: TextButton?
+local mobileShiftLockBtn: TextButton?
 
 -- Center Modal Refs
 local modalBackdrop: Frame
@@ -87,6 +171,20 @@ local modalFrame: Frame
 local modalTitle: TextLabel
 local modalSub: TextLabel
 local modalContent: Frame
+
+local function isCompactLayout(): boolean
+	if UserInputService.TouchEnabled then
+		return true
+	end
+	local cam = Workspace.CurrentCamera
+	if cam then
+		local vp = cam.ViewportSize
+		if vp.X <= 960 or vp.Y <= 520 then
+			return true
+		end
+	end
+	return false
+end
 
 local function styleCorner(inst: GuiObject, r: number)
 	local c = Instance.new("UICorner")
@@ -644,14 +742,22 @@ local function renderAlliesModal()
 	else
 		for _, a in ipairs(allies) do
 			allySet[a.userId] = true
+			local distNum = tonumber(a.distance) or -1
+			local inRange = (distNum >= 0 and distNum <= 180)
+			local distTxt = if distNum >= 0 then string.format("%d studs", distNum) else "—"
 			local row = Instance.new("Frame")
 			row.Size = UDim2.new(1, -8, 0, 42)
-			row.BackgroundColor3 = Color3.fromRGB(22, 36, 32)
+			row.BackgroundColor3 = if selfDuo and inRange
+				then Color3.fromRGB(20, 46, 36)
+				elseif inRange then Color3.fromRGB(22, 36, 32)
+				else Color3.fromRGB(22, 26, 34)
 			row.Parent = sc
 			styleCorner(row, 6)
-			styleStroke(row, Color3.fromRGB(82, 218, 138), 1.2)
+			styleStroke(row, if selfDuo and inRange
+				then Color3.fromRGB(82, 232, 148)
+				elseif inRange then Color3.fromRGB(72, 178, 118)
+				else Color3.fromRGB(68, 78, 96), if selfDuo and inRange then 1.6 else 1.2)
 
-			local distTxt = if (tonumber(a.distance) or -1) >= 0 then string.format("%d studs", a.distance) else "—"
 			local lbl = Instance.new("TextLabel")
 			lbl.Position = UDim2.fromOffset(10, 0)
 			lbl.Size = UDim2.new(0.72, -12, 1, 0)
@@ -659,8 +765,9 @@ local function renderAlliesModal()
 			lbl.TextXAlignment = Enum.TextXAlignment.Left
 			lbl.Font = Enum.Font.GothamBold
 			lbl.TextSize = 12
-			lbl.TextColor3 = Color3.fromRGB(232, 248, 238)
-			lbl.Text = string.format("%s · %s%s", tostring(a.name), distTxt, if selfDuo and (tonumber(a.distance) or 999) <= 180 then " · [+4% SELF]" else "")
+			lbl.TextStrokeTransparency = 1
+			lbl.TextColor3 = if inRange then Color3.fromRGB(232, 248, 238) else Color3.fromRGB(168, 178, 194)
+			lbl.Text = string.format("%s · %s%s", tostring(a.name), distTxt, if selfDuo and inRange then " · [SELF-ONLY ALLY DUO +4%]" else (if inRange then " · [<=180 studs]" else " · [>180 studs]"))
 			lbl.Parent = row
 
 			local unally = Instance.new("TextButton")
@@ -749,22 +856,200 @@ local function renderTradingTableModal()
 
 	modalTitle.Text = "SAFE-ZONE TRADING TABLE (MAX 4 ITEMS · <= 40% PARITY)"
 	if not t.active then
-		modalSub.Text = "Stand within 25 studs of a Safe-Zone Trading Table (#0, #6, or unvaulted #21) to trade."
-		local startBtn = Instance.new("TextButton")
-		startBtn.Position = UDim2.fromOffset(10, 18)
-		startBtn.Size = UDim2.new(1, -20, 0, 48)
-		startBtn.BackgroundColor3 = Color3.fromRGB(58, 168, 112)
-		startBtn.Font = Enum.Font.GothamBlack
-		startBtn.TextSize = 14
-		startBtn.TextColor3 = Color3.new(1, 1, 1)
-		startBtn.Text = "START TRADE WITH NEAREST PLAYER AT TABLE"
-		startBtn.Parent = modalContent
-		styleCorner(startBtn, 8)
-		styleStroke(startBtn, Color3.fromRGB(118, 242, 168), 1.5)
-		startBtn.MouseButton1Click:Connect(function()
+		modalSub.Text = "Stand within 25 studs of a Safe-Zone Trading Table (#0, #6, or unvaulted #21) and send/accept a Trade Invite."
+		local sc = makeScroller(modalContent)
+
+		-- Gather incoming invites defensively (TradingService sends incomingInvites)
+		local invites: { { userId: number, name: string, expiresIn: number } } = {}
+		local listRaw = t.incomingInvites or t.pendingInvites
+		if typeof(listRaw) == "table" then
+			for _, inv in ipairs(listRaw) do
+				if typeof(inv) == "table" then
+					local uid = tonumber(inv.fromUserId) or tonumber(inv.userId)
+					if uid then
+						table.insert(invites, {
+							userId = uid,
+							name = tostring(inv.fromName or inv.name or "Player"),
+							expiresIn = tonumber(inv.expiresIn) or 15,
+						})
+					end
+				end
+			end
+		elseif typeof(t.incomingInvite) == "table" then
+			local inv = t.incomingInvite
+			local uid = tonumber(inv.fromUserId) or tonumber(inv.userId)
+			if uid then
+				table.insert(invites, {
+					userId = uid,
+					name = tostring(inv.fromName or inv.name or "Player"),
+					expiresIn = tonumber(inv.expiresIn) or 15,
+				})
+			end
+		elseif typeof(t.pendingInvite) == "table" then
+			local inv = t.pendingInvite
+			local uid = tonumber(inv.fromUserId) or tonumber(inv.userId)
+			if uid then
+				table.insert(invites, {
+					userId = uid,
+					name = tostring(inv.fromName or inv.name or "Player"),
+					expiresIn = tonumber(inv.expiresIn) or 15,
+				})
+			end
+		end
+
+		if #invites > 0 then
+			local iHdr = Instance.new("TextLabel")
+			iHdr.Size = UDim2.new(1, -8, 0, 22)
+			iHdr.BackgroundTransparency = 1
+			iHdr.TextXAlignment = Enum.TextXAlignment.Left
+			iHdr.Font = Enum.Font.GothamBlack
+			iHdr.TextSize = 12
+			iHdr.TextStrokeTransparency = 1
+			iHdr.TextColor3 = Color3.fromRGB(0, 229, 255)
+			iHdr.Text = "INCOMING TRADE INVITES"
+			iHdr.Parent = sc
+
+			for _, inv in ipairs(invites) do
+				local row = Instance.new("Frame")
+				row.Size = UDim2.new(1, -8, 0, 44)
+				row.BackgroundColor3 = Color3.fromRGB(20, 34, 48)
+				row.Parent = sc
+				styleCorner(row, 6)
+				styleStroke(row, Color3.fromRGB(0, 229, 255), 1.5)
+
+				local lbl = Instance.new("TextLabel")
+				lbl.Position = UDim2.fromOffset(10, 0)
+				lbl.Size = UDim2.new(0.54, -12, 1, 0)
+				lbl.BackgroundTransparency = 1
+				lbl.TextXAlignment = Enum.TextXAlignment.Left
+				lbl.Font = Enum.Font.GothamBold
+				lbl.TextSize = 12
+				lbl.TextStrokeTransparency = 1
+				lbl.TextColor3 = Color3.fromRGB(238, 246, 255)
+				lbl.Text = string.format("%s invited you to trade (%ds)", inv.name, math.max(0, math.floor(inv.expiresIn)))
+				lbl.Parent = row
+
+				local accBtn = Instance.new("TextButton")
+				accBtn.Position = UDim2.new(0.56, 0, 0.5, -14)
+				accBtn.Size = UDim2.new(0.21, -4, 0, 28)
+				accBtn.BackgroundColor3 = Color3.fromRGB(48, 178, 98)
+				accBtn.Font = Enum.Font.GothamBlack
+				accBtn.TextSize = 11
+				accBtn.TextStrokeTransparency = 1
+				accBtn.TextColor3 = Color3.new(1, 1, 1)
+				accBtn.Text = "ACCEPT"
+				accBtn.Parent = row
+				styleCorner(accBtn, 5)
+				styleStroke(accBtn, Color3.fromRGB(14, 16, 24), 1.2)
+				accBtn.MouseButton1Click:Connect(function()
+					myTradeOffer = {}
+					tradeInviteBanner.Visible = false
+					Remotes.getEvent("TradeAction"):FireServer({ action = "AcceptInvite", partnerUserId = inv.userId })
+				end)
+
+				local decBtn = Instance.new("TextButton")
+				decBtn.Position = UDim2.new(0.78, 0, 0.5, -14)
+				decBtn.Size = UDim2.new(0.20, -4, 0, 28)
+				decBtn.BackgroundColor3 = Color3.fromRGB(168, 52, 62)
+				decBtn.Font = Enum.Font.GothamBlack
+				decBtn.TextSize = 11
+				decBtn.TextStrokeTransparency = 1
+				decBtn.TextColor3 = Color3.new(1, 1, 1)
+				decBtn.Text = "DECLINE"
+				decBtn.Parent = row
+				styleCorner(decBtn, 5)
+				styleStroke(decBtn, Color3.fromRGB(14, 16, 24), 1.2)
+				decBtn.MouseButton1Click:Connect(function()
+					tradeInviteBanner.Visible = false
+					latestTradeSync = { active = false }
+					Remotes.getEvent("TradeAction"):FireServer({ action = "DeclineInvite", partnerUserId = inv.userId })
+					renderTradingTableModal()
+				end)
+			end
+		end
+
+		local inviteNearest = Instance.new("TextButton")
+		inviteNearest.Size = UDim2.new(1, -8, 0, 46)
+		inviteNearest.BackgroundColor3 = Color3.fromRGB(58, 168, 112)
+		inviteNearest.Font = Enum.Font.GothamBlack
+		inviteNearest.TextSize = 13
+		inviteNearest.TextStrokeTransparency = 1
+		inviteNearest.TextColor3 = Color3.new(1, 1, 1)
+		inviteNearest.Text = "INVITE NEAREST PLAYER AT TRADING TABLE"
+		inviteNearest.Parent = sc
+		styleCorner(inviteNearest, 8)
+		styleStroke(inviteNearest, Color3.fromRGB(118, 242, 168), 1.5)
+		inviteNearest.MouseButton1Click:Connect(function()
 			myTradeOffer = {}
-			Remotes.getEvent("TradeAction"):FireServer({ action = "Start" })
+			Remotes.getEvent("TradeAction"):FireServer({ action = "Invite" })
 		end)
+
+		local pHdr = Instance.new("TextLabel")
+		pHdr.Size = UDim2.new(1, -8, 0, 22)
+		pHdr.BackgroundTransparency = 1
+		pHdr.TextXAlignment = Enum.TextXAlignment.Left
+		pHdr.Font = Enum.Font.GothamBlack
+		pHdr.TextSize = 12
+		pHdr.TextStrokeTransparency = 1
+		pHdr.TextColor3 = Color3.fromRGB(224, 174, 48)
+		pHdr.Text = "SEND TRADE INVITE"
+		pHdr.Parent = sc
+
+		local localP = Players.LocalPlayer
+		local myHrp = localP.Character and localP.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local anyOther = false
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other ~= localP then
+				anyOther = true
+				local oHrp = other.Character and other.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local distStr = if myHrp and oHrp then string.format("%d studs", math.floor((oHrp.Position - myHrp.Position).Magnitude + 0.5)) else "—"
+				local pRow = Instance.new("Frame")
+				pRow.Size = UDim2.new(1, -8, 0, 38)
+				pRow.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
+				pRow.Parent = sc
+				styleCorner(pRow, 6)
+				styleStroke(pRow, Color3.fromRGB(64, 72, 96), 1.2)
+
+				local plbl = Instance.new("TextLabel")
+				plbl.Position = UDim2.fromOffset(10, 0)
+				plbl.Size = UDim2.new(0.72, -12, 1, 0)
+				plbl.BackgroundTransparency = 1
+				plbl.TextXAlignment = Enum.TextXAlignment.Left
+				plbl.Font = Enum.Font.GothamBold
+				plbl.TextSize = 12
+				plbl.TextStrokeTransparency = 1
+				plbl.TextColor3 = Color3.fromRGB(232, 236, 244)
+				plbl.Text = string.format("%s · %s", other.Name, distStr)
+				plbl.Parent = pRow
+
+				local invBtn = Instance.new("TextButton")
+				invBtn.Position = UDim2.new(0.76, 0, 0.5, -13)
+				invBtn.Size = UDim2.new(0.22, -6, 0, 26)
+				invBtn.BackgroundColor3 = Color3.fromRGB(68, 152, 224)
+				invBtn.Font = Enum.Font.GothamBlack
+				invBtn.TextSize = 11
+				invBtn.TextStrokeTransparency = 1
+				invBtn.TextColor3 = Color3.new(1, 1, 1)
+				invBtn.Text = "INVITE"
+				invBtn.Parent = pRow
+				styleCorner(invBtn, 5)
+				invBtn.MouseButton1Click:Connect(function()
+					myTradeOffer = {}
+					Remotes.getEvent("TradeAction"):FireServer({ action = "Invite", partnerUserId = other.UserId })
+				end)
+			end
+		end
+		if not anyOther then
+			local none = Instance.new("TextLabel")
+			none.Size = UDim2.new(1, -8, 0, 30)
+			none.BackgroundTransparency = 1
+			none.Font = Enum.Font.Gotham
+			none.TextSize = 12
+			none.TextStrokeTransparency = 1
+			none.TextColor3 = Color3.fromRGB(164, 172, 192)
+			none.Text = "No other players currently in this server."
+			none.Parent = sc
+		end
 		return
 	end
 
@@ -851,9 +1136,13 @@ local function renderTradingTableModal()
 	meterTxt.BackgroundTransparency = 1
 	meterTxt.Font = Enum.Font.GothamBlack
 	meterTxt.TextSize = 11
+	meterTxt.TextStrokeTransparency = 1
 	meterTxt.TextColor3 = Color3.new(1, 1, 1)
 	local cd = tonumber(t.countdown) or 0
-	meterTxt.Text = if cd > 0 then string.format("LOCKING SWAP IN %ds...", cd) else string.format("PARITY: %d%% / 40%% MAX", parityPct)
+	meterTxt.Text = if cd > 0
+		then string.format("STAGE 2: LOCKED COUNTDOWN (%ds)...", cd)
+		elseif t.myReady and t.theirReady then "STAGE 2: LOCKING TRADE..."
+		else string.format("PARITY: %d%% / 40%% MAX · STAGE 1: READY", parityPct)
 	meterTxt.Parent = meterBg
 
 	-- Fruit Storage Bag Picker
@@ -873,6 +1162,7 @@ local function renderTradingTableModal()
 				addBtn.BackgroundColor3 = Color3.fromRGB(36, 28, 52)
 				addBtn.Font = Enum.Font.GothamBold
 				addBtn.TextSize = 11
+				addBtn.TextStrokeTransparency = 1
 				addBtn.TextColor3 = if f then f.color else Color3.new(1, 1, 1)
 				addBtn.Text = string.format("ADD: %s (x%d) — %d V|", if f then f.name else fid, qty, if f then f.veritPrice else 0)
 				addBtn.Parent = bagScroll
@@ -894,8 +1184,9 @@ local function renderTradingTableModal()
 	readyBtn.BackgroundColor3 = if not parityOk then Color3.fromRGB(78, 52, 56) elseif t.myReady then Color3.fromRGB(52, 168, 92) else Color3.fromRGB(224, 174, 48)
 	readyBtn.Font = Enum.Font.GothamBlack
 	readyBtn.TextSize = 12
+	readyBtn.TextStrokeTransparency = 1
 	readyBtn.TextColor3 = if not parityOk then Color3.fromRGB(196, 152, 156) elseif t.myReady then Color3.new(1, 1, 1) else Color3.fromRGB(16, 16, 22)
-	readyBtn.Text = if not parityOk then "EXCEEDS 40% PARITY CAP" elseif cd > 0 then string.format("CONFIRMING (%ds)...", cd) elseif t.myReady then "READY (CLICK TO UNREADY)" else "READY / CONFIRM"
+	readyBtn.Text = if not parityOk then "EXCEEDS 40% PARITY CAP" elseif cd > 0 then string.format("LOCKED (%ds) — CLICK TO ABORT", cd) elseif t.myReady then "READY (CLICK TO UNREADY)" else "READY / CONFIRM"
 	readyBtn.AutoButtonColor = parityOk
 	readyBtn.Parent = modalContent
 	styleCorner(readyBtn, 6)
@@ -1021,38 +1312,424 @@ local function renderStationModal(name: string, meta: any)
 	elseif name == "FruitGacha" or name == "FruitTrader" then
 		local lv = if p then p.level else 1
 		local gCost = DevilFruitRegistry.getGachaVeritCost(lv)
-		modalTitle.Text = "DEVIL FRUIT GACHA & SECOND-SEA AWAKENING PREVIEW"
+		local permMap = (latestState and latestState.ownedPermFruits) or (p and (p.ownedPermFruits or p.permFruits)) or {}
+		local resetSec = latestState and tonumber(latestState.fruitStockResetIn)
+		local resetTxt = if resetSec and resetSec > 0
+			then string.format("Resets in %dh %dm", math.floor(resetSec / 3600), math.floor((resetSec % 3600) / 60))
+			else "ROTATES EVERY 4H"
+		modalTitle.Text = if name == "FruitTrader" then "DEVIL FRUIT TRADER · 4H STOCK, PERMS & GACHA" else "DEVIL FRUIT GACHA & SECOND-SEA AWAKENING PREVIEW"
 		modalSub.Text = "108 Playable Fruits (Strict 1-Fruit Limit) · Odds: 55.3% / 27% / 14% / 3.2% / 0.5% Mythical (2x Prices)"
 
 		local rollBtn = Instance.new("TextButton")
-		rollBtn.Size = UDim2.new(1, -8, 0, 50)
+		rollBtn.Size = UDim2.new(1, -8, 0, 48)
 		rollBtn.BackgroundColor3 = Color3.fromRGB(168, 72, 232)
 		rollBtn.Font = Enum.Font.GothamBlack
-		rollBtn.TextSize = 15
+		rollBtn.TextSize = 14
+		rollBtn.TextStrokeTransparency = 1
 		rollBtn.TextColor3 = Color3.new(1, 1, 1)
 		rollBtn.Text = string.format("ROLL RANDOM DEVIL FRUIT (%d V|)", gCost)
 		rollBtn.Parent = sc
 		styleCorner(rollBtn, 8)
+		styleStroke(rollBtn, Color3.fromRGB(224, 168, 255), 1.2)
 		rollBtn.MouseButton1Click:Connect(function()
 			Remotes.getEvent("FruitAction"):FireServer({ action = "RollGacha" })
 		end)
 
-		-- Preview Mythical & Legendary Prices + Locked Second-Sea Awakening Teaser
-		for _, f in ipairs(DevilFruitRegistry.ALL) do
-			if f.rarity == "Mythical" or f.rarity == "Legendary" then
-				local row = Instance.new("TextLabel")
-				row.Size = UDim2.new(1, -8, 0, 40)
-				row.BackgroundColor3 = Color3.fromRGB(24, 24, 36)
-				row.TextXAlignment = Enum.TextXAlignment.Left
-				row.Font = Enum.Font.GothamBold
-				row.TextSize = 12
-				row.TextColor3 = f.color
-				local tag = if f.secondSeaPreviewOnly then " [LOCKED SECOND-SEA PREVIEW]" else string.format(" · %d V| / %d R$", f.veritPrice, f.robuxPrice)
-				row.Text = string.format("  %s [%s] %s%s  |  Awakened G: %s (Locked)", f.num, f.rarity, f.name, tag, f.moves.awakenedPreview.g)
-				row.Parent = sc
-				styleCorner(row, 6)
+		-- Live 4-Hour LCG Fruit Stock (BuyStock)
+		local sHdr = Instance.new("TextLabel")
+		sHdr.Size = UDim2.new(1, -8, 0, 22)
+		sHdr.BackgroundTransparency = 1
+		sHdr.TextXAlignment = Enum.TextXAlignment.Left
+		sHdr.Font = Enum.Font.GothamBlack
+		sHdr.TextSize = 12
+		sHdr.TextStrokeTransparency = 1
+		sHdr.TextColor3 = Color3.fromRGB(82, 232, 138)
+		sHdr.Text = string.format("LIVE 4-HOUR FRUIT STOCK (%s · VERITS V|)", resetTxt)
+		sHdr.Parent = sc
+
+		local stockList: { any } = {}
+		local rawStock = (meta and typeof(meta.stock) == "table" and #meta.stock > 0 and meta.stock)
+			or (latestState and typeof(latestState.fruitStock) == "table" and #latestState.fruitStock > 0 and latestState.fruitStock)
+		if rawStock then
+			for _, item in ipairs(rawStock) do
+				local fid = if typeof(item) == "string" then item else (item.id or item.fruitId)
+				local fd = if typeof(fid) == "string" then DevilFruitRegistry.get(fid) else nil
+				if fd then table.insert(stockList, fd) end
 			end
 		end
+		if #stockList == 0 then
+			stockList = getFourHourFruitStock()
+		end
+
+		for _, sf in ipairs(stockList) do
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, -8, 0, 44)
+			row.BackgroundColor3 = Color3.fromRGB(20, 28, 30)
+			row.Parent = sc
+			styleCorner(row, 6)
+			styleStroke(row, sf.color, 1.2)
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Position = UDim2.fromOffset(10, 4)
+			lbl.Size = UDim2.new(1, -138, 0, 36)
+			lbl.BackgroundTransparency = 1
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 12
+			lbl.TextStrokeTransparency = 1
+			lbl.TextColor3 = sf.color
+			lbl.Text = string.format("[%s] %s (%s) · %d V|", sf.rarity, sf.name, sf.family, sf.veritPrice)
+			lbl.Parent = row
+
+			local buyBtn = Instance.new("TextButton")
+			buyBtn.Position = UDim2.new(1, -120, 0.5, -15)
+			buyBtn.Size = UDim2.fromOffset(112, 30)
+			buyBtn.BackgroundColor3 = Color3.fromRGB(42, 138, 78)
+			buyBtn.Font = Enum.Font.GothamBlack
+			buyBtn.TextSize = 11
+			buyBtn.TextStrokeTransparency = 1
+			buyBtn.TextColor3 = Color3.new(1, 1, 1)
+			buyBtn.Text = "BUY STOCK"
+			buyBtn.Parent = row
+			styleCorner(buyBtn, 5)
+			styleStroke(buyBtn, Color3.fromRGB(112, 245, 156), 1.1)
+			buyBtn.MouseButton1Click:Connect(function()
+				Remotes.getEvent("FruitAction"):FireServer({ action = "BuyStock", fruitId = sf.id })
+			end)
+		end
+
+		-- Playable Mythical & Legendary Fruit Prices + Permanent Fruit Actions
+		local pHdr = Instance.new("TextLabel")
+		pHdr.Size = UDim2.new(1, -8, 0, 22)
+		pHdr.BackgroundTransparency = 1
+		pHdr.TextXAlignment = Enum.TextXAlignment.Left
+		pHdr.Font = Enum.Font.GothamBlack
+		pHdr.TextSize = 12
+		pHdr.TextStrokeTransparency = 1
+		pHdr.TextColor3 = Color3.fromRGB(224, 174, 48)
+		pHdr.Text = "FIRST SEA · MYTHICAL & LEGENDARY CATALOG (PERMANENT FRUITS)"
+		pHdr.Parent = sc
+
+		local previewFruits: { any } = {}
+		for _, f in ipairs(DevilFruitRegistry.ALL) do
+			if f.rarity == "Mythical" or f.rarity == "Legendary" then
+				if f.secondSeaPreviewOnly then
+					table.insert(previewFruits, f)
+				else
+					local ownsPerm = permMap[f.id] == true
+					local isEquipped = p and p.activeDevilFruitId == f.id
+					local card = Instance.new("Frame")
+					card.Size = UDim2.new(1, -8, 0, 48)
+					card.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
+					card.Parent = sc
+					styleCorner(card, 6)
+					styleStroke(card, Color3.fromRGB(56, 62, 82), 1.1)
+
+					local topLbl = Instance.new("TextLabel")
+					topLbl.Position = UDim2.fromOffset(10, 4)
+					topLbl.Size = UDim2.new(1, -138, 0, 18)
+					topLbl.BackgroundTransparency = 1
+					topLbl.TextXAlignment = Enum.TextXAlignment.Left
+					topLbl.Font = Enum.Font.GothamBold
+					topLbl.TextSize = 12
+					topLbl.TextStrokeTransparency = 1
+					topLbl.TextColor3 = f.color
+					topLbl.Text = string.format("%s [%s] %s · %d V| / %d R$", f.num, f.rarity, f.name, f.veritPrice, f.robuxPrice)
+					topLbl.Parent = card
+
+					local subLbl = Instance.new("TextLabel")
+					subLbl.Position = UDim2.fromOffset(10, 24)
+					subLbl.Size = UDim2.new(1, -138, 0, 16)
+					subLbl.BackgroundTransparency = 1
+					subLbl.TextXAlignment = Enum.TextXAlignment.Left
+					subLbl.Font = Enum.Font.Gotham
+					subLbl.TextSize = 11
+					subLbl.TextStrokeTransparency = 1
+					subLbl.TextColor3 = Color3.fromRGB(168, 176, 196)
+					subLbl.Text = string.format("[LOCKED] Awakened G: %s — Unlocks in Second Sea", f.moves.awakenedPreview.g)
+					subLbl.Parent = card
+
+					local permBtn = Instance.new("TextButton")
+					permBtn.Position = UDim2.new(1, -120, 0.5, -15)
+					permBtn.Size = UDim2.fromOffset(112, 30)
+					permBtn.BackgroundColor3 = if isEquipped
+						then Color3.fromRGB(68, 92, 58)
+						elseif ownsPerm then Color3.fromRGB(48, 118, 198)
+						else Color3.fromRGB(132, 82, 32)
+					permBtn.Font = Enum.Font.GothamBlack
+					permBtn.TextSize = 10
+					permBtn.TextStrokeTransparency = 1
+					permBtn.TextColor3 = Color3.new(1, 1, 1)
+					permBtn.Text = if isEquipped then "EQUIPPED" elseif ownsPerm then "EQUIP PERM" else "BUY PERM"
+					permBtn.Parent = card
+					styleCorner(permBtn, 5)
+					styleStroke(permBtn, if ownsPerm then Color3.fromRGB(128, 206, 255) else Color3.fromRGB(248, 198, 86), 1.1)
+					permBtn.MouseButton1Click:Connect(function()
+						Remotes.getEvent("FruitAction"):FireServer({
+							action = if ownsPerm then "EquipPerm" else "BuyPerm",
+							fruitId = f.id,
+						})
+					end)
+				end
+			end
+		end
+
+		if #previewFruits > 0 then
+			local lockHdr = Instance.new("TextLabel")
+			lockHdr.Size = UDim2.new(1, -8, 0, 28)
+			lockHdr.BackgroundColor3 = Color3.fromRGB(28, 24, 42)
+			lockHdr.TextXAlignment = Enum.TextXAlignment.Left
+			lockHdr.Font = Enum.Font.GothamBlack
+			lockHdr.TextSize = 12
+			lockHdr.TextStrokeTransparency = 1
+			lockHdr.TextColor3 = Color3.fromRGB(224, 174, 48)
+			lockHdr.Text = "  LOCKED AWAKENING PREVIEWS · Unlocks in Second Sea"
+			lockHdr.Parent = sc
+			styleCorner(lockHdr, 6)
+			styleStroke(lockHdr, Color3.fromRGB(116, 92, 162), 1.3)
+
+			for _, f in ipairs(previewFruits) do
+				local card = Instance.new("Frame")
+				card.Size = UDim2.new(1, -8, 0, 48)
+				card.BackgroundColor3 = Color3.fromRGB(20, 20, 32)
+				card.Parent = sc
+				styleCorner(card, 6)
+				styleStroke(card, Color3.fromRGB(88, 72, 128), 1.2)
+
+				local topLbl = Instance.new("TextLabel")
+				topLbl.Position = UDim2.fromOffset(10, 4)
+				topLbl.Size = UDim2.new(1, -20, 0, 20)
+				topLbl.BackgroundTransparency = 1
+				topLbl.TextXAlignment = Enum.TextXAlignment.Left
+				topLbl.Font = Enum.Font.GothamBlack
+				topLbl.TextSize = 12
+				topLbl.TextStrokeTransparency = 1
+				topLbl.TextColor3 = f.color
+				topLbl.Text = string.format("[LOCKED] %s [%s] %s", f.num, f.rarity, f.name)
+				topLbl.Parent = card
+
+				local subLbl = Instance.new("TextLabel")
+				subLbl.Position = UDim2.fromOffset(10, 24)
+				subLbl.Size = UDim2.new(1, -20, 0, 18)
+				subLbl.BackgroundTransparency = 1
+				subLbl.TextXAlignment = Enum.TextXAlignment.Left
+				subLbl.Font = Enum.Font.Gotham
+				subLbl.TextSize = 11
+				subLbl.TextStrokeTransparency = 1
+				subLbl.TextColor3 = Color3.fromRGB(178, 172, 204)
+				subLbl.Text = string.format("Unlocks in Second Sea · Awakened G Preview: %s", f.moves.awakenedPreview.g)
+				subLbl.Parent = card
+			end
+		end
+
+	elseif name == "PathwayAwakener" then
+		local idx = (meta and meta.islandIndex) or 0
+		local pathId = p and p.activePathwayId
+		local pathMas = if pathId and p and p.masteryArchive then (p.masteryArchive["pathway:" .. pathId] or 1) else 0
+		local demigodDone = (latestState and latestState.demigodUnlocked == true) or (p and p.demigodUnlocked == true)
+		local tarotsNow = (p and p.tarots) or 0
+		local veritsNow = (p and p.verits) or 0
+		local obsDone = (latestState and latestState.observationUnlocked == true) or (p and p.observationUnlocked == true)
+
+		modalTitle.Text = if idx == 5
+			then "SANCTUARY II · DEMIGOD RITUAL & OBSERVATION MASTER"
+			else "HIDDEN SANCTUARY · DEMIGOD RITUAL (SEQ 4 UNLOCK)"
+		modalSub.Text = string.format("Pathway Mastery: %d / 200  ·  Tarots: %d  ·  Verits: %d V|", pathMas, tarotsNow, veritsNow)
+
+		local demiCard = Instance.new("Frame")
+		demiCard.Size = UDim2.new(1, -8, 0, 82)
+		demiCard.BackgroundColor3 = Color3.fromRGB(28, 22, 42)
+		demiCard.Parent = sc
+		styleCorner(demiCard, 8)
+		styleStroke(demiCard, Color3.fromRGB(248, 204, 72), 1.6)
+
+		local dTitle = Instance.new("TextLabel")
+		dTitle.Position = UDim2.fromOffset(12, 8)
+		dTitle.Size = UDim2.new(1, -24, 0, 22)
+		dTitle.BackgroundTransparency = 1
+		dTitle.TextXAlignment = Enum.TextXAlignment.Left
+		dTitle.Font = Enum.Font.GothamBlack
+		dTitle.TextSize = 14
+		dTitle.TextStrokeTransparency = 1
+		dTitle.TextColor3 = Color3.fromRGB(252, 214, 98)
+		dTitle.Text = if demigodDone then "DEMIGOD RITUAL — COMPLETE (Seq 4–1 Unlocked)" else "DEMIGOD RITUAL · Unlock Sequence 4–1"
+		dTitle.Parent = demiCard
+
+		local dDesc = Instance.new("TextLabel")
+		dDesc.Position = UDim2.fromOffset(12, 30)
+		dDesc.Size = UDim2.new(1, -180, 0, 42)
+		dDesc.BackgroundTransparency = 1
+		dDesc.TextWrapped = true
+		dDesc.TextXAlignment = Enum.TextXAlignment.Left
+		dDesc.Font = Enum.Font.GothamBold
+		dDesc.TextSize = 11
+		dDesc.TextStrokeTransparency = 1
+		dDesc.TextColor3 = Color3.fromRGB(206, 200, 228)
+		dDesc.Text = "Requires Pathway Mastery 200+ & 500 Tarots. Breaks the Seq 5 cap so Mastery unlocks Seq 4–1 Arch-Sequences."
+		dDesc.Parent = demiCard
+
+		local dBtn = Instance.new("TextButton")
+		dBtn.Position = UDim2.new(1, -162, 0.5, -18)
+		dBtn.Size = UDim2.fromOffset(148, 36)
+		dBtn.BackgroundColor3 = if demigodDone then Color3.fromRGB(48, 128, 76) else Color3.fromRGB(196, 142, 32)
+		dBtn.Font = Enum.Font.GothamBlack
+		dBtn.TextSize = 12
+		dBtn.TextStrokeTransparency = 1
+		dBtn.TextColor3 = Color3.new(1, 1, 1)
+		dBtn.Text = if demigodDone then "UNLOCKED" else "PERFORM RITUAL\n500 TAROTS"
+		dBtn.Parent = demiCard
+		styleCorner(dBtn, 6)
+		styleStroke(dBtn, Color3.fromRGB(255, 224, 122), 1.2)
+		dBtn.MouseButton1Click:Connect(function()
+			if not demigodDone then
+				Remotes.getEvent("PathwayAction"):FireServer({ action = "DemigodRitual", sanctuaryId = meta and meta.sanctuaryId })
+			end
+		end)
+
+		if idx == 5 then
+			local obsCard = Instance.new("Frame")
+			obsCard.Size = UDim2.new(1, -8, 0, 82)
+			obsCard.BackgroundColor3 = Color3.fromRGB(18, 32, 46)
+			obsCard.Parent = sc
+			styleCorner(obsCard, 8)
+			styleStroke(obsCard, Color3.fromRGB(82, 212, 255), 1.6)
+
+			local oTitle = Instance.new("TextLabel")
+			oTitle.Position = UDim2.fromOffset(12, 8)
+			oTitle.Size = UDim2.new(1, -24, 0, 22)
+			oTitle.BackgroundTransparency = 1
+			oTitle.TextXAlignment = Enum.TextXAlignment.Left
+			oTitle.Font = Enum.Font.GothamBlack
+			oTitle.TextSize = 14
+			oTitle.TextStrokeTransparency = 1
+			oTitle.TextColor3 = Color3.fromRGB(128, 232, 255)
+			oTitle.Text = if obsDone then "OBSERVATION HAKI [K] — MASTERED" else "OBSERVATION HAKI MASTER [K] · 750,000 V|"
+			oTitle.Parent = obsCard
+
+			local oDesc = Instance.new("TextLabel")
+			oDesc.Position = UDim2.fromOffset(12, 30)
+			oDesc.Size = UDim2.new(1, -180, 0, 42)
+			oDesc.BackgroundTransparency = 1
+			oDesc.TextWrapped = true
+			oDesc.TextXAlignment = Enum.TextXAlignment.Left
+			oDesc.Font = Enum.Font.GothamBold
+			oDesc.TextSize = 11
+			oDesc.TextStrokeTransparency = 1
+			oDesc.TextColor3 = Color3.fromRGB(196, 224, 240)
+			oDesc.Text = "Unlocks Instinct [K] auto-dodges (4/4), 0.18s Ken-Trick grace, and Fake Wall shimmer sight!"
+			oDesc.Parent = obsCard
+
+			local oBtn = Instance.new("TextButton")
+			oBtn.Position = UDim2.new(1, -162, 0.5, -18)
+			oBtn.Size = UDim2.fromOffset(148, 36)
+			oBtn.BackgroundColor3 = if obsDone then Color3.fromRGB(48, 128, 76) else Color3.fromRGB(36, 128, 198)
+			oBtn.Font = Enum.Font.GothamBlack
+			oBtn.TextSize = 12
+			oBtn.TextStrokeTransparency = 1
+			oBtn.TextColor3 = Color3.new(1, 1, 1)
+			oBtn.Text = if obsDone then "MASTERED" else "LEARN INSTINCT\n750,000 V|"
+			oBtn.Parent = obsCard
+			styleCorner(oBtn, 6)
+			styleStroke(oBtn, Color3.fromRGB(122, 228, 255), 1.2)
+			oBtn.MouseButton1Click:Connect(function()
+				if not obsDone then
+					Remotes.getEvent("FeatureAction"):FireServer({ action = "BuyObservation" })
+				end
+			end)
+		end
+
+	elseif name == "BlackMarket" then
+		modalTitle.Text = "PHENOMENON #21 · FLOATING BLACK-MARKET BAZAAR"
+		modalSub.Text = "Auction Wares (Days 0, 5, 10, 15 · Verits V| & Tarots) · Safe Harbor Zone"
+		local deals = {
+			{ id = "aura_cask", name = "Condensed Aura Cask (+18,000 Aura)", cost = "120,000 V|", col = Color3.fromRGB(98, 232, 255) },
+			{ id = "tarot_bundle", name = "Ciphered Tarot Pack (+120 Tarots)", cost = "250,000 V|", col = Color3.fromRGB(204, 150, 255) },
+			{ id = "xp_catalyst", name = "Astrolabe Chronicle (+25,000 XP)", cost = "85,000 V|", col = Color3.fromRGB(118, 245, 156) },
+			{ id = "mastery_scroll", name = "Savant's Practice Scroll (+30 Mastery)", cost = "200 Tarots", col = Color3.fromRGB(255, 198, 86) },
+			{ id = "stat_tome", name = "Scholar's Refund Tome (Stat Reset)", cost = "350 Tarots", col = Color3.fromRGB(255, 128, 138) },
+		}
+		if meta and typeof(meta.items) == "table" and #meta.items > 0 then
+			deals = meta.items
+		end
+		for _, deal in ipairs(deals) do
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, -8, 0, 52)
+			row.BackgroundColor3 = Color3.fromRGB(24, 20, 32)
+			row.Parent = sc
+			styleCorner(row, 7)
+			styleStroke(row, deal.col or Color3.fromRGB(224, 174, 48), 1.3)
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Position = UDim2.fromOffset(12, 6)
+			lbl.Size = UDim2.new(1, -156, 0, 40)
+			lbl.BackgroundTransparency = 1
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.TextWrapped = true
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 13
+			lbl.TextStrokeTransparency = 1
+			lbl.TextColor3 = deal.col or Color3.fromRGB(246, 240, 255)
+			lbl.Text = string.format("%s  —  %s", tostring(deal.name or deal.id), tostring(deal.cost or ""))
+			lbl.Parent = row
+
+			local buyBtn = Instance.new("TextButton")
+			buyBtn.Position = UDim2.new(1, -134, 0.5, -16)
+			buyBtn.Size = UDim2.fromOffset(122, 32)
+			buyBtn.BackgroundColor3 = Color3.fromRGB(168, 92, 42)
+			buyBtn.Font = Enum.Font.GothamBlack
+			buyBtn.TextSize = 12
+			buyBtn.TextStrokeTransparency = 1
+			buyBtn.TextColor3 = Color3.new(1, 1, 1)
+			buyBtn.Text = "PURCHASE"
+			buyBtn.Parent = row
+			styleCorner(buyBtn, 5)
+			styleStroke(buyBtn, Color3.fromRGB(248, 204, 108), 1.1)
+			buyBtn.MouseButton1Click:Connect(function()
+				Remotes.getEvent("FeatureAction"):FireServer({ action = "BuyBlackMarket", itemId = deal.id })
+			end)
+		end
+
+	elseif name == "PhenomenonVault" then
+		local phId = (meta and meta.phenomenonId) or (latestClock and latestClock.activePhenomenonId) or "active"
+		local phName = (latestClock and latestClock.activePhenomenonName) or tostring(phId)
+		modalTitle.Text = "PHENOMENON REWARD VAULT"
+		modalSub.Text = string.format("Active Phenomenon: %s · Claim your Verits (V|), Tarots & Aura vault reward!", phName)
+
+		local card = Instance.new("Frame")
+		card.Size = UDim2.new(1, -8, 0, 110)
+		card.BackgroundColor3 = Color3.fromRGB(24, 28, 44)
+		card.Parent = sc
+		styleCorner(card, 9)
+		styleStroke(card, Color3.fromRGB(248, 204, 72), 1.8)
+
+		local vDesc = Instance.new("TextLabel")
+		vDesc.Position = UDim2.fromOffset(14, 14)
+		vDesc.Size = UDim2.new(1, -28, 0, 42)
+		vDesc.BackgroundTransparency = 1
+		vDesc.TextWrapped = true
+		vDesc.TextXAlignment = Enum.TextXAlignment.Left
+		vDesc.Font = Enum.Font.GothamBold
+		vDesc.TextSize = 13
+		vDesc.TextStrokeTransparency = 1
+		vDesc.TextColor3 = Color3.fromRGB(232, 238, 255)
+		vDesc.Text = string.format("Vault ID: %s — Sealed treasure left behind by the timed sea phenomenon. Claim once per cycle!", tostring(phId))
+		vDesc.Parent = card
+
+		local claimBtn = Instance.new("TextButton")
+		claimBtn.Position = UDim2.fromOffset(14, 62)
+		claimBtn.Size = UDim2.new(1, -28, 0, 36)
+		claimBtn.BackgroundColor3 = Color3.fromRGB(48, 152, 92)
+		claimBtn.Font = Enum.Font.GothamBlack
+		claimBtn.TextSize = 14
+		claimBtn.TextStrokeTransparency = 1
+		claimBtn.TextColor3 = Color3.new(1, 1, 1)
+		claimBtn.Text = "CLAIM PHENOMENON VAULT REWARD"
+		claimBtn.Parent = card
+		styleCorner(claimBtn, 6)
+		styleStroke(claimBtn, Color3.fromRGB(128, 255, 178), 1.3)
+		claimBtn.MouseButton1Click:Connect(function()
+			Remotes.getEvent("FeatureAction"):FireServer({ action = "ClaimPhenomenonVault", phenomenonId = phId })
+		end)
 
 	elseif name == "Settings" then
 		modalTitle.Text = "UX SETTINGS · MOBILE SCALE & FAST MODE"
@@ -1064,6 +1741,7 @@ local function renderStationModal(name: string, meta: any)
 			b.BackgroundColor3 = if math.floor(mobileScale * 100 + 0.5) == pct then Color3.fromRGB(224, 174, 48) else Color3.fromRGB(32, 34, 48)
 			b.Font = Enum.Font.GothamBlack
 			b.TextSize = 13
+			b.TextStrokeTransparency = 1
 			b.TextColor3 = Color3.new(1, 1, 1)
 			b.Text = "UI Scale: " .. tostring(pct) .. "%"
 			b.Parent = sc
@@ -1085,6 +1763,7 @@ local function renderStationModal(name: string, meta: any)
 		fm.BackgroundColor3 = if fastMode then Color3.fromRGB(62, 162, 98) else Color3.fromRGB(52, 54, 70)
 		fm.Font = Enum.Font.GothamBlack
 		fm.TextSize = 13
+		fm.TextStrokeTransparency = 1
 		fm.TextColor3 = Color3.new(1, 1, 1)
 		fm.Text = "Fast Mode (Low VFX for 8GB/Mobile): " .. (if fastMode then "ON" else "OFF")
 		fm.Parent = sc
@@ -1104,6 +1783,7 @@ local function renderStationModal(name: string, meta: any)
 		mt.BackgroundColor3 = if mobileCluster.Visible then Color3.fromRGB(68, 122, 212) else Color3.fromRGB(52, 54, 70)
 		mt.Font = Enum.Font.GothamBlack
 		mt.TextSize = 13
+		mt.TextStrokeTransparency = 1
 		mt.TextColor3 = Color3.new(1, 1, 1)
 		mt.Text = "Studio Mobile Touch Controls Preview: " .. (if mobileCluster.Visible then "ON" else "OFF")
 		mt.Parent = sc
@@ -1155,6 +1835,8 @@ function HudAndMenus.openModal(name: string, meta: any?)
 		Remotes.getEvent("AllyAction"):FireServer({ action = "Refresh" })
 		renderAlliesModal()
 	elseif name == "TradingTable" then
+		if tradeInviteBanner then tradeInviteBanner.Visible = false end
+		Remotes.getEvent("TradeAction"):FireServer({ action = "Open" })
 		renderTradingTableModal()
 	elseif name == "Powers" then
 		clearChildren(modalContent)
@@ -1207,8 +1889,113 @@ function HudAndMenus.isCrosshairEnabled(): boolean
 	return crosshairEnabled
 end
 
+local function refreshSkillStunVisuals()
+	local now = os.clock()
+	local stunned = now < localStunUntil
+	for key, btn in pairs(skillButtonsByKey) do
+		if btn and btn.Parent then
+			local baseTxt = skillBaseTextByKey[key] or ("[" .. key .. "]")
+			local st = btn:FindFirstChildOfClass("UIStroke")
+			local queued = stunned and bufferedCounterKey == key
+			if queued then
+				btn.Text = string.format("[%s]\n[COUNTER QUEUED]", key)
+				btn.TextColor3 = Color3.fromRGB(0, 229, 255)
+				btn.BackgroundColor3 = Color3.fromRGB(16, 44, 58)
+				if st then
+					st.Color = Color3.fromRGB(0, 229, 255)
+					st.Thickness = 2.2
+				end
+			else
+				btn.Text = baseTxt
+				btn.TextColor3 = Color3.fromRGB(246, 248, 255)
+				btn.BackgroundColor3 = Color3.fromRGB(22, 26, 38)
+				if st then
+					st.Color = Color3.fromRGB(98, 112, 148)
+					st.Thickness = 1.4
+				end
+			end
+		end
+	end
+end
+
+local function setBufferedCounterState(key: string?, stunDur: number?)
+	local dur = math.clamp(tonumber(stunDur) or 1.75, 0.25, 3.0)
+	localStunUntil = os.clock() + dur
+	if key and key ~= "" then
+		bufferedCounterKey = string.upper(key)
+	end
+	stunResetToken += 1
+	local myTok = stunResetToken
+	refreshSkillStunVisuals()
+	task.delay(dur + 0.05, function()
+		if stunResetToken == myTok then
+			localStunUntil = 0
+			bufferedCounterKey = nil
+			refreshSkillStunVisuals()
+		end
+	end)
+end
+
+function HudAndMenus.setBufferedCounterKey(key: string?, stunDuration: number?)
+	setBufferedCounterState(key, stunDuration)
+end
+
+local function toggleCrosshair()
+	crosshairEnabled = not crosshairEnabled
+	if crosshairFrame then
+		crosshairFrame.Visible = crosshairEnabled
+	end
+	if aimBtn then
+		aimBtn.BackgroundColor3 = if crosshairEnabled then Color3.fromRGB(40, 96, 54) else Color3.fromRGB(28, 48, 34)
+		aimBtn.Text = if crosshairEnabled then "AIM: ON" else "AIM"
+	end
+	if mobileShiftLockBtn then
+		mobileShiftLockBtn.BackgroundColor3 = if crosshairEnabled then Color3.fromRGB(40, 128, 68) else Color3.fromRGB(36, 48, 42)
+		mobileShiftLockBtn.Text = if crosshairEnabled then "LOCK\nON" else "LOCK\nAIM"
+		local st = mobileShiftLockBtn:FindFirstChildOfClass("UIStroke")
+		if st then
+			st.Color = if crosshairEnabled then Color3.fromRGB(68, 255, 118) else Color3.fromRGB(16, 16, 24)
+		end
+	end
+end
+
+local function syncQuestCardVisibility()
+	if not questCard then return end
+	local compact = isCompactLayout()
+	if not hasActiveQuest then
+		questCard.Visible = false
+		return
+	end
+	if compact then
+		questCard.Position = UDim2.fromOffset(0, 90)
+		questCard.Size = UDim2.fromOffset(192, 44)
+		questCard.Visible = not menuDrawerOpen
+	else
+		questCard.Position = UDim2.fromOffset(0, if menuDrawerOpen then 278 else 108)
+		questCard.Size = UDim2.fromOffset(210, 48)
+		questCard.Visible = true
+	end
+end
+
 local function rebuildContextualSkills(slot: number, profile: any)
+	local compact = isCompactLayout()
+	local sig = string.format("%d|%s|%s|%s|%s",
+		slot,
+		tostring(profile.activeDevilFruitId or ""),
+		tostring(profile.equippedWeapon or ""),
+		tostring(profile.activePathwayId or ""),
+		tostring(compact)
+	)
+	if sig == lastSkillSig then
+		refreshSkillStunVisuals()
+		return
+	end
+	lastSkillSig = sig
+
 	clearChildren(skillStackFrame)
+	skillButtonsByKey = {}
+	skillBaseTextByKey = {}
+
 	local skills: { { key: string, label: string } } = {}
 
 	if slot == 1 then
@@ -1252,25 +2039,207 @@ local function rebuildContextualSkills(slot: number, profile: any)
 		end
 	end
 
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 6)
-	layout.Parent = skillStackFrame
+	if compact then
+		local grid = Instance.new("UIGridLayout")
+		grid.CellSize = UDim2.fromOffset(84, 34)
+		grid.CellPadding = UDim2.fromOffset(4, 4)
+		grid.FillDirection = Enum.FillDirection.Horizontal
+		grid.FillDirectionMaxCells = 2
+		grid.HorizontalAlignment = Enum.HorizontalAlignment.Right
+		grid.SortOrder = Enum.SortOrder.LayoutOrder
+		grid.Parent = skillStackFrame
+	else
+		local layout = Instance.new("UIListLayout")
+		layout.Padding = UDim.new(0, 6)
+		layout.SortOrder = Enum.SortOrder.LayoutOrder
+		layout.Parent = skillStackFrame
+	end
 
-	for _, sk in ipairs(skills) do
+	for idx, sk in ipairs(skills) do
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(1, 0, 0, 32)
+		btn.LayoutOrder = idx
+		btn.Size = if compact then UDim2.fromOffset(84, 34) else UDim2.new(1, 0, 0, 32)
 		btn.BackgroundColor3 = Color3.fromRGB(22, 26, 38)
 		btn.BackgroundTransparency = 0.14
+		btn.ClipsDescendants = true
 		btn.Font = Enum.Font.GothamBlack
-		btn.TextSize = 12
+		btn.TextSize = if compact then 10 else 12
+		btn.TextWrapped = compact
+		btn.TextTruncate = Enum.TextTruncate.AtEnd
+		btn.TextStrokeTransparency = 1
 		btn.TextColor3 = Color3.fromRGB(246, 248, 255)
-		btn.Text = string.format("[%s] %s", sk.key, sk.label)
+		local displayText = if compact then string.format("[%s] %s", sk.key, string.sub(sk.label, 1, 10)) else string.format("[%s] %s", sk.key, sk.label)
+		btn.Text = displayText
+		btn.AutoButtonColor = false
 		btn.Parent = skillStackFrame
 		styleCorner(btn, 6)
 		styleStroke(btn, Color3.fromRGB(98, 112, 148), 1.4)
-		btn.MouseButton1Click:Connect(function()
-			Remotes.getEvent("CombatAction"):FireServer({ action = "Skill", key = sk.key })
+
+		-- Tap-hold linear charge indicator (0.0s -> 1.2s)
+		local chargeFill = Instance.new("Frame")
+		chargeFill.Name = "ChargeFill"
+		chargeFill.Size = UDim2.fromScale(0, 1)
+		chargeFill.BackgroundColor3 = Color3.fromRGB(224, 174, 48)
+		chargeFill.BackgroundTransparency = 0.62
+		chargeFill.BorderSizePixel = 0
+		chargeFill.ZIndex = 1
+		chargeFill.Parent = btn
+		styleCorner(chargeFill, 5)
+		btn.ZIndex = 2
+
+		local holding = false
+		local holdStart = 0
+		local chargeTween: Tween? = nil
+		local activeInput: InputObject? = nil
+
+		local function cancelCharge()
+			holding = false
+			activeInput = nil
+			if chargeTween then
+				chargeTween:Cancel()
+				chargeTween = nil
+			end
+			if chargeFill.Parent then
+				chargeFill.Size = UDim2.fromScale(0, 1)
+			end
+		end
+
+		local function finishAndDispatch()
+			if not holding then return end
+			local elapsed = math.clamp(os.clock() - holdStart, 0, 1.2)
+			cancelCharge()
+			if slot == 3 and profile.equippedWeapon == TingenHarborGrapple.id and profile.ownedGrapple and (sk.key == "Z" or sk.key == "X") then
+				local gc = getGrappleController()
+				if gc and type(gc.triggerMobile) == "function" then
+					gc.triggerMobile(sk.key)
+					return
+				end
+			end
+			if os.clock() < localStunUntil then
+				bufferedCounterKey = sk.key
+				refreshSkillStunVisuals()
+			end
+			Remotes.getEvent("CombatAction"):FireServer({
+				action = "Skill",
+				key = sk.key,
+				chargeDuration = elapsed,
+			})
+		end
+
+		btn.InputBegan:Connect(function(input: InputObject)
+			if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+				return
+			end
+			if holding then return end
+			holding = true
+			activeInput = input
+			holdStart = os.clock()
+			chargeFill.Size = UDim2.fromScale(0, 1)
+			local tw = TweenService:Create(chargeFill, TweenInfo.new(1.2, Enum.EasingStyle.Linear), {
+				Size = UDim2.fromScale(1, 1),
+			})
+			chargeTween = tw
+			tw:Play()
 		end)
+
+		btn.InputEnded:Connect(function(input: InputObject)
+			if holding and (input == activeInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+				finishAndDispatch()
+			end
+		end)
+
+		btn.Destroying:Connect(cancelCharge)
+
+		skillButtonsByKey[sk.key] = btn
+		skillBaseTextByKey[sk.key] = displayText
+	end
+
+	refreshSkillStunVisuals()
+end
+
+local function applyResponsiveLayout()
+	if not screenGui then return end
+	local compact = isCompactLayout()
+
+	if leftCol then
+		leftCol.Position = if compact then UDim2.fromOffset(10, 6) else UDim2.fromOffset(14, 16)
+		leftCol.Size = if compact then UDim2.fromOffset(208, 200) else UDim2.fromOffset(210, 330)
+	end
+	if currencyCard then
+		currencyCard.Size = if compact then UDim2.fromOffset(166, 58) else UDim2.fromOffset(180, 66)
+	end
+	if menuToggleBtn then
+		menuToggleBtn.Position = if compact then UDim2.fromOffset(0, 62) else UDim2.fromOffset(0, 74)
+		menuToggleBtn.Size = if compact then UDim2.fromOffset(92, 24) else UDim2.fromOffset(104, 28)
+	end
+	if menuDrawer then
+		menuDrawer.Position = if compact then UDim2.fromOffset(0, 90) else UDim2.fromOffset(0, 108)
+	end
+	syncQuestCardVisibility()
+
+	if bottomCenter and bcLimit then
+		bottomCenter.Position = UDim2.new(0.5, 0, 1, -8)
+		if compact then
+			bottomCenter.Size = UDim2.new(0.50, 0, 0, 92)
+			bcLimit.MinSize = Vector2.new(300, 88)
+			bcLimit.MaxSize = Vector2.new(420, 96)
+		else
+			bottomCenter.Size = UDim2.new(0.52, 0, 0, 112)
+			bcLimit.MinSize = Vector2.new(340, 108)
+			bcLimit.MaxSize = Vector2.new(540, 120)
+		end
+	end
+	if diamondBadge then
+		local sz = if compact then 36 else 40
+		diamondBadge.Size = UDim2.fromOffset(sz, sz)
+		diamondBadge.Position = UDim2.fromOffset(26, 18)
+	end
+	if levelValueLabel then
+		levelValueLabel.Position = UDim2.fromOffset(26, 18)
+	end
+	if hotbarRow then
+		hotbarRow.Position = if compact then UDim2.fromOffset(0, 40) else UDim2.fromOffset(0, 48)
+		hotbarRow.Size = if compact then UDim2.new(1, 0, 0, 52) else UDim2.new(1, 0, 0, 62)
+	end
+
+	if rightTop and busoPill and instinctPill and aimBtn then
+		rightTop.AnchorPoint = Vector2.new(1, 0)
+		if compact then
+			rightTop.Position = UDim2.new(1, -10, 0, 44)
+			rightTop.Size = UDim2.fromOffset(216, 28)
+			busoPill.Position = UDim2.fromOffset(0, 0)
+			busoPill.Size = UDim2.fromOffset(100, 28)
+			instinctPill.Position = UDim2.fromOffset(104, 0)
+			instinctPill.Size = UDim2.fromOffset(112, 28)
+			aimBtn.Visible = false
+		else
+			rightTop.Position = UDim2.new(1, -14, 0, 56)
+			rightTop.Size = UDim2.fromOffset(202, 62)
+			busoPill.Position = UDim2.fromOffset(0, 0)
+			busoPill.Size = UDim2.fromOffset(202, 26)
+			instinctPill.Position = UDim2.fromOffset(0, 32)
+			instinctPill.Size = UDim2.fromOffset(134, 26)
+			aimBtn.Position = UDim2.fromOffset(140, 32)
+			aimBtn.Size = UDim2.fromOffset(62, 26)
+			aimBtn.Visible = true
+		end
+	end
+
+	if skillStackFrame then
+		skillStackFrame.AnchorPoint = Vector2.new(1, 0)
+		if compact then
+			-- 2x3 compact grid at y: 80..190px -> >= 20px clearance above mobileCluster (y: 210..382px on 844x390)
+			skillStackFrame.Position = UDim2.new(1, -10, 0, 80)
+			skillStackFrame.Size = UDim2.fromOffset(172, 110)
+		else
+			skillStackFrame.Position = UDim2.new(1, -14, 0, 126)
+			skillStackFrame.Size = UDim2.fromOffset(202, 232)
+		end
+	end
+
+	if latestState and latestState.profile then
+		local slot = tonumber(latestState.activeHotbarSlot) or 1
+		rebuildContextualSkills(slot, latestState.profile)
 	end
 end
 
@@ -1289,6 +2258,7 @@ function HudAndMenus.updateState(state: any)
 	local en = tonumber(state.energy) or 100
 	local maxEn = math.max(1, tonumber(state.maxEnergy) or 100)
 	local xpNext = math.max(1, tonumber(state.xpForNext) or 80)
+	localEnergy = en
 
 	hpFill.Size = UDim2.fromScale(math.clamp(hp / maxHp, 0, 1), 1)
 	hpText.Text = string.format("Health %d / %d", hp, maxHp)
@@ -1310,9 +2280,8 @@ function HudAndMenus.updateState(state: any)
 	local slot3Name = if p.equippedWeapon == TingenHarborGrapple.id and p.ownedGrapple
 		then "Tingen Grapple"
 		else WeaponsCatalog.getWeapon(p.equippedWeapon).name
-	local fruitName = if p.activeDevilFruitId and DevilFruitRegistry.get(p.activeDevilFruitId)
-		then (DevilFruitRegistry.get(p.activeDevilFruitId) :: any).name
-		else "No Fruit"
+	local activeFDef = if p.activeDevilFruitId then DevilFruitRegistry.get(p.activeDevilFruitId) else nil
+	local fruitName = if activeFDef then activeFDef.name else "No Fruit"
 	local pathName = if p.activePathwayId and PathwayRegistry.get(p.activePathwayId)
 		then (PathwayRegistry.get(p.activePathwayId) :: any).name
 		else "Mortal"
@@ -1330,22 +2299,80 @@ function HudAndMenus.updateState(state: any)
 		end
 	end
 
-	resonanceBadge.Visible = (state.dualTagResonance == true)
+	-- Contextual Fury / LogiaBar / Posture micro-bars (shown ONLY when relevant)
+	local showFury = (activeFDef ~= nil and activeFDef.family == "Zoan")
+	local showLogia = (activeFDef ~= nil and activeFDef.family == "Logia")
+	local postureVal = tonumber(state.posture) or 0
+	local postureMax = math.max(1, tonumber(state.postureMax) or CombatConfig.HOLD_BLOCK_POSTURE_MAX or 100)
+	local showPosture = (state.blocking == true) or (postureVal > 0.5)
+
+	local stripAny = showFury or showLogia or showPosture
+	if statusStrip then
+		statusStrip.Visible = stripAny
+	end
+	if furyBg then
+		furyBg.Visible = showFury
+		if showFury then
+			local fv = tonumber(state.furyMeter) or tonumber(state.fury) or 0
+			local fmax = math.max(1, tonumber(state.furyMax) or 100)
+			furyFill.Size = UDim2.fromScale(math.clamp(fv / fmax, 0, 1), 1)
+			furyText.Text = string.format("FURY %d/%d", math.floor(fv + 0.5), math.floor(fmax + 0.5))
+		end
+	end
+	if logiaBg then
+		logiaBg.Visible = showLogia
+		if showLogia then
+			local lv = tonumber(state.logiaCharges) or tonumber(state.logiaBar) or 0
+			local lmax = math.max(1, tonumber(state.logiaMax) or tonumber(state.logiaBarMax) or 1)
+			logiaFill.Size = UDim2.fromScale(math.clamp(lv / lmax, 0, 1), 1)
+			logiaText.Text = string.format("LOGIA %d/%d", math.floor(lv + 0.5), math.floor(lmax + 0.5))
+		end
+	end
+	if postureBg then
+		postureBg.Visible = showPosture
+		if showPosture then
+			postureFill.Size = UDim2.fromScale(math.clamp(postureVal / postureMax, 0, 1), 1)
+			postureText.Text = string.format("POSTURE %d/%d", math.floor(postureVal + 0.5), math.floor(postureMax + 0.5))
+		end
+	end
+
+	-- Distinct Dual-Tag (+5%) vs Self-Only Ally Duo (+4%) badges (shift above statusStrip when visible)
+	local badgeY = if stripAny then -19 else -4
+	local dualOn = (state.dualTagResonance == true)
+	local allyOn = (state.selfDuoResonance == true)
+	resonanceBadge.Visible = dualOn
+	selfDuoBadge.Visible = allyOn
+	if dualOn and allyOn then
+		resonanceBadge.Position = UDim2.new(0.5, -108, 0, badgeY)
+		selfDuoBadge.Position = UDim2.new(0.5, 108, 0, badgeY)
+	else
+		resonanceBadge.Position = UDim2.new(0.5, 0, 0, badgeY)
+		selfDuoBadge.Position = UDim2.new(0.5, 0, 0, badgeY)
+	end
+
+	if typeof(state.bufferedCounterKey) == "string" and state.bufferedCounterKey ~= "" then
+		setBufferedCounterState(state.bufferedCounterKey, tonumber(state.stunRemaining) or 1.75)
+	end
+
 	rebuildContextualSkills(slot, p)
 
 	-- Haki Side-Pills
-	busoPill.Text = if state.busoActive then "[J] Aura/Buso: ON" else "[J] Aura/Buso: OFF"
+	local compact = isCompactLayout()
+	busoPill.Text = if compact
+		then (if state.busoActive then "[J] Buso: ON" else "[J] Buso: OFF")
+		else (if state.busoActive then "[J] Aura/Buso: ON" else "[J] Aura/Buso: OFF")
 	busoPill.BackgroundColor3 = if state.busoActive then Color3.fromRGB(118, 42, 186) else Color3.fromRGB(26, 28, 40)
 	instinctPill.Text = string.format("[K] Instinct (%d/4)", tonumber(state.instinctDodges) or 0)
 	instinctPill.BackgroundColor3 = if state.instinctActive then Color3.fromRGB(32, 132, 186) else Color3.fromRGB(26, 28, 40)
 
 	-- Active Quest Tracker Card
 	if p.activeQuest then
-		questCard.Visible = true
+		hasActiveQuest = true
 		questText.Text = string.format("QUEST: %s (%d / %d)", p.activeQuest.targetName, p.activeQuest.progress, p.activeQuest.required)
 	else
-		questCard.Visible = false
+		hasActiveQuest = false
 	end
+	syncQuestCardVisibility()
 
 	if not settingsLoadedFromServer then
 		settingsLoadedFromServer = true
@@ -1362,8 +2389,26 @@ function HudAndMenus.updateState(state: any)
 	end
 
 	if mobileZoanBtn then
-		local activeF = if p.activeDevilFruitId then DevilFruitRegistry.get(p.activeDevilFruitId) else nil
-		mobileZoanBtn.Visible = (activeF ~= nil and activeF.family == "Zoan")
+		local isZoan = (activeFDef ~= nil and activeFDef.family == "Zoan")
+		mobileZoanBtn.Visible = isZoan
+		if isZoan then
+			local srvForm = if typeof(state.zoanForm) == "string"
+				then state.zoanForm
+				elseif state.zoanTransformed == true then "Hybrid"
+				else "Base"
+			zoanFormName = srvForm
+			zoanFormOn = (srvForm ~= "Base")
+			if srvForm == "FullBeast" then
+				mobileZoanBtn.Text = "ZOAN\nBEAST"
+				mobileZoanBtn.BackgroundColor3 = Color3.fromRGB(218, 56, 36)
+			elseif srvForm == "Hybrid" then
+				mobileZoanBtn.Text = "ZOAN\nHYBRID"
+				mobileZoanBtn.BackgroundColor3 = Color3.fromRGB(248, 152, 42)
+			else
+				mobileZoanBtn.Text = "ZOAN\nBASE"
+				mobileZoanBtn.BackgroundColor3 = Color3.fromRGB(142, 74, 38)
+			end
+		end
 	end
 
 	-- Live refresh open modal
@@ -1375,6 +2420,8 @@ function HudAndMenus.updateState(state: any)
 		elseif activeModalName == "JourneyMap" then renderJourneyMapModal()
 		elseif activeModalName == "Allies" then renderAlliesModal()
 		elseif activeModalName == "TradingTable" then renderTradingTableModal()
+		elseif activeModalName == "PathwayAwakener" or activeModalName == "BlackMarket" or activeModalName == "PhenomenonVault" or activeModalName == "FruitTrader" then
+			renderStationModal(activeModalName, activeModalMeta)
 		end
 	end
 end
@@ -1434,12 +2481,54 @@ local function makeBar(parent: Instance, pos: UDim2, size: UDim2, col: Color3, t
 	t.Size = UDim2.fromScale(1, 1)
 	t.BackgroundTransparency = 1
 	t.Font = Enum.Font.GothamBlack
-	t.TextSize = 12
+	t.TextSize = 11
 	t.TextColor3 = Color3.new(1, 1, 1)
-	t.TextStrokeTransparency = 0.25
+	t.TextStrokeTransparency = 1
 	t.Text = txt
 	t.Parent = bg
 	return fill, t
+end
+
+local function extractIncomingInvite(payload: any): { userId: number, name: string }?
+	if typeof(payload) ~= "table" then return nil end
+	local raw: any = payload.incomingInvite or payload.pendingInvite
+	if not raw and typeof(payload.incomingInvites) == "table" and #payload.incomingInvites > 0 then
+		raw = payload.incomingInvites[1]
+	end
+	if not raw and typeof(payload.pendingInvites) == "table" and #payload.pendingInvites > 0 then
+		raw = payload.pendingInvites[1]
+	end
+	if typeof(raw) ~= "table" then return nil end
+	local uid = tonumber(raw.fromUserId) or tonumber(raw.userId)
+	if not uid then return nil end
+	return {
+		userId = uid,
+		name = tostring(raw.fromName or raw.name or "Player"),
+	}
+end
+
+local function spawnMobileGeppoRing(pos: Vector3)
+	local ring = Instance.new("Part")
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.18, 3.2, 3.2)
+	ring.Color = Color3.fromRGB(224, 244, 255)
+	ring.Material = Enum.Material.Neon
+	ring.Transparency = 0.25
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
+	ring.CFrame = CFrame.new(pos - Vector3.new(0, 2.8, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Parent = Workspace
+	local tw = TweenService:Create(ring, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.08, 8.5, 8.5),
+		Transparency = 1,
+	})
+	tw.Completed:Connect(function()
+		if ring.Parent then ring:Destroy() end
+	end)
+	tw:Play()
 end
 
 function HudAndMenus.init()
@@ -1458,74 +2547,169 @@ function HudAndMenus.init()
 	uiScaleObj.Scale = 1.0
 	uiScaleObj.Parent = screenGui
 
-	-- Top Island Compass & 20-Day Clock
+	-- Reset mobile Geppo air-jump counter on land
+	local function hookGeppoCharacter(char: Model)
+		local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5) :: Humanoid?
+		if not hum then return end
+		hum.StateChanged:Connect(function(_old, newState)
+			if newState == Enum.HumanoidStateType.Landed
+				or newState == Enum.HumanoidStateType.Running
+				or newState == Enum.HumanoidStateType.RunningNoPhysics
+				or newState == Enum.HumanoidStateType.Swimming
+			then
+				mobileAirJumpsUsed = 0
+			end
+		end)
+	end
+	if player.Character then task.spawn(hookGeppoCharacter, player.Character) end
+	player.CharacterAdded:Connect(hookGeppoCharacter)
+
+	-- Top Island Compass & 20-Day Clock (boxed matte ink, zero-glow typography)
 	islandBanner = Instance.new("TextLabel")
-	islandBanner.Size = UDim2.fromOffset(360, 24)
-	islandBanner.Position = UDim2.new(0.5, -180, 0, 4)
+	islandBanner.AnchorPoint = Vector2.new(0.5, 0)
+	islandBanner.Size = UDim2.fromOffset(332, 22)
+	islandBanner.Position = UDim2.new(0.5, 0, 0, 2)
 	islandBanner.BackgroundColor3 = Color3.fromRGB(14, 16, 24)
-	islandBanner.BackgroundTransparency = 0.28
+	islandBanner.BackgroundTransparency = 0.16
 	islandBanner.Font = Enum.Font.GothamBlack
-	islandBanner.TextSize = 13
-	islandBanner.TextColor3 = Color3.fromRGB(245, 212, 102)
+	islandBanner.TextSize = 12
+	islandBanner.TextStrokeTransparency = 1
+	islandBanner.TextColor3 = Color3.fromRGB(224, 174, 48)
 	islandBanner.Text = "#1 Tethered Docks of Tingen"
 	islandBanner.Parent = screenGui
 	styleCorner(islandBanner, 6)
+	styleStroke(islandBanner, Color3.fromRGB(56, 62, 82), 1.0)
 
 	clockBanner = Instance.new("TextLabel")
-	clockBanner.Size = UDim2.fromOffset(360, 18)
-	clockBanner.Position = UDim2.new(0.5, -180, 0, 30)
-	clockBanner.BackgroundTransparency = 1
+	clockBanner.AnchorPoint = Vector2.new(0.5, 0)
+	clockBanner.Size = UDim2.fromOffset(332, 16)
+	clockBanner.Position = UDim2.new(0.5, 0, 0, 25)
+	clockBanner.BackgroundColor3 = Color3.fromRGB(14, 16, 24)
+	clockBanner.BackgroundTransparency = 0.36
 	clockBanner.Font = Enum.Font.GothamBold
-	clockBanner.TextSize = 11
-	clockBanner.TextColor3 = Color3.fromRGB(196, 214, 238)
-	clockBanner.TextStrokeTransparency = 0.3
+	clockBanner.TextSize = 10
+	clockBanner.TextColor3 = Color3.fromRGB(210, 222, 240)
+	clockBanner.TextStrokeTransparency = 1
 	clockBanner.Text = "Day 0/20 (Daylight) | First Sea"
 	clockBanner.Parent = screenGui
+	styleCorner(clockBanner, 4)
 
 	-- Boss Bar (responsive)
 	bossFrame = Instance.new("Frame")
 	bossFrame.AnchorPoint = Vector2.new(0.5, 0)
-	bossFrame.Size = UDim2.fromScale(0.62, 0.08)
-	bossFrame.Position = UDim2.new(0.5, 0, 0, 52)
+	bossFrame.Size = UDim2.fromScale(0.56, 0.08)
+	bossFrame.Position = UDim2.new(0.5, 0, 0, 44)
 	bossFrame.BackgroundColor3 = Color3.fromRGB(16, 16, 24)
 	bossFrame.Visible = false
 	bossFrame.Parent = screenGui
 	styleCorner(bossFrame, 8)
 	styleStroke(bossFrame, Color3.fromRGB(245, 168, 52), 1.5)
 	local bossSizeLimit = Instance.new("UISizeConstraint")
-	bossSizeLimit.MinSize = Vector2.new(240, 40)
-	bossSizeLimit.MaxSize = Vector2.new(460, 48)
+	bossSizeLimit.MinSize = Vector2.new(240, 38)
+	bossSizeLimit.MaxSize = Vector2.new(440, 46)
 	bossSizeLimit.Parent = bossFrame
 
 	bossTitle = Instance.new("TextLabel")
-	bossTitle.Size = UDim2.new(1, -12, 0, 18)
+	bossTitle.Size = UDim2.new(1, -12, 0, 16)
 	bossTitle.Position = UDim2.fromOffset(6, 2)
 	bossTitle.BackgroundTransparency = 1
 	bossTitle.Font = Enum.Font.GothamBlack
-	bossTitle.TextSize = 12
+	bossTitle.TextSize = 11
+	bossTitle.TextStrokeTransparency = 1
 	bossTitle.TextColor3 = Color3.fromRGB(255, 212, 102)
 	bossTitle.Text = "BOSS"
 	bossTitle.Parent = bossFrame
-	bossHpFill, bossHpText = makeBar(bossFrame, UDim2.fromOffset(8, 22), UDim2.new(1, -16, 0, 18), Color3.fromRGB(218, 48, 58), "100 / 100")
+	bossHpFill, bossHpText = makeBar(bossFrame, UDim2.fromOffset(8, 20), UDim2.new(1, -16, 0, 18), Color3.fromRGB(218, 48, 58), "100 / 100")
 
 	toastLabel = Instance.new("TextLabel")
 	toastLabel.AnchorPoint = Vector2.new(0.5, 0)
-	toastLabel.Size = UDim2.fromScale(0.74, 0.05)
-	toastLabel.Position = UDim2.new(0.5, 0, 0, 102)
+	toastLabel.Size = UDim2.fromScale(0.68, 0.05)
+	toastLabel.Position = UDim2.new(0.5, 0, 0, 94)
 	toastLabel.BackgroundColor3 = Color3.fromRGB(14, 15, 22)
-	toastLabel.BackgroundTransparency = 0.2
+	toastLabel.BackgroundTransparency = 0.16
 	toastLabel.Font = Enum.Font.GothamBold
-	toastLabel.TextSize = 13
+	toastLabel.TextSize = 12
+	toastLabel.TextStrokeTransparency = 1
 	toastLabel.TextWrapped = true
 	toastLabel.Visible = false
 	toastLabel.Parent = screenGui
 	styleCorner(toastLabel, 6)
+	styleStroke(toastLabel, Color3.fromRGB(64, 72, 96), 1.2)
 	local toastSizeLimit = Instance.new("UISizeConstraint")
-	toastSizeLimit.MinSize = Vector2.new(240, 28)
-	toastSizeLimit.MaxSize = Vector2.new(540, 36)
+	toastSizeLimit.MinSize = Vector2.new(240, 26)
+	toastSizeLimit.MaxSize = Vector2.new(500, 34)
 	toastSizeLimit.Parent = toastLabel
 
-	-- Center Green Crosshair (Blox-Fruits Aim Lock!)
+	-- Non-blocking incoming Trade Invite Banner (ACCEPT / DECLINE)
+	local activeBannerInviteUserId: number? = nil
+	tradeInviteBanner = Instance.new("Frame")
+	tradeInviteBanner.AnchorPoint = Vector2.new(0.5, 0)
+	tradeInviteBanner.Position = UDim2.new(0.5, 0, 0, 94)
+	tradeInviteBanner.Size = UDim2.fromOffset(330, 38)
+	tradeInviteBanner.BackgroundColor3 = Color3.fromRGB(16, 28, 40)
+	tradeInviteBanner.Visible = false
+	tradeInviteBanner.ZIndex = 12
+	tradeInviteBanner.Parent = screenGui
+	styleCorner(tradeInviteBanner, 7)
+	styleStroke(tradeInviteBanner, Color3.fromRGB(0, 229, 255), 1.6)
+
+	tradeInviteLabel = Instance.new("TextLabel")
+	tradeInviteLabel.Position = UDim2.fromOffset(10, 0)
+	tradeInviteLabel.Size = UDim2.new(1, -156, 1, 0)
+	tradeInviteLabel.BackgroundTransparency = 1
+	tradeInviteLabel.TextXAlignment = Enum.TextXAlignment.Left
+	tradeInviteLabel.Font = Enum.Font.GothamBold
+	tradeInviteLabel.TextSize = 11
+	tradeInviteLabel.TextStrokeTransparency = 1
+	tradeInviteLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	tradeInviteLabel.TextColor3 = Color3.fromRGB(238, 246, 255)
+	tradeInviteLabel.Text = "Trade Invite"
+	tradeInviteLabel.ZIndex = 13
+	tradeInviteLabel.Parent = tradeInviteBanner
+
+	local bannerAcc = Instance.new("TextButton")
+	bannerAcc.Position = UDim2.new(1, -142, 0.5, -12)
+	bannerAcc.Size = UDim2.fromOffset(64, 24)
+	bannerAcc.BackgroundColor3 = Color3.fromRGB(48, 178, 98)
+	bannerAcc.Font = Enum.Font.GothamBlack
+	bannerAcc.TextSize = 11
+	bannerAcc.TextStrokeTransparency = 1
+	bannerAcc.TextColor3 = Color3.new(1, 1, 1)
+	bannerAcc.Text = "ACCEPT"
+	bannerAcc.ZIndex = 13
+	bannerAcc.Parent = tradeInviteBanner
+	styleCorner(bannerAcc, 5)
+	bannerAcc.MouseButton1Click:Connect(function()
+		tradeInviteBanner.Visible = false
+		if activeBannerInviteUserId then
+			myTradeOffer = {}
+			Remotes.getEvent("TradeAction"):FireServer({ action = "AcceptInvite", partnerUserId = activeBannerInviteUserId })
+		end
+	end)
+
+	local bannerDec = Instance.new("TextButton")
+	bannerDec.Position = UDim2.new(1, -72, 0.5, -12)
+	bannerDec.Size = UDim2.fromOffset(64, 24)
+	bannerDec.BackgroundColor3 = Color3.fromRGB(168, 52, 62)
+	bannerDec.Font = Enum.Font.GothamBlack
+	bannerDec.TextSize = 11
+	bannerDec.TextStrokeTransparency = 1
+	bannerDec.TextColor3 = Color3.new(1, 1, 1)
+	bannerDec.Text = "DECLINE"
+	bannerDec.ZIndex = 13
+	bannerDec.Parent = tradeInviteBanner
+	styleCorner(bannerDec, 5)
+	bannerDec.MouseButton1Click:Connect(function()
+		tradeInviteBanner.Visible = false
+		local uid = activeBannerInviteUserId
+		activeBannerInviteUserId = nil
+		latestTradeSync = { active = false }
+		if uid then
+			Remotes.getEvent("TradeAction"):FireServer({ action = "DeclineInvite", partnerUserId = uid })
+		end
+	end)
+
+	-- Center Green Crosshair (22px #44FF76 reticle)
 	crosshairFrame = Instance.new("Frame")
 	crosshairFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 	crosshairFrame.Position = UDim2.fromScale(0.5, 0.5)
@@ -1536,72 +2720,72 @@ function HudAndMenus.init()
 	styleCorner(crosshairFrame, 11)
 	styleStroke(crosshairFrame, Color3.fromRGB(68, 255, 118), 2.5)
 
-	-- Left-Edge Currencies (Verits V|, Tarots, Aura), Quest Card & Collapsible Menu Drawer
-	local leftCol = Instance.new("Frame")
-	leftCol.Position = UDim2.fromOffset(14, 128)
-	leftCol.Size = UDim2.fromOffset(210, 290)
+	-- Left-Edge Currencies (Verits V|, Tarots, Aura), Menu Drawer & Compact Quest Chip (well above y=210px on 844x390)
+	leftCol = Instance.new("Frame")
+	leftCol.Position = UDim2.fromOffset(10, 6)
+	leftCol.Size = UDim2.fromOffset(208, 200)
 	leftCol.BackgroundTransparency = 1
 	leftCol.Parent = screenGui
 
-	local currencyCard = Instance.new("Frame")
-	currencyCard.Size = UDim2.fromOffset(180, 66)
+	currencyCard = Instance.new("Frame")
+	currencyCard.Size = UDim2.fromOffset(166, 58)
 	currencyCard.BackgroundColor3 = Color3.fromRGB(16, 18, 28)
-	currencyCard.BackgroundTransparency = 0.2
+	currencyCard.BackgroundTransparency = 0.16
 	currencyCard.Parent = leftCol
 	styleCorner(currencyCard, 6)
 	styleStroke(currencyCard, Color3.fromRGB(64, 72, 96), 1.2)
 
 	veritsLabel = Instance.new("TextLabel")
-	veritsLabel.Position = UDim2.fromOffset(8, 4)
-	veritsLabel.Size = UDim2.fromOffset(164, 20)
+	veritsLabel.Position = UDim2.fromOffset(8, 3)
+	veritsLabel.Size = UDim2.new(1, -16, 0, 18)
 	veritsLabel.BackgroundTransparency = 1
 	veritsLabel.TextXAlignment = Enum.TextXAlignment.Left
 	veritsLabel.Font = Enum.Font.GothamBold
-	veritsLabel.TextSize = 15
+	veritsLabel.TextSize = 14
 	veritsLabel.TextColor3 = Color3.fromRGB(82, 232, 112)
 	veritsLabel.TextStrokeTransparency = 1
 	veritsLabel.Text = "V| 250"
 	veritsLabel.Parent = currencyCard
 
 	tarotsLabel = Instance.new("TextLabel")
-	tarotsLabel.Position = UDim2.fromOffset(8, 24)
-	tarotsLabel.Size = UDim2.fromOffset(164, 19)
+	tarotsLabel.Position = UDim2.fromOffset(8, 21)
+	tarotsLabel.Size = UDim2.new(1, -16, 0, 17)
 	tarotsLabel.BackgroundTransparency = 1
 	tarotsLabel.TextXAlignment = Enum.TextXAlignment.Left
 	tarotsLabel.Font = Enum.Font.GothamBold
-	tarotsLabel.TextSize = 14
+	tarotsLabel.TextSize = 13
 	tarotsLabel.TextColor3 = Color3.fromRGB(204, 150, 255)
 	tarotsLabel.TextStrokeTransparency = 1
 	tarotsLabel.Text = "T 0 Tarots"
 	tarotsLabel.Parent = currencyCard
 
 	auraLabel = Instance.new("TextLabel")
-	auraLabel.Position = UDim2.fromOffset(8, 44)
-	auraLabel.Size = UDim2.fromOffset(164, 18)
+	auraLabel.Position = UDim2.fromOffset(8, 38)
+	auraLabel.Size = UDim2.new(1, -16, 0, 16)
 	auraLabel.BackgroundTransparency = 1
 	auraLabel.TextXAlignment = Enum.TextXAlignment.Left
 	auraLabel.Font = Enum.Font.GothamMedium
-	auraLabel.TextSize = 12
+	auraLabel.TextSize = 11
 	auraLabel.TextColor3 = Color3.fromRGB(248, 210, 108)
 	auraLabel.TextStrokeTransparency = 1
 	auraLabel.Text = "Aura 0"
 	auraLabel.Parent = currencyCard
 
-	local menuToggle = Instance.new("TextButton")
-	menuToggle.Position = UDim2.fromOffset(0, 74)
-	menuToggle.Size = UDim2.fromOffset(104, 28)
-	menuToggle.BackgroundColor3 = Color3.fromRGB(216, 174, 34)
-	menuToggle.Font = Enum.Font.GothamBold
-	menuToggle.TextSize = 13
-	menuToggle.TextColor3 = Color3.fromRGB(16, 16, 22)
-	menuToggle.TextStrokeTransparency = 1
-	menuToggle.Text = "Menu"
-	menuToggle.Parent = leftCol
-	styleCorner(menuToggle, 5)
-	styleStroke(menuToggle, Color3.fromRGB(16, 16, 20), 1.5)
+	menuToggleBtn = Instance.new("TextButton")
+	menuToggleBtn.Position = UDim2.fromOffset(0, 62)
+	menuToggleBtn.Size = UDim2.fromOffset(92, 24)
+	menuToggleBtn.BackgroundColor3 = Color3.fromRGB(224, 174, 48)
+	menuToggleBtn.Font = Enum.Font.GothamBold
+	menuToggleBtn.TextSize = 12
+	menuToggleBtn.TextColor3 = Color3.fromRGB(16, 16, 22)
+	menuToggleBtn.TextStrokeTransparency = 1
+	menuToggleBtn.Text = "Menu"
+	menuToggleBtn.Parent = leftCol
+	styleCorner(menuToggleBtn, 5)
+	styleStroke(menuToggleBtn, Color3.fromRGB(16, 16, 20), 1.5)
 
 	menuDrawer = Instance.new("Frame")
-	menuDrawer.Position = UDim2.fromOffset(0, 108)
+	menuDrawer.Position = UDim2.fromOffset(0, 90)
 	menuDrawer.Size = UDim2.fromOffset(208, 164)
 	menuDrawer.BackgroundTransparency = 1
 	menuDrawer.Visible = false
@@ -1626,6 +2810,7 @@ function HudAndMenus.init()
 		b.BackgroundColor3 = Color3.fromRGB(32, 36, 52)
 		b.Font = Enum.Font.GothamBlack
 		b.TextSize = 11
+		b.TextStrokeTransparency = 1
 		b.TextColor3 = Color3.fromRGB(246, 248, 255)
 		b.Text = item.label
 		b.Parent = menuDrawer
@@ -1636,40 +2821,43 @@ function HudAndMenus.init()
 		end)
 	end
 
-	menuToggle.MouseButton1Click:Connect(function()
+	menuToggleBtn.MouseButton1Click:Connect(function()
 		menuDrawerOpen = not menuDrawerOpen
 		menuDrawer.Visible = menuDrawerOpen
+		syncQuestCardVisibility()
 	end)
 
-	-- Compact Active Quest Card
+	-- Compact Active Quest Chip (anchored in upper-left below currency/menu, above y=210px on 844x390)
 	questCard = Instance.new("Frame")
-	questCard.Position = UDim2.fromOffset(0, 278)
-	questCard.Size = UDim2.fromOffset(210, 48)
+	questCard.Position = UDim2.fromOffset(0, 90)
+	questCard.Size = UDim2.fromOffset(192, 44)
 	questCard.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
-	questCard.BackgroundTransparency = 0.15
+	questCard.BackgroundTransparency = 0.14
 	questCard.Visible = false
 	questCard.Parent = leftCol
 	styleCorner(questCard, 6)
-	styleStroke(questCard, Color3.fromRGB(245, 206, 98), 1.4)
+	styleStroke(questCard, Color3.fromRGB(224, 174, 48), 1.4)
 
 	questText = Instance.new("TextLabel")
-	questText.Position = UDim2.fromOffset(6, 4)
-	questText.Size = UDim2.new(1, -46, 1, -8)
+	questText.Position = UDim2.fromOffset(6, 3)
+	questText.Size = UDim2.new(1, -40, 1, -6)
 	questText.BackgroundTransparency = 1
 	questText.TextWrapped = true
 	questText.TextXAlignment = Enum.TextXAlignment.Left
 	questText.Font = Enum.Font.GothamBold
-	questText.TextSize = 11
+	questText.TextSize = 10
+	questText.TextStrokeTransparency = 1
 	questText.TextColor3 = Color3.fromRGB(252, 232, 148)
 	questText.Text = ""
 	questText.Parent = questCard
 
 	local ab = Instance.new("TextButton")
-	ab.Position = UDim2.new(1, -36, 0.5, -12)
-	ab.Size = UDim2.fromOffset(30, 24)
+	ab.Position = UDim2.new(1, -32, 0.5, -12)
+	ab.Size = UDim2.fromOffset(26, 24)
 	ab.BackgroundColor3 = Color3.fromRGB(168, 46, 54)
 	ab.Font = Enum.Font.GothamBlack
-	ab.TextSize = 12
+	ab.TextSize = 11
+	ab.TextStrokeTransparency = 1
 	ab.TextColor3 = Color3.new(1, 1, 1)
 	ab.Text = "X"
 	ab.Parent = questCard
@@ -1678,81 +2866,151 @@ function HudAndMenus.init()
 		Remotes.getEvent("QuestAction"):FireServer({ action = "Abandon" })
 	end)
 
-	-- Bottom-Center 4-Slot Hotbar + Stacked HP / Energy / XP / Mastery Bars (Responsive)
-	local bottomCenter = Instance.new("Frame")
+	-- Bottom-Center 4-Slot Hotbar + Stacked HP / Energy / XP / Mastery Bars (Responsive, capped width 420 mobile / 540 desktop)
+	bottomCenter = Instance.new("Frame")
 	bottomCenter.AnchorPoint = Vector2.new(0.5, 1)
-	bottomCenter.Position = UDim2.new(0.5, 0, 1, -10)
-	bottomCenter.Size = UDim2.fromScale(0.72, 0.16)
+	bottomCenter.Position = UDim2.new(0.5, 0, 1, -8)
+	bottomCenter.Size = UDim2.new(0.50, 0, 0, 92)
 	bottomCenter.BackgroundTransparency = 1
 	bottomCenter.Parent = screenGui
-	local bcLimit = Instance.new("UISizeConstraint")
-	bcLimit.MinSize = Vector2.new(300, 92)
-	bcLimit.MaxSize = Vector2.new(540, 120)
+	bcLimit = Instance.new("UISizeConstraint")
+	bcLimit.MinSize = Vector2.new(300, 88)
+	bcLimit.MaxSize = Vector2.new(420, 96)
 	bcLimit.Parent = bottomCenter
 
+	-- Compact contextual status micro-bars (Fury / LogiaBar / Posture — shown only when relevant)
+	statusStrip = Instance.new("Frame")
+	statusStrip.AnchorPoint = Vector2.new(0.5, 1)
+	statusStrip.Position = UDim2.new(0.5, 30, 0, -3)
+	statusStrip.Size = UDim2.new(1, -60, 0, 12)
+	statusStrip.BackgroundTransparency = 1
+	statusStrip.Visible = false
+	statusStrip.Parent = bottomCenter
+
+	local stripLayout = Instance.new("UIListLayout")
+	stripLayout.FillDirection = Enum.FillDirection.Horizontal
+	stripLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	stripLayout.Padding = UDim.new(0, 6)
+	stripLayout.Parent = statusStrip
+
+	local function makeMicroBar(col: Color3, txt: string): (Frame, Frame, TextLabel)
+		local bg = Instance.new("Frame")
+		bg.Size = UDim2.new(0.32, 0, 1, 0)
+		bg.BackgroundColor3 = Color3.fromRGB(14, 16, 24)
+		bg.BorderSizePixel = 0
+		bg.Visible = false
+		bg.Parent = statusStrip
+		styleCorner(bg, 4)
+		styleStroke(bg, Color3.fromRGB(54, 60, 78), 1.0)
+
+		local fill = Instance.new("Frame")
+		fill.Size = UDim2.fromScale(0, 1)
+		fill.BackgroundColor3 = col
+		fill.BorderSizePixel = 0
+		fill.Parent = bg
+		styleCorner(fill, 3)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamBlack
+		lbl.TextSize = 8
+		lbl.TextStrokeTransparency = 1
+		lbl.TextColor3 = Color3.new(1, 1, 1)
+		lbl.Text = txt
+		lbl.Parent = bg
+		return bg, fill, lbl
+	end
+
+	furyBg, furyFill, furyText = makeMicroBar(Color3.fromRGB(238, 128, 36), "FURY 0/100")
+	logiaBg, logiaFill, logiaText = makeMicroBar(Color3.fromRGB(56, 206, 248), "LOGIA 0/0")
+	postureBg, postureFill, postureText = makeMicroBar(Color3.fromRGB(224, 72, 72), "POSTURE 0/100")
+
+	-- Distinct Dual-Tag (+5%) & Self-Only Ally Duo (+4%) badges
 	resonanceBadge = Instance.new("TextLabel")
 	resonanceBadge.AnchorPoint = Vector2.new(0.5, 1)
 	resonanceBadge.Position = UDim2.new(0.5, 0, 0, -4)
-	resonanceBadge.Size = UDim2.fromOffset(220, 18)
-	resonanceBadge.BackgroundColor3 = Color3.fromRGB(24, 52, 58)
+	resonanceBadge.Size = UDim2.fromOffset(204, 17)
+	resonanceBadge.BackgroundColor3 = Color3.fromRGB(16, 44, 48)
 	resonanceBadge.Font = Enum.Font.GothamBlack
-	resonanceBadge.TextSize = 11
-	resonanceBadge.TextColor3 = Color3.fromRGB(0, 245, 212)
+	resonanceBadge.TextSize = 10
+	resonanceBadge.TextStrokeTransparency = 1
+	resonanceBadge.TextColor3 = Color3.fromRGB(0, 229, 212)
 	resonanceBadge.Text = "[DUAL-TAG RESONANCE +5%]"
 	resonanceBadge.Visible = false
 	resonanceBadge.Parent = bottomCenter
 	styleCorner(resonanceBadge, 4)
+	styleStroke(resonanceBadge, Color3.fromRGB(0, 200, 186), 1.0)
 
-	hpFill, hpText           = makeBar(bottomCenter, UDim2.new(0.12, 0, 0, 0),  UDim2.new(0.43, 0, 0, 20), Color3.fromRGB(48, 204, 62), "Health 100 / 100")
-	energyFill, energyText   = makeBar(bottomCenter, UDim2.new(0.56, 0, 0, 0),  UDim2.new(0.44, 0, 0, 20), Color3.fromRGB(28, 206, 245), "Energy 100 / 100")
-	xpFill, xpText           = makeBar(bottomCenter, UDim2.new(0.12, 0, 0, 24), UDim2.new(0.43, 0, 0, 15), Color3.fromRGB(156, 72, 242), "XP 0 / 80")
-	masteryFill, masteryText = makeBar(bottomCenter, UDim2.new(0.56, 0, 0, 24), UDim2.new(0.44, 0, 0, 15), Color3.fromRGB(238, 178, 42), "Mastery Lv 1")
+	selfDuoBadge = Instance.new("TextLabel")
+	selfDuoBadge.AnchorPoint = Vector2.new(0.5, 1)
+	selfDuoBadge.Position = UDim2.new(0.5, 0, 0, -4)
+	selfDuoBadge.Size = UDim2.fromOffset(204, 17)
+	selfDuoBadge.BackgroundColor3 = Color3.fromRGB(18, 42, 32)
+	selfDuoBadge.Font = Enum.Font.GothamBlack
+	selfDuoBadge.TextSize = 10
+	selfDuoBadge.TextStrokeTransparency = 1
+	selfDuoBadge.TextColor3 = Color3.fromRGB(82, 218, 138)
+	selfDuoBadge.Text = "[SELF-ONLY ALLY DUO +4%]"
+	selfDuoBadge.Visible = false
+	selfDuoBadge.Parent = bottomCenter
+	styleCorner(selfDuoBadge, 4)
+	styleStroke(selfDuoBadge, Color3.fromRGB(82, 218, 138), 1.0)
 
-	-- Diamond Level Badge
-	local diamond = Instance.new("Frame")
-	diamond.AnchorPoint = Vector2.new(0.5, 0.5)
-	diamond.Position = UDim2.fromOffset(28, 20)
-	diamond.Size = UDim2.fromOffset(42, 42)
-	diamond.Rotation = 45
-	diamond.BackgroundColor3 = Color3.fromRGB(96, 108, 128)
-	diamond.ZIndex = 4
-	diamond.Parent = bottomCenter
-	styleStroke(diamond, Color3.fromRGB(14, 16, 24), 2.5)
+	-- Offset ALL 4 bars right by 60px so rotated 45deg Diamond Level Badge NEVER overlaps hpFill/xpFill
+	hpFill, hpText           = makeBar(bottomCenter, UDim2.new(0, 60, 0, 0),    UDim2.new(0.5, -34, 0, 20), Color3.fromRGB(48, 204, 62),  "Health 100 / 100")
+	energyFill, energyText   = makeBar(bottomCenter, UDim2.new(0.5, 30, 0, 0),  UDim2.new(0.5, -30, 0, 20), Color3.fromRGB(28, 178, 232), "Energy 100 / 100")
+	xpFill, xpText           = makeBar(bottomCenter, UDim2.new(0, 60, 0, 23),   UDim2.new(0.5, -34, 0, 13), Color3.fromRGB(156, 72, 242), "XP 0 / 80")
+	masteryFill, masteryText = makeBar(bottomCenter, UDim2.new(0.5, 30, 0, 23), UDim2.new(0.5, -30, 0, 13), Color3.fromRGB(224, 174, 48), "Mastery Lv 1")
+
+	-- Diamond Level Badge (36x36 mobile / 40x40 desktop, rotated 45deg, max right edge <= 54.3px < 60px)
+	diamondBadge = Instance.new("Frame")
+	diamondBadge.AnchorPoint = Vector2.new(0.5, 0.5)
+	diamondBadge.Position = UDim2.fromOffset(26, 18)
+	diamondBadge.Size = UDim2.fromOffset(36, 36)
+	diamondBadge.Rotation = 45
+	diamondBadge.BackgroundColor3 = Color3.fromRGB(76, 86, 108)
+	diamondBadge.ZIndex = 4
+	diamondBadge.Parent = bottomCenter
+	styleStroke(diamondBadge, Color3.fromRGB(14, 16, 24), 2.2)
 
 	levelValueLabel = Instance.new("TextLabel")
-	levelValueLabel.Position = UDim2.fromOffset(6, 4)
-	levelValueLabel.Size = UDim2.fromOffset(44, 32)
+	levelValueLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+	levelValueLabel.Position = UDim2.fromOffset(26, 18)
+	levelValueLabel.Size = UDim2.fromOffset(44, 28)
 	levelValueLabel.BackgroundTransparency = 1
 	levelValueLabel.Font = Enum.Font.GothamBlack
-	levelValueLabel.TextSize = 18
+	levelValueLabel.TextSize = 16
+	levelValueLabel.TextStrokeTransparency = 1
 	levelValueLabel.TextColor3 = Color3.new(1, 1, 1)
 	levelValueLabel.Text = "1"
 	levelValueLabel.ZIndex = 5
 	levelValueLabel.Parent = bottomCenter
 
 	-- 4-Slot Isolated Hotbar Row (NO Slot 5!)
-	local hotbarRow = Instance.new("Frame")
-	hotbarRow.Position = UDim2.fromOffset(0, 48)
-	hotbarRow.Size = UDim2.new(1, 0, 0, 62)
+	hotbarRow = Instance.new("Frame")
+	hotbarRow.Position = UDim2.fromOffset(0, 40)
+	hotbarRow.Size = UDim2.new(1, 0, 0, 52)
 	hotbarRow.BackgroundTransparency = 1
 	hotbarRow.Parent = bottomCenter
 	local hbLayout = Instance.new("UIListLayout")
 	hbLayout.FillDirection = Enum.FillDirection.Horizontal
-	hbLayout.Padding = UDim.new(0, 8)
+	hbLayout.Padding = UDim.new(0, 6)
 	hbLayout.Parent = hotbarRow
 
 	hotbarButtons = {}
 	for i = 1, 4 do
 		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(0.25, -6, 1, 0)
+		b.Size = UDim2.new(0.25, -4.5, 1, 0)
 		b.BackgroundColor3 = Color3.fromRGB(18, 20, 30)
 		b.TextWrapped = true
 		b.Font = Enum.Font.GothamBlack
-		b.TextSize = 12
+		b.TextSize = 11
+		b.TextStrokeTransparency = 1
 		b.TextColor3 = Color3.fromRGB(246, 248, 255)
 		b.Text = "[" .. tostring(i) .. "]"
 		b.Parent = hotbarRow
-		styleCorner(b, 8)
+		styleCorner(b, 7)
 		styleStroke(b, Color3.fromRGB(72, 78, 98), 1.5)
 		b.MouseButton1Click:Connect(function()
 			Remotes.getEvent("CombatAction"):FireServer({ action = "SelectHotbar", slot = i })
@@ -1761,19 +3019,21 @@ function HudAndMenus.init()
 	end
 
 	-- Right-Side Haki Toggle Pills + Green Crosshair Toggle + Contextual Skill Stack
-	local rightTop = Instance.new("Frame")
-	rightTop.Position = UDim2.new(1, -214, 0, 64)
-	rightTop.Size = UDim2.fromOffset(202, 72)
+	rightTop = Instance.new("Frame")
+	rightTop.AnchorPoint = Vector2.new(1, 0)
+	rightTop.Position = UDim2.new(1, -10, 0, 44)
+	rightTop.Size = UDim2.fromOffset(216, 28)
 	rightTop.BackgroundTransparency = 1
 	rightTop.Parent = screenGui
 
 	busoPill = Instance.new("TextButton")
-	busoPill.Size = UDim2.fromOffset(200, 26)
+	busoPill.Size = UDim2.fromOffset(100, 28)
 	busoPill.BackgroundColor3 = Color3.fromRGB(26, 28, 40)
 	busoPill.Font = Enum.Font.GothamBlack
-	busoPill.TextSize = 11
+	busoPill.TextSize = 10
+	busoPill.TextStrokeTransparency = 1
 	busoPill.TextColor3 = Color3.new(1, 1, 1)
-	busoPill.Text = "[J] Aura/Buso: OFF"
+	busoPill.Text = "[J] Buso: OFF"
 	busoPill.Parent = rightTop
 	styleCorner(busoPill, 13)
 	styleStroke(busoPill, Color3.fromRGB(168, 92, 245), 1.4)
@@ -1782,11 +3042,12 @@ function HudAndMenus.init()
 	end)
 
 	instinctPill = Instance.new("TextButton")
-	instinctPill.Position = UDim2.fromOffset(0, 32)
-	instinctPill.Size = UDim2.fromOffset(132, 26)
+	instinctPill.Position = UDim2.fromOffset(104, 0)
+	instinctPill.Size = UDim2.fromOffset(112, 28)
 	instinctPill.BackgroundColor3 = Color3.fromRGB(26, 28, 40)
 	instinctPill.Font = Enum.Font.GothamBlack
-	instinctPill.TextSize = 11
+	instinctPill.TextSize = 10
+	instinctPill.TextStrokeTransparency = 1
 	instinctPill.TextColor3 = Color3.new(1, 1, 1)
 	instinctPill.Text = "[K] Instinct (4/4)"
 	instinctPill.Parent = rightTop
@@ -1796,62 +3057,137 @@ function HudAndMenus.init()
 		Remotes.getEvent("CombatAction"):FireServer({ action = "ToggleInstinct" })
 	end)
 
-	local aimBtn = Instance.new("TextButton")
-	aimBtn.Position = UDim2.fromOffset(138, 32)
+	aimBtn = Instance.new("TextButton")
+	aimBtn.Position = UDim2.fromOffset(140, 32)
 	aimBtn.Size = UDim2.fromOffset(62, 26)
 	aimBtn.BackgroundColor3 = Color3.fromRGB(28, 48, 34)
 	aimBtn.Font = Enum.Font.GothamBlack
-	aimBtn.TextSize = 11
+	aimBtn.TextSize = 10
+	aimBtn.TextStrokeTransparency = 1
 	aimBtn.TextColor3 = Color3.fromRGB(98, 255, 138)
 	aimBtn.Text = "AIM"
 	aimBtn.Parent = rightTop
 	styleCorner(aimBtn, 13)
 	styleStroke(aimBtn, Color3.fromRGB(68, 232, 118), 1.4)
-	aimBtn.MouseButton1Click:Connect(function()
-		crosshairEnabled = not crosshairEnabled
-		crosshairFrame.Visible = crosshairEnabled
-	end)
+	aimBtn.MouseButton1Click:Connect(toggleCrosshair)
 
 	skillStackFrame = Instance.new("Frame")
-	skillStackFrame.Position = UDim2.new(1, -214, 0, 144)
-	skillStackFrame.Size = UDim2.fromOffset(202, 240)
+	skillStackFrame.AnchorPoint = Vector2.new(1, 0)
+	skillStackFrame.Position = UDim2.new(1, -10, 0, 80)
+	skillStackFrame.Size = UDim2.fromOffset(172, 110)
 	skillStackFrame.BackgroundTransparency = 1
 	skillStackFrame.Parent = screenGui
 
-	-- Bottom-Right Mobile Ergonomic Thumb Cluster (Dash Q, Parry R, Sprint Toggle, Flash-Step T, Zoan Form)
+	-- Bottom-Right Mobile Ergonomic Thumb Arc (196x172px, zero button overlap, >= 20px below skillStackFrame)
 	mobileCluster = Instance.new("Frame")
-	mobileCluster.Position = UDim2.new(1, -196, 1, -196)
-	mobileCluster.Size = UDim2.fromOffset(186, 184)
+	mobileCluster.AnchorPoint = Vector2.new(1, 1)
+	mobileCluster.Position = UDim2.new(1, -8, 1, -8)
+	mobileCluster.Size = UDim2.fromOffset(196, 172)
 	mobileCluster.BackgroundTransparency = 1
 	mobileCluster.Visible = UserInputService.TouchEnabled
 	mobileCluster.Parent = screenGui
 
-	local function makeCircleBtn(txt: string, x: number, y: number, col: Color3): TextButton
+	local function makeCircleBtn(txt: string, x: number, y: number, sz: number, col: Color3): TextButton
 		local b = Instance.new("TextButton")
 		b.Position = UDim2.fromOffset(x, y)
-		b.Size = UDim2.fromOffset(54, 54)
+		b.Size = UDim2.fromOffset(sz, sz)
 		b.BackgroundColor3 = col
 		b.Font = Enum.Font.GothamBlack
-		b.TextSize = 10
+		b.TextSize = if sz >= 54 then 10 else 9
+		b.TextStrokeTransparency = 1
 		b.TextColor3 = Color3.new(1, 1, 1)
 		b.Text = txt
 		b.Parent = mobileCluster
-		styleCorner(b, 27)
+		styleCorner(b, math.floor(sz / 2))
 		styleStroke(b, Color3.fromRGB(16, 16, 24), 2)
 		return b
 	end
 
-	local dashBtn = makeCircleBtn("DASH\n[Q]", 0, 114, Color3.fromRGB(48, 148, 218))
-	dashBtn.MouseButton1Click:Connect(function()
-		Remotes.getEvent("CombatAction"):FireServer({ action = "Dodge" })
+	-- 1. JUMP / GEPPO (58x58 anchor bottom-right corner)
+	local jumpBtn = makeCircleBtn("JUMP\nGEPPO", 136, 112, 58, Color3.fromRGB(58, 152, 198))
+	jumpBtn.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+			return
+		end
+		local ch = player.Character
+		local hum = if ch then ch:FindFirstChildOfClass("Humanoid") else nil
+		local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		if not hum or not hrp or hum.Health <= 0 then return end
+		local st = hum:GetState()
+		if st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping then
+			local now = os.clock()
+			if mobileAirJumpsUsed < MAX_MOBILE_AIR_JUMPS and (now - mobileLastAirJump) > 0.22 and localEnergy >= 10 then
+				mobileAirJumpsUsed += 1
+				mobileLastAirJump = now
+				localEnergy = math.max(0, localEnergy - 10)
+				hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 54, hrp.AssemblyLinearVelocity.Z)
+				hum:ChangeState(Enum.HumanoidStateType.Jumping)
+				local vfx = getVfxController()
+				if vfx and type(vfx.playFoley) == "function" then
+					vfx.playFoley("GeppoPop")
+				end
+				spawnMobileGeppoRing(hrp.Position)
+			end
+		else
+			hum.Jump = true
+		end
 	end)
 
-	local parryBtn = makeCircleBtn("PARRY\n[R]", 64, 62, Color3.fromRGB(224, 174, 48))
+	-- 2. PARRY [R] (54x54)
+	local parryBtn = makeCircleBtn("PARRY\n[R]", 76, 116, 54, Color3.fromRGB(224, 174, 48))
 	parryBtn.MouseButton1Click:Connect(function()
 		Remotes.getEvent("CombatAction"):FireServer({ action = "Parry" })
 	end)
 
-	local sprintBtn = makeCircleBtn("SPRINT:\nOFF", 124, 114, Color3.fromRGB(58, 128, 86))
+	-- 3. DASH [Q] (50x50)
+	local dashBtn = makeCircleBtn("DASH\n[Q]", 20, 120, 50, Color3.fromRGB(48, 148, 218))
+	dashBtn.MouseButton1Click:Connect(function()
+		local now = os.clock()
+		if now - mobileLastDodge < CombatConfig.DODGE_COOLDOWN_SEC then return end
+		local ch = player.Character
+		local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+		local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		if not hum or not hrp or hum.Health <= 0 then return end
+
+		mobileLastDodge = now
+		Remotes.getEvent("CombatAction"):FireServer({ action = "Dodge" })
+
+		local dir = hum.MoveDirection
+		if dir.Magnitude < 0.1 then dir = hrp.CFrame.LookVector end
+		local flat = Vector3.new(dir.X, 0, dir.Z)
+		local flatDir = if flat.Magnitude > 0.001 then flat.Unit else Vector3.new(0, 0, -1)
+
+		local att = Instance.new("Attachment")
+		att.Parent = hrp
+		local lv = Instance.new("LinearVelocity")
+		lv.Attachment0 = att
+		lv.MaxForce = 50000
+		lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+		lv.PrimaryTangentAxis = Vector3.new(1, 0, 0)
+		lv.SecondaryTangentAxis = Vector3.new(0, 0, 1)
+		lv.PlaneVelocity = Vector2.new(flatDir.X, flatDir.Z) * CombatConfig.DODGE_SPEED
+		lv.Parent = hrp
+
+		task.delay(CombatConfig.DODGE_DURATION_SEC, function()
+			if lv and lv.Parent then lv:Destroy() end
+			if att and att.Parent then att:Destroy() end
+		end)
+	end)
+
+	-- 4. FLASH [T] (48x48)
+	local flashBtn = makeCircleBtn("FLASH\n[T]", 142, 56, 48, Color3.fromRGB(132, 78, 224))
+	flashBtn.MouseButton1Click:Connect(function()
+		local ch = player.Character
+		local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		local cam = Workspace.CurrentCamera
+		if hrp and cam then
+			local targetPos = hrp.Position + cam.CFrame.LookVector * 65
+			Remotes.getEvent("FeatureAction"):FireServer({ action = "FlashStep", targetPos = targetPos })
+		end
+	end)
+
+	-- 5. SPRINT: ON/OFF (46x46)
+	local sprintBtn = makeCircleBtn("SPRINT:\nOFF", 88, 62, 46, Color3.fromRGB(58, 128, 86))
 	mobileSprintBtn = sprintBtn
 	sprintBtn.MouseButton1Click:Connect(function()
 		mobileSprintOn = not mobileSprintOn
@@ -1860,24 +3196,44 @@ function HudAndMenus.init()
 		Remotes.getEvent("CombatAction"):FireServer({ action = if mobileSprintOn then "SprintStart" else "SprintStop" })
 	end)
 
-	local flashBtn = makeCircleBtn("FLASH\n[T]", 124, 46, Color3.fromRGB(132, 78, 224))
-	flashBtn.MouseButton1Click:Connect(function()
-		local ch = player.Character
-		local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-		local cam = workspace.CurrentCamera
-		if hrp and cam then
-			local targetPos = hrp.Position + cam.CFrame.LookVector * 65
-			Remotes.getEvent("FeatureAction"):FireServer({ action = "FlashStep", targetPos = targetPos })
+	-- 6. SHIFT-LOCK GREEN CROSSHAIR TOGGLE (46x46)
+	local shiftLockBtn = makeCircleBtn("LOCK\nAIM", 36, 66, 46, Color3.fromRGB(36, 48, 42))
+	shiftLockBtn.TextColor3 = Color3.fromRGB(108, 255, 146)
+	mobileShiftLockBtn = shiftLockBtn
+	shiftLockBtn.MouseButton1Click:Connect(toggleCrosshair)
+
+	-- 7. BLOCK [B] HOLD BUTTON (46x46, open slot above SPRINT, zero overlap with ZOAN FORM or skillStackFrame)
+	local blockBtn = makeCircleBtn("BLOCK\n[B]", 88, 6, 46, Color3.fromRGB(82, 92, 118))
+	mobileBlockBtn = blockBtn
+	blockBtn.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+			return
+		end
+		if not mobileBlockHeld then
+			mobileBlockHeld = true
+			blockBtn.BackgroundColor3 = Color3.fromRGB(132, 156, 212)
+			blockBtn.Text = "HOLD\nBLOCK"
+			Remotes.getEvent("CombatAction"):FireServer({ action = "BlockStart" })
+		end
+	end)
+	blockBtn.InputEnded:Connect(function(input: InputObject)
+		if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+			return
+		end
+		if mobileBlockHeld then
+			mobileBlockHeld = false
+			blockBtn.BackgroundColor3 = Color3.fromRGB(82, 92, 118)
+			blockBtn.Text = "BLOCK\n[B]"
+			Remotes.getEvent("CombatAction"):FireServer({ action = "BlockStop" })
 		end
 	end)
 
-	local zoanBtn = makeCircleBtn("ZOAN\nFORM", 0, 46, Color3.fromRGB(218, 98, 42))
+	-- 8. ZOAN FORM (48x48, visible iff Zoan equipped; synced strictly from StateSync.zoanForm)
+	local zoanBtn = makeCircleBtn("ZOAN\nBASE", 142, 0, 48, Color3.fromRGB(142, 74, 38))
 	zoanBtn.Visible = false
 	mobileZoanBtn = zoanBtn
 	zoanBtn.MouseButton1Click:Connect(function()
-		zoanFormOn = not zoanFormOn
-		zoanBtn.BackgroundColor3 = if zoanFormOn then Color3.fromRGB(248, 152, 42) else Color3.fromRGB(218, 98, 42)
-		Remotes.getEvent("CombatAction"):FireServer({ action = "ToggleZoan" })
+		Remotes.getEvent("FeatureAction"):FireServer({ action = "ToggleZoanForm" })
 	end)
 
 	-- Shared Center Modal Window (Responsive)
@@ -1897,7 +3253,7 @@ function HudAndMenus.init()
 	modalFrame.ZIndex = 21
 	modalFrame.Parent = modalBackdrop
 	styleCorner(modalFrame, 12)
-	styleStroke(modalFrame, Color3.fromRGB(238, 194, 78), 2)
+	styleStroke(modalFrame, Color3.fromRGB(224, 174, 48), 2)
 	local modalSizeConstraint = Instance.new("UISizeConstraint")
 	modalSizeConstraint.MinSize = Vector2.new(320, 260)
 	modalSizeConstraint.MaxSize = Vector2.new(820, 520)
@@ -1915,6 +3271,7 @@ function HudAndMenus.init()
 	modalTitle.TextXAlignment = Enum.TextXAlignment.Left
 	modalTitle.Font = Enum.Font.GothamBlack
 	modalTitle.TextSize = 17
+	modalTitle.TextStrokeTransparency = 1
 	modalTitle.TextColor3 = Color3.fromRGB(252, 218, 108)
 	modalTitle.ZIndex = 22
 	modalTitle.Parent = modalFrame
@@ -1926,6 +3283,7 @@ function HudAndMenus.init()
 	modalSub.TextXAlignment = Enum.TextXAlignment.Left
 	modalSub.Font = Enum.Font.GothamBold
 	modalSub.TextSize = 11
+	modalSub.TextStrokeTransparency = 1
 	modalSub.TextColor3 = Color3.fromRGB(196, 204, 224)
 	modalSub.ZIndex = 22
 	modalSub.Parent = modalFrame
@@ -1936,6 +3294,7 @@ function HudAndMenus.init()
 	closeBtn.BackgroundColor3 = Color3.fromRGB(178, 48, 58)
 	closeBtn.Font = Enum.Font.GothamBlack
 	closeBtn.TextSize = 16
+	closeBtn.TextStrokeTransparency = 1
 	closeBtn.TextColor3 = Color3.new(1, 1, 1)
 	closeBtn.Text = "X"
 	closeBtn.ZIndex = 22
@@ -1950,6 +3309,29 @@ function HudAndMenus.init()
 	modalContent.ZIndex = 22
 	modalContent.Parent = modalFrame
 
+	applyResponsiveLayout()
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyResponsiveLayout)
+	end
+
+	-- Listen for BufferedStun / CounterQueued Feedback directly so cyan #00E5FF [COUNTER QUEUED] flashes cleanly
+	Remotes.getEvent("CombatFeedback").OnClientEvent:Connect(function(payload: any)
+		if typeof(payload) ~= "table" then return end
+		local kind = payload.kind
+		if kind == "BufferedStun"
+			or kind == "CounterQueued"
+			or kind == "Stun"
+			or kind == "BufferedCounter"
+			or (typeof(payload.bufferedCounterKey) == "string" and payload.bufferedCounterKey ~= "")
+		then
+			local targetUid = tonumber(payload.targetUserId) or tonumber(payload.userId)
+			if not targetUid or targetUid == player.UserId then
+				setBufferedCounterState(payload.bufferedCounterKey or payload.skillKey or bufferedCounterKey, tonumber(payload.duration) or 1.75)
+			end
+		end
+	end)
+
 	-- Listen for live AllySync & TradeSync updates
 	Remotes.getEvent("AllySync").OnClientEvent:Connect(function(payload: any)
 		if typeof(payload) == "table" then
@@ -1963,15 +3345,31 @@ function HudAndMenus.init()
 	Remotes.getEvent("TradeSync").OnClientEvent:Connect(function(payload: any)
 		if typeof(payload) == "table" then
 			latestTradeSync = payload
-			if not payload.active then
+			if payload.active then
+				tradeInviteBanner.Visible = false
+				activeBannerInviteUserId = nil
+				if typeof(payload.myOffer) == "table" then
+					myTradeOffer = payload.myOffer
+				end
+				if modalBackdrop.Visible and activeModalName == "TradingTable" then
+					renderTradingTableModal()
+				elseif not modalBackdrop.Visible then
+					HudAndMenus.openModal("TradingTable")
+				end
+			else
 				myTradeOffer = {}
-			elseif typeof(payload.myOffer) == "table" then
-				myTradeOffer = payload.myOffer
-			end
-			if modalBackdrop.Visible and activeModalName == "TradingTable" then
-				renderTradingTableModal()
-			elseif payload.active and not modalBackdrop.Visible then
-				HudAndMenus.openModal("TradingTable")
+				local incoming = extractIncomingInvite(payload)
+				if incoming then
+					activeBannerInviteUserId = incoming.userId
+					tradeInviteLabel.Text = string.format("Trade Invite: %s", incoming.name)
+					tradeInviteBanner.Visible = not (modalBackdrop.Visible and activeModalName == "TradingTable")
+				else
+					activeBannerInviteUserId = nil
+					tradeInviteBanner.Visible = false
+				end
+				if modalBackdrop.Visible and activeModalName == "TradingTable" then
+					renderTradingTableModal()
+				end
 			end
 		end
 	end)
@@ -1991,3 +3389,4 @@ function HudAndMenus.init()
 end
 
 return HudAndMenus
+

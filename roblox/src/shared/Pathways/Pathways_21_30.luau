@@ -9,7 +9,7 @@ local Pathways_21_30 = {
 		vfx = "2D pitch-black floor puddles extruding into razor spikes or mimicking shadow soldiers, ink-splash bursts.",
 		passive = "Untargetable Dash Afterimage",
 		m1Mod = { name = "Umbral Echo", desc = "Pitch-black slash trails; Power Bomb spawns 0.25s-delayed shadow-clone echo for +12% dark dmg.", echoBonus = 0.12 },
-		duoPathways = { "penitent_shade", "nocturne_veil" },
+		duoPathways = { "penitent_shade", "nocturne_veil", "rift_walker" },
 		synergyFruits = { "dark", "shadow", "leopard", "gas", "smoke", "string" },
 		sequences = {
 			[9] = { title = "Shadow Initiate", moves = { Z = "Obsidian Needle", X = "Umbral Split" } },
@@ -51,7 +51,7 @@ local Pathways_21_30 = {
 		vfx = "Heat-haze air refraction ripples, pastel-gold Trail ribbons, flickering hologram clones, prism-glass bursts.",
 		passive = "+15% Walk/Sprint Speed",
 		m1Mod = { name = "Zephyr Flurry", desc = "Prismatic silk trails grant +14% faster M1 swing cadence & shorter end-lag.", speedBonus = 0.14 },
-		duoPathways = { "waking_dreamer", "nocturne_veil" },
+		duoPathways = { "waking_dreamer", "nocturne_veil", "ash_nomad" },
 		synergyFruits = { "leopard", "sand", "rabbit", "falcon", "clone", "bandit", "light" },
 		sequences = {
 			[9] = { title = "Dancer of Haze", moves = { Z = "Prismatic Ribbon Slash", X = "Shimmer Sidestep" } },
@@ -93,7 +93,7 @@ local Pathways_21_30 = {
 		vfx = "Crisp expanding 3D torus Mach-cone rings, vibrating ground pebbles, air-compression blurs, camera tremors.",
 		passive = "+15% Sonic/Heavy Skill AoE Radius",
 		m1Mod = { name = "Concussive Shock", desc = "White-gray Mach-rings expand M1 Power Bomb AoE splash +25% + camera tremor.", aoeBonus = 0.25 },
-		duoPathways = { "mind_architect", "star_magistrate" },
+		duoPathways = { "mind_architect", "star_magistrate", "crimson_lunar" },
 		synergyFruits = { "tremor", "shout", "tone", "pump", "buddha", "magnet", "brachiosaurus" },
 		sequences = {
 			[9] = { title = "Orator", moves = { Z = "Sonic Syllable", X = "Deafening Rebuke" } },
@@ -135,7 +135,7 @@ local Pathways_21_30 = {
 		vfx = "Floating iridescent dream-bubbles popping into pastel sparkles, bounding origami beasts, starry pastel domes.",
 		passive = "5-Hit Drowsy Skill Aura",
 		m1Mod = { name = "Somnolent Haze", desc = "Pastel star-bubble trails; finishing M1 string inflicts Drowsy (-15% enemy M1 speed 2.5s).", drowsy = true },
-		duoPathways = { "mirage_dancer", "calamity_witch" },
+		duoPathways = { "mirage_dancer", "calamity_witch", "mind_architect", "abyssal_maw" },
 		synergyFruits = { "gum", "mochi", "leopard", "string", "snow", "bubble", "cake", "chocolate", "flower" },
 		sequences = {
 			[9] = { title = "Daydreamer", moves = { Z = "Reverie Bubble", X = "Pillow-Cloud Bounce" } },
@@ -198,7 +198,7 @@ local Pathways_21_30 = {
 		vfx = "Warped gravity-lens distortion spheres, purple-black downward pressure rings, Saturnian debris belts, sky portals.",
 		passive = "+15% Gravity Pull & +12% Giant Heavy G Damage",
 		m1Mod = { name = "Graviton Pull", desc = "Indigo-gold gravity ripples tug hit enemies 1.5 studs inward + +12% Power Bomb slam.", pullBonus = 0.12 },
-		duoPathways = { "chronos_weaver", "iron_orator" },
+		duoPathways = { "chronos_weaver", "iron_orator", "tempest_sovereign", "law_arbiter" },
 		synergyFruits = { "gravity", "dark", "magnet", "scalpel", "azure_dragon", "star", "gigant", "tremor" },
 		sequences = {
 			[9] = { title = "Star Watcher", moves = { Z = "Meteorite Shot", X = "Gravity Edict: Kneel" } },

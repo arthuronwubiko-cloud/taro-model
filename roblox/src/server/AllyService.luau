@@ -106,13 +106,13 @@ function AllyService.hasSelfOnlyDuoResonance(
 
 	local range = PathwayRegistry.PARTY_DUO_RANGE or 180
 	for _, other in ipairs(Players:GetPlayers()) do
-		if other ~= player and AllyService.areAllies(player, other) then
+		if other ~= player and other.Parent == Players and AllyService.areAllies(player, other) then
 			local oChar = other.Character
 			local oHrp = if oChar then oChar:FindFirstChild("HumanoidRootPart") else nil
 			if oHrp and oHrp:IsA("BasePart") then
 				if (oHrp.Position - myHrp.Position).Magnitude <= range then
 					local otherPathwayId = getPlayerPathwayIdFn(other)
-					if otherPathwayId and PathwayRegistry.hasPartyDuoResonance(myPathwayId, otherPathwayId) then
+					if otherPathwayId and otherPathwayId ~= "" and PathwayRegistry.hasPartyDuoResonance(myPathwayId, otherPathwayId) then
 						return true
 					end
 				end

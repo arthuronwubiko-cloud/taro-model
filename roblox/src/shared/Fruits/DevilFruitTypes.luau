@@ -1,10 +1,37 @@
 --!strict
--- Shared Types, Rarity Odds, M1 Bonuses & Mastery Curves for all 112 Devil Fruits
+-- Shared Types, Rarity Odds, M1 Bonuses, 10-Archetype Skill Specs & Mastery Curves
+-- for all 108 playable + 5 Second-Sea previews (113 total) Devil Fruits
 
 export type FruitRarity = "Common" | "Uncommon" | "Rare" | "Legendary" | "Mythical"
 export type FruitFamily = "Paramecia" | "Logia" | "Zoan"
 export type M1Style = "Martial" | "LogiaSword" | "LogiaSpear" | "LogiaBigFist" | "ZoanClaw" | "ZoanPaw"
 export type MobilityType = "None" | "WaterWalk" | "Flight" | "DomainTeleport"
+
+export type SkillBehaviorType =
+	"Projectile"
+	| "PiercingBeam"
+	| "LinearDash"
+	| "GrabSlam"
+	| "ZoneDomain"
+	| "SureHitTeleport"
+	| "ToggleTransform"
+	| "FlightChannel"
+	| "CounterShield"
+	| "GiantFinisher"
+
+export type SkillSpec = {
+	behavior: SkillBehaviorType,
+	energy: number,
+	cd: number,
+	dmgMult: number,
+	range: number,
+	radius: number,
+	duration: number?,
+	windup: number?,
+	guardBreak: boolean?,
+	vfxPreset: string,
+	masteryReq: number,
+}
 
 export type FruitMoveSet = {
 	m1Name: string,
@@ -43,6 +70,7 @@ export type DevilFruitDef = {
 	secondSeaPreviewOnly: boolean?,
 	masteryTier: "Standard" | "Heavy" | "Apex",
 	moves: FruitMoveSet,
+	skillSpecs: { [string]: SkillSpec }?,
 }
 
 local DevilFruitTypes = {}
@@ -62,6 +90,25 @@ DevilFruitTypes.M1_RARITY_BONUS = {
 	Legendary = 0.75,
 	Mythical = 0.90,
 }
+
+-- Early-game viability tuning: Common/Uncommon fruits cast faster and cheaper
+DevilFruitTypes.RARITY_CD_MULT = {
+	Common = 0.85,
+	Uncommon = 0.85,
+	Rare = 0.92,
+	Legendary = 0.96,
+	Mythical = 1.00,
+}
+
+DevilFruitTypes.RARITY_ENERGY_MULT = {
+	Common = 0.80,
+	Uncommon = 0.80,
+	Rare = 0.90,
+	Legendary = 0.95,
+	Mythical = 1.00,
+}
+
+DevilFruitTypes.LOW_HP_FLIGHT_FLOOR = 0.65
 
 DevilFruitTypes.MASTERY_UNLOCKS = {
 	Standard = { Z = 10, X = 25, C = 50, V = 70, F = 80, G = 110 },

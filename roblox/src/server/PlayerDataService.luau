@@ -4,6 +4,7 @@
 -- 10 Stats (9 pts/level), Strict 1-Fruit & 1-Pathway, Persistent Home Island Anchor (#1 default),
 -- Mastery Archive, 105 Titles, Promo Codes, and Mobile UI Scale / Fast Mode.
 
+local CollectionService = game:GetService("CollectionService")
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -12,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local Islands = require(Shared:WaitForChild("Islands"))
+local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
 local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
 local WeaponsCatalog = require(Shared:WaitForChild("WeaponsCatalog"))
@@ -93,6 +95,7 @@ export type RuntimeSession = {
 	instinctDodges: number,
 	sprinting: boolean,
 	zoanTransformed: boolean,
+	zoanForm: ZoanRigBuilder.ZoanForm,
 	comboStep: number,
 	lastSwingTime: number,
 	parryUntil: number,
@@ -108,11 +111,15 @@ export type RuntimeSession = {
 	dirty: boolean,
 	loadFailed: boolean,
 	sessionLockId: string,
+	lastLockRefresh: number,
 }
 
 local DATASTORE_NAME = "TarosFirstSea_v2"
 local SERVER_LOCK_ID = if game.JobId ~= "" then game.JobId else HttpService:GenerateGUID(false)
 local LOCK_STALE_SEC = 600 -- 10m stale lock recovery if a server crashes hard
+local LOCK_RETRY_ATTEMPTS = 3
+local LOCK_RETRY_BASE_SEC = 0.6
+local LOCK_REFRESH_INTERVAL_SEC = 180 -- Refresh lock every 3m so long sessions never hit 600s stale window
 local dataStore: DataStore? = nil
 do
 	local ok, result = pcall(function()
@@ -127,6 +134,11 @@ end
 
 local PlayerDataService = {}
 local sessions: { [Player]: RuntimeSession } = {}
+
+local PLAYABLE_FRUIT_IDS: { string } = {}
+for _, f in ipairs(DevilFruitRegistry.PLAYABLE) do
+	table.insert(PLAYABLE_FRUIT_IDS, f.id)
+end
 
 local function createDefaultProfile(): PlayerProfile
 	return {
@@ -309,13 +321,116 @@ local function addWeaponPart(model: Model, handle: BasePart, name: string, size:
 	return p
 end
 
+local function buildGauntletGeometry(
+	model: Model,
+	handle: BasePart,
+	wpn: any,
+	bladePreset: string,
+	guardPreset: string,
+	bladeCol: Color3,
+	guardCol: Color3,
+	bladeMat: Enum.Material
+)
+	local bracer = addWeaponPart(model, handle, "Bracer", Vector3.new(0.72, 0.65, 1.15), CFrame.new(0, 0.05, 0.1), bladeCol, Enum.Material.Metal)
+	PbrPalette.applySurface(bracer, bladePreset, bladeCol)
+	local kGuard = addWeaponPart(model, handle, "KnuckleGuard", Vector3.new(0.76, 0.26, 0.36), CFrame.new(0, 0.12, -0.52), guardCol, Enum.Material.Metal)
+	PbrPalette.applySurface(kGuard, guardPreset, guardCol)
+	for _, xOff in ipairs({ -0.22, 0, 0.22 }) do
+		local claw = addWeaponPart(model, handle, "RazorClaw", Vector3.new(0.08, 0.18, 1.25), CFrame.new(xOff, 0.08, -1.25) * CFrame.Angles(math.rad(-8), 0, 0), bladeCol, bladeMat, nil, true)
+		PbrPalette.applySurface(claw, bladePreset, bladeCol)
+		if wpn.glowing then
+			local clawGlow = addWeaponPart(model, claw, "BladeFullerGlow", Vector3.new(0.03, 0.05, 0.96), CFrame.new(0, 0.04, 0.04), wpn.accentColor, Enum.Material.Neon)
+			PbrPalette.applySurface(clawGlow, "TarosEmissiveCore", wpn.accentColor)
+		end
+	end
+end
+
+local function buildSwordGeometry(
+	model: Model,
+	handle: BasePart,
+	wpn: any,
+	idLower: string,
+	len: number,
+	bladePreset: string,
+	guardPreset: string,
+	bladeCol: Color3,
+	guardCol: Color3,
+	bladeMat: Enum.Material,
+	isHakiCoated: boolean,
+	doubleEnded: boolean?
+)
+	local isKatana = string.find(idLower, "katana") ~= nil or string.find(idLower, "wano") ~= nil
+	local isGreat = string.find(idLower, "great") ~= nil or len >= 4.4
+	local bladeW = if isGreat then 0.16 else 0.10
+	local bladeH = if isGreat then 0.58 elseif isKatana then 0.28 else 0.36
+
+	local function buildOneEnd(dir: number, suffix: string, endLen: number)
+		-- Crossguard / Katana Tsuba
+		if isKatana then
+			local tsuba = addWeaponPart(model, handle, "Tsuba" .. suffix, Vector3.new(0.62, 0.62, 0.14), CFrame.new(0, 0, dir * 0.55), guardCol, Enum.Material.Metal)
+			PbrPalette.applySurface(tsuba, guardPreset, guardCol)
+		else
+			local guard = addWeaponPart(model, handle, "Crossguard" .. suffix, Vector3.new(0.28, 1.15, 0.22), CFrame.new(0, 0, dir * 0.55), guardCol, Enum.Material.Metal)
+			PbrPalette.applySurface(guard, guardPreset, guardCol)
+		end
+
+		-- Main Metallic Blade Body (NEVER full-blade Neon; Haki -> TarosObsidianHaki)
+		local mainLen = endLen * 0.82
+		local mainBlade = addWeaponPart(model, handle, "Blade" .. suffix, Vector3.new(bladeW, bladeH, mainLen), CFrame.new(0, 0, dir * (0.64 + mainLen * 0.5)), bladeCol, bladeMat)
+		PbrPalette.applySurface(mainBlade, bladePreset, bladeCol)
+		CollectionService:AddTag(mainBlade, "PbrHeroMetal")
+
+		-- Razor Edge Highlight Strip (thin luminous fuller ONLY on wpn.glowing weapons)
+		if wpn.glowing then
+			local fullerGlow = addWeaponPart(model, handle, "BladeFullerGlow" .. suffix, Vector3.new(bladeW + 0.02, math.max(0.05, bladeH * 0.16), mainLen * 0.88), CFrame.new(0, 0.02, dir * (0.64 + mainLen * 0.5)), if isHakiCoated then Color3.fromRGB(168, 86, 216) else wpn.accentColor, Enum.Material.Neon)
+			PbrPalette.applySurface(fullerGlow, "TarosEmissiveCore", if isHakiCoated then Color3.fromRGB(168, 86, 216) else wpn.accentColor)
+		else
+			local edge = addWeaponPart(model, handle, "BladeEdge" .. suffix, Vector3.new(bladeW + 0.02, bladeH * 0.24, mainLen * 0.96), CFrame.new(0, -bladeH * 0.38, dir * (0.64 + mainLen * 0.5)), if isHakiCoated then Color3.fromRGB(148, 82, 206) else Color3.fromRGB(204, 210, 217), Enum.Material.Metal)
+			PbrPalette.applySurface(edge, if isHakiCoated then "TarosObsidianHaki" else "TarosForgedSteel", if isHakiCoated then Color3.fromRGB(148, 82, 206) else Color3.fromRGB(204, 210, 217))
+		end
+
+		-- Pointed Wedge Tip oriented outward along dir
+		local tipLen = endLen * 0.22
+		local tipRot = if dir < 0 then CFrame.Angles(0, math.rad(180), 0) else CFrame.new()
+		local tip = addWeaponPart(model, handle, "BladeTip" .. suffix, Vector3.new(bladeW, bladeH, tipLen), CFrame.new(0, 0, dir * (0.64 + mainLen + tipLen * 0.5)) * tipRot, bladeCol, bladeMat, nil, true)
+		PbrPalette.applySurface(tip, bladePreset, bladeCol)
+	end
+
+	if doubleEnded then
+		-- Twin opposing blades for dual_headed_blade
+		local halfLen = math.max(2.2, len * 0.68)
+		buildOneEnd(-1, "", halfLen)
+		buildOneEnd(1, "Rear", halfLen)
+	else
+		buildOneEnd(-1, "", len)
+	end
+end
+
+local function makeSecondaryHandle(modelName: string, attachPart: BasePart, offset: CFrame, size: Vector3, preset: string): (Model, BasePart)
+	local secModel = Instance.new("Model")
+	secModel.Name = modelName
+	local secHandle = Instance.new("Part")
+	secHandle.Name = "Handle"
+	secHandle.Size = size
+	secHandle.CanCollide = false
+	secHandle.Massless = true
+	secHandle.TopSurface = Enum.SurfaceType.Smooth
+	secHandle.BottomSurface = Enum.SurfaceType.Smooth
+	secHandle.CFrame = attachPart.CFrame * offset
+	PbrPalette.applySurface(secHandle, preset)
+	secHandle.Parent = secModel
+	return secModel, secHandle
+end
+
 function PlayerDataService.attachSlot3Model(player: Player)
 	local session = sessions[player]
 	local char = player.Character
 	if not session or not char then return end
 
-	local old = char:FindFirstChild("TarosEquippedWeapon")
-	if old then old:Destroy() end
+	for _, oldName in ipairs({ "TarosEquippedWeapon", "TarosOffhandWeapon", "TarosMouthWeapon" }) do
+		local old = char:FindFirstChild(oldName)
+		if old then old:Destroy() end
+	end
 
 	if session.activeHotbarSlot ~= 3 then
 		return
@@ -346,84 +461,209 @@ function PlayerDataService.attachSlot3Model(player: Player)
 	if isGrapple then
 		-- Sculpted Victorian Tingen Harbor Grapple (Gunmetal forearm housing + brass spool + 3-prong claw)
 		handle.Size = Vector3.new(0.55, 0.50, 1.25)
-		handle.Color = if isHakiCoated then Color3.fromRGB(22, 18, 32) else TingenHarborGrapple.gauntletColor
-		handle.Material = Enum.Material.Metal
+		PbrPalette.applySurface(handle, if isHakiCoated then "TarosObsidianHaki" else "TarosForgedSteel", if isHakiCoated then nil else TingenHarborGrapple.gauntletColor)
 		handle.Parent = model
 
 		local spool = addWeaponPart(model, handle, "BrassSpool", Vector3.new(0.45, 0.68, 0.68), CFrame.new(0, 0.25, 0.1), TingenHarborGrapple.spoolAccentColor, Enum.Material.Metal, Enum.PartType.Cylinder)
-		spool.Reflectance = 0.2
-		addWeaponPart(model, handle, "Barrel", Vector3.new(0.32, 0.32, 0.85), CFrame.new(0, 0.05, -0.95), Color3.fromRGB(48, 52, 62), Enum.Material.Metal)
+		PbrPalette.applySurface(spool, "TarosBrushedBrass", TingenHarborGrapple.spoolAccentColor)
+		local gBarrel = addWeaponPart(model, handle, "Barrel", Vector3.new(0.32, 0.32, 0.85), CFrame.new(0, 0.05, -0.95), Color3.fromRGB(52, 56, 64), Enum.Material.Metal)
+		PbrPalette.applySurface(gBarrel, "TarosForgedSteel", Color3.fromRGB(52, 56, 64))
 		for _, ang in ipairs({ 0, 120, 240 }) do
 			local prongCF = CFrame.new(0, 0.05, -1.45) * CFrame.Angles(0, 0, math.rad(ang)) * CFrame.new(0, 0.24, -0.25) * CFrame.Angles(math.rad(28), 0, 0)
-			addWeaponPart(model, handle, "ClawProng", Vector3.new(0.10, 0.14, 0.55), prongCF, if isHakiCoated then Color3.fromRGB(32, 18, 48) else Color3.fromRGB(205, 214, 228), Enum.Material.Metal, nil, true)
+			local prong = addWeaponPart(model, handle, "ClawProng", Vector3.new(0.10, 0.14, 0.55), prongCF, if isHakiCoated then Color3.fromRGB(32, 18, 48) else Color3.fromRGB(194, 202, 212), Enum.Material.Metal, nil, true)
+			PbrPalette.applySurface(prong, if isHakiCoated then "TarosObsidianHaki" else "TarosForgedSteel", if isHakiCoated then Color3.fromRGB(30, 20, 44) else Color3.fromRGB(194, 202, 212))
 		end
 	else
 		local wpn = WeaponsCatalog.getWeapon(session.profile.equippedWeapon)
 		local idLower = string.lower(wpn.id)
 		local catLower = string.lower(wpn.category or "sword")
-		local bladeCol = if isHakiCoated then Color3.fromRGB(24, 18, 36) else wpn.bladeColor
-		local bladeMat = if wpn.glowing or isHakiCoated then Enum.Material.Neon else Enum.Material.Metal
-		local guardCol = if isHakiCoated then Color3.fromRGB(48, 26, 78) else wpn.accentColor
+		local bladePreset = if isHakiCoated then "TarosObsidianHaki" else "TarosForgedSteel"
+		local guardPreset = if isHakiCoated then "TarosObsidianHaki" else "TarosBrushedBrass"
+		local bladeCol = if isHakiCoated then Color3.fromRGB(22, 18, 32) else PbrPalette.clampAlbedo(wpn.bladeColor, true)
+		local bladeMat = Enum.Material.Metal
+		local guardCol = if isHakiCoated then Color3.fromRGB(48, 26, 78) else PbrPalette.clampAlbedo(wpn.accentColor, true)
 		local len = math.clamp(wpn.bladeLength or 3.4, 2.4, 5.8)
 
+		local isGauntletOrClaw = string.find(idLower, "gauntlet") ~= nil
+			or string.find(idLower, "claw") ~= nil
+			or catLower == "gauntlet"
+			or catLower == "claw"
+			or catLower == "fists"
+		local isDualHeaded = (idLower == "dual_headed_blade")
+		local isDualSword = (string.find(idLower, "dual_") ~= nil and not isDualHeaded)
+		local isTripleSword = (string.find(idLower, "triple_") ~= nil or string.find(idLower, "wano") ~= nil)
+
 		handle.Size = Vector3.new(0.22, 0.24, 1.05)
-		handle.Color = Color3.fromRGB(72, 46, 30)
-		handle.Material = Enum.Material.Fabric
+		PbrPalette.applySurface(handle, "TarosLeatherWrap")
 		handle.Parent = model
 
-		-- Metallic Pommel Cap
-		addWeaponPart(model, handle, "Pommel", Vector3.new(0.34, 0.34, 0.26), CFrame.new(0, 0, 0.58), guardCol, Enum.Material.Metal)
+		-- Metallic Pommel Cap (skip rear pommel on double-ended poleblade)
+		if not isDualHeaded then
+			local pommel = addWeaponPart(model, handle, "Pommel", Vector3.new(0.34, 0.34, 0.26), CFrame.new(0, 0, 0.58), guardCol, Enum.Material.Metal)
+			PbrPalette.applySurface(pommel, guardPreset, guardCol)
+		end
 
-		if string.find(idLower, "gauntlet") or string.find(idLower, "claw") or catLower == "fists" then
-			-- Sculpted Armored Gauntlet + 3 Razor Claws
-			addWeaponPart(model, handle, "Bracer", Vector3.new(0.72, 0.65, 1.15), CFrame.new(0, 0.05, 0.1), bladeCol, Enum.Material.Metal)
-			addWeaponPart(model, handle, "KnuckleGuard", Vector3.new(0.76, 0.26, 0.36), CFrame.new(0, 0.12, -0.52), guardCol, Enum.Material.Metal)
-			for _, xOff in ipairs({ -0.22, 0, 0.22 }) do
-				addWeaponPart(model, handle, "RazorClaw", Vector3.new(0.08, 0.18, 1.25), CFrame.new(xOff, 0.08, -1.25) * CFrame.Angles(math.rad(-8), 0, 0), bladeCol, bladeMat, nil, true)
+		if isGauntletOrClaw then
+			-- Sculpted Armored Gauntlet + 3 Razor Claws on BOTH hands
+			buildGauntletGeometry(model, handle, wpn, bladePreset, guardPreset, bladeCol, guardCol, bladeMat)
+			local leftHand = (char:FindFirstChild("LeftHand") or char:FindFirstChild("Left Arm")) :: BasePart?
+			if leftHand then
+				local lOffset = if leftHand.Name == "LeftHand"
+					then CFrame.new(0, -0.15, -0.35) * CFrame.Angles(math.rad(-10), 0, 0)
+					else CFrame.new(0, -0.95, -0.35) * CFrame.Angles(math.rad(-10), 0, 0)
+				local offModel, offHandle = makeSecondaryHandle("TarosOffhandWeapon", leftHand, lOffset, Vector3.new(0.22, 0.24, 1.05), "TarosLeatherWrap")
+				local offPommel = addWeaponPart(offModel, offHandle, "Pommel", Vector3.new(0.34, 0.34, 0.26), CFrame.new(0, 0, 0.58), guardCol, Enum.Material.Metal)
+				PbrPalette.applySurface(offPommel, guardPreset, guardCol)
+				buildGauntletGeometry(offModel, offHandle, wpn, bladePreset, guardPreset, bladeCol, guardCol, bladeMat)
+				local lw = Instance.new("WeldConstraint")
+				lw.Part0 = leftHand
+				lw.Part1 = offHandle
+				lw.Parent = offHandle
+				offModel.Parent = char
 			end
 		elseif string.find(idLower, "mace") or string.find(idLower, "hammer") then
-			-- Sculpted War Mace / Warhammer (Long braced shaft + heavy forged head + spikes)
-			addWeaponPart(model, handle, "Shaft", Vector3.new(0.22, 0.22, len * 0.78), CFrame.new(0, 0, -0.45 - len * 0.39), Color3.fromRGB(84, 58, 38), Enum.Material.Wood)
+			-- Sculpted War Mace / Warhammer (Long braced timber shaft + heavy forged head + brass collar)
+			local shaft = addWeaponPart(model, handle, "Shaft", Vector3.new(0.22, 0.22, len * 0.78), CFrame.new(0, 0, -0.45 - len * 0.39), Color3.fromRGB(84, 58, 38), Enum.Material.WoodPlanks)
+			PbrPalette.applySurface(shaft, "TarosAgedTimber", Color3.fromRGB(84, 58, 38))
 			local headZ = -0.45 - len * 0.78
-			addWeaponPart(model, handle, "MaceHead", Vector3.new(1.15, 1.15, 1.15), CFrame.new(0, 0, headZ), bladeCol, bladeMat, Enum.PartType.Ball)
-			addWeaponPart(model, handle, "MaceRing", Vector3.new(1.35, 0.28, 1.35), CFrame.new(0, 0, headZ), guardCol, Enum.Material.Metal)
-		elseif string.find(idLower, "bisento") or string.find(idLower, "polearm") or string.find(idLower, "spear") or string.find(idLower, "cane") or string.find(idLower, "pipe") then
-			-- Sculpted Polearm / Bisento / Soul Cane / Pipe
-			addWeaponPart(model, handle, "PoleShaft", Vector3.new(0.20, 0.20, len * 0.95), CFrame.new(0, 0, -0.35 - len * 0.40), guardCol, Enum.Material.Metal)
+			local maceHead = addWeaponPart(model, handle, "MaceHead", Vector3.new(1.15, 1.15, 1.15), CFrame.new(0, 0, headZ), bladeCol, bladeMat, Enum.PartType.Ball)
+			PbrPalette.applySurface(maceHead, bladePreset, bladeCol)
+			local maceRing = addWeaponPart(model, handle, "MaceRing", Vector3.new(1.35, 0.28, 1.35), CFrame.new(0, 0, headZ), guardCol, Enum.Material.Metal)
+			PbrPalette.applySurface(maceRing, guardPreset, guardCol)
+		elseif catLower == "spear" or string.find(idLower, "bisento") or string.find(idLower, "polearm") or string.find(idLower, "spear") or string.find(idLower, "cane") or string.find(idLower, "pipe") then
+			-- Sculpted Spear / Polearm / Bisento / Soul Cane / Pipe (includes nguni_assegai via catLower == "spear")
+			local pShaft = addWeaponPart(model, handle, "PoleShaft", Vector3.new(0.20, 0.20, len * 0.95), CFrame.new(0, 0, -0.35 - len * 0.40), guardCol, Enum.Material.Metal)
+			PbrPalette.applySurface(pShaft, guardPreset, guardCol)
 			local tipZ = -0.35 - len * 0.85
-			addWeaponPart(model, handle, "Collar", Vector3.new(0.42, 0.42, 0.35), CFrame.new(0, 0, tipZ + 0.3), guardCol, Enum.Material.Metal)
+			local collar = addWeaponPart(model, handle, "Collar", Vector3.new(0.42, 0.42, 0.35), CFrame.new(0, 0, tipZ + 0.3), guardCol, Enum.Material.Metal)
+			PbrPalette.applySurface(collar, guardPreset, guardCol)
 			if string.find(idLower, "cane") then
-				addWeaponPart(model, handle, "SoulOrb", Vector3.new(0.75, 0.75, 0.75), CFrame.new(0, 0, tipZ - 0.35), bladeCol, Enum.Material.Neon, Enum.PartType.Ball)
+				-- Soul Cane: small luminous spirit gem encased inside a metallic collar
+				local orb = addWeaponPart(model, handle, "SoulOrb", Vector3.new(0.58, 0.58, 0.58), CFrame.new(0, 0, tipZ - 0.35), wpn.bladeColor, Enum.Material.Neon, Enum.PartType.Ball)
+				PbrPalette.applySurface(orb, "TarosEmissiveCore", wpn.bladeColor)
 			else
-				addWeaponPart(model, handle, "GlaiveBlade", Vector3.new(0.14, 0.56, 1.65), CFrame.new(0, 0.14, tipZ - 0.75), bladeCol, bladeMat)
-				addWeaponPart(model, handle, "GlaiveTip", Vector3.new(0.14, 0.56, 0.65), CFrame.new(0, 0.14, tipZ - 1.90) * CFrame.Angles(0, math.rad(180), 0), bladeCol, bladeMat, nil, true)
+				local gBlade = addWeaponPart(model, handle, "GlaiveBlade", Vector3.new(0.14, 0.56, 1.65), CFrame.new(0, 0.14, tipZ - 0.75), bladeCol, bladeMat)
+				PbrPalette.applySurface(gBlade, bladePreset, bladeCol)
+				CollectionService:AddTag(gBlade, "PbrHeroMetal")
+				local gTip = addWeaponPart(model, handle, "GlaiveTip", Vector3.new(0.14, 0.56, 0.65), CFrame.new(0, 0.14, tipZ - 1.90) * CFrame.Angles(0, math.rad(180), 0), bladeCol, bladeMat, nil, true)
+				PbrPalette.applySurface(gTip, bladePreset, bladeCol)
+				if wpn.glowing then
+					local fuller = addWeaponPart(model, gBlade, "BladeFullerGlow", Vector3.new(0.16, 0.08, 1.48), CFrame.new(0, 0.08, 0), wpn.accentColor, Enum.Material.Neon)
+					PbrPalette.applySurface(fuller, "TarosEmissiveCore", wpn.accentColor)
+				end
+			end
+		elseif catLower == "gun" then
+			-- Dedicated 3D sculpted firearm branch for all 5 First Sea guns
+			local isRevolver = idLower == "tingen_revolver"
+			local isBlunderbuss = idLower == "harbor_blunderbuss"
+			local isAstral = idLower == "astral_rifle"
+			local isLongGun = (idLower == "musket" or isBlunderbuss or isAstral)
+			local barrelLen = math.clamp(len * 0.78, 1.5, 4.0)
+			local barrelThick = if isBlunderbuss then 0.34 elseif isLongGun then 0.22 else 0.20
+			local woodCol = Color3.fromRGB(98, 66, 42)
+			local gunMetalCol = if isHakiCoated then Color3.fromRGB(22, 18, 32) else PbrPalette.clampAlbedo(wpn.bladeColor, true)
+			local trimCol = if isHakiCoated then Color3.fromRGB(48, 28, 72) else PbrPalette.clampAlbedo(wpn.accentColor, true)
+			local gunMetalMat = Enum.Material.Metal
+
+			-- Wooden pistol grip / rifle stock
+			handle.Size = Vector3.new(0.24, 0.52, 0.38)
+			PbrPalette.applySurface(handle, "TarosAgedTimber", woodCol)
+
+			if isLongGun then
+				local stock = addWeaponPart(model, handle, "WoodStock", Vector3.new(0.24, 0.36, 1.35), CFrame.new(0, -0.02, 0.78), woodCol, Enum.Material.WoodPlanks)
+				PbrPalette.applySurface(stock, "TarosAgedTimber", woodCol)
+				local butt = addWeaponPart(model, stock, "ButtPlate", Vector3.new(0.26, 0.40, 0.10), CFrame.new(0, 0, 0.70), trimCol, gunMetalMat)
+				PbrPalette.applySurface(butt, guardPreset, trimCol)
+				local forend = addWeaponPart(model, handle, "ForendStock", Vector3.new(0.26, 0.22, barrelLen * 0.55), CFrame.new(0, 0.08, -0.45 - barrelLen * 0.24), woodCol, Enum.Material.WoodPlanks)
+				PbrPalette.applySurface(forend, "TarosAgedTimber", woodCol)
+			end
+
+			-- Iron/brass receiver frame + hammer + trigger guard
+			local receiver = addWeaponPart(model, handle, "GunReceiver", Vector3.new(0.28, 0.30, 0.68), CFrame.new(0, 0.28, -0.18), trimCol, gunMetalMat)
+			PbrPalette.applySurface(receiver, guardPreset, trimCol)
+			local hammer = addWeaponPart(model, receiver, "Hammer", Vector3.new(0.10, 0.26, 0.18), CFrame.new(0, 0.22, 0.24) * CFrame.Angles(math.rad(-25), 0, 0), gunMetalCol, gunMetalMat)
+			PbrPalette.applySurface(hammer, bladePreset, gunMetalCol)
+			local trigGuard = addWeaponPart(model, handle, "TriggerGuard", Vector3.new(0.10, 0.22, 0.36), CFrame.new(0, 0.04, -0.34), trimCol, gunMetalMat)
+			PbrPalette.applySurface(trigGuard, guardPreset, trimCol)
+			local trig = addWeaponPart(model, handle, "Trigger", Vector3.new(0.06, 0.18, 0.06), CFrame.new(0, 0.08, -0.28) * CFrame.Angles(math.rad(18), 0, 0), gunMetalCol, gunMetalMat)
+			PbrPalette.applySurface(trig, bladePreset, gunMetalCol)
+
+			-- Cylindrical iron/brass barrel oriented along -Z
+			local barrelZ = -0.50 - barrelLen * 0.5
+			local barrel = addWeaponPart(model, handle, "GunBarrel", Vector3.new(barrelLen, barrelThick, barrelThick), CFrame.new(0, 0.30, barrelZ) * CFrame.Angles(0, math.rad(90), 0), gunMetalCol, gunMetalMat, Enum.PartType.Cylinder)
+			PbrPalette.applySurface(barrel, bladePreset, gunMetalCol)
+			CollectionService:AddTag(barrel, "PbrHeroMetal")
+			-- Front iron sight post
+			local fSight = addWeaponPart(model, handle, "FrontSight", Vector3.new(0.06, 0.14, 0.10), CFrame.new(0, 0.30 + barrelThick * 0.72, -0.50 - barrelLen + 0.14), trimCol, gunMetalMat)
+			PbrPalette.applySurface(fSight, guardPreset, trimCol)
+
+			if isRevolver then
+				-- Six-chamber brass cylinder drum + under-barrel ejector rod
+				local drum = addWeaponPart(model, receiver, "RevolverDrum", Vector3.new(0.42, 0.44, 0.44), CFrame.new(0, -0.02, -0.08) * CFrame.Angles(0, math.rad(90), 0), gunMetalCol, gunMetalMat, Enum.PartType.Cylinder)
+				PbrPalette.applySurface(drum, bladePreset, gunMetalCol)
+				local ejector = addWeaponPart(model, handle, "EjectorRod", Vector3.new(barrelLen * 0.65, 0.08, 0.08), CFrame.new(0, 0.16, -0.50 - barrelLen * 0.35) * CFrame.Angles(0, math.rad(90), 0), trimCol, gunMetalMat, Enum.PartType.Cylinder)
+				PbrPalette.applySurface(ejector, guardPreset, trimCol)
+			elseif isBlunderbuss then
+				-- Wide flared cannon muzzle cone (stepped flared cylinders + brass lip ring)
+				local muzzleZ = -0.50 - barrelLen
+				local flareMid = addWeaponPart(model, handle, "BlunderbussFlareMid", Vector3.new(0.36, 0.52, 0.52), CFrame.new(0, 0.30, muzzleZ + 0.08) * CFrame.Angles(0, math.rad(90), 0), gunMetalCol, gunMetalMat, Enum.PartType.Cylinder)
+				PbrPalette.applySurface(flareMid, bladePreset, gunMetalCol)
+				local flareLip = addWeaponPart(model, handle, "BlunderbussFlare", Vector3.new(0.28, 0.76, 0.76), CFrame.new(0, 0.30, muzzleZ - 0.16) * CFrame.Angles(0, math.rad(90), 0), trimCol, gunMetalMat, Enum.PartType.Cylinder)
+				PbrPalette.applySurface(flareLip, guardPreset, trimCol)
+				local band = addWeaponPart(model, handle, "BarrelBand", Vector3.new(0.14, barrelThick + 0.12, barrelThick + 0.12), CFrame.new(0, 0.30, muzzleZ + 0.75) * CFrame.Angles(0, math.rad(90), 0), trimCol, gunMetalMat, Enum.PartType.Cylinder)
+				PbrPalette.applySurface(band, guardPreset, trimCol)
+			elseif isAstral then
+				-- Glowing crystal chamber (preserved luminous even when Haki-coated) + brass scope
+				local chamber = addWeaponPart(model, receiver, "CrystalChamber", Vector3.new(0.30, 0.32, 0.48), CFrame.new(0, 0.06, -0.10), Color3.fromRGB(152, 198, 217), Enum.Material.Neon)
+				PbrPalette.applySurface(chamber, "TarosEmissiveCore", Color3.fromRGB(152, 198, 217))
+				chamber.Transparency = 0.16
+				local scope = addWeaponPart(model, receiver, "AstralScope", Vector3.new(1.05, 0.18, 0.18), CFrame.new(0, 0.30, -0.25) * CFrame.Angles(0, math.rad(90), 0), trimCol, gunMetalMat, Enum.PartType.Cylinder)
+				PbrPalette.applySurface(scope, guardPreset, trimCol)
+				local rail = addWeaponPart(model, handle, "AstralRail", Vector3.new(0.06, 0.05, barrelLen * 0.85), CFrame.new(0, 0.30, barrelZ), Color3.fromRGB(152, 198, 217), Enum.Material.Neon)
+				PbrPalette.applySurface(rail, "TarosEmissiveCore", Color3.fromRGB(152, 198, 217))
+			elseif idLower == "musket" then
+				for _, frac in ipairs({ 0.35, 0.72 }) do
+					local band = addWeaponPart(model, handle, "BarrelBand", Vector3.new(0.12, barrelThick + 0.09, barrelThick + 0.09), CFrame.new(0, 0.30, -0.50 - barrelLen * frac) * CFrame.Angles(0, math.rad(90), 0), trimCol, gunMetalMat, Enum.PartType.Cylinder)
+					PbrPalette.applySurface(band, guardPreset, trimCol)
+				end
 			end
 		else
-			-- Sculpted Sword / Katana / Greatsword (Crossguard + Steel Blade + Edge Trim + Pointed Wedge Tip!)
-			local isKatana = string.find(idLower, "katana") ~= nil or string.find(idLower, "wano") ~= nil
-			local isGreat = string.find(idLower, "great") ~= nil or len >= 4.4
-			local bladeW = if isGreat then 0.16 else 0.10
-			local bladeH = if isGreat then 0.58 elseif isKatana then 0.28 else 0.36
+			-- Sculpted Sword / Katana / Greatsword / Dual-Headed Blade / Dual / Triple Katana
+			buildSwordGeometry(model, handle, wpn, idLower, len, bladePreset, guardPreset, bladeCol, guardCol, bladeMat, isHakiCoated, isDualHeaded)
 
-			-- Crossguard / Katana Tsuba
-			if isKatana then
-				addWeaponPart(model, handle, "Tsuba", Vector3.new(0.62, 0.62, 0.14), CFrame.new(0, 0, -0.55), guardCol, Enum.Material.Metal)
-			else
-				addWeaponPart(model, handle, "Crossguard", Vector3.new(0.28, 1.15, 0.22), CFrame.new(0, 0, -0.55), guardCol, Enum.Material.Metal)
+			if isDualSword or isTripleSword then
+				local leftHand = (char:FindFirstChild("LeftHand") or char:FindFirstChild("Left Arm")) :: BasePart?
+				if leftHand then
+					local lOffset = if leftHand.Name == "LeftHand"
+						then CFrame.new(0, -0.15, -0.35) * CFrame.Angles(math.rad(-10), 0, 0)
+						else CFrame.new(0, -0.95, -0.35) * CFrame.Angles(math.rad(-10), 0, 0)
+					local offModel, offHandle = makeSecondaryHandle("TarosOffhandWeapon", leftHand, lOffset, Vector3.new(0.22, 0.24, 1.05), "TarosLeatherWrap")
+					local offPommel = addWeaponPart(offModel, offHandle, "Pommel", Vector3.new(0.34, 0.34, 0.26), CFrame.new(0, 0, 0.58), guardCol, Enum.Material.Metal)
+					PbrPalette.applySurface(offPommel, guardPreset, guardCol)
+					buildSwordGeometry(offModel, offHandle, wpn, idLower, len * 0.96, bladePreset, guardPreset, bladeCol, guardCol, bladeMat, isHakiCoated, false)
+					local lw = Instance.new("WeldConstraint")
+					lw.Part0 = leftHand
+					lw.Part1 = offHandle
+					lw.Parent = offHandle
+					offModel.Parent = char
+				end
 			end
 
-			-- Main Metallic Blade Body
-			local mainLen = len * 0.82
-			local mainBlade = addWeaponPart(model, handle, "Blade", Vector3.new(bladeW, bladeH, mainLen), CFrame.new(0, 0, -0.64 - mainLen * 0.5), bladeCol, bladeMat)
-			mainBlade.Reflectance = if isHakiCoated then 0.05 else 0.28
-
-			-- Razor Edge Highlight Strip
-			addWeaponPart(model, handle, "BladeEdge", Vector3.new(bladeW + 0.02, bladeH * 0.26, mainLen * 0.96), CFrame.new(0, -bladeH * 0.38, -0.64 - mainLen * 0.5), if isHakiCoated then Color3.fromRGB(168, 86, 255) else Color3.fromRGB(238, 244, 255), Enum.Material.SmoothPlastic)
-
-			-- Pointed Wedge Tip
-			local tipLen = len * 0.22
-			local tip = addWeaponPart(model, handle, "BladeTip", Vector3.new(bladeW, bladeH, tipLen), CFrame.new(0, 0, -0.64 - mainLen - tipLen * 0.5) * CFrame.Angles(0, math.rad(180), 0), bladeCol, bladeMat, nil, true)
-			tip.Reflectance = if isHakiCoated then 0.05 else 0.28
+			if isTripleSword then
+				local head = char:FindFirstChild("Head") :: BasePart?
+				if head then
+					local mOffset = CFrame.new(0, -0.22, -0.58) * CFrame.Angles(0, math.rad(90), 0)
+					local mouthModel, mouthHandle = makeSecondaryHandle("TarosMouthWeapon", head, mOffset, Vector3.new(0.20, 0.20, 0.95), "TarosLeatherWrap")
+					local mPommel = addWeaponPart(mouthModel, mouthHandle, "Pommel", Vector3.new(0.30, 0.30, 0.24), CFrame.new(0, 0, 0.52), guardCol, Enum.Material.Metal)
+					PbrPalette.applySurface(mPommel, guardPreset, guardCol)
+					buildSwordGeometry(mouthModel, mouthHandle, wpn, idLower, len * 0.92, bladePreset, guardPreset, bladeCol, guardCol, bladeMat, isHakiCoated, false)
+					local mw = Instance.new("WeldConstraint")
+					mw.Part0 = head
+					mw.Part1 = mouthHandle
+					mw.Parent = mouthHandle
+					mouthModel.Parent = char
+				end
+			end
 		end
 	end
 
@@ -456,8 +696,9 @@ function PlayerDataService.updateVisuals(player: Player)
 			accPart.Name = "TarosEquippedAccessory"
 			accPart.CanCollide = false
 			accPart.Massless = true
-			accPart.Color = accDef.color
-			accPart.Material = if accDef.slot == "Head" then Enum.Material.Metal else Enum.Material.Fabric
+			accPart.TopSurface = Enum.SurfaceType.Smooth
+			accPart.BottomSurface = Enum.SurfaceType.Smooth
+			PbrPalette.applySurface(accPart, if accDef.slot == "Head" then "TarosBrushedBrass" else "TarosSailCanvas", accDef.color)
 			if accDef.slot == "Head" then
 				accPart.Size = Vector3.new(1.55, 0.42, 1.55)
 				accPart.CFrame = attachPart.CFrame * CFrame.new(0, 0.72, 0)
@@ -476,54 +717,49 @@ function PlayerDataService.updateVisuals(player: Player)
 		end
 	end
 
-	-- 6-Stage Busoshoku Armament Haki Highlight (#22 Custom Aura Color + Pathway Blend!)
-	local hl = char:FindFirstChild("TarosHakiHighlight") :: Highlight?
-	if session.busoActive and session.profile.busoHakiStage >= 1 then
-		local customAura = AccessoriesAndPassives.getAuraColor((session.profile :: any).activeAuraColorId)
-		local outlineCol = customAura.color
-		if customAura.id == "obsidian" and session.profile.activePathwayId then
-			local p = PathwayRegistry.get(session.profile.activePathwayId)
-			if p and p.hex and p.hex[1] then
-				outlineCol = PathwayRegistry.hexToColor3(p.hex[1])
-			end
-		end
-		if not hl then
-			hl = Instance.new("Highlight")
-			hl.Name = "TarosHakiHighlight"
-			hl.DepthMode = Enum.HighlightDepthMode.Occluded
-			hl.Parent = char
-		end
-		hl.FillColor = if customAura.id == "obsidian" then Color3.fromRGB(18, 16, 26) else customAura.color:Lerp(Color3.fromRGB(18, 16, 26), 0.65)
-		hl.OutlineColor = outlineCol
-		hl.FillTransparency = math.clamp(0.82 - session.profile.busoHakiStage * 0.10, 0.28, 0.80)
-		hl.OutlineTransparency = 0.08
-		hl.Enabled = true
-	elseif hl then
-		hl.Enabled = false
+	-- Remove legacy duplicate highlight so each character has strictly <= 1 Highlight (TarosCharacterHighlight via ZoanRigBuilder)
+	local legacyHl = char:FindFirstChild("TarosHakiHighlight")
+	if legacyHl then
+		legacyHl:Destroy()
 	end
 
-	if session.zoanTransformed and session.profile.activeDevilFruitId then
-		ZoanRigBuilder.applyTransformation(char, session.profile.activeDevilFruitId)
+	-- P0 Zoan form pass-through ("Base" | "Hybrid" | "FullBeast")
+	local activeFruitDef = if session.profile.activeDevilFruitId then DevilFruitRegistry.get(session.profile.activeDevilFruitId) else nil
+	local targetForm: ZoanRigBuilder.ZoanForm = if session.zoanTransformed and activeFruitDef and activeFruitDef.family == "Zoan"
+		then (if session.zoanForm == "FullBeast" or session.zoanForm == "Hybrid" then session.zoanForm else "Hybrid")
+		else "Base"
+	if targetForm ~= "Base" and activeFruitDef then
+		session.zoanForm = targetForm
+		ZoanRigBuilder.applyTransformation(char, activeFruitDef.id, targetForm)
 	else
+		session.zoanForm = "Base"
 		ZoanRigBuilder.clearTransformation(char)
 	end
 
-	-- Optional ZoanRigBuilder Buso coating & Pathway aura helpers (Wave 2 impl-combat-vfx-boss)
-	local customAura = AccessoriesAndPassives.getAuraColor(session.profile.activeAuraColorId)
-	local zrb: any = ZoanRigBuilder
-	if type(zrb.applyBusoCoating) == "function" then
-		zrb.applyBusoCoating(char, if session.busoActive then session.profile.busoHakiStage else 0, customAura.color)
+	-- Logia Elemental Weapon Limbs (with Buso obsidian coating when busoActive == true)
+	local busoStage = if session.busoActive then session.profile.busoHakiStage else 0
+	local isBusoActive = session.busoActive and session.profile.busoHakiStage >= 1
+	if activeFruitDef and activeFruitDef.family == "Logia" and session.activeHotbarSlot ~= 3 then
+		ZoanRigBuilder.applyLogiaWeaponLimb(char, activeFruitDef, isBusoActive)
+	else
+		ZoanRigBuilder.clearLogiaWeaponLimb(char)
 	end
-	if type(zrb.applyPathwayAura) == "function" then
-		local pathCol: Color3? = nil
-		if session.profile.activePathwayId then
-			local pDef = PathwayRegistry.get(session.profile.activePathwayId)
-			if pDef and pDef.hex and pDef.hex[1] then
-				pathCol = PathwayRegistry.hexToColor3(pDef.hex[1])
+
+	-- Single-Highlight Priority Reconciliation & Progressive Buso Limb Coating (Buso Stage 5 > Zoan > Default)
+	local customAura = AccessoriesAndPassives.getAuraColor(session.profile.activeAuraColorId)
+	local auraOutlineCol = customAura.color
+	local pathHex: string? = nil
+	if session.profile.activePathwayId then
+		local pDef = PathwayRegistry.get(session.profile.activePathwayId)
+		if pDef and pDef.hex and pDef.hex[1] then
+			pathHex = pDef.hex[1]
+			if customAura.id == "obsidian" then
+				auraOutlineCol = PathwayRegistry.hexToColor3(pDef.hex[1])
 			end
 		end
-		zrb.applyPathwayAura(char, session.profile.activePathwayId, session.profile.pathwaySequence or 9, pathCol)
 	end
+	ZoanRigBuilder.applyBusoCoating(char, busoStage, auraOutlineCol)
+	ZoanRigBuilder.applyPathwayAura(char, session.profile.pathwaySequence or 9, pathHex)
 end
 
 function PlayerDataService.applyDerivedStats(player: Player, healDelta: boolean?)
@@ -575,6 +811,17 @@ function PlayerDataService.syncClient(player: Player)
 		return if s then s.profile.activePathwayId else nil
 	end)
 
+	local sAny: any = session
+	local char = player.Character
+	local isFlying = sAny.isFlying == true
+		or player:GetAttribute("IsFlying") == true
+		or (char ~= nil and char:GetAttribute("IsFlying") == true)
+	local baseFlightSpeed = tonumber(sAny.baseFlightSpeed)
+		or tonumber(player:GetAttribute("BaseFlightSpeed"))
+		or (if char then tonumber(char:GetAttribute("BaseFlightSpeed")) else nil)
+		or 0
+	local fruitStock, fruitStockResetIn = AccessoriesAndPassives.getRotatingFruitStock(os.time(), PLAYABLE_FRUIT_IDS)
+
 	Remotes.getEvent("StateSync"):FireClient(player, {
 		profile = session.profile,
 		hp = math.floor(hp + 0.5),
@@ -586,6 +833,19 @@ function PlayerDataService.syncClient(player: Player)
 		instinctActive = session.instinctActive,
 		instinctDodges = session.instinctDodges,
 		sprinting = session.sprinting,
+		zoanTransformed = session.zoanTransformed,
+		zoanForm = session.zoanForm,
+		furyMeter = math.floor((tonumber(sAny.furyMeter) or 0) + 0.5),
+		posture = math.floor((tonumber(sAny.posture) or 0) + 0.5),
+		logiaCharges = math.floor(tonumber(sAny.logiaBar) or 0),
+		logiaMax = math.floor(tonumber(sAny.logiaBarMax) or 0),
+		isFlying = isFlying,
+		baseFlightSpeed = baseFlightSpeed,
+		observationUnlocked = session.profile.observationUnlocked == true,
+		demigodUnlocked = session.profile.demigodUnlocked == true,
+		ownedPermFruits = session.profile.ownedPermFruits,
+		fruitStock = fruitStock,
+		fruitStockResetIn = fruitStockResetIn,
 		dualTagResonance = dualRes,
 		selfDuoResonance = selfDuoRes,
 		mobileUiScale = session.profile.mobileUiScale,
@@ -678,32 +938,50 @@ function PlayerDataService.loadPlayer(player: Player)
 	local loaded: any = nil
 	local loadFailed = false
 	if dataStore then
-		local nowUnix = os.time()
-		local ok, data = pcall(function()
-			return (dataStore :: DataStore):UpdateAsync("firstsea_" .. tostring(player.UserId), function(old: any)
-				if typeof(old) == "table" then
-					local lockId = old._sessionLockId
-					local lockTime = tonumber(old._sessionLockTime) or 0
-					if typeof(lockId) == "string" and lockId ~= "" and lockId ~= SERVER_LOCK_ID and (nowUnix - lockTime) < LOCK_STALE_SEC then
-						-- Another live server currently holds the session lock; do not steal/overwrite
-						loadFailed = true
-						return nil
+		local ds = dataStore :: DataStore
+		local key = "firstsea_" .. tostring(player.UserId)
+		local acquired = false
+		local lastErr: any = nil
+
+		for attempt = 1, LOCK_RETRY_ATTEMPTS do
+			local nowUnix = os.time()
+			local lockedByOther = false
+			local ok, data = pcall(function()
+				return ds:UpdateAsync(key, function(old: any)
+					if typeof(old) == "table" then
+						local lockId = old._sessionLockId
+						local lockTime = tonumber(old._sessionLockTime) or 0
+						if typeof(lockId) == "string" and lockId ~= "" and lockId ~= SERVER_LOCK_ID and (nowUnix - lockTime) < LOCK_STALE_SEC then
+							-- Another live server currently holds the session lock; do not steal/overwrite
+							lockedByOther = true
+							return nil
+						end
+						old._sessionLockId = SERVER_LOCK_ID
+						old._sessionLockTime = nowUnix
+						return old
 					end
-					old._sessionLockId = SERVER_LOCK_ID
-					old._sessionLockTime = nowUnix
-					return old
-				end
-				local fresh: any = createDefaultProfile()
-				fresh._sessionLockId = SERVER_LOCK_ID
-				fresh._sessionLockTime = nowUnix
-				return fresh
+					local fresh: any = createDefaultProfile()
+					fresh._sessionLockId = SERVER_LOCK_ID
+					fresh._sessionLockTime = nowUnix
+					return fresh
+				end)
 			end)
-		end)
-		if ok then
-			loaded = data
-		else
+
+			if ok and not lockedByOther then
+				loaded = data
+				acquired = true
+				break
+			end
+
+			lastErr = if lockedByOther then "session locked by another active server" else data
+			if attempt < LOCK_RETRY_ATTEMPTS then
+				task.wait(LOCK_RETRY_BASE_SEC * attempt)
+			end
+		end
+
+		if not acquired then
 			loadFailed = true
-			warn("[Taros] DataStore load failed for", player.Name, data, "— write-guard enabled so saved data cannot be overwritten.")
+			warn("[Taros] DataStore load failed for", player.Name, lastErr, "— write-guard enabled after", LOCK_RETRY_ATTEMPTS, "attempts.")
 		end
 	end
 
@@ -719,6 +997,7 @@ function PlayerDataService.loadPlayer(player: Player)
 		instinctDodges = 4,
 		sprinting = false,
 		zoanTransformed = false,
+		zoanForm = "Base",
 		comboStep = 0,
 		lastSwingTime = 0,
 		parryUntil = 0,
@@ -734,6 +1013,7 @@ function PlayerDataService.loadPlayer(player: Player)
 		dirty = false,
 		loadFailed = loadFailed,
 		sessionLockId = SERVER_LOCK_ID,
+		lastLockRefresh = os.time(),
 	}
 	sessions[player] = session
 
@@ -786,25 +1066,71 @@ function PlayerDataService.savePlayer(player: Player, releaseLock: boolean?)
 		return
 	end
 	local shouldRelease = releaseLock == true
-	local ok, err = pcall(function()
-		(dataStore :: DataStore):UpdateAsync("firstsea_" .. tostring(player.UserId), function(old: any)
-			if typeof(old) == "table" then
-				local lockId = old._sessionLockId
-				local lockTime = tonumber(old._sessionLockTime) or 0
-				if typeof(lockId) == "string" and lockId ~= "" and lockId ~= session.sessionLockId and (os.time() - lockTime) < LOCK_STALE_SEC then
-					-- Lost session lock to a newer server; refuse to overwrite
-					return nil
+	local ds = dataStore :: DataStore
+	local key = "firstsea_" .. tostring(player.UserId)
+	local lostLock = false
+	local saved = false
+	local lastErr: any = nil
+
+	for attempt = 1, LOCK_RETRY_ATTEMPTS do
+		lostLock = false
+		local ok, err = pcall(function()
+			ds:UpdateAsync(key, function(old: any)
+				if typeof(old) == "table" then
+					local lockId = old._sessionLockId
+					local lockTime = tonumber(old._sessionLockTime) or 0
+					if typeof(lockId) == "string" and lockId ~= "" and lockId ~= session.sessionLockId and (os.time() - lockTime) < LOCK_STALE_SEC then
+						-- Lost session lock to a newer server; refuse to overwrite
+						lostLock = true
+						return nil
+					end
 				end
-			end
-			return buildSaveSnapshot(session.profile, shouldRelease)
+				return buildSaveSnapshot(session.profile, shouldRelease)
+			end)
 		end)
-	end)
-	if ok then
+		if lostLock then
+			session.loadFailed = true
+			warn("[Taros] Save aborted for", player.Name, "— session lock owned by another server.")
+			return
+		end
+		if ok then
+			saved = true
+			break
+		end
+		lastErr = err
+		if attempt < LOCK_RETRY_ATTEMPTS then
+			task.wait(LOCK_RETRY_BASE_SEC * attempt)
+		end
+	end
+
+	if saved then
 		session.dirty = false
+		session.lastLockRefresh = os.time()
 	else
-		warn("[Taros] Save skipped/failed for", player.Name, err)
+		warn("[Taros] Save skipped/failed for", player.Name, lastErr)
 	end
 end
+
+function PlayerDataService.needsLockRefresh(player: Player): boolean
+	local session = sessions[player]
+	if not session or session.loadFailed then
+		return false
+	end
+	return (os.time() - session.lastLockRefresh) >= LOCK_REFRESH_INTERVAL_SEC
+end
+
+-- Periodic session lock timestamp heartbeat so long clean/idle play sessions never hit the 600s stale-lock window
+task.spawn(function()
+	while true do
+		task.wait(60)
+		for _, p in ipairs(Players:GetPlayers()) do
+			local s = sessions[p]
+			if s and not s.loadFailed and (s.dirty or (os.time() - s.lastLockRefresh) >= LOCK_REFRESH_INTERVAL_SEC) then
+				PlayerDataService.savePlayer(p, false)
+			end
+		end
+	end
+end)
 
 function PlayerDataService.unloadPlayer(player: Player)
 	PlayerDataService.savePlayer(player, true)

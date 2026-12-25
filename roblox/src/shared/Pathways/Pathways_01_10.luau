@@ -31,7 +31,7 @@ local Pathways_01_10 = {
 		vfx = "Rotating Roman-numeral floor rings, golden motion-blur Trails, time-ripple shockwaves, suspended dust motes.",
 		passive = "+12% Global Skill Cooldown Reduction",
 		m1Mod = { name = "Temporal Drag", desc = "Power Bomb leaves spinning brass sparks slowing target M1/move recovery -12% for 2s.", slowPct = 0.12 },
-		duoPathways = { "arcane_hermit", "star_magistrate" },
+		duoPathways = { "arcane_hermit", "star_magistrate", "seer_of_fog" },
 		synergyFruits = { "slow", "age", "light", "scalpel", "resurrection", "tremor" },
 		sequences = {
 			[9] = { title = "Timekeeper", moves = { Z = "Second-Hand Bolt", X = "Pocket-Watch Stutter" } },
@@ -52,7 +52,7 @@ local Pathways_01_10 = {
 		vfx = "Cracked-glass air decals, inward violet singularity emitters, cyan-magenta chromatic Trails, shattering panes.",
 		passive = "+22% Dash & Flash-Step Distance + Lower Energy Cost",
 		m1Mod = { name = "Spatial Lunge", desc = "Hit-1 M1 tears a violet micro-seam extending forward gap-close lunge +25%.", lungeBonus = 0.25 },
-		duoPathways = { "shadow_sovereign", "war_marshal" },
+		duoPathways = { "shadow_sovereign", "war_marshal", "tempest_sovereign", "penitent_shade", "bound_wraith" },
 		synergyFruits = { "door", "scalpel", "paw", "mirror", "lightning", "spring" },
 		sequences = {
 			[9] = { title = "Apprentice Traveller", moves = { Z = "Rift Slash", X = "Trickster Pocket" } },
@@ -73,7 +73,7 @@ local Pathways_01_10 = {
 		vfx = "Vertical golden dragon-slit eye flares, concentric distortion ripples, neural-synapse arcs, frosted mind walls.",
 		passive = "+18% Crit Chance vs. Stunned/Distracted Targets",
 		m1Mod = { name = "Psychic Daze", desc = "Power Bomb bursts golden mind-rings causing 1.5s aim-sway + +10% M1 dmg vs stunned.", dmgBonus = 0.10 },
-		duoPathways = { "iron_orator", "waking_dreamer" },
+		duoPathways = { "iron_orator", "waking_dreamer", "seer_of_fog" },
 		synergyFruits = { "love", "ice", "lightning", "dark", "mirror", "puppeteers", "nightmare" },
 		sequences = {
 			[9] = { title = "Spectator", moves = { Z = "Mind Piercer", X = "Awe Gaze" } },
@@ -157,7 +157,7 @@ local Pathways_01_10 = {
 		vfx = "Inky liquid-shadow floor decals, black raven-feather & soot emitters, chain-rattle sparks, dark Highlight rims.",
 		passive = "+20% Backstab Damage & Lower Mob Aggro",
 		m1Mod = { name = "Shadow Gouge", desc = "Dark-violet trails deal +15% backstab M1 dmg & Power Bomb locks target Flash-Step (T) 2s.", backstabBonus = 0.15 },
-		duoPathways = { "rift_walker", "nocturne_veil" },
+		duoPathways = { "rift_walker", "nocturne_veil", "shadow_sovereign" },
 		synergyFruits = { "clear", "calm", "shadow", "door", "swim", "mole", "serpent" },
 		sequences = {
 			[9] = { title = "Sleepless Stalker", moves = { Z = "Umbral Dirk", X = "Cloak of Penance" } },
@@ -178,7 +178,7 @@ local Pathways_01_10 = {
 		vfx = "Crimson-eyed spectral bats, twinkling silver star-dust domes, crimson-indigo vampiric return-wisps.",
 		passive = "+18% Night Combat Speed & Skill Lifesteal",
 		m1Mod = { name = "Nightfang Drain", desc = "Indigo-rose trails grant 6% M1 lifesteal & +10% M1 dmg at Night (+5% speed by Day).", lifesteal = 0.06 },
-		duoPathways = { "crimson_lunar", "shadow_sovereign" },
+		duoPathways = { "crimson_lunar", "shadow_sovereign", "penitent_shade", "mirage_dancer" },
 		synergyFruits = { "shadow", "nightmare", "dark", "hollow", "passion", "lion", "allosaurus" },
 		sequences = {
 			[9] = { title = "Dusk Supplicant", moves = { Z = "Velvet Crescent", X = "Bat-Swarm Scatter" } },

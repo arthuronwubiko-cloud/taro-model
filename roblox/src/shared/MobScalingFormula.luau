@@ -58,12 +58,12 @@ function MobScalingFormula.getIslandCombatTier(islandIndex: number, minLevel: nu
 	local bossAtk = MobScalingFormula.getMainBossAttack(n)
 	local bossHp = MobScalingFormula.getMainBossHp(n)
 
-	-- Strict Quest-Only Verits (V|) & Boss Bounty Tarots (25 -> 180 Tarots, NO RAIDS!)
+	-- Strict Quest-Only Verits (V|) & Boss Bounty Tarots (40 -> 320 Tarots, NO RAIDS!)
 	local questVeritsMob = math.floor(450 * (1.27 ^ (n - 1)) + 0.5)
 	local questVeritsBoss = math.floor(questVeritsMob * 3.2 + 0.5)
-	local questTarotsBoss = math.floor(25 + ((n - 1) / 19) * 155 + 0.5) -- 25 on #1 -> 180 on #20
+	local questTarotsBoss = math.floor(40 + ((n - 1) / 19) * 280 + 0.5) -- 40 on #1 -> 320 on #20
 	local questAuraBoss = math.floor(5000 * (1.22 ^ (n - 1)) + 0.5)
-	local questXpMob = math.floor(140 * (1.30 ^ (n - 1)) + 0.5)
+	local questXpMob = math.floor(140 * (1.373 ^ (n - 1)) + 0.5)
 	local questXpBoss = math.floor(questXpMob * 3.5 + 0.5)
 
 	return {

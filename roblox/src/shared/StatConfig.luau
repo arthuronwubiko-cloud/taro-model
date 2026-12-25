@@ -170,8 +170,8 @@ function StatConfig.createDefaultAllocation(): StatAllocation
 end
 
 function StatConfig.getXpForNextLevel(level: number): number
-	-- Smooth Blox-Fruits-like XP curve from Lv 1 to Lv 1,850
-	return math.floor(75 + (level ^ 1.72) * 28)
+	-- Balanced XP curve from Lv 1 to Lv 1,850 (exp 1.42 avoids endgame 7.9B grind wall)
+	return math.floor(75 + (level ^ 1.42) * 28)
 end
 
 function StatConfig.computeDerived(alloc: StatAllocation): DerivedCombatStats
@@ -194,7 +194,7 @@ function StatConfig.computeDerived(alloc: StatAllocation): DerivedCombatStats
 	local hakiRatio = math.clamp((haki - 1) / capSpan, 0, 1.0)
 
 	return {
-		maxHealth = StatConfig.BASE_HEALTH + (def - 1) * 5,
+		maxHealth = StatConfig.BASE_HEALTH + (def - 1) * 12,
 		maxEnergy = StatConfig.BASE_ENERGY + (melee - 1) * 5,
 		meleeMult = 1.0 + (melee - 1) * 0.012,
 		swordMult = 1.0 + (sword - 1) * 0.012,

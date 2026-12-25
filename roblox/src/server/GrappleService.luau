@@ -43,6 +43,18 @@ local function getAllyService(): any?
 	return nil
 end
 
+local function getEnemyAIServer(): any?
+	local mod = script.Parent:FindFirstChild("EnemyAIServer")
+	if not mod then
+		return nil
+	end
+	local ok, svc = pcall(require, mod)
+	if ok then
+		return svc
+	end
+	return nil
+end
+
 local function canDamagePlayer(attacker: Player, targetPlayer: Player): boolean
 	if attacker == targetPlayer then
 		return false
@@ -59,10 +71,38 @@ end
 
 local function getForgeSavantMultiplier(player: Player): number
 	local session = if getSessionFn then getSessionFn(player) else nil
-	if session and session.pathwayId == "forge_savant" then
-		return 1 + GrappleConfig.zMove.forgeSavantBonus
+	if session then
+		local pathId = (if session.profile then session.profile.activePathwayId else nil) or session.pathwayId
+		if pathId == "forge_savant" then
+			return 1 + GrappleConfig.zMove.forgeSavantBonus
+		end
 	end
 	return 1.0
+end
+
+local function hasLineOfSight(caster: Player, origin: Vector3, targetPos: Vector3): boolean
+	local delta = targetPos - origin
+	if delta.Magnitude <= 6.0 then
+		return true
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local exclude: { Instance } = {}
+	if caster.Character then
+		table.insert(exclude, caster.Character)
+	end
+	local cableFolder = Workspace:FindFirstChild("GrappleCablePool")
+	if cableFolder then
+		table.insert(exclude, cableFolder)
+	end
+	params.FilterDescendantsInstances = exclude
+
+	local hit = Workspace:Raycast(origin, delta, params)
+	if not hit then
+		return true
+	end
+	-- Allow ±6 stud tolerance for moving masts/characters & latency
+	return (hit.Position - targetPos).Magnitude <= 6.0
 end
 
 local function resolveTargetHumanoid(caster: Player, targetPos: Vector3, targetUserId: number?, maxRadius: number): (Model?, Humanoid?, BasePart?)
@@ -96,16 +136,17 @@ local function resolveTargetHumanoid(caster: Player, targetPos: Vector3, targetU
 	return nil, nil, nil
 end
 
-local function applyDamageWithGuardChip(hum: Humanoid, targetModel: Model, rawDamage: number, guardChip: boolean)
+local function applyDamageWithGuardChip(attacker: Player, hum: Humanoid, targetModel: Model, rawDamage: number, guardChip: boolean, moveLabel: string)
 	local blocking = targetModel:GetAttribute("IsBlocking") == true
-	if blocking then
-		if guardChip then
-			hum:TakeDamage(rawDamage * 0.35)
-		else
-			hum:TakeDamage(rawDamage * 0.1)
-		end
+	local finalDmg = if blocking then (if guardChip then rawDamage * 0.35 else rawDamage * 0.1) else rawDamage
+	local enemyAISvc = getEnemyAIServer()
+	local enemyInst = if enemyAISvc and type(enemyAISvc.getEnemyFromModel) == "function"
+		then enemyAISvc.getEnemyFromModel(targetModel)
+		else nil
+	if enemyInst and type(enemyAISvc.damageEnemy) == "function" then
+		enemyAISvc.damageEnemy(enemyInst, attacker, finalDmg, "weapon:tingen_harbor_grapple", false, moveLabel)
 	else
-		hum:TakeDamage(rawDamage)
+		hum:TakeDamage(finalDmg)
 	end
 end
 
@@ -150,12 +191,28 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			return
 		end
 
+		-- Server ownership & equip verification
+		local session = if getSessionFn then getSessionFn(player) else nil
+		if getSessionFn then
+			if not session or not session.profile then
+				return
+			end
+			if session.profile.ownedGrapple ~= true or session.profile.equippedWeapon ~= GrappleConfig.id then
+				return
+			end
+		end
+
 		if typeof(targetPos) ~= "Vector3" then
 			return
 		end
 
 		local dist = (targetPos - hrp.Position).Magnitude
 		if dist > GrappleConfig.serverMaxRange then
+			return
+		end
+
+		-- Server line-of-sight verification (±6 stud tolerance for moving targets)
+		if not hasLineOfSight(player, hrp.Position, targetPos) then
 			return
 		end
 
@@ -177,15 +234,19 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			if (now - bucket.z) < GrappleConfig.zMove.cooldown then
 				return
 			end
+			if session and type(session.energy) == "number" then
+				if session.energy < GrappleConfig.zMove.energyCost then
+					return
+				end
+				session.energy -= GrappleConfig.zMove.energyCost
+			end
 			bucket.z = now
 			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
 
 			local bonus = getForgeSavantMultiplier(player)
 			local dmg = GrappleConfig.zMove.baseDamage * bonus
-			local targetModel, hum = resolveTargetHumanoid(player, targetPos, payload.targetUserId, 12)
-			if targetModel and hum then
-				applyDamageWithGuardChip(hum, targetModel, dmg, false)
-			end
+			local travelTime = math.clamp(dist / GrappleConfig.zMove.zipSpeed, 0.05, 0.75)
+			local targetUserId = payload.targetUserId
 
 			syncEv:FireAllClients({
 				casterUserId = player.UserId,
@@ -194,7 +255,26 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 				targetPos = targetPos,
 				active = true,
 			})
-			task.delay(0.45, function()
+
+			-- Delay [Z] damage by travel time and verify arrival proximity
+			task.delay(travelTime, function()
+				if not player.Parent then
+					return
+				end
+				local curChar = player.Character
+				local curHrp = curChar and curChar:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if not curHrp then
+					return
+				end
+				local targetModel, hum, targetHrp = resolveTargetHumanoid(player, targetPos, targetUserId, 14)
+				if targetModel and hum and targetHrp then
+					if (curHrp.Position - targetHrp.Position).Magnitude <= 22 then
+						applyDamageWithGuardChip(player, hum, targetModel, dmg, false, "Zip-Blitz")
+					end
+				end
+			end)
+
+			task.delay(math.max(0.45, travelTime + 0.1), function()
 				if player.Parent then
 					syncEv:FireAllClients({
 						casterUserId = player.UserId,
@@ -213,6 +293,12 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			if (now - bucket.x) < GrappleConfig.xMove.cooldown then
 				return
 			end
+			if session and type(session.energy) == "number" then
+				if session.energy < GrappleConfig.xMove.energyCost then
+					return
+				end
+				session.energy -= GrappleConfig.xMove.energyCost
+			end
 			bucket.x = now
 			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
 
@@ -222,7 +308,7 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			if targetModel and hum and targetHrp then
 				-- Anti-air yank downward slam
 				targetHrp.AssemblyLinearVelocity = Vector3.new(0, -88, 0)
-				applyDamageWithGuardChip(hum, targetModel, dmg, GrappleConfig.xMove.guardChip)
+				applyDamageWithGuardChip(player, hum, targetModel, dmg, GrappleConfig.xMove.guardChip, "Sky-Slam")
 			end
 
 			syncEv:FireAllClients({

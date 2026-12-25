@@ -41,6 +41,9 @@ local lastIsFullMoon = false
 local warnedPreDespawnDay: number = -1
 local warnedPreSpawnDay: number = -1
 
+local cachedFogColor: Color3? = nil
+local cachedFogEnd: number? = nil
+
 local function broadcastToast(text: string, color: Color3)
 	local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
 	if not remotes then
@@ -52,11 +55,17 @@ local function broadcastToast(text: string, color: Color3)
 	end
 	local ticker = remotes:FindFirstChild("ServerTicker") :: RemoteEvent?
 	if ticker then
-		ticker:FireAllClients(text)
+		ticker:FireAllClients({ text = text, color = color })
 	end
 end
 
 local function updateLunarLighting(isFullMoon: boolean)
+	if cachedFogColor == nil then
+		cachedFogColor = Lighting.FogColor
+	end
+	if cachedFogEnd == nil then
+		cachedFogEnd = Lighting.FogEnd
+	end
 	local lunarCC = Lighting:FindFirstChild("TarosLunarCC") :: ColorCorrectionEffect?
 	if not lunarCC then
 		lunarCC = Instance.new("ColorCorrectionEffect")
@@ -69,11 +78,14 @@ local function updateLunarLighting(isFullMoon: boolean)
 		lunarCC.Contrast = 0.08
 		lunarCC.Saturation = -0.10
 		Lighting.FogColor = Color3.fromRGB(48, 68, 108)
+		Lighting.FogEnd = math.min(cachedFogEnd :: number, 2400)
 	else
 		lunarCC.TintColor = Color3.new(1, 1, 1)
 		lunarCC.Brightness = 0
 		lunarCC.Contrast = 0
 		lunarCC.Saturation = 0
+		Lighting.FogColor = cachedFogColor :: Color3
+		Lighting.FogEnd = cachedFogEnd :: number
 	end
 end
 
@@ -134,7 +146,28 @@ function PhenomenaClockService.getSnapshot(): ClockSnapshot
 	}
 end
 
--- Safely evacuate players standing on a closing phenomenon onto a buoyant driftwood raft
+local function resolveHomeIslandForPlayer(player: Player): Islands.IslandDef
+	local homeId: string? = nil
+	local pdsMod = script.Parent:FindFirstChild("PlayerDataService")
+	if pdsMod then
+		local ok, pds = pcall(require, pdsMod)
+		if ok and type(pds) == "table" and type((pds :: any).getSession) == "function" then
+			local session = (pds :: any).getSession(player)
+			if session and session.profile and typeof(session.profile.homeIslandId) == "string" then
+				homeId = session.profile.homeIslandId
+			end
+		end
+	end
+	if not homeId then
+		local attr = player:GetAttribute("HomeIslandId")
+		if typeof(attr) == "string" then
+			homeId = attr
+		end
+	end
+	return (if homeId then Islands.getById(homeId) else nil) or Islands.getByIndex(1)
+end
+
+-- Safely evacuate players standing on a closing phenomenon onto a buoyant driftwood raft with a return-home beacon
 local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 	for _, player in ipairs(Players:GetPlayers()) do
 		local char = player.Character
@@ -144,14 +177,53 @@ local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 			if dist <= phRadius + 90 then
 				local raft = Instance.new("Part")
 				raft.Name = "EvacuationDriftwoodRaft"
-				raft.Size = Vector3.new(10, 1.2, 10)
+				raft.Size = Vector3.new(12, 1.2, 12)
 				raft.Color = Color3.fromRGB(118, 84, 52)
 				raft.Material = Enum.Material.WoodPlanks
 				raft.Anchored = true
 				raft.Position = Vector3.new(hrp.Position.X, Islands.OCEAN_Y + 0.8, hrp.Position.Z)
 				raft.Parent = Workspace
-				char:PivotTo(CFrame.new(raft.Position + Vector3.new(0, 4, 0)))
-				task.delay(45, function()
+
+				-- Return-to-Home-Point emergency portal beacon so players aren't stranded in Sea Danger 6
+				local beacon = Instance.new("Part")
+				beacon.Name = "RescuePortalBeacon"
+				beacon.Size = Vector3.new(2.2, 6.5, 2.2)
+				beacon.Color = Color3.fromRGB(72, 228, 255)
+				beacon.Material = Enum.Material.Neon
+				beacon.Transparency = 0.25
+				beacon.Anchored = true
+				beacon.CanCollide = false
+				beacon.Position = raft.Position + Vector3.new(0, 3.8, -3.5)
+				beacon.Parent = raft
+
+				local prompt = Instance.new("ProximityPrompt")
+				prompt.Name = "EvacReturnPrompt"
+				prompt.ActionText = "Return to Home Point"
+				prompt.ObjectText = "Emergency Rescue Portal"
+				prompt.KeyboardCode = Enum.KeyCode.E
+				prompt.HoldDuration = 0.25
+				prompt.MaxActivationDistance = 18
+				prompt.RequiresLineOfSight = false
+				prompt.Parent = beacon
+
+				prompt.Triggered:Connect(function(triggerPlayer: Player)
+					local tChar = triggerPlayer.Character
+					if not tChar then return end
+					local homeIsl = resolveHomeIslandForPlayer(triggerPlayer)
+					local homePos = Islands.getHomeSpawnPosition(homeIsl)
+					tChar:PivotTo(CFrame.new(homePos + Vector3.new(0, 4, 0)))
+					local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
+					local toast = remotes and remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
+					if toast then
+						toast:FireClient(triggerPlayer, {
+							text = string.format("Evacuated safely to %s!", homeIsl.name),
+							color = Color3.fromRGB(98, 232, 255),
+						})
+					end
+				end)
+
+				char:PivotTo(CFrame.new(raft.Position + Vector3.new(0, 4, 1.5)))
+				task.delay(90, function()
 					if raft and raft.Parent then
 						raft:Destroy()
 					end

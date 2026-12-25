@@ -95,6 +95,74 @@ function PathwayRegistry.hasPartyDuoResonance(pathwayA: string?, pathwayB: strin
 	return false
 end
 
+export type ActingPrinciple = {
+	pathwayId: string,
+	sequence: number,
+	title: string,
+	principle: string,
+	objective: string,
+	bonusMastery: number,
+}
+
+PathwayRegistry.ACTING_BONUS_MASTERY = 10
+
+local ACTING_TEMPLATES_BY_SEQ: { [number]: { principle: string, objective: string } } = {
+	[9] = { principle = "First Imprint", objective = "Land 3 clean Parry (R) or Dodge counters before striking back." },
+	[8] = { principle = "Methodical Rhythm", objective = "Chain 5 skills within 1.5s of cooldown reset." },
+	[7] = { principle = "Domain Presence", objective = "Defeat 3 island foes while keeping your Pathway aura active." },
+	[6] = { principle = "Adaptive Stride", objective = "Close 50+ studs using Dash (Q) or Flash-Step (T) before a Power Bomb." },
+	[5] = { principle = "Threshold of Sanity", objective = "Clear 1 Main Island Boss bounty while staying above 40% HP." },
+	[4] = { principle = "Demigod Vow", objective = "Trigger your Demigod Passive effect 3 times during one fight." },
+	[3] = { principle = "Saintly Echo", objective = "Land 2 upgraded V+/F+ casts back-to-back without missing." },
+	[2] = { principle = "Angelic Decree", objective = "Finish a Boss phase using your Sequence G+ finisher." },
+	[1] = { principle = "Sovereign Authority", objective = "Hold unbroken combat tempo through a full combo + G+ rotation." },
+}
+
+local ACTING_OVERRIDES: { [string]: { [number]: { principle: string, objective: string } } } = {
+	seer_of_fog = {
+		[9] = { principle = "Observe Before Acting", objective = "Trigger 3 Parry/Dodge counters before hitting back." },
+	},
+	chronos_weaver = {
+		[9] = { principle = "Measure Every Second", objective = "Land 5 skills within 1.5s of cooldown reset." },
+	},
+	rift_walker = {
+		[9] = { principle = "Cross Every Seam", objective = "Close 50+ studs with Dash/Flash-Step before M1." },
+	},
+	solar_herald = {
+		[8] = { principle = "Bear the Dawn", objective = "Land 3 Power Bombs against night or shadow targets." },
+	},
+	law_arbiter = {
+		[9] = { principle = "Enforce the Verdict", objective = "Break an enemy's guard or parry 2 strikes cleanly." },
+	},
+	penitent_shade = {
+		[9] = { principle = "Walk Unseen", objective = "Open 3 fights with a backstab or Dash ambush." },
+	},
+}
+
+-- LOTM-inspired Acting Method micro-goal for Sequence Digestion (+10 bonus Pathway Mastery)
+function PathwayRegistry.getActingPrinciple(pathwayId: string?, seq: number?): ActingPrinciple?
+	if not pathwayId or pathwayId == "" then
+		return nil
+	end
+	local p = PathwayRegistry.get(pathwayId)
+	if not p then
+		return nil
+	end
+	local clampedSeq = math.clamp(math.floor(tonumber(seq) or 9), 1, 9)
+	local seqEntry = p.sequences and p.sequences[clampedSeq]
+	local seqTitle = if seqEntry and seqEntry.title then seqEntry.title else ("Sequence " .. tostring(clampedSeq))
+	local override = ACTING_OVERRIDES[p.id] and ACTING_OVERRIDES[p.id][clampedSeq]
+	local tpl = override or ACTING_TEMPLATES_BY_SEQ[clampedSeq] or ACTING_TEMPLATES_BY_SEQ[9]
+	return {
+		pathwayId = p.id,
+		sequence = clampedSeq,
+		title = seqTitle,
+		principle = tpl.principle,
+		objective = tpl.objective,
+		bonusMastery = PathwayRegistry.ACTING_BONUS_MASTERY,
+	}
+end
+
 function PathwayRegistry.hexToColor3(hex: string): Color3
 	local clean = string.gsub(hex, "#", "")
 	local r = tonumber(string.sub(clean, 1, 2), 16) or 255

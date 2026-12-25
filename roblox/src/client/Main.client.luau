@@ -3,6 +3,7 @@
 --   * Boots ChatAndOverheadTitleController (TextChatService + OverheadTitleGui + Banner) & HudAndMenus (4-Slot Blox-Fruits UX)
 --   * Wires 1-4 Hotbar, Screen-Tap/LMB M1, Z/X/C/V/F/G Skills, R Parry, Q Dash, Shift Sprint, J/K Haki, M JourneyMap
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -22,6 +23,7 @@ local ChatAndOverheadTitleController = require(script.Parent:WaitForChild("ChatA
 local player = Players.LocalPlayer
 local combatEvent = Remotes.getEvent("CombatAction")
 local sprintHeld = false
+local blockHeld = false
 local lastFovSprint = false
 
 local function setSprintFov(active: boolean)
@@ -42,8 +44,35 @@ local function stopSprintIfHeld()
 	end
 end
 
+local function stopBlockIfHeld()
+	if blockHeld then
+		blockHeld = false
+		combatEvent:FireServer({ action = "BlockStop" })
+	end
+end
+
+local function getCrosshairAimPos(maxRange: number): Vector3?
+	local ch = player.Character
+	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
+	local cam = Workspace.CurrentCamera
+	if not hrp or not hrp:IsA("BasePart") or not cam then
+		return nil
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = if ch then { ch } else {}
+	local hit = Workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * maxRange, params)
+	if hit then
+		return hit.Position
+	end
+	return hrp.Position + cam.CFrame.LookVector * maxRange
+end
+
 local localEnergy = 100
 local localInstinctActive = false
+local localActiveFruitId: string? = nil
+local localEquippedSlot = 1
+local grappleControllerRef: any = nil
 
 -- Boot Unified Client Controllers
 ChatAndOverheadTitleController.init()
@@ -54,6 +83,7 @@ do
 	if grappleMod then
 		local ok, GrappleController = pcall(require, grappleMod)
 		if ok and GrappleController and type(GrappleController.init) == "function" then
+			grappleControllerRef = GrappleController
 			GrappleController.init()
 		end
 	end
@@ -72,6 +102,29 @@ Remotes.getEvent("StateSync").OnClientEvent:Connect(function(state)
 		end
 		if typeof(state.instinctActive) == "boolean" then
 			localInstinctActive = state.instinctActive
+		end
+		if typeof(state.activeHotbarSlot) == "number" then
+			localEquippedSlot = state.activeHotbarSlot
+			player:SetAttribute("EquippedSlot", state.activeHotbarSlot)
+			local ch = player.Character
+			if ch then
+				ch:SetAttribute("EquippedSlot", state.activeHotbarSlot)
+			end
+		end
+		if typeof(state.profile) == "table" then
+			local p = state.profile
+			if typeof(p.ownedGrapple) == "boolean" then
+				player:SetAttribute("OwnedGrapple", p.ownedGrapple)
+			end
+			if typeof(p.equippedWeapon) == "string" then
+				player:SetAttribute("EquippedWeapon", p.equippedWeapon)
+			end
+			if typeof(p.homeIslandId) == "string" then
+				player:SetAttribute("HomeIslandId", p.homeIslandId)
+			end
+			localActiveFruitId = if typeof(p.activeDevilFruitId) == "string" and p.activeDevilFruitId ~= ""
+				then p.activeDevilFruitId
+				else nil
 		end
 	end
 end)
@@ -99,9 +152,11 @@ end)
 Remotes.getEvent("OpenStation").OnClientEvent:Connect(function(payload)
 	if typeof(payload) == "table" and typeof(payload.station) == "string" then
 		stopSprintIfHeld()
+		stopBlockIfHeld()
 		HudAndMenus.openModal(payload.station, payload)
 	elseif typeof(payload) == "string" then
 		stopSprintIfHeld()
+		stopBlockIfHeld()
 		HudAndMenus.openModal(payload)
 	end
 end)
@@ -149,10 +204,18 @@ local function performDodgeDash()
 	end)
 end
 
--- Screen-Tap M1 support on Mobile touchscreens
+-- Screen-Tap M1 support on Mobile touchscreens (dispatches Tingen Grapple M1 when equipped in Slot 3!)
 UserInputService.TouchTapInWorld:Connect(function(_pos, processedByUI)
 	if processedByUI or HudAndMenus.isModalOpen() then return end
-	combatEvent:FireServer({ action = "Melee" })
+	if localEquippedSlot == 3 and grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped() then
+		grappleControllerRef.triggerMobile("M1")
+		return
+	end
+	if localEquippedSlot == 3 then
+		combatEvent:FireServer({ action = "Melee", targetPos = getCrosshairAimPos(220) })
+	else
+		combatEvent:FireServer({ action = "Melee" })
+	end
 end)
 
 -- Keyboard & Mouse Input Handling
@@ -160,14 +223,17 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	if gameProcessed then return end
 
 	if input.KeyCode == Enum.KeyCode.Escape then
+		stopBlockIfHeld()
 		HudAndMenus.closeModal()
 		return
 	elseif input.KeyCode == Enum.KeyCode.M then
 		stopSprintIfHeld()
+		stopBlockIfHeld()
 		HudAndMenus.openModal("JourneyMap")
 		return
 	elseif input.KeyCode == Enum.KeyCode.I then
 		stopSprintIfHeld()
+		stopBlockIfHeld()
 		HudAndMenus.openModal("Items")
 		return
 	end
@@ -184,19 +250,30 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	elseif input.KeyCode == Enum.KeyCode.Four then
 		combatEvent:FireServer({ action = "SelectHotbar", slot = 4 })
 
-	-- Combat, Parry (R), Dash (Q), Sprint (Shift), Haki (J/K), Skills (Z-G)
+	-- Combat, HoldBlock (B), Parry (R), Dash (Q), Sprint (Shift), Haki (J/K), Skills (Z-G)
 	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 		sprintHeld = true
 		combatEvent:FireServer({ action = "SprintStart" })
+	elseif input.KeyCode == Enum.KeyCode.B then
+		if not blockHeld then
+			blockHeld = true
+			combatEvent:FireServer({ action = "BlockStart" })
+		end
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
-		combatEvent:FireServer({ action = "Melee" })
+		if localEquippedSlot == 3 then
+			combatEvent:FireServer({ action = "Melee", targetPos = getCrosshairAimPos(220) })
+		else
+			combatEvent:FireServer({ action = "Melee" })
+		end
 	elseif input.KeyCode == Enum.KeyCode.R then
 		combatEvent:FireServer({ action = "Parry" })
 	elseif input.KeyCode == Enum.KeyCode.Q then
 		performDodgeDash()
 	elseif input.KeyCode == Enum.KeyCode.J then
+		VfxController.playFoley("HakiHum")
 		combatEvent:FireServer({ action = "ToggleBuso" })
 	elseif input.KeyCode == Enum.KeyCode.K then
+		VfxController.playFoley("HakiHum")
 		combatEvent:FireServer({ action = "ToggleInstinct" })
 	elseif input.KeyCode == Enum.KeyCode.T then
 		-- #6 Flash-Step (Soru / T) toward camera/crosshair direction
@@ -275,6 +352,8 @@ UserInputService.JumpRequest:Connect(function()
 	local hum = if ch then ch:FindFirstChildOfClass("Humanoid") else nil
 	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
 	if not hum or not hrp or not hrp:IsA("BasePart") or hum.Health <= 0 then return end
+	-- Skip Geppo air-jump while actively flying (Space climbs vertically during flight!)
+	if player:GetAttribute("IsFlying") == true or ch:GetAttribute("IsFlying") == true then return end
 	local st = hum:GetState()
 	if st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping then
 		local now = os.clock()
@@ -284,6 +363,7 @@ UserInputService.JumpRequest:Connect(function()
 			localEnergy = math.max(0, localEnergy - GEPPO_ENERGY_COST)
 			hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 54, hrp.AssemblyLinearVelocity.Z)
 			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+			VfxController.playFoley("GeppoPop")
 			spawnGeppoRing(hrp.Position)
 		end
 	elseif st == Enum.HumanoidStateType.Landed or st == Enum.HumanoidStateType.Running then
@@ -294,6 +374,12 @@ end)
 UserInputService.InputEnded:Connect(function(input: InputObject)
 	if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 		stopSprintIfHeld()
+	elseif input.KeyCode == Enum.KeyCode.B then
+		stopBlockIfHeld()
+	elseif input.UserInputType == Enum.UserInputType.Touch then
+		if grappleControllerRef and type(grappleControllerRef.releaseMobile) == "function" then
+			grappleControllerRef.releaseMobile()
+		end
 	end
 end)
 
@@ -395,16 +481,35 @@ RunService.Heartbeat:Connect(function()
 		return
 	end
 
-	-- Respect 0.6s Grapple seawater rescue grace
+	-- Respect 0.6s Grapple seawater rescue grace strictly in server-time clock domain
+	-- (Removing os.clock() < graceUntil prevents permanent swim/water-walk lockout after first grapple!)
 	local graceUntil = player:GetAttribute("GrappleGraceUntil")
-	if typeof(graceUntil) == "number" and (Workspace:GetServerTimeNow() < graceUntil or os.clock() < graceUntil) then
+	if typeof(graceUntil) == "number" and Workspace:GetServerTimeNow() < graceUntil then
 		isSwimming = false
 		swimRipple.Transparency = 1
+		player:SetAttribute("InSeawaterPenalty", false)
 		return
 	end
 
-	local activeFruit = player:GetAttribute("ActiveDevilFruitId")
+	-- Low-HP Flight Speed Scaling: 0.65 + 0.35 * clamp(hp / maxHp, 0, 1)
+	local hpRatio = math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1)
+	local flightSpeedScale = 0.65 + 0.35 * hpRatio
+	player:SetAttribute("FlightSpeedScale", flightSpeedScale)
+	local isFlying = player:GetAttribute("IsFlying") == true or ch:GetAttribute("IsFlying") == true
+	if isFlying then
+		local baseFlight = player:GetAttribute("BaseFlightSpeed")
+		local baseSpeed = if typeof(baseFlight) == "number" then baseFlight else 90
+		local targetFlightSpeed = baseSpeed * flightSpeedScale
+		local curVel = hrp.AssemblyLinearVelocity
+		if curVel.Magnitude > targetFlightSpeed and curVel.Magnitude > 1 then
+			hrp.AssemblyLinearVelocity = curVel.Unit * targetFlightSpeed
+		end
+	end
+
+	local activeFruitAttr = player:GetAttribute("ActiveDevilFruitId")
+	local activeFruit = if typeof(activeFruitAttr) == "string" and activeFruitAttr ~= "" then activeFruitAttr else localActiveFruitId
 	local waterWalkCol = if typeof(activeFruit) == "string" then WATER_WALK_FRUITS[activeFruit] else nil
+	local isNonWalkerFruit = typeof(activeFruit) == "string" and activeFruit ~= "" and waterWalkCol == nil
 	local inWater = p.Y <= Islands.OCEAN_Y + 0.3
 
 	if inWater then
@@ -412,6 +517,7 @@ RunService.Heartbeat:Connect(function()
 		if waterWalkCol then
 			-- Passive Water-Walker Devil Fruits (Magma, Ice, Dark, Snow, Ocean) glide cleanly over ocean waves
 			isSwimming = false
+			player:SetAttribute("InSeawaterPenalty", false)
 			local targetY = Islands.OCEAN_Y + 2.8
 			local vel = hrp.AssemblyLinearVelocity
 			hrp.AssemblyLinearVelocity = Vector3.new(vel.X, (targetY - p.Y) * 14, vel.Z)
@@ -422,6 +528,7 @@ RunService.Heartbeat:Connect(function()
 			swimRipple.CFrame = CFrame.new(p.X, Islands.OCEAN_Y + 0.08, p.Z) * CFrame.Angles(0, 0, math.rad(90))
 		else
 			-- Real Swimming Motion: chest-deep buoyancy + Roblox Swimming arm-stroke animation + jump-out hop
+			player:SetAttribute("InSeawaterPenalty", isNonWalkerFruit)
 			if not isSwimming then
 				isSwimming = true
 				hum:ChangeState(Enum.HumanoidStateType.Swimming)
@@ -430,24 +537,27 @@ RunService.Heartbeat:Connect(function()
 			end
 
 			if hum.Jump and (now - lastWaterJump) > 0.45 then
-				-- Crisp jump out of water onto docks or shores
+				-- Crisp jump out of water onto docks or shores (reduced lift when Devil Fruit weakened by seawater)
 				lastWaterJump = now
 				isSwimming = false
 				hum:ChangeState(Enum.HumanoidStateType.Jumping)
-				hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 48, hrp.AssemblyLinearVelocity.Z)
+				local jumpY = if isNonWalkerFruit then 38 else 48
+				hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, jumpY, hrp.AssemblyLinearVelocity.Z)
 				swimRipple.Transparency = 1
 			else
 				local moveDir = hum.MoveDirection
 				local swimBonusAttr = player:GetAttribute("SwimBonus")
 				local swimBonus = if typeof(swimBonusAttr) == "number" then swimBonusAttr else 0
-				local swimSpeed = if moveDir.Magnitude > 0.05 then (24 + swimBonus) else 0
-				local bobY = Islands.OCEAN_Y - 1.35 + math.sin(now * 3.4) * 0.24
+				local rawSwimSpeed = if moveDir.Magnitude > 0.05 then (24 + swimBonus) else 0
+				-- Devil Fruit non-Water-Walker seawater slowdown (50% swim speed penalty)
+				local swimSpeed = if isNonWalkerFruit then rawSwimSpeed * 0.5 else rawSwimSpeed
+				local bobY = Islands.OCEAN_Y - (if isNonWalkerFruit then 1.85 else 1.35) + math.sin(now * 3.4) * 0.24
 				local vy = math.clamp((bobY - p.Y) * 10, -18, 22)
 				hrp.AssemblyLinearVelocity = Vector3.new(moveDir.X * swimSpeed, vy, moveDir.Z * swimSpeed)
 
-				-- Subtle translucent seafoam water-ripple ring on ocean surface
+				-- Subtle translucent seafoam water-ripple ring on ocean surface (tinted darker blue when DF weakened)
 				local pulse = 4.2 + math.sin(now * 5.2) * 0.8 + (if swimSpeed > 0 then 0.9 else 0)
-				swimRipple.Color = Color3.fromRGB(186, 232, 255)
+				swimRipple.Color = if isNonWalkerFruit then Color3.fromRGB(92, 136, 188) else Color3.fromRGB(186, 232, 255)
 				swimRipple.Material = Enum.Material.SmoothPlastic
 				swimRipple.Transparency = 0.68
 				swimRipple.Size = Vector3.new(0.08, pulse, pulse)
@@ -455,6 +565,7 @@ RunService.Heartbeat:Connect(function()
 			end
 		end
 	else
+		player:SetAttribute("InSeawaterPenalty", false)
 		if isSwimming then
 			isSwimming = false
 			if hum:GetState() == Enum.HumanoidStateType.Swimming then
@@ -586,5 +697,669 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
+-- =========================================================================
+-- CLIENT PERFORMANCE & WORLD POLISH:
+--   1. Distance LOD Culler (0.5 Hz): LowLodProp (> 450 st) & IslandLampLight (> 220 st)
+--   2. Client-side WildFruitPickup Bobbing (BulkMoveTo, < 260 st)
+--   3. Client-side BoatSail CFrame Sway (BulkMoveTo <= 30 Hz, < 400 st, proxy clones)
+--   4. Moving-Deck Passenger Carry (PreSimulation relative-frame carry)
+-- =========================================================================
+local LOD_PROP_DIST = 450
+local LOD_LIGHT_DIST = 220
+local WILD_FRUIT_ANIMATE_DIST = 260
+local SAIL_SWAY_DIST = 400
 
+local lowLodProps: { [Instance]: boolean } = {}
+local islandLights: { [PointLight]: boolean } = {}
+local wildFruits: { [Model]: boolean } = {}
 
+local function registerLowLod(inst: Instance)
+	lowLodProps[inst] = true
+end
+for _, inst in ipairs(CollectionService:GetTagged("LowLodProp")) do
+	registerLowLod(inst)
+end
+CollectionService:GetInstanceAddedSignal("LowLodProp"):Connect(registerLowLod)
+CollectionService:GetInstanceRemovedSignal("LowLodProp"):Connect(function(inst: Instance)
+	lowLodProps[inst] = nil
+end)
+
+local function registerIslandLight(inst: Instance)
+	if inst:IsA("PointLight") then
+		inst.Shadows = false
+		islandLights[inst] = true
+	end
+end
+for _, inst in ipairs(CollectionService:GetTagged("IslandLampLight")) do
+	registerIslandLight(inst)
+end
+CollectionService:GetInstanceAddedSignal("IslandLampLight"):Connect(registerIslandLight)
+CollectionService:GetInstanceRemovedSignal("IslandLampLight"):Connect(function(inst: Instance)
+	if inst:IsA("PointLight") then
+		islandLights[inst] = nil
+	end
+end)
+
+-- 1. Distance LOD Culler (0.5 Hz)
+task.spawn(function()
+	while true do
+		local cam = Workspace.CurrentCamera
+		local ch = player.Character
+		local hrp = ch and ch:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local refPos = if hrp then hrp.Position elseif cam then cam.CFrame.Position else nil
+
+		if refPos then
+			for inst in pairs(lowLodProps) do
+				if not inst.Parent then
+					lowLodProps[inst] = nil
+					continue
+				end
+				if inst:IsA("BasePart") then
+					local hidden = (inst.Position - refPos).Magnitude > LOD_PROP_DIST
+					local targetMod = if hidden then 1 else 0
+					if inst.LocalTransparencyModifier ~= targetMod then
+						inst.LocalTransparencyModifier = targetMod
+					end
+				elseif inst:IsA("Model") and inst.PrimaryPart then
+					local hidden = (inst.PrimaryPart.Position - refPos).Magnitude > LOD_PROP_DIST
+					local targetMod = if hidden then 1 else 0
+					for _, desc in ipairs(inst:GetDescendants()) do
+						if desc:IsA("BasePart") and desc.LocalTransparencyModifier ~= targetMod then
+							desc.LocalTransparencyModifier = targetMod
+						end
+					end
+				end
+			end
+
+			for pl in pairs(islandLights) do
+				if not pl.Parent then
+					islandLights[pl] = nil
+					continue
+				end
+				local parentPart = pl.Parent
+				if parentPart and parentPart:IsA("BasePart") then
+					local enable = (parentPart.Position - refPos).Magnitude <= LOD_LIGHT_DIST
+					if pl.Enabled ~= enable then
+						pl.Enabled = enable
+					end
+				end
+			end
+		end
+
+		task.wait(2.0) -- 0.5 Hz
+	end
+end)
+
+-- 2. Client-side WildFruitPickup Bobbing (BulkMoveTo)
+local function registerWildFruit(inst: Instance)
+	if inst:IsA("Model") then
+		wildFruits[inst] = true
+	end
+end
+for _, inst in ipairs(CollectionService:GetTagged("WildFruitPickup")) do
+	registerWildFruit(inst)
+end
+CollectionService:GetInstanceAddedSignal("WildFruitPickup"):Connect(registerWildFruit)
+CollectionService:GetInstanceRemovedSignal("WildFruitPickup"):Connect(function(inst: Instance)
+	if inst:IsA("Model") then
+		wildFruits[inst] = nil
+	end
+end)
+
+RunService.Heartbeat:Connect(function()
+	local ch = player.Character
+	local hrp = ch and ch:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return
+	end
+	local refPos = hrp.Position
+	local t = Workspace:GetServerTimeNow()
+	local moveParts: { BasePart } = {}
+	local moveCFs: { CFrame } = {}
+
+	for fruit in pairs(wildFruits) do
+		if not fruit.Parent then
+			wildFruits[fruit] = nil
+			continue
+		end
+		local body = fruit:FindFirstChild("FruitBody") :: BasePart?
+		if not body then
+			continue
+		end
+		local basePosAttr = fruit:GetAttribute("BasePos")
+		local basePos = if typeof(basePosAttr) == "Vector3" then basePosAttr else body.Position
+		if (basePos - refPos).Magnitude > WILD_FRUIT_ANIMATE_DIST then
+			continue
+		end
+		local bobY = math.sin(t * 2.2 + basePos.X * 0.05) * 0.45
+		local rotY = t * 0.9
+		table.insert(moveParts, body)
+		table.insert(moveCFs, CFrame.new(basePos + Vector3.new(0, bobY, 0)) * CFrame.Angles(0, rotY, 0))
+		local stem = fruit:FindFirstChild("SwirlStem") :: BasePart?
+		if stem then
+			table.insert(moveParts, stem)
+			table.insert(moveCFs, CFrame.new(basePos + Vector3.new(0, 1.35 + bobY, 0)) * CFrame.Angles(0, rotY * 1.4, math.rad(10)))
+		end
+	end
+
+	if #moveParts > 0 then
+		Workspace:BulkMoveTo(moveParts, moveCFs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end)
+
+-- 3. Client-side BoatSail CFrame Sway (<= 30 Hz, < 400 studs, unwelded visual proxy so WeldConstraints stay untouched!)
+type SailProxyEntry = {
+	source: BasePart,
+	hull: BasePart,
+	proxy: Part,
+	baseOffsetCF: CFrame,
+	baseSize: Vector3,
+	phase: number,
+}
+local sailProxyFolder = Instance.new("Folder")
+sailProxyFolder.Name = "ClientSailProxies"
+sailProxyFolder.Parent = Workspace
+local sailEntries: { [BasePart]: SailProxyEntry } = {}
+
+local function registerBoatSail(inst: Instance)
+	if not inst:IsA("BasePart") or sailEntries[inst] then
+		return
+	end
+	local boatModel = inst:FindFirstAncestorOfClass("Model")
+	local hull = boatModel and boatModel.PrimaryPart
+	if not hull then
+		task.delay(0.25, function()
+			if inst.Parent and not sailEntries[inst] then
+				registerBoatSail(inst)
+			end
+		end)
+		return
+	end
+	local baseOffAttr = inst:GetAttribute("BaseOffsetCF")
+	local baseOff = if typeof(baseOffAttr) == "CFrame" then baseOffAttr else hull.CFrame:ToObjectSpace(inst.CFrame)
+	local baseSzAttr = inst:GetAttribute("BaseSize")
+	local baseSz = if typeof(baseSzAttr) == "Vector3" then baseSzAttr else inst.Size
+
+	local proxy = Instance.new("Part")
+	proxy.Name = "SailProxy"
+	proxy.Size = baseSz
+	proxy.Color = inst.Color
+	proxy.Material = inst.Material
+	proxy.Transparency = inst.Transparency
+	proxy.Anchored = true
+	proxy.CanCollide = false
+	proxy.CastShadow = false
+	proxy.CFrame = hull.CFrame * baseOff
+	proxy.Parent = sailProxyFolder
+
+	inst.LocalTransparencyModifier = 1
+	sailEntries[inst] = {
+		source = inst,
+		hull = hull,
+		proxy = proxy,
+		baseOffsetCF = baseOff,
+		baseSize = baseSz,
+		phase = (inst.Position.X + inst.Position.Z) * 0.05,
+	}
+end
+
+for _, inst in ipairs(CollectionService:GetTagged("BoatSail")) do
+	registerBoatSail(inst)
+end
+CollectionService:GetInstanceAddedSignal("BoatSail"):Connect(registerBoatSail)
+CollectionService:GetInstanceRemovedSignal("BoatSail"):Connect(function(inst: Instance)
+	if inst:IsA("BasePart") then
+		local entry = sailEntries[inst]
+		if entry then
+			entry.proxy:Destroy()
+			sailEntries[inst] = nil
+		end
+	end
+end)
+
+local sailAccum = 0
+RunService.Heartbeat:Connect(function(dt: number)
+	sailAccum += dt
+	if sailAccum < (1 / 30) then
+		return
+	end
+	sailAccum = 0
+
+	local ch = player.Character
+	local hrp = ch and ch:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return
+	end
+	local refPos = hrp.Position
+	local t = Workspace:GetServerTimeNow()
+	local moveParts: { BasePart } = {}
+	local moveCFs: { CFrame } = {}
+
+	for src, entry in pairs(sailEntries) do
+		if not src.Parent or not entry.hull.Parent then
+			entry.proxy:Destroy()
+			sailEntries[src] = nil
+			continue
+		end
+		local dist = (entry.hull.Position - refPos).Magnitude
+		if dist > SAIL_SWAY_DIST then
+			if entry.proxy.Transparency ~= 1 then
+				entry.proxy.Transparency = 1
+			end
+			continue
+		end
+		if entry.proxy.Transparency ~= src.Transparency then
+			entry.proxy.Transparency = src.Transparency
+		end
+		local speed = entry.hull.AssemblyLinearVelocity.Magnitude
+		local billowAmp = 0.04 + math.clamp(speed / 120, 0, 1) * 0.14
+		local sway = math.sin(t * 2.6 + entry.phase) * billowAmp
+		local yawSway = math.cos(t * 1.9 + entry.phase) * (billowAmp * 0.35)
+		local cf = entry.hull.CFrame * entry.baseOffsetCF * CFrame.Angles(sway, yawSway, 0)
+		table.insert(moveParts, entry.proxy)
+		table.insert(moveCFs, cf)
+	end
+
+	if #moveParts > 0 then
+		Workspace:BulkMoveTo(moveParts, moveCFs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end)
+
+-- 4. Moving-Deck Passenger Carry (PreSimulation relative-frame carry + jump momentum preservation)
+local lastDeckHull: BasePart? = nil
+local lastDeckCF: CFrame? = nil
+
+RunService.PreSimulation:Connect(function()
+	local ch = player.Character
+	local hrp = ch and ch:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+	if not ch or not hrp or not hum or hum.Health <= 0 or hum.SeatPart or isSwimming then
+		lastDeckHull = nil
+		lastDeckCF = nil
+		return
+	end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { ch }
+	local hit = Workspace:Raycast(hrp.Position, Vector3.new(0, -6.2, 0), params)
+	local deckHull: BasePart? = nil
+	if hit and hit.Instance then
+		local m = hit.Instance:FindFirstAncestorOfClass("Model")
+		if m and m:GetAttribute("BoatTierId") ~= nil and m.PrimaryPart and not m.PrimaryPart.Anchored then
+			deckHull = m.PrimaryPart
+		end
+	end
+
+	if deckHull then
+		local currentDeckCF = deckHull.CFrame
+		if lastDeckHull == deckHull and lastDeckCF then
+			local posDelta = (currentDeckCF.Position - lastDeckCF.Position).Magnitude
+			if posDelta > 0.002 or not currentDeckCF:FuzzyEq(lastDeckCF, 0.0005) then
+				local relCF = lastDeckCF:Inverse() * hrp.CFrame
+				hrp.CFrame = currentDeckCF * relCF
+			end
+		end
+		lastDeckHull = deckHull
+		lastDeckCF = currentDeckCF
+	else
+		if lastDeckHull then
+			-- Preserve deck velocity when jumping off a moving ship
+			local st = hum:GetState()
+			if st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall then
+				local deckVel = lastDeckHull:GetVelocityAtPosition(hrp.Position)
+				hrp.AssemblyLinearVelocity = hrp.AssemblyLinearVelocity + Vector3.new(deckVel.X, 0, deckVel.Z)
+			end
+			lastDeckHull = nil
+			lastDeckCF = nil
+		end
+	end
+end)
+
+-- =========================================================================
+-- 5. 22-FLYER CLIENT FLIGHT CONTROLLER (Camera-Steered LinearVelocity)
+--    Scales by Low-HP anti-flee curve: 0.65 + 0.35 * clamp(hp/maxHp, 0, 1)
+-- =========================================================================
+local flightAttachment: Attachment? = nil
+local flightLinearVel: LinearVelocity? = nil
+local flightOwnerHrp: BasePart? = nil
+
+local function stopClientFlight()
+	if flightLinearVel then
+		flightLinearVel:Destroy()
+		flightLinearVel = nil
+	end
+	if flightAttachment then
+		flightAttachment:Destroy()
+		flightAttachment = nil
+	end
+	flightOwnerHrp = nil
+end
+
+local function ensureClientFlight(hrp: BasePart): LinearVelocity
+	if flightLinearVel and flightOwnerHrp == hrp and flightLinearVel.Parent == hrp then
+		return flightLinearVel
+	end
+	stopClientFlight()
+	local att = Instance.new("Attachment")
+	att.Name = "TarosFlightAttachment"
+	att.Parent = hrp
+
+	local lv = Instance.new("LinearVelocity")
+	lv.Name = "TarosFlightVelocity"
+	lv.Attachment0 = att
+	lv.MaxForce = 120000
+	lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	lv.VectorVelocity = Vector3.zero
+	lv.Parent = hrp
+
+	flightAttachment = att
+	flightLinearVel = lv
+	flightOwnerHrp = hrp
+	return lv
+end
+
+player:GetAttributeChangedSignal("IsFlying"):Connect(function()
+	if player:GetAttribute("IsFlying") ~= true then
+		stopClientFlight()
+	end
+end)
+
+player.CharacterRemoving:Connect(function()
+	stopClientFlight()
+end)
+
+RunService.Heartbeat:Connect(function()
+	local ch = player.Character
+	local hum = if ch then ch:FindFirstChildOfClass("Humanoid") else nil
+	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	local cam = Workspace.CurrentCamera
+	local isFlying = ch ~= nil and (player:GetAttribute("IsFlying") == true or ch:GetAttribute("IsFlying") == true)
+	local isStunned = player:GetAttribute("IsStunned") == true or (ch ~= nil and ch:GetAttribute("IsStunned") == true)
+
+	if not isFlying or isStunned or not hum or not hrp or hum.Health <= 0 or hum.SeatPart or not cam then
+		if flightLinearVel then
+			stopClientFlight()
+		end
+		return
+	end
+
+	local lv = ensureClientFlight(hrp)
+	local hpRatio = math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1)
+	local flightSpeedScale = 0.65 + 0.35 * hpRatio
+	local baseFlightAttr = player:GetAttribute("BaseFlightSpeed")
+	local baseSpeed = if typeof(baseFlightAttr) == "number" then baseFlightAttr else 90
+	local effSpeed = baseSpeed * flightSpeedScale
+
+	local moveVec = Vector3.zero
+	if not UserInputService:GetFocusedTextBox() then
+		local camCF = cam.CFrame
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+			moveVec += camCF.LookVector
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+			moveVec -= camCF.LookVector
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+			moveVec += camCF.RightVector
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+			moveVec -= camCF.RightVector
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+			moveVec += Vector3.yAxis
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+			moveVec -= Vector3.yAxis
+		end
+	end
+
+	-- Mobile thumbstick fallback (steer toward camera look pitch when moving)
+	if moveVec.Magnitude < 0.05 and hum.MoveDirection.Magnitude > 0.05 then
+		local flatMove = Vector3.new(hum.MoveDirection.X, 0, hum.MoveDirection.Z)
+		local lookY = math.clamp(cam.CFrame.LookVector.Y, -0.75, 0.75)
+		moveVec = Vector3.new(flatMove.X, lookY * flatMove.Magnitude, flatMove.Z)
+	end
+
+	if moveVec.Magnitude > 0.05 then
+		lv.VectorVelocity = moveVec.Unit * effSpeed
+	else
+		-- Gentle hover hold
+		lv.VectorVelocity = Vector3.zero
+	end
+end)
+
+-- =========================================================================
+-- 6. THROTTLED PROCEDURAL MOTOR6D ANIMATOR (< 180 studs, RenderStepped)
+--    Animates: AnimatedNpcRig, AnimatedZoanOverlay, AnimatedPathwayAura
+-- =========================================================================
+local ANIM_MAX_DIST = 180
+local ANIM_MIN_DT = 1 / 60
+
+type CachedMotor = {
+	motor: Motor6D,
+	baseC0: CFrame,
+	name: string,
+	stripIndex: number,
+}
+
+type RigAnimEntry = {
+	model: Model,
+	kind: "Npc" | "Zoan" | "Pathway",
+	root: BasePart?,
+	motors: { CachedMotor },
+	phaseOffset: number,
+}
+
+local animatedRigs: { [Model]: RigAnimEntry } = {}
+
+local function cacheMotor(list: { CachedMotor }, inst: Instance)
+	if not inst:IsA("Motor6D") then return end
+	local baseAttr = inst:GetAttribute("BaseC0")
+	local baseC0 = if typeof(baseAttr) == "CFrame" then baseAttr else inst.C0
+	local idx = 1
+	local p1 = inst.Part1
+	if p1 then
+		local sIdx = p1:GetAttribute("SwayStripIndex")
+		if typeof(sIdx) == "number" then
+			idx = sIdx
+		end
+	end
+	if idx == 1 then
+		local tailNum = tonumber(string.match(inst.Name, "(%d+)$"))
+		if tailNum then
+			idx = tailNum
+		end
+	end
+	table.insert(list, {
+		motor = inst,
+		baseC0 = baseC0,
+		name = inst.Name,
+		stripIndex = idx,
+	})
+end
+
+local function findRigRoot(model: Model): BasePart?
+	local hrp = model:FindFirstChild("HumanoidRootPart")
+	if hrp and hrp:IsA("BasePart") then return hrp end
+	if model.PrimaryPart then return model.PrimaryPart end
+	local parent = model.Parent
+	if parent and parent:IsA("Model") then
+		local pHrp = parent:FindFirstChild("HumanoidRootPart")
+		if pHrp and pHrp:IsA("BasePart") then return pHrp end
+		local pTorso = parent:FindFirstChild("UpperTorso") or parent:FindFirstChild("Torso")
+		if pTorso and pTorso:IsA("BasePart") then return pTorso end
+	end
+	local firstPart = model:FindFirstChildWhichIsA("BasePart", true)
+	return firstPart
+end
+
+local function registerAnimatedRig(inst: Instance, kind: "Npc" | "Zoan" | "Pathway")
+	if not inst:IsA("Model") then return end
+	if animatedRigs[inst] then return end
+	local motors: { CachedMotor } = {}
+	for _, desc in ipairs(inst:GetDescendants()) do
+		cacheMotor(motors, desc)
+	end
+	local phase = (string.byte(inst.Name, 1) or 17) * 0.37
+	local entry: RigAnimEntry = {
+		model = inst,
+		kind = kind,
+		root = findRigRoot(inst),
+		motors = motors,
+		phaseOffset = phase,
+	}
+	animatedRigs[inst] = entry
+end
+
+local function bindRigTag(tag: string, kind: "Npc" | "Zoan" | "Pathway")
+	for _, inst in ipairs(CollectionService:GetTagged(tag)) do
+		registerAnimatedRig(inst, kind)
+	end
+	CollectionService:GetInstanceAddedSignal(tag):Connect(function(inst: Instance)
+		task.defer(registerAnimatedRig, inst, kind)
+	end)
+	CollectionService:GetInstanceRemovedSignal(tag):Connect(function(inst: Instance)
+		if inst:IsA("Model") then
+			animatedRigs[inst] = nil
+		end
+	end)
+end
+
+bindRigTag("AnimatedNpcRig", "Npc")
+bindRigTag("AnimatedZoanOverlay", "Zoan")
+bindRigTag("AnimatedPathwayAura", "Pathway")
+
+local animAccum = 0
+RunService.RenderStepped:Connect(function(dt: number)
+	animAccum += dt
+	if animAccum < ANIM_MIN_DT then
+		return
+	end
+	animAccum = 0
+
+	local cam = Workspace.CurrentCamera
+	local ch = player.Character
+	local myHrp = ch and ch:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local refPos = if myHrp then myHrp.Position elseif cam then cam.CFrame.Position else nil
+	if not refPos then
+		return
+	end
+
+	local t = os.clock()
+
+	for model, entry in pairs(animatedRigs) do
+		if not model.Parent then
+			animatedRigs[model] = nil
+			continue
+		end
+
+		local root = entry.root
+		if not root or not root.Parent then
+			root = findRigRoot(model)
+			entry.root = root
+		end
+		if not root then
+			continue
+		end
+		if (root.Position - refPos).Magnitude > ANIM_MAX_DIST then
+			continue
+		end
+
+		if #entry.motors == 0 then
+			for _, desc in ipairs(model:GetDescendants()) do
+				cacheMotor(entry.motors, desc)
+			end
+		end
+
+		local ph = entry.phaseOffset
+		local vel = root.AssemblyLinearVelocity
+		local horizSpeed = Vector2.new(vel.X, vel.Z).Magnitude
+		local walkAlpha = math.clamp(horizSpeed / 16, 0, 1)
+
+		local haloMultAttr = model:GetAttribute("HaloSpinMult")
+		local haloMult = if typeof(haloMultAttr) == "number" then haloMultAttr else 1.0
+
+		if entry.kind == "Npc" then
+			local strideFreq = 6.5 + walkAlpha * 3.5
+			local stride = math.sin(t * strideFreq + ph) * 0.62 * walkAlpha
+			local breath = math.sin(t * 2.2 + ph)
+
+			for _, cm in ipairs(entry.motors) do
+				local m = cm.motor
+				if not m.Parent then continue end
+				local nm = cm.name
+
+				if nm == "LeftHip" or nm == "Left Hip" then
+					m.C0 = cm.baseC0 * CFrame.Angles(stride, 0, 0)
+				elseif nm == "RightHip" or nm == "Right Hip" then
+					m.C0 = cm.baseC0 * CFrame.Angles(-stride, 0, 0)
+				elseif nm == "LeftShoulder" or nm == "Left Shoulder" then
+					local idleSway = breath * 0.045
+					m.C0 = cm.baseC0 * CFrame.Angles(-stride * 0.8 + idleSway, 0, math.rad(-2) + breath * 0.02)
+				elseif nm == "RightShoulder" or nm == "Right Shoulder" then
+					local idleSway = breath * 0.045
+					m.C0 = cm.baseC0 * CFrame.Angles(stride * 0.8 - idleSway, 0, math.rad(2) - breath * 0.02)
+				elseif nm == "Root" or nm == "RootJoint" or nm == "Torso" then
+					local bob = (1 - walkAlpha) * breath * 0.08 + walkAlpha * math.abs(math.sin(t * strideFreq + ph)) * 0.14
+					m.C0 = cm.baseC0 * CFrame.new(0, bob, 0)
+				elseif string.sub(nm, 1, 14) == "CoatStripMotor" then
+					local sIdx = cm.stripIndex
+					local windAmp = 0.08 + walkAlpha * 0.24
+					local swayX = math.sin(t * (2.8 + walkAlpha * 3.2) + ph + sIdx * 0.75) * windAmp
+					local swayZ = math.cos(t * 2.1 + ph + sIdx * 0.6) * (windAmp * 0.45)
+					m.C0 = cm.baseC0 * CFrame.Angles(swayX + walkAlpha * 0.22, 0, swayZ)
+				elseif nm == "HaloPivotMotor" then
+					m.C0 = cm.baseC0 * CFrame.Angles(0, 0, t * 0.9 * haloMult + ph)
+				elseif nm == "HaloPivotMotor2" then
+					m.C0 = cm.baseC0 * CFrame.Angles(0, 0, -t * 1.25 * haloMult + ph)
+				elseif nm == "Neck" then
+					m.C0 = cm.baseC0 * CFrame.Angles(breath * 0.03, math.sin(t * 1.1 + ph) * 0.06, 0)
+				end
+			end
+		else
+			-- AnimatedZoanOverlay & AnimatedPathwayAura
+			local flapFreq = 4.2 + walkAlpha * 3.4
+			local flapAmp = 0.28 + walkAlpha * 0.22
+			local flap = math.sin(t * flapFreq + ph) * flapAmp
+			local flapLag = math.sin(t * flapFreq + ph - 0.55) * (flapAmp * 0.65)
+			local jawPulse = (math.sin(t * 3.0 + ph) * 0.5 + 0.5) * 0.16
+
+			for _, cm in ipairs(entry.motors) do
+				local m = cm.motor
+				if not m.Parent then continue end
+				local nm = cm.name
+
+				if nm == "WingL1" or nm == "WingBudL" then
+					m.C0 = cm.baseC0 * CFrame.Angles(0, flap * 0.45, flap)
+				elseif nm == "WingR1" or nm == "WingBudR" then
+					m.C0 = cm.baseC0 * CFrame.Angles(0, -flap * 0.45, -flap)
+				elseif nm == "WingL2" then
+					m.C0 = cm.baseC0 * CFrame.Angles(0, flapLag * 0.3, flapLag)
+				elseif nm == "WingR2" then
+					m.C0 = cm.baseC0 * CFrame.Angles(0, -flapLag * 0.3, -flapLag)
+				elseif string.sub(nm, 1, 4) == "Tail" then
+					local idx = cm.stripIndex
+					local swish = math.sin(t * (3.2 + walkAlpha * 2.5) + ph - idx * 0.55) * (0.18 + idx * 0.04)
+					m.C0 = cm.baseC0 * CFrame.Angles(0, swish, swish * 0.35)
+				elseif string.sub(nm, 1, 5) == "Trunk" then
+					local idx = cm.stripIndex
+					local sway = math.sin(t * 2.4 + ph - idx * 0.5) * (0.14 + idx * 0.05)
+					m.C0 = cm.baseC0 * CFrame.Angles(sway * 0.7, sway, 0)
+				elseif nm == "EarL" or nm == "EarFlapL" then
+					local earWave = math.sin(t * 2.8 + ph) * 0.14
+					m.C0 = cm.baseC0 * CFrame.Angles(0, earWave, earWave * 0.6)
+				elseif nm == "EarR" or nm == "EarFlapR" then
+					local earWave = math.sin(t * 2.8 + ph) * 0.14
+					m.C0 = cm.baseC0 * CFrame.Angles(0, -earWave, -earWave * 0.6)
+				elseif nm == "Jaw" then
+					m.C0 = cm.baseC0 * CFrame.Angles(jawPulse, 0, 0)
+				elseif string.sub(nm, 1, 9) == "HaloPivot" or string.sub(nm, 1, 11) == "PathwayHalo" then
+					local spinAttr = m:GetAttribute("SpinDir") or (m.Part1 and m.Part1:GetAttribute("SpinDir"))
+					local dir = if typeof(spinAttr) == "number" then spinAttr elseif cm.stripIndex % 2 == 0 then -1 else 1
+					m.C0 = cm.baseC0 * CFrame.Angles(0, 0, dir * t * (0.75 + cm.stripIndex * 0.25) * haloMult + ph)
+				end
+			end
+		end
+	end
+end)

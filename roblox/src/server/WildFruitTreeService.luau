@@ -4,12 +4,14 @@
 --   * Strictly MAX 1 fruit per tree (never 2 under the same tree!)
 --   * Despawns unclaimed wild fruits after 20 real minutes (1,200s)
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Fruits = Shared:WaitForChild("Fruits")
 local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
+local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
 
 local MAX_FRUITS_PER_DAY = 3
@@ -34,8 +36,7 @@ local function buildSwirledFruitModel(fruitDef: any, pos: Vector3, treeIndex: nu
 	body.Shape = Enum.PartType.Ball
 	body.Size = Vector3.new(2.2, 2.2, 2.2)
 	body.Position = pos
-	body.Color = fruitDef.color
-	body.Material = Enum.Material.Neon
+	PbrPalette.applySurface(body, "TarosEmissiveCore", fruitDef.color)
 	body.Anchored = true
 	body.CanCollide = false
 	body.Parent = model
@@ -44,8 +45,7 @@ local function buildSwirledFruitModel(fruitDef: any, pos: Vector3, treeIndex: nu
 	stem.Name = "SwirlStem"
 	stem.Size = Vector3.new(0.35, 1.1, 0.35)
 	stem.Position = pos + Vector3.new(0, 1.35, 0)
-	stem.Color = fruitDef.accentColor
-	stem.Material = Enum.Material.SmoothPlastic
+	PbrPalette.applySurface(stem, "TarosWarmPlaster", fruitDef.accentColor)
 	stem.Anchored = true
 	stem.CanCollide = false
 	stem.Parent = model
@@ -84,33 +84,16 @@ local function buildSwirledFruitModel(fruitDef: any, pos: Vector3, treeIndex: nu
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = body
 
-	-- Gentle bobbing & rotation animation
-	local bobConn: RBXScriptConnection? = nil
-	local startTick = os.clock()
-	local runService = game:GetService("RunService")
-	bobConn = runService.Heartbeat:Connect(function()
-		if not model.Parent then
-			if bobConn then
-				bobConn:Disconnect()
-				bobConn = nil
-			end
-			return
-		end
-		local elapsed = os.clock() - startTick
-		local bobY = math.sin(elapsed * 2.2) * 0.45
-		local rotY = elapsed * 0.9
-		body.CFrame = CFrame.new(pos + Vector3.new(0, bobY, 0)) * CFrame.Angles(0, rotY, 0)
-		stem.CFrame = CFrame.new(pos + Vector3.new(0, 1.35 + bobY, 0)) * CFrame.Angles(0, rotY * 1.4, math.rad(10))
-	end)
+	-- Offload bobbing/spinning to client-side CollectionService loop (saves server Heartbeat CPU)
+	body.CFrame = CFrame.new(pos)
+	stem.CFrame = CFrame.new(pos + Vector3.new(0, 1.35, 0)) * CFrame.Angles(0, 0, math.rad(10))
+	model:SetAttribute("BasePos", pos)
+	CollectionService:AddTag(model, "WildFruitPickup")
 
 	local claimed = false
 	prompt.Triggered:Connect(function(player: Player)
 		if claimed then return end
 		claimed = true
-		if bobConn then
-			bobConn:Disconnect()
-			bobConn = nil
-		end
 		occupiedTrees[treeIndex] = nil
 		model:Destroy()
 		onClaim(player, fruitDef)

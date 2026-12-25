@@ -1,0 +1,670 @@
+#!/usr/bin/env python3
+"""
+Automated Roblox Studio Runtime-Safety, Static Analysis & Regression Sandbox Audit.
+Verifies every .luau file under roblox/src/ for real Roblox Studio crashes, cross-file
+contract mismatches, security regressions, and First Sea guardrails.
+
+Usage:
+    python3 roblox/tests/sandbox_runtime_audit.py
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import Dict, List, Set, Tuple
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ROBLOX_ROOT = REPO_ROOT / "roblox"
+SRC_ROOT = ROBLOX_ROOT / "src"
+LUAC_BIN = Path("/tmp/luau_bin/luau-compile")
+DEFAULT_PROJECT_JSON = ROBLOX_ROOT / "default.project.json"
+
+CHECKS_PASSED = 0
+CHECKS_TOTAL = 0
+FAILURES: List[Tuple[str, str]] = []
+WARNINGS: List[Tuple[str, str]] = []
+
+
+def record(name: str, ok: bool, detail: str = "") -> None:
+    global CHECKS_PASSED, CHECKS_TOTAL
+    CHECKS_TOTAL += 1
+    if ok:
+        CHECKS_PASSED += 1
+        print(f"  [PASS] {name}" + (f" — {detail}" if detail else ""))
+    else:
+        FAILURES.append((name, detail))
+        print(f"  [FAIL] {name}" + (f" — {detail}" if detail else ""))
+
+
+def warn(name: str, detail: str) -> None:
+    WARNINGS.append((name, detail))
+    print(f"  [WARN] {name} — {detail}")
+
+
+def strip_luau_comments(source: str) -> List[str]:
+    """Return lines with single-line and block Luau comments stripped (preserving line numbers)."""
+    out_chars: List[str] = []
+    i = 0
+    n = len(source)
+    in_str: str | None = None
+    while i < n:
+        ch = source[i]
+        if in_str is not None:
+            out_chars.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out_chars.append(source[i + 1])
+                i += 2
+                continue
+            if ch == in_str:
+                in_str = None
+            i += 1
+            continue
+        # Long comment --[=*[ ... ]=*]
+        if ch == "-" and i + 1 < n and source[i + 1] == "-":
+            m = re.match(r"--\[(=*)\[", source[i:])
+            if m:
+                eq = m.group(1)
+                close_pat = f"]{eq}]"
+                end = source.find(close_pat, i + len(m.group(0)))
+                if end == -1:
+                    chunk = source[i:]
+                    out_chars.append("".join("\n" if c == "\n" else " " for c in chunk))
+                    break
+                end_pos = end + len(close_pat)
+                chunk = source[i:end_pos]
+                out_chars.append("".join("\n" if c == "\n" else " " for c in chunk))
+                i = end_pos
+                continue
+            else:
+                nl = source.find("\n", i)
+                if nl == -1:
+                    out_chars.append(" " * (n - i))
+                    break
+                out_chars.append(" " * (nl - i))
+                i = nl
+                continue
+        if ch in ('"', "'"):
+            in_str = ch
+            out_chars.append(ch)
+            i += 1
+            continue
+        out_chars.append(ch)
+        i += 1
+    return "".join(out_chars).splitlines()
+
+
+def get_luau_files() -> List[Path]:
+    return sorted(SRC_ROOT.rglob("*.luau"))
+
+
+# ---------------------------------------------------------------------------
+# 1. Full Luau Compilation Gate
+# ---------------------------------------------------------------------------
+def check_luau_compile(files: List[Path]) -> None:
+    print("\n=== 1. Full Luau Compilation Gate ===")
+    if not LUAC_BIN.exists():
+        record("luau-compile binary present", False, f"Missing {LUAC_BIN}")
+        return
+    errors: List[str] = []
+    for f in files:
+        res = subprocess.run(
+            [str(LUAC_BIN), "--binary", str(f)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if res.returncode != 0:
+            rel = f.relative_to(REPO_ROOT)
+            errors.append(f"{rel}: {res.stderr.strip()}")
+    record(
+        f"Compile all {len(files)} .luau files via luau-compile --binary",
+        len(errors) == 0,
+        f"{len(files) - len(errors)}/{len(files)} OK" if not errors else "; ".join(errors[:5]),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 2. Roblox Studio Runtime Crash Traps
+# ---------------------------------------------------------------------------
+def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]) -> None:
+    print("\n=== 2. Roblox Studio Runtime Crash Traps ===")
+
+    # 2a. Zero runtime Lighting.Technology assignments
+    lighting_hits: List[str] = []
+    for f in files:
+        for idx, line in enumerate(stripped[f], 1):
+            if re.search(r"\b[Ll]ighting\.Technology\s*=", line):
+                lighting_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero runtime Lighting.Technology assignments",
+        len(lighting_hits) == 0,
+        "0 hits" if not lighting_hits else "; ".join(lighting_hits),
+    )
+
+    # 2b. Zero Enum.Material.Rock / Mud / Ground / Water on BaseParts (only allowed inside terrain:Fill*)
+    bad_mat_hits: List[str] = []
+    for f in files:
+        lines = stripped[f]
+        for idx, line in enumerate(lines, 1):
+            if re.search(r"Enum\.Material\.(Rock|Mud|Ground|Water)\b", line):
+                window = " ".join(lines[max(0, idx - 4) : min(len(lines), idx + 1)])
+                is_terrain_fill = bool(re.search(r"[Tt]errain\s*:\s*Fill(Block|Ball|Cylinder|Wedge|Region)\s*\(", window))
+                is_fill_arg = bool(re.search(r"Fill(Block|Ball|Cylinder|Wedge|Region)\s*\([^)]*Enum\.Material\.(Rock|Mud|Ground|Water)", window))
+                if not (is_terrain_fill or is_fill_arg):
+                    bad_mat_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero Enum.Material.Rock/Mud/Ground/Water on BaseParts (terrain:Fill* only)",
+        len(bad_mat_hits) == 0,
+        "0 illegal hits" if not bad_mat_hits else "; ".join(bad_mat_hits[:5]),
+    )
+
+    # 2b-bis. Zero Use2022Materials / Use2022MaterialsXml writes (removed v726 / RobloxScriptSecurity)
+    mat2022_hits: List[str] = []
+    for f in files:
+        for idx, line in enumerate(stripped[f], 1):
+            if re.search(r"\bUse2022Materials(Xml)?\b", line):
+                mat2022_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    if DEFAULT_PROJECT_JSON.exists() and "Use2022Materials" in DEFAULT_PROJECT_JSON.read_text(encoding="utf-8"):
+        mat2022_hits.append("default.project.json: Use2022Materials")
+    record(
+        "Zero Use2022Materials / Use2022MaterialsXml writes",
+        len(mat2022_hits) == 0,
+        "0 hits" if not mat2022_hits else "; ".join(mat2022_hits[:5]),
+    )
+
+    # 2b-ter. Zero PluginSecurity MaterialVariant map writes at runtime
+    mv_map_hits: List[str] = []
+    for f in files:
+        lines = stripped[f]
+        for idx, line in enumerate(lines, 1):
+            if re.search(r"\.(ColorMap|NormalMap|RoughnessMap|MetalnessMap|ColorMapContent|NormalMapContent|RoughnessMapContent|MetalnessMapContent)\s*=", line):
+                # Allow pcall-guarded Texture.ColorMapContent micro-grain overlay (not MaterialVariant)
+                ctx = "\n".join(lines[max(0, idx - 10) : idx])
+                if "ColorMapContent" in line and 'Instance.new("Texture")' in ctx and "pcall(" in ctx:
+                    continue
+                mv_map_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero runtime PluginSecurity MaterialVariant map writes",
+        len(mv_map_hits) == 0,
+        "0 MaterialVariant map writes (Texture overlay pcall-guarded)" if not mv_map_hits else "; ".join(mv_map_hits[:5]),
+    )
+
+    # 2c. Zero UIStroke instances missing ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    missing_stroke_mode: List[str] = []
+    for f in files:
+        lines = stripped[f]
+        for idx, line in enumerate(lines, 1):
+            m = re.search(r"(\b[A-Za-z_][A-Za-z0-9_]*)\s*=\s*Instance\.new\(\s*[\"']UIStroke[\"']", line)
+            if m:
+                var = m.group(1)
+                # Look forward up to 15 lines for var.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                window = "\n".join(lines[idx - 1 : min(len(lines), idx + 15)])
+                if not re.search(rf"\b{re.escape(var)}\.ApplyStrokeMode\s*=\s*Enum\.ApplyStrokeMode\.Border\b", window):
+                    missing_stroke_mode.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {var}")
+            elif re.search(r"Instance\.new\(\s*[\"']UIStroke[\"']", line):
+                # Inline/unnamed UIStroke
+                window = "\n".join(lines[idx - 1 : min(len(lines), idx + 12)])
+                if "ApplyStrokeMode" not in window:
+                    missing_stroke_mode.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: (unnamed)")
+    record(
+        "Zero UIStroke missing ApplyStrokeMode = Border",
+        len(missing_stroke_mode) == 0,
+        "All UIStrokes set Border" if not missing_stroke_mode else "; ".join(missing_stroke_mode[:5]),
+    )
+
+    # 2d. Zero os.clock() < graceUntil mixed-clock bugs
+    mixed_clock_hits: List[str] = []
+    for f in files:
+        for idx, line in enumerate(stripped[f], 1):
+            if re.search(r"os\.clock\(\)\s*[<>]=?\s*\w*grace\w*", line, re.IGNORECASE):
+                mixed_clock_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+            elif re.search(r"\w*grace\w*\s*[<>]=?\s*os\.clock\(\)", line, re.IGNORECASE):
+                mixed_clock_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero os.clock() vs graceUntil mixed-clock bugs",
+        len(mixed_clock_hits) == 0,
+        "0 hits" if not mixed_clock_hits else "; ".join(mixed_clock_hits),
+    )
+
+    # 2e. Zero undefined player.Character leaks inside client modals/scripts
+    client_char_leaks: List[str] = []
+    for f in files:
+        if "src/client/" not in f.as_posix():
+            continue
+        text = "\n".join(stripped[f])
+        lines = stripped[f]
+        has_file_player = bool(re.search(r"\blocal\s+player\b", text))
+        for idx, line in enumerate(lines, 1):
+            if re.search(r"\bplayer\.Character\b", line):
+                # Check if `player` is declared as a local or param inside file/nearby scope
+                if not has_file_player:
+                    # Check 25 lines up for function(..., player, ...) or local player
+                    ctx = "\n".join(lines[max(0, idx - 30) : idx])
+                    if not re.search(r"(function\s*[\w.:]*\([^)]*\bplayer\b|\blocal\s+player\b)", ctx):
+                        client_char_leaks.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero undefined player.Character leaks in client scripts",
+        len(client_char_leaks) == 0,
+        "0 hits" if not client_char_leaks else "; ".join(client_char_leaks),
+    )
+
+    # 2f. Zero StreamingEnabled: true regression in default.project.json
+    streaming_ok = False
+    streaming_detail = ""
+    if DEFAULT_PROJECT_JSON.exists():
+        data = json.loads(DEFAULT_PROJECT_JSON.read_text(encoding="utf-8"))
+        val = (
+            data.get("tree", {})
+            .get("Workspace", {})
+            .get("$properties", {})
+            .get("StreamingEnabled", None)
+        )
+        streaming_ok = val is False
+        streaming_detail = f"StreamingEnabled={val}"
+    else:
+        streaming_detail = "default.project.json missing"
+    record("StreamingEnabled is false in default.project.json", streaming_ok, streaming_detail)
+
+    # 2g. Single TarosCharacterHighlight policy (zero duplicate highlight stacking)
+    legacy_hl_names = ("TarosHakiHighlight", "TarosBusoStage5Rim", "ZoanHighlight")
+    dup_hl_hits: List[str] = []
+    canonical_hl_count = 0
+    for f in files:
+        for idx, line in enumerate(stripped[f], 1):
+            if "TarosCharacterHighlight" in line:
+                canonical_hl_count += 1
+            for legacy in legacy_hl_names:
+                if re.search(rf"\.Name\s*=\s*[\"']{legacy}[\"']", line) or re.search(rf"FindFirstChild\(\s*[\"']{legacy}[\"']", line):
+                    # Allow explicit cleanup Destroy() lines referencing legacy names
+                    ctx = "\n".join(stripped[f][max(0, idx - 1) : min(len(stripped[f]), idx + 3)])
+                    if "Destroy" in ctx and f'"{legacy}"' in line and ".Name =" not in line:
+                        continue
+                    dup_hl_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Single TarosCharacterHighlight policy (0 legacy duplicate highlights)",
+        len(dup_hl_hits) == 0 and canonical_hl_count > 0,
+        f"{canonical_hl_count} refs to TarosCharacterHighlight, 0 legacy creates"
+        if not dup_hl_hits
+        else "; ".join(dup_hl_hits[:5]),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 3. Cross-File Contract & Security Regression Checks
+# ---------------------------------------------------------------------------
+def build_module_index(files: List[Path]) -> Dict[str, Path]:
+    """Map canonical dotted paths like 'shared.StatConfig' to file paths."""
+    idx: Dict[str, Path] = {}
+    for f in files:
+        rel = f.relative_to(SRC_ROOT).with_suffix("")
+        dotted = ".".join(rel.parts)
+        idx[dotted] = f
+    return idx
+
+
+def resolve_require_expr(expr: str, source_file: Path, mod_index: Dict[str, Path]) -> Tuple[Path | None, str]:
+    """Best-effort resolver for Roblox Luau require(...) expressions."""
+    e = expr.strip()
+
+    # Pattern 1: normalize :WaitForChild("Foo") / :FindFirstChild("Foo") -> .Foo
+    def extract_chain(s: str) -> List[str]:
+        parts: List[str] = []
+        norm = re.sub(r":(?:WaitForChild|FindFirstChild)\(\s*[\"']([^\"']+)[\"']\s*\)", r".\1", s)
+        norm = re.sub(r"\s+", "", norm)
+        for seg in norm.split("."):
+            if seg:
+                parts.append(seg)
+        return parts
+
+    parts = extract_chain(e)
+    if not parts:
+        return None, e
+
+    # Handle script.Parent... directly
+    # In Roblox, a Script/ModuleScript's `script.Parent` IS its containing folder (`source_file.parent`).
+    if parts[0] == "script":
+        cur = source_file.parent
+        i = 1
+        if i < len(parts) and parts[i] == "Parent":
+            i += 1
+            while i < len(parts) and parts[i] == "Parent":
+                cur = cur.parent
+                i += 1
+        target_rel = parts[i:]
+        if not target_rel:
+            return None, e
+        try:
+            rel_base = cur.relative_to(SRC_ROOT)
+            dotted = ".".join(list(rel_base.parts) + target_rel)
+            return mod_index.get(dotted), dotted
+        except ValueError:
+            return None, e
+
+    # Strip known service/alias roots
+    if parts[0] == "ReplicatedStorage" and len(parts) >= 2 and parts[1] == "Shared":
+        dotted = ".".join(["shared"] + parts[2:])
+        return mod_index.get(dotted), dotted
+    if parts[0] == "ServerScriptService" and len(parts) >= 2 and parts[1] == "Server":
+        dotted = ".".join(["server"] + parts[2:])
+        return mod_index.get(dotted), dotted
+    if parts[0] == "StarterPlayer" and "Client" in parts:
+        ci = parts.index("Client")
+        dotted = ".".join(["client"] + parts[ci + 1 :])
+        return mod_index.get(dotted), dotted
+    if parts[0] == "Shared":
+        dotted = ".".join(["shared"] + parts[1:])
+        return mod_index.get(dotted), dotted
+    if parts[0] == "Server":
+        dotted = ".".join(["server"] + parts[1:])
+        return mod_index.get(dotted), dotted
+    if parts[0] == "Client":
+        dotted = ".".join(["client"] + parts[1:])
+        return mod_index.get(dotted), dotted
+
+    # Fallback: alias variable like `Shared.X` or `FruitsFolder.X`
+    if len(parts) >= 2:
+        for prefix in ("shared", "server", "client", "shared.Fruits", "shared.Pathways"):
+            dotted = f"{prefix}." + ".".join(parts[1:])
+            if dotted in mod_index:
+                return mod_index[dotted], dotted
+        # Last segment fallback if unique
+        last = parts[-1]
+        matches = [p for k, p in mod_index.items() if k.endswith(f".{last}")]
+        if len(matches) == 1:
+            return matches[0], str(matches[0].relative_to(SRC_ROOT))
+
+    return None, e
+
+
+def check_requires_and_cycles(files: List[Path], stripped: Dict[Path, List[str]]) -> None:
+    print("\n=== 3. Cross-File Contract & Security Regression Checks ===")
+    mod_index = build_module_index(files)
+    graph: Dict[Path, Set[Path]] = {f: set() for f in files}
+    unresolved: List[str] = []
+    total_requires = 0
+
+    for f in files:
+        # Also harvest simple variable aliases like `local Shared = ReplicatedStorage:WaitForChild("Shared")`
+        aliases: Dict[str, str] = {}
+        for line in stripped[f]:
+            am = re.match(r"\s*local\s+(\w+)\s*=\s*(.+)$", line)
+            if am:
+                var, rhs = am.group(1), am.group(2).strip()
+                if any(k in rhs for k in ("Shared", "Server", "Client", "script.Parent", "Fruits", "Pathways")):
+                    if "require(" not in rhs and not rhs.startswith("script.Parent"):
+                        aliases[var] = rhs
+
+        for idx, line in enumerate(stripped[f], 1):
+            for m in re.finditer(r"\brequire\(\s*([^()]+(?:\([^()]*\)[^()]*)*)\)", line):
+                expr = m.group(1).strip()
+                # Skip type/comment artifacts or dynamic `require(child)`
+                if re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", expr):
+                    continue
+                total_requires += 1
+                # Expand leading alias if present (never expand `script`)
+                expanded = expr
+                lead = re.match(r"^(\w+)", expr)
+                if lead and lead.group(1) != "script" and lead.group(1) in aliases:
+                    expanded = aliases[lead.group(1)] + expr[len(lead.group(1)) :]
+                target, label = resolve_require_expr(expanded, f, mod_index)
+                if target is None:
+                    unresolved.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: require({expr}) -> {label}")
+                else:
+                    graph[f].add(target)
+
+    record(
+        f"All {total_requires} require(...) calls resolve to real modules",
+        len(unresolved) == 0,
+        f"{total_requires}/{total_requires} resolved" if not unresolved else "; ".join(unresolved[:5]),
+    )
+
+    # DFS cycle detection
+    cycles: List[str] = []
+    color: Dict[Path, int] = {f: 0 for f in files}  # 0=white, 1=gray, 2=black
+    stack: List[Path] = []
+
+    def dfs(node: Path) -> None:
+        color[node] = 1
+        stack.append(node)
+        for nxt in sorted(graph[node]):
+            if color[nxt] == 1:
+                ci = stack.index(nxt)
+                cyc = " -> ".join(p.name for p in stack[ci:] + [nxt])
+                cycles.append(cyc)
+            elif color[nxt] == 0:
+                dfs(nxt)
+        stack.pop()
+        color[node] = 2
+
+    for f in files:
+        if color[f] == 0:
+            dfs(f)
+
+    record(
+        "Zero circular require() dependency cycles",
+        len(cycles) == 0,
+        "0 cycles" if not cycles else "; ".join(cycles[:3]),
+    )
+
+
+def check_remotes(files: List[Path], stripped: Dict[Path, List[str]]) -> None:
+    remotes_file = SRC_ROOT / "shared" / "Remotes.luau"
+    text = "\n".join(stripped[remotes_file])
+    m = re.search(r"local\s+EVENT_NAMES\s*=\s*\{(.*?)\}", text, re.DOTALL)
+    if not m:
+        record("Remotes.luau EVENT_NAMES parsed", False, "Could not locate EVENT_NAMES table")
+        return
+    declared: Set[str] = set(re.findall(r"[\"']([A-Za-z0-9_]+)[\"']", m.group(1)))
+    missing: List[str] = []
+    refs_count = 0
+    for f in files:
+        if f == remotes_file:
+            continue
+        for idx, line in enumerate(stripped[f], 1):
+            for rm in re.finditer(r"Remotes\.getEvent\(\s*[\"']([^\"']+)[\"']\s*\)", line):
+                name = rm.group(1)
+                refs_count += 1
+                if name not in declared:
+                    missing.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {name}")
+    record(
+        f"All {refs_count} Remotes.getEvent() calls exist in Remotes.luau",
+        len(missing) == 0,
+        f"{len(declared)} declared, 0 missing" if not missing else "; ".join(missing),
+    )
+
+
+def check_service_contracts(stripped: Dict[Path, List[str]]) -> None:
+    # TradingService.luau: guards loadFailed before atomic swap & uses Invite/AcceptInvite
+    trading = SRC_ROOT / "server" / "TradingService.luau"
+    t_text = "\n".join(stripped[trading])
+    has_load_failed = "loadFailed" in t_text
+    has_invite = bool(re.search(r"[\"']Invite[\"']", t_text))
+    has_accept_invite = bool(re.search(r"[\"']AcceptInvite[\"']", t_text))
+    record(
+        "TradingService guards loadFailed & uses Invite/AcceptInvite",
+        has_load_failed and has_invite and has_accept_invite,
+        f"loadFailed={has_load_failed}, Invite={has_invite}, AcceptInvite={has_accept_invite}",
+    )
+
+    # AllyService.luau: mutual Allies + strictly self-only +4% Duo-Pathway Synergy
+    ally = SRC_ROOT / "server" / "AllyService.luau"
+    pathway_reg = SRC_ROOT / "shared" / "Pathways" / "PathwayRegistry.luau"
+    a_text = "\n".join(stripped[ally])
+    pr_text = "\n".join(stripped[pathway_reg])
+    has_mutual = bool(re.search(r"mutual|isMutual|areAllies", a_text, re.IGNORECASE))
+    has_duo_004 = bool(re.search(r"0\.04\b", a_text)) or bool(
+        re.search(r"PARTY_DUO_BONUS\s*=\s*0\.04\b", pr_text)
+    )
+    has_self_only = bool(re.search(r"self[-_ ]?only|own\s+profile|duoBonus|getDuoSynergy|hasDuo", a_text, re.IGNORECASE))
+    radiates_buff = bool(re.search(r"allyProfile\.\w*(?:duo|bonus|mult|buff)\w*\s*=", a_text, re.IGNORECASE))
+    record(
+        "AllyService enforces mutual Allies & self-only +4% Duo-Pathway Synergy",
+        has_mutual and has_duo_004 and has_self_only and not radiates_buff,
+        f"mutual={has_mutual}, 0.04={has_duo_004}, selfOnly={has_self_only}, radiatesBuff={radiates_buff}",
+    )
+
+    # Main.server.luau contracts
+    main_srv = SRC_ROOT / "server" / "Main.server.luau"
+    m_text = "\n".join(stripped[main_srv])
+    m_lines = stripped[main_srv]
+
+    has_gun_mult = "derived.gunMult" in m_text
+    record(
+        "Main.server uses derived.gunMult for Guns",
+        has_gun_mult,
+        "Found derived.gunMult" if has_gun_mult else "Missing derived.gunMult",
+    )
+
+    has_last_stand_gate = bool(
+        re.search(r"last_stand.*?(?:hpRatio\s*>\s*0\.20?\b|<=\s*0\.20?\b)", m_text)
+        or (re.search(r"last_stand", m_text) and re.search(r"hpRatio\s*>\s*0\.20?\s*then\s*\n\s*passiveBonus\s*=\s*0", m_text))
+    )
+    record(
+        "Main.server enforces <= 0.20 HP gate on last_stand",
+        has_last_stand_gate,
+        "Found last_stand strictly gated on HP <= 0.20" if has_last_stand_gate else "Missing <= 0.20 gate near last_stand",
+    )
+
+    # Check currency deducted AFTER setActivePathway succeeds
+    deduct_after_ok = False
+    for idx, line in enumerate(m_lines):
+        if "setActivePathway" in line:
+            window_before = "\n".join(m_lines[max(0, idx - 6) : idx])
+            window_after = "\n".join(m_lines[idx : min(len(m_lines), idx + 15)])
+            if re.search(r"(verits|tarots)\s*-=", window_after, re.IGNORECASE) or re.search(
+                r"spend(Verits|Tarots)", window_after, re.IGNORECASE
+            ):
+                if not re.search(r"spend(Verits|Tarots)", window_before, re.IGNORECASE):
+                    deduct_after_ok = True
+                    break
+    record(
+        "Main.server deducts currency AFTER setActivePathway succeeds",
+        deduct_after_ok,
+        "Verified post-success deduction" if deduct_after_ok else "Could not confirm post-success deduction",
+    )
+
+    # Spatial culling on CombatFeedback
+    has_cf_cull = bool(
+        re.search(r"CombatFeedback", m_text)
+        and re.search(r"(Magnitude\s*<=?\s*\d+|fireCombatFeedbackNearby|fireNearby)", m_text)
+    )
+    record(
+        "Main.server uses spatial culling on CombatFeedback",
+        has_cf_cull,
+        "Found nearby/magnitude-culled CombatFeedback dispatch" if has_cf_cull else "Missing spatial culling on CombatFeedback",
+    )
+
+
+def check_first_sea_guardrails(files: List[Path], stripped: Dict[Path, List[str]]) -> None:
+    print("\n=== 4. Strict First Sea Guardrails ===")
+
+    # 4a. Zero "Carrots" outside legacy migration fallback in PlayerDataService.luau
+    carrot_hits: List[str] = []
+    for f in files:
+        if f.name == "PlayerDataService.luau":
+            continue
+        for idx, line in enumerate(stripped[f], 1):
+            if re.search(r"\"Carrots\"|'Carrots'|\bCarrots\b", line):
+                carrot_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        'Zero "Carrots" outside PlayerDataService.luau legacy fallback',
+        len(carrot_hits) == 0,
+        "0 hits" if not carrot_hits else "; ".join(carrot_hits[:5]),
+    )
+
+    # 4b. Zero Raids in code
+    raid_hits: List[str] = []
+    for f in files:
+        for idx, line in enumerate(stripped[f], 1):
+            if re.search(r"\b(Raid|Raids|StartRaid|RaidService|RaidBoss)\b", line):
+                raid_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero Raids references in src/",
+        len(raid_hits) == 0,
+        "0 hits" if not raid_hits else "; ".join(raid_hits[:5]),
+    )
+
+    # 4c. Zero creatures/animals spawned (excluding Zoan fruit/form names & UI strings)
+    creature_hits: List[str] = []
+    for f in files:
+        if "Fruits_" in f.name or "DevilFruit" in f.name or f.name in ("TitleRegistry.luau", "Pathways_01_10.luau", "Pathways_11_20.luau", "Pathways_21_30.luau", "WeaponsCatalog.luau", "AccessoriesAndPassives.luau"):
+            continue
+        for idx, line in enumerate(stripped[f], 1):
+            if re.search(r"\b(SpawnAnimal|SpawnCreature|SeaBeast|WildlifeService|WolfNpc|PetSystem)\b", line):
+                creature_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero creature/animal spawners in src/",
+        len(creature_hits) == 0,
+        "0 hits" if not creature_hits else "; ".join(creature_hits[:5]),
+    )
+
+    # 4d. Zero human voice tracks
+    voice_hits: List[str] = []
+    for f in files:
+        for idx, line in enumerate(stripped[f], 1):
+            if re.search(r"\b(VoiceTrack|VocalSound|SpeechAudio|HumanVoice|DialogueVoice)\b", line, re.IGNORECASE):
+                voice_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero human voice tracks in src/",
+        len(voice_hits) == 0,
+        "0 hits" if not voice_hits else "; ".join(voice_hits[:5]),
+    )
+
+    # 4e. Zero edits outside roblox/
+    git_res = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+    )
+    outside_edits: List[str] = []
+    if git_res.returncode == 0:
+        for raw_line in git_res.stdout.splitlines():
+            if len(raw_line) < 4:
+                continue
+            path_part = raw_line[3:].strip().strip('"')
+            if " -> " in path_part:
+                path_part = path_part.split(" -> ", 1)[1].strip('"')
+            if not path_part.startswith("roblox/"):
+                outside_edits.append(path_part)
+    record(
+        "Zero git edits outside roblox/",
+        len(outside_edits) == 0,
+        "All changes strictly inside roblox/" if not outside_edits else "; ".join(outside_edits[:5]),
+    )
+
+
+def main() -> int:
+    print("=" * 72)
+    print("LEGENDS OF THE TAROS — SANDBOX RUNTIME-SAFETY & REGRESSION AUDIT")
+    print("=" * 72)
+
+    files = get_luau_files()
+    stripped: Dict[Path, List[str]] = {
+        f: strip_luau_comments(f.read_text(encoding="utf-8")) for f in files
+    }
+
+    check_luau_compile(files)
+    check_runtime_crash_traps(files, stripped)
+    check_requires_and_cycles(files, stripped)
+    check_remotes(files, stripped)
+    check_service_contracts(stripped)
+    check_first_sea_guardrails(files, stripped)
+
+    print("\n" + "=" * 72)
+    print(f"SUMMARY: {CHECKS_PASSED}/{CHECKS_TOTAL} checks passed ({len(FAILURES)} failed)")
+    if FAILURES:
+        print("\nFAILURES:")
+        for name, detail in FAILURES:
+            print(f"  - {name}: {detail}")
+    print("=" * 72)
+    return 0 if not FAILURES else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

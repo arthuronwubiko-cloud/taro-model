@@ -3,10 +3,12 @@
 -- Uses ONLY Part-safe Enum.Material values (never Rock/Mud).
 -- Orientation: -Z = bow, +Z = stern. Welds everything to Hull PrimaryPart via WeldConstraint.
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
+local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 
 local BoatBuilder = {}
 
@@ -122,10 +124,11 @@ local function buildBroadsideCannon(
 		"CannonCarriage_" .. cannonIndex,
 		Vector3.new(1.5, 0.9, 1.8),
 		baseCF * CFrame.Angles(0, yaw, 0),
-		Color3.fromRGB(92, 60, 38),
+		Color3.fromRGB(88, 58, 36),
 		Enum.Material.WoodPlanks,
 		model
 	)
+	PbrPalette.applySurface(carriage, "TarosAgedTimber", Color3.fromRGB(88, 58, 36))
 	carriage.CanCollide = false
 	weldTo(hull, carriage)
 
@@ -133,10 +136,11 @@ local function buildBroadsideCannon(
 		"CannonBarrel_" .. cannonIndex,
 		Vector3.new(3.2, 0.95, 0.95),
 		baseCF * CFrame.new(sideSign * 0.7, 0.55, 0) * CFrame.Angles(0, 0, if sideSign < 0 then 0 else math.pi),
-		Color3.fromRGB(48, 52, 60),
+		Color3.fromRGB(52, 56, 64),
 		Enum.Material.Metal,
 		model
 	)
+	PbrPalette.applySurface(barrel, "TarosForgedSteel", Color3.fromRGB(52, 56, 64))
 	barrel.Shape = Enum.PartType.Cylinder
 	barrel.CanCollide = false
 	barrel:SetAttribute("IsBoatCannon", true)
@@ -160,13 +164,20 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 	local length = tier.hullLength
 	local width = math.clamp(length * 0.36, 5.2, 13.5)
 	local hullHeight = if isSpeedboat then 2.2 else math.clamp(length * 0.13, 2.2, 4.4)
-	local halfL = length * 0.5
 	local halfW = width * 0.5
 
+	local hullPreset = if isSpeedboat then "TarosWarmPlaster" else "TarosAgedTimber"
+	local hullColor = if isSpeedboat then PbrPalette.clampAlbedo(tier.hullColor, true) else PbrPalette.clampAlbedo(tier.hullColor, false)
 	local hullMat = if isSpeedboat then Enum.Material.SmoothPlastic else Enum.Material.WoodPlanks
-	local trimColor = if isSpeedboat then Color3.fromRGB(72, 212, 255) else Color3.fromRGB(168, 128, 62)
-	local trimMat = if isSpeedboat then Enum.Material.Neon else Enum.Material.Wood
-	local deckColor = if isSpeedboat then Color3.fromRGB(238, 244, 252) else tier.hullColor:Lerp(Color3.fromRGB(210, 178, 132), 0.35)
+	local trimColor = if isSpeedboat then Color3.fromRGB(68, 182, 214) else Color3.fromRGB(184, 142, 60)
+	local trimPreset = if isSpeedboat then "TarosForgedSteel" else "TarosBrushedBrass"
+	local trimMat = Enum.Material.Metal
+	local deckColor = if isSpeedboat
+		then Color3.fromRGB(206, 212, 217)
+		else PbrPalette.clampAlbedo(tier.hullColor:Lerp(Color3.fromRGB(196, 168, 126), 0.35), false)
+	local tarredKeelColor = if isSpeedboat
+		then Color3.fromRGB(52, 58, 68)
+		else tier.hullColor:Lerp(Color3.fromRGB(28, 22, 18), 0.35)
 
 	local model = Instance.new("Model")
 	model.Name = "Boat_" .. tier.id .. (if owner then "_" .. owner.Name else "")
@@ -179,20 +190,28 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 	model:SetAttribute("Sinking", false)
 
 	-- PrimaryPart: main hull block
-	local hull = makePart("Hull", Vector3.new(width, hullHeight, length * 0.72), spawnCFrame, tier.hullColor, hullMat, model)
+	local hull = makePart("Hull", Vector3.new(width, hullHeight, length * 0.72), spawnCFrame, hullColor, hullMat, model)
+	PbrPalette.applySurface(hull, hullPreset, hullColor)
+	if isSpeedboat then
+		hull.Reflectance = 0.18
+		CollectionService:AddTag(hull, "PbrHeroMetal")
+	else
+		CollectionService:AddTag(hull, "PbrHeroTimber")
+	end
 	hull.Massless = false
 	hull.CustomPhysicalProperties = PhysicalProperties.new(0.65, 0.35, 0.0, 1.0, 1.0)
 	model.PrimaryPart = hull
 
-	-- Recessed keel spine under hull
+	-- Recessed keel spine under hull (tarred oak on wooden tiers, gunmetal on speedboat)
 	local keel = makePart(
 		"Keel",
 		Vector3.new(math.max(1.2, width * 0.22), hullHeight * 0.65, length * 0.8),
 		spawnCFrame * CFrame.new(0, -hullHeight * 0.65, 0),
-		tier.hullColor:Lerp(Color3.new(0, 0, 0), 0.28),
-		if isSpeedboat then Enum.Material.Metal else Enum.Material.Wood,
+		tarredKeelColor,
+		if isSpeedboat then Enum.Material.Metal else Enum.Material.WoodPlanks,
 		model
 	)
+	PbrPalette.applySurface(keel, if isSpeedboat then "TarosForgedSteel" else "TarosAgedTimber", tarredKeelColor)
 	keel.CanCollide = false
 	weldTo(hull, keel)
 
@@ -205,9 +224,15 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 		hullMat,
 		model
 	)
+	PbrPalette.applySurface(deck, hullPreset, deckColor)
+	if isSpeedboat then
+		deck.Reflectance = 0.18
+	else
+		CollectionService:AddTag(deck, "PbrHeroTimber")
+	end
 	weldTo(hull, deck)
 
-	-- Gunwales (port & starboard raised rails)
+	-- Gunwales (port & starboard brushed brass / anodized metal raised rails)
 	local railHeight = if isSpeedboat then 0.75 else 1.25
 	local railWidth = 0.55
 	for _, side in ipairs({ -1, 1 }) do
@@ -216,38 +241,44 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 			Vector3.new(railWidth, railHeight, length * 0.74),
 			spawnCFrame * CFrame.new(side * (halfW - railWidth * 0.5), hullHeight * 0.5 + railHeight * 0.5 + 0.2, 0),
 			trimColor,
-			if isSpeedboat then Enum.Material.Metal else Enum.Material.Wood,
+			trimMat,
 			model
 		)
+		PbrPalette.applySurface(rail, trimPreset, trimColor)
 		weldTo(hull, rail)
 	end
 
-	-- V-tapered Bow using paired mirrored WedgeParts (-Z forward)
+	-- V-tapered Bow using paired mirrored WedgeParts (-Z forward, rolled ±90° on Z)
 	local bowLength = math.max(3.8, length * 0.26)
 	local bowZ = -(length * 0.36 + bowLength * 0.5)
 	for _, side in ipairs({ -1, 1 }) do
 		local bowWedge = makePart(
 			if side < 0 then "BowWedgePort" else "BowWedgeStarboard",
-			Vector3.new(halfW, hullHeight * 1.05, bowLength),
-			spawnCFrame * CFrame.new(side * halfW * 0.5, 0.15, bowZ) * CFrame.Angles(0, if side < 0 then math.pi / 2 else -math.pi / 2, 0),
-			tier.hullColor,
+			Vector3.new(hullHeight * 1.05, halfW, bowLength),
+			spawnCFrame * CFrame.new(side * halfW * 0.5, hullHeight * 0.025, bowZ) * CFrame.Angles(0, 0, if side < 0 then math.pi / 2 else -math.pi / 2),
+			hullColor,
 			hullMat,
 			model,
 			"WedgePart"
 		)
+		PbrPalette.applySurface(bowWedge, hullPreset, hullColor)
+		if isSpeedboat then
+			bowWedge.Reflectance = 0.18
+		end
 		weldTo(hull, bowWedge)
 	end
 
-	-- Bowsprit spar protruding from the prow
+	-- Bowsprit spar protruding from the prow (brushed brass trim)
 	local bowspritLen = math.max(3.0, length * 0.22)
 	local bowsprit = makePart(
 		"Bowsprit",
 		Vector3.new(0.48, 0.48, bowspritLen),
 		spawnCFrame * CFrame.new(0, hullHeight * 0.58, -(length * 0.36 + bowLength + bowspritLen * 0.32)) * CFrame.Angles(math.rad(16), 0, 0),
 		trimColor,
-		if isSpeedboat then Enum.Material.Metal else Enum.Material.Wood,
+		trimMat,
 		model
 	)
+	PbrPalette.applySurface(bowsprit, trimPreset, trimColor)
 	bowsprit.CanCollide = false
 	weldTo(hull, bowsprit)
 
@@ -256,26 +287,28 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 	bowAtt.Position = Vector3.new(0, 0, -bowspritLen * 0.45)
 	bowAtt.Parent = bowsprit
 
-	-- Sky-Trench Crystal prow emblem for crystal tiers (cannon_galleon, sentinel_speedboat)
+	-- Sky-Trench Crystal prow emblem for crystal tiers (Neon ONLY on this small levitation gem!)
 	if tier.hasSkyTrenchCrystal then
 		local crystal = makePart(
 			"SkyTrenchCrystal",
 			Vector3.new(1.3, 2.8, 1.3),
 			spawnCFrame * CFrame.new(0, hullHeight * 0.45, -(length * 0.36 + bowLength * 0.92)) * CFrame.Angles(math.rad(28), math.rad(45), 0),
-			Color3.fromRGB(0, 245, 212),
+			Color3.fromRGB(42, 202, 180),
 			Enum.Material.Neon,
 			model
 		)
+		PbrPalette.applySurface(crystal, "TarosEmissiveCore", Color3.fromRGB(42, 202, 180))
 		crystal.CanCollide = false
 		weldTo(hull, crystal)
 
 		local cLight = Instance.new("PointLight")
-		cLight.Color = Color3.fromRGB(0, 245, 212)
+		cLight.Color = Color3.fromRGB(42, 202, 180)
 		cLight.Range = 18
-		cLight.Brightness = 1.6
+		cLight.Brightness = 1.4
+		cLight.Shadows = false
 		cLight.Parent = crystal
 
-		-- Sleek hydro-fins on Sentinel Speedboat
+		-- Sleek metallic hydro-fins on Sentinel Speedboat (no blown-out Neon trim!)
 		if isSpeedboat then
 			for _, side in ipairs({ -1, 1 }) do
 				local fin = makePart(
@@ -286,6 +319,7 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 					trimMat,
 					model
 				)
+				PbrPalette.applySurface(fin, "TarosForgedSteel", trimColor)
 				fin.CanCollide = false
 				weldTo(hull, fin)
 			end
@@ -298,10 +332,14 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 		"Transom",
 		Vector3.new(width * 0.94, hullHeight * 1.12, 1.6),
 		spawnCFrame * CFrame.new(0, 0.25, sternZ),
-		tier.hullColor,
+		hullColor,
 		hullMat,
 		model
 	)
+	PbrPalette.applySurface(transom, hullPreset, hullColor)
+	if isSpeedboat then
+		transom.Reflectance = 0.18
+	end
 	weldTo(hull, transom)
 
 	local hasQuarterdeck = tier.mastCount >= 2 or tier.hullLength >= 22
@@ -320,26 +358,28 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 			hullMat,
 			model
 		)
+		PbrPalette.applySurface(quarterdeck, hullPreset, deckColor)
 		weldTo(hull, quarterdeck)
 		helmY = deckTopY + qdH + 0.9
 		helmZ = sternZ - qdLen * 0.55 - 0.4
 
-		-- Stern lanterns (non-shadow PointLights)
+		-- Stern lanterns (warm harbor core bulbs + non-shadow PointLights)
 		for _, side in ipairs({ -1, 1 }) do
 			local lantern = makePart(
 				if side < 0 then "SternLanternPort" else "SternLanternStarboard",
 				Vector3.new(0.65, 0.95, 0.65),
 				spawnCFrame * CFrame.new(side * (halfW - 1.0), deckTopY + qdH + 2.4, sternZ - 0.2),
-				Color3.fromRGB(255, 212, 118),
+				Color3.fromRGB(217, 188, 118),
 				Enum.Material.Neon,
 				model
 			)
+			PbrPalette.applySurface(lantern, "TarosEmissiveCore", Color3.fromRGB(217, 188, 118))
 			lantern.CanCollide = false
 			weldTo(hull, lantern)
 			local lLight = Instance.new("PointLight")
-			lLight.Color = Color3.fromRGB(255, 202, 108)
+			lLight.Color = Color3.fromRGB(217, 188, 118)
 			lLight.Range = 16
-			lLight.Brightness = 1.2
+			lLight.Brightness = 1.1
 			lLight.Shadows = false
 			lLight.Parent = lantern
 		end
@@ -350,8 +390,7 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 	helmSeat.Name = "HelmSeat"
 	helmSeat.Size = Vector3.new(2.2, 1.0, 2.2)
 	helmSeat.CFrame = spawnCFrame * CFrame.new(0, helmY, helmZ)
-	helmSeat.Color = Color3.fromRGB(58, 42, 32)
-	helmSeat.Material = Enum.Material.Wood
+	PbrPalette.applySurface(helmSeat, "TarosLeatherWrap", Color3.fromRGB(58, 42, 32))
 	helmSeat.MaxSpeed = tier.speed
 	helmSeat.Torque = 18
 	helmSeat.TurnSpeed = 2.6
@@ -366,9 +405,10 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 		Vector3.new(0.6, 2.2, 0.6),
 		spawnCFrame * CFrame.new(0, helmY + 0.6, helmZ - 2.0),
 		Color3.fromRGB(72, 48, 30),
-		Enum.Material.Wood,
+		Enum.Material.WoodPlanks,
 		model
 	)
+	PbrPalette.applySurface(wheelStand, "TarosAgedTimber", Color3.fromRGB(72, 48, 30))
 	wheelStand.CanCollide = false
 	weldTo(hull, wheelStand)
 
@@ -377,9 +417,10 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 		Vector3.new(0.28, 2.1, 2.1),
 		spawnCFrame * CFrame.new(0, helmY + 1.5, helmZ - 2.3) * CFrame.Angles(0, math.pi / 2, 0),
 		trimColor,
-		if isSpeedboat then Enum.Material.Neon else Enum.Material.Metal,
+		Enum.Material.Metal,
 		model
 	)
+	PbrPalette.applySurface(wheel, trimPreset, trimColor)
 	wheel.Shape = Enum.PartType.Cylinder
 	wheel.CanCollide = false
 	weldTo(hull, wheel)
@@ -398,8 +439,7 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 		seat.Name = "PassengerSeat_" .. i
 		seat.Size = Vector3.new(2.0, 0.85, 2.0)
 		seat.CFrame = spawnCFrame * CFrame.new(side * (halfW - 1.6), deckTopY + 0.55, zPos)
-		seat.Color = Color3.fromRGB(82, 54, 34)
-		seat.Material = if isSpeedboat then Enum.Material.SmoothPlastic else Enum.Material.Wood
+		PbrPalette.applySurface(seat, if isSpeedboat then "TarosLeatherWrap" else "TarosAgedTimber", if isSpeedboat then Color3.fromRGB(48, 54, 66) else Color3.fromRGB(82, 54, 34))
 		seat.Massless = true
 		seat.Parent = model
 		weldTo(hull, seat)
@@ -421,10 +461,11 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 			"Mast_" .. m,
 			Vector3.new(mastHeight, 0.85, 0.85),
 			spawnCFrame * CFrame.new(0, deckTopY + mastHeight * 0.5, mastZ) * CFrame.Angles(0, 0, math.pi / 2),
-			if isSpeedboat then Color3.fromRGB(48, 56, 72) else Color3.fromRGB(96, 66, 40),
-			if isSpeedboat then Enum.Material.Metal else Enum.Material.Wood,
+			if isSpeedboat then Color3.fromRGB(52, 56, 64) else Color3.fromRGB(96, 66, 40),
+			if isSpeedboat then Enum.Material.Metal else Enum.Material.WoodPlanks,
 			model
 		)
+		PbrPalette.applySurface(mast, if isSpeedboat then "TarosForgedSteel" else "TarosAgedTimber", if isSpeedboat then Color3.fromRGB(52, 56, 64) else Color3.fromRGB(96, 66, 40))
 		mast.Shape = Enum.PartType.Cylinder
 		mast.CanCollide = false
 		weldTo(hull, mast)
@@ -436,9 +477,9 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 
 		if m == 1 then
 			firstMastTopAtt = topAtt
-			createBeamRigging(mast, topAtt, bowAtt, Color3.fromRGB(205, 192, 168))
+			createBeamRigging(mast, topAtt, bowAtt, Color3.fromRGB(196, 184, 158))
 		elseif prevMastTopAtt then
-			createBeamRigging(mast, prevMastTopAtt, topAtt, Color3.fromRGB(205, 192, 168))
+			createBeamRigging(mast, prevMastTopAtt, topAtt, Color3.fromRGB(196, 184, 158))
 		end
 		prevMastTopAtt = topAtt
 
@@ -450,9 +491,10 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 				Vector3.new(yardW, 0.42, 0.42),
 				spawnCFrame * CFrame.new(0, yardY, mastZ - 0.55),
 				Color3.fromRGB(88, 60, 38),
-				Enum.Material.Wood,
+				Enum.Material.WoodPlanks,
 				model
 			)
+			PbrPalette.applySurface(yardarm, "TarosAgedTimber", Color3.fromRGB(88, 60, 38))
 			yardarm.CanCollide = false
 			weldTo(hull, yardarm)
 
@@ -465,20 +507,28 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 				Enum.Material.Fabric,
 				model
 			)
+			PbrPalette.applySurface(sail, "TarosSailCanvas", tier.sailColor)
 			sail.CanCollide = false
+			sail.CastShadow = false
+			sail:SetAttribute("BaseSize", sail.Size)
+			sail:SetAttribute("BaseOffsetCF", spawnCFrame:ToObjectSpace(sail.CFrame))
+			CollectionService:AddTag(sail, "BoatSail")
 			weldTo(hull, sail)
 		else
-			-- Sleek glowing dorsal fin sail on Sentinel Speedboat
+			-- Sleek translucent glacier/metal dorsal fin sail on Sentinel Speedboat (no blown-out Neon wall)
 			local finSail = makePart(
 				"EnergyFin",
 				Vector3.new(0.28, 5.2, 6.5),
 				spawnCFrame * CFrame.new(0, deckTopY + 3.2, mastZ + 0.8),
 				tier.sailColor,
-				Enum.Material.Neon,
+				Enum.Material.Ice,
 				model,
 				"WedgePart"
 			)
+			PbrPalette.applySurface(finSail, "TarosGlacierIce", tier.sailColor)
+			finSail.Transparency = 0.22
 			finSail.CanCollide = false
+			finSail.CastShadow = false
 			weldTo(hull, finSail)
 		end
 	end
@@ -519,6 +569,7 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 	addHullHpBillboard(hull, tier)
 
 	-- Buoyancy BodyMovers (AlignOrientation + LinearVelocity driven by BoatService)
+	local estHullMass = math.max(hull.AssemblyMass, hull.Size.X * hull.Size.Y * hull.Size.Z * 0.65)
 	local rootAtt = Instance.new("Attachment")
 	rootAtt.Name = "BuoyancyAttachment"
 	rootAtt.Parent = hull
@@ -528,7 +579,7 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 	alignOri.Mode = Enum.OrientationAlignmentMode.OneAttachment
 	alignOri.Attachment0 = rootAtt
 	alignOri.RigidityEnabled = false
-	alignOri.MaxTorque = 240000
+	alignOri.MaxTorque = math.max(240000, estHullMass * 220)
 	alignOri.Responsiveness = 14
 	alignOri.CFrame = spawnCFrame
 	alignOri.Parent = hull
@@ -537,7 +588,7 @@ function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owne
 	linVel.Name = "BuoyancyVelocity"
 	linVel.Attachment0 = rootAtt
 	linVel.RelativeTo = Enum.ActuatorRelativeTo.World
-	linVel.MaxForce = 320000
+	linVel.MaxForce = math.max(320000, estHullMass * 120)
 	linVel.VectorVelocity = Vector3.zero
 	linVel.Parent = hull
 

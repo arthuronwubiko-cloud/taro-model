@@ -22,11 +22,41 @@ local CombatConfig = {
 	COMBO_MULTIPLIERS = { 1.0, 1.12, 1.24, 1.36, 1.55 },
 	COMBO_STAMINA_COST = 8,
 
-	-- Critical Parry [R]
-	PARRY_WINDOW_SEC = 0.38,
+	-- Critical Parry [R] & HoldBlock Posture
+	PARRY_KEY = "R",
+	PARRY_ACTIVE_SEC = 0.24,
+	PARRY_WHIFF_SEC = 0.42,
+	PARRY_WINDOW_SEC = 0.24,
 	PARRY_COOLDOWN_SEC = 1.25,
+	PARRY_RESET_COOLDOWN_SEC = 0.35,
 	PARRY_REFLECT_RATIO = 0.65,
-	PARRY_STAGGER_SEC = 2.2,
+	PARRY_STAGGER_SEC = 1.8,
+	HOLD_BLOCK_POSTURE_MAX = 100,
+	GUARD_BREAK_STAGGER_SEC = 1.4,
+
+	-- Anti-Infinite-Stun & Buffered Counter Queue
+	BUFFERED_STUN_SEC = 1.75,
+	HITSTUN_DECAY_START = 13,
+	HITSTUN_FLOOR = 0.20,
+	HITSTUN_RESET_WINDOW_SEC = 2.5,
+	HITSTUN_BUFFERED_HIT_CAP = 16,
+
+	-- Additive Damage Bonus Bucket Cap
+	ADDITIVE_BONUS_CAP = 0.85,
+
+	-- Logia Elemental Reflex Charge Bar
+	LOGIA_BAR_MAX = 10,
+	LOGIA_BAR_MAX_SCALED = 20,
+	LOGIA_BAR_REGEN_SEC = 1.2,
+
+	-- Spatial Broadcast Culling Radii (studs)
+	SPATIAL_VFX_RADIUS = 220,
+	SPATIAL_DMG_RADIUS = 120,
+
+	-- Multiplayer Boss Scaling & Contribution Credit
+	BOSS_CREDIT_MIN_SHARE = 0.08,
+	BOSS_HP_SCALE_PER_PLAYER = 0.45,
+	BOSS_HP_SCALE_MAX_EXTRA = 5,
 
 	-- Dodge Roll [Q]
 	DODGE_IFRAME_SEC = 0.42,
@@ -49,6 +79,8 @@ local CombatConfig = {
 	-- Observation Haki / Instinct [K]
 	INSTINCT_MAX_DODGES = 4,
 	INSTINCT_WALL_SHIMMER_RANGE = 180,
+	KEN_TRICK_GRACE_SEC = 0.18,
+	INSTINCT_REGEN_SEC = 6.0,
 
 	-- Conqueror's Aura Burst [H]
 	CONQUEROR_UNLOCK_LEVEL = 50,
@@ -56,6 +88,8 @@ local CombatConfig = {
 	CONQUEROR_COOLDOWN_SEC = 18.0,
 	CONQUEROR_RADIUS = 65,
 	CONQUEROR_STAGGER_SEC = 3.0,
+	CONQUEROR_BOSS_STAGGER_MULT = 0.35,
+	CONQUEROR_BOSS_CC_ICD_SEC = 30.0,
 
 	-- Active Hotbar Skills [Z] / [X] / [C] / [V] / [F] / [G]
 	SKILLS = {

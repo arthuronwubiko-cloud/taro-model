@@ -9,7 +9,7 @@ local Pathways_11_20 = {
 		vfx = "15-75 stud spectral armor/greatsword projections, orange-gold tectonic fissures, boulder shockwaves, anvil sparks.",
 		passive = "+15% Max Health & +25% Knockback Resistance",
 		m1Mod = { name = "Titan Poise", desc = "Amber-silver gauntlet glow grants hyper-armor on Power Bomb + +12% guard damage.", guardBonus = 0.12 },
-		duoPathways = { "verdant_matron", "thorn_penitent" },
+		duoPathways = { "verdant_matron", "thorn_penitent", "solar_herald", "bound_wraith" },
 		synergyFruits = { "buddha", "mammoth", "brachiosaurus", "elephant", "turtle", "diamond", "castle", "gigant", "biscuit", "shell" },
 		sequences = {
 			[9] = { title = "Warrior", moves = { Z = "Dawn Shockwave", X = "Bulwark Stomp" } },
@@ -51,7 +51,7 @@ local Pathways_11_20 = {
 		vfx = "Crimson flame-cone sonic rings, planted fiery morale banners, dry red-lightning cracks, artillery plumes.",
 		passive = "+14% Weapon & Finisher Skill Damage",
 		m1Mod = { name = "Conqueror's Cadence", desc = "Crimson-gold arcs grant flat +14% M1 combo & Power Bomb damage across all slots.", dmgBonus = 0.14 },
-		duoPathways = { "law_arbiter", "forge_savant" },
+		duoPathways = { "law_arbiter", "forge_savant", "rift_walker" },
 		synergyFruits = { "buddha", "leopard", "allosaurus", "dice", "magma", "fire", "gladiator", "soldier" },
 		sequences = {
 			[9] = { title = "Hunter", moves = { Z = "Blazing Iron Spear", X = "Provoking Warcry" } },
@@ -156,7 +156,7 @@ local Pathways_11_20 = {
 		vfx = "Volumetric red full-moon spheres casting crimson PointLights, erupting ruby clusters, carmine spell-vamp ribbons.",
 		passive = "8% Skill Spell-Vamp",
 		m1Mod = { name = "Scarlet Bleed", desc = "Carmine slash arcs stack Bleed; finishing M1 string pops stacks for crimson burst & heal.", bleedPop = true },
-		duoPathways = { "nocturne_veil", "iron_orator" },
+		duoPathways = { "nocturne_veil", "iron_orator", "verdant_matron" },
 		synergyFruits = { "venom", "magma", "soul", "woods", "shadow", "passion", "axolotl", "mochi" },
 		sequences = {
 			[9] = { title = "Apothecary of Blood", moves = { Z = "Scarlet Moon-Shard", X = "Lunar Grasp" } },
@@ -198,7 +198,7 @@ local Pathways_11_20 = {
 		vfx = "Clanking 3D iron chain Beams tethering victims to posts, shattering shackle shrapnel, green banshee-blur.",
 		passive = "+25% Slow Resistance & -0.25s Incoming Hitstun",
 		m1Mod = { name = "Cursed Shackle", desc = "Ghost-green chain sparks apply -12% enemy WalkSpeed for 1.5s so combos stick.", slowPct = 0.12 },
-		duoPathways = { "dusk_colossus", "rift_walker" },
+		duoPathways = { "dusk_colossus", "rift_walker", "abyssal_maw" },
 		synergyFruits = { "spring", "slip", "gum", "hollow", "puppeteers", "munch", "giraffe" },
 		sequences = {
 			[9] = { title = "Prisoner", moves = { Z = "Shackle Hook", X = "Pent-Up Outburst" } },

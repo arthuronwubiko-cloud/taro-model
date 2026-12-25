@@ -30,6 +30,7 @@ local SINK_DURATION_SEC = 6.0
 local BoatService = {}
 
 local activeBoats: { Model } = {}
+local lastDriver: { [Model]: Player? } = {}
 local cannonCooldowns: { [number]: number } = {}
 local boatsFolder: Folder? = nil
 local initialized = false
@@ -37,6 +38,30 @@ local getSessionFn: ((Player) -> any)? = nil
 
 local function getAllyService(): any?
 	local mod = script.Parent:FindFirstChild("AllyService")
+	if not mod then
+		return nil
+	end
+	local ok, svc = pcall(require, mod)
+	if ok then
+		return svc
+	end
+	return nil
+end
+
+local function getEnemyAIServer(): any?
+	local mod = script.Parent:FindFirstChild("EnemyAIServer")
+	if not mod then
+		return nil
+	end
+	local ok, svc = pcall(require, mod)
+	if ok then
+		return svc
+	end
+	return nil
+end
+
+local function getPlayerDataService(): any?
+	local mod = script.Parent:FindFirstChild("PlayerDataService")
 	if not mod then
 		return nil
 	end
@@ -113,10 +138,14 @@ local function beginSink(boat: Model)
 		return
 	end
 	boat:SetAttribute("Sinking", true)
+	lastDriver[boat] = nil
 	ejectAllSeats(boat)
 
 	local hull = boat.PrimaryPart
 	if hull then
+		pcall(function()
+			hull:SetNetworkOwner(nil)
+		end)
 		local align = hull:FindFirstChild("BuoyancyAlign") :: AlignOrientation?
 		if align then align.Enabled = false end
 		local lv = hull:FindFirstChild("BuoyancyVelocity") :: LinearVelocity?
@@ -181,11 +210,17 @@ local function fireCannonBall(attacker: Player?, origin: Vector3, dir: Vector3, 
 	ball.Material = Enum.Material.Metal
 	ball.Anchored = true
 	ball.CanCollide = false
+	ball.CastShadow = false
 	ball.Position = origin
 	ball.Parent = Workspace
 
 	local pos = origin
-	local vel = dir.Unit * CANNON_SPEED
+	local hullVel = Vector3.zero
+	if sourceBoat and sourceBoat.PrimaryPart then
+		hullVel = sourceBoat.PrimaryPart.AssemblyLinearVelocity
+	end
+	local arcVel = Vector3.new(0, 8, 0)
+	local vel = hullVel + dir.Unit * CANNON_SPEED + arcVel
 	local gravity = Vector3.new(0, -32, 0)
 	local startTick = os.clock()
 
@@ -228,28 +263,44 @@ local function fireCannonBall(attacker: Player?, origin: Vector3, dir: Vector3, 
 			blast.Transparency = 0.25
 			blast.Anchored = true
 			blast.CanCollide = false
+			blast.CastShadow = false
 			blast.Position = impactPos
 			blast.Parent = Workspace
 			task.delay(0.35, function()
 				if blast.Parent then blast:Destroy() end
 			end)
 
-			-- Splash damage to hostile humanoids & enemy boats
+			-- Splash damage to ALL hostile boats within hull-scaled radius
 			for _, otherBoat in ipairs(activeBoats) do
 				if otherBoat ~= sourceBoat and otherBoat.PrimaryPart then
+					local otherTierId = (otherBoat:GetAttribute("BoatTierId") :: string?) or "dinghy"
+					local otherTier = Islands.getBoatTier(otherTierId)
+					local hitRadius = CANNON_SPLASH_RADIUS + math.max(8, otherTier.hullLength * 0.5)
 					local d = (otherBoat.PrimaryPart.Position - impactPos).Magnitude
-					if d <= CANNON_SPLASH_RADIUS + 14 then
+					if d <= hitRadius then
 						BoatService.applyHullDamage(otherBoat, CANNON_BASE_DAMAGE, attacker)
 					end
 				end
 			end
 
+			-- Splash damage to ALL valid hostile humanoids in blast radius (deduped by model)
+			local enemyAISvc = getEnemyAIServer()
+			local damagedModels: { [Model]: boolean } = {}
 			for _, inst in ipairs(Workspace:GetPartBoundsInRadius(impactPos, CANNON_SPLASH_RADIUS)) do
 				local m = inst:FindFirstAncestorOfClass("Model")
-				local hum = m and m:FindFirstChildOfClass("Humanoid")
-				if m and hum and hum.Health > 0 and canDamageTarget(attacker, m) then
-					hum:TakeDamage(CANNON_BASE_DAMAGE)
-					break
+				if m and not damagedModels[m] then
+					local hum = m:FindFirstChildOfClass("Humanoid")
+					if hum and hum.Health > 0 and canDamageTarget(attacker, m) then
+						damagedModels[m] = true
+						local enemyInst = if attacker and enemyAISvc and type(enemyAISvc.getEnemyFromModel) == "function"
+							then enemyAISvc.getEnemyFromModel(m)
+							else nil
+						if attacker and enemyInst and type(enemyAISvc.damageEnemy) == "function" then
+							enemyAISvc.damageEnemy(enemyInst, attacker, CANNON_BASE_DAMAGE, "cannon:naval", false, "Cannon")
+						else
+							hum:TakeDamage(CANNON_BASE_DAMAGE)
+						end
+					end
 				end
 			end
 		end
@@ -280,9 +331,13 @@ local function handleRepair(player: Player, boat: Model)
 	local missing = maxHp - hp
 	local cost = math.max(1, math.ceil((missing / 100) * tier.repairCostPer100Hp))
 
-	local session = if getSessionFn then getSessionFn(player) else nil
-	if session and type(session.verits) == "number" then
-		if session.verits < cost then
+	local pds = getPlayerDataService()
+	local session = if getSessionFn
+		then getSessionFn(player)
+		elseif pds and type(pds.getSession) == "function" then pds.getSession(player)
+		else nil
+	if session and session.profile and type(session.profile.verits) == "number" then
+		if session.profile.verits < cost then
 			local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
 			local toast = remotes and remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
 			if toast then
@@ -290,7 +345,15 @@ local function handleRepair(player: Player, boat: Model)
 			end
 			return
 		end
-		session.verits -= cost
+		session.profile.verits -= cost
+		session.dirty = true
+		if pds then
+			if type(pds.syncPlayer) == "function" then
+				pds.syncPlayer(player)
+			elseif type(pds.syncClient) == "function" then
+				pds.syncClient(player)
+			end
+		end
 	end
 
 	boat:SetAttribute("HullHp", maxHp)
@@ -333,6 +396,20 @@ function BoatService.spawnBoat(tierId: string, spawnCFrame: CFrame, owner: Playe
 	local tier = Islands.getBoatTier(tierId)
 	local model = BoatBuilder.buildBoat(tier, spawnCFrame, owner)
 	model.Parent = ensureBoatsFolder()
+
+	-- Recompute mass-scaled buoyancy forces once welded & parented in Workspace
+	local spawnedHull = model.PrimaryPart
+	if spawnedHull then
+		local mass = math.max(1, spawnedHull.AssemblyMass)
+		local lv = spawnedHull:FindFirstChild("BuoyancyVelocity") :: LinearVelocity?
+		if lv then
+			lv.MaxForce = math.max(320000, mass * 120)
+		end
+		local align = spawnedHull:FindFirstChild("BuoyancyAlign") :: AlignOrientation?
+		if align then
+			align.MaxTorque = math.max(240000, mass * 220)
+		end
+	end
 
 	-- Wire broadside cannon ProximityPrompts
 	for _, inst in ipairs(model:GetDescendants()) do
@@ -419,13 +496,15 @@ function BoatService.init(sessionGetter: ((Player) -> any)?)
 		handleRepair(player, boatModel)
 	end)
 
-	-- 4-point WaveMath buoyancy & steering loop
-	RunService.Heartbeat:Connect(function()
+	-- 4-point WaveMath buoyancy, dt-independent steering & driver network ownership handoff
+	RunService.Heartbeat:Connect(function(dt: number)
+		local safeDt = math.clamp(dt, 0.001, 0.1)
 		local t = Workspace:GetServerTimeNow()
 		for i = #activeBoats, 1, -1 do
 			local boat = activeBoats[i]
 			local hull = boat.PrimaryPart
 			if not boat.Parent or not hull then
+				lastDriver[boat] = nil
 				table.remove(activeBoats, i)
 				continue
 			end
@@ -457,21 +536,44 @@ function BoatService.init(sessionGetter: ((Player) -> any)?)
 
 			local forwardSpeed = 0
 			local steer = 0
+			local turnRateRadPerSec = 1.5
+			local driver: Player? = nil
 			if helm then
 				forwardSpeed = helm.ThrottleFloat * tier.speed
-				steer = -helm.SteerFloat * 1.4
+				steer = -helm.SteerFloat * turnRateRadPerSec
+				local occ = helm.Occupant
+				if occ and occ.Parent then
+					driver = Players:GetPlayerFromCharacter(occ.Parent)
+				end
 			end
 
-			-- Extract yaw only from current orientation
+			-- Hand network ownership to seated driver for responsive steering; return to server when empty
+			if driver ~= lastDriver[boat] then
+				lastDriver[boat] = driver
+				if not hull.Anchored then
+					pcall(function()
+						hull:SetNetworkOwner(driver)
+					end)
+				end
+			end
+
+			-- Extract yaw only from current orientation; framerate-independent dt turn step
 			local _, yaw, _ = cf:ToOrientation()
-			local nextYaw = yaw + steer * 0.025
+			local nextYaw = yaw + steer * safeDt
 			if align then
 				align.CFrame = CFrame.Angles(0, nextYaw, 0) * CFrame.Angles(pitch, 0, roll)
 			end
 			if lv then
 				local look = CFrame.Angles(0, nextYaw, 0).LookVector
 				local vy = math.clamp((targetY - hull.Position.Y) * 6.5, -28, 28)
-				lv.VectorVelocity = Vector3.new(look.X * forwardSpeed, vy, look.Z * forwardSpeed)
+				local driftVel = Vector3.zero
+				if not isCrystal then
+					local attr = boat:GetAttribute("CurrentDriftVel")
+					if typeof(attr) == "Vector3" then
+						driftVel = attr
+					end
+				end
+				lv.VectorVelocity = Vector3.new(look.X * forwardSpeed + driftVel.X, vy, look.Z * forwardSpeed + driftVel.Z)
 			end
 		end
 	end)

@@ -3,12 +3,18 @@
 -- Guarantees every player has AT MOST 1 Active Devil Fruit (no Dark #70 exception)
 -- and AT MOST 1 Active Pathway, plus 4-Slot Hotbar Channeling Isolation.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local PathwaysFolder = Shared:WaitForChild("Pathways")
+local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
+
 export type ExclusivityProfile = {
 	activeDevilFruitId: string?,
 	ownedPermFruits: { [string]: boolean },
 	fruitStorageBag: { [string]: number }, -- Physical un-eaten fruits for Safe-Zone Trading ONLY (zero combat buffs)
 	activePathwayId: string?,              -- nil = "UnawakenedMortal"
 	pathwaySequence: number?,              -- 9..1 (0 = Server AdminWhitelist only)
+	demigodUnlocked: boolean?,             -- Required to advance past Sequence 5 into Seq 4..1
 	masteryArchive: { [string]: number },  -- Preserves earned Mastery per fruit/pathway/weapon ID
 }
 
@@ -100,10 +106,12 @@ function LoadoutExclusivityService.setActivePathway(
 	profile.activePathwayId = pathwayId
 	local savedMastery = profile.masteryArchive["pathway:" .. pathwayId] or 1
 	profile.masteryArchive["pathway:" .. pathwayId] = savedMastery
-	-- Derive Sequence 9..1 from Mastery (+50 Mastery = next Sequence)
-	local seq = math.max(1, 9 - math.floor(savedMastery / 50))
+	-- Derive Sequence 9..1 from Mastery honoring demigodUnlocked (caps at Seq 5 until Ritual is completed)
+	local demigodUnlocked = profile.demigodUnlocked == true
+	local seq = PathwayRegistry.getSequenceFromMastery(savedMastery, demigodUnlocked)
 	profile.pathwaySequence = seq
-	return true, string.format("Bound to Pathway: %s (Sequence %d · Mastery %d).", pathwayId, seq, savedMastery)
+	local capNote = if savedMastery >= 200 and not demigodUnlocked then " [Capped at Seq 5: Demigod Ritual required]" else ""
+	return true, string.format("Bound to Pathway: %s (Sequence %d · Mastery %d).%s", pathwayId, seq, savedMastery, capNote)
 end
 
 -- Complete Pathway Reset to UnawakenedMortal (Pathway Eraser NPC on #22 Calderón's Graveyard, Day 2)

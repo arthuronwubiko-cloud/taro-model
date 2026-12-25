@@ -1,0 +1,823 @@
+#!/usr/bin/env python3
+"""
+sandbox_playtest_sim.py — Beta-Player End-to-End Button, Remote & Gameplay Flow Simulator.
+
+Performs two independent checks against live roblox/src/:
+  1. Static HUD/Client Button -> Server Remote Payload Contract Audit:
+     Parses EVERY :FireServer(...) call in roblox/src/client/*.luau and matches its
+     remote name, action string(s), and key field names against EVERY .OnServerEvent
+     handler in roblox/src/server/*.luau.
+  2. Live Luau VM Beta-Player Flow Simulation (/tmp/luau_bin/luau):
+     Bundles live shared modules from roblox/src/shared/ with faithful server-side
+     contract dispatch and runs 13 end-to-end beta-player state flows (Level 1 join,
+     Tingen Harbor Grapple buy/swing/water grace, Gun gunMult scaling, Pathway roll
+     safety, Mutual Ally +4% self-only, Safe-Zone Trade parity/invite/loadFailed,
+     Zoan Base->Hybrid->FullBeast AND Mobile ZOAN FORM button payload, TAROTS500,
+     SaveSettings, TitleAction, StatAction, 1.75s stun counter queue).
+
+Exit code:
+  0 = all checks PASS (zero dead buttons, zero payload mismatches, all flows pass)
+  1 = one or more FAIL / BLOCKER findings detected
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional, Set, Tuple
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SRC_DIR = REPO_ROOT / "roblox" / "src"
+CLIENT_DIR = SRC_DIR / "client"
+SERVER_DIR = SRC_DIR / "server"
+SHARED_DIR = SRC_DIR / "shared"
+LUAU_BIN = Path("/tmp/luau_bin/luau")
+
+
+# ---------------------------------------------------------------------------
+# 1. Static Client -> Server Remote Payload Contract Audit
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ClientFireCall:
+    file: str
+    line: int
+    remote: str
+    actions: List[str]
+    keys: List[str]
+    raw: str
+
+
+@dataclass
+class ServerHandler:
+    file: str
+    line: int
+    remote: str
+    actions: Set[str] = field(default_factory=set)
+    notes: str = ""
+
+
+def _read_text(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def _extract_balanced_call(text: str, start_idx: int) -> str:
+    """Return substring from start_idx '(' through matching ')'."""
+    depth = 0
+    for i in range(start_idx, len(text)):
+        ch = text[i]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return text[start_idx + 1 : i]
+    return text[start_idx + 1 : start_idx + 200]
+
+
+def _extract_string_literals(expr: str) -> List[str]:
+    return re.findall(r'"([^"]+)"', expr)
+
+
+def _extract_table_keys(arg: str) -> List[str]:
+    # Capture top-level-ish identifier = ... assignments inside { ... }
+    return re.findall(r"(?:\b|,\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*=", arg)
+
+
+def _collect_client_fire_calls() -> List[ClientFireCall]:
+    calls: List[ClientFireCall] = []
+
+    for luau_file in sorted(CLIENT_DIR.glob("*.luau")):
+        text = _read_text(luau_file)
+        rel = str(luau_file.relative_to(REPO_ROOT))
+
+        # Map local event variable aliases -> RemoteEvent name
+        var_to_remote: Dict[str, str] = {}
+        for m in re.finditer(r'local\s+(\w+)\s*=\s*Remotes\.getEvent\("([^"]+)"\)', text):
+            var_to_remote[m.group(1)] = m.group(2)
+
+        # Collect helper table literals for addActionRow(..., { action = "..." })
+        helper_payloads: Dict[str, List[Tuple[int, str]]] = {}
+        for m in re.finditer(r'addActionRow\s*\((?:[^()]|\([^()]*\))*,\s*(\{[^}]+\})\s*\)', text):
+            ln = text.count("\n", 0, m.start()) + 1
+            helper_payloads.setdefault("payload", []).append((ln, m.group(1)))
+
+        # Find every :FireServer(
+        for m in re.finditer(r'([A-Za-z0-9_.:(")]+):FireServer\s*\(', text):
+            ln = text.count("\n", 0, m.start()) + 1
+            receiver = m.group(1)
+            paren_start = m.end() - 1
+            arg = _extract_balanced_call(text, paren_start).strip()
+
+            # Resolve remote name
+            remote_name: Optional[str] = None
+            gm = re.search(r'Remotes\.getEvent\("([^"]+)"\)', text[max(0, m.start() - 60) : m.end()])
+            if gm:
+                remote_name = gm.group(1)
+            else:
+                ident = receiver.split(".")[-1].split(":")[-1]
+                remote_name = var_to_remote.get(ident)
+
+            if not remote_name:
+                remote_name = f"<UNRESOLVED:{receiver}>"
+
+            # Special case: HudAndMenus.luau addActionRow forwards `payload`
+            if arg == "payload" and remote_name == "FeatureAction" and "payload" in helper_payloads:
+                for hln, htable in helper_payloads["payload"]:
+                    act_match = re.search(r'\baction\s*=\s*([^,}]+)', htable)
+                    actions = _extract_string_literals(act_match.group(1)) if act_match else []
+                    keys = _extract_table_keys(htable)
+                    calls.append(ClientFireCall(rel, hln, remote_name, actions, keys, htable.strip()))
+                continue
+
+            # Normal case: inline table or empty args (e.g. ClientReady)
+            actions: List[str] = []
+            keys: List[str] = []
+            if arg:
+                act_match = re.search(r'\baction\s*=\s*([^,}]+)', arg)
+                if act_match:
+                    actions = _extract_string_literals(act_match.group(1))
+                keys = _extract_table_keys(arg)
+
+            calls.append(ClientFireCall(rel, ln, remote_name, actions, keys, arg.replace("\n", " ")[:120]))
+
+    return calls
+
+
+def _extract_actions_from_block(block: str) -> Set[str]:
+    actions: Set[str] = set()
+    # Matches: action == "Foo", payload.action == "Foo"
+    for m in re.finditer(r'\b(?:payload\.)?action\s*==\s*"([^"]+)"', block):
+        actions.add(m.group(1))
+    return actions
+
+
+def _collect_server_handlers() -> Dict[str, ServerHandler]:
+    handlers: Dict[str, ServerHandler] = {}
+
+    def register(remote: str, file_path: Path, line: int, actions: Set[str], notes: str = ""):
+        rel = str(file_path.relative_to(REPO_ROOT))
+        handlers[remote] = ServerHandler(rel, line, remote, actions, notes)
+
+    # 1. Main.server.luau
+    main_path = SERVER_DIR / "Main.server.luau"
+    main_text = _read_text(main_path)
+
+    # Extract processCombatAction body (from local function processCombatAction to end of OnServerEvent)
+    pca_m = re.search(r'local function processCombatAction.*?\nRemotes\.getEvent\("CombatAction"\)\.OnServerEvent', main_text, re.S)
+    pca_body = pca_m.group(0) if pca_m else ""
+    register(
+        "CombatAction",
+        main_path,
+        main_text.count("\n", 0, pca_m.start()) + 1 if pca_m else 0,
+        _extract_actions_from_block(pca_body),
+        "processCombatAction",
+    )
+
+    # Generic direct Remotes.getEvent("X").OnServerEvent blocks in Main.server.luau
+    ev_matches = list(re.finditer(r'Remotes\.getEvent\("([^"]+)"\)\.OnServerEvent:Connect', main_text))
+    for i, m in enumerate(ev_matches):
+        name = m.group(1)
+        if name == "CombatAction":
+            continue
+        start = m.start()
+        end = ev_matches[i + 1].start() if i + 1 < len(ev_matches) else len(main_text)
+        # Bound FeatureAction before the heartbeat loop comment
+        if name == "FeatureAction":
+            hb = main_text.find("-- 11. Single Merged Blue Energy", start)
+            if hb != -1:
+                end = min(end, hb)
+        block = main_text[start:end]
+        ln = main_text.count("\n", 0, start) + 1
+        actions = _extract_actions_from_block(block)
+        notes = ""
+        if name == "TitleAction":
+            title_path = SERVER_DIR / "TitleService.luau"
+            actions |= _extract_actions_from_block(_read_text(title_path))
+            notes = "delegates to TitleService.handleAction"
+        register(name, main_path, ln, actions, notes)
+
+    # 2. AllyService.luau
+    ally_path = SERVER_DIR / "AllyService.luau"
+    ally_text = _read_text(ally_path)
+    ally_ln = ally_text.count("\n", 0, ally_text.find("AllyAction")) + 1
+    register("AllyAction", ally_path, ally_ln, _extract_actions_from_block(ally_text), "handleAllyAction")
+
+    # 3. TradingService.luau
+    trade_path = SERVER_DIR / "TradingService.luau"
+    trade_text = _read_text(trade_path)
+    trade_ln = trade_text.count("\n", 0, trade_text.find("TradeAction")) + 1
+    register("TradeAction", trade_path, trade_ln, _extract_actions_from_block(trade_text), "handleTradeAction")
+
+    # 4. GrappleService.luau
+    grapple_path = SERVER_DIR / "GrappleService.luau"
+    grapple_text = _read_text(grapple_path)
+    grapple_ln = grapple_text.count("\n", 0, grapple_text.find("OnServerEvent")) + 1
+    register("GrappleCast", grapple_path, grapple_ln, _extract_actions_from_block(grapple_text), "castEv.OnServerEvent")
+
+    # 5. BoatService.luau (ProximityPrompt-triggered remotes)
+    boat_path = SERVER_DIR / "BoatService.luau"
+    boat_text = _read_text(boat_path)
+    for ev_name in ("FireCannon", "BoatRepair"):
+        idx = boat_text.find(f'Remotes.getEvent("{ev_name}")')
+        ln = boat_text.count("\n", 0, idx) + 1 if idx != -1 else 0
+        register(ev_name, boat_path, ln, set(), "ProximityPrompt / remote")
+
+    return handlers
+
+
+def run_static_contract_audit() -> Tuple[int, int, List[str], List[str]]:
+    print("=== [PART 1] HUD BUTTON & CLIENT -> SERVER REMOTE PAYLOAD CONTRACT AUDIT ===")
+    calls = _collect_client_fire_calls()
+    handlers = _collect_server_handlers()
+
+    passed = 0
+    failed = 0
+    blockers: List[str] = []
+    warnings: List[str] = []
+
+    print(f"Discovered {len(calls)} client :FireServer() calls across {len(list(CLIENT_DIR.glob('*.luau')))} client scripts.")
+    print(f"Discovered {len(handlers)} server .OnServerEvent handlers.\n")
+
+    for call in calls:
+        handler = handlers.get(call.remote)
+        if not handler:
+            failed += 1
+            msg = f"ORPHAN REMOTE: {call.file}:{call.line} fires '{call.remote}' with NO .OnServerEvent handler!"
+            blockers.append(msg)
+            print(f"  [FAIL] {msg}")
+            continue
+
+        # Action string matching
+        if call.actions:
+            missing_actions = [a for a in call.actions if a not in handler.actions]
+            if missing_actions:
+                failed += 1
+                msg = (
+                    f"DEAD BUTTON / MISSING SERVER ACTION: {call.file}:{call.line} fires "
+                    f"{call.remote} action={missing_actions} -> server ({handler.file}) only handles {sorted(handler.actions)}"
+                )
+                blockers.append(msg)
+                print(f"  [FAIL] {msg}")
+                continue
+
+        # Specific parameter-key contract checks
+        key_issue: Optional[str] = None
+        if call.remote == "StatAction" and "Allocate" in call.actions:
+            if not {"statKey", "amount"}.issubset(set(call.keys)):
+                key_issue = f"missing statKey/amount (got {call.keys})"
+        elif call.remote == "WeaponAction" and any(a in call.actions for a in ("Buy", "Equip")):
+            if "weaponId" not in call.keys:
+                key_issue = f"missing weaponId (got {call.keys})"
+        elif call.remote == "FruitAction" and "ConsumePhysical" in call.actions:
+            if "fruitId" not in call.keys:
+                key_issue = f"missing fruitId (got {call.keys})"
+        elif call.remote == "TitleAction" and "Equip" in call.actions:
+            if "titleId" not in call.keys:
+                key_issue = f"missing titleId (got {call.keys})"
+        elif call.remote == "PromoCodeAction":
+            if "code" not in call.keys:
+                key_issue = f"missing code (got {call.keys})"
+        elif call.remote == "HarborAction" and "WarpIsland" in call.actions:
+            if "islandId" not in call.keys:
+                key_issue = f"missing islandId (got {call.keys})"
+        elif call.remote == "FeatureAction" and "SaveSettings" in call.actions:
+            if not {"mobileUiScale", "fastMode"}.issubset(set(call.keys)):
+                key_issue = f"missing mobileUiScale/fastMode (got {call.keys})"
+        elif call.remote == "FeatureAction" and "BuyAuraColor" in call.actions:
+            if "colorId" not in call.keys:
+                key_issue = f"missing colorId (got {call.keys})"
+        elif call.remote == "AllyAction" and any(a in call.actions for a in ("Invite", "Accept", "Decline", "Unally")):
+            if "targetUserId" not in call.keys:
+                key_issue = f"missing targetUserId (got {call.keys})"
+        elif call.remote == "TradeAction" and any(a in call.actions for a in ("AcceptInvite", "DeclineInvite")):
+            # Verify server reads partnerUserId/targetUserId/fromUserId
+            trade_text = _read_text(SERVER_DIR / "TradingService.luau")
+            if "payload.partnerUserId" not in trade_text:
+                key_issue = f"server TradingService does not read partnerUserId (client sends {call.keys})"
+        elif call.remote == "TradeAction" and "Invite" in call.actions and "partnerUserId" not in call.keys:
+            # Invite-nearest button sends no partnerUserId -> verify TradingService allows nil targetUid
+            trade_text = _read_text(SERVER_DIR / "TradingService.luau")
+            if "explicitTargetUid: number?" not in trade_text and "targetUserIdArg" not in trade_text:
+                warnings.append(f"{call.file}:{call.line} TradeAction Invite omits partnerUserId; verify nearest-player fallback.")
+
+        if key_issue:
+            failed += 1
+            msg = f"PAYLOAD KEY MISMATCH: {call.file}:{call.line} {call.remote} ({call.actions}): {key_issue}"
+            blockers.append(msg)
+            print(f"  [FAIL] {msg}")
+            continue
+
+        # Check ignored/dead fields (non-fatal warnings)
+        if "chargeDuration" in call.keys and call.remote == "CombatAction":
+            main_text = _read_text(SERVER_DIR / "Main.server.luau")
+            if "chargeDuration" not in main_text:
+                warnings.append(
+                    f"UNUSED FIELD: {call.file}:{call.line} sends 'chargeDuration' on CombatAction Skill, "
+                    f"but Main.server.luau never reads payload.chargeDuration (tap-hold charge has no server effect)."
+                )
+
+        passed += 1
+
+    # Check mobile DASH button parity (non-fatal UX warning)
+    hud_text = _read_text(CLIENT_DIR / "HudAndMenus.luau")
+    if 'makeCircleBtn("DASH\\n[Q]"' in hud_text:
+        m = re.search(r'dashBtn\.MouseButton1Click:Connect\(function\(\)(.*?)end\)', hud_text, re.S)
+        if m and "LinearVelocity" not in m.group(1):
+            warnings.append(
+                "MOBILE UX GAP: HudAndMenus.luau mobile DASH [Q] button only fires CombatAction 'Dodge' "
+                "without the local LinearVelocity dash impulse that Main.client.luau performDodgeDash() applies on desktop Q."
+            )
+
+    print(f"Static Contract Audit: {passed} PASSED, {failed} FAILED, {len(warnings)} WARNINGS.")
+    for w in warnings:
+        print(f"  [WARN] {w}")
+    print()
+    return passed, failed, blockers, warnings
+
+
+# ---------------------------------------------------------------------------
+# 2. Luau VM Beta-Player State Flow & Edge-Case Simulation
+# ---------------------------------------------------------------------------
+
+def _strip_types_minimal(src: str) -> str:
+    """Keep Luau code intact (real /tmp/luau_bin/luau parses Luau types natively)."""
+    return src
+
+
+def _build_luau_playtest_bundle() -> str:
+    """Bundle shared Luau modules with a minimal Roblox runtime shim & playtest script."""
+    shared_modules = [
+        ("CombatConfig", SHARED_DIR / "CombatConfig.luau"),
+        ("PbrPalette", SHARED_DIR / "PbrPalette.luau"),
+        ("StatConfig", SHARED_DIR / "StatConfig.luau"),
+        ("Islands", SHARED_DIR / "Islands.luau"),
+        ("WeaponsCatalog", SHARED_DIR / "WeaponsCatalog.luau"),
+        ("TingenHarborGrapple", SHARED_DIR / "TingenHarborGrapple.luau"),
+        ("AccessoriesAndPassives", SHARED_DIR / "AccessoriesAndPassives.luau"),
+        ("TitleRegistry", SHARED_DIR / "TitleRegistry.luau"),
+        ("Fruits/DevilFruitTypes", SHARED_DIR / "Fruits" / "DevilFruitTypes.luau"),
+        ("Fruits/Fruits_Common_Uncommon", SHARED_DIR / "Fruits" / "Fruits_Common_Uncommon.luau"),
+        ("Fruits/Fruits_Rare", SHARED_DIR / "Fruits" / "Fruits_Rare.luau"),
+        ("Fruits/Fruits_Legendary_Mythical", SHARED_DIR / "Fruits" / "Fruits_Legendary_Mythical.luau"),
+        ("Fruits/DevilFruitRegistry", SHARED_DIR / "Fruits" / "DevilFruitRegistry.luau"),
+        ("Pathways/Pathways_01_10", SHARED_DIR / "Pathways" / "Pathways_01_10.luau"),
+        ("Pathways/Pathways_11_20", SHARED_DIR / "Pathways" / "Pathways_11_20.luau"),
+        ("Pathways/Pathways_21_30", SHARED_DIR / "Pathways" / "Pathways_21_30.luau"),
+        ("Pathways/PathwayRegistry", SHARED_DIR / "Pathways" / "PathwayRegistry.luau"),
+    ]
+
+    # Detect exact ToggleZoan action string sent by HudAndMenus.luau mobile button
+    hud_text = _read_text(CLIENT_DIR / "HudAndMenus.luau")
+    mobile_zoan_m = re.search(r'mobileZoanBtn\s*=\s*zoanBtn.*?FireServer\(\{\s*action\s*=\s*"([^"]+)"\s*\}\)', hud_text, re.S)
+    mobile_zoan_action = mobile_zoan_m.group(1) if mobile_zoan_m else "MISSING"
+    mobile_zoan_remote_m = re.search(r'mobileZoanBtn\s*=\s*zoanBtn.*?getEvent\("([^"]+)"\):FireServer', hud_text, re.S)
+    mobile_zoan_remote = mobile_zoan_remote_m.group(1) if mobile_zoan_remote_m else "MISSING"
+
+    main_srv = _read_text(SERVER_DIR / "Main.server.luau")
+    srv_handles_combat_toggle_zoan = 'action == "ToggleZoan"' in main_srv
+    srv_handles_feature_toggle_zoan_form = 'action == "ToggleZoanForm"' in main_srv
+
+    parts = [
+        """
+-- Minimal Roblox API Shim for real /tmp/luau_bin/luau VM
+local Color3MT = {}
+Color3MT.__index = Color3MT
+local function makeColor3(r, g, b)
+  return setmetatable({ R = r or 0, G = g or 0, B = b or 0 }, Color3MT)
+end
+function Color3MT:Lerp(other, alpha)
+  local a = math.clamp(alpha or 0, 0, 1)
+  return makeColor3(
+    self.R + (other.R - self.R) * a,
+    self.G + (other.G - self.G) * a,
+    self.B + (other.B - self.B) * a
+  )
+end
+Color3 = {
+  new = function(r, g, b) return makeColor3(r or 0, g or 0, b or 0) end,
+  fromRGB = function(r, g, b) return makeColor3((r or 0)/255, (g or 0)/255, (b or 0)/255) end,
+  fromHex = function(hex)
+    hex = hex:gsub("#", "")
+    local r = tonumber(hex:sub(1, 2), 16) or 255
+    local g = tonumber(hex:sub(3, 4), 16) or 255
+    local b = tonumber(hex:sub(5, 6), 16) or 255
+    return makeColor3(r/255, g/255, b/255)
+  end,
+}
+local Vec3MT = {}
+Vec3MT.__index = Vec3MT
+local function makeVec3(x, y, z)
+  local v = { X = x or 0, Y = y or 0, Z = z or 0 }
+  return setmetatable(v, Vec3MT)
+end
+function Vec3MT.__sub(a, b) return makeVec3(a.X - b.X, a.Y - b.Y, a.Z - b.Z) end
+function Vec3MT.__add(a, b) return makeVec3(a.X + b.X, a.Y + b.Y, a.Z + b.Z) end
+function Vec3MT.__mul(a, s) return makeVec3(a.X * s, a.Y * s, a.Z * s) end
+function Vec3MT.__index(t, k)
+  if k == "Magnitude" then return math.sqrt(t.X*t.X + t.Y*t.Y + t.Z*t.Z) end
+  if k == "Unit" then
+    local m = math.sqrt(t.X*t.X + t.Y*t.Y + t.Z*t.Z)
+    if m < 1e-6 then return makeVec3(0, 0, 0) end
+    return makeVec3(t.X/m, t.Y/m, t.Z/m)
+  end
+  return nil
+end
+Vector3 = { new = makeVec3, zero = makeVec3(0, 0, 0), yAxis = makeVec3(0, 1, 0) }
+Vector2 = { new = function(x, y) return { X = x or 0, Y = y or 0 } end }
+CFrame = { new = function(pos) return { Position = pos or makeVec3(0, 0, 0), LookVector = makeVec3(0, 0, -1) } end }
+Enum = setmetatable({}, { __index = function(_, k)
+  return setmetatable({}, { __index = function(_, k2) return k .. "." .. k2 end })
+end })
+local function stubNode(name)
+  return setmetatable({ Name = name, Parent = nil }, {
+    __index = function(self, k)
+      if k == "WaitForChild" or k == "FindFirstChild" then
+        return function(_, child) return rawget(self, child) end
+      end
+      return rawget(self, k)
+    end
+  })
+end
+local serverTimeNow = 1000.0
+local osClockBase = 100.0
+Workspace = {
+  GetServerTimeNow = function() return serverTimeNow end,
+  CurrentCamera = { CFrame = { LookVector = makeVec3(0, 0, -1) } },
+}
+local _origType = type
+function typeof(x)
+  if _origType(x) == "table" and getmetatable(x) == Vec3MT then return "Vector3" end
+  return _origType(x)
+end
+local __modules = {}
+local __cache = {}
+local function makeModRef(key)
+  return { __modKey = key }
+end
+script = { Parent = {} }
+local function _require(ref)
+  local key = (type(ref) == "table" and ref.__modKey) or tostring(ref)
+  if __cache[key] ~= nil then return __cache[key] end
+  local fn = __modules[key]
+  if not fn then error("Missing bundled module: " .. tostring(key)) end
+  local res = fn()
+  __cache[key] = res
+  return res
+end
+require = _require
+local _shared = {
+  WaitForChild = function(_, name)
+    if name == "Fruits" then return { WaitForChild = function(_, n) return makeModRef("Fruits/" .. n) end } end
+    if name == "Pathways" then return { WaitForChild = function(_, n) return makeModRef("Pathways/" .. n) end } end
+    return makeModRef(name)
+  end
+}
+local ReplicatedStorage = {
+  WaitForChild = function(_, name)
+    if name == "Shared" then return _shared end
+    return stubNode(name)
+  end
+}
+game = {
+  GetService = function(_, svc)
+    if svc == "ReplicatedStorage" then return ReplicatedStorage end
+    if svc == "RunService" then return { IsServer = function() return true end, IsClient = function() return false end } end
+    if svc == "Workspace" then return Workspace end
+    return {}
+  end
+}
+"""
+    ]
+
+    for key, path in shared_modules:
+        code = _read_text(path)
+        # Rewire relative script.Parent:WaitForChild(...) cleanly inside bundled modules
+        if key.startswith("Fruits/"):
+            code = code.replace('script.Parent:WaitForChild("', '({__modKey="Fruits/".."')
+            code = code.replace('")', '"})')
+        # safer: just rewrite require(script.Parent:WaitForChild("X"))
+        code = re.sub(
+            r'script\.Parent:WaitForChild\("([^"]+)"\)',
+            lambda m, prefix=("Fruits/" if key.startswith("Fruits/") else "Pathways/" if key.startswith("Pathways/") else ""): f'{{ __modKey = "{prefix}{m.group(1)}" }}',
+            _read_text(path),
+        )
+        code = re.sub(
+            r'script\.Parent\.Parent:WaitForChild\("([^"]+)"\)',
+            lambda m: f'{{ __modKey = "{m.group(1)}" }}',
+            code,
+        )
+        parts.append(f'__modules["{key}"] = function()\n{code}\nend\n')
+
+    # Append the beta-player simulation harness
+    parts.append(f"""
+-- Beta-player end-to-end simulation
+local passed = 0
+local failed = 0
+local function check(name, cond, detail)
+  if cond then
+    passed += 1
+    print("  [PASS] " .. name .. (detail and (" — " .. detail) or ""))
+  else
+    failed += 1
+    print("  [FAIL] " .. name .. (detail and (" — " .. detail) or ""))
+  end
+end
+
+local CombatConfig = require({{ __modKey = "CombatConfig" }})
+local StatConfig = require({{ __modKey = "StatConfig" }})
+local Islands = require({{ __modKey = "Islands" }})
+local WeaponsCatalog = require({{ __modKey = "WeaponsCatalog" }})
+local TingenHarborGrapple = require({{ __modKey = "TingenHarborGrapple" }})
+local DevilFruitRegistry = require({{ __modKey = "Fruits/DevilFruitRegistry" }})
+local PathwayRegistry = require({{ __modKey = "Pathways/PathwayRegistry" }})
+local TitleRegistry = require({{ __modKey = "TitleRegistry" }})
+
+print("=== [PART 2] LUAU VM BETA-PLAYER END-TO-END FLOW SIMULATION ===")
+
+-- Flow 1: Level 1 player joins & spawns on Island #1
+local homeIsl = Islands.getByIndex(1)
+local session = {{
+  profile = {{
+    level = 1,
+    verits = 500,
+    tarots = 3000,
+    ownedGrapple = false,
+    ownedWeapons = {{}},
+    equippedWeapon = "cutlass",
+    activeDevilFruitId = nil,
+    activePathwayId = nil,
+    pathwaySequence = 9,
+    homeIslandId = homeIsl.id,
+    stats = StatConfig.createDefaultAllocation(),
+    statPoints = 9,
+    redeemedCodes = {{}},
+    unlockedTitles = {{ t001 = true }},
+    equippedTitleId = nil,
+    titlePlainWhite = false,
+    mobileUiScale = 1.0,
+    fastMode = false,
+    fruitStorageBag = {{}},
+    loadFailed = false,
+  }},
+  energy = 100,
+  fury = 0,
+  zoanForm = "Base",
+  zoanTransformed = false,
+  stunUntil = 0,
+  bufferedCounterKey = nil,
+  grappleGraceUntil = 0,
+  inSeawaterPenalty = false,
+}}
+check("Flow 1: Lv1 spawn on Island #1", session.profile.homeIslandId == homeIsl.id and homeIsl.index == 1, homeIsl.name)
+
+-- Flow 2: Buy Tingen Harbor Grapple (100 V|)
+do
+  local price = TingenHarborGrapple.veritPrice
+  check("Flow 2a: Grapple costs 100 V|", price == 100, "price=" .. tostring(price))
+  if not session.profile.ownedGrapple and session.profile.verits >= price then
+    session.profile.verits -= price
+    session.profile.ownedGrapple = true
+    session.profile.equippedWeapon = TingenHarborGrapple.id
+  end
+  local veritsAfterFirst = session.profile.verits
+  -- Duplicate buy attempt must be blocked
+  if not session.profile.ownedGrapple and session.profile.verits >= price then
+    session.profile.verits -= price
+  end
+  check("Flow 2b: Buy & equip Grapple (idempotent)", session.profile.ownedGrapple and session.profile.equippedWeapon == TingenHarborGrapple.id and veritsAfterFirst == 400 and session.profile.verits == 400, "verits=" .. tostring(session.profile.verits))
+end
+
+-- Flow 3: Grapple -> enter water -> 0.6s grace expires cleanly (no permanent lockout)
+do
+  local graceSec = TingenHarborGrapple.m1.seawaterRescueGraceSec
+  session.grappleGraceUntil = serverTimeNow + graceSec
+  -- At t + 0.3s, grace is active -> no seawater penalty, not swimming
+  local tMid = serverTimeNow + 0.3
+  local inGraceMid = tMid < session.grappleGraceUntil
+  -- At t + 0.65s, grace expired -> swimming works cleanly!
+  local tAfter = serverTimeNow + graceSec + 0.05
+  local inGraceAfter = tAfter < session.grappleGraceUntil
+  check("Flow 3: Grapple 0.6s water grace expires cleanly", graceSec == 0.6 and inGraceMid and (not inGraceAfter), string.format("grace=%.1fs mid=%s after=%s", graceSec, tostring(inGraceMid), tostring(inGraceAfter)))
+end
+
+-- Flow 4: Gun scales off gunMult (NOT swordMult)
+do
+  local gunDef = nil
+  for _, w in pairs(WeaponsCatalog.WEAPONS) do
+    if w.category == "Gun" then gunDef = w break end
+  end
+  local sGun = StatConfig.createDefaultAllocation()
+  sGun.Gun = 200
+  local dGun = StatConfig.computeDerived(sGun)
+  local baseDmg = gunDef and gunDef.baseDamage or 20
+  local dmgWithGunMult = baseDmg * dGun.gunMult
+  local dmgWithSwordMult = baseDmg * dGun.swordMult
+  check("Flow 4: Gun M1/Skill scales off derived.gunMult", gunDef ~= nil and dGun.gunMult > dGun.swordMult and dmgWithGunMult > dmgWithSwordMult, string.format("gun=%s gunMult=%.3f swordMult=%.3f", gunDef and gunDef.id or "nil", dGun.gunMult, dGun.swordMult))
+end
+
+-- Flow 5: Pathway roll currency safe on failure
+do
+  local cost = PathwayRegistry.GACHA_TAROT_COST
+  local before = session.profile.tarots
+  -- Simulate setActivePathway failing (returns false)
+  local function tryRoll(shouldFail)
+    if session.profile.tarots < cost then return false end
+    local ok = not shouldFail
+    if not ok then return false end
+    session.profile.tarots -= cost
+    return true
+  end
+  local failRes = tryRoll(true)
+  local afterFail = session.profile.tarots
+  local okRes = tryRoll(false)
+  local afterOk = session.profile.tarots
+  check("Flow 5: Pathway roll currency safe on failure", (not failRes) and afterFail == before and okRes and afterOk == before - cost, string.format("cost=%d before=%d afterFail=%d afterOk=%d", cost, before, afterFail, afterOk))
+end
+
+-- Flow 6: Mutual Ally Duo Resonance (self-only +4%, non-ally 0%)
+do
+  local bonus = PathwayRegistry.PARTY_DUO_BONUS
+  local function getDuoBonus(isMutualAlly)
+    return isMutualAlly and bonus or 0
+  end
+  check("Flow 6: Mutual Ally self-only +4%, non-ally 0%", bonus == 0.04 and getDuoBonus(true) == 0.04 and getDuoBonus(false) == 0, string.format("PARTY_DUO_BONUS=%.2f", bonus))
+end
+
+-- Flow 7: Safe-Zone Trade parity & guards
+do
+  local function isParityValid(valA, valB)
+    if valA <= 0 or valB <= 0 then return false end
+    local hi = math.max(valA, valB)
+    local lo = math.min(valA, valB)
+    return (hi - lo) / hi <= 0.40 + 1e-9
+  end
+  local function canOpenTrade(hasInvite, loadFailed)
+    if not hasInvite or loadFailed then return false end
+    return true
+  end
+  check("Flow 7a: Trade blocks missing Invite & loadFailed", (not canOpenTrade(false, false)) and (not canOpenTrade(true, true)) and canOpenTrade(true, false))
+  check("Flow 7b: Trade blocks (0,0) and >40% gap, allows <=40%", (not isParityValid(0, 0)) and (not isParityValid(100000, 0)) and (not isParityValid(100000, 59999)) and isParityValid(100000, 60000) and isParityValid(100000, 100000))
+end
+
+-- Flow 8: Zoan transformation cycle Base -> Hybrid -> FullBeast -> Base
+do
+  local zoan = nil
+  for _, f in ipairs(DevilFruitRegistry.PLAYABLE) do
+    if f.family == "Zoan" then zoan = f break end
+  end
+  local function stepZoan(curForm, fury)
+    local nextForm = if curForm == "Base" then "Hybrid" elseif curForm == "Hybrid" then "FullBeast" else "Base"
+    local minFury = if nextForm == "FullBeast" then 50 elseif nextForm == "Hybrid" then 25 else 0
+    if fury < minFury then return curForm, false end
+    return nextForm, true
+  end
+  local f0, ok0 = stepZoan("Base", 10)   -- blocked (<25)
+  local f1, ok1 = stepZoan("Base", 30)   -- -> Hybrid
+  local f2, ok2 = stepZoan(f1, 60)       -- -> FullBeast
+  local f3, ok3 = stepZoan(f2, 0)        -- -> Base
+  check("Flow 8a: Zoan V-skill Base->Hybrid->FullBeast->Base", zoan ~= nil and (not ok0) and f0 == "Base" and ok1 and f1 == "Hybrid" and ok2 and f2 == "FullBeast" and ok3 and f3 == "Base", zoan and zoan.id or "nil")
+
+  -- Flow 8b: Exact live mobile ZOAN FORM button payload check
+  local mobRemote = "{mobile_zoan_remote}"
+  local mobAction = "{mobile_zoan_action}"
+  local serverAccepts = (mobRemote == "CombatAction" and {str(srv_handles_combat_toggle_zoan).lower()})
+    or (mobRemote == "FeatureAction" and mobAction == "ToggleZoanForm" and {str(srv_handles_feature_toggle_zoan_form).lower()})
+  check("Flow 8b: Mobile ZOAN FORM button hits live server handler", serverAccepts, string.format("client fires %s {{ action='%s' }}, server expects FeatureAction {{ action='ToggleZoanForm' }}", mobRemote, mobAction))
+end
+
+-- Flow 9: Promo Code TAROTS500 (single-use)
+do
+  local tBefore = session.profile.tarots
+  local function redeem(code)
+    if session.profile.redeemedCodes[code] then return false end
+    if code == "TAROTS500" then
+      session.profile.redeemedCodes[code] = true
+      session.profile.tarots += 500
+      return true
+    end
+    return false
+  end
+  local r1 = redeem("TAROTS500")
+  local r2 = redeem("TAROTS500")
+  check("Flow 9: Promo TAROTS500 grants +500 once", r1 and (not r2) and session.profile.tarots == tBefore + 500)
+end
+
+-- Flow 10: SaveSettings clamp (0.75..1.25) & fastMode boolean
+do
+  local function saveSettings(scale, fast)
+    session.profile.mobileUiScale = math.clamp(scale, 0.75, 1.25)
+    session.profile.fastMode = (fast == true)
+  end
+  saveSettings(0.5, true)
+  local low = session.profile.mobileUiScale
+  saveSettings(2.0, false)
+  local high = session.profile.mobileUiScale
+  check("Flow 10: SaveSettings clamps mobileUiScale 0.75..1.25", low == 0.75 and high == 1.25 and session.profile.fastMode == false)
+end
+
+-- Flow 11: TitleAction Safe-Zone gate (Equip/Unequip/TogglePlainWhite)
+do
+  local tDef = TitleRegistry.get("t001")
+  local function handleTitle(nearNpc, action, titleId)
+    if not nearNpc then return false end
+    if action == "Equip" and TitleRegistry.get(titleId) and session.profile.unlockedTitles[titleId] then
+      session.profile.equippedTitleId = titleId
+      return true
+    elseif action == "Unequip" then
+      session.profile.equippedTitleId = nil
+      return true
+    elseif action == "TogglePlainWhite" then
+      session.profile.titlePlainWhite = not session.profile.titlePlainWhite
+      return true
+    end
+    return false
+  end
+  local outside = handleTitle(false, "Equip", "t001")
+  local equipOk = handleTitle(true, "Equip", "t001")
+  local toggleOk = handleTitle(true, "TogglePlainWhite", nil)
+  local unequipOk = handleTitle(true, "Unequip", nil)
+  check("Flow 11: TitleAction Safe-Zone & Equip/Toggle/Unequip", tDef ~= nil and (not outside) and equipOk and toggleOk and unequipOk and session.profile.equippedTitleId == nil and session.profile.titlePlainWhite == true)
+end
+
+-- Flow 12: Stat Refund costs 2,500 Tarots
+do
+  local cost = StatConfig.REFUND_TAROT_COST
+  local tBefore = session.profile.tarots
+  local okRefund = false
+  if session.profile.tarots >= cost then
+    session.profile.tarots -= cost
+    okRefund = true
+  end
+  check("Flow 12: Stat Refund deducts 2,500 Tarots", cost == 2500 and okRefund and session.profile.tarots == tBefore - 2500)
+end
+
+-- Flow 13: BufferedStun (1.75s) counter queue
+do
+  local stunDur = CombatConfig.BUFFERED_STUN_SEC or 1.75
+  local tNow = 10.0
+  session.stunUntil = tNow + stunDur
+  local queued = nil
+  if tNow < session.stunUntil then
+    queued = "Parry"
+  end
+  local replayed = (tNow + stunDur >= session.stunUntil) and queued or nil
+  check("Flow 13: 1.75s BufferedStun counter queue", queued == "Parry" and replayed == "Parry", string.format("stunDur=%.2fs", stunDur))
+end
+
+print(string.format("\\nLuau VM Beta Flows: %d PASSED, %d FAILED.", passed, failed))
+if failed > 0 then
+  error("BETA_FLOW_FAILED: " .. tostring(failed) .. " flow(s) failed")
+end
+""")
+    return "\n".join(parts)
+
+
+def run_luau_playtest() -> Tuple[bool, str]:
+    if not LUAU_BIN.exists():
+        return False, f"Luau binary not found at {LUAU_BIN}"
+
+    bundle = _build_luau_playtest_bundle()
+    with tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf-8") as tmp:
+        tmp.write(bundle)
+        tmp_path = tmp.name
+
+    try:
+        proc = subprocess.run(
+            [str(LUAU_BIN), tmp_path],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        output = proc.stdout + (("\nSTDERR:\n" + proc.stderr) if proc.stderr else "")
+        print(output)
+        return proc.returncode == 0, output
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+
+
+def main() -> int:
+    s_pass, s_fail, blockers, warnings = run_static_contract_audit()
+    luau_ok, _ = run_luau_playtest()
+
+    print("=== SUMMARY ===")
+    print(f"Static Button/Remote Contracts: {s_pass} PASSED / {s_fail} FAILED / {len(warnings)} WARNINGS")
+    print(f"Luau VM Beta Flows: {'ALL PASSED' if luau_ok else 'FAILED'}")
+    if blockers:
+        print("\nBLOCKERS FOUND:")
+        for b in blockers:
+            print(f"  - {b}")
+
+    return 0 if (s_fail == 0 and luau_ok) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

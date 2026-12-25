@@ -1,13 +1,15 @@
 --!strict
--- Client-side Roblox-native VFX & Non-Vocal Foley SFX:
+-- Client-side Roblox-native VFX & Non-Vocal 3-Layer Foley SFX:
+--   * Reusable object pools (zero per-hit Instance.new/Debris GC hitching on 8GB RAM/mobile):
+--     Rings: 40, Orbs: 30, LightningSegs: 40, Rocks: 24, SlashArcs: 20, DamageAnchors: 16, Beams: 16
 --   * 6 distinct Z/X/C/V/F/G skill VFX archetypes (fastMode downgraded for 8GB/mobile)
+--   * Zoan Power Bomb (comboStep >= 5) 0.14s screen-edge claw/paw slash vignette (zero glow, skipped in fastMode)
 --   * 40-70ms local hitstop + TarosImpactCC impact frames (gated by not fastMode + 0.25s CD)
 --   * Damped RunService:BindToRenderStep camera shake (no fighting while loops!)
---   * Non-vocal Foley SFX pool (zero human voices)
---   * Observation Haki (Instinct) shimmer on CollectionService "FakeWall" parts
+--   * Pooled 3-layer non-vocal Foley SFX (Sub/Punch + Metallic/Transient + Air/Tail — zero human voices!)
+--   * Observation Haki (Instinct) shimmer on <= 8 nearest "FakeWall" parts within 180 studs
 
 local CollectionService = game:GetService("CollectionService")
-local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -20,9 +22,44 @@ local VfxController = {}
 local fastMode = false
 local lastImpactFrame = 0
 local IMPACT_FRAME_CD = 0.25
+local PARKED_CFRAME = CFrame.new(0, -5000, 0)
+local MAX_FAKE_WALL_HIGHLIGHTS = 8
+local FAKE_WALL_RANGE = 180
 
--- Verified non-vocal crystalline/air Foley asset (ZERO human voices!)
-local NON_VOCAL_SFX_ID = "rbxassetid://9114222045"
+-- Verified distinct non-vocal Roblox Creator Store / Pro Sound Effects Foley assets (ZERO human voices!)
+local SFX_IDS: { [string]: string } = {
+	SlashWhoosh = "rbxassetid://9113081793",   -- Airy Whoosh Blast 4 (SFX)
+	DodgeWhoosh = "rbxassetid://9113081793",   -- Airy Whoosh Blast 4 (SFX), high-air EQ
+	ParryClang = "rbxassetid://9116891864",    -- Metal Tank Impact (SFX)
+	ParryRingTail = "rbxassetid://9114222045", -- Crystalline metallic ring tail
+	PowerBombBoom = "rbxassetid://9120769331", -- Wind Whoosh Sonic Boom Low End Impact 1 (SFX)
+	HeavyImpact = "rbxassetid://9120769331",   -- Wind Whoosh Sonic Boom Low End Impact 1 (SFX), sub EQ
+	BeamCrack = "rbxassetid://9114249288",     -- Electricity Static 18 (SFX) - arcs & bursts
+	CannonBlast = "rbxassetid://9125402735",   -- Boom Impact Deep Distant Thumping 1 (SFX)
+	GrappleWinch = "rbxassetid://9125626281",  -- Lever Mechanism / mechanical latch (SFX)
+	GeppoPop = "rbxassetid://9117053526",      -- Pneumatic Air Burst (SFX)
+	HakiHum = "rbxassetid://9119784120",       -- Synth Hover / Resonant Tone (SFX)
+}
+VfxController.SFX_IDS = SFX_IDS
+
+-- =========================================================================
+-- 1. POOLED 3-LAYER NON-VOCAL FOLEY SFX (Sub/Punch + Transient + Air/Tail)
+-- =========================================================================
+type SfxLayer = {
+	volume: number,
+	pitchMin: number,
+	pitchMax: number,
+	delaySec: number,
+	lowGain: number,
+	midGain: number,
+	highGain: number,
+	soundId: string?,
+}
+
+type SfxVoice = {
+	sound: Sound,
+	eq: EqualizerSoundEffect,
+}
 
 local sfxFolder = SoundService:FindFirstChild("TarosFoleyPool") :: Folder?
 if not sfxFolder then
@@ -32,29 +69,118 @@ if not sfxFolder then
 	sfxFolder = f
 end
 
-local SFX_PRESETS: { [string]: { volume: number, pitchMin: number, pitchMax: number } } = {
-	SlashWhoosh = { volume = 0.16, pitchMin = 1.45, pitchMax = 1.72 },
-	PowerBombBoom = { volume = 0.34, pitchMin = 0.55, pitchMax = 0.68 },
-	ParryClang = { volume = 0.36, pitchMin = 1.65, pitchMax = 1.88 },
-	DodgeWhoosh = { volume = 0.14, pitchMin = 1.8, pitchMax = 2.0 },
-	BeamCrack = { volume = 0.28, pitchMin = 0.92, pitchMax = 1.08 },
-	HeavyImpact = { volume = 0.36, pitchMin = 0.45, pitchMax = 0.56 },
+local SFX_VOICE_COUNT = 24 -- 8 concurrent 3-layer sounds without per-hit Instance.new
+local sfxPool: { SfxVoice } = {}
+local sfxCursor = 1
+
+for i = 1, SFX_VOICE_COUNT do
+	local snd = Instance.new("Sound")
+	snd.Name = "FoleyVoice_" .. tostring(i)
+	snd.SoundId = SFX_IDS.SlashWhoosh
+	snd.Volume = 0
+	local eq = Instance.new("EqualizerSoundEffect")
+	eq.LowGain = 0
+	eq.MidGain = 0
+	eq.HighGain = 0
+	eq.Parent = snd
+	snd.Parent = sfxFolder
+	table.insert(sfxPool, { sound = snd, eq = eq })
+end
+
+local SFX_RECIPES: { [string]: { SfxLayer } } = {
+	SlashWhoosh = {
+		{ volume = 0.12, pitchMin = 0.72, pitchMax = 0.88, delaySec = 0.00, lowGain = 4, midGain = -6, highGain = -12, soundId = SFX_IDS.SlashWhoosh },
+		{ volume = 0.16, pitchMin = 1.35, pitchMax = 1.62, delaySec = 0.00, lowGain = -12, midGain = 5, highGain = 3, soundId = SFX_IDS.SlashWhoosh },
+		{ volume = 0.09, pitchMin = 1.95, pitchMax = 2.25, delaySec = 0.025, lowGain = -20, midGain = -3, highGain = 6, soundId = SFX_IDS.GeppoPop },
+	},
+	PowerBombBoom = {
+		{ volume = 0.36, pitchMin = 0.42, pitchMax = 0.54, delaySec = 0.00, lowGain = 9, midGain = -4, highGain = -18, soundId = SFX_IDS.PowerBombBoom },
+		{ volume = 0.24, pitchMin = 0.88, pitchMax = 1.08, delaySec = 0.01, lowGain = -4, midGain = 5, highGain = 2, soundId = SFX_IDS.CannonBlast },
+		{ volume = 0.14, pitchMin = 1.32, pitchMax = 1.56, delaySec = 0.045, lowGain = -16, midGain = -2, highGain = 5, soundId = SFX_IDS.SlashWhoosh },
+	},
+	ParryClang = {
+		{ volume = 0.18, pitchMin = 0.62, pitchMax = 0.74, delaySec = 0.00, lowGain = 5, midGain = -2, highGain = -10, soundId = SFX_IDS.ParryClang },
+		{ volume = 0.32, pitchMin = 1.15, pitchMax = 1.35, delaySec = 0.00, lowGain = -14, midGain = 7, highGain = 7, soundId = SFX_IDS.ParryClang },
+		{ volume = 0.16, pitchMin = 1.90, pitchMax = 2.25, delaySec = 0.025, lowGain = -22, midGain = 0, highGain = 8, soundId = SFX_IDS.ParryRingTail },
+	},
+	DodgeWhoosh = {
+		{ volume = 0.10, pitchMin = 0.90, pitchMax = 1.08, delaySec = 0.00, lowGain = 2, midGain = -6, highGain = -10, soundId = SFX_IDS.DodgeWhoosh },
+		{ volume = 0.14, pitchMin = 1.65, pitchMax = 1.92, delaySec = 0.00, lowGain = -14, midGain = 3, highGain = 5, soundId = SFX_IDS.DodgeWhoosh },
+		{ volume = 0.10, pitchMin = 1.95, pitchMax = 2.25, delaySec = 0.02, lowGain = -18, midGain = -2, highGain = 7, soundId = SFX_IDS.GeppoPop },
+	},
+	BeamCrack = {
+		{ volume = 0.22, pitchMin = 0.55, pitchMax = 0.68, delaySec = 0.00, lowGain = 7, midGain = -2, highGain = -12, soundId = SFX_IDS.PowerBombBoom },
+		{ volume = 0.26, pitchMin = 1.02, pitchMax = 1.24, delaySec = 0.005, lowGain = -8, midGain = 6, highGain = 6, soundId = SFX_IDS.BeamCrack },
+		{ volume = 0.14, pitchMin = 1.55, pitchMax = 1.85, delaySec = 0.04, lowGain = -18, midGain = 2, highGain = 7, soundId = SFX_IDS.BeamCrack },
+	},
+	HeavyImpact = {
+		{ volume = 0.40, pitchMin = 0.34, pitchMax = 0.46, delaySec = 0.00, lowGain = 10, midGain = -4, highGain = -20, soundId = SFX_IDS.HeavyImpact },
+		{ volume = 0.26, pitchMin = 0.80, pitchMax = 1.02, delaySec = 0.01, lowGain = 2, midGain = 6, highGain = 3, soundId = SFX_IDS.CannonBlast },
+		{ volume = 0.16, pitchMin = 1.35, pitchMax = 1.65, delaySec = 0.05, lowGain = -18, midGain = -2, highGain = 6, soundId = SFX_IDS.ParryClang },
+	},
+	CannonBlast = {
+		{ volume = 0.38, pitchMin = 0.62, pitchMax = 0.78, delaySec = 0.00, lowGain = 10, midGain = 2, highGain = -10, soundId = SFX_IDS.CannonBlast },
+		{ volume = 0.24, pitchMin = 0.88, pitchMax = 1.08, delaySec = 0.015, lowGain = 4, midGain = 4, highGain = -4, soundId = SFX_IDS.PowerBombBoom },
+		{ volume = 0.12, pitchMin = 1.30, pitchMax = 1.55, delaySec = 0.04, lowGain = -14, midGain = -2, highGain = 4, soundId = SFX_IDS.SlashWhoosh },
+	},
+	GrappleWinch = {
+		{ volume = 0.24, pitchMin = 0.96, pitchMax = 1.18, delaySec = 0.00, lowGain = -4, midGain = 6, highGain = 5, soundId = SFX_IDS.GrappleWinch },
+		{ volume = 0.16, pitchMin = 1.35, pitchMax = 1.62, delaySec = 0.025, lowGain = -12, midGain = 4, highGain = 6, soundId = SFX_IDS.ParryClang },
+		{ volume = 0.10, pitchMin = 1.45, pitchMax = 1.72, delaySec = 0.05, lowGain = -16, midGain = -2, highGain = 4, soundId = SFX_IDS.SlashWhoosh },
+	},
+	GeppoPop = {
+		{ volume = 0.22, pitchMin = 0.95, pitchMax = 1.18, delaySec = 0.00, lowGain = 2, midGain = 4, highGain = 2, soundId = SFX_IDS.GeppoPop },
+		{ volume = 0.12, pitchMin = 1.50, pitchMax = 1.78, delaySec = 0.015, lowGain = -12, midGain = 1, highGain = 5, soundId = SFX_IDS.DodgeWhoosh },
+	},
+	HakiHum = {
+		{ volume = 0.20, pitchMin = 0.68, pitchMax = 0.82, delaySec = 0.00, lowGain = 6, midGain = 4, highGain = -6, soundId = SFX_IDS.HakiHum },
+		{ volume = 0.12, pitchMin = 1.15, pitchMax = 1.32, delaySec = 0.04, lowGain = -10, midGain = 2, highGain = 6, soundId = SFX_IDS.ParryRingTail },
+	},
 }
+
+local function triggerSfxLayer(layer: SfxLayer, fallbackSoundId: string)
+	local voice = sfxPool[sfxCursor]
+	sfxCursor = (sfxCursor % SFX_VOICE_COUNT) + 1
+	local snd = voice.sound
+	local eq = voice.eq
+	local desiredId = layer.soundId or fallbackSoundId
+	pcall(function()
+		snd:Stop()
+		if snd.SoundId ~= desiredId then
+			snd.SoundId = desiredId
+		end
+		eq.LowGain = layer.lowGain
+		eq.MidGain = layer.midGain
+		eq.HighGain = layer.highGain
+		snd.Volume = layer.volume
+		snd.PlaybackSpeed = layer.pitchMin + math.random() * (layer.pitchMax - layer.pitchMin)
+		snd.TimePosition = 0
+		snd:Play()
+	end)
+end
 
 local function playFoley(key: string)
 	if fastMode or not sfxFolder then return end
-	local preset = SFX_PRESETS[key]
-	if not preset then return end
-	local sound = Instance.new("Sound")
-	sound.SoundId = NON_VOCAL_SFX_ID
-	sound.Volume = preset.volume
-	sound.PlaybackSpeed = preset.pitchMin + math.random() * (preset.pitchMax - preset.pitchMin)
-	sound.Parent = sfxFolder
-	sound:Play()
-	Debris:AddItem(sound, 1.2)
+	local recipe = SFX_RECIPES[key]
+	if not recipe then return end
+	local fallbackId = SFX_IDS[key] or SFX_IDS.SlashWhoosh
+	for _, layer in ipairs(recipe) do
+		if layer.delaySec > 0 then
+			task.delay(layer.delaySec, function()
+				if not fastMode then
+					triggerSfxLayer(layer, fallbackId)
+				end
+			end)
+		else
+			triggerSfxLayer(layer, fallbackId)
+		end
+	end
 end
+VfxController.playFoley = playFoley
 
--- Singleton ColorCorrectionEffect for anime impact frames
+-- =========================================================================
+-- 2. IMPACT FRAMES, HITSTOP & DAMPED RENDERSTEP CAMERA SHAKE
+-- =========================================================================
 local impactCC = Lighting:FindFirstChild("TarosImpactCC") :: ColorCorrectionEffect?
 if not impactCC then
 	local cc = Instance.new("ColorCorrectionEffect")
@@ -84,6 +210,92 @@ local function triggerImpactFrame()
 	end)
 end
 
+-- Zoan Power Bomb (comboStep >= 5) crisp 0.14s screen-edge claw/paw slash vignette (zero persistent glow)
+local slashOverlayGui: ScreenGui? = nil
+local slashBars: { Frame } = {}
+local slashToken = 0
+
+local function ensureSlashOverlay(): boolean
+	if slashOverlayGui and slashOverlayGui.Parent then
+		return true
+	end
+	local localPlayer = Players.LocalPlayer
+	if not localPlayer then return false end
+	local playerGui = localPlayer:FindFirstChild("PlayerGui")
+	if not playerGui then return false end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "TarosVfxOverlay"
+	gui.IgnoreGuiInset = true
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 15
+	gui.Parent = playerGui
+	slashOverlayGui = gui
+
+	slashBars = {}
+	-- 3 diagonal claw/paw slash bars near screen edges (top-right -> left-bottom swipe feel)
+	local specs = {
+		{ pos = UDim2.fromScale(0.14, 0.12), rot = -18, h = 6 },
+		{ pos = UDim2.fromScale(0.22, 0.20), rot = -18, h = 9 },
+		{ pos = UDim2.fromScale(0.18, 0.84), rot = 16,  h = 7 },
+	}
+	for idx, sp in ipairs(specs) do
+		local bar = Instance.new("Frame")
+		bar.Name = "ClawSlash_" .. tostring(idx)
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Position = sp.pos
+		bar.Size = UDim2.new(0.0, 0, 0, sp.h)
+		bar.Rotation = sp.rot
+		bar.BackgroundColor3 = if idx == 2 then Color3.fromRGB(255, 242, 204) else Color3.fromRGB(255, 198, 92)
+		bar.BackgroundTransparency = 1
+		bar.BorderSizePixel = 0
+		bar.Visible = false
+		bar.Parent = gui
+		table.insert(slashBars, bar)
+	end
+	return true
+end
+
+local function triggerZoanClawVignette(accentColor: Color3?)
+	if fastMode then return end
+	if not ensureSlashOverlay() then return end
+
+	slashToken += 1
+	local myToken = slashToken
+	local startPos = {
+		UDim2.fromScale(0.12, 0.10),
+		UDim2.fromScale(0.18, 0.19),
+		UDim2.fromScale(0.86, 0.86),
+	}
+	local endPos = {
+		UDim2.fromScale(0.46, 0.20),
+		UDim2.fromScale(0.54, 0.28),
+		UDim2.fromScale(0.52, 0.78),
+	}
+
+	for i, bar in ipairs(slashBars) do
+		bar.Visible = true
+		bar.BackgroundColor3 = if i == 2 then Color3.new(1, 1, 1) else (accentColor or Color3.fromRGB(255, 198, 92))
+		bar.BackgroundTransparency = 0.08
+		bar.Position = startPos[i]
+		bar.Size = UDim2.new(0.08, 0, 0, if i == 2 then 8 else 5)
+		TweenService:Create(bar, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = endPos[i],
+			Size = UDim2.new(0.42, 0, 0, 2),
+			BackgroundTransparency = 1,
+		}):Play()
+	end
+
+	task.delay(0.16, function()
+		if slashToken == myToken then
+			for _, bar in ipairs(slashBars) do
+				bar.Visible = false
+				bar.BackgroundTransparency = 1
+			end
+		end
+	end)
+end
+
 -- Local 40-70ms micro-hitstop via AnimationTrack:AdjustSpeed(0)
 local function triggerHitstop(durationSec: number)
 	local dur = math.clamp(durationSec, 0.04, 0.07)
@@ -101,7 +313,7 @@ local function triggerHitstop(durationSec: number)
 	task.delay(dur, function()
 		for _, entry in ipairs(paused) do
 			if entry.track.IsPlaying then
-				entry.track:AdjustSpeed(entry.speed == 0 and 1 or entry.speed)
+				entry.track:AdjustSpeed(if entry.speed == 0 then 1 else entry.speed)
 			end
 		end
 	end)
@@ -138,46 +350,180 @@ local function addCameraShake(intensity: number, _duration: number?)
 	shakeTrauma = math.min(1.0, shakeTrauma + scaled)
 end
 
-local function spawnRing(position: Vector3, startRadius: number, endRadius: number, color: Color3, duration: number, tiltAngles: CFrame?)
-	local part = Instance.new("Part")
-	part.Name = "TarosVfxRing"
-	part.Shape = Enum.PartType.Cylinder
-	part.Anchored = true
-	part.CanCollide = false
-	part.CastShadow = false
-	part.Material = Enum.Material.Neon
-	part.Color = color
-	part.Transparency = 0.2
-	part.Size = Vector3.new(0.28, startRadius * 2, startRadius * 2)
-	part.CFrame = CFrame.new(position) * (tiltAngles or CFrame.Angles(0, 0, math.rad(90)))
-	part.Parent = Workspace
+-- =========================================================================
+-- 3. REUSABLE OBJECT POOLS (Rings:40 Orbs:30 LightningSegs:40 Rocks:24 SlashArcs:20)
+-- =========================================================================
+type PoolEntry = {
+	part: Part,
+	inUse: boolean,
+	token: number,
+	activeTween: Tween?,
+	extraTween: Tween?,
+	billboard: BillboardGui?,
+	label: TextLabel?,
+}
 
-	TweenService:Create(part, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.12, endRadius * 2, endRadius * 2),
+type PartPool = {
+	entries: { PoolEntry },
+	cursor: number,
+	capacity: number,
+}
+
+local vfxFolder = Workspace:FindFirstChild("TarosVfxPool") :: Folder?
+if not vfxFolder then
+	local f = Instance.new("Folder")
+	f.Name = "TarosVfxPool"
+	f.Parent = Workspace
+	vfxFolder = f
+end
+
+local function makeBaseVfxPart(name: string, shape: Enum.PartType, material: Enum.Material): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Shape = shape
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = material
+	p.Transparency = 1
+	p.Size = Vector3.new(0.2, 0.2, 0.2)
+	p.CFrame = PARKED_CFRAME
+	p.Parent = vfxFolder
+	return p
+end
+
+local function createPool(name: string, count: number, shape: Enum.PartType, material: Enum.Material, withDamageGui: boolean?): PartPool
+	local entries: { PoolEntry } = {}
+	for i = 1, count do
+		local part = makeBaseVfxPart(name .. "_" .. tostring(i), shape, material)
+		local bb: BillboardGui? = nil
+		local lbl: TextLabel? = nil
+		if withDamageGui then
+			bb = Instance.new("BillboardGui")
+			bb.Size = UDim2.fromOffset(140, 44)
+			bb.AlwaysOnTop = true
+			bb.Enabled = false
+			bb.Adornee = part
+			bb.Parent = part
+
+			lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.fromScale(1, 1)
+			lbl.BackgroundTransparency = 1
+			lbl.Font = Enum.Font.GothamBlack
+			lbl.TextScaled = true
+			lbl.TextStrokeTransparency = 0.65
+			lbl.TextTransparency = 1
+			lbl.Text = ""
+			lbl.Parent = bb
+		end
+		table.insert(entries, {
+			part = part,
+			inUse = false,
+			token = 0,
+			activeTween = nil,
+			extraTween = nil,
+			billboard = bb,
+			label = lbl,
+		})
+	end
+	return { entries = entries, cursor = 1, capacity = count }
+end
+
+local ringPool = createPool("Ring", 40, Enum.PartType.Cylinder, Enum.Material.Neon)
+local orbPool = createPool("Orb", 30, Enum.PartType.Ball, Enum.Material.Neon)
+local lightningPool = createPool("LightningSeg", 40, Enum.PartType.Block, Enum.Material.Neon)
+local rockPool = createPool("CraterRock", 24, Enum.PartType.Block, Enum.Material.Slate) -- BasePart-safe (NEVER Rock!)
+local slashArcPool = createPool("SlashArc", 20, Enum.PartType.Block, Enum.Material.Neon)
+local beamPool = createPool("BeamPart", 16, Enum.PartType.Block, Enum.Material.Neon)
+local damagePool = createPool("DmgAnchor", 16, Enum.PartType.Block, Enum.Material.SmoothPlastic, true)
+
+local function acquirePoolEntry(pool: PartPool): (PoolEntry, number)
+	-- First look for a free slot starting at cursor
+	for _ = 1, pool.capacity do
+		local entry = pool.entries[pool.cursor]
+		pool.cursor = (pool.cursor % pool.capacity) + 1
+		if not entry.inUse then
+			entry.inUse = true
+			entry.token += 1
+			return entry, entry.token
+		end
+	end
+	-- Pool saturated: recycle oldest slot cleanly instead of allocating new Instances
+	local recycled = pool.entries[pool.cursor]
+	pool.cursor = (pool.cursor % pool.capacity) + 1
+	if recycled.activeTween then
+		recycled.activeTween:Cancel()
+		recycled.activeTween = nil
+	end
+	if recycled.extraTween then
+		recycled.extraTween:Cancel()
+		recycled.extraTween = nil
+	end
+	recycled.inUse = true
+	recycled.token += 1
+	return recycled, recycled.token
+end
+
+local function releasePoolEntry(entry: PoolEntry, token: number)
+	if entry.token ~= token then
+		return
+	end
+	if entry.activeTween then
+		entry.activeTween = nil
+	end
+	if entry.extraTween then
+		entry.extraTween = nil
+	end
+	entry.part.Transparency = 1
+	entry.part.CFrame = PARKED_CFRAME
+	if entry.billboard then
+		entry.billboard.Enabled = false
+	end
+	if entry.label then
+		entry.label.TextTransparency = 1
+		entry.label.TextStrokeTransparency = 1
+	end
+	entry.inUse = false
+end
+
+local function animateAndRelease(entry: PoolEntry, token: number, info: TweenInfo, goal: { [string]: any })
+	local tw = TweenService:Create(entry.part, info, goal)
+	entry.activeTween = tw
+	tw.Completed:Connect(function()
+		releasePoolEntry(entry, token)
+	end)
+	tw:Play()
+end
+
+-- =========================================================================
+-- 4. POOLED VFX PRIMITIVES
+-- =========================================================================
+local function spawnRing(position: Vector3, startRadius: number, endRadius: number, color: Color3, duration: number, tiltAngles: CFrame?, startTransparency: number?, startHeight: number?, endHeight: number?)
+	local entry, token = acquirePoolEntry(ringPool)
+	local p = entry.part
+	p.Color = color
+	p.Transparency = startTransparency or 0.2
+	p.Size = Vector3.new(startHeight or 0.28, startRadius * 2, startRadius * 2)
+	p.CFrame = CFrame.new(position) * (tiltAngles or CFrame.Angles(0, 0, math.rad(90)))
+	animateAndRelease(entry, token, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(endHeight or 0.12, endRadius * 2, endRadius * 2),
 		Transparency = 1,
-	}):Play()
-	Debris:AddItem(part, duration + 0.05)
+	})
 end
 
 local function spawnOrbBurst(position: Vector3, startSize: number, endSize: number, color: Color3, duration: number, startTransparency: number?)
-	local part = Instance.new("Part")
-	part.Name = "TarosVfxOrb"
-	part.Shape = Enum.PartType.Ball
-	part.Anchored = true
-	part.CanCollide = false
-	part.CastShadow = false
-	part.Material = Enum.Material.Neon
-	part.Color = color
-	part.Transparency = startTransparency or 0.25
-	part.Size = Vector3.new(startSize, startSize, startSize)
-	part.Position = position
-	part.Parent = Workspace
-
-	TweenService:Create(part, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+	local entry, token = acquirePoolEntry(orbPool)
+	local p = entry.part
+	p.Color = color
+	p.Transparency = startTransparency or 0.25
+	p.Size = Vector3.new(startSize, startSize, startSize)
+	p.CFrame = CFrame.new(position)
+	animateAndRelease(entry, token, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Size = Vector3.new(endSize, endSize, endSize),
 		Transparency = 1,
-	}):Play()
-	Debris:AddItem(part, duration + 0.05)
+	})
 end
 
 local function spawnLightningSegments(origin: Vector3, targetPos: Vector3, color: Color3, count: number)
@@ -194,18 +540,15 @@ local function spawnLightningSegments(origin: Vector3, targetPos: Vector3, color
 	for i = 1, #pts - 1 do
 		local a, b = pts[i], pts[i + 1]
 		local len = math.max(0.2, (b - a).Magnitude)
-		local seg = Instance.new("Part")
-		seg.Name = "TarosLightningSeg"
-		seg.Anchored = true
-		seg.CanCollide = false
-		seg.CastShadow = false
-		seg.Material = Enum.Material.Neon
+		local entry, token = acquirePoolEntry(lightningPool)
+		local seg = entry.part
 		seg.Color = if i % 2 == 0 then Color3.new(1, 1, 1) else color
+		seg.Transparency = 0.05
 		seg.Size = Vector3.new(0.24, 0.24, len)
 		seg.CFrame = CFrame.lookAt(a:Lerp(b, 0.5), b)
-		seg.Parent = Workspace
-		TweenService:Create(seg, TweenInfo.new(0.22), { Transparency = 1 }):Play()
-		Debris:AddItem(seg, 0.25)
+		animateAndRelease(entry, token, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Transparency = 1,
+		})
 	end
 end
 
@@ -216,94 +559,92 @@ local function spawnCraterRocks(center: Vector3, radius: number, count: number)
 	for i = 1, count do
 		local ang = ((i - 1) / count) * math.pi * 2 + (math.random() - 0.5) * 0.35
 		local dist = radius * (0.45 + math.random() * 0.35)
-		local rock = Instance.new("Part")
-		rock.Name = "TarosCraterRock"
-		rock.Anchored = true
-		rock.CanCollide = false
-		rock.CastShadow = false
-		rock.Material = Enum.Material.Slate -- BasePart-safe (NEVER Rock!)
+		local entry, token = acquirePoolEntry(rockPool)
+		local rock = entry.part
 		rock.Color = Color3.fromRGB(68, 66, 74)
+		rock.Transparency = 0
 		local sz = 1.1 + math.random() * 1.4
 		rock.Size = Vector3.new(sz, sz * 0.68, sz * 1.2)
-		rock.CFrame = CFrame.new(center + Vector3.new(math.cos(ang) * dist, -0.35, math.sin(ang) * dist))
+		local startCF = CFrame.new(center + Vector3.new(math.cos(ang) * dist, -0.35, math.sin(ang) * dist))
 			* CFrame.Angles(math.rad(math.random(-30, 30)), -ang, math.rad(math.random(-25, 25)))
-		rock.Parent = Workspace
-
-		TweenService:Create(rock, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		rock.CFrame = startCF
+		animateAndRelease(entry, token, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 			Transparency = 1,
-			CFrame = rock.CFrame - Vector3.new(0, 0.8, 0),
-		}):Play()
-		Debris:AddItem(rock, 0.95)
+			CFrame = startCF - Vector3.new(0, 0.8, 0),
+		})
 	end
 end
 
 local function spawnSlashArc(position: Vector3, color: Color3, step: number)
-	local arc = Instance.new("Part")
-	arc.Name = "TarosSlashArc"
-	arc.Anchored = true
-	arc.CanCollide = false
-	arc.CastShadow = false
-	arc.Material = Enum.Material.Neon
+	local entry, token = acquirePoolEntry(slashArcPool)
+	local arc = entry.part
 	arc.Color = color
 	arc.Transparency = 0.15
 	local width = if step >= 5 then 10.5 else 6.8
 	arc.Size = Vector3.new(width, 0.22, 1.35)
 	local tilt = if step % 2 == 0 then math.rad(28) else math.rad(-28)
 	local yaw = math.rad(math.random(-25, 25))
-	arc.CFrame = CFrame.new(position + Vector3.new(0, 1.2, 0)) * CFrame.Angles(tilt, yaw, 0)
-	arc.Parent = Workspace
-
-	TweenService:Create(arc, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+	local startCF = CFrame.new(position + Vector3.new(0, 1.2, 0)) * CFrame.Angles(tilt, yaw, 0)
+	arc.CFrame = startCF
+	local dur = if step >= 5 then 0.26 else 0.22
+	animateAndRelease(entry, token, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Size = Vector3.new(width * 1.55, 0.08, 0.35),
 		Transparency = 1,
-		CFrame = arc.CFrame * CFrame.Angles(0, math.rad(55), 0),
-	}):Play()
-	Debris:AddItem(arc, 0.26)
+		CFrame = startCF * CFrame.Angles(0, math.rad(55), 0),
+	})
+end
+
+local function spawnBeamBlock(cf: CFrame, startSize: Vector3, endSize: Vector3, color: Color3, startTrans: number, duration: number)
+	local entry, token = acquirePoolEntry(beamPool)
+	local p = entry.part
+	p.Color = color
+	p.Transparency = startTrans
+	p.Size = startSize
+	p.CFrame = cf
+	animateAndRelease(entry, token, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = endSize,
+		Transparency = 1,
+	})
 end
 
 local function spawnDamageNumber(position: Vector3, amount: number, isCrit: boolean, label: string?)
-	local anchor = Instance.new("Part")
-	anchor.Name = "DmgAnchor"
-	anchor.Anchored = true
-	anchor.CanCollide = false
-	anchor.Transparency = 1
-	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
-	anchor.Position = position + Vector3.new(math.random(-12, 12) * 0.1, 0, math.random(-12, 12) * 0.1)
-	anchor.Parent = Workspace
-
-	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(140, 44)
-	bb.AlwaysOnTop = true
-	bb.Adornee = anchor
-	bb.Parent = anchor
-
-	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.GothamBlack
-	lbl.TextScaled = true
-	lbl.TextStrokeTransparency = 0.65
-	if label then
-		lbl.Text = label .. " " .. tostring(amount)
-	else
-		lbl.Text = tostring(amount)
+	local entry, token = acquirePoolEntry(damagePool)
+	local anchor = entry.part
+	local bb = entry.billboard
+	local lbl = entry.label
+	if not bb or not lbl then
+		releasePoolEntry(entry, token)
+		return
 	end
+
+	anchor.Transparency = 1
+	local startPos = position + Vector3.new(math.random(-12, 12) * 0.1, 0, math.random(-12, 12) * 0.1)
+	anchor.CFrame = CFrame.new(startPos)
+	bb.Enabled = true
+
+	lbl.Text = if label then (label .. " " .. tostring(amount)) else tostring(amount)
 	lbl.TextColor3 = if isCrit then Color3.fromRGB(255, 218, 76) else Color3.fromRGB(255, 244, 232)
-	lbl.Parent = bb
+	lbl.TextTransparency = 0
+	lbl.TextStrokeTransparency = 0.65
 
 	if isCrit then
 		addCameraShake(0.32, 0.14)
 	end
 
-	TweenService:Create(anchor, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Position = anchor.Position + Vector3.new(0, 4.2, 0),
-	}):Play()
-	TweenService:Create(lbl, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+	local twMove = TweenService:Create(anchor, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		CFrame = CFrame.new(startPos + Vector3.new(0, 4.2, 0)),
+	})
+	local twFade = TweenService:Create(lbl, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 		TextTransparency = 1,
 		TextStrokeTransparency = 1,
-	}):Play()
-
-	Debris:AddItem(anchor, 0.8)
+	})
+	entry.activeTween = twMove
+	entry.extraTween = twFade
+	twMove.Completed:Connect(function()
+		releasePoolEntry(entry, token)
+	end)
+	twMove:Play()
+	twFade:Play()
 end
 
 -- Public Settings API
@@ -314,64 +655,98 @@ function VfxController.setFastMode(enabled: boolean)
 	end
 end
 
--- Observation Haki (Instinct) shimmer on CollectionService "FakeWall" parts within 180 studs
+-- =========================================================================
+-- 5. OBSERVATION HAKI (INSTINCT) SHIMMER — STRICT <= 8 NEAREST FAKEWALL CAP
+-- =========================================================================
 local fakeWallHighlights: { [BasePart]: Highlight } = {}
 local fakeWallOrigTransparency: { [BasePart]: number } = {}
+
+local function clearFakeWallEntry(part: BasePart)
+	local hl = fakeWallHighlights[part]
+	if hl then
+		if hl.Parent then hl:Destroy() end
+		fakeWallHighlights[part] = nil
+	end
+	local origT = fakeWallOrigTransparency[part]
+	if origT ~= nil then
+		if part.Parent then
+			part.Transparency = origT
+		end
+		fakeWallOrigTransparency[part] = nil
+	end
+end
 
 function VfxController.updateFakeWallShimmer(instinctActive: boolean)
 	local char = Players.LocalPlayer and Players.LocalPlayer.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 
 	if not instinctActive or not hrp then
-		for part, hl in pairs(fakeWallHighlights) do
-			if hl and hl.Parent then hl:Destroy() end
-			fakeWallHighlights[part] = nil
+		for part in pairs(fakeWallHighlights) do
+			clearFakeWallEntry(part)
 		end
-		for part, origT in pairs(fakeWallOrigTransparency) do
-			if part and part.Parent then
-				part.Transparency = origT
-			end
-			fakeWallOrigTransparency[part] = nil
+		for part in pairs(fakeWallOrigTransparency) do
+			clearFakeWallEntry(part)
 		end
 		return
 	end
 
 	local tagged = CollectionService:GetTagged("FakeWall")
-	local pulse = 0.22 + (math.sin(os.clock() * 4.5) * 0.5 + 0.5) * 0.26
+	local candidates: { { part: BasePart, dist: number } } = {}
 	for _, inst in ipairs(tagged) do
 		if inst:IsA("BasePart") then
 			local dist = (inst.Position - hrp.Position).Magnitude
-			if dist <= 180 then
-				if fakeWallOrigTransparency[inst] == nil then
-					fakeWallOrigTransparency[inst] = inst.Transparency
-				end
-				inst.Transparency = pulse
-				if not fakeWallHighlights[inst] then
-					local hl = Instance.new("Highlight")
-					hl.Name = "TarosFakeWallShimmer"
-					hl.FillTransparency = 0.85
-					hl.FillColor = Color3.fromRGB(110, 232, 255)
-					hl.OutlineColor = Color3.fromRGB(110, 232, 255)
-					hl.OutlineTransparency = 0.1
-					hl.DepthMode = Enum.HighlightDepthMode.Occluded
-					hl.Parent = inst
-					fakeWallHighlights[inst] = hl
-				end
-			else
-				local hl = fakeWallHighlights[inst]
-				if hl then
-					hl:Destroy()
-					fakeWallHighlights[inst] = nil
-				end
-				if fakeWallOrigTransparency[inst] ~= nil then
-					inst.Transparency = fakeWallOrigTransparency[inst]
-					fakeWallOrigTransparency[inst] = nil
-				end
+			if dist <= FAKE_WALL_RANGE then
+				table.insert(candidates, { part = inst, dist = dist })
 			end
+		end
+	end
+
+	table.sort(candidates, function(a, b)
+		return a.dist < b.dist
+	end)
+
+	local allowed: { [BasePart]: boolean } = {}
+	local cap = math.min(MAX_FAKE_WALL_HIGHLIGHTS, #candidates)
+	for i = 1, cap do
+		allowed[candidates[i].part] = true
+	end
+
+	-- Evict out-of-range, >8th nearest, or destroyed parts
+	for part in pairs(fakeWallHighlights) do
+		if not allowed[part] or not part.Parent then
+			clearFakeWallEntry(part)
+		end
+	end
+	for part in pairs(fakeWallOrigTransparency) do
+		if not allowed[part] or not part.Parent then
+			clearFakeWallEntry(part)
+		end
+	end
+
+	local pulse = 0.22 + (math.sin(os.clock() * 4.5) * 0.5 + 0.5) * 0.26
+	for i = 1, cap do
+		local inst = candidates[i].part
+		if fakeWallOrigTransparency[inst] == nil then
+			fakeWallOrigTransparency[inst] = inst.Transparency
+		end
+		inst.Transparency = pulse
+		if not fakeWallHighlights[inst] then
+			local hl = Instance.new("Highlight")
+			hl.Name = "TarosFakeWallShimmer"
+			hl.FillTransparency = 0.85
+			hl.FillColor = Color3.fromRGB(110, 232, 255)
+			hl.OutlineColor = Color3.fromRGB(110, 232, 255)
+			hl.OutlineTransparency = 0.1
+			hl.DepthMode = Enum.HighlightDepthMode.Occluded
+			hl.Parent = inst
+			fakeWallHighlights[inst] = hl
 		end
 	end
 end
 
+-- =========================================================================
+-- 6. FEEDBACK DISPATCHER
+-- =========================================================================
 function VfxController.handleFeedback(payload: any)
 	if typeof(payload) ~= "table" then
 		return
@@ -391,6 +766,7 @@ function VfxController.handleFeedback(payload: any)
 			playFoley("PowerBombBoom")
 			triggerHitstop(0.055)
 			triggerImpactFrame()
+			triggerZoanClawVignette(col)
 			addCameraShake(0.55, 0.22)
 			spawnRing(payload.position, 2.0, 14.5, Color3.fromRGB(255, 198, 72), 0.42)
 		else
@@ -432,140 +808,94 @@ function VfxController.handleFeedback(payload: any)
 		local origin: Vector3? = if typeof(payload.origin) == "Vector3" then payload.origin else nil
 
 		if key == "Z" and origin then
-			-- 1. Projectile: fast Neon sphere + tapered trail beam darting origin -> targetPos
+			-- 1. Projectile: pooled fast orb + tapered trail block darting origin -> targetPos
 			playFoley("SlashWhoosh")
-			local proj = Instance.new("Part")
-			proj.Name = "TarosProjZ"
-			proj.Shape = Enum.PartType.Ball
-			proj.Anchored = true
-			proj.CanCollide = false
-			proj.CastShadow = false
-			proj.Material = Enum.Material.Neon
+			local projEntry, projTok = acquirePoolEntry(orbPool)
+			local proj = projEntry.part
 			proj.Color = col
+			proj.Transparency = 0.05
 			proj.Size = Vector3.new(2.0, 2.0, 2.0)
-			proj.Position = origin
-			proj.Parent = Workspace
+			proj.CFrame = CFrame.new(origin)
+			animateAndRelease(projEntry, projTok, TweenInfo.new(0.16, Enum.EasingStyle.Linear), {
+				CFrame = CFrame.new(payload.targetPos),
+				Size = Vector3.new(1.0, 1.0, 1.0),
+				Transparency = 0.35,
+			})
 
 			local delta = payload.targetPos - origin
 			local dist = math.max(1, delta.Magnitude)
-			local trail = Instance.new("Part")
-			trail.Name = "TarosProjTrail"
-			trail.Anchored = true
-			trail.CanCollide = false
-			trail.CastShadow = false
-			trail.Material = Enum.Material.Neon
-			trail.Color = col
-			trail.Transparency = 0.35
-			trail.Size = Vector3.new(0.45, 0.45, dist)
-			trail.CFrame = CFrame.lookAt(origin + delta * 0.5, payload.targetPos)
-			trail.Parent = Workspace
-
-			TweenService:Create(proj, TweenInfo.new(0.16, Enum.EasingStyle.Linear), { Position = payload.targetPos, Size = Vector3.new(1.0, 1.0, 1.0) }):Play()
-			TweenService:Create(trail, TweenInfo.new(0.24), { Transparency = 1, Size = Vector3.new(0.1, 0.1, dist) }):Play()
-			Debris:AddItem(proj, 0.2)
-			Debris:AddItem(trail, 0.28)
+			spawnBeamBlock(
+				CFrame.lookAt(origin + delta * 0.5, payload.targetPos),
+				Vector3.new(0.45, 0.45, dist),
+				Vector3.new(0.1, 0.1, dist),
+				col,
+				0.35,
+				0.24
+			)
 			task.delay(0.14, function()
 				spawnOrbBurst(payload.targetPos, 1.5, rad * 1.1, col, 0.3)
 			end)
 
 		elseif key == "X" and origin then
-			-- 2. Linear Dash: horizontal speed-ribbon + 3 translucent afterimage ghost cylinders
+			-- 2. Linear Dash: pooled speed-ribbon + translucent afterimage rings
 			playFoley("DodgeWhoosh")
 			local delta = payload.targetPos - origin
 			local dist = math.max(1, delta.Magnitude)
-			local ribbon = Instance.new("Part")
-			ribbon.Name = "TarosDashRibbon"
-			ribbon.Anchored = true
-			ribbon.CanCollide = false
-			ribbon.CastShadow = false
-			ribbon.Material = Enum.Material.Neon
-			ribbon.Color = col
-			ribbon.Transparency = 0.28
-			ribbon.Size = Vector3.new(2.2, 0.35, dist)
-			ribbon.CFrame = CFrame.lookAt(origin + delta * 0.5, payload.targetPos)
-			ribbon.Parent = Workspace
-			TweenService:Create(ribbon, TweenInfo.new(0.32), { Transparency = 1, Size = Vector3.new(0.4, 0.1, dist) }):Play()
-			Debris:AddItem(ribbon, 0.35)
+			spawnBeamBlock(
+				CFrame.lookAt(origin + delta * 0.5, payload.targetPos),
+				Vector3.new(2.2, 0.35, dist),
+				Vector3.new(0.4, 0.1, dist),
+				col,
+				0.28,
+				0.32
+			)
 
 			local ghostCount = if fastMode then 1 else 3
 			for i = 1, ghostCount do
-				local ghost = Instance.new("Part")
-				ghost.Name = "TarosDashGhost"
-				ghost.Shape = Enum.PartType.Cylinder
-				ghost.Anchored = true
-				ghost.CanCollide = false
-				ghost.CastShadow = false
-				ghost.Material = Enum.Material.Neon
-				ghost.Color = col
-				ghost.Transparency = 0.48
-				ghost.Size = Vector3.new(4.8, 2.2, 2.2)
-				ghost.CFrame = CFrame.new(origin:Lerp(payload.targetPos, i / (ghostCount + 1))) * CFrame.Angles(0, 0, math.rad(90))
-				ghost.Parent = Workspace
-				TweenService:Create(ghost, TweenInfo.new(0.28 + i * 0.05), { Transparency = 1 }):Play()
-				Debris:AddItem(ghost, 0.48)
+				spawnRing(
+					origin:Lerp(payload.targetPos, i / (ghostCount + 1)),
+					1.1,
+					1.2,
+					col,
+					0.28 + i * 0.05,
+					CFrame.Angles(0, 0, math.rad(90)),
+					0.48,
+					4.8,
+					4.4
+				)
 			end
 			spawnRing(payload.targetPos, 1.8, rad * 0.85, col, 0.35)
 
 		elseif key == "C" and origin then
-			-- 3. Dual Beam: inner white + outer color dual cylinder + jagged lightning bolts
+			-- 3. Dual Beam: pooled inner white + outer color dual beams + lightning segments
 			playFoley("BeamCrack")
 			addCameraShake(0.38, 0.2)
 			local delta = payload.targetPos - origin
 			local dist = math.max(1, delta.Magnitude)
 			local cf = CFrame.lookAt(origin + delta * 0.5, payload.targetPos)
 
-			local outer = Instance.new("Part")
-			outer.Name = "TarosBeamOuter"
-			outer.Anchored = true
-			outer.CanCollide = false
-			outer.CastShadow = false
-			outer.Material = Enum.Material.Neon
-			outer.Color = col
-			outer.Transparency = 0.25
-			outer.Size = Vector3.new(2.2, 2.2, dist)
-			outer.CFrame = cf
-			outer.Parent = Workspace
-
-			local inner = Instance.new("Part")
-			inner.Name = "TarosBeamInner"
-			inner.Anchored = true
-			inner.CanCollide = false
-			inner.CastShadow = false
-			inner.Material = Enum.Material.Neon
-			inner.Color = Color3.new(1, 1, 1)
-			inner.Transparency = 0.1
-			inner.Size = Vector3.new(0.85, 0.85, dist)
-			inner.CFrame = cf
-			inner.Parent = Workspace
-
-			TweenService:Create(outer, TweenInfo.new(0.34), { Transparency = 1, Size = Vector3.new(0.4, 0.4, dist) }):Play()
-			TweenService:Create(inner, TweenInfo.new(0.28), { Transparency = 1, Size = Vector3.new(0.15, 0.15, dist) }):Play()
-			Debris:AddItem(outer, 0.38)
-			Debris:AddItem(inner, 0.32)
-
+			spawnBeamBlock(cf, Vector3.new(2.2, 2.2, dist), Vector3.new(0.4, 0.4, dist), col, 0.25, 0.34)
+			spawnBeamBlock(cf, Vector3.new(0.85, 0.85, dist), Vector3.new(0.15, 0.15, dist), Color3.new(1, 1, 1), 0.1, 0.28)
 			spawnLightningSegments(origin, payload.targetPos, col, 4)
 			spawnOrbBurst(payload.targetPos, 2.0, rad * 1.15, col, 0.38)
 
 		elseif key == "V" then
-			-- 4. Grab / Slam: expanding shock-cone + ground crack radial wedges + debris puffs
+			-- 4. Grab / Slam: pooled shock-cone cylinder + ring + Slate crater rocks
 			playFoley("PowerBombBoom")
 			addCameraShake(0.48, 0.22)
 			spawnRing(payload.targetPos, 2.0, rad, col, 0.42)
 			spawnCraterRocks(payload.targetPos, rad * 0.65, 6)
-			local cone = Instance.new("Part")
-			cone.Name = "TarosSlamCone"
-			cone.Shape = Enum.PartType.Cylinder
-			cone.Anchored = true
-			cone.CanCollide = false
-			cone.CastShadow = false
-			cone.Material = Enum.Material.Neon
-			cone.Color = col
-			cone.Transparency = 0.32
-			cone.Size = Vector3.new(10, rad * 0.5, rad * 0.5)
-			cone.CFrame = CFrame.new(payload.targetPos + Vector3.new(0, 4, 0)) * CFrame.Angles(0, 0, math.rad(90))
-			cone.Parent = Workspace
-			TweenService:Create(cone, TweenInfo.new(0.38), { Size = Vector3.new(14, rad * 1.5, rad * 1.5), Transparency = 1 }):Play()
-			Debris:AddItem(cone, 0.42)
+			spawnRing(
+				payload.targetPos + Vector3.new(0, 4, 0),
+				rad * 0.25,
+				rad * 0.75,
+				col,
+				0.38,
+				CFrame.Angles(0, 0, math.rad(90)),
+				0.32,
+				10,
+				14
+			)
 
 		elseif key == "F" then
 			-- 5. AoE Burst: rapid double expanding ring + translucent inner dome sphere
@@ -579,48 +909,34 @@ function VfxController.handleFeedback(payload: any)
 			spawnOrbBurst(payload.targetPos, 2.0, rad * 1.2, col, 0.38, 0.55)
 
 		elseif key == "G" then
-			-- 6. Giant Heavy Finisher: towering dual-layer pillar + tilted rings + impact frame + crater rocks
+			-- 6. Giant Heavy Finisher: pooled towering dual-layer pillars + tilted rings + impact frame + crater rocks
 			playFoley("HeavyImpact")
 			triggerHitstop(0.065)
 			triggerImpactFrame()
 			addCameraShake(0.85, 0.32)
 
-			local outerPillar = Instance.new("Part")
-			outerPillar.Name = "TarosHeavyPillarOuter"
-			outerPillar.Shape = Enum.PartType.Cylinder
-			outerPillar.Anchored = true
-			outerPillar.CanCollide = false
-			outerPillar.CastShadow = false
-			outerPillar.Material = Enum.Material.Neon
-			outerPillar.Color = col
-			outerPillar.Transparency = 0.35
-			outerPillar.Size = Vector3.new(34, rad * 0.6, rad * 0.6)
-			outerPillar.CFrame = CFrame.new(payload.targetPos + Vector3.new(0, 15, 0)) * CFrame.Angles(0, 0, math.rad(90))
-			outerPillar.Parent = Workspace
-
-			local innerPillar = Instance.new("Part")
-			innerPillar.Name = "TarosHeavyPillarInner"
-			innerPillar.Shape = Enum.PartType.Cylinder
-			innerPillar.Anchored = true
-			innerPillar.CanCollide = false
-			innerPillar.CastShadow = false
-			innerPillar.Material = Enum.Material.Neon
-			innerPillar.Color = Color3.new(1, 1, 1)
-			innerPillar.Transparency = 0.15
-			innerPillar.Size = Vector3.new(38, rad * 0.28, rad * 0.28)
-			innerPillar.CFrame = outerPillar.CFrame
-			innerPillar.Parent = Workspace
-
-			TweenService:Create(outerPillar, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				Size = Vector3.new(40, rad * 2.1, rad * 2.1),
-				Transparency = 1,
-			}):Play()
-			TweenService:Create(innerPillar, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				Size = Vector3.new(44, rad * 1.1, rad * 1.1),
-				Transparency = 1,
-			}):Play()
-			Debris:AddItem(outerPillar, 0.7)
-			Debris:AddItem(innerPillar, 0.6)
+			spawnRing(
+				payload.targetPos + Vector3.new(0, 15, 0),
+				rad * 0.3,
+				rad * 1.05,
+				col,
+				0.65,
+				CFrame.Angles(0, 0, math.rad(90)),
+				0.35,
+				34,
+				40
+			)
+			spawnRing(
+				payload.targetPos + Vector3.new(0, 15, 0),
+				rad * 0.14,
+				rad * 0.55,
+				Color3.new(1, 1, 1),
+				0.55,
+				CFrame.Angles(0, 0, math.rad(90)),
+				0.15,
+				38,
+				44
+			)
 
 			spawnRing(payload.targetPos, 2.5, rad * 1.2, col, 0.6)
 			if not fastMode then
@@ -628,6 +944,23 @@ function VfxController.handleFeedback(payload: any)
 			end
 			spawnCraterRocks(payload.targetPos, rad * 0.72, 8)
 		end
+
+	elseif kind == "CannonBlast" then
+		playFoley("CannonBlast")
+		if typeof(payload.position) == "Vector3" then
+			addCameraShake(0.35, 0.16)
+			spawnOrbBurst(payload.position, 1.5, 8.5, Color3.fromRGB(255, 168, 72), 0.30)
+			spawnRing(payload.position, 1.5, 10.5, Color3.fromRGB(255, 118, 48), 0.36)
+		end
+
+	elseif kind == "GrappleWinch" then
+		playFoley("GrappleWinch")
+
+	elseif kind == "GeppoPop" then
+		playFoley("GeppoPop")
+
+	elseif kind == "HakiHum" then
+		playFoley("HakiHum")
 	end
 end
 
