@@ -64,7 +64,7 @@ Islands.OCEAN_Y = -4
 Islands.TOTAL_PERMANENT = 21 -- #0..#20
 
 -- 6-Tier Blox-Fruits-Mirrored Boat Catalog (Available at EVERY island dock #0..#20)
-Islands.BOAT_TIERS: { BoatTier } = {
+Islands.BOAT_TIERS = {
 	{
 		id = "dinghy",
 		name = "Dinghy / Rowboat",
@@ -134,7 +134,7 @@ Islands.BOAT_TIERS: { BoatTier } = {
 }
 
 -- 21 Permanent First Sea Islands (#0 Center Safe Hub + #1..#20 Progression Islands)
-Islands.LIST: { IslandDef } = {
+Islands.LIST = {
 	-- #0 Peaceful Center Hub (NOT Starter Spawn!)
 	{
 		index = 0, id = "sanctuary_tarot", name = "Sanctuary of the Tarot",
@@ -368,7 +368,7 @@ Islands.LIST: { IslandDef } = {
 }
 
 -- 6 Vaulted Timed Phenomena (#21..#26) — Locked in ServerStorage.VaultedPhenomena when closed!
-Islands.PHENOMENA: { PhenomenonDef } = {
+Islands.PHENOMENA = {
 	{
 		index = 21, id = "floating_bazaar", name = "Floating Black-Market Bazaar",
 		center = Vector3.new(0, 0, 30000), radius = 110,

@@ -447,6 +447,13 @@ function WorldBuilder.build()
 		baseplate.CanCollide = false
 		baseplate.Position = Vector3.new(0, -180, 0)
 	end
+	local defaultSpawn = Workspace:FindFirstChild("SpawnLocation")
+	if defaultSpawn and defaultSpawn:IsA("SpawnLocation") then
+		defaultSpawn.Enabled = false
+		defaultSpawn.Transparency = 1
+		defaultSpawn.CanCollide = false
+		defaultSpawn.Position = Vector3.new(0, -180, 0)
+	end
 
 	local world = Instance.new("Folder")
 	world.Name = "TarosWorld"

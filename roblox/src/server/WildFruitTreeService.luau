@@ -23,7 +23,7 @@ local spawnedCountThisDay = 0
 local lastDayIndex = -1
 local wildFolder: Folder
 
-export type OnClaimCallback = (player: Player, fruitDef: DevilFruitRegistry.Types.DevilFruitDef) -> ()
+export type OnClaimCallback = (player: Player, fruitDef: any) -> ()
 
 local function buildSwirledFruitModel(fruitDef: any, pos: Vector3, treeIndex: number, onClaim: OnClaimCallback): Model
 	local model = Instance.new("Model")

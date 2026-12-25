@@ -79,7 +79,7 @@ StatConfig.ORDER = {
 	"PrecisionFerocity",
 }
 
-StatConfig.META: { [string]: StatMeta } = {
+StatConfig.META = {
 	-- 5 Classic Core Stats
 	Melee = {
 		key = "Melee",

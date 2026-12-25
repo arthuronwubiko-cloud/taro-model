@@ -52,7 +52,7 @@ WeaponsCatalog.ORDER = {
 	"mythical_wano_triblade",
 }
 
-WeaponsCatalog.WEAPONS: { [string]: WeaponDef } = {
+WeaponsCatalog.WEAPONS = {
 	-- === 9 PRESERVED & UPGRADED ORIGINAL WEAPONS ===
 	iron_shortsword = {
 		id = "iron_shortsword",
