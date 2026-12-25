@@ -412,7 +412,7 @@ check(numericPassivesOk, "All 8 passives have numeric stat modifiers")
 
 -- TitleRegistry: 116 titles, #021 mentions Slot 3, zero "Carrots"
 local titleCount = #TitleRegistry.LIST
-check(titleCount == 116, "116 total Titles (incl. CP2B t146..t153 + #000/#A01/#A02 admin)", tostring(titleCount))
+check(titleCount == 156, "156 total Titles (#001-#153 + #000/#A01/#A02 admin)", tostring(titleCount))
 
 local t021 = TitleRegistry.get("t021")
 check(t021 ~= nil and string.find(t021.requirement, "Slot 3", 1, true) ~= nil, "Title #021 references Slot 3", t021 and t021.requirement or "nil")
@@ -1099,6 +1099,39 @@ check(
 		and sanCp5.discoveredIslands.sanctuary_tarot == true
 		and sanCp5.claimedCodexMilestones.codex_25 == true,
 	"ProfileSchema_v2 sanitizes CP5 Secret Order, Mercy Shield & Discovery Codex fields"
+)
+
+-- =========================================================================
+-- Section 15: Checkpoint 6 — 156-Title Complete Registry & Final Codex Readiness
+-- =========================================================================
+print("\n[Section 15] Checkpoint 6 — 156-Title Registry & Final Studio Readiness")
+
+local uniqueTitleIds: { [string]: boolean } = {}
+local dupTitles = 0
+for _, def in ipairs(TitleRegistry.LIST) do
+	if uniqueTitleIds[def.id] then
+		dupTitles += 1
+	end
+	uniqueTitleIds[def.id] = true
+end
+check(
+	#TitleRegistry.LIST == 156
+		and dupTitles == 0
+		and #TitleRegistry.CATEGORIES == 12
+		and TitleRegistry.get("t106") ~= nil
+		and TitleRegistry.get("t114") ~= nil
+		and TitleRegistry.get("t129") ~= nil
+		and TitleRegistry.get("t133") ~= nil
+		and TitleRegistry.get("t145") ~= nil
+		and TitleRegistry.get("t_admin_shinmei") ~= nil,
+	"TitleRegistry has 156 unique titles (#001-#153 + 3 Admin) across 12 categories",
+	string.format("count=%d dups=%d cats=%d", #TitleRegistry.LIST, dupTitles, #TitleRegistry.CATEGORIES)
+)
+
+check(
+	codexEmpty.totalEntries == 421,
+	"DiscoveryCodexConfig totalEntries updated cleanly to 421 (265 world/gear + 156 titles)",
+	string.format("totalEntries=%d", codexEmpty.totalEntries)
 )
 
 -- =========================================================================

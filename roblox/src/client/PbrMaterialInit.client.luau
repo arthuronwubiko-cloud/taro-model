@@ -1,9 +1,11 @@
 --!strict
 -- Client Procedural Micro-Grain Texture Overlay Init (EditableImage on Texture, NEVER MaterialVariant)
--- Synthesizes at most 3 tiny cached 64x64 tileable EditableImage noise overlays inside pcall:
+-- Synthesizes at most 5 tiny cached 64x64 tileable EditableImage noise overlays inside pcall (~80 KB VRAM):
 --   1. "PbrHeroTimber" -> subtle plank/fiber grain
 --   2. "PbrHeroStone"  -> subtle weathered stone mottling
 --   3. "PbrHeroMetal"  -> subtle directional brushed streaks
+--   4. "PbrHeroBrass"  -> Victorian horological engraved brass patina & bevel rivets
+--   5. "PbrHeroCanvas" -> woven maritime sailcloth & cloak twill weave
 -- Silently no-ops if AssetService:CreateEditableImage or Content.fromObject is unavailable/disabled.
 -- ZERO crashes, ZERO 403s, 8GB-RAM safe.
 
@@ -15,18 +17,30 @@ local GRAIN_TRANSPARENCY = 0.86
 local STUDS_PER_TILE = 6
 local APPLIED_ATTR = "_TarosMicroGrainApplied"
 
-type GrainKind = "Timber" | "Stone" | "Metal"
+type GrainKind = "Timber" | "Stone" | "Metal" | "Brass" | "Canvas"
 
 local TAG_TO_KIND: { [string]: GrainKind } = {
 	PbrHeroTimber = "Timber",
 	PbrHeroStone = "Stone",
 	PbrHeroMetal = "Metal",
+	PbrHeroBrass = "Brass",
+	PbrHeroCanvas = "Canvas",
+}
+
+local ALL_FACES: { Enum.NormalId } = {
+	Enum.NormalId.Top,
+	Enum.NormalId.Front,
+	Enum.NormalId.Back,
+	Enum.NormalId.Left,
+	Enum.NormalId.Right,
 }
 
 local FACES_BY_KIND: { [GrainKind]: { Enum.NormalId } } = {
-	Timber = { Enum.NormalId.Top, Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right },
-	Stone = { Enum.NormalId.Top, Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right },
-	Metal = { Enum.NormalId.Top, Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right },
+	Timber = ALL_FACES,
+	Stone = ALL_FACES,
+	Metal = ALL_FACES,
+	Brass = ALL_FACES,
+	Canvas = ALL_FACES,
 }
 
 -- Deterministic tileable hash in [0, 1]
@@ -48,19 +62,31 @@ local function buildGrainPixels(kind: GrainKind): buffer
 				local band = math.sin((y / TEX_SIZE) * math.pi * 8 + tileHash(0, y, 1) * 1.4) * 18
 				local fiber = (tileHash(math.floor(x / 4), y, 2) - 0.5) * 24
 				local seam = if (y % 16 == 0) then -46 elseif (y % 16 == 1) then 14 else 0
-				lum = math.clamp(math.floor(136 + band + fiber + seam), 24, 232)
+				lum = math.clamp(math.floor(136 + band + fiber + seam), 24, 217)
 			elseif kind == "Stone" then
 				-- Soft mottled weathered stone variation + subtle hairline joints
 				local coarse = (tileHash(math.floor(x / 4), math.floor(y / 4), 11) - 0.5) * 42
 				local fine = (tileHash(x, y, 17) - 0.5) * 24
 				local joint = if (y % 32 == 0) or ((x + math.floor(y / 32) * 16) % 32 == 0) then -30 else 0
-				lum = math.clamp(math.floor(132 + coarse + fine + joint), 28, 224)
+				lum = math.clamp(math.floor(132 + coarse + fine + joint), 28, 217)
+			elseif kind == "Brass" then
+				-- Victorian horological brushed brass + subtle riveted filigree border
+				local brush = (tileHash(math.floor(x / 6), y, 41) - 0.5) * 26
+				local patina = math.sin(((x + y) / TEX_SIZE) * math.pi * 4) * 16
+				local rivet = if ((x % 16 == 2) and (y % 16 == 2)) then 28 elseif ((x % 16 == 0) or (y % 16 == 0)) then -24 else 0
+				lum = math.clamp(math.floor(146 + brush + patina + rivet), 38, 217)
+			elseif kind == "Canvas" then
+				-- Woven maritime sailcloth & cloak twill crosshatch
+				local warp = if (x % 4 < 2) then 14 else -14
+				local weft = if ((x + y) % 4 < 2) then 10 else -10
+				local weaveNoise = (tileHash(x, y, 53) - 0.5) * 16
+				lum = math.clamp(math.floor(140 + warp + weft + weaveNoise), 42, 217)
 			else
 				-- Crisp directional brushed metal streaks
 				local streak = (tileHash(math.floor(x / 8), y, 29) - 0.5) * 34
 				local sheen = math.sin((y / TEX_SIZE) * math.pi * 4) * 14
 				local speck = (tileHash(x, y, 31) - 0.5) * 12
-				lum = math.clamp(math.floor(148 + streak + sheen + speck), 48, 238)
+				lum = math.clamp(math.floor(148 + streak + sheen + speck), 48, 217)
 			end
 			buffer.writeu8(buf, offset, lum)
 			buffer.writeu8(buf, offset + 1, lum)
@@ -128,7 +154,7 @@ end
 
 local function initMicroGrainOverlays()
 	local cachedContent: { [GrainKind]: any } = {}
-	local kinds: { GrainKind } = { "Timber", "Stone", "Metal" }
+	local kinds: { GrainKind } = { "Timber", "Stone", "Metal", "Brass", "Canvas" }
 	local anyReady = false
 
 	for _, kind in ipairs(kinds) do

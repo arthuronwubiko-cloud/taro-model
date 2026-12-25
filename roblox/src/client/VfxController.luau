@@ -9,6 +9,7 @@
 --   * Pooled 3-layer non-vocal Foley SFX (Sub/Punch + Metallic/Transient + Air/Tail — zero human voices!)
 --   * Observation Haki (Instinct) shimmer on <= 8 nearest "FakeWall" parts within 180 studs
 
+local AssetService = game:GetService("AssetService")
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -446,7 +447,7 @@ end
 -- 3. REUSABLE OBJECT POOLS (Rings:40 Orbs:30 LightningSegs:40 Rocks:24 SlashArcs:20)
 -- =========================================================================
 type PoolEntry = {
-	part: Part,
+	part: BasePart,
 	inUse: boolean,
 	token: number,
 	activeTween: Tween?,
@@ -469,7 +470,81 @@ if not vfxFolder then
 	vfxFolder = f
 end
 
-local function makeBaseVfxPart(name: string, shape: Enum.PartType, material: Enum.Material): Part
+-- Cached pcall-guarded EditableMesh 12-segment beveled shockwave ring (8GB-RAM primitive fallback)
+local cachedShockwaveRingTemplate: BasePart? = nil
+local shockwaveRingAttempted = false
+
+local function getShockwaveRingTemplate(): BasePart?
+	if shockwaveRingAttempted then
+		return cachedShockwaveRingTemplate
+	end
+	shockwaveRingAttempted = true
+	local ok, mp = pcall(function()
+		local createFn = (AssetService :: any).CreateEditableMesh
+		local createMeshPartFn = (AssetService :: any).CreateMeshPartAsync
+		local contentLib = (Content :: any)
+		if type(createFn) ~= "function" or type(createMeshPartFn) ~= "function" or type(contentLib) ~= "table" or type(contentLib.fromObject) ~= "function" then
+			return nil
+		end
+		local em = (AssetService :: any):CreateEditableMesh()
+		if not em then return nil end
+		local segs = 12
+		local innerR = 0.36
+		local outerR = 0.50
+		local halfH = 0.08
+		local innerTop: { any } = {}
+		local outerTop: { any } = {}
+		local outerBot: { any } = {}
+		for i = 1, segs do
+			local a = ((i - 1) / segs) * math.pi * 2
+			local ca = math.cos(a)
+			local sa = math.sin(a)
+			innerTop[i] = em:AddVertex(Vector3.new(ca * innerR, halfH, sa * innerR))
+			outerTop[i] = em:AddVertex(Vector3.new(ca * outerR, halfH * 0.45, sa * outerR))
+			outerBot[i] = em:AddVertex(Vector3.new(ca * outerR, -halfH, sa * outerR))
+		end
+		for i = 1, segs do
+			local nxt = (i % segs) + 1
+			em:AddTriangle(innerTop[i], outerTop[i], outerTop[nxt])
+			em:AddTriangle(innerTop[i], outerTop[nxt], innerTop[nxt])
+			em:AddTriangle(outerTop[i], outerBot[i], outerBot[nxt])
+			em:AddTriangle(outerTop[i], outerBot[nxt], outerTop[nxt])
+		end
+		local built = (AssetService :: any):CreateMeshPartAsync(contentLib.fromObject(em))
+		if built and built:IsA("BasePart") then
+			return built
+		end
+		return nil
+	end)
+	if ok and mp ~= nil then
+		cachedShockwaveRingTemplate = mp
+	end
+	return cachedShockwaveRingTemplate
+end
+
+function VfxController.hasEditableRingMesh(): boolean
+	return getShockwaveRingTemplate() ~= nil
+end
+
+local function makeBaseVfxPart(name: string, shape: Enum.PartType, material: Enum.Material, useShockwaveMesh: boolean?): BasePart
+	if useShockwaveMesh then
+		local tmpl = getShockwaveRingTemplate()
+		if tmpl ~= nil then
+			local mp = tmpl:Clone()
+			mp.Name = name
+			mp.Anchored = true
+			mp.CanCollide = false
+			mp.CanQuery = false
+			mp.CanTouch = false
+			mp.CastShadow = false
+			mp.Material = material
+			mp.Transparency = 1
+			mp.Size = Vector3.new(0.2, 0.2, 0.2)
+			mp.CFrame = PARKED_CFRAME
+			mp.Parent = vfxFolder
+			return mp
+		end
+	end
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Shape = shape
@@ -487,9 +562,10 @@ local function makeBaseVfxPart(name: string, shape: Enum.PartType, material: Enu
 end
 
 local function createPool(name: string, count: number, shape: Enum.PartType, material: Enum.Material, withDamageGui: boolean?): PartPool
+	local useShockwave = (name == "Ring")
 	local entries: { PoolEntry } = {}
 	for i = 1, count do
-		local part = makeBaseVfxPart(name .. "_" .. tostring(i), shape, material)
+		local part = makeBaseVfxPart(name .. "_" .. tostring(i), shape, material, useShockwave)
 		local bb: BillboardGui? = nil
 		local lbl: TextLabel? = nil
 		if withDamageGui then
@@ -505,7 +581,7 @@ local function createPool(name: string, count: number, shape: Enum.PartType, mat
 			lbl.BackgroundTransparency = 1
 			lbl.Font = Enum.Font.GothamBlack
 			lbl.TextScaled = true
-			lbl.TextStrokeTransparency = 0.65
+			lbl.TextStrokeTransparency = 1
 			lbl.TextTransparency = 1
 			lbl.Text = ""
 			lbl.Parent = bb

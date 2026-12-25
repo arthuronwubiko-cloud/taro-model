@@ -76,12 +76,103 @@ function TitleService.unlock(player: Player, slice: TitleProfileSlice, titleId: 
 		gradientHex2 = def.gradientHex2,
 	})
 
-	-- Check #105 Lord of the Tarot (50+ unique titles)
-	if titleId ~= "t105" and countUnlocked(slice.unlockedTitles) >= 50 then
+	-- Check #105 Lord of the Tarot (50+ unique titles) and #145 Centurion of Titles (100+ unique titles)
+	local unlockedTotal = countUnlocked(slice.unlockedTitles)
+	if titleId ~= "t105" and unlockedTotal >= 50 then
 		TitleService.unlock(player, slice, "t105")
+	end
+	if titleId ~= "t145" and unlockedTotal >= 100 then
+		TitleService.unlock(player, slice, "t145")
 	end
 
 	return true
+end
+
+local RACE_TITLE_MAP: { [string]: string } = {
+	Sanguine = "t107",
+	Automaton = "t108",
+	Mermen = "t109",
+	Angelic = "t110",
+	Elven = "t111",
+	Devil = "t112",
+	Giant = "t113",
+}
+
+local CODEX_MILESTONE_TITLES: { [string]: string } = {
+	codex_25 = "t141",
+	codex_50 = "t142",
+	codex_75 = "t143",
+	codex_100 = "t144",
+}
+
+function TitleService.checkFeatureUnlocks(player: Player, slice: TitleProfileSlice, ctx: {
+	raceId: string?,
+	triTagActive: boolean?,
+	relicCount: number?,
+	temperStars: number?,
+	ownedShipsCount: number?,
+	launchedArmedShip: boolean?,
+	orderAction: string?,
+	bountyAction: string?,
+	dummyComboTotal: number?,
+	clearedMercyShield: boolean?,
+	codexMilestoneId: string?,
+})
+	if typeof(ctx.raceId) == "string" and ctx.raceId ~= "" then
+		TitleService.unlock(player, slice, "t106")
+		local rt = RACE_TITLE_MAP[ctx.raceId]
+		if rt then
+			TitleService.unlock(player, slice, rt)
+		end
+	end
+	if ctx.triTagActive then
+		TitleService.unlock(player, slice, "t114")
+	end
+	if typeof(ctx.relicCount) == "number" then
+		if ctx.relicCount >= 1 then TitleService.unlock(player, slice, "t115") end
+		if ctx.relicCount >= 6 then TitleService.unlock(player, slice, "t116") end
+		if ctx.relicCount >= 12 then TitleService.unlock(player, slice, "t117") end
+	end
+	if typeof(ctx.temperStars) == "number" then
+		if ctx.temperStars >= 1 then TitleService.unlock(player, slice, "t118") end
+		if ctx.temperStars >= 5 then TitleService.unlock(player, slice, "t119") end
+	end
+	if typeof(ctx.ownedShipsCount) == "number" then
+		if ctx.ownedShipsCount >= 1 then TitleService.unlock(player, slice, "t121") end
+		if ctx.ownedShipsCount >= 9 then TitleService.unlock(player, slice, "t128") end
+		if ctx.ownedShipsCount >= 14 then TitleService.unlock(player, slice, "t129") end
+	end
+	if ctx.launchedArmedShip then
+		TitleService.unlock(player, slice, "t122")
+	end
+	if ctx.orderAction == "CreateOrder" then
+		TitleService.unlock(player, slice, "t133")
+		TitleService.unlock(player, slice, "t134")
+	elseif ctx.orderAction == "AcceptOrder" then
+		TitleService.unlock(player, slice, "t134")
+	elseif ctx.orderAction == "SetOrderColor" then
+		TitleService.unlock(player, slice, "t135")
+	end
+	if ctx.bountyAction == "AcceptBounty" then
+		TitleService.unlock(player, slice, "t136")
+	elseif ctx.bountyAction == "CompleteBounty" then
+		TitleService.unlock(player, slice, "t137")
+	end
+	if typeof(ctx.dummyComboTotal) == "number" and ctx.dummyComboTotal > 0 then
+		TitleService.unlock(player, slice, "t138")
+		if ctx.dummyComboTotal >= 10000 then
+			TitleService.unlock(player, slice, "t139")
+		end
+	end
+	if ctx.clearedMercyShield then
+		TitleService.unlock(player, slice, "t140")
+	end
+	if typeof(ctx.codexMilestoneId) == "string" then
+		local ct = CODEX_MILESTONE_TITLES[ctx.codexMilestoneId]
+		if ct then
+			TitleService.unlock(player, slice, ct)
+		end
+	end
 end
 
 -- Event hooks for automatic progression & economy unlocks

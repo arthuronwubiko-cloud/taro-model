@@ -601,10 +601,20 @@ function BoatService.buyVessel(player: Player, boatId: string): (boolean, string
 	profile.ownedBoats[vessel.id] = true
 	session.dirty = true
 
-	if vessel.veritPrice >= 15000 then
-		local titleSvc = lazyService("TitleService")
-		if titleSvc and type(titleSvc.unlock) == "function" then
+	local titleSvc = lazyService("TitleService")
+	if titleSvc then
+		if vessel.veritPrice >= 15000 and type(titleSvc.unlock) == "function" then
 			titleSvc.unlock(player, profile, "t071")
+		end
+		if type(titleSvc.checkFeatureUnlocks) == "function" then
+			local ownedCount = 0
+			for _, owned in pairs(profile.ownedBoats) do
+				if owned then ownedCount += 1 end
+			end
+			titleSvc.checkFeatureUnlocks(player, profile, {
+				ownedShipsCount = ownedCount,
+				launchedArmedShip = vessel.isArmed == true,
+			})
 		end
 	end
 	notify(player, string.format("UNLOCKED: %s! Launch & repair free (0 V|) at every dock.", vessel.name), Color3.fromRGB(108, 212, 148))

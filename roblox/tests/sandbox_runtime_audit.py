@@ -573,6 +573,24 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         f"missing={missing_5}, ord={ord_ok}, cdx={cdx_ok}, srv={srv_ok}, ui={ui_ok}, rem={cp5_rem_ok}",
     )
 
+    # 2r. Checkpoint 6: 156-Title Registry (#001-#153 + 3 Admin), Live Feature Unlocks, EditableMesh Zoan/VFX Fallback & 5 PBR Overlays
+    title_reg_txt = (SRC_ROOT / "shared" / "TitleRegistry.luau").read_text(encoding="utf-8")
+    title_srv_txt = (SRC_ROOT / "server" / "TitleService.luau").read_text(encoding="utf-8")
+    zoan_txt = (SRC_ROOT / "server" / "ZoanRigBuilder.luau").read_text(encoding="utf-8")
+    vfx_txt = (SRC_ROOT / "client" / "VfxController.luau").read_text(encoding="utf-8")
+    pbr_init_txt = (SRC_ROOT / "client" / "PbrMaterialInit.client.luau").read_text(encoding="utf-8")
+    title_ids = re.findall(r'id\s*=\s*"(t\d+|t_admin_\w+)"', title_reg_txt)
+    titles_ok = len(title_ids) == 156 and '"t106"' in title_reg_txt and '"t145"' in title_reg_txt
+    hooks_ok = "checkFeatureUnlocks" in title_srv_txt and "t145" in title_srv_txt
+    zoan_em_ok = "CreateEditableMesh" in zoan_txt and "createSculptedOverlayPart" in zoan_txt
+    vfx_em_ok = "CreateEditableMesh" in vfx_txt and "hasEditableRingMesh" in vfx_txt
+    pbr5_ok = all(t in pbr_init_txt for t in ("PbrHeroTimber", "PbrHeroStone", "PbrHeroMetal", "PbrHeroBrass", "PbrHeroCanvas"))
+    record(
+        "Checkpoint 6 (156 Titles, Feature Unlock Hooks, EditableMesh Zoan/VFX Fallback, 5 PBR Micro-Grain Overlays)",
+        titles_ok and hooks_ok and zoan_em_ok and vfx_em_ok and pbr5_ok,
+        f"titles={len(title_ids)}, hooks={hooks_ok}, zoanEM={zoan_em_ok}, vfxEM={vfx_em_ok}, pbr5={pbr5_ok}",
+    )
+
 
 # ---------------------------------------------------------------------------
 # 3. Cross-File Contract & Security Regression Checks

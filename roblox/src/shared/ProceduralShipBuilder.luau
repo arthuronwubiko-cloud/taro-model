@@ -77,6 +77,9 @@ local function mountKineticPart(
 	part:SetAttribute("KineticAxis", axis)
 	part:SetAttribute("KineticAmp", ampRad)
 	CollectionService:AddTag(part, "TarosKineticShipPart")
+	if part.Material == Enum.Material.Metal or part.Material == Enum.Material.DiamondPlate then
+		CollectionService:AddTag(part, "PbrHeroBrass")
+	end
 end
 
 -- Lofted 11-station hull via AssetService:CreateEditableMesh() with pcall 8GB-RAM fallback
@@ -742,6 +745,7 @@ function ProceduralShipBuilder.buildShipModel(
 		sail:SetAttribute("BaseSize", sail.Size)
 		sail:SetAttribute("BaseOffsetCF", spawnCFrame:ToObjectSpace(sail.CFrame))
 		CollectionService:AddTag(sail, "BoatSail")
+		CollectionService:AddTag(sail, "PbrHeroCanvas")
 		weldTo(hull, sail)
 	end
 	if firstTop then

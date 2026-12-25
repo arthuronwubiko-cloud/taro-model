@@ -1,5 +1,5 @@
 --!strict
--- Complete 105-Title Blox-Fruits-Style Registry (#001 - #105) + AdminWhitelist Creator Titles
+-- Complete 156-Title Blox-Fruits-Style Registry (#001 - #153) + 3 AdminWhitelist Creator Titles
 -- Zero voice tracks; supports solid hex colors, UIGradient shimmer, and plain-white toggle.
 
 export type TitleDef = {
@@ -24,6 +24,10 @@ TitleRegistry.CATEGORIES = {
 	"Devil Fruits & Gacha",
 	"Apex Boss Slayers",
 	"20-Day Sea Phenomena",
+	"Races, Relics & Tempering",
+	"Naval & Sea Mastery",
+	"Secret Orders & Codex",
+	"Alchemy & Guild",
 }
 
 local LIST: { TitleDef } = {
@@ -148,7 +152,53 @@ local LIST: { TitleDef } = {
 	{ id = "t104", number = "#104", name = "Master of the Twelfth Hour", category = "20-Day Sea Phenomena", hex = "#D4AF37", gradientHex2 = "#00E5FF", requirement = "Defeat Chronos Bell-Keeper during #26 Grand Clock of Chronos." },
 	{ id = "t105", number = "#105", name = "Lord of the Tarot", category = "20-Day Sea Phenomena", hex = "#FFD700", gradientHex2 = "#B388FF", requirement = "Unlock 50+ unique Titles across the First Sea." },
 
-	-- === CATEGORY 9: ALCHEMY & CROSS-SEA GUILD TITLES (#146 - #153) ===
+	-- === CATEGORY 9: RACES, RELICS & STAR-TEMPERING (#106 - #120) ===
+	{ id = "t106", number = "#106", name = "Bloodline Awakened", category = "Races, Relics & Tempering", hex = "#B0BEC5", requirement = "Roll or awaken any of the 8 Equal-Odds Race Lineages." },
+	{ id = "t107", number = "#107", name = "Child of the Sanguine Moon", category = "Races, Relics & Tempering", hex = "#E57373", requirement = "Awaken the Sanguine Race Lineage." },
+	{ id = "t108", number = "#108", name = "Iron-Clockwork Automaton", category = "Races, Relics & Tempering", hex = "#90A4AE", requirement = "Awaken the Automaton Race Lineage." },
+	{ id = "t109", number = "#109", name = "Tideborn Abyssal", category = "Races, Relics & Tempering", hex = "#4FC3F7", requirement = "Awaken the Mermen Race Lineage." },
+	{ id = "t110", number = "#110", name = "Sky-Choir Seraph", category = "Races, Relics & Tempering", hex = "#FFF176", requirement = "Awaken the Angelic Race Lineage." },
+	{ id = "t111", number = "#111", name = "Astral Elf-Scribe", category = "Races, Relics & Tempering", hex = "#80CBC4", requirement = "Awaken the Elven Race Lineage." },
+	{ id = "t112", number = "#112", name = "Abyss-Touched Fiend", category = "Races, Relics & Tempering", hex = "#CE93D8", requirement = "Awaken the Devil Race Lineage." },
+	{ id = "t113", number = "#113", name = "Giant-Blooded Colossus", category = "Races, Relics & Tempering", hex = "#FFB74D", requirement = "Awaken the Giant Race Lineage." },
+	{ id = "t114", number = "#114", name = "Tri-Tag Sovereign", category = "Races, Relics & Tempering", hex = "#FFD700", gradientHex2 = "#7C4DFF", requirement = "Activate +8% Tri-Tag Sovereign Resonance (Race + Devil Fruit + Pathway match)." },
+	{ id = "t115", number = "#115", name = "Keeper of Sealed Artifacts", category = "Races, Relics & Tempering", hex = "#9575CD", requirement = "Equip your first Sealed Artifact Relic." },
+	{ id = "t116", number = "#116", name = "Curator of Grade-1 Relics", category = "Races, Relics & Tempering", hex = "#FFAB40", gradientHex2 = "#7E57C2", requirement = "Collect 6 unique Sealed Artifact Relics." },
+	{ id = "t117", number = "#117", name = "Vault-Master of Twelve Seals", category = "Races, Relics & Tempering", hex = "#FFD700", gradientHex2 = "#00E5FF", requirement = "Collect all 12 Sealed Artifact Relics." },
+	{ id = "t118", number = "#118", name = "Smog-Foundry Apprentice", category = "Races, Relics & Tempering", hex = "#FF8A65", requirement = "Star-Temper any weapon at #3 Ironclad Smog-Foundry." },
+	{ id = "t119", number = "#119", name = "Five-Star Forge Sovereign", category = "Races, Relics & Tempering", hex = "#FFD54F", gradientHex2 = "#FF7043", requirement = "Reach +5 Star-Tempering on any Sword or Gun." },
+	{ id = "t120", number = "#120", name = "Unbroken Presence", category = "Races, Relics & Tempering", hex = "#81D4FA", requirement = "Withstand Higher-Sequence Presence Suppression and defeat an Apex Boss." },
+
+	-- === CATEGORY 10: NAVAL & SEA MASTERY (#121 - #132) ===
+	{ id = "t121", number = "#121", name = "Tingen Harbor Helmsman", category = "Naval & Sea Mastery", hex = "#90CAF9", requirement = "Launch your first vessel from any dockside Boat Dealer." },
+	{ id = "t122", number = "#122", name = "Armed Monitor Captain", category = "Naval & Sea Mastery", hex = "#B0BEC5", requirement = "Unlock an Armed Naval Vessel with deck turrets." },
+	{ id = "t123", number = "#123", name = "Horological Broadside", category = "Naval & Sea Mastery", hex = "#FFD54F", requirement = "Sink a hostile Humanoid Naval Patrol using ship artillery." },
+	{ id = "t124", number = "#124", name = "Chain-Shot Tactician", category = "Naval & Sea Mastery", hex = "#80DEEA", requirement = "Fire Iron, Chain, and Grape tactical ammo modes at sea." },
+	{ id = "t125", number = "#125", name = "Waterfall Ascendant", category = "Naval & Sea Mastery", hex = "#4DD0E1", gradientHex2 = "#B388FF", requirement = "Sail vertically up the #16 Shattered Sky-Trench 90-degree waterfall." },
+	{ id = "t126", number = "#126", name = "Tempest-Cell Navigator", category = "Naval & Sea Mastery", hex = "#64B5F6", requirement = "Survive a moving Sea Weather Cell in the open ocean." },
+	{ id = "t127", number = "#127", name = "Tarot-Chest Privateer", category = "Naval & Sea Mastery", hex = "#FFD700", requirement = "Claim a Naval Tarot Chest from a defeated Humanoid Fleet." },
+	{ id = "t128", number = "#128", name = "Fleet Collector of Nine Hulls", category = "Naval & Sea Mastery", hex = "#4FC3F7", gradientHex2 = "#FFD54F", requirement = "Unlock all 9 First-Sea bespoke niche vessels." },
+	{ id = "t129", number = "#129", name = "Admiral of the Fourteen Arks", category = "Naval & Sea Mastery", hex = "#FFD700", gradientHex2 = "#26C6DA", requirement = "Unlock all 14 bespoke vessels across Seas 1, 2, and 3." },
+	{ id = "t130", number = "#130", name = "Haki-Infused Cannoneer", category = "Naval & Sea Mastery", hex = "#9575CD", requirement = "Fire a Busoshoku Haki-infused cannon salvo from a ship turret." },
+	{ id = "t131", number = "#131", name = "Grapple Boarder", category = "Naval & Sea Mastery", hex = "#A5D6A7", requirement = "Board an enemy Humanoid vessel using the Tingen Harbor Grapple." },
+	{ id = "t132", number = "#132", name = "Calm-Harbor Guardian", category = "Naval & Sea Mastery", hex = "#81C784", requirement = "Dock safely inside a Safe-Harbor Sanctuary after surviving high sea danger." },
+
+	-- === CATEGORY 11: SECRET ORDERS, BOUNTIES & DISCOVERY CODEX (#133 - #145) ===
+	{ id = "t133", number = "#133", name = "Founder of the Veil", category = "Secret Orders & Codex", hex = "#B39DDB", requirement = "Found a Secret Order for 5,000 Verits." },
+	{ id = "t134", number = "#134", name = "Sworn of the Secret Order", category = "Secret Orders & Codex", hex = "#9FA8DA", requirement = "Join a Secret Order and sail under its Heraldry colors." },
+	{ id = "t135", number = "#135", name = "Banner of the Painted Hull", category = "Secret Orders & Codex", hex = "#CE93D8", requirement = "Customize your Secret Order Heraldry tint on a launched ship." },
+	{ id = "t136", number = "#136", name = "Contracted Aura Hunter", category = "Secret Orders & Codex", hex = "#EF5350", requirement = "Accept an Aura Bounty Contract from the #0 Order Broker." },
+	{ id = "t137", number = "#137", name = "Collector of Stolen Aura", category = "Secret Orders & Codex", hex = "#FF5252", gradientHex2 = "#FFD700", requirement = "Complete an Aura Bounty Contract (+10% Aura & Verits payout)." },
+	{ id = "t138", number = "#138", name = "Sanctuary Sparring Master", category = "Secret Orders & Codex", hex = "#AED581", requirement = "Test your build on the #0 Sanctuary Indestructible DPS Dummy." },
+	{ id = "t139", number = "#139", name = "Ten-Thousand-DPS Breaker", category = "Secret Orders & Codex", hex = "#FF7043", gradientHex2 = "#FFD54F", requirement = "Reach a 10,000+ Combo Total on the #0 Sanctuary DPS Dummy." },
+	{ id = "t140", number = "#140", name = "Mercy-Shield Duelist", category = "Secret Orders & Codex", hex = "#80CBC4", requirement = "Voluntarily clear your 15m PvP Mercy Shield to re-enter combat." },
+	{ id = "t141", number = "#141", name = "Quarter-Codex Scholar", category = "Secret Orders & Codex", hex = "#90CAF9", requirement = "Claim the 25% Beyonder Discovery Codex Milestone (+100 Tarots)." },
+	{ id = "t142", number = "#142", name = "Half-Codex Archivist", category = "Secret Orders & Codex", hex = "#4FC3F7", gradientHex2 = "#B388FF", requirement = "Claim the 50% Beyonder Discovery Codex Milestone (+250 Tarots)." },
+	{ id = "t143", number = "#143", name = "Three-Quarter Savant", category = "Secret Orders & Codex", hex = "#BA68C8", gradientHex2 = "#FFD54F", requirement = "Claim the 75% Beyonder Discovery Codex Milestone (+500 Tarots)." },
+	{ id = "t144", number = "#144", name = "Omniscient Codex Sovereign", category = "Secret Orders & Codex", hex = "#FFD700", gradientHex2 = "#00E5FF", requirement = "Claim the 100% Beyonder Discovery Codex Milestone (+1,200 Tarots)." },
+	{ id = "t145", number = "#145", name = "Centurion of Titles", category = "Secret Orders & Codex", hex = "#FFD700", gradientHex2 = "#FF70A6", requirement = "Unlock 100+ unique Titles across the Unified Horizon." },
+
+	-- === CATEGORY 12: ALCHEMY & CROSS-SEA GUILD TITLES (#146 - #153) ===
 	{ id = "t146", number = "#146", name = "Tingen Apothecary", category = "Alchemy & Guild", hex = "#64DFDF", requirement = "Concoct your first Sequence Potion with Master Apothecary Old Neil on #2." },
 	{ id = "t147", number = "#147", name = "Favored by Convergence", category = "Alchemy & Guild", hex = "#B388FF", requirement = "Loot a personalized Full Sequence Potion directly from an Apex Boss." },
 	{ id = "t148", number = "#148", name = "Master of Characteristics", category = "Alchemy & Guild", hex = "#FFD166", requirement = "Drink a Sequence 7 Potion to reach the First-Sea Beyonder Ceiling." },

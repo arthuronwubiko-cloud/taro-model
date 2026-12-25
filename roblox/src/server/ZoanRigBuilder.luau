@@ -9,6 +9,7 @@
 --   * Pathway Sequence 4 Demigod & Sequence 1 Arch-Sequence Aura Rings/Ribbons (offset behind UpperTorso for camera sightlines).
 -- Strictly player-avatar transforms (ZERO wild world creatures/animals, ZERO Rock/Mud on BaseParts).
 
+local AssetService = game:GetService("AssetService")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -196,6 +197,121 @@ local function makeAuraAnchor(parentModel: Model, torso: BasePart, name: string)
 	return anchor
 end
 
+-- Cached pcall-guarded Batch-EditableMesh templates for Zoan horns, crests, fins & wing plates
+-- Falls back seamlessly to primitive Part/WedgePart on 8GB-RAM devices or unpublished places.
+type ZoanSculptKind = "Horn" | "WingPlate" | "DorsalFin"
+local editableZoanCache: { [ZoanSculptKind]: BasePart? } = {}
+local editableZoanAttempted: { [ZoanSculptKind]: boolean } = {}
+
+local function getEditableZoanTemplate(kind: ZoanSculptKind): BasePart?
+	if editableZoanAttempted[kind] then
+		return editableZoanCache[kind]
+	end
+	editableZoanAttempted[kind] = true
+	local ok, meshPart = pcall(function()
+		local createFn = (AssetService :: any).CreateEditableMesh
+		local createMeshPartFn = (AssetService :: any).CreateMeshPartAsync
+		local contentLib = (Content :: any)
+		if type(createFn) ~= "function" or type(createMeshPartFn) ~= "function" or type(contentLib) ~= "table" or type(contentLib.fromObject) ~= "function" then
+			return nil
+		end
+		local em = (AssetService :: any):CreateEditableMesh()
+		if not em then
+			return nil
+		end
+		if kind == "Horn" then
+			-- Tapered 4-sided curved horn pyramid (6 verts, 6 tris)
+			local v1 = em:AddVertex(Vector3.new(-0.5, -0.5, -0.5))
+			local v2 = em:AddVertex(Vector3.new(0.5, -0.5, -0.5))
+			local v3 = em:AddVertex(Vector3.new(0.5, -0.5, 0.5))
+			local v4 = em:AddVertex(Vector3.new(-0.5, -0.5, 0.5))
+			local tip = em:AddVertex(Vector3.new(0.0, 0.5, -0.22))
+			em:AddTriangle(v1, v2, tip)
+			em:AddTriangle(v2, v3, tip)
+			em:AddTriangle(v3, v4, tip)
+			em:AddTriangle(v4, v1, tip)
+			em:AddTriangle(v1, v3, v2)
+			em:AddTriangle(v1, v4, v3)
+		elseif kind == "WingPlate" then
+			-- Swept airfoil feather blade (6 verts, 8 tris)
+			local r0 = em:AddVertex(Vector3.new(-0.5, 0.15, -0.35))
+			local r1 = em:AddVertex(Vector3.new(-0.5, -0.15, 0.35))
+			local m0 = em:AddVertex(Vector3.new(0.05, 0.28, -0.5))
+			local m1 = em:AddVertex(Vector3.new(0.05, -0.18, 0.48))
+			local t0 = em:AddVertex(Vector3.new(0.5, 0.08, -0.12))
+			local t1 = em:AddVertex(Vector3.new(0.5, -0.05, 0.22))
+			em:AddTriangle(r0, m0, m1)
+			em:AddTriangle(r0, m1, r1)
+			em:AddTriangle(m0, t0, t1)
+			em:AddTriangle(m0, t1, m1)
+			em:AddTriangle(m1, m0, r0)
+			em:AddTriangle(r1, m1, r0)
+			em:AddTriangle(t1, t0, m0)
+			em:AddTriangle(m1, t1, m0)
+		else
+			-- Dorsal fin / crest ridge (5 verts, 6 tris)
+			local b0 = em:AddVertex(Vector3.new(-0.5, -0.5, 0.5))
+			local b1 = em:AddVertex(Vector3.new(0.5, -0.5, 0.5))
+			local b2 = em:AddVertex(Vector3.new(0.0, -0.5, -0.5))
+			local top = em:AddVertex(Vector3.new(0.0, 0.5, 0.25))
+			em:AddTriangle(b0, b1, top)
+			em:AddTriangle(b1, b2, top)
+			em:AddTriangle(b2, b0, top)
+			em:AddTriangle(b0, b2, b1)
+		end
+		local mp = (AssetService :: any):CreateMeshPartAsync(contentLib.fromObject(em))
+		if mp and mp:IsA("BasePart") then
+			return mp
+		end
+		return nil
+	end)
+	if ok and meshPart ~= nil then
+		editableZoanCache[kind] = meshPart
+		return meshPart
+	end
+	return nil
+end
+
+local function inferZoanSculptKind(partName: string): ZoanSculptKind?
+	if string.find(partName, "Horn", 1, true) or string.find(partName, "Antler", 1, true) or string.find(partName, "Claw", 1, true) or string.find(partName, "Tusk", 1, true) then
+		return "Horn"
+	elseif string.find(partName, "Wing", 1, true) or string.find(partName, "Feather", 1, true) then
+		return "WingPlate"
+	elseif string.find(partName, "Crest", 1, true) or string.find(partName, "Fin", 1, true) or string.find(partName, "Spine", 1, true) then
+		return "DorsalFin"
+	end
+	return nil
+end
+
+function ZoanRigBuilder.createSculptedOverlayPart(
+	parent: Instance,
+	name: string,
+	kind: ZoanSculptKind?,
+	size: Vector3,
+	color: Color3,
+	material: Enum.Material,
+	fallbackShape: Enum.PartType?,
+	fallbackWedge: boolean?
+): BasePart
+	if kind ~= nil then
+		local tmpl = getEditableZoanTemplate(kind)
+		if tmpl ~= nil then
+			local clone = tmpl:Clone()
+			clone.Name = name
+			clone.Size = size
+			clone.Color = color
+			clone.Material = material
+			clone.CanCollide = false
+			clone.CanQuery = false
+			clone.CanTouch = false
+			clone.Massless = true
+			clone.Parent = parent
+			return clone
+		end
+	end
+	return createOverlayPart(parent, name, size, color, material, fallbackShape, fallbackWedge)
+end
+
 local function addWeldPart(
 	parent: Instance,
 	anchor: BasePart,
@@ -207,7 +323,8 @@ local function addWeldPart(
 	shape: Enum.PartType?,
 	isWedge: boolean?
 ): BasePart
-	local p = createOverlayPart(parent, name, size, color, material, shape, isWedge)
+	local sculptKind = inferZoanSculptKind(name)
+	local p = ZoanRigBuilder.createSculptedOverlayPart(parent, name, sculptKind, size, color, material, shape, isWedge)
 	p.CFrame = anchor.CFrame * offset
 	local w = Instance.new("WeldConstraint")
 	w.Part0 = anchor

@@ -204,6 +204,10 @@ function SocialCodexService.onPvpKill(attacker: Player, target: Player)
 		if tel and type(tel.logEconomy) == "function" then
 			tel.logEconomy(attacker, "Source", "Verits", veritsBonus, aSession.profile.verits, "Gameplay", "aura_bounty_contract")
 		end
+		local titleSvc = lazyService("TitleService")
+		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
+			titleSvc.checkFeatureUnlocks(attacker, aSession.profile, { bountyAction = "CompleteBounty" })
+		end
 		notify(attacker, string.format("AURA CONTRACT FULFILLED! +%d Aura (+10%% Bonus) · +%d V|", totalAura, veritsBonus), Color3.fromRGB(214, 184, 82))
 	else
 		aSession.profile.aura = math.min(2500000, (aSession.profile.aura or 0) + baseAuraGain)
@@ -504,6 +508,10 @@ local function handleAction(player: Player, payload: any)
 		if tel and type(tel.logEconomy) == "function" then
 			tel.logEconomy(player, "Sink", "Verits", SecretOrderConfig.CREATION_FEE_VERITS, p.verits, "Shop", "create_secret_order")
 		end
+		local titleSvc = lazyService("TitleService")
+		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
+			titleSvc.checkFeatureUnlocks(player, p, { orderAction = "CreateOrder" })
+		end
 		notify(player, string.format("SECRET ORDER FOUNDED: [%s]! Ship heraldry tinted & members auto-allied.", cleanName), Color3.fromRGB(214, 184, 82))
 		syncPlayerData(player)
 		SocialCodexService.syncPlayer(player)
@@ -549,6 +557,10 @@ local function handleAction(player: Player, payload: any)
 		p.secretOrderColorId = ord.colorId
 		s.dirty = true
 		tintAllShipsForOrder(ord.id, ord.colorId)
+		local titleSvc = lazyService("TitleService")
+		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
+			titleSvc.checkFeatureUnlocks(player, p, { orderAction = "AcceptOrder" })
+		end
 		notify(player, "JOINED SECRET ORDER: [" .. ord.name .. "]!", Color3.fromRGB(108, 212, 148))
 		syncPlayerData(player)
 		SocialCodexService.syncPlayer(player)
@@ -582,6 +594,10 @@ local function handleAction(player: Player, payload: any)
 			end
 		end
 		tintAllShipsForOrder(ord.id, cid)
+		local titleSvc = lazyService("TitleService")
+		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
+			titleSvc.checkFeatureUnlocks(player, p, { orderAction = "SetOrderColor" })
+		end
 		notify(player, "Order Heraldry updated to " .. SecretOrderConfig.getHeraldry(cid).name .. "!", SecretOrderConfig.getHeraldry(cid).color)
 		syncPlayerData(player)
 		SocialCodexService.syncPlayer(player)
@@ -614,11 +630,19 @@ local function handleAction(player: Player, payload: any)
 		end
 		activeBountyTarget[player.UserId] = bestTarget.UserId
 		bountyCooldownUntil[player.UserId] = now + SecretOrderConfig.BOUNTY_COOLDOWN_SEC
+		local titleSvc = lazyService("TitleService")
+		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
+			titleSvc.checkFeatureUnlocks(player, p, { bountyAction = "AcceptBounty" })
+		end
 		notify(player, string.format("AURA CONTRACT ACCEPTED: Hunt %s (+10%% Aura + %d V|)!", bestTarget.Name, SecretOrderConfig.BOUNTY_BASE_VERITS), Color3.fromRGB(214, 184, 82))
 		SocialCodexService.syncPlayer(player)
 
 	elseif action == "ClearMercyShield" then
 		SocialCodexService.clearMercyShield(player)
+		local titleSvc = lazyService("TitleService")
+		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
+			titleSvc.checkFeatureUnlocks(player, p, { clearedMercyShield = true })
+		end
 
 	elseif action == "ToggleDummyMode" then
 		dummyMode = SecretOrderConfig.nextDummyMode(dummyMode)
@@ -658,6 +682,10 @@ local function handleAction(player: Player, payload: any)
 		local tel = lazyService("TelemetryService")
 		if tel and type(tel.logEconomy) == "function" then
 			tel.logEconomy(player, "Source", "Tarots", mDef.tarotsReward, p.tarots, "Gameplay", "codex_" .. mDef.id)
+		end
+		local titleSvc = lazyService("TitleService")
+		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
+			titleSvc.checkFeatureUnlocks(player, p, { codexMilestoneId = mDef.id })
 		end
 		notify(player, string.format("CODEX MILESTONE CLAIMED: %s!", mDef.label), Color3.fromRGB(214, 184, 82))
 		syncPlayerData(player)
