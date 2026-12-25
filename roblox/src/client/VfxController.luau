@@ -159,11 +159,48 @@ local function triggerSfxLayer(layer: SfxLayer, fallbackSoundId: string)
 	end)
 end
 
-local function playFoley(key: string)
+local function playFoley(key: string, worldPos: Vector3?)
 	if fastMode or not sfxFolder then return end
 	local recipe = SFX_RECIPES[key]
 	if not recipe then return end
 	local fallbackId = SFX_IDS[key] or SFX_IDS.SlashWhoosh
+
+	-- Optional 2026 Spatial Audio Graph (AudioPlayer -> Wire -> AudioEmitter -> AudioListener)
+	if worldPos then
+		pcall(function()
+			local cam = Workspace.CurrentCamera
+			if cam and not cam:FindFirstChild("TarosAudioListener") then
+				local listener = Instance.new("AudioListener")
+				listener.Name = "TarosAudioListener"
+				listener.Parent = cam
+			end
+			local emitterAnchor = Instance.new("Part")
+			emitterAnchor.Name = "TarosSpatialAudioNode"
+			emitterAnchor.Anchored = true
+			emitterAnchor.CanCollide = false
+			emitterAnchor.Transparency = 1
+			emitterAnchor.Size = Vector3.new(0.2, 0.2, 0.2)
+			emitterAnchor.Position = worldPos
+			emitterAnchor.Parent = Workspace
+			local ap = Instance.new("AudioPlayer")
+			ap.AssetId = fallbackId
+			ap.Volume = 0.28
+			ap.Parent = emitterAnchor
+			local ae = Instance.new("AudioEmitter")
+			ae.Parent = emitterAnchor
+			local wire = Instance.new("Wire")
+			wire.SourceInstance = ap
+			wire.TargetInstance = ae
+			wire.Parent = emitterAnchor
+			ap:Play()
+			task.delay(1.2, function()
+				if emitterAnchor.Parent then
+					emitterAnchor:Destroy()
+				end
+			end)
+		end)
+	end
+
 	for _, layer in ipairs(recipe) do
 		if layer.delaySec > 0 then
 			task.delay(layer.delaySec, function()
@@ -177,6 +214,44 @@ local function playFoley(key: string)
 	end
 end
 VfxController.playFoley = playFoley
+
+-- Enable automatic fake-wall occlusion & cave reverb when supported
+pcall(function()
+	(SoundService :: any).AcousticSimulationEnabled = true
+end)
+
+-- 2026 HapticEffect Waveform Helper (pcall-guarded for desktop/mobile/gamepad compatibility)
+local function playHaptic(kind: "LightHit" | "HeavyImpact" | "Parry" | "PowerBomb" | "UIClick")
+	if fastMode then return end
+	pcall(function()
+		local eff = Instance.new("HapticEffect")
+		eff.Name = "TarosHaptic_" .. kind
+		if kind == "HeavyImpact" or kind == "PowerBomb" then
+			eff.Type = Enum.HapticEffectType.GameplayExplosion
+			eff.Radius = 18
+		elseif kind == "UIClick" then
+			eff.Type = Enum.HapticEffectType.UIClick
+		elseif kind == "Parry" then
+			eff.Type = Enum.HapticEffectType.Custom
+			eff:SetWaveformKeys({
+				FloatCurveKey.new(0.0, 0.9),
+				FloatCurveKey.new(0.05, 0.25),
+				FloatCurveKey.new(0.10, 0.85),
+				FloatCurveKey.new(0.18, 0.0),
+			})
+		else
+			eff.Type = Enum.HapticEffectType.GameplayCollision
+		end
+		eff.Parent = SoundService
+		eff:Play()
+		task.delay(0.35, function()
+			if eff and eff.Parent then
+				eff:Destroy()
+			end
+		end)
+	end)
+end
+VfxController.playHaptic = playHaptic
 
 -- =========================================================================
 -- 2. IMPACT FRAMES, HITSTOP & DAMPED RENDERSTEP CAMERA SHAKE
@@ -763,14 +838,16 @@ function VfxController.handleFeedback(payload: any)
 		spawnSlashArc(payload.position, col, step)
 		spawnRing(payload.position, 1.4, rad, col, 0.24)
 		if payload.shockwave or step >= 5 then
-			playFoley("PowerBombBoom")
+			playFoley("PowerBombBoom", payload.position)
+			playHaptic("PowerBomb")
 			triggerHitstop(0.055)
 			triggerImpactFrame()
 			triggerZoanClawVignette(col)
 			addCameraShake(0.55, 0.22)
 			spawnRing(payload.position, 2.0, 14.5, Color3.fromRGB(255, 198, 72), 0.42)
 		else
-			playFoley("SlashWhoosh")
+			playFoley("SlashWhoosh", payload.position)
+			playHaptic("LightHit")
 		end
 
 	elseif kind == "TelegraphCue" and typeof(payload.position) == "Vector3" then
@@ -782,7 +859,8 @@ function VfxController.handleFeedback(payload: any)
 		spawnRing(payload.position, 2.5, 4.8, Color3.fromRGB(255, 224, 96), 0.35)
 
 	elseif kind == "ParryFlash" and typeof(payload.position) == "Vector3" then
-		playFoley("ParryClang")
+		playFoley("ParryClang", payload.position)
+		playHaptic("Parry")
 		triggerHitstop(0.06)
 		triggerImpactFrame()
 		addCameraShake(0.65, 0.25)
@@ -790,12 +868,13 @@ function VfxController.handleFeedback(payload: any)
 		spawnRing(payload.position, 2.0, 14.0, Color3.fromRGB(255, 206, 72), 0.42)
 
 	elseif kind == "DodgeFlash" and typeof(payload.position) == "Vector3" then
-		playFoley("DodgeWhoosh")
+		playFoley("DodgeWhoosh", payload.position)
 		spawnOrbBurst(payload.position, 1.5, 6.5, Color3.fromRGB(98, 232, 255), 0.28)
 
 	elseif kind == "ImpactBurst" and typeof(payload.position) == "Vector3" then
 		local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(255, 96, 48)
 		local rad = tonumber(payload.radius) or 10
+		playHaptic("HeavyImpact")
 		spawnRing(payload.position, 2.0, rad, col, 0.36)
 		if not fastMode then
 			spawnOrbBurst(payload.position, 2.0, rad * 0.7, col, 0.3)

@@ -45,9 +45,31 @@ function PathwayRegistry.getGachaVeritCost(playerLevel: number): number
 	return 50000 + playerLevel * 200
 end
 
--- Mastery -> Sequence 9..1 (+50 Mastery = next Sequence; Seq 4 = Lv 250, Seq 1 = Lv 400)
-function PathwayRegistry.getSequenceFromMastery(mastery: number, demigodUnlocked: boolean?): number
-	local raw = math.max(1, 9 - math.floor(math.max(0, mastery) / 50))
+-- First-Sea skill unlock schedule across Seq 9 (1/25) -> Seq 8 (60/90) -> Seq 7 (120/150)
+PathwayRegistry.SEA1_SKILL_UNLOCKS = {
+	Z = 1,
+	X = 25,
+	C = 60,
+	V = 90,
+	F = 120,
+	G = 150,
+}
+
+-- Mastery -> Sequence Ladder (Per-Sea capped: Sea 1 max Seq 7, Sea 2 max Seq 4, Sea 3/nil full Seq 9..1)
+function PathwayRegistry.getSequenceFromMastery(mastery: number, demigodUnlocked: boolean?, seaId: number?): number
+	local m = math.max(0, tonumber(mastery) or 0)
+	if seaId == 1 then
+		if m < 60 then return 9 end
+		if m < 120 then return 8 end
+		return 7
+	elseif seaId == 2 then
+		local raw2 = math.max(4, 9 - math.floor(m / 65))
+		if raw2 <= 4 and not demigodUnlocked then
+			return 5
+		end
+		return raw2
+	end
+	local raw = math.max(1, 9 - math.floor(m / 50))
 	if raw <= 4 and not demigodUnlocked then
 		return 5 -- Caps at Seq 5 until Hidden Sanctuary Tarots Demigod Ritual is completed
 	end

@@ -149,6 +149,22 @@ local CombatConfig = {
 			radius = 26,
 		},
 	},
+	-- 200ms (12-Tick) Lag-Compensated Hit Validation Constants
+	LAG_COMP_WINDOW_SEC = 0.20,
+	LAG_COMP_TICKS = 12,
+	LAG_COMP_MAX_REWIND_STUDS = 18,
+
+	-- Explicit Combat Frame-Data Parameters (seconds)
+	FRAME_DATA = {
+		M1 = { startupSec = 0.08, activeSec = 0.12, recoverySec = 0.14, hitStopSec = 0.04, hyperArmorPoise = 0, postureChip = 10, iFramesSec = 0 },
+		PowerBomb = { startupSec = 0.14, activeSec = 0.16, recoverySec = 0.24, hitStopSec = 0.07, hyperArmorPoise = 25, postureChip = 36, iFramesSec = 0 },
+		Z = { startupSec = 0.10, activeSec = 0.16, recoverySec = 0.20, hitStopSec = 0.045, hyperArmorPoise = 10, postureChip = 18, iFramesSec = 0 },
+		X = { startupSec = 0.12, activeSec = 0.20, recoverySec = 0.24, hitStopSec = 0.05, hyperArmorPoise = 18, postureChip = 24, iFramesSec = 0.08 },
+		C = { startupSec = 0.16, activeSec = 0.24, recoverySec = 0.28, hitStopSec = 0.055, hyperArmorPoise = 22, postureChip = 30, iFramesSec = 0 },
+		V = { startupSec = 0.18, activeSec = 0.24, recoverySec = 0.30, hitStopSec = 0.06, hyperArmorPoise = 30, postureChip = 35, iFramesSec = 0.10 },
+		F = { startupSec = 0.10, activeSec = 0.20, recoverySec = 0.18, hitStopSec = 0.04, hyperArmorPoise = 15, postureChip = 16, iFramesSec = 0.12 },
+		G = { startupSec = 0.24, activeSec = 0.30, recoverySec = 0.38, hitStopSec = 0.075, hyperArmorPoise = 45, postureChip = 50, iFramesSec = 0.15 },
+	},
 }
 
 return CombatConfig

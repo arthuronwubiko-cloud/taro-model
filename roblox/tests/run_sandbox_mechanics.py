@@ -37,6 +37,8 @@ MODULE_MAP = {
     "TitleRegistry": SRC_SHARED / "TitleRegistry.luau",
     "PbrPalette": SRC_SHARED / "PbrPalette.luau",
     "ProfileSchema_v2": SRC_SHARED / "ProfileSchema_v2.luau",
+    "MasteryConfig": SRC_SHARED / "MasteryConfig.luau",
+    "CombatStyleRegistry": SRC_SHARED / "CombatStyleRegistry.luau",
 }
 
 ROBLOX_SHIM = r"""

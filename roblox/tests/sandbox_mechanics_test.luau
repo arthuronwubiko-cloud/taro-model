@@ -591,6 +591,51 @@ check(PathwayRegistry.PARTY_DUO_RADIATED_BONUS == 0.03, "PARTY_DUO_RADIATED_BONU
 check(PathwayRegistry.PARTY_DUO_MAX_RADIATED_STACKS == 6, "PARTY_DUO_MAX_RADIATED_STACKS == 6", tostring(PathwayRegistry.PARTY_DUO_MAX_RADIATED_STACKS))
 
 -- =========================================================================
+-- 8. Checkpoint 2: Universal Mastery 180 Cap, 20 Combat Styles, 3-Layer Scaling & NPC Limits
+-- =========================================================================
+section("8. Checkpoint 2: Mastery 180 Cap, 20 Combat Styles & 3-Layer Split Scaling")
+local MasteryConfig = loadMod("MasteryConfig")
+local CombatStyleRegistry = loadMod("CombatStyleRegistry")
+
+check(MasteryConfig.getMasteryCap(1) == 180, "Sea 1 Mastery cap == 180")
+check(MasteryConfig.getMasteryCap(2) == 400 and MasteryConfig.getMasteryCap(3) == 600, "Sea 2/3 Mastery caps == 400 / 600")
+check(MasteryConfig.clampMasteryForSea(999, 1) == 180, "clampMasteryForSea clamps 999 -> 180 in Sea 1")
+check(MasteryConfig.getWeaponTemperCap(1) == 3, "Sea 1 Blacksmith Star-Temper cap == +3")
+check(PathwayRegistry.getSequenceFromMastery(180, true, 1) == 7, "Sea 1 Player hard-capped at Seq 7")
+check(PathwayRegistry.getSequenceFromMastery(60, false, 1) == 8 and PathwayRegistry.getSequenceFromMastery(59, false, 1) == 9, "Sea 1 Pathway Seq 9 -> 8 at Mas 60")
+check(MasteryConfig.assertNPCPassSeaLimits(1, false, 3) == 7, "Sea 1 Mob clamped >= Seq 7")
+check(MasteryConfig.assertNPCPassSeaLimits(1, true, 2) == 6, "Sea 1 Boss clamped >= Seq 6")
+check(PathwayRegistry.SEA1_SKILL_UNLOCKS.G == 150 and PathwayRegistry.SEA1_SKILL_UNLOCKS.Z == 1, "SEA1_SKILL_UNLOCKS fit cleanly inside Mastery 180")
+
+local splitMaxSea1 = MasteryConfig.computeSplitScalingBonus(180, 100, 3)
+local pvpRes = MasteryConfig.resolveAdditiveBonus(0.75, splitMaxSea1.totalSplitBonus, true, CombatConfig.ADDITIVE_BONUS_CAP)
+local pveRes = MasteryConfig.resolveAdditiveBonus(0.75, splitMaxSea1.totalSplitBonus, false, CombatConfig.ADDITIVE_BONUS_CAP)
+check(pvpRes <= CombatConfig.ADDITIVE_BONUS_CAP and pveRes > CombatConfig.ADDITIVE_BONUS_CAP,
+	"PvP stays <= 0.85 cap while PvE breaks above 0.85 with Split Scaling",
+	string.format("pvp=%.3f pve=%.3f split=%.3f", pvpRes, pveRes, splitMaxSea1.totalSplitBonus))
+
+local r1 = MasteryConfig.getTemperRecipe(1)
+local r2 = MasteryConfig.getTemperRecipe(2)
+local r3 = MasteryConfig.getTemperRecipe(3)
+check(r1 ~= nil and r1.tarots == 0 and r2 ~= nil and r2.tarots == 0 and r3 ~= nil and r3.tarots > 0,
+	"Star-Temper +1/+2 Verits-only, +3 Verits + Tarots")
+
+check(#CombatStyleRegistry.ALL == 20, "All 20 Combat Styles registered", tostring(#CombatStyleRegistry.ALL))
+local tier1Count = 0
+local tier1VeritsOnly = 0
+for _, st in ipairs(CombatStyleRegistry.ALL) do
+	if st.sea == 1 and st.tier == 1 then
+		tier1Count += 1
+		if st.tarotPrice == 0 and st.veritPrice > 0 then
+			tier1VeritsOnly += 1
+		end
+	end
+end
+check(tier1Count == 6 and tier1VeritsOnly == 6, "6 First-Sea Tier-1 Combat Styles are Verits-only (0 Tarots)", string.format("%d/%d", tier1VeritsOnly, tier1Count))
+check(TitleRegistry.get("t007").requirement:find("180") ~= nil and TitleRegistry.get("t008").requirement:find("180") ~= nil,
+	"Titles #007 & #008 aligned to Mastery 180 First Sea cap")
+
+-- =========================================================================
 -- Summary
 -- =========================================================================
 print(string.format("\n=== SUMMARY: %d PASSED, %d FAILED (TOTAL %d) ===", passed, failed, passed + failed))

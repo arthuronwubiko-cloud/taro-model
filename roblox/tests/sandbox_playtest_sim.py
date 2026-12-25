@@ -378,6 +378,8 @@ def _build_luau_playtest_bundle() -> str:
         ("AccessoriesAndPassives", SHARED_DIR / "AccessoriesAndPassives.luau"),
         ("TitleRegistry", SHARED_DIR / "TitleRegistry.luau"),
         ("ProfileSchema_v2", SHARED_DIR / "ProfileSchema_v2.luau"),
+        ("MasteryConfig", SHARED_DIR / "MasteryConfig.luau"),
+        ("CombatStyleRegistry", SHARED_DIR / "CombatStyleRegistry.luau"),
         ("Fruits/DevilFruitTypes", SHARED_DIR / "Fruits" / "DevilFruitTypes.luau"),
         ("Fruits/Fruits_Common_Uncommon", SHARED_DIR / "Fruits" / "Fruits_Common_Uncommon.luau"),
         ("Fruits/Fruits_Rare", SHARED_DIR / "Fruits" / "Fruits_Rare.luau"),
@@ -892,6 +894,47 @@ do
       and g1 == "PurchaseGranted" and g2 == "AlreadyGranted" and grantedCount == 1
       and guardOk,
     string.format("theme=%s/%s relic=%s/%s rcpt=%d guard=%s", tDefault, tPvp, tostring(r1), tostring(r2), grantedCount, tostring(guardOk)))
+end
+
+-- Flow 17: Checkpoint 2 (Mastery caps, Sea 1 Pathway unlocks, 3-layer split scaling PvP/PvE, Blacksmith temper recipes, Tier-1 styles Verits-only)
+do
+  local MasteryConfig = require({{ __modKey = "MasteryConfig" }})
+  local CombatStyleRegistry = require({{ __modKey = "CombatStyleRegistry" }})
+  local PathwayRegistry = require({{ __modKey = "Pathways/PathwayRegistry" }})
+
+  local clampOk = MasteryConfig.clampMasteryForSea(500, 1) == 180
+    and MasteryConfig.clampMasteryForSea(500, 2) == 400
+    and MasteryConfig.clampMasteryForSea(900, 3) == 600
+  local seqOk = PathwayRegistry.getSequenceFromMastery(180, true, 1) == 7
+    and PathwayRegistry.SEA1_SKILL_UNLOCKS.G == 150
+
+  local split = MasteryConfig.computeSplitScalingBonus(180, 100, 3)
+  local pvpBonus = MasteryConfig.resolveAdditiveBonus(0.75, split.totalSplitBonus, true, 0.85)
+  local pveBonus = MasteryConfig.resolveAdditiveBonus(0.75, split.totalSplitBonus, false, 0.85)
+  local splitOk = (pvpBonus <= 0.85 + 1e-6) and (pveBonus > 0.85)
+
+  local r1 = MasteryConfig.getTemperRecipe(1)
+  local r2 = MasteryConfig.getTemperRecipe(2)
+  local r3 = MasteryConfig.getTemperRecipe(3)
+  local temperOk = r1 ~= nil and r1.tarots == 0 and r1.verits > 0
+    and r2 ~= nil and r2.tarots == 0 and r2.verits > 0
+    and r3 ~= nil and r3.tarots > 0 and r3.verits > 0
+    and MasteryConfig.getWeaponTemperCap(1) == 3
+
+  local tier1Count = 0
+  local tier1VeritsOnly = true
+  for _, st in ipairs(CombatStyleRegistry.ALL) do
+    if st.sea == 1 and st.tier == 1 then
+      tier1Count += 1
+      if st.tarotPrice ~= 0 or st.veritPrice <= 0 or st.lockedInSea1 then
+        tier1VeritsOnly = false
+      end
+    end
+  end
+
+  check("Flow 17: Checkpoint 2 (Sea 1 caps, Seq 7 unlock, split scaling PvP/PvE, temper recipes, 6 Tier-1 styles)",
+    clampOk and seqOk and splitOk and temperOk and tier1Count == 6 and tier1VeritsOnly,
+    string.format("clamp=%s seq=%s pvp=%.2f pve=%.2f temper=%s tier1=%d", tostring(clampOk), tostring(seqOk), pvpBonus, pveBonus, tostring(temperOk), tier1Count))
 end
 
 print(string.format("\\nLuau VM Beta Flows: %d PASSED, %d FAILED.", passed, failed))

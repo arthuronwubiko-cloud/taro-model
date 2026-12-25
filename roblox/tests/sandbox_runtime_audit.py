@@ -353,6 +353,29 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         ", ".join(detail_2j),
     )
 
+    # 2k. Checkpoint 2: MasteryConfig, CombatStyleRegistry (6 Tier-1 Verits-only), LagCompService, Acoustic + HapticEffect
+    mc_ok = (SRC_ROOT / "shared" / "MasteryConfig.luau").exists()
+    lc_ok = (SRC_ROOT / "server" / "LagCompService.luau").exists()
+    cs_path = SRC_ROOT / "shared" / "CombatStyleRegistry.luau"
+    cs_ok = False
+    vfx_ok = False
+    cs_detail = "missing"
+    if cs_path.exists():
+        cst = cs_path.read_text(encoding="utf-8")
+        tier1_blocks = re.findall(r"tier\s*=\s*1,[^}]+", cst)
+        tarot_zero = sum(1 for b in tier1_blocks if re.search(r"tarotPrice\s*=\s*0\b", b))
+        cs_ok = len(tier1_blocks) == 6 and tarot_zero == 6
+        cs_detail = f"tier1={len(tier1_blocks)}/6 tarotZero={tarot_zero}/6"
+    vfx_path = SRC_ROOT / "client" / "VfxController.luau"
+    if vfx_path.exists():
+        vt = vfx_path.read_text(encoding="utf-8")
+        vfx_ok = "AcousticSimulationEnabled" in vt and "HapticEffect" in vt and "AudioEmitter" in vt
+    record(
+        "Checkpoint 2 (MasteryConfig, 6 Verits-only Tier-1 Styles, LagComp, SpatialAudio/Haptic)",
+        mc_ok and lc_ok and cs_ok and vfx_ok,
+        f"mc={mc_ok}, lc={lc_ok}, {cs_detail}, vfx={vfx_ok}",
+    )
+
 
 # ---------------------------------------------------------------------------
 # 3. Cross-File Contract & Security Regression Checks

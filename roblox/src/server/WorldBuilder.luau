@@ -14,6 +14,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CombatStyleRegistry = require(Shared:WaitForChild("CombatStyleRegistry"))
 local Islands = require(Shared:WaitForChild("Islands"))
 local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
@@ -1556,6 +1557,7 @@ local function populateSanctuaryHub(hubFolder: Instance, isl: Islands.IslandDef)
 		{ name = "Stat Refund Mystic", title = "REFUND STATS (2,500 TAROTS)", pos = Vector3.new(28, groundY, 22), station = "StatRefund", col = Color3.fromRGB(212, 118, 48) },
 		{ name = "Safe-Zone Trading Table", title = "TRADE FRUITS & CATALYSTS", pos = Vector3.new(0, groundY, 32), station = "TradingTable", col = Color3.fromRGB(78, 186, 122) },
 		{ name = "Title Specialist", title = "EQUIP TITLES (105+) [E]", pos = Vector3.new(0, groundY, -32), station = "TitleSpecialist", col = Color3.fromRGB(212, 182, 88) },
+		{ name = "Combat Style Master", title = "SWAP OWNED STYLES [E]", pos = Vector3.new(-36, groundY, 2), station = "CombatStyleTrainer", col = Color3.fromRGB(218, 128, 62) },
 	}
 	for _, spec in ipairs(npcSpecs) do
 		local npcPos = isl.center + spec.pos
@@ -2076,6 +2078,50 @@ function WorldBuilder.build()
 				if tsNpc.PrimaryPart then
 					addPrompt(tsNpc.PrimaryPart, "Equip Titles", "Title Specialist (Baratie Safe Zone)", "TitleSpecialist", { islandIndex = 6 })
 				end
+			end
+
+			-- 3b. Foundry Master Blacksmith on #3 Ironclad Smog-Foundry (Deterministic Star-Tempering +1..+3)
+			if isl.index == 3 then
+				local smithNpc = NpcRigBuilder.buildRig({
+					name = "Foundry Master Blacksmith",
+					title = "STAR-TEMPER WEAPONS (+1..+3) [E]",
+					position = plazaPos - dockDir * 14,
+					skinColor = Color3.fromRGB(192, 152, 126),
+					torsoColor = Color3.fromRGB(68, 42, 34),
+					limbColor = Color3.fromRGB(48, 36, 32),
+					accentColor = Color3.fromRGB(238, 138, 52),
+					eyeColor = Color3.fromRGB(255, 198, 92),
+					weaponColor = Color3.fromRGB(196, 146, 56),
+					anchored = true,
+				})
+				smithNpc.Parent = folder
+				if smithNpc.PrimaryPart then
+					addPrompt(smithNpc.PrimaryPart, "Star-Temper Weapons", "Foundry Master Blacksmith (#3)", "BlacksmithForge", { islandIndex = 3 })
+				end
+			end
+
+			-- 3c. First-Sea Tier-1 Combat Style Trainer NPCs (Verits V| ONLY on #2, #4, #6, #9, #13, #17)
+			local styleTrainer = CombatStyleRegistry.getByTrainerIsland(isl.index)
+			if styleTrainer then
+				local trNpc = NpcRigBuilder.buildRig({
+					name = styleTrainer.name .. " Trainer",
+					title = string.format("COMBAT STYLE (%d V|) [E]", styleTrainer.veritPrice),
+					position = plazaPos + rightDir * 22 - dockDir * 6,
+					skinColor = Color3.fromRGB(214, 178, 148),
+					torsoColor = Color3.fromRGB(38, 34, 48),
+					limbColor = Color3.fromRGB(28, 24, 36),
+					accentColor = styleTrainer.accentColor,
+					eyeColor = styleTrainer.color,
+					anchored = true,
+				})
+				trNpc.Parent = folder
+				if trNpc.PrimaryPart then
+					addPrompt(trNpc.PrimaryPart, "Learn Combat Style", styleTrainer.name, "CombatStyleTrainer", {
+						islandIndex = isl.index,
+						styleId = styleTrainer.id,
+					})
+				end
+				addStreetLamp(folder, plazaPos + rightDir * 22 - dockDir * 10, styleTrainer.accentColor)
 			end
 
 			-- 4. Second-Sea Astral Ferryman Gate & Locked Awakening / Race V2 Preview Monolith on #20 Sefirah Astral Throne

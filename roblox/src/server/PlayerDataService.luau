@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local Islands = require(Shared:WaitForChild("Islands"))
+local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
 local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
 local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
@@ -253,18 +254,21 @@ local function sanitizeProfile(raw: any): PlayerProfile
 			end
 		end
 	end
-	if typeof(raw.activePathwayId) == "string" and PathwayRegistry.get(raw.activePathwayId) then
-		def.activePathwayId = raw.activePathwayId
-		def.demigodUnlocked = raw.demigodUnlocked == true
-		local m = if typeof(raw.masteryArchive) == "table" then tonumber(raw.masteryArchive["pathway:" .. raw.activePathwayId]) or 1 else 1
-		def.pathwaySequence = PathwayRegistry.getSequenceFromMastery(m, def.demigodUnlocked)
-	end
+	local resolvedSeaId = if typeof(raw.currentSeaId) == "number" and ProfileSchema_v2.SEAS[math.floor(raw.currentSeaId)]
+		then math.floor(raw.currentSeaId)
+		else 1
 	if typeof(raw.masteryArchive) == "table" then
 		for k, v in pairs(raw.masteryArchive) do
 			if typeof(k) == "string" and typeof(v) == "number" and v >= 1 then
-				def.masteryArchive[k] = math.floor(v)
+				def.masteryArchive[k] = MasteryConfig.clampMasteryForSea(v, resolvedSeaId)
 			end
 		end
+	end
+	if typeof(raw.activePathwayId) == "string" and PathwayRegistry.get(raw.activePathwayId) then
+		def.activePathwayId = raw.activePathwayId
+		def.demigodUnlocked = raw.demigodUnlocked == true
+		local m = def.masteryArchive["pathway:" .. raw.activePathwayId] or 1
+		def.pathwaySequence = PathwayRegistry.getSequenceFromMastery(m, def.demigodUnlocked, resolvedSeaId)
 	end
 	if typeof(raw.ownedWeapons) == "table" then
 		for wid, owned in pairs(raw.ownedWeapons) do
@@ -931,13 +935,19 @@ function PlayerDataService.grantCharacterXp(player: Player, xpGain: number, mast
 		leveledUp = true
 	end
 
-	-- Item-Specific Kill Mastery (+50 Mastery = Next Pathway Sequence!)
+	-- Item-Specific Kill Mastery (Universal Per-Sea Cap: Sea 1 = 180, Sea 2 = 400, Sea 3 = 600)
 	if masteryKey and masteryGain and masteryGain > 0 then
+		local seaId = session.profile.currentSeaId or 1
 		local cur = session.profile.masteryArchive[masteryKey] or 1
-		local nextVal = cur + math.floor(masteryGain)
+		local nextVal = MasteryConfig.clampMasteryForSea(cur + math.floor(masteryGain), seaId)
 		session.profile.masteryArchive[masteryKey] = nextVal
+		if string.sub(masteryKey, 1, 6) == "melee:" and nextVal >= 180 then
+			TitleService.unlock(player, session.profile :: any, "t007")
+		elseif string.sub(masteryKey, 1, 7) == "weapon:" and nextVal >= 180 then
+			TitleService.unlock(player, session.profile :: any, "t008")
+		end
 		if session.profile.activePathwayId and masteryKey == ("pathway:" .. session.profile.activePathwayId) then
-			local newSeq = PathwayRegistry.getSequenceFromMastery(nextVal, session.profile.demigodUnlocked)
+			local newSeq = PathwayRegistry.getSequenceFromMastery(nextVal, session.profile.demigodUnlocked, seaId)
 			if session.profile.pathwaySequence and newSeq < session.profile.pathwaySequence then
 				session.profile.pathwaySequence = newSeq
 				PlayerDataService.notify(player, string.format("PATHWAY SEQUENCE ASCENDED -> Sequence %d!", newSeq), Color3.fromRGB(102, 232, 248))
@@ -962,6 +972,25 @@ function PlayerDataService.grantCharacterXp(player: Player, xpGain: number, mast
 	TitleService.checkProgressionUnlocks(player, session.profile :: any, session.profile.level, session.profile.aura, session.profile.verits, session.profile.tarots)
 	PlayerDataService.applyDerivedStats(player, leveledUp)
 	PlayerDataService.syncClient(player)
+end
+
+function PlayerDataService.recordMoveProficiency(player: Player, moveKey: string, gainPct: number)
+	local session = sessions[player]
+	if not session or typeof(moveKey) ~= "string" or moveKey == "" then
+		return
+	end
+	local gain = math.max(0, tonumber(gainPct) or 0)
+	if gain <= 0 then
+		return
+	end
+	session.profile.moveProficiency = session.profile.moveProficiency or {}
+	local cur = session.profile.moveProficiency[moveKey] or 0
+	if cur >= 100 then
+		return
+	end
+	local nextPct = math.clamp(cur + gain, 0, 100)
+	session.profile.moveProficiency[moveKey] = nextPct
+	session.dirty = true
 end
 
 -- Teleport player to their Persistent Home Point Anchor (both fresh join & death respawn!)

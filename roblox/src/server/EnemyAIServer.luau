@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local Islands = require(Shared:WaitForChild("Islands"))
+local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
 local MobScalingFormula = require(Shared:WaitForChild("MobScalingFormula"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
 local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
@@ -36,6 +37,7 @@ export type EnemyInstance = {
 	islandIndex: number,
 	name: string,
 	pathwayName: string,
+	sequenceNum: number,
 	isBoss: boolean,
 	hasAutoHaki: boolean,
 	model: Model,
@@ -963,6 +965,7 @@ function EnemyAIServer.spawnIslandMob(islandIndex: number, pos: Vector3)
 		islandIndex = islandIndex,
 		name = rig.Name,
 		pathwayName = "Unawakened",
+		sequenceNum = MasteryConfig.assertNPCPassSeaLimits(1, false, math.max(7, 9 - math.floor((islandIndex - 1) / 8))),
 		isBoss = false,
 		hasAutoHaki = false,
 		model = rig,
@@ -1029,6 +1032,7 @@ function EnemyAIServer.spawnIslandBoss(islandIndex: number, pos: Vector3)
 		islandIndex = islandIndex,
 		name = rig.Name,
 		pathwayName = isl.bossPathway or "Seer of Fog",
+		sequenceNum = MasteryConfig.assertNPCPassSeaLimits(1, true, math.max(6, 8 - math.floor((islandIndex - 1) / 7))),
 		isBoss = true,
 		hasAutoHaki = true,
 		model = rig,

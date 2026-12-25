@@ -15,7 +15,9 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
+local CombatStyleRegistry = require(Shared:WaitForChild("CombatStyleRegistry"))
 local Islands = require(Shared:WaitForChild("Islands"))
+local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
 local MobScalingFormula = require(Shared:WaitForChild("MobScalingFormula"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
 local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
@@ -1945,6 +1947,197 @@ local function renderStationModal(name: string, meta: any)
 			end
 		end
 
+	elseif name == "CombatStyleTrainer" then
+		local islIdx = tonumber(meta and meta.islandIndex) or 0
+		local isHub = (islIdx == 0)
+		local trainerStyle = if islIdx > 0 then CombatStyleRegistry.getByTrainerIsland(islIdx) else nil
+		local owned = (p and p.ownedCombatStyles) or { tingen_street_brawling = true }
+		local activeStyleId = (p and p.activeCombatStyleId) or "tingen_street_brawling"
+		local mArchive = (p and p.masteryArchive) or {}
+
+		modalTitle.Text = if isHub then "COMBAT STYLE MASTER (#0 SANCTUARY)" else string.format("ISLAND #%d · COMBAT STYLE TRAINER", islIdx)
+		modalSub.Text = "First-Sea Tier-1 Styles cost Verits (V|) ONLY (0 Tarots). Swap owned styles here or at #0 Sanctuary."
+
+		if trainerStyle then
+			local card = Instance.new("Frame")
+			card.Size = UDim2.new(1, -8, 0, 90)
+			card.BackgroundColor3 = Color3.fromRGB(24, 24, 38)
+			card.Parent = sc
+			styleCorner(card, 8)
+			styleStroke(card, trainerStyle.accentColor, 1.5)
+
+			local tName = Instance.new("TextLabel")
+			tName.Position = UDim2.fromOffset(12, 8)
+			tName.Size = UDim2.new(1, -150, 0, 22)
+			tName.BackgroundTransparency = 1
+			tName.TextXAlignment = Enum.TextXAlignment.Left
+			tName.Font = Enum.Font.GothamBlack
+			tName.TextSize = 14
+			tName.TextStrokeTransparency = 1
+			tName.TextColor3 = trainerStyle.accentColor
+			tName.Text = string.format("%s (%d V|)", trainerStyle.name, trainerStyle.veritPrice)
+			tName.Parent = card
+
+			local preM = if trainerStyle.prereqStyleId then (mArchive["melee:" .. trainerStyle.prereqStyleId] or 1) else 0
+			local tDesc = Instance.new("TextLabel")
+			tDesc.Position = UDim2.fromOffset(12, 32)
+			tDesc.Size = UDim2.new(1, -150, 0, 48)
+			tDesc.BackgroundTransparency = 1
+			tDesc.TextWrapped = true
+			tDesc.TextXAlignment = Enum.TextXAlignment.Left
+			tDesc.Font = Enum.Font.Gotham
+			tDesc.TextSize = 11
+			tDesc.TextStrokeTransparency = 1
+			tDesc.TextColor3 = Color3.fromRGB(214, 220, 236)
+			tDesc.Text = string.format("%s\nReq: %s Mastery %d (You: %d)", trainerStyle.desc, tostring(trainerStyle.prereqStyleId or "None"), trainerStyle.prereqMastery, preM)
+			tDesc.Parent = card
+
+			local actBtn = Instance.new("TextButton")
+			actBtn.Position = UDim2.new(1, -132, 0.5, -20)
+			actBtn.Size = UDim2.fromOffset(120, 40)
+			local alreadyOwned = owned[trainerStyle.id] == true
+			local isEq = activeStyleId == trainerStyle.id
+			actBtn.BackgroundColor3 = if isEq then Color3.fromRGB(48, 128, 86) elseif alreadyOwned then Color3.fromRGB(52, 92, 168) else Color3.fromRGB(186, 132, 38)
+			actBtn.Font = Enum.Font.GothamBlack
+			actBtn.TextSize = 12
+			actBtn.TextStrokeTransparency = 1
+			actBtn.TextColor3 = Color3.new(1, 1, 1)
+			actBtn.Text = if isEq then "EQUIPPED" elseif alreadyOwned then "EQUIP" else "BUY (" .. tostring(trainerStyle.veritPrice) .. " V|)"
+			actBtn.Parent = card
+			styleCorner(actBtn, 6)
+			actBtn.MouseButton1Click:Connect(function()
+				if alreadyOwned and not isEq then
+					Remotes.getEvent("CombatStyleAction"):FireServer({ action = "Equip", styleId = trainerStyle.id })
+				elseif not alreadyOwned then
+					Remotes.getEvent("CombatStyleAction"):FireServer({ action = "Buy", styleId = trainerStyle.id })
+				end
+			end)
+		end
+
+		local hdr = Instance.new("TextLabel")
+		hdr.Size = UDim2.new(1, -8, 0, 22)
+		hdr.BackgroundTransparency = 1
+		hdr.TextXAlignment = Enum.TextXAlignment.Left
+		hdr.Font = Enum.Font.GothamBlack
+		hdr.TextSize = 12
+		hdr.TextStrokeTransparency = 1
+		hdr.TextColor3 = Color3.fromRGB(245, 206, 98)
+		hdr.Text = "YOUR OWNED COMBAT STYLES (MAX MASTERY 180 IN SEA 1)"
+		hdr.Parent = sc
+
+		for _, stDef in ipairs(CombatStyleRegistry.ALL) do
+			if owned[stDef.id] == true then
+				local row = Instance.new("Frame")
+				row.Size = UDim2.new(1, -8, 0, 44)
+				row.BackgroundColor3 = if activeStyleId == stDef.id then Color3.fromRGB(24, 48, 36) else Color3.fromRGB(22, 24, 34)
+				row.Parent = sc
+				styleCorner(row, 6)
+				styleStroke(row, if activeStyleId == stDef.id then Color3.fromRGB(82, 232, 148) else Color3.fromRGB(78, 86, 112), 1.2)
+
+				local lbl = Instance.new("TextLabel")
+				lbl.Position = UDim2.fromOffset(12, 0)
+				lbl.Size = UDim2.new(1, -130, 1, 0)
+				lbl.BackgroundTransparency = 1
+				lbl.TextXAlignment = Enum.TextXAlignment.Left
+				lbl.Font = Enum.Font.GothamBold
+				lbl.TextSize = 12
+				lbl.TextStrokeTransparency = 1
+				lbl.TextColor3 = stDef.accentColor
+				lbl.Text = string.format("%s · Mas %d/%d", stDef.name, mArchive["melee:" .. stDef.id] or 1, MasteryConfig.getMasteryCap(p and p.currentSeaId or 1))
+				lbl.Parent = row
+
+				local eqBtn = Instance.new("TextButton")
+				eqBtn.Position = UDim2.new(1, -110, 0.5, -15)
+				eqBtn.Size = UDim2.fromOffset(98, 30)
+				eqBtn.BackgroundColor3 = if activeStyleId == stDef.id then Color3.fromRGB(52, 128, 78) else Color3.fromRGB(52, 86, 152)
+				eqBtn.Font = Enum.Font.GothamBlack
+				eqBtn.TextSize = 11
+				eqBtn.TextStrokeTransparency = 1
+				eqBtn.TextColor3 = Color3.new(1, 1, 1)
+				eqBtn.Text = if activeStyleId == stDef.id then "ACTIVE" else "EQUIP"
+				eqBtn.Parent = row
+				styleCorner(eqBtn, 5)
+				eqBtn.MouseButton1Click:Connect(function()
+					if activeStyleId ~= stDef.id then
+						Remotes.getEvent("CombatStyleAction"):FireServer({ action = "Equip", styleId = stDef.id })
+					end
+				end)
+			end
+		end
+
+	elseif name == "BlacksmithForge" then
+		local seaId = (p and p.currentSeaId) or 1
+		local cap = MasteryConfig.getWeaponTemperCap(seaId)
+		local ownedWpns = (p and p.ownedWeapons) or { iron_shortsword = true }
+		local temperMap = (p and p.weaponTemperLevel) or {}
+
+		modalTitle.Text = "FOUNDRY MASTER BLACKSMITH (#3 SMOG-FOUNDRY)"
+		modalSub.Text = string.format("100%% Deterministic Star-Tempering (+1..+%d in First Sea · Zero Breaking). +4/+5 unlock in Sea 2/3.", cap)
+
+		for _, wid in ipairs(WeaponsCatalog.ORDER) do
+			if ownedWpns[wid] == true then
+				local wpn = WeaponsCatalog.WEAPONS[wid]
+				if wpn then
+					local curStar = tonumber(temperMap[wid]) or 0
+					local nextRecipe = MasteryConfig.getTemperRecipe(curStar + 1)
+					local canSea = nextRecipe ~= nil and (curStar + 1) <= cap
+
+					local row = Instance.new("Frame")
+					row.Size = UDim2.new(1, -8, 0, 56)
+					row.BackgroundColor3 = Color3.fromRGB(26, 22, 24)
+					row.Parent = sc
+					styleCorner(row, 6)
+					styleStroke(row, if curStar >= cap then Color3.fromRGB(245, 206, 98) else Color3.fromRGB(168, 108, 62), 1.3)
+
+					local lbl = Instance.new("TextLabel")
+					lbl.Position = UDim2.fromOffset(12, 6)
+					lbl.Size = UDim2.new(1, -180, 0, 20)
+					lbl.BackgroundTransparency = 1
+					lbl.TextXAlignment = Enum.TextXAlignment.Left
+					lbl.Font = Enum.Font.GothamBlack
+					lbl.TextSize = 13
+					lbl.TextStrokeTransparency = 1
+					lbl.TextColor3 = Color3.fromRGB(252, 212, 132)
+					lbl.Text = string.format("%s  [+%d ★]", wpn.name, curStar)
+					lbl.Parent = row
+
+					local sub = Instance.new("TextLabel")
+					sub.Position = UDim2.fromOffset(12, 28)
+					sub.Size = UDim2.new(1, -180, 0, 20)
+					sub.BackgroundTransparency = 1
+					sub.TextXAlignment = Enum.TextXAlignment.Left
+					sub.Font = Enum.Font.Gotham
+					sub.TextSize = 11
+					sub.TextStrokeTransparency = 1
+					sub.TextColor3 = Color3.fromRGB(204, 196, 188)
+					if canSea and nextRecipe then
+						local tCostStr = if nextRecipe.tarots > 0 then (" + " .. tostring(nextRecipe.tarots) .. " 𝕋") else ""
+						sub.Text = string.format("Next +%d (+%d%% DMG): %d V|%s (100%%)", nextRecipe.star, nextRecipe.bonusPct, nextRecipe.verits, tCostStr)
+					else
+						sub.Text = string.format("First-Sea Cap Reached (+%d) — +4/+5 in Sea 2/3", cap)
+					end
+					sub.Parent = row
+
+					local btn = Instance.new("TextButton")
+					btn.Position = UDim2.new(1, -158, 0.5, -18)
+					btn.Size = UDim2.fromOffset(146, 36)
+					btn.BackgroundColor3 = if canSea then Color3.fromRGB(186, 98, 36) else Color3.fromRGB(58, 52, 56)
+					btn.Font = Enum.Font.GothamBlack
+					btn.TextSize = 12
+					btn.TextStrokeTransparency = 1
+					btn.TextColor3 = Color3.new(1, 1, 1)
+					btn.Text = if canSea and nextRecipe then string.format("TEMPER +%d (100%%)", nextRecipe.star) else "MAXED (SEA 1)"
+					btn.Parent = row
+					styleCorner(btn, 6)
+					btn.MouseButton1Click:Connect(function()
+						if canSea then
+							Remotes.getEvent("BlacksmithAction"):FireServer({ action = "TemperWeapon", weaponId = wid })
+						end
+					end)
+				end
+			end
+		end
+
 	elseif name == "Settings" then
 		modalTitle.Text = "UX SETTINGS · MOBILE SCALE, THEME & FAST MODE"
 		modalSub.Text = "Clean Blox-Fruits-style UI Scale (75% - 125%), StyleSheet Theme & 8GB-RAM Fast Mode (Saved to Profile)"
@@ -2237,7 +2430,13 @@ local function rebuildContextualSkills(slot: number, profile: any)
 	local skills: { { key: string, label: string } } = {}
 
 	if slot == 1 then
-		skills = { { key = "Z", label = "Combo Strike" }, { key = "X", label = "Meteor Fist" }, { key = "C", label = "Gale Uppercut" } }
+		local style = CombatStyleRegistry.get(profile.activeCombatStyleId)
+		local styleMas = (profile.masteryArchive and profile.masteryArchive["melee:" .. style.id]) or 1
+		skills = {}
+		for _, mv in ipairs(style.moves) do
+			local lockedTag = if styleMas < mv.masteryReq then (" (M" .. tostring(mv.masteryReq) .. ")") else ""
+			table.insert(skills, { key = mv.key, label = mv.name .. lockedTag })
+		end
 	elseif slot == 2 and profile.activeDevilFruitId then
 		local f = DevilFruitRegistry.get(profile.activeDevilFruitId)
 		if f then
@@ -2266,13 +2465,19 @@ local function rebuildContextualSkills(slot: number, profile: any)
 	elseif slot == 4 and profile.activePathwayId then
 		local path = PathwayRegistry.get(profile.activePathwayId)
 		if path then
+			local pMas = (profile.masteryArchive and profile.masteryArchive["pathway:" .. path.id]) or 1
+			local u = PathwayRegistry.SEA1_SKILL_UNLOCKS
+			local function lblWithLock(k: string, rawName: string): string
+				local req = (u :: any)[k] or 1
+				return if pMas < req then (rawName .. " (M" .. tostring(req) .. ")") else rawName
+			end
 			skills = {
-				{ key = "Z", label = path.sequences[9].moves.Z },
-				{ key = "X", label = path.sequences[9].moves.X },
-				{ key = "C", label = path.sequences[8].moves.C },
-				{ key = "V", label = path.sequences[7].moves.V },
-				{ key = "F", label = path.sequences[6].moves.F },
-				{ key = "G", label = path.sequences[5].moves.G },
+				{ key = "Z", label = lblWithLock("Z", path.sequences[9].moves.Z) },
+				{ key = "X", label = lblWithLock("X", path.sequences[9].moves.X) },
+				{ key = "C", label = lblWithLock("C", path.sequences[8].moves.C) },
+				{ key = "V", label = lblWithLock("V", path.sequences[8].moves.V) },
+				{ key = "F", label = lblWithLock("F", path.sequences[7].moves.F) },
+				{ key = "G", label = lblWithLock("G", path.sequences[7].moves.G) },
 			}
 		end
 	end
@@ -2672,7 +2877,7 @@ function HudAndMenus.updateState(state: any)
 		elseif activeModalName == "JourneyMap" then renderJourneyMapModal()
 		elseif activeModalName == "Allies" then renderAlliesModal()
 		elseif activeModalName == "TradingTable" then renderTradingTableModal()
-		elseif activeModalName == "PathwayAwakener" or activeModalName == "BlackMarket" or activeModalName == "PhenomenonVault" or activeModalName == "FruitTrader" or activeModalName == "Sea2FerrymanGate" or activeModalName == "Sea2PreviewChamber" then
+		elseif activeModalName == "PathwayAwakener" or activeModalName == "BlackMarket" or activeModalName == "PhenomenonVault" or activeModalName == "FruitTrader" or activeModalName == "Sea2FerrymanGate" or activeModalName == "Sea2PreviewChamber" or activeModalName == "CombatStyleTrainer" or activeModalName == "BlacksmithForge" then
 			renderStationModal(activeModalName, activeModalMeta)
 		end
 	end

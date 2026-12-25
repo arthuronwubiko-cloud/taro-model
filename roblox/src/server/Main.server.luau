@@ -12,7 +12,9 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
+local CombatStyleRegistry = require(Shared:WaitForChild("CombatStyleRegistry"))
 local Islands = require(Shared:WaitForChild("Islands"))
+local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
 local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
 local WeaponsCatalog = require(Shared:WaitForChild("WeaponsCatalog"))
@@ -111,6 +113,7 @@ local GrappleService = tryRequireService("GrappleService")
 local TradingService = tryRequireService("TradingService")
 local SeaRouterService = tryRequireService("SeaRouterService")
 local AdminRBACService = tryRequireService("AdminRBACService")
+local LagCompService = tryRequireService("LagCompService")
 
 safeBoot("AllyService.init", function()
 	if AllyService and type(AllyService.init) == "function" then
@@ -145,6 +148,11 @@ end)
 safeBoot("AdminRBACService.init", function()
 	if AdminRBACService and type(AdminRBACService.init) == "function" then
 		AdminRBACService.init(PlayerDataService)
+	end
+end)
+safeBoot("LagCompService.init", function()
+	if LagCompService and type(LagCompService.init) == "function" then
+		LagCompService.init()
 	end
 end)
 
@@ -335,8 +343,11 @@ local function findPvpTargetsInRadius(attacker: Player, origin: Vector3, radius:
 			local oChar = other.Character
 			local oHum = oChar and oChar:FindFirstChildOfClass("Humanoid")
 			local oHrp = oChar and oChar:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if oHum and oHum.Health > 0 and oHrp and (oHrp.Position - origin).Magnitude <= radius then
-				if canPvpDamage(attacker, other) then
+			if oHum and oHum.Health > 0 and oHrp then
+				local inRange = if LagCompService and type(LagCompService.validateHitSphere) == "function"
+					then LagCompService.validateHitSphere(attacker, other, origin, radius)
+					else ((oHrp.Position - origin).Magnitude <= radius)
+				if inRange and canPvpDamage(attacker, other) then
 					table.insert(targets, other)
 				end
 			end
@@ -683,7 +694,7 @@ local function computeAdditiveDamageMult(
 	derived: StatConfig.DerivedCombatStats,
 	isFruitOrPathway: boolean,
 	slot: number
-): number
+): (number, number)
 	local p = session.profile :: any
 	local hpRatio = hum.Health / math.max(1, hum.MaxHealth)
 
@@ -734,8 +745,34 @@ local function computeAdditiveDamageMult(
 		end
 	end
 
-	local cappedBonus = math.min(CombatConfig.ADDITIVE_BONUS_CAP, hakiBonus + dualTag + selfDuo + seqBonus + accBonus + passiveBonus + lineageBonus)
-	return 1.0 + math.max(0, cappedBonus)
+	local rawBaseBonus = math.max(0, hakiBonus + dualTag + selfDuo + seqBonus + accBonus + passiveBonus + lineageBonus)
+	local cappedBonus = math.min(CombatConfig.ADDITIVE_BONUS_CAP, rawBaseBonus)
+	return 1.0 + cappedBonus, rawBaseBonus
+end
+
+-- Returns (pveMult, pvpMult, proficiencyCdMult) using 3-layer split scaling (Mastery + Proficiency + #3 Star-Tempering)
+local function computeSplitDamageMults(
+	player: Player,
+	session: any,
+	hum: Humanoid,
+	derived: StatConfig.DerivedCombatStats,
+	isFruitOrPathway: boolean,
+	slot: number,
+	masteryKey: string,
+	moveKey: string,
+	temperWeaponId: string?
+): (number, number, number)
+	local _, rawBaseBonus = computeAdditiveDamageMult(player, session, hum, derived, isFruitOrPathway, slot)
+	local mastery = (session.profile.masteryArchive and session.profile.masteryArchive[masteryKey]) or 1
+	local profKey = masteryKey .. ":" .. moveKey
+	local profPct = (session.profile.moveProficiency and session.profile.moveProficiency[profKey]) or 0
+	local temperLv = if temperWeaponId and session.profile.weaponTemperLevel
+		then (session.profile.weaponTemperLevel[temperWeaponId] or 0)
+		else 0
+	local split = MasteryConfig.computeSplitScalingBonus(mastery, profPct, temperLv)
+	local pveBonus = MasteryConfig.resolveAdditiveBonus(rawBaseBonus, split.totalSplitBonus, false, CombatConfig.ADDITIVE_BONUS_CAP)
+	local pvpBonus = MasteryConfig.resolveAdditiveBonus(rawBaseBonus, split.totalSplitBonus, true, CombatConfig.ADDITIVE_BONUS_CAP)
+	return 1.0 + pveBonus, 1.0 + pvpBonus, split.proficiencyCdMult
 end
 
 local function syncSwimBonusAttr(player: Player, session: any)
@@ -895,10 +932,13 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 	elseif action == "Melee" then
 		sAny.blocking = false
 		local slot = session.activeHotbarSlot
-		local baseDmg = 18
+		local activeStyle = CombatStyleRegistry.get(session.profile.activeCombatStyleId)
+		local baseDmg = activeStyle.baseDamage
 		local statMult = derived.meleeMult
-		local masteryKey = "melee:combat"
-		local swingCol = Color3.fromRGB(235, 212, 142)
+		local masteryKey = "melee:" .. activeStyle.id
+		local swingCol = activeStyle.accentColor
+		local styleSpeedMult = activeStyle.m1SpeedMult or 1.0
+		local temperWeaponId: string? = nil
 		local isGunShot = false
 		local gunDef: WeaponsCatalog.WeaponDef? = nil
 		local gunRange = 95
@@ -926,11 +966,13 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 				baseDmg = 24
 				statMult = derived.swordMult
 				masteryKey = "weapon:tingen_harbor_grapple"
+				temperWeaponId = TingenHarborGrapple.id
 				swingCol = TingenHarborGrapple.spoolAccentColor
 			else
 				local wpn = WeaponsCatalog.getWeapon(session.profile.equippedWeapon)
 				baseDmg = wpn.baseDamage
 				masteryKey = "weapon:" .. wpn.id
+				temperWeaponId = wpn.id
 				swingCol = wpn.bladeColor
 				if wpn.category == "Gun" then
 					-- P0 FIX: Guns scale off derived.gunMult (NOT derived.swordMult)!
@@ -980,7 +1022,8 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 				PlayerDataService.notify(player, string.format("Reloading %s (%.1fs)...", gunDef.name, reloadSec), Color3.fromRGB(224, 212, 168))
 			end
 		else
-			local cd = CombatConfig.COMBO_COOLDOWN_SEC * derived.m1RecoveryMult * pMods.cdMult
+			local slotSpeed = if slot == 1 then math.max(0.8, styleSpeedMult) else 1.0
+			local cd = (CombatConfig.COMBO_COOLDOWN_SEC / slotSpeed) * derived.m1RecoveryMult * pMods.cdMult
 			if now - session.lastSwingTime < cd then return end
 			-- Wire COMBO_STAMINA_COST safely without locking basic attacks at 0 energy
 			if session.energy > 0 then
@@ -996,9 +1039,11 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		session.lastSwingTime = now
 
 		local isPowerBomb = (not isGunShot) and (session.comboStep == CombatConfig.POWER_BOMB_STEP)
-		local bonusMult = computeAdditiveDamageMult(player, session, hum, derived, isFruitOrPathway, slot)
+		local pveBonusMult, pvpBonusMult = computeSplitDamageMults(player, session, hum, derived, isFruitOrPathway, slot, masteryKey, "M1", temperWeaponId)
 		local isCrit = isPowerBomb or (math.random() < (derived.critChance + pMods.critBonus))
-		local dmg = baseDmg * statMult * bonusMult * (if isPowerBomb then 1.55 else 1.0) * (if isCrit then derived.critDamageMult else 1.0)
+		local coreDmg = baseDmg * statMult * (if isPowerBomb then 1.55 else 1.0) * (if isCrit then derived.critDamageMult else 1.0)
+		local dmg = coreDmg * pveBonusMult
+		local pvpDmg = coreDmg * pvpBonusMult
 
 		if isGunShot then
 			-- First Sea Gun attack: raycast toward client crosshair targetPos (clamped to gunRange) or LookVector
@@ -1027,13 +1072,14 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 					else
 						local hitPlayer = Players:GetPlayerFromCharacter(model)
 						if hitPlayer and hitPlayer ~= player then
-							hitAny = applyPvpDamage(player, hitPlayer, dmg, masteryKey, isCrit, false, if isCrit then "HEADSHOT!" else nil, false)
+							hitAny = applyPvpDamage(player, hitPlayer, pvpDmg, masteryKey, isCrit, false, if isCrit then "HEADSHOT!" else nil, false)
 						end
 					end
 				end
 			end
 			if hitAny then
 				LoadoutExclusivityService.tagCombat(session :: any)
+				PlayerDataService.recordMoveProficiency(player, masteryKey .. ":M1", 1.2)
 				addFury(player, sAny, if session.zoanTransformed then 5.5 else 3.5)
 				if pMods.lifestealPct > 0 then
 					hum.Health = math.min(hum.MaxHealth, hum.Health + dmg * pMods.lifestealPct)
@@ -1072,13 +1118,14 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			end
 		end
 		for _, pvpTarget in ipairs(findPvpTargetsInRadius(player, strikeCenter, hitRadius)) do
-			if applyPvpDamage(player, pvpTarget, dmg, masteryKey, isCrit, isPowerBomb, if isPowerBomb then "POWER BOMB!" else nil, false) then
+			if applyPvpDamage(player, pvpTarget, pvpDmg, masteryKey, isCrit, isPowerBomb, if isPowerBomb then "POWER BOMB!" else nil, false) then
 				landed = true
 			end
 		end
 
 		if landed then
 			LoadoutExclusivityService.tagCombat(session :: any)
+			PlayerDataService.recordMoveProficiency(player, masteryKey .. ":M1", if isPowerBomb then 2.5 else 1.0)
 			addFury(player, sAny, if session.zoanTransformed then 5.5 else 3.5)
 			if pMods.lifestealPct > 0 then
 				hum.Health = math.min(hum.MaxHealth, hum.Health + dmg * pMods.lifestealPct)
@@ -1102,14 +1149,27 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		local baseDmgs = { Z = 32, X = 46, C = 60, V = 78, F = 24, G = 115 }
 
 		local slot = session.activeHotbarSlot
-		local col = Color3.fromRGB(168, 112, 255)
+		local activeStyle = CombatStyleRegistry.get(session.profile.activeCombatStyleId)
+		local styleMove: CombatStyleRegistry.CombatStyleMove? = nil
+		local temperWeaponId: string? = nil
+		local col = activeStyle.accentColor
 		local statMult = derived.meleeMult
-		local masteryKey = "melee:combat"
+		local masteryKey = "melee:" .. activeStyle.id
 		local isFruitOrPathway = false
 		local fruitDef: any = nil
 		local skillSpec: any = nil
 
-		if slot == 2 and session.profile.activeDevilFruitId then
+		if slot == 1 then
+			styleMove = CombatStyleRegistry.getMove(activeStyle.id, key)
+			if not styleMove then
+				return
+			end
+			local curStyleMas = (session.profile.masteryArchive and session.profile.masteryArchive[masteryKey]) or 1
+			if curStyleMas < styleMove.masteryReq then
+				PlayerDataService.notify(player, string.format("Need Mastery %d on %s for [%s] %s! (Current: %d)", styleMove.masteryReq, activeStyle.name, key, styleMove.name, curStyleMas), Color3.fromRGB(255, 168, 92))
+				return
+			end
+		elseif slot == 2 and session.profile.activeDevilFruitId then
 			local f = DevilFruitRegistry.get(session.profile.activeDevilFruitId)
 			if f then
 				fruitDef = f
@@ -1143,11 +1203,13 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			if session.profile.equippedWeapon == TingenHarborGrapple.id and session.profile.ownedGrapple then
 				statMult = derived.swordMult
 				masteryKey = "weapon:tingen_harbor_grapple"
+				temperWeaponId = TingenHarborGrapple.id
 				col = TingenHarborGrapple.spoolAccentColor
 			else
 				local wpn = WeaponsCatalog.getWeapon(session.profile.equippedWeapon)
 				statMult = if wpn.category == "Gun" then derived.gunMult else derived.swordMult
 				masteryKey = "weapon:" .. wpn.id
+				temperWeaponId = wpn.id
 				col = wpn.bladeColor
 			end
 		elseif slot == 4 and session.profile.activePathwayId then
@@ -1157,28 +1219,36 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 				statMult = derived.pathwayMult
 				masteryKey = "pathway:" .. p.id
 				isFruitOrPathway = true
+				if (session.profile.currentSeaId or 1) == 1 then
+					local reqMas = (PathwayRegistry.SEA1_SKILL_UNLOCKS :: any)[key] or 1
+					local curPMas = session.profile.masteryArchive[masteryKey] or 1
+					if curPMas < reqMas then
+						PlayerDataService.notify(player, string.format("Need Pathway Mastery %d to unlock [%s] in First Sea! (Current: %d)", reqMas, key, curPMas), Color3.fromRGB(255, 168, 92))
+						return
+					end
+				end
 			end
 		end
 
-		local cost = if skillSpec then skillSpec.energy else (energyCosts[key] or 20)
-		local baseCd = if skillSpec then skillSpec.cd else (cds[key] or 4.0)
+		local cost = if styleMove then styleMove.energy elseif skillSpec then skillSpec.energy else (energyCosts[key] or 20)
+		local baseCd = if styleMove then styleMove.cd elseif skillSpec then skillSpec.cd else (cds[key] or 4.0)
 		if now < (session.skillCooldowns[key] or 0) then return end
 		if session.energy < cost then
 			PlayerDataService.notify(player, "Not enough Blue Energy!", Color3.fromRGB(112, 204, 255))
 			return
 		end
 
+		local pveBonusMult, pvpBonusMult, profCdMult = computeSplitDamageMults(player, session, hum, derived, isFruitOrPathway, slot, masteryKey, key, temperWeaponId)
 		session.energy -= cost
 		local duoHaste = math.max(0.76, 1.0 - duoState.totalBonus) -- Mutual-Ally stacking +6% self / +3%xN radiated haste
-		session.skillCooldowns[key] = now + baseCd * derived.skillHasteMult * pMods.cdMult * duoHaste
+		session.skillCooldowns[key] = now + baseCd * derived.skillHasteMult * pMods.cdMult * duoHaste * profCdMult
 
-		local behavior = if skillSpec then skillSpec.behavior else (if key == "G" then "GiantFinisher" elseif key == "C" then "PiercingBeam" elseif key == "X" then "LinearDash" elseif key == "V" then "GrabSlam" else "Projectile")
+		local behavior = if styleMove then styleMove.archetype elseif skillSpec then skillSpec.behavior else (if key == "G" then "GiantFinisher" elseif key == "C" then "PiercingBeam" elseif key == "X" then "LinearDash" elseif key == "V" then "GrabSlam" else "Projectile")
 		local chargeSec = if typeof(payload.chargeDuration) == "number" and payload.chargeDuration == payload.chargeDuration then math.clamp(payload.chargeDuration, 0, 1.2) else 0
 		local chargeMult = 1 + (chargeSec / 1.2) * 0.18
-		local bonusMult = computeAdditiveDamageMult(player, session, hum, derived, isFruitOrPathway, slot)
-		local specRange = if skillSpec then skillSpec.range else (if key == "Z" then 32 elseif key == "C" then 28 elseif key == "X" then 20 else 14)
-		local radius = if skillSpec then skillSpec.radius else (if key == "G" then 26 elseif key == "V" or key == "C" then 18 elseif key == "F" then 16 else 12)
-		local isGuardBreak = (skillSpec ~= nil and skillSpec.guardBreak == true) or key == "G"
+		local specRange = if styleMove then styleMove.range elseif skillSpec then skillSpec.range else (if key == "Z" then 32 elseif key == "C" then 28 elseif key == "X" then 20 else 14)
+		local radius = if styleMove then styleMove.radius elseif skillSpec then skillSpec.radius else (if key == "G" then 26 elseif key == "V" or key == "C" then 18 elseif key == "F" then 16 else 12)
+		local isGuardBreak = (styleMove ~= nil and styleMove.guardBreak == true) or (skillSpec ~= nil and skillSpec.guardBreak == true) or key == "G"
 
 		local aimDir = hrp.CFrame.LookVector
 		if typeof(payload.targetPos) == "Vector3" then
@@ -1196,20 +1266,22 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		end
 
 		local isCrit = (behavior == "GiantFinisher" or key == "G") or (math.random() < (derived.critChance + pMods.critBonus))
-		local basePower = if skillSpec then (28 * skillSpec.dmgMult) else (baseDmgs[key] or 35)
-		local dmg = basePower * statMult * bonusMult * chargeMult * (if isCrit then derived.critDamageMult else 1.0)
+		local basePower = if styleMove then styleMove.baseDamage elseif skillSpec then (28 * skillSpec.dmgMult) else (baseDmgs[key] or 35)
+		local coreSkillDmg = basePower * statMult * chargeMult * (if isCrit then derived.critDamageMult else 1.0)
+		local dmg = coreSkillDmg * pveBonusMult
+		local pvpDmg = coreSkillDmg * pvpBonusMult
 		local landed = false
 
-		local function applySkillHitAt(center: Vector3, hitRad: number, hitDmg: number, hitLabel: string?)
+		local function applySkillHitAt(center: Vector3, hitRad: number, hitPveDmg: number, hitPvpDmg: number, hitLabel: string?)
 			for _, enemy in ipairs(findEnemiesInRadius(center, hitRad)) do
 				landed = true
-				EnemyAIServer.damageEnemy(enemy, player, hitDmg, masteryKey, isCrit, hitLabel)
+				EnemyAIServer.damageEnemy(enemy, player, hitPveDmg, masteryKey, isCrit, hitLabel)
 				if behavior == "GrabSlam" or behavior == "GiantFinisher" or key == "V" or key == "G" then
 					applyKnockback(enemy, center, if behavior == "GiantFinisher" then 64 else 42)
 				end
 			end
 			for _, pvpTarget in ipairs(findPvpTargetsInRadius(player, center, hitRad)) do
-				if applyPvpDamage(player, pvpTarget, hitDmg, masteryKey, isCrit, isGuardBreak, hitLabel, false) then
+				if applyPvpDamage(player, pvpTarget, hitPvpDmg, masteryKey, isCrit, isGuardBreak, hitLabel, false) then
 					landed = true
 				end
 			end
@@ -1239,7 +1311,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 					TitleService.unlock(player, session.profile :: any, "t081")
 				end
 			end
-			applySkillHitAt(hrp.Position, radius, dmg * 0.45, "TRANSFORM!")
+			applySkillHitAt(hrp.Position, radius, dmg * 0.45, pvpDmg * 0.45, "TRANSFORM!")
 
 		elseif behavior == "CounterShield" then
 			local dur = if skillSpec and skillSpec.duration then skillSpec.duration else 0.75
@@ -1278,6 +1350,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			EnemyAIServer.fireCombatFeedbackNearby(dest, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = dest }, { player })
 			-- Delayed sure-hit slash around destination
 			local delayedDmg = dmg
+			local delayedPvpDmg = pvpDmg
 			local delayedRad = radius
 			task.delay(0.15, function()
 				local liveSession = PlayerDataService.getSession(player)
@@ -1286,7 +1359,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 					EnemyAIServer.damageEnemy(enemy, player, delayedDmg, masteryKey, isCrit, "SURE-HIT!")
 				end
 				for _, pvpTarget in ipairs(findPvpTargetsInRadius(player, dest, delayedRad)) do
-					applyPvpDamage(player, pvpTarget, delayedDmg, masteryKey, isCrit, isGuardBreak, "SURE-HIT!", false)
+					applyPvpDamage(player, pvpTarget, delayedPvpDmg, masteryKey, isCrit, isGuardBreak, "SURE-HIT!", false)
 				end
 			end)
 			landed = true
@@ -1296,6 +1369,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			local tickInterval = 0.65
 			local ticks = math.max(2, math.floor(zoneDur / tickInterval))
 			local tickDmg = dmg / ticks
+			local tickPvpDmg = pvpDmg / ticks
 			local zonePos = targetPos
 
 			local zoneRing = Instance.new("Part")
@@ -1331,7 +1405,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 						end
 					end
 					for _, pvpTarget in ipairs(findPvpTargetsInRadius(player, zonePos, radius)) do
-						applyPvpDamage(player, pvpTarget, tickDmg, masteryKey, false, false, nil, false)
+						applyPvpDamage(player, pvpTarget, tickPvpDmg, masteryKey, false, false, nil, false)
 					end
 					task.wait(tickInterval)
 				end
@@ -1351,7 +1425,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			end
 			char:PivotTo(CFrame.new(dest, dest + aimDir))
 			targetPos = dest
-			applySkillHitAt(dest, radius, dmg, if isCrit then "DASH CRIT!" else nil)
+			applySkillHitAt(dest, radius, dmg, pvpDmg, if isCrit then "DASH CRIT!" else nil)
 
 		elseif behavior == "PiercingBeam" then
 			local beamOrigin = hrp.Position
@@ -1374,7 +1448,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 					local proj = math.clamp(rel:Dot(aimDir), 0, beamLen)
 					local closest = beamOrigin + aimDir * proj
 					if (oHrp.Position - closest).Magnitude <= radius then
-						if applyPvpDamage(player, pvpTarget, dmg, masteryKey, isCrit, isGuardBreak, "BEAM!", false) then
+						if applyPvpDamage(player, pvpTarget, pvpDmg, masteryKey, isCrit, isGuardBreak, "BEAM!", false) then
 							landed = true
 						end
 					end
@@ -1384,11 +1458,12 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		else
 			-- Projectile, GrabSlam, GiantFinisher
 			local lbl = if behavior == "GiantFinisher" then "GIANT HEAVY!" elseif behavior == "GrabSlam" then "SLAM!" else nil
-			applySkillHitAt(targetPos, radius, dmg, lbl)
+			applySkillHitAt(targetPos, radius, dmg, pvpDmg, lbl)
 		end
 
 		if landed then
 			LoadoutExclusivityService.tagCombat(session :: any)
+			PlayerDataService.recordMoveProficiency(player, masteryKey .. ":" .. key, 2.5)
 			addFury(player, sAny, if session.zoanTransformed then 10 else 8)
 			if pMods.lifestealPct > 0 then
 				hum.Health = math.min(hum.MaxHealth, hum.Health + dmg * pMods.lifestealPct)
@@ -1489,7 +1564,11 @@ Remotes.getEvent("PathwayAction").OnServerEvent:Connect(function(player: Player,
 		PlayerDataService.syncClient(player)
 
 	elseif payload.action == "DemigodRitual" then
-		-- Hidden Sanctuary Demigod Ritual (Seq 5 -> unlocks Seq 4..1 for 500 Tarots)
+		-- Hidden Sanctuary Demigod Ritual (Seq 6-4 unlock in Second Sea / Place 2)
+		if (session.profile.currentSeaId or 1) == 1 then
+			PlayerDataService.notify(player, "First Sea caps Players at Sequence 7! Demigod Rituals (Seq 6–4) unlock in Second Sea (Place 2).", Color3.fromRGB(255, 198, 92))
+			return
+		end
 		local pid = session.profile.activePathwayId
 		if not pid then
 			PlayerDataService.notify(player, "Bind a Pathway before performing the Demigod Ritual!", Color3.fromRGB(255, 148, 92))
@@ -1510,7 +1589,7 @@ Remotes.getEvent("PathwayAction").OnServerEvent:Connect(function(player: Player,
 		end
 		session.profile.tarots -= 500
 		session.profile.demigodUnlocked = true
-		session.profile.pathwaySequence = PathwayRegistry.getSequenceFromMastery(mastery, true)
+		session.profile.pathwaySequence = PathwayRegistry.getSequenceFromMastery(mastery, true, session.profile.currentSeaId or 1)
 		session.dirty = true
 		TitleService.unlock(player, session.profile :: any, "t032")
 		PlayerDataService.updateVisuals(player)
@@ -2153,7 +2232,7 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 			end
 		end
 		if item.mastery then
-			local mKey = "melee:combat"
+			local mKey = "melee:" .. CombatStyleRegistry.get(session.profile.activeCombatStyleId).id
 			if session.activeHotbarSlot == 2 and session.profile.activeDevilFruitId then
 				mKey = "fruit:" .. session.profile.activeDevilFruitId
 			elseif session.activeHotbarSlot == 3 then
@@ -2161,10 +2240,11 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 			elseif session.activeHotbarSlot == 4 and session.profile.activePathwayId then
 				mKey = "pathway:" .. session.profile.activePathwayId
 			end
-			local newMastery = (session.profile.masteryArchive[mKey] or 1) + item.mastery
+			local seaId = session.profile.currentSeaId or 1
+			local newMastery = MasteryConfig.clampMasteryForSea((session.profile.masteryArchive[mKey] or 1) + item.mastery, seaId)
 			session.profile.masteryArchive[mKey] = newMastery
 			if string.sub(mKey, 1, 8) == "pathway:" and session.profile.activePathwayId then
-				session.profile.pathwaySequence = PathwayRegistry.getSequenceFromMastery(newMastery, session.profile.demigodUnlocked == true)
+				session.profile.pathwaySequence = PathwayRegistry.getSequenceFromMastery(newMastery, session.profile.demigodUnlocked == true, seaId)
 			end
 		end
 		if item.refundStats then
@@ -2207,6 +2287,125 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		session.profile.aura += rew.aura
 		session.dirty = true
 		PlayerDataService.notify(player, string.format("%s CLAIMED! +%d Tarots, +%d V|, +%d Aura!", string.upper(rew.label), rew.tarots, rew.verits, rew.aura), Color3.fromRGB(255, 224, 96))
+		PlayerDataService.syncClient(player)
+	end
+end)
+
+local function isNearIslandArea(player: Player, islandIndex: number): boolean
+	local isl = Islands.getByIndex(islandIndex)
+	if not isl then return false end
+	return isNearPosition(player, isl.center, isl.radius + 50)
+end
+
+-- 10b. First-Sea Combat Style Trainers (Starter #1 + 6 Tier-1 Styles, Verits V| ONLY)
+Remotes.getEvent("CombatStyleAction").OnServerEvent:Connect(function(player: Player, payload: any)
+	if typeof(payload) ~= "table" or typeof(payload.action) ~= "string" or typeof(payload.styleId) ~= "string" then return end
+	local session = PlayerDataService.getSession(player)
+	if not session then return end
+	local styleDef = CombatStyleRegistry.BY_ID[payload.styleId]
+	if not styleDef then return end
+	if styleDef.lockedInSea1 then
+		PlayerDataService.notify(player, styleDef.name .. " unlocks in the Sea 2/3 Horizon!", Color3.fromRGB(255, 178, 96))
+		return
+	end
+
+	if payload.action == "Buy" then
+		if session.profile.ownedCombatStyles[styleDef.id] then return end
+		if not isNearIslandArea(player, styleDef.trainerIsland) then
+			PlayerDataService.notify(player, string.format("Visit the style trainer on Island #%d to learn %s!", styleDef.trainerIsland, styleDef.name), Color3.fromRGB(255, 182, 92))
+			return
+		end
+		if styleDef.prereqStyleId and styleDef.prereqMastery > 0 then
+			local prereqMas = session.profile.masteryArchive["melee:" .. styleDef.prereqStyleId] or 0
+			if prereqMas < styleDef.prereqMastery then
+				local prereqDef = CombatStyleRegistry.get(styleDef.prereqStyleId)
+				PlayerDataService.notify(player, string.format("Need %s Mastery Lv %d first (currently Lv %d)!", prereqDef.name, styleDef.prereqMastery, prereqMas), Color3.fromRGB(255, 152, 96))
+				return
+			end
+		end
+		if session.profile.verits < styleDef.veritPrice then
+			PlayerDataService.notify(player, string.format("Need %d V| to learn %s!", styleDef.veritPrice, styleDef.name), Color3.fromRGB(255, 128, 128))
+			return
+		end
+		if styleDef.veritPrice > 0 then
+			session.profile.verits -= styleDef.veritPrice
+			TelemetryService.logEconomy(player, "Sink", "Verits", styleDef.veritPrice, session.profile.verits, "Shop", "style_" .. styleDef.id)
+		end
+		session.profile.ownedCombatStyles[styleDef.id] = true
+		session.profile.masteryArchive["melee:" .. styleDef.id] = math.max(1, session.profile.masteryArchive["melee:" .. styleDef.id] or 1)
+		session.profile.activeCombatStyleId = styleDef.id
+		session.dirty = true
+		PlayerDataService.notify(player, "Learned & Equipped " .. styleDef.name .. "!", styleDef.accentColor)
+		PlayerDataService.syncClient(player)
+	elseif payload.action == "Equip" then
+		if not session.profile.ownedCombatStyles[styleDef.id] then
+			PlayerDataService.notify(player, "You have not learned " .. styleDef.name .. " yet.", Color3.fromRGB(255, 152, 96))
+			return
+		end
+		if LoadoutExclusivityService.isInCombat(session :: any) then
+			PlayerDataService.notify(player, "Leave combat before switching Fighting Style!", Color3.fromRGB(255, 128, 128))
+			return
+		end
+		if not (isNearIslandArea(player, 0) or isNearIslandArea(player, styleDef.trainerIsland)) then
+			PlayerDataService.notify(player, string.format("Visit #0 Sanctuary or Island #%d trainer to swap Fighting Style!", styleDef.trainerIsland), Color3.fromRGB(255, 182, 92))
+			return
+		end
+		session.profile.activeCombatStyleId = styleDef.id
+		session.dirty = true
+		PlayerDataService.notify(player, "Equipped Fighting Style: " .. styleDef.name .. "!", styleDef.accentColor)
+		PlayerDataService.syncClient(player)
+	end
+end)
+
+-- 10c. Deterministic #3 Smog-Foundry Blacksmith Star-Tempering (100% Success, Zero Break)
+Remotes.getEvent("BlacksmithAction").OnServerEvent:Connect(function(player: Player, payload: any)
+	if typeof(payload) ~= "table" or typeof(payload.action) ~= "string" then return end
+	local session = PlayerDataService.getSession(player)
+	if not session then return end
+
+	if payload.action == "TemperWeapon" then
+		if typeof(payload.weaponId) ~= "string" then return end
+		local wid = payload.weaponId
+		local isOwned = (session.profile.ownedWeapons[wid] == true)
+			or (wid == TingenHarborGrapple.id and session.profile.ownedGrapple == true)
+		if not isOwned then
+			PlayerDataService.notify(player, "You do not own this weapon.", Color3.fromRGB(255, 130, 120))
+			return
+		end
+		if not isNearIslandArea(player, 3) then
+			PlayerDataService.notify(player, "Visit the Foundry Master Blacksmith on Island #3 Ironclad Smog-Foundry!", Color3.fromRGB(255, 182, 92))
+			return
+		end
+		local seaId = session.profile.currentSeaId or 1
+		local cap = MasteryConfig.getWeaponTemperCap(seaId)
+		local currentStar = session.profile.weaponTemperLevel[wid] or 0
+		local nextStar = currentStar + 1
+		if nextStar > cap then
+			PlayerDataService.notify(player, string.format("Already tempered to max +%d for Sea %d!", cap, seaId), Color3.fromRGB(255, 196, 92))
+			return
+		end
+		local recipe = MasteryConfig.getTemperRecipe(nextStar)
+		if not recipe then return end
+		if session.profile.verits < recipe.verits or session.profile.tarots < recipe.tarots then
+			PlayerDataService.notify(player, string.format("Need %d V| & %d Tarots for +%d temper!", recipe.verits, recipe.tarots, nextStar), Color3.fromRGB(255, 128, 128))
+			return
+		end
+		if recipe.verits > 0 then
+			session.profile.verits -= recipe.verits
+			TelemetryService.logEconomy(player, "Sink", "Verits", recipe.verits, session.profile.verits, "Shop", "temper_" .. wid .. "_" .. tostring(nextStar))
+		end
+		if recipe.tarots > 0 then
+			session.profile.tarots -= recipe.tarots
+			TelemetryService.logEconomy(player, "Sink", "Tarots", recipe.tarots, session.profile.tarots, "Shop", "temper_" .. wid .. "_" .. tostring(nextStar))
+		end
+		session.profile.weaponTemperLevel[wid] = nextStar
+		session.dirty = true
+		local dispName = if wid == TingenHarborGrapple.id
+			then "Tingen Harbor Grapple"
+			elseif WeaponsCatalog.WEAPONS[wid]
+			then WeaponsCatalog.WEAPONS[wid].name
+			else wid
+		PlayerDataService.notify(player, string.format("STAR-TEMPERED %s -> +%d! (+%d%% DMG, 100%% success)", dispName, nextStar, recipe.bonusPct), Color3.fromRGB(255, 206, 96))
 		PlayerDataService.syncClient(player)
 	end
 end)

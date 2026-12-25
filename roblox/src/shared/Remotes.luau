@@ -37,6 +37,8 @@ local EVENT_NAMES = {
 	"SeaRouterAction",    -- Client -> Server: InspectGate, TravelToSea (TeleportService:TeleportAsync)
 	"AdminAction",        -- Client -> Server: Zero-Trust RBAC operator action (Owner/LeadDev/GameModerator/QA only)
 	"LiveOpsSync",        -- Server -> Client: LiveOps multipliers, feature toggles & maintenance drain warnings
+	"CombatStyleAction",  -- Client -> Server: Buy (Verits V| only on trainer island), Equip (owned at #0 Sanctuary or trainer)
+	"BlacksmithAction",   -- Client -> Server: TemperWeapon (+1..+3 deterministic on #3 Smog-Foundry)
 }
 
 local Remotes = {}
