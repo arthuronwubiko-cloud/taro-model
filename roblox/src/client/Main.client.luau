@@ -22,6 +22,7 @@ local VfxController = require(script.Parent:WaitForChild("VfxController"))
 local HudAndMenus = require(script.Parent:WaitForChild("HudAndMenus"))
 local ChatAndOverheadTitleController = require(script.Parent:WaitForChild("ChatAndOverheadTitleController"))
 local NavalTurretHUD = require(script.Parent:WaitForChild("NavalTurretHUD"))
+local SocialAndCodexUI = require(script.Parent:WaitForChild("SocialAndCodexUI"))
 
 local player = Players.LocalPlayer
 local combatEvent = Remotes.getEvent("CombatAction")
@@ -197,6 +198,10 @@ end)
 Remotes.getEvent("WeatherSync").OnClientEvent:Connect(function(payload)
 	VfxController.handleWeatherSync(payload, localFogBlurResist)
 	NavalTurretHUD.updateWeather(payload)
+end)
+
+Remotes.getEvent("SocialCodexSync").OnClientEvent:Connect(function(snap)
+	SocialAndCodexUI.updateSync(snap)
 end)
 
 Remotes.getEvent("BossState").OnClientEvent:Connect(function(payload)
@@ -756,6 +761,7 @@ RunService.Heartbeat:Connect(function()
 		lastVisitedIslandId = nearest.id
 		local sub = if nearest.index == 0 then "PEACEFUL SAFE HUB" else string.format("Lv %d-%d", nearest.minLevel, nearest.maxLevel)
 		HudAndMenus.showToast(string.format("DISCOVERED: #%d %s (%s)", nearest.index, nearest.name, sub), nearest.accentColor)
+		Remotes.getEvent("SocialCodexAction"):FireServer({ action = "RecordIslandDiscovery", islandId = nearest.id })
 	end
 
 	-- #25 Sea Danger Level (0..6) when sailing far into open ocean

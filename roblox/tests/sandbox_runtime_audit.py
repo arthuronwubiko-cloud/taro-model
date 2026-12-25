@@ -545,6 +545,34 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         f"missing={missing_4}, ships={len(v_ids)}({unarmed_cnt}U/{armed_cnt}A), tur={turret_ok}, ammo={ammo_ok}, w={weather_ok}, gw={gw_ok}, psb={psb_ok}, hud={nhud_ok}, bb={bb_clean}, rem={cp4_rem_ok}",
     )
 
+    # 2q. Checkpoint 5: Secret Orders (5k V|, 30 members, ship tint, auto-ally), 15m PvP Mercy Shield + 10% Aura Contracts, #0 DPS Dummy & 8-Tab Discovery Codex
+    cp5_paths = [
+        SRC_ROOT / "shared" / "SecretOrderConfig.luau",
+        SRC_ROOT / "shared" / "DiscoveryCodexConfig.luau",
+        SRC_ROOT / "server" / "SocialCodexService.luau",
+        SRC_ROOT / "client" / "SocialAndCodexUI.luau",
+    ]
+    missing_5 = [p.name for p in cp5_paths if not p.exists()]
+    soc_cfg_txt = cp5_paths[0].read_text(encoding="utf-8") if cp5_paths[0].exists() else ""
+    cdx_cfg_txt = cp5_paths[1].read_text(encoding="utf-8") if cp5_paths[1].exists() else ""
+    soc_srv_txt = cp5_paths[2].read_text(encoding="utf-8") if cp5_paths[2].exists() else ""
+    soc_ui_txt = cp5_paths[3].read_text(encoding="utf-8") if cp5_paths[3].exists() else ""
+    ord_ok = (
+        "CREATION_FEE_VERITS = 5000" in soc_cfg_txt
+        and "MAX_MEMBERS = 30" in soc_cfg_txt
+        and "PVP_MERCY_SHIELD_SEC = 900" in soc_cfg_txt
+        and "BOUNTY_AURA_BONUS_PCT = 0.10" in soc_cfg_txt
+    )
+    cdx_ok = all(t in cdx_cfg_txt for t in ('"Islands"', '"Bosses"', '"Accessories"', '"Relics"', '"Fruits"', '"Pathways"', '"Ships"', '"Titles"')) and "codex_100" in cdx_cfg_txt
+    srv_ok = "applyHeraldryTintToShip" in soc_srv_txt and "spawnTrainingDummy" in soc_srv_txt and "damageDummyInRadius" in soc_srv_txt and "onPvpKill" in soc_srv_txt
+    ui_ok = "TextStrokeTransparency = 1" in soc_ui_txt and "Enum.ApplyStrokeMode.Border" in soc_ui_txt
+    cp5_rem_ok = '"SocialCodexAction"' in rem_txt and '"SocialCodexSync"' in rem_txt
+    record(
+        "Checkpoint 5 (Secret Orders 5kV|/30, 15m Mercy + 10% Aura Bounty, #0 DPS Dummy, 8-Tab Codex, SocialCodexAction)",
+        len(missing_5) == 0 and ord_ok and cdx_ok and srv_ok and ui_ok and cp5_rem_ok,
+        f"missing={missing_5}, ord={ord_ok}, cdx={cdx_ok}, srv={srv_ok}, ui={ui_ok}, rem={cp5_rem_ok}",
+    )
+
 
 # ---------------------------------------------------------------------------
 # 3. Cross-File Contract & Security Regression Checks

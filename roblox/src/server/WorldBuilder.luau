@@ -1579,8 +1579,9 @@ local function populateSanctuaryHub(hubFolder: Instance, isl: Islands.IslandDef)
 		{ name = "Stat Refund Mystic", title = "REFUND STATS (2,500 TAROTS)", pos = Vector3.new(28, groundY, 22), station = "StatRefund", col = Color3.fromRGB(212, 118, 48) },
 		{ name = "Safe-Zone Trading Table", title = "TRADE FRUITS & CATALYSTS", pos = Vector3.new(0, groundY, 32), station = "TradingTable", col = Color3.fromRGB(78, 186, 122) },
 		{ name = "Title Specialist", title = "EQUIP TITLES (115+) [E]", pos = Vector3.new(0, groundY, -32), station = "TitleSpecialist", col = Color3.fromRGB(212, 182, 88) },
-		{ name = "Combat Style Master", title = "SWAP OWNED STYLES [E]", pos = Vector3.new(-36, groundY, 2), station = "CombatStyleTrainer", col = Color3.fromRGB(218, 128, 62) },
+		{ name = "Combat Style Master", title = "SWAP OWNED STYLES [E]", pos = Vector3.new(-36, groundY, 2), station = "CombatStyleTrainer", col = Color3.fromRGB(217, 128, 62) },
 		{ name = "Lineage Herald & Artifact Curator", title = "RACES (150 𝕋) & SEALED ARTIFACTS [E]", pos = Vector3.new(36, groundY, 2), station = "RaceAndArtifacts", col = Color3.fromRGB(168, 128, 212) },
+		{ name = "Aura Contract & Order Broker", title = "SECRET ORDERS & BOUNTIES [E]", pos = Vector3.new(-16, groundY, -34), station = "SecretOrder", col = Color3.fromRGB(196, 76, 86) },
 	}
 	for _, spec in ipairs(npcSpecs) do
 		local npcPos = isl.center + spec.pos
@@ -1601,6 +1602,17 @@ local function populateSanctuaryHub(hubFolder: Instance, isl: Islands.IslandDef)
 		rig.Parent = hubFolder
 		if rig.PrimaryPart then
 			addPrompt(rig.PrimaryPart, "Interact", spec.name, spec.station, { islandIndex = 0 })
+		end
+	end
+
+	-- #0 Sanctuary Indestructible DPS Training Dummy (Checkpoint 5C)
+	do
+		local socMod = script.Parent:FindFirstChild("SocialCodexService")
+		if socMod then
+			local ok, socSvc = pcall(require, socMod)
+			if ok and socSvc and type((socSvc :: any).spawnTrainingDummy) == "function" then
+				(socSvc :: any).spawnTrainingDummy(hubFolder, isl.center + Vector3.new(18, groundY, -34))
+			end
 		end
 	end
 

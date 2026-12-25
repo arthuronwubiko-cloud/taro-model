@@ -184,6 +184,7 @@ local GrappleService = tryRequireService("GrappleService")
 local TradingService = tryRequireService("TradingService")
 local SeaRouterService = tryRequireService("SeaRouterService")
 local LagCompService = tryRequireService("LagCompService")
+local SocialCodexService = tryRequireService("SocialCodexService")
 
 safeBoot("AllyService.init", function()
 	if AllyService and type(AllyService.init) == "function" then
@@ -225,6 +226,11 @@ safeBoot("LagCompService.init", function()
 		LagCompService.init()
 	end
 end)
+safeBoot("SocialCodexService.init", function()
+	if SocialCodexService and type(SocialCodexService.init) == "function" then
+		SocialCodexService.init()
+	end
+end)
 
 -- 2. Player Lifecycle & ClientReady Handshake
 local onboardingFunnelLogged: { [Player]: boolean } = {}
@@ -233,6 +239,9 @@ Remotes.getEvent("ClientReady").OnServerEvent:Connect(function(player: Player)
 		PlayerDataService.loadPlayer(player)
 	end
 	PlayerDataService.syncClient(player)
+	if SocialCodexService and type(SocialCodexService.syncPlayer) == "function" then
+		SocialCodexService.syncPlayer(player)
+	end
 	Remotes.getEvent("ClockSync"):FireClient(player, PhenomenaClockService.getSnapshot())
 	if AdminRBACService and type(AdminRBACService.getLiveOpsFlags) == "function" then
 		Remotes.getEvent("LiveOpsSync"):FireClient(player, AdminRBACService.getLiveOpsFlags())
@@ -393,6 +402,14 @@ local function canPvpDamage(attacker: Player, target: Player): boolean
 	end
 	if isPlayerInSafeZone(attacker) or isPlayerInSafeZone(target) then
 		return false
+	end
+	if SocialCodexService and type(SocialCodexService.hasMercyShield) == "function" then
+		if SocialCodexService.hasMercyShield(target) then
+			return false
+		end
+		if SocialCodexService.hasMercyShield(attacker) and type(SocialCodexService.clearMercyShield) == "function" then
+			SocialCodexService.clearMercyShield(attacker, "PvP Mercy Shield broken because you attacked another player!")
+		end
 	end
 	if AllyService and type(AllyService.canDamage) == "function" then
 		local ok, allowed = pcall(AllyService.canDamage, attacker, target)
@@ -605,6 +622,10 @@ local function applyPvpDamage(
 	tAny.lastDamageTakenAt = now
 	LoadoutExclusivityService.tagCombat(aSession :: any)
 	LoadoutExclusivityService.tagCombat(tSession :: any)
+
+	if tHum.Health <= 0 and SocialCodexService and type(SocialCodexService.onPvpKill) == "function" then
+		SocialCodexService.onPvpKill(attacker, target)
+	end
 
 	-- Aggregated reflect damage (e.g. reflect_strike passive + Boss Accessory reflectPct)
 	if tAgg.reflectPct > 0 and aHum and aHum.Health > 0 then
@@ -1237,6 +1258,9 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 				landed = true
 			end
 		end
+		if SocialCodexService and type(SocialCodexService.damageDummyInRadius) == "function" then
+			SocialCodexService.damageDummyInRadius(player, strikeCenter, hitRadius, dmg, isCrit, isPowerBomb, if isPowerBomb then "POWER BOMB!" else nil)
+		end
 
 		if landed then
 			LoadoutExclusivityService.tagCombat(session :: any)
@@ -1430,6 +1454,9 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 				if SeaDangerService.damagePatrolsInRadius(center, hitRad, hitPveDmg, player) then
 					landed = true
 				end
+			end
+			if SocialCodexService and type(SocialCodexService.damageDummyInRadius) == "function" then
+				SocialCodexService.damageDummyInRadius(player, center, hitRad, hitPveDmg, isCrit, isGuardBreak, hitLabel)
 			end
 		end
 

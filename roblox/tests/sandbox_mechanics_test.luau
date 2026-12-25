@@ -1035,6 +1035,73 @@ check(
 )
 
 -- =========================================================================
+-- Section 14: Checkpoint 5 — Secret Orders, 15m PvP Mercy Shield, #0 DPS Dummy & 8-Tab Discovery Codex
+-- =========================================================================
+print("\n[Section 14] Checkpoint 5 Secret Orders, Mercy Shield, #0 DPS Dummy & Discovery Codex")
+
+local SecretOrderConfig = require("SecretOrderConfig")
+local DiscoveryCodexConfig = require("DiscoveryCodexConfig")
+
+local ordRgbOk = true
+for _, h in ipairs(SecretOrderConfig.HERALDRY_COLORS) do
+	if h.color.R > 0.852 or h.color.G > 0.852 or h.color.B > 0.852 then
+		ordRgbOk = false
+	end
+end
+check(
+	SecretOrderConfig.CREATION_FEE_VERITS == 5000
+		and SecretOrderConfig.MAX_MEMBERS == 30
+		and SecretOrderConfig.PVP_MERCY_SHIELD_SEC == 900
+		and SecretOrderConfig.BOUNTY_AURA_BONUS_PCT == 0.10
+		and #SecretOrderConfig.DUMMY_MODE_ORDER == 3
+		and SecretOrderConfig.sanitizeOrderName("  Tarot Club! ") == "Tarot Club"
+		and SecretOrderConfig.sanitizeOrderName("ab") == nil
+		and ordRgbOk,
+	"SecretOrderConfig (5,000 V|, 30 members, 900s Mercy, 10% Bounty, 3 Dummy modes, RGB <= 217)"
+)
+
+local codexEmpty = DiscoveryCodexConfig.computeSummary({
+	discoveredIslands = { tingen_docks = true },
+	ownedBoats = { Ship_Dinghy = true },
+})
+check(
+	#DiscoveryCodexConfig.TAB_ORDER == 8
+		and #DiscoveryCodexConfig.MILESTONES == 4
+		and codexEmpty.byId.Islands.total == 21
+		and codexEmpty.byId.Bosses.total == 20
+		and codexEmpty.byId.Accessories.total == 60
+		and codexEmpty.byId.Relics.total == 12
+		and codexEmpty.byId.Fruits.total == 108
+		and codexEmpty.byId.Pathways.total == 30
+		and codexEmpty.byId.Ships.total == 14
+		and codexEmpty.byId.Titles.total == #TitleRegistry.LIST
+		and codexEmpty.totalEntries == (21 + 20 + 60 + 12 + 108 + 30 + 14 + #TitleRegistry.LIST)
+		and codexEmpty.totalUnlocked == 2,
+	"DiscoveryCodexConfig 8 tabs (21/20/60/12/108/30/14/Titles) & 4 Tarot milestones",
+	string.format("entries=%d unlocked=%d pct=%.1f", codexEmpty.totalEntries, codexEmpty.totalUnlocked, codexEmpty.overallPct)
+)
+
+local sanCp5 = {}
+ProfileSchema_v2.sanitizeHorizonFields({
+	secretOrderId = "ord_1234",
+	secretOrderName = "Tarot Club",
+	secretOrderColorId = "crimson_moon",
+	pvpMercyUntil = 999999,
+	discoveredIslands = { sanctuary_tarot = true },
+	claimedCodexMilestones = { codex_25 = true },
+}, sanCp5)
+check(
+	sanCp5.secretOrderId == "ord_1234"
+		and sanCp5.secretOrderName == "Tarot Club"
+		and sanCp5.secretOrderColorId == "crimson_moon"
+		and sanCp5.pvpMercyUntil == 999999
+		and sanCp5.discoveredIslands.tingen_docks == true
+		and sanCp5.discoveredIslands.sanctuary_tarot == true
+		and sanCp5.claimedCodexMilestones.codex_25 == true,
+	"ProfileSchema_v2 sanitizes CP5 Secret Order, Mercy Shield & Discovery Codex fields"
+)
+
+-- =========================================================================
 -- Summary
 -- =========================================================================
 print(string.format("\n=== SUMMARY: %d PASSED, %d FAILED (TOTAL %d) ===", passed, failed, passed + failed))

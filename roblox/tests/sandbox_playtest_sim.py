@@ -259,6 +259,13 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
         rb_ln = rb_text.count("\n", 0, rb_text.find("AdminAction")) + 1
         register("AdminAction", rbac_path, rb_ln, _extract_actions_from_block(rb_text), "AdminRBACService.init")
 
+    # 8. SocialCodexService.luau (Checkpoint 5: Secret Orders, Aura Bounties, Mercy Shield, Dummy & Discovery Codex)
+    soc_path = SERVER_DIR / "SocialCodexService.luau"
+    if soc_path.exists():
+        soc_text = _read_text(soc_path)
+        soc_ln = soc_text.count("\n", 0, soc_text.find("SocialCodexAction")) + 1
+        register("SocialCodexAction", soc_path, soc_ln, _extract_actions_from_block(soc_text), "SocialCodexService.init")
+
     return handlers
 
 
@@ -420,6 +427,8 @@ def _build_luau_playtest_bundle() -> str:
         ("Pathways/Pathways_11_20", SHARED_DIR / "Pathways" / "Pathways_11_20.luau"),
         ("Pathways/Pathways_21_30", SHARED_DIR / "Pathways" / "Pathways_21_30.luau"),
         ("Pathways/PathwayRegistry", SHARED_DIR / "Pathways" / "PathwayRegistry.luau"),
+        ("SecretOrderConfig", SHARED_DIR / "SecretOrderConfig.luau"),
+        ("DiscoveryCodexConfig", SHARED_DIR / "DiscoveryCodexConfig.luau"),
     ]
 
     # Detect exact ToggleZoan action string sent by HudAndMenus.luau mobile button
@@ -1344,6 +1353,46 @@ do
     vOk and cOk and wOk and gwOk and aggOk and pOk,
     string.format("v=%s(%dU/%dA) cat=%s(%d) w=%s gw=%s agg=%s p=%s",
       tostring(vOk), uCnt, aCnt, tostring(cOk), #catErrs, tostring(wOk), tostring(gwOk), tostring(aggOk), tostring(pOk)))
+end
+
+-- Flow 23: Checkpoint 5 (Secret Orders 5k V|/30, 15m Mercy + 10% Aura Bounty, 3 Dummy Modes, 8-Tab Discovery Codex 418 entries)
+do
+  local SecretOrderConfig = require({{ __modKey = "SecretOrderConfig" }})
+  local DiscoveryCodexConfig = require({{ __modKey = "DiscoveryCodexConfig" }})
+  local ProfileSchema_v2 = require({{ __modKey = "ProfileSchema_v2" }})
+
+  local oOk = (SecretOrderConfig.CREATION_FEE_VERITS == 5000)
+    and (SecretOrderConfig.MAX_MEMBERS == 30)
+    and (SecretOrderConfig.PVP_MERCY_SHIELD_SEC == 900)
+    and (SecretOrderConfig.BOUNTY_AURA_BONUS_PCT == 0.10)
+    and (#SecretOrderConfig.DUMMY_MODE_ORDER == 3)
+    and (SecretOrderConfig.sanitizeOrderName("Tarot Club") == "Tarot Club")
+    and (SecretOrderConfig.nextDummyMode("Unarmored") == "BossArmor")
+
+  local cdx = DiscoveryCodexConfig.computeSummary({{
+    discoveredIslands = {{ tingen_docks = true, sanctuary_tarot = true }},
+    ownedBoats = {{ Ship_Dinghy = true, Ship_TarotClipper = true }},
+    unlockedTitles = {{ t001 = true }},
+  }})
+  local expectedTotal = 21 + 20 + 60 + 12 + 108 + 30 + 14 + #TitleRegistry.LIST
+  local cOk = (#DiscoveryCodexConfig.TAB_ORDER == 8)
+    and (#DiscoveryCodexConfig.MILESTONES == 4)
+    and (cdx.byId.Pathways.total == 30)
+    and (cdx.totalEntries == expectedTotal)
+    and (cdx.totalUnlocked == 5)
+
+  local pOut = {{}}
+  ProfileSchema_v2.sanitizeHorizonFields({{
+    secretOrderId = "ord_01",
+    secretOrderName = "Tarot Club",
+    secretOrderColorId = "tarot_gold",
+    pvpMercyUntil = 123456,
+  }}, pOut)
+  local pOk = (pOut.secretOrderId == "ord_01") and (pOut.pvpMercyUntil == 123456) and (pOut.discoveredIslands.tingen_docks == true)
+
+  check("Flow 23: Checkpoint 5 (Secret Orders 5kV|/30, 15m Mercy + 10% Bounty, 3 Dummy Modes, 8-Tab Codex 418, Profile)",
+    oOk and cOk and pOk,
+    string.format("ord=%s codex=%s(%d/%d) prof=%s", tostring(oOk), tostring(cOk), cdx.totalUnlocked, cdx.totalEntries, tostring(pOk)))
 end
 
 print(string.format("\\nLuau VM Beta Flows: %d PASSED, %d FAILED.", passed, failed))

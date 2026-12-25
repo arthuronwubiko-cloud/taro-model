@@ -1,0 +1,679 @@
+--!strict
+-- Checkpoint 5 Unified Server Service:
+--   * Secret Orders (Crews): 5,000 V| fee, up to 30 members, ship OrderHeraldryPanel tinting, auto-ally
+--   * 15-Minute PvP Mercy Shield (900s on PvP death, auto-clears if attacking a player) & 10% Aura Bounty Contracts
+--   * Indestructible #0 Sanctuary DPS Training Dummy (Last Hit / 5s Rolling DPS / Combo Total / 3 Defense Modes)
+--   * Full 8-Tab Discovery Codex with 25% / 50% / 75% / 100% Tarot Milestones
+
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Islands = require(Shared:WaitForChild("Islands"))
+local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
+local SecretOrderConfig = require(Shared:WaitForChild("SecretOrderConfig"))
+local DiscoveryCodexConfig = require(Shared:WaitForChild("DiscoveryCodexConfig"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+
+type OrderRecord = {
+	id: string,
+	name: string,
+	leaderUserId: number,
+	colorId: string,
+	members: { [number]: boolean },
+}
+
+type DummyHitSample = {
+	t: number,
+	dmg: number,
+}
+
+local SocialCodexService = {}
+
+local ordersById: { [string]: OrderRecord } = {}
+local pendingOrderInvites: { [number]: { orderId: string, fromName: string, expiresAt: number } } = {}
+local activeBountyTarget: { [number]: number } = {} -- hunterUserId -> targetUserId
+local bountyCooldownUntil: { [number]: number } = {}
+
+-- #0 Sanctuary DPS Training Dummy state
+local dummyModel: Model? = nil
+local dummyMode: SecretOrderConfig.DummyModeId = "Unarmored"
+local dummyPosture = 0
+local dummyLastHit = 0
+local dummyComboTotal = 0
+local dummyLastHitAt = 0
+local dummyHits: { DummyHitSample } = {}
+local initialized = false
+
+local function lazyService(name: string): any?
+	local mod = script.Parent:FindFirstChild(name)
+	if not mod then return nil end
+	local ok, svc = pcall(require, mod)
+	return if ok then svc else nil
+end
+
+local function getSession(player: Player): any?
+	local pds = lazyService("PlayerDataService")
+	if pds and type(pds.getSession) == "function" then
+		return pds.getSession(player)
+	end
+	return nil
+end
+
+local function notify(player: Player, text: string, color: Color3?)
+	local pds = lazyService("PlayerDataService")
+	if pds and type(pds.notify) == "function" then
+		pds.notify(player, text, color)
+	end
+end
+
+local function syncPlayerData(player: Player)
+	local pds = lazyService("PlayerDataService")
+	if pds and type(pds.syncClient) == "function" then
+		pds.syncClient(player)
+	end
+end
+
+local function countMembers(ord: OrderRecord): number
+	local n = 0
+	for _, present in pairs(ord.members) do
+		if present then n += 1 end
+	end
+	return n
+end
+
+local function ensureOrderForProfile(player: Player, profile: any): OrderRecord?
+	local oid = profile.secretOrderId
+	if typeof(oid) ~= "string" or oid == "" then
+		return nil
+	end
+	local ord = ordersById[oid]
+	if not ord then
+		ord = {
+			id = oid,
+			name = profile.secretOrderName or "Secret Order",
+			leaderUserId = player.UserId,
+			colorId = profile.secretOrderColorId or "tarot_gold",
+			members = {},
+		}
+		ordersById[oid] = ord
+	end
+	ord.members[player.UserId] = true
+	return ord
+end
+
+function SocialCodexService.areOrderMembers(pA: Player, pB: Player): boolean
+	if pA == pB then return true end
+	local sA = getSession(pA)
+	local sB = getSession(pB)
+	if not sA or not sB or not sA.profile or not sB.profile then
+		return false
+	end
+	local idA = sA.profile.secretOrderId
+	local idB = sB.profile.secretOrderId
+	return typeof(idA) == "string" and idA ~= "" and idA == idB
+end
+
+function SocialCodexService.applyHeraldryTintToShip(owner: Player?, shipModel: Model)
+	if not owner then return end
+	local s = getSession(owner)
+	if not s or not s.profile then return end
+	local hDef = SecretOrderConfig.getHeraldry(s.profile.secretOrderColorId)
+	for _, desc in ipairs(shipModel:GetDescendants()) do
+		if desc:IsA("BasePart") and desc:GetAttribute("OrderTintMask") == true then
+			desc.Color = PbrPalette.clampAlbedo(hDef.color, false)
+		end
+	end
+end
+
+local function tintAllShipsForOrder(orderId: string, colorId: string)
+	local boatSvc = lazyService("BoatService")
+	if not boatSvc or type(boatSvc.getActiveBoats) ~= "function" then
+		return
+	end
+	local hDef = SecretOrderConfig.getHeraldry(colorId)
+	for _, boat in ipairs(boatSvc.getActiveBoats()) do
+		local ownerUid = (boat:GetAttribute("OwnerUserId") :: number?) or 0
+		local owner = if ownerUid ~= 0 then Players:GetPlayerByUserId(ownerUid) else nil
+		local s = if owner then getSession(owner) else nil
+		if s and s.profile and s.profile.secretOrderId == orderId then
+			for _, desc in ipairs(boat:GetDescendants()) do
+				if desc:IsA("BasePart") and desc:GetAttribute("OrderTintMask") == true then
+					desc.Color = PbrPalette.clampAlbedo(hDef.color, false)
+				end
+			end
+		end
+	end
+end
+
+-- =========================================================================
+-- 15-Minute PvP Mercy Shield & 10% Aura Bounty Contracts
+-- =========================================================================
+function SocialCodexService.hasMercyShield(player: Player): boolean
+	local s = getSession(player)
+	if not s or not s.profile then return false end
+	return os.time() < (s.profile.pvpMercyUntil or 0)
+end
+
+function SocialCodexService.grantMercyShield(player: Player)
+	local s = getSession(player)
+	if not s or not s.profile then return end
+	local untilTs = os.time() + SecretOrderConfig.PVP_MERCY_SHIELD_SEC
+	s.profile.pvpMercyUntil = untilTs
+	s.dirty = true
+	player:SetAttribute("PvpMercyUntil", untilTs)
+	notify(player, "15m PVP MERCY SHIELD ACTIVE (Attacking a player clears it early).", Color3.fromRGB(118, 206, 214))
+	SocialCodexService.syncPlayer(player)
+end
+
+function SocialCodexService.clearMercyShield(player: Player, reason: string?)
+	local s = getSession(player)
+	if not s or not s.profile then return end
+	if (s.profile.pvpMercyUntil or 0) <= os.time() then return end
+	s.profile.pvpMercyUntil = 0
+	s.dirty = true
+	player:SetAttribute("PvpMercyUntil", 0)
+	notify(player, reason or "PvP Mercy Shield cleared — you are now open to PvP!", Color3.fromRGB(214, 152, 76))
+	SocialCodexService.syncPlayer(player)
+end
+
+function SocialCodexService.onPvpKill(attacker: Player, target: Player)
+	-- Always grant victim 15m Mercy Shield
+	SocialCodexService.grantMercyShield(target)
+
+	local aSession = getSession(attacker)
+	local tSession = getSession(target)
+	if not aSession or not aSession.profile or not tSession or not tSession.profile then
+		return
+	end
+
+	-- Base PvP Aura gain + 10% Aura Bounty Contract bonus if target was contracted
+	local baseAuraGain = math.max(500, math.floor(math.min(25000, (tSession.profile.aura or 0) * 0.02)))
+	local isContract = activeBountyTarget[attacker.UserId] == target.UserId
+	if isContract then
+		activeBountyTarget[attacker.UserId] = nil
+		local bonusAura = math.max(250, math.floor(baseAuraGain * SecretOrderConfig.BOUNTY_AURA_BONUS_PCT + 0.5))
+		local totalAura = baseAuraGain + bonusAura
+		local veritsBonus = SecretOrderConfig.BOUNTY_BASE_VERITS
+		aSession.profile.aura = math.min(2500000, (aSession.profile.aura or 0) + totalAura)
+		aSession.profile.verits = (aSession.profile.verits or 0) + veritsBonus
+		aSession.dirty = true
+		local tel = lazyService("TelemetryService")
+		if tel and type(tel.logEconomy) == "function" then
+			tel.logEconomy(attacker, "Source", "Verits", veritsBonus, aSession.profile.verits, "Gameplay", "aura_bounty_contract")
+		end
+		notify(attacker, string.format("AURA CONTRACT FULFILLED! +%d Aura (+10%% Bonus) · +%d V|", totalAura, veritsBonus), Color3.fromRGB(214, 184, 82))
+	else
+		aSession.profile.aura = math.min(2500000, (aSession.profile.aura or 0) + baseAuraGain)
+		aSession.dirty = true
+		notify(attacker, string.format("PVP VICTORY vs %s! +%d Aura", target.Name, baseAuraGain), Color3.fromRGB(108, 212, 148))
+	end
+	syncPlayerData(attacker)
+	SocialCodexService.syncPlayer(attacker)
+end
+
+-- =========================================================================
+-- #0 Sanctuary of the Tarot Indestructible DPS Training Dummy
+-- =========================================================================
+local function updateDummyBillboard()
+	if not dummyModel or not dummyModel.PrimaryPart then return end
+	local bb = dummyModel.PrimaryPart:FindFirstChild("DummyStatsBillboard") :: BillboardGui?
+	if not bb then return end
+	local now = os.clock()
+	local sum5 = 0
+	for i = #dummyHits, 1, -1 do
+		if (now - dummyHits[i].t) > 5.0 then
+			table.remove(dummyHits, i)
+		else
+			sum5 += dummyHits[i].dmg
+		end
+	end
+	if (now - dummyLastHitAt) > 5.0 then
+		dummyComboTotal = 0
+		dummyPosture = 0
+	end
+	local dps5 = sum5 / 5.0
+	local mDef = SecretOrderConfig.DUMMY_MODES[dummyMode]
+	local titleLbl = bb:FindFirstChild("ModeLabel") :: TextLabel?
+	if titleLbl then
+		titleLbl.Text = string.format("DPS DUMMY [%s]", mDef.label)
+		titleLbl.TextStrokeTransparency = 1
+	end
+	local statsLbl = bb:FindFirstChild("StatsLabel") :: TextLabel?
+	if statsLbl then
+		local posTxt = if mDef.postureMax > 0 then string.format(" · Pos %d/%d", math.floor(dummyPosture), mDef.postureMax) else ""
+		statsLbl.Text = string.format("Hit: %d · 5s DPS: %.1f · Combo: %d%s", math.floor(dummyLastHit), dps5, math.floor(dummyComboTotal), posTxt)
+		statsLbl.TextStrokeTransparency = 1
+	end
+end
+
+function SocialCodexService.spawnTrainingDummy(parentFolder: Instance, pos: Vector3): Model
+	if dummyModel and dummyModel.Parent then
+		dummyModel:Destroy()
+	end
+	local npcBuilder = lazyService("NpcRigBuilder")
+	local model: Model
+	if npcBuilder and type(npcBuilder.buildRig) == "function" then
+		model = npcBuilder.buildRig({
+			name = "SanctuaryDpsDummy",
+			title = "DPS TRAINING DUMMY",
+			position = pos,
+			skinColor = Color3.fromRGB(186, 152, 118),
+			torsoColor = Color3.fromRGB(72, 54, 42),
+			limbColor = Color3.fromRGB(58, 46, 38),
+			accentColor = Color3.fromRGB(208, 176, 82),
+			eyeColor = Color3.fromRGB(208, 176, 82),
+			anchored = true,
+		})
+	else
+		model = Instance.new("Model")
+		model.Name = "SanctuaryDpsDummy"
+		local hrp = Instance.new("Part")
+		hrp.Name = "HumanoidRootPart"
+		hrp.Size = Vector3.new(2.4, 5.2, 1.4)
+		hrp.CFrame = CFrame.new(pos + Vector3.new(0, 2.6, 0))
+		hrp.Anchored = true
+		PbrPalette.applySurface(hrp, "TarosAgedTimber", Color3.fromRGB(118, 86, 56))
+		hrp.Parent = model
+		model.PrimaryPart = hrp
+	end
+	model:SetAttribute("IsDpsDummy", true)
+	model.Parent = parentFolder
+
+	local root = model.PrimaryPart
+	if root then
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "DummyStatsBillboard"
+		bb.Size = UDim2.fromOffset(250, 48)
+		bb.StudsOffset = Vector3.new(0, 5.8, 0)
+		bb.MaxDistance = 160
+		bb.AlwaysOnTop = false
+		bb.Parent = root
+
+		local bg = Instance.new("Frame")
+		bg.Size = UDim2.fromScale(1, 1)
+		bg.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
+		bg.BackgroundTransparency = 0.18
+		bg.BorderSizePixel = 0
+		bg.Parent = bb
+		local st = Instance.new("UIStroke")
+		st.Color = Color3.fromRGB(208, 176, 82)
+		st.Thickness = 1.2
+		st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		st.Parent = bg
+
+		local mLbl = Instance.new("TextLabel")
+		mLbl.Name = "ModeLabel"
+		mLbl.Size = UDim2.new(1, -8, 0, 20)
+		mLbl.Position = UDim2.fromOffset(4, 3)
+		mLbl.BackgroundTransparency = 1
+		mLbl.Font = Enum.Font.GothamBlack
+		mLbl.TextSize = 11
+		mLbl.TextColor3 = Color3.fromRGB(214, 186, 98)
+		mLbl.TextStrokeTransparency = 1
+		mLbl.Text = "DPS DUMMY [0% DR (Raw DPS)]"
+		mLbl.Parent = bb
+
+		local sLbl = Instance.new("TextLabel")
+		sLbl.Name = "StatsLabel"
+		sLbl.Size = UDim2.new(1, -8, 0, 20)
+		sLbl.Position = UDim2.fromOffset(4, 24)
+		sLbl.BackgroundTransparency = 1
+		sLbl.Font = Enum.Font.GothamBold
+		sLbl.TextSize = 11
+		sLbl.TextColor3 = Color3.fromRGB(214, 212, 206)
+		sLbl.TextStrokeTransparency = 1
+		sLbl.Text = "Hit: 0 · 5s DPS: 0.0 · Combo: 0"
+		sLbl.Parent = bb
+
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "DummyModePrompt"
+		prompt.ActionText = "Cycle Defense Mode"
+		prompt.ObjectText = "DPS Training Dummy"
+		prompt.KeyboardCode = Enum.KeyCode.E
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 12
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = root
+		prompt.Triggered:Connect(function(player: Player)
+			dummyMode = SecretOrderConfig.nextDummyMode(dummyMode)
+			dummyPosture = 0
+			updateDummyBillboard()
+			notify(player, "DPS Dummy Mode -> " .. SecretOrderConfig.DUMMY_MODES[dummyMode].label, Color3.fromRGB(214, 186, 98))
+		end)
+	end
+
+	dummyModel = model
+	return model
+end
+
+function SocialCodexService.damageDummyInRadius(
+	attacker: Player,
+	center: Vector3,
+	radius: number,
+	rawDmg: number,
+	isCrit: boolean,
+	isGuardBreak: boolean,
+	label: string?
+): boolean
+	if not dummyModel or not dummyModel.Parent or not dummyModel.PrimaryPart then
+		return false
+	end
+	local dPos = dummyModel.PrimaryPart.Position
+	if (dPos - center).Magnitude > (radius + 4.5) then
+		return false
+	end
+	local now = os.clock()
+	if (now - dummyLastHitAt) > 5.0 then
+		dummyComboTotal = 0
+		dummyPosture = 0
+	end
+
+	local mDef = SecretOrderConfig.DUMMY_MODES[dummyMode]
+	local dr = mDef.damageReduction
+	local tag = label
+	if dummyMode == "Blocking" then
+		if isGuardBreak then
+			dr = 0
+			dummyPosture = 0
+			tag = "GUARD BREAK!"
+		else
+			dummyPosture += 24
+			if dummyPosture >= mDef.postureMax then
+				dummyPosture = 0
+				dr = 0
+				tag = "POSTURE BROKEN!"
+			else
+				tag = "BLOCKED"
+			end
+		end
+	end
+
+	local applied = math.max(1, math.floor(rawDmg * (1.0 - dr) + 0.5))
+	dummyLastHit = applied
+	dummyComboTotal += applied
+	dummyLastHitAt = now
+	table.insert(dummyHits, { t = now, dmg = applied })
+	updateDummyBillboard()
+
+	local enemyAI = lazyService("EnemyAIServer")
+	if enemyAI and type(enemyAI.fireCombatFeedbackNearby) == "function" then
+		enemyAI.fireCombatFeedbackNearby(dPos, 160, {
+			kind = "DamageNumber",
+			position = dPos + Vector3.new(0, 3.0, 0),
+			amount = applied,
+			isCrit = isCrit,
+			label = tag,
+		}, { attacker })
+	end
+	return true
+end
+
+-- =========================================================================
+-- Sync & Action Handler
+-- =========================================================================
+function SocialCodexService.syncPlayer(player: Player)
+	local s = getSession(player)
+	if not s or not s.profile then return end
+	local p = s.profile
+	local ord = ensureOrderForProfile(player, p)
+
+	local membersList: { { userId: number, name: string, aura: number } } = {}
+	local orderAura = 0
+	if ord then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if ord.members[plr.UserId] then
+				local ms = getSession(plr)
+				local a = if ms and ms.profile then (ms.profile.aura or 0) else 0
+				orderAura += a
+				table.insert(membersList, { userId = plr.UserId, name = plr.Name, aura = a })
+			end
+		end
+	end
+
+	local bountyUid = activeBountyTarget[player.UserId]
+	local bountyPlayer = if bountyUid then Players:GetPlayerByUserId(bountyUid) else nil
+	local pending = pendingOrderInvites[player.UserId]
+	local pendingOrderName = if pending and os.clock() < pending.expiresAt and ordersById[pending.orderId]
+		then ordersById[pending.orderId].name
+		else nil
+
+	Remotes.getEvent("SocialCodexSync"):FireClient(player, {
+		order = if ord then {
+			id = ord.id,
+			name = ord.name,
+			colorId = ord.colorId,
+			memberCount = countMembers(ord),
+			maxMembers = SecretOrderConfig.MAX_MEMBERS,
+			totalAura = orderAura,
+			members = membersList,
+		} else nil,
+		pendingInviteOrder = pendingOrderName,
+		pendingInviteFrom = if pendingOrderName and pending then pending.fromName else nil,
+		mercyRemainingSec = math.max(0, (p.pvpMercyUntil or 0) - os.time()),
+		activeBountyTargetName = if bountyPlayer then bountyPlayer.Name else nil,
+		dummyMode = dummyMode,
+		codex = DiscoveryCodexConfig.computeSummary(p),
+		claimedMilestones = p.claimedCodexMilestones or {},
+	})
+end
+
+local function handleAction(player: Player, payload: any)
+	if typeof(payload) ~= "table" or typeof(payload.action) ~= "string" then
+		return
+	end
+	local s = getSession(player)
+	if not s or not s.profile then return end
+	local p = s.profile
+	local action = payload.action
+
+	if action == "CreateOrder" then
+		if typeof(p.secretOrderId) == "string" and p.secretOrderId ~= "" then
+			notify(player, "Leave your current Secret Order before founding a new one!", Color3.fromRGB(214, 152, 76))
+			return
+		end
+		local cleanName = SecretOrderConfig.sanitizeOrderName(payload.name)
+		if not cleanName then
+			notify(player, "Order name must be 3-24 letters/numbers!", Color3.fromRGB(208, 92, 92))
+			return
+		end
+		if (p.verits or 0) < SecretOrderConfig.CREATION_FEE_VERITS then
+			notify(player, string.format("Need %d V| to found a Secret Order!", SecretOrderConfig.CREATION_FEE_VERITS), Color3.fromRGB(208, 92, 92))
+			return
+		end
+		local colorId = if typeof(payload.colorId) == "string" and SecretOrderConfig.HERALDRY_BY_ID[payload.colorId]
+			then payload.colorId
+			else "tarot_gold"
+		p.verits -= SecretOrderConfig.CREATION_FEE_VERITS
+		local oid = "ord_" .. string.sub(HttpService:GenerateGUID(false), 1, 8)
+		ordersById[oid] = {
+			id = oid,
+			name = cleanName,
+			leaderUserId = player.UserId,
+			colorId = colorId,
+			members = { [player.UserId] = true },
+		}
+		p.secretOrderId = oid
+		p.secretOrderName = cleanName
+		p.secretOrderColorId = colorId
+		s.dirty = true
+		tintAllShipsForOrder(oid, colorId)
+		local tel = lazyService("TelemetryService")
+		if tel and type(tel.logEconomy) == "function" then
+			tel.logEconomy(player, "Sink", "Verits", SecretOrderConfig.CREATION_FEE_VERITS, p.verits, "Shop", "create_secret_order")
+		end
+		notify(player, string.format("SECRET ORDER FOUNDED: [%s]! Ship heraldry tinted & members auto-allied.", cleanName), Color3.fromRGB(214, 184, 82))
+		syncPlayerData(player)
+		SocialCodexService.syncPlayer(player)
+
+	elseif action == "InviteOrder" then
+		local ord = ensureOrderForProfile(player, p)
+		if not ord then
+			notify(player, "Join or found a Secret Order first!", Color3.fromRGB(214, 152, 76))
+			return
+		end
+		if countMembers(ord) >= SecretOrderConfig.MAX_MEMBERS then
+			notify(player, "Secret Order is full (30/30 members)!", Color3.fromRGB(208, 92, 92))
+			return
+		end
+		local targetUid = tonumber(payload.targetUserId)
+		local target = if targetUid then Players:GetPlayerByUserId(targetUid) else nil
+		if not target or target == player then return end
+		pendingOrderInvites[target.UserId] = {
+			orderId = ord.id,
+			fromName = player.Name,
+			expiresAt = os.clock() + 30,
+		}
+		notify(player, "Invited " .. target.Name .. " to " .. ord.name .. "!", Color3.fromRGB(118, 206, 214))
+		notify(target, string.format("%s invited you to Secret Order [%s]! Open Menu -> Order to accept.", player.Name, ord.name), Color3.fromRGB(214, 184, 82))
+		SocialCodexService.syncPlayer(target)
+
+	elseif action == "AcceptOrder" then
+		local inv = pendingOrderInvites[player.UserId]
+		if not inv or os.clock() > inv.expiresAt then
+			notify(player, "No active Secret Order invite!", Color3.fromRGB(214, 152, 76))
+			return
+		end
+		local ord = ordersById[inv.orderId]
+		if not ord or countMembers(ord) >= SecretOrderConfig.MAX_MEMBERS then
+			pendingOrderInvites[player.UserId] = nil
+			notify(player, "That Secret Order is unavailable or full.", Color3.fromRGB(208, 92, 92))
+			return
+		end
+		pendingOrderInvites[player.UserId] = nil
+		ord.members[player.UserId] = true
+		p.secretOrderId = ord.id
+		p.secretOrderName = ord.name
+		p.secretOrderColorId = ord.colorId
+		s.dirty = true
+		tintAllShipsForOrder(ord.id, ord.colorId)
+		notify(player, "JOINED SECRET ORDER: [" .. ord.name .. "]!", Color3.fromRGB(108, 212, 148))
+		syncPlayerData(player)
+		SocialCodexService.syncPlayer(player)
+
+	elseif action == "LeaveOrder" then
+		local oid = p.secretOrderId
+		if typeof(oid) == "string" and ordersById[oid] then
+			ordersById[oid].members[player.UserId] = nil
+		end
+		p.secretOrderId = nil
+		p.secretOrderName = nil
+		s.dirty = true
+		notify(player, "You left your Secret Order.", Color3.fromRGB(186, 186, 198))
+		syncPlayerData(player)
+		SocialCodexService.syncPlayer(player)
+
+	elseif action == "SetOrderColor" then
+		local ord = ensureOrderForProfile(player, p)
+		local cid = payload.colorId
+		if not ord or typeof(cid) ~= "string" or not SecretOrderConfig.HERALDRY_BY_ID[cid] then return end
+		ord.colorId = cid
+		p.secretOrderColorId = cid
+		s.dirty = true
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if ord.members[plr.UserId] then
+				local ms = getSession(plr)
+				if ms and ms.profile then
+					ms.profile.secretOrderColorId = cid
+					ms.dirty = true
+				end
+			end
+		end
+		tintAllShipsForOrder(ord.id, cid)
+		notify(player, "Order Heraldry updated to " .. SecretOrderConfig.getHeraldry(cid).name .. "!", SecretOrderConfig.getHeraldry(cid).color)
+		syncPlayerData(player)
+		SocialCodexService.syncPlayer(player)
+
+	elseif action == "AcceptBounty" then
+		local now = os.clock()
+		if now < (bountyCooldownUntil[player.UserId] or 0) then
+			notify(player, string.format("Bounty Contract board recharging (%.0fs)!", (bountyCooldownUntil[player.UserId] or 0) - now), Color3.fromRGB(214, 152, 76))
+			return
+		end
+		local allySvc = lazyService("AllyService")
+		local bestTarget: Player? = nil
+		local bestAura = -1
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other ~= player and not SocialCodexService.hasMercyShield(other) then
+				local allied = if allySvc and type(allySvc.areAllies) == "function" then allySvc.areAllies(player, other) else false
+				if not allied then
+					local osess = getSession(other)
+					local oa = if osess and osess.profile then (osess.profile.aura or 0) else 0
+					if oa > bestAura then
+						bestAura = oa
+						bestTarget = other
+					end
+				end
+			end
+		end
+		if not bestTarget then
+			notify(player, "No eligible unshielded open-world bounty targets in this server.", Color3.fromRGB(214, 152, 76))
+			return
+		end
+		activeBountyTarget[player.UserId] = bestTarget.UserId
+		bountyCooldownUntil[player.UserId] = now + SecretOrderConfig.BOUNTY_COOLDOWN_SEC
+		notify(player, string.format("AURA CONTRACT ACCEPTED: Hunt %s (+10%% Aura + %d V|)!", bestTarget.Name, SecretOrderConfig.BOUNTY_BASE_VERITS), Color3.fromRGB(214, 184, 82))
+		SocialCodexService.syncPlayer(player)
+
+	elseif action == "ClearMercyShield" then
+		SocialCodexService.clearMercyShield(player)
+
+	elseif action == "ToggleDummyMode" then
+		dummyMode = SecretOrderConfig.nextDummyMode(dummyMode)
+		dummyPosture = 0
+		updateDummyBillboard()
+		notify(player, "DPS Dummy Mode -> " .. SecretOrderConfig.DUMMY_MODES[dummyMode].label, Color3.fromRGB(214, 186, 98))
+		SocialCodexService.syncPlayer(player)
+
+	elseif action == "RecordIslandDiscovery" then
+		if typeof(payload.islandId) ~= "string" then return end
+		local isl = Islands.getById(payload.islandId)
+		if not isl then return end
+		p.discoveredIslands = p.discoveredIslands or {}
+		if not p.discoveredIslands[isl.id] then
+			p.discoveredIslands[isl.id] = true
+			s.dirty = true
+			SocialCodexService.syncPlayer(player)
+		end
+
+	elseif action == "ClaimCodexMilestone" then
+		if typeof(payload.milestoneId) ~= "string" then return end
+		local mDef = DiscoveryCodexConfig.MILESTONE_BY_ID[payload.milestoneId]
+		if not mDef then return end
+		p.claimedCodexMilestones = p.claimedCodexMilestones or {}
+		if p.claimedCodexMilestones[mDef.id] then
+			notify(player, "Milestone already claimed!", Color3.fromRGB(186, 186, 198))
+			return
+		end
+		local summary = DiscoveryCodexConfig.computeSummary(p)
+		if summary.overallPct < mDef.pctReq then
+			notify(player, string.format("Need %d%% Discovery Codex (currently %.1f%%)!", mDef.pctReq, summary.overallPct), Color3.fromRGB(214, 152, 76))
+			return
+		end
+		p.claimedCodexMilestones[mDef.id] = true
+		p.tarots = (p.tarots or 0) + mDef.tarotsReward
+		s.dirty = true
+		local tel = lazyService("TelemetryService")
+		if tel and type(tel.logEconomy) == "function" then
+			tel.logEconomy(player, "Source", "Tarots", mDef.tarotsReward, p.tarots, "Gameplay", "codex_" .. mDef.id)
+		end
+		notify(player, string.format("CODEX MILESTONE CLAIMED: %s!", mDef.label), Color3.fromRGB(214, 184, 82))
+		syncPlayerData(player)
+		SocialCodexService.syncPlayer(player)
+	end
+end
+
+function SocialCodexService.init()
+	if initialized then return end
+	initialized = true
+	Remotes.getEvent("SocialCodexAction").OnServerEvent:Connect(handleAction)
+	Players.PlayerRemoving:Connect(function(plr: Player)
+		pendingOrderInvites[plr.UserId] = nil
+		activeBountyTarget[plr.UserId] = nil
+		bountyCooldownUntil[plr.UserId] = nil
+	end)
+end
+
+return SocialCodexService

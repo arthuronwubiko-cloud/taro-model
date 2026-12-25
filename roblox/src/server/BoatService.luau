@@ -639,6 +639,10 @@ function BoatService.spawnBoat(tierId: string, spawnCFrame: CFrame, owner: Playe
 	model:SetAttribute("ShipSpeedMult", speedMult)
 	model:SetAttribute("CannonDmgMult", cannonMult)
 	model:SetAttribute("AmmoType", ammoType)
+	local socSvc = lazyService("SocialCodexService")
+	if socSvc and type(socSvc.applyHeraldryTintToShip) == "function" then
+		socSvc.applyHeraldryTintToShip(owner, model)
+	end
 	model.Parent = ensureBoatsFolder()
 
 	local spawnedHull = model.PrimaryPart

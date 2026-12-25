@@ -46,6 +46,8 @@ local EVENT_NAMES = {
 	"ItemAction",         -- Client -> Server: EquipAccessory, UnequipAccessory, SipPhial, ConsumeSaltBuff, UseSpecialItem, BuyBazaarRelic
 	"NavalAction",        -- Client -> Server: BuyBoat, SpawnBoat, SwitchAmmo, FireSalvo, FireTurret, RepairHull, ActivatePhaseSlip
 	"WeatherSync",        -- Server -> Client: Active weather cell, fog density, crosswind & telegraphed lightning warnings
+	"SocialCodexAction",  -- Client -> Server: CreateOrder, InviteOrder, AcceptOrder, LeaveOrder, SetOrderColor, AcceptBounty, ClearMercyShield, ToggleDummyMode, ClaimCodexMilestone, RecordIslandDiscovery
+	"SocialCodexSync",    -- Server -> Client: Secret Order roster, active Aura Bounty Contract, Mercy Shield & Codex summary
 }
 
 local Remotes = {}

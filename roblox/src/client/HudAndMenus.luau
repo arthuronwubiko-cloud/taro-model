@@ -42,6 +42,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local TarosStyleSheet = require(script.Parent:WaitForChild("TarosStyleSheet"))
 local ItemTooltipComponent = require(script.Parent:WaitForChild("ItemTooltipComponent"))
 local QuestAndApothecaryUI = require(script.Parent:WaitForChild("QuestAndApothecaryUI"))
+local SocialAndCodexUI = require(script.Parent:WaitForChild("SocialAndCodexUI"))
 
 local HudAndMenus = {}
 
@@ -1690,6 +1691,14 @@ local function renderStationModal(name: string, meta: any)
 		for _, v in ipairs(NavalVesselRegistry.getBySea(3)) do
 			addVesselCard(v)
 		end
+
+	elseif name == "SecretOrder" then
+		SocialAndCodexUI.renderSecretOrderModal(sc, modalTitle, modalSub, p, HudAndMenus.closeModal)
+
+	elseif name == "Codex" then
+		SocialAndCodexUI.renderDiscoveryCodexModal(sc, modalTitle, modalSub, p, function()
+			HudAndMenus.openModal("Codex")
+		end)
 
 	elseif name == "SwordSeller" then
 		local idx = (meta and meta.islandIndex) or 1
@@ -3967,7 +3976,7 @@ function HudAndMenus.init()
 
 	menuDrawer = Instance.new("Frame")
 	menuDrawer.Position = UDim2.fromOffset(0, 90)
-	menuDrawer.Size = UDim2.fromOffset(208, 164)
+	menuDrawer.Size = UDim2.fromOffset(208, 198)
 	menuDrawer.BackgroundTransparency = 1
 	menuDrawer.Visible = false
 	menuDrawer.Parent = leftCol
@@ -3983,6 +3992,8 @@ function HudAndMenus.init()
 		{ label = "Titles", key = "Titles" },
 		{ label = "Powers/Daily", key = "Powers" },
 		{ label = "Allies", key = "Allies" },
+		{ label = "Order/Bounty", key = "SecretOrder" },
+		{ label = "Codex", key = "Codex" },
 		{ label = "Codes", key = "Codes" },
 		{ label = "JourneyMap", key = "JourneyMap" },
 		{ label = "Settings", key = "Settings" },

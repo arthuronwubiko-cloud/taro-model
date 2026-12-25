@@ -75,6 +75,14 @@ export type HorizonFields = {
 	digestionBuffBonusPct: number,
 	ownedBoats: { [string]: boolean },
 	selectedAmmoType: string,
+	secretOrderId: string?,
+	secretOrderName: string?,
+	secretOrderColorId: string,
+	pvpMercyUntil: number,
+	discoveredIslands: { [string]: boolean },
+	discoveredFruits: { [string]: boolean },
+	discoveredPathways: { [string]: boolean },
+	claimedCodexMilestones: { [string]: boolean },
 }
 
 export type UiThemeId = "VictorianTarotGold" | "HighContrastPvP"
@@ -177,6 +185,14 @@ function ProfileSchema_v2.createDefaultHorizonFields(): HorizonFields
 		digestionBuffBonusPct = 0,
 		ownedBoats = { Ship_Dinghy = true },
 		selectedAmmoType = "Iron",
+		secretOrderId = nil,
+		secretOrderName = nil,
+		secretOrderColorId = "tarot_gold",
+		pvpMercyUntil = 0,
+		discoveredIslands = { tingen_docks = true },
+		discoveredFruits = {},
+		discoveredPathways = {},
+		claimedCodexMilestones = {},
 	}
 end
 
@@ -218,6 +234,14 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 		target.digestionBuffBonusPct = defaults.digestionBuffBonusPct
 		target.ownedBoats = defaults.ownedBoats
 		target.selectedAmmoType = defaults.selectedAmmoType
+		target.secretOrderId = defaults.secretOrderId
+		target.secretOrderName = defaults.secretOrderName
+		target.secretOrderColorId = defaults.secretOrderColorId
+		target.pvpMercyUntil = defaults.pvpMercyUntil
+		target.discoveredIslands = defaults.discoveredIslands
+		target.discoveredFruits = defaults.discoveredFruits
+		target.discoveredPathways = defaults.discoveredPathways
+		target.claimedCodexMilestones = defaults.claimedCodexMilestones
 		return
 	end
 
@@ -494,6 +518,36 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 	else
 		target.selectedAmmoType = "Iron"
 	end
+
+	-- Checkpoint 5: Secret Orders (Crews), 15m PvP Mercy Shield & Discovery Codex
+	target.secretOrderId = if typeof(raw.secretOrderId) == "string" and raw.secretOrderId ~= ""
+		then ProfileSchema_v2.sanitizeAttributeString(raw.secretOrderId)
+		else nil
+	target.secretOrderName = if typeof(raw.secretOrderName) == "string" and raw.secretOrderName ~= ""
+		then ProfileSchema_v2.sanitizeAttributeString(raw.secretOrderName)
+		else nil
+	target.secretOrderColorId = if typeof(raw.secretOrderColorId) == "string" and raw.secretOrderColorId ~= ""
+		then raw.secretOrderColorId
+		else "tarot_gold"
+
+	local rawMercy = tonumber(raw.pvpMercyUntil)
+	target.pvpMercyUntil = if rawMercy and rawMercy == rawMercy then math.max(0, math.floor(rawMercy)) else 0
+
+	local function copyBoolMap(src: any, base: { [string]: boolean }?): { [string]: boolean }
+		local out: { [string]: boolean } = base or {}
+		if typeof(src) == "table" then
+			for k, v in pairs(src) do
+				if typeof(k) == "string" and k ~= "" and v == true then
+					out[k] = true
+				end
+			end
+		end
+		return out
+	end
+	target.discoveredIslands = copyBoolMap(raw.discoveredIslands, { tingen_docks = true })
+	target.discoveredFruits = copyBoolMap(raw.discoveredFruits, {})
+	target.discoveredPathways = copyBoolMap(raw.discoveredPathways, {})
+	target.claimedCodexMilestones = copyBoolMap(raw.claimedCodexMilestones, {})
 end
 
 function ProfileSchema_v2.getSea(seaId: number): SeaDef

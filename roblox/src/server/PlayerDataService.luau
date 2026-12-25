@@ -139,6 +139,14 @@ export type PlayerProfile = {
 	archivedDevPrevSeq: number?,
 	ownedBoats: { [string]: boolean },
 	selectedAmmoType: string,
+	secretOrderId: string?,
+	secretOrderName: string?,
+	secretOrderColorId: string,
+	pvpMercyUntil: number,
+	discoveredIslands: { [string]: boolean },
+	discoveredFruits: { [string]: boolean },
+	discoveredPathways: { [string]: boolean },
+	claimedCodexMilestones: { [string]: boolean },
 }
 
 export type RuntimeSession = {
@@ -276,6 +284,14 @@ local function createDefaultProfile(): PlayerProfile
 		digestionBuffBonusPct = 0,
 		ownedBoats = { Ship_Dinghy = true },
 		selectedAmmoType = "Iron",
+		secretOrderId = nil,
+		secretOrderName = nil,
+		secretOrderColorId = "tarot_gold",
+		pvpMercyUntil = 0,
+		discoveredIslands = { tingen_docks = true },
+		discoveredFruits = {},
+		discoveredPathways = {},
+		claimedCodexMilestones = {},
 	}
 end
 

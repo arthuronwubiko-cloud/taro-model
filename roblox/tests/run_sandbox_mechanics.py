@@ -56,6 +56,8 @@ MODULE_MAP = {
     "ItemEffectCatalog": SRC_SHARED / "ItemEffectCatalog.luau",
     "EquipmentStatAggregator": SRC_SHARED / "EquipmentStatAggregator.luau",
     "BossArchetypeConfig": SRC_SHARED / "BossArchetypeConfig.luau",
+    "SecretOrderConfig": SRC_SHARED / "SecretOrderConfig.luau",
+    "DiscoveryCodexConfig": SRC_SHARED / "DiscoveryCodexConfig.luau",
 }
 
 ROBLOX_SHIM = r"""
@@ -112,9 +114,20 @@ CFrame = {
 local enumMT = { __index = function(self, k) local v = { Name = k }; rawset(self, k, v); return v end }
 Enum = setmetatable({}, { __index = function(self, k) local sub = setmetatable({}, enumMT); rawset(self, k, sub); return sub end })
 
-local fakeScriptParent = {
-	WaitForChild = function(_, name) return name end,
-	FindFirstChild = function(_, name) return name end,
+local fakeScriptParent
+fakeScriptParent = {
+	WaitForChild = function(_, name)
+		if name == "Shared" or name == "Fruits" or name == "Pathways" then
+			return fakeScriptParent
+		end
+		return name
+	end,
+	FindFirstChild = function(_, name)
+		if name == "Shared" or name == "Fruits" or name == "Pathways" then
+			return fakeScriptParent
+		end
+		return name
+	end,
 }
 script = { Parent = fakeScriptParent }
 Workspace = { GetServerTimeNow = function() return os.clock() end, GetDescendants = function() return {} end, GetAttribute = function() return nil end }
@@ -123,7 +136,14 @@ function typeof(x)
 	return _origType(x)
 end
 Players = { GetPlayerByUserId = function() return nil end, GetPlayers = function() return {} end }
-ReplicatedStorage = { WaitForChild = function(_, name) return name end }
+ReplicatedStorage = {
+	WaitForChild = function(_, name)
+		if name == "Shared" or name == "Fruits" or name == "Pathways" then
+			return fakeScriptParent
+		end
+		return name
+	end,
+}
 MaterialService = { FindFirstChild = function() return nil end }
 game = {
 	GetService = function(_, name)

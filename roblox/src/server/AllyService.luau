@@ -74,7 +74,17 @@ end
 function AllyService.areAllies(pA: Player, pB: Player): boolean
 	if pA == pB then return true end
 	local s = allyPairs[pA.UserId]
-	return s ~= nil and s[pB.UserId] == true
+	if s ~= nil and s[pB.UserId] == true then
+		return true
+	end
+	local ordMod = script.Parent:FindFirstChild("SocialCodexService")
+	if ordMod then
+		local ok, svc = pcall(require, ordMod)
+		if ok and svc and type((svc :: any).areOrderMembers) == "function" then
+			return (svc :: any).areOrderMembers(pA, pB) == true
+		end
+	end
+	return false
 end
 
 function AllyService.canDamage(attacker: Player?, target: Player?): boolean
