@@ -49,6 +49,45 @@ local function spawnOrbBurst(position: Vector3, startSize: number, endSize: numb
 	Debris:AddItem(part, duration + 0.05)
 end
 
+local function cameraShake(intensity: number, duration: number)
+	local cam = Workspace.CurrentCamera
+	if not cam then return end
+	task.spawn(function()
+		local elapsed = 0
+		while elapsed < duration do
+			local dt = task.wait()
+			elapsed += dt
+			local decay = math.max(0, 1 - (elapsed / duration))
+			local ox = (math.random() - 0.5) * 2 * intensity * decay
+			local oy = (math.random() - 0.5) * 2 * intensity * decay
+			cam.CFrame = cam.CFrame * CFrame.new(ox, oy, 0)
+		end
+	end)
+end
+
+local function spawnSlashArc(position: Vector3, color: Color3, step: number)
+	local arc = Instance.new("Part")
+	arc.Name = "TarosSlashArc"
+	arc.Anchored = true
+	arc.CanCollide = false
+	arc.Material = Enum.Material.Neon
+	arc.Color = color
+	arc.Transparency = 0.15
+	local width = if step >= 5 then 10.5 else 6.8
+	arc.Size = Vector3.new(width, 0.22, 1.35)
+	local tilt = if step % 2 == 0 then math.rad(28) else math.rad(-28)
+	local yaw = math.rad(math.random(-25, 25))
+	arc.CFrame = CFrame.new(position + Vector3.new(0, 1.2, 0)) * CFrame.Angles(tilt, yaw, 0)
+	arc.Parent = Workspace
+
+	TweenService:Create(arc, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(width * 1.55, 0.08, 0.35),
+		Transparency = 1,
+		CFrame = arc.CFrame * CFrame.Angles(0, math.rad(55), 0),
+	}):Play()
+	Debris:AddItem(arc, 0.26)
+end
+
 local function spawnDamageNumber(position: Vector3, amount: number, isCrit: boolean, label: string?)
 	local anchor = Instance.new("Part")
 	anchor.Name = "DmgAnchor"
@@ -70,7 +109,7 @@ local function spawnDamageNumber(position: Vector3, amount: number, isCrit: bool
 	lbl.BackgroundTransparency = 1
 	lbl.Font = Enum.Font.GothamBlack
 	lbl.TextScaled = true
-	lbl.TextStrokeTransparency = 0.15
+	lbl.TextStrokeTransparency = 0.65
 	if label then
 		lbl.Text = label .. " " .. tostring(amount)
 	else
@@ -78,6 +117,10 @@ local function spawnDamageNumber(position: Vector3, amount: number, isCrit: bool
 	end
 	lbl.TextColor3 = if isCrit then Color3.fromRGB(255, 218, 76) else Color3.fromRGB(255, 244, 232)
 	lbl.Parent = bb
+
+	if isCrit then
+		cameraShake(0.32, 0.14)
+	end
 
 	TweenService:Create(anchor, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Position = anchor.Position + Vector3.new(0, 4.2, 0),
@@ -102,9 +145,11 @@ function VfxController.handleFeedback(payload: any)
 	elseif kind == "MeleeSwing" and typeof(payload.position) == "Vector3" then
 		local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(235, 210, 140)
 		local step = tonumber(payload.comboStep) or 1
-		local rad = if step == 3 then 7.5 else 4.2
+		local rad = if step >= 5 then 7.5 else 4.2
+		spawnSlashArc(payload.position, col, step)
 		spawnRing(payload.position, 1.4, rad, col, 0.24)
 		if payload.shockwave then
+			cameraShake(0.45, 0.18)
 			spawnRing(payload.position, 2.0, 14.0, Color3.fromRGB(255, 198, 72), 0.42)
 		end
 
@@ -112,6 +157,7 @@ function VfxController.handleFeedback(payload: any)
 		spawnRing(payload.position, 2.5, 4.8, Color3.fromRGB(255, 224, 96), 0.35)
 
 	elseif kind == "ParryFlash" and typeof(payload.position) == "Vector3" then
+		cameraShake(0.55, 0.22)
 		spawnOrbBurst(payload.position, 2.0, 12.0, Color3.fromRGB(255, 232, 112), 0.38)
 		spawnRing(payload.position, 2.0, 14.0, Color3.fromRGB(255, 206, 72), 0.42)
 

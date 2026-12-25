@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local Islands = require(Shared:WaitForChild("Islands"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
+local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
 local WeaponsCatalog = require(Shared:WaitForChild("WeaponsCatalog"))
 local TingenHarborGrapple = require(Shared:WaitForChild("TingenHarborGrapple"))
 local Fruits = Shared:WaitForChild("Fruits")
@@ -407,11 +408,46 @@ function PlayerDataService.updateVisuals(player: Player)
 
 	PlayerDataService.attachSlot3Model(player)
 
-	-- 6-Stage Busoshoku Armament Haki Highlight (blends Dual-Tag Resonance Pathway color!)
+	-- #10 Wearable 3D Boss-Drop Accessory on Head / Neck / Back
+	local oldAcc = char:FindFirstChild("TarosEquippedAccessory")
+	if oldAcc then oldAcc:Destroy() end
+	local accId = (session.profile :: any).equippedAccessoryId
+	local accDef = if typeof(accId) == "string" then AccessoriesAndPassives.getAccessory(accId) else nil
+	if accDef then
+		local attachPart = if accDef.slot == "Head"
+			then (char:FindFirstChild("Head") :: BasePart?)
+			else ((char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")) :: BasePart?)
+		if attachPart then
+			local accPart = Instance.new("Part")
+			accPart.Name = "TarosEquippedAccessory"
+			accPart.CanCollide = false
+			accPart.Massless = true
+			accPart.Color = accDef.color
+			accPart.Material = if accDef.slot == "Head" then Enum.Material.Metal else Enum.Material.Fabric
+			if accDef.slot == "Head" then
+				accPart.Size = Vector3.new(1.55, 0.42, 1.55)
+				accPart.CFrame = attachPart.CFrame * CFrame.new(0, 0.72, 0)
+			elseif accDef.slot == "Neck" then
+				accPart.Size = Vector3.new(1.75, 0.48, 1.45)
+				accPart.CFrame = attachPart.CFrame * CFrame.new(0, 0.78, 0)
+			else
+				accPart.Size = Vector3.new(2.1, 2.7, 0.22)
+				accPart.CFrame = attachPart.CFrame * CFrame.new(0, -0.35, 0.65) * CFrame.Angles(math.rad(8), 0, 0)
+			end
+			accPart.Parent = char
+			local aw = Instance.new("WeldConstraint")
+			aw.Part0 = attachPart
+			aw.Part1 = accPart
+			aw.Parent = accPart
+		end
+	end
+
+	-- 6-Stage Busoshoku Armament Haki Highlight (#22 Custom Aura Color + Pathway Blend!)
 	local hl = char:FindFirstChild("TarosHakiHighlight") :: Highlight?
 	if session.busoActive and session.profile.busoHakiStage >= 1 then
-		local outlineCol = Color3.fromRGB(168, 72, 255)
-		if session.profile.activePathwayId then
+		local customAura = AccessoriesAndPassives.getAuraColor((session.profile :: any).activeAuraColorId)
+		local outlineCol = customAura.color
+		if customAura.id == "obsidian" and session.profile.activePathwayId then
 			local p = PathwayRegistry.get(session.profile.activePathwayId)
 			if p and p.hex and p.hex[1] then
 				outlineCol = PathwayRegistry.hexToColor3(p.hex[1])
@@ -423,7 +459,7 @@ function PlayerDataService.updateVisuals(player: Player)
 			hl.DepthMode = Enum.HighlightDepthMode.Occluded
 			hl.Parent = char
 		end
-		hl.FillColor = Color3.fromRGB(18, 16, 26)
+		hl.FillColor = if customAura.id == "obsidian" then Color3.fromRGB(18, 16, 26) else customAura.color:Lerp(Color3.fromRGB(18, 16, 26), 0.65)
 		hl.OutlineColor = outlineCol
 		hl.FillTransparency = math.clamp(0.82 - session.profile.busoHakiStage * 0.10, 0.28, 0.80)
 		hl.OutlineTransparency = 0.08

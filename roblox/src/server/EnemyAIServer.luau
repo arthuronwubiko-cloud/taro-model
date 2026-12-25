@@ -168,7 +168,13 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 
 	if enemy.humanoid.Health <= 0 and enemy.alive then
 		enemy.alive = false
-		if enemy.isBoss then broadcastBossState(nil) end
+		if enemy.isBoss then
+			broadcastBossState(nil)
+			Remotes.getEvent("ServerTicker"):FireAllClients({
+				text = string.format("[BOSS SLAIN] %s defeated %s!", attacker.Name, enemy.name),
+				color = Color3.fromRGB(255, 206, 72),
+			})
+		end
 
 		-- STRICT QUEST-ONLY VERITS: kills award Character XP + Item Mastery EXP only;
 		-- Verits (V|) & Boss Tarots are paid exclusively upon Quest completion!
@@ -177,6 +183,27 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 				local masteryGain = if enemy.isBoss then 18 else 6
 				PlayerDataService.grantCharacterXp(player, enemy.killXp, mKey, masteryGain)
 				processQuestKill(player, enemy)
+
+				-- #10 Boss-Drop Wearable Accessory Roll (35% chance on Boss kill!)
+				if enemy.isBoss and math.random() <= 0.35 then
+					local session = PlayerDataService.getSession(player)
+					if session then
+						local p = session.profile :: any
+						p.ownedAccessories = p.ownedAccessories or {}
+						for _, accId in ipairs(AccessoriesAndPassives.ACCESSORY_ORDER) do
+							local acc = AccessoriesAndPassives.ACCESSORIES[accId]
+							if acc and acc.bossIsland == enemy.islandIndex and not p.ownedAccessories[accId] then
+								p.ownedAccessories[accId] = true
+								p.equippedAccessoryId = accId
+								session.dirty = true
+								PlayerDataService.updateVisuals(player)
+								PlayerDataService.notify(player, "BOSS ACCESSORY DROP: [" .. acc.rarity .. "] " .. acc.name .. " (Equipped!)", acc.accentColor)
+								PlayerDataService.syncClient(player)
+								break
+							end
+						end
+					end
+				end
 			end
 		end
 

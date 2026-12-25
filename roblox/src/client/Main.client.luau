@@ -458,4 +458,66 @@ RunService.Stepped:Connect(function()
 	end
 end)
 
+-- #53 Server-Wide Boss Kill & Event Ticker
+Remotes.getEvent("ServerTicker").OnClientEvent:Connect(function(payload: any)
+	if typeof(payload) == "table" and typeof(payload.text) == "string" then
+		HudAndMenus.showToast(payload.text, payload.color)
+	end
+end)
+
+-- #1/#52 Floating 3D Quest Compass Arrow + #2 Island Discovery Banner + #25 Sea Danger Level (0..6)
+local compassArrow = Instance.new("WedgePart")
+compassArrow.Name = "QuestCompassArrow"
+compassArrow.Size = Vector3.new(1.1, 0.35, 2.2)
+compassArrow.Color = Color3.fromRGB(255, 212, 68)
+compassArrow.Material = Enum.Material.Neon
+compassArrow.Transparency = 0.25
+compassArrow.Anchored = true
+compassArrow.CanCollide = false
+compassArrow.CastShadow = false
+compassArrow.Parent = Workspace
+
+local lastVisitedIslandId: string? = nil
+local lastDangerLevel = 0
+
+RunService.Heartbeat:Connect(function()
+	local ch = player.Character
+	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
+	if not hrp or not hrp:IsA("BasePart") then
+		compassArrow.Transparency = 1
+		return
+	end
+
+	local pos = hrp.Position
+	local nearest = Islands.getNearestIsland(pos)
+	local distToIsland = (Vector3.new(pos.X, 0, pos.Z) - Vector3.new(nearest.center.X, 0, nearest.center.Z)).Magnitude
+
+	-- #2 Island Discovery Banner when sailing into a new island!
+	if distToIsland <= nearest.radius + 80 and lastVisitedIslandId ~= nearest.id then
+		lastVisitedIslandId = nearest.id
+		local sub = if nearest.index == 0 then "PEACEFUL SAFE HUB" else string.format("Lv %d-%d", nearest.minLevel, nearest.maxLevel)
+		HudAndMenus.showToast(string.format("DISCOVERED: #%d %s (%s)", nearest.index, nearest.name, sub), nearest.accentColor)
+	end
+
+	-- #25 Sea Danger Level (0..6) when sailing far into open ocean
+	local radial = Vector2.new(pos.X, pos.Z).Magnitude
+	local danger = if distToIsland <= nearest.radius + 180 then 0 else math.clamp(math.floor(radial / 4500), 1, 6)
+	if danger ~= lastDangerLevel then
+		lastDangerLevel = danger
+		if danger >= 2 then
+			HudAndMenus.showToast(string.format("SEA DANGER LEVEL %d — Uncharted Waters!", danger), Color3.fromRGB(255, 118, 92))
+		end
+	end
+
+	-- #1 3D Compass Arrow points toward the nearest island center (or recommended island when out at sea)
+	local target = Vector3.new(nearest.center.X, pos.Y + 4.8, nearest.center.Z)
+	if (target - Vector3.new(pos.X, pos.Y + 4.8, pos.Z)).Magnitude > 28 then
+		compassArrow.Transparency = 0.22
+		compassArrow.CFrame = CFrame.lookAt(pos + Vector3.new(0, 4.8, 0), target)
+	else
+		compassArrow.Transparency = 1
+	end
+end)
+
+
 
