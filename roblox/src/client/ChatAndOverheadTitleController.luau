@@ -111,13 +111,19 @@ local function initTextChat()
 			if sender then
 				local titleText = tostring(sender:GetAttribute("EquippedTitleText") or "")
 				local titleHex = tostring(sender:GetAttribute("EquippedTitleHex") or "#FFFFFF")
+				local gradHex2 = tostring(sender:GetAttribute("EquippedTitleGradientHex") or "")
 				if titleText ~= "" then
-					props.PrefixText = string.format(
-						'<font color="%s"><b>[%s]</b></font> %s',
-						titleHex,
-						titleText,
-						message.PrefixText
-					)
+					if gradHex2 ~= "" then
+						-- Omit inline <font color="..."> so TextChatService UIGradient renders without tint override
+						props.PrefixText = string.format("<b>[%s]</b> %s", titleText, message.PrefixText)
+					else
+						props.PrefixText = string.format(
+							'<font color="%s"><b>[%s]</b></font> %s',
+							titleHex,
+							titleText,
+							message.PrefixText
+						)
+					end
 				end
 			end
 		end
@@ -175,6 +181,7 @@ local function showUnlockBanner(payload: any)
 	corner.CornerRadius = UDim.new(0, 10)
 	corner.Parent = banner
 	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Color = TitleRegistry.hexToColor3(tostring(payload.hex or "#FFD700"))
 	stroke.Thickness = 2
 	stroke.Parent = banner

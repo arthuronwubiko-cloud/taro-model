@@ -20,7 +20,7 @@ local RAW: { Row } = {
 		moves = { "Golden Palm", "Impact", "Heavenly Impact", "Light of Annihilation", "Golden Buddha Transform", "Buddha Leap", "Sovereign Palm Shockwave" } },
 	{ num = "#60", id = "gigant", name = "Gigant-Gigant", rarity = "Legendary", family = "Paramecia", m1Style = "Martial", hits = 5, v = 1250000, r = 1625, col = Color3.fromRGB(198, 142, 92), mob = "None",
 		moves = { "Colossus Fist", "Titan Clap", "Boulder Hurl", "Seismic Footstep", "Giant Awakening", "Titan Vault", "Mountain-Shatter Slam" } },
-	{ num = "#41", id = "love", name = "Love-Love", rarity = "Legendary", family = "Paramecia", m1Style = "Martial", hits = 6, v = 1300000, r = 1650, col = Color3.fromRGB(255, 92, 168), mob = "Flight", spd = 160, tier = "Apex",
+	{ num = "#41", id = "love", name = "Love-Love", rarity = "Legendary", family = "Paramecia", m1Style = "Martial", hits = 6, v = 1300000, r = 1650, col = Color3.fromRGB(255, 92, 168), mob = "Flight", spd = 160,
 		moves = { "Heart Strike", "Heart Shot", "Cupid's Zip", "Irresistible Attraction", "Besto Friendo", "Flamingo Ride", "Mero-Mero Petrification" } },
 	{ num = "#94", id = "castle", name = "Castle-Castle", rarity = "Legendary", family = "Paramecia", m1Style = "Martial", hits = 5, v = 1350000, r = 1700, col = Color3.fromRGB(142, 134, 128), mob = "None",
 		moves = { "Turret Fist", "Cannon Volley", "Drawbridge Slam", "Battlement Barrage", "Big Father Fortress", "Tank Treads", "Citadel Artillery" } },

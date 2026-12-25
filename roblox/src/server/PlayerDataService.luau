@@ -5,6 +5,7 @@
 -- Mastery Archive, 105 Titles, Promo Codes, and Mobile UI Scale / Fast Mode.
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -21,6 +22,7 @@ local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
+local AllyService = require(script.Parent:WaitForChild("AllyService"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
 local ZoanRigBuilder = require(script.Parent:WaitForChild("ZoanRigBuilder"))
@@ -68,6 +70,13 @@ export type PlayerProfile = {
 	redeemedCodes: { [string]: boolean },
 	wildFruitsClaimed: number,
 	parriesLanded: number,
+	-- Accessories, Passives, Lineages, Aura Colors & Daily Streak
+	equippedAccessoryId: string?,
+	activeAuraColorId: string,
+	lineageId: string,
+	activePassiveId: string?,
+	dailyStreak: number,
+	lastDailyClaimDay: number,
 	-- Active Quest & Client UX Settings
 	activeQuest: ActiveQuest?,
 	mobileUiScale: number,
@@ -97,9 +106,13 @@ export type RuntimeSession = {
 	channelLockUntil: number,
 	skillCooldowns: { [string]: number },
 	dirty: boolean,
+	loadFailed: boolean,
+	sessionLockId: string,
 }
 
 local DATASTORE_NAME = "TarosFirstSea_v2"
+local SERVER_LOCK_ID = if game.JobId ~= "" then game.JobId else HttpService:GenerateGUID(false)
+local LOCK_STALE_SEC = 600 -- 10m stale lock recovery if a server crashes hard
 local dataStore: DataStore? = nil
 do
 	local ok, result = pcall(function()
@@ -146,6 +159,12 @@ local function createDefaultProfile(): PlayerProfile
 		redeemedCodes = {},
 		wildFruitsClaimed = 0,
 		parriesLanded = 0,
+		equippedAccessoryId = nil,
+		activeAuraColorId = "obsidian",
+		lineageId = "mortal_vanguard",
+		activePassiveId = nil,
+		dailyStreak = 0,
+		lastDailyClaimDay = 0,
 		activeQuest = nil,
 		mobileUiScale = 1.0,
 		fastMode = false,
@@ -238,6 +257,21 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	end
 	def.wildFruitsClaimed = if typeof(raw.wildFruitsClaimed) == "number" then math.floor(raw.wildFruitsClaimed) else 0
 	def.parriesLanded = if typeof(raw.parriesLanded) == "number" then math.floor(raw.parriesLanded) else 0
+	-- Preserve all 6 Blox-Fruits / King-Legacy progression fields
+	if typeof(raw.equippedAccessoryId) == "string" and AccessoriesAndPassives.getAccessory(raw.equippedAccessoryId) then
+		def.equippedAccessoryId = raw.equippedAccessoryId
+	end
+	if typeof(raw.activeAuraColorId) == "string" and AccessoriesAndPassives.AURA_COLORS[raw.activeAuraColorId] then
+		def.activeAuraColorId = raw.activeAuraColorId
+	end
+	if typeof(raw.lineageId) == "string" and AccessoriesAndPassives.LINEAGES[raw.lineageId] then
+		def.lineageId = raw.lineageId
+	end
+	if typeof(raw.activePassiveId) == "string" and AccessoriesAndPassives.getPassive(raw.activePassiveId) then
+		def.activePassiveId = raw.activePassiveId
+	end
+	def.dailyStreak = if typeof(raw.dailyStreak) == "number" then math.clamp(math.floor(raw.dailyStreak), 0, 7) else 0
+	def.lastDailyClaimDay = if typeof(raw.lastDailyClaimDay) == "number" then math.max(0, math.floor(raw.lastDailyClaimDay)) else 0
 	def.mobileUiScale = if typeof(raw.mobileUiScale) == "number" then math.clamp(raw.mobileUiScale, 0.75, 1.25) else 1.0
 	def.fastMode = raw.fastMode == true
 	return def
@@ -473,6 +507,23 @@ function PlayerDataService.updateVisuals(player: Player)
 	else
 		ZoanRigBuilder.clearTransformation(char)
 	end
+
+	-- Optional ZoanRigBuilder Buso coating & Pathway aura helpers (Wave 2 impl-combat-vfx-boss)
+	local customAura = AccessoriesAndPassives.getAuraColor(session.profile.activeAuraColorId)
+	local zrb: any = ZoanRigBuilder
+	if type(zrb.applyBusoCoating) == "function" then
+		zrb.applyBusoCoating(char, if session.busoActive then session.profile.busoHakiStage else 0, customAura.color)
+	end
+	if type(zrb.applyPathwayAura) == "function" then
+		local pathCol: Color3? = nil
+		if session.profile.activePathwayId then
+			local pDef = PathwayRegistry.get(session.profile.activePathwayId)
+			if pDef and pDef.hex and pDef.hex[1] then
+				pathCol = PathwayRegistry.hexToColor3(pDef.hex[1])
+			end
+		end
+		zrb.applyPathwayAura(char, session.profile.activePathwayId, session.profile.pathwaySequence or 9, pathCol)
+	end
 end
 
 function PlayerDataService.applyDerivedStats(player: Player, healDelta: boolean?)
@@ -519,6 +570,10 @@ function PlayerDataService.syncClient(player: Player)
 	local hp = if hum then hum.Health else StatConfig.BASE_HEALTH
 	local maxHp = if hum then hum.MaxHealth else StatConfig.BASE_HEALTH
 	local dualRes = PathwayRegistry.hasDualTagResonance(session.profile.activePathwayId, session.profile.activeDevilFruitId)
+	local selfDuoRes = AllyService.hasSelfOnlyDuoResonance(player, session.profile.activePathwayId, function(other: Player): string?
+		local s = sessions[other]
+		return if s then s.profile.activePathwayId else nil
+	end)
 
 	Remotes.getEvent("StateSync"):FireClient(player, {
 		profile = session.profile,
@@ -532,6 +587,9 @@ function PlayerDataService.syncClient(player: Player)
 		instinctDodges = session.instinctDodges,
 		sprinting = session.sprinting,
 		dualTagResonance = dualRes,
+		selfDuoResonance = selfDuoRes,
+		mobileUiScale = session.profile.mobileUiScale,
+		fastMode = session.profile.fastMode,
 		xpForNext = StatConfig.getXpForNextLevel(session.profile.level),
 	})
 end
@@ -618,11 +676,35 @@ end
 
 function PlayerDataService.loadPlayer(player: Player)
 	local loaded: any = nil
+	local loadFailed = false
 	if dataStore then
+		local nowUnix = os.time()
 		local ok, data = pcall(function()
-			return (dataStore :: DataStore):GetAsync("firstsea_" .. tostring(player.UserId))
+			return (dataStore :: DataStore):UpdateAsync("firstsea_" .. tostring(player.UserId), function(old: any)
+				if typeof(old) == "table" then
+					local lockId = old._sessionLockId
+					local lockTime = tonumber(old._sessionLockTime) or 0
+					if typeof(lockId) == "string" and lockId ~= "" and lockId ~= SERVER_LOCK_ID and (nowUnix - lockTime) < LOCK_STALE_SEC then
+						-- Another live server currently holds the session lock; do not steal/overwrite
+						loadFailed = true
+						return nil
+					end
+					old._sessionLockId = SERVER_LOCK_ID
+					old._sessionLockTime = nowUnix
+					return old
+				end
+				local fresh: any = createDefaultProfile()
+				fresh._sessionLockId = SERVER_LOCK_ID
+				fresh._sessionLockTime = nowUnix
+				return fresh
+			end)
 		end)
-		if ok then loaded = data end
+		if ok then
+			loaded = data
+		else
+			loadFailed = true
+			warn("[Taros] DataStore load failed for", player.Name, data, "— write-guard enabled so saved data cannot be overwritten.")
+		end
 	end
 
 	local profile = sanitizeProfile(loaded)
@@ -650,8 +732,14 @@ function PlayerDataService.loadPlayer(player: Player)
 		channelLockUntil = 0,
 		skillCooldowns = {},
 		dirty = false,
+		loadFailed = loadFailed,
+		sessionLockId = SERVER_LOCK_ID,
 	}
 	sessions[player] = session
+
+	if loadFailed then
+		PlayerDataService.notify(player, "Cloud save temporarily locked/unavailable — session is read-only to protect your progress.", Color3.fromRGB(255, 168, 92))
+	end
 
 	local function onCharacterAdded(character: Model)
 		local hum = character:WaitForChild("Humanoid") :: Humanoid
@@ -675,11 +763,41 @@ function PlayerDataService.loadPlayer(player: Player)
 	PlayerDataService.syncClient(player)
 end
 
-function PlayerDataService.savePlayer(player: Player)
+local function buildSaveSnapshot(profile: PlayerProfile, releaseLock: boolean): { [string]: any }
+	local snap: { [string]: any } = {}
+	for k, v in pairs(profile :: any) do
+		snap[k] = v
+	end
+	if releaseLock then
+		snap._sessionLockId = nil
+		snap._sessionLockTime = nil
+	else
+		snap._sessionLockId = SERVER_LOCK_ID
+		snap._sessionLockTime = os.time()
+	end
+	return snap
+end
+
+function PlayerDataService.savePlayer(player: Player, releaseLock: boolean?)
 	local session = sessions[player]
 	if not session or not dataStore then return end
+	if session.loadFailed then
+		warn("[Taros] Write-guard blocked save for", player.Name, "(load failed or session locked by another server).")
+		return
+	end
+	local shouldRelease = releaseLock == true
 	local ok, err = pcall(function()
-		(dataStore :: DataStore):SetAsync("firstsea_" .. tostring(player.UserId), session.profile)
+		(dataStore :: DataStore):UpdateAsync("firstsea_" .. tostring(player.UserId), function(old: any)
+			if typeof(old) == "table" then
+				local lockId = old._sessionLockId
+				local lockTime = tonumber(old._sessionLockTime) or 0
+				if typeof(lockId) == "string" and lockId ~= "" and lockId ~= session.sessionLockId and (os.time() - lockTime) < LOCK_STALE_SEC then
+					-- Lost session lock to a newer server; refuse to overwrite
+					return nil
+				end
+			end
+			return buildSaveSnapshot(session.profile, shouldRelease)
+		end)
 	end)
 	if ok then
 		session.dirty = false
@@ -689,13 +807,13 @@ function PlayerDataService.savePlayer(player: Player)
 end
 
 function PlayerDataService.unloadPlayer(player: Player)
-	PlayerDataService.savePlayer(player)
+	PlayerDataService.savePlayer(player, true)
 	sessions[player] = nil
 end
 
 function PlayerDataService.saveAll()
 	for _, p in ipairs(Players:GetPlayers()) do
-		PlayerDataService.savePlayer(p)
+		PlayerDataService.savePlayer(p, false)
 	end
 end
 

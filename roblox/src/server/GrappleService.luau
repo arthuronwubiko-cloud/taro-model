@@ -1,0 +1,250 @@
+--!strict
+-- Server-authoritative Tingen Harbor Grapple Service:
+--   * Exports GrappleService.init(getSessionFn)
+--   * Handles GrappleCast remote (<= 245 stud check)
+--   * Tracks player:SetAttribute("GrappleGraceUntil", ...) for 0.6s seawater rescue grace
+--   * [Z] Pneumatic Zip-Blitz: 34 dmg + +15% Forge Savant bonus
+--   * [X] Whiplash Sky-Slam: 52 dmg anti-air yank + guard chip + +15% Forge Savant bonus
+--   * Respects AllyService.canDamage
+--   * Broadcasts GrappleSync to all clients for pooled cable visuals
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local GrappleConfig = require(Shared:WaitForChild("TingenHarborGrapple"))
+
+local GrappleService = {}
+
+local cooldowns: { [number]: { m1: number, z: number, x: number } } = {}
+local getSessionFn: ((Player) -> any)? = nil
+local initialized = false
+
+local function getCooldownBucket(userId: number): { m1: number, z: number, x: number }
+	local b = cooldowns[userId]
+	if not b then
+		b = { m1 = 0, z = 0, x = 0 }
+		cooldowns[userId] = b
+	end
+	return b
+end
+
+local function getAllyService(): any?
+	local mod = script.Parent:FindFirstChild("AllyService")
+	if not mod then
+		return nil
+	end
+	local ok, svc = pcall(require, mod)
+	if ok then
+		return svc
+	end
+	return nil
+end
+
+local function canDamagePlayer(attacker: Player, targetPlayer: Player): boolean
+	if attacker == targetPlayer then
+		return false
+	end
+	local allySvc = getAllyService()
+	if allySvc and type(allySvc.canDamage) == "function" then
+		local ok, allowed = pcall(allySvc.canDamage, attacker, targetPlayer)
+		if ok then
+			return allowed == true
+		end
+	end
+	return true
+end
+
+local function getForgeSavantMultiplier(player: Player): number
+	local session = if getSessionFn then getSessionFn(player) else nil
+	if session and session.pathwayId == "forge_savant" then
+		return 1 + GrappleConfig.zMove.forgeSavantBonus
+	end
+	return 1.0
+end
+
+local function resolveTargetHumanoid(caster: Player, targetPos: Vector3, targetUserId: number?, maxRadius: number): (Model?, Humanoid?, BasePart?)
+	if targetUserId and targetUserId > 0 then
+		local targetPlr = Players:GetPlayerByUserId(targetUserId)
+		if targetPlr and targetPlr ~= caster and canDamagePlayer(caster, targetPlr) then
+			local char = targetPlr.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if char and hum and hrp and hum.Health > 0 then
+				return char, hum, hrp
+			end
+		end
+		return nil, nil, nil
+	end
+
+	-- Fallback: nearest hostile humanoid inside impact sphere
+	for _, inst in ipairs(Workspace:GetPartBoundsInRadius(targetPos, maxRadius)) do
+		local m = inst:FindFirstAncestorOfClass("Model")
+		if m and m ~= caster.Character then
+			local hum = m:FindFirstChildOfClass("Humanoid")
+			local hrp = m:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hum and hrp and hum.Health > 0 then
+				local targetPlr = Players:GetPlayerFromCharacter(m)
+				if not targetPlr or canDamagePlayer(caster, targetPlr) then
+					return m, hum, hrp
+				end
+			end
+		end
+	end
+	return nil, nil, nil
+end
+
+local function applyDamageWithGuardChip(hum: Humanoid, targetModel: Model, rawDamage: number, guardChip: boolean)
+	local blocking = targetModel:GetAttribute("IsBlocking") == true
+	if blocking then
+		if guardChip then
+			hum:TakeDamage(rawDamage * 0.35)
+		else
+			hum:TakeDamage(rawDamage * 0.1)
+		end
+	else
+		hum:TakeDamage(rawDamage)
+	end
+end
+
+function GrappleService.init(sessionGetter: ((Player) -> any)?)
+	if initialized then
+		return
+	end
+	initialized = true
+	getSessionFn = sessionGetter
+
+	local castEv = Remotes.getEvent("GrappleCast")
+	local syncEv = Remotes.getEvent("GrappleSync")
+
+	Players.PlayerRemoving:Connect(function(plr: Player)
+		cooldowns[plr.UserId] = nil
+	end)
+
+	castEv.OnServerEvent:Connect(function(player: Player, payload: any)
+		if type(payload) ~= "table" then
+			return
+		end
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hrp then
+			return
+		end
+
+		local action = payload.action
+		local targetPos = payload.targetPos
+		local now = os.clock()
+		local bucket = getCooldownBucket(player.UserId)
+
+		if action == "SwingEnd" then
+			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
+			syncEv:FireAllClients({
+				casterUserId = player.UserId,
+				action = "SwingEnd",
+				originPos = hrp.Position,
+				targetPos = hrp.Position,
+				active = false,
+			})
+			return
+		end
+
+		if typeof(targetPos) ~= "Vector3" then
+			return
+		end
+
+		local dist = (targetPos - hrp.Position).Magnitude
+		if dist > GrappleConfig.serverMaxRange then
+			return
+		end
+
+		if action == "SwingStart" then
+			if (now - bucket.m1) < GrappleConfig.m1.cooldown * 0.75 then
+				return
+			end
+			bucket.m1 = now
+			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
+			syncEv:FireAllClients({
+				casterUserId = player.UserId,
+				action = "SwingStart",
+				originPos = hrp.Position,
+				targetPos = targetPos,
+				active = true,
+			})
+
+		elseif action == "ZipBlitz" then
+			if (now - bucket.z) < GrappleConfig.zMove.cooldown then
+				return
+			end
+			bucket.z = now
+			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
+
+			local bonus = getForgeSavantMultiplier(player)
+			local dmg = GrappleConfig.zMove.baseDamage * bonus
+			local targetModel, hum = resolveTargetHumanoid(player, targetPos, payload.targetUserId, 12)
+			if targetModel and hum then
+				applyDamageWithGuardChip(hum, targetModel, dmg, false)
+			end
+
+			syncEv:FireAllClients({
+				casterUserId = player.UserId,
+				action = "ZipBlitz",
+				originPos = hrp.Position,
+				targetPos = targetPos,
+				active = true,
+			})
+			task.delay(0.45, function()
+				if player.Parent then
+					syncEv:FireAllClients({
+						casterUserId = player.UserId,
+						action = "SwingEnd",
+						originPos = hrp.Position,
+						targetPos = targetPos,
+						active = false,
+					})
+				end
+			end)
+
+		elseif action == "SkySlam" then
+			if dist > GrappleConfig.xMove.antiAirYankRange + 8 then
+				return
+			end
+			if (now - bucket.x) < GrappleConfig.xMove.cooldown then
+				return
+			end
+			bucket.x = now
+			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
+
+			local bonus = getForgeSavantMultiplier(player)
+			local dmg = GrappleConfig.xMove.baseDamage * bonus
+			local targetModel, hum, targetHrp = resolveTargetHumanoid(player, targetPos, payload.targetUserId, 14)
+			if targetModel and hum and targetHrp then
+				-- Anti-air yank downward slam
+				targetHrp.AssemblyLinearVelocity = Vector3.new(0, -88, 0)
+				applyDamageWithGuardChip(hum, targetModel, dmg, GrappleConfig.xMove.guardChip)
+			end
+
+			syncEv:FireAllClients({
+				casterUserId = player.UserId,
+				action = "SkySlam",
+				originPos = hrp.Position,
+				targetPos = targetPos,
+				active = true,
+			})
+			task.delay(0.45, function()
+				if player.Parent then
+					syncEv:FireAllClients({
+						casterUserId = player.UserId,
+						action = "SwingEnd",
+						originPos = hrp.Position,
+						targetPos = targetPos,
+						active = false,
+					})
+				end
+			end)
+		end
+	end)
+end
+
+return GrappleService

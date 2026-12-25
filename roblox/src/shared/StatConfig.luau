@@ -186,11 +186,12 @@ function StatConfig.computeDerived(alloc: StatAllocation): DerivedCombatStats
 	local tenacity = math.max(1, alloc.TenacityWillpower or 1)
 	local precision = math.max(1, alloc.PrecisionFerocity or 1)
 
-	-- Soft-capped utility stats so endgame builds stay crisp and fair
-	local tempoRatio = math.min(1.0, (tempo - 1) / 1850)
-	local tenacityRatio = math.min(1.0, (tenacity - 1) / 1850)
-	local precRatio = math.min(1.0, (precision - 1) / 1850)
-	local hakiRatio = math.min(1.0, (haki - 1) / 1850)
+	-- Soft-capped utility stats scaling smoothly all the way to STAT_CAP (2,500)
+	local capSpan = math.max(1, StatConfig.STAT_CAP - 1)
+	local tempoRatio = math.clamp((tempo - 1) / capSpan, 0, 1.0)
+	local tenacityRatio = math.clamp((tenacity - 1) / capSpan, 0, 1.0)
+	local precRatio = math.clamp((precision - 1) / capSpan, 0, 1.0)
+	local hakiRatio = math.clamp((haki - 1) / capSpan, 0, 1.0)
 
 	return {
 		maxHealth = StatConfig.BASE_HEALTH + (def - 1) * 5,

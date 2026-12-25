@@ -1,7 +1,7 @@
 --!strict
 -- Strict Single-Fruit & Single-Pathway Exclusivity Enforcement
 -- Guarantees every player has AT MOST 1 Active Devil Fruit (no Dark #70 exception)
--- and AT MOST 1 Active Pathway, plus 5-Slot Hotbar Channeling Isolation.
+-- and AT MOST 1 Active Pathway, plus 4-Slot Hotbar Channeling Isolation.
 
 export type ExclusivityProfile = {
 	activeDevilFruitId: string?,

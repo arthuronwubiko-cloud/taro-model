@@ -24,6 +24,10 @@ export type WeaponDef = {
 	xMoveName: string,
 	xMastery: number,
 	desc: string,
+	fireRate: number?,
+	magazineSize: number?,
+	guardChip: boolean?,
+	range: number?,
 }
 
 local WeaponsCatalog = {}
@@ -50,6 +54,12 @@ WeaponsCatalog.ORDER = {
 	"bisento",
 	"eclipse_katana",
 	"mythical_wano_triblade",
+	-- 5 First Sea Guns (Slot [3] Auxiliary, FastCast2 projectile raycasts)
+	"flintlock",
+	"musket",
+	"tingen_revolver",
+	"harbor_blunderbuss",
+	"astral_rifle",
 }
 
 WeaponsCatalog.WEAPONS = {
@@ -455,6 +465,133 @@ WeaponsCatalog.WEAPONS = {
 		xMastery = 250,
 		desc = "Supreme triple-blade relic hidden behind Island #18's fake waterfall curtain.",
 	},
+
+	-- === 5 FIRST SEA GUNS (Slot [3] Auxiliary, FastCast2 Projectile Raycasts) ===
+	flintlock = {
+		id = "flintlock",
+		name = "Flintlock",
+		category = "Gun",
+		rarity = "Common",
+		preservedOriginal = false,
+		sellerIsland = 1,
+		veritPrice = 1500,
+		baseDamage = 20,
+		bladeColor = Color3.fromRGB(92, 98, 108),
+		accentColor = Color3.fromRGB(142, 96, 52),
+		metalness = 0.88,
+		roughness = 0.30,
+		bladeLength = 2.0,
+		glowing = false,
+		zMoveName = "Quick Shot",
+		zMastery = 1,
+		xMoveName = "Powder Blast",
+		xMastery = 25,
+		desc = "Single-shot harbor flintlock pistol sold on Island #1 Tethered Docks.",
+		fireRate = 1.1,
+		magazineSize = 1,
+		guardChip = false,
+		range = 180,
+	},
+	musket = {
+		id = "musket",
+		name = "Musket",
+		category = "Gun",
+		rarity = "Common",
+		preservedOriginal = false,
+		sellerIsland = 1,
+		veritPrice = 8000,
+		baseDamage = 28,
+		bladeColor = Color3.fromRGB(108, 114, 124),
+		accentColor = Color3.fromRGB(118, 76, 42),
+		metalness = 0.90,
+		roughness = 0.28,
+		bladeLength = 4.2,
+		glowing = false,
+		zMoveName = "Sniper Shot",
+		zMastery = 15,
+		xMoveName = "High-Caliber Slug",
+		xMastery = 45,
+		desc = "Long-barreled Victorian sea musket tuned for accurate mid-range fire.",
+		fireRate = 1.4,
+		magazineSize = 1,
+		guardChip = false,
+		range = 280,
+	},
+	tingen_revolver = {
+		id = "tingen_revolver",
+		name = "Tingen Brass Revolver",
+		category = "Gun",
+		rarity = "Uncommon",
+		preservedOriginal = false,
+		sellerIsland = 3,
+		veritPrice = 45000,
+		baseDamage = 24,
+		bladeColor = Color3.fromRGB(204, 152, 58),
+		accentColor = Color3.fromRGB(64, 68, 78),
+		metalness = 0.94,
+		roughness = 0.20,
+		bladeLength = 2.2,
+		glowing = false,
+		zMoveName = "Fan the Hammer",
+		zMastery = 20,
+		xMoveName = "Ricochet Round",
+		xMastery = 55,
+		desc = "Six-chamber brass revolver forged behind Island #3's Ironclad Smog-Foundry.",
+		fireRate = 0.65,
+		magazineSize = 6,
+		guardChip = false,
+		range = 210,
+	},
+	harbor_blunderbuss = {
+		id = "harbor_blunderbuss",
+		name = "Harbor Blunderbuss",
+		category = "Gun",
+		rarity = "Rare",
+		preservedOriginal = false,
+		sellerIsland = 6,
+		veritPrice = 160000,
+		baseDamage = 46,
+		bladeColor = Color3.fromRGB(76, 82, 92),
+		accentColor = Color3.fromRGB(218, 174, 62),
+		metalness = 0.90,
+		roughness = 0.26,
+		bladeLength = 3.2,
+		glowing = false,
+		zMoveName = "Shrapnel Cone",
+		zMastery = 30,
+		xMoveName = "Anchor Breacher",
+		xMastery = 75,
+		desc = "Flared deck cannon-pistol firing a heavy guard-chipping iron cone.",
+		fireRate = 1.8,
+		magazineSize = 2,
+		guardChip = true,
+		range = 115,
+	},
+	astral_rifle = {
+		id = "astral_rifle",
+		name = "Astral Long-Rifle",
+		category = "Gun",
+		rarity = "Legendary",
+		preservedOriginal = false,
+		sellerIsland = 14,
+		veritPrice = 900000,
+		baseDamage = 68,
+		bladeColor = Color3.fromRGB(168, 224, 255),
+		accentColor = Color3.fromRGB(245, 206, 98),
+		metalness = 0.96,
+		roughness = 0.14,
+		bladeLength = 5.0,
+		glowing = true,
+		zMoveName = "Astral Piercer",
+		zMastery = 50,
+		xMoveName = "Starfall Volley",
+		xMastery = 110,
+		desc = "Crystal-chambered long-rifle firing luminous piercing astral slugs.",
+		fireRate = 1.5,
+		magazineSize = 4,
+		guardChip = true,
+		range = 340,
+	},
 }
 
 function WeaponsCatalog.getWeapon(weaponId: string): WeaponDef
@@ -466,6 +603,17 @@ function WeaponsCatalog.getWeaponsByIsland(islandIndex: number): { WeaponDef }
 	for _, id in ipairs(WeaponsCatalog.ORDER) do
 		local w = WeaponsCatalog.WEAPONS[id]
 		if w and w.sellerIsland == islandIndex then
+			table.insert(out, w)
+		end
+	end
+	return out
+end
+
+function WeaponsCatalog.getGuns(): { WeaponDef }
+	local out: { WeaponDef } = {}
+	for _, id in ipairs(WeaponsCatalog.ORDER) do
+		local w = WeaponsCatalog.WEAPONS[id]
+		if w and w.category == "Gun" then
 			table.insert(out, w)
 		end
 	end

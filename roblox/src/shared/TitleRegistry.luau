@@ -50,7 +50,7 @@ local LIST: { TitleDef } = {
 	{ id = "t018", number = "#018", name = "Iron Deflector", category = "Aura & PvP", hex = "#FFE082", requirement = "Land 100 R Parries." },
 	{ id = "t019", number = "#019", name = "Untouchable Parry God", category = "Aura & PvP", hex = "#FFD54F", requirement = "Land 500 R Parries (including 25 in PvP)." },
 	{ id = "t020", number = "#020", name = "Dual-Tag Resonator", category = "Aura & PvP", hex = "#00F5D4", gradientHex2 = "#9D4EDD", requirement = "Defeat a Boss or PvP foe while [DUAL-TAG RESONANCE (+5%)] is active." },
-	{ id = "t021", number = "#021", name = "Sky-Hook Acrobat", category = "Aura & PvP", hex = "#4DD0E1", requirement = "Swing 25,000 cumulative studs using the 3D Grappling Hook (Slot 5)." },
+	{ id = "t021", number = "#021", name = "Sky-Hook Acrobat", category = "Aura & PvP", hex = "#4DD0E1", requirement = "Swing 25,000 cumulative studs using the 3D Grappling Hook (Slot 3)." },
 	{ id = "t022", number = "#022", name = "Open-Ocean Duelist", category = "Aura & PvP", hex = "#00B0FF", requirement = "Win 10 PvP fights while passively water-walking on ocean waves." },
 
 	-- === CATEGORY 3: HAKI EVOLUTION & HIDDEN MASTERS (#023 - #030) ===

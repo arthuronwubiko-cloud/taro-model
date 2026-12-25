@@ -84,6 +84,53 @@ safeBoot("WildFruitTreeService.start", function()
 	)
 end)
 
+local ZoanRigBuilder = require(script.Parent:WaitForChild("ZoanRigBuilder"))
+
+local function tryRequireService(serviceName: string): any?
+	local mod = script.Parent:FindFirstChild(serviceName)
+	if not mod then
+		return nil
+	end
+	local ok, result = pcall(require, mod)
+	if ok then
+		return result
+	end
+	warn("[Taros] Failed to require " .. serviceName .. ": " .. tostring(result))
+	return nil
+end
+
+local AllyService = tryRequireService("AllyService")
+local BoatService = tryRequireService("BoatService")
+local SeaDangerService = tryRequireService("SeaDangerService")
+local GrappleService = tryRequireService("GrappleService")
+local TradingService = tryRequireService("TradingService")
+
+safeBoot("AllyService.init", function()
+	if AllyService and type(AllyService.init) == "function" then
+		AllyService.init()
+	end
+end)
+safeBoot("BoatService.init", function()
+	if BoatService and type(BoatService.init) == "function" then
+		BoatService.init()
+	end
+end)
+safeBoot("SeaDangerService.init", function()
+	if SeaDangerService and type(SeaDangerService.init) == "function" then
+		SeaDangerService.init()
+	end
+end)
+safeBoot("GrappleService.init", function()
+	if GrappleService and type(GrappleService.init) == "function" then
+		GrappleService.init(PlayerDataService.getSession)
+	end
+end)
+safeBoot("TradingService.init", function()
+	if TradingService and type(TradingService.init) == "function" then
+		TradingService.init(PlayerDataService)
+	end
+end)
+
 -- 2. Player Lifecycle & ClientReady Handshake
 Remotes.getEvent("ClientReady").OnServerEvent:Connect(function(player: Player)
 	if not PlayerDataService.getSession(player) then
@@ -103,6 +150,8 @@ Players.PlayerRemoving:Connect(PlayerDataService.unloadPlayer)
 game:BindToClose(PlayerDataService.saveAll)
 
 -- 3. Combat Action Handler (4-Slot Hotbar, M1, R-Parry, Q-Dash, Shift-Sprint, J/K Haki, Z-G Skills)
+local Workspace = game:GetService("Workspace")
+
 local function findEnemiesInRadius(origin: Vector3, radius: number): { any }
 	local hits: { any } = {}
 	for _, child in ipairs(EnemyAIServer.getEnemiesFolder():GetChildren()) do
@@ -114,6 +163,79 @@ local function findEnemiesInRadius(origin: Vector3, radius: number): { any }
 		end
 	end
 	return hits
+end
+
+local function applyKnockback(enemy: any, origin: Vector3, speed: number)
+	if not enemy or not enemy.root or enemy.isBoss or enemy.root.Anchored then
+		return
+	end
+	local delta = enemy.root.Position - origin
+	local flat = Vector3.new(delta.X, 0, delta.Z)
+	if flat.Magnitude < 0.05 then return end
+	local dir = flat.Unit
+	local att = Instance.new("Attachment")
+	att.Parent = enemy.root
+	local lv = Instance.new("LinearVelocity")
+	lv.Attachment0 = att
+	lv.MaxForce = 45000
+	lv.VectorVelocity = dir * speed + Vector3.new(0, 12, 0)
+	lv.Parent = enemy.root
+	task.delay(0.18, function()
+		if lv and lv.Parent then lv:Destroy() end
+		if att and att.Parent then att:Destroy() end
+	end)
+end
+
+local function getFury(session: any): number
+	local f = session.furyMeter
+	if typeof(f) ~= "number" then
+		f = 50
+		session.furyMeter = f
+	end
+	return f
+end
+
+local function addFury(player: Player, session: any, amount: number)
+	local nextVal = math.clamp(getFury(session) + amount, 0, 100)
+	session.furyMeter = nextVal
+	player:SetAttribute("FuryMeter", math.floor(nextVal + 0.5))
+end
+
+local function getPlayerPathwayId(target: Player): string?
+	local s = PlayerDataService.getSession(target)
+	return if s then s.profile.activePathwayId else nil
+end
+
+local function hasSelfDuoResonance(player: Player, session: any): boolean
+	if not AllyService or type(AllyService.hasSelfOnlyDuoResonance) ~= "function" then
+		return false
+	end
+	local myPathway = session.profile.activePathwayId
+	if not myPathway then return false end
+	local ok, result = pcall(AllyService.hasSelfOnlyDuoResonance, player, myPathway, getPlayerPathwayId)
+	return ok and result == true
+end
+
+local function getPassiveMods(session: any): { critBonus: number, cdMult: number, lifestealPct: number, dmgBonus: number, drBonus: number, swimBonus: number, energyBonus: number }
+	local out = { critBonus = 0, cdMult = 1, lifestealPct = 0, dmgBonus = 0, drBonus = 0, swimBonus = 0, energyBonus = 0 }
+	local pid = (session.profile :: any).activePassiveId
+	local def = if typeof(pid) == "string" then (AccessoriesAndPassives.getPassive(pid) :: any) else nil
+	if def then
+		if typeof(def.critBonus) == "number" then out.critBonus = def.critBonus end
+		if typeof(def.cdMult) == "number" then out.cdMult = def.cdMult end
+		if typeof(def.lifestealPct) == "number" then out.lifestealPct = def.lifestealPct end
+		if typeof(def.dmgBonus) == "number" then out.dmgBonus = def.dmgBonus end
+		if typeof(def.drBonus) == "number" then out.drBonus = def.drBonus end
+		if typeof(def.swimBonus) == "number" then out.swimBonus = def.swimBonus end
+		if typeof(def.energyBonus) == "number" then out.energyBonus = def.energyBonus end
+	end
+	return out
+end
+
+local function syncSwimBonusAttr(player: Player, session: any)
+	local lin = AccessoriesAndPassives.getLineage((session.profile :: any).lineageId)
+	local pMods = getPassiveMods(session)
+	player:SetAttribute("SwimBonus", (lin.swimBonus or 0) + pMods.swimBonus)
 end
 
 Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, payload: any)
@@ -128,7 +250,10 @@ Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, 
 	local now = os.clock()
 	local derived = StatConfig.computeDerived(session.profile.stats)
 	local dualRes = PathwayRegistry.hasDualTagResonance(session.profile.activePathwayId, session.profile.activeDevilFruitId)
-	local resMult = if dualRes then (1 + PathwayRegistry.DUAL_TAG_BONUS) else 1.0
+	local duoSelf = hasSelfDuoResonance(player, session)
+	local resMult = (if dualRes then (1 + PathwayRegistry.DUAL_TAG_BONUS) else 1.0) * (if duoSelf then 1.04 else 1.0)
+	local pMods = getPassiveMods(session)
+	local sAny = session :: any
 
 	if action == "SelectHotbar" and typeof(payload.slot) == "number" then
 		if LoadoutExclusivityService.selectHotbarSlot(session :: any, math.floor(payload.slot)) then
@@ -165,6 +290,7 @@ Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, 
 			return
 		end
 		session.instinctActive = not session.instinctActive
+		player:SetAttribute("InstinctActive", session.instinctActive)
 		PlayerDataService.syncClient(player)
 
 	elseif action == "Parry" then
@@ -176,17 +302,18 @@ Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, 
 	elseif action == "Dodge" then
 		if now < session.dodgeCooldownUntil or session.energy < CombatConfig.DODGE_STAMINA_COST then return end
 		session.energy -= CombatConfig.DODGE_STAMINA_COST
-		session.iframeUntil = now + CombatConfig.DODGE_IFRAME_SEC
+		local extraIframe = if (session.profile :: any).activePassiveId == "nocturne" then 0.35 else 0
+		session.iframeUntil = now + CombatConfig.DODGE_IFRAME_SEC + extraIframe
 		session.dodgeCooldownUntil = now + CombatConfig.DODGE_COOLDOWN_SEC
 		PlayerDataService.syncClient(player)
 
 	elseif action == "Melee" then
-		local cd = CombatConfig.COMBO_COOLDOWN_SEC * derived.m1RecoveryMult
+		local cd = CombatConfig.COMBO_COOLDOWN_SEC * derived.m1RecoveryMult * pMods.cdMult
 		if now - session.lastSwingTime < cd then return end
 		if now - session.lastSwingTime > CombatConfig.COMBO_WINDOW_SEC then
 			session.comboStep = 1
 		else
-			session.comboStep = (session.comboStep % 5) + 1
+			session.comboStep = (session.comboStep % CombatConfig.COMBO_HITS) + 1
 		end
 		session.lastSwingTime = now
 
@@ -195,6 +322,16 @@ Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, 
 		local statMult = derived.meleeMult
 		local masteryKey = "melee:combat"
 		local swingCol = Color3.fromRGB(235, 212, 142)
+		local isGunShot = false
+		local gunRange = 95
+		local reachMult = 1.0
+
+		if session.zoanTransformed and session.profile.activeDevilFruitId then
+			local zp = ZoanRigBuilder.getProfile(session.profile.activeDevilFruitId)
+			if zp and zp.m1ReachMult then
+				reachMult = zp.m1ReachMult
+			end
+		end
 
 		if slot == 2 and session.profile.activeDevilFruitId then
 			local f = DevilFruitRegistry.get(session.profile.activeDevilFruitId)
@@ -216,6 +353,10 @@ Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, 
 				statMult = derived.swordMult
 				masteryKey = "weapon:" .. wpn.id
 				swingCol = wpn.bladeColor
+				if wpn.category == "Gun" then
+					isGunShot = true
+					gunRange = wpn.range or 105
+				end
 			end
 		elseif slot == 4 and session.profile.activePathwayId then
 			local p = PathwayRegistry.get(session.profile.activePathwayId)
@@ -227,14 +368,61 @@ Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, 
 			end
 		end
 
-		local isPowerBomb = (session.comboStep == 5)
+		local isPowerBomb = (session.comboStep == CombatConfig.POWER_BOMB_STEP)
 		local hakiMult = if session.busoActive then (1.12 + session.profile.busoHakiStage * 0.04 + derived.hakiCoatingBonus) else 1.0
-		local isCrit = isPowerBomb or (math.random() < derived.critChance)
-		local dmg = baseDmg * statMult * hakiMult * (if isPowerBomb then 1.55 else 1.0) * (if isCrit then derived.critDamageMult else 1.0)
+		local isCrit = isPowerBomb or (math.random() < (derived.critChance + pMods.critBonus))
+		local dmg = baseDmg * statMult * hakiMult * (1 + pMods.dmgBonus) * (if isPowerBomb then 1.55 else 1.0) * (if isCrit then derived.critDamageMult else 1.0)
 
-		local strikeCenter = hrp.Position + hrp.CFrame.LookVector * 5.5
-		for _, enemy in ipairs(findEnemiesInRadius(strikeCenter, if isPowerBomb then 13 else 10)) do
+		if isGunShot then
+			-- First Sea Gun attack: raycast toward targetPos or LookVector
+			local aimDir = hrp.CFrame.LookVector
+			if typeof(payload.targetPos) == "Vector3" then
+				local d = payload.targetPos - hrp.Position
+				if d.Magnitude > 0.5 then aimDir = d.Unit end
+			end
+			local rayParams = RaycastParams.new()
+			rayParams.FilterType = Enum.RaycastFilterType.Exclude
+			rayParams.FilterDescendantsInstances = { char }
+			local hit = Workspace:Raycast(hrp.Position + Vector3.new(0, 1.2, 0), aimDir * gunRange, rayParams)
+			local endPos = if hit then hit.Position else (hrp.Position + aimDir * gunRange)
+
+			local hitAny = false
+			if hit and hit.Instance then
+				local model = hit.Instance:FindFirstAncestorOfClass("Model")
+				if model then
+					local enemy = EnemyAIServer.getEnemyFromModel(model)
+					if enemy and enemy.alive then
+						EnemyAIServer.damageEnemy(enemy, player, dmg, masteryKey, isCrit, if isCrit then "HEADSHOT!" else nil)
+						hitAny = true
+					end
+				end
+			end
+			if hitAny then
+				addFury(player, sAny, if session.zoanTransformed then 5.5 else 3.5)
+				if pMods.lifestealPct > 0 then
+					hum.Health = math.min(hum.MaxHealth, hum.Health + dmg * pMods.lifestealPct)
+				end
+			end
+			Remotes.getEvent("CombatFeedback"):FireAllClients({
+				kind = "PathwaySkill",
+				skillKey = "Z",
+				origin = hrp.Position + Vector3.new(0, 1.2, 0),
+				targetPos = endPos,
+				radius = 4,
+				color = swingCol,
+			})
+			return
+		end
+
+		local strikeCenter = hrp.Position + hrp.CFrame.LookVector * (5.5 * math.min(reachMult, 1.8))
+		local hitRadius = (if isPowerBomb then 13 else 10) * math.min(reachMult, 2.2)
+		local landed = false
+		for _, enemy in ipairs(findEnemiesInRadius(strikeCenter, hitRadius)) do
+			landed = true
 			EnemyAIServer.damageEnemy(enemy, player, dmg, masteryKey, isCrit, if isPowerBomb then "POWER BOMB!" else nil)
+			if isPowerBomb then
+				applyKnockback(enemy, hrp.Position, 48)
+			end
 			if session.busoActive then
 				session.profile.busoHakiHits += 1
 				local newStage = math.min(5, 1 + math.floor(session.profile.busoHakiHits / 150))
@@ -242,15 +430,23 @@ Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, 
 					session.profile.busoHakiStage = newStage
 					if newStage >= 3 then TitleService.unlock(player, session.profile :: any, "t024") end
 					if newStage >= 5 then TitleService.unlock(player, session.profile :: any, "t025") end
+					PlayerDataService.updateVisuals(player)
 					PlayerDataService.notify(player, "BUSOSHOKU HAKI EVOLVED -> Stage " .. tostring(newStage) .. "!", Color3.fromRGB(178, 102, 255))
 				end
+			end
+		end
+
+		if landed then
+			addFury(player, sAny, if session.zoanTransformed then 5.5 else 3.5)
+			if pMods.lifestealPct > 0 then
+				hum.Health = math.min(hum.MaxHealth, hum.Health + dmg * pMods.lifestealPct)
 			end
 		end
 
 		Remotes.getEvent("CombatFeedback"):FireAllClients({
 			kind = "MeleeSwing",
 			position = strikeCenter,
-			comboStep = if isPowerBomb then 3 else 1,
+			comboStep = session.comboStep, -- P0 FIX: exact 1..5 (5 on Power Bomb!)
 			color = swingCol,
 			shockwave = isPowerBomb,
 		})
@@ -280,10 +476,19 @@ Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, 
 				statMult = derived.fruitMult * resMult
 				masteryKey = "fruit:" .. f.id
 				if key == "V" and f.family == "Zoan" then
-					session.zoanTransformed = not session.zoanTransformed
-					PlayerDataService.updateVisuals(player)
-					if f.rarity == "Mythical" or f.rarity == "Legendary" then
-						TitleService.unlock(player, session.profile :: any, "t081")
+					local curForm: string = sAny.zoanForm or (if session.zoanTransformed then "Hybrid" else "Base")
+					local nextForm = if curForm == "Base" then "Hybrid" elseif curForm == "Hybrid" then "FullBeast" else "Base"
+					local minFury = if nextForm == "FullBeast" then 50 elseif nextForm == "Hybrid" then 25 else 0
+					if getFury(sAny) < minFury then
+						PlayerDataService.notify(player, string.format("Need %d Fury for %s Form!", minFury, nextForm), Color3.fromRGB(255, 178, 86))
+					else
+						sAny.zoanForm = nextForm
+						session.zoanTransformed = (nextForm ~= "Base")
+						ZoanRigBuilder.applyTransformation(char, f.id, nextForm :: any)
+						PlayerDataService.notify(player, string.format("%s FORM: %s", string.upper(f.name), nextForm), f.accentColor)
+						if f.rarity == "Mythical" or f.rarity == "Legendary" then
+							TitleService.unlock(player, session.profile :: any, "t081")
+						end
 					end
 				end
 			end
@@ -301,18 +506,34 @@ Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, 
 		end
 
 		session.energy -= cost
-		session.skillCooldowns[key] = now + (cds[key] or 4.0) * derived.skillHasteMult
+		local duoHaste = if duoSelf then 0.96 else 1.0 -- strictly self-only +4% Duo Resonance haste
+		session.skillCooldowns[key] = now + (cds[key] or 4.0) * derived.skillHasteMult * pMods.cdMult * duoHaste
 
-		local radius = if key == "G" then 26 elseif key == "V" or key == "C" then 18 else 12
-		local targetPos = hrp.Position + hrp.CFrame.LookVector * (if key == "Z" then 18 else 10)
-		local dmg = (baseDmgs[key] or 35) * statMult
+		-- Apply Busoshoku Haki bonus to skills as well!
+		local hakiMult = if session.busoActive then (1.12 + session.profile.busoHakiStage * 0.04 + derived.hakiCoatingBonus) else 1.0
+		local radius = if key == "G" then 26 elseif key == "V" or key == "C" then 18 elseif key == "F" then 16 else 12
+		local targetDist = if key == "Z" then 32 elseif key == "C" then 28 elseif key == "X" then 20 else 12
+		local targetPos = hrp.Position + hrp.CFrame.LookVector * targetDist
+		local dmg = (baseDmgs[key] or 35) * statMult * hakiMult * (1 + pMods.dmgBonus)
+		local landed = false
 		for _, enemy in ipairs(findEnemiesInRadius(targetPos, radius)) do
+			landed = true
 			EnemyAIServer.damageEnemy(enemy, player, dmg, masteryKey, key == "G", if key == "G" then "GIANT HEAVY!" else nil)
+			if key == "V" or key == "G" then
+				applyKnockback(enemy, targetPos, if key == "G" then 64 else 42)
+			end
+		end
+
+		if landed then
+			addFury(player, sAny, if session.zoanTransformed then 10 else 8)
+			if pMods.lifestealPct > 0 then
+				hum.Health = math.min(hum.MaxHealth, hum.Health + dmg * pMods.lifestealPct)
+			end
 		end
 
 		Remotes.getEvent("CombatFeedback"):FireAllClients({
 			kind = "PathwaySkill",
-			skillKey = if key == "G" or key == "V" then "C" elseif key == "X" then "X" else "Z",
+			skillKey = key, -- UN-COLLAPSED exact key: Z | X | C | V | F | G
 			origin = hrp.Position,
 			targetPos = targetPos,
 			radius = radius,
@@ -624,14 +845,18 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 	local now = os.clock()
 
 	if action == "ConquerorBurst" then
-		-- #31 Conqueror's Aura Shockwave (H)
+		-- #31 Conqueror's Aura Shockwave (H) — gated at Level 50+ or unlocked
+		if session.profile.level < CombatConfig.CONQUEROR_UNLOCK_LEVEL and p.conquerorUnlocked ~= true then
+			PlayerDataService.notify(player, string.format("Conqueror's Aura unlocks at Lv.%d!", CombatConfig.CONQUEROR_UNLOCK_LEVEL), Color3.fromRGB(255, 168, 92))
+			return
+		end
 		if now < (conquerorCooldowns[player] or 0) then
 			PlayerDataService.notify(player, string.format("Conqueror's Aura recharging (%.1fs)", (conquerorCooldowns[player] or 0) - now), Color3.fromRGB(255, 168, 92))
 			return
 		end
-		if session.energy < 25 then return end
-		session.energy -= 25
-		conquerorCooldowns[player] = now + 18
+		if session.energy < CombatConfig.CONQUEROR_ENERGY_COST then return end
+		session.energy -= CombatConfig.CONQUEROR_ENERGY_COST
+		conquerorCooldowns[player] = now + CombatConfig.CONQUEROR_COOLDOWN_SEC
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if hrp then
@@ -642,8 +867,8 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 				color = Color3.fromRGB(186, 48, 255),
 			})
 			local stunned = 0
-			for _, enemy in ipairs(findEnemiesInRadius(hrp.Position, 65)) do
-				enemy.staggeredUntil = now + 3.0
+			for _, enemy in ipairs(findEnemiesInRadius(hrp.Position, CombatConfig.CONQUEROR_RADIUS)) do
+				enemy.staggeredUntil = now + CombatConfig.CONQUEROR_STAGGER_SEC
 				EnemyAIServer.damageEnemy(enemy, player, 28 + session.profile.level * 1.4, "melee:combat", true, "CONQUEROR!")
 				stunned += 1
 			end
@@ -652,21 +877,67 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		PlayerDataService.syncClient(player)
 
 	elseif action == "FlashStep" and typeof(payload.targetPos) == "Vector3" then
-		-- #6 Flash-Step (Soru / T)
+		-- #6 Flash-Step (Soru / T) with raycast wall-clamp & ocean check
 		if now < (flashStepCooldowns[player] or 0) then return end
-		if session.energy < 12 then return end
+		if session.energy < CombatConfig.FLASH_STEP_ENERGY_COST then return end
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if not hrp then return end
 		local delta = payload.targetPos - hrp.Position
-		if delta.Magnitude > 78 then
-			delta = delta.Unit * 78
+		local maxDist = CombatConfig.FLASH_STEP_MAX_RANGE
+		if delta.Magnitude > maxDist then
+			delta = delta.Unit * maxDist
 		end
-		session.energy -= 12
-		flashStepCooldowns[player] = now + 5.5
+		local rayParams = RaycastParams.new()
+		rayParams.FilterType = Enum.RaycastFilterType.Exclude
+		rayParams.FilterDescendantsInstances = { char }
+		local hit = Workspace:Raycast(hrp.Position, delta, rayParams)
+		local dest = if hit then (hit.Position - delta.Unit * 3.0) else (hrp.Position + delta)
+		if dest.Y < Islands.OCEAN_Y + 3.0 then
+			dest = Vector3.new(dest.X, Islands.OCEAN_Y + 3.0, dest.Z)
+		end
+
+		session.energy -= CombatConfig.FLASH_STEP_ENERGY_COST
+		flashStepCooldowns[player] = now + CombatConfig.FLASH_STEP_COOLDOWN_SEC
 		Remotes.getEvent("CombatFeedback"):FireAllClients({ kind = "DodgeFlash", position = hrp.Position })
-		char:PivotTo(CFrame.new(hrp.Position + delta, hrp.Position + delta + hrp.CFrame.LookVector))
-		Remotes.getEvent("CombatFeedback"):FireAllClients({ kind = "DodgeFlash", position = hrp.Position })
+		char:PivotTo(CFrame.new(dest, dest + hrp.CFrame.LookVector))
+		Remotes.getEvent("CombatFeedback"):FireAllClients({ kind = "DodgeFlash", position = dest })
+		PlayerDataService.syncClient(player)
+
+	elseif action == "ToggleZoanForm" then
+		local fid = session.profile.activeDevilFruitId
+		local f = if fid then DevilFruitRegistry.get(fid) else nil
+		local char = player.Character
+		if not f or f.family ~= "Zoan" or not char then
+			PlayerDataService.notify(player, "Equip a Zoan Devil Fruit to transform!", Color3.fromRGB(255, 168, 92))
+			return
+		end
+		local sAny = session :: any
+		local curForm: string = sAny.zoanForm or (if session.zoanTransformed then "Hybrid" else "Base")
+		local targetForm: string = if typeof(payload.form) == "string" and (payload.form == "Base" or payload.form == "Hybrid" or payload.form == "FullBeast")
+			then payload.form
+			elseif curForm == "Base" then "Hybrid"
+			elseif curForm == "Hybrid" then "FullBeast"
+			else "Base"
+		local minFury = if targetForm == "FullBeast" then 50 elseif targetForm == "Hybrid" then 25 else 0
+		if getFury(sAny) < minFury then
+			PlayerDataService.notify(player, string.format("Need %d Fury for %s Form! (Current: %d)", minFury, targetForm, math.floor(getFury(sAny))), Color3.fromRGB(255, 178, 86))
+			return
+		end
+		sAny.zoanForm = targetForm
+		session.zoanTransformed = (targetForm ~= "Base")
+		ZoanRigBuilder.applyTransformation(char, f.id, targetForm :: any)
+		PlayerDataService.notify(player, string.format("%s FORM: %s", string.upper(f.name), targetForm), f.accentColor)
+		PlayerDataService.syncClient(player)
+
+	elseif action == "SaveSettings" then
+		if typeof(payload.mobileUiScale) == "number" then
+			p.mobileUiScale = math.clamp(payload.mobileUiScale, 0.75, 1.25)
+		end
+		if typeof(payload.fastMode) == "boolean" then
+			p.fastMode = payload.fastMode
+		end
+		session.dirty = true
 		PlayerDataService.syncClient(player)
 
 	elseif action == "RollPassive" then
@@ -680,6 +951,7 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		p.activePassiveId = pickId
 		local def = AccessoriesAndPassives.getPassive(pickId)
 		session.dirty = true
+		syncSwimBonusAttr(player, session)
 		PlayerDataService.notify(player, "ROLLED PASSIVE: " .. (if def then def.name else pickId) .. "!", if def then def.color else Color3.new(1, 1, 1))
 		PlayerDataService.syncClient(player)
 
@@ -695,6 +967,7 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		p.lineageTier = math.max(1, p.lineageTier or 1)
 		local def = AccessoriesAndPassives.getLineage(pickId)
 		session.dirty = true
+		syncSwimBonusAttr(player, session)
 		PlayerDataService.applyDerivedStats(player, false)
 		PlayerDataService.notify(player, "LINEAGE AWAKENED: " .. def.name .. " (V" .. tostring(p.lineageTier) .. ")!", def.color)
 		PlayerDataService.syncClient(player)
@@ -736,17 +1009,24 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 	end
 end)
 
--- 11. Single Merged Blue Energy Regen + Sprint Drain + Auto-Save Loop
+-- 11. Single Merged Blue Energy Regen + Fury Drain + Sprint Drain + Auto-Save Loop
 task.spawn(function()
 	local saveTimer = 0
+	local syncTimer = 0
 	while true do
 		local dt = 0.25
 		task.wait(dt)
 		saveTimer += dt
+		syncTimer += dt
+		local allowSync = (syncTimer >= 0.5)
+		if allowSync then
+			syncTimer = 0
+		end
 
 		for _, player in ipairs(Players:GetPlayers()) do
 			local session = PlayerDataService.getSession(player)
 			if session then
+				local sAny = session :: any
 				local changed = false
 				local char = player.Character
 				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -758,12 +1038,35 @@ task.spawn(function()
 					if session.energy <= 0 then
 						session.sprinting = false
 						PlayerDataService.applyDerivedStats(player, false)
+						PlayerDataService.syncClient(player)
 					end
 				elseif session.energy < session.maxEnergy then
 					session.energy = math.min(session.maxEnergy, session.energy + CombatConfig.STAMINA_REGEN_PER_SEC * dt)
 					changed = true
 				end
-				if changed then
+
+				-- FuryMeter drain/regen via lightweight attribute (no full StateSync!)
+				local fid = session.profile.activeDevilFruitId
+				local f = if fid then DevilFruitRegistry.get(fid) else nil
+				if f and f.family == "Zoan" then
+					if session.zoanTransformed then
+						local form = sAny.zoanForm or "Hybrid"
+						local drain = if form == "FullBeast" then 3.5 else 1.5
+						addFury(player, sAny, -drain * dt)
+						if getFury(sAny) <= 0 then
+							sAny.zoanForm = "Base"
+							session.zoanTransformed = false
+							if char then
+								ZoanRigBuilder.clearTransformation(char)
+							end
+							PlayerDataService.notify(player, "Fury depleted — reverted to Base form.", Color3.fromRGB(255, 198, 128))
+						end
+					elseif (f.rarity == "Legendary" or f.rarity == "Mythical") and getFury(sAny) < 100 then
+						addFury(player, sAny, 1.5 * dt)
+					end
+				end
+
+				if changed and allowSync then
 					PlayerDataService.syncClient(player)
 				end
 			end

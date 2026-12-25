@@ -37,6 +37,45 @@ local PhenomenaClockService = {}
 local vaultFolder: Folder
 local activeFolder: Folder
 local currentlyActiveId: string? = nil
+local lastIsFullMoon = false
+local warnedPreDespawnDay: number = -1
+local warnedPreSpawnDay: number = -1
+
+local function broadcastToast(text: string, color: Color3)
+	local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
+	if not remotes then
+		return
+	end
+	local toast = remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
+	if toast then
+		toast:FireAllClients({ text = text, color = color })
+	end
+	local ticker = remotes:FindFirstChild("ServerTicker") :: RemoteEvent?
+	if ticker then
+		ticker:FireAllClients(text)
+	end
+end
+
+local function updateLunarLighting(isFullMoon: boolean)
+	local lunarCC = Lighting:FindFirstChild("TarosLunarCC") :: ColorCorrectionEffect?
+	if not lunarCC then
+		lunarCC = Instance.new("ColorCorrectionEffect")
+		lunarCC.Name = "TarosLunarCC"
+		lunarCC.Parent = Lighting
+	end
+	if isFullMoon then
+		lunarCC.TintColor = Color3.fromRGB(205, 224, 255)
+		lunarCC.Brightness = 0.06
+		lunarCC.Contrast = 0.08
+		lunarCC.Saturation = -0.10
+		Lighting.FogColor = Color3.fromRGB(48, 68, 108)
+	else
+		lunarCC.TintColor = Color3.new(1, 1, 1)
+		lunarCC.Brightness = 0
+		lunarCC.Contrast = 0
+		lunarCC.Saturation = 0
+	end
+end
 
 local function getElapsed(): number
 	local now = Workspace:GetServerTimeNow()
@@ -137,10 +176,52 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 		activeFolder.Parent = Workspace
 	end
 
+	-- Initialize attributes immediately so WildFruitTreeService / SeaDangerService can read them
+	local initSnap = PhenomenaClockService.getSnapshot()
+	Workspace:SetAttribute("IsFullMoon", initSnap.isFullMoon)
+	Workspace:SetAttribute("MoonPhase", initSnap.moonPhase)
+	lastIsFullMoon = initSnap.isFullMoon
+	updateLunarLighting(initSnap.isFullMoon)
+
 	task.spawn(function()
 		while true do
+			local elapsed = getElapsed()
+			local dayIndex = math.floor(elapsed / DAY_LENGTH_SEC)
 			local snap = PhenomenaClockService.getSnapshot()
 			Lighting.ClockTime = snap.clockTime
+
+			-- Live Full Moon attributes & rising/falling edge hooks
+			Workspace:SetAttribute("IsFullMoon", snap.isFullMoon)
+			Workspace:SetAttribute("MoonPhase", snap.moonPhase)
+			if snap.isFullMoon ~= lastIsFullMoon then
+				lastIsFullMoon = snap.isFullMoon
+				updateLunarLighting(snap.isFullMoon)
+				if snap.isFullMoon then
+					broadcastToast("A Full Moon rises over the First Sea... (2.5x Wild Fruit luck & Sea Danger surge)", Color3.fromRGB(168, 212, 255))
+				else
+					broadcastToast("The Full Moon fades behind the clouds.", Color3.fromRGB(205, 212, 224))
+				end
+			end
+
+			-- 5-minute (300s) pre-spawn / pre-despawn warnings for #21-#26 Phenomena
+			if snap.secondsRemainingInDay <= 300 and snap.secondsRemainingInDay > 0 then
+				if snap.activePhenomenonName and warnedPreDespawnDay ~= dayIndex then
+					warnedPreDespawnDay = dayIndex
+					broadcastToast(
+						string.format("WARNING: %s vanishes in 5 minutes!", snap.activePhenomenonName),
+						Color3.fromRGB(255, 196, 86)
+					)
+				end
+				local nextDaySlot = (snap.daySlot + 1) % CYCLE_DAYS
+				local nextPh = getPhenomenonForDay(nextDaySlot, elapsed + snap.secondsRemainingInDay + 5)
+				if nextPh and warnedPreSpawnDay ~= dayIndex then
+					warnedPreSpawnDay = dayIndex
+					broadcastToast(
+						string.format("OMEN: %s emerges in 5 minutes!", nextPh.name),
+						nextPh.accentColor
+					)
+				end
+			end
 
 			if snap.activePhenomenonId ~= currentlyActiveId then
 				-- Vault previous active phenomenon & safely evacuate players

@@ -56,6 +56,25 @@ local function buildSwirledFruitModel(fruitDef: any, pos: Vector3, treeIndex: nu
 	light.Brightness = 1.8
 	light.Parent = body
 
+	-- Subtle swirling aura particles
+	local swirl = Instance.new("ParticleEmitter")
+	swirl.Name = "FruitSwirl"
+	swirl.Color = ColorSequence.new(fruitDef.color, fruitDef.accentColor)
+	swirl.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	swirl.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	swirl.Lifetime = NumberRange.new(0.9, 1.4)
+	swirl.Rate = 6
+	swirl.Speed = NumberRange.new(0.6, 1.4)
+	swirl.SpreadAngle = Vector2.new(180, 180)
+	swirl.LightEmission = 0.8
+	swirl.Parent = body
+
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Claim Wild Fruit"
 	prompt.ObjectText = string.format("[%s] %s", fruitDef.rarity, fruitDef.name)
@@ -65,10 +84,33 @@ local function buildSwirledFruitModel(fruitDef: any, pos: Vector3, treeIndex: nu
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = body
 
+	-- Gentle bobbing & rotation animation
+	local bobConn: RBXScriptConnection? = nil
+	local startTick = os.clock()
+	local runService = game:GetService("RunService")
+	bobConn = runService.Heartbeat:Connect(function()
+		if not model.Parent then
+			if bobConn then
+				bobConn:Disconnect()
+				bobConn = nil
+			end
+			return
+		end
+		local elapsed = os.clock() - startTick
+		local bobY = math.sin(elapsed * 2.2) * 0.45
+		local rotY = elapsed * 0.9
+		body.CFrame = CFrame.new(pos + Vector3.new(0, bobY, 0)) * CFrame.Angles(0, rotY, 0)
+		stem.CFrame = CFrame.new(pos + Vector3.new(0, 1.35 + bobY, 0)) * CFrame.Angles(0, rotY * 1.4, math.rad(10))
+	end)
+
 	local claimed = false
 	prompt.Triggered:Connect(function(player: Player)
 		if claimed then return end
 		claimed = true
+		if bobConn then
+			bobConn:Disconnect()
+			bobConn = nil
+		end
 		occupiedTrees[treeIndex] = nil
 		model:Destroy()
 		onClaim(player, fruitDef)
@@ -77,6 +119,41 @@ local function buildSwirledFruitModel(fruitDef: any, pos: Vector3, treeIndex: nu
 	model.PrimaryPart = body
 	model.Parent = wildFolder
 	return model
+end
+
+local function rollWildFruitWithFullMoon(): any
+	local isFullMoon = Workspace:GetAttribute("IsFullMoon") == true
+	if not isFullMoon then
+		return DevilFruitRegistry.rollGacha()
+	end
+	-- During Full Moon, boost Mythical/Legendary weight by ~2.5x via weighted reroll pool
+	local best = DevilFruitRegistry.rollGacha()
+	local attempts = 3
+	for _ = 2, attempts do
+		local candidate = DevilFruitRegistry.rollGacha()
+		local r = candidate.rarity
+		if (r == "Mythical" or r == "Legendary") and math.random() < 0.85 then
+			return candidate
+		end
+		if best.rarity == "Common" and r ~= "Common" then
+			best = candidate
+		end
+	end
+	return best
+end
+
+local function broadcastFruitToast(isFullMoon: boolean)
+	local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
+	if not remotes then
+		return
+	end
+	local msg = if isFullMoon
+		then "A moonlit Devil Fruit has sprouted somewhere in the First Sea!"
+		else "A wild Devil Fruit has sprouted under a tree in the First Sea."
+	local toast = remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
+	if toast then
+		toast:FireAllClients({ text = msg, color = if isFullMoon then Color3.fromRGB(168, 212, 255) else Color3.fromRGB(168, 232, 168) })
+	end
 end
 
 function WildFruitTreeService.spawnOne(onClaim: OnClaimCallback): boolean
@@ -98,9 +175,10 @@ function WildFruitTreeService.spawnOne(onClaim: OnClaimCallback): boolean
 	end
 
 	local pickIdx = freeIndices[math.random(1, #freeIndices)]
-	local fruitDef = DevilFruitRegistry.rollGacha()
+	local fruitDef = rollWildFruitWithFullMoon()
 	local model = buildSwirledFruitModel(fruitDef, trees[pickIdx], pickIdx, onClaim)
 	occupiedTrees[pickIdx] = model
+	broadcastFruitToast(Workspace:GetAttribute("IsFullMoon") == true)
 
 	-- Despawn unclaimed wild fruit after 20 minutes
 	task.delay(DESPAWN_AFTER_SEC, function()

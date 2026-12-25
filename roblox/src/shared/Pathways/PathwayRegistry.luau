@@ -26,7 +26,7 @@ ingest(Batch3)
 
 PathwayRegistry.GACHA_TAROT_COST = 150
 PathwayRegistry.DUAL_TAG_BONUS = 0.05  -- +5% Fruit/Pathway dmg & M1 modifier potency
-PathwayRegistry.PARTY_DUO_BONUS = 0.04 -- +4% Energy Regen & Cooldown Haste within 180 studs
+PathwayRegistry.PARTY_DUO_BONUS = 0.04 -- +4% Energy Regen & Cooldown Haste within 180 studs (STRICTLY self-only for mutual Ally)
 PathwayRegistry.PARTY_DUO_RANGE = 180
 
 function PathwayRegistry.get(idOrName: string): any?
@@ -76,7 +76,9 @@ function PathwayRegistry.hasDualTagResonance(pathwayId: string?, fruitId: string
 	return false
 end
 
--- Check [+4% PARTY DUO RESONANCE] between two allies' active Pathways
+-- Check [+4% SELF-ONLY DUO RESONANCE] for the evaluating player against one mutual Ally's Pathway.
+-- Zero outgoing buff sharing: each player evaluates independently via AllyService.hasSelfOnlyDuoResonance.
+-- NEVER triggers from enemies or unallied players, and never pushes buffs onto pathwayB's owner.
 function PathwayRegistry.hasPartyDuoResonance(pathwayA: string?, pathwayB: string?): boolean
 	if not pathwayA or not pathwayB then
 		return false

@@ -28,6 +28,14 @@ export type PassiveDef = {
 	rarity: string,
 	color: Color3,
 	desc: string,
+	critBonus: number?,
+	cdMult: number?,
+	lifestealPct: number?,
+	reflectPct: number?,
+	dmgBonus: number?,
+	swimBonus: number?,
+	energyBonus: number?,
+	drBonus: number?,
 }
 
 export type LineageDef = {
@@ -98,14 +106,46 @@ AccessoriesAndPassives.ACCESSORY_ORDER = {
 
 -- #20 Rollable Combat Passives (King Legacy style — rolled with 100 Tarots at #0)
 AccessoriesAndPassives.PASSIVES = {
-	last_stand = { id = "last_stand", name = "Last Stand", rarity = "Rare", color = Color3.fromRGB(255, 82, 82), desc = "Below 20% HP: +28% all attack damage." },
-	swift = { id = "swift", name = "Swift", rarity = "Uncommon", color = Color3.fromRGB(98, 232, 255), desc = "After taking a hit: +35% move speed for 4s." },
-	reflect_strike = { id = "reflect_strike", name = "Reflect Strike", rarity = "Rare", color = Color3.fromRGB(255, 212, 92), desc = "Reflects 12% of incoming damage back to attackers." },
-	nocturne = { id = "nocturne", name = "Nocturne", rarity = "Legendary", color = Color3.fromRGB(168, 102, 255), desc = "Dash (Q) grants +0.35s extra i-frames & bonus damage at Night." },
-	last_breath = { id = "last_breath", name = "Last Breath", rarity = "Mythical", color = Color3.fromRGB(255, 196, 72), desc = "Once per life: lethal blow revives you at 40% HP with a shockwave." },
-	tempest = { id = "tempest", name = "Tempest", rarity = "Rare", color = Color3.fromRGB(72, 186, 255), desc = "M1 finishers trigger a mini lightning burst (+15% bonus DMG)." },
-	stylish_heal = { id = "stylish_heal", name = "Stylish Heal", rarity = "Uncommon", color = Color3.fromRGB(92, 238, 138), desc = "Below 50% HP: +100% passive HP & Energy regeneration." },
-	blasting = { id = "blasting", name = "Blasting", rarity = "Legendary", color = Color3.fromRGB(255, 132, 48), desc = "Skills have a 25% chance to trigger a guard-breaking blast." },
+	last_stand = {
+		id = "last_stand", name = "Last Stand", rarity = "Rare", color = Color3.fromRGB(255, 82, 82),
+		desc = "Below 20% HP: +28% all attack damage.",
+		dmgBonus = 0.28, critBonus = 0.05, drBonus = 0.04,
+	},
+	swift = {
+		id = "swift", name = "Swift", rarity = "Uncommon", color = Color3.fromRGB(98, 232, 255),
+		desc = "After taking a hit: +35% move speed for 4s.",
+		cdMult = 0.94, swimBonus = 6, energyBonus = 40,
+	},
+	reflect_strike = {
+		id = "reflect_strike", name = "Reflect Strike", rarity = "Rare", color = Color3.fromRGB(255, 212, 92),
+		desc = "Reflects 12% of incoming damage back to attackers.",
+		reflectPct = 0.12, drBonus = 0.05,
+	},
+	nocturne = {
+		id = "nocturne", name = "Nocturne", rarity = "Legendary", color = Color3.fromRGB(168, 102, 255),
+		desc = "Dash (Q) grants +0.35s extra i-frames & bonus damage at Night.",
+		dmgBonus = 0.10, critBonus = 0.06, cdMult = 0.92,
+	},
+	last_breath = {
+		id = "last_breath", name = "Last Breath", rarity = "Mythical", color = Color3.fromRGB(255, 196, 72),
+		desc = "Once per life: lethal blow revives you at 40% HP with a shockwave.",
+		drBonus = 0.08, lifestealPct = 0.04, energyBonus = 80,
+	},
+	tempest = {
+		id = "tempest", name = "Tempest", rarity = "Rare", color = Color3.fromRGB(72, 186, 255),
+		desc = "M1 finishers trigger a mini lightning burst (+15% bonus DMG).",
+		dmgBonus = 0.15, critBonus = 0.04, swimBonus = 4,
+	},
+	stylish_heal = {
+		id = "stylish_heal", name = "Stylish Heal", rarity = "Uncommon", color = Color3.fromRGB(92, 238, 138),
+		desc = "Below 50% HP: +100% passive HP & Energy regeneration.",
+		lifestealPct = 0.05, energyBonus = 100,
+	},
+	blasting = {
+		id = "blasting", name = "Blasting", rarity = "Legendary", color = Color3.fromRGB(255, 132, 48),
+		desc = "Skills have a 25% chance to trigger a guard-breaking blast.",
+		dmgBonus = 0.12, critBonus = 0.08, cdMult = 0.95,
+	},
 }
 
 AccessoriesAndPassives.PASSIVE_ORDER = {

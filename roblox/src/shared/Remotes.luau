@@ -26,6 +26,14 @@ local EVENT_NAMES = {
 	"FeatureAction",      -- Client -> Server: EquipAccessory, RollPassive, RollLineage, BuyAuraColor, ClaimDaily, ClaimChest
 	"ServerTicker",       -- Server -> AllClients: Boss kills, Mythical pulls, Wild Fruit Notifier radar
 	"ToastMessage",       -- Server -> Client: { text = string, color = Color3? }
+	"AllyAction",         -- Client -> Server: Invite, Accept, Decline, Unally
+	"AllySync",           -- Server -> Client: Mutual allies list, pending invites, duo resonance flag
+	"TradeAction",        -- Client -> Server: Open, Invite, AcceptInvite, SetOffer, ToggleReady, Confirm, Cancel
+	"TradeSync",          -- Server -> Client: Active trade session state, offers, parity ratio, countdown
+	"FireCannon",         -- Client -> Server: Broadside cannon fire on boat
+	"BoatRepair",         -- Client -> Server: Repair boat hull using Verits (V|)
+	"GrappleCast",        -- Client -> Server: Tingen Harbor Grapple latch / zip validation
+	"GrappleSync",        -- Server -> Client: Replicated grapple beam/latch state
 }
 
 local Remotes = {}

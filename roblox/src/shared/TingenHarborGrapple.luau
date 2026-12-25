@@ -2,7 +2,76 @@
 -- Single Ultra-Cheap High-Effectiveness Grapple: "Tingen Harbor Grapple" (100 Verits V| in Hotbar Slot [3])
 -- Sold on #1 Tethered Docks of Tingen & #0 Sanctuary of the Tarot (no multi-tier grapples, no crafting bench!)
 
-local TingenHarborGrapple = {
+export type GrappleM1Config = {
+	name: string,
+	energyCostTerrain: number,
+	cooldown: number,
+	clawSpeed: number,
+	maxRange: number,
+	crosshairMagnetRadius: number,
+	slingshotMinSpeed: number,
+	slingshotMaxSpeed: number,
+	seawaterRescueGraceSec: number,
+}
+
+export type GrappleZConfig = {
+	name: string,
+	masteryUnlock: number,
+	cooldown: number,
+	energyCost: number,
+	zipSpeed: number,
+	baseDamage: number,
+	inheritsPathwayM1: boolean,
+	forgeSavantBonus: number,
+}
+
+export type GrappleXConfig = {
+	name: string,
+	masteryUnlock: number,
+	cooldown: number,
+	energyCost: number,
+	antiAirYankRange: number,
+	baseDamage: number,
+	guardChip: boolean,
+	inheritsPathwayM1: boolean,
+	forgeSavantBonus: number,
+}
+
+export type GrappleConfig = {
+	id: string,
+	name: string,
+	slot: number,
+	veritPrice: number,
+	sellerIslands: { number },
+	gauntletColor: Color3,
+	spoolAccentColor: Color3,
+	metalness: number,
+	roughness: number,
+	pooledCableSegments: number,
+	serverMaxRange: number,
+	m1: GrappleM1Config,
+	zMove: GrappleZConfig,
+	xMove: GrappleXConfig,
+}
+
+export type GrappleCastAction = "SwingStart" | "SwingEnd" | "ZipBlitz" | "SkySlam"
+
+export type GrappleCastPayload = {
+	action: GrappleCastAction,
+	targetPos: Vector3?,
+	targetUserId: number?,
+	targetModelName: string?,
+}
+
+export type GrappleSyncPayload = {
+	casterUserId: number,
+	action: GrappleCastAction,
+	originPos: Vector3,
+	targetPos: Vector3,
+	active: boolean,
+}
+
+local TingenHarborGrapple: GrappleConfig = {
 	id = "tingen_harbor_grapple",
 	name = "Tingen Harbor Grapple",
 	slot = 3, -- Equips into Slot [3] Auxiliary (Sword / Gun / Tingen Harbor Grapple)
@@ -15,6 +84,7 @@ local TingenHarborGrapple = {
 	metalness = 0.92,
 	roughness = 0.24,
 	pooledCableSegments = 7, -- 6-to-8 pooled 3D braided steel segments (8GB-RAM friendly)
+	serverMaxRange = 245, -- Server-authoritative distance check (240 + 5 tolerance)
 
 	-- M1 Swing / Grapple (0 Energy on Terrain, 1.2s CD)
 	m1 = {

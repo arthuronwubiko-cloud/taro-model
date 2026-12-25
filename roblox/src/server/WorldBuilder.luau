@@ -113,6 +113,325 @@ local function sculptOrganicLobe(parent: Instance, center: Vector3, baseRadius: 
 	core.Shape = Enum.PartType.Cylinder
 end
 
+-- Per-island PointLight budget guard (strictly <= 4 lights per island for 8GB-RAM/mobile FPS)
+local _activeIslandLights = 0
+local MAX_ISLAND_LIGHTS = 4
+
+local function attachBudgetLight(parent: BasePart, color: Color3, range: number, brightness: number)
+	if _activeIslandLights >= MAX_ISLAND_LIGHTS then
+		return
+	end
+	_activeIslandLights += 1
+	local pl = Instance.new("PointLight")
+	pl.Color = color
+	pl.Range = range
+	pl.Brightness = brightness
+	pl.Parent = parent
+end
+
+local function addHangingVines(parent: Instance, anchorPos: Vector3, count: number, spread: number, color: Color3, maxLen: number)
+	for i = 1, count do
+		local frac = if count > 1 then (i - 1) / (count - 1) - 0.5 else 0
+		local len = maxLen * (0.55 + ((i * 37) % 10) * 0.045)
+		local vine = makePart(
+			parent,
+			"HangingVine_" .. tostring(i),
+			Vector3.new(0.45, len, 0.35),
+			CFrame.new(anchorPos + Vector3.new(frac * spread, -len * 0.5, 0)),
+			color,
+			Enum.Material.Grass
+		)
+		vine.CanCollide = false
+		vine.CastShadow = false
+	end
+end
+
+local function addBridgeSpan(parent: Instance, name: string, posA: Vector3, posB: Vector3, width: number, isGlowing: boolean)
+	local delta = posB - posA
+	local length = delta.Magnitude
+	if length < 1 then
+		return
+	end
+	local mid = (posA + posB) * 0.5
+	local cf = CFrame.lookAt(mid, posB)
+	local deck = makePart(
+		parent,
+		name,
+		Vector3.new(width, 1.3, length),
+		cf,
+		if isGlowing then Color3.fromRGB(168, 224, 248) else Color3.fromRGB(118, 84, 52),
+		if isGlowing then Enum.Material.Neon else Enum.Material.WoodPlanks
+	)
+	if isGlowing then
+		deck.Transparency = 0.25
+	end
+	-- Rope/rune side rails
+	for _, side in ipairs({ -1, 1 }) do
+		local rail = makePart(
+			parent,
+			name .. "_Rail",
+			Vector3.new(0.45, 0.45, length),
+			cf * CFrame.new(side * (width * 0.46), 2.2, 0),
+			if isGlowing then Color3.fromRGB(110, 238, 255) else Color3.fromRGB(156, 128, 84),
+			if isGlowing then Enum.Material.Neon else Enum.Material.Fabric
+		)
+		rail.CanCollide = false
+		rail.CastShadow = false
+	end
+end
+
+-- Branch ALL 6 IslandShape layouts while preserving TownPlaza, Dock, HomePointAnchor, and BossRidge coordinates
+local function buildIslandShape(parent: Instance, isl: Islands.IslandDef)
+	local toCenter = Vector3.new(-isl.center.X, 0, -isl.center.Z)
+	local dockDir = if toCenter.Magnitude > 1 then toCenter.Unit else Vector3.new(0, 0, -1)
+	local backDir = -dockDir
+	local rightDir = Vector3.new(-dockDir.Z, 0, dockDir.X)
+	local r = isl.radius
+	local cliffColor = isl.shoreColor:Lerp(Color3.fromRGB(54, 58, 66), 0.45)
+
+	if isl.shape == "CrescentLagoon" then
+		-- 3 overlapping curved lobes (~200 deg arc) wrapping a shallow turquoise cove
+		local leftLobe = isl.center + backDir * (r * 0.12) - rightDir * (r * 0.50)
+		local rearLobe = isl.center + backDir * (r * 0.44)
+		local rightLobe = isl.center + backDir * (r * 0.12) + rightDir * (r * 0.50)
+		sculptOrganicLobe(parent, leftLobe, r * 0.62, isl.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
+		sculptOrganicLobe(parent, rearLobe, r * 0.66, isl.seed + 5, isl.topColor, isl.shoreColor, isl.topMaterial)
+		sculptOrganicLobe(parent, rightLobe, r * 0.62, isl.seed + 11, isl.topColor, isl.shoreColor, isl.topMaterial)
+		-- Shallow turquoise cove lagoon disc + reef accents
+		local coveCenter = isl.center + dockDir * (r * 0.08)
+		local cove = makePart(
+			parent,
+			"LagoonCoveWater",
+			Vector3.new(1.2, r * 0.68, r * 0.68),
+			CFrame.new(coveCenter + Vector3.new(0, -1.6, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(52, 186, 198),
+			Enum.Material.Ice
+		)
+		cove.Shape = Enum.PartType.Cylinder
+		cove.Transparency = 0.35
+		cove.CanCollide = false
+		cove.CastShadow = false
+		-- Solid front apron so Sanctuary Plaza / TownPlaza / Dock stay solidly supported
+		local frontPad = makePart(
+			parent,
+			"CrescentDockApron",
+			Vector3.new(4.6, r * 1.18, r * 1.18),
+			CFrame.new(isl.center + dockDir * (r * 0.34)) * CFrame.Angles(0, 0, math.rad(90)),
+			isl.topColor,
+			isl.topMaterial
+		)
+		frontPad.Shape = Enum.PartType.Cylinder
+		if isl.index == 0 then
+			local hubFloor = makePart(
+				parent,
+				"SanctuaryLagoonSupport",
+				Vector3.new(4.6, 128, 128),
+				CFrame.new(isl.center) * CFrame.Angles(0, 0, math.rad(90)),
+				isl.topColor,
+				isl.topMaterial
+			)
+			hubFloor.Shape = Enum.PartType.Cylinder
+		end
+
+	elseif isl.shape == "ChainedIslets" then
+		-- Central hub lobe + 3 satellite islets linked by wooden plank/rope bridges
+		sculptOrganicLobe(parent, isl.center, r * 0.88, isl.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
+		local satellites = {
+			{ offset = rightDir * (r * 0.86) + backDir * (r * 0.24), rad = r * 0.42, seed = 11 },
+			{ offset = -rightDir * (r * 0.82) - backDir * (r * 0.16), rad = r * 0.38, seed = 19 },
+			{ offset = backDir * (r * 0.90) + rightDir * (r * 0.18), rad = r * 0.34, seed = 29 },
+		}
+		for idx, sat in ipairs(satellites) do
+			local satCenter = isl.center + sat.offset
+			sculptOrganicLobe(parent, satCenter, sat.rad, isl.seed + sat.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
+			local dir = sat.offset.Unit
+			local bridgeA = isl.center + dir * (r * 0.56) + Vector3.new(0, 2.8, 0)
+			local bridgeB = satCenter - dir * (sat.rad * 0.56) + Vector3.new(0, 2.8, 0)
+			addBridgeSpan(parent, "IsletBridge_" .. tostring(idx), bridgeA, bridgeB, 8.5, false)
+		end
+
+	elseif isl.shape == "JaggedPeninsula" then
+		-- 4 tapering ridge lobes stepping down toward the dock tip with steep cliff flanks
+		local tiers = {
+			{ dist = -0.34, rad = 0.78, y = 1.6, seed = 0 },
+			{ dist = -0.02, rad = 0.68, y = 0.9, seed = 7 },
+			{ dist = 0.28, rad = 0.58, y = 0.3, seed = 13 },
+			{ dist = 0.54, rad = 0.46, y = 0.0, seed = 21 },
+		}
+		for idx, tier in ipairs(tiers) do
+			local pos = isl.center + dockDir * (r * tier.dist) + Vector3.new(0, tier.y, 0)
+			sculptOrganicLobe(parent, pos, r * tier.rad, isl.seed + tier.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
+			if idx <= 3 then
+				for _, side in ipairs({ -1, 1 }) do
+					local flankPos = pos + rightDir * (side * r * tier.rad * 0.62) + Vector3.new(0, 5.5 + (4 - idx) * 2.5, 0)
+					local flank = makePart(
+						parent,
+						"PeninsulaFlank_" .. tostring(idx) .. "_" .. tostring(side),
+						Vector3.new(12 + (4 - idx) * 3.5, 16, 12),
+						CFrame.lookAt(flankPos, flankPos + dockDir) * CFrame.Angles(math.rad((idx % 2) * 5), side * math.rad(14), 0),
+						cliffColor,
+						Enum.Material.Slate
+					)
+					flank.CastShadow = true
+				end
+			end
+		end
+
+	elseif isl.shape == "SplitGorge" then
+		-- Twin elevated cliff halves with central gorge + GorgeBridge + stone arch
+		sculptOrganicLobe(parent, isl.center - rightDir * (r * 0.45), r * 0.65, isl.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
+		sculptOrganicLobe(parent, isl.center + rightDir * (r * 0.45), r * 0.65, isl.seed + 7, isl.topColor, isl.shoreColor, isl.topMaterial)
+		-- Central gorge bridge with rope rails
+		addBridgeSpan(
+			parent,
+			"GorgeBridge",
+			isl.center - rightDir * (r * 0.30) + Vector3.new(0, 3.0, 0),
+			isl.center + rightDir * (r * 0.30) + Vector3.new(0, 3.0, 0),
+			14,
+			false
+		)
+		-- Stone arch spanning above the gorge
+		local archCenter = isl.center + backDir * (r * 0.14)
+		for _, side in ipairs({ -1, 1 }) do
+			makePart(
+				parent,
+				"GorgeArchPillar_" .. tostring(side),
+				Vector3.new(9, 28, 12),
+				CFrame.lookAt(archCenter + rightDir * (side * r * 0.24) + Vector3.new(0, 12, 0), archCenter + dockDir * 10 + Vector3.new(0, 12, 0)),
+				cliffColor,
+				Enum.Material.Slate
+			)
+		end
+		makePart(
+			parent,
+			"GorgeStoneArch",
+			Vector3.new(r * 0.56, 6.5, 11),
+			CFrame.lookAt(archCenter + Vector3.new(0, 26, 0), archCenter + dockDir * 10 + Vector3.new(0, 26, 0)),
+			cliffColor,
+			Enum.Material.Slate
+		)
+		-- Front causeway support under TownPlaza
+		local plazaSupport = makePart(
+			parent,
+			"GorgePlazaPad",
+			Vector3.new(4.6, 62, 62),
+			CFrame.new(isl.center + dockDir * (r * 0.44)) * CFrame.Angles(0, 0, math.rad(90)),
+			isl.topColor,
+			isl.topMaterial
+		)
+		plazaSupport.Shape = Enum.PartType.Cylinder
+
+	elseif isl.shape == "RingAtoll" then
+		-- 7 rim lobes enclosing a sunken central boss basin + causeway from dock
+		local rimCount = 7
+		for i = 1, rimCount do
+			local ang = (i / rimCount) * math.pi * 2
+			local rimPos = isl.center + Vector3.new(math.cos(ang) * (r * 0.60), 0.6, math.sin(ang) * (r * 0.60))
+			sculptOrganicLobe(parent, rimPos, r * 0.44, isl.seed + i * 5, isl.topColor, isl.shoreColor, isl.topMaterial)
+		end
+		-- Sunken basin floor disk
+		local basinFloor = makePart(
+			parent,
+			"AtollBasinFloor",
+			Vector3.new(2.4, r * 0.78, r * 0.78),
+			CFrame.new(isl.center + Vector3.new(0, -1.2, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			isl.shoreColor,
+			Enum.Material.Sand
+		)
+		basinFloor.Shape = Enum.PartType.Cylinder
+		-- Shallow turquoise basin rim ring
+		local basinWater = makePart(
+			parent,
+			"AtollBasinWater",
+			Vector3.new(0.8, r * 0.56, r * 0.56),
+			CFrame.new(isl.center + Vector3.new(0, -0.2, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(48, 178, 198),
+			Enum.Material.Ice
+		)
+		basinWater.Shape = Enum.PartType.Cylinder
+		basinWater.Transparency = 0.42
+		basinWater.CanCollide = false
+		basinWater.CastShadow = false
+		-- Solid front apron so TownPlaza & Dock sit solidly on land
+		local frontApron = makePart(
+			parent,
+			"AtollPlazaPad",
+			Vector3.new(4.6, 66, 66),
+			CFrame.new(isl.center + dockDir * (r * 0.44)) * CFrame.Angles(0, 0, math.rad(90)),
+			isl.topColor,
+			isl.topMaterial
+		)
+		frontApron.Shape = Enum.PartType.Cylinder
+
+	elseif isl.shape == "FloatingArchipelago" then
+		-- Elevated central sky plateau (Y = +18) with tapered basalt underside spikes + 4 satellite sky-rocks
+		local skyElev = 18
+		sculptOrganicLobe(parent, isl.center + Vector3.new(0, skyElev, 0), r * 0.78, isl.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
+		-- Tapered basalt underside spikes
+		for i = 1, 5 do
+			local ang = (i / 5) * math.pi * 2 + 0.3
+			local spikeDist = if i == 1 then 0 else r * 0.34
+			local spikeH = if i == 1 then 34 else 22 + (i % 3) * 6
+			local spikeW = if i == 1 then r * 0.48 else r * 0.24
+			local spikePos = isl.center + Vector3.new(math.cos(ang) * spikeDist, skyElev - spikeH * 0.5 - 1.5, math.sin(ang) * spikeDist)
+			local spike = makePart(
+				parent,
+				"FloatingUndersideSpike_" .. tostring(i),
+				Vector3.new(spikeW, spikeH, spikeW),
+				CFrame.new(spikePos) * CFrame.Angles(math.rad((i % 2) * 8), ang, math.rad(180)),
+				Color3.fromRGB(46, 44, 54),
+				Enum.Material.Basalt
+			)
+			spike.CastShadow = false
+		end
+		-- 4 satellite sky-rocks + glowing stepping bridges
+		local skySats = {
+			{ offset = rightDir * (r * 0.92) + Vector3.new(0, skyElev + 4, 0), rad = r * 0.30, seed = 31 },
+			{ offset = -rightDir * (r * 0.88) + Vector3.new(0, skyElev - 3, 0), rad = r * 0.28, seed = 37 },
+			{ offset = backDir * (r * 0.86) + rightDir * (r * 0.24) + Vector3.new(0, skyElev + 6, 0), rad = r * 0.26, seed = 41 },
+			{ offset = backDir * (r * 0.72) - rightDir * (r * 0.42) + Vector3.new(0, skyElev + 2, 0), rad = r * 0.24, seed = 47 },
+		}
+		for idx, sat in ipairs(skySats) do
+			local satCenter = isl.center + sat.offset
+			sculptOrganicLobe(parent, satCenter, sat.rad, isl.seed + sat.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
+			local dir = Vector3.new(sat.offset.X, 0, sat.offset.Z).Unit
+			local bridgeA = isl.center + dir * (r * 0.50) + Vector3.new(0, skyElev + 2.6, 0)
+			local bridgeB = satCenter - dir * (sat.rad * 0.50) + Vector3.new(0, 2.6, 0)
+			addBridgeSpan(parent, "SkyStepBridge_" .. tostring(idx), bridgeA, bridgeB, 7.5, true)
+		end
+		-- Accessible lower dock landing ledge + TownPlaza support + ascending stairway to sky plateau
+		local landingCenter = isl.center + dockDir * (r * 0.56)
+		sculptOrganicLobe(parent, landingCenter, r * 0.52, isl.seed + 53, isl.topColor, isl.shoreColor, isl.topMaterial)
+		local stairStart = landingCenter + backDir * (r * 0.16)
+		local stairEnd = isl.center + dockDir * (r * 0.18)
+		local stairSteps = 10
+		for step = 1, stairSteps do
+			local frac = (step - 1) / (stairSteps - 1)
+			local stepPos = stairStart:Lerp(stairEnd, frac) + Vector3.new(0, 2.2 + frac * skyElev, 0)
+			makePart(
+				parent,
+				"SkyStair_" .. tostring(step),
+				Vector3.new(12, 1.6, 4.2),
+				CFrame.lookAt(stepPos, stairEnd + Vector3.new(0, stepPos.Y - isl.center.Y, 0)),
+				Color3.fromRGB(192, 188, 206),
+				Enum.Material.Marble
+			)
+		end
+		-- Lower flat support ring so dock / pier / TownPlaza stay grounded
+		local dockGround = makePart(
+			parent,
+			"FloatingDockGround",
+			Vector3.new(4.6, r * 1.12, r * 1.12),
+			CFrame.new(isl.center + dockDir * (r * 0.42)) * CFrame.Angles(0, 0, math.rad(90)),
+			isl.topColor,
+			isl.topMaterial
+		)
+		dockGround.Shape = Enum.PartType.Cylinder
+	else
+		sculptOrganicLobe(parent, isl.center, r, isl.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
+	end
+end
+
 -- Add Blox-Fruits-style stepped hills, cliff ridges, boss plateau, stone stairs & coastal boulders
 local function addTerrainHillsAndCliffs(parent: Instance, isl: Islands.IslandDef)
 	local r = isl.radius
@@ -162,7 +481,8 @@ local function addTerrainHillsAndCliffs(parent: Instance, isl: Islands.IslandDef
 			)
 		end
 
-		-- Twin scenic side cliffs flanking the ridge
+		-- Twin scenic side cliffs flanking the ridge + hanging cliff vines
+		local vineColor = Color3.fromRGB(52, 118, 62)
 		for _, side in ipairs({ -1, 1 }) do
 			local hillPos = isl.center + backDir * (r * 0.28) + rightDir * (side * r * 0.52)
 			local hill = makePart(
@@ -183,10 +503,13 @@ local function addTerrainHillsAndCliffs(parent: Instance, isl: Islands.IslandDef
 				isl.topMaterial
 			)
 			cap.Shape = Enum.PartType.Cylinder
+			if isl.index ~= 7 and isl.index ~= 13 and isl.index ~= 14 then
+				addHangingVines(parent, hillPos + dockDir * (r * 0.17) + Vector3.new(0, 16.8, 0), 3, 12, vineColor, 9)
+			end
 		end
 	end
 
-	-- Scattered coastal & hillside rock boulders
+	-- Scattered coastal & hillside rock boulders (clustered low-poly Slate)
 	for i = 1, 8 do
 		local ang = (i / 8) * math.pi * 2 + (isl.seed * 0.31)
 		local dist = r * (0.58 + (i % 3) * 0.11)
@@ -201,11 +524,12 @@ local function addTerrainHillsAndCliffs(parent: Instance, isl: Islands.IslandDef
 			Enum.Material.Slate
 		)
 		rock.Shape = Enum.PartType.Ball
+		rock.CastShadow = false
 	end
 end
 
 -- =========================================================================
--- 2. LUSH MULTI-PART TREES & FRUIT SPAWN TREES
+-- 2. STYLIZED BIOME FOLIAGE, SHRUBS & FRUIT SPAWN TREES (8GB-RAM FPS BUDGET)
 -- =========================================================================
 local function getBiomeLeafColor(isl: Islands.IslandDef): Color3
 	if isl.index == 0 then return Color3.fromRGB(64, 152, 92)
@@ -220,36 +544,206 @@ local function getBiomeLeafColor(isl: Islands.IslandDef): Color3
 	end
 end
 
-local function addScenicTree(parent: Instance, pos: Vector3, leafColor: Color3, scale: number)
+local function addScenicTree(parent: Instance, pos: Vector3, leafColor: Color3, scale: number, islIndex: number?)
 	local s = scale
-	local trunk = makePart(
-		parent,
-		"TreeTrunk",
-		Vector3.new(2.2 * s, 12 * s, 2.2 * s),
-		CFrame.new(pos + Vector3.new(0, 6 * s, 0)),
-		Color3.fromRGB(98, 64, 38),
-		Enum.Material.Wood
-	)
-	trunk.Shape = Enum.PartType.Cylinder
-	trunk.CFrame = CFrame.new(pos + Vector3.new(0, 6 * s, 0)) * CFrame.Angles(0, 0, math.rad(90))
-	trunk.Size = Vector3.new(12 * s, 2.3 * s, 2.3 * s)
+	local idx = islIndex or 0
 
-	-- Layered 3-cluster Blox-Fruits-style foliage canopy
-	local mainCanopy = makePart(parent, "TreeCanopyMain", Vector3.new(11 * s, 7.5 * s, 11 * s), CFrame.new(pos + Vector3.new(0, 12.5 * s, 0)), leafColor, Enum.Material.Grass)
-	mainCanopy.Shape = Enum.PartType.Ball
-	local topCanopy = makePart(parent, "TreeCanopyTop", Vector3.new(7.5 * s, 5.5 * s, 7.5 * s), CFrame.new(pos + Vector3.new(0, 16.5 * s, 0)), leafColor:Lerp(Color3.new(1, 1, 1), 0.14), Enum.Material.Grass)
-	topCanopy.Shape = Enum.PartType.Ball
-	local sideCanopy = makePart(parent, "TreeCanopySide", Vector3.new(7 * s, 5.5 * s, 7 * s), CFrame.new(pos + Vector3.new(3.2 * s, 11.5 * s, 2.2 * s)), leafColor:Lerp(Color3.new(0, 0, 0), 0.08), Enum.Material.Grass)
-	sideCanopy.Shape = Enum.PartType.Ball
+	if idx == 7 then
+		-- Oasis Palm: 3-segment curved trunk + 5 angled flat frond slabs
+		local cur = pos
+		local lean = Vector3.new(1.1 * s, 0, 0.5 * s)
+		for seg = 1, 3 do
+			local nextPos = cur + Vector3.new(0, 4.2 * s, 0) + lean * (seg * 0.45)
+			local segPart = makePart(
+				parent,
+				"PalmTrunk",
+				Vector3.new(1.8 * s, 4.6 * s, 1.8 * s),
+				CFrame.lookAt((cur + nextPos) * 0.5, nextPos) * CFrame.Angles(math.rad(90), 0, 0),
+				Color3.fromRGB(122, 86, 52),
+				Enum.Material.Wood
+			)
+			segPart.CastShadow = false
+			cur = nextPos
+		end
+		for f = 1, 5 do
+			local ang = (f / 5) * math.pi * 2
+			local frond = makePart(
+				parent,
+				"PalmFrond",
+				Vector3.new(2.2 * s, 0.45 * s, 7.6 * s),
+				CFrame.new(cur) * CFrame.Angles(0, ang, 0) * CFrame.new(0, 0.2 * s, -3.4 * s) * CFrame.Angles(math.rad(-22), 0, 0),
+				leafColor,
+				Enum.Material.Grass
+			)
+			frond.CanCollide = false
+			frond.CastShadow = false
+		end
+
+	elseif idx == 14 then
+		-- Frost Pine: stacked tapering tiers + snow cap
+		local trunk = makePart(
+			parent,
+			"PineTrunk",
+			Vector3.new(10 * s, 2.0 * s, 2.0 * s),
+			CFrame.new(pos + Vector3.new(0, 5 * s, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(68, 52, 42),
+			Enum.Material.Wood
+		)
+		trunk.Shape = Enum.PartType.Cylinder
+		local tiers = {
+			{ y = 7.5, w = 9.5, h = 3.2, col = Color3.fromRGB(58, 108, 118) },
+			{ y = 11.2, w = 7.2, h = 3.2, col = Color3.fromRGB(78, 138, 152) },
+			{ y = 14.5, w = 4.6, h = 3.0, col = leafColor },
+		}
+		for _, t in ipairs(tiers) do
+			local tier = makePart(
+				parent,
+				"PineTier",
+				Vector3.new(t.h * s, t.w * s, t.w * s),
+				CFrame.new(pos + Vector3.new(0, t.y * s, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+				t.col,
+				Enum.Material.Grass
+			)
+			tier.Shape = Enum.PartType.Cylinder
+			tier.CastShadow = false
+		end
+
+	elseif idx == 18 then
+		-- Cherry Blossom: dark gnarled tilted trunk + wide pastel-pink tiered canopy clusters
+		local trunk = makePart(
+			parent,
+			"SakuraTrunk",
+			Vector3.new(12.5 * s, 2.2 * s, 2.2 * s),
+			CFrame.new(pos + Vector3.new(0.4 * s, 5.8 * s, 0)) * CFrame.Angles(0, 0, math.rad(82)),
+			Color3.fromRGB(62, 42, 44),
+			Enum.Material.Wood
+		)
+		trunk.Shape = Enum.PartType.Cylinder
+		local clusters = {
+			{ off = Vector3.new(0.8, 12.2, 0), sz = Vector3.new(13.5, 4.6, 12.5), tint = 0.0 },
+			{ off = Vector3.new(-3.8, 11.2, 2.4), sz = Vector3.new(9.2, 3.8, 8.8), tint = 0.16 },
+			{ off = Vector3.new(4.2, 13.6, -1.8), sz = Vector3.new(8.6, 3.6, 8.4), tint = 0.25 },
+		}
+		for _, c in ipairs(clusters) do
+			local part = makePart(
+				parent,
+				"SakuraCanopy",
+				c.sz * s,
+				CFrame.new(pos + c.off * s),
+				leafColor:Lerp(Color3.fromRGB(255, 232, 242), c.tint),
+				Enum.Material.Grass
+			)
+			part.Shape = Enum.PartType.Ball
+			part.CastShadow = false
+		end
+
+	elseif idx == 13 or idx == 19 then
+		-- Volcanic / Biolume Crystal Spore Tree: twisted Basalt branch + glowing spore cap (no PointLight spam!)
+		local trunk = makePart(
+			parent,
+			"SporeTrunk",
+			Vector3.new(2.0 * s, 11 * s, 2.0 * s),
+			CFrame.new(pos + Vector3.new(0, 5.2 * s, 0)) * CFrame.Angles(math.rad(10), 0, math.rad(-8)),
+			Color3.fromRGB(44, 38, 48),
+			Enum.Material.Basalt
+		)
+		local branch = makePart(
+			parent,
+			"SporeBranch",
+			Vector3.new(1.2 * s, 6.5 * s, 1.2 * s),
+			CFrame.new(pos + Vector3.new(2.2 * s, 8.5 * s, 0.8 * s)) * CFrame.Angles(0, 0, math.rad(-32)),
+			Color3.fromRGB(44, 38, 48),
+			Enum.Material.Basalt
+		)
+		branch.CastShadow = false
+		local cap = makePart(
+			parent,
+			"SporeCap",
+			Vector3.new(8.5 * s, 3.6 * s, 8.5 * s),
+			CFrame.new(pos + Vector3.new(-0.4 * s, 11.8 * s, 0)),
+			leafColor,
+			Enum.Material.Neon
+		)
+		cap.Shape = Enum.PartType.Ball
+		cap.Transparency = 0.18
+		cap.CastShadow = false
+		local sideCap = makePart(
+			parent,
+			"SporeCapSmall",
+			Vector3.new(4.8 * s, 2.6 * s, 4.8 * s),
+			CFrame.new(pos + Vector3.new(4.2 * s, 11.2 * s, 1.2 * s)),
+			leafColor:Lerp(Color3.new(1, 1, 1), 0.2),
+			Enum.Material.Neon
+		)
+		sideCap.Shape = Enum.PartType.Ball
+		sideCap.Transparency = 0.22
+		sideCap.CastShadow = false
+
+	else
+		-- Temperate / Sanctuary: tilted trunk + 3 offset rounded clusters (CastShadow = false on leaves)
+		local tilt = if (math.floor(pos.X + pos.Z) % 2 == 0) then 84 else 96
+		local trunk = makePart(
+			parent,
+			"TreeTrunk",
+			Vector3.new(12 * s, 2.3 * s, 2.3 * s),
+			CFrame.new(pos + Vector3.new(0, 6 * s, 0)) * CFrame.Angles(0, 0, math.rad(tilt)),
+			Color3.fromRGB(98, 64, 38),
+			Enum.Material.Wood
+		)
+		trunk.Shape = Enum.PartType.Cylinder
+
+		local mainCanopy = makePart(parent, "TreeCanopyMain", Vector3.new(11 * s, 7.5 * s, 11 * s), CFrame.new(pos + Vector3.new(0, 12.5 * s, 0)), leafColor, Enum.Material.Grass)
+		mainCanopy.Shape = Enum.PartType.Ball
+		mainCanopy.CastShadow = false
+		local topCanopy = makePart(parent, "TreeCanopyTop", Vector3.new(7.5 * s, 5.5 * s, 7.5 * s), CFrame.new(pos + Vector3.new(0, 16.5 * s, 0)), leafColor:Lerp(Color3.new(1, 1, 1), 0.14), Enum.Material.Grass)
+		topCanopy.Shape = Enum.PartType.Ball
+		topCanopy.CastShadow = false
+		local sideCanopy = makePart(parent, "TreeCanopySide", Vector3.new(7 * s, 5.5 * s, 7 * s), CFrame.new(pos + Vector3.new(3.2 * s, 11.5 * s, 2.2 * s)), leafColor:Lerp(Color3.new(0, 0, 0), 0.08), Enum.Material.Grass)
+		sideCanopy.Shape = Enum.PartType.Ball
+		sideCanopy.CastShadow = false
+	end
+end
+
+-- Low biome shrubs + clustered Slate outcrop rocks (zero physics, CastShadow = false)
+local function addBiomeFloraProps(parent: Instance, isl: Islands.IslandDef, groundY: number, avoidPos: Vector3)
+	local leafCol = getBiomeLeafColor(isl)
+	local rockCol = isl.shoreColor:Lerp(Color3.fromRGB(68, 72, 82), 0.5)
+	for i = 1, 6 do
+		local ang = (i / 6) * math.pi * 2 + (isl.seed * 0.43)
+		local dist = isl.radius * (0.42 + (i % 3) * 0.13)
+		local p = isl.center + Vector3.new(math.cos(ang) * dist, groundY + 1.0, math.sin(ang) * dist)
+		if (p - avoidPos).Magnitude > 22 then
+			local bush = makePart(parent, "BiomeShrub_" .. tostring(i), Vector3.new(4.2, 2.6, 3.8), CFrame.new(p), leafCol:Lerp(Color3.fromRGB(28, 34, 24), 0.18), Enum.Material.Grass)
+			bush.Shape = Enum.PartType.Ball
+			bush.CanCollide = false
+			bush.CastShadow = false
+			local bushSub = makePart(parent, "BiomeShrubB_" .. tostring(i), Vector3.new(2.8, 2.0, 2.6), CFrame.new(p + Vector3.new(2.0, -0.3, 1.2)), leafCol, Enum.Material.Grass)
+			bushSub.Shape = Enum.PartType.Ball
+			bushSub.CanCollide = false
+			bushSub.CastShadow = false
+		end
+	end
+	for i = 1, 4 do
+		local ang = (i / 4) * math.pi * 2 + (isl.seed * 0.67)
+		local dist = isl.radius * (0.48 + (i % 2) * 0.14)
+		local rp = isl.center + Vector3.new(math.cos(ang) * dist, groundY + 0.9, math.sin(ang) * dist)
+		if (rp - avoidPos).Magnitude > 24 then
+			local r1 = makePart(parent, "SlateOutcrop_" .. tostring(i), Vector3.new(3.8, 2.4, 3.2), CFrame.new(rp) * CFrame.Angles(0, ang, math.rad(12)), rockCol, Enum.Material.Slate)
+			r1.CastShadow = false
+			local r2 = makePart(parent, "SlateOutcropB_" .. tostring(i), Vector3.new(2.4, 1.8, 2.2), CFrame.new(rp + Vector3.new(1.8, -0.3, -1.0)) * CFrame.Angles(0, ang + 0.6, math.rad(-8)), rockCol, Enum.Material.Slate)
+			r2.CastShadow = false
+		end
+	end
 end
 
 -- Build a FruitSpawnTree (tagged for WildFruitTreeService 3/day spawner, max 1 fruit per tree)
-local function addFruitTree(parent: Instance, pos: Vector3, leafColor: Color3)
-	addScenicTree(parent, pos, leafColor, 1.15)
+local function addFruitTree(parent: Instance, pos: Vector3, leafColor: Color3, islIndex: number?)
+	addScenicTree(parent, pos, leafColor, 1.15, islIndex)
 	local marker = makePart(parent, "FruitSpawnTree", Vector3.new(13, 8.5, 13), CFrame.new(pos + Vector3.new(0, 14.5, 0)), leafColor, Enum.Material.Grass)
 	marker.Shape = Enum.PartType.Ball
 	marker.Transparency = 1
 	marker.CanCollide = false
+	marker.CastShadow = false
 	CollectionService:AddTag(marker, "FruitSpawnTree")
 	table.insert(WorldBuilder.FRUIT_SPAWN_TREES, pos + Vector3.new(0, 2.6, 0))
 end
@@ -302,11 +796,7 @@ end
 local function addStreetLamp(parent: Instance, pos: Vector3, glowColor: Color3)
 	makePart(parent, "LampPost", Vector3.new(0.7, 11, 0.7), CFrame.new(pos + Vector3.new(0, 5.5, 0)), Color3.fromRGB(42, 46, 54), Enum.Material.Metal)
 	local bulb = makePart(parent, "LampBulb", Vector3.new(1.8, 2.0, 1.8), CFrame.new(pos + Vector3.new(0, 11.4, 0)), glowColor, Enum.Material.Neon)
-	local pl = Instance.new("PointLight")
-	pl.Color = glowColor
-	pl.Range = 28
-	pl.Brightness = 1.6
-	pl.Parent = bulb
+	attachBudgetLight(bulb, glowColor, 28, 1.6)
 end
 
 local function addWatchtower(parent: Instance, cf: CFrame, wallColor: Color3, accentColor: Color3)
@@ -376,17 +866,18 @@ local function populateIslandTownAndNature(folder: Instance, isl: Islands.Island
 		makePart(folder, "HarborCrate_" .. tostring(c), Vector3.new(3.0, 3.0, 3.0), CFrame.new(cratePos) * CFrame.Angles(0, c * 0.4, 0), Color3.fromRGB(128, 88, 52), Enum.Material.WoodPlanks)
 	end
 
-	-- 10 Lush Scenic Trees around the island perimeter + 2 Tagged FruitSpawnTrees
+	-- 10 Lush Biome-Styled Scenic Trees around the island perimeter + 2 Tagged FruitSpawnTrees
 	for t = 1, 10 do
 		local ang = (t / 10) * math.pi * 2 + (isl.seed * 0.19)
 		local dist = r * (0.55 + (t % 2) * 0.16)
 		local tPos = isl.center + Vector3.new(math.cos(ang) * dist, groundY, math.sin(ang) * dist)
 		if (tPos - plazaPos).Magnitude > 26 then
-			addScenicTree(folder, tPos, leafCol, 0.9 + (t % 3) * 0.18)
+			addScenicTree(folder, tPos, leafCol, 0.9 + (t % 3) * 0.18, isl.index)
 		end
 	end
-	addFruitTree(folder, isl.center + rightDir * (r * 0.56) + Vector3.new(0, groundY, 0), leafCol)
-	addFruitTree(folder, isl.center - rightDir * (r * 0.56) + Vector3.new(0, groundY, 0), leafCol)
+	addFruitTree(folder, isl.center + rightDir * (r * 0.56) + Vector3.new(0, groundY, 0), leafCol, isl.index)
+	addFruitTree(folder, isl.center - rightDir * (r * 0.56) + Vector3.new(0, groundY, 0), leafCol, isl.index)
+	addBiomeFloraProps(folder, isl, groundY, plazaPos)
 
 	-- #3 Interactive Hidden Treasure Chests (Bronze / Silver / Gold — respawn on timer!)
 	local chestTiers = {
@@ -442,18 +933,67 @@ end
 -- =========================================================================
 -- 4. SELECTIVE CAVES & WALK-THROUGH FAKE WALL CHAMBERS
 -- =========================================================================
-local function addSelectiveCave(parent: Instance, center: Vector3, radius: number, rockColor: Color3, accentColor: Color3)
+local function addSelectiveCave(parent: Instance, isl: Islands.IslandDef)
+	local center = isl.center
+	local radius = isl.radius
+	local rockColor = isl.shoreColor
+	local accentColor = isl.accentColor
 	local cavePos = center + Vector3.new(radius * 0.42, 3, -radius * 0.35)
 	makePart(parent, "CaveArchLeft", Vector3.new(6, 16, 18), CFrame.new(cavePos + Vector3.new(-8, 6, 0)), rockColor, Enum.Material.Slate)
 	makePart(parent, "CaveArchRight", Vector3.new(6, 16, 18), CFrame.new(cavePos + Vector3.new(8, 6, 0)), rockColor, Enum.Material.Slate)
 	makePart(parent, "CaveRoof", Vector3.new(22, 5, 20), CFrame.new(cavePos + Vector3.new(0, 15, 0)), rockColor, Enum.Material.Slate)
 	makePart(parent, "CaveBack", Vector3.new(22, 16, 4), CFrame.new(cavePos + Vector3.new(0, 6, -9)), rockColor, Enum.Material.Slate)
-	local crystal = makePart(parent, "CaveCrystal", Vector3.new(2.4, 5.5, 2.4), CFrame.new(cavePos + Vector3.new(0, 2.8, -4)), accentColor, Enum.Material.Neon)
-	local pl = Instance.new("PointLight")
-	pl.Color = accentColor
-	pl.Range = 28
-	pl.Brightness = 2
-	pl.Parent = crystal
+
+	-- Glowing central crystal + stalagmite clusters inside the cave
+	local crystal = makePart(parent, "CaveCrystal", Vector3.new(2.4, 5.5, 2.4), CFrame.new(cavePos + Vector3.new(0, 2.8, -5.5)), accentColor, Enum.Material.Neon)
+	attachBudgetLight(crystal, accentColor, 28, 2.0)
+	local stalagmites = {
+		{ off = Vector3.new(-4.2, 2.0, -5.0), sz = Vector3.new(1.8, 4.4, 1.8), tilt = 12 },
+		{ off = Vector3.new(4.4, 2.4, -4.5), sz = Vector3.new(2.0, 5.2, 2.0), tilt = -14 },
+		{ off = Vector3.new(-3.6, 1.4, 2.2), sz = Vector3.new(1.4, 3.0, 1.4), tilt = 8 },
+	}
+	for sIdx, st in ipairs(stalagmites) do
+		local sm = makePart(parent, "CaveStalagmite_" .. tostring(sIdx), st.sz, CFrame.new(cavePos + st.off) * CFrame.Angles(0, sIdx * 0.8, math.rad(st.tilt)), accentColor, Enum.Material.Neon)
+		sm.Transparency = 0.2
+		sm.CastShadow = false
+	end
+
+	-- Hanging vines framing the cave mouth (zero collision, no shadows)
+	addHangingVines(parent, cavePos + Vector3.new(0, 12.6, 9.2), 4, 10, Color3.fromRGB(48, 112, 62), 6.2)
+
+	-- Rewarding hidden crystal chest inside each of the 7 selective caves
+	local caveVerits = 1600 + isl.index * 520
+	local caveTarots = 12 + isl.index
+	local chestPos = cavePos + Vector3.new(0, 1.2, -1.5)
+	local chest = makePart(parent, "CaveCrystalChest", Vector3.new(3.8, 2.5, 2.8), CFrame.new(chestPos), accentColor, Enum.Material.Metal)
+	local lid = makePart(parent, "CaveCrystalChestLid", Vector3.new(4.0, 0.55, 3.0), CFrame.new(chestPos + Vector3.new(0, 1.15, 0)), Color3.fromRGB(42, 34, 52), Enum.Material.WoodPlanks)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Open Cave Crystal Chest"
+	prompt.ObjectText = string.format("+%d V| +%d Tarots", caveVerits, caveTarots)
+	prompt.KeyboardCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0.3
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = chest
+	local onCooldown = false
+	prompt.Triggered:Connect(function(player: Player)
+		if onCooldown then return end
+		onCooldown = true
+		chest.Transparency = 0.85
+		lid.Transparency = 0.85
+		prompt.Enabled = false
+		if WorldBuilder.onChestOpened then
+			WorldBuilder.onChestOpened(player, "Crystal", caveVerits, caveTarots)
+		end
+		task.delay(180, function()
+			if chest.Parent then
+				chest.Transparency = 0
+				lid.Transparency = 0
+				prompt.Enabled = true
+				onCooldown = false
+			end
+		end)
+	end)
 end
 
 local function addFakeWallChamber(parent: Instance, isl: Islands.IslandDef)
@@ -558,14 +1098,8 @@ local function addDockAndHomeAnchor(parent: Instance, isl: Islands.IslandDef)
 	end
 end
 
--- Spawn a drivable boat from the 6-Tier Boat Catalog
-function WorldBuilder.spawnBoat(islandId: string, boatId: string): Model?
-	local isl = Islands.getById(islandId)
-	if not isl then
-		return nil
-	end
-	local tier = Islands.getBoatTier(boatId)
-
+-- Local fallback boat builder if BoatService is not yet loaded
+local function buildFallbackBoat(tier: Islands.BoatTier, spawnCFrame: CFrame): Model
 	local boatsFolder = Workspace:FindFirstChild("TarosBoats")
 	if not boatsFolder then
 		boatsFolder = Instance.new("Folder")
@@ -581,13 +1115,12 @@ function WorldBuilder.spawnBoat(islandId: string, boatId: string): Model?
 	local boat = Instance.new("Model")
 	boat.Name = tier.name
 
-	local spawnPos = Islands.getBoatSpawnPosition(isl)
 	local hull = Instance.new("Part")
 	hull.Name = "Hull"
 	hull.Size = Vector3.new(math.max(7, tier.hullLength * 0.34), 2.2, tier.hullLength)
 	hull.Color = tier.hullColor
 	hull.Material = Enum.Material.WoodPlanks
-	hull.CFrame = CFrame.new(spawnPos)
+	hull.CFrame = spawnCFrame
 	hull.Parent = boat
 
 	local seat = Instance.new("VehicleSeat")
@@ -657,6 +1190,39 @@ function WorldBuilder.spawnBoat(islandId: string, boatId: string): Model?
 	return boat
 end
 
+-- Spawn a drivable boat from the 6-Tier Boat Catalog.
+-- Delegates cleanly to BoatService.spawnBoat(tierId, spawnCFrame, owner) with fallback.
+-- Also supports legacy (islandId, boatId) calls from existing callers.
+function WorldBuilder.spawnBoat(tierIdOrIslandId: string, spawnCFrameOrBoatId: any, owner: Player?): Model?
+	local tierId: string
+	local spawnCFrame: CFrame
+	if typeof(spawnCFrameOrBoatId) == "CFrame" then
+		tierId = tierIdOrIslandId
+		spawnCFrame = spawnCFrameOrBoatId
+	else
+		local isl = Islands.getById(tierIdOrIslandId)
+		if not isl then
+			return nil
+		end
+		tierId = tostring(spawnCFrameOrBoatId)
+		spawnCFrame = CFrame.new(Islands.getBoatSpawnPosition(isl))
+	end
+
+	local boatServiceMod = script.Parent:FindFirstChild("BoatService")
+	if boatServiceMod then
+		local ok, boatService = pcall(require, boatServiceMod)
+		if ok and type(boatService) == "table" and type((boatService :: any).spawnBoat) == "function" then
+			local spawned = (boatService :: any).spawnBoat(tierId, spawnCFrame, owner)
+			if spawned then
+				return spawned
+			end
+		end
+	end
+
+	local tier = Islands.getBoatTier(tierId)
+	return buildFallbackBoat(tier, spawnCFrame)
+end
+
 -- =========================================================================
 -- 6. #0 SANCTUARY OF THE TAROT — GRAND MARBLE TEMPLE HUB
 -- =========================================================================
@@ -683,8 +1249,9 @@ local function populateSanctuaryHub(hubFolder: Instance, isl: Islands.IslandDef)
 	for t = 1, 12 do
 		local ang = (t / 12) * math.pi * 2 + 0.15
 		local tPos = isl.center + Vector3.new(math.cos(ang) * 86, groundY, math.sin(ang) * 86)
-		addScenicTree(hubFolder, tPos, Color3.fromRGB(64, 152, 92), 1.15)
+		addScenicTree(hubFolder, tPos, Color3.fromRGB(64, 152, 92), 1.15, 0)
 	end
+	addBiomeFloraProps(hubFolder, isl, groundY, isl.center)
 
 	-- 6 Hub NPCs inside styled Market Kiosks around the center
 	local npcSpecs = {
@@ -753,7 +1320,61 @@ local function buildVaultedPhenomena()
 		model.Name = "Phenomenon_" .. ph.id
 		sculptOrganicLobe(model, ph.center, ph.radius, ph.index * 17, Color3.fromRGB(58, 52, 72), Color3.fromRGB(42, 38, 52), Enum.Material.Basalt)
 
-		if ph.index == 26 then
+		if ph.index == 23 then
+			-- #23 Boiling Salt-Flats: salt crust disc + rising steam/mirage pillars + vent glows
+			local saltCrust = makePart(model, "SaltCrustFloor", Vector3.new(2.2, ph.radius * 1.45, ph.radius * 1.45), CFrame.new(ph.center + Vector3.new(0, 1.8, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(238, 232, 218), Enum.Material.Limestone)
+			saltCrust.Shape = Enum.PartType.Cylinder
+			for v = 1, 5 do
+				local ang = (v / 5) * math.pi * 2 + 0.25
+				local dist = ph.radius * (0.28 + (v % 2) * 0.18)
+				local ventPos = ph.center + Vector3.new(math.cos(ang) * dist, 2.5, math.sin(ang) * dist)
+				makePart(model, "SteamVentBase_" .. tostring(v), Vector3.new(7, 2.6, 7), CFrame.new(ventPos), Color3.fromRGB(255, 178, 86), Enum.Material.Neon)
+				local pillar = makePart(model, "SteamMiragePillar_" .. tostring(v), Vector3.new(5.5, 58 + (v % 3) * 16, 5.5), CFrame.new(ventPos + Vector3.new(0, 32, 0)), Color3.fromRGB(232, 242, 255), Enum.Material.Ice)
+				pillar.Transparency = 0.58
+				pillar.CanCollide = false
+				pillar.CastShadow = false
+			end
+		elseif ph.index == 24 then
+			-- #24 Leviathan Carcass: giant pale curved ribcage arches + floating crimson orbs
+			for rIdx = 1, 5 do
+				local zOff = (rIdx - 3) * 26
+				local archH = 56 - math.abs(rIdx - 3) * 8
+				local spanX = 36 - math.abs(rIdx - 3) * 4
+				for _, side in ipairs({ -1, 1 }) do
+					local ribPos = ph.center + Vector3.new(side * spanX, archH * 0.5, zOff)
+					local rib = makePart(model, "LeviathanRib_" .. tostring(rIdx) .. "_" .. tostring(side), Vector3.new(5.5, archH, 6.5), CFrame.new(ribPos) * CFrame.Angles(0, 0, side * math.rad(28)), Color3.fromRGB(224, 214, 198), Enum.Material.Limestone)
+					rib.CastShadow = false
+				end
+				local orb = makePart(model, "BloodOrb_" .. tostring(rIdx), Vector3.new(7.5, 7.5, 7.5), CFrame.new(ph.center + Vector3.new((rIdx % 2 - 0.5) * 16, 22 + (rIdx % 3) * 8, zOff)), Color3.fromRGB(255, 48, 82), Enum.Material.Neon)
+				orb.Shape = Enum.PartType.Ball
+				orb.Transparency = 0.15
+				orb.CanCollide = false
+				orb.CastShadow = false
+			end
+		elseif ph.index == 25 then
+			-- #25 Aurora Borealis Ice-Ribbon: ascending corkscrew prismatic ice ribbon ramp
+			local ribbonColors = {
+				Color3.fromRGB(84, 248, 212),
+				Color3.fromRGB(108, 196, 255),
+				Color3.fromRGB(178, 128, 255),
+			}
+			local segments = 14
+			local prevPos: Vector3? = nil
+			for sIdx = 1, segments do
+				local frac = (sIdx - 1) / (segments - 1)
+				local ang = frac * math.pi * 2.4
+				local rad = ph.radius * 0.56 * (1 - frac * 0.35)
+				local curPos = ph.center + Vector3.new(math.cos(ang) * rad, 6 + frac * 110, math.sin(ang) * rad)
+				if prevPos then
+					local mid = (prevPos + curPos) * 0.5
+					local len = (curPos - prevPos).Magnitude
+					local seg = makePart(model, "AuroraIceRibbon_" .. tostring(sIdx), Vector3.new(12, 1.4, len + 2.5), CFrame.lookAt(mid, curPos), ribbonColors[((sIdx - 1) % #ribbonColors) + 1], Enum.Material.Ice)
+					seg.Transparency = 0.22
+					seg.CastShadow = false
+				end
+				prevPos = curPos
+			end
+		elseif ph.index == 26 then
 			makePart(model, "GrandClocktower", Vector3.new(36, 360, 36), CFrame.new(ph.center + Vector3.new(0, 180, 0)), Color3.fromRGB(212, 175, 55), Enum.Material.Metal)
 		end
 
@@ -846,6 +1467,8 @@ function WorldBuilder.build()
 	end
 
 	for buildIdx, isl in ipairs(orderedIslands) do
+		_activeIslandLights = 0
+
 		local folder = Instance.new("Model")
 		folder.Name = string.format("Island_%02d_%s", isl.index, isl.id)
 		pcall(function()
@@ -861,15 +1484,27 @@ function WorldBuilder.build()
 					elseif isl.index == 13 or isl.index == 19 then Enum.Material.Basalt
 					elseif isl.index == 0 or isl.index == 5 or isl.index == 20 then Enum.Material.Limestone
 					else Enum.Material.Grass
-				terrain:FillCylinder(CFrame.new(isl.center + Vector3.new(0, -3.5, 0)), 7, isl.radius * 1.04, Enum.Material.Sand)
-				terrain:FillCylinder(CFrame.new(isl.center + Vector3.new(0, -0.5, 0)), 4.5, isl.radius * 0.88, tMat)
 				local toCenter = Vector3.new(-isl.center.X, 0, -isl.center.Z)
 				local dockDir = if toCenter.Magnitude > 1 then toCenter.Unit else Vector3.new(0, 0, -1)
 				local backDir = -dockDir
 				local rightDir = Vector3.new(-dockDir.Z, 0, dockDir.X)
-				if isl.index > 0 then
-					terrain:FillBall(isl.center + backDir * (isl.radius * 0.48) + rightDir * (isl.radius * 0.48) + Vector3.new(0, 6, 0), isl.radius * 0.24, Enum.Material.Rock)
-					terrain:FillBall(isl.center + backDir * (isl.radius * 0.48) - rightDir * (isl.radius * 0.48) + Vector3.new(0, 6, 0), isl.radius * 0.24, Enum.Material.Rock)
+
+				if isl.shape == "FloatingArchipelago" then
+					-- Only sculpt a low dock-side sandbar so the central sky plateau visibly floats
+					local landingCenter = isl.center + dockDir * (isl.radius * 0.56)
+					terrain:FillCylinder(CFrame.new(landingCenter + Vector3.new(0, -3.5, 0)), 7, isl.radius * 0.54, Enum.Material.Sand)
+					terrain:FillCylinder(CFrame.new(landingCenter + Vector3.new(0, -0.5, 0)), 4.5, isl.radius * 0.44, tMat)
+				else
+					terrain:FillCylinder(CFrame.new(isl.center + Vector3.new(0, -3.5, 0)), 7, isl.radius * 1.04, Enum.Material.Sand)
+					terrain:FillCylinder(CFrame.new(isl.center + Vector3.new(0, -0.5, 0)), 4.5, isl.radius * 0.88, tMat)
+					if isl.shape == "RingAtoll" then
+						-- Carve sunken central boss basin for RingAtoll
+						terrain:FillCylinder(CFrame.new(isl.center + Vector3.new(0, 1.0, 0)), 14, isl.radius * 0.34, Enum.Material.Air)
+					end
+					if isl.index > 0 then
+						terrain:FillBall(isl.center + backDir * (isl.radius * 0.48) + rightDir * (isl.radius * 0.48) + Vector3.new(0, 6, 0), isl.radius * 0.24, Enum.Material.Rock)
+						terrain:FillBall(isl.center + backDir * (isl.radius * 0.48) - rightDir * (isl.radius * 0.48) + Vector3.new(0, 6, 0), isl.radius * 0.24, Enum.Material.Rock)
+					end
 				end
 			end)
 		end
@@ -878,18 +1513,8 @@ function WorldBuilder.build()
 			task.wait()
 		end
 
-		-- Organic non-square coastline sculpting (plus multi-part split-gorge / chained islets)
-		if isl.shape == "SplitGorge" then
-			sculptOrganicLobe(folder, isl.center + Vector3.new(-isl.radius * 0.45, 0, 0), isl.radius * 0.65, isl.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
-			sculptOrganicLobe(folder, isl.center + Vector3.new(isl.radius * 0.45, 0, 0), isl.radius * 0.65, isl.seed + 7, isl.topColor, isl.shoreColor, isl.topMaterial)
-			makePart(folder, "GorgeBridge", Vector3.new(isl.radius * 0.6, 1.5, 14), CFrame.new(isl.center + Vector3.new(0, 3, 0)), Color3.fromRGB(118, 86, 54), Enum.Material.WoodPlanks)
-		elseif isl.shape == "ChainedIslets" then
-			sculptOrganicLobe(folder, isl.center, isl.radius * 0.90, isl.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
-			sculptOrganicLobe(folder, isl.center + Vector3.new(isl.radius * 0.78, 0, isl.radius * 0.35), isl.radius * 0.42, isl.seed + 11, isl.topColor, isl.shoreColor, isl.topMaterial)
-			sculptOrganicLobe(folder, isl.center + Vector3.new(-isl.radius * 0.72, 0, -isl.radius * 0.32), isl.radius * 0.38, isl.seed + 19, isl.topColor, isl.shoreColor, isl.topMaterial)
-		else
-			sculptOrganicLobe(folder, isl.center, isl.radius, isl.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
-		end
+		-- Branch ALL 6 organic IslandShape layouts
+		buildIslandShape(folder, isl)
 
 		-- Stepped Terrain Hills, Cliffs, Stairs & Coastal Boulders
 		addTerrainHillsAndCliffs(folder, isl)
@@ -899,7 +1524,7 @@ function WorldBuilder.build()
 
 		-- Selective caves ONLY on flagged islands (#5, #7, #11, #13, #14, #15, #19)
 		if isl.hasCaves then
-			addSelectiveCave(folder, isl.center, isl.radius, isl.shoreColor, isl.accentColor)
+			addSelectiveCave(folder, isl)
 		end
 
 		-- Walk-through Fake Walls

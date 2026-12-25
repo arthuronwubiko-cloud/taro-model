@@ -29,12 +29,18 @@ local HudAndMenus = {}
 
 local latestState: any = nil
 local latestClock: any = nil
+local latestAllySync: any = { allies = {}, pendingInvites = {} }
+local latestTradeSync: any = { active = false }
+local myTradeOffer: { string } = {}
 local activeModalName: string? = nil
 local activeModalMeta: any = nil
 local menuDrawerOpen = false
 local crosshairEnabled = false
 local mobileScale = 1.0
 local fastMode = false
+local settingsLoadedFromServer = false
+local mobileSprintOn = false
+local zoanFormOn = false
 
 -- UI References
 local screenGui: ScreenGui
@@ -72,6 +78,8 @@ local skillStackFrame: Frame
 local busoPill: TextButton
 local instinctPill: TextButton
 local mobileCluster: Frame
+local mobileSprintBtn: TextButton?
+local mobileZoanBtn: TextButton?
 
 -- Center Modal Refs
 local modalBackdrop: Frame
@@ -489,7 +497,7 @@ local function renderJourneyMapModal()
 	modalSub.Text = dayInfo
 
 	local playerPos: Vector3? = nil
-	local ch = player.Character
+	local ch = Players.LocalPlayer.Character
 	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
 	if hrp and hrp:IsA("BasePart") then
 		playerPos = hrp.Position
@@ -537,6 +545,379 @@ local function renderJourneyMapModal()
 			HudAndMenus.closeModal()
 		end)
 	end
+end
+
+-- 6B. Mutual Allies Modal (Blox-Fruits Style + Self-Only +4% Duo Resonance Badge)
+local function renderAlliesModal()
+	clearChildren(modalContent)
+	local selfDuo = latestState and latestState.selfDuoResonance == true
+	modalTitle.Text = "MUTUAL ALLIES & INVITES"
+	modalSub.Text = if selfDuo
+		then "SELF-ONLY +4% DUO RESONANCE ACTIVE (Mutual Ally within 180 studs · Zero outgoing buff sharing)"
+		else "Invite nearby players to disable friendly fire. Paired Pathways grant SELF-ONLY +4% within 180 studs."
+
+	local sc = makeScroller(modalContent)
+	local allySet: { [number]: boolean } = {}
+	local allies = (latestAllySync and latestAllySync.allies) or {}
+	local pending = (latestAllySync and latestAllySync.pendingInvites) or {}
+
+	if #pending > 0 then
+		local pHdr = Instance.new("TextLabel")
+		pHdr.Size = UDim2.new(1, -8, 0, 24)
+		pHdr.BackgroundTransparency = 1
+		pHdr.TextXAlignment = Enum.TextXAlignment.Left
+		pHdr.Font = Enum.Font.GothamBlack
+		pHdr.TextSize = 12
+		pHdr.TextColor3 = Color3.fromRGB(102, 232, 248)
+		pHdr.Text = "PENDING ALLY INVITES"
+		pHdr.Parent = sc
+
+		for _, inv in ipairs(pending) do
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, -8, 0, 42)
+			row.BackgroundColor3 = Color3.fromRGB(24, 34, 48)
+			row.Parent = sc
+			styleCorner(row, 6)
+			styleStroke(row, Color3.fromRGB(102, 232, 248), 1.3)
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Position = UDim2.fromOffset(10, 0)
+			lbl.Size = UDim2.new(0.56, -12, 1, 0)
+			lbl.BackgroundTransparency = 1
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 12
+			lbl.TextColor3 = Color3.new(1, 1, 1)
+			lbl.Text = string.format("%s (%ds left)", tostring(inv.name), tonumber(inv.expiresIn) or 0)
+			lbl.Parent = row
+
+			local acc = Instance.new("TextButton")
+			acc.Position = UDim2.new(0.58, 0, 0.5, -13)
+			acc.Size = UDim2.new(0.20, -4, 0, 26)
+			acc.BackgroundColor3 = Color3.fromRGB(58, 178, 98)
+			acc.Font = Enum.Font.GothamBlack
+			acc.TextSize = 11
+			acc.TextColor3 = Color3.new(1, 1, 1)
+			acc.Text = "ACCEPT"
+			acc.Parent = row
+			styleCorner(acc, 5)
+			acc.MouseButton1Click:Connect(function()
+				Remotes.getEvent("AllyAction"):FireServer({ action = "Accept", targetUserId = inv.userId })
+			end)
+
+			local dec = Instance.new("TextButton")
+			dec.Position = UDim2.new(0.79, 0, 0.5, -13)
+			dec.Size = UDim2.new(0.19, -4, 0, 26)
+			dec.BackgroundColor3 = Color3.fromRGB(168, 52, 62)
+			dec.Font = Enum.Font.GothamBlack
+			dec.TextSize = 11
+			dec.TextColor3 = Color3.new(1, 1, 1)
+			dec.Text = "DECLINE"
+			dec.Parent = row
+			styleCorner(dec, 5)
+			dec.MouseButton1Click:Connect(function()
+				Remotes.getEvent("AllyAction"):FireServer({ action = "Decline", targetUserId = inv.userId })
+			end)
+		end
+	end
+
+	local aHdr = Instance.new("TextLabel")
+	aHdr.Size = UDim2.new(1, -8, 0, 24)
+	aHdr.BackgroundTransparency = 1
+	aHdr.TextXAlignment = Enum.TextXAlignment.Left
+	aHdr.Font = Enum.Font.GothamBlack
+	aHdr.TextSize = 12
+	aHdr.TextColor3 = Color3.fromRGB(118, 242, 162)
+	aHdr.Text = string.format("CURRENT MUTUAL ALLIES (%d)", #allies)
+	aHdr.Parent = sc
+
+	if #allies == 0 then
+		local empty = Instance.new("TextLabel")
+		empty.Size = UDim2.new(1, -8, 0, 34)
+		empty.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
+		empty.Font = Enum.Font.Gotham
+		empty.TextSize = 12
+		empty.TextColor3 = Color3.fromRGB(164, 172, 192)
+		empty.Text = "No mutual allies yet. Invite a player below."
+		empty.Parent = sc
+		styleCorner(empty, 6)
+	else
+		for _, a in ipairs(allies) do
+			allySet[a.userId] = true
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, -8, 0, 42)
+			row.BackgroundColor3 = Color3.fromRGB(22, 36, 32)
+			row.Parent = sc
+			styleCorner(row, 6)
+			styleStroke(row, Color3.fromRGB(82, 218, 138), 1.2)
+
+			local distTxt = if (tonumber(a.distance) or -1) >= 0 then string.format("%d studs", a.distance) else "—"
+			local lbl = Instance.new("TextLabel")
+			lbl.Position = UDim2.fromOffset(10, 0)
+			lbl.Size = UDim2.new(0.72, -12, 1, 0)
+			lbl.BackgroundTransparency = 1
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 12
+			lbl.TextColor3 = Color3.fromRGB(232, 248, 238)
+			lbl.Text = string.format("%s · %s%s", tostring(a.name), distTxt, if selfDuo and (tonumber(a.distance) or 999) <= 180 then " · [+4% SELF]" else "")
+			lbl.Parent = row
+
+			local unally = Instance.new("TextButton")
+			unally.Position = UDim2.new(0.76, 0, 0.5, -13)
+			unally.Size = UDim2.new(0.22, -6, 0, 26)
+			unally.BackgroundColor3 = Color3.fromRGB(168, 52, 62)
+			unally.Font = Enum.Font.GothamBlack
+			unally.TextSize = 11
+			unally.TextColor3 = Color3.new(1, 1, 1)
+			unally.Text = "UNALLY"
+			unally.Parent = row
+			styleCorner(unally, 5)
+			unally.MouseButton1Click:Connect(function()
+				Remotes.getEvent("AllyAction"):FireServer({ action = "Unally", targetUserId = a.userId })
+			end)
+		end
+	end
+
+	local nHdr = Instance.new("TextLabel")
+	nHdr.Size = UDim2.new(1, -8, 0, 24)
+	nHdr.BackgroundTransparency = 1
+	nHdr.TextXAlignment = Enum.TextXAlignment.Left
+	nHdr.Font = Enum.Font.GothamBlack
+	nHdr.TextSize = 12
+	nHdr.TextColor3 = Color3.fromRGB(245, 206, 98)
+	nHdr.Text = "PLAYERS IN SERVER"
+	nHdr.Parent = sc
+
+	local localP = Players.LocalPlayer
+	local myHrp = localP.Character and localP.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local foundOther = false
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= localP and not allySet[other.UserId] then
+			foundOther = true
+			local oHrp = other.Character and other.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local distStr = if myHrp and oHrp then string.format("%d studs", math.floor((oHrp.Position - myHrp.Position).Magnitude + 0.5)) else "—"
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, -8, 0, 40)
+			row.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
+			row.Parent = sc
+			styleCorner(row, 6)
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Position = UDim2.fromOffset(10, 0)
+			lbl.Size = UDim2.new(0.72, -12, 1, 0)
+			lbl.BackgroundTransparency = 1
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextSize = 12
+			lbl.TextColor3 = Color3.new(1, 1, 1)
+			lbl.Text = string.format("%s · %s", other.Name, distStr)
+			lbl.Parent = row
+
+			local invBtn = Instance.new("TextButton")
+			invBtn.Position = UDim2.new(0.76, 0, 0.5, -13)
+			invBtn.Size = UDim2.new(0.22, -6, 0, 26)
+			invBtn.BackgroundColor3 = Color3.fromRGB(68, 152, 224)
+			invBtn.Font = Enum.Font.GothamBlack
+			invBtn.TextSize = 11
+			invBtn.TextColor3 = Color3.new(1, 1, 1)
+			invBtn.Text = "INVITE"
+			invBtn.Parent = row
+			styleCorner(invBtn, 5)
+			invBtn.MouseButton1Click:Connect(function()
+				Remotes.getEvent("AllyAction"):FireServer({ action = "Invite", targetUserId = other.UserId })
+			end)
+		end
+	end
+	if not foundOther then
+		local solo = Instance.new("TextLabel")
+		solo.Size = UDim2.new(1, -8, 0, 32)
+		solo.BackgroundTransparency = 1
+		solo.Font = Enum.Font.Gotham
+		solo.TextSize = 12
+		solo.TextColor3 = Color3.fromRGB(164, 172, 192)
+		solo.Text = "No other unallied players currently in this server."
+		solo.Parent = sc
+	end
+end
+
+-- 6C. Safe-Zone Trading Table Modal (2-Column Offer + <= 40% Parity Meter + 3s Countdown)
+local function renderTradingTableModal()
+	clearChildren(modalContent)
+	local p = latestState and latestState.profile
+	local t = latestTradeSync or { active = false }
+
+	modalTitle.Text = "SAFE-ZONE TRADING TABLE (MAX 4 ITEMS · <= 40% PARITY)"
+	if not t.active then
+		modalSub.Text = "Stand within 25 studs of a Safe-Zone Trading Table (#0, #6, or unvaulted #21) to trade."
+		local startBtn = Instance.new("TextButton")
+		startBtn.Position = UDim2.fromOffset(10, 18)
+		startBtn.Size = UDim2.new(1, -20, 0, 48)
+		startBtn.BackgroundColor3 = Color3.fromRGB(58, 168, 112)
+		startBtn.Font = Enum.Font.GothamBlack
+		startBtn.TextSize = 14
+		startBtn.TextColor3 = Color3.new(1, 1, 1)
+		startBtn.Text = "START TRADE WITH NEAREST PLAYER AT TABLE"
+		startBtn.Parent = modalContent
+		styleCorner(startBtn, 8)
+		styleStroke(startBtn, Color3.fromRGB(118, 242, 168), 1.5)
+		startBtn.MouseButton1Click:Connect(function()
+			myTradeOffer = {}
+			Remotes.getEvent("TradeAction"):FireServer({ action = "Start" })
+		end)
+		return
+	end
+
+	local parityRatio = tonumber(t.parityRatio) or 0
+	local parityPct = math.floor(parityRatio * 100 + 0.5)
+	local parityOk = t.parityOk ~= false
+	modalSub.Text = string.format("Trading with %s  ·  Value Diff: %d%% (%s)", tostring(t.partnerName or "Partner"), parityPct, if parityOk then "OK <= 40%" else "BLOCKED > 40%")
+
+	-- 2-Column Offers
+	local leftCol = Instance.new("Frame")
+	leftCol.Size = UDim2.new(0.49, -4, 0.52, 0)
+	leftCol.BackgroundColor3 = Color3.fromRGB(22, 26, 38)
+	leftCol.Parent = modalContent
+	styleCorner(leftCol, 8)
+	styleStroke(leftCol, if t.myReady then Color3.fromRGB(98, 242, 152) else Color3.fromRGB(78, 92, 128), 1.5)
+
+	local rightCol = Instance.new("Frame")
+	rightCol.Position = UDim2.new(0.51, 4, 0, 0)
+	rightCol.Size = UDim2.new(0.49, -4, 0.52, 0)
+	rightCol.BackgroundColor3 = Color3.fromRGB(22, 26, 38)
+	rightCol.Parent = modalContent
+	styleCorner(rightCol, 8)
+	styleStroke(rightCol, if t.theirReady then Color3.fromRGB(98, 242, 152) else Color3.fromRGB(78, 92, 128), 1.5)
+
+	local function fillOfferList(parent: Frame, title: string, items: { string }, val: number, isMine: boolean)
+		local hdr = Instance.new("TextLabel")
+		hdr.Position = UDim2.fromOffset(8, 4)
+		hdr.Size = UDim2.new(1, -16, 0, 22)
+		hdr.BackgroundTransparency = 1
+		hdr.TextXAlignment = Enum.TextXAlignment.Left
+		hdr.Font = Enum.Font.GothamBlack
+		hdr.TextSize = 11
+		hdr.TextColor3 = Color3.fromRGB(245, 212, 102)
+		hdr.Text = string.format("%s (%d/4) · %d V|", title, #items, val)
+		hdr.Parent = parent
+
+		for i, fid in ipairs(items) do
+			local f = DevilFruitRegistry.get(fid)
+			local label = if f then f.name else fid
+			local itemBtn = Instance.new("TextButton")
+			itemBtn.Position = UDim2.fromOffset(8, 28 + (i - 1) * 28)
+			itemBtn.Size = UDim2.new(1, -16, 0, 24)
+			itemBtn.BackgroundColor3 = Color3.fromRGB(34, 38, 56)
+			itemBtn.Font = Enum.Font.GothamBold
+			itemBtn.TextSize = 11
+			itemBtn.TextColor3 = if f then f.color else Color3.new(1, 1, 1)
+			itemBtn.Text = if isMine then (label .. "  [REMOVE]") else label
+			itemBtn.Parent = parent
+			styleCorner(itemBtn, 5)
+			if isMine then
+				itemBtn.MouseButton1Click:Connect(function()
+					local nextOffer: { string } = {}
+					for idx, id in ipairs(myTradeOffer) do
+						if idx ~= i then table.insert(nextOffer, id) end
+					end
+					myTradeOffer = nextOffer
+					Remotes.getEvent("TradeAction"):FireServer({ action = "SetOffer", items = myTradeOffer })
+				end)
+			end
+		end
+	end
+
+	fillOfferList(leftCol, "YOUR OFFER" .. (if t.myReady then " [READY]" else ""), t.myOffer or {}, tonumber(t.myValue) or 0, true)
+	fillOfferList(rightCol, "PARTNER OFFER" .. (if t.theirReady then " [READY]" else ""), t.theirOffer or {}, tonumber(t.theirValue) or 0, false)
+
+	-- Live <= 40% Parity Meter
+	local meterBg = Instance.new("Frame")
+	meterBg.Position = UDim2.new(0, 0, 0.55, 0)
+	meterBg.Size = UDim2.new(1, 0, 0, 22)
+	meterBg.BackgroundColor3 = Color3.fromRGB(14, 16, 22)
+	meterBg.Parent = modalContent
+	styleCorner(meterBg, 5)
+	styleStroke(meterBg, if parityOk then Color3.fromRGB(82, 228, 132) else Color3.fromRGB(238, 68, 72), 1.4)
+
+	local meterFill = Instance.new("Frame")
+	meterFill.Size = UDim2.fromScale(math.clamp(parityRatio / 0.40, 0, 1), 1)
+	meterFill.BackgroundColor3 = if parityOk then Color3.fromRGB(58, 198, 108) else Color3.fromRGB(218, 56, 62)
+	meterFill.BorderSizePixel = 0
+	meterFill.Parent = meterBg
+	styleCorner(meterFill, 4)
+
+	local meterTxt = Instance.new("TextLabel")
+	meterTxt.Size = UDim2.fromScale(1, 1)
+	meterTxt.BackgroundTransparency = 1
+	meterTxt.Font = Enum.Font.GothamBlack
+	meterTxt.TextSize = 11
+	meterTxt.TextColor3 = Color3.new(1, 1, 1)
+	local cd = tonumber(t.countdown) or 0
+	meterTxt.Text = if cd > 0 then string.format("LOCKING SWAP IN %ds...", cd) else string.format("PARITY: %d%% / 40%% MAX", parityPct)
+	meterTxt.Parent = meterBg
+
+	-- Fruit Storage Bag Picker
+	local bagFrame = Instance.new("Frame")
+	bagFrame.Position = UDim2.new(0, 0, 0.63, 0)
+	bagFrame.Size = UDim2.new(1, 0, 0.22, 0)
+	bagFrame.BackgroundTransparency = 1
+	bagFrame.Parent = modalContent
+	local bagScroll = makeScroller(bagFrame)
+
+	if p and p.fruitStorageBag then
+		for fid, qty in pairs(p.fruitStorageBag) do
+			if qty > 0 then
+				local f = DevilFruitRegistry.get(fid)
+				local addBtn = Instance.new("TextButton")
+				addBtn.Size = UDim2.new(1, -8, 0, 28)
+				addBtn.BackgroundColor3 = Color3.fromRGB(36, 28, 52)
+				addBtn.Font = Enum.Font.GothamBold
+				addBtn.TextSize = 11
+				addBtn.TextColor3 = if f then f.color else Color3.new(1, 1, 1)
+				addBtn.Text = string.format("ADD: %s (x%d) — %d V|", if f then f.name else fid, qty, if f then f.veritPrice else 0)
+				addBtn.Parent = bagScroll
+				styleCorner(addBtn, 5)
+				addBtn.MouseButton1Click:Connect(function()
+					if #myTradeOffer < 4 then
+						table.insert(myTradeOffer, fid)
+						Remotes.getEvent("TradeAction"):FireServer({ action = "SetOffer", items = myTradeOffer })
+					end
+				end)
+			end
+		end
+	end
+
+	-- Ready/Confirm + Cancel Buttons
+	local readyBtn = Instance.new("TextButton")
+	readyBtn.Position = UDim2.new(0, 0, 0.88, 0)
+	readyBtn.Size = UDim2.new(0.68, -4, 0, 34)
+	readyBtn.BackgroundColor3 = if not parityOk then Color3.fromRGB(78, 52, 56) elseif t.myReady then Color3.fromRGB(52, 168, 92) else Color3.fromRGB(224, 174, 48)
+	readyBtn.Font = Enum.Font.GothamBlack
+	readyBtn.TextSize = 12
+	readyBtn.TextColor3 = if not parityOk then Color3.fromRGB(196, 152, 156) elseif t.myReady then Color3.new(1, 1, 1) else Color3.fromRGB(16, 16, 22)
+	readyBtn.Text = if not parityOk then "EXCEEDS 40% PARITY CAP" elseif cd > 0 then string.format("CONFIRMING (%ds)...", cd) elseif t.myReady then "READY (CLICK TO UNREADY)" else "READY / CONFIRM"
+	readyBtn.AutoButtonColor = parityOk
+	readyBtn.Parent = modalContent
+	styleCorner(readyBtn, 6)
+	readyBtn.MouseButton1Click:Connect(function()
+		if not parityOk then return end
+		Remotes.getEvent("TradeAction"):FireServer({ action = "ToggleReady" })
+	end)
+
+	local cancelBtn = Instance.new("TextButton")
+	cancelBtn.Position = UDim2.new(0.70, 4, 0.88, 0)
+	cancelBtn.Size = UDim2.new(0.30, -4, 0, 34)
+	cancelBtn.BackgroundColor3 = Color3.fromRGB(168, 48, 58)
+	cancelBtn.Font = Enum.Font.GothamBlack
+	cancelBtn.TextSize = 12
+	cancelBtn.TextColor3 = Color3.new(1, 1, 1)
+	cancelBtn.Text = "CANCEL"
+	cancelBtn.Parent = modalContent
+	styleCorner(cancelBtn, 6)
+	cancelBtn.MouseButton1Click:Connect(function()
+		myTradeOffer = {}
+		Remotes.getEvent("TradeAction"):FireServer({ action = "Cancel" })
+	end)
 end
 
 -- 7. NPC Station Modals (Quest Giver, Boat Dealer, Sword Seller + 100 V| Grapple, Fruit Gacha/Trader, Settings)
@@ -641,7 +1022,7 @@ local function renderStationModal(name: string, meta: any)
 		local lv = if p then p.level else 1
 		local gCost = DevilFruitRegistry.getGachaVeritCost(lv)
 		modalTitle.Text = "DEVIL FRUIT GACHA & SECOND-SEA AWAKENING PREVIEW"
-		modalSub.Text = "112 Playable Fruits (Strict 1-Fruit Limit) · Odds: 55.3% / 27% / 14% / 3.2% / 0.5% Mythical (2x Prices)"
+		modalSub.Text = "108 Playable Fruits (Strict 1-Fruit Limit) · Odds: 55.3% / 27% / 14% / 3.2% / 0.5% Mythical (2x Prices)"
 
 		local rollBtn = Instance.new("TextButton")
 		rollBtn.Size = UDim2.new(1, -8, 0, 50)
@@ -675,7 +1056,7 @@ local function renderStationModal(name: string, meta: any)
 
 	elseif name == "Settings" then
 		modalTitle.Text = "UX SETTINGS · MOBILE SCALE & FAST MODE"
-		modalSub.Text = "Clean Blox-Fruits-style UI Scale (75% - 125%) & 8GB-RAM Fast Mode"
+		modalSub.Text = "Clean Blox-Fruits-style UI Scale (75% - 125%) & 8GB-RAM Fast Mode (Saved to Profile)"
 
 		for _, pct in ipairs({ 75, 90, 100, 110, 125 }) do
 			local b = Instance.new("TextButton")
@@ -688,8 +1069,13 @@ local function renderStationModal(name: string, meta: any)
 			b.Parent = sc
 			styleCorner(b, 6)
 			b.MouseButton1Click:Connect(function()
-				mobileScale = pct / 100
+				mobileScale = math.clamp(pct / 100, 0.75, 1.25)
 				if uiScaleObj then uiScaleObj.Scale = mobileScale end
+				Remotes.getEvent("FeatureAction"):FireServer({
+					action = "SaveSettings",
+					mobileUiScale = mobileScale,
+					fastMode = fastMode,
+				})
 				renderStationModal("Settings", nil)
 			end)
 		end
@@ -705,6 +1091,11 @@ local function renderStationModal(name: string, meta: any)
 		styleCorner(fm, 6)
 		fm.MouseButton1Click:Connect(function()
 			fastMode = not fastMode
+			Remotes.getEvent("FeatureAction"):FireServer({
+				action = "SaveSettings",
+				mobileUiScale = mobileScale,
+				fastMode = fastMode,
+			})
 			renderStationModal("Settings", nil)
 		end)
 
@@ -760,6 +1151,11 @@ function HudAndMenus.openModal(name: string, meta: any?)
 	elseif name == "Titles" then renderTitlesModal()
 	elseif name == "Codes" then renderCodesModal()
 	elseif name == "JourneyMap" then renderJourneyMapModal()
+	elseif name == "Allies" then
+		Remotes.getEvent("AllyAction"):FireServer({ action = "Refresh" })
+		renderAlliesModal()
+	elseif name == "TradingTable" then
+		renderTradingTableModal()
 	elseif name == "Powers" then
 		clearChildren(modalContent)
 		local sc = makeScroller(modalContent)
@@ -951,6 +1347,25 @@ function HudAndMenus.updateState(state: any)
 		questCard.Visible = false
 	end
 
+	if not settingsLoadedFromServer then
+		settingsLoadedFromServer = true
+		local srvScale = tonumber(state.mobileUiScale) or tonumber(p.mobileUiScale)
+		if srvScale then
+			mobileScale = math.clamp(srvScale, 0.75, 1.25)
+			if uiScaleObj then uiScaleObj.Scale = mobileScale end
+		end
+		if typeof(state.fastMode) == "boolean" then
+			fastMode = state.fastMode
+		elseif typeof(p.fastMode) == "boolean" then
+			fastMode = p.fastMode
+		end
+	end
+
+	if mobileZoanBtn then
+		local activeF = if p.activeDevilFruitId then DevilFruitRegistry.get(p.activeDevilFruitId) else nil
+		mobileZoanBtn.Visible = (activeF ~= nil and activeF.family == "Zoan")
+	end
+
 	-- Live refresh open modal
 	if modalBackdrop.Visible and activeModalName then
 		if activeModalName == "Stats" then renderStatsModal()
@@ -958,6 +1373,8 @@ function HudAndMenus.updateState(state: any)
 		elseif activeModalName == "Pathways" then renderPathwayModal()
 		elseif activeModalName == "Titles" then renderTitlesModal()
 		elseif activeModalName == "JourneyMap" then renderJourneyMapModal()
+		elseif activeModalName == "Allies" then renderAlliesModal()
+		elseif activeModalName == "TradingTable" then renderTradingTableModal()
 		end
 	end
 end
@@ -1065,15 +1482,20 @@ function HudAndMenus.init()
 	clockBanner.Text = "Day 0/20 (Daylight) | First Sea"
 	clockBanner.Parent = screenGui
 
-	-- Boss Bar
+	-- Boss Bar (responsive)
 	bossFrame = Instance.new("Frame")
-	bossFrame.Size = UDim2.fromOffset(440, 44)
-	bossFrame.Position = UDim2.new(0.5, -220, 0, 52)
+	bossFrame.AnchorPoint = Vector2.new(0.5, 0)
+	bossFrame.Size = UDim2.fromScale(0.62, 0.08)
+	bossFrame.Position = UDim2.new(0.5, 0, 0, 52)
 	bossFrame.BackgroundColor3 = Color3.fromRGB(16, 16, 24)
 	bossFrame.Visible = false
 	bossFrame.Parent = screenGui
 	styleCorner(bossFrame, 8)
 	styleStroke(bossFrame, Color3.fromRGB(245, 168, 52), 1.5)
+	local bossSizeLimit = Instance.new("UISizeConstraint")
+	bossSizeLimit.MinSize = Vector2.new(240, 40)
+	bossSizeLimit.MaxSize = Vector2.new(460, 48)
+	bossSizeLimit.Parent = bossFrame
 
 	bossTitle = Instance.new("TextLabel")
 	bossTitle.Size = UDim2.new(1, -12, 0, 18)
@@ -1087,15 +1509,21 @@ function HudAndMenus.init()
 	bossHpFill, bossHpText = makeBar(bossFrame, UDim2.fromOffset(8, 22), UDim2.new(1, -16, 0, 18), Color3.fromRGB(218, 48, 58), "100 / 100")
 
 	toastLabel = Instance.new("TextLabel")
-	toastLabel.Size = UDim2.fromOffset(520, 30)
-	toastLabel.Position = UDim2.new(0.5, -260, 0, 102)
+	toastLabel.AnchorPoint = Vector2.new(0.5, 0)
+	toastLabel.Size = UDim2.fromScale(0.74, 0.05)
+	toastLabel.Position = UDim2.new(0.5, 0, 0, 102)
 	toastLabel.BackgroundColor3 = Color3.fromRGB(14, 15, 22)
 	toastLabel.BackgroundTransparency = 0.2
 	toastLabel.Font = Enum.Font.GothamBold
 	toastLabel.TextSize = 13
+	toastLabel.TextWrapped = true
 	toastLabel.Visible = false
 	toastLabel.Parent = screenGui
 	styleCorner(toastLabel, 6)
+	local toastSizeLimit = Instance.new("UISizeConstraint")
+	toastSizeLimit.MinSize = Vector2.new(240, 28)
+	toastSizeLimit.MaxSize = Vector2.new(540, 36)
+	toastSizeLimit.Parent = toastLabel
 
 	-- Center Green Crosshair (Blox-Fruits Aim Lock!)
 	crosshairFrame = Instance.new("Frame")
@@ -1174,7 +1602,7 @@ function HudAndMenus.init()
 
 	menuDrawer = Instance.new("Frame")
 	menuDrawer.Position = UDim2.fromOffset(0, 108)
-	menuDrawer.Size = UDim2.fromOffset(208, 130)
+	menuDrawer.Size = UDim2.fromOffset(208, 164)
 	menuDrawer.BackgroundTransparency = 1
 	menuDrawer.Visible = false
 	menuDrawer.Parent = leftCol
@@ -1189,6 +1617,7 @@ function HudAndMenus.init()
 		{ label = "Pathway", key = "Pathways" },
 		{ label = "Titles", key = "Titles" },
 		{ label = "Powers/Daily", key = "Powers" },
+		{ label = "Allies", key = "Allies" },
 		{ label = "Codes", key = "Codes" },
 		{ label = "JourneyMap", key = "JourneyMap" },
 		{ label = "Settings", key = "Settings" },
@@ -1214,7 +1643,7 @@ function HudAndMenus.init()
 
 	-- Compact Active Quest Card
 	questCard = Instance.new("Frame")
-	questCard.Position = UDim2.fromOffset(0, 236)
+	questCard.Position = UDim2.fromOffset(0, 278)
 	questCard.Size = UDim2.fromOffset(210, 48)
 	questCard.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
 	questCard.BackgroundTransparency = 0.15
@@ -1249,16 +1678,21 @@ function HudAndMenus.init()
 		Remotes.getEvent("QuestAction"):FireServer({ action = "Abandon" })
 	end)
 
-	-- Bottom-Center 4-Slot Hotbar + Stacked HP / Energy / XP / Mastery Bars
+	-- Bottom-Center 4-Slot Hotbar + Stacked HP / Energy / XP / Mastery Bars (Responsive)
 	local bottomCenter = Instance.new("Frame")
 	bottomCenter.AnchorPoint = Vector2.new(0.5, 1)
 	bottomCenter.Position = UDim2.new(0.5, 0, 1, -10)
-	bottomCenter.Size = UDim2.fromOffset(520, 118)
+	bottomCenter.Size = UDim2.fromScale(0.72, 0.16)
 	bottomCenter.BackgroundTransparency = 1
 	bottomCenter.Parent = screenGui
+	local bcLimit = Instance.new("UISizeConstraint")
+	bcLimit.MinSize = Vector2.new(300, 92)
+	bcLimit.MaxSize = Vector2.new(540, 120)
+	bcLimit.Parent = bottomCenter
 
 	resonanceBadge = Instance.new("TextLabel")
-	resonanceBadge.Position = UDim2.new(0.5, -110, 0, -20)
+	resonanceBadge.AnchorPoint = Vector2.new(0.5, 1)
+	resonanceBadge.Position = UDim2.new(0.5, 0, 0, -4)
 	resonanceBadge.Size = UDim2.fromOffset(220, 18)
 	resonanceBadge.BackgroundColor3 = Color3.fromRGB(24, 52, 58)
 	resonanceBadge.Font = Enum.Font.GothamBlack
@@ -1269,10 +1703,10 @@ function HudAndMenus.init()
 	resonanceBadge.Parent = bottomCenter
 	styleCorner(resonanceBadge, 4)
 
-	hpFill, hpText           = makeBar(bottomCenter, UDim2.fromOffset(62, 0),  UDim2.fromOffset(220, 20), Color3.fromRGB(48, 204, 62), "Health 100 / 100")
-	energyFill, energyText   = makeBar(bottomCenter, UDim2.fromOffset(290, 0), UDim2.fromOffset(220, 20), Color3.fromRGB(28, 206, 245), "Energy 100 / 100")
-	xpFill, xpText           = makeBar(bottomCenter, UDim2.fromOffset(62, 24), UDim2.fromOffset(220, 15), Color3.fromRGB(156, 72, 242), "XP 0 / 80")
-	masteryFill, masteryText = makeBar(bottomCenter, UDim2.fromOffset(290, 24), UDim2.fromOffset(220, 15), Color3.fromRGB(238, 178, 42), "Mastery Lv 1")
+	hpFill, hpText           = makeBar(bottomCenter, UDim2.new(0.12, 0, 0, 0),  UDim2.new(0.43, 0, 0, 20), Color3.fromRGB(48, 204, 62), "Health 100 / 100")
+	energyFill, energyText   = makeBar(bottomCenter, UDim2.new(0.56, 0, 0, 0),  UDim2.new(0.44, 0, 0, 20), Color3.fromRGB(28, 206, 245), "Energy 100 / 100")
+	xpFill, xpText           = makeBar(bottomCenter, UDim2.new(0.12, 0, 0, 24), UDim2.new(0.43, 0, 0, 15), Color3.fromRGB(156, 72, 242), "XP 0 / 80")
+	masteryFill, masteryText = makeBar(bottomCenter, UDim2.new(0.56, 0, 0, 24), UDim2.new(0.44, 0, 0, 15), Color3.fromRGB(238, 178, 42), "Mastery Lv 1")
 
 	-- Diamond Level Badge
 	local diamond = Instance.new("Frame")
@@ -1384,37 +1818,69 @@ function HudAndMenus.init()
 	skillStackFrame.BackgroundTransparency = 1
 	skillStackFrame.Parent = screenGui
 
-	-- Bottom-Right Mobile Ergonomic Thumb Cluster (Dash Q, Parry R, Flash-Step T)
+	-- Bottom-Right Mobile Ergonomic Thumb Cluster (Dash Q, Parry R, Sprint Toggle, Flash-Step T, Zoan Form)
 	mobileCluster = Instance.new("Frame")
-	mobileCluster.Position = UDim2.new(1, -188, 1, -160)
-	mobileCluster.Size = UDim2.fromOffset(176, 140)
+	mobileCluster.Position = UDim2.new(1, -196, 1, -196)
+	mobileCluster.Size = UDim2.fromOffset(186, 184)
 	mobileCluster.BackgroundTransparency = 1
 	mobileCluster.Visible = UserInputService.TouchEnabled
 	mobileCluster.Parent = screenGui
 
-	local thumbBtns = {
-		{ text = "DASH\n[Q]", x = 0, y = 70, col = Color3.fromRGB(48, 148, 218), act = "Dodge" },
-		{ text = "PARRY\n[R]", x = 62, y = 20, col = Color3.fromRGB(224, 174, 48), act = "Parry" },
-		{ text = "SPRINT", x = 118, y = 70, col = Color3.fromRGB(68, 188, 112), act = "SprintStart" },
-	}
-	for _, tb in ipairs(thumbBtns) do
+	local function makeCircleBtn(txt: string, x: number, y: number, col: Color3): TextButton
 		local b = Instance.new("TextButton")
-		b.Position = UDim2.fromOffset(tb.x, tb.y)
+		b.Position = UDim2.fromOffset(x, y)
 		b.Size = UDim2.fromOffset(54, 54)
-		b.BackgroundColor3 = tb.col
+		b.BackgroundColor3 = col
 		b.Font = Enum.Font.GothamBlack
-		b.TextSize = 11
+		b.TextSize = 10
 		b.TextColor3 = Color3.new(1, 1, 1)
-		b.Text = tb.text
+		b.Text = txt
 		b.Parent = mobileCluster
 		styleCorner(b, 27)
 		styleStroke(b, Color3.fromRGB(16, 16, 24), 2)
-		b.MouseButton1Click:Connect(function()
-			Remotes.getEvent("CombatAction"):FireServer({ action = tb.act })
-		end)
+		return b
 	end
 
-	-- Shared Center Modal Window
+	local dashBtn = makeCircleBtn("DASH\n[Q]", 0, 114, Color3.fromRGB(48, 148, 218))
+	dashBtn.MouseButton1Click:Connect(function()
+		Remotes.getEvent("CombatAction"):FireServer({ action = "Dodge" })
+	end)
+
+	local parryBtn = makeCircleBtn("PARRY\n[R]", 64, 62, Color3.fromRGB(224, 174, 48))
+	parryBtn.MouseButton1Click:Connect(function()
+		Remotes.getEvent("CombatAction"):FireServer({ action = "Parry" })
+	end)
+
+	local sprintBtn = makeCircleBtn("SPRINT:\nOFF", 124, 114, Color3.fromRGB(58, 128, 86))
+	mobileSprintBtn = sprintBtn
+	sprintBtn.MouseButton1Click:Connect(function()
+		mobileSprintOn = not mobileSprintOn
+		sprintBtn.Text = if mobileSprintOn then "SPRINT:\nON" else "SPRINT:\nOFF"
+		sprintBtn.BackgroundColor3 = if mobileSprintOn then Color3.fromRGB(68, 208, 112) else Color3.fromRGB(58, 128, 86)
+		Remotes.getEvent("CombatAction"):FireServer({ action = if mobileSprintOn then "SprintStart" else "SprintStop" })
+	end)
+
+	local flashBtn = makeCircleBtn("FLASH\n[T]", 124, 46, Color3.fromRGB(132, 78, 224))
+	flashBtn.MouseButton1Click:Connect(function()
+		local ch = player.Character
+		local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		local cam = workspace.CurrentCamera
+		if hrp and cam then
+			local targetPos = hrp.Position + cam.CFrame.LookVector * 65
+			Remotes.getEvent("FeatureAction"):FireServer({ action = "FlashStep", targetPos = targetPos })
+		end
+	end)
+
+	local zoanBtn = makeCircleBtn("ZOAN\nFORM", 0, 46, Color3.fromRGB(218, 98, 42))
+	zoanBtn.Visible = false
+	mobileZoanBtn = zoanBtn
+	zoanBtn.MouseButton1Click:Connect(function()
+		zoanFormOn = not zoanFormOn
+		zoanBtn.BackgroundColor3 = if zoanFormOn then Color3.fromRGB(248, 152, 42) else Color3.fromRGB(218, 98, 42)
+		Remotes.getEvent("CombatAction"):FireServer({ action = "ToggleZoan" })
+	end)
+
+	-- Shared Center Modal Window (Responsive)
 	modalBackdrop = Instance.new("Frame")
 	modalBackdrop.Size = UDim2.fromScale(1, 1)
 	modalBackdrop.BackgroundColor3 = Color3.fromRGB(6, 8, 14)
@@ -1426,12 +1892,21 @@ function HudAndMenus.init()
 	modalFrame = Instance.new("Frame")
 	modalFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 	modalFrame.Position = UDim2.fromScale(0.5, 0.5)
-	modalFrame.Size = UDim2.fromOffset(780, 490)
+	modalFrame.Size = UDim2.fromScale(0.86, 0.80)
 	modalFrame.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
 	modalFrame.ZIndex = 21
 	modalFrame.Parent = modalBackdrop
 	styleCorner(modalFrame, 12)
 	styleStroke(modalFrame, Color3.fromRGB(238, 194, 78), 2)
+	local modalSizeConstraint = Instance.new("UISizeConstraint")
+	modalSizeConstraint.MinSize = Vector2.new(320, 260)
+	modalSizeConstraint.MaxSize = Vector2.new(820, 520)
+	modalSizeConstraint.Parent = modalFrame
+	local modalAspect = Instance.new("UIAspectRatioConstraint")
+	modalAspect.AspectRatio = 1.59
+	modalAspect.DominantAxis = Enum.DominantAxis.Width
+	modalAspect.AspectType = Enum.AspectType.FitWithinMaxSize
+	modalAspect.Parent = modalFrame
 
 	modalTitle = Instance.new("TextLabel")
 	modalTitle.Position = UDim2.fromOffset(16, 10)
@@ -1474,6 +1949,32 @@ function HudAndMenus.init()
 	modalContent.BackgroundTransparency = 1
 	modalContent.ZIndex = 22
 	modalContent.Parent = modalFrame
+
+	-- Listen for live AllySync & TradeSync updates
+	Remotes.getEvent("AllySync").OnClientEvent:Connect(function(payload: any)
+		if typeof(payload) == "table" then
+			latestAllySync = payload
+			if modalBackdrop.Visible and activeModalName == "Allies" then
+				renderAlliesModal()
+			end
+		end
+	end)
+
+	Remotes.getEvent("TradeSync").OnClientEvent:Connect(function(payload: any)
+		if typeof(payload) == "table" then
+			latestTradeSync = payload
+			if not payload.active then
+				myTradeOffer = {}
+			elseif typeof(payload.myOffer) == "table" then
+				myTradeOffer = payload.myOffer
+			end
+			if modalBackdrop.Visible and activeModalName == "TradingTable" then
+				renderTradingTableModal()
+			elseif payload.active and not modalBackdrop.Visible then
+				HudAndMenus.openModal("TradingTable")
+			end
+		end
+	end)
 
 	-- Live Island Compass Tracker
 	task.spawn(function()

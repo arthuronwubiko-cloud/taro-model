@@ -42,15 +42,45 @@ local function stopSprintIfHeld()
 	end
 end
 
+local localEnergy = 100
+local localInstinctActive = false
+
 -- Boot Unified Client Controllers
 ChatAndOverheadTitleController.init()
 HudAndMenus.init()
+
+do
+	local grappleMod = script.Parent:FindFirstChild("GrappleController")
+	if grappleMod then
+		local ok, GrappleController = pcall(require, grappleMod)
+		if ok and GrappleController and type(GrappleController.init) == "function" then
+			GrappleController.init()
+		end
+	end
+end
 
 -- Remote listeners
 Remotes.getEvent("StateSync").OnClientEvent:Connect(function(state)
 	HudAndMenus.updateState(state)
 	if typeof(state) == "table" then
 		setSprintFov(state.sprinting == true)
+		if typeof(state.energy) == "number" then
+			localEnergy = state.energy
+		end
+		if typeof(state.fastMode) == "boolean" then
+			VfxController.setFastMode(state.fastMode)
+		end
+		if typeof(state.instinctActive) == "boolean" then
+			localInstinctActive = state.instinctActive
+		end
+	end
+end)
+
+player:GetAttributeChangedSignal("InstinctActive"):Connect(function()
+	local attr = player:GetAttribute("InstinctActive")
+	localInstinctActive = attr == true
+	if not localInstinctActive then
+		VfxController.updateFakeWallShimmer(false)
 	end
 end)
 
@@ -199,6 +229,26 @@ end)
 local airJumpsUsed = 0
 local MAX_AIR_JUMPS = 6
 local lastAirJump = 0
+local GEPPO_ENERGY_COST = 6
+
+local function bindGeppoReset(char: Model)
+	local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5) :: Humanoid?
+	if not hum then return end
+	hum.StateChanged:Connect(function(_oldState: Enum.HumanoidStateType, newState: Enum.HumanoidStateType)
+		if newState == Enum.HumanoidStateType.Landed
+			or newState == Enum.HumanoidStateType.Running
+			or newState == Enum.HumanoidStateType.RunningNoPhysics
+			or newState == Enum.HumanoidStateType.Swimming
+		then
+			airJumpsUsed = 0
+		end
+	end)
+end
+
+if player.Character then
+	task.spawn(bindGeppoReset, player.Character)
+end
+player.CharacterAdded:Connect(bindGeppoReset)
 
 local function spawnGeppoRing(pos: Vector3)
 	local ring = Instance.new("Part")
@@ -228,14 +278,15 @@ UserInputService.JumpRequest:Connect(function()
 	local st = hum:GetState()
 	if st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping then
 		local now = os.clock()
-		if airJumpsUsed < MAX_AIR_JUMPS and (now - lastAirJump) > 0.22 then
+		if airJumpsUsed < MAX_AIR_JUMPS and (now - lastAirJump) > 0.22 and localEnergy >= GEPPO_ENERGY_COST then
 			airJumpsUsed += 1
 			lastAirJump = now
+			localEnergy = math.max(0, localEnergy - GEPPO_ENERGY_COST)
 			hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 54, hrp.AssemblyLinearVelocity.Z)
 			hum:ChangeState(Enum.HumanoidStateType.Jumping)
 			spawnGeppoRing(hrp.Position)
 		end
-	else
+	elseif st == Enum.HumanoidStateType.Landed or st == Enum.HumanoidStateType.Running then
 		airJumpsUsed = 0
 	end
 end)
@@ -311,6 +362,7 @@ local WATER_WALK_FRUITS: { [string]: Color3 } = {
 	ice = Color3.fromRGB(168, 232, 255),
 	dark = Color3.fromRGB(78, 36, 128),
 	snow = Color3.fromRGB(238, 246, 255),
+	ocean = Color3.fromRGB(36, 182, 255),
 }
 
 RunService.Heartbeat:Connect(function()
@@ -320,6 +372,11 @@ RunService.Heartbeat:Connect(function()
 	if not hrp or not hrp:IsA("BasePart") or not hum or hum.Health <= 0 then
 		swimRipple.Transparency = 1
 		return
+	end
+
+	-- Update Observation Haki (Instinct) shimmer on tagged FakeWalls
+	if localInstinctActive then
+		VfxController.updateFakeWallShimmer(true)
 	end
 
 	local p = hrp.Position
@@ -338,6 +395,14 @@ RunService.Heartbeat:Connect(function()
 		return
 	end
 
+	-- Respect 0.6s Grapple seawater rescue grace
+	local graceUntil = player:GetAttribute("GrappleGraceUntil")
+	if typeof(graceUntil) == "number" and (Workspace:GetServerTimeNow() < graceUntil or os.clock() < graceUntil) then
+		isSwimming = false
+		swimRipple.Transparency = 1
+		return
+	end
+
 	local activeFruit = player:GetAttribute("ActiveDevilFruitId")
 	local waterWalkCol = if typeof(activeFruit) == "string" then WATER_WALK_FRUITS[activeFruit] else nil
 	local inWater = p.Y <= Islands.OCEAN_Y + 0.3
@@ -345,7 +410,7 @@ RunService.Heartbeat:Connect(function()
 	if inWater then
 		local now = os.clock()
 		if waterWalkCol then
-			-- Passive Water-Walker Devil Fruits (Magma, Ice, Dark, Snow) glide cleanly over ocean waves
+			-- Passive Water-Walker Devil Fruits (Magma, Ice, Dark, Snow, Ocean) glide cleanly over ocean waves
 			isSwimming = false
 			local targetY = Islands.OCEAN_Y + 2.8
 			local vel = hrp.AssemblyLinearVelocity
@@ -373,7 +438,9 @@ RunService.Heartbeat:Connect(function()
 				swimRipple.Transparency = 1
 			else
 				local moveDir = hum.MoveDirection
-				local swimSpeed = if moveDir.Magnitude > 0.05 then 24 else 0
+				local swimBonusAttr = player:GetAttribute("SwimBonus")
+				local swimBonus = if typeof(swimBonusAttr) == "number" then swimBonusAttr else 0
+				local swimSpeed = if moveDir.Magnitude > 0.05 then (24 + swimBonus) else 0
 				local bobY = Islands.OCEAN_Y - 1.35 + math.sin(now * 3.4) * 0.24
 				local vy = math.clamp((bobY - p.Y) * 10, -18, 22)
 				hrp.AssemblyLinearVelocity = Vector3.new(moveDir.X * swimSpeed, vy, moveDir.Z * swimSpeed)
