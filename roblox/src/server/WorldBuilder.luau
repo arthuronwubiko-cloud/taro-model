@@ -320,7 +320,7 @@ local function addWatchtower(parent: Instance, cf: CFrame, wallColor: Color3, ac
 end
 
 -- Build Blox-Fruits-style town square, buildings, trees, stalls & lamps on any progression island (#1..#20)
-local function populateIslandTownAndNature(folder: Folder, isl: Islands.IslandDef)
+local function populateIslandTownAndNature(folder: Instance, isl: Islands.IslandDef)
 	local toCenter = Vector3.new(-isl.center.X, 0, -isl.center.Z)
 	local dockDir = if toCenter.Magnitude > 1 then toCenter.Unit else Vector3.new(0, 0, -1)
 	local rightDir = Vector3.new(-dockDir.Z, 0, dockDir.X)
@@ -610,7 +610,7 @@ end
 -- =========================================================================
 -- 6. #0 SANCTUARY OF THE TAROT — GRAND MARBLE TEMPLE HUB
 -- =========================================================================
-local function populateSanctuaryHub(hubFolder: Folder, isl: Islands.IslandDef)
+local function populateSanctuaryHub(hubFolder: Instance, isl: Islands.IslandDef)
 	local groundY = 2.3
 	-- Grand Circular Marble Temple Floor & 8 Fluted Pillars + Golden Dome
 	local floor = makePart(hubFolder, "SanctuaryPlaza", Vector3.new(1.2, 110, 110), CFrame.new(isl.center + Vector3.new(0, groundY + 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(238, 234, 224), Enum.Material.Marble)
@@ -776,20 +776,40 @@ function WorldBuilder.build()
 	world.Name = "TarosWorld"
 	world.Parent = Workspace
 
-	-- Vast First Sea Ocean Surface (SpecialMesh bypasses 2,048-stud clamp -> 143,360 x 143,360 studs)
-	local ocean = makePart(world, "FirstSeaOcean", Vector3.new(2048, 4, 2048), CFrame.new(0, Islands.OCEAN_Y - 2, 0), Color3.fromRGB(22, 102, 164), Enum.Material.Glass)
-	ocean.CanCollide = false
-	ocean.Transparency = 0.22
-	local oceanMesh = Instance.new("SpecialMesh")
-	oceanMesh.MeshType = Enum.MeshType.Brick
-	oceanMesh.Scale = Vector3.new(70, 1, 70)
-	oceanMesh.Parent = ocean
+	-- Clear old smooth terrain before sculpting fresh First Sea beaches & hills
+	local terrain = Workspace.Terrain
+	pcall(function()
+		terrain:Clear()
+	end)
 
-	-- Build all 21 Permanent Islands (#0..#20)
+	-- Build all 21 Permanent Islands (#0..#20) as Persistent Models so they NEVER stream out!
 	for _, isl in ipairs(Islands.LIST) do
-		local folder = Instance.new("Folder")
+		local folder = Instance.new("Model")
 		folder.Name = string.format("Island_%02d_%s", isl.index, isl.id)
+		pcall(function()
+			folder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+		end)
 		folder.Parent = world
+
+		-- Real Roblox Smooth Terrain beach base + rolling grass/rock hills (Blox Fruits / King Legacy feel!)
+		pcall(function()
+			local tMat = if isl.index == 14 then Enum.Material.Snow
+				elseif isl.index == 7 then Enum.Material.Sand
+				elseif isl.index == 13 or isl.index == 19 then Enum.Material.Basalt
+				elseif isl.index == 0 or isl.index == 5 or isl.index == 20 then Enum.Material.Limestone
+				else Enum.Material.Grass
+			terrain:FillCylinder(CFrame.new(isl.center + Vector3.new(0, -3.5, 0)), 7, isl.radius * 1.04, Enum.Material.Sand)
+			terrain:FillCylinder(CFrame.new(isl.center + Vector3.new(0, -0.5, 0)), 4.5, isl.radius * 0.88, tMat)
+			-- Organic terrain hill mounds on the back half of each island
+			local toCenter = Vector3.new(-isl.center.X, 0, -isl.center.Z)
+			local dockDir = if toCenter.Magnitude > 1 then toCenter.Unit else Vector3.new(0, 0, -1)
+			local backDir = -dockDir
+			local rightDir = Vector3.new(-dockDir.Z, 0, dockDir.X)
+			if isl.index > 0 then
+				terrain:FillBall(isl.center + backDir * (isl.radius * 0.48) + rightDir * (isl.radius * 0.48) + Vector3.new(0, 6, 0), isl.radius * 0.24, Enum.Material.Rock)
+				terrain:FillBall(isl.center + backDir * (isl.radius * 0.48) - rightDir * (isl.radius * 0.48) + Vector3.new(0, 6, 0), isl.radius * 0.24, Enum.Material.Rock)
+			end
+		end)
 
 		-- Organic non-square coastline sculpting (plus multi-part split-gorge / chained islets)
 		if isl.shape == "SplitGorge" then

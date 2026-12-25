@@ -468,7 +468,12 @@ local function teleportToHomeAnchor(player: Player, character: Model)
 	if not session then return end
 	local homeIsl = Islands.getById(session.profile.homeIslandId) or Islands.getByIndex(1)
 	if homeIsl then
-		character:PivotTo(CFrame.new(Islands.getHomeSpawnPosition(homeIsl)))
+		local spawnPos = Islands.getHomeSpawnPosition(homeIsl)
+		pcall(function()
+			player:RequestStreamAroundAsync(spawnPos, 3)
+		end)
+		local lookTarget = Vector3.new(homeIsl.center.X, spawnPos.Y, homeIsl.center.Z)
+		character:PivotTo(CFrame.lookAt(spawnPos, lookTarget))
 	end
 end
 

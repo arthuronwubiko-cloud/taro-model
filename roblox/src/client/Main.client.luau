@@ -199,16 +199,52 @@ clientOceanFloor.Transparency = 1
 clientOceanFloor.CFrame = CFrame.new(0, Islands.OCEAN_Y - 14, 0)
 clientOceanFloor.Parent = Workspace
 
--- Animated white foam water-ripple ring when swimming
+-- Player-centered vivid turquoise-blue ocean surface + dark navy seabed
+-- (Always stays centered near the player in 512-stud snaps so Roblox NEVER frustum-culls the water 8,500+ studs from origin!)
+local clientOceanVisual = Instance.new("Part")
+clientOceanVisual.Name = "ClientOceanVisual"
+clientOceanVisual.Size = Vector3.new(2048, 2, 2048)
+clientOceanVisual.Color = Color3.fromRGB(16, 124, 186)
+clientOceanVisual.Material = Enum.Material.SmoothPlastic
+clientOceanVisual.Reflectance = 0.12
+clientOceanVisual.Transparency = 0.24
+clientOceanVisual.Anchored = true
+clientOceanVisual.CanCollide = false
+clientOceanVisual.CastShadow = false
+clientOceanVisual.CFrame = CFrame.new(0, Islands.OCEAN_Y - 1, 0)
+clientOceanVisual.Parent = Workspace
+local oceanVisualMesh = Instance.new("SpecialMesh")
+oceanVisualMesh.MeshType = Enum.MeshType.Brick
+oceanVisualMesh.Scale = Vector3.new(12, 1, 12)
+oceanVisualMesh.Parent = clientOceanVisual
+
+local clientSeabed = Instance.new("Part")
+clientSeabed.Name = "ClientSeabed"
+clientSeabed.Size = Vector3.new(2048, 2, 2048)
+clientSeabed.Color = Color3.fromRGB(6, 36, 74)
+clientSeabed.Material = Enum.Material.SmoothPlastic
+clientSeabed.Transparency = 0
+clientSeabed.Anchored = true
+clientSeabed.CanCollide = false
+clientSeabed.CastShadow = false
+clientSeabed.CFrame = CFrame.new(0, Islands.OCEAN_Y - 10, 0)
+clientSeabed.Parent = Workspace
+local seabedMesh = Instance.new("SpecialMesh")
+seabedMesh.MeshType = Enum.MeshType.Brick
+seabedMesh.Scale = Vector3.new(12, 1, 12)
+seabedMesh.Parent = clientSeabed
+
+-- Subtle translucent seafoam water-ripple ring when swimming
 local swimRipple = Instance.new("Part")
 swimRipple.Name = "SwimRippleRing"
 swimRipple.Shape = Enum.PartType.Cylinder
-swimRipple.Size = Vector3.new(0.18, 6.5, 6.5)
-swimRipple.Color = Color3.fromRGB(224, 244, 255)
-swimRipple.Material = Enum.Material.Neon
+swimRipple.Size = Vector3.new(0.08, 4.6, 4.6)
+swimRipple.Color = Color3.fromRGB(186, 232, 255)
+swimRipple.Material = Enum.Material.SmoothPlastic
 swimRipple.Transparency = 1
 swimRipple.Anchored = true
 swimRipple.CanCollide = false
+swimRipple.CastShadow = false
 swimRipple.Parent = Workspace
 
 local isSwimming = false
@@ -230,8 +266,12 @@ RunService.Heartbeat:Connect(function()
 	end
 
 	local p = hrp.Position
-	if (Vector2.new(p.X, p.Z) - Vector2.new(clientOceanFloor.Position.X, clientOceanFloor.Position.Z)).Magnitude > 512 then
-		clientOceanFloor.CFrame = CFrame.new(p.X, Islands.OCEAN_Y - 14, p.Z)
+	local snapX = math.floor(p.X / 512 + 0.5) * 512
+	local snapZ = math.floor(p.Z / 512 + 0.5) * 512
+	if math.abs(clientOceanVisual.Position.X - snapX) > 1 or math.abs(clientOceanVisual.Position.Z - snapZ) > 1 then
+		clientOceanFloor.CFrame = CFrame.new(snapX, Islands.OCEAN_Y - 14, snapZ)
+		clientOceanVisual.CFrame = CFrame.new(snapX, Islands.OCEAN_Y - 1, snapZ)
+		clientSeabed.CFrame = CFrame.new(snapX, Islands.OCEAN_Y - 10, snapZ)
 	end
 
 	-- Do not swim while seated in a boat
@@ -243,7 +283,7 @@ RunService.Heartbeat:Connect(function()
 
 	local activeFruit = player:GetAttribute("ActiveDevilFruitId")
 	local waterWalkCol = if typeof(activeFruit) == "string" then WATER_WALK_FRUITS[activeFruit] else nil
-	local inWater = p.Y <= Islands.OCEAN_Y + 0.6
+	local inWater = p.Y <= Islands.OCEAN_Y + 0.3
 
 	if inWater then
 		local now = os.clock()
@@ -254,11 +294,12 @@ RunService.Heartbeat:Connect(function()
 			local vel = hrp.AssemblyLinearVelocity
 			hrp.AssemblyLinearVelocity = Vector3.new(vel.X, (targetY - p.Y) * 14, vel.Z)
 			swimRipple.Color = waterWalkCol
-			swimRipple.Transparency = 0.25
-			swimRipple.Size = Vector3.new(0.25, 7.5, 7.5)
-			swimRipple.CFrame = CFrame.new(p.X, Islands.OCEAN_Y + 0.12, p.Z) * CFrame.Angles(0, 0, math.rad(90))
+			swimRipple.Material = Enum.Material.Neon
+			swimRipple.Transparency = 0.35
+			swimRipple.Size = Vector3.new(0.18, 6.2, 6.2)
+			swimRipple.CFrame = CFrame.new(p.X, Islands.OCEAN_Y + 0.08, p.Z) * CFrame.Angles(0, 0, math.rad(90))
 		else
-			-- Real Swimming Motion: Roblox Swimming arm-stroke animation + wave bobbing + jump-out hop
+			-- Real Swimming Motion: chest-deep buoyancy + Roblox Swimming arm-stroke animation + jump-out hop
 			if not isSwimming then
 				isSwimming = true
 				hum:ChangeState(Enum.HumanoidStateType.Swimming)
@@ -271,21 +312,22 @@ RunService.Heartbeat:Connect(function()
 				lastWaterJump = now
 				isSwimming = false
 				hum:ChangeState(Enum.HumanoidStateType.Jumping)
-				hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 46, hrp.AssemblyLinearVelocity.Z)
+				hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 48, hrp.AssemblyLinearVelocity.Z)
 				swimRipple.Transparency = 1
 			else
 				local moveDir = hum.MoveDirection
 				local swimSpeed = if moveDir.Magnitude > 0.05 then 24 else 0
-				local bobY = Islands.OCEAN_Y - 0.45 + math.sin(now * 3.4) * 0.28
+				local bobY = Islands.OCEAN_Y - 1.35 + math.sin(now * 3.4) * 0.24
 				local vy = math.clamp((bobY - p.Y) * 10, -18, 22)
 				hrp.AssemblyLinearVelocity = Vector3.new(moveDir.X * swimSpeed, vy, moveDir.Z * swimSpeed)
 
-				-- Pulsing white foam water-ripple ring
-				local pulse = 5.4 + math.sin(now * 5.2) * 1.1 + (if swimSpeed > 0 then 1.2 else 0)
-				swimRipple.Color = Color3.fromRGB(224, 244, 255)
-				swimRipple.Transparency = 0.45
-				swimRipple.Size = Vector3.new(0.16, pulse, pulse)
-				swimRipple.CFrame = CFrame.new(p.X, Islands.OCEAN_Y + 0.08, p.Z) * CFrame.Angles(0, 0, math.rad(90))
+				-- Subtle translucent seafoam water-ripple ring on ocean surface
+				local pulse = 4.2 + math.sin(now * 5.2) * 0.8 + (if swimSpeed > 0 then 0.9 else 0)
+				swimRipple.Color = Color3.fromRGB(186, 232, 255)
+				swimRipple.Material = Enum.Material.SmoothPlastic
+				swimRipple.Transparency = 0.68
+				swimRipple.Size = Vector3.new(0.08, pulse, pulse)
+				swimRipple.CFrame = CFrame.new(p.X, Islands.OCEAN_Y + 0.04, p.Z) * CFrame.Angles(0, 0, math.rad(90))
 			end
 		end
 	else
