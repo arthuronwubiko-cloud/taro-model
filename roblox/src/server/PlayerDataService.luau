@@ -821,6 +821,7 @@ function PlayerDataService.syncClient(player: Player)
 		or (if char then tonumber(char:GetAttribute("BaseFlightSpeed")) else nil)
 		or 0
 	local fruitStock, fruitStockResetIn = AccessoriesAndPassives.getRotatingFruitStock(os.time(), PLAYABLE_FRUIT_IDS)
+	player:SetAttribute("ActiveDevilFruitId", session.profile.activeDevilFruitId or "")
 
 	Remotes.getEvent("StateSync"):FireClient(player, {
 		profile = session.profile,
@@ -833,12 +834,16 @@ function PlayerDataService.syncClient(player: Player)
 		instinctActive = session.instinctActive,
 		instinctDodges = session.instinctDodges,
 		sprinting = session.sprinting,
+		blocking = sAny.blocking == true,
 		zoanTransformed = session.zoanTransformed,
 		zoanForm = session.zoanForm,
 		furyMeter = math.floor((tonumber(sAny.furyMeter) or 0) + 0.5),
 		posture = math.floor((tonumber(sAny.posture) or 0) + 0.5),
+		postureMax = CombatConfig.HOLD_BLOCK_POSTURE_MAX,
 		logiaCharges = math.floor(tonumber(sAny.logiaBar) or 0),
 		logiaMax = math.floor(tonumber(sAny.logiaBarMax) or 0),
+		bufferedCounterKey = session.bufferedCounterKey,
+		stunRemaining = math.max(0, (session.stunUntil or 0) - os.clock()),
 		isFlying = isFlying,
 		baseFlightSpeed = baseFlightSpeed,
 		observationUnlocked = session.profile.observationUnlocked == true,

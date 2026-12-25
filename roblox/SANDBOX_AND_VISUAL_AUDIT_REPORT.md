@@ -47,8 +47,9 @@
 
 ---
 
-## 4. Non-Urgent Follow-Up Notes (Logged Here Instead of Pinging You)
-1. **Keyboard `CounterQueued` HUD Highlight (`src/client/HudAndMenus.luau:3330`):** Consider also reading `payload.key` alongside `payload.bufferedCounterKey or payload.skillKey` so keyboard-queued counter skills during `1.75s` `BufferedStun` highlight the queued button just like touch-tapped skills do.
-2. **Geppo Energy Parity (`src/client/Main.client.luau:309` vs `src/client/HudAndMenus.luau:3119`):** Desktop Air-Jump currently uses `6` energy while the mobile `JUMP / GEPPO` button checks `>= 10` energy; unify both to `8` or `10` in a future tuning pass.
-3. **Optional Studio Edit-Time `MaterialVariant` Pack:** `PbrPalette.luau` and `MaterialRegistryService.luau` are already wired to automatically bind any named `MaterialVariant` assets (`TarosAgedTimber`, `TarosForgedSteel`, etc.) if you later drop custom Studio `.rbxm` material packs into `MaterialService`.
-4. **Telegram Notification Skill:** Your local Mac Telegram ("call me") skill is not currently synced in this cloud session; whenever you want urgent Telegram pings enabled here, upload or paste its `SKILL.md`.
+## 4. Bugfix Follow-Up Pass (All Resolved) & Future Notes
+1. **RESOLVED — Keyboard `CounterQueued` HUD Highlight (`src/client/HudAndMenus.luau`):** Now reads `payload.key` alongside `payload.bufferedCounterKey or payload.skillKey`, lighting up the cyan `[COUNTER QUEUED]` border for both keyboard and mobile counter queues.
+2. **RESOLVED — Geppo Energy Parity (`src/shared/CombatConfig.luau`, `Main.client.luau`, `HudAndMenus.luau`):** Unified desktop and mobile Air-Jump energy cost to `CombatConfig.GEPPO_ENERGY_COST = 8`.
+3. **RESOLVED — Missing Server Attributes & HUD State Keys (`Main.server.luau`, `PlayerDataService.luau`):** Server now syncs `IsBlocking`, `IsStunned` (for Flight auto-cancel & Grapple `[X]` guard-chip), and `ActiveDevilFruitId` attributes plus `blocking`, `postureMax`, `bufferedCounterKey`, and `stunRemaining` in `StateSync`.
+4. **Optional Studio Edit-Time `MaterialVariant` Pack:** `PbrPalette.luau` and `MaterialRegistryService.luau` are already wired to automatically bind any named `MaterialVariant` assets (`TarosAgedTimber`, `TarosForgedSteel`, etc.) if you later drop custom Studio `.rbxm` material packs into `MaterialService`.
+5. **Telegram Notification Skill:** Your local Mac Telegram ("call me") skill is not currently synced in this cloud session; whenever you want urgent Telegram pings enabled here, upload or paste its `SKILL.md`.

@@ -3116,10 +3116,11 @@ function HudAndMenus.init()
 		local st = hum:GetState()
 		if st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping then
 			local now = os.clock()
-			if mobileAirJumpsUsed < MAX_MOBILE_AIR_JUMPS and (now - mobileLastAirJump) > 0.22 and localEnergy >= 10 then
+			local geppoCost = CombatConfig.GEPPO_ENERGY_COST or 8
+			if mobileAirJumpsUsed < MAX_MOBILE_AIR_JUMPS and (now - mobileLastAirJump) > 0.22 and localEnergy >= geppoCost then
 				mobileAirJumpsUsed += 1
 				mobileLastAirJump = now
-				localEnergy = math.max(0, localEnergy - 10)
+				localEnergy = math.max(0, localEnergy - geppoCost)
 				hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 54, hrp.AssemblyLinearVelocity.Z)
 				hum:ChangeState(Enum.HumanoidStateType.Jumping)
 				local vfx = getVfxController()
@@ -3327,7 +3328,7 @@ function HudAndMenus.init()
 		then
 			local targetUid = tonumber(payload.targetUserId) or tonumber(payload.userId)
 			if not targetUid or targetUid == player.UserId then
-				setBufferedCounterState(payload.bufferedCounterKey or payload.skillKey or bufferedCounterKey, tonumber(payload.duration) or 1.75)
+				setBufferedCounterState(payload.bufferedCounterKey or payload.skillKey or payload.key or bufferedCounterKey, tonumber(payload.duration) or 1.75)
 			end
 		end
 	end)

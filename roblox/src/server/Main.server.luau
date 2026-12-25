@@ -716,7 +716,10 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 	if action == "BlockStop" or (action == "HoldBlock" and payload.active == false) then
 		if sAny.blocking then
 			sAny.blocking = false
+			player:SetAttribute("IsBlocking", false)
+			char:SetAttribute("IsBlocking", false)
 			applyExtraEquipmentStats(player, session)
+			PlayerDataService.syncClient(player)
 		end
 		return
 	end
@@ -752,6 +755,8 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 	if action == "SelectHotbar" and typeof(payload.slot) == "number" then
 		if LoadoutExclusivityService.selectHotbarSlot(session :: any, math.floor(payload.slot)) then
 			sAny.blocking = false
+			player:SetAttribute("IsBlocking", false)
+			char:SetAttribute("IsBlocking", false)
 			PlayerDataService.attachSlot3Model(player)
 			applyExtraEquipmentStats(player, session)
 			PlayerDataService.syncClient(player)
@@ -776,7 +781,10 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 	elseif action == "BlockStart" or (action == "HoldBlock" and payload.active == true) then
 		if now < (sAny.guardBrokenUntil or 0) then return end
 		sAny.blocking = true
+		player:SetAttribute("IsBlocking", true)
+		char:SetAttribute("IsBlocking", true)
 		applyExtraEquipmentStats(player, session)
+		PlayerDataService.syncClient(player)
 
 	elseif action == "ToggleBuso" then
 		if session.profile.busoHakiStage < 1 then
@@ -2270,7 +2278,15 @@ task.spawn(function()
 					player:SetAttribute("ZoanForm", sAny.zoanForm or "Base")
 				end
 
+				local isStunnedNow = now < (session.stunUntil or 0)
+				local isBlockingNow = sAny.blocking == true and not isStunnedNow
 				player:SetAttribute("Posture", math.floor(sAny.posture or 0))
+				player:SetAttribute("IsBlocking", isBlockingNow)
+				player:SetAttribute("IsStunned", isStunnedNow)
+				if char then
+					char:SetAttribute("IsBlocking", isBlockingNow)
+					char:SetAttribute("IsStunned", isStunnedNow)
+				end
 				if changed and allowSync then
 					PlayerDataService.syncClient(player)
 				end

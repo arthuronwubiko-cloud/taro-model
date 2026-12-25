@@ -306,7 +306,7 @@ end)
 local airJumpsUsed = 0
 local MAX_AIR_JUMPS = 6
 local lastAirJump = 0
-local GEPPO_ENERGY_COST = 6
+local GEPPO_ENERGY_COST = CombatConfig.GEPPO_ENERGY_COST or 8
 
 local function bindGeppoReset(char: Model)
 	local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5) :: Humanoid?
