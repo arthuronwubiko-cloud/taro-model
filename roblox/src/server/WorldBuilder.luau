@@ -453,7 +453,8 @@ function WorldBuilder.build()
 	world.Parent = Workspace
 
 	-- Vast First Sea Ocean Surface (SpecialMesh bypasses Roblox's 2,048-stud Part.Size limit -> 143,360 x 143,360 studs)
-	local ocean = makePart(world, "FirstSeaOcean", Vector3.new(2048, 4, 2048), CFrame.new(0, Islands.OCEAN_Y - 2, 0), Color3.fromRGB(22, 102, 164), Enum.Material.Glass, false)
+	local ocean = makePart(world, "FirstSeaOcean", Vector3.new(2048, 4, 2048), CFrame.new(0, Islands.OCEAN_Y - 2, 0), Color3.fromRGB(22, 102, 164), Enum.Material.Glass)
+	ocean.CanCollide = false
 	ocean.Transparency = 0.20
 	local oceanMesh = Instance.new("SpecialMesh")
 	oceanMesh.MeshType = Enum.MeshType.Brick
