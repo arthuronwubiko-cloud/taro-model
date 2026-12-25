@@ -740,6 +740,71 @@ check(DevArsenalConfig.TRUE_STUN_DURATION_SEC == 30.0 and DevArsenalConfig.KICK_
 	"Shinmei Stasis == 30.0s & Banishment witness cue == 0.45s")
 
 -- =========================================================================
+-- 11. Checkpoint 3: 8 Races, Tri-Tag Resonance, 12 Artifacts & 6 Boss Archetypes
+-- =========================================================================
+section("11. Checkpoint 3: Races, Tri-Tag, Artifacts & Boss Archetypes")
+local RaceRegistry = loadMod("RaceRegistry")
+local SealedArtifactRegistry = loadMod("SealedArtifactRegistry")
+local BossArchetypeConfig = loadMod("BossArchetypeConfig")
+
+check(#RaceRegistry.ALL == 8 and RaceRegistry.REROLL_TAROT_COST == 150,
+	"RaceRegistry defines exactly 8 equal-odds races at 150 Tarots reroll")
+local seenRoll = {}
+for i = 1, 240 do
+	local r = RaceRegistry.rollEqualOdds("mortal_vanguard")
+	if r.id == "mortal_vanguard" then
+		seenRoll["EXCLUDED_HIT"] = true
+	else
+		seenRoll[r.id] = true
+	end
+end
+local nonExcludedCount = 0
+for k, _ in pairs(seenRoll) do
+	if k ~= "EXCLUDED_HIT" then nonExcludedCount += 1 end
+end
+check(not seenRoll["EXCLUDED_HIT"] and nonExcludedCount == 7,
+	"RaceRegistry.rollEqualOdds excludes current race and reaches all 7 other races")
+
+local triNone = RaceRegistry.computeTriTagResonance("mortal_vanguard", "Umbral", "Psionic", false)
+local triPair = RaceRegistry.computeTriTagResonance("mortal_vanguard", "Bulwark", "Psionic", false)
+local triDual = RaceRegistry.computeTriTagResonance("mortal_vanguard", "Umbral", "Umbral", true)
+local triSov = RaceRegistry.computeTriTagResonance("mortal_vanguard", "Bulwark", "Bulwark", true)
+check(triNone.bonus == 0 and triPair.bonus == 0.03 and triDual.bonus == 0.05 and triSov.bonus == 0.08
+	and triSov.tier == "SovereignTri" and triSov.color.R >= 0.06 and triSov.color.R <= 0.85
+	and triSov.color.G >= 0.06 and triSov.color.G <= 0.85 and triSov.color.B >= 0.06 and triSov.color.B <= 0.85,
+	"Tri-Tag Resonance computes +0%/+3%/+5%/+8% with Oklab RGB clamped [0.06, 0.85]")
+
+local allHaveDrawbacks = true
+for _, art in ipairs(SealedArtifactRegistry.ALL) do
+	if type(art.drawbackDesc) ~= "string" or #art.drawbackDesc < 5 then
+		allHaveDrawbacks = false
+	end
+end
+check(#SealedArtifactRegistry.ALL == 12 and #SealedArtifactRegistry.VENDOR_IDS == 6 and #SealedArtifactRegistry.PHENOMENON_IDS == 6 and allHaveDrawbacks,
+	"SealedArtifactRegistry defines 12 artifacts (6 Vendor + 6 Phenomenon) all with drawbacks")
+
+local archBreathOk = true
+for _, fam in ipairs(BossArchetypeConfig.ORDER) do
+	local a = BossArchetypeConfig.ARCHETYPES[fam]
+	if not a or a.breatherMinSec < 2.2 or a.breatherMaxSec > 3.5 or a.breatherMinSec > a.breatherMaxSec then
+		archBreathOk = false
+	end
+end
+local islMapOk = true
+for i = 1, 20 do
+	local a = BossArchetypeConfig.getForIsland(i)
+	if not a or not BossArchetypeConfig.ARCHETYPES[a.family] then
+		islMapOk = false
+	end
+end
+check(#BossArchetypeConfig.ORDER == 6 and archBreathOk and islMapOk,
+	"BossArchetypeConfig maps all 20 islands to 6 archetypes with 2.2s-3.5s breathers")
+
+local cp3Defs = ProfileSchema_v2.createDefaultHorizonFields()
+check(cp3Defs.showRaceOrnament == true and cp3Defs.activeArtifactId == nil and type(cp3Defs.ownedArtifacts) == "table",
+	"ProfileSchema_v2 defaults include showRaceOrnament=true, activeArtifactId=nil, ownedArtifacts={}")
+
+-- =========================================================================
 -- Summary
 -- =========================================================================
 print(string.format("\n=== SUMMARY: %d PASSED, %d FAILED (TOTAL %d) ===", passed, failed, passed + failed))

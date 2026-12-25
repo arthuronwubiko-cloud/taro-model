@@ -23,7 +23,10 @@ local Fruits = Shared:WaitForChild("Fruits")
 local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
+local PathwaySanctumConfig = require(Shared:WaitForChild("PathwaySanctumConfig"))
 local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
+local RaceRegistry = require(Shared:WaitForChild("RaceRegistry"))
+local SealedArtifactRegistry = require(Shared:WaitForChild("SealedArtifactRegistry"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
@@ -118,6 +121,9 @@ export type PlayerProfile = {
 	lootedBossFullPotion: boolean,
 	sea2AscensionSeal: boolean,
 	archivedPathways: { [string]: ProfileSchema_v2.ArchivedPathwayEntry },
+	showRaceOrnament: boolean,
+	activeArtifactId: string?,
+	ownedArtifacts: { [string]: boolean },
 	archivedDevPrevFruitId: string?,
 	archivedDevPrevPathwayId: string?,
 	archivedDevPrevSeq: number?,
@@ -245,6 +251,9 @@ local function createDefaultProfile(): PlayerProfile
 		lootedBossFullPotion = false,
 		sea2AscensionSeal = false,
 		archivedPathways = {},
+		showRaceOrnament = true,
+		activeArtifactId = nil,
+		ownedArtifacts = {},
 	}
 end
 
@@ -377,7 +386,7 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	if typeof(raw.activeAuraColorId) == "string" and AccessoriesAndPassives.AURA_COLORS[raw.activeAuraColorId] then
 		def.activeAuraColorId = raw.activeAuraColorId
 	end
-	if typeof(raw.lineageId) == "string" and AccessoriesAndPassives.LINEAGES[raw.lineageId] then
+	if typeof(raw.lineageId) == "string" and (AccessoriesAndPassives.LINEAGES[raw.lineageId] or RaceRegistry.isValid(raw.lineageId)) then
 		def.lineageId = raw.lineageId
 	end
 	if typeof(raw.activePassiveId) == "string" and AccessoriesAndPassives.getPassive(raw.activePassiveId) then
@@ -402,11 +411,29 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	end
 	-- Sanitize Cross-Sea Horizon fields (syncing raceId <-> lineageId cleanly)
 	ProfileSchema_v2.sanitizeHorizonFields(raw, def)
+	if not RaceRegistry.isValid(def.raceId) then
+		def.raceId = ProfileSchema_v2.DEFAULT_RACE_ID
+		def.lineageId = def.raceId
+	end
+	local validArtifacts: { [string]: boolean } = {}
+	for aid, owned in pairs(def.ownedArtifacts or {}) do
+		if owned == true and SealedArtifactRegistry.get(aid) ~= nil then
+			validArtifacts[aid] = true
+		end
+	end
+	def.ownedArtifacts = validArtifacts
+	if def.activeArtifactId and (not validArtifacts[def.activeArtifactId] or SealedArtifactRegistry.get(def.activeArtifactId) == nil) then
+		def.activeArtifactId = nil
+	end
 	return def
 end
 
 function PlayerDataService.getSession(player: Player): RuntimeSession?
 	return sessions[player]
+end
+
+function PlayerDataService.getAllSessions(): { [Player]: RuntimeSession }
+	return sessions
 end
 
 -- Attach PBR weapon or 100 V| Tingen Harbor Grapple to player's own R15/R6 Roblox avatar hand
@@ -833,6 +860,48 @@ function PlayerDataService.updateVisuals(player: Player)
 		end
 	end
 
+	-- Checkpoint 3: Subtle toggleable V1 Race Ornament (Head / UpperTorso / Torso)
+	local oldOrn = char:FindFirstChild("TarosRaceOrnament")
+	if oldOrn then oldOrn:Destroy() end
+	if session.profile.showRaceOrnament ~= false then
+		local rDef = RaceRegistry.get(session.profile.raceId or session.profile.lineageId)
+		local isHeadOrn = (rDef.id == "astral_elf" or rDef.id == "umbral_wraith" or rDef.id == "tideborn")
+		local ornTarget = if isHeadOrn
+			then (char:FindFirstChild("Head") :: BasePart?)
+			else ((char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")) :: BasePart?)
+		if ornTarget then
+			local orn = Instance.new("Part")
+			orn.Name = "TarosRaceOrnament"
+			orn.CanCollide = false
+			orn.Massless = true
+			orn.TopSurface = Enum.SurfaceType.Smooth
+			orn.BottomSurface = Enum.SurfaceType.Smooth
+			PbrPalette.applySurface(orn, "TarosBrushedBrass", rDef.color)
+			if rDef.id == "seraphic" then
+				orn.Size = Vector3.new(1.85, 0.22, 0.22)
+				orn.CFrame = ornTarget.CFrame * CFrame.new(0, 1.05, 0.58)
+			elseif rDef.id == "clockwork_automaton" then
+				orn.Shape = Enum.PartType.Cylinder
+				orn.Size = Vector3.new(0.20, 1.30, 1.30)
+				orn.CFrame = ornTarget.CFrame * CFrame.new(0, 0.15, 0.62) * CFrame.Angles(0, math.rad(90), 0)
+			elseif rDef.id == "mortal_vanguard" then
+				orn.Size = Vector3.new(2.25, 0.26, 0.65)
+				orn.CFrame = ornTarget.CFrame * CFrame.new(0, 0.68, 0)
+			elseif isHeadOrn then
+				orn.Size = Vector3.new(1.38, 0.18, 1.38)
+				orn.CFrame = ornTarget.CFrame * CFrame.new(0, 0.56, 0)
+			else
+				orn.Size = Vector3.new(1.25, 0.45, 0.18)
+				orn.CFrame = ornTarget.CFrame * CFrame.new(0, 0.20, 0.58)
+			end
+			orn.Parent = char
+			local ow = Instance.new("WeldConstraint")
+			ow.Part0 = ornTarget
+			ow.Part1 = orn
+			ow.Parent = orn
+		end
+	end
+
 	-- Remove legacy duplicate highlight so each character has strictly <= 1 Highlight (TarosCharacterHighlight via ZoanRigBuilder)
 	local legacyHl = char:FindFirstChild("TarosHakiHighlight")
 	if legacyHl then
@@ -940,6 +1009,24 @@ function PlayerDataService.syncClient(player: Player)
 		or 0
 	local fruitStock, fruitStockResetIn = AccessoriesAndPassives.getRotatingFruitStock(os.time(), PLAYABLE_FRUIT_IDS)
 	player:SetAttribute("ActiveDevilFruitId", ProfileSchema_v2.sanitizeAttributeString(session.profile.activeDevilFruitId))
+	local activeRaceId = session.profile.raceId or session.profile.lineageId or ProfileSchema_v2.DEFAULT_RACE_ID
+	player:SetAttribute("RaceId", ProfileSchema_v2.sanitizeAttributeString(activeRaceId))
+
+	local activeFDef = if session.profile.activeDevilFruitId and not DevArsenalConfig.isDeveloperFruit(session.profile.activeDevilFruitId)
+		then DevilFruitRegistry.get(session.profile.activeDevilFruitId)
+		else nil
+	local fruitFam = if activeFDef then RaceRegistry.getFruitAffinityFamily(activeFDef) else nil
+	local pathFam = if session.profile.activePathwayId and not DevArsenalConfig.isDeveloperPathway(session.profile.activePathwayId)
+		then PathwaySanctumConfig.getFamilyForPathway(session.profile.activePathwayId)
+		else nil
+	local triTag = RaceRegistry.computeTriTagResonance(activeRaceId, fruitFam, pathFam, dualRes)
+	local supState = sAny.presenceSuppressionState or {
+		active = false,
+		gap = 0,
+		speedPenalty = 0,
+		postureRegenPenalty = 0,
+		sourceName = nil,
+	}
 
 	local potionReady = false
 	if session.profile.activePathwayId then
@@ -992,6 +1079,11 @@ function PlayerDataService.syncClient(player: Player)
 		fruitStock = fruitStock,
 		fruitStockResetIn = fruitStockResetIn,
 		dualTagResonance = dualRes,
+		triTagResonance = triTag,
+		presenceSuppression = supState,
+		showRaceOrnament = session.profile.showRaceOrnament ~= false,
+		activeArtifactId = session.profile.activeArtifactId,
+		ownedArtifacts = session.profile.ownedArtifacts,
 		selfDuoResonance = duoState.active,
 		duoSelfBonus = duoState.selfBonus,
 		duoRadiatedBonus = duoState.radiatedBonus,

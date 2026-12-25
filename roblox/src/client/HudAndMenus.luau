@@ -31,6 +31,8 @@ local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local PathwaySanctumConfig = require(Shared:WaitForChild("PathwaySanctumConfig"))
 local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
+local RaceRegistry = require(Shared:WaitForChild("RaceRegistry"))
+local SealedArtifactRegistry = require(Shared:WaitForChild("SealedArtifactRegistry"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
@@ -175,6 +177,7 @@ local postureText: TextLabel
 local hotbarButtons: { TextButton } = {}
 local resonanceBadge: TextLabel
 local selfDuoBadge: TextLabel
+local suppressionBadge: TextLabel
 local rightTop: Frame
 local aimBtn: TextButton
 local skillStackFrame: Frame
@@ -2317,6 +2320,171 @@ local function renderStationModal(name: string, meta: any)
 			end
 		end
 
+	elseif name == "RaceAndArtifacts" then
+		local curRaceId = p.raceId or p.lineageId or ProfileSchema_v2.DEFAULT_RACE_ID
+		local curRace = RaceRegistry.get(curRaceId)
+		local ornOn = (p.showRaceOrnament ~= false)
+		local ownedArt = p.ownedArtifacts or {}
+		local activeArtId = p.activeArtifactId
+		modalTitle.Text = "8 EQUAL-ODDS RACES & 12 SEALED ARTIFACTS"
+		modalSub.Text = string.format("Race: %s (%s) | Ornament: %s | Tarots: %d 𝕋", curRace.name, curRace.v1Desc, if ornOn then "ON" else "OFF", tonumber(p.tarots) or 0)
+
+		local raceCard = Instance.new("Frame")
+		raceCard.Size = UDim2.new(1, -8, 0, 82)
+		raceCard.BackgroundColor3 = Color3.fromRGB(24, 26, 40)
+		raceCard.Parent = sc
+		styleCorner(raceCard, 6)
+		styleStroke(raceCard, curRace.color, 1.5)
+
+		local rName = Instance.new("TextLabel")
+		rName.Position = UDim2.fromOffset(12, 8)
+		rName.Size = UDim2.new(1, -24, 0, 20)
+		rName.BackgroundTransparency = 1
+		rName.TextXAlignment = Enum.TextXAlignment.Left
+		rName.Font = Enum.Font.GothamBlack
+		rName.TextSize = 14
+		rName.TextStrokeTransparency = 1
+		rName.TextColor3 = curRace.color
+		rName.Text = string.format("ACTIVE RACE: %s (1 of 8 · Families: %s)", string.upper(curRace.name), table.concat(curRace.families, " / "))
+		rName.Parent = raceCard
+
+		local rDesc = Instance.new("TextLabel")
+		rDesc.Position = UDim2.fromOffset(12, 28)
+		rDesc.Size = UDim2.new(1, -24, 0, 16)
+		rDesc.BackgroundTransparency = 1
+		rDesc.TextXAlignment = Enum.TextXAlignment.Left
+		rDesc.Font = Enum.Font.Gotham
+		rDesc.TextSize = 11
+		rDesc.TextStrokeTransparency = 1
+		rDesc.TextColor3 = Color3.fromRGB(214, 218, 228)
+		rDesc.Text = string.format("V1 Trait: %s | Ornament: %s", curRace.v1Desc, curRace.ornamentName)
+		rDesc.Parent = raceCard
+
+		local rollBtn = Instance.new("TextButton")
+		rollBtn.Position = UDim2.fromOffset(12, 48)
+		rollBtn.Size = UDim2.fromOffset(290, 28)
+		rollBtn.BackgroundColor3 = Color3.fromRGB(72, 44, 112)
+		rollBtn.Font = Enum.Font.GothamBlack
+		rollBtn.TextSize = 11
+		rollBtn.TextStrokeTransparency = 1
+		rollBtn.TextColor3 = Color3.fromRGB(246, 232, 255)
+		rollBtn.Text = string.format("ROLL RACE (%d TAROTS · 1/8 EQUAL ODDS)", RaceRegistry.REROLL_TAROT_COST)
+		rollBtn.Parent = raceCard
+		styleCorner(rollBtn, 5)
+		styleStroke(rollBtn, curRace.color, 1.2)
+		rollBtn.MouseButton1Click:Connect(function()
+			Remotes.getEvent("RaceArtifactAction"):FireServer({ action = "RollRace" })
+		end)
+
+		local ornBtn = Instance.new("TextButton")
+		ornBtn.Position = UDim2.fromOffset(312, 48)
+		ornBtn.Size = UDim2.fromOffset(210, 28)
+		ornBtn.BackgroundColor3 = if ornOn then Color3.fromRGB(34, 92, 62) else Color3.fromRGB(58, 52, 62)
+		ornBtn.Font = Enum.Font.GothamBlack
+		ornBtn.TextSize = 11
+		ornBtn.TextStrokeTransparency = 1
+		ornBtn.TextColor3 = Color3.new(1, 1, 1)
+		ornBtn.Text = if ornOn then "V1 ORNAMENT: VISIBLE" else "V1 ORNAMENT: HIDDEN"
+		ornBtn.Parent = raceCard
+		styleCorner(ornBtn, 5)
+		styleStroke(ornBtn, if ornOn then Color3.fromRGB(108, 224, 148) else Color3.fromRGB(132, 132, 148), 1.1)
+		ornBtn.MouseButton1Click:Connect(function()
+			Remotes.getEvent("RaceArtifactAction"):FireServer({ action = "ToggleOrnament" })
+		end)
+
+		for _, art in ipairs(SealedArtifactRegistry.ALL) do
+			local owned = ownedArt[art.id] == true
+			local equipped = (activeArtId == art.id)
+			local isVendor = (art.sourceType == "Vendor")
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, -8, 0, 74)
+			row.BackgroundColor3 = if equipped then Color3.fromRGB(30, 38, 48) else Color3.fromRGB(22, 24, 34)
+			row.Parent = sc
+			styleCorner(row, 6)
+			styleStroke(row, if equipped then Color3.fromRGB(245, 206, 98) else art.accentColor, 1.3)
+
+			local titleLbl = Instance.new("TextLabel")
+			titleLbl.Position = UDim2.fromOffset(10, 5)
+			titleLbl.Size = UDim2.new(1, -168, 0, 18)
+			titleLbl.BackgroundTransparency = 1
+			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+			titleLbl.Font = Enum.Font.GothamBlack
+			titleLbl.TextSize = 12
+			titleLbl.TextStrokeTransparency = 1
+			titleLbl.TextColor3 = art.accentColor
+			titleLbl.Text = string.format("[%s] %s%s", string.upper(art.sourceType), art.name, if equipped then " · EQUIPPED" elseif owned then " · OWNED" else "")
+			titleLbl.Parent = row
+
+			local buffLbl = Instance.new("TextLabel")
+			buffLbl.Position = UDim2.fromOffset(10, 23)
+			buffLbl.Size = UDim2.new(1, -168, 0, 16)
+			buffLbl.BackgroundTransparency = 1
+			buffLbl.TextXAlignment = Enum.TextXAlignment.Left
+			buffLbl.Font = Enum.Font.GothamBold
+			buffLbl.TextSize = 10
+			buffLbl.TextStrokeTransparency = 1
+			buffLbl.TextColor3 = Color3.fromRGB(132, 224, 164)
+			buffLbl.Text = "Buff: " .. art.buffDesc
+			buffLbl.Parent = row
+
+			local drawLbl = Instance.new("TextLabel")
+			drawLbl.Position = UDim2.fromOffset(10, 39)
+			drawLbl.Size = UDim2.new(1, -168, 0, 15)
+			drawLbl.BackgroundTransparency = 1
+			drawLbl.TextXAlignment = Enum.TextXAlignment.Left
+			drawLbl.Font = Enum.Font.Gotham
+			drawLbl.TextSize = 10
+			drawLbl.TextStrokeTransparency = 1
+			drawLbl.TextColor3 = Color3.fromRGB(232, 134, 134)
+			drawLbl.Text = "Drawback: " .. art.drawbackDesc
+			drawLbl.Parent = row
+
+			local srcLbl = Instance.new("TextLabel")
+			srcLbl.Position = UDim2.fromOffset(10, 54)
+			srcLbl.Size = UDim2.new(1, -168, 0, 14)
+			srcLbl.BackgroundTransparency = 1
+			srcLbl.TextXAlignment = Enum.TextXAlignment.Left
+			srcLbl.Font = Enum.Font.Gotham
+			srcLbl.TextSize = 9
+			srcLbl.TextStrokeTransparency = 1
+			srcLbl.TextColor3 = Color3.fromRGB(172, 180, 198)
+			srcLbl.Text = "Source: " .. art.sourceLabel
+			srcLbl.Parent = row
+
+			local actBtn = Instance.new("TextButton")
+			actBtn.Position = UDim2.new(1, -150, 0.5, -17)
+			actBtn.Size = UDim2.fromOffset(138, 34)
+			actBtn.Font = Enum.Font.GothamBlack
+			actBtn.TextSize = 11
+			actBtn.TextStrokeTransparency = 1
+			actBtn.TextColor3 = Color3.new(1, 1, 1)
+			if equipped then
+				actBtn.BackgroundColor3 = Color3.fromRGB(132, 52, 58)
+				actBtn.Text = "UNEQUIP"
+				actBtn.MouseButton1Click:Connect(function()
+					Remotes.getEvent("RaceArtifactAction"):FireServer({ action = "UnequipArtifact" })
+				end)
+			elseif owned then
+				actBtn.BackgroundColor3 = Color3.fromRGB(36, 118, 72)
+				actBtn.Text = "EQUIP RELIC"
+				actBtn.MouseButton1Click:Connect(function()
+					Remotes.getEvent("RaceArtifactAction"):FireServer({ action = "EquipArtifact", artifactId = art.id })
+				end)
+			elseif isVendor then
+				actBtn.BackgroundColor3 = Color3.fromRGB(112, 68, 162)
+				actBtn.Text = string.format("BUY (%d 𝕋)", art.tarotPrice)
+				actBtn.MouseButton1Click:Connect(function()
+					Remotes.getEvent("RaceArtifactAction"):FireServer({ action = "BuyArtifact", artifactId = art.id })
+				end)
+			else
+				actBtn.BackgroundColor3 = Color3.fromRGB(54, 54, 68)
+				actBtn.Text = "PHENOMENON DROP"
+			end
+			actBtn.Parent = row
+			styleCorner(actBtn, 6)
+			styleStroke(actBtn, if equipped then Color3.fromRGB(245, 206, 98) else art.accentColor, 1.1)
+		end
+
 	elseif name == "Settings" then
 		modalTitle.Text = "UX SETTINGS · MOBILE SCALE, THEME & FAST MODE"
 		modalSub.Text = "Clean Blox-Fruits-style UI Scale (75% - 125%), StyleSheet Theme & 8GB-RAM Fast Mode (Saved to Profile)"
@@ -2452,11 +2620,11 @@ function HudAndMenus.openModal(name: string, meta: any?)
 		clearChildren(modalContent)
 		local sc = makeScroller(modalContent)
 		local p: any = (latestState and latestState.profile) or {}
-		local lin = AccessoriesAndPassives.getLineage(p.lineageId)
+		local race = RaceRegistry.get(p.raceId or p.lineageId)
 		local pas = AccessoriesAndPassives.getPassive(p.activePassiveId)
 		local auraCol = AccessoriesAndPassives.getAuraColor(p.activeAuraColorId)
-		modalTitle.Text = "POWERS, LINEAGE, AURA COLORS & DAILY STREAK"
-		modalSub.Text = string.format("Lineage: %s | Passive: %s | Aura: %s | Controls: [Space x6] Geppo · [T] Flash-Step · [H] Conqueror Burst", lin.name, if pas then pas.name else "None", auraCol.name)
+		modalTitle.Text = "POWERS, 8 RACES, AURA COLORS & DAILY STREAK"
+		modalSub.Text = string.format("Race: %s | Passive: %s | Aura: %s | Controls: [Space x6] Geppo · [T] Flash-Step · [H] Conqueror Burst", race.name, if pas then pas.name else "None", auraCol.name)
 
 		local function addActionRow(text: string, bg: Color3, col: Color3, payload: { [string]: any })
 			local btn = Instance.new("TextButton")
@@ -2464,6 +2632,7 @@ function HudAndMenus.openModal(name: string, meta: any?)
 			btn.BackgroundColor3 = bg
 			btn.Font = Enum.Font.GothamBold
 			btn.TextSize = 13
+			btn.TextStrokeTransparency = 1
 			btn.TextColor3 = col
 			btn.Text = text
 			btn.Parent = sc
@@ -2476,7 +2645,22 @@ function HudAndMenus.openModal(name: string, meta: any?)
 
 		addActionRow("CLAIM 7-DAY DAILY LOGIN REWARD (Verits V| + Tarots)", Color3.fromRGB(28, 72, 48), Color3.fromRGB(118, 255, 168), { action = "ClaimDaily" })
 		addActionRow("ROLL COMBAT PASSIVE (100 Tarots) — Current: " .. (if pas then (pas.name .. " — " .. pas.desc) else "None"), Color3.fromRGB(48, 32, 74), Color3.fromRGB(218, 168, 255), { action = "RollPassive" })
-		addActionRow("ROLL LINEAGE / RACE (100 Tarots) — Current: " .. lin.name .. " (" .. lin.v1Desc .. ")", Color3.fromRGB(28, 48, 74), lin.color, { action = "RollLineage" })
+		addActionRow(string.format("ROLL RACE — 150 Tarots (8 Races) — Current: %s (%s)", race.name, race.v1Desc), Color3.fromRGB(28, 48, 74), race.color, { action = "RollLineage" })
+
+		local raBtn = Instance.new("TextButton")
+		raBtn.Size = UDim2.new(1, -8, 0, 44)
+		raBtn.BackgroundColor3 = Color3.fromRGB(46, 34, 68)
+		raBtn.Font = Enum.Font.GothamBlack
+		raBtn.TextSize = 13
+		raBtn.TextStrokeTransparency = 1
+		raBtn.TextColor3 = Color3.fromRGB(224, 198, 255)
+		raBtn.Text = "OPEN RACES & SEALED ARTIFACTS (8 RACES · 12 RELICS)"
+		raBtn.Parent = sc
+		styleCorner(raBtn, 6)
+		styleStroke(raBtn, Color3.fromRGB(168, 128, 212), 1.4)
+		raBtn.MouseButton1Click:Connect(function()
+			HudAndMenus.openModal("RaceAndArtifacts")
+		end)
 
 		for _, cid in ipairs(AccessoriesAndPassives.AURA_COLOR_ORDER) do
 			local cdef = AccessoriesAndPassives.AURA_COLORS[cid]
@@ -2731,7 +2915,9 @@ local function rebuildContextualSkills(slot: number, profile: any)
 		btn.AutoButtonColor = false
 		btn.Parent = skillStackFrame
 		styleCorner(btn, 6)
-		styleStroke(btn, Color3.fromRGB(98, 112, 148), 1.4)
+		local triData = if latestState then latestState.triTagResonance else nil
+		local rimColor = if triData and triData.tier and triData.tier ~= "None" and triData.color then triData.color else Color3.fromRGB(98, 112, 148)
+		styleStroke(btn, rimColor, if triData and triData.tier and triData.tier ~= "None" then 1.7 else 1.4)
 
 		-- Tap-hold linear charge indicator (0.0s -> 1.2s)
 		local chargeFill = Instance.new("Frame")
@@ -3018,11 +3204,23 @@ function HudAndMenus.updateState(state: any)
 		end
 	end
 
-	-- Distinct Dual-Tag (+5%) vs Self-Only Ally Duo (+4%) badges (shift above statusStrip when visible)
+	-- Tri-Tag Sovereign Resonance (+3%/+5%/+8% Oklab) & Mutual-Ally Duo & Presence Suppression badges
 	local badgeY = if stripAny then -19 else -4
-	local dualOn = (state.dualTagResonance == true)
+	local triData = state.triTagResonance
+	local triOn = (triData ~= nil and triData.tier ~= nil and triData.tier ~= "None" and triData.label ~= "")
+	local dualOn = triOn or (state.dualTagResonance == true)
 	local allyOn = (state.selfDuoResonance == true)
 	resonanceBadge.Visible = dualOn
+	if triOn and triData then
+		resonanceBadge.Text = triData.label
+		if triData.color then
+			resonanceBadge.TextColor3 = triData.color
+			local rs = resonanceBadge:FindFirstChildOfClass("UIStroke")
+			if rs then rs.Color = triData.color end
+		end
+	elseif state.dualTagResonance == true then
+		resonanceBadge.Text = "[DUAL-TAG RESONANCE +5%]"
+	end
 	selfDuoBadge.Visible = allyOn
 	if allyOn then
 		local totPct = math.floor(((tonumber(state.duoTotalBonus) or 0.06) * 100) + 0.5)
@@ -3039,6 +3237,18 @@ function HudAndMenus.updateState(state: any)
 	else
 		resonanceBadge.Position = UDim2.new(0.5, 0, 0, badgeY)
 		selfDuoBadge.Position = UDim2.new(0.5, 0, 0, badgeY)
+	end
+
+	if suppressionBadge then
+		local sup = state.presenceSuppression
+		local supOn = (sup ~= nil and sup.active == true)
+		suppressionBadge.Visible = supOn
+		if supOn and sup then
+			local spdPct = math.floor(((tonumber(sup.speedPenalty) or 0) * 100) + 0.5)
+			local posPct = math.floor(((tonumber(sup.postureRegenPenalty) or 0) * 100) + 0.5)
+			suppressionBadge.Text = string.format("[SUPPRESSED · -%d%% SPD / -%d%% POSTURE REGEN]", spdPct, posPct)
+			suppressionBadge.Position = UDim2.new(0.5, 0, 0, if (dualOn or allyOn) then (badgeY - 19) else badgeY)
+		end
 	end
 
 	if typeof(state.bufferedCounterKey) == "string" and state.bufferedCounterKey ~= "" then
@@ -3141,6 +3351,7 @@ function HudAndMenus.updateState(state: any)
 			or activeModalName == "Sea2PreviewChamber"
 			or activeModalName == "CombatStyleTrainer"
 			or activeModalName == "BlacksmithForge"
+			or activeModalName == "RaceAndArtifacts"
 		then
 			renderStationModal(activeModalName, activeModalMeta)
 		end
@@ -3163,7 +3374,8 @@ function HudAndMenus.updateBoss(payload: any)
 	bossFrame.Visible = true
 	local hp = tonumber(payload.hp) or 0
 	local maxHp = math.max(1, tonumber(payload.maxHp) or 1)
-	bossTitle.Text = string.format("%s · PHASE %d%s", tostring(payload.name or "BOSS"), tonumber(payload.phase) or 1, if payload.staggered then " [STAGGERED!]" else "")
+	local archTag = if typeof(payload.archetype) == "string" and payload.archetype ~= "" then (" " .. payload.archetype) else ""
+	bossTitle.Text = string.format("%s%s · PHASE %d%s", tostring(payload.name or "BOSS"), archTag, tonumber(payload.phase) or 1, if payload.staggered then " [STAGGERED!]" else "")
 	bossHpFill.Size = UDim2.fromScale(math.clamp(hp / maxHp, 0, 1), 1)
 	bossHpText.Text = string.format("%d / %d", hp, maxHp)
 end
@@ -3760,6 +3972,21 @@ function HudAndMenus.init()
 	selfDuoBadge.Parent = bottomCenter
 	styleCorner(selfDuoBadge, 4)
 	styleStroke(selfDuoBadge, Color3.fromRGB(82, 218, 138), 1.0)
+
+	suppressionBadge = Instance.new("TextLabel")
+	suppressionBadge.AnchorPoint = Vector2.new(0.5, 1)
+	suppressionBadge.Position = UDim2.new(0.5, 0, 0, -23)
+	suppressionBadge.Size = UDim2.fromOffset(296, 17)
+	suppressionBadge.BackgroundColor3 = Color3.fromRGB(48, 22, 34)
+	suppressionBadge.Font = Enum.Font.GothamBlack
+	suppressionBadge.TextSize = 10
+	suppressionBadge.TextStrokeTransparency = 1
+	suppressionBadge.TextColor3 = Color3.fromRGB(232, 148, 168)
+	suppressionBadge.Text = "[SUPPRESSED · -10% SPD / -15% POSTURE REGEN]"
+	suppressionBadge.Visible = false
+	suppressionBadge.Parent = bottomCenter
+	styleCorner(suppressionBadge, 4)
+	styleStroke(suppressionBadge, Color3.fromRGB(198, 72, 108), 1.0)
 
 	-- Offset ALL 4 bars right by 60px so rotated 45deg Diamond Level Badge NEVER overlaps hpFill/xpFill
 	hpFill, hpText           = makeBar(bottomCenter, UDim2.new(0, 60, 0, 0),    UDim2.new(0.5, -34, 0, 20), Color3.fromRGB(48, 204, 62),  "Health 100 / 100")

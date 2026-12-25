@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BossArchetypeConfig = require(Shared:WaitForChild("BossArchetypeConfig"))
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local Islands = require(Shared:WaitForChild("Islands"))
 local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
@@ -39,6 +40,10 @@ export type EnemyInstance = {
 	islandIndex: number,
 	name: string,
 	pathwayName: string,
+	archetypeFamily: string?,
+	archetypeBadge: string?,
+	breatherMinSec: number?,
+	breatherMaxSec: number?,
 	sequenceNum: number,
 	mobTierIndex: number,
 	isBoss: boolean,
@@ -181,6 +186,7 @@ local function broadcastBossState(enemy: EnemyInstance?)
 		local payload = {
 			active = true,
 			name = string.format("[Lv.%d] %s", enemy.level, enemy.name),
+			archetype = enemy.archetypeBadge,
 			hp = math.max(0, math.floor(enemy.humanoid.Health + 0.5)),
 			maxHp = enemy.maxHp,
 			phase = enemy.phase,
@@ -528,6 +534,11 @@ local function applyEnemyStrike(enemy: EnemyInstance, strikePos: Vector3, radius
 						end
 					end
 					hum:TakeDamage(mitigated)
+					if enemy.isBoss and enemy.archetypeFamily == "SanguineVerdant" and enemy.alive and enemy.humanoid.Health > 0 then
+						local healAmt = math.max(1, math.floor(enemy.maxHp * 0.04 + 0.5))
+						enemy.humanoid.Health = math.min(enemy.maxHp, enemy.humanoid.Health + healAmt)
+						broadcastBossState(enemy)
+					end
 				end
 			end
 		end
@@ -602,8 +613,9 @@ local function executePhase2Barrage(enemy: EnemyInstance, targetRoot: BasePart)
 	end
 end
 
--- 4th Humanoid Boss Attack: Pathway-themed signature pattern (ZERO creatures/animals)
+-- 4th Humanoid Boss Attack: 6-Archetype Pathway-driven signature pattern (ZERO creatures/animals)
 local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePart)
+	local fam = enemy.archetypeFamily or ""
 	local pw = enemy.pathwayName
 	local startPos = enemy.root.Position
 	local targetPos = targetRoot.Position
@@ -612,9 +624,9 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 	local right = Vector3.new(-dir.Z, 0, dir.X)
 	local cue: TelegraphCue = if enemy.phase >= 2 then "Unblockable" else "Parryable"
 	local sigColor = if cue == "Unblockable" then UNBLOCKABLE_COLOR else Color3.fromRGB(168, 128, 255)
-	local tSec = math.max(0.65, enemy.telegraphDuration)
+	local tSec = math.max(0.68, enemy.telegraphDuration)
 
-	if pw == "Seer of Fog" or pw == "Mirage Dancer" or pw == "Waking Dreamer" then
+	if fam == "Trickster" or pw == "Seer of Fog" or pw == "Mirage Dancer" or pw == "Waking Dreamer" then
 		-- Twin flanking Mirror Decoy rings
 		local leftPos = targetPos - right * 10
 		local rightPos = targetPos + right * 10
@@ -627,43 +639,59 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 		if not enemy.alive or os.clock() < enemy.staggeredUntil then return end
 		applyEnemyStrike(enemy, leftPos, 10, enemy.attackDamage * 0.9, "Parryable")
 		applyEnemyStrike(enemy, rightPos, 10, enemy.attackDamage * 0.9, "Parryable")
-	elseif pw == "Ash Nomad" or pw == "War Marshal" or pw == "Crimson Lunar" then
-		-- Ember-Cone Sweep (3-point forward fan)
+	elseif fam == "Umbral" then
+		-- Veil-Step Ambush: shadow reposition behind target before Parryable sweeping strike
+		local ambushPos = targetPos - dir * 8.5
+		if (ambushPos - enemy.homePos).Magnitude <= 80 then
+			spawnLineTelegraph(startPos, (ambushPos - startPos), 4.0, math.max(4, (ambushPos - startPos).Magnitude), tSec * 0.55, "Parryable")
+		end
+		spawnTelegraphRing(targetPos, 12.5, tSec, "Parryable", Color3.fromRGB(132, 92, 182))
+		EnemyAIServer.fireCombatFeedbackNearby(targetPos, CombatConfig.SPATIAL_VFX_RADIUS, {
+			kind = "TelegraphCue", position = targetPos + Vector3.new(0, 3.0, 0), telegraphCue = "Parryable", color = Color3.fromRGB(132, 92, 182),
+		})
+		task.wait(tSec)
+		if not enemy.alive or os.clock() < enemy.staggeredUntil then return end
+		if (ambushPos - enemy.homePos).Magnitude <= 80 then
+			enemy.model:PivotTo(CFrame.lookAt(ambushPos + Vector3.new(0, 3, 0), targetPos + Vector3.new(0, 3, 0)))
+		end
+		applyEnemyStrike(enemy, targetPos, 12.5, enemy.attackDamage * 0.98, "Parryable")
+	elseif fam == "Cataclysm" or pw == "Ash Nomad" or pw == "War Marshal" or pw == "Crimson Lunar" then
+		-- Ember-Cone Sweep (3-point forward unblockable fan)
 		for i = -1, 1 do
 			local angle = math.rad(i * 28)
 			local cosA, sinA = math.cos(angle), math.sin(angle)
 			local fDir = Vector3.new(dir.X * cosA - dir.Z * sinA, 0, dir.X * sinA + dir.Z * cosA)
 			local strikePt = startPos + fDir * 20
-			spawnTelegraphRing(strikePt, 9.5, tSec, cue, sigColor)
+			spawnTelegraphRing(strikePt, 9.5, tSec, "Unblockable", UNBLOCKABLE_COLOR)
 			task.delay(tSec, function()
 				if enemy.alive and os.clock() >= enemy.staggeredUntil then
-					applyEnemyStrike(enemy, strikePt, 9.5, enemy.attackDamage * 0.85, cue)
+					applyEnemyStrike(enemy, strikePt, 9.5, enemy.attackDamage * 0.85, "Unblockable")
 				end
 			end)
 		end
 		EnemyAIServer.fireCombatFeedbackNearby(startPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-			kind = "TelegraphCue", position = startPos + Vector3.new(0, 4.5, 0), telegraphCue = cue, color = sigColor,
+			kind = "TelegraphCue", position = startPos + Vector3.new(0, 4.5, 0), telegraphCue = "Unblockable", color = UNBLOCKABLE_COLOR,
 		})
 		task.wait(tSec)
-	elseif pw == "Forge Savant" or pw == "Dusk Colossus" then
-		-- Steam-Vent Leap Slam (wall-clamped jump slam onto locked targetPos)
+	elseif fam == "Bulwark" or pw == "Forge Savant" or pw == "Dusk Colossus" then
+		-- Iron Bastion Leap-Slam (Parryable for clean R-Parry stagger counterplay)
 		local slamPos = targetPos
-		spawnTelegraphRing(slamPos, 14, tSec, "Unblockable", UNBLOCKABLE_COLOR)
+		spawnTelegraphRing(slamPos, 14, tSec, "Parryable", PARRYABLE_COLOR)
 		EnemyAIServer.fireCombatFeedbackNearby(slamPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-			kind = "TelegraphCue", position = slamPos + Vector3.new(0, 3.0, 0), telegraphCue = "Unblockable", color = UNBLOCKABLE_COLOR,
+			kind = "TelegraphCue", position = slamPos + Vector3.new(0, 3.0, 0), telegraphCue = "Parryable", color = PARRYABLE_COLOR,
 		})
 		task.wait(tSec)
 		if not enemy.alive or os.clock() < enemy.staggeredUntil then return end
 		if (slamPos - enemy.homePos).Magnitude <= 80 then
 			enemy.model:PivotTo(CFrame.lookAt(slamPos + Vector3.new(0, 3, 0), slamPos + dir + Vector3.new(0, 3, 0)))
 		end
-		applyEnemyStrike(enemy, slamPos, 14, enemy.attackDamage * 1.15, "Unblockable")
-	elseif pw == "Verdant Matron" or pw == "Thorn Penitent" then
-		-- Briar-Snare Ring (outer ring followed by inner ring)
+		applyEnemyStrike(enemy, slamPos, 14, enemy.attackDamage * 1.12, "Parryable")
+	elseif fam == "SanguineVerdant" or pw == "Verdant Matron" or pw == "Thorn Penitent" then
+		-- Crimson Briar Snare (outer ring followed by inner ring; un-dodged hits heal Boss 4%)
 		local lockedPos = targetPos
-		spawnTelegraphRing(lockedPos, 15, tSec, "Parryable", sigColor)
+		spawnTelegraphRing(lockedPos, 15, tSec, "Parryable", Color3.fromRGB(178, 72, 108))
 		EnemyAIServer.fireCombatFeedbackNearby(lockedPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-			kind = "TelegraphCue", position = lockedPos + Vector3.new(0, 2.5, 0), telegraphCue = "Parryable", color = sigColor,
+			kind = "TelegraphCue", position = lockedPos + Vector3.new(0, 2.5, 0), telegraphCue = "Parryable", color = Color3.fromRGB(178, 72, 108),
 		})
 		task.wait(tSec)
 		if not enemy.alive or os.clock() < enemy.staggeredUntil then return end
@@ -673,22 +701,22 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 				applyEnemyStrike(enemy, lockedPos, 9, enemy.attackDamage * 0.75, "Unblockable")
 			end
 		end)
-	elseif pw == "Ivory Scholar" or pw == "Star Magistrate" or pw == "Arcane Hermit" or pw == "Law Arbiter" then
+	elseif fam == "Psionic" or pw == "Ivory Scholar" or pw == "Star Magistrate" or pw == "Arcane Hermit" or pw == "Law Arbiter" then
 		-- Astrolabe Beam Cross (perpendicular lines centered on target)
-		spawnLineTelegraph(targetPos - dir * 18, dir, 6.5, 36, tSec, cue)
-		spawnLineTelegraph(targetPos - right * 18, right, 6.5, 36, tSec, cue)
+		spawnLineTelegraph(targetPos - dir * 18, dir, 6.5, 36, tSec, "Unblockable")
+		spawnLineTelegraph(targetPos - right * 18, right, 6.5, 36, tSec, "Unblockable")
 		EnemyAIServer.fireCombatFeedbackNearby(targetPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-			kind = "TelegraphCue", position = targetPos + Vector3.new(0, 3.0, 0), telegraphCue = cue, color = sigColor,
+			kind = "TelegraphCue", position = targetPos + Vector3.new(0, 3.0, 0), telegraphCue = "Unblockable", color = UNBLOCKABLE_COLOR,
 		})
 		task.wait(tSec)
 		if not enemy.alive or os.clock() < enemy.staggeredUntil then return end
-		applyEnemyStrike(enemy, targetPos, 9.5, enemy.attackDamage * 0.95, cue)
-		applyEnemyStrike(enemy, targetPos + dir * 12, 7.5, enemy.attackDamage * 0.8, cue)
-		applyEnemyStrike(enemy, targetPos - dir * 12, 7.5, enemy.attackDamage * 0.8, cue)
-		applyEnemyStrike(enemy, targetPos + right * 12, 7.5, enemy.attackDamage * 0.8, cue)
-		applyEnemyStrike(enemy, targetPos - right * 12, 7.5, enemy.attackDamage * 0.8, cue)
+		applyEnemyStrike(enemy, targetPos, 9.5, enemy.attackDamage * 0.95, "Unblockable")
+		applyEnemyStrike(enemy, targetPos + dir * 12, 7.5, enemy.attackDamage * 0.8, "Unblockable")
+		applyEnemyStrike(enemy, targetPos - dir * 12, 7.5, enemy.attackDamage * 0.8, "Unblockable")
+		applyEnemyStrike(enemy, targetPos + right * 12, 7.5, enemy.attackDamage * 0.8, "Unblockable")
+		applyEnemyStrike(enemy, targetPos - right * 12, 7.5, enemy.attackDamage * 0.8, "Unblockable")
 	else
-		-- Gilded Miser / Default: Astral Volley Fan (3 staggered line-and-ring strikes)
+		-- Default fallback: Astral Volley Fan
 		for i = -1, 1 do
 			local pt = targetPos + right * (i * 9)
 			spawnTelegraphRing(pt, 8.5, tSec, "Parryable", sigColor)
@@ -888,7 +916,9 @@ local function runLoop(enemy: EnemyInstance)
 						if enemy.attacksSinceBreather >= maxChain then
 							enemy.attacksSinceBreather = 0
 							enemy.strafeDir = if math.random() < 0.5 then 1 else -1
-							enemy.breatherUntil = endNow + (2.2 + math.random() * 1.3)
+							local bMin = math.clamp(enemy.breatherMinSec or 2.2, 2.2, 3.5)
+							local bMax = math.clamp(enemy.breatherMaxSec or 3.5, bMin, 3.5)
+							enemy.breatherUntil = endNow + (bMin + math.random() * (bMax - bMin))
 							enemy.attackCooldownUntil = enemy.breatherUntil
 						else
 							enemy.attackCooldownUntil = endNow + (if enemy.phase >= 2 then 1.9 else 2.2)
@@ -982,22 +1012,25 @@ function EnemyAIServer.spawnIslandBoss(islandIndex: number, pos: Vector3)
 	local isl = Islands.getByIndex(islandIndex)
 	if not isl then return end
 	local tier = MobScalingFormula.getIslandCombatTier(isl.index, isl.minLevel, isl.maxLevel)
+	local arch = BossArchetypeConfig.getForIsland(islandIndex)
+	local bossMaxHp = math.max(100, math.floor(tier.bossHp * arch.hpMult + 0.5))
+	local bossWalkSpeed = math.max(12, math.floor(15 * arch.speedMult + 0.5))
 
 	local rig = NpcRigBuilder.buildRig({
 		name = isl.bossName or ("Island #" .. tostring(islandIndex) .. " Boss"),
-		title = string.format("LV.%d BOSS · %s (AUTO-HAKI)", tier.bossLevel, isl.bossPathway or "PATHWAY"),
+		title = string.format("LV.%d BOSS %s · %s (AUTO-HAKI)", tier.bossLevel, arch.titleBadge, isl.bossPathway or "PATHWAY"),
 		position = pos,
 		scale = 1.85,
-		maxHp = tier.bossHp,
-		walkSpeed = 15,
+		maxHp = bossMaxHp,
+		walkSpeed = bossWalkSpeed,
 		skinColor = Color3.fromRGB(72, 58, 76),
 		torsoColor = Color3.fromRGB(32, 24, 42),
 		limbColor = Color3.fromRGB(38, 30, 48),
-		accentColor = isl.accentColor,
+		accentColor = arch.accentColor,
 		eyeColor = Color3.fromRGB(255, 112, 48),
 		cloakColor = Color3.fromRGB(68, 22, 34),
 		hasCrown = true,
-		weaponColor = isl.accentColor,
+		weaponColor = arch.accentColor,
 		isBoss = true,
 	})
 	rig.Parent = enemyFolder
@@ -1006,6 +1039,10 @@ function EnemyAIServer.spawnIslandBoss(islandIndex: number, pos: Vector3)
 		islandIndex = islandIndex,
 		name = rig.Name,
 		pathwayName = isl.bossPathway or "Seer of Fog",
+		archetypeFamily = arch.family,
+		archetypeBadge = arch.titleBadge,
+		breatherMinSec = arch.breatherMinSec,
+		breatherMaxSec = arch.breatherMaxSec,
 		sequenceNum = MasteryConfig.assertNPCPassSeaLimits(1, true, math.max(6, 8 - math.floor((islandIndex - 1) / 7))),
 		mobTierIndex = 4,
 		isBoss = true,
@@ -1015,14 +1052,14 @@ function EnemyAIServer.spawnIslandBoss(islandIndex: number, pos: Vector3)
 		root = rig.PrimaryPart :: BasePart,
 		homePos = pos,
 		level = tier.bossLevel,
-		baseMaxHp = tier.bossHp,
-		maxHp = tier.bossHp,
+		baseMaxHp = bossMaxHp,
+		maxHp = bossMaxHp,
 		baseAttackDamage = tier.bossAttack,
 		attackDamage = tier.bossAttack,
 		attackRange = 13,
 		aggroRange = 75,
-		baseTelegraphDuration = 0.92,
-		telegraphDuration = 0.92,
+		baseTelegraphDuration = arch.telegraphSec,
+		telegraphDuration = arch.telegraphSec,
 		baseAttackRadius = 15,
 		attackRadius = 15,
 		phase = 1,

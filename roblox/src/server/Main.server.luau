@@ -26,6 +26,8 @@ local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 local PathwaySanctumConfig = require(Shared:WaitForChild("PathwaySanctumConfig"))
 local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
+local RaceRegistry = require(Shared:WaitForChild("RaceRegistry"))
+local SealedArtifactRegistry = require(Shared:WaitForChild("SealedArtifactRegistry"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
@@ -34,6 +36,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local AdminRBACService = require(script.Parent:WaitForChild("AdminRBACService"))
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
 local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
+local PresenceSuppressionService = require(script.Parent:WaitForChild("PresenceSuppressionService"))
 local EnemyAIServer = require(script.Parent:WaitForChild("EnemyAIServer"))
 local DeveloperArsenalService = require(script.Parent:WaitForChild("DeveloperArsenalService"))
 local PathwayDivinerService = require(script.Parent:WaitForChild("PathwayDivinerService"))
@@ -480,7 +483,10 @@ local function applyPvpDamage(
 
 	local now = os.clock()
 	local tAny = tSession :: any
-	local pvpDmg = math.max(1, math.floor(rawDamage * 0.38 + 0.5))
+	local aArtMods = SealedArtifactRegistry.getModifiers((aSession.profile :: any).activeArtifactId)
+	local tArtMods = SealedArtifactRegistry.getModifiers((tSession.profile :: any).activeArtifactId)
+	local tRaceDef = RaceRegistry.get((tSession.profile :: any).raceId or (tSession.profile :: any).lineageId)
+	local pvpDmg = math.max(1, math.floor(rawDamage * 0.38 * math.max(0.5, 1.0 + (aArtMods.pvpDmgDelta or 0)) + 0.5))
 
 	-- 1. CounterShield (slip / barrier / calm X): absorbs & reflects 55% + staggers attacker
 	if now < (tAny.counterShieldUntil or 0) then
@@ -555,7 +561,7 @@ local function applyPvpDamage(
 
 	-- 6. HoldBlock & Posture (100 max)
 	if tAny.blocking == true and not isGuardBreak and now >= (tAny.guardBrokenUntil or 0) and now >= (tSession.stunUntil or 0) then
-		local postureMult = if inParryWhiff then 1.2 else 1.0
+		local postureMult = (if inParryWhiff then 1.2 else 1.0) * (tArtMods.postureTakenMult or 1.0) * math.max(0.5, 1.0 - (tRaceDef.postureDefBonus or 0))
 		tAny.posture = (tAny.posture or 0) + 22 * postureMult
 		tAny.lastPostureHitTime = now
 		if tAny.posture >= CombatConfig.HOLD_BLOCK_POSTURE_MAX then
@@ -580,10 +586,10 @@ local function applyPvpDamage(
 		end
 	end
 
-	-- 7. Mitigated PvP Damage (Buso DR + Passive DR, capped <= 65%)
+	-- 7. Mitigated PvP Damage (Buso DR + Passive DR + Artifact DR, capped <= 65%)
 	local tMods = getPassiveMods(tSession)
 	local busoDr = if tSession.busoActive then (CombatConfig.AURA_BASE_DR + tSession.profile.busoHakiStage * 0.03) else 0
-	local totalDr = math.min(0.65, busoDr + tMods.drBonus)
+	local totalDr = math.min(0.65, busoDr + tMods.drBonus + (tArtMods.drDelta or 0))
 	local mitigated = math.max(1, math.floor(pvpDmg * (1 - totalDr) + 0.5))
 
 	if inParryWhiff then
@@ -708,18 +714,20 @@ local function getDuoResonanceState(player: Player, _session: any): {
 	}
 end
 
--- Wire Accessory hpBonus/energyBonus/speedBonus + Lineage speedMult + HoldBlock / Swift speed cleanly
+-- Wire Accessory + 8-Race + Sealed Artifact + HoldBlock / Swift / Suppression speed cleanly
 local function applyExtraEquipmentStats(player: Player, session: any)
 	local derived = StatConfig.computeDerived(session.profile.stats)
 	local p = session.profile :: any
+	local sAny = session :: any
 	local acc = AccessoriesAndPassives.getAccessory(p.equippedAccessoryId)
-	local lin = AccessoriesAndPassives.getLineage(p.lineageId)
+	local raceDef = RaceRegistry.get(p.raceId or p.lineageId)
+	local artMods = SealedArtifactRegistry.getModifiers(p.activeArtifactId)
 	local pMods = getPassiveMods(session)
 	local accHp = if acc then acc.hpBonus else 0
 	local accEn = if acc then acc.energyBonus else 0
 	local accSpd = if acc then acc.speedBonus else 0
 
-	local desiredMaxEn = derived.maxEnergy + accEn + pMods.energyBonus
+	local desiredMaxEn = math.max(50, math.floor((derived.maxEnergy + accEn + pMods.energyBonus) * (raceDef.energyPoolMult or 1.0) + 0.5))
 	if math.abs(session.maxEnergy - desiredMaxEn) > 0.5 then
 		session.maxEnergy = desiredMaxEn
 		session.energy = math.min(session.energy, session.maxEnergy)
@@ -728,7 +736,7 @@ local function applyExtraEquipmentStats(player: Player, session: any)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if hum then
-		local desiredMaxHp = derived.maxHealth + accHp
+		local desiredMaxHp = math.max(50, math.floor((derived.maxHealth + accHp) * math.max(0.5, 1.0 + (artMods.hpMultDelta or 0)) + 0.5))
 		if math.abs(hum.MaxHealth - desiredMaxHp) > 0.5 then
 			local delta = desiredMaxHp - hum.MaxHealth
 			hum.MaxHealth = desiredMaxHp
@@ -739,17 +747,20 @@ local function applyExtraEquipmentStats(player: Player, session: any)
 			end
 		end
 		local now = os.clock()
-		local swiftMult = if p.activePassiveId == "swift" and (now - (session.lastDamageTakenAt or -10)) <= 4.0 then 1.35 else 1.0
-		local blockMult = if session.blocking == true then 0.55 else 1.0
-		local sprintMult = if session.sprinting and not session.blocking then CombatConfig.SPRINT_SPEED_MULT else 1.0
-		local desiredWalk = CombatConfig.BASE_WALK_SPEED * derived.dashVelocityMult * (lin.speedMult or 1.0) * (1 + accSpd) * swiftMult * sprintMult * blockMult
+		local swiftMult = if p.activePassiveId == "swift" and (now - (sAny.lastDamageTakenAt or -10)) <= 4.0 then 1.35 else 1.0
+		local blockMult = if sAny.blocking == true then 0.55 else 1.0
+		local sprintMult = if session.sprinting and not sAny.blocking then CombatConfig.SPRINT_SPEED_MULT else 1.0
+		local nightBonus = if (raceDef.nightSpeedBonus or 0) > 0 and PhenomenaClockService.getSnapshot().isNight then raceDef.nightSpeedBonus else 0
+		local artSpdMult = math.max(0.65, 1.0 + (artMods.speedDelta or 0))
+		local supMult = math.max(0.72, 1.0 - (sAny.suppressionSpeedPenalty or 0))
+		local desiredWalk = CombatConfig.BASE_WALK_SPEED * derived.dashVelocityMult * (raceDef.speedMult + nightBonus) * (1 + accSpd) * artSpdMult * swiftMult * sprintMult * blockMult * supMult
 		if math.abs(hum.WalkSpeed - desiredWalk) > 0.25 then
 			hum.WalkSpeed = desiredWalk
 		end
 	end
 end
 
--- P0 Additive Damage Bucket Cap (1 + min(0.85, haki + dualTag + allyDuoTotal + seq + acc + passive + lineage))
+-- P0 Additive Damage Bucket Cap (1 + min(0.85, haki + triTag + allyDuoTotal + seq + acc + passive + race + artifact))
 -- P1 last_stand strictly gated on HP <= 20%!
 local function computeAdditiveDamageMult(
 	player: Player,
@@ -767,10 +778,17 @@ local function computeAdditiveDamageMult(
 		then (CombatConfig.AURA_BASE_DAMAGE_BONUS + session.profile.busoHakiStage * CombatConfig.AURA_STAGE_BONUS + derived.hakiCoatingBonus * 0.5)
 		else 0
 
-	-- Dual-Tag (+5%) & Mutual-Ally Stacking Duo (+6% self + +3% x N radiated)
-	local dualTag = if isFruitOrPathway and PathwayRegistry.hasDualTagResonance(session.profile.activePathwayId, session.profile.activeDevilFruitId)
-		then PathwayRegistry.DUAL_TAG_BONUS
-		else 0
+	-- Tri-Tag Sovereign Resonance (+3% LineagePair / +5% DualTag / +8% SovereignTri) & Mutual-Ally Duo
+	local hasDual = PathwayRegistry.hasDualTagResonance(session.profile.activePathwayId, session.profile.activeDevilFruitId)
+	local activeF = if session.profile.activeDevilFruitId and not DevArsenalConfig.isDeveloperFruit(session.profile.activeDevilFruitId)
+		then DevilFruitRegistry.get(session.profile.activeDevilFruitId)
+		else nil
+	local fruitFam = if activeF then RaceRegistry.getFruitAffinityFamily(activeF) else nil
+	local pathFam = if session.profile.activePathwayId and not DevArsenalConfig.isDeveloperPathway(session.profile.activePathwayId)
+		then PathwaySanctumConfig.getFamilyForPathway(session.profile.activePathwayId)
+		else nil
+	local triTag = RaceRegistry.computeTriTagResonance(p.raceId or p.lineageId, fruitFam, pathFam, hasDual)
+	local triTagBonus = if isFruitOrPathway then triTag.bonus else 0
 	local duoState = if isFruitOrPathway then getDuoResonanceState(player, session) else nil
 	local selfDuo = if duoState then duoState.totalBonus else 0
 
@@ -796,20 +814,25 @@ local function computeAdditiveDamageMult(
 		passiveBonus = 0
 	end
 
-	-- Lineage bonus (Mortal Vanguard V1/V2/V3)
-	local lineageBonus = 0
-	if p.lineageId == "mortal_vanguard" then
+	-- Race damage bonus (8 Equal-Odds Races; mortal_vanguard keeps V1/V2/V3 tier escalation)
+	local raceDef = RaceRegistry.get(p.raceId or p.lineageId)
+	local raceBonus = raceDef.dmgBonus or 0
+	if raceDef.id == "mortal_vanguard" then
 		local tier = p.lineageTier or 1
 		if tier >= 3 then
-			lineageBonus = 0.05 + 0.20 * (1 - hpRatio)
+			raceBonus = 0.05 + 0.20 * (1 - hpRatio)
 		elseif tier == 2 then
-			lineageBonus = 0.10
+			raceBonus = 0.10
 		else
-			lineageBonus = 0.05
+			raceBonus = 0.05
 		end
 	end
 
-	local rawBaseBonus = math.max(0, hakiBonus + dualTag + selfDuo + seqBonus + accBonus + passiveBonus + lineageBonus)
+	-- Sealed Artifact damage modifier
+	local artMods = SealedArtifactRegistry.getModifiers(p.activeArtifactId)
+	local artDmg = artMods.dmgDelta or 0
+
+	local rawBaseBonus = math.max(0, hakiBonus + triTagBonus + selfDuo + seqBonus + accBonus + passiveBonus + raceBonus + artDmg)
 	local cappedBonus = math.min(CombatConfig.ADDITIVE_BONUS_CAP, rawBaseBonus)
 	return 1.0 + cappedBonus, rawBaseBonus
 end
@@ -840,9 +863,10 @@ local function computeSplitDamageMults(
 end
 
 local function syncSwimBonusAttr(player: Player, session: any)
-	local lin = AccessoriesAndPassives.getLineage((session.profile :: any).lineageId)
+	local p = session.profile :: any
+	local raceDef = RaceRegistry.get(p.raceId or p.lineageId)
 	local pMods = getPassiveMods(session)
-	player:SetAttribute("SwimBonus", (lin.swimBonus or 0) + pMods.swimBonus)
+	player:SetAttribute("SwimBonus", (raceDef.swimBonus or 0) + pMods.swimBonus)
 end
 
 local function processCombatAction(player: Player, payload: any, isBufferedReplay: boolean?)
@@ -1321,7 +1345,10 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		local zeroCd = dFlags ~= nil and dFlags.zeroCooldown == true
 		local infEnergy = dFlags ~= nil and dFlags.infiniteEnergy == true
 
-		local cost = if infEnergy then 0 elseif styleMove then styleMove.energy elseif skillSpec then skillSpec.energy else (energyCosts[key] or 20)
+		local artMods = SealedArtifactRegistry.getModifiers((session.profile :: any).activeArtifactId)
+		local raceDef = RaceRegistry.get((session.profile :: any).raceId or (session.profile :: any).lineageId)
+		local rawCost = if styleMove then styleMove.energy elseif skillSpec then skillSpec.energy else (energyCosts[key] or 20)
+		local cost = if infEnergy then 0 else math.max(1, math.floor(rawCost * (artMods.energyCostMult or 1.0) + 0.5))
 		local baseCd = if styleMove then styleMove.cd elseif skillSpec then skillSpec.cd else (cds[key] or 4.0)
 		if not zeroCd and now < (session.skillCooldowns[key] or 0) then return end
 		if not infEnergy and session.energy < cost then
@@ -1333,9 +1360,15 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		if not infEnergy then
 			session.energy -= cost
 		end
+		if (artMods.selfHpCostPct or 0) > 0 and hum.Health > 1 then
+			local hpDrain = math.floor(hum.Health * artMods.selfHpCostPct + 0.5)
+			if hpDrain > 0 then
+				hum.Health = math.max(1, hum.Health - hpDrain)
+			end
+		end
 		local duoHaste = math.max(0.76, 1.0 - duoState.totalBonus) -- Mutual-Ally stacking +6% self / +3%xN radiated haste
 		if not zeroCd then
-			session.skillCooldowns[key] = now + baseCd * derived.skillHasteMult * pMods.cdMult * duoHaste * profCdMult
+			session.skillCooldowns[key] = now + baseCd * derived.skillHasteMult * pMods.cdMult * (raceDef.cdMult or 1.0) * (artMods.cdMult or 1.0) * duoHaste * profCdMult
 		end
 
 		local behavior = if styleMove then styleMove.archetype elseif skillSpec then skillSpec.behavior else (if key == "G" then "GiantFinisher" elseif key == "C" then "PiercingBeam" elseif key == "X" then "LinearDash" elseif key == "V" then "GrabSlam" else "Projectile")
@@ -2130,23 +2163,25 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		PlayerDataService.syncClient(player)
 
 	elseif action == "RollLineage" then
-		-- #21 Rollable Lineage / Race (100 Tarots)
-		if session.profile.tarots < 100 then
-			PlayerDataService.notify(player, "Need 100 Tarots to reroll Lineage!", Color3.fromRGB(255, 132, 132))
+		-- 8 Equal-Odds First-Sea Races (150 Tarots)
+		local cost = RaceRegistry.REROLL_TAROT_COST
+		if session.profile.tarots < cost then
+			PlayerDataService.notify(player, string.format("Need %d Tarots to reroll Race!", cost), Color3.fromRGB(255, 132, 132))
 			return
 		end
-		session.profile.tarots -= 100
-		local pickId = AccessoriesAndPassives.LINEAGE_ORDER[math.random(1, #AccessoriesAndPassives.LINEAGE_ORDER)]
-		p.lineageId = pickId
-		p.raceId = pickId
+		session.profile.tarots -= cost
+		local picked = RaceRegistry.rollEqualOdds(p.raceId or p.lineageId)
+		p.lineageId = picked.id
+		p.raceId = picked.id
 		p.lineageTier = math.max(1, p.lineageTier or 1)
 		p.raceVersion = math.max(1, p.raceVersion or 1)
-		local def = AccessoriesAndPassives.getLineage(pickId)
+		TelemetryService.logEconomy(player, "Sink", "Tarots", cost, session.profile.tarots, "Shop", "race_roll_" .. picked.id)
 		session.dirty = true
 		syncSwimBonusAttr(player, session)
 		PlayerDataService.applyDerivedStats(player, false)
 		applyExtraEquipmentStats(player, session)
-		PlayerDataService.notify(player, "LINEAGE AWAKENED: " .. def.name .. " (V" .. tostring(p.lineageTier) .. ")!", def.color)
+		PlayerDataService.updateVisuals(player)
+		PlayerDataService.notify(player, string.format("RACE AWAKENED: %s (1/8 · V%d)!", picked.name, p.raceVersion), picked.color)
 		PlayerDataService.syncClient(player)
 
 	elseif action == "BuyAuraColor" and typeof(payload.colorId) == "string" then
@@ -2274,6 +2309,14 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 			PlayerDataService.applyDerivedStats(player, false)
 			applyExtraEquipmentStats(player, session)
 		end
+		local bazaarArt = SealedArtifactRegistry.BY_PHENOMENON_ID["floating_bazaar"]
+		if bazaarArt then
+			p.ownedArtifacts = p.ownedArtifacts or {}
+			if not p.ownedArtifacts[bazaarArt.id] then
+				p.ownedArtifacts[bazaarArt.id] = true
+				PlayerDataService.notify(player, "SEALED ARTIFACT FOUND: " .. bazaarArt.name .. "!", bazaarArt.accentColor)
+			end
+		end
 		session.dirty = true
 		PlayerDataService.notify(player, "BLACK-MARKET PURCHASE: " .. item.name .. "!", Color3.fromRGB(255, 212, 92))
 		PlayerDataService.syncClient(player)
@@ -2305,6 +2348,14 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		session.profile.tarots += rew.tarots
 		session.profile.verits += rew.verits
 		session.profile.aura += rew.aura
+		local phArt = if phId then SealedArtifactRegistry.BY_PHENOMENON_ID[phId] else nil
+		if phArt then
+			p.ownedArtifacts = p.ownedArtifacts or {}
+			if not p.ownedArtifacts[phArt.id] then
+				p.ownedArtifacts[phArt.id] = true
+				PlayerDataService.notify(player, "SEALED ARTIFACT UNLOCKED: " .. phArt.name .. "!", phArt.accentColor)
+			end
+		end
 		session.dirty = true
 		PlayerDataService.notify(player, string.format("%s CLAIMED! +%d Tarots, +%d V|, +%d Aura!", string.upper(rew.label), rew.tarots, rew.verits, rew.aura), Color3.fromRGB(255, 224, 96))
 		PlayerDataService.syncClient(player)
@@ -2430,6 +2481,88 @@ Remotes.getEvent("BlacksmithAction").OnServerEvent:Connect(function(player: Play
 	end
 end)
 
+-- 10d. Checkpoint 3: 8 Equal-Odds Races (150 Tarots), V1 Ornament Toggle & 12 Sealed Artifacts
+Remotes.getEvent("RaceArtifactAction").OnServerEvent:Connect(function(player: Player, payload: any)
+	if typeof(payload) ~= "table" or typeof(payload.action) ~= "string" then return end
+	local session = PlayerDataService.getSession(player)
+	if not session then return end
+	local p = session.profile :: any
+	local action = payload.action
+
+	if action == "RollRace" then
+		local cost = RaceRegistry.REROLL_TAROT_COST
+		if session.profile.tarots < cost then
+			PlayerDataService.notify(player, string.format("Need %d Tarots to reroll Race!", cost), Color3.fromRGB(255, 132, 132))
+			return
+		end
+		session.profile.tarots -= cost
+		local picked = RaceRegistry.rollEqualOdds(p.raceId or p.lineageId)
+		p.raceId = picked.id
+		p.lineageId = picked.id
+		p.raceVersion = math.max(1, p.raceVersion or 1)
+		p.lineageTier = math.max(1, p.lineageTier or 1)
+		TelemetryService.logEconomy(player, "Sink", "Tarots", cost, session.profile.tarots, "Shop", "race_roll_" .. picked.id)
+		session.dirty = true
+		syncSwimBonusAttr(player, session)
+		PlayerDataService.applyDerivedStats(player, false)
+		applyExtraEquipmentStats(player, session)
+		PlayerDataService.updateVisuals(player)
+		PlayerDataService.notify(player, string.format("RACE AWAKENED: %s (1/8 · V%d)!", picked.name, p.raceVersion), picked.color)
+		PlayerDataService.syncClient(player)
+
+	elseif action == "ToggleOrnament" then
+		p.showRaceOrnament = not (p.showRaceOrnament ~= false)
+		session.dirty = true
+		PlayerDataService.updateVisuals(player)
+		PlayerDataService.notify(player, if p.showRaceOrnament then "V1 Race Ornament: VISIBLE" else "V1 Race Ornament: HIDDEN", Color3.fromRGB(204, 214, 232))
+		PlayerDataService.syncClient(player)
+
+	elseif action == "BuyArtifact" and typeof(payload.artifactId) == "string" then
+		local def = SealedArtifactRegistry.get(payload.artifactId)
+		if not def or def.sourceType ~= "Vendor" then
+			PlayerDataService.notify(player, "That Sealed Artifact can only be earned from its Phenomenon!", Color3.fromRGB(255, 168, 92))
+			return
+		end
+		p.ownedArtifacts = p.ownedArtifacts or {}
+		if p.ownedArtifacts[def.id] then
+			PlayerDataService.notify(player, def.name .. " is already owned — click Equip!", Color3.fromRGB(168, 224, 184))
+			return
+		end
+		if session.profile.tarots < def.tarotPrice then
+			PlayerDataService.notify(player, string.format("Need %d Tarots for %s!", def.tarotPrice, def.name), Color3.fromRGB(255, 132, 132))
+			return
+		end
+		session.profile.tarots -= def.tarotPrice
+		p.ownedArtifacts[def.id] = true
+		p.activeArtifactId = def.id
+		TelemetryService.logEconomy(player, "Sink", "Tarots", def.tarotPrice, session.profile.tarots, "Shop", "artifact_" .. def.id)
+		session.dirty = true
+		applyExtraEquipmentStats(player, session)
+		PlayerDataService.notify(player, "SEALED ARTIFACT ACQUIRED & EQUIPPED: " .. def.name .. "!", def.accentColor)
+		PlayerDataService.syncClient(player)
+
+	elseif action == "EquipArtifact" and typeof(payload.artifactId) == "string" then
+		local def = SealedArtifactRegistry.get(payload.artifactId)
+		p.ownedArtifacts = p.ownedArtifacts or {}
+		if not def or not p.ownedArtifacts[def.id] then
+			PlayerDataService.notify(player, "You do not own that Sealed Artifact yet.", Color3.fromRGB(255, 132, 132))
+			return
+		end
+		p.activeArtifactId = def.id
+		session.dirty = true
+		applyExtraEquipmentStats(player, session)
+		PlayerDataService.notify(player, "EQUIPPED SEALED ARTIFACT: " .. def.name, def.accentColor)
+		PlayerDataService.syncClient(player)
+
+	elseif action == "UnequipArtifact" then
+		p.activeArtifactId = nil
+		session.dirty = true
+		applyExtraEquipmentStats(player, session)
+		PlayerDataService.notify(player, "Sealed Artifact unequipped.", Color3.fromRGB(196, 204, 218))
+		PlayerDataService.syncClient(player)
+	end
+end)
+
 -- 11. Single Merged Blue Energy Regen + Buso Drain + Logia/Instinct Regen + Posture Decay + Fury Drain + Auto-Save Loop
 task.spawn(function()
 	local saveTimer = 0
@@ -2457,7 +2590,17 @@ task.spawn(function()
 				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 				local isMoving = hrp ~= nil and Vector3.new(hrp.AssemblyLinearVelocity.X, 0, hrp.AssemblyLinearVelocity.Z).Magnitude > 2.5
 
-				-- Keep Accessory / Lineage / Swift / HoldBlock stats applied cleanly (unless locked by DeveloperTrueStun)
+				-- 135-stud Same-Pathway Higher-Sequence Presence Suppression (Mutual Allies 100% immune)
+				local supState = PresenceSuppressionService.evaluateForPlayer(player, PlayerDataService.getAllSessions())
+				local prevSupActive = (sAny.presenceSuppressionState ~= nil and sAny.presenceSuppressionState.active == true)
+				sAny.presenceSuppressionState = supState
+				sAny.suppressionSpeedPenalty = supState.speedPenalty
+				sAny.suppressionPostureRegenPenalty = supState.postureRegenPenalty
+				if supState.active ~= prevSupActive then
+					changed = true
+				end
+
+				-- Keep Accessory / Race / Artifact / Swift / HoldBlock stats applied cleanly (unless locked by DeveloperTrueStun)
 				local devStunUntil = (session :: any).devTrueStunUntil or 0
 				if now < devStunUntil then
 					if hum then
@@ -2491,10 +2634,11 @@ task.spawn(function()
 					session.energy = session.maxEnergy
 				end
 
-				local lin = AccessoriesAndPassives.getLineage(p.lineageId)
+				local raceDef = RaceRegistry.get(p.raceId or p.lineageId)
+				local artMods = SealedArtifactRegistry.getModifiers(p.activeArtifactId)
 				local lowHpStylish = (p.activePassiveId == "stylish_heal" and hum ~= nil and hum.Health > 0 and (hum.Health / math.max(1, hum.MaxHealth)) <= 0.5)
 				local duoTick = getDuoResonanceState(player, session)
-				local regenMult = (lin.regenMult or 1.0) * (if lowHpStylish then 2.0 else 1.0) * (1.0 + duoTick.totalBonus)
+				local regenMult = math.max(0.4, (raceDef.regenMult or 1.0) * math.max(0.5, 1.0 + (artMods.regenMultDelta or 0)) * (if lowHpStylish then 2.0 else 1.0) * (1.0 + duoTick.totalBonus))
 
 				-- Busoshoku Haki spirit drain (AURA_SPIRIT_DRAIN_PER_SEC, halved at Stage 5!)
 				if session.busoActive and session.profile.busoHakiStage >= 1 then
@@ -2523,14 +2667,15 @@ task.spawn(function()
 					changed = true
 				end
 
-				-- Subtle stylish_heal / Lineage HP regen when injured
-				if hum and hum.Health > 0 and hum.Health < hum.MaxHealth and (lowHpStylish or (lin.regenMult or 1.0) > 1.0) then
+				-- Subtle stylish_heal / Race HP regen when injured
+				if hum and hum.Health > 0 and hum.Health < hum.MaxHealth and (lowHpStylish or (raceDef.regenMult or 1.0) > 1.0) then
 					hum.Health = math.min(hum.MaxHealth, hum.Health + (hum.MaxHealth * 0.008 * regenMult) * dt)
 				end
 
-				-- Posture decay when not blocking (25/s after 1.2s out of block hit)
+				-- Posture decay when not blocking (25/s after 1.2s out of block hit; scaled by Presence Suppression)
 				if not sAny.blocking and (sAny.posture or 0) > 0 and (now - (sAny.lastPostureHitTime or 0)) >= 1.2 then
-					sAny.posture = math.max(0, (sAny.posture or 0) - 25 * dt)
+					local posRegenMult = math.max(0.60, 1.0 - (sAny.suppressionPostureRegenPenalty or 0))
+					sAny.posture = math.max(0, (sAny.posture or 0) - 25 * posRegenMult * dt)
 				end
 
 				-- Observation Instinct dodge regen (1 per 6.0s while OFF)

@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
+local SealedArtifactRegistry = require(Shared:WaitForChild("SealedArtifactRegistry"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local AllyService = require(script.Parent:WaitForChild("AllyService"))
@@ -172,7 +173,9 @@ function QuestService.completeActiveQuest(player: Player)
 	end
 
 	local profile = session.profile
-	local vGain = quest.RewardVerits or 0
+	local artMods = SealedArtifactRegistry.getModifiers((profile :: any).activeArtifactId)
+	local baseV = quest.RewardVerits or 0
+	local vGain = math.floor(baseV * (1.0 + (artMods.veritsBonusPct or 0)) + 0.5)
 	local tGain = quest.RewardTarots or 0
 	local xpGain = quest.RewardEXP or 0
 

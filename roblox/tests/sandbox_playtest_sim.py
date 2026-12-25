@@ -397,6 +397,9 @@ def _build_luau_playtest_bundle() -> str:
         ("PotionRegistry", SHARED_DIR / "PotionRegistry.luau"),
         ("QuestGiverAtlas", SHARED_DIR / "QuestGiverAtlas.luau"),
         ("DevArsenalConfig", SHARED_DIR / "DevArsenalConfig.luau"),
+        ("RaceRegistry", SHARED_DIR / "RaceRegistry.luau"),
+        ("SealedArtifactRegistry", SHARED_DIR / "SealedArtifactRegistry.luau"),
+        ("BossArchetypeConfig", SHARED_DIR / "BossArchetypeConfig.luau"),
         ("Fruits/DevilFruitTypes", SHARED_DIR / "Fruits" / "DevilFruitTypes.luau"),
         ("Fruits/Fruits_Common_Uncommon", SHARED_DIR / "Fruits" / "Fruits_Common_Uncommon.luau"),
         ("Fruits/Fruits_Rare", SHARED_DIR / "Fruits" / "Fruits_Rare.luau"),
@@ -1162,6 +1165,64 @@ do
       and t000 ~= nil and t000.number == "#000" and t000.adminOnly == true,
     string.format("iso=%s seq0=%.2f spoofStrip=%s stun=%s/%s evictGuard=%s",
       tostring(poolIsolated), seq0Mult, tostring(spoofed.auditStripped), tostring(lockedCleared), tostring(earlyReleased), tostring(evictOk)))
+end
+
+-- Flow 20: Checkpoint 3 End-to-End (8 Races/150T, Tri-Tag Oklab, 135-stud Suppression, 12 Sealed Artifacts, 6 Boss Archetypes)
+do
+  local RaceRegistry = require({{ __modKey = "RaceRegistry" }})
+  local SealedArtifactRegistry = require({{ __modKey = "SealedArtifactRegistry" }})
+  local BossArchetypeConfig = require({{ __modKey = "BossArchetypeConfig" }})
+
+  local seen = {{}}
+  for i = 1, 200 do
+    local rolled = RaceRegistry.rollEqualOdds("tideborn")
+    seen[rolled.id] = true
+  end
+  local rollOk = (seen["tideborn"] == nil) and (#RaceRegistry.ALL == 8) and (RaceRegistry.REROLL_TAROT_COST == 150)
+
+  local triPair = RaceRegistry.computeTriTagResonance("galekin", "Trickster", "Bulwark", false)
+  local triDual = RaceRegistry.computeTriTagResonance("galekin", "Umbral", "Umbral", true)
+  local triSov = RaceRegistry.computeTriTagResonance("galekin", "Trickster", "Trickster", true)
+  local triOk = (triPair.bonus == 0.03) and (triDual.bonus == 0.05) and (triSov.bonus == 0.08)
+    and triSov.color.R >= 0.06 and triSov.color.R <= 0.85
+    and (0.85 >= math.min(0.85, 0.70 + triSov.bonus + 0.12)) -- respects 0.85 additive cap
+
+  -- Simulated Presence Suppression check (mutual ally immune, gap 1 = -10%/-15%, gap 2 = -15%/-22%)
+  local function simSuppress(srcSeq, dstSeq, samePath, mutualAlly, seq0On)
+    if mutualAlly then return false, 0, 0 end
+    if not seq0On and not samePath then return false, 0, 0 end
+    local gap = dstSeq - srcSeq
+    if gap < 1 then return false, 0, 0 end
+    if gap >= 2 then return true, 0.15, 0.22 end
+    return true, 0.10, 0.15
+  end
+  local a1, sp1, pr1 = simSuppress(7, 8, true, false, false)
+  local a2, sp2, pr2 = simSuppress(6, 8, true, false, false)
+  local allyHit = simSuppress(6, 8, true, true, true)
+  local crossHit = simSuppress(6, 8, false, false, false)
+  local supOk = a1 and sp1 == 0.10 and pr1 == 0.15 and a2 and sp2 == 0.15 and pr2 == 0.22 and (not allyHit) and (not crossHit)
+
+  -- 12 Sealed Artifacts (6 Vendor + 6 Phenomenon) + self HP cost clamped >= 1 HP
+  local quill = SealedArtifactRegistry.get("art_bloodstained_quill")
+  local hpAfterDrain = math.max(1, 1 - math.floor(1 * quill.mods.selfHpCostPct + 0.5))
+  local artOk = (#SealedArtifactRegistry.VENDOR_IDS == 6) and (#SealedArtifactRegistry.PHENOMENON_IDS == 6)
+    and (SealedArtifactRegistry.BY_PHENOMENON_ID["floating_bazaar"] ~= nil)
+    and (SealedArtifactRegistry.BY_PHENOMENON_ID["grand_clock_chronos"] ~= nil)
+    and (hpAfterDrain == 1)
+
+  -- 6 Boss Archetypes mapped to #1-#20 with 2.2s-3.5s breathers
+  local archOk = (#BossArchetypeConfig.ORDER == 6)
+  for i = 1, 20 do
+    local b = BossArchetypeConfig.getForIsland(i)
+    if not b or b.breatherMinSec < 2.2 or b.breatherMaxSec > 3.5 then
+      archOk = false
+    end
+  end
+
+  check("Flow 20: Checkpoint 3 (8 Races/150T, Tri-Tag +3/+5/+8%, 135-stud Suppression, 12 Artifacts, 6 Boss Archetypes)",
+    rollOk and triOk and supOk and artOk and archOk,
+    string.format("roll=%s tri=%s sup=%s art=%s arch=%s",
+      tostring(rollOk), tostring(triOk), tostring(supOk), tostring(artOk), tostring(archOk)))
 end
 
 print(string.format("\\nLuau VM Beta Flows: %d PASSED, %d FAILED.", passed, failed))

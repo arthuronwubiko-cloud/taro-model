@@ -1580,6 +1580,7 @@ local function populateSanctuaryHub(hubFolder: Instance, isl: Islands.IslandDef)
 		{ name = "Safe-Zone Trading Table", title = "TRADE FRUITS & CATALYSTS", pos = Vector3.new(0, groundY, 32), station = "TradingTable", col = Color3.fromRGB(78, 186, 122) },
 		{ name = "Title Specialist", title = "EQUIP TITLES (115+) [E]", pos = Vector3.new(0, groundY, -32), station = "TitleSpecialist", col = Color3.fromRGB(212, 182, 88) },
 		{ name = "Combat Style Master", title = "SWAP OWNED STYLES [E]", pos = Vector3.new(-36, groundY, 2), station = "CombatStyleTrainer", col = Color3.fromRGB(218, 128, 62) },
+		{ name = "Lineage Herald & Artifact Curator", title = "RACES (150 𝕋) & SEALED ARTIFACTS [E]", pos = Vector3.new(36, groundY, 2), station = "RaceAndArtifacts", col = Color3.fromRGB(168, 128, 212) },
 	}
 	for _, spec in ipairs(npcSpecs) do
 		local npcPos = isl.center + spec.pos

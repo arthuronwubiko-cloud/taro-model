@@ -44,6 +44,9 @@ MODULE_MAP = {
     "PotionRegistry": SRC_SHARED / "PotionRegistry.luau",
     "QuestGiverAtlas": SRC_SHARED / "QuestGiverAtlas.luau",
     "DevArsenalConfig": SRC_SHARED / "DevArsenalConfig.luau",
+    "RaceRegistry": SRC_SHARED / "RaceRegistry.luau",
+    "SealedArtifactRegistry": SRC_SHARED / "SealedArtifactRegistry.luau",
+    "BossArchetypeConfig": SRC_SHARED / "BossArchetypeConfig.luau",
 }
 
 ROBLOX_SHIM = r"""

@@ -42,6 +42,7 @@ local EVENT_NAMES = {
 	"AlchemyAction",      -- Client -> Server: BrewPotion, DrinkPotion, TransmuteCharacteristic, InspectCompendium
 	"OnboardingSync",     -- Server -> Client: FirstJoinFocus, PierBeacon, Lv25SanctumHint, QuestRepeatWindow
 	"DevArsenalSync",     -- Server -> Client: RBAC-verified Developer Arsenal state (Shinmei, Pathway #31, Seq 0)
+	"RaceArtifactAction", -- Client -> Server: RollRace (150 Tarots), ToggleOrnament, BuyArtifact, EquipArtifact, UnequipArtifact
 }
 
 local Remotes = {}

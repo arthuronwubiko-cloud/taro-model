@@ -64,6 +64,9 @@ export type HorizonFields = {
 	lootedBossFullPotion: boolean,
 	sea2AscensionSeal: boolean,
 	archivedPathways: { [string]: ArchivedPathwayEntry },
+	showRaceOrnament: boolean,
+	activeArtifactId: string?,
+	ownedArtifacts: { [string]: boolean },
 }
 
 export type UiThemeId = "VictorianTarotGold" | "HighContrastPvP"
@@ -155,6 +158,9 @@ function ProfileSchema_v2.createDefaultHorizonFields(): HorizonFields
 		lootedBossFullPotion = false,
 		sea2AscensionSeal = false,
 		archivedPathways = {},
+		showRaceOrnament = true,
+		activeArtifactId = nil,
+		ownedArtifacts = {},
 	}
 end
 
@@ -185,6 +191,9 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 		target.lootedBossFullPotion = defaults.lootedBossFullPotion
 		target.sea2AscensionSeal = defaults.sea2AscensionSeal
 		target.archivedPathways = defaults.archivedPathways
+		target.showRaceOrnament = defaults.showRaceOrnament
+		target.activeArtifactId = defaults.activeArtifactId
+		target.ownedArtifacts = defaults.ownedArtifacts
 		return
 	end
 
@@ -386,6 +395,23 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 		end
 	end
 	target.archivedPathways = archived
+
+	-- Checkpoint 3: Race Ornament visibility & Sealed Artifacts
+	target.showRaceOrnament = if typeof(raw.showRaceOrnament) == "boolean" then raw.showRaceOrnament else true
+	if typeof(raw.activeArtifactId) == "string" and raw.activeArtifactId ~= "" then
+		target.activeArtifactId = raw.activeArtifactId
+	else
+		target.activeArtifactId = nil
+	end
+	local ownedArt: { [string]: boolean } = {}
+	if typeof(raw.ownedArtifacts) == "table" then
+		for aid, owned in pairs(raw.ownedArtifacts) do
+			if typeof(aid) == "string" and aid ~= "" and owned == true then
+				ownedArt[aid] = true
+			end
+		end
+	end
+	target.ownedArtifacts = ownedArt
 end
 
 function ProfileSchema_v2.getSea(seaId: number): SeaDef

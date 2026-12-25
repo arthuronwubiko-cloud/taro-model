@@ -445,6 +445,34 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         f"missing={missing_2c}, hooks={hooks_ok}, poolLeaks={pool_leak_hits}",
     )
 
+    # 2n. Checkpoint 3: 8 Equal-Odds Races, Tri-Tag Resonance, 135-stud Presence Suppression, 12 Sealed Artifacts & 6 Boss Archetypes
+    cp3_paths = [
+        SRC_ROOT / "shared" / "RaceRegistry.luau",
+        SRC_ROOT / "shared" / "SealedArtifactRegistry.luau",
+        SRC_ROOT / "shared" / "BossArchetypeConfig.luau",
+        SRC_ROOT / "server" / "PresenceSuppressionService.luau",
+    ]
+    missing_3 = [p.name for p in cp3_paths if not p.exists()]
+    race_txt = (SRC_ROOT / "shared" / "RaceRegistry.luau").read_text(encoding="utf-8") if cp3_paths[0].exists() else ""
+    art_txt = (SRC_ROOT / "shared" / "SealedArtifactRegistry.luau").read_text(encoding="utf-8") if cp3_paths[1].exists() else ""
+    boss_txt = (SRC_ROOT / "shared" / "BossArchetypeConfig.luau").read_text(encoding="utf-8") if cp3_paths[2].exists() else ""
+    sup_txt = (SRC_ROOT / "server" / "PresenceSuppressionService.luau").read_text(encoding="utf-8") if cp3_paths[3].exists() else ""
+    rem_txt = (SRC_ROOT / "shared" / "Remotes.luau").read_text(encoding="utf-8") if (SRC_ROOT / "shared" / "Remotes.luau").exists() else ""
+    race_ok = "REROLL_TAROT_COST = 150" in race_txt and len(re.findall(r'families\s*=\s*\{', race_txt)) == 8
+    vendor_cnt = len(re.findall(r'sourceType\s*=\s*"Vendor"', art_txt))
+    phenom_cnt = len(re.findall(r'sourceType\s*=\s*"Phenomenon"', art_txt))
+    art_ok = (vendor_cnt == 6 and phenom_cnt == 6)
+    boss_arch_cnt = len(re.findall(r'titleBadge\s*=\s*"\[', boss_txt))
+    boss_isl_cnt = len(re.findall(r'^\s*\[\d+\]\s*=\s*"[A-Za-z]+"', boss_txt, re.MULTILINE))
+    boss_ok = (boss_arch_cnt == 6 and boss_isl_cnt == 20)
+    sup_ok = "SUPPRESSION_RANGE = 135" in sup_txt and "areAllies" in sup_txt and "areMutualAllies" in sup_txt
+    rem_ok = '"RaceArtifactAction"' in rem_txt
+    record(
+        "Checkpoint 3 (8 Races/150T, 12 Artifacts 6+6, 6 Boss Archetypes #1-#20, 135-stud Suppression, RaceArtifactAction)",
+        len(missing_3) == 0 and race_ok and art_ok and boss_ok and sup_ok and rem_ok,
+        f"missing={missing_3}, raceOk={race_ok}, art={vendor_cnt}+{phenom_cnt}, boss={boss_arch_cnt}/{boss_isl_cnt}, sup={sup_ok}, remote={rem_ok}",
+    )
+
 
 # ---------------------------------------------------------------------------
 # 3. Cross-File Contract & Security Regression Checks
