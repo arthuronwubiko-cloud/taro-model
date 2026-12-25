@@ -47,11 +47,16 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 
 	if not isBoss then
 		local tier = math.clamp(math.floor(mobTierIndex or 1), 1, 4)
-		if roll() <= PotionRegistry.MOB_PHIAL_DROP_CHANCE then
+		local phialChance = if tier >= 3 then PotionRegistry.MOB_PHIAL_T34_DROP_CHANCE else PotionRegistry.MOB_PHIAL_DROP_CHANCE
+		if roll() <= phialChance then
 			PlayerDataService.addReagent(player, phialId, 1)
 			summary.reagents[phialId] = 1
 		end
-		if roll() <= PotionRegistry.MOB_SALT_DROP_CHANCE then
+		local saltChance = if tier >= 4
+			then PotionRegistry.MOB_SALT_T4_DROP_CHANCE
+			elseif tier >= 2 then PotionRegistry.MOB_SALT_DROP_CHANCE
+			else 0
+		if saltChance > 0 and roll() <= saltChance then
 			PlayerDataService.addReagent(player, saltId, 1)
 			summary.reagents[saltId] = 1
 		end
@@ -90,10 +95,11 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 		local alreadyOwned = (potKey ~= nil and (profile.elixirVault[potKey] or 0) > 0)
 
 		if isMortal or atSeaCeiling or alreadyOwned then
-			-- Zero-Waste Distilled Arcana Cache fallback
+			-- Zero-Waste Distilled Arcana Cache fallback (S1: 75-200, S2: 250-450, S3: 500-900 Tarots)
 			local fam = if pid then PathwaySanctumConfig.getFamilyForPathway(pid) else islandFamily
 			local cacheCharId = PotionRegistry.getCharReagentId(fam, seaCeiling)
-			local bonusTarots = if seaId == 3 then 650 elseif seaId == 2 then 320 else (if isOuterRim then 180 else 100)
+			local tRange = PotionRegistry.DISTILLED_ARCANA_CACHE.tarotRanges[seaId] or { min = 75, max = 200 }
+			local bonusTarots = math.clamp(math.floor(tRange.min + roll() * (tRange.max - tRange.min + 1)), tRange.min, tRange.max)
 			PlayerDataService.addReagent(player, cacheCharId, 2)
 			profile.tarots += bonusTarots
 			TelemetryService.logEconomy(player, "Source", "Tarots", bonusTarots, profile.tarots, "Gameplay", "arcana_cache_" .. tostring(islandIndex))

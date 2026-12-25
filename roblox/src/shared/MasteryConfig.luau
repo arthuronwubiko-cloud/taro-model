@@ -13,10 +13,14 @@ export type SplitScalingResult = {
 
 export type TemperRecipe = {
 	star: number,
+	gradeName: string,
+	masteryReq: number,
 	verits: number,
 	tarots: number,
 	seaReq: number,
 	bonusPct: number,
+	postureChipPct: number,
+	speedBonusPct: number,
 }
 
 local MasteryConfig = {}
@@ -54,12 +58,13 @@ MasteryConfig.SEA_WEAPON_TEMPER_CAP = {
 }
 
 -- Deterministic #3 Smog-Foundry Blacksmith Star-Tempering (100% success, zero weapon breaking / zero RNG fail)
+-- +1/+2 stay Verits-only (0 Tarots); +3/+4/+5 require Verits + Tarots.
 MasteryConfig.TEMPER_RECIPES = {
-	[1] = { star = 1, verits = 15000, tarots = 0, seaReq = 1, bonusPct = 6 },
-	[2] = { star = 2, verits = 45000, tarots = 0, seaReq = 1, bonusPct = 12 },
-	[3] = { star = 3, verits = 120000, tarots = 40, seaReq = 1, bonusPct = 18 },
-	[4] = { star = 4, verits = 300000, tarots = 120, seaReq = 2, bonusPct = 24 },
-	[5] = { star = 5, verits = 650000, tarots = 250, seaReq = 3, bonusPct = 30 },
+	[1] = { star = 1, gradeName = "Tempered", masteryReq = 50, verits = 15000, tarots = 0, seaReq = 1, bonusPct = 3, postureChipPct = 0, speedBonusPct = 0 },
+	[2] = { star = 2, gradeName = "Honed", masteryReq = 125, verits = 45000, tarots = 0, seaReq = 1, bonusPct = 6, postureChipPct = 5, speedBonusPct = 0 },
+	[3] = { star = 3, gradeName = "Masterwork", masteryReq = 200, verits = 120000, tarots = 75, seaReq = 1, bonusPct = 9, postureChipPct = 8, speedBonusPct = 0 },
+	[4] = { star = 4, gradeName = "Demigod-Forged", masteryReq = 350, verits = 450000, tarots = 250, seaReq = 2, bonusPct = 11, postureChipPct = 10, speedBonusPct = 4 },
+	[5] = { star = 5, gradeName = "Astral-Sovereign", masteryReq = 525, verits = 1500000, tarots = 750, seaReq = 3, bonusPct = 13, postureChipPct = 14, speedBonusPct = 6 },
 }
 
 function MasteryConfig.getMasteryCap(seaId: number?): number

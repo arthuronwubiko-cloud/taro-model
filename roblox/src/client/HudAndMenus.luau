@@ -21,6 +21,8 @@ local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
 local MobScalingFormula = require(Shared:WaitForChild("MobScalingFormula"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
 local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
+local BossAccessoryRegistry = require(Shared:WaitForChild("BossAccessoryRegistry"))
+local ItemEffectCatalog = require(Shared:WaitForChild("ItemEffectCatalog"))
 local WeaponsCatalog = require(Shared:WaitForChild("WeaponsCatalog"))
 local TingenHarborGrapple = require(Shared:WaitForChild("TingenHarborGrapple"))
 local TitleRegistry = require(Shared:WaitForChild("TitleRegistry"))
@@ -37,6 +39,7 @@ local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local TarosStyleSheet = require(script.Parent:WaitForChild("TarosStyleSheet"))
+local ItemTooltipComponent = require(script.Parent:WaitForChild("ItemTooltipComponent"))
 local QuestAndApothecaryUI = require(script.Parent:WaitForChild("QuestAndApothecaryUI"))
 
 local HudAndMenus = {}
@@ -480,6 +483,154 @@ local function renderItemsModal()
 		emptyR.TextColor3 = Color3.fromRGB(162, 174, 192)
 		emptyR.Text = "No Alchemy Reagents yet. Defeat humanoid mobs & complete Quests."
 		emptyR.Parent = sc
+	end
+
+	-- CP3B: Live Global Equipment Cap Preview Bar (CDR -28%, DR 45%, Dodges +4)
+	local capHdr = Instance.new("TextLabel")
+	capHdr.Size = UDim2.new(1, -8, 0, 22)
+	capHdr.BackgroundTransparency = 1
+	capHdr.TextXAlignment = Enum.TextXAlignment.Left
+	capHdr.Font = Enum.Font.GothamBlack
+	capHdr.TextSize = 12
+	capHdr.TextStrokeTransparency = 1
+	capHdr.TextColor3 = Color3.fromRGB(208, 178, 86)
+	capHdr.Text = "PASSIVE EQUIPMENT CAP MONITOR (AGGREGATED)"
+	capHdr.Parent = sc
+	ItemTooltipComponent.renderCapBar(sc, latestState and latestState.aggregatedEquip)
+
+	-- CP3B: Phial Out-of-Combat Energy Sip & Salt Digestion Buff Actions
+	local utilRow = Instance.new("Frame")
+	utilRow.Size = UDim2.new(1, -8, 0, 34)
+	utilRow.BackgroundTransparency = 1
+	utilRow.Parent = sc
+
+	local sipBtn = Instance.new("TextButton")
+	sipBtn.Size = UDim2.new(0.49, -2, 1, 0)
+	sipBtn.Position = UDim2.fromOffset(0, 0)
+	sipBtn.BackgroundColor3 = Color3.fromRGB(32, 68, 92)
+	sipBtn.Font = Enum.Font.GothamBold
+	sipBtn.TextSize = 11
+	sipBtn.TextStrokeTransparency = 1
+	sipBtn.TextColor3 = Color3.fromRGB(224, 240, 250)
+	sipBtn.Text = "SIP PHIAL (OOC ENERGY · 30s CD)"
+	sipBtn.Parent = utilRow
+	styleCorner(sipBtn, 6)
+	styleStroke(sipBtn, Color3.fromRGB(82, 162, 206), 1.1)
+	sipBtn.MouseButton1Click:Connect(function()
+		Remotes.getEvent("ItemAction"):FireServer({ action = "SipPhial", reagentId = "SpiritEtherPhial_S1" })
+	end)
+
+	local saltBtn = Instance.new("TextButton")
+	saltBtn.Size = UDim2.new(0.49, -2, 1, 0)
+	saltBtn.Position = UDim2.new(0.51, 0, 0, 0)
+	saltBtn.BackgroundColor3 = Color3.fromRGB(68, 56, 32)
+	saltBtn.Font = Enum.Font.GothamBold
+	saltBtn.TextSize = 11
+	saltBtn.TextStrokeTransparency = 1
+	saltBtn.TextColor3 = Color3.fromRGB(242, 232, 198)
+	saltBtn.Text = "USE 2x TAROT SALT (+DIGESTION)"
+	saltBtn.Parent = utilRow
+	styleCorner(saltBtn, 6)
+	styleStroke(saltBtn, Color3.fromRGB(204, 174, 86), 1.1)
+	saltBtn.MouseButton1Click:Connect(function()
+		Remotes.getEvent("ItemAction"):FireServer({ action = "ConsumeSaltBuff", reagentId = "TarotSalt_S1" })
+	end)
+
+	-- CP3B: Special Utility Items (7 Compendium Items)
+	local spHdr = Instance.new("TextLabel")
+	spHdr.Size = UDim2.new(1, -8, 0, 22)
+	spHdr.BackgroundTransparency = 1
+	spHdr.TextXAlignment = Enum.TextXAlignment.Left
+	spHdr.Font = Enum.Font.GothamBlack
+	spHdr.TextSize = 12
+	spHdr.TextStrokeTransparency = 1
+	spHdr.TextColor3 = Color3.fromRGB(162, 206, 214)
+	spHdr.Text = "SPECIAL UTILITY ITEMS & TOKENS (7)"
+	spHdr.Parent = sc
+
+	local specMap = p.specialItems or {}
+	local hgRem = tonumber(p.masteryHourglassSecRemaining) or 0
+	if hgRem > 0 then
+		local hgLbl = Instance.new("TextLabel")
+		hgLbl.Size = UDim2.new(1, -8, 0, 20)
+		hgLbl.BackgroundColor3 = Color3.fromRGB(48, 42, 24)
+		hgLbl.Font = Enum.Font.GothamBold
+		hgLbl.TextSize = 10
+		hgLbl.TextStrokeTransparency = 1
+		hgLbl.TextColor3 = Color3.fromRGB(214, 186, 92)
+		hgLbl.Text = string.format("Chronos Hourglass Active: 2.0x Mastery EXP (%dm %ds left)", math.floor(hgRem / 60), hgRem % 60)
+		hgLbl.Parent = sc
+		styleCorner(hgLbl, 4)
+	end
+	for _, sp in ipairs(ItemEffectCatalog.SPECIAL_ITEMS) do
+		local qty = tonumber(specMap[sp.id]) or 0
+		local card = ItemTooltipComponent.createCard(sc, sp, {
+			height = 68,
+			rightBadge = if qty > 0 then ("x" .. tostring(qty)) else "x0",
+		})
+		if qty > 0 then
+			local useBtn = Instance.new("TextButton")
+			useBtn.Size = UDim2.fromOffset(72, 24)
+			useBtn.Position = UDim2.new(1, -80, 1, -30)
+			useBtn.BackgroundColor3 = Color3.fromRGB(42, 96, 72)
+			useBtn.Font = Enum.Font.GothamBlack
+			useBtn.TextSize = 10
+			useBtn.TextStrokeTransparency = 1
+			useBtn.TextColor3 = Color3.fromRGB(238, 248, 242)
+			useBtn.Text = "USE"
+			useBtn.Parent = card
+			styleCorner(useBtn, 5)
+			styleStroke(useBtn, Color3.fromRGB(112, 204, 148), 1.0)
+			local spId = sp.id
+			useBtn.MouseButton1Click:Connect(function()
+				Remotes.getEvent("ItemAction"):FireServer({ action = "UseSpecialItem", itemId = spId })
+			end)
+		end
+	end
+
+	-- CP3B: Boss Wearable Accessories Wardrobe (60 Compendium Entries + Pity)
+	local accHdr = Instance.new("TextLabel")
+	accHdr.Size = UDim2.new(1, -8, 0, 22)
+	accHdr.BackgroundTransparency = 1
+	accHdr.TextXAlignment = Enum.TextXAlignment.Left
+	accHdr.Font = Enum.Font.GothamBlack
+	accHdr.TextSize = 12
+	accHdr.TextStrokeTransparency = 1
+	accHdr.TextColor3 = Color3.fromRGB(192, 148, 214)
+	accHdr.Text = "BOSS WEARABLE ACCESSORIES WARDROBE (60 · 1 SLOT · AUTO-SALVAGE DUPES)"
+	accHdr.Parent = sc
+
+	local ownedAccMap = p.ownedAccessories or {}
+	local accPityMap = p.bossAccessoryPity or {}
+	local eqAccId = p.equippedAccessoryId
+	for _, bAcc in ipairs(BossAccessoryRegistry.ALL) do
+		local isOwned = ownedAccMap[bAcc.id] == true
+		local isEq = (eqAccId == bAcc.id)
+		local card = ItemTooltipComponent.createCard(sc, bAcc, {
+			height = 72,
+			owned = isOwned,
+			equipped = isEq,
+			pityCurrent = accPityMap[bAcc.id] or 0,
+			pityMax = bAcc.hardPityKills,
+		})
+		if isOwned or isEq then
+			local eqBtn = Instance.new("TextButton")
+			eqBtn.Size = UDim2.fromOffset(82, 24)
+			eqBtn.Position = UDim2.new(1, -90, 1, -30)
+			eqBtn.BackgroundColor3 = if isEq then Color3.fromRGB(122, 48, 56) else Color3.fromRGB(36, 98, 68)
+			eqBtn.Font = Enum.Font.GothamBlack
+			eqBtn.TextSize = 10
+			eqBtn.TextStrokeTransparency = 1
+			eqBtn.TextColor3 = Color3.fromRGB(242, 242, 246)
+			eqBtn.Text = if isEq then "UNEQUIP" else "EQUIP"
+			eqBtn.Parent = card
+			styleCorner(eqBtn, 5)
+			styleStroke(eqBtn, if isEq then Color3.fromRGB(204, 102, 108) else Color3.fromRGB(112, 204, 148), 1.0)
+			local aId = bAcc.id
+			eqBtn.MouseButton1Click:Connect(function()
+				Remotes.getEvent("ItemAction"):FireServer({ action = if isEq then "UnequipAccessory" else "EquipAccessory", accessoryId = aId })
+			end)
+		end
 	end
 end
 
@@ -1462,16 +1613,22 @@ local function renderStationModal(name: string, meta: any)
 
 	elseif name == "BoatDealer" then
 		local islId = (meta and meta.islandId) or "tingen_docks"
-		modalTitle.Text = "6-TIER BOAT DEALER (VERITS V|)"
+		modalTitle.Text = "6-TIER BOAT DEALER (VERITS V| & TAROTS 𝕋)"
 		modalSub.Text = "Launch a boat at the dock or open JourneyMap to sail across the 21 islands."
 		for _, b in ipairs(Islands.BOAT_TIERS) do
+			local bTarots = b.tarotPrice or 0
+			local priceStr = if b.veritPrice == 0 and bTarots == 0
+				then "FREE"
+				elseif bTarots > 0 then string.format("%d V| + %d 𝕋", b.veritPrice, bTarots)
+				else string.format("%d V|", b.veritPrice)
 			local btn = Instance.new("TextButton")
 			btn.Size = UDim2.new(1, -8, 0, 46)
 			btn.BackgroundColor3 = Color3.fromRGB(28, 42, 62)
 			btn.Font = Enum.Font.GothamBlack
 			btn.TextSize = 13
+			btn.TextStrokeTransparency = 1
 			btn.TextColor3 = Color3.fromRGB(232, 246, 255)
-			btn.Text = string.format("%s  (%d s/s)  —  %s", b.name, b.speed, if b.veritPrice == 0 then "FREE" else (tostring(b.veritPrice) .. " V|"))
+			btn.Text = string.format("%s (%d s/s · %d HP · %d Cannons) — %s", b.name, b.speed, b.maxHullHp, b.cannonPairs * 2, priceStr)
 			btn.Parent = sc
 			styleCorner(btn, 6)
 			btn.MouseButton1Click:Connect(function()
@@ -1483,7 +1640,7 @@ local function renderStationModal(name: string, meta: any)
 	elseif name == "SwordSeller" then
 		local idx = (meta and meta.islandIndex) or 1
 		modalTitle.Text = "SWORD SELLER & TINGEN HARBOR GRAPPLE"
-		modalSub.Text = "All 9 Preserved Standard Weapons + Blox-Fruits Sword Catalog (Verits V|)"
+		modalSub.Text = "39 Slot [3] Weapons & Guns + 100 V| Tingen Harbor Grapple (Verits V| & Tarots 𝕋)"
 
 		-- Single 100 V| Tingen Harbor Grapple on #0 and #1!
 		if idx == 0 or idx == 1 then
@@ -1492,6 +1649,7 @@ local function renderStationModal(name: string, meta: any)
 			gBtn.BackgroundColor3 = Color3.fromRGB(48, 56, 38)
 			gBtn.Font = Enum.Font.GothamBlack
 			gBtn.TextSize = 14
+			gBtn.TextStrokeTransparency = 1
 			gBtn.TextColor3 = TingenHarborGrapple.spoolAccentColor
 			gBtn.Text = if p and p.ownedGrapple then "Tingen Harbor Grapple — OWNED (Slot 3)" else "BUY Tingen Harbor Grapple (Slot 3) — 100 V|"
 			gBtn.Parent = sc
@@ -1503,13 +1661,19 @@ local function renderStationModal(name: string, meta: any)
 
 		for _, w in ipairs(WeaponsCatalog.getWeaponsByIsland(idx)) do
 			local owned = p and p.ownedWeapons[w.id]
+			local wTarots = w.tarotPrice or 0
+			local wPriceStr = if owned
+				then "OWNED"
+				elseif wTarots > 0 then string.format("%d V| + %d 𝕋", w.veritPrice, wTarots)
+				else string.format("%d V|", w.veritPrice)
 			local btn = Instance.new("TextButton")
 			btn.Size = UDim2.new(1, -8, 0, 46)
 			btn.BackgroundColor3 = Color3.fromRGB(30, 32, 46)
 			btn.Font = Enum.Font.GothamBold
 			btn.TextSize = 13
+			btn.TextStrokeTransparency = 1
 			btn.TextColor3 = Color3.new(1, 1, 1)
-			btn.Text = string.format("[%s] %s (%d DMG) — %s", w.rarity, w.name, w.baseDamage, if owned then "OWNED" else (tostring(w.veritPrice) .. " V|"))
+			btn.Text = string.format("[%s] %s (%d DMG) — %s", w.rarity, w.name, w.baseDamage, wPriceStr)
 			btn.Parent = sc
 			styleCorner(btn, 6)
 			btn.MouseButton1Click:Connect(function()
@@ -2325,8 +2489,9 @@ local function renderStationModal(name: string, meta: any)
 		local curRace = RaceRegistry.get(curRaceId)
 		local ornOn = (p.showRaceOrnament ~= false)
 		local ownedArt = p.ownedArtifacts or {}
+		local relicPityMap = p.sealedRelicPity or {}
 		local activeArtId = p.activeArtifactId
-		modalTitle.Text = "8 EQUAL-ODDS RACES & 12 SEALED ARTIFACTS"
+		modalTitle.Text = "8 EQUAL-ODDS RACES & 12 SEALED RELICS (GRADE 2/1/0)"
 		modalSub.Text = string.format("Race: %s (%s) | Ornament: %s | Tarots: %d 𝕋", curRace.name, curRace.v1Desc, if ornOn then "ON" else "OFF", tonumber(p.tarots) or 0)
 
 		local raceCard = Instance.new("Frame")
@@ -2395,13 +2560,15 @@ local function renderStationModal(name: string, meta: any)
 		for _, art in ipairs(SealedArtifactRegistry.ALL) do
 			local owned = ownedArt[art.id] == true
 			local equipped = (activeArtId == art.id)
-			local isVendor = (art.sourceType == "Vendor")
+			local isBazaar = (art.sourceType == "BossOrBazaar" and (art.bazaarTarotPrice or 0) > 0)
+			local curPity = tonumber(relicPityMap[art.id]) or 0
+			local maxPity = art.hardPityKills or 8
 			local row = Instance.new("Frame")
-			row.Size = UDim2.new(1, -8, 0, 74)
+			row.Size = UDim2.new(1, -8, 0, 76)
 			row.BackgroundColor3 = if equipped then Color3.fromRGB(30, 38, 48) else Color3.fromRGB(22, 24, 34)
 			row.Parent = sc
 			styleCorner(row, 6)
-			styleStroke(row, if equipped then Color3.fromRGB(245, 206, 98) else art.accentColor, 1.3)
+			styleStroke(row, if equipped then Color3.fromRGB(214, 184, 86) else art.accentColor, 1.3)
 
 			local titleLbl = Instance.new("TextLabel")
 			titleLbl.Position = UDim2.fromOffset(10, 5)
@@ -2412,7 +2579,7 @@ local function renderStationModal(name: string, meta: any)
 			titleLbl.TextSize = 12
 			titleLbl.TextStrokeTransparency = 1
 			titleLbl.TextColor3 = art.accentColor
-			titleLbl.Text = string.format("[%s] %s%s", string.upper(art.sourceType), art.name, if equipped then " · EQUIPPED" elseif owned then " · OWNED" else "")
+			titleLbl.Text = string.format("[%s] %s%s", art.grade or "Relic", art.name, if equipped then " · EQUIPPED" elseif owned then " · OWNED" else "")
 			titleLbl.Parent = row
 
 			local buffLbl = Instance.new("TextLabel")
@@ -2423,7 +2590,7 @@ local function renderStationModal(name: string, meta: any)
 			buffLbl.Font = Enum.Font.GothamBold
 			buffLbl.TextSize = 10
 			buffLbl.TextStrokeTransparency = 1
-			buffLbl.TextColor3 = Color3.fromRGB(132, 224, 164)
+			buffLbl.TextColor3 = Color3.fromRGB(132, 212, 160)
 			buffLbl.Text = "Buff: " .. art.buffDesc
 			buffLbl.Parent = row
 
@@ -2435,12 +2602,12 @@ local function renderStationModal(name: string, meta: any)
 			drawLbl.Font = Enum.Font.Gotham
 			drawLbl.TextSize = 10
 			drawLbl.TextStrokeTransparency = 1
-			drawLbl.TextColor3 = Color3.fromRGB(232, 134, 134)
-			drawLbl.Text = "Drawback: " .. art.drawbackDesc
+			drawLbl.TextColor3 = Color3.fromRGB(214, 162, 72)
+			drawLbl.Text = "Quirk: " .. art.drawbackDesc
 			drawLbl.Parent = row
 
 			local srcLbl = Instance.new("TextLabel")
-			srcLbl.Position = UDim2.fromOffset(10, 54)
+			srcLbl.Position = UDim2.fromOffset(10, 55)
 			srcLbl.Size = UDim2.new(1, -168, 0, 14)
 			srcLbl.BackgroundTransparency = 1
 			srcLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -2448,7 +2615,7 @@ local function renderStationModal(name: string, meta: any)
 			srcLbl.TextSize = 9
 			srcLbl.TextStrokeTransparency = 1
 			srcLbl.TextColor3 = Color3.fromRGB(172, 180, 198)
-			srcLbl.Text = "Source: " .. art.sourceLabel
+			srcLbl.Text = string.format("%s · Pity %d/%d", art.sourceLabel, curPity, maxPity)
 			srcLbl.Parent = row
 
 			local actBtn = Instance.new("TextButton")
@@ -2470,19 +2637,19 @@ local function renderStationModal(name: string, meta: any)
 				actBtn.MouseButton1Click:Connect(function()
 					Remotes.getEvent("RaceArtifactAction"):FireServer({ action = "EquipArtifact", artifactId = art.id })
 				end)
-			elseif isVendor then
+			elseif isBazaar then
 				actBtn.BackgroundColor3 = Color3.fromRGB(112, 68, 162)
-				actBtn.Text = string.format("BUY (%d 𝕋)", art.tarotPrice)
+				actBtn.Text = string.format("BAZAAR BUY %d 𝕋", art.bazaarTarotPrice)
 				actBtn.MouseButton1Click:Connect(function()
-					Remotes.getEvent("RaceArtifactAction"):FireServer({ action = "BuyArtifact", artifactId = art.id })
+					Remotes.getEvent("ItemAction"):FireServer({ action = "BuyBazaarRelic", relicId = art.id })
 				end)
 			else
 				actBtn.BackgroundColor3 = Color3.fromRGB(54, 54, 68)
-				actBtn.Text = "PHENOMENON DROP"
+				actBtn.Text = string.format("BOSS %.1f%% (P%d)", (art.dropChance or 0.15) * 100, maxPity)
 			end
 			actBtn.Parent = row
 			styleCorner(actBtn, 6)
-			styleStroke(actBtn, if equipped then Color3.fromRGB(245, 206, 98) else art.accentColor, 1.1)
+			styleStroke(actBtn, if equipped then Color3.fromRGB(214, 184, 86) else art.accentColor, 1.1)
 		end
 
 	elseif name == "Settings" then
@@ -3263,7 +3430,7 @@ function HudAndMenus.updateState(state: any)
 		then (if state.busoActive then "[J] Buso: ON" else "[J] Buso: OFF")
 		else (if state.busoActive then "[J] Aura/Buso: ON" else "[J] Aura/Buso: OFF")
 	busoPill.BackgroundColor3 = if state.busoActive then Color3.fromRGB(118, 42, 186) else Color3.fromRGB(26, 28, 40)
-	instinctPill.Text = string.format("[K] Instinct (%d/4)", tonumber(state.instinctDodges) or 0)
+	instinctPill.Text = string.format("[K] Instinct (%d/%d)", tonumber(state.instinctDodges) or 0, tonumber(state.maxInstinctDodges) or 4)
 	instinctPill.BackgroundColor3 = if state.instinctActive then Color3.fromRGB(32, 132, 186) else Color3.fromRGB(26, 28, 40)
 
 	-- Active Quest Tracker Card & Progress Bar

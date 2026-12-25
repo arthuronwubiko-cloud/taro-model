@@ -19,6 +19,8 @@ local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
 local MobScalingFormula = require(Shared:WaitForChild("MobScalingFormula"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
 local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
+local BossAccessoryRegistry = require(Shared:WaitForChild("BossAccessoryRegistry"))
+local SealedRelicRegistry = require(Shared:WaitForChild("SealedRelicRegistry"))
 local Fruits = Shared:WaitForChild("Fruits")
 local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
@@ -333,22 +335,64 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 						end
 					end
 
-					-- #10 Boss-Drop Wearable Accessory Roll (35% chance on Boss kill!)
-					if enemy.isBoss and math.random() <= 0.35 then
+					-- CP3B 0.5x Boss Accessory Drop (Hard Pity + A1 Duplicate Auto-Salvage) & Sealed Relic Drop (Hard Pity = 8)
+					if enemy.isBoss and (share >= 0.10 or player == attacker) then
 						local session = PlayerDataService.getSession(player)
 						if session then
 							local p = session.profile :: any
 							p.ownedAccessories = p.ownedAccessories or {}
-							for _, accId in ipairs(AccessoriesAndPassives.ACCESSORY_ORDER) do
-								local acc = AccessoriesAndPassives.ACCESSORIES[accId]
-								if acc and acc.bossIsland == enemy.islandIndex and not p.ownedAccessories[accId] then
-									p.ownedAccessories[accId] = true
-									p.equippedAccessoryId = accId
-									session.dirty = true
-									PlayerDataService.updateVisuals(player)
-									PlayerDataService.notify(player, "BOSS ACCESSORY DROP: [" .. acc.rarity .. "] " .. acc.name .. " (Equipped!)", acc.accentColor)
+							p.bossAccessoryPity = p.bossAccessoryPity or {}
+							p.ownedArtifacts = p.ownedArtifacts or {}
+							p.sealedRelicPity = p.sealedRelicPity or {}
+
+							-- 1) 60 Boss Wearable Accessories (e.g. #20 drops both Amon & Adam entries)
+							local bossAccList = BossAccessoryRegistry.getForFirstSeaIsland(enemy.islandIndex)
+							for _, bAcc in ipairs(bossAccList) do
+								local pityVal = (p.bossAccessoryPity[bAcc.id] or 0) + 1
+								local hit = (pityVal >= bAcc.hardPityKills) or (math.random() <= bAcc.dropChance)
+								if hit then
+									p.bossAccessoryPity[bAcc.id] = 0
+									if not p.ownedAccessories[bAcc.id] then
+										p.ownedAccessories[bAcc.id] = true
+										p.equippedAccessoryId = bAcc.id
+										session.dirty = true
+										PlayerDataService.updateVisuals(player)
+										PlayerDataService.notify(player, string.format("BOSS ACCESSORY DROP: [%s] %s (Equipped!)", bAcc.rarity, bAcc.name), bAcc.accentColor)
+									else
+										p.tarots = (p.tarots or 0) + bAcc.salvageTarots
+										PlayerDataService.addReagent(player, bAcc.salvagePhialId, 2)
+										TelemetryService.logEconomy(player, "Source", "Tarots", bAcc.salvageTarots, p.tarots, "Gameplay", "salvage_" .. bAcc.id)
+										session.dirty = true
+										PlayerDataService.notify(player, string.format("DUPLICATE SALVAGE (%s): +%d Tarots & +2x Phial!", bAcc.name, bAcc.salvageTarots), bAcc.accentColor)
+									end
 									PlayerDataService.syncClient(player)
-									break
+								else
+									p.bossAccessoryPity[bAcc.id] = pityVal
+									session.dirty = true
+								end
+							end
+
+							-- 2) 12 Grade 2/1/0 Boss-Drop Sealed Relics (Hard Pity = 8 Kills)
+							local bossRelics = SealedRelicRegistry.getForBossIsland(enemy.islandIndex)
+							for _, rel in ipairs(bossRelics) do
+								local rPity = (p.sealedRelicPity[rel.id] or 0) + 1
+								local rHit = (rPity >= rel.hardPityKills) or (math.random() <= rel.dropChance)
+								if rHit then
+									p.sealedRelicPity[rel.id] = 0
+									if not p.ownedArtifacts[rel.id] then
+										p.ownedArtifacts[rel.id] = true
+										session.dirty = true
+										PlayerDataService.notify(player, string.format("SEALED RELIC DROP: [%s] %s!", rel.grade, rel.name), rel.accentColor)
+									else
+										p.tarots = (p.tarots or 0) + 75
+										TelemetryService.logEconomy(player, "Source", "Tarots", 75, p.tarots, "Gameplay", "salvage_" .. rel.id)
+										session.dirty = true
+										PlayerDataService.notify(player, string.format("DUPLICATE RELIC SALVAGE (%s): +75 Tarots!", rel.name), rel.accentColor)
+									end
+									PlayerDataService.syncClient(player)
+								else
+									p.sealedRelicPity[rel.id] = rPity
+									session.dirty = true
 								end
 							end
 						end

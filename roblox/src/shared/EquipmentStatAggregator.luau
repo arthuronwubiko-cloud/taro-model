@@ -1,0 +1,298 @@
+--!strict
+-- Unified Passive Equipment Stat Aggregator (CP3B)
+-- Combines BossAccessory (60 or legacy 11), SealedRelic (12), Race (8), Passive (8),
+-- and Star-Tempering (+1..+5), enforcing global PvP safety caps:
+--   * GlobalCooldownReductionCap = 0.28 (-28% max combined CDR)
+--   * GlobalDamageResistanceCap = 0.45 (45% max passive DR)
+--   * GlobalBonusInstinctDodgesCap = 4 (+4 max bonus dodges)
+
+local BossAccessoryRegistry = require(script.Parent:WaitForChild("BossAccessoryRegistry"))
+local SealedRelicRegistry = require(script.Parent:WaitForChild("SealedRelicRegistry"))
+local AccessoriesAndPassives = require(script.Parent:WaitForChild("AccessoriesAndPassives"))
+local RaceRegistry = require(script.Parent:WaitForChild("RaceRegistry"))
+local MasteryConfig = require(script.Parent:WaitForChild("MasteryConfig"))
+
+export type CapFlags = {
+	cdrCapped: boolean,
+	drCapped: boolean,
+	dodgeCapped: boolean,
+}
+
+export type AggregatedStats = {
+	flatHp: number,
+	hpMultDelta: number,
+	flatEnergy: number,
+	energyMultDelta: number,
+	speedDelta: number,
+	dmgDelta: number,
+	pvpDmgDelta: number,
+	meleeDmg: number,
+	swordDmg: number,
+	gunDmg: number,
+	weaponDmg: number,
+	grappleDmg: number,
+	fruitDmg: number,
+	pathwayDmg: number,
+	rawCdr: number,
+	cdr: number,
+	cdMult: number,
+	rawDr: number,
+	passiveDr: number,
+	rawBonusInstinctDodges: number,
+	bonusInstinctDodges: number,
+	energyCostMult: number,
+	hpRegenMult: number,
+	energyRegenMult: number,
+	lifestealPct: number,
+	reflectPct: number,
+	postureTakenMult: number,
+	postureMaxMult: number,
+	postureChipPct: number,
+	dashCdDelta: number,
+	flashStepCdDelta: number,
+	instinctRadius: number,
+	m1SpeedDelta: number,
+	temperSpeedBonusPct: number,
+	temperDamageBonusPct: number,
+	digestionBonusPct: number,
+	suppressionResistMult: number,
+	suppressionPotencyMult: number,
+	selfHpCostPct: number,
+	veritsBonusPct: number,
+	capFlags: CapFlags,
+}
+
+local EquipmentStatAggregator = {}
+
+EquipmentStatAggregator.GLOBAL_COOLDOWN_REDUCTION_CAP = 0.28
+EquipmentStatAggregator.GLOBAL_DAMAGE_RESISTANCE_CAP = 0.45
+EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP = 4
+
+function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: any }?): AggregatedStats
+	local p = if typeof(profile) == "table" then profile else {}
+	local ctx = if typeof(context) == "table" then context else {}
+
+	local flatHp = 0
+	local hpMultDelta = 0
+	local flatEnergy = 0
+	local energyMultDelta = 0
+	local speedDelta = 0
+	local dmgDelta = 0
+	local pvpDmgDelta = 0
+	local meleeDmg = 0
+	local swordDmg = 0
+	local gunDmg = 0
+	local weaponDmg = 0
+	local grappleDmg = 0
+	local fruitDmg = 0
+	local pathwayDmg = 0
+	local rawCdr = 0
+	local rawDr = 0
+	local rawBonusDodges = 0
+	local energyCostMult = 1.0
+	local hpRegenMult = 1.0
+	local energyRegenMult = 1.0
+	local lifestealPct = 0
+	local reflectPct = 0
+	local postureTakenMult = 1.0
+	local postureMaxMult = 0
+	local postureChipPct = 0
+	local dashCdDelta = 0
+	local flashStepCdDelta = 0
+	local instinctRadius = 0
+	local m1SpeedDelta = 0
+	local digestionBonusPct = 0
+	local suppressionResistMult = 1.0
+	local suppressionPotencyMult = 1.0
+	local selfHpCostPct = 0
+	local veritsBonusPct = 0
+
+	-- 1. Boss Accessory (60 Compendium OR 11 Legacy AccessoriesAndPassives)
+	local accId = p.equippedAccessoryId
+	if typeof(accId) == "string" and accId ~= "" then
+		local bossAcc = BossAccessoryRegistry.get(accId)
+		if bossAcc and bossAcc.effects then
+			local ef = bossAcc.effects
+			flatHp += ef.flatHp or 0
+			hpMultDelta += ef.hpMultDelta or 0
+			energyMultDelta += ef.energyMult or 0
+			speedDelta += ef.speedDelta or 0
+			dmgDelta += ef.dmgDelta or 0
+			meleeDmg += ef.meleeDmg or 0
+			swordDmg += ef.swordDmg or 0
+			gunDmg += ef.gunDmg or 0
+			weaponDmg += ef.weaponDmg or 0
+			grappleDmg += ef.grappleDmg or 0
+			fruitDmg += ef.fruitDmg or 0
+			pathwayDmg += ef.pathwayDmg or 0
+			rawCdr += ef.cdr or 0
+			rawDr += ef.drDelta or 0
+			if ctx.lowHp and (ef.lowHpDrDelta or 0) > 0 then
+				rawDr += ef.lowHpDrDelta
+			end
+			if ctx.lowHp and (ef.lowHpDmgDelta or 0) > 0 then
+				dmgDelta += ef.lowHpDmgDelta
+			end
+			rawBonusDodges += ef.bonusInstinctDodges or 0
+			energyCostMult += ef.energyCostDelta or 0
+			hpRegenMult += ef.hpRegenMult or 0
+			energyRegenMult += ef.energyRegenMult or 0
+			lifestealPct += ef.lifestealPct or 0
+			if ctx.isNight and (ef.nightLifestealBonus or 0) > 0 then
+				lifestealPct += ef.nightLifestealBonus
+			end
+			reflectPct += ef.reflectPct or 0
+			postureMaxMult += ef.postureMaxMult or 0
+			postureChipPct += (ef.postureChipBonus or 0) * 100
+			dashCdDelta += ef.dashCdDelta or 0
+			flashStepCdDelta += ef.flashStepCdDelta or 0
+			instinctRadius += ef.instinctRadius or 0
+			m1SpeedDelta += ef.m1Speed or 0
+			veritsBonusPct += ef.veritsBonusPct or 0
+			if ef.suppressionResistMult and ef.suppressionResistMult > 0 then
+				suppressionResistMult *= ef.suppressionResistMult
+			end
+		else
+			local legacyAcc = AccessoriesAndPassives.getAccessory(accId)
+			if legacyAcc then
+				flatHp += legacyAcc.hpBonus or 0
+				flatEnergy += legacyAcc.energyBonus or 0
+				speedDelta += legacyAcc.speedBonus or 0
+				dmgDelta += legacyAcc.damageBonus or 0
+			end
+		end
+	end
+
+	-- 2. Sealed Relic (12 Grade 2/1/0 Boss-Drop Relics)
+	local relId = p.activeArtifactId
+	if typeof(relId) == "string" and relId ~= "" then
+		local rel = SealedRelicRegistry.get(relId)
+		if rel then
+			local m = rel.mods
+			dmgDelta += m.dmgDelta or 0
+			pvpDmgDelta += m.pvpDmgDelta or 0
+			hpMultDelta += m.hpMultDelta or 0
+			speedDelta += m.speedDelta or 0
+			energyCostMult *= (m.energyCostMult or 1.0)
+			selfHpCostPct += m.selfHpCostPct or 0
+			rawDr += m.drDelta or 0
+			hpRegenMult += m.regenMultDelta or 0
+			energyRegenMult += m.regenMultDelta or 0
+			postureTakenMult *= (m.postureTakenMult or 1.0)
+			postureMaxMult += m.postureMaxMult or 0
+			veritsBonusPct += m.veritsBonusPct or 0
+			suppressionPotencyMult *= (m.suppressionPotencyMult or 1.0)
+			suppressionResistMult *= (m.suppressionResistMult or 1.0)
+			rawCdr += m.cdr or 0
+			rawBonusDodges += m.bonusInstinctDodges or 0
+			flashStepCdDelta += m.flashStepCdDelta or 0
+			dashCdDelta += m.dashCdDelta or 0
+			lifestealPct += m.lifestealPct or 0
+			digestionBonusPct += m.digestionBonusPct or 0
+			postureChipPct += (m.postureChipBonus or 0) * 100
+			instinctRadius += m.instinctRadius or 0
+			m1SpeedDelta += m.m1Speed or 0
+			energyMultDelta += m.energyMult or 0
+		end
+	end
+
+	-- 3. Active Race (8 equal-odds V1 lineages)
+	local raceDef = RaceRegistry.get(p.raceId or p.lineageId)
+	if raceDef then
+		dmgDelta += raceDef.dmgBonus or 0
+		energyMultDelta += ((raceDef.energyPoolMult or 1.0) - 1.0)
+		local raceCdr = math.max(0, 1.0 - (raceDef.cdMult or 1.0))
+		rawCdr += raceCdr
+		lifestealPct += raceDef.lifestealPct or 0
+		postureTakenMult *= math.max(0.5, 1.0 - (raceDef.postureDefBonus or 0))
+		hpRegenMult += ((raceDef.regenMult or 1.0) - 1.0)
+		energyRegenMult += ((raceDef.regenMult or 1.0) - 1.0)
+	end
+
+	-- 4. Active Rollable Combat Passive (8 King-Legacy style passives)
+	local passiveDef = if typeof(p.activePassiveId) == "string" then AccessoriesAndPassives.getPassive(p.activePassiveId) else nil
+	if passiveDef then
+		flatEnergy += passiveDef.energyBonus or 0
+		rawDr += passiveDef.drBonus or 0
+		lifestealPct += passiveDef.lifestealPct or 0
+		reflectPct += passiveDef.reflectPct or 0
+		if passiveDef.cdMult and passiveDef.cdMult < 1.0 then
+			rawCdr += (1.0 - passiveDef.cdMult)
+		end
+	end
+
+	-- 5. Equipped Weapon Star-Tempering (+1..+5)
+	local temperDmgPct = 0
+	local temperSpeedPct = 0
+	local eqWpn = p.equippedWeapon
+	if typeof(eqWpn) == "string" and typeof(p.weaponTemperLevel) == "table" then
+		local stars = math.clamp(math.floor(tonumber(p.weaponTemperLevel[eqWpn]) or 0), 0, 5)
+		if stars > 0 then
+			local rec = MasteryConfig.getTemperRecipe(stars)
+			if rec then
+				temperDmgPct = rec.bonusPct or 0
+				postureChipPct += rec.postureChipPct or 0
+				temperSpeedPct = rec.speedBonusPct or 0
+			end
+		end
+	end
+
+	-- Enforce healthy global safety caps
+	local cdrCap = EquipmentStatAggregator.GLOBAL_COOLDOWN_REDUCTION_CAP
+	local drCap = EquipmentStatAggregator.GLOBAL_DAMAGE_RESISTANCE_CAP
+	local dodgeCap = EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP
+
+	local cdr = math.clamp(rawCdr, 0, cdrCap)
+	local passiveDr = math.clamp(rawDr, -0.25, drCap)
+	local bonusDodges = math.clamp(math.floor(rawBonusDodges + 0.001), 0, dodgeCap)
+
+	return {
+		flatHp = math.floor(flatHp + 0.5),
+		hpMultDelta = math.max(-0.40, hpMultDelta),
+		flatEnergy = math.floor(flatEnergy + 0.5),
+		energyMultDelta = math.max(-0.40, energyMultDelta),
+		speedDelta = math.clamp(speedDelta, -0.30, 0.45),
+		dmgDelta = dmgDelta,
+		pvpDmgDelta = pvpDmgDelta,
+		meleeDmg = meleeDmg,
+		swordDmg = swordDmg,
+		gunDmg = gunDmg,
+		weaponDmg = weaponDmg,
+		grappleDmg = grappleDmg,
+		fruitDmg = fruitDmg,
+		pathwayDmg = pathwayDmg,
+		rawCdr = rawCdr,
+		cdr = cdr,
+		cdMult = math.max(1.0 - cdrCap, 1.0 - cdr),
+		rawDr = rawDr,
+		passiveDr = passiveDr,
+		rawBonusInstinctDodges = math.floor(rawBonusDodges + 0.001),
+		bonusInstinctDodges = bonusDodges,
+		energyCostMult = math.clamp(energyCostMult, 0.55, 1.45),
+		hpRegenMult = math.max(0.45, hpRegenMult),
+		energyRegenMult = math.max(0.45, energyRegenMult),
+		lifestealPct = math.clamp(lifestealPct, 0, 0.20),
+		reflectPct = math.clamp(reflectPct, 0, 0.25),
+		postureTakenMult = math.clamp(postureTakenMult, 0.50, 1.40),
+		postureMaxMult = math.max(0, postureMaxMult),
+		postureChipPct = math.max(0, postureChipPct),
+		dashCdDelta = math.clamp(dashCdDelta, -1.2, 1.0),
+		flashStepCdDelta = math.clamp(flashStepCdDelta, -3.5, 2.0),
+		instinctRadius = math.max(0, instinctRadius),
+		m1SpeedDelta = math.clamp(m1SpeedDelta, -0.15, 0.35),
+		temperSpeedBonusPct = temperSpeedPct,
+		temperDamageBonusPct = temperDmgPct,
+		digestionBonusPct = math.clamp(digestionBonusPct, 0, 0.35),
+		suppressionResistMult = math.clamp(suppressionResistMult, 0.35, 1.50),
+		suppressionPotencyMult = math.clamp(suppressionPotencyMult, 0.70, 1.60),
+		selfHpCostPct = math.clamp(selfHpCostPct, 0, 0.05),
+		veritsBonusPct = math.clamp(veritsBonusPct, 0, 0.35),
+		capFlags = {
+			cdrCapped = rawCdr >= cdrCap - 0.0001,
+			drCapped = rawDr >= drCap - 0.0001,
+			dodgeCapped = rawBonusDodges >= dodgeCap,
+		},
+	}
+end
+
+return EquipmentStatAggregator

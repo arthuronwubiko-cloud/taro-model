@@ -33,6 +33,7 @@ MODULE_MAP = {
     "Islands": SRC_SHARED / "Islands.luau",
     "WaveMath": SRC_SHARED / "WaveMath.luau",
     "WeaponsCatalog": SRC_SHARED / "WeaponsCatalog.luau",
+    "TingenHarborGrapple": SRC_SHARED / "TingenHarborGrapple.luau",
     "AccessoriesAndPassives": SRC_SHARED / "AccessoriesAndPassives.luau",
     "TitleRegistry": SRC_SHARED / "TitleRegistry.luau",
     "PbrPalette": SRC_SHARED / "PbrPalette.luau",
@@ -45,7 +46,11 @@ MODULE_MAP = {
     "QuestGiverAtlas": SRC_SHARED / "QuestGiverAtlas.luau",
     "DevArsenalConfig": SRC_SHARED / "DevArsenalConfig.luau",
     "RaceRegistry": SRC_SHARED / "RaceRegistry.luau",
+    "BossAccessoryRegistry": SRC_SHARED / "BossAccessoryRegistry.luau",
+    "SealedRelicRegistry": SRC_SHARED / "SealedRelicRegistry.luau",
     "SealedArtifactRegistry": SRC_SHARED / "SealedArtifactRegistry.luau",
+    "ItemEffectCatalog": SRC_SHARED / "ItemEffectCatalog.luau",
+    "EquipmentStatAggregator": SRC_SHARED / "EquipmentStatAggregator.luau",
     "BossArchetypeConfig": SRC_SHARED / "BossArchetypeConfig.luau",
 }
 

@@ -39,11 +39,14 @@ local PotionRegistry = {}
 PotionRegistry.TRANSMUTE_INPUT_COUNT = 3
 PotionRegistry.TRANSMUTE_TAROT_COST = 25
 PotionRegistry.BOSS_POTION_MIN_DAMAGE_SHARE = 0.10
-PotionRegistry.BOSS_CONSOLATION_CHAR_CHANCE = 0.65
-PotionRegistry.MOB_PHIAL_DROP_CHANCE = 0.34
-PotionRegistry.MOB_SALT_DROP_CHANCE = 0.22
-PotionRegistry.MOB_T3_CHAR_DROP_CHANCE = 0.08
-PotionRegistry.MOB_T4_CHAR_DROP_CHANCE = 0.18
+PotionRegistry.BOSS_CONSOLATION_CHAR_CHANCE = 0.50
+PotionRegistry.MOB_PHIAL_DROP_CHANCE = 0.35
+PotionRegistry.MOB_PHIAL_T34_DROP_CHANCE = 0.45
+PotionRegistry.MOB_SALT_DROP_CHANCE = 0.25
+PotionRegistry.MOB_SALT_T4_DROP_CHANCE = 0.375
+PotionRegistry.MOB_T3_CHAR_DROP_CHANCE = 0.15
+PotionRegistry.MOB_T4_CHAR_DROP_CHANCE = 0.275
+PotionRegistry.PHIAL_SIP_COOLDOWN_SEC = 30
 
 PotionRegistry.FAMILY_CHAR_NAMES = {
 	Bulwark = "Bulwark Iron-Crystal",
@@ -104,10 +107,10 @@ PotionRegistry.SEQUENCE_RECIPES = {
 		saltCount = 4,
 		veritCost = 50000,
 		tarotCost = 0,
-		bossDropBaseRate = 0.14,
-		bossDropOuterRate = 0.14,
-		softPity = 7,
-		hardPity = 12,
+		bossDropBaseRate = 0.225,
+		bossDropOuterRate = 0.225,
+		softPity = 4,
+		hardPity = 6,
 		stationLabel = "#2 Old Neil",
 	},
 	[7] = {
@@ -123,10 +126,10 @@ PotionRegistry.SEQUENCE_RECIPES = {
 		saltCount = 8,
 		veritCost = 200000,
 		tarotCost = 100,
-		bossDropBaseRate = 0.09,
-		bossDropOuterRate = 0.13,
-		softPity = 11,
-		hardPity = 16,
+		bossDropBaseRate = 0.16,
+		bossDropOuterRate = 0.20,
+		softPity = 5,
+		hardPity = 8,
 		stationLabel = "#2 Old Neil (Sea 1 Cap)",
 	},
 	[6] = {
@@ -142,10 +145,10 @@ PotionRegistry.SEQUENCE_RECIPES = {
 		saltCount = 10,
 		veritCost = 500000,
 		tarotCost = 500,
-		bossDropBaseRate = 0.08,
-		bossDropOuterRate = 0.08,
-		softPity = 13,
-		hardPity = 20,
+		bossDropBaseRate = 0.15,
+		bossDropOuterRate = 0.15,
+		softPity = 5,
+		hardPity = 8,
 		stationLabel = "Sea2_00 High Apothecary",
 	},
 	[5] = {
@@ -161,10 +164,10 @@ PotionRegistry.SEQUENCE_RECIPES = {
 		saltCount = 14,
 		veritCost = 1200000,
 		tarotCost = 1200,
-		bossDropBaseRate = 0.06,
-		bossDropOuterRate = 0.06,
-		softPity = 17,
-		hardPity = 25,
+		bossDropBaseRate = 0.125,
+		bossDropOuterRate = 0.125,
+		softPity = 7,
+		hardPity = 10,
 		stationLabel = "Sea2_00 High Apothecary",
 	},
 	[4] = {
@@ -180,10 +183,10 @@ PotionRegistry.SEQUENCE_RECIPES = {
 		saltCount = 18,
 		veritCost = 2500000,
 		tarotCost = 2500,
-		bossDropBaseRate = 0.045,
-		bossDropOuterRate = 0.045,
-		softPity = 22,
-		hardPity = 32,
+		bossDropBaseRate = 0.10,
+		bossDropOuterRate = 0.10,
+		softPity = 8,
+		hardPity = 12,
 		stationLabel = "Sea2_00 High Apothecary (Sea 2 Cap)",
 	},
 	[3] = {
@@ -199,10 +202,10 @@ PotionRegistry.SEQUENCE_RECIPES = {
 		saltCount = 16,
 		veritCost = 4000000,
 		tarotCost = 3500,
-		bossDropBaseRate = 0.035,
-		bossDropOuterRate = 0.035,
-		softPity = 28,
-		hardPity = 40,
+		bossDropBaseRate = 0.09,
+		bossDropOuterRate = 0.09,
+		softPity = 8,
+		hardPity = 12,
 		stationLabel = "Sea3_00 Celestial Apothecary",
 	},
 	[2] = {
@@ -218,10 +221,10 @@ PotionRegistry.SEQUENCE_RECIPES = {
 		saltCount = 24,
 		veritCost = 6500000,
 		tarotCost = 5500,
-		bossDropBaseRate = 0.025,
-		bossDropOuterRate = 0.025,
-		softPity = 36,
-		hardPity = 50,
+		bossDropBaseRate = 0.075,
+		bossDropOuterRate = 0.075,
+		softPity = 10,
+		hardPity = 14,
 		stationLabel = "Sea3_00 Celestial Apothecary",
 	},
 	[1] = {
@@ -237,13 +240,60 @@ PotionRegistry.SEQUENCE_RECIPES = {
 		saltCount = 35,
 		veritCost = 10000000,
 		tarotCost = 8500,
-		bossDropBaseRate = 0.015,
-		bossDropOuterRate = 0.015,
-		softPity = 46,
-		hardPity = 65,
+		bossDropBaseRate = 0.06,
+		bossDropOuterRate = 0.06,
+		softPity = 12,
+		hardPity = 18,
 		stationLabel = "Sea3_00 Celestial Apothecary (Sea 3 Cap)",
 	},
 } :: { [number]: PotionRecipe }
+
+-- Section 4: All 9 Sequence Potion Tiers + Distilled Arcana Cache Smart Fallback
+PotionRegistry.SEQUENCE_POTION_EFFECTS = {
+	[9] = { seq = 9, name = "Sequence 9 Starter Potion", seaReq = 1, m1Potency = 1.00, dropChance = 1.0, hardPityKills = 0, effects = { m1Potency = 1.00, unlocksZ = 1, unlocksX = 1 }, tooltipDescription = "Awakens Unawakened Mortal at Madame Daly (#2) for 5,000 V|. Unlocks [Z] & [X] and 1.00x Passive M1 Modifier." },
+	[8] = { seq = 8, name = "Sequence 8 Advancement Potion", seaReq = 1, m1Potency = 1.06, dropChance = 0.225, hardPityKills = 6, effects = { m1Potency = 1.06, unlocksC = 1, zEvolution = 0.12 }, tooltipDescription = "Unlocks [C], evolves [Z]->[Z+] (+12% hitbox/speed), 1.06x M1 Modifier, Seq 8 Presence Authority." },
+	[7] = { seq = 7, name = "Sequence 7 Apex Potion (Sea 1 Cap)", seaReq = 1, m1Potency = 1.14, dropChance = 0.16, hardPityKills = 8, effects = { m1Potency = 1.14, unlocksV = 1, unlocksDigestion = 1 }, tooltipDescription = "Unlocks [V] apex skill, 1.14x M1 Modifier, Acting Digestion meter, Seq 7 Presence Authority & Sea 2 gate." },
+	[6] = { seq = 6, name = "Sequence 6 Potion (Sea 2)", seaReq = 2, m1Potency = 1.22, dropChance = 0.15, hardPityKills = 8, effects = { m1Potency = 1.22, unlocksF = 1, xEvolution = 1 }, tooltipDescription = "Unlocks [F] traversal/flight, evolves [X]->[X+], 1.22x M1 Modifier, Seq 6 Presence Authority." },
+	[5] = { seq = 5, name = "Sequence 5 Potion (Sea 2)", seaReq = 2, m1Potency = 1.30, dropChance = 0.125, hardPityKills = 10, effects = { m1Potency = 1.30, unlocksG = 1, cEvolution = 1 }, tooltipDescription = "Unlocks [G] Giant Heavy Domain, evolves [C]->[C+], 1.30x M1 Modifier." },
+	[4] = { seq = 4, name = "Sequence 4 Demigod Potion (Sea 2 Cap)", seaReq = 2, m1Potency = 1.40, dropChance = 0.10, hardPityKills = 12, effects = { m1Potency = 1.40, spiritHpResist = 0.10, suppressionPotencyBonus = 0.15 }, tooltipDescription = "Incomplete Mythical Demigod: +10% Spirit/HP resist, +15% Suppression potency, 1.40x M1 Modifier & Sea 3 gate." },
+	[3] = { seq = 3, name = "Sequence 3 Saint Potion (Sea 3)", seaReq = 3, m1Potency = 1.48, dropChance = 0.09, hardPityKills = 12, effects = { m1Potency = 1.48, vfVelocityBonus = 0.20 }, tooltipDescription = "Evolves [V]->[V+] and [F]->[F+] (+20% velocity), 1.48x M1 Modifier, Saint Oklab Fresnel rim." },
+	[2] = { seq = 2, name = "Sequence 2 Angel Potion (Sea 3)", seaReq = 3, m1Potency = 1.56, dropChance = 0.075, hardPityKills = 14, effects = { m1Potency = 1.56, gRadiusBonus = 0.18, slowImmune = 0.25 }, tooltipDescription = "Evolves [G]->[G+] (+18% radius), 1.56x M1 Modifier, +25% movement slow resistance." },
+	[1] = { seq = 1, name = "Sequence 1 Arch-Sequence Potion (Sea 3 Apex)", seaReq = 3, m1Potency = 1.65, dropChance = 0.06, hardPityKills = 18, effects = { m1Potency = 1.65, unlocksArchTitle = 1, sovereignTrail = 1 }, tooltipDescription = "Player Apex: 1.65x M1 Modifier, colored Arch-Sequence title (#033-#062), max public Presence Authority." },
+}
+
+PotionRegistry.DISTILLED_ARCANA_CACHE = {
+	id = "distilled_arcana_cache",
+	name = "Distilled Arcana Cache",
+	seaId = 1,
+	tarotRanges = {
+		[1] = { min = 75, max = 200 },
+		[2] = { min = 250, max = 450 },
+		[3] = { min = 500, max = 900 },
+	},
+	dropChance = 1.0,
+	hardPityKills = 0,
+	effects = { charCount = 2, tarotBonusMin = 75, tarotBonusMax = 900 },
+	tooltipDescription = "Smart fallback on duplicate/cap/mortal Boss Full-Potion roll: +2x Sea-grade matching Characteristics + Tarots (S1: 75-200, S2: 250-450, S3: 500-900).",
+}
+
+-- Section 5: Complete 15 Alchemical Reagents & Quest Reagent Pouches
+PotionRegistry.REAGENT_CATALOG = {
+	{ id = "SpiritEtherPhial_S1", name = "Spirit-Ether Phial (S1)", kind = "Phial", seaId = 1, dropChance = 0.35, hardPityKills = 0, sipEnergyPct = 0.50, effects = { sipEnergyPct = 0.50, brewTier = 1 }, tooltipDescription = "S1 solvent (8x Seq 8, 16x Seq 7). Out-of-combat sip restores 50% Max Blue Energy (30s CD)." },
+	{ id = "BacklundAetherPhial_S2", name = "Backlund Aether Phial (S2)", kind = "Phial", seaId = 2, dropChance = 0.35, hardPityKills = 0, sipEnergyPct = 0.75, effects = { sipEnergyPct = 0.75, brewTier = 2 }, tooltipDescription = "S2 solvent (18x-32x Seq 6-4). Out-of-combat sip restores 75% Max Blue Energy (30s CD)." },
+	{ id = "SefirahStarPhial_S3", name = "Sefirah Star-Phial (S3)", kind = "Phial", seaId = 3, dropChance = 0.35, hardPityKills = 0, sipEnergyPct = 1.00, effects = { sipEnergyPct = 1.00, oocHpRegenBonus = 0.10 }, tooltipDescription = "S3 solvent (36x-60x Seq 3-1). Out-of-combat sip restores 100% Energy + 10% OOC HP regen (60s)." },
+	{ id = "TarotSalt_S1", name = "Stabilizing Tarot Salt (S1)", kind = "Salt", seaId = 1, dropChance = 0.25, hardPityKills = 0, digestionBuffPct = 0.15, digestionDurationSec = 900, consumeQty = 2, effects = { digestionBuffPct = 0.15, durationSec = 900 }, tooltipDescription = "S1 stabilizer (4x Seq 8, 8x Seq 7). 2x Salts grant +15% Seq-7 Acting Digestion gain for 15m." },
+	{ id = "QuicksilverTarotSalt_S2", name = "Quicksilver Tarot Salt (S2)", kind = "Salt", seaId = 2, dropChance = 0.25, hardPityKills = 0, digestionBuffPct = 0.20, digestionDurationSec = 1200, consumeQty = 2, effects = { digestionBuffPct = 0.20, durationSec = 1200 }, tooltipDescription = "S2 stabilizer (10x-18x Seq 6-4). 2x Salts grant +20% Digestion gain for 20m." },
+	{ id = "AstralAmbrosia_S3", name = "Astral Ambrosia (S3)", kind = "Salt", seaId = 3, dropChance = 0.25, hardPityKills = 0, digestionBuffPct = 0.25, digestionDurationSec = 1500, consumeQty = 1, effects = { digestionBuffPct = 0.25, durationSec = 1500 }, tooltipDescription = "S3 catalyst (16x-35x Seq 3-1 & Race V4). 1x grants +25% Digestion gain for 25m." },
+	{ id = "Char_Bulwark", name = "Bulwark Iron-Crystal (G8..G1)", kind = "Characteristic", seaId = 1, dropChance = 0.15, hardPityKills = 0, effects = { familyIndex = 1, transmuteInput = 3 }, tooltipDescription = "Soul catalyst for Dusk Colossus, War Marshal, Forge Savant, Iron Orator & Law Arbiter." },
+	{ id = "Char_Trickster", name = "Trickster Fog-Thread (G8..G1)", kind = "Characteristic", seaId = 1, dropChance = 0.15, hardPityKills = 0, effects = { familyIndex = 2, transmuteInput = 3 }, tooltipDescription = "Soul catalyst for Seer of Fog, Chronos Weaver, Rift Walker, Fate Spinner & Mirage Dancer." },
+	{ id = "Char_Umbral", name = "Umbral Nether-Marrow (G8..G1)", kind = "Characteristic", seaId = 1, dropChance = 0.15, hardPityKills = 0, effects = { familyIndex = 3, transmuteInput = 3 }, tooltipDescription = "Soul catalyst for Nocturne Veil, Penitent Shade, Pale Ferryman, Shadow Sovereign & Bound Wraith." },
+	{ id = "Char_SanguineVerdant", name = "Sanguine Verdant-Amber (G8..G1)", kind = "Characteristic", seaId = 1, dropChance = 0.15, hardPityKills = 0, effects = { familyIndex = 4, transmuteInput = 3 }, tooltipDescription = "Soul catalyst for Crimson Lunar, Verdant Matron, Thorn Penitent & Abyssal Maw." },
+	{ id = "Char_Cataclysm", name = "Cataclysm Storm-Prism (G8..G1)", kind = "Characteristic", seaId = 1, dropChance = 0.15, hardPityKills = 0, effects = { familyIndex = 5, transmuteInput = 3 }, tooltipDescription = "Soul catalyst for Tempest Sovereign, Solar Herald, Calamity Witch, Ash Nomad & Star Magistrate." },
+	{ id = "Char_Psionic", name = "Psionic Astral-Quicksilver (G8..G1)", kind = "Characteristic", seaId = 1, dropChance = 0.15, hardPityKills = 0, effects = { familyIndex = 6, transmuteInput = 3 }, tooltipDescription = "Soul catalyst for Mind Architect, Ivory Scholar, Arcane Hermit, Soul Broker, Gilded Miser & Waking Dreamer." },
+	{ id = "IslandQuestReagentPouch_Q34", name = "Island Quest Reagent Pouch (Q3/Q4)", kind = "Pouch", seaId = 1, dropChance = 0.25, hardPityKills = 0, effects = { phialMin = 2, phialMax = 3, saltMin = 1, saltMax = 2, charRoll = 0.25 }, tooltipDescription = "Q3/Q4 Atlas pouch: 2-3x Phials + 1-2x Salts + 25.0% roll for 1x island-matched Characteristic." },
+	{ id = "IslandQuestReagentPouch_Q5", name = "Boss Warrant Reagent Pouch (Q5)", kind = "Pouch", seaId = 1, dropChance = 0.50, hardPityKills = 0, effects = { phialMin = 2, phialMax = 3, saltMin = 1, saltMax = 2, charRoll = 0.50 }, tooltipDescription = "Q5 Boss Warrant pouch: 2-3x Phials + 1-2x Salts + 50.0% roll for 1x island-matched Characteristic." },
+	{ id = "ApexCharacteristicCache", name = "Apex Multi-Family Characteristic Cache", kind = "Pouch", seaId = 1, dropChance = 1.0, hardPityKills = 0, effects = { guaranteedMatchingChar = 1, phials = 4, salts = 2 }, tooltipDescription = "Finale Warrant reward (#20/#26/Sea2_14/Sea3_12): 1x guaranteed active-Pathway Characteristic + 4x Phials + 2x Salts." },
+}
 
 function PotionRegistry.getPotionKey(pathwayId: string, seq: number): string
 	return string.format("%s_Seq%d", pathwayId, math.clamp(math.floor(seq), 1, 9))

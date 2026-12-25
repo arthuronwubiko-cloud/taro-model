@@ -398,7 +398,11 @@ def _build_luau_playtest_bundle() -> str:
         ("QuestGiverAtlas", SHARED_DIR / "QuestGiverAtlas.luau"),
         ("DevArsenalConfig", SHARED_DIR / "DevArsenalConfig.luau"),
         ("RaceRegistry", SHARED_DIR / "RaceRegistry.luau"),
+        ("BossAccessoryRegistry", SHARED_DIR / "BossAccessoryRegistry.luau"),
+        ("SealedRelicRegistry", SHARED_DIR / "SealedRelicRegistry.luau"),
         ("SealedArtifactRegistry", SHARED_DIR / "SealedArtifactRegistry.luau"),
+        ("ItemEffectCatalog", SHARED_DIR / "ItemEffectCatalog.luau"),
+        ("EquipmentStatAggregator", SHARED_DIR / "EquipmentStatAggregator.luau"),
         ("BossArchetypeConfig", SHARED_DIR / "BossArchetypeConfig.luau"),
         ("Fruits/DevilFruitTypes", SHARED_DIR / "Fruits" / "DevilFruitTypes.luau"),
         ("Fruits/Fruits_Common_Uncommon", SHARED_DIR / "Fruits" / "Fruits_Common_Uncommon.luau"),
@@ -1202,12 +1206,15 @@ do
   local crossHit = simSuppress(6, 8, false, false, false)
   local supOk = a1 and sp1 == 0.10 and pr1 == 0.15 and a2 and sp2 == 0.15 and pr2 == 0.22 and (not allyHit) and (not crossHit)
 
-  -- 12 Sealed Artifacts (6 Vendor + 6 Phenomenon) + self HP cost clamped >= 1 HP
-  local quill = SealedArtifactRegistry.get("art_bloodstained_quill")
-  local hpAfterDrain = math.max(1, 1 - math.floor(1 * quill.mods.selfHpCostPct + 0.5))
-  local artOk = (#SealedArtifactRegistry.VENDOR_IDS == 6) and (#SealedArtifactRegistry.PHENOMENON_IDS == 6)
-    and (SealedArtifactRegistry.BY_PHENOMENON_ID["floating_bazaar"] ~= nil)
-    and (SealedArtifactRegistry.BY_PHENOMENON_ID["grand_clock_chronos"] ~= nil)
+  -- 12 Grade 2/1/0 Boss-Drop Sealed Relics (2 also sold in #21 Bazaar) + self HP cost clamped >= 1 HP
+  local quill = SealedArtifactRegistry.get("relic_alzuhod_quill")
+  local monocle = SealedArtifactRegistry.get("relic_blasphemy_monocle")
+  local bloodArt = SealedArtifactRegistry.get("relic_sanguine_chalice")
+  local selfDrainPct = if bloodArt and bloodArt.mods then (bloodArt.mods.selfHpCostPct or 0) else 0
+  local hpAfterDrain = math.max(1, 1 - math.floor(1 * selfDrainPct + 0.5))
+  local artOk = (#SealedArtifactRegistry.BOSS_DROP_IDS == 12) and (#SealedArtifactRegistry.BAZAAR_IDS == 2)
+    and (quill ~= nil and quill.bazaarTarotPrice == 350 and quill.hardPityKills == 8)
+    and (monocle ~= nil and monocle.bazaarTarotPrice == 350 and monocle.hardPityKills == 8)
     and (hpAfterDrain == 1)
 
   -- 6 Boss Archetypes mapped to #1-#20 with 2.2s-3.5s breathers
@@ -1219,10 +1226,70 @@ do
     end
   end
 
-  check("Flow 20: Checkpoint 3 (8 Races/150T, Tri-Tag +3/+5/+8%, 135-stud Suppression, 12 Artifacts, 6 Boss Archetypes)",
+  check("Flow 20: Checkpoint 3 (8 Races/150T, Tri-Tag +3/+5/+8%, 135-stud Suppression, 12 Relics, 6 Boss Archetypes)",
     rollOk and triOk and supOk and artOk and archOk,
     string.format("roll=%s tri=%s sup=%s art=%s arch=%s",
       tostring(rollOk), tostring(triOk), tostring(supOk), tostring(artOk), tostring(archOk)))
+end
+
+-- Flow 21: Checkpoint 3B Compendium, 0.5x Drop Rates, Auto-Salvage, Aggregator Caps, Ship Tiers & Legacy Aliases
+do
+  local BossAccessoryRegistry = require({{ __modKey = "BossAccessoryRegistry" }})
+  local SealedRelicRegistry = require({{ __modKey = "SealedRelicRegistry" }})
+  local ItemEffectCatalog = require({{ __modKey = "ItemEffectCatalog" }})
+  local EquipmentStatAggregator = require({{ __modKey = "EquipmentStatAggregator" }})
+  local PotionRegistry = require({{ __modKey = "PotionRegistry" }})
+  local Islands = require({{ __modKey = "Islands" }})
+
+  local catOk, catErrs = ItemEffectCatalog.validateCompleteness()
+  local accOk = (#BossAccessoryRegistry.ALL == 60)
+    and (#BossAccessoryRegistry.BY_SEA[1] == 26)
+    and (#BossAccessoryRegistry.BY_SEA[2] == 17)
+    and (#BossAccessoryRegistry.BY_SEA[3] == 17)
+    and (#BossAccessoryRegistry.getForFirstSeaIsland(20) == 2)
+
+  -- Duplicate auto-salvage values match A1
+  local acc1 = BossAccessoryRegistry.get("acc_klein_tophat")
+  local acc26 = BossAccessoryRegistry.get("acc_chronos_cloak")
+  local acc57 = BossAccessoryRegistry.get("acc_herabergen_eye")
+  local salvageOk = (acc1 ~= nil and acc1.salvageTarots == 125)
+    and (acc26 ~= nil and acc26.salvageTarots >= 200)
+    and (acc57 ~= nil and acc57.salvageTarots == 300)
+
+  -- Aggregator safety caps (CDR <= 0.28, DR <= 0.45, Bonus Dodges <= 4)
+  local cappedCdr = EquipmentStatAggregator.recalculate({{
+    equippedAccessoryId = "acc_bethel_mantle",
+    activeArtifactId = "relic_blasphemy_monocle",
+    raceId = "astral_elf",
+    activePassiveId = "nocturne",
+  }}, {{ lowHp = true, isNight = true }})
+  local cappedDodge = EquipmentStatAggregator.recalculate({{
+    equippedAccessoryId = "acc_herabergen_eye",
+    activeArtifactId = "relic_khamsin_hourglass",
+    activePassiveId = "last_breath",
+  }}, {{ lowHp = true, isNight = true }})
+  local capOk = (math.abs(cappedCdr.cdr - 0.28) <= 1e-6)
+    and (cappedCdr.capFlags.cdrCapped == true)
+    and (cappedDodge.bonusInstinctDodges == 4)
+    and (cappedDodge.capFlags.dodgeCapped == true)
+    and (cappedDodge.passiveDr <= 0.45 + 1e-6)
+
+  -- Ship tiers & legacy ID aliases
+  local shipOk = (Islands.getBoatTier("grand_brigade").id == "iron_galleon")
+    and (Islands.getBoatTier("cannon_galleon").id == "striker_cutter")
+    and (Islands.getBoatTier("sentinel_speedboat").id == "tarot_clipper")
+    and (Islands.getBoatTier("tarot_clipper").tarotPrice == 200)
+
+  -- 0.5x recalibrated potion rates
+  local potOk = (PotionRegistry.BOSS_CONSOLATION_CHAR_CHANCE == 0.50)
+    and (PotionRegistry.SEQUENCE_RECIPES[8].bossDropBaseRate == 0.225)
+    and (PotionRegistry.SEQUENCE_RECIPES[1].hardPity == 18)
+    and (#SealedRelicRegistry.BOSS_DROP_IDS == 12)
+
+  check("Flow 21: Checkpoint 3B (60 BossAcc, 12 Relics, Catalog, Auto-Salvage, Aggregator Caps, Ship Aliases, 0.5x Potions)",
+    catOk and accOk and salvageOk and capOk and shipOk and potOk,
+    string.format("cat=%s(%d) acc=%s salv=%s cap=%s ship=%s pot=%s",
+      tostring(catOk), #catErrs, tostring(accOk), tostring(salvageOk), tostring(capOk), tostring(shipOk), tostring(potOk)))
 end
 
 print(string.format("\\nLuau VM Beta Flows: %d PASSED, %d FAILED.", passed, failed))

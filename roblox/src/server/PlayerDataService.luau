@@ -17,6 +17,9 @@ local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
 local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
 local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
+local BossAccessoryRegistry = require(Shared:WaitForChild("BossAccessoryRegistry"))
+local EquipmentStatAggregator = require(Shared:WaitForChild("EquipmentStatAggregator"))
+local ItemEffectCatalog = require(Shared:WaitForChild("ItemEffectCatalog"))
 local WeaponsCatalog = require(Shared:WaitForChild("WeaponsCatalog"))
 local TingenHarborGrapple = require(Shared:WaitForChild("TingenHarborGrapple"))
 local Fruits = Shared:WaitForChild("Fruits")
@@ -87,6 +90,7 @@ export type PlayerProfile = {
 	parriesLanded: number,
 	-- Accessories, Passives, Lineages, Aura Colors & Daily Streak
 	equippedAccessoryId: string?,
+	ownedAccessories: { [string]: boolean },
 	activeAuraColorId: string,
 	lineageId: string,
 	activePassiveId: string?,
@@ -124,6 +128,12 @@ export type PlayerProfile = {
 	showRaceOrnament: boolean,
 	activeArtifactId: string?,
 	ownedArtifacts: { [string]: boolean },
+	bossAccessoryPity: { [string]: number },
+	sealedRelicPity: { [string]: number },
+	specialItems: { [string]: number },
+	masteryHourglassSecRemaining: number,
+	digestionBuffExpiresAt: number,
+	digestionBuffBonusPct: number,
 	archivedDevPrevFruitId: string?,
 	archivedDevPrevPathwayId: string?,
 	archivedDevPrevSeq: number?,
@@ -219,6 +229,7 @@ local function createDefaultProfile(): PlayerProfile
 		wildFruitsClaimed = 0,
 		parriesLanded = 0,
 		equippedAccessoryId = nil,
+		ownedAccessories = {},
 		activeAuraColorId = "obsidian",
 		lineageId = "mortal_vanguard",
 		activePassiveId = nil,
@@ -254,6 +265,12 @@ local function createDefaultProfile(): PlayerProfile
 		showRaceOrnament = true,
 		activeArtifactId = nil,
 		ownedArtifacts = {},
+		bossAccessoryPity = {},
+		sealedRelicPity = {},
+		specialItems = {},
+		masteryHourglassSecRemaining = 0,
+		digestionBuffExpiresAt = 0,
+		digestionBuffBonusPct = 0,
 	}
 end
 
@@ -379,9 +396,19 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	end
 	def.wildFruitsClaimed = if typeof(raw.wildFruitsClaimed) == "number" then math.floor(raw.wildFruitsClaimed) else 0
 	def.parriesLanded = if typeof(raw.parriesLanded) == "number" then math.floor(raw.parriesLanded) else 0
-	-- Preserve all 6 Blox-Fruits / King-Legacy progression fields
-	if typeof(raw.equippedAccessoryId) == "string" and AccessoriesAndPassives.getAccessory(raw.equippedAccessoryId) then
+	-- Preserve all 6 Blox-Fruits / King-Legacy progression fields + 60 Boss Wearable Accessories
+	local ownedAcc: { [string]: boolean } = {}
+	if typeof(raw.ownedAccessories) == "table" then
+		for aid, owned in pairs(raw.ownedAccessories) do
+			if owned == true and typeof(aid) == "string" and (BossAccessoryRegistry.get(aid) ~= nil or AccessoriesAndPassives.getAccessory(aid) ~= nil) then
+				ownedAcc[aid] = true
+			end
+		end
+	end
+	def.ownedAccessories = ownedAcc
+	if typeof(raw.equippedAccessoryId) == "string" and (BossAccessoryRegistry.get(raw.equippedAccessoryId) ~= nil or AccessoriesAndPassives.getAccessory(raw.equippedAccessoryId) ~= nil) then
 		def.equippedAccessoryId = raw.equippedAccessoryId
+		def.ownedAccessories[raw.equippedAccessoryId] = true
 	end
 	if typeof(raw.activeAuraColorId) == "string" and AccessoriesAndPassives.AURA_COLORS[raw.activeAuraColorId] then
 		def.activeAuraColorId = raw.activeAuraColorId
@@ -825,13 +852,17 @@ function PlayerDataService.updateVisuals(player: Player)
 
 	PlayerDataService.attachSlot3Model(player)
 
-	-- #10 Wearable 3D Boss-Drop Accessory on Head / Neck / Back
+	-- #10 Wearable 3D Boss-Drop Accessory (60 Compendium + 11 legacy)
 	local oldAcc = char:FindFirstChild("TarosEquippedAccessory")
 	if oldAcc then oldAcc:Destroy() end
 	local accId = (session.profile :: any).equippedAccessoryId
-	local accDef = if typeof(accId) == "string" then AccessoriesAndPassives.getAccessory(accId) else nil
-	if accDef then
-		local attachPart = if accDef.slot == "Head"
+	local bossAccDef = if typeof(accId) == "string" then BossAccessoryRegistry.get(accId) else nil
+	local legacyAccDef = if not bossAccDef and typeof(accId) == "string" then AccessoriesAndPassives.getAccessory(accId) else nil
+	if bossAccDef or legacyAccDef then
+		local slotKind: string = if bossAccDef then bossAccDef.attachmentSlot elseif legacyAccDef then legacyAccDef.slot else "Back"
+		local isHeadSlot = (slotKind == "Head" or slotKind == "HatAttachment" or slotKind == "FaceFrontAttachment")
+		local accColor = if bossAccDef then bossAccDef.color else (legacyAccDef :: any).color
+		local attachPart = if isHeadSlot
 			then (char:FindFirstChild("Head") :: BasePart?)
 			else ((char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")) :: BasePart?)
 		if attachPart then
@@ -841,13 +872,23 @@ function PlayerDataService.updateVisuals(player: Player)
 			accPart.Massless = true
 			accPart.TopSurface = Enum.SurfaceType.Smooth
 			accPart.BottomSurface = Enum.SurfaceType.Smooth
-			PbrPalette.applySurface(accPart, if accDef.slot == "Head" then "TarosBrushedBrass" else "TarosSailCanvas", accDef.color)
-			if accDef.slot == "Head" then
+			local useMetal = isHeadSlot or slotKind == "RightShoulderAttachment"
+			PbrPalette.applySurface(accPart, if useMetal then "TarosBrushedBrass" else "TarosSailCanvas", PbrPalette.clampAlbedo(accColor, useMetal))
+			if slotKind == "HatAttachment" or slotKind == "Head" then
 				accPart.Size = Vector3.new(1.55, 0.42, 1.55)
 				accPart.CFrame = attachPart.CFrame * CFrame.new(0, 0.72, 0)
-			elseif accDef.slot == "Neck" then
+			elseif slotKind == "FaceFrontAttachment" then
+				accPart.Size = Vector3.new(1.18, 0.34, 0.24)
+				accPart.CFrame = attachPart.CFrame * CFrame.new(0, 0.14, -0.58)
+			elseif slotKind == "NeckAttachment" or slotKind == "Neck" then
 				accPart.Size = Vector3.new(1.75, 0.48, 1.45)
 				accPart.CFrame = attachPart.CFrame * CFrame.new(0, 0.78, 0)
+			elseif slotKind == "RightShoulderAttachment" then
+				accPart.Size = Vector3.new(2.35, 0.56, 1.05)
+				accPart.CFrame = attachPart.CFrame * CFrame.new(0, 0.65, 0)
+			elseif slotKind == "WaistCenterAttachment" then
+				accPart.Size = Vector3.new(2.15, 0.38, 1.15)
+				accPart.CFrame = attachPart.CFrame * CFrame.new(0, -0.82, 0)
 			else
 				accPart.Size = Vector3.new(2.1, 2.7, 0.22)
 				accPart.CFrame = attachPart.CFrame * CFrame.new(0, -0.35, 0.65) * CFrame.Angles(math.rad(8), 0, 0)
@@ -1048,6 +1089,11 @@ function PlayerDataService.syncClient(player: Player)
 	local isAuthDev = AdminRBACService.isAuthorizedDeveloper(player)
 	local devStunRem = math.max(0, (session.devTrueStunUntil or 0) - os.clock())
 	player:SetAttribute("DevTrueStunned", devStunRem > 0)
+	local aggregatedEquip = EquipmentStatAggregator.recalculate(session.profile, {
+		lowHp = (hp / math.max(1, maxHp)) <= 0.45,
+		isNight = player:GetAttribute("IsNight") == true,
+	})
+	local maxInstinctDodges = CombatConfig.INSTINCT_MAX_DODGES + aggregatedEquip.bonusInstinctDodges
 
 	Remotes.getEvent("StateSync"):FireClient(player, {
 		profile = session.profile,
@@ -1059,13 +1105,14 @@ function PlayerDataService.syncClient(player: Player)
 		busoActive = session.busoActive,
 		instinctActive = session.instinctActive,
 		instinctDodges = session.instinctDodges,
+		maxInstinctDodges = maxInstinctDodges,
 		sprinting = session.sprinting,
 		blocking = sAny.blocking == true,
 		zoanTransformed = session.zoanTransformed,
 		zoanForm = session.zoanForm,
 		furyMeter = math.floor((tonumber(sAny.furyMeter) or 0) + 0.5),
 		posture = math.floor((tonumber(sAny.posture) or 0) + 0.5),
-		postureMax = CombatConfig.HOLD_BLOCK_POSTURE_MAX,
+		postureMax = math.floor(CombatConfig.HOLD_BLOCK_POSTURE_MAX * (1 + aggregatedEquip.postureMaxMult) + 0.5),
 		logiaCharges = math.floor(tonumber(sAny.logiaBar) or 0),
 		logiaMax = math.floor(tonumber(sAny.logiaBarMax) or 0),
 		bufferedCounterKey = session.bufferedCounterKey,
@@ -1084,6 +1131,13 @@ function PlayerDataService.syncClient(player: Player)
 		showRaceOrnament = session.profile.showRaceOrnament ~= false,
 		activeArtifactId = session.profile.activeArtifactId,
 		ownedArtifacts = session.profile.ownedArtifacts,
+		aggregatedEquip = aggregatedEquip,
+		specialItems = session.profile.specialItems,
+		bossAccessoryPity = session.profile.bossAccessoryPity,
+		sealedRelicPity = session.profile.sealedRelicPity,
+		masteryHourglassSecRemaining = session.profile.masteryHourglassSecRemaining,
+		digestionBuffBonusPct = session.profile.digestionBuffBonusPct,
+		digestionBuffExpiresAt = session.profile.digestionBuffExpiresAt,
 		selfDuoResonance = duoState.active,
 		duoSelfBonus = duoState.selfBonus,
 		duoRadiatedBonus = duoState.radiatedBonus,
@@ -1121,6 +1175,15 @@ function PlayerDataService.addElixir(player: Player, potionKey: string, count: n
 	session.dirty = true
 end
 
+function PlayerDataService.addSpecialItem(player: Player, itemId: string, count: number): boolean
+	local session = sessions[player]
+	if not session or not ItemEffectCatalog.getSpecial(itemId) or count <= 0 then return false end
+	session.profile.specialItems = session.profile.specialItems or {}
+	session.profile.specialItems[itemId] = (session.profile.specialItems[itemId] or 0) + math.floor(count)
+	session.dirty = true
+	return true
+end
+
 local soulReadyNotified: { [Player]: number } = {}
 
 function PlayerDataService.grantCharacterXp(player: Player, xpGain: number, masteryKey: string?, masteryGain: number?)
@@ -1140,8 +1203,10 @@ function PlayerDataService.grantCharacterXp(player: Player, xpGain: number, mast
 	-- Mandatory Sequence Potion Gate: NEVER auto-promote pathwaySequence on mastery alone!
 	if masteryKey and masteryGain and masteryGain > 0 then
 		local seaId = session.profile.currentSeaId or 1
+		local hgMult = if (session.profile.masteryHourglassSecRemaining or 0) > 0 then 2.0 else 1.0
+		local effectiveGain = math.floor(masteryGain * hgMult + 0.5)
 		local cur = session.profile.masteryArchive[masteryKey] or 1
-		local nextVal = MasteryConfig.clampMasteryForSea(cur + math.floor(masteryGain), seaId)
+		local nextVal = MasteryConfig.clampMasteryForSea(cur + effectiveGain, seaId)
 		session.profile.masteryArchive[masteryKey] = nextVal
 		if string.sub(masteryKey, 1, 6) == "melee:" and nextVal >= 180 then
 			TitleService.unlock(player, session.profile :: any, "t007")

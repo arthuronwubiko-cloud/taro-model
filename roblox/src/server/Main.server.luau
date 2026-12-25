@@ -17,6 +17,9 @@ local Islands = require(Shared:WaitForChild("Islands"))
 local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
 local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
+local BossAccessoryRegistry = require(Shared:WaitForChild("BossAccessoryRegistry"))
+local EquipmentStatAggregator = require(Shared:WaitForChild("EquipmentStatAggregator"))
+local ItemEffectCatalog = require(Shared:WaitForChild("ItemEffectCatalog"))
 local WeaponsCatalog = require(Shared:WaitForChild("WeaponsCatalog"))
 local TingenHarborGrapple = require(Shared:WaitForChild("TingenHarborGrapple"))
 local Fruits = Shared:WaitForChild("Fruits")
@@ -483,10 +486,11 @@ local function applyPvpDamage(
 
 	local now = os.clock()
 	local tAny = tSession :: any
-	local aArtMods = SealedArtifactRegistry.getModifiers((aSession.profile :: any).activeArtifactId)
-	local tArtMods = SealedArtifactRegistry.getModifiers((tSession.profile :: any).activeArtifactId)
-	local tRaceDef = RaceRegistry.get((tSession.profile :: any).raceId or (tSession.profile :: any).lineageId)
-	local pvpDmg = math.max(1, math.floor(rawDamage * 0.38 * math.max(0.5, 1.0 + (aArtMods.pvpDmgDelta or 0)) + 0.5))
+	local tLowHp = (tHum.Health / math.max(1, tHum.MaxHealth)) <= 0.45
+	local aAgg = EquipmentStatAggregator.recalculate(aSession.profile, nil)
+	local tAgg = EquipmentStatAggregator.recalculate(tSession.profile, { lowHp = tLowHp })
+	local tMaxDodges = CombatConfig.INSTINCT_MAX_DODGES + tAgg.bonusInstinctDodges
+	local pvpDmg = math.max(1, math.floor(rawDamage * 0.38 * math.max(0.5, 1.0 + aAgg.pvpDmgDelta) + 0.5))
 
 	-- 1. CounterShield (slip / barrier / calm X): absorbs & reflects 55% + staggers attacker
 	if now < (tAny.counterShieldUntil or 0) then
@@ -536,7 +540,7 @@ local function applyPvpDamage(
 		else
 			tSession.instinctDodges = math.max(0, tSession.instinctDodges - 1)
 			tAny.lastInstinctDodgeTime = now
-			PlayerDataService.notify(target, string.format("INSTINCT DODGE! (%d/%d left)", tSession.instinctDodges, CombatConfig.INSTINCT_MAX_DODGES), Color3.fromRGB(128, 224, 255))
+			PlayerDataService.notify(target, string.format("INSTINCT DODGE! (%d/%d left)", tSession.instinctDodges, tMaxDodges), Color3.fromRGB(128, 224, 255))
 			PlayerDataService.syncClient(target)
 			return false
 		end
@@ -559,12 +563,13 @@ local function applyPvpDamage(
 		return false
 	end
 
-	-- 6. HoldBlock & Posture (100 max)
+	-- 6. HoldBlock & Posture (100 base * postureMaxMult)
 	if tAny.blocking == true and not isGuardBreak and now >= (tAny.guardBrokenUntil or 0) and now >= (tSession.stunUntil or 0) then
-		local postureMult = (if inParryWhiff then 1.2 else 1.0) * (tArtMods.postureTakenMult or 1.0) * math.max(0.5, 1.0 - (tRaceDef.postureDefBonus or 0))
+		local tPostureMax = math.floor(CombatConfig.HOLD_BLOCK_POSTURE_MAX * (1 + tAgg.postureMaxMult) + 0.5)
+		local postureMult = (if inParryWhiff then 1.2 else 1.0) * tAgg.postureTakenMult * (1 + aAgg.postureChipPct / 100)
 		tAny.posture = (tAny.posture or 0) + 22 * postureMult
 		tAny.lastPostureHitTime = now
-		if tAny.posture >= CombatConfig.HOLD_BLOCK_POSTURE_MAX then
+		if tAny.posture >= tPostureMax then
 			tAny.posture = 0
 			tAny.blocking = false
 			tAny.guardBrokenUntil = now + CombatConfig.GUARD_BREAK_STAGGER_SEC
@@ -580,16 +585,15 @@ local function applyPvpDamage(
 			tHum:TakeDamage(chipDmg)
 			LoadoutExclusivityService.tagCombat(aSession :: any)
 			LoadoutExclusivityService.tagCombat(tSession :: any)
-			PlayerDataService.notify(target, string.format("BLOCKED (%d/%d posture)", math.floor(tAny.posture), CombatConfig.HOLD_BLOCK_POSTURE_MAX), Color3.fromRGB(204, 224, 245))
+			PlayerDataService.notify(target, string.format("BLOCKED (%d/%d posture)", math.floor(tAny.posture), tPostureMax), Color3.fromRGB(204, 224, 245))
 			PlayerDataService.syncClient(target)
 			return true
 		end
 	end
 
-	-- 7. Mitigated PvP Damage (Buso DR + Passive DR + Artifact DR, capped <= 65%)
-	local tMods = getPassiveMods(tSession)
+	-- 7. Mitigated PvP Damage (passive DR <= 0.45 before Buso DR, total DR <= 0.65)
 	local busoDr = if tSession.busoActive then (CombatConfig.AURA_BASE_DR + tSession.profile.busoHakiStage * 0.03) else 0
-	local totalDr = math.min(0.65, busoDr + tMods.drBonus + (tArtMods.drDelta or 0))
+	local totalDr = math.min(0.65, busoDr + tAgg.passiveDr)
 	local mitigated = math.max(1, math.floor(pvpDmg * (1 - totalDr) + 0.5))
 
 	if inParryWhiff then
@@ -602,9 +606,9 @@ local function applyPvpDamage(
 	LoadoutExclusivityService.tagCombat(aSession :: any)
 	LoadoutExclusivityService.tagCombat(tSession :: any)
 
-	-- reflect_strike passive
-	if (tSession.profile :: any).activePassiveId == "reflect_strike" and aHum and aHum.Health > 0 then
-		aHum:TakeDamage(math.max(1, math.floor(mitigated * 0.12 + 0.5)))
+	-- Aggregated reflect damage (e.g. reflect_strike passive + Boss Accessory reflectPct)
+	if tAgg.reflectPct > 0 and aHum and aHum.Health > 0 then
+		aHum:TakeDamage(math.max(1, math.floor(mitigated * tAgg.reflectPct + 0.5)))
 	end
 
 	-- Guard-break or Conqueror Aura-ratio stagger
@@ -714,29 +718,26 @@ local function getDuoResonanceState(player: Player, _session: any): {
 	}
 end
 
--- Wire Accessory + 8-Race + Sealed Artifact + HoldBlock / Swift / Suppression speed cleanly
+-- Wire Accessory (60+11) + Sealed Relic (12) + 8-Race + Passive + Temper via EquipmentStatAggregator
 local function applyExtraEquipmentStats(player: Player, session: any)
 	local derived = StatConfig.computeDerived(session.profile.stats)
 	local p = session.profile :: any
 	local sAny = session :: any
-	local acc = AccessoriesAndPassives.getAccessory(p.equippedAccessoryId)
 	local raceDef = RaceRegistry.get(p.raceId or p.lineageId)
-	local artMods = SealedArtifactRegistry.getModifiers(p.activeArtifactId)
-	local pMods = getPassiveMods(session)
-	local accHp = if acc then acc.hpBonus else 0
-	local accEn = if acc then acc.energyBonus else 0
-	local accSpd = if acc then acc.speedBonus else 0
+	local isNight = PhenomenaClockService.getSnapshot().isNight
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local lowHp = hum ~= nil and (hum.Health / math.max(1, hum.MaxHealth)) <= 0.45
+	local agg = EquipmentStatAggregator.recalculate(p, { lowHp = lowHp, isNight = isNight })
 
-	local desiredMaxEn = math.max(50, math.floor((derived.maxEnergy + accEn + pMods.energyBonus) * (raceDef.energyPoolMult or 1.0) + 0.5))
+	local desiredMaxEn = math.max(50, math.floor((derived.maxEnergy + agg.flatEnergy) * math.max(0.6, 1.0 + agg.energyMultDelta) + 0.5))
 	if math.abs(session.maxEnergy - desiredMaxEn) > 0.5 then
 		session.maxEnergy = desiredMaxEn
 		session.energy = math.min(session.energy, session.maxEnergy)
 	end
 
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if hum then
-		local desiredMaxHp = math.max(50, math.floor((derived.maxHealth + accHp) * math.max(0.5, 1.0 + (artMods.hpMultDelta or 0)) + 0.5))
+		local desiredMaxHp = math.max(50, math.floor((derived.maxHealth + agg.flatHp) * math.max(0.5, 1.0 + agg.hpMultDelta) + 0.5))
 		if math.abs(hum.MaxHealth - desiredMaxHp) > 0.5 then
 			local delta = desiredMaxHp - hum.MaxHealth
 			hum.MaxHealth = desiredMaxHp
@@ -750,17 +751,17 @@ local function applyExtraEquipmentStats(player: Player, session: any)
 		local swiftMult = if p.activePassiveId == "swift" and (now - (sAny.lastDamageTakenAt or -10)) <= 4.0 then 1.35 else 1.0
 		local blockMult = if sAny.blocking == true then 0.55 else 1.0
 		local sprintMult = if session.sprinting and not sAny.blocking then CombatConfig.SPRINT_SPEED_MULT else 1.0
-		local nightBonus = if (raceDef.nightSpeedBonus or 0) > 0 and PhenomenaClockService.getSnapshot().isNight then raceDef.nightSpeedBonus else 0
-		local artSpdMult = math.max(0.65, 1.0 + (artMods.speedDelta or 0))
-		local supMult = math.max(0.72, 1.0 - (sAny.suppressionSpeedPenalty or 0))
-		local desiredWalk = CombatConfig.BASE_WALK_SPEED * derived.dashVelocityMult * (raceDef.speedMult + nightBonus) * (1 + accSpd) * artSpdMult * swiftMult * sprintMult * blockMult * supMult
+		local nightBonus = if (raceDef.nightSpeedBonus or 0) > 0 and isNight then raceDef.nightSpeedBonus else 0
+		local equipSpdMult = math.max(0.65, 1.0 + agg.speedDelta)
+		local supMult = math.max(0.72, 1.0 - (sAny.suppressionSpeedPenalty or 0) * agg.suppressionResistMult)
+		local desiredWalk = CombatConfig.BASE_WALK_SPEED * derived.dashVelocityMult * (raceDef.speedMult + nightBonus) * equipSpdMult * swiftMult * sprintMult * blockMult * supMult
 		if math.abs(hum.WalkSpeed - desiredWalk) > 0.25 then
 			hum.WalkSpeed = desiredWalk
 		end
 	end
 end
 
--- P0 Additive Damage Bucket Cap (1 + min(0.85, haki + triTag + allyDuoTotal + seq + acc + passive + race + artifact))
+-- P0 Additive Damage Bucket Cap (1 + min(0.85, haki + triTag + allyDuoTotal + seq + aggregatedEquip + passive))
 -- P1 last_stand strictly gated on HP <= 20%!
 local function computeAdditiveDamageMult(
 	player: Player,
@@ -772,6 +773,7 @@ local function computeAdditiveDamageMult(
 ): (number, number)
 	local p = session.profile :: any
 	local hpRatio = hum.Health / math.max(1, hum.MaxHealth)
+	local agg = EquipmentStatAggregator.recalculate(p, { lowHp = hpRatio <= 0.45 })
 
 	-- Busoshoku Haki bonus
 	local hakiBonus = if session.busoActive
@@ -803,9 +805,18 @@ local function computeAdditiveDamageMult(
 		end
 	end
 
-	-- Accessory damageBonus
-	local acc = AccessoriesAndPassives.getAccessory(p.equippedAccessoryId)
-	local accBonus = if acc then acc.damageBonus else 0
+	-- Slot-specific aggregated Accessory + Sealed Relic + Race bonuses
+	local equipDmgBonus = agg.dmgDelta
+	if slot == 1 then
+		equipDmgBonus += agg.meleeDmg
+	elseif slot == 2 then
+		equipDmgBonus += agg.fruitDmg
+	elseif slot == 3 then
+		local wpn = WeaponsCatalog.getWeapon(p.equippedWeapon)
+		equipDmgBonus += agg.weaponDmg + (if p.equippedWeapon == TingenHarborGrapple.id then agg.grappleDmg elseif wpn.category == "Gun" then agg.gunDmg else agg.swordDmg)
+	elseif slot == 4 then
+		equipDmgBonus += agg.pathwayDmg
+	end
 
 	-- Passive damageBonus (P1 FIX: last_stand strictly requires HP <= 20%!)
 	local pMods = getPassiveMods(session)
@@ -814,25 +825,19 @@ local function computeAdditiveDamageMult(
 		passiveBonus = 0
 	end
 
-	-- Race damage bonus (8 Equal-Odds Races; mortal_vanguard keeps V1/V2/V3 tier escalation)
+	-- Mortal Vanguard V2/V3 tier escalation (Race V1 dmgBonus already summed in agg.dmgDelta)
 	local raceDef = RaceRegistry.get(p.raceId or p.lineageId)
-	local raceBonus = raceDef.dmgBonus or 0
+	local raceTierExtra = 0
 	if raceDef.id == "mortal_vanguard" then
 		local tier = p.lineageTier or 1
 		if tier >= 3 then
-			raceBonus = 0.05 + 0.20 * (1 - hpRatio)
+			raceTierExtra = 0.20 * (1 - hpRatio)
 		elseif tier == 2 then
-			raceBonus = 0.10
-		else
-			raceBonus = 0.05
+			raceTierExtra = 0.05
 		end
 	end
 
-	-- Sealed Artifact damage modifier
-	local artMods = SealedArtifactRegistry.getModifiers(p.activeArtifactId)
-	local artDmg = artMods.dmgDelta or 0
-
-	local rawBaseBonus = math.max(0, hakiBonus + triTagBonus + selfDuo + seqBonus + accBonus + passiveBonus + raceBonus + artDmg)
+	local rawBaseBonus = math.max(0, hakiBonus + triTagBonus + selfDuo + seqBonus + equipDmgBonus + passiveBonus + raceTierExtra)
 	local cappedBonus = math.min(CombatConfig.ADDITIVE_BONUS_CAP, rawBaseBonus)
 	return 1.0 + cappedBonus, rawBaseBonus
 end
@@ -1017,9 +1022,10 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		if now < session.dodgeCooldownUntil or session.energy < CombatConfig.DODGE_STAMINA_COST then return end
 		sAny.blocking = false
 		session.energy -= CombatConfig.DODGE_STAMINA_COST
+		local dAgg = EquipmentStatAggregator.recalculate(session.profile, nil)
 		local extraIframe = if (session.profile :: any).activePassiveId == "nocturne" then 0.35 else 0
 		session.iframeUntil = now + CombatConfig.DODGE_IFRAME_SEC + extraIframe
-		session.dodgeCooldownUntil = now + CombatConfig.DODGE_COOLDOWN_SEC
+		session.dodgeCooldownUntil = now + math.max(0.45, CombatConfig.DODGE_COOLDOWN_SEC + dAgg.dashCdDelta)
 		PlayerDataService.syncClient(player)
 
 	elseif action == "Melee" then
@@ -1345,10 +1351,12 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		local zeroCd = dFlags ~= nil and dFlags.zeroCooldown == true
 		local infEnergy = dFlags ~= nil and dFlags.infiniteEnergy == true
 
-		local artMods = SealedArtifactRegistry.getModifiers((session.profile :: any).activeArtifactId)
-		local raceDef = RaceRegistry.get((session.profile :: any).raceId or (session.profile :: any).lineageId)
+		local sAgg = EquipmentStatAggregator.recalculate(session.profile, {
+			lowHp = (hum.Health / math.max(1, hum.MaxHealth)) <= 0.45,
+			isNight = PhenomenaClockService.getSnapshot().isNight,
+		})
 		local rawCost = if styleMove then styleMove.energy elseif skillSpec then skillSpec.energy else (energyCosts[key] or 20)
-		local cost = if infEnergy then 0 else math.max(1, math.floor(rawCost * (artMods.energyCostMult or 1.0) + 0.5))
+		local cost = if infEnergy then 0 else math.max(1, math.floor(rawCost * sAgg.energyCostMult + 0.5))
 		local baseCd = if styleMove then styleMove.cd elseif skillSpec then skillSpec.cd else (cds[key] or 4.0)
 		if not zeroCd and now < (session.skillCooldowns[key] or 0) then return end
 		if not infEnergy and session.energy < cost then
@@ -1360,15 +1368,15 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		if not infEnergy then
 			session.energy -= cost
 		end
-		if (artMods.selfHpCostPct or 0) > 0 and hum.Health > 1 then
-			local hpDrain = math.floor(hum.Health * artMods.selfHpCostPct + 0.5)
+		if sAgg.selfHpCostPct > 0 and hum.Health > 1 then
+			local hpDrain = math.floor(hum.Health * sAgg.selfHpCostPct + 0.5)
 			if hpDrain > 0 then
 				hum.Health = math.max(1, hum.Health - hpDrain)
 			end
 		end
 		local duoHaste = math.max(0.76, 1.0 - duoState.totalBonus) -- Mutual-Ally stacking +6% self / +3%xN radiated haste
 		if not zeroCd then
-			session.skillCooldowns[key] = now + baseCd * derived.skillHasteMult * pMods.cdMult * (raceDef.cdMult or 1.0) * (artMods.cdMult or 1.0) * duoHaste * profCdMult
+			session.skillCooldowns[key] = now + baseCd * derived.skillHasteMult * sAgg.cdMult * duoHaste * profCdMult
 		end
 
 		local behavior = if styleMove then styleMove.archetype elseif skillSpec then skillSpec.behavior else (if key == "G" then "GiantFinisher" elseif key == "C" then "PiercingBeam" elseif key == "X" then "LinearDash" elseif key == "V" then "GrabSlam" else "Projectile")
@@ -1593,8 +1601,8 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			LoadoutExclusivityService.tagCombat(session :: any)
 			PlayerDataService.recordMoveProficiency(player, masteryKey .. ":" .. key, 2.5)
 			addFury(player, sAny, if session.zoanTransformed then 10 else 8)
-			if pMods.lifestealPct > 0 then
-				hum.Health = math.min(hum.MaxHealth, hum.Health + dmg * pMods.lifestealPct)
+			if sAgg.lifestealPct > 0 then
+				hum.Health = math.min(hum.MaxHealth, hum.Health + dmg * sAgg.lifestealPct)
 			end
 		end
 
@@ -1843,11 +1851,20 @@ Remotes.getEvent("WeaponAction").OnServerEvent:Connect(function(player: Player, 
 	if not wpn then return end
 	if payload.action == "Buy" then
 		if session.profile.ownedWeapons[wpn.id] then return end
+		local tPrice = wpn.tarotPrice or 0
 		if session.profile.verits < wpn.veritPrice then
 			PlayerDataService.notify(player, string.format("Need %d V| to buy %s!", wpn.veritPrice, wpn.name), Color3.fromRGB(255, 128, 128))
 			return
 		end
+		if tPrice > 0 and session.profile.tarots < tPrice then
+			PlayerDataService.notify(player, string.format("Need %d Tarots to buy %s!", tPrice, wpn.name), Color3.fromRGB(255, 128, 128))
+			return
+		end
 		session.profile.verits -= wpn.veritPrice
+		if tPrice > 0 then
+			session.profile.tarots -= tPrice
+			TelemetryService.logEconomy(player, "Sink", "Tarots", tPrice, session.profile.tarots, "Shop", "weapon_" .. wpn.id)
+		end
 		session.profile.ownedWeapons[wpn.id] = true
 		session.profile.equippedWeapon = wpn.id
 		session.dirty = true
@@ -1898,13 +1915,22 @@ Remotes.getEvent("HarborAction").OnServerEvent:Connect(function(player: Player, 
 	elseif payload.action == "SpawnBoat" and typeof(payload.islandId) == "string" then
 		local boatId = if typeof(payload.boatId) == "string" then payload.boatId else "dinghy"
 		local tier = Islands.getBoatTier(boatId)
-		if tier.veritPrice > 0 then
+		local bTarots = tier.tarotPrice or 0
+		if tier.veritPrice > 0 or bTarots > 0 then
 			if session.profile.verits < tier.veritPrice then
 				PlayerDataService.notify(player, string.format("Need %d V| to launch %s!", tier.veritPrice, tier.name), Color3.fromRGB(255, 128, 128))
 				return
 			end
+			if bTarots > 0 and session.profile.tarots < bTarots then
+				PlayerDataService.notify(player, string.format("Need %d Tarots to launch %s!", bTarots, tier.name), Color3.fromRGB(255, 128, 128))
+				return
+			end
 			session.profile.verits -= tier.veritPrice
-			if tier.id == "cannon_galleon" or tier.id == "sentinel_speedboat" then
+			if bTarots > 0 then
+				session.profile.tarots -= bTarots
+				TelemetryService.logEconomy(player, "Sink", "Tarots", bTarots, session.profile.tarots, "Shop", "boat_" .. tier.id)
+			end
+			if tier.id == "iron_galleon" or tier.id == "striker_cutter" or tier.id == "tarot_clipper" then
 				TitleService.unlock(player, session.profile :: any, "t071")
 			end
 		end
@@ -2100,8 +2126,9 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 			dest = Vector3.new(dest.X, Islands.OCEAN_Y + 3.0, dest.Z)
 		end
 
+		local fsAgg = EquipmentStatAggregator.recalculate(session.profile, nil)
 		session.energy -= CombatConfig.FLASH_STEP_ENERGY_COST
-		flashStepCooldowns[player] = now + CombatConfig.FLASH_STEP_COOLDOWN_SEC
+		flashStepCooldowns[player] = now + math.max(1.5, CombatConfig.FLASH_STEP_COOLDOWN_SEC + fsAgg.flashStepCdDelta)
 		EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = hrp.Position }, { player })
 		char:PivotTo(CFrame.new(dest, dest + hrp.CFrame.LookVector))
 		EnemyAIServer.fireCombatFeedbackNearby(dest, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = dest }, { player })
@@ -2250,17 +2277,26 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 			PlayerDataService.notify(player, "Visit the Floating Black-Market Bazaar (#21) to purchase auction wares!", Color3.fromRGB(255, 168, 92))
 			return
 		end
-		local catalog: { [string]: { name: string, verits: number, tarots: number, aura: number?, addTarots: number?, xp: number?, mastery: number?, refundStats: boolean? } } = {
+		local catalog: { [string]: { name: string, verits: number, tarots: number, aura: number?, addTarots: number?, xp: number?, mastery: number?, refundStats: boolean?, relicId: string? } } = {
 			aura_cask = { name = "Condensed Aura Cask", verits = 120000, tarots = 0, aura = 18000 },
 			tarot_bundle = { name = "Ciphered Tarot Pack", verits = 250000, tarots = 0, addTarots = 120 },
 			xp_catalyst = { name = "Astrolabe Chronicle", verits = 85000, tarots = 0, xp = 25000 },
 			mastery_scroll = { name = "Savant's Practice Scroll", verits = 0, tarots = 200, mastery = 30 },
 			stat_tome = { name = "Scholar's Refund Tome", verits = 0, tarots = 350, refundStats = true },
+			relic_blasphemy_monocle = { name = "Blasphemy Monocle Shard (0-08)", verits = 0, tarots = 350, relicId = "relic_blasphemy_monocle" },
+			relic_alzuhod_quill = { name = "Quill of Alzuhod Replica (0-05)", verits = 0, tarots = 350, relicId = "relic_alzuhod_quill" },
 		}
 		local item = catalog[payload.itemId]
 		if not item then
 			PlayerDataService.notify(player, "Unknown Black-Market item.", Color3.fromRGB(255, 128, 128))
 			return
+		end
+		if item.relicId then
+			p.ownedArtifacts = p.ownedArtifacts or {}
+			if p.ownedArtifacts[item.relicId] then
+				PlayerDataService.notify(player, item.name .. " is already owned!", Color3.fromRGB(168, 224, 184))
+				return
+			end
 		end
 		if item.verits > 0 and session.profile.verits < item.verits then
 			PlayerDataService.notify(player, string.format("Need %d V| for %s!", item.verits, item.name), Color3.fromRGB(255, 128, 128))
@@ -2309,13 +2345,12 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 			PlayerDataService.applyDerivedStats(player, false)
 			applyExtraEquipmentStats(player, session)
 		end
-		local bazaarArt = SealedArtifactRegistry.BY_PHENOMENON_ID["floating_bazaar"]
-		if bazaarArt then
+		if item.relicId then
 			p.ownedArtifacts = p.ownedArtifacts or {}
-			if not p.ownedArtifacts[bazaarArt.id] then
-				p.ownedArtifacts[bazaarArt.id] = true
-				PlayerDataService.notify(player, "SEALED ARTIFACT FOUND: " .. bazaarArt.name .. "!", bazaarArt.accentColor)
-			end
+			p.ownedArtifacts[item.relicId] = true
+			p.activeArtifactId = item.relicId
+			applyExtraEquipmentStats(player, session)
+			PlayerDataService.notify(player, "SEALED RELIC ACQUIRED & EQUIPPED: " .. item.name .. "!", Color3.fromRGB(214, 186, 98))
 		end
 		session.dirty = true
 		PlayerDataService.notify(player, "BLACK-MARKET PURCHASE: " .. item.name .. "!", Color3.fromRGB(255, 212, 92))
@@ -2348,14 +2383,6 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		session.profile.tarots += rew.tarots
 		session.profile.verits += rew.verits
 		session.profile.aura += rew.aura
-		local phArt = if phId then SealedArtifactRegistry.BY_PHENOMENON_ID[phId] else nil
-		if phArt then
-			p.ownedArtifacts = p.ownedArtifacts or {}
-			if not p.ownedArtifacts[phArt.id] then
-				p.ownedArtifacts[phArt.id] = true
-				PlayerDataService.notify(player, "SEALED ARTIFACT UNLOCKED: " .. phArt.name .. "!", phArt.accentColor)
-			end
-		end
 		session.dirty = true
 		PlayerDataService.notify(player, string.format("%s CLAIMED! +%d Tarots, +%d V|, +%d Aura!", string.upper(rew.label), rew.tarots, rew.verits, rew.aura), Color3.fromRGB(255, 224, 96))
 		PlayerDataService.syncClient(player)
@@ -2519,8 +2546,18 @@ Remotes.getEvent("RaceArtifactAction").OnServerEvent:Connect(function(player: Pl
 
 	elseif action == "BuyArtifact" and typeof(payload.artifactId) == "string" then
 		local def = SealedArtifactRegistry.get(payload.artifactId)
-		if not def or def.sourceType ~= "Vendor" then
-			PlayerDataService.notify(player, "That Sealed Artifact can only be earned from its Phenomenon!", Color3.fromRGB(255, 168, 92))
+		if not def or def.sourceType ~= "BossOrBazaar" or (def.bazaarTarotPrice or 0) <= 0 then
+			PlayerDataService.notify(player, "That Sealed Relic drops strictly from its Island Boss (Pity 8)!", Color3.fromRGB(255, 168, 92))
+			return
+		end
+		local snap = PhenomenaClockService.getSnapshot()
+		if snap.activePhenomenonId ~= "floating_bazaar" then
+			PlayerDataService.notify(player, "Bazaar Sealed Relics can only be bought while #21 Floating Bazaar is active!", Color3.fromRGB(255, 168, 92))
+			return
+		end
+		local bazaarPos = snap.activePhenomenonCenter or Vector3.new(0, 0, 30000)
+		if not isNearPosition(player, bazaarPos, 240) then
+			PlayerDataService.notify(player, "Travel to #21 Floating Bazaar to purchase this Sealed Relic!", Color3.fromRGB(255, 168, 92))
 			return
 		end
 		p.ownedArtifacts = p.ownedArtifacts or {}
@@ -2528,37 +2565,239 @@ Remotes.getEvent("RaceArtifactAction").OnServerEvent:Connect(function(player: Pl
 			PlayerDataService.notify(player, def.name .. " is already owned — click Equip!", Color3.fromRGB(168, 224, 184))
 			return
 		end
-		if session.profile.tarots < def.tarotPrice then
-			PlayerDataService.notify(player, string.format("Need %d Tarots for %s!", def.tarotPrice, def.name), Color3.fromRGB(255, 132, 132))
+		if session.profile.tarots < def.bazaarTarotPrice then
+			PlayerDataService.notify(player, string.format("Need %d Tarots for %s!", def.bazaarTarotPrice, def.name), Color3.fromRGB(255, 132, 132))
 			return
 		end
-		session.profile.tarots -= def.tarotPrice
+		session.profile.tarots -= def.bazaarTarotPrice
 		p.ownedArtifacts[def.id] = true
 		p.activeArtifactId = def.id
-		TelemetryService.logEconomy(player, "Sink", "Tarots", def.tarotPrice, session.profile.tarots, "Shop", "artifact_" .. def.id)
+		TelemetryService.logEconomy(player, "Sink", "Tarots", def.bazaarTarotPrice, session.profile.tarots, "Shop", "artifact_" .. def.id)
 		session.dirty = true
 		applyExtraEquipmentStats(player, session)
-		PlayerDataService.notify(player, "SEALED ARTIFACT ACQUIRED & EQUIPPED: " .. def.name .. "!", def.accentColor)
+		PlayerDataService.notify(player, "SEALED RELIC ACQUIRED & EQUIPPED: " .. def.name .. "!", def.accentColor)
 		PlayerDataService.syncClient(player)
 
 	elseif action == "EquipArtifact" and typeof(payload.artifactId) == "string" then
 		local def = SealedArtifactRegistry.get(payload.artifactId)
 		p.ownedArtifacts = p.ownedArtifacts or {}
 		if not def or not p.ownedArtifacts[def.id] then
-			PlayerDataService.notify(player, "You do not own that Sealed Artifact yet.", Color3.fromRGB(255, 132, 132))
+			PlayerDataService.notify(player, "You do not own that Sealed Relic yet.", Color3.fromRGB(255, 132, 132))
 			return
 		end
 		p.activeArtifactId = def.id
 		session.dirty = true
 		applyExtraEquipmentStats(player, session)
-		PlayerDataService.notify(player, "EQUIPPED SEALED ARTIFACT: " .. def.name, def.accentColor)
+		PlayerDataService.notify(player, "EQUIPPED SEALED RELIC: " .. def.name, def.accentColor)
 		PlayerDataService.syncClient(player)
 
 	elseif action == "UnequipArtifact" then
 		p.activeArtifactId = nil
 		session.dirty = true
 		applyExtraEquipmentStats(player, session)
-		PlayerDataService.notify(player, "Sealed Artifact unequipped.", Color3.fromRGB(196, 204, 218))
+		PlayerDataService.notify(player, "Sealed Relic unequipped.", Color3.fromRGB(196, 204, 218))
+		PlayerDataService.syncClient(player)
+	end
+end)
+
+-- 10c. CP3B Item Compendium Actions (Accessories, Phial Sips, Salt Digestion Buff, 7 Special Items, Bazaar Relics)
+local phialSipCooldowns: { [Player]: number } = {}
+Remotes.getEvent("ItemAction").OnServerEvent:Connect(function(player: Player, payload: any)
+	if typeof(payload) ~= "table" or typeof(payload.action) ~= "string" then return end
+	local session = PlayerDataService.getSession(player)
+	if not session then return end
+	local p = session.profile :: any
+	local action = payload.action
+	local now = os.clock()
+
+	if action == "EquipAccessory" and typeof(payload.accessoryId) == "string" then
+		local bAcc = BossAccessoryRegistry.get(payload.accessoryId)
+		local lAcc = if not bAcc then AccessoriesAndPassives.getAccessory(payload.accessoryId) else nil
+		p.ownedAccessories = p.ownedAccessories or {}
+		if (not bAcc and not lAcc) or not p.ownedAccessories[payload.accessoryId] then
+			PlayerDataService.notify(player, "You do not own that Boss Accessory yet.", Color3.fromRGB(255, 132, 132))
+			return
+		end
+		p.equippedAccessoryId = payload.accessoryId
+		session.dirty = true
+		applyExtraEquipmentStats(player, session)
+		PlayerDataService.updateVisuals(player)
+		local accName = if bAcc then bAcc.name elseif lAcc then lAcc.name else payload.accessoryId
+		PlayerDataService.notify(player, "EQUIPPED ACCESSORY: " .. accName, if bAcc then bAcc.accentColor else Color3.fromRGB(212, 186, 98))
+		PlayerDataService.syncClient(player)
+
+	elseif action == "UnequipAccessory" then
+		p.equippedAccessoryId = nil
+		session.dirty = true
+		applyExtraEquipmentStats(player, session)
+		PlayerDataService.updateVisuals(player)
+		PlayerDataService.notify(player, "Boss Accessory unequipped.", Color3.fromRGB(196, 204, 218))
+		PlayerDataService.syncClient(player)
+
+	elseif action == "SipPhial" and typeof(payload.reagentId) == "string" then
+		if LoadoutExclusivityService.isInCombat(session :: any) then
+			PlayerDataService.notify(player, "Cannot sip a Spirit Phial while in combat!", Color3.fromRGB(255, 132, 132))
+			return
+		end
+		local cdUntil = phialSipCooldowns[player] or 0
+		if now < cdUntil then
+			PlayerDataService.notify(player, string.format("Phial sip on cooldown (%.1fs left).", cdUntil - now), Color3.fromRGB(255, 186, 92))
+			return
+		end
+		local sipRates: { [string]: number } = {
+			SpiritEtherPhial_S1 = 0.50,
+			BacklundAetherPhial_S2 = 0.75,
+			SefirahStarPhial_S3 = 1.00,
+		}
+		local pct = sipRates[payload.reagentId]
+		if not pct then return end
+		p.alchemyReagents = p.alchemyReagents or {}
+		local have = p.alchemyReagents[payload.reagentId] or 0
+		if have < 1 then
+			PlayerDataService.notify(player, "No " .. PotionRegistry.getReagentDisplayName(payload.reagentId) .. " available!", Color3.fromRGB(255, 132, 132))
+			return
+		end
+		p.alchemyReagents[payload.reagentId] = if have - 1 > 0 then have - 1 else nil
+		phialSipCooldowns[player] = now + PotionRegistry.PHIAL_SIP_COOLDOWN_SEC
+		session.energy = math.min(session.maxEnergy, session.energy + session.maxEnergy * pct)
+		session.dirty = true
+		PlayerDataService.notify(player, string.format("Phial Sipped! +%d%% Blue Energy (30s CD).", math.floor(pct * 100)), Color3.fromRGB(112, 204, 224))
+		PlayerDataService.syncClient(player)
+
+	elseif action == "ConsumeSaltBuff" and typeof(payload.reagentId) == "string" then
+		local saltSpecs: { [string]: { qty: number, bonus: number, sec: number } } = {
+			TarotSalt_S1 = { qty = 2, bonus = 0.15, sec = 900 },
+			QuicksilverTarotSalt_S2 = { qty = 2, bonus = 0.20, sec = 1200 },
+			AstralAmbrosia_S3 = { qty = 1, bonus = 0.25, sec = 1500 },
+		}
+		local spec = saltSpecs[payload.reagentId]
+		if not spec then return end
+		p.alchemyReagents = p.alchemyReagents or {}
+		local have = p.alchemyReagents[payload.reagentId] or 0
+		if have < spec.qty then
+			PlayerDataService.notify(player, string.format("Need %dx %s for Digestion Buff!", spec.qty, PotionRegistry.getReagentDisplayName(payload.reagentId)), Color3.fromRGB(255, 132, 132))
+			return
+		end
+		p.alchemyReagents[payload.reagentId] = if have - spec.qty > 0 then have - spec.qty else nil
+		p.digestionBuffBonusPct = spec.bonus
+		p.digestionBuffExpiresAt = os.time() + spec.sec
+		session.dirty = true
+		PlayerDataService.notify(player, string.format("Digestion Buff Active: +%d%% for %dm!", math.floor(spec.bonus * 100), math.floor(spec.sec / 60)), Color3.fromRGB(214, 186, 92))
+		PlayerDataService.syncClient(player)
+
+	elseif action == "UseSpecialItem" and typeof(payload.itemId) == "string" then
+		local sp = ItemEffectCatalog.getSpecial(payload.itemId)
+		p.specialItems = p.specialItems or {}
+		local have = p.specialItems[payload.itemId] or 0
+		if not sp or have < 1 then
+			PlayerDataService.notify(player, "You do not have that Special Utility Item.", Color3.fromRGB(255, 132, 132))
+			return
+		end
+		p.specialItems[payload.itemId] = if have - 1 > 0 then have - 1 else nil
+		if sp.id == "naval_tarot_chest" then
+			local tGain = math.random(25, 65)
+			local phGain = math.random(1, 2)
+			local seaId = p.currentSeaId or 1
+			local phId = if seaId == 3 then "SefirahStarPhial_S3" elseif seaId == 2 then "BacklundAetherPhial_S2" else "SpiritEtherPhial_S1"
+			p.tarots = (p.tarots or 0) + tGain
+			PlayerDataService.addReagent(player, phId, phGain)
+			TelemetryService.logEconomy(player, "Source", "Tarots", tGain, p.tarots, "Gameplay", "naval_tarot_chest")
+			PlayerDataService.notify(player, string.format("Naval Tarot Chest Opened: +%d Tarots & +%dx Phial!", tGain, phGain), sp.accentColor)
+		elseif sp.id == "sealed_accessory_coffer" then
+			p.ownedAccessories = p.ownedAccessories or {}
+			local seaId = p.currentSeaId or 1
+			local pool = {}
+			for _, a in ipairs(BossAccessoryRegistry.BY_SEA[seaId] or BossAccessoryRegistry.BY_SEA[1]) do
+				if not p.ownedAccessories[a.id] then
+					table.insert(pool, a)
+				end
+			end
+			if #pool > 0 then
+				local picked = pool[math.random(1, #pool)]
+				p.ownedAccessories[picked.id] = true
+				PlayerDataService.notify(player, string.format("Accessory Coffer Opened: %s!", picked.name), picked.accentColor)
+			else
+				p.tarots = (p.tarots or 0) + 175
+				TelemetryService.logEconomy(player, "Source", "Tarots", 175, p.tarots, "Gameplay", "coffer_complete_salvage")
+				PlayerDataService.notify(player, "Accessory Coffer Salvage (Set Complete): +175 Tarots!", sp.accentColor)
+			end
+		elseif sp.id == "arcane_stat_token" then
+			local fresh, pts = StatService.refundAll(p.level, p.stats)
+			p.stats = fresh
+			p.statPoints = pts + StatConfig.POINTS_PER_LEVEL
+			PlayerDataService.applyDerivedStats(player, false)
+			applyExtraEquipmentStats(player, session)
+			PlayerDataService.notify(player, "Arcane Stat Token Used: All Stat Points Refunded (0 Tarots)!", sp.accentColor)
+		elseif sp.id == "lineage_reroll_sigil" then
+			local picked = RaceRegistry.rollEqualOdds(p.raceId or p.lineageId)
+			p.raceId = picked.id
+			p.lineageId = picked.id
+			syncSwimBonusAttr(player, session)
+			PlayerDataService.applyDerivedStats(player, false)
+			applyExtraEquipmentStats(player, session)
+			PlayerDataService.updateVisuals(player)
+			PlayerDataService.notify(player, "Lineage Sigil Used: Race Awakened -> " .. picked.name .. "!", picked.color)
+		elseif sp.id == "chronos_mastery_hourglass" then
+			p.masteryHourglassSecRemaining = math.min(86400, (p.masteryHourglassSecRemaining or 0) + 1800)
+			PlayerDataService.notify(player, "Chronos Mastery Hourglass Active: +30m of 2.0x Mastery EXP!", sp.accentColor)
+		elseif sp.id == "calderon_purification_candle" then
+			if p.activePathwayId then
+				p.archivedPathways = p.archivedPathways or {}
+				p.archivedPathways[p.activePathwayId] = {
+					sequence = p.pathwaySequence or 9,
+					masteryLevel = (p.masteryArchive and p.masteryArchive["pathway:" .. p.activePathwayId]) or 1,
+					masteryExp = 0,
+					digestionProgress = p.seq7DigestionPct or 0,
+					moveProficiency = {},
+				}
+			end
+			p.activePathwayId = nil
+			p.pathwaySequence = nil
+			p.seq7DigestionPct = 0
+			PlayerDataService.updateVisuals(player)
+			PlayerDataService.notify(player, "Purification Candle Used: Pathway Archived & Reset to Mortal.", sp.accentColor)
+		elseif sp.id == "leviathan_brine_heart" then
+			p.seq7DigestionPct = math.min(100, (p.seq7DigestionPct or 0) + 10)
+			session.energy = session.maxEnergy
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if hum then hum.Health = hum.MaxHealth end
+			PlayerDataService.notify(player, string.format("Leviathan Brine Heart: +10%% Digestion (%d%%) & Full Restore!", math.floor(p.seq7DigestionPct)), sp.accentColor)
+		end
+		session.dirty = true
+		PlayerDataService.syncClient(player)
+
+	elseif action == "BuyBazaarRelic" and typeof(payload.relicId) == "string" then
+		local rel = SealedArtifactRegistry.get(payload.relicId)
+		if not rel or rel.sourceType ~= "BossOrBazaar" or (rel.bazaarTarotPrice or 0) <= 0 then
+			PlayerDataService.notify(player, "That Sealed Relic is not sold in #21 Floating Bazaar.", Color3.fromRGB(255, 132, 132))
+			return
+		end
+		local snap = PhenomenaClockService.getSnapshot()
+		if snap.activePhenomenonId ~= "floating_bazaar" then
+			PlayerDataService.notify(player, "Floating Bazaar (#21) is currently vaulted!", Color3.fromRGB(255, 168, 92))
+			return
+		end
+		local bazaarPos = snap.activePhenomenonCenter or Vector3.new(0, 0, 30000)
+		if not isNearPosition(player, bazaarPos, 240) then
+			PlayerDataService.notify(player, "Travel to #21 Floating Bazaar to buy this Sealed Relic!", Color3.fromRGB(255, 168, 92))
+			return
+		end
+		p.ownedArtifacts = p.ownedArtifacts or {}
+		if p.ownedArtifacts[rel.id] then
+			PlayerDataService.notify(player, rel.name .. " is already owned!", Color3.fromRGB(168, 224, 184))
+			return
+		end
+		if (p.tarots or 0) < rel.bazaarTarotPrice then
+			PlayerDataService.notify(player, string.format("Need %d Tarots for %s!", rel.bazaarTarotPrice, rel.name), Color3.fromRGB(255, 132, 132))
+			return
+		end
+		p.tarots -= rel.bazaarTarotPrice
+		p.ownedArtifacts[rel.id] = true
+		p.activeArtifactId = rel.id
+		TelemetryService.logEconomy(player, "Sink", "Tarots", rel.bazaarTarotPrice, p.tarots, "Shop", "bazaar_relic_" .. rel.id)
+		session.dirty = true
+		applyExtraEquipmentStats(player, session)
+		PlayerDataService.notify(player, string.format("BAZAAR RELIC ACQUIRED: [%s] %s!", rel.grade, rel.name), rel.accentColor)
 		PlayerDataService.syncClient(player)
 	end
 end)
@@ -2589,6 +2828,11 @@ task.spawn(function()
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 				local isMoving = hrp ~= nil and Vector3.new(hrp.AssemblyLinearVelocity.X, 0, hrp.AssemblyLinearVelocity.Z).Magnitude > 2.5
+
+				-- Tick Chronos Mastery Hourglass while online
+				if (p.masteryHourglassSecRemaining or 0) > 0 then
+					p.masteryHourglassSecRemaining = math.max(0, p.masteryHourglassSecRemaining - dt)
+				end
 
 				-- 135-stud Same-Pathway Higher-Sequence Presence Suppression (Mutual Allies 100% immune)
 				local supState = PresenceSuppressionService.evaluateForPlayer(player, PlayerDataService.getAllSessions())
@@ -2634,11 +2878,15 @@ task.spawn(function()
 					session.energy = session.maxEnergy
 				end
 
-				local raceDef = RaceRegistry.get(p.raceId or p.lineageId)
-				local artMods = SealedArtifactRegistry.getModifiers(p.activeArtifactId)
+				local tAgg = EquipmentStatAggregator.recalculate(p, {
+					lowHp = hum ~= nil and (hum.Health / math.max(1, hum.MaxHealth)) <= 0.45,
+					isNight = PhenomenaClockService.getSnapshot().isNight,
+				})
 				local lowHpStylish = (p.activePassiveId == "stylish_heal" and hum ~= nil and hum.Health > 0 and (hum.Health / math.max(1, hum.MaxHealth)) <= 0.5)
 				local duoTick = getDuoResonanceState(player, session)
-				local regenMult = math.max(0.4, (raceDef.regenMult or 1.0) * math.max(0.5, 1.0 + (artMods.regenMultDelta or 0)) * (if lowHpStylish then 2.0 else 1.0) * (1.0 + duoTick.totalBonus))
+				local enRegenMult = math.max(0.4, tAgg.energyRegenMult * (if lowHpStylish then 2.0 else 1.0) * (1.0 + duoTick.totalBonus))
+				local hpRegenMult = math.max(0.4, tAgg.hpRegenMult * (if lowHpStylish then 2.0 else 1.0) * (1.0 + duoTick.totalBonus))
+				local maxDodges = CombatConfig.INSTINCT_MAX_DODGES + tAgg.bonusInstinctDodges
 
 				-- Busoshoku Haki spirit drain (AURA_SPIRIT_DRAIN_PER_SEC, halved at Stage 5!)
 				if session.busoActive and session.profile.busoHakiStage >= 1 then
@@ -2663,13 +2911,13 @@ task.spawn(function()
 						PlayerDataService.syncClient(player)
 					end
 				elseif not session.busoActive and session.energy < session.maxEnergy then
-					session.energy = math.min(session.maxEnergy, session.energy + CombatConfig.STAMINA_REGEN_PER_SEC * regenMult * dt)
+					session.energy = math.min(session.maxEnergy, session.energy + CombatConfig.STAMINA_REGEN_PER_SEC * enRegenMult * dt)
 					changed = true
 				end
 
-				-- Subtle stylish_heal / Race HP regen when injured
-				if hum and hum.Health > 0 and hum.Health < hum.MaxHealth and (lowHpStylish or (raceDef.regenMult or 1.0) > 1.0) then
-					hum.Health = math.min(hum.MaxHealth, hum.Health + (hum.MaxHealth * 0.008 * regenMult) * dt)
+				-- Subtle stylish_heal / Race / Accessory HP regen when injured
+				if hum and hum.Health > 0 and hum.Health < hum.MaxHealth and (lowHpStylish or hpRegenMult > 1.0) then
+					hum.Health = math.min(hum.MaxHealth, hum.Health + (hum.MaxHealth * 0.008 * hpRegenMult) * dt)
 				end
 
 				-- Posture decay when not blocking (25/s after 1.2s out of block hit; scaled by Presence Suppression)
@@ -2678,13 +2926,13 @@ task.spawn(function()
 					sAny.posture = math.max(0, (sAny.posture or 0) - 25 * posRegenMult * dt)
 				end
 
-				-- Observation Instinct dodge regen (1 per 6.0s while OFF)
-				if session.profile.observationUnlocked and not session.instinctActive and session.instinctDodges < CombatConfig.INSTINCT_MAX_DODGES then
+				-- Observation Instinct dodge regen (1 per 6.0s while OFF, capped by base + bonusInstinctDodges)
+				if session.profile.observationUnlocked and not session.instinctActive and session.instinctDodges < maxDodges then
 					if now >= (sAny.instinctLockedUntil or 0) then
 						sAny.instinctRegenAccum = (sAny.instinctRegenAccum or 0) + dt
 						if sAny.instinctRegenAccum >= CombatConfig.INSTINCT_REGEN_SEC then
 							sAny.instinctRegenAccum -= CombatConfig.INSTINCT_REGEN_SEC
-							session.instinctDodges = math.min(CombatConfig.INSTINCT_MAX_DODGES, session.instinctDodges + 1)
+							session.instinctDodges = math.min(maxDodges, session.instinctDodges + 1)
 							changed = true
 						end
 					end

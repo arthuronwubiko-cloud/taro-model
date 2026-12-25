@@ -362,7 +362,7 @@ for i, isl in ipairs(Islands.LIST) do
 end
 check(islandsValid, "All 21 permanent islands have contiguous indices #0..#20 and valid bounds")
 
--- WeaponsCatalog: 24 weapons (incl. 5 Guns)
+-- WeaponsCatalog: 39 weapons (incl. 10 Guns)
 local weaponCount = #WeaponsCatalog.ORDER
 local gunCount = 0
 local weaponsValid = true
@@ -377,9 +377,9 @@ for _, wid in ipairs(WeaponsCatalog.ORDER) do
 		gunCount += 1
 	end
 end
-check(weaponCount == 24, "24 total weapons in WeaponsCatalog", tostring(weaponCount))
-check(gunCount == 5, "5 Guns in WeaponsCatalog", tostring(gunCount))
-check(weaponsValid, "All 24 weapons valid with unique IDs and positive baseDamage")
+check(weaponCount == 39, "39 total weapons in WeaponsCatalog", tostring(weaponCount))
+check(gunCount == 10, "10 Guns in WeaponsCatalog", tostring(gunCount))
+check(weaponsValid, "All 39 weapons valid with unique IDs and positive baseDamage")
 
 -- AccessoriesAndPassives: 11 accessories + 8 numeric passives + 4 Lineages
 local accCount = #AccessoriesAndPassives.ACCESSORY_ORDER
@@ -548,7 +548,7 @@ for _, wid in ipairs(WeaponsCatalog.ORDER) do
 		end
 	end
 end
-check(overblownWeapons == 0, "All 24 weapons bladeColor/accentColor <= 217 RGB", tostring(overblownWeapons))
+check(overblownWeapons == 0, "All 39 weapons bladeColor/accentColor <= 217 RGB", tostring(overblownWeapons))
 
 -- =========================================================================
 -- 7. ProfileSchema_v2 Horizon & Stacking Mutual-Ally Synergy Constants
@@ -775,13 +775,17 @@ check(triNone.bonus == 0 and triPair.bonus == 0.03 and triDual.bonus == 0.05 and
 	"Tri-Tag Resonance computes +0%/+3%/+5%/+8% with Oklab RGB clamped [0.06, 0.85]")
 
 local allHaveDrawbacks = true
+local allRelicsPity8 = true
 for _, art in ipairs(SealedArtifactRegistry.ALL) do
 	if type(art.drawbackDesc) ~= "string" or #art.drawbackDesc < 5 then
 		allHaveDrawbacks = false
 	end
+	if art.hardPityKills ~= 8 then
+		allRelicsPity8 = false
+	end
 end
-check(#SealedArtifactRegistry.ALL == 12 and #SealedArtifactRegistry.VENDOR_IDS == 6 and #SealedArtifactRegistry.PHENOMENON_IDS == 6 and allHaveDrawbacks,
-	"SealedArtifactRegistry defines 12 artifacts (6 Vendor + 6 Phenomenon) all with drawbacks")
+check(#SealedArtifactRegistry.ALL == 12 and #SealedArtifactRegistry.BOSS_DROP_IDS == 12 and #SealedArtifactRegistry.BAZAAR_IDS == 2 and allRelicsPity8 and allHaveDrawbacks,
+	"SealedArtifactRegistry defines 12 Boss-Drop relics (2 also Bazaar, Pity 8) all with drawbacks")
 
 local archBreathOk = true
 for _, fam in ipairs(BossArchetypeConfig.ORDER) do
@@ -803,6 +807,141 @@ check(#BossArchetypeConfig.ORDER == 6 and archBreathOk and islMapOk,
 local cp3Defs = ProfileSchema_v2.createDefaultHorizonFields()
 check(cp3Defs.showRaceOrnament == true and cp3Defs.activeArtifactId == nil and type(cp3Defs.ownedArtifacts) == "table",
 	"ProfileSchema_v2 defaults include showRaceOrnament=true, activeArtifactId=nil, ownedArtifacts={}")
+
+-- =========================================================================
+-- 12. Checkpoint 3B: ItemEffectCatalog, 0.5x Drops, Aggregator Caps & Ships
+-- =========================================================================
+section("12. Checkpoint 3B: ItemEffectCatalog, 0.5x Drops, Aggregator Caps & Ships")
+local BossAccessoryRegistry = loadMod("BossAccessoryRegistry")
+local SealedRelicRegistry = loadMod("SealedRelicRegistry")
+local ItemEffectCatalog = loadMod("ItemEffectCatalog")
+local EquipmentStatAggregator = loadMod("EquipmentStatAggregator")
+
+local catOk, catErrs = ItemEffectCatalog.validateCompleteness()
+check(catOk and #catErrs == 0, "ItemEffectCatalog.validateCompleteness() returns true with 0 errors", tostring(#catErrs))
+check(
+	#ItemEffectCatalog.BY_CATEGORY.BossAccessories == 60
+		and #ItemEffectCatalog.BY_CATEGORY.SealedRelics == 12
+		and #ItemEffectCatalog.BY_CATEGORY.SequencePotions == 10
+		and #ItemEffectCatalog.BY_CATEGORY.AlchemicalReagents == 15
+		and #ItemEffectCatalog.BY_CATEGORY.Slot3Weapons == 40
+		and #ItemEffectCatalog.BY_CATEGORY.StarTempering == 5
+		and #ItemEffectCatalog.BY_CATEGORY.NavalShips == 6
+		and #ItemEffectCatalog.BY_CATEGORY.SpecialItems == 7
+		and #ItemEffectCatalog.ALL == 155,
+	"ItemEffectCatalog exact counts (60/12/10/15/40/5/6/7 = 155)",
+	tostring(#ItemEffectCatalog.ALL)
+)
+
+local accRgbOk = true
+local accSalvageOk = true
+local validSalvage = { [125] = true, [200] = true, [225] = true, [300] = true }
+for _, acc in ipairs(BossAccessoryRegistry.ALL) do
+	for _, c in ipairs({ acc.color, acc.accentColor }) do
+		if c.R > 0.852 or c.G > 0.852 or c.B > 0.852 then
+			accRgbOk = false
+		end
+	end
+	if acc.dropChance <= 0 or acc.dropChance > 0.25 or not validSalvage[acc.salvageTarots] then
+		accSalvageOk = false
+	end
+end
+check(
+	#BossAccessoryRegistry.ALL == 60
+		and #BossAccessoryRegistry.BY_SEA[1] == 26
+		and #BossAccessoryRegistry.BY_SEA[2] == 17
+		and #BossAccessoryRegistry.BY_SEA[3] == 17
+		and #BossAccessoryRegistry.getForFirstSeaIsland(20) == 2
+		and accRgbOk and accSalvageOk,
+	"BossAccessoryRegistry 60 items (26/17/17, #20=2), RGB <= 217, 0.5x rates & salvage 125/200/225/300"
+)
+
+local relRgbOk = true
+local relPityOk = true
+for _, rel in ipairs(SealedRelicRegistry.ALL) do
+	if rel.accentColor.R > 0.852 or rel.accentColor.G > 0.852 or rel.accentColor.B > 0.852 then
+		relRgbOk = false
+	end
+	if rel.hardPityKills ~= 8 then
+		relPityOk = false
+	end
+end
+local relMonocle = SealedRelicRegistry.get("relic_blasphemy_monocle")
+local relQuill = SealedRelicRegistry.get("relic_alzuhod_quill")
+check(
+	#SealedRelicRegistry.ALL == 12
+		and relRgbOk and relPityOk
+		and relMonocle ~= nil and relMonocle.bazaarTarotPrice == 350
+		and relQuill ~= nil and relQuill.bazaarTarotPrice == 350,
+	"SealedRelicRegistry 12 relics (RGB <= 217, Pity 8, Bazaar 0-08 & 0-05 = 350 Tarots)"
+)
+
+local tRanges = PotionRegistry.DISTILLED_ARCANA_CACHE.tarotRanges
+check(
+	PotionRegistry.BOSS_CONSOLATION_CHAR_CHANCE == 0.50
+		and PotionRegistry.MOB_PHIAL_DROP_CHANCE == 0.35
+		and PotionRegistry.MOB_PHIAL_T34_DROP_CHANCE == 0.45
+		and PotionRegistry.MOB_SALT_DROP_CHANCE == 0.25
+		and PotionRegistry.MOB_SALT_T4_DROP_CHANCE == 0.375
+		and PotionRegistry.MOB_T3_CHAR_DROP_CHANCE == 0.15
+		and PotionRegistry.MOB_T4_CHAR_DROP_CHANCE == 0.275
+		and PotionRegistry.SEQUENCE_RECIPES[8].bossDropBaseRate == 0.225
+		and PotionRegistry.SEQUENCE_RECIPES[1].hardPity == 18
+		and tRanges[1].min == 75 and tRanges[1].max == 200
+		and tRanges[2].min == 250 and tRanges[2].max == 450
+		and tRanges[3].min == 500 and tRanges[3].max == 900,
+	"PotionRegistry 0.5x drop rates & Distilled Arcana Cache ranges (75-200 / 250-450 / 500-900)"
+)
+
+local aggCdr = EquipmentStatAggregator.recalculate({
+	equippedAccessoryId = "acc_bethel_mantle",
+	activeArtifactId = "relic_blasphemy_monocle",
+	raceId = "astral_elf",
+	activePassiveId = "nocturne",
+}, { lowHp = true, isNight = true })
+local aggDodge = EquipmentStatAggregator.recalculate({
+	equippedAccessoryId = "acc_herabergen_eye",
+	activeArtifactId = "relic_khamsin_hourglass",
+	activePassiveId = "last_breath",
+}, { lowHp = true, isNight = true })
+check(
+	math.abs(aggCdr.cdr - 0.28) <= 1e-6 and aggCdr.capFlags.cdrCapped == true
+		and aggDodge.bonusInstinctDodges == 4 and aggDodge.capFlags.dodgeCapped == true
+		and aggDodge.passiveDr <= 0.45 + 1e-6,
+	"EquipmentStatAggregator enforces hard caps (CDR 0.28, DR <= 0.45, Dodges 4)",
+	string.format("cdr=%.3f dodges=%d dr=%.3f", aggCdr.cdr, aggDodge.bonusInstinctDodges, aggDodge.passiveDr)
+)
+
+local temperOk = true
+for star = 1, 5 do
+	local rec = MasteryConfig.TEMPER_RECIPES[star]
+	if not rec or type(rec.gradeName) ~= "string" or #rec.gradeName == 0 then
+		temperOk = false
+	end
+end
+check(
+	temperOk and MasteryConfig.TEMPER_RECIPES[1].tarots == 0 and MasteryConfig.TEMPER_RECIPES[2].tarots == 0,
+	"MasteryConfig.TEMPER_RECIPES[1..5] include gradeName and +1/+2 stay Verits-only (0 Tarots)"
+)
+
+check(
+	#Islands.BOAT_TIERS == 6
+		and Islands.getBoatTier("grand_brigade").id == "iron_galleon"
+		and Islands.getBoatTier("cannon_galleon").id == "striker_cutter"
+		and Islands.getBoatTier("sentinel_speedboat").id == "tarot_clipper"
+		and Islands.getBoatTier("tarot_clipper").tarotPrice == 200,
+	"Islands.BOAT_TIERS has 6 ships with legacy ID aliases and Tarot Sovereign Clipper (200 Tarots)"
+)
+
+check(
+	type(cp3Defs.bossAccessoryPity) == "table"
+		and type(cp3Defs.sealedRelicPity) == "table"
+		and type(cp3Defs.specialItems) == "table"
+		and cp3Defs.masteryHourglassSecRemaining == 0
+		and cp3Defs.digestionBuffExpiresAt == 0
+		and cp3Defs.digestionBuffBonusPct == 0,
+	"ProfileSchema_v2 defaults include all 6 CP3B pity/special/hourglass/digestion fields"
+)
 
 -- =========================================================================
 -- Summary

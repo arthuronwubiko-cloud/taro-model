@@ -67,6 +67,12 @@ export type HorizonFields = {
 	showRaceOrnament: boolean,
 	activeArtifactId: string?,
 	ownedArtifacts: { [string]: boolean },
+	bossAccessoryPity: { [string]: number },
+	sealedRelicPity: { [string]: number },
+	specialItems: { [string]: number },
+	masteryHourglassSecRemaining: number,
+	digestionBuffExpiresAt: number,
+	digestionBuffBonusPct: number,
 }
 
 export type UiThemeId = "VictorianTarotGold" | "HighContrastPvP"
@@ -161,6 +167,12 @@ function ProfileSchema_v2.createDefaultHorizonFields(): HorizonFields
 		showRaceOrnament = true,
 		activeArtifactId = nil,
 		ownedArtifacts = {},
+		bossAccessoryPity = {},
+		sealedRelicPity = {},
+		specialItems = {},
+		masteryHourglassSecRemaining = 0,
+		digestionBuffExpiresAt = 0,
+		digestionBuffBonusPct = 0,
 	}
 end
 
@@ -194,6 +206,12 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 		target.showRaceOrnament = defaults.showRaceOrnament
 		target.activeArtifactId = defaults.activeArtifactId
 		target.ownedArtifacts = defaults.ownedArtifacts
+		target.bossAccessoryPity = defaults.bossAccessoryPity
+		target.sealedRelicPity = defaults.sealedRelicPity
+		target.specialItems = defaults.specialItems
+		target.masteryHourglassSecRemaining = defaults.masteryHourglassSecRemaining
+		target.digestionBuffExpiresAt = defaults.digestionBuffExpiresAt
+		target.digestionBuffBonusPct = defaults.digestionBuffBonusPct
 		return
 	end
 
@@ -412,6 +430,46 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 		end
 	end
 	target.ownedArtifacts = ownedArt
+
+	-- Checkpoint 3B: Boss Accessory Pity, Sealed Relic Pity, Special Utility Items, Hourglass & Digestion Buff
+	local accPity: { [string]: number } = {}
+	if typeof(raw.bossAccessoryPity) == "table" then
+		for k, v in pairs(raw.bossAccessoryPity) do
+			if typeof(k) == "string" and k ~= "" and typeof(v) == "number" and v == v and v > 0 then
+				accPity[k] = math.clamp(math.floor(v), 0, 100)
+			end
+		end
+	end
+	target.bossAccessoryPity = accPity
+
+	local relPity: { [string]: number } = {}
+	if typeof(raw.sealedRelicPity) == "table" then
+		for k, v in pairs(raw.sealedRelicPity) do
+			if typeof(k) == "string" and k ~= "" and typeof(v) == "number" and v == v and v > 0 then
+				relPity[k] = math.clamp(math.floor(v), 0, 100)
+			end
+		end
+	end
+	target.sealedRelicPity = relPity
+
+	local specItems: { [string]: number } = {}
+	if typeof(raw.specialItems) == "table" then
+		for k, v in pairs(raw.specialItems) do
+			if typeof(k) == "string" and k ~= "" and typeof(v) == "number" and v == v and v > 0 then
+				specItems[k] = math.clamp(math.floor(v), 0, 9999)
+			end
+		end
+	end
+	target.specialItems = specItems
+
+	local rawHg = tonumber(raw.masteryHourglassSecRemaining)
+	target.masteryHourglassSecRemaining = if rawHg and rawHg == rawHg then math.clamp(math.floor(rawHg), 0, 86400) else 0
+
+	local rawDigExp = tonumber(raw.digestionBuffExpiresAt)
+	target.digestionBuffExpiresAt = if rawDigExp and rawDigExp == rawDigExp then math.max(0, math.floor(rawDigExp)) else 0
+
+	local rawDigPct = tonumber(raw.digestionBuffBonusPct)
+	target.digestionBuffBonusPct = if rawDigPct and rawDigPct == rawDigPct then math.clamp(rawDigPct, 0, 0.30) else 0
 end
 
 function ProfileSchema_v2.getSea(seaId: number): SeaDef

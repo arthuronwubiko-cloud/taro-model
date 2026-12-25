@@ -445,32 +445,69 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         f"missing={missing_2c}, hooks={hooks_ok}, poolLeaks={pool_leak_hits}",
     )
 
-    # 2n. Checkpoint 3: 8 Equal-Odds Races, Tri-Tag Resonance, 135-stud Presence Suppression, 12 Sealed Artifacts & 6 Boss Archetypes
+    # 2n. Checkpoint 3: 8 Equal-Odds Races, Tri-Tag Resonance, 135-stud Presence Suppression, 12 Sealed Relics & 6 Boss Archetypes
     cp3_paths = [
         SRC_ROOT / "shared" / "RaceRegistry.luau",
+        SRC_ROOT / "shared" / "SealedRelicRegistry.luau",
         SRC_ROOT / "shared" / "SealedArtifactRegistry.luau",
         SRC_ROOT / "shared" / "BossArchetypeConfig.luau",
         SRC_ROOT / "server" / "PresenceSuppressionService.luau",
     ]
     missing_3 = [p.name for p in cp3_paths if not p.exists()]
     race_txt = (SRC_ROOT / "shared" / "RaceRegistry.luau").read_text(encoding="utf-8") if cp3_paths[0].exists() else ""
-    art_txt = (SRC_ROOT / "shared" / "SealedArtifactRegistry.luau").read_text(encoding="utf-8") if cp3_paths[1].exists() else ""
-    boss_txt = (SRC_ROOT / "shared" / "BossArchetypeConfig.luau").read_text(encoding="utf-8") if cp3_paths[2].exists() else ""
-    sup_txt = (SRC_ROOT / "server" / "PresenceSuppressionService.luau").read_text(encoding="utf-8") if cp3_paths[3].exists() else ""
+    rel_txt = (SRC_ROOT / "shared" / "SealedRelicRegistry.luau").read_text(encoding="utf-8") if cp3_paths[1].exists() else ""
+    art_alias_txt = (SRC_ROOT / "shared" / "SealedArtifactRegistry.luau").read_text(encoding="utf-8") if cp3_paths[2].exists() else ""
+    boss_txt = (SRC_ROOT / "shared" / "BossArchetypeConfig.luau").read_text(encoding="utf-8") if cp3_paths[3].exists() else ""
+    sup_txt = (SRC_ROOT / "server" / "PresenceSuppressionService.luau").read_text(encoding="utf-8") if cp3_paths[4].exists() else ""
     rem_txt = (SRC_ROOT / "shared" / "Remotes.luau").read_text(encoding="utf-8") if (SRC_ROOT / "shared" / "Remotes.luau").exists() else ""
     race_ok = "REROLL_TAROT_COST = 150" in race_txt and len(re.findall(r'families\s*=\s*\{', race_txt)) == 8
-    vendor_cnt = len(re.findall(r'sourceType\s*=\s*"Vendor"', art_txt))
-    phenom_cnt = len(re.findall(r'sourceType\s*=\s*"Phenomenon"', art_txt))
-    art_ok = (vendor_cnt == 6 and phenom_cnt == 6)
+    boss_drop_cnt = len(re.findall(r'sourceType\s*=\s*"Boss(?:Drop|OrBazaar)"', rel_txt))
+    bazaar_cnt = len(re.findall(r'sourceType\s*=\s*"BossOrBazaar"', rel_txt))
+    art_ok = (boss_drop_cnt == 12 and bazaar_cnt == 2 and "SealedRelicRegistry" in art_alias_txt)
     boss_arch_cnt = len(re.findall(r'titleBadge\s*=\s*"\[', boss_txt))
     boss_isl_cnt = len(re.findall(r'^\s*\[\d+\]\s*=\s*"[A-Za-z]+"', boss_txt, re.MULTILINE))
     boss_ok = (boss_arch_cnt == 6 and boss_isl_cnt == 20)
     sup_ok = "SUPPRESSION_RANGE = 135" in sup_txt and "areAllies" in sup_txt and "areMutualAllies" in sup_txt
     rem_ok = '"RaceArtifactAction"' in rem_txt
     record(
-        "Checkpoint 3 (8 Races/150T, 12 Artifacts 6+6, 6 Boss Archetypes #1-#20, 135-stud Suppression, RaceArtifactAction)",
+        "Checkpoint 3 (8 Races/150T, 12 Relics 12/2 + Alias, 6 Boss Archetypes #1-#20, 135-stud Suppression, RaceArtifactAction)",
         len(missing_3) == 0 and race_ok and art_ok and boss_ok and sup_ok and rem_ok,
-        f"missing={missing_3}, raceOk={race_ok}, art={vendor_cnt}+{phenom_cnt}, boss={boss_arch_cnt}/{boss_isl_cnt}, sup={sup_ok}, remote={rem_ok}",
+        f"missing={missing_3}, raceOk={race_ok}, relics={boss_drop_cnt}/{bazaar_cnt}, boss={boss_arch_cnt}/{boss_isl_cnt}, sup={sup_ok}, remote={rem_ok}",
+    )
+
+    # 2o. Checkpoint 3B: 60 Boss Accessories, 12 Sealed Relics (Pity 8), ItemEffectCatalog, EquipmentStatAggregator Caps, Tooltip UI, 0.5x Potion Rates & ItemAction
+    cp3b_paths = [
+        SRC_ROOT / "shared" / "BossAccessoryRegistry.luau",
+        SRC_ROOT / "shared" / "SealedRelicRegistry.luau",
+        SRC_ROOT / "shared" / "ItemEffectCatalog.luau",
+        SRC_ROOT / "shared" / "EquipmentStatAggregator.luau",
+        SRC_ROOT / "client" / "ItemTooltipComponent.luau",
+        SRC_ROOT / "shared" / "PotionRegistry.luau",
+    ]
+    missing_3b = [p.name for p in cp3b_paths if not p.exists()]
+    bacc_txt = cp3b_paths[0].read_text(encoding="utf-8") if cp3b_paths[0].exists() else ""
+    cat_txt = cp3b_paths[2].read_text(encoding="utf-8") if cp3b_paths[2].exists() else ""
+    agg_txt = cp3b_paths[3].read_text(encoding="utf-8") if cp3b_paths[3].exists() else ""
+    tip_txt = cp3b_paths[4].read_text(encoding="utf-8") if cp3b_paths[4].exists() else ""
+    pot_txt = cp3b_paths[5].read_text(encoding="utf-8") if cp3b_paths[5].exists() else ""
+    s1_cnt = len(re.findall(r'def\(\d+,\s*"acc_[^"]+",\s*"[^"]+",\s*1,', bacc_txt))
+    s2_cnt = len(re.findall(r'def\(\d+,\s*"acc_[^"]+",\s*"[^"]+",\s*2,', bacc_txt))
+    s3_cnt = len(re.findall(r'def\(\d+,\s*"acc_[^"]+",\s*"[^"]+",\s*3,', bacc_txt))
+    bacc_ok = (s1_cnt == 26 and s2_cnt == 17 and s3_cnt == 17)
+    rel_pity_ok = len(re.findall(r'hardPityKills\s*=\s*8\b', rel_txt)) == 12
+    agg_ok = (
+        "GLOBAL_COOLDOWN_REDUCTION_CAP = 0.28" in agg_txt
+        and "GLOBAL_DAMAGE_RESISTANCE_CAP = 0.45" in agg_txt
+        and "GLOBAL_BONUS_INSTINCT_DODGES_CAP = 4" in agg_txt
+    )
+    tip_ok = "TextStrokeTransparency = 1" in tip_txt and "Enum.ApplyStrokeMode.Border" in tip_txt
+    pot_ok = "bossDropBaseRate = 0.225" in pot_txt and "BOSS_CONSOLATION_CHAR_CHANCE = 0.50" in pot_txt
+    cat_ok = "validateCompleteness" in cat_txt and "BossAccessories = 60" in cat_txt and "Slot3Weapons = 40" in cat_txt
+    item_rem_ok = '"ItemAction"' in rem_txt
+    record(
+        "Checkpoint 3B (60 BossAcc 26+17+17, 12 Relics Pity 8, Catalog, Aggregator Caps, Tooltip UI, 0.5x Potions, ItemAction)",
+        len(missing_3b) == 0 and bacc_ok and rel_pity_ok and agg_ok and tip_ok and pot_ok and cat_ok and item_rem_ok,
+        f"missing={missing_3b}, acc={s1_cnt}+{s2_cnt}+{s3_cnt}, relPity={rel_pity_ok}, agg={agg_ok}, tip={tip_ok}, pot={pot_ok}, cat={cat_ok}, rem={item_rem_ok}",
     )
 
 
