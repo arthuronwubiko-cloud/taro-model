@@ -247,6 +247,33 @@ function PlayerDataService.getSession(player: Player): RuntimeSession?
 end
 
 -- Attach PBR weapon or 100 V| Tingen Harbor Grapple to player's own R15/R6 Roblox avatar hand
+local function addWeaponPart(model: Model, handle: BasePart, name: string, size: Vector3, localOffset: CFrame, color: Color3, mat: Enum.Material, shape: Enum.PartType?, isWedge: boolean?): BasePart
+	local p: BasePart
+	if isWedge then
+		p = Instance.new("WedgePart")
+	else
+		local bp = Instance.new("Part")
+		if shape then bp.Shape = shape end
+		p = bp
+	end
+	p.Name = name
+	p.Size = size
+	p.Color = color
+	p.Material = mat
+	p.CanCollide = false
+	p.Massless = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.CFrame = handle.CFrame * localOffset
+	p.Parent = model
+
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = handle
+	w.Part1 = p
+	w.Parent = p
+	return p
+end
+
 function PlayerDataService.attachSlot3Model(player: Player)
 	local session = sessions[player]
 	local char = player.Character
@@ -268,39 +295,103 @@ function PlayerDataService.attachSlot3Model(player: Player)
 	local isHakiCoated = session.busoActive and session.profile.busoHakiStage >= 1
 	local isGrapple = (session.profile.equippedWeapon == TingenHarborGrapple.id and session.profile.ownedGrapple)
 
+	-- CRITICAL: Position & orient handle in the player's hand FIRST before welding any sub-parts!
+	local handOffset = if hand.Name == "RightHand"
+		then CFrame.new(0, -0.15, -0.35) * CFrame.Angles(math.rad(-10), 0, 0)
+		else CFrame.new(0, -0.95, -0.35) * CFrame.Angles(math.rad(-10), 0, 0)
+
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
 	handle.CanCollide = false
 	handle.Massless = true
-	handle.Material = Enum.Material.Metal
+	handle.TopSurface = Enum.SurfaceType.Smooth
+	handle.BottomSurface = Enum.SurfaceType.Smooth
+	handle.CFrame = hand.CFrame * handOffset
 
 	if isGrapple then
-		handle.Size = Vector3.new(0.65, 0.55, 1.1)
-		handle.Color = if isHakiCoated then Color3.fromRGB(22, 20, 30) else TingenHarborGrapple.gauntletColor
+		-- Sculpted Victorian Tingen Harbor Grapple (Gunmetal forearm housing + brass spool + 3-prong claw)
+		handle.Size = Vector3.new(0.55, 0.50, 1.25)
+		handle.Color = if isHakiCoated then Color3.fromRGB(22, 18, 32) else TingenHarborGrapple.gauntletColor
+		handle.Material = Enum.Material.Metal
+		handle.Parent = model
+
+		local spool = addWeaponPart(model, handle, "BrassSpool", Vector3.new(0.45, 0.68, 0.68), CFrame.new(0, 0.25, 0.1), TingenHarborGrapple.spoolAccentColor, Enum.Material.Metal, Enum.PartType.Cylinder)
+		spool.Reflectance = 0.2
+		addWeaponPart(model, handle, "Barrel", Vector3.new(0.32, 0.32, 0.85), CFrame.new(0, 0.05, -0.95), Color3.fromRGB(48, 52, 62), Enum.Material.Metal)
+		for _, ang in ipairs({ 0, 120, 240 }) do
+			local prongCF = CFrame.new(0, 0.05, -1.45) * CFrame.Angles(0, 0, math.rad(ang)) * CFrame.new(0, 0.24, -0.25) * CFrame.Angles(math.rad(28), 0, 0)
+			addWeaponPart(model, handle, "ClawProng", Vector3.new(0.10, 0.14, 0.55), prongCF, if isHakiCoated then Color3.fromRGB(32, 18, 48) else Color3.fromRGB(205, 214, 228), Enum.Material.Metal, nil, true)
+		end
 	else
 		local wpn = WeaponsCatalog.getWeapon(session.profile.equippedWeapon)
-		handle.Size = Vector3.new(0.28, 0.28, 1.0)
-		handle.Color = wpn.accentColor
+		local idLower = string.lower(wpn.id)
+		local catLower = string.lower(wpn.category or "sword")
+		local bladeCol = if isHakiCoated then Color3.fromRGB(24, 18, 36) else wpn.bladeColor
+		local bladeMat = if wpn.glowing or isHakiCoated then Enum.Material.Neon else Enum.Material.Metal
+		local guardCol = if isHakiCoated then Color3.fromRGB(48, 26, 78) else wpn.accentColor
+		local len = math.clamp(wpn.bladeLength or 3.4, 2.4, 5.8)
 
-		local blade = Instance.new("Part")
-		blade.Name = "Blade"
-		blade.Size = Vector3.new(0.18, 0.34, wpn.bladeLength)
-		blade.Color = if isHakiCoated then Color3.fromRGB(24, 18, 34) else wpn.bladeColor
-		blade.Material = if wpn.glowing or isHakiCoated then Enum.Material.Neon else Enum.Material.Metal
-		blade.CanCollide = false
-		blade.Massless = true
-		blade.CFrame = handle.CFrame * CFrame.new(0, 0, -0.55 - wpn.bladeLength * 0.5)
-		blade.Parent = model
+		handle.Size = Vector3.new(0.22, 0.24, 1.05)
+		handle.Color = Color3.fromRGB(72, 46, 30)
+		handle.Material = Enum.Material.Fabric
+		handle.Parent = model
 
-		local bw = Instance.new("WeldConstraint")
-		bw.Part0 = handle
-		bw.Part1 = blade
-		bw.Parent = blade
+		-- Metallic Pommel Cap
+		addWeaponPart(model, handle, "Pommel", Vector3.new(0.34, 0.34, 0.26), CFrame.new(0, 0, 0.58), guardCol, Enum.Material.Metal)
+
+		if string.find(idLower, "gauntlet") or string.find(idLower, "claw") or catLower == "fists" then
+			-- Sculpted Armored Gauntlet + 3 Razor Claws
+			addWeaponPart(model, handle, "Bracer", Vector3.new(0.72, 0.65, 1.15), CFrame.new(0, 0.05, 0.1), bladeCol, Enum.Material.Metal)
+			addWeaponPart(model, handle, "KnuckleGuard", Vector3.new(0.76, 0.26, 0.36), CFrame.new(0, 0.12, -0.52), guardCol, Enum.Material.Metal)
+			for _, xOff in ipairs({ -0.22, 0, 0.22 }) do
+				addWeaponPart(model, handle, "RazorClaw", Vector3.new(0.08, 0.18, 1.25), CFrame.new(xOff, 0.08, -1.25) * CFrame.Angles(math.rad(-8), 0, 0), bladeCol, bladeMat, nil, true)
+			end
+		elseif string.find(idLower, "mace") or string.find(idLower, "hammer") then
+			-- Sculpted War Mace / Warhammer (Long braced shaft + heavy forged head + spikes)
+			addWeaponPart(model, handle, "Shaft", Vector3.new(0.22, 0.22, len * 0.78), CFrame.new(0, 0, -0.45 - len * 0.39), Color3.fromRGB(84, 58, 38), Enum.Material.Wood)
+			local headZ = -0.45 - len * 0.78
+			addWeaponPart(model, handle, "MaceHead", Vector3.new(1.15, 1.15, 1.15), CFrame.new(0, 0, headZ), bladeCol, bladeMat, Enum.PartType.Ball)
+			addWeaponPart(model, handle, "MaceRing", Vector3.new(1.35, 0.28, 1.35), CFrame.new(0, 0, headZ), guardCol, Enum.Material.Metal)
+		elseif string.find(idLower, "bisento") or string.find(idLower, "polearm") or string.find(idLower, "spear") or string.find(idLower, "cane") or string.find(idLower, "pipe") then
+			-- Sculpted Polearm / Bisento / Soul Cane / Pipe
+			addWeaponPart(model, handle, "PoleShaft", Vector3.new(0.20, 0.20, len * 0.95), CFrame.new(0, 0, -0.35 - len * 0.40), guardCol, Enum.Material.Metal)
+			local tipZ = -0.35 - len * 0.85
+			addWeaponPart(model, handle, "Collar", Vector3.new(0.42, 0.42, 0.35), CFrame.new(0, 0, tipZ + 0.3), guardCol, Enum.Material.Metal)
+			if string.find(idLower, "cane") then
+				addWeaponPart(model, handle, "SoulOrb", Vector3.new(0.75, 0.75, 0.75), CFrame.new(0, 0, tipZ - 0.35), bladeCol, Enum.Material.Neon, Enum.PartType.Ball)
+			else
+				addWeaponPart(model, handle, "GlaiveBlade", Vector3.new(0.14, 0.56, 1.65), CFrame.new(0, 0.14, tipZ - 0.75), bladeCol, bladeMat)
+				addWeaponPart(model, handle, "GlaiveTip", Vector3.new(0.14, 0.56, 0.65), CFrame.new(0, 0.14, tipZ - 1.90) * CFrame.Angles(0, math.rad(180), 0), bladeCol, bladeMat, nil, true)
+			end
+		else
+			-- Sculpted Sword / Katana / Greatsword (Crossguard + Steel Blade + Edge Trim + Pointed Wedge Tip!)
+			local isKatana = string.find(idLower, "katana") ~= nil or string.find(idLower, "wano") ~= nil
+			local isGreat = string.find(idLower, "great") ~= nil or len >= 4.4
+			local bladeW = if isGreat then 0.16 else 0.10
+			local bladeH = if isGreat then 0.58 elseif isKatana then 0.28 else 0.36
+
+			-- Crossguard / Katana Tsuba
+			if isKatana then
+				addWeaponPart(model, handle, "Tsuba", Vector3.new(0.62, 0.62, 0.14), CFrame.new(0, 0, -0.55), guardCol, Enum.Material.Metal)
+			else
+				addWeaponPart(model, handle, "Crossguard", Vector3.new(0.28, 1.15, 0.22), CFrame.new(0, 0, -0.55), guardCol, Enum.Material.Metal)
+			end
+
+			-- Main Metallic Blade Body
+			local mainLen = len * 0.82
+			local mainBlade = addWeaponPart(model, handle, "Blade", Vector3.new(bladeW, bladeH, mainLen), CFrame.new(0, 0, -0.64 - mainLen * 0.5), bladeCol, bladeMat)
+			mainBlade.Reflectance = if isHakiCoated then 0.05 else 0.28
+
+			-- Razor Edge Highlight Strip
+			addWeaponPart(model, handle, "BladeEdge", Vector3.new(bladeW + 0.02, bladeH * 0.26, mainLen * 0.96), CFrame.new(0, -bladeH * 0.38, -0.64 - mainLen * 0.5), if isHakiCoated then Color3.fromRGB(168, 86, 255) else Color3.fromRGB(238, 244, 255), Enum.Material.SmoothPlastic)
+
+			-- Pointed Wedge Tip
+			local tipLen = len * 0.22
+			local tip = addWeaponPart(model, handle, "BladeTip", Vector3.new(bladeW, bladeH, tipLen), CFrame.new(0, 0, -0.64 - mainLen - tipLen * 0.5) * CFrame.Angles(0, math.rad(180), 0), bladeCol, bladeMat, nil, true)
+			tip.Reflectance = if isHakiCoated then 0.05 else 0.28
+		end
 	end
 
-	handle.Parent = model
-	local offset = if hand.Name == "RightHand" then CFrame.new(0, -0.2, -0.4) else CFrame.new(0, -1.0, -0.45)
-	handle.CFrame = hand.CFrame * offset
 	local gw = Instance.new("WeldConstraint")
 	gw.Part0 = hand
 	gw.Part1 = handle
@@ -470,10 +561,22 @@ local function teleportToHomeAnchor(player: Player, character: Model)
 	if homeIsl then
 		local spawnPos = Islands.getHomeSpawnPosition(homeIsl)
 		pcall(function()
-			player:RequestStreamAroundAsync(spawnPos, 3)
+			player:RequestStreamAroundAsync(spawnPos, 4)
 		end)
+		local hrp = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local lookTarget = Vector3.new(homeIsl.center.X, spawnPos.Y, homeIsl.center.Z)
-		character:PivotTo(CFrame.lookAt(spawnPos, lookTarget))
+		if hrp then
+			hrp.Anchored = true
+			character:PivotTo(CFrame.lookAt(spawnPos, lookTarget))
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			task.delay(0.55, function()
+				if hrp and hrp.Parent then
+					hrp.Anchored = false
+				end
+			end)
+		else
+			character:PivotTo(CFrame.lookAt(spawnPos, lookTarget))
+		end
 	end
 end
 

@@ -772,8 +772,13 @@ function WorldBuilder.build()
 		defaultSpawn.Position = Vector3.new(0, -180, 0)
 	end
 
-	local world = Instance.new("Folder")
+	-- TarosWorld MUST be a Model with ModelStreamingMode = Persistent directly under Workspace
+	-- so Roblox NEVER streams out any island even if Studio has StreamingEnabled = true!
+	local world = Instance.new("Model")
 	world.Name = "TarosWorld"
+	pcall(function()
+		world.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	end)
 	world.Parent = Workspace
 
 	-- Clear old smooth terrain before sculpting fresh First Sea beaches & hills
@@ -782,8 +787,15 @@ function WorldBuilder.build()
 		terrain:Clear()
 	end)
 
-	-- Build all 21 Permanent Islands (#0..#20) as Persistent Models so they NEVER stream out!
-	for _, isl in ipairs(Islands.LIST) do
+	-- Build Island #1 (Starter Spawn) and #0 (Center Hub) FIRST, then #2..#20
+	local orderedIslands: { Islands.IslandDef } = {}
+	if Islands.LIST[2] then table.insert(orderedIslands, Islands.LIST[2]) end -- #1 Tethered Docks of Tingen
+	if Islands.LIST[1] then table.insert(orderedIslands, Islands.LIST[1]) end -- #0 Sanctuary of the Tarot
+	for i = 3, #Islands.LIST do
+		table.insert(orderedIslands, Islands.LIST[i])
+	end
+
+	for buildIdx, isl in ipairs(orderedIslands) do
 		local folder = Instance.new("Model")
 		folder.Name = string.format("Island_%02d_%s", isl.index, isl.id)
 		pcall(function()
@@ -791,25 +803,30 @@ function WorldBuilder.build()
 		end)
 		folder.Parent = world
 
-		-- Real Roblox Smooth Terrain beach base + rolling grass/rock hills (Blox Fruits / King Legacy feel!)
-		pcall(function()
-			local tMat = if isl.index == 14 then Enum.Material.Snow
-				elseif isl.index == 7 then Enum.Material.Sand
-				elseif isl.index == 13 or isl.index == 19 then Enum.Material.Basalt
-				elseif isl.index == 0 or isl.index == 5 or isl.index == 20 then Enum.Material.Limestone
-				else Enum.Material.Grass
-			terrain:FillCylinder(CFrame.new(isl.center + Vector3.new(0, -3.5, 0)), 7, isl.radius * 1.04, Enum.Material.Sand)
-			terrain:FillCylinder(CFrame.new(isl.center + Vector3.new(0, -0.5, 0)), 4.5, isl.radius * 0.88, tMat)
-			-- Organic terrain hill mounds on the back half of each island
-			local toCenter = Vector3.new(-isl.center.X, 0, -isl.center.Z)
-			local dockDir = if toCenter.Magnitude > 1 then toCenter.Unit else Vector3.new(0, 0, -1)
-			local backDir = -dockDir
-			local rightDir = Vector3.new(-dockDir.Z, 0, dockDir.X)
-			if isl.index > 0 then
-				terrain:FillBall(isl.center + backDir * (isl.radius * 0.48) + rightDir * (isl.radius * 0.48) + Vector3.new(0, 6, 0), isl.radius * 0.24, Enum.Material.Rock)
-				terrain:FillBall(isl.center + backDir * (isl.radius * 0.48) - rightDir * (isl.radius * 0.48) + Vector3.new(0, 6, 0), isl.radius * 0.24, Enum.Material.Rock)
-			end
-		end)
+		-- Real Roblox Smooth Terrain beach base + rolling grass/rock hills (safely within ±15,000 stud terrain bounds)
+		if math.abs(isl.center.X) < 15000 and math.abs(isl.center.Z) < 15000 then
+			pcall(function()
+				local tMat = if isl.index == 14 then Enum.Material.Snow
+					elseif isl.index == 7 then Enum.Material.Sand
+					elseif isl.index == 13 or isl.index == 19 then Enum.Material.Basalt
+					elseif isl.index == 0 or isl.index == 5 or isl.index == 20 then Enum.Material.Limestone
+					else Enum.Material.Grass
+				terrain:FillCylinder(CFrame.new(isl.center + Vector3.new(0, -3.5, 0)), 7, isl.radius * 1.04, Enum.Material.Sand)
+				terrain:FillCylinder(CFrame.new(isl.center + Vector3.new(0, -0.5, 0)), 4.5, isl.radius * 0.88, tMat)
+				local toCenter = Vector3.new(-isl.center.X, 0, -isl.center.Z)
+				local dockDir = if toCenter.Magnitude > 1 then toCenter.Unit else Vector3.new(0, 0, -1)
+				local backDir = -dockDir
+				local rightDir = Vector3.new(-dockDir.Z, 0, dockDir.X)
+				if isl.index > 0 then
+					terrain:FillBall(isl.center + backDir * (isl.radius * 0.48) + rightDir * (isl.radius * 0.48) + Vector3.new(0, 6, 0), isl.radius * 0.24, Enum.Material.Rock)
+					terrain:FillBall(isl.center + backDir * (isl.radius * 0.48) - rightDir * (isl.radius * 0.48) + Vector3.new(0, 6, 0), isl.radius * 0.24, Enum.Material.Rock)
+				end
+			end)
+		end
+
+		if buildIdx > 2 and buildIdx % 4 == 0 then
+			task.wait()
+		end
 
 		-- Organic non-square coastline sculpting (plus multi-part split-gorge / chained islets)
 		if isl.shape == "SplitGorge" then

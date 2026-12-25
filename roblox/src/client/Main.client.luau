@@ -341,4 +341,64 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
+-- Procedural R15 & R6 Swimming Limb Animation (arms stroke, legs kick, torso pitches forward while swimming)
+RunService.Stepped:Connect(function()
+	if not isSwimming then return end
+	local ch = player.Character
+	local hum = if ch then ch:FindFirstChildOfClass("Humanoid") else nil
+	if not ch or not hum or hum.Health <= 0 then return end
+
+	local t = os.clock()
+	local moving = hum.MoveDirection.Magnitude > 0.08
+	local freq = if moving then 6.5 else 2.6
+	local stroke = math.sin(t * freq)
+	local oppStroke = math.sin(t * freq + math.pi)
+	local kick = math.sin(t * (freq * 1.4))
+
+	-- Pitch torso forward while swimming (R15 LowerTorso.Root or R6 HumanoidRootPart.RootJoint)
+	local lowerTorso = ch:FindFirstChild("LowerTorso")
+	local r15Root = if lowerTorso then lowerTorso:FindFirstChild("Root") else nil
+	local hrp = ch:FindFirstChild("HumanoidRootPart")
+	local r6Root = if hrp then hrp:FindFirstChild("RootJoint") else nil
+	local pitchRad = if moving then math.rad(-52) else math.rad(-14)
+	if r15Root and r15Root:IsA("Motor6D") then
+		r15Root.Transform = CFrame.Angles(pitchRad, 0, math.sin(t * freq) * 0.08)
+	elseif r6Root and r6Root:IsA("Motor6D") then
+		r6Root.Transform = CFrame.Angles(pitchRad, 0, math.sin(t * freq) * 0.08)
+	end
+
+	-- Animate R15 Shoulders & Hips (or R6 Torso joints)
+	local function applyMotor(partName: string, motorName: string, cf: CFrame)
+		local part = ch:FindFirstChild(partName)
+		local m = if part then part:FindFirstChild(motorName) else nil
+		if m and m:IsA("Motor6D") then
+			m.Transform = cf
+		end
+	end
+
+	if moving then
+		-- Freestyle swimming arm strokes & flutter kicks
+		applyMotor("RightUpperArm", "RightShoulder", CFrame.Angles(math.rad(135) + stroke * 0.95, 0, math.rad(18)))
+		applyMotor("LeftUpperArm", "LeftShoulder", CFrame.Angles(math.rad(135) + oppStroke * 0.95, 0, math.rad(-18)))
+		applyMotor("RightUpperLeg", "RightHip", CFrame.Angles(math.rad(-25) + kick * 0.45, 0, 0))
+		applyMotor("LeftUpperLeg", "LeftHip", CFrame.Angles(math.rad(-25) - kick * 0.45, 0, 0))
+		-- R6 fallback
+		applyMotor("Torso", "Right Shoulder", CFrame.Angles(0, 0, math.rad(120) + stroke * 0.85))
+		applyMotor("Torso", "Left Shoulder", CFrame.Angles(0, 0, math.rad(-120) - oppStroke * 0.85))
+		applyMotor("Torso", "Right Hip", CFrame.Angles(0, 0, kick * 0.45))
+		applyMotor("Torso", "Left Hip", CFrame.Angles(0, 0, -kick * 0.45))
+	else
+		-- Treading water idle motion
+		applyMotor("RightUpperArm", "RightShoulder", CFrame.Angles(math.rad(25) + stroke * 0.28, 0, math.rad(42) + stroke * 0.25))
+		applyMotor("LeftUpperArm", "LeftShoulder", CFrame.Angles(math.rad(25) + stroke * 0.28, 0, math.rad(-42) - stroke * 0.25))
+		applyMotor("RightUpperLeg", "RightHip", CFrame.Angles(kick * 0.28, 0, 0))
+		applyMotor("LeftUpperLeg", "LeftHip", CFrame.Angles(-kick * 0.28, 0, 0))
+		-- R6 fallback
+		applyMotor("Torso", "Right Shoulder", CFrame.Angles(0, 0, math.rad(35) + stroke * 0.35))
+		applyMotor("Torso", "Left Shoulder", CFrame.Angles(0, 0, math.rad(-35) - stroke * 0.35))
+		applyMotor("Torso", "Right Hip", CFrame.Angles(0, 0, kick * 0.25))
+		applyMotor("Torso", "Left Hip", CFrame.Angles(0, 0, -kick * 0.25))
+	end
+end)
+
 
