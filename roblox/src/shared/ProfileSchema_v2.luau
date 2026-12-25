@@ -73,6 +73,8 @@ export type HorizonFields = {
 	masteryHourglassSecRemaining: number,
 	digestionBuffExpiresAt: number,
 	digestionBuffBonusPct: number,
+	ownedBoats: { [string]: boolean },
+	selectedAmmoType: string,
 }
 
 export type UiThemeId = "VictorianTarotGold" | "HighContrastPvP"
@@ -173,6 +175,8 @@ function ProfileSchema_v2.createDefaultHorizonFields(): HorizonFields
 		masteryHourglassSecRemaining = 0,
 		digestionBuffExpiresAt = 0,
 		digestionBuffBonusPct = 0,
+		ownedBoats = { Ship_Dinghy = true },
+		selectedAmmoType = "Iron",
 	}
 end
 
@@ -212,6 +216,8 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 		target.masteryHourglassSecRemaining = defaults.masteryHourglassSecRemaining
 		target.digestionBuffExpiresAt = defaults.digestionBuffExpiresAt
 		target.digestionBuffBonusPct = defaults.digestionBuffBonusPct
+		target.ownedBoats = defaults.ownedBoats
+		target.selectedAmmoType = defaults.selectedAmmoType
 		return
 	end
 
@@ -470,6 +476,24 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 
 	local rawDigPct = tonumber(raw.digestionBuffBonusPct)
 	target.digestionBuffBonusPct = if rawDigPct and rawDigPct == rawDigPct then math.clamp(rawDigPct, 0, 0.30) else 0
+
+	-- Checkpoint 4: Permanent owned boats (always includes Ship_Dinghy) & selected ammo mode
+	local ownedBoats: { [string]: boolean } = { Ship_Dinghy = true }
+	if typeof(raw.ownedBoats) == "table" then
+		for bid, owned in pairs(raw.ownedBoats) do
+			if typeof(bid) == "string" and bid ~= "" and owned == true then
+				ownedBoats[bid] = true
+			end
+		end
+	end
+	target.ownedBoats = ownedBoats
+
+	local rawAmmo = raw.selectedAmmoType
+	if rawAmmo == "Chain" or rawAmmo == "Grape" then
+		target.selectedAmmoType = rawAmmo
+	else
+		target.selectedAmmoType = "Iron"
+	end
 end
 
 function ProfileSchema_v2.getSea(seaId: number): SeaDef

@@ -17,6 +17,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local CombatStyleRegistry = require(Shared:WaitForChild("CombatStyleRegistry"))
 local Islands = require(Shared:WaitForChild("Islands"))
+local NavalVesselRegistry = require(Shared:WaitForChild("NavalVesselRegistry"))
 local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
 local MobScalingFormula = require(Shared:WaitForChild("MobScalingFormula"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
@@ -1613,28 +1614,81 @@ local function renderStationModal(name: string, meta: any)
 
 	elseif name == "BoatDealer" then
 		local islId = (meta and meta.islandId) or "tingen_docks"
-		modalTitle.Text = "6-TIER BOAT DEALER (VERITS V| & TAROTS 𝕋)"
-		modalSub.Text = "Launch a boat at the dock or open JourneyMap to sail across the 21 islands."
-		for _, b in ipairs(Islands.BOAT_TIERS) do
-			local bTarots = b.tarotPrice or 0
-			local priceStr = if b.veritPrice == 0 and bTarots == 0
-				then "FREE"
-				elseif bTarots > 0 then string.format("%d V| + %d 𝕋", b.veritPrice, bTarots)
-				else string.format("%d V|", b.veritPrice)
+		local ownedBoats = (p and p.ownedBoats) or { Ship_Dinghy = true }
+		local curSea = (p and p.currentSeaId) or 1
+		modalTitle.Text = "NICHE NAVAL SHOWROOM (14 COLLECTOR VESSELS)"
+		modalSub.Text = "Permanent unlocks · 0 V| recall & 0 V| OOC deck repair at every dock."
+
+		local function addSeaHeader(txt: string, col: Color3)
+			local hdr = Instance.new("TextLabel")
+			hdr.Size = UDim2.new(1, -8, 0, 22)
+			hdr.BackgroundTransparency = 1
+			hdr.Font = Enum.Font.GothamBlack
+			hdr.TextSize = 12
+			hdr.TextXAlignment = Enum.TextXAlignment.Left
+			hdr.TextStrokeTransparency = 1
+			hdr.TextColor3 = col
+			hdr.Text = txt
+			hdr.Parent = sc
+		end
+
+		local function addVesselCard(v: any)
+			local isOwned = v.id == "Ship_Dinghy" or ownedBoats[v.id] == true
+			local seaLocked = (not isOwned) and v.seaId > curSea
+			local priceStr = if isOwned
+				then "LAUNCH (0 V|)"
+				elseif seaLocked then string.format("SEA %d HORIZON (%d V|%s)", v.seaId, v.veritPrice, if v.tarotPrice > 0 then string.format(" + %d 𝕋", v.tarotPrice) else "")
+				elseif v.tarotPrice > 0 then string.format("UNLOCK %d V| + %d 𝕋", v.veritPrice, v.tarotPrice)
+				elseif v.veritPrice == 0 then "UNLOCK FREE"
+				else string.format("UNLOCK %d V|", v.veritPrice)
+
+			local armTag = if v.isArmed then string.format("ARMED (%d)", #v.turrets) else "UNARMED"
 			local btn = Instance.new("TextButton")
-			btn.Size = UDim2.new(1, -8, 0, 46)
-			btn.BackgroundColor3 = Color3.fromRGB(28, 42, 62)
-			btn.Font = Enum.Font.GothamBlack
-			btn.TextSize = 13
+			btn.Size = UDim2.new(1, -8, 0, 62)
+			btn.BackgroundColor3 = if isOwned
+				then Color3.fromRGB(26, 56, 48)
+				elseif seaLocked then Color3.fromRGB(34, 30, 42)
+				else Color3.fromRGB(28, 42, 62)
+			btn.BorderSizePixel = 0
+			btn.Font = Enum.Font.GothamBold
+			btn.TextSize = 12
+			btn.TextWrapped = true
+			btn.TextXAlignment = Enum.TextXAlignment.Left
 			btn.TextStrokeTransparency = 1
-			btn.TextColor3 = Color3.fromRGB(232, 246, 255)
-			btn.Text = string.format("%s (%d s/s · %d HP · %d Cannons) — %s", b.name, b.speed, b.maxHullHp, b.cannonPairs * 2, priceStr)
+			btn.TextColor3 = if isOwned then Color3.fromRGB(168, 216, 186) elseif seaLocked then Color3.fromRGB(168, 158, 186) else Color3.fromRGB(214, 216, 216)
+			btn.Text = string.format(
+				"  %s [%s · %d s/s · %d HP · %.0f%% Arm · %d Seats] — %s\n  %s",
+				v.name, armTag, v.speed, v.maxHullHp, v.armorPct * 100, v.seatCount, priceStr, v.kineticFeatureDesc
+			)
 			btn.Parent = sc
 			styleCorner(btn, 6)
+			local st = Instance.new("UIStroke")
+			st.Color = if isOwned then Color3.fromRGB(98, 198, 142) elseif v.tarotPrice > 0 then Color3.fromRGB(204, 172, 82) else Color3.fromRGB(92, 128, 162)
+			st.Thickness = 1
+			st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			st.Parent = btn
+
 			btn.MouseButton1Click:Connect(function()
-				Remotes.getEvent("HarborAction"):FireServer({ action = "SpawnBoat", islandId = islId, boatId = b.id })
-				HudAndMenus.closeModal()
+				if isOwned then
+					Remotes.getEvent("NavalAction"):FireServer({ action = "SpawnBoat", islandId = islId, boatId = v.id })
+					HudAndMenus.closeModal()
+				elseif not seaLocked then
+					Remotes.getEvent("NavalAction"):FireServer({ action = "BuyBoat", islandId = islId, boatId = v.id })
+					HudAndMenus.closeModal()
+				end
 			end)
+		end
+
+		addSeaHeader("FIRST SEA FLEET (9 VESSELS)", Color3.fromRGB(214, 186, 98))
+		for _, v in ipairs(NavalVesselRegistry.getBySea(1)) do
+			addVesselCard(v)
+		end
+		addSeaHeader("SECOND & THIRD SEA HORIZON (5 VESSELS)", Color3.fromRGB(164, 142, 212))
+		for _, v in ipairs(NavalVesselRegistry.getBySea(2)) do
+			addVesselCard(v)
+		end
+		for _, v in ipairs(NavalVesselRegistry.getBySea(3)) do
+			addVesselCard(v)
 		end
 
 	elseif name == "SwordSeller" then

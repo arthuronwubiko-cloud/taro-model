@@ -510,6 +510,41 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         f"missing={missing_3b}, acc={s1_cnt}+{s2_cnt}+{s3_cnt}, relPity={rel_pity_ok}, agg={agg_ok}, tip={tip_ok}, pot={pot_ok}, cat={cat_ok}, rem={item_rem_ok}",
     )
 
+    # 2p. Checkpoint 4: Niche Naval Architecture (14 vessels 9+5 / 5 unarmed + 9 armed, 7 turrets, 3 ammo, 5 weather cells, Gerstner 6-pt + #16 waterfall, EditableMesh fallback, NavalTurretHUD, Remotes)
+    cp4_paths = [
+        SRC_ROOT / "shared" / "NavalTypes.luau",
+        SRC_ROOT / "shared" / "NavalVesselRegistry.luau",
+        SRC_ROOT / "shared" / "SeaWeatherConfig.luau",
+        SRC_ROOT / "shared" / "GerstnerWaveField.luau",
+        SRC_ROOT / "shared" / "ProceduralShipBuilder.luau",
+        SRC_ROOT / "client" / "NavalTurretHUD.luau",
+        SRC_ROOT / "server" / "BoatBuilder.luau",
+    ]
+    missing_4 = [p.name for p in cp4_paths if not p.exists()]
+    nv_txt = cp4_paths[1].read_text(encoding="utf-8") if cp4_paths[1].exists() else ""
+    sw_txt = cp4_paths[2].read_text(encoding="utf-8") if cp4_paths[2].exists() else ""
+    gw_txt = cp4_paths[3].read_text(encoding="utf-8") if cp4_paths[3].exists() else ""
+    psb_txt = cp4_paths[4].read_text(encoding="utf-8") if cp4_paths[4].exists() else ""
+    nhud_txt = cp4_paths[5].read_text(encoding="utf-8") if cp4_paths[5].exists() else ""
+    bb_txt = cp4_paths[6].read_text(encoding="utf-8") if cp4_paths[6].exists() else ""
+    v_ids = re.findall(r'\bid\s*=\s*"(Ship_[^"]+)"', nv_txt)
+    unarmed_cnt = len(re.findall(r'isArmed\s*=\s*false', nv_txt))
+    armed_cnt = len(re.findall(r'isArmed\s*=\s*true', nv_txt))
+    turret_ok = all(k in nv_txt for k in ("GatlingRivet", "OperaCulverin", "SwivelCarbine", "TwinAutocannon", "TeslaRailLance", "ArmillaryMortar", "HarpoonBallista"))
+    ammo_ok = all(k in nv_txt for k in ('"Iron"', '"Chain"', '"Grape"'))
+    weather_ok = all(k in sw_txt for k in ("Calm", "BacklundSquall", "SaltFogVeil", "StormChoirTempest", "AstralMaelstrom"))
+    gw_ok = "--!native" in gw_txt and "sample6PointHull" in gw_txt and "evaluateWaterfallSpline" in gw_txt
+    psb_ok = "CreateEditableMesh" in psb_txt and "MAX_EDITABLE_TRIS = 6500" in psb_txt and "TextStrokeTransparency = 1" in psb_txt
+    nhud_ok = "InputContext" in nhud_txt and "PreRender" in nhud_txt and "TextStrokeTransparency = 1" in nhud_txt
+    bb_clean = "TextStrokeTransparency = 0.4" not in bb_txt
+    cp4_rem_ok = '"NavalAction"' in rem_txt and '"WeatherSync"' in rem_txt
+    record(
+        "Checkpoint 4 (14 Vessels 5U/9A, 7 Turrets, 3 Ammo, 5 Weather, Gerstner 6pt+#16, EditableMesh, NavalTurretHUD, Remotes)",
+        len(missing_4) == 0 and len(v_ids) == 14 and unarmed_cnt == 5 and armed_cnt == 9
+        and turret_ok and ammo_ok and weather_ok and gw_ok and psb_ok and nhud_ok and bb_clean and cp4_rem_ok,
+        f"missing={missing_4}, ships={len(v_ids)}({unarmed_cnt}U/{armed_cnt}A), tur={turret_ok}, ammo={ammo_ok}, w={weather_ok}, gw={gw_ok}, psb={psb_ok}, hud={nhud_ok}, bb={bb_clean}, rem={cp4_rem_ok}",
+    )
+
 
 # ---------------------------------------------------------------------------
 # 3. Cross-File Contract & Security Regression Checks

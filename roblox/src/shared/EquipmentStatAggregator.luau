@@ -59,6 +59,10 @@ export type AggregatedStats = {
 	suppressionPotencyMult: number,
 	selfHpCostPct: number,
 	veritsBonusPct: number,
+	shipHullMult: number,
+	shipSpeedMult: number,
+	cannonDmgMult: number,
+	fogBlurResist: number,
 	capFlags: CapFlags,
 }
 
@@ -106,6 +110,10 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 	local suppressionPotencyMult = 1.0
 	local selfHpCostPct = 0
 	local veritsBonusPct = 0
+	local shipHullBonus = 0
+	local shipSpeedBonus = 0
+	local cannonDmgBonus = 0
+	local fogBlurResist = 0
 
 	-- 1. Boss Accessory (60 Compendium OR 11 Legacy AccessoriesAndPassives)
 	local accId = p.equippedAccessoryId
@@ -149,6 +157,10 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			instinctRadius += ef.instinctRadius or 0
 			m1SpeedDelta += ef.m1Speed or 0
 			veritsBonusPct += ef.veritsBonusPct or 0
+			shipHullBonus += ef.shipHullMult or 0
+			shipSpeedBonus += ef.shipSpeedMult or 0
+			cannonDmgBonus += ef.cannonDmg or 0
+			fogBlurResist += ef.fogBlurResist or 0
 			if ef.suppressionResistMult and ef.suppressionResistMult > 0 then
 				suppressionResistMult *= ef.suppressionResistMult
 			end
@@ -193,6 +205,10 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			instinctRadius += m.instinctRadius or 0
 			m1SpeedDelta += m.m1Speed or 0
 			energyMultDelta += m.energyMult or 0
+			shipHullBonus += (m :: any).shipHullMult or 0
+			shipSpeedBonus += (m :: any).shipSpeedMult or 0
+			cannonDmgBonus += (m :: any).cannonDmg or 0
+			fogBlurResist += (m :: any).fogBlurResist or 0
 		end
 	end
 
@@ -287,6 +303,10 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 		suppressionPotencyMult = math.clamp(suppressionPotencyMult, 0.70, 1.60),
 		selfHpCostPct = math.clamp(selfHpCostPct, 0, 0.05),
 		veritsBonusPct = math.clamp(veritsBonusPct, 0, 0.35),
+		shipHullMult = math.clamp(1.0 + shipHullBonus, 1.0, 1.60),
+		shipSpeedMult = math.clamp(1.0 + shipSpeedBonus, 1.0, 1.45),
+		cannonDmgMult = math.clamp(1.0 + cannonDmgBonus, 1.0, 1.60),
+		fogBlurResist = math.clamp(fogBlurResist, 0.0, 0.85),
 		capFlags = {
 			cdrCapped = rawCdr >= cdrCap - 0.0001,
 			drCapped = rawDr >= drCap - 0.0001,

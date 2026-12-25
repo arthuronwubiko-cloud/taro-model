@@ -1,11 +1,13 @@
 --!strict
--- Boat Runtime Service:
---   * Exports BoatService.init() and BoatService.spawnBoat(tierId, spawnCFrame, owner): Model?
---   * 14-boat hard cap (oldest unowned/non-occupied evicted if full)
---   * 4-point WaveMath buoyancy with clamped pitch/roll (±12° normal, ±3° + +2.5 hover for hasSkyTrenchCrystal)
---   * FireCannon remote handler (1.6s CD, splash radius 10, respects AllyService.canDamage)
---   * BoatRepair Verits repair when out of combat >= 5s
---   * 0 HP eject seats + 6s sink + destroy
+-- Boat Runtime Service (Checkpoint 4 — 14 Bespoke Niche Vessels):
+--   * Permanent profile.ownedBoats unlocks, 0 V| dock launch/recall, 0 V| OOC (5s) deck repair
+--   * 15s sink dock respawn cooldown (zero permanent ship loss)
+--   * 6-point GerstnerWaveField buoyancy + SeaWeatherConfig swell/crosswind + #16 90-deg waterfall spline lock
+--   * EquipmentStatAggregator buffs (shipHullMult, shipSpeedMult, cannonDmgMult)
+--   * Safe-Harbor (Danger 0) PvP shield + Mutual-Ally immunity + open-sea Aura sink rewards
+--   * NavalAction (BuyBoat, SpawnBoat, SwitchAmmo, FireSalvo, FireTurret, RepairHull, ActivatePhaseSlip)
+--   * Solo Helm ripple-salvo + Crew GunnerSeat (+25% haste) + Iron/Chain/Grape ammo + Buso/Pathway infusion
+--   * 200ms LagComp validation + SeaDangerService patrol hull damage routing
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,30 +16,34 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
-local WaveMath = require(Shared:WaitForChild("WaveMath"))
+local NavalVesselRegistry = require(Shared:WaitForChild("NavalVesselRegistry"))
+local GerstnerWaveField = require(Shared:WaitForChild("GerstnerWaveField"))
+local SeaWeatherConfig = require(Shared:WaitForChild("SeaWeatherConfig"))
+local EquipmentStatAggregator = require(Shared:WaitForChild("EquipmentStatAggregator"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local BoatBuilder = require(script.Parent:WaitForChild("BoatBuilder"))
 
 local MAX_BOATS = 14
-local CANNON_COOLDOWN_SEC = 1.6
-local CANNON_SPLASH_RADIUS = 10
-local CANNON_BASE_DAMAGE = 95
-local CANNON_SPEED = 185
-local CANNON_MAX_FLIGHT = 2.6
 local REPAIR_OUT_OF_COMBAT_SEC = 5.0
 local SINK_DURATION_SEC = 6.0
+local SINK_RESPAWN_COOLDOWN_SEC = 15.0
+local PHASE_SLIP_DURATION_SEC = 2.5
+local PHASE_SLIP_COOLDOWN_SEC = 18.0
+local CANNON_GRAVITY = Vector3.new(0, -30, 0)
+local CANNON_MAX_FLIGHT = 2.8
 
 local BoatService = {}
 
 local activeBoats: { Model } = {}
 local lastDriver: { [Model]: Player? } = {}
 local cannonCooldowns: { [number]: number } = {}
+local phaseSlipCooldowns: { [number]: number } = {}
 local boatsFolder: Folder? = nil
 local initialized = false
 local getSessionFn: ((Player) -> any)? = nil
 
-local function getAllyService(): any?
-	local mod = script.Parent:FindFirstChild("AllyService")
+local function lazyService(name: string): any?
+	local mod = script.Parent:FindFirstChild(name)
 	if not mod then
 		return nil
 	end
@@ -48,28 +54,40 @@ local function getAllyService(): any?
 	return nil
 end
 
-local function getEnemyAIServer(): any?
-	local mod = script.Parent:FindFirstChild("EnemyAIServer")
-	if not mod then
-		return nil
+local function notify(player: Player, text: string, color: Color3?)
+	local pds = lazyService("PlayerDataService")
+	if pds and type(pds.notify) == "function" then
+		pds.notify(player, text, color)
+		return
 	end
-	local ok, svc = pcall(require, mod)
-	if ok then
-		return svc
+	local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
+	local toast = remotes and remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
+	if toast then
+		toast:FireClient(player, { text = text, color = color or Color3.fromRGB(214, 186, 98) })
+	end
+end
+
+local function getSession(player: Player): any?
+	if getSessionFn then
+		return getSessionFn(player)
+	end
+	local pds = lazyService("PlayerDataService")
+	if pds and type(pds.getSession) == "function" then
+		return pds.getSession(player)
 	end
 	return nil
 end
 
-local function getPlayerDataService(): any?
-	local mod = script.Parent:FindFirstChild("PlayerDataService")
-	if not mod then
-		return nil
+local function syncPlayer(player: Player)
+	local pds = lazyService("PlayerDataService")
+	if not pds then
+		return
 	end
-	local ok, svc = pcall(require, mod)
-	if ok then
-		return svc
+	if type(pds.syncClient) == "function" then
+		pds.syncClient(player)
+	elseif type(pds.syncPlayer) == "function" then
+		pds.syncPlayer(player)
 	end
-	return nil
 end
 
 local function canDamageTarget(attacker: Player?, target: Instance): boolean
@@ -83,7 +101,7 @@ local function canDamageTarget(attacker: Player?, target: Instance): boolean
 	if targetPlayer == attacker then
 		return false
 	end
-	local allySvc = getAllyService()
+	local allySvc = lazyService("AllyService")
 	if allySvc and type(allySvc.canDamage) == "function" then
 		local ok, allowed = pcall(allySvc.canDamage, attacker, targetPlayer)
 		if ok then
@@ -93,7 +111,7 @@ local function canDamageTarget(attacker: Player?, target: Instance): boolean
 	return true
 end
 
-local function updateHullBillboard(boat: Model, hp: number, maxHp: number, tierName: string)
+local function updateHullBillboard(boat: Model, hp: number, maxHp: number, vesselName: string)
 	local hull = boat.PrimaryPart
 	if not hull then
 		return
@@ -110,36 +128,70 @@ local function updateHullBillboard(boat: Model, hp: number, maxHp: number, tierN
 		if fill then
 			fill.Size = UDim2.new(ratio, 0, 1, 0)
 			fill.BackgroundColor3 = if ratio > 0.5
-				then Color3.fromRGB(82, 212, 128)
-				elseif ratio > 0.25 then Color3.fromRGB(245, 198, 62)
-				else Color3.fromRGB(232, 68, 68)
+				then Color3.fromRGB(78, 198, 122)
+				elseif ratio > 0.25 then Color3.fromRGB(214, 178, 62)
+				else Color3.fromRGB(208, 68, 68)
 		end
 	end
 	local label = bb:FindFirstChild("HpLabel") :: TextLabel?
 	if label then
-		label.Text = string.format("%s %d/%d", tierName, math.max(0, math.floor(hp)), math.floor(maxHp))
+		label.Text = string.format("%s %d/%d", vesselName, math.max(0, math.floor(hp)), math.floor(maxHp))
+		label.TextStrokeTransparency = 1
 	end
 end
 
-local function ejectAllSeats(boat: Model)
+local function ejectAllSeatsSafely(boat: Model)
 	for _, inst in ipairs(boat:GetDescendants()) do
 		if inst:IsA("Seat") or inst:IsA("VehicleSeat") then
 			local occ = inst.Occupant
 			if occ then
 				occ.Sit = false
+				local char = occ.Parent
+				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if hrp and hrp.Position.Y < Islands.OCEAN_Y + 3 then
+					hrp.CFrame = CFrame.new(hrp.Position.X, Islands.OCEAN_Y + 5.5, hrp.Position.Z)
+				end
 			end
 			inst.Disabled = true
 		end
 	end
 end
 
-local function beginSink(boat: Model)
+local function beginSink(boat: Model, attacker: Player?, inSafeHarbor: boolean)
 	if boat:GetAttribute("Sinking") == true then
 		return
 	end
 	boat:SetAttribute("Sinking", true)
 	lastDriver[boat] = nil
-	ejectAllSeats(boat)
+	ejectAllSeatsSafely(boat)
+
+	local ownerId = (boat:GetAttribute("OwnerUserId") :: number?) or 0
+	local vesselId = (boat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy"
+	local vessel = NavalVesselRegistry.get(vesselId)
+
+	-- Record 15s dock respawn cooldown (zero permanent ship loss!)
+	if ownerId ~= 0 then
+		local owner = Players:GetPlayerByUserId(ownerId)
+		if owner then
+			local s = getSession(owner)
+			if s then
+				s.lastShipSinkTime = os.clock()
+			end
+			notify(owner, string.format("%s sunk! Safe recall ready in %ds (0 V| — permanently owned).", vessel.name, SINK_RESPAWN_COOLDOWN_SEC), Color3.fromRGB(214, 152, 76))
+		end
+	end
+
+	-- Open-sea Danger 1+ PvP sink Aura reward
+	if attacker and ownerId ~= 0 and ownerId ~= attacker.UserId and not inSafeHarbor then
+		local atkSession = getSession(attacker)
+		if atkSession and atkSession.profile then
+			local auraReward = if vessel.seaId >= 3 then 4500 elseif vessel.veritPrice >= 32000 then 3000 elseif vessel.veritPrice >= 4000 then 2200 else 1500
+			atkSession.profile.aura = math.min(2500000, (atkSession.profile.aura or 0) + auraReward)
+			atkSession.dirty = true
+			notify(attacker, string.format("NAVAL VICTORY: Sunk %s! +%d Aura", vessel.name, auraReward), Color3.fromRGB(108, 212, 148))
+			syncPlayer(attacker)
+		end
+	end
 
 	local hull = boat.PrimaryPart
 	if hull then
@@ -175,136 +227,273 @@ local function beginSink(boat: Model)
 	end
 end
 
-function BoatService.applyHullDamage(boat: Model, amount: number, attacker: Player?)
-	if boat:GetAttribute("Sinking") == true then
-		return
+function BoatService.applyHullDamage(
+	boat: Model,
+	amount: number,
+	attacker: Player?,
+	isChain: boolean?,
+	_isStorm: boolean?
+): boolean
+	if boat:GetAttribute("Sinking") == true or amount <= 0 then
+		return false
 	end
-	local ownerId = boat:GetAttribute("OwnerUserId") :: number? or 0
-	if attacker and ownerId ~= 0 then
+	local hull = boat.PrimaryPart
+	if not hull then
+		return false
+	end
+
+	-- Phase-Slip evasion (Hornacis Escher-Glass Dhow [Z])
+	local slipUntil = (boat:GetAttribute("PhaseSlipUntil") :: number?) or 0
+	if os.clock() < slipUntil then
+		return false
+	end
+
+	local t = Workspace:GetServerTimeNow()
+	local weather = SeaWeatherConfig.sampleWeatherAt(hull.Position, t)
+	local ownerId = (boat:GetAttribute("OwnerUserId") :: number?) or 0
+
+	if attacker and ownerId ~= 0 and ownerId ~= attacker.UserId then
+		-- Safe-Harbor (Danger 0) PvP Shield
+		if weather.inSafeHarbor then
+			notify(attacker, "Safe Harbor Shield active — sail offshore (Danger 1+) for naval combat!", Color3.fromRGB(118, 198, 214))
+			return false
+		end
 		local owner = Players:GetPlayerByUserId(ownerId)
 		if owner and owner.Character and not canDamageTarget(attacker, owner.Character) then
-			return
+			return false
 		end
 	end
-	local hp = (boat:GetAttribute("HullHp") :: number?) or 0
-	local maxHp = (boat:GetAttribute("MaxHullHp") :: number?) or 100
-	local tierId = (boat:GetAttribute("BoatTierId") :: string?) or "dinghy"
-	local tier = Islands.getBoatTier(tierId)
 
-	local newHp = math.max(0, hp - amount)
+	local vesselId = (boat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy"
+	local vessel = NavalVesselRegistry.get(vesselId)
+	local armorPct = (boat:GetAttribute("ArmorPct") :: number?) or vessel.armorPct
+	local mitigated = math.max(1, amount * (1.0 - math.clamp(armorPct, 0, 0.5)))
+
+	local hp = (boat:GetAttribute("HullHp") :: number?) or 0
+	local maxHp = (boat:GetAttribute("MaxHullHp") :: number?) or vessel.maxHullHp
+	local newHp = math.max(0, hp - mitigated)
 	boat:SetAttribute("HullHp", newHp)
 	boat:SetAttribute("LastDamageTick", os.clock())
-	updateHullBillboard(boat, newHp, maxHp, tier.name)
 
-	if newHp <= 0 then
-		beginSink(boat)
+	if isChain then
+		boat:SetAttribute("RudderSlowUntil", os.clock() + 4.0)
 	end
+
+	updateHullBillboard(boat, newHp, maxHp, vessel.name)
+	if newHp <= 0 then
+		beginSink(boat, attacker, weather.inSafeHarbor)
+	end
+	return true
 end
 
-local function fireCannonBall(attacker: Player?, origin: Vector3, dir: Vector3, sourceBoat: Model?)
-	local ball = Instance.new("Part")
-	ball.Name = "Cannonball"
-	ball.Shape = Enum.PartType.Ball
-	ball.Size = Vector3.new(1.3, 1.3, 1.3)
-	ball.Color = Color3.fromRGB(36, 38, 42)
-	ball.Material = Enum.Material.Metal
-	ball.Anchored = true
-	ball.CanCollide = false
-	ball.CastShadow = false
-	ball.Position = origin
-	ball.Parent = Workspace
-
-	local pos = origin
-	local hullVel = Vector3.zero
-	if sourceBoat and sourceBoat.PrimaryPart then
-		hullVel = sourceBoat.PrimaryPart.AssemblyLinearVelocity
-	end
-	local arcVel = Vector3.new(0, 8, 0)
-	local vel = hullVel + dir.Unit * CANNON_SPEED + arcVel
-	local gravity = Vector3.new(0, -32, 0)
-	local startTick = os.clock()
-
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local exclude: { Instance } = { ball }
-	if sourceBoat then
-		table.insert(exclude, sourceBoat)
-	end
-	if attacker and attacker.Character then
-		table.insert(exclude, attacker.Character)
-	end
-	params.FilterDescendantsInstances = exclude
-
-	local conn: RBXScriptConnection? = nil
-	conn = RunService.Heartbeat:Connect(function(dt: number)
-		if (os.clock() - startTick) >= CANNON_MAX_FLIGHT or not ball.Parent then
-			if conn then conn:Disconnect() end
-			if ball.Parent then ball:Destroy() end
-			return
-		end
-		local step = vel * dt
-		local hit = Workspace:Raycast(pos, step, params)
-		vel += gravity * dt
-		pos += step
-		ball.Position = pos
-
-		if hit or pos.Y <= Islands.OCEAN_Y then
-			if conn then conn:Disconnect() end
-			local impactPos = if hit then hit.Position else pos
-			if ball.Parent then ball:Destroy() end
-
-			-- Visual blast ring (non-vocal)
-			local blast = Instance.new("Part")
-			blast.Name = "CannonSplash"
-			blast.Shape = Enum.PartType.Ball
-			blast.Size = Vector3.new(2, 2, 2)
-			blast.Color = if hit then Color3.fromRGB(255, 168, 64) else Color3.fromRGB(168, 224, 248)
-			blast.Material = Enum.Material.Neon
-			blast.Transparency = 0.25
-			blast.Anchored = true
-			blast.CanCollide = false
-			blast.CastShadow = false
-			blast.Position = impactPos
-			blast.Parent = Workspace
-			task.delay(0.35, function()
-				if blast.Parent then blast:Destroy() end
-			end)
-
-			-- Splash damage to ALL hostile boats within hull-scaled radius
-			for _, otherBoat in ipairs(activeBoats) do
-				if otherBoat ~= sourceBoat and otherBoat.PrimaryPart then
-					local otherTierId = (otherBoat:GetAttribute("BoatTierId") :: string?) or "dinghy"
-					local otherTier = Islands.getBoatTier(otherTierId)
-					local hitRadius = CANNON_SPLASH_RADIUS + math.max(8, otherTier.hullLength * 0.5)
-					local d = (otherBoat.PrimaryPart.Position - impactPos).Magnitude
-					if d <= hitRadius then
-						BoatService.applyHullDamage(otherBoat, CANNON_BASE_DAMAGE, attacker)
+function BoatService.damageBoatsInRadius(center: Vector3, radius: number, amount: number, attacker: Player?): boolean
+	local hitAny = false
+	for _, boat in ipairs(activeBoats) do
+		if boat.Parent and boat.PrimaryPart and boat:GetAttribute("Sinking") ~= true then
+			local ownerId = (boat:GetAttribute("OwnerUserId") :: number?) or 0
+			if not attacker or ownerId ~= attacker.UserId then
+				local vessel = NavalVesselRegistry.get((boat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
+				local hitR = radius + math.max(6, vessel.hullLength * 0.45)
+				if (boat.PrimaryPart.Position - center).Magnitude <= hitR then
+					if BoatService.applyHullDamage(boat, amount, attacker, false, false) then
+						hitAny = true
 					end
 				end
 			end
+		end
+	end
+	return hitAny
+end
 
-			-- Splash damage to ALL valid hostile humanoids in blast radius (deduped by model)
-			local enemyAISvc = getEnemyAIServer()
-			local damagedModels: { [Model]: boolean } = {}
-			for _, inst in ipairs(Workspace:GetPartBoundsInRadius(impactPos, CANNON_SPLASH_RADIUS)) do
-				local m = inst:FindFirstAncestorOfClass("Model")
-				if m and not damagedModels[m] then
-					local hum = m:FindFirstChildOfClass("Humanoid")
-					if hum and hum.Health > 0 and canDamageTarget(attacker, m) then
-						damagedModels[m] = true
-						local enemyInst = if attacker and enemyAISvc and type(enemyAISvc.getEnemyFromModel) == "function"
-							then enemyAISvc.getEnemyFromModel(m)
-							else nil
-						if attacker and enemyInst and type(enemyAISvc.damageEnemy) == "function" then
-							enemyAISvc.damageEnemy(enemyInst, attacker, CANNON_BASE_DAMAGE, "cannon:naval", false, "Cannon")
-						else
-							hum:TakeDamage(CANNON_BASE_DAMAGE)
+local function isPlayerInGunnerSeat(player: Player, boat: Model): boolean
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local seat = hum and hum.SeatPart
+	if seat and seat:IsDescendantOf(boat) and seat:GetAttribute("IsGunnerSeat") == true then
+		return true
+	end
+	return false
+end
+
+local function getSeatedOrNearbyBoat(player: Player): Model?
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local seat = hum and hum.SeatPart
+	if seat then
+		local bm = seat:FindFirstAncestorOfClass("Model")
+		if bm and bm:GetAttribute("BoatTierId") ~= nil then
+			return bm
+		end
+	end
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return nil
+	end
+	local best: Model? = nil
+	local bestD = 52
+	for _, b in ipairs(activeBoats) do
+		if b.Parent and b.PrimaryPart and b:GetAttribute("Sinking") ~= true then
+			local d = (b.PrimaryPart.Position - hrp.Position).Magnitude
+			if d < bestD then
+				bestD = d
+				best = b
+			end
+		end
+	end
+	return best
+end
+
+local function launchTurretProjectile(
+	attacker: Player?,
+	origin: Vector3,
+	dir: Vector3,
+	sourceBoat: Model?,
+	turretId: string,
+	ammoId: string
+)
+	local tDef = NavalVesselRegistry.getTurret(turretId)
+	local ammo = NavalVesselRegistry.getAmmo(ammoId)
+	local session = if attacker then getSession(attacker) else nil
+
+	local cannonMult = if sourceBoat then ((sourceBoat:GetAttribute("CannonDmgMult") :: number?) or 1.0) else 1.0
+	local busoBonus = if session and session.busoActive then 1.15 else 1.0
+	local pathwayBonus = if session and session.profile and session.profile.activePathwayId then 1.10 else 1.0
+	local totalMult = cannonMult * busoBonus * pathwayBonus
+
+	local hullDmg = tDef.baseDamage * ammo.hullDmgMult * totalMult
+	local crewDmg = tDef.baseDamage * ammo.crewDmgMult * totalMult
+	local pellets = math.max(1, tDef.pelletCount + ammo.pelletBonus)
+	local isChain = ammo.id == "Chain"
+	local baseDir = if dir.Magnitude > 0.01 then dir.Unit else Vector3.new(0, 0, -1)
+
+	for pIdx = 1, pellets do
+		local spreadRad = math.rad(ammo.spreadDeg * (if pIdx == 1 then 0.25 else 1.0))
+		local yawJitter = (math.random() - 0.5) * 2 * spreadRad
+		local pitchJitter = (math.random() - 0.5) * spreadRad
+		local shotDir = (CFrame.lookAt(Vector3.zero, baseDir) * CFrame.Angles(pitchJitter, yawJitter, 0)).LookVector
+
+		local ball = Instance.new("Part")
+		ball.Name = "NavalShell_" .. tDef.id
+		ball.Shape = Enum.PartType.Ball
+		ball.Size = if tDef.id == "ArmillaryMortar" then Vector3.new(1.8, 1.8, 1.8) else Vector3.new(1.2, 1.2, 1.2)
+		ball.Color = if tDef.id == "TeslaRailLance" then Color3.fromRGB(78, 194, 214) else ammo.accentColor
+		ball.Material = if tDef.id == "TeslaRailLance" then Enum.Material.Neon else Enum.Material.Metal
+		ball.Anchored = true
+		ball.CanCollide = false
+		ball.CastShadow = false
+		ball.Position = origin
+		ball.Parent = Workspace
+
+		local pos = origin
+		local hullVel = if sourceBoat and sourceBoat.PrimaryPart then sourceBoat.PrimaryPart.AssemblyLinearVelocity else Vector3.zero
+		local arcLift = if tDef.id == "ArmillaryMortar" then 26 else 7
+		local vel = hullVel * 0.35 + shotDir * tDef.projectileSpeed + Vector3.new(0, arcLift, 0)
+		local startTick = os.clock()
+
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		local exclude: { Instance } = { ball }
+		if sourceBoat then table.insert(exclude, sourceBoat) end
+		if attacker and attacker.Character then table.insert(exclude, attacker.Character) end
+		params.FilterDescendantsInstances = exclude
+
+		local conn: RBXScriptConnection? = nil
+		conn = RunService.Heartbeat:Connect(function(dt: number)
+			if (os.clock() - startTick) >= CANNON_MAX_FLIGHT or not ball.Parent then
+				if conn then conn:Disconnect() end
+				if ball.Parent then ball:Destroy() end
+				return
+			end
+			local step = vel * dt
+			local hit = Workspace:Raycast(pos, step, params)
+			vel += CANNON_GRAVITY * dt
+			pos += step
+			ball.Position = pos
+
+			if hit or pos.Y <= Islands.OCEAN_Y then
+				if conn then conn:Disconnect() end
+				local impactPos = if hit then hit.Position else pos
+				if ball.Parent then ball:Destroy() end
+
+				-- Non-vocal impact ring/splash
+				local blast = Instance.new("Part")
+				blast.Name = "NavalSplash"
+				blast.Shape = Enum.PartType.Ball
+				blast.Size = Vector3.new(2.2, 2.2, 2.2)
+				blast.Color = if hit then Color3.fromRGB(214, 152, 68) else Color3.fromRGB(154, 204, 216)
+				blast.Material = Enum.Material.Neon
+				blast.Transparency = 0.32
+				blast.Anchored = true
+				blast.CanCollide = false
+				blast.CastShadow = false
+				blast.Position = impactPos
+				blast.Parent = Workspace
+				task.delay(0.32, function()
+					if blast.Parent then blast:Destroy() end
+				end)
+
+				local splashR = tDef.splashRadius
+				local lagSvc = lazyService("LagCompService")
+
+				-- 1. Damage hostile player vessels
+				for _, otherBoat in ipairs(activeBoats) do
+					if otherBoat ~= sourceBoat and otherBoat.PrimaryPart then
+						local otherVessel = NavalVesselRegistry.get((otherBoat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
+						local hitRadius = splashR + math.max(8, otherVessel.hullLength * 0.5)
+						if (otherBoat.PrimaryPart.Position - impactPos).Magnitude <= hitRadius then
+							BoatService.applyHullDamage(otherBoat, hullDmg / pellets, attacker, isChain, false)
+							if tDef.rudderStallSec > 0 then
+								otherBoat:SetAttribute("RudderSlowUntil", os.clock() + tDef.rudderStallSec)
+							end
+						end
+					end
+				end
+
+				-- 2. Damage humanoid SeaDangerService enemy fleet hulls
+				local sdSvc = lazyService("SeaDangerService")
+				if sdSvc and type(sdSvc.damagePatrolsInRadius) == "function" then
+					sdSvc.damagePatrolsInRadius(impactPos, splashR + 10, hullDmg / pellets, attacker)
+				end
+
+				-- 3. Splash damage to hostile humanoids (200ms LagComp for PvP targets)
+				local enemyAISvc = lazyService("EnemyAIServer")
+				local damagedModels: { [Model]: boolean } = {}
+				for _, inst in ipairs(Workspace:GetPartBoundsInRadius(impactPos, splashR)) do
+					local m = inst:FindFirstAncestorOfClass("Model")
+					if m and not damagedModels[m] then
+						local hum = m:FindFirstChildOfClass("Humanoid")
+						if hum and hum.Health > 0 and canDamageTarget(attacker, m) then
+							local tp = Players:GetPlayerFromCharacter(m)
+							if tp and attacker and lagSvc and type(lagSvc.validateHitSphere) == "function" then
+								local ok, valid = pcall(lagSvc.validateHitSphere, attacker, tp, impactPos, splashR + 6)
+								if ok and not valid then
+									continue
+								end
+							end
+							damagedModels[m] = true
+							local enemyInst = if attacker and enemyAISvc and type(enemyAISvc.getEnemyFromModel) == "function"
+								then enemyAISvc.getEnemyFromModel(m)
+								else nil
+							if attacker and enemyInst and type(enemyAISvc.damageEnemy) == "function" then
+								enemyAISvc.damageEnemy(enemyInst, attacker, crewDmg / pellets, "cannon:naval", false, ammo.name)
+							else
+								hum:TakeDamage(crewDmg / pellets)
+							end
+							if tDef.grapplePull and attacker and attacker.Character and attacker.Character.PrimaryPart then
+								local mRoot = m.PrimaryPart
+								if mRoot and not mRoot.Anchored then
+									local pullDir = (attacker.Character.PrimaryPart.Position - mRoot.Position)
+									if pullDir.Magnitude > 1 then
+										mRoot.AssemblyLinearVelocity = pullDir.Unit * 55 + Vector3.new(0, 14, 0)
+									end
+								end
+							end
 						end
 					end
 				end
 			end
-		end
-	end)
+		end)
+	end
 end
 
 local function handleRepair(player: Player, boat: Model)
@@ -314,50 +503,18 @@ local function handleRepair(player: Player, boat: Model)
 	local hp = (boat:GetAttribute("HullHp") :: number?) or 0
 	local maxHp = (boat:GetAttribute("MaxHullHp") :: number?) or 100
 	if hp >= maxHp then
+		notify(player, "Hull is already at 100% integrity.", Color3.fromRGB(148, 204, 164))
 		return
 	end
 	local lastDmg = (boat:GetAttribute("LastDamageTick") :: number?) or 0
 	if (os.clock() - lastDmg) < REPAIR_OUT_OF_COMBAT_SEC then
-		local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
-		local toast = remotes and remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
-		if toast then
-			toast:FireClient(player, { text = "Cannot repair in combat! Wait 5s after last hit.", color = Color3.fromRGB(255, 168, 86) })
-		end
+		notify(player, "Cannot repair in combat! Wait 5s after last hit.", Color3.fromRGB(214, 152, 76))
 		return
 	end
-
-	local tierId = (boat:GetAttribute("BoatTierId") :: string?) or "dinghy"
-	local tier = Islands.getBoatTier(tierId)
-	local missing = maxHp - hp
-	local cost = math.max(1, math.ceil((missing / 100) * tier.repairCostPer100Hp))
-
-	local pds = getPlayerDataService()
-	local session = if getSessionFn
-		then getSessionFn(player)
-		elseif pds and type(pds.getSession) == "function" then pds.getSession(player)
-		else nil
-	if session and session.profile and type(session.profile.verits) == "number" then
-		if session.profile.verits < cost then
-			local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
-			local toast = remotes and remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
-			if toast then
-				toast:FireClient(player, { text = string.format("Need %d V| to repair hull.", cost), color = Color3.fromRGB(255, 112, 112) })
-			end
-			return
-		end
-		session.profile.verits -= cost
-		session.dirty = true
-		if pds then
-			if type(pds.syncPlayer) == "function" then
-				pds.syncPlayer(player)
-			elseif type(pds.syncClient) == "function" then
-				pds.syncClient(player)
-			end
-		end
-	end
-
+	local vessel = NavalVesselRegistry.get((boat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
 	boat:SetAttribute("HullHp", maxHp)
-	updateHullBillboard(boat, maxHp, maxHp, tier.name)
+	updateHullBillboard(boat, maxHp, maxHp, vessel.name)
+	notify(player, string.format("%s repaired to 100%% (0 V| — Free Deck Repair)!", vessel.name), Color3.fromRGB(108, 212, 148))
 end
 
 local function ensureBoatsFolder(): Folder
@@ -376,8 +533,20 @@ local function ensureBoatsFolder(): Folder
 	return f
 end
 
+local function evictPlayerPreviousBoat(owner: Player?)
+	if not owner then return end
+	for i = #activeBoats, 1, -1 do
+		local b = activeBoats[i]
+		if not b.Parent or b:GetAttribute("OwnerUserId") == owner.UserId then
+			if b.Parent then
+				b:Destroy()
+			end
+			table.remove(activeBoats, i)
+		end
+	end
+end
+
 local function evictOldestBoatIfNeeded()
-	-- Clean dead refs first
 	for i = #activeBoats, 1, -1 do
 		if not activeBoats[i].Parent then
 			table.remove(activeBoats, i)
@@ -391,43 +560,116 @@ local function evictOldestBoatIfNeeded()
 	end
 end
 
+function BoatService.buyVessel(player: Player, boatId: string): (boolean, string)
+	local session = getSession(player)
+	if not session or not session.profile then
+		return false, "Profile unavailable."
+	end
+	local vessel = NavalVesselRegistry.get(boatId)
+	local profile = session.profile
+	profile.ownedBoats = profile.ownedBoats or { Ship_Dinghy = true }
+	profile.ownedBoats.Ship_Dinghy = true
+
+	if profile.ownedBoats[vessel.id] then
+		return true, vessel.name .. " is already permanently owned!"
+	end
+	local curSea = profile.currentSeaId or 1
+	if vessel.seaId > curSea then
+		notify(player, string.format("Unlocks in Sea %d! Reach Sea %d to purchase %s.", vessel.seaId, vessel.seaId, vessel.name), Color3.fromRGB(214, 148, 76))
+		return false, "Sea locked"
+	end
+	if profile.verits < vessel.veritPrice then
+		notify(player, string.format("Need %d V| to unlock %s!", vessel.veritPrice, vessel.name), Color3.fromRGB(208, 92, 92))
+		return false, "Insufficient Verits"
+	end
+	if vessel.tarotPrice > 0 and profile.tarots < vessel.tarotPrice then
+		notify(player, string.format("Need %d Tarots to unlock %s!", vessel.tarotPrice, vessel.name), Color3.fromRGB(208, 92, 92))
+		return false, "Insufficient Tarots"
+	end
+
+	profile.verits -= vessel.veritPrice
+	local tel = lazyService("TelemetryService")
+	if vessel.veritPrice > 0 and tel and type(tel.logEconomy) == "function" then
+		tel.logEconomy(player, "Sink", "Verits", vessel.veritPrice, profile.verits, "Shop", "boat_" .. vessel.id)
+	end
+	if vessel.tarotPrice > 0 then
+		profile.tarots -= vessel.tarotPrice
+		if tel and type(tel.logEconomy) == "function" then
+			tel.logEconomy(player, "Sink", "Tarots", vessel.tarotPrice, profile.tarots, "Shop", "boat_" .. vessel.id)
+		end
+	end
+	profile.ownedBoats[vessel.id] = true
+	session.dirty = true
+
+	if vessel.veritPrice >= 15000 then
+		local titleSvc = lazyService("TitleService")
+		if titleSvc and type(titleSvc.unlock) == "function" then
+			titleSvc.unlock(player, profile, "t071")
+		end
+	end
+	notify(player, string.format("UNLOCKED: %s! Launch & repair free (0 V|) at every dock.", vessel.name), Color3.fromRGB(108, 212, 148))
+	syncPlayer(player)
+	return true, "Unlocked " .. vessel.id
+end
+
 function BoatService.spawnBoat(tierId: string, spawnCFrame: CFrame, owner: Player?): Model?
+	evictPlayerPreviousBoat(owner)
 	evictOldestBoatIfNeeded()
-	local tier = Islands.getBoatTier(tierId)
-	local model = BoatBuilder.buildBoat(tier, spawnCFrame, owner)
+	local vessel = NavalVesselRegistry.get(tierId)
+	local tier = Islands.getBoatTier(vessel.id)
+
+	local maxHp = vessel.maxHullHp
+	local speedMult = 1.0
+	local cannonMult = 1.0
+	local ammoType = "Iron"
+	if owner then
+		local session = getSession(owner)
+		if session and session.profile then
+			local equip = EquipmentStatAggregator.recalculate(session.profile, {
+				isNight = Workspace:GetAttribute("IsNight") == true,
+			})
+			maxHp = math.floor(vessel.maxHullHp * equip.shipHullMult + 0.5)
+			speedMult = equip.shipSpeedMult
+			cannonMult = equip.cannonDmgMult
+			ammoType = session.profile.selectedAmmoType or "Iron"
+		end
+	end
+
+	local model = BoatBuilder.buildBoat(tier, spawnCFrame, owner, maxHp)
+	model:SetAttribute("ShipSpeedMult", speedMult)
+	model:SetAttribute("CannonDmgMult", cannonMult)
+	model:SetAttribute("AmmoType", ammoType)
 	model.Parent = ensureBoatsFolder()
 
-	-- Recompute mass-scaled buoyancy forces once welded & parented in Workspace
 	local spawnedHull = model.PrimaryPart
 	if spawnedHull then
 		local mass = math.max(1, spawnedHull.AssemblyMass)
 		local lv = spawnedHull:FindFirstChild("BuoyancyVelocity") :: LinearVelocity?
-		if lv then
-			lv.MaxForce = math.max(320000, mass * 120)
-		end
+		if lv then lv.MaxForce = math.max(360000, mass * 140) end
 		local align = spawnedHull:FindFirstChild("BuoyancyAlign") :: AlignOrientation?
-		if align then
-			align.MaxTorque = math.max(240000, mass * 220)
-		end
+		if align then align.MaxTorque = math.max(260000, mass * 240) end
 	end
 
-	-- Wire broadside cannon ProximityPrompts
 	for _, inst in ipairs(model:GetDescendants()) do
 		if inst:IsA("ProximityPrompt") then
 			if inst.Name == "FireCannonPrompt" then
 				inst.Triggered:Connect(function(player: Player)
+					local barrel = inst.Parent :: BasePart?
+					if not barrel or not model.PrimaryPart then return end
+					local turretId = (barrel:GetAttribute("TurretArchetype") :: string?) or "OperaCulverin"
+					local tDef = NavalVesselRegistry.getTurret(turretId)
+					local haste = if isPlayerInGunnerSeat(player, model) then 0.75 else 1.0
 					local now = os.clock()
-					local last = cannonCooldowns[player.UserId] or 0
-					if (now - last) < CANNON_COOLDOWN_SEC then
+					if (now - (cannonCooldowns[player.UserId] or 0)) < (tDef.cooldownSec * haste) then
 						return
 					end
 					cannonCooldowns[player.UserId] = now
-					local barrel = inst.Parent :: BasePart?
-					if barrel and model.PrimaryPart then
-						local side = (barrel:GetAttribute("CannonSide") :: number?) or 1
-						local dir = (model.PrimaryPart.CFrame.RightVector * side + Vector3.new(0, 0.14, 0)).Unit
-						fireCannonBall(player, barrel.Position + dir * 2.2, dir, model)
-					end
+					local side = (barrel:GetAttribute("CannonSide") :: number?) or 0
+					local dir = if side ~= 0
+						then (model.PrimaryPart.CFrame.RightVector * side + Vector3.new(0, 0.12, 0)).Unit
+						else (model.PrimaryPart.CFrame.LookVector + Vector3.new(0, 0.12, 0)).Unit
+					local ammo = (model:GetAttribute("AmmoType") :: string?) or "Iron"
+					launchTurretProjectile(player, barrel.Position + dir * 2.4, dir, model, turretId, ammo)
 				end)
 			elseif inst.Name == "BoatRepairPrompt" then
 				inst.Triggered:Connect(function(player: Player)
@@ -441,8 +683,145 @@ function BoatService.spawnBoat(tierId: string, spawnCFrame: CFrame, owner: Playe
 	return model
 end
 
+function BoatService.spawnOwnedBoat(player: Player, boatId: string, islandId: string): (boolean, string)
+	local session = getSession(player)
+	if not session or not session.profile then
+		return false, "Profile unavailable."
+	end
+	local vessel = NavalVesselRegistry.get(boatId)
+	session.profile.ownedBoats = session.profile.ownedBoats or { Ship_Dinghy = true }
+	session.profile.ownedBoats.Ship_Dinghy = true
+
+	if not session.profile.ownedBoats[vessel.id] then
+		notify(player, string.format("Unlock %s first before launching!", vessel.name), Color3.fromRGB(214, 152, 76))
+		return false, "Not owned"
+	end
+
+	local lastSink = session.lastShipSinkTime or 0
+	local rem = SINK_RESPAWN_COOLDOWN_SEC - (os.clock() - lastSink)
+	if rem > 0 then
+		notify(player, string.format("Dock recall recharging (%.1fs after sink)!", rem), Color3.fromRGB(214, 152, 76))
+		return false, "Sink cooldown"
+	end
+
+	local isl = Islands.getById(islandId) or Islands.getByIndex(1)
+	if not isl then
+		return false, "Invalid dock"
+	end
+	BoatService.spawnBoat(vessel.id, CFrame.new(Islands.getBoatSpawnPosition(isl)), player)
+	notify(player, string.format("Launched %s (0 V| Recall) at %s!", vessel.name, isl.name), Color3.fromRGB(108, 206, 214))
+	syncPlayer(player)
+	return true, "Launched " .. vessel.id
+end
+
 function BoatService.getActiveBoats(): { Model }
 	return activeBoats
+end
+
+local function handleFireSalvo(player: Player, aimDir: Vector3?)
+	local boat = getSeatedOrNearbyBoat(player)
+	if not boat or not boat.PrimaryPart or boat:GetAttribute("Sinking") == true then
+		return
+	end
+	local vessel = NavalVesselRegistry.get((boat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
+	if not vessel.isArmed or #vessel.turrets == 0 then
+		notify(player, vessel.name .. " is unarmed!", Color3.fromRGB(214, 176, 98))
+		return
+	end
+	local haste = if isPlayerInGunnerSeat(player, boat) then 0.75 else 1.0
+	local now = os.clock()
+	if (now - (cannonCooldowns[player.UserId] or 0)) < (1.25 * haste) then
+		return
+	end
+	cannonCooldowns[player.UserId] = now
+	local ammo = (boat:GetAttribute("AmmoType") :: string?) or "Iron"
+	local baseDir = if aimDir and aimDir.Magnitude > 0.01 then aimDir.Unit else boat.PrimaryPart.CFrame.LookVector
+	local salvoCount = math.min(4, #vessel.turrets)
+
+	for i = 1, salvoCount do
+		local spec = vessel.turrets[i]
+		task.delay((i - 1) * 0.08, function()
+			if boat.Parent and boat.PrimaryPart and boat:GetAttribute("Sinking") ~= true then
+				local origin = boat.PrimaryPart.CFrame:PointToWorldSpace(spec.localOffset) + baseDir * 3.0
+				launchTurretProjectile(player, origin, baseDir, boat, spec.archetype, ammo)
+			end
+		end)
+	end
+end
+
+local function handleNavalAction(player: Player, payload: any)
+	if typeof(payload) ~= "table" or typeof(payload.action) ~= "string" then
+		return
+	end
+	local session = getSession(player)
+	if not session or not session.profile then
+		return
+	end
+	local action = payload.action
+
+	if action == "BuyBoat" then
+		if typeof(payload.boatId) ~= "string" then return end
+		local ok = BoatService.buyVessel(player, payload.boatId)
+		if ok and typeof(payload.islandId) == "string" then
+			BoatService.spawnOwnedBoat(player, payload.boatId, payload.islandId)
+		end
+	elseif action == "SpawnBoat" then
+		if typeof(payload.boatId) ~= "string" then return end
+		local islId = if typeof(payload.islandId) == "string" then payload.islandId else "tingen_docks"
+		BoatService.spawnOwnedBoat(player, payload.boatId, islId)
+	elseif action == "SwitchAmmo" then
+		local nextAmmo = if payload.ammoType == "Iron" or payload.ammoType == "Chain" or payload.ammoType == "Grape"
+			then payload.ammoType
+			else NavalVesselRegistry.nextAmmo(session.profile.selectedAmmoType)
+		session.profile.selectedAmmoType = nextAmmo
+		session.dirty = true
+		local boat = getSeatedOrNearbyBoat(player)
+		if boat then
+			boat:SetAttribute("AmmoType", nextAmmo)
+		end
+		local spec = NavalVesselRegistry.getAmmo(nextAmmo)
+		notify(player, string.format("Ammo: %s — %s", spec.name, spec.desc), spec.accentColor)
+		syncPlayer(player)
+	elseif action == "FireSalvo" then
+		local dir = if typeof(payload.aimDir) == "Vector3" then payload.aimDir else nil
+		handleFireSalvo(player, dir)
+	elseif action == "FireTurret" then
+		local boat = getSeatedOrNearbyBoat(player)
+		if not boat or not boat.PrimaryPart then return end
+		local vessel = NavalVesselRegistry.get((boat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
+		if not vessel.isArmed or #vessel.turrets == 0 then return end
+		local tIdx = math.clamp(math.floor(tonumber(payload.turretIndex) or 1), 1, #vessel.turrets)
+		local spec = vessel.turrets[tIdx]
+		local tDef = NavalVesselRegistry.getTurret(spec.archetype)
+		local haste = if isPlayerInGunnerSeat(player, boat) then 0.75 else 1.0
+		local now = os.clock()
+		if (now - (cannonCooldowns[player.UserId] or 0)) < (tDef.cooldownSec * haste) then
+			return
+		end
+		cannonCooldowns[player.UserId] = now
+		local dir = if typeof(payload.aimDir) == "Vector3" and payload.aimDir.Magnitude > 0.01 then payload.aimDir.Unit else boat.PrimaryPart.CFrame.LookVector
+		local origin = boat.PrimaryPart.CFrame:PointToWorldSpace(spec.localOffset) + dir * 2.8
+		launchTurretProjectile(player, origin, dir, boat, spec.archetype, (boat:GetAttribute("AmmoType") :: string?) or "Iron")
+	elseif action == "RepairHull" then
+		local boat = getSeatedOrNearbyBoat(player)
+		if boat then
+			handleRepair(player, boat)
+		end
+	elseif action == "ActivatePhaseSlip" then
+		local boat = getSeatedOrNearbyBoat(player)
+		if not boat then return end
+		local vessel = NavalVesselRegistry.get((boat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
+		if not vessel.hasPhaseSlip then return end
+		local now = os.clock()
+		local readyAt = phaseSlipCooldowns[player.UserId] or 0
+		if now < readyAt then
+			notify(player, string.format("Wake Phase-Slip recharging (%.1fs)!", readyAt - now), Color3.fromRGB(172, 148, 214))
+			return
+		end
+		phaseSlipCooldowns[player.UserId] = now + PHASE_SLIP_COOLDOWN_SEC
+		boat:SetAttribute("PhaseSlipUntil", now + PHASE_SLIP_DURATION_SEC)
+		notify(player, "GRAY-FOG WAKE PHASE-SLIP ACTIVE (2.5s hull immunity)!", Color3.fromRGB(172, 148, 214))
+	end
 end
 
 function BoatService.init(sessionGetter: ((Player) -> any)?)
@@ -453,53 +832,31 @@ function BoatService.init(sessionGetter: ((Player) -> any)?)
 	getSessionFn = sessionGetter
 	ensureBoatsFolder()
 
-	-- Remote: FireCannon
-	local fireEv = Remotes.getEvent("FireCannon")
-	fireEv.OnServerEvent:Connect(function(player: Player, boatModel: any, aimDir: any)
-		if typeof(boatModel) ~= "Instance" or not boatModel:IsA("Model") then
-			return
-		end
-		if boatModel:GetAttribute("Sinking") == true then
-			return
-		end
-		local now = os.clock()
-		local last = cannonCooldowns[player.UserId] or 0
-		if (now - last) < CANNON_COOLDOWN_SEC then
-			return
-		end
-		local hull = boatModel.PrimaryPart
-		if not hull then
-			return
-		end
-		local char = player.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not hrp or (hrp.Position - hull.Position).Magnitude > 48 then
-			return
-		end
-		cannonCooldowns[player.UserId] = now
-		local dir = if typeof(aimDir) == "Vector3" and aimDir.Magnitude > 0.01 then aimDir.Unit else hull.CFrame.LookVector
-		fireCannonBall(player, hull.Position + dir * 6 + Vector3.new(0, 3, 0), dir, boatModel)
+	Remotes.getEvent("NavalAction").OnServerEvent:Connect(handleNavalAction)
+
+	-- Backward-compatible FireCannon remote
+	Remotes.getEvent("FireCannon").OnServerEvent:Connect(function(player: Player, boatModel: any, aimDir: any)
+		if typeof(boatModel) ~= "Instance" or not boatModel:IsA("Model") then return end
+		local dir = if typeof(aimDir) == "Vector3" then aimDir else nil
+		handleFireSalvo(player, dir)
 	end)
 
-	-- Remote: BoatRepair
-	local repairEv = Remotes.getEvent("BoatRepair")
-	repairEv.OnServerEvent:Connect(function(player: Player, boatModel: any)
-		if typeof(boatModel) ~= "Instance" or not boatModel:IsA("Model") then
-			return
-		end
+	-- Backward-compatible BoatRepair remote (0 V| OOC 5s)
+	Remotes.getEvent("BoatRepair").OnServerEvent:Connect(function(player: Player, boatModel: any)
+		if typeof(boatModel) ~= "Instance" or not boatModel:IsA("Model") then return end
 		local hull = boatModel.PrimaryPart
-		local char = player.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not hull or not hrp or (hrp.Position - hull.Position).Magnitude > 48 then
-			return
-		end
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hull or not hrp or (hrp.Position - hull.Position).Magnitude > 52 then return end
 		handleRepair(player, boatModel)
 	end)
 
-	-- 4-point WaveMath buoyancy, dt-independent steering & driver network ownership handoff
+	-- 6-Point GerstnerWaveField buoyancy, weather swell/crosswind, OOC regen & #16 90-deg waterfall spline
 	RunService.Heartbeat:Connect(function(dt: number)
 		local safeDt = math.clamp(dt, 0.001, 0.1)
 		local t = Workspace:GetServerTimeNow()
+		local isNight = Workspace:GetAttribute("IsNight") == true
+		local clockNow = os.clock()
+
 		for i = #activeBoats, 1, -1 do
 			local boat = activeBoats[i]
 			local hull = boat.PrimaryPart
@@ -512,23 +869,27 @@ function BoatService.init(sessionGetter: ((Player) -> any)?)
 				continue
 			end
 
-			local tierId = (boat:GetAttribute("BoatTierId") :: string?) or "dinghy"
-			local tier = Islands.getBoatTier(tierId)
-			local isCrystal = tier.hasSkyTrenchCrystal
-			local maxTilt = math.rad(if isCrystal then 3 else 12)
-			local hover = if isCrystal then tier.hoverOffset else 0
+			local vessel = NavalVesselRegistry.get((boat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
+			local isCrystal = vessel.hasSkyTrenchCrystal
+			local maxTilt = math.rad(if isCrystal then 3.5 else 12)
+			local weather = SeaWeatherConfig.sampleWeatherAt(hull.Position, t)
+
+			-- Passive OOC hull regeneration on flagship tiers (Arcana Clock-Clipper, Emperor, Hornacis, Sefirah)
+			local lastDmg = (boat:GetAttribute("LastDamageTick") :: number?) or 0
+			if vessel.oocRegenPctPerSec > 0 and (clockNow - lastDmg) >= REPAIR_OUT_OF_COMBAT_SEC then
+				local hp = (boat:GetAttribute("HullHp") :: number?) or vessel.maxHullHp
+				local maxHp = (boat:GetAttribute("MaxHullHp") :: number?) or vessel.maxHullHp
+				if hp < maxHp then
+					local healed = math.min(maxHp, hp + maxHp * vessel.oocRegenPctPerSec * safeDt)
+					boat:SetAttribute("HullHp", healed)
+					updateHullBillboard(boat, healed, maxHp, vessel.name)
+				end
+			end
 
 			local cf = hull.CFrame
-			local halfL = tier.hullLength * 0.42
-			local halfW = math.max(2.6, tier.hullLength * 0.16)
-
-			local bowPos = cf:PointToWorldSpace(Vector3.new(0, 0, -halfL))
-			local sternPos = cf:PointToWorldSpace(Vector3.new(0, 0, halfL))
-			local portPos = cf:PointToWorldSpace(Vector3.new(-halfW, 0, 0))
-			local starboardPos = cf:PointToWorldSpace(Vector3.new(halfW, 0, 0))
-
-			local avgY, pitch, roll = WaveMath.sampleHullPlane(bowPos, sternPos, portPos, starboardPos, t, maxTilt, 1.0)
-			local targetY = avgY + 1.4 + hover
+			local halfL = vessel.hullLength * 0.44
+			local halfW = math.max(2.6, vessel.hullBeam * 0.46)
+			local avgY, pitch, roll = GerstnerWaveField.sample6PointHull(cf, halfL, halfW, t, maxTilt, weather.cell.swellMult)
 
 			local lv = hull:FindFirstChild("BuoyancyVelocity") :: LinearVelocity?
 			local align = hull:FindFirstChild("BuoyancyAlign") :: AlignOrientation?
@@ -536,18 +897,22 @@ function BoatService.init(sessionGetter: ((Player) -> any)?)
 
 			local forwardSpeed = 0
 			local steer = 0
-			local turnRateRadPerSec = 1.5
 			local driver: Player? = nil
+			local throttle = 0
 			if helm then
-				forwardSpeed = helm.ThrottleFloat * tier.speed
-				steer = -helm.SteerFloat * turnRateRadPerSec
+				throttle = helm.ThrottleFloat
+				local equipSpd = (boat:GetAttribute("ShipSpeedMult") :: number?) or 1.0
+				local nightMult = if isNight then (1.0 + vessel.nightSpeedBonus) else 1.0
+				local stormMult = if weather.cell.swellMult >= 1.35 then (1.0 + vessel.stormSpeedBonus) else 1.0
+				local slowMult = if clockNow < ((boat:GetAttribute("RudderSlowUntil") :: number?) or 0) then 0.60 else 1.0
+				forwardSpeed = throttle * vessel.speed * equipSpd * nightMult * stormMult * slowMult
+				steer = -helm.SteerFloat * 1.5 * vessel.rudderAgilityMult
 				local occ = helm.Occupant
 				if occ and occ.Parent then
 					driver = Players:GetPlayerFromCharacter(occ.Parent)
 				end
 			end
 
-			-- Hand network ownership to seated driver for responsive steering; return to server when empty
 			if driver ~= lastDriver[boat] then
 				lastDriver[boat] = driver
 				if not hull.Anchored then
@@ -557,9 +922,27 @@ function BoatService.init(sessionGetter: ((Player) -> any)?)
 				end
 			end
 
-			-- Extract yaw only from current orientation; framerate-independent dt turn step
 			local _, yaw, _ = cf:ToOrientation()
 			local nextYaw = yaw + steer * safeDt
+
+			-- #16 Shattered Sky-Trench 90-degree vertical waterfall spline lock
+			local inWaterfall, wfAlpha, _wfPos, wfTan = GerstnerWaveField.evaluateWaterfallSpline(hull.Position)
+			if inWaterfall and math.abs(throttle) > 0.1 then
+				local climbDir = if throttle > 0 then 1 else -1
+				local climbSpeed = math.max(36, math.abs(forwardSpeed) * 0.65)
+				if align then
+					local climbPitch = math.rad(if climbDir > 0 then (68 - wfAlpha * 18) else -48)
+					align.CFrame = CFrame.Angles(0, nextYaw, 0) * CFrame.Angles(climbPitch, 0, 0)
+				end
+				if lv then
+					lv.VectorVelocity = wfTan * (climbSpeed * climbDir)
+				end
+				continue
+			end
+
+			local hydroLift = if vessel.hullStyle == "ClockworkHydroVane" and math.abs(forwardSpeed) > 40 then 1.1 else 0
+			local targetY = avgY + 1.4 + vessel.hoverOffset + hydroLift
+
 			if align then
 				align.CFrame = CFrame.Angles(0, nextYaw, 0) * CFrame.Angles(pitch, 0, roll)
 			end
@@ -572,6 +955,7 @@ function BoatService.init(sessionGetter: ((Player) -> any)?)
 					if typeof(attr) == "Vector3" then
 						driftVel = attr
 					end
+					driftVel += weather.crosswindVec * 0.45
 				end
 				lv.VectorVelocity = Vector3.new(look.X * forwardSpeed + driftVel.X, vy, look.Z * forwardSpeed + driftVel.Z)
 			end

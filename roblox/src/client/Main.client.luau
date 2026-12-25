@@ -21,6 +21,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local VfxController = require(script.Parent:WaitForChild("VfxController"))
 local HudAndMenus = require(script.Parent:WaitForChild("HudAndMenus"))
 local ChatAndOverheadTitleController = require(script.Parent:WaitForChild("ChatAndOverheadTitleController"))
+local NavalTurretHUD = require(script.Parent:WaitForChild("NavalTurretHUD"))
 
 local player = Players.LocalPlayer
 local combatEvent = Remotes.getEvent("CombatAction")
@@ -28,6 +29,7 @@ local sprintHeld = false
 local blockHeld = false
 local lastFovSprint = false
 local localIsAuthDev = false
+local localFogBlurResist = 0
 local stasisBound = false
 
 local function setStasisInputSink(active: boolean)
@@ -107,6 +109,7 @@ local grappleControllerRef: any = nil
 -- Boot Unified Client Controllers
 ChatAndOverheadTitleController.init()
 HudAndMenus.init()
+NavalTurretHUD.init()
 
 do
 	local grappleMod = script.Parent:FindFirstChild("GrappleController")
@@ -129,6 +132,9 @@ Remotes.getEvent("StateSync").OnClientEvent:Connect(function(state)
 		end
 		if typeof(state.fastMode) == "boolean" then
 			VfxController.setFastMode(state.fastMode)
+		end
+		if typeof(state.aggregatedEquip) == "table" and typeof(state.aggregatedEquip.fogBlurResist) == "number" then
+			localFogBlurResist = state.aggregatedEquip.fogBlurResist
 		end
 		if typeof(state.instinctActive) == "boolean" then
 			localInstinctActive = state.instinctActive
@@ -186,6 +192,11 @@ end)
 
 Remotes.getEvent("ClockSync").OnClientEvent:Connect(function(snap)
 	HudAndMenus.updateClock(snap)
+end)
+
+Remotes.getEvent("WeatherSync").OnClientEvent:Connect(function(payload)
+	VfxController.handleWeatherSync(payload, localFogBlurResist)
+	NavalTurretHUD.updateWeather(payload)
 end)
 
 Remotes.getEvent("BossState").OnClientEvent:Connect(function(payload)

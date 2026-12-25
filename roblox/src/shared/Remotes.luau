@@ -44,6 +44,8 @@ local EVENT_NAMES = {
 	"DevArsenalSync",     -- Server -> Client: RBAC-verified Developer Arsenal state (Shinmei, Pathway #31, Seq 0)
 	"RaceArtifactAction", -- Client -> Server: RollRace (150 Tarots), ToggleOrnament, BuyArtifact, EquipArtifact, UnequipArtifact
 	"ItemAction",         -- Client -> Server: EquipAccessory, UnequipAccessory, SipPhial, ConsumeSaltBuff, UseSpecialItem, BuyBazaarRelic
+	"NavalAction",        -- Client -> Server: BuyBoat, SpawnBoat, SwitchAmmo, FireSalvo, FireTurret, RepairHull, ActivatePhaseSlip
+	"WeatherSync",        -- Server -> Client: Active weather cell, fog density, crosswind & telegraphed lightning warnings
 }
 
 local Remotes = {}

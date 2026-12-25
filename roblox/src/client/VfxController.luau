@@ -136,6 +136,23 @@ local SFX_RECIPES: { [string]: { SfxLayer } } = {
 		{ volume = 0.20, pitchMin = 0.68, pitchMax = 0.82, delaySec = 0.00, lowGain = 6, midGain = 4, highGain = -6, soundId = SFX_IDS.HakiHum },
 		{ volume = 0.12, pitchMin = 1.15, pitchMax = 1.32, delaySec = 0.04, lowGain = -10, midGain = 2, highGain = 6, soundId = SFX_IDS.ParryRingTail },
 	},
+	OceanCalm = {
+		{ volume = 0.05, pitchMin = 0.62, pitchMax = 0.72, delaySec = 0.00, lowGain = 2, midGain = -8, highGain = -12, soundId = SFX_IDS.DodgeWhoosh },
+	},
+	SquallWind = {
+		{ volume = 0.10, pitchMin = 0.55, pitchMax = 0.75, delaySec = 0.00, lowGain = 4, midGain = -2, highGain = -6, soundId = SFX_IDS.SlashWhoosh },
+	},
+	SaltFogHum = {
+		{ volume = 0.08, pitchMin = 0.45, pitchMax = 0.58, delaySec = 0.00, lowGain = 6, midGain = -4, highGain = -14, soundId = SFX_IDS.HakiHum },
+	},
+	TempestThunder = {
+		{ volume = 0.26, pitchMin = 0.38, pitchMax = 0.54, delaySec = 0.00, lowGain = 10, midGain = 2, highGain = -8, soundId = SFX_IDS.CannonBlast },
+		{ volume = 0.14, pitchMin = 1.15, pitchMax = 1.45, delaySec = 0.05, lowGain = -12, midGain = 4, highGain = 6, soundId = SFX_IDS.BeamCrack },
+	},
+	MaelstromResonance = {
+		{ volume = 0.22, pitchMin = 0.42, pitchMax = 0.56, delaySec = 0.00, lowGain = 8, midGain = 0, highGain = -10, soundId = SFX_IDS.PowerBombBoom },
+		{ volume = 0.12, pitchMin = 0.90, pitchMax = 1.15, delaySec = 0.03, lowGain = -6, midGain = 4, highGain = 2, soundId = SFX_IDS.HakiHum },
+	},
 }
 
 local function triggerSfxLayer(layer: SfxLayer, fallbackSoundId: string)
@@ -1148,6 +1165,51 @@ function VfxController.handleFeedback(payload: any)
 			spawnOrbBurst(pos, 6.0, 86, Color3.fromRGB(143, 123, 168), 1.1, 0.78)
 			spawnRing(pos, 3.0, 96, Color3.fromRGB(217, 206, 174), 1.2)
 		end
+
+	elseif kind == "NavalTelegraph" then
+		local pos = if typeof(payload.position) == "Vector3" then payload.position else nil
+		if pos then
+			spawnRing(pos, 2.0, tonumber(payload.radius) or 12, Color3.fromRGB(208, 92, 68), 0.65)
+		end
+	end
+end
+
+local lastWeatherFoleyAt = 0
+local lastWeatherCellId = "Calm"
+
+function VfxController.handleWeatherSync(payload: any, fogBlurResist: number?)
+	if typeof(payload) ~= "table" then return end
+	local cellId = if typeof(payload.cellId) == "string" then payload.cellId else "Calm"
+	local rawFog = if typeof(payload.fogDensity) == "number" then payload.fogDensity else 0.14
+	local resist = math.clamp(tonumber(fogBlurResist) or 0, 0, 0.85)
+	local effFog = math.clamp(rawFog * (1.0 - resist), 0.05, 0.90)
+
+	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+	if atmo then
+		pcall(function()
+			atmo.Density = effFog
+		end)
+	end
+
+	local now = os.clock()
+	if cellId ~= lastWeatherCellId or (cellId ~= "Calm" and (now - lastWeatherFoleyAt) >= 8.0) then
+		lastWeatherCellId = cellId
+		lastWeatherFoleyAt = now
+		local foleyKey = if typeof(payload.foleyKey) == "string" then payload.foleyKey else "OceanCalm"
+		playFoley(foleyKey)
+	end
+
+	if typeof(payload.lightningPos) == "Vector3" then
+		local lPos: Vector3 = payload.lightningPos
+		spawnRing(lPos + Vector3.new(0, 1.0, 0), 3.0, 22, Color3.fromRGB(142, 198, 214), 1.4)
+		task.delay(1.4, function()
+			playFoley("TempestThunder", lPos)
+			playHaptic("HeavyImpact")
+			if not fastMode then
+				addCameraShake(0.45, 0.25)
+				spawnOrbBurst(lPos + Vector3.new(0, 6.0, 0), 2.5, 16, Color3.fromRGB(148, 206, 216), 0.35, 0.25)
+			end
+		end)
 	end
 end
 

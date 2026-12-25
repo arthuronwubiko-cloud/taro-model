@@ -1,12 +1,12 @@
 --!strict
--- Sea Danger Zones Service (Levels 0..6, updated at 1 Hz):
---   * Sets player:SetAttribute("SeaDangerLevel", lvl)
---   * Tier 0 (Safe Harbor): < 450 studs from any permanent island (#0..#20)
---   * Tier 1-2 (Rough Waters): 450..1400 studs offshore
---   * Tier 3-4 (Abyssal Squall): 1400..2800 studs offshore (currents/whirlpool drag + humanoid Corsair gunboats)
---   * Tier 5-6 (Astral Rim): > 2800 studs offshore (strongest currents + Ghost Ship humanoid patrols)
---   * 100% immune to currents/whirlpool drag when riding a boat with hasSkyTrenchCrystal = true
---   * ZERO wild creatures/animals — 100% humanoid crews only!
+-- Sea Danger Zones, Combat Humanoid Fleets & Deterministic Weather Service (Checkpoint 4):
+--   * Tier 0 (Safe Harbor < 450st): Calm weather + PvP shield
+--   * Tier 1-2 (Corsair Skiff), Tier 3-4 (Corsair Gunboat), Tier 5-6 / Full Moon (Ghost Man-o'-War)
+--   * Destructible Hull HP + non-glowing HullHpBillboard (TextStrokeTransparency = 1)
+--   * Telegraphed AI broadsides (respects Ship_NightSchooner -45% aggro & Safe Harbor shield)
+--   * 0.5x recalibrated Naval Tarot Chest drop (0.175 + weather stormLootBonus) + Phials + Quest credit
+--   * Deterministic 5-cell WeatherSync + telegraphed storm lightning (negated by Crystal ships)
+--   * ZERO wild creatures/animals — 100% humanoid crews only! All 3D RGB <= 217.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,13 +16,17 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
 local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
-local WaveMath = require(Shared:WaitForChild("WaveMath"))
+local GerstnerWaveField = require(Shared:WaitForChild("GerstnerWaveField"))
+local SeaWeatherConfig = require(Shared:WaitForChild("SeaWeatherConfig"))
+local NavalVesselRegistry = require(Shared:WaitForChild("NavalVesselRegistry"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local UPDATE_INTERVAL_SEC = 1.0
 local MAX_ACTIVE_PATROLS = 6
 local PATROL_DESPAWN_DIST = 680
+local BASE_AGGRO_RADIUS = 220
+local BASE_CHEST_DROP_CHANCE = 0.175 -- 0.5x recalibrated rate (A1/A2)
 
--- Deterministic Rankine-vortex whirlpool grid parameters synced via Workspace:GetServerTimeNow()
 local VORTEX_CELL_SIZE = 760
 local VORTEX_CORE_MIN = 35
 local VORTEX_CORE_MAX = 65
@@ -36,20 +40,33 @@ type PatrolState = {
 	orbitSpeed: number,
 	phase: number,
 	archetype: string,
+	hullHp: number,
+	maxHullHp: number,
+	contributors: { [Player]: number },
+	totalDmg: number,
+	lastBroadsideAt: number,
+	sinking: boolean,
 }
 
 local SeaDangerService = {}
 
 local activePatrols: { PatrolState } = {}
+local lastLightningAt: { [number]: number } = {}
 local patrolsFolder: Folder? = nil
 local initialized = false
+
+local function lazyService(name: string): any?
+	local mod = script.Parent:FindFirstChild(name)
+	if not mod then return nil end
+	local ok, svc = pcall(require, mod)
+	return if ok then svc else nil
+end
 
 local function computeDangerLevel(pos: Vector3): number
 	local nearest = Islands.getNearestIsland(pos)
 	local flatPos = Vector3.new(pos.X, 0, pos.Z)
 	local flatCenter = Vector3.new(nearest.center.X, 0, nearest.center.Z)
 	local distFromEdge = math.max(0, (flatPos - flatCenter).Magnitude - nearest.radius)
-
 	if distFromEdge < 450 then
 		return 0
 	elseif distFromEdge < 900 then
@@ -67,48 +84,32 @@ local function computeDangerLevel(pos: Vector3): number
 	end
 end
 
-local function isRidingCrystalBoat(player: Player): boolean
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not hum then
-		return false
-	end
-	local seat = hum.SeatPart
-	if not seat then
-		return false
-	end
-	local boatModel = seat:FindFirstAncestorOfClass("Model")
-	if not boatModel then
-		return false
-	end
-	return boatModel:GetAttribute("HasSkyTrenchCrystal") == true
-end
-
 local function getSeatedBoatModel(player: Player): Model?
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local seat = hum and hum.SeatPart
-	if not seat then
-		return nil
-	end
+	if not seat then return nil end
 	return seat:FindFirstAncestorOfClass("Model")
 end
 
--- Deterministic hash in [0, 1) for spatial vortex cell seeding
+local function isRidingCrystalBoat(player: Player): boolean
+	local boatModel = getSeatedBoatModel(player)
+	if not boatModel then return false end
+	return boatModel:GetAttribute("HasSkyTrenchCrystal") == true
+end
+
 local function cellHash(cx: number, cz: number, salt: number): number
 	local n = math.sin(cx * 127.1 + cz * 311.7 + salt * 74.7) * 43758.5453123
 	return n - math.floor(n)
 end
 
--- Rankine-vortex whirlpool + ocean current velocity synced via Workspace:GetServerTimeNow()
 function SeaDangerService.sampleCurrentVelocity(pos: Vector3, dangerLvl: number, serverTime: number): Vector3
 	if dangerLvl < 3 then
 		return Vector3.zero
 	end
-	local scale = (dangerLvl - 2) / 4 -- 0.25 at D3 .. 1.0 at D6
+	local scale = (dangerLvl - 2) / 4
 	local cx = math.floor(pos.X / VORTEX_CELL_SIZE + 0.5)
 	local cz = math.floor(pos.Z / VORTEX_CELL_SIZE + 0.5)
-
 	local vx = 0
 	local vz = 0
 
@@ -121,7 +122,6 @@ function SeaDangerService.sampleCurrentVelocity(pos: Vector3, dangerLvl: number,
 				local driftAng = hAngle + serverTime * 0.045
 				local centerX = gx * VORTEX_CELL_SIZE + math.cos(driftAng) * 90
 				local centerZ = gz * VORTEX_CELL_SIZE + math.sin(driftAng) * 90
-
 				local rc = VORTEX_CORE_MIN + cellHash(gx, gz, 3) * (VORTEX_CORE_MAX - VORTEX_CORE_MIN)
 				local ro = VORTEX_OUTER_MIN + cellHash(gx, gz, 4) * (VORTEX_OUTER_MAX - VORTEX_OUTER_MIN)
 				local dx = pos.X - centerX
@@ -132,17 +132,14 @@ function SeaDangerService.sampleCurrentVelocity(pos: Vector3, dangerLvl: number,
 					local invR = 1 / r
 					local rx = dx * invR
 					local rz = dz * invR
-					-- Counter-clockwise or clockwise spin deterministically per cell
 					local spin = if cellHash(gx, gz, 5) > 0.5 then 1 else -1
 					local tx = -rz * spin
 					local tz = rx * spin
-
 					local vMax = (14 + 22 * scale)
 					local vTheta = if r < rc then (vMax * (r / rc)) else (vMax * (rc / r))
 					local falloff = 1 - r / ro
 					local kPull = 9 + 15 * scale
 					local vRad = -kPull * falloff * falloff
-
 					vx += tx * vTheta + rx * vRad
 					vz += tz * vTheta + rz * vRad
 				end
@@ -150,16 +147,77 @@ function SeaDangerService.sampleCurrentVelocity(pos: Vector3, dangerLvl: number,
 		end
 	end
 
-	-- Gentle deterministic open-sea drift even between vortices
 	local driftAngle = serverTime * 0.08 + math.sin(pos.X * 0.0007) * 0.6
 	local baseDrift = 2.5 * scale
 	vx += math.cos(driftAngle) * baseDrift
 	vz += math.sin(driftAngle) * baseDrift
-
 	return Vector3.new(vx, 0, vz)
 end
 
--- Helper to construct a welded humanoid crew rig on a patrol deck (100% humanoid — zero creatures/animals!)
+local function updatePatrolBillboard(patrol: PatrolState)
+	local hull = patrol.model.PrimaryPart
+	if not hull then return end
+	local bb = hull:FindFirstChild("HullHpBillboard") :: BillboardGui?
+	if not bb then return end
+	local ratio = math.clamp(patrol.hullHp / math.max(1, patrol.maxHullHp), 0, 1)
+	local bg = bb:FindFirstChild("BarBg")
+	local fill = bg and bg:FindFirstChild("Fill") :: Frame?
+	if fill then
+		fill.Size = UDim2.new(ratio, 0, 1, 0)
+		fill.BackgroundColor3 = if ratio > 0.5
+			then Color3.fromRGB(208, 152, 68)
+			else Color3.fromRGB(204, 62, 62)
+	end
+	local lbl = bb:FindFirstChild("HpLabel") :: TextLabel?
+	if lbl then
+		lbl.Text = string.format("%s %d/%d", patrol.model.Name, math.max(0, math.floor(patrol.hullHp)), patrol.maxHullHp)
+		lbl.TextStrokeTransparency = 1
+	end
+end
+
+local function addPatrolBillboard(hull: BasePart, title: string, maxHp: number)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "HullHpBillboard"
+	bb.Size = UDim2.new(0, 180, 0, 30)
+	bb.StudsOffset = Vector3.new(0, 16, 0)
+	bb.MaxDistance = 260
+	bb.AlwaysOnTop = false
+	bb.Parent = hull
+
+	local bg = Instance.new("Frame")
+	bg.Name = "BarBg"
+	bg.Size = UDim2.new(1, 0, 0, 10)
+	bg.Position = UDim2.new(0, 0, 0.55, -5)
+	bg.BackgroundColor3 = Color3.fromRGB(24, 22, 28)
+	bg.BorderSizePixel = 0
+	bg.Parent = bb
+
+	local st = Instance.new("UIStroke")
+	st.Color = Color3.fromRGB(206, 162, 74)
+	st.Thickness = 1
+	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	st.Parent = bg
+
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.new(1, 0, 1, 0)
+	fill.BackgroundColor3 = Color3.fromRGB(208, 152, 68)
+	fill.BorderSizePixel = 0
+	fill.Parent = bg
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Name = "HpLabel"
+	lbl.Size = UDim2.new(1, 0, 0, 14)
+	lbl.Position = UDim2.new(0, 0, 0, -2)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 11
+	lbl.TextColor3 = Color3.fromRGB(214, 210, 202)
+	lbl.TextStrokeTransparency = 1
+	lbl.Text = string.format("%s %d/%d", title, maxHp, maxHp)
+	lbl.Parent = bb
+end
+
 local function addHumanoidCrewMember(
 	parent: Model,
 	hull: BasePart,
@@ -174,7 +232,6 @@ local function addHumanoidCrewMember(
 	local npc = Instance.new("Model")
 	npc.Name = name
 	npc.Parent = parent
-
 	local trans = if isGhost then 0.25 else 0
 
 	local function addCrewPart(pName: string, size: Vector3, relCF: CFrame, col: Color3, presetOverride: string?): Part
@@ -183,7 +240,7 @@ local function addHumanoidCrewMember(
 		p.Size = size
 		p.CFrame = hull.CFrame * CFrame.new(localOffset) * relCF
 		local preset = if isGhost then "TarosEmissiveCore" else (presetOverride or "TarosWarmPlaster")
-		PbrPalette.applySurface(p, preset, col)
+		PbrPalette.applySurface(p, preset, PbrPalette.clampAlbedo(col, false))
 		p.Transparency = trans
 		p.Anchored = true
 		p.CanCollide = false
@@ -199,10 +256,7 @@ local function addHumanoidCrewMember(
 	addCrewPart("RightArm", Vector3.new(0.9, 1.9, 0.9), CFrame.new(1.45, 0, 0), torsoColor:Lerp(Color3.new(0, 0, 0), 0.15))
 	addCrewPart("LeftLeg", Vector3.new(0.9, 1.9, 0.9), CFrame.new(-0.5, -1.95, 0), Color3.fromRGB(36, 36, 44), "TarosLeatherWrap")
 	addCrewPart("RightLeg", Vector3.new(0.9, 1.9, 0.9), CFrame.new(0.5, -1.95, 0), Color3.fromRGB(36, 36, 44), "TarosLeatherWrap")
-
-	-- Distinct tricorn/corsair brimmed hat silhouette for captains & crew
-	local hatCol = if isGhost then Color3.fromRGB(48, 128, 148) else Color3.fromRGB(32, 24, 28)
-	addCrewPart("CorsairHat", Vector3.new(2.0, 0.45, 1.8), CFrame.new(0, 2.35, 0), hatCol, "TarosLeatherWrap")
+	addCrewPart("CorsairHat", Vector3.new(2.0, 0.45, 1.8), CFrame.new(0, 2.35, 0), if isGhost then Color3.fromRGB(48, 128, 148) else Color3.fromRGB(32, 24, 28), "TarosLeatherWrap")
 
 	local hum = Instance.new("Humanoid")
 	hum.MaxHealth = maxHp
@@ -211,36 +265,19 @@ local function addHumanoidCrewMember(
 	hum.Parent = npc
 end
 
--- Build 1 of 3 escalating 100% humanoid naval archetypes:
---   1. "skiff"   (Danger 1-2): Corsair Skiff, 450 HP, 1 Captain + 2 Riflemen
---   2. "gunboat" (Danger 3-4): Corsair Gunboat / Brig, 1,100 HP, 1 Captain + 3 Cannoneers + 2 Cutlass Crew
---   3. "ghost"   (Danger 5-6 / Full Moon): Ghost Ship Man-o'-War, 2,400 HP, 1 Phantom Captain + 4 Spectral Crew
 local function buildHumanoidPatrol(pos: Vector3, archetype: string): PatrolState
 	local isGhost = archetype == "ghost"
 	local isGunboat = archetype == "gunboat"
 
-	local hullSize = if isGhost
-		then Vector3.new(13.5, 4.2, 34)
-		elseif isGunboat then Vector3.new(11, 3.4, 26)
-		else Vector3.new(8, 2.6, 18)
+	local hullSize = if isGhost then Vector3.new(13.5, 4.2, 34) elseif isGunboat then Vector3.new(11, 3.4, 26) else Vector3.new(8, 2.6, 18)
 	local hullHp = if isGhost then 2400 elseif isGunboat then 1100 else 450
-	local hullColor = if isGhost
-		then Color3.fromRGB(48, 78, 96)
-		elseif isGunboat then Color3.fromRGB(74, 48, 36)
-		else Color3.fromRGB(98, 66, 44)
-	local sailColor = if isGhost
-		then Color3.fromRGB(92, 232, 224)
-		elseif isGunboat then Color3.fromRGB(186, 48, 48)
-		else Color3.fromRGB(224, 98, 56)
+	local hullColor = if isGhost then Color3.fromRGB(48, 78, 96) elseif isGunboat then Color3.fromRGB(74, 48, 36) else Color3.fromRGB(98, 66, 44)
+	local sailColor = if isGhost then Color3.fromRGB(88, 206, 200) elseif isGunboat then Color3.fromRGB(186, 48, 48) else Color3.fromRGB(208, 96, 56)
 	local hullPreset = if isGhost then "TarosWeatheredSlate" else "TarosAgedTimber"
 	local sailPreset = if isGhost then "TarosEmissiveCore" else "TarosSailCanvas"
-	local sailTrans = if isGhost then 0.32 else 0
 
 	local m = Instance.new("Model")
-	m.Name = if isGhost
-		then "GhostShipManOWar"
-		elseif isGunboat then "CorsairGunboatPatrol"
-		else "CorsairSkiffPatrol"
+	m.Name = if isGhost then "GhostShipManOWar" elseif isGunboat then "CorsairGunboatPatrol" else "CorsairSkiffPatrol"
 	m:SetAttribute("IsSeaDangerPatrol", true)
 	m:SetAttribute("PatrolArchetype", archetype)
 	m:SetAttribute("IsGhostShip", isGhost)
@@ -258,7 +295,6 @@ local function buildHumanoidPatrol(pos: Vector3, archetype: string): PatrolState
 	hull.Parent = m
 	m.PrimaryPart = hull
 
-	-- V-bow wedge (-Z forward)
 	local bow = Instance.new("WedgePart")
 	bow.Name = "Bow"
 	bow.Size = Vector3.new(hullSize.X, hullSize.Y, hullSize.Z * 0.28)
@@ -268,7 +304,6 @@ local function buildHumanoidPatrol(pos: Vector3, archetype: string): PatrolState
 	bow.Anchored = true
 	bow.Parent = m
 
-	-- Escalating masts & sails
 	local mastCount = if isGhost then 3 elseif isGunboat then 2 else 1
 	for idx = 1, mastCount do
 		local mastZ = if mastCount == 1 then -1.2 else (-(hullSize.Z * 0.24) + (idx - 1) * (hullSize.Z * 0.26))
@@ -289,7 +324,7 @@ local function buildHumanoidPatrol(pos: Vector3, archetype: string): PatrolState
 		sail.Size = Vector3.new(hullSize.X * 0.96, mastH * 0.58, 0.3)
 		sail.CFrame = baseCF * CFrame.new(0, mastH * 0.58 + hullSize.Y * 0.4, mastZ - 0.7)
 		PbrPalette.applySurface(sail, sailPreset, sailColor)
-		sail.Transparency = sailTrans
+		sail.Transparency = if isGhost then 0.32 else 0
 		sail.Anchored = true
 		sail.CanCollide = false
 		sail.CastShadow = false
@@ -298,24 +333,23 @@ local function buildHumanoidPatrol(pos: Vector3, archetype: string): PatrolState
 
 	local deckY = hullSize.Y * 0.5 + 2.9
 	if isGhost then
-		local skin = Color3.fromRGB(168, 245, 232)
-		addHumanoidCrewMember(m, hull, Vector3.new(0, deckY, 9), "PhantomCaptain", "Phantom Captain (Boss)", 2400, Color3.fromRGB(58, 188, 212), skin, true)
+		local skin = Color3.fromRGB(164, 214, 206)
+		addHumanoidCrewMember(m, hull, Vector3.new(0, deckY, 9), "PhantomCaptain", "Phantom Captain (Boss)", 2400, Color3.fromRGB(58, 178, 202), skin, true)
 		addHumanoidCrewMember(m, hull, Vector3.new(-3.8, deckY, -4), "SpectralCrew_1", "Spectral Cannoneer", 650, Color3.fromRGB(48, 142, 168), skin, true)
 		addHumanoidCrewMember(m, hull, Vector3.new(3.8, deckY, -4), "SpectralCrew_2", "Spectral Cannoneer", 650, Color3.fromRGB(48, 142, 168), skin, true)
 		addHumanoidCrewMember(m, hull, Vector3.new(-3.5, deckY, 3), "SpectralCrew_3", "Spectral Blade", 650, Color3.fromRGB(48, 142, 168), skin, true)
 		addHumanoidCrewMember(m, hull, Vector3.new(3.5, deckY, 3), "SpectralCrew_4", "Spectral Blade", 650, Color3.fromRGB(48, 142, 168), skin, true)
 
-		-- Guaranteed Tarot Chest drop prop on Ghost Ship deck
 		local chest = Instance.new("Part")
 		chest.Name = "GhostTarotChest"
 		chest.Size = Vector3.new(3.4, 2.2, 2.4)
 		chest.CFrame = baseCF * CFrame.new(0, hullSize.Y * 0.5 + 1.1, 13)
-		PbrPalette.applySurface(chest, "TarosEmissiveCore", Color3.fromRGB(255, 212, 82))
+		PbrPalette.applySurface(chest, "TarosEmissiveCore", Color3.fromRGB(214, 184, 78))
 		chest.Anchored = true
 		chest.CastShadow = false
 		chest.Parent = m
 	elseif isGunboat then
-		local skin = Color3.fromRGB(218, 178, 142)
+		local skin = Color3.fromRGB(208, 174, 142)
 		addHumanoidCrewMember(m, hull, Vector3.new(0, deckY, 7), "CorsairCaptain", "Corsair Gunboat Captain", 1100, Color3.fromRGB(112, 34, 42), skin, false)
 		addHumanoidCrewMember(m, hull, Vector3.new(-3.4, deckY, -5), "CorsairCannoneer_1", "Corsair Cannoneer", 320, Color3.fromRGB(52, 46, 58), skin, false)
 		addHumanoidCrewMember(m, hull, Vector3.new(3.4, deckY, -5), "CorsairCannoneer_2", "Corsair Cannoneer", 320, Color3.fromRGB(52, 46, 58), skin, false)
@@ -323,11 +357,13 @@ local function buildHumanoidPatrol(pos: Vector3, archetype: string): PatrolState
 		addHumanoidCrewMember(m, hull, Vector3.new(3.4, deckY, 1), "CorsairCutlass_1", "Corsair Cutlass", 280, Color3.fromRGB(68, 52, 42), skin, false)
 		addHumanoidCrewMember(m, hull, Vector3.new(0, deckY, -9), "CorsairCutlass_2", "Corsair Cutlass", 280, Color3.fromRGB(68, 52, 42), skin, false)
 	else
-		local skin = Color3.fromRGB(214, 174, 138)
+		local skin = Color3.fromRGB(206, 170, 136)
 		addHumanoidCrewMember(m, hull, Vector3.new(0, deckY, 4), "CorsairSkiffCaptain", "Corsair Skiff Captain", 450, Color3.fromRGB(92, 40, 48), skin, false)
 		addHumanoidCrewMember(m, hull, Vector3.new(-2.2, deckY, -3), "CorsairRifleman_1", "Corsair Rifleman", 160, Color3.fromRGB(56, 48, 44), skin, false)
 		addHumanoidCrewMember(m, hull, Vector3.new(2.2, deckY, -3), "CorsairRifleman_2", "Corsair Rifleman", 160, Color3.fromRGB(56, 48, 44), skin, false)
 	end
+
+	addPatrolBillboard(hull, m.Name, hullHp)
 
 	return {
 		model = m,
@@ -336,13 +372,174 @@ local function buildHumanoidPatrol(pos: Vector3, archetype: string): PatrolState
 		orbitSpeed = if isGhost then 0.16 elseif isGunboat then 0.22 else 0.34,
 		phase = math.random() * math.pi * 2,
 		archetype = archetype,
+		hullHp = hullHp,
+		maxHullHp = hullHp,
+		contributors = {},
+		totalDmg = 0,
+		lastBroadsideAt = 0,
+		sinking = false,
 	}
 end
 
-local function ensurePatrolsFolder(): Folder
-	if patrolsFolder and patrolsFolder.Parent then
-		return patrolsFolder
+local function sinkPatrolAndAwardLoot(patrol: PatrolState, killer: Player?)
+	if patrol.sinking then return end
+	patrol.sinking = true
+	local hull = patrol.model.PrimaryPart
+	local sinkPos = if hull then hull.Position else patrol.orbitCenter
+	local nowT = Workspace:GetServerTimeNow()
+	local weather = SeaWeatherConfig.sampleWeatherAt(sinkPos, nowT)
+	local effectiveChestChance = math.min(0.35, BASE_CHEST_DROP_CHANCE + weather.cell.stormLootBonus)
+
+	local veritReward = if patrol.archetype == "ghost" then 2400 elseif patrol.archetype == "gunboat" then 950 else 380
+	local auraReward = if patrol.archetype == "ghost" then 2800 elseif patrol.archetype == "gunboat" then 1100 else 420
+	local phials = if patrol.archetype == "ghost" then 2 else 1
+
+	local pds = lazyService("PlayerDataService")
+	local safeTotal = math.max(1, patrol.totalDmg)
+
+	if pds then
+		for plr, dmg in pairs(patrol.contributors) do
+			if plr.Parent == Players and (dmg / safeTotal) >= 0.10 then
+				local s = if type(pds.getSession) == "function" then pds.getSession(plr) else nil
+				if s and s.profile then
+					s.profile.verits = (s.profile.verits or 0) + veritReward
+					s.profile.aura = math.min(2500000, (s.profile.aura or 0) + auraReward)
+					s.dirty = true
+					if type(pds.addReagent) == "function" then
+						pds.addReagent(plr, "sea1_spirit_phial", phials)
+					end
+					local chestNote = ""
+					if math.random() <= effectiveChestChance and type(pds.addSpecialItem) == "function" then
+						pds.addSpecialItem(plr, "naval_tarot_chest", 1)
+						chestNote = " + Naval Tarot Chest!"
+					end
+					if type(pds.notify) == "function" then
+						pds.notify(plr, string.format("FLEET SUNK: %s! +%d V| · +%d Aura · +%dx Phial%s", patrol.model.Name, veritReward, auraReward, phials, chestNote), Color3.fromRGB(214, 186, 98))
+					end
+					if type(pds.syncClient) == "function" then
+						pds.syncClient(plr)
+					end
+				end
+			end
+		end
 	end
+
+	local questSvc = lazyService("QuestService")
+	if killer and questSvc and type(questSvc.onNavalFleetSunk) == "function" then
+		questSvc.onNavalFleetSunk(killer, patrol.archetype, patrol.contributors, patrol.totalDmg, sinkPos)
+	end
+
+	if patrol.model.Parent then
+		patrol.model:Destroy()
+	end
+end
+
+function SeaDangerService.damagePatrolHull(model: Model, amount: number, attacker: Player?): boolean
+	if amount <= 0 then return false end
+	for i = #activePatrols, 1, -1 do
+		local p = activePatrols[i]
+		if p.model == model and not p.sinking then
+			p.hullHp = math.max(0, p.hullHp - amount)
+			model:SetAttribute("HullHp", p.hullHp)
+			if attacker then
+				p.contributors[attacker] = (p.contributors[attacker] or 0) + amount
+				p.totalDmg += amount
+			end
+			updatePatrolBillboard(p)
+			if p.hullHp <= 0 then
+				table.remove(activePatrols, i)
+				sinkPatrolAndAwardLoot(p, attacker)
+			end
+			return true
+		end
+	end
+	return false
+end
+
+function SeaDangerService.damagePatrolsInRadius(center: Vector3, radius: number, amount: number, attacker: Player?): boolean
+	local hitAny = false
+	for i = #activePatrols, 1, -1 do
+		local p = activePatrols[i]
+		local hull = p.model.PrimaryPart
+		if not p.sinking and hull then
+			local extra = if p.archetype == "ghost" then 18 elseif p.archetype == "gunboat" then 14 else 10
+			if (hull.Position - center).Magnitude <= (radius + extra) then
+				if SeaDangerService.damagePatrolHull(p.model, amount, attacker) then
+					hitAny = true
+				end
+			end
+		end
+	end
+	return hitAny
+end
+
+local function firePatrolBroadside(patrol: PatrolState, targetPlayer: Player, targetPos: Vector3)
+	local hull = patrol.model.PrimaryPart
+	if not hull then return end
+	local origin = hull.Position + Vector3.new(0, 4.5, 0)
+	local flatDiff = targetPos - origin
+	if flatDiff.Magnitude < 1 then return end
+	local aimDir = flatDiff.Unit
+
+	-- Telegraph warning ring via CombatFeedback (non-vocal)
+	local cfEv = Remotes.getEvent("CombatFeedback")
+	cfEv:FireClient(targetPlayer, {
+		kind = "NavalTelegraph",
+		position = targetPos,
+		radius = 12,
+		color = Color3.fromRGB(208, 92, 68),
+	})
+
+	local shotDmg = if patrol.archetype == "ghost" then 260 elseif patrol.archetype == "gunboat" then 155 else 85
+	task.delay(0.65, function()
+		if patrol.sinking or not patrol.model.Parent then return end
+		local ball = Instance.new("Part")
+		ball.Name = "EnemyBroadside"
+		ball.Shape = Enum.PartType.Ball
+		ball.Size = Vector3.new(1.3, 1.3, 1.3)
+		ball.Color = if patrol.archetype == "ghost" then Color3.fromRGB(88, 206, 200) else Color3.fromRGB(48, 42, 40)
+		ball.Material = if patrol.archetype == "ghost" then Enum.Material.Neon else Enum.Material.Metal
+		ball.Anchored = true
+		ball.CanCollide = false
+		ball.CastShadow = false
+		ball.Position = origin
+		ball.Parent = Workspace
+
+		local pos = origin
+		local vel = aimDir * 145 + Vector3.new(0, 12, 0)
+		local startT = os.clock()
+		local conn: RBXScriptConnection? = nil
+		conn = RunService.Heartbeat:Connect(function(dt: number)
+			if not ball.Parent or (os.clock() - startT) > 2.4 then
+				if conn then conn:Disconnect() end
+				if ball.Parent then ball:Destroy() end
+				return
+			end
+			vel += Vector3.new(0, -18, 0) * dt
+			pos += vel * dt
+			ball.Position = pos
+
+			local hrp = targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if (hrp and (hrp.Position - pos).Magnitude <= 14) or pos.Y <= Islands.OCEAN_Y then
+				if conn then conn:Disconnect() end
+				if ball.Parent then ball:Destroy() end
+				local boatSvc = lazyService("BoatService")
+				local seated = getSeatedBoatModel(targetPlayer)
+				if seated and seated.PrimaryPart and (seated.PrimaryPart.Position - pos).Magnitude <= 26 and boatSvc and type(boatSvc.applyHullDamage) == "function" then
+					boatSvc.applyHullDamage(seated, shotDmg, nil, false, false)
+				elseif hrp and (hrp.Position - pos).Magnitude <= 16 then
+					local hum = targetPlayer.Character and targetPlayer.Character:FindFirstChildOfClass("Humanoid")
+					if hum and hum.Health > 0 then
+						hum:TakeDamage(math.floor(shotDmg * 0.30))
+					end
+				end
+			end
+		end)
+	end)
+end
+
+local function ensurePatrolsFolder(): Folder
+	if patrolsFolder and patrolsFolder.Parent then return patrolsFolder end
 	local existing = Workspace:FindFirstChild("SeaDangerPatrols") :: Folder?
 	if existing then
 		patrolsFolder = existing
@@ -356,49 +553,46 @@ local function ensurePatrolsFolder(): Folder
 end
 
 function SeaDangerService.init()
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 	ensurePatrolsFolder()
 
-	-- Smooth throttled patrol bobbing & circling loop (synced via Workspace:GetServerTimeNow())
 	local bobAccum = 0
 	RunService.Heartbeat:Connect(function(dt: number)
 		bobAccum += dt
-		if bobAccum < 0.08 then
-			return
-		end
+		if bobAccum < 0.08 then return end
 		bobAccum = 0
 		local t = Workspace:GetServerTimeNow()
 		for i = #activePatrols, 1, -1 do
 			local p = activePatrols[i]
-			if not p.model.Parent or not p.model.PrimaryPart then
+			if not p.model.Parent or not p.model.PrimaryPart or p.sinking then
 				table.remove(activePatrols, i)
 				continue
 			end
 			local ang = p.phase + t * p.orbitSpeed
 			local px = p.orbitCenter.X + math.cos(ang) * p.orbitRadius
 			local pz = p.orbitCenter.Z + math.sin(ang) * p.orbitRadius
-			local waveY = WaveMath.sampleHeight(px, pz, t, 1.0)
-			local yaw = -ang -- tangent heading
-			local pitch = math.sin(t * 1.4 + p.phase) * math.rad(4.5)
-			local roll = math.cos(t * 1.1 + p.phase) * math.rad(5.5)
+			local sampleW = SeaWeatherConfig.sampleWeatherAt(Vector3.new(px, 0, pz), t)
+			local waveY = GerstnerWaveField.sampleHeight(px, pz, t, sampleW.cell.swellMult)
+			local yaw = -ang
+			local pitch = math.sin(t * 1.4 + p.phase) * math.rad(4.5 * sampleW.cell.swellMult)
+			local roll = math.cos(t * 1.1 + p.phase) * math.rad(5.5 * sampleW.cell.swellMult)
 			p.model:PivotTo(CFrame.new(px, waveY + 1.5, pz) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, roll))
 		end
 	end)
 
 	task.spawn(function()
+		local weatherEv = Remotes.getEvent("WeatherSync")
 		while true do
 			local nowT = Workspace:GetServerTimeNow()
+			local clockNow = os.clock()
 			local isFullMoon = Workspace:GetAttribute("IsFullMoon") == true
 			local spawnChance = if isFullMoon then 0.25 else 0.16
 
-			-- Prune destroyed or abandoned patrols
 			for i = #activePatrols, 1, -1 do
 				local patrol = activePatrols[i]
 				local hull = patrol.model.PrimaryPart
-				if not patrol.model.Parent or not hull then
+				if not patrol.model.Parent or not hull or patrol.sinking then
 					table.remove(activePatrols, i)
 					continue
 				end
@@ -421,18 +615,58 @@ function SeaDangerService.init()
 				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 				if not hrp then
 					player:SetAttribute("SeaDangerLevel", 0)
+					player:SetAttribute("WeatherCellId", "Calm")
 					continue
 				end
 
 				local lvl = computeDangerLevel(hrp.Position)
 				player:SetAttribute("SeaDangerLevel", lvl)
+				local wSample = SeaWeatherConfig.sampleWeatherAt(hrp.Position, nowT)
+				player:SetAttribute("WeatherCellId", wSample.cell.id)
 
-				-- Tier 3..6: Apply deterministic Rankine-vortex whirlpool/current velocity UNLESS riding a Sky-Trench Crystal boat
+				-- WeatherSync + telegraphed storm lightning (negated by Sky-Trench Crystal ships)
+				local lightningPos: Vector3? = nil
+				if wSample.cell.lightningIntervalSec > 0 and not wSample.inSafeHarbor and not isRidingCrystalBoat(player) then
+					local lastL = lastLightningAt[player.UserId] or 0
+					if (clockNow - lastL) >= wSample.cell.lightningIntervalSec then
+						lastLightningAt[player.UserId] = clockNow
+						lightningPos = hrp.Position + Vector3.new((math.random() - 0.5) * 44, 0, (math.random() - 0.5) * 44)
+						local strikePos = lightningPos
+						task.delay(1.4, function()
+							if not player.Parent or not player.Character then return end
+							if isRidingCrystalBoat(player) then return end
+							local curHrp = player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+							if curHrp and (curHrp.Position - strikePos).Magnitude <= 22 then
+								local seated = getSeatedBoatModel(player)
+								local boatSvc = lazyService("BoatService")
+								if seated and boatSvc and type(boatSvc.applyHullDamage) == "function" then
+									boatSvc.applyHullDamage(seated, 120, nil, false, true)
+								else
+									local hum = player.Character:FindFirstChildOfClass("Humanoid")
+									if hum and hum.Health > 0 then hum:TakeDamage(65) end
+								end
+							end
+						end)
+					end
+				end
+
+				weatherEv:FireClient(player, {
+					cellId = wSample.cell.id,
+					displayName = wSample.cell.displayName,
+					swellMult = wSample.cell.swellMult,
+					fogDensity = wSample.cell.fogDensity,
+					crosswindSpeed = wSample.cell.crosswindSpeed,
+					stormLootBonus = wSample.cell.stormLootBonus,
+					foleyKey = wSample.cell.foleyKey,
+					dangerLevel = lvl,
+					inSafeHarbor = wSample.inSafeHarbor,
+					lightningPos = lightningPos,
+				})
+
 				local seatedBoat = getSeatedBoatModel(player)
 				if lvl >= 3 and hrp.Position.Y <= Islands.OCEAN_Y + 28 and not isRidingCrystalBoat(player) then
 					local vortexVel = SeaDangerService.sampleCurrentVelocity(hrp.Position, lvl, nowT)
 					if seatedBoat and seatedBoat.PrimaryPart then
-						-- Persist drift vector for BoatService's LinearVelocity buoyancy solver
 						seatedBoat:SetAttribute("CurrentDriftVel", vortexVel)
 					elseif not hrp.Anchored then
 						hrp.AssemblyLinearVelocity = hrp.AssemblyLinearVelocity + vortexVel * 0.22
@@ -441,7 +675,6 @@ function SeaDangerService.init()
 					seatedBoat:SetAttribute("CurrentDriftVel", Vector3.zero)
 				end
 
-				-- Escalating 100% humanoid patrols: Skiff (D1-2), Gunboat (D3-4), Ghost Ship (D5-6 / Full Moon)
 				if lvl >= 1 and #activePatrols < MAX_ACTIVE_PATROLS and math.random() < spawnChance then
 					local archetype = if lvl >= 5 or (isFullMoon and lvl >= 3)
 						then "ghost"
@@ -452,6 +685,25 @@ function SeaDangerService.init()
 					local patrol = buildHumanoidPatrol(hrp.Position + spawnOffset, archetype)
 					patrol.model.Parent = ensurePatrolsFolder()
 					table.insert(activePatrols, patrol)
+				end
+			end
+
+			-- Telegraphed AI patrol broadsides (respects NightSchooner -45% aggro & Safe Harbor shield)
+			for _, patrol in ipairs(activePatrols) do
+				local hull = patrol.model.PrimaryPart
+				if hull and not patrol.sinking and (clockNow - patrol.lastBroadsideAt) >= (if patrol.archetype == "ghost" then 4.5 else 5.8) then
+					for _, plr in ipairs(Players:GetPlayers()) do
+						local hrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+						if hrp and computeDangerLevel(hrp.Position) >= 1 then
+							local boat = getSeatedBoatModel(plr)
+							local aggroMult = if boat then NavalVesselRegistry.get((boat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy").aggroRadiusMult else 1.0
+							if (hrp.Position - hull.Position).Magnitude <= (BASE_AGGRO_RADIUS * aggroMult) then
+								patrol.lastBroadsideAt = clockNow
+								firePatrolBroadside(patrol, plr, hrp.Position)
+								break
+							end
+						end
+					end
 				end
 			end
 

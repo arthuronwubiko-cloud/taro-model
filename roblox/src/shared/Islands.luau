@@ -71,123 +71,13 @@ local Islands = {}
 Islands.OCEAN_Y = -4
 Islands.TOTAL_PERMANENT = 21 -- #0..#20
 
--- 6-Tier Compendium Section 7A Boat Catalog (Available at EVERY island dock #0..#20)
-Islands.BOAT_TIERS = {
-	{
-		id = "dinghy",
-		name = "Dinghy / Rowboat",
-		veritPrice = 0,
-		tarotPrice = 0,
-		speed = 55,
-		hullLength = 12,
-		hullColor = Color3.fromRGB(112, 76, 46),
-		sailColor = Color3.fromRGB(214, 208, 196),
-		hasSkyTrenchCrystal = false,
-		gamepassOptional = false,
-		maxHullHp = 450,
-		passengerSeats = 1,
-		cannonPairs = 0,
-		mastCount = 1,
-		repairCostPer100Hp = 15,
-		hoverOffset = 0,
-		desc = "Free wooden rowboat for calm harbor hops between #0 and #1.",
-	},
-	{
-		id = "sloop",
-		name = "Sloop",
-		veritPrice = 300,
-		tarotPrice = 0,
-		speed = 80,
-		hullLength = 16,
-		hullColor = Color3.fromRGB(102, 68, 40),
-		sailColor = Color3.fromRGB(216, 210, 196),
-		hasSkyTrenchCrystal = false,
-		gamepassOptional = false,
-		maxHullHp = 1100,
-		passengerSeats = 2,
-		cannonPairs = 1,
-		mastCount = 1,
-		repairCostPer100Hp = 25,
-		hoverOffset = 0,
-		desc = "Agile single-mast sloop carrying 1 broadside cannon pair and 2 seats.",
-	},
-	{
-		id = "brigantine",
-		name = "Brigantine",
-		veritPrice = 2500,
-		tarotPrice = 0,
-		speed = 105,
-		hullLength = 22,
-		hullColor = Color3.fromRGB(86, 56, 36),
-		sailColor = Color3.fromRGB(210, 200, 178),
-		hasSkyTrenchCrystal = false,
-		gamepassOptional = false,
-		maxHullHp = 2600,
-		passengerSeats = 3,
-		cannonPairs = 2,
-		mastCount = 2,
-		repairCostPer100Hp = 40,
-		hoverOffset = 0,
-		desc = "Mid-ring patrol brigantine with twin broadsides for early naval sweeps.",
-	},
-	{
-		id = "iron_galleon",
-		name = "Iron Galleon",
-		veritPrice = 15000,
-		tarotPrice = 0,
-		speed = 115,
-		hullLength = 30,
-		hullColor = Color3.fromRGB(68, 56, 48),
-		sailColor = Color3.fromRGB(212, 182, 92),
-		hasSkyTrenchCrystal = false,
-		gamepassOptional = false,
-		maxHullHp = 5800,
-		passengerSeats = 5,
-		cannonPairs = 4,
-		mastCount = 3,
-		repairCostPer100Hp = 65,
-		hoverOffset = 0,
-		desc = "Reinforced ironclad warship with 4 broadside cannon pairs & 5 crew seats.",
-	},
-	{
-		id = "striker_cutter",
-		name = "Striker Cutter",
-		veritPrice = 50000,
-		tarotPrice = 0,
-		speed = 150,
-		hullLength = 25,
-		hullColor = Color3.fromRGB(52, 68, 86),
-		sailColor = Color3.fromRGB(86, 178, 214),
-		hasSkyTrenchCrystal = true,
-		gamepassOptional = false,
-		maxHullHp = 3800,
-		passengerSeats = 3,
-		cannonPairs = 2,
-		mastCount = 1,
-		repairCostPer100Hp = 90,
-		hoverOffset = 2.5,
-		desc = "Crystal-keel sky-trench skiff hovering 2.5 studs over storm waves.",
-	},
-	{
-		id = "tarot_clipper",
-		name = "Tarot Sovereign Clipper",
-		veritPrice = 250000,
-		tarotPrice = 200,
-		speed = 175,
-		hullLength = 34,
-		hullColor = Color3.fromRGB(186, 176, 152),
-		sailColor = Color3.fromRGB(168, 62, 74),
-		hasSkyTrenchCrystal = true,
-		gamepassOptional = true,
-		maxHullHp = 8500,
-		passengerSeats = 5,
-		cannonPairs = 5,
-		mastCount = 3,
-		repairCostPer100Hp = 120,
-		hoverOffset = 2.5,
-		desc = "Apex crystal-hovering flagship with 5 broadside cannon pairs (250k V| + 200 Tarots).",
-	},
-}
+local NavalVesselRegistry = require(script.Parent:WaitForChild("NavalVesselRegistry"))
+
+-- 14-Vessel Niche Naval Catalog (projected from NavalVesselRegistry; 9 Sea 1 + 5 Sea 2-3 Horizon)
+Islands.BOAT_TIERS = {} :: { BoatTier }
+for _, v in ipairs(NavalVesselRegistry.ALL) do
+	table.insert(Islands.BOAT_TIERS, NavalVesselRegistry.toBoatTier(v))
+end
 
 -- 21 Permanent First Sea Islands (#0 Center Safe Hub + #1..#20 Progression Islands)
 Islands.LIST = {
@@ -526,14 +416,8 @@ function Islands.getNearestIsland(pos: Vector3): IslandDef
 	return best
 end
 
-local BOAT_ID_ALIASES: { [string]: string } = {
-	grand_brigade = "iron_galleon",
-	cannon_galleon = "striker_cutter",
-	sentinel_speedboat = "tarot_clipper",
-}
-
 function Islands.getBoatTier(boatId: string): BoatTier
-	local resolved = BOAT_ID_ALIASES[boatId] or boatId
+	local resolved = NavalVesselRegistry.resolveId(boatId)
 	for _, b in ipairs(Islands.BOAT_TIERS) do
 		if b.id == resolved then
 			return b

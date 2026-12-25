@@ -320,6 +320,66 @@ function QuestService.onEnemyKilled(
 	end
 end
 
+local function matchesNavalArchetype(questId: string?, targetName: string?, archetype: string): boolean
+	local qid = questId or ""
+	local tLower = string.lower(targetName or "")
+	if archetype == "ghost" then
+		return qid == "Sea1_00_Q3"
+			or string.find(tLower, "ghost") ~= nil
+			or string.find(tLower, "marionette") ~= nil
+			or string.find(tLower, "phantom") ~= nil
+	end
+	return qid == "Sea1_00_Q2"
+		or string.find(tLower, "privateer") ~= nil
+		or string.find(tLower, "corsair") ~= nil
+		or string.find(tLower, "skiff") ~= nil
+		or string.find(tLower, "gunboat") ~= nil
+end
+
+local function advanceNavalQuestIfMatching(player: Player, archetype: string)
+	local session = PlayerDataService.getSession(player)
+	if not session or not session.profile.activeQuest then
+		return
+	end
+	local q = session.profile.activeQuest
+	if q.kind ~= "Naval" then
+		return
+	end
+	if not matchesNavalArchetype(q.questId, q.targetName, archetype) then
+		return
+	end
+	q.progress += 1
+	if q.progress >= q.required then
+		QuestService.completeActiveQuest(player)
+	else
+		session.dirty = true
+		PlayerDataService.syncClient(player)
+	end
+end
+
+function QuestService.onNavalFleetSunk(
+	killer: Player,
+	archetype: string,
+	contributors: { [Player]: number },
+	totalDamage: number,
+	sinkPos: Vector3
+)
+	advanceNavalQuestIfMatching(killer, archetype)
+	local safeTotal = math.max(1, totalDamage)
+	for ally, dmg in pairs(contributors) do
+		if ally ~= killer and ally.Parent == Players then
+			local share = dmg / safeTotal
+			if share >= PARTY_CREDIT_MIN_SHARE and AllyService.areAllies(killer, ally) then
+				local ch = ally.Character
+				local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
+				if hrp and hrp:IsA("BasePart") and (hrp.Position - sinkPos).Magnitude <= 240 then
+					advanceNavalQuestIfMatching(ally, archetype)
+				end
+			end
+		end
+	end
+end
+
 function QuestService.onPhenomenonDespawn(phenomenonIndex: number)
 	local islandId = QuestGiverAtlas.FIRST_SEA_INDEX_TO_ID[phenomenonIndex]
 	if not islandId then

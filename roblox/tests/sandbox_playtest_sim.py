@@ -234,13 +234,16 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
     grapple_ln = grapple_text.count("\n", 0, grapple_text.find("OnServerEvent")) + 1
     register("GrappleCast", grapple_path, grapple_ln, _extract_actions_from_block(grapple_text), "castEv.OnServerEvent")
 
-    # 5. BoatService.luau (ProximityPrompt-triggered remotes)
+    # 5. BoatService.luau (NavalAction + backward-compat FireCannon / BoatRepair)
     boat_path = SERVER_DIR / "BoatService.luau"
     boat_text = _read_text(boat_path)
     for ev_name in ("FireCannon", "BoatRepair"):
         idx = boat_text.find(f'Remotes.getEvent("{ev_name}")')
         ln = boat_text.count("\n", 0, idx) + 1 if idx != -1 else 0
         register(ev_name, boat_path, ln, set(), "ProximityPrompt / remote")
+    nv_idx = boat_text.find('Remotes.getEvent("NavalAction")')
+    nv_ln = boat_text.count("\n", 0, nv_idx) + 1 if nv_idx != -1 else 0
+    register("NavalAction", boat_path, nv_ln, _extract_actions_from_block(boat_text), "handleNavalAction")
 
     # 6. SeaRouterService.luau (Cross-sea TeleportAsync gate)
     sea_router_path = SERVER_DIR / "SeaRouterService.luau"
@@ -384,7 +387,11 @@ def _build_luau_playtest_bundle() -> str:
         ("CombatConfig", SHARED_DIR / "CombatConfig.luau"),
         ("PbrPalette", SHARED_DIR / "PbrPalette.luau"),
         ("StatConfig", SHARED_DIR / "StatConfig.luau"),
+        ("NavalTypes", SHARED_DIR / "NavalTypes.luau"),
+        ("NavalVesselRegistry", SHARED_DIR / "NavalVesselRegistry.luau"),
         ("Islands", SHARED_DIR / "Islands.luau"),
+        ("SeaWeatherConfig", SHARED_DIR / "SeaWeatherConfig.luau"),
+        ("GerstnerWaveField", SHARED_DIR / "GerstnerWaveField.luau"),
         ("WeaponsCatalog", SHARED_DIR / "WeaponsCatalog.luau"),
         ("TingenHarborGrapple", SHARED_DIR / "TingenHarborGrapple.luau"),
         ("AccessoriesAndPassives", SHARED_DIR / "AccessoriesAndPassives.luau"),
@@ -1274,11 +1281,11 @@ do
     and (cappedDodge.capFlags.dodgeCapped == true)
     and (cappedDodge.passiveDr <= 0.45 + 1e-6)
 
-  -- Ship tiers & legacy ID aliases
-  local shipOk = (Islands.getBoatTier("grand_brigade").id == "iron_galleon")
-    and (Islands.getBoatTier("cannon_galleon").id == "striker_cutter")
-    and (Islands.getBoatTier("sentinel_speedboat").id == "tarot_clipper")
-    and (Islands.getBoatTier("tarot_clipper").tarotPrice == 200)
+  -- Ship tiers & legacy ID aliases (CP4: 14 niche vessels)
+  local shipOk = (Islands.getBoatTier("grand_brigade").id == "Ship_AegisCutter")
+    and (Islands.getBoatTier("cannon_galleon").id == "Ship_MirageSkiff")
+    and (Islands.getBoatTier("sentinel_speedboat").id == "Ship_TarotClipper")
+    and (Islands.getBoatTier("tarot_clipper").tarotPrice == 45)
 
   -- 0.5x recalibrated potion rates
   local potOk = (PotionRegistry.BOSS_CONSOLATION_CHAR_CHANCE == 0.50)
@@ -1290,6 +1297,53 @@ do
     catOk and accOk and salvageOk and capOk and shipOk and potOk,
     string.format("cat=%s(%d) acc=%s salv=%s cap=%s ship=%s pot=%s",
       tostring(catOk), #catErrs, tostring(accOk), tostring(salvageOk), tostring(capOk), tostring(shipOk), tostring(potOk)))
+end
+
+-- Flow 22: Checkpoint 4 (14 Niche Vessels 9+5 / 5U+9A, 7 Turrets, 3 Ammo, 5 Weather Cells, Gerstner 6pt + #16 Waterfall, ProfileSchema_v2)
+do
+  local NavalVesselRegistry = require({{ __modKey = "NavalVesselRegistry" }})
+  local SeaWeatherConfig = require({{ __modKey = "SeaWeatherConfig" }})
+  local GerstnerWaveField = require({{ __modKey = "GerstnerWaveField" }})
+  local ItemEffectCatalog = require({{ __modKey = "ItemEffectCatalog" }})
+  local EquipmentStatAggregator = require({{ __modKey = "EquipmentStatAggregator" }})
+  local ProfileSchema_v2 = require({{ __modKey = "ProfileSchema_v2" }})
+
+  local uCnt, aCnt = 0, 0
+  for _, v in ipairs(NavalVesselRegistry.ALL) do
+    if v.isArmed then aCnt += 1 else uCnt += 1 end
+  end
+  local vOk = (#NavalVesselRegistry.ALL == 14)
+    and (#NavalVesselRegistry.getBySea(1) == 9)
+    and (#NavalVesselRegistry.getBySea(2) == 3)
+    and (#NavalVesselRegistry.getBySea(3) == 2)
+    and (uCnt == 5) and (aCnt == 9)
+    and (#NavalVesselRegistry.TURRET_ORDER == 7)
+    and (#NavalVesselRegistry.AMMO_ORDER == 3)
+
+  local catOk, catErrs = ItemEffectCatalog.validateCompleteness()
+  local cOk = catOk and (#ItemEffectCatalog.BY_CATEGORY.NavalShips == 14) and (#ItemEffectCatalog.ALL == 163)
+    and (ItemEffectCatalog.getSpecial("naval_tarot_chest").dropChance == 0.175)
+
+  local hw = SeaWeatherConfig.sampleWeatherAt(Vector3.new(0, 0, 0), 1000)
+  local ow = SeaWeatherConfig.sampleWeatherAt(Vector3.new(25000, 0, 25000), 1000)
+  local wOk = (#SeaWeatherConfig.ORDER == 5) and hw.inSafeHarbor and (hw.cell.id == "Calm") and (not ow.inSafeHarbor)
+
+  local wfPos = GerstnerWaveField.getSkyTrenchEntry()
+  local inWf, _, _, wfTan = GerstnerWaveField.evaluateWaterfallSpline(wfPos)
+  local gY, gP, gR, gF = GerstnerWaveField.sample6PointHull(CFrame.new(Vector3.new(1200, 0, 1200)), 16, 6, 12.5, math.rad(12), 1.75)
+  local gwOk = inWf and (wfTan.Y > 0.5) and (gY == gY) and (math.abs(gP) <= math.rad(12) + 1e-6) and (math.abs(gR) <= math.rad(12) + 1e-6) and (gF >= 0)
+
+  local navAgg = EquipmentStatAggregator.recalculate({{ equippedAccessoryId = "acc_bethel_mantle" }}, {{}})
+  local aggOk = (navAgg.shipHullMult >= 1.0) and (navAgg.shipSpeedMult >= 1.0) and (navAgg.cannonDmgMult >= 1.0) and (navAgg.fogBlurResist >= 0)
+
+  local pOut = {{}}
+  ProfileSchema_v2.sanitizeHorizonFields({{ ownedBoats = {{ Ship_TarotClipper = true }}, selectedAmmoType = "Grape" }}, pOut)
+  local pOk = pOut.ownedBoats.Ship_Dinghy and pOut.ownedBoats.Ship_TarotClipper and (pOut.selectedAmmoType == "Grape")
+
+  check("Flow 22: Checkpoint 4 (14 Vessels 5U/9A, 7 Turrets, 3 Ammo, Catalog 163, 5 Weather, Gerstner 6pt+#16, Aggregator, Profile)",
+    vOk and cOk and wOk and gwOk and aggOk and pOk,
+    string.format("v=%s(%dU/%dA) cat=%s(%d) w=%s gw=%s agg=%s p=%s",
+      tostring(vOk), uCnt, aCnt, tostring(cOk), #catErrs, tostring(wOk), tostring(gwOk), tostring(aggOk), tostring(pOk)))
 end
 
 print(string.format("\\nLuau VM Beta Flows: %d PASSED, %d FAILED.", passed, failed))

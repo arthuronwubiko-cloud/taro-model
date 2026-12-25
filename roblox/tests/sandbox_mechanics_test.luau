@@ -353,7 +353,7 @@ check(waveFiniteOk, "WaveMath.sampleHeight & sampleHullPlane finite across +-44,
 -- Islands: 21 permanent (#0..#20), 6 phenomena (#21..#26), 6 boat tiers
 check(#Islands.LIST == 21, "21 permanent islands (#0..#20)", tostring(#Islands.LIST))
 check(#Islands.PHENOMENA == 6, "6 vaulted timed phenomena (#21..#26)", tostring(#Islands.PHENOMENA))
-check(#Islands.BOAT_TIERS == 6, "6 boat tiers", tostring(#Islands.BOAT_TIERS))
+check(#Islands.BOAT_TIERS == 14, "14 niche boat tiers (9 Sea 1 + 5 Sea 2-3 Horizon)", tostring(#Islands.BOAT_TIERS))
 local islandsValid = true
 for i, isl in ipairs(Islands.LIST) do
 	if isl.index ~= i - 1 or not isl.id or not isl.name or not isl.center or isl.radius <= 0 then
@@ -826,10 +826,10 @@ check(
 		and #ItemEffectCatalog.BY_CATEGORY.AlchemicalReagents == 15
 		and #ItemEffectCatalog.BY_CATEGORY.Slot3Weapons == 40
 		and #ItemEffectCatalog.BY_CATEGORY.StarTempering == 5
-		and #ItemEffectCatalog.BY_CATEGORY.NavalShips == 6
+		and #ItemEffectCatalog.BY_CATEGORY.NavalShips == 14
 		and #ItemEffectCatalog.BY_CATEGORY.SpecialItems == 7
-		and #ItemEffectCatalog.ALL == 155,
-	"ItemEffectCatalog exact counts (60/12/10/15/40/5/6/7 = 155)",
+		and #ItemEffectCatalog.ALL == 163,
+	"ItemEffectCatalog exact counts (60/12/10/15/40/5/14/7 = 163)",
 	tostring(#ItemEffectCatalog.ALL)
 )
 
@@ -925,12 +925,12 @@ check(
 )
 
 check(
-	#Islands.BOAT_TIERS == 6
-		and Islands.getBoatTier("grand_brigade").id == "iron_galleon"
-		and Islands.getBoatTier("cannon_galleon").id == "striker_cutter"
-		and Islands.getBoatTier("sentinel_speedboat").id == "tarot_clipper"
-		and Islands.getBoatTier("tarot_clipper").tarotPrice == 200,
-	"Islands.BOAT_TIERS has 6 ships with legacy ID aliases and Tarot Sovereign Clipper (200 Tarots)"
+	#Islands.BOAT_TIERS == 14
+		and Islands.getBoatTier("grand_brigade").id == "Ship_AegisCutter"
+		and Islands.getBoatTier("cannon_galleon").id == "Ship_MirageSkiff"
+		and Islands.getBoatTier("sentinel_speedboat").id == "Ship_TarotClipper"
+		and Islands.getBoatTier("tarot_clipper").tarotPrice == 45,
+	"Islands.BOAT_TIERS has 14 niche ships with legacy ID aliases and Arcana Clock-Clipper (45 Tarots)"
 )
 
 check(
@@ -941,6 +941,97 @@ check(
 		and cp3Defs.digestionBuffExpiresAt == 0
 		and cp3Defs.digestionBuffBonusPct == 0,
 	"ProfileSchema_v2 defaults include all 6 CP3B pity/special/hourglass/digestion fields"
+)
+
+-- =========================================================================
+-- Section 13: Checkpoint 4 — Niche Naval Architecture, 6-Point Gerstner, Weather, Turrets & Fleet Contracts
+-- =========================================================================
+print("\n[Section 13] Checkpoint 4 Niche Naval Architecture, Gerstner 6-Point, Weather & Turrets")
+
+local NavalVesselRegistry = require("NavalVesselRegistry")
+local SeaWeatherConfig = require("SeaWeatherConfig")
+local GerstnerWaveField = require("GerstnerWaveField")
+
+local sea1Ships = #NavalVesselRegistry.getBySea(1)
+local sea2Ships = #NavalVesselRegistry.getBySea(2)
+local sea3Ships = #NavalVesselRegistry.getBySea(3)
+local unarmedCnt = 0
+local armedCnt = 0
+local navalRgbOk = true
+for _, v in ipairs(NavalVesselRegistry.ALL) do
+	if v.isArmed then armedCnt += 1 else unarmedCnt += 1 end
+	if v.hullColor.R > 0.852 or v.hullColor.G > 0.852 or v.hullColor.B > 0.852 then
+		navalRgbOk = false
+	end
+end
+check(
+	#NavalVesselRegistry.ALL == 14 and sea1Ships == 9 and sea2Ships == 3 and sea3Ships == 2
+		and unarmedCnt == 5 and armedCnt == 9 and navalRgbOk,
+	"NavalVesselRegistry 14 vessels (9 Sea 1 + 3 Sea 2 + 2 Sea 3; 5 Unarmed + 9 Armed; RGB <= 217)",
+	string.format("total=%d seas=%d+%d+%d U=%d A=%d rgb=%s", #NavalVesselRegistry.ALL, sea1Ships, sea2Ships, sea3Ships, unarmedCnt, armedCnt, tostring(navalRgbOk))
+)
+
+check(
+	#NavalVesselRegistry.TURRET_ORDER == 7
+		and #NavalVesselRegistry.AMMO_ORDER == 3
+		and NavalVesselRegistry.getTurret("TeslaRailLance").rudderStallSec == 1.5
+		and NavalVesselRegistry.getTurret("ArmillaryMortar").splashRadius == 22
+		and NavalVesselRegistry.getTurret("HarpoonBallista").grapplePull == true
+		and NavalVesselRegistry.getAmmo("Chain").rudderSlowPct == 0.40
+		and NavalVesselRegistry.getAmmo("Grape").crewDmgMult == 1.85,
+	"7 niche turret archetypes and 3 free tactical ammo modes (Iron / Chain / Grape) configured"
+)
+
+local catOk4, catErrs4 = ItemEffectCatalog.validateCompleteness()
+check(
+	catOk4 and #ItemEffectCatalog.BY_CATEGORY.NavalShips == 14 and #ItemEffectCatalog.ALL == 163
+		and ItemEffectCatalog.getSpecial("naval_tarot_chest").dropChance == 0.175,
+	"ItemEffectCatalog NavalShips == 14 (#ALL == 163) & naval_tarot_chest 0.5x dropChance == 0.175",
+	string.format("ok=%s ships=%d total=%d errs=%d", tostring(catOk4), #ItemEffectCatalog.BY_CATEGORY.NavalShips, #ItemEffectCatalog.ALL, #catErrs4)
+)
+
+local aggNaval = EquipmentStatAggregator.recalculate({
+	equippedAccessoryId = "acc_bethel_mantle",
+}, {})
+local aggFog = EquipmentStatAggregator.recalculate({
+	equippedAccessoryId = "acc_khamsin_scarf",
+}, {})
+check(
+	aggNaval.shipHullMult >= 1.0 and aggNaval.shipSpeedMult >= 1.0 and aggNaval.cannonDmgMult >= 1.0
+		and aggFog.fogBlurResist >= 0.15 - 1e-6,
+	"EquipmentStatAggregator exposes shipHullMult, shipSpeedMult, cannonDmgMult & fogBlurResist",
+	string.format("hull=%.2f spd=%.2f can=%.2f fog=%.2f", aggNaval.shipHullMult, aggNaval.shipSpeedMult, aggNaval.cannonDmgMult, aggFog.fogBlurResist)
+)
+
+local harborW = SeaWeatherConfig.sampleWeatherAt(Vector3.new(0, 0, 0), 1000)
+local openW = SeaWeatherConfig.sampleWeatherAt(Vector3.new(25000, 0, 25000), 1000)
+check(
+	#SeaWeatherConfig.ORDER == 5
+		and harborW.inSafeHarbor == true and harborW.cell.id == "Calm"
+		and openW.inSafeHarbor == false and openW.cell.swellMult >= 1.0
+		and SeaWeatherConfig.computeEffectiveFogDensity(0.62, 0.15) < 0.62,
+	"SeaWeatherConfig has 5 cells, Safe Harbor Calm invariant, and fogBlurResist scaling",
+	string.format("harbor=%s open=%s", harborW.cell.id, openW.cell.id)
+)
+
+local wfEntry = GerstnerWaveField.getSkyTrenchEntry()
+local inWf, wfAlpha, _, wfTan = GerstnerWaveField.evaluateWaterfallSpline(wfEntry)
+local gY, gPitch, gRoll, gFoam = GerstnerWaveField.sample6PointHull(CFrame.new(1200, 0, 1200), 16, 6, 12.5, math.rad(12), 1.75)
+check(
+	inWf == true and wfAlpha >= 0 and wfTan.Y > 0.5
+		and gY == gY and math.abs(gPitch) <= math.rad(12) + 1e-6 and math.abs(gRoll) <= math.rad(12) + 1e-6 and gFoam >= 0,
+	"GerstnerWaveField 6-point buoyancy clamped & #16 Sky-Trench vertical waterfall spline active",
+	string.format("inWf=%s tanY=%.2f y=%.2f foam=%.2f", tostring(inWf), wfTan.Y, gY, gFoam)
+)
+
+local sanNaval = {}
+ProfileSchema_v2.sanitizeHorizonFields({ ownedBoats = { Ship_TarotClipper = true }, selectedAmmoType = "Chain" }, sanNaval)
+local badAmmo = {}
+ProfileSchema_v2.sanitizeHorizonFields({ selectedAmmoType = "ExplosiveHack" }, badAmmo)
+check(
+	sanNaval.ownedBoats.Ship_Dinghy == true and sanNaval.ownedBoats.Ship_TarotClipper == true
+		and sanNaval.selectedAmmoType == "Chain" and badAmmo.selectedAmmoType == "Iron",
+	"ProfileSchema_v2 sanitizes ownedBoats (always includes Ship_Dinghy) and selectedAmmoType"
 )
 
 -- =========================================================================

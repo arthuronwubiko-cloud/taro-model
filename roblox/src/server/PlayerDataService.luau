@@ -137,6 +137,8 @@ export type PlayerProfile = {
 	archivedDevPrevFruitId: string?,
 	archivedDevPrevPathwayId: string?,
 	archivedDevPrevSeq: number?,
+	ownedBoats: { [string]: boolean },
+	selectedAmmoType: string,
 }
 
 export type RuntimeSession = {
@@ -169,6 +171,7 @@ export type RuntimeSession = {
 	loadFailed: boolean,
 	sessionLockId: string,
 	lastLockRefresh: number,
+	lastShipSinkTime: number,
 }
 
 local DATASTORE_NAME = "TarosFirstSea_v2"
@@ -271,6 +274,8 @@ local function createDefaultProfile(): PlayerProfile
 		masteryHourglassSecRemaining = 0,
 		digestionBuffExpiresAt = 0,
 		digestionBuffBonusPct = 0,
+		ownedBoats = { Ship_Dinghy = true },
+		selectedAmmoType = "Iron",
 	}
 end
 
@@ -1138,6 +1143,9 @@ function PlayerDataService.syncClient(player: Player)
 		masteryHourglassSecRemaining = session.profile.masteryHourglassSecRemaining,
 		digestionBuffBonusPct = session.profile.digestionBuffBonusPct,
 		digestionBuffExpiresAt = session.profile.digestionBuffExpiresAt,
+		ownedBoats = session.profile.ownedBoats,
+		selectedAmmoType = session.profile.selectedAmmoType,
+		shipRespawnCooldownSec = math.max(0, 15.0 - (os.clock() - (session.lastShipSinkTime or 0))),
 		selfDuoResonance = duoState.active,
 		duoSelfBonus = duoState.selfBonus,
 		duoRadiatedBonus = duoState.radiatedBonus,
@@ -1397,6 +1405,7 @@ function PlayerDataService.loadPlayer(player: Player)
 		loadFailed = loadFailed,
 		sessionLockId = SERVER_LOCK_ID,
 		lastLockRefresh = os.time(),
+		lastShipSinkTime = 0,
 	}
 	sessions[player] = session
 

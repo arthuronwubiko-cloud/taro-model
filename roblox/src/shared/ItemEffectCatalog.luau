@@ -8,7 +8,7 @@ local SealedRelicRegistry = require(script.Parent:WaitForChild("SealedRelicRegis
 local PotionRegistry = require(script.Parent:WaitForChild("PotionRegistry"))
 local WeaponsCatalog = require(script.Parent:WaitForChild("WeaponsCatalog"))
 local TingenHarborGrapple = require(script.Parent:WaitForChild("TingenHarborGrapple"))
-local Islands = require(script.Parent:WaitForChild("Islands"))
+local NavalVesselRegistry = require(script.Parent:WaitForChild("NavalVesselRegistry"))
 local MasteryConfig = require(script.Parent:WaitForChild("MasteryConfig"))
 
 export type CatalogEntry = {
@@ -51,7 +51,7 @@ ItemEffectCatalog.SPECIAL_ITEMS = {
 		rarity = "Rare",
 		seaId = 1,
 		sourceLabel = "Humanoid Fleet & Sea Encounter Drops",
-		dropChance = 0.25,
+		dropChance = 0.175,
 		hardPityKills = 0,
 		tarotPrice = 0,
 		accentColor = Color3.fromRGB(208, 178, 86),
@@ -306,20 +306,26 @@ for star = 1, 5 do
 	end
 end
 
--- 7. Naval Ships (6)
-for _, b in ipairs(Islands.BOAT_TIERS) do
+-- 7. Naval Ships (14 bespoke niche vessels: 9 Sea 1 + 5 Sea 2-3 Horizon)
+for _, v in ipairs(NavalVesselRegistry.ALL) do
 	register({
-		id = "ship_" .. b.id,
-		name = b.name,
+		id = v.id,
+		name = v.name,
 		category = "NavalShips",
-		rarity = if b.tarotPrice and b.tarotPrice > 0 then "Mythical" elseif b.hasSkyTrenchCrystal then "Legendary" elseif b.cannonPairs >= 2 then "Rare" else "Common",
-		seaId = 1,
-		sourceLabel = "Boat Dealer (#0-#20 Docks)",
-		veritPrice = b.veritPrice,
-		tarotPrice = b.tarotPrice,
-		tooltipDescription = b.desc or string.format("Speed %d · %d HP · %d Cannon Pairs · %d Seats", b.speed, b.maxHullHp, b.cannonPairs, b.passengerSeats),
-		effects = { speed = b.speed, maxHullHp = b.maxHullHp, cannonPairs = b.cannonPairs, passengerSeats = b.passengerSeats },
-		raw = b,
+		rarity = if v.tarotPrice >= 110 then "Mythical" elseif v.tarotPrice >= 45 or v.hasSkyTrenchCrystal then "Legendary" elseif v.isArmed and #v.turrets >= 4 then "Rare" else "Common",
+		seaId = v.seaId,
+		sourceLabel = string.format("Boat Dealer (Sea %d Docks)", v.seaId),
+		veritPrice = v.veritPrice,
+		tarotPrice = if v.tarotPrice > 0 then v.tarotPrice else nil,
+		tooltipDescription = v.desc .. " " .. v.kineticFeatureDesc,
+		effects = {
+			speed = v.speed,
+			maxHullHp = v.maxHullHp,
+			armorPct = v.armorPct,
+			turretCount = #v.turrets,
+			seatCount = v.seatCount,
+		},
+		raw = v,
 	})
 end
 
@@ -366,7 +372,7 @@ local EXPECTED_COUNTS = {
 	AlchemicalReagents = 15,
 	Slot3Weapons = 40,
 	StarTempering = 5,
-	NavalShips = 6,
+	NavalShips = 14,
 	SpecialItems = 7,
 }
 

@@ -1,0 +1,504 @@
+--!strict
+-- Client Naval Helm & Turret Controller (Checkpoint 4):
+--   * RunService.PreRender Motor6D kinetic ship driver (420-stud cull radius, zero per-frame allocs)
+--   * Contextual InputContext (Priority = 2500, Sink = true) with separate Keyboard/Gamepad/Mobile UIButton
+--     child InputBinding leaves (+ pcall ContextActionService fallback)
+--   * Sleek non-glowing helm panel ONLY while seated (TextStrokeTransparency = 1, ApplyStrokeMode.Border)
+--   * Parabolic Beam aiming arc preview, FireSalvo/FireTurret, Iron/Chain/Grape ammo cycle,
+--     0 V| OOC Deck Repair, Hornacis [Z] Phase-Slip, and live Sea Danger + Weather Cell badge
+--   * Leaves personal 4-slot hotbar (1-4) 100% untouched!
+
+local CollectionService = game:GetService("CollectionService")
+local ContextActionService = game:GetService("ContextActionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local NavalVesselRegistry = require(Shared:WaitForChild("NavalVesselRegistry"))
+local SeaWeatherConfig = require(Shared:WaitForChild("SeaWeatherConfig"))
+
+local NavalTurretHUD = {}
+
+local KINETIC_CULL_DIST = 420
+local initialized = false
+local seatedBoat: Model? = nil
+local isGunner = false
+local currentWeatherName = "Calm Seas"
+local currentDangerLevel = 0
+local currentAmmo = "Iron"
+local inputCtxInst: Instance? = nil
+local casBound = false
+
+local screenGui: ScreenGui? = nil
+local panelFrame: Frame? = nil
+local shipNameLbl: TextLabel? = nil
+local shipMetaLbl: TextLabel? = nil
+local hpFill: Frame? = nil
+local hpTextLbl: TextLabel? = nil
+local ammoBtn: TextButton? = nil
+local fireBtn: TextButton? = nil
+local repairBtn: TextButton? = nil
+local slipBtn: TextButton? = nil
+local weatherLbl: TextLabel? = nil
+
+local arcAtt0: Attachment? = nil
+local arcAtt1: Attachment? = nil
+local arcBeam: Beam? = nil
+local arcAnchor: Part? = nil
+
+local kineticParts: { [BasePart]: Motor6D? } = {}
+
+local function registerKinetic(inst: Instance)
+	if not inst:IsA("BasePart") then return end
+	local motor: Motor6D? = nil
+	local model = inst:FindFirstAncestorOfClass("Model")
+	if model and model.PrimaryPart then
+		local m = model.PrimaryPart:FindFirstChild("KineticMotor_" .. inst.Name)
+		if m and m:IsA("Motor6D") then
+			motor = m
+		end
+	end
+	kineticParts[inst] = motor
+end
+
+local function styleBorder(parent: GuiObject, col: Color3, thickness: number)
+	local st = Instance.new("UIStroke")
+	st.Color = col
+	st.Thickness = thickness
+	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	st.Parent = parent
+end
+
+local function styleCorner(parent: GuiObject, radius: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = parent
+end
+
+local function makeBtn(parent: Instance, name: string, text: string, pos: UDim2, size: UDim2, bg: Color3, fg: Color3): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.Position = pos
+	b.Size = size
+	b.BackgroundColor3 = bg
+	b.BorderSizePixel = 0
+	b.Font = Enum.Font.GothamBlack
+	b.TextSize = 11
+	b.TextColor3 = fg
+	b.TextStrokeTransparency = 1
+	b.Text = text
+	b.Parent = parent
+	styleCorner(b, 6)
+	styleBorder(b, Color3.fromRGB(196, 162, 78), 1)
+	return b
+end
+
+local function getAimDirection(): Vector3
+	local cam = Workspace.CurrentCamera
+	if cam then
+		return cam.CFrame.LookVector
+	end
+	if seatedBoat and seatedBoat.PrimaryPart then
+		return seatedBoat.PrimaryPart.CFrame.LookVector
+	end
+	return Vector3.new(0, 0, -1)
+end
+
+local function fireSalvo()
+	if not seatedBoat then return end
+	Remotes.getEvent("NavalAction"):FireServer({ action = "FireSalvo", aimDir = getAimDirection() })
+end
+
+local function cycleAmmo()
+	Remotes.getEvent("NavalAction"):FireServer({ action = "SwitchAmmo" })
+end
+
+local function requestRepair()
+	Remotes.getEvent("NavalAction"):FireServer({ action = "RepairHull" })
+end
+
+local function requestPhaseSlip()
+	Remotes.getEvent("NavalAction"):FireServer({ action = "ActivatePhaseSlip" })
+end
+
+local function ensureArcPreview()
+	if arcBeam and arcAnchor and arcAnchor.Parent then return end
+	local anchor = Instance.new("Part")
+	anchor.Name = "NavalAimArcAnchor"
+	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	anchor.Transparency = 1
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CastShadow = false
+	anchor.Parent = Workspace
+	local a0 = Instance.new("Attachment")
+	a0.Parent = anchor
+	local a1 = Instance.new("Attachment")
+	a1.Parent = anchor
+	local beam = Instance.new("Beam")
+	beam.Attachment0 = a0
+	beam.Attachment1 = a1
+	beam.CurveSize0 = 18
+	beam.CurveSize1 = 18
+	beam.Width0 = 0.25
+	beam.Width1 = 0.35
+	beam.FaceCamera = true
+	beam.LightEmission = 0
+	beam.Transparency = NumberSequence.new(0.35)
+	beam.Color = ColorSequence.new(Color3.fromRGB(214, 184, 88))
+	beam.Enabled = false
+	beam.Parent = anchor
+
+	arcAnchor = anchor
+	arcAtt0 = a0
+	arcAtt1 = a1
+	arcBeam = beam
+end
+
+local function bindContextualInputs(active: boolean)
+	-- Try 2026 InputContext API (Priority = 2500, Sink = true) with separate Keyboard/Gamepad/Mobile UIButton leaves
+	if active and not inputCtxInst then
+		local ok, ctx = pcall(function()
+			local ic = Instance.new("InputContext")
+			ic.Name = "NavalHelmInputContext"
+			ic.Priority = 2500
+			ic.Sink = true
+
+			local fireAct = Instance.new("InputAction")
+			fireAct.Name = "NavalFireSalvo"
+			local kbFire = Instance.new("InputBinding")
+			kbFire.KeyCode = Enum.KeyCode.F
+			kbFire.Parent = fireAct
+			local gpFire = Instance.new("InputBinding")
+			gpFire.KeyCode = Enum.KeyCode.ButtonR2
+			gpFire.Parent = fireAct
+			if fireBtn then
+				local mbFire = Instance.new("InputBinding")
+				mbFire.UIButton = fireBtn
+				mbFire.Parent = fireAct
+			end
+			fireAct.Pressed:Connect(fireSalvo)
+			fireAct.Parent = ic
+
+			local ammoAct = Instance.new("InputAction")
+			ammoAct.Name = "NavalCycleAmmo"
+			local kbAmmo = Instance.new("InputBinding")
+			kbAmmo.KeyCode = Enum.KeyCode.E
+			kbAmmo.Parent = ammoAct
+			local gpAmmo = Instance.new("InputBinding")
+			gpAmmo.KeyCode = Enum.KeyCode.ButtonY
+			gpAmmo.Parent = ammoAct
+			if ammoBtn then
+				local mbAmmo = Instance.new("InputBinding")
+				mbAmmo.UIButton = ammoBtn
+				mbAmmo.Parent = ammoAct
+			end
+			ammoAct.Pressed:Connect(cycleAmmo)
+			ammoAct.Parent = ic
+
+			local repAct = Instance.new("InputAction")
+			repAct.Name = "NavalRepairHull"
+			local kbRep = Instance.new("InputBinding")
+			kbRep.KeyCode = Enum.KeyCode.G
+			kbRep.Parent = repAct
+			if repairBtn then
+				local mbRep = Instance.new("InputBinding")
+				mbRep.UIButton = repairBtn
+				mbRep.Parent = repAct
+			end
+			repAct.Pressed:Connect(requestRepair)
+			repAct.Parent = ic
+
+			ic.Parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") or Workspace
+			return ic
+		end)
+		if ok and ctx then
+			inputCtxInst = ctx
+		elseif not casBound then
+			casBound = true
+			pcall(function()
+				ContextActionService:BindActionAtPriority("NavalSalvoFallback", function(_, state)
+					if state == Enum.UserInputState.Begin then
+						fireSalvo()
+						return Enum.ContextActionResult.Sink
+					end
+					return Enum.ContextActionResult.Pass
+				end, false, 2500, Enum.KeyCode.F)
+			end)
+		end
+	elseif not active then
+		if inputCtxInst then
+			pcall(function()
+				inputCtxInst:Destroy()
+			end)
+			inputCtxInst = nil
+		end
+		if casBound then
+			casBound = false
+			pcall(function()
+				ContextActionService:UnbindAction("NavalSalvoFallback")
+			end)
+		end
+	end
+end
+
+local function buildGui()
+	local lp = Players.LocalPlayer
+	local pgui = lp:WaitForChild("PlayerGui") :: PlayerGui
+	local existing = pgui:FindFirstChild("NavalHelmHud")
+	if existing then existing:Destroy() end
+
+	local sg = Instance.new("ScreenGui")
+	sg.Name = "NavalHelmHud"
+	sg.ResetOnSpawn = false
+	sg.IgnoreGuiInset = false
+	sg.Parent = pgui
+
+	local pf = Instance.new("Frame")
+	pf.Name = "HelmPanel"
+	pf.AnchorPoint = Vector2.new(1, 1)
+	pf.Position = UDim2.new(1, -18, 1, -110)
+	pf.Size = UDim2.fromOffset(292, 134)
+	pf.BackgroundColor3 = Color3.fromRGB(18, 22, 30)
+	pf.BackgroundTransparency = 0.12
+	pf.BorderSizePixel = 0
+	pf.Visible = false
+	pf.Parent = sg
+	styleCorner(pf, 10)
+	styleBorder(pf, Color3.fromRGB(204, 172, 82), 1.5)
+
+	local nLbl = Instance.new("TextLabel")
+	nLbl.Size = UDim2.new(1, -16, 0, 20)
+	nLbl.Position = UDim2.fromOffset(8, 6)
+	nLbl.BackgroundTransparency = 1
+	nLbl.Font = Enum.Font.GothamBlack
+	nLbl.TextSize = 13
+	nLbl.TextXAlignment = Enum.TextXAlignment.Left
+	nLbl.TextColor3 = Color3.fromRGB(216, 198, 132)
+	nLbl.TextStrokeTransparency = 1
+	nLbl.Text = "Vessel"
+	nLbl.Parent = pf
+
+	local mLbl = Instance.new("TextLabel")
+	mLbl.Size = UDim2.new(1, -16, 0, 15)
+	mLbl.Position = UDim2.fromOffset(8, 25)
+	mLbl.BackgroundTransparency = 1
+	mLbl.Font = Enum.Font.GothamBold
+	mLbl.TextSize = 10
+	mLbl.TextXAlignment = Enum.TextXAlignment.Left
+	mLbl.TextColor3 = Color3.fromRGB(178, 194, 208)
+	mLbl.TextStrokeTransparency = 1
+	mLbl.Text = "HELM ACTIVE"
+	mLbl.Parent = pf
+
+	local hpBg = Instance.new("Frame")
+	hpBg.Size = UDim2.new(1, -16, 0, 14)
+	hpBg.Position = UDim2.fromOffset(8, 44)
+	hpBg.BackgroundColor3 = Color3.fromRGB(30, 34, 42)
+	hpBg.BorderSizePixel = 0
+	hpBg.Parent = pf
+	styleCorner(hpBg, 5)
+	styleBorder(hpBg, Color3.fromRGB(112, 124, 138), 1)
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = Color3.fromRGB(78, 198, 122)
+	fill.BorderSizePixel = 0
+	fill.Parent = hpBg
+	styleCorner(fill, 5)
+
+	local hTxt = Instance.new("TextLabel")
+	hTxt.Size = UDim2.fromScale(1, 1)
+	hTxt.BackgroundTransparency = 1
+	hTxt.Font = Enum.Font.GothamBold
+	hTxt.TextSize = 10
+	hTxt.TextColor3 = Color3.fromRGB(216, 214, 208)
+	hTxt.TextStrokeTransparency = 1
+	hTxt.Text = "HULL 500/500"
+	hTxt.Parent = hpBg
+
+	local wLbl = Instance.new("TextLabel")
+	wLbl.Size = UDim2.new(1, -16, 0, 16)
+	wLbl.Position = UDim2.fromOffset(8, 62)
+	wLbl.BackgroundTransparency = 1
+	wLbl.Font = Enum.Font.GothamBold
+	wLbl.TextSize = 10
+	wLbl.TextXAlignment = Enum.TextXAlignment.Left
+	wLbl.TextColor3 = Color3.fromRGB(142, 194, 212)
+	wLbl.TextStrokeTransparency = 1
+	wLbl.Text = "Danger 0 · Calm Seas"
+	wLbl.Parent = pf
+
+	local fBtn = makeBtn(pf, "FireBtn", "[F] SALVO", UDim2.fromOffset(8, 84), UDim2.fromOffset(84, 38), Color3.fromRGB(132, 48, 42), Color3.fromRGB(216, 208, 198))
+	fBtn.MouseButton1Click:Connect(fireSalvo)
+
+	local aBtn = makeBtn(pf, "AmmoBtn", "[E] IRON", UDim2.fromOffset(98, 84), UDim2.fromOffset(74, 38), Color3.fromRGB(48, 62, 82), Color3.fromRGB(206, 212, 216))
+	aBtn.MouseButton1Click:Connect(cycleAmmo)
+
+	local rBtn = makeBtn(pf, "RepairBtn", "[G] 0 V| FIX", UDim2.fromOffset(178, 84), UDim2.fromOffset(106, 38), Color3.fromRGB(42, 88, 62), Color3.fromRGB(206, 216, 208))
+	rBtn.MouseButton1Click:Connect(requestRepair)
+
+	local sBtn = makeBtn(pf, "SlipBtn", "[Z] PHASE-SLIP", UDim2.new(1, -118, 0, 6), UDim2.fromOffset(110, 22), Color3.fromRGB(78, 54, 112), Color3.fromRGB(212, 198, 216))
+	sBtn.Visible = false
+	sBtn.MouseButton1Click:Connect(requestPhaseSlip)
+
+	screenGui = sg
+	panelFrame = pf
+	shipNameLbl = nLbl
+	shipMetaLbl = mLbl
+	hpFill = fill
+	hpTextLbl = hTxt
+	ammoBtn = aBtn
+	fireBtn = fBtn
+	repairBtn = rBtn
+	slipBtn = sBtn
+	weatherLbl = wLbl
+end
+
+function NavalTurretHUD.updateWeather(payload: any)
+	if typeof(payload) ~= "table" then return end
+	local cell = SeaWeatherConfig.getCell(payload.cellId)
+	currentWeatherName = if typeof(payload.displayName) == "string" then payload.displayName else cell.displayName
+	if typeof(payload.dangerLevel) == "number" then
+		currentDangerLevel = payload.dangerLevel
+	end
+	if weatherLbl then
+		local shieldTag = if payload.inSafeHarbor then " [SAFE HARBOR]" else ""
+		weatherLbl.Text = string.format("Danger %d · %s%s", currentDangerLevel, currentWeatherName, shieldTag)
+	end
+end
+
+function NavalTurretHUD.init()
+	if initialized then return end
+	initialized = true
+	buildGui()
+	ensureArcPreview()
+
+	for _, inst in ipairs(CollectionService:GetTagged("TarosKineticShipPart")) do
+		registerKinetic(inst)
+	end
+	CollectionService:GetInstanceAddedSignal("TarosKineticShipPart"):Connect(registerKinetic)
+	CollectionService:GetInstanceRemovedSignal("TarosKineticShipPart"):Connect(function(inst: Instance)
+		if inst:IsA("BasePart") then
+			kineticParts[inst] = nil
+		end
+	end)
+
+	-- Client PreRender kinetic Motor6D driver (420-stud cull radius) + helm UI updater
+	local tAccum = 0
+	RunService.PreRender:Connect(function(dt: number)
+		tAccum += dt
+		local cam = Workspace.CurrentCamera
+		local camPos = if cam then cam.CFrame.Position else Vector3.zero
+
+		for part, motor in pairs(kineticParts) do
+			if not part.Parent then
+				kineticParts[part] = nil
+				continue
+			end
+			if (part.Position - camPos).Magnitude > KINETIC_CULL_DIST then
+				continue
+			end
+			local m = motor
+			if not m then
+				local model = part:FindFirstAncestorOfClass("Model")
+				if model and model.PrimaryPart then
+					local found = model.PrimaryPart:FindFirstChild("KineticMotor_" .. part.Name)
+					if found and found:IsA("Motor6D") then
+						m = found
+						kineticParts[part] = found
+					end
+				end
+			end
+			if m then
+				local kind = (part:GetAttribute("KineticKind") :: string?) or ""
+				local rpm = (part:GetAttribute("KineticRpm") :: number?) or 18
+				local amp = (part:GetAttribute("KineticAmp") :: number?) or 0
+				local omega = (rpm * math.pi * 2) / 60
+				if amp > 0 and (kind == "LanternThurible" or kind == "ScullingFin" or kind == "PulleySpar" or kind == "PincerMandible" or kind == "ShadowVeilFin") then
+					local angle = math.sin(tAccum * omega) * amp
+					m.Transform = CFrame.Angles(0, angle, 0)
+				elseif amp > 0 and (kind == "BoilerPiston" or kind == "LevitatingObelisk" or kind == "FloatingSailShard" or kind == "SefirahSpire" or kind == "StarLancePrism") then
+					local bob = math.sin(tAccum * omega) * amp
+					m.Transform = CFrame.new(0, bob, 0) * CFrame.Angles(0, tAccum * omega * 0.35, 0)
+				else
+					local spin = tAccum * omega
+					m.Transform = CFrame.Angles(0, spin, 0)
+				end
+			end
+		end
+
+		-- Check player seated boat state
+		local lp = Players.LocalPlayer
+		local char = lp.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local seat = hum and hum.SeatPart
+		local boat = if seat then seat:FindFirstAncestorOfClass("Model") else nil
+		if boat and boat:GetAttribute("BoatTierId") == nil then
+			boat = nil
+		end
+		isGunner = seat ~= nil and seat:GetAttribute("IsGunnerSeat") == true
+
+		if boat ~= seatedBoat then
+			seatedBoat = boat
+			bindContextualInputs(boat ~= nil)
+		end
+
+		if panelFrame then
+			panelFrame.Visible = seatedBoat ~= nil
+		end
+		if seatedBoat and seatedBoat.PrimaryPart then
+			local vessel = NavalVesselRegistry.get((seatedBoat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
+			local hp = (seatedBoat:GetAttribute("HullHp") :: number?) or vessel.maxHullHp
+			local maxHp = (seatedBoat:GetAttribute("MaxHullHp") :: number?) or vessel.maxHullHp
+			local ratio = math.clamp(hp / math.max(1, maxHp), 0, 1)
+			currentAmmo = (seatedBoat:GetAttribute("AmmoType") :: string?) or "Iron"
+
+			if shipNameLbl then shipNameLbl.Text = vessel.name end
+			if shipMetaLbl then
+				local role = if isGunner then "GUNNER (+25% HASTE)" else "HELM PILOT"
+				local armTag = if vessel.isArmed then string.format("%d TURRETS", #vessel.turrets) else "UNARMED"
+				shipMetaLbl.Text = string.format("%s · %s · %d s/s", role, armTag, vessel.speed)
+			end
+			if hpFill then
+				hpFill.Size = UDim2.new(ratio, 0, 1, 0)
+				hpFill.BackgroundColor3 = if ratio > 0.5
+					then Color3.fromRGB(78, 198, 122)
+					elseif ratio > 0.25 then Color3.fromRGB(214, 178, 62)
+					else Color3.fromRGB(208, 68, 68)
+			end
+			if hpTextLbl then
+				hpTextLbl.Text = string.format("HULL %d / %d (%.0f%% Armor)", math.max(0, math.floor(hp)), math.floor(maxHp), vessel.armorPct * 100)
+			end
+			if ammoBtn then
+				ammoBtn.Text = "[E] " .. string.upper(currentAmmo)
+				ammoBtn.Visible = vessel.isArmed
+			end
+			if fireBtn then
+				fireBtn.Visible = vessel.isArmed
+			end
+			if slipBtn then
+				slipBtn.Visible = vessel.hasPhaseSlip
+			end
+
+			-- Update parabolic Beam aiming arc for armed vessels
+			if arcBeam and arcAtt0 and arcAtt1 and vessel.isArmed and cam then
+				local startPos = seatedBoat.PrimaryPart.Position + Vector3.new(0, 4.5, 0)
+				local aimDir = cam.CFrame.LookVector
+				local endPos = startPos + aimDir * 140 - Vector3.new(0, 8, 0)
+				arcAtt0.WorldPosition = startPos
+				arcAtt1.WorldPosition = endPos
+				arcBeam.Enabled = true
+			elseif arcBeam then
+				arcBeam.Enabled = false
+			end
+		elseif arcBeam then
+			arcBeam.Enabled = false
+		end
+	end)
+end
+
+return NavalTurretHUD

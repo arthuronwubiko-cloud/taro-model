@@ -1232,6 +1232,11 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 				landed = true
 			end
 		end
+		if SeaDangerService and type(SeaDangerService.damagePatrolsInRadius) == "function" then
+			if SeaDangerService.damagePatrolsInRadius(strikeCenter, hitRadius, dmg, player) then
+				landed = true
+			end
+		end
 
 		if landed then
 			LoadoutExclusivityService.tagCombat(session :: any)
@@ -1418,6 +1423,11 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			end
 			for _, pvpTarget in ipairs(findPvpTargetsInRadius(player, center, hitRad)) do
 				if applyPvpDamage(player, pvpTarget, hitPvpDmg, masteryKey, isCrit, isGuardBreak, hitLabel, false) then
+					landed = true
+				end
+			end
+			if SeaDangerService and type(SeaDangerService.damagePatrolsInRadius) == "function" then
+				if SeaDangerService.damagePatrolsInRadius(center, hitRad, hitPveDmg, player) then
 					landed = true
 				end
 			end
@@ -1913,27 +1923,24 @@ Remotes.getEvent("HarborAction").OnServerEvent:Connect(function(player: Player, 
 		end
 
 	elseif payload.action == "SpawnBoat" and typeof(payload.islandId) == "string" then
-		local boatId = if typeof(payload.boatId) == "string" then payload.boatId else "dinghy"
-		local tier = Islands.getBoatTier(boatId)
-		local bTarots = tier.tarotPrice or 0
-		if tier.veritPrice > 0 or bTarots > 0 then
-			if session.profile.verits < tier.veritPrice then
-				PlayerDataService.notify(player, string.format("Need %d V| to launch %s!", tier.veritPrice, tier.name), Color3.fromRGB(255, 128, 128))
-				return
+		local boatId = if typeof(payload.boatId) == "string" then payload.boatId else "Ship_Dinghy"
+		if BoatService and type(BoatService.buyVessel) == "function" and type(BoatService.spawnOwnedBoat) == "function" then
+			local owned = session.profile.ownedBoats and session.profile.ownedBoats[boatId] == true
+			if not owned then
+				local tier = Islands.getBoatTier(boatId)
+				if session.profile.ownedBoats and session.profile.ownedBoats[tier.id] == true then
+					BoatService.spawnOwnedBoat(player, tier.id, payload.islandId)
+					return
+				end
+				local ok = BoatService.buyVessel(player, tier.id)
+				if not ok then
+					return
+				end
 			end
-			if bTarots > 0 and session.profile.tarots < bTarots then
-				PlayerDataService.notify(player, string.format("Need %d Tarots to launch %s!", bTarots, tier.name), Color3.fromRGB(255, 128, 128))
-				return
-			end
-			session.profile.verits -= tier.veritPrice
-			if bTarots > 0 then
-				session.profile.tarots -= bTarots
-				TelemetryService.logEconomy(player, "Sink", "Tarots", bTarots, session.profile.tarots, "Shop", "boat_" .. tier.id)
-			end
-			if tier.id == "iron_galleon" or tier.id == "striker_cutter" or tier.id == "tarot_clipper" then
-				TitleService.unlock(player, session.profile :: any, "t071")
-			end
+			BoatService.spawnOwnedBoat(player, boatId, payload.islandId)
+			return
 		end
+		local tier = Islands.getBoatTier(boatId)
 		local isl = Islands.getById(payload.islandId)
 		if isl then
 			WorldBuilder.spawnBoat(tier.id, CFrame.new(Islands.getBoatSpawnPosition(isl)), player)
