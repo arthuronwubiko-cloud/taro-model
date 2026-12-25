@@ -432,8 +432,10 @@ function Islands.getBoatSpawnPosition(isl: IslandDef): Vector3
 end
 
 function Islands.getHomeSpawnPosition(isl: IslandDef): Vector3
-	local dock = Islands.getDockPosition(isl)
-	return dock + Vector3.new(0, 4, 0)
+	local toCenter = Vector3.new(-isl.center.X, 0, -isl.center.Z)
+	local dir = if toCenter.Magnitude > 1 then toCenter.Unit else Vector3.new(0, 0, -1)
+	-- Spawn cleanly on solid ground inside the town plaza (facing the dock & NPCs, never on water)
+	return isl.center + dir * (isl.radius * 0.48) + Vector3.new(0, 6.5, 0)
 end
 
 function Islands.getById(id: string): IslandDef?

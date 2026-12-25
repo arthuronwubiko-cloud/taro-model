@@ -29,45 +29,64 @@ local LoadoutExclusivityService = require(script.Parent:WaitForChild("LoadoutExc
 local StatService = require(script.Parent:WaitForChild("StatService"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
 
--- 1. Boot World, Clock, Wild Fruit Trees & Humanoid Enemies
+-- 1. Boot Remotes, World, Clock, Wild Fruit Trees & Humanoid Enemies
 Remotes.getFolder()
-WorldBuilder.build()
-EnemyAIServer.start()
 
-PhenomenaClockService.start(function(snap)
-	Remotes.getEvent("ClockSync"):FireAllClients(snap)
-	if snap.activePhenomenonName then
-		for _, p in ipairs(Players:GetPlayers()) do
-			PlayerDataService.notify(p, "20-DAY PHENOMENON OPENED: " .. snap.activePhenomenonName .. " (40m)!", Color3.fromRGB(255, 212, 92))
-		end
+local function safeBoot(label: string, fn: () -> ())
+	local ok, err = xpcall(fn, debug.traceback)
+	if not ok then
+		warn("[Taros] Boot error in " .. label .. ":\n" .. tostring(err))
 	end
+end
+
+safeBoot("WorldBuilder.build", WorldBuilder.build)
+safeBoot("EnemyAIServer.start", EnemyAIServer.start)
+
+safeBoot("PhenomenaClockService.start", function()
+	PhenomenaClockService.start(function(snap)
+		Remotes.getEvent("ClockSync"):FireAllClients(snap)
+		if snap.activePhenomenonName then
+			for _, p in ipairs(Players:GetPlayers()) do
+				PlayerDataService.notify(p, "20-DAY PHENOMENON OPENED: " .. snap.activePhenomenonName .. " (40m)!", Color3.fromRGB(255, 212, 92))
+			end
+		end
+	end)
 end)
 
-WildFruitTreeService.start(
-	function() return PhenomenaClockService.getSnapshot().daySlot end,
-	function(player, fruitDef)
-		local session = PlayerDataService.getSession(player)
-		if not session then return end
-		session.profile.fruitStorageBag[fruitDef.id] = (session.profile.fruitStorageBag[fruitDef.id] or 0) + 1
-		session.profile.wildFruitsClaimed += 1
-		session.dirty = true
-		TitleService.unlock(player, session.profile :: any, "t077")
-		if session.profile.wildFruitsClaimed >= 15 then
-			TitleService.unlock(player, session.profile :: any, "t078")
+safeBoot("WildFruitTreeService.start", function()
+	WildFruitTreeService.start(
+		function() return PhenomenaClockService.getSnapshot().daySlot end,
+		function(player, fruitDef)
+			local session = PlayerDataService.getSession(player)
+			if not session then return end
+			session.profile.fruitStorageBag[fruitDef.id] = (session.profile.fruitStorageBag[fruitDef.id] or 0) + 1
+			session.profile.wildFruitsClaimed += 1
+			session.dirty = true
+			TitleService.unlock(player, session.profile :: any, "t077")
+			if session.profile.wildFruitsClaimed >= 15 then
+				TitleService.unlock(player, session.profile :: any, "t078")
+			end
+			PlayerDataService.notify(player, string.format("CLAIMED WILD FRUIT: [%s] %s (Stored in Bag!)", fruitDef.rarity, fruitDef.name), fruitDef.color)
+			PlayerDataService.syncClient(player)
 		end
-		PlayerDataService.notify(player, string.format("CLAIMED WILD FRUIT: [%s] %s (Stored in Bag!)", fruitDef.rarity, fruitDef.name), fruitDef.color)
-		PlayerDataService.syncClient(player)
-	end
-)
+	)
+end)
 
 -- 2. Player Lifecycle & ClientReady Handshake
 Remotes.getEvent("ClientReady").OnServerEvent:Connect(function(player: Player)
+	if not PlayerDataService.getSession(player) then
+		PlayerDataService.loadPlayer(player)
+	end
 	PlayerDataService.syncClient(player)
 	Remotes.getEvent("ClockSync"):FireClient(player, PhenomenaClockService.getSnapshot())
 end)
 
-Players.PlayerAdded:Connect(PlayerDataService.loadPlayer)
-for _, p in ipairs(Players:GetPlayers()) do PlayerDataService.loadPlayer(p) end
+Players.PlayerAdded:Connect(function(p)
+	task.spawn(PlayerDataService.loadPlayer, p)
+end)
+for _, p in ipairs(Players:GetPlayers()) do
+	task.spawn(PlayerDataService.loadPlayer, p)
+end
 Players.PlayerRemoving:Connect(PlayerDataService.unloadPlayer)
 game:BindToClose(PlayerDataService.saveAll)
 

@@ -189,24 +189,114 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 	end
 end)
 
--- Seamless infinite ocean collision floor following the player X/Z across the expanded First Sea
+-- Deep-sea anti-void floor (sits well below ocean surface so players sink in and SWIM!)
 local clientOceanFloor = Instance.new("Part")
 clientOceanFloor.Name = "ClientOceanFloor"
 clientOceanFloor.Size = Vector3.new(2048, 4, 2048)
 clientOceanFloor.Anchored = true
 clientOceanFloor.CanCollide = true
 clientOceanFloor.Transparency = 1
-clientOceanFloor.CFrame = CFrame.new(0, Islands.OCEAN_Y - 2, 0)
+clientOceanFloor.CFrame = CFrame.new(0, Islands.OCEAN_Y - 14, 0)
 clientOceanFloor.Parent = Workspace
+
+-- Animated white foam water-ripple ring when swimming
+local swimRipple = Instance.new("Part")
+swimRipple.Name = "SwimRippleRing"
+swimRipple.Shape = Enum.PartType.Cylinder
+swimRipple.Size = Vector3.new(0.18, 6.5, 6.5)
+swimRipple.Color = Color3.fromRGB(224, 244, 255)
+swimRipple.Material = Enum.Material.Neon
+swimRipple.Transparency = 1
+swimRipple.Anchored = true
+swimRipple.CanCollide = false
+swimRipple.Parent = Workspace
+
+local isSwimming = false
+local lastWaterJump = 0
+local WATER_WALK_FRUITS: { [string]: Color3 } = {
+	magma = Color3.fromRGB(255, 92, 24),
+	ice = Color3.fromRGB(168, 232, 255),
+	dark = Color3.fromRGB(78, 36, 128),
+	snow = Color3.fromRGB(238, 246, 255),
+}
 
 RunService.Heartbeat:Connect(function()
 	local ch = player.Character
 	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
-	if hrp and hrp:IsA("BasePart") then
-		local p = hrp.Position
-		if (Vector2.new(p.X, p.Z) - Vector2.new(clientOceanFloor.Position.X, clientOceanFloor.Position.Z)).Magnitude > 512 then
-			clientOceanFloor.CFrame = CFrame.new(p.X, Islands.OCEAN_Y - 2, p.Z)
+	local hum = if ch then ch:FindFirstChildOfClass("Humanoid") else nil
+	if not hrp or not hrp:IsA("BasePart") or not hum or hum.Health <= 0 then
+		swimRipple.Transparency = 1
+		return
+	end
+
+	local p = hrp.Position
+	if (Vector2.new(p.X, p.Z) - Vector2.new(clientOceanFloor.Position.X, clientOceanFloor.Position.Z)).Magnitude > 512 then
+		clientOceanFloor.CFrame = CFrame.new(p.X, Islands.OCEAN_Y - 14, p.Z)
+	end
+
+	-- Do not swim while seated in a boat
+	if hum.SeatPart then
+		isSwimming = false
+		swimRipple.Transparency = 1
+		return
+	end
+
+	local activeFruit = player:GetAttribute("ActiveDevilFruitId")
+	local waterWalkCol = if typeof(activeFruit) == "string" then WATER_WALK_FRUITS[activeFruit] else nil
+	local inWater = p.Y <= Islands.OCEAN_Y + 0.6
+
+	if inWater then
+		local now = os.clock()
+		if waterWalkCol then
+			-- Passive Water-Walker Devil Fruits (Magma, Ice, Dark, Snow) glide cleanly over ocean waves
+			isSwimming = false
+			local targetY = Islands.OCEAN_Y + 2.8
+			local vel = hrp.AssemblyLinearVelocity
+			hrp.AssemblyLinearVelocity = Vector3.new(vel.X, (targetY - p.Y) * 14, vel.Z)
+			swimRipple.Color = waterWalkCol
+			swimRipple.Transparency = 0.25
+			swimRipple.Size = Vector3.new(0.25, 7.5, 7.5)
+			swimRipple.CFrame = CFrame.new(p.X, Islands.OCEAN_Y + 0.12, p.Z) * CFrame.Angles(0, 0, math.rad(90))
+		else
+			-- Real Swimming Motion: Roblox Swimming arm-stroke animation + wave bobbing + jump-out hop
+			if not isSwimming then
+				isSwimming = true
+				hum:ChangeState(Enum.HumanoidStateType.Swimming)
+			elseif hum:GetState() ~= Enum.HumanoidStateType.Swimming and (now - lastWaterJump) > 0.35 then
+				hum:ChangeState(Enum.HumanoidStateType.Swimming)
+			end
+
+			if hum.Jump and (now - lastWaterJump) > 0.45 then
+				-- Crisp jump out of water onto docks or shores
+				lastWaterJump = now
+				isSwimming = false
+				hum:ChangeState(Enum.HumanoidStateType.Jumping)
+				hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 46, hrp.AssemblyLinearVelocity.Z)
+				swimRipple.Transparency = 1
+			else
+				local moveDir = hum.MoveDirection
+				local swimSpeed = if moveDir.Magnitude > 0.05 then 24 else 0
+				local bobY = Islands.OCEAN_Y - 0.45 + math.sin(now * 3.4) * 0.28
+				local vy = math.clamp((bobY - p.Y) * 10, -18, 22)
+				hrp.AssemblyLinearVelocity = Vector3.new(moveDir.X * swimSpeed, vy, moveDir.Z * swimSpeed)
+
+				-- Pulsing white foam water-ripple ring
+				local pulse = 5.4 + math.sin(now * 5.2) * 1.1 + (if swimSpeed > 0 then 1.2 else 0)
+				swimRipple.Color = Color3.fromRGB(224, 244, 255)
+				swimRipple.Transparency = 0.45
+				swimRipple.Size = Vector3.new(0.16, pulse, pulse)
+				swimRipple.CFrame = CFrame.new(p.X, Islands.OCEAN_Y + 0.08, p.Z) * CFrame.Angles(0, 0, math.rad(90))
+			end
 		end
+	else
+		if isSwimming then
+			isSwimming = false
+			if hum:GetState() == Enum.HumanoidStateType.Swimming then
+				hum:ChangeState(Enum.HumanoidStateType.Running)
+			end
+		end
+		swimRipple.Transparency = 1
 	end
 end)
+
 
