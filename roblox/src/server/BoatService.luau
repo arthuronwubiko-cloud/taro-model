@@ -673,11 +673,22 @@ function BoatService.spawnBoat(tierId: string, spawnCFrame: CFrame, owner: Playe
 					local turretId = (barrel:GetAttribute("TurretArchetype") :: string?) or "OperaCulverin"
 					local tDef = NavalVesselRegistry.getTurret(turretId)
 					local haste = if isPlayerInGunnerSeat(player, model) then 0.75 else 1.0
-					local now = os.clock()
-					if (now - (cannonCooldowns[player.UserId] or 0)) < (tDef.cooldownSec * haste) then
-						return
+					local cdMod = script.Parent and script.Parent:FindFirstChild("AbilityCooldownService")
+					local cdSvc: any = nil
+					if cdMod then
+						local okC, svc = pcall(require, cdMod)
+						if okC then cdSvc = svc end
 					end
-					cannonCooldowns[player.UserId] = now
+					if cdSvc and type(cdSvc.beginUse) == "function" then
+						if not cdSvc.beginUse(player, "Naval_FireTurret") then return end
+						cdSvc.commitPostUse(player, "Naval_FireTurret", tDef.cooldownSec * haste)
+					else
+						local now = os.clock()
+						if (now - (cannonCooldowns[player.UserId] or 0)) < (tDef.cooldownSec * haste) then
+							return
+						end
+						cannonCooldowns[player.UserId] = now
+					end
 					local side = (barrel:GetAttribute("CannonSide") :: number?) or 0
 					local dir = if side ~= 0
 						then (model.PrimaryPart.CFrame.RightVector * side + Vector3.new(0, 0.12, 0)).Unit
@@ -743,11 +754,22 @@ local function handleFireSalvo(player: Player, aimDir: Vector3?)
 		return
 	end
 	local haste = if isPlayerInGunnerSeat(player, boat) then 0.75 else 1.0
-	local now = os.clock()
-	if (now - (cannonCooldowns[player.UserId] or 0)) < (1.25 * haste) then
-		return
+	local cdMod = script.Parent and script.Parent:FindFirstChild("AbilityCooldownService")
+	local cdSvc: any = nil
+	if cdMod then
+		local okC, svc = pcall(require, cdMod)
+		if okC then cdSvc = svc end
 	end
-	cannonCooldowns[player.UserId] = now
+	local effSalvoCd = 1.25 * haste
+	if cdSvc and type(cdSvc.beginUse) == "function" then
+		if not cdSvc.beginUse(player, "Naval_FireSalvo") then return end
+	else
+		local now = os.clock()
+		if (now - (cannonCooldowns[player.UserId] or 0)) < effSalvoCd then
+			return
+		end
+		cannonCooldowns[player.UserId] = now
+	end
 	local ammo = (boat:GetAttribute("AmmoType") :: string?) or "Iron"
 	local baseDir = if aimDir and aimDir.Magnitude > 0.01 then aimDir.Unit else boat.PrimaryPart.CFrame.LookVector
 	local salvoCount = math.min(4, #vessel.turrets)
@@ -758,6 +780,13 @@ local function handleFireSalvo(player: Player, aimDir: Vector3?)
 			if boat.Parent and boat.PrimaryPart and boat:GetAttribute("Sinking") ~= true then
 				local origin = boat.PrimaryPart.CFrame:PointToWorldSpace(spec.localOffset) + baseDir * 3.0
 				launchTurretProjectile(player, origin, baseDir, boat, spec.archetype, ammo)
+			end
+		end)
+	end
+	if cdSvc and type(cdSvc.commitPostUse) == "function" then
+		task.delay(math.max(0, (salvoCount - 1) * 0.08), function()
+			if player.Parent then
+				cdSvc.commitPostUse(player, "Naval_FireSalvo", effSalvoCd)
 			end
 		end)
 	end
@@ -808,11 +837,22 @@ local function handleNavalAction(player: Player, payload: any)
 		local spec = vessel.turrets[tIdx]
 		local tDef = NavalVesselRegistry.getTurret(spec.archetype)
 		local haste = if isPlayerInGunnerSeat(player, boat) then 0.75 else 1.0
-		local now = os.clock()
-		if (now - (cannonCooldowns[player.UserId] or 0)) < (tDef.cooldownSec * haste) then
-			return
+		local cdMod = script.Parent and script.Parent:FindFirstChild("AbilityCooldownService")
+		local cdSvc: any = nil
+		if cdMod then
+			local okC, svc = pcall(require, cdMod)
+			if okC then cdSvc = svc end
 		end
-		cannonCooldowns[player.UserId] = now
+		if cdSvc and type(cdSvc.beginUse) == "function" then
+			if not cdSvc.beginUse(player, "Naval_FireTurret") then return end
+			cdSvc.commitPostUse(player, "Naval_FireTurret", tDef.cooldownSec * haste)
+		else
+			local now = os.clock()
+			if (now - (cannonCooldowns[player.UserId] or 0)) < (tDef.cooldownSec * haste) then
+				return
+			end
+			cannonCooldowns[player.UserId] = now
+		end
 		local dir = if typeof(payload.aimDir) == "Vector3" and payload.aimDir.Magnitude > 0.01 then payload.aimDir.Unit else boat.PrimaryPart.CFrame.LookVector
 		local origin = boat.PrimaryPart.CFrame:PointToWorldSpace(spec.localOffset) + dir * 2.8
 		launchTurretProjectile(player, origin, dir, boat, spec.archetype, (boat:GetAttribute("AmmoType") :: string?) or "Iron")
@@ -827,12 +867,30 @@ local function handleNavalAction(player: Player, payload: any)
 		local vessel = NavalVesselRegistry.get((boat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
 		if not vessel.hasPhaseSlip then return end
 		local now = os.clock()
-		local readyAt = phaseSlipCooldowns[player.UserId] or 0
-		if now < readyAt then
-			notify(player, string.format("Wake Phase-Slip recharging (%.1fs)!", readyAt - now), Color3.fromRGB(172, 148, 214))
-			return
+		local cdMod = script.Parent and script.Parent:FindFirstChild("AbilityCooldownService")
+		local cdSvc: any = nil
+		if cdMod then
+			local okC, svc = pcall(require, cdMod)
+			if okC then cdSvc = svc end
 		end
-		phaseSlipCooldowns[player.UserId] = now + PHASE_SLIP_COOLDOWN_SEC
+		if cdSvc and type(cdSvc.beginUse) == "function" then
+			local allowed, rem = cdSvc.canStart(player, "Naval_PhaseSlip")
+			if not allowed then
+				if rem > 0 then
+					notify(player, string.format("Wake Phase-Slip recharging (%.1fs)!", rem), Color3.fromRGB(172, 148, 214))
+				end
+				return
+			end
+			cdSvc.beginUse(player, "Naval_PhaseSlip")
+			cdSvc.commitPostUse(player, "Naval_PhaseSlip", PHASE_SLIP_COOLDOWN_SEC)
+		else
+			local readyAt = phaseSlipCooldowns[player.UserId] or 0
+			if now < readyAt then
+				notify(player, string.format("Wake Phase-Slip recharging (%.1fs)!", readyAt - now), Color3.fromRGB(172, 148, 214))
+				return
+			end
+			phaseSlipCooldowns[player.UserId] = now + PHASE_SLIP_COOLDOWN_SEC
+		end
 		boat:SetAttribute("PhaseSlipUntil", now + PHASE_SLIP_DURATION_SEC)
 		notify(player, "GRAY-FOG WAKE PHASE-SLIP ACTIVE (2.5s hull immunity)!", Color3.fromRGB(172, 148, 214))
 	end

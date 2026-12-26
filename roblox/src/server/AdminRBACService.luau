@@ -694,6 +694,16 @@ function AdminRBACService.init(pds: any?)
 				notifyAdmin(player, tostring(msg), ok == true)
 			end
 
+		elseif action == "SetDevCooldownSim" then
+			if not AdminRBACService.isAuthorizedDeveloper(player) then notifyAdmin(player, "[RBAC GUARD] Requires LeadDev+ role.", false); return end
+			local h = debugHooksRef
+			if h and h.setDevCooldownSim then
+				local enabled = payload.enabled == true
+				local ok, msg = h.setDevCooldownSim(player, enabled)
+				appendAudit(player, actorRole, "SetDevCooldownSim", player.UserId, "enabled=" .. tostring(enabled))
+				notifyAdmin(player, tostring(msg), ok == true)
+			end
+
 		elseif action == "GetDevStatus" then
 			if not AdminRBACService.isAuthorizedDeveloper(player) then notifyAdmin(player, "[RBAC GUARD] Requires LeadDev+ role.", false); return end
 			local h = debugHooksRef
@@ -734,6 +744,12 @@ function AdminRBACService.executeConchCommand(player: Player, cmd: string, args:
 	elseif low == "release_stun" then
 		if h.releaseStun then
 			return h.releaseStun(player, target)
+		end
+	elseif low == "dev_cd_sim" then
+		if h.setDevCooldownSim then
+			local tok = if typeof(a[1]) == "string" then string.lower(a[1]) else ""
+			local enabled = (tok == "on" or tok == "true" or tok == "1" or a[1] == true)
+			return h.setDevCooldownSim(player, enabled)
 		end
 	end
 	return false, "Unknown developer command: " .. cmd

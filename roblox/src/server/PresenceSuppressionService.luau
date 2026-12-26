@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CooldownCalculator = require(Shared:WaitForChild("CooldownCalculator"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local SealedArtifactRegistry = require(Shared:WaitForChild("SealedArtifactRegistry"))
 local AllyService = require(script.Parent:WaitForChild("AllyService"))
@@ -15,6 +16,7 @@ export type SuppressionState = {
 	gap: number,
 	speedPenalty: number,
 	postureRegenPenalty: number,
+	cooldownPenalty: number,
 	sourceName: string?,
 }
 
@@ -31,6 +33,7 @@ local INACTIVE_STATE: SuppressionState = {
 	gap = 0,
 	speedPenalty = 0,
 	postureRegenPenalty = 0,
+	cooldownPenalty = 0,
 	sourceName = nil,
 }
 
@@ -42,16 +45,16 @@ function PresenceSuppressionService.computeSuppressionForPair(
 	sourceIsSeq0Enabled: boolean,
 	sourcePotencyMult: number?,
 	targetResistMult: number?
-): (boolean, number, number, number)
+): (boolean, number, number, number, number)
 	if areMutualAllies then
-		return false, 0, 0, 0
+		return false, 0, 0, 0, 0
 	end
 	if not sourceIsSeq0Enabled and not samePathway then
-		return false, 0, 0, 0
+		return false, 0, 0, 0, 0
 	end
 	local gap = targetSeq - sourceSeq
 	if gap < 1 then
-		return false, 0, 0, 0
+		return false, 0, 0, 0, 0
 	end
 
 	local baseSpd = if gap >= 2
@@ -65,8 +68,9 @@ function PresenceSuppressionService.computeSuppressionForPair(
 	local resMult = math.clamp(tonumber(targetResistMult) or 1.0, 0.25, 1.5)
 	local speedPenalty = math.clamp(baseSpd * potMult * resMult, 0, 0.28)
 	local postureRegenPenalty = math.clamp(basePosture * potMult * resMult, 0, 0.40)
+	local cooldownPenalty = CooldownCalculator.ComputeSuppressionCooldownPenalty(gap, potMult, resMult)
 
-	return true, gap, speedPenalty, postureRegenPenalty
+	return true, gap, speedPenalty, postureRegenPenalty, cooldownPenalty
 end
 
 function PresenceSuppressionService.evaluateForPlayer(player: Player, sessionsByPlayer: { [Player]: any }): SuppressionState
@@ -90,6 +94,7 @@ function PresenceSuppressionService.evaluateForPlayer(player: Player, sessionsBy
 		gap = 0,
 		speedPenalty = 0,
 		postureRegenPenalty = 0,
+		cooldownPenalty = 0,
 		sourceName = nil,
 	}
 
@@ -107,7 +112,7 @@ function PresenceSuppressionService.evaluateForPlayer(player: Player, sessionsBy
 						local samePathway = (tPath ~= nil and tSeq ~= nil and tPath == oPath)
 						if samePathway or sourceIsSeq0Enabled then
 							local sourcePotencyMult = SealedArtifactRegistry.getModifiers(oSession.profile.activeArtifactId).suppressionPotencyMult
-							local active, gap, spdPen, posPen = PresenceSuppressionService.computeSuppressionForPair(
+							local active, gap, spdPen, posPen, cdPen = PresenceSuppressionService.computeSuppressionForPair(
 								oSeq,
 								effectiveTargetSeq,
 								samePathway,
@@ -122,6 +127,7 @@ function PresenceSuppressionService.evaluateForPlayer(player: Player, sessionsBy
 									gap = gap,
 									speedPenalty = spdPen,
 									postureRegenPenalty = posPen,
+									cooldownPenalty = cdPen,
 									sourceName = other.Name,
 								}
 							end

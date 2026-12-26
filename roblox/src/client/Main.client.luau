@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
+local CooldownConfig = require(Shared:WaitForChild("CooldownConfig"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local Islands = require(Shared:WaitForChild("Islands"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
@@ -21,6 +22,7 @@ local Fruits = Shared:WaitForChild("Fruits")
 local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 
 local VfxController = require(script.Parent:WaitForChild("VfxController"))
+local CooldownHUDController = require(script.Parent:WaitForChild("CooldownHUDController"))
 local HudAndMenus = require(script.Parent:WaitForChild("HudAndMenus"))
 local ChatAndOverheadTitleController = require(script.Parent:WaitForChild("ChatAndOverheadTitleController"))
 local NavalTurretHUD = require(script.Parent:WaitForChild("NavalTurretHUD"))
@@ -34,6 +36,17 @@ local lastFovSprint = false
 local localIsAuthDev = false
 local localFogBlurResist = 0
 local stasisBound = false
+local localActiveStyleId = "combat"
+local localEquippedWeaponId = "none"
+local localActivePathwayId = "none"
+local localStunUntil = 0
+
+CooldownHUDController.init()
+CooldownHUDController.setHapticHandler(function(kind: string)
+	if VfxController and type(VfxController.playHaptic) == "function" then
+		VfxController.playHaptic(kind)
+	end
+end)
 
 local function setStasisInputSink(active: boolean)
 	if active and not stasisBound then
@@ -170,6 +183,15 @@ Remotes.getEvent("StateSync").OnClientEvent:Connect(function(state)
 			localActiveFruitId = if typeof(p.activeDevilFruitId) == "string" and p.activeDevilFruitId ~= ""
 				then p.activeDevilFruitId
 				else nil
+			localActiveStyleId = if typeof(p.activeCombatStyleId) == "string" and p.activeCombatStyleId ~= ""
+				then p.activeCombatStyleId
+				else "combat"
+			localEquippedWeaponId = if typeof(p.equippedWeapon) == "string" and p.equippedWeapon ~= ""
+				then p.equippedWeapon
+				else "none"
+			localActivePathwayId = if typeof(p.activePathwayId) == "string" and p.activePathwayId ~= ""
+				then p.activePathwayId
+				else "none"
 		end
 	end
 end)
@@ -181,6 +203,7 @@ end)
 Remotes.getEvent("DevArsenalSync").OnClientEvent:Connect(function(snap)
 	if typeof(snap) == "table" then
 		localIsAuthDev = snap.authorized == true
+		CooldownHUDController.updateDevState(snap)
 		HudAndMenus.updateDevArsenal(snap)
 	end
 end)
@@ -218,6 +241,11 @@ Remotes.getEvent("CombatFeedback").OnClientEvent:Connect(function(payload)
 			setStasisInputSink(true)
 		elseif payload.kind == "ShinmeiStasisRelease" and (not tUid or tUid == player.UserId) then
 			setStasisInputSink(false)
+		elseif payload.kind == "BufferedStun" then
+			local dur = tonumber(payload.duration) or CombatConfig.BUFFERED_STUN_SEC
+			localStunUntil = math.max(localStunUntil, os.clock() + dur)
+		elseif payload.kind == "BufferRejected" then
+			HudAndMenus.showToast(string.format("[%s] STILL ON COOLDOWN (%.1fs)", tostring(payload.key or "SKILL"), tonumber(payload.remaining) or 0), Color3.fromRGB(214, 72, 76))
 		end
 	end
 	VfxController.handleFeedback(payload)
@@ -248,7 +276,9 @@ Remotes.getEvent("ClientReady"):FireServer()
 local lastLocalDodge = 0
 local function performDodgeDash()
 	local now = os.clock()
-	if now - lastLocalDodge < CombatConfig.DODGE_COOLDOWN_SEC then return end
+	local stunArg = if now < localStunUntil then localStunUntil else nil
+	if not CooldownHUDController.canAttemptUse("Footwork_Dodge", stunArg) then return end
+	if not CooldownHUDController.isDeveloperExempt() and (now - lastLocalDodge) < 0.15 then return end
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -359,6 +389,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 			combatEvent:FireServer({ action = "Melee" })
 		end
 	elseif input.KeyCode == Enum.KeyCode.R then
+		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
+		if not CooldownHUDController.canAttemptUse("Footwork_Parry", stunArg) then return end
 		combatEvent:FireServer({ action = "Parry" })
 	elseif input.KeyCode == Enum.KeyCode.Q then
 		performDodgeDash()
@@ -370,6 +402,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		combatEvent:FireServer({ action = "ToggleInstinct" })
 	elseif input.KeyCode == Enum.KeyCode.T then
 		-- #6 Flash-Step (Soru / T) toward camera/crosshair direction
+		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
+		if not CooldownHUDController.canAttemptUse("Footwork_FlashStep", stunArg) then return end
 		local ch = player.Character
 		local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
 		local cam = Workspace.CurrentCamera
@@ -379,29 +413,54 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		end
 	elseif input.KeyCode == Enum.KeyCode.H then
 		-- #31 Conqueror's Aura Shockwave Burst (H)
+		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
+		if not CooldownHUDController.canAttemptUse("Footwork_Conqueror", stunArg) then return end
 		Remotes.getEvent("FeatureAction"):FireServer({ action = "ConquerorBurst" })
 	elseif input.KeyCode == Enum.KeyCode.Z then
 		if localEquippedSlot == 3 and ((grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped()) or player:GetAttribute("EquippedWeapon") == "tingen_harbor_grapple") then
 			return
 		end
+		local itemId = if localEquippedSlot == 1 then localActiveStyleId elseif localEquippedSlot == 2 then (localActiveFruitId or "none") elseif localEquippedSlot == 3 then localEquippedWeaponId else localActivePathwayId
+		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
+		if not CooldownHUDController.canAttemptUse(CooldownConfig.forSlotSkill(localEquippedSlot, itemId, "Z"), stunArg) then return end
 		combatEvent:FireServer({ action = "Skill", key = "Z", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.X then
 		if localEquippedSlot == 3 and ((grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped()) or player:GetAttribute("EquippedWeapon") == "tingen_harbor_grapple") then
 			return
 		end
+		local itemId = if localEquippedSlot == 1 then localActiveStyleId elseif localEquippedSlot == 2 then (localActiveFruitId or "none") elseif localEquippedSlot == 3 then localEquippedWeaponId else localActivePathwayId
+		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
+		if not CooldownHUDController.canAttemptUse(CooldownConfig.forSlotSkill(localEquippedSlot, itemId, "X"), stunArg) then return end
 		combatEvent:FireServer({ action = "Skill", key = "X", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.C then
+		local itemId = if localEquippedSlot == 1 then localActiveStyleId elseif localEquippedSlot == 2 then (localActiveFruitId or "none") elseif localEquippedSlot == 3 then localEquippedWeaponId else localActivePathwayId
+		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
+		if not CooldownHUDController.canAttemptUse(CooldownConfig.forSlotSkill(localEquippedSlot, itemId, "C"), stunArg) then return end
 		combatEvent:FireServer({ action = "Skill", key = "C", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.V then
+		local itemId = if localEquippedSlot == 1 then localActiveStyleId elseif localEquippedSlot == 2 then (localActiveFruitId or "none") elseif localEquippedSlot == 3 then localEquippedWeaponId else localActivePathwayId
+		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
+		if not CooldownHUDController.canAttemptUse(CooldownConfig.forSlotSkill(localEquippedSlot, itemId, "V"), stunArg) then return end
 		combatEvent:FireServer({ action = "Skill", key = "V", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.F then
+		local itemId = if localEquippedSlot == 1 then localActiveStyleId elseif localEquippedSlot == 2 then (localActiveFruitId or "none") elseif localEquippedSlot == 3 then localEquippedWeaponId else localActivePathwayId
+		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
+		if not CooldownHUDController.canAttemptUse(CooldownConfig.forSlotSkill(localEquippedSlot, itemId, "F"), stunArg) then return end
 		combatEvent:FireServer({ action = "Skill", key = "F", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.G then
+		local itemId = if localEquippedSlot == 1 then localActiveStyleId elseif localEquippedSlot == 2 then (localActiveFruitId or "none") elseif localEquippedSlot == 3 then localEquippedWeaponId else localActivePathwayId
+		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
+		if not CooldownHUDController.canAttemptUse(CooldownConfig.forSlotSkill(localEquippedSlot, itemId, "G"), stunArg) then return end
 		combatEvent:FireServer({ action = "Skill", key = "G", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.Y then
 		if hasActiveZoanFruit() then
+			if not CooldownHUDController.canAttemptUse("Footwork_ZoanTransform", nil) then return end
 			Remotes.getEvent("FeatureAction"):FireServer({ action = "ToggleZoanForm" })
 		end
+	elseif input.KeyCode == Enum.KeyCode.U then
+		-- Sea 2+ Race Active [U] (separate from Desktop Zoan [Y])
+		if not CooldownHUDController.canAttemptUse("Footwork_RaceActive", nil) then return end
+		Remotes.getEvent("FeatureAction"):FireServer({ action = "RaceActive" })
 	end
 end)
 

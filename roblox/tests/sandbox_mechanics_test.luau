@@ -731,8 +731,8 @@ check(PathwayRegistry.getSequencePassiveMult(0) == 2.00
 	and PathwayRegistry.getSequenceFromMastery(600, true, 1) >= 7,
 	"Sequence 0 grants 2.00x passive mult while public ladder clamps >= 1 / Sea 1 >= 7")
 local dFlags = DevArsenalConfig.createDefaultDevFlags()
-check(dFlags.m1OneShot == false and dFlags.seq0Suppression == false and dFlags.zeroCooldown == false and dFlags.infiniteEnergy == false,
-	"Locked A4 safe defaults: M1 1HP inspect, Seq0 suppression OFF, ZeroCD OFF, InfEnergy OFF")
+check(dFlags.m1OneShot == false and dFlags.seq0Suppression == false and dFlags.zeroCooldown == true and dFlags.simulatePlayerCooldowns == false and dFlags.infiniteEnergy == false,
+	"Locked A4/M3B safe defaults: M1 1HP inspect, Seq0 suppression OFF, ZeroCD ON (dev_cd_sim OFF), InfEnergy OFF")
 local t000 = TitleRegistry.get("t_admin_shinmei")
 check(t000 ~= nil and t000.number == "#000" and t000.adminOnly == true,
 	"Title #000 Architect of Shinmei registered as adminOnly")

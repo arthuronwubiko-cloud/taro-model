@@ -1442,6 +1442,15 @@ function PlayerDataService.loadPlayer(player: Player)
 	local function onCharacterAdded(character: Model)
 		local hum = character:WaitForChild("Humanoid") :: Humanoid
 		task.defer(function()
+			local cdMod = script.Parent and script.Parent:FindFirstChild("AbilityCooldownService")
+			local okCd, cdSvc = false, nil
+			if cdMod then
+				okCd, cdSvc = pcall(require, cdMod)
+			end
+			if okCd and cdSvc and type(cdSvc.onPlayerRespawn) == "function" then
+				cdSvc.onPlayerRespawn(player, (session :: any).lastDeathWasPvp == true)
+			end
+			(session :: any).lastDeathWasPvp = false
 			teleportToHomeAnchor(player, character)
 			PlayerDataService.applyDerivedStats(player, false)
 			hum.Health = hum.MaxHealth

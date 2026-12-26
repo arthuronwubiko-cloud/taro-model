@@ -28,8 +28,8 @@ local CombatConfig = {
 	PARRY_ACTIVE_SEC = 0.28,
 	PARRY_WHIFF_SEC = 0.42,
 	PARRY_WINDOW_SEC = 0.28,
-	PARRY_COOLDOWN_SEC = 1.25,
-	PARRY_RESET_COOLDOWN_SEC = 0.35,
+	PARRY_COOLDOWN_SEC = 2.8,
+	PARRY_RESET_COOLDOWN_SEC = 0.85,
 	PARRY_REFLECT_RATIO = 0.65,
 	PARRY_STAGGER_SEC = 1.8,
 	HOLD_BLOCK_POSTURE_MAX = 100,
@@ -165,6 +165,11 @@ local CombatConfig = {
 		V = { startupSec = 0.18, activeSec = 0.24, recoverySec = 0.30, hitStopSec = 0.06, hyperArmorPoise = 30, postureChip = 35, iFramesSec = 0.10 },
 		F = { startupSec = 0.10, activeSec = 0.20, recoverySec = 0.18, hitStopSec = 0.04, hyperArmorPoise = 15, postureChip = 16, iFramesSec = 0.12 },
 		G = { startupSec = 0.24, activeSec = 0.30, recoverySec = 0.38, hitStopSec = 0.075, hyperArmorPoise = 45, postureChip = 50, iFramesSec = 0.15 },
+		Parry = { startupSec = 0.02, activeSec = 0.28, recoverySec = 0.42, hitStopSec = 0.05, hyperArmorPoise = 0, postureChip = 0, iFramesSec = 0 },
+		Dodge = { startupSec = 0.02, activeSec = 0.24, recoverySec = 0.08, hitStopSec = 0, hyperArmorPoise = 0, postureChip = 0, iFramesSec = 0.42 },
+		FlashStep = { startupSec = 0.03, activeSec = 0.06, recoverySec = 0.08, hitStopSec = 0, hyperArmorPoise = 0, postureChip = 0, iFramesSec = 0.08 },
+		Conqueror = { startupSec = 0.14, activeSec = 0.20, recoverySec = 0.24, hitStopSec = 0.06, hyperArmorPoise = 30, postureChip = 40, iFramesSec = 0 },
+		RaceActive = { startupSec = 0.08, activeSec = 0.16, recoverySec = 0.20, hitStopSec = 0, hyperArmorPoise = 15, postureChip = 0, iFramesSec = 0 },
 	},
 }
 

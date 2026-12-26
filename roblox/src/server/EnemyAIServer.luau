@@ -502,7 +502,17 @@ local function applyEnemyStrike(enemy: EnemyInstance, strikePos: Vector3, radius
 				elseif not isUnblockable and not inParryWhiff and now <= session.parryUntil then
 					session.parryUntil = 0
 					sAny.parryWhiffUntil = 0
-					session.parryCooldownUntil = now + CombatConfig.PARRY_RESET_COOLDOWN_SEC
+					local cdMod = script.Parent and script.Parent:FindFirstChild("AbilityCooldownService")
+					local okCd, cdSvc = false, nil
+					if cdMod then
+						okCd, cdSvc = pcall(require, cdMod)
+					end
+					if okCd and cdSvc and type(cdSvc.commitPostUse) == "function" then
+						local endT = cdSvc.commitPostUse(player, "Footwork_Parry", CombatConfig.PARRY_RESET_COOLDOWN_SEC)
+						session.parryCooldownUntil = if endT > 0 then (now + CombatConfig.PARRY_RESET_COOLDOWN_SEC) else 0
+					else
+						session.parryCooldownUntil = now + CombatConfig.PARRY_RESET_COOLDOWN_SEC
+					end
 					session.profile.parriesLanded += 1
 					if session.profile.parriesLanded >= 100 then TitleService.unlock(player, session.profile :: any, "t018") end
 					if session.profile.parriesLanded >= 500 then TitleService.unlock(player, session.profile :: any, "t019") end

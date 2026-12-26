@@ -5,6 +5,7 @@
 export type DevFlags = {
 	m1OneShot: boolean,
 	zeroCooldown: boolean,
+	simulatePlayerCooldowns: boolean,
 	infiniteEnergy: boolean,
 	seq0Suppression: boolean,
 	flightPhase: boolean,
@@ -102,7 +103,8 @@ end
 function DevArsenalConfig.createDefaultDevFlags(): DevFlags
 	return {
 		m1OneShot = false,
-		zeroCooldown = false,
+		zeroCooldown = true,
+		simulatePlayerCooldowns = false,
 		infiniteEnergy = false,
 		seq0Suppression = false,
 		flightPhase = false,
@@ -116,7 +118,13 @@ function DevArsenalConfig.sanitizeDevFlags(raw: any): DevFlags
 		return def
 	end
 	def.m1OneShot = raw.m1OneShot == true
-	def.zeroCooldown = raw.zeroCooldown == true
+	if typeof(raw.simulatePlayerCooldowns) == "boolean" then
+		def.simulatePlayerCooldowns = raw.simulatePlayerCooldowns
+		def.zeroCooldown = not def.simulatePlayerCooldowns
+	elseif typeof(raw.zeroCooldown) == "boolean" then
+		def.zeroCooldown = raw.zeroCooldown
+		def.simulatePlayerCooldowns = not def.zeroCooldown
+	end
 	def.infiniteEnergy = raw.infiniteEnergy == true
 	def.seq0Suppression = raw.seq0Suppression == true
 	def.flightPhase = raw.flightPhase == true

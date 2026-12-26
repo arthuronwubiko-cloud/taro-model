@@ -37,9 +37,11 @@ local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
 local RaceRegistry = require(Shared:WaitForChild("RaceRegistry"))
 local SealedArtifactRegistry = require(Shared:WaitForChild("SealedArtifactRegistry"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
+local CooldownConfig = require(Shared:WaitForChild("CooldownConfig"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local TarosStyleSheet = require(script.Parent:WaitForChild("TarosStyleSheet"))
+local CooldownHUDController = require(script.Parent:WaitForChild("CooldownHUDController"))
 local ItemTooltipComponent = require(script.Parent:WaitForChild("ItemTooltipComponent"))
 local QuestAndApothecaryUI = require(script.Parent:WaitForChild("QuestAndApothecaryUI"))
 local SocialAndCodexUI = require(script.Parent:WaitForChild("SocialAndCodexUI"))
@@ -2251,8 +2253,9 @@ local function renderStationModal(name: string, meta: any)
 		addDevBtn("SEQ 0 PRESENCE SUPPRESSION: " .. (if flags.seq0Suppression then "ON" else "OFF (DEFAULT)"), Color3.fromRGB(44, 38, 62), Color3.fromRGB(168, 146, 208), function()
 			Remotes.getEvent("AdminAction"):FireServer({ action = "SetDevFlags", flags = { seq0Suppression = not flags.seq0Suppression } })
 		end)
-		addDevBtn("ZERO COOLDOWN: " .. (if flags.zeroCooldown then "ON" else "OFF"), Color3.fromRGB(36, 48, 68), Color3.fromRGB(118, 188, 214), function()
-			Remotes.getEvent("AdminAction"):FireServer({ action = "SetDevFlags", flags = { zeroCooldown = not flags.zeroCooldown } })
+		local simOn = flags.simulatePlayerCooldowns == true
+		addDevBtn("SIMULATE NORMAL PLAYER COOLDOWNS: " .. (if simOn then "ON (QA TEST)" else "OFF (DEFAULT: 0.0s DEV EXEMPT)"), if simOn then Color3.fromRGB(132, 84, 34) else Color3.fromRGB(36, 56, 68), Color3.fromRGB(118, 188, 214), function()
+			Remotes.getEvent("AdminAction"):FireServer({ action = "SetDevCooldownSim", enabled = not simOn })
 		end)
 		addDevBtn("INFINITE BLUE ENERGY: " .. (if flags.infiniteEnergy then "ON" else "OFF"), Color3.fromRGB(36, 62, 86), Color3.fromRGB(88, 198, 216), function()
 			Remotes.getEvent("AdminAction"):FireServer({ action = "SetDevFlags", flags = { infiniteEnergy = not flags.infiniteEnergy } })
@@ -3618,7 +3621,7 @@ local function renderStationModal(name: string, meta: any)
 		legendBody.TextSize = 11
 		legendBody.TextStrokeTransparency = 1
 		legendBody.TextColor3 = Color3.fromRGB(196, 206, 216)
-		legendBody.Text = "[1-4] Hotbar · [Z/X/C/V/F/G] Skills · [B] BLOCK · [R] Parry · [Q] Dash · [J/K] Buso/Instinct · [Y] Zoan · [Space x6] Geppo · [T] Flash-Step · [H] Conqueror"
+		legendBody.Text = "[1-4] Hotbar · [Z/X/C/V/F/G] Skills · [B] BLOCK · [R] Parry · [Q] Dash · [J/K] Buso/Instinct · [Y] Zoan · [U] Race (Sea 2+) · [Space x6] Geppo · [T] Flash-Step · [H] Conqueror"
 		legendBody.Parent = legendCard
 	end
 end
@@ -3883,6 +3886,7 @@ local function rebuildContextualSkills(slot: number, profile: any)
 	lastSkillSig = sig
 
 	clearChildren(skillStackFrame)
+	CooldownHUDController.clearBindings()
 	skillButtonsByKey = {}
 	skillBaseTextByKey = {}
 
@@ -4003,6 +4007,17 @@ local function rebuildContextualSkills(slot: number, profile: any)
 		local rimColor = if triData and triData.tier and triData.tier ~= "None" and triData.color then clampMatteInk(triData.color) else Color3.fromRGB(98, 112, 148)
 		styleStroke(btn, rimColor, if triData and triData.tier and triData.tier ~= "None" then 1.7 else 1.4)
 
+		local activeSlotItemId = if slot == 1
+			then (profile.activeCombatStyleId or "combat")
+			elseif slot == 2 then (profile.activeDevilFruitId or "none")
+			elseif slot == 3 then (profile.equippedWeapon or "none")
+			elseif slot == 4 then (profile.activePathwayId or "none")
+			else "default"
+		local skillUid = if slot == 3 and profile.equippedWeapon == TingenHarborGrapple.id and profile.ownedGrapple
+			then CooldownConfig.forGrapple(sk.key)
+			else CooldownConfig.forSlotSkill(slot, activeSlotItemId, sk.key)
+		CooldownHUDController.registerButton(skillUid, btn)
+
 		-- Tap-hold linear charge indicator (0.0s -> 1.2s)
 		local chargeFill = Instance.new("Frame")
 		chargeFill.Name = "ChargeFill"
@@ -4059,9 +4074,18 @@ local function rebuildContextualSkills(slot: number, profile: any)
 				return
 			end
 			if holding then return end
+			if not CooldownHUDController.canAttemptUse(skillUid, if os.clock() < localStunUntil then localStunUntil else nil) then
+				return
+			end
 			holding = true
 			activeInput = input
 			holdStart = os.clock()
+			if not (slot == 3 and profile.equippedWeapon == TingenHarborGrapple.id and profile.ownedGrapple and (sk.key == "Z" or sk.key == "X")) then
+				Remotes.getEvent("CombatAction"):FireServer({
+					action = "SkillBegin",
+					key = sk.key,
+				})
+			end
 			chargeFill.Size = UDim2.fromScale(0, 1)
 			local tw = TweenService:Create(chargeFill, TweenInfo.new(1.2, Enum.EasingStyle.Linear), {
 				Size = UDim2.fromScale(1, 1),
@@ -4288,6 +4312,7 @@ local function applyResponsiveLayout()
 			skillStackFrame.Size = UDim2.fromOffset(212, 294)
 		end
 	end
+	CooldownHUDController.updateLayout(compact)
 
 	if rightTop then
 		rightTop.Visible = not (compact and menuDrawerOpen)
@@ -4309,6 +4334,7 @@ end
 
 function HudAndMenus.updateDevArsenal(snap: any)
 	latestDevArsenal = snap
+	CooldownHUDController.updateDevState(snap)
 	if typeof(snap) == "table" and snap.authorized == true then
 		isAuthDevLocal = true
 		if devArsenalBtn then
@@ -4721,6 +4747,7 @@ function HudAndMenus.init()
 	screenGui.IgnoreGuiInset = false
 	screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	screenGui.Parent = playerGui
+	CooldownHUDController.init(screenGui)
 
 	uiScaleObj = Instance.new("UIScale")
 	uiScaleObj.Name = "TarosHudScale"
@@ -5423,14 +5450,14 @@ function HudAndMenus.init()
 	controlsLegendLabel.Name = "ControlsLegendLabel"
 	controlsLegendLabel.AnchorPoint = Vector2.new(0, 1)
 	controlsLegendLabel.Position = UDim2.new(0, 14, 1, -8)
-	controlsLegendLabel.Size = UDim2.fromOffset(320, 22)
+	controlsLegendLabel.Size = UDim2.fromOffset(396, 22)
 	controlsLegendLabel.BackgroundColor3 = Color3.fromRGB(14, 16, 24)
 	controlsLegendLabel.BackgroundTransparency = 0.28
 	controlsLegendLabel.Font = Enum.Font.GothamBold
 	controlsLegendLabel.TextSize = 10
 	controlsLegendLabel.TextStrokeTransparency = 1
 	controlsLegendLabel.TextColor3 = Color3.fromRGB(192, 202, 214)
-	controlsLegendLabel.Text = "[B] BLOCK · [R] PARRY · [Q] DASH · [Z-G] SKILLS · [Y] ZOAN"
+	controlsLegendLabel.Text = "[B] BLOCK · [R] PARRY · [Q] DASH · [Z-G] SKILLS · [Y] ZOAN · [U] RACE (SEA 2+)"
 	controlsLegendLabel.Visible = false
 	controlsLegendLabel.Parent = screenGui
 	styleCorner(controlsLegendLabel, 5)

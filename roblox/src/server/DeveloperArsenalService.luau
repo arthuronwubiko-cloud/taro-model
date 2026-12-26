@@ -10,10 +10,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CooldownConfig = require(Shared:WaitForChild("CooldownConfig"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
+local AbilityCooldownService = require(script.Parent:WaitForChild("AbilityCooldownService"))
 local AdminRBACService = require(script.Parent:WaitForChild("AdminRBACService"))
 local EnemyAIServer = require(script.Parent:WaitForChild("EnemyAIServer"))
 local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
@@ -89,6 +91,8 @@ function DeveloperArsenalService.getDevStatus(player: Player): { [string]: any }
 		devPathwayEquipped = DevArsenalConfig.isDeveloperPathway(sess.profile.activePathwayId),
 		pathwaySequence = sess.profile.pathwaySequence or 9,
 		devFlags = sess.devFlags,
+		simulatePlayerCooldowns = AbilityCooldownService.isDevSimulatingCooldowns(player),
+		devCooldownExempt = AbilityCooldownService.isDeveloperExempt(player),
 	}
 end
 
@@ -202,6 +206,25 @@ function DeveloperArsenalService.setSequence(actor: Player, target: Player, seq:
 	return true, string.format("Set %s Pathway Sequence -> %d.", target.Name, clamped)
 end
 
+function DeveloperArsenalService.setDevCooldownSim(actor: Player, enabled: boolean): (boolean, string)
+	if not AdminRBACService.isAuthorizedDeveloper(actor) then
+		return false, "[RBAC GUARD] Requires LeadDev+ role."
+	end
+	local sess = PlayerDataService.getSession(actor)
+	if not sess then
+		return false, "Session unavailable."
+	end
+	local flag = enabled == true
+	sess.devFlags.simulatePlayerCooldowns = flag
+	sess.devFlags.zeroCooldown = not flag
+	AbilityCooldownService.setDevSimulateCooldowns(actor, flag)
+	PlayerDataService.syncClient(actor)
+	pushDevStatus(actor)
+	return true, if flag
+		then "QA Mode: Simulating Normal Player Cooldowns [ON]"
+		else "Developer Zero-Cooldown Exemption RESTORED [0.0s CD]"
+end
+
 function DeveloperArsenalService.setDevFlags(actor: Player, patch: { [string]: any }): (boolean, string)
 	if not AdminRBACService.isAuthorizedDeveloper(actor) then
 		return false, "[RBAC GUARD] Requires LeadDev+ role."
@@ -212,20 +235,31 @@ function DeveloperArsenalService.setDevFlags(actor: Player, patch: { [string]: a
 	end
 	local merged: { [string]: any } = {
 		m1OneShot = if typeof(patch.m1OneShot) == "boolean" then patch.m1OneShot else sess.devFlags.m1OneShot,
-		zeroCooldown = if typeof(patch.zeroCooldown) == "boolean" then patch.zeroCooldown else sess.devFlags.zeroCooldown,
 		infiniteEnergy = if typeof(patch.infiniteEnergy) == "boolean" then patch.infiniteEnergy else sess.devFlags.infiniteEnergy,
 		seq0Suppression = if typeof(patch.seq0Suppression) == "boolean" then patch.seq0Suppression else sess.devFlags.seq0Suppression,
 		flightPhase = if typeof(patch.flightPhase) == "boolean" then patch.flightPhase else sess.devFlags.flightPhase,
 		flightSpeed = if typeof(patch.flightSpeed) == "number" then patch.flightSpeed else sess.devFlags.flightSpeed,
 	}
+	if typeof(patch.simulatePlayerCooldowns) == "boolean" then
+		merged.simulatePlayerCooldowns = patch.simulatePlayerCooldowns
+		merged.zeroCooldown = not patch.simulatePlayerCooldowns
+	elseif typeof(patch.zeroCooldown) == "boolean" then
+		merged.zeroCooldown = patch.zeroCooldown
+		merged.simulatePlayerCooldowns = not patch.zeroCooldown
+	else
+		merged.simulatePlayerCooldowns = sess.devFlags.simulatePlayerCooldowns == true
+		merged.zeroCooldown = not merged.simulatePlayerCooldowns
+	end
 	sess.devFlags = DevArsenalConfig.sanitizeDevFlags(merged)
+	AbilityCooldownService.setDevSimulateCooldowns(actor, sess.devFlags.simulatePlayerCooldowns)
 	actor:SetAttribute("FlightPhase", sess.devFlags.flightPhase)
 	PlayerDataService.syncClient(actor)
 	pushDevStatus(actor)
 	return true, string.format(
-		"Flags: M1OneShot=%s ZeroCD=%s InfEnergy=%s Seq0Supp=%s Phase=%s",
+		"Flags: M1OneShot=%s ZeroCD=%s SimCD=%s InfEnergy=%s Seq0Supp=%s Phase=%s",
 		tostring(sess.devFlags.m1OneShot),
 		tostring(sess.devFlags.zeroCooldown),
+		tostring(sess.devFlags.simulatePlayerCooldowns),
 		tostring(sess.devFlags.infiniteEnergy),
 		tostring(sess.devFlags.seq0Suppression),
 		tostring(sess.devFlags.flightPhase)
@@ -389,6 +423,17 @@ function DeveloperArsenalService.handleDevSkill(
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then return false end
 
+	local devItemId = if slot == 4 then DevArsenalConfig.GRAY_FOG_PATHWAY_ID else DevArsenalConfig.SHINMEI_FRUIT_ID
+	local skillUid = CooldownConfig.forSlotSkill(slot, devItemId, key)
+	if not AbilityCooldownService.beginUse(player, skillUid) then
+		return false
+	end
+	local simCd = (CooldownConfig.SIM_DEV_SKILL_CDS :: any)[string.upper(key)] or 5.0
+	local function finishDevCast(): boolean
+		AbilityCooldownService.commitPostUse(player, skillUid, simCd)
+		return true
+	end
+
 	local aimPos = if typeof(payload.targetPos) == "Vector3"
 		then payload.targetPos
 		elseif typeof(payload.aimPos) == "Vector3"
@@ -427,7 +472,7 @@ function DeveloperArsenalService.handleDevSkill(
 				end
 			end
 		end
-		return true
+		return finishDevCast()
 
 	elseif key == "X" then
 		-- [X] Thirty-Second Stasis / Concealment Tarot Seal (30.0s Unbreakable True Stun + early-release toggle)
@@ -447,18 +492,20 @@ function DeveloperArsenalService.handleDevSkill(
 		if #targets == 0 then
 			PlayerDataService.notify(player, "Shinmei Stasis: no player target in range.", Color3.fromRGB(220, 210, 178))
 		end
-		return true
+		return finishDevCast()
 
 	elseif key == "C" then
 		-- [C] Divine Banishment / Sefirah Rift Eviction (Profile-Safe Single-Session Kick)
 		local target = findNearestPlayerTarget(player, aimPos, DevArsenalConfig.BANISHMENT_RANGE, 42)
 		if not target then
 			PlayerDataService.notify(player, "Divine Banishment: aim at a Player target within 280 studs.", Color3.fromRGB(245, 206, 98))
+			AbilityCooldownService.cancelUse(player, skillUid)
 			return true
 		end
 		local canKick, reason = AdminRBACService.canEvictTarget(player, target)
 		if not canKick then
 			PlayerDataService.notify(player, reason, Color3.fromRGB(255, 128, 128))
+			AbilityCooldownService.cancelUse(player, skillUid)
 			return true
 		end
 		local tHrp = target.Character and target.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -483,7 +530,7 @@ function DeveloperArsenalService.handleDevSkill(
 			target:Kick(kickMsg)
 		end)
 		PlayerDataService.notify(player, string.format("Banishing %s (profile-safe single-session kick)...", target.Name), Color3.fromRGB(248, 212, 118))
-		return true
+		return finishDevCast()
 
 	elseif key == "V" then
 		if isPathway then
@@ -501,6 +548,7 @@ function DeveloperArsenalService.handleDevSkill(
 						if ts then
 							ts.energy = ts.maxEnergy
 							table.clear(ts.skillCooldowns)
+							AbilityCooldownService.clearAll(tp)
 							PlayerDataService.syncClient(tp)
 						end
 					end
@@ -511,7 +559,7 @@ function DeveloperArsenalService.handleDevSkill(
 			local count = EnemyAIServer.purgeNear(hrp.Position, DevArsenalConfig.HORIZON_PURGE_RADIUS)
 			PlayerDataService.notify(player, string.format("Shinmei Horizon Purge: cleared %d hostile NPC(s) within 250 studs.", count), Color3.fromRGB(248, 214, 128))
 		end
-		return true
+		return finishDevCast()
 
 	elseif key == "F" then
 		if isPathway then
@@ -528,7 +576,7 @@ function DeveloperArsenalService.handleDevSkill(
 			setFlyingFn(player, session, not currentlyFlying, speed)
 			player:SetAttribute("FlightPhase", (not currentlyFlying) and session.devFlags.flightPhase == true)
 		end
-		return true
+		return finishDevCast()
 
 	elseif key == "G" then
 		if isPathway then
@@ -548,9 +596,10 @@ function DeveloperArsenalService.handleDevSkill(
 			})
 			PlayerDataService.notify(player, string.format("Chronos Freeze Dome: paused %d NPC(s) for %.0fs.", frozen, DevArsenalConfig.CHRONOS_DOME_DURATION), Color3.fromRGB(240, 212, 138))
 		end
-		return true
+		return finishDevCast()
 	end
 
+	AbilityCooldownService.cancelUse(player, skillUid)
 	return false
 end
 

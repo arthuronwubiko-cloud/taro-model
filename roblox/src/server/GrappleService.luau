@@ -58,6 +58,18 @@ local function getEnemyAIServer(): any?
 	return nil
 end
 
+local function getAbilityCooldownService(): any?
+	local mod = script.Parent and script.Parent:FindFirstChild("AbilityCooldownService")
+	if not mod then
+		return nil
+	end
+	local ok, svc = pcall(require, mod)
+	if ok then
+		return svc
+	end
+	return nil
+end
+
 local function canDamagePlayer(attacker: Player, targetPlayer: Player): boolean
 	if attacker == targetPlayer then
 		return false
@@ -183,6 +195,10 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 		local bucket = getCooldownBucket(player.UserId)
 
 		if action == "SwingEnd" then
+			local cdSvc = getAbilityCooldownService()
+			if cdSvc and type(cdSvc.commitPostUse) == "function" then
+				cdSvc.commitPostUse(player, "Weapon_Grapple_Swing", GrappleConfig.m1.cooldown)
+			end
 			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
 			syncEv:FireAllClients({
 				casterUserId = player.UserId,
@@ -219,11 +235,19 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			return
 		end
 
+		local cdSvc = getAbilityCooldownService()
+
 		if action == "SwingStart" then
-			if (now - bucket.m1) < GrappleConfig.m1.cooldown * 0.75 then
-				return
+			if cdSvc and type(cdSvc.beginUse) == "function" then
+				if not cdSvc.beginUse(player, "Weapon_Grapple_Swing") then
+					return
+				end
+			else
+				if (now - bucket.m1) < GrappleConfig.m1.cooldown * 0.75 then
+					return
+				end
+				bucket.m1 = now
 			end
-			bucket.m1 = now
 			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
 			syncEv:FireAllClients({
 				casterUserId = player.UserId,
@@ -234,11 +258,20 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			})
 
 		elseif action == "ZipBlitz" then
-			if (now - bucket.z) < GrappleConfig.zMove.cooldown then
-				return
+			if cdSvc and type(cdSvc.beginUse) == "function" then
+				if not cdSvc.beginUse(player, "Weapon_Grapple_Z") then
+					return
+				end
+			else
+				if (now - bucket.z) < GrappleConfig.zMove.cooldown then
+					return
+				end
 			end
 			if session and type(session.energy) == "number" then
 				if session.energy < GrappleConfig.zMove.energyCost then
+					if cdSvc and type(cdSvc.cancelUse) == "function" then
+						cdSvc.cancelUse(player, "Weapon_Grapple_Z")
+					end
 					return
 				end
 				session.energy -= GrappleConfig.zMove.energyCost
@@ -281,10 +314,13 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 				active = true,
 			})
 
-			-- Delay [Z] damage by travel time and verify arrival proximity
+			-- Delay [Z] damage by travel time and commit post-use cooldown on arrival
 			task.delay(travelTime, function()
 				if not player.Parent then
 					return
+				end
+				if cdSvc and type(cdSvc.commitPostUse) == "function" then
+					cdSvc.commitPostUse(player, "Weapon_Grapple_Z", GrappleConfig.zMove.cooldown)
 				end
 				local curChar = player.Character
 				local curHrp = curChar and curChar:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -321,11 +357,20 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 					return
 				end
 			end
-			if (now - bucket.x) < GrappleConfig.xMove.cooldown then
-				return
+			if cdSvc and type(cdSvc.beginUse) == "function" then
+				if not cdSvc.beginUse(player, "Weapon_Grapple_X") then
+					return
+				end
+			else
+				if (now - bucket.x) < GrappleConfig.xMove.cooldown then
+					return
+				end
 			end
 			if session and type(session.energy) == "number" then
 				if session.energy < GrappleConfig.xMove.energyCost then
+					if cdSvc and type(cdSvc.cancelUse) == "function" then
+						cdSvc.cancelUse(player, "Weapon_Grapple_X")
+					end
 					return
 				end
 				session.energy -= GrappleConfig.xMove.energyCost
@@ -362,6 +407,9 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 				-- Anti-air yank downward slam
 				targetHrp.AssemblyLinearVelocity = Vector3.new(0, -88, 0)
 				applyDamageWithGuardChip(player, hum, targetModel, dmg, GrappleConfig.xMove.guardChip, "Sky-Slam")
+			end
+			if cdSvc and type(cdSvc.commitPostUse) == "function" then
+				cdSvc.commitPostUse(player, "Weapon_Grapple_X", GrappleConfig.xMove.cooldown)
 			end
 
 			syncEv:FireAllClients({

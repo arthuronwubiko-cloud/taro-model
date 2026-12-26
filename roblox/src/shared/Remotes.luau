@@ -48,6 +48,7 @@ local EVENT_NAMES = {
 	"WeatherSync",        -- Server -> Client: Active weather cell, fog density, crosswind & telegraphed lightning warnings
 	"SocialCodexAction",  -- Client -> Server: CreateOrder, InviteOrder, AcceptOrder, LeaveOrder, SetOrderColor, AcceptBounty, ClearMercyShield, ToggleDummyMode, ClaimCodexMilestone, RecordIslandDiscovery
 	"SocialCodexSync",    -- Server -> Client: Secret Order roster, active Aura Bounty Contract, Mercy Shield & Codex summary
+	"CooldownSync",       -- Server -> Client: Post-use cooldown endServerTime, InUse lock & zero-trust DevBypass state
 }
 
 local Remotes = {}

@@ -31,12 +31,15 @@ local PathwaySanctumConfig = require(Shared:WaitForChild("PathwaySanctumConfig")
 local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
 local RaceRegistry = require(Shared:WaitForChild("RaceRegistry"))
 local SealedArtifactRegistry = require(Shared:WaitForChild("SealedArtifactRegistry"))
+local CooldownConfig = require(Shared:WaitForChild("CooldownConfig"))
+local CooldownCalculator = require(Shared:WaitForChild("CooldownCalculator"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local AdminRBACService = require(script.Parent:WaitForChild("AdminRBACService"))
+local AbilityCooldownService = require(script.Parent:WaitForChild("AbilityCooldownService"))
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
 local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
 local PresenceSuppressionService = require(script.Parent:WaitForChild("PresenceSuppressionService"))
@@ -74,6 +77,7 @@ local function safeBoot(label: string, fn: () -> ())
 	end
 end
 
+safeBoot("AbilityCooldownService.init", AbilityCooldownService.init)
 safeBoot("WorldBuilder.build", WorldBuilder.build)
 safeBoot("QuestService.init", QuestService.init)
 safeBoot("EnemyAIServer.start", EnemyAIServer.start)
@@ -116,6 +120,9 @@ AdminRBACService.registerDebugHooks({
 	end,
 	setDevFlags = function(actor: Player, flags: { [string]: any })
 		return DeveloperArsenalService.setDevFlags(actor, flags)
+	end,
+	setDevCooldownSim = function(actor: Player, enabled: boolean)
+		return DeveloperArsenalService.setDevCooldownSim(actor, enabled)
 	end,
 	getDevStatus = function(actor: Player)
 		return DeveloperArsenalService.getDevStatus(actor)
@@ -245,6 +252,13 @@ Remotes.getEvent("ClientReady").OnServerEvent:Connect(function(player: Player)
 	Remotes.getEvent("ClockSync"):FireClient(player, PhenomenaClockService.getSnapshot())
 	if AdminRBACService and type(AdminRBACService.getLiveOpsFlags) == "function" then
 		Remotes.getEvent("LiveOpsSync"):FireClient(player, AdminRBACService.getLiveOpsFlags())
+	end
+	AbilityCooldownService.sendSnapshot(player)
+	if AdminRBACService.isAuthorizedDeveloper(player) then
+		local devSnap = DeveloperArsenalService.getDevStatus(player)
+		if devSnap then
+			Remotes.getEvent("DevArsenalSync"):FireClient(player, devSnap)
+		end
 	end
 	if not onboardingFunnelLogged[player] then
 		onboardingFunnelLogged[player] = true
@@ -568,7 +582,8 @@ local function applyPvpDamage(
 	if not isGuardBreak and not inParryWhiff and now <= (tSession.parryUntil or 0) then
 		tSession.parryUntil = 0
 		tAny.parryWhiffUntil = 0
-		tSession.parryCooldownUntil = now + CombatConfig.PARRY_RESET_COOLDOWN_SEC
+		local pEnd = AbilityCooldownService.commitPostUse(target, "Footwork_Parry", CombatConfig.PARRY_RESET_COOLDOWN_SEC)
+		tSession.parryCooldownUntil = if pEnd > 0 then (now + CombatConfig.PARRY_RESET_COOLDOWN_SEC) else 0
 		tSession.profile.parriesLanded = (tSession.profile.parriesLanded or 0) + 1
 		local reflectDmg = math.max(1, math.floor(pvpDmg * CombatConfig.PARRY_REFLECT_RATIO + 0.5))
 		if aHum and aHum.Health > 0 then
@@ -624,8 +639,11 @@ local function applyPvpDamage(
 	LoadoutExclusivityService.tagCombat(aSession :: any)
 	LoadoutExclusivityService.tagCombat(tSession :: any)
 
-	if tHum.Health <= 0 and SocialCodexService and type(SocialCodexService.onPvpKill) == "function" then
-		SocialCodexService.onPvpKill(attacker, target)
+	if tHum.Health <= 0 then
+		tAny.lastDeathWasPvp = true
+		if SocialCodexService and type(SocialCodexService.onPvpKill) == "function" then
+			SocialCodexService.onPvpKill(attacker, target)
+		end
 	end
 
 	-- Aggregated reflect damage (e.g. reflect_strike passive + Boss Accessory reflectPct)
@@ -638,6 +656,10 @@ local function applyPvpDamage(
 		if isGuardBreak then
 			tAny.blocking = false
 		end
+		if tAny.activeCastingUid and AbilityCooldownService.isInUse(target, tAny.activeCastingUid) then
+			AbilityCooldownService.commitInterruptGrace(target, tAny.activeCastingUid, tAny.activeCastingEffCd or 4.0)
+			tAny.activeCastingUid = nil
+		end
 		local stunDur = if isPowerBomb then CombatConfig.BUFFERED_STUN_SEC else 0.65
 		tSession.stunUntil = math.max(tSession.stunUntil or 0, now + stunDur)
 		EnemyAIServer.fireCombatFeedbackNearby(tHrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, {
@@ -649,6 +671,10 @@ local function applyPvpDamage(
 		local aAura = aSession.profile.aura or 0
 		local tAura = math.max(1, tSession.profile.aura or 0)
 		if aAura >= tAura * 1.5 or aSession.profile.level >= tSession.profile.level + 25 then
+			if tAny.activeCastingUid and AbilityCooldownService.isInUse(target, tAny.activeCastingUid) then
+				AbilityCooldownService.commitInterruptGrace(target, tAny.activeCastingUid, tAny.activeCastingEffCd or 4.0)
+				tAny.activeCastingUid = nil
+			end
 			local st = CombatConfig.CONQUEROR_STAGGER_SEC * 0.6
 			tSession.stunUntil = math.max(tSession.stunUntil or 0, now + st)
 			EnemyAIServer.fireCombatFeedbackNearby(tHrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, {
@@ -930,10 +956,55 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		return
 	end
 
+	-- Helper closures for deterministic cooldown Uids & suppression cooldown penalty
+	local function resolveActiveSlotItemId(): string
+		local s = session.activeHotbarSlot
+		if s == 1 then
+			return session.profile.activeCombatStyleId or "combat"
+		elseif s == 2 then
+			return session.profile.activeDevilFruitId or "none"
+		elseif s == 3 then
+			return session.profile.equippedWeapon or "none"
+		elseif s == 4 then
+			return session.profile.activePathwayId or "none"
+		end
+		return "default"
+	end
+
+	local function resolveSlotSkillUid(keyStr: string): string
+		return CooldownConfig.forSlotSkill(session.activeHotbarSlot, resolveActiveSlotItemId(), keyStr)
+	end
+
+	local function getSuppressionCdPenalty(): number
+		if AbilityCooldownService.isDeveloperExempt(player) then
+			return 0
+		end
+		local okSup, supState = pcall(PresenceSuppressionService.evaluateForPlayer, player, PlayerDataService.getAllSessions())
+		if okSup and supState and supState.active then
+			return tonumber(supState.cooldownPenalty) or 0
+		end
+		return 0
+	end
+
 	-- BufferedStun (1.75s) Frame-1 Counter Queue for Q (Dodge), R (Parry), and Skills (Z-G)
 	if not isBufferedReplay and now < (session.stunUntil or 0) then
 		if action == "Dodge" or action == "Parry" or (action == "Skill" and typeof(payload.key) == "string") then
-			local queueKey = if action == "Skill" then tostring(payload.key) else action
+			local queueKey = if action == "Skill" then string.upper(tostring(payload.key)) else action
+			local bufferUid = if action == "Dodge"
+				then CooldownConfig.forFootwork("Dodge")
+				elseif action == "Parry" then CooldownConfig.forFootwork("Parry")
+				else resolveSlotSkillUid(queueKey)
+			local stunEndServer = AbilityCooldownService.getServerTimeNow() + math.max(0, session.stunUntil - now)
+			local remAtEnd = AbilityCooldownService.getRemainingAtTime(player, bufferUid, stunEndServer)
+			if remAtEnd > CooldownConfig.BUFFER_ALLOWANCE_SEC then
+				EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, {
+					kind = "BufferRejected",
+					position = hrp.Position,
+					key = queueKey,
+					remaining = remAtEnd,
+				}, { player })
+				return
+			end
 			session.bufferedCounterKey = queueKey
 			sAny.bufferedCounterPayload = payload
 			EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, {
@@ -959,6 +1030,13 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		return
 	end
 
+	-- Token-bucket rate limit for non-exempt players
+	if action == "SkillBegin" or action == "Skill" or action == "Parry" or action == "Dodge" then
+		if not AbilityCooldownService.checkRateLimit(player) then
+			return
+		end
+	end
+
 	if action == "SelectHotbar" and typeof(payload.slot) == "number" then
 		if LoadoutExclusivityService.selectHotbarSlot(session :: any, math.floor(payload.slot)) then
 			sAny.blocking = false
@@ -968,6 +1046,28 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			applyExtraEquipmentStats(player, session)
 			PlayerDataService.syncClient(player)
 		end
+
+	elseif action == "SkillBegin" and typeof(payload.key) == "string" then
+		local key = string.upper(payload.key)
+		local uid = resolveSlotSkillUid(key)
+		if not AbilityCooldownService.beginUse(player, uid) then
+			return
+		end
+		local baseCd = ((CombatConfig.SKILLS :: any)[key] and (CombatConfig.SKILLS :: any)[key].cooldown) or 4.0
+		sAny.activeCastingUid = uid
+		sAny.activeCastingEffCd = baseCd
+		local token = (sAny.activeCastingToken or 0) + 1
+		sAny.activeCastingToken = token
+		-- Safety auto-cancel if client never sends Skill release within 2.5s
+		task.delay(2.5, function()
+			local liveSession = PlayerDataService.getSession(player)
+			if not liveSession then return end
+			local lAny = liveSession :: any
+			if lAny.activeCastingToken == token and lAny.activeCastingUid == uid then
+				lAny.activeCastingUid = nil
+				AbilityCooldownService.cancelUse(player, uid)
+			end
+		end)
 
 	elseif action == "SprintStart" then
 		if session.energy >= CombatConfig.SPRINT_MIN_STAMINA and not session.sprinting then
@@ -1023,34 +1123,49 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		PlayerDataService.syncClient(player)
 
 	elseif action == "Parry" then
-		if now < session.parryCooldownUntil or now < (sAny.parryWhiffUntil or 0) or now < (sAny.guardBrokenUntil or 0) then return end
+		if now < (sAny.parryWhiffUntil or 0) or now < (sAny.guardBrokenUntil or 0) then return end
+		if not AbilityCooldownService.beginUse(player, "Footwork_Parry") then return end
 		sAny.blocking = false
 		local activeEnd = now + CombatConfig.PARRY_ACTIVE_SEC
 		session.parryUntil = activeEnd
-		session.parryCooldownUntil = now + CombatConfig.PARRY_COOLDOWN_SEC
+		session.parryCooldownUntil = if AbilityCooldownService.isDeveloperExempt(player) then 0 else (now + CombatConfig.PARRY_ACTIVE_SEC + CombatConfig.PARRY_COOLDOWN_SEC)
 		EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, {
 			kind = "ParryStance",
 			position = hrp.Position,
 			color = Color3.fromRGB(255, 224, 96),
 		}, { player })
-		-- Schedule ParryWhiff (0.42s) if active parry window ends unconsumed
+		-- Schedule ParryWhiff (0.42s) & commit 2.8s post-use whiff CD if unconsumed
 		task.delay(CombatConfig.PARRY_ACTIVE_SEC, function()
 			local liveSession = PlayerDataService.getSession(player)
 			if liveSession and liveSession.parryUntil == activeEnd then
 				liveSession.parryUntil = 0
 				local lAny = liveSession :: any
 				lAny.parryWhiffUntil = os.clock() + CombatConfig.PARRY_WHIFF_SEC
+				local pEnd = AbilityCooldownService.commitPostUse(player, "Footwork_Parry", CombatConfig.PARRY_COOLDOWN_SEC)
+				liveSession.parryCooldownUntil = if pEnd > 0 then (os.clock() + CombatConfig.PARRY_COOLDOWN_SEC) else 0
 			end
 		end)
 
 	elseif action == "Dodge" then
-		if now < session.dodgeCooldownUntil or session.energy < CombatConfig.DODGE_STAMINA_COST then return end
+		if session.energy < CombatConfig.DODGE_STAMINA_COST then return end
+		if not AbilityCooldownService.beginUse(player, "Footwork_Dodge") then return end
 		sAny.blocking = false
 		session.energy -= CombatConfig.DODGE_STAMINA_COST
 		local dAgg = EquipmentStatAggregator.recalculate(session.profile, nil)
 		local extraIframe = if (session.profile :: any).activePassiveId == "nocturne" then 0.35 else 0
 		session.iframeUntil = now + CombatConfig.DODGE_IFRAME_SEC + extraIframe
-		session.dodgeCooldownUntil = now + math.max(0.45, CombatConfig.DODGE_COOLDOWN_SEC + dAgg.dashCdDelta)
+		local effDodgeCd = CooldownCalculator.ComputeEffectiveCooldown({
+			baseCooldown = CombatConfig.DODGE_COOLDOWN_SEC,
+			flatReductionSeconds = math.max(0, -dAgg.dashCdDelta),
+			suppressionPenalty = getSuppressionCdPenalty(),
+			overrideFloorSec = 0.45,
+		})
+		session.dodgeCooldownUntil = if AbilityCooldownService.isDeveloperExempt(player) then 0 else (now + CombatConfig.DODGE_DURATION_SEC + effDodgeCd)
+		task.delay(CombatConfig.DODGE_DURATION_SEC, function()
+			if player.Parent then
+				AbilityCooldownService.commitPostUse(player, "Footwork_Dodge", effDodgeCd)
+			end
+		end)
 		PlayerDataService.syncClient(player)
 
 	elseif action == "Geppo" then
@@ -1326,6 +1441,8 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			end
 			local curStyleMas = (session.profile.masteryArchive and session.profile.masteryArchive[masteryKey]) or 1
 			if curStyleMas < styleMove.masteryReq then
+				sAny.activeCastingUid = nil
+				AbilityCooldownService.cancelUse(player, resolveSlotSkillUid(key))
 				PlayerDataService.notify(player, string.format("Need Mastery %d on %s for [%s] %s! (Current: %d)", styleMove.masteryReq, activeStyle.name, key, styleMove.name, curStyleMas), Color3.fromRGB(255, 168, 92))
 				return
 			end
@@ -1339,9 +1456,15 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 				masteryKey = "fruit:" .. f.id
 				isFruitOrPathway = true
 
-				-- Allow toggling Flight OFF instantly with zero CD/energy gate
+				-- Allow toggling Flight OFF instantly with zero CD/energy gate & commit post-use Flight CD
 				if skillSpec and skillSpec.behavior == "FlightChannel" and sAny.isFlying == true then
 					setPlayerFlying(player, session, false, 0)
+					local fUid = sAny.flightSkillUid or resolveSlotSkillUid(key)
+					local fCd = sAny.flightEffCd or skillSpec.cd or 10.0
+					sAny.flightSkillUid = nil
+					sAny.flightEffCd = nil
+					local endT = AbilityCooldownService.commitPostUse(player, fUid, fCd)
+					session.skillCooldowns[key] = if endT > 0 then (now + fCd) else 0
 					PlayerDataService.notify(player, f.name .. " Flight ended.", f.accentColor)
 					PlayerDataService.syncClient(player)
 					return
@@ -1355,6 +1478,8 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 				end
 				local currentMastery = session.profile.masteryArchive[masteryKey] or 1
 				if currentMastery < reqMastery then
+					sAny.activeCastingUid = nil
+					AbilityCooldownService.cancelUse(player, resolveSlotSkillUid(key))
 					PlayerDataService.notify(player, string.format("Need Mastery %d on %s to unlock [%s]! (Current: %d)", reqMastery, f.name, key, currentMastery), Color3.fromRGB(255, 168, 92))
 					return
 				end
@@ -1386,6 +1511,8 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 					local reqMas = (PathwayRegistry.SEA1_SKILL_UNLOCKS :: any)[key] or 1
 					local curPMas = session.profile.masteryArchive[masteryKey] or 1
 					if curPMas < reqMas then
+						sAny.activeCastingUid = nil
+						AbilityCooldownService.cancelUse(player, resolveSlotSkillUid(key))
 						PlayerDataService.notify(player, string.format("Need Pathway Mastery %d to unlock [%s] in First Sea! (Current: %d)", reqMas, key, curPMas), Color3.fromRGB(255, 168, 92))
 						return
 					end
@@ -1394,8 +1521,8 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		end
 
 		local isDev = AdminRBACService.isAuthorizedDeveloper(player)
+		local isDevExempt = AbilityCooldownService.isDeveloperExempt(player)
 		local dFlags = if isDev then (session :: any).devFlags else nil
-		local zeroCd = dFlags ~= nil and dFlags.zeroCooldown == true
 		local infEnergy = dFlags ~= nil and dFlags.infiniteEnergy == true
 
 		local sAgg = EquipmentStatAggregator.recalculate(session.profile, {
@@ -1405,8 +1532,16 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		local rawCost = if styleMove then styleMove.energy elseif skillSpec then skillSpec.energy else (energyCosts[key] or 20)
 		local cost = if infEnergy then 0 else math.max(1, math.floor(rawCost * sAgg.energyCostMult + 0.5))
 		local baseCd = if styleMove then styleMove.cd elseif skillSpec then skillSpec.cd else (cds[key] or 4.0)
-		if not zeroCd and now < (session.skillCooldowns[key] or 0) then return end
+		local skillUid = resolveSlotSkillUid(key)
+		local alreadyInUse = (sAny.activeCastingUid == skillUid and AbilityCooldownService.isInUse(player, skillUid))
+		if not alreadyInUse then
+			if not AbilityCooldownService.beginUse(player, skillUid) then
+				return
+			end
+		end
 		if not infEnergy and session.energy < cost then
+			sAny.activeCastingUid = nil
+			AbilityCooldownService.cancelUse(player, skillUid)
 			PlayerDataService.notify(player, "Not enough Blue Energy!", Color3.fromRGB(112, 204, 255))
 			return
 		end
@@ -1422,8 +1557,18 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			end
 		end
 		local duoHaste = math.max(0.76, 1.0 - duoState.totalBonus) -- Mutual-Ally stacking +6% self / +3%xN radiated haste
-		if not zeroCd then
-			session.skillCooldowns[key] = now + baseCd * derived.skillHasteMult * sAgg.cdMult * duoHaste * profCdMult
+		local effCd = CooldownCalculator.ComputeEffectiveCooldown({
+			baseCooldown = baseCd,
+			cdrPct = math.clamp(1 - sAgg.cdMult, 0, CooldownConfig.GLOBAL_CDR_CAP),
+			skillHasteMult = derived.skillHasteMult,
+			proficiencyCdMult = profCdMult,
+			duoHasteMult = duoHaste,
+			suppressionPenalty = getSuppressionCdPenalty(),
+			isUltimate = CooldownConfig.isUltimateUid(skillUid),
+		})
+		sAny.activeCastingUid = nil
+		if isDevExempt then
+			session.skillCooldowns[key] = 0
 		end
 
 		local behavior = if styleMove then styleMove.archetype elseif skillSpec then skillSpec.behavior else (if key == "G" then "GiantFinisher" elseif key == "C" then "PiercingBeam" elseif key == "X" then "LinearDash" elseif key == "V" then "GrabSlam" else "Projectile")
@@ -1481,6 +1626,8 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		-- Dispatch all 10 DevilFruit SkillBehaviorTypes cleanly
 		if behavior == "FlightChannel" and fruitDef then
 			local fSpeed = fruitDef.flightSpeed or specRange or 140
+			sAny.flightSkillUid = skillUid
+			sAny.flightEffCd = effCd
 			setPlayerFlying(player, session, true, fSpeed)
 			PlayerDataService.notify(player, string.format("%s FLIGHT ACTIVE (%d studs/s)!", string.upper(fruitDef.name), math.floor(fSpeed)), fruitDef.accentColor)
 			PlayerDataService.syncClient(player)
@@ -1508,6 +1655,8 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			local dur = if skillSpec and skillSpec.duration then skillSpec.duration else 0.75
 			sAny.counterShieldUntil = now + dur
 			session.parryUntil = math.max(session.parryUntil or 0, now + dur)
+			local endT = AbilityCooldownService.commitPostUse(player, skillUid, effCd)
+			session.skillCooldowns[key] = if endT > 0 then (now + effCd) else 0
 			PlayerDataService.notify(player, "COUNTER SHIELD ACTIVE!", col)
 			EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, {
 				kind = "ParryStance",
@@ -1532,6 +1681,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			end
 			-- Block crossing Safe Zone boundary while combat-tagged
 			if LoadoutExclusivityService.isInCombat(session :: any) and (isPositionInSafeZone(dest) ~= isPositionInSafeZone(hrp.Position)) then
+				AbilityCooldownService.cancelUse(player, skillUid)
 				PlayerDataService.notify(player, "Cannot blink across a Safe Zone boundary during combat!", Color3.fromRGB(255, 132, 132))
 				PlayerDataService.syncClient(player)
 				return
@@ -1661,6 +1811,8 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			end
 		end
 
+		local skillEndT = AbilityCooldownService.commitPostUse(player, skillUid, effCd)
+		session.skillCooldowns[key] = if skillEndT > 0 then (now + effCd) else 0
 		EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, {
 			kind = "PathwaySkill",
 			skillKey = key,
@@ -2107,19 +2259,44 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 	local action = payload.action
 	local now = os.clock()
 
+	if action == "ConquerorBurst" or action == "FlashStep" or action == "ToggleZoanForm" or action == "RaceActive" then
+		if not AbilityCooldownService.checkRateLimit(player) then
+			return
+		end
+	end
+
+	local function getFeatSuppPenalty(): number
+		if AbilityCooldownService.isDeveloperExempt(player) then
+			return 0
+		end
+		local okS, sup = pcall(PresenceSuppressionService.evaluateForPlayer, player, PlayerDataService.getAllSessions())
+		if okS and sup and sup.active then
+			return tonumber(sup.cooldownPenalty) or 0
+		end
+		return 0
+	end
+
 	if action == "ConquerorBurst" then
 		-- #31 Conqueror's Aura Shockwave (H) — gated at Level 50+ or unlocked
 		if session.profile.level < CombatConfig.CONQUEROR_UNLOCK_LEVEL and p.conquerorUnlocked ~= true then
 			PlayerDataService.notify(player, string.format("Conqueror's Aura unlocks at Lv.%d!", CombatConfig.CONQUEROR_UNLOCK_LEVEL), Color3.fromRGB(255, 168, 92))
 			return
 		end
-		if now < (conquerorCooldowns[player] or 0) then
-			PlayerDataService.notify(player, string.format("Conqueror's Aura recharging (%.1fs)", (conquerorCooldowns[player] or 0) - now), Color3.fromRGB(255, 168, 92))
+		local allowed, rem = AbilityCooldownService.canStart(player, "Footwork_Conqueror")
+		if not allowed then
+			if rem > 0 then
+				PlayerDataService.notify(player, string.format("Conqueror's Aura recharging (%.1fs)", rem), Color3.fromRGB(255, 168, 92))
+			end
 			return
 		end
 		if session.energy < CombatConfig.CONQUEROR_ENERGY_COST then return end
+		if not AbilityCooldownService.beginUse(player, "Footwork_Conqueror") then return end
 		session.energy -= CombatConfig.CONQUEROR_ENERGY_COST
-		conquerorCooldowns[player] = now + CombatConfig.CONQUEROR_COOLDOWN_SEC
+		local effConqCd = CooldownCalculator.ComputeEffectiveCooldown({
+			baseCooldown = CombatConfig.CONQUEROR_COOLDOWN_SEC,
+			suppressionPenalty = getFeatSuppPenalty(),
+			isUltimate = true,
+		})
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if hrp then
@@ -2155,6 +2332,8 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 			end
 			PlayerDataService.notify(player, string.format("CONQUEROR'S AURA BURST! (%d foes overwhelmed)", stunned), Color3.fromRGB(212, 132, 255))
 		end
+		local conqEnd = AbilityCooldownService.commitPostUse(player, "Footwork_Conqueror", effConqCd)
+		conquerorCooldowns[player] = if conqEnd > 0 then (now + effConqCd) else 0
 		PlayerDataService.syncClient(player)
 
 	elseif action == "FlashStep" and typeof(payload.targetPos) == "Vector3" then
@@ -2163,11 +2342,11 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 			PlayerDataService.notify(player, "Learn Flash-Step [T] (100,000 V|) behind Island #3's Boiler Wall!", Color3.fromRGB(255, 168, 92))
 			return
 		end
-		if now < (flashStepCooldowns[player] or 0) then return end
 		if session.energy < CombatConfig.FLASH_STEP_ENERGY_COST then return end
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if not hrp then return end
+		if not AbilityCooldownService.beginUse(player, "Footwork_FlashStep") then return end
 		local delta = payload.targetPos - hrp.Position
 		local maxDist = CombatConfig.FLASH_STEP_MAX_RANGE
 		if delta.Magnitude > maxDist then
@@ -2184,10 +2363,17 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 
 		local fsAgg = EquipmentStatAggregator.recalculate(session.profile, nil)
 		session.energy -= CombatConfig.FLASH_STEP_ENERGY_COST
-		flashStepCooldowns[player] = now + math.max(1.5, CombatConfig.FLASH_STEP_COOLDOWN_SEC + fsAgg.flashStepCdDelta)
+		local effFsCd = CooldownCalculator.ComputeEffectiveCooldown({
+			baseCooldown = CombatConfig.FLASH_STEP_COOLDOWN_SEC,
+			flatReductionSeconds = math.max(0, -fsAgg.flashStepCdDelta),
+			suppressionPenalty = getFeatSuppPenalty(),
+			overrideFloorSec = 1.5,
+		})
 		EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = hrp.Position }, { player })
 		char:PivotTo(CFrame.new(dest, dest + hrp.CFrame.LookVector))
 		EnemyAIServer.fireCombatFeedbackNearby(dest, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = dest }, { player })
+		local fsEnd = AbilityCooldownService.commitPostUse(player, "Footwork_FlashStep", effFsCd)
+		flashStepCooldowns[player] = if fsEnd > 0 then (now + effFsCd) else 0
 		PlayerDataService.syncClient(player)
 
 	elseif action == "LearnFlashStep" then
@@ -2231,10 +2417,47 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 			PlayerDataService.notify(player, string.format("Need %d Fury for %s Form! (Current: %d)", minFury, targetForm, math.floor(getFury(sAny))), Color3.fromRGB(255, 178, 86))
 			return
 		end
+		if not AbilityCooldownService.beginUse(player, "Footwork_ZoanTransform") then return end
 		sAny.zoanForm = targetForm
 		session.zoanTransformed = (targetForm ~= "Base")
 		ZoanRigBuilder.applyTransformation(char, f.id, targetForm :: any)
+		AbilityCooldownService.commitPostUse(player, "Footwork_ZoanTransform", CooldownConfig.ZOAN_TOGGLE_BASE_CD)
 		PlayerDataService.notify(player, string.format("%s FORM: %s", string.upper(f.name), targetForm), f.accentColor)
+		PlayerDataService.syncClient(player)
+
+	elseif action == "RaceActive" then
+		-- Sea 2+ Race Active [U] (kept separate from Desktop Zoan [Y])
+		if (session.profile.currentSeaId or 1) < CooldownConfig.RACE_ACTIVE_SEA_REQ then
+			PlayerDataService.notify(player, "Race Active [U] unlocks in the Second Sea (Lv 1,850+)!", Color3.fromRGB(214, 178, 92))
+			return
+		end
+		local allowed, rem = AbilityCooldownService.canStart(player, "Footwork_RaceActive")
+		if not allowed then
+			if rem > 0 then
+				PlayerDataService.notify(player, string.format("Race Active [U] recharging (%.1fs)", rem), Color3.fromRGB(214, 178, 92))
+			end
+			return
+		end
+		if not AbilityCooldownService.beginUse(player, "Footwork_RaceActive") then return end
+		local rId = p.raceId or p.lineageId or "mortal_vanguard"
+		local rDef = RaceRegistry.get(rId)
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp then
+			EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, {
+				kind = "ImpactBurst",
+				position = hrp.Position,
+				radius = 28,
+				color = if rDef then rDef.color else Color3.fromRGB(214, 186, 98),
+			}, { player })
+		end
+		local effRaceCd = CooldownCalculator.ComputeEffectiveCooldown({
+			baseCooldown = CooldownConfig.RACE_ACTIVE_BASE_CD,
+			suppressionPenalty = getFeatSuppPenalty(),
+			isUltimate = true,
+		})
+		AbilityCooldownService.commitPostUse(player, "Footwork_RaceActive", effRaceCd)
+		PlayerDataService.notify(player, string.format("%s V%d ACTIVE BURST!", string.upper(if rDef then rDef.name else rId), p.raceVersion or 1), if rDef then rDef.color else Color3.fromRGB(214, 186, 98))
 		PlayerDataService.syncClient(player)
 
 	elseif action == "SaveSettings" then
