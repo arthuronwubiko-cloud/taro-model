@@ -68,13 +68,15 @@ export type CardOptions = {
 	equipped: boolean?,
 	quirkText: string?,
 	rightBadge: string?,
+	actionPadRight: number?,
 }
 
 function ItemTooltipComponent.createCard(parent: Instance, itemDef: any, opts: CardOptions?): Frame
 	local o = opts or {}
+	local actPad = tonumber(o.actionPadRight) or 0
 	local rarity = if typeof(itemDef.rarity) == "string" then itemDef.rarity elseif typeof(itemDef.grade) == "string" then itemDef.grade else "Common"
 	local accent = getAccent(rarity)
-	local cardH = o.height or (if o.quirkText or itemDef.drawbackDesc then 88 else 72)
+	local cardH = o.height or (if o.quirkText or itemDef.drawbackDesc then 102 else 84)
 
 	local card = Instance.new("Frame")
 	card.Name = "ItemCard_" .. tostring(itemDef.id or "unknown")
@@ -88,25 +90,28 @@ function ItemTooltipComponent.createCard(parent: Instance, itemDef: any, opts: C
 
 	local seaStr = if itemDef.seaId then string.format("S%d", itemDef.seaId) else "S1"
 	local header = string.format("[%s · %s] %s", rarity, seaStr, tostring(itemDef.name or itemDef.id))
-	makeLabel(card, header, UDim2.new(1, -110, 0, 18), UDim2.fromOffset(8, 5), Enum.Font.GothamBold, 11, accent, false)
+	local hdrLbl = makeLabel(card, header, UDim2.new(1, -116, 0, 20), UDim2.fromOffset(8, 5), Enum.Font.GothamBold, 12, accent, false)
+	hdrLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
 	local statusText = o.rightBadge
 		or (if o.equipped then "EQUIPPED" elseif o.owned then "OWNED" else "")
 	if statusText ~= "" then
-		local badge = makeLabel(card, statusText, UDim2.fromOffset(96, 16), UDim2.new(1, -104, 0, 6), Enum.Font.GothamBlack, 9, if o.equipped then Color3.fromRGB(212, 186, 98) else Color3.fromRGB(118, 208, 152), false)
+		local badge = makeLabel(card, statusText, UDim2.fromOffset(102, 18), UDim2.new(1, -110, 0, 6), Enum.Font.GothamBlack, 11, if o.equipped then Color3.fromRGB(212, 186, 98) else Color3.fromRGB(118, 208, 152), false)
 		badge.TextXAlignment = Enum.TextXAlignment.Right
 	end
 
 	-- Green stat buffs
 	local buffText = tostring(itemDef.buffDesc or itemDef.tooltipDescription or "")
-	makeLabel(card, buffText, UDim2.new(1, -16, 0, 26), UDim2.fromOffset(8, 22), Enum.Font.Gotham, 10, Color3.fromRGB(122, 208, 146), true)
+	local buffLbl = makeLabel(card, buffText, UDim2.new(1, -16 - actPad, 0, 30), UDim2.fromOffset(8, 26), Enum.Font.Gotham, 11, Color3.fromRGB(122, 208, 146), true)
+	buffLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
-	local yOff = 49
+	local yOff = 58
 	-- Amber drawback / quirk if present
 	local quirk = o.quirkText or itemDef.drawbackDesc
 	if typeof(quirk) == "string" and quirk ~= "" then
-		makeLabel(card, "Quirk: " .. quirk, UDim2.new(1, -16, 0, 16), UDim2.fromOffset(8, yOff), Enum.Font.GothamSemibold, 9, Color3.fromRGB(214, 162, 72), false)
-		yOff += 16
+		local quirkLbl = makeLabel(card, "Quirk: " .. quirk, UDim2.new(1, -16 - actPad, 0, 18), UDim2.fromOffset(8, yOff), Enum.Font.GothamSemibold, 11, Color3.fromRGB(214, 162, 72), false)
+		quirkLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		yOff += 18
 	end
 
 	-- Source + 0.5x rate + live Pity counter
@@ -119,7 +124,8 @@ function ItemTooltipComponent.createCard(parent: Instance, itemDef: any, opts: C
 		local pityCur = math.floor(tonumber(o.pityCurrent) or 0)
 		src = string.format("%s · Pity %d/%d", src, pityCur, pityMax)
 	end
-	makeLabel(card, src, UDim2.new(1, -16, 0, 14), UDim2.fromOffset(8, yOff), Enum.Font.Gotham, 9, Color3.fromRGB(168, 178, 196), false)
+	local srcLbl = makeLabel(card, src, UDim2.new(1, -16 - actPad, 0, 18), UDim2.fromOffset(8, yOff), Enum.Font.Gotham, 11, Color3.fromRGB(168, 178, 196), false)
+	srcLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
 	return card
 end
@@ -129,7 +135,7 @@ function ItemTooltipComponent.renderCapBar(parent: Instance, agg: any): Frame
 	local flags = if typeof(a.capFlags) == "table" then a.capFlags else {}
 	local bar = Instance.new("Frame")
 	bar.Name = "GlobalCapBar"
-	bar.Size = UDim2.new(1, -6, 0, 34)
+	bar.Size = UDim2.new(1, -6, 0, 38)
 	bar.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
 	bar.BorderSizePixel = 0
 	bar.Parent = parent
@@ -145,12 +151,15 @@ function ItemTooltipComponent.renderCapBar(parent: Instance, agg: any): Frame
 	local drCol = if flags.drCapped then Color3.fromRGB(214, 184, 78) else Color3.fromRGB(122, 208, 146)
 	local dgCol = if flags.dodgeCapped then Color3.fromRGB(214, 184, 78) else Color3.fromRGB(178, 168, 214)
 
-	local l1 = makeLabel(bar, string.format("CDR: -%d%% / -28%%", cdrPct), UDim2.new(0.33, -6, 1, 0), UDim2.fromOffset(8, 9), Enum.Font.GothamBold, 10, cdrCol, false)
+	local l1 = makeLabel(bar, string.format("CDR: -%d%% / -28%%", cdrPct), UDim2.new(0.33, -6, 1, 0), UDim2.fromOffset(8, 0), Enum.Font.GothamBold, 11, cdrCol, false)
 	l1.TextXAlignment = Enum.TextXAlignment.Center
-	local l2 = makeLabel(bar, string.format("DR: %d%% / 45%%", drPct), UDim2.new(0.33, -6, 1, 0), UDim2.new(0.33, 3, 0, 9), Enum.Font.GothamBold, 10, drCol, false)
+	l1.TextYAlignment = Enum.TextYAlignment.Center
+	local l2 = makeLabel(bar, string.format("DR: %d%% / 45%%", drPct), UDim2.new(0.33, -6, 1, 0), UDim2.new(0.33, 3, 0, 0), Enum.Font.GothamBold, 11, drCol, false)
 	l2.TextXAlignment = Enum.TextXAlignment.Center
-	local l3 = makeLabel(bar, string.format("Dodges: +%d / +4", bonusDodges), UDim2.new(0.34, -8, 1, 0), UDim2.new(0.66, 0, 0, 9), Enum.Font.GothamBold, 10, dgCol, false)
+	l2.TextYAlignment = Enum.TextYAlignment.Center
+	local l3 = makeLabel(bar, string.format("Dodges: +%d / +4", bonusDodges), UDim2.new(0.34, -8, 1, 0), UDim2.new(0.66, 0, 0, 0), Enum.Font.GothamBold, 11, dgCol, false)
 	l3.TextXAlignment = Enum.TextXAlignment.Center
+	l3.TextYAlignment = Enum.TextYAlignment.Center
 
 	return bar
 end

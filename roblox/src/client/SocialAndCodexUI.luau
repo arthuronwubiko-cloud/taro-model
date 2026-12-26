@@ -26,6 +26,14 @@ local SocialAndCodexUI = {}
 
 local latestSync: any = nil
 local selectedCodexTab = "Islands"
+local draftOrderName: string = ""
+
+local SHORT_CODEX_LABELS: { [string]: string } = {
+	["Boss Accessories"] = "Accessories",
+	["Sealed Relics"] = "Relics",
+	["Devil Fruits"] = "Fruits",
+	["Naval Vessels"] = "Ships",
+}
 
 local function styleCorner(parent: GuiObject, radius: number)
 	local c = Instance.new("UICorner")
@@ -55,8 +63,9 @@ local function addHeader(sc: Instance, txt: string, col: Color3)
 end
 
 local function addButton(sc: Instance, txt: string, bg: Color3, fg: Color3, borderCol: Color3, h: number, onClick: () -> ())
+	local btnH = math.max(44, h)
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -8, 0, h)
+	btn.Size = UDim2.new(1, -8, 0, btnH)
 	btn.BackgroundColor3 = bg
 	btn.BorderSizePixel = 0
 	btn.Font = Enum.Font.GothamBold
@@ -143,7 +152,7 @@ function SocialAndCodexUI.renderSecretOrderModal(
 			Color3.fromRGB(36, 78, 56),
 			Color3.fromRGB(186, 216, 194),
 			Color3.fromRGB(98, 204, 142),
-			42,
+			44,
 			function()
 				ev:FireServer({ action = "AcceptOrder" })
 			end
@@ -154,19 +163,40 @@ function SocialAndCodexUI.renderSecretOrderModal(
 	if ord then
 		addHeader(sc, string.format("ACTIVE ORDER: [%s] (%d/%d Members · %d Aura)", ord.name, ord.memberCount or 1, ord.maxMembers or 30, ord.totalAura or 0), Color3.fromRGB(214, 186, 98))
 		addHeader(sc, "SHIP HERALDRY COLOR (TINTS ALL ORDER VESSELS):", Color3.fromRGB(178, 194, 212))
-		for _, h in ipairs(SecretOrderConfig.HERALDRY_COLORS) do
+		local heraldryGridFrame = Instance.new("Frame")
+		heraldryGridFrame.Name = "HeraldryGrid"
+		local rows = math.max(1, math.ceil(#SecretOrderConfig.HERALDRY_COLORS / 2))
+		heraldryGridFrame.Size = UDim2.new(1, -8, 0, rows * 44 + (rows - 1) * 6)
+		heraldryGridFrame.BackgroundTransparency = 1
+		heraldryGridFrame.Parent = sc
+		local hGrid = Instance.new("UIGridLayout")
+		hGrid.CellSize = UDim2.new(0.5, -4, 0, 44)
+		hGrid.CellPadding = UDim2.fromOffset(6, 6)
+		hGrid.FillDirection = Enum.FillDirection.Horizontal
+		hGrid.FillDirectionMaxCells = 2
+		hGrid.SortOrder = Enum.SortOrder.LayoutOrder
+		hGrid.Parent = heraldryGridFrame
+
+		for idx, h in ipairs(SecretOrderConfig.HERALDRY_COLORS) do
 			local active = ord.colorId == h.id
-			addButton(
-				sc,
-				string.format("%s%s", h.name, if active then " [ACTIVE]" else ""),
-				if active then Color3.fromRGB(48, 56, 38) else Color3.fromRGB(28, 34, 46),
-				h.color,
-				h.color,
-				34,
-				function()
-					ev:FireServer({ action = "SetOrderColor", colorId = h.id })
-				end
-			)
+			local sw = Instance.new("TextButton")
+			sw.Name = "Heraldry_" .. h.id
+			sw.LayoutOrder = idx
+			sw.Size = UDim2.new(0.5, -4, 0, 44)
+			sw.BackgroundColor3 = if active then Color3.fromRGB(48, 56, 38) else Color3.fromRGB(28, 34, 46)
+			sw.BorderSizePixel = 0
+			sw.Font = Enum.Font.GothamBold
+			sw.TextSize = 11
+			sw.TextWrapped = true
+			sw.TextStrokeTransparency = 1
+			sw.TextColor3 = h.color
+			sw.Text = string.format("%s%s", h.name, if active then " [ACTIVE]" else "")
+			sw.Parent = heraldryGridFrame
+			styleCorner(sw, 6)
+			styleBorder(sw, h.color, if active then 2 else 1)
+			sw.MouseButton1Click:Connect(function()
+				ev:FireServer({ action = "SetOrderColor", colorId = h.id })
+			end)
 		end
 
 		addHeader(sc, "INVITE ONLINE PLAYERS:", Color3.fromRGB(142, 198, 214))
@@ -179,7 +209,7 @@ function SocialAndCodexUI.renderSecretOrderModal(
 					Color3.fromRGB(30, 44, 62),
 					Color3.fromRGB(206, 214, 216),
 					Color3.fromRGB(96, 148, 196),
-					34,
+					44,
 					function()
 						ev:FireServer({ action = "InviteOrder", targetUserId = plr.UserId })
 					end
@@ -193,7 +223,7 @@ function SocialAndCodexUI.renderSecretOrderModal(
 			Color3.fromRGB(78, 32, 36),
 			Color3.fromRGB(216, 178, 178),
 			Color3.fromRGB(196, 76, 86),
-			36,
+			44,
 			function()
 				ev:FireServer({ action = "LeaveOrder" })
 			end
@@ -201,7 +231,8 @@ function SocialAndCodexUI.renderSecretOrderModal(
 	else
 		addHeader(sc, "FOUND A SECRET ORDER (5,000 V| — 30 MEMBERS MAX)", Color3.fromRGB(214, 186, 98))
 		local box = Instance.new("TextBox")
-		box.Size = UDim2.new(1, -8, 0, 38)
+		box.Name = "OrderNameBox"
+		box.Size = UDim2.new(1, -8, 0, 44)
 		box.BackgroundColor3 = Color3.fromRGB(24, 28, 40)
 		box.BorderSizePixel = 0
 		box.Font = Enum.Font.GothamBold
@@ -210,11 +241,14 @@ function SocialAndCodexUI.renderSecretOrderModal(
 		box.TextColor3 = Color3.fromRGB(216, 214, 206)
 		box.PlaceholderText = "Enter Secret Order Name (3-24 chars)..."
 		box.PlaceholderColor3 = Color3.fromRGB(132, 142, 156)
-		box.Text = ""
+		box.Text = draftOrderName
 		box.ClearTextOnFocus = false
 		box.Parent = sc
 		styleCorner(box, 6)
 		styleBorder(box, Color3.fromRGB(196, 162, 78), 1)
+		box:GetPropertyChangedSignal("Text"):Connect(function()
+			draftOrderName = box.Text
+		end)
 
 		addButton(
 			sc,
@@ -222,7 +256,7 @@ function SocialAndCodexUI.renderSecretOrderModal(
 			Color3.fromRGB(48, 62, 42),
 			Color3.fromRGB(214, 216, 196),
 			Color3.fromRGB(208, 176, 82),
-			42,
+			44,
 			function()
 				local nm = if #box.Text >= 3 then box.Text else "Tarot Club"
 				ev:FireServer({ action = "CreateOrder", name = nm, colorId = "tarot_gold" })
@@ -241,7 +275,7 @@ function SocialAndCodexUI.renderSecretOrderModal(
 		Color3.fromRGB(68, 38, 42),
 		Color3.fromRGB(216, 198, 178),
 		Color3.fromRGB(204, 86, 86),
-		40,
+		44,
 		function()
 			ev:FireServer({ action = "AcceptBounty" })
 		end
@@ -255,7 +289,7 @@ function SocialAndCodexUI.renderSecretOrderModal(
 			Color3.fromRGB(32, 62, 78),
 			Color3.fromRGB(178, 214, 216),
 			Color3.fromRGB(98, 188, 208),
-			38,
+			44,
 			function()
 				ev:FireServer({ action = "ClearMercyShield" })
 			end
@@ -272,7 +306,7 @@ function SocialAndCodexUI.renderSecretOrderModal(
 		Color3.fromRGB(42, 46, 62),
 		Color3.fromRGB(214, 198, 148),
 		Color3.fromRGB(186, 158, 78),
-		38,
+		44,
 		function()
 			ev:FireServer({ action = "ToggleDummyMode" })
 		end
@@ -312,7 +346,7 @@ function SocialAndCodexUI.renderDiscoveryCodexModal(
 			if isClaimed then Color3.fromRGB(32, 38, 34) elseif ready then Color3.fromRGB(48, 72, 42) else Color3.fromRGB(28, 32, 44),
 			if ready then Color3.fromRGB(216, 214, 142) else Color3.fromRGB(178, 186, 198),
 			if ready then Color3.fromRGB(212, 184, 82) else Color3.fromRGB(82, 92, 112),
-			36,
+			44,
 			function()
 				if ready then
 					ev:FireServer({ action = "ClaimCodexMilestone", milestoneId = m.id })
@@ -321,22 +355,43 @@ function SocialAndCodexUI.renderDiscoveryCodexModal(
 		)
 	end
 
-	-- 8-Tab Category Selector
+	-- 8-Tab Category Selector (4x2 responsive pill grid >= 44px)
 	addHeader(sc, "8 CODEX CATEGORIES (SELECT TAB):", Color3.fromRGB(148, 196, 214))
-	for _, cat in ipairs(summary.categories) do
+	local catGridFrame = Instance.new("Frame")
+	catGridFrame.Name = "CodexCategoryGrid"
+	catGridFrame.Size = UDim2.new(1, -8, 0, 102)
+	catGridFrame.BackgroundTransparency = 1
+	catGridFrame.Parent = sc
+	local catGrid = Instance.new("UIGridLayout")
+	catGrid.CellSize = UDim2.new(0.25, -4, 0, 48)
+	catGrid.CellPadding = UDim2.fromOffset(5, 6)
+	catGrid.FillDirection = Enum.FillDirection.Horizontal
+	catGrid.FillDirectionMaxCells = 4
+	catGrid.SortOrder = Enum.SortOrder.LayoutOrder
+	catGrid.Parent = catGridFrame
+
+	for idx, cat in ipairs(summary.categories) do
 		local isSel = cat.id == selectedCodexTab
-		addButton(
-			sc,
-			string.format("%s%s — %d / %d (%d%%)", if isSel then "▶ " else "", cat.label, cat.unlocked, cat.total, cat.pct),
-			if isSel then Color3.fromRGB(44, 58, 78) else Color3.fromRGB(26, 32, 46),
-			if isSel then Color3.fromRGB(216, 202, 138) else Color3.fromRGB(198, 206, 214),
-			if isSel then Color3.fromRGB(208, 176, 82) else Color3.fromRGB(78, 92, 112),
-			36,
-			function()
-				selectedCodexTab = cat.id
-				reopenFn()
-			end
-		)
+		local shortLabel = SHORT_CODEX_LABELS[cat.label] or cat.label
+		local pill = Instance.new("TextButton")
+		pill.Name = "CodexTab_" .. cat.id
+		pill.LayoutOrder = idx
+		pill.Size = UDim2.new(0.25, -4, 0, 48)
+		pill.BackgroundColor3 = if isSel then Color3.fromRGB(44, 58, 78) else Color3.fromRGB(26, 32, 46)
+		pill.BorderSizePixel = 0
+		pill.Font = Enum.Font.GothamBold
+		pill.TextSize = 11
+		pill.TextWrapped = true
+		pill.TextStrokeTransparency = 1
+		pill.TextColor3 = if isSel then Color3.fromRGB(216, 202, 138) else Color3.fromRGB(198, 206, 214)
+		pill.Text = string.format("%s%s\n%d/%d (%d%%)", if isSel then "▶ " else "", shortLabel, cat.unlocked, cat.total, cat.pct)
+		pill.Parent = catGridFrame
+		styleCorner(pill, 6)
+		styleBorder(pill, if isSel then Color3.fromRGB(208, 176, 82) else Color3.fromRGB(78, 92, 112), if isSel then 1.8 else 1.0)
+		pill.MouseButton1Click:Connect(function()
+			selectedCodexTab = cat.id
+			reopenFn()
+		end)
 	end
 
 	-- Selected Category Entry Checklist (418 Public Entries across 8 Tabs)

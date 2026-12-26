@@ -13,6 +13,7 @@ local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -31,11 +32,14 @@ local currentDangerLevel = 0
 local currentAmmo = "Iron"
 local inputCtxInst: Instance? = nil
 local casBound = false
+local fallbackClickConns: { RBXScriptConnection } = {}
 
 local screenGui: ScreenGui? = nil
+local hudUiScale: UIScale? = nil
 local panelFrame: Frame? = nil
 local shipNameLbl: TextLabel? = nil
 local shipMetaLbl: TextLabel? = nil
+local hpBgFrame: Frame? = nil
 local hpFill: Frame? = nil
 local hpTextLbl: TextLabel? = nil
 local ammoBtn: TextButton? = nil
@@ -87,6 +91,7 @@ local function makeBtn(parent: Instance, name: string, text: string, pos: UDim2,
 	b.BorderSizePixel = 0
 	b.Font = Enum.Font.GothamBlack
 	b.TextSize = 11
+	b.TextWrapped = true
 	b.TextColor3 = fg
 	b.TextStrokeTransparency = 1
 	b.Text = text
@@ -94,6 +99,133 @@ local function makeBtn(parent: Instance, name: string, text: string, pos: UDim2,
 	styleCorner(b, 6)
 	styleBorder(b, Color3.fromRGB(196, 162, 78), 1)
 	return b
+end
+
+local function isCompactViewport(): boolean
+	local prefTouch = false
+	pcall(function()
+		local pref = (UserInputService :: any).PreferredInput
+		if pref == (Enum :: any).PreferredInput.Touch then
+			prefTouch = true
+		end
+	end)
+	if prefTouch or UserInputService.TouchEnabled then
+		return true
+	end
+	local cam = Workspace.CurrentCamera
+	if cam then
+		local vp = cam.ViewportSize
+		if vp.X <= 960 or vp.Y <= 520 then
+			return true
+		end
+	end
+	return false
+end
+
+local function applyHelmLayout()
+	local pf = panelFrame
+	if not pf then return end
+	local compact = isCompactViewport()
+	if compact then
+		pf.AnchorPoint = Vector2.new(1, 0)
+		pf.Position = UDim2.new(1, -4, 0, 50)
+		pf.Size = UDim2.fromOffset(192, 92)
+		if shipNameLbl then
+			shipNameLbl.Position = UDim2.fromOffset(6, 2)
+			shipNameLbl.Size = UDim2.new(1, -12, 0, 14)
+			shipNameLbl.TextSize = 11
+			shipNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		end
+		if weatherLbl then
+			weatherLbl.Position = UDim2.fromOffset(6, 15)
+			weatherLbl.Size = UDim2.new(1, -12, 0, 13)
+			weatherLbl.TextSize = 10
+			weatherLbl.TextXAlignment = Enum.TextXAlignment.Left
+			weatherLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		end
+		if shipMetaLbl then
+			shipMetaLbl.Visible = false
+		end
+		if hpBgFrame then
+			hpBgFrame.Position = UDim2.fromOffset(6, 29)
+			hpBgFrame.Size = UDim2.new(1, -12, 0, 12)
+		end
+		if fireBtn then
+			fireBtn.Position = UDim2.fromOffset(4, 44)
+			fireBtn.Size = UDim2.fromOffset(44, 44)
+			fireBtn.TextSize = 10
+			fireBtn.Text = "FIRE"
+		end
+		if ammoBtn then
+			ammoBtn.Position = UDim2.fromOffset(50, 44)
+			ammoBtn.Size = UDim2.fromOffset(44, 44)
+			ammoBtn.TextSize = 10
+			ammoBtn.Text = string.upper(currentAmmo)
+		end
+		if repairBtn then
+			repairBtn.Position = UDim2.fromOffset(96, 44)
+			repairBtn.Size = UDim2.fromOffset(44, 44)
+			repairBtn.TextSize = 10
+			repairBtn.Text = "FIX"
+		end
+		if slipBtn then
+			slipBtn.Position = UDim2.fromOffset(142, 44)
+			slipBtn.Size = UDim2.fromOffset(44, 44)
+			slipBtn.TextSize = 10
+			slipBtn.Text = "SLIP"
+		end
+	else
+		pf.AnchorPoint = Vector2.new(1, 1)
+		pf.Position = UDim2.new(1, -18, 1, -18)
+		pf.Size = UDim2.fromOffset(310, 146)
+		if shipNameLbl then
+			shipNameLbl.Position = UDim2.fromOffset(8, 6)
+			shipNameLbl.Size = UDim2.new(1, -16, 0, 20)
+			shipNameLbl.TextSize = 13
+			shipNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		end
+		if shipMetaLbl then
+			shipMetaLbl.Visible = true
+			shipMetaLbl.Position = UDim2.fromOffset(8, 26)
+			shipMetaLbl.Size = UDim2.new(1, -16, 0, 16)
+			shipMetaLbl.TextSize = 10
+		end
+		if hpBgFrame then
+			hpBgFrame.Position = UDim2.fromOffset(8, 45)
+			hpBgFrame.Size = UDim2.new(1, -16, 0, 16)
+		end
+		if weatherLbl then
+			weatherLbl.Position = UDim2.fromOffset(8, 65)
+			weatherLbl.Size = UDim2.new(1, -16, 0, 16)
+			weatherLbl.TextSize = 10
+			weatherLbl.TextXAlignment = Enum.TextXAlignment.Left
+			weatherLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		end
+		if fireBtn then
+			fireBtn.Position = UDim2.fromOffset(8, 94)
+			fireBtn.Size = UDim2.fromOffset(70, 44)
+			fireBtn.TextSize = 11
+			fireBtn.Text = "[F] SALVO"
+		end
+		if ammoBtn then
+			ammoBtn.Position = UDim2.fromOffset(82, 94)
+			ammoBtn.Size = UDim2.fromOffset(66, 44)
+			ammoBtn.TextSize = 11
+			ammoBtn.Text = "[E] " .. string.upper(currentAmmo)
+		end
+		if repairBtn then
+			repairBtn.Position = UDim2.fromOffset(152, 94)
+			repairBtn.Size = UDim2.fromOffset(78, 44)
+			repairBtn.TextSize = 11
+			repairBtn.Text = "[G] 0 V| FIX"
+		end
+		if slipBtn then
+			slipBtn.Position = UDim2.fromOffset(234, 94)
+			slipBtn.Size = UDim2.fromOffset(68, 44)
+			slipBtn.TextSize = 11
+			slipBtn.Text = "[Z] SLIP"
+		end
+	end
 end
 
 local function getAimDirection(): Vector3
@@ -158,6 +290,15 @@ local function ensureArcPreview()
 	arcBeam = beam
 end
 
+local function clearFallbackClicks()
+	for _, conn in ipairs(fallbackClickConns) do
+		pcall(function()
+			conn:Disconnect()
+		end)
+	end
+	table.clear(fallbackClickConns)
+end
+
 local function bindContextualInputs(active: boolean)
 	-- Try 2026 InputContext API (Priority = 2500, Sink = true) with separate Keyboard/Gamepad/Mobile UIButton leaves
 	if active and not inputCtxInst then
@@ -204,6 +345,9 @@ local function bindContextualInputs(active: boolean)
 			local kbRep = Instance.new("InputBinding")
 			kbRep.KeyCode = Enum.KeyCode.G
 			kbRep.Parent = repAct
+			local gpRep = Instance.new("InputBinding")
+			gpRep.KeyCode = Enum.KeyCode.ButtonX
+			gpRep.Parent = repAct
 			if repairBtn then
 				local mbRep = Instance.new("InputBinding")
 				mbRep.UIButton = repairBtn
@@ -212,13 +356,43 @@ local function bindContextualInputs(active: boolean)
 			repAct.Pressed:Connect(requestRepair)
 			repAct.Parent = ic
 
+			local slipAct = Instance.new("InputAction")
+			slipAct.Name = "NavalPhaseSlip"
+			local kbSlip = Instance.new("InputBinding")
+			kbSlip.KeyCode = Enum.KeyCode.Z
+			kbSlip.Parent = slipAct
+			local gpSlip = Instance.new("InputBinding")
+			gpSlip.KeyCode = Enum.KeyCode.ButtonL1
+			gpSlip.Parent = slipAct
+			if slipBtn then
+				local mbSlip = Instance.new("InputBinding")
+				mbSlip.UIButton = slipBtn
+				mbSlip.Parent = slipAct
+			end
+			slipAct.Pressed:Connect(requestPhaseSlip)
+			slipAct.Parent = ic
+
 			ic.Parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") or Workspace
 			return ic
 		end)
 		if ok and ctx then
+			clearFallbackClicks()
 			inputCtxInst = ctx
 		elseif not casBound then
 			casBound = true
+			clearFallbackClicks()
+			if fireBtn then
+				table.insert(fallbackClickConns, fireBtn.MouseButton1Click:Connect(fireSalvo))
+			end
+			if ammoBtn then
+				table.insert(fallbackClickConns, ammoBtn.MouseButton1Click:Connect(cycleAmmo))
+			end
+			if repairBtn then
+				table.insert(fallbackClickConns, repairBtn.MouseButton1Click:Connect(requestRepair))
+			end
+			if slipBtn then
+				table.insert(fallbackClickConns, slipBtn.MouseButton1Click:Connect(requestPhaseSlip))
+			end
 			pcall(function()
 				ContextActionService:BindActionAtPriority("NavalSalvoFallback", function(_, state)
 					if state == Enum.UserInputState.Begin then
@@ -227,6 +401,27 @@ local function bindContextualInputs(active: boolean)
 					end
 					return Enum.ContextActionResult.Pass
 				end, false, 2500, Enum.KeyCode.F)
+				ContextActionService:BindActionAtPriority("NavalAmmoFallback", function(_, state)
+					if state == Enum.UserInputState.Begin then
+						cycleAmmo()
+						return Enum.ContextActionResult.Sink
+					end
+					return Enum.ContextActionResult.Pass
+				end, false, 2500, Enum.KeyCode.E)
+				ContextActionService:BindActionAtPriority("NavalRepairFallback", function(_, state)
+					if state == Enum.UserInputState.Begin then
+						requestRepair()
+						return Enum.ContextActionResult.Sink
+					end
+					return Enum.ContextActionResult.Pass
+				end, false, 2500, Enum.KeyCode.G)
+				ContextActionService:BindActionAtPriority("NavalPhaseSlipFallback", function(_, state)
+					if state == Enum.UserInputState.Begin then
+						requestPhaseSlip()
+						return Enum.ContextActionResult.Sink
+					end
+					return Enum.ContextActionResult.Pass
+				end, false, 2500, Enum.KeyCode.Z)
 			end)
 		end
 	elseif not active then
@@ -236,10 +431,14 @@ local function bindContextualInputs(active: boolean)
 			end)
 			inputCtxInst = nil
 		end
+		clearFallbackClicks()
 		if casBound then
 			casBound = false
 			pcall(function()
 				ContextActionService:UnbindAction("NavalSalvoFallback")
+				ContextActionService:UnbindAction("NavalAmmoFallback")
+				ContextActionService:UnbindAction("NavalRepairFallback")
+				ContextActionService:UnbindAction("NavalPhaseSlipFallback")
 			end)
 		end
 	end
@@ -255,13 +454,27 @@ local function buildGui()
 	sg.Name = "NavalHelmHud"
 	sg.ResetOnSpawn = false
 	sg.IgnoreGuiInset = false
+	sg.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	sg.Parent = pgui
+
+	local scaleObj = Instance.new("UIScale")
+	scaleObj.Name = "NavalHudScale"
+	local initScale = tonumber(lp:GetAttribute("UiScale")) or 1.0
+	scaleObj.Scale = math.clamp(initScale, 0.75, 1.25)
+	scaleObj.Parent = sg
+	hudUiScale = scaleObj
+	lp:GetAttributeChangedSignal("UiScale"):Connect(function()
+		if hudUiScale and hudUiScale.Parent then
+			local s = tonumber(lp:GetAttribute("UiScale")) or 1.0
+			hudUiScale.Scale = math.clamp(s, 0.75, 1.25)
+		end
+	end)
 
 	local pf = Instance.new("Frame")
 	pf.Name = "HelmPanel"
 	pf.AnchorPoint = Vector2.new(1, 1)
-	pf.Position = UDim2.new(1, -18, 1, -110)
-	pf.Size = UDim2.fromOffset(292, 134)
+	pf.Position = UDim2.new(1, -18, 1, -18)
+	pf.Size = UDim2.fromOffset(310, 146)
 	pf.BackgroundColor3 = Color3.fromRGB(18, 22, 30)
 	pf.BackgroundTransparency = 0.12
 	pf.BorderSizePixel = 0
@@ -277,14 +490,15 @@ local function buildGui()
 	nLbl.Font = Enum.Font.GothamBlack
 	nLbl.TextSize = 13
 	nLbl.TextXAlignment = Enum.TextXAlignment.Left
+	nLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	nLbl.TextColor3 = Color3.fromRGB(216, 198, 132)
 	nLbl.TextStrokeTransparency = 1
 	nLbl.Text = "Vessel"
 	nLbl.Parent = pf
 
 	local mLbl = Instance.new("TextLabel")
-	mLbl.Size = UDim2.new(1, -16, 0, 15)
-	mLbl.Position = UDim2.fromOffset(8, 25)
+	mLbl.Size = UDim2.new(1, -16, 0, 16)
+	mLbl.Position = UDim2.fromOffset(8, 26)
 	mLbl.BackgroundTransparency = 1
 	mLbl.Font = Enum.Font.GothamBold
 	mLbl.TextSize = 10
@@ -295,8 +509,8 @@ local function buildGui()
 	mLbl.Parent = pf
 
 	local hpBg = Instance.new("Frame")
-	hpBg.Size = UDim2.new(1, -16, 0, 14)
-	hpBg.Position = UDim2.fromOffset(8, 44)
+	hpBg.Size = UDim2.new(1, -16, 0, 16)
+	hpBg.Position = UDim2.fromOffset(8, 45)
 	hpBg.BackgroundColor3 = Color3.fromRGB(30, 34, 42)
 	hpBg.BorderSizePixel = 0
 	hpBg.Parent = pf
@@ -322,33 +536,28 @@ local function buildGui()
 
 	local wLbl = Instance.new("TextLabel")
 	wLbl.Size = UDim2.new(1, -16, 0, 16)
-	wLbl.Position = UDim2.fromOffset(8, 62)
+	wLbl.Position = UDim2.fromOffset(8, 65)
 	wLbl.BackgroundTransparency = 1
 	wLbl.Font = Enum.Font.GothamBold
 	wLbl.TextSize = 10
 	wLbl.TextXAlignment = Enum.TextXAlignment.Left
+	wLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	wLbl.TextColor3 = Color3.fromRGB(142, 194, 212)
 	wLbl.TextStrokeTransparency = 1
 	wLbl.Text = "Danger 0 · Calm Seas"
 	wLbl.Parent = pf
 
-	local fBtn = makeBtn(pf, "FireBtn", "[F] SALVO", UDim2.fromOffset(8, 84), UDim2.fromOffset(84, 38), Color3.fromRGB(132, 48, 42), Color3.fromRGB(216, 208, 198))
-	fBtn.MouseButton1Click:Connect(fireSalvo)
-
-	local aBtn = makeBtn(pf, "AmmoBtn", "[E] IRON", UDim2.fromOffset(98, 84), UDim2.fromOffset(74, 38), Color3.fromRGB(48, 62, 82), Color3.fromRGB(206, 212, 216))
-	aBtn.MouseButton1Click:Connect(cycleAmmo)
-
-	local rBtn = makeBtn(pf, "RepairBtn", "[G] 0 V| FIX", UDim2.fromOffset(178, 84), UDim2.fromOffset(106, 38), Color3.fromRGB(42, 88, 62), Color3.fromRGB(206, 216, 208))
-	rBtn.MouseButton1Click:Connect(requestRepair)
-
-	local sBtn = makeBtn(pf, "SlipBtn", "[Z] PHASE-SLIP", UDim2.new(1, -118, 0, 6), UDim2.fromOffset(110, 22), Color3.fromRGB(78, 54, 112), Color3.fromRGB(212, 198, 216))
-	sBtn.Visible = false
-	sBtn.MouseButton1Click:Connect(requestPhaseSlip)
+	local fBtn = makeBtn(pf, "FireBtn", "[F] SALVO", UDim2.fromOffset(8, 94), UDim2.fromOffset(70, 44), Color3.fromRGB(132, 48, 42), Color3.fromRGB(216, 208, 198))
+	local aBtn = makeBtn(pf, "AmmoBtn", "[E] IRON", UDim2.fromOffset(82, 94), UDim2.fromOffset(66, 44), Color3.fromRGB(48, 62, 82), Color3.fromRGB(206, 212, 216))
+	local rBtn = makeBtn(pf, "RepairBtn", "[G] 0 V| FIX", UDim2.fromOffset(152, 94), UDim2.fromOffset(78, 44), Color3.fromRGB(42, 88, 62), Color3.fromRGB(206, 216, 208))
+	local sBtn = makeBtn(pf, "SlipBtn", "[Z] SLIP", UDim2.fromOffset(234, 94), UDim2.fromOffset(68, 44), Color3.fromRGB(78, 54, 112), Color3.fromRGB(212, 198, 216))
+	sBtn.Visible = true
 
 	screenGui = sg
 	panelFrame = pf
 	shipNameLbl = nLbl
 	shipMetaLbl = mLbl
+	hpBgFrame = hpBg
 	hpFill = fill
 	hpTextLbl = hTxt
 	ammoBtn = aBtn
@@ -356,6 +565,15 @@ local function buildGui()
 	repairBtn = rBtn
 	slipBtn = sBtn
 	weatherLbl = wLbl
+
+	applyHelmLayout()
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyHelmLayout)
+	end
+	pcall(function()
+		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(applyHelmLayout)
+	end)
 end
 
 function NavalTurretHUD.updateWeather(payload: any)
@@ -374,6 +592,7 @@ end
 function NavalTurretHUD.init()
 	if initialized then return end
 	initialized = true
+	Players.LocalPlayer:SetAttribute("NavalHelmSeated", false)
 	buildGui()
 	ensureArcPreview()
 
@@ -444,6 +663,7 @@ function NavalTurretHUD.init()
 
 		if boat ~= seatedBoat then
 			seatedBoat = boat
+			lp:SetAttribute("NavalHelmSeated", boat ~= nil)
 			bindContextualInputs(boat ~= nil)
 		end
 
@@ -474,14 +694,17 @@ function NavalTurretHUD.init()
 				hpTextLbl.Text = string.format("HULL %d / %d (%.0f%% Armor)", math.max(0, math.floor(hp)), math.floor(maxHp), vessel.armorPct * 100)
 			end
 			if ammoBtn then
-				ammoBtn.Text = "[E] " .. string.upper(currentAmmo)
-				ammoBtn.Visible = vessel.isArmed
+				ammoBtn.Text = if isCompactViewport() then string.upper(currentAmmo) else ("[E] " .. string.upper(currentAmmo))
+				ammoBtn.Visible = true
+				ammoBtn.BackgroundTransparency = if vessel.isArmed then 0 else 0.45
 			end
 			if fireBtn then
-				fireBtn.Visible = vessel.isArmed
+				fireBtn.Visible = true
+				fireBtn.BackgroundTransparency = if vessel.isArmed then 0 else 0.45
 			end
 			if slipBtn then
-				slipBtn.Visible = vessel.hasPhaseSlip
+				slipBtn.Visible = true
+				slipBtn.BackgroundTransparency = if vessel.hasPhaseSlip then 0 else 0.45
 			end
 
 			-- Update parabolic Beam aiming arc for armed vessels

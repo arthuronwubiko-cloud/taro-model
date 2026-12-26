@@ -17,6 +17,8 @@ local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local Islands = require(Shared:WaitForChild("Islands"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local Fruits = Shared:WaitForChild("Fruits")
+local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
 
 local VfxController = require(script.Parent:WaitForChild("VfxController"))
 local HudAndMenus = require(script.Parent:WaitForChild("HudAndMenus"))
@@ -202,6 +204,7 @@ end)
 
 Remotes.getEvent("SocialCodexSync").OnClientEvent:Connect(function(snap)
 	SocialAndCodexUI.updateSync(snap)
+	HudAndMenus.refreshSocialCodexModal()
 end)
 
 Remotes.getEvent("BossState").OnClientEvent:Connect(function(payload)
@@ -288,6 +291,18 @@ UserInputService.TouchTapInWorld:Connect(function(_pos, processedByUI)
 		combatEvent:FireServer({ action = "Melee" })
 	end
 end)
+
+local function hasActiveZoanFruit(): boolean
+	local activeFruitAttr = player:GetAttribute("ActiveDevilFruitId")
+	local activeFruit = if typeof(activeFruitAttr) == "string" and activeFruitAttr ~= ""
+		then activeFruitAttr
+		else localActiveFruitId
+	if typeof(activeFruit) ~= "string" or activeFruit == "" then
+		return false
+	end
+	local fDef = DevilFruitRegistry.get(activeFruit)
+	return fDef ~= nil and fDef.family == "Zoan"
+end
 
 -- Keyboard & Mouse Input Handling
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
@@ -377,6 +392,10 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		combatEvent:FireServer({ action = "Skill", key = "F", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.G then
 		combatEvent:FireServer({ action = "Skill", key = "G", targetPos = getCrosshairAimPos(320) })
+	elseif input.KeyCode == Enum.KeyCode.Y then
+		if hasActiveZoanFruit() then
+			Remotes.getEvent("FeatureAction"):FireServer({ action = "ToggleZoanForm" })
+		end
 	end
 end)
 

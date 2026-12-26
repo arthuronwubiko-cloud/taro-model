@@ -31,6 +31,26 @@ local repeatCallback: ((questId: string, title: string, durationSec: number) -> 
 local compassCallback: ((targetPos: Vector3?, label: string?) -> ())? = nil
 local bannerCallback: ((text: string, color: Color3) -> ())? = nil
 
+local MATTE_MAX = 217 / 255
+local function clampMatteInk(c: Color3): Color3
+	return Color3.new(
+		math.min(c.R, MATTE_MAX),
+		math.min(c.G, MATTE_MAX),
+		math.min(c.B, MATTE_MAX)
+	)
+end
+
+local function isCompactViewport(): boolean
+	local cam = Workspace.CurrentCamera
+	if cam then
+		local vp = cam.ViewportSize
+		if vp.X <= 960 or vp.Y <= 520 then
+			return true
+		end
+	end
+	return false
+end
+
 local function styleCorner(parent: GuiObject, radius: number)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, radius)
@@ -39,7 +59,7 @@ end
 
 local function styleBorder(parent: GuiObject, color: Color3, thickness: number)
 	local s = Instance.new("UIStroke")
-	s.Color = color
+	s.Color = clampMatteInk(color)
 	s.Thickness = thickness
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = parent
@@ -51,7 +71,7 @@ local function makeLabel(parent: Instance, text: string, size: UDim2, textSize: 
 	lbl.BackgroundTransparency = 1
 	lbl.Font = if bold then Enum.Font.GothamBlack else Enum.Font.GothamBold
 	lbl.TextSize = textSize
-	lbl.TextColor3 = color
+	lbl.TextColor3 = clampMatteInk(color)
 	lbl.TextStrokeTransparency = 1
 	lbl.TextWrapped = true
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -61,16 +81,21 @@ local function makeLabel(parent: Instance, text: string, size: UDim2, textSize: 
 end
 
 local function makeButton(parent: Instance, text: string, size: UDim2, bg: Color3, textColor: Color3, textSize: number, onClick: () -> ()): TextButton
+	local finalSize = if size.Y.Scale == 0 and size.Y.Offset < 44
+		then UDim2.new(size.X.Scale, size.X.Offset, 0, 44)
+		else size
 	local btn = Instance.new("TextButton")
-	btn.Size = size
-	btn.BackgroundColor3 = bg
+	btn.Size = finalSize
+	btn.BackgroundColor3 = clampMatteInk(bg)
 	btn.Font = Enum.Font.GothamBlack
 	btn.TextSize = textSize
-	btn.TextColor3 = textColor
+	btn.TextColor3 = clampMatteInk(textColor)
 	btn.TextStrokeTransparency = 1
+	btn.TextWrapped = true
 	btn.Text = text
 	btn.Parent = parent
 	styleCorner(btn, 6)
+	styleBorder(btn, Color3.fromRGB(92, 108, 134), 1.1)
 	btn.MouseButton1Click:Connect(onClick)
 	return btn
 end
@@ -229,15 +254,16 @@ function QuestAndApothecaryUI.renderQuestGiverModal(
 		local isBoss = (q.Category == "BossWarrant")
 
 		local card = Instance.new("Frame")
-		card.Size = UDim2.new(1, -8, 0, 74)
+		card.Size = UDim2.new(1, -8, 0, 82)
 		card.BackgroundColor3 = if isBoss then Color3.fromRGB(58, 28, 36) elseif isRec then Color3.fromRGB(30, 44, 64) else Color3.fromRGB(22, 26, 38)
 		card.Parent = sc
 		styleCorner(card, 7)
-		styleBorder(card, if isRec then Color3.fromRGB(245, 206, 98) elseif isBoss then Color3.fromRGB(224, 92, 102) else Color3.fromRGB(84, 96, 122), if isRec then 2.0 else 1.2)
+		styleBorder(card, if isRec then Color3.fromRGB(214, 184, 88) elseif isBoss then Color3.fromRGB(204, 84, 94) else Color3.fromRGB(84, 96, 122), if isRec then 2.0 else 1.2)
 
-		local tag = if isRec then " [RECOMMENDED FOR YOUR LEVEL]" elseif doneCount > 0 then string.format(" [CLEARED x%d]", doneCount) else ""
-		local titleLbl = makeLabel(card, string.format("[Lv %d+] %s%s", q.RequiredLevel, q.Title, tag), UDim2.new(0.72, -16, 0, 24), 13, if isRec then Color3.fromRGB(255, 224, 112) else Color3.fromRGB(238, 242, 250), true)
+		local tag = if isRec then " [RECOMMENDED]" elseif doneCount > 0 then string.format(" [CLEARED x%d]", doneCount) else ""
+		local titleLbl = makeLabel(card, string.format("[Lv %d+] %s%s", q.RequiredLevel, q.Title, tag), UDim2.new(1, -122, 0, 24), 13, if isRec then Color3.fromRGB(214, 190, 96) else Color3.fromRGB(214, 214, 216), true)
 		titleLbl.Position = UDim2.fromOffset(10, 6)
+		titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
 		local rParts = {
 			string.format("%d V|", q.RewardVerits),
@@ -249,16 +275,17 @@ function QuestAndApothecaryUI.renderQuestGiverModal(
 		if q.ReagentRewards and #q.ReagentRewards > 0 then
 			table.insert(rParts, "Reagent Pouch")
 		end
-		local subLbl = makeLabel(card, string.format("Target: %dx %s  ·  %s", q.RequiredKills, q.TargetNPCIds[1] or q.Title, table.concat(rParts, " · ")), UDim2.new(0.72, -16, 0, 32), 11, Color3.fromRGB(186, 204, 224), false)
+		local subLbl = makeLabel(card, string.format("Target: %dx %s  ·  %s", q.RequiredKills, q.TargetNPCIds[1] or q.Title, table.concat(rParts, " · ")), UDim2.new(1, -122, 0, 42), 11, Color3.fromRGB(176, 194, 214), false)
 		subLbl.Position = UDim2.fromOffset(10, 32)
+		subLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
 		local qIdCopy = q.QuestId
 		local btn = makeButton(
 			card,
 			if unlocked then "ACCEPT" else string.format("LV %d+", q.RequiredLevel),
-			UDim2.new(0.24, -8, 0, 38),
-			if unlocked then (if isBoss then Color3.fromRGB(196, 68, 78) else Color3.fromRGB(224, 174, 48)) else Color3.fromRGB(58, 62, 74),
-			if unlocked and not isBoss then Color3.fromRGB(16, 18, 24) else Color3.fromRGB(240, 242, 248),
+			UDim2.fromOffset(102, 44),
+			if unlocked then (if isBoss then Color3.fromRGB(196, 68, 78) else Color3.fromRGB(214, 172, 48)) else Color3.fromRGB(58, 62, 74),
+			if unlocked and not isBoss then Color3.fromRGB(16, 18, 24) else Color3.fromRGB(214, 214, 216),
 			12,
 			function()
 				if not unlocked then
@@ -269,7 +296,7 @@ function QuestAndApothecaryUI.renderQuestGiverModal(
 				closeModal()
 			end
 		)
-		btn.Position = UDim2.new(0.75, 0, 0.5, -19)
+		btn.Position = UDim2.new(1, -110, 0.5, -22)
 	end
 end
 
@@ -296,29 +323,29 @@ function QuestAndApothecaryUI.renderPathwaySanctumModal(
 
 	-- Madame Daly Card
 	local dalyCard = Instance.new("Frame")
-	dalyCard.Size = UDim2.new(1, -8, 0, 96)
+	dalyCard.Size = UDim2.new(1, -8, 0, 100)
 	dalyCard.BackgroundColor3 = Color3.fromRGB(34, 24, 52)
 	dalyCard.Parent = sc
 	styleCorner(dalyCard, 8)
-	styleBorder(dalyCard, Color3.fromRGB(178, 112, 224), 1.6)
+	styleBorder(dalyCard, Color3.fromRGB(168, 106, 212), 1.6)
 
-	local dTitle = makeLabel(dalyCard, "MADAME DALY · TAROT PATHWAY DIVINER", UDim2.new(1, -20, 0, 24), 13, Color3.fromRGB(224, 186, 248), true)
+	local dTitle = makeLabel(dalyCard, "MADAME DALY · TAROT PATHWAY DIVINER", UDim2.new(1, -20, 0, 24), 13, Color3.fromRGB(202, 172, 216), true)
 	dTitle.Position = UDim2.fromOffset(10, 8)
 
 	if isMortal then
-		local initBtn = makeButton(dalyCard, string.format("AWAKEN SEQUENCE 9 (%d V|)", initCost), UDim2.new(1, -20, 0, 44), Color3.fromRGB(168, 92, 232), Color3.new(1, 1, 1), 14, function()
+		local initBtn = makeButton(dalyCard, string.format("AWAKEN SEQUENCE 9 (%d V|)", initCost), UDim2.new(1, -20, 0, 44), Color3.fromRGB(158, 88, 214), Color3.fromRGB(214, 214, 216), 14, function()
 			Remotes.getEvent("PathwayAction"):FireServer({ action = "Initiate" })
 		end)
-		initBtn.Position = UDim2.fromOffset(10, 40)
+		initBtn.Position = UDim2.fromOffset(10, 44)
 	else
-		local btnV = makeButton(dalyCard, string.format("REROLL (%d V|)", rerollV), UDim2.new(0.48, -12, 0, 42), Color3.fromRGB(78, 148, 214), Color3.new(1, 1, 1), 12, function()
+		local btnV = makeButton(dalyCard, string.format("REROLL (%d V|)", rerollV), UDim2.new(0.49, -12, 0, 44), Color3.fromRGB(78, 148, 214), Color3.fromRGB(214, 214, 216), 12, function()
 			Remotes.getEvent("PathwayAction"):FireServer({ action = "RollGacha", currency = "Verits" })
 		end)
-		btnV.Position = UDim2.fromOffset(10, 42)
-		local btnT = makeButton(dalyCard, string.format("REROLL (%d TAROTS)", rerollT), UDim2.new(0.48, -12, 0, 42), Color3.fromRGB(168, 92, 232), Color3.new(1, 1, 1), 12, function()
+		btnV.Position = UDim2.fromOffset(10, 44)
+		local btnT = makeButton(dalyCard, string.format("REROLL (%d TAROTS)", rerollT), UDim2.new(0.49, -12, 0, 44), Color3.fromRGB(158, 88, 214), Color3.fromRGB(214, 214, 216), 12, function()
 			Remotes.getEvent("PathwayAction"):FireServer({ action = "RollGacha", currency = "Tarots" })
 		end)
-		btnT.Position = UDim2.new(0.51, 0, 0, 42)
+		btnT.Position = UDim2.new(0.51, 2, 0, 44)
 	end
 
 	-- Active Pathway Mentor & Digestion Bar
@@ -329,7 +356,7 @@ function QuestAndApothecaryUI.renderPathwaySanctumModal(
 	local digPct = math.floor(((profile and tonumber(profile.seq7DigestionPct)) or 0) + 0.5)
 
 	local mCard = Instance.new("Frame")
-	mCard.Size = UDim2.new(1, -8, 0, 108)
+	mCard.Size = UDim2.new(1, -8, 0, 122)
 	mCard.BackgroundColor3 = Color3.fromRGB(22, 28, 38)
 	mCard.Parent = sc
 	styleCorner(mCard, 8)
@@ -337,15 +364,15 @@ function QuestAndApothecaryUI.renderPathwaySanctumModal(
 
 	local mTitle = makeLabel(mCard, string.format("ALCOVE #%d · %s (%s)", mentor.alcoveIndex, string.upper(mentor.mentorName), mentor.family), UDim2.new(1, -20, 0, 22), 13, mentor.accentColor, true)
 	mTitle.Position = UDim2.fromOffset(10, 8)
-	local mDesc = makeLabel(mCard, mentor.digestionPrinciple, UDim2.new(1, -20, 0, 32), 11, Color3.fromRGB(204, 214, 226), false)
+	local mDesc = makeLabel(mCard, mentor.digestionPrinciple, UDim2.new(1, -20, 0, 32), 11, Color3.fromRGB(196, 206, 216), false)
 	mDesc.Position = UDim2.fromOffset(10, 30)
 
 	local sealBtn = makeButton(
 		mCard,
 		if profile and profile.sea2AscensionSeal then "SEA 2 SEAL OWNED" else string.format("CLAIM SEA 2 SEAL (DIG %d%%)", digPct),
-		UDim2.new(0.48, -12, 0, 32),
+		UDim2.new(0.49, -12, 0, 44),
 		Color3.fromRGB(62, 118, 86),
-		Color3.new(1, 1, 1),
+		Color3.fromRGB(214, 214, 216),
 		11,
 		function()
 			Remotes.getEvent("PathwayAction"):FireServer({ action = "ClaimSea2Seal" })
@@ -356,22 +383,22 @@ function QuestAndApothecaryUI.renderPathwaySanctumModal(
 	local geppoBtn = makeButton(
 		mCard,
 		if profile and profile.airJumpUnlocked then "GEPPO UNLOCKED" else string.format("LEARN GEPPO (%d V|)", PathwaySanctumConfig.GEPPO_TEACHER_COST_VERITS),
-		UDim2.new(0.48, -12, 0, 32),
+		UDim2.new(0.49, -12, 0, 44),
 		Color3.fromRGB(48, 124, 138),
-		Color3.new(1, 1, 1),
+		Color3.fromRGB(214, 214, 216),
 		11,
 		function()
 			Remotes.getEvent("PathwayAction"):FireServer({ action = "LearnGeppo" })
 		end
 	)
-	geppoBtn.Position = UDim2.new(0.51, 0, 0, 68)
+	geppoBtn.Position = UDim2.new(0.51, 2, 0, 68)
 
 	-- Council of Six quick switcher
 	local cHdr = makeLabel(sc, "COUNCIL OF SIX ORDER MENTORS (CLICK TO INSPECT)", UDim2.new(1, -8, 0, 22), 11, Color3.fromRGB(214, 194, 128), true)
 	cHdr.Position = UDim2.fromOffset(4, 0)
 	for _, cm in ipairs(PathwaySanctumConfig.COUNCIL_MENTORS) do
 		local famCopy = cm.family
-		makeButton(sc, string.format("#%d %s — %s", cm.alcoveIndex, cm.mentorName, cm.family), UDim2.new(1, -8, 0, 32), Color3.fromRGB(24, 28, 42), cm.accentColor, 11, function()
+		makeButton(sc, string.format("#%d %s — %s", cm.alcoveIndex, cm.mentorName, cm.family), UDim2.new(1, -8, 0, 44), Color3.fromRGB(24, 28, 42), cm.accentColor, 11, function()
 			meta.mentorFamily = famCopy
 			Remotes.getEvent("PathwayAction"):FireServer({ action = "InspectMentor", family = famCopy })
 			rerender()
@@ -411,18 +438,22 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 	)
 
 	-- 3-Tab Bar
+	local compact = isCompactViewport()
 	local tabBar = Instance.new("Frame")
-	tabBar.Size = UDim2.new(1, -8, 0, 34)
+	tabBar.Name = "ApothecaryTabBar"
+	tabBar.Size = UDim2.new(1, -8, 0, 44)
 	tabBar.BackgroundTransparency = 1
 	tabBar.Parent = sc
-	local tabNames = { "1. CONCOCT & DRINK", "2. 3:1 TRANSMUTE", "3. COMPENDIUM & PITY" }
+	local tabNames = if compact
+		then { "1. BREW", "2. TRANSMUTE", "3. PITY" }
+		else { "1. CONCOCT & DRINK", "2. 3:1 TRANSMUTE", "3. COMPENDIUM & PITY" }
 	for ti, tLabel in ipairs(tabNames) do
 		local tBtn = makeButton(
 			tabBar,
 			tLabel,
-			UDim2.new(0.325, 0, 1, 0),
+			UDim2.new(0.325, 0, 0, 44),
 			if activeApothecaryTab == ti then Color3.fromRGB(72, 168, 162) else Color3.fromRGB(30, 36, 48),
-			Color3.new(1, 1, 1),
+			Color3.fromRGB(214, 214, 216),
 			11,
 			function()
 				activeApothecaryTab = ti
@@ -435,11 +466,13 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 	if activeApothecaryTab == 1 then
 		local hexA = if pDef and pDef.hex and pDef.hex[1] then pDef.hex[1] else "#D4AF37"
 		local hexB = if pDef and pDef.hex and pDef.hex[2] then pDef.hex[2] else "#64DFDF"
-		local oklabCol = PotionRegistry.computeOklabVialColor(hexA, hexB, 0.5)
+		local oklabCol = clampMatteInk(PotionRegistry.computeOklabVialColor(hexA, hexB, 0.5))
 
-		-- Spinning 3D Faceted Potion Vial ViewportFrame
+		-- Spinning 3D Faceted Potion Vial ViewportFrame (compact-capped <= 92px)
+		local vpH = if compact then 88 else 118
 		local vp = Instance.new("ViewportFrame")
-		vp.Size = UDim2.new(1, -8, 0, 118)
+		vp.Name = "PotionVialViewport"
+		vp.Size = UDim2.new(1, -8, 0, vpH)
 		vp.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
 		vp.Parent = sc
 		styleCorner(vp, 8)
@@ -457,7 +490,7 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 			flask.Shape = Enum.PartType.Cylinder
 			flask.Size = Vector3.new(2.2, 1.6, 1.6)
 			flask.CFrame = CFrame.Angles(0, 0, math.rad(90))
-			flask.Color = Color3.fromRGB(204, 214, 224)
+			flask.Color = Color3.fromRGB(196, 206, 216)
 			flask.Material = Enum.Material.Glass
 			flask.Transparency = 0.45
 			flask.Anchored = true
@@ -491,7 +524,7 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 
 		local recipe = PotionRegistry.getRecipe(targetSeq)
 		if not pid or not recipe or targetSeq < seaCeiling then
-			makeLabel(sc, if not pid then "Awaken a Sequence 9 Pathway with Madame Daly (5,000 V|) to unlock brewing." else string.format("Reached Sea %d ceiling (Sequence %d).", seaId, seaCeiling), UDim2.new(1, -8, 0, 44), 12, Color3.fromRGB(255, 206, 112), true)
+			makeLabel(sc, if not pid then "Awaken a Sequence 9 Pathway with Madame Daly (5,000 V|) to unlock brewing." else string.format("Reached Sea %d ceiling (Sequence %d).", seaId, seaCeiling), UDim2.new(1, -8, 0, 44), 12, Color3.fromRGB(214, 184, 96), true)
 		else
 			local reqChar = PotionRegistry.getCharReagentId(activeFam, recipe.charGrade)
 			local potKey = PotionRegistry.getPotionKey(pid, targetSeq)
@@ -503,19 +536,19 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 				recipe.phialCount, PotionRegistry.getReagentDisplayName(recipe.phialId), reagents[recipe.phialId] or 0,
 				recipe.saltCount, PotionRegistry.getReagentDisplayName(recipe.saltId), reagents[recipe.saltId] or 0,
 				recipe.veritCost, recipe.tarotCost
-			), UDim2.new(1, -8, 0, 74), 11, Color3.fromRGB(214, 224, 236), false)
+			), UDim2.new(1, -8, 0, 74), 11, Color3.fromRGB(198, 208, 216), false)
 
-			makeButton(sc, string.format("CONCOCT SEQUENCE %d POTION", targetSeq), UDim2.new(1, -8, 0, 42), Color3.fromRGB(58, 168, 152), Color3.new(1, 1, 1), 13, function()
+			makeButton(sc, string.format("CONCOCT SEQUENCE %d POTION", targetSeq), UDim2.new(1, -8, 0, 44), Color3.fromRGB(58, 168, 152), Color3.fromRGB(214, 214, 216), 13, function()
 				Remotes.getEvent("AlchemyAction"):FireServer({ action = "BrewPotion" })
 			end)
-			makeButton(sc, string.format("DRINK POTION & ASCEND (%d IN VAULT)", ownedVials), UDim2.new(1, -8, 0, 42), if ownedVials > 0 then Color3.fromRGB(204, 152, 48) else Color3.fromRGB(58, 62, 74), Color3.new(1, 1, 1), 13, function()
+			makeButton(sc, string.format("DRINK POTION & ASCEND (%d IN VAULT)", ownedVials), UDim2.new(1, -8, 0, 44), if ownedVials > 0 then Color3.fromRGB(204, 152, 48) else Color3.fromRGB(58, 62, 74), Color3.fromRGB(214, 214, 216), 13, function()
 				Remotes.getEvent("AlchemyAction"):FireServer({ action = "DrinkPotion" })
 			end)
 		end
 
 	elseif activeApothecaryTab == 2 then
 		local grade = PotionRegistry.getSeaGradeClamp(seaId, if curSeq >= 9 then 8 else math.max(7, curSeq - 1))
-		makeLabel(sc, string.format("3:1 Off-Family Characteristic Transmutation (+%d Tarots -> 1x %s Grade %d)", PotionRegistry.TRANSMUTE_TAROT_COST, activeFam, grade), UDim2.new(1, -8, 0, 36), 12, Color3.fromRGB(168, 224, 255), true)
+		makeLabel(sc, string.format("3:1 Off-Family Characteristic Transmutation (+%d Tarots -> 1x %s Grade %d)", PotionRegistry.TRANSMUTE_TAROT_COST, activeFam, grade), UDim2.new(1, -8, 0, 36), 12, Color3.fromRGB(146, 204, 216), true)
 		for _, fam in ipairs(PathwaySanctumConfig.FAMILIES) do
 			if fam ~= activeFam then
 				local rid = PotionRegistry.getCharReagentId(fam, grade)
@@ -524,9 +557,9 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 				makeButton(
 					sc,
 					string.format("TRANSMUTE 3x %s (Have %d) -> 1x %s", PotionRegistry.getReagentDisplayName(rid), have, activeFam),
-					UDim2.new(1, -8, 0, 38),
+					UDim2.new(1, -8, 0, 44),
 					if have >= 3 then Color3.fromRGB(64, 128, 186) else Color3.fromRGB(36, 42, 54),
-					Color3.new(1, 1, 1),
+					Color3.fromRGB(214, 214, 216),
 					11,
 					function()
 						activeTransmuteFamily = famCopy
@@ -537,18 +570,18 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 		end
 
 	else
-		makeLabel(sc, "BOSS FULL-POTION PITY LEDGER (SOFT -> HARD PITY GUARANTEED)", UDim2.new(1, -8, 0, 22), 12, Color3.fromRGB(245, 206, 98), true)
+		makeLabel(sc, "BOSS FULL-POTION PITY LEDGER (SOFT -> HARD PITY GUARANTEED)", UDim2.new(1, -8, 0, 22), 12, Color3.fromRGB(214, 184, 88), true)
 		for s = 8, seaCeiling, -1 do
 			local rec = PotionRegistry.getRecipe(s)
 			if rec then
 				local cnt = pity[tostring(s)] or 0
-				makeLabel(sc, string.format("Seq %d Full Potion: Pity %d / %d (Soft %d · Base %.1f%% · %s)", s, cnt, rec.hardPity, rec.softPity, rec.bossDropBaseRate * 100, rec.stationLabel), UDim2.new(1, -8, 0, 22), 11, Color3.fromRGB(214, 224, 236), false)
+				makeLabel(sc, string.format("Seq %d Full Potion: Pity %d / %d (Soft %d · Base %.1f%% · %s)", s, cnt, rec.hardPity, rec.softPity, rec.bossDropBaseRate * 100, rec.stationLabel), UDim2.new(1, -8, 0, 22), 11, Color3.fromRGB(198, 208, 216), false)
 			end
 		end
-		makeLabel(sc, string.format("MATCHING FAMILY DROPS (%s):", string.upper(activeFam)), UDim2.new(1, -8, 0, 24), 12, Color3.fromRGB(112, 232, 198), true)
+		makeLabel(sc, string.format("MATCHING FAMILY DROPS (%s):", string.upper(activeFam)), UDim2.new(1, -8, 0, 24), 12, Color3.fromRGB(112, 212, 184), true)
 		for _, entry in ipairs(QuestGiverAtlas.ALL) do
 			if entry.SeaId == seaId and entry.ArchetypeDropFamily == activeFam then
-				makeLabel(sc, string.format("• %s (%s · Grade %d)", entry.IslandDisplayName, entry.NPCDisplayName, entry.CharacteristicGrade or 8), UDim2.new(1, -8, 0, 18), 11, Color3.fromRGB(198, 212, 226), false)
+				makeLabel(sc, string.format("• %s (%s · Grade %d)", entry.IslandDisplayName, entry.NPCDisplayName, entry.CharacteristicGrade or 8), UDim2.new(1, -8, 0, 18), 11, Color3.fromRGB(188, 202, 216), false)
 			end
 		end
 	end

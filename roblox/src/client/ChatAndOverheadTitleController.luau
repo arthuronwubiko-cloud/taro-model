@@ -248,56 +248,106 @@ local function initTextChat()
 end
 
 -- 3. Non-Vocal Blox-Fruits Slide-In Banner + Crystalline-Brass Chime SFX
-local function showUnlockBanner(payload: any)
-	if typeof(payload) ~= "table" then return end
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+local bannerUiScale: UIScale? = nil
+local bannerScaleHooked = false
+
+local function ensureBannerGui(): ScreenGui
+	local lp = Players.LocalPlayer
+	local playerGui = lp:WaitForChild("PlayerGui")
 	local gui = playerGui:FindFirstChild("TarosTitleBannerGui") :: ScreenGui?
 	if not gui then
 		gui = Instance.new("ScreenGui")
 		gui.Name = "TarosTitleBannerGui"
 		gui.ResetOnSpawn = false
+		gui.IgnoreGuiInset = false
+		gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 		gui.DisplayOrder = 50
 		gui.Parent = playerGui
+	else
+		gui.IgnoreGuiInset = false
+		gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	end
 
+	local sc = gui:FindFirstChild("TitleBannerScale") :: UIScale?
+	if not sc then
+		sc = Instance.new("UIScale")
+		sc.Name = "TitleBannerScale"
+		sc.Parent = gui
+	end
+	local initScale = tonumber(lp:GetAttribute("UiScale")) or 1.0
+	sc.Scale = math.clamp(initScale, 0.75, 1.25)
+	bannerUiScale = sc
+
+	if not bannerScaleHooked then
+		bannerScaleHooked = true
+		lp:GetAttributeChangedSignal("UiScale"):Connect(function()
+			if bannerUiScale and bannerUiScale.Parent then
+				local s = tonumber(lp:GetAttribute("UiScale")) or 1.0
+				bannerUiScale.Scale = math.clamp(s, 0.75, 1.25)
+			end
+		end)
+	end
+
+	return gui
+end
+
+local function showUnlockBanner(payload: any)
+	if typeof(payload) ~= "table" then return end
+	local gui = ensureBannerGui()
+
+	local vp = if Workspace.CurrentCamera then Workspace.CurrentCamera.ViewportSize else Vector2.new(1920, 1080)
+	local isCompact = vp.X <= 960 or vp.Y <= 520
+	local targetX = if isCompact then 0.485 else 0.5
+	local targetY = if isCompact then 78 else 96
+	local bannerH = if isCompact then 48 else 56
+
 	local banner = Instance.new("Frame")
-	banner.Size = UDim2.fromOffset(480, 62)
-	banner.Position = UDim2.new(0.5, -240, 0, -76)
+	banner.Name = "TitleUnlockBanner"
+	banner.AnchorPoint = Vector2.new(0.5, 0)
+	banner.Size = if isCompact then UDim2.fromOffset(192, bannerH) else UDim2.new(0.50, 0, 0, bannerH)
+	banner.Position = UDim2.new(targetX, 0, 0, -76)
 	banner.BackgroundColor3 = Color3.fromRGB(14, 16, 26)
 	banner.BackgroundTransparency = 0.08
 	banner.Parent = gui
+	local sizeLimit = Instance.new("UISizeConstraint")
+	sizeLimit.MinSize = if isCompact then Vector2.new(180, 46) else Vector2.new(240, 48)
+	sizeLimit.MaxSize = if isCompact then Vector2.new(192, 52) else Vector2.new(360, 56)
+	sizeLimit.Parent = banner
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 10)
 	corner.Parent = banner
 	local stroke = Instance.new("UIStroke")
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Color = TitleRegistry.hexToColor3(tostring(payload.hex or "#FFD700"))
+	stroke.Color = clampMatteInk(TitleRegistry.hexToColor3(tostring(payload.hex or "#D9B84A")))
 	stroke.Thickness = 2
 	stroke.Parent = banner
 
 	local sub = Instance.new("TextLabel")
-	sub.Position = UDim2.fromOffset(12, 6)
-	sub.Size = UDim2.new(1, -24, 0, 18)
+	sub.Position = UDim2.fromOffset(12, 4)
+	sub.Size = UDim2.new(1, -24, 0, 16)
 	sub.BackgroundTransparency = 1
 	sub.Font = Enum.Font.GothamBlack
-	sub.TextSize = 12
+	sub.TextSize = 11
 	sub.TextStrokeTransparency = 1
-	sub.TextColor3 = Color3.fromRGB(245, 206, 98)
+	sub.TextColor3 = Color3.fromRGB(217, 196, 98)
 	sub.Text = "TITLE UNLOCKED"
 	sub.Parent = banner
 
 	local main = Instance.new("TextLabel")
-	main.Position = UDim2.fromOffset(12, 24)
-	main.Size = UDim2.new(1, -24, 0, 30)
+	main.Position = UDim2.fromOffset(12, 20)
+	main.Size = UDim2.new(1, -24, 0, bannerH - 24)
 	main.BackgroundTransparency = 1
 	main.Font = Enum.Font.GothamBlack
-	main.TextSize = 18
+	main.TextSize = if isCompact then 14 else 17
+	main.TextTruncate = Enum.TextTruncate.AtEnd
 	main.TextStrokeTransparency = 1
-	main.TextColor3 = if payload.gradientHex2 then Color3.new(1, 1, 1) else TitleRegistry.hexToColor3(tostring(payload.hex or "#FFFFFF"))
+	main.TextColor3 = if payload.gradientHex2
+		then Color3.fromRGB(217, 217, 217)
+		else clampMatteInk(TitleRegistry.hexToColor3(tostring(payload.hex or "#D9D9D9")))
 	main.Text = string.format("[%s] %s", tostring(payload.number or ""), tostring(payload.name or ""))
 	main.Parent = banner
 	if typeof(payload.gradientHex2) == "string" and payload.gradientHex2 ~= "" then
-		applyBannerShimmer(main, tostring(payload.hex or "#FFD700"), payload.gradientHex2)
+		applyBannerShimmer(main, tostring(payload.hex or "#D9B84A"), payload.gradientHex2)
 	end
 
 	-- Non-vocal crystalline chime SFX
@@ -309,13 +359,13 @@ local function showUnlockBanner(payload: any)
 	sfx.Ended:Connect(function() sfx:Destroy() end)
 
 	TweenService:Create(banner, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-		Position = UDim2.new(0.5, -240, 0, 44),
+		Position = UDim2.new(targetX, 0, 0, targetY),
 	}):Play()
 
 	task.delay(4.2, function()
 		if banner and banner.Parent then
 			local out = TweenService:Create(banner, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-				Position = UDim2.new(0.5, -240, 0, -76),
+				Position = UDim2.new(targetX, 0, 0, -76),
 			})
 			out:Play()
 			out.Completed:Connect(function()
@@ -325,8 +375,11 @@ local function showUnlockBanner(payload: any)
 	end)
 end
 
+ChatAndOverheadTitleController.showUnlockBanner = showUnlockBanner
+
 function ChatAndOverheadTitleController.init()
 	initTextChat()
+	ensureBannerGui()
 
 	Players.PlayerAdded:Connect(watchPlayer)
 	Players.PlayerRemoving:Connect(function(leaving: Player)
