@@ -152,6 +152,9 @@ export type PlayerProfile = {
 	discoveredFruits: { [string]: boolean },
 	discoveredPathways: { [string]: boolean },
 	claimedCodexMilestones: { [string]: boolean },
+	controllerSkillMode: string,
+	controllerAssistMode: string,
+	hapticStrength: number,
 }
 
 export type RuntimeSession = {
@@ -303,6 +306,9 @@ local function createDefaultProfile(): PlayerProfile
 		discoveredFruits = {},
 		discoveredPathways = {},
 		claimedCodexMilestones = {},
+		controllerSkillMode = "Diamond",
+		controllerAssistMode = "Assisted",
+		hapticStrength = 1.0,
 	}
 end
 

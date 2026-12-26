@@ -5,7 +5,14 @@
     "Workspace": {
       "$className": "Workspace",
       "$properties": {
-        "StreamingEnabled": false
+        "StreamingEnabled": false,
+        "PlayerScriptsUseInputActionSystem": "Enabled"
+      }
+    },
+    "StarterGui": {
+      "$className": "StarterGui",
+      "$properties": {
+        "VirtualCursorMode": "Enabled"
       }
     },
     "ReplicatedFirst": {

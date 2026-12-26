@@ -201,6 +201,7 @@ local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 				prompt.ActionText = "Return to Home Point"
 				prompt.ObjectText = "Emergency Rescue Portal"
 				prompt.KeyboardKeyCode = Enum.KeyCode.E
+				prompt.GamepadKeyCode = Enum.KeyCode.ButtonY
 				prompt.HoldDuration = 0.25
 				prompt.MaxActivationDistance = 18
 				prompt.RequiresLineOfSight = false

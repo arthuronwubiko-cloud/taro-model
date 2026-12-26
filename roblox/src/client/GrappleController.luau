@@ -346,6 +346,117 @@ function GrappleController.triggerMobile(mode: "M1" | "Z" | "X"): boolean
 	return false
 end
 
+function GrappleController.findSmartTarget(magnetRadius: number?, biasAboveWater: boolean?): (Vector3?, number?)
+	local cam = Workspace.CurrentCamera
+	if not cam then
+		return nil, nil
+	end
+	local char = localPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return nil, nil
+	end
+
+	local maxRange = GrappleConfig.m1.maxRange
+	local radius = magnetRadius or 6.0
+	local origin = cam.CFrame.Position
+	local look = cam.CFrame.LookVector
+	if look.Magnitude < 1e-4 then
+		look = Vector3.new(0, 0, -1)
+	else
+		look = look.Unit
+	end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local exclude: { Instance } = {}
+	if char then table.insert(exclude, char) end
+	if cableFolder then table.insert(exclude, cableFolder) end
+	params.FilterDescendantsInstances = exclude
+
+	local function castAlong(unitDir: Vector3): (Vector3?, number?)
+		local rayVec = unitDir.Unit * maxRange
+		local hit = Workspace:Raycast(origin, rayVec, params)
+		if not hit then
+			hit = Workspace:Spherecast(origin, radius, rayVec, params)
+		end
+		if hit and (hit.Position - hrp.Position).Magnitude <= maxRange then
+			local m = hit.Instance:FindFirstAncestorOfClass("Model")
+			local targetPlr = m and Players:GetPlayerFromCharacter(m)
+			return hit.Position, if targetPlr and targetPlr ~= localPlayer then targetPlr.UserId else nil
+		end
+		return nil, nil
+	end
+
+	local bestPos, bestUid = castAlong(look)
+	if biasAboveWater and (not bestPos or bestPos.Y < 16) then
+		local elevatedDirs = {
+			(look + Vector3.new(0, 0.35, 0)),
+			(look + Vector3.new(0, 0.65, 0)),
+			Vector3.new(hrp.CFrame.LookVector.X, 0.55, hrp.CFrame.LookVector.Z),
+		}
+		for _, d in ipairs(elevatedDirs) do
+			if d.Magnitude > 1e-4 then
+				local p, uid = castAlong(d)
+				if p and p.Y >= 14 and (not bestPos or p.Y > bestPos.Y) then
+					bestPos = p
+					bestUid = uid
+				end
+			end
+		end
+	end
+	return bestPos, bestUid
+end
+
+function GrappleController.triggerGamepadSmartLatch(overrideTargetPos: Vector3?, overrideUserId: number?): boolean
+	local char = localPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not char or not hrp then
+		return false
+	end
+	if not isGrappleEquipped(char) then
+		return false
+	end
+	local now = os.clock()
+	if (now - lastSwingTick) < GrappleConfig.m1.cooldown then
+		return false
+	end
+	local targetPos = overrideTargetPos
+	local targetUserId = overrideUserId
+	if not targetPos then
+		local hasFruit = typeof(localPlayer:GetAttribute("ActiveDevilFruitId")) == "string"
+			and localPlayer:GetAttribute("ActiveDevilFruitId") ~= ""
+		local fallingToWater = hasFruit and hrp.Position.Y <= 18 and hrp.AssemblyLinearVelocity.Y < -4
+		targetPos, targetUserId = GrappleController.findSmartTarget(6.0, fallingToWater)
+	end
+	if not targetPos then
+		return false
+	end
+	local castEv = castEventRef or Remotes.getEvent("GrappleCast")
+	castEventRef = castEv
+	lastSwingTick = now
+	isSwinging = true
+	anchorPos = targetPos
+	ropeLength = math.max(12, (targetPos - hrp.Position).Magnitude)
+	swingAccum = 0
+	playGrappleWinchSfx()
+	castEv:FireServer({
+		action = "SwingStart",
+		targetPos = targetPos,
+		targetUserId = targetUserId,
+	})
+	return true
+end
+
+function GrappleController.releaseGamepadSwing()
+	if not isSwinging then
+		return
+	end
+	local castEv = castEventRef or Remotes.getEvent("GrappleCast")
+	castEventRef = castEv
+	releaseSwing(castEv)
+end
+
 function GrappleController.releaseMobile()
 	if not isSwinging then
 		return

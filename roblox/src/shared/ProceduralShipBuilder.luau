@@ -332,6 +332,7 @@ local function buildTurretMount(
 	prompt.ActionText = "Fire " .. tDef.name
 	prompt.ObjectText = if spec.variant and spec.variant ~= "" then spec.variant else tDef.name
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonY
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
@@ -771,6 +772,7 @@ function ProceduralShipBuilder.buildShipModel(
 	repairPrompt.ActionText = "Repair Hull (0 V| — Free OOC 5s)"
 	repairPrompt.ObjectText = vessel.name
 	repairPrompt.KeyboardKeyCode = Enum.KeyCode.G
+	repairPrompt.GamepadKeyCode = Enum.KeyCode.ButtonY
 	repairPrompt.HoldDuration = 0.4
 	repairPrompt.MaxActivationDistance = 14
 	repairPrompt.RequiresLineOfSight = false

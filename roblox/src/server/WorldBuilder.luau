@@ -170,6 +170,7 @@ local function addPrompt(parent: BasePart, actionText: string, objectText: strin
 	prompt.ActionText = actionText
 	prompt.ObjectText = objectText
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonY
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 16
 	prompt.RequiresLineOfSight = false
@@ -1127,6 +1128,7 @@ local function populateIslandTownAndNature(folder: Instance, isl: Islands.Island
 		prompt.ActionText = "Open " .. ch.tier .. " Chest"
 		prompt.ObjectText = string.format("+%d V|%s", ch.verits, if ch.tarots > 0 then (" +" .. tostring(ch.tarots) .. " Tarots") else "")
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.GamepadKeyCode = Enum.KeyCode.ButtonY
 		prompt.HoldDuration = 0.25
 		prompt.MaxActivationDistance = 12
 		prompt.RequiresLineOfSight = false
@@ -1277,6 +1279,7 @@ local function addSelectiveCave(parent: Instance, isl: Islands.IslandDef, platea
 	prompt.ActionText = "Open Cave Crystal Chest"
 	prompt.ObjectText = string.format("+%d V| +%d Tarots", caveVerits, caveTarots)
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonY
 	prompt.HoldDuration = 0.3
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false

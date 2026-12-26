@@ -239,22 +239,40 @@ pcall(function()
 end)
 
 -- 2026 HapticEffect Waveform Helper (pcall-guarded for desktop/mobile/gamepad compatibility)
+local hapticStrength = 1.0
+
+function VfxController.setHapticStrength(strength: number)
+	local n = tonumber(strength)
+	if not n or n ~= n then
+		hapticStrength = 1.0
+		return
+	end
+	if n > 1.0 then
+		n = n / 100
+	end
+	hapticStrength = math.clamp(n, 0, 1)
+end
+
+function VfxController.getHapticStrength(): number
+	return hapticStrength
+end
+
 local function playHaptic(kind: "LightHit" | "HeavyImpact" | "Parry" | "PowerBomb" | "UIClick")
-	if fastMode then return end
+	if fastMode or hapticStrength <= 0.01 then return end
 	pcall(function()
 		local eff = Instance.new("HapticEffect")
 		eff.Name = "TarosHaptic_" .. kind
 		if kind == "HeavyImpact" or kind == "PowerBomb" then
 			eff.Type = Enum.HapticEffectType.GameplayExplosion
-			eff.Radius = 18
+			eff.Radius = math.max(1, math.floor(18 * hapticStrength + 0.5))
 		elseif kind == "UIClick" then
 			eff.Type = Enum.HapticEffectType.UIClick
 		elseif kind == "Parry" then
 			eff.Type = Enum.HapticEffectType.Custom
 			eff:SetWaveformKeys({
-				FloatCurveKey.new(0.0, 0.9),
-				FloatCurveKey.new(0.05, 0.25),
-				FloatCurveKey.new(0.10, 0.85),
+				FloatCurveKey.new(0.0, 0.9 * hapticStrength),
+				FloatCurveKey.new(0.05, 0.25 * hapticStrength),
+				FloatCurveKey.new(0.10, 0.85 * hapticStrength),
 				FloatCurveKey.new(0.18, 0.0),
 			})
 		else

@@ -20,6 +20,7 @@ local NavalVesselRegistry = require(Shared:WaitForChild("NavalVesselRegistry"))
 local GerstnerWaveField = require(Shared:WaitForChild("GerstnerWaveField"))
 local SeaWeatherConfig = require(Shared:WaitForChild("SeaWeatherConfig"))
 local EquipmentStatAggregator = require(Shared:WaitForChild("EquipmentStatAggregator"))
+local GamepadComfortConfig = require(Shared:WaitForChild("GamepadComfortConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local BoatBuilder = require(script.Parent:WaitForChild("BoatBuilder"))
 
@@ -743,7 +744,7 @@ function BoatService.getActiveBoats(): { Model }
 	return activeBoats
 end
 
-local function handleFireSalvo(player: Player, aimDir: Vector3?)
+local function handleFireSalvo(player: Player, aimDir: Vector3?, sideFilter: string?)
 	local boat = getSeatedOrNearbyBoat(player)
 	if not boat or not boat.PrimaryPart or boat:GetAttribute("Sinking") == true then
 		return
@@ -770,12 +771,27 @@ local function handleFireSalvo(player: Player, aimDir: Vector3?)
 		end
 		cannonCooldowns[player.UserId] = now
 	end
+	local selectedTurrets: { any } = {}
+	if sideFilter == "Bow" or sideFilter == "Port" or sideFilter == "Starboard" then
+		for _, spec in ipairs(vessel.turrets) do
+			local sign = spec.sideSign or 0
+			if (sideFilter == "Bow" and sign == 0)
+				or (sideFilter == "Port" and sign < 0)
+				or (sideFilter == "Starboard" and sign > 0)
+			then
+				table.insert(selectedTurrets, spec)
+			end
+		end
+	end
+	if #selectedTurrets == 0 then
+		selectedTurrets = vessel.turrets
+	end
 	local ammo = (boat:GetAttribute("AmmoType") :: string?) or "Iron"
 	local baseDir = if aimDir and aimDir.Magnitude > 0.01 then aimDir.Unit else boat.PrimaryPart.CFrame.LookVector
-	local salvoCount = math.min(4, #vessel.turrets)
+	local salvoCount = math.min(4, #selectedTurrets)
 
 	for i = 1, salvoCount do
-		local spec = vessel.turrets[i]
+		local spec = selectedTurrets[i]
 		task.delay((i - 1) * 0.08, function()
 			if boat.Parent and boat.PrimaryPart and boat:GetAttribute("Sinking") ~= true then
 				local origin = boat.PrimaryPart.CFrame:PointToWorldSpace(spec.localOffset) + baseDir * 3.0
@@ -825,9 +841,19 @@ local function handleNavalAction(player: Player, payload: any)
 		local spec = NavalVesselRegistry.getAmmo(nextAmmo)
 		notify(player, string.format("Ammo: %s — %s", spec.name, spec.desc), spec.accentColor)
 		syncPlayer(player)
+	elseif action == "SetCruiseMode" then
+		local boat = getSeatedOrNearbyBoat(player)
+		if boat then
+			local mode = if payload.mode ~= nil
+				then GamepadComfortConfig.sanitizeCruiseMode(payload.mode)
+				else GamepadComfortConfig.nextCruiseMode(tonumber(boat:GetAttribute("CruiseThrottle")) or 0)
+			boat:SetAttribute("CruiseThrottle", mode)
+			notify(player, GamepadComfortConfig.CRUISE_LABELS[mode] or "CRUISE: OFF", Color3.fromRGB(214, 186, 98))
+		end
 	elseif action == "FireSalvo" then
 		local dir = if typeof(payload.aimDir) == "Vector3" then payload.aimDir else nil
-		handleFireSalvo(player, dir)
+		local sf = if typeof(payload.sideFilter) == "string" then payload.sideFilter else nil
+		handleFireSalvo(player, dir, sf)
 	elseif action == "FireTurret" then
 		local boat = getSeatedOrNearbyBoat(player)
 		if not boat or not boat.PrimaryPart then return end
@@ -972,17 +998,31 @@ function BoatService.init(sessionGetter: ((Player) -> any)?)
 			local driver: Player? = nil
 			local throttle = 0
 			if helm then
+				local occ = helm.Occupant
+				if occ and occ.Parent then
+					driver = Players:GetPlayerFromCharacter(occ.Parent)
+				end
 				throttle = helm.ThrottleFloat
+				local cruise = tonumber(boat:GetAttribute("CruiseThrottle")) or 0
+				if not driver then
+					if cruise ~= 0 then
+						boat:SetAttribute("CruiseThrottle", 0)
+						cruise = 0
+					end
+				elseif throttle < -0.15 then
+					if cruise ~= 0 then
+						boat:SetAttribute("CruiseThrottle", 0)
+						cruise = 0
+					end
+				elseif cruise > 0 and math.abs(throttle) <= 0.1 then
+					throttle = cruise
+				end
 				local equipSpd = (boat:GetAttribute("ShipSpeedMult") :: number?) or 1.0
 				local nightMult = if isNight then (1.0 + vessel.nightSpeedBonus) else 1.0
 				local stormMult = if weather.cell.swellMult >= 1.35 then (1.0 + vessel.stormSpeedBonus) else 1.0
 				local slowMult = if clockNow < ((boat:GetAttribute("RudderSlowUntil") :: number?) or 0) then 0.60 else 1.0
 				forwardSpeed = throttle * vessel.speed * equipSpd * nightMult * stormMult * slowMult
 				steer = -helm.SteerFloat * 1.5 * vessel.rudderAgilityMult
-				local occ = helm.Occupant
-				if occ and occ.Parent then
-					driver = Players:GetPlayerFromCharacter(occ.Parent)
-				end
 			end
 
 			if driver ~= lastDriver[boat] then

@@ -338,6 +338,7 @@ function SocialCodexService.spawnTrainingDummy(parentFolder: Instance, pos: Vect
 		prompt.ActionText = "Cycle Defense Mode"
 		prompt.ObjectText = "DPS Training Dummy"
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.GamepadKeyCode = Enum.KeyCode.ButtonY
 		prompt.HoldDuration = 0
 		prompt.MaxActivationDistance = 12
 		prompt.RequiresLineOfSight = false

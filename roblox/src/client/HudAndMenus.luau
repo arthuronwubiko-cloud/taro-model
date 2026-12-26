@@ -39,9 +39,11 @@ local SealedArtifactRegistry = require(Shared:WaitForChild("SealedArtifactRegist
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
 local CooldownConfig = require(Shared:WaitForChild("CooldownConfig"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
+local GamepadComfortConfig = require(Shared:WaitForChild("GamepadComfortConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local TarosStyleSheet = require(script.Parent:WaitForChild("TarosStyleSheet"))
 local CooldownHUDController = require(script.Parent:WaitForChild("CooldownHUDController"))
+local EasyGamepadUINavigator = require(script.Parent:WaitForChild("EasyGamepadUINavigator"))
 local ItemTooltipComponent = require(script.Parent:WaitForChild("ItemTooltipComponent"))
 local QuestAndApothecaryUI = require(script.Parent:WaitForChild("QuestAndApothecaryUI"))
 local SocialAndCodexUI = require(script.Parent:WaitForChild("SocialAndCodexUI"))
@@ -60,6 +62,14 @@ local crosshairEnabled = false
 local mobileScale = 1.0
 local fastMode = false
 local uiTheme: string = ProfileSchema_v2.DEFAULT_UI_THEME
+local controllerSkillMode: GamepadComfortConfig.ControllerSkillMode = GamepadComfortConfig.DEFAULT_SKILL_MODE
+local controllerAssistMode: GamepadComfortConfig.ControllerAssistMode = GamepadComfortConfig.DEFAULT_ASSIST_MODE
+local hapticStrength = GamepadComfortConfig.DEFAULT_HAPTIC_STRENGTH
+local gamepadHideMobile = false
+local controllerSettingsCb: ((string, string, number) -> ())? = nil
+local latestSkillDescriptors: { { key: string, name: string, skillUid: string?, locked: boolean? } } = {}
+local MENU_TAB_ORDER = { "Stats", "Items", "Pathways", "Powers", "Titles", "JourneyMap", "Codes", "Allies", "Settings" }
+local ITEMS_TAB_ORDER = { "Gear", "Alchemy", "Utility", "Wardrobe" }
 local settingsLoadedFromServer = false
 local mobileSprintOn = false
 local zoanFormOn = false
@@ -2284,6 +2294,7 @@ local function renderStationModal(name: string, meta: any)
 			hdr.Parent = sc
 		end
 
+		local taggedPrimaryBoat = false
 		local function addVesselCard(v: any)
 			local isOwned = v.id == "Ship_Dinghy" or ownedBoats[v.id] == true
 			local seaLocked = (not isOwned) and v.seaId > curSea
@@ -2296,6 +2307,11 @@ local function renderStationModal(name: string, meta: any)
 
 			local armTag = if v.isArmed then string.format("ARMED (%d)", #v.turrets) else "UNARMED"
 			local btn = Instance.new("TextButton")
+			if isOwned and not taggedPrimaryBoat then
+				taggedPrimaryBoat = true
+				btn.Name = "SpawnLastOwnedBoatBtn"
+				btn:SetAttribute("GamepadPrimaryAction", true)
+			end
 			btn.Size = UDim2.new(1, -8, 0, 62)
 			btn.BackgroundColor3 = if isOwned
 				then Color3.fromRGB(26, 56, 48)
@@ -2460,6 +2476,8 @@ local function renderStationModal(name: string, meta: any)
 		modalSub.Text = string.format("108 Fruits · Odds 55.3%%/27%%/14%%/3.2%%/0.5%% · Pity: Rare %d/10 · Leg %d/30 · Myth %d/120", rp, lp, mp)
 
 		local rollBtn = Instance.new("TextButton")
+		rollBtn.Name = "RollFruitBtn"
+		rollBtn:SetAttribute("GamepadPrimaryAction", true)
 		rollBtn.Size = UDim2.new(1, -8, 0, 48)
 		rollBtn.BackgroundColor3 = Color3.fromRGB(158, 72, 214)
 		rollBtn.Font = Enum.Font.GothamBlack
@@ -3527,6 +3545,9 @@ local function renderStationModal(name: string, meta: any)
 					mobileUiScale = mobileScale,
 					fastMode = fastMode,
 					uiTheme = uiTheme,
+					controllerSkillMode = controllerSkillMode,
+					controllerAssistMode = controllerAssistMode,
+					hapticStrength = hapticStrength,
 				})
 				renderStationModal("Settings", nil)
 			end)
@@ -3552,6 +3573,9 @@ local function renderStationModal(name: string, meta: any)
 				mobileUiScale = mobileScale,
 				fastMode = fastMode,
 				uiTheme = uiTheme,
+				controllerSkillMode = controllerSkillMode,
+				controllerAssistMode = controllerAssistMode,
+				hapticStrength = hapticStrength,
 			})
 			renderStationModal("Settings", nil)
 		end)
@@ -3575,6 +3599,9 @@ local function renderStationModal(name: string, meta: any)
 				mobileUiScale = mobileScale,
 				fastMode = fastMode,
 				uiTheme = uiTheme,
+				controllerSkillMode = controllerSkillMode,
+				controllerAssistMode = controllerAssistMode,
+				hapticStrength = hapticStrength,
 			})
 			renderStationModal("Settings", nil)
 		end)
@@ -3596,6 +3623,114 @@ local function renderStationModal(name: string, meta: any)
 			mobileCluster.Visible = mobilePreviewOverride == true
 			renderStationModal("Settings", nil)
 		end)
+
+		local function pushControllerSettings()
+			if controllerSettingsCb then
+				pcall(function()
+					controllerSettingsCb(controllerSkillMode, controllerAssistMode, hapticStrength)
+				end)
+			end
+			Remotes.getEvent("FeatureAction"):FireServer({
+				action = "SaveSettings",
+				mobileUiScale = mobileScale,
+				fastMode = fastMode,
+				uiTheme = uiTheme,
+				controllerSkillMode = controllerSkillMode,
+				controllerAssistMode = controllerAssistMode,
+				hapticStrength = hapticStrength,
+			})
+		end
+
+		local gpHdr = Instance.new("TextLabel")
+		gpHdr.Name = "ControllerComfortHeader"
+		gpHdr.Size = UDim2.new(1, -8, 0, 20)
+		gpHdr.BackgroundTransparency = 1
+		gpHdr.TextXAlignment = Enum.TextXAlignment.Left
+		gpHdr.Font = Enum.Font.GothamBlack
+		gpHdr.TextSize = 11
+		gpHdr.TextStrokeTransparency = 1
+		gpHdr.TextColor3 = Color3.fromRGB(214, 186, 98)
+		gpHdr.Text = "CONTROLLER COMFORT SETTINGS (PLUG-AND-PLAY)"
+		gpHdr.Parent = sc
+
+		local skillModeBtn = Instance.new("TextButton")
+		skillModeBtn.Name = "ControllerSkillModeBtn"
+		skillModeBtn.Size = UDim2.new(1, -8, 0, 44)
+		skillModeBtn.BackgroundColor3 = if controllerSkillMode == "Radial" then Color3.fromRGB(48, 68, 96) else Color3.fromRGB(88, 68, 28)
+		skillModeBtn.Font = Enum.Font.GothamBlack
+		skillModeBtn.TextSize = 12
+		skillModeBtn.TextWrapped = true
+		skillModeBtn.TextStrokeTransparency = 1
+		skillModeBtn.TextColor3 = Color3.fromRGB(214, 214, 216)
+		skillModeBtn.Text = "Skill Cast Style (Hold L2): " .. (if controllerSkillMode == "Radial" then "6-Slice Radial Wheel" else "Face-Button Diamond (Easy)")
+		skillModeBtn.Parent = sc
+		styleCorner(skillModeBtn, 6)
+		styleStroke(skillModeBtn, Color3.fromRGB(196, 166, 78), 1.2)
+		skillModeBtn.MouseButton1Click:Connect(function()
+			controllerSkillMode = if controllerSkillMode == "Radial" then "Diamond" else "Radial"
+			pushControllerSettings()
+			renderStationModal("Settings", nil)
+		end)
+
+		local assistBtn = Instance.new("TextButton")
+		assistBtn.Name = "ControllerAssistModeBtn"
+		assistBtn.Size = UDim2.new(1, -8, 0, 44)
+		assistBtn.BackgroundColor3 = if controllerAssistMode == "Assisted" then Color3.fromRGB(36, 92, 68) else Color3.fromRGB(52, 54, 70)
+		assistBtn.Font = Enum.Font.GothamBlack
+		assistBtn.TextSize = 12
+		assistBtn.TextWrapped = true
+		assistBtn.TextStrokeTransparency = 1
+		assistBtn.TextColor3 = Color3.fromRGB(214, 214, 216)
+		assistBtn.Text = "Camera & Lock-On Assist: " .. (if controllerAssistMode == "Assisted" then "Assisted (Auto-Face & Magnet)" else "Manual")
+		assistBtn.Parent = sc
+		styleCorner(assistBtn, 6)
+		styleStroke(assistBtn, Color3.fromRGB(112, 178, 138), 1.2)
+		assistBtn.MouseButton1Click:Connect(function()
+			controllerAssistMode = if controllerAssistMode == "Assisted" then "Manual" else "Assisted"
+			pushControllerSettings()
+			renderStationModal("Settings", nil)
+		end)
+
+		local hapHdr = Instance.new("TextLabel")
+		hapHdr.Name = "HapticStrengthHeader"
+		hapHdr.Size = UDim2.new(1, -8, 0, 18)
+		hapHdr.BackgroundTransparency = 1
+		hapHdr.TextXAlignment = Enum.TextXAlignment.Left
+		hapHdr.Font = Enum.Font.GothamBlack
+		hapHdr.TextSize = 11
+		hapHdr.TextStrokeTransparency = 1
+		hapHdr.TextColor3 = Color3.fromRGB(204, 194, 148)
+		hapHdr.Text = "HAPTIC VIBRATION STRENGTH"
+		hapHdr.Parent = sc
+
+		local hapRow = Instance.new("Frame")
+		hapRow.Name = "SettingsHapticRow"
+		hapRow.Size = UDim2.new(1, -8, 0, 44)
+		hapRow.BackgroundTransparency = 1
+		hapRow.Parent = sc
+
+		local activeHapPct = math.floor(hapticStrength * 100 + 0.5)
+		for idx, pct in ipairs(GamepadComfortConfig.HAPTIC_PRESETS) do
+			local isSel = math.abs(activeHapPct - pct) <= 12
+			local hb = Instance.new("TextButton")
+			hb.Name = "HapticPreset_" .. tostring(pct)
+			hb.Position = UDim2.new((idx - 1) * 0.20, 2, 0, 0)
+			hb.Size = UDim2.new(0.20, -4, 0, 44)
+			hb.BackgroundColor3 = if isSel then Color3.fromRGB(214, 172, 48) else Color3.fromRGB(32, 34, 48)
+			hb.Font = Enum.Font.GothamBlack
+			hb.TextSize = 12
+			hb.TextStrokeTransparency = 1
+			hb.TextColor3 = if isSel then Color3.fromRGB(16, 18, 24) else Color3.fromRGB(214, 214, 216)
+			hb.Text = tostring(pct) .. "%"
+			hb.Parent = hapRow
+			styleCorner(hb, 6)
+			styleStroke(hb, if isSel then Color3.fromRGB(214, 194, 108) else Color3.fromRGB(72, 82, 106), 1.2)
+			hb.MouseButton1Click:Connect(function()
+				hapticStrength = pct / 100
+				pushControllerSettings()
+				renderStationModal("Settings", nil)
+			end)
+		end
 
 		local legendCard = Instance.new("Frame")
 		legendCard.Name = "ControlsLegendCard"
@@ -3736,6 +3871,8 @@ function HudAndMenus.openModal(name: string, meta: any?)
 		end
 	else renderStationModal(name, activeModalMeta) end
 	lastRenderedModalName = name
+	local scroller = modalContent:FindFirstChildOfClass("ScrollingFrame")
+	EasyGamepadUINavigator.onModalOpened(name, modalFrame, scroller)
 end
 
 function HudAndMenus.closeModal()
@@ -3744,12 +3881,96 @@ function HudAndMenus.closeModal()
 	activeModalMeta = nil
 	lastRenderedModalName = nil
 	if modalBackdrop then modalBackdrop.Visible = false end
+	EasyGamepadUINavigator.onModalClosed()
 	pcall(function()
 		local pg = Players.LocalPlayer and Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 		local folder = pg and pg:FindFirstChild("TarosInputContexts")
 		local menuCtx = folder and folder:FindFirstChild("MenuInputContext") :: any
 		if menuCtx then menuCtx.Enabled = false end
 	end)
+end
+
+function HudAndMenus.setControllerSettingsCallback(fn: (string, string, number) -> ())
+	controllerSettingsCb = fn
+end
+
+function HudAndMenus.setGamepadSkillHudVisible(gamepadActive: boolean)
+	gamepadHideMobile = gamepadActive == true
+	if mobileCluster then
+		if gamepadHideMobile then
+			mobileCluster.Visible = false
+		elseif mobilePreviewOverride ~= nil then
+			mobileCluster.Visible = mobilePreviewOverride == true
+		else
+			mobileCluster.Visible = isTouchPreferred()
+		end
+	end
+end
+
+function HudAndMenus.cycleMenuTab(dir: number)
+	if not activeModalName then
+		HudAndMenus.openModal(MENU_TAB_ORDER[1])
+		return
+	end
+	local curIdx = 1
+	for i, nm in ipairs(MENU_TAB_ORDER) do
+		if nm == activeModalName then
+			curIdx = i
+			break
+		end
+	end
+	local step = if dir >= 0 then 1 else -1
+	local nextIdx = ((curIdx - 1 + step) % #MENU_TAB_ORDER) + 1
+	HudAndMenus.openModal(MENU_TAB_ORDER[nextIdx])
+end
+
+function HudAndMenus.cycleModalSubTab(dir: number)
+	local step = if dir >= 0 then 1 else -1
+	if activeModalName == "Items" then
+		local curIdx = 1
+		for i, id in ipairs(ITEMS_TAB_ORDER) do
+			if id == activeItemsTab then
+				curIdx = i
+				break
+			end
+		end
+		local nextIdx = ((curIdx - 1 + step) % #ITEMS_TAB_ORDER) + 1
+		activeItemsTab = ITEMS_TAB_ORDER[nextIdx]
+		savedModalScrollY["Items"] = 0
+		renderItemsModal()
+	elseif activeModalName == "BoatDealer" then
+		local nextFilter = (activeBoatSeaFilter + step) % 3
+		activeBoatSeaFilter = nextFilter
+		savedModalScrollY["BoatDealer"] = 0
+		renderStationModal("BoatDealer", activeModalMeta)
+	end
+end
+
+function HudAndMenus.isRepeatQuestAvailable(): boolean
+	return repeatWindowActive == true and lastRepeatQuestId ~= nil and lastRepeatQuestId ~= ""
+end
+
+function HudAndMenus.triggerRepeatQuest(): boolean
+	if not HudAndMenus.isRepeatQuestAvailable() then
+		return false
+	end
+	local qid = lastRepeatQuestId
+	repeatWindowActive = false
+	syncQuestCardVisibility()
+	Remotes.getEvent("QuestAction"):FireServer({ action = "Repeat", questId = qid })
+	return true
+end
+
+function HudAndMenus.toggleMenuDrawer()
+	menuDrawerOpen = not menuDrawerOpen
+	if menuDrawer then
+		menuDrawer.Visible = menuDrawerOpen
+	end
+	syncQuestCardVisibility()
+end
+
+function HudAndMenus.getCurrentSkillSlots(): { { key: string, name: string, skillUid: string?, locked: boolean? } }
+	return latestSkillDescriptors
 end
 
 function HudAndMenus.refreshSocialCodexModal()
@@ -3903,6 +4124,7 @@ local function rebuildContextualSkills(slot: number, profile: any)
 
 	clearChildren(skillStackFrame)
 	CooldownHUDController.clearBindings()
+	table.clear(latestSkillDescriptors)
 	skillButtonsByKey = {}
 	skillBaseTextByKey = {}
 
@@ -4033,6 +4255,12 @@ local function rebuildContextualSkills(slot: number, profile: any)
 			then CooldownConfig.forGrapple(sk.key)
 			else CooldownConfig.forSlotSkill(slot, activeSlotItemId, sk.key)
 		CooldownHUDController.registerButton(skillUid, btn)
+		table.insert(latestSkillDescriptors, {
+			key = sk.key,
+			name = sk.label,
+			skillUid = skillUid,
+			locked = (string.find(sk.label, "(M", 1, true) ~= nil),
+		})
 
 		-- Tap-hold linear charge indicator (0.0s -> 1.2s)
 		local chargeFill = Instance.new("Frame")
@@ -4335,7 +4563,7 @@ local function applyResponsiveLayout()
 	end
 
 	if mobileCluster and mobilePreviewOverride == nil then
-		mobileCluster.Visible = isTouchPreferred()
+		mobileCluster.Visible = (not gamepadHideMobile) and isTouchPreferred()
 	end
 
 	if controlsLegendLabel then
@@ -4567,6 +4795,45 @@ function HudAndMenus.updateState(state: any)
 		if srvTheme then
 			uiTheme = ProfileSchema_v2.sanitizeUiTheme(srvTheme)
 			TarosStyleSheet.applyTheme(uiTheme)
+		end
+		local rawSm = if state.controllerSkillMode ~= nil then state.controllerSkillMode else p.controllerSkillMode
+		local rawAm = if state.controllerAssistMode ~= nil then state.controllerAssistMode else p.controllerAssistMode
+		local rawHs = if state.hapticStrength ~= nil then state.hapticStrength else p.hapticStrength
+		controllerSkillMode = GamepadComfortConfig.sanitizeSkillMode(rawSm)
+		controllerAssistMode = GamepadComfortConfig.sanitizeAssistMode(rawAm)
+		hapticStrength = GamepadComfortConfig.sanitizeHapticStrength(rawHs)
+		if controllerSettingsCb then
+			pcall(function()
+				controllerSettingsCb(controllerSkillMode, controllerAssistMode, hapticStrength)
+			end)
+		end
+	else
+		local changed = false
+		if state.controllerSkillMode ~= nil or p.controllerSkillMode ~= nil then
+			local nextSm = GamepadComfortConfig.sanitizeSkillMode(if state.controllerSkillMode ~= nil then state.controllerSkillMode else p.controllerSkillMode)
+			if nextSm ~= controllerSkillMode then
+				controllerSkillMode = nextSm
+				changed = true
+			end
+		end
+		if state.controllerAssistMode ~= nil or p.controllerAssistMode ~= nil then
+			local nextAm = GamepadComfortConfig.sanitizeAssistMode(if state.controllerAssistMode ~= nil then state.controllerAssistMode else p.controllerAssistMode)
+			if nextAm ~= controllerAssistMode then
+				controllerAssistMode = nextAm
+				changed = true
+			end
+		end
+		if state.hapticStrength ~= nil or p.hapticStrength ~= nil then
+			local nextHs = GamepadComfortConfig.sanitizeHapticStrength(if state.hapticStrength ~= nil then state.hapticStrength else p.hapticStrength)
+			if math.abs(nextHs - hapticStrength) > 0.005 then
+				hapticStrength = nextHs
+				changed = true
+			end
+		end
+		if changed and controllerSettingsCb then
+			pcall(function()
+				controllerSettingsCb(controllerSkillMode, controllerAssistMode, hapticStrength)
+			end)
 		end
 	end
 

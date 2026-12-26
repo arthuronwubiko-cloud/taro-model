@@ -510,6 +510,7 @@ local sharedModules = {
 	"PathwaySanctumConfig",
 	"PbrPalette",
 	"PotionRegistry",
+	"GamepadComfortConfig",
 	"ProfileSchema_v2",
 	"QuestAndAlchemyTypes",
 	"QuestGiverAtlas",

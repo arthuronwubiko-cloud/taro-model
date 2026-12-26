@@ -41,6 +41,7 @@ MODULE_MAP = {
     "AccessoriesAndPassives": SRC_SHARED / "AccessoriesAndPassives.luau",
     "TitleRegistry": SRC_SHARED / "TitleRegistry.luau",
     "PbrPalette": SRC_SHARED / "PbrPalette.luau",
+    "GamepadComfortConfig": SRC_SHARED / "GamepadComfortConfig.luau",
     "ProfileSchema_v2": SRC_SHARED / "ProfileSchema_v2.luau",
     "MasteryConfig": SRC_SHARED / "MasteryConfig.luau",
     "CombatStyleRegistry": SRC_SHARED / "CombatStyleRegistry.luau",

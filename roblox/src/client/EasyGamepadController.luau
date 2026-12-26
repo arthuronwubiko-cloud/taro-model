@@ -1,0 +1,830 @@
+--!strict
+-- Pick-Up-and-Play Gamepad / Controller UX Controller
+--   * Zero-config PreferredInput auto-detection + 5.0s matte 4-icon Welcome Strip
+--   * Forgiving everyday controls (0.14 deadzone + Auto-Sprint, Hold-to-Combo R2 M1 / smart Grapple,
+--     Tap=Parry / Hold=Block X, D-Pad Tap/Hold combos [Hold DPadUp = Zoan Form], L1/R1 slot cycle)
+--   * Hold ButtonL2 -> Face-Button Diamond (default, 1.10x UIScale) OR 6-slice Radial Stick-Flick Wheel
+--   * Strict matte palette (RGB <= 217), zero glow (TextStrokeTransparency = 1), ApplyStrokeMode.Border,
+--     zero ButtonStart/ButtonSelect bindings, hidden whenever PreferredInput ~= Gamepad.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GamepadComfortConfig = require(Shared:WaitForChild("GamepadComfortConfig"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local TarosInputRegistry = require(Shared:WaitForChild("TarosInputRegistry"))
+
+local localPlayer = Players.LocalPlayer
+
+export type SkillSlotDescriptor = {
+	key: string,
+	name: string,
+	skillUid: string?,
+	locked: boolean?,
+}
+
+export type InitOptions = {
+	getSkillSlots: (() -> { SkillSlotDescriptor })?,
+	onSkillBegin: ((key: string, aimPos: Vector3?) -> ())?,
+	onSkillEnd: ((key: string, aimPos: Vector3?) -> ())?,
+	onM1: ((aimPos: Vector3?) -> ())?,
+	onDash: (() -> ())?,
+	onParry: (() -> ())?,
+	onBlockStart: (() -> ())?,
+	onBlockEnd: (() -> ())?,
+	onFlashStep: ((aimPos: Vector3?) -> ())?,
+	onSprintStart: (() -> ())?,
+	onSprintEnd: (() -> ())?,
+	onCycleSlot: ((dir: number) -> ())?,
+	onToggleBuso: (() -> ())?,
+	onToggleZoan: (() -> ())?,
+	onToggleInstinct: (() -> ())?,
+	onRaceActive: (() -> ())?,
+	onToggleJourneyMap: (() -> ())?,
+	onRepeatOrMenu: (() -> ())?,
+	onPreferredInputChanged: ((isGamepad: boolean) -> ())?,
+	grappleController: any?,
+	smartAssist: any?,
+	uiNavigator: any?,
+	cooldownHud: any?,
+	vfxController: any?,
+}
+
+local EasyGamepadController = {}
+
+local initialized = false
+local opts: InitOptions = {}
+local skillMode: GamepadComfortConfig.ControllerSkillMode = GamepadComfortConfig.DEFAULT_SKILL_MODE
+local gamepadActive = false
+local welcomeShown = false
+local welcomeHideAt = 0
+
+local screenGui: ScreenGui? = nil
+local welcomeStrip: Frame? = nil
+local diamondFrame: Frame? = nil
+local diamondScale: UIScale? = nil
+local diamondBtns: { [string]: TextButton } = {}
+local radialFrame: Frame? = nil
+local radialBtns: { [string]: TextButton } = {}
+local radialCenterLbl: TextLabel? = nil
+
+local l2Held = false
+local r2Held = false
+local r2NextComboAt = 0
+local r2IsGrapple = false
+local autoSprinting = false
+
+local xDownAt: number? = nil
+local xBlocking = false
+local yDownAt: number? = nil
+local yRepairFired = false
+local dpadUpDownAt: number? = nil
+local dpadUpHoldFired = false
+local dpadRightDownAt: number? = nil
+local dpadRightHoldFired = false
+
+local activeRadialSlice: GamepadComfortConfig.SkillSlotKey? = nil
+local bufferedCounterKey: string? = nil
+local bufferedCounterUntil = 0
+local heldSkillKeys: { [string]: boolean } = {}
+local renderConn: RBXScriptConnection? = nil
+
+local MATTE_BG = Color3.fromRGB(16, 18, 28)
+local MATTE_BTN_BG = Color3.fromRGB(26, 30, 44)
+local MATTE_GOLD = Color3.fromRGB(214, 178, 72)
+local MATTE_GOLD_SOFT = Color3.fromRGB(168, 138, 62)
+local MATTE_INK = Color3.fromRGB(214, 214, 216)
+local MATTE_CYAN = Color3.fromRGB(76, 178, 206)
+local MATTE_LOCKED_BG = Color3.fromRGB(20, 22, 30)
+
+local DIAMOND_KEY_TO_BTN = {
+	Z = "ButtonX",
+	X = "ButtonY",
+	C = "ButtonB",
+	V = "ButtonA",
+	F = "ButtonR1",
+	G = "ButtonR2",
+}
+
+local DIAMOND_BTN_TO_KEY: { [Enum.KeyCode]: GamepadComfortConfig.SkillSlotKey } = {
+	[Enum.KeyCode.ButtonX] = "Z",
+	[Enum.KeyCode.ButtonY] = "X",
+	[Enum.KeyCode.ButtonB] = "C",
+	[Enum.KeyCode.ButtonA] = "V",
+	[Enum.KeyCode.ButtonR1] = "F",
+	[Enum.KeyCode.ButtonR2] = "G",
+}
+
+local DIAMOND_POSITIONS: { [string]: UDim2 } = {
+	X = UDim2.fromOffset(82, 6),    -- Top (Y / Triangle)
+	Z = UDim2.fromOffset(10, 62),   -- Left (X / Square)
+	C = UDim2.fromOffset(154, 62),  -- Right (B / Circle)
+	V = UDim2.fromOffset(82, 118),  -- Bottom (A / Cross)
+	F = UDim2.fromOffset(10, 166),  -- Bottom-Left shoulder hint (R1)
+	G = UDim2.fromOffset(154, 166), -- Bottom-Right trigger hint (R2)
+}
+
+local RADIAL_POSITIONS: { [string]: UDim2 } = {
+	X = UDim2.fromOffset(88, 6),
+	F = UDim2.fromOffset(162, 48),
+	C = UDim2.fromOffset(162, 128),
+	V = UDim2.fromOffset(88, 170),
+	Z = UDim2.fromOffset(14, 128),
+	G = UDim2.fromOffset(14, 48),
+}
+
+local function makeCorner(parent: GuiObject, radius: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = parent
+end
+
+local function makeBorder(parent: GuiObject, color: Color3, thickness: number): UIStroke
+	local s = Instance.new("UIStroke")
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Color = color
+	s.Thickness = thickness
+	s.Parent = parent
+	return s
+end
+
+local function isGamepadInputType(ut: Enum.UserInputType): boolean
+	return ut == Enum.UserInputType.Gamepad1
+		or ut == Enum.UserInputType.Gamepad2
+		or ut == Enum.UserInputType.Gamepad3
+		or ut == Enum.UserInputType.Gamepad4
+		or ut == Enum.UserInputType.Gamepad5
+		or ut == Enum.UserInputType.Gamepad6
+		or ut == Enum.UserInputType.Gamepad7
+		or ut == Enum.UserInputType.Gamepad8
+end
+
+local function getAimPos(range: number): Vector3?
+	if opts.smartAssist and typeof(opts.smartAssist.getAssistedAimPos) == "function" then
+		return opts.smartAssist.getAssistedAimPos(range)
+	end
+	return nil
+end
+
+local function isBlockedByState(): boolean
+	if not localPlayer then
+		return true
+	end
+	if localPlayer:GetAttribute("BootScreenActive") == true then
+		return true
+	end
+	if localPlayer:GetAttribute("DevTrueStunned") == true then
+		return true
+	end
+	if localPlayer:GetAttribute("NavalHelmSeated") == true then
+		return true
+	end
+	return false
+end
+
+local function isModalOpen(): boolean
+	return opts.uiNavigator ~= nil
+		and typeof(opts.uiNavigator.isModalActive) == "function"
+		and opts.uiNavigator.isModalActive() == true
+end
+
+local function playUiTick()
+	if opts.vfxController and typeof(opts.vfxController.playHaptic) == "function" then
+		pcall(function()
+			opts.vfxController.playHaptic("UIClick")
+		end)
+	end
+end
+
+local function buildSkillButton(parent: GuiObject, name: string, key: string, glyph: string, pos: UDim2, size: UDim2): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.Position = pos
+	b.Size = size
+	b.BackgroundColor3 = MATTE_BTN_BG
+	b.BackgroundTransparency = 0.08
+	b.BorderSizePixel = 0
+	b.Font = Enum.Font.GothamBlack
+	b.TextSize = 10
+	b.TextWrapped = true
+	b.TextColor3 = MATTE_INK
+	b.TextStrokeTransparency = 1
+	b.Text = string.format("[%s] %s\n%s", glyph, key, key)
+	b.Parent = parent
+	makeCorner(b, 8)
+	makeBorder(b, MATTE_GOLD_SOFT, 1.4)
+	return b
+end
+
+local function buildGui()
+	local pg = localPlayer and (localPlayer:FindFirstChildOfClass("PlayerGui") or localPlayer:WaitForChild("PlayerGui", 3))
+	if not pg then
+		return
+	end
+	local old = pg:FindFirstChild("TarosGamepadHud")
+	if old then
+		old:Destroy()
+	end
+
+	local sg = Instance.new("ScreenGui")
+	sg.Name = "TarosGamepadHud"
+	sg.ResetOnSpawn = false
+	sg.IgnoreGuiInset = false
+	sg.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	sg.DisplayOrder = 18
+	sg.Parent = pg
+	screenGui = sg
+
+	-- Non-blocking 5.0s matte 4-icon Welcome Strip (top-center, hidden unless PreferredInput == Gamepad)
+	local ws = Instance.new("Frame")
+	ws.Name = "WelcomeStrip"
+	ws.AnchorPoint = Vector2.new(0.5, 0)
+	ws.Position = UDim2.new(0.5, 0, 0, 12)
+	ws.Size = UDim2.fromOffset(520, 34)
+	ws.BackgroundColor3 = MATTE_BG
+	ws.BackgroundTransparency = 0.10
+	ws.BorderSizePixel = 0
+	ws.Active = false
+	ws.Visible = false
+	ws.Parent = sg
+	makeCorner(ws, 8)
+	makeBorder(ws, MATTE_GOLD, 1.5)
+
+	local wsLbl = Instance.new("TextLabel")
+	wsLbl.Name = "WelcomeText"
+	wsLbl.Size = UDim2.fromScale(1, 1)
+	wsLbl.BackgroundTransparency = 1
+	wsLbl.Font = Enum.Font.GothamBlack
+	wsLbl.TextSize = 11
+	wsLbl.TextColor3 = MATTE_GOLD
+	wsLbl.TextStrokeTransparency = 1
+	wsLbl.Text = "[R2] Attack/Grapple  •  [Hold L2] Skills  •  [L1/R1] Switch Slot  •  [R3] Lock-On"
+	wsLbl.Active = false
+	wsLbl.Parent = ws
+	welcomeStrip = ws
+
+	-- Face-Button Diamond Skill Palette (224x216, bottom-right, hidden until Gamepad + L2 held)
+	local df = Instance.new("Frame")
+	df.Name = "GamepadDiamondFrame"
+	df.AnchorPoint = Vector2.new(1, 1)
+	df.Position = UDim2.new(1, -18, 1, -22)
+	df.Size = UDim2.fromOffset(224, 216)
+	df.BackgroundColor3 = MATTE_BG
+	df.BackgroundTransparency = 0.18
+	df.BorderSizePixel = 0
+	df.Visible = false
+	df.Parent = sg
+	makeCorner(df, 14)
+	makeBorder(df, MATTE_GOLD, 1.6)
+
+	local dScale = Instance.new("UIScale")
+	dScale.Name = "DiamondScale"
+	dScale.Scale = 1.0
+	dScale.Parent = df
+	diamondScale = dScale
+	diamondFrame = df
+
+	table.clear(diamondBtns)
+	for _, spec in ipairs(GamepadComfortConfig.DIAMOND_ORDER) do
+		local pos = DIAMOND_POSITIONS[spec.key] or UDim2.fromOffset(82, 62)
+		local btn = buildSkillButton(df, "Diamond_" .. spec.key, spec.key, spec.label, pos, UDim2.fromOffset(60, 44))
+		diamondBtns[spec.key] = btn
+	end
+
+	-- 6-Slice Radial Stick-Flick Wheel (236x222, bottom-right, hidden until Gamepad + Radial + L2 held)
+	local rf = Instance.new("Frame")
+	rf.Name = "GamepadRadialWheel"
+	rf.AnchorPoint = Vector2.new(1, 1)
+	rf.Position = UDim2.new(1, -18, 1, -22)
+	rf.Size = UDim2.fromOffset(236, 222)
+	rf.BackgroundColor3 = MATTE_BG
+	rf.BackgroundTransparency = 0.14
+	rf.BorderSizePixel = 0
+	rf.Visible = false
+	rf.Parent = sg
+	makeCorner(rf, 111)
+	makeBorder(rf, MATTE_GOLD, 1.8)
+	radialFrame = rf
+
+	local rCenter = Instance.new("TextLabel")
+	rCenter.Name = "RadialCenter"
+	rCenter.AnchorPoint = Vector2.new(0.5, 0.5)
+	rCenter.Position = UDim2.fromScale(0.5, 0.5)
+	rCenter.Size = UDim2.fromOffset(74, 44)
+	rCenter.BackgroundTransparency = 1
+	rCenter.Font = Enum.Font.GothamBlack
+	rCenter.TextSize = 10
+	rCenter.TextWrapped = true
+	rCenter.TextColor3 = MATTE_GOLD
+	rCenter.TextStrokeTransparency = 1
+	rCenter.Text = "FLICK RS\nTO AIM"
+	rCenter.Parent = rf
+	radialCenterLbl = rCenter
+
+	table.clear(radialBtns)
+	for _, key in ipairs(GamepadComfortConfig.RADIAL_SLICES) do
+		local pos = RADIAL_POSITIONS[key] or UDim2.fromOffset(88, 6)
+		local glyph = string.gsub(DIAMOND_KEY_TO_BTN[key] or key, "Button", "")
+		local btn = buildSkillButton(rf, "Radial_" .. key, key, glyph, pos, UDim2.fromOffset(60, 44))
+		radialBtns[key] = btn
+	end
+end
+
+local function refreshPaletteVisibility()
+	local show = gamepadActive and l2Held and not isBlockedByState() and not isModalOpen()
+	TarosInputRegistry.setContextEnabled("SkillPaletteContext", show)
+	if diamondFrame then
+		diamondFrame.Visible = show and skillMode == "Diamond"
+	end
+	if diamondScale then
+		diamondScale.Scale = if show and skillMode == "Diamond" then 1.10 else 1.0
+	end
+	if radialFrame then
+		radialFrame.Visible = show and skillMode == "Radial"
+	end
+	if not show then
+		activeRadialSlice = nil
+	else
+		EasyGamepadController.updateSkillLabels()
+	end
+end
+
+function EasyGamepadController.updateSkillLabels()
+	local slots: { SkillSlotDescriptor } = {}
+	if opts.getSkillSlots then
+		local ok, res = pcall(opts.getSkillSlots)
+		if ok and typeof(res) == "table" then
+			slots = res
+		end
+	end
+	local byKey: { [string]: SkillSlotDescriptor } = {}
+	for _, s in ipairs(slots) do
+		byKey[s.key] = s
+	end
+	local counterActive = bufferedCounterKey ~= nil and os.clock() < bufferedCounterUntil
+	local cooldownHud = opts.cooldownHud
+	if cooldownHud and typeof(cooldownHud.clearSecondaryBindings) == "function" then
+		pcall(function()
+			cooldownHud.clearSecondaryBindings()
+		end)
+	end
+
+	local function paintMap(map: { [string]: TextButton }, highlightSlice: string?)
+		for _, spec in ipairs(GamepadComfortConfig.DIAMOND_ORDER) do
+			local btn = map[spec.key]
+			if not btn then continue end
+			local info = byKey[spec.key]
+			local isLocked = info ~= nil and info.locked == true
+			local isCounter = counterActive and bufferedCounterKey == spec.key
+			local isSelected = highlightSlice == spec.key
+			local shortName = if info and typeof(info.name) == "string" and info.name ~= "" then info.name else spec.key
+			if #shortName > 11 then
+				shortName = string.sub(shortName, 1, 10) .. "."
+			end
+			if isCounter then
+				btn.Text = string.format("[%s] %s\nCOUNTER", spec.label, spec.key)
+				btn.BackgroundColor3 = Color3.fromRGB(24, 68, 88)
+			elseif isLocked then
+				btn.Text = string.format("[%s] %s\nLOCKED", spec.label, spec.key)
+				btn.BackgroundColor3 = MATTE_LOCKED_BG
+			else
+				btn.Text = string.format("[%s] %s\n%s", spec.label, spec.key, shortName)
+				btn.BackgroundColor3 = if isSelected then Color3.fromRGB(58, 48, 22) else MATTE_BTN_BG
+			end
+			local st = btn:FindFirstChildOfClass("UIStroke")
+			if st then
+				st.Color = if isCounter then MATTE_CYAN elseif isSelected then MATTE_GOLD else MATTE_GOLD_SOFT
+				st.Thickness = if isSelected or isCounter then 2.2 else 1.4
+			end
+			if cooldownHud and info and info.skillUid and typeof(cooldownHud.registerSecondaryButton) == "function" then
+				pcall(function()
+					cooldownHud.registerSecondaryButton(info.skillUid, btn)
+				end)
+			end
+		end
+	end
+
+	paintMap(diamondBtns, nil)
+	paintMap(radialBtns, activeRadialSlice)
+	if radialCenterLbl then
+		radialCenterLbl.Text = if activeRadialSlice
+			then ("CAST [" .. activeRadialSlice .. "]\nREL L2 / R2")
+			else "FLICK RS\nTO AIM"
+	end
+end
+
+local function setGamepadActive(active: boolean)
+	local changed = active ~= gamepadActive
+	gamepadActive = active
+	if active and not welcomeShown then
+		welcomeShown = true
+		welcomeHideAt = os.clock() + GamepadComfortConfig.WELCOME_STRIP_SEC
+		if welcomeStrip then
+			welcomeStrip.Visible = true
+		end
+	elseif not active and welcomeStrip then
+		welcomeStrip.Visible = false
+	end
+	if changed then
+		if opts.onPreferredInputChanged then
+			pcall(function()
+				opts.onPreferredInputChanged(active)
+			end)
+		end
+		refreshPaletteVisibility()
+	end
+end
+
+local function releaseAllHeldSkills()
+	for k, active in pairs(heldSkillKeys) do
+		if active then
+			heldSkillKeys[k] = false
+			if opts.onSkillEnd then
+				opts.onSkillEnd(k, getAimPos(320))
+			end
+		end
+	end
+end
+
+local function fireSkillTap(key: string)
+	local aim = getAimPos(320)
+	if opts.onSkillBegin then
+		opts.onSkillBegin(key, aim)
+	end
+	if opts.onSkillEnd then
+		opts.onSkillEnd(key, aim)
+	end
+end
+
+local function releaseL2()
+	if not l2Held then
+		return
+	end
+	if skillMode == "Radial" and activeRadialSlice then
+		fireSkillTap(activeRadialSlice)
+		activeRadialSlice = nil
+	end
+	releaseAllHeldSkills()
+	l2Held = false
+	refreshPaletteVisibility()
+end
+
+function EasyGamepadController.setSkillMode(mode: any)
+	skillMode = GamepadComfortConfig.sanitizeSkillMode(mode)
+	refreshPaletteVisibility()
+end
+
+function EasyGamepadController.getSkillMode(): GamepadComfortConfig.ControllerSkillMode
+	return skillMode
+end
+
+function EasyGamepadController.isWelcomeStripVisible(): boolean
+	return welcomeStrip ~= nil and welcomeStrip.Visible
+end
+
+function EasyGamepadController.isPaletteOpen(): boolean
+	return (diamondFrame ~= nil and diamondFrame.Visible) or (radialFrame ~= nil and radialFrame.Visible)
+end
+
+function EasyGamepadController.isGamepadActive(): boolean
+	return gamepadActive
+end
+
+function EasyGamepadController.setBufferedCounterKey(key: string?, stunDuration: number?)
+	bufferedCounterKey = key
+	bufferedCounterUntil = if key then os.clock() + (tonumber(stunDuration) or 1.75) else 0
+	EasyGamepadController.updateSkillLabels()
+end
+
+function EasyGamepadController.onInputBegan(input: InputObject, gameProcessed: boolean)
+	if isGamepadInputType(input.UserInputType) then
+		setGamepadActive(true)
+	else
+		return
+	end
+
+	-- Route modal inputs directly to EasyGamepadUINavigator
+	if isModalOpen() then
+		if l2Held then
+			releaseL2()
+		end
+		if opts.uiNavigator and typeof(opts.uiNavigator.handleModalInput) == "function" then
+			opts.uiNavigator.handleModalInput(input)
+		end
+		return
+	end
+
+	if gameProcessed then
+		return
+	end
+
+	if isBlockedByState() then
+		if l2Held then
+			releaseL2()
+		end
+		return
+	end
+
+	local kc = input.KeyCode
+	-- Never touch reserved console system buttons
+	if kc == Enum.KeyCode.ButtonStart or kc == Enum.KeyCode.ButtonSelect then
+		return
+	end
+
+	-- Skill Palette Modifier (Hold ButtonL2)
+	if kc == Enum.KeyCode.ButtonL2 then
+		l2Held = true
+		activeRadialSlice = nil
+		refreshPaletteVisibility()
+		return
+	end
+
+	-- While L2 is held, sink face buttons + R1/R2 into Diamond / Radial Skill casting
+	if l2Held then
+		if skillMode == "Diamond" then
+			local skillKey = DIAMOND_BTN_TO_KEY[kc]
+			if skillKey then
+				heldSkillKeys[skillKey] = true
+				if opts.onSkillBegin then
+					opts.onSkillBegin(skillKey, getAimPos(320))
+				end
+				return
+			end
+		elseif skillMode == "Radial" and kc == Enum.KeyCode.ButtonR2 and activeRadialSlice then
+			fireSkillTap(activeRadialSlice)
+			activeRadialSlice = nil
+			refreshPaletteVisibility()
+			return
+		end
+		return
+	end
+
+	-- Everyday Forgiving Controls (L2 Released)
+	if kc == Enum.KeyCode.ButtonR2 then
+		if opts.grappleController
+			and typeof(opts.grappleController.isEquipped) == "function"
+			and opts.grappleController.isEquipped()
+		then
+			r2IsGrapple = true
+			local tgtPos: Vector3? = nil
+			local tgtUid: number? = nil
+			if opts.smartAssist and typeof(opts.smartAssist.getHighlightedGrappleTarget) == "function" then
+				tgtPos, tgtUid = opts.smartAssist.getHighlightedGrappleTarget()
+			end
+			if typeof(opts.grappleController.triggerGamepadSmartLatch) == "function" then
+				opts.grappleController.triggerGamepadSmartLatch(tgtPos, tgtUid)
+			end
+		else
+			r2IsGrapple = false
+			r2Held = true
+			r2NextComboAt = os.clock() + GamepadComfortConfig.HOLD_COMBO_INTERVAL_SEC
+			if opts.smartAssist and typeof(opts.smartAssist.orientMeleeIfAssisted) == "function" then
+				opts.smartAssist.orientMeleeIfAssisted()
+			end
+			if opts.onM1 then
+				opts.onM1(getAimPos(28))
+			end
+		end
+	elseif kc == Enum.KeyCode.ButtonB then
+		if opts.onDash then
+			opts.onDash()
+		end
+	elseif kc == Enum.KeyCode.ButtonX then
+		xDownAt = os.clock()
+		xBlocking = false
+	elseif kc == Enum.KeyCode.ButtonY then
+		yDownAt = os.clock()
+		yRepairFired = false
+	elseif kc == Enum.KeyCode.ButtonL1 then
+		playUiTick()
+		if opts.onCycleSlot then
+			opts.onCycleSlot(-1)
+		end
+	elseif kc == Enum.KeyCode.ButtonR1 then
+		playUiTick()
+		if opts.onCycleSlot then
+			opts.onCycleSlot(1)
+		end
+	elseif kc == Enum.KeyCode.ButtonL3 then
+		if opts.onFlashStep then
+			opts.onFlashStep(getAimPos(65))
+		end
+	elseif kc == Enum.KeyCode.ButtonR3 then
+		if opts.smartAssist and typeof(opts.smartAssist.toggleLockOn) == "function" then
+			opts.smartAssist.toggleLockOn()
+		end
+	elseif kc == Enum.KeyCode.DPadUp then
+		dpadUpDownAt = os.clock()
+		dpadUpHoldFired = false
+	elseif kc == Enum.KeyCode.DPadRight then
+		dpadRightDownAt = os.clock()
+		dpadRightHoldFired = false
+	elseif kc == Enum.KeyCode.DPadLeft then
+		if opts.onRepeatOrMenu then
+			opts.onRepeatOrMenu()
+		end
+	elseif kc == Enum.KeyCode.DPadDown then
+		if opts.onToggleJourneyMap then
+			opts.onToggleJourneyMap()
+		end
+	end
+end
+
+function EasyGamepadController.onInputEnded(input: InputObject)
+	if not isGamepadInputType(input.UserInputType) then
+		return
+	end
+	local kc = input.KeyCode
+
+	if kc == Enum.KeyCode.ButtonL2 then
+		releaseL2()
+		return
+	end
+
+	if l2Held and skillMode == "Diamond" then
+		local skillKey = DIAMOND_BTN_TO_KEY[kc]
+		if skillKey and heldSkillKeys[skillKey] then
+			heldSkillKeys[skillKey] = false
+			if opts.onSkillEnd then
+				opts.onSkillEnd(skillKey, getAimPos(320))
+			end
+			return
+		end
+	end
+
+	if kc == Enum.KeyCode.ButtonR2 then
+		if r2IsGrapple then
+			r2IsGrapple = false
+			if opts.grappleController and typeof(opts.grappleController.releaseGamepadSwing) == "function" then
+				opts.grappleController.releaseGamepadSwing()
+			end
+		end
+		r2Held = false
+	elseif kc == Enum.KeyCode.ButtonX then
+		if xBlocking then
+			xBlocking = false
+			if opts.onBlockEnd then
+				opts.onBlockEnd()
+			end
+		elseif xDownAt ~= nil then
+			if opts.onParry then
+				opts.onParry()
+			end
+		end
+		xDownAt = nil
+	elseif kc == Enum.KeyCode.ButtonY then
+		yDownAt = nil
+		yRepairFired = false
+	elseif kc == Enum.KeyCode.DPadUp then
+		if dpadUpDownAt ~= nil and not dpadUpHoldFired then
+			if opts.onToggleBuso then
+				opts.onToggleBuso()
+			end
+		end
+		dpadUpDownAt = nil
+		dpadUpHoldFired = false
+	elseif kc == Enum.KeyCode.DPadRight then
+		if dpadRightDownAt ~= nil and not dpadRightHoldFired then
+			if opts.onToggleInstinct then
+				opts.onToggleInstinct()
+			end
+		end
+		dpadRightDownAt = nil
+		dpadRightHoldFired = false
+	end
+end
+
+function EasyGamepadController.onInputChanged(input: InputObject)
+	if not isGamepadInputType(input.UserInputType) then
+		return
+	end
+	if isModalOpen() or isBlockedByState() then
+		return
+	end
+
+	if input.KeyCode == Enum.KeyCode.Thumbstick1 then
+		local nx, ny = GamepadComfortConfig.applyRadialDeadzone(input.Position.X, input.Position.Y, GamepadComfortConfig.STICK_DEADZONE)
+		local tilt = math.sqrt(nx * nx + ny * ny)
+		if tilt >= GamepadComfortConfig.AUTO_SPRINT_TILT and not autoSprinting then
+			autoSprinting = true
+			if opts.onSprintStart then
+				opts.onSprintStart()
+			end
+		elseif tilt < GamepadComfortConfig.AUTO_SPRINT_RELEASE_TILT and autoSprinting then
+			autoSprinting = false
+			if opts.onSprintEnd then
+				opts.onSprintEnd()
+			end
+		end
+	elseif input.KeyCode == Enum.KeyCode.Thumbstick2 then
+		if l2Held and skillMode == "Radial" then
+			local slice = GamepadComfortConfig.resolveRadialSlice(input.Position.X, input.Position.Y)
+			if slice ~= activeRadialSlice then
+				activeRadialSlice = slice
+				EasyGamepadController.updateSkillLabels()
+			end
+		elseif not l2Held and math.abs(input.Position.X) >= GamepadComfortConfig.LOCK_SWAP_DEADZONE then
+			if opts.smartAssist and typeof(opts.smartAssist.swapLockTarget) == "function" then
+				opts.smartAssist.swapLockTarget(if input.Position.X > 0 then 1 else -1)
+			end
+		end
+	end
+end
+
+function EasyGamepadController.step(_dt: number)
+	local now = os.clock()
+	if welcomeStrip and welcomeStrip.Visible and now >= welcomeHideAt then
+		welcomeStrip.Visible = false
+	end
+
+	if isBlockedByState() or isModalOpen() then
+		if l2Held then
+			releaseL2()
+		end
+		r2Held = false
+		return
+	end
+
+	if r2Held and not l2Held and now >= r2NextComboAt then
+		r2NextComboAt = now + GamepadComfortConfig.HOLD_COMBO_INTERVAL_SEC
+		if opts.smartAssist and typeof(opts.smartAssist.orientMeleeIfAssisted) == "function" then
+			opts.smartAssist.orientMeleeIfAssisted()
+		end
+		if opts.onM1 then
+			opts.onM1(getAimPos(28))
+		end
+	end
+
+	if xDownAt ~= nil and not xBlocking and (now - xDownAt) > GamepadComfortConfig.PARRY_TAP_MAX_SEC then
+		xBlocking = true
+		if opts.onBlockStart then
+			opts.onBlockStart()
+		end
+	end
+
+	if yDownAt ~= nil and not yRepairFired and (now - yDownAt) >= GamepadComfortConfig.REPAIR_HOLD_SEC then
+		yRepairFired = true
+		pcall(function()
+			Remotes.getEvent("NavalAction"):FireServer({ action = "RepairHull" })
+		end)
+	end
+
+	if dpadUpDownAt ~= nil and not dpadUpHoldFired and (now - dpadUpDownAt) >= GamepadComfortConfig.DPAD_HOLD_SEC then
+		dpadUpHoldFired = true
+		if opts.onToggleZoan then
+			opts.onToggleZoan()
+		end
+	end
+
+	if dpadRightDownAt ~= nil and not dpadRightHoldFired and (now - dpadRightDownAt) >= GamepadComfortConfig.DPAD_HOLD_SEC then
+		dpadRightHoldFired = true
+		if opts.onRaceActive then
+			opts.onRaceActive()
+		end
+	end
+end
+
+function EasyGamepadController.init(initOpts: InitOptions?)
+	if initOpts then
+		opts = initOpts
+	end
+	if initialized then
+		return
+	end
+	initialized = true
+	TarosInputRegistry.ensureContexts()
+	buildGui()
+
+	-- Detect current PreferredInput immediately
+	setGamepadActive(TarosInputRegistry.isGamepadPreferred())
+	pcall(function()
+		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+			setGamepadActive(TarosInputRegistry.isGamepadPreferred())
+		end)
+	end)
+
+	UserInputService.InputBegan:Connect(EasyGamepadController.onInputBegan)
+	UserInputService.InputEnded:Connect(EasyGamepadController.onInputEnded)
+	UserInputService.InputChanged:Connect(EasyGamepadController.onInputChanged)
+
+	local sig = RunService.PreRender or RunService.RenderStepped
+	if sig then
+		renderConn = sig:Connect(EasyGamepadController.step)
+	end
+end
+
+function EasyGamepadController.destroy()
+	if renderConn then
+		pcall(function()
+			renderConn:Disconnect()
+		end)
+		renderConn = nil
+	end
+	releaseL2()
+	initialized = false
+end
+
+return EasyGamepadController

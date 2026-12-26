@@ -36,6 +36,7 @@ local CooldownHUDController = {}
 
 local timers: { [string]: TimerEntry } = {}
 local bindings: { [string]: ButtonBinding } = {}
+local secondaryBindings: { { skillUid: string, binding: ButtonBinding } } = {}
 local devExempt = false
 local simulatePlayerCooldowns = false
 local initialized = false
@@ -120,7 +121,7 @@ function CooldownHUDController.clearBindings()
 	table.clear(bindings)
 end
 
-function CooldownHUDController.registerButton(skillUid: string, btn: TextButton)
+local function buildButtonBinding(btn: TextButton): ButtonBinding
 	local existingStroke = btn:FindFirstChildOfClass("UIStroke") :: UIStroke?
 	local baseCol = if existingStroke then existingStroke.Color else Color3.fromRGB(98, 112, 148)
 	local baseThick = if existingStroke then existingStroke.Thickness else 1.4
@@ -163,7 +164,7 @@ function CooldownHUDController.registerButton(skillUid: string, btn: TextButton)
 	cdLabel.Visible = false
 	cdLabel.Parent = btn
 
-	bindings[skillUid] = {
+	return {
 		btn = btn,
 		sweep = sweep,
 		cdLabel = cdLabel,
@@ -175,6 +176,21 @@ function CooldownHUDController.registerButton(skillUid: string, btn: TextButton)
 		shakeUntil = 0,
 		origLabelPos = cdLabel.Position,
 	}
+end
+
+function CooldownHUDController.clearSecondaryBindings()
+	table.clear(secondaryBindings)
+end
+
+function CooldownHUDController.registerSecondaryButton(skillUid: string, btn: TextButton)
+	table.insert(secondaryBindings, {
+		skillUid = skillUid,
+		binding = buildButtonBinding(btn),
+	})
+end
+
+function CooldownHUDController.registerButton(skillUid: string, btn: TextButton)
+	bindings[skillUid] = buildButtonBinding(btn)
 end
 
 function CooldownHUDController.getRemaining(skillUid: string): number
@@ -225,6 +241,61 @@ function CooldownHUDController.canAttemptUse(skillUid: string, localStunUntilOsC
 	return false
 end
 
+local function updateSingleBinding(uid: string, b: ButtonBinding, sNow: number, osNow: number)
+	local entry = timers[uid]
+	local rem = if (not devExempt and entry) then math.max(0, entry.endServerTime - sNow) else 0
+	local inUse = (not devExempt and entry ~= nil and entry.isInUse == true)
+
+	if inUse then
+		b.sweep.Visible = false
+		b.cdLabel.Visible = true
+		b.cdLabel.TextColor3 = MATTE_GOLD
+		b.cdLabel.Text = "ACTIVE"
+		b.cdLabel.Position = b.origLabelPos
+		if b.stroke then
+			b.stroke.Color = MATTE_GOLD
+			b.stroke.Thickness = math.max(b.baseStrokeThickness, 2.0)
+		end
+		b.wasCooling = false
+	elseif rem > 0 and entry then
+		b.wasCooling = true
+		local frac = if entry.totalDuration > 0 then math.clamp(rem / entry.totalDuration, 0, 1) else 0
+		b.sweep.Visible = true
+		b.sweep.Size = UDim2.fromScale(1, frac)
+		b.cdLabel.Visible = true
+		b.cdLabel.Text = string.format("%.1fs", rem)
+		if osNow < b.shakeUntil then
+			local ox = math.sin(osNow * 85) * 3
+			b.cdLabel.Position = UDim2.new(0.5, ox, 0.5, 0)
+			b.cdLabel.TextColor3 = MATTE_CRIMSON
+		else
+			b.cdLabel.Position = b.origLabelPos
+			b.cdLabel.TextColor3 = MATTE_TEXT
+		end
+		if b.stroke then
+			b.stroke.Color = b.baseStrokeColor
+			b.stroke.Thickness = b.baseStrokeThickness
+		end
+	else
+		if b.wasCooling then
+			b.wasCooling = false
+			b.readyFlashUntil = osNow + 0.22
+		end
+		b.sweep.Visible = false
+		b.cdLabel.Visible = false
+		b.cdLabel.Position = b.origLabelPos
+		if b.stroke then
+			if osNow < b.readyFlashUntil then
+				b.stroke.Color = MATTE_GOLD
+				b.stroke.Thickness = 2.0
+			else
+				b.stroke.Color = b.baseStrokeColor
+				b.stroke.Thickness = b.baseStrokeThickness
+			end
+		end
+	end
+end
+
 local function stepVisuals()
 	local sNow = getServerNow()
 	local osNow = os.clock()
@@ -234,58 +305,16 @@ local function stepVisuals()
 			bindings[uid] = nil
 			continue
 		end
-		local entry = timers[uid]
-		local rem = if (not devExempt and entry) then math.max(0, entry.endServerTime - sNow) else 0
-		local inUse = (not devExempt and entry ~= nil and entry.isInUse == true)
+		updateSingleBinding(uid, b, sNow, osNow)
+	end
 
-		if inUse then
-			b.sweep.Visible = false
-			b.cdLabel.Visible = true
-			b.cdLabel.TextColor3 = MATTE_GOLD
-			b.cdLabel.Text = "ACTIVE"
-			b.cdLabel.Position = b.origLabelPos
-			if b.stroke then
-				b.stroke.Color = MATTE_GOLD
-				b.stroke.Thickness = math.max(b.baseStrokeThickness, 2.0)
-			end
-			b.wasCooling = false
-		elseif rem > 0 and entry then
-			b.wasCooling = true
-			local frac = if entry.totalDuration > 0 then math.clamp(rem / entry.totalDuration, 0, 1) else 0
-			b.sweep.Visible = true
-			b.sweep.Size = UDim2.fromScale(1, frac)
-			b.cdLabel.Visible = true
-			b.cdLabel.Text = string.format("%.1fs", rem)
-			if osNow < b.shakeUntil then
-				local ox = math.sin(osNow * 85) * 3
-				b.cdLabel.Position = UDim2.new(0.5, ox, 0.5, 0)
-				b.cdLabel.TextColor3 = MATTE_CRIMSON
-			else
-				b.cdLabel.Position = b.origLabelPos
-				b.cdLabel.TextColor3 = MATTE_TEXT
-			end
-			if b.stroke then
-				b.stroke.Color = b.baseStrokeColor
-				b.stroke.Thickness = b.baseStrokeThickness
-			end
-		else
-			if b.wasCooling then
-				b.wasCooling = false
-				b.readyFlashUntil = osNow + 0.22
-			end
-			b.sweep.Visible = false
-			b.cdLabel.Visible = false
-			b.cdLabel.Position = b.origLabelPos
-			if b.stroke then
-				if osNow < b.readyFlashUntil then
-					b.stroke.Color = MATTE_GOLD
-					b.stroke.Thickness = 2.0
-				else
-					b.stroke.Color = b.baseStrokeColor
-					b.stroke.Thickness = b.baseStrokeThickness
-				end
-			end
+	for i = #secondaryBindings, 1, -1 do
+		local rec = secondaryBindings[i]
+		if not rec.binding.btn.Parent then
+			table.remove(secondaryBindings, i)
+			continue
 		end
+		updateSingleBinding(rec.skillUid, rec.binding, sNow, osNow)
 	end
 end
 
@@ -379,6 +408,7 @@ function CooldownHUDController.destroy()
 		renderConn = nil
 	end
 	table.clear(bindings)
+	table.clear(secondaryBindings)
 end
 
 return CooldownHUDController

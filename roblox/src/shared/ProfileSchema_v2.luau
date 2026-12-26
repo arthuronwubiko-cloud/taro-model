@@ -4,6 +4,7 @@
 -- and Sea 3 (Astral Rim & Abyssal Crown: Lv 3,250-4,650) with JSON-safe string-keyed maps.
 
 local Workspace = game:GetService("Workspace")
+local GamepadComfortConfig = require(script.Parent:WaitForChild("GamepadComfortConfig"))
 
 export type GateRequirement = {
 	level: number,
@@ -88,6 +89,9 @@ export type HorizonFields = {
 	discoveredFruits: { [string]: boolean },
 	discoveredPathways: { [string]: boolean },
 	claimedCodexMilestones: { [string]: boolean },
+	controllerSkillMode: string,
+	controllerAssistMode: string,
+	hapticStrength: number,
 }
 
 export type UiThemeId = "VictorianTarotGold" | "HighContrastPvP"
@@ -203,6 +207,9 @@ function ProfileSchema_v2.createDefaultHorizonFields(): HorizonFields
 		discoveredFruits = {},
 		discoveredPathways = {},
 		claimedCodexMilestones = {},
+		controllerSkillMode = GamepadComfortConfig.DEFAULT_SKILL_MODE,
+		controllerAssistMode = GamepadComfortConfig.DEFAULT_ASSIST_MODE,
+		hapticStrength = GamepadComfortConfig.DEFAULT_HAPTIC_STRENGTH,
 	}
 end
 
@@ -576,6 +583,9 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 	target.discoveredFruits = copyBoolMap(raw.discoveredFruits, {})
 	target.discoveredPathways = copyBoolMap(raw.discoveredPathways, {})
 	target.claimedCodexMilestones = copyBoolMap(raw.claimedCodexMilestones, {})
+	target.controllerSkillMode = GamepadComfortConfig.sanitizeSkillMode(raw.controllerSkillMode)
+	target.controllerAssistMode = GamepadComfortConfig.sanitizeAssistMode(raw.controllerAssistMode)
+	target.hapticStrength = GamepadComfortConfig.sanitizeHapticStrength(raw.hapticStrength)
 end
 
 function ProfileSchema_v2.getSea(seaId: number): SeaDef

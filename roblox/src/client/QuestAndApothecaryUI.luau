@@ -319,6 +319,10 @@ function QuestAndApothecaryUI.renderQuestGiverModal(
 			end
 		)
 		btn.Position = UDim2.new(1, -110, 0.5, -22)
+		if isRec and unlocked then
+			btn.Name = "AcceptRecommendedBtn"
+			btn:SetAttribute("GamepadPrimaryAction", true)
+		end
 	end
 end
 
@@ -359,6 +363,8 @@ function QuestAndApothecaryUI.renderPathwaySanctumModal(
 			Remotes.getEvent("PathwayAction"):FireServer({ action = "Initiate" })
 		end)
 		initBtn.Position = UDim2.fromOffset(10, 44)
+		initBtn.Name = "AwakenPathwayBtn"
+		initBtn:SetAttribute("GamepadPrimaryAction", true)
 	else
 		local btnV = makeButton(dalyCard, string.format("REROLL (%d V|)", rerollV), UDim2.new(0.49, -12, 0, 44), Color3.fromRGB(78, 148, 214), Color3.fromRGB(214, 214, 216), 12, function()
 			Remotes.getEvent("PathwayAction"):FireServer({ action = "RollGacha", currency = "Verits" })
@@ -560,12 +566,19 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 				recipe.veritCost, recipe.tarotCost
 			), UDim2.new(1, -8, 0, 74), 11, Color3.fromRGB(198, 208, 216), false)
 
-			makeButton(sc, string.format("CONCOCT SEQUENCE %d POTION", targetSeq), UDim2.new(1, -8, 0, 44), Color3.fromRGB(58, 168, 152), Color3.fromRGB(214, 214, 216), 13, function()
+			local brewBtn = makeButton(sc, string.format("CONCOCT SEQUENCE %d POTION", targetSeq), UDim2.new(1, -8, 0, 44), Color3.fromRGB(58, 168, 152), Color3.fromRGB(214, 214, 216), 13, function()
 				Remotes.getEvent("AlchemyAction"):FireServer({ action = "BrewPotion" })
 			end)
-			makeButton(sc, string.format("DRINK POTION & ASCEND (%d IN VAULT)", ownedVials), UDim2.new(1, -8, 0, 44), if ownedVials > 0 then Color3.fromRGB(204, 152, 48) else Color3.fromRGB(58, 62, 74), Color3.fromRGB(214, 214, 216), 13, function()
+			brewBtn.Name = "BrewPotionBtn"
+			local drinkBtn = makeButton(sc, string.format("DRINK POTION & ASCEND (%d IN VAULT)", ownedVials), UDim2.new(1, -8, 0, 44), if ownedVials > 0 then Color3.fromRGB(204, 152, 48) else Color3.fromRGB(58, 62, 74), Color3.fromRGB(214, 214, 216), 13, function()
 				Remotes.getEvent("AlchemyAction"):FireServer({ action = "DrinkPotion" })
 			end)
+			drinkBtn.Name = "DrinkPotionBtn"
+			if ownedVials > 0 then
+				drinkBtn:SetAttribute("GamepadPrimaryAction", true)
+			else
+				brewBtn:SetAttribute("GamepadPrimaryAction", true)
+			end
 		end
 
 	elseif activeApothecaryTab == 2 then

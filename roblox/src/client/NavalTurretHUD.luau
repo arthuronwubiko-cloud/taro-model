@@ -20,6 +20,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local NavalVesselRegistry = require(Shared:WaitForChild("NavalVesselRegistry"))
 local SeaWeatherConfig = require(Shared:WaitForChild("SeaWeatherConfig"))
+local GamepadComfortConfig = require(Shared:WaitForChild("GamepadComfortConfig"))
 
 local NavalTurretHUD = {}
 
@@ -47,6 +48,7 @@ local fireBtn: TextButton? = nil
 local repairBtn: TextButton? = nil
 local slipBtn: TextButton? = nil
 local weatherLbl: TextLabel? = nil
+local cruiseBadge: TextLabel? = nil
 
 local arcAtt0: Attachment? = nil
 local arcAtt1: Attachment? = nil
@@ -246,9 +248,28 @@ local function getAimDirection(): Vector3
 	return Vector3.new(0, 0, -1)
 end
 
-local function fireSalvo()
+local function fireSalvo(explicitSideFilter: string?)
 	if not seatedBoat then return end
-	Remotes.getEvent("NavalAction"):FireServer({ action = "FireSalvo", aimDir = getAimDirection() })
+	local aimDir = getAimDirection()
+	local sideFilter = explicitSideFilter
+	if not sideFilter and seatedBoat.PrimaryPart then
+		local isGp = false
+		pcall(function()
+			local pref = (UserInputService :: any).PreferredInput
+			if pref == (Enum :: any).PreferredInput.Gamepad then
+				isGp = true
+			end
+		end)
+		if isGp then
+			local hullCF = seatedBoat.PrimaryPart.CFrame
+			sideFilter = GamepadComfortConfig.resolveCameraSideFilter(hullCF.LookVector, hullCF.RightVector, aimDir)
+		end
+	end
+	Remotes.getEvent("NavalAction"):FireServer({
+		action = "FireSalvo",
+		aimDir = aimDir,
+		sideFilter = sideFilter,
+	})
 end
 
 local function cycleAmmo()
@@ -261,6 +282,31 @@ end
 
 local function requestPhaseSlip()
 	Remotes.getEvent("NavalAction"):FireServer({ action = "ActivatePhaseSlip" })
+end
+
+local function toggleCruise()
+	if not seatedBoat then return end
+	local cur = tonumber(seatedBoat:GetAttribute("CruiseThrottle")) or 0
+	local nextMode = GamepadComfortConfig.nextCruiseMode(cur)
+	Remotes.getEvent("NavalAction"):FireServer({ action = "SetCruiseMode", mode = nextMode })
+end
+
+local function firePortSalvo()
+	fireSalvo("Port")
+end
+
+local function fireStarboardSalvo()
+	fireSalvo("Starboard")
+end
+
+local function dismountHelm()
+	local lp = Players.LocalPlayer
+	local char = lp and lp.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum and hum.SeatPart then
+		hum.Sit = false
+		hum.Jump = true
+	end
 end
 
 local function ensureArcPreview()
@@ -345,7 +391,9 @@ local function bindContextualInputs(active: boolean)
 					mbFire.UIButton = fireBtn
 					mbFire.Parent = fireAct
 				end
-				fireAct.Pressed:Connect(fireSalvo)
+				fireAct.Pressed:Connect(function()
+					fireSalvo(nil)
+				end)
 				fireAct.Parent = ic
 
 				local ammoAct = Instance.new("InputAction")
@@ -354,7 +402,7 @@ local function bindContextualInputs(active: boolean)
 				kbAmmo.KeyCode = Enum.KeyCode.E
 				kbAmmo.Parent = ammoAct
 				local gpAmmo = Instance.new("InputBinding")
-				gpAmmo.KeyCode = Enum.KeyCode.ButtonY
+				gpAmmo.KeyCode = Enum.KeyCode.ButtonX
 				gpAmmo.Parent = ammoAct
 				if ammoBtn then
 					local mbAmmo = Instance.new("InputBinding")
@@ -370,7 +418,7 @@ local function bindContextualInputs(active: boolean)
 				kbRep.KeyCode = Enum.KeyCode.G
 				kbRep.Parent = repAct
 				local gpRep = Instance.new("InputBinding")
-				gpRep.KeyCode = Enum.KeyCode.ButtonX
+				gpRep.KeyCode = Enum.KeyCode.DPadDown
 				gpRep.Parent = repAct
 				if repairBtn then
 					local mbRep = Instance.new("InputBinding")
@@ -386,7 +434,7 @@ local function bindContextualInputs(active: boolean)
 				kbSlip.KeyCode = Enum.KeyCode.Z
 				kbSlip.Parent = slipAct
 				local gpSlip = Instance.new("InputBinding")
-				gpSlip.KeyCode = Enum.KeyCode.ButtonL1
+				gpSlip.KeyCode = Enum.KeyCode.DPadUp
 				gpSlip.Parent = slipAct
 				if slipBtn then
 					local mbSlip = Instance.new("InputBinding")
@@ -395,6 +443,45 @@ local function bindContextualInputs(active: boolean)
 				end
 				slipAct.Pressed:Connect(requestPhaseSlip)
 				slipAct.Parent = ic
+
+				local cruiseAct = Instance.new("InputAction")
+				cruiseAct.Name = "NavalCruiseToggle"
+				local gpCruise = Instance.new("InputBinding")
+				gpCruise.KeyCode = Enum.KeyCode.ButtonL3
+				gpCruise.Parent = cruiseAct
+				cruiseAct.Pressed:Connect(toggleCruise)
+				cruiseAct.Parent = ic
+
+				local portAct = Instance.new("InputAction")
+				portAct.Name = "NavalPortSalvo"
+				local gpPort = Instance.new("InputBinding")
+				gpPort.KeyCode = Enum.KeyCode.ButtonL1
+				gpPort.Parent = portAct
+				portAct.Pressed:Connect(firePortSalvo)
+				portAct.Parent = ic
+
+				local stbdAct = Instance.new("InputAction")
+				stbdAct.Name = "NavalStarboardSalvo"
+				local gpStbd = Instance.new("InputBinding")
+				gpStbd.KeyCode = Enum.KeyCode.ButtonR1
+				gpStbd.Parent = stbdAct
+				stbdAct.Pressed:Connect(fireStarboardSalvo)
+				stbdAct.Parent = ic
+
+				local dismountAct = Instance.new("InputAction")
+				dismountAct.Name = "NavalDismount"
+				local gpDismount = Instance.new("InputBinding")
+				gpDismount.KeyCode = Enum.KeyCode.ButtonY
+				gpDismount.Parent = dismountAct
+				dismountAct.Pressed:Connect(dismountHelm)
+				dismountAct.Parent = ic
+
+				local sinkJumpAct = Instance.new("InputAction")
+				sinkJumpAct.Name = "NavalSinkJump"
+				local gpSinkJump = Instance.new("InputBinding")
+				gpSinkJump.KeyCode = Enum.KeyCode.ButtonA
+				gpSinkJump.Parent = sinkJumpAct
+				sinkJumpAct.Parent = ic
 
 				local icAny: any = ic
 				icAny.Enabled = true
@@ -587,6 +674,23 @@ local function buildGui()
 	wLbl.Text = "Danger 0 · Calm Seas"
 	wLbl.Parent = pf
 
+	local cBadge = Instance.new("TextLabel")
+	cBadge.Name = "CruiseBadge"
+	cBadge.AnchorPoint = Vector2.new(1, 0)
+	cBadge.Position = UDim2.new(1, -8, 0, 6)
+	cBadge.Size = UDim2.fromOffset(92, 18)
+	cBadge.BackgroundColor3 = Color3.fromRGB(22, 34, 48)
+	cBadge.BorderSizePixel = 0
+	cBadge.Font = Enum.Font.GothamBlack
+	cBadge.TextSize = 9
+	cBadge.TextColor3 = Color3.fromRGB(214, 178, 72)
+	cBadge.TextStrokeTransparency = 1
+	cBadge.Text = "CRUISE: FULL"
+	cBadge.Visible = false
+	cBadge.Parent = pf
+	styleCorner(cBadge, 4)
+	styleBorder(cBadge, Color3.fromRGB(214, 178, 72), 1.2)
+
 	local fBtn = makeBtn(pf, "FireBtn", "[F] SALVO", UDim2.fromOffset(8, 94), UDim2.fromOffset(70, 44), Color3.fromRGB(132, 48, 42), Color3.fromRGB(216, 208, 198))
 	local aBtn = makeBtn(pf, "AmmoBtn", "[E] IRON", UDim2.fromOffset(82, 94), UDim2.fromOffset(66, 44), Color3.fromRGB(48, 62, 82), Color3.fromRGB(206, 212, 216))
 	local rBtn = makeBtn(pf, "RepairBtn", "[G] 0 V| FIX", UDim2.fromOffset(152, 94), UDim2.fromOffset(78, 44), Color3.fromRGB(42, 88, 62), Color3.fromRGB(206, 216, 208))
@@ -605,6 +709,7 @@ local function buildGui()
 	repairBtn = rBtn
 	slipBtn = sBtn
 	weatherLbl = wLbl
+	cruiseBadge = cBadge
 
 	applyHelmLayout()
 	local cam = Workspace.CurrentCamera
@@ -746,6 +851,15 @@ function NavalTurretHUD.init()
 			if slipBtn then
 				slipBtn.Visible = true
 				slipBtn.BackgroundTransparency = if vessel.hasPhaseSlip then 0 else 0.45
+			end
+			if cruiseBadge then
+				local cruiseVal = tonumber(seatedBoat:GetAttribute("CruiseThrottle")) or 0
+				if cruiseVal > 0.05 then
+					cruiseBadge.Visible = true
+					cruiseBadge.Text = if cruiseVal >= 0.75 then "CRUISE: FULL" else "CRUISE: HALF"
+				else
+					cruiseBadge.Visible = false
+				end
 			end
 
 			-- Update parabolic Beam aiming arc for armed vessels

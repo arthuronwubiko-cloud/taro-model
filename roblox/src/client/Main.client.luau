@@ -16,6 +16,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local CooldownConfig = require(Shared:WaitForChild("CooldownConfig"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
+local GamepadComfortConfig = require(Shared:WaitForChild("GamepadComfortConfig"))
+local TarosInputRegistry = require(Shared:WaitForChild("TarosInputRegistry"))
 local Islands = require(Shared:WaitForChild("Islands"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Fruits = Shared:WaitForChild("Fruits")
@@ -27,6 +29,9 @@ local HudAndMenus = require(script.Parent:WaitForChild("HudAndMenus"))
 local ChatAndOverheadTitleController = require(script.Parent:WaitForChild("ChatAndOverheadTitleController"))
 local NavalTurretHUD = require(script.Parent:WaitForChild("NavalTurretHUD"))
 local SocialAndCodexUI = require(script.Parent:WaitForChild("SocialAndCodexUI"))
+local GamepadSmartAssist = require(script.Parent:WaitForChild("GamepadSmartAssist"))
+local EasyGamepadUINavigator = require(script.Parent:WaitForChild("EasyGamepadUINavigator"))
+local EasyGamepadController = require(script.Parent:WaitForChild("EasyGamepadController"))
 
 local player = Players.LocalPlayer
 local combatEvent = Remotes.getEvent("CombatAction")
@@ -51,33 +56,10 @@ local function canDispatchInputKey(key: string): boolean
 	return true
 end
 
--- Flat sibling 2026 InputContext hierarchy (1000 CoreHud, 2000 CoreCombat, 2500 Naval in NavalTurretHUD, 3000 Menu, 5000 Stasis)
+-- Flat sibling 2026 InputContext hierarchy (1000 CoreHud, 2000 CoreCombat, 2200 SkillPalette, 2500 Naval in NavalTurretHUD, 3000 Menu, 5000 Stasis)
 local inputContextsFolder: Folder? = nil
 local function ensureFlatInputContexts()
-	if inputContextsFolder then
-		return
-	end
-	pcall(function()
-		local pg = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 3)
-		if not pg then return end
-		local folder = Instance.new("Folder")
-		folder.Name = "TarosInputContexts"
-		folder.Parent = pg
-		inputContextsFolder = folder
-		for _, spec in ipairs({
-			{ name = "CoreHudInputContext", priority = 1000, sink = false },
-			{ name = "CoreCombatInputContext", priority = 2000, sink = false },
-			{ name = "MenuInputContext", priority = 3000, sink = true },
-			{ name = "StasisInputContext", priority = 5000, sink = true },
-		}) do
-			local ic = Instance.new("InputContext")
-			ic.Name = spec.name
-			ic.Priority = spec.priority
-			ic.Sink = spec.sink
-			ic.Enabled = (spec.priority <= 2000)
-			ic.Parent = folder
-		end
-	end)
+	inputContextsFolder = TarosInputRegistry.ensureContexts()
 end
 task.defer(ensureFlatInputContexts)
 ensureFlatInputContexts()
@@ -185,6 +167,19 @@ do
 	end
 end
 
+GamepadSmartAssist.init()
+GamepadSmartAssist.setGrappleController(grappleControllerRef)
+EasyGamepadUINavigator.init({
+	cycleMenuTab = HudAndMenus.cycleMenuTab,
+	cycleSubTab = HudAndMenus.cycleModalSubTab,
+	closeModal = HudAndMenus.closeModal,
+})
+HudAndMenus.setControllerSettingsCallback(function(sm: string, am: string, hs: number)
+	EasyGamepadController.setSkillMode(sm)
+	GamepadSmartAssist.setAssistMode(am)
+	VfxController.setHapticStrength(hs)
+end)
+
 -- Remote listeners
 Remotes.getEvent("StateSync").OnClientEvent:Connect(function(state)
 	HudAndMenus.updateState(state)
@@ -216,8 +211,21 @@ Remotes.getEvent("StateSync").OnClientEvent:Connect(function(state)
 		if typeof(state.devTrueStunRemaining) == "number" then
 			setStasisInputSink(state.devTrueStunRemaining > 0)
 		end
-		if typeof(state.profile) == "table" then
-			local p = state.profile
+		local pTbl = if typeof(state.profile) == "table" then state.profile else nil
+		if state.controllerSkillMode ~= nil or (pTbl and pTbl.controllerSkillMode ~= nil) then
+			local rawSm = if state.controllerSkillMode ~= nil then state.controllerSkillMode else pTbl.controllerSkillMode
+			EasyGamepadController.setSkillMode(GamepadComfortConfig.sanitizeSkillMode(rawSm))
+		end
+		if state.controllerAssistMode ~= nil or (pTbl and pTbl.controllerAssistMode ~= nil) then
+			local rawAm = if state.controllerAssistMode ~= nil then state.controllerAssistMode else pTbl.controllerAssistMode
+			GamepadSmartAssist.setAssistMode(GamepadComfortConfig.sanitizeAssistMode(rawAm))
+		end
+		if state.hapticStrength ~= nil or (pTbl and pTbl.hapticStrength ~= nil) then
+			local rawHs = if state.hapticStrength ~= nil then state.hapticStrength else pTbl.hapticStrength
+			VfxController.setHapticStrength(GamepadComfortConfig.sanitizeHapticStrength(rawHs))
+		end
+		if pTbl then
+			local p = pTbl
 			if typeof(p.ownedGrapple) == "boolean" then
 				player:SetAttribute("OwnedGrapple", p.ownedGrapple)
 			end
@@ -239,6 +247,9 @@ Remotes.getEvent("StateSync").OnClientEvent:Connect(function(state)
 			localActivePathwayId = if typeof(p.activePathwayId) == "string" and p.activePathwayId ~= ""
 				then p.activePathwayId
 				else "none"
+		end
+		if pTbl or typeof(state.activeHotbarSlot) == "number" then
+			EasyGamepadController.updateSkillLabels()
 		end
 	end
 end)
@@ -291,6 +302,12 @@ Remotes.getEvent("CombatFeedback").OnClientEvent:Connect(function(payload)
 		elseif payload.kind == "BufferedStun" then
 			local dur = tonumber(payload.duration) or CombatConfig.BUFFERED_STUN_SEC
 			localStunUntil = math.max(localStunUntil, os.clock() + dur)
+			EasyGamepadController.setBufferedCounterKey(payload.bufferedCounterKey or payload.skillKey or payload.key, dur)
+		elseif payload.kind == "CounterQueued" then
+			local dur = tonumber(payload.duration) or CombatConfig.BUFFERED_STUN_SEC
+			EasyGamepadController.setBufferedCounterKey(payload.bufferedCounterKey or payload.skillKey or payload.key, dur)
+		elseif payload.kind == "BufferCleared" then
+			EasyGamepadController.setBufferedCounterKey(nil, 0)
 		elseif payload.kind == "BufferRejected" then
 			HudAndMenus.showToast(string.format("[%s] STILL ON COOLDOWN (%.1fs)", tostring(payload.key or "SKILL"), tonumber(payload.remaining) or 0), Color3.fromRGB(214, 72, 76))
 		end
@@ -380,6 +397,129 @@ local function hasActiveZoanFruit(): boolean
 	local fDef = DevilFruitRegistry.get(activeFruit)
 	return fDef ~= nil and fDef.family == "Zoan"
 end
+
+local function activeItemIdForSlot(): string
+	if localEquippedSlot == 1 then
+		return localActiveStyleId
+	elseif localEquippedSlot == 2 then
+		return localActiveFruitId or "none"
+	elseif localEquippedSlot == 3 then
+		return localEquippedWeaponId
+	end
+	return localActivePathwayId
+end
+
+EasyGamepadController.init({
+	getSkillSlots = HudAndMenus.getCurrentSkillSlots,
+	onM1 = function(aimPos: Vector3?)
+		if localEquippedSlot == 3 then
+			combatEvent:FireServer({ action = "Melee", targetPos = aimPos or getCrosshairAimPos(220) })
+		else
+			combatEvent:FireServer({ action = "Melee" })
+		end
+	end,
+	onSkillBegin = function(key: string, aimPos: Vector3?)
+		local isGrapple = localEquippedSlot == 3
+			and ((grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped())
+				or player:GetAttribute("EquippedWeapon") == "tingen_harbor_grapple")
+		if isGrapple and (key == "Z" or key == "X") then
+			if grappleControllerRef and type(grappleControllerRef.triggerMobile) == "function" then
+				grappleControllerRef.triggerMobile(key :: any)
+			end
+			return
+		end
+		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
+		if not CooldownHUDController.canAttemptUse(CooldownConfig.forSlotSkill(localEquippedSlot, activeItemIdForSlot(), key), stunArg) then
+			return
+		end
+		combatEvent:FireServer({ action = "SkillBegin", key = key, targetPos = aimPos or getCrosshairAimPos(320) })
+	end,
+	onSkillEnd = function(key: string, aimPos: Vector3?)
+		local isGrapple = localEquippedSlot == 3
+			and ((grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped())
+				or player:GetAttribute("EquippedWeapon") == "tingen_harbor_grapple")
+		if isGrapple and (key == "Z" or key == "X") then
+			return
+		end
+		combatEvent:FireServer({ action = "Skill", key = key, targetPos = aimPos or getCrosshairAimPos(320) })
+	end,
+	onDash = performDodgeDash,
+	onParry = function()
+		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
+		if not CooldownHUDController.canAttemptUse("Footwork_Parry", stunArg) then return end
+		combatEvent:FireServer({ action = "Parry" })
+	end,
+	onBlockStart = function()
+		if not blockHeld then
+			blockHeld = true
+			combatEvent:FireServer({ action = "BlockStart" })
+		end
+	end,
+	onBlockEnd = stopBlockIfHeld,
+	onSprintStart = function()
+		if not sprintHeld then
+			sprintHeld = true
+			combatEvent:FireServer({ action = "SprintStart" })
+		end
+	end,
+	onSprintEnd = stopSprintIfHeld,
+	onFlashStep = function(aimPos: Vector3?)
+		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
+		if not CooldownHUDController.canAttemptUse("Footwork_FlashStep", stunArg) then return end
+		local ch = player.Character
+		local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
+		local cam = Workspace.CurrentCamera
+		local targetPos = aimPos
+		if not targetPos and hrp and hrp:IsA("BasePart") and cam then
+			targetPos = hrp.Position + cam.CFrame.LookVector * 65
+		end
+		if targetPos then
+			Remotes.getEvent("FeatureAction"):FireServer({ action = "FlashStep", targetPos = targetPos })
+		end
+	end,
+	onCycleSlot = function(dir: number)
+		local step = if dir >= 0 then 1 else -1
+		local nextSlot = ((localEquippedSlot - 1 + step) % 4) + 1
+		localEquippedSlot = nextSlot
+		combatEvent:FireServer({ action = "SelectHotbar", slot = nextSlot })
+	end,
+	onToggleBuso = function()
+		VfxController.playFoley("HakiHum")
+		combatEvent:FireServer({ action = "ToggleBuso" })
+	end,
+	onToggleZoan = function()
+		if hasActiveZoanFruit() and CooldownHUDController.canAttemptUse("Footwork_ZoanTransform", nil) then
+			Remotes.getEvent("FeatureAction"):FireServer({ action = "ToggleZoanForm" })
+		end
+	end,
+	onToggleInstinct = function()
+		VfxController.playFoley("HakiHum")
+		combatEvent:FireServer({ action = "ToggleInstinct" })
+	end,
+	onRaceActive = function()
+		if CooldownHUDController.canAttemptUse("Footwork_RaceActive", nil) then
+			Remotes.getEvent("FeatureAction"):FireServer({ action = "RaceActive" })
+		end
+	end,
+	onToggleJourneyMap = function()
+		stopSprintIfHeld()
+		stopBlockIfHeld()
+		HudAndMenus.openModal("JourneyMap")
+	end,
+	onRepeatOrMenu = function()
+		if HudAndMenus.isRepeatQuestAvailable() then
+			HudAndMenus.triggerRepeatQuest()
+		else
+			HudAndMenus.toggleMenuDrawer()
+		end
+	end,
+	onPreferredInputChanged = HudAndMenus.setGamepadSkillHudVisible,
+	grappleController = grappleControllerRef,
+	smartAssist = GamepadSmartAssist,
+	uiNavigator = EasyGamepadUINavigator,
+	cooldownHud = CooldownHUDController,
+	vfxController = VfxController,
+})
 
 -- Keyboard & Mouse Input Handling
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)

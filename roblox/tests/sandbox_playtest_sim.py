@@ -403,6 +403,7 @@ def _build_luau_playtest_bundle() -> str:
         ("TingenHarborGrapple", SHARED_DIR / "TingenHarborGrapple.luau"),
         ("AccessoriesAndPassives", SHARED_DIR / "AccessoriesAndPassives.luau"),
         ("TitleRegistry", SHARED_DIR / "TitleRegistry.luau"),
+        ("GamepadComfortConfig", SHARED_DIR / "GamepadComfortConfig.luau"),
         ("ProfileSchema_v2", SHARED_DIR / "ProfileSchema_v2.luau"),
         ("MasteryConfig", SHARED_DIR / "MasteryConfig.luau"),
         ("CombatStyleRegistry", SHARED_DIR / "CombatStyleRegistry.luau"),

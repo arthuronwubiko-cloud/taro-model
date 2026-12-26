@@ -33,6 +33,7 @@ local RaceRegistry = require(Shared:WaitForChild("RaceRegistry"))
 local SealedArtifactRegistry = require(Shared:WaitForChild("SealedArtifactRegistry"))
 local CooldownConfig = require(Shared:WaitForChild("CooldownConfig"))
 local CooldownCalculator = require(Shared:WaitForChild("CooldownCalculator"))
+local GamepadComfortConfig = require(Shared:WaitForChild("GamepadComfortConfig"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
@@ -2559,6 +2560,15 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		end
 		if typeof(payload.uiTheme) == "string" then
 			p.uiTheme = ProfileSchema_v2.sanitizeUiTheme(payload.uiTheme)
+		end
+		if payload.controllerSkillMode ~= nil then
+			p.controllerSkillMode = GamepadComfortConfig.sanitizeSkillMode(payload.controllerSkillMode)
+		end
+		if payload.controllerAssistMode ~= nil then
+			p.controllerAssistMode = GamepadComfortConfig.sanitizeAssistMode(payload.controllerAssistMode)
+		end
+		if payload.hapticStrength ~= nil then
+			p.hapticStrength = GamepadComfortConfig.sanitizeHapticStrength(payload.hapticStrength)
 		end
 		session.dirty = true
 		PlayerDataService.syncClient(player)
