@@ -14,15 +14,26 @@ Verifies:
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+def _resolve_bin(env_var: str, exe_name: str, fallback: str) -> Path:
+    env_val = os.environ.get(env_var)
+    if env_val:
+        return Path(env_val)
+    found = shutil.which(exe_name)
+    if found:
+        return Path(found)
+    return Path(fallback)
+
 ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = ROOT.parent
 SRC = ROOT / "src"
-LUAC = Path("/tmp/luau_bin/luau-compile")
+LUAC = _resolve_bin("LUAU_COMPILE_BIN", "luau-compile", "/tmp/luau_bin/luau-compile")
 
 passed = 0
 failed = 0

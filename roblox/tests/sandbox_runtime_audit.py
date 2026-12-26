@@ -13,15 +13,25 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
 
+def _resolve_bin(env_var: str, exe_name: str, fallback: str) -> Path:
+    env_val = os.environ.get(env_var)
+    if env_val:
+        return Path(env_val)
+    found = shutil.which(exe_name)
+    if found:
+        return Path(found)
+    return Path(fallback)
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ROBLOX_ROOT = REPO_ROOT / "roblox"
 SRC_ROOT = ROBLOX_ROOT / "src"
-LUAC_BIN = Path("/tmp/luau_bin/luau-compile")
+LUAC_BIN = _resolve_bin("LUAU_COMPILE_BIN", "luau-compile", "/tmp/luau_bin/luau-compile")
 DEFAULT_PROJECT_JSON = ROBLOX_ROOT / "default.project.json"
 
 CHECKS_PASSED = 0

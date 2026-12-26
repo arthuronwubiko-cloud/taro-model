@@ -5,17 +5,28 @@ Zero modifications to roblox/src/.
 """
 from __future__ import annotations
 
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+
+def _resolve_bin(env_var: str, exe_name: str, fallback: str) -> pathlib.Path:
+    env_val = os.environ.get(env_var)
+    if env_val:
+        return pathlib.Path(env_val)
+    found = shutil.which(exe_name)
+    if found:
+        return pathlib.Path(found)
+    return pathlib.Path(fallback)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC_SHARED = ROOT / "src" / "shared"
 SRC_TRADING = ROOT / "src" / "server" / "TradingService.luau"
 TEST_FILE = ROOT / "tests" / "sandbox_mechanics_test.luau"
-LUAU_BIN = pathlib.Path("/tmp/luau_bin/luau")
+LUAU_BIN = _resolve_bin("LUAU_BIN", "luau", "/tmp/luau_bin/luau")
 
 MODULE_MAP = {
     "StatConfig": SRC_SHARED / "StatConfig.luau",

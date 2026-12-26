@@ -26,17 +26,28 @@ Verifies:
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
+def _resolve_bin(env_var: str, exe_name: str, fallback: str) -> pathlib.Path:
+    env_val = os.environ.get(env_var)
+    if env_val:
+        return pathlib.Path(env_val)
+    found = shutil.which(exe_name)
+    if found:
+        return pathlib.Path(found)
+    return pathlib.Path(fallback)
+
 TESTS_DIR = pathlib.Path(__file__).resolve().parent
 ROBLOX_ROOT = TESTS_DIR.parent
 SRC_ROOT = ROBLOX_ROOT / "src"
-LUAU_BIN = pathlib.Path("/tmp/luau_bin/luau")
-LUAC_BIN = pathlib.Path("/tmp/luau_bin/luau-compile")
+LUAU_BIN = _resolve_bin("LUAU_BIN", "luau", "/tmp/luau_bin/luau")
+LUAC_BIN = _resolve_bin("LUAU_COMPILE_BIN", "luau-compile", "/tmp/luau_bin/luau-compile")
 
 passed = 0
 failed = 0

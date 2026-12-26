@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,12 +32,21 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
+def _resolve_bin(env_var: str, exe_name: str, fallback: str) -> Path:
+    env_val = os.environ.get(env_var)
+    if env_val:
+        return Path(env_val)
+    found = shutil.which(exe_name)
+    if found:
+        return Path(found)
+    return Path(fallback)
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC_DIR = REPO_ROOT / "roblox" / "src"
 CLIENT_DIR = SRC_DIR / "client"
 SERVER_DIR = SRC_DIR / "server"
 SHARED_DIR = SRC_DIR / "shared"
-LUAU_BIN = Path("/tmp/luau_bin/luau")
+LUAU_BIN = _resolve_bin("LUAU_BIN", "luau", "/tmp/luau_bin/luau")
 
 
 # ---------------------------------------------------------------------------

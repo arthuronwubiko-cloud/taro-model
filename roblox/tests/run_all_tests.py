@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""
+run_all_tests.py — One-Command Local Terminal Test Runner for Legends of the Taros (Roblox/Luau).
+
+Verifies `luau` and `luau-compile` availability (via LUAU_BIN / LUAU_COMPILE_BIN env vars,
+system PATH, or /tmp/luau_bin fallback), then runs all 8 verification suites from the repo root.
+
+Usage:
+    python3 roblox/tests/run_all_tests.py          # Run all 8 full suites
+    python3 roblox/tests/run_all_tests.py --fast   # Run 7 suites (skips duplicate E2E inside M5 boot test)
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+TESTS_DIR = Path(__file__).resolve().parent
+ROBLOX_ROOT = TESTS_DIR.parent
+REPO_ROOT = ROBLOX_ROOT.parent
+
+
+def _resolve_bin(env_var: str, exe_name: str, fallback: str) -> Path:
+    env_val = os.environ.get(env_var)
+    if env_val:
+        return Path(env_val)
+    found = shutil.which(exe_name)
+    if found:
+        return Path(found)
+    return Path(fallback)
+
+
+def check_luau_tools() -> tuple[Path, Path] | None:
+    luau_bin = _resolve_bin("LUAU_BIN", "luau", "/tmp/luau_bin/luau")
+    luac_bin = _resolve_bin("LUAU_COMPILE_BIN", "luau-compile", "/tmp/luau_bin/luau-compile")
+    missing = []
+    if not luau_bin.exists():
+        missing.append(("luau", "LUAU_BIN", luau_bin))
+    if not luac_bin.exists():
+        missing.append(("luau-compile", "LUAU_COMPILE_BIN", luac_bin))
+    if not missing:
+        return luau_bin, luac_bin
+
+    print("ERROR: Missing required Luau CLI binaries:", file=sys.stderr)
+    for name, env_var, resolved in missing:
+        print(f"  - {name} (set {env_var} or add to PATH; checked: {resolved})", file=sys.stderr)
+    print(
+        "\nInstall Luau CLI from https://github.com/luau-lang/luau/releases:\n"
+        "  macOS (Homebrew):  brew install luau\n"
+        "  macOS/Linux:       Extract luau + luau-compile to a folder on PATH (or /tmp/luau_bin)\n"
+        "  Windows (PowerShell): Download luau-windows.zip, extract, then set:\n"
+        '    $env:LUAU_BIN = "C:\\path\\to\\luau.exe"\n'
+        '    $env:LUAU_COMPILE_BIN = "C:\\path\\to\\luau-compile.exe"',
+        file=sys.stderr,
+    )
+    return None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run Legends of the Taros Roblox verification suites.")
+    parser.add_argument(
+        "--fast",
+        action="store_true",
+        help="Skip test_boot_and_all_islands.py (which re-runs run_e2e.py --all internally).",
+    )
+    args = parser.parse_args()
+
+    resolved = check_luau_tools()
+    if resolved is None:
+        return 2
+    luau_bin, luac_bin = resolved
+    print(f"Using luau:         {luau_bin}")
+    print(f"Using luau-compile: {luac_bin}")
+    print(f"Repository root:    {REPO_ROOT}\n")
+
+    suites: list[tuple[str, list[str]]] = [
+        ("1. Easy Gamepad UX", [sys.executable, str(TESTS_DIR / "test_easy_gamepad_ux.py")]),
+        ("2. Ability Cooldown Spec", [sys.executable, str(TESTS_DIR / "run_cooldown_spec.py")]),
+        ("3. Runtime Safety Audit", [sys.executable, str(TESTS_DIR / "sandbox_runtime_audit.py")]),
+        ("4. Playtest Contract & Beta Flows", [sys.executable, str(TESTS_DIR / "sandbox_playtest_sim.py")]),
+        ("5. Sandbox Mechanics", [sys.executable, str(TESTS_DIR / "run_sandbox_mechanics.py")]),
+        ("6. W1-W6 Sandboxes & UI/UX Audit", [sys.executable, str(TESTS_DIR / "sandbox" / "run_all_sandboxes.py")]),
+    ]
+    if not args.fast:
+        suites.append(("7. Boot & All-21-Islands Horizon", [sys.executable, str(TESTS_DIR / "test_boot_and_all_islands.py")]))
+    suites.append(("8. Opaque-Box E2E (Tiers 1-4)", [sys.executable, str(TESTS_DIR / "e2e" / "run_e2e.py"), "--all"]))
+
+    env = os.environ.copy()
+    env["LUAU_BIN"] = str(luau_bin)
+    env["LUAU_COMPILE_BIN"] = str(luac_bin)
+
+    results: list[tuple[str, int, float, str]] = []
+    overall_start = time.monotonic()
+
+    for label, cmd in suites:
+        print("=" * 72)
+        print(f"RUNNING: {label}")
+        print("=" * 72)
+        t0 = time.monotonic()
+        proc = subprocess.run(cmd, cwd=str(REPO_ROOT), env=env, capture_output=True, text=True)
+        elapsed = time.monotonic() - t0
+        out = (proc.stdout or "") + (proc.stderr or "")
+        tail_lines = [ln for ln in out.strip().splitlines() if ln.strip()][-6:]
+        summary_line = tail_lines[-1] if tail_lines else ""
+        if proc.returncode == 0:
+            print(f"  [PASS] {label} ({elapsed:.1f}s)")
+            for ln in tail_lines:
+                print(f"    {ln}")
+        else:
+            print(f"  [FAIL] {label} (rc={proc.returncode}, {elapsed:.1f}s)")
+            print(out)
+        results.append((label, proc.returncode, elapsed, summary_line))
+
+    total_elapsed = time.monotonic() - overall_start
+    passed_count = sum(1 for _, rc, _, _ in results if rc == 0)
+    failed_count = len(results) - passed_count
+
+    print("\n" + "=" * 72)
+    print(f"OVERALL SUMMARY: {passed_count}/{len(results)} suites passed ({total_elapsed:.1f}s total)")
+    print("=" * 72)
+    for label, rc, elapsed, _ in results:
+        status = "PASS" if rc == 0 else f"FAIL(rc={rc})"
+        print(f"  [{status:>10}] {label:<36} {elapsed:5.1f}s")
+
+    return 0 if failed_count == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

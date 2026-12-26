@@ -8,17 +8,28 @@ its own mocked Roblox globals inside /tmp/luau_bin/luau.
 """
 from __future__ import annotations
 
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
+def _resolve_bin(env_var: str, exe_name: str, fallback: str) -> pathlib.Path:
+    env_val = os.environ.get(env_var)
+    if env_val:
+        return pathlib.Path(env_val)
+    found = shutil.which(exe_name)
+    if found:
+        return pathlib.Path(found)
+    return pathlib.Path(fallback)
+
 SANDBOX_DIR = pathlib.Path(__file__).resolve().parent
 ROBLOX_ROOT = SANDBOX_DIR.parents[1]
 SRC_ROOT = ROBLOX_ROOT / "src"
-LUAU_BIN = pathlib.Path("/tmp/luau_bin/luau")
-LUAU_COMPILE = pathlib.Path("/tmp/luau_bin/luau-compile")
+LUAU_BIN = _resolve_bin("LUAU_BIN", "luau", "/tmp/luau_bin/luau")
+LUAU_COMPILE = _resolve_bin("LUAU_COMPILE_BIN", "luau-compile", "/tmp/luau_bin/luau-compile")
 
 DIRECTIVE_RE = re.compile(r"^\s*--!(?:strict|nonstrict|native|optimize[^\n]*)\s*\n", re.MULTILINE)
 
