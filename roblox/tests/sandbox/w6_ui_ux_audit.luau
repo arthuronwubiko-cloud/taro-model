@@ -1452,9 +1452,9 @@ local function auditTreeInvariants(surfaceLabel: string, rootGui: any, checkModa
 				glowViolations += 1
 				check(false, surfaceLabel .. " TextStrokeTransparency == 1", desc.Name .. " (" .. tostring(desc.Text) .. ")")
 			end
-			-- Matte ink check RGB <= 217 (ModalTitle is overwritten by M4-owned TarosStyleSheet VictorianTarotGold accent token)
+			-- Matte ink check RGB <= 217 across ALL text widgets including ModalTitle
 			local tc = desc.TextColor3
-			if desc.Name ~= "ModalTitle" and tc and (tc.R * 255 > 217.5 or tc.G * 255 > 217.5 or tc.B * 255 > 217.5) then
+			if tc and (tc.R * 255 > 217.5 or tc.G * 255 > 217.5 or tc.B * 255 > 217.5) then
 				matteViolations += 1
 				check(false, surfaceLabel .. " Matte-ink TextColor3 <= 217", desc.Name .. " " .. tostring(tc))
 			end

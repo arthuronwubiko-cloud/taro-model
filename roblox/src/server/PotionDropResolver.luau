@@ -91,10 +91,11 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 		profile.bossPotionPity[pityKey] = nil
 		local isMortal = (pid == nil)
 		local atSeaCeiling = (curSeq <= seaCeiling)
+		local alreadySurpassed = (not isMortal) and (targetSeq >= curSeq)
 		local potKey = if pid then PotionRegistry.getPotionKey(pid, targetSeq) else nil
 		local alreadyOwned = (potKey ~= nil and (profile.elixirVault[potKey] or 0) > 0)
 
-		if isMortal or atSeaCeiling or alreadyOwned then
+		if isMortal or atSeaCeiling or alreadySurpassed or alreadyOwned then
 			-- Zero-Waste Distilled Arcana Cache fallback (S1: 75-200, S2: 250-450, S3: 500-900 Tarots)
 			local fam = if pid then PathwaySanctumConfig.getFamilyForPathway(pid) else islandFamily
 			local cacheCharId = PotionRegistry.getCharReagentId(fam, seaCeiling)

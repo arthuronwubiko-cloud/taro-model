@@ -1302,7 +1302,8 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		local isPowerBomb = (not isGunShot) and (session.comboStep == CombatConfig.POWER_BOMB_STEP)
 		local pveBonusMult, pvpBonusMult = computeSplitDamageMults(player, session, hum, derived, isFruitOrPathway, slot, masteryKey, "M1", temperWeaponId)
 		local isCrit = isPowerBomb or (math.random() < (derived.critChance + pMods.critBonus))
-		local coreDmg = baseDmg * statMult * (if isPowerBomb then 1.55 else 1.0) * (if isCrit then derived.critDamageMult else 1.0)
+		local comboMult = if isGunShot then 1.0 else (CombatConfig.COMBO_MULTIPLIERS[session.comboStep] or 1.0)
+		local coreDmg = baseDmg * statMult * comboMult * (if isCrit then derived.critDamageMult else 1.0)
 		local dmg = coreDmg * pveBonusMult
 		local pvpDmg = coreDmg * pvpBonusMult
 
@@ -1499,6 +1500,14 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 				masteryKey = "weapon:" .. wpn.id
 				temperWeaponId = wpn.id
 				col = wpn.bladeColor
+				local reqWMas = if key == "Z" then (wpn.zMastery or 1) elseif key == "X" then (wpn.xMastery or 1) else 1
+				local curWMas = (session.profile.masteryArchive and session.profile.masteryArchive[masteryKey]) or 1
+				if (key == "Z" or key == "X") and curWMas < reqWMas then
+					sAny.activeCastingUid = nil
+					AbilityCooldownService.cancelUse(player, resolveSlotSkillUid(key))
+					PlayerDataService.notify(player, string.format("Need Mastery %d on %s for [%s]! (Current: %d)", reqWMas, wpn.name, key, curWMas), Color3.fromRGB(255, 168, 92))
+					return
+				end
 			end
 		elseif slot == 4 and session.profile.activePathwayId then
 			local p = PathwayRegistry.get(session.profile.activePathwayId)
@@ -1898,12 +1907,21 @@ Remotes.getEvent("FruitAction").OnServerEvent:Connect(function(player: Player, p
 			return
 		end
 		session.profile.verits -= cost
-		local f = DevilFruitRegistry.rollGacha()
+		local pAny = session.profile :: any
+		local f, nextR, nextL, nextM, pityHit = DevilFruitRegistry.rollGachaWithPity(
+			pAny.fruitGachaRarePity,
+			pAny.fruitGachaLegPity,
+			pAny.fruitGachaMythPity
+		)
+		pAny.fruitGachaRarePity = nextR
+		pAny.fruitGachaLegPity = nextL
+		pAny.fruitGachaMythPity = nextM
 		session.profile.fruitStorageBag[f.id] = (session.profile.fruitStorageBag[f.id] or 0) + 1
 		session.dirty = true
 		if f.rarity == "Mythical" then TitleService.unlock(player, session.profile :: any, "t075") end
 		if f.rarity == "Legendary" then TitleService.unlock(player, session.profile :: any, "t076") end
-		PlayerDataService.notify(player, string.format("FRUIT GACHA: [%s] %s stored in your Bag!", f.rarity, f.name), f.color)
+		local pTag = if pityHit then " [PITY!]" else ""
+		PlayerDataService.notify(player, string.format("FRUIT GACHA%s: [%s] %s stored in your Bag!", pTag, f.rarity, f.name), f.color)
 		PlayerDataService.syncClient(player)
 
 	elseif payload.action == "BuyStock" and typeof(payload.fruitId) == "string" then

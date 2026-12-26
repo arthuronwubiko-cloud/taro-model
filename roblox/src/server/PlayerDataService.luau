@@ -130,6 +130,9 @@ export type PlayerProfile = {
 	ownedArtifacts: { [string]: boolean },
 	bossAccessoryPity: { [string]: number },
 	sealedRelicPity: { [string]: number },
+	fruitGachaRarePity: number,
+	fruitGachaLegPity: number,
+	fruitGachaMythPity: number,
 	specialItems: { [string]: number },
 	masteryHourglassSecRemaining: number,
 	digestionBuffExpiresAt: number,
@@ -278,6 +281,9 @@ local function createDefaultProfile(): PlayerProfile
 		ownedArtifacts = {},
 		bossAccessoryPity = {},
 		sealedRelicPity = {},
+		fruitGachaRarePity = 0,
+		fruitGachaLegPity = 0,
+		fruitGachaMythPity = 0,
 		specialItems = {},
 		masteryHourglassSecRemaining = 0,
 		digestionBuffExpiresAt = 0,
@@ -340,6 +346,9 @@ local function sanitizeProfile(raw: any): PlayerProfile
 			end
 		end
 	end
+	def.fruitGachaRarePity = if typeof(raw.fruitGachaRarePity) == "number" and raw.fruitGachaRarePity == raw.fruitGachaRarePity then math.clamp(math.floor(raw.fruitGachaRarePity), 0, 10) else 0
+	def.fruitGachaLegPity = if typeof(raw.fruitGachaLegPity) == "number" and raw.fruitGachaLegPity == raw.fruitGachaLegPity then math.clamp(math.floor(raw.fruitGachaLegPity), 0, 30) else 0
+	def.fruitGachaMythPity = if typeof(raw.fruitGachaMythPity) == "number" and raw.fruitGachaMythPity == raw.fruitGachaMythPity then math.clamp(math.floor(raw.fruitGachaMythPity), 0, 120) else 0
 	local resolvedSeaId = if typeof(raw.currentSeaId) == "number" and ProfileSchema_v2.SEAS[math.floor(raw.currentSeaId)]
 		then math.floor(raw.currentSeaId)
 		else 1

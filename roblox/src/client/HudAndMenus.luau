@@ -2452,8 +2452,11 @@ local function renderStationModal(name: string, meta: any)
 		local resetTxt = if resetSec and resetSec > 0
 			then string.format("Resets in %dh %dm", math.floor(resetSec / 3600), math.floor((resetSec % 3600) / 60))
 			else "ROTATES EVERY 4H"
+		local rp = (p and tonumber(p.fruitGachaRarePity)) or 0
+		local lp = (p and tonumber(p.fruitGachaLegPity)) or 0
+		local mp = (p and tonumber(p.fruitGachaMythPity)) or 0
 		modalTitle.Text = if name == "FruitTrader" then "DEVIL FRUIT TRADER · 4H STOCK, PERMS & GACHA" else "DEVIL FRUIT GACHA & SECOND-SEA AWAKENING PREVIEW"
-		modalSub.Text = "108 Playable Fruits (Strict 1-Fruit Limit) · Odds: 55.3% / 27% / 14% / 3.2% / 0.5% Mythical (2x Prices)"
+		modalSub.Text = string.format("108 Fruits · Odds 55.3%%/27%%/14%%/3.2%%/0.5%% · Pity: Rare %d/10 · Leg %d/30 · Myth %d/120", rp, lp, mp)
 
 		local rollBtn = Instance.new("TextButton")
 		rollBtn.Size = UDim2.new(1, -8, 0, 48)

@@ -69,6 +69,9 @@ export type HorizonFields = {
 	ownedArtifacts: { [string]: boolean },
 	bossAccessoryPity: { [string]: number },
 	sealedRelicPity: { [string]: number },
+	fruitGachaRarePity: number,
+	fruitGachaLegPity: number,
+	fruitGachaMythPity: number,
 	specialItems: { [string]: number },
 	masteryHourglassSecRemaining: number,
 	digestionBuffExpiresAt: number,
@@ -179,6 +182,9 @@ function ProfileSchema_v2.createDefaultHorizonFields(): HorizonFields
 		ownedArtifacts = {},
 		bossAccessoryPity = {},
 		sealedRelicPity = {},
+		fruitGachaRarePity = 0,
+		fruitGachaLegPity = 0,
+		fruitGachaMythPity = 0,
 		specialItems = {},
 		masteryHourglassSecRemaining = 0,
 		digestionBuffExpiresAt = 0,
@@ -481,6 +487,9 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 		end
 	end
 	target.sealedRelicPity = relPity
+	target.fruitGachaRarePity = if typeof(raw.fruitGachaRarePity) == "number" and raw.fruitGachaRarePity == raw.fruitGachaRarePity then math.clamp(math.floor(raw.fruitGachaRarePity), 0, 10) else 0
+	target.fruitGachaLegPity = if typeof(raw.fruitGachaLegPity) == "number" and raw.fruitGachaLegPity == raw.fruitGachaLegPity then math.clamp(math.floor(raw.fruitGachaLegPity), 0, 30) else 0
+	target.fruitGachaMythPity = if typeof(raw.fruitGachaMythPity) == "number" and raw.fruitGachaMythPity == raw.fruitGachaMythPity then math.clamp(math.floor(raw.fruitGachaMythPity), 0, 120) else 0
 
 	local specItems: { [string]: number } = {}
 	if typeof(raw.specialItems) == "table" then

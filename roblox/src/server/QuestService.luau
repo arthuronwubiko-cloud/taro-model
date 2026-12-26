@@ -478,6 +478,10 @@ function QuestService.handleAction(
 			local chosen = if payload.kind == "Boss"
 				then entry.Quests[#entry.Quests]
 				else (QuestGiverAtlas.getRecommendedQuest(entry.IslandId, session.profile.level) or entry.Quests[1])
+			if (session.profile.level or 1) < (chosen.RequiredLevel or 1) then
+				PlayerDataService.notify(player, string.format("Requires Level %d for %s!", chosen.RequiredLevel, chosen.Title), Color3.fromRGB(255, 148, 92))
+				return
+			end
 			setQuestFromAtlas(player, session, entry, chosen)
 		end
 	end

@@ -346,7 +346,8 @@ local function addMotorPart(
 	shape: Enum.PartType?,
 	isWedge: boolean?
 ): BasePart
-	local p = createOverlayPart(parent, name, size, color, material, shape, isWedge)
+	local sculptKind = inferZoanSculptKind(name)
+	local p = ZoanRigBuilder.createSculptedOverlayPart(parent, name, sculptKind, size, color, material, shape, isWedge)
 	local resolvedC1 = c1 or CFrame.new()
 	p.CFrame = anchor.CFrame * c0 * resolvedC1:Inverse()
 	local m = Instance.new("Motor6D")

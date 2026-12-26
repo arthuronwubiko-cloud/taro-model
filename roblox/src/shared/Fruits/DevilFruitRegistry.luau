@@ -40,6 +40,18 @@ function DevilFruitRegistry.get(fruitId: string): Types.DevilFruitDef?
 	return DevilFruitRegistry.BY_ID[fruitId]
 end
 
+DevilFruitRegistry.GACHA_RARE_PITY = 10
+DevilFruitRegistry.GACHA_LEG_PITY = 30
+DevilFruitRegistry.GACHA_MYTH_PITY = 120
+
+local RARITY_RANK: { [string]: number } = {
+	Common = 1,
+	Uncommon = 2,
+	Rare = 3,
+	Legendary = 4,
+	Mythical = 5,
+}
+
 -- Exact Lowered High-Tier Rarity Curve: Common 55.3%, Uncommon 27.0%, Rare 14.0%, Legendary 3.2%, Mythical 0.5%
 function DevilFruitRegistry.rollGacha(): Types.DevilFruitDef
 	local r = math.random() * 100
@@ -57,6 +69,44 @@ function DevilFruitRegistry.rollGacha(): Types.DevilFruitDef
 	end
 	local pool = DevilFruitRegistry.BY_RARITY[rarity]
 	return pool[math.random(1, #pool)]
+end
+
+function DevilFruitRegistry.rollGachaWithPity(
+	rarePity: number?,
+	legPity: number?,
+	mythPity: number?
+): (Types.DevilFruitDef, number, number, number, boolean)
+	local nextRare = math.max(0, math.floor(tonumber(rarePity) or 0)) + 1
+	local nextLeg = math.max(0, math.floor(tonumber(legPity) or 0)) + 1
+	local nextMyth = math.max(0, math.floor(tonumber(mythPity) or 0)) + 1
+
+	local f = DevilFruitRegistry.rollGacha()
+	local pityTriggered = false
+	local guaranteed: string? = nil
+	if nextMyth >= DevilFruitRegistry.GACHA_MYTH_PITY then
+		guaranteed = "Mythical"
+	elseif nextLeg >= DevilFruitRegistry.GACHA_LEG_PITY then
+		guaranteed = "Legendary"
+	elseif nextRare >= DevilFruitRegistry.GACHA_RARE_PITY then
+		guaranteed = "Rare"
+	end
+	if guaranteed and (RARITY_RANK[f.rarity] or 1) < (RARITY_RANK[guaranteed] or 1) then
+		local pool = DevilFruitRegistry.BY_RARITY[guaranteed]
+		if pool and #pool > 0 then
+			f = pool[math.random(1, #pool)]
+			pityTriggered = true
+		end
+	end
+
+	local rank = RARITY_RANK[f.rarity] or 1
+	if rank >= 5 then
+		return f, 0, 0, 0, pityTriggered
+	elseif rank == 4 then
+		return f, 0, 0, nextMyth, pityTriggered
+	elseif rank == 3 then
+		return f, 0, nextLeg, nextMyth, pityTriggered
+	end
+	return f, nextRare, nextLeg, nextMyth, pityTriggered
 end
 
 function DevilFruitRegistry.getGachaVeritCost(playerLevel: number): number

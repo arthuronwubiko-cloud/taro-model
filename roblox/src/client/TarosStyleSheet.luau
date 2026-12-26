@@ -25,8 +25,8 @@ TarosStyleSheet.THEMES = {
 		displayName = "Victorian Tarot Gold",
 		surface = Color3.fromRGB(16, 18, 26),
 		cardSurface = Color3.fromRGB(16, 18, 28),
-		accent = Color3.fromRGB(224, 174, 48),
-		textPrimary = Color3.fromRGB(246, 244, 234),
+		accent = Color3.fromRGB(214, 174, 48),
+		textPrimary = Color3.fromRGB(216, 214, 206),
 		cardStroke = Color3.fromRGB(64, 72, 96),
 	} :: ThemeTokens,
 	HighContrastPvP = {
@@ -34,9 +34,9 @@ TarosStyleSheet.THEMES = {
 		displayName = "High-Contrast PvP",
 		surface = Color3.fromRGB(10, 13, 20),
 		cardSurface = Color3.fromRGB(10, 13, 20),
-		accent = Color3.fromRGB(0, 229, 255),
-		textPrimary = Color3.fromRGB(255, 255, 255),
-		cardStroke = Color3.fromRGB(92, 225, 255),
+		accent = Color3.fromRGB(0, 208, 216),
+		textPrimary = Color3.fromRGB(216, 216, 216),
+		cardStroke = Color3.fromRGB(82, 204, 216),
 	} :: ThemeTokens,
 }
 
@@ -128,8 +128,8 @@ local function applyFallbackColors(tokens: ThemeTokens)
 	if modalTitle and modalTitle:IsA("TextLabel") then
 		modalTitle.TextStrokeTransparency = 1
 		modalTitle.TextColor3 = if tokens.id == "HighContrastPvP"
-			then Color3.fromRGB(0, 229, 255)
-			else Color3.fromRGB(252, 218, 108)
+			then Color3.fromRGB(0, 208, 216)
+			else Color3.fromRGB(214, 186, 98)
 	end
 end
 
@@ -188,6 +188,10 @@ function TarosStyleSheet.attach(screenGui: ScreenGui, targets: { [string]: GuiOb
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 			Color = "$ColorAccent",
 		})
+		addStyleRule(baseSheet, ".TarosModalTitle", {
+			TextColor3 = "$ColorAccent",
+			TextStrokeTransparency = 1,
+		})
 		addStyleRule(baseSheet, "TextLabel", {
 			TextStrokeTransparency = 1,
 		})
@@ -221,6 +225,9 @@ function TarosStyleSheet.attach(screenGui: ScreenGui, targets: { [string]: GuiOb
 			if boundTargets.clockBanner then
 				CollectionService:AddTag(boundTargets.clockBanner, "TarosCard")
 			end
+			if boundTargets.modalTitle then
+				CollectionService:AddTag(boundTargets.modalTitle, "TarosModalTitle")
+			end
 		end)
 	end
 
@@ -242,7 +249,9 @@ function TarosStyleSheet.applyTheme(themeId: string)
 		end)
 	end
 
-	applyFallbackColors(tokens)
+	if not styleEngineAvailable then
+		applyFallbackColors(tokens)
+	end
 end
 
 function TarosStyleSheet.getTheme(): ThemeId

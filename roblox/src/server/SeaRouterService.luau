@@ -190,9 +190,12 @@ local function handleSeaRouterAction(player: Player, payload: any)
 	if targetPlaceId <= 0 then
 		-- Graceful single-place Studio fallback (no crash when Place 2/3 IDs aren't configured yet)
 		PlayerDataService.savePlayer(player, false)
+		local seaLabel = if targetSeaId == 3 then "Third Sea" else "Second Sea"
+		local placeLabel = if targetSeaId == 3 then "Place 3" else "Place 2"
+		local attrName = if targetSeaId == 3 then "Sea3PlaceId" else "Sea2PlaceId"
 		PlayerDataService.notify(
 			player,
-			"Second Sea passage UNLOCKED! Publish Place 2 & set Workspace attribute 'Sea2PlaceId' to enable live TeleportAsync.",
+			string.format("%s passage UNLOCKED! Publish %s & set Workspace attribute '%s' to enable live TeleportAsync.", seaLabel, placeLabel, attrName),
 			Color3.fromRGB(102, 238, 168)
 		)
 		PlayerDataService.syncClient(player)

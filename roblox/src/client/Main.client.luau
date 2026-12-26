@@ -40,6 +40,46 @@ local localActiveStyleId = "combat"
 local localEquippedWeaponId = "none"
 local localActivePathwayId = "none"
 local localStunUntil = 0
+local lastInputDispatchAt: { [string]: number } = {}
+
+local function canDispatchInputKey(key: string): boolean
+	local t = os.clock()
+	if (t - (lastInputDispatchAt[key] or -10)) < 0.04 then
+		return false
+	end
+	lastInputDispatchAt[key] = t
+	return true
+end
+
+-- Flat sibling 2026 InputContext hierarchy (1000 Base, 2000 Combat, 2500 Naval in NavalTurretHUD, 3000 UIModal, 5000 Stasis)
+local inputContextsFolder: Folder? = nil
+local function ensureFlatInputContexts()
+	if inputContextsFolder then
+		return
+	end
+	pcall(function()
+		local pg = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 3)
+		if not pg then return end
+		local folder = Instance.new("Folder")
+		folder.Name = "TarosInputContexts"
+		folder.Parent = pg
+		inputContextsFolder = folder
+		for _, spec in ipairs({
+			{ name = "BaseInputContext", priority = 1000, sink = false },
+			{ name = "CombatInputContext", priority = 2000, sink = false },
+			{ name = "UIModalInputContext", priority = 3000, sink = true },
+			{ name = "StasisInputContext", priority = 5000, sink = true },
+		}) do
+			local ic = Instance.new("InputContext")
+			ic.Name = spec.name
+			ic.Priority = spec.priority
+			ic.Sink = spec.sink
+			ic.Enabled = (spec.priority <= 2000)
+			ic.Parent = folder
+		end
+	end)
+end
+task.defer(ensureFlatInputContexts)
 
 CooldownHUDController.init()
 CooldownHUDController.setHapticHandler(function(kind: string)
@@ -49,6 +89,12 @@ CooldownHUDController.setHapticHandler(function(kind: string)
 end)
 
 local function setStasisInputSink(active: boolean)
+	if inputContextsFolder then
+		local st = inputContextsFolder:FindFirstChild("StasisInputContext") :: any
+		if st then
+			pcall(function() st.Enabled = active end)
+		end
+	end
 	if active and not stasisBound then
 		stasisBound = true
 		pcall(function()
