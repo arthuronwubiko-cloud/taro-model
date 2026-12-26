@@ -15,6 +15,7 @@ local Islands = require(Shared:WaitForChild("Islands"))
 local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local SecretOrderConfig = require(Shared:WaitForChild("SecretOrderConfig"))
 local DiscoveryCodexConfig = require(Shared:WaitForChild("DiscoveryCodexConfig"))
+local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 type OrderRecord = {
@@ -680,8 +681,19 @@ local function handleAction(player: Player, payload: any)
 		local isl = Islands.getById(payload.islandId)
 		if not isl then return end
 		p.discoveredIslands = p.discoveredIslands or {}
+		local changed = false
 		if not p.discoveredIslands[isl.id] then
 			p.discoveredIslands[isl.id] = true
+			changed = true
+		end
+		if (s :: any).bootEntered == true then
+			if p.lastIslandId ~= isl.id then
+				p.lastIslandId = isl.id
+				changed = true
+			end
+			player:SetAttribute("LastIslandId", ProfileSchema_v2.sanitizeAttributeString(isl.id))
+		end
+		if changed then
 			s.dirty = true
 			SocialCodexService.syncPlayer(player)
 		end

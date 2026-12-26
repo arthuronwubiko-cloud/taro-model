@@ -1578,7 +1578,7 @@ local function populateSanctuaryHub(hubFolder: Instance, isl: Islands.IslandDef)
 		{ name = "Devil Fruit Trader", title = "STOCK (V|) & PERM ROBUX", pos = Vector3.new(-28, groundY, 22), station = "FruitTrader", col = Color3.fromRGB(212, 174, 58) },
 		{ name = "Stat Refund Mystic", title = "REFUND STATS (2,500 TAROTS)", pos = Vector3.new(28, groundY, 22), station = "StatRefund", col = Color3.fromRGB(212, 118, 48) },
 		{ name = "Safe-Zone Trading Table", title = "TRADE FRUITS & CATALYSTS", pos = Vector3.new(0, groundY, 32), station = "TradingTable", col = Color3.fromRGB(78, 186, 122) },
-		{ name = "Title Specialist", title = "EQUIP TITLES (115+) [E]", pos = Vector3.new(0, groundY, -32), station = "TitleSpecialist", col = Color3.fromRGB(212, 182, 88) },
+		{ name = "Title Specialist", title = "EQUIP TITLES (156) [E]", pos = Vector3.new(0, groundY, -32), station = "TitleSpecialist", col = Color3.fromRGB(212, 182, 88) },
 		{ name = "Combat Style Master", title = "SWAP OWNED STYLES [E]", pos = Vector3.new(-36, groundY, 2), station = "CombatStyleTrainer", col = Color3.fromRGB(217, 128, 62) },
 		{ name = "Lineage Herald & Artifact Curator", title = "RACES (150 𝕋) & SEALED ARTIFACTS [E]", pos = Vector3.new(36, groundY, 2), station = "RaceAndArtifacts", col = Color3.fromRGB(168, 128, 212) },
 		{ name = "Aura Contract & Order Broker", title = "SECRET ORDERS & BOUNTIES [E]", pos = Vector3.new(-16, groundY, -34), station = "SecretOrder", col = Color3.fromRGB(196, 76, 86) },
@@ -1859,18 +1859,25 @@ function WorldBuilder.build()
 	table.clear(WorldBuilder.ISLAND_BOSS_SPAWNS)
 	table.clear(WorldBuilder.FRUIT_SPAWN_TREES)
 
+	Workspace:SetAttribute("WorldReady", false)
+	Workspace:SetAttribute("WorldIslandsBuilt", 0)
+	Lighting.FogEnd = 18000
+
 	pcall(function()
 		MaterialRegistryService.init()
 	end)
 
 	-- Atmosphere & restrained Bloom (Lighting.Technology is configured via default.project.json)
-	if not Lighting:FindFirstChildOfClass("Atmosphere") then
-		local atmo = Instance.new("Atmosphere")
-		atmo.Density = 0.22
+	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+	if not atmo then
+		atmo = Instance.new("Atmosphere")
+		atmo.Parent = Lighting
+	end
+	if atmo then
+		atmo.Density = 0.14
 		atmo.Offset = 0.2
 		atmo.Glare = 0.08
-		atmo.Haze = 0.9
-		atmo.Parent = Lighting
+		atmo.Haze = 0.65
 	end
 	if not Lighting:FindFirstChildOfClass("BloomEffect") then
 		local bloom = Instance.new("BloomEffect")
@@ -2290,7 +2297,7 @@ function WorldBuilder.build()
 			if isl.index == 6 then
 				local tsNpc = NpcRigBuilder.buildRig({
 					name = "Title Specialist",
-					title = "EQUIP TITLES (115+) [E]",
+					title = "EQUIP TITLES (156) [E]",
 					position = plazaPos - dockDir * 14,
 					skinColor = Color3.fromRGB(224, 202, 188),
 					torsoColor = Color3.fromRGB(36, 32, 56),
@@ -2415,14 +2422,39 @@ function WorldBuilder.build()
 			WorldBuilder.ISLAND_BOSS_SPAWNS[isl.index] = isl.center + backDir * bossRidgeDist + Vector3.new(0, plateauGroundY + 10.2, 0)
 		end
 
-		-- Floating Island Sky-Sign Beacon (Non-Glowing Matte-Ink Plate)
-		local beacon = makePart(folder, "SkyBeacon", Vector3.new(1, 1, 1), CFrame.new(isl.center + Vector3.new(0, 62, 0)), isl.accentColor, Enum.Material.Neon)
+		-- Floating Island Sky-Sign Beacon + Structural Matte Horizon Pillar (RGB <= 217, non-Neon)
+		local beaconAccent = PbrPalette.clampAlbedo(isl.accentColor)
+		local pillarHeight = 68
+		local pillarPos = isl.center + Vector3.new(0, plateauGroundY + pillarHeight * 0.5, 0)
+		if isl.index == 0 then
+			pillarPos = isl.center + Vector3.new(0, plateauGroundY + pillarHeight * 0.5, -52)
+		end
+		local pillar = makePart(
+			folder,
+			"SkyBeaconPillar",
+			Vector3.new(4.2, pillarHeight, 4.2),
+			CFrame.new(pillarPos),
+			beaconAccent,
+			Enum.Material.Marble
+		)
+		PbrPalette.applySurface(pillar, "TarosMarbleTemple", beaconAccent)
+		pillar.CanCollide = false
+		pillar.CastShadow = false
+
+		local beacon = makePart(
+			folder,
+			"SkyBeacon",
+			Vector3.new(1, 1, 1),
+			CFrame.new(pillarPos + Vector3.new(0, pillarHeight * 0.5 + 4, 0)),
+			beaconAccent,
+			Enum.Material.SmoothPlastic
+		)
 		beacon.Transparency = 1
 		beacon.CanCollide = false
 		local bb = Instance.new("BillboardGui")
 		bb.Name = "SkyBeaconGui"
 		bb.Size = UDim2.fromOffset(320, 56)
-		bb.MaxDistance = 1600
+		bb.MaxDistance = 4500
 		bb.Adornee = beacon
 		bb.Parent = beacon
 
@@ -2446,7 +2478,7 @@ function WorldBuilder.build()
 		platePad.Parent = plate
 
 		local plateStroke = Instance.new("UIStroke")
-		plateStroke.Color = isl.accentColor
+		plateStroke.Color = beaconAccent
 		plateStroke.Thickness = 1.2
 		plateStroke.Transparency = 0.25
 		plateStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
@@ -2458,7 +2490,7 @@ function WorldBuilder.build()
 		lbl.BackgroundTransparency = 1
 		lbl.Font = Enum.Font.GothamBlack
 		lbl.TextScaled = true
-		lbl.TextColor3 = isl.accentColor
+		lbl.TextColor3 = beaconAccent
 		lbl.TextStrokeTransparency = 1
 		lbl.Text = string.format("#%d %s", isl.index, isl.name)
 		lbl.Parent = plate
@@ -2474,10 +2506,13 @@ function WorldBuilder.build()
 		sub.TextStrokeTransparency = 1
 		sub.Text = if isl.index == 0 then "PEACEFUL CENTER SAFE HUB" else string.format("Lv %d - %d · Boss: %s", isl.minLevel, isl.maxLevel, isl.bossName or "Guardian")
 		sub.Parent = plate
+
+		Workspace:SetAttribute("WorldIslandsBuilt", buildIdx)
 	end
 
 	-- Build 6 Vaulted Phenomena in ServerStorage.VaultedPhenomena
 	buildVaultedPhenomena()
+	Workspace:SetAttribute("WorldReady", true)
 end
 
 return WorldBuilder

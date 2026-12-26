@@ -43,6 +43,11 @@ end
 DevilFruitRegistry.GACHA_RARE_PITY = 10
 DevilFruitRegistry.GACHA_LEG_PITY = 30
 DevilFruitRegistry.GACHA_MYTH_PITY = 120
+DevilFruitRegistry.GACHA_HARD_PITY = {
+	Rare = 10,
+	Legendary = 30,
+	Mythical = 120,
+}
 
 local RARITY_RANK: { [string]: number } = {
 	Common = 1,
@@ -72,16 +77,21 @@ function DevilFruitRegistry.rollGacha(): Types.DevilFruitDef
 end
 
 function DevilFruitRegistry.rollGachaWithPity(
-	rarePity: number?,
+	pityOrRare: any,
 	legPity: number?,
 	mythPity: number?
-): (Types.DevilFruitDef, number, number, number, boolean)
-	local nextRare = math.max(0, math.floor(tonumber(rarePity) or 0)) + 1
-	local nextLeg = math.max(0, math.floor(tonumber(legPity) or 0)) + 1
-	local nextMyth = math.max(0, math.floor(tonumber(mythPity) or 0)) + 1
+): (Types.DevilFruitDef, any, any, any, any)
+	local isTableForm = (typeof(pityOrRare) == "table")
+	local curRare = if isTableForm then pityOrRare.rare else pityOrRare
+	local curLeg = if isTableForm then pityOrRare.legendary else legPity
+	local curMyth = if isTableForm then pityOrRare.mythical else mythPity
+
+	local nextRare = math.max(0, math.floor(tonumber(curRare) or 0)) + 1
+	local nextLeg = math.max(0, math.floor(tonumber(curLeg) or 0)) + 1
+	local nextMyth = math.max(0, math.floor(tonumber(curMyth) or 0)) + 1
 
 	local f = DevilFruitRegistry.rollGacha()
-	local pityTriggered = false
+	local triggeredRarity: string? = nil
 	local guaranteed: string? = nil
 	if nextMyth >= DevilFruitRegistry.GACHA_MYTH_PITY then
 		guaranteed = "Mythical"
@@ -94,19 +104,28 @@ function DevilFruitRegistry.rollGachaWithPity(
 		local pool = DevilFruitRegistry.BY_RARITY[guaranteed]
 		if pool and #pool > 0 then
 			f = pool[math.random(1, #pool)]
-			pityTriggered = true
+			triggeredRarity = guaranteed
 		end
 	end
 
 	local rank = RARITY_RANK[f.rarity] or 1
+	local outRare, outLeg, outMyth = nextRare, nextLeg, nextMyth
 	if rank >= 5 then
-		return f, 0, 0, 0, pityTriggered
+		outRare, outLeg, outMyth = 0, 0, 0
 	elseif rank == 4 then
-		return f, 0, 0, nextMyth, pityTriggered
+		outRare, outLeg, outMyth = 0, 0, nextMyth
 	elseif rank == 3 then
-		return f, 0, nextLeg, nextMyth, pityTriggered
+		outRare, outLeg, outMyth = 0, nextLeg, nextMyth
 	end
-	return f, nextRare, nextLeg, nextMyth, pityTriggered
+
+	if isTableForm then
+		return f, triggeredRarity, {
+			rare = outRare,
+			legendary = outLeg,
+			mythical = outMyth,
+		}
+	end
+	return f, outRare, outLeg, outMyth, triggeredRarity ~= nil
 end
 
 function DevilFruitRegistry.getGachaVeritCost(playerLevel: number): number

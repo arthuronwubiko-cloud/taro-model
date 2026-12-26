@@ -69,9 +69,11 @@ export type HorizonFields = {
 	ownedArtifacts: { [string]: boolean },
 	bossAccessoryPity: { [string]: number },
 	sealedRelicPity: { [string]: number },
+	fruitGachaPity: { rare: number, legendary: number, mythical: number },
 	fruitGachaRarePity: number,
 	fruitGachaLegPity: number,
 	fruitGachaMythPity: number,
+	lastIslandId: string,
 	specialItems: { [string]: number },
 	masteryHourglassSecRemaining: number,
 	digestionBuffExpiresAt: number,
@@ -182,9 +184,11 @@ function ProfileSchema_v2.createDefaultHorizonFields(): HorizonFields
 		ownedArtifacts = {},
 		bossAccessoryPity = {},
 		sealedRelicPity = {},
+		fruitGachaPity = { rare = 0, legendary = 0, mythical = 0 },
 		fruitGachaRarePity = 0,
 		fruitGachaLegPity = 0,
 		fruitGachaMythPity = 0,
+		lastIslandId = "tingen_docks",
 		specialItems = {},
 		masteryHourglassSecRemaining = 0,
 		digestionBuffExpiresAt = 0,
@@ -487,9 +491,24 @@ function ProfileSchema_v2.sanitizeHorizonFields(raw: any, target: any)
 		end
 	end
 	target.sealedRelicPity = relPity
-	target.fruitGachaRarePity = if typeof(raw.fruitGachaRarePity) == "number" and raw.fruitGachaRarePity == raw.fruitGachaRarePity then math.clamp(math.floor(raw.fruitGachaRarePity), 0, 10) else 0
-	target.fruitGachaLegPity = if typeof(raw.fruitGachaLegPity) == "number" and raw.fruitGachaLegPity == raw.fruitGachaLegPity then math.clamp(math.floor(raw.fruitGachaLegPity), 0, 30) else 0
-	target.fruitGachaMythPity = if typeof(raw.fruitGachaMythPity) == "number" and raw.fruitGachaMythPity == raw.fruitGachaMythPity then math.clamp(math.floor(raw.fruitGachaMythPity), 0, 120) else 0
+	local rawPity = raw.fruitGachaPity
+	local flatRare = if typeof(raw.fruitGachaRarePity) == "number" and raw.fruitGachaRarePity == raw.fruitGachaRarePity then math.clamp(math.floor(raw.fruitGachaRarePity), 0, 10) else 0
+	local flatLeg = if typeof(raw.fruitGachaLegPity) == "number" and raw.fruitGachaLegPity == raw.fruitGachaLegPity then math.clamp(math.floor(raw.fruitGachaLegPity), 0, 30) else 0
+	local flatMyth = if typeof(raw.fruitGachaMythPity) == "number" and raw.fruitGachaMythPity == raw.fruitGachaMythPity then math.clamp(math.floor(raw.fruitGachaMythPity), 0, 120) else 0
+	local pRare = if typeof(rawPity) == "table" and typeof(rawPity.rare) == "number" and rawPity.rare == rawPity.rare then math.clamp(math.floor(rawPity.rare), 0, 10) else flatRare
+	local pLeg = if typeof(rawPity) == "table" and typeof(rawPity.legendary) == "number" and rawPity.legendary == rawPity.legendary then math.clamp(math.floor(rawPity.legendary), 0, 30) else flatLeg
+	local pMyth = if typeof(rawPity) == "table" and typeof(rawPity.mythical) == "number" and rawPity.mythical == rawPity.mythical then math.clamp(math.floor(rawPity.mythical), 0, 120) else flatMyth
+	target.fruitGachaPity = { rare = pRare, legendary = pLeg, mythical = pMyth }
+	target.fruitGachaRarePity = pRare
+	target.fruitGachaLegPity = pLeg
+	target.fruitGachaMythPity = pMyth
+
+	if typeof(raw.lastIslandId) == "string" and raw.lastIslandId ~= "" then
+		local mapped = if raw.lastIslandId == "windmill_terrace" then "gull_cry_lighthouse" else raw.lastIslandId
+		target.lastIslandId = mapped
+	else
+		target.lastIslandId = if typeof(target.homeIslandId) == "string" and target.homeIslandId ~= "" then target.homeIslandId else "tingen_docks"
+	end
 
 	local specItems: { [string]: number } = {}
 	if typeof(raw.specialItems) == "table" then

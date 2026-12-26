@@ -171,31 +171,53 @@ function QuestAndApothecaryUI.bindCallbacks(
 end
 
 local initialized = false
+local pendingFirstJoinFocus: any = nil
+
+local function applyFirstJoinFocus(data: any)
+	if typeof(data.spawnPos) == "Vector3" and typeof(data.targetPos) == "Vector3" then
+		local cam = Workspace.CurrentCamera
+		if cam then
+			pcall(function()
+				cam.CFrame = CFrame.lookAt(data.spawnPos + Vector3.new(0, 4.5, 0), data.targetPos + Vector3.new(0, 2.5, 0))
+			end)
+		end
+		if data.showPierBeam then
+			showPierBeam(data.spawnPos, data.targetPos)
+		end
+		if compassCallback then
+			compassCallback(data.targetPos, "Sergeant Dunn Smith")
+		end
+	end
+end
+
 function QuestAndApothecaryUI.init()
 	if initialized then
 		return
 	end
 	initialized = true
 
+	local lp = Players.LocalPlayer
+	if lp then
+		lp:GetAttributeChangedSignal("BootScreenActive"):Connect(function()
+			if lp:GetAttribute("BootScreenActive") ~= true and pendingFirstJoinFocus ~= nil then
+				local payload = pendingFirstJoinFocus
+				pendingFirstJoinFocus = nil
+				applyFirstJoinFocus(payload)
+			end
+		end)
+	end
+
 	Remotes.getEvent("OnboardingSync").OnClientEvent:Connect(function(data: any)
 		if typeof(data) ~= "table" then
 			return
 		end
 		if data.kind == "FirstJoinFocus" then
-			if typeof(data.spawnPos) == "Vector3" and typeof(data.targetPos) == "Vector3" then
-				local cam = Workspace.CurrentCamera
-				if cam then
-					pcall(function()
-						cam.CFrame = CFrame.lookAt(data.spawnPos + Vector3.new(0, 4.5, 0), data.targetPos + Vector3.new(0, 2.5, 0))
-					end)
-				end
-				if data.showPierBeam then
-					showPierBeam(data.spawnPos, data.targetPos)
-				end
-				if compassCallback then
-					compassCallback(data.targetPos, "Sergeant Dunn Smith")
-				end
+			local curLp = Players.LocalPlayer
+			if curLp and curLp:GetAttribute("BootScreenActive") == true then
+				pendingFirstJoinFocus = data
+				return
 			end
+			applyFirstJoinFocus(data)
 		elseif data.kind == "QuestRepeatWindow" then
 			clearPierBeam()
 			if repeatCallback and typeof(data.questId) == "string" then

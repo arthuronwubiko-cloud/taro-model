@@ -30,14 +30,14 @@ local lastCallAt: { [Player]: number } = {}
 local lastCompleted: { [Player]: { questId: string, expiresAt: number } } = {}
 local lv25BreadcrumbSent: { [Player]: boolean } = {}
 
-local function checkRateLimit(player: Player): boolean
+local function isRateLimited(player: Player): boolean
 	local now = os.clock()
 	local prev = lastCallAt[player] or 0
-	if now - prev < RATE_LIMIT_SEC then
-		return false
-	end
-	lastCallAt[player] = now
-	return true
+	return (now - prev) < RATE_LIMIT_SEC
+end
+
+local function stampRateLimit(player: Player)
+	lastCallAt[player] = os.clock()
 end
 
 function QuestService.cleanupPlayer(player: Player)
@@ -131,6 +131,7 @@ local function setQuestFromAtlas(player: Player, session: any, entry: any, quest
 		Color3.fromRGB(245, 206, 98)
 	)
 	PlayerDataService.syncClient(player)
+	stampRateLimit(player)
 end
 
 function QuestService.acceptQuestById(player: Player, questId: string, skipProximity: boolean?): (boolean, string)
@@ -418,7 +419,7 @@ function QuestService.handleAction(
 	if typeof(payload) ~= "table" or typeof(payload.action) ~= "string" then
 		return
 	end
-	if not checkRateLimit(player) then
+	if isRateLimited(player) then
 		return
 	end
 	local session = PlayerDataService.getSession(player)
@@ -431,6 +432,7 @@ function QuestService.handleAction(
 		session.profile.activeQuest = nil
 		lastCompleted[player] = nil
 		session.dirty = true
+		stampRateLimit(player)
 		PlayerDataService.syncClient(player)
 
 	elseif action == "Repeat" then

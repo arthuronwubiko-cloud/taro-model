@@ -49,6 +49,7 @@ local EVENT_NAMES = {
 	"SocialCodexAction",  -- Client -> Server: CreateOrder, InviteOrder, AcceptOrder, LeaveOrder, SetOrderColor, AcceptBounty, ClearMercyShield, ToggleDummyMode, ClaimCodexMilestone, RecordIslandDiscovery
 	"SocialCodexSync",    -- Server -> Client: Secret Order roster, active Aura Bounty Contract, Mercy Shield & Codex summary
 	"CooldownSync",       -- Server -> Client: Post-use cooldown endServerTime, InUse lock & zero-trust DevBypass state
+	"BootAction",         -- Bidirectional: Client EnterWorld -> Server Entered / RoutingSea
 }
 
 local Remotes = {}

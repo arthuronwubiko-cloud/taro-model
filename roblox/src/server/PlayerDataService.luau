@@ -75,6 +75,7 @@ export type PlayerProfile = {
 	ownedGrapple: boolean,
 	-- Persistent Home Anchor (#1 Tethered Docks of Tingen default — NEVER #0!)
 	homeIslandId: string,
+	lastIslandId: string,
 	-- Haki & Mobility Unlocks
 	busoHakiStage: number, -- 0..5
 	busoHakiHits: number,
@@ -130,6 +131,7 @@ export type PlayerProfile = {
 	ownedArtifacts: { [string]: boolean },
 	bossAccessoryPity: { [string]: number },
 	sealedRelicPity: { [string]: number },
+	fruitGachaPity: { rare: number, legendary: number, mythical: number },
 	fruitGachaRarePity: number,
 	fruitGachaLegPity: number,
 	fruitGachaMythPity: number,
@@ -183,6 +185,7 @@ export type RuntimeSession = {
 	sessionLockId: string,
 	lastLockRefresh: number,
 	lastShipSinkTime: number,
+	bootEntered: boolean,
 }
 
 local DATASTORE_NAME = "TarosFirstSea_v2"
@@ -231,6 +234,7 @@ local function createDefaultProfile(): PlayerProfile
 		equippedWeapon = "iron_shortsword",
 		ownedGrapple = false,
 		homeIslandId = "tingen_docks", -- Island #1 Tethered Docks of Tingen
+		lastIslandId = "tingen_docks",
 		busoHakiStage = 1,
 		busoHakiHits = 0,
 		observationUnlocked = false,
@@ -281,6 +285,7 @@ local function createDefaultProfile(): PlayerProfile
 		ownedArtifacts = {},
 		bossAccessoryPity = {},
 		sealedRelicPity = {},
+		fruitGachaPity = { rare = 0, legendary = 0, mythical = 0 },
 		fruitGachaRarePity = 0,
 		fruitGachaLegPity = 0,
 		fruitGachaMythPity = 0,
@@ -346,9 +351,17 @@ local function sanitizeProfile(raw: any): PlayerProfile
 			end
 		end
 	end
-	def.fruitGachaRarePity = if typeof(raw.fruitGachaRarePity) == "number" and raw.fruitGachaRarePity == raw.fruitGachaRarePity then math.clamp(math.floor(raw.fruitGachaRarePity), 0, 10) else 0
-	def.fruitGachaLegPity = if typeof(raw.fruitGachaLegPity) == "number" and raw.fruitGachaLegPity == raw.fruitGachaLegPity then math.clamp(math.floor(raw.fruitGachaLegPity), 0, 30) else 0
-	def.fruitGachaMythPity = if typeof(raw.fruitGachaMythPity) == "number" and raw.fruitGachaMythPity == raw.fruitGachaMythPity then math.clamp(math.floor(raw.fruitGachaMythPity), 0, 120) else 0
+	local rawPity = raw.fruitGachaPity
+	local flatRare = if typeof(raw.fruitGachaRarePity) == "number" and raw.fruitGachaRarePity == raw.fruitGachaRarePity then math.clamp(math.floor(raw.fruitGachaRarePity), 0, 10) else 0
+	local flatLeg = if typeof(raw.fruitGachaLegPity) == "number" and raw.fruitGachaLegPity == raw.fruitGachaLegPity then math.clamp(math.floor(raw.fruitGachaLegPity), 0, 30) else 0
+	local flatMyth = if typeof(raw.fruitGachaMythPity) == "number" and raw.fruitGachaMythPity == raw.fruitGachaMythPity then math.clamp(math.floor(raw.fruitGachaMythPity), 0, 120) else 0
+	local pRare = if typeof(rawPity) == "table" and typeof(rawPity.rare) == "number" and rawPity.rare == rawPity.rare then math.clamp(math.floor(rawPity.rare), 0, 10) else flatRare
+	local pLeg = if typeof(rawPity) == "table" and typeof(rawPity.legendary) == "number" and rawPity.legendary == rawPity.legendary then math.clamp(math.floor(rawPity.legendary), 0, 30) else flatLeg
+	local pMyth = if typeof(rawPity) == "table" and typeof(rawPity.mythical) == "number" and rawPity.mythical == rawPity.mythical then math.clamp(math.floor(rawPity.mythical), 0, 120) else flatMyth
+	def.fruitGachaPity = { rare = pRare, legendary = pLeg, mythical = pMyth }
+	def.fruitGachaRarePity = pRare
+	def.fruitGachaLegPity = pLeg
+	def.fruitGachaMythPity = pMyth
 	local resolvedSeaId = if typeof(raw.currentSeaId) == "number" and ProfileSchema_v2.SEAS[math.floor(raw.currentSeaId)]
 		then math.floor(raw.currentSeaId)
 		else 1
@@ -470,6 +483,12 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	end
 	-- Sanitize Cross-Sea Horizon fields (syncing raceId <-> lineageId cleanly)
 	ProfileSchema_v2.sanitizeHorizonFields(raw, def)
+	if typeof(raw.lastIslandId) == "string" and raw.lastIslandId ~= "" then
+		local mappedLast = if raw.lastIslandId == "windmill_terrace" then "gull_cry_lighthouse" else raw.lastIslandId
+		def.lastIslandId = if Islands.getById(mappedLast) then mappedLast else def.homeIslandId
+	else
+		def.lastIslandId = def.homeIslandId
+	end
 	if not RaceRegistry.isValid(def.raceId) then
 		def.raceId = ProfileSchema_v2.DEFAULT_RACE_ID
 		def.lineageId = def.raceId
@@ -1049,6 +1068,7 @@ function PlayerDataService.applyDerivedStats(player: Player, healDelta: boolean?
 	player:SetAttribute("Tarots", session.profile.tarots)
 	player:SetAttribute("Aura", session.profile.aura)
 	player:SetAttribute("CurrentSeaId", session.profile.currentSeaId)
+	player:SetAttribute("LastIslandId", ProfileSchema_v2.sanitizeAttributeString(session.profile.lastIslandId))
 	player:SetAttribute("RaceVersion", session.profile.raceVersion)
 	StatService.ensureLeaderstats(player, session.profile.level, session.profile.aura, session.profile.verits)
 	TitleService.replicateEquippedAttributes(player, {
@@ -1329,6 +1349,38 @@ local function teleportToHomeAnchor(player: Player, character: Model)
 	end
 end
 
+function PlayerDataService.teleportToIsland(player: Player, islandId: string?): Islands.IslandDef?
+	local session = sessions[player]
+	if not session then return nil end
+	local isl = (if typeof(islandId) == "string" and islandId ~= "" then Islands.getById(islandId) else nil)
+		or Islands.getById(session.profile.homeIslandId)
+		or Islands.getByIndex(1)
+	if not isl then return nil end
+	local character = player.Character
+	if character then
+		local spawnPos = Islands.getHomeSpawnPosition(isl)
+		pcall(function()
+			player:RequestStreamAroundAsync(spawnPos, 4)
+		end)
+		local hrp = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local lookTarget = Vector3.new(isl.center.X, spawnPos.Y, isl.center.Z)
+		if hrp then
+			hrp.Anchored = true
+			character:PivotTo(CFrame.lookAt(spawnPos, lookTarget))
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			task.delay(0.55, function()
+				if hrp and hrp.Parent then
+					hrp.Anchored = false
+				end
+			end)
+		else
+			character:PivotTo(CFrame.lookAt(spawnPos, lookTarget))
+		end
+	end
+	player:SetAttribute("LastIslandId", ProfileSchema_v2.sanitizeAttributeString(isl.id))
+	return isl
+end
+
 function PlayerDataService.loadPlayer(player: Player)
 	local loaded: any = nil
 	local loadFailed = false
@@ -1437,6 +1489,7 @@ function PlayerDataService.loadPlayer(player: Player)
 		sessionLockId = SERVER_LOCK_ID,
 		lastLockRefresh = os.time(),
 		lastShipSinkTime = 0,
+		bootEntered = false,
 	}
 	sessions[player] = session
 

@@ -2452,9 +2452,10 @@ local function renderStationModal(name: string, meta: any)
 		local resetTxt = if resetSec and resetSec > 0
 			then string.format("Resets in %dh %dm", math.floor(resetSec / 3600), math.floor((resetSec % 3600) / 60))
 			else "ROTATES EVERY 4H"
-		local rp = (p and tonumber(p.fruitGachaRarePity)) or 0
-		local lp = (p and tonumber(p.fruitGachaLegPity)) or 0
-		local mp = (p and tonumber(p.fruitGachaMythPity)) or 0
+		local pityTbl = p and p.fruitGachaPity
+		local rp = (typeof(pityTbl) == "table" and tonumber(pityTbl.rare)) or (p and tonumber(p.fruitGachaRarePity)) or 0
+		local lp = (typeof(pityTbl) == "table" and tonumber(pityTbl.legendary)) or (p and tonumber(p.fruitGachaLegPity)) or 0
+		local mp = (typeof(pityTbl) == "table" and tonumber(pityTbl.mythical)) or (p and tonumber(p.fruitGachaMythPity)) or 0
 		modalTitle.Text = if name == "FruitTrader" then "DEVIL FRUIT TRADER · 4H STOCK, PERMS & GACHA" else "DEVIL FRUIT GACHA & SECOND-SEA AWAKENING PREVIEW"
 		modalSub.Text = string.format("108 Fruits · Odds 55.3%%/27%%/14%%/3.2%%/0.5%% · Pity: Rare %d/10 · Leg %d/30 · Myth %d/120", rp, lp, mp)
 
@@ -3661,6 +3662,12 @@ function HudAndMenus.openModal(name: string, meta: any?)
 	activeModalName = name
 	activeModalMeta = meta or {}
 	modalBackdrop.Visible = true
+	pcall(function()
+		local pg = Players.LocalPlayer and Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+		local folder = pg and pg:FindFirstChild("TarosInputContexts")
+		local menuCtx = folder and folder:FindFirstChild("MenuInputContext") :: any
+		if menuCtx then menuCtx.Enabled = true end
+	end)
 
 	if name == "Stats" then renderStatsModal()
 	elseif name == "Items" then renderItemsModal()
@@ -3737,6 +3744,12 @@ function HudAndMenus.closeModal()
 	activeModalMeta = nil
 	lastRenderedModalName = nil
 	if modalBackdrop then modalBackdrop.Visible = false end
+	pcall(function()
+		local pg = Players.LocalPlayer and Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+		local folder = pg and pg:FindFirstChild("TarosInputContexts")
+		local menuCtx = folder and folder:FindFirstChild("MenuInputContext") :: any
+		if menuCtx then menuCtx.Enabled = false end
+	end)
 end
 
 function HudAndMenus.refreshSocialCodexModal()
@@ -4749,7 +4762,13 @@ function HudAndMenus.init()
 	screenGui.ResetOnSpawn = false
 	screenGui.IgnoreGuiInset = false
 	screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	screenGui.Enabled = (player:GetAttribute("BootScreenActive") ~= true)
 	screenGui.Parent = playerGui
+	player:GetAttributeChangedSignal("BootScreenActive"):Connect(function()
+		if screenGui then
+			screenGui.Enabled = (player:GetAttribute("BootScreenActive") ~= true)
+		end
+	end)
 	CooldownHUDController.init(screenGui)
 
 	uiScaleObj = Instance.new("UIScale")

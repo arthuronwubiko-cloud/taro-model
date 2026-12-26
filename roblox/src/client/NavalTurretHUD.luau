@@ -102,14 +102,21 @@ local function makeBtn(parent: Instance, name: string, text: string, pos: UDim2,
 end
 
 local function isCompactViewport(): boolean
+	local prefKnown = false
 	local prefTouch = false
 	pcall(function()
 		local pref = (UserInputService :: any).PreferredInput
-		if pref == (Enum :: any).PreferredInput.Touch then
-			prefTouch = true
+		if pref ~= nil then
+			prefKnown = true
+			if pref == (Enum :: any).PreferredInput.Touch then
+				prefTouch = true
+			end
 		end
 	end)
-	if prefTouch or UserInputService.TouchEnabled then
+	if prefKnown then
+		return prefTouch
+	end
+	if UserInputService.TouchEnabled then
 		return true
 	end
 	local cam = Workspace.CurrentCamera
@@ -299,86 +306,116 @@ local function clearFallbackClicks()
 	table.clear(fallbackClickConns)
 end
 
+local function ensureNavalInputContext(): Instance?
+	if inputCtxInst and inputCtxInst.Parent then
+		return inputCtxInst
+	end
+	local ok, ctx = pcall(function()
+		local pgui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") or Players.LocalPlayer:WaitForChild("PlayerGui", 3)
+		local ic = Instance.new("InputContext")
+		ic.Name = "NavalHelmInputContext"
+		ic.Priority = 2500
+		ic.Sink = true
+		ic.Enabled = false
+		ic.Parent = pgui or Workspace
+		return ic
+	end)
+	if ok and ctx then
+		inputCtxInst = ctx
+	end
+	return inputCtxInst
+end
+
 local function bindContextualInputs(active: boolean)
 	-- Try 2026 InputContext API (Priority = 2500, Sink = true) with separate Keyboard/Gamepad/Mobile UIButton leaves
-	if active and not inputCtxInst then
-		local ok, ctx = pcall(function()
-			local ic = Instance.new("InputContext")
-			ic.Name = "NavalHelmInputContext"
-			ic.Priority = 2500
-			ic.Sink = true
+	if active then
+		local ic = ensureNavalInputContext()
+		if ic and #ic:GetChildren() == 0 then
+			local ok = pcall(function()
+				local fireAct = Instance.new("InputAction")
+				fireAct.Name = "NavalFireSalvo"
+				local kbFire = Instance.new("InputBinding")
+				kbFire.KeyCode = Enum.KeyCode.F
+				kbFire.Parent = fireAct
+				local gpFire = Instance.new("InputBinding")
+				gpFire.KeyCode = Enum.KeyCode.ButtonR2
+				gpFire.Parent = fireAct
+				if fireBtn then
+					local mbFire = Instance.new("InputBinding")
+					mbFire.UIButton = fireBtn
+					mbFire.Parent = fireAct
+				end
+				fireAct.Pressed:Connect(fireSalvo)
+				fireAct.Parent = ic
 
-			local fireAct = Instance.new("InputAction")
-			fireAct.Name = "NavalFireSalvo"
-			local kbFire = Instance.new("InputBinding")
-			kbFire.KeyCode = Enum.KeyCode.F
-			kbFire.Parent = fireAct
-			local gpFire = Instance.new("InputBinding")
-			gpFire.KeyCode = Enum.KeyCode.ButtonR2
-			gpFire.Parent = fireAct
-			if fireBtn then
-				local mbFire = Instance.new("InputBinding")
-				mbFire.UIButton = fireBtn
-				mbFire.Parent = fireAct
+				local ammoAct = Instance.new("InputAction")
+				ammoAct.Name = "NavalCycleAmmo"
+				local kbAmmo = Instance.new("InputBinding")
+				kbAmmo.KeyCode = Enum.KeyCode.E
+				kbAmmo.Parent = ammoAct
+				local gpAmmo = Instance.new("InputBinding")
+				gpAmmo.KeyCode = Enum.KeyCode.ButtonY
+				gpAmmo.Parent = ammoAct
+				if ammoBtn then
+					local mbAmmo = Instance.new("InputBinding")
+					mbAmmo.UIButton = ammoBtn
+					mbAmmo.Parent = ammoAct
+				end
+				ammoAct.Pressed:Connect(cycleAmmo)
+				ammoAct.Parent = ic
+
+				local repAct = Instance.new("InputAction")
+				repAct.Name = "NavalRepairHull"
+				local kbRep = Instance.new("InputBinding")
+				kbRep.KeyCode = Enum.KeyCode.G
+				kbRep.Parent = repAct
+				local gpRep = Instance.new("InputBinding")
+				gpRep.KeyCode = Enum.KeyCode.ButtonX
+				gpRep.Parent = repAct
+				if repairBtn then
+					local mbRep = Instance.new("InputBinding")
+					mbRep.UIButton = repairBtn
+					mbRep.Parent = repAct
+				end
+				repAct.Pressed:Connect(requestRepair)
+				repAct.Parent = ic
+
+				local slipAct = Instance.new("InputAction")
+				slipAct.Name = "NavalPhaseSlip"
+				local kbSlip = Instance.new("InputBinding")
+				kbSlip.KeyCode = Enum.KeyCode.Z
+				kbSlip.Parent = slipAct
+				local gpSlip = Instance.new("InputBinding")
+				gpSlip.KeyCode = Enum.KeyCode.ButtonL1
+				gpSlip.Parent = slipAct
+				if slipBtn then
+					local mbSlip = Instance.new("InputBinding")
+					mbSlip.UIButton = slipBtn
+					mbSlip.Parent = slipAct
+				end
+				slipAct.Pressed:Connect(requestPhaseSlip)
+				slipAct.Parent = ic
+
+				local icAny: any = ic
+				icAny.Enabled = true
+			end)
+			if ok then
+				clearFallbackClicks()
+			else
+				pcall(function()
+					local icAny: any = ic
+					icAny.Enabled = false
+				end)
+				ic = nil
 			end
-			fireAct.Pressed:Connect(fireSalvo)
-			fireAct.Parent = ic
-
-			local ammoAct = Instance.new("InputAction")
-			ammoAct.Name = "NavalCycleAmmo"
-			local kbAmmo = Instance.new("InputBinding")
-			kbAmmo.KeyCode = Enum.KeyCode.E
-			kbAmmo.Parent = ammoAct
-			local gpAmmo = Instance.new("InputBinding")
-			gpAmmo.KeyCode = Enum.KeyCode.ButtonY
-			gpAmmo.Parent = ammoAct
-			if ammoBtn then
-				local mbAmmo = Instance.new("InputBinding")
-				mbAmmo.UIButton = ammoBtn
-				mbAmmo.Parent = ammoAct
-			end
-			ammoAct.Pressed:Connect(cycleAmmo)
-			ammoAct.Parent = ic
-
-			local repAct = Instance.new("InputAction")
-			repAct.Name = "NavalRepairHull"
-			local kbRep = Instance.new("InputBinding")
-			kbRep.KeyCode = Enum.KeyCode.G
-			kbRep.Parent = repAct
-			local gpRep = Instance.new("InputBinding")
-			gpRep.KeyCode = Enum.KeyCode.ButtonX
-			gpRep.Parent = repAct
-			if repairBtn then
-				local mbRep = Instance.new("InputBinding")
-				mbRep.UIButton = repairBtn
-				mbRep.Parent = repAct
-			end
-			repAct.Pressed:Connect(requestRepair)
-			repAct.Parent = ic
-
-			local slipAct = Instance.new("InputAction")
-			slipAct.Name = "NavalPhaseSlip"
-			local kbSlip = Instance.new("InputBinding")
-			kbSlip.KeyCode = Enum.KeyCode.Z
-			kbSlip.Parent = slipAct
-			local gpSlip = Instance.new("InputBinding")
-			gpSlip.KeyCode = Enum.KeyCode.ButtonL1
-			gpSlip.Parent = slipAct
-			if slipBtn then
-				local mbSlip = Instance.new("InputBinding")
-				mbSlip.UIButton = slipBtn
-				mbSlip.Parent = slipAct
-			end
-			slipAct.Pressed:Connect(requestPhaseSlip)
-			slipAct.Parent = ic
-
-			ic.Parent = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") or Workspace
-			return ic
-		end)
-		if ok and ctx then
+		elseif ic then
+			pcall(function()
+				local icAny: any = ic
+				icAny.Enabled = true
+			end)
 			clearFallbackClicks()
-			inputCtxInst = ctx
-		elseif not casBound then
+		end
+		if not ic and not casBound then
 			casBound = true
 			clearFallbackClicks()
 			if fireBtn then
@@ -427,9 +464,12 @@ local function bindContextualInputs(active: boolean)
 	elseif not active then
 		if inputCtxInst then
 			pcall(function()
-				inputCtxInst:Destroy()
+				local ctxAny: any = inputCtxInst
+				ctxAny.Enabled = false
+				for _, ch in ipairs(inputCtxInst:GetChildren()) do
+					ch:Destroy()
+				end
 			end)
-			inputCtxInst = nil
 		end
 		clearFallbackClicks()
 		if casBound then
@@ -594,6 +634,7 @@ function NavalTurretHUD.init()
 	initialized = true
 	Players.LocalPlayer:SetAttribute("NavalHelmSeated", false)
 	buildGui()
+	ensureNavalInputContext()
 	ensureArcPreview()
 
 	for _, inst in ipairs(CollectionService:GetTagged("TarosKineticShipPart")) do

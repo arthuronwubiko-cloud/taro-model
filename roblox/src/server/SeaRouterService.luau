@@ -226,6 +226,59 @@ local function handleSeaRouterAction(player: Player, payload: any)
 	end
 end
 
+function SeaRouterService.routeToSavedSea(player: Player, targetSeaId: number): (boolean, string, boolean)
+	local seaId = math.floor(tonumber(targetSeaId) or 1)
+	if seaId ~= 2 and seaId ~= 3 then
+		return false, "First Sea local spawn", false
+	end
+	local session = PlayerDataService.getSession(player)
+	if not session then
+		return false, "Player session unavailable.", false
+	end
+
+	local ticketId = ProfileSchema_v2.sanitizeAttributeString(HttpService:GenerateGUID(false))
+	session.profile.transitTicketId = ticketId
+	session.dirty = true
+
+	if transitMap then
+		local map = transitMap :: MemoryStoreHashMap
+		pcall(function()
+			map:SetAsync(ticketId, {
+				userId = player.UserId,
+				fromSeaId = session.profile.currentSeaId or 1,
+				toSeaId = seaId,
+				issuedAt = os.time(),
+			}, TRANSIT_TTL_SEC)
+		end)
+	end
+
+	local targetPlaceId = ProfileSchema_v2.getPlaceId(seaId)
+	if targetPlaceId <= 0 then
+		PlayerDataService.savePlayer(player, false)
+		local attrName = if seaId == 3 then "Sea3PlaceId" else "Sea2PlaceId"
+		return false, string.format("Studio Mode: Sea %d PlaceId unpublished (%s == 0) — entering First Sea locally.", seaId, attrName), true
+	end
+
+	PlayerDataService.savePlayer(player, true)
+
+	local options = Instance.new("TeleportOptions")
+	options:SetTeleportData({
+		transitTicketId = ticketId,
+		fromSeaId = session.profile.currentSeaId or 1,
+		toSeaId = seaId,
+	})
+
+	local ok, err = pcall(function()
+		TeleportService:TeleportAsync(targetPlaceId, { player }, options)
+	end)
+	if not ok then
+		warn("[Taros] SeaRouterService routeToSavedSea failed for", player.Name, err)
+		session.dirty = true
+		return false, string.format("Cross-sea TeleportAsync to Sea %d failed — entering First Sea locally.", seaId), false
+	end
+	return true, string.format("Routing to Sea %d...", seaId), false
+end
+
 function SeaRouterService.init()
 	if initialized then
 		return

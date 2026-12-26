@@ -266,6 +266,68 @@ Remotes.getEvent("ClientReady").OnServerEvent:Connect(function(player: Player)
 	end
 end)
 
+Remotes.getEvent("BootAction").OnServerEvent:Connect(function(player: Player, payload: any)
+	if typeof(payload) ~= "table" or payload.action ~= "EnterWorld" then
+		return
+	end
+	if not PlayerDataService.getSession(player) then
+		PlayerDataService.loadPlayer(player)
+	end
+	local session = PlayerDataService.getSession(player)
+	if not session then
+		return
+	end
+
+	if typeof(payload.fastMode) == "boolean" then
+		session.profile.fastMode = payload.fastMode
+		session.dirty = true
+	end
+
+	local savedSea = math.floor(tonumber(session.profile.currentSeaId) or 1)
+	local bootEv = Remotes.getEvent("BootAction")
+	if savedSea == 2 or savedSea == 3 then
+		local didTp, statusText, isFallback = SeaRouterService.routeToSavedSea(player, savedSea)
+		if didTp then
+			session.bootEntered = true
+			bootEv:FireClient(player, {
+				action = "RoutingSea",
+				seaId = savedSea,
+				statusText = statusText,
+			})
+			return
+		end
+		if isFallback then
+			local isl = PlayerDataService.teleportToIsland(player, session.profile.lastIslandId)
+			local islId = if isl then isl.id else "tingen_docks"
+			local islName = if isl then isl.name else "Tethered Docks of Tingen"
+			session.bootEntered = true
+			bootEv:FireClient(player, {
+				action = "Entered",
+				seaId = 1,
+				islandId = islId,
+				islandName = islName,
+				studioFallbackSeaId = savedSea,
+				statusText = statusText,
+			})
+			PlayerDataService.notify(player, statusText, Color3.fromRGB(214, 186, 98))
+			PlayerDataService.syncClient(player)
+			return
+		end
+	end
+
+	local isl = PlayerDataService.teleportToIsland(player, session.profile.lastIslandId)
+	local islId = if isl then isl.id else "tingen_docks"
+	local islName = if isl then isl.name else "Tethered Docks of Tingen"
+	session.bootEntered = true
+	bootEv:FireClient(player, {
+		action = "Entered",
+		seaId = 1,
+		islandId = islId,
+		islandName = islName,
+	})
+	PlayerDataService.syncClient(player)
+end)
+
 Players.PlayerAdded:Connect(function(p)
 	task.spawn(PlayerDataService.loadPlayer, p)
 end)
@@ -344,6 +406,12 @@ local function isNearPosition(player: Player, targetPos: Vector3, maxRadius: num
 	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then return false end
 	return (hrp.Position - targetPos).Magnitude <= maxRadius
+end
+
+local function isNearIslandArea(player: Player, islandIndex: number): boolean
+	local isl = Islands.getByIndex(islandIndex)
+	if not isl then return false end
+	return isNearPosition(player, isl.center, isl.radius + 50)
 end
 
 local function isNearQuestNpc(player: Player, isl: Islands.IslandDef): boolean
@@ -1908,19 +1976,23 @@ Remotes.getEvent("FruitAction").OnServerEvent:Connect(function(player: Player, p
 		end
 		session.profile.verits -= cost
 		local pAny = session.profile :: any
-		local f, nextR, nextL, nextM, pityHit = DevilFruitRegistry.rollGachaWithPity(
-			pAny.fruitGachaRarePity,
-			pAny.fruitGachaLegPity,
-			pAny.fruitGachaMythPity
-		)
-		pAny.fruitGachaRarePity = nextR
-		pAny.fruitGachaLegPity = nextL
-		pAny.fruitGachaMythPity = nextM
+		local curPity = if typeof(pAny.fruitGachaPity) == "table"
+			then pAny.fruitGachaPity
+			else {
+				rare = pAny.fruitGachaRarePity or 0,
+				legendary = pAny.fruitGachaLegPity or 0,
+				mythical = pAny.fruitGachaMythPity or 0,
+			}
+		local f, triggeredRarity, nextPity = DevilFruitRegistry.rollGachaWithPity(curPity)
+		pAny.fruitGachaPity = nextPity
+		pAny.fruitGachaRarePity = nextPity.rare
+		pAny.fruitGachaLegPity = nextPity.legendary
+		pAny.fruitGachaMythPity = nextPity.mythical
 		session.profile.fruitStorageBag[f.id] = (session.profile.fruitStorageBag[f.id] or 0) + 1
 		session.dirty = true
 		if f.rarity == "Mythical" then TitleService.unlock(player, session.profile :: any, "t075") end
 		if f.rarity == "Legendary" then TitleService.unlock(player, session.profile :: any, "t076") end
-		local pTag = if pityHit then " [PITY!]" else ""
+		local pTag = if triggeredRarity then (" [PITY: " .. tostring(triggeredRarity) .. "!]") else ""
 		PlayerDataService.notify(player, string.format("FRUIT GACHA%s: [%s] %s stored in your Bag!", pTag, f.rarity, f.name), f.color)
 		PlayerDataService.syncClient(player)
 
@@ -2706,12 +2778,6 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		PlayerDataService.syncClient(player)
 	end
 end)
-
-local function isNearIslandArea(player: Player, islandIndex: number): boolean
-	local isl = Islands.getByIndex(islandIndex)
-	if not isl then return false end
-	return isNearPosition(player, isl.center, isl.radius + 50)
-end
 
 -- 10b. First-Sea Combat Style Trainers (Starter #1 + 6 Tier-1 Styles, Verits V| ONLY)
 Remotes.getEvent("CombatStyleAction").OnServerEvent:Connect(function(player: Player, payload: any)

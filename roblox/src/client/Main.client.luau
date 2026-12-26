@@ -51,7 +51,7 @@ local function canDispatchInputKey(key: string): boolean
 	return true
 end
 
--- Flat sibling 2026 InputContext hierarchy (1000 Base, 2000 Combat, 2500 Naval in NavalTurretHUD, 3000 UIModal, 5000 Stasis)
+-- Flat sibling 2026 InputContext hierarchy (1000 CoreHud, 2000 CoreCombat, 2500 Naval in NavalTurretHUD, 3000 Menu, 5000 Stasis)
 local inputContextsFolder: Folder? = nil
 local function ensureFlatInputContexts()
 	if inputContextsFolder then
@@ -65,9 +65,9 @@ local function ensureFlatInputContexts()
 		folder.Parent = pg
 		inputContextsFolder = folder
 		for _, spec in ipairs({
-			{ name = "BaseInputContext", priority = 1000, sink = false },
-			{ name = "CombatInputContext", priority = 2000, sink = false },
-			{ name = "UIModalInputContext", priority = 3000, sink = true },
+			{ name = "CoreHudInputContext", priority = 1000, sink = false },
+			{ name = "CoreCombatInputContext", priority = 2000, sink = false },
+			{ name = "MenuInputContext", priority = 3000, sink = true },
 			{ name = "StasisInputContext", priority = 5000, sink = true },
 		}) do
 			local ic = Instance.new("InputContext")
@@ -80,6 +80,7 @@ local function ensureFlatInputContexts()
 	end)
 end
 task.defer(ensureFlatInputContexts)
+ensureFlatInputContexts()
 
 CooldownHUDController.init()
 CooldownHUDController.setHapticHandler(function(kind: string)
@@ -383,6 +384,7 @@ end
 -- Keyboard & Mouse Input Handling
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed then return end
+	if player:GetAttribute("BootScreenActive") == true then return end
 
 	if input.KeyCode == Enum.KeyCode.Escape then
 		stopBlockIfHeld()
