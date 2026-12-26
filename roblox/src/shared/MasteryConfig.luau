@@ -62,7 +62,7 @@ MasteryConfig.SEA_WEAPON_TEMPER_CAP = {
 MasteryConfig.TEMPER_RECIPES = {
 	[1] = { star = 1, gradeName = "Tempered", masteryReq = 50, verits = 15000, tarots = 0, seaReq = 1, bonusPct = 3, postureChipPct = 0, speedBonusPct = 0 },
 	[2] = { star = 2, gradeName = "Honed", masteryReq = 125, verits = 45000, tarots = 0, seaReq = 1, bonusPct = 6, postureChipPct = 5, speedBonusPct = 0 },
-	[3] = { star = 3, gradeName = "Masterwork", masteryReq = 200, verits = 120000, tarots = 75, seaReq = 1, bonusPct = 9, postureChipPct = 8, speedBonusPct = 0 },
+	[3] = { star = 3, gradeName = "Masterwork", masteryReq = 150, verits = 120000, tarots = 75, seaReq = 1, bonusPct = 9, postureChipPct = 8, speedBonusPct = 0 },
 	[4] = { star = 4, gradeName = "Demigod-Forged", masteryReq = 350, verits = 450000, tarots = 250, seaReq = 2, bonusPct = 11, postureChipPct = 10, speedBonusPct = 4 },
 	[5] = { star = 5, gradeName = "Astral-Sovereign", masteryReq = 525, verits = 1500000, tarots = 750, seaReq = 3, bonusPct = 13, postureChipPct = 14, speedBonusPct = 6 },
 }
@@ -101,7 +101,7 @@ end
 -- 3-Layer Split Ability Scaling:
 --   Layer 1: Global Mastery (1..180: +0..+14%, 181..450: +14..+24%, 451..600: +24..+32%)
 --   Layer 2: Per-Move Proficiency (0..100%: +0..+12% dmg, -0..-8% CD)
---   Layer 3: #3 Blacksmith Star-Tempering (0..5: +6% per star, +18% max in Sea 1)
+--   Layer 3: #3 Blacksmith Star-Tempering (unified with TEMPER_RECIPES[star].bonusPct / 100)
 function MasteryConfig.computeSplitScalingBonus(
 	mastery: number,
 	proficiencyPct: number,
@@ -122,7 +122,8 @@ function MasteryConfig.computeSplitScalingBonus(
 	local proficiencyCdMult = 1.0 - (pct / 100) * 0.08
 
 	local stars = math.clamp(math.floor(tonumber(temperLevel) or 0), 0, 5)
-	local temperBonus = stars * 0.06
+	local recipe = MasteryConfig.TEMPER_RECIPES[stars]
+	local temperBonus = if recipe then recipe.bonusPct / 100 else 0
 
 	return {
 		masteryBonus = masteryBonus,

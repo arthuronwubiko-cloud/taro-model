@@ -3207,6 +3207,26 @@ local function renderStationModal(name: string, meta: any)
 		modalTitle.Text = "FOUNDRY MASTER BLACKSMITH (#3 SMOG-FOUNDRY)"
 		modalSub.Text = string.format("100%% Deterministic Star-Tempering (+1..+%d in First Sea · Zero Breaking). +4/+5 unlock in Sea 2/3.", cap)
 
+		local hasFlashStep = (p and p.flashStepUnlocked == true)
+		local fsBtn = Instance.new("TextButton")
+		fsBtn.Name = "LearnFlashStepBtn"
+		fsBtn.Size = UDim2.new(1, -8, 0, 44)
+		fsBtn.BackgroundColor3 = if hasFlashStep then Color3.fromRGB(48, 56, 68) else Color3.fromRGB(48, 128, 178)
+		fsBtn.Font = Enum.Font.GothamBlack
+		fsBtn.TextSize = 12
+		fsBtn.TextWrapped = true
+		fsBtn.TextStrokeTransparency = 1
+		fsBtn.TextColor3 = Color3.fromRGB(214, 214, 216)
+		fsBtn.Text = if hasFlashStep then "FLASH-STEP [T] UNLOCKED" else "LEARN FLASH-STEP [T] (100,000 V|)"
+		fsBtn.Parent = sc
+		styleCorner(fsBtn, 6)
+		styleStroke(fsBtn, Color3.fromRGB(28, 32, 44), 1.0)
+		fsBtn.MouseButton1Click:Connect(function()
+			if not hasFlashStep then
+				Remotes.getEvent("FeatureAction"):FireServer({ action = "LearnFlashStep" })
+			end
+		end)
+
 		for _, wid in ipairs(WeaponsCatalog.ORDER) do
 			if ownedWpns[wid] == true then
 				local wpn = WeaponsCatalog.WEAPONS[wid]
@@ -3248,7 +3268,7 @@ local function renderStationModal(name: string, meta: any)
 					sub.TextColor3 = Color3.fromRGB(204, 196, 188)
 					if canSea and nextRecipe then
 						local tCostStr = if nextRecipe.tarots > 0 then (" + " .. tostring(nextRecipe.tarots) .. " 𝕋") else ""
-						sub.Text = string.format("Next +%d (+%d%% DMG): %d V|%s (100%%)", nextRecipe.star, nextRecipe.bonusPct, nextRecipe.verits, tCostStr)
+						sub.Text = string.format("Next +%d (+%d%% DMG · Mas %d): %d V|%s (100%%)", nextRecipe.star, nextRecipe.bonusPct, nextRecipe.masteryReq, nextRecipe.verits, tCostStr)
 					else
 						sub.Text = string.format("First-Sea Cap Reached (+%d) — +4/+5 in Sea 2/3", cap)
 					end
@@ -5452,7 +5472,7 @@ function HudAndMenus.init()
 	instinctPill.TextWrapped = true
 	instinctPill.TextStrokeTransparency = 1
 	instinctPill.TextColor3 = Color3.fromRGB(214, 214, 216)
-	instinctPill.Text = "[K] Instinct (4/4)"
+	instinctPill.Text = "[K] Instinct (3/3)"
 	instinctPill.Parent = rightTop
 	styleCorner(instinctPill, 10)
 	styleStroke(instinctPill, Color3.fromRGB(82, 194, 216), 1.4)
@@ -5540,12 +5560,14 @@ function HudAndMenus.init()
 		if not hum or not hrp or hum.Health <= 0 then return end
 		local st = hum:GetState()
 		if st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping then
+			if player:GetAttribute("AirJumpUnlocked") ~= true then return end
 			local now = os.clock()
 			local geppoCost = CombatConfig.GEPPO_ENERGY_COST or 8
 			if mobileAirJumpsUsed < MAX_MOBILE_AIR_JUMPS and (now - mobileLastAirJump) > 0.22 and localEnergy >= geppoCost then
 				mobileAirJumpsUsed += 1
 				mobileLastAirJump = now
 				localEnergy = math.max(0, localEnergy - geppoCost)
+				Remotes.getEvent("CombatAction"):FireServer({ action = "Geppo" })
 				hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 54, hrp.AssemblyLinearVelocity.Z)
 				hum:ChangeState(Enum.HumanoidStateType.Jumping)
 				local vfx = getVfxController()

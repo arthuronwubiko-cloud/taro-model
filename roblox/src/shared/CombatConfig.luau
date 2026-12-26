@@ -25,9 +25,9 @@ local CombatConfig = {
 
 	-- Critical Parry [R] & HoldBlock Posture
 	PARRY_KEY = "R",
-	PARRY_ACTIVE_SEC = 0.24,
+	PARRY_ACTIVE_SEC = 0.28,
 	PARRY_WHIFF_SEC = 0.42,
-	PARRY_WINDOW_SEC = 0.24,
+	PARRY_WINDOW_SEC = 0.28,
 	PARRY_COOLDOWN_SEC = 1.25,
 	PARRY_RESET_COOLDOWN_SEC = 0.35,
 	PARRY_REFLECT_RATIO = 0.65,
@@ -78,7 +78,7 @@ local CombatConfig = {
 	AURA_SPIRIT_DRAIN_PER_SEC = 4.0,
 
 	-- Observation Haki / Instinct [K]
-	INSTINCT_MAX_DODGES = 4,
+	INSTINCT_MAX_DODGES = 3,
 	INSTINCT_WALL_SHIMMER_RANGE = 180,
 	KEN_TRICK_GRACE_SEC = 0.18,
 	INSTINCT_REGEN_SEC = 6.0,
@@ -151,6 +151,7 @@ local CombatConfig = {
 	},
 	-- 200ms (12-Tick) Lag-Compensated Hit Validation Constants
 	LAG_COMP_WINDOW_SEC = 0.20,
+	LAG_COMP_SPOOF_REJECT_SEC = 0.22,
 	LAG_COMP_TICKS = 12,
 	LAG_COMP_MAX_REWIND_STUDS = 18,
 

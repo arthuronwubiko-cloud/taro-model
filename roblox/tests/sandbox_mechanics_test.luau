@@ -906,9 +906,10 @@ local aggDodge = EquipmentStatAggregator.recalculate({
 }, { lowHp = true, isNight = true })
 check(
 	math.abs(aggCdr.cdr - 0.28) <= 1e-6 and aggCdr.capFlags.cdrCapped == true
-		and aggDodge.bonusInstinctDodges == 4 and aggDodge.capFlags.dodgeCapped == true
+		and EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP == 5
+		and aggDodge.bonusInstinctDodges == 4 and aggDodge.capFlags.dodgeCapped == false
 		and aggDodge.passiveDr <= 0.45 + 1e-6,
-	"EquipmentStatAggregator enforces hard caps (CDR 0.28, DR <= 0.45, Dodges 4)",
+	"EquipmentStatAggregator enforces hard caps (CDR 0.28, DR <= 0.45, Dodges 5)",
 	string.format("cdr=%.3f dodges=%d dr=%.3f", aggCdr.cdr, aggDodge.bonusInstinctDodges, aggDodge.passiveDr)
 )
 

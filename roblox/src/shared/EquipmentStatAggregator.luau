@@ -4,7 +4,7 @@
 -- and Star-Tempering (+1..+5), enforcing global PvP safety caps:
 --   * GlobalCooldownReductionCap = 0.28 (-28% max combined CDR)
 --   * GlobalDamageResistanceCap = 0.45 (45% max passive DR)
---   * GlobalBonusInstinctDodgesCap = 4 (+4 max bonus dodges)
+--   * GlobalBonusInstinctDodgesCap = 5 (+5 max bonus dodges, 3 -> 8 total)
 
 local BossAccessoryRegistry = require(script.Parent:WaitForChild("BossAccessoryRegistry"))
 local SealedRelicRegistry = require(script.Parent:WaitForChild("SealedRelicRegistry"))
@@ -70,7 +70,7 @@ local EquipmentStatAggregator = {}
 
 EquipmentStatAggregator.GLOBAL_COOLDOWN_REDUCTION_CAP = 0.28
 EquipmentStatAggregator.GLOBAL_DAMAGE_RESISTANCE_CAP = 0.45
-EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP = 4
+EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP = 5
 
 function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: any }?): AggregatedStats
 	local p = if typeof(profile) == "table" then profile else {}

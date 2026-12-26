@@ -177,23 +177,36 @@ function LagCompService.validateHitSphere(
 	attacker: Player,
 	target: Player,
 	strikeCenter: Vector3,
-	hitRadius: number
+	hitRadius: number,
+	clientTimestamp: number?
 ): boolean
 	local hrp = target.Character and target.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then
 		return false
 	end
+	local spoofRejectSec = CombatConfig.LAG_COMP_SPOOF_REJECT_SEC or 0.22
+	local ping = 0
+	pcall(function()
+		ping = attacker:GetNetworkPing()
+	end)
+	local oneWay = ping * 0.5
+	if oneWay > spoofRejectSec then
+		return false
+	end
+	if typeof(clientTimestamp) == "number" then
+		local now = Workspace:GetServerTimeNow()
+		if (now - clientTimestamp) > spoofRejectSec or clientTimestamp > (now + 0.05) then
+			return false
+		end
+	end
+
 	local rSq = hitRadius * hitRadius
 	local livePos = hrp.Position
 	if vecDistSq(livePos.X, livePos.Y, livePos.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq then
 		return true
 	end
 
-	local ping = 0
-	pcall(function()
-		ping = attacker:GetNetworkPing()
-	end)
-	local lat = math.clamp(ping * 0.5, 0, MAX_WINDOW_SEC)
+	local lat = math.clamp(oneWay, 0, MAX_WINDOW_SEC)
 	if lat <= 0.005 then
 		return false
 	end

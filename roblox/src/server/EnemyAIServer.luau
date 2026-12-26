@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BossArchetypeConfig = require(Shared:WaitForChild("BossArchetypeConfig"))
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
+local EquipmentStatAggregator = require(Shared:WaitForChild("EquipmentStatAggregator"))
 local Islands = require(Shared:WaitForChild("Islands"))
 local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
 local MobScalingFormula = require(Shared:WaitForChild("MobScalingFormula"))
@@ -492,10 +493,12 @@ local function applyEnemyStrike(enemy: EnemyInstance, strikePos: Vector3, radius
 					else
 						session.instinctDodges -= 1
 						sAny.lastInstinctDodgeTime = now
-						PlayerDataService.notify(player, string.format("INSTINCT DODGE! (%d/%d left)", session.instinctDodges, CombatConfig.INSTINCT_MAX_DODGES), Color3.fromRGB(128, 224, 255))
+						local eqAgg = EquipmentStatAggregator.recalculate(session.profile, nil)
+						local maxD = CombatConfig.INSTINCT_MAX_DODGES + eqAgg.bonusInstinctDodges
+						PlayerDataService.notify(player, string.format("INSTINCT DODGE! (%d/%d left)", session.instinctDodges, maxD), Color3.fromRGB(128, 224, 255))
 						PlayerDataService.syncClient(player)
 					end
-				-- 4. Critical Parry (R) — 0.24s active window, only valid against Parryable cues and outside ParryWhiff
+				-- 4. Critical Parry (R) — 0.28s active window, only valid against Parryable cues and outside ParryWhiff
 				elseif not isUnblockable and not inParryWhiff and now <= session.parryUntil then
 					session.parryUntil = 0
 					sAny.parryWhiffUntil = 0

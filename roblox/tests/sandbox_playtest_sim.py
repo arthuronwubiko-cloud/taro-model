@@ -1272,7 +1272,7 @@ do
     and (acc26 ~= nil and acc26.salvageTarots >= 200)
     and (acc57 ~= nil and acc57.salvageTarots == 300)
 
-  -- Aggregator safety caps (CDR <= 0.28, DR <= 0.45, Bonus Dodges <= 4)
+  -- Aggregator safety caps (CDR <= 0.28, DR <= 0.45, Bonus Dodges <= 5)
   local cappedCdr = EquipmentStatAggregator.recalculate({{
     equippedAccessoryId = "acc_bethel_mantle",
     activeArtifactId = "relic_blasphemy_monocle",
@@ -1286,8 +1286,9 @@ do
   }}, {{ lowHp = true, isNight = true }})
   local capOk = (math.abs(cappedCdr.cdr - 0.28) <= 1e-6)
     and (cappedCdr.capFlags.cdrCapped == true)
+    and (EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP == 5)
     and (cappedDodge.bonusInstinctDodges == 4)
-    and (cappedDodge.capFlags.dodgeCapped == true)
+    and (cappedDodge.capFlags.dodgeCapped == false)
     and (cappedDodge.passiveDr <= 0.45 + 1e-6)
 
   -- Ship tiers & legacy ID aliases (CP4: 14 niche vessels)

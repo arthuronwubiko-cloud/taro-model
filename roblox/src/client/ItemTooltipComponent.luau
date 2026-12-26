@@ -157,7 +157,7 @@ function ItemTooltipComponent.renderCapBar(parent: Instance, agg: any): Frame
 	local l2 = makeLabel(bar, string.format("DR: %d%% / 45%%", drPct), UDim2.new(0.33, -6, 1, 0), UDim2.new(0.33, 3, 0, 0), Enum.Font.GothamBold, 11, drCol, false)
 	l2.TextXAlignment = Enum.TextXAlignment.Center
 	l2.TextYAlignment = Enum.TextYAlignment.Center
-	local l3 = makeLabel(bar, string.format("Dodges: +%d / +4", bonusDodges), UDim2.new(0.34, -8, 1, 0), UDim2.new(0.66, 0, 0, 0), Enum.Font.GothamBold, 11, dgCol, false)
+	local l3 = makeLabel(bar, string.format("Dodges: +%d / +5", bonusDodges), UDim2.new(0.34, -8, 1, 0), UDim2.new(0.66, 0, 0, 0), Enum.Font.GothamBold, 11, dgCol, false)
 	l3.TextXAlignment = Enum.TextXAlignment.Center
 	l3.TextYAlignment = Enum.TextYAlignment.Center
 

@@ -528,7 +528,7 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
     agg_ok = (
         "GLOBAL_COOLDOWN_REDUCTION_CAP = 0.28" in agg_txt
         and "GLOBAL_DAMAGE_RESISTANCE_CAP = 0.45" in agg_txt
-        and "GLOBAL_BONUS_INSTINCT_DODGES_CAP = 4" in agg_txt
+        and "GLOBAL_BONUS_INSTINCT_DODGES_CAP = 5" in agg_txt
     )
     tip_ok = "TextStrokeTransparency = 1" in tip_txt and "Enum.ApplyStrokeMode.Border" in tip_txt
     pot_ok = "bossDropBaseRate = 0.225" in pot_txt and "BOSS_CONSOLATION_CHAR_CHANCE = 0.50" in pot_txt

@@ -267,7 +267,7 @@ WeaponsCatalog.WEAPONS = {
 		zMoveName = "Astral Dragon Fang",
 		zMastery = 85,
 		xMoveName = "Sovereign Star-Cleave",
-		xMastery = 200,
+		xMastery = 175,
 		desc = "Relic dragonsteel sword sold by the secret Waterfall Master on Island #18.",
 	},
 
@@ -479,7 +479,7 @@ WeaponsCatalog.WEAPONS = {
 		zMoveName = "Emerald Dragon Twister",
 		zMastery = 100,
 		xMoveName = "Three-Thousand Realms",
-		xMastery = 250,
+		xMastery = 180,
 		desc = "Supreme triple-blade relic hidden behind Island #18's fake waterfall curtain.",
 	},
 

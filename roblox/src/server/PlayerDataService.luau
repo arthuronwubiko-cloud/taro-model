@@ -231,8 +231,8 @@ local function createDefaultProfile(): PlayerProfile
 		busoHakiStage = 1,
 		busoHakiHits = 0,
 		observationUnlocked = false,
-		airJumpUnlocked = true,
-		flashStepUnlocked = true,
+		airJumpUnlocked = false,
+		flashStepUnlocked = false,
 		unlockedTitles = {},
 		equippedTitleId = nil,
 		titlePlainWhite = false,
@@ -401,6 +401,8 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	def.busoHakiStage = if typeof(raw.busoHakiStage) == "number" then math.clamp(math.floor(raw.busoHakiStage), 0, 5) else def.busoHakiStage
 	def.busoHakiHits = if typeof(raw.busoHakiHits) == "number" then math.max(0, math.floor(raw.busoHakiHits)) else 0
 	def.observationUnlocked = raw.observationUnlocked == true
+	def.airJumpUnlocked = raw.airJumpUnlocked == true
+	def.flashStepUnlocked = raw.flashStepUnlocked == true
 	if typeof(raw.unlockedTitles) == "table" then
 		for tid, v in pairs(raw.unlockedTitles) do
 			if v == true then def.unlockedTitles[tid] = true end
@@ -1110,6 +1112,8 @@ function PlayerDataService.syncClient(player: Player)
 	local isAuthDev = AdminRBACService.isAuthorizedDeveloper(player)
 	local devStunRem = math.max(0, (session.devTrueStunUntil or 0) - os.clock())
 	player:SetAttribute("DevTrueStunned", devStunRem > 0)
+	player:SetAttribute("AirJumpUnlocked", session.profile.airJumpUnlocked == true)
+	player:SetAttribute("FlashStepUnlocked", session.profile.flashStepUnlocked == true)
 	local aggregatedEquip = EquipmentStatAggregator.recalculate(session.profile, {
 		lowHp = (hp / math.max(1, maxHp)) <= 0.45,
 		isNight = player:GetAttribute("IsNight") == true,
@@ -1142,6 +1146,8 @@ function PlayerDataService.syncClient(player: Player)
 		isFlying = isFlying,
 		baseFlightSpeed = baseFlightSpeed,
 		observationUnlocked = session.profile.observationUnlocked == true,
+		airJumpUnlocked = session.profile.airJumpUnlocked == true,
+		flashStepUnlocked = session.profile.flashStepUnlocked == true,
 		demigodUnlocked = session.profile.demigodUnlocked == true,
 		ownedPermFruits = session.profile.ownedPermFruits,
 		fruitStock = fruitStock,
@@ -1398,7 +1404,7 @@ function PlayerDataService.loadPlayer(player: Player)
 		activeHotbarSlot = 1,
 		busoActive = false,
 		instinctActive = false,
-		instinctDodges = 4,
+		instinctDodges = CombatConfig.INSTINCT_MAX_DODGES,
 		sprinting = false,
 		zoanTransformed = false,
 		zoanForm = "Base",

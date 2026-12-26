@@ -361,7 +361,7 @@ local function findEnemiesInRadius(origin: Vector3, radius: number): { any }
 end
 
 local function isPositionInSafeZone(pos: Vector3): boolean
-	for _, isl in ipairs(Islands.ISLANDS) do
+	for _, isl in ipairs(Islands.LIST) do
 		if isl.isSafeZone then
 			local dx = pos.X - isl.center.X
 			local dz = pos.Z - isl.center.Z
@@ -485,7 +485,8 @@ local function applyPvpDamage(
 	isCrit: boolean,
 	isGuardBreak: boolean,
 	label: string?,
-	auraRatioCheck: boolean?
+	auraRatioCheck: boolean?,
+	isPowerBomb: boolean?
 ): boolean
 	if not canPvpDamage(attacker, target) then
 		return false
@@ -632,14 +633,17 @@ local function applyPvpDamage(
 		aHum:TakeDamage(math.max(1, math.floor(mitigated * tAgg.reflectPct + 0.5)))
 	end
 
-	-- Guard-break or Conqueror Aura-ratio stagger
-	if isGuardBreak then
-		tAny.blocking = false
-		tSession.stunUntil = math.max(tSession.stunUntil or 0, now + 0.65)
+	-- Guard-break / Power Bomb BufferedStun or Conqueror Aura-ratio stagger
+	if isPowerBomb or isGuardBreak then
+		if isGuardBreak then
+			tAny.blocking = false
+		end
+		local stunDur = if isPowerBomb then CombatConfig.BUFFERED_STUN_SEC else 0.65
+		tSession.stunUntil = math.max(tSession.stunUntil or 0, now + stunDur)
 		EnemyAIServer.fireCombatFeedbackNearby(tHrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, {
 			kind = "BufferedStun",
 			position = tHrp.Position,
-			duration = 0.65,
+			duration = stunDur,
 		}, { attacker, target })
 	elseif auraRatioCheck then
 		local aAura = aSession.profile.aura or 0
@@ -1049,6 +1053,17 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 		session.dodgeCooldownUntil = now + math.max(0.45, CombatConfig.DODGE_COOLDOWN_SEC + dAgg.dashCdDelta)
 		PlayerDataService.syncClient(player)
 
+	elseif action == "Geppo" then
+		if session.profile.airJumpUnlocked ~= true then
+			return
+		end
+		local cost = CombatConfig.GEPPO_ENERGY_COST or 8
+		if session.energy < cost then
+			return
+		end
+		session.energy -= cost
+		PlayerDataService.syncClient(player)
+
 	elseif action == "Melee" then
 		sAny.blocking = false
 		local slot = session.activeHotbarSlot
@@ -1249,7 +1264,7 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			end
 		end
 		for _, pvpTarget in ipairs(findPvpTargetsInRadius(player, strikeCenter, hitRadius)) do
-			if applyPvpDamage(player, pvpTarget, pvpDmg, masteryKey, isCrit, isPowerBomb, if isPowerBomb then "POWER BOMB!" else nil, false) then
+			if applyPvpDamage(player, pvpTarget, pvpDmg, masteryKey, isCrit, isPowerBomb, if isPowerBomb then "POWER BOMB!" else nil, false, isPowerBomb) then
 				landed = true
 			end
 		end
@@ -1346,6 +1361,9 @@ local function processCombatAction(player: Player, payload: any, isBufferedRepla
 			end
 		elseif slot == 3 then
 			if session.profile.equippedWeapon == TingenHarborGrapple.id and session.profile.ownedGrapple then
+				if key == "Z" or key == "X" then
+					return
+				end
 				statMult = derived.swordMult
 				masteryKey = "weapon:tingen_harbor_grapple"
 				temperWeaponId = TingenHarborGrapple.id
@@ -2140,7 +2158,11 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		PlayerDataService.syncClient(player)
 
 	elseif action == "FlashStep" and typeof(payload.targetPos) == "Vector3" then
-		-- #6 Flash-Step (Soru / T) with raycast wall-clamp & ocean check
+		-- #6 Flash-Step (Soru / T) with unlock gate, raycast wall-clamp & ocean check
+		if session.profile.flashStepUnlocked ~= true then
+			PlayerDataService.notify(player, "Learn Flash-Step [T] (100,000 V|) behind Island #3's Boiler Wall!", Color3.fromRGB(255, 168, 92))
+			return
+		end
 		if now < (flashStepCooldowns[player] or 0) then return end
 		if session.energy < CombatConfig.FLASH_STEP_ENERGY_COST then return end
 		local char = player.Character
@@ -2166,6 +2188,27 @@ Remotes.getEvent("FeatureAction").OnServerEvent:Connect(function(player: Player,
 		EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = hrp.Position }, { player })
 		char:PivotTo(CFrame.new(dest, dest + hrp.CFrame.LookVector))
 		EnemyAIServer.fireCombatFeedbackNearby(dest, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = dest }, { player })
+		PlayerDataService.syncClient(player)
+
+	elseif action == "LearnFlashStep" then
+		if not isNearIslandArea(player, 3) then
+			PlayerDataService.notify(player, "Visit behind the Boiler Wall on Island #3 Ironclad Smog-Foundry to learn Flash-Step [T]!", Color3.fromRGB(255, 182, 92))
+			return
+		end
+		if session.profile.flashStepUnlocked == true then
+			PlayerDataService.notify(player, "Flash-Step [T] is already unlocked!", Color3.fromRGB(168, 224, 255))
+			return
+		end
+		local cost = 100000
+		if session.profile.verits < cost then
+			PlayerDataService.notify(player, "Need 100,000 V| to learn Flash-Step [T]!", Color3.fromRGB(255, 128, 128))
+			return
+		end
+		session.profile.verits -= cost
+		session.profile.flashStepUnlocked = true
+		session.dirty = true
+		TelemetryService.logEconomy(player, "Sink", "Verits", cost, session.profile.verits, "Shop", "learn_flash_step")
+		PlayerDataService.notify(player, "FLASH-STEP [T] UNLOCKED! Press [T] to blink toward your aim!", Color3.fromRGB(112, 245, 198))
 		PlayerDataService.syncClient(player)
 
 	elseif action == "ToggleZoanForm" then
@@ -2518,6 +2561,11 @@ Remotes.getEvent("BlacksmithAction").OnServerEvent:Connect(function(player: Play
 		end
 		local recipe = MasteryConfig.getTemperRecipe(nextStar)
 		if not recipe then return end
+		local curMas = (session.profile.masteryArchive and session.profile.masteryArchive["weapon:" .. wid]) or 1
+		if curMas < recipe.masteryReq then
+			PlayerDataService.notify(player, string.format("Need Weapon Mastery %d for +%d temper! (Current: %d)", recipe.masteryReq, nextStar, curMas), Color3.fromRGB(255, 168, 92))
+			return
+		end
 		if session.profile.verits < recipe.verits or session.profile.tarots < recipe.tarots then
 			PlayerDataService.notify(player, string.format("Need %d V| & %d Tarots for +%d temper!", recipe.verits, recipe.tarots, nextStar), Color3.fromRGB(255, 128, 128))
 			return

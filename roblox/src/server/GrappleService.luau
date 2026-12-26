@@ -15,6 +15,9 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local GrappleConfig = require(Shared:WaitForChild("TingenHarborGrapple"))
+local StatConfig = require(Shared:WaitForChild("StatConfig"))
+local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
+local PathwayRegistry = require(Shared:WaitForChild("Pathways"):WaitForChild("PathwayRegistry"))
 
 local GrappleService = {}
 
@@ -244,7 +247,29 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
 
 			local bonus = getForgeSavantMultiplier(player)
-			local dmg = GrappleConfig.zMove.baseDamage * bonus
+			local swordMult = 1.0
+			local splitBonus = 0.0
+			local m1ModBonus = 0.0
+			if session and session.profile then
+				if session.profile.stats then
+					local okD, derived = pcall(StatConfig.computeDerived, session.profile.stats)
+					if okD and derived and typeof(derived.swordMult) == "number" then
+						swordMult = derived.swordMult
+					end
+				end
+				local mas = (session.profile.masteryArchive and session.profile.masteryArchive["weapon:" .. GrappleConfig.id]) or 1
+				local profPct = (session.profile.moveProficiency and session.profile.moveProficiency["weapon:" .. GrappleConfig.id .. ":Z"]) or 0
+				local tLv = (session.profile.weaponTemperLevel and session.profile.weaponTemperLevel[GrappleConfig.id]) or 0
+				local split = MasteryConfig.computeSplitScalingBonus(mas, profPct, tLv)
+				splitBonus = split.totalSplitBonus
+				if GrappleConfig.zMove.inheritsPathwayM1 and session.profile.activePathwayId then
+					local pDef = PathwayRegistry.get(session.profile.activePathwayId)
+					if pDef and typeof(pDef.m1Mod) == "table" then
+						m1ModBonus += (tonumber(pDef.m1Mod.dmgBonus) or 0) + (tonumber(pDef.m1Mod.pveBonus) or 0)
+					end
+				end
+			end
+			local dmg = GrappleConfig.zMove.baseDamage * bonus * swordMult * (1 + splitBonus + m1ModBonus)
 			local travelTime = math.clamp(dist / GrappleConfig.zMove.zipSpeed, 0.05, 0.75)
 			local targetUserId = payload.targetUserId
 
@@ -290,6 +315,12 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			if dist > GrappleConfig.xMove.antiAirYankRange + 8 then
 				return
 			end
+			if session and session.profile then
+				local curMas = (session.profile.masteryArchive and session.profile.masteryArchive["weapon:" .. GrappleConfig.id]) or 1
+				if curMas < GrappleConfig.xMove.masteryUnlock then
+					return
+				end
+			end
 			if (now - bucket.x) < GrappleConfig.xMove.cooldown then
 				return
 			end
@@ -303,7 +334,29 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
 
 			local bonus = getForgeSavantMultiplier(player)
-			local dmg = GrappleConfig.xMove.baseDamage * bonus
+			local swordMult = 1.0
+			local splitBonus = 0.0
+			local m1ModBonus = 0.0
+			if session and session.profile then
+				if session.profile.stats then
+					local okD, derived = pcall(StatConfig.computeDerived, session.profile.stats)
+					if okD and derived and typeof(derived.swordMult) == "number" then
+						swordMult = derived.swordMult
+					end
+				end
+				local mas = (session.profile.masteryArchive and session.profile.masteryArchive["weapon:" .. GrappleConfig.id]) or 1
+				local profPct = (session.profile.moveProficiency and session.profile.moveProficiency["weapon:" .. GrappleConfig.id .. ":X"]) or 0
+				local tLv = (session.profile.weaponTemperLevel and session.profile.weaponTemperLevel[GrappleConfig.id]) or 0
+				local split = MasteryConfig.computeSplitScalingBonus(mas, profPct, tLv)
+				splitBonus = split.totalSplitBonus
+				if GrappleConfig.xMove.inheritsPathwayM1 and session.profile.activePathwayId then
+					local pDef = PathwayRegistry.get(session.profile.activePathwayId)
+					if pDef and typeof(pDef.m1Mod) == "table" then
+						m1ModBonus += (tonumber(pDef.m1Mod.dmgBonus) or 0) + (tonumber(pDef.m1Mod.pveBonus) or 0)
+					end
+				end
+			end
+			local dmg = GrappleConfig.xMove.baseDamage * bonus * swordMult * (1 + splitBonus + m1ModBonus)
 			local targetModel, hum, targetHrp = resolveTargetHumanoid(player, targetPos, payload.targetUserId, 14)
 			if targetModel and hum and targetHrp then
 				-- Anti-air yank downward slam

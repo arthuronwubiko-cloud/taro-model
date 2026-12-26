@@ -381,8 +381,14 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		-- #31 Conqueror's Aura Shockwave Burst (H)
 		Remotes.getEvent("FeatureAction"):FireServer({ action = "ConquerorBurst" })
 	elseif input.KeyCode == Enum.KeyCode.Z then
+		if localEquippedSlot == 3 and ((grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped()) or player:GetAttribute("EquippedWeapon") == "tingen_harbor_grapple") then
+			return
+		end
 		combatEvent:FireServer({ action = "Skill", key = "Z", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.X then
+		if localEquippedSlot == 3 and ((grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped()) or player:GetAttribute("EquippedWeapon") == "tingen_harbor_grapple") then
+			return
+		end
 		combatEvent:FireServer({ action = "Skill", key = "X", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.C then
 		combatEvent:FireServer({ action = "Skill", key = "C", targetPos = getCrosshairAimPos(320) })
@@ -453,11 +459,13 @@ UserInputService.JumpRequest:Connect(function()
 	if player:GetAttribute("IsFlying") == true or ch:GetAttribute("IsFlying") == true then return end
 	local st = hum:GetState()
 	if st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping then
+		if player:GetAttribute("AirJumpUnlocked") ~= true then return end
 		local now = os.clock()
 		if airJumpsUsed < MAX_AIR_JUMPS and (now - lastAirJump) > 0.22 and localEnergy >= GEPPO_ENERGY_COST then
 			airJumpsUsed += 1
 			lastAirJump = now
 			localEnergy = math.max(0, localEnergy - GEPPO_ENERGY_COST)
+			combatEvent:FireServer({ action = "Geppo" })
 			hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 54, hrp.AssemblyLinearVelocity.Z)
 			hum:ChangeState(Enum.HumanoidStateType.Jumping)
 			VfxController.playFoley("GeppoPop")
