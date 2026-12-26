@@ -1697,7 +1697,9 @@ local function renderStationModal(name: string, meta: any)
 
 	elseif name == "Codex" then
 		SocialAndCodexUI.renderDiscoveryCodexModal(sc, modalTitle, modalSub, p, function()
-			HudAndMenus.openModal("Codex")
+			if activeModalName == "Codex" and modalBackdrop.Visible then
+				renderStationModal("Codex", activeModalMeta)
+			end
 		end)
 
 	elseif name == "SwordSeller" then

@@ -44,14 +44,23 @@ local function pushChatShimmer(grad: UIGradient)
 	chatRingHead = (chatRingHead % CHAT_SHIMMER_CAP) + 1
 end
 
+local MATTE_MAX = 217 / 255
+local function clampMatteInk(c: Color3): Color3
+	return Color3.new(
+		math.min(c.R, MATTE_MAX),
+		math.min(c.G, MATTE_MAX),
+		math.min(c.B, MATTE_MAX)
+	)
+end
+
 local function createShimmerGradient(parent: Instance, hex1: string, hex2: string): UIGradient?
 	local old = parent:FindFirstChildOfClass("UIGradient")
 	if old then old:Destroy() end
 	if hex2 == "" then
 		return nil
 	end
-	local c1 = TitleRegistry.hexToColor3(hex1)
-	local c2 = TitleRegistry.hexToColor3(hex2)
+	local c1 = clampMatteInk(TitleRegistry.hexToColor3(hex1))
+	local c2 = clampMatteInk(TitleRegistry.hexToColor3(hex2))
 	local grad = Instance.new("UIGradient")
 	grad.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, c1),
@@ -100,20 +109,59 @@ local function updatePlayerOverhead(targetPlayer: Player)
 		existing.Adornee = head
 		existing.Parent = head
 
+		local pill = Instance.new("Frame")
+		pill.Name = "TitlePill"
+		pill.Size = UDim2.fromScale(1, 1)
+		pill.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
+		pill.BackgroundTransparency = 0.35
+		pill.BorderSizePixel = 0
+		pill.Parent = existing
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = pill
+
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 8)
+		pad.PaddingRight = UDim.new(0, 8)
+		pad.PaddingTop = UDim.new(0, 3)
+		pad.PaddingBottom = UDim.new(0, 3)
+		pad.Parent = pill
+
+		local pillStroke = Instance.new("UIStroke")
+		pillStroke.Name = "PillStroke"
+		pillStroke.Color = Color3.fromRGB(178, 152, 86)
+		pillStroke.Thickness = 1.2
+		pillStroke.Transparency = 0.2
+		pillStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		pillStroke.Parent = pill
+
 		local lbl = Instance.new("TextLabel")
 		lbl.Name = "TitleLabel"
 		lbl.Size = UDim2.fromScale(1, 1)
 		lbl.BackgroundTransparency = 1
 		lbl.Font = Enum.Font.GothamBlack
 		lbl.TextScaled = true
-		lbl.TextStrokeTransparency = 0.25
-		lbl.Parent = existing
+		lbl.TextStrokeTransparency = 1
+		lbl.Parent = pill
+
+		local txtConstraint = Instance.new("UITextSizeConstraint")
+		txtConstraint.MinTextSize = 10
+		txtConstraint.MaxTextSize = 16
+		txtConstraint.Parent = lbl
 	end
 
-	local lbl = existing:FindFirstChild("TitleLabel") :: TextLabel?
+	local pill = existing:FindFirstChild("TitlePill") :: Frame?
+	local pillStroke = if pill then pill:FindFirstChild("PillStroke") :: UIStroke? else nil
+	local lbl = existing:FindFirstChild("TitleLabel", true) :: TextLabel?
+	local matteColor = clampMatteInk(TitleRegistry.hexToColor3(titleHex))
+	if pillStroke then
+		pillStroke.Color = matteColor
+	end
 	if lbl then
 		lbl.Text = "[" .. titleText .. "]"
-		lbl.TextColor3 = if gradHex2 ~= "" then Color3.new(1, 1, 1) else TitleRegistry.hexToColor3(titleHex)
+		lbl.TextStrokeTransparency = 1
+		lbl.TextColor3 = if gradHex2 ~= "" then Color3.fromRGB(217, 217, 217) else matteColor
 		local grad = createShimmerGradient(lbl, titleHex, gradHex2)
 		if grad then
 			overheadShimmers[targetPlayer] = { grad = grad, head = head }

@@ -1060,13 +1060,21 @@ check(
 	"SecretOrderConfig (5,000 V|, 30 members, 900s Mercy, 10% Bounty, 3 Dummy modes, RGB <= 217)"
 )
 
+local publicTitleTotal = 0
+for _, def in ipairs(TitleRegistry.LIST) do
+	if def.adminOnly ~= true then
+		publicTitleTotal += 1
+	end
+end
 local codexEmpty = DiscoveryCodexConfig.computeSummary({
 	discoveredIslands = { tingen_docks = true },
 	ownedBoats = { Ship_Dinghy = true },
+	unlockedTitles = { t_admin_creator = true, t_admin_seq0 = true, t_admin_shinmei = true },
 })
 check(
 	#DiscoveryCodexConfig.TAB_ORDER == 8
 		and #DiscoveryCodexConfig.MILESTONES == 4
+		and publicTitleTotal == 153
 		and codexEmpty.byId.Islands.total == 21
 		and codexEmpty.byId.Bosses.total == 20
 		and codexEmpty.byId.Accessories.total == 60
@@ -1074,11 +1082,12 @@ check(
 		and codexEmpty.byId.Fruits.total == 108
 		and codexEmpty.byId.Pathways.total == 30
 		and codexEmpty.byId.Ships.total == 14
-		and codexEmpty.byId.Titles.total == #TitleRegistry.LIST
-		and codexEmpty.totalEntries == (21 + 20 + 60 + 12 + 108 + 30 + 14 + #TitleRegistry.LIST)
+		and codexEmpty.byId.Titles.total == 153
+		and codexEmpty.byId.Titles.unlocked == 0
+		and codexEmpty.totalEntries == (21 + 20 + 60 + 12 + 108 + 30 + 14 + publicTitleTotal)
 		and codexEmpty.totalUnlocked == 2,
-	"DiscoveryCodexConfig 8 tabs (21/20/60/12/108/30/14/Titles) & 4 Tarot milestones",
-	string.format("entries=%d unlocked=%d pct=%.1f", codexEmpty.totalEntries, codexEmpty.totalUnlocked, codexEmpty.overallPct)
+	"DiscoveryCodexConfig 8 tabs (21/20/60/12/108/30/14/153 public Titles, ignoring adminOnly) & 4 Tarot milestones",
+	string.format("entries=%d unlocked=%d titles=%d/%d pct=%.1f", codexEmpty.totalEntries, codexEmpty.totalUnlocked, codexEmpty.byId.Titles.unlocked, codexEmpty.byId.Titles.total, codexEmpty.overallPct)
 )
 
 local sanCp5 = {}
@@ -1129,9 +1138,9 @@ check(
 )
 
 check(
-	codexEmpty.totalEntries == 421,
-	"DiscoveryCodexConfig totalEntries updated cleanly to 421 (265 world/gear + 156 titles)",
-	string.format("totalEntries=%d", codexEmpty.totalEntries)
+	codexEmpty.totalEntries == 418 and codexEmpty.byId.Titles.total == 153,
+	"DiscoveryCodexConfig totalEntries is 418 (265 world/gear + 153 public titles, excluding 3 adminOnly)",
+	string.format("totalEntries=%d titlesTotal=%d", codexEmpty.totalEntries, codexEmpty.byId.Titles.total)
 )
 
 -- =========================================================================

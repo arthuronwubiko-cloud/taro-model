@@ -12,6 +12,15 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local SecretOrderConfig = require(Shared:WaitForChild("SecretOrderConfig"))
 local DiscoveryCodexConfig = require(Shared:WaitForChild("DiscoveryCodexConfig"))
+local Islands = require(Shared:WaitForChild("Islands"))
+local BossAccessoryRegistry = require(Shared:WaitForChild("BossAccessoryRegistry"))
+local SealedRelicRegistry = require(Shared:WaitForChild("SealedRelicRegistry"))
+local NavalVesselRegistry = require(Shared:WaitForChild("NavalVesselRegistry"))
+local TitleRegistry = require(Shared:WaitForChild("TitleRegistry"))
+local FruitsFolder = Shared:WaitForChild("Fruits")
+local DevilFruitRegistry = require(FruitsFolder:WaitForChild("DevilFruitRegistry"))
+local PathwaysFolder = Shared:WaitForChild("Pathways")
+local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 
 local SocialAndCodexUI = {}
 
@@ -61,6 +70,49 @@ local function addButton(sc: Instance, txt: string, bg: Color3, fg: Color3, bord
 	styleBorder(btn, borderCol, 1)
 	btn.MouseButton1Click:Connect(onClick)
 	return btn
+end
+
+local function addCodexEntryRow(sc: Instance, unlocked: boolean, titleText: string, hintText: string)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -8, 0, 48)
+	row.BackgroundColor3 = if unlocked then Color3.fromRGB(26, 44, 36) else Color3.fromRGB(24, 28, 38)
+	row.BorderSizePixel = 0
+	row.Parent = sc
+	styleCorner(row, 6)
+	styleBorder(row, if unlocked then Color3.fromRGB(92, 184, 132) else Color3.fromRGB(68, 76, 94), 1)
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 10)
+	pad.PaddingRight = UDim.new(0, 10)
+	pad.PaddingTop = UDim.new(0, 4)
+	pad.PaddingBottom = UDim.new(0, 4)
+	pad.Parent = row
+
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Size = UDim2.new(1, 0, 0, 20)
+	titleLbl.Position = UDim2.fromOffset(0, 0)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Font = Enum.Font.GothamBold
+	titleLbl.TextSize = 12
+	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	titleLbl.TextStrokeTransparency = 1
+	titleLbl.TextColor3 = if unlocked then Color3.fromRGB(204, 216, 198) else Color3.fromRGB(162, 170, 184)
+	titleLbl.Text = (if unlocked then "[UNLOCKED] " else "[LOCKED] ") .. titleText
+	titleLbl.Parent = row
+
+	local hintLbl = Instance.new("TextLabel")
+	hintLbl.Size = UDim2.new(1, 0, 0, 18)
+	hintLbl.Position = UDim2.fromOffset(0, 21)
+	hintLbl.BackgroundTransparency = 1
+	hintLbl.Font = Enum.Font.Gotham
+	hintLbl.TextSize = 11
+	hintLbl.TextXAlignment = Enum.TextXAlignment.Left
+	hintLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	hintLbl.TextStrokeTransparency = 1
+	hintLbl.TextColor3 = if unlocked then Color3.fromRGB(152, 186, 168) else Color3.fromRGB(124, 134, 150)
+	hintLbl.Text = hintText
+	hintLbl.Parent = row
 end
 
 function SocialAndCodexUI.updateSync(snap: any)
@@ -234,8 +286,11 @@ function SocialAndCodexUI.renderDiscoveryCodexModal(
 	profile: any,
 	reopenFn: () -> ()
 )
-	local summary = if latestSync and latestSync.codex then latestSync.codex else DiscoveryCodexConfig.computeSummary(profile)
-	local claimed = if latestSync and latestSync.claimedMilestones then latestSync.claimedMilestones else (profile and profile.claimedCodexMilestones or {})
+	local p: any = if typeof(profile) == "table" then profile else {}
+	local summary = if latestSync and latestSync.codex then latestSync.codex else DiscoveryCodexConfig.computeSummary(p)
+	local claimed = if latestSync and latestSync.claimedMilestones
+		then latestSync.claimedMilestones
+		else (if typeof(p.claimedCodexMilestones) == "table" then p.claimedCodexMilestones else {})
 
 	modalTitle.Text = string.format("BEYONDER DISCOVERY CODEX (%.1f%%)", summary.overallPct)
 	modalSub.Text = string.format("%d / %d Total Entries across 8 Categories · Claim 25/50/75/100%% Tarot Milestones!", summary.totalUnlocked, summary.totalEntries)
@@ -282,6 +337,132 @@ function SocialAndCodexUI.renderDiscoveryCodexModal(
 				reopenFn()
 			end
 		)
+	end
+
+	-- Selected Category Entry Checklist (418 Public Entries across 8 Tabs)
+	local activeCat = summary.byId[selectedCodexTab] or summary.categories[1]
+	local tabId = if activeCat then activeCat.id else "Islands"
+	addHeader(
+		sc,
+		string.format(
+			"%s ENTRIES — %d / %d UNLOCKED (%d%%):",
+			string.upper(if activeCat then activeCat.label else tabId),
+			if activeCat then activeCat.unlocked else 0,
+			if activeCat then activeCat.total else 0,
+			if activeCat then activeCat.pct else 0
+		),
+		Color3.fromRGB(214, 186, 98)
+	)
+
+	if tabId == "Islands" then
+		local discMap = if typeof(p.discoveredIslands) == "table" then p.discoveredIslands else nil
+		for _, isl in ipairs(Islands.LIST) do
+			local unlocked = discMap ~= nil and discMap[isl.id] == true
+			local titleText = string.format("#%d %s", isl.index, isl.name)
+			local hintText = if isl.index == 0
+				then "Safe Center Hub · Explore Sanctuary of the Tarot"
+				else string.format(
+					"Lv %d-%d%s · Sail to Island #%d to discover",
+					isl.minLevel,
+					isl.maxLevel,
+					if isl.isSafeZone then " · Safe Zone" else "",
+					isl.index
+				)
+			addCodexEntryRow(sc, unlocked, titleText, hintText)
+		end
+
+	elseif tabId == "Bosses" then
+		local bossMap = if typeof(p.defeatedBossIslands) == "table" then p.defeatedBossIslands else nil
+		for _, isl in ipairs(Islands.LIST) do
+			if isl.index >= 1 then
+				local bKey = tostring(isl.index)
+				local unlocked = bossMap ~= nil and (bossMap[bKey] == true or bossMap["boss_" .. bKey] == true)
+				local titleText = string.format("#%d %s", isl.index, isl.bossName or ("Island #" .. bKey .. " Boss"))
+				local hintText = string.format(
+					"Island #%d %s (Lv %d-%d) · Pathway: %s",
+					isl.index,
+					isl.name,
+					isl.minLevel,
+					isl.maxLevel,
+					isl.bossPathway or "Unknown"
+				)
+				addCodexEntryRow(sc, unlocked, titleText, hintText)
+			end
+		end
+
+	elseif tabId == "Accessories" then
+		local accMap = if typeof(p.ownedAccessories) == "table" then p.ownedAccessories else nil
+		for _, acc in ipairs(BossAccessoryRegistry.ALL) do
+			local unlocked = accMap ~= nil and accMap[acc.id] == true
+			local titleText = string.format("#%d %s [%s]", acc.index, acc.name, acc.rarity)
+			local loc = if acc.bossIslandIndex
+				then string.format("Sea %d #%d", acc.seaId, acc.bossIslandIndex)
+				else string.format("Sea %d", acc.seaId)
+			local hintText = if unlocked
+				then acc.tooltipDescription
+				else string.format("%s · %s (%.1f%% · Pity %d)", loc, acc.bossName, acc.dropChance * 100, acc.hardPityKills)
+			addCodexEntryRow(sc, unlocked, titleText, hintText)
+		end
+
+	elseif tabId == "Relics" then
+		local relicMap = if typeof(p.ownedArtifacts) == "table" then p.ownedArtifacts else nil
+		for _, rel in ipairs(SealedRelicRegistry.ALL) do
+			local unlocked = relicMap ~= nil and relicMap[rel.id] == true
+			local titleText = string.format("[%s] %s", rel.grade, rel.name)
+			local hintText = if unlocked then rel.tooltipDescription else ("Source: " .. rel.sourceLabel)
+			addCodexEntryRow(sc, unlocked, titleText, hintText)
+		end
+
+	elseif tabId == "Fruits" then
+		local fruitMap = if typeof(p.discoveredFruits) == "table" then p.discoveredFruits else nil
+		local permMap = if typeof(p.ownedPermFruits) == "table" then p.ownedPermFruits else nil
+		for _, f in ipairs(DevilFruitRegistry.PLAYABLE or {}) do
+			local unlocked = (fruitMap ~= nil and fruitMap[f.id] == true)
+				or p.activeDevilFruitId == f.id
+				or (permMap ~= nil and permMap[f.id] == true)
+			local titleText = string.format("%s %s [%s · %s]", f.num, f.name, f.rarity, f.family)
+			local hintText = string.format(
+				"Gacha / 4h Trader (%d V|) / Wild Trees%s",
+				f.veritPrice,
+				if f.mobility ~= "None" then (" · " .. f.mobility) else ""
+			)
+			addCodexEntryRow(sc, unlocked, titleText, hintText)
+		end
+
+	elseif tabId == "Pathways" then
+		local pwMap = if typeof(p.discoveredPathways) == "table" then p.discoveredPathways else nil
+		local archMap = if typeof(p.archivedPathways) == "table" then p.archivedPathways else nil
+		for _, pw in ipairs(PathwayRegistry.ALL or {}) do
+			local unlocked = (pwMap ~= nil and pwMap[pw.id] == true)
+				or p.activePathwayId == pw.id
+				or (archMap ~= nil and archMap[pw.id] ~= nil)
+			local titleText = string.format("#%02d %s (%s)", tonumber(pw.index) or 0, tostring(pw.name or pw.id), tostring(pw.archTitle or ""))
+			local hintText = string.format("%s · Roll at #0/#2 Pathway Sanctum (1/30 odds)", tostring(pw.passive or ""))
+			addCodexEntryRow(sc, unlocked, titleText, hintText)
+		end
+
+	elseif tabId == "Ships" then
+		local boatMap = if typeof(p.ownedBoats) == "table" then p.ownedBoats else nil
+		for _, v in ipairs(NavalVesselRegistry.ALL) do
+			local unlocked = v.id == "Ship_Dinghy" or (boatMap ~= nil and boatMap[v.id] == true)
+			local titleText = string.format("#%d %s [Sea %d · %s]", v.order, v.name, v.seaId, v.category)
+			local priceStr = if v.veritPrice <= 0 and v.tarotPrice <= 0
+				then "Free Starter"
+				elseif v.tarotPrice > 0 then string.format("%d V| + %d 𝕋", v.veritPrice, v.tarotPrice)
+				else string.format("%d V|", v.veritPrice)
+			local hintText = string.format("%d s/s · %d HP · %s · Dockside Boat Dealer", v.speed, v.maxHullHp, priceStr)
+			addCodexEntryRow(sc, unlocked, titleText, hintText)
+		end
+
+	elseif tabId == "Titles" then
+		local titleMap = if typeof(p.unlockedTitles) == "table" then p.unlockedTitles else nil
+		for _, t in ipairs(TitleRegistry.LIST or {}) do
+			if t.adminOnly ~= true then
+				local unlocked = titleMap ~= nil and titleMap[t.id] == true
+				local titleText = string.format("%s %s [%s]", t.number, t.name, t.category)
+				addCodexEntryRow(sc, unlocked, titleText, t.requirement)
+			end
+		end
 	end
 end
 

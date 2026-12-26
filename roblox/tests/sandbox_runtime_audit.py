@@ -194,6 +194,18 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         "0 MaterialVariant map writes (Texture overlay pcall-guarded)" if not mv_map_hits else "; ".join(mv_map_hits[:5]),
     )
 
+    # 2b-quater. Zero invalid ProximityPrompt.KeyboardCode property accesses (must be KeyboardKeyCode)
+    kb_code_hits: List[str] = []
+    for f in files:
+        for idx, line in enumerate(stripped[f], 1):
+            if re.search(r"\.KeyboardCode\b", line):
+                kb_code_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero invalid ProximityPrompt.KeyboardCode accesses (use KeyboardKeyCode)",
+        len(kb_code_hits) == 0,
+        "0 hits" if not kb_code_hits else f"{len(kb_code_hits)} hits: " + "; ".join(kb_code_hits[:5]),
+    )
+
     # 2c. Zero UIStroke instances missing ApplyStrokeMode = Enum.ApplyStrokeMode.Border
     missing_stroke_mode: List[str] = []
     for f in files:
@@ -215,6 +227,24 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         "Zero UIStroke missing ApplyStrokeMode = Border",
         len(missing_stroke_mode) == 0,
         "All UIStrokes set Border" if not missing_stroke_mode else "; ".join(missing_stroke_mode[:5]),
+    )
+
+    # 2c-bis. Zero glowing text (TextStrokeTransparency < 1)
+    glow_text_hits: List[str] = []
+    glow_pat = re.compile(
+        r"\bTextStrokeTransparency\s*(?<!=)=(?!=)\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))(?![A-Za-z0-9_.])"
+    )
+    for f in files:
+        for idx, line in enumerate(stripped[f], 1):
+            for m in glow_pat.finditer(line):
+                if float(m.group(1)) < 1.0:
+                    glow_text_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero glowing text (TextStrokeTransparency < 1)",
+        len(glow_text_hits) == 0,
+        "0 hits (all TextStrokeTransparency >= 1)"
+        if not glow_text_hits
+        else f"{len(glow_text_hits)} hits: " + "; ".join(glow_text_hits[:6]),
     )
 
     # 2d. Zero os.clock() < graceUntil mixed-clock bugs
@@ -914,27 +944,51 @@ def check_first_sea_guardrails(files: List[Path], stripped: Dict[Path, List[str]
         "0 hits" if not voice_hits else "; ".join(voice_hits[:5]),
     )
 
-    # 4e. Zero edits outside roblox/
+    # 4e. Zero git edits outside allowed dirs & zero edits to protected files
     git_res = subprocess.run(
-        ["git", "status", "--porcelain", "-uall"],
+        ["git", "-c", "core.quotepath=false", "status", "--porcelain", "-uall"],
         cwd=str(REPO_ROOT),
         capture_output=True,
         text=True,
+    )
+    allowed_prefixes = ("roblox/", ".agent/skills/", ".agents/")
+    forbidden_exact = {
+        "roblox/src/shared/AccessoriesAndPassives.luau",
+        "vercel.json",
+    }
+    forbidden_prefixes = (
+        "site/",
+        "lotm_vertical_slice/",
     )
     outside_edits: List[str] = []
     if git_res.returncode == 0:
         for raw_line in git_res.stdout.splitlines():
             if len(raw_line) < 4:
                 continue
-            path_part = raw_line[3:].strip().strip('"')
-            if " -> " in path_part:
-                path_part = path_part.split(" -> ", 1)[1].strip('"')
-            if not (path_part.startswith("roblox/") or path_part.startswith(".agent/skills/")):
-                outside_edits.append(path_part)
+            path_expr = raw_line[3:]
+            candidates = (
+                [p.strip().strip('"') for p in path_expr.split(" -> ", 1)]
+                if " -> " in path_expr
+                else [path_expr.strip().strip('"')]
+            )
+            for path_part in candidates:
+                norm_path = path_part.replace("\\", "/")
+                is_forbidden = (
+                    norm_path in forbidden_exact
+                    or Path(norm_path).name == "AccessoriesAndPassives.luau"
+                    or any(norm_path.startswith(fp) for fp in forbidden_prefixes)
+                )
+                is_allowed = any(norm_path.startswith(ap) for ap in allowed_prefixes)
+                if is_forbidden or not is_allowed:
+                    outside_edits.append(norm_path)
+    else:
+        outside_edits.append(f"git status failed (rc={git_res.returncode})")
     record(
-        "Zero git edits outside roblox/ and .agent/skills/",
+        "Zero git edits outside roblox/, .agent/skills/, and .agents/ (and zero protected file edits)",
         len(outside_edits) == 0,
-        "All changes strictly inside roblox/ and .agent/skills/" if not outside_edits else "; ".join(outside_edits[:5]),
+        "All changes strictly inside allowed paths (roblox/ excl. AccessoriesAndPassives.luau, .agent/skills/, .agents/)"
+        if not outside_edits
+        else "; ".join(outside_edits[:5]),
     )
 
 

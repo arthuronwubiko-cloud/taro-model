@@ -1372,13 +1372,21 @@ do
   local cdx = DiscoveryCodexConfig.computeSummary({{
     discoveredIslands = {{ tingen_docks = true, sanctuary_tarot = true }},
     ownedBoats = {{ Ship_Dinghy = true, Ship_TarotClipper = true }},
-    unlockedTitles = {{ t001 = true }},
+    unlockedTitles = {{ t001 = true, t_admin_creator = true, t_admin_shinmei = true }},
   }})
-  local expectedTotal = 21 + 20 + 60 + 12 + 108 + 30 + 14 + #TitleRegistry.LIST
+  local publicTitleCount = 0
+  for _, td in ipairs(TitleRegistry.LIST) do
+    if td.adminOnly ~= true then publicTitleCount += 1 end
+  end
+  local expectedTotal = 21 + 20 + 60 + 12 + 108 + 30 + 14 + publicTitleCount
   local cOk = (#DiscoveryCodexConfig.TAB_ORDER == 8)
     and (#DiscoveryCodexConfig.MILESTONES == 4)
+    and (publicTitleCount == 153)
     and (cdx.byId.Pathways.total == 30)
+    and (cdx.byId.Titles.total == 153)
+    and (cdx.byId.Titles.unlocked == 1)
     and (cdx.totalEntries == expectedTotal)
+    and (cdx.totalEntries == 418)
     and (cdx.totalUnlocked == 5)
 
   local pOut = {{}}

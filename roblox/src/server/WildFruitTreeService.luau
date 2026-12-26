@@ -78,7 +78,7 @@ local function buildSwirledFruitModel(fruitDef: any, pos: Vector3, treeIndex: nu
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Claim Wild Fruit"
 	prompt.ObjectText = string.format("[%s] %s", fruitDef.rarity, fruitDef.name)
-	prompt.KeyboardCode = Enum.KeyCode.E
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0.4
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false

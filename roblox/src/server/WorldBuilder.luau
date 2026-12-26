@@ -169,7 +169,7 @@ local function addPrompt(parent: BasePart, actionText: string, objectText: strin
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = actionText
 	prompt.ObjectText = objectText
-	prompt.KeyboardCode = Enum.KeyCode.E
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 16
 	prompt.RequiresLineOfSight = false
@@ -1126,7 +1126,7 @@ local function populateIslandTownAndNature(folder: Instance, isl: Islands.Island
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.ActionText = "Open " .. ch.tier .. " Chest"
 		prompt.ObjectText = string.format("+%d V|%s", ch.verits, if ch.tarots > 0 then (" +" .. tostring(ch.tarots) .. " Tarots") else "")
-		prompt.KeyboardCode = Enum.KeyCode.E
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.HoldDuration = 0.25
 		prompt.MaxActivationDistance = 12
 		prompt.RequiresLineOfSight = false
@@ -1276,7 +1276,7 @@ local function addSelectiveCave(parent: Instance, isl: Islands.IslandDef, platea
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Open Cave Crystal Chest"
 	prompt.ObjectText = string.format("+%d V| +%d Tarots", caveVerits, caveTarots)
-	prompt.KeyboardCode = Enum.KeyCode.E
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0.3
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
@@ -2415,36 +2415,65 @@ function WorldBuilder.build()
 			WorldBuilder.ISLAND_BOSS_SPAWNS[isl.index] = isl.center + backDir * bossRidgeDist + Vector3.new(0, plateauGroundY + 10.2, 0)
 		end
 
-		-- Floating Island Sky-Sign Beacon
+		-- Floating Island Sky-Sign Beacon (Non-Glowing Matte-Ink Plate)
 		local beacon = makePart(folder, "SkyBeacon", Vector3.new(1, 1, 1), CFrame.new(isl.center + Vector3.new(0, 62, 0)), isl.accentColor, Enum.Material.Neon)
 		beacon.Transparency = 1
 		beacon.CanCollide = false
 		local bb = Instance.new("BillboardGui")
+		bb.Name = "SkyBeaconGui"
 		bb.Size = UDim2.fromOffset(320, 56)
 		bb.MaxDistance = 1600
 		bb.Adornee = beacon
 		bb.Parent = beacon
 
+		local plate = Instance.new("Frame")
+		plate.Name = "BeaconPlate"
+		plate.Size = UDim2.fromScale(1, 1)
+		plate.BackgroundColor3 = Color3.fromRGB(14, 16, 24)
+		plate.BackgroundTransparency = 0.35
+		plate.BorderSizePixel = 0
+		plate.Parent = bb
+
+		local plateCorner = Instance.new("UICorner")
+		plateCorner.CornerRadius = UDim.new(0, 8)
+		plateCorner.Parent = plate
+
+		local platePad = Instance.new("UIPadding")
+		platePad.PaddingLeft = UDim.new(0, 10)
+		platePad.PaddingRight = UDim.new(0, 10)
+		platePad.PaddingTop = UDim.new(0, 4)
+		platePad.PaddingBottom = UDim.new(0, 4)
+		platePad.Parent = plate
+
+		local plateStroke = Instance.new("UIStroke")
+		plateStroke.Color = isl.accentColor
+		plateStroke.Thickness = 1.2
+		plateStroke.Transparency = 0.25
+		plateStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		plateStroke.Parent = plate
+
 		local lbl = Instance.new("TextLabel")
+		lbl.Name = "TitleLabel"
 		lbl.Size = UDim2.fromScale(1, 0.58)
 		lbl.BackgroundTransparency = 1
 		lbl.Font = Enum.Font.GothamBlack
 		lbl.TextScaled = true
 		lbl.TextColor3 = isl.accentColor
-		lbl.TextStrokeTransparency = 0.7
+		lbl.TextStrokeTransparency = 1
 		lbl.Text = string.format("#%d %s", isl.index, isl.name)
-		lbl.Parent = bb
+		lbl.Parent = plate
 
 		local sub = Instance.new("TextLabel")
+		sub.Name = "SubLabel"
 		sub.Position = UDim2.fromScale(0, 0.58)
 		sub.Size = UDim2.fromScale(1, 0.42)
 		sub.BackgroundTransparency = 1
 		sub.Font = Enum.Font.GothamBold
 		sub.TextScaled = true
-		sub.TextColor3 = Color3.fromRGB(240, 244, 252)
-		sub.TextStrokeTransparency = 0.7
+		sub.TextColor3 = Color3.fromRGB(212, 214, 217)
+		sub.TextStrokeTransparency = 1
 		sub.Text = if isl.index == 0 then "PEACEFUL CENTER SAFE HUB" else string.format("Lv %d - %d · Boss: %s", isl.minLevel, isl.maxLevel, isl.bossName or "Guardian")
-		sub.Parent = bb
+		sub.Parent = plate
 	end
 
 	-- Build 6 Vaulted Phenomena in ServerStorage.VaultedPhenomena

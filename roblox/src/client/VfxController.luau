@@ -791,9 +791,9 @@ local function spawnDamageNumber(position: Vector3, amount: number, isCrit: bool
 	bb.Enabled = true
 
 	lbl.Text = if label then (label .. " " .. tostring(amount)) else tostring(amount)
-	lbl.TextColor3 = if isCrit then Color3.fromRGB(255, 218, 76) else Color3.fromRGB(255, 244, 232)
+	lbl.TextColor3 = if isCrit then Color3.fromRGB(217, 186, 68) else Color3.fromRGB(217, 210, 200)
 	lbl.TextTransparency = 0
-	lbl.TextStrokeTransparency = 0.65
+	lbl.TextStrokeTransparency = 1
 
 	if isCrit then
 		addCameraShake(0.32, 0.14)
@@ -804,7 +804,6 @@ local function spawnDamageNumber(position: Vector3, amount: number, isCrit: bool
 	})
 	local twFade = TweenService:Create(lbl, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 		TextTransparency = 1,
-		TextStrokeTransparency = 1,
 	})
 	entry.activeTween = twMove
 	entry.extraTween = twFade
@@ -1147,7 +1146,7 @@ function VfxController.handleFeedback(payload: any)
 	elseif kind == "ShinmeiErasure" then
 		local pos = if typeof(payload.position) == "Vector3" then payload.position else nil
 		playFoley("HeavyImpact", pos)
-		playHaptic("GameplayExplosion")
+		playHaptic("HeavyImpact")
 		if pos then
 			local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(217, 206, 174)
 			local rad = tonumber(payload.radius) or 22

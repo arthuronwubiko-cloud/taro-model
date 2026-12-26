@@ -336,7 +336,7 @@ function SocialCodexService.spawnTrainingDummy(parentFolder: Instance, pos: Vect
 		prompt.Name = "DummyModePrompt"
 		prompt.ActionText = "Cycle Defense Mode"
 		prompt.ObjectText = "DPS Training Dummy"
-		prompt.KeyboardCode = Enum.KeyCode.E
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.HoldDuration = 0
 		prompt.MaxActivationDistance = 12
 		prompt.RequiresLineOfSight = false
@@ -401,6 +401,30 @@ function SocialCodexService.damageDummyInRadius(
 	dummyLastHitAt = now
 	table.insert(dummyHits, { t = now, dmg = applied })
 	updateDummyBillboard()
+
+	local attackerSession = if attacker then getSession(attacker) else nil
+	if attackerSession and attackerSession.profile then
+		local prof = attackerSession.profile
+		if typeof(prof.unlockedTitles) ~= "table" then
+			prof.unlockedTitles = {}
+		end
+		local unlocked = prof.unlockedTitles
+		local need138 = dummyComboTotal > 0 and unlocked.t138 ~= true
+		local need139 = dummyComboTotal >= 10000 and unlocked.t139 ~= true
+		if need138 or need139 then
+			local titleSvc = lazyService("TitleService")
+			if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
+				local had138 = unlocked.t138 == true
+				local had139 = unlocked.t139 == true
+				titleSvc.checkFeatureUnlocks(attacker, prof, { dummyComboTotal = dummyComboTotal })
+				if (unlocked.t138 == true and not had138) or (unlocked.t139 == true and not had139) then
+					attackerSession.dirty = true
+					syncPlayerData(attacker)
+					SocialCodexService.syncPlayer(attacker)
+				end
+			end
+		end
+	end
 
 	local enemyAI = lazyService("EnemyAIServer")
 	if enemyAI and type(enemyAI.fireCombatFeedbackNearby) == "function" then

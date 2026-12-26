@@ -1190,7 +1190,7 @@ function NpcRigBuilder.buildRig(cfg: NpcSkinConfig): Model
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	hum.Parent = model
 
-	-- Clean BillboardGui Nameplate
+	-- Clean Non-Glowing Matte-Ink BillboardGui Nameplate
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Nameplate"
 	bb.Size = UDim2.fromOffset(if isBoss then 260 else 220, if isBoss then 54 else 48)
@@ -1200,26 +1200,54 @@ function NpcRigBuilder.buildRig(cfg: NpcSkinConfig): Model
 	bb.Adornee = head
 	bb.Parent = head
 
+	local plateBg = Instance.new("Frame")
+	plateBg.Name = "PlateBg"
+	plateBg.Size = UDim2.fromScale(1, 1)
+	plateBg.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
+	plateBg.BackgroundTransparency = 0.35
+	plateBg.BorderSizePixel = 0
+	plateBg.Parent = bb
+
+	local plateCorner = Instance.new("UICorner")
+	plateCorner.CornerRadius = UDim.new(0, 8)
+	plateCorner.Parent = plateBg
+
+	local platePad = Instance.new("UIPadding")
+	platePad.PaddingLeft = UDim.new(0, 8)
+	platePad.PaddingRight = UDim.new(0, 8)
+	platePad.PaddingTop = UDim.new(0, 3)
+	platePad.PaddingBottom = UDim.new(0, 3)
+	platePad.Parent = plateBg
+
+	local plateStroke = Instance.new("UIStroke")
+	plateStroke.Color = accentColor
+	plateStroke.Thickness = if isBoss then 1.5 else 1
+	plateStroke.Transparency = 0.2
+	plateStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	plateStroke.Parent = plateBg
+
 	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Name = "TitleLabel"
 	titleLbl.Size = UDim2.new(1, 0, 0.45, 0)
 	titleLbl.BackgroundTransparency = 1
 	titleLbl.Text = cfg.title
 	titleLbl.TextColor3 = accentColor
-	titleLbl.TextStrokeTransparency = 0.2
+	titleLbl.TextStrokeTransparency = 1
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextScaled = true
-	titleLbl.Parent = bb
+	titleLbl.Parent = plateBg
 
 	local nameLbl = Instance.new("TextLabel")
+	nameLbl.Name = "NameLabel"
 	nameLbl.Position = UDim2.new(0, 0, 0.45, 0)
 	nameLbl.Size = UDim2.new(1, 0, 0.55, 0)
 	nameLbl.BackgroundTransparency = 1
 	nameLbl.Text = cfg.name
-	nameLbl.TextColor3 = if isBoss then Color3.fromRGB(255, 196, 86) else Color3.fromRGB(245, 246, 250)
-	nameLbl.TextStrokeTransparency = 0.15
+	nameLbl.TextColor3 = if isBoss then Color3.fromRGB(217, 178, 82) else Color3.fromRGB(214, 214, 217)
+	nameLbl.TextStrokeTransparency = 1
 	nameLbl.Font = Enum.Font.GothamBlack
 	nameLbl.TextScaled = true
-	nameLbl.Parent = bb
+	nameLbl.Parent = plateBg
 
 	model.PrimaryPart = root
 	CollectionService:AddTag(model, "AnimatedNpcRig")

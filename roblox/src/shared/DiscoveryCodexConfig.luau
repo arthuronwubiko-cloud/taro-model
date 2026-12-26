@@ -143,9 +143,15 @@ function DiscoveryCodexConfig.computeSummary(profile: any): CodexSummary
 	end
 	local unlockedShips = math.min(totalShips, countTrueMap(shipSeen))
 
-	local totalTitles = #(TitleRegistry.LIST or {}) -- 153
+	local totalTitles = 0
+	for _, titleDef in ipairs(TitleRegistry.LIST or {}) do
+		if titleDef.adminOnly ~= true then
+			totalTitles += 1
+		end
+	end
 	local unlockedTitles = math.min(totalTitles, countTrueMap(p.unlockedTitles, function(id)
-		return TitleRegistry.get(id) ~= nil
+		local def = TitleRegistry.get(id)
+		return def ~= nil and def.adminOnly ~= true
 	end))
 
 	local function makeCat(id: string, label: string, u: number, tot: number): CodexCategorySummary
