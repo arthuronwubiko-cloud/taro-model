@@ -59,6 +59,85 @@ local function broadcastToast(text: string, color: Color3)
 	end
 end
 
+local OWNED_CC_NAMES: { [string]: boolean } = {
+	TarosLunarCC = true,
+	TarosImpactCC = true,
+}
+
+local function cleanupDuplicatePostEffects(container: Instance?)
+	if not container then
+		return
+	end
+	local keptBloom: BloomEffect? = nil
+	local keptAtmo: Atmosphere? = nil
+	for _, child in ipairs(container:GetChildren()) do
+		if child:IsA("BloomEffect") then
+			if child.Name == "TarosBloom" and not keptBloom then
+				keptBloom = child
+			else
+				pcall(function() child:Destroy() end)
+			end
+		elseif child:IsA("SunRaysEffect") then
+			-- Remove Baseplate SunRaysEffect so midday glare never triggers HDR washout
+			pcall(function() child:Destroy() end)
+		elseif child:IsA("Atmosphere") then
+			if child.Name == "TarosAtmosphere" and not keptAtmo then
+				keptAtmo = child
+			else
+				pcall(function() child:Destroy() end)
+			end
+		elseif child:IsA("ColorCorrectionEffect") then
+			if not OWNED_CC_NAMES[child.Name] then
+				pcall(function() child:Destroy() end)
+			end
+		end
+	end
+end
+
+local function enforceMatteHdrEnvelope(clockTime: number, isFullMoon: boolean)
+	cleanupDuplicatePostEffects(Lighting)
+	pcall(function()
+		local cam = Workspace.CurrentCamera
+		if cam then
+			cleanupDuplicatePostEffects(cam)
+		end
+	end)
+
+	-- Smooth day (1.40..1.85) / night (0.60..0.90) brightness curve
+	local dayFactor = 0
+	if clockTime >= 6 and clockTime <= 18 then
+		dayFactor = math.sin(((clockTime - 6) / 12) * math.pi)
+	end
+	local targetBrightness: number
+	if dayFactor > 0 then
+		targetBrightness = 1.40 + 0.45 * dayFactor
+	else
+		targetBrightness = if isFullMoon then 0.85 else 0.72
+	end
+	Lighting.Brightness = math.clamp(targetBrightness, 0.60, 1.85)
+	Lighting.ExposureCompensation = math.clamp(if isFullMoon then -0.05 else -0.12, -0.20, 0.0)
+	Lighting.EnvironmentSpecularScale = math.min(Lighting.EnvironmentSpecularScale, 0.35)
+	if Lighting.EnvironmentSpecularScale <= 0 then
+		Lighting.EnvironmentSpecularScale = 0.30
+	end
+	Lighting.EnvironmentDiffuseScale = math.min(Lighting.EnvironmentDiffuseScale, 0.65)
+	if Lighting.EnvironmentDiffuseScale <= 0 then
+		Lighting.EnvironmentDiffuseScale = 0.60
+	end
+
+	-- Exactly 1 matte-calibrated BloomEffect so RGB <= 217 surfaces never bloom in midday sun
+	local bloom = Lighting:FindFirstChild("TarosBloom") :: BloomEffect?
+	if not bloom then
+		bloom = Instance.new("BloomEffect")
+		bloom.Name = "TarosBloom"
+		bloom.Parent = Lighting
+	end
+	bloom.Enabled = true
+	bloom.Threshold = 2.40
+	bloom.Intensity = 0.18
+	bloom.Size = 16
+end
+
 local function updateLunarLighting(isFullMoon: boolean)
 	if cachedFogColor == nil then
 		cachedFogColor = Lighting.FogColor
@@ -74,8 +153,8 @@ local function updateLunarLighting(isFullMoon: boolean)
 	end
 	if isFullMoon then
 		lunarCC.TintColor = Color3.fromRGB(205, 224, 255)
-		lunarCC.Brightness = 0.06
-		lunarCC.Contrast = 0.08
+		lunarCC.Brightness = 0.02
+		lunarCC.Contrast = 0.06
 		lunarCC.Saturation = -0.10
 		Lighting.FogColor = Color3.fromRGB(48, 68, 108)
 		Lighting.FogEnd = math.min(cachedFogEnd :: number, 2400)
@@ -350,6 +429,8 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 	Workspace:SetAttribute("IsFullMoon", initSnap.isFullMoon)
 	Workspace:SetAttribute("MoonPhase", initSnap.moonPhase)
 	lastIsFullMoon = initSnap.isFullMoon
+	Lighting.ClockTime = initSnap.clockTime
+	enforceMatteHdrEnvelope(initSnap.clockTime, initSnap.isFullMoon)
 	updateLunarLighting(initSnap.isFullMoon)
 	if initSnap.activePhenomenonId then
 		pushPhenomenonToMapBoard(initSnap.activePhenomenonId, true, initSnap.secondsRemainingInDay)
@@ -362,6 +443,7 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 			local dayIndex = math.floor(elapsed / DAY_LENGTH_SEC)
 			local snap = PhenomenaClockService.getSnapshot()
 			Lighting.ClockTime = snap.clockTime
+			enforceMatteHdrEnvelope(snap.clockTime, snap.isFullMoon)
 
 			-- Live Full Moon attributes & rising/falling edge hooks
 			Workspace:SetAttribute("IsFullMoon", snap.isFullMoon)

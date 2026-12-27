@@ -231,7 +231,8 @@ local function buildSurfaceChartGui(displayFace: BasePart, def: BoardDefinition)
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = 48
 	sg.MaxDistance = 160
-	sg.LightInfluence = 0.15
+	sg.LightInfluence = 0.30
+	sg.Brightness = 1.0
 	sg.AlwaysOnTop = false
 	sg.ClipsDescendants = true
 	sg.Adornee = displayFace

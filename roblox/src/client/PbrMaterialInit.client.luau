@@ -228,6 +228,13 @@ local function applyPrebakedSurfaceAppearance(inst: Instance, kind: GrainKind, d
 		if tmpl and tmpl:IsA("SurfaceAppearance") then
 			local clone = tmpl:Clone()
 			clone.Name = "TarosPrebakedSurface_" .. kind
+			pcall(function()
+				local cloneAny: any = clone
+				local mask = cloneAny.EmissiveMaskContent
+				if mask == nil or mask == Content.none or tostring(mask) == "" then
+					cloneAny.EmissiveStrength = 0
+				end
+			end)
 			clone.Parent = inst
 			applied = true
 		end
@@ -236,6 +243,7 @@ local function applyPrebakedSurfaceAppearance(inst: Instance, kind: GrainKind, d
 		inst:SetAttribute("_TarosPrebakedSurfaceKind", kind)
 		inst:SetAttribute("_TarosPrebakedSurfaceRes", desc.resolution)
 		inst:SetAttribute("_TarosPrebakedColorMapId", desc.colorMap)
+		inst:SetAttribute("_TarosMatteRoughnessMin", 0.42)
 		inst:SetAttribute(APPLIED_ATTR, true)
 		applied = true
 	end)

@@ -111,6 +111,8 @@ local function updatePlayerOverhead(targetPlayer: Player)
 		existing.StudsOffset = Vector3.new(0, 2.7, 0)
 		existing.AlwaysOnTop = false
 		existing.MaxDistance = OVERHEAD_MAX_DISTANCE
+		existing.Brightness = 1.0
+		existing.LightInfluence = 0.30
 		existing.Adornee = head
 		existing.Parent = head
 

@@ -169,9 +169,9 @@ local function attachBudgetLight(parent: BasePart, color: Color3, range: number,
 	if _activeIslandLights >= MAX_ISLAND_LIGHTS then return end
 	_activeIslandLights += 1
 	local pl = Instance.new("PointLight")
-	pl.Color = color
-	pl.Range = range
-	pl.Brightness = brightness
+	pl.Color = PbrPalette.clampAlbedo(color, false)
+	pl.Range = math.min(range, 20)
+	pl.Brightness = math.min(brightness, 1.15)
 	pl.Shadows = false
 	CollectionService:AddTag(pl, "IslandLampLight")
 	pl.Parent = parent
@@ -201,7 +201,7 @@ local function addStreetLamp(parent: Instance, pos: Vector3, glowColor: Color3)
 	local bulbCol = PbrPalette.clampAlbedo(glowColor, false)
 	local bulb = makePart(parent, "LampBulb", Vector3.new(1.5, 1.7, 1.5), CFrame.new(pos + Vector3.new(0, 11.4, 0)), bulbCol, Enum.Material.SmoothPlastic)
 	bulb.Reflectance = 0.08
-	attachBudgetLight(bulb, bulbCol, 28, 1.25)
+	attachBudgetLight(bulb, bulbCol, 18, 1.05)
 end
 
 local function addMarketStall(parent: Instance, name: string, cf: CFrame, awningColor: Color3)
@@ -422,7 +422,7 @@ local function addSkyBeacon(folder: Instance, isl: Islands.IslandDef, groundY: n
 	local beacon = makePart(folder, "SkyBeacon", Vector3.new(1, 1, 1), CFrame.new(pillarPos + Vector3.new(0, pillarH * 0.5 + 4, 0)), accent, Enum.Material.SmoothPlastic)
 	beacon.Transparency, beacon.CanCollide = 1, false
 	local bb = Instance.new("BillboardGui")
-	bb.Name, bb.Size, bb.MaxDistance, bb.Adornee, bb.Parent = "SkyBeaconGui", UDim2.fromOffset(320, 56), 4500, beacon, beacon
+	bb.Name, bb.Size, bb.MaxDistance, bb.Brightness, bb.LightInfluence, bb.Adornee, bb.Parent = "SkyBeaconGui", UDim2.fromOffset(320, 56), 4500, 1.0, 0.30, beacon, beacon
 	local plate = Instance.new("Frame")
 	plate.Name, plate.Size, plate.BackgroundColor3, plate.BackgroundTransparency, plate.BorderSizePixel, plate.Parent = "BeaconPlate", UDim2.fromScale(1, 1), Color3.fromRGB(14, 16, 24), 0.35, 0, bb
 	Instance.new("UICorner", plate).CornerRadius = UDim.new(0, 8)
@@ -523,17 +523,67 @@ function WorldBuilder.build()
 	Workspace:SetAttribute("WorldReady", false)
 	Workspace:SetAttribute("WorldIslandsBuilt", 0)
 	Lighting.FogEnd = 18000
+	Lighting.Brightness = math.clamp(Lighting.Brightness, 0.60, 1.85)
+	if Lighting.Brightness > 1.85 or Lighting.Brightness < 1.40 then
+		Lighting.Brightness = 1.65
+	end
+	Lighting.ExposureCompensation = -0.10
+	Lighting.EnvironmentSpecularScale = 0.30
+	Lighting.EnvironmentDiffuseScale = 0.60
 	pcall(function() MaterialRegistryService.init() end)
 
-	local atmo = Lighting:FindFirstChildOfClass("Atmosphere")
+	-- Deduplicate any pre-existing Studio Baseplate post-effects in Lighting and CurrentCamera
+	local function purgeStrayPostEffects(container: Instance?)
+		if not container then return end
+		local keptBloom: BloomEffect? = nil
+		local keptAtmo: Atmosphere? = nil
+		for _, child in ipairs(container:GetChildren()) do
+			if child:IsA("BloomEffect") then
+				if child.Name == "TarosBloom" and not keptBloom then
+					keptBloom = child
+				else
+					pcall(function() child:Destroy() end)
+				end
+			elseif child:IsA("SunRaysEffect") then
+				pcall(function() child:Destroy() end)
+			elseif child:IsA("Atmosphere") then
+				if child.Name == "TarosAtmosphere" and not keptAtmo then
+					keptAtmo = child
+				else
+					pcall(function() child:Destroy() end)
+				end
+			elseif child:IsA("ColorCorrectionEffect") then
+				if child.Name ~= "TarosLunarCC" and child.Name ~= "TarosImpactCC" then
+					pcall(function() child:Destroy() end)
+				end
+			end
+		end
+	end
+	purgeStrayPostEffects(Lighting)
+	pcall(function()
+		local cam = Workspace.CurrentCamera
+		if cam then purgeStrayPostEffects(cam) end
+	end)
+
+	local atmo = Lighting:FindFirstChild("TarosAtmosphere") :: Atmosphere?
 	if not atmo then
 		atmo = Instance.new("Atmosphere")
+		atmo.Name = "TarosAtmosphere"
 		atmo.Parent = Lighting
 	end
-	if atmo then atmo.Density, atmo.Offset, atmo.Glare, atmo.Haze = 0.14, 0.2, 0.08, 0.65 end
-	if not Lighting:FindFirstChildOfClass("BloomEffect") then
-		local bloom = Instance.new("BloomEffect")
-		bloom.Name, bloom.Intensity, bloom.Threshold, bloom.Size, bloom.Parent = "TarosBloom", 0.25, 1.65, 18, Lighting
+	if atmo then atmo.Density, atmo.Offset, atmo.Glare, atmo.Haze = 0.14, 0.2, 0.04, 0.65 end
+
+	local bloom = Lighting:FindFirstChild("TarosBloom") :: BloomEffect?
+	if not bloom then
+		bloom = Instance.new("BloomEffect")
+		bloom.Name = "TarosBloom"
+		bloom.Parent = Lighting
+	end
+	if bloom then
+		bloom.Enabled = true
+		bloom.Intensity = 0.18
+		bloom.Threshold = 2.40
+		bloom.Size = 16
 	end
 
 	local old = Workspace:FindFirstChild("TarosWorld")

@@ -946,7 +946,8 @@ function NpcRigBuilder.setBossPhase2Visuals(model: Model, active: boolean)
 		local trail = torso:FindFirstChild("BossAuraTrail")
 		if trail and trail:IsA("Trail") then
 			trail.Lifetime = if active then 0.78 else 0.45
-			trail.LightEmission = if active then 1.0 else 0.8
+			trail.LightEmission = if active then 0.25 else 0.20
+			trail.Brightness = 1.0
 			trail.Color = if active
 				then ColorSequence.new(phase2Accent, PHASE2_EYE_COLOR)
 				else ColorSequence.new(baseAccent, baseEye)
@@ -1139,7 +1140,8 @@ function NpcRigBuilder.buildRig(cfg: NpcSkinConfig): Model
 		trail.Attachment0 = attTop
 		trail.Attachment1 = attBot
 		trail.Lifetime = 0.45
-		trail.LightEmission = 0.7
+		trail.LightEmission = 0.22
+		trail.Brightness = 1.0
 		trail.Color = ColorSequence.new(accentColor, eyeColor)
 		trail.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 0.45),
@@ -1206,6 +1208,8 @@ function NpcRigBuilder.buildRig(cfg: NpcSkinConfig): Model
 	bb.StudsOffset = Vector3.new(0, 1.8 * s + (if isBoss then 1.6 else 1.2), 0)
 	bb.AlwaysOnTop = true
 	bb.MaxDistance = if isBoss then 140 else 85
+	bb.Brightness = 1.0
+	bb.LightInfluence = 0.30
 	bb.Adornee = head
 	bb.Parent = head
 

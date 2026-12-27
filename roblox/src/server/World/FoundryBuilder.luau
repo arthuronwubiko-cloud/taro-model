@@ -51,7 +51,7 @@ function FoundryBuilder.buildFoundryDistrict(
 	local embers = ctx.makePart(folder, "ForgeEmberBed", Vector3.new(5.6, 1.1, 2.8), CFrame.lookAt(hearthPos + dockDir * 1.4 + Vector3.new(0, 2.4, 0), smithPos + Vector3.new(0, 2.4, 0)), Color3.fromRGB(204, 102, 44), Enum.Material.SmoothPlastic)
 	embers.Reflectance = 0.08
 	embers.CanCollide = false
-	ctx.attachBudgetLight(embers, Color3.fromRGB(214, 132, 68), 26, 1.35)
+	ctx.attachBudgetLight(embers, Color3.fromRGB(214, 132, 68), 20, 1.10)
 
 	-- Twin industrial foundry brick smokestacks behind the forge
 	for _, side in ipairs({ -1, 1 }) do

@@ -153,6 +153,8 @@ local function showPierBeam(spawnPos: Vector3, targetPos: Vector3)
 		beam.Width1 = 1.2
 		beam.Color = ColorSequence.new(Color3.fromRGB(217, 184, 72))
 		beam.FaceCamera = true
+		beam.LightEmission = 0.20
+		beam.Brightness = 1.0
 		beam.Transparency = NumberSequence.new(0.25)
 		beam.Parent = p0
 

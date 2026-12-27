@@ -240,6 +240,7 @@ local function createBeamRigging(parent: Instance, att0: Attachment, att1: Attac
 	beam.Color = ColorSequence.new(clampColor(color))
 	beam.Transparency = NumberSequence.new(0.18)
 	beam.LightEmission = 0
+	beam.Brightness = 1.0
 	beam.Parent = parent
 end
 
@@ -250,6 +251,8 @@ local function addHullHpBillboard(hull: BasePart, vessel: VesselDef, maxHp: numb
 	bb.StudsOffset = Vector3.new(0, 7.2 + vessel.mastCount * 2.5, 0)
 	bb.MaxDistance = 260
 	bb.AlwaysOnTop = false
+	bb.Brightness = 1.0
+	bb.LightInfluence = 0.30
 	bb.Enabled = false
 	bb.Parent = hull
 

@@ -410,6 +410,7 @@ local function ensureArcPreview()
 	beam.Width1 = 0.35
 	beam.FaceCamera = true
 	beam.LightEmission = 0
+	beam.Brightness = 1.0
 	beam.Transparency = NumberSequence.new(0.35)
 	beam.Color = ColorSequence.new(Color3.fromRGB(214, 184, 88))
 	beam.Enabled = false

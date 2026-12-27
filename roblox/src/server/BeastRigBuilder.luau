@@ -489,19 +489,19 @@ function BeastRigBuilder.syncCharacterHighlight(character: Model)
 	local beastForm = (character:GetAttribute("BeastForm") :: string?) or "Base"
 	local beastFill = character:GetAttribute("_BeastFillColor") :: Color3?
 	local beastOutline = character:GetAttribute("_BeastOutlineColor") :: Color3?
-	local beastFillTrans = (character:GetAttribute("_BeastFillTransparency") :: number?) or 0.78
+	local beastFillTrans = math.max((character:GetAttribute("_BeastFillTransparency") :: number?) or 0.86, 0.85)
 
 	local priority = "None"
 	local fillColor = AURA_OBSIDIAN_COLOR
 	local outlineColor = auraOutline
-	local fillTransparency = 0.8
+	local fillTransparency = 0.88
 	local outlineTransparency = 0.08
 
 	if auraStage >= 5 then
 		priority = "AuraStage5"
 		fillColor = auraCoat
 		outlineColor = auraOutline
-		fillTransparency = 0.72
+		fillTransparency = 0.85
 		outlineTransparency = 0.05
 	elseif beastForm ~= "Base" and beastFill and beastOutline then
 		priority = "Beast"
@@ -513,7 +513,7 @@ function BeastRigBuilder.syncCharacterHighlight(character: Model)
 		priority = "Default"
 		fillColor = auraCoat
 		outlineColor = auraOutline
-		fillTransparency = math.clamp(0.82 - auraStage * 0.10, 0.28, 0.80)
+		fillTransparency = math.clamp(0.92 - auraStage * 0.015, 0.85, 0.92)
 		outlineTransparency = 0.08
 	end
 
@@ -534,7 +534,7 @@ function BeastRigBuilder.syncCharacterHighlight(character: Model)
 	end
 	existing.FillColor = fillColor
 	existing.OutlineColor = outlineColor
-	existing.FillTransparency = fillTransparency
+	existing.FillTransparency = math.max(fillTransparency, 0.85)
 	existing.OutlineTransparency = outlineTransparency
 	existing.Enabled = true
 	character:SetAttribute("HighlightPriority", priority)
@@ -1085,7 +1085,8 @@ function BeastRigBuilder.applyTransformation(character: Model, herbId: string, f
 		ember.Speed = NumberRange.new(2, 4)
 		ember.Color = ColorSequence.new(baseCol, accentCol)
 		ember.Size = NumberSequence.new(0.35, 0.05)
-		ember.LightEmission = 0.8
+		ember.LightEmission = 0.22
+		ember.Brightness = 1.0
 		ember.Parent = phoenixAnchor
 
 	elseif def.id == "allosaurus" then
@@ -1162,7 +1163,7 @@ function BeastRigBuilder.applyTransformation(character: Model, herbId: string, f
 
 	character:SetAttribute("_BeastFillColor", baseCol)
 	character:SetAttribute("_BeastOutlineColor", accentCol)
-	character:SetAttribute("_BeastFillTransparency", if def.id == "golden_giant" then 0.35 elseif isFullBeast then 0.68 else 0.80)
+	character:SetAttribute("_BeastFillTransparency", if def.id == "golden_giant" then 0.85 elseif isFullBeast then 0.86 else 0.88)
 	BeastRigBuilder.syncCharacterHighlight(character)
 
 	character:SetAttribute("BeastAnimIdle", BEAST_ANIM_CLIPS.idle)
@@ -1249,7 +1250,8 @@ function BeastRigBuilder.applyElementalWeaponLimb(character: Model, herbDef: Spi
 				emitter.Speed = NumberRange.new(1, 3)
 				emitter.Color = ColorSequence.new(PbrPalette.clampAlbedo(herbDef.color, false), coreAccent)
 				emitter.Size = NumberSequence.new(0.3, 0.05)
-				emitter.LightEmission = 0.75
+				emitter.LightEmission = 0.22
+				emitter.Brightness = 1.0
 				emitter.Parent = fist
 			end
 		end
@@ -1396,7 +1398,8 @@ function BeastRigBuilder.applyPathwayAura(character: Model, rankNum: number?, he
 	motes.Speed = NumberRange.new(1.5, 3.2)
 	motes.Color = ColorSequence.new(col)
 	motes.Size = NumberSequence.new(0.24, 0.04)
-	motes.LightEmission = 0.85
+	motes.LightEmission = 0.22
+	motes.Brightness = 1.0
 	motes.Parent = auraAnchor
 
 	if isArch then
@@ -1417,7 +1420,8 @@ function BeastRigBuilder.applyPathwayAura(character: Model, rankNum: number?, he
 			tr.Attachment0 = a0
 			tr.Attachment1 = a1
 			tr.Lifetime = 0.5
-			tr.LightEmission = 0.9
+			tr.LightEmission = 0.22
+			tr.Brightness = 1.0
 			tr.Color = ColorSequence.new(col)
 			tr.Transparency = NumberSequence.new(0.35, 1.0)
 			tr.Parent = auraAnchor
@@ -1429,6 +1433,7 @@ function BeastRigBuilder.applyPathwayAura(character: Model, rankNum: number?, he
 		pl.Color = col
 		pl.Brightness = 0.9
 		pl.Range = 14
+		pl.Shadows = false
 		pl.Parent = auraAnchor
 	end
 

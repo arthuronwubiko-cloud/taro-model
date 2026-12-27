@@ -532,7 +532,7 @@ def main() -> int:
     run_sea_map_board_luau_test()
 
     check("SeaMapBoardService builds 16x10 ChartDisplayFace", "Vector3.new(16.0, 10.0, 0.2)" in smbs_code)
-    check("SeaMapBoardService SurfaceGui uses PixelsPerStud=48, MaxDistance=160, LightInfluence=0.15", "PixelsPerStud = 48" in smbs_code and "MaxDistance = 160" in smbs_code and "LightInfluence = 0.15" in smbs_code)
+    check("SeaMapBoardService SurfaceGui uses PixelsPerStud=48, MaxDistance=160, LightInfluence=0.30, Brightness=1.0", "PixelsPerStud = 48" in smbs_code and "MaxDistance = 160" in smbs_code and "LightInfluence = 0.30" in smbs_code and "Brightness = 1.0" in smbs_code)
     check("SeaMapBoardService EditableMesh creation wrapped in pcall", "CreateEditableMesh()" in smbs_code and "pcall(" in smbs_code)
     check("SeaMapBoardService ProximityPrompt uses GamepadKeyCode = ButtonY", "prompt.GamepadKeyCode = Enum.KeyCode.ButtonY" in smbs_code)
     check("SeaMapBoardService has zero .KeyboardCode typo", ".KeyboardCode" not in smbs_code)

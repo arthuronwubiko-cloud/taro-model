@@ -426,6 +426,18 @@ VfxController.playHaptic = playHaptic
 -- =========================================================================
 -- 2. IMPACT FRAMES, HITSTOP & DAMPED RENDERSTEP CAMERA SHAKE
 -- =========================================================================
+-- Deduplicate any Baseplate post-effects attached to CurrentCamera on client boot
+pcall(function()
+	local cam = Workspace.CurrentCamera
+	if cam then
+		for _, child in ipairs(cam:GetChildren()) do
+			if child:IsA("BloomEffect") or child:IsA("SunRaysEffect") or (child:IsA("ColorCorrectionEffect") and child.Name ~= "TarosImpactCC" and child.Name ~= "TarosLunarCC") then
+				child:Destroy()
+			end
+		end
+	end
+end)
+
 local impactCC = Lighting:FindFirstChild("TarosImpactCC") :: ColorCorrectionEffect?
 if not impactCC then
 	local cc = Instance.new("ColorCorrectionEffect")
@@ -442,15 +454,17 @@ local function triggerImpactFrame()
 	lastImpactFrame = now
 
 	task.spawn(function()
-		impactCC.Contrast = 1.6
-		impactCC.Saturation = -1.0
-		impactCC.Brightness = 0.18
+		impactCC.Contrast = 1.25
+		impactCC.Saturation = -0.85
+		impactCC.Brightness = 0.06
 		impactCC.TintColor = Color3.new(1, 1, 1)
 		impactCC.Enabled = true
 		task.wait(0.045)
-		impactCC.Contrast = 1.15
+		impactCC.Contrast = 1.08
+		impactCC.Brightness = 0.02
 		impactCC.TintColor = Color3.fromRGB(205, 212, 217)
 		task.wait(0.03)
+		impactCC.Brightness = 0
 		impactCC.Enabled = false
 	end)
 end
@@ -908,6 +922,8 @@ local function createPool(name: string, count: number, shape: Enum.PartType, mat
 			bb = Instance.new("BillboardGui")
 			bb.Size = UDim2.fromOffset(140, 44)
 			bb.AlwaysOnTop = true
+			bb.Brightness = 1.0
+			bb.LightInfluence = 0.30
 			bb.Enabled = false
 			bb.Adornee = part
 			bb.Parent = part
@@ -1660,6 +1676,8 @@ function VfxController.handleFeedback(payload: any)
 				bb.StudsOffset = Vector3.new(0, 3.6, 0)
 				bb.MaxDistance = 160
 				bb.AlwaysOnTop = false
+				bb.Brightness = 1.0
+				bb.LightInfluence = 0.30
 				bb.Parent = head
 				local lbl = Instance.new("TextLabel")
 				lbl.Size = UDim2.fromScale(1, 1)

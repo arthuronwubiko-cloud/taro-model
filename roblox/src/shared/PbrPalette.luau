@@ -152,7 +152,7 @@ local function makePresets(): { [string]: PresetDef }
 			name = "TarosEmissiveCore",
 			baseMaterial = Enum.Material.Glass,
 			defaultColor = Color3.fromRGB(217, 188, 118),
-			reflectance = 0.14,
+			reflectance = 0.08,
 			isMetal = false,
 			studsPerTile = 2,
 			isEmissive = true,
@@ -161,6 +161,7 @@ local function makePresets(): { [string]: PresetDef }
 end
 
 PbrPalette.PRESETS = makePresets()
+PbrPalette.MATTE_ROUGHNESS_MIN = 0.42
 
 PbrPalette.PRESET_NAMES = {
 	"TarosAgedTimber",
@@ -220,6 +221,22 @@ function PbrPalette.getPreset(presetName: string): PresetDef?
 	return PbrPalette.PRESETS[presetName]
 end
 
+local function sanitizeSurfaceAppearanceEmissive(part: BasePart)
+	local okFind, sa = pcall(function()
+		return (part :: any):FindFirstChildOfClass("SurfaceAppearance")
+	end)
+	if not okFind or not sa then
+		return
+	end
+	pcall(function()
+		local saAny: any = sa
+		local mask = saAny.EmissiveMaskContent
+		if mask == nil or mask == Content.none or tostring(mask) == "" then
+			saAny.EmissiveStrength = 0
+		end
+	end)
+end
+
 function PbrPalette.applySurface(part: BasePart, presetName: string, overrideColor: Color3?): boolean
 	local preset = PbrPalette.PRESETS[presetName]
 	if not preset then
@@ -245,7 +262,8 @@ function PbrPalette.applySurface(part: BasePart, presetName: string, overrideCol
 
 	part.Material = mat
 	part.Color = finalColor
-	part.Reflectance = preset.reflectance
+	part.Reflectance = if preset.isMetal then preset.reflectance else math.min(preset.reflectance, 0.14)
+	sanitizeSurfaceAppearanceEmissive(part)
 
 	-- Attach MaterialVariant ONLY if an edit-time MaterialVariant with matching name exists in MaterialService
 	local ms = getMaterialService()

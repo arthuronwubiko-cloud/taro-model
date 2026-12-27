@@ -4,6 +4,7 @@
 -- Mounted ONLY by roblox/dev.project.json under ServerScriptService/DevTools (excluded from all production builds).
 
 local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -406,18 +407,24 @@ local function runCheck2SeaMapBoards(serverFolder: Instance?): CheckResult
 	}
 end
 
--- Check 3: Audio, PBR & Matte Guardrails (Workspace & StarterGui)
+-- Check 3: Audio, PBR, HDR & Matte Guardrails (Workspace, Lighting & StarterGui)
 local function runCheck3AudioPbrMatte(clientSnap: ClientSnapshot): CheckResult
 	local t0 = os.clock()
 	local issues: { string } = {}
 	local neonCount = 0
 	local legacySoundCount = 0
 	local badStrokeCount = 0
+	local badLightCount = 0
+	local badLightEmissionCount = 0
+	local badSurfaceGuiCount = 0
 	local serverAudioPlayers = 0
 	local serverAudioEmitters = 0
 	local neonSamples: { string } = {}
 	local soundSamples: { string } = {}
 	local strokeSamples: { string } = {}
+	local lightSamples: { string } = {}
+	local emissionSamples: { string } = {}
+	local surfaceGuiSamples: { string } = {}
 
 	local function scanContainer(root: Instance)
 		for _, desc in ipairs(root:GetDescendants()) do
@@ -433,6 +440,21 @@ local function runCheck3AudioPbrMatte(clientSnap: ClientSnapshot): CheckResult
 				serverAudioPlayers += 1
 			elseif desc:IsA("AudioEmitter") then
 				serverAudioEmitters += 1
+			elseif desc:IsA("PointLight") or desc:IsA("SpotLight") or desc:IsA("SurfaceLight") then
+				if desc.Brightness > 1.25 then
+					badLightCount += 1
+					pushSample(lightSamples, string.format("%s(%.2f)", desc:GetFullName(), desc.Brightness))
+				end
+			elseif desc:IsA("ParticleEmitter") or desc:IsA("Beam") or desc:IsA("Trail") then
+				if desc.LightEmission > 0.35 then
+					badLightEmissionCount += 1
+					pushSample(emissionSamples, string.format("%s(%.2f)", desc:GetFullName(), desc.LightEmission))
+				end
+			elseif desc:IsA("SurfaceGui") then
+				if desc.Brightness > 1.0 then
+					badSurfaceGuiCount += 1
+					pushSample(surfaceGuiSamples, string.format("%s(%.2f)", desc:GetFullName(), desc.Brightness))
+				end
 			elseif desc:IsA("TextLabel") or desc:IsA("TextButton") or desc:IsA("TextBox") then
 				if desc.TextStrokeTransparency == 0 then
 					badStrokeCount += 1
@@ -444,6 +466,27 @@ local function runCheck3AudioPbrMatte(clientSnap: ClientSnapshot): CheckResult
 
 	scanContainer(Workspace)
 	scanContainer(StarterGui)
+
+	-- Live HDR / BloomEffect / ExposureCompensation envelope verification
+	local activeBloomCount = 0
+	local minBloomThreshold = 99
+	for _, child in ipairs(Lighting:GetChildren()) do
+		if child:IsA("BloomEffect") and child.Enabled then
+			activeBloomCount += 1
+			if child.Threshold < minBloomThreshold then
+				minBloomThreshold = child.Threshold
+			end
+			if child.Threshold < 2.2 then
+				table.insert(issues, string.format("BloomEffect %s Threshold=%.2f (<2.2)", child.Name, child.Threshold))
+			end
+		end
+	end
+	if activeBloomCount > 1 then
+		table.insert(issues, string.format("ActiveBloom=%d (>1)", activeBloomCount))
+	end
+	if Lighting.ExposureCompensation > 0 then
+		table.insert(issues, string.format("ExposureCompensation=%.2f (>0.0)", Lighting.ExposureCompensation))
+	end
 
 	-- Also check SoundService for AudioPlayer / legacy Sound without failing unrelated Studio plugins
 	for _, desc in ipairs(SoundService:GetDescendants()) do
@@ -468,6 +511,15 @@ local function runCheck3AudioPbrMatte(clientSnap: ClientSnapshot): CheckResult
 	if badStrokeCount > 0 then
 		table.insert(issues, string.format("TextStroke0=%d (%s)", badStrokeCount, table.concat(strokeSamples, ", ")))
 	end
+	if badLightCount > 0 then
+		table.insert(issues, string.format("HotLights=%d (%s)", badLightCount, table.concat(lightSamples, ", ")))
+	end
+	if badLightEmissionCount > 0 then
+		table.insert(issues, string.format("HotLightEmission=%d (%s)", badLightEmissionCount, table.concat(emissionSamples, ", ")))
+	end
+	if badSurfaceGuiCount > 0 then
+		table.insert(issues, string.format("HotSurfaceGui=%d (%s)", badSurfaceGuiCount, table.concat(surfaceGuiSamples, ", ")))
+	end
 	-- VfxController creates TarosFoleyPool on the client; verify presence across server+client
 	if totalAudioPlayers == 0 or totalAudioEmitters == 0 then
 		table.insert(
@@ -480,6 +532,12 @@ local function runCheck3AudioPbrMatte(clientSnap: ClientSnapshot): CheckResult
 		neonCount = neonCount,
 		legacySoundCount = legacySoundCount,
 		badTextStrokeCount = badStrokeCount,
+		activeBloomCount = activeBloomCount,
+		minBloomThreshold = if activeBloomCount > 0 then minBloomThreshold else 0,
+		exposureCompensation = Lighting.ExposureCompensation,
+		badLightCount = badLightCount,
+		badLightEmissionCount = badLightEmissionCount,
+		badSurfaceGuiCount = badSurfaceGuiCount,
 		serverAudioPlayers = serverAudioPlayers,
 		serverAudioEmitters = serverAudioEmitters,
 		clientAudioPlayers = clientPlayers,
@@ -492,7 +550,10 @@ local function runCheck3AudioPbrMatte(clientSnap: ClientSnapshot): CheckResult
 	local passed = #issues == 0
 	local detail = if passed
 		then string.format(
-			"0 Neon, 0 legacy Sound, 0 TextStroke=0, AudioPlayer=%d, AudioEmitter=%d",
+			"0 Neon, 0 legacy Sound, 0 TextStroke=0, Bloom=%d (Thr>=%.2f), Exp=%.2f, AudioPlayer=%d, AudioEmitter=%d",
+			activeBloomCount,
+			if activeBloomCount > 0 then minBloomThreshold else 2.4,
+			Lighting.ExposureCompensation,
 			totalAudioPlayers,
 			totalAudioEmitters
 		)

@@ -317,7 +317,7 @@ function NaturePropBuilder.addSelectiveCave(ctx: WorldCtx, parent: Instance, isl
 
 	local crystal = ctx.makePart(parent, "CaveCrystal", Vector3.new(2.4, 5.5, 2.4), CFrame.new(cavePos + Vector3.new(0, 2.8, -5.5)), PbrPalette.clampAlbedo(accentColor, false), Enum.Material.SmoothPlastic)
 	crystal.Reflectance = 0.12
-	ctx.attachBudgetLight(crystal, PbrPalette.clampAlbedo(accentColor, false), 28, 1.4)
+	ctx.attachBudgetLight(crystal, PbrPalette.clampAlbedo(accentColor, false), 20, 1.10)
 
 	local stalagmites = {
 		{ off = Vector3.new(-4.2, 2.0, -5.0), sz = Vector3.new(1.8, 4.4, 1.8), tilt = 12 },

@@ -131,6 +131,7 @@ local function buildFacetedHerbModel(herbDef: any, pos: Vector3, treeIndex: numb
 	motes.EmissionDirection = Enum.NormalId.Top
 	motes.SpreadAngle = Vector2.new(28, 28)
 	motes.LightEmission = 0.25
+	motes.Brightness = 1.0
 	motes.Parent = pod
 
 	local prompt = Instance.new("ProximityPrompt")

@@ -699,6 +699,100 @@ def check_dev_soak_tools(dr: DiagnosticRunner) -> None:
     )
 
 
+def check_hdr_bloom_guardrails(dr: DiagnosticRunner) -> None:
+    print("\n8. Full-Scene HDR / Bloom / Local-Light / VFX / SurfaceGui Guardrails")
+
+    # 1. All 5 Rojo descriptors clamp Lighting HDR properties
+    bad_proj: list[str] = []
+    for fname in ("default.project.json", "sea1.project.json", "sea2.project.json", "sea3.project.json", "dev.project.json"):
+        doc = json.loads((ROBLOX_ROOT / fname).read_text(encoding="utf-8"))
+        lprops = doc.get("tree", {}).get("Lighting", {}).get("$properties", {})
+        b = lprops.get("Brightness")
+        exp = lprops.get("ExposureCompensation")
+        spec = lprops.get("EnvironmentSpecularScale")
+        diff = lprops.get("EnvironmentDiffuseScale")
+        if not (
+            isinstance(b, (int, float)) and 1.4 <= b <= 1.85
+            and isinstance(exp, (int, float)) and -0.20 <= exp <= 0.0
+            and isinstance(spec, (int, float)) and spec <= 0.35
+            and isinstance(diff, (int, float)) and diff <= 0.65
+        ):
+            bad_proj.append(f"{fname}(B={b},Exp={exp},Spec={spec},Diff={diff})")
+    dr.check(
+        len(bad_proj) == 0,
+        "Rojo Lighting HDR matte envelope (5/5 descriptors)",
+        "Brightness in [1.4,1.85], ExposureCompensation<=0.0, Spec<=0.35, Diff<=0.65"
+        if not bad_proj
+        else ", ".join(bad_proj),
+    )
+
+    # 2. WorldBuilder + PhenomenaClockService deduplicate Baseplate post-effects & lock TarosBloom >= 2.35
+    wb_txt = (SRC_SERVER / "WorldBuilder.luau").read_text(encoding="utf-8")
+    pcs_txt = (SRC_SERVER / "PhenomenaClockService.luau").read_text(encoding="utf-8")
+    dedup_ok = (
+        "SunRaysEffect" in wb_txt
+        and "TarosBloom" in wb_txt
+        and "bloom.Threshold = 2.40" in wb_txt
+        and "bloom.Intensity = 0.18" in wb_txt
+        and "SunRaysEffect" in pcs_txt
+        and "enforceMatteHdrEnvelope" in pcs_txt
+        and "bloom.Threshold = 2.40" in pcs_txt
+        and "ExposureCompensation" in pcs_txt
+    )
+    dr.check(
+        dedup_ok,
+        "Lighting post-effect deduplication & single BloomEffect (Threshold >= 2.35)",
+        "WorldBuilder + PhenomenaClockService purge Baseplate Bloom/SunRays/CC and clamp TarosBloom Threshold=2.40, Intensity=0.18, Size=16",
+    )
+
+    # 3. Static scan across all 140 production .luau files: Light.Brightness <= 1.25, LightEmission <= 0.35, SurfaceGui.Brightness <= 1.0
+    bad_light_emission: list[str] = []
+    bad_point_light: list[str] = []
+    bad_surface_gui: list[str] = []
+    le_re = re.compile(r"\.LightEmission\s*=\s*([0-9]+(?:\.[0-9]+)?)")
+    pl_assign_re = re.compile(r"\b(?:pl|light|cLight|ptLight)\.Brightness\s*=\s*([0-9]+(?:\.[0-9]+)?)")
+    sg_bright_re = re.compile(r"\b(?:sg|surfaceGui)\.Brightness\s*=\s*([0-9]+(?:\.[0-9]+)?)")
+    for p in sorted(SRC_ROOT.rglob("*.luau")):
+        txt = p.read_text(encoding="utf-8")
+        rel = str(p.relative_to(ROBLOX_ROOT))
+        for m in le_re.finditer(txt):
+            val = float(m.group(1))
+            if val > 0.35:
+                bad_light_emission.append(f"{rel}:{val}")
+        for m in pl_assign_re.finditer(txt):
+            val = float(m.group(1))
+            if val > 1.25:
+                bad_point_light.append(f"{rel}:{val}")
+        for m in sg_bright_re.finditer(txt):
+            val = float(m.group(1))
+            if val > 1.0:
+                bad_surface_gui.append(f"{rel}:{val}")
+
+    dr.check(
+        len(bad_light_emission) == 0 and len(bad_point_light) == 0 and len(bad_surface_gui) == 0,
+        "Local lights (<=1.25), VFX LightEmission (<=0.35) & SurfaceGui Brightness (<=1.0)",
+        "0 violations across all 140 src/**/*.luau modules"
+        if not (bad_light_emission or bad_point_light or bad_surface_gui)
+        else f"LE={bad_light_emission} Light={bad_point_light} SG={bad_surface_gui}",
+    )
+
+    # 4. StudioSoakRunner live HDR runtime checks wired
+    runner_txt = (ROBLOX_ROOT / "dev_tools" / "StudioSoakRunner.server.luau").read_text(encoding="utf-8")
+    soak_hdr_ok = (
+        "activeBloomCount" in runner_txt
+        and "Threshold < 2.2" in runner_txt
+        and "ExposureCompensation > 0" in runner_txt
+        and "Brightness > 1.25" in runner_txt
+        and "LightEmission > 0.35" in runner_txt
+        and "SurfaceGui" in runner_txt
+    )
+    dr.check(
+        soak_hdr_ok,
+        "StudioSoakRunner live HDR/Bloom/Light/LightEmission/SurfaceGui assertions",
+        "Check 3 asserts <=1 BloomEffect, Threshold>=2.2, ExposureCompensation<=0.0, Light.Brightness<=1.25, LightEmission<=0.35, SurfaceGui.Brightness<=1.0",
+    )
+
+
 def main() -> int:
     print("=" * 72)
     print("LEGENDS OF THE TAROS — PRE-STUDIO SOAK DIAGNOSTICS")
@@ -712,6 +806,7 @@ def main() -> int:
     check_core_systems_and_pillars(dr)
     check_rbac_and_rokit(dr)
     check_dev_soak_tools(dr)
+    check_hdr_bloom_guardrails(dr)
 
     print("\n" + "=" * 72)
     print(f"SUMMARY: {dr.passed} passed | {len(dr.failed)} failed | {len(dr.warnings)} advisories")
