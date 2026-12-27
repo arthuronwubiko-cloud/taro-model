@@ -1,7 +1,7 @@
 --!strict
--- BoatBuilder (Checkpoint 4): delegates directly to Blender-free ProceduralShipBuilder
--- for all 14 bespoke niche vessels (EditableMesh pcall fallback + Motor6D kinetics +
--- GunnerSeats + 7 turret archetypes + non-glowing HullHpBillboard TextStrokeTransparency = 1).
+-- BoatBuilder: delegates directly to Blender-free ProceduralShipBuilder
+-- for all 14 bespoke niche vessels (BatchAdd EditableMesh + freeze with pcall fallback,
+-- Motor6D kinetics, GunnerSeats, 7 turret archetypes, and matte HullHpBillboard).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

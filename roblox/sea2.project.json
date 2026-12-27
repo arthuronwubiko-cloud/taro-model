@@ -1,0 +1,60 @@
+{
+  "name": "LegendsOfTheTaros_Sea2",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "$attributes": {
+        "TargetSeaId": 2
+      },
+      "$properties": {
+        "StreamingEnabled": true,
+        "RejectCharacterDeletions": "Enabled",
+        "PlayerScriptsUseInputActionSystem": "Enabled"
+      }
+    },
+    "StarterGui": {
+      "$className": "StarterGui",
+      "$properties": {
+        "VirtualCursorMode": "Enabled"
+      }
+    },
+    "ReplicatedFirst": {
+      "$className": "ReplicatedFirst",
+      "$path": "src/replicatedFirst"
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "Client": {
+          "$path": "src/client"
+        }
+      }
+    },
+    "Lighting": {
+      "$className": "Lighting",
+      "$properties": {
+        "Ambient": [0.16, 0.14, 0.22],
+        "OutdoorAmbient": [0.28, 0.26, 0.36],
+        "Brightness": 2.4,
+        "ClockTime": 14.5,
+        "FogEnd": 18000,
+        "GlobalShadows": true,
+        "Technology": "Future"
+      }
+    }
+  }
+}

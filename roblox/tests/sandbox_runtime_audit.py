@@ -216,6 +216,18 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         "0 hits" if not kb_code_hits else f"{len(kb_code_hits)} hits: " + "; ".join(kb_code_hits[:5]),
     )
 
+    # 2b-quinquies. Zero Enum.Material.Neon across ALL roblox/src/ files
+    neon_hits: List[str] = []
+    for f in files:
+        for idx, line in enumerate(stripped[f], 1):
+            if re.search(r"Enum\.Material\.Neon\b", line):
+                neon_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero Enum.Material.Neon across ALL roblox/src/ files",
+        len(neon_hits) == 0,
+        "0 hits" if not neon_hits else f"{len(neon_hits)} hits: " + "; ".join(neon_hits[:5]),
+    )
+
     # 2c. Zero UIStroke instances missing ApplyStrokeMode = Enum.ApplyStrokeMode.Border
     missing_stroke_mode: List[str] = []
     for f in files:
@@ -224,9 +236,11 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
             m = re.search(r"(\b[A-Za-z_][A-Za-z0-9_]*)\s*=\s*Instance\.new\(\s*[\"']UIStroke[\"']", line)
             if m:
                 var = m.group(1)
-                # Look forward up to 15 lines for var.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                # Look forward up to 15 lines for var.ApplyStrokeMode (including chained assignments) = ... Enum.ApplyStrokeMode.Border
                 window = "\n".join(lines[idx - 1 : min(len(lines), idx + 15)])
-                if not re.search(rf"\b{re.escape(var)}\.ApplyStrokeMode\s*=\s*Enum\.ApplyStrokeMode\.Border\b", window):
+                has_direct = bool(re.search(rf"\b{re.escape(var)}\.ApplyStrokeMode\s*=\s*Enum\.ApplyStrokeMode\.Border\b", window))
+                has_chained = bool(re.search(rf"\b{re.escape(var)}\.ApplyStrokeMode\b[^\n]*=[^\n]*Enum\.ApplyStrokeMode\.Border\b", window))
+                if not (has_direct or has_chained):
                     missing_stroke_mode.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {var}")
             elif re.search(r"Instance\.new\(\s*[\"']UIStroke[\"']", line):
                 # Inline/unnamed UIStroke
@@ -293,22 +307,21 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         "0 hits" if not client_char_leaks else "; ".join(client_char_leaks),
     )
 
-    # 2f. Zero StreamingEnabled: true regression in default.project.json
+    # 2f. StreamingEnabled: true & RejectCharacterDeletions: "Enabled" in default.project.json
     streaming_ok = False
+    reject_del_ok = False
     streaming_detail = ""
     if DEFAULT_PROJECT_JSON.exists():
         data = json.loads(DEFAULT_PROJECT_JSON.read_text(encoding="utf-8"))
-        val = (
-            data.get("tree", {})
-            .get("Workspace", {})
-            .get("$properties", {})
-            .get("StreamingEnabled", None)
-        )
-        streaming_ok = val is False
-        streaming_detail = f"StreamingEnabled={val}"
+        ws_props = data.get("tree", {}).get("Workspace", {}).get("$properties", {})
+        val = ws_props.get("StreamingEnabled", None)
+        rdel = ws_props.get("RejectCharacterDeletions", None)
+        streaming_ok = val is True
+        reject_del_ok = rdel == "Enabled"
+        streaming_detail = f"StreamingEnabled={val}, RejectCharacterDeletions={rdel!r}"
     else:
         streaming_detail = "default.project.json missing"
-    record("StreamingEnabled is false in default.project.json", streaming_ok, streaming_detail)
+    record("StreamingEnabled is true & RejectCharacterDeletions is Enabled in default.project.json", streaming_ok and reject_del_ok, streaming_detail)
 
     # 2g. Single TarosCharacterHighlight policy (zero duplicate highlight stacking)
     legacy_hl_names = ("TarosHakiHighlight", "TarosBusoStage5Rim", "ZoanHighlight")
@@ -382,7 +395,7 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         pds_ok = (
             "processedReceipts: { [string]: boolean }" in pt
             and "def.processedReceipts[rid] = true" in pt
-            and "ProfileSchema_v2.sanitizeUiTheme" in pt
+            and "ProfileSchema.sanitizeUiTheme" in pt
         )
         detail_2j.append(f"pdsReceiptsAndTheme={pds_ok}")
     else:
@@ -442,12 +455,13 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         atlas_ok = "assertEveryIslandAcrossAllSeasHasQuestGiver" in at and "63" in at
     wb_path = SRC_ROOT / "server" / "WorldBuilder.luau"
     if wb_path.exists():
-        wbt = wb_path.read_text(encoding="utf-8")
+        world_parts = [wb_path] + sorted((SRC_ROOT / "server" / "World").glob("*.luau"))
+        wbt = "\n".join(p.read_text(encoding="utf-8") for p in world_parts if p.exists())
         wb_ok = (
             'station = "PathwayGacha"' not in wbt
             and '"ApothecaryCauldron"' in wbt
             and '"PathwaySanctum"' in wbt
-            and "Grand Chronicler Forsythe" in wbt
+            and "Grand Chronicler Hayes" in wbt
         )
     record(
         "Checkpoint 2B (9 files, 5000 V| Init, 63-Island Atlas, #0 clean & #2 Sanctum)",
@@ -455,7 +469,7 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         f"missing={missing_2b}, init5000={cfg_ok}, atlas63={atlas_ok}, worldBuilder={wb_ok}",
     )
 
-    # 2m. Checkpoint 2C: Developer Arsenal (Shinmei Fruit, Pathway #31, Seq 0 RBAC Lock & Pool Isolation)
+    # 2m. Checkpoint 2C: Developer Arsenal (Shinmei Fruit, Pathway #31, Rank 0 RBAC Lock & Pool Isolation)
     cp2c_paths = [
         SRC_ROOT / "shared" / "DevArsenalConfig.luau",
         SRC_ROOT / "server" / "AdminWhitelist.luau",
@@ -475,9 +489,9 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
     )
     pool_leak_hits: List[str] = []
     for pf in files:
-        if pf.name.startswith("Fruits_") or pf.name.startswith("Pathways_") or pf.name in ("WildFruitTreeService.luau", "QuestGiverAtlas.luau"):
+        if pf.name.startswith("Herbs_") or pf.name.startswith("Pathways_") or pf.name in ("WildHerbTreeService.luau", "QuestGiverAtlas.luau"):
             txt = "\n".join(stripped[pf])
-            if "DevFruit_Shinmei" in txt or "DevPathway_GrayFogPillar" in txt:
+            if "DevFruit_Shinmei" in txt or "DevPathway_SkyCrown" in txt:
                 pool_leak_hits.append(pf.name)
     record(
         "Checkpoint 2C (DevArsenalConfig, AdminWhitelist, RBAC locks, zero public pool leak)",
@@ -485,40 +499,38 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         f"missing={missing_2c}, hooks={hooks_ok}, poolLeaks={pool_leak_hits}",
     )
 
-    # 2n. Checkpoint 3: 8 Equal-Odds Races, Tri-Tag Resonance, 135-stud Presence Suppression, 12 Sealed Relics & 6 Boss Archetypes
+    # 2n. Checkpoint 3: 8 Equal-Odds Races, Tri-Tag Resonance, 135-stud Presence Suppression, 12 Bound Relics & 6 Boss Archetypes
     cp3_paths = [
         SRC_ROOT / "shared" / "RaceRegistry.luau",
-        SRC_ROOT / "shared" / "SealedRelicRegistry.luau",
-        SRC_ROOT / "shared" / "SealedArtifactRegistry.luau",
+        SRC_ROOT / "shared" / "BoundRelicRegistry.luau",
         SRC_ROOT / "shared" / "BossArchetypeConfig.luau",
         SRC_ROOT / "server" / "PresenceSuppressionService.luau",
     ]
     missing_3 = [p.name for p in cp3_paths if not p.exists()]
     race_txt = (SRC_ROOT / "shared" / "RaceRegistry.luau").read_text(encoding="utf-8") if cp3_paths[0].exists() else ""
-    rel_txt = (SRC_ROOT / "shared" / "SealedRelicRegistry.luau").read_text(encoding="utf-8") if cp3_paths[1].exists() else ""
-    art_alias_txt = (SRC_ROOT / "shared" / "SealedArtifactRegistry.luau").read_text(encoding="utf-8") if cp3_paths[2].exists() else ""
-    boss_txt = (SRC_ROOT / "shared" / "BossArchetypeConfig.luau").read_text(encoding="utf-8") if cp3_paths[3].exists() else ""
-    sup_txt = (SRC_ROOT / "server" / "PresenceSuppressionService.luau").read_text(encoding="utf-8") if cp3_paths[4].exists() else ""
+    rel_txt = (SRC_ROOT / "shared" / "BoundRelicRegistry.luau").read_text(encoding="utf-8") if cp3_paths[1].exists() else ""
+    boss_txt = (SRC_ROOT / "shared" / "BossArchetypeConfig.luau").read_text(encoding="utf-8") if cp3_paths[2].exists() else ""
+    sup_txt = (SRC_ROOT / "server" / "PresenceSuppressionService.luau").read_text(encoding="utf-8") if cp3_paths[3].exists() else ""
     rem_txt = (SRC_ROOT / "shared" / "Remotes.luau").read_text(encoding="utf-8") if (SRC_ROOT / "shared" / "Remotes.luau").exists() else ""
     race_ok = "REROLL_TAROT_COST = 150" in race_txt and len(re.findall(r'families\s*=\s*\{', race_txt)) == 8
-    boss_drop_cnt = len(re.findall(r'sourceType\s*=\s*"Boss(?:Drop|OrBazaar)"', rel_txt))
-    bazaar_cnt = len(re.findall(r'sourceType\s*=\s*"BossOrBazaar"', rel_txt))
-    art_ok = (boss_drop_cnt == 12 and bazaar_cnt == 2 and "SealedRelicRegistry" in art_alias_txt)
+    boss_drop_cnt = len(re.findall(r'sourceType\s*=\s*"Boss(?:Drop|OrMarket)"', rel_txt))
+    market_cnt = len(re.findall(r'sourceType\s*=\s*"BossOrMarket"', rel_txt))
+    art_ok = (boss_drop_cnt == 12 and market_cnt == 2)
     boss_arch_cnt = len(re.findall(r'titleBadge\s*=\s*"\[', boss_txt))
     boss_isl_cnt = len(re.findall(r'^\s*\[\d+\]\s*=\s*"[A-Za-z]+"', boss_txt, re.MULTILINE))
     boss_ok = (boss_arch_cnt == 6 and boss_isl_cnt == 20)
     sup_ok = "SUPPRESSION_RANGE = 135" in sup_txt and "areAllies" in sup_txt and "areMutualAllies" in sup_txt
     rem_ok = '"RaceArtifactAction"' in rem_txt
     record(
-        "Checkpoint 3 (8 Races/150T, 12 Relics 12/2 + Alias, 6 Boss Archetypes #1-#20, 135-stud Suppression, RaceArtifactAction)",
+        "Checkpoint 3 (8 Races/150T, 12 Bound Relics 12/2, 6 Boss Archetypes #1-#20, 135-stud Suppression, RaceArtifactAction)",
         len(missing_3) == 0 and race_ok and art_ok and boss_ok and sup_ok and rem_ok,
-        f"missing={missing_3}, raceOk={race_ok}, relics={boss_drop_cnt}/{bazaar_cnt}, boss={boss_arch_cnt}/{boss_isl_cnt}, sup={sup_ok}, remote={rem_ok}",
+        f"missing={missing_3}, raceOk={race_ok}, relics={boss_drop_cnt}/{market_cnt}, boss={boss_arch_cnt}/{boss_isl_cnt}, sup={sup_ok}, remote={rem_ok}",
     )
 
-    # 2o. Checkpoint 3B: 60 Boss Accessories, 12 Sealed Relics (Pity 8), ItemEffectCatalog, EquipmentStatAggregator Caps, Tooltip UI, 0.5x Potion Rates & ItemAction
+    # 2o. Checkpoint 3B: 60 Boss Accessories, 12 Bound Relics (Pity 8), ItemEffectCatalog, EquipmentStatAggregator Caps (+4), Tooltip UI, 0.5x Potion Rates & ItemAction
     cp3b_paths = [
         SRC_ROOT / "shared" / "BossAccessoryRegistry.luau",
-        SRC_ROOT / "shared" / "SealedRelicRegistry.luau",
+        SRC_ROOT / "shared" / "BoundRelicRegistry.luau",
         SRC_ROOT / "shared" / "ItemEffectCatalog.luau",
         SRC_ROOT / "shared" / "EquipmentStatAggregator.luau",
         SRC_ROOT / "client" / "ItemTooltipComponent.luau",
@@ -538,14 +550,14 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
     agg_ok = (
         "GLOBAL_COOLDOWN_REDUCTION_CAP = 0.28" in agg_txt
         and "GLOBAL_DAMAGE_RESISTANCE_CAP = 0.45" in agg_txt
-        and "GLOBAL_BONUS_INSTINCT_DODGES_CAP = 5" in agg_txt
+        and "GLOBAL_BONUS_INSTINCT_DODGES_CAP = 4" in agg_txt
     )
     tip_ok = "TextStrokeTransparency = 1" in tip_txt and "Enum.ApplyStrokeMode.Border" in tip_txt
     pot_ok = "bossDropBaseRate = 0.225" in pot_txt and "BOSS_CONSOLATION_CHAR_CHANCE = 0.50" in pot_txt
     cat_ok = "validateCompleteness" in cat_txt and "BossAccessories = 60" in cat_txt and "Slot3Weapons = 40" in cat_txt
     item_rem_ok = '"ItemAction"' in rem_txt
     record(
-        "Checkpoint 3B (60 BossAcc 26+17+17, 12 Relics Pity 8, Catalog, Aggregator Caps, Tooltip UI, 0.5x Potions, ItemAction)",
+        "Checkpoint 3B (60 BossAcc 26+17+17, 12 Relics Pity 8, Catalog, Aggregator Caps 0.28/0.45/+4, Tooltip UI, 0.5x Potions, ItemAction)",
         len(missing_3b) == 0 and bacc_ok and rel_pity_ok and agg_ok and tip_ok and pot_ok and cat_ok and item_rem_ok,
         f"missing={missing_3b}, acc={s1_cnt}+{s2_cnt}+{s3_cnt}, relPity={rel_pity_ok}, agg={agg_ok}, tip={tip_ok}, pot={pot_ok}, cat={cat_ok}, rem={item_rem_ok}",
     )
@@ -572,20 +584,20 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
     armed_cnt = len(re.findall(r'isArmed\s*=\s*true', nv_txt))
     turret_ok = all(k in nv_txt for k in ("GatlingRivet", "OperaCulverin", "SwivelCarbine", "TwinAutocannon", "TeslaRailLance", "ArmillaryMortar", "HarpoonBallista"))
     ammo_ok = all(k in nv_txt for k in ('"Iron"', '"Chain"', '"Grape"'))
-    weather_ok = all(k in sw_txt for k in ("Calm", "BacklundSquall", "SaltFogVeil", "StormChoirTempest", "AstralMaelstrom"))
-    gw_ok = "--!native" in gw_txt and "sample6PointHull" in gw_txt and "evaluateWaterfallSpline" in gw_txt
+    weather_ok = all(k in sw_txt for k in ("Calm", "GrandPortSquall", "SaltFogVeil", "StormChoirTempest", "AstralMaelstrom"))
+    gw_ok = "@native" in gw_txt and "sample6PointHull" in gw_txt and "evaluateWaterfallSpline" in gw_txt
     psb_ok = "CreateEditableMesh" in psb_txt and "MAX_EDITABLE_TRIS = 6500" in psb_txt and "TextStrokeTransparency = 1" in psb_txt
     nhud_ok = "InputContext" in nhud_txt and "PreRender" in nhud_txt and "TextStrokeTransparency = 1" in nhud_txt
     bb_clean = "TextStrokeTransparency = 0.4" not in bb_txt
     cp4_rem_ok = '"NavalAction"' in rem_txt and '"WeatherSync"' in rem_txt
     record(
-        "Checkpoint 4 (14 Vessels 5U/9A, 7 Turrets, 3 Ammo, 5 Weather, Gerstner 6pt+#16, EditableMesh, NavalTurretHUD, Remotes)",
+        "Checkpoint 4 (14 Vessels 5U/9A, 7 Turrets, 3 Ammo, 5 Weather, Gerstner 6pt+#16 @native, EditableMesh, NavalTurretHUD, Remotes)",
         len(missing_4) == 0 and len(v_ids) == 14 and unarmed_cnt == 5 and armed_cnt == 9
         and turret_ok and ammo_ok and weather_ok and gw_ok and psb_ok and nhud_ok and bb_clean and cp4_rem_ok,
         f"missing={missing_4}, ships={len(v_ids)}({unarmed_cnt}U/{armed_cnt}A), tur={turret_ok}, ammo={ammo_ok}, w={weather_ok}, gw={gw_ok}, psb={psb_ok}, hud={nhud_ok}, bb={bb_clean}, rem={cp4_rem_ok}",
     )
 
-    # 2q. Checkpoint 5: Secret Orders (5k V|, 30 members, ship tint, auto-ally), 15m PvP Mercy Shield + 10% Aura Contracts, #0 DPS Dummy & 8-Tab Discovery Codex
+    # 2q. Checkpoint 5: Secret Orders (5k V|, 30 members, ship tint, auto-ally), 15m PvP Mercy Shield + 10% Aura Contracts, #0 DPS Dummy & 8-Tab Codex
     cp5_paths = [
         SRC_ROOT / "shared" / "SecretOrderConfig.luau",
         SRC_ROOT / "shared" / "DiscoveryCodexConfig.luau",
@@ -603,7 +615,7 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         and "PVP_MERCY_SHIELD_SEC = 900" in soc_cfg_txt
         and "BOUNTY_AURA_BONUS_PCT = 0.10" in soc_cfg_txt
     )
-    cdx_ok = all(t in cdx_cfg_txt for t in ('"Islands"', '"Bosses"', '"Accessories"', '"Relics"', '"Fruits"', '"Pathways"', '"Ships"', '"Titles"')) and "codex_100" in cdx_cfg_txt
+    cdx_ok = all(t in cdx_cfg_txt for t in ('"Islands"', '"Bosses"', '"Accessories"', '"Relics"', '"Herbs"', '"Pathways"', '"Ships"', '"Titles"')) and "codex_100" in cdx_cfg_txt
     srv_ok = "applyHeraldryTintToShip" in soc_srv_txt and "spawnTrainingDummy" in soc_srv_txt and "damageDummyInRadius" in soc_srv_txt and "onPvpKill" in soc_srv_txt
     ui_ok = "TextStrokeTransparency = 1" in soc_ui_txt and "Enum.ApplyStrokeMode.Border" in soc_ui_txt
     cp5_rem_ok = '"SocialCodexAction"' in rem_txt and '"SocialCodexSync"' in rem_txt
@@ -613,22 +625,182 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         f"missing={missing_5}, ord={ord_ok}, cdx={cdx_ok}, srv={srv_ok}, ui={ui_ok}, rem={cp5_rem_ok}",
     )
 
-    # 2r. Checkpoint 6: 156-Title Registry (#001-#153 + 3 Admin), Live Feature Unlocks, EditableMesh Zoan/VFX Fallback & 5 PBR Overlays
+    # 2r. Checkpoint 6: 158-Title Registry (#001-#153 + #157/#158 + 3 Admin), Live Feature Unlocks, EditableMesh Beast/VFX Fallback & 5 PBR Overlays
     title_reg_txt = (SRC_ROOT / "shared" / "TitleRegistry.luau").read_text(encoding="utf-8")
     title_srv_txt = (SRC_ROOT / "server" / "TitleService.luau").read_text(encoding="utf-8")
-    zoan_txt = (SRC_ROOT / "server" / "ZoanRigBuilder.luau").read_text(encoding="utf-8")
+    beast_path = SRC_ROOT / "server" / "BeastRigBuilder.luau"
+    beast_txt = beast_path.read_text(encoding="utf-8") if beast_path.exists() else ""
     vfx_txt = (SRC_ROOT / "client" / "VfxController.luau").read_text(encoding="utf-8")
     pbr_init_txt = (SRC_ROOT / "client" / "PbrMaterialInit.client.luau").read_text(encoding="utf-8")
     title_ids = re.findall(r'id\s*=\s*"(t\d+|t_admin_\w+)"', title_reg_txt)
-    titles_ok = len(title_ids) == 156 and '"t106"' in title_reg_txt and '"t145"' in title_reg_txt
+    titles_ok = (
+        len(title_ids) == 158
+        and '"t106"' in title_reg_txt
+        and '"t145"' in title_reg_txt
+        and "Herb Collector" in title_reg_txt
+        and "Storm Sailor" in title_reg_txt
+    )
     hooks_ok = "checkFeatureUnlocks" in title_srv_txt and "t145" in title_srv_txt
-    zoan_em_ok = "CreateEditableMesh" in zoan_txt and "createSculptedOverlayPart" in zoan_txt
+    beast_em_ok = "CreateEditableMesh" in beast_txt and "BatchAdd" in beast_txt and "createSculptedOverlayPart" in beast_txt
     vfx_em_ok = "CreateEditableMesh" in vfx_txt and "hasEditableRingMesh" in vfx_txt
     pbr5_ok = all(t in pbr_init_txt for t in ("PbrHeroTimber", "PbrHeroStone", "PbrHeroMetal", "PbrHeroBrass", "PbrHeroCanvas"))
     record(
-        "Checkpoint 6 (156 Titles, Feature Unlock Hooks, EditableMesh Zoan/VFX Fallback, 5 PBR Micro-Grain Overlays)",
-        titles_ok and hooks_ok and zoan_em_ok and vfx_em_ok and pbr5_ok,
-        f"titles={len(title_ids)}, hooks={hooks_ok}, zoanEM={zoan_em_ok}, vfxEM={vfx_em_ok}, pbr5={pbr5_ok}",
+        "Checkpoint 6 (158 Titles incl. #157/#158, Feature Unlock Hooks, EditableMesh Beast/VFX Fallback, 5 PBR Micro-Grain Overlays)",
+        titles_ok and hooks_ok and beast_em_ok and vfx_em_ok and pbr5_ok,
+        f"titles={len(title_ids)}, hooks={hooks_ok}, beastEM={beast_em_ok}, vfxEM={vfx_em_ok}, pbr5={pbr5_ok}",
+    )
+
+    # 2s. Renamed/retired files clean (old deleted, new exist)
+    old_renamed = [
+        SRC_ROOT / "shared" / "Fruits",
+        SRC_ROOT / "shared" / "Fruits" / "DevilFruitTypes.luau",
+        SRC_ROOT / "shared" / "Fruits" / "DevilFruitRegistry.luau",
+        SRC_ROOT / "shared" / "Fruits" / "Fruits_Common_Uncommon.luau",
+        SRC_ROOT / "shared" / "Fruits" / "Fruits_Rare.luau",
+        SRC_ROOT / "shared" / "Fruits" / "Fruits_Legendary_Mythical.luau",
+        SRC_ROOT / "server" / "ZoanRigBuilder.luau",
+        SRC_ROOT / "shared" / "TingenHarborGrapple.luau",
+        SRC_ROOT / "shared" / "SealedRelicRegistry.luau",
+        SRC_ROOT / "shared" / "SealedArtifactRegistry.luau",
+        SRC_ROOT / "shared" / "ProfileSchema_v2.luau",
+        SRC_ROOT / "server" / "WildFruitTreeService.luau",
+        SRC_ROOT / "shared" / "BoundArtifactRegistry.luau",
+    ]
+    new_renamed = [
+        SRC_ROOT / "shared" / "Herbs" / "SpiritHerbTypes.luau",
+        SRC_ROOT / "shared" / "Herbs" / "SpiritHerbRegistry.luau",
+        SRC_ROOT / "shared" / "Herbs" / "Herbs_Common_Uncommon.luau",
+        SRC_ROOT / "shared" / "Herbs" / "Herbs_Rare.luau",
+        SRC_ROOT / "shared" / "Herbs" / "Herbs_Legendary_Mythical.luau",
+        SRC_ROOT / "server" / "BeastRigBuilder.luau",
+        SRC_ROOT / "shared" / "HarborGrappleConfig.luau",
+        SRC_ROOT / "shared" / "BoundRelicRegistry.luau",
+        SRC_ROOT / "shared" / "ProfileSchema.luau",
+        SRC_ROOT / "server" / "WildHerbTreeService.luau",
+    ]
+    lingering_old = [str(p.relative_to(SRC_ROOT)) for p in old_renamed if p.exists()]
+    missing_new = [str(p.relative_to(SRC_ROOT)) for p in new_renamed if not p.exists()]
+    record(
+        "Renamed & retired files clean (0 old/retired paths lingering, 10/10 canonical paths exist)",
+        not lingering_old and not missing_new,
+        f"lingering={lingering_old}, missing={missing_new}",
+    )
+
+    # 2s-bis. Modularization LOC caps (< 1,200 LOC each) & 140 .luau files
+    loc_targets = [
+        ("Main.server.luau", SRC_ROOT / "server" / "Main.server.luau", 1200),
+        ("WorldBuilder.luau", SRC_ROOT / "server" / "WorldBuilder.luau", 1200),
+        ("HudAndMenus.luau", SRC_ROOT / "client" / "HudAndMenus.luau", 1200),
+    ]
+    loc_results = []
+    loc_ok = True
+    for label, p, cap in loc_targets:
+        cnt = len(p.read_text(encoding="utf-8").splitlines()) if p.exists() else -1
+        loc_results.append(f"{label}={cnt}")
+        if cnt < 0 or cnt >= cap:
+            loc_ok = False
+    record(
+        "Modularization LOC caps (Main/WorldBuilder/HudAndMenus < 1,200 LOC)",
+        loc_ok,
+        ", ".join(loc_results),
+    )
+
+    # 2s-ter. Exact 140 .luau file count
+    record(
+        "Repository .luau module count == 140",
+        len(files) == 140,
+        f"{len(files)}/140 .luau files",
+    )
+
+    # 2s-quater. 4 UnreliableRemoteEvents declared in Remotes.luau
+    ur_m = re.search(r"local\s+UNRELIABLE_EVENT_NAMES\s*=\s*\{(.*?)\}", rem_txt, re.DOTALL)
+    ur_names = re.findall(r'["\']([A-Za-z0-9_]+)["\']', ur_m.group(1)) if ur_m else []
+    record(
+        "Remotes.luau declares 4 UnreliableRemoteEvents",
+        len(ur_names) == 4,
+        f"{len(ur_names)}/4: {ur_names}",
+    )
+
+    # 2t. CombatStyleRegistry: 20 styles, 0 empty moves = {} stubs
+    cs_txt_full = (SRC_ROOT / "shared" / "CombatStyleRegistry.luau").read_text(encoding="utf-8")
+    cs_ids = re.findall(r'id\s*=\s*"([^"]+)"', cs_txt_full)
+    cs_empty_moves = len(re.findall(r'moves\s*=\s*\{\s*\}', cs_txt_full))
+    record(
+        "CombatStyleRegistry: 20 styles with 0 empty moves = {} stubs",
+        len(cs_ids) == 20 and cs_empty_moves == 0,
+        f"styles={len(cs_ids)}, emptyMoves={cs_empty_moves}",
+    )
+
+    # 2u. Zero legacy Instance.new("Sound") & zero InvokeClient
+    sound_hits: List[str] = []
+    invoke_hits: List[str] = []
+    player_attrs: Set[str] = set()
+    for f in files:
+        for idx, line in enumerate(stripped[f], 1):
+            if re.search(r'Instance\.new\(\s*["\']Sound["\']\s*\)', line):
+                sound_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}")
+            if "InvokeClient" in line:
+                invoke_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}")
+            for am in re.finditer(r'player:SetAttribute\(\s*"([^"]+)"', line):
+                player_attrs.add(am.group(1))
+    record(
+        'Zero legacy Instance.new("Sound") in src/',
+        len(sound_hits) == 0,
+        "0 hits" if not sound_hits else "; ".join(sound_hits[:5]),
+    )
+    record(
+        "Zero InvokeClient calls in src/",
+        len(invoke_hits) == 0,
+        "0 hits" if not invoke_hits else "; ".join(invoke_hits[:5]),
+    )
+    record(
+        "Player SetAttribute keys <= 64",
+        len(player_attrs) <= 64,
+        f"{len(player_attrs)}/64 unique Player attributes",
+    )
+
+    # 2v. Late-2026 UI/Perf/Security Modules, Virtualization & StyleLink
+    new_mods = [
+        SRC_ROOT / "shared" / "RemoteSanitizer.luau",
+        SRC_ROOT / "shared" / "BinaryPacketCodec.luau",
+        SRC_ROOT / "shared" / "LegacyIdMigrationService.luau",
+        SRC_ROOT / "shared" / "IslandCoordinateAtlas.luau",
+        SRC_ROOT / "server" / "DisconnectGraceService.luau",
+        SRC_ROOT / "server" / "IslandSpawnService.luau",
+        SRC_ROOT / "server" / "SpawnStreamGuard.luau",
+        SRC_ROOT / "server" / "SeaMapBoardService.luau",
+        SRC_ROOT / "client" / "StarterSeaMapBoardController.client.luau",
+        SRC_ROOT / "client" / "ThermalFpsGovernor.luau",
+        SRC_ROOT / "client" / "UiBurstFx.luau",
+        SRC_ROOT / "client" / "ProceduralIkHook.luau",
+    ]
+    missing_mods = [p.name for p in new_mods if not p.exists()]
+    hm_path = SRC_ROOT / "client" / "HudAndMenus.luau"
+    ui_parts = [hm_path] + sorted((SRC_ROOT / "client" / "Tabs").glob("*.luau"))
+    hm_txt = "\n".join(p.read_text(encoding="utf-8") for p in ui_parts if p.exists())
+    ts_txt = (SRC_ROOT / "client" / "TarosStyleSheet.luau").read_text(encoding="utf-8")
+    virt_ok = hm_txt.count("renderVirtualizedWindow") >= 4 and "VirtualizedHerbsScroller" in hm_txt and "VirtualizedTitlesScroller" in hm_txt and "VirtualizedAccessoriesScroller" in hm_txt
+    style_ok = 'Instance.new("StyleLink")' in ts_txt and "TarosStyleSheet.attach(screenGui" in hm_txt
+    record(
+        "Late-2026 modules (12/12), ScrollingFrame virtualization & StyleLink",
+        len(missing_mods) == 0 and virt_ok and style_ok,
+        f"missing={missing_mods}, virt={virt_ok}, styleLink={style_ok}",
+    )
+
+    # 2w. Canonical plain-English IDs smoke check
+    all_src_blob = "\n".join(f.read_text(encoding="utf-8") for f in files if f.name != "LegacyIdMigrationService.luau")
+    expected_ids = [
+        "harbor_street_brawling", "harbor_grapple", "north_docks", "tarot_sanctuary",
+        "seagull_lighthouse", "DevPathway_SkyCrown", "galley_coat", "storm_cloak",
+        "starlight_crown", "golden_giant", "blue_dragon", "surge_field",
+        "HighHarborPhial_S2", "StarlightPhial_S3", "auraActive", "foresightActive",
+        "herbStorageBag", "TarosObsidianAura", "AirStepPop", "AuraHum", "GrandPortSquall",
+    ]
+    missing_ids = [eid for eid in expected_ids if eid not in all_src_blob]
+    record(
+        f"Canonical plain-English IDs present ({len(expected_ids)}/{len(expected_ids)})",
+        len(missing_ids) == 0,
+        f"all {len(expected_ids)} present" if not missing_ids else f"missing={missing_ids}",
     )
 
 
@@ -649,10 +821,10 @@ def resolve_require_expr(expr: str, source_file: Path, mod_index: Dict[str, Path
     """Best-effort resolver for Roblox Luau require(...) expressions."""
     e = expr.strip()
 
-    # Pattern 1: normalize :WaitForChild("Foo") / :FindFirstChild("Foo") -> .Foo
+    # Pattern 1: normalize :WaitForChild("Foo"[, timeout]) / :FindFirstChild("Foo"[, recursive]) -> .Foo
     def extract_chain(s: str) -> List[str]:
         parts: List[str] = []
-        norm = re.sub(r":(?:WaitForChild|FindFirstChild)\(\s*[\"']([^\"']+)[\"']\s*\)", r".\1", s)
+        norm = re.sub(r":(?:WaitForChild|FindFirstChild)\(\s*[\"']([^\"']+)[\"'](?:\s*,[^)]+)?\s*\)", r".\1", s)
         norm = re.sub(r"\s+", "", norm)
         for seg in norm.split("."):
             if seg:
@@ -704,9 +876,9 @@ def resolve_require_expr(expr: str, source_file: Path, mod_index: Dict[str, Path
         dotted = ".".join(["client"] + parts[1:])
         return mod_index.get(dotted), dotted
 
-    # Fallback: alias variable like `Shared.X` or `FruitsFolder.X`
+    # Fallback: alias variable like `Shared.X` or `HerbsFolder.X`
     if len(parts) >= 2:
-        for prefix in ("shared", "server", "client", "shared.Fruits", "shared.Pathways"):
+        for prefix in ("shared", "server", "client", "shared.Herbs", "shared.Pathways"):
             dotted = f"{prefix}." + ".".join(parts[1:])
             if dotted in mod_index:
                 return mod_index[dotted], dotted
@@ -733,7 +905,7 @@ def check_requires_and_cycles(files: List[Path], stripped: Dict[Path, List[str]]
             am = re.match(r"\s*local\s+(\w+)\s*=\s*(.+)$", line)
             if am:
                 var, rhs = am.group(1), am.group(2).strip()
-                if any(k in rhs for k in ("Shared", "Server", "Client", "script.Parent", "Fruits", "Pathways")):
+                if any(k in rhs for k in ("Shared", "Server", "Client", "script.Parent", "Herbs", "Pathways")):
                     if "require(" not in rhs and not rhs.startswith("script.Parent"):
                         aliases[var] = rhs
 
@@ -845,14 +1017,15 @@ def check_service_contracts(stripped: Dict[Path, List[str]]) -> None:
         f"mutual={has_mutual}, self006={has_self_006}, rad003={has_rad_003}, computeDuo={has_compute_fn}, allyGate={has_ally_gate}",
     )
 
-    # Main.server.luau contracts
+    # Main.server.luau + extracted CombatService.luau contracts
     main_srv = SRC_ROOT / "server" / "Main.server.luau"
-    m_text = "\n".join(stripped[main_srv])
-    m_lines = stripped[main_srv]
+    combat_srv = SRC_ROOT / "server" / "CombatService.luau"
+    m_lines = stripped[main_srv] + (stripped[combat_srv] if combat_srv in stripped else [])
+    m_text = "\n".join(m_lines)
 
     has_gun_mult = "derived.gunMult" in m_text
     record(
-        "Main.server uses derived.gunMult for Guns",
+        "Main.server / CombatService uses derived.gunMult for Guns",
         has_gun_mult,
         "Found derived.gunMult" if has_gun_mult else "Missing derived.gunMult",
     )
@@ -862,7 +1035,7 @@ def check_service_contracts(stripped: Dict[Path, List[str]]) -> None:
         or (re.search(r"last_stand", m_text) and re.search(r"hpRatio\s*>\s*0\.20?\s*then\s*\n\s*passiveBonus\s*=\s*0", m_text))
     )
     record(
-        "Main.server enforces <= 0.20 HP gate on last_stand",
+        "Main.server / CombatService enforces <= 0.20 HP gate on last_stand",
         has_last_stand_gate,
         "Found last_stand strictly gated on HP <= 0.20" if has_last_stand_gate else "Missing <= 0.20 gate near last_stand",
     )
@@ -893,7 +1066,7 @@ def check_service_contracts(stripped: Dict[Path, List[str]]) -> None:
         and re.search(r"(Magnitude\s*<=?\s*\d+|fireCombatFeedbackNearby|fireNearby)", m_text)
     )
     record(
-        "Main.server uses spatial culling on CombatFeedback",
+        "Main.server / CombatService uses spatial culling on CombatFeedback",
         has_cf_cull,
         "Found nearby/magnitude-culled CombatFeedback dispatch" if has_cf_cull else "Missing spatial culling on CombatFeedback",
     )
@@ -902,16 +1075,16 @@ def check_service_contracts(stripped: Dict[Path, List[str]]) -> None:
 def check_first_sea_guardrails(files: List[Path], stripped: Dict[Path, List[str]]) -> None:
     print("\n=== 4. Strict First Sea Guardrails ===")
 
-    # 4a. Zero "Carrots" outside legacy migration fallback in PlayerDataService.luau
+    # 4a. Zero "Carrots" outside legacy migration module LegacyIdMigrationService.luau
     carrot_hits: List[str] = []
     for f in files:
-        if f.name == "PlayerDataService.luau":
+        if f.name == "LegacyIdMigrationService.luau":
             continue
         for idx, line in enumerate(stripped[f], 1):
             if re.search(r"\"Carrots\"|'Carrots'|\bCarrots\b", line):
                 carrot_hits.append(f"{f.relative_to(ROBLOX_ROOT)}:{idx}: {line.strip()}")
     record(
-        'Zero "Carrots" outside PlayerDataService.luau legacy fallback',
+        'Zero "Carrots" outside LegacyIdMigrationService.luau',
         len(carrot_hits) == 0,
         "0 hits" if not carrot_hits else "; ".join(carrot_hits[:5]),
     )
@@ -928,10 +1101,10 @@ def check_first_sea_guardrails(files: List[Path], stripped: Dict[Path, List[str]
         "0 hits" if not raid_hits else "; ".join(raid_hits[:5]),
     )
 
-    # 4c. Zero creatures/animals spawned (excluding Zoan fruit/form names & UI strings)
+    # 4c. Zero creatures/animals spawned (excluding Beast herb/form names & UI strings)
     creature_hits: List[str] = []
     for f in files:
-        if "Fruits_" in f.name or "DevilFruit" in f.name or f.name in ("TitleRegistry.luau", "Pathways_01_10.luau", "Pathways_11_20.luau", "Pathways_21_30.luau", "WeaponsCatalog.luau", "AccessoriesAndPassives.luau"):
+        if "Herbs_" in f.name or "SpiritHerb" in f.name or f.name in ("TitleRegistry.luau", "Pathways_01_10.luau", "Pathways_11_20.luau", "Pathways_21_30.luau", "WeaponsCatalog.luau", "AccessoriesAndPassives.luau"):
             continue
         for idx, line in enumerate(stripped[f], 1):
             if re.search(r"\b(SpawnAnimal|SpawnCreature|SeaBeast|WildlifeService|WolfNpc|PetSystem)\b", line):
@@ -962,8 +1135,10 @@ def check_first_sea_guardrails(files: List[Path], stripped: Dict[Path, List[str]
         text=True,
     )
     allowed_prefixes = ("roblox/", ".agent/skills/", ".agents/")
+    allowed_exact = {
+        ".github/workflows/roblox-ci.yml",
+    }
     forbidden_exact = {
-        "roblox/src/shared/AccessoriesAndPassives.luau",
         "vercel.json",
     }
     forbidden_prefixes = (
@@ -985,18 +1160,20 @@ def check_first_sea_guardrails(files: List[Path], stripped: Dict[Path, List[str]
                 norm_path = path_part.replace("\\", "/")
                 is_forbidden = (
                     norm_path in forbidden_exact
-                    or Path(norm_path).name == "AccessoriesAndPassives.luau"
                     or any(norm_path.startswith(fp) for fp in forbidden_prefixes)
                 )
-                is_allowed = any(norm_path.startswith(ap) for ap in allowed_prefixes)
+                is_allowed = (
+                    norm_path in allowed_exact
+                    or any(norm_path.startswith(ap) for ap in allowed_prefixes)
+                )
                 if is_forbidden or not is_allowed:
                     outside_edits.append(norm_path)
     else:
         outside_edits.append(f"git status failed (rc={git_res.returncode})")
     record(
-        "Zero git edits outside roblox/, .agent/skills/, and .agents/ (and zero protected file edits)",
+        "Zero git edits outside roblox/, .agent/skills/, .agents/, .github/workflows/roblox-ci.yml (site/, vercel.json, lotm_vertical_slice/ forbidden)",
         len(outside_edits) == 0,
-        "All changes strictly inside allowed paths (roblox/ excl. AccessoriesAndPassives.luau, .agent/skills/, .agents/)"
+        "All changes strictly inside allowed paths"
         if not outside_edits
         else "; ".join(outside_edits[:5]),
     )

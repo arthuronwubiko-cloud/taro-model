@@ -90,9 +90,10 @@ def run_static_checks() -> None:
     # 8/8 ProximityPrompt GamepadKeyCode = Enum.KeyCode.ButtonY & zero .KeyboardCode
     prompt_files = [
         SRC_ROOT / "server" / "WorldBuilder.luau",
+        *sorted((SRC_ROOT / "server" / "World").glob("*.luau")),
         SRC_ROOT / "shared" / "ProceduralShipBuilder.luau",
         SRC_ROOT / "server" / "SocialCodexService.luau",
-        SRC_ROOT / "server" / "WildFruitTreeService.luau",
+        SRC_ROOT / "server" / "WildHerbTreeService.luau",
         SRC_ROOT / "server" / "PhenomenaClockService.luau",
     ]
     total_prompts = 0
@@ -102,10 +103,11 @@ def run_static_checks() -> None:
         txt = pf.read_text(encoding="utf-8")
         total_prompts += len(re.findall(r'Instance\.new\("ProximityPrompt"\)', txt))
         total_button_y += len(re.findall(r"GamepadKeyCode\s*=\s*Enum\.KeyCode\.ButtonY", txt))
+        total_button_y += len(re.findall(r"GamepadKeyCode\b[^\n]*=[^\n]*Enum\.KeyCode\.ButtonY", txt)) - len(re.findall(r"GamepadKeyCode\s*=\s*Enum\.KeyCode\.ButtonY", txt))
         if ".KeyboardCode" in txt:
             kb_code_hits.append(str(pf.relative_to(ROBLOX_ROOT)))
-    check(f"8/8 ProximityPrompt sites set GamepadKeyCode = ButtonY ({total_button_y}/{total_prompts})",
-          total_prompts == 8 and total_button_y == 8,
+    check(f"All ProximityPrompt sites set GamepadKeyCode = ButtonY ({total_button_y}/{total_prompts})",
+          total_prompts >= 8 and total_button_y == total_prompts,
           f"prompts={total_prompts} buttonY={total_button_y}")
     check("Zero .KeyboardCode references in prompt files", len(kb_code_hits) == 0, str(kb_code_hits))
 
@@ -113,14 +115,14 @@ def run_static_checks() -> None:
     targets = [
         SRC_ROOT / "shared" / "GamepadComfortConfig.luau",
         SRC_ROOT / "shared" / "TarosInputRegistry.luau",
-        SRC_ROOT / "shared" / "ProfileSchema_v2.luau",
+        SRC_ROOT / "shared" / "ProfileSchema.luau",
         SRC_ROOT / "shared" / "ProceduralShipBuilder.luau",
         SRC_ROOT / "server" / "PlayerDataService.luau",
         SRC_ROOT / "server" / "Main.server.luau",
         SRC_ROOT / "server" / "BoatService.luau",
         SRC_ROOT / "server" / "WorldBuilder.luau",
         SRC_ROOT / "server" / "SocialCodexService.luau",
-        SRC_ROOT / "server" / "WildFruitTreeService.luau",
+        SRC_ROOT / "server" / "WildHerbTreeService.luau",
         SRC_ROOT / "server" / "PhenomenaClockService.luau",
         SRC_ROOT / "client" / "VfxController.luau",
         SRC_ROOT / "client" / "CooldownHUDController.luau",
@@ -131,6 +133,7 @@ def run_static_checks() -> None:
         SRC_ROOT / "client" / "NavalTurretHUD.luau",
         SRC_ROOT / "client" / "QuestAndApothecaryUI.luau",
         SRC_ROOT / "client" / "HudAndMenus.luau",
+        *sorted((SRC_ROOT / "client" / "Tabs").glob("*.luau")),
         SRC_ROOT / "client" / "Main.client.luau",
     ]
     comp_errs = []
@@ -185,14 +188,26 @@ def run_static_checks() -> None:
           "if kc == Enum.KeyCode.ButtonStart or kc == Enum.KeyCode.ButtonSelect then" in
           (SRC_ROOT / "client" / "EasyGamepadController.luau").read_text(encoding="utf-8"))
 
-    # Profile + Main.server persistence
-    srv_txt = (SRC_ROOT / "server" / "Main.server.luau").read_text(encoding="utf-8")
-    check("Main.server.luau SaveSettings persists 3 controller comfort fields",
+    # Profile + Main.server / EconomyAndShopService persistence
+    srv_txt = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in (
+            SRC_ROOT / "server" / "Main.server.luau",
+            SRC_ROOT / "server" / "EconomyAndShopService.luau",
+            SRC_ROOT / "server" / "CombatService.luau",
+        )
+        if p.exists()
+    )
+    check("Server SaveSettings persists 3 controller comfort fields",
           all(k in srv_txt for k in ("controllerSkillMode", "controllerAssistMode", "hapticStrength")))
-    hud_txt = (SRC_ROOT / "client" / "HudAndMenus.luau").read_text(encoding="utf-8")
-    check("HudAndMenus Settings modal renders all 3 Controller Comfort rows",
+    hud_txt = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in [SRC_ROOT / "client" / "HudAndMenus.luau", *sorted((SRC_ROOT / "client" / "Tabs").glob("*.luau"))]
+        if p.exists()
+    )
+    check("HudAndMenus / Tabs Settings modal renders all 3 Controller Comfort rows",
           all(k in hud_txt for k in ("ControllerSkillModeBtn", "ControllerAssistModeBtn", "SettingsHapticRow")))
-    check("HudAndMenus HapticPreset_0..100 buttons present",
+    check("HudAndMenus / Tabs HapticPreset_0..100 buttons present",
           "HapticPreset_" in hud_txt and "HAPTIC_PRESETS" in hud_txt)
     nav_txt = (SRC_ROOT / "client" / "NavalTurretHUD.luau").read_text(encoding="utf-8")
     check("NavalTurretHUD uses inline FireSalvo table & CruiseBadge",
@@ -716,8 +731,8 @@ EGC.init({
 	onSprintStart = function() table.insert(events, "SprintStart") end,
 	onSprintEnd = function() table.insert(events, "SprintEnd") end,
 	onCycleSlot = function(d) slotCur = ((slotCur - 1 + d) % 4) + 1; table.insert(events, "Slot:" .. slotCur) end,
-	onToggleBuso = function() table.insert(events, "Buso") end,
-	onToggleZoan = function() table.insert(events, "Zoan") end,
+	onToggleAura = function() table.insert(events, "Aura") end,
+	onToggleBeastForm = function() table.insert(events, "BeastForm") end,
 	onToggleInstinct = function() table.insert(events, "Instinct") end,
 	onRaceActive = function() table.insert(events, "RaceActive") end,
 	onToggleJourneyMap = function() table.insert(events, "Map") end,
@@ -821,8 +836,8 @@ EGC.onInputBegan(gpInp(Enum.KeyCode.DPadLeft), false)
 repeatAvail = true
 EGC.onInputBegan(gpInp(Enum.KeyCode.DPadLeft), false)
 EGC.onInputBegan(gpInp(Enum.KeyCode.DPadDown), false)
-check("EGC D-Pad combos (Up=Buso/Zoan, Right=Instinct/Race, Left=Menu/Repeat, Down=Map)",
-	table.concat(events, ",") == "Buso,Zoan,Instinct,RaceActive,Menu,Repeat,Map", table.concat(events, ","))
+check("EGC D-Pad combos (Up=Aura/BeastForm, Right=Instinct/Race, Left=Menu/Repeat, Down=Map)",
+	table.concat(events, ",") == "Aura,BeastForm,Instinct,RaceActive,Menu,Repeat,Map", table.concat(events, ","))
 
 -- L1/R1 wrap cycle + Auto-Sprint
 events = {}
@@ -887,14 +902,14 @@ UINav.onModalClosed()
 check("UINav always disables Virtual Cursor on close", not gpCursorEnabled and guiSvc.SelectedObject == nil)
 
 -- ============================================================
--- TEST 6: ProfileSchema_v2 + VfxController + CooldownHUD secondary + BoatService
+-- TEST 6: ProfileSchema + VfxController + CooldownHUD secondary + BoatService
 -- ============================================================
 print("\n--- Part 2.6: Schema, Haptics, CooldownHUD Secondary & BoatService ---")
-local PS = require("ProfileSchema_v2")
+local PS = require("ProfileSchema")
 local rawProf = { controllerSkillMode = "Invalid", controllerAssistMode = "Bad", hapticStrength = 150 }
 local prof = {}
 PS.sanitizeHorizonFields(rawProf, prof)
-check("ProfileSchema_v2 sanitizes 3 controller comfort fields",
+check("ProfileSchema sanitizes 3 controller comfort fields",
 	prof.controllerSkillMode == "Diamond" and prof.controllerAssistMode == "Assisted" and prof.hapticStrength == 1.0)
 
 local hapBefore = #hapticCreated
@@ -964,10 +979,11 @@ def run_luau_vm_tests() -> None:
     }
     needed_server = {
         "BoatService",
+        "ParallelWorkerPool",
     }
 
     mod_map: dict[str, pathlib.Path] = {}
-    for d in [SRC_ROOT / "shared", SRC_ROOT / "shared" / "Fruits", SRC_ROOT / "shared" / "Pathways"]:
+    for d in [SRC_ROOT / "shared", SRC_ROOT / "shared" / "Herbs", SRC_ROOT / "shared" / "Pathways"]:
         if not d.exists():
             continue
         for p in sorted(d.glob("*.luau")):

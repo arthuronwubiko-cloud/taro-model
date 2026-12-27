@@ -1,6 +1,6 @@
 --!strict
 -- Universal Per-Sea Progression Limits, 3-Layer Split Ability Scaling (Mastery 1..600)
--- & Deterministic #3 Smog-Foundry Blacksmith Star-Tempering Recipes (+1..+3 Sea 1, +4/+5 Horizon)
+-- & Deterministic #3 Iron Foundry Blacksmith Star-Tempering Recipes (+1..+3 Sea 1, +4/+5 Horizon)
 -- Leaf module: zero internal requires.
 
 export type SplitScalingResult = {
@@ -25,27 +25,27 @@ export type TemperRecipe = {
 
 local MasteryConfig = {}
 
--- Universal Per-Sea Caps across ALL 4 Pillars (Combat Style, Devil Fruit, Weapon/Grapple, Pathway)
+-- Universal Per-Sea Caps across ALL 4 Pillars (Combat Style, Spirit Herb, Weapon/Grapple, Pathway)
 MasteryConfig.SEA_MASTERY_CAPS = {
 	[1] = 180, -- Place 1: First Sea (Lv 1 - 1,850)
 	[2] = 450, -- Place 2: Second Sea (Lv 1,850 - 3,250)
 	[3] = 600, -- Place 3: Third Sea (Lv 3,250 - 4,650)
 }
 
--- Lower Sequence number == stronger Beyonder tier
-MasteryConfig.SEA_PLAYER_MIN_SEQ = {
-	[1] = 7, -- First Sea players capped at Sequence 7
-	[2] = 4, -- Second Sea players capped at Sequence 4 (Demigod)
-	[3] = 1, -- Third Sea players unlock Sequence 3..1
+-- Lower Rank number == stronger Pathway tier
+MasteryConfig.SEA_PLAYER_MIN_RANK = {
+	[1] = 7, -- First Sea players capped at Rank 7
+	[2] = 4, -- Second Sea players capped at Rank 4 (Awakened)
+	[3] = 1, -- Third Sea players unlock Rank 3..1
 }
 
-MasteryConfig.SEA_MOB_MIN_SEQ = {
+MasteryConfig.SEA_MOB_MIN_RANK = {
 	[1] = 7,
 	[2] = 5,
 	[3] = 3,
 }
 
-MasteryConfig.SEA_BOSS_MIN_SEQ = {
+MasteryConfig.SEA_BOSS_MIN_RANK = {
 	[1] = 6,
 	[2] = 4,
 	[3] = 2,
@@ -57,14 +57,14 @@ MasteryConfig.SEA_WEAPON_TEMPER_CAP = {
 	[3] = 5,
 }
 
--- Deterministic #3 Smog-Foundry Blacksmith Star-Tempering (100% success, zero weapon breaking / zero RNG fail)
+-- Deterministic #3 Iron Foundry Blacksmith Star-Tempering (100% success, zero weapon breaking / zero RNG fail)
 -- +1/+2 stay Verits-only (0 Tarots); +3/+4/+5 require Verits + Tarots.
 MasteryConfig.TEMPER_RECIPES = {
 	[1] = { star = 1, gradeName = "Tempered", masteryReq = 50, verits = 15000, tarots = 0, seaReq = 1, bonusPct = 3, postureChipPct = 0, speedBonusPct = 0 },
 	[2] = { star = 2, gradeName = "Honed", masteryReq = 125, verits = 45000, tarots = 0, seaReq = 1, bonusPct = 6, postureChipPct = 5, speedBonusPct = 0 },
 	[3] = { star = 3, gradeName = "Masterwork", masteryReq = 150, verits = 120000, tarots = 75, seaReq = 1, bonusPct = 9, postureChipPct = 8, speedBonusPct = 0 },
-	[4] = { star = 4, gradeName = "Demigod-Forged", masteryReq = 350, verits = 450000, tarots = 250, seaReq = 2, bonusPct = 11, postureChipPct = 10, speedBonusPct = 4 },
-	[5] = { star = 5, gradeName = "Astral-Sovereign", masteryReq = 525, verits = 1500000, tarots = 750, seaReq = 3, bonusPct = 13, postureChipPct = 14, speedBonusPct = 6 },
+	[4] = { star = 4, gradeName = "Ascendant-Forged", masteryReq = 350, verits = 450000, tarots = 250, seaReq = 2, bonusPct = 11, postureChipPct = 10, speedBonusPct = 4 },
+	[5] = { star = 5, gradeName = "Starlight-Sovereign", masteryReq = 525, verits = 1500000, tarots = 750, seaReq = 3, bonusPct = 13, postureChipPct = 14, speedBonusPct = 6 },
 }
 
 function MasteryConfig.getMasteryCap(seaId: number?): number
@@ -88,13 +88,13 @@ function MasteryConfig.getTemperRecipe(targetStar: number): TemperRecipe?
 	return MasteryConfig.TEMPER_RECIPES[s]
 end
 
--- Enforces hard per-sea NPC Pathway Sequence limits (Sea 1 Mobs >= Seq 7, Bosses >= Seq 6)
-function MasteryConfig.assertNPCPassSeaLimits(seaId: number, isBoss: boolean, requestedSeq: number): number
+-- Enforces hard per-sea NPC Pathway Rank limits (Sea 1 Mobs >= Rank 7, Bosses >= Rank 6)
+function MasteryConfig.assertNPCPassSeaLimits(seaId: number, isBoss: boolean, requestedRank: number): number
 	local idx = math.floor(tonumber(seaId) or 1)
 	local minAllowed = if isBoss
-		then (MasteryConfig.SEA_BOSS_MIN_SEQ[idx] or 6)
-		else (MasteryConfig.SEA_MOB_MIN_SEQ[idx] or 7)
-	local req = math.floor(tonumber(requestedSeq) or 9)
+		then (MasteryConfig.SEA_BOSS_MIN_RANK[idx] or 6)
+		else (MasteryConfig.SEA_MOB_MIN_RANK[idx] or 7)
+	local req = math.floor(tonumber(requestedRank) or 9)
 	return math.clamp(req, minAllowed, 9)
 end
 

@@ -1,5 +1,5 @@
 --!strict
--- Core Combat & Resource Baseline (100-HP Baseline, 5-Hit Combo, R Parry, Q Dash, J/K/H Haki, T Flash-Step, Z/X/C/V/F/G Skills)
+-- Core Combat & Resource Baseline (100-HP Baseline, 5-Hit Combo, R Parry, Q Dash, J/K/H Aura & Foresight, T Flash Step, Z/X/C/V/F/G Skills)
 
 local CombatConfig = {
 	BASE_MAX_HP = 100,
@@ -9,7 +9,7 @@ local CombatConfig = {
 	SPRINT_SPEED_MULT = 1.55,
 	SPRINT_STAMINA_DRAIN_PER_SEC = 14,
 	SPRINT_MIN_STAMINA = 8,
-	GEPPO_ENERGY_COST = 8,
+	AIR_STEP_ENERGY_COST = 8,
 
 	STAMINA_REGEN_PER_SEC = 18,
 	SPIRIT_REGEN_PER_SEC = 10,
@@ -45,10 +45,10 @@ local CombatConfig = {
 	-- Additive Damage Bonus Bucket Cap
 	ADDITIVE_BONUS_CAP = 0.85,
 
-	-- Logia Elemental Reflex Charge Bar
-	LOGIA_BAR_MAX = 10,
-	LOGIA_BAR_MAX_SCALED = 20,
-	LOGIA_BAR_REGEN_SEC = 1.2,
+	-- Elemental Reflex Charge Bar
+	ELEMENTAL_BAR_MAX = 10,
+	ELEMENTAL_BAR_MAX_SCALED = 20,
+	ELEMENTAL_BAR_REGEN_SEC = 1.2,
 
 	-- Spatial Broadcast Culling Radii (studs)
 	SPATIAL_VFX_RADIUS = 220,
@@ -66,21 +66,21 @@ local CombatConfig = {
 	DODGE_SPEED = 52,
 	DODGE_DURATION_SEC = 0.24,
 
-	-- Flash-Step / Soru [T]
+	-- Flash Step [T]
 	FLASH_STEP_ENERGY_COST = 12,
 	FLASH_STEP_COOLDOWN_SEC = 5.5,
 	FLASH_STEP_MAX_RANGE = 78,
 
-	-- Busoshoku Armament Haki [J]
+	-- Armoring Aura [J]
 	AURA_BASE_DAMAGE_BONUS = 0.12,
 	AURA_STAGE_BONUS = 0.04,
 	AURA_BASE_DR = 0.15,
 	AURA_SPIRIT_DRAIN_PER_SEC = 4.0,
 
-	-- Observation Haki / Instinct [K]
+	-- Foresight / Instinct [K]
 	INSTINCT_MAX_DODGES = 3,
 	INSTINCT_WALL_SHIMMER_RANGE = 180,
-	KEN_TRICK_GRACE_SEC = 0.18,
+	FORESIGHT_TRICK_GRACE_SEC = 0.18,
 	INSTINCT_REGEN_SEC = 6.0,
 
 	-- Conqueror's Aura Burst [H]

@@ -83,20 +83,20 @@ E2E.test("T4_W02", W_AREA, "F31,F06,F29,F30", function()
 	-- Enter world -> explore #3 Smog Foundry -> #8 Aegis Bastion
 	bootEv:FireServer({ action = "EnterWorld", fastMode = false })
 	local socEv = Remotes.getEvent("SocialCodexAction")
-	socEv:FireServer({ action = "RecordIslandDiscovery", islandId = "smog_foundry" })
-	socEv:FireServer({ action = "RecordIslandDiscovery", islandId = "aegis_bastion" })
-	E2E.assertEq(PDS.getSession(lp).profile.lastIslandId, "aegis_bastion")
+	socEv:FireServer({ action = "RecordIslandDiscovery", islandId = "iron_foundry" })
+	socEv:FireServer({ action = "RecordIslandDiscovery", islandId = "stonewall_fort" })
+	E2E.assertEq(PDS.getSession(lp).profile.lastIslandId, "stonewall_fort")
 
 	-- Disconnect (save) & rejoin
 	PDS.savePlayer(lp, true)
 	PDS.unloadPlayer(lp)
 	PDS.loadPlayer(lp)
-	E2E.assertEq(PDS.getSession(lp).profile.lastIslandId, "aegis_bastion")
-	E2E.assertEq(lp:GetAttribute("LastIslandId"), "aegis_bastion")
+	E2E.assertEq(PDS.getSession(lp).profile.lastIslandId, "stonewall_fort")
+	E2E.assertEq(lp:GetAttribute("LastIslandId"), "stonewall_fort")
 
 	-- Click Enter on rejoin -> spawns at #8 Aegis Bastion dock or home spawn anchor
 	bootEv:FireServer({ action = "EnterWorld", fastMode = false })
-	local isl8 = Islands.getById("aegis_bastion")
+	local isl8 = Islands.getById("stonewall_fort")
 	local pos = lp.Character.HumanoidRootPart.Position
 	local distToDock = (pos - Islands.getDockPosition(isl8)).Magnitude
 	local distToHomeSpawn = (pos - Islands.getHomeSpawnPosition(isl8)).Magnitude
@@ -129,14 +129,14 @@ E2E.test("T4_W03", W_AREA, "F31,F25,F29,F30", function()
 	local lp2 = MockEnv.getService("Players").LocalPlayer
 	local sess2 = PDS2.getSession(lp2)
 	sess2.profile.currentSeaId = 3
-	sess2.profile.lastIslandId = "gull_cry_lighthouse"
+	sess2.profile.lastIslandId = "seagull_lighthouse"
 	MockEnv.clearRemoteLogs()
 	Remotes2.getEvent("BootAction"):FireServer({ action = "EnterWorld" })
 	E2E.assertEq(#MockEnv.get().teleportLog, 0, "Studio Sea3PlaceId==0 must not teleport")
 	local replies = MockEnv.getRemoteLogs("BootAction", "S2C")
 	E2E.assertGte(#replies, 1)
 	E2E.assertEq(replies[1].args[1].studioFallbackSeaId, 3)
-	E2E.assertEq(replies[1].args[1].islandId, "gull_cry_lighthouse")
+	E2E.assertEq(replies[1].args[1].islandId, "seagull_lighthouse")
 end)
 
 E2E.test("T4_W04", W_AREA, "F23,F24,F28,GUARDRAIL", function()
@@ -171,13 +171,13 @@ E2E.test("T4_W04", W_AREA, "F23,F24,F28,GUARDRAIL", function()
 	local PR = MockEnv.requireModule("shared/PotionRegistry")
 	local recipe = PR.getRecipe(8)
 	sess.profile.activePathwayId = "seer_of_fog"
-	sess.profile.pathwaySequence = 9
-	sess.profile.seq7DigestionPct = 100
+	sess.profile.pathwayRank = 9
+	sess.profile.rank7MasteryPct = 100
 	sess.profile.masteryArchive["pathway:seer_of_fog"] = math.max(60, (recipe and recipe.masteryReq) or 60)
 	local d1 = PDR.resolveHumanoidKillDrops(lp, 1, true, 1.0, nil, function() return 0.001 end)
 	E2E.assertNotNil(d1.fullPotionKey, "Mortal/Seq 9 must loot Seq 8 potion")
 	E2E.assertTrue(Alchemy.drinkPotion(lp))
-	E2E.assertEq(sess.profile.pathwaySequence, 8)
+	E2E.assertEq(sess.profile.pathwayRank, 8)
 
 	-- Kill Grade-8 Boss again as Seq 8 -> MUST award Distilled Arcana Cache (NO duplicate Seq 8 potion!)
 	local tBefore = sess.profile.tarots
@@ -199,9 +199,9 @@ E2E.test("T4_W05", W_AREA, "F16,F17,F18,F19,F28", function()
 	p2.Character:PivotTo(DT.CFrame.new(2200, 10, 2200))
 	local s1, s2 = PDS.getSession(p1), PDS.getSession(p2)
 	s1.profile.stats.Melee = 120
-	s2.profile.observationUnlocked = true
-	s2.profile.equippedAccessoryId = "acc_herabergen_eye"
-	s2.profile.activeArtifactId = "relic_khamsin_hourglass"
+	s2.profile.foresightUnlocked = true
+	s2.profile.equippedAccessoryId = "acc_brass_eye"
+	s2.profile.activeRelicId = "relic_khamsin_hourglass"
 	PDS.applyDerivedStats(p2, false)
 	s2.hp = 50000; s2.maxHp = 50000
 	p2.Character.Humanoid.MaxHealth = 50000; p2.Character.Humanoid.Health = 50000
@@ -235,19 +235,19 @@ E2E.test("T4_W05", W_AREA, "F16,F17,F18,F19,F28", function()
 	PDS.syncClient(p2)
 	local p2Syncs = MockEnv.getRemoteLogs("StateSync", "S2C")
 	E2E.assertGte(#p2Syncs, 1, "syncClient(p2) must emit StateSync")
-	E2E.assertEq(p2Syncs[#p2Syncs].args[1].maxInstinctDodges, 7, "Base 3 + Herabergen(+3) + Khamsin(+1) must sync maxInstinctDodges == 7")
-	s2.instinctDodges = 7
+	E2E.assertEq(p2Syncs[#p2Syncs].args[1].maxForesightDodges, 7, "Base 3 + Herabergen(+3) + Khamsin(+1) must sync maxForesightDodges == 7")
+	s2.foresightDodges = 7
 	MockEnv.setLocalPlayer(p2)
 	Remotes.getEvent("CombatAction"):FireServer({ action = "ToggleInstinct" })
-	E2E.assertTrue(s2.instinctActive == true, "ToggleInstinct must activate Instinct on p2")
+	E2E.assertTrue(s2.foresightActive == true, "ToggleInstinct must activate Instinct on p2")
 	MockEnv.setLocalPlayer(p1)
 	local hp0 = p2.Character.Humanoid.Health
 	Remotes.getEvent("CombatAction"):FireServer({ action = "Melee", targetPos = DT.Vector3.new(2200, 10, 2200) })
 	E2E.assertEq(p2.Character.Humanoid.Health, hp0, "Active Instinct must dodge incoming Melee hit with 0 damage")
-	E2E.assertEq(s2.instinctDodges, 6, "Active Instinct dodge must decrement instinctDodges from 7 to 6")
+	E2E.assertEq(s2.foresightDodges, 6, "Active Instinct dodge must decrement foresightDodges from 7 to 6")
 	MockEnv.setLocalPlayer(p2)
 	Remotes.getEvent("CombatAction"):FireServer({ action = "ToggleInstinct" })
-	E2E.assertFalse(s2.instinctActive == true, "Second ToggleInstinct must disable Instinct before Parry phase")
+	E2E.assertFalse(s2.foresightActive == true, "Second ToggleInstinct must disable Instinct before Parry phase")
 
 	-- Phase 4: 0.28s Parry window at +0.26s reflects damage & increments parriesLanded
 	MockEnv.advanceClock(1.5)
@@ -305,7 +305,7 @@ E2E.test("T4_W06", W_AREA, "F20,F21,F22,F28", function()
 	sess.profile.tarots = 500
 	local isl2 = Islands.getByIndex(2)
 	lp.Character:PivotTo(DT.CFrame.new(isl2.center.X, isl2.center.Y + 4, isl2.center.Z))
-	Remotes.getEvent("PathwayAction"):FireServer({ action = "LearnGeppo" })
+	Remotes.getEvent("PathwayAction"):FireServer({ action = "LearnAirStep" })
 	local isl3 = Islands.getByIndex(3)
 	lp.Character:PivotTo(DT.CFrame.new(isl3.center.X, isl3.center.Y + 4, isl3.center.Z))
 	Remotes.getEvent("FeatureAction"):FireServer({ action = "LearnFlashStep" })
@@ -313,17 +313,17 @@ E2E.test("T4_W06", W_AREA, "F20,F21,F22,F28", function()
 
 	-- Equip Grapple -> SkySlam blocked at 14, succeeds at 15 -> Temper Grapple +3 at Mastery 150
 	sess.profile.ownedGrapple = true
-	sess.profile.equippedWeapon = "tingen_harbor_grapple"
-	sess.profile.masteryArchive["weapon:tingen_harbor_grapple"] = 14
+	sess.profile.equippedWeapon = "harbor_grapple"
+	sess.profile.masteryArchive["weapon:harbor_grapple"] = 14
 	sess.energy = 200
 	MockEnv.clearRemoteLogs()
 	Remotes.getEvent("GrappleCast"):FireServer({ action = "SkySlam", targetPos = lp.Character.HumanoidRootPart.Position + DT.Vector3.new(20, 0, 0) })
 	E2E.assertEq(#MockEnv.getRemoteLogs("GrappleSync", "S2All"), 0, "SkySlam blocked at mastery 14")
 
-	sess.profile.masteryArchive["weapon:tingen_harbor_grapple"] = 150
+	sess.profile.masteryArchive["weapon:harbor_grapple"] = 150
 	for star = 1, 3 do
-		Remotes.getEvent("BlacksmithAction"):FireServer({ action = "TemperWeapon", weaponId = "tingen_harbor_grapple" })
-		E2E.assertEq(sess.profile.weaponTemperLevel["tingen_harbor_grapple"], star)
+		Remotes.getEvent("BlacksmithAction"):FireServer({ action = "TemperWeapon", weaponId = "harbor_grapple" })
+		E2E.assertEq(sess.profile.weaponTemperLevel["harbor_grapple"], star)
 	end
 
 	-- Save & rejoin -> all unlocks & +3 temper persist!
@@ -332,14 +332,14 @@ E2E.test("T4_W06", W_AREA, "F20,F21,F22,F28", function()
 	PDS.loadPlayer(lp)
 	local p2 = PDS.getSession(lp).profile
 	E2E.assertTrue(p2.airJumpUnlocked and p2.flashStepUnlocked)
-	E2E.assertEq(p2.weaponTemperLevel["tingen_harbor_grapple"], 3)
+	E2E.assertEq(p2.weaponTemperLevel["harbor_grapple"], 3)
 end)
 
 E2E.test("T4_W07", W_AREA, "F26,F28,F09", function()
 	-- Journey 7: Devil Fruit 10/30/120 Gacha Pity -> Zero Shinmei -> Zoan EditableMesh (3 templates) -> Clear back to Base
 	MockEnv.reset({ isServer = true, isClient = false, editableMeshMode = "Enabled" })
-	local DFR = MockEnv.requireModule("shared/Fruits/DevilFruitRegistry")
-	local Zoan = MockEnv.requireFresh("server/ZoanRigBuilder")
+	local DFR = MockEnv.requireModule("shared/Herbs/SpiritHerbRegistry")
+	local Zoan = MockEnv.requireFresh("server/BeastRigBuilder")
 	E2E.assertNotNil(DFR.rollGachaWithPity, "rollGachaWithPity missing")
 
 	local pity = { rare = 0, legendary = 0, mythical = 0 }
@@ -363,11 +363,11 @@ E2E.test("T4_W07", W_AREA, "F26,F28,F09", function()
 	E2E.assertTrue(sawMyth, "Must guarantee Mythical by pull 120")
 
 	local S = MockEnv.get()
-	for _, fid in ipairs({ "phoenix", "falcon", "azure_dragon" }) do
+	for _, fid in ipairs({ "phoenix", "falcon", "blue_dragon" }) do
 		local ch = S.buildCharacterModel("ZoanJ_" .. fid)
 		E2E.assertTrue(Zoan.applyTransformation(ch, fid, "Hybrid"))
 		Zoan.clearTransformation(ch)
-		E2E.assertNil(ch:FindFirstChild("TarosZoanOverlay"))
+		E2E.assertNil(ch:FindFirstChild("TarosBeastOverlay"))
 	end
 	E2E.assertGte(S.editableMeshCalls, 3)
 	E2E.assertGte(S.editableMeshPartCalls, 3)
@@ -386,12 +386,12 @@ E2E.test("T4_W08", W_AREA, "F01,F13,F27,GUARDRAIL", function()
 	PDS.loadPlayer(lp)
 	PDS.loadPlayer(raider)
 	local sess = PDS.getSession(lp)
-	sess.profile.currentSeaId = 3 -- Ship_HornacisYacht is a Sea 3 flagship with Phase-Slip
+	sess.profile.currentSeaId = 3 -- Ship_MirrorGlassDhow is a Sea 3 flagship with Phase-Slip
 	sess.profile.verits = 5000000
 	sess.profile.tarots = 5000
-	E2E.assertTrue(BS.buyVessel(lp, "Ship_HornacisYacht"))
+	E2E.assertTrue(BS.buyVessel(lp, "Ship_MirrorGlassDhow"))
 	local vAfterBuy = sess.profile.verits
-	E2E.assertTrue(BS.spawnOwnedBoat(lp, "Ship_HornacisYacht", "tingen_docks"))
+	E2E.assertTrue(BS.spawnOwnedBoat(lp, "Ship_MirrorGlassDhow", "north_docks"))
 	E2E.assertEq(sess.profile.verits, vAfterBuy, "Dock launch costs 0 V|")
 	local boat = BS.getActiveBoats()[1]
 	boat:PivotTo(DT.CFrame.new(9500, -3, 9500)) -- Open sea
@@ -438,7 +438,7 @@ E2E.test("T4_W08", W_AREA, "F01,F13,F27,GUARDRAIL", function()
 end)
 
 E2E.test("T4_W09", W_AREA, "F03,F06,F07,F14", function()
-	-- Journey 9: Secret Order + #0 DPS Dummy (#138/#139) + 100% (418/418) Public Codex + Live UI Refresh & Tab Clicks
+	-- Journey 9: Secret Order + #0 DPS Dummy (#138/#139) + 100% (420/420) Public Codex + Live UI Refresh & Tab Clicks
 	MockEnv.reset({ isServer = true, isClient = true })
 	local Remotes = MockEnv.requireModule("shared/Remotes")
 	Remotes.getFolder()
@@ -458,12 +458,12 @@ E2E.test("T4_W09", W_AREA, "F03,F06,F07,F14", function()
 	SCS.damageDummyInRadius(lp, pos, 15, 11000, true, false)
 	E2E.assertTrue(sess.profile.unlockedTitles["t138"] == true and sess.profile.unlockedTitles["t139"] == true)
 
-	-- Complete all 418 public entries -> claim codex_100 (+1,200 Tarots + #144)
+	-- Complete all 420 public entries -> claim codex_100 (+1,200 Tarots + #144)
 	local full = E2E.makeFullCodexProfile(false)
 	for k, v in pairs(full) do sess.profile[k] = v end
 	local summary = DCC.computeSummary(sess.profile)
-	E2E.assertEq(summary.totalEntries, 418)
-	E2E.assertEq(summary.totalUnlocked, 418)
+	E2E.assertEq(summary.totalEntries, 420)
+	E2E.assertEq(summary.totalUnlocked, 420)
 	local beforeT = sess.profile.tarots
 	Remotes.getEvent("SocialCodexAction"):FireServer({ action = "ClaimCodexMilestone", milestoneId = "codex_100" })
 	E2E.assertEq(sess.profile.tarots, beforeT + 1200)
@@ -478,7 +478,7 @@ E2E.test("T4_W09", W_AREA, "F03,F06,F07,F14", function()
 	Hud.updateState(E2E.makeSampleState({ profile = sess.profile }))
 	SocialUI.updateSync({ codex = summary, claimedMilestones = sess.profile.claimedCodexMilestones, mercyRemainingSec = 0, dummyMode = "Unarmored" })
 	Hud.openModal("Codex")
-	for _, tabName in ipairs({ "Islands", "Bosses", "Fruits", "Titles" }) do
+	for _, tabName in ipairs({ "Islands", "Bosses", "Herbs", "Titles" }) do
 		local w = E2E.findTarosHudWidgets(lp.PlayerGui:FindFirstChild("TarosHud"))
 		local btn = E2E.findButtonByText(w.modalFrame, tabName, true)
 		E2E.assertNotNil(btn, "Codex tab missing: " .. tabName)
@@ -529,7 +529,7 @@ E2E.test("T4_W10", W_AREA, "F08,F09,F10,F11,F12,F13,F14,F15,F27", function()
 
 		-- 3. 8 Representative Modals: >=44px, no right-edge clip, 0 glow, 0 non-Border stroke
 		for _, mName in ipairs({ "Stats", "Items", "Titles", "Codex", "RaceAndArtifacts", "Settings", "SecretOrder", "TradingTable" }) do
-			ctx.HudAndMenus.openModal(mName, { islandIndex = 1, islandId = "tingen_docks" })
+			ctx.HudAndMenus.openModal(mName, { islandIndex = 1, islandId = "north_docks" })
 			E2E.assertTrue(ctx.HudAndMenus.isModalOpen(), "Modal failed to open @scale=" .. scale .. ": " .. mName)
 			MockEnv.computeLayout(ctx.tarosHud)
 			local wm = E2E.findTarosHudWidgets(ctx.tarosHud)
@@ -622,12 +622,12 @@ E2E.test("T4_W11", W_AREA, "F09,F11,F19,F27", function()
 	Style.applyTheme("VictorianTarotGold")
 	E2E.assertEq(Style.getTheme(), "VictorianTarotGold")
 
-	-- Switch to Touch 800x360 -> mobileCluster + mobileZoanBtn appear -> switch back to Desktop -> hides again
+	-- Switch to Touch 800x360 -> mobileCluster + mobileBeastBtn appear -> switch back to Desktop -> hides again
 	MockEnv.setViewport(800, 360, { left = 44, top = 36, right = 44, bottom = 0 }, DT.Enum.PreferredInput.Touch, true)
 	MockEnv.flushDefer()
 	local wMob = E2E.findTarosHudWidgets(ctx.tarosHud)
 	E2E.assertTrue(E2E.isEffectivelyVisible(wMob.mobileCluster))
-	E2E.assertTrue(E2E.isEffectivelyVisible(wMob.mobileZoanBtn))
+	E2E.assertTrue(E2E.isEffectivelyVisible(wMob.mobileBeastBtn))
 	MockEnv.setViewport(1920, 1080, nil, DT.Enum.PreferredInput.KeyboardAndMouse, true)
 	MockEnv.flushDefer()
 	E2E.assertFalse(E2E.isEffectivelyVisible(wMob.mobileCluster))
@@ -703,18 +703,18 @@ E2E.test("T4_W13", W_AREA, "GUARDRAIL,F06,F05", function()
 
 	-- 2. Parity Trade
 	local s1, s2 = PDS.getSession(p1), PDS.getSession(p2)
-	s1.profile.fruitStorageBag = { kilo = 1 }
-	s2.profile.fruitStorageBag = { mini = 1 }
+	s1.profile.herbStorageBag = { weight = 1 }
+	s2.profile.herbStorageBag = { mini = 1 }
 	local tev = Remotes.getEvent("TradeAction")
 	MockEnv.setLocalPlayer(p1); tev:FireServer({ action = "Invite", targetUserId = p2.UserId })
 	MockEnv.setLocalPlayer(p2); tev:FireServer({ action = "AcceptInvite", targetUserId = p1.UserId })
-	MockEnv.setLocalPlayer(p1); tev:FireServer({ action = "SetOffer", items = { "kilo" } })
+	MockEnv.setLocalPlayer(p1); tev:FireServer({ action = "SetOffer", items = { "weight" } })
 	MockEnv.setLocalPlayer(p2); tev:FireServer({ action = "SetOffer", items = { "mini" } })
 	MockEnv.setLocalPlayer(p1); tev:FireServer({ action = "ToggleReady" })
 	MockEnv.setLocalPlayer(p2); tev:FireServer({ action = "ToggleReady" })
 	for _ = 1, 5 do MockEnv.stepTime(1.0) end
-	E2E.assertEq(s1.profile.fruitStorageBag["mini"], 1)
-	E2E.assertEq(s2.profile.fruitStorageBag["kilo"], 1)
+	E2E.assertEq(s1.profile.herbStorageBag["mini"], 1)
+	E2E.assertEq(s2.profile.herbStorageBag["weight"], 1)
 
 	-- 3. Unally -> PvP kill grants 900s Mercy Shield -> ClearMercyShield opts out
 	MockEnv.setLocalPlayer(p1)
@@ -737,10 +737,10 @@ E2E.test("T4_W14", W_AREA, "F01,F32,GUARDRAIL", function()
 	Clock.start()
 
 	local checks = {
-		{ day = 0, expected = "floating_bazaar" },
-		{ day = 2, expected = "calderon_graveyard" },
-		{ day = 12, expected = "leviathan_carcass" },
-		{ day = 20, expected = "floating_bazaar" }, -- wraps cleanly back to Day 0
+		{ day = 0, expected = "floating_market" },
+		{ day = 2, expected = "sunken_graveyard" },
+		{ day = 12, expected = "sunken_sea_ribs" },
+		{ day = 20, expected = "floating_market" }, -- wraps cleanly back to Day 0
 	}
 	for _, ch in ipairs(checks) do
 		MockEnv.get().virtualClock = 1000.0 + ch.day * 2400 + 30
@@ -841,7 +841,7 @@ E2E.test("T4_W16", W_AREA, "F02,F04,F25,F34,GUARDRAIL", function()
 	E2E.bootFullServer()
 	local PDS = MockEnv.requireModule("server/PlayerDataService")
 	local Islands = MockEnv.requireModule("shared/Islands")
-	local PS2 = MockEnv.requireModule("shared/ProfileSchema_v2")
+	local PS2 = MockEnv.requireModule("shared/ProfileSchema")
 	local StatConfig = MockEnv.requireModule("shared/StatConfig")
 	local Remotes = MockEnv.requireModule("shared/Remotes")
 	E2E.assertEq(StatConfig.POINTS_PER_LEVEL, 9, "Locked override: StatConfig.POINTS_PER_LEVEL must stay 9")
@@ -861,8 +861,8 @@ E2E.test("T4_W16", W_AREA, "F02,F04,F25,F34,GUARDRAIL", function()
 	-- Fulfill all 4 Sea-2 criteria -> InspectGate unlocks Sea 2
 	sess.profile.level = 1850
 	sess.profile.activePathwayId = "seer_of_fog"
-	sess.profile.pathwaySequence = 7
-	sess.profile.seq7DigestionPct = 100
+	sess.profile.pathwayRank = 7
+	sess.profile.rank7MasteryPct = 100
 	sess.profile.defeatedBossIslands["20"] = true
 	E2E.assertTrue(PS2.checkSea2Eligibility(sess.profile) == true, "Profile meeting all 4 criteria must pass checkSea2Eligibility")
 	seaEv:FireServer({ action = "InspectGate" })
@@ -871,6 +871,7 @@ E2E.test("T4_W16", W_AREA, "F02,F04,F25,F34,GUARDRAIL", function()
 	-- Verify Sea 3 Studio fallback toast copy (F25)
 	sess.profile.unlockedSeas.sea3 = true
 	MockEnv.clearRemoteLogs()
+	MockEnv.stepTime(2.1)
 	seaEv:FireServer({ action = "TravelToSea", targetSeaId = 3 })
 	E2E.assertEq(#MockEnv.get().teleportLog, 0, "Sea 3 PlaceId==0 in Studio must not call TeleportAsync")
 	local s3Toast = ""
@@ -882,13 +883,14 @@ E2E.test("T4_W16", W_AREA, "F02,F04,F25,F34,GUARDRAIL", function()
 
 	-- Verify live Sea 2 TeleportAsync when Sea2PlaceId > 0
 	MockEnv.getService("Workspace"):SetAttribute("Sea2PlaceId", 88002)
+	MockEnv.stepTime(2.1)
 	seaEv:FireServer({ action = "TravelToSea", targetSeaId = 2 })
 	E2E.assertEq(#MockEnv.get().teleportLog, 1, "Live Sea2PlaceId > 0 must call TeleportAsync once")
 	E2E.assertEq(MockEnv.get().teleportLog[1].placeId, 88002)
 	E2E.assertNotNil(MockEnv.get().teleportLog[1].teleportData and MockEnv.get().teleportLog[1].teleportData.transitTicketId, "Must attach transitTicketId")
 
 	-- Part B: Release-Gate Static + Compile + Manifest Guardrails
-	E2E.assertEq(PROJ.streamingEnabled, false, "Workspace.StreamingEnabled must remain false")
+	E2E.assertEq(PROJ.streamingEnabled, true, "Workspace.StreamingEnabled must remain true")
 	E2E.assertEq(PROJ.fogEnd, 18000, "default.project.json FogEnd must be 18000")
 	E2E.assertTrue(PROJ.hasReplicatedFirst == true, "default.project.json must wire ReplicatedFirst")
 	E2E.assertEq(COMPILE.failedCount, 0, "100% of roblox/src/**/*.luau must pass luau-compile --binary")

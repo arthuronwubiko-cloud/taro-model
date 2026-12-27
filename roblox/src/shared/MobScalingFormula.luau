@@ -9,7 +9,7 @@ export type MobTierStats = {
 	bossLevel: number,
 	bossHp: number,
 	bossAttack: number,
-	bossHasAutoHaki: boolean,
+	bossHasAutoAura: boolean,
 	questVeritsMob: number,
 	questXpMob: number,
 	questVeritsBoss: number,
@@ -74,7 +74,7 @@ function MobScalingFormula.getIslandCombatTier(islandIndex: number, minLevel: nu
 		bossLevel = maxLevel,
 		bossHp = bossHp,
 		bossAttack = bossAtk,
-		bossHasAutoHaki = true, -- All Main Bosses pierce Logia immunity automatically
+		bossHasAutoAura = true, -- All Main Bosses pierce Elemental immunity automatically
 		questVeritsMob = questVeritsMob,
 		questXpMob = questXpMob,
 		questVeritsBoss = questVeritsBoss,

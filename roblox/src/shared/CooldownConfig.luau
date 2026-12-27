@@ -29,10 +29,13 @@ CooldownConfig.LOCK_TICK_DEBOUNCE_SEC = 0.35
 CooldownConfig.TOKEN_BUCKET_BURST = 12
 CooldownConfig.TOKEN_BUCKET_REFILL_PER_SEC = 6
 
+-- Failsafe expiry for stuck InUseLock entries (seconds)
+CooldownConfig.MAX_IN_USE_LOCK_SEC = 12.0
+
 -- Default durations for abilities without explicit registry entries
 CooldownConfig.RACE_ACTIVE_BASE_CD = 30.0
 CooldownConfig.RACE_ACTIVE_SEA_REQ = 2
-CooldownConfig.ZOAN_TOGGLE_BASE_CD = 1.5
+CooldownConfig.BEAST_TOGGLE_BASE_CD = 1.5
 CooldownConfig.GRAPPLE_SWING_CD = 1.2
 CooldownConfig.GRAPPLE_ZIP_CD = 4.0
 CooldownConfig.GRAPPLE_SLAM_CD = 7.5

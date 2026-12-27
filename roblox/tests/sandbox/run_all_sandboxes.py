@@ -54,10 +54,12 @@ def collect_modules() -> dict[str, tuple[str, pathlib.Path]]:
     mods: dict[str, tuple[str, pathlib.Path]] = {}
     subdirs = [
         ("shared", SRC_ROOT / "shared"),
-        ("Fruits", SRC_ROOT / "shared" / "Fruits"),
+        ("Herbs", SRC_ROOT / "shared" / "Herbs"),
         ("Pathways", SRC_ROOT / "shared" / "Pathways"),
         ("server", SRC_ROOT / "server"),
+        ("server/World", SRC_ROOT / "server" / "World"),
         ("client", SRC_ROOT / "client"),
+        ("client/Tabs", SRC_ROOT / "client" / "Tabs"),
     ]
     for tag, d in subdirs:
         if not d.exists():

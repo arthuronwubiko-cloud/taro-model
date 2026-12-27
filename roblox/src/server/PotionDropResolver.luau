@@ -1,5 +1,5 @@
 --!strict
--- Humanoid Reagent Loot Tables & Personalized Boss Full-Potion Smart-Drop Resolver
+-- Humanoid Reagent Loot Tables & Personalized Boss Full-Tonic Smart-Drop Resolver
 -- Zero creatures/animals/crops. Enforces hard Per-Sea caps, Soft/Hard Pity ceilings,
 -- and Zero-Waste Distilled Arcana Cache fallbacks.
 
@@ -17,9 +17,9 @@ local PotionDropResolver = {}
 
 local function getSeaSuppIds(seaId: number): (string, string)
 	if seaId == 2 then
-		return "BacklundAetherPhial_S2", "QuicksilverTarotSalt_S2"
+		return "HighHarborPhial_S2", "QuicksilverTarotSalt_S2"
 	elseif seaId == 3 then
-		return "SefirahStarPhial_S3", "AstralAmbrosia_S3"
+		return "StarlightPhial_S3", "AstralAmbrosia_S3"
 	end
 	return "SpiritEtherPhial_S1", "TarotSalt_S1"
 end
@@ -42,7 +42,7 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 	local atlasEntry = QuestGiverAtlas.getByFirstSeaIndex(islandIndex)
 	local seaId = if atlasEntry then atlasEntry.SeaId else (profile.currentSeaId or 1)
 	local islandFamily = if atlasEntry then atlasEntry.ArchetypeDropFamily else "Trickster"
-	local islandGrade = PotionRegistry.getSeaGradeClamp(seaId, if atlasEntry and atlasEntry.CharacteristicGrade then atlasEntry.CharacteristicGrade else 8)
+	local islandGrade = PotionRegistry.getSeaGradeClamp(seaId, if atlasEntry and atlasEntry.ShardGrade then atlasEntry.ShardGrade else 8)
 	local phialId, saltId = getSeaSuppIds(seaId)
 
 	if not isBoss then
@@ -72,30 +72,30 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 		return summary
 	end
 
-	-- Apex / Phenomenon Boss Full-Potion Smart-Drop Evaluation (>= 10% damage share)
+	-- Apex / Timed Event Boss Full-Tonic Smart-Drop Evaluation (>= 10% damage share)
 	if bossDamageShare < PotionRegistry.BOSS_POTION_MIN_DAMAGE_SHARE then
 		return summary
 	end
 
 	local pid = profile.activePathwayId
-	local curSeq = profile.pathwaySequence or 9
-	local seaCeiling = PotionRegistry.getSeaSequenceCeiling(seaId)
+	local curRank = profile.pathwayRank or 9
+	local seaCeiling = PotionRegistry.getSeaRankCeiling(seaId)
 	local isOuterRim = (islandIndex >= 15 and islandIndex <= 20) or (islandIndex >= 22 and islandIndex <= 26)
-	local targetSeq = PotionRegistry.resolveSmartTargetSequence(curSeq, seaId, islandGrade)
-	local pityKey = tostring(targetSeq)
+	local targetRank = PotionRegistry.resolveSmartTargetRank(curRank, seaId, islandGrade)
+	local pityKey = tostring(targetRank)
 	local curPity = profile.bossPotionPity[pityKey] or 0
-	local effRate = PotionRegistry.getEffectiveBossDropRate(targetSeq, curPity, isOuterRim)
+	local effRate = PotionRegistry.getEffectiveBossDropRate(targetRank, curPity, isOuterRim)
 
 	if roll() <= effRate then
-		-- Reset pity on successful Full-Potion roll
+		-- Reset pity on successful Full-Tonic roll
 		profile.bossPotionPity[pityKey] = nil
-		local isMortal = (pid == nil)
-		local atSeaCeiling = (curSeq <= seaCeiling)
-		local alreadySurpassed = (not isMortal) and (targetSeq >= curSeq)
-		local potKey = if pid then PotionRegistry.getPotionKey(pid, targetSeq) else nil
+		local isUnawakened = (pid == nil)
+		local atSeaCeiling = (curRank <= seaCeiling)
+		local alreadySurpassed = (not isUnawakened) and (targetRank >= curRank)
+		local potKey = if pid then PotionRegistry.getPotionKey(pid, targetRank) else nil
 		local alreadyOwned = (potKey ~= nil and (profile.elixirVault[potKey] or 0) > 0)
 
-		if isMortal or atSeaCeiling or alreadySurpassed or alreadyOwned then
+		if isUnawakened or atSeaCeiling or alreadySurpassed or alreadyOwned then
 			-- Zero-Waste Distilled Arcana Cache fallback (S1: 75-200, S2: 250-450, S3: 500-900 Tarots)
 			local fam = if pid then PathwaySanctumConfig.getFamilyForPathway(pid) else islandFamily
 			local cacheCharId = PotionRegistry.getCharReagentId(fam, seaCeiling)
@@ -111,7 +111,7 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 			PlayerDataService.notify(
 				player,
 				string.format("DISTILLED ARCANA CACHE! +2x %s & +%d Tarots!", PotionRegistry.getReagentDisplayName(cacheCharId), bonusTarots),
-				Color3.fromRGB(255, 212, 92)
+				Color3.fromRGB(217, 186, 82)
 			)
 		elseif potKey then
 			PlayerDataService.addElixir(player, potKey, 1)
@@ -121,12 +121,12 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 			session.dirty = true
 			PlayerDataService.notify(
 				player,
-				string.format("FULL POTION DROP! %s (Sequence %d) added to Elixir Vault!", potKey, targetSeq),
-				Color3.fromRGB(198, 132, 255)
+				string.format("FULL TONIC DROP! %s (Rank %d) added to Tonic Vault!", potKey, targetRank),
+				Color3.fromRGB(178, 122, 217)
 			)
 		end
 	else
-		-- Miss: increment Boss pity & roll 65% consolation Characteristic drop
+		-- Miss: increment Boss pity & roll consolation Shard drop
 		profile.bossPotionPity[pityKey] = curPity + 1
 		session.dirty = true
 		if roll() <= PotionRegistry.BOSS_CONSOLATION_CHAR_CHANCE then
@@ -136,7 +136,7 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 			PlayerDataService.notify(
 				player,
 				string.format("Consolation Reagent: +1x %s (Boss Pity %d)", PotionRegistry.getReagentDisplayName(cId), curPity + 1),
-				Color3.fromRGB(168, 224, 255)
+				Color3.fromRGB(156, 206, 217)
 			)
 		end
 	end

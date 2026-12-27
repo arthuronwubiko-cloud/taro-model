@@ -88,7 +88,7 @@ BossArchetypeConfig.ARCHETYPES = {
 		breatherMaxSec = 3.5,
 		signatureName = "Ember-Cone Barrage",
 		signatureCue = "Unblockable",
-		counterplayHint = "Clear the crimson fan telegraphs with Dash (Q) or Geppo.",
+		counterplayHint = "Clear the crimson fan telegraphs with Dash (Q) or Air Step.",
 		traitDesc = "Wide 3-point unblockable fan sweeps followed by long breathers.",
 	} :: BossArchetypeDef,
 	Psionic = {

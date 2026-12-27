@@ -1,13 +1,13 @@
 --!strict
 -- Unified Item Effects Compendium & Completeness Index (CP3B)
--- Aggregates BossAccessories (60), SealedRelics (12), SequencePotions (10), AlchemicalReagents (15),
--- Slot3Weapons (39 + TingenHarborGrapple = 40), StarTempering (5), NavalShips (6), and SpecialItems (7).
+-- Aggregates BossAccessories (60), BoundRelics (12), RankPotions (10), AlchemicalReagents (15),
+-- Slot3Weapons (39 + HarborGrappleConfig = 40), StarTempering (5), NavalShips (6), and SpecialItems (7).
 
 local BossAccessoryRegistry = require(script.Parent:WaitForChild("BossAccessoryRegistry"))
-local SealedRelicRegistry = require(script.Parent:WaitForChild("SealedRelicRegistry"))
+local BoundRelicRegistry = require(script.Parent:WaitForChild("BoundRelicRegistry"))
 local PotionRegistry = require(script.Parent:WaitForChild("PotionRegistry"))
 local WeaponsCatalog = require(script.Parent:WaitForChild("WeaponsCatalog"))
-local TingenHarborGrapple = require(script.Parent:WaitForChild("TingenHarborGrapple"))
+local HarborGrappleConfig = require(script.Parent:WaitForChild("HarborGrappleConfig"))
 local NavalVesselRegistry = require(script.Parent:WaitForChild("NavalVesselRegistry"))
 local MasteryConfig = require(script.Parent:WaitForChild("MasteryConfig"))
 
@@ -111,11 +111,11 @@ ItemEffectCatalog.SPECIAL_ITEMS = {
 		effects = { masteryMult = 2.0, durationSec = 1800 },
 	},
 	{
-		id = "calderon_purification_candle",
-		name = "Calderon Purification Candle",
+		id = "sunken_purification_candle",
+		name = "Sunken Purification Candle",
 		rarity = "Mythical",
 		seaId = 1,
-		sourceLabel = "#22 Calderon's Graveyard Phenomenon",
+		sourceLabel = "#22 Sunken Graveyard Phenomenon",
 		dropChance = 0.10,
 		hardPityKills = 0,
 		tarotPrice = 0,
@@ -133,8 +133,8 @@ ItemEffectCatalog.SPECIAL_ITEMS = {
 		hardPityKills = 0,
 		tarotPrice = 0,
 		accentColor = Color3.fromRGB(72, 168, 208),
-		tooltipDescription = "Surges +10% Seq-7 Acting Digestion (up to 100%) and restores 100% HP & Energy.",
-		effects = { digestionGainPct = 10, restoreFull = 1 },
+		tooltipDescription = "Surges +10% Rank-7 Tuning (up to 100%) and restores 100% HP & Energy.",
+		effects = { tuningGainPct = 10, restoreFull = 1 },
 	},
 } :: { SpecialItemDef }
 
@@ -146,8 +146,8 @@ end
 ItemEffectCatalog.BY_ID = {} :: { [string]: CatalogEntry }
 ItemEffectCatalog.BY_CATEGORY = {
 	BossAccessories = {} :: { CatalogEntry },
-	SealedRelics = {} :: { CatalogEntry },
-	SequencePotions = {} :: { CatalogEntry },
+	BoundRelics = {} :: { CatalogEntry },
+	RankPotions = {} :: { CatalogEntry },
 	AlchemicalReagents = {} :: { CatalogEntry },
 	Slot3Weapons = {} :: { CatalogEntry },
 	StarTempering = {} :: { CatalogEntry },
@@ -182,18 +182,18 @@ for _, acc in ipairs(BossAccessoryRegistry.ALL) do
 	})
 end
 
--- 2. Sealed Relics (12)
-for _, rel in ipairs(SealedRelicRegistry.ALL) do
+-- 2. Bound Relics (12)
+for _, rel in ipairs(BoundRelicRegistry.ALL) do
 	register({
 		id = rel.id,
 		name = rel.name,
-		category = "SealedRelics",
+		category = "BoundRelics",
 		rarity = rel.grade,
 		seaId = 1,
 		sourceLabel = rel.sourceLabel,
 		dropChance = rel.dropChance,
 		hardPityKills = rel.hardPityKills,
-		tarotPrice = if rel.bazaarTarotPrice > 0 then rel.bazaarTarotPrice else nil,
+		tarotPrice = if rel.marketTarotPrice > 0 then rel.marketTarotPrice else nil,
 		tooltipDescription = rel.tooltipDescription,
 		effects = rel.effects,
 		drawbackDesc = rel.drawbackDesc,
@@ -201,17 +201,17 @@ for _, rel in ipairs(SealedRelicRegistry.ALL) do
 	})
 end
 
--- 3. Sequence Potions (9 tiers + Distilled Arcana Cache = 10)
+-- 3. Rank Potions (9 tiers + Distilled Arcana Cache = 10)
 for seq = 9, 1, -1 do
-	local eff = PotionRegistry.SEQUENCE_POTION_EFFECTS[seq]
+	local eff = PotionRegistry.RANK_POTION_EFFECTS[seq]
 	if eff then
 		register({
 			id = string.format("seq_potion_%d", seq),
 			name = eff.name,
-			category = "SequencePotions",
+			category = "RankPotions",
 			rarity = if seq <= 2 then "Mythical" elseif seq <= 4 then "Legendary" elseif seq <= 7 then "Rare" else "Uncommon",
 			seaId = eff.seaReq,
-			sourceLabel = if seq == 9 then "#2 Madame Daly (5,000 V|)" else string.format("Boss Full-Potion (%.1f%% · Pity %d)", eff.dropChance * 100, eff.hardPityKills),
+			sourceLabel = if seq == 9 then "#2 Madam Clara (5,000 V|)" else string.format("Boss Full-Potion (%.1f%% · Pity %d)", eff.dropChance * 100, eff.hardPityKills),
 			dropChance = eff.dropChance,
 			hardPityKills = eff.hardPityKills,
 			tooltipDescription = eff.tooltipDescription,
@@ -225,7 +225,7 @@ do
 	register({
 		id = cache.id,
 		name = cache.name,
-		category = "SequencePotions",
+		category = "RankPotions",
 		rarity = "Rare",
 		seaId = 1,
 		sourceLabel = "Duplicate / Cap / Mortal Smart Fallback",
@@ -254,7 +254,7 @@ for _, r in ipairs(PotionRegistry.REAGENT_CATALOG) do
 	})
 end
 
--- 5. Slot [3] Weapons (39) + Tingen Harbor Grapple (1) = 40
+-- 5. Slot [3] Weapons (39) + Harbor Grapple (1) = 40
 for _, wid in ipairs(WeaponsCatalog.ORDER) do
 	local w = WeaponsCatalog.WEAPONS[wid]
 	if w then
@@ -274,16 +274,16 @@ for _, wid in ipairs(WeaponsCatalog.ORDER) do
 	end
 end
 register({
-	id = TingenHarborGrapple.id,
-	name = TingenHarborGrapple.name,
+	id = HarborGrappleConfig.id,
+	name = HarborGrappleConfig.name,
 	category = "Slot3Weapons",
 	rarity = "Common",
 	seaId = 1,
 	sourceLabel = "Island #0 / #1 Harbor Vendor (100 V|)",
-	veritPrice = TingenHarborGrapple.veritPrice,
+	veritPrice = HarborGrappleConfig.veritPrice,
 	tooltipDescription = "Single ultra-cheap brass winch grapple (0 Energy on terrain, Z Zip-Blitz, X Sky-Slam).",
-	effects = { maxRange = TingenHarborGrapple.m1.maxRange, zDmg = TingenHarborGrapple.zMove.baseDamage, xDmg = TingenHarborGrapple.xMove.baseDamage },
-	raw = TingenHarborGrapple,
+	effects = { maxRange = HarborGrappleConfig.m1.maxRange, zDmg = HarborGrappleConfig.zMove.baseDamage, xDmg = HarborGrappleConfig.xMove.baseDamage },
+	raw = HarborGrappleConfig,
 })
 
 -- 6. Star-Tempering Grades (+1..+5)
@@ -296,7 +296,7 @@ for star = 1, 5 do
 			category = "StarTempering",
 			rarity = if star >= 5 then "Mythical" elseif star == 4 then "Legendary" elseif star == 3 then "Rare" else "Uncommon",
 			seaId = rec.seaReq,
-			sourceLabel = string.format("#3 Smog-Foundry (Mas. %d+)", rec.masteryReq),
+			sourceLabel = string.format("#3 Iron Foundry (Mas. %d+)", rec.masteryReq),
 			veritPrice = rec.verits,
 			tarotPrice = rec.tarots,
 			tooltipDescription = string.format("+%d%% DMG, +%d%% Posture Chip, +%d%% Swing Speed (100%% success).", rec.bonusPct, rec.postureChipPct, rec.speedBonusPct),
@@ -367,8 +367,8 @@ end
 
 local EXPECTED_COUNTS = {
 	BossAccessories = 60,
-	SealedRelics = 12,
-	SequencePotions = 10,
+	BoundRelics = 12,
+	RankPotions = 10,
 	AlchemicalReagents = 15,
 	Slot3Weapons = 40,
 	StarTempering = 5,

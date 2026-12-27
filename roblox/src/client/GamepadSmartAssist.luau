@@ -446,9 +446,9 @@ function GamepadSmartAssist.updateGrappleMarker(): (Vector3?, number?)
 		return nil, nil
 	end
 
-	local hasFruit = typeof(localPlayer:GetAttribute("ActiveDevilFruitId")) == "string"
-		and localPlayer:GetAttribute("ActiveDevilFruitId") ~= ""
-	local fallingToWater = hasFruit
+	local activeHerb = localPlayer:GetAttribute("ActiveHerbId")
+	local hasHerb = typeof(activeHerb) == "string" and activeHerb ~= ""
+	local fallingToWater = hasHerb
 		and myHrp.Position.Y <= GamepadComfortConfig.SEAWATER_RESCUE_Y_THRESHOLD
 		and myHrp.AssemblyLinearVelocity.Y < -4
 

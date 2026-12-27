@@ -3,11 +3,12 @@
 run_all_tests.py — One-Command Local Terminal Test Runner for Legends of the Taros (Roblox/Luau).
 
 Verifies `luau` and `luau-compile` availability (via LUAU_BIN / LUAU_COMPILE_BIN env vars,
-system PATH, or /tmp/luau_bin fallback), then runs all 8 verification suites from the repo root.
+system PATH, or /tmp/luau_bin fallback), then runs all 14 verification suites from the repo root.
+Deduplicates `e2e/run_e2e.py --all` via `--results-json` passed into `test_boot_and_all_islands.py`.
 
 Usage:
-    python3 roblox/tests/run_all_tests.py          # Run all 8 full suites
-    python3 roblox/tests/run_all_tests.py --fast   # Run 7 suites (skips duplicate E2E inside M5 boot test)
+    python3 roblox/tests/run_all_tests.py          # Run all 14 full suites (E2E runs ONCE)
+    python3 roblox/tests/run_all_tests.py --fast   # Skip full E2E run (12 fast suites)
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -66,7 +68,7 @@ def main() -> int:
     parser.add_argument(
         "--fast",
         action="store_true",
-        help="Skip test_boot_and_all_islands.py (which re-runs run_e2e.py --all internally).",
+        help="Skip full E2E suite and M5 E2E runtime check (runs 12 fast suites).",
     )
     args = parser.parse_args()
 
@@ -78,18 +80,6 @@ def main() -> int:
     print(f"Using luau-compile: {luac_bin}")
     print(f"Repository root:    {REPO_ROOT}\n")
 
-    suites: list[tuple[str, list[str]]] = [
-        ("1. Easy Gamepad UX", [sys.executable, str(TESTS_DIR / "test_easy_gamepad_ux.py")]),
-        ("2. Ability Cooldown Spec", [sys.executable, str(TESTS_DIR / "run_cooldown_spec.py")]),
-        ("3. Runtime Safety Audit", [sys.executable, str(TESTS_DIR / "sandbox_runtime_audit.py")]),
-        ("4. Playtest Contract & Beta Flows", [sys.executable, str(TESTS_DIR / "sandbox_playtest_sim.py")]),
-        ("5. Sandbox Mechanics", [sys.executable, str(TESTS_DIR / "run_sandbox_mechanics.py")]),
-        ("6. W1-W6 Sandboxes & UI/UX Audit", [sys.executable, str(TESTS_DIR / "sandbox" / "run_all_sandboxes.py")]),
-    ]
-    if not args.fast:
-        suites.append(("7. Boot & All-21-Islands Horizon", [sys.executable, str(TESTS_DIR / "test_boot_and_all_islands.py")]))
-    suites.append(("8. Opaque-Box E2E (Tiers 1-4)", [sys.executable, str(TESTS_DIR / "e2e" / "run_e2e.py"), "--all"]))
-
     env = os.environ.copy()
     env["LUAU_BIN"] = str(luau_bin)
     env["LUAU_COMPILE_BIN"] = str(luac_bin)
@@ -97,24 +87,58 @@ def main() -> int:
     results: list[tuple[str, int, float, str]] = []
     overall_start = time.monotonic()
 
-    for label, cmd in suites:
-        print("=" * 72)
-        print(f"RUNNING: {label}")
-        print("=" * 72)
-        t0 = time.monotonic()
-        proc = subprocess.run(cmd, cwd=str(REPO_ROOT), env=env, capture_output=True, text=True)
-        elapsed = time.monotonic() - t0
-        out = (proc.stdout or "") + (proc.stderr or "")
-        tail_lines = [ln for ln in out.strip().splitlines() if ln.strip()][-6:]
-        summary_line = tail_lines[-1] if tail_lines else ""
-        if proc.returncode == 0:
-            print(f"  [PASS] {label} ({elapsed:.1f}s)")
-            for ln in tail_lines:
-                print(f"    {ln}")
-        else:
-            print(f"  [FAIL] {label} (rc={proc.returncode}, {elapsed:.1f}s)")
-            print(out)
-        results.append((label, proc.returncode, elapsed, summary_line))
+    with tempfile.TemporaryDirectory(prefix="taros_suite_") as tmp_dir:
+        e2e_json = str(Path(tmp_dir) / "e2e_results.json")
+        suites: list[tuple[str, list[str]]] = [
+            ("1. Easy Gamepad UX", [sys.executable, str(TESTS_DIR / "test_easy_gamepad_ux.py")]),
+            ("2. Ability Cooldown Spec", [sys.executable, str(TESTS_DIR / "run_cooldown_spec.py")]),
+            ("3. Runtime Safety Audit", [sys.executable, str(TESTS_DIR / "sandbox_runtime_audit.py")]),
+            ("4. Playtest Contract & Beta Flows", [sys.executable, str(TESTS_DIR / "sandbox_playtest_sim.py")]),
+            ("5. Sandbox Mechanics", [sys.executable, str(TESTS_DIR / "run_sandbox_mechanics.py")]),
+            ("6. W1-W6 Sandboxes & UI/UX Audit", [sys.executable, str(TESTS_DIR / "sandbox" / "run_all_sandboxes.py")]),
+        ]
+        if not args.fast:
+            suites.append(
+                (
+                    "7. Opaque-Box E2E (Tiers 1-4)",
+                    [sys.executable, str(TESTS_DIR / "e2e" / "run_e2e.py"), "--all", "--results-json", e2e_json],
+                )
+            )
+            suites.append(
+                (
+                    "8. Boot & All-21-Islands Horizon",
+                    [sys.executable, str(TESTS_DIR / "test_boot_and_all_islands.py"), "--e2e-results-json", e2e_json],
+                )
+            )
+        suites.extend(
+            [
+                ("9. IP Cleanroom & Migration Audit", [sys.executable, str(TESTS_DIR / "ip_cleanroom_audit.py")]),
+                ("10. Islands Atlas & Sea Map Boards", [sys.executable, str(TESTS_DIR / "test_islands_and_mapboards.py")]),
+                ("11. Power Balance & Outliers", [sys.executable, str(TESTS_DIR / "test_power_balance_outliers.py")]),
+                ("12. Economy Monte-Carlo (10k)", [sys.executable, str(TESTS_DIR / "test_economy_montecarlo.py")]),
+                ("13. Studio Soak Diagnostics", [sys.executable, str(TESTS_DIR / "test_studio_soak_diagnostics.py")]),
+                ("14. Edge-Case Hardening & Binary Fuzz", [sys.executable, str(TESTS_DIR / "test_edge_cases_and_fuzz.py")]),
+            ]
+        )
+
+        for label, cmd in suites:
+            print("=" * 72)
+            print(f"RUNNING: {label}")
+            print("=" * 72)
+            t0 = time.monotonic()
+            proc = subprocess.run(cmd, cwd=str(REPO_ROOT), env=env, capture_output=True, text=True)
+            elapsed = time.monotonic() - t0
+            out = (proc.stdout or "") + (proc.stderr or "")
+            tail_lines = [ln for ln in out.strip().splitlines() if ln.strip()][-6:]
+            summary_line = tail_lines[-1] if tail_lines else ""
+            if proc.returncode == 0:
+                print(f"  [PASS] {label} ({elapsed:.1f}s)")
+                for ln in tail_lines:
+                    print(f"    {ln}")
+            else:
+                print(f"  [FAIL] {label} (rc={proc.returncode}, {elapsed:.1f}s)")
+                print(out)
+            results.append((label, proc.returncode, elapsed, summary_line))
 
     total_elapsed = time.monotonic() - overall_start
     passed_count = sum(1 for _, rc, _, _ in results if rc == 0)

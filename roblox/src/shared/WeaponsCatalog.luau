@@ -1,6 +1,6 @@
 --!strict
 -- Preserved & Upgraded Standard Weapons (All 9 existing weapons) + Blox-Fruits-Style Sword Sellers
--- Wired for PBR SurfaceAppearance, 6-stage Busoshoku Haki (J) coating, Pathway M1 Modifiers & Kill-Based Mastery
+-- Wired for PBR SurfaceAppearance, 6-stage Armoring Aura (J) coating, Pathway M1 Modifiers & Kill-Based Mastery
 
 export type WeaponRarity = "Common" | "Uncommon" | "Rare" | "Legendary" | "Mythical"
 
@@ -54,29 +54,29 @@ WeaponsCatalog.ORDER = {
 	"soul_cane",
 	"bisento",
 	"eclipse_katana",
-	"mythical_wano_triblade",
+	"mythical_pagoda_triblade",
 	-- 5 First Sea Guns (Slot [3] Auxiliary, FastCast2 projectile raycasts)
 	"flintlock",
 	"musket",
-	"tingen_revolver",
+	"harbor_revolver",
 	"harbor_blunderbuss",
 	"astral_rifle",
 	-- 15 Compendium Section 6B/6C Slot [3] Weapons & Firearms
 	"starter_iron_cutlass",
-	"tingen_brass_katana",
+	"harbor_brass_katana",
 	"foundry_steam_pipe",
-	"backlund_officer_sabre",
+	"high_port_officer_sabre",
 	"aegis_twin_halberd",
-	"leodero_storm_trident",
+	"tempest_storm_trident",
 	"carmilla_crimson_rapier",
-	"azik_soul_scythe",
-	"wano_crag_muramasa",
-	"sefirah_astral_greatsword",
-	"tingen_gaslamp_flintlock",
+	"ferryman_soul_scythe",
+	"sky_pagoda_katana",
+	"starlight_astral_greatsword",
+	"harbor_gaslamp_flintlock",
 	"foundry_rivet_carbine",
 	"alabaster_jezail_rifle",
 	"cathedral_voltaic_coilgun",
-	"sefirah_starlight_arquebus",
+	"starlight_arquebus",
 }
 
 WeaponsCatalog.WEAPONS = {
@@ -100,7 +100,7 @@ WeaponsCatalog.WEAPONS = {
 		zMastery = 10,
 		xMoveName = "Cross-Slash",
 		xMastery = 35,
-		desc = "Preserved starter steel blade upgraded with PBR metal & Haki coating.",
+		desc = "Preserved starter steel blade upgraded with PBR metal & Aura coating.",
 	},
 	longsword = {
 		id = "longsword",
@@ -354,7 +354,7 @@ WeaponsCatalog.WEAPONS = {
 		zMastery = 25,
 		xMoveName = "Three-Sword Cyclone",
 		xMastery = 75,
-		desc = "Three-blade mastery set sold at Island #6 Baratie Galley.",
+		desc = "Three-blade mastery set sold at Island #6 Wrecked Galley Galley.",
 	},
 	pipe = {
 		id = "pipe",
@@ -438,7 +438,7 @@ WeaponsCatalog.WEAPONS = {
 		zMastery = 60,
 		xMoveName = "Quake Sphere",
 		xMastery = 150,
-		desc = "Colossal naginata hidden behind Island #11 Petrified Titan-Turtle's fake carapace wall.",
+		desc = "Colossal naginata hidden behind Island #11 Stone Turtle Isle's fake carapace wall.",
 	},
 	eclipse_katana = {
 		id = "eclipse_katana",
@@ -459,11 +459,11 @@ WeaponsCatalog.WEAPONS = {
 		zMastery = 75,
 		xMoveName = "Blood Eclipse",
 		xMastery = 175,
-		desc = "Twilight-forged katana sold by the Island #17 Impel Spire Warden.",
+		desc = "Twilight-forged katana sold by the Island #17 Iron Lock Spire Warden.",
 	},
-	mythical_wano_triblade = {
-		id = "mythical_wano_triblade",
-		name = "Mythical Wano Tri-Blade",
+	mythical_pagoda_triblade = {
+		id = "mythical_pagoda_triblade",
+		name = "Mythical Sky Pagoda Tri-Blade",
 		category = "Sword",
 		rarity = "Mythical",
 		preservedOriginal = false,
@@ -534,9 +534,9 @@ WeaponsCatalog.WEAPONS = {
 		guardChip = false,
 		range = 280,
 	},
-	tingen_revolver = {
-		id = "tingen_revolver",
-		name = "Tingen Brass Revolver",
+	harbor_revolver = {
+		id = "harbor_revolver",
+		name = "North Docks Brass Revolver",
 		category = "Gun",
 		rarity = "Uncommon",
 		preservedOriginal = false,
@@ -553,7 +553,7 @@ WeaponsCatalog.WEAPONS = {
 		zMastery = 20,
 		xMoveName = "Ricochet Round",
 		xMastery = 55,
-		desc = "Six-chamber brass revolver forged behind Island #3's Ironclad Smog-Foundry.",
+		desc = "Six-chamber brass revolver forged behind Island #3's Iron Foundry.",
 		fireRate = 0.65,
 		magazineSize = 6,
 		guardChip = false,
@@ -630,11 +630,11 @@ WeaponsCatalog.WEAPONS = {
 		zMastery = 10,
 		xMoveName = "Harbor Thrust",
 		xMastery = 25,
-		desc = "Balanced Tingen merchant cutlass tuned for early-ring mob sweeps.",
+		desc = "Balanced North Docks merchant cutlass tuned for early-ring mob sweeps.",
 	},
-	tingen_brass_katana = {
-		id = "tingen_brass_katana",
-		name = "Tingen Brass Katana",
+	harbor_brass_katana = {
+		id = "harbor_brass_katana",
+		name = "North Docks Brass Katana",
 		category = "Sword",
 		rarity = "Common",
 		preservedOriginal = false,
@@ -672,12 +672,12 @@ WeaponsCatalog.WEAPONS = {
 		zMastery = 25,
 		xMoveName = "Boiler Breaker",
 		xMastery = 60,
-		desc = "Pressurized cast-iron conduit pipe from #3 Smog-Foundry with heavy posture chip.",
+		desc = "Pressurized cast-iron conduit pipe from #3 Iron Foundry with heavy posture chip.",
 		guardChip = true,
 	},
-	backlund_officer_sabre = {
-		id = "backlund_officer_sabre",
-		name = "Backlund Officer Sabre",
+	high_port_officer_sabre = {
+		id = "high_port_officer_sabre",
+		name = "Grand Port Officer Sabre",
 		category = "Sword",
 		rarity = "Rare",
 		preservedOriginal = false,
@@ -694,7 +694,7 @@ WeaponsCatalog.WEAPONS = {
 		zMastery = 35,
 		xMoveName = "Imperial Flurry",
 		xMastery = 80,
-		desc = "Disciplined dueling sabre carried by Backlund naval officers.",
+		desc = "Disciplined dueling sabre carried by Grand Port naval officers.",
 	},
 	aegis_twin_halberd = {
 		id = "aegis_twin_halberd",
@@ -718,9 +718,9 @@ WeaponsCatalog.WEAPONS = {
 		desc = "Heavy twin-headed polearm forged for Commodore Magnus's sea-fort guard.",
 		guardChip = true,
 	},
-	leodero_storm_trident = {
-		id = "leodero_storm_trident",
-		name = "Leodero Storm Trident",
+	tempest_storm_trident = {
+		id = "tempest_storm_trident",
+		name = "Tempest Storm Trident",
 		category = "Spear",
 		rarity = "Legendary",
 		preservedOriginal = false,
@@ -760,9 +760,9 @@ WeaponsCatalog.WEAPONS = {
 		xMastery = 135,
 		desc = "Razor-thin noble rapier with gilded basket hilt tuned for rapid lunges.",
 	},
-	azik_soul_scythe = {
-		id = "azik_soul_scythe",
-		name = "Azik Soul Scythe",
+	ferryman_soul_scythe = {
+		id = "ferryman_soul_scythe",
+		name = "Grant Soul Scythe",
 		category = "Spear",
 		rarity = "Legendary",
 		preservedOriginal = false,
@@ -782,9 +782,9 @@ WeaponsCatalog.WEAPONS = {
 		desc = "Bronze-and-obsidian crescent scythe resonating with Spirit World cold.",
 		guardChip = true,
 	},
-	wano_crag_muramasa = {
-		id = "wano_crag_muramasa",
-		name = "Wano Crag Muramasa",
+	sky_pagoda_katana = {
+		id = "sky_pagoda_katana",
+		name = "Sky Pagoda Crag Muramasa",
 		category = "Sword",
 		rarity = "Mythical",
 		preservedOriginal = false,
@@ -804,9 +804,9 @@ WeaponsCatalog.WEAPONS = {
 		desc = "Mythical folded blade tempered in Island #18's volcanic crag fissures.",
 		guardChip = true,
 	},
-	sefirah_astral_greatsword = {
-		id = "sefirah_astral_greatsword",
-		name = "Sefirah Astral Greatsword",
+	starlight_astral_greatsword = {
+		id = "starlight_astral_greatsword",
+		name = "Starlight Astral Greatsword",
 		category = "Sword",
 		rarity = "Mythical",
 		preservedOriginal = false,
@@ -824,12 +824,12 @@ WeaponsCatalog.WEAPONS = {
 		zMastery = 110,
 		xMoveName = "Astral Throne Judgment",
 		xMastery = 180,
-		desc = "First-Sea apex greatsword sold near #20 Sefirah Throne (3,500,000 V| + 250 Tarots).",
+		desc = "First-Sea apex greatsword sold near #20 Starlight Throne (3,500,000 V| + 250 Tarots).",
 		guardChip = true,
 	},
-	tingen_gaslamp_flintlock = {
-		id = "tingen_gaslamp_flintlock",
-		name = "Tingen Gaslamp Flintlock",
+	harbor_gaslamp_flintlock = {
+		id = "harbor_gaslamp_flintlock",
+		name = "North Docks Gaslamp Flintlock",
 		category = "Gun",
 		rarity = "Common",
 		preservedOriginal = false,
@@ -846,7 +846,7 @@ WeaponsCatalog.WEAPONS = {
 		zMastery = 10,
 		xMoveName = "Cinder Volley",
 		xMastery = 30,
-		desc = "Upgraded brass-trimmed flintlock carried by Tingen night-watch patrols.",
+		desc = "Upgraded brass-trimmed flintlock carried by North Docks night-watch patrols.",
 		fireRate = 1.0,
 		magazineSize = 2,
 		guardChip = false,
@@ -927,9 +927,9 @@ WeaponsCatalog.WEAPONS = {
 		guardChip = true,
 		range = 300,
 	},
-	sefirah_starlight_arquebus = {
-		id = "sefirah_starlight_arquebus",
-		name = "Sefirah Starlight Arquebus",
+	starlight_arquebus = {
+		id = "starlight_arquebus",
+		name = "Starlight Starlight Arquebus",
 		category = "Gun",
 		rarity = "Mythical",
 		preservedOriginal = false,
@@ -947,7 +947,7 @@ WeaponsCatalog.WEAPONS = {
 		zMastery = 100,
 		xMoveName = "Constellation Lance",
 		xMastery = 180,
-		desc = "Mythical star-chambered arquebus sold near #20 Sefirah Throne (2,800,000 V| + 200 Tarots).",
+		desc = "Mythical star-chambered arquebus sold near #20 Starlight Throne (2,800,000 V| + 200 Tarots).",
 		fireRate = 1.35,
 		magazineSize = 4,
 		guardChip = true,

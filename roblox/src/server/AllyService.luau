@@ -1,5 +1,5 @@
 --!strict
--- Blox-Fruits-Style Mutual Ally Service
+-- Mutual Ally Service
 --   * Symmetric mutual allies (Invite -> Accept / Decline, Unally)
 --   * Rate-limited invites (5s per target) + 20s pending expiry
 --   * Friendly-fire gate: AllyService.canDamage(attacker, target)
@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local RemoteSanitizer = require(Shared:WaitForChild("RemoteSanitizer"))
 local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 
@@ -260,15 +261,23 @@ local function notify(player: Player, text: string, color: Color3?)
 end
 
 local function handleAllyAction(player: Player, payload: any)
-	if typeof(payload) ~= "table" then return end
-	local action = tostring(payload.action or "")
-	local targetUserId = tonumber(payload.targetUserId)
+	if not RemoteSanitizer.checkRateLimit("AllyAction", player.UserId, 8, 2.0) then
+		return
+	end
+	if not RemoteSanitizer.assertSafeTable(payload, 2, 16) then
+		return
+	end
+	local action = RemoteSanitizer.cleanString(payload.action, 24)
+	if not action then
+		return
+	end
 
 	if action == "Refresh" then
 		AllyService.syncPlayer(player)
 		return
 	end
 
+	local targetUserId = RemoteSanitizer.intRange(payload.targetUserId, 1, 9007199254740991)
 	if not targetUserId or targetUserId == player.UserId then
 		return
 	end

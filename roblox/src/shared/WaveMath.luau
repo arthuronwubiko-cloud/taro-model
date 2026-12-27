@@ -27,6 +27,7 @@ local HARBOR_DAMP_MARGIN = 120 -- Calm water extends radius + 120 studs beyond e
 local FULL_SWELL_EXTRA = 260   -- Ramp smoothly from calm to full swell over 260 studs
 
 -- Returns damping factor in [0.12, 1.0] without using sqrt
+@native
 function WaveMath.getHarborDamping(x: number, z: number): number
 	local minFactor = 1.0
 	for _, isl in ipairs(Islands.LIST) do
@@ -50,6 +51,7 @@ function WaveMath.getHarborDamping(x: number, z: number): number
 end
 
 -- Deterministic ocean surface Y at world (x, z) and server timestamp t
+@native
 function WaveMath.sampleHeight(x: number, z: number, t: number, seaMultiplier: number?): number
 	local mult = seaMultiplier or 1.0
 	local damp = WaveMath.getHarborDamping(x, z)
@@ -64,6 +66,7 @@ function WaveMath.sampleHeight(x: number, z: number, t: number, seaMultiplier: n
 end
 
 -- Fast 4-point boat buoyancy plane sample: returns average Y, pitch angle (rad), roll angle (rad)
+@native
 function WaveMath.sampleHullPlane(
 	bowPos: Vector3,
 	sternPos: Vector3,

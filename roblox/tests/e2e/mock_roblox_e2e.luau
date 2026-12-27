@@ -1351,6 +1351,10 @@ local function buildState(opts)
 			local d = rawget(self, "_destroying")
 			if not d then d = createSignal(); rawset(self, "_destroying", d) end
 			return d
+		elseif k == "AncestryChanged" then
+			local s = rawget(self, "_ancestryChanged")
+			if not s then s = createSignal(); rawset(self, "_ancestryChanged", s) end
+			return s
 		elseif k == "ChildAdded" then
 			local s = rawget(self, "_childAdded")
 			if not s then s = createSignal(); rawset(self, "_childAdded", s) end
@@ -1844,11 +1848,12 @@ local function buildState(opts)
 			special.Triggered = createSignal()
 			special.PromptShown = createSignal()
 			special.PromptHidden = createSignal()
-		elseif cls == "RemoteEvent" then
+		elseif cls == "RemoteEvent" or cls == "UnreliableRemoteEvent" then
 			local onSrv = createSignal()
 			local onCli = createSignal()
 			special.OnServerEvent = onSrv
 			special.OnClientEvent = onCli
+			special.IsUnreliable = (cls == "UnreliableRemoteEvent")
 			special.FireServer = function(reSelf, ...)
 				local args = { ... }
 				table.insert(S.remoteLog, {
@@ -2646,16 +2651,34 @@ local function buildState(opts)
 		local bestT = math.huge
 		local bestPart = nil
 		local bestNorm = DT.Vector3.yAxis
+		local ox, oy, oz = origin.X, origin.Y, origin.Z
+		local ex, ey, ez = ox + direction.X, oy + direction.Y, oz + direction.Z
+		local rminX, rmaxX = (if ox < ex then ox else ex), (if ox > ex then ox else ex)
+		local rminY, rmaxY = (if oy < ey then oy else ey), (if oy > ey then oy else ey)
+		local rminZ, rmaxZ = (if oz < ez then oz else ez), (if oz > ez then oz else ez)
 		local desc = Workspace:GetDescendants()
 		for i = 1, #desc do
 			local d = desc[i]
-			if classIsA(rawget(d, "ClassName"), "BasePart") and d.CanQuery ~= false then
-				if not isFilteredOut(d, filterList, filterType) then
-					local t, norm = intersectRayAABB(origin, direction, d.Position, d.Size * 0.5)
-					if t and t < bestT then
-						bestT = t
-						bestPart = d
-						bestNorm = norm
+			if classIsA(rawget(d, "ClassName"), "BasePart") then
+				local dp = rawget(d, "_props")
+				if dp and dp.CanQuery ~= false then
+					local pos = dp.Position
+					local sz = dp.Size
+					if pos and sz then
+						local hx, hy, hz = sz.X * 0.5, sz.Y * 0.5, sz.Z * 0.5
+						if pos.X + hx >= rminX and pos.X - hx <= rmaxX
+							and pos.Y + hy >= rminY and pos.Y - hy <= rmaxY
+							and pos.Z + hz >= rminZ and pos.Z - hz <= rmaxZ
+						then
+							if not isFilteredOut(d, filterList, filterType) then
+								local t, norm = intersectRayAABB(origin, direction, pos, DT.Vector3.new(hx, hy, hz))
+								if t and t < bestT then
+									bestT = t
+									bestPart = d
+									bestNorm = norm
+								end
+							end
+						end
 					end
 				end
 			end
@@ -2728,20 +2751,26 @@ local function buildState(opts)
 	local SharedFolder = makeInstance("Folder", ReplicatedStorage)
 	SharedFolder.Name = "Shared"
 	local FruitsFolder = makeInstance("Folder", SharedFolder)
-	FruitsFolder.Name = "Fruits"
+	FruitsFolder.Name = "Herbs"
 	local PathwaysFolder = makeInstance("Folder", SharedFolder)
 	PathwaysFolder.Name = "Pathways"
 	local ServerFolder = makeInstance("Folder", ServerScriptService)
 	ServerFolder.Name = "Server"
+	local WorldFolder = makeInstance("Folder", ServerFolder)
+	WorldFolder.Name = "World"
 	local ClientFolder = makeInstance("Folder", StarterPlayerScripts)
 	ClientFolder.Name = "Client"
+	local TabsFolder = makeInstance("Folder", ClientFolder)
+	TabsFolder.Name = "Tabs"
 
 	local dirToFolder = {
 		shared = SharedFolder,
-		["shared/Fruits"] = FruitsFolder,
+		["shared/Herbs"] = FruitsFolder,
 		["shared/Pathways"] = PathwaysFolder,
 		server = ServerFolder,
+		["server/World"] = WorldFolder,
 		client = ClientFolder,
+		["client/Tabs"] = TabsFolder,
 		replicatedFirst = ReplicatedFirst,
 	}
 	local modMeta = rootEnv.__E2E_MODULE_META or {}

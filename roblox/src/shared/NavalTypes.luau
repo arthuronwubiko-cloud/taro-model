@@ -18,7 +18,7 @@ export type AmmoType = "Iron" | "Chain" | "Grape"
 
 export type WeatherCellId =
 	"Calm"
-	| "BacklundSquall"
+	| "GrandPortSquall"
 	| "SaltFogVeil"
 	| "StormChoirTempest"
 	| "AstralMaelstrom"

@@ -14,8 +14,10 @@ local AdminWhitelist = {
 		GameModerator = 200,
 		QA = 150,
 	},
-	-- Locked A2: keep Studio local solo playtest Owner fallback enabled
+	-- Keep Studio local solo playtest Owner fallback enabled
 	STUDIO_LOCAL_OWNER_FALLBACK = true,
+	-- Live non-Studio servers warn on boot if GROUP_ID == 0 and OWNER_USER_IDS is empty (CreatorId stays auto-Owner)
+	WARN_IF_UNCONFIGURED_ON_LIVE = true,
 }
 
 return AdminWhitelist

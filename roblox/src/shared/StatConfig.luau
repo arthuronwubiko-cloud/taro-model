@@ -7,9 +7,9 @@ export type StatKey =
 	| "Defense"
 	| "Sword"
 	| "Gun"
-	| "DevilFruit"
+	| "SpiritHerb"
 	| "PathwaySpirituality"
-	| "HakiResonance"
+	| "AuraResonance"
 	| "TempoAgility"
 	| "TenacityWillpower"
 	| "PrecisionFerocity"
@@ -19,9 +19,9 @@ export type StatAllocation = {
 	Defense: number,
 	Sword: number,
 	Gun: number,
-	DevilFruit: number,
+	SpiritHerb: number,
 	PathwaySpirituality: number,
-	HakiResonance: number,
+	AuraResonance: number,
 	TempoAgility: number,
 	TenacityWillpower: number,
 	PrecisionFerocity: number,
@@ -41,11 +41,11 @@ export type DerivedCombatStats = {
 	meleeMult: number,
 	swordMult: number,
 	gunMult: number,
-	fruitMult: number,
+	herbMult: number,
 	pathwayMult: number,
 	pathwayM1Potency: number,
-	hakiArmorPierce: number,
-	hakiCoatingBonus: number,
+	auraArmorPierce: number,
+	auraCoatingBonus: number,
 	instinctRadiusBonus: number,
 	dashVelocityMult: number,
 	m1RecoveryMult: number,
@@ -78,9 +78,9 @@ StatConfig.ORDER = {
 	"Defense",
 	"Sword",
 	"Gun",
-	"DevilFruit",
+	"SpiritHerb",
 	"PathwaySpirituality",
-	"HakiResonance",
+	"AuraResonance",
 	"TempoAgility",
 	"TenacityWillpower",
 	"PrecisionFerocity",
@@ -92,71 +92,71 @@ StatConfig.META = {
 		key = "Melee",
 		label = "Melee",
 		category = "Core",
-		color = Color3.fromRGB(242, 92, 92),
+		color = Color3.fromRGB(214, 92, 92),
 		desc = "Fighting Style damage + Max Blue Energy.",
 	},
 	Defense = {
 		key = "Defense",
 		label = "Defense",
 		category = "Core",
-		color = Color3.fromRGB(78, 152, 248),
+		color = Color3.fromRGB(78, 152, 214),
 		desc = "Max Green Health & base resilience.",
 	},
 	Sword = {
 		key = "Sword",
 		label = "Sword",
 		category = "Core",
-		color = Color3.fromRGB(92, 224, 118),
+		color = Color3.fromRGB(92, 212, 118),
 		desc = "Preserved Standard Swords & Sword Seller blade damage.",
 	},
 	Gun = {
 		key = "Gun",
 		label = "Gun",
 		category = "Core",
-		color = Color3.fromRGB(238, 198, 72),
+		color = Color3.fromRGB(214, 186, 72),
 		desc = "Ranged firearm & flintlock damage.",
 	},
-	DevilFruit = {
-		key = "DevilFruit",
-		label = "Devil Fruit",
+	SpiritHerb = {
+		key = "SpiritHerb",
+		label = "Spirit Herb",
 		category = "Core",
-		color = Color3.fromRGB(192, 102, 255),
-		desc = "Active Devil Fruit M1 & Z-G skill damage.",
+		color = Color3.fromRGB(192, 102, 214),
+		desc = "Active Spirit Herb M1 & Z-G skill damage.",
 	},
 	-- 5 Unique Stats
 	PathwaySpirituality = {
 		key = "PathwaySpirituality",
 		label = "Pathway Spirituality",
 		category = "Unique",
-		color = Color3.fromRGB(102, 232, 248),
-		desc = "Active Pathway Z-G damage, Sequence buffs & M1 Modifier potency.",
+		color = Color3.fromRGB(102, 206, 216),
+		desc = "Active Pathway Z-G damage, Rank buffs & M1 Modifier potency.",
 	},
-	HakiResonance = {
-		key = "HakiResonance",
-		label = "Haki Resonance",
+	AuraResonance = {
+		key = "AuraResonance",
+		label = "Aura Resonance",
 		category = "Unique",
-		color = Color3.fromRGB(255, 132, 48),
-		desc = "Busoshoku armor piercing, Haki coating bonus & Observation radius.",
+		color = Color3.fromRGB(214, 132, 48),
+		desc = "Armoring Aura pierce, coating bonus & Foresight radius.",
 	},
 	TempoAgility = {
 		key = "TempoAgility",
 		label = "Tempo / Agility",
 		category = "Unique",
-		color = Color3.fromRGB(88, 242, 192),
+		color = Color3.fromRGB(88, 212, 192),
 		desc = "Dash velocity, M1 recovery speed & skill haste (balanced cap).",
 	},
 	TenacityWillpower = {
 		key = "TenacityWillpower",
 		label = "Tenacity / Willpower",
 		category = "Unique",
-		color = Color3.fromRGB(224, 178, 112),
+		color = Color3.fromRGB(212, 178, 112),
 		desc = "Knockback resistance, environmental drain resist & shorter M1 debuffs.",
 	},
 	PrecisionFerocity = {
 		key = "PrecisionFerocity",
 		label = "Precision / Ferocity",
 		category = "Unique",
-		color = Color3.fromRGB(255, 78, 132),
+		color = Color3.fromRGB(214, 78, 132),
 		desc = "Crit chance & Crit damage on direct skill hits & Power Bombs.",
 	},
 }
@@ -167,9 +167,9 @@ function StatConfig.createDefaultAllocation(): StatAllocation
 		Defense = 1,
 		Sword = 1,
 		Gun = 1,
-		DevilFruit = 1,
+		SpiritHerb = 1,
 		PathwaySpirituality = 1,
-		HakiResonance = 1,
+		AuraResonance = 1,
 		TempoAgility = 1,
 		TenacityWillpower = 1,
 		PrecisionFerocity = 1,
@@ -194,9 +194,9 @@ function StatConfig.computeDerived(alloc: StatAllocation): DerivedCombatStats
 	local effDef = StatConfig.getEffectiveStatPoints(alloc.Defense or 1)
 	local effSword = StatConfig.getEffectiveStatPoints(alloc.Sword or 1)
 	local effGun = StatConfig.getEffectiveStatPoints(alloc.Gun or 1)
-	local effFruit = StatConfig.getEffectiveStatPoints(alloc.DevilFruit or 1)
+	local effHerb = StatConfig.getEffectiveStatPoints(alloc.SpiritHerb or 1)
 	local effSpirit = StatConfig.getEffectiveStatPoints(alloc.PathwaySpirituality or 1)
-	local effHaki = StatConfig.getEffectiveStatPoints(alloc.HakiResonance or 1)
+	local effAura = StatConfig.getEffectiveStatPoints(alloc.AuraResonance or 1)
 	local effTempo = StatConfig.getEffectiveStatPoints(alloc.TempoAgility or 1)
 	local effTenacity = StatConfig.getEffectiveStatPoints(alloc.TenacityWillpower or 1)
 	local effPrecision = StatConfig.getEffectiveStatPoints(alloc.PrecisionFerocity or 1)
@@ -206,7 +206,7 @@ function StatConfig.computeDerived(alloc: StatAllocation): DerivedCombatStats
 	local tempoRatio = math.clamp(effTempo / effCap, 0, 1.0)
 	local tenacityRatio = math.clamp(effTenacity / effCap, 0, 1.0)
 	local precRatio = math.clamp(effPrecision / effCap, 0, 1.0)
-	local hakiRatio = math.clamp(effHaki / effCap, 0, 1.0)
+	local auraRatio = math.clamp(effAura / effCap, 0, 1.0)
 
 	return {
 		maxHealth = StatConfig.BASE_HEALTH + math.floor(effDef * 12 + 0.5),
@@ -214,12 +214,12 @@ function StatConfig.computeDerived(alloc: StatAllocation): DerivedCombatStats
 		meleeMult = 1.0 + effMelee * 0.012,
 		swordMult = 1.0 + effSword * 0.012,
 		gunMult = 1.0 + effGun * 0.012,
-		fruitMult = 1.0 + effFruit * 0.012,
+		herbMult = 1.0 + effHerb * 0.012,
 		pathwayMult = 1.0 + effSpirit * 0.012,
 		pathwayM1Potency = 1.0 + math.min(0.60, effSpirit * 0.00035),
-		hakiArmorPierce = hakiRatio * 0.35,
-		hakiCoatingBonus = hakiRatio * 0.28,
-		instinctRadiusBonus = hakiRatio * 80,
+		auraArmorPierce = auraRatio * 0.35,
+		auraCoatingBonus = auraRatio * 0.28,
+		instinctRadiusBonus = auraRatio * 80,
 		dashVelocityMult = 1.0 + tempoRatio * 0.28,
 		m1RecoveryMult = 1.0 - tempoRatio * 0.20,
 		skillHasteMult = 1.0 - tempoRatio * 0.18,

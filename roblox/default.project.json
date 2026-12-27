@@ -5,7 +5,8 @@
     "Workspace": {
       "$className": "Workspace",
       "$properties": {
-        "StreamingEnabled": false,
+        "StreamingEnabled": true,
+        "RejectCharacterDeletions": "Enabled",
         "PlayerScriptsUseInputActionSystem": "Enabled"
       }
     },

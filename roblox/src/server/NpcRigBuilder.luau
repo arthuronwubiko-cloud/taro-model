@@ -55,6 +55,8 @@ export type NpcSkinConfig = {
 	headgear: BossHeadgear?,
 	coatStyle: BossCoatStyle?,
 	bossWeaponScale: number?,
+	groundOffset: number?,
+	islandIndex: number?,
 }
 
 local CollectionService = game:GetService("CollectionService")
@@ -77,7 +79,7 @@ local ARCHETYPE_PRESETS: { [BossArchetype]: { weapon: BossWeaponType, headgear: 
 
 -- Per-island visual identity overrides for all 20 iconic 100% humanoid First Sea bosses (#1..#20)
 local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
-	["Gray Fog Diviner"] = {
+	["Inspector Gray"] = {
 		islandIndex = 1,
 		archetype = "Magister",
 		headgear = "Hood",
@@ -89,11 +91,11 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(54, 60, 70),
 		limbColor = Color3.fromRGB(36, 40, 48),
 		cloakColor = Color3.fromRGB(64, 72, 82),
-		accentColor = Color3.fromRGB(207, 216, 220),
-		eyeColor = Color3.fromRGB(186, 220, 232),
-		weaponColor = Color3.fromRGB(214, 226, 232),
+		accentColor = Color3.fromRGB(204, 212, 216),
+		eyeColor = Color3.fromRGB(178, 208, 216),
+		weaponColor = Color3.fromRGB(206, 214, 217),
 		phase2Accent = PHASE2_EYE_COLOR,
-		phase2WeaponColor = Color3.fromRGB(255, 86, 98),
+		phase2WeaponColor = Color3.fromRGB(217, 86, 98),
 		phase2HaloSpinMult = 2.0,
 	},
 	["Cinder Gale Raider"] = {
@@ -107,14 +109,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(52, 34, 30),
 		limbColor = Color3.fromRGB(38, 26, 24),
 		cloakColor = Color3.fromRGB(98, 40, 24),
-		accentColor = Color3.fromRGB(255, 118, 52),
-		eyeColor = Color3.fromRGB(255, 142, 56),
-		weaponColor = Color3.fromRGB(255, 108, 44),
-		phase2Accent = Color3.fromRGB(255, 85, 34), -- #FF5522
-		phase2WeaponColor = Color3.fromRGB(255, 85, 34),
+		accentColor = Color3.fromRGB(217, 118, 52),
+		eyeColor = Color3.fromRGB(217, 142, 56),
+		weaponColor = Color3.fromRGB(217, 108, 44),
+		phase2Accent = Color3.fromRGB(217, 85, 34),
+		phase2WeaponColor = Color3.fromRGB(217, 85, 34),
 		phase2HaloSpinMult = 2.0,
 	},
-	["Foundry Savant Overseer"] = {
+	["Foundry Overseer"] = {
 		islandIndex = 3,
 		archetype = "Sentinel",
 		headgear = "VisorHelm",
@@ -126,11 +128,11 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(64, 52, 46),
 		limbColor = Color3.fromRGB(46, 38, 36),
 		cloakColor = Color3.fromRGB(56, 34, 28),
-		accentColor = Color3.fromRGB(224, 159, 62),
-		eyeColor = Color3.fromRGB(255, 178, 72),
-		weaponColor = Color3.fromRGB(236, 168, 58),
-		phase2Accent = Color3.fromRGB(255, 112, 36),
-		phase2WeaponColor = Color3.fromRGB(255, 76, 38),
+		accentColor = Color3.fromRGB(212, 159, 62),
+		eyeColor = Color3.fromRGB(217, 172, 72),
+		weaponColor = Color3.fromRGB(217, 162, 58),
+		phase2Accent = Color3.fromRGB(217, 112, 36),
+		phase2WeaponColor = Color3.fromRGB(217, 76, 38),
 		phase2HaloSpinMult = 2.0,
 	},
 	["Briar Matron"] = {
@@ -145,14 +147,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(36, 62, 46),
 		limbColor = Color3.fromRGB(26, 44, 34),
 		cloakColor = Color3.fromRGB(42, 74, 52),
-		accentColor = Color3.fromRGB(149, 213, 178),
-		eyeColor = Color3.fromRGB(122, 232, 168),
-		weaponColor = Color3.fromRGB(108, 224, 152),
+		accentColor = Color3.fromRGB(149, 208, 178),
+		eyeColor = Color3.fromRGB(122, 208, 168),
+		weaponColor = Color3.fromRGB(108, 204, 152),
 		phase2Accent = PHASE2_EYE_COLOR,
 		phase2WeaponColor = PHASE2_EYE_COLOR,
 		phase2HaloSpinMult = 2.0,
 	},
-	["Grand Astrolabe Magister"] = {
+	["Grand Compass Magister"] = {
 		islandIndex = 5,
 		archetype = "Magister",
 		headgear = "Halo",
@@ -162,17 +164,17 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		weaponType = "Staff",
 		weaponVariant = "astrolabe_head",
 		weaponScale = 1.85,
-		torsoColor = Color3.fromRGB(218, 210, 188),
+		torsoColor = Color3.fromRGB(212, 204, 184),
 		limbColor = Color3.fromRGB(82, 72, 58),
 		cloakColor = Color3.fromRGB(178, 162, 128),
 		accentColor = Color3.fromRGB(201, 162, 39),
-		eyeColor = Color3.fromRGB(246, 206, 82),
-		weaponColor = Color3.fromRGB(232, 188, 64),
+		eyeColor = Color3.fromRGB(217, 194, 82),
+		weaponColor = Color3.fromRGB(214, 182, 64),
 		phase2Accent = PHASE2_EYE_COLOR,
-		phase2WeaponColor = Color3.fromRGB(255, 86, 56),
+		phase2WeaponColor = Color3.fromRGB(217, 86, 56),
 		phase2HaloSpinMult = 2.5,
 	},
-	["Auric Buccaneer Baron"] = {
+	["Gilded Raider Baron"] = {
 		islandIndex = 6,
 		archetype = "Monarch",
 		headgear = "Tricorne",
@@ -184,14 +186,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(48, 36, 32),
 		limbColor = Color3.fromRGB(38, 30, 28),
 		cloakColor = Color3.fromRGB(116, 28, 36),
-		accentColor = Color3.fromRGB(255, 215, 0),
-		eyeColor = Color3.fromRGB(255, 210, 72),
-		weaponColor = Color3.fromRGB(255, 204, 48),
-		phase2Accent = Color3.fromRGB(255, 92, 48),
-		phase2WeaponColor = Color3.fromRGB(255, 82, 42),
+		accentColor = Color3.fromRGB(214, 186, 48),
+		eyeColor = Color3.fromRGB(217, 190, 72),
+		weaponColor = Color3.fromRGB(217, 184, 48),
+		phase2Accent = Color3.fromRGB(217, 92, 48),
+		phase2WeaponColor = Color3.fromRGB(217, 82, 42),
 		phase2HaloSpinMult = 2.0,
 	},
-	["Fata Morgana Queen"] = {
+	["Desert Mirage Queen"] = {
 		islandIndex = 7,
 		archetype = "Duelist",
 		headgear = "Crown",
@@ -203,14 +205,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(118, 82, 54),
 		limbColor = Color3.fromRGB(84, 58, 42),
 		cloakColor = Color3.fromRGB(186, 128, 72),
-		accentColor = Color3.fromRGB(244, 162, 97),
-		eyeColor = Color3.fromRGB(255, 198, 118),
-		weaponColor = Color3.fromRGB(248, 174, 88),
+		accentColor = Color3.fromRGB(216, 154, 92),
+		eyeColor = Color3.fromRGB(217, 182, 112),
+		weaponColor = Color3.fromRGB(217, 166, 86),
 		phase2Accent = PHASE2_EYE_COLOR,
-		phase2WeaponColor = Color3.fromRGB(255, 108, 68),
+		phase2WeaponColor = Color3.fromRGB(217, 108, 68),
 		phase2HaloSpinMult = 2.0,
 	},
-	["High Disciplinary Paladin"] = {
+	["High Bastion Paladin"] = {
 		islandIndex = 8,
 		archetype = "Sentinel",
 		headgear = "VisorHelm",
@@ -222,14 +224,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(92, 98, 114),
 		limbColor = Color3.fromRGB(58, 64, 78),
 		cloakColor = Color3.fromRGB(64, 72, 98),
-		accentColor = Color3.fromRGB(255, 183, 3),
-		eyeColor = Color3.fromRGB(255, 206, 68),
-		weaponColor = Color3.fromRGB(242, 196, 56),
+		accentColor = Color3.fromRGB(216, 168, 32),
+		eyeColor = Color3.fromRGB(217, 186, 68),
+		weaponColor = Color3.fromRGB(214, 178, 56),
 		phase2Accent = PHASE2_EYE_COLOR,
 		phase2WeaponColor = PHASE2_EYE_COLOR,
 		phase2HaloSpinMult = 2.0,
 	},
-	["Iron-Rose Flagellant"] = {
+	["Iron-Rose Knight"] = {
 		islandIndex = 9,
 		archetype = "Colossus",
 		headgear = "Hood",
@@ -241,14 +243,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(52, 34, 40),
 		limbColor = Color3.fromRGB(36, 26, 30),
 		cloakColor = Color3.fromRGB(78, 22, 32),
-		accentColor = Color3.fromRGB(229, 56, 59),
-		eyeColor = Color3.fromRGB(255, 76, 86),
-		weaponColor = Color3.fromRGB(218, 48, 64),
-		phase2Accent = Color3.fromRGB(255, 48, 72),
-		phase2WeaponColor = Color3.fromRGB(255, 48, 72),
+		accentColor = Color3.fromRGB(212, 56, 59),
+		eyeColor = Color3.fromRGB(217, 76, 86),
+		weaponColor = Color3.fromRGB(212, 48, 64),
+		phase2Accent = Color3.fromRGB(217, 48, 72),
+		phase2WeaponColor = Color3.fromRGB(217, 48, 72),
 		phase2HaloSpinMult = 2.0,
 	},
-	["Quicksilver Conductor"] = {
+	["Silver Conductor"] = {
 		islandIndex = 10,
 		archetype = "Duelist",
 		headgear = "Tricorne",
@@ -260,14 +262,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(68, 36, 48),
 		limbColor = Color3.fromRGB(48, 46, 58),
 		cloakColor = Color3.fromRGB(82, 30, 44),
-		accentColor = Color3.fromRGB(229, 231, 235),
-		eyeColor = Color3.fromRGB(218, 238, 255),
-		weaponColor = Color3.fromRGB(238, 244, 255),
-		phase2Accent = Color3.fromRGB(255, 92, 118),
-		phase2WeaponColor = Color3.fromRGB(246, 250, 255),
+		accentColor = Color3.fromRGB(204, 208, 214),
+		eyeColor = Color3.fromRGB(198, 208, 216),
+		weaponColor = Color3.fromRGB(206, 212, 217),
+		phase2Accent = Color3.fromRGB(217, 92, 118),
+		phase2WeaponColor = Color3.fromRGB(214, 216, 217),
 		phase2HaloSpinMult = 2.2,
 	},
-	["Constellation Sage"] = {
+	["Star Chart Sage"] = {
 		islandIndex = 11,
 		archetype = "Magister",
 		headgear = "ConicalHat",
@@ -280,14 +282,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(36, 48, 72),
 		limbColor = Color3.fromRGB(28, 36, 54),
 		cloakColor = Color3.fromRGB(32, 42, 76),
-		accentColor = Color3.fromRGB(76, 201, 240),
-		eyeColor = Color3.fromRGB(112, 232, 255),
-		weaponColor = Color3.fromRGB(88, 218, 255),
-		phase2Accent = Color3.fromRGB(224, 92, 255),
-		phase2WeaponColor = Color3.fromRGB(236, 112, 255),
+		accentColor = Color3.fromRGB(76, 182, 214),
+		eyeColor = Color3.fromRGB(112, 198, 217),
+		weaponColor = Color3.fromRGB(88, 192, 216),
+		phase2Accent = Color3.fromRGB(198, 92, 217),
+		phase2WeaponColor = Color3.fromRGB(204, 112, 217),
 		phase2HaloSpinMult = 2.4,
 	},
-	["Leodero Storm Prelate"] = {
+	["Storm Cathedral Prelate"] = {
 		islandIndex = 12,
 		archetype = "Sentinel",
 		headgear = "Crown",
@@ -299,14 +301,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(36, 50, 78),
 		limbColor = Color3.fromRGB(28, 38, 60),
 		cloakColor = Color3.fromRGB(22, 42, 76),
-		accentColor = Color3.fromRGB(0, 152, 224),
-		eyeColor = Color3.fromRGB(112, 212, 255),
-		weaponColor = Color3.fromRGB(72, 186, 255),
+		accentColor = Color3.fromRGB(32, 148, 204),
+		eyeColor = Color3.fromRGB(108, 186, 216),
+		weaponColor = Color3.fromRGB(72, 168, 214),
 		phase2Accent = PHASE2_EYE_COLOR,
-		phase2WeaponColor = Color3.fromRGB(255, 68, 86),
+		phase2WeaponColor = Color3.fromRGB(217, 68, 86),
 		phase2HaloSpinMult = 2.2,
 	},
-	["Iron-Blooded War Marshal"] = {
+	["Iron War Marshal"] = {
 		islandIndex = 13,
 		archetype = "Colossus",
 		headgear = "VisorHelm",
@@ -318,14 +320,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(48, 34, 34),
 		limbColor = Color3.fromRGB(38, 28, 28),
 		cloakColor = Color3.fromRGB(92, 22, 26),
-		accentColor = Color3.fromRGB(217, 4, 41),
-		eyeColor = Color3.fromRGB(255, 88, 36),
-		weaponColor = Color3.fromRGB(255, 92, 32),
-		phase2Accent = Color3.fromRGB(255, 72, 24),
-		phase2WeaponColor = Color3.fromRGB(255, 108, 28),
+		accentColor = Color3.fromRGB(204, 32, 44),
+		eyeColor = Color3.fromRGB(217, 88, 36),
+		weaponColor = Color3.fromRGB(217, 92, 32),
+		phase2Accent = Color3.fromRGB(217, 72, 24),
+		phase2WeaponColor = Color3.fromRGB(217, 108, 28),
 		phase2HaloSpinMult = 2.2,
 	},
-	["Lucid Glacier Architect"] = {
+	["Glacier Architect"] = {
 		islandIndex = 14,
 		archetype = "Magister",
 		headgear = "Halo",
@@ -334,17 +336,17 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		weaponType = "Scepter",
 		weaponVariant = "frost_crystal",
 		weaponScale = 1.80,
-		torsoColor = Color3.fromRGB(142, 178, 214),
+		torsoColor = Color3.fromRGB(142, 178, 212),
 		limbColor = Color3.fromRGB(92, 118, 152),
 		cloakColor = Color3.fromRGB(122, 154, 198),
-		accentColor = Color3.fromRGB(205, 180, 219),
-		eyeColor = Color3.fromRGB(168, 232, 255),
-		weaponColor = Color3.fromRGB(178, 224, 255),
-		phase2Accent = Color3.fromRGB(255, 112, 142),
-		phase2WeaponColor = Color3.fromRGB(255, 148, 178),
+		accentColor = Color3.fromRGB(192, 176, 208),
+		eyeColor = Color3.fromRGB(162, 204, 217),
+		weaponColor = Color3.fromRGB(168, 202, 217),
+		phase2Accent = Color3.fromRGB(217, 112, 142),
+		phase2WeaponColor = Color3.fromRGB(217, 148, 178),
 		phase2HaloSpinMult = 2.4,
 	},
-	["Scarlet Moon Sovereign"] = {
+	["Red Moon Sovereign"] = {
 		islandIndex = 15,
 		archetype = "Monarch",
 		headgear = "Crown",
@@ -356,15 +358,15 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(58, 24, 34),
 		limbColor = Color3.fromRGB(40, 18, 26),
 		cloakColor = Color3.fromRGB(122, 18, 40),
-		accentColor = Color3.fromRGB(255, 10, 84),
-		eyeColor = Color3.fromRGB(255, 42, 104),
-		weaponColor = Color3.fromRGB(255, 24, 92),
+		accentColor = Color3.fromRGB(214, 32, 84),
+		eyeColor = Color3.fromRGB(217, 48, 102),
+		weaponColor = Color3.fromRGB(217, 38, 92),
 		phase2Accent = PHASE2_EYE_COLOR,
-		phase2WeaponColor = Color3.fromRGB(255, 28, 68),
-		phase2OutlineColor = Color3.fromRGB(255, 32, 72),
+		phase2WeaponColor = Color3.fromRGB(217, 36, 68),
+		phase2OutlineColor = Color3.fromRGB(217, 38, 72),
 		phase2HaloSpinMult = 2.2,
 	},
-	["Horizon Planeswalker"] = {
+	["Rift Planeswalker"] = {
 		islandIndex = 16,
 		archetype = "Duelist",
 		headgear = "Hood",
@@ -376,14 +378,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(42, 34, 68),
 		limbColor = Color3.fromRGB(30, 24, 52),
 		cloakColor = Color3.fromRGB(54, 42, 86),
-		accentColor = Color3.fromRGB(0, 245, 212),
-		eyeColor = Color3.fromRGB(64, 255, 224),
-		weaponColor = Color3.fromRGB(0, 245, 212),
-		phase2Accent = Color3.fromRGB(0, 255, 232),
-		phase2WeaponColor = Color3.fromRGB(112, 255, 238),
+		accentColor = Color3.fromRGB(32, 206, 184),
+		eyeColor = Color3.fromRGB(64, 214, 194),
+		weaponColor = Color3.fromRGB(38, 208, 188),
+		phase2Accent = Color3.fromRGB(48, 214, 198),
+		phase2WeaponColor = Color3.fromRGB(112, 217, 206),
 		phase2HaloSpinMult = 2.4,
 	},
-	["Grand Contract Warden"] = {
+	["Iron Lock Warden"] = {
 		islandIndex = 17,
 		archetype = "Colossus",
 		headgear = "Tricorne",
@@ -395,14 +397,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(38, 42, 52),
 		limbColor = Color3.fromRGB(28, 30, 38),
 		cloakColor = Color3.fromRGB(32, 36, 48),
-		accentColor = Color3.fromRGB(0, 245, 212),
-		eyeColor = Color3.fromRGB(72, 238, 206),
-		weaponColor = Color3.fromRGB(42, 224, 198),
+		accentColor = Color3.fromRGB(36, 202, 178),
+		eyeColor = Color3.fromRGB(72, 208, 186),
+		weaponColor = Color3.fromRGB(42, 198, 178),
 		phase2Accent = PHASE2_EYE_COLOR,
 		phase2WeaponColor = PHASE2_EYE_COLOR,
 		phase2HaloSpinMult = 2.0,
 	},
-	["Silver-Dusk Giant King"] = {
+	["Silver-Dusk Sky Colossus"] = {
 		islandIndex = 18,
 		archetype = "Colossus",
 		headgear = "Crown",
@@ -414,14 +416,14 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(72, 68, 78),
 		limbColor = Color3.fromRGB(54, 52, 60),
 		cloakColor = Color3.fromRGB(112, 54, 24),
-		accentColor = Color3.fromRGB(247, 127, 0),
-		eyeColor = Color3.fromRGB(255, 168, 48),
-		weaponColor = Color3.fromRGB(255, 148, 32),
-		phase2Accent = Color3.fromRGB(255, 92, 36),
-		phase2WeaponColor = Color3.fromRGB(255, 182, 48),
+		accentColor = Color3.fromRGB(214, 127, 32),
+		eyeColor = Color3.fromRGB(217, 162, 48),
+		weaponColor = Color3.fromRGB(217, 148, 32),
+		phase2Accent = Color3.fromRGB(217, 92, 36),
+		phase2WeaponColor = Color3.fromRGB(217, 172, 48),
 		phase2HaloSpinMult = 2.2,
 	},
-	["True Umbral Monarch"] = {
+	["Shadow Monarch"] = {
 		islandIndex = 19,
 		archetype = "Monarch",
 		headgear = "VisorHelm",
@@ -434,15 +436,15 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(24, 18, 38),
 		limbColor = Color3.fromRGB(18, 14, 30),
 		cloakColor = Color3.fromRGB(34, 20, 56),
-		accentColor = Color3.fromRGB(224, 170, 255), -- #E0AAFF
-		eyeColor = Color3.fromRGB(224, 170, 255),
-		weaponColor = Color3.fromRGB(186, 112, 255),
-		phase2Accent = Color3.fromRGB(224, 170, 255),
-		phase2WeaponColor = Color3.fromRGB(218, 128, 255),
-		phase2OutlineColor = Color3.fromRGB(224, 170, 255),
+		accentColor = Color3.fromRGB(196, 152, 217),
+		eyeColor = Color3.fromRGB(196, 152, 217),
+		weaponColor = Color3.fromRGB(178, 112, 217),
+		phase2Accent = Color3.fromRGB(196, 152, 217),
+		phase2WeaponColor = Color3.fromRGB(192, 128, 217),
+		phase2OutlineColor = Color3.fromRGB(196, 152, 217),
 		phase2HaloSpinMult = 2.5,
 	},
-	["Chronos & Star Magistrate"] = {
+	["Starlight Throne Magistrate"] = {
 		islandIndex = 20,
 		archetype = "Monarch",
 		headgear = "Crown",
@@ -455,17 +457,23 @@ local BOSS_IDENTITY_OVERRIDES: { [string]: BossIdentityOverride } = {
 		torsoColor = Color3.fromRGB(64, 52, 86),
 		limbColor = Color3.fromRGB(46, 38, 66),
 		cloakColor = Color3.fromRGB(48, 32, 74),
-		accentColor = Color3.fromRGB(255, 170, 0),
-		eyeColor = Color3.fromRGB(255, 206, 72),
-		weaponColor = Color3.fromRGB(255, 186, 48),
-		phase2Accent = Color3.fromRGB(255, 112, 48),
-		phase2WeaponColor = Color3.fromRGB(255, 204, 64),
-		phase2OutlineColor = Color3.fromRGB(255, 170, 0),
+		accentColor = Color3.fromRGB(217, 162, 32),
+		eyeColor = Color3.fromRGB(217, 188, 72),
+		weaponColor = Color3.fromRGB(217, 174, 48),
+		phase2Accent = Color3.fromRGB(217, 112, 48),
+		phase2WeaponColor = Color3.fromRGB(217, 186, 64),
+		phase2OutlineColor = Color3.fromRGB(217, 162, 32),
 		phase2HaloSpinMult = 3.0,
 	},
 }
 
+local BOSS_OVERRIDE_BY_INDEX: { [number]: BossIdentityOverride } = {}
+for _, def in pairs(BOSS_IDENTITY_OVERRIDES) do
+	BOSS_OVERRIDE_BY_INDEX[def.islandIndex] = def
+end
+
 NpcRigBuilder.BOSS_IDENTITY_OVERRIDES = BOSS_IDENTITY_OVERRIDES
+NpcRigBuilder.BOSS_OVERRIDE_BY_INDEX = BOSS_OVERRIDE_BY_INDEX
 
 local function makePart(name: string, size: Vector3, color: Color3, material: Enum.Material, parent: Instance): Part
 	local p = Instance.new("Part")
@@ -711,8 +719,8 @@ local function buildHeadgear(
 		PbrPalette.applySurface(cheekR, "TarosForgedSteel", armorColor)
 		weld(head, cheekL, CFrame.new(-0.72 * s, -0.04 * s, -0.22 * s) * CFrame.Angles(0, math.rad(12), 0))
 		weld(head, cheekR, CFrame.new(0.72 * s, -0.04 * s, -0.22 * s) * CFrame.Angles(0, math.rad(-12), 0))
-		local visorBar = makePart("VisorBar", Vector3.new(1.16 * s, 0.14 * s, 0.1 * s), eyeColor, Enum.Material.Neon, model)
-		PbrPalette.applySurface(visorBar, "TarosEmissiveCore", eyeColor)
+		local visorBar = makePart("VisorBar", Vector3.new(1.16 * s, 0.14 * s, 0.1 * s), PbrPalette.clampAlbedo(eyeColor, false), Enum.Material.SmoothPlastic, model)
+		visorBar.Reflectance = 0.08
 		recordBaseVisuals(visorBar)
 		weld(head, visorBar, CFrame.new(0, 0.14 * s, -0.68 * s))
 		if extraHalo then
@@ -767,8 +775,8 @@ local function buildHeadgear(
 				weld(head, spike, CFrame.new(ox * s, 1.05 * s, -0.44 * s))
 			end
 		elseif variant == "rift_visor" then
-			local visorBar = makePart("VisorBar", Vector3.new(1.12 * s, 0.10 * s, 0.10 * s), eyeColor, Enum.Material.Neon, model)
-			PbrPalette.applySurface(visorBar, "TarosEmissiveCore", eyeColor)
+			local visorBar = makePart("VisorBar", Vector3.new(1.12 * s, 0.10 * s, 0.10 * s), PbrPalette.clampAlbedo(eyeColor, false), Enum.Material.SmoothPlastic, model)
+			visorBar.Reflectance = 0.08
 			recordBaseVisuals(visorBar)
 			weld(head, visorBar, CFrame.new(0, 0.14 * s, -0.68 * s))
 		end
@@ -810,8 +818,8 @@ local function buildBossWeaponAssembly(
 		weld(shaft, headRing, CFrame.new(0, 0, -shaftLen * 0.5 - 0.35 * s))
 
 		local orbSize = if variant == "lantern_orb" then 0.54 else 0.58
-		local orb = makePart("WeaponCore" .. sideName, Vector3.new(orbSize * s, orbSize * s, orbSize * s), weaponColor, Enum.Material.Neon, model)
-		PbrPalette.applySurface(orb, "TarosEmissiveCore", weaponColor)
+		local orb = makePart("WeaponCore" .. sideName, Vector3.new(orbSize * s, orbSize * s, orbSize * s), PbrPalette.clampAlbedo(weaponColor, false), Enum.Material.SmoothPlastic, model)
+		orb.Reflectance = 0.12
 		if variant == "frost_crystal" then
 			orb.Size = Vector3.new(0.48 * s, 0.90 * s, 0.48 * s)
 		elseif variant == "clockwork_star" then
@@ -853,8 +861,8 @@ local function buildBossWeaponAssembly(
 		weld(guard, blade, CFrame.new(0, 0, -0.14 * s - mainLen * 0.5))
 
 		local fullerH = if variant == "twin_fuller_slab" then bladeH * 0.34 else bladeH * 0.22
-		local fuller = makePart("WeaponFuller" .. sideName, Vector3.new(bladeW + 0.04 * s, fullerH, mainLen * 0.88), weaponColor, Enum.Material.Neon, model)
-		PbrPalette.applySurface(fuller, "TarosEmissiveCore", weaponColor)
+		local fuller = makePart("WeaponFuller" .. sideName, Vector3.new(bladeW + 0.04 * s, fullerH, mainLen * 0.88), PbrPalette.clampAlbedo(weaponColor, true), Enum.Material.Metal, model)
+		PbrPalette.applySurface(fuller, "TarosBrushedBrass", weaponColor)
 		recordBaseVisuals(fuller)
 		weld(blade, fuller, CFrame.new(0, 0, 0))
 
@@ -902,7 +910,7 @@ function NpcRigBuilder.setBossPhase2Visuals(model: Model, active: boolean)
 		end
 	end
 
-	-- 3. Weapon fuller / core / tip flare + Halo & Pauldron neon accent pulse
+	-- 3. Weapon fuller / core / tip flare + Halo & Pauldron brass accent pulse
 	for _, child in ipairs(model:GetChildren()) do
 		if child:IsA("BasePart") then
 			local n = child.Name
@@ -965,7 +973,7 @@ end
 function NpcRigBuilder.buildRig(cfg: NpcSkinConfig): Model
 	local s = cfg.scale or 1.0
 	local isBoss = cfg.isBoss == true
-	local override = if isBoss then BOSS_IDENTITY_OVERRIDES[cfg.name] else nil
+	local override = if isBoss then (BOSS_IDENTITY_OVERRIDES[cfg.name] or (if cfg.islandIndex then BOSS_OVERRIDE_BY_INDEX[cfg.islandIndex] else nil)) else nil
 
 	local rawTorso = if override and override.torsoColor then override.torsoColor else cfg.torsoColor
 	local rawLimb = if override and override.limbColor then override.limbColor else cfg.limbColor
@@ -977,7 +985,7 @@ function NpcRigBuilder.buildRig(cfg: NpcSkinConfig): Model
 	local torsoColor = PbrPalette.clampAlbedo(rawTorso, isBoss)
 	local limbColor = PbrPalette.clampAlbedo(rawLimb, false)
 	local accentColor = PbrPalette.clampAlbedo(rawAccent, true)
-	local eyeColor = rawEye
+	local eyeColor = PbrPalette.clampAlbedo(rawEye, false)
 	local cloakColor = PbrPalette.clampAlbedo(rawCloak, false)
 	local weaponColor = PbrPalette.clampAlbedo(rawWeapon, true)
 
@@ -1005,12 +1013,14 @@ function NpcRigBuilder.buildRig(cfg: NpcSkinConfig): Model
 	end
 
 	-- Core Roblox-native Humanoid parts (ZERO Rock/Mud on BaseParts)
+	local safePos = if cfg.position then cfg.position else Vector3.zero
+	local groundOffset = if cfg.groundOffset ~= nil then cfg.groundOffset else (3 * s)
 	local root = makePart("HumanoidRootPart", Vector3.new(2 * s, 2 * s, 1 * s), torsoColor, Enum.Material.SmoothPlastic, model)
 	root.Transparency = 1
 	root.CanCollide = true
 	root.Massless = false
 	root.Anchored = if cfg.anchored ~= nil then cfg.anchored else false
-	root.CFrame = CFrame.new(cfg.position + Vector3.new(0, 3 * s, 0))
+	root.CFrame = CFrame.new(safePos + Vector3.new(0, groundOffset, 0))
 
 	local torso = makePart("Torso", Vector3.new(2 * s, 2 * s, 1 * s), torsoColor, Enum.Material.Slate, model)
 	PbrPalette.applySurface(torso, if isBoss then "TarosForgedSteel" else "TarosWeatheredSlate", torsoColor)
@@ -1037,13 +1047,13 @@ function NpcRigBuilder.buildRig(cfg: NpcSkinConfig): Model
 	makeMotor6D("LeftHip", torso, leftLeg, CFrame.new(-0.52 * s, -1.0 * s, 0), CFrame.new(0, 1.0 * s, 0), torso)
 	makeMotor6D("RightHip", torso, rightLeg, CFrame.new(0.52 * s, -1.0 * s, 0), CFrame.new(0, 1.0 * s, 0), torso)
 
-	-- Glowing Eye Visors (Neon strictly preserved here for crisp silhouette readability)
+	-- Matte Eye Visors (clamped RGB <= 217, crisp silhouette readability without harsh bloom)
 	local eyeW = if isBoss then 0.28 * s else 0.20 * s
 	local eyeH = if isBoss then 0.11 * s else 0.16 * s
-	local leftEye = makePart("LeftEye", Vector3.new(eyeW, eyeH, 0.08 * s), eyeColor, Enum.Material.Neon, model)
-	local rightEye = makePart("RightEye", Vector3.new(eyeW, eyeH, 0.08 * s), eyeColor, Enum.Material.Neon, model)
-	PbrPalette.applySurface(leftEye, "TarosEmissiveCore", eyeColor)
-	PbrPalette.applySurface(rightEye, "TarosEmissiveCore", eyeColor)
+	local leftEye = makePart("LeftEye", Vector3.new(eyeW, eyeH, 0.08 * s), eyeColor, Enum.Material.SmoothPlastic, model)
+	local rightEye = makePart("RightEye", Vector3.new(eyeW, eyeH, 0.08 * s), eyeColor, Enum.Material.SmoothPlastic, model)
+	leftEye.Reflectance = 0.08
+	rightEye.Reflectance = 0.08
 	recordBaseVisuals(leftEye)
 	recordBaseVisuals(rightEye)
 	weld(head, leftEye, CFrame.new(-0.26 * s, 0.13 * s, -0.63 * s) * CFrame.Angles(0, 0, math.rad(if isBoss then -10 else 0)))
@@ -1137,11 +1147,10 @@ function NpcRigBuilder.buildRig(cfg: NpcSkinConfig): Model
 		})
 		trail.Parent = torso
 
-		-- Subtle ground rune ring disc (bosses only — Neon preserved for arena telegraphing)
-		local rune = makePart("BossGroundRune", Vector3.new(0.12, 7.6 * s, 7.6 * s), accentColor, Enum.Material.Neon, model)
-		PbrPalette.applySurface(rune, "TarosEmissiveCore", accentColor)
+		-- Subtle ground rune ring disc (bosses only — matte disc for arena telegraphing)
+		local rune = makePart("BossGroundRune", Vector3.new(0.12, 7.6 * s, 7.6 * s), PbrPalette.clampAlbedo(accentColor, false), Enum.Material.SmoothPlastic, model)
 		rune.Shape = Enum.PartType.Cylinder
-		rune.Transparency = 0.76
+		rune.Transparency = 0.68
 		rune.CastShadow = false
 		recordBaseVisuals(rune)
 		weld(root, rune, CFrame.new(0, -2.92 * s, 0) * CFrame.Angles(0, 0, math.rad(90)))

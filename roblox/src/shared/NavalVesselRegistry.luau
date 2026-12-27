@@ -263,7 +263,7 @@ NavalVesselRegistry.ALL = {
 	{
 		id = "Ship_Dinghy",
 		order = 1,
-		name = "Tingen Undertaker's Lantern-Wherry",
+		name = "North Docks Undertaker's Lantern-Wherry",
 		seaId = 1,
 		category = "Unarmed",
 		isArmed = false,
@@ -304,7 +304,7 @@ NavalVesselRegistry.ALL = {
 	{
 		id = "Ship_CoastalSloop",
 		order = 2,
-		name = "Gull-Cry Astrolabe Lateener",
+		name = "Gull-Cry Compass Sailboat",
 		seaId = 1,
 		category = "Unarmed",
 		isArmed = false,
@@ -387,7 +387,7 @@ NavalVesselRegistry.ALL = {
 	{
 		id = "Ship_CorsairBrigantine",
 		order = 4,
-		name = "Marionette Theater Xebec",
+		name = "Puppet Stage Xebec",
 		seaId = 1,
 		category = "Armed",
 		isArmed = true,
@@ -473,7 +473,7 @@ NavalVesselRegistry.ALL = {
 	{
 		id = "Ship_AegisCutter",
 		order = 6,
-		name = "Backlund Cathedral Casemate Ram",
+		name = "Grand Port Cathedral Iron Ram",
 		seaId = 1,
 		category = "Armed",
 		isArmed = true,
@@ -516,7 +516,7 @@ NavalVesselRegistry.ALL = {
 	{
 		id = "Ship_NightSchooner",
 		order = 7,
-		name = "Evernight Bell-Less Catamaran",
+		name = "Silent Night Bell-Less Catamaran",
 		seaId = 1,
 		category = "Unarmed",
 		isArmed = false,
@@ -533,7 +533,7 @@ NavalVesselRegistry.ALL = {
 		gunnerSeatCount = 0,
 		hullLength = 26,
 		hullBeam = 10.2,
-		hullStyle = "EvernightCatamaran",
+		hullStyle = "SilentNightCatamaran",
 		hasSkyTrenchCrystal = false,
 		hoverOffset = 0,
 		aggroRadiusMult = 0.55,
@@ -550,13 +550,13 @@ NavalVesselRegistry.ALL = {
 			{ kind = "ShadowVeilFin", rpm = 16, axis = Vector3.new(0, 1, 0), amplitudeRad = 0.16 },
 		},
 		kineticFeatureDesc = "Crescent twin outriggers, -45% AI fleet aggro, +10% night speed, 220st fog sight.",
-		desc = "Silent twin-hulled night runner veiled by Evernight silk rigging and muted bells.",
+		desc = "Silent twin-hulled night runner veiled by Silent Night silk rigging and muted bells.",
 	},
 	-- 8. Armed 5 (Sea 1)
 	{
 		id = "Ship_VoltaicFrigate",
 		order = 8,
-		name = "Leodero's Faraday Trimaran",
+		name = "Tempest's Faraday Trimaran",
 		seaId = 1,
 		category = "Armed",
 		isArmed = true,
@@ -652,7 +652,7 @@ NavalVesselRegistry.ALL = {
 	{
 		id = "Ship_SteamPinnace",
 		order = 10,
-		name = "Intis Gyro-Sphere Courier",
+		name = "Brass Empire Gyro-Sphere Courier",
 		seaId = 2,
 		category = "Armed",
 		isArmed = true,
@@ -696,7 +696,7 @@ NavalVesselRegistry.ALL = {
 	{
 		id = "Ship_HarpoonMonitor",
 		order = 11,
-		name = "Balam Bone-Iron Siege Barge",
+		name = "Puppet Stage Iron-Rib Siege Barge",
 		seaId = 2,
 		category = "Armed",
 		isArmed = true,
@@ -713,7 +713,7 @@ NavalVesselRegistry.ALL = {
 		gunnerSeatCount = 3,
 		hullLength = 34,
 		hullBeam = 13.2,
-		hullStyle = "BoneIronSiegeBarge",
+		hullStyle = "IronRibSiegeBarge",
 		hasSkyTrenchCrystal = false,
 		hoverOffset = 0,
 		aggroRadiusMult = 1.0,
@@ -793,9 +793,9 @@ NavalVesselRegistry.ALL = {
 	},
 	-- 13. Unarmed (Sea 3 Horizon)
 	{
-		id = "Ship_HornacisYacht",
+		id = "Ship_MirrorGlassDhow",
 		order = 13,
-		name = "Hornacis Escher-Glass Dhow",
+		name = "Mirror Peaks Escher-Glass Dhow",
 		seaId = 3,
 		category = "Unarmed",
 		isArmed = false,
@@ -812,7 +812,7 @@ NavalVesselRegistry.ALL = {
 		gunnerSeatCount = 0,
 		hullLength = 30,
 		hullBeam = 10.4,
-		hullStyle = "EscherGlassDhow",
+		hullStyle = "MirrorGlassDhow",
 		hasSkyTrenchCrystal = true,
 		hoverOffset = 2.6,
 		aggroRadiusMult = 0.70,
@@ -828,14 +828,14 @@ NavalVesselRegistry.ALL = {
 		kineticRigs = {
 			{ kind = "FloatingSailShard", rpm = 18, axis = Vector3.new(0, 1, 0), amplitudeRad = 0.85 },
 		},
-		kineticFeatureDesc = "3 detached floating crystal sail-shards & [Z] 2.5s Gray-Fog Wake Phase-Slip.",
+		kineticFeatureDesc = "3 detached floating crystal sail-shards & [Z] 2.5s Silver-Mist Wake Phase-Slip.",
 		desc = "Third Sea non-Euclidean dhow capable of slipping out of reality to evade incoming salvos.",
 	},
 	-- 14. Armed 12 (Sea 3 Apex Horizon)
 	{
-		id = "Ship_SefirahGalleon",
+		id = "Ship_StarlightFlagship",
 		order = 14,
-		name = "Sefirah Castle Firmament Ark",
+		name = "Starlight Castle Firmament Ark",
 		seaId = 3,
 		category = "Armed",
 		isArmed = true,
@@ -852,7 +852,7 @@ NavalVesselRegistry.ALL = {
 		gunnerSeatCount = 5,
 		hullLength = 44,
 		hullBeam = 15.8,
-		hullStyle = "SefirahFirmamentArk",
+		hullStyle = "StarlightFlagship",
 		hasSkyTrenchCrystal = true,
 		hoverOffset = 3.0,
 		aggroRadiusMult = 0.90,
@@ -879,10 +879,10 @@ NavalVesselRegistry.ALL = {
 			mount("HarpoonBallista", 0, 4.0, -14.0, 0, 150),
 		},
 		kineticRigs = {
-			{ kind = "SefirahSpire", rpm = 12, axis = Vector3.new(0, 1, 0), amplitudeRad = 0.65 },
+			{ kind = "StarlightSpire", rpm = 12, axis = Vector3.new(0, 1, 0), amplitudeRad = 0.65 },
 			{ kind = "StarLancePrism", rpm = -24, axis = Vector3.new(0, 1, 0), amplitudeRad = 0.90 },
 		},
-		kineticFeatureDesc = "Hovering Sefirah spire, 4 orbiting Star-Lance prisms & +3%/s OOC hull mend.",
+		kineticFeatureDesc = "Hovering Starlight spire, 4 orbiting Star-Lance prisms & +3%/s OOC hull mend.",
 		desc = "Apex Third Sea firmament ark crowning a sculpted alabaster citadel above four prism lances.",
 	},
 } :: { VesselDef }

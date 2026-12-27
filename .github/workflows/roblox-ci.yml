@@ -1,0 +1,70 @@
+name: Roblox CI (Headless Luau Verification)
+
+on:
+  push:
+    paths:
+      - 'roblox/**'
+      - '.github/workflows/roblox-ci.yml'
+  pull_request:
+    paths:
+      - 'roblox/**'
+      - '.github/workflows/roblox-ci.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: roblox-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  LUAU_VERSION: '0.659'
+  LUAU_BIN_DIR: '/tmp/luau_bin'
+
+jobs:
+  verify-roblox:
+    name: Run Roblox Test Suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache Luau CLI binaries
+        id: cache-luau
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LUAU_BIN_DIR }}
+          key: luau-cli-linux-${{ env.LUAU_VERSION }}
+
+      - name: Install Luau CLI (luau + luau-compile)
+        if: steps.cache-luau.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$LUAU_BIN_DIR"
+          curl -fsSL -o /tmp/luau-linux.zip \
+            "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip"
+          unzip -o /tmp/luau-linux.zip -d "$LUAU_BIN_DIR"
+          chmod +x "$LUAU_BIN_DIR/luau" "$LUAU_BIN_DIR/luau-compile"
+          rm -f /tmp/luau-linux.zip
+
+      - name: Export Luau binary paths
+        run: |
+          echo "LUAU_BIN=${LUAU_BIN_DIR}/luau" >> "$GITHUB_ENV"
+          echo "LUAU_COMPILE_BIN=${LUAU_BIN_DIR}/luau-compile" >> "$GITHUB_ENV"
+          echo "$LUAU_BIN_DIR" >> "$GITHUB_PATH"
+
+      - name: Verify Luau & Python toolchain
+        run: |
+          python3 --version
+          ls -la "$LUAU_BIN" "$LUAU_COMPILE_BIN"
+
+      - name: Run full Roblox verification suite
+        run: python3 roblox/tests/run_all_tests.py

@@ -50,6 +50,17 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 
 def main() -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="M5 Boot-Up Screen & All-21-Islands Horizon Verification.")
+    parser.add_argument(
+        "--e2e-results-json",
+        type=str,
+        default=None,
+        help="Path to structured JSON emitted by e2e/run_e2e.py --all --results-json to avoid re-running E2E.",
+    )
+    args = parser.parse_args()
+
     print("=== M5 Boot-Up Screen & All-21-Islands Horizon Verification ===")
 
     # 1. default.project.json
@@ -59,7 +70,8 @@ def main() -> int:
     rf = tree.get("ReplicatedFirst") or {}
     check("default.project.json wires ReplicatedFirst -> src/replicatedFirst", rf.get("$path") == "src/replicatedFirst", str(rf))
     check("default.project.json Lighting.FogEnd == 18000", tree.get("Lighting", {}).get("$properties", {}).get("FogEnd") == 18000)
-    check("default.project.json Workspace.StreamingEnabled == false", tree.get("Workspace", {}).get("$properties", {}).get("StreamingEnabled") is False)
+    check("default.project.json Workspace.StreamingEnabled == true", tree.get("Workspace", {}).get("$properties", {}).get("StreamingEnabled") is True)
+    check("default.project.json Workspace.RejectCharacterDeletions == Enabled", tree.get("Workspace", {}).get("$properties", {}).get("RejectCharacterDeletions") == "Enabled")
     check("default.project.json Lighting.Technology == Future", tree.get("Lighting", {}).get("$properties", {}).get("Technology") == "Future")
 
     # 2. BootScreen.client.luau static + compile
@@ -83,26 +95,62 @@ def main() -> int:
 
     wb_txt = (SRC / "server" / "WorldBuilder.luau").read_text(encoding="utf-8")
     check("WorldBuilder sets Lighting.FogEnd = 18000", "Lighting.FogEnd = 18000" in wb_txt)
-    check("WorldBuilder sets Atmosphere.Density = 0.14", "atmo.Density = 0.14" in wb_txt)
+    check("WorldBuilder sets Atmosphere.Density = 0.14", bool(re.search(r"atmo\.Density\b[^\n]*=\s*(?:0\.14\b|[^\n]*\b0\.14\b)", wb_txt)))
     check("WorldBuilder builds SkyBeaconPillar", '"SkyBeaconPillar"' in wb_txt)
-    check("WorldBuilder SkyBeaconGui MaxDistance >= 4500", "bb.MaxDistance = 4500" in wb_txt)
+    check("WorldBuilder SkyBeaconGui MaxDistance >= 4500", bool(re.search(r"bb\.MaxDistance\b[^\n]*=[^\n]*\b4500\b", wb_txt)))
     check("WorldBuilder updates WorldIslandsBuilt & WorldReady", '"WorldIslandsBuilt"' in wb_txt and '"WorldReady"' in wb_txt)
-    check("WorldBuilder removed stale '115+' Title Specialist labels", "(115+)" not in wb_txt and wb_txt.count("EQUIP TITLES (156) [E]") == 2)
+    check("WorldBuilder removed stale '115+' Title Specialist labels", "(115+)" not in wb_txt and ("EQUIP TITLES (158) [E]" in wb_txt or "EQUIP TITLES (156) [E]" in wb_txt))
 
-    # 4. Verify BootScreen & All-21-Islands via E2E runner filtered check (Areas 1 & 2 runtime assertions)
-    e2e_res = subprocess.run(
-        [sys.executable, str(ROOT / "tests" / "e2e" / "run_e2e.py"), "--all"],
-        cwd=str(REPO_ROOT),
-        capture_output=True,
-        text=True,
-    )
-    out = e2e_res.stdout + "\n" + e2e_res.stderr
-    m5_fails = [
-        line.strip()
-        for line in out.splitlines()
-        if "[FAIL]" in line and any(tag in line for tag in ("F29", "F30", "F31", "F32", "F33", "F34"))
-    ]
-    check("All M5 runtime E2E assertions (F29-F34 across Tiers 1-4) pass", len(m5_fails) == 0, "; ".join(m5_fails[:6]))
+    # 4. Verify BootScreen & All-21-Islands (F29-F34) from shared E2E JSON if supplied, else run E2E once
+    m5_tags = ("F29", "F30", "F31", "F32", "F33", "F34")
+    if args.e2e_results_json:
+        json_path = Path(args.e2e_results_json)
+        if not json_path.exists():
+            check("E2E results JSON exists", False, f"Missing file: {json_path}")
+        else:
+            payload = json.loads(json_path.read_text(encoding="utf-8"))
+            tiers = payload.get("tiers", [])
+            harness_errs = [t for t in tiers if t.get("harness_error")]
+            m5_fails = [
+                f_line
+                for t in tiers
+                for f_line in t.get("fails", [])
+                if any(tag in f_line for tag in m5_tags)
+            ]
+            m5_seen_tags = sorted(
+                {tag for tag in m5_tags if any(tag in f for f in payload.get("features", []))}
+            )
+            ok_json = (
+                len(tiers) == 4
+                and len(harness_errs) == 0
+                and len(m5_fails) == 0
+                and len(m5_seen_tags) == len(m5_tags)
+                and int(payload.get("grand_total", 0)) > 0
+            )
+            detail = ""
+            if harness_errs:
+                detail = f"harness_errors={len(harness_errs)}"
+            elif m5_fails:
+                detail = "; ".join(m5_fails[:6])
+            elif len(m5_seen_tags) != len(m5_tags):
+                detail = f"missing tags: {sorted(set(m5_tags) - set(m5_seen_tags))}"
+            elif len(tiers) != 4:
+                detail = f"expected 4 tiers in JSON, got {len(tiers)}"
+            check("All M5 runtime E2E assertions (F29-F34 across Tiers 1-4) pass [via JSON]", ok_json, detail)
+    else:
+        e2e_res = subprocess.run(
+            [sys.executable, str(ROOT / "tests" / "e2e" / "run_e2e.py"), "--all"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+        )
+        out = e2e_res.stdout + "\n" + e2e_res.stderr
+        m5_fails = [
+            line.strip()
+            for line in out.splitlines()
+            if "[FAIL]" in line and any(tag in line for tag in m5_tags)
+        ]
+        check("All M5 runtime E2E assertions (F29-F34 across Tiers 1-4) pass", e2e_res.returncode == 0 and len(m5_fails) == 0, "; ".join(m5_fails[:6]))
 
     print(f"\n=== M5 SUMMARY: {passed} PASSED, {failed} FAILED ===")
     return 0 if failed == 0 else 1

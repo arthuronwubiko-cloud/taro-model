@@ -9,18 +9,18 @@ local Pathways_01_10 = {
 		pbr = { material = "Antique Sterling-Silver & Matte Parchment", metalness = 0.90, roughness = 0.28 },
 		vfx = "Volumetric flipbook fog, taut silver Beam marionette threads, burning paper-ash particles, silver-gray Fresnel rim.",
 		passive = "+15% Instinct Dodge Recharge & Counter-Blink",
-		m1Mod = { name = "Fog Counter", desc = "+12% M1 damage for 2.5s after dodge + Power Bomb clouds target edges in 0.8s gray fog.", dmgBonus = 0.12 },
+		m1Mod = { name = "Fog Counter", desc = "+12% M1 damage for 2.5s after dodge + Power Bomb clouds target edges in 0.8s silver mist.", dmgBonus = 0.12 },
 		duoPathways = { "mind_architect", "fate_spinner", "chronos_weaver" },
-		synergyFruits = { "gum", "string", "mochi", "phoenix", "smoke", "clear" },
-		sequences = {
+		synergyFruits = { "stretch", "string", "dough", "phoenix", "smoke", "clear" },
+		ranks = {
 			[9] = { title = "Fog Diviner", moves = { Z = "Pendulum Snap", X = "Paper Figurine Swap" } },
-			[8] = { title = "Mist Trickster", moves = { C = "Gray Fog Curtain", Z = "Dowsing Rod Impale (Z+)" } },
+			[8] = { title = "Mist Trickster", moves = { C = "Silver Mist Curtain", Z = "Dowsing Rod Impale (Z+)" } },
 			[7] = { title = "Spirit Medium", moves = { V = "Marionette Thread Snare" } },
 			[6] = { title = "Faceless Illusionist", moves = { F = "Fog-Step Mirage", X = "Flaming Figurine Jump (X+)" } },
-			[5] = { title = "Thread Puppeteer", moves = { G = "Cathedral of Gray Fog", C = "Suffocating Fog Bank (C+)" } },
+			[5] = { title = "Thread Puppeteer", moves = { G = "Cathedral of Silver Mist", C = "Suffocating Fog Bank (C+)" } },
 			[4] = { title = "Bizarro Sorcerer", moves = { Passive = "Guard-piercing Z+, 3 paper clones on X+, brief entry invisibility in C+" } },
 			[3] = { title = "Scholar of Yore", moves = { V = "Historical Phantom Projection (V+)", F = "Mist-Sea Drift (F+)" } },
-			[2] = { title = "Miracle Invoker", moves = { G = "Sefirah Pillar Descent (G+)" } },
+			[2] = { title = "Miracle Invoker", moves = { G = "Starlight Pillar Descent (G+)" } },
 			[1] = { title = "Attendant of Mysteries", moves = { Apex = "Drifting gray-fog mantle + orbiting silver pendulum; V+/G+ graft projectiles" } },
 		},
 	},
@@ -32,8 +32,8 @@ local Pathways_01_10 = {
 		passive = "+12% Global Skill Cooldown Reduction",
 		m1Mod = { name = "Temporal Drag", desc = "Power Bomb leaves spinning brass sparks slowing target M1/move recovery -12% for 2s.", slowPct = 0.12 },
 		duoPathways = { "arcane_hermit", "star_magistrate", "seer_of_fog" },
-		synergyFruits = { "slow", "age", "light", "scalpel", "resurrection", "tremor" },
-		sequences = {
+		synergyFruits = { "slow", "age", "light", "surge_field", "resurrection", "quake" },
+		ranks = {
 			[9] = { title = "Timekeeper", moves = { Z = "Second-Hand Bolt", X = "Pocket-Watch Stutter" } },
 			[8] = { title = "Pendulum Scribe", moves = { C = "Dilation Gear", Z = "Minute-Hand Lance (Z+)" } },
 			[7] = { title = "Worm of Time", moves = { V = "Temporal Anchor Rewind" } },
@@ -46,15 +46,15 @@ local Pathways_01_10 = {
 		},
 	},
 	{
-		index = 3, id = "rift_walker", name = "Rift Walker", archTitle = "Key of Stars", archTitleId = "t035",
+		index = 3, id = "rift_walker", name = "Rift Walker", archTitle = "Starlight Keybearer", archTitleId = "t035",
 		hex = { "#1A0B2E", "#00F5D4", "#B5179E", "#F8F9FA" },
 		pbr = { material = "Shattered Obsidian-Mirror Shards", metalness = 0.20, roughness = 0.06 },
 		vfx = "Cracked-glass air decals, inward violet singularity emitters, cyan-magenta chromatic Trails, shattering panes.",
 		passive = "+22% Dash & Flash-Step Distance + Lower Energy Cost",
 		m1Mod = { name = "Spatial Lunge", desc = "Hit-1 M1 tears a violet micro-seam extending forward gap-close lunge +25%.", lungeBonus = 0.25 },
 		duoPathways = { "shadow_sovereign", "war_marshal", "tempest_sovereign", "penitent_shade", "bound_wraith" },
-		synergyFruits = { "door", "scalpel", "paw", "mirror", "lightning", "spring" },
-		sequences = {
+		synergyFruits = { "gate", "surge_field", "pulse_paw", "mirror", "lightning", "spring" },
+		ranks = {
 			[9] = { title = "Apprentice Traveller", moves = { Z = "Rift Slash", X = "Trickster Pocket" } },
 			[8] = { title = "Door Opener", moves = { C = "Void Collapse Well", Z = "Cross-Seam Cleave (Z+)" } },
 			[7] = { title = "Astrologer of Planes", moves = { V = "Exile Corridor" } },
@@ -63,7 +63,7 @@ local Pathways_01_10 = {
 			[4] = { title = "Secrets Sorcerer", moves = { Passive = "Leaves hovering violet Rift Scars detonated by Flash-Step (T)" } },
 			[3] = { title = "Wanderer", moves = { V = "Starry Void Ambush (V+)", F = "Horizon Fold (F+)" } },
 			[2] = { title = "Planeswalker", moves = { G = "Collapsing Firmament (G+)" } },
-			[1] = { title = "Key of Stars", moves = { Apex = "Orbiting star-key shards; V+/G+ track targets on Rift Scars" } },
+			[1] = { title = "Starlight Keybearer", moves = { Apex = "Orbiting star-key shards; V+/G+ track targets on Rift Scars" } },
 		},
 	},
 	{
@@ -74,8 +74,8 @@ local Pathways_01_10 = {
 		passive = "+18% Crit Chance vs. Stunned/Distracted Targets",
 		m1Mod = { name = "Psychic Daze", desc = "Power Bomb bursts golden mind-rings causing 1.5s aim-sway + +10% M1 dmg vs stunned.", dmgBonus = 0.10 },
 		duoPathways = { "iron_orator", "waking_dreamer", "seer_of_fog" },
-		synergyFruits = { "love", "ice", "lightning", "dark", "mirror", "puppeteers", "nightmare" },
-		sequences = {
+		synergyFruits = { "love", "frost", "lightning", "darkness", "mirror", "puppeteers", "nightmare" },
+		ranks = {
 			[9] = { title = "Spectator", moves = { Z = "Mind Piercer", X = "Awe Gaze" } },
 			[8] = { title = "Telepathist", moves = { C = "Frenzy Ripple", Z = "Twin Ego-Spikes (Z+)" } },
 			[7] = { title = "Psychiatrist", moves = { V = "Dragon's Mindscape Roar" } },
@@ -95,8 +95,8 @@ local Pathways_01_10 = {
 		passive = "+15% Burn/Radiant Damage & Darkness/Chill Immunity",
 		m1Mod = { name = "Radiant Scorch", desc = "M1s leave golden flare trails applying Sunburn ticks & blocking passive HP regen 3s.", burnTick = true },
 		duoPathways = { "ash_nomad", "dusk_colossus" },
-		synergyFruits = { "fire", "magma", "light", "phoenix", "heat", "star", "azure_dragon" },
-		sequences = {
+		synergyFruits = { "flame", "magma", "light", "phoenix", "heat", "star", "blue_dragon" },
+		ranks = {
 			[9] = { title = "Bard of Dawn", moves = { Z = "Sunbeam Javelin", X = "Halo of Courage" } },
 			[8] = { title = "Light Suppliant", moves = { C = "Cleave of Purification", Z = "Flaring Volley (Z+)" } },
 			[7] = { title = "Solar High Priest", moves = { V = "Flaring Sun Pillar" } },
@@ -112,17 +112,17 @@ local Pathways_01_10 = {
 		index = 6, id = "tempest_sovereign", name = "Tempest Sovereign", archTitle = "Thunder God", archTitleId = "t038",
 		hex = { "#0077B6", "#CAF0F8", "#1D3557", "#7209B7" },
 		pbr = { material = "Wet Storm-Basalt & Forged Storm-Bronze", metalness = 0.90, roughness = 0.16 },
-		vfx = "Branching 3D lightning Beam trees, spiraling cyan wind-ribbons, dark anvil clouds, crackling static arcs.",
+		vfx = "Branching 3D lightning Beam trees, twisteding cyan wind-ribbons, dark anvil clouds, crackling static arcs.",
 		passive = "+16% Air-Walk Speed & Aerial Skill Damage",
 		m1Mod = { name = "Gale Swing", desc = "Cyan wind-shear trails grant +12% airborne M1 speed + Power Bomb arcs chain-lightning.", airSpeedBonus = 0.12 },
 		duoPathways = { "star_magistrate", "rift_walker" },
-		synergyFruits = { "lightning", "azure_dragon", "phoenix", "pteranodon", "falcon", "cloud", "gas", "woods" },
-		sequences = {
+		synergyFruits = { "lightning", "blue_dragon", "phoenix", "pteranodon", "falcon", "cloud", "gas", "forest" },
+		ranks = {
 			[9] = { title = "Sailor of Squalls", moves = { Z = "Squall Bolt", X = "Gale Uppercut" } },
 			[8] = { title = "Folk of Rage", moves = { C = "Thunderclap Strike", Z = "Forked Storm-Javelin (Z+)" } },
 			[7] = { title = "Seafarer", moves = { V = "Hurricane Maelstrom" } },
 			[6] = { title = "Wind-Blessed", moves = { F = "Jetstream Wings", X = "Waterspout Surge (X+)" } },
-			[5] = { title = "Ocean Songster", moves = { G = "Wrath of Leodero", C = "Five-Pillar Lightning Cage (C+)" } },
+			[5] = { title = "Ocean Songster", moves = { G = "Wrath of Tempest", C = "Five-Pillar Lightning Cage (C+)" } },
 			[4] = { title = "Cataclysmic Interrer", moves = { Passive = "Airborne casts gain hyper-armor & ozone wind-trails" } },
 			[3] = { title = "Sea King", moves = { V = "Eye of the Supercell (V+)", F = "Thunder-Step Flight (F+)" } },
 			[2] = { title = "Calamity", moves = { G = "Apocalypse Stormfront (G+)" } },
@@ -137,8 +137,8 @@ local Pathways_01_10 = {
 		passive = "+15% Bonus Item Mastery EXP",
 		m1Mod = { name = "Studied Weakpoint", desc = "Blueprint reticle flashes on hit, ramping consecutive M1 damage +3% per strike (max +15%).", rampPerHit = 0.03 },
 		duoPathways = { "gilded_miser", "soul_broker" },
-		synergyFruits = { "human", "whisper", "bullseye", "azure_dragon", "leopard", "scalpel" },
-		sequences = {
+		synergyFruits = { "human", "whisper", "bullseye", "blue_dragon", "leopard", "surge_field" },
+		ranks = {
 			[9] = { title = "Reader", moves = { Z = "Glyph Dart", X = "Analytical Ward" } },
 			[8] = { title = "Student of Ratiocination", moves = { C = "Tri-Element Thesis", Z = "Homing Lexicon (Z+)" } },
 			[7] = { title = "Detective of Lore", moves = { V = "Grand Astrolabe Array" } },
@@ -151,15 +151,15 @@ local Pathways_01_10 = {
 		},
 	},
 	{
-		index = 8, id = "penitent_shade", name = "Penitent Shade", archTitle = "Knight of Misfortune", archTitleId = "t040",
+		index = 8, id = "penitent_shade", name = "Penitent Shade", archTitle = "Warden of Bad Omen", archTitleId = "t040",
 		hex = { "#0B090A", "#495057", "#9D4EDD", "#660708" },
 		pbr = { material = "Pitted Wrought-Iron Chains & Matte Shadow Velvet", metalness = 0.75, roughness = 0.62 },
 		vfx = "Inky liquid-shadow floor decals, black raven-feather & soot emitters, chain-rattle sparks, dark Highlight rims.",
 		passive = "+20% Backstab Damage & Lower Mob Aggro",
 		m1Mod = { name = "Shadow Gouge", desc = "Dark-violet trails deal +15% backstab M1 dmg & Power Bomb locks target Flash-Step (T) 2s.", backstabBonus = 0.15 },
 		duoPathways = { "rift_walker", "nocturne_veil", "shadow_sovereign" },
-		synergyFruits = { "clear", "calm", "shadow", "door", "swim", "mole", "serpent" },
-		sequences = {
+		synergyFruits = { "clear", "calm", "shadow", "gate", "swim", "mole", "serpent" },
+		ranks = {
 			[9] = { title = "Sleepless Stalker", moves = { Z = "Umbral Dirk", X = "Cloak of Penance" } },
 			[8] = { title = "Midnight Poet", moves = { C = "Chains of Remorse", Z = "Fan of Silent Needles (Z+)" } },
 			[7] = { title = "Nightmare Hunter", moves = { V = "Guillotine from the Dark" } },
@@ -168,7 +168,7 @@ local Pathways_01_10 = {
 			[4] = { title = "Nightwatcher", moves = { Passive = "Backstabs refund 30% X+ cooldown & inflict dark bleed" } },
 			[3] = { title = "Horror Bishop", moves = { V = "Executioner's Eclipse (V+)", F = "Wraith Dive (F+)" } },
 			[2] = { title = "Servant of Concealment", moves = { G = "Box of Eternal Concealment (G+)" } },
-			[1] = { title = "Knight of Misfortune", moves = { Apex = "Tattered velvet-shadow cloak; stealth/backstab openers auto-crit" } },
+			[1] = { title = "Warden of Bad Omen", moves = { Apex = "Tattered velvet-shadow cloak; stealth/backstab openers auto-crit" } },
 		},
 	},
 	{
@@ -179,8 +179,8 @@ local Pathways_01_10 = {
 		passive = "+18% Night Combat Speed & Skill Lifesteal",
 		m1Mod = { name = "Nightfang Drain", desc = "Indigo-rose trails grant 6% M1 lifesteal & +10% M1 dmg at Night (+5% speed by Day).", lifesteal = 0.06 },
 		duoPathways = { "crimson_lunar", "shadow_sovereign", "penitent_shade", "mirage_dancer" },
-		synergyFruits = { "shadow", "nightmare", "dark", "hollow", "passion", "lion", "allosaurus" },
-		sequences = {
+		synergyFruits = { "shadow", "nightmare", "darkness", "ghost", "passion", "lion", "allosaurus" },
+		ranks = {
 			[9] = { title = "Dusk Supplicant", moves = { Z = "Velvet Crescent", X = "Bat-Swarm Scatter" } },
 			[8] = { title = "Listener of Night", moves = { C = "Serene Lullaby Field", Z = "Cross-Nocturne Blades (Z+)" } },
 			[7] = { title = "Starlight Cantor", moves = { V = "Concerto of Eternal Night" } },
@@ -188,7 +188,7 @@ local Pathways_01_10 = {
 			[5] = { title = "Earl of Dusk", moves = { G = "Full-Eclipse Chandelier", C = "Abyssal Slumber (C+)" } },
 			[4] = { title = "Duke of Serenity", moves = { Passive = "Daytime casts shroud user in personal starry-night aura" } },
 			[3] = { title = "Silver Knight of Stars", moves = { V = "Crimson Opera Maelstrom (V+)", F = "Eclipse Swoop (F+)" } },
-			[2] = { title = "Matriarch of Sky", moves = { G = "Descent of the Evernight Curtain (G+)" } },
+			[2] = { title = "Matriarch of Sky", moves = { G = "Descent of the Silent Night Curtain (G+)" } },
 			[1] = { title = "Sovereign of Darkness", moves = { Apex = "Star-speckled velvet mantle; full Night buffs active 24/7" } },
 		},
 	},
@@ -200,13 +200,13 @@ local Pathways_01_10 = {
 		passive = "+20% Skill Execute Damage Below 30% HP",
 		m1Mod = { name = "Soul Chill", desc = "Pale-emerald wisps deal +16% M1 dmg below 35% HP & cut target healing -25% for 3s.", executeBonus = 0.16 },
 		duoPathways = { "calamity_witch", "soul_broker" },
-		synergyFruits = { "venom", "magma", "soul", "bone", "resurrection", "falcon", "pteranodon" },
-		sequences = {
-			[9] = { title = "Corpse Collector", moves = { Z = "Pale Lantern Bolt", X = "Oarsman's Sweep" } },
+		synergyFruits = { "venom", "magma", "spirit", "bone", "resurrection", "falcon", "pteranodon" },
+		ranks = {
+			[9] = { title = "Corpse Collector", moves = { Z = "Pale Lantern Bolt", X = "Briarman's Sweep" } },
 			[8] = { title = "Gravedigger", moves = { C = "Styx Undertow", Z = "Twin Wisp Volley (Z+)" } },
 			[7] = { title = "Spirit Guide", moves = { V = "Toll of the River Styx" } },
 			[6] = { title = "Gatekeeper", moves = { F = "Ferry-Mist Skiff", X = "Guillotine Reap (X+)" } },
-			[5] = { title = "Underworld Consul", moves = { G = "Gates of Calderon", C = "Whirlpool of the Dead (C+)" } },
+			[5] = { title = "Underworld Consul", moves = { G = "Gates of Sunken", C = "Whirlpool of the Dead (C+)" } },
 			[4] = { title = "Undying", moves = { Passive = "Once per 180s fatal hit triggers 2s 1-HP pale-ghost survival" } },
 			[3] = { title = "Ferryman", moves = { V = "Armada of the Pale River (V+)", F = "Wraith-Wake Crossing (F+)" } },
 			[2] = { title = "Death Consul", moves = { G = "Pale Sovereign's Scythe (G+)" } },

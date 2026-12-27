@@ -74,7 +74,7 @@ local function runArea1()
 		local Islands = MockEnv.requireModule("shared/Islands")
 		local migrated = Islands.getById("windmill_terrace")
 		E2E.assertNotNil(migrated, "Legacy 'windmill_terrace' must resolve")
-		E2E.assertEq(migrated.id, "gull_cry_lighthouse")
+		E2E.assertEq(migrated.id, "seagull_lighthouse")
 		E2E.assertEq(migrated.index, 2)
 	end)
 
@@ -82,7 +82,7 @@ local function runArea1()
 		MockEnv.reset()
 		local Islands = MockEnv.requireModule("shared/Islands")
 		local atZero = Islands.getNearestIsland(DT.Vector3.new(0, 0, 0))
-		E2E.assertEq(atZero.id, "sanctuary_tarot")
+		E2E.assertEq(atZero.id, "tarot_sanctuary")
 		local atExtreme = Islands.getNearestIsland(DT.Vector3.new(999999, 0, -999999))
 		E2E.assertNotNil(atExtreme, "Extreme far coordinates must still return a valid IslandDef")
 	end)
@@ -163,15 +163,15 @@ local function runArea1()
 
 	E2E.test("T2_A1_11", A1, "F32", function()
 		E2E.assertTrue(wbOk, "WorldBuilder.build() failed: " .. tostring(wbErr))
-		local WF = MockEnv.requireFresh("server/WildFruitTreeService")
+		local WF = MockEnv.requireFresh("server/WildHerbTreeService")
 		local curDay = 0
 		WF.start(function() return curDay end, function() end)
 		-- start() spawns 1st; spawn 2nd and 3rd, ensure all succeed while trees available
 		local s2 = WF.spawnOne(function() end)
 		local s3 = WF.spawnOne(function() end)
-		E2E.assertTrue(s2 and s3, "WildFruitTreeService must allow spawning up to 3 fruits across distinct trees")
+		E2E.assertTrue(s2 and s3, "WildHerbTreeService must allow spawning up to 3 fruits across distinct trees")
 		-- Check all spawned wild fruits are under distinct tree positions (no duplicate tree overlap)
-		local folder = ws:FindFirstChild("WildDevilFruits")
+		local folder = ws:FindFirstChild("WildSpiritHerbs")
 		local posSet = {}
 		for _, child in ipairs(folder:GetChildren()) do
 			local bp = child:GetAttribute("BasePos")
@@ -185,7 +185,7 @@ local function runArea1()
 		-- When WorldBuilder.FRUIT_SPAWN_TREES is empty, spawnOne must return false cleanly
 		MockEnv.reset({ isServer = true, isClient = false })
 		MockEnv.requireModule("shared/Remotes").getFolder()
-		local WF = MockEnv.requireModule("server/WildFruitTreeService")
+		local WF = MockEnv.requireModule("server/WildHerbTreeService")
 		E2E.assertFalse(WF.spawnOne(function() end), "spawnOne with 0 trees must return false cleanly without crash")
 	end)
 
@@ -252,10 +252,10 @@ local function runArea2()
 
 	E2E.test("T2_A2_01", A2, "F31", function()
 		for _, badVal in ipairs({ "corrupt_deleted_island_999", "", 12345 }) do
-			local sess = loadRawProfile({ homeIslandId = "gull_cry_lighthouse", lastIslandId = badVal })
+			local sess = loadRawProfile({ homeIslandId = "seagull_lighthouse", lastIslandId = badVal })
 			E2E.assertEq(
 				sess.profile.lastIslandId,
-				"gull_cry_lighthouse",
+				"seagull_lighthouse",
 				"Corrupt lastIslandId=" .. tostring(badVal) .. " must fall back to homeIslandId"
 			)
 		end
@@ -263,8 +263,8 @@ local function runArea2()
 
 	E2E.test("T2_A2_02", A2, "F31", function()
 		local sess = loadRawProfile({ lastIslandId = "windmill_terrace", homeIslandId = "windmill_terrace" })
-		E2E.assertEq(sess.profile.lastIslandId, "gull_cry_lighthouse", "Legacy lastIslandId='windmill_terrace' must migrate to gull_cry_lighthouse")
-		E2E.assertEq(sess.profile.homeIslandId, "gull_cry_lighthouse")
+		E2E.assertEq(sess.profile.lastIslandId, "seagull_lighthouse", "Legacy lastIslandId='windmill_terrace' must migrate to seagull_lighthouse")
+		E2E.assertEq(sess.profile.homeIslandId, "seagull_lighthouse")
 	end)
 
 	E2E.test("T2_A2_03", A2, "F31", function()
@@ -296,16 +296,16 @@ local function runArea2()
 		Remotes.getFolder()
 		local ds = MockEnv.getService("DataStoreService"):GetDataStore("TarosFirstSea_v2")
 		local lp = MockEnv.getService("Players").LocalPlayer
-		ds:SetAsync("firstsea_" .. tostring(lp.UserId), { lastIslandId = "aegis_bastion", homeIslandId = "tingen_docks" })
+		ds:SetAsync("firstsea_" .. tostring(lp.UserId), { lastIslandId = "stonewall_fort", homeIslandId = "north_docks" })
 		local PDS = MockEnv.requireModule("server/PlayerDataService")
 		local SCS = MockEnv.requireModule("server/SocialCodexService")
 		SCS.init()
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
-		E2E.assertEq(sess.profile.lastIslandId, "aegis_bastion", "Saved lastIslandId must load as aegis_bastion")
-		-- Before BootAction EnterWorld (bootEntered ~= true), firing RecordIslandDiscovery for tingen_docks must NOT overwrite lastIslandId!
-		Remotes.getEvent("SocialCodexAction"):FireServer({ action = "RecordIslandDiscovery", islandId = "tingen_docks" })
-		E2E.assertEq(sess.profile.lastIslandId, "aegis_bastion", "lastIslandId must NOT overwrite before bootEntered == true")
+		E2E.assertEq(sess.profile.lastIslandId, "stonewall_fort", "Saved lastIslandId must load as stonewall_fort")
+		-- Before BootAction EnterWorld (bootEntered ~= true), firing RecordIslandDiscovery for north_docks must NOT overwrite lastIslandId!
+		Remotes.getEvent("SocialCodexAction"):FireServer({ action = "RecordIslandDiscovery", islandId = "north_docks" })
+		E2E.assertEq(sess.profile.lastIslandId, "stonewall_fort", "lastIslandId must NOT overwrite before bootEntered == true")
 	end)
 
 	E2E.test("T2_A2_06", A2, "F31", function()
@@ -320,7 +320,7 @@ local function runArea2()
 		local sess = PDS.getSession(lp)
 		local before = sess.profile.lastIslandId
 		E2E.assertNotNil(before, "profile.lastIslandId must exist before negative test")
-		E2E.assertEq(before, "tingen_docks", "Default profile.lastIslandId must be 'tingen_docks'")
+		E2E.assertEq(before, "north_docks", "Default profile.lastIslandId must be 'north_docks'")
 		for _, bad in ipairs({ "fake_island", "", 123, nil }) do
 			Remotes.getEvent("SocialCodexAction"):FireServer({ action = "RecordIslandDiscovery", islandId = bad })
 		end
@@ -354,7 +354,7 @@ local function runArea2()
 
 	E2E.test("T2_A2_09", A2, "F31,GUARDRAIL", function()
 		MockEnv.reset()
-		local PS2 = MockEnv.requireModule("shared/ProfileSchema_v2")
+		local PS2 = MockEnv.requireModule("shared/ProfileSchema")
 		local longStr = string.rep("A", 120)
 		local clean = PS2.sanitizeAttributeString(longStr)
 		E2E.assertLte(#clean, PS2.MAX_ATTR_STRING_LEN, "sanitizeAttributeString must clamp strings to <= 50 chars")
@@ -370,7 +370,7 @@ local function runArea2()
 		ws:SetAttribute("WorldReady", true)
 		local lp = MockEnv.getService("Players").LocalPlayer
 		lp:SetAttribute("UiScale", 1.25)
-		lp:SetAttribute("LastIslandId", "tingen_docks")
+		lp:SetAttribute("LastIslandId", "north_docks")
 		lp:SetAttribute("CurrentSeaId", 1)
 		MockEnv.setRunContext(false, true, true)
 		MockEnv.runScript("replicatedFirst/BootScreen")
@@ -563,20 +563,20 @@ local function runArea3()
 		MockEnv.reset()
 		local ESA = MockEnv.requireModule("shared/EquipmentStatAggregator")
 		local agg = ESA.recalculate({
-			equippedAccessoryId = "acc_herabergen_eye", -- +3
-			activeArtifactId = "relic_khamsin_hourglass", -- +1
+			equippedAccessoryId = "acc_brass_eye", -- +3
+			activeRelicId = "relic_khamsin_hourglass", -- +1
 		})
 		E2E.assertEq(agg.rawBonusInstinctDodges, 4)
-		E2E.assertEq(agg.bonusInstinctDodges, 4, "Raw +4 dodges must NOT be prematurely capped below 5")
-		E2E.assertFalse(agg.capFlags.dodgeCapped == true, "capFlags.dodgeCapped must be false at raw +4 < cap 5")
+		E2E.assertEq(agg.bonusInstinctDodges, 4, "Raw +4 dodges hits cap 4 exactly")
+		E2E.assertTrue(agg.capFlags.dodgeCapped == true, "capFlags.dodgeCapped must be true at raw +4 == cap 4")
 	end)
 
 	E2E.test("T2_A3_08", A3, "F17", function()
 		MockEnv.reset()
 		local CC = MockEnv.requireModule("shared/CombatConfig")
 		local ESA = MockEnv.requireModule("shared/EquipmentStatAggregator")
-		E2E.assertEq(ESA.GLOBAL_BONUS_INSTINCT_DODGES_CAP, 5)
-		E2E.assertEq(CC.INSTINCT_MAX_DODGES + ESA.GLOBAL_BONUS_INSTINCT_DODGES_CAP, 8)
+		E2E.assertEq(ESA.GLOBAL_BONUS_INSTINCT_DODGES_CAP, 4)
+		E2E.assertEq(CC.INSTINCT_MAX_DODGES + ESA.GLOBAL_BONUS_INSTINCT_DODGES_CAP, 7)
 		E2E.assertNear(ESA.GLOBAL_COOLDOWN_REDUCTION_CAP, 0.28, 1e-4)
 		E2E.assertNear(ESA.GLOBAL_DAMAGE_RESISTANCE_CAP, 0.45, 1e-4)
 	end)
@@ -689,11 +689,11 @@ local function runArea3()
 		local lp = MockEnv.getService("Players").LocalPlayer
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
-		E2E.assertEq(sess.instinctDodges, 3, "Fresh player instinctDodges must start at 3 (not 4)")
+		E2E.assertEq(sess.foresightDodges, 3, "Fresh player foresightDodges must start at 3 (not 4)")
 		for _ = 1, 5 do
-			sess.instinctDodges = math.max(0, sess.instinctDodges - 1)
+			sess.foresightDodges = math.max(0, sess.foresightDodges - 1)
 		end
-		E2E.assertEq(sess.instinctDodges, 0)
+		E2E.assertEq(sess.foresightDodges, 0)
 	end)
 end
 
@@ -710,12 +710,12 @@ local function runArea4()
 		local sess = PDS.getSession(lp)
 		sess.profile.airJumpUnlocked = false
 		sess.energy = 100
-		Remotes.getEvent("CombatAction"):FireServer({ action = "Geppo" })
+		Remotes.getEvent("CombatAction"):FireServer({ action = "AirStep" })
 		E2E.assertEq(sess.energy, 100, "Locked Geppo (airJumpUnlocked=false) must be rejected without spending energy")
-		-- Adjacent positive control: unlocking airJumpUnlocked must allow Geppo and spend GEPPO_ENERGY_COST
+		-- Adjacent positive control: unlocking airJumpUnlocked must allow Geppo and spend AIR_STEP_ENERGY_COST
 		sess.profile.airJumpUnlocked = true
-		Remotes.getEvent("CombatAction"):FireServer({ action = "Geppo" })
-		E2E.assertEq(sess.energy, 100 - CC.GEPPO_ENERGY_COST, "Unlocked Geppo positive control must deduct GEPPO_ENERGY_COST")
+		Remotes.getEvent("CombatAction"):FireServer({ action = "AirStep" })
+		E2E.assertEq(sess.energy, 100 - CC.AIR_STEP_ENERGY_COST, "Unlocked Geppo positive control must deduct AIR_STEP_ENERGY_COST")
 	end)
 
 	E2E.test("T2_A4_02", A4, "F20", function()
@@ -726,13 +726,13 @@ local function runArea4()
 		local lp = MockEnv.getService("Players").LocalPlayer
 		local sess = PDS.getSession(lp)
 		sess.profile.airJumpUnlocked = true
-		sess.energy = CC.GEPPO_ENERGY_COST - 1 -- 1 below GEPPO_ENERGY_COST (8)
-		Remotes.getEvent("CombatAction"):FireServer({ action = "Geppo" })
-		E2E.assertEq(sess.energy, CC.GEPPO_ENERGY_COST - 1, "Geppo with energy=7 (<8) must be rejected")
-		-- Exact-threshold positive control: energy == GEPPO_ENERGY_COST must succeed
-		sess.energy = CC.GEPPO_ENERGY_COST
+		sess.energy = CC.AIR_STEP_ENERGY_COST - 1 -- 1 below AIR_STEP_ENERGY_COST (8)
+		Remotes.getEvent("CombatAction"):FireServer({ action = "AirStep" })
+		E2E.assertEq(sess.energy, CC.AIR_STEP_ENERGY_COST - 1, "Geppo with energy=7 (<8) must be rejected")
+		-- Exact-threshold positive control: energy == AIR_STEP_ENERGY_COST must succeed
+		sess.energy = CC.AIR_STEP_ENERGY_COST
 		MockEnv.advanceClock(1.0)
-		Remotes.getEvent("CombatAction"):FireServer({ action = "Geppo" })
+		Remotes.getEvent("CombatAction"):FireServer({ action = "AirStep" })
 		E2E.assertEq(sess.energy, 0, "Exact-threshold Geppo positive control (energy == 8) must deduct to 0")
 	end)
 
@@ -746,8 +746,8 @@ local function runArea4()
 		local sess = PDS.getSession(lp)
 		sess.profile.airJumpUnlocked = false
 		sess.profile.verits = 9999 -- 1 V| short!
-		Diviner.handleAction(lp, { action = "LearnGeppo" }, function() return true end, function() return false end)
-		E2E.assertEq(sess.profile.airJumpUnlocked, false, "LearnGeppo with 9,999 V| must be rejected")
+		Diviner.handleAction(lp, { action = "LearnAirStep" }, function() return true end, function() return false end)
+		E2E.assertEq(sess.profile.airJumpUnlocked, false, "LearnAirStep with 9,999 V| must be rejected")
 		E2E.assertEq(sess.profile.verits, 9999)
 	end)
 
@@ -762,14 +762,14 @@ local function runArea4()
 		sess.profile.airJumpUnlocked = false
 		sess.profile.verits = 50000
 		-- Too far from #2 Sanctum
-		Diviner.handleAction(lp, { action = "LearnGeppo" }, function() return false end, function() return false end)
-		E2E.assertEq(sess.profile.airJumpUnlocked, false, "LearnGeppo far from #2 Sanctum must be rejected")
+		Diviner.handleAction(lp, { action = "LearnAirStep" }, function() return false end, function() return false end)
+		E2E.assertEq(sess.profile.airJumpUnlocked, false, "LearnAirStep far from #2 Sanctum must be rejected")
 		-- Buy once, then try buying again -> no double charge
 		MockEnv.advanceClock(1)
-		Diviner.handleAction(lp, { action = "LearnGeppo" }, function() return true end, function() return false end)
+		Diviner.handleAction(lp, { action = "LearnAirStep" }, function() return true end, function() return false end)
 		MockEnv.advanceClock(1)
-		Diviner.handleAction(lp, { action = "LearnGeppo" }, function() return true end, function() return false end)
-		E2E.assertEq(sess.profile.verits, 40000, "Buying LearnGeppo twice must only charge 10,000 V| once")
+		Diviner.handleAction(lp, { action = "LearnAirStep" }, function() return true end, function() return false end)
+		E2E.assertEq(sess.profile.verits, 40000, "Buying LearnAirStep twice must only charge 10,000 V| once")
 	end)
 
 	E2E.test("T2_A4_05", A4, "F20", function()
@@ -820,8 +820,8 @@ local function runArea4()
 		local lp = MockEnv.getService("Players").LocalPlayer
 		local sess = PDS.getSession(lp)
 		sess.profile.ownedGrapple = true
-		sess.profile.equippedWeapon = "tingen_harbor_grapple"
-		sess.profile.masteryArchive["weapon:tingen_harbor_grapple"] = 14 -- 1 below 15!
+		sess.profile.equippedWeapon = "harbor_grapple"
+		sess.profile.masteryArchive["weapon:harbor_grapple"] = 14 -- 1 below 15!
 		sess.energy = 200
 		lp.Character:PivotTo(DT.CFrame.new(1000, 120, 1000))
 		MockEnv.clearRemoteLogs()
@@ -837,8 +837,8 @@ local function runArea4()
 		local lp = MockEnv.getService("Players").LocalPlayer
 		local sess = PDS.getSession(lp)
 		sess.profile.ownedGrapple = true
-		sess.profile.equippedWeapon = "tingen_harbor_grapple"
-		sess.profile.masteryArchive["weapon:tingen_harbor_grapple"] = 15
+		sess.profile.equippedWeapon = "harbor_grapple"
+		sess.profile.masteryArchive["weapon:harbor_grapple"] = 15
 		sess.energy = 200
 		lp.Character:PivotTo(DT.CFrame.new(1000, 120, 1000))
 		-- Out of SkySlam range (>118 studs -> 160 studs)
@@ -854,7 +854,7 @@ local function runArea4()
 		local lp = MockEnv.getService("Players").LocalPlayer
 		local sess = PDS.getSession(lp)
 		sess.profile.ownedGrapple = true
-		sess.profile.equippedWeapon = "tingen_harbor_grapple"
+		sess.profile.equippedWeapon = "harbor_grapple"
 		sess.energy = 200
 		lp.Character:PivotTo(DT.CFrame.new(1000, 120, 1000))
 		MockEnv.clearRemoteLogs()
@@ -875,7 +875,7 @@ local function runArea4()
 		local lp = MockEnv.getService("Players").LocalPlayer
 		local sess = PDS.getSession(lp)
 		sess.profile.ownedGrapple = true
-		sess.profile.equippedWeapon = "tingen_harbor_grapple"
+		sess.profile.equippedWeapon = "harbor_grapple"
 		sess.activeHotbarSlot = 3
 		sess.energy = 200
 		Remotes.getEvent("CombatAction"):FireServer({ action = "Skill", key = "Z", targetPos = DT.Vector3.new(10, 5, 0) })
@@ -1036,7 +1036,7 @@ local function runArea5()
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
 		sess.profile.activePathwayId = "seer_of_fog"
-		sess.profile.pathwaySequence = 9
+		sess.profile.pathwayRank = 9
 		-- 9% damage share (< 10% threshold) -> NO boss potion
 		local sLow = PDR.resolveHumanoidKillDrops(lp, 1, true, 0.09, nil, function() return 0.001 end)
 		E2E.assertNil(sLow.fullPotionKey, "bossDamageShare=0.09 (<0.10) must NOT award boss potion")
@@ -1054,7 +1054,7 @@ local function runArea5()
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
 		sess.profile.activePathwayId = "seer_of_fog"
-		sess.profile.pathwaySequence = 7 -- Seq 7 killing Grade-8 Boss (targetSeq=8 > curSeq=7)
+		sess.profile.pathwayRank = 7 -- Seq 7 killing Grade-8 Boss (targetSeq=8 > curSeq=7)
 		local summary = PDR.resolveHumanoidKillDrops(lp, 1, true, 0.50, nil, function() return 0.001 end)
 		E2E.assertNil(summary.fullPotionKey, "Seq 7 player killing Grade-8 Boss must NOT receive downgraded Seq 8 potion")
 		E2E.assertTrue(summary.cacheAwarded == true, "Seq 7 player killing Grade-8 Boss must receive Distilled Arcana Cache")
@@ -1069,7 +1069,7 @@ local function runArea5()
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
 		sess.profile.activePathwayId = "seer_of_fog"
-		sess.profile.pathwaySequence = 8 -- Exact boundary: targetSeq == curSeq == 8
+		sess.profile.pathwayRank = 8 -- Exact boundary: targetSeq == curSeq == 8
 		local summary = PDR.resolveHumanoidKillDrops(lp, 1, true, 0.50, nil, function() return 0.001 end)
 		E2E.assertNil(summary.fullPotionKey, "targetSeq == curSeq (8==8) must NOT grant duplicate potion")
 		E2E.assertTrue(summary.cacheAwarded == true)
@@ -1084,7 +1084,7 @@ local function runArea5()
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
 		sess.profile.activePathwayId = "seer_of_fog"
-		sess.profile.pathwaySequence = 9
+		sess.profile.pathwayRank = 9
 		-- Missing reagents & not near cauldron -> rejected cleanly
 		E2E.assertFalse(Alchemy.brewPotion(lp, false), "brewPotion far from cauldron must fail")
 		E2E.assertFalse(Alchemy.brewPotion(lp, true), "brewPotion with 0 reagents must fail")
@@ -1092,8 +1092,8 @@ local function runArea5()
 
 	E2E.test("T2_A5_08", A5, "F26,GUARDRAIL", function()
 		MockEnv.reset()
-		local DFR = MockEnv.requireModule("shared/Fruits/DevilFruitRegistry")
-		E2E.assertNotNil(DFR.rollGachaWithPity, "DevilFruitRegistry.rollGachaWithPity missing")
+		local DFR = MockEnv.requireModule("shared/Herbs/SpiritHerbRegistry")
+		E2E.assertNotNil(DFR.rollGachaWithPity, "SpiritHerbRegistry.rollGachaWithPity missing")
 		local pity = { rare = 0, legendary = 0, mythical = 0 }
 		for i = 1, 500 do
 			local fruit, _, nextPity = DFR.rollGachaWithPity(pity)
@@ -1106,8 +1106,8 @@ local function runArea5()
 
 	E2E.test("T2_A5_09", A5, "F26", function()
 		MockEnv.reset()
-		local DFR = MockEnv.requireModule("shared/Fruits/DevilFruitRegistry")
-		E2E.assertNotNil(DFR.rollGachaWithPity, "DevilFruitRegistry.rollGachaWithPity missing")
+		local DFR = MockEnv.requireModule("shared/Herbs/SpiritHerbRegistry")
+		E2E.assertNotNil(DFR.rollGachaWithPity, "SpiritHerbRegistry.rollGachaWithPity missing")
 		for _, badPity in ipairs({ nil, { rare = -5, legendary = -99, mythical = 999 } }) do
 			local ok, fruit = pcall(function()
 				return DFR.rollGachaWithPity(badPity)
@@ -1122,35 +1122,35 @@ local function runArea5()
 		local ds = MockEnv.getService("DataStoreService"):GetDataStore("TarosFirstSea_v2")
 		local lp = MockEnv.getService("Players").LocalPlayer
 		ds:SetAsync("firstsea_" .. tostring(lp.UserId), {
-			fruitGachaPity = { rare = -5, legendary = 999, mythical = "bad" },
+			herbGachaPity = { rare = -5, legendary = 999, mythical = "bad" },
 		})
 		local PDS = MockEnv.requireModule("server/PlayerDataService")
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
 		E2E.assertNotNil(sess, "PlayerDataService.loadPlayer must create session")
-		local pity = sess.profile.fruitGachaPity
-		E2E.assertNotNil(pity, "PlayerDataService.loadPlayer must sanitize fruitGachaPity from DataStore")
-		E2E.assertEq(pity.rare, 0, "Negative fruitGachaPity.rare must sanitize to 0")
-		E2E.assertGte(pity.legendary, 0, "fruitGachaPity.legendary must be >= 0")
-		E2E.assertLte(pity.legendary, 120, "Oversized fruitGachaPity.legendary must clamp <= 120")
-		E2E.assertEq(pity.mythical, 0, "Non-numeric fruitGachaPity.mythical must sanitize to 0")
+		local pity = sess.profile.herbGachaPity
+		E2E.assertNotNil(pity, "PlayerDataService.loadPlayer must sanitize herbGachaPity from DataStore")
+		E2E.assertEq(pity.rare, 0, "Negative herbGachaPity.rare must sanitize to 0")
+		E2E.assertGte(pity.legendary, 0, "herbGachaPity.legendary must be >= 0")
+		E2E.assertLte(pity.legendary, 120, "Oversized herbGachaPity.legendary must clamp <= 120")
+		E2E.assertEq(pity.mythical, 0, "Non-numeric herbGachaPity.mythical must sanitize to 0")
 	end)
 
 	E2E.test("T2_A5_11", A5, "F28", function()
 		-- 8GB-RAM NilBudget fallback test: AssetService.CreateEditableMesh returns nil!
 		MockEnv.reset({ isServer = true, isClient = false, editableMeshMode = "NilBudget" })
-		local Zoan = MockEnv.requireFresh("server/ZoanRigBuilder")
+		local Zoan = MockEnv.requireFresh("server/BeastRigBuilder")
 		local char = MockEnv.get().buildCharacterModel("LowRamZoan")
 		local ok = Zoan.applyTransformation(char, "phoenix", "Hybrid")
-		E2E.assertTrue(ok, "ZoanRigBuilder must succeed cleanly when CreateEditableMesh returns nil (NilBudget)")
-		E2E.assertNotNil(char:FindFirstChild("TarosZoanOverlay"), "Fallback Zoan overlay must still mount")
+		E2E.assertTrue(ok, "BeastRigBuilder must succeed cleanly when CreateEditableMesh returns nil (NilBudget)")
+		E2E.assertNotNil(char:FindFirstChild("TarosBeastOverlay"), "Fallback Zoan overlay must still mount")
 	end)
 
 	E2E.test("T2_A5_12", A5, "F28", function()
 		MockEnv.reset({ isServer = true, isClient = false })
-		local Zoan = MockEnv.requireFresh("server/ZoanRigBuilder")
+		local Zoan = MockEnv.requireFresh("server/BeastRigBuilder")
 		local char = MockEnv.get().buildCharacterModel("NonZoanChar")
-		E2E.assertFalse(Zoan.applyTransformation(char, "kilo", "Hybrid"), "Paramecia fruit must return false on applyTransformation")
+		E2E.assertFalse(Zoan.applyTransformation(char, "weight", "Hybrid"), "Paramecia fruit must return false on applyTransformation")
 		E2E.assertFalse(Zoan.applyTransformation(char, "nonexistent_fruit", "Hybrid"), "Invalid fruit must return false")
 	end)
 
@@ -1168,8 +1168,8 @@ local function runArea5()
 		lp.Character:PivotTo(DT.CFrame.new(isl20.center.X, isl20.center.Y + 4, isl20.center.Z))
 		local sess = PDS.getSession(lp)
 		sess.profile.level = 3250
-		sess.profile.pathwaySequence = 4
-		sess.profile.seq7DigestionPct = 100
+		sess.profile.pathwayRank = 4
+		sess.profile.rank7MasteryPct = 100
 		sess.profile.defeatedBossIslands["20"] = true
 		sess.profile.unlockedSeas.sea2 = true
 		sess.profile.unlockedSeas.sea3 = true
@@ -1196,20 +1196,20 @@ local function runArea5()
 	E2E.test("T2_A5_14", A5, "GUARDRAIL", function()
 		MockEnv.reset()
 		local LES = MockEnv.requireModule("server/LoadoutExclusivityService")
-		local prof = { activeDevilFruitId = "kilo", ownedPermFruits = { kilo = true, mini = true }, fruitStorageBag = {}, masteryArchive = {} }
+		local prof = { activeHerbId = "weight", ownedPermHerbs = { weight = true, mini = true }, herbStorageBag = {}, masteryArchive = {} }
 		local rt = { activeHotbarSlot = 2, combatTagUntil = 0, permFruitSwapCooldownUntil = 0, channelLockUntil = 0 }
 		LES.tagCombat(rt)
-		E2E.assertFalse(LES.equipPermanentFruit(prof, rt, "mini"), "Cannot swap Permanent Fruit while combat-tagged")
+		E2E.assertFalse(LES.equipPermanentHerb(prof, rt, "mini"), "Cannot swap Permanent Fruit while combat-tagged")
 		MockEnv.advanceClock(20)
-		E2E.assertTrue(LES.equipPermanentFruit(prof, rt, "mini"))
+		E2E.assertTrue(LES.equipPermanentHerb(prof, rt, "mini"))
 		-- Immediate rapid swap within 10s cooldown MUST fail
-		E2E.assertFalse(LES.equipPermanentFruit(prof, rt, "kilo"), "Rapid Perm Fruit swap within 10s cooldown must be rejected")
+		E2E.assertFalse(LES.equipPermanentHerb(prof, rt, "weight"), "Rapid Perm Fruit swap within 10s cooldown must be rejected")
 	end)
 
 	E2E.test("T2_A5_15", A5, "GUARDRAIL", function()
 		MockEnv.reset()
 		local LES = MockEnv.requireModule("server/LoadoutExclusivityService")
-		local prof = { activePathwayId = "seer_of_fog", pathwaySequence = 9, masteryArchive = {} }
+		local prof = { activePathwayId = "seer_of_fog", pathwayRank = 9, masteryArchive = {} }
 		local rt = { activeHotbarSlot = 4, combatTagUntil = 0, permFruitSwapCooldownUntil = 0, channelLockUntil = 0 }
 		E2E.assertEq(prof.activePathwayId, "seer_of_fog")
 		LES.tagCombat(rt)
@@ -1219,10 +1219,10 @@ local function runArea5()
 	E2E.test("T2_A5_16", A5, "GUARDRAIL", function()
 		MockEnv.reset()
 		local Dev = MockEnv.requireModule("shared/DevArsenalConfig")
-		local DFR = MockEnv.requireModule("shared/Fruits/DevilFruitRegistry")
+		local DFR = MockEnv.requireModule("shared/Herbs/SpiritHerbRegistry")
 		local TR = MockEnv.requireModule("shared/TitleRegistry")
 		E2E.assertTrue(Dev.isDeveloperId("DevFruit_Shinmei"))
-		E2E.assertTrue(Dev.isDeveloperId("DevPathway_GrayFogPillar"))
+		E2E.assertTrue(Dev.isDeveloperId("DevPathway_SkyCrown"))
 		E2E.assertTrue(TR.get("t_admin_shinmei").adminOnly == true, "t_admin_shinmei must be marked adminOnly")
 		for _, f in ipairs(DFR.PLAYABLE) do
 			E2E.assertFalse(Dev.isDeveloperId(f.id), "Playable fruit must not be flagged as dev id: " .. f.id)
@@ -1250,7 +1250,7 @@ local function runArea6()
 		MockEnv.reset()
 		local DCC = MockEnv.requireModule("shared/DiscoveryCodexConfig")
 		local summary = DCC.computeSummary({})
-		E2E.assertEq(summary.totalEntries, 418, "Empty profile Codex totalEntries must be 418 (NOT 421)")
+		E2E.assertEq(summary.totalEntries, 420, "Empty profile Codex totalEntries must be 420 (NOT 421)")
 		E2E.assertLte(summary.totalUnlocked, 1, "Empty profile should have 0–1 unlocked (default Dinghy)")
 	end)
 
@@ -1265,11 +1265,11 @@ local function runArea6()
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
 		local almostFull = E2E.makeFullCodexProfile(false)
-		almostFull.unlockedTitles["t001"] = nil -- 417/418 = 99.8%
+		almostFull.unlockedTitles["t001"] = nil -- 417/420 = 99.8%
 		for k, v in pairs(almostFull) do sess.profile[k] = v end
 		local beforeT = sess.profile.tarots
 		Remotes.getEvent("SocialCodexAction"):FireServer({ action = "ClaimCodexMilestone", milestoneId = "codex_100" })
-		E2E.assertEq(sess.profile.tarots, beforeT, "417/418 (<100%) must NOT claim codex_100")
+		E2E.assertEq(sess.profile.tarots, beforeT, "417/420 (<100%) must NOT claim codex_100")
 		-- Claim codex_25 twice -> only rewarded once
 		Remotes.getEvent("SocialCodexAction"):FireServer({ action = "ClaimCodexMilestone", milestoneId = "codex_25" })
 		Remotes.getEvent("SocialCodexAction"):FireServer({ action = "ClaimCodexMilestone", milestoneId = "codex_25" })
@@ -1369,12 +1369,12 @@ local function runArea6()
 		PDS.loadPlayer(owner)
 		PDS.loadPlayer(attacker)
 		-- Spawn inside #0 Safe Harbor -> PvP hull damage must be blocked!
-		local safeBoat = BS.spawnBoat("Ship_HornacisYacht", DT.CFrame.new(Islands.getByIndex(0).center), owner)
+		local safeBoat = BS.spawnBoat("Ship_MirrorGlassDhow", DT.CFrame.new(Islands.getByIndex(0).center), owner)
 		local hp0 = safeBoat:GetAttribute("HullHp")
 		BS.applyHullDamage(safeBoat, 200, attacker, false, false)
 		E2E.assertEq(safeBoat:GetAttribute("HullHp"), hp0, "Safe-Harbor 450-stud shield must block PvP hull damage")
 		-- Open sea + PhaseSlip active -> hull damage blocked!
-		local seaBoat = BS.spawnBoat("Ship_HornacisYacht", DT.CFrame.new(9000, -3, 9000), owner)
+		local seaBoat = BS.spawnBoat("Ship_MirrorGlassDhow", DT.CFrame.new(9000, -3, 9000), owner)
 		seaBoat:SetAttribute("PhaseSlipUntil", MockEnv.get().virtualClock + 2.5)
 		local hp1 = seaBoat:GetAttribute("HullHp")
 		BS.applyHullDamage(seaBoat, 200, attacker, false, false)
@@ -1399,7 +1399,7 @@ local function runArea6()
 		E2E.assertEq(boat:GetAttribute("HullHp"), 50, "RepairHull within 5.0s of combat damage must be rejected")
 		-- Sink respawn cooldown (< 15.0s)
 		sess.lastShipSinkTime = MockEnv.get().virtualClock - 5.0
-		local okSpawn = BS.spawnOwnedBoat(lp, "Ship_Dinghy", "tingen_docks")
+		local okSpawn = BS.spawnOwnedBoat(lp, "Ship_Dinghy", "north_docks")
 		E2E.assertFalse(okSpawn, "Dock respawn within 15.0s of sink must be rejected")
 	end)
 
@@ -1475,8 +1475,8 @@ local function runArea6()
 		PDS.loadPlayer(p2)
 		local s1, s2 = PDS.getSession(p1), PDS.getSession(p2)
 		-- Parity violation: kilo (5,000 V|) vs phoenix (Mythical, huge price) > 40% diff
-		s1.profile.fruitStorageBag = { kilo = 5, DevFruit_Shinmei = 1 }
-		s2.profile.fruitStorageBag = { phoenix = 1 }
+		s1.profile.herbStorageBag = { weight = 5, DevFruit_Shinmei = 1 }
+		s2.profile.herbStorageBag = { phoenix = 1 }
 		local ev = Remotes.getEvent("TradeAction")
 		ev:FireServer({ action = "Invite", targetUserId = p2.UserId })
 		MockEnv.setLocalPlayer(p2)
@@ -1484,9 +1484,9 @@ local function runArea6()
 		-- Try DevFruit_Shinmei & >4 items
 		MockEnv.setLocalPlayer(p1)
 		ev:FireServer({ action = "SetOffer", items = { "DevFruit_Shinmei" } })
-		ev:FireServer({ action = "SetOffer", items = { "kilo", "kilo", "kilo", "kilo", "kilo" } })
+		ev:FireServer({ action = "SetOffer", items = { "weight", "weight", "weight", "weight", "weight" } })
 		-- Set unequal parity offer
-		ev:FireServer({ action = "SetOffer", items = { "kilo" } })
+		ev:FireServer({ action = "SetOffer", items = { "weight" } })
 		MockEnv.setLocalPlayer(p2)
 		ev:FireServer({ action = "SetOffer", items = { "phoenix" } })
 		MockEnv.setLocalPlayer(p1)
@@ -1494,7 +1494,7 @@ local function runArea6()
 		MockEnv.setLocalPlayer(p2)
 		ev:FireServer({ action = "ToggleReady" })
 		for _ = 1, 5 do MockEnv.stepTime(1.0) end
-		E2E.assertNil(s1.profile.fruitStorageBag["phoenix"], "Trade >40% disparity or containing DevFruit must NEVER execute")
+		E2E.assertNil(s1.profile.herbStorageBag["phoenix"], "Trade >40% disparity or containing DevFruit must NEVER execute")
 	end)
 
 	E2E.test("T2_A6_14", A6, "GUARDRAIL", function()
@@ -1646,7 +1646,7 @@ local function runArea7()
 		}
 		local violations = {}
 		for _, mName in ipairs(modals) do
-			ctx.HudAndMenus.openModal(mName, { islandIndex = 1, islandId = "tingen_docks" })
+			ctx.HudAndMenus.openModal(mName, { islandIndex = 1, islandId = "north_docks" })
 			E2E.assertTrue(ctx.HudAndMenus.isModalOpen(), "Modal failed to open: " .. mName)
 			MockEnv.computeLayout(ctx.tarosHud)
 			local w = E2E.findTarosHudWidgets(ctx.tarosHud)
@@ -1669,7 +1669,7 @@ local function runArea7()
 		local ctx = E2E.bootClientHud({ device = "mobile", width = 800, height = 360 })
 		local NVR = MockEnv.requireModule("shared/NavalVesselRegistry")
 		local PSB = MockEnv.requireModule("shared/ProceduralShipBuilder")
-		local boat = PSB.buildShipModel(NVR.get("Ship_HornacisYacht"), DT.CFrame.identity, ctx.player)
+		local boat = PSB.buildShipModel(NVR.get("Ship_MirrorGlassDhow"), DT.CFrame.identity, ctx.player)
 		boat.Parent = MockEnv.getService("Workspace")
 		ctx.player.Character:FindFirstChildOfClass("Humanoid").SeatPart = boat:FindFirstChild("HelmSeat", true)
 		MockEnv.stepPreRender(0.05)
@@ -1689,7 +1689,7 @@ local function runArea7()
 		local ctx = E2E.bootClientHud({ device = "mobile", width = 800, height = 360 })
 		local NVR = MockEnv.requireModule("shared/NavalVesselRegistry")
 		local PSB = MockEnv.requireModule("shared/ProceduralShipBuilder")
-		local boat = PSB.buildShipModel(NVR.get("Ship_HornacisYacht"), DT.CFrame.identity, ctx.player)
+		local boat = PSB.buildShipModel(NVR.get("Ship_MirrorGlassDhow"), DT.CFrame.identity, ctx.player)
 		boat.Parent = MockEnv.getService("Workspace")
 		ctx.player.Character:FindFirstChildOfClass("Humanoid").SeatPart = boat:FindFirstChild("HelmSeat", true)
 		MockEnv.stepPreRender(0.05)
@@ -1732,13 +1732,13 @@ local function runArea7()
 		-- Desktop Zoan pill hides when non-Zoan fruit equipped, shows when Zoan equipped
 		local ctx = E2E.bootClientHud({
 			device = "desktop",
-			stateOverrides = { profile = { activeDevilFruitId = "kilo" } },
+			stateOverrides = { profile = { activeHerbId = "weight" } },
 		})
 		local w = E2E.findTarosHudWidgets(ctx.tarosHud)
 		if w.desktopZoanBtn then
 			E2E.assertFalse(E2E.isEffectivelyVisible(w.desktopZoanBtn), "Desktop Zoan pill must be hidden for non-Zoan fruit")
 		end
-		ctx.state.profile.activeDevilFruitId = "phoenix"
+		ctx.state.profile.activeHerbId = "phoenix"
 		ctx.HudAndMenus.updateState(ctx.state)
 		local w2 = E2E.findTarosHudWidgets(ctx.tarosHud)
 		E2E.assertNotNil(w2.desktopZoanBtn, "Desktop Zoan pill must appear for Zoan fruit")

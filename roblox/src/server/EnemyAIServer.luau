@@ -3,7 +3,7 @@
 -- Enforces:
 --   * Zero creatures/animals (100% humanoid Roblox rigs)
 --   * StartingMobAttack(N) == MainBossAttack(N - 5) open-sailing scaling
---   * Boss Auto-Haki (pierces Logia invulnerability automatically)
+--   * Boss Auto-Aura (pierces Elemental reflex automatically)
 --   * STRICT Quest-Only Verits (V|) & Boss Bounty Tarots (no raw Verit drops without an active quest!)
 
 local PathfindingService = game:GetService("PathfindingService")
@@ -21,18 +21,49 @@ local MobScalingFormula = require(Shared:WaitForChild("MobScalingFormula"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
 local AccessoriesAndPassives = require(Shared:WaitForChild("AccessoriesAndPassives"))
 local BossAccessoryRegistry = require(Shared:WaitForChild("BossAccessoryRegistry"))
-local SealedRelicRegistry = require(Shared:WaitForChild("SealedRelicRegistry"))
-local Fruits = Shared:WaitForChild("Fruits")
-local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
+local BoundRelicRegistry = require(Shared:WaitForChild("BoundRelicRegistry"))
+local Herbs = Shared:WaitForChild("Herbs")
+local SpiritHerbRegistry = require(Herbs:WaitForChild("SpiritHerbRegistry"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local NpcRigBuilder = require(script.Parent:WaitForChild("NpcRigBuilder"))
+local ParallelWorkerPool = require(script.Parent:WaitForChild("ParallelWorkerPool"))
 local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
 local PotionDropResolver = require(script.Parent:WaitForChild("PotionDropResolver"))
 local QuestService = require(script.Parent:WaitForChild("QuestService"))
 local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
+
+local AnimationRegistry: any = nil
+do
+	local animMod = Shared:FindFirstChild("AnimationRegistry")
+	if animMod then
+		local ok, mod = pcall(require, animMod)
+		if ok then
+			AnimationRegistry = mod
+		end
+	end
+end
+
+local SeaMapBoardService: any = nil
+local function pushBossAliveToMapBoard(islandIndex: number, alive: boolean)
+	if not SeaMapBoardService then
+		local boardMod = script.Parent:FindFirstChild("SeaMapBoardService")
+		if boardMod then
+			local ok, mod = pcall(require, boardMod)
+			if ok then
+				SeaMapBoardService = mod
+			end
+		end
+	end
+	if SeaMapBoardService and type(SeaMapBoardService.setBossAlive) == "function" then
+		local isl = Islands.getByIndex(islandIndex)
+		if isl and isl.id then
+			pcall(SeaMapBoardService.setBossAlive, isl.id, alive)
+		end
+	end
+end
 
 export type ContributorInfo = {
 	dmg: number,
@@ -47,10 +78,10 @@ export type EnemyInstance = {
 	archetypeBadge: string?,
 	breatherMinSec: number?,
 	breatherMaxSec: number?,
-	sequenceNum: number,
+	rankNum: number,
 	mobTierIndex: number,
 	isBoss: boolean,
-	hasAutoHaki: boolean,
+	hasAutoAura: boolean,
 	model: Model,
 	humanoid: Humanoid,
 	root: BasePart,
@@ -87,14 +118,40 @@ export type EnemyInstance = {
 export type TelegraphCue = "Parryable" | "Unblockable"
 export type BossPattern = "DashCleave" | "RadialBurst" | "Phase2Barrage" | "PathwaySignature"
 
-local PARRYABLE_COLOR = Color3.fromRGB(255, 224, 96) -- #FFE060 Gold
-local UNBLOCKABLE_COLOR = Color3.fromRGB(255, 46, 58) -- #FF2E3A Crimson
+local PARRYABLE_COLOR = Color3.fromRGB(217, 198, 96) -- Matte Gold
+local UNBLOCKABLE_COLOR = Color3.fromRGB(217, 46, 58) -- Matte Crimson
 local PATH_RECOMPUTE_SEC = 0.45
+local TARGET_SCAN_INTERVAL_SEC = 0.25
 
 local EnemyAIServer = {}
 local activeEnemies: { [Model]: EnemyInstance } = {}
 local spawnedIslands: { [number]: boolean } = {}
+local frozenUntilByEnemy: { [Model]: number } = {}
+local cachedTargets: { [Model]: { root: BasePart?, dist: number, updatedAt: number } } = {}
+local animSeqCounter = 0
 local enemyFolder: Folder
+
+local function triggerBossAnimClip(enemy: EnemyInstance, clipId: string)
+	if AnimationRegistry and type(AnimationRegistry.getClip) == "function" then
+		local ok, def = pcall(AnimationRegistry.getClip, clipId)
+		if ok and def == nil then
+			return
+		end
+	end
+	animSeqCounter += 1
+	pcall(function()
+		enemy.model:SetAttribute("ActiveAnimClip", clipId)
+		enemy.model:SetAttribute("ActiveAnimSeq", animSeqCounter)
+		enemy.model:SetAttribute("ActiveAnimAt", os.clock())
+	end)
+	EnemyAIServer.fireCombatFeedbackNearby(enemy.root.Position, CombatConfig.SPATIAL_VFX_RADIUS, {
+		kind = "AnimClip",
+		model = enemy.model,
+		clipId = clipId,
+		seq = animSeqCounter,
+		position = enemy.root.Position,
+	})
+end
 
 local function spawnTelegraphRing(position: Vector3, radius: number, duration: number, cue: TelegraphCue, customColor: Color3?)
 	local color = customColor or (if cue == "Unblockable" then UNBLOCKABLE_COLOR else PARRYABLE_COLOR)
@@ -103,7 +160,7 @@ local function spawnTelegraphRing(position: Vector3, radius: number, duration: n
 	ring.Shape = Enum.PartType.Cylinder
 	ring.Anchored = true
 	ring.CanCollide = false
-	ring.Material = Enum.Material.Neon
+	ring.Material = Enum.Material.SmoothPlastic
 	ring.Color = color
 	ring.Transparency = 0.45
 	ring.Size = Vector3.new(0.22, radius * 2, radius * 2)
@@ -114,15 +171,15 @@ local function spawnTelegraphRing(position: Vector3, radius: number, duration: n
 	end)
 
 	if cue == "Unblockable" then
-		-- Double-layered crimson ring + rising warning pillar
+		-- Double-layered crimson ring (matte SmoothPlastic, RGB <= 217)
 		local outer = Instance.new("Part")
 		outer.Name = "TelegraphRingOuter"
 		outer.Shape = Enum.PartType.Cylinder
 		outer.Anchored = true
 		outer.CanCollide = false
-		outer.Material = Enum.Material.Neon
-		outer.Color = Color3.fromRGB(255, 20, 42)
-		outer.Transparency = 0.65
+		outer.Material = Enum.Material.SmoothPlastic
+		outer.Color = Color3.fromRGB(217, 28, 44)
+		outer.Transparency = 0.62
 		outer.Size = Vector3.new(0.16, radius * 2.28, radius * 2.28)
 		outer.CFrame = ring.CFrame
 		outer.Parent = enemyFolder
@@ -144,9 +201,9 @@ local function spawnLineTelegraph(origin: Vector3, dir: Vector3, width: number, 
 	rect.Name = "TelegraphLine"
 	rect.Anchored = true
 	rect.CanCollide = false
-	rect.Material = Enum.Material.Neon
+	rect.Material = Enum.Material.SmoothPlastic
 	rect.Color = color
-	rect.Transparency = 0.48
+	rect.Transparency = 0.46
 	rect.Size = Vector3.new(width, 0.22, length)
 	local center = origin + flatDir * (length * 0.5)
 	rect.CFrame = CFrame.lookAt(Vector3.new(center.X, math.max(1.6, origin.Y - 2.6), center.Z), Vector3.new(center.X + flatDir.X, math.max(1.6, origin.Y - 2.6), center.Z + flatDir.Z))
@@ -181,6 +238,7 @@ function EnemyAIServer.fireCombatFeedbackNearby(
 			end
 		end
 	end
+	table.clear(sent)
 end
 
 local function broadcastBossState(enemy: EnemyInstance?)
@@ -295,9 +353,10 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 		cleanupEnemyPath(enemy)
 		if enemy.isBoss then
 			broadcastBossState(nil)
+			pushBossAliveToMapBoard(enemy.islandIndex, false)
 			Remotes.getEvent("ServerTicker"):FireAllClients({
 				text = string.format("[BOSS SLAIN] %s defeated %s!", attacker.Name, enemy.name),
-				color = Color3.fromRGB(255, 206, 72),
+				color = Color3.fromRGB(217, 186, 72),
 			})
 		end
 
@@ -336,17 +395,17 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 						end
 					end
 
-					-- CP3B 0.5x Boss Accessory Drop (Hard Pity + A1 Duplicate Auto-Salvage) & Sealed Relic Drop (Hard Pity = 8)
+					-- 0.5x Boss Accessory Drop (Hard Pity + Duplicate Auto-Salvage) & Bound Relic Drop (Hard Pity = 8)
 					if enemy.isBoss and (share >= 0.10 or player == attacker) then
 						local session = PlayerDataService.getSession(player)
 						if session then
 							local p = session.profile :: any
 							p.ownedAccessories = p.ownedAccessories or {}
 							p.bossAccessoryPity = p.bossAccessoryPity or {}
-							p.ownedArtifacts = p.ownedArtifacts or {}
-							p.sealedRelicPity = p.sealedRelicPity or {}
+							p.ownedRelics = p.ownedRelics or {}
+							p.boundRelicPity = p.boundRelicPity or {}
 
-							-- 1) 60 Boss Wearable Accessories (e.g. #20 drops both Amon & Adam entries)
+							-- 1) 60 Boss Wearable Accessories (e.g. #20 drops both capstone entries)
 							local bossAccList = BossAccessoryRegistry.getForFirstSeaIsland(enemy.islandIndex)
 							for _, bAcc in ipairs(bossAccList) do
 								local pityVal = (p.bossAccessoryPity[bAcc.id] or 0) + 1
@@ -373,17 +432,17 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 								end
 							end
 
-							-- 2) 12 Grade 2/1/0 Boss-Drop Sealed Relics (Hard Pity = 8 Kills)
-							local bossRelics = SealedRelicRegistry.getForBossIsland(enemy.islandIndex)
+							-- 2) 12 Grade 2/1/0 Boss-Drop Bound Relics (Hard Pity = 8 Kills)
+							local bossRelics = BoundRelicRegistry.getForBossIsland(enemy.islandIndex)
 							for _, rel in ipairs(bossRelics) do
-								local rPity = (p.sealedRelicPity[rel.id] or 0) + 1
+								local rPity = (p.boundRelicPity[rel.id] or 0) + 1
 								local rHit = (rPity >= rel.hardPityKills) or (math.random() <= rel.dropChance)
 								if rHit then
-									p.sealedRelicPity[rel.id] = 0
-									if not p.ownedArtifacts[rel.id] then
-										p.ownedArtifacts[rel.id] = true
+									p.boundRelicPity[rel.id] = 0
+									if not p.ownedRelics[rel.id] then
+										p.ownedRelics[rel.id] = true
 										session.dirty = true
-										PlayerDataService.notify(player, string.format("SEALED RELIC DROP: [%s] %s!", rel.grade, rel.name), rel.accentColor)
+										PlayerDataService.notify(player, string.format("BOUND RELIC DROP: [%s] %s!", rel.grade, rel.name), rel.accentColor)
 									else
 										p.tarots = (p.tarots or 0) + 75
 										TelemetryService.logEconomy(player, "Source", "Tarots", 75, p.tarots, "Gameplay", "salvage_" .. rel.id)
@@ -392,7 +451,7 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 									end
 									PlayerDataService.syncClient(player)
 								else
-									p.sealedRelicPity[rel.id] = rPity
+									p.boundRelicPity[rel.id] = rPity
 									session.dirty = true
 								end
 							end
@@ -402,7 +461,7 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 					PlayerDataService.notify(
 						player,
 						string.format("Boss credit requires >= %d%% dmg (yours: %.1f%%).", math.floor(CombatConfig.BOSS_CREDIT_MIN_SHARE * 100), share * 100),
-						Color3.fromRGB(255, 168, 92)
+						Color3.fromRGB(217, 158, 92)
 					)
 				end
 			end
@@ -412,6 +471,8 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 		local isBoss = enemy.isBoss
 		local home = enemy.homePos
 		activeEnemies[enemy.model] = nil
+		frozenUntilByEnemy[enemy.model] = nil
+		table.clear(enemy.contributors)
 		task.delay(1.6, function()
 			if enemy.model and enemy.model.Parent then enemy.model:Destroy() end
 		end)
@@ -433,7 +494,7 @@ local function applyEnemyStrike(enemy: EnemyInstance, strikePos: Vector3, radius
 		kind = "ImpactBurst",
 		position = strikePos,
 		radius = radius,
-		color = if isUnblockable then UNBLOCKABLE_COLOR elseif enemy.isBoss then PARRYABLE_COLOR else Color3.fromRGB(235, 62, 68),
+		color = if isUnblockable then UNBLOCKABLE_COLOR elseif enemy.isBoss then PARRYABLE_COLOR else Color3.fromRGB(217, 62, 68),
 		telegraphCue = cue,
 	})
 
@@ -447,59 +508,79 @@ local function applyEnemyStrike(enemy: EnemyInstance, strikePos: Vector3, radius
 			local dist = (Vector3.new(hrp.Position.X, strikePos.Y, hrp.Position.Z) - strikePos).Magnitude
 			if dist <= radius then
 				local sAny = session :: any
+				local pAny = session.profile :: any
 				local derived = StatConfig.computeDerived(session.profile.stats)
-				local activeFruit = if session.profile.activeDevilFruitId then DevilFruitRegistry.get(session.profile.activeDevilFruitId) else nil
+				local activeHerb = if pAny.activeHerbId then SpiritHerbRegistry.get(pAny.activeHerbId) else nil
 
-				-- Compute Logia Bar max (10 base, scales up to 20 via Haki stage & Fruit mastery)
-				local logiaMax = CombatConfig.LOGIA_BAR_MAX
-				if activeFruit and activeFruit.family == "Logia" then
-					local fMastery = session.profile.masteryArchive["fruit:" .. activeFruit.id] or 1
-					logiaMax = math.min(
-						CombatConfig.LOGIA_BAR_MAX_SCALED,
-						CombatConfig.LOGIA_BAR_MAX + session.profile.busoHakiStage + math.min(5, math.floor(fMastery / 80))
+				-- Compute Elemental Guard Bar max (10 base, scales up to 20 via Aura stage & Herb mastery)
+				local elemMax = CombatConfig.ELEMENTAL_BAR_MAX or 10
+				if activeHerb and activeHerb.family == "Elemental" then
+					local hMastery = session.profile.masteryArchive["herb:" .. activeHerb.id] or 1
+					elemMax = math.min(
+						CombatConfig.ELEMENTAL_BAR_MAX_SCALED or 20,
+						elemMax + (pAny.auraStage or 0) + math.min(5, math.floor(hMastery / 80))
 					)
-					if typeof(sAny.logiaBar) ~= "number" then
-						sAny.logiaBar = logiaMax
+					if typeof(sAny.elementalBar) ~= "number" then
+						sAny.elementalBar = elemMax
 					end
-					sAny.logiaBarMax = logiaMax
+					sAny.elementalBarMax = elemMax
 				end
 
 				local inParryWhiff = now < (sAny.parryWhiffUntil or 0)
-				local inKenTrick = session.instinctActive and not isUnblockable and (now - (sAny.instinctToggledOnAt or -10)) <= CombatConfig.KEN_TRICK_GRACE_SEC
+				local graceSec = CombatConfig.FORESIGHT_TRICK_GRACE_SEC or 0.18
+				local inQuickSense = session.foresightActive and not isUnblockable and (now - (sAny.foresightToggledOnAt or -10)) <= graceSec
 
-				-- 1. Logia Elemental Reflex Charge Bar (10-20 charges vs non-Haki mobs; Bosses always pierce!)
-				if activeFruit and activeFruit.family == "Logia" and not enemy.hasAutoHaki and session.profile.level >= enemy.level and (sAny.logiaBar or 0) >= 1 and now >= (session.stunUntil or 0) then
-					sAny.logiaBar = math.max(0, (sAny.logiaBar or 1) - 1)
-					sAny.logiaLastChipTime = now
-					PlayerDataService.notify(player, string.format("ELEMENTAL REFLEX! (%d/%d %s)", sAny.logiaBar, logiaMax, activeFruit.name), activeFruit.color)
+				-- 1. Elemental Reflex Charge Bar (10-20 charges vs non-Aura mobs; Bosses always pierce)
+				if activeHerb and activeHerb.family == "Elemental" and not enemy.hasAutoAura and session.profile.level >= enemy.level and (sAny.elementalBar or 0) >= 1 and now >= (session.stunUntil or 0) then
+					sAny.elementalBar = math.max(0, (sAny.elementalBar or 1) - 1)
+					sAny.elementalLastChipTime = now
+					PlayerDataService.notify(player, string.format("ELEMENTAL REFLEX! (%d/%d %s)", sAny.elementalBar, elemMax, activeHerb.name), activeHerb.color)
 					EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = hrp.Position }, { player })
 				-- 2. Dash i-Frames (Q) ALWAYS dodge both Parryable and Unblockable
 				elseif now <= session.iframeUntil then
-					PlayerDataService.notify(player, "PERFECT DODGE!", Color3.fromRGB(98, 232, 255))
+					PlayerDataService.notify(player, "PERFECT DODGE!", Color3.fromRGB(98, 214, 217))
 					EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = hrp.Position }, { player })
-				-- 3. Observation Haki Instinct Auto-Dodge (with 0.18s Ken-Trick grace on toggle-ON; Unblockable breaks & locks 4s!)
-				elseif session.instinctActive and (session.instinctDodges > 0 or inKenTrick) then
-					if isUnblockable then
-						session.instinctActive = false
-						session.instinctDodges = 0
-						sAny.instinctLockedUntil = now + 4.0
-						player:SetAttribute("InstinctActive", false)
-						PlayerDataService.notify(player, "INSTINCT BROKEN! (UNBLOCKABLE · 4s lock)", UNBLOCKABLE_COLOR)
-						hum:TakeDamage(math.max(1, math.floor(damage * 0.85)))
-						PlayerDataService.syncClient(player)
-					elseif inKenTrick then
-						PlayerDataService.notify(player, "KEN-TRICK GRACE!", Color3.fromRGB(128, 240, 255))
+				else
+					-- 3. Foresight Auto-Dodge (smooth 6.0s regen & 3.5s break lock on guard-breakers)
+					local foresightHandled = false
+				if session.foresightActive and (session.foresightDodges > 0 or inQuickSense or isUnblockable) then
+					local eqAgg = EquipmentStatAggregator.recalculate(session.profile, nil)
+					local maxD = CombatConfig.INSTINCT_MAX_DODGES + eqAgg.bonusInstinctDodges
+					if not sAny.foresightState then
+						sAny.foresightState = EquipmentStatAggregator.initForesightState(maxD)
+					end
+					local fs = sAny.foresightState :: EquipmentStatAggregator.ForesightState
+					fs.maxDodges = maxD
+					fs.dodges = math.min(maxD, session.foresightDodges)
+					if inQuickSense and not isUnblockable then
+						foresightHandled = true
+						PlayerDataService.notify(player, "FORESIGHT GRACE!", Color3.fromRGB(128, 217, 217))
 						EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = hrp.Position }, { player })
 					else
-						session.instinctDodges -= 1
-						sAny.lastInstinctDodgeTime = now
-						local eqAgg = EquipmentStatAggregator.recalculate(session.profile, nil)
-						local maxD = CombatConfig.INSTINCT_MAX_DODGES + eqAgg.bonusInstinctDodges
-						PlayerDataService.notify(player, string.format("INSTINCT DODGE! (%d/%d left)", session.instinctDodges, maxD), Color3.fromRGB(128, 224, 255))
-						PlayerDataService.syncClient(player)
+						local dodged, brokeForesight = EquipmentStatAggregator.tryAutoDodge(fs, isUnblockable, now)
+						session.foresightDodges = fs.dodges
+						if brokeForesight then
+							foresightHandled = true
+							session.foresightActive = false
+							sAny.foresightLockedUntil = fs.brokenUntil
+							player:SetAttribute("InstinctActive", false)
+							PlayerDataService.notify(player, "FORESIGHT BROKEN! (GUARD-BREAK · 3.5s lock)", UNBLOCKABLE_COLOR)
+							hum:TakeDamage(math.max(1, math.floor(damage * 0.85)))
+							PlayerDataService.syncClient(player)
+						elseif dodged then
+							foresightHandled = true
+							sAny.lastForesightDodgeTime = now
+							PlayerDataService.notify(player, string.format("FORESIGHT DODGE! (%d/%d left)", fs.dodges, maxD), Color3.fromRGB(128, 206, 217))
+							EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = hrp.Position }, { player })
+							PlayerDataService.syncClient(player)
+						end
 					end
+				end
+				if foresightHandled then
+					continue
+				end
 				-- 4. Critical Parry (R) — 0.28s active window, only valid against Parryable cues and outside ParryWhiff
-				elseif not isUnblockable and not inParryWhiff and now <= session.parryUntil then
+				if not isUnblockable and not inParryWhiff and now <= session.parryUntil then
 					session.parryUntil = 0
 					sAny.parryWhiffUntil = 0
 					local cdMod = script.Parent and script.Parent:FindFirstChild("AbilityCooldownService")
@@ -543,13 +624,14 @@ local function applyEnemyStrike(enemy: EnemyInstance, strikePos: Vector3, radius
 					else
 						local chipDmg = math.max(1, math.floor(damage * 0.10 + 0.5))
 						hum:TakeDamage(chipDmg)
-						PlayerDataService.notify(player, string.format("BLOCKED (%d/%d posture)", math.floor(sAny.posture), CombatConfig.HOLD_BLOCK_POSTURE_MAX), Color3.fromRGB(204, 224, 245))
+						PlayerDataService.notify(player, string.format("BLOCKED (%d/%d posture)", math.floor(sAny.posture), CombatConfig.HOLD_BLOCK_POSTURE_MAX), Color3.fromRGB(204, 212, 217))
 					end
 					PlayerDataService.syncClient(player)
-				-- 6. Normal Hit (Boss Auto-Haki pierces Logia bar!)
+				-- 6. Normal Hit (Boss Auto-Aura pierces Elemental bar!)
 				else
 					local passiveDef = AccessoriesAndPassives.getPassive((session.profile :: any).activePassiveId)
-					local dr = if session.busoActive then (CombatConfig.AURA_BASE_DR + derived.hakiCoatingBonus * 0.5) else 0
+					local auraBonus = (derived :: any).auraCoatingBonus or 0
+					local dr = if sAny.auraActive then (CombatConfig.AURA_BASE_DR + auraBonus * 0.5) else 0
 					if passiveDef and typeof(passiveDef.drBonus) == "number" then
 						dr += passiveDef.drBonus
 					end
@@ -583,7 +665,7 @@ local function applyEnemyStrike(enemy: EnemyInstance, strikePos: Vector3, radius
 							duration = CombatConfig.BUFFERED_STUN_SEC,
 							reason = "ComboCap",
 						}, { player })
-						PlayerDataService.notify(player, "STUN CAP — BUFFERED COUNTER READY (1.75s)!", Color3.fromRGB(0, 229, 255))
+						PlayerDataService.notify(player, "STUN CAP — BUFFERED COUNTER READY (1.75s)!", Color3.fromRGB(0, 212, 217))
 					elseif enemy.isBoss and isUnblockable then
 						local stunDur = 0.45 * stunMult * derived.debuffDurationMult
 						if stunDur > 0.05 then
@@ -596,6 +678,7 @@ local function applyEnemyStrike(enemy: EnemyInstance, strikePos: Vector3, radius
 						enemy.humanoid.Health = math.min(enemy.maxHp, enemy.humanoid.Health + healAmt)
 						broadcastBossState(enemy)
 					end
+				end
 				end
 			end
 		end
@@ -680,10 +763,11 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 	local dir = if flatDelta.Magnitude > 0.1 then flatDelta.Unit else enemy.root.CFrame.LookVector
 	local right = Vector3.new(-dir.Z, 0, dir.X)
 	local cue: TelegraphCue = if enemy.phase >= 2 then "Unblockable" else "Parryable"
-	local sigColor = if cue == "Unblockable" then UNBLOCKABLE_COLOR else Color3.fromRGB(168, 128, 255)
+	local sigColor = if cue == "Unblockable" then UNBLOCKABLE_COLOR else Color3.fromRGB(168, 128, 217)
 	local tSec = math.max(0.68, enemy.telegraphDuration)
 
-	if fam == "Trickster" or pw == "Seer of Fog" or pw == "Mirage Dancer" or pw == "Waking Dreamer" then
+	if fam == "Trickster" or pw == "Fog Seer" or pw == "Mirage Dancer" or pw == "Waking Dreamer" then
+		triggerBossAnimClip(enemy, "boss_trickster_blink")
 		-- Twin flanking Mirror Decoy rings
 		local leftPos = targetPos - right * 10
 		local rightPos = targetPos + right * 10
@@ -697,6 +781,7 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 		applyEnemyStrike(enemy, leftPos, 10, enemy.attackDamage * 0.9, "Parryable")
 		applyEnemyStrike(enemy, rightPos, 10, enemy.attackDamage * 0.9, "Parryable")
 	elseif fam == "Umbral" then
+		triggerBossAnimClip(enemy, "boss_umbral_sweep")
 		-- Veil-Step Ambush: shadow reposition behind target before Parryable sweeping strike
 		local ambushPos = targetPos - dir * 8.5
 		if (ambushPos - enemy.homePos).Magnitude <= 80 then
@@ -713,6 +798,7 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 		end
 		applyEnemyStrike(enemy, targetPos, 12.5, enemy.attackDamage * 0.98, "Parryable")
 	elseif fam == "Cataclysm" or pw == "Ash Nomad" or pw == "War Marshal" or pw == "Crimson Lunar" then
+		triggerBossAnimClip(enemy, "boss_cataclysm_charge")
 		-- Ember-Cone Sweep (3-point forward unblockable fan)
 		for i = -1, 1 do
 			local angle = math.rad(i * 28)
@@ -731,6 +817,7 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 		})
 		task.wait(tSec)
 	elseif fam == "Bulwark" or pw == "Forge Savant" or pw == "Dusk Colossus" then
+		triggerBossAnimClip(enemy, "boss_bulwark_slam")
 		-- Iron Bastion Leap-Slam (Parryable for clean R-Parry stagger counterplay)
 		local slamPos = targetPos
 		spawnTelegraphRing(slamPos, 14, tSec, "Parryable", PARRYABLE_COLOR)
@@ -744,6 +831,7 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 		end
 		applyEnemyStrike(enemy, slamPos, 14, enemy.attackDamage * 1.12, "Parryable")
 	elseif fam == "SanguineVerdant" or pw == "Verdant Matron" or pw == "Thorn Penitent" then
+		triggerBossAnimClip(enemy, "boss_verdant_bloom")
 		-- Crimson Briar Snare (outer ring followed by inner ring; un-dodged hits heal Boss 4%)
 		local lockedPos = targetPos
 		spawnTelegraphRing(lockedPos, 15, tSec, "Parryable", Color3.fromRGB(178, 72, 108))
@@ -759,6 +847,7 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 			end
 		end)
 	elseif fam == "Psionic" or pw == "Ivory Scholar" or pw == "Star Magistrate" or pw == "Arcane Hermit" or pw == "Law Arbiter" then
+		triggerBossAnimClip(enemy, "boss_psionic_verdict")
 		-- Astrolabe Beam Cross (perpendicular lines centered on target)
 		spawnLineTelegraph(targetPos - dir * 18, dir, 6.5, 36, tSec, "Unblockable")
 		spawnLineTelegraph(targetPos - right * 18, right, 6.5, 36, tSec, "Unblockable")
@@ -872,14 +961,13 @@ local function resetEnemyOnLeash(enemy: EnemyInstance)
 	enemy.totalDamageDealt = 0
 	enemy.scaledAttackers = 0
 	table.clear(enemy.contributors)
+	frozenUntilByEnemy[enemy.model] = nil
 	if enemy.isBoss then
 		NpcRigBuilder.setBossPhase2Visuals(enemy.model, false)
 		broadcastBossState(nil)
 	end
 	enemy.humanoid:MoveTo(enemy.homePos)
 end
-
-local frozenUntilByEnemy: { [Model]: number } = {}
 
 local function runLoop(enemy: EnemyInstance)
 	task.spawn(function()
@@ -910,17 +998,25 @@ local function runLoop(enemy: EnemyInstance)
 
 			local targetRoot: BasePart? = nil
 			local bestDist = enemy.aggroRange
-			for _, p in ipairs(Players:GetPlayers()) do
-				local char = p.Character
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-				if hum and hrp and hum.Health > 0 then
-					local dHome = (hrp.Position - enemy.homePos).Magnitude
-					if dHome < enemy.aggroRange then
-						local d = (hrp.Position - enemy.root.Position).Magnitude
-						if d < bestDist then
-							bestDist = d
-							targetRoot = hrp
+			local cached = cachedTargets[enemy.model]
+			if cached and (now - cached.updatedAt) <= (TARGET_SCAN_INTERVAL_SEC * 2.5) then
+				if cached.root and cached.root.Parent then
+					targetRoot = cached.root
+					bestDist = cached.dist
+				end
+			else
+				for _, p in ipairs(Players:GetPlayers()) do
+					local char = p.Character
+					local hum = char and char:FindFirstChildOfClass("Humanoid")
+					local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if hum and hrp and hum.Health > 0 then
+						local dHome = (hrp.Position - enemy.homePos).Magnitude
+						if dHome < enemy.aggroRange then
+							local d = (hrp.Position - enemy.root.Position).Magnitude
+							if d < bestDist then
+								bestDist = d
+								targetRoot = hrp
+							end
 						end
 					end
 				end
@@ -982,7 +1078,7 @@ local function runLoop(enemy: EnemyInstance)
 						end
 					else
 						local strikePos = targetRoot.Position
-						spawnTelegraphRing(strikePos, enemy.attackRadius, enemy.telegraphDuration, "Parryable", Color3.fromRGB(235, 52, 62))
+						spawnTelegraphRing(strikePos, enemy.attackRadius, enemy.telegraphDuration, "Parryable", Color3.fromRGB(217, 52, 62))
 						task.wait(enemy.telegraphDuration)
 						if enemy.alive and os.clock() >= enemy.staggeredUntil then
 							applyEnemyStrike(enemy, strikePos, enemy.attackRadius, enemy.attackDamage, "Parryable")
@@ -997,6 +1093,20 @@ local function runLoop(enemy: EnemyInstance)
 			end
 		end
 	end)
+end
+
+local function bindEnemyDestroying(enemy: EnemyInstance)
+	local model = enemy.model
+	if model.Destroying then
+		model.Destroying:Connect(function()
+			enemy.alive = false
+			cleanupEnemyPath(enemy)
+			activeEnemies[model] = nil
+			frozenUntilByEnemy[model] = nil
+			cachedTargets[model] = nil
+			table.clear(enemy.contributors)
+		end)
+	end
 end
 
 function EnemyAIServer.spawnIslandMob(islandIndex: number, pos: Vector3)
@@ -1025,10 +1135,10 @@ function EnemyAIServer.spawnIslandMob(islandIndex: number, pos: Vector3)
 		islandIndex = islandIndex,
 		name = rig.Name,
 		pathwayName = "Unawakened",
-		sequenceNum = MasteryConfig.assertNPCPassSeaLimits(1, false, math.max(7, 9 - math.floor((islandIndex - 1) / 8))),
+		rankNum = MasteryConfig.assertNPCPassSeaLimits(1, false, math.max(7, 9 - math.floor((islandIndex - 1) / 8))),
 		mobTierIndex = math.clamp(1 + ((math.floor(pos.X) + math.floor(pos.Z)) % 4), 1, 4),
 		isBoss = false,
-		hasAutoHaki = false,
+		hasAutoAura = false,
 		model = rig,
 		humanoid = rig:FindFirstChildOfClass("Humanoid") :: Humanoid,
 		root = rig.PrimaryPart :: BasePart,
@@ -1062,6 +1172,7 @@ function EnemyAIServer.spawnIslandMob(islandIndex: number, pos: Vector3)
 		alive = true,
 	}
 	activeEnemies[rig] = enemy
+	bindEnemyDestroying(enemy)
 	runLoop(enemy)
 end
 
@@ -1075,7 +1186,7 @@ function EnemyAIServer.spawnIslandBoss(islandIndex: number, pos: Vector3)
 
 	local rig = NpcRigBuilder.buildRig({
 		name = isl.bossName or ("Island #" .. tostring(islandIndex) .. " Boss"),
-		title = string.format("LV.%d BOSS %s · %s (AUTO-HAKI)", tier.bossLevel, arch.titleBadge, isl.bossPathway or "PATHWAY"),
+		title = string.format("LV.%d BOSS %s · %s (AUTO-AURA)", tier.bossLevel, arch.titleBadge, isl.bossPathway or "PATHWAY"),
 		position = pos,
 		scale = 1.85,
 		maxHp = bossMaxHp,
@@ -1084,7 +1195,7 @@ function EnemyAIServer.spawnIslandBoss(islandIndex: number, pos: Vector3)
 		torsoColor = Color3.fromRGB(32, 24, 42),
 		limbColor = Color3.fromRGB(38, 30, 48),
 		accentColor = arch.accentColor,
-		eyeColor = Color3.fromRGB(255, 112, 48),
+		eyeColor = Color3.fromRGB(217, 112, 48),
 		cloakColor = Color3.fromRGB(68, 22, 34),
 		hasCrown = true,
 		weaponColor = arch.accentColor,
@@ -1095,15 +1206,15 @@ function EnemyAIServer.spawnIslandBoss(islandIndex: number, pos: Vector3)
 	local enemy: EnemyInstance = {
 		islandIndex = islandIndex,
 		name = rig.Name,
-		pathwayName = isl.bossPathway or "Seer of Fog",
+		pathwayName = isl.bossPathway or "Fog Seer",
 		archetypeFamily = arch.family,
 		archetypeBadge = arch.titleBadge,
 		breatherMinSec = arch.breatherMinSec,
 		breatherMaxSec = arch.breatherMaxSec,
-		sequenceNum = MasteryConfig.assertNPCPassSeaLimits(1, true, math.max(6, 8 - math.floor((islandIndex - 1) / 7))),
+		rankNum = MasteryConfig.assertNPCPassSeaLimits(1, true, math.max(6, 8 - math.floor((islandIndex - 1) / 7))),
 		mobTierIndex = 4,
 		isBoss = true,
-		hasAutoHaki = true,
+		hasAutoAura = true,
 		model = rig,
 		humanoid = rig:FindFirstChildOfClass("Humanoid") :: Humanoid,
 		root = rig.PrimaryPart :: BasePart,
@@ -1137,6 +1248,8 @@ function EnemyAIServer.spawnIslandBoss(islandIndex: number, pos: Vector3)
 		alive = true,
 	}
 	activeEnemies[rig] = enemy
+	bindEnemyDestroying(enemy)
+	pushBossAliveToMapBoard(islandIndex, true)
 	runLoop(enemy)
 end
 
@@ -1155,15 +1268,99 @@ local function populateIslandIfNeeded(islandIndex: number)
 	end
 end
 
+local playerRemovingHooked = false
+
 function EnemyAIServer.start()
+	table.clear(activeEnemies)
+	table.clear(spawnedIslands)
+	table.clear(frozenUntilByEnemy)
+	table.clear(cachedTargets)
+
+	pcall(function()
+		ParallelWorkerPool.init()
+	end)
+
+	if not playerRemovingHooked and Players.PlayerRemoving then
+		playerRemovingHooked = true
+		Players.PlayerRemoving:Connect(function(leaving: Player)
+			for _, enemy in pairs(activeEnemies) do
+				enemy.contributors[leaving] = nil
+			end
+		end)
+	end
+
 	local old = Workspace:FindFirstChild("TarosEnemies")
 	if old then old:Destroy() end
 	enemyFolder = Instance.new("Folder")
 	enemyFolder.Name = "TarosEnemies"
 	enemyFolder.Parent = Workspace
 
-	-- Always populate #1 Tethered Docks of Tingen immediately; stream other islands on proximity for 8GB-RAM performance!
+	-- Always populate #1 North Docks immediately; stream other islands on proximity for 8GB-RAM performance.
 	populateIslandIfNeeded(1)
+
+	-- Batched spatial-grid target scanning for 60+ concurrent mobs via ParallelWorkerPool
+	task.spawn(function()
+		while true do
+			task.wait(TARGET_SCAN_INTERVAL_SEC)
+			local mobs: { ParallelWorkerPool.MobScanSpec } = {}
+			local maxRange = 0
+			for model, enemy in pairs(activeEnemies) do
+				if enemy.alive and enemy.root and enemy.root.Parent then
+					local ep = enemy.root.Position
+					local hp = enemy.homePos
+					if enemy.aggroRange > maxRange then
+						maxRange = enemy.aggroRange
+					end
+					table.insert(mobs, {
+						id = model,
+						x = ep.X,
+						y = ep.Y,
+						z = ep.Z,
+						homeX = hp.X,
+						homeY = hp.Y,
+						homeZ = hp.Z,
+						aggroRange = enemy.aggroRange,
+					})
+				end
+			end
+			if #mobs == 0 then
+				continue
+			end
+
+			local playersList: { ParallelWorkerPool.PlayerScanSpec } = {}
+			local rootByPlayer: { [Player]: BasePart } = {}
+			for _, p in ipairs(Players:GetPlayers()) do
+				local char = p.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if hum and hrp and hum.Health > 0 then
+					local pos = hrp.Position
+					rootByPlayer[p] = hrp
+					table.insert(playersList, {
+						id = p,
+						x = pos.X,
+						y = pos.Y,
+						z = pos.Z,
+					})
+				end
+			end
+
+			local scanNow = os.clock()
+			local results = ParallelWorkerPool.runBatchTargetScan(mobs, playersList, math.max(60, maxRange))
+			for _, mob in ipairs(mobs) do
+				local model = mob.id :: Model
+				local res = results[model]
+				local targetPlayer = if res then res.targetId :: Player? else nil
+				local targetRoot = if targetPlayer then rootByPlayer[targetPlayer] else nil
+				cachedTargets[model] = {
+					root = targetRoot,
+					dist = if res then res.dist else mob.aggroRange,
+					updatedAt = scanNow,
+				}
+			end
+		end
+	end)
+
 	task.spawn(function()
 		while true do
 			task.wait(2.0)
@@ -1182,20 +1379,26 @@ end
 
 function EnemyAIServer.purgeNear(center: Vector3, radius: number): number
 	local purged = 0
-	local toClear: { Model } = {}
+	local toClear: { { model: Model, enemy: EnemyInstance } } = {}
 	for model, enemy in pairs(activeEnemies) do
 		if enemy.alive and enemy.root and enemy.root.Parent then
 			if (enemy.root.Position - center).Magnitude <= radius then
 				enemy.alive = false
+				cleanupEnemyPath(enemy)
 				frozenUntilByEnemy[model] = nil
-				table.insert(toClear, model)
+				cachedTargets[model] = nil
+				table.clear(enemy.contributors)
+				table.insert(toClear, { model = model, enemy = enemy })
 			end
 		end
 	end
-	for _, model in ipairs(toClear) do
-		activeEnemies[model] = nil
-		if model.Parent then
-			model:Destroy()
+	for _, item in ipairs(toClear) do
+		activeEnemies[item.model] = nil
+		if item.enemy.isBoss then
+			pushBossAliveToMapBoard(item.enemy.islandIndex, false)
+		end
+		if item.model.Parent then
+			item.model:Destroy()
 		end
 		purged += 1
 	end

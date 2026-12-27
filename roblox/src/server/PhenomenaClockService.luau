@@ -167,14 +167,110 @@ local function resolveHomeIslandForPlayer(player: Player): Islands.IslandDef
 	return (if homeId then Islands.getById(homeId) else nil) or Islands.getByIndex(1)
 end
 
--- Safely evacuate players standing on a closing phenomenon onto a buoyant driftwood raft with a return-home beacon
+local SeaMapBoardService: any = nil
+do
+	local boardMod = script.Parent:FindFirstChild("SeaMapBoardService")
+	if boardMod then
+		local ok, mod = pcall(require, boardMod)
+		if ok then
+			SeaMapBoardService = mod
+		end
+	end
+end
+
+local function pushPhenomenonToMapBoard(islandId: string?, active: boolean, remainingSec: number)
+	if not islandId or islandId == "" then
+		return
+	end
+	if not SeaMapBoardService then
+		local boardMod = script.Parent:FindFirstChild("SeaMapBoardService")
+		if boardMod then
+			local ok, mod = pcall(require, boardMod)
+			if ok then
+				SeaMapBoardService = mod
+			end
+		end
+	end
+	if SeaMapBoardService and type(SeaMapBoardService.setPhenomenonState) == "function" then
+		pcall(SeaMapBoardService.setPhenomenonState, islandId, active, math.max(0, math.floor(remainingSec)))
+	end
+end
+
+local function releaseBoatConstraintsAndWelds(boatModel: Model, seat: Instance?)
+	if seat then
+		for _, child in ipairs(seat:GetChildren()) do
+			if child.Name == "SeatWeld" or child:IsA("Weld") or child:IsA("WeldConstraint") then
+				pcall(function()
+					child:Destroy()
+				end)
+			end
+		end
+	end
+	for _, desc in ipairs(boatModel:GetDescendants()) do
+		if desc:IsA("AlignOrientation") or desc:IsA("BodyGyro") then
+			pcall(function()
+				local descAny: any = desc
+				descAny.Enabled = false
+				desc:Destroy()
+			end)
+		end
+	end
+end
+
+-- Safely evacuate players and seated boat crews from a closing phenomenon.
+-- Seated boat crews are explicitly unseated (releasing AlignOrientation/SeatWeld) and returned to their homeIsland.
 local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 	for _, player in ipairs(Players:GetPlayers()) do
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if hrp then
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hrp and char then
 			local dist = (Vector3.new(hrp.Position.X, 0, hrp.Position.Z) - Vector3.new(phCenter.X, 0, phCenter.Z)).Magnitude
 			if dist <= phRadius + 90 then
+				local homeIsl = resolveHomeIslandForPlayer(player)
+				local homePos = Islands.getHomeSpawnPosition(homeIsl)
+				local seat = hum and hum.SeatPart
+
+				if seat and hum then
+					local boatModel = seat:FindFirstAncestorOfClass("Model")
+					local isRealBoat = boatModel ~= nil and boatModel ~= char
+					if boatModel then
+						releaseBoatConstraintsAndWelds(boatModel, seat)
+					else
+						releaseBoatConstraintsAndWelds(char, seat)
+					end
+					local cargoMod = script.Parent and script.Parent:FindFirstChild("NavalCargoAndScrollService")
+					if cargoMod then
+						local okC, cargoSvc = pcall(require, cargoMod)
+						if okC and cargoSvc and type(cargoSvc.onBoatDestroyedOrRecalled) == "function" then
+							local boatRef: Model? = if isRealBoat then boatModel else nil
+							pcall(cargoSvc.onBoatDestroyedOrRecalled, player.UserId, boatRef, "phenomenon_evacuation")
+							if boatRef then
+								local boatOwnerId = tonumber(boatRef:GetAttribute("OwnerUserId")) or 0
+								if boatOwnerId ~= 0 and boatOwnerId ~= player.UserId then
+									pcall(cargoSvc.onBoatDestroyedOrRecalled, boatOwnerId, boatRef, "phenomenon_evacuation")
+								end
+							end
+						end
+					end
+					hum.Sit = false
+					hum.Jump = true
+					pcall(function()
+						hrp.AssemblyLinearVelocity = Vector3.zero
+						hrp.AssemblyAngularVelocity = Vector3.zero
+					end)
+					char:PivotTo(CFrame.new(homePos + Vector3.new(0, 4, 0)))
+					local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
+					local toast = remotes and remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
+					if toast then
+						toast:FireClient(player, {
+							text = string.format("Phenomenon ended: boat crew safely evacuated to %s!", homeIsl.name),
+							color = Color3.fromRGB(98, 217, 217),
+						})
+					end
+					continue
+				end
+
 				local raft = Instance.new("Part")
 				raft.Name = "EvacuationDriftwoodRaft"
 				raft.Size = Vector3.new(12, 1.2, 12)
@@ -188,9 +284,9 @@ local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 				local beacon = Instance.new("Part")
 				beacon.Name = "RescuePortalBeacon"
 				beacon.Size = Vector3.new(2.2, 6.5, 2.2)
-				beacon.Color = Color3.fromRGB(72, 228, 255)
-				beacon.Material = Enum.Material.Neon
-				beacon.Transparency = 0.25
+				beacon.Color = Color3.fromRGB(72, 198, 217)
+				beacon.Material = Enum.Material.SmoothPlastic
+				beacon.Transparency = 0.2
 				beacon.Anchored = true
 				beacon.CanCollide = false
 				beacon.Position = raft.Position + Vector3.new(0, 3.8, -3.5)
@@ -210,15 +306,15 @@ local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 				prompt.Triggered:Connect(function(triggerPlayer: Player)
 					local tChar = triggerPlayer.Character
 					if not tChar then return end
-					local homeIsl = resolveHomeIslandForPlayer(triggerPlayer)
-					local homePos = Islands.getHomeSpawnPosition(homeIsl)
-					tChar:PivotTo(CFrame.new(homePos + Vector3.new(0, 4, 0)))
+					local tHomeIsl = resolveHomeIslandForPlayer(triggerPlayer)
+					local tHomePos = Islands.getHomeSpawnPosition(tHomeIsl)
+					tChar:PivotTo(CFrame.new(tHomePos + Vector3.new(0, 4, 0)))
 					local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
 					local toast = remotes and remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
 					if toast then
 						toast:FireClient(triggerPlayer, {
-							text = string.format("Evacuated safely to %s!", homeIsl.name),
-							color = Color3.fromRGB(98, 232, 255),
+							text = string.format("Evacuated safely to %s!", tHomeIsl.name),
+							color = Color3.fromRGB(98, 217, 217),
 						})
 					end
 				end)
@@ -249,14 +345,18 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 		activeFolder.Parent = Workspace
 	end
 
-	-- Initialize attributes immediately so WildFruitTreeService / SeaDangerService can read them
+	-- Initialize attributes immediately so WildHerbTreeService / SeaDangerService can read them
 	local initSnap = PhenomenaClockService.getSnapshot()
 	Workspace:SetAttribute("IsFullMoon", initSnap.isFullMoon)
 	Workspace:SetAttribute("MoonPhase", initSnap.moonPhase)
 	lastIsFullMoon = initSnap.isFullMoon
 	updateLunarLighting(initSnap.isFullMoon)
+	if initSnap.activePhenomenonId then
+		pushPhenomenonToMapBoard(initSnap.activePhenomenonId, true, initSnap.secondsRemainingInDay)
+	end
 
 	task.spawn(function()
+		local lastBoardPushAt = 0
 		while true do
 			local elapsed = getElapsed()
 			local dayIndex = math.floor(elapsed / DAY_LENGTH_SEC)
@@ -270,9 +370,9 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 				lastIsFullMoon = snap.isFullMoon
 				updateLunarLighting(snap.isFullMoon)
 				if snap.isFullMoon then
-					broadcastToast("A Full Moon rises over the First Sea... (2.5x Wild Fruit luck & Sea Danger surge)", Color3.fromRGB(168, 212, 255))
+					broadcastToast("A Full Moon rises over the First Sea... (2.5x Wild Spirit Herb luck & Sea Danger surge)", Color3.fromRGB(168, 206, 217))
 				else
-					broadcastToast("The Full Moon fades behind the clouds.", Color3.fromRGB(205, 212, 224))
+					broadcastToast("The Full Moon fades behind the clouds.", Color3.fromRGB(196, 204, 214))
 				end
 			end
 
@@ -282,7 +382,7 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 					warnedPreDespawnDay = dayIndex
 					broadcastToast(
 						string.format("WARNING: %s vanishes in 5 minutes!", snap.activePhenomenonName),
-						Color3.fromRGB(255, 196, 86)
+						Color3.fromRGB(217, 182, 86)
 					)
 				end
 				local nextDaySlot = (snap.daySlot + 1) % CYCLE_DAYS
@@ -297,16 +397,17 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 			end
 
 			if snap.activePhenomenonId ~= currentlyActiveId then
-				-- Vault previous active phenomenon & safely evacuate players
+				-- Vault previous active phenomenon & safely evacuate players and seated boat crews
 				if currentlyActiveId then
+					pushPhenomenonToMapBoard(currentlyActiveId, false, 0)
 					local prevModel = activeFolder:FindFirstChild("Phenomenon_" .. currentlyActiveId)
-					if prevModel then
-						for _, ph in ipairs(Islands.PHENOMENA) do
-							if ph.id == currentlyActiveId then
-								evacuatePhenomenon(ph.center, ph.radius)
-								break
-							end
+					for _, ph in ipairs(Islands.PHENOMENA) do
+						if ph.id == currentlyActiveId then
+							evacuatePhenomenon(ph.center, ph.radius)
+							break
 						end
+					end
+					if prevModel then
 						prevModel.Parent = vaultFolder
 					end
 				end
@@ -318,11 +419,15 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 					if nextModel then
 						nextModel.Parent = activeFolder
 					end
+					pushPhenomenonToMapBoard(currentlyActiveId, true, snap.secondsRemainingInDay)
 				end
 
 				if onPhenomenonChanged then
 					onPhenomenonChanged(snap)
 				end
+			elseif currentlyActiveId and (os.clock() - lastBoardPushAt) >= 15.0 then
+				lastBoardPushAt = os.clock()
+				pushPhenomenonToMapBoard(currentlyActiveId, true, snap.secondsRemainingInDay)
 			end
 
 			task.wait(2.0)

@@ -2,7 +2,7 @@
 -- Unified Client Controller for:
 --   1. Dedicated OverheadTitleGui (BillboardGui, MaxDistance = 140, UIGradient shimmer, Plain-White toggle)
 --   2. Single TextChatService.OnIncomingMessage + OnChatWindowAdded binding (server-authoritative attributes)
---   3. Non-vocal Blox-Fruits-style slide-in TITLE UNLOCKED banner + crystalline-brass chime SFX
+--   3. Non-vocal Sea Action RPG slide-in TITLE UNLOCKED banner + crystalline-brass chime (AudioPlayer -> Wire -> AudioEmitter)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -81,12 +81,17 @@ end
 -- 1. Dedicated OverheadTitleGui above every player's Head (MaxDistance = 140)
 local function updatePlayerOverhead(targetPlayer: Player)
 	local char = targetPlayer.Character
-	if not char then
+	if not char or not char.Parent then
+		overheadShimmers[targetPlayer] = nil
+		return
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
 		overheadShimmers[targetPlayer] = nil
 		return
 	end
 	local head = char:FindFirstChild("Head")
-	if not head or not head:IsA("BasePart") then return end
+	if not head or not head:IsA("BasePart") or not head.Parent then return end
 
 	local titleText = tostring(targetPlayer:GetAttribute("EquippedTitleText") or "")
 	local titleHex = tostring(targetPlayer:GetAttribute("EquippedTitleHex") or "#FFFFFF")
@@ -172,22 +177,43 @@ local function updatePlayerOverhead(targetPlayer: Player)
 end
 
 local function watchPlayer(targetPlayer: Player)
-	targetPlayer.CharacterAdded:Connect(function()
-		task.defer(function()
-			updatePlayerOverhead(targetPlayer)
+	local function bindChar(char: Model)
+		if not char or not char.Parent then
+			return
+		end
+		char.Destroying:Connect(function()
+			if targetPlayer.Character == nil or targetPlayer.Character == char then
+				overheadShimmers[targetPlayer] = nil
+			end
 		end)
+		task.defer(function()
+			if targetPlayer.Parent and char.Parent and targetPlayer.Character == char then
+				updatePlayerOverhead(targetPlayer)
+			end
+		end)
+	end
+
+	targetPlayer.CharacterAdded:Connect(bindChar)
+	targetPlayer.CharacterRemoving:Connect(function()
+		overheadShimmers[targetPlayer] = nil
 	end)
 	targetPlayer:GetAttributeChangedSignal("EquippedTitleText"):Connect(function()
-		updatePlayerOverhead(targetPlayer)
+		if targetPlayer.Parent then
+			updatePlayerOverhead(targetPlayer)
+		end
 	end)
 	targetPlayer:GetAttributeChangedSignal("EquippedTitleHex"):Connect(function()
-		updatePlayerOverhead(targetPlayer)
+		if targetPlayer.Parent then
+			updatePlayerOverhead(targetPlayer)
+		end
 	end)
 	targetPlayer:GetAttributeChangedSignal("EquippedTitleGradientHex"):Connect(function()
-		updatePlayerOverhead(targetPlayer)
+		if targetPlayer.Parent then
+			updatePlayerOverhead(targetPlayer)
+		end
 	end)
-	if targetPlayer.Character then
-		updatePlayerOverhead(targetPlayer)
+	if targetPlayer.Character and targetPlayer.Character.Parent then
+		bindChar(targetPlayer.Character)
 	end
 end
 
@@ -219,7 +245,7 @@ local function initTextChat()
 		return props
 	end
 
-	-- Animated UIGradient shimmer on Mythical / Arch-Sequence chat prefixes (capped at 40-entry ring buffer)
+	-- Animated UIGradient shimmer on Mythical / Rank 0 chat prefixes (capped at 40-entry ring buffer)
 	TextChatService.OnChatWindowAdded = function(message: TextChatMessage): ChatWindowMessageProperties
 		local props = Instance.new("ChatWindowMessageProperties")
 		if message.TextSource then
@@ -247,9 +273,43 @@ local function initTextChat()
 	end
 end
 
--- 3. Non-Vocal Blox-Fruits Slide-In Banner + Crystalline-Brass Chime SFX
+-- 3. Non-Vocal Sea Action RPG Slide-In Banner + Crystalline-Brass Chime (AudioPlayer -> Wire -> AudioEmitter)
 local bannerUiScale: UIScale? = nil
 local bannerScaleHooked = false
+
+local function playUnlockChime()
+	pcall(function()
+		local playerNode: any = Instance.new("AudioPlayer")
+		playerNode.Name = "TitleUnlockChimePlayer"
+		playerNode.AssetId = "rbxassetid://9114222045"
+		playerNode.Volume = 0.45
+		playerNode.Looping = false
+		playerNode.Parent = SoundService
+
+		local emitterNode: any = Instance.new("AudioEmitter")
+		emitterNode.Name = "TitleUnlockChimeEmitter"
+		emitterNode.Parent = SoundService
+
+		local wire: any = Instance.new("Wire")
+		wire.Name = "TitleUnlockChimeWire"
+		wire.SourceInstance = playerNode
+		wire.TargetInstance = emitterNode
+		wire.Parent = SoundService
+
+		local cleaned = false
+		local function cleanup()
+			if cleaned then return end
+			cleaned = true
+			if wire and wire.Parent then wire:Destroy() end
+			if emitterNode and emitterNode.Parent then emitterNode:Destroy() end
+			if playerNode and playerNode.Parent then playerNode:Destroy() end
+		end
+
+		playerNode.Ended:Connect(cleanup)
+		task.delay(4.5, cleanup)
+		playerNode:Play()
+	end)
+end
 
 local function ensureBannerGui(): ScreenGui
 	local lp = Players.LocalPlayer
@@ -350,13 +410,8 @@ local function showUnlockBanner(payload: any)
 		applyBannerShimmer(main, tostring(payload.hex or "#D9B84A"), payload.gradientHex2)
 	end
 
-	-- Non-vocal crystalline chime SFX
-	local sfx = Instance.new("Sound")
-	sfx.SoundId = "rbxassetid://9114222045"
-	sfx.Volume = 0.45
-	sfx.Parent = SoundService
-	sfx:Play()
-	sfx.Ended:Connect(function() sfx:Destroy() end)
+	-- Non-vocal crystalline chime via AudioPlayer -> Wire -> AudioEmitter
+	playUnlockChime()
 
 	TweenService:Create(banner, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 		Position = UDim2.new(targetX, 0, 0, targetY),

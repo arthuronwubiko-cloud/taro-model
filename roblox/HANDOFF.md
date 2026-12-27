@@ -2,17 +2,57 @@
 
 > **Scope:** Strictly the **Roblox Studio (`Luau` / `Rojo`)** game under `roblox/` (**First Sea: `Lv 1–1,850`**, plus forward wiring for Seas 2 & 3).
 > Leave `site/`, `vercel.json`, `lotm_vertical_slice/`, `.agents/`, and `roblox/src/shared/AccessoriesAndPassives.luau` untouched.
+> **Start here first:** Read this file (`roblox/HANDOFF.md`) and [COMMERCIAL_9_8_UPGRADE_PLAN.md](COMMERCIAL_9_8_UPGRADE_PLAN.md).
+
+---
+
+## 0. Current State — `9.8+` Commercial Upgrade Milestones (140 Modules, 13/13 CI Suites)
+
+- **Codebase Scale:** **`140`** `--!strict` `.luau` modules under `roblox/src/` (split monoliths into `src/client/Tabs/*`, `CombatService.luau`, `EconomyAndShopService.luau`, `src/server/World/*`; clean renames `ProfileSchema.luau` & `WildHerbTreeService.luau`; retired `BoundArtifactRegistry.luau`).
+- **Wave 1 Foundations:** 3-layer hybrid R15 `AnimationRegistry` (`28` clips + `HitFrame`/`ParryWindow`/`Footstep` markers) & `AnimationController` (hit-stop + camera impulse); `AudioCatalog` (`64` non-vocal cues + `BootScreen` `PreloadAsync`); `ParallelWorkerPool` (`Actor` + synchronous fallback); `4` `UnreliableRemoteEvent`s (`TurretAimUnreliable`, `LagCompUnreliable`, `CooldownSyncUnreliable`, `VfxPulseUnreliable`); hardened `AdminWhitelist.luau` (`game.CreatorId` auto-Owner + live-server warning when `GROUP_ID == 0` & empty `OWNER_USER_IDS`).
+- **Wave 2 — All 5 Genre-Benchmark Pillars:**
+  1. `MarqueeSetPieceConfig` / `MarqueeSetPieceService` / `MarqueeSetPieceVfx` (`15` marquee powers + `seer_of_fog` decoy swap)
+  2. `MeleeDepthService` + `CombatRecapWidget` (M1 feints, hit-3 uptilt/air-slam, `90ms` clash, `4.0s` death breakdown)
+  3. `NavalCargoAndModsConfig` / `NavalCargoAndScrollService` (cargo crates, `12` compass riddle scrolls, `3` ship mod slots)
+  4. `MoveAwakeningConfig` / `HerbPodAndAwakeningService` / `HeldHerbPodController.client.luau` (3D herb pods, `18` `[Move ★]` awakening trials)
+  5. `ServerFlashpointService` / `SparringAndPresetsService` / `WorldPulseWidget` (`25m` rotating flashpoints, `0`-Aura sparring circles, `3` safe-zone build presets)
+- **Automated CI & Verification (`13/13` Suites):**
+  - GitHub Actions workflow: [`.github/workflows/roblox-ci.yml`](../.github/workflows/roblox-ci.yml) (runs on `push` / `pull_request` touching `roblox/**` or the workflow file, caches `luau` + `luau-compile`, executes `python3 roblox/tests/run_all_tests.py`).
+  - Core runner (`10` suites in `run_all_tests.py`) + Wave 3 standalone verifier suites (`test_power_balance_outliers.py`, `test_economy_montecarlo.py`, `test_studio_soak_diagnostics.py`) = **`13/13` CI suites**.
+- **Multi-Place Rojo Descriptors (`roblox/`):**
+  - `default.project.json` (Sea 1 default), `sea1.project.json` (`TargetSeaId = 1`), `sea2.project.json` (`TargetSeaId = 2`), `sea3.project.json` (`TargetSeaId = 3`), `dev.project.json` (`TargetSeaId = 1`, dev flags enabled).
+  - All 5 descriptors set `StreamingEnabled = true`, `RejectCharacterDeletions = "Enabled"`, and `PlayerScriptsUseInputActionSystem = "Enabled"`. Toolchain pinned in [rokit.toml](rokit.toml) (`rojo`, `selene`, `luau-lsp`).
+
+### Live Roblox Studio Soak Checklist
+- [ ] Sync `rojo serve sea1.project.json` (or `default.project.json` / `dev.project.json`) into Studio and confirm `BootScreen` `PreloadAsync` completes with zero 403/voice asset warnings.
+- [ ] Traverse **`#1 North Docks -> #2 Seagull Lighthouse -> #11 Stone Turtle Isle (`HasMotionRig`) -> #16 Skyfall Trench (`WaterfallClimbVolume`)`**; confirm ground-snapping, `SpawnStreamGuard` recovery, and `Harbor Grapple` (`100 V|`) swing feel.
+- [ ] Inspect **`SeaMapBoard`** (`16x10`, `48 px/stud`) on an **`800x360`** mobile viewport; verify skippable dolly tween, live ally ship dots, and `25m` flashpoint pin.
+- [ ] Verify **`TextChatService`** RichText bold title prefixes, **`CombatRecapWidget`**, **`HeldHerbPod`** Safe-Zone card, **`WorldPulseWidget`** countdowns, and `EndSession` rapid server-hop / `DisconnectGraceService` recovery.
+- [ ] Before live public release: configure `GROUP_ID` / `OWNER_USER_IDS` in `AdminWhitelist.luau` to clear the live boot warning, and follow up on advisories printed by `python3 roblox/tests/test_studio_soak_diagnostics.py`.
+
+#### 1-Click Automated Studio Soak (`dev.project.json` Only)
+1. Start the dev Rojo server: `rojo serve roblox/dev.project.json` (mounts `roblox/dev_tools/StudioSoakRunner.server.luau` and `StudioSoakHUD.client.luau`; zero footprint in `roblox/src/` or production descriptors).
+2. Connect Roblox Studio via Rojo and press **Play**.
+3. Click **`[RUN 1-CLICK STUDIO SOAK]`** in the top-right matte HUD pill (auto-gated to `RunService:IsStudio()` AND `Workspace.DevTestingMode == true`).
+4. Copy the JSON line prefixed with **`[STUDIO_SOAK_RESULT]`** from Studio Output (includes `passed`, `failed`, per-check details, client FPS/`ThermalFpsGovernor` snapshot, viewport resolution, and `avgFrameBudgetNote`).
+
+### Documentation Index (Current vs. Archived Reference)
+- **Active / Read First:** `HANDOFF.md`, [COMMERCIAL_9_8_UPGRADE_PLAN.md](COMMERCIAL_9_8_UPGRADE_PLAN.md), [ROBLOX_FEATURES_LIST.md](ROBLOX_FEATURES_LIST.md), [STUDIO_READINESS.md](STUDIO_READINESS.md).
+- **Archived Reference (historical context only — may describe pre-split module names or superseded counts):**
+  - `ROBLOX_DEEP_RESEARCH_COMPENDIUM.md` — **Archived Reference**
+  - `SANDBOX_AND_VISUAL_AUDIT_REPORT.md` — **Archived Reference**
+  - `ROBLOX_MECHANICS_TEARDOWN.md` — **Archived Reference**
 
 ---
 
 ## 1. Quick-Start Prompt (Copy-Paste Into Your Local Agent)
 
 ```text
-Read roblox/HANDOFF.md first. We are continuing work strictly inside roblox/ (Luau / Rojo).
+Read roblox/HANDOFF.md and roblox/COMMERCIAL_9_8_UPGRADE_PLAN.md first. We are continuing work strictly inside roblox/ (Luau / Rojo).
 Do NOT touch site/, vercel.json, lotm_vertical_slice/, .agents/, or roblox/src/shared/AccessoriesAndPassives.luau.
 Do NOT push to main (vercel.json deploys site/ on main pushes).
-Use my local terminal to run `python3 roblox/tests/run_all_tests.py` first to verify all 8 headless Luau suites pass,
-then help me sync via `rojo serve default.project.json` (in roblox/) and work through the P0 Studio QA & remaining roadmap items.
+Use my local terminal to run `python3 roblox/tests/run_all_tests.py` (plus `test_economy_montecarlo.py` and `test_studio_soak_diagnostics.py`),
+then sync via `rojo serve default.project.json` (in roblox/) and work through the Live Roblox Studio Soak Checklist above.
 ```
 
 ---

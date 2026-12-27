@@ -1,18 +1,18 @@
 --!strict
--- Full 8-Tab Beyonder Discovery Codex (Checkpoint 5D)
+-- Full 8-Tab Explorer Discovery Codex
 -- Tracks: Islands (21), Bosses (20), Accessories (60), Relics (12),
---         Fruits (108), Pathways (30), Ships (14), and Titles (153).
+--         Herbs (108), Pathways (30), Ships (14), and Titles (155).
 -- Claimable Tarot milestones at 25%, 50%, 75%, and 100% overall completion.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
 local BossAccessoryRegistry = require(Shared:WaitForChild("BossAccessoryRegistry"))
-local SealedRelicRegistry = require(Shared:WaitForChild("SealedRelicRegistry"))
+local BoundRelicRegistry = require(Shared:WaitForChild("BoundRelicRegistry"))
 local NavalVesselRegistry = require(Shared:WaitForChild("NavalVesselRegistry"))
 local TitleRegistry = require(Shared:WaitForChild("TitleRegistry"))
-local FruitsFolder = Shared:WaitForChild("Fruits")
-local DevilFruitRegistry = require(FruitsFolder:WaitForChild("DevilFruitRegistry"))
+local HerbsFolder = Shared:WaitForChild("Herbs")
+local SpiritHerbRegistry = require(HerbsFolder:WaitForChild("SpiritHerbRegistry"))
 local PathwaysFolder = Shared:WaitForChild("Pathways")
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 
@@ -46,7 +46,7 @@ DiscoveryCodexConfig.TAB_ORDER = {
 	"Bosses",
 	"Accessories",
 	"Relics",
-	"Fruits",
+	"Herbs",
 	"Pathways",
 	"Ships",
 	"Titles",
@@ -93,27 +93,31 @@ function DiscoveryCodexConfig.computeSummary(profile: any): CodexSummary
 		return BossAccessoryRegistry.get(id) ~= nil
 	end))
 
-	local totalRelics = #SealedRelicRegistry.ALL -- 12
-	local unlockedRelics = math.min(totalRelics, countTrueMap(p.ownedArtifacts, function(id)
-		return SealedRelicRegistry.get(id) ~= nil
+	local totalRelics = #BoundRelicRegistry.ALL -- 12
+	local ownedRelicsMap = if typeof(p.ownedRelics) == "table" then p.ownedRelics else p.ownedArtifacts
+	local unlockedRelics = math.min(totalRelics, countTrueMap(ownedRelicsMap, function(id)
+		return BoundRelicRegistry.get(id) ~= nil
 	end))
 
-	local totalFruits = #(DevilFruitRegistry.PLAYABLE or {}) -- 108
-	local fruitSeen: { [string]: boolean } = {}
-	if typeof(p.discoveredFruits) == "table" then
-		for k, v in pairs(p.discoveredFruits) do
-			if v == true and typeof(k) == "string" then fruitSeen[k] = true end
+	local totalHerbs = #(SpiritHerbRegistry.PLAYABLE or {}) -- 108
+	local herbSeen: { [string]: boolean } = {}
+	local rawDiscovered = if typeof(p.discoveredHerbs) == "table" then p.discoveredHerbs else p.discoveredFruits
+	if typeof(rawDiscovered) == "table" then
+		for k, v in pairs(rawDiscovered) do
+			if v == true and typeof(k) == "string" then herbSeen[k] = true end
 		end
 	end
-	if typeof(p.activeDevilFruitId) == "string" and p.activeDevilFruitId ~= "" and DevilFruitRegistry.get(p.activeDevilFruitId) then
-		fruitSeen[p.activeDevilFruitId] = true
+	local activeHerb = p.activeHerbId
+	if typeof(activeHerb) == "string" and activeHerb ~= "" and SpiritHerbRegistry.get(activeHerb) then
+		herbSeen[activeHerb] = true
 	end
-	if typeof(p.ownedPermFruits) == "table" then
-		for k, v in pairs(p.ownedPermFruits) do
-			if v == true and typeof(k) == "string" and DevilFruitRegistry.get(k) then fruitSeen[k] = true end
+	local ownedPerm = if typeof(p.ownedPermHerbs) == "table" then p.ownedPermHerbs else p.ownedPermFruits
+	if typeof(ownedPerm) == "table" then
+		for k, v in pairs(ownedPerm) do
+			if v == true and typeof(k) == "string" and SpiritHerbRegistry.get(k) then herbSeen[k] = true end
 		end
 	end
-	local unlockedFruits = math.min(totalFruits, countTrueMap(fruitSeen))
+	local unlockedHerbs = math.min(totalHerbs, countTrueMap(herbSeen))
 
 	local totalPathways = #(PathwayRegistry.ALL or {}) -- 30
 	local pathSeen: { [string]: boolean } = {}
@@ -168,8 +172,8 @@ function DiscoveryCodexConfig.computeSummary(profile: any): CodexSummary
 		makeCat("Islands", "Islands", unlockedIslands, totalIslands),
 		makeCat("Bosses", "Bosses", unlockedBosses, totalBosses),
 		makeCat("Accessories", "Boss Accessories", unlockedAcc, totalAcc),
-		makeCat("Relics", "Sealed Relics", unlockedRelics, totalRelics),
-		makeCat("Fruits", "Devil Fruits", unlockedFruits, totalFruits),
+		makeCat("Relics", "Bound Relics", unlockedRelics, totalRelics),
+		makeCat("Herbs", "Spirit Herbs", unlockedHerbs, totalHerbs),
 		makeCat("Pathways", "Pathways", unlockedPathways, totalPathways),
 		makeCat("Ships", "Naval Vessels", unlockedShips, totalShips),
 		makeCat("Titles", "Titles", unlockedTitles, totalTitles),

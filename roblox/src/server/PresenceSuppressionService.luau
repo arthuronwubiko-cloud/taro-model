@@ -1,6 +1,6 @@
 --!strict
--- Same-Pathway Higher-Sequence Presence Suppression Service (135 studs)
--- Acyclic dependencies: requires DevArsenalConfig, SealedArtifactRegistry, and AllyService only.
+-- Same-Pathway Higher-Rank Presence Suppression Service (135 studs)
+-- Acyclic dependencies: requires CooldownCalculator, DevArsenalConfig, BoundRelicRegistry, and AllyService only.
 -- Mutual Allies are 100% immune. Never locks Parry, Dash, or skills.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,7 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CooldownCalculator = require(Shared:WaitForChild("CooldownCalculator"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
-local SealedArtifactRegistry = require(Shared:WaitForChild("SealedArtifactRegistry"))
+local BoundRelicRegistry = require(Shared:WaitForChild("BoundRelicRegistry"))
 local AllyService = require(script.Parent:WaitForChild("AllyService"))
 
 export type SuppressionState = {
@@ -28,6 +28,8 @@ PresenceSuppressionService.GAP1_POSTURE_REGEN_PENALTY = 0.15
 PresenceSuppressionService.GAP2_SPEED_PENALTY = 0.15
 PresenceSuppressionService.GAP2_POSTURE_REGEN_PENALTY = 0.22
 
+local SUPPRESSION_RANGE_SQ = 135 * 135
+
 local INACTIVE_STATE: SuppressionState = {
 	active = false,
 	gap = 0,
@@ -37,22 +39,41 @@ local INACTIVE_STATE: SuppressionState = {
 	sourceName = nil,
 }
 
+@native
+local function toSimdVec(x: number, y: number, z: number): any
+	if vector and type(vector.create) == "function" then
+		return vector.create(x, y, z)
+	end
+	return Vector3.new(x, y, z)
+end
+
+@native
+local function isWithinRange135(origin: any, targetPos: Vector3, rangeSq: number): boolean
+	local ox = origin.x or origin.X or 0
+	local oy = origin.y or origin.Y or 0
+	local oz = origin.z or origin.Z or 0
+	local dx = targetPos.X - ox
+	local dy = targetPos.Y - oy
+	local dz = targetPos.Z - oz
+	return (dx * dx + dy * dy + dz * dz) <= rangeSq
+end
+
 function PresenceSuppressionService.computeSuppressionForPair(
-	sourceSeq: number,
-	targetSeq: number,
+	sourceRank: number,
+	targetRank: number,
 	samePathway: boolean,
 	areMutualAllies: boolean,
-	sourceIsSeq0Enabled: boolean,
+	sourceIsRank0Enabled: boolean,
 	sourcePotencyMult: number?,
 	targetResistMult: number?
 ): (boolean, number, number, number, number)
 	if areMutualAllies then
 		return false, 0, 0, 0, 0
 	end
-	if not sourceIsSeq0Enabled and not samePathway then
+	if not sourceIsRank0Enabled and not samePathway then
 		return false, 0, 0, 0, 0
 	end
-	local gap = targetSeq - sourceSeq
+	local gap = targetRank - sourceRank
 	if gap < 1 then
 		return false, 0, 0, 0, 0
 	end
@@ -73,6 +94,7 @@ function PresenceSuppressionService.computeSuppressionForPair(
 	return true, gap, speedPenalty, postureRegenPenalty, cooldownPenalty
 end
 
+@native
 function PresenceSuppressionService.evaluateForPlayer(player: Player, sessionsByPlayer: { [Player]: any }): SuppressionState
 	local targetSession = sessionsByPlayer[player]
 	if not targetSession or not targetSession.profile then
@@ -84,10 +106,16 @@ function PresenceSuppressionService.evaluateForPlayer(player: Player, sessionsBy
 		return INACTIVE_STATE
 	end
 
-	local tPath = targetSession.profile.activePathwayId
-	local tSeq = tonumber(targetSession.profile.pathwaySequence)
-	local effectiveTargetSeq = tSeq or 9
-	local targetResistMult = SealedArtifactRegistry.getModifiers(targetSession.profile.activeArtifactId).suppressionResistMult
+	local tPos = tHrp.Position
+	local tVec = toSimdVec(tPos.X, tPos.Y, tPos.Z)
+	local range = PresenceSuppressionService.SUPPRESSION_RANGE
+	local rangeSq = if range == 135 then SUPPRESSION_RANGE_SQ else range * range
+
+	local tProfile = targetSession.profile :: any
+	local tPath = tProfile.activePathwayId
+	local tRank = tonumber(tProfile.pathwayRank)
+	local effectiveTargetRank = tRank or 9
+	local targetResistMult = BoundRelicRegistry.getModifiers(tProfile.activeRelicId).suppressionResistMult
 
 	local bestState: SuppressionState = {
 		active = false,
@@ -103,21 +131,22 @@ function PresenceSuppressionService.evaluateForPlayer(player: Player, sessionsBy
 			if not AllyService.areAllies(player, other) then
 				local oChar = other.Character
 				local oHrp = oChar and oChar:FindFirstChild("HumanoidRootPart") :: BasePart?
-				if oHrp and (oHrp.Position - tHrp.Position).Magnitude <= PresenceSuppressionService.SUPPRESSION_RANGE then
-					local oPath = oSession.profile.activePathwayId
-					local oSeq = tonumber(oSession.profile.pathwaySequence)
-					if oSeq ~= nil and oPath ~= nil then
-						local isSeq0Dev = (oSeq == 0 or DevArsenalConfig.isDeveloperPathway(oPath))
-						local sourceIsSeq0Enabled = isSeq0Dev and oSession.devFlags ~= nil and oSession.devFlags.seq0Suppression == true
-						local samePathway = (tPath ~= nil and tSeq ~= nil and tPath == oPath)
-						if samePathway or sourceIsSeq0Enabled then
-							local sourcePotencyMult = SealedArtifactRegistry.getModifiers(oSession.profile.activeArtifactId).suppressionPotencyMult
+				if oHrp and isWithinRange135(tVec, oHrp.Position, rangeSq) then
+					local oProfile = oSession.profile :: any
+					local oPath = oProfile.activePathwayId
+					local oRank = tonumber(oProfile.pathwayRank)
+					if oRank ~= nil and oPath ~= nil then
+						local isRank0Dev = (oRank == 0 or DevArsenalConfig.isDeveloperPathway(oPath))
+						local sourceIsRank0Enabled = isRank0Dev and oSession.devFlags ~= nil and oSession.devFlags.rank0Suppression == true
+						local samePathway = (tPath ~= nil and tRank ~= nil and tPath == oPath)
+						if samePathway or sourceIsRank0Enabled then
+							local sourcePotencyMult = BoundRelicRegistry.getModifiers(oProfile.activeRelicId).suppressionPotencyMult
 							local active, gap, spdPen, posPen, cdPen = PresenceSuppressionService.computeSuppressionForPair(
-								oSeq,
-								effectiveTargetSeq,
+								oRank,
+								effectiveTargetRank,
 								samePathway,
 								false,
-								sourceIsSeq0Enabled,
+								sourceIsRank0Enabled,
 								sourcePotencyMult,
 								targetResistMult
 							)

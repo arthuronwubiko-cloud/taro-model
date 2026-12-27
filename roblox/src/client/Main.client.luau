@@ -1,7 +1,8 @@
 --!strict
 -- Unified First Sea Client Bootstrap:
---   * Boots ChatAndOverheadTitleController (TextChatService + OverheadTitleGui + Banner) & HudAndMenus (4-Slot Blox-Fruits UX)
---   * Wires 1-4 Hotbar, Screen-Tap/LMB M1, Z/X/C/V/F/G Skills, R Parry, Q Dash, Shift Sprint, J/K Haki, M JourneyMap
+--   * Boots ChatAndOverheadTitleController (TextChatService + OverheadTitleGui + Banner) & HudAndMenus (4-Slot Sea Action RPG UX)
+--   * Boots ThermalFpsGovernor (28ms EMA visual tiering) & ProceduralIkHook (R15 IKControl compat hook)
+--   * Wires 1-4 Hotbar, Screen-Tap/LMB M1, Z/X/C/V/F/G Skills, R Parry, Q Dash, Shift Sprint, J/K Aura & Foresight, M JourneyMap
 
 local CollectionService = game:GetService("CollectionService")
 local ContextActionService = game:GetService("ContextActionService")
@@ -20,9 +21,11 @@ local GamepadComfortConfig = require(Shared:WaitForChild("GamepadComfortConfig")
 local TarosInputRegistry = require(Shared:WaitForChild("TarosInputRegistry"))
 local Islands = require(Shared:WaitForChild("Islands"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
-local Fruits = Shared:WaitForChild("Fruits")
-local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
+local Herbs = Shared:WaitForChild("Herbs")
+local SpiritHerbRegistry = require(Herbs:WaitForChild("SpiritHerbRegistry"))
 
+local ThermalFpsGovernor = require(script.Parent:WaitForChild("ThermalFpsGovernor"))
+local ProceduralIkHook = require(script.Parent:WaitForChild("ProceduralIkHook"))
 local VfxController = require(script.Parent:WaitForChild("VfxController"))
 local CooldownHUDController = require(script.Parent:WaitForChild("CooldownHUDController"))
 local HudAndMenus = require(script.Parent:WaitForChild("HudAndMenus"))
@@ -32,6 +35,16 @@ local SocialAndCodexUI = require(script.Parent:WaitForChild("SocialAndCodexUI"))
 local GamepadSmartAssist = require(script.Parent:WaitForChild("GamepadSmartAssist"))
 local EasyGamepadUINavigator = require(script.Parent:WaitForChild("EasyGamepadUINavigator"))
 local EasyGamepadController = require(script.Parent:WaitForChild("EasyGamepadController"))
+local animationControllerRef: any = nil
+do
+	local animMod = script.Parent:FindFirstChild("AnimationController")
+	if animMod then
+		local ok, ctrl = pcall(require, animMod)
+		if ok then
+			animationControllerRef = ctrl
+		end
+	end
+end
 
 local player = Players.LocalPlayer
 local combatEvent = Remotes.getEvent("CombatAction")
@@ -70,6 +83,15 @@ CooldownHUDController.setHapticHandler(function(kind: string)
 		VfxController.playHaptic(kind)
 	end
 end)
+for _, widgetName in ipairs({ "MarqueeSetPieceVfx", "CombatRecapWidget", "WorldPulseWidget" }) do
+	local mod = script.Parent:FindFirstChild(widgetName)
+	if mod then
+		local ok, widget = pcall(require, mod)
+		if ok and type(widget) == "table" and type(widget.init) == "function" then
+			pcall(widget.init)
+		end
+	end
+end
 
 local function setStasisInputSink(active: boolean)
 	if inputContextsFolder then
@@ -152,6 +174,11 @@ local localEquippedSlot = 1
 local grappleControllerRef: any = nil
 
 -- Boot Unified Client Controllers
+ThermalFpsGovernor.init()
+ProceduralIkHook.init()
+if animationControllerRef and type(animationControllerRef.init) == "function" then
+	pcall(animationControllerRef.init)
+end
 ChatAndOverheadTitleController.init()
 HudAndMenus.init()
 NavalTurretHUD.init()
@@ -194,7 +221,9 @@ Remotes.getEvent("StateSync").OnClientEvent:Connect(function(state)
 		if typeof(state.aggregatedEquip) == "table" and typeof(state.aggregatedEquip.fogBlurResist) == "number" then
 			localFogBlurResist = state.aggregatedEquip.fogBlurResist
 		end
-		if typeof(state.instinctActive) == "boolean" then
+		if typeof(state.foresightActive) == "boolean" then
+			localInstinctActive = state.foresightActive
+		elseif typeof(state.instinctActive) == "boolean" then
 			localInstinctActive = state.instinctActive
 		end
 		if typeof(state.activeHotbarSlot) == "number" then
@@ -235,8 +264,8 @@ Remotes.getEvent("StateSync").OnClientEvent:Connect(function(state)
 			if typeof(p.homeIslandId) == "string" then
 				player:SetAttribute("HomeIslandId", p.homeIslandId)
 			end
-			localActiveFruitId = if typeof(p.activeDevilFruitId) == "string" and p.activeDevilFruitId ~= ""
-				then p.activeDevilFruitId
+			localActiveFruitId = if typeof(p.activeHerbId) == "string" and p.activeHerbId ~= ""
+				then p.activeHerbId
 				else nil
 			localActiveStyleId = if typeof(p.activeCombatStyleId) == "string" and p.activeCombatStyleId ~= ""
 				then p.activeCombatStyleId
@@ -311,9 +340,46 @@ Remotes.getEvent("CombatFeedback").OnClientEvent:Connect(function(payload)
 		elseif payload.kind == "BufferRejected" then
 			HudAndMenus.showToast(string.format("[%s] STILL ON COOLDOWN (%.1fs)", tostring(payload.key or "SKILL"), tonumber(payload.remaining) or 0), Color3.fromRGB(214, 72, 76))
 		end
+		if animationControllerRef then
+			if payload.kind == "ParryDeflect" or payload.kind == "Parry" then
+				if type(animationControllerRef.triggerHitStop) == "function" then
+					animationControllerRef.triggerHitStop(0.05)
+				end
+				if type(animationControllerRef.triggerCameraImpulse) == "function" then
+					animationControllerRef.triggerCameraImpulse(Vector3.new(0, 0.35, 1), 0.75)
+				end
+			elseif payload.kind == "GuardBreak" or payload.kind == "PostureBreak" then
+				if type(animationControllerRef.triggerHitStop) == "function" then
+					animationControllerRef.triggerHitStop(0.065)
+				end
+				if type(animationControllerRef.triggerCameraImpulse) == "function" then
+					animationControllerRef.triggerCameraImpulse(Vector3.new(0, -0.5, 1), 1.05)
+				end
+			elseif payload.kind == "BufferedStun" or payload.kind == "PowerBomb" then
+				if type(animationControllerRef.triggerHitStop) == "function" then
+					animationControllerRef.triggerHitStop(0.055)
+				end
+				if type(animationControllerRef.triggerCameraImpulse) == "function" then
+					animationControllerRef.triggerCameraImpulse(Vector3.new(0.25, -0.45, 1), 1.15)
+				end
+			end
+		end
 	end
 	VfxController.handleFeedback(payload)
 end)
+
+-- Unreliable VFX pulse channel (binary buffer dispatched to VfxController.handleVfxPulseBuffer)
+if type((Remotes :: any).getUnreliableEvent) == "function" then
+	local okVfx, vfxUnrel = pcall((Remotes :: any).getUnreliableEvent, "VfxPulseUnreliable")
+	if okVfx and vfxUnrel and vfxUnrel.OnClientEvent then
+		vfxUnrel.OnClientEvent:Connect(function(buf: any)
+			local vc: any = VfxController
+			if vc and type(vc.handleVfxPulseBuffer) == "function" then
+				vc.handleVfxPulseBuffer(buf)
+			end
+		end)
+	end
+end
 
 Remotes.getEvent("OpenStation").OnClientEvent:Connect(function(payload)
 	if typeof(payload) == "table" and typeof(payload.station) == "string" then
@@ -372,7 +438,7 @@ local function performDodgeDash()
 	end)
 end
 
--- Screen-Tap M1 support on Mobile touchscreens (dispatches Tingen Grapple M1 when equipped in Slot 3!)
+-- Screen-Tap M1 support on Mobile touchscreens (dispatches Harbor Grapple M1 when equipped in Slot 3!)
 UserInputService.TouchTapInWorld:Connect(function(_pos, processedByUI)
 	if processedByUI or HudAndMenus.isModalOpen() then return end
 	if localEquippedSlot == 3 and grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped() then
@@ -386,16 +452,16 @@ UserInputService.TouchTapInWorld:Connect(function(_pos, processedByUI)
 	end
 end)
 
-local function hasActiveZoanFruit(): boolean
-	local activeFruitAttr = player:GetAttribute("ActiveDevilFruitId")
-	local activeFruit = if typeof(activeFruitAttr) == "string" and activeFruitAttr ~= ""
-		then activeFruitAttr
+local function hasActiveBeastHerb(): boolean
+	local activeHerbAttr = player:GetAttribute("ActiveHerbId")
+	local activeHerb = if typeof(activeHerbAttr) == "string" and activeHerbAttr ~= ""
+		then activeHerbAttr
 		else localActiveFruitId
-	if typeof(activeFruit) ~= "string" or activeFruit == "" then
+	if typeof(activeHerb) ~= "string" or activeHerb == "" then
 		return false
 	end
-	local fDef = DevilFruitRegistry.get(activeFruit)
-	return fDef ~= nil and fDef.family == "Zoan"
+	local hDef = SpiritHerbRegistry.get(activeHerb)
+	return hDef ~= nil and (hDef.family == "Beast" or hDef.family == "Prime Beast" or hDef.family == "Mythic Beast")
 end
 
 local function activeItemIdForSlot(): string
@@ -421,7 +487,7 @@ EasyGamepadController.init({
 	onSkillBegin = function(key: string, aimPos: Vector3?)
 		local isGrapple = localEquippedSlot == 3
 			and ((grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped())
-				or player:GetAttribute("EquippedWeapon") == "tingen_harbor_grapple")
+				or player:GetAttribute("EquippedWeapon") == "harbor_grapple")
 		if isGrapple and (key == "Z" or key == "X") then
 			if grappleControllerRef and type(grappleControllerRef.triggerMobile) == "function" then
 				grappleControllerRef.triggerMobile(key :: any)
@@ -437,7 +503,7 @@ EasyGamepadController.init({
 	onSkillEnd = function(key: string, aimPos: Vector3?)
 		local isGrapple = localEquippedSlot == 3
 			and ((grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped())
-				or player:GetAttribute("EquippedWeapon") == "tingen_harbor_grapple")
+				or player:GetAttribute("EquippedWeapon") == "harbor_grapple")
 		if isGrapple and (key == "Z" or key == "X") then
 			return
 		end
@@ -483,17 +549,17 @@ EasyGamepadController.init({
 		localEquippedSlot = nextSlot
 		combatEvent:FireServer({ action = "SelectHotbar", slot = nextSlot })
 	end,
-	onToggleBuso = function()
-		VfxController.playFoley("HakiHum")
-		combatEvent:FireServer({ action = "ToggleBuso" })
+	onToggleAura = function()
+		VfxController.playFoley("AuraHum")
+		combatEvent:FireServer({ action = "ToggleAura" })
 	end,
-	onToggleZoan = function()
-		if hasActiveZoanFruit() and CooldownHUDController.canAttemptUse("Footwork_ZoanTransform", nil) then
-			Remotes.getEvent("FeatureAction"):FireServer({ action = "ToggleZoanForm" })
+	onToggleBeastForm = function()
+		if hasActiveBeastHerb() and CooldownHUDController.canAttemptUse("Footwork_BeastTransform", nil) then
+			Remotes.getEvent("FeatureAction"):FireServer({ action = "ToggleBeastForm" })
 		end
 	end,
 	onToggleInstinct = function()
-		VfxController.playFoley("HakiHum")
+		VfxController.playFoley("AuraHum")
 		combatEvent:FireServer({ action = "ToggleInstinct" })
 	end,
 	onRaceActive = function()
@@ -561,7 +627,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	elseif input.KeyCode == Enum.KeyCode.Four then
 		combatEvent:FireServer({ action = "SelectHotbar", slot = 4 })
 
-	-- Combat, HoldBlock (B), Parry (R), Dash (Q), Sprint (Shift), Haki (J/K), Skills (Z-G)
+	-- Combat, HoldBlock (B), Parry (R), Dash (Q), Sprint (Shift), Aura/Foresight (J/K), Skills (Z-G)
 	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 		sprintHeld = true
 		combatEvent:FireServer({ action = "SprintStart" })
@@ -583,13 +649,13 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	elseif input.KeyCode == Enum.KeyCode.Q then
 		performDodgeDash()
 	elseif input.KeyCode == Enum.KeyCode.J then
-		VfxController.playFoley("HakiHum")
-		combatEvent:FireServer({ action = "ToggleBuso" })
+		VfxController.playFoley("AuraHum")
+		combatEvent:FireServer({ action = "ToggleAura" })
 	elseif input.KeyCode == Enum.KeyCode.K then
-		VfxController.playFoley("HakiHum")
+		VfxController.playFoley("AuraHum")
 		combatEvent:FireServer({ action = "ToggleInstinct" })
 	elseif input.KeyCode == Enum.KeyCode.T then
-		-- #6 Flash-Step (Soru / T) toward camera/crosshair direction
+		-- #6 Flash Step (T) toward camera/crosshair direction
 		local stunArg = if os.clock() < localStunUntil then localStunUntil else nil
 		if not CooldownHUDController.canAttemptUse("Footwork_FlashStep", stunArg) then return end
 		local ch = player.Character
@@ -605,7 +671,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		if not CooldownHUDController.canAttemptUse("Footwork_Conqueror", stunArg) then return end
 		Remotes.getEvent("FeatureAction"):FireServer({ action = "ConquerorBurst" })
 	elseif input.KeyCode == Enum.KeyCode.Z then
-		if localEquippedSlot == 3 and ((grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped()) or player:GetAttribute("EquippedWeapon") == "tingen_harbor_grapple") then
+		if localEquippedSlot == 3 and ((grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped()) or player:GetAttribute("EquippedWeapon") == "harbor_grapple") then
 			return
 		end
 		local itemId = if localEquippedSlot == 1 then localActiveStyleId elseif localEquippedSlot == 2 then (localActiveFruitId or "none") elseif localEquippedSlot == 3 then localEquippedWeaponId else localActivePathwayId
@@ -613,7 +679,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		if not CooldownHUDController.canAttemptUse(CooldownConfig.forSlotSkill(localEquippedSlot, itemId, "Z"), stunArg) then return end
 		combatEvent:FireServer({ action = "Skill", key = "Z", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.X then
-		if localEquippedSlot == 3 and ((grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped()) or player:GetAttribute("EquippedWeapon") == "tingen_harbor_grapple") then
+		if localEquippedSlot == 3 and ((grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped()) or player:GetAttribute("EquippedWeapon") == "harbor_grapple") then
 			return
 		end
 		local itemId = if localEquippedSlot == 1 then localActiveStyleId elseif localEquippedSlot == 2 then (localActiveFruitId or "none") elseif localEquippedSlot == 3 then localEquippedWeaponId else localActivePathwayId
@@ -641,27 +707,42 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		if not CooldownHUDController.canAttemptUse(CooldownConfig.forSlotSkill(localEquippedSlot, itemId, "G"), stunArg) then return end
 		combatEvent:FireServer({ action = "Skill", key = "G", targetPos = getCrosshairAimPos(320) })
 	elseif input.KeyCode == Enum.KeyCode.Y then
-		if hasActiveZoanFruit() then
-			if not CooldownHUDController.canAttemptUse("Footwork_ZoanTransform", nil) then return end
-			Remotes.getEvent("FeatureAction"):FireServer({ action = "ToggleZoanForm" })
+		if hasActiveBeastHerb() then
+			if not CooldownHUDController.canAttemptUse("Footwork_BeastTransform", nil) then return end
+			Remotes.getEvent("FeatureAction"):FireServer({ action = "ToggleBeastForm" })
 		end
 	elseif input.KeyCode == Enum.KeyCode.U then
-		-- Sea 2+ Race Active [U] (separate from Desktop Zoan [Y])
+		-- Sea 2+ Race Active [U] (separate from Desktop Beast Form [Y])
 		if not CooldownHUDController.canAttemptUse("Footwork_RaceActive", nil) then return end
 		Remotes.getEvent("FeatureAction"):FireServer({ action = "RaceActive" })
 	end
 end)
 
--- #5 Multi-Jump Air-Walk (Geppo) with Glowing Expanding Air-Step Rings!
+-- #5 Multi-Jump Air Step with Crisp Expanding Air-Step Rings!
 local airJumpsUsed = 0
 local MAX_AIR_JUMPS = 6
 local lastAirJump = 0
-local GEPPO_ENERGY_COST = CombatConfig.GEPPO_ENERGY_COST or 8
+local AIR_STEP_ENERGY_COST = (CombatConfig :: any).AIR_STEP_ENERGY_COST or 8
+local airStepStateConn: RBXScriptConnection? = nil
+local airStepDestroyConn: RBXScriptConnection? = nil
 
-local function bindGeppoReset(char: Model)
-	local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5) :: Humanoid?
-	if not hum then return end
-	hum.StateChanged:Connect(function(_oldState: Enum.HumanoidStateType, newState: Enum.HumanoidStateType)
+local function bindAirStepReset(char: Model?)
+	if airStepStateConn then
+		pcall(function() airStepStateConn:Disconnect() end)
+		airStepStateConn = nil
+	end
+	if airStepDestroyConn then
+		pcall(function() airStepDestroyConn:Disconnect() end)
+		airStepDestroyConn = nil
+	end
+	if not char or not char.Parent then
+		return
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid") or (char:WaitForChild("Humanoid", 5) :: Humanoid?)
+	if not hum or not char.Parent or hum.Health <= 0 then
+		return
+	end
+	airStepStateConn = hum.StateChanged:Connect(function(_oldState: Enum.HumanoidStateType, newState: Enum.HumanoidStateType)
 		if newState == Enum.HumanoidStateType.Landed
 			or newState == Enum.HumanoidStateType.Running
 			or newState == Enum.HumanoidStateType.RunningNoPhysics
@@ -670,19 +751,32 @@ local function bindGeppoReset(char: Model)
 			airJumpsUsed = 0
 		end
 	end)
+	airStepDestroyConn = char.Destroying:Connect(function()
+		if airStepStateConn then
+			pcall(function() airStepStateConn:Disconnect() end)
+			airStepStateConn = nil
+		end
+		airJumpsUsed = 0
+	end)
 end
 
-if player.Character then
-	task.spawn(bindGeppoReset, player.Character)
+if player.Character and player.Character.Parent then
+	task.spawn(bindAirStepReset, player.Character)
 end
-player.CharacterAdded:Connect(bindGeppoReset)
+player.CharacterAdded:Connect(function(newChar: Model)
+	task.defer(function()
+		if newChar and newChar.Parent and player.Character == newChar then
+			bindAirStepReset(newChar)
+		end
+	end)
+end)
 
-local function spawnGeppoRing(pos: Vector3)
+local function spawnAirStepRing(pos: Vector3)
 	local ring = Instance.new("Part")
 	ring.Shape = Enum.PartType.Cylinder
 	ring.Size = Vector3.new(0.18, 3.2, 3.2)
-	ring.Color = Color3.fromRGB(224, 244, 255)
-	ring.Material = Enum.Material.Neon
+	ring.Color = Color3.fromRGB(204, 212, 217)
+	ring.Material = Enum.Material.SmoothPlastic
 	ring.Transparency = 0.25
 	ring.Anchored = true
 	ring.CanCollide = false
@@ -699,24 +793,25 @@ end
 
 UserInputService.JumpRequest:Connect(function()
 	local ch = player.Character
-	local hum = if ch then ch:FindFirstChildOfClass("Humanoid") else nil
-	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
+	if not ch or not ch.Parent then return end
+	local hum = ch:FindFirstChildOfClass("Humanoid")
+	local hrp = ch:FindFirstChild("HumanoidRootPart")
 	if not hum or not hrp or not hrp:IsA("BasePart") or hum.Health <= 0 then return end
-	-- Skip Geppo air-jump while actively flying (Space climbs vertically during flight!)
+	-- Skip Air Step while actively flying (Space climbs vertically during flight!)
 	if player:GetAttribute("IsFlying") == true or ch:GetAttribute("IsFlying") == true then return end
 	local st = hum:GetState()
 	if st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping then
 		if player:GetAttribute("AirJumpUnlocked") ~= true then return end
 		local now = os.clock()
-		if airJumpsUsed < MAX_AIR_JUMPS and (now - lastAirJump) > 0.22 and localEnergy >= GEPPO_ENERGY_COST then
+		if airJumpsUsed < MAX_AIR_JUMPS and (now - lastAirJump) > 0.22 and localEnergy >= AIR_STEP_ENERGY_COST then
 			airJumpsUsed += 1
 			lastAirJump = now
-			localEnergy = math.max(0, localEnergy - GEPPO_ENERGY_COST)
-			combatEvent:FireServer({ action = "Geppo" })
+			localEnergy = math.max(0, localEnergy - AIR_STEP_ENERGY_COST)
+			combatEvent:FireServer({ action = "AirStep" })
 			hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 54, hrp.AssemblyLinearVelocity.Z)
 			hum:ChangeState(Enum.HumanoidStateType.Jumping)
-			VfxController.playFoley("GeppoPop")
-			spawnGeppoRing(hrp.Position)
+			VfxController.playFoley("AirStepPop")
+			spawnAirStepRing(hrp.Position)
 		end
 	elseif st == Enum.HumanoidStateType.Landed or st == Enum.HumanoidStateType.Running then
 		airJumpsUsed = 0
@@ -785,7 +880,7 @@ local swimRipple = Instance.new("Part")
 swimRipple.Name = "SwimRippleRing"
 swimRipple.Shape = Enum.PartType.Cylinder
 swimRipple.Size = Vector3.new(0.08, 4.6, 4.6)
-swimRipple.Color = Color3.fromRGB(186, 232, 255)
+swimRipple.Color = Color3.fromRGB(186, 214, 217)
 swimRipple.Material = Enum.Material.SmoothPlastic
 swimRipple.Transparency = 1
 swimRipple.Anchored = true
@@ -796,11 +891,11 @@ swimRipple.Parent = Workspace
 local isSwimming = false
 local lastWaterJump = 0
 local WATER_WALK_FRUITS: { [string]: Color3 } = {
-	magma = Color3.fromRGB(255, 92, 24),
-	ice = Color3.fromRGB(168, 232, 255),
+	magma = Color3.fromRGB(217, 92, 24),
+	ice = Color3.fromRGB(168, 214, 217),
 	dark = Color3.fromRGB(78, 36, 128),
-	snow = Color3.fromRGB(238, 246, 255),
-	ocean = Color3.fromRGB(36, 182, 255),
+	snow = Color3.fromRGB(212, 215, 217),
+	ocean = Color3.fromRGB(36, 178, 217),
 }
 
 RunService.Heartbeat:Connect(function()
@@ -812,7 +907,7 @@ RunService.Heartbeat:Connect(function()
 		return
 	end
 
-	-- Update Observation Haki (Instinct) shimmer on tagged FakeWalls
+	-- Update Foresight shimmer on tagged FakeWalls
 	if localInstinctActive then
 		VfxController.updateFakeWallShimmer(true)
 	end
@@ -858,9 +953,9 @@ RunService.Heartbeat:Connect(function()
 		end
 	end
 
-	local activeFruitAttr = player:GetAttribute("ActiveDevilFruitId")
-	local activeFruit = if typeof(activeFruitAttr) == "string" and activeFruitAttr ~= "" then activeFruitAttr else localActiveFruitId
-	local isShinmeiFruit = DevArsenalConfig.isDeveloperFruit(activeFruit)
+	local activeHerbAttr = player:GetAttribute("ActiveHerbId")
+	local activeHerb = if typeof(activeHerbAttr) == "string" and activeHerbAttr ~= "" then activeHerbAttr else localActiveFruitId
+	local isShinmeiFruit = DevArsenalConfig.isDeveloperFruit(activeHerb)
 	if player:GetAttribute("FlightPhase") == true and localIsAuthDev then
 		for _, part in ipairs(char:GetDescendants()) do
 			if part:IsA("BasePart") then
@@ -868,27 +963,27 @@ RunService.Heartbeat:Connect(function()
 			end
 		end
 	end
-	local waterWalkCol = if typeof(activeFruit) == "string" then WATER_WALK_FRUITS[activeFruit] else nil
-	local isNonWalkerFruit = (not isShinmeiFruit) and typeof(activeFruit) == "string" and activeFruit ~= "" and waterWalkCol == nil
+	local waterWalkCol = if typeof(activeHerb) == "string" then WATER_WALK_FRUITS[activeHerb] else nil
+	local isNonWalkerHerb = (not isShinmeiFruit) and typeof(activeHerb) == "string" and activeHerb ~= "" and waterWalkCol == nil
 	local inWater = p.Y <= Islands.OCEAN_Y + 0.3
 
 	if inWater then
 		local now = os.clock()
 		if waterWalkCol then
-			-- Passive Water-Walker Devil Fruits (Magma, Ice, Dark, Snow, Ocean) glide cleanly over ocean waves
+			-- Passive Water-Walker Spirit Herbs (Magma, Ice, Dark, Snow, Ocean) glide cleanly over ocean waves
 			isSwimming = false
 			player:SetAttribute("InSeawaterPenalty", false)
 			local targetY = Islands.OCEAN_Y + 2.8
 			local vel = hrp.AssemblyLinearVelocity
 			hrp.AssemblyLinearVelocity = Vector3.new(vel.X, (targetY - p.Y) * 14, vel.Z)
 			swimRipple.Color = waterWalkCol
-			swimRipple.Material = Enum.Material.Neon
+			swimRipple.Material = Enum.Material.SmoothPlastic
 			swimRipple.Transparency = 0.35
 			swimRipple.Size = Vector3.new(0.18, 6.2, 6.2)
 			swimRipple.CFrame = CFrame.new(p.X, Islands.OCEAN_Y + 0.08, p.Z) * CFrame.Angles(0, 0, math.rad(90))
 		else
 			-- Real Swimming Motion: chest-deep buoyancy + Roblox Swimming arm-stroke animation + jump-out hop
-			player:SetAttribute("InSeawaterPenalty", isNonWalkerFruit)
+			player:SetAttribute("InSeawaterPenalty", isNonWalkerHerb)
 			if not isSwimming then
 				isSwimming = true
 				hum:ChangeState(Enum.HumanoidStateType.Swimming)
@@ -897,11 +992,11 @@ RunService.Heartbeat:Connect(function()
 			end
 
 			if hum.Jump and (now - lastWaterJump) > 0.45 then
-				-- Crisp jump out of water onto docks or shores (reduced lift when Devil Fruit weakened by seawater)
+				-- Crisp jump out of water onto docks or shores (reduced lift when Spirit Herb weakened by seawater)
 				lastWaterJump = now
 				isSwimming = false
 				hum:ChangeState(Enum.HumanoidStateType.Jumping)
-				local jumpY = if isNonWalkerFruit then 38 else 48
+				local jumpY = if isNonWalkerHerb then 38 else 48
 				hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, jumpY, hrp.AssemblyLinearVelocity.Z)
 				swimRipple.Transparency = 1
 			else
@@ -909,15 +1004,15 @@ RunService.Heartbeat:Connect(function()
 				local swimBonusAttr = player:GetAttribute("SwimBonus")
 				local swimBonus = if typeof(swimBonusAttr) == "number" then swimBonusAttr else 0
 				local rawSwimSpeed = if moveDir.Magnitude > 0.05 then (24 + swimBonus) else 0
-				-- Devil Fruit non-Water-Walker seawater slowdown (50% swim speed penalty)
-				local swimSpeed = if isNonWalkerFruit then rawSwimSpeed * 0.5 else rawSwimSpeed
-				local bobY = Islands.OCEAN_Y - (if isNonWalkerFruit then 1.85 else 1.35) + math.sin(now * 3.4) * 0.24
+				-- Spirit Herb non-Water-Walker seawater slowdown (50% swim speed penalty)
+				local swimSpeed = if isNonWalkerHerb then rawSwimSpeed * 0.5 else rawSwimSpeed
+				local bobY = Islands.OCEAN_Y - (if isNonWalkerHerb then 1.85 else 1.35) + math.sin(now * 3.4) * 0.24
 				local vy = math.clamp((bobY - p.Y) * 10, -18, 22)
 				hrp.AssemblyLinearVelocity = Vector3.new(moveDir.X * swimSpeed, vy, moveDir.Z * swimSpeed)
 
-				-- Subtle translucent seafoam water-ripple ring on ocean surface (tinted darker blue when DF weakened)
+				-- Subtle translucent seafoam water-ripple ring on ocean surface (tinted darker blue when Spirit Herb weakened)
 				local pulse = 4.2 + math.sin(now * 5.2) * 0.8 + (if swimSpeed > 0 then 0.9 else 0)
-				swimRipple.Color = if isNonWalkerFruit then Color3.fromRGB(92, 136, 188) else Color3.fromRGB(186, 232, 255)
+				swimRipple.Color = if isNonWalkerHerb then Color3.fromRGB(92, 136, 188) else Color3.fromRGB(186, 217, 217)
 				swimRipple.Material = Enum.Material.SmoothPlastic
 				swimRipple.Transparency = 0.68
 				swimRipple.Size = Vector3.new(0.08, pulse, pulse)
@@ -1007,8 +1102,8 @@ end)
 local compassArrow = Instance.new("WedgePart")
 compassArrow.Name = "QuestCompassArrow"
 compassArrow.Size = Vector3.new(1.1, 0.35, 2.2)
-compassArrow.Color = Color3.fromRGB(255, 212, 68)
-compassArrow.Material = Enum.Material.Neon
+compassArrow.Color = Color3.fromRGB(214, 190, 68)
+compassArrow.Material = Enum.Material.SmoothPlastic
 compassArrow.Transparency = 0.25
 compassArrow.Anchored = true
 compassArrow.CanCollide = false
@@ -1044,7 +1139,7 @@ RunService.Heartbeat:Connect(function()
 	if danger ~= lastDangerLevel then
 		lastDangerLevel = danger
 		if danger >= 2 then
-			HudAndMenus.showToast(string.format("SEA DANGER LEVEL %d — Uncharted Waters!", danger), Color3.fromRGB(255, 118, 92))
+			HudAndMenus.showToast(string.format("SEA DANGER LEVEL %d — Uncharted Waters!", danger), Color3.fromRGB(217, 118, 92))
 		end
 	end
 
@@ -1196,7 +1291,7 @@ RunService.Heartbeat:Connect(function()
 		local rotY = t * 0.9
 		table.insert(moveParts, body)
 		table.insert(moveCFs, CFrame.new(basePos + Vector3.new(0, bobY, 0)) * CFrame.Angles(0, rotY, 0))
-		local stem = fruit:FindFirstChild("SwirlStem") :: BasePart?
+		local stem = (fruit:FindFirstChild("HerbStem") or fruit:FindFirstChild("PodStem")) :: BasePart?
 		if stem then
 			table.insert(moveParts, stem)
 			table.insert(moveCFs, CFrame.new(basePos + Vector3.new(0, 1.35 + bobY, 0)) * CFrame.Angles(0, rotY * 1.4, math.rad(10)))
@@ -1492,7 +1587,7 @@ end)
 
 -- =========================================================================
 -- 6. THROTTLED PROCEDURAL MOTOR6D ANIMATOR (< 180 studs, RenderStepped)
---    Animates: AnimatedNpcRig, AnimatedZoanOverlay, AnimatedPathwayAura
+--    Animates: AnimatedNpcRig, AnimatedBeastOverlay, AnimatedPathwayAura
 -- =========================================================================
 local ANIM_MAX_DIST = 180
 local ANIM_MIN_DT = 1 / 60
@@ -1506,7 +1601,7 @@ type CachedMotor = {
 
 type RigAnimEntry = {
 	model: Model,
-	kind: "Npc" | "Zoan" | "Pathway",
+	kind: "Npc" | "Beast" | "Pathway",
 	root: BasePart?,
 	motors: { CachedMotor },
 	phaseOffset: number,
@@ -1555,7 +1650,7 @@ local function findRigRoot(model: Model): BasePart?
 	return firstPart
 end
 
-local function registerAnimatedRig(inst: Instance, kind: "Npc" | "Zoan" | "Pathway")
+local function registerAnimatedRig(inst: Instance, kind: "Npc" | "Beast" | "Pathway")
 	if not inst:IsA("Model") then return end
 	if animatedRigs[inst] then return end
 	local motors: { CachedMotor } = {}
@@ -1573,7 +1668,7 @@ local function registerAnimatedRig(inst: Instance, kind: "Npc" | "Zoan" | "Pathw
 	animatedRigs[inst] = entry
 end
 
-local function bindRigTag(tag: string, kind: "Npc" | "Zoan" | "Pathway")
+local function bindRigTag(tag: string, kind: "Npc" | "Beast" | "Pathway")
 	for _, inst in ipairs(CollectionService:GetTagged(tag)) do
 		registerAnimatedRig(inst, kind)
 	end
@@ -1588,7 +1683,7 @@ local function bindRigTag(tag: string, kind: "Npc" | "Zoan" | "Pathway")
 end
 
 bindRigTag("AnimatedNpcRig", "Npc")
-bindRigTag("AnimatedZoanOverlay", "Zoan")
+bindRigTag("AnimatedBeastOverlay", "Beast")
 bindRigTag("AnimatedPathwayAura", "Pathway")
 
 local animAccum = 0
@@ -1679,7 +1774,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 				end
 			end
 		else
-			-- AnimatedZoanOverlay & AnimatedPathwayAura
+			-- AnimatedBeastOverlay & AnimatedPathwayAura
 			local flapFreq = 4.2 + walkAlpha * 3.4
 			local flapAmp = 0.28 + walkAlpha * 0.22
 			local flap = math.sin(t * flapFreq + ph) * flapAmp

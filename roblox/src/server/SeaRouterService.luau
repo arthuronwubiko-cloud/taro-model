@@ -1,18 +1,20 @@
 --!strict
 -- Cross-Sea Router Service (Place 1 -> Place 2 / Place 3 Horizon)
 -- Uses TeleportService:TeleportAsync exclusively (zero deprecated Teleport / TeleportPartyAsync / TeleportToPlaceAsync).
--- Releases DataStore session lock cleanly before teleporting and tolerates single-place Studio mode safely.
+-- Releases DataStore session lock cleanly under an atomic transaction mutex before teleporting and tolerates single-place Studio mode safely.
 
 local HttpService = game:GetService("HttpService")
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
-local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
+local ProfileSchema = require(Shared:WaitForChild("ProfileSchema"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local RemoteSanitizer = require(Shared:WaitForChild("RemoteSanitizer"))
 
 local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
 
@@ -23,6 +25,29 @@ local GATE_PROXIMITY_STUDS = 140
 local SeaRouterService = {}
 local initialized = false
 local transitMap: MemoryStoreHashMap? = nil
+
+function SeaRouterService.getCurrentSeaId(): number
+	local attr = nil
+	pcall(function()
+		attr = Workspace:GetAttribute("TargetSeaId")
+	end)
+	local parsed = RemoteSanitizer.intRange(attr, 1, 3)
+	if parsed then
+		return parsed
+	end
+	local curPlaceId = 0
+	pcall(function()
+		curPlaceId = game.PlaceId
+	end)
+	if curPlaceId > 0 then
+		for seaId = 1, 3 do
+			if ProfileSchema.getPlaceId(seaId) == curPlaceId then
+				return seaId
+			end
+		end
+	end
+	return 1
+end
 
 do
 	local ok, mapOrErr = pcall(function()
@@ -58,7 +83,7 @@ local function isNearSeaGate(player: Player, targetSeaId: number, alreadyUnlocke
 	return false
 end
 
-local function summarizeChecklist(checklist: { ProfileSchema_v2.EligibilityItem }): string
+local function summarizeChecklist(checklist: { ProfileSchema.EligibilityItem }): string
 	local missing: { string } = {}
 	for _, item in ipairs(checklist) do
 		if not item.met then
@@ -72,211 +97,259 @@ local function summarizeChecklist(checklist: { ProfileSchema_v2.EligibilityItem 
 end
 
 local function handleSeaRouterAction(player: Player, payload: any)
-	if typeof(payload) ~= "table" then
+	if not RemoteSanitizer.checkRateLimit("SeaRouterAction", player.UserId, 3, 2.0) then
 		return
 	end
-	local session = PlayerDataService.getSession(player)
-	if not session then
+	if not RemoteSanitizer.assertSafeTable(payload, 2, 12) then
 		return
 	end
-
-	local action = tostring(payload.action or "")
-	if action == "InspectGate" then
-		local eligible, checklist = ProfileSchema_v2.checkSea2Eligibility(session.profile)
-		if eligible and session.profile.unlockedSeas.sea2 ~= true then
-			session.profile.unlockedSeas.sea2 = true
-			session.dirty = true
-			PlayerDataService.notify(
-				player,
-				"SECOND SEA GATE UNLOCKED! All 4 Astral Ferryman requirements complete.",
-				Color3.fromRGB(98, 242, 162)
-			)
-		elseif eligible then
-			PlayerDataService.notify(
-				player,
-				"Second Sea passage is open. Speak to the Astral Ferryman on #20 to depart.",
-				Color3.fromRGB(102, 232, 248)
-			)
-		else
-			PlayerDataService.notify(
-				player,
-				summarizeChecklist(checklist),
-				Color3.fromRGB(245, 192, 92)
-			)
-		end
-		PlayerDataService.syncClient(player)
+	local action = RemoteSanitizer.cleanString(payload.action, 24)
+	if not action then
 		return
 	end
 
-	if action ~= "TravelToSea" then
-		return
-	end
-
-	local targetSeaId = math.floor(tonumber(payload.targetSeaId) or 2)
-	if targetSeaId ~= 2 and targetSeaId ~= 3 then
-		PlayerDataService.notify(player, "Invalid destination Sea.", Color3.fromRGB(255, 128, 128))
-		return
-	end
-
-	if session.loadFailed then
-		PlayerDataService.notify(
-			player,
-			"Cloud save unavailable (read-only session) — cross-sea travel blocked to protect your data.",
-			Color3.fromRGB(255, 148, 92)
-		)
-		return
-	end
-
-	if os.clock() < (session.combatTagUntil or 0) then
-		local rem = math.ceil((session.combatTagUntil or 0) - os.clock())
-		PlayerDataService.notify(
-			player,
-			string.format("Cannot cross seas while in combat! Wait %ds.", math.max(1, rem)),
-			Color3.fromRGB(255, 128, 128)
-		)
-		return
-	end
-
-	local seaDef = ProfileSchema_v2.getSea(targetSeaId)
-	local alreadyUnlocked = session.profile.unlockedSeas[seaDef.key] == true
-
-	if not isNearSeaGate(player, targetSeaId, alreadyUnlocked) then
-		PlayerDataService.notify(
-			player,
-			"Approach the Astral Ferryman Gate on #20 Sefirah Astral Throne to depart.",
-			Color3.fromRGB(245, 192, 92)
-		)
-		return
-	end
-
-	if targetSeaId == 2 then
-		local eligible, checklist = ProfileSchema_v2.checkSea2Eligibility(session.profile)
-		if not alreadyUnlocked and not eligible then
-			PlayerDataService.notify(player, summarizeChecklist(checklist), Color3.fromRGB(255, 168, 92))
+	RemoteSanitizer.withPlayerTxLock(player.UserId, "SeaRouter_" .. action, function()
+		local session = PlayerDataService.getSession(player)
+		if not session then
 			return
 		end
-		if eligible and not alreadyUnlocked then
-			session.profile.unlockedSeas.sea2 = true
-			session.dirty = true
-			alreadyUnlocked = true
+
+		if action == "InspectGate" then
+			local eligible, checklist = ProfileSchema.checkSea2Eligibility(session.profile)
+			if eligible and session.profile.unlockedSeas.sea2 ~= true then
+				session.profile.unlockedSeas.sea2 = true
+				session.dirty = true
+				PlayerDataService.notify(
+					player,
+					"SECOND SEA GATE UNLOCKED! All 4 Sea Ferryman requirements complete.",
+					Color3.fromRGB(98, 212, 156)
+				)
+			elseif eligible then
+				PlayerDataService.notify(
+					player,
+					"Second Sea passage is open. Speak to the Sea Ferryman on #20 Starlight Throne to depart.",
+					Color3.fromRGB(102, 206, 217)
+				)
+			else
+				PlayerDataService.notify(
+					player,
+					summarizeChecklist(checklist),
+					Color3.fromRGB(217, 178, 86)
+				)
+			end
+			PlayerDataService.syncClient(player)
+			return
 		end
-	elseif targetSeaId == 3 and not alreadyUnlocked then
-		PlayerDataService.notify(
-			player,
-			"Third Sea (Place 3) is sealed until Second Sea completion.",
-			Color3.fromRGB(204, 152, 255)
-		)
-		return
-	end
 
-	-- Create ephemeral 45s transit ticket (never store currency/items inside TeleportData!)
-	local ticketId = ProfileSchema_v2.sanitizeAttributeString(HttpService:GenerateGUID(false))
-	session.profile.transitTicketId = ticketId
-	session.dirty = true
+		if action ~= "TravelToSea" then
+			return
+		end
 
-	if transitMap then
-		local map = transitMap :: MemoryStoreHashMap
-		pcall(function()
-			map:SetAsync(ticketId, {
-				userId = player.UserId,
-				fromSeaId = session.profile.currentSeaId,
-				toSeaId = targetSeaId,
-				issuedAt = os.time(),
-			}, TRANSIT_TTL_SEC)
-		end)
-	end
+		local targetSeaId = RemoteSanitizer.intRange(payload.targetSeaId, 2, 3)
+		if not targetSeaId then
+			PlayerDataService.notify(player, "Invalid destination Sea.", Color3.fromRGB(217, 114, 114))
+			return
+		end
 
-	local targetPlaceId = ProfileSchema_v2.getPlaceId(targetSeaId)
-	if targetPlaceId <= 0 then
-		-- Graceful single-place Studio fallback (no crash when Place 2/3 IDs aren't configured yet)
-		PlayerDataService.savePlayer(player, false)
-		local seaLabel = if targetSeaId == 3 then "Third Sea" else "Second Sea"
-		local placeLabel = if targetSeaId == 3 then "Place 3" else "Place 2"
-		local attrName = if targetSeaId == 3 then "Sea3PlaceId" else "Sea2PlaceId"
-		PlayerDataService.notify(
-			player,
-			string.format("%s passage UNLOCKED! Publish %s & set Workspace attribute '%s' to enable live TeleportAsync.", seaLabel, placeLabel, attrName),
-			Color3.fromRGB(102, 238, 168)
-		)
-		PlayerDataService.syncClient(player)
-		return
-	end
+		if session.loadFailed then
+			PlayerDataService.notify(
+				player,
+				"Cloud save unavailable (read-only session) — cross-sea travel blocked to protect your data.",
+				Color3.fromRGB(217, 140, 86)
+			)
+			return
+		end
 
-	-- Save & release DataStore session lock BEFORE TeleportAsync handoff
-	PlayerDataService.savePlayer(player, true)
+		if os.clock() < (session.combatTagUntil or 0) then
+			local rem = math.ceil((session.combatTagUntil or 0) - os.clock())
+			PlayerDataService.notify(
+				player,
+				string.format("Cannot cross seas while in combat! Wait %ds.", math.max(1, rem)),
+				Color3.fromRGB(217, 114, 114)
+			)
+			return
+		end
 
-	local options = Instance.new("TeleportOptions")
-	options:SetTeleportData({
-		transitTicketId = ticketId,
-		fromSeaId = session.profile.currentSeaId,
-		toSeaId = targetSeaId,
-	})
+		local activeSeaId = SeaRouterService.getCurrentSeaId()
+		if activeSeaId == targetSeaId then
+			PlayerDataService.notify(
+				player,
+				string.format("You are already sailing in Sea %d.", targetSeaId),
+				Color3.fromRGB(102, 206, 217)
+			)
+			return
+		end
 
-	local ok, err = pcall(function()
-		TeleportService:TeleportAsync(targetPlaceId, { player }, options)
-	end)
-	if not ok then
-		warn("[Taros] SeaRouterService TeleportAsync failed for", player.Name, err)
+		local seaDef = ProfileSchema.getSea(targetSeaId)
+		local alreadyUnlocked = session.profile.unlockedSeas[seaDef.key] == true
+
+		if not isNearSeaGate(player, targetSeaId, alreadyUnlocked) then
+			PlayerDataService.notify(
+				player,
+				"Approach the Sea Ferryman Gate on #20 Starlight Throne to depart.",
+				Color3.fromRGB(217, 178, 86)
+			)
+			return
+		end
+
+		if targetSeaId == 2 then
+			local eligible, checklist = ProfileSchema.checkSea2Eligibility(session.profile)
+			if not alreadyUnlocked and not eligible then
+				PlayerDataService.notify(player, summarizeChecklist(checklist), Color3.fromRGB(217, 152, 86))
+				return
+			end
+			if eligible and not alreadyUnlocked then
+				session.profile.unlockedSeas.sea2 = true
+				session.dirty = true
+				alreadyUnlocked = true
+			end
+		elseif targetSeaId == 3 and not alreadyUnlocked then
+			PlayerDataService.notify(
+				player,
+				"Third Sea (Place 3) is sealed until Second Sea completion.",
+				Color3.fromRGB(186, 138, 217)
+			)
+			return
+		end
+
+		-- Create ephemeral 45s transit ticket (never store currency/items inside TeleportData!)
+		local ticketId = ProfileSchema.sanitizeAttributeString(HttpService:GenerateGUID(false))
+		session.profile.transitTicketId = ticketId
 		session.dirty = true
-		PlayerDataService.notify(
-			player,
-			"Cross-sea TeleportAsync failed — please retry at the Astral Ferryman Gate.",
-			Color3.fromRGB(255, 118, 118)
-		)
-	end
+
+		if transitMap then
+			local map = transitMap :: MemoryStoreHashMap
+			pcall(function()
+				map:SetAsync(ticketId, {
+					userId = player.UserId,
+					fromSeaId = activeSeaId,
+					toSeaId = targetSeaId,
+					issuedAt = os.time(),
+				}, TRANSIT_TTL_SEC)
+			end)
+		end
+
+		local targetPlaceId = ProfileSchema.getPlaceId(targetSeaId)
+		if targetPlaceId <= 0 then
+			PlayerDataService.savePlayer(player, false)
+			local seaLabel = if targetSeaId == 3 then "Third Sea" else "Second Sea"
+			local placeLabel = if targetSeaId == 3 then "Place 3" else "Place 2"
+			local attrName = if targetSeaId == 3 then "Sea3PlaceId" else "Sea2PlaceId"
+			PlayerDataService.notify(
+				player,
+				string.format("%s passage UNLOCKED! Publish %s & set Workspace attribute '%s' to enable live TeleportAsync.", seaLabel, placeLabel, attrName),
+				Color3.fromRGB(102, 212, 158)
+			)
+			PlayerDataService.syncClient(player)
+			return
+		end
+
+		-- Tear down marquee set-pieces before cross-sea transit
+		local spMod = script.Parent and script.Parent:FindFirstChild("MarqueeSetPieceService")
+		if spMod then
+			local okSp, spSvc = pcall(require, spMod)
+			if okSp and spSvc and type(spSvc.clearPlayerOnSafeZoneOrTransit) == "function" then
+				pcall(spSvc.clearPlayerOnSafeZoneOrTransit, player.UserId, "transit")
+			end
+		end
+
+		-- Save & release DataStore session lock BEFORE TeleportAsync handoff
+		PlayerDataService.endSessionAndSave(player)
+
+		local options = Instance.new("TeleportOptions")
+		options:SetTeleportData({
+			transitTicketId = ticketId,
+			fromSeaId = activeSeaId,
+			toSeaId = targetSeaId,
+		})
+
+		local ok, err = pcall(function()
+			TeleportService:TeleportAsync(targetPlaceId, { player }, options)
+		end)
+		if not ok then
+			warn("[Taros] SeaRouterService TeleportAsync failed for", player.Name, err)
+			session.dirty = true
+			PlayerDataService.savePlayer(player, false)
+			PlayerDataService.notify(
+				player,
+				"Cross-sea TeleportAsync failed — please retry at the Sea Ferryman Gate.",
+				Color3.fromRGB(217, 108, 108)
+			)
+		end
+	end)
 end
 
 function SeaRouterService.routeToSavedSea(player: Player, targetSeaId: number): (boolean, string, boolean)
-	local seaId = math.floor(tonumber(targetSeaId) or 1)
+	local seaId = RemoteSanitizer.intRange(targetSeaId, 1, 3) or 1
+	local activeSeaId = SeaRouterService.getCurrentSeaId()
+	if seaId == activeSeaId then
+		return false, string.format("Already in Sea %d", seaId), false
+	end
 	if seaId ~= 2 and seaId ~= 3 then
 		return false, "First Sea local spawn", false
 	end
-	local session = PlayerDataService.getSession(player)
-	if not session then
-		return false, "Player session unavailable.", false
-	end
+	local lockedOk, r1, r2, r3 = RemoteSanitizer.withPlayerTxLock(player.UserId, "SeaRouter_AutoRoute", function()
+		local session = PlayerDataService.getSession(player)
+		if not session then
+			return false, "Player session unavailable.", false
+		end
 
-	local ticketId = ProfileSchema_v2.sanitizeAttributeString(HttpService:GenerateGUID(false))
-	session.profile.transitTicketId = ticketId
-	session.dirty = true
-
-	if transitMap then
-		local map = transitMap :: MemoryStoreHashMap
-		pcall(function()
-			map:SetAsync(ticketId, {
-				userId = player.UserId,
-				fromSeaId = session.profile.currentSeaId or 1,
-				toSeaId = seaId,
-				issuedAt = os.time(),
-			}, TRANSIT_TTL_SEC)
-		end)
-	end
-
-	local targetPlaceId = ProfileSchema_v2.getPlaceId(seaId)
-	if targetPlaceId <= 0 then
-		PlayerDataService.savePlayer(player, false)
-		local attrName = if seaId == 3 then "Sea3PlaceId" else "Sea2PlaceId"
-		return false, string.format("Studio Mode: Sea %d PlaceId unpublished (%s == 0) — entering First Sea locally.", seaId, attrName), true
-	end
-
-	PlayerDataService.savePlayer(player, true)
-
-	local options = Instance.new("TeleportOptions")
-	options:SetTeleportData({
-		transitTicketId = ticketId,
-		fromSeaId = session.profile.currentSeaId or 1,
-		toSeaId = seaId,
-	})
-
-	local ok, err = pcall(function()
-		TeleportService:TeleportAsync(targetPlaceId, { player }, options)
-	end)
-	if not ok then
-		warn("[Taros] SeaRouterService routeToSavedSea failed for", player.Name, err)
+		local ticketId = ProfileSchema.sanitizeAttributeString(HttpService:GenerateGUID(false))
+		session.profile.transitTicketId = ticketId
 		session.dirty = true
-		return false, string.format("Cross-sea TeleportAsync to Sea %d failed — entering First Sea locally.", seaId), false
+
+		if transitMap then
+			local map = transitMap :: MemoryStoreHashMap
+			pcall(function()
+				map:SetAsync(ticketId, {
+					userId = player.UserId,
+					fromSeaId = activeSeaId,
+					toSeaId = seaId,
+					issuedAt = os.time(),
+				}, TRANSIT_TTL_SEC)
+			end)
+		end
+
+		local targetPlaceId = ProfileSchema.getPlaceId(seaId)
+		if targetPlaceId <= 0 then
+			PlayerDataService.savePlayer(player, false)
+			local attrName = if seaId == 3 then "Sea3PlaceId" else "Sea2PlaceId"
+			return false, string.format("Studio Mode: Sea %d PlaceId unpublished (%s == 0) — entering First Sea locally.", seaId, attrName), true
+		end
+
+		-- Tear down marquee set-pieces before cross-sea transit
+		local spMod = script.Parent and script.Parent:FindFirstChild("MarqueeSetPieceService")
+		if spMod then
+			local okSp, spSvc = pcall(require, spMod)
+			if okSp and spSvc and type(spSvc.clearPlayerOnSafeZoneOrTransit) == "function" then
+				pcall(spSvc.clearPlayerOnSafeZoneOrTransit, player.UserId, "transit")
+			end
+		end
+
+		PlayerDataService.endSessionAndSave(player)
+
+		local options = Instance.new("TeleportOptions")
+		options:SetTeleportData({
+			transitTicketId = ticketId,
+			fromSeaId = activeSeaId,
+			toSeaId = seaId,
+		})
+
+		local ok, err = pcall(function()
+			TeleportService:TeleportAsync(targetPlaceId, { player }, options)
+		end)
+		if not ok then
+			warn("[Taros] SeaRouterService routeToSavedSea failed for", player.Name, err)
+			session.dirty = true
+			PlayerDataService.savePlayer(player, false)
+			return false, string.format("Cross-sea TeleportAsync to Sea %d failed — entering First Sea locally.", seaId), false
+		end
+		return true, string.format("Routing to Sea %d...", seaId), false
+	end)
+	if not lockedOk then
+		return false, "Sea transfer already in progress.", false
 	end
-	return true, string.format("Routing to Sea %d...", seaId), false
+	return r1 == true, tostring(r2 or ""), r3 == true
 end
 
 function SeaRouterService.init()
@@ -285,8 +358,8 @@ function SeaRouterService.init()
 	end
 	initialized = true
 	Remotes.getEvent("SeaRouterAction").OnServerEvent:Connect(handleSeaRouterAction)
-	Players.PlayerRemoving:Connect(function(_p)
-		-- Transit tickets expire naturally after TRANSIT_TTL_SEC
+	Players.PlayerRemoving:Connect(function(p)
+		RemoteSanitizer.clearPlayer(p.UserId)
 	end)
 end
 

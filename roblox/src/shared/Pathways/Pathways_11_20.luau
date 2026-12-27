@@ -10,8 +10,8 @@ local Pathways_11_20 = {
 		passive = "+15% Max Health & +25% Knockback Resistance",
 		m1Mod = { name = "Titan Poise", desc = "Amber-silver gauntlet glow grants hyper-armor on Power Bomb + +12% guard damage.", guardBonus = 0.12 },
 		duoPathways = { "verdant_matron", "thorn_penitent", "solar_herald", "bound_wraith" },
-		synergyFruits = { "buddha", "mammoth", "brachiosaurus", "elephant", "turtle", "diamond", "castle", "gigant", "biscuit", "shell" },
-		sequences = {
+		synergyFruits = { "golden_giant", "mammoth", "brachiosaurus", "elephant", "turtle", "diamond", "castle", "gigant", "biscuit", "shell" },
+		ranks = {
 			[9] = { title = "Warrior", moves = { Z = "Dawn Shockwave", X = "Bulwark Stomp" } },
 			[8] = { title = "Pugilist", moves = { C = "Hurricane of Light", Z = "Twilight Cannon (Z+)" } },
 			[7] = { title = "Weapon Master", moves = { V = "Bastion of the Giant's Court" } },
@@ -27,12 +27,12 @@ local Pathways_11_20 = {
 		index = 12, id = "calamity_witch", name = "Calamity Witch", archTitle = "The Apocalypse", archTitleId = "t044",
 		hex = { "#3A0CA3", "#A2D2FF", "#ADB5BD", "#F72585" },
 		pbr = { material = "Translucent Blue-Black Glacier Ice & Antique Silver Mirror", metalness = 0.15, roughness = 0.08 },
-		vfx = "Crystalline frost-cobwebs swirling with black-violet negative-core fireballs, shattering mirror triangles.",
+		vfx = "Crystalline frost-cobwebs ribbeding with black-violet negative-core fireballs, shattering mirror triangles.",
 		passive = "Skills Stack Hex Frost/Burn",
 		m1Mod = { name = "Hexbrand", desc = "Alternating frost-blue & black-violet M1 trails apply Frost-Chill (-8% speed) & Black-Ember DoTs.", hexStack = true },
 		duoPathways = { "pale_ferryman", "waking_dreamer" },
-		synergyFruits = { "venom", "gas", "ice", "snow", "chemical", "mushroom", "mochi", "lick" },
-		sequences = {
+		synergyFruits = { "venom", "gas", "frost", "snow", "chemical", "mushroom", "dough", "candy" },
+		ranks = {
 			[9] = { title = "Assassin of Hexes", moves = { Z = "Black-Flame Bolt", X = "Frost-Thread Snare" } },
 			[8] = { title = "Instigator", moves = { C = "Mirror Curse Pop", Z = "Seeking Witchfire (Z+)" } },
 			[7] = { title = "Witch", moves = { V = "Cauldron of Twin Calamities" } },
@@ -52,8 +52,8 @@ local Pathways_11_20 = {
 		passive = "+14% Weapon & Finisher Skill Damage",
 		m1Mod = { name = "Conqueror's Cadence", desc = "Crimson-gold arcs grant flat +14% M1 combo & Power Bomb damage across all slots.", dmgBonus = 0.14 },
 		duoPathways = { "law_arbiter", "forge_savant", "rift_walker" },
-		synergyFruits = { "buddha", "leopard", "allosaurus", "dice", "magma", "fire", "gladiator", "soldier" },
-		sequences = {
+		synergyFruits = { "golden_giant", "leopard", "allosaurus", "dice", "magma", "flame", "gladiator", "soldier" },
+		ranks = {
 			[9] = { title = "Hunter", moves = { Z = "Blazing Iron Spear", X = "Provoking Warcry" } },
 			[8] = { title = "Provoker", moves = { C = "Chain-Fire Volley", Z = "Armor-Piercing Halberd (Z+)" } },
 			[7] = { title = "Pyromaniac Tactician", moves = { V = "Conqueror's Standard" } },
@@ -66,15 +66,15 @@ local Pathways_11_20 = {
 		},
 	},
 	{
-		index = 14, id = "arcane_hermit", name = "Arcane Hermit", archTitle = "Knowledge Emperor", archTitleId = "t046",
+		index = 14, id = "arcane_hermit", name = "Arcane Hermit", archTitle = "Grand Archivist", archTitleId = "t046",
 		hex = { "#5A189A", "#4CC9F0", "#FFE6A7", "#03045E" },
 		pbr = { material = "Illuminated Silk-Parchment & Gold-Leaf Constellation Ink", metalness = 0.95, roughness = 0.18 },
 		vfx = "Connected glowing star-dot constellation Beams, unrolling overhead 3D scrolls, liquid-starlight waterfalls.",
 		passive = "+20% Max Blue Energy & +25% Energy Regen",
 		m1Mod = { name = "Astral Siphon", desc = "Starry cyan trails restore 2.5% Max Blue Energy per M1 hit & drain 1.5% from enemy players.", energySiphon = 0.025 },
 		duoPathways = { "chronos_weaver" },
-		synergyFruits = { "scalpel", "door", "phoenix", "lightning", "soul", "string", "cloud" },
-		sequences = {
+		synergyFruits = { "surge_field", "gate", "phoenix", "lightning", "spirit", "string", "cloud" },
+		ranks = {
 			[9] = { title = "Mystery Pryer", moves = { Z = "Starlight Quill", X = "Spirit-Scroll Barrier" } },
 			[8] = { title = "Scroll Scholar", moves = { C = "Pillar of Starfire", Z = "Constellation Tri-Bolt (Z+)" } },
 			[7] = { title = "Warlock", moves = { V = "Mythic Scroll Reenactment" } },
@@ -83,7 +83,7 @@ local Pathways_11_20 = {
 			[4] = { title = "Mysticologist", moves = { Passive = "Every 4th consecutive skill cast costs zero Blue Energy" } },
 			[3] = { title = "Clairvoyant", moves = { V = "Legend of the Astral Leviathan (V+)", F = "Star-Stream Warp (F+)" } },
 			[2] = { title = "Sage", moves = { G = "Cosmic Library Collapse (G+)" } },
-			[1] = { title = "Knowledge Emperor", moves = { Apex = "Orbiting indigo star-rings; full passive Energy regen mid-cast" } },
+			[1] = { title = "Grand Archivist", moves = { Apex = "Orbiting indigo star-rings; full passive Energy regen mid-cast" } },
 		},
 	},
 	{
@@ -94,8 +94,8 @@ local Pathways_11_20 = {
 		passive = "+18% Parry Window & +15% Weapon/Grapple Skill Damage",
 		m1Mod = { name = "Armor Sunder", desc = "Orange-sparking pneumatic trails add +12% Weapon/Grapple M1 dmg & Power Bomb shreds -10% Def 3s.", dmgBonus = 0.12 },
 		duoPathways = { "war_marshal", "thorn_penitent" },
-		synergyFruits = { "chop", "ice", "light", "diamond", "hard", "magnet", "rust", "shipwright" },
-		sequences = {
+		synergyFruits = { "chop", "frost", "light", "diamond", "hard", "magnet", "rust", "shipwright" },
+		ranks = {
 			[9] = { title = "Savant", moves = { Z = "Rivet Rail-Shot", X = "Counter-Piston Guard" } },
 			[8] = { title = "Archaeologist of Steel", moves = { C = "Clockwork Gatling Drone", Z = "Molten Slag Scattergun (Z+)" } },
 			[7] = { title = "Appraiser of Gears", moves = { V = "Steam-Hammer Foundry" } },
@@ -104,11 +104,11 @@ local Pathways_11_20 = {
 			[4] = { title = "Alchemist of Iron", moves = { Passive = "Successful R Parries shave 2s off all Forge Savant cooldowns" } },
 			[3] = { title = "Arcane Scholar of Steam", moves = { V = "Automated Siege Battery (V+)", F = "Supersonic Valve Burst (F+)" } },
 			[2] = { title = "Illuminator", moves = { G = "Orbital Dyson-Forge Cannon (G+)" } },
-			[1] = { title = "God of Craftsmanship", moves = { Apex = "Halo of golden cogwheels; drones/pistons inherit Busoshoku Haki coating" } },
+			[1] = { title = "God of Craftsmanship", moves = { Apex = "Halo of golden cogwheels; drones/pistons inherit Armoring Aura coating" } },
 		},
 	},
 	{
-		index = 16, id = "fate_spinner", name = "Fate Spinner", archTitle = "Snake of Mercury", archTitleId = "t048",
+		index = 16, id = "fate_spinner", name = "Fate Spinner", archTitle = "Quicksilver Oracle", archTitleId = "t048",
 		hex = { "#E5E7EB", "#9CA3AF", "#FFD166", "#06D6A0" },
 		pbr = { material = "Mirror-Smooth Liquid Quicksilver & Platinum Coins", metalness = 1.00, roughness = 0.04 },
 		vfx = "Beading liquid-mercury droplets, spinning holographic fortune wheels, coin-ping ricochet Beams, jackpot sparks.",
@@ -116,16 +116,16 @@ local Pathways_11_20 = {
 		m1Mod = { name = "Jinxed Strike", desc = "Chrome-silver trails have 15% 1.35x crit proc + add +0.6s to victim's Dash cooldown.", luckyCrit = 0.15 },
 		duoPathways = { "gilded_miser", "seer_of_fog" },
 		synergyFruits = { "straw", "karma", "bullseye", "slip", "chop", "egg", "hatching" },
-		sequences = {
+		ranks = {
 			[9] = { title = "Monster of Luck", moves = { Z = "Mercury Coin Toss", X = "Misfortune Slip" } },
 			[8] = { title = "Robot of Precision", moves = { C = "Wheel of Fortune Spin", Z = "Jackpot Ricochet (Z+)" } },
 			[7] = { title = "Lucky One", moves = { V = "River of Silver Fate" } },
 			[6] = { title = "Calamity Priest", moves = { F = "Quicksilver Surf", X = "Jinxed Backfire (X+)" } },
-			[5] = { title = "Winner", moves = { G = "Ouroboros Wheel of Destiny", C = "Rigged Jackpot (C+)" } },
+			[5] = { title = "Winner", moves = { G = "Silver Loop Wheel of Destiny", C = "Rigged Jackpot (C+)" } },
 			[4] = { title = "Misfortune Mage", moves = { Passive = "Nearby foes suffer unlucky edge-hit grazes (-10% AoE edge dmg)" } },
 			[3] = { title = "Chaoswalker", moves = { V = "Maelstrom of Probability (V+)", F = "Mercury Teleport-Drop (F+)" } },
-			[2] = { title = "Soothsayer", moves = { G = "Serpent of Mercury Descent (G+)" } },
-			[1] = { title = "Snake of Mercury", moves = { Apex = "Chrome infinity-loop halo; lucky crits restore Energy & shower Verit sparks" } },
+			[2] = { title = "Soothsayer", moves = { G = "Quicksilver Oracle Descent (G+)" } },
+			[1] = { title = "Quicksilver Oracle", moves = { Apex = "Chrome infinity-loop halo; lucky crits restore Energy & shower Verit sparks" } },
 		},
 	},
 	{
@@ -136,8 +136,8 @@ local Pathways_11_20 = {
 		passive = "+22% Passive Health Regen",
 		m1Mod = { name = "Leech Spores", desc = "Leaf-and-pollen trails plant spores on Power Bomb healing 4% Max HP over 3s & cutting jump -20%.", healPct = 0.04 },
 		duoPathways = { "dusk_colossus", "crimson_lunar" },
-		synergyFruits = { "woods", "grow_plant", "carnivorous_plant", "phoenix", "heal", "horm", "mushroom" },
-		sequences = {
+		synergyFruits = { "forest", "bloom", "carnivorous_plant", "phoenix", "heal", "horm", "mushroom" },
+		ranks = {
 			[9] = { title = "Planter", moves = { Z = "Briar Whip", X = "Blossom Pulse" } },
 			[8] = { title = "Doctor of Flora", moves = { C = "Strangling Root Eruption", Z = "Twin Razor-Vines (Z+)" } },
 			[7] = { title = "Harvest Priest", moves = { V = "Sanctuary Grove" } },
@@ -157,8 +157,8 @@ local Pathways_11_20 = {
 		passive = "8% Skill Spell-Vamp",
 		m1Mod = { name = "Scarlet Bleed", desc = "Carmine slash arcs stack Bleed; finishing M1 string pops stacks for crimson burst & heal.", bleedPop = true },
 		duoPathways = { "nocturne_veil", "iron_orator", "verdant_matron" },
-		synergyFruits = { "venom", "magma", "soul", "woods", "shadow", "passion", "axolotl", "mochi" },
-		sequences = {
+		synergyFruits = { "venom", "magma", "spirit", "forest", "shadow", "passion", "axolotl", "dough" },
+		ranks = {
 			[9] = { title = "Apothecary of Blood", moves = { Z = "Scarlet Moon-Shard", X = "Lunar Grasp" } },
 			[8] = { title = "Beast Tamer of Night", moves = { C = "Crimson Geyser", Z = "Seeking Blood-Feathers (Z+)" } },
 			[7] = { title = "Vampire Noble", moves = { V = "Full Crimson Moonrise" } },
@@ -178,8 +178,8 @@ local Pathways_11_20 = {
 		passive = "+20% Water-Surface Defense",
 		m1Mod = { name = "Undertow Crush", desc = "Dark-brine trails add +12% M1 dmg on water & inflict Waterlogged (-15% enemy Dash distance 2s).", waterBonus = 0.12 },
 		duoPathways = { "waking_dreamer", "bound_wraith" },
-		synergyFruits = { "magma", "ice", "dark", "snow", "ocean", "fishman", "coral", "axolotl", "bubble" },
-		sequences = {
+		synergyFruits = { "magma", "frost", "darkness", "snow", "ocean", "tidekin", "coral", "axolotl", "bubble" },
+		ranks = {
 			[9] = { title = "Criminal of the Deep", moves = { Z = "Brine Fang", X = "Undertow Drag" } },
 			[8] = { title = "Unwinged Abyssal", moves = { C = "Trench Depth-Charge", Z = "Frenzy Jaws (Z+)" } },
 			[7] = { title = "Serial Lurker", moves = { V = "Maelstrom of the Kraken" } },
@@ -199,8 +199,8 @@ local Pathways_11_20 = {
 		passive = "+25% Slow Resistance & -0.25s Incoming Hitstun",
 		m1Mod = { name = "Cursed Shackle", desc = "Ghost-green chain sparks apply -12% enemy WalkSpeed for 1.5s so combos stick.", slowPct = 0.12 },
 		duoPathways = { "dusk_colossus", "rift_walker", "abyssal_maw" },
-		synergyFruits = { "spring", "slip", "gum", "hollow", "puppeteers", "munch", "giraffe" },
-		sequences = {
+		synergyFruits = { "spring", "slip", "stretch", "ghost", "puppeteers", "munch", "giraffe" },
+		ranks = {
 			[9] = { title = "Prisoner", moves = { Z = "Shackle Hook", X = "Pent-Up Outburst" } },
 			[8] = { title = "Lunatic Brawler", moves = { C = "Wraith Screamer", Z = "Double Grapple-Shackle (Z+)" } },
 			[7] = { title = "Feral Bound", moves = { V = "Prison of Cursed Links" } },

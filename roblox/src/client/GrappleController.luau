@@ -1,8 +1,8 @@
 --!strict
--- Client-Side Tingen Harbor Grapple Controller:
+-- Client-Side Harbor Grapple Controller:
 --   * Pools 7 thin metallic cylinder Parts (zero Instance.new per swing)
 --   * 3.5-stud crosshair magnet within 240 studs
---   * Client-predicted pendulum swing + 135..155 slingshot release
+--   * Client-predicted 120 Hz @native pendulum swing + 135..155 slingshot release
 --   * Renders GrappleSync cables cleanly for remote casters & local player
 
 local Players = game:GetService("Players")
@@ -13,7 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
-local GrappleConfig = require(Shared:WaitForChild("TingenHarborGrapple"))
+local GrappleConfig = require(Shared:WaitForChild("HarborGrappleConfig"))
 
 local SEGMENT_COUNT = GrappleConfig.pooledCableSegments -- 7
 local MAX_REMOTE_CABLES = 8
@@ -31,6 +31,8 @@ local remotePoolOwner: { [number]: number } = {} -- casterUserId -> poolIndex
 
 local isSwinging = false
 local anchorPos: Vector3? = nil
+local anchorPart: BasePart? = nil
+local anchorLocalOffset: Vector3? = nil
 local ropeLength = 0
 local swingAccum = 0
 local lastSwingTick = 0
@@ -40,10 +42,43 @@ local lastSlamTick = 0
 type ActiveCable = {
 	casterUserId: number,
 	targetPos: Vector3,
+	anchorPart: BasePart?,
+	anchorLocalOffset: Vector3?,
 	expiresAt: number,
 	poolIndex: number,
 }
 local remoteCables: { [number]: ActiveCable } = {}
+
+local function isMovingPlatformAncestor(inst: Instance?): boolean
+	local cur = inst
+	while cur and cur ~= Workspace do
+		if cur:GetAttribute("HasMotionRig") == true
+			or cur:GetAttribute("IsMotionShrine") == true
+			or cur:GetAttribute("IsVessel") == true
+		then
+			return true
+		end
+		if cur:IsA("Model") and cur.Parent and cur.Parent.Name == "TarosBoats" then
+			return true
+		end
+		cur = cur.Parent
+	end
+	return false
+end
+
+local function extractMovingAnchor(hitInst: Instance?, worldPos: Vector3): (BasePart?, Vector3?)
+	if hitInst and hitInst:IsA("BasePart") and isMovingPlatformAncestor(hitInst) then
+		return hitInst, hitInst.CFrame:PointToObjectSpace(worldPos)
+	end
+	return nil, nil
+end
+
+local function resolveAnchorWorldPos(fallbackPos: Vector3, part: BasePart?, localOffset: Vector3?): Vector3
+	if part and part.Parent and localOffset then
+		return part.CFrame:PointToWorldSpace(localOffset)
+	end
+	return fallbackPos
+end
 
 local function createSegmentSlice(prefix: string, parent: Folder): { Part }
 	local slice: { Part } = {}
@@ -155,15 +190,15 @@ end
 
 -- Crosshair raycast with native 3.5-stud Workspace:Spherecast magnet fallback within maxRange
 -- Works generously on cliffs, ledges, boat masts, buildings, players, AND NPCs!
-local function acquireTarget(maxRange: number): (Vector3?, number?)
+local function acquireTarget(maxRange: number): (Vector3?, number?, BasePart?, Vector3?)
 	local cam = Workspace.CurrentCamera
 	if not cam then
-		return nil, nil
+		return nil, nil, nil, nil
 	end
 	local char = localPlayer.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then
-		return nil, nil
+		return nil, nil, nil, nil
 	end
 
 	local origin = cam.CFrame.Position
@@ -185,10 +220,11 @@ local function acquireTarget(maxRange: number): (Vector3?, number?)
 	if hit and (hit.Position - hrp.Position).Magnitude <= maxRange then
 		local m = hit.Instance:FindFirstAncestorOfClass("Model")
 		local targetPlr = m and Players:GetPlayerFromCharacter(m)
-		return hit.Position, if targetPlr and targetPlr ~= localPlayer then targetPlr.UserId else nil
+		local movingPart, localOff = extractMovingAnchor(hit.Instance, hit.Position)
+		return hit.Position, if targetPlr and targetPlr ~= localPlayer then targetPlr.UserId else nil, movingPart, localOff
 	end
 
-	return nil, nil
+	return nil, nil, nil, nil
 end
 
 local function isGrappleEquipped(char: Model): boolean
@@ -213,6 +249,8 @@ local function releaseSwing(castEv: RemoteEvent)
 	end
 	isSwinging = false
 	anchorPos = nil
+	anchorPart = nil
+	anchorLocalOffset = nil
 	swingAccum = 0
 	hideSlice(localSegments)
 
@@ -256,13 +294,15 @@ local function startSwing(char: Model, hrp: BasePart, castEv: RemoteEvent): bool
 	if (now - lastSwingTick) < GrappleConfig.m1.cooldown then
 		return false
 	end
-	local targetPos, targetUserId = acquireTarget(GrappleConfig.m1.maxRange)
+	local targetPos, targetUserId, movingPart, localOff = acquireTarget(GrappleConfig.m1.maxRange)
 	if not targetPos then
 		return false
 	end
 	lastSwingTick = now
 	isSwinging = true
 	anchorPos = targetPos
+	anchorPart = movingPart
+	anchorLocalOffset = localOff
 	ropeLength = math.max(12, (targetPos - hrp.Position).Magnitude)
 	swingAccum = 0
 	playGrappleWinchSfx()
@@ -270,6 +310,8 @@ local function startSwing(char: Model, hrp: BasePart, castEv: RemoteEvent): bool
 		action = "SwingStart",
 		targetPos = targetPos,
 		targetUserId = targetUserId,
+		anchorPart = movingPart,
+		anchorLocalOffset = localOff,
 	})
 	return true
 end
@@ -282,7 +324,7 @@ local function castZipBlitz(char: Model, hrp: BasePart, castEv: RemoteEvent): bo
 	if (now - lastZipTick) < GrappleConfig.zMove.cooldown then
 		return false
 	end
-	local targetPos, targetUserId = acquireTarget(GrappleConfig.m1.maxRange)
+	local targetPos, targetUserId, movingPart, localOff = acquireTarget(GrappleConfig.m1.maxRange)
 	if not targetPos then
 		return false
 	end
@@ -294,6 +336,8 @@ local function castZipBlitz(char: Model, hrp: BasePart, castEv: RemoteEvent): bo
 		action = "ZipBlitz",
 		targetPos = targetPos,
 		targetUserId = targetUserId,
+		anchorPart = movingPart,
+		anchorLocalOffset = localOff,
 	})
 	return true
 end
@@ -306,7 +350,7 @@ local function castSkySlam(char: Model, _hrp: BasePart, castEv: RemoteEvent): bo
 	if (now - lastSlamTick) < GrappleConfig.xMove.cooldown then
 		return false
 	end
-	local targetPos, targetUserId = acquireTarget(GrappleConfig.xMove.antiAirYankRange)
+	local targetPos, targetUserId, movingPart, localOff = acquireTarget(GrappleConfig.xMove.antiAirYankRange)
 	if not targetPos then
 		return false
 	end
@@ -316,6 +360,8 @@ local function castSkySlam(char: Model, _hrp: BasePart, castEv: RemoteEvent): bo
 		action = "SkySlam",
 		targetPos = targetPos,
 		targetUserId = targetUserId,
+		anchorPart = movingPart,
+		anchorLocalOffset = localOff,
 	})
 	return true
 end
@@ -346,15 +392,15 @@ function GrappleController.triggerMobile(mode: "M1" | "Z" | "X"): boolean
 	return false
 end
 
-function GrappleController.findSmartTarget(magnetRadius: number?, biasAboveWater: boolean?): (Vector3?, number?)
+function GrappleController.findSmartTarget(magnetRadius: number?, biasAboveWater: boolean?): (Vector3?, number?, BasePart?, Vector3?)
 	local cam = Workspace.CurrentCamera
 	if not cam then
-		return nil, nil
+		return nil, nil, nil, nil
 	end
 	local char = localPlayer.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then
-		return nil, nil
+		return nil, nil, nil, nil
 	end
 
 	local maxRange = GrappleConfig.m1.maxRange
@@ -374,7 +420,7 @@ function GrappleController.findSmartTarget(magnetRadius: number?, biasAboveWater
 	if cableFolder then table.insert(exclude, cableFolder) end
 	params.FilterDescendantsInstances = exclude
 
-	local function castAlong(unitDir: Vector3): (Vector3?, number?)
+	local function castAlong(unitDir: Vector3): (Vector3?, number?, BasePart?, Vector3?)
 		local rayVec = unitDir.Unit * maxRange
 		local hit = Workspace:Raycast(origin, rayVec, params)
 		if not hit then
@@ -383,29 +429,32 @@ function GrappleController.findSmartTarget(magnetRadius: number?, biasAboveWater
 		if hit and (hit.Position - hrp.Position).Magnitude <= maxRange then
 			local m = hit.Instance:FindFirstAncestorOfClass("Model")
 			local targetPlr = m and Players:GetPlayerFromCharacter(m)
-			return hit.Position, if targetPlr and targetPlr ~= localPlayer then targetPlr.UserId else nil
+			local movingPart, localOff = extractMovingAnchor(hit.Instance, hit.Position)
+			return hit.Position, if targetPlr and targetPlr ~= localPlayer then targetPlr.UserId else nil, movingPart, localOff
 		end
-		return nil, nil
+		return nil, nil, nil, nil
 	end
 
-	local bestPos, bestUid = castAlong(look)
+	local bestPos, bestUid, bestPart, bestOff = castAlong(look)
 	if biasAboveWater and (not bestPos or bestPos.Y < 16) then
 		local elevatedDirs = {
-			(look + Vector3.new(0, 0.35, 0)),
-			(look + Vector3.new(0, 0.65, 0)),
+			look + Vector3.new(0, 0.35, 0),
+			look + Vector3.new(0, 0.65, 0),
 			Vector3.new(hrp.CFrame.LookVector.X, 0.55, hrp.CFrame.LookVector.Z),
 		}
 		for _, d in ipairs(elevatedDirs) do
 			if d.Magnitude > 1e-4 then
-				local p, uid = castAlong(d)
+				local p, uid, mPart, mOff = castAlong(d)
 				if p and p.Y >= 14 and (not bestPos or p.Y > bestPos.Y) then
 					bestPos = p
 					bestUid = uid
+					bestPart = mPart
+					bestOff = mOff
 				end
 			end
 		end
 	end
-	return bestPos, bestUid
+	return bestPos, bestUid, bestPart, bestOff
 end
 
 function GrappleController.triggerGamepadSmartLatch(overrideTargetPos: Vector3?, overrideUserId: number?): boolean
@@ -423,11 +472,13 @@ function GrappleController.triggerGamepadSmartLatch(overrideTargetPos: Vector3?,
 	end
 	local targetPos = overrideTargetPos
 	local targetUserId = overrideUserId
+	local movingPart: BasePart? = nil
+	local localOff: Vector3? = nil
 	if not targetPos then
-		local hasFruit = typeof(localPlayer:GetAttribute("ActiveDevilFruitId")) == "string"
-			and localPlayer:GetAttribute("ActiveDevilFruitId") ~= ""
-		local fallingToWater = hasFruit and hrp.Position.Y <= 18 and hrp.AssemblyLinearVelocity.Y < -4
-		targetPos, targetUserId = GrappleController.findSmartTarget(6.0, fallingToWater)
+		local herbId = localPlayer:GetAttribute("ActiveHerbId")
+		local hasHerb = typeof(herbId) == "string" and herbId ~= ""
+		local fallingToWater = hasHerb and hrp.Position.Y <= 18 and hrp.AssemblyLinearVelocity.Y < -4
+		targetPos, targetUserId, movingPart, localOff = GrappleController.findSmartTarget(6.0, fallingToWater)
 	end
 	if not targetPos then
 		return false
@@ -437,6 +488,8 @@ function GrappleController.triggerGamepadSmartLatch(overrideTargetPos: Vector3?,
 	lastSwingTick = now
 	isSwinging = true
 	anchorPos = targetPos
+	anchorPart = movingPart
+	anchorLocalOffset = localOff
 	ropeLength = math.max(12, (targetPos - hrp.Position).Magnitude)
 	swingAccum = 0
 	playGrappleWinchSfx()
@@ -444,6 +497,8 @@ function GrappleController.triggerGamepadSmartLatch(overrideTargetPos: Vector3?,
 		action = "SwingStart",
 		targetPos = targetPos,
 		targetUserId = targetUserId,
+		anchorPart = movingPart,
+		anchorLocalOffset = localOff,
 	})
 	return true
 end
@@ -491,9 +546,15 @@ function GrappleController.init()
 		end
 		if data.active and typeof(data.targetPos) == "Vector3" then
 			local poolIdx = allocRemotePool(casterId)
+			local aPart = if typeof(data.anchorPart) == "Instance" and data.anchorPart:IsA("BasePart")
+				then data.anchorPart
+				else nil
+			local aOff = if typeof(data.anchorLocalOffset) == "Vector3" then data.anchorLocalOffset else nil
 			remoteCables[casterId] = {
 				casterUserId = casterId,
 				targetPos = data.targetPos,
+				anchorPart = aPart,
+				anchorLocalOffset = aOff,
 				expiresAt = os.clock() + 1.4,
 				poolIndex = poolIdx,
 			}
@@ -532,6 +593,46 @@ function GrappleController.init()
 		end
 	end)
 
+	-- @native 120 Hz pendulum velocity projection & tangential swing pump
+	@native
+	local function stepPendulumVelocity(
+		anchor: Vector3,
+		pos: Vector3,
+		velIn: Vector3,
+		lookIn: Vector3,
+		ropeLen: number,
+		fixedDt: number
+	): Vector3
+		local tx = anchor.X - pos.X
+		local ty = anchor.Y - pos.Y
+		local tz = anchor.Z - pos.Z
+		local distSq = tx * tx + ty * ty + tz * tz
+		if distSq <= 0.01 then
+			return velIn
+		end
+		local invDist = 1.0 / math.sqrt(distSq)
+		local dist = distSq * invDist
+		local nVec: vector = vector.create(tx * invDist, ty * invDist, tz * invDist)
+		local vVec: vector = vector.create(velIn.X, velIn.Y, velIn.Z)
+		local radial = vVec.x * nVec.x + vVec.y * nVec.y + vVec.z * nVec.z
+		if dist >= ropeLen and radial < 0.0 then
+			local stretch = dist - ropeLen
+			local corr = radial - stretch * 14.0
+			vVec = vector.create(
+				vVec.x - nVec.x * corr,
+				vVec.y - nVec.y * corr,
+				vVec.z - nVec.z * corr
+			)
+		end
+		-- Tangential swing pump projected onto rope tangent plane
+		local lDotN = lookIn.X * nVec.x + lookIn.Y * nVec.y + lookIn.Z * nVec.z
+		local pump = 42.0 * fixedDt
+		local vx = vVec.x + (lookIn.X - nVec.x * lDotN) * pump
+		local vy = vVec.y + (lookIn.Y - nVec.y * lDotN) * pump
+		local vz = vVec.z + (lookIn.Z - nVec.z * lDotN) * pump
+		return Vector3.new(vx, vy, vz)
+	end
+
 	-- Fixed-timestep pendulum velocity projection & tangential swing pump
 	RunService.PreSimulation:Connect(function(dt: number)
 		if not isSwinging or not anchorPos then
@@ -544,28 +645,22 @@ function GrappleController.init()
 			return
 		end
 
+		local anchor = resolveAnchorWorldPos(anchorPos, anchorPart, anchorLocalOffset)
+		anchorPos = anchor
+		local look = cam.CFrame.LookVector
 		swingAccum = math.min(swingAccum + dt, FIXED_SUBSTEP * MAX_SUBSTEPS)
 		local steps = 0
 		while swingAccum >= FIXED_SUBSTEP and steps < MAX_SUBSTEPS do
 			swingAccum -= FIXED_SUBSTEP
 			steps += 1
-
-			local toAnchor = anchorPos - hrp.Position
-			local dist = toAnchor.Magnitude
-			if dist > 0.1 then
-				local nHat = toAnchor / dist
-				local vel = hrp.AssemblyLinearVelocity
-				local radial = vel:Dot(nHat)
-				if dist >= ropeLength and radial < 0 then
-					local stretch = dist - ropeLength
-					vel = vel - nHat * (radial - stretch * 14)
-				end
-				-- Tangential swing pump projected onto rope tangent plane
-				local look = cam.CFrame.LookVector
-				local tangentLook = look - nHat * look:Dot(nHat)
-				vel += tangentLook * (42 * FIXED_SUBSTEP)
-				hrp.AssemblyLinearVelocity = vel
-			end
+			hrp.AssemblyLinearVelocity = stepPendulumVelocity(
+				anchor,
+				hrp.Position,
+				hrp.AssemblyLinearVelocity,
+				look,
+				ropeLength,
+				FIXED_SUBSTEP
+			)
 		end
 	end)
 
@@ -577,9 +672,11 @@ function GrappleController.init()
 		local char = localPlayer.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if isSwinging and anchorPos and hrp then
-			local dist = (anchorPos - hrp.Position).Magnitude
+			local liveAnchor = resolveAnchorWorldPos(anchorPos, anchorPart, anchorLocalOffset)
+			anchorPos = liveAnchor
+			local dist = (liveAnchor - hrp.Position).Magnitude
 			local slack = math.max(0, 1 - dist / math.max(1, ropeLength)) * 2.2
-			appendCableBatch(localSegments, hrp.Position + Vector3.new(0, 0.8, 0), anchorPos, slack, moveParts, moveCFs)
+			appendCableBatch(localSegments, hrp.Position + Vector3.new(0, 0.8, 0), liveAnchor, slack, moveParts, moveCFs)
 		else
 			hideSlice(localSegments)
 		end
@@ -593,7 +690,9 @@ function GrappleController.init()
 				local casterHrp = caster and caster.Character and caster.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 				local slice = remotePools[active.poolIndex]
 				if casterHrp and slice then
-					appendCableBatch(slice, casterHrp.Position + Vector3.new(0, 0.8, 0), active.targetPos, 0.8, moveParts, moveCFs)
+					local liveRemoteTarget = resolveAnchorWorldPos(active.targetPos, active.anchorPart, active.anchorLocalOffset)
+					active.targetPos = liveRemoteTarget
+					appendCableBatch(slice, casterHrp.Position + Vector3.new(0, 0.8, 0), liveRemoteTarget, 0.8, moveParts, moveCFs)
 				elseif slice then
 					hideSlice(slice)
 				end

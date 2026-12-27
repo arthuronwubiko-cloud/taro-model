@@ -174,10 +174,10 @@ function W1StaticScan.run(): ScanReport
 	local fruitsFolder = shared:FindFirstChild("Fruits")
 	local pathwaysFolder = shared:FindFirstChild("Pathways")
 
-	local devilFruitReg = safeRequire(fruitsFolder and fruitsFolder:FindFirstChild("DevilFruitRegistry"))
+	local devilFruitReg = safeRequire(fruitsFolder and fruitsFolder:FindFirstChild("SpiritHerbRegistry"))
 	if devilFruitReg and type(devilFruitReg.ALL) == "table" then
 		-- Locked override: 108 playable + 5 Sea-2 previews = 113 total
-		if checkCount(findings, counts, "DevilFruitsTotal", #devilFruitReg.ALL, 113, "DevilFruitRegistry.ALL (108+5)") then
+		if checkCount(findings, counts, "DevilFruitsTotal", #devilFruitReg.ALL, 113, "SpiritHerbRegistry.ALL (108+5)") then
 			passed += 1
 		else
 			failed += 1
@@ -217,9 +217,9 @@ function W1StaticScan.run(): ScanReport
 		end
 	end
 
-	local relicReg = safeRequire(shared:FindFirstChild("SealedRelicRegistry"))
+	local relicReg = safeRequire(shared:FindFirstChild("BoundRelicRegistry"))
 	if relicReg and type(relicReg.ALL) == "table" then
-		if checkCount(findings, counts, "SealedRelics", #relicReg.ALL, 12, "SealedRelicRegistry.ALL") then
+		if checkCount(findings, counts, "SealedRelics", #relicReg.ALL, 12, "BoundRelicRegistry.ALL") then
 			passed += 1
 		else
 			failed += 1

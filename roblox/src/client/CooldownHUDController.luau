@@ -1,9 +1,12 @@
 --!strict
--- Client-Side Server-Clock Cooldown HUD Controller
+-- Client-Side Server-Clock Cooldown HUD Controller (T21 Polish)
 --   * Listens to CooldownSync & DevArsenalSync
---   * Renders [ACTIVE] gold border, dark vertical sweep overlay, 0.1s countdown label & ready flash
+--   * Renders dual-wedge radial pie cooldown sweeps (zero third-party image assets),
+--     [ACTIVE] gold border, crisp matte Oklab-derived ready-flash pulse, and 0.1s countdown
 --   * Enforces stun-aware local throttle (0.08s margin, allows Power Bomb 1.75s counter-buffer <= 0.05s)
+--   * Generous mobile thumb-arc clearance margins & DeviceSafeInsets safe badge placement
 --   * Displays [DEV • 0s CD] badge ONLY when server-verified devExempt == true
+--   * Enforces matte RGB <= 217, TextStrokeTransparency = 1, ApplyStrokeMode.Border
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -22,6 +25,11 @@ type TimerEntry = {
 type ButtonBinding = {
 	btn: TextButton,
 	sweep: Frame,
+	leftWedgeGrad: UIGradient?,
+	rightWedgeGrad: UIGradient?,
+	verticalFallback: Frame,
+	pulseRing: Frame,
+	pulseStroke: UIStroke?,
 	cdLabel: TextLabel,
 	baseStrokeColor: Color3,
 	baseStrokeThickness: number,
@@ -45,11 +53,20 @@ local devBadge: TextLabel? = nil
 local renderConn: RBXScriptConnection? = nil
 local hapticCallback: ((string) -> ())? = nil
 
-local MATTE_SWEEP_BG = Color3.fromRGB(14, 16, 24)
+-- Matte Oklab-derived palette (strictly RGB <= 217, zero Neon/glow)
+local MATTE_SWEEP_BG = Color3.fromRGB(12, 15, 22)
+local MATTE_SWEEP_WEDGE = Color3.fromRGB(18, 22, 34)
 local MATTE_TEXT = Color3.fromRGB(214, 214, 216)
 local MATTE_GOLD = Color3.fromRGB(214, 186, 98)
+local MATTE_OKLAB_READY = Color3.fromRGB(188, 214, 168) -- Perceptually balanced matte sage-gold ready pulse
 local MATTE_CRIMSON = Color3.fromRGB(214, 72, 76)
-local MATTE_DEV_BG = Color3.fromRGB(42, 34, 62)
+local MATTE_DEV_BG = Color3.fromRGB(38, 30, 56)
+
+local READY_FLASH_DURATION_SEC = 0.42
+local COMPACT_BADGE_MARGIN_RIGHT = 6
+local COMPACT_BADGE_Y = 144 -- Strictly inside y:142..163 gap clear of SkillStackFrame & MobileCluster thumb arc
+local DESKTOP_BADGE_MARGIN_RIGHT = 16
+local DESKTOP_BADGE_Y = 178
 
 local function getServerNow(): number
 	if Workspace and type((Workspace :: any).GetServerTimeNow) == "function" then
@@ -65,6 +82,15 @@ local function makeBorderStroke(parent: GuiObject, color: Color3, thickness: num
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = parent
 	return s
+end
+
+local function lerpColor(a: Color3, b: Color3, t: number): Color3
+	local c = math.clamp(t, 0, 1)
+	return Color3.new(
+		a.R + (b.R - a.R) * c,
+		a.G + (b.G - a.G) * c,
+		a.B + (b.B - a.B) * c
+	)
 end
 
 local function refreshDevBadge()
@@ -104,14 +130,14 @@ function CooldownHUDController.updateLayout(compact: boolean)
 	end
 	devBadge.AnchorPoint = Vector2.new(1, 0)
 	if compact then
-		-- Fits strictly inside the y:142..163 gap between SkillStackFrame and MobileCluster at 712x324 @ 0.75-1.25x
-		devBadge.Position = UDim2.new(1, -4, 0, 143)
-		devBadge.Size = UDim2.fromOffset(104, 14)
+		-- Generous mobile thumb-arc clearance: tucked between SkillStackFrame (y:50..142) & MobileCluster (bottom 96px)
+		devBadge.Position = UDim2.new(1, -COMPACT_BADGE_MARGIN_RIGHT, 0, COMPACT_BADGE_Y)
+		devBadge.Size = UDim2.fromOffset(106, 15)
 		devBadge.TextSize = 9
 		devBadge.Text = "DEV • 0s CD"
 	else
-		devBadge.Position = UDim2.new(1, -14, 0, 178)
-		devBadge.Size = UDim2.fromOffset(140, 18)
+		devBadge.Position = UDim2.new(1, -DESKTOP_BADGE_MARGIN_RIGHT, 0, DESKTOP_BADGE_Y)
+		devBadge.Size = UDim2.fromOffset(142, 18)
 		devBadge.TextSize = 10
 		devBadge.Text = "[DEV • 0s CD]"
 	end
@@ -121,32 +147,116 @@ function CooldownHUDController.clearBindings()
 	table.clear(bindings)
 end
 
+local function buildRadialHalf(parent: Frame, name: string, isLeft: boolean): UIGradient?
+	local clip = Instance.new("Frame")
+	clip.Name = name
+	clip.Position = if isLeft then UDim2.fromScale(0, 0) else UDim2.fromScale(0.5, 0)
+	clip.Size = UDim2.fromScale(0.5, 1)
+	clip.BackgroundTransparency = 1
+	clip.BorderSizePixel = 0
+	clip.ClipsDescendants = true
+	clip.Active = false
+	clip.ZIndex = 3
+	clip.Parent = parent
+
+	-- Oversized square disc centered on the seam edge so rotated semicircle fills cleanly with zero corner gap
+	local wedge = Instance.new("Frame")
+	wedge.Name = name .. "Wedge"
+	wedge.AnchorPoint = Vector2.new(0.5, 0.5)
+	wedge.Position = if isLeft then UDim2.fromScale(1, 0.5) else UDim2.fromScale(0, 0.5)
+	wedge.Size = UDim2.fromScale(2.85, 1.45)
+	wedge.BackgroundColor3 = MATTE_SWEEP_WEDGE
+	wedge.BackgroundTransparency = 0.28
+	wedge.BorderSizePixel = 0
+	wedge.Active = false
+	wedge.ZIndex = 3
+	wedge.Parent = clip
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = wedge
+
+	local grad: UIGradient? = nil
+	pcall(function()
+		local g = Instance.new("UIGradient")
+		g.Name = name .. "SweepGradient"
+		g.Rotation = 0
+		-- Sharp semicircle step mask: opaque on the wedge half, transparent on the swept half
+		g.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, if isLeft then 1 else 0),
+			NumberSequenceKeypoint.new(0.499, if isLeft then 1 else 0),
+			NumberSequenceKeypoint.new(0.501, if isLeft then 0 else 1),
+			NumberSequenceKeypoint.new(1, if isLeft then 0 else 1),
+		})
+		g.Parent = wedge
+		grad = g
+	end)
+
+	return grad
+end
+
 local function buildButtonBinding(btn: TextButton): ButtonBinding
 	local existingStroke = btn:FindFirstChildOfClass("UIStroke") :: UIStroke?
 	local baseCol = if existingStroke then existingStroke.Color else Color3.fromRGB(98, 112, 148)
 	local baseThick = if existingStroke then existingStroke.Thickness else 1.4
 
-	local oldSweep = btn:FindFirstChild("CooldownSweep")
-	if oldSweep then oldSweep:Destroy() end
-	local oldLbl = btn:FindFirstChild("CooldownText")
-	if oldLbl then oldLbl:Destroy() end
+	for _, oldName in ipairs({ "CooldownSweep", "CooldownText", "ReadyFlashRing" }) do
+		local old = btn:FindFirstChild(oldName)
+		if old then old:Destroy() end
+	end
 
+	-- Root overlay retains exact name "CooldownSweep" for backward compatibility with live specs
 	local sweep = Instance.new("Frame")
 	sweep.Name = "CooldownSweep"
-	sweep.AnchorPoint = Vector2.new(0, 1)
-	sweep.Position = UDim2.fromScale(0, 1)
-	sweep.Size = UDim2.fromScale(1, 0)
+	sweep.AnchorPoint = Vector2.new(0, 0)
+	sweep.Position = UDim2.fromScale(0, 0)
+	sweep.Size = UDim2.fromScale(1, 1)
 	sweep.BackgroundColor3 = MATTE_SWEEP_BG
-	sweep.BackgroundTransparency = 0.35
+	sweep.BackgroundTransparency = 0.72
 	sweep.BorderSizePixel = 0
+	sweep.ClipsDescendants = true
 	sweep.Active = false
 	sweep.ZIndex = 3
 	sweep.Visible = false
 	sweep.Parent = btn
 
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 5)
+	c.CornerRadius = UDim.new(0, 6)
 	c.Parent = sweep
+
+	-- Dual-wedge radial pie sweep (right semicircle covers 0..180 deg, left covers 180..360 deg)
+	local rightGrad = buildRadialHalf(sweep, "RightHalf", false)
+	local leftGrad = buildRadialHalf(sweep, "LeftHalf", true)
+
+	-- Subtle vertical progress strip along the bottom edge (doubles as fallback if UIGradient absent)
+	local vertBar = Instance.new("Frame")
+	vertBar.Name = "VerticalProgressTrim"
+	vertBar.AnchorPoint = Vector2.new(0, 1)
+	vertBar.Position = UDim2.fromScale(0, 1)
+	vertBar.Size = UDim2.new(1, 0, 0, 3)
+	vertBar.BackgroundColor3 = MATTE_GOLD
+	vertBar.BackgroundTransparency = 0.25
+	vertBar.BorderSizePixel = 0
+	vertBar.Active = false
+	vertBar.ZIndex = 4
+	vertBar.Parent = sweep
+
+	-- Matte Oklab-derived ready-flash pulse ring (Border stroke only, zero glow)
+	local pulseRing = Instance.new("Frame")
+	pulseRing.Name = "ReadyFlashRing"
+	pulseRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	pulseRing.Position = UDim2.fromScale(0.5, 0.5)
+	pulseRing.Size = UDim2.fromScale(1, 1)
+	pulseRing.BackgroundTransparency = 1
+	pulseRing.BorderSizePixel = 0
+	pulseRing.Active = false
+	pulseRing.ZIndex = 5
+	pulseRing.Visible = false
+	pulseRing.Parent = btn
+	local pc = Instance.new("UICorner")
+	pc.CornerRadius = UDim.new(0, 7)
+	pc.Parent = pulseRing
+	local pulseStroke = makeBorderStroke(pulseRing, MATTE_OKLAB_READY, 2.2)
 
 	local cdLabel = Instance.new("TextLabel")
 	cdLabel.Name = "CooldownText"
@@ -160,13 +270,18 @@ local function buildButtonBinding(btn: TextButton): ButtonBinding
 	cdLabel.TextColor3 = MATTE_TEXT
 	cdLabel.Text = ""
 	cdLabel.Active = false
-	cdLabel.ZIndex = 4
+	cdLabel.ZIndex = 6
 	cdLabel.Visible = false
 	cdLabel.Parent = btn
 
 	return {
 		btn = btn,
 		sweep = sweep,
+		leftWedgeGrad = leftGrad,
+		rightWedgeGrad = rightGrad,
+		verticalFallback = vertBar,
+		pulseRing = pulseRing,
+		pulseStroke = pulseStroke,
 		cdLabel = cdLabel,
 		baseStrokeColor = baseCol,
 		baseStrokeThickness = baseThick,
@@ -241,6 +356,17 @@ function CooldownHUDController.canAttemptUse(skillUid: string, localStunUntilOsC
 	return false
 end
 
+local function updateRadialWedges(b: ButtonBinding, fracRemaining: number)
+	local angle = math.clamp(fracRemaining, 0, 1) * 360
+	if b.rightWedgeGrad then
+		b.rightWedgeGrad.Rotation = math.clamp(angle, 0, 180)
+	end
+	if b.leftWedgeGrad then
+		b.leftWedgeGrad.Rotation = math.clamp(angle - 180, 0, 180)
+	end
+	b.verticalFallback.Size = UDim2.new(math.clamp(fracRemaining, 0, 1), 0, 0, 3)
+end
+
 local function updateSingleBinding(uid: string, b: ButtonBinding, sNow: number, osNow: number)
 	local entry = timers[uid]
 	local rem = if (not devExempt and entry) then math.max(0, entry.endServerTime - sNow) else 0
@@ -248,6 +374,7 @@ local function updateSingleBinding(uid: string, b: ButtonBinding, sNow: number, 
 
 	if inUse then
 		b.sweep.Visible = false
+		b.pulseRing.Visible = false
 		b.cdLabel.Visible = true
 		b.cdLabel.TextColor3 = MATTE_GOLD
 		b.cdLabel.Text = "ACTIVE"
@@ -261,7 +388,8 @@ local function updateSingleBinding(uid: string, b: ButtonBinding, sNow: number, 
 		b.wasCooling = true
 		local frac = if entry.totalDuration > 0 then math.clamp(rem / entry.totalDuration, 0, 1) else 0
 		b.sweep.Visible = true
-		b.sweep.Size = UDim2.fromScale(1, frac)
+		b.pulseRing.Visible = false
+		updateRadialWedges(b, frac)
 		b.cdLabel.Visible = true
 		b.cdLabel.Text = string.format("%.1fs", rem)
 		if osNow < b.shakeUntil then
@@ -279,16 +407,34 @@ local function updateSingleBinding(uid: string, b: ButtonBinding, sNow: number, 
 	else
 		if b.wasCooling then
 			b.wasCooling = false
-			b.readyFlashUntil = osNow + 0.22
+			b.readyFlashUntil = osNow + READY_FLASH_DURATION_SEC
+			if hapticCallback then
+				pcall(hapticCallback, "UIClick")
+			end
 		end
 		b.sweep.Visible = false
 		b.cdLabel.Visible = false
 		b.cdLabel.Position = b.origLabelPos
-		if b.stroke then
-			if osNow < b.readyFlashUntil then
-				b.stroke.Color = MATTE_GOLD
-				b.stroke.Thickness = 2.0
-			else
+
+		local flashRem = b.readyFlashUntil - osNow
+		if flashRem > 0 then
+			local progress = 1 - math.clamp(flashRem / READY_FLASH_DURATION_SEC, 0, 1)
+			local eased = math.sin(progress * math.pi * 0.5)
+			local ringScale = 1.0 + eased * 0.14
+			b.pulseRing.Visible = true
+			b.pulseRing.Size = UDim2.fromScale(ringScale, ringScale)
+			if b.pulseStroke then
+				b.pulseStroke.Color = lerpColor(MATTE_OKLAB_READY, MATTE_GOLD, eased)
+				b.pulseStroke.Transparency = eased
+				b.pulseStroke.Thickness = 2.4 - eased * 1.1
+			end
+			if b.stroke then
+				b.stroke.Color = lerpColor(MATTE_OKLAB_READY, b.baseStrokeColor, eased)
+				b.stroke.Thickness = b.baseStrokeThickness + (1 - eased) * 0.9
+			end
+		else
+			b.pulseRing.Visible = false
+			if b.stroke then
 				b.stroke.Color = b.baseStrokeColor
 				b.stroke.Thickness = b.baseStrokeThickness
 			end
@@ -368,27 +514,32 @@ local function handleCooldownSync(payload: any)
 end
 
 function CooldownHUDController.init(parentScreenGui: ScreenGui?)
-	if parentScreenGui and not devBadge then
-		local badge = Instance.new("TextLabel")
-		badge.Name = "DevZeroCdBadge"
-		badge.AnchorPoint = Vector2.new(1, 0)
-		badge.Position = UDim2.new(1, -14, 0, 178)
-		badge.Size = UDim2.fromOffset(140, 18)
-		badge.BackgroundColor3 = MATTE_DEV_BG
-		badge.BackgroundTransparency = 0.14
-		badge.Font = Enum.Font.GothamBlack
-		badge.TextSize = 10
-		badge.TextStrokeTransparency = 1
-		badge.TextColor3 = Color3.fromRGB(214, 206, 174)
-		badge.Text = "[DEV • 0s CD]"
-		badge.Visible = devExempt
-		badge.ZIndex = 6
-		badge.Parent = parentScreenGui
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, 4)
-		corner.Parent = badge
-		makeBorderStroke(badge, MATTE_GOLD, 1.2)
-		devBadge = badge
+	if parentScreenGui then
+		pcall(function()
+			parentScreenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+		end)
+		if not devBadge then
+			local badge = Instance.new("TextLabel")
+			badge.Name = "DevZeroCdBadge"
+			badge.AnchorPoint = Vector2.new(1, 0)
+			badge.Position = UDim2.new(1, -DESKTOP_BADGE_MARGIN_RIGHT, 0, DESKTOP_BADGE_Y)
+			badge.Size = UDim2.fromOffset(142, 18)
+			badge.BackgroundColor3 = MATTE_DEV_BG
+			badge.BackgroundTransparency = 0.14
+			badge.Font = Enum.Font.GothamBlack
+			badge.TextSize = 10
+			badge.TextStrokeTransparency = 1
+			badge.TextColor3 = Color3.fromRGB(214, 206, 174)
+			badge.Text = "[DEV • 0s CD]"
+			badge.Visible = devExempt
+			badge.ZIndex = 6
+			badge.Parent = parentScreenGui
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0, 4)
+			corner.Parent = badge
+			makeBorderStroke(badge, MATTE_GOLD, 1.2)
+			devBadge = badge
+		end
 	end
 	if initialized then
 		refreshDevBadge()

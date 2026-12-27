@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
+local RemoteSanitizer = require(Shared:WaitForChild("RemoteSanitizer"))
 
 local StatService = {}
 
@@ -23,7 +24,8 @@ function StatService.ensureLeaderstats(player: Player, level: number, aura: numb
 			v.Name = name
 			v.Parent = ls
 		end
-		v.Value = math.floor(val)
+		local safeVal = if RemoteSanitizer.isFiniteNumber(val) then math.max(0, math.floor(val)) else 0
+		v.Value = safeVal
 	end
 
 	setInt("Level", level)
@@ -37,32 +39,34 @@ function StatService.allocate(
 	statKey: string,
 	amount: number
 ): (boolean, number, string)
-	if not StatConfig.META[statKey] then
+	if type(statKey) ~= "string" or not StatConfig.META[statKey] then
 		return false, availablePoints, "Unknown stat: " .. tostring(statKey)
 	end
-	local add = math.floor(amount)
-	if add <= 0 then
+	local add = RemoteSanitizer.intRange(amount, 1, StatConfig.STAT_CAP)
+	if not add then
 		return false, availablePoints, "Invalid allocation amount."
 	end
-	if availablePoints < add then
-		return false, availablePoints, string.format("Need %d Stat Points (have %d).", add, availablePoints)
+	if not RemoteSanitizer.isFiniteNumber(availablePoints) or availablePoints < add then
+		return false, availablePoints, string.format("Need %d Stat Points (have %d).", add, math.floor(availablePoints))
 	end
-	local current = (stats :: any)[statKey] or 1
+	local statsAny: any = stats
+	local current = statsAny[statKey] or 1
 	local maxAdd = math.max(0, StatConfig.STAT_CAP - current)
 	local actualAdd = math.min(add, maxAdd)
 	if actualAdd <= 0 then
 		return false, availablePoints, StatConfig.META[statKey].label .. " is already at cap (" .. tostring(StatConfig.STAT_CAP) .. ")."
 	end
-	(stats :: any)[statKey] = current + actualAdd
+	statsAny[statKey] = current + actualAdd
 	return true, availablePoints - actualAdd, string.format("+%d %s (now %d)", actualAdd, StatConfig.META[statKey].label, current + actualAdd)
 end
 
 function StatService.refundAll(
 	level: number,
-	stats: StatConfig.StatAllocation
+	_stats: StatConfig.StatAllocation
 ): (StatConfig.StatAllocation, number)
 	local fresh = StatConfig.createDefaultAllocation()
-	local totalPoints = math.max(0, (level - 1) * StatConfig.POINTS_PER_LEVEL)
+	local safeLevel = if RemoteSanitizer.isFiniteNumber(level) then math.max(1, math.floor(level)) else 1
+	local totalPoints = math.max(0, (safeLevel - 1) * StatConfig.POINTS_PER_LEVEL)
 	return fresh, totalPoints
 end
 

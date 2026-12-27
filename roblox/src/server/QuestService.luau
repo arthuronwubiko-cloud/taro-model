@@ -2,48 +2,38 @@
 -- 63-Island Three-Sea Quest Service:
 --   * Boot validator: assertEveryIslandAcrossAllSeasHasQuestGiver()
 --   * Party (Mutual Ally) shared kill credit (<= 180 studs, >= 15% damage share)
---   * 6-second remote [REPEAT QUEST] window & Lv 25 #2 Gull-Cry Lighthouse breadcrumb
---   * Beyonder Codex full-island bonus & Guild Titles #151/#152/#153
---   * 40m Phenomenon despawn 50% prorated Tarots consolation
+--   * 6-second remote [REPEAT QUEST] window & Lv 25 #2 Seagull Lighthouse breadcrumb
+--   * Discovery Codex full-island bonus & Guild Titles #151/#152/#153
+--   * 40m Timed Event despawn 50% prorated Tarots consolation
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
-local SealedArtifactRegistry = require(Shared:WaitForChild("SealedArtifactRegistry"))
+local BoundRelicRegistry = require(Shared:WaitForChild("BoundRelicRegistry"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local RemoteSanitizer = require(Shared:WaitForChild("RemoteSanitizer"))
 
 local AllyService = require(script.Parent:WaitForChild("AllyService"))
+local DisconnectGraceService = require(script.Parent:WaitForChild("DisconnectGraceService"))
 local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
 local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
 
 local QuestService = {}
 
-local RATE_LIMIT_SEC = 0.35
 local REPEAT_WINDOW_SEC = 6.0
 local PARTY_CREDIT_RADIUS = 180
 local PARTY_CREDIT_MIN_SHARE = 0.15
 
-local lastCallAt: { [Player]: number } = {}
 local lastCompleted: { [Player]: { questId: string, expiresAt: number } } = {}
 local lv25BreadcrumbSent: { [Player]: boolean } = {}
 
-local function isRateLimited(player: Player): boolean
-	local now = os.clock()
-	local prev = lastCallAt[player] or 0
-	return (now - prev) < RATE_LIMIT_SEC
-end
-
-local function stampRateLimit(player: Player)
-	lastCallAt[player] = os.clock()
-end
-
 function QuestService.cleanupPlayer(player: Player)
-	lastCallAt[player] = nil
 	lastCompleted[player] = nil
 	lv25BreadcrumbSent[player] = nil
+	RemoteSanitizer.clearPlayer(player.UserId)
 end
 
 function QuestService.init()
@@ -58,11 +48,11 @@ end
 local function checkGuildTitles(player: Player, profile: any)
 	local completed = profile.completedIslandQuests or {}
 	local s1Done = 0
-	local s1PhenomDone = false
+	local s1EventDone = false
 	local s2Done = 0
-	local s2PhenomDone = false
+	local s2EventDone = false
 	local s3Done = 0
-	local s3PhenomDone = false
+	local s3EventDone = false
 
 	for _, entry in ipairs(QuestGiverAtlas.ALL) do
 		local qMap = completed[entry.IslandId]
@@ -77,11 +67,11 @@ local function checkGuildTitles(player: Player, profile: any)
 		end
 		if hasAny then
 			if entry.SeaId == 1 then
-				if entry.IsPhenomenon then s1PhenomDone = true else s1Done += 1 end
+				if entry.IsPhenomenon then s1EventDone = true else s1Done += 1 end
 			elseif entry.SeaId == 2 then
-				if entry.IsPhenomenon then s2PhenomDone = true else s2Done += 1 end
+				if entry.IsPhenomenon then s2EventDone = true else s2Done += 1 end
 			elseif entry.SeaId == 3 then
-				if entry.IsPhenomenon then s3PhenomDone = true else s3Done += 1 end
+				if entry.IsPhenomenon then s3EventDone = true else s3Done += 1 end
 			end
 		end
 	end
@@ -92,7 +82,7 @@ local function checkGuildTitles(player: Player, profile: any)
 	if s2Done >= 15 then
 		TitleService.unlock(player, profile, "t152")
 	end
-	if s1Done >= 21 and s2Done >= 15 and s3Done >= 13 and s1PhenomDone and s2PhenomDone and s3PhenomDone then
+	if s1Done >= 21 and s2Done >= 15 and s3Done >= 13 and s1EventDone and s2EventDone and s3EventDone then
 		TitleService.unlock(player, profile, "t153")
 	end
 end
@@ -103,11 +93,11 @@ local function setQuestFromAtlas(player: Player, session: any, entry: any, quest
 		then "Boss"
 		elseif quest.Category == "NavalSweep" then "Naval"
 		elseif quest.Category == "Breadcrumb" then "Breadcrumb"
-		elseif quest.Category == "PhenomenonUrgent" then "Phenomenon"
+		elseif quest.Category == "PhenomenonUrgent" then "Event"
 		elseif quest.Category == "SafeCourier" then "Courier"
 		else "Mob"
 
-	session.profile.activeQuest = {
+	local qState = {
 		questId = quest.QuestId,
 		islandId = entry.IslandId,
 		islandIndex = islandIndex,
@@ -118,6 +108,8 @@ local function setQuestFromAtlas(player: Player, session: any, entry: any, quest
 		progress = 0,
 		acceptedAt = os.time(),
 	}
+	session.profile.activeQuest = qState
+	DisconnectGraceService.recordQuestProgress(player.UserId, qState)
 	session.dirty = true
 
 	if quest.QuestId == "Sea1_01_Q1" and (session.profile.onboardingFunnelStep or 1) < 2 then
@@ -128,10 +120,9 @@ local function setQuestFromAtlas(player: Player, session: any, entry: any, quest
 	PlayerDataService.notify(
 		player,
 		string.format("QUEST ACCEPTED: %s (%d %s)", quest.Title, quest.RequiredKills, quest.TargetNPCIds[1] or "targets"),
-		Color3.fromRGB(245, 206, 98)
+		Color3.fromRGB(217, 186, 88)
 	)
 	PlayerDataService.syncClient(player)
-	stampRateLimit(player)
 end
 
 function QuestService.acceptQuestById(player: Player, questId: string, skipProximity: boolean?): (boolean, string)
@@ -174,7 +165,7 @@ function QuestService.completeActiveQuest(player: Player)
 	end
 
 	local profile = session.profile
-	local artMods = SealedArtifactRegistry.getModifiers((profile :: any).activeArtifactId)
+	local artMods = BoundRelicRegistry.getModifiers((profile :: any).activeRelicId)
 	local baseV = quest.RewardVerits or 0
 	local vGain = math.floor(baseV * (1.0 + (artMods.veritsBonusPct or 0)) + 0.5)
 	local tGain = quest.RewardTarots or 0
@@ -195,6 +186,20 @@ function QuestService.completeActiveQuest(player: Player)
 		end
 		TelemetryService.logProgressionComplete(player, "QuestAtlasBoss", q.islandIndex, entry.IslandDisplayName)
 	end
+	if quest.Category == "BossWarrant" or string.sub(tostring(quest.QuestId or ""), -3) == "_Q5" then
+		-- Optional Wave 2 hook for NavalCargoAndScrollService.awardRiddleScroll(player, ctx)
+		local scrollMod = script.Parent:FindFirstChild("NavalCargoAndScrollService")
+		if scrollMod then
+			local okScroll, scrollSvc = pcall(require, scrollMod)
+			if okScroll and scrollSvc and type(scrollSvc.awardRiddleScroll) == "function" then
+				pcall(scrollSvc.awardRiddleScroll, player, {
+					questId = quest.QuestId,
+					islandId = entry.IslandId,
+					seaId = entry.SeaId,
+				})
+			end
+		end
+	end
 
 	-- Roll Reagent Reward Pouches
 	local reagentNotes: { string } = {}
@@ -208,7 +213,7 @@ function QuestService.completeActiveQuest(player: Player)
 		end
 	end
 
-	-- Track Completed Island Quests & Beyonder Codex full-island bonus
+	-- Track Completed Island Quests & Discovery Codex full-island bonus
 	profile.completedIslandQuests[entry.IslandId] = profile.completedIslandQuests[entry.IslandId] or {}
 	local qMap = profile.completedIslandQuests[entry.IslandId]
 	local prevCount = qMap[quest.QuestId] or 0
@@ -225,7 +230,7 @@ function QuestService.completeActiveQuest(player: Player)
 			local codexBonus = if entry.SeaId == 3 then 100 elseif entry.SeaId == 2 then 50 else 25
 			profile.tarots += codexBonus
 			TelemetryService.logEconomy(player, "Source", "Tarots", codexBonus, profile.tarots, "Gameplay", "codex_" .. entry.IslandId)
-			PlayerDataService.notify(player, string.format("BEYONDER CODEX COMPLETE: %s! +%d Bonus Tarots!", entry.IslandDisplayName, codexBonus), Color3.fromRGB(255, 224, 96))
+			PlayerDataService.notify(player, string.format("DISCOVERY CODEX COMPLETE: %s! +%d Bonus Tarots!", entry.IslandDisplayName, codexBonus), Color3.fromRGB(217, 198, 86))
 		end
 	end
 
@@ -234,11 +239,12 @@ function QuestService.completeActiveQuest(player: Player)
 	end
 	if quest.QuestId == "Sea1_01_Q5" and (profile.onboardingFunnelStep or 1) < 4 then
 		profile.onboardingFunnelStep = 4
-		TelemetryService.logFunnelStep(player, "FirstSeaOnboarding", 4, "DefeatedInspectorKlein")
+		TelemetryService.logFunnelStep(player, "FirstSeaOnboarding", 4, "DefeatedInspectorGray")
 	end
 
 	checkGuildTitles(player, profile)
 	profile.activeQuest = nil
+	DisconnectGraceService.recordQuestProgress(player.UserId, {})
 	session.dirty = true
 
 	-- Open 6-second remote [REPEAT QUEST] window for repeatable quests
@@ -262,16 +268,16 @@ function QuestService.completeActiveQuest(player: Player)
 	if #reagentNotes > 0 then
 		msg ..= " · " .. table.concat(reagentNotes, ", ")
 	end
-	PlayerDataService.notify(player, msg, Color3.fromRGB(102, 238, 152))
+	PlayerDataService.notify(player, msg, Color3.fromRGB(102, 212, 142))
 	PlayerDataService.grantCharacterXp(player, xpGain, nil, nil)
 
-	-- Lv 25 #2 Gull-Cry Lighthouse Breadcrumb
+	-- Lv 25 #2 Seagull Lighthouse Breadcrumb
 	if not lv25BreadcrumbSent[player] and (profile.level >= 25 or quest.QuestId == "Sea1_01_Q5") and profile.activePathwayId == nil then
 		lv25BreadcrumbSent[player] = true
 		Remotes.getEvent("OnboardingSync"):FireClient(player, {
 			kind = "Lv25SanctumHint",
 			islandIndex = 2,
-			text = "[BEYONDER AWAKENING READY] Sail to #2 Gull-Cry Lighthouse — Awaken Your Sequence 9 Pathway for 5,000 V|!",
+			text = "[AWAKENING READY] Sail to #2 Seagull Lighthouse — Awaken Your Rank 9 Pathway for 5,000 V|!",
 		})
 	end
 end
@@ -289,6 +295,7 @@ local function advanceQuestIfMatching(player: Player, enemyIslandIndex: number, 
 		return
 	end
 	q.progress += 1
+	DisconnectGraceService.recordQuestProgress(player.UserId, q :: any)
 	if q.progress >= q.required then
 		QuestService.completeActiveQuest(player)
 	else
@@ -327,7 +334,7 @@ local function matchesNavalArchetype(questId: string?, targetName: string?, arch
 	if archetype == "ghost" then
 		return qid == "Sea1_00_Q3"
 			or string.find(tLower, "ghost") ~= nil
-			or string.find(tLower, "marionette") ~= nil
+			or string.find(tLower, "puppet") ~= nil
 			or string.find(tLower, "phantom") ~= nil
 	end
 	return qid == "Sea1_00_Q2"
@@ -350,6 +357,7 @@ local function advanceNavalQuestIfMatching(player: Player, archetype: string)
 		return
 	end
 	q.progress += 1
+	DisconnectGraceService.recordQuestProgress(player.UserId, q :: any)
 	if q.progress >= q.required then
 		QuestService.completeActiveQuest(player)
 	else
@@ -400,8 +408,8 @@ function QuestService.onPhenomenonDespawn(phenomenonIndex: number)
 				local halfT = math.floor(fullT * 0.5)
 				if halfT > 0 then
 					session.profile.tarots += halfT
-					TelemetryService.logEconomy(player, "Source", "Tarots", halfT, session.profile.tarots, "TimedReward", "phenom_consolation_" .. islandId)
-					PlayerDataService.notify(player, string.format("Phenomenon closed — 50%% consolation awarded: +%d Tarots!", halfT), Color3.fromRGB(255, 206, 112))
+					TelemetryService.logEconomy(player, "Source", "Tarots", halfT, session.profile.tarots, "TimedReward", "event_consolation_" .. islandId)
+					PlayerDataService.notify(player, string.format("Timed Event closed — 50%% consolation awarded: +%d Tarots!", halfT), Color3.fromRGB(217, 186, 98))
 				end
 			end
 			session.profile.activeQuest = nil
@@ -416,37 +424,41 @@ function QuestService.handleAction(
 	payload: any,
 	isNearIslandQuestNpcFn: (Player, Islands.IslandDef) -> boolean
 )
-	if typeof(payload) ~= "table" or typeof(payload.action) ~= "string" then
+	if not RemoteSanitizer.checkRateLimit("QuestAction", player.UserId, 5, 1.5) then
 		return
 	end
-	if isRateLimited(player) then
+	if not RemoteSanitizer.assertSafeTable(payload, 2, 12) then
+		return
+	end
+	local action = RemoteSanitizer.cleanString(payload.action, 24)
+	if not action then
 		return
 	end
 	local session = PlayerDataService.getSession(player)
 	if not session then
 		return
 	end
-	local action = payload.action
 
 	if action == "Abandon" then
 		session.profile.activeQuest = nil
 		lastCompleted[player] = nil
 		session.dirty = true
-		stampRateLimit(player)
+		DisconnectGraceService.recordQuestProgress(player.UserId, {})
 		PlayerDataService.syncClient(player)
 
 	elseif action == "Repeat" then
 		local rec = lastCompleted[player]
 		if not rec or os.clock() > rec.expiresAt then
-			PlayerDataService.notify(player, "Repeat window expired — return to the Quest Giver!", Color3.fromRGB(255, 168, 96))
+			PlayerDataService.notify(player, "Repeat window expired — return to the Quest Giver!", Color3.fromRGB(217, 152, 86))
 			return
 		end
 		lastCompleted[player] = nil
 		QuestService.acceptQuestById(player, rec.questId, false)
 
 	elseif action == "Accept" then
-		if typeof(payload.questId) == "string" then
-			local entry, quest = QuestGiverAtlas.getQuestById(payload.questId)
+		local qid = RemoteSanitizer.cleanString(payload.questId, 48)
+		if qid then
+			local entry, quest = QuestGiverAtlas.getQuestById(qid)
 			if not entry or not quest then
 				return
 			end
@@ -454,34 +466,35 @@ function QuestService.handleAction(
 			if islIdx and islIdx <= 20 then
 				local isl = Islands.getByIndex(islIdx)
 				if isl and not isNearIslandQuestNpcFn(player, isl) then
-					PlayerDataService.notify(player, "Move closer to " .. entry.NPCDisplayName .. " to accept quests!", Color3.fromRGB(255, 148, 92))
+					PlayerDataService.notify(player, "Move closer to " .. entry.NPCDisplayName .. " to accept quests!", Color3.fromRGB(217, 134, 86))
 					return
 				end
 			end
 			if session.profile.level < quest.RequiredLevel then
-				PlayerDataService.notify(player, string.format("Requires Level %d for %s!", quest.RequiredLevel, quest.Title), Color3.fromRGB(255, 148, 92))
+				PlayerDataService.notify(player, string.format("Requires Level %d for %s!", quest.RequiredLevel, quest.Title), Color3.fromRGB(217, 134, 86))
 				return
 			end
 			setQuestFromAtlas(player, session, entry, quest)
 			return
 		end
 
-		if typeof(payload.islandIndex) == "number" then
-			local islIdx = math.floor(payload.islandIndex)
+		local islIdx = RemoteSanitizer.intRange(payload.islandIndex, 0, 26)
+		if islIdx ~= nil then
 			local isl = Islands.getByIndex(islIdx)
 			if isl and isl.index > 0 and not isNearIslandQuestNpcFn(player, isl) then
-				PlayerDataService.notify(player, "Move closer to the Island Quest Giver NPC to accept quests!", Color3.fromRGB(255, 148, 92))
+				PlayerDataService.notify(player, "Move closer to the Island Quest Giver NPC to accept quests!", Color3.fromRGB(217, 134, 86))
 				return
 			end
 			local entry = QuestGiverAtlas.getByFirstSeaIndex(islIdx)
 			if not entry then
 				return
 			end
-			local chosen = if payload.kind == "Boss"
+			local kindStr = RemoteSanitizer.cleanString(payload.kind, 16)
+			local chosen = if kindStr == "Boss"
 				then entry.Quests[#entry.Quests]
 				else (QuestGiverAtlas.getRecommendedQuest(entry.IslandId, session.profile.level) or entry.Quests[1])
 			if (session.profile.level or 1) < (chosen.RequiredLevel or 1) then
-				PlayerDataService.notify(player, string.format("Requires Level %d for %s!", chosen.RequiredLevel, chosen.Title), Color3.fromRGB(255, 148, 92))
+				PlayerDataService.notify(player, string.format("Requires Level %d for %s!", chosen.RequiredLevel, chosen.Title), Color3.fromRGB(217, 134, 86))
 				return
 			end
 			setQuestFromAtlas(player, session, entry, chosen)

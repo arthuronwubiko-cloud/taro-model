@@ -1,6 +1,7 @@
 --!strict
 -- Startup MaterialVariant Registry & Verification Service
 -- Scans MaterialService for optional edit-time MaterialVariant instances matching PbrPalette.PRESETS
+-- (including faceted/ribbed botanical herb pod presets with linear seams)
 -- and publishes MaterialVariantsReady on MaterialService.
 -- ZERO PluginSecurity writes, ZERO Use2022Materials / Use2022MaterialsXml writes, ZERO runtime Lighting.Technology writes.
 
@@ -15,6 +16,9 @@ local MaterialRegistryService = {}
 local _initialized = false
 local _registeredVariants: { [string]: boolean } = {}
 local _registeredCount = 0
+
+-- Faceted/ribbed botanical Spirit Herb pod preset alias (matte RGB <= 217, strictly linear ribs)
+local HERB_POD_PRESET_NAME = "TarosHerbPodRibbed"
 
 function MaterialRegistryService.init(): number
 	if _initialized then
@@ -32,9 +36,17 @@ function MaterialRegistryService.init(): number
 		end
 	end
 
+	-- Optional faceted herb pod MaterialVariant lookup (fallback handled cleanly via PbrMaterialInit)
+	local podVariant = MaterialService:FindFirstChild(HERB_POD_PRESET_NAME)
+	if podVariant and podVariant:IsA("MaterialVariant") and not _registeredVariants[HERB_POD_PRESET_NAME] then
+		_registeredVariants[HERB_POD_PRESET_NAME] = true
+		_registeredCount += 1
+	end
+
 	pcall(function()
 		MaterialService:SetAttribute("MaterialVariantsReady", true)
 		MaterialService:SetAttribute("TarosRegisteredVariantCount", _registeredCount)
+		MaterialService:SetAttribute("TarosHerbPodStyle", "FacetedRibbed")
 	end)
 
 	return _registeredCount
@@ -46,6 +58,10 @@ end
 
 function MaterialRegistryService.hasVariant(presetName: string): boolean
 	return _registeredVariants[presetName] == true
+end
+
+function MaterialRegistryService.getHerbPodPresetName(): string
+	return HERB_POD_PRESET_NAME
 end
 
 function MaterialRegistryService.getRegisteredVariants(): { [string]: boolean }

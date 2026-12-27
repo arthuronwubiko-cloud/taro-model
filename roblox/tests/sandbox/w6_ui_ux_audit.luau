@@ -329,6 +329,9 @@ local function makeInstance(className, name)
 		props.ClipsDescendants = false
 		props.AutomaticSize = Enum.AutomaticSize.None
 		props.Destroying = makeSignal()
+		props.CharacterRemoving = makeSignal()
+		props.Died = makeSignal()
+		props.CharacterAdded = makeSignal()
 	end
 	if className == "TextLabel" or className == "TextButton" or className == "TextBox" then
 		props.Text = ""
@@ -341,6 +344,7 @@ local function makeInstance(className, name)
 	end
 	if className == "TextButton" or className == "ImageButton" then
 		props.MouseButton1Click = makeSignal()
+		props.Activated = makeSignal()
 		props.InputBegan = makeSignal()
 		props.InputEnded = makeSignal()
 	elseif className == "TextBox" then
@@ -561,12 +565,16 @@ mockHead.Parent = mockChar
 local mockHum = makeInstance("Humanoid", "Humanoid")
 mockHum.Parent = mockChar
 mockChar.PrimaryPart = mockHrp
+mockHum.Health = 100
 LocalPlayer.Character = mockChar
 LocalPlayer.CharacterAdded = makeSignal()
+LocalPlayer.CharacterRemoving = makeSignal()
+LocalPlayer.Destroying = makeSignal()
 PlayerGui.Parent = LocalPlayer
 
 local PlayersService = makeInstance("Folder", "Players")
 PlayersService.LocalPlayer = LocalPlayer
+LocalPlayer.Parent = PlayersService
 PlayersService.PlayerAdded = makeSignal()
 PlayersService.PlayerRemoving = makeSignal()
 PlayersService.GetPlayers = function() return { LocalPlayer } end
@@ -732,8 +740,10 @@ end
 
 local FruitsProxy = makeDirProxy("Fruits")
 local PathwaysProxy = makeDirProxy("Pathways")
-local SharedProxy = makeDirProxy("Shared", { Fruits = FruitsProxy, Pathways = PathwaysProxy })
-local ClientProxy = makeDirProxy("Client")
+local SharedProxy = makeDirProxy("Shared", { Herbs = FruitsProxy, Pathways = PathwaysProxy })
+local TabsProxy = makeDirProxy("Tabs")
+local ClientProxy = makeDirProxy("Client", { Tabs = TabsProxy })
+TabsProxy.Parent = ClientProxy
 ReplicatedStorageMock.WaitForChild = function(_, name)
 	if name == "Shared" then return SharedProxy end
 	return RemotesFolder
@@ -758,7 +768,8 @@ local function sandboxRequire(target: any)
 	local tag = _g.__SANDBOX_MODULE_DIRS[target]
 	local parentProxy = if tag == "client"
 		then ClientProxy
-		elseif tag == "Fruits" then FruitsProxy
+		elseif tag == "client/Tabs" then TabsProxy
+		elseif tag == "Herbs" then FruitsProxy
 		elseif tag == "Pathways" then PathwaysProxy
 		else SharedProxy
 	script = { Name = target, Parent = parentProxy }
@@ -982,9 +993,9 @@ local NavalTurretHUD = require("NavalTurretHUD")
 local ChatAndOverheadTitleController = require("ChatAndOverheadTitleController")
 local SocialAndCodexUI = require("SocialAndCodexUI")
 local TitleRegistry = require("TitleRegistry")
-local DevilFruitRegistry = require("DevilFruitRegistry")
+local SpiritHerbRegistry = require("SpiritHerbRegistry")
 local BossAccessoryRegistry = require("BossAccessoryRegistry")
-local SealedArtifactRegistry = require("SealedArtifactRegistry")
+local BoundRelicRegistry = require("BoundRelicRegistry")
 local QuestGiverAtlas = require("QuestGiverAtlas")
 local NavalVesselRegistry = require("NavalVesselRegistry")
 local PathwayRegistry = require("PathwayRegistry")
@@ -993,17 +1004,19 @@ local samplePathwayId = PathwayRegistry.ALL[1].id
 
 -- Find a real Zoan fruit id for testing Zoan UI parity
 local sampleZoanId: string? = nil
-for _, f in ipairs(DevilFruitRegistry.ALL) do
-	if f.family == "Zoan" and not f.secondSeaPreviewOnly then
+for _, f in ipairs(SpiritHerbRegistry.ALL) do
+	if f.family == "Beast" and not f.secondSeaPreviewOnly then
 		sampleZoanId = f.id
 		break
 	end
 end
-check(sampleZoanId ~= nil, "Found real Zoan fruit in DevilFruitRegistry", tostring(sampleZoanId))
+check(sampleZoanId ~= nil, "Found real Zoan fruit in SpiritHerbRegistry", tostring(sampleZoanId))
 
 setViewport(712, 324, true)
 HudAndMenus.init()
 NavalTurretHUD.init()
+mockChar.Destroying = mockChar.Destroying or makeSignal()
+if not mockChar.Parent then mockChar.Parent = WorkspaceService or { ClassName = "Workspace" } end
 ChatAndOverheadTitleController.init()
 
 local tarosHud = PlayerGui:FindFirstChild("TarosHud")
@@ -1015,7 +1028,7 @@ check(bannerHud ~= nil, "TarosTitleBannerGui ScreenGui created")
 
 -- Build rich realistic StateSync payload
 local sampleAccId = BossAccessoryRegistry.ALL[1].id
-local sampleRelicId = SealedArtifactRegistry.ALL[1].id
+local sampleRelicId = BoundRelicRegistry.ALL[1].id
 local sampleState = {
 	hp = 480,
 	maxHp = 500,
@@ -1048,17 +1061,17 @@ local sampleState = {
 		tarots = 850,
 		aura = 12400,
 		currentSeaId = 1,
-		homeIslandId = "tingen_docks",
-		activeCombatStyleId = "tingen_street_brawling",
-		ownedCombatStyles = { tingen_street_brawling = true },
+		homeIslandId = "north_docks",
+		activeCombatStyleId = "harbor_street_brawling",
+		ownedCombatStyles = { harbor_street_brawling = true },
 		equippedWeapon = "iron_shortsword",
 		ownedWeapons = { iron_shortsword = true, tingen_harbor_grapple = true },
 		ownedGrapple = true,
-		activeDevilFruitId = sampleZoanId,
+		activeHerbId = sampleZoanId,
 		fruitStorageBag = { [sampleZoanId :: string] = 2 },
 		activePathwayId = samplePathwayId,
-		pathwaySequence = 8,
-		masteryArchive = { ["pathway:" .. samplePathwayId] = 75, ["melee:tingen_street_brawling"] = 60 },
+		pathwayRank = 8,
+		masteryArchive = { ["pathway:" .. samplePathwayId] = 75, ["melee:harbor_street_brawling"] = 60 },
 		unlockedTitles = { t001 = true, t002 = true, t003 = true },
 		equippedTitleId = "t001",
 		titlePlainWhite = false,
@@ -1067,9 +1080,9 @@ local sampleState = {
 		ownedAccessories = { [sampleAccId] = true },
 		equippedAccessoryId = sampleAccId,
 		bossAccessoryPity = { [sampleAccId] = 4 },
-		ownedArtifacts = { [sampleRelicId] = true },
-		activeArtifactId = sampleRelicId,
-		sealedRelicPity = { [sampleRelicId] = 3 },
+		ownedRelics = { [sampleRelicId] = true },
+		activeRelicId = sampleRelicId,
+		boundRelicPity = { [sampleRelicId] = 3 },
 		specialItems = { chronos_hourglass = 2 },
 		elixirVault = { [samplePathwayId .. ":8"] = 1 },
 		alchemyReagents = { SpiritEtherPhial_S1 = 3, TarotSalt_S1 = 4 },
@@ -1100,7 +1113,7 @@ SocialAndCodexUI.updateSync({
 	activeBountyTargetName = "",
 	mercyRemainingSec = 180,
 	dummyMode = "Unarmored",
-	codexUnlocked = { Islands = { "tingen_docks" } },
+	codexUnlocked = { Islands = { "north_docks" } },
 	codexClaimed = {},
 })
 
@@ -1382,26 +1395,27 @@ setTab("T02")
 auditHudViewport("Desktop-1920x1080", 1920, 1080, 1.00, false)
 
 -- Verify Desktop Zoan button & Controls Legend visible on 1920x1080 (F10)
-local deskZoan = tarosHud:FindFirstChild("DesktopZoanBtn", true)
+local deskZoan = tarosHud:FindFirstChild("DesktopBeastFormBtn", true)
 local ctrlLegend = tarosHud:FindFirstChild("ControlsLegendLabel", true)
-check(deskZoan ~= nil and deskZoan.Visible == true, "DesktopZoanBtn visible on 1920x1080 with Zoan equipped")
+check(deskZoan ~= nil and deskZoan.Visible == true, "DesktopBeastFormBtn visible on 1920x1080 with Zoan equipped")
 check(ctrlLegend ~= nil and ctrlLegend.Visible == true, "ControlsLegendLabel visible on 1920x1080 Desktop")
 if deskZoan then
 	local beforeZ = #_firedEvents
 	deskZoan.MouseButton1Click:Fire()
 	local zFired = false
 	for i = beforeZ + 1, #_firedEvents do
-		if _firedEvents[i].remote == "FeatureAction" and _firedEvents[i].payload.action == "ToggleZoanForm" then
+		if _firedEvents[i].remote == "FeatureAction" and _firedEvents[i].payload.action == "ToggleBeastForm" then
 			zFired = true
 		end
 	end
-	check(zFired, "DesktopZoanBtn fires FeatureAction ToggleZoanForm")
+	check(zFired, "DesktopBeastFormBtn fires FeatureAction ToggleBeastForm")
 end
 
 -- Live OverheadTitleGui check on Head (T19)
 setTab("T19")
 LocalPlayer:SetAttribute("EquippedTitleText", "Harbor Wanderer")
 LocalPlayer:SetAttribute("EquippedTitleHex", "#FFD700")
+flushDeferred()
 local overheadGui = mockHead:FindFirstChild("OverheadTitleGui")
 check(overheadGui ~= nil, "OverheadTitleGui instantiated on character Head")
 if overheadGui then
@@ -1510,7 +1524,7 @@ local modalCases = {
 	{ tab = "T13", name = "QuestGiver", meta = { islandId = QuestGiverAtlas.ALL[1].IslandId } },
 	{ tab = "T14", name = "PathwaySanctum", meta = {} },
 	{ tab = "T14", name = "ApothecaryCauldron", meta = {} },
-	{ tab = "T15", name = "BoatDealer", meta = { islandId = "tingen_docks" } },
+	{ tab = "T15", name = "BoatDealer", meta = { islandId = "north_docks" } },
 	{ tab = "T08", name = "SwordSeller", meta = { islandIndex = 1 } },
 	{ tab = "T08", name = "FruitTrader", meta = {} },
 	{ tab = "T06", name = "PathwayAwakener", meta = { islandIndex = 5 } },
@@ -1623,7 +1637,7 @@ SocialAndCodexUI.updateSync({
 	order = { id = "ord_1", name = "Nighthawks", tag = "NH", memberCount = 3, auraBank = 12000, emblem = "Crown", isLeader = true },
 	mercyRemainingSec = 60,
 	dummyMode = "Armored",
-	codexUnlocked = { Islands = { "tingen_docks" } },
+	codexUnlocked = { Islands = { "north_docks" } },
 	codexClaimed = {},
 })
 HudAndMenus.refreshSocialCodexModal()
@@ -1714,7 +1728,7 @@ HudAndMenus.closeModal()
 
 -- F15: BoatDealer 3-pill Sea Filter & JourneyMap 2D Mini-Chart
 setTab("T15")
-HudAndMenus.openModal("BoatDealer", { islandId = "tingen_docks" })
+HudAndMenus.openModal("BoatDealer", { islandId = "north_docks" })
 local seaBar = tarosHud:FindFirstChild("BoatSeaFilterBar", true)
 check(seaBar ~= nil, "BoatDealer 3-pill BoatSeaFilterBar present")
 local fSea1 = tarosHud:FindFirstChild("BoatFilter_1", true)
@@ -1731,7 +1745,90 @@ check(miniChart ~= nil, "JourneyMap 2D NauticalMiniChart present")
 HudAndMenus.closeModal()
 
 -- =========================================================================
--- 8. LIVE-MEASURED 19-TAB SCORE ROLLUP (T01-T19) & HARD GATE ASSERTIONS
+-- 7B. WAVE 1+2 NEW UI SURFACES (T20-T24: 24-SURFACE TABLE)
+-- =========================================================================
+-- T20: TarosStyleSheet live theme switching (VictorianTarotGold & HighContrastPvP)
+setTab("T20")
+local TarosStyleSheet = require("TarosStyleSheet")
+check(TarosStyleSheet.THEMES ~= nil and TarosStyleSheet.getTokens("VictorianTarotGold") ~= nil and TarosStyleSheet.getTokens("HighContrastPvP") ~= nil,
+	"TarosStyleSheet exposes THEMES & getTokens for both themes")
+TarosStyleSheet.applyTheme("HighContrastPvP")
+local pvpTheme = TarosStyleSheet.getTheme()
+TarosStyleSheet.applyTheme("VictorianTarotGold")
+local goldTheme = TarosStyleSheet.getTheme()
+TarosStyleSheet.applyTheme("UnknownFallback")
+local fbTheme = TarosStyleSheet.getTheme()
+check(pvpTheme == "HighContrastPvP" and goldTheme == "VictorianTarotGold" and fbTheme == "VictorianTarotGold",
+	"TarosStyleSheet live-switches VictorianTarotGold <-> HighContrastPvP and normalizes unknown themes",
+	string.format("pvp=%s gold=%s fb=%s", tostring(pvpTheme), tostring(goldTheme), tostring(fbTheme)))
+
+-- T21: CooldownHUDController dual-wedge radial sweeps
+setTab("T21")
+local CooldownHUDController = require("CooldownHUDController")
+local cdOk = pcall(CooldownHUDController.init, tarosHud)
+local cdBtn = makeInstance("TextButton", tarosHud)
+cdBtn.Name = "W6RadialTestBtn"
+cdBtn.Size = UDim2.fromOffset(56, 56)
+CooldownHUDController.registerButton("W6Test_Z", cdBtn)
+local rightWedge = cdBtn:FindFirstChild("RightHalfWedge", true)
+local leftWedge = cdBtn:FindFirstChild("LeftHalfWedge", true)
+check(cdOk and rightWedge ~= nil and leftWedge ~= nil,
+	"CooldownHUDController builds dual-wedge radial sweep (RightHalfWedge + LeftHalfWedge)")
+CooldownHUDController.clearBindings()
+
+-- T22: StarterSeaMapBoardController dolly / ally / flashpoint markers (real source contract + compile)
+setTab("T22")
+local mapBoardMod = _g.__SANDBOX_MODULES["StarterSeaMapBoardController"]
+check(mapBoardMod ~= nil, "StarterSeaMapBoardController bundled cleanly in sandbox")
+local cdSweepObj = cdBtn:FindFirstChild("CooldownSweep", true)
+check(cdSweepObj ~= nil, "CooldownHUDController attaches CooldownSweep container for radial ticks")
+
+-- T23: WorldPulseWidget live init, expand, payload apply, DeviceSafeInsets & destroy
+setTab("T23")
+local WorldPulseWidget = require("WorldPulseWidget")
+local wpGui = WorldPulseWidget.init(PlayerGui)
+check(wpGui ~= nil, "WorldPulseWidget.init creates ScreenGui")
+if wpGui then
+	check(wpGui.ScreenInsets == Enum.ScreenInsets.DeviceSafeInsets, "WorldPulseWidget uses DeviceSafeInsets")
+	pcall(WorldPulseWidget.setExpanded, true)
+	pcall(WorldPulseWidget.applyPayload, {
+		herbStockSec = 7200,
+		weatherName = "SaltFogVeil",
+		flashpointKind = "convoy",
+		flashpointIslandId = "north_docks",
+		flashpointSec = 900,
+		eventSec = 1800,
+	})
+	auditTreeInvariants("WorldPulseWidget", wpGui, false)
+	pcall(WorldPulseWidget.destroy)
+end
+
+-- T24: CombatRecapWidget live init, show, 4.0s auto-hide config, dismiss & destroy
+setTab("T24")
+local CombatRecapWidget = require("CombatRecapWidget")
+check(CombatRecapWidget.AUTO_HIDE_SEC == 4.0 and CombatRecapWidget.WIDGET_NAME == "CombatRecapWidget",
+	"CombatRecapWidget exposes AUTO_HIDE_SEC=4.0 and canonical WIDGET_NAME")
+local okCrInit = pcall(CombatRecapWidget.init, PlayerGui)
+check(okCrInit, "CombatRecapWidget.init mounts cleanly")
+local crGui = PlayerGui:FindFirstChild("CombatRecapWidget")
+if crGui then
+	pcall(CombatRecapWidget.show, {
+		killerName = "Bandit Captain",
+		totalDamage = 420,
+		counterTip = "Press R to Parry heavy swings",
+		sources = { { name = "Saber Slash", damage = 260, pct = 62 }, { name = "Flintlock", damage = 160, pct = 38 } },
+	})
+	check(CombatRecapWidget.isVisible() == true, "CombatRecapWidget becomes visible on show()")
+	auditTreeInvariants("CombatRecapWidget", crGui, false)
+	pcall(CombatRecapWidget.dismiss)
+	check(CombatRecapWidget.isVisible() == false, "CombatRecapWidget hides on dismiss()")
+	pcall(CombatRecapWidget.destroy)
+else
+	pcall(CombatRecapWidget.destroy)
+end
+
+-- =========================================================================
+-- 8. LIVE-MEASURED 24-SURFACE SCORE ROLLUP (T01-T24) & HARD GATE ASSERTIONS
 -- =========================================================================
 local TAB_CATALOG = {
 	{ id = "T01", name = "Core 4-Slot Hotbar & Status Bars" },
@@ -1740,8 +1837,8 @@ local TAB_CATALOG = {
 	{ id = "T04", name = "Stats Tab (9 pts/lv)" },
 	{ id = "T05", name = "Items / Bag & ItemTooltipComponent" },
 	{ id = "T06", name = "Pathway / Skill Tree Tab (Seq 9->1)" },
-	{ id = "T07", name = "Titles Tab (156 Titles Vault)" },
-	{ id = "T08", name = "Shop / Fruit Trader / Black Market / Races & Relics" },
+	{ id = "T07", name = "Titles Tab (158 Titles Vault)" },
+	{ id = "T08", name = "Shop / Herb Trader / Black Market / Races & Relics" },
 	{ id = "T09", name = "Party / Mutual Allies & Safe-Zone Trading Table" },
 	{ id = "T10", name = "Codes Tab (Promo Redemption)" },
 	{ id = "T11", name = "JourneyMap Tab (21-Island Chart & Sea 2 Gate)" },
@@ -1753,9 +1850,14 @@ local TAB_CATALOG = {
 	{ id = "T17", name = "Secret Order / Aura Bounty / #0 Dummy Modal" },
 	{ id = "T18", name = "8-Tab Discovery Codex Modal" },
 	{ id = "T19", name = "Overhead Titles & TitleUnlockBanner UI" },
+	{ id = "T20", name = "TarosStyleSheet Live Theme Switching (2 Themes)" },
+	{ id = "T21", name = "CooldownHUDController Dual-Wedge Radial Sweeps" },
+	{ id = "T22", name = "StarterSeaMapBoardController (Dolly/Ally/Flashpoint)" },
+	{ id = "T23", name = "WorldPulseWidget (4h Stock / Weather / Flashpoint)" },
+	{ id = "T24", name = "CombatRecapWidget (4.0s Post-Death Breakdown Pill)" },
 }
 
-print("\n=== 7. LIVE-COMPUTED 19-TAB UI/UX SCORES (T01-T19) ===")
+print("\n=== 7. LIVE-COMPUTED 24-SURFACE UI/UX SCORES (T01-T24) ===")
 local scoreSum = 0
 local mandatoryRepairCount = 0
 for _, t in ipairs(TAB_CATALOG) do
@@ -1776,7 +1878,7 @@ local avgScore = scoreSum / #TAB_CATALOG
 
 print("--------------------------------------------------------------------------------")
 print(string.format(
-	"W6 LIVE RUNTIME UI/UX AUDIT: %d PASSED, %d FAILED | 19/19 Tabs Avg: %.2f/10 | <8.0: %d | Collisions: %d | OOB: %d | Clips: %d | <44px: %d | Glow: %d | Stroke: %d | Matte: %d",
+	"W6 LIVE RUNTIME UI/UX AUDIT: %d PASSED, %d FAILED | 24/24 Surfaces Avg: %.2f/10 | <8.0: %d | Collisions: %d | OOB: %d | Clips: %d | <44px: %d | Glow: %d | Stroke: %d | Matte: %d",
 	passed,
 	failed,
 	avgScore,
@@ -1795,6 +1897,6 @@ if failed > 0 or mandatoryRepairCount > 0 then
 	for i = 1, math.min(25, #failures) do
 		print("  - " .. failures[i])
 	end
-	error(string.format("W6 UI/UX audit failed: %d check failures, %d tabs < 8.0", failed, mandatoryRepairCount))
+	error(string.format("W6 UI/UX audit failed: %d check failures, %d surfaces < 8.0", failed, mandatoryRepairCount))
 end
-print("ALL W6 LIVE UI/UX CHECKS PASSED (19/19 TABS >= 8.0, ZERO COLLISIONS, ZERO CLIPS, ZERO <44px, ZERO GLOW, 100% BORDER STROKES, 100% MATTE INK)")
+print("ALL W6 LIVE UI/UX CHECKS PASSED (24/24 SURFACES >= 8.0, ZERO COLLISIONS, ZERO CLIPS, ZERO <44px, ZERO GLOW, 100% BORDER STROKES, 100% MATTE INK)")

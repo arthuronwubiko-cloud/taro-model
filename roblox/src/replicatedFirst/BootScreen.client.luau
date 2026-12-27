@@ -1,5 +1,5 @@
 --!strict
--- Victorian Tarot Boot-Up Screen (ReplicatedFirst)
+-- Sea Action RPG Boot-Up Screen (ReplicatedFirst)
 -- Zero-glow matte-ink palette (RGB <= 217, TextStrokeTransparency = 1, ApplyStrokeMode = Border).
 -- DeviceSafeInsets layout supporting Desktop (1920x1080) & Compact Notch Mobile (800x360 @ 0.75-1.25x).
 -- Single Smart CTA: [ENTER: <LAST SEA> · <LAST ISLAND>] + Fast Mode toggle (NO Sea switcher!).
@@ -28,27 +28,27 @@ local SEA_LABELS: { [number]: string } = {
 }
 
 local FALLBACK_ISLAND_NAMES: { [string]: string } = {
-	sanctuary_tarot = "Sanctuary of the Tarot",
-	tingen_docks = "Tethered Docks of Tingen",
-	gull_cry_lighthouse = "Gull-Cry Lighthouse",
-	smog_foundry = "Ironclad Smog-Foundry",
-	mangrove_fen = "Whispering Mangrove Fen",
-	astrolabe_atoll = "Brass Astrolabe Atoll",
-	baratie_galley = "Baratie Wreck Galley",
-	alabaster_dunes = "Shattered Alabaster Dunes",
-	aegis_bastion = "Aegis Bastion Fortress",
-	inverted_canopy = "The Inverted Canopy",
-	marionette_theatre = "Marionette Theatre of Balam",
-	titan_turtle = "Petrified Titan-Turtle",
-	cathedral_leodero = "Forsaken Cathedral of Leodero",
-	bone_caldera = "Bone-Forge Caldera",
-	cryo_glacier = "Cryo-Prism Glacier",
-	moonlit_reef = "Moonlit Blood-Reef",
-	sky_trench = "Shattered Sky-Trench",
-	impel_spire = "Impel Spire Sea-Prison",
-	wano_crag = "Emerald Scale Wano-Crag",
-	biolume_abyss = "Aberrant Biolume Abyss",
-	sefirah_throne = "Sefirah Astral Throne",
+	tarot_sanctuary = "Tarot Sanctuary",
+	north_docks = "North Docks",
+	seagull_lighthouse = "Seagull Lighthouse",
+	iron_foundry = "Iron Foundry",
+	whisper_marsh = "Whisper Marsh",
+	compass_atoll = "Compass Atoll",
+	wrecked_galley = "Wrecked Galley",
+	white_sand_dunes = "White Sand Dunes",
+	stonewall_fort = "Stonewall Fort",
+	hanging_woods = "Hanging Woods",
+	puppet_stage_isle = "Puppet Stage Isle",
+	stone_turtle_isle = "Stone Turtle Isle",
+	storm_cathedral = "Storm Cathedral",
+	ash_crater_isle = "Ash Crater Isle",
+	crystal_glacier = "Crystal Glacier",
+	red_moon_reef = "Red Moon Reef",
+	skyfall_trench = "Skyfall Trench",
+	iron_lock_prison = "Iron Lock Prison",
+	sky_pagodas = "Sky Pagodas",
+	glow_trench_isle = "Glow Trench Isle",
+	starlight_throne = "Starlight Throne",
 }
 
 local IslandsMod: any = nil
@@ -61,9 +61,9 @@ pcall(function()
 end)
 
 local function resolveIslandName(rawId: any): string
-	local id = if typeof(rawId) == "string" and rawId ~= "" then rawId else "tingen_docks"
+	local id = if typeof(rawId) == "string" and rawId ~= "" then rawId else "north_docks"
 	if id == "windmill_terrace" then
-		id = "gull_cry_lighthouse"
+		id = "seagull_lighthouse"
 	end
 	if IslandsMod and typeof(IslandsMod.getById) == "function" then
 		local ok, def = pcall(IslandsMod.getById, id)
@@ -71,7 +71,7 @@ local function resolveIslandName(rawId: any): string
 			return def.name
 		end
 	end
-	return FALLBACK_ISLAND_NAMES[id] or "Tethered Docks of Tingen"
+	return FALLBACK_ISLAND_NAMES[id] or "North Docks"
 end
 
 local function styleCorner(parent: GuiObject, radius: number)
@@ -156,7 +156,7 @@ subtitleLabel.Font = Enum.Font.GothamBold
 subtitleLabel.TextSize = 12
 subtitleLabel.TextColor3 = Color3.fromRGB(178, 186, 204)
 subtitleLabel.TextStrokeTransparency = 1
-subtitleLabel.Text = "FIRST SEA · 21 ORGANIC ISLANDS · HORIZON CHARTING"
+subtitleLabel.Text = "FIRST SEA · 21 ISLANDS · SEA ACTION RPG"
 subtitleLabel.Parent = card
 
 local progressLabel = Instance.new("TextLabel")
@@ -168,7 +168,7 @@ progressLabel.Font = Enum.Font.GothamBold
 progressLabel.TextSize = 13
 progressLabel.TextColor3 = Color3.fromRGB(212, 214, 216)
 progressLabel.TextStrokeTransparency = 1
-progressLabel.Text = "CHARTING ARCHIPELAGO... 0% (0/21)"
+progressLabel.Text = "CHARTING ISLANDS... 0% (0/21)"
 progressLabel.Parent = card
 
 local barTrack = Instance.new("Frame")
@@ -201,7 +201,7 @@ enterBtn.TextSize = 12
 enterBtn.TextWrapped = true
 enterBtn.TextColor3 = Color3.fromRGB(216, 214, 206)
 enterBtn.TextStrokeTransparency = 1
-enterBtn.Text = "[ENTER: FIRST SEA · TETHERED DOCKS OF TINGEN]"
+enterBtn.Text = "[ENTER: FIRST SEA · NORTH DOCKS]"
 enterBtn.Parent = card
 styleCorner(enterBtn, 8)
 styleBorder(enterBtn, Color3.fromRGB(214, 178, 72), 1.4)
@@ -225,7 +225,6 @@ local function updateResponsiveScale()
 	local cam = Workspace.CurrentCamera
 	local vpW = if cam then cam.ViewportSize.X else 1280
 	local vpH = if cam then cam.ViewportSize.Y else 720
-	-- Reserve safe margins for compact notch phones (e.g. 800x360 -> 712x324)
 	local safeW = math.max(280, if vpW <= 900 then vpW - 88 else vpW - 40)
 	local safeH = math.max(200, if vpH <= 480 then vpH - 36 else vpH - 40)
 	local rawUserScale = tonumber(player:GetAttribute("UiScale")) or 1.0
@@ -255,7 +254,7 @@ local function updateProgress()
 		progressLabel.Text = string.format("WORLD READY · 100%% (%d/21 ISLANDS)", built)
 		enterBtn.BackgroundColor3 = Color3.fromRGB(168, 128, 42)
 	else
-		progressLabel.Text = string.format("CHARTING ARCHIPELAGO... %d%% (%d/21)", pct, built)
+		progressLabel.Text = string.format("CHARTING ISLANDS... %d%% (%d/21)", pct, built)
 		enterBtn.BackgroundColor3 = Color3.fromRGB(78, 70, 48)
 	end
 	barFill.Size = UDim2.fromScale(pct / 100, 1)
@@ -390,6 +389,96 @@ updateCtaText()
 updateProgress()
 setupOrbitCamera()
 
+local PRELOAD_TIMEOUT_SEC = 2.5
+
+local function runBoundedAssetPreload()
+	local preloadIds: { string } = {}
+	local seen: { [string]: boolean } = {}
+	local function addId(id: any)
+		if typeof(id) == "string" and id ~= "" and not seen[id] then
+			seen[id] = true
+			table.insert(preloadIds, id)
+		end
+	end
+
+	pcall(function()
+		local shared = ReplicatedStorage:FindFirstChild("Shared")
+		if not shared then
+			return
+		end
+		local audioMod = shared:FindFirstChild("AudioCatalog")
+		if audioMod then
+			local AudioCatalog = require(audioMod)
+			if AudioCatalog and type(AudioCatalog.getPreloadIds) == "function" then
+				for _, id in ipairs(AudioCatalog.getPreloadIds()) do
+					addId(id)
+				end
+			end
+		end
+		local pbrMod = shared:FindFirstChild("PbrPalette")
+		if pbrMod then
+			local PbrPalette = require(pbrMod)
+			if PbrPalette and type(PbrPalette.getPrebakedPreloadIds) == "function" then
+				for _, id in ipairs(PbrPalette.getPrebakedPreloadIds()) do
+					addId(id)
+				end
+			end
+		end
+	end)
+
+	-- Also pick up PREBAKED_SURFACE_ASSETS if PbrMaterialInit published them
+	pcall(function()
+		local g: any = _G
+		local prebaked = g.TarosPrebakedSurfaceAssets
+		if type(prebaked) == "table" then
+			for _, desc in pairs(prebaked) do
+				if type(desc) == "table" and desc.enabled == true then
+					addId(desc.colorMap)
+					addId(desc.normalMap)
+					addId(desc.metalnessMap)
+					addId(desc.roughnessMap)
+				end
+			end
+		end
+	end)
+
+	if #preloadIds == 0 then
+		return
+	end
+
+	local cp: any = nil
+	pcall(function()
+		cp = game:GetService("ContentProvider")
+	end)
+	if not cp or type(cp.PreloadAsync) ~= "function" then
+		return
+	end
+
+	local total = #preloadIds
+	local completed = 0
+	local done = false
+	task.spawn(function()
+		pcall(function()
+			cp:PreloadAsync(preloadIds, function(_assetId: string, _status: any)
+				completed += 1
+				if not dismissed and Workspace:GetAttribute("WorldReady") ~= true then
+					local pct = math.clamp(math.floor((completed / total) * 100 + 0.5), 0, 100)
+					progressLabel.Text = string.format("PRELOADING ASSETS... %d%% (%d/%d)", pct, completed, total)
+				end
+			end)
+		end)
+		done = true
+	end)
+
+	local deadline = os.clock() + PRELOAD_TIMEOUT_SEC
+	while not done and not dismissed and os.clock() < deadline do
+		task.wait(0.05)
+	end
+	if not dismissed then
+		updateProgress()
+	end
+end
+
 task.defer(function()
 	local ev = getBootRemote()
 	if ev then
@@ -403,3 +492,5 @@ task.defer(function()
 		end
 	end
 end)
+
+task.defer(runBoundedAssetPreload)

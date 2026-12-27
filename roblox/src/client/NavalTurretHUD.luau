@@ -5,7 +5,7 @@
 --     child InputBinding leaves (+ pcall ContextActionService fallback)
 --   * Sleek non-glowing helm panel ONLY while seated (TextStrokeTransparency = 1, ApplyStrokeMode.Border)
 --   * Parabolic Beam aiming arc preview, FireSalvo/FireTurret, Iron/Chain/Grape ammo cycle,
---     0 V| OOC Deck Repair, Hornacis [Z] Phase-Slip, and live Sea Danger + Weather Cell badge
+--     0 V| OOC Deck Repair, Stormwake [Z] Phase-Slip, and live Sea Danger + Weather Cell badge
 --   * Leaves personal 4-slot hotbar (1-4) 100% untouched!
 
 local CollectionService = game:GetService("CollectionService")
@@ -18,22 +18,79 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local BinaryPacketCodec = require(Shared:WaitForChild("BinaryPacketCodec"))
 local NavalVesselRegistry = require(Shared:WaitForChild("NavalVesselRegistry"))
 local SeaWeatherConfig = require(Shared:WaitForChild("SeaWeatherConfig"))
 local GamepadComfortConfig = require(Shared:WaitForChild("GamepadComfortConfig"))
+local TarosStyleSheet = require(script.Parent:WaitForChild("TarosStyleSheet"))
+local ThermalFpsGovernor = require(script.Parent:WaitForChild("ThermalFpsGovernor"))
 
 local NavalTurretHUD = {}
 
 local KINETIC_CULL_DIST = 420
+local TURRET_AIM_SEND_INTERVAL = 0.10
 local initialized = false
 local seatedBoat: Model? = nil
 local isGunner = false
 local currentWeatherName = "Calm Seas"
 local currentDangerLevel = 0
 local currentAmmo = "Iron"
+local lastTurretAimSentAt = 0
 local inputCtxInst: Instance? = nil
 local casBound = false
 local fallbackClickConns: { RBXScriptConnection } = {}
+
+local AMMO_CODES: { [string]: number } = {
+	Iron = 0,
+	Chain = 1,
+	Grape = 2,
+}
+
+local function hashShipId(boat: Model): number
+	local attrId = boat:GetAttribute("ShipId")
+	if typeof(attrId) == "number" then
+		return math.clamp(math.floor(attrId), 0, 0xFFFFFFFF)
+	end
+	local str = tostring(boat:GetAttribute("OwnerUserId") or boat.Name)
+	local h = 5381
+	for i = 1, #str do
+		h = (h * 33 + string.byte(str, i)) % 0xFFFFFFFF
+	end
+	return h
+end
+
+local function sendTurretAimPacket(boat: Model, aimDir: Vector3, turretIdx: number)
+	local okEv, ev = pcall(function(): any
+		local fn = (Remotes :: any).getUnreliableEvent
+		if type(fn) == "function" then
+			return fn("TurretAimUnreliable")
+		end
+		return nil
+	end)
+	if not okEv or not ev then
+		return
+	end
+	local ammoCode = AMMO_CODES[currentAmmo] or 0
+	local nowSec = os.clock()
+	pcall(function()
+		nowSec = Workspace:GetServerTimeNow()
+	end)
+	local okBuf, buf = pcall(
+		BinaryPacketCodec.packTurretFire,
+		hashShipId(boat),
+		turretIdx,
+		ammoCode,
+		aimDir.X,
+		aimDir.Y,
+		aimDir.Z,
+		nowSec
+	)
+	if okBuf and buf then
+		pcall(function()
+			ev:FireServer(buf)
+		end)
+	end
+end
 
 local screenGui: ScreenGui? = nil
 local hudUiScale: UIScale? = nil
@@ -84,14 +141,15 @@ local function styleCorner(parent: GuiObject, radius: number)
 	c.Parent = parent
 end
 
-local function makeBtn(parent: Instance, name: string, text: string, pos: UDim2, size: UDim2, bg: Color3, fg: Color3): TextButton
+local function makeBtn(parent: Instance, name: string, text: string, pos: UDim2, size: UDim2, bg: Color3?, fg: Color3, styleClass: string?): TextButton
 	local b = Instance.new("TextButton")
 	b.Name = name
 	b.Position = pos
 	b.Size = size
-	b.BackgroundColor3 = bg
+	if bg then
+		b.BackgroundColor3 = bg
+	end
 	b.BorderSizePixel = 0
-	b.Font = Enum.Font.GothamBlack
 	b.TextSize = 11
 	b.TextWrapped = true
 	b.TextColor3 = fg
@@ -100,6 +158,7 @@ local function makeBtn(parent: Instance, name: string, text: string, pos: UDim2,
 	b.Parent = parent
 	styleCorner(b, 6)
 	styleBorder(b, Color3.fromRGB(196, 162, 78), 1)
+	TarosStyleSheet.tag(b, styleClass or "TarosButton")
 	return b
 end
 
@@ -265,6 +324,7 @@ local function fireSalvo(explicitSideFilter: string?)
 			sideFilter = GamepadComfortConfig.resolveCameraSideFilter(hullCF.LookVector, hullCF.RightVector, aimDir)
 		end
 	end
+	sendTurretAimPacket(seatedBoat, aimDir, if sideFilter == "Port" then 1 elseif sideFilter == "Starboard" then 2 else 0)
 	Remotes.getEvent("NavalAction"):FireServer({
 		action = "FireSalvo",
 		aimDir = aimDir,
@@ -602,19 +662,18 @@ local function buildGui()
 	pf.AnchorPoint = Vector2.new(1, 1)
 	pf.Position = UDim2.new(1, -18, 1, -18)
 	pf.Size = UDim2.fromOffset(310, 146)
-	pf.BackgroundColor3 = Color3.fromRGB(18, 22, 30)
 	pf.BackgroundTransparency = 0.12
 	pf.BorderSizePixel = 0
 	pf.Visible = false
 	pf.Parent = sg
 	styleCorner(pf, 10)
 	styleBorder(pf, Color3.fromRGB(204, 172, 82), 1.5)
+	TarosStyleSheet.tag(pf, "TarosPanel")
 
 	local nLbl = Instance.new("TextLabel")
 	nLbl.Size = UDim2.new(1, -16, 0, 20)
 	nLbl.Position = UDim2.fromOffset(8, 6)
 	nLbl.BackgroundTransparency = 1
-	nLbl.Font = Enum.Font.GothamBlack
 	nLbl.TextSize = 13
 	nLbl.TextXAlignment = Enum.TextXAlignment.Left
 	nLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -622,27 +681,28 @@ local function buildGui()
 	nLbl.TextStrokeTransparency = 1
 	nLbl.Text = "Vessel"
 	nLbl.Parent = pf
+	TarosStyleSheet.tag(nLbl, "TarosTitle")
 
 	local mLbl = Instance.new("TextLabel")
 	mLbl.Size = UDim2.new(1, -16, 0, 16)
 	mLbl.Position = UDim2.fromOffset(8, 26)
 	mLbl.BackgroundTransparency = 1
-	mLbl.Font = Enum.Font.GothamBold
 	mLbl.TextSize = 10
 	mLbl.TextXAlignment = Enum.TextXAlignment.Left
 	mLbl.TextColor3 = Color3.fromRGB(178, 194, 208)
 	mLbl.TextStrokeTransparency = 1
 	mLbl.Text = "HELM ACTIVE"
 	mLbl.Parent = pf
+	TarosStyleSheet.tag(mLbl, "TarosCaption")
 
 	local hpBg = Instance.new("Frame")
 	hpBg.Size = UDim2.new(1, -16, 0, 16)
 	hpBg.Position = UDim2.fromOffset(8, 45)
-	hpBg.BackgroundColor3 = Color3.fromRGB(30, 34, 42)
 	hpBg.BorderSizePixel = 0
 	hpBg.Parent = pf
 	styleCorner(hpBg, 5)
 	styleBorder(hpBg, Color3.fromRGB(112, 124, 138), 1)
+	TarosStyleSheet.tag(hpBg, "TarosPanelAlt")
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.fromScale(1, 1)
@@ -650,22 +710,22 @@ local function buildGui()
 	fill.BorderSizePixel = 0
 	fill.Parent = hpBg
 	styleCorner(fill, 5)
+	TarosStyleSheet.tag(fill, "BarHealth")
 
 	local hTxt = Instance.new("TextLabel")
 	hTxt.Size = UDim2.fromScale(1, 1)
 	hTxt.BackgroundTransparency = 1
-	hTxt.Font = Enum.Font.GothamBold
 	hTxt.TextSize = 10
 	hTxt.TextColor3 = Color3.fromRGB(216, 214, 208)
 	hTxt.TextStrokeTransparency = 1
 	hTxt.Text = "HULL 500/500"
 	hTxt.Parent = hpBg
+	TarosStyleSheet.tag(hTxt, "TarosBody")
 
 	local wLbl = Instance.new("TextLabel")
 	wLbl.Size = UDim2.new(1, -16, 0, 16)
 	wLbl.Position = UDim2.fromOffset(8, 65)
 	wLbl.BackgroundTransparency = 1
-	wLbl.Font = Enum.Font.GothamBold
 	wLbl.TextSize = 10
 	wLbl.TextXAlignment = Enum.TextXAlignment.Left
 	wLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -673,15 +733,14 @@ local function buildGui()
 	wLbl.TextStrokeTransparency = 1
 	wLbl.Text = "Danger 0 · Calm Seas"
 	wLbl.Parent = pf
+	TarosStyleSheet.tag(wLbl, "TarosCaption")
 
 	local cBadge = Instance.new("TextLabel")
 	cBadge.Name = "CruiseBadge"
 	cBadge.AnchorPoint = Vector2.new(1, 0)
 	cBadge.Position = UDim2.new(1, -8, 0, 6)
 	cBadge.Size = UDim2.fromOffset(92, 18)
-	cBadge.BackgroundColor3 = Color3.fromRGB(22, 34, 48)
 	cBadge.BorderSizePixel = 0
-	cBadge.Font = Enum.Font.GothamBlack
 	cBadge.TextSize = 9
 	cBadge.TextColor3 = Color3.fromRGB(214, 178, 72)
 	cBadge.TextStrokeTransparency = 1
@@ -690,11 +749,12 @@ local function buildGui()
 	cBadge.Parent = pf
 	styleCorner(cBadge, 4)
 	styleBorder(cBadge, Color3.fromRGB(214, 178, 72), 1.2)
+	TarosStyleSheet.tag(cBadge, "TarosCard")
 
-	local fBtn = makeBtn(pf, "FireBtn", "[F] SALVO", UDim2.fromOffset(8, 94), UDim2.fromOffset(70, 44), Color3.fromRGB(132, 48, 42), Color3.fromRGB(216, 208, 198))
-	local aBtn = makeBtn(pf, "AmmoBtn", "[E] IRON", UDim2.fromOffset(82, 94), UDim2.fromOffset(66, 44), Color3.fromRGB(48, 62, 82), Color3.fromRGB(206, 212, 216))
-	local rBtn = makeBtn(pf, "RepairBtn", "[G] 0 V| FIX", UDim2.fromOffset(152, 94), UDim2.fromOffset(78, 44), Color3.fromRGB(42, 88, 62), Color3.fromRGB(206, 216, 208))
-	local sBtn = makeBtn(pf, "SlipBtn", "[Z] SLIP", UDim2.fromOffset(234, 94), UDim2.fromOffset(68, 44), Color3.fromRGB(78, 54, 112), Color3.fromRGB(212, 198, 216))
+	local fBtn = makeBtn(pf, "FireBtn", "[F] SALVO", UDim2.fromOffset(8, 94), UDim2.fromOffset(70, 44), Color3.fromRGB(132, 48, 42), Color3.fromRGB(216, 208, 198), "TarosButtonDanger")
+	local aBtn = makeBtn(pf, "AmmoBtn", "[E] IRON", UDim2.fromOffset(82, 94), UDim2.fromOffset(66, 44), nil, Color3.fromRGB(206, 212, 216), "TarosButton")
+	local rBtn = makeBtn(pf, "RepairBtn", "[G] 0 V| FIX", UDim2.fromOffset(152, 94), UDim2.fromOffset(78, 44), Color3.fromRGB(42, 88, 62), Color3.fromRGB(206, 216, 208), "TarosButtonPrimary")
+	local sBtn = makeBtn(pf, "SlipBtn", "[Z] SLIP", UDim2.fromOffset(234, 94), UDim2.fromOffset(68, 44), Color3.fromRGB(78, 54, 112), Color3.fromRGB(212, 198, 216), "TarosButton")
 	sBtn.Visible = true
 
 	screenGui = sg
@@ -710,6 +770,38 @@ local function buildGui()
 	slipBtn = sBtn
 	weatherLbl = wLbl
 	cruiseBadge = cBadge
+
+	local function applyHelmTheme()
+		local rawTheme = lp:GetAttribute("UiTheme")
+		local themeKey = if rawTheme == "HighContrastPvP" then "HighContrastPvP" else TarosStyleSheet.getTheme()
+		local tok = TarosStyleSheet.THEMES[themeKey] or TarosStyleSheet.THEMES.VictorianTarotGold
+		if not tok then
+			return
+		end
+		pf.BackgroundColor3 = tok.surface
+		local pfStroke = pf:FindFirstChildOfClass("UIStroke")
+		if pfStroke then
+			pfStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			pfStroke.Color = tok.accent
+		end
+		nLbl.TextColor3 = tok.accent
+		hpBg.BackgroundColor3 = tok.cardSurface
+		cBadge.BackgroundColor3 = tok.cardSurface
+		cBadge.TextColor3 = tok.accent
+		local cbStroke = cBadge:FindFirstChildOfClass("UIStroke")
+		if cbStroke then
+			cbStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			cbStroke.Color = tok.accent
+		end
+		aBtn.BackgroundColor3 = tok.cardSurface
+		local aStroke = aBtn:FindFirstChildOfClass("UIStroke")
+		if aStroke then
+			aStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			aStroke.Color = tok.cardStroke
+		end
+	end
+	applyHelmTheme()
+	lp:GetAttributeChangedSignal("UiTheme"):Connect(applyHelmTheme)
 
 	applyHelmLayout()
 	local cam = Workspace.CurrentCamera
@@ -752,19 +844,20 @@ function NavalTurretHUD.init()
 		end
 	end)
 
-	-- Client PreRender kinetic Motor6D driver (420-stud cull radius) + helm UI updater
+	-- Client PreRender kinetic Motor6D driver (adaptive ThermalFpsGovernor cull radius) + helm UI updater
 	local tAccum = 0
 	RunService.PreRender:Connect(function(dt: number)
 		tAccum += dt
 		local cam = Workspace.CurrentCamera
 		local camPos = if cam then cam.CFrame.Position else Vector3.zero
+		local cullDist = ThermalFpsGovernor.getShipAnimCullDistance() or KINETIC_CULL_DIST
 
 		for part, motor in pairs(kineticParts) do
 			if not part.Parent then
 				kineticParts[part] = nil
 				continue
 			end
-			if (part.Position - camPos).Magnitude > KINETIC_CULL_DIST then
+			if (part.Position - camPos).Magnitude > cullDist then
 				continue
 			end
 			local m = motor
@@ -786,7 +879,7 @@ function NavalTurretHUD.init()
 				if amp > 0 and (kind == "LanternThurible" or kind == "ScullingFin" or kind == "PulleySpar" or kind == "PincerMandible" or kind == "ShadowVeilFin") then
 					local angle = math.sin(tAccum * omega) * amp
 					m.Transform = CFrame.Angles(0, angle, 0)
-				elseif amp > 0 and (kind == "BoilerPiston" or kind == "LevitatingObelisk" or kind == "FloatingSailShard" or kind == "SefirahSpire" or kind == "StarLancePrism") then
+				elseif amp > 0 and (kind == "BoilerPiston" or kind == "LevitatingObelisk" or kind == "FloatingSailShard" or kind == "StarSpire" or kind == "StarLancePrism") then
 					local bob = math.sin(tAccum * omega) * amp
 					m.Transform = CFrame.new(0, bob, 0) * CFrame.Angles(0, tAccum * omega * 0.35, 0)
 				else
@@ -870,6 +963,11 @@ function NavalTurretHUD.init()
 				arcAtt0.WorldPosition = startPos
 				arcAtt1.WorldPosition = endPos
 				arcBeam.Enabled = true
+				local nowClk = os.clock()
+				if (nowClk - lastTurretAimSentAt) >= TURRET_AIM_SEND_INTERVAL then
+					lastTurretAimSentAt = nowClk
+					sendTurretAimPacket(seatedBoat, aimDir, 0)
+				end
 			elseif arcBeam then
 				arcBeam.Enabled = false
 			end

@@ -32,11 +32,12 @@ MODULE_MAP = {
     "StatConfig": SRC_SHARED / "StatConfig.luau",
     "MobScalingFormula": SRC_SHARED / "MobScalingFormula.luau",
     "CombatConfig": SRC_SHARED / "CombatConfig.luau",
-    "DevilFruitTypes": SRC_SHARED / "Fruits" / "DevilFruitTypes.luau",
-    "Fruits_Common_Uncommon": SRC_SHARED / "Fruits" / "Fruits_Common_Uncommon.luau",
-    "Fruits_Rare": SRC_SHARED / "Fruits" / "Fruits_Rare.luau",
-    "Fruits_Legendary_Mythical": SRC_SHARED / "Fruits" / "Fruits_Legendary_Mythical.luau",
-    "DevilFruitRegistry": SRC_SHARED / "Fruits" / "DevilFruitRegistry.luau",
+    "DevilFruitTypes": SRC_SHARED / "Herbs" / "SpiritHerbTypes.luau",
+    "SpiritHerbTypes": SRC_SHARED / "Herbs" / "SpiritHerbTypes.luau",
+    "Herbs_Common_Uncommon": SRC_SHARED / "Herbs" / "Herbs_Common_Uncommon.luau",
+    "Herbs_Rare": SRC_SHARED / "Herbs" / "Herbs_Rare.luau",
+    "Herbs_Legendary_Mythical": SRC_SHARED / "Herbs" / "Herbs_Legendary_Mythical.luau",
+    "SpiritHerbRegistry": SRC_SHARED / "Herbs" / "SpiritHerbRegistry.luau",
     "Pathways_01_10": SRC_SHARED / "Pathways" / "Pathways_01_10.luau",
     "Pathways_11_20": SRC_SHARED / "Pathways" / "Pathways_11_20.luau",
     "Pathways_21_30": SRC_SHARED / "Pathways" / "Pathways_21_30.luau",
@@ -48,12 +49,12 @@ MODULE_MAP = {
     "GerstnerWaveField": SRC_SHARED / "GerstnerWaveField.luau",
     "WaveMath": SRC_SHARED / "WaveMath.luau",
     "WeaponsCatalog": SRC_SHARED / "WeaponsCatalog.luau",
-    "TingenHarborGrapple": SRC_SHARED / "TingenHarborGrapple.luau",
+    "HarborGrappleConfig": SRC_SHARED / "HarborGrappleConfig.luau",
     "AccessoriesAndPassives": SRC_SHARED / "AccessoriesAndPassives.luau",
     "TitleRegistry": SRC_SHARED / "TitleRegistry.luau",
     "PbrPalette": SRC_SHARED / "PbrPalette.luau",
     "GamepadComfortConfig": SRC_SHARED / "GamepadComfortConfig.luau",
-    "ProfileSchema_v2": SRC_SHARED / "ProfileSchema_v2.luau",
+    "ProfileSchema": SRC_SHARED / "ProfileSchema.luau",
     "MasteryConfig": SRC_SHARED / "MasteryConfig.luau",
     "CombatStyleRegistry": SRC_SHARED / "CombatStyleRegistry.luau",
     "QuestAndAlchemyTypes": SRC_SHARED / "QuestAndAlchemyTypes.luau",
@@ -63,13 +64,24 @@ MODULE_MAP = {
     "DevArsenalConfig": SRC_SHARED / "DevArsenalConfig.luau",
     "RaceRegistry": SRC_SHARED / "RaceRegistry.luau",
     "BossAccessoryRegistry": SRC_SHARED / "BossAccessoryRegistry.luau",
-    "SealedRelicRegistry": SRC_SHARED / "SealedRelicRegistry.luau",
-    "SealedArtifactRegistry": SRC_SHARED / "SealedArtifactRegistry.luau",
+    "BoundRelicRegistry": SRC_SHARED / "BoundRelicRegistry.luau",
     "ItemEffectCatalog": SRC_SHARED / "ItemEffectCatalog.luau",
     "EquipmentStatAggregator": SRC_SHARED / "EquipmentStatAggregator.luau",
     "BossArchetypeConfig": SRC_SHARED / "BossArchetypeConfig.luau",
     "SecretOrderConfig": SRC_SHARED / "SecretOrderConfig.luau",
     "DiscoveryCodexConfig": SRC_SHARED / "DiscoveryCodexConfig.luau",
+    "RemoteSanitizer": SRC_SHARED / "RemoteSanitizer.luau",
+    "BinaryPacketCodec": SRC_SHARED / "BinaryPacketCodec.luau",
+    "LegacyIdMigrationService": SRC_SHARED / "LegacyIdMigrationService.luau",
+    "AnimationRegistry": SRC_SHARED / "AnimationRegistry.luau",
+    "AudioCatalog": SRC_SHARED / "AudioCatalog.luau",
+    "MarqueeSetPieceConfig": SRC_SHARED / "MarqueeSetPieceConfig.luau",
+    "MoveAwakeningConfig": SRC_SHARED / "MoveAwakeningConfig.luau",
+    "NavalCargoAndModsConfig": SRC_SHARED / "NavalCargoAndModsConfig.luau",
+    "DisconnectGraceService": ROOT / "src" / "server" / "DisconnectGraceService.luau",
+    "ThermalFpsGovernor": ROOT / "src" / "client" / "ThermalFpsGovernor.luau",
+    "UiBurstFx": ROOT / "src" / "client" / "UiBurstFx.luau",
+    "ProceduralIkHook": ROOT / "src" / "client" / "ProceduralIkHook.luau",
 }
 
 ROBLOX_SHIM = r"""
@@ -129,45 +141,139 @@ Enum = setmetatable({}, { __index = function(self, k) local sub = setmetatable({
 local fakeScriptParent
 fakeScriptParent = {
 	WaitForChild = function(_, name)
-		if name == "Shared" or name == "Fruits" or name == "Pathways" then
+		if name == "Shared" or name == "Herbs" or name == "Pathways" then
 			return fakeScriptParent
 		end
 		return name
 	end,
 	FindFirstChild = function(_, name)
-		if name == "Shared" or name == "Fruits" or name == "Pathways" then
+		if name == "Shared" or name == "Herbs" or name == "Pathways" then
 			return fakeScriptParent
 		end
 		return name
 	end,
 }
 script = { Parent = fakeScriptParent }
-Workspace = { GetServerTimeNow = function() return os.clock() end, GetDescendants = function() return {} end, GetAttribute = function() return nil end }
+local function makeSig()
+	local fns = {}
+	return {
+		Connect = function(_, fn)
+			table.insert(fns, fn)
+			return { Disconnect = function() end }
+		end,
+		Fire = function(_, ...)
+			for _, fn in ipairs(fns) do fn(...) end
+		end,
+	}
+end
+local function makeInstance(cls)
+	local inst = {
+		ClassName = cls,
+		Name = cls,
+		Parent = nil,
+		ZIndex = 1,
+		Rotation = 0,
+		_children = {},
+	}
+	inst.Destroying = makeSig()
+	inst.Died = makeSig()
+	function inst:Destroy()
+		self.Parent = nil
+	end
+	function inst:FindFirstChild(n)
+		for _, c in ipairs(self._children) do
+			if c.Name == n then return c end
+		end
+		return nil
+	end
+	function inst:FindFirstChildOfClass(c)
+		for _, ch in ipairs(self._children) do
+			if ch.ClassName == c then return ch end
+		end
+		return nil
+	end
+	function inst:IsA(c) return self.ClassName == c end
+	function inst:Emit(_n) self._emitted = (self._emitted or 0) + (_n or 0) end
+	return setmetatable(inst, {
+		__newindex = function(t, k, v)
+			rawset(t, k, v)
+			if k == "Parent" and type(v) == "table" and v._children then
+				table.insert(v._children, t)
+			end
+		end,
+	})
+end
+Instance = {
+	new = function(cls)
+		if cls == "ParticleEmitter2D" then
+			return makeInstance(cls)
+		end
+		return makeInstance(cls)
+	end,
+}
+Vector2 = { new = function(x, y) return { X = x or 0, Y = y or 0 } end }
+UDim = { new = function(s, o) return { Scale = s or 0, Offset = o or 0 } end }
+UDim2 = {
+	new = function(sx, ox, sy, oy) return { X = { Scale = sx or 0, Offset = ox or 0 }, Y = { Scale = sy or 0, Offset = oy or 0 } } end,
+	fromScale = function(sx, sy) return { X = { Scale = sx or 0, Offset = 0 }, Y = { Scale = sy or 0, Offset = 0 } } end,
+	fromOffset = function(ox, oy) return { X = { Scale = 0, Offset = ox or 0 }, Y = { Scale = 0, Offset = oy or 0 } } end,
+}
+ColorSequence = { new = function(v) return { v } end }
+NumberSequence = { new = function(v) return { v } end }
+NumberSequenceKeypoint = { new = function(t, v) return { Time = t, Value = v } end }
+NumberRange = { new = function(a, b) return { Min = a, Max = b or a } end }
+TweenInfo = { new = function(...) return { ... } end }
+RaycastParams = { new = function() return {} end }
+Workspace = { GetServerTimeNow = function() return os.clock() end, GetDescendants = function() return {} end, GetAttribute = function() return nil end, Raycast = function() return nil end, CurrentCamera = nil }
 local _origType = type
 function typeof(x)
+	if _origType(x) == "table" then
+		if x.ClassName ~= nil then return "Instance" end
+		local mt = getmetatable(x)
+		if mt == Vector3MT then return "Vector3" end
+	end
 	return _origType(x)
 end
-Players = { GetPlayerByUserId = function() return nil end, GetPlayers = function() return {} end }
+Players = {
+	LocalPlayer = nil,
+	GetPlayerByUserId = function() return nil end,
+	GetPlayers = function() return {} end,
+}
 ReplicatedStorage = {
 	WaitForChild = function(_, name)
-		if name == "Shared" or name == "Fruits" or name == "Pathways" then
+		if name == "Shared" or name == "Herbs" or name == "Pathways" then
 			return fakeScriptParent
 		end
 		return name
 	end,
 }
 MaterialService = { FindFirstChild = function() return nil end }
+RunService = { PreRender = makeSig(), RenderStepped = makeSig(), Heartbeat = makeSig() }
+TweenService = { Create = function() return { Play = function() end } end }
+MemoryStoreService = {
+	GetHashMap = function(_, _name)
+		error("Mock MemoryStoreService unavailable -> force in-memory fallback")
+	end,
+}
 game = {
 	GetService = function(_, name)
 		if name == "Workspace" then return Workspace end
 		if name == "Players" then return Players end
 		if name == "ReplicatedStorage" then return ReplicatedStorage end
 		if name == "MaterialService" then return MaterialService end
+		if name == "RunService" then return RunService end
+		if name == "TweenService" then return TweenService end
+		if name == "MemoryStoreService" then return MemoryStoreService end
 		return {}
 	end,
 }
 tick = function() return os.clock() end
-task = { spawn = function(fn, ...) return fn(...) end, delay = function(_, fn, ...) return fn(...) end, wait = function() end }
+task = {
+	spawn = function(fn, ...) return fn(...) end,
+	delay = function(_, fn, ...) return fn(...) end,
+	defer = function(fn, ...) return fn(...) end,
+	wait = function() end,
+}
 
 local __SANDBOX_MODULES = {}
 local __SANDBOX_CACHE = {}

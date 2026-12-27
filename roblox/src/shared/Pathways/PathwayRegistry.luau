@@ -1,5 +1,5 @@
 --!strict
--- Unified 30-Pathway Registry, Equal 1/30 (3.333%) Gacha Roller, 50-Mastery Sequence Ladder,
+-- Unified 30-Pathway Registry, Equal 1/30 (3.333%) Gacha Roller, 50-Mastery Rank Ladder,
 -- and Dual-Tag Fruit-Pathway Resonance (+5%) + Party Duo Resonance (+4% within 180 studs)
 
 local Batch1 = require(script.Parent:WaitForChild("Pathways_01_10"))
@@ -55,8 +55,8 @@ PathwayRegistry.SEA1_SKILL_UNLOCKS = {
 	G = 150,
 }
 
--- Mastery -> Sequence Ladder (Per-Sea capped: Sea 1 max Seq 7, Sea 2 max Seq 4, Sea 3/nil full Seq 9..1)
-function PathwayRegistry.getSequenceFromMastery(mastery: number, demigodUnlocked: boolean?, seaId: number?): number
+-- Mastery -> Rank Ladder (Per-Sea capped: Sea 1 max Seq 7, Sea 2 max Seq 4, Sea 3/nil full Seq 9..1)
+function PathwayRegistry.getRankFromMastery(mastery: number, demigodUnlocked: boolean?, seaId: number?): number
 	local m = math.max(0, tonumber(mastery) or 0)
 	if seaId == 1 then
 		if m < 60 then return 9 end
@@ -77,7 +77,7 @@ function PathwayRegistry.getSequenceFromMastery(mastery: number, demigodUnlocked
 end
 
 -- Passive & M1 Modifier Escalation: Seq 9 = 1.0x, Seq 7 = 1.15x, Seq 4 = 1.30x, Seq 2/1 = 1.50x, Seq 0 (Dev True Deity) = 2.00x
-function PathwayRegistry.getSequencePassiveMult(seq: number): number
+function PathwayRegistry.getRankPassiveMult(seq: number): number
 	if seq <= 0 then return 2.00 end
 	if seq <= 2 then return 1.50 end
 	if seq <= 4 then return 1.30 end
@@ -85,7 +85,7 @@ function PathwayRegistry.getSequencePassiveMult(seq: number): number
 	return 1.00
 end
 
--- Check [+5% DUAL-TAG RESONANCE] between player's 1 active Devil Fruit and 1 active Pathway
+-- Check [+5% DUAL-TAG RESONANCE] between player's 1 active Spirit Herb and 1 active Pathway
 function PathwayRegistry.hasDualTagResonance(pathwayId: string?, fruitId: string?): boolean
 	if not pathwayId or not fruitId then
 		return false
@@ -122,18 +122,18 @@ function PathwayRegistry.hasPartyDuoResonance(pathwayA: string?, pathwayB: strin
 	return false
 end
 
-export type ActingPrinciple = {
+export type TuningPrinciple = {
 	pathwayId: string,
-	sequence: number,
+	rank: number,
 	title: string,
 	principle: string,
 	objective: string,
 	bonusMastery: number,
 }
 
-PathwayRegistry.ACTING_BONUS_MASTERY = 10
+PathwayRegistry.TUNING_BONUS_MASTERY = 10
 
-local ACTING_TEMPLATES_BY_SEQ: { [number]: { principle: string, objective: string } } = {
+local TUNING_TEMPLATES_BY_RANK: { [number]: { principle: string, objective: string } } = {
 	[9] = { principle = "First Imprint", objective = "Land 3 clean Parry (R) or Dodge counters before striking back." },
 	[8] = { principle = "Methodical Rhythm", objective = "Chain 5 skills within 1.5s of cooldown reset." },
 	[7] = { principle = "Domain Presence", objective = "Defeat 3 island foes while keeping your Pathway aura active." },
@@ -141,13 +141,13 @@ local ACTING_TEMPLATES_BY_SEQ: { [number]: { principle: string, objective: strin
 	[5] = { principle = "Threshold of Sanity", objective = "Clear 1 Main Island Boss bounty while staying above 40% HP." },
 	[4] = { principle = "Demigod Vow", objective = "Trigger your Demigod Passive effect 3 times during one fight." },
 	[3] = { principle = "Saintly Echo", objective = "Land 2 upgraded V+/F+ casts back-to-back without missing." },
-	[2] = { principle = "Angelic Decree", objective = "Finish a Boss phase using your Sequence G+ finisher." },
+	[2] = { principle = "Angelic Decree", objective = "Finish a Boss phase using your Rank G+ finisher." },
 	[1] = { principle = "Sovereign Authority", objective = "Hold unbroken combat tempo through a full combo + G+ rotation." },
 }
 
-local ACTING_OVERRIDES: { [string]: { [number]: { principle: string, objective: string } } } = {
+local TUNING_OVERRIDES: { [string]: { [number]: { principle: string, objective: string } } } = {
 	seer_of_fog = {
-		[9] = { principle = "Observe Before Acting", objective = "Trigger 3 Parry/Dodge counters before hitting back." },
+		[9] = { principle = "Observe Before Tuning", objective = "Trigger 3 Parry/Dodge counters before hitting back." },
 	},
 	chronos_weaver = {
 		[9] = { principle = "Measure Every Second", objective = "Land 5 skills within 1.5s of cooldown reset." },
@@ -166,8 +166,8 @@ local ACTING_OVERRIDES: { [string]: { [number]: { principle: string, objective: 
 	},
 }
 
--- LOTM-inspired Acting Method micro-goal for Sequence Digestion (+10 bonus Pathway Mastery)
-function PathwayRegistry.getActingPrinciple(pathwayId: string?, seq: number?): ActingPrinciple?
+-- LOTM-inspired Tuning Method micro-goal for Rank Tuning (+10 bonus Pathway Mastery)
+function PathwayRegistry.getTuningPrinciple(pathwayId: string?, seq: number?): TuningPrinciple?
 	if not pathwayId or pathwayId == "" then
 		return nil
 	end
@@ -176,17 +176,17 @@ function PathwayRegistry.getActingPrinciple(pathwayId: string?, seq: number?): A
 		return nil
 	end
 	local clampedSeq = math.clamp(math.floor(tonumber(seq) or 9), 1, 9)
-	local seqEntry = p.sequences and p.sequences[clampedSeq]
-	local seqTitle = if seqEntry and seqEntry.title then seqEntry.title else ("Sequence " .. tostring(clampedSeq))
-	local override = ACTING_OVERRIDES[p.id] and ACTING_OVERRIDES[p.id][clampedSeq]
-	local tpl = override or ACTING_TEMPLATES_BY_SEQ[clampedSeq] or ACTING_TEMPLATES_BY_SEQ[9]
+	local seqEntry = p.ranks and p.ranks[clampedSeq]
+	local seqTitle = if seqEntry and seqEntry.title then seqEntry.title else ("Rank " .. tostring(clampedSeq))
+	local override = TUNING_OVERRIDES[p.id] and TUNING_OVERRIDES[p.id][clampedSeq]
+	local tpl = override or TUNING_TEMPLATES_BY_RANK[clampedSeq] or TUNING_TEMPLATES_BY_RANK[9]
 	return {
 		pathwayId = p.id,
-		sequence = clampedSeq,
+		rank = clampedSeq,
 		title = seqTitle,
 		principle = tpl.principle,
 		objective = tpl.objective,
-		bonusMastery = PathwayRegistry.ACTING_BONUS_MASTERY,
+		bonusMastery = PathwayRegistry.TUNING_BONUS_MASTERY,
 	}
 end
 

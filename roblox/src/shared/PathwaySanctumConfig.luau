@@ -1,5 +1,5 @@
 --!strict
--- Island #2 Gull-Cry Lighthouse — Consolidated First-Sea Pathway & Apothecary Sanctum Config
+-- Island #2 Seagull Lighthouse — Consolidated First-Sea Pathway & Apothecary Sanctum Config
 -- Leaf module: zero internal requires.
 
 export type CouncilMentorDef = {
@@ -9,25 +9,25 @@ export type CouncilMentorDef = {
 	title: string,
 	accentHex: string,
 	accentColor: Color3,
-	digestionPrinciple: string,
+	tuningPrinciple: string,
 	pathways: { string },
 }
 
 local PathwaySanctumConfig = {}
 
 PathwaySanctumConfig.SANCTUM_ISLAND_INDEX = 2
-PathwaySanctumConfig.SANCTUM_ISLAND_ID = "gull_cry_lighthouse"
-PathwaySanctumConfig.SANCTUM_DISPLAY_NAME = "Gull-Cry Lighthouse Sanctum"
+PathwaySanctumConfig.SANCTUM_ISLAND_ID = "seagull_lighthouse"
+PathwaySanctumConfig.SANCTUM_DISPLAY_NAME = "Seagull Lighthouse Sanctum"
 
 -- Locked First-Time Initiation vs Escalated Repeat Reroll Sink
 PathwaySanctumConfig.PATHWAY_INITIATION_COST_VERITS = 5000
 PathwaySanctumConfig.PATHWAY_REROLL_COST_VERITS = 30000
 PathwaySanctumConfig.PATHWAY_REROLL_COST_TAROTS = 150
-PathwaySanctumConfig.ERASER_PHENOMENON_ID = "calderon_graveyard"
+PathwaySanctumConfig.ERASER_PHENOMENON_ID = "sunken_graveyard"
 PathwaySanctumConfig.ERASER_PHENOMENON_INDEX = 22
-PathwaySanctumConfig.GEPPO_TEACHER_COST_VERITS = 10000
+PathwaySanctumConfig.AIR_STEP_TEACHER_COST_VERITS = 10000
 
--- All 30 Pathways mapped 1-to-1 to the Council of Six Order Mentors (5 per family)
+-- All 30 Pathways mapped 1-to-1 to the Council of Six Order Mentors
 PathwaySanctumConfig.PATHWAY_TO_FAMILY = {
 	-- 1. Bulwark Family
 	dusk_colossus = "Bulwark",
@@ -50,7 +50,7 @@ PathwaySanctumConfig.PATHWAY_TO_FAMILY = {
 	shadow_sovereign = "Umbral",
 	bound_wraith = "Umbral",
 
-	-- 4. Sanguine & Verdant Family (4 core + Star Magistrate secondary balance below)
+	-- 4. Sanguine & Verdant Family
 	crimson_lunar = "SanguineVerdant",
 	verdant_matron = "SanguineVerdant",
 	thorn_penitent = "SanguineVerdant",
@@ -87,9 +87,9 @@ PathwaySanctumConfig.COUNCIL_MENTORS = {
 		alcoveIndex = 1,
 		mentorName = "Prelate Iron-Crest",
 		title = "BULWARK ORDER MENTOR",
-		accentHex = "#E09F3E",
-		accentColor = Color3.fromRGB(224, 159, 62),
-		digestionPrinciple = "Land 0.28s R-Parries, shatter guard postures, and hold close-range zone pressure.",
+		accentHex = "#D69F3E",
+		accentColor = Color3.fromRGB(214, 159, 62),
+		tuningPrinciple = "Land 0.28s R-Parries, shatter guard postures, and hold close-range zone pressure.",
 		pathways = { "dusk_colossus", "war_marshal", "forge_savant", "iron_orator", "law_arbiter" },
 	},
 	{
@@ -99,7 +99,7 @@ PathwaySanctumConfig.COUNCIL_MENTORS = {
 		title = "TRICKSTER ORDER MENTOR",
 		accentHex = "#00C8B8",
 		accentColor = Color3.fromRGB(0, 200, 184),
-		digestionPrinciple = "Chain Observation K dodges, 1.75s stun-buffer reversals, and spatial blinks.",
+		tuningPrinciple = "Chain Foresight K dodges, 1.75s stun-buffer reversals, and spatial blinks.",
 		pathways = { "seer_of_fog", "chronos_weaver", "rift_walker", "fate_spinner", "mirage_dancer" },
 	},
 	{
@@ -109,7 +109,7 @@ PathwaySanctumConfig.COUNCIL_MENTORS = {
 		title = "UMBRAL ORDER MENTOR",
 		accentHex = "#9D4EDD",
 		accentColor = Color3.fromRGB(157, 78, 221),
-		digestionPrinciple = "Execute low-HP targets, strike from flanks/night cover, and siphon Blue Energy.",
+		tuningPrinciple = "Execute low-HP targets, strike from flanks/night cover, and siphon Blue Energy.",
 		pathways = { "nocturne_veil", "penitent_shade", "pale_ferryman", "shadow_sovereign", "bound_wraith" },
 	},
 	{
@@ -119,7 +119,7 @@ PathwaySanctumConfig.COUNCIL_MENTORS = {
 		title = "SANGUINE & VERDANT MENTOR",
 		accentHex = "#D94262",
 		accentColor = Color3.fromRGB(217, 66, 98),
-		digestionPrinciple = "Pop bleed/spore DoT stacks, sustain with lifesteal, and support allied crews.",
+		tuningPrinciple = "Pop bleed/spore DoT stacks, sustain with lifesteal, and support allied crews.",
 		pathways = { "crimson_lunar", "verdant_matron", "thorn_penitent", "abyssal_maw" },
 	},
 	{
@@ -128,8 +128,8 @@ PathwaySanctumConfig.COUNCIL_MENTORS = {
 		mentorName = "Cantor Storm-Crown",
 		title = "CATACLYSM ORDER MENTOR",
 		accentHex = "#4EA8DE",
-		accentColor = Color3.fromRGB(78, 168, 222),
-		digestionPrinciple = "Weave aerial Geppo combos, sea-weather duels, and elemental burst finishers.",
+		accentColor = Color3.fromRGB(78, 168, 214),
+		tuningPrinciple = "Weave aerial Air Step combos, sea-weather duels, and elemental burst finishers.",
 		pathways = { "tempest_sovereign", "solar_herald", "calamity_witch", "ash_nomad", "star_magistrate" },
 	},
 	{
@@ -139,7 +139,7 @@ PathwaySanctumConfig.COUNCIL_MENTORS = {
 		title = "PSIONIC & CONTRACT MENTOR",
 		accentHex = "#C8B872",
 		accentColor = Color3.fromRGB(200, 184, 114),
-		digestionPrinciple = "Weave all 4 Hotbar slots ([1]->[2]->[3]->[4]) and detonate weakpoint seals.",
+		tuningPrinciple = "Weave all 4 Hotbar slots ([1]->[2]->[3]->[4]) and detonate weakpoint seals.",
 		pathways = { "mind_architect", "ivory_scholar", "arcane_hermit", "soul_broker", "gilded_miser", "waking_dreamer" },
 	},
 } :: { CouncilMentorDef }

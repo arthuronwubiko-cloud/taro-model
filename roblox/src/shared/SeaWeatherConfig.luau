@@ -7,7 +7,7 @@ local Islands = require(script.Parent:WaitForChild("Islands"))
 
 export type WeatherCellId =
 	"Calm"
-	| "BacklundSquall"
+	| "GrandPortSquall"
 	| "SaltFogVeil"
 	| "StormChoirTempest"
 	| "AstralMaelstrom"
@@ -39,7 +39,7 @@ SeaWeatherConfig.CELL_SIZE = 2400
 
 SeaWeatherConfig.ORDER = {
 	"Calm",
-	"BacklundSquall",
+	"GrandPortSquall",
 	"SaltFogVeil",
 	"StormChoirTempest",
 	"AstralMaelstrom",
@@ -58,9 +58,9 @@ SeaWeatherConfig.CELLS = {
 		foleyKey = "OceanCalm",
 		desc = "Clear horizon and gentle harbor chop.",
 	},
-	BacklundSquall = {
-		id = "BacklundSquall",
-		displayName = "Backlund Squall",
+	GrandPortSquall = {
+		id = "GrandPortSquall",
+		displayName = "Harbor Squall",
 		swellMult = 1.35,
 		fogDensity = 0.32,
 		crosswindSpeed = 12,
@@ -68,7 +68,7 @@ SeaWeatherConfig.CELLS = {
 		stormLootBonus = 0.05,
 		ambientColor = Color3.fromRGB(112, 134, 156),
 		foleyKey = "SquallWind",
-		desc = "Brisk coal-gray rainfront with light crosswinds and sporadic arcs.",
+		desc = "Brisk gray rainfront with light crosswinds and sporadic arcs.",
 	},
 	SaltFogVeil = {
 		id = "SaltFogVeil",
@@ -96,7 +96,7 @@ SeaWeatherConfig.CELLS = {
 	},
 	AstralMaelstrom = {
 		id = "AstralMaelstrom",
-		displayName = "Astral Maelstrom",
+		displayName = "Starlight Maelstrom",
 		swellMult = 2.05,
 		fogDensity = 0.54,
 		crosswindSpeed = 30,
@@ -104,7 +104,7 @@ SeaWeatherConfig.CELLS = {
 		stormLootBonus = 0.15,
 		ambientColor = Color3.fromRGB(92, 82, 138),
 		foleyKey = "MaelstromResonance",
-		desc = "Outer-rim astral cyclone pushing non-crystal hulls with peak swells and +15% loot.",
+		desc = "Outer-rim storm cyclone pushing non-crystal hulls with peak swells and +15% loot.",
 	},
 } :: { [string]: WeatherCellDef }
 
@@ -149,7 +149,7 @@ function SeaWeatherConfig.sampleWeatherAt(pos: Vector3, serverTime: number): Wea
 		if roll < 0.45 then
 			cellId = "Calm"
 		elseif roll < 0.78 then
-			cellId = "BacklundSquall"
+			cellId = "GrandPortSquall"
 		else
 			cellId = "SaltFogVeil"
 		end
@@ -157,7 +157,7 @@ function SeaWeatherConfig.sampleWeatherAt(pos: Vector3, serverTime: number): Wea
 		if roll < 0.22 then
 			cellId = "Calm"
 		elseif roll < 0.46 then
-			cellId = "BacklundSquall"
+			cellId = "GrandPortSquall"
 		elseif roll < 0.68 then
 			cellId = "SaltFogVeil"
 		else

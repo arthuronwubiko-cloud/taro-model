@@ -1,5 +1,5 @@
 --!strict
--- Secret Orders (Crews) & Aura Bounty Contracts Configuration (Checkpoint 5A/5B)
+-- Secret Orders (Crews) & Aura Bounty Contracts Configuration
 -- Pure leaf module: 0 requires, all RGB <= 217.
 
 export type HeraldryColorDef = {
@@ -34,11 +34,11 @@ SecretOrderConfig.BOUNTY_COOLDOWN_SEC = 120
 SecretOrderConfig.HERALDRY_COLORS = {
 	{ id = "tarot_gold", name = "Tarot Gold", color = Color3.fromRGB(208, 176, 82) },
 	{ id = "crimson_moon", name = "Crimson Moon", color = Color3.fromRGB(186, 52, 68) },
-	{ id = "evernight_violet", name = "Evernight Violet", color = Color3.fromRGB(124, 78, 178) },
+	{ id = "night_violet", name = "Silent Night Violet", color = Color3.fromRGB(124, 78, 178) },
 	{ id = "storm_azure", name = "Storm Azure", color = Color3.fromRGB(64, 152, 206) },
 	{ id = "emerald_verdant", name = "Verdant Seal", color = Color3.fromRGB(62, 172, 112) },
 	{ id = "obsidian_iron", name = "Obsidian Iron", color = Color3.fromRGB(54, 58, 68) },
-	{ id = "alabaster_fog", name = "Gray Fog Alabaster", color = Color3.fromRGB(196, 192, 184) },
+	{ id = "alabaster_fog", name = "Silver Mist White", color = Color3.fromRGB(196, 192, 184) },
 	{ id = "copper_foundry", name = "Foundry Copper", color = Color3.fromRGB(188, 112, 58) },
 } :: { HeraldryColorDef }
 
@@ -60,7 +60,7 @@ SecretOrderConfig.DUMMY_MODES = {
 		label = "30% Boss Armor",
 		damageReduction = 0.30,
 		postureMax = 0,
-		desc = "Simulates Apex Boss mitigation to benchmark penetration and Buso Haki.",
+		desc = "Simulates Apex Boss mitigation to benchmark armor pierce and Aura coating.",
 	},
 	Blocking = {
 		id = "Blocking",

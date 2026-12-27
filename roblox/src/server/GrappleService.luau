@@ -1,10 +1,11 @@
 --!strict
--- Server-authoritative Tingen Harbor Grapple Service:
---   * Exports GrappleService.init(getSessionFn)
+-- Server-authoritative Harbor Grapple Service:
+--   * Exports GrappleService.init(getSessionFn) & GrappleService.releaseGrapple(player)
 --   * Handles GrappleCast remote (<= 245 stud check)
 --   * Tracks player:SetAttribute("GrappleGraceUntil", ...) for 0.6s seawater rescue grace
 --   * [Z] Pneumatic Zip-Blitz: 34 dmg + +15% Forge Savant bonus
 --   * [X] Whiplash Sky-Slam: 52 dmg anti-air yank + guard chip + +15% Forge Savant bonus
+--   * Guarantees clean release on Humanoid.Died, CharacterRemoving, PlayerRemoving, and unequip
 --   * Respects AllyService.canDamage
 --   * Broadcasts GrappleSync to all clients for pooled cable visuals
 
@@ -14,7 +15,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
-local GrappleConfig = require(Shared:WaitForChild("TingenHarborGrapple"))
+local GrappleConfig = require(Shared:WaitForChild("HarborGrappleConfig"))
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
 local MasteryConfig = require(Shared:WaitForChild("MasteryConfig"))
 local PathwayRegistry = require(Shared:WaitForChild("Pathways"):WaitForChild("PathwayRegistry"))
@@ -22,8 +23,46 @@ local PathwayRegistry = require(Shared:WaitForChild("Pathways"):WaitForChild("Pa
 local GrappleService = {}
 
 local cooldowns: { [number]: { m1: number, z: number, x: number } } = {}
+local activeGrapples: { [number]: boolean } = {}
+local activeAnchorParts: { [number]: { part: BasePart, localOffset: Vector3 } } = {}
+local charConns: { [number]: { RBXScriptConnection } } = {}
 local getSessionFn: ((Player) -> any)? = nil
 local initialized = false
+
+local function findMovingPlatformAncestor(inst: Instance?): Instance?
+	local cur = inst
+	while cur and cur ~= Workspace do
+		if cur:GetAttribute("HasMotionRig") == true
+			or cur:GetAttribute("IsMotionShrine") == true
+			or cur:GetAttribute("IsVessel") == true
+		then
+			return cur
+		end
+		if cur:IsA("Model") and cur.Parent and cur.Parent.Name == "TarosBoats" then
+			return cur
+		end
+		cur = cur.Parent
+	end
+	return nil
+end
+
+local function validateMovingAnchor(anchorPart: any, localOffset: any, fallbackPos: Vector3): (BasePart?, Vector3?, Vector3)
+	if typeof(anchorPart) == "Instance"
+		and anchorPart:IsA("BasePart")
+		and anchorPart:IsDescendantOf(Workspace)
+		and typeof(localOffset) == "Vector3"
+		and localOffset.Magnitude <= 128
+	then
+		local movingAncestor = findMovingPlatformAncestor(anchorPart)
+		if movingAncestor then
+			local worldPos = anchorPart.CFrame:PointToWorldSpace(localOffset)
+			if (worldPos - fallbackPos).Magnitude <= 18.0 then
+				return anchorPart, localOffset, worldPos
+			end
+		end
+	end
+	return nil, nil, fallbackPos
+end
 
 local function getCooldownBucket(userId: number): { m1: number, z: number, x: number }
 	local b = cooldowns[userId]
@@ -95,7 +134,7 @@ local function getForgeSavantMultiplier(player: Player): number
 	return 1.0
 end
 
-local function hasLineOfSight(caster: Player, origin: Vector3, targetPos: Vector3): boolean
+local function hasLineOfSight(caster: Player, origin: Vector3, targetPos: Vector3, anchorPart: BasePart?): boolean
 	local delta = targetPos - origin
 	if delta.Magnitude <= 6.0 then
 		return true
@@ -115,6 +154,12 @@ local function hasLineOfSight(caster: Player, origin: Vector3, targetPos: Vector
 	local hit = Workspace:Raycast(origin, delta, params)
 	if not hit then
 		return true
+	end
+	if anchorPart and hit.Instance then
+		local anchorRig = findMovingPlatformAncestor(anchorPart)
+		if anchorRig and (hit.Instance == anchorPart or hit.Instance:IsDescendantOf(anchorRig)) then
+			return true
+		end
 	end
 	-- Allow ±6 stud tolerance for moving masts/characters & latency
 	return (hit.Position - targetPos).Magnitude <= 6.0
@@ -159,9 +204,72 @@ local function applyDamageWithGuardChip(attacker: Player, hum: Humanoid, targetM
 		then enemyAISvc.getEnemyFromModel(targetModel)
 		else nil
 	if enemyInst and type(enemyAISvc.damageEnemy) == "function" then
-		enemyAISvc.damageEnemy(enemyInst, attacker, finalDmg, "weapon:tingen_harbor_grapple", false, moveLabel)
+		enemyAISvc.damageEnemy(enemyInst, attacker, finalDmg, "weapon:harbor_grapple", false, moveLabel)
 	else
 		hum:TakeDamage(finalDmg)
+	end
+end
+
+local function disconnectPlayerConns(userId: number)
+	local list = charConns[userId]
+	if list then
+		for _, conn in ipairs(list) do
+			conn:Disconnect()
+		end
+		charConns[userId] = nil
+	end
+end
+
+function GrappleService.releaseGrapple(player: Player)
+	local uid = player.UserId
+	local wasActive = activeGrapples[uid] == true
+	activeGrapples[uid] = nil
+	activeAnchorParts[uid] = nil
+	local cdSvc = getAbilityCooldownService()
+	if cdSvc and type(cdSvc.clearInUseLocks) == "function" then
+		cdSvc.clearInUseLocks(player, "Weapon_Grapple_")
+	end
+	if wasActive then
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local pos = if hrp then hrp.Position else Vector3.zero
+		local ok, syncEv = pcall(Remotes.getEvent, "GrappleSync")
+		if ok and syncEv then
+			syncEv:FireAllClients({
+				casterUserId = uid,
+				action = "SwingEnd",
+				originPos = pos,
+				targetPos = pos,
+				active = false,
+			})
+		end
+	end
+end
+
+local function bindPlayerLifecycle(player: Player)
+	disconnectPlayerConns(player.UserId)
+	local list: { RBXScriptConnection } = {}
+	charConns[player.UserId] = list
+
+	local function onCharacter(char: Model)
+		local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 3)
+		if hum and hum:IsA("Humanoid") and hum.Parent then
+			table.insert(list, hum.Died:Connect(function()
+				GrappleService.releaseGrapple(player)
+			end))
+		end
+	end
+
+	if player.Character then
+		task.spawn(onCharacter, player.Character)
+	end
+	if player.CharacterAdded then
+		table.insert(list, player.CharacterAdded:Connect(onCharacter))
+	end
+	if player.CharacterRemoving then
+		table.insert(list, player.CharacterRemoving:Connect(function()
+			GrappleService.releaseGrapple(player)
+		end))
 	end
 end
 
@@ -175,8 +283,22 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 	local castEv = Remotes.getEvent("GrappleCast")
 	local syncEv = Remotes.getEvent("GrappleSync")
 
+	if type(Players.GetPlayers) == "function" then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			bindPlayerLifecycle(plr)
+		end
+	end
+	if Players.PlayerAdded then
+		Players.PlayerAdded:Connect(function(plr: Player)
+			bindPlayerLifecycle(plr)
+		end)
+	end
+
 	Players.PlayerRemoving:Connect(function(plr: Player)
+		GrappleService.releaseGrapple(plr)
+		disconnectPlayerConns(plr.UserId)
 		cooldowns[plr.UserId] = nil
+		activeAnchorParts[plr.UserId] = nil
 	end)
 
 	castEv.OnServerEvent:Connect(function(player: Player, payload: any)
@@ -185,7 +307,9 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 		end
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not hrp then
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not hrp or (hum and hum.Health <= 0) then
+			GrappleService.releaseGrapple(player)
 			return
 		end
 
@@ -195,6 +319,8 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 		local bucket = getCooldownBucket(player.UserId)
 
 		if action == "SwingEnd" then
+			activeGrapples[player.UserId] = nil
+			activeAnchorParts[player.UserId] = nil
 			local cdSvc = getAbilityCooldownService()
 			if cdSvc and type(cdSvc.commitPostUse) == "function" then
 				cdSvc.commitPostUse(player, "Weapon_Grapple_Swing", GrappleConfig.m1.cooldown)
@@ -210,13 +336,15 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			return
 		end
 
-		-- Server ownership & equip verification
+		-- Server ownership & equip verification (releases cleanly on unequip)
 		local session = if getSessionFn then getSessionFn(player) else nil
 		if getSessionFn then
 			if not session or not session.profile then
+				GrappleService.releaseGrapple(player)
 				return
 			end
 			if session.profile.ownedGrapple ~= true or session.profile.equippedWeapon ~= GrappleConfig.id then
+				GrappleService.releaseGrapple(player)
 				return
 			end
 		end
@@ -225,14 +353,27 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			return
 		end
 
+		-- Validate optional HasMotionRig / vessel object-space anchor offset
+		local validPart, validLocalOffset, resolvedTargetPos = validateMovingAnchor(payload.anchorPart, payload.anchorLocalOffset, targetPos)
+		targetPos = resolvedTargetPos
+
 		local dist = (targetPos - hrp.Position).Magnitude
 		if dist > GrappleConfig.serverMaxRange then
 			return
 		end
 
-		-- Server line-of-sight verification (±6 stud tolerance for moving targets)
-		if not hasLineOfSight(player, hrp.Position, targetPos) then
+		-- Server line-of-sight verification (moving-platform aware + ±6 stud tolerance)
+		if not hasLineOfSight(player, hrp.Position, targetPos, validPart) then
 			return
+		end
+
+		-- Auto-vault any held 3D Spirit Herb pod on grapple cast (prevents hotbar collisions)
+		local podMod = script.Parent and script.Parent:FindFirstChild("HerbPodAndAwakeningService")
+		if podMod then
+			local okPod, podSvc = pcall(require, podMod)
+			if okPod and podSvc and type(podSvc.enforceSafeZonePodGuard) == "function" then
+				pcall(podSvc.enforceSafeZonePodGuard, player, "grapple")
+			end
 		end
 
 		local cdSvc = getAbilityCooldownService()
@@ -249,11 +390,19 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 				bucket.m1 = now
 			end
 			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
+			activeGrapples[player.UserId] = true
+			if validPart and validLocalOffset then
+				activeAnchorParts[player.UserId] = { part = validPart, localOffset = validLocalOffset }
+			else
+				activeAnchorParts[player.UserId] = nil
+			end
 			syncEv:FireAllClients({
 				casterUserId = player.UserId,
 				action = "SwingStart",
 				originPos = hrp.Position,
 				targetPos = targetPos,
+				anchorPart = validPart,
+				anchorLocalOffset = validLocalOffset,
 				active = true,
 			})
 
@@ -277,6 +426,12 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 				session.energy -= GrappleConfig.zMove.energyCost
 			end
 			bucket.z = now
+			activeGrapples[player.UserId] = true
+			if validPart and validLocalOffset then
+				activeAnchorParts[player.UserId] = { part = validPart, localOffset = validLocalOffset }
+			else
+				activeAnchorParts[player.UserId] = nil
+			end
 			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
 
 			local bonus = getForgeSavantMultiplier(player)
@@ -311,10 +466,12 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 				action = "ZipBlitz",
 				originPos = hrp.Position,
 				targetPos = targetPos,
+				anchorPart = validPart,
+				anchorLocalOffset = validLocalOffset,
 				active = true,
 			})
 
-			-- Delay [Z] damage by travel time and commit post-use cooldown on arrival
+			-- Delay [Z] damage by travel time and track moving anchor in world space on arrival
 			task.delay(travelTime, function()
 				if not player.Parent then
 					return
@@ -327,7 +484,10 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 				if not curHrp then
 					return
 				end
-				local targetModel, hum, targetHrp = resolveTargetHumanoid(player, targetPos, targetUserId, 14)
+				local arrivalTarget = if validPart and validPart.Parent and validLocalOffset
+					then validPart.CFrame:PointToWorldSpace(validLocalOffset)
+					else targetPos
+				local targetModel, hum, targetHrp = resolveTargetHumanoid(player, arrivalTarget, targetUserId, 14)
 				if targetModel and hum and targetHrp then
 					if (curHrp.Position - targetHrp.Position).Magnitude <= 22 then
 						applyDamageWithGuardChip(player, hum, targetModel, dmg, false, "Zip-Blitz")
@@ -336,6 +496,8 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			end)
 
 			task.delay(math.max(0.45, travelTime + 0.1), function()
+				activeGrapples[player.UserId] = nil
+				activeAnchorParts[player.UserId] = nil
 				if player.Parent then
 					syncEv:FireAllClients({
 						casterUserId = player.UserId,
@@ -376,6 +538,12 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 				session.energy -= GrappleConfig.xMove.energyCost
 			end
 			bucket.x = now
+			activeGrapples[player.UserId] = true
+			if validPart and validLocalOffset then
+				activeAnchorParts[player.UserId] = { part = validPart, localOffset = validLocalOffset }
+			else
+				activeAnchorParts[player.UserId] = nil
+			end
 			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
 
 			local bonus = getForgeSavantMultiplier(player)
@@ -417,9 +585,13 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 				action = "SkySlam",
 				originPos = hrp.Position,
 				targetPos = targetPos,
+				anchorPart = validPart,
+				anchorLocalOffset = validLocalOffset,
 				active = true,
 			})
 			task.delay(0.45, function()
+				activeGrapples[player.UserId] = nil
+				activeAnchorParts[player.UserId] = nil
 				if player.Parent then
 					syncEv:FireAllClients({
 						casterUserId = player.UserId,

@@ -8,6 +8,7 @@
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -15,8 +16,9 @@ local Islands = require(Shared:WaitForChild("Islands"))
 local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local SecretOrderConfig = require(Shared:WaitForChild("SecretOrderConfig"))
 local DiscoveryCodexConfig = require(Shared:WaitForChild("DiscoveryCodexConfig"))
-local ProfileSchema_v2 = require(Shared:WaitForChild("ProfileSchema_v2"))
+local ProfileSchema = require(Shared:WaitForChild("ProfileSchema"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local RemoteSanitizer = require(Shared:WaitForChild("RemoteSanitizer"))
 
 type OrderRecord = {
 	id: string,
@@ -74,6 +76,13 @@ local function syncPlayerData(player: Player)
 	local pds = lazyService("PlayerDataService")
 	if pds and type(pds.syncClient) == "function" then
 		pds.syncClient(player)
+	end
+end
+
+local function broadcastOrderFeat(orderName: string, featText: string)
+	local xSvc = lazyService("CrossServerBroadcastService")
+	if xSvc and type(xSvc.publishSecretOrderFeat) == "function" then
+		pcall(xSvc.publishSecretOrderFeat, orderName, featText)
 	end
 end
 
@@ -220,7 +229,7 @@ function SocialCodexService.onPvpKill(attacker: Player, target: Player)
 end
 
 -- =========================================================================
--- #0 Sanctuary of the Tarot Indestructible DPS Training Dummy
+-- #0 Tarot Sanctuary Indestructible DPS Training Dummy
 -- =========================================================================
 local function updateDummyBillboard()
 	if not dummyModel or not dummyModel.PrimaryPart then return end
@@ -490,24 +499,63 @@ function SocialCodexService.syncPlayer(player: Player)
 	})
 end
 
+local function filterOrderText(player: Player, rawText: any, maxBytes: number): (string?, boolean)
+	local clean = RemoteSanitizer.cleanString(rawText, maxBytes)
+	if not clean then
+		return nil, false
+	end
+	local ok, filtered = pcall(function()
+		local result = TextService:FilterStringAsync(clean, player.UserId, Enum.TextFilterContext.PublicChat)
+		return result:GetNonChatStringForBroadcastAsync()
+	end)
+	if ok and type(filtered) == "string" and #filtered > 0 then
+		if string.find(filtered, "#") ~= nil then
+			return nil, false
+		end
+		return filtered, true
+	end
+	-- Fallback for unpublished Studio / headless Luau tests where TextService is unavailable
+	return clean, true
+end
+
 local function handleAction(player: Player, payload: any)
-	if typeof(payload) ~= "table" or typeof(payload.action) ~= "string" then
+	if not RemoteSanitizer.checkRateLimit("SocialCodexAction", player.UserId, 8, 2.0) then
+		return
+	end
+	if not RemoteSanitizer.assertSafeTable(payload, 2, 16) then
+		return
+	end
+	local action = RemoteSanitizer.cleanString(payload.action, 32)
+	if not action then
 		return
 	end
 	local s = getSession(player)
 	if not s or not s.profile then return end
 	local p = s.profile
-	local action = payload.action
 
 	if action == "CreateOrder" then
 		if typeof(p.secretOrderId) == "string" and p.secretOrderId ~= "" then
 			notify(player, "Leave your current Secret Order before founding a new one!", Color3.fromRGB(214, 152, 76))
 			return
 		end
-		local cleanName = SecretOrderConfig.sanitizeOrderName(payload.name)
-		if not cleanName then
+		local baseName = SecretOrderConfig.sanitizeOrderName(payload.name)
+		if not baseName then
 			notify(player, "Order name must be 3-24 letters/numbers!", Color3.fromRGB(208, 92, 92))
 			return
+		end
+		local cleanName, passedFilter = filterOrderText(player, baseName, 24)
+		if not passedFilter or not cleanName then
+			notify(player, "Order name did not pass safety filtering. Choose another name.", Color3.fromRGB(208, 92, 92))
+			return
+		end
+		local tagOpt: string? = nil
+		if payload.tag ~= nil then
+			local safeTag, tagOk = filterOrderText(player, payload.tag, 6)
+			if not tagOk then
+				notify(player, "Order tag did not pass safety filtering. Choose another tag.", Color3.fromRGB(208, 92, 92))
+				return
+			end
+			tagOpt = safeTag
 		end
 		if (p.verits or 0) < SecretOrderConfig.CREATION_FEE_VERITS then
 			notify(player, string.format("Need %d V| to found a Secret Order!", SecretOrderConfig.CREATION_FEE_VERITS), Color3.fromRGB(208, 92, 92))
@@ -528,6 +576,9 @@ local function handleAction(player: Player, payload: any)
 		p.secretOrderId = oid
 		p.secretOrderName = cleanName
 		p.secretOrderColorId = colorId
+		if tagOpt then
+			p.secretOrderTag = tagOpt
+		end
 		s.dirty = true
 		tintAllShipsForOrder(oid, colorId)
 		local tel = lazyService("TelemetryService")
@@ -538,6 +589,7 @@ local function handleAction(player: Player, payload: any)
 		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
 			titleSvc.checkFeatureUnlocks(player, p, { orderAction = "CreateOrder" })
 		end
+		broadcastOrderFeat(cleanName, "Founded a new Secret Order!")
 		notify(player, string.format("SECRET ORDER FOUNDED: [%s]! Ship heraldry tinted & members auto-allied.", cleanName), Color3.fromRGB(214, 184, 82))
 		syncPlayerData(player)
 		SocialCodexService.syncPlayer(player)
@@ -552,7 +604,7 @@ local function handleAction(player: Player, payload: any)
 			notify(player, "Secret Order is full (30/30 members)!", Color3.fromRGB(208, 92, 92))
 			return
 		end
-		local targetUid = tonumber(payload.targetUserId)
+		local targetUid = RemoteSanitizer.intRange(payload.targetUserId, 1, 9007199254740991)
 		local target = if targetUid then Players:GetPlayerByUserId(targetUid) else nil
 		if not target or target == player then return end
 		pendingOrderInvites[target.UserId] = {
@@ -587,6 +639,10 @@ local function handleAction(player: Player, payload: any)
 		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
 			titleSvc.checkFeatureUnlocks(player, p, { orderAction = "AcceptOrder" })
 		end
+		local newCount = countMembers(ord)
+		if newCount == 5 or newCount == 10 or newCount == 20 or newCount == SecretOrderConfig.MAX_MEMBERS then
+			broadcastOrderFeat(ord.name, string.format("Reached %d/%d Order members!", newCount, SecretOrderConfig.MAX_MEMBERS))
+		end
 		notify(player, "JOINED SECRET ORDER: [" .. ord.name .. "]!", Color3.fromRGB(108, 212, 148))
 		syncPlayerData(player)
 		SocialCodexService.syncPlayer(player)
@@ -605,8 +661,8 @@ local function handleAction(player: Player, payload: any)
 
 	elseif action == "SetOrderColor" then
 		local ord = ensureOrderForProfile(player, p)
-		local cid = payload.colorId
-		if not ord or typeof(cid) ~= "string" or not SecretOrderConfig.HERALDRY_BY_ID[cid] then return end
+		local cid = RemoteSanitizer.cleanString(payload.colorId, 32)
+		if not ord or not cid or not SecretOrderConfig.HERALDRY_BY_ID[cid] then return end
 		ord.colorId = cid
 		p.secretOrderColorId = cid
 		s.dirty = true
@@ -678,8 +734,9 @@ local function handleAction(player: Player, payload: any)
 		SocialCodexService.syncPlayer(player)
 
 	elseif action == "RecordIslandDiscovery" then
-		if typeof(payload.islandId) ~= "string" then return end
-		local isl = Islands.getById(payload.islandId)
+		local islandId = RemoteSanitizer.cleanString(payload.islandId, 48)
+		if not islandId then return end
+		local isl = Islands.getById(islandId)
 		if not isl then return end
 		p.discoveredIslands = p.discoveredIslands or {}
 		local changed = false
@@ -692,7 +749,7 @@ local function handleAction(player: Player, payload: any)
 				p.lastIslandId = isl.id
 				changed = true
 			end
-			player:SetAttribute("LastIslandId", ProfileSchema_v2.sanitizeAttributeString(isl.id))
+			player:SetAttribute("LastIslandId", ProfileSchema.sanitizeAttributeString(isl.id))
 		end
 		if changed then
 			s.dirty = true
@@ -700,8 +757,9 @@ local function handleAction(player: Player, payload: any)
 		end
 
 	elseif action == "ClaimCodexMilestone" then
-		if typeof(payload.milestoneId) ~= "string" then return end
-		local mDef = DiscoveryCodexConfig.MILESTONE_BY_ID[payload.milestoneId]
+		local milestoneId = RemoteSanitizer.cleanString(payload.milestoneId, 32)
+		if not milestoneId then return end
+		local mDef = DiscoveryCodexConfig.MILESTONE_BY_ID[milestoneId]
 		if not mDef then return end
 		p.claimedCodexMilestones = p.claimedCodexMilestones or {}
 		if p.claimedCodexMilestones[mDef.id] then
@@ -724,6 +782,9 @@ local function handleAction(player: Player, payload: any)
 		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
 			titleSvc.checkFeatureUnlocks(player, p, { codexMilestoneId = mDef.id })
 		end
+		if typeof(p.secretOrderName) == "string" and p.secretOrderName ~= "" then
+			broadcastOrderFeat(p.secretOrderName, string.format("%s claimed Codex Milestone: %s!", player.Name, mDef.label))
+		end
 		notify(player, string.format("CODEX MILESTONE CLAIMED: %s!", mDef.label), Color3.fromRGB(214, 184, 82))
 		syncPlayerData(player)
 		SocialCodexService.syncPlayer(player)
@@ -738,6 +799,7 @@ function SocialCodexService.init()
 		pendingOrderInvites[plr.UserId] = nil
 		activeBountyTarget[plr.UserId] = nil
 		bountyCooldownUntil[plr.UserId] = nil
+		RemoteSanitizer.clearPlayer(plr.UserId)
 	end)
 end
 

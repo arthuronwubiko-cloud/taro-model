@@ -102,13 +102,14 @@ def _extract_table_keys(arg: str) -> List[str]:
 def _collect_client_fire_calls() -> List[ClientFireCall]:
     calls: List[ClientFireCall] = []
 
-    for luau_file in sorted(CLIENT_DIR.glob("*.luau")):
+    client_files = sorted(CLIENT_DIR.glob("*.luau")) + sorted((CLIENT_DIR / "Tabs").glob("*.luau"))
+    for luau_file in client_files:
         text = _read_text(luau_file)
         rel = str(luau_file.relative_to(REPO_ROOT))
 
-        # Map local event variable aliases -> RemoteEvent name
+        # Map local event variable aliases -> RemoteEvent / UnreliableRemoteEvent name
         var_to_remote: Dict[str, str] = {}
-        for m in re.finditer(r'local\s+(\w+)\s*=\s*Remotes\.getEvent\("([^"]+)"\)', text):
+        for m in re.finditer(r'local\s+(\w+)\s*=\s*Remotes\.get(?:Unreliable)?Event\("([^"]+)"\)', text):
             var_to_remote[m.group(1)] = m.group(2)
 
         # Collect helper table literals for addActionRow(..., { action = "..." })
@@ -126,12 +127,18 @@ def _collect_client_fire_calls() -> List[ClientFireCall]:
 
             # Resolve remote name
             remote_name: Optional[str] = None
-            gm = re.search(r'Remotes\.getEvent\("([^"]+)"\)', text[max(0, m.start() - 60) : m.end()])
+            gm = re.search(r'Remotes\.get(?:Unreliable)?Event\("([^"]+)"\)', text[max(0, m.start() - 80) : m.end()])
             if gm:
                 remote_name = gm.group(1)
             else:
                 ident = receiver.split(".")[-1].split(":")[-1]
                 remote_name = var_to_remote.get(ident)
+                if not remote_name and ident == "ev":
+                    # Check nearby getEvent / getUnreliableEvent assignment within function body above
+                    ctx = text[max(0, m.start() - 1000) : m.start()]
+                    em = list(re.finditer(r'(?:Remotes\.get(?:Unreliable)?Event|getUnreliableEvent|fn)\(\s*"([^"]+)"\s*\)', ctx))
+                    if em:
+                        remote_name = em[-1].group(1)
 
             if not remote_name:
                 remote_name = f"<UNRESOLVED:{receiver}>"
@@ -161,10 +168,10 @@ def _collect_client_fire_calls() -> List[ClientFireCall]:
 
 def _extract_actions_from_block(block: str) -> Set[str]:
     actions: Set[str] = set()
-    # Matches: action == "Foo", payload.action == "Foo", or early-return guard action ~= "Foo" then return
-    for m in re.finditer(r'\b(?:payload\.)?action\s*==\s*"([^"]+)"', block):
+    # Matches: action == "Foo", act == "Foo", featAct == "Foo", payload.action == "Foo", or early-return guard ~= "Foo" then return
+    for m in re.finditer(r'\b(?:payload\.)?(?:\w*[Aa]ct(?:ion)?|act)\s*==\s*"([^"]+)"', block):
         actions.add(m.group(1))
-    for m in re.finditer(r'\b(?:payload\.)?action\s*~=\s*"([^"]+)"\s*then\s*return\b', block):
+    for m in re.finditer(r'\b(?:payload\.)?(?:\w*[Aa]ct(?:ion)?|act)\s*~=\s*"([^"]+)"\s*(?:then\s*return\b|or\b)', block):
         actions.add(m.group(1))
     return actions
 
@@ -176,20 +183,34 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
         rel = str(file_path.relative_to(REPO_ROOT))
         handlers[remote] = ServerHandler(rel, line, remote, actions, notes)
 
-    # 1. Main.server.luau
+    # 1. Main.server.luau + extracted CombatService.luau + EconomyAndShopService.luau
     main_path = SERVER_DIR / "Main.server.luau"
     main_text = _read_text(main_path)
+    combat_path = SERVER_DIR / "CombatService.luau"
+    combat_text = _read_text(combat_path) if combat_path.exists() else ""
+    econ_path = SERVER_DIR / "EconomyAndShopService.luau"
+    econ_text = _read_text(econ_path) if econ_path.exists() else ""
 
-    # Extract processCombatAction body (from local function processCombatAction to end of OnServerEvent)
-    pca_m = re.search(r'local function processCombatAction.*?\nRemotes\.getEvent\("CombatAction"\)\.OnServerEvent', main_text, re.S)
-    pca_body = pca_m.group(0) if pca_m else ""
-    register(
-        "CombatAction",
-        main_path,
-        main_text.count("\n", 0, pca_m.start()) + 1 if pca_m else 0,
-        _extract_actions_from_block(pca_body),
-        "processCombatAction",
-    )
+    # CombatAction -> CombatService.processCombatAction (fallback Main.server.luau)
+    pca_m = re.search(r'function CombatService\.processCombatAction.*', combat_text, re.S)
+    if pca_m:
+        register(
+            "CombatAction",
+            combat_path,
+            combat_text.count("\n", 0, pca_m.start()) + 1,
+            _extract_actions_from_block(pca_m.group(0)),
+            "CombatService.processCombatAction",
+        )
+    else:
+        pca_m = re.search(r'local function processCombatAction.*?\nRemotes\.getEvent\("CombatAction"\)\.OnServerEvent', main_text, re.S)
+        pca_body = pca_m.group(0) if pca_m else ""
+        register(
+            "CombatAction",
+            main_path,
+            main_text.count("\n", 0, pca_m.start()) + 1 if pca_m else 0,
+            _extract_actions_from_block(pca_body),
+            "processCombatAction",
+        )
 
     # Generic direct Remotes.getEvent("X").OnServerEvent blocks in Main.server.luau
     ev_matches = list(re.finditer(r'Remotes\.getEvent\("([^"]+)"\)\.OnServerEvent:Connect', main_text))
@@ -199,32 +220,67 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
             continue
         start = m.start()
         end = ev_matches[i + 1].start() if i + 1 < len(ev_matches) else len(main_text)
-        # Bound FeatureAction before the heartbeat loop comment
-        if name == "FeatureAction":
-            hb = main_text.find("-- 11. Single Merged Blue Energy", start)
-            if hb != -1:
-                end = min(end, hb)
         block = main_text[start:end]
         ln = main_text.count("\n", 0, start) + 1
         actions = _extract_actions_from_block(block)
         notes = ""
         if name == "TitleAction":
-            title_path = SERVER_DIR / "TitleService.luau"
-            actions |= _extract_actions_from_block(_read_text(title_path))
+            actions |= _extract_actions_from_block(_read_text(SERVER_DIR / "TitleService.luau"))
             notes = "delegates to TitleService.handleAction"
         elif name == "QuestAction":
-            quest_path = SERVER_DIR / "QuestService.luau"
-            actions |= _extract_actions_from_block(_read_text(quest_path))
+            actions |= _extract_actions_from_block(_read_text(SERVER_DIR / "QuestService.luau"))
             notes = "delegates to QuestService.handleAction"
         elif name == "PathwayAction":
-            pw_path = SERVER_DIR / "PathwayDivinerService.luau"
-            actions |= _extract_actions_from_block(_read_text(pw_path))
+            actions |= _extract_actions_from_block(_read_text(SERVER_DIR / "PathwayDivinerService.luau"))
             notes = "delegates to PathwayDivinerService.handleAction"
         elif name == "AlchemyAction":
-            alc_path = SERVER_DIR / "PotionAlchemyService.luau"
-            actions |= _extract_actions_from_block(_read_text(alc_path))
+            actions |= _extract_actions_from_block(_read_text(SERVER_DIR / "PotionAlchemyService.luau"))
             notes = "delegates to PotionAlchemyService.handleAction"
+        elif name == "GenreAction":
+            for svc_name in ("NavalCargoAndScrollService.luau", "HerbPodAndAwakeningService.luau", "SparringAndPresetsService.luau"):
+                sp = SERVER_DIR / svc_name
+                if sp.exists():
+                    actions |= _extract_actions_from_block(_read_text(sp))
+            notes = "delegates to Wave 2 genre services"
+        elif name == "SparringAction":
+            sp = SERVER_DIR / "SparringAndPresetsService.luau"
+            if sp.exists():
+                actions |= _extract_actions_from_block(_read_text(sp))
+            notes = "delegates to SparringAndPresetsService.handleSparringAction"
         register(name, main_path, ln, actions, notes)
+
+    # 1b. EconomyAndShopService.luau (FeatureAction, FruitAction, WeaponAction, etc.)
+    if econ_text:
+        econ_remote_map = {
+            "FruitAction": "handleFruitAction",
+            "WeaponAction": "handleWeaponAction",
+            "HarborAction": "handleHarborAction",
+            "PromoCodeAction": "handlePromoCodeAction",
+            "FeatureAction": "handleFeatureAction",
+            "CombatStyleAction": "handleCombatStyleAction",
+            "BlacksmithAction": "handleBlacksmithAction",
+            "RaceArtifactAction": "handleRaceArtifactAction",
+            "ItemAction": "handleItemAction",
+        }
+        fn_matches = list(re.finditer(r"local function (handle\w+Action)\b", econ_text))
+        fn_bodies: Dict[str, Tuple[int, str]] = {}
+        for i, fm in enumerate(fn_matches):
+            f_start = fm.start()
+            f_end = fn_matches[i + 1].start() if i + 1 < len(fn_matches) else len(econ_text)
+            fn_bodies[fm.group(1)] = (econ_text.count("\n", 0, f_start) + 1, econ_text[f_start:f_end])
+        for rname, fname in econ_remote_map.items():
+            if fname in fn_bodies:
+                fln, fbody = fn_bodies[fname]
+                actions = _extract_actions_from_block(fbody)
+                if rname == "FeatureAction":
+                    # Merge feature combat actions delegated from handleFeatureAction to Main.server/CombatService
+                    actions |= _extract_actions_from_block(combat_text)
+                    actions |= _extract_actions_from_block(main_text)
+                register(rname, econ_path, fln, actions, f"EconomyAndShopService.{fname}")
+        title_idx = econ_text.find('Remotes.getEvent("TitleAction")')
+        if title_idx != -1:
+            t_ln = econ_text.count("\n", 0, title_idx) + 1
+            register("TitleAction", econ_path, t_ln, _extract_actions_from_block(_read_text(SERVER_DIR / "TitleService.luau")), "delegates to TitleService.handleAction")
 
     # 2. AllyService.luau
     ally_path = SERVER_DIR / "AllyService.luau"
@@ -244,7 +300,7 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
     grapple_ln = grapple_text.count("\n", 0, grapple_text.find("OnServerEvent")) + 1
     register("GrappleCast", grapple_path, grapple_ln, _extract_actions_from_block(grapple_text), "castEv.OnServerEvent")
 
-    # 5. BoatService.luau (NavalAction + backward-compat FireCannon / BoatRepair)
+    # 5. BoatService.luau (NavalAction + TurretAimUnreliable + backward-compat FireCannon / BoatRepair)
     boat_path = SERVER_DIR / "BoatService.luau"
     boat_text = _read_text(boat_path)
     for ev_name in ("FireCannon", "BoatRepair"):
@@ -254,6 +310,9 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
     nv_idx = boat_text.find('Remotes.getEvent("NavalAction")')
     nv_ln = boat_text.count("\n", 0, nv_idx) + 1 if nv_idx != -1 else 0
     register("NavalAction", boat_path, nv_ln, _extract_actions_from_block(boat_text), "handleNavalAction")
+    ua_idx = boat_text.find('TurretAimUnreliable')
+    ua_ln = boat_text.count("\n", 0, ua_idx) + 1 if ua_idx != -1 else 0
+    register("TurretAimUnreliable", boat_path, ua_ln, set(), "handleTurretAimUnreliable (binary <=24B)")
 
     # 6. SeaRouterService.luau (Cross-sea TeleportAsync gate)
     sea_router_path = SERVER_DIR / "SeaRouterService.luau"
@@ -275,6 +334,13 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
         soc_text = _read_text(soc_path)
         soc_ln = soc_text.count("\n", 0, soc_text.find("SocialCodexAction")) + 1
         register("SocialCodexAction", soc_path, soc_ln, _extract_actions_from_block(soc_text), "SocialCodexService.init")
+
+    # 9. SeaMapBoardService.luau (Starter-Island Sea Map Board)
+    map_path = SERVER_DIR / "SeaMapBoardService.luau"
+    if map_path.exists():
+        map_text = _read_text(map_path)
+        map_ln = map_text.count("\n", 0, map_text.find("SeaMapBoardAction")) + 1
+        register("SeaMapBoardAction", map_path, map_ln, _extract_actions_from_block(map_text), "SeaMapBoardService.init")
 
     return handlers
 
@@ -363,17 +429,21 @@ def run_static_contract_audit() -> Tuple[int, int, List[str], List[str]]:
 
         # Check ignored/dead fields (non-fatal warnings)
         if "chargeDuration" in call.keys and call.remote == "CombatAction":
-            main_text = _read_text(SERVER_DIR / "Main.server.luau")
-            if "chargeDuration" not in main_text:
+            srv_comb = _read_text(SERVER_DIR / "Main.server.luau") + (
+                _read_text(SERVER_DIR / "CombatService.luau") if (SERVER_DIR / "CombatService.luau").exists() else ""
+            )
+            if "chargeDuration" not in srv_comb:
                 warnings.append(
                     f"UNUSED FIELD: {call.file}:{call.line} sends 'chargeDuration' on CombatAction Skill, "
-                    f"but Main.server.luau never reads payload.chargeDuration (tap-hold charge has no server effect)."
+                    f"but server never reads payload.chargeDuration (tap-hold charge has no server effect)."
                 )
 
         passed += 1
 
     # Check mobile DASH button parity (non-fatal UX warning)
-    hud_text = _read_text(CLIENT_DIR / "HudAndMenus.luau")
+    hud_text = "\n".join(
+        _read_text(p) for p in [CLIENT_DIR / "HudAndMenus.luau", *sorted((CLIENT_DIR / "Tabs").glob("*.luau"))] if p.exists()
+    )
     if 'makeCircleBtn("DASH\\n[Q]"' in hud_text:
         m = re.search(r'dashBtn\.MouseButton1Click:Connect\(function\(\)(.*?)end\)', hud_text, re.S)
         if m and "LinearVelocity" not in m.group(1):
@@ -410,11 +480,11 @@ def _build_luau_playtest_bundle() -> str:
         ("SeaWeatherConfig", SHARED_DIR / "SeaWeatherConfig.luau"),
         ("GerstnerWaveField", SHARED_DIR / "GerstnerWaveField.luau"),
         ("WeaponsCatalog", SHARED_DIR / "WeaponsCatalog.luau"),
-        ("TingenHarborGrapple", SHARED_DIR / "TingenHarborGrapple.luau"),
+        ("HarborGrappleConfig", SHARED_DIR / "HarborGrappleConfig.luau"),
         ("AccessoriesAndPassives", SHARED_DIR / "AccessoriesAndPassives.luau"),
         ("TitleRegistry", SHARED_DIR / "TitleRegistry.luau"),
         ("GamepadComfortConfig", SHARED_DIR / "GamepadComfortConfig.luau"),
-        ("ProfileSchema_v2", SHARED_DIR / "ProfileSchema_v2.luau"),
+        ("ProfileSchema", SHARED_DIR / "ProfileSchema.luau"),
         ("MasteryConfig", SHARED_DIR / "MasteryConfig.luau"),
         ("CombatStyleRegistry", SHARED_DIR / "CombatStyleRegistry.luau"),
         ("QuestAndAlchemyTypes", SHARED_DIR / "QuestAndAlchemyTypes.luau"),
@@ -424,16 +494,15 @@ def _build_luau_playtest_bundle() -> str:
         ("DevArsenalConfig", SHARED_DIR / "DevArsenalConfig.luau"),
         ("RaceRegistry", SHARED_DIR / "RaceRegistry.luau"),
         ("BossAccessoryRegistry", SHARED_DIR / "BossAccessoryRegistry.luau"),
-        ("SealedRelicRegistry", SHARED_DIR / "SealedRelicRegistry.luau"),
-        ("SealedArtifactRegistry", SHARED_DIR / "SealedArtifactRegistry.luau"),
+        ("BoundRelicRegistry", SHARED_DIR / "BoundRelicRegistry.luau"),
         ("ItemEffectCatalog", SHARED_DIR / "ItemEffectCatalog.luau"),
         ("EquipmentStatAggregator", SHARED_DIR / "EquipmentStatAggregator.luau"),
         ("BossArchetypeConfig", SHARED_DIR / "BossArchetypeConfig.luau"),
-        ("Fruits/DevilFruitTypes", SHARED_DIR / "Fruits" / "DevilFruitTypes.luau"),
-        ("Fruits/Fruits_Common_Uncommon", SHARED_DIR / "Fruits" / "Fruits_Common_Uncommon.luau"),
-        ("Fruits/Fruits_Rare", SHARED_DIR / "Fruits" / "Fruits_Rare.luau"),
-        ("Fruits/Fruits_Legendary_Mythical", SHARED_DIR / "Fruits" / "Fruits_Legendary_Mythical.luau"),
-        ("Fruits/DevilFruitRegistry", SHARED_DIR / "Fruits" / "DevilFruitRegistry.luau"),
+        ("Herbs/SpiritHerbTypes", SHARED_DIR / "Herbs" / "SpiritHerbTypes.luau"),
+        ("Herbs/Herbs_Common_Uncommon", SHARED_DIR / "Herbs" / "Herbs_Common_Uncommon.luau"),
+        ("Herbs/Herbs_Rare", SHARED_DIR / "Herbs" / "Herbs_Rare.luau"),
+        ("Herbs/Herbs_Legendary_Mythical", SHARED_DIR / "Herbs" / "Herbs_Legendary_Mythical.luau"),
+        ("Herbs/SpiritHerbRegistry", SHARED_DIR / "Herbs" / "SpiritHerbRegistry.luau"),
         ("Pathways/Pathways_01_10", SHARED_DIR / "Pathways" / "Pathways_01_10.luau"),
         ("Pathways/Pathways_11_20", SHARED_DIR / "Pathways" / "Pathways_11_20.luau"),
         ("Pathways/Pathways_21_30", SHARED_DIR / "Pathways" / "Pathways_21_30.luau"),
@@ -442,16 +511,22 @@ def _build_luau_playtest_bundle() -> str:
         ("DiscoveryCodexConfig", SHARED_DIR / "DiscoveryCodexConfig.luau"),
     ]
 
-    # Detect exact ToggleZoan action string sent by HudAndMenus.luau mobile button
-    hud_text = _read_text(CLIENT_DIR / "HudAndMenus.luau")
-    mobile_zoan_m = re.search(r'mobileZoanBtn\s*=\s*zoanBtn.*?FireServer\(\{\s*action\s*=\s*"([^"]+)"\s*\}\)', hud_text, re.S)
+    # Detect exact ToggleBeastForm action string sent by HudAndMenus / Tabs mobile button
+    hud_text = "\n".join(
+        _read_text(p) for p in [CLIENT_DIR / "HudAndMenus.luau", *sorted((CLIENT_DIR / "Tabs").glob("*.luau"))] if p.exists()
+    )
+    mobile_zoan_m = re.search(r'mobileBeastBtn\s*=\s*(?:beastBtn|mkCircle).*?FireServer\(\{\s*action\s*=\s*"([^"]+)"\s*\}\)', hud_text, re.S)
     mobile_zoan_action = mobile_zoan_m.group(1) if mobile_zoan_m else "MISSING"
-    mobile_zoan_remote_m = re.search(r'mobileZoanBtn\s*=\s*zoanBtn.*?getEvent\("([^"]+)"\):FireServer', hud_text, re.S)
+    mobile_zoan_remote_m = re.search(r'mobileBeastBtn\s*=\s*(?:beastBtn|mkCircle).*?getEvent\("([^"]+)"\):FireServer', hud_text, re.S)
     mobile_zoan_remote = mobile_zoan_remote_m.group(1) if mobile_zoan_remote_m else "MISSING"
 
-    main_srv = _read_text(SERVER_DIR / "Main.server.luau")
-    srv_handles_combat_toggle_zoan = 'action == "ToggleZoan"' in main_srv
-    srv_handles_feature_toggle_zoan_form = 'action == "ToggleZoanForm"' in main_srv
+    srv_all = "\n".join(
+        _read_text(p)
+        for p in (SERVER_DIR / "Main.server.luau", SERVER_DIR / "CombatService.luau", SERVER_DIR / "EconomyAndShopService.luau")
+        if p.exists()
+    )
+    srv_handles_combat_toggle_zoan = 'action == "ToggleBeastForm"' in srv_all
+    srv_handles_feature_toggle_zoan_form = 'action == "ToggleBeastForm"' in srv_all
 
     parts = [
         """
@@ -543,7 +618,7 @@ end
 require = _require
 local _shared = {
   WaitForChild = function(_, name)
-    if name == "Fruits" then return { WaitForChild = function(_, n) return makeModRef("Fruits/" .. n) end } end
+    if name == "Herbs" then return { WaitForChild = function(_, n) return makeModRef("Herbs/" .. n) end } end
     if name == "Pathways" then return { WaitForChild = function(_, n) return makeModRef("Pathways/" .. n) end } end
     return makeModRef(name)
   end
@@ -568,13 +643,13 @@ game = {
     for key, path in shared_modules:
         code = _read_text(path)
         # Rewire relative script.Parent:WaitForChild(...) cleanly inside bundled modules
-        if key.startswith("Fruits/"):
-            code = code.replace('script.Parent:WaitForChild("', '({__modKey="Fruits/".."')
+        if key.startswith("Herbs/"):
+            code = code.replace('script.Parent:WaitForChild("', '({__modKey="Herbs/".."')
             code = code.replace('")', '"})')
         # safer: just rewrite require(script.Parent:WaitForChild("X"))
         code = re.sub(
             r'script\.Parent:WaitForChild\("([^"]+)"\)',
-            lambda m, prefix=("Fruits/" if key.startswith("Fruits/") else "Pathways/" if key.startswith("Pathways/") else ""): f'{{ __modKey = "{prefix}{m.group(1)}" }}',
+            lambda m, prefix=("Herbs/" if key.startswith("Herbs/") else "Pathways/" if key.startswith("Pathways/") else ""): f'{{ __modKey = "{prefix}{m.group(1)}" }}',
             _read_text(path),
         )
         code = re.sub(
@@ -603,8 +678,8 @@ local CombatConfig = require({{ __modKey = "CombatConfig" }})
 local StatConfig = require({{ __modKey = "StatConfig" }})
 local Islands = require({{ __modKey = "Islands" }})
 local WeaponsCatalog = require({{ __modKey = "WeaponsCatalog" }})
-local TingenHarborGrapple = require({{ __modKey = "TingenHarborGrapple" }})
-local DevilFruitRegistry = require({{ __modKey = "Fruits/DevilFruitRegistry" }})
+local HarborGrappleConfig = require({{ __modKey = "HarborGrappleConfig" }})
+local SpiritHerbRegistry = require({{ __modKey = "Herbs/SpiritHerbRegistry" }})
 local PathwayRegistry = require({{ __modKey = "Pathways/PathwayRegistry" }})
 local TitleRegistry = require({{ __modKey = "TitleRegistry" }})
 
@@ -620,9 +695,9 @@ local session = {{
     ownedGrapple = false,
     ownedWeapons = {{}},
     equippedWeapon = "cutlass",
-    activeDevilFruitId = nil,
+    activeHerbId = nil,
     activePathwayId = nil,
-    pathwaySequence = 9,
+    pathwayRank = 9,
     homeIslandId = homeIsl.id,
     stats = StatConfig.createDefaultAllocation(),
     statPoints = 9,
@@ -648,24 +723,24 @@ check("Flow 1: Lv1 spawn on Island #1", session.profile.homeIslandId == homeIsl.
 
 -- Flow 2: Buy Tingen Harbor Grapple (100 V|)
 do
-  local price = TingenHarborGrapple.veritPrice
+  local price = HarborGrappleConfig.veritPrice
   check("Flow 2a: Grapple costs 100 V|", price == 100, "price=" .. tostring(price))
   if not session.profile.ownedGrapple and session.profile.verits >= price then
     session.profile.verits -= price
     session.profile.ownedGrapple = true
-    session.profile.equippedWeapon = TingenHarborGrapple.id
+    session.profile.equippedWeapon = HarborGrappleConfig.id
   end
   local veritsAfterFirst = session.profile.verits
   -- Duplicate buy attempt must be blocked
   if not session.profile.ownedGrapple and session.profile.verits >= price then
     session.profile.verits -= price
   end
-  check("Flow 2b: Buy & equip Grapple (idempotent)", session.profile.ownedGrapple and session.profile.equippedWeapon == TingenHarborGrapple.id and veritsAfterFirst == 400 and session.profile.verits == 400, "verits=" .. tostring(session.profile.verits))
+  check("Flow 2b: Buy & equip Grapple (idempotent)", session.profile.ownedGrapple and session.profile.equippedWeapon == HarborGrappleConfig.id and veritsAfterFirst == 400 and session.profile.verits == 400, "verits=" .. tostring(session.profile.verits))
 end
 
 -- Flow 3: Grapple -> enter water -> 0.6s grace expires cleanly (no permanent lockout)
 do
-  local graceSec = TingenHarborGrapple.m1.seawaterRescueGraceSec
+  local graceSec = HarborGrappleConfig.m1.seawaterRescueGraceSec
   session.grappleGraceUntil = serverTimeNow + graceSec
   -- At t + 0.3s, grace is active -> no seawater penalty, not swimming
   local tMid = serverTimeNow + 0.3
@@ -755,8 +830,8 @@ end
 -- Flow 8: Zoan transformation cycle Base -> Hybrid -> FullBeast -> Base
 do
   local zoan = nil
-  for _, f in ipairs(DevilFruitRegistry.PLAYABLE) do
-    if f.family == "Zoan" then zoan = f break end
+  for _, f in ipairs(SpiritHerbRegistry.PLAYABLE) do
+    if f.family == "Beast" then zoan = f break end
   end
   local function stepZoan(curForm, fury)
     local nextForm = if curForm == "Base" then "Hybrid" elseif curForm == "Hybrid" then "FullBeast" else "Base"
@@ -774,8 +849,8 @@ do
   local mobRemote = "{mobile_zoan_remote}"
   local mobAction = "{mobile_zoan_action}"
   local serverAccepts = (mobRemote == "CombatAction" and {str(srv_handles_combat_toggle_zoan).lower()})
-    or (mobRemote == "FeatureAction" and mobAction == "ToggleZoanForm" and {str(srv_handles_feature_toggle_zoan_form).lower()})
-  check("Flow 8b: Mobile ZOAN FORM button hits live server handler", serverAccepts, string.format("client fires %s {{ action='%s' }}, server expects FeatureAction {{ action='ToggleZoanForm' }}", mobRemote, mobAction))
+    or (mobRemote == "FeatureAction" and mobAction == "ToggleBeastForm" and {str(srv_handles_feature_toggle_zoan_form).lower()})
+  check("Flow 8b: Mobile ZOAN FORM button hits live server handler", serverAccepts, string.format("client fires %s {{ action='%s' }}, server expects FeatureAction {{ action='ToggleBeastForm' }}", mobRemote, mobAction))
 end
 
 -- Flow 9: Promo Code TAROTS500 (single-use)
@@ -871,29 +946,29 @@ do
     string.format("e801=%.1f e2001=%.1f e2500=%.2f maxHP=%d", e801, e2001, e2500, dMax.maxHealth))
 end
 
--- Flow 15: ProfileSchema_v2 Sea 2 Ferryman Gate Eligibility
+-- Flow 15: ProfileSchema Sea 2 Ferryman Gate Eligibility
 do
-  local ProfileSchema_v2 = require({{ __modKey = "ProfileSchema_v2" }})
-  local okNo, listNo = ProfileSchema_v2.checkSea2Eligibility(session.profile)
+  local ProfileSchema = require({{ __modKey = "ProfileSchema" }})
+  local okNo, listNo = ProfileSchema.checkSea2Eligibility(session.profile)
   local eligibleProfile = {{
     level = 1850,
-    pathwaySequence = 7,
-    seq7DigestionPct = 100,
+    pathwayRank = 7,
+    rank7MasteryPct = 100,
     defeatedBossIslands = {{ ["20"] = true }},
   }}
-  local okYes, listYes = ProfileSchema_v2.checkSea2Eligibility(eligibleProfile)
-  local sea2 = ProfileSchema_v2.getSea(2)
-  check("Flow 15: ProfileSchema_v2 Sea 2 Gate eligibility & TeleportAsync-ready schema",
-    (not okNo) and #listNo == 4 and okYes and #listYes == 4 and sea2.key == "sea2" and ProfileSchema_v2.SCHEMA_VERSION == 2,
+  local okYes, listYes = ProfileSchema.checkSea2Eligibility(eligibleProfile)
+  local sea2 = ProfileSchema.getSea(2)
+  check("Flow 15: ProfileSchema Sea 2 Gate eligibility & TeleportAsync-ready schema",
+    (not okNo) and #listNo == 4 and okYes and #listYes == 4 and sea2.key == "sea2" and ProfileSchema.SCHEMA_VERSION == 3,
     string.format("no=%s yes=%s sea2Key=%s", tostring(okNo), tostring(okYes), tostring(sea2.key)))
 end
 
 -- Flow 16: Checkpoint 1B (sanitizeUiTheme, RELICHUNTER promo code, processedReceipts idempotency, RBAC Creator Self-Ban Guard)
 do
-  local ProfileSchema_v2 = require({{ __modKey = "ProfileSchema_v2" }})
-  local tDefault = ProfileSchema_v2.sanitizeUiTheme("BadTheme")
-  local tGold = ProfileSchema_v2.sanitizeUiTheme("VictorianTarotGold")
-  local tPvp = ProfileSchema_v2.sanitizeUiTheme("HighContrastPvP")
+  local ProfileSchema = require({{ __modKey = "ProfileSchema" }})
+  local tDefault = ProfileSchema.sanitizeUiTheme("BadTheme")
+  local tGold = ProfileSchema.sanitizeUiTheme("VictorianTarotGold")
+  local tPvp = ProfileSchema.sanitizeUiTheme("HighContrastPvP")
 
   -- RELICHUNTER promo code payout (+75 Tarots, +5,000 Verits)
   local beforeV = session.profile.verits
@@ -956,7 +1031,7 @@ do
   local clampOk = MasteryConfig.clampMasteryForSea(500, 1) == 180
     and MasteryConfig.clampMasteryForSea(500, 2) == 450
     and MasteryConfig.clampMasteryForSea(900, 3) == 600
-  local seqOk = PathwayRegistry.getSequenceFromMastery(180, true, 1) == 7
+  local seqOk = PathwayRegistry.getRankFromMastery(180, true, 1) == 7
     and PathwayRegistry.SEA1_SKILL_UNLOCKS.G == 150
 
   local split = MasteryConfig.computeSplitScalingBonus(180, 100, 3)
@@ -1003,8 +1078,8 @@ do
   if e1 and q1 then
     wallet += q1.RewardVerits
   end
-  if wallet >= TingenHarborGrapple.veritPrice then
-    wallet -= TingenHarborGrapple.veritPrice
+  if wallet >= HarborGrappleConfig.veritPrice then
+    wallet -= HarborGrappleConfig.veritPrice
     boughtGrapple = true
   end
 
@@ -1079,9 +1154,9 @@ do
   end
 
   -- Boss smart-drop & Hard Pity + Zero-Waste Sea-ceiling clamp check
-  local smartSeq = PotionRegistry.resolveSmartTargetSequence(8, 1)
+  local smartSeq = PotionRegistry.resolveSmartTargetRank(8, 1)
   local hardRate = PotionRegistry.getEffectiveBossDropRate(8, rec8.hardPity, false)
-  local sea1Clamp = (PotionRegistry.resolveSmartTargetSequence(7, 1) == 7)
+  local sea1Clamp = (PotionRegistry.resolveSmartTargetRank(7, 1) == 7)
 
   -- Titles t146..t153 check
   local t2bOk = true
@@ -1103,59 +1178,59 @@ do
   local DevArsenalConfig = require({{ __modKey = "DevArsenalConfig" }})
 
   -- Public pool isolation check
-  local inFruitReg = (DevilFruitRegistry.get(DevArsenalConfig.SHINMEI_FRUIT_ID) ~= nil)
-  local inPathReg = (PathwayRegistry.get(DevArsenalConfig.GRAY_FOG_PATHWAY_ID) ~= nil)
+  local inFruitReg = (SpiritHerbRegistry.get(DevArsenalConfig.SHINMEI_FRUIT_ID) ~= nil)
+  local inPathReg = (PathwayRegistry.get(DevArsenalConfig.SKY_CROWN_PATHWAY_ID) ~= nil)
   local poolIsolated = (not inFruitReg) and (not inPathReg)
 
   -- Sequence 0 2.00x mult vs public >= 1 clamp
-  local seq0Mult = PathwayRegistry.getSequencePassiveMult(0)
-  local pubMaxSea3 = PathwayRegistry.getSequenceFromMastery(600, true, 3)
-  local pubMaxSea1 = PathwayRegistry.getSequenceFromMastery(600, true, 1)
+  local seq0Mult = PathwayRegistry.getRankPassiveMult(0)
+  local pubMaxSea3 = PathwayRegistry.getRankFromMastery(600, true, 3)
+  local pubMaxSea1 = PathwayRegistry.getRankFromMastery(600, true, 1)
 
   -- Simulated session-load sanitizer for unauthorized UserId vs authorized dev
   local function loadSanitize(raw, isAuthDev)
     local out = {{
-      activeDevilFruitId = raw.activeDevilFruitId,
+      activeHerbId = raw.activeHerbId,
       activePathwayId = raw.activePathwayId,
-      pathwaySequence = raw.pathwaySequence,
+      pathwayRank = raw.pathwayRank,
       archivedPrevFruit = raw.archivedPrevFruit,
       archivedPrevPathway = raw.archivedPrevPathway,
       archivedPrevSeq = raw.archivedPrevSeq or 9,
       auditStripped = false,
     }}
     if not isAuthDev then
-      if DevArsenalConfig.isDeveloperFruit(out.activeDevilFruitId) then
-        out.activeDevilFruitId = out.archivedPrevFruit
+      if DevArsenalConfig.isDeveloperFruit(out.activeHerbId) then
+        out.activeHerbId = out.archivedPrevFruit
         out.auditStripped = true
       end
       if DevArsenalConfig.isDeveloperPathway(out.activePathwayId) then
         out.activePathwayId = out.archivedPrevPathway
-        out.pathwaySequence = math.max(7, out.archivedPrevSeq)
+        out.pathwayRank = math.max(7, out.archivedPrevSeq)
         out.auditStripped = true
-      elseif out.pathwaySequence == 0 then
-        out.pathwaySequence = 7
+      elseif out.pathwayRank == 0 then
+        out.pathwayRank = 7
         out.auditStripped = true
       end
     end
     return out
   end
   local spoofed = loadSanitize({{
-    activeDevilFruitId = DevArsenalConfig.SHINMEI_FRUIT_ID,
-    activePathwayId = DevArsenalConfig.GRAY_FOG_PATHWAY_ID,
-    pathwaySequence = 0,
+    activeHerbId = DevArsenalConfig.SHINMEI_FRUIT_ID,
+    activePathwayId = DevArsenalConfig.SKY_CROWN_PATHWAY_ID,
+    pathwayRank = 0,
     archivedPrevFruit = "flame",
     archivedPrevPathway = "seer",
     archivedPrevSeq = 8,
   }}, false)
   local devLoaded = loadSanitize({{
-    activeDevilFruitId = DevArsenalConfig.SHINMEI_FRUIT_ID,
-    activePathwayId = DevArsenalConfig.GRAY_FOG_PATHWAY_ID,
-    pathwaySequence = 0,
+    activeHerbId = DevArsenalConfig.SHINMEI_FRUIT_ID,
+    activePathwayId = DevArsenalConfig.SKY_CROWN_PATHWAY_ID,
+    pathwayRank = 0,
   }}, true)
 
   -- Equip/Unequip archive restoration + A4 safe defaults
   local flags = DevArsenalConfig.createDefaultDevFlags()
-  local defaultsSafe = (flags.m1OneShot == false) and (flags.seq0Suppression == false)
+  local defaultsSafe = (flags.m1OneShot == false) and (flags.rank0Suppression == false)
 
   -- 30.0s DeveloperTrueStun clears counter-buffer & supports early-release toggle
   local stunState = {{ devTrueStunUntil = 0, bufferedCounterKey = "Z" }}
@@ -1190,8 +1265,8 @@ do
   local t000 = TitleRegistry.get(DevArsenalConfig.SHINMEI_TITLE_ID)
   check("Flow 19: Checkpoint 2C (Dev Arsenal isolation, Seq 0 2.00x, RBAC strip, 30s stun, [C] immunity, #000)",
     poolIsolated and seq0Mult == 2.0 and pubMaxSea3 >= 1 and pubMaxSea1 == 7
-      and spoofed.auditStripped and spoofed.activeDevilFruitId == "flame" and spoofed.activePathwayId == "seer" and spoofed.pathwaySequence == 8
-      and devLoaded.activeDevilFruitId == DevArsenalConfig.SHINMEI_FRUIT_ID and devLoaded.pathwaySequence == 0
+      and spoofed.auditStripped and spoofed.activeHerbId == "flame" and spoofed.activePathwayId == "seer" and spoofed.pathwayRank == 8
+      and devLoaded.activeHerbId == DevArsenalConfig.SHINMEI_FRUIT_ID and devLoaded.pathwayRank == 0
       and defaultsSafe and s1 and lockedCleared and s2 and earlyReleased and evictOk
       and t000 ~= nil and t000.number == "#000" and t000.adminOnly == true,
     string.format("iso=%s seq0=%.2f spoofStrip=%s stun=%s/%s evictGuard=%s",
@@ -1201,7 +1276,7 @@ end
 -- Flow 20: Checkpoint 3 End-to-End (8 Races/150T, Tri-Tag Oklab, 135-stud Suppression, 12 Sealed Artifacts, 6 Boss Archetypes)
 do
   local RaceRegistry = require({{ __modKey = "RaceRegistry" }})
-  local SealedArtifactRegistry = require({{ __modKey = "SealedArtifactRegistry" }})
+  local BoundRelicRegistry = require({{ __modKey = "BoundRelicRegistry" }})
   local BossArchetypeConfig = require({{ __modKey = "BossArchetypeConfig" }})
 
   local seen = {{}}
@@ -1234,14 +1309,14 @@ do
   local supOk = a1 and sp1 == 0.10 and pr1 == 0.15 and a2 and sp2 == 0.15 and pr2 == 0.22 and (not allyHit) and (not crossHit)
 
   -- 12 Grade 2/1/0 Boss-Drop Sealed Relics (2 also sold in #21 Bazaar) + self HP cost clamped >= 1 HP
-  local quill = SealedArtifactRegistry.get("relic_alzuhod_quill")
-  local monocle = SealedArtifactRegistry.get("relic_blasphemy_monocle")
-  local bloodArt = SealedArtifactRegistry.get("relic_sanguine_chalice")
+  local quill = BoundRelicRegistry.get("relic_prophecy_quill")
+  local monocle = BoundRelicRegistry.get("relic_blasphemy_monocle")
+  local bloodArt = BoundRelicRegistry.get("relic_sanguine_chalice")
   local selfDrainPct = if bloodArt and bloodArt.mods then (bloodArt.mods.selfHpCostPct or 0) else 0
   local hpAfterDrain = math.max(1, 1 - math.floor(1 * selfDrainPct + 0.5))
-  local artOk = (#SealedArtifactRegistry.BOSS_DROP_IDS == 12) and (#SealedArtifactRegistry.BAZAAR_IDS == 2)
-    and (quill ~= nil and quill.bazaarTarotPrice == 350 and quill.hardPityKills == 8)
-    and (monocle ~= nil and monocle.bazaarTarotPrice == 350 and monocle.hardPityKills == 8)
+  local artOk = (#BoundRelicRegistry.BOSS_DROP_IDS == 12) and (#BoundRelicRegistry.BAZAAR_IDS == 2)
+    and (quill ~= nil and quill.marketTarotPrice == 350 and quill.hardPityKills == 8)
+    and (monocle ~= nil and monocle.marketTarotPrice == 350 and monocle.hardPityKills == 8)
     and (hpAfterDrain == 1)
 
   -- 6 Boss Archetypes mapped to #1-#20 with 2.2s-3.5s breathers
@@ -1262,7 +1337,7 @@ end
 -- Flow 21: Checkpoint 3B Compendium, 0.5x Drop Rates, Auto-Salvage, Aggregator Caps, Ship Tiers & Legacy Aliases
 do
   local BossAccessoryRegistry = require({{ __modKey = "BossAccessoryRegistry" }})
-  local SealedRelicRegistry = require({{ __modKey = "SealedRelicRegistry" }})
+  local BoundRelicRegistry = require({{ __modKey = "BoundRelicRegistry" }})
   local ItemEffectCatalog = require({{ __modKey = "ItemEffectCatalog" }})
   local EquipmentStatAggregator = require({{ __modKey = "EquipmentStatAggregator" }})
   local PotionRegistry = require({{ __modKey = "PotionRegistry" }})
@@ -1276,30 +1351,30 @@ do
     and (#BossAccessoryRegistry.getForFirstSeaIsland(20) == 2)
 
   -- Duplicate auto-salvage values match A1
-  local acc1 = BossAccessoryRegistry.get("acc_klein_tophat")
+  local acc1 = BossAccessoryRegistry.get("acc_gray_tophat")
   local acc26 = BossAccessoryRegistry.get("acc_chronos_cloak")
-  local acc57 = BossAccessoryRegistry.get("acc_herabergen_eye")
+  local acc57 = BossAccessoryRegistry.get("acc_brass_eye")
   local salvageOk = (acc1 ~= nil and acc1.salvageTarots == 125)
     and (acc26 ~= nil and acc26.salvageTarots >= 200)
     and (acc57 ~= nil and acc57.salvageTarots == 300)
 
   -- Aggregator safety caps (CDR <= 0.28, DR <= 0.45, Bonus Dodges <= 5)
   local cappedCdr = EquipmentStatAggregator.recalculate({{
-    equippedAccessoryId = "acc_bethel_mantle",
-    activeArtifactId = "relic_blasphemy_monocle",
+    equippedAccessoryId = "acc_star_key_mantle",
+    activeRelicId = "relic_blasphemy_monocle",
     raceId = "astral_elf",
     activePassiveId = "nocturne",
   }}, {{ lowHp = true, isNight = true }})
   local cappedDodge = EquipmentStatAggregator.recalculate({{
-    equippedAccessoryId = "acc_herabergen_eye",
-    activeArtifactId = "relic_khamsin_hourglass",
+    equippedAccessoryId = "acc_brass_eye",
+    activeRelicId = "relic_khamsin_hourglass",
     activePassiveId = "last_breath",
   }}, {{ lowHp = true, isNight = true }})
   local capOk = (math.abs(cappedCdr.cdr - 0.28) <= 1e-6)
     and (cappedCdr.capFlags.cdrCapped == true)
-    and (EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP == 5)
+    and (EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP == 4)
     and (cappedDodge.bonusInstinctDodges == 4)
-    and (cappedDodge.capFlags.dodgeCapped == false)
+    and (cappedDodge.capFlags.dodgeCapped == true)
     and (cappedDodge.passiveDr <= 0.45 + 1e-6)
 
   -- Ship tiers & legacy ID aliases (CP4: 14 niche vessels)
@@ -1310,9 +1385,9 @@ do
 
   -- 0.5x recalibrated potion rates
   local potOk = (PotionRegistry.BOSS_CONSOLATION_CHAR_CHANCE == 0.50)
-    and (PotionRegistry.SEQUENCE_RECIPES[8].bossDropBaseRate == 0.225)
-    and (PotionRegistry.SEQUENCE_RECIPES[1].hardPity == 18)
-    and (#SealedRelicRegistry.BOSS_DROP_IDS == 12)
+    and (PotionRegistry.RANK_RECIPES[8].bossDropBaseRate == 0.225)
+    and (PotionRegistry.RANK_RECIPES[1].hardPity == 18)
+    and (#BoundRelicRegistry.BOSS_DROP_IDS == 12)
 
   check("Flow 21: Checkpoint 3B (60 BossAcc, 12 Relics, Catalog, Auto-Salvage, Aggregator Caps, Ship Aliases, 0.5x Potions)",
     catOk and accOk and salvageOk and capOk and shipOk and potOk,
@@ -1320,14 +1395,14 @@ do
       tostring(catOk), #catErrs, tostring(accOk), tostring(salvageOk), tostring(capOk), tostring(shipOk), tostring(potOk)))
 end
 
--- Flow 22: Checkpoint 4 (14 Niche Vessels 9+5 / 5U+9A, 7 Turrets, 3 Ammo, 5 Weather Cells, Gerstner 6pt + #16 Waterfall, ProfileSchema_v2)
+-- Flow 22: Checkpoint 4 (14 Niche Vessels 9+5 / 5U+9A, 7 Turrets, 3 Ammo, 5 Weather Cells, Gerstner 6pt + #16 Waterfall, ProfileSchema)
 do
   local NavalVesselRegistry = require({{ __modKey = "NavalVesselRegistry" }})
   local SeaWeatherConfig = require({{ __modKey = "SeaWeatherConfig" }})
   local GerstnerWaveField = require({{ __modKey = "GerstnerWaveField" }})
   local ItemEffectCatalog = require({{ __modKey = "ItemEffectCatalog" }})
   local EquipmentStatAggregator = require({{ __modKey = "EquipmentStatAggregator" }})
-  local ProfileSchema_v2 = require({{ __modKey = "ProfileSchema_v2" }})
+  local ProfileSchema = require({{ __modKey = "ProfileSchema" }})
 
   local uCnt, aCnt = 0, 0
   for _, v in ipairs(NavalVesselRegistry.ALL) do
@@ -1354,11 +1429,11 @@ do
   local gY, gP, gR, gF = GerstnerWaveField.sample6PointHull(CFrame.new(Vector3.new(1200, 0, 1200)), 16, 6, 12.5, math.rad(12), 1.75)
   local gwOk = inWf and (wfTan.Y > 0.5) and (gY == gY) and (math.abs(gP) <= math.rad(12) + 1e-6) and (math.abs(gR) <= math.rad(12) + 1e-6) and (gF >= 0)
 
-  local navAgg = EquipmentStatAggregator.recalculate({{ equippedAccessoryId = "acc_bethel_mantle" }}, {{}})
+  local navAgg = EquipmentStatAggregator.recalculate({{ equippedAccessoryId = "acc_star_key_mantle" }}, {{}})
   local aggOk = (navAgg.shipHullMult >= 1.0) and (navAgg.shipSpeedMult >= 1.0) and (navAgg.cannonDmgMult >= 1.0) and (navAgg.fogBlurResist >= 0)
 
   local pOut = {{}}
-  ProfileSchema_v2.sanitizeHorizonFields({{ ownedBoats = {{ Ship_TarotClipper = true }}, selectedAmmoType = "Grape" }}, pOut)
+  ProfileSchema.sanitizeHorizonFields({{ ownedBoats = {{ Ship_TarotClipper = true }}, selectedAmmoType = "Grape" }}, pOut)
   local pOk = pOut.ownedBoats.Ship_Dinghy and pOut.ownedBoats.Ship_TarotClipper and (pOut.selectedAmmoType == "Grape")
 
   check("Flow 22: Checkpoint 4 (14 Vessels 5U/9A, 7 Turrets, 3 Ammo, Catalog 163, 5 Weather, Gerstner 6pt+#16, Aggregator, Profile)",
@@ -1371,7 +1446,7 @@ end
 do
   local SecretOrderConfig = require({{ __modKey = "SecretOrderConfig" }})
   local DiscoveryCodexConfig = require({{ __modKey = "DiscoveryCodexConfig" }})
-  local ProfileSchema_v2 = require({{ __modKey = "ProfileSchema_v2" }})
+  local ProfileSchema = require({{ __modKey = "ProfileSchema" }})
 
   local oOk = (SecretOrderConfig.CREATION_FEE_VERITS == 5000)
     and (SecretOrderConfig.MAX_MEMBERS == 30)
@@ -1382,7 +1457,7 @@ do
     and (SecretOrderConfig.nextDummyMode("Unarmored") == "BossArmor")
 
   local cdx = DiscoveryCodexConfig.computeSummary({{
-    discoveredIslands = {{ tingen_docks = true, sanctuary_tarot = true }},
+    discoveredIslands = {{ north_docks = true, tarot_sanctuary = true }},
     ownedBoats = {{ Ship_Dinghy = true, Ship_TarotClipper = true }},
     unlockedTitles = {{ t001 = true, t_admin_creator = true, t_admin_shinmei = true }},
   }})
@@ -1393,24 +1468,24 @@ do
   local expectedTotal = 21 + 20 + 60 + 12 + 108 + 30 + 14 + publicTitleCount
   local cOk = (#DiscoveryCodexConfig.TAB_ORDER == 8)
     and (#DiscoveryCodexConfig.MILESTONES == 4)
-    and (publicTitleCount == 153)
+    and (publicTitleCount == 155)
     and (cdx.byId.Pathways.total == 30)
-    and (cdx.byId.Titles.total == 153)
+    and (cdx.byId.Titles.total == 155)
     and (cdx.byId.Titles.unlocked == 1)
     and (cdx.totalEntries == expectedTotal)
-    and (cdx.totalEntries == 418)
+    and (cdx.totalEntries == 420)
     and (cdx.totalUnlocked == 5)
 
   local pOut = {{}}
-  ProfileSchema_v2.sanitizeHorizonFields({{
+  ProfileSchema.sanitizeHorizonFields({{
     secretOrderId = "ord_01",
     secretOrderName = "Tarot Club",
     secretOrderColorId = "tarot_gold",
     pvpMercyUntil = 123456,
   }}, pOut)
-  local pOk = (pOut.secretOrderId == "ord_01") and (pOut.pvpMercyUntil == 123456) and (pOut.discoveredIslands.tingen_docks == true)
+  local pOk = (pOut.secretOrderId == "ord_01") and (pOut.pvpMercyUntil == 123456) and (pOut.discoveredIslands.north_docks == true)
 
-  check("Flow 23: Checkpoint 5 (Secret Orders 5kV|/30, 15m Mercy + 10% Bounty, 3 Dummy Modes, 8-Tab Codex 418, Profile)",
+  check("Flow 23: Checkpoint 5 (Secret Orders 5kV|/30, 15m Mercy + 10% Bounty, 3 Dummy Modes, 8-Tab Codex 420, Profile)",
     oOk and cOk and pOk,
     string.format("ord=%s codex=%s(%d/%d) prof=%s", tostring(oOk), tostring(cOk), cdx.totalUnlocked, cdx.totalEntries, tostring(pOk)))
 end

@@ -74,8 +74,8 @@ local function makePresets(): { [string]: PresetDef }
 			isMetal = true,
 			studsPerTile = 4,
 		},
-		TarosObsidianHaki = {
-			name = "TarosObsidianHaki",
+		TarosObsidianAura = {
+			name = "TarosObsidianAura",
 			baseMaterial = Enum.Material.Metal,
 			defaultColor = Color3.fromRGB(22, 18, 32),
 			reflectance = 0.30,
@@ -150,9 +150,9 @@ local function makePresets(): { [string]: PresetDef }
 		},
 		TarosEmissiveCore = {
 			name = "TarosEmissiveCore",
-			baseMaterial = Enum.Material.Neon,
+			baseMaterial = Enum.Material.Glass,
 			defaultColor = Color3.fromRGB(217, 188, 118),
-			reflectance = 0.00,
+			reflectance = 0.14,
 			isMetal = false,
 			studsPerTile = 2,
 			isEmissive = true,
@@ -168,7 +168,7 @@ PbrPalette.PRESET_NAMES = {
 	"TarosCarvedStone",
 	"TarosForgedSteel",
 	"TarosBrushedBrass",
-	"TarosObsidianHaki",
+	"TarosObsidianAura",
 	"TarosSailCanvas",
 	"TarosMarbleTemple",
 	"TarosVictorianBrick",
@@ -235,9 +235,9 @@ function PbrPalette.applySurface(part: BasePart, presetName: string, overrideCol
 	local finalColor: Color3
 	if preset.isEmissive then
 		finalColor = Color3.new(
-			math.clamp(rawColor.R, 0.04, 0.94),
-			math.clamp(rawColor.G, 0.04, 0.94),
-			math.clamp(rawColor.B, 0.04, 0.94)
+			math.clamp(rawColor.R, PbrPalette.DIELECTRIC_MIN, PbrPalette.DIELECTRIC_MAX),
+			math.clamp(rawColor.G, PbrPalette.DIELECTRIC_MIN, PbrPalette.DIELECTRIC_MAX),
+			math.clamp(rawColor.B, PbrPalette.DIELECTRIC_MIN, PbrPalette.DIELECTRIC_MAX)
 		)
 	else
 		finalColor = PbrPalette.clampAlbedo(rawColor, preset.isMetal)
@@ -257,6 +257,41 @@ function PbrPalette.applySurface(part: BasePart, presetName: string, overrideCol
 	end
 
 	return true
+end
+
+export type PrebakedSurfaceAsset = {
+	resolution: number,
+	enabled: boolean,
+	colorMap: string,
+	normalMap: string,
+	metalnessMap: string,
+	roughnessMap: string,
+}
+
+PbrPalette.PREBAKED_SURFACE_ASSETS = {
+	Timber = { resolution = 512, enabled = false, colorMap = "", normalMap = "", metalnessMap = "", roughnessMap = "" },
+	Stone = { resolution = 512, enabled = false, colorMap = "", normalMap = "", metalnessMap = "", roughnessMap = "" },
+	Metal = { resolution = 512, enabled = false, colorMap = "", normalMap = "", metalnessMap = "", roughnessMap = "" },
+	Brass = { resolution = 512, enabled = false, colorMap = "", normalMap = "", metalnessMap = "", roughnessMap = "" },
+	Canvas = { resolution = 512, enabled = false, colorMap = "", normalMap = "", metalnessMap = "", roughnessMap = "" },
+	HerbPod = { resolution = 512, enabled = false, colorMap = "", normalMap = "", metalnessMap = "", roughnessMap = "" },
+} :: { [string]: PrebakedSurfaceAsset }
+
+function PbrPalette.getPrebakedPreloadIds(): { string }
+	local seen: { [string]: boolean } = {}
+	local out: { string } = {}
+	for _, desc in pairs(PbrPalette.PREBAKED_SURFACE_ASSETS) do
+		if desc.enabled then
+			for _, id in ipairs({ desc.colorMap, desc.normalMap, desc.metalnessMap, desc.roughnessMap }) do
+				if id ~= "" and not seen[id] then
+					seen[id] = true
+					table.insert(out, id)
+				end
+			end
+		end
+	end
+	table.sort(out)
+	return out
 end
 
 return PbrPalette

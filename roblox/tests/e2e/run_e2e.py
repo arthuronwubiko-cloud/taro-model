@@ -192,13 +192,15 @@ def parse_project_json() -> dict[str, Any]:
 
 
 def collect_modules() -> tuple[list[dict[str, Any]], dict[str, bool]]:
-    """Scan all 6 Rojo trees under roblox/src/ (replicatedFirst optional pre-M5)."""
+    """Scan all 8 Rojo trees under roblox/src/ (incl. client/Tabs and server/World)."""
     trees = [
         ("shared", SRC_ROOT / "shared"),
-        ("shared/Fruits", SRC_ROOT / "shared" / "Fruits"),
+        ("shared/Herbs", SRC_ROOT / "shared" / "Herbs"),
         ("shared/Pathways", SRC_ROOT / "shared" / "Pathways"),
         ("server", SRC_ROOT / "server"),
+        ("server/World", SRC_ROOT / "server" / "World"),
         ("client", SRC_ROOT / "client"),
+        ("client/Tabs", SRC_ROOT / "client" / "Tabs"),
         ("replicatedFirst", SRC_ROOT / "replicatedFirst"),
     ]
     modules: list[dict[str, Any]] = []
@@ -327,7 +329,7 @@ def run_static_scans(modules: list[dict[str, Any]]) -> dict[str, Any]:
                 basepart_mat_hits.append(
                     {"file": rel, "line": lineno, "snippet": line.strip()[:120]}
                 )
-            if dir_tag in ("shared", "shared/Fruits", "shared/Pathways"):
+            if dir_tag in ("shared", "shared/Herbs", "shared/Pathways"):
                 if re_from_hex.search(line):
                     color3_hex_shared_hits.append(
                         {"file": rel, "line": lineno, "snippet": line.strip()[:120]}
@@ -337,8 +339,9 @@ def run_static_scans(modules: list[dict[str, Any]]) -> dict[str, Any]:
                     {"file": rel, "line": lineno, "snippet": line.strip()[:120]}
                 )
             if rel not in (
+                "src/shared/LegacyIdMigrationService.luau",
                 "src/server/PlayerDataService.luau",
-                "src/shared/ProfileSchema_v2.luau",
+                "src/shared/ProfileSchema.luau",
             ):
                 if re_carrots.search(line):
                     carrots_hits.append(
@@ -559,6 +562,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="Print individual PASS lines in addition to FAIL diagnostics.",
     )
+    parser.add_argument(
+        "--results-json",
+        type=str,
+        default=None,
+        help="Optional path to write structured per-tier/per-tag pass/fail JSON results.",
+    )
     args = parser.parse_args(argv)
     if args.tier is not None and args.tier not in TIER_FILES:
         parser.error(
@@ -664,6 +673,48 @@ def main(argv: list[str] | None = None) -> int:
         f_tags = sorted(f for f in all_features if f.startswith("F"))
         print(f"  Feature Tags Covered ({len(f_tags)}): {', '.join(f_tags)}")
     print("========================================================================")
+
+    if args.results_json:
+        out_path = pathlib.Path(args.results_json)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        tag_stats: dict[str, dict[str, int]] = {}
+        tag_re = re.compile(r"\b(F\d+)\b")
+        for r in results:
+            for p_line in r.get("passes", []):
+                for t in set(tag_re.findall(p_line)):
+                    st = tag_stats.setdefault(t, {"passed": 0, "failed": 0})
+                    st["passed"] += 1
+            for f_line in r.get("fails", []):
+                for t in set(tag_re.findall(f_line)):
+                    st = tag_stats.setdefault(t, {"passed": 0, "failed": 0})
+                    st["failed"] += 1
+        payload = {
+            "modules_bundled": len(modules),
+            "compile_passed": compile_check["passedFiles"],
+            "compile_total": compile_check["totalFiles"],
+            "grand_total": grand_total,
+            "passed": grand_passed,
+            "failed": grand_failed,
+            "harness_errors": harness_errors,
+            "features": sorted(all_features),
+            "tag_stats": tag_stats,
+            "tiers": [
+                {
+                    "tier": r["tier"],
+                    "title": r["title"],
+                    "total": r["total"],
+                    "passed": r["passed"],
+                    "failed": r["failed"],
+                    "harness_error": r["harness_error"],
+                    "areas": r["areas"],
+                    "fails": r["fails"],
+                    "passes": r["passes"],
+                    "features": r["features"],
+                }
+                for r in results
+            ],
+        }
+        out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
     return 0 if (harness_errors == 0 and grand_failed == 0 and grand_total > 0) else 1
 

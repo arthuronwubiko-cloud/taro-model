@@ -1,2 +1,4 @@
 [tools]
 rojo = "rojo-rbx/rojo@7.8.1"
+selene = "Kampfkarren/selene@0.27.1"
+luau-lsp = "JohnnyMorganz/luau-lsp@1.36.0"

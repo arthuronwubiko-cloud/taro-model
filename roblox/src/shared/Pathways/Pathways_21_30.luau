@@ -10,8 +10,8 @@ local Pathways_21_30 = {
 		passive = "Untargetable Dash Afterimage",
 		m1Mod = { name = "Umbral Echo", desc = "Pitch-black slash trails; Power Bomb spawns 0.25s-delayed shadow-clone echo for +12% dark dmg.", echoBonus = 0.12 },
 		duoPathways = { "penitent_shade", "nocturne_veil", "rift_walker" },
-		synergyFruits = { "dark", "shadow", "leopard", "gas", "smoke", "string" },
-		sequences = {
+		synergyFruits = { "darkness", "shadow", "leopard", "gas", "smoke", "string" },
+		ranks = {
 			[9] = { title = "Shadow Initiate", moves = { Z = "Obsidian Needle", X = "Umbral Split" } },
 			[8] = { title = "Shade Weaver", moves = { C = "Curtain of Spikes", Z = "Triple Impale (Z+)" } },
 			[7] = { title = "Umbral Commander", moves = { V = "Shadow Legion Duet" } },
@@ -20,7 +20,7 @@ local Pathways_21_30 = {
 			[4] = { title = "Umbral Demigod", moves = { Passive = "Dash (Q) shadow afterimages detonate if enemies attack them" } },
 			[3] = { title = "Saint of Nightfall", moves = { V = "Royal Guard of Shadows (V+)", F = "Instant Shadow-Exchange (F+)" } },
 			[2] = { title = "Angel of Pitch", moves = { G = "Eclipse Titan Obliteration (G+)" } },
-			[1] = { title = "True Shadow Sovereign", moves = { Apex = "Living shadow-tendril mantle; clones inherit glossy Buso Haki coating" } },
+			[1] = { title = "True Shadow Sovereign", moves = { Apex = "Living shadow-tendril mantle; clones inherit glossy Aura Aura coating" } },
 		},
 	},
 	{
@@ -31,8 +31,8 @@ local Pathways_21_30 = {
 		passive = "+18% Skill Guard-Break Power",
 		m1Mod = { name = "Verdict Seal", desc = "Golden law-script trails deal +20% M1 dmg vs blockers; breaking block seals Parry (R) 2s.", guardBonus = 0.20 },
 		duoPathways = { "war_marshal", "star_magistrate" },
-		synergyFruits = { "justice", "tremor", "magma", "mammoth", "rhino", "bison", "bind", "bomb" },
-		sequences = {
+		synergyFruits = { "justice", "quake", "magma", "mammoth", "rhino", "bison", "bind", "bomb" },
+		ranks = {
 			[9] = { title = "Arbiter", moves = { Z = "Verdict Lash", X = "'Confinement!' Decree" } },
 			[8] = { title = "Sheriff", moves = { C = "Executioner's Gavel", Z = "Chain of Jurisdiction (Z+)" } },
 			[7] = { title = "Interrogator", moves = { V = "Courtroom of Brass" } },
@@ -53,7 +53,7 @@ local Pathways_21_30 = {
 		m1Mod = { name = "Zephyr Flurry", desc = "Prismatic silk trails grant +14% faster M1 swing cadence & shorter end-lag.", speedBonus = 0.14 },
 		duoPathways = { "waking_dreamer", "nocturne_veil", "ash_nomad" },
 		synergyFruits = { "leopard", "sand", "rabbit", "falcon", "clone", "bandit", "light" },
-		sequences = {
+		ranks = {
 			[9] = { title = "Dancer of Haze", moves = { Z = "Prismatic Ribbon Slash", X = "Shimmer Sidestep" } },
 			[8] = { title = "Oasis Trickster", moves = { C = "Whirling Dervish Cyclone", Z = "Sun-Mirage Fan (Z+)" } },
 			[7] = { title = "Veiled Performer", moves = { V = "Hall of Ten Mirages" } },
@@ -73,8 +73,8 @@ local Pathways_21_30 = {
 		passive = "+20% Bonus Quest Verits (V|)",
 		m1Mod = { name = "Taxing Blow", desc = "Gold-coin trails add +15% PvE M1 dmg vs Quest mobs/bosses & cut hit mob dmg -8% for 3s.", pveBonus = 0.15 },
 		duoPathways = { "fate_spinner", "ivory_scholar" },
-		synergyFruits = { "buddha", "light", "magma", "ice", "fire", "diamond", "cook", "bandit" },
-		sequences = {
+		synergyFruits = { "golden_giant", "light", "magma", "frost", "flame", "diamond", "cook", "bandit" },
+		ranks = {
 			[9] = { title = "Appraiser of Coin", moves = { Z = "Bullion Rail-Flick", X = "Tax Toll" } },
 			[8] = { title = "Broker", moves = { C = "Shower of Gilded Rain", Z = "Triple Mint Barrage (Z+)" } },
 			[7] = { title = "Treasury Keeper", moves = { V = "Golden Vault Lock" } },
@@ -94,8 +94,8 @@ local Pathways_21_30 = {
 		passive = "+15% Sonic/Heavy Skill AoE Radius",
 		m1Mod = { name = "Concussive Shock", desc = "White-gray Mach-rings expand M1 Power Bomb AoE splash +25% + camera tremor.", aoeBonus = 0.25 },
 		duoPathways = { "mind_architect", "star_magistrate", "crimson_lunar" },
-		synergyFruits = { "tremor", "shout", "tone", "pump", "buddha", "magnet", "brachiosaurus" },
-		sequences = {
+		synergyFruits = { "quake", "shout", "tone", "pump", "golden_giant", "magnet", "brachiosaurus" },
+		ranks = {
 			[9] = { title = "Orator", moves = { Z = "Sonic Syllable", X = "Deafening Rebuke" } },
 			[8] = { title = "Tribune", moves = { C = "Resonance Bell-Pillar", Z = "Supersonic Cannon-Word (Z+)" } },
 			[7] = { title = "Demagogue of Iron", moves = { V = "Choir of Ten Thousand Drums" } },
@@ -115,8 +115,8 @@ local Pathways_21_30 = {
 		passive = "+15% Fire/Blast Resistance & Scorched Dash",
 		m1Mod = { name = "Volatile Cinders", desc = "Soot-and-ember trails stack gray ash; Power Bomb ignites stacks for an AoE burn pop.", ashStack = true },
 		duoPathways = { "solar_herald", "mirage_dancer" },
-		synergyFruits = { "bomb", "fire", "magma", "smoke", "heat", "sand" },
-		sequences = {
+		synergyFruits = { "bomb", "flame", "magma", "smoke", "heat", "sand" },
+		ranks = {
 			[9] = { title = "Cinder Drifter", moves = { Z = "Ember-Ash Dart", X = "Soot-Cloud Backflip" } },
 			[8] = { title = "Dune-Burner", moves = { C = "Pyroclastic Wave", Z = "Cinder Cluster-Shot (Z+)" } },
 			[7] = { title = "Kiln Strider", moves = { V = "Sirocco of Burning Ash" } },
@@ -136,8 +136,8 @@ local Pathways_21_30 = {
 		passive = "5-Hit Drowsy Skill Aura",
 		m1Mod = { name = "Somnolent Haze", desc = "Pastel star-bubble trails; finishing M1 string inflicts Drowsy (-15% enemy M1 speed 2.5s).", drowsy = true },
 		duoPathways = { "mirage_dancer", "calamity_witch", "mind_architect", "abyssal_maw" },
-		synergyFruits = { "gum", "mochi", "leopard", "string", "snow", "bubble", "cake", "chocolate", "flower" },
-		sequences = {
+		synergyFruits = { "stretch", "dough", "leopard", "string", "snow", "bubble", "cake", "chocolate", "flower" },
+		ranks = {
 			[9] = { title = "Daydreamer", moves = { Z = "Reverie Bubble", X = "Pillow-Cloud Bounce" } },
 			[8] = { title = "Somnambulist", moves = { C = "Origami Stampede", Z = "Lucid Cluster-Bubbles (Z+)" } },
 			[7] = { title = "Oneiromancer", moves = { V = "Lucid Dreamscape Dome" } },
@@ -157,8 +157,8 @@ local Pathways_21_30 = {
 		passive = "Kills Restore 12% Missing HP & Blue Energy",
 		m1Mod = { name = "Spirit Siphon", desc = "Cyan-gold contract sparks add +10% spirit M1 dmg & leech 2.5% HP/Energy on Power Bomb.", dmgBonus = 0.10 },
 		duoPathways = { "pale_ferryman", "ivory_scholar" },
-		synergyFruits = { "soul", "buddha", "magma", "azure_dragon", "light", "venom", "bone", "resurrection" },
-		sequences = {
+		synergyFruits = { "spirit", "golden_giant", "magma", "blue_dragon", "light", "venom", "bone", "resurrection" },
+		ranks = {
 			[9] = { title = "Pawner of Spirits", moves = { Z = "Soul-IOU Bolt", X = "Repossession Pull" } },
 			[8] = { title = "Ledger Keeper", moves = { C = "Wailing Lantern Barrage", Z = "Binding Clause Beam (Z+)" } },
 			[7] = { title = "Soul Appraiser", moves = { V = "Vault of Pawned Souls" } },
@@ -178,8 +178,8 @@ local Pathways_21_30 = {
 		passive = "Reflects 12% Blocked/Parried Melee Damage",
 		m1Mod = { name = "Barbed Rupture", desc = "Dark-iron & scarlet trails; Power Bomb embeds thorns 2.5s dealing recoil when victim Dashes/M1s.", thornRecoil = true },
 		duoPathways = { "forge_savant", "dusk_colossus" },
-		synergyFruits = { "barrier", "diamond", "turtle", "shell", "coral", "wax", "biscuit", "stick", "woods", "karma" },
-		sequences = {
+		synergyFruits = { "barrier", "diamond", "turtle", "shell", "coral", "wax", "biscuit", "stick", "forest", "karma" },
+		ranks = {
 			[9] = { title = "Flagellant of Iron", moves = { Z = "Barbed Spike Volley", X = "Crown of Briars Stance" } },
 			[8] = { title = "Bramble Warden", moves = { C = "Iron-Rose Thicket", Z = "Impaling Thorn-Spear (Z+)" } },
 			[7] = { title = "Martyr Knight", moves = { V = "Vengeance Eruption" } },
@@ -199,8 +199,8 @@ local Pathways_21_30 = {
 		passive = "+15% Gravity Pull & +12% Giant Heavy G Damage",
 		m1Mod = { name = "Graviton Pull", desc = "Indigo-gold gravity ripples tug hit enemies 1.5 studs inward + +12% Power Bomb slam.", pullBonus = 0.12 },
 		duoPathways = { "chronos_weaver", "iron_orator", "tempest_sovereign", "law_arbiter" },
-		synergyFruits = { "gravity", "dark", "magnet", "scalpel", "azure_dragon", "star", "gigant", "tremor" },
-		sequences = {
+		synergyFruits = { "gravity", "darkness", "magnet", "surge_field", "blue_dragon", "star", "gigant", "quake" },
+		ranks = {
 			[9] = { title = "Star Watcher", moves = { Z = "Meteorite Shot", X = "Gravity Edict: Kneel" } },
 			[8] = { title = "Astrolabe Bailiff", moves = { C = "Orbiting Belt", Z = "Binary Comet (Z+)" } },
 			[7] = { title = "Celestial Prefect", moves = { V = "Singularity Decree" } },

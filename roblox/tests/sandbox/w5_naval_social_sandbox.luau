@@ -1,7 +1,7 @@
 --!nonstrict
 -- Wave 5 Headless Luau VM Sandbox Test Suite:
 --   Naval Architecture, Sea Weather/Danger, Secret Orders, Bounty/Mercy Shield,
---   #0 DPS Dummy, 8-Tab Discovery Codex, 156-Title Registry/Service,
+--   #0 DPS Dummy, 8-Tab Discovery Codex, 158-Title Registry/Service,
 --   Zero-Trust RBAC, Developer Arsenal (Shinmei + Pathway #31 Seq 0), TelemetryService.
 --
 -- Execution: /tmp/luau_bin/luau tests/sandbox/w5_naval_social_sandbox.luau
@@ -602,8 +602,7 @@ local SHARED_MAP = {
 	MasteryConfig = "../../src/shared/MasteryConfig",
 	EquipmentStatAggregator = "../../src/shared/EquipmentStatAggregator",
 	BossAccessoryRegistry = "../../src/shared/BossAccessoryRegistry",
-	SealedRelicRegistry = "../../src/shared/SealedRelicRegistry",
-	SealedArtifactRegistry = "../../src/shared/SealedArtifactRegistry",
+	BoundRelicRegistry = "../../src/shared/BoundRelicRegistry",
 	AccessoriesAndPassives = "../../src/shared/AccessoriesAndPassives",
 	ItemEffectCatalog = "../../src/shared/ItemEffectCatalog",
 	RaceRegistry = "../../src/shared/RaceRegistry",
@@ -611,13 +610,13 @@ local SHARED_MAP = {
 	CombatConfig = "../../src/shared/CombatConfig",
 	MobScalingFormula = "../../src/shared/MobScalingFormula",
 	WeaponsCatalog = "../../src/shared/WeaponsCatalog",
-	TingenHarborGrapple = "../../src/shared/TingenHarborGrapple",
+	HarborGrappleConfig = "../../src/shared/HarborGrappleConfig",
 	PathwaySanctumConfig = "../../src/shared/PathwaySanctumConfig",
-	DevilFruitTypes = "../../src/shared/Fruits/DevilFruitTypes",
-	Fruits_Common_Uncommon = "../../src/shared/Fruits/Fruits_Common_Uncommon",
-	Fruits_Rare = "../../src/shared/Fruits/Fruits_Rare",
-	Fruits_Legendary_Mythical = "../../src/shared/Fruits/Fruits_Legendary_Mythical",
-	DevilFruitRegistry = "../../src/shared/Fruits/DevilFruitRegistry",
+	SpiritHerbTypes = "../../src/shared/Herbs/SpiritHerbTypes",
+	Herbs_Common_Uncommon = "../../src/shared/Herbs/Herbs_Common_Uncommon",
+	Herbs_Rare = "../../src/shared/Herbs/Herbs_Rare",
+	Herbs_Legendary_Mythical = "../../src/shared/Herbs/Herbs_Legendary_Mythical",
+	SpiritHerbRegistry = "../../src/shared/Herbs/SpiritHerbRegistry",
 	Pathways_01_10 = "../../src/shared/Pathways/Pathways_01_10",
 	Pathways_11_20 = "../../src/shared/Pathways/Pathways_11_20",
 	Pathways_21_30 = "../../src/shared/Pathways/Pathways_21_30",
@@ -709,13 +708,13 @@ local _modCache = {}
 local SharedFolder
 SharedFolder = {
 	WaitForChild = function(_, name)
-		if name == "Fruits" or name == "Pathways" or name == "Shared" then
+		if name == "Herbs" or name == "Pathways" or name == "Shared" then
 			return SharedFolder
 		end
 		return name
 	end,
 	FindFirstChild = function(_, name)
-		if name == "Fruits" or name == "Pathways" or name == "Shared" then
+		if name == "Herbs" or name == "Pathways" or name == "Shared" then
 			return SharedFolder
 		end
 		if SHARED_MAP[name] or SERVER_MAP[name] or MOCK_SERVICES[name] then
@@ -827,7 +826,7 @@ local DeveloperArsenalService = require("DeveloperArsenalService")
 local TelemetryService = require("TelemetryService")
 local AllyService = require("AllyService")
 local Islands = require("Islands")
-local DevilFruitRegistry = require("DevilFruitRegistry")
+local SpiritHerbRegistry = require("SpiritHerbRegistry")
 local PathwayRegistry = require("PathwayRegistry")
 local Remotes = require("Remotes")
 
@@ -1053,7 +1052,7 @@ check(dmgOffshore == true and math.abs(harborBoat:GetAttribute("HullHp") - (hpBe
 check((harborBoat:GetAttribute("RudderSlowUntil") or 0) > os.clock(), "Chain shot applies 4.0s RudderSlowUntil")
 
 -- Phase-Slip immunity on Hornacis Escher-Glass Dhow
-local dhow = BoatService.spawnBoat("Ship_HornacisYacht", CFrame.new(offshorePos), captain)
+local dhow = BoatService.spawnBoat("Ship_MirrorGlassDhow", CFrame.new(offshorePos), captain)
 dhow:SetAttribute("PhaseSlipUntil", os.clock() + 2.5)
 local slipHit = BoatService.applyHullDamage(dhow, 500, rival, false, false)
 check(slipHit == false, "Hornacis Escher-Glass Dhow Phase-Slip grants 2.5s hull immunity")
@@ -1123,8 +1122,8 @@ check(SocialCodexService.areOrderMembers(captain, allyMate) == true, "Secret Ord
 check(AllyService.areAllies(captain, allyMate) == true and AllyService.canDamage(captain, allyMate) == false, "Secret Order members are auto-allied in AllyService (friendly-fire blocked)")
 
 -- SetOrderColor -> updates ship tinting & unlocks #135
-socialActionEv.OnServerEvent:Fire(captain, { action = "SetOrderColor", colorId = "evernight_violet" })
-check(heraldryPanel.Color == SecretOrderConfig.HERALDRY_BY_ID.evernight_violet.color, "SetOrderColor re-tints OrderHeraldryPanel to Evernight Violet")
+socialActionEv.OnServerEvent:Fire(captain, { action = "SetOrderColor", colorId = "night_violet" })
+check(heraldryPanel.Color == SecretOrderConfig.HERALDRY_BY_ID.night_violet.color, "SetOrderColor re-tints OrderHeraldryPanel to Evernight Violet")
 check(_mockSessions[101].profile.unlockedTitles.t135 == true, "SetOrderColor unlocks Title #135")
 
 -- 15m (900s) PvP Mercy Shield + auto-clear + 10% Aura Bounty Contract (+1,800 V|)
@@ -1241,8 +1240,8 @@ check(
 check(#DiscoveryCodexConfig.TAB_ORDER == 8, "Discovery Codex has 8 tabs")
 check(#DiscoveryCodexConfig.MILESTONES == 4, "Discovery Codex has 4 Tarot milestones (25/50/75/100%)")
 local emptySummary = DiscoveryCodexConfig.computeSummary({})
-check(emptySummary.totalEntries == 418, "Discovery Codex totalEntries == 418 (21+20+60+12+108+30+14+153 public titles)", tostring(emptySummary.totalEntries))
-check(emptySummary.byId.Islands.total == 21 and emptySummary.byId.Bosses.total == 20 and emptySummary.byId.Accessories.total == 60 and emptySummary.byId.Relics.total == 12 and emptySummary.byId.Fruits.total == 108 and emptySummary.byId.Pathways.total == 30 and emptySummary.byId.Ships.total == 14 and emptySummary.byId.Titles.total == 153, "All 8 Codex tab totals verified (153 public titles)")
+check(emptySummary.totalEntries == 420, "Discovery Codex totalEntries == 420 (21+20+60+12+108+30+14+155 public titles)", tostring(emptySummary.totalEntries))
+check(emptySummary.byId.Islands.total == 21 and emptySummary.byId.Bosses.total == 20 and emptySummary.byId.Accessories.total == 60 and emptySummary.byId.Relics.total == 12 and emptySummary.byId.Herbs.total == 108 and emptySummary.byId.Pathways.total == 30 and emptySummary.byId.Ships.total == 14 and emptySummary.byId.Titles.total == 155, "All 8 Codex tab totals verified (155 public titles)")
 local adminOnlySummary = DiscoveryCodexConfig.computeSummary({
 	unlockedTitles = { t_admin_creator = true, t_admin_seq0 = true, t_admin_shinmei = true },
 })
@@ -1251,16 +1250,16 @@ check(adminOnlySummary.byId.Titles.unlocked == 0, "Discovery Codex ignores admin
 -- Test non-admin max unlock (all 418 public entries, excluding 3 adminOnly titles)
 local maxPublicProfile = {
 	discoveredIslands = {}, defeatedBossIslands = {}, ownedAccessories = {},
-	ownedArtifacts = {}, discoveredFruits = {}, discoveredPathways = {},
+	ownedRelics = {}, discoveredHerbs = {}, discoveredPathways = {},
 	ownedBoats = {}, unlockedTitles = {}, claimedCodexMilestones = {}, tarots = 0,
 }
 for _, isl in ipairs(Islands.LIST) do maxPublicProfile.discoveredIslands[isl.id] = true end
 for i = 1, 20 do maxPublicProfile.defeatedBossIslands["boss_" .. i] = true end
 local BossAcc = require("BossAccessoryRegistry")
 for _, a in ipairs(BossAcc.ALL) do maxPublicProfile.ownedAccessories[a.id] = true end
-local SealedRelic = require("SealedRelicRegistry")
-for _, r in ipairs(SealedRelic.ALL) do maxPublicProfile.ownedArtifacts[r.id] = true end
-for _, f in ipairs(DevilFruitRegistry.PLAYABLE) do maxPublicProfile.discoveredFruits[f.id] = true end
+local SealedRelic = require("BoundRelicRegistry")
+for _, r in ipairs(SealedRelic.ALL) do maxPublicProfile.ownedRelics[r.id] = true end
+for _, f in ipairs(SpiritHerbRegistry.PLAYABLE) do maxPublicProfile.discoveredHerbs[f.id] = true end
 for _, p in ipairs(PathwayRegistry.ALL) do maxPublicProfile.discoveredPathways[p.id] = true end
 for _, s in ipairs(NavalVesselRegistry.ALL) do maxPublicProfile.ownedBoats[s.id] = true end
 for _, t in ipairs(TitleRegistry.LIST) do
@@ -1268,11 +1267,12 @@ for _, t in ipairs(TitleRegistry.LIST) do
 end
 local nonAdminMax = DiscoveryCodexConfig.computeSummary(maxPublicProfile)
 check(
-	nonAdminMax.totalUnlocked == 418 and nonAdminMax.totalEntries == 418 and nonAdminMax.overallPct == 100.0,
-	"Non-admin max Codex unlock reaches 418/418 (100.0%)",
+	nonAdminMax.totalUnlocked == 420 and nonAdminMax.totalEntries == 420 and nonAdminMax.overallPct == 100.0,
+	"Non-admin max Codex unlock reaches 420/420 (100.0%)",
 	string.format("%d/%d (%.1f%%)", nonAdminMax.totalUnlocked, nonAdminMax.totalEntries, nonAdminMax.overallPct)
 )
 
+sandboxRequire("RemoteSanitizer").clearPlayer(101)
 -- Claim 25/50/75/100% milestones & verify double-claim blocked
 _mockSessions[101].profile = maxPublicProfile
 socialActionEv.OnServerEvent:Fire(captain, { action = "ClaimCodexMilestone", milestoneId = "codex_25" })
@@ -1284,16 +1284,16 @@ socialActionEv.OnServerEvent:Fire(captain, { action = "ClaimCodexMilestone", mil
 socialActionEv.OnServerEvent:Fire(captain, { action = "ClaimCodexMilestone", milestoneId = "codex_100" }) -- dup attempt
 check(
 	maxPublicProfile.claimedCodexMilestones.codex_100 == true and maxPublicProfile.tarots == 2050,
-	"Non-admin at 418/418 (100.0%) claims codex_100 for +1,200 Tarots (2,050 total, no double-claim)",
+	"Non-admin at 420/420 (100.0%) claims codex_100 for +1,200 Tarots (2,050 total, no double-claim)",
 	string.format("claimed=%s tarots=%d", tostring(maxPublicProfile.claimedCodexMilestones.codex_100), maxPublicProfile.tarots)
 )
 
 -- =========================================================================
--- SECTION 4: 156-Title Registry & TitleService
+-- SECTION 4: 158-Title Registry & TitleService
 -- =========================================================================
-section("4. 156-Title Registry & TitleService")
+section("4. 158-Title Registry & TitleService")
 
-check(#TitleRegistry.LIST == 156, "TitleRegistry has exact 156 titles (#001-#153 + 3 Admin)", tostring(#TitleRegistry.LIST))
+check(#TitleRegistry.LIST == 158, "TitleRegistry has exact 158 titles (#001-#153 + 3 Admin)", tostring(#TitleRegistry.LIST))
 local publicTitleCount, adminTitleCount, dupTitles = 0, 0, 0
 local seenTIds = {}
 for _, td in ipairs(TitleRegistry.LIST) do
@@ -1301,7 +1301,7 @@ for _, td in ipairs(TitleRegistry.LIST) do
 	seenTIds[td.id] = true
 	if td.adminOnly then adminTitleCount += 1 else publicTitleCount += 1 end
 end
-check(publicTitleCount == 153 and adminTitleCount == 3 and dupTitles == 0, "153 public + 3 adminOnly titles, 0 duplicates", string.format("%d/%d/%d", publicTitleCount, adminTitleCount, dupTitles))
+check(publicTitleCount == 155 and adminTitleCount == 3 and dupTitles == 0, "155 public + 3 adminOnly titles, 0 duplicates", string.format("%d/%d/%d", publicTitleCount, adminTitleCount, dupTitles))
 
 local slice = { unlockedTitles = {}, equippedTitleId = nil, titlePlainWhite = false }
 -- Normal player cannot unlock adminOnly title
@@ -1315,7 +1315,7 @@ check(eqFarOk == false, "TitleService.handleAction rejects Equip outside Safe-Zo
 local hub = Islands.getByIndex(0)
 rival.Character.PrimaryPart.Position = hub.center + makeVec3(0, 3, -30)
 local eqNearOk, _ = TitleService.handleAction(rival, slice, { action = "Equip", titleId = "t001" })
-check(eqNearOk == true and rival:GetAttribute("EquippedTitleText") == "Tingen Dockhand", "TitleService equips unlocked title at #0 Sanctuary Title Specialist & replicates attributes")
+check(eqNearOk == true and rival:GetAttribute("EquippedTitleText") == "North Docks Hand", "TitleService equips unlocked title at #0 Sanctuary Title Specialist & replicates attributes")
 local pwOk, _ = TitleService.handleAction(rival, slice, { action = "TogglePlainWhite" })
 check(pwOk == true and rival:GetAttribute("EquippedTitleHex") == "#FFFFFF" and rival:GetAttribute("EquippedTitlePlainWhite") == true, "TogglePlainWhite replicates #FFFFFF")
 -- Check feature unlock hooks + 50/100 meta titles + codex_100 #144 unlock
@@ -1377,22 +1377,22 @@ check((AdminRBACService.canEvictTarget(creatorPlr, creatorPlr)) == false, "Owner
 check((AdminRBACService.canEvictTarget(leadDevPlr, normPlr)) == true, "LeadDev CAN evict normal player")
 check((AdminRBACService.canEvictTarget(modPlr, normPlr)) == false, "GameModerator CANNOT use Developer Kick")
 
--- Zero public pool leaks for DevFruit_Shinmei & DevPathway_GrayFogPillar
-check(DevilFruitRegistry.get(DevArsenalConfig.SHINMEI_FRUIT_ID) == nil, "DevFruit_Shinmei NOT in DevilFruitRegistry public pool")
-check(PathwayRegistry.get(DevArsenalConfig.GRAY_FOG_PATHWAY_ID) == nil, "DevPathway_GrayFogPillar (#31) NOT in PathwayRegistry public pool")
-check(DevArsenalConfig.GRAY_FOG_PATHWAY_DEF.number == 31 and DevArsenalConfig.GRAY_FOG_PATHWAY_DEF.sequence == 0, "Pathway #31 is Sequence 0")
-check(DevArsenalConfig.SEQ0_PASSIVE_MULT == 2.0 and PathwayRegistry.getSequencePassiveMult(0) == 2.0, "Sequence 0 passive scaling == 2.00x")
+-- Zero public pool leaks for DevFruit_Shinmei & DevPathway_SkyCrown
+check(SpiritHerbRegistry.get(DevArsenalConfig.SHINMEI_FRUIT_ID) == nil, "DevFruit_Shinmei NOT in SpiritHerbRegistry public pool")
+check(PathwayRegistry.get(DevArsenalConfig.SKY_CROWN_PATHWAY_ID) == nil, "DevPathway_SkyCrown (#31) NOT in PathwayRegistry public pool")
+check(DevArsenalConfig.SKY_CROWN_PATHWAY_DEF.number == 31 and DevArsenalConfig.SKY_CROWN_PATHWAY_DEF.rank == 0, "Pathway #31 is Sequence 0")
+check(DevArsenalConfig.RANK0_PASSIVE_MULT == 2.0 and PathwayRegistry.getRankPassiveMult(0) == 2.0, "Sequence 0 passive scaling == 2.00x")
 check(DevArsenalConfig.TRUE_STUN_DURATION_SEC == 30.0, "DeveloperTrueStun duration == 30.0s")
 check(rgbMax(DevArsenalConfig.SHINMEI_FRUIT_DEF.primaryColor) <= 217 and rgbMax(DevArsenalConfig.SHINMEI_FRUIT_DEF.accentColor) <= 217, "Shinmei PBR colors <= 217 RGB")
 
 -- DeveloperArsenalService runtime tests
 _mockSessions[_mockCreatorId] = {
-	profile = { activeDevilFruitId = "Flame", activePathwayId = "Seer", pathwaySequence = 7, currentSeaId = 1, masteryArchive = {}, unlockedTitles = {} },
+	profile = { activeHerbId = "Flame", activePathwayId = "Seer", pathwayRank = 7, currentSeaId = 1, masteryArchive = {}, unlockedTitles = {} },
 	devFlags = DevArsenalConfig.createDefaultDevFlags(),
 	skillCooldowns = {}, energy = 500, maxEnergy = 500,
 }
 _mockSessions[800005] = {
-	profile = { activeDevilFruitId = "Smoke", activePathwayId = "Seer", pathwaySequence = 8, currentSeaId = 1, masteryArchive = {}, unlockedTitles = {} },
+	profile = { activeHerbId = "Smoke", activePathwayId = "Seer", pathwayRank = 8, currentSeaId = 1, masteryArchive = {}, unlockedTitles = {} },
 	devFlags = DevArsenalConfig.createDefaultDevFlags(),
 	bufferedCounterKey = "Z",
 	skillCooldowns = {}, energy = 500, maxEnergy = 500,
@@ -1402,19 +1402,19 @@ _mockSessions[800005] = {
 check((DeveloperArsenalService.equipShinmei(normPlr, normPlr)) == false, "Normal player blocked from equipShinmei")
 check((DeveloperArsenalService.equipShinmei(creatorPlr, normPlr)) == false, "Owner blocked from granting Shinmei to non-developer")
 check((DeveloperArsenalService.equipDevPathway(creatorPlr, normPlr)) == false, "Owner blocked from granting Pathway #31 to non-developer")
-check((DeveloperArsenalService.setSequence(creatorPlr, normPlr, 0)) == false, "Owner blocked from setting Sequence 0 on non-developer")
+check((DeveloperArsenalService.setRank(creatorPlr, normPlr, 0)) == false, "Owner blocked from setting Sequence 0 on non-developer")
 
 -- Creator equips & toggles Shinmei + Pathway #31 (archives & restores previous loadout)
 local eqShinOk = DeveloperArsenalService.equipShinmei(creatorPlr, creatorPlr)
-check(eqShinOk == true and _mockSessions[_mockCreatorId].profile.activeDevilFruitId == "DevFruit_Shinmei" and _mockSessions[_mockCreatorId].profile.archivedDevPrevFruitId == "Flame", "Owner equips Shinmei & archives previous Fruit (Flame)")
+check(eqShinOk == true and _mockSessions[_mockCreatorId].profile.activeHerbId == "DevFruit_Shinmei" and _mockSessions[_mockCreatorId].profile.archivedDevPrevHerbId == "Flame", "Owner equips Shinmei & archives previous Fruit (Flame)")
 check(_mockSessions[_mockCreatorId].profile.unlockedTitles.t_admin_shinmei == true, "Equipping Shinmei unlocks t_admin_shinmei (#000)")
 DeveloperArsenalService.equipShinmei(creatorPlr, creatorPlr)
-check(_mockSessions[_mockCreatorId].profile.activeDevilFruitId == "Flame", "Toggling Shinmei OFF restores archived Flame fruit")
+check(_mockSessions[_mockCreatorId].profile.activeHerbId == "Flame", "Toggling Shinmei OFF restores archived Flame fruit")
 
 local eqPathOk = DeveloperArsenalService.equipDevPathway(creatorPlr, creatorPlr)
-check(eqPathOk == true and _mockSessions[_mockCreatorId].profile.activePathwayId == "DevPathway_GrayFogPillar" and _mockSessions[_mockCreatorId].profile.pathwaySequence == 0, "Owner equips Pathway #31 at Sequence 0")
+check(eqPathOk == true and _mockSessions[_mockCreatorId].profile.activePathwayId == "DevPathway_SkyCrown" and _mockSessions[_mockCreatorId].profile.pathwayRank == 0, "Owner equips Pathway #31 at Sequence 0")
 DeveloperArsenalService.equipDevPathway(creatorPlr, creatorPlr)
-check(_mockSessions[_mockCreatorId].profile.activePathwayId == "Seer" and _mockSessions[_mockCreatorId].profile.pathwaySequence == 7, "Toggling Pathway #31 OFF restores archived Seer Seq 7")
+check(_mockSessions[_mockCreatorId].profile.activePathwayId == "Seer" and _mockSessions[_mockCreatorId].profile.pathwayRank == 7, "Toggling Pathway #31 OFF restores archived Seer Seq 7")
 
 -- 30.0s DeveloperTrueStun + counter-buffer clear + recast early release + Creator immunity
 local stunSelfOk = DeveloperArsenalService.applyDeveloperTrueStun(creatorPlr, 30.0, leadDevPlr)

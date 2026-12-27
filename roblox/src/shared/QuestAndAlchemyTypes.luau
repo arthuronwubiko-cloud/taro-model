@@ -1,6 +1,6 @@
 --!strict
 -- Shared strict Luau schemas for the 63-Island Three-Sea Quest Atlas,
--- Island #2 Pathway Sanctum, and Humanoid Sequence Potion Alchemy engine.
+-- Island #2 Pathway Sanctum, and Humanoid Rank Potion Alchemy engine.
 -- Leaf module: zero internal requires.
 
 export type SeaId = number
@@ -62,18 +62,18 @@ export type QuestGiverEntry = {
 }
 
 export type ArchivedPathwayEntry = {
-	sequence: number,
+	rank: number,
 	masteryLevel: number,
 	masteryExp: number,
-	digestionProgress: number,
+	masteryTuningProgress: number,
 	moveProficiency: { [string]: number },
 }
 
 export type PotionRecipeSpec = {
-	targetSeq: number,
+	targetRank: number,
 	seaReq: SeaId,
 	masteryReq: number,
-	digestionReq: number,
+	tuningReq: number,
 	charGrade: number,
 	charCount: number,
 	phialId: string,

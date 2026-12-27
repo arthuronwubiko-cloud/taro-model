@@ -2,7 +2,7 @@
 -- Pick-Up-and-Play Gamepad / Controller UX Controller
 --   * Zero-config PreferredInput auto-detection + 5.0s matte 4-icon Welcome Strip
 --   * Forgiving everyday controls (0.14 deadzone + Auto-Sprint, Hold-to-Combo R2 M1 / smart Grapple,
---     Tap=Parry / Hold=Block X, D-Pad Tap/Hold combos [Hold DPadUp = Zoan Form], L1/R1 slot cycle)
+--     Tap=Parry / Hold=Block X, D-Pad Tap/Hold combos [Hold DPadUp = Beast Form], L1/R1 slot cycle)
 --   * Hold ButtonL2 -> Face-Button Diamond (default, 1.10x UIScale) OR 6-slice Radial Stick-Flick Wheel
 --   * Strict matte palette (RGB <= 217), zero glow (TextStrokeTransparency = 1), ApplyStrokeMode.Border,
 --     zero ButtonStart/ButtonSelect bindings, hidden whenever PreferredInput ~= Gamepad.
@@ -39,8 +39,8 @@ export type InitOptions = {
 	onSprintStart: (() -> ())?,
 	onSprintEnd: (() -> ())?,
 	onCycleSlot: ((dir: number) -> ())?,
-	onToggleBuso: (() -> ())?,
-	onToggleZoan: (() -> ())?,
+	onToggleAura: (() -> ())?,
+	onToggleBeastForm: (() -> ())?,
 	onToggleInstinct: (() -> ())?,
 	onRaceActive: (() -> ())?,
 	onToggleJourneyMap: (() -> ())?,
@@ -680,8 +680,8 @@ function EasyGamepadController.onInputEnded(input: InputObject)
 		yRepairFired = false
 	elseif kc == Enum.KeyCode.DPadUp then
 		if dpadUpDownAt ~= nil and not dpadUpHoldFired then
-			if opts.onToggleBuso then
-				opts.onToggleBuso()
+			if opts.onToggleAura then
+				opts.onToggleAura()
 			end
 		end
 		dpadUpDownAt = nil
@@ -774,8 +774,8 @@ function EasyGamepadController.step(_dt: number)
 
 	if dpadUpDownAt ~= nil and not dpadUpHoldFired and (now - dpadUpDownAt) >= GamepadComfortConfig.DPAD_HOLD_SEC then
 		dpadUpHoldFired = true
-		if opts.onToggleZoan then
-			opts.onToggleZoan()
+		if opts.onToggleBeastForm then
+			opts.onToggleBeastForm()
 		end
 	end
 

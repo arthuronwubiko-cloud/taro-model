@@ -1,13 +1,13 @@
 --!strict
--- Unified Passive Equipment Stat Aggregator (CP3B)
--- Combines BossAccessory (60 or legacy 11), SealedRelic (12), Race (8), Passive (8),
+-- Unified Passive Equipment Stat Aggregator
+-- Combines BossAccessory (60 or legacy 11), BoundRelic (12), Race (8), Passive (8),
 -- and Star-Tempering (+1..+5), enforcing global PvP safety caps:
---   * GlobalCooldownReductionCap = 0.28 (-28% max combined CDR)
---   * GlobalDamageResistanceCap = 0.45 (45% max passive DR)
---   * GlobalBonusInstinctDodgesCap = 5 (+5 max bonus dodges, 3 -> 8 total)
+--   * GLOBAL_COOLDOWN_REDUCTION_CAP = 0.28 (-28% max combined CDR)
+--   * GLOBAL_DAMAGE_RESISTANCE_CAP = 0.45 (45% max passive DR)
+--   * GLOBAL_BONUS_INSTINCT_DODGES_CAP = 4 (+4 max bonus dodges on top of trained 3..8)
 
 local BossAccessoryRegistry = require(script.Parent:WaitForChild("BossAccessoryRegistry"))
-local SealedRelicRegistry = require(script.Parent:WaitForChild("SealedRelicRegistry"))
+local BoundRelicRegistry = require(script.Parent:WaitForChild("BoundRelicRegistry"))
 local AccessoriesAndPassives = require(script.Parent:WaitForChild("AccessoriesAndPassives"))
 local RaceRegistry = require(script.Parent:WaitForChild("RaceRegistry"))
 local MasteryConfig = require(script.Parent:WaitForChild("MasteryConfig"))
@@ -16,6 +16,15 @@ export type CapFlags = {
 	cdrCapped: boolean,
 	drCapped: boolean,
 	dodgeCapped: boolean,
+}
+
+export type ForesightState = {
+	dodges: number,
+	maxDodges: number,
+	brokenUntil: number,
+	lastChargeEventAt: number,
+	regenIntervalSec: number,
+	breakLockSec: number,
 }
 
 export type AggregatedStats = {
@@ -31,7 +40,7 @@ export type AggregatedStats = {
 	gunDmg: number,
 	weaponDmg: number,
 	grappleDmg: number,
-	fruitDmg: number,
+	herbDmg: number,
 	pathwayDmg: number,
 	rawCdr: number,
 	cdr: number,
@@ -54,7 +63,7 @@ export type AggregatedStats = {
 	m1SpeedDelta: number,
 	temperSpeedBonusPct: number,
 	temperDamageBonusPct: number,
-	digestionBonusPct: number,
+	tuningBonusPct: number,
 	suppressionResistMult: number,
 	suppressionPotencyMult: number,
 	selfHpCostPct: number,
@@ -70,7 +79,93 @@ local EquipmentStatAggregator = {}
 
 EquipmentStatAggregator.GLOBAL_COOLDOWN_REDUCTION_CAP = 0.28
 EquipmentStatAggregator.GLOBAL_DAMAGE_RESISTANCE_CAP = 0.45
-EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP = 5
+EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP = 4
+
+EquipmentStatAggregator.FORESIGHT_REGEN_INTERVAL_SEC = 6.0
+EquipmentStatAggregator.FORESIGHT_BREAK_LOCK_SEC = 3.5
+
+-- Sea-RPG-style Foresight auto-dodge state helpers
+function EquipmentStatAggregator.initForesightState(maxDodges: number): ForesightState
+	local clampedMax = math.max(1, math.floor(tonumber(maxDodges) or 3))
+	return {
+		dodges = clampedMax,
+		maxDodges = clampedMax,
+		brokenUntil = 0,
+		lastChargeEventAt = 0,
+		regenIntervalSec = EquipmentStatAggregator.FORESIGHT_REGEN_INTERVAL_SEC,
+		breakLockSec = EquipmentStatAggregator.FORESIGHT_BREAK_LOCK_SEC,
+	}
+end
+
+function EquipmentStatAggregator.stepForesightRegen(state: ForesightState, now: number)
+	if state.brokenUntil > 0 then
+		if now >= state.brokenUntil then
+			state.brokenUntil = 0
+			state.lastChargeEventAt = now
+		else
+			return
+		end
+	end
+
+	if state.dodges >= state.maxDodges then
+		state.lastChargeEventAt = now
+		return
+	end
+
+	local interval = if state.regenIntervalSec > 0
+		then state.regenIntervalSec
+		else EquipmentStatAggregator.FORESIGHT_REGEN_INTERVAL_SEC
+	if state.lastChargeEventAt <= 0 then
+		state.lastChargeEventAt = now
+		return
+	end
+
+	local elapsed = now - state.lastChargeEventAt
+	if elapsed >= interval then
+		local recovered = math.floor(elapsed / interval)
+		if recovered > 0 then
+			state.dodges = math.min(state.maxDodges, state.dodges + recovered)
+			if state.dodges >= state.maxDodges then
+				state.lastChargeEventAt = now
+			else
+				state.lastChargeEventAt += recovered * interval
+			end
+		end
+	end
+end
+
+function EquipmentStatAggregator.tryAutoDodge(
+	state: ForesightState,
+	isGuardBreak: boolean,
+	now: number
+): (boolean, boolean)
+	EquipmentStatAggregator.stepForesightRegen(state, now)
+
+	if state.brokenUntil > 0 and now < state.brokenUntil then
+		return false, false
+	end
+
+	if isGuardBreak then
+		local lockSec = if state.breakLockSec > 0
+			then state.breakLockSec
+			else EquipmentStatAggregator.FORESIGHT_BREAK_LOCK_SEC
+		state.dodges = 0
+		state.brokenUntil = now + lockSec
+		state.lastChargeEventAt = now
+		return false, true
+	end
+
+	if state.dodges > 0 then
+		local wasFull = state.dodges >= state.maxDodges
+		state.dodges -= 1
+		if wasFull or state.lastChargeEventAt <= 0 then
+			state.lastChargeEventAt = now
+		end
+		return true, false
+	end
+
+	return false, false
+end
 
 function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: any }?): AggregatedStats
 	local p = if typeof(profile) == "table" then profile else {}
@@ -88,7 +183,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 	local gunDmg = 0
 	local weaponDmg = 0
 	local grappleDmg = 0
-	local fruitDmg = 0
+	local herbDmg = 0
 	local pathwayDmg = 0
 	local rawCdr = 0
 	local rawDr = 0
@@ -105,7 +200,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 	local flashStepCdDelta = 0
 	local instinctRadius = 0
 	local m1SpeedDelta = 0
-	local digestionBonusPct = 0
+	local tuningBonusPct = 0
 	local suppressionResistMult = 1.0
 	local suppressionPotencyMult = 1.0
 	local selfHpCostPct = 0
@@ -131,7 +226,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			gunDmg += ef.gunDmg or 0
 			weaponDmg += ef.weaponDmg or 0
 			grappleDmg += ef.grappleDmg or 0
-			fruitDmg += ef.fruitDmg or 0
+			herbDmg += ef.herbDmg or 0
 			pathwayDmg += ef.pathwayDmg or 0
 			rawCdr += ef.cdr or 0
 			rawDr += ef.drDelta or 0
@@ -175,10 +270,10 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 		end
 	end
 
-	-- 2. Sealed Relic (12 Grade 2/1/0 Boss-Drop Relics)
-	local relId = p.activeArtifactId
+	-- 2. Bound Relic (12 Grade 2/1/0 Boss-Drop Relics)
+	local relId = p.activeRelicId
 	if typeof(relId) == "string" and relId ~= "" then
-		local rel = SealedRelicRegistry.get(relId)
+		local rel = BoundRelicRegistry.get(relId)
 		if rel then
 			local m = rel.mods
 			dmgDelta += m.dmgDelta or 0
@@ -200,7 +295,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			flashStepCdDelta += m.flashStepCdDelta or 0
 			dashCdDelta += m.dashCdDelta or 0
 			lifestealPct += m.lifestealPct or 0
-			digestionBonusPct += m.digestionBonusPct or 0
+			tuningBonusPct += m.tuningBonusPct or 0
 			postureChipPct += (m.postureChipBonus or 0) * 100
 			instinctRadius += m.instinctRadius or 0
 			m1SpeedDelta += m.m1Speed or 0
@@ -225,7 +320,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 		energyRegenMult += ((raceDef.regenMult or 1.0) - 1.0)
 	end
 
-	-- 4. Active Rollable Combat Passive (8 King-Legacy style passives)
+	-- 4. Active Rollable Combat Passive (8 sea-combat passives)
 	local passiveDef = if typeof(p.activePassiveId) == "string" then AccessoriesAndPassives.getPassive(p.activePassiveId) else nil
 	if passiveDef then
 		flatEnergy += passiveDef.energyBonus or 0
@@ -275,7 +370,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 		gunDmg = gunDmg,
 		weaponDmg = weaponDmg,
 		grappleDmg = grappleDmg,
-		fruitDmg = fruitDmg,
+		herbDmg = herbDmg,
 		pathwayDmg = pathwayDmg,
 		rawCdr = rawCdr,
 		cdr = cdr,
@@ -298,7 +393,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 		m1SpeedDelta = math.clamp(m1SpeedDelta, -0.15, 0.35),
 		temperSpeedBonusPct = temperSpeedPct,
 		temperDamageBonusPct = temperDmgPct,
-		digestionBonusPct = math.clamp(digestionBonusPct, 0, 0.35),
+		tuningBonusPct = math.clamp(tuningBonusPct, 0, 0.35),
 		suppressionResistMult = math.clamp(suppressionResistMult, 0.35, 1.50),
 		suppressionPotencyMult = math.clamp(suppressionPotencyMult, 0.70, 1.60),
 		selfHpCostPct = math.clamp(selfHpCostPct, 0, 0.05),

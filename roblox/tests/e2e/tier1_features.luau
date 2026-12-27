@@ -26,7 +26,7 @@ local A7 = "Area 7: Responsive UI/UX & 2026 Modernization"
 -- ============================================================================
 local function runArea1()
 	E2E.test("T1_A1_01", A1, "F32,GUARDRAIL", function()
-		E2E.assertEq(PROJ.streamingEnabled, false, "default.project.json Workspace.StreamingEnabled must be false")
+		E2E.assertEq(PROJ.streamingEnabled, true, "default.project.json Workspace.StreamingEnabled must be true")
 		E2E.assertEq(PROJ.technology, "Future", "default.project.json Lighting.Technology must be Future")
 	end)
 
@@ -46,9 +46,9 @@ local function runArea1()
 			E2E.assertFalse(seen[isl.id], "Duplicate island id " .. tostring(isl.id))
 			seen[isl.id] = true
 		end
-		E2E.assertEq(Islands.getByIndex(0).id, "sanctuary_tarot")
-		E2E.assertEq(Islands.getByIndex(1).id, "tingen_docks")
-		E2E.assertEq(Islands.getByIndex(20).id, "sefirah_throne")
+		E2E.assertEq(Islands.getByIndex(0).id, "tarot_sanctuary")
+		E2E.assertEq(Islands.getByIndex(1).id, "north_docks")
+		E2E.assertEq(Islands.getByIndex(20).id, "starlight_throne")
 	end)
 
 	E2E.test("T1_A1_04", A1, "F32,GUARDRAIL", function()
@@ -59,9 +59,9 @@ local function runArea1()
 		for _, ph in ipairs(Islands.PHENOMENA) do
 			byId[ph.id] = ph
 		end
-		E2E.assertNotNil(byId["calderon_graveyard"], "Missing Day-2 #22 Calderon Graveyard (Pathway Eraser)")
-		E2E.assertNotNil(byId["leviathan_carcass"], "Missing Day-12 #24 Leviathan Carcass (Fruit Eraser)")
-		E2E.assertNotNil(byId["floating_bazaar"], "Missing #21 Floating Bazaar")
+		E2E.assertNotNil(byId["sunken_graveyard"], "Missing Day-2 #22 Sunken Graveyard (Pathway Eraser)")
+		E2E.assertNotNil(byId["sunken_sea_ribs"], "Missing Day-12 #24 Leviathan Carcass (Fruit Eraser)")
+		E2E.assertNotNil(byId["floating_market"], "Missing #21 Floating Bazaar")
 	end)
 
 	-- Shared real WorldBuilder.build() execution for read-only structural inspection in Area 1
@@ -240,12 +240,12 @@ local function runArea1()
 
 	E2E.test("T1_A1_15", A1, "F01,F32", function()
 		E2E.assertTrue(wbOk, "WorldBuilder.build() failed: " .. tostring(wbErr))
-		local WildFruitTreeService = MockEnv.requireModule("server/WildFruitTreeService")
-		WildFruitTreeService.start(function() return 0 end, function() end)
-		local ok = WildFruitTreeService.spawnOne(function() end)
-		E2E.assertTrue(ok, "WildFruitTreeService.spawnOne() must succeed with valid KeyboardKeyCode prompt")
-		local wildFolder = ws:FindFirstChild("WildDevilFruits")
-		E2E.assertNotNil(wildFolder, "Workspace.WildDevilFruits folder must exist")
+		local WildHerbTreeService = MockEnv.requireModule("server/WildHerbTreeService")
+		WildHerbTreeService.start(function() return 0 end, function() end)
+		local ok = WildHerbTreeService.spawnOne(function() end)
+		E2E.assertTrue(ok, "WildHerbTreeService.spawnOne() must succeed with valid KeyboardKeyCode prompt")
+		local wildFolder = ws:FindFirstChild("WildSpiritHerbs")
+		E2E.assertNotNil(wildFolder, "Workspace.WildSpiritHerbs folder must exist")
 		E2E.assertGte(#wildFolder:GetChildren(), 1, "At least 1 wild devil fruit pickup should spawn")
 	end)
 
@@ -306,8 +306,8 @@ local function runArea2()
 		ws:SetAttribute("WorldIslandsBuilt", (extraAttrs and extraAttrs.built) or 0)
 		ws:SetAttribute("WorldReady", (extraAttrs and extraAttrs.ready) == true)
 		local lp = MockEnv.getService("Players").LocalPlayer
-		lp:SetAttribute("LastIslandId", (extraAttrs and extraAttrs.lastIslandId) or "tingen_docks")
-		lp:SetAttribute("HomeIslandId", (extraAttrs and extraAttrs.homeIslandId) or "tingen_docks")
+		lp:SetAttribute("LastIslandId", (extraAttrs and extraAttrs.lastIslandId) or "north_docks")
+		lp:SetAttribute("HomeIslandId", (extraAttrs and extraAttrs.homeIslandId) or "north_docks")
 		lp:SetAttribute("CurrentSeaId", (extraAttrs and extraAttrs.currentSeaId) or 1)
 		MockEnv.setRunContext(false, true, true)
 		MockEnv.runScript("replicatedFirst/BootScreen")
@@ -383,12 +383,12 @@ local function runArea2()
 	end)
 
 	E2E.test("T1_A2_08", A2, "F30", function()
-		local bootGui = bootBootScreen("desktop", { built = 21, ready = true, lastIslandId = "tingen_docks", currentSeaId = 1 })
+		local bootGui = bootBootScreen("desktop", { built = 21, ready = true, lastIslandId = "north_docks", currentSeaId = 1 })
 		E2E.assertNotNil(bootGui, "BootScreen missing")
 		MockEnv.computeLayout(bootGui)
 		local enterBtn = E2E.findButtonByText(bootGui, "ENTER", true)
 		E2E.assertNotNil(enterBtn, "BootScreen must display smart CTA button '[ENTER: <LAST SEA> · <LAST ISLAND>]'")
-		E2E.assertContains(string.upper(enterBtn.Text), "TINGEN", "Smart CTA must display saved island name")
+		E2E.assertContains(string.upper(enterBtn.Text), "NORTH DOCKS", "Smart CTA must display saved island name")
 		E2E.assertGte(math.min(enterBtn.AbsoluteSize.X, enterBtn.AbsoluteSize.Y), 44, "Enter CTA must be >= 44px")
 		local fastBtn = E2E.findButtonByText(bootGui, "FAST", true)
 		E2E.assertNotNil(fastBtn, "BootScreen must include optional Fast Mode toggle button")
@@ -422,8 +422,8 @@ local function runArea2()
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
 		E2E.assertNotNil(sess, "Player session must exist after loadPlayer")
-		E2E.assertEq(sess.profile.lastIslandId, "tingen_docks", "Default lastIslandId must be 'tingen_docks'")
-		E2E.assertEq(lp:GetAttribute("LastIslandId"), "tingen_docks", "Player attribute LastIslandId must be published")
+		E2E.assertEq(sess.profile.lastIslandId, "north_docks", "Default lastIslandId must be 'north_docks'")
+		E2E.assertEq(lp:GetAttribute("LastIslandId"), "north_docks", "Player attribute LastIslandId must be published")
 		local attrCount = 0
 		for _, v in pairs(lp:GetAttributes()) do
 			attrCount += 1
@@ -441,12 +441,12 @@ local function runArea2()
 		local lp = MockEnv.getService("Players").LocalPlayer
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
-		sess.profile.lastIslandId = "smog_foundry"
+		sess.profile.lastIslandId = "iron_foundry"
 		PDS.savePlayer(lp, true)
 		PDS.unloadPlayer(lp)
 		PDS.loadPlayer(lp)
 		local sess2 = PDS.getSession(lp)
-		E2E.assertEq(sess2.profile.lastIslandId, "smog_foundry", "lastIslandId must persist across DataStore save/rejoin")
+		E2E.assertEq(sess2.profile.lastIslandId, "iron_foundry", "lastIslandId must persist across DataStore save/rejoin")
 	end)
 
 	E2E.test("T1_A2_12", A2, "F31", function()
@@ -458,7 +458,7 @@ local function runArea2()
 		E2E.assertNotNil(bootEv, "BootAction remote missing on server")
 		local lp = MockEnv.getService("Players").LocalPlayer
 		local sess = PDS.getSession(lp)
-		sess.profile.lastIslandId = "smog_foundry"
+		sess.profile.lastIslandId = "iron_foundry"
 		sess.profile.currentSeaId = 1
 		MockEnv.clearRemoteLogs()
 		bootEv:FireServer({ action = "EnterWorld", fastMode = true })
@@ -466,8 +466,8 @@ local function runArea2()
 		local entered = MockEnv.getRemoteLogs("BootAction", "S2C")
 		E2E.assertGte(#entered, 1, "Server must reply with BootAction Entered")
 		E2E.assertEq(entered[1].args[1].action, "Entered")
-		E2E.assertEq(entered[1].args[1].islandId, "smog_foundry")
-		local isl = Islands.getById("smog_foundry")
+		E2E.assertEq(entered[1].args[1].islandId, "iron_foundry")
+		local isl = Islands.getById("iron_foundry")
 		local expectedDock = Islands.getDockPosition(isl)
 		local expectedHome = Islands.getHomeSpawnPosition(isl)
 		local hrp = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
@@ -536,7 +536,7 @@ local function runArea2()
 		bootEv:FireClient(lp, {
 			action = "Entered",
 			seaId = 1,
-			islandId = "tingen_docks",
+			islandId = "north_docks",
 			islandName = "Tethered Docks of Tingen",
 		})
 		for _ = 1, 10 do
@@ -598,8 +598,8 @@ local function runArea3()
 		local CC = MockEnv.requireModule("shared/CombatConfig")
 		local ESA = MockEnv.requireModule("shared/EquipmentStatAggregator")
 		E2E.assertEq(CC.INSTINCT_MAX_DODGES, 3, "INSTINCT_MAX_DODGES must be 3")
-		E2E.assertEq(ESA.GLOBAL_BONUS_INSTINCT_DODGES_CAP, 5, "GLOBAL_BONUS_INSTINCT_DODGES_CAP must be 5")
-		E2E.assertEq(CC.INSTINCT_MAX_DODGES + ESA.GLOBAL_BONUS_INSTINCT_DODGES_CAP, 8, "3 + 5 must equal 8 max dodges")
+		E2E.assertEq(ESA.GLOBAL_BONUS_INSTINCT_DODGES_CAP, 4, "GLOBAL_BONUS_INSTINCT_DODGES_CAP must be 4")
+		E2E.assertEq(CC.INSTINCT_MAX_DODGES + ESA.GLOBAL_BONUS_INSTINCT_DODGES_CAP, 7, "3 + 4 must equal 7 max dodges")
 	end)
 
 	E2E.test("T1_A3_06", A3, "F17", function()
@@ -609,14 +609,14 @@ local function runArea3()
 		local lp = MockEnv.getService("Players").LocalPlayer
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
-		E2E.assertEq(sess.instinctDodges, 3, "Base session.instinctDodges must start at 3")
-		sess.profile.equippedAccessoryId = "acc_herabergen_eye"
-		sess.profile.activeArtifactId = "relic_khamsin_hourglass"
+		E2E.assertEq(sess.foresightDodges, 3, "Base session.foresightDodges must start at 3")
+		sess.profile.equippedAccessoryId = "acc_brass_eye"
+		sess.profile.activeRelicId = "relic_khamsin_hourglass"
 		MockEnv.clearRemoteLogs()
 		PDS.syncClient(lp)
 		local logs = MockEnv.getRemoteLogs("StateSync", "S2C")
 		E2E.assertGte(#logs, 1)
-		E2E.assertEq(logs[1].args[1].maxInstinctDodges, 7, "Base 3 + Herabergen(+3) + Khamsin(+1) must yield 7 max dodges")
+		E2E.assertEq(logs[1].args[1].maxForesightDodges, 7, "Base 3 + Herabergen(+3) + Khamsin(+1) must yield 7 max dodges")
 	end)
 
 	E2E.test("T1_A3_07", A3, "F17,F11", function()
@@ -624,18 +624,18 @@ local function runArea3()
 		local Tooltip = MockEnv.requireModule("client/ItemTooltipComponent")
 		local ESA = MockEnv.requireModule("shared/EquipmentStatAggregator")
 		local agg = ESA.recalculate({
-			equippedAccessoryId = "acc_herabergen_eye",
-			activeArtifactId = "relic_khamsin_hourglass",
+			equippedAccessoryId = "acc_brass_eye",
+			activeRelicId = "relic_khamsin_hourglass",
 		})
 		local bar = Tooltip.renderCapBar(MockEnv.getEnv().Instance.new("Frame"), agg)
 		local foundCap5 = false
 		for _, d in ipairs(bar:GetDescendants()) do
-			if d.ClassName == "TextLabel" and string.find(tostring(d.Text or ""), "+5", 1, true) then
+			if d.ClassName == "TextLabel" and string.find(tostring(d.Text or ""), "+4", 1, true) then
 				foundCap5 = true
 				break
 			end
 		end
-		E2E.assertTrue(foundCap5, "ItemTooltipComponent.renderCapBar must display +5 dodge cap")
+		E2E.assertTrue(foundCap5, "ItemTooltipComponent.renderCapBar must display +4 dodge cap")
 	end)
 
 	E2E.test("T1_A3_08", A3, "F18", function()
@@ -794,7 +794,7 @@ local function runArea3()
 		local SC = MockEnv.requireModule("shared/StatConfig")
 		E2E.assertEq(SC.POINTS_PER_LEVEL, 9, "Locked override: StatConfig.POINTS_PER_LEVEL must stay 9")
 		local d = SC.computeDerived(SC.createDefaultAllocation())
-		E2E.assertTrue(d.maxHealth > 0 and d.maxEnergy > 0 and d.meleeMult > 0 and d.swordMult > 0 and d.fruitMult > 0)
+		E2E.assertTrue(d.maxHealth > 0 and d.maxEnergy > 0 and d.meleeMult > 0 and d.swordMult > 0 and d.herbMult > 0)
 	end)
 
 	E2E.test("T1_A3_15", A3, "GUARDRAIL", function()
@@ -850,9 +850,9 @@ local function runArea4()
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
 		sess.profile.verits = 15000
-		Diviner.handleAction(lp, { action = "LearnGeppo" }, function() return true end, function() return false end)
-		E2E.assertEq(sess.profile.airJumpUnlocked, true, "LearnGeppo must unlock airJumpUnlocked")
-		E2E.assertEq(sess.profile.verits, 5000, "LearnGeppo must deduct exactly 10,000 V|")
+		Diviner.handleAction(lp, { action = "LearnAirStep" }, function() return true end, function() return false end)
+		E2E.assertEq(sess.profile.airJumpUnlocked, true, "LearnAirStep must unlock airJumpUnlocked")
+		E2E.assertEq(sess.profile.verits, 5000, "LearnAirStep must deduct exactly 10,000 V|")
 		E2E.assertEq(lp:GetAttribute("AirJumpUnlocked"), true, "AirJumpUnlocked attribute must sync true")
 	end)
 
@@ -882,8 +882,8 @@ local function runArea4()
 		local sess = PDS.getSession(lp)
 		sess.profile.airJumpUnlocked = true
 		sess.energy = 100
-		Remotes.getEvent("CombatAction"):FireServer({ action = "Geppo" })
-		E2E.assertEq(sess.energy, 100 - CC.GEPPO_ENERGY_COST, "Server Geppo must deduct GEPPO_ENERGY_COST (8)")
+		Remotes.getEvent("CombatAction"):FireServer({ action = "AirStep" })
+		E2E.assertEq(sess.energy, 100 - CC.AIR_STEP_ENERGY_COST, "Server Geppo must deduct AIR_STEP_ENERGY_COST (8)")
 	end)
 
 	E2E.test("T1_A4_05", A4, "F20", function()
@@ -920,7 +920,7 @@ local function runArea4()
 
 	E2E.test("T1_A4_07", A4, "F21", function()
 		MockEnv.reset()
-		local G = MockEnv.requireModule("shared/TingenHarborGrapple")
+		local G = MockEnv.requireModule("shared/HarborGrappleConfig")
 		E2E.assertEq(G.slot, 3)
 		E2E.assertEq(G.veritPrice, 100)
 		E2E.assertEq(G.zMove.masteryUnlock, 1)
@@ -936,8 +936,8 @@ local function runArea4()
 		local lp = MockEnv.getService("Players").LocalPlayer
 		local sess = PDS.getSession(lp)
 		sess.profile.ownedGrapple = true
-		sess.profile.equippedWeapon = "tingen_harbor_grapple"
-		sess.profile.masteryArchive["weapon:tingen_harbor_grapple"] = 10
+		sess.profile.equippedWeapon = "harbor_grapple"
+		sess.profile.masteryArchive["weapon:harbor_grapple"] = 10
 		sess.profile.stats.Sword = 400
 		sess.energy = 200
 		lp.Character:PivotTo(DT.CFrame.new(1000, 120, 1000))
@@ -961,8 +961,8 @@ local function runArea4()
 		local lp = MockEnv.getService("Players").LocalPlayer
 		local sess = PDS.getSession(lp)
 		sess.profile.ownedGrapple = true
-		sess.profile.equippedWeapon = "tingen_harbor_grapple"
-		sess.profile.masteryArchive["weapon:tingen_harbor_grapple"] = 15
+		sess.profile.equippedWeapon = "harbor_grapple"
+		sess.profile.masteryArchive["weapon:harbor_grapple"] = 15
 		sess.energy = 200
 		lp.Character:PivotTo(DT.CFrame.new(1000, 120, 1000))
 		local enemy = E2E.spawnEnemyHelper(1, false, DT.Vector3.new(1025, 120, 1000))
@@ -982,10 +982,10 @@ local function runArea4()
 			local lp = MockEnv.getService("Players").LocalPlayer
 			local sess = PDS.getSession(lp)
 			sess.profile.ownedGrapple = true
-			sess.profile.equippedWeapon = "tingen_harbor_grapple"
-			sess.profile.masteryArchive["weapon:tingen_harbor_grapple"] = 30
+			sess.profile.equippedWeapon = "harbor_grapple"
+			sess.profile.masteryArchive["weapon:harbor_grapple"] = 30
 			sess.profile.activePathwayId = pathwayId
-			sess.profile.pathwaySequence = if pathwayId then 7 else 10
+			sess.profile.pathwayRank = if pathwayId then 7 else 10
 			sess.profile.stats.Sword = 100
 			sess.profile.stats.PathwaySpirituality = 500
 			sess.energy = 200
@@ -1085,7 +1085,7 @@ local function runArea4()
 				activeHotbarSlot = 3,
 				profile = {
 					ownedGrapple = true,
-					equippedWeapon = "tingen_harbor_grapple",
+					equippedWeapon = "harbor_grapple",
 				},
 			},
 		})
@@ -1150,7 +1150,7 @@ local function runArea5()
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
 		sess.profile.activePathwayId = "seer_of_fog"
-		sess.profile.pathwaySequence = 9 -- Mortal / Seq 9 eligible for Seq 8
+		sess.profile.pathwayRank = 9 -- Mortal / Seq 9 eligible for Seq 8
 		local summary = PDR.resolveHumanoidKillDrops(lp, 1, true, 0.50, nil, function() return 0.001 end)
 		E2E.assertNotNil(summary.fullPotionKey, "Mortal/Seq9 killing Grade-8 boss with deterministic roll must receive Seq 8 potion")
 		E2E.assertFalse(summary.cacheAwarded == true, "Eligible Seq 9 player should receive potion, not duplicate cache")
@@ -1165,7 +1165,7 @@ local function runArea5()
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
 		sess.profile.activePathwayId = "seer_of_fog"
-		sess.profile.pathwaySequence = 8 -- Already Seq 8!
+		sess.profile.pathwayRank = 8 -- Already Seq 8!
 		local beforeTarots = sess.profile.tarots
 		local summary = PDR.resolveHumanoidKillDrops(lp, 1, true, 0.50, nil, function() return 0.001 end)
 		E2E.assertNil(summary.fullPotionKey, "Seq 8 player killing Grade-8 boss must NOT receive duplicate Seq 8 potion")
@@ -1184,8 +1184,8 @@ local function runArea5()
 		PDS.loadPlayer(lp)
 		local sess = PDS.getSession(lp)
 		sess.profile.activePathwayId = "seer_of_fog"
-		sess.profile.pathwaySequence = 9
-		sess.profile.seq7DigestionPct = 100
+		sess.profile.pathwayRank = 9
+		sess.profile.rank7MasteryPct = 100
 		sess.profile.verits = 100000
 		sess.profile.tarots = 500
 		local recipe = PR.getRecipe(8)
@@ -1199,7 +1199,7 @@ local function runArea5()
 		E2E.assertTrue(okBrew, "brewPotion must succeed with exact recipe ingredients near cauldron: " .. tostring(brewMsg))
 		local okDrink, drinkMsg = Alchemy.drinkPotion(lp)
 		E2E.assertTrue(okDrink, "drinkPotion must succeed and advance sequence: " .. tostring(drinkMsg))
-		E2E.assertEq(sess.profile.pathwaySequence, 8, "Drinking Seq 8 potion must advance player to Sequence 8")
+		E2E.assertEq(sess.profile.pathwayRank, 8, "Drinking Seq 8 potion must advance player to Sequence 8")
 	end)
 
 	E2E.test("T1_A5_06", A5, "F25", function()
@@ -1216,8 +1216,8 @@ local function runArea5()
 		lp.Character:PivotTo(DT.CFrame.new(isl20.center.X, isl20.center.Y + 4, isl20.center.Z))
 		local sess = PDS.getSession(lp)
 		sess.profile.level = 3250
-		sess.profile.pathwaySequence = 4
-		sess.profile.seq7DigestionPct = 100
+		sess.profile.pathwayRank = 4
+		sess.profile.rank7MasteryPct = 100
 		sess.profile.defeatedBossIslands["20"] = true
 		sess.profile.currentSeaId = 2
 		sess.profile.unlockedSeas.sea2 = true
@@ -1235,10 +1235,10 @@ local function runArea5()
 
 	E2E.test("T1_A5_07", A5, "F26,GUARDRAIL", function()
 		MockEnv.reset()
-		local DFR = MockEnv.requireModule("shared/Fruits/DevilFruitRegistry")
-		E2E.assertEq(#DFR.ALL, 113, "Locked override: #DevilFruitRegistry.ALL must stay 113 (108 + 5)")
-		E2E.assertEq(#DFR.PLAYABLE, 108, "#DevilFruitRegistry.PLAYABLE must be 108")
-		E2E.assertNotNil(DFR.GACHA_HARD_PITY, "DevilFruitRegistry.GACHA_HARD_PITY must be exported")
+		local DFR = MockEnv.requireModule("shared/Herbs/SpiritHerbRegistry")
+		E2E.assertEq(#DFR.ALL, 113, "Locked override: #SpiritHerbRegistry.ALL must stay 113 (108 + 5)")
+		E2E.assertEq(#DFR.PLAYABLE, 108, "#SpiritHerbRegistry.PLAYABLE must be 108")
+		E2E.assertNotNil(DFR.GACHA_HARD_PITY, "SpiritHerbRegistry.GACHA_HARD_PITY must be exported")
 		E2E.assertEq(DFR.GACHA_HARD_PITY.Rare, 10)
 		E2E.assertEq(DFR.GACHA_HARD_PITY.Legendary, 30)
 		E2E.assertEq(DFR.GACHA_HARD_PITY.Mythical, 120)
@@ -1246,8 +1246,8 @@ local function runArea5()
 
 	E2E.test("T1_A5_08", A5, "F26", function()
 		MockEnv.reset()
-		local DFR = MockEnv.requireModule("shared/Fruits/DevilFruitRegistry")
-		E2E.assertNotNil(DFR.rollGachaWithPity, "DevilFruitRegistry.rollGachaWithPity must be exported")
+		local DFR = MockEnv.requireModule("shared/Herbs/SpiritHerbRegistry")
+		E2E.assertNotNil(DFR.rollGachaWithPity, "SpiritHerbRegistry.rollGachaWithPity must be exported")
 		local pity = { rare = 9, legendary = 9, mythical = 9 }
 		MockEnv.setFixedRandom(0.99)
 		local okRoll, fruit, triggered, nextPity = pcall(DFR.rollGachaWithPity, pity)
@@ -1264,8 +1264,8 @@ local function runArea5()
 
 	E2E.test("T1_A5_09", A5, "F26", function()
 		MockEnv.reset()
-		local DFR = MockEnv.requireModule("shared/Fruits/DevilFruitRegistry")
-		E2E.assertNotNil(DFR.rollGachaWithPity, "DevilFruitRegistry.rollGachaWithPity missing")
+		local DFR = MockEnv.requireModule("shared/Herbs/SpiritHerbRegistry")
+		E2E.assertNotNil(DFR.rollGachaWithPity, "SpiritHerbRegistry.rollGachaWithPity missing")
 		local pity = { rare = 9, legendary = 29, mythical = 29 }
 		MockEnv.setFixedRandom(0.99)
 		local okRoll, fruit, triggered, nextPity = pcall(DFR.rollGachaWithPity, pity)
@@ -1283,8 +1283,8 @@ local function runArea5()
 
 	E2E.test("T1_A5_10", A5, "F26", function()
 		MockEnv.reset()
-		local DFR = MockEnv.requireModule("shared/Fruits/DevilFruitRegistry")
-		E2E.assertNotNil(DFR.rollGachaWithPity, "DevilFruitRegistry.rollGachaWithPity missing")
+		local DFR = MockEnv.requireModule("shared/Herbs/SpiritHerbRegistry")
+		E2E.assertNotNil(DFR.rollGachaWithPity, "SpiritHerbRegistry.rollGachaWithPity missing")
 		local pity = { rare = 9, legendary = 29, mythical = 119 }
 		MockEnv.setFixedRandom(0.99)
 		local okRoll, fruit, triggered, nextPity = pcall(DFR.rollGachaWithPity, pity)
@@ -1308,8 +1308,8 @@ local function runArea5()
 		local sess = PDS.getSession(lp)
 		local beforeVerits = 5000000
 		sess.profile.verits = beforeVerits
-		sess.profile.fruitStorageBag = {}
-		sess.profile.fruitGachaPity = { rare = 0, legendary = 0, mythical = 0 }
+		sess.profile.herbStorageBag = {}
+		sess.profile.herbGachaPity = { rare = 0, legendary = 0, mythical = 0 }
 		MockEnv.setFixedRandom(0.99)
 		local okRoll, rollErr = pcall(function()
 			Remotes.getEvent("FruitAction"):FireServer({ action = "RollGacha" })
@@ -1318,21 +1318,21 @@ local function runArea5()
 		if not okRoll then error(rollErr) end
 		E2E.assertTrue(sess.profile.verits < beforeVerits, "RollGacha must deduct Verits")
 		local bagTotal = 0
-		for _, qty in pairs(sess.profile.fruitStorageBag or {}) do
+		for _, qty in pairs(sess.profile.herbStorageBag or {}) do
 			bagTotal += (tonumber(qty) or 0)
 		end
-		E2E.assertGte(bagTotal, 1, "RollGacha must add >= 1 rolled fruit into fruitStorageBag")
-		E2E.assertNotNil(sess.profile.fruitGachaPity, "fruitGachaPity must exist on profile after RollGacha")
-		E2E.assertEq(sess.profile.fruitGachaPity.rare, 1, "Natural Common RollGacha must increment fruitGachaPity.rare to 1")
-		E2E.assertEq(sess.profile.fruitGachaPity.legendary, 1, "Natural Common RollGacha must increment fruitGachaPity.legendary to 1")
-		E2E.assertEq(sess.profile.fruitGachaPity.mythical, 1, "Natural Common RollGacha must increment fruitGachaPity.mythical to 1")
+		E2E.assertGte(bagTotal, 1, "RollGacha must add >= 1 rolled fruit into herbStorageBag")
+		E2E.assertNotNil(sess.profile.herbGachaPity, "herbGachaPity must exist on profile after RollGacha")
+		E2E.assertEq(sess.profile.herbGachaPity.rare, 1, "Natural Common RollGacha must increment herbGachaPity.rare to 1")
+		E2E.assertEq(sess.profile.herbGachaPity.legendary, 1, "Natural Common RollGacha must increment herbGachaPity.legendary to 1")
+		E2E.assertEq(sess.profile.herbGachaPity.mythical, 1, "Natural Common RollGacha must increment herbGachaPity.mythical to 1")
 		-- Verify DataStore round-trip persistence
-		sess.profile.fruitGachaPity = { rare = 4, legendary = 14, mythical = 55 }
+		sess.profile.herbGachaPity = { rare = 4, legendary = 14, mythical = 55 }
 		PDS.savePlayer(lp, true)
 		PDS.unloadPlayer(lp)
 		PDS.loadPlayer(lp)
-		local p2 = PDS.getSession(lp).profile.fruitGachaPity
-		E2E.assertNotNil(p2, "fruitGachaPity must persist across DataStore save/rejoin")
+		local p2 = PDS.getSession(lp).profile.herbGachaPity
+		E2E.assertNotNil(p2, "herbGachaPity must persist across DataStore save/rejoin")
 		E2E.assertEq(p2.rare, 4)
 		E2E.assertEq(p2.legendary, 14)
 		E2E.assertEq(p2.mythical, 55)
@@ -1340,12 +1340,12 @@ local function runArea5()
 
 	E2E.test("T1_A5_12", A5, "F28", function()
 		MockEnv.reset({ isServer = true, isClient = false, editableMeshMode = "Enabled" })
-		local Zoan = MockEnv.requireFresh("server/ZoanRigBuilder")
+		local Zoan = MockEnv.requireFresh("server/BeastRigBuilder")
 		local S = MockEnv.get()
-		for _, fid in ipairs({ "phoenix", "falcon", "azure_dragon" }) do
+		for _, fid in ipairs({ "phoenix", "falcon", "blue_dragon" }) do
 			local char = S.buildCharacterModel("ZoanTester_" .. fid)
 			local ok = Zoan.applyTransformation(char, fid, "Hybrid")
-			E2E.assertTrue(ok, "ZoanRigBuilder.applyTransformation failed for " .. fid)
+			E2E.assertTrue(ok, "BeastRigBuilder.applyTransformation failed for " .. fid)
 		end
 		E2E.assertGte(S.editableMeshCalls, 3, "All 3 EditableMesh templates (Horn, WingPlate, DorsalFin) must instantiate (got em=" .. S.editableMeshCalls .. ")")
 		E2E.assertGte(S.editableMeshPartCalls, 3, "All 3 MeshPart templates must instantiate (got mp=" .. S.editableMeshPartCalls .. ")")
@@ -1353,13 +1353,13 @@ local function runArea5()
 
 	E2E.test("T1_A5_13", A5, "F28", function()
 		MockEnv.reset({ isServer = true, isClient = false })
-		local Zoan = MockEnv.requireFresh("server/ZoanRigBuilder")
+		local Zoan = MockEnv.requireFresh("server/BeastRigBuilder")
 		local char = MockEnv.get().buildCharacterModel("ZoanClearTest")
 		E2E.assertTrue(Zoan.applyTransformation(char, "phoenix", "FullBeast"))
-		E2E.assertNotNil(char:FindFirstChild("TarosZoanOverlay"), "TarosZoanOverlay must attach during Zoan form")
+		E2E.assertNotNil(char:FindFirstChild("TarosBeastOverlay"), "TarosBeastOverlay must attach during Zoan form")
 		Zoan.clearTransformation(char)
-		E2E.assertNil(char:FindFirstChild("TarosZoanOverlay"), "clearTransformation must remove TarosZoanOverlay")
-		E2E.assertEq(char:GetAttribute("ZoanForm"), "Base")
+		E2E.assertNil(char:FindFirstChild("TarosBeastOverlay"), "clearTransformation must remove TarosBeastOverlay")
+		E2E.assertEq(char:GetAttribute("BeastForm"), "Base")
 		E2E.assertNear(char:GetAttribute("ServerHurtboxRadius"), 2.0, 1e-3)
 	end)
 
@@ -1383,17 +1383,17 @@ local function runArea5()
 		MockEnv.reset()
 		local LES = MockEnv.requireModule("server/LoadoutExclusivityService")
 		local prof = {
-			activeDevilFruitId = nil,
+			activeHerbId = nil,
 			activePathwayId = nil,
-			ownedPermFruits = {},
-			fruitStorageBag = { kilo = 1 },
+			ownedPermHerbs = {},
+			herbStorageBag = { weight = 1 },
 			masteryArchive = {},
 		}
 		local rt = { activeHotbarSlot = 1, permFruitSwapCooldownUntil = 0, combatTagUntil = 0, channelLockUntil = 0 }
-		E2E.assertTrue(LES.consumePhysicalFruit(prof, rt, "kilo"))
-		E2E.assertEq(prof.activeDevilFruitId, "kilo")
-		E2E.assertTrue(LES.eraseDevilFruit(prof))
-		E2E.assertNil(prof.activeDevilFruitId)
+		E2E.assertTrue(LES.consumePhysicalHerb(prof, rt, "weight"))
+		E2E.assertEq(prof.activeHerbId, "weight")
+		E2E.assertTrue(LES.eraseSpiritHerb(prof))
+		E2E.assertNil(prof.activeHerbId)
 		E2E.assertTrue(LES.setActivePathway(prof, rt, "seer_of_fog"))
 		E2E.assertEq(prof.activePathwayId, "seer_of_fog")
 		E2E.assertTrue(LES.erasePathway(prof))
@@ -1465,10 +1465,10 @@ local function runArea6()
 		MockEnv.reset()
 		local TR = MockEnv.requireModule("shared/TitleRegistry")
 		local DCC = MockEnv.requireModule("shared/DiscoveryCodexConfig")
-		E2E.assertEq(#TR.LIST, 156, "Locked override: #TitleRegistry.LIST must remain 156")
+		E2E.assertEq(#TR.LIST, 158, "Locked override: #TitleRegistry.LIST must remain 158")
 		local summary = DCC.computeSummary(E2E.makeFullCodexProfile(false))
-		E2E.assertEq(summary.totalEntries, 418, "DiscoveryCodexConfig totalEntries must exclude 3 adminOnly titles -> 418")
-		E2E.assertEq(summary.totalUnlocked, 418, "Non-admin player owning all public items must reach 418/418")
+		E2E.assertEq(summary.totalEntries, 420, "DiscoveryCodexConfig totalEntries must exclude 3 adminOnly titles -> 420")
+		E2E.assertEq(summary.totalUnlocked, 420, "Non-admin player owning all public items must reach 420/420")
 		E2E.assertNear(summary.overallPct, 100, 0.1, "Non-admin player must reach 100% Codex completion")
 	end)
 
@@ -1615,7 +1615,7 @@ local function runArea6()
 		local okBuy, buyMsg = BS.buyVessel(lp, "Ship_AegisCutter")
 		E2E.assertTrue(okBuy, "Buying Sea-1 armed Ship_AegisCutter must succeed: " .. tostring(buyMsg))
 		local beforeV = sess.profile.verits
-		local okSpawn = BS.spawnOwnedBoat(lp, "Ship_AegisCutter", "tingen_docks")
+		local okSpawn = BS.spawnOwnedBoat(lp, "Ship_AegisCutter", "north_docks")
 		E2E.assertTrue(okSpawn, "Launching owned vessel at dock must succeed")
 		E2E.assertEq(sess.profile.verits, beforeV, "Dock vessel launch must cost 0 V|")
 		local boats = BS.getActiveBoats()
@@ -1625,8 +1625,8 @@ local function runArea6()
 		lp.Character:FindFirstChildOfClass("Humanoid").SeatPart = helm
 		Remotes.getEvent("NavalAction"):FireServer({ action = "SwitchAmmo", ammoType = "Chain" })
 		E2E.assertEq(boat:GetAttribute("AmmoType"), "Chain", "SwitchAmmo must cycle to Chain")
-		-- Verify Ship_HornacisYacht PhaseSlip activation
-		local yacht = BS.spawnBoat("Ship_HornacisYacht", DT.CFrame.new(9000, -3, 9000), lp)
+		-- Verify Ship_MirrorGlassDhow PhaseSlip activation
+		local yacht = BS.spawnBoat("Ship_MirrorGlassDhow", DT.CFrame.new(9000, -3, 9000), lp)
 		lp.Character:FindFirstChildOfClass("Humanoid").SeatPart = yacht:FindFirstChild("HelmSeat", true)
 		Remotes.getEvent("NavalAction"):FireServer({ action = "ActivatePhaseSlip" })
 		E2E.assertTrue((yacht:GetAttribute("PhaseSlipUntil") or 0) > MockEnv.get().virtualClock, "Hornacis Yacht must activate PhaseSlip")
@@ -1702,14 +1702,14 @@ local function runArea6()
 		p2.Character:PivotTo(DT.CFrame.new(4, 5, 0))
 		local s1, s2 = PDS.getSession(p1), PDS.getSession(p2)
 		-- kilo (5,000 V|) vs mini (7,500 V|): parity diff 33.3% <= 40%!
-		s1.profile.fruitStorageBag = { kilo = 1 }
-		s2.profile.fruitStorageBag = { mini = 1 }
+		s1.profile.herbStorageBag = { weight = 1 }
+		s2.profile.herbStorageBag = { mini = 1 }
 		local ev = Remotes.getEvent("TradeAction")
 		ev:FireServer({ action = "Invite", targetUserId = p2.UserId })
 		MockEnv.setLocalPlayer(p2)
 		ev:FireServer({ action = "AcceptInvite", targetUserId = p1.UserId })
 		MockEnv.setLocalPlayer(p1)
-		ev:FireServer({ action = "SetOffer", items = { "kilo" } })
+		ev:FireServer({ action = "SetOffer", items = { "weight" } })
 		MockEnv.setLocalPlayer(p2)
 		ev:FireServer({ action = "SetOffer", items = { "mini" } })
 		MockEnv.setLocalPlayer(p1)
@@ -1719,8 +1719,8 @@ local function runArea6()
 		for _ = 1, 5 do
 			MockEnv.stepTime(1.0)
 		end
-		E2E.assertEq(s1.profile.fruitStorageBag["mini"], 1, "Trader 1 must receive mini fruit atomically")
-		E2E.assertEq(s2.profile.fruitStorageBag["kilo"], 1, "Trader 2 must receive kilo fruit atomically")
+		E2E.assertEq(s1.profile.herbStorageBag["mini"], 1, "Trader 1 must receive mini fruit atomically")
+		E2E.assertEq(s2.profile.herbStorageBag["weight"], 1, "Trader 2 must receive kilo fruit atomically")
 		E2E.assertTrue(s1.profile.unlockedTitles["t069"] == true and s2.profile.unlockedTitles["t069"] == true, "Completed trade must unlock Title t069")
 	end)
 
@@ -1800,18 +1800,18 @@ local function runArea7()
 	E2E.test("T1_A7_03", A7, "F09,GUARDRAIL", function()
 		local ctx = E2E.bootClientHud({ device = "mobile", width = 800, height = 360 })
 		local w = E2E.findTarosHudWidgets(ctx.tarosHud)
-		E2E.assertNotNil(w.mobileZoanBtn, "mobileZoanBtn must remain intact inside mobileCluster")
-		E2E.assertTrue(E2E.isEffectivelyVisible(w.mobileZoanBtn), "mobileZoanBtn must be visible when Zoan fruit equipped on Mobile")
-		local sz = w.mobileZoanBtn.AbsoluteSize
-		E2E.assertGte(math.min(sz.X, sz.Y), 44, "mobileZoanBtn must be >= 44x44px")
+		E2E.assertNotNil(w.mobileBeastBtn, "mobileBeastBtn must remain intact inside mobileCluster")
+		E2E.assertTrue(E2E.isEffectivelyVisible(w.mobileBeastBtn), "mobileBeastBtn must be visible when Zoan fruit equipped on Mobile")
+		local sz = w.mobileBeastBtn.AbsoluteSize
+		E2E.assertGte(math.min(sz.X, sz.Y), 44, "mobileBeastBtn must be >= 44x44px")
 		MockEnv.clearRemoteLogs()
-		MockEnv.clickButton(w.mobileZoanBtn)
+		MockEnv.clickButton(w.mobileBeastBtn)
 		local logs = MockEnv.getRemoteLogs("FeatureAction", "C2S")
 		local sawZoan = false
 		for _, r in ipairs(logs) do
-			if r.args[1] and r.args[1].action == "ToggleZoanForm" then sawZoan = true end
+			if r.args[1] and r.args[1].action == "ToggleBeastForm" then sawZoan = true end
 		end
-		E2E.assertTrue(sawZoan, "Clicking mobileZoanBtn must fire FeatureAction ToggleZoanForm")
+		E2E.assertTrue(sawZoan, "Clicking mobileBeastBtn must fire FeatureAction ToggleBeastForm")
 	end)
 
 	E2E.test("T1_A7_04", A7, "F09", function()
@@ -1825,9 +1825,9 @@ local function runArea7()
 		MockEnv.releaseKey(DT.Enum.KeyCode.Y)
 		local sawY = false
 		for _, r in ipairs(MockEnv.getRemoteLogs("FeatureAction", "C2S")) do
-			if r.args[1] and r.args[1].action == "ToggleZoanForm" then sawY = true end
+			if r.args[1] and r.args[1].action == "ToggleBeastForm" then sawY = true end
 		end
-		E2E.assertTrue(sawY, "Pressing Desktop [Y] keybind must fire FeatureAction ToggleZoanForm")
+		E2E.assertTrue(sawY, "Pressing Desktop [Y] keybind must fire FeatureAction ToggleBeastForm")
 	end)
 
 	E2E.test("T1_A7_05", A7, "F10", function()
@@ -1861,8 +1861,8 @@ local function runArea7()
 		ctx.HudAndMenus.openModal("Codex")
 		E2E.assertTrue(ctx.HudAndMenus.isModalOpen(), "Codex modal must open")
 		local w = E2E.findTarosHudWidgets(ctx.tarosHud)
-		local fruitsTab = E2E.findButtonByText(w.modalFrame, "Fruits", true)
-		E2E.assertNotNil(fruitsTab, "Codex Fruits category tab button missing")
+		local fruitsTab = E2E.findButtonByText(w.modalFrame, "Herbs", true)
+		E2E.assertNotNil(fruitsTab, "Codex Herbs category tab button missing")
 		MockEnv.clickButton(fruitsTab)
 		E2E.assertTrue(ctx.HudAndMenus.isModalOpen(), "Clicking Codex tab MUST keep modal open (not toggle-close!)")
 		-- Verify unlocked/locked entries actually rendered for the selected tab
@@ -1884,7 +1884,7 @@ local function runArea7()
 		ctx.HudAndMenus.openModal("Titles")
 		local w = E2E.findTarosHudWidgets(ctx.tarosHud)
 		local headerTxt = (w.modalTitle and w.modalTitle.Text or "") .. " " .. (w.modalSub and w.modalSub.Text or "")
-		E2E.assertContains(headerTxt, "156", "Titles modal header must display dynamic #TitleRegistry.LIST (156)")
+		E2E.assertContains(headerTxt, "158", "Titles modal header must display dynamic #TitleRegistry.LIST (156)")
 		E2E.assertNotContains(headerTxt, "105", "Titles modal must NOT contain stale '105+' copy")
 		for _, c in ipairs(E2E.collectInteractiveControls(w.modalFrame)) do
 			E2E.assertGte(c.minDim, 44, "Titles modal button < 44px: " .. c.text)
@@ -1985,7 +1985,7 @@ local function runArea7()
 		-- Spawn & seat player in Hornacis Yacht
 		local NVR = MockEnv.requireModule("shared/NavalVesselRegistry")
 		local PSB = MockEnv.requireModule("shared/ProceduralShipBuilder")
-		local boat = PSB.buildShipModel(NVR.get("Ship_HornacisYacht"), DT.CFrame.identity, ctx.player)
+		local boat = PSB.buildShipModel(NVR.get("Ship_MirrorGlassDhow"), DT.CFrame.identity, ctx.player)
 		boat.Parent = MockEnv.getService("Workspace")
 		local helm = boat:FindFirstChild("HelmSeat", true)
 		ctx.player.Character:FindFirstChildOfClass("Humanoid").SeatPart = helm
@@ -2002,7 +2002,7 @@ local function runArea7()
 		for _, btnName in ipairs({ "RepairBtn", "SlipBtn" }) do
 			local b = helmPanel:FindFirstChild(btnName, true)
 			E2E.assertNotNil(b, "HelmPanel missing " .. btnName)
-			E2E.assertTrue(E2E.isEffectivelyVisible(b), btnName .. " must be visible on Ship_HornacisYacht")
+			E2E.assertTrue(E2E.isEffectivelyVisible(b), btnName .. " must be visible on Ship_MirrorGlassDhow")
 			E2E.assertGte(math.min(b.AbsoluteSize.X, b.AbsoluteSize.Y), 44, btnName .. " must be >= 44px")
 		end
 		-- Verify [Z] NavalPhaseSlip InputAction fires ActivatePhaseSlip

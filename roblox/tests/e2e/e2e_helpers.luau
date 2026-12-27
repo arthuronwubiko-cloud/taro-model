@@ -257,12 +257,12 @@ end
 -- ============================================================================
 function E2E.makeFullCodexProfile(includeAdminTitles)
 	local Islands = MockEnv.requireModule("shared/Islands")
-	local DevilFruitRegistry = MockEnv.requireModule("shared/Fruits/DevilFruitRegistry")
+	local SpiritHerbRegistry = MockEnv.requireModule("shared/Herbs/SpiritHerbRegistry")
 	local PathwayRegistry = MockEnv.requireModule("shared/Pathways/PathwayRegistry")
 	local NavalVesselRegistry = MockEnv.requireModule("shared/NavalVesselRegistry")
 	local TitleRegistry = MockEnv.requireModule("shared/TitleRegistry")
 	local BossAccessoryRegistry = MockEnv.requireModule("shared/BossAccessoryRegistry")
-	local SealedRelicRegistry = MockEnv.requireModule("shared/SealedRelicRegistry")
+	local BoundRelicRegistry = MockEnv.requireModule("shared/BoundRelicRegistry")
 
 	local discoveredIslands = {}
 	for _, isl in ipairs(Islands.LIST) do
@@ -276,15 +276,15 @@ function E2E.makeFullCodexProfile(includeAdminTitles)
 	for _, acc in ipairs(BossAccessoryRegistry.ALL or {}) do
 		ownedAccessories[acc.id] = true
 	end
-	local ownedArtifacts = {}
-	for _, rel in ipairs(SealedRelicRegistry.ALL or {}) do
-		ownedArtifacts[rel.id] = true
+	local ownedRelics = {}
+	for _, rel in ipairs(BoundRelicRegistry.ALL or {}) do
+		ownedRelics[rel.id] = true
 	end
-	local ownedPermFruits = {}
-	local discoveredFruits = {}
-	for _, f in ipairs(DevilFruitRegistry.PLAYABLE or {}) do
-		ownedPermFruits[f.id] = true
-		discoveredFruits[f.id] = true
+	local ownedPermHerbs = {}
+	local discoveredHerbs = {}
+	for _, f in ipairs(SpiritHerbRegistry.PLAYABLE or {}) do
+		ownedPermHerbs[f.id] = true
+		discoveredHerbs[f.id] = true
 	end
 	local discoveredPathways = {}
 	for _, p in ipairs(PathwayRegistry.ALL or {}) do
@@ -307,14 +307,14 @@ function E2E.makeFullCodexProfile(includeAdminTitles)
 		tarots = 5000,
 		aura = 250000,
 		currentSeaId = 1,
-		homeIslandId = "tingen_docks",
-		lastIslandId = "tingen_docks",
+		homeIslandId = "north_docks",
+		lastIslandId = "north_docks",
 		discoveredIslands = discoveredIslands,
 		defeatedBossIslands = defeatedBossIslands,
 		ownedAccessories = ownedAccessories,
-		ownedArtifacts = ownedArtifacts,
-		ownedPermFruits = ownedPermFruits,
-		discoveredFruits = discoveredFruits,
+		ownedRelics = ownedRelics,
+		ownedPermHerbs = ownedPermHerbs,
+		discoveredHerbs = discoveredHerbs,
 		discoveredPathways = discoveredPathways,
 		ownedBoats = ownedBoats,
 		unlockedTitles = unlockedTitles,
@@ -336,38 +336,38 @@ function E2E.makeSampleState(overrides)
 		stats = StatConfig.createDefaultAllocation(),
 		currentSeaId = 1,
 		unlockedSeas = { sea1 = true },
-		homeIslandId = "tingen_docks",
-		lastIslandId = "tingen_docks",
-		activeDevilFruitId = "phoenix",
-		ownedPermFruits = { phoenix = true },
-		fruitStorageBag = { kilo = 1, spring = 1 },
+		homeIslandId = "north_docks",
+		lastIslandId = "north_docks",
+		activeHerbId = "phoenix",
+		ownedPermHerbs = { phoenix = true },
+		herbStorageBag = { weight = 1, spring = 1 },
 		activePathwayId = "seer_of_fog",
-		pathwaySequence = 8,
-		seq7DigestionPct = 45,
+		pathwayRank = 8,
+		rank7MasteryPct = 45,
 		demigodUnlocked = false,
-		equippedWeapon = "tingen_harbor_grapple",
+		equippedWeapon = "harbor_grapple",
 		ownedGrapple = true,
 		ownedWeapons = { iron_shortsword = true, cutlass = true },
-		weaponTemperLevel = { tingen_harbor_grapple = 1 },
-		ownedBoats = { Ship_Dinghy = true, Ship_HornacisYacht = true },
+		weaponTemperLevel = { harbor_grapple = 1 },
+		ownedBoats = { Ship_Dinghy = true, Ship_MirrorGlassDhow = true },
 		selectedAmmoType = "Iron",
 		ownedAccessories = { acc_amon_monocle = true },
 		equippedAccessoryId = "acc_amon_monocle",
-		ownedArtifacts = { relic_khamsin_hourglass = true },
-		activeArtifactId = "relic_khamsin_hourglass",
+		ownedRelics = { relic_khamsin_hourglass = true },
+		activeRelicId = "relic_khamsin_hourglass",
 		raceId = "mortal_vanguard",
 		raceVersion = 1,
 		showRaceOrnament = true,
-		activeCombatStyleId = "tingen_street_brawling",
-		ownedCombatStyles = { tingen_street_brawling = true },
+		activeCombatStyleId = "harbor_street_brawling",
+		ownedCombatStyles = { harbor_street_brawling = true },
 		busoHakiStage = 2,
-		observationUnlocked = true,
+		foresightUnlocked = true,
 		airJumpUnlocked = true,
 		flashStepUnlocked = true,
 		masteryArchive = {
 			["fruit:phoenix"] = 120,
 			["pathway:seer_of_fog"] = 85,
-			["weapon:tingen_harbor_grapple"] = 25,
+			["weapon:harbor_grapple"] = 25,
 			["weapon:iron_shortsword"] = 60,
 			["melee:combat"] = 60,
 		},
@@ -381,11 +381,11 @@ function E2E.makeSampleState(overrides)
 		specialItems = {},
 		bossPotionPity = {},
 		bossAccessoryPity = {},
-		sealedRelicPity = {},
+		boundRelicPity = {},
 		completedIslandQuests = {},
 		defeatedBossIslands = {},
-		discoveredIslands = { tingen_docks = true, sanctuary_tarot = true },
-		discoveredFruits = { phoenix = true },
+		discoveredIslands = { north_docks = true, tarot_sanctuary = true },
+		discoveredHerbs = { phoenix = true },
 		discoveredPathways = { seer_of_fog = true },
 		claimedCodexMilestones = {},
 		fruitGachaPity = { rare = 3, legendary = 12, mythical = 45 },
@@ -419,8 +419,8 @@ function E2E.makeSampleState(overrides)
 		activeHotbarSlot = 2,
 		busoActive = false,
 		instinctActive = false,
-		instinctDodges = 3 + (agg.bonusInstinctDodges or 0),
-		maxInstinctDodges = 3 + (agg.bonusInstinctDodges or 0),
+		foresightDodges = 3 + (agg.bonusInstinctDodges or 0),
+		maxForesightDodges = 3 + (agg.bonusInstinctDodges or 0),
 		blocking = false,
 		zoanTransformed = false,
 		zoanForm = "Base",
@@ -749,8 +749,8 @@ function E2E.findTarosHudWidgets(tarosHud)
 	w.skillStackFrame = tarosHud:FindFirstChild("SkillStackFrame", true) or tarosHud:FindFirstChild("skillStackFrame", true)
 	w.rightTop = tarosHud:FindFirstChild("RightTop", true) or tarosHud:FindFirstChild("rightTop", true)
 	w.mobileCluster = tarosHud:FindFirstChild("MobileCluster", true) or tarosHud:FindFirstChild("mobileCluster", true)
-	w.mobileZoanBtn = tarosHud:FindFirstChild("MobileZoanBtn", true) or tarosHud:FindFirstChild("mobileZoanBtn", true)
-	w.desktopZoanBtn = tarosHud:FindFirstChild("DesktopZoanBtn", true) or tarosHud:FindFirstChild("desktopZoanBtn", true)
+	w.mobileBeastBtn = tarosHud:FindFirstChild("MobileZoanBtn", true) or tarosHud:FindFirstChild("mobileBeastBtn", true)
+	w.desktopZoanBtn = tarosHud:FindFirstChild("DesktopBeastFormBtn", true) or tarosHud:FindFirstChild("desktopZoanBtn", true)
 	w.leftCol = tarosHud:FindFirstChild("LeftCol", true) or tarosHud:FindFirstChild("leftCol", true)
 	w.menuDrawer = tarosHud:FindFirstChild("MenuDrawer", true) or tarosHud:FindFirstChild("menuDrawer", true)
 	w.menuToggleBtn = tarosHud:FindFirstChild("MenuToggleBtn", true) or tarosHud:FindFirstChild("menuToggleBtn", true)
@@ -785,12 +785,12 @@ function E2E.findTarosHudWidgets(tarosHud)
 	end
 
 	-- Locate sub-widgets inside containers
-	if w.mobileCluster and not w.mobileZoanBtn then
+	if w.mobileCluster and not w.mobileBeastBtn then
 		local desc = w.mobileCluster:GetDescendants()
 		for i = 1, #desc do
 			local d = desc[i]
-			if d.ClassName == "TextButton" and string.find(string.upper(tostring(d.Text or "")), "ZOAN", 1, true) then
-				w.mobileZoanBtn = d
+			if d.ClassName == "TextButton" and string.find(string.upper(tostring(d.Text or "")), "BEAST", 1, true) then
+				w.mobileBeastBtn = d
 				break
 			end
 		end
@@ -801,9 +801,9 @@ function E2E.findTarosHudWidgets(tarosHud)
 			local desc = root:GetDescendants()
 			for i = 1, #desc do
 				local d = desc[i]
-				if d.ClassName == "TextButton" and d ~= w.mobileZoanBtn
+				if d.ClassName == "TextButton" and d ~= w.mobileBeastBtn
 					and (not w.mobileCluster or not d:IsDescendantOf(w.mobileCluster))
-					and (string.find(string.upper(tostring(d.Text or "")), "ZOAN", 1, true) or string.find(tostring(d.Text or ""), "[Y]", 1, true))
+					and (string.find(string.upper(tostring(d.Text or "")), "BEAST", 1, true) or string.find(tostring(d.Text or ""), "[Y]", 1, true))
 				then
 					return d
 				end

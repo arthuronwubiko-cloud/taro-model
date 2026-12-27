@@ -3,23 +3,37 @@
 --   * Distance check <= 25 studs from a Safe-Zone Trading Table (#0, #6, or unvaulted #21)
 --   * Explicit Invite -> AcceptInvite / DeclineInvite consent handshake (15s expiry; Start aliases Invite)
 --   * Strict loadFailed session guard (blocks read-only dupe exploits across invite, offer, ready & swap)
---   * Max 4 items per side (physical fruitStorageBag items)
+--   * Max 4 items per side (physical herbStorageBag items)
 --   * Rejects (0, 0) empty trades & enforces <= 40% value-parity cap
 --   * 3s Ready -> Confirm countdown (resets immediately on any offer edit)
 --   * Atomic swap with shared tradeId + immediate savePlayer on both traders & unlocks Title #069
 
+local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local RemoteSanitizer = require(Shared:WaitForChild("RemoteSanitizer"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
-local Fruits = Shared:WaitForChild("Fruits")
-local DevilFruitRegistry = require(Fruits:WaitForChild("DevilFruitRegistry"))
+local Herbs = Shared:WaitForChild("Herbs")
+local SpiritHerbRegistry = require(Herbs:WaitForChild("SpiritHerbRegistry"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
 
 type TradeOffer = { string }
+
+export type TradeAuditEntry = {
+	tradeId: string,
+	timestamp: number,
+	userA: number,
+	userB: number,
+	offerA: { string },
+	offerB: { string },
+	valueA: number,
+	valueB: number,
+	phase: string,
+}
 
 type PendingTradeInvite = {
 	fromUserId: number,
@@ -47,26 +61,52 @@ local MAX_ITEMS_PER_SIDE = 4
 local MAX_PARITY_DIFF = 0.40
 local COUNTDOWN_SECONDS = 3.0
 local INVITE_EXPIRY_SEC = 15.0
+local MAX_AUDIT_ENTRIES = 50
+local TRADE_AUDIT_STORE_NAME = "TarosTradeAudit_v1"
 
 local TradingService = {}
 
 local activeTradeByPlayer: { [Player]: TradeSession } = {}
 local swapBusyByPlayer: { [Player]: boolean } = {}
 local pendingInvitesByTarget: { [number]: { [number]: PendingTradeInvite } } = {}
+local auditRingBuffer: { TradeAuditEntry } = {}
+local auditStore: DataStore? = nil
 local nextTradeId = 1
 local initialized = false
 local playerDataServiceRef: any = nil
 
-local function getItemValue(fruitId: string): number
-	local f = DevilFruitRegistry.get(fruitId)
-	if not f then return 0 end
-	return math.max(0, tonumber(f.veritPrice) or 0)
+local function recordTradeAudit(entry: TradeAuditEntry)
+	table.insert(auditRingBuffer, entry)
+	while #auditRingBuffer > MAX_AUDIT_ENTRIES do
+		table.remove(auditRingBuffer, 1)
+	end
+	local ds = auditStore
+	if ds then
+		task.spawn(function()
+			pcall(function()
+				ds:UpdateAsync("recent_trades", function(old: any)
+					local list: { any } = if typeof(old) == "table" then old else {}
+					table.insert(list, entry)
+					while #list > MAX_AUDIT_ENTRIES do
+						table.remove(list, 1)
+					end
+					return list
+				end)
+			end)
+		end)
+	end
+end
+
+local function getItemValue(herbId: string): number
+	local h = SpiritHerbRegistry.get(herbId)
+	if not h then return 0 end
+	return math.max(0, tonumber(h.veritPrice) or 0)
 end
 
 local function computeOfferValue(offer: TradeOffer): number
 	local total = 0
-	for _, fid in ipairs(offer) do
-		total += getItemValue(fid)
+	for _, hid in ipairs(offer) do
+		total += getItemValue(hid)
 	end
 	return total
 end
@@ -153,15 +193,16 @@ local function validateOfferOwnership(player: Player, offer: TradeOffer): boolea
 	if not ok or not session then return false end
 	if #offer > MAX_ITEMS_PER_SIDE then return false end
 
+	local bag = session.profile.herbStorageBag or {}
 	local needed: { [string]: number } = {}
-	for _, fid in ipairs(offer) do
-		if DevArsenalConfig.isDeveloperId(fid) or not DevilFruitRegistry.get(fid) then
+	for _, hid in ipairs(offer) do
+		if DevArsenalConfig.isDeveloperId(hid) or not SpiritHerbRegistry.get(hid) then
 			return false
 		end
-		needed[fid] = (needed[fid] or 0) + 1
+		needed[hid] = (needed[hid] or 0) + 1
 	end
-	for fid, qty in pairs(needed) do
-		if (session.profile.fruitStorageBag[fid] or 0) < qty then
+	for hid, qty in pairs(needed) do
+		if (bag[hid] or 0) < qty then
 			return false
 		end
 	end
@@ -171,7 +212,7 @@ end
 local function notify(player: Player, text: string, color: Color3?)
 	Remotes.getEvent("ToastMessage"):FireClient(player, {
 		text = text,
-		color = color or Color3.fromRGB(102, 232, 168),
+		color = color or Color3.fromRGB(102, 217, 168),
 	})
 end
 
@@ -269,7 +310,7 @@ local function clearTrade(trade: TradeSession, reason: string?)
 				incomingInvites = buildIncomingInviteList(p),
 			})
 			if reason then
-				notify(p, reason, Color3.fromRGB(245, 186, 98))
+				notify(p, reason, Color3.fromRGB(217, 186, 98))
 			end
 		end
 	end
@@ -304,16 +345,16 @@ local function executeAtomicSwap(trade: TradeSession)
 	if not hasNonEmptyOffer(trade.offerA, trade.offerB) then
 		resetReady(trade)
 		syncTrade(trade)
-		notify(pA, "Trade rejected: at least 1 valued item must be offered.", Color3.fromRGB(255, 102, 102))
-		notify(pB, "Trade rejected: at least 1 valued item must be offered.", Color3.fromRGB(255, 102, 102))
+		notify(pA, "Trade rejected: at least 1 valued item must be offered.", Color3.fromRGB(217, 102, 102))
+		notify(pB, "Trade rejected: at least 1 valued item must be offered.", Color3.fromRGB(217, 102, 102))
 		return
 	end
 
 	if not isParityValid(trade.offerA, trade.offerB) then
 		resetReady(trade)
 		syncTrade(trade)
-		notify(pA, "Trade rejected: value difference exceeds 40% cap.", Color3.fromRGB(255, 102, 102))
-		notify(pB, "Trade rejected: value difference exceeds 40% cap.", Color3.fromRGB(255, 102, 102))
+		notify(pA, "Trade rejected: value difference exceeds 40% cap.", Color3.fromRGB(217, 102, 102))
+		notify(pB, "Trade rejected: value difference exceeds 40% cap.", Color3.fromRGB(217, 102, 102))
 		return
 	end
 
@@ -333,21 +374,41 @@ local function executeAtomicSwap(trade: TradeSession)
 	trade.countdownEndsAt = nil
 
 	local sharedTradeId = string.format("%d_%d_%d", trade.id, os.time(), math.random(1000, 9999))
+	local valA = computeOfferValue(trade.offerA)
+	local valB = computeOfferValue(trade.offerB)
+	local auditTime = os.time()
 
-	-- Atomic synchronous swap
-	for _, fid in ipairs(trade.offerA) do
-		local c = sesA.profile.fruitStorageBag[fid] or 0
-		sesA.profile.fruitStorageBag[fid] = if c > 1 then c - 1 else nil
+	recordTradeAudit({
+		tradeId = sharedTradeId,
+		timestamp = auditTime,
+		userA = pA.UserId,
+		userB = pB.UserId,
+		offerA = table.clone(trade.offerA),
+		offerB = table.clone(trade.offerB),
+		valueA = valA,
+		valueB = valB,
+		phase = "prepare",
+	})
+
+	-- Atomic synchronous swap under per-player lock
+	local bagA = sesA.profile.herbStorageBag or {}
+	local bagB = sesB.profile.herbStorageBag or {}
+	sesA.profile.herbStorageBag = bagA
+	sesB.profile.herbStorageBag = bagB
+
+	for _, hid in ipairs(trade.offerA) do
+		local c = bagA[hid] or 0
+		bagA[hid] = if c > 1 then c - 1 else nil
 	end
-	for _, fid in ipairs(trade.offerB) do
-		local c = sesB.profile.fruitStorageBag[fid] or 0
-		sesB.profile.fruitStorageBag[fid] = if c > 1 then c - 1 else nil
+	for _, hid in ipairs(trade.offerB) do
+		local c = bagB[hid] or 0
+		bagB[hid] = if c > 1 then c - 1 else nil
 	end
-	for _, fid in ipairs(trade.offerB) do
-		sesA.profile.fruitStorageBag[fid] = (sesA.profile.fruitStorageBag[fid] or 0) + 1
+	for _, hid in ipairs(trade.offerB) do
+		bagA[hid] = (bagA[hid] or 0) + 1
 	end
-	for _, fid in ipairs(trade.offerA) do
-		sesB.profile.fruitStorageBag[fid] = (sesB.profile.fruitStorageBag[fid] or 0) + 1
+	for _, hid in ipairs(trade.offerA) do
+		bagB[hid] = (bagB[hid] or 0) + 1
 	end
 
 	sesA.profile.lastTradeId = sharedTradeId
@@ -364,6 +425,18 @@ local function executeAtomicSwap(trade: TradeSession)
 		pcall(playerDataServiceRef.savePlayer, pA, false)
 		pcall(playerDataServiceRef.savePlayer, pB, false)
 	end
+
+	recordTradeAudit({
+		tradeId = sharedTradeId,
+		timestamp = os.time(),
+		userA = pA.UserId,
+		userB = pB.UserId,
+		offerA = table.clone(trade.offerA),
+		offerB = table.clone(trade.offerB),
+		valueA = valA,
+		valueB = valB,
+		phase = "commit",
+	})
 
 	swapBusyByPlayer[pA] = nil
 	swapBusyByPlayer[pB] = nil
@@ -387,14 +460,14 @@ local function maybeStartCountdown(trade: TradeSession)
 	end
 	if not hasNonEmptyOffer(trade.offerA, trade.offerB) then
 		resetReady(trade)
-		notify(trade.pA, "Cannot confirm an empty (0, 0) trade.", Color3.fromRGB(255, 102, 102))
-		notify(trade.pB, "Cannot confirm an empty (0, 0) trade.", Color3.fromRGB(255, 102, 102))
+		notify(trade.pA, "Cannot confirm an empty (0, 0) trade.", Color3.fromRGB(217, 102, 102))
+		notify(trade.pB, "Cannot confirm an empty (0, 0) trade.", Color3.fromRGB(217, 102, 102))
 		return
 	end
 	if not isParityValid(trade.offerA, trade.offerB) then
 		resetReady(trade)
-		notify(trade.pA, "Value difference exceeds 40% parity cap!", Color3.fromRGB(255, 102, 102))
-		notify(trade.pB, "Value difference exceeds 40% parity cap!", Color3.fromRGB(255, 102, 102))
+		notify(trade.pA, "Value difference exceeds 40% parity cap!", Color3.fromRGB(217, 102, 102))
+		notify(trade.pB, "Value difference exceeds 40% parity cap!", Color3.fromRGB(217, 102, 102))
 		return
 	end
 
@@ -451,31 +524,31 @@ local function sendTradeInvite(player: Player, explicitTargetUid: number?)
 	end
 	local okSelf, _, errSelf = isSessionTradeable(player)
 	if not okSelf then
-		notify(player, tostring(errSelf or "Trading is currently unavailable."), Color3.fromRGB(255, 112, 112))
+		notify(player, tostring(errSelf or "Trading is currently unavailable."), Color3.fromRGB(217, 112, 112))
 		return
 	end
 	local near, tablePos = isNearTable(player, nil)
 	if not near or not tablePos then
-		notify(player, "Stand within 25 studs of a Safe-Zone Trading Table (#0, #6, or #21).", Color3.fromRGB(255, 168, 92))
+		notify(player, "Stand within 25 studs of a Safe-Zone Trading Table (#0, #6, or #21).", Color3.fromRGB(217, 168, 92))
 		return
 	end
 
 	local partner = resolveInvitePartner(player, tablePos, explicitTargetUid)
 	if not partner or partner == player then
-		notify(player, "No available trading partner at this Trading Table.", Color3.fromRGB(245, 206, 98))
+		notify(player, "No available trading partner at this Trading Table.", Color3.fromRGB(217, 206, 98))
 		return
 	end
 	if activeTradeByPlayer[partner] or swapBusyByPlayer[partner] then
-		notify(player, partner.Name .. " is already in a trade.", Color3.fromRGB(245, 206, 98))
+		notify(player, partner.Name .. " is already in a trade.", Color3.fromRGB(217, 206, 98))
 		return
 	end
 	if not isNearTable(partner, tablePos) then
-		notify(player, partner.Name .. " is too far from the Trading Table (>25 studs).", Color3.fromRGB(255, 168, 92))
+		notify(player, partner.Name .. " is too far from the Trading Table (>25 studs).", Color3.fromRGB(217, 168, 92))
 		return
 	end
 	local okPartner, _, errPartner = isSessionTradeable(partner)
 	if not okPartner then
-		notify(player, tostring(errPartner or "Partner cannot trade right now."), Color3.fromRGB(255, 112, 112))
+		notify(player, tostring(errPartner or "Partner cannot trade right now."), Color3.fromRGB(217, 112, 112))
 		return
 	end
 
@@ -493,8 +566,8 @@ local function sendTradeInvite(player: Player, explicitTargetUid: number?)
 		tablePos = tablePos,
 	}
 
-	notify(player, "Trade invite sent to " .. partner.Name .. " (expires in 15s).", Color3.fromRGB(98, 232, 152))
-	notify(partner, player.Name .. " invited you to trade at the Safe-Zone Table! Open Trade to Accept or Decline (15s).", Color3.fromRGB(102, 232, 248))
+	notify(player, "Trade invite sent to " .. partner.Name .. " (expires in 15s).", Color3.fromRGB(98, 217, 152))
+	notify(partner, player.Name .. " invited you to trade at the Safe-Zone Table! Open Trade to Accept or Decline (15s).", Color3.fromRGB(102, 217, 217))
 	syncIdleInvites(partner)
 
 	task.delay(INVITE_EXPIRY_SEC + 0.1, function()
@@ -514,7 +587,7 @@ local function handleAcceptInvite(player: Player, fromUserIdArg: number?)
 	pruneExpiredInvites(player.UserId)
 	local bucket = pendingInvitesByTarget[player.UserId]
 	if not bucket then
-		notify(player, "No pending trade invite found (or invite expired).", Color3.fromRGB(255, 148, 92))
+		notify(player, "No pending trade invite found (or invite expired).", Color3.fromRGB(217, 148, 92))
 		syncIdleInvites(player)
 		return
 	end
@@ -534,7 +607,7 @@ local function handleAcceptInvite(player: Player, fromUserIdArg: number?)
 		end
 	end
 	if not inv then
-		notify(player, "Trade invite expired or not found.", Color3.fromRGB(255, 148, 92))
+		notify(player, "Trade invite expired or not found.", Color3.fromRGB(217, 148, 92))
 		syncIdleInvites(player)
 		return
 	end
@@ -546,12 +619,12 @@ local function handleAcceptInvite(player: Player, fromUserIdArg: number?)
 
 	local inviter = Players:GetPlayerByUserId(inv.fromUserId)
 	if not inviter or inviter.Parent ~= Players then
-		notify(player, "Inviter left the server.", Color3.fromRGB(255, 112, 112))
+		notify(player, "Inviter left the server.", Color3.fromRGB(217, 112, 112))
 		syncIdleInvites(player)
 		return
 	end
 	if activeTradeByPlayer[inviter] then
-		notify(player, inviter.Name .. " is already in another trade.", Color3.fromRGB(245, 206, 98))
+		notify(player, inviter.Name .. " is already in another trade.", Color3.fromRGB(217, 206, 98))
 		syncIdleInvites(player)
 		return
 	end
@@ -559,13 +632,13 @@ local function handleAcceptInvite(player: Player, fromUserIdArg: number?)
 	local okSelf, _, errSelf = isSessionTradeable(player)
 	local okInviter, _, errInviter = isSessionTradeable(inviter)
 	if not okSelf or not okInviter then
-		notify(player, tostring(errSelf or errInviter or "Trading is unavailable."), Color3.fromRGB(255, 112, 112))
+		notify(player, tostring(errSelf or errInviter or "Trading is unavailable."), Color3.fromRGB(217, 112, 112))
 		syncIdleInvites(player)
 		return
 	end
 
 	if not isNearTable(player, inv.tablePos) or not isNearTable(inviter, inv.tablePos) then
-		notify(player, "Both players must stay within 25 studs of the Trading Table.", Color3.fromRGB(255, 168, 92))
+		notify(player, "Both players must stay within 25 studs of the Trading Table.", Color3.fromRGB(217, 168, 92))
 		syncIdleInvites(player)
 		return
 	end
@@ -601,14 +674,14 @@ local function handleDeclineInvite(player: Player, fromUserIdArg: number?)
 			bucket[fromUserIdArg] = nil
 			local inviter = Players:GetPlayerByUserId(fromUserIdArg)
 			if inviter then
-				notify(inviter, player.Name .. " declined your trade invite.", Color3.fromRGB(245, 168, 98))
+				notify(inviter, player.Name .. " declined your trade invite.", Color3.fromRGB(217, 168, 98))
 			end
 		end
 	else
 		for fromId, _ in pairs(bucket) do
 			local inviter = Players:GetPlayerByUserId(fromId)
 			if inviter then
-				notify(inviter, player.Name .. " declined your trade invite.", Color3.fromRGB(245, 168, 98))
+				notify(inviter, player.Name .. " declined your trade invite.", Color3.fromRGB(217, 168, 98))
 			end
 		end
 		table.clear(bucket)
@@ -620,8 +693,16 @@ local function handleDeclineInvite(player: Player, fromUserIdArg: number?)
 end
 
 local function handleTradeAction(player: Player, payload: any)
-	if typeof(payload) ~= "table" then return end
-	local action = tostring(payload.action or "")
+	if not RemoteSanitizer.checkRateLimit("TradeAction", player.UserId, 10, 2.0) then
+		return
+	end
+	if not RemoteSanitizer.assertSafeTable(payload, 3, 24) then
+		return
+	end
+	local action = RemoteSanitizer.cleanString(payload.action, 24)
+	if not action then
+		return
+	end
 
 	if action == "Open" then
 		local existing = activeTradeByPlayer[player]
@@ -632,15 +713,15 @@ local function handleTradeAction(player: Player, payload: any)
 		end
 		return
 	elseif action == "Invite" or action == "Start" then
-		local targetUid = tonumber(payload.targetUserId or payload.partnerUserId)
+		local targetUid = RemoteSanitizer.intRange(payload.targetUserId or payload.partnerUserId, 1, 9007199254740991)
 		sendTradeInvite(player, targetUid)
 		return
 	elseif action == "AcceptInvite" then
-		local fromUid = tonumber(payload.fromUserId or payload.inviterUserId or payload.targetUserId or payload.partnerUserId)
+		local fromUid = RemoteSanitizer.intRange(payload.fromUserId or payload.inviterUserId or payload.targetUserId or payload.partnerUserId, 1, 9007199254740991)
 		handleAcceptInvite(player, fromUid)
 		return
 	elseif action == "DeclineInvite" then
-		local fromUid = tonumber(payload.fromUserId or payload.inviterUserId or payload.targetUserId or payload.partnerUserId)
+		local fromUid = RemoteSanitizer.intRange(payload.fromUserId or payload.inviterUserId or payload.targetUserId or payload.partnerUserId, 1, 9007199254740991)
 		handleDeclineInvite(player, fromUid)
 		return
 	end
@@ -673,12 +754,13 @@ local function handleTradeAction(player: Player, payload: any)
 		local sanitized: TradeOffer = {}
 		for _, item in ipairs(rawOffer) do
 			if #sanitized >= MAX_ITEMS_PER_SIDE then break end
-			if typeof(item) == "string" and DevilFruitRegistry.get(item) then
-				table.insert(sanitized, item)
+			local cleanId = RemoteSanitizer.cleanString(item, 48)
+			if cleanId and SpiritHerbRegistry.get(cleanId) then
+				table.insert(sanitized, cleanId)
 			end
 		end
 		if not validateOfferOwnership(player, sanitized) then
-			notify(player, "You do not own all offered items in your Fruit Storage Bag.", Color3.fromRGB(255, 112, 112))
+			notify(player, "You do not own all offered items in your Herb Storage Bag.", Color3.fromRGB(217, 108, 108))
 			return
 		end
 		if isA then
@@ -692,7 +774,7 @@ local function handleTradeAction(player: Player, payload: any)
 	elseif action == "ToggleReady" then
 		if not isParityValid(trade.offerA, trade.offerB) then
 			resetReady(trade)
-			notify(player, "Add at least 1 valued item within the 40% parity cap before readying.", Color3.fromRGB(255, 102, 102))
+			notify(player, "Add at least 1 valued item within the 40% parity cap before readying.", Color3.fromRGB(217, 108, 108))
 			syncTrade(trade)
 			return
 		end
@@ -712,7 +794,7 @@ local function handleTradeAction(player: Player, payload: any)
 	elseif action == "Confirm" then
 		if not isParityValid(trade.offerA, trade.offerB) then
 			resetReady(trade)
-			notify(player, "Add at least 1 valued item within the 40% parity cap before confirming.", Color3.fromRGB(255, 102, 102))
+			notify(player, "Add at least 1 valued item within the 40% parity cap before confirming.", Color3.fromRGB(217, 108, 108))
 			syncTrade(trade)
 			return
 		end
@@ -730,6 +812,12 @@ function TradingService.init(pds: any)
 	if initialized then return end
 	initialized = true
 	playerDataServiceRef = pds
+	local okStore, store = pcall(function()
+		return DataStoreService:GetDataStore(TRADE_AUDIT_STORE_NAME)
+	end)
+	if okStore then
+		auditStore = store
+	end
 
 	Remotes.getEvent("TradeAction").OnServerEvent:Connect(handleTradeAction)
 	Players.PlayerRemoving:Connect(function(p)
@@ -748,11 +836,30 @@ function TradingService.init(pds: any)
 			end
 		end
 		swapBusyByPlayer[p] = nil
+		RemoteSanitizer.clearPlayer(uid)
 		local trade = activeTradeByPlayer[p]
 		if trade then
 			clearTrade(trade, "Trade cancelled: " .. p.Name .. " left the server.")
 		end
 	end)
+end
+
+function TradingService.getRecentTradeAudits(): { TradeAuditEntry }
+	local out: { TradeAuditEntry } = {}
+	for _, entry in ipairs(auditRingBuffer) do
+		table.insert(out, {
+			tradeId = entry.tradeId,
+			timestamp = entry.timestamp,
+			userA = entry.userA,
+			userB = entry.userB,
+			offerA = table.clone(entry.offerA),
+			offerB = table.clone(entry.offerB),
+			valueA = entry.valueA,
+			valueB = entry.valueB,
+			phase = entry.phase,
+		})
+	end
+	return out
 end
 
 function TradingService.cancelActiveTradeFor(player: Player, reason: string?): boolean

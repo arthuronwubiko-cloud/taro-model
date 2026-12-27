@@ -1,7 +1,7 @@
 --!strict
 -- Easy-to-Use Gamepad UI Navigator & One-Press NPC Modal Focus
 --   * Custom matte gilded Tarot SelectionImageObject (RGB <= 217, ApplyStrokeMode.Border)
---   * Instant smart default GuiService.SelectedObject focus on Quest Givers, Old Neil, Madame Daly, Boat Dealers, Fruit Gacha
+--   * Instant smart default GuiService.SelectedObject focus on Quest Givers, Alchemist Reid, Madam Clara, Boat Dealers, Herb Gacha, Sea Map Board
 --   * Consistent L1/R1 main tab switching, L2/R2 sub-tab cycling, Right-Stick scroll/3D spin, ButtonB close
 --   * Hybrid GamepadService Virtual Cursor on JourneyMap & TradingTable, ALWAYS calling DisableGamepadCursor() on close
 
@@ -40,12 +40,19 @@ local FREE_CURSOR_MODALS: { [string]: boolean } = {
 
 local PRIMARY_PATTERNS_BY_MODAL: { [string]: { string } } = {
 	QuestGiver = { "ACCEPTRECOMMENDED", "ACCEPT RECOMMENDED", "ACCEPT" },
-	ApothecaryCauldron = { "DRINKPOTION", "DRINK SEQUENCE", "BREWPOTION", "BREW NEXT", "BREW" },
+	ApothecaryCauldron = { "DRINKPOTION", "DRINK RANK", "BREWPOTION", "BREW NEXT", "BREW" },
 	PathwaySanctum = { "AWAKENPATHWAY", "AWAKEN PATHWAY", "5,000", "INITIATE" },
 	BoatDealer = { "SPAWNLASTOWNED", "SPAWN LAST OWNED", "SPAWN", "LAUNCH" },
-	FruitGacha = { "ROLLFRUIT", "ROLL RANDOM", "ROLL" },
-	FruitTrader = { "ROLLFRUIT", "ROLL RANDOM", "ROLL" },
+	HerbGacha = { "ROLLHERB", "ROLL RANDOM", "ROLL" },
+	HerbTrader = { "ROLLHERB", "ROLL RANDOM", "ROLL" },
+	FruitGacha = { "ROLLHERB", "ROLLFRUIT", "ROLL RANDOM", "ROLL" },
+	FruitTrader = { "ROLLHERB", "ROLLFRUIT", "ROLL RANDOM", "ROLL" },
 	BossRematch = { "SUMMON REMATCH", "SUMMON" },
+	SeaMapBoardModal = { "PINRECOMMENDED", "RECOMMENDEDPIN", "RECOMMENDED", "PIN WAYPOINT", "PIN" },
+	SeaMapBoard = { "PINRECOMMENDED", "RECOMMENDEDPIN", "RECOMMENDED", "PIN WAYPOINT", "PIN" },
+	WorldPulseWidget = { "TRACKFLASHPOINT", "TRACK", "PIN", "TELEPORT", "VIEW", "DISMISS", "CLOSE" },
+	CombatRecapWidget = { "REMATCH", "RETRY", "PRESET", "DISMISS", "CLOSE" },
+	HeldHerbPod = { "CONSUME", "EAT", "STORE", "KEEP", "DROP", "CLOSE" },
 }
 
 local function ensureSelectionObject(): Frame
@@ -182,6 +189,39 @@ function EasyGamepadUINavigator.onModalOpened(
 			end)
 		end
 	end
+end
+
+function EasyGamepadUINavigator.focusOptionalModal(modalName: string, root: Instance?): boolean
+	local target: Instance? = root
+	if not target then
+		local ok, found = pcall(function(): Instance?
+			local lp = Players.LocalPlayer
+			local pgui = if lp then lp:FindFirstChildOfClass("PlayerGui") else nil
+			return if pgui then pgui:FindFirstChild(modalName, true) else nil
+		end)
+		if ok then
+			target = found
+		end
+	end
+	if not target then
+		return false
+	end
+	local frame: Frame? = if target:IsA("Frame") then target :: Frame else nil
+	if frame and not frame.Visible then
+		return false
+	end
+	local scroller: ScrollingFrame? = nil
+	if target:IsA("ScrollingFrame") then
+		scroller = target :: ScrollingFrame
+	else
+		local s = target:FindFirstChildWhichIsA("ScrollingFrame", true)
+		if s and s:IsA("ScrollingFrame") then
+			scroller = s :: ScrollingFrame
+		end
+	end
+	local primary = EasyGamepadUINavigator.resolvePrimaryButton(modalName, target)
+	EasyGamepadUINavigator.onModalOpened(modalName, frame, scroller, primary)
+	return primary ~= nil
 end
 
 function EasyGamepadUINavigator.onModalClosed()

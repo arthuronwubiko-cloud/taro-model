@@ -1,24 +1,45 @@
 --!strict
 -- Client-side Roblox-native VFX & Non-Vocal 3-Layer Foley SFX:
 --   * Reusable object pools (zero per-hit Instance.new/Debris GC hitching on 8GB RAM/mobile):
---     Rings: 40, Orbs: 30, LightningSegs: 40, Rocks: 24, SlashArcs: 20, DamageAnchors: 16, Beams: 16
+--     Rings: 40, Orbs: 30, LightningSegs: 40, Slabs: 24, SlashArcs: 20, DamageAnchors: 16, Beams: 16
 --   * 6 distinct Z/X/C/V/F/G skill VFX archetypes (fastMode downgraded for 8GB/mobile)
---   * Zoan Power Bomb (comboStep >= 5) 0.14s screen-edge claw/paw slash vignette (zero glow, skipped in fastMode)
+--   * Beast Power Bomb (comboStep >= 5) 0.14s screen-edge claw/paw slash vignette (zero glow, skipped in fastMode)
 --   * 40-70ms local hitstop + TarosImpactCC impact frames (gated by not fastMode + 0.25s CD)
 --   * Damped RunService:BindToRenderStep camera shake (no fighting while loops!)
---   * Pooled 3-layer non-vocal Foley SFX (Sub/Punch + Metallic/Transient + Air/Tail — zero human voices!)
---   * Observation Haki (Instinct) shimmer on <= 8 nearest "FakeWall" parts within 180 studs
+--   * Pooled 3-layer non-vocal Foley SFX via AudioPlayer -> Wire -> AudioEmitter (ZERO legacy Sound!)
+--   * Faceted / ribbed Spirit Herb pod mesh builder (BatchAdd + CreateDataModelContentAsync, linear ribs)
+--   * Foresight shimmer on <= 8 nearest "FakeWall" parts within 180 studs
 
 local AssetService = game:GetService("AssetService")
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local VfxController = {}
+
+local audioCatalogRef: any = nil
+local audioCatalogChecked = false
+
+local function getAudioCatalog(): any?
+	if audioCatalogChecked then
+		return audioCatalogRef
+	end
+	audioCatalogChecked = true
+	pcall(function()
+		local shared = ReplicatedStorage:FindFirstChild("Shared")
+		local mod = shared and shared:FindFirstChild("AudioCatalog")
+		if mod then
+			audioCatalogRef = require(mod)
+		end
+	end)
+	return audioCatalogRef
+end
+VfxController.getAudioCatalog = getAudioCatalog
 
 local fastMode = false
 local lastImpactFrame = 0
@@ -27,7 +48,7 @@ local PARKED_CFRAME = CFrame.new(0, -5000, 0)
 local MAX_FAKE_WALL_HIGHLIGHTS = 8
 local FAKE_WALL_RANGE = 180
 
--- Verified distinct non-vocal Roblox Creator Store / Pro Sound Effects Foley assets (ZERO human voices!)
+-- Verified distinct non-vocal procedural Foley SFX assets (ZERO human voices!)
 local SFX_IDS: { [string]: string } = {
 	SlashWhoosh = "rbxassetid://9113081793",   -- Airy Whoosh Blast 4 (SFX)
 	DodgeWhoosh = "rbxassetid://9113081793",   -- Airy Whoosh Blast 4 (SFX), high-air EQ
@@ -38,13 +59,13 @@ local SFX_IDS: { [string]: string } = {
 	BeamCrack = "rbxassetid://9114249288",     -- Electricity Static 18 (SFX) - arcs & bursts
 	CannonBlast = "rbxassetid://9125402735",   -- Boom Impact Deep Distant Thumping 1 (SFX)
 	GrappleWinch = "rbxassetid://9125626281",  -- Lever Mechanism / mechanical latch (SFX)
-	GeppoPop = "rbxassetid://9117053526",      -- Pneumatic Air Burst (SFX)
-	HakiHum = "rbxassetid://9119784120",       -- Synth Hover / Resonant Tone (SFX)
+	AirStepPop = "rbxassetid://9117053526",    -- Pneumatic Air Burst (SFX)
+	AuraHum = "rbxassetid://9119784120",       -- Synth Hover / Resonant Tone (SFX)
 }
 VfxController.SFX_IDS = SFX_IDS
 
 -- =========================================================================
--- 1. POOLED 3-LAYER NON-VOCAL FOLEY SFX (Sub/Punch + Transient + Air/Tail)
+-- 1. POOLED 3-LAYER NON-VOCAL FOLEY SFX (AudioPlayer -> Wire -> AudioEmitter)
 -- =========================================================================
 type SfxLayer = {
 	volume: number,
@@ -58,41 +79,95 @@ type SfxLayer = {
 }
 
 type SfxVoice = {
-	sound: Sound,
-	eq: EqualizerSoundEffect,
+	anchor: Part,
+	player: AudioPlayer,
+	emitter: AudioEmitter,
+	wire: Wire,
+	eq: any?,
 }
 
-local sfxFolder = SoundService:FindFirstChild("TarosFoleyPool") :: Folder?
+local sfxFolder = Workspace:FindFirstChild("TarosFoleyPool") :: Folder?
 if not sfxFolder then
 	local f = Instance.new("Folder")
 	f.Name = "TarosFoleyPool"
-	f.Parent = SoundService
+	f.Parent = Workspace
 	sfxFolder = f
 end
 
-local SFX_VOICE_COUNT = 24 -- 8 concurrent 3-layer sounds without per-hit Instance.new
+local function ensureCameraAudioListener()
+	pcall(function()
+		local cam = Workspace.CurrentCamera
+		if cam and not cam:FindFirstChild("TarosAudioListener") then
+			local listener = Instance.new("AudioListener")
+			listener.Name = "TarosAudioListener"
+			listener.Parent = cam
+		end
+	end)
+end
+
+local SFX_VOICE_COUNT = 24 -- 8 concurrent 3-layer voices without per-hit Instance.new
 local sfxPool: { SfxVoice } = {}
 local sfxCursor = 1
 
 for i = 1, SFX_VOICE_COUNT do
-	local snd = Instance.new("Sound")
-	snd.Name = "FoleyVoice_" .. tostring(i)
-	snd.SoundId = SFX_IDS.SlashWhoosh
-	snd.Volume = 0
-	local eq = Instance.new("EqualizerSoundEffect")
-	eq.LowGain = 0
-	eq.MidGain = 0
-	eq.HighGain = 0
-	eq.Parent = snd
-	snd.Parent = sfxFolder
-	table.insert(sfxPool, { sound = snd, eq = eq })
+	local ok, voice = pcall(function(): SfxVoice
+		local anchor = Instance.new("Part")
+		anchor.Name = "FoleyVoiceNode_" .. tostring(i)
+		anchor.Anchored = true
+		anchor.CanCollide = false
+		anchor.CanQuery = false
+		anchor.CanTouch = false
+		anchor.CastShadow = false
+		anchor.Transparency = 1
+		anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+		anchor.CFrame = PARKED_CFRAME
+		anchor.Parent = sfxFolder
+
+		local ap = Instance.new("AudioPlayer")
+		ap.Name = "FoleyPlayer_" .. tostring(i)
+		ap.AssetId = SFX_IDS.SlashWhoosh
+		ap.Volume = 0
+		ap.Parent = anchor
+
+		local ae = Instance.new("AudioEmitter")
+		ae.Name = "FoleyEmitter_" .. tostring(i)
+		ae.Parent = anchor
+
+		local eq: any = nil
+		local eqOk, eqInst = pcall(function()
+			local inst = Instance.new("AudioEqualizer")
+			inst.Parent = anchor
+			return inst
+		end)
+		if eqOk and eqInst then
+			eq = eqInst
+			local w1 = Instance.new("Wire")
+			w1.SourceInstance = ap
+			w1.TargetInstance = eq
+			w1.Parent = anchor
+			local w2 = Instance.new("Wire")
+			w2.SourceInstance = eq
+			w2.TargetInstance = ae
+			w2.Parent = anchor
+			return { anchor = anchor, player = ap, emitter = ae, wire = w2, eq = eq }
+		else
+			local wire = Instance.new("Wire")
+			wire.SourceInstance = ap
+			wire.TargetInstance = ae
+			wire.Parent = anchor
+			return { anchor = anchor, player = ap, emitter = ae, wire = wire, eq = nil }
+		end
+	end)
+	if ok and voice then
+		table.insert(sfxPool, voice)
+	end
 end
 
 local SFX_RECIPES: { [string]: { SfxLayer } } = {
 	SlashWhoosh = {
 		{ volume = 0.12, pitchMin = 0.72, pitchMax = 0.88, delaySec = 0.00, lowGain = 4, midGain = -6, highGain = -12, soundId = SFX_IDS.SlashWhoosh },
 		{ volume = 0.16, pitchMin = 1.35, pitchMax = 1.62, delaySec = 0.00, lowGain = -12, midGain = 5, highGain = 3, soundId = SFX_IDS.SlashWhoosh },
-		{ volume = 0.09, pitchMin = 1.95, pitchMax = 2.25, delaySec = 0.025, lowGain = -20, midGain = -3, highGain = 6, soundId = SFX_IDS.GeppoPop },
+		{ volume = 0.09, pitchMin = 1.95, pitchMax = 2.25, delaySec = 0.025, lowGain = -20, midGain = -3, highGain = 6, soundId = SFX_IDS.AirStepPop },
 	},
 	PowerBombBoom = {
 		{ volume = 0.36, pitchMin = 0.42, pitchMax = 0.54, delaySec = 0.00, lowGain = 9, midGain = -4, highGain = -18, soundId = SFX_IDS.PowerBombBoom },
@@ -107,7 +182,7 @@ local SFX_RECIPES: { [string]: { SfxLayer } } = {
 	DodgeWhoosh = {
 		{ volume = 0.10, pitchMin = 0.90, pitchMax = 1.08, delaySec = 0.00, lowGain = 2, midGain = -6, highGain = -10, soundId = SFX_IDS.DodgeWhoosh },
 		{ volume = 0.14, pitchMin = 1.65, pitchMax = 1.92, delaySec = 0.00, lowGain = -14, midGain = 3, highGain = 5, soundId = SFX_IDS.DodgeWhoosh },
-		{ volume = 0.10, pitchMin = 1.95, pitchMax = 2.25, delaySec = 0.02, lowGain = -18, midGain = -2, highGain = 7, soundId = SFX_IDS.GeppoPop },
+		{ volume = 0.10, pitchMin = 1.95, pitchMax = 2.25, delaySec = 0.02, lowGain = -18, midGain = -2, highGain = 7, soundId = SFX_IDS.AirStepPop },
 	},
 	BeamCrack = {
 		{ volume = 0.22, pitchMin = 0.55, pitchMax = 0.68, delaySec = 0.00, lowGain = 7, midGain = -2, highGain = -12, soundId = SFX_IDS.PowerBombBoom },
@@ -129,12 +204,12 @@ local SFX_RECIPES: { [string]: { SfxLayer } } = {
 		{ volume = 0.16, pitchMin = 1.35, pitchMax = 1.62, delaySec = 0.025, lowGain = -12, midGain = 4, highGain = 6, soundId = SFX_IDS.ParryClang },
 		{ volume = 0.10, pitchMin = 1.45, pitchMax = 1.72, delaySec = 0.05, lowGain = -16, midGain = -2, highGain = 4, soundId = SFX_IDS.SlashWhoosh },
 	},
-	GeppoPop = {
-		{ volume = 0.22, pitchMin = 0.95, pitchMax = 1.18, delaySec = 0.00, lowGain = 2, midGain = 4, highGain = 2, soundId = SFX_IDS.GeppoPop },
+	AirStepPop = {
+		{ volume = 0.22, pitchMin = 0.95, pitchMax = 1.18, delaySec = 0.00, lowGain = 2, midGain = 4, highGain = 2, soundId = SFX_IDS.AirStepPop },
 		{ volume = 0.12, pitchMin = 1.50, pitchMax = 1.78, delaySec = 0.015, lowGain = -12, midGain = 1, highGain = 5, soundId = SFX_IDS.DodgeWhoosh },
 	},
-	HakiHum = {
-		{ volume = 0.20, pitchMin = 0.68, pitchMax = 0.82, delaySec = 0.00, lowGain = 6, midGain = 4, highGain = -6, soundId = SFX_IDS.HakiHum },
+	AuraHum = {
+		{ volume = 0.20, pitchMin = 0.68, pitchMax = 0.82, delaySec = 0.00, lowGain = 6, midGain = 4, highGain = -6, soundId = SFX_IDS.AuraHum },
 		{ volume = 0.12, pitchMin = 1.15, pitchMax = 1.32, delaySec = 0.04, lowGain = -10, midGain = 2, highGain = 6, soundId = SFX_IDS.ParryRingTail },
 	},
 	OceanCalm = {
@@ -144,7 +219,7 @@ local SFX_RECIPES: { [string]: { SfxLayer } } = {
 		{ volume = 0.10, pitchMin = 0.55, pitchMax = 0.75, delaySec = 0.00, lowGain = 4, midGain = -2, highGain = -6, soundId = SFX_IDS.SlashWhoosh },
 	},
 	SaltFogHum = {
-		{ volume = 0.08, pitchMin = 0.45, pitchMax = 0.58, delaySec = 0.00, lowGain = 6, midGain = -4, highGain = -14, soundId = SFX_IDS.HakiHum },
+		{ volume = 0.08, pitchMin = 0.45, pitchMax = 0.58, delaySec = 0.00, lowGain = 6, midGain = -4, highGain = -14, soundId = SFX_IDS.AuraHum },
 	},
 	TempestThunder = {
 		{ volume = 0.26, pitchMin = 0.38, pitchMax = 0.54, delaySec = 0.00, lowGain = 10, midGain = 2, highGain = -8, soundId = SFX_IDS.CannonBlast },
@@ -152,82 +227,85 @@ local SFX_RECIPES: { [string]: { SfxLayer } } = {
 	},
 	MaelstromResonance = {
 		{ volume = 0.22, pitchMin = 0.42, pitchMax = 0.56, delaySec = 0.00, lowGain = 8, midGain = 0, highGain = -10, soundId = SFX_IDS.PowerBombBoom },
-		{ volume = 0.12, pitchMin = 0.90, pitchMax = 1.15, delaySec = 0.03, lowGain = -6, midGain = 4, highGain = 2, soundId = SFX_IDS.HakiHum },
+		{ volume = 0.12, pitchMin = 0.90, pitchMax = 1.15, delaySec = 0.03, lowGain = -6, midGain = 4, highGain = 2, soundId = SFX_IDS.AuraHum },
 	},
 }
 
-local function triggerSfxLayer(layer: SfxLayer, fallbackSoundId: string)
+local function triggerSfxLayer(layer: SfxLayer, fallbackSoundId: string, worldPos: Vector3?)
+	if #sfxPool == 0 then return end
 	local voice = sfxPool[sfxCursor]
-	sfxCursor = (sfxCursor % SFX_VOICE_COUNT) + 1
-	local snd = voice.sound
-	local eq = voice.eq
+	sfxCursor = (sfxCursor % #sfxPool) + 1
+	local ap = voice.player
 	local desiredId = layer.soundId or fallbackSoundId
+	ensureCameraAudioListener()
 	pcall(function()
-		snd:Stop()
-		if snd.SoundId ~= desiredId then
-			snd.SoundId = desiredId
+		local cam = Workspace.CurrentCamera
+		if worldPos then
+			voice.anchor.Position = worldPos
+		elseif cam then
+			voice.anchor.Position = cam.CFrame.Position
 		end
-		eq.LowGain = layer.lowGain
-		eq.MidGain = layer.midGain
-		eq.HighGain = layer.highGain
-		snd.Volume = layer.volume
-		snd.PlaybackSpeed = layer.pitchMin + math.random() * (layer.pitchMax - layer.pitchMin)
-		snd.TimePosition = 0
-		snd:Play()
+		ap:Stop()
+		if ap.AssetId ~= desiredId then
+			ap.AssetId = desiredId
+		end
+		if voice.eq then
+			voice.eq.LowGain = layer.lowGain
+			voice.eq.MidGain = layer.midGain
+			voice.eq.HighGain = layer.highGain
+		end
+		ap.Volume = layer.volume
+		ap.PlaybackSpeed = layer.pitchMin + math.random() * (layer.pitchMax - layer.pitchMin)
+		ap.TimePosition = 0
+		ap:Play()
 	end)
 end
 
 local function playFoley(key: string, worldPos: Vector3?)
 	if fastMode or not sfxFolder then return end
 	local recipe = SFX_RECIPES[key]
-	if not recipe then return end
-	local fallbackId = SFX_IDS[key] or SFX_IDS.SlashWhoosh
-
-	-- Optional 2026 Spatial Audio Graph (AudioPlayer -> Wire -> AudioEmitter -> AudioListener)
-	if worldPos then
-		pcall(function()
-			local cam = Workspace.CurrentCamera
-			if cam and not cam:FindFirstChild("TarosAudioListener") then
-				local listener = Instance.new("AudioListener")
-				listener.Name = "TarosAudioListener"
-				listener.Parent = cam
+	if recipe then
+		local fallbackId = SFX_IDS[key] or SFX_IDS.SlashWhoosh
+		for _, layer in ipairs(recipe) do
+			if layer.delaySec > 0 then
+				task.delay(layer.delaySec, function()
+					if not fastMode then
+						triggerSfxLayer(layer, fallbackId, worldPos)
+					end
+				end)
+			else
+				triggerSfxLayer(layer, fallbackId, worldPos)
 			end
-			local emitterAnchor = Instance.new("Part")
-			emitterAnchor.Name = "TarosSpatialAudioNode"
-			emitterAnchor.Anchored = true
-			emitterAnchor.CanCollide = false
-			emitterAnchor.Transparency = 1
-			emitterAnchor.Size = Vector3.new(0.2, 0.2, 0.2)
-			emitterAnchor.Position = worldPos
-			emitterAnchor.Parent = Workspace
-			local ap = Instance.new("AudioPlayer")
-			ap.AssetId = fallbackId
-			ap.Volume = 0.28
-			ap.Parent = emitterAnchor
-			local ae = Instance.new("AudioEmitter")
-			ae.Parent = emitterAnchor
-			local wire = Instance.new("Wire")
-			wire.SourceInstance = ap
-			wire.TargetInstance = ae
-			wire.Parent = emitterAnchor
-			ap:Play()
-			task.delay(1.2, function()
-				if emitterAnchor.Parent then
-					emitterAnchor:Destroy()
-				end
-			end)
-		end)
+		end
+		return
 	end
 
-	for _, layer in ipairs(recipe) do
-		if layer.delaySec > 0 then
-			task.delay(layer.delaySec, function()
-				if not fastMode then
-					triggerSfxLayer(layer, fallbackId)
+	-- Fallback to 64-cue AudioCatalog via the same pooled AudioPlayer -> Wire -> AudioEmitter graph
+	local catalog = getAudioCatalog()
+	if catalog and type(catalog.getCue) == "function" then
+		local cueDef = catalog.getCue(key)
+		if cueDef and type(cueDef.layers) == "table" then
+			for _, catLayer in ipairs(cueDef.layers) do
+				local mapped: SfxLayer = {
+					volume = catLayer.volume,
+					pitchMin = catLayer.pitchMin,
+					pitchMax = catLayer.pitchMax,
+					delaySec = catLayer.delaySec,
+					lowGain = catLayer.lowGain,
+					midGain = catLayer.midGain,
+					highGain = catLayer.highGain,
+					soundId = catLayer.assetId,
+				}
+				if mapped.delaySec > 0 then
+					task.delay(mapped.delaySec, function()
+						if not fastMode then
+							triggerSfxLayer(mapped, catLayer.assetId, worldPos)
+						end
+					end)
+				else
+					triggerSfxLayer(mapped, catLayer.assetId, worldPos)
 				end
-			end)
-		else
-			triggerSfxLayer(layer, fallbackId)
+			end
 		end
 	end
 end
@@ -235,7 +313,8 @@ VfxController.playFoley = playFoley
 
 -- Enable automatic fake-wall occlusion & cave reverb when supported
 pcall(function()
-	(SoundService :: any).AcousticSimulationEnabled = true
+	local soundSvcAny: any = SoundService
+	soundSvcAny.AcousticSimulationEnabled = true
 end)
 
 -- 2026 HapticEffect Waveform Helper (pcall-guarded for desktop/mobile/gamepad compatibility)
@@ -315,13 +394,13 @@ local function triggerImpactFrame()
 		impactCC.Enabled = true
 		task.wait(0.045)
 		impactCC.Contrast = 1.15
-		impactCC.TintColor = Color3.fromRGB(205, 226, 255)
+		impactCC.TintColor = Color3.fromRGB(205, 212, 217)
 		task.wait(0.03)
 		impactCC.Enabled = false
 	end)
 end
 
--- Zoan Power Bomb (comboStep >= 5) crisp 0.14s screen-edge claw/paw slash vignette (zero persistent glow)
+-- Beast Power Bomb (comboStep >= 5) crisp 0.14s screen-edge claw/paw slash vignette (zero persistent glow)
 local slashOverlayGui: ScreenGui? = nil
 local slashBars: { Frame } = {}
 local slashToken = 0
@@ -357,7 +436,7 @@ local function ensureSlashOverlay(): boolean
 		bar.Position = sp.pos
 		bar.Size = UDim2.new(0.0, 0, 0, sp.h)
 		bar.Rotation = sp.rot
-		bar.BackgroundColor3 = if idx == 2 then Color3.fromRGB(255, 242, 204) else Color3.fromRGB(255, 198, 92)
+		bar.BackgroundColor3 = if idx == 2 then Color3.fromRGB(217, 212, 198) else Color3.fromRGB(217, 186, 92)
 		bar.BackgroundTransparency = 1
 		bar.BorderSizePixel = 0
 		bar.Visible = false
@@ -367,7 +446,7 @@ local function ensureSlashOverlay(): boolean
 	return true
 end
 
-local function triggerZoanClawVignette(accentColor: Color3?)
+local function triggerBeastClawVignette(accentColor: Color3?)
 	if fastMode then return end
 	if not ensureSlashOverlay() then return end
 
@@ -386,7 +465,7 @@ local function triggerZoanClawVignette(accentColor: Color3?)
 
 	for i, bar in ipairs(slashBars) do
 		bar.Visible = true
-		bar.BackgroundColor3 = if i == 2 then Color3.new(1, 1, 1) else (accentColor or Color3.fromRGB(255, 198, 92))
+		bar.BackgroundColor3 = if i == 2 then Color3.fromRGB(217, 217, 217) else (accentColor or Color3.fromRGB(217, 186, 92))
 		bar.BackgroundTransparency = 0.08
 		bar.Position = startPos[i]
 		bar.Size = UDim2.new(0.08, 0, 0, if i == 2 then 8 else 5)
@@ -488,7 +567,100 @@ if not vfxFolder then
 	vfxFolder = f
 end
 
--- Cached pcall-guarded EditableMesh 12-segment beveled shockwave ring (8GB-RAM primitive fallback)
+-- Helper: populate EditableMesh via BatchAdd(Enum.MeshAttribute.Vertex/Face, ...) with per-vertex fallback,
+-- then freeze via AssetService:CreateDataModelContentAsync(em) + em:Destroy() to free editable RAM.
+local function freezeMeshGeometry(verts: { Vector3 }, tris: { { number } }): BasePart?
+	local ok, mp = pcall(function()
+		local createFn = (AssetService :: any).CreateEditableMesh
+		local createMeshPartFn = (AssetService :: any).CreateMeshPartAsync
+		if type(createFn) ~= "function" or type(createMeshPartFn) ~= "function" then
+			return nil
+		end
+		local em = (AssetService :: any):CreateEditableMesh()
+		if not em then return nil end
+
+		local vertIds: { any } = {}
+		local vOk, vRes = pcall(function()
+			local batchFn = em.BatchAdd
+			local attrEnum = (Enum :: any).MeshAttribute
+			if type(batchFn) == "function" and attrEnum and attrEnum.Vertex then
+				return batchFn(em, attrEnum.Vertex, verts)
+			end
+			return nil
+		end)
+		if vOk and type(vRes) == "table" and #vRes == #verts then
+			vertIds = vRes
+		else
+			for i = 1, #verts do
+				vertIds[i] = em:AddVertex(verts[i])
+			end
+		end
+
+		local faceTuples: { { any } } = table.create(#tris)
+		for i = 1, #tris do
+			local tri = tris[i]
+			faceTuples[i] = { vertIds[tri[1]], vertIds[tri[2]], vertIds[tri[3]] }
+		end
+		local fOk, fRes = pcall(function()
+			local batchFn = em.BatchAdd
+			local attrEnum = (Enum :: any).MeshAttribute
+			if type(batchFn) == "function" and attrEnum and attrEnum.Face then
+				return batchFn(em, attrEnum.Face, faceTuples)
+			end
+			return nil
+		end)
+		if not (fOk and type(fRes) == "table" and #fRes == #faceTuples) then
+			for i = 1, #faceTuples do
+				local ft = faceTuples[i]
+				em:AddTriangle(ft[1], ft[2], ft[3])
+			end
+		end
+
+		local contentObj: any = nil
+		local freezeOk, frozen = pcall(function()
+			local freezeFn = (AssetService :: any).CreateDataModelContentAsync
+			if type(freezeFn) == "function" then
+				return freezeFn(AssetService, em)
+			end
+			return nil
+		end)
+		if freezeOk and frozen ~= nil then
+			contentObj = frozen
+		end
+		if contentObj == nil then
+			local cOk, cRes = pcall(function()
+				local contentLib = (Content :: any)
+				if type(contentLib) == "table" and type(contentLib.fromObject) == "function" then
+					return contentLib.fromObject(em)
+				end
+				return nil
+			end)
+			if cOk and cRes ~= nil then
+				contentObj = cRes
+			end
+		end
+
+		local built: any = nil
+		if contentObj ~= nil then
+			local bOk, res = pcall(function()
+				return (AssetService :: any):CreateMeshPartAsync(contentObj)
+			end)
+			if bOk and res and res:IsA("BasePart") then
+				built = res
+			end
+		end
+		pcall(function()
+			em:Destroy()
+		end)
+		return built
+	end)
+	if ok and mp ~= nil then
+		return mp
+	end
+	return nil
+end
+
+-- Cached pcall-guarded BatchAdd EditableMesh 12-segment beveled shockwave ring (8GB-RAM primitive fallback)
 local cachedShockwaveRingTemplate: BasePart? = nil
 local shockwaveRingAttempted = false
 
@@ -497,47 +669,138 @@ local function getShockwaveRingTemplate(): BasePart?
 		return cachedShockwaveRingTemplate
 	end
 	shockwaveRingAttempted = true
-	local ok, mp = pcall(function()
-		local createFn = (AssetService :: any).CreateEditableMesh
-		local createMeshPartFn = (AssetService :: any).CreateMeshPartAsync
-		local contentLib = (Content :: any)
-		if type(createFn) ~= "function" or type(createMeshPartFn) ~= "function" or type(contentLib) ~= "table" or type(contentLib.fromObject) ~= "function" then
-			return nil
-		end
-		local em = (AssetService :: any):CreateEditableMesh()
-		if not em then return nil end
-		local segs = 12
-		local innerR = 0.36
-		local outerR = 0.50
-		local halfH = 0.08
-		local innerTop: { any } = {}
-		local outerTop: { any } = {}
-		local outerBot: { any } = {}
-		for i = 1, segs do
-			local a = ((i - 1) / segs) * math.pi * 2
-			local ca = math.cos(a)
-			local sa = math.sin(a)
-			innerTop[i] = em:AddVertex(Vector3.new(ca * innerR, halfH, sa * innerR))
-			outerTop[i] = em:AddVertex(Vector3.new(ca * outerR, halfH * 0.45, sa * outerR))
-			outerBot[i] = em:AddVertex(Vector3.new(ca * outerR, -halfH, sa * outerR))
-		end
-		for i = 1, segs do
-			local nxt = (i % segs) + 1
-			em:AddTriangle(innerTop[i], outerTop[i], outerTop[nxt])
-			em:AddTriangle(innerTop[i], outerTop[nxt], innerTop[nxt])
-			em:AddTriangle(outerTop[i], outerBot[i], outerBot[nxt])
-			em:AddTriangle(outerTop[i], outerBot[nxt], outerTop[nxt])
-		end
-		local built = (AssetService :: any):CreateMeshPartAsync(contentLib.fromObject(em))
-		if built and built:IsA("BasePart") then
-			return built
-		end
-		return nil
-	end)
-	if ok and mp ~= nil then
-		cachedShockwaveRingTemplate = mp
+	local segs = 12
+	local innerR = 0.36
+	local outerR = 0.50
+	local halfH = 0.08
+	local verts: { Vector3 } = {}
+	local tris: { { number } } = {}
+	for i = 1, segs do
+		local a = ((i - 1) / segs) * math.pi * 2
+		local ca = math.cos(a)
+		local sa = math.sin(a)
+		table.insert(verts, Vector3.new(ca * innerR, halfH, sa * innerR))
+		table.insert(verts, Vector3.new(ca * outerR, halfH * 0.45, sa * outerR))
+		table.insert(verts, Vector3.new(ca * outerR, -halfH, sa * outerR))
 	end
+	for i = 1, segs do
+		local nxt = (i % segs) + 1
+		local i0 = (i - 1) * 3 + 1
+		local n0 = (nxt - 1) * 3 + 1
+		table.insert(tris, { i0, i0 + 1, n0 + 1 })
+		table.insert(tris, { i0, n0 + 1, n0 })
+		table.insert(tris, { i0 + 1, i0 + 2, n0 + 2 })
+		table.insert(tris, { i0 + 1, n0 + 2, n0 + 1 })
+	end
+	cachedShockwaveRingTemplate = freezeMeshGeometry(verts, tris)
 	return cachedShockwaveRingTemplate
+end
+
+-- Cached faceted / 6-ribbed botanical Spirit Herb pod mesh (linear vertical ribs)
+local cachedHerbPodTemplate: BasePart? = nil
+local herbPodAttempted = false
+
+local function getFacetedHerbPodTemplate(): BasePart?
+	if herbPodAttempted then
+		return cachedHerbPodTemplate
+	end
+	herbPodAttempted = true
+	local ribs = 6
+	local verts: { Vector3 } = {
+		Vector3.new(0, 0.72, 0),  -- crown apex (1)
+		Vector3.new(0, -0.68, 0), -- base stem tip (2)
+	}
+	-- Upper, mid-ribbed, and lower linear vertical rings (zero helical twist)
+	for i = 1, ribs do
+		local a = ((i - 1) / ribs) * math.pi * 2
+		local ca = math.cos(a)
+		local sa = math.sin(a)
+		table.insert(verts, Vector3.new(ca * 0.34, 0.34, sa * 0.34))
+		table.insert(verts, Vector3.new(ca * 0.48, 0.0, sa * 0.48))
+		table.insert(verts, Vector3.new(ca * 0.32, -0.34, sa * 0.32))
+	end
+	local tris: { { number } } = {}
+	for i = 1, ribs do
+		local nxt = (i % ribs) + 1
+		local bi = 2 + (i - 1) * 3
+		local bn = 2 + (nxt - 1) * 3
+		table.insert(tris, { 1, bi + 1, bn + 1 })
+		table.insert(tris, { bi + 1, bi + 2, bn + 2 })
+		table.insert(tris, { bi + 1, bn + 2, bn + 1 })
+		table.insert(tris, { bi + 2, bi + 3, bn + 3 })
+		table.insert(tris, { bi + 2, bn + 3, bn + 2 })
+		table.insert(tris, { bi + 3, 2, bn + 3 })
+	end
+	cachedHerbPodTemplate = freezeMeshGeometry(verts, tris)
+	return cachedHerbPodTemplate
+end
+
+function VfxController.buildFacetedHerbPod(parent: Instance, primaryColor: Color3, accentColor: Color3?): Model
+	local podModel = Instance.new("Model")
+	podModel.Name = "FacetedSpiritHerbPod"
+	local safeCol = Color3.fromRGB(
+		math.clamp(math.floor(primaryColor.R * 255), 16, 217),
+		math.clamp(math.floor(primaryColor.G * 255), 16, 217),
+		math.clamp(math.floor(primaryColor.B * 255), 16, 217)
+	)
+	local ribCol = if accentColor
+		then Color3.fromRGB(
+			math.clamp(math.floor(accentColor.R * 255), 16, 217),
+			math.clamp(math.floor(accentColor.G * 255), 16, 217),
+			math.clamp(math.floor(accentColor.B * 255), 16, 217)
+		)
+		else safeCol
+
+	local tmpl = getFacetedHerbPodTemplate()
+	local body: BasePart
+	if tmpl ~= nil then
+		body = tmpl:Clone()
+		body.Name = "HerbPodCore"
+		body.Size = Vector3.new(1.3, 1.8, 1.3)
+	else
+		-- Crisp faceted beveled hexagonal primitive fallback (linear botanical ribs)
+		local p = Instance.new("Part")
+		p.Name = "HerbPodCore"
+		p.Shape = Enum.PartType.Block
+		p.Size = Vector3.new(1.05, 1.45, 1.05)
+		body = p
+	end
+	body.Color = safeCol
+	body.Material = Enum.Material.SmoothPlastic
+	body.Anchored = true
+	body.CanCollide = false
+	body.CastShadow = false
+	CollectionService:AddTag(body, "PbrHeroHerbPod")
+	body.Parent = podModel
+	podModel.PrimaryPart = body
+
+	-- Linear botanical ribs + calyx leaf cap
+	for r = 1, 3 do
+		local rib = Instance.new("Part")
+		rib.Name = "HerbPodRib_" .. tostring(r)
+		rib.Size = Vector3.new(1.18, 0.22, 0.22)
+		rib.Color = ribCol
+		rib.Material = Enum.Material.LeafyGrass
+		rib.Anchored = true
+		rib.CanCollide = false
+		rib.CastShadow = false
+		rib.CFrame = CFrame.Angles(0, math.rad((r - 1) * 60), 0)
+		rib.Parent = podModel
+	end
+
+	local stem = Instance.new("Part")
+	stem.Name = "HerbPodStem"
+	stem.Size = Vector3.new(0.20, 0.55, 0.20)
+	stem.Color = Color3.fromRGB(78, 108, 62)
+	stem.Material = Enum.Material.WoodPlanks
+	stem.Anchored = true
+	stem.CanCollide = false
+	stem.CastShadow = false
+	stem.CFrame = CFrame.new(0, 1.0, 0)
+	stem.Parent = podModel
+
+	podModel.Parent = parent
+	return podModel
 end
 
 function VfxController.hasEditableRingMesh(): boolean
@@ -617,12 +880,12 @@ local function createPool(name: string, count: number, shape: Enum.PartType, mat
 	return { entries = entries, cursor = 1, capacity = count }
 end
 
-local ringPool = createPool("Ring", 40, Enum.PartType.Cylinder, Enum.Material.Neon)
-local orbPool = createPool("Orb", 30, Enum.PartType.Ball, Enum.Material.Neon)
-local lightningPool = createPool("LightningSeg", 40, Enum.PartType.Block, Enum.Material.Neon)
+local ringPool = createPool("Ring", 40, Enum.PartType.Cylinder, Enum.Material.Glass)
+local orbPool = createPool("Orb", 30, Enum.PartType.Ball, Enum.Material.Glass)
+local lightningPool = createPool("LightningSeg", 40, Enum.PartType.Block, Enum.Material.SmoothPlastic)
 local rockPool = createPool("CraterRock", 24, Enum.PartType.Block, Enum.Material.Slate) -- BasePart-safe (NEVER Rock!)
-local slashArcPool = createPool("SlashArc", 20, Enum.PartType.Block, Enum.Material.Neon)
-local beamPool = createPool("BeamPart", 16, Enum.PartType.Block, Enum.Material.Neon)
+local slashArcPool = createPool("SlashArc", 20, Enum.PartType.Block, Enum.Material.Glass)
+local beamPool = createPool("BeamPart", 16, Enum.PartType.Block, Enum.Material.SmoothPlastic)
 local damagePool = createPool("DmgAnchor", 16, Enum.PartType.Block, Enum.Material.SmoothPlastic, true)
 
 local function acquirePoolEntry(pool: PartPool): (PoolEntry, number)
@@ -728,7 +991,7 @@ local function spawnLightningSegments(origin: Vector3, targetPos: Vector3, color
 		local len = math.max(0.2, (b - a).Magnitude)
 		local entry, token = acquirePoolEntry(lightningPool)
 		local seg = entry.part
-		seg.Color = if i % 2 == 0 then Color3.new(1, 1, 1) else color
+		seg.Color = if i % 2 == 0 then Color3.fromRGB(217, 217, 217) else color
 		seg.Transparency = 0.05
 		seg.Size = Vector3.new(0.24, 0.24, len)
 		seg.CFrame = CFrame.lookAt(a:Lerp(b, 0.5), b)
@@ -841,7 +1104,7 @@ function VfxController.setFastMode(enabled: boolean)
 end
 
 -- =========================================================================
--- 5. OBSERVATION HAKI (INSTINCT) SHIMMER — STRICT <= 8 NEAREST FAKEWALL CAP
+-- 5. FORESIGHT SHIMMER — STRICT <= 8 NEAREST FAKEWALL CAP
 -- =========================================================================
 local fakeWallHighlights: { [BasePart]: Highlight } = {}
 local fakeWallOrigTransparency: { [BasePart]: number } = {}
@@ -861,11 +1124,11 @@ local function clearFakeWallEntry(part: BasePart)
 	end
 end
 
-function VfxController.updateFakeWallShimmer(instinctActive: boolean)
+function VfxController.updateFakeWallShimmer(foresightActive: boolean)
 	local char = Players.LocalPlayer and Players.LocalPlayer.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 
-	if not instinctActive or not hrp then
+	if not foresightActive or not hrp then
 		for part in pairs(fakeWallHighlights) do
 			clearFakeWallEntry(part)
 		end
@@ -919,8 +1182,8 @@ function VfxController.updateFakeWallShimmer(instinctActive: boolean)
 			local hl = Instance.new("Highlight")
 			hl.Name = "TarosFakeWallShimmer"
 			hl.FillTransparency = 0.85
-			hl.FillColor = Color3.fromRGB(110, 232, 255)
-			hl.OutlineColor = Color3.fromRGB(110, 232, 255)
+			hl.FillColor = Color3.fromRGB(110, 206, 217)
+			hl.OutlineColor = Color3.fromRGB(110, 206, 217)
 			hl.OutlineTransparency = 0.1
 			hl.DepthMode = Enum.HighlightDepthMode.Occluded
 			hl.Parent = inst
@@ -942,7 +1205,7 @@ function VfxController.handleFeedback(payload: any)
 		spawnDamageNumber(payload.position, tonumber(payload.amount) or 0, payload.isCrit == true, payload.label)
 
 	elseif kind == "MeleeSwing" and typeof(payload.position) == "Vector3" then
-		local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(235, 210, 140)
+		local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(217, 198, 136)
 		local step = tonumber(payload.comboStep) or 1
 		local rad = if step >= 5 then 8.0 else 4.2
 		spawnSlashArc(payload.position, col, step)
@@ -952,9 +1215,9 @@ function VfxController.handleFeedback(payload: any)
 			playHaptic("PowerBomb")
 			triggerHitstop(0.055)
 			triggerImpactFrame()
-			triggerZoanClawVignette(col)
+			triggerBeastClawVignette(col)
 			addCameraShake(0.55, 0.22)
-			spawnRing(payload.position, 2.0, 14.5, Color3.fromRGB(255, 198, 72), 0.42)
+			spawnRing(payload.position, 2.0, 14.5, Color3.fromRGB(217, 186, 72), 0.42)
 		else
 			playFoley("SlashWhoosh", payload.position)
 			playHaptic("LightHit")
@@ -962,11 +1225,11 @@ function VfxController.handleFeedback(payload: any)
 
 	elseif kind == "TelegraphCue" and typeof(payload.position) == "Vector3" then
 		local isUnblockable = (payload.telegraphCue == "Unblockable")
-		local col = if typeof(payload.color) == "Color3" then payload.color elseif isUnblockable then Color3.fromRGB(255, 46, 58) else Color3.fromRGB(255, 224, 96)
+		local col = if typeof(payload.color) == "Color3" then payload.color elseif isUnblockable then Color3.fromRGB(217, 46, 58) else Color3.fromRGB(217, 198, 92)
 		spawnOrbBurst(payload.position, 0.8, if isUnblockable then 4.5 else 3.2, col, 0.25)
 
 	elseif kind == "ParryStance" and typeof(payload.position) == "Vector3" then
-		spawnRing(payload.position, 2.5, 4.8, Color3.fromRGB(255, 224, 96), 0.35)
+		spawnRing(payload.position, 2.5, 4.8, Color3.fromRGB(217, 198, 92), 0.35)
 
 	elseif kind == "ParryFlash" and typeof(payload.position) == "Vector3" then
 		playFoley("ParryClang", payload.position)
@@ -974,15 +1237,15 @@ function VfxController.handleFeedback(payload: any)
 		triggerHitstop(0.06)
 		triggerImpactFrame()
 		addCameraShake(0.65, 0.25)
-		spawnOrbBurst(payload.position, 2.0, 12.0, Color3.fromRGB(255, 232, 112), 0.38)
-		spawnRing(payload.position, 2.0, 14.0, Color3.fromRGB(255, 206, 72), 0.42)
+		spawnOrbBurst(payload.position, 2.0, 12.0, Color3.fromRGB(217, 206, 108), 0.38)
+		spawnRing(payload.position, 2.0, 14.0, Color3.fromRGB(217, 186, 72), 0.42)
 
 	elseif kind == "DodgeFlash" and typeof(payload.position) == "Vector3" then
 		playFoley("DodgeWhoosh", payload.position)
-		spawnOrbBurst(payload.position, 1.5, 6.5, Color3.fromRGB(98, 232, 255), 0.28)
+		spawnOrbBurst(payload.position, 1.5, 6.5, Color3.fromRGB(98, 206, 217), 0.28)
 
 	elseif kind == "ImpactBurst" and typeof(payload.position) == "Vector3" then
-		local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(255, 96, 48)
+		local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(217, 96, 48)
 		local rad = tonumber(payload.radius) or 10
 		playHaptic("HeavyImpact")
 		spawnRing(payload.position, 2.0, rad, col, 0.36)
@@ -991,7 +1254,7 @@ function VfxController.handleFeedback(payload: any)
 		end
 
 	elseif kind == "PathwaySkill" and typeof(payload.targetPos) == "Vector3" then
-		local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(168, 112, 255)
+		local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(168, 112, 214)
 		local key = payload.skillKey
 		local rad = tonumber(payload.radius) or 10
 		local origin: Vector3? = if typeof(payload.origin) == "Vector3" then payload.origin else nil
@@ -1064,7 +1327,7 @@ function VfxController.handleFeedback(payload: any)
 			local cf = CFrame.lookAt(origin + delta * 0.5, payload.targetPos)
 
 			spawnBeamBlock(cf, Vector3.new(2.2, 2.2, dist), Vector3.new(0.4, 0.4, dist), col, 0.25, 0.34)
-			spawnBeamBlock(cf, Vector3.new(0.85, 0.85, dist), Vector3.new(0.15, 0.15, dist), Color3.new(1, 1, 1), 0.1, 0.28)
+			spawnBeamBlock(cf, Vector3.new(0.85, 0.85, dist), Vector3.new(0.15, 0.15, dist), Color3.fromRGB(217, 217, 217), 0.1, 0.28)
 			spawnLightningSegments(origin, payload.targetPos, col, 4)
 			spawnOrbBurst(payload.targetPos, 2.0, rad * 1.15, col, 0.38)
 
@@ -1092,7 +1355,7 @@ function VfxController.handleFeedback(payload: any)
 			spawnRing(payload.targetPos, 1.8, rad, col, 0.36)
 			if not fastMode then
 				task.delay(0.06, function()
-					spawnRing(payload.targetPos, 2.2, rad * 1.25, Color3.new(1, 1, 1), 0.34)
+					spawnRing(payload.targetPos, 2.2, rad * 1.25, Color3.fromRGB(217, 217, 217), 0.34)
 				end)
 			end
 			spawnOrbBurst(payload.targetPos, 2.0, rad * 1.2, col, 0.38, 0.55)
@@ -1119,7 +1382,7 @@ function VfxController.handleFeedback(payload: any)
 				payload.targetPos + Vector3.new(0, 15, 0),
 				rad * 0.14,
 				rad * 0.55,
-				Color3.new(1, 1, 1),
+				Color3.fromRGB(217, 217, 217),
 				0.55,
 				CFrame.Angles(0, 0, math.rad(90)),
 				0.15,
@@ -1129,7 +1392,7 @@ function VfxController.handleFeedback(payload: any)
 
 			spawnRing(payload.targetPos, 2.5, rad * 1.2, col, 0.6)
 			if not fastMode then
-				spawnRing(payload.targetPos + Vector3.new(0, 4, 0), 2.5, rad * 1.3, Color3.new(1, 1, 1), 0.55, CFrame.Angles(math.rad(16), 0, math.rad(78)))
+				spawnRing(payload.targetPos + Vector3.new(0, 4, 0), 2.5, rad * 1.3, Color3.fromRGB(217, 217, 217), 0.55, CFrame.Angles(math.rad(16), 0, math.rad(78)))
 			end
 			spawnCraterRocks(payload.targetPos, rad * 0.72, 8)
 		end
@@ -1138,21 +1401,21 @@ function VfxController.handleFeedback(payload: any)
 		playFoley("CannonBlast")
 		if typeof(payload.position) == "Vector3" then
 			addCameraShake(0.35, 0.16)
-			spawnOrbBurst(payload.position, 1.5, 8.5, Color3.fromRGB(255, 168, 72), 0.30)
-			spawnRing(payload.position, 1.5, 10.5, Color3.fromRGB(255, 118, 48), 0.36)
+			spawnOrbBurst(payload.position, 1.5, 8.5, Color3.fromRGB(217, 168, 72), 0.30)
+			spawnRing(payload.position, 1.5, 10.5, Color3.fromRGB(217, 118, 48), 0.36)
 		end
 
 	elseif kind == "GrappleWinch" then
 		playFoley("GrappleWinch")
 
-	elseif kind == "GeppoPop" then
-		playFoley("GeppoPop")
+	elseif kind == "AirStepPop" then
+		playFoley("AirStepPop")
 
-	elseif kind == "HakiHum" then
-		playFoley("HakiHum")
+	elseif kind == "AuraHum" then
+		playFoley("AuraHum")
 
 	elseif kind == "PotionAscension" then
-		playFoley("HakiHum", if typeof(payload.position) == "Vector3" then payload.position else nil)
+		playFoley("AuraHum", if typeof(payload.position) == "Vector3" then payload.position else nil)
 		playHaptic("HeavyImpact")
 		if typeof(payload.position) == "Vector3" then
 			local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(217, 184, 92)
@@ -1201,7 +1464,7 @@ function VfxController.handleFeedback(payload: any)
 				lbl.Font = Enum.Font.GothamBlack
 				lbl.TextSize = 12
 				lbl.TextStrokeTransparency = 1
-				lbl.TextColor3 = Color3.fromRGB(240, 212, 112)
+				lbl.TextColor3 = Color3.fromRGB(217, 206, 112)
 				lbl.Text = string.format("[SHINMEI SEAL: %.1fs]", dur)
 				lbl.Parent = bb
 				local st = Instance.new("UIStroke")
@@ -1245,15 +1508,15 @@ function VfxController.handleFeedback(payload: any)
 
 	elseif kind == "ShinmeiChronosDome" then
 		local pos = if typeof(payload.position) == "Vector3" then payload.position else nil
-		playFoley("HakiHum", pos)
+		playFoley("AuraHum", pos)
 		if pos then
 			spawnOrbBurst(pos, 8.0, math.min(180, (tonumber(payload.radius) or 350) * 0.45), Color3.fromRGB(217, 206, 174), 1.2, 0.82)
 			spawnRing(pos, 4.0, math.min(200, (tonumber(payload.radius) or 350) * 0.5), Color3.fromRGB(192, 168, 96), 1.1)
 		end
 
-	elseif kind == "GrayFogCathedral" then
+	elseif kind == "StarlightCathedral" then
 		local pos = if typeof(payload.position) == "Vector3" then payload.position else nil
-		playFoley("HakiHum", pos)
+		playFoley("AuraHum", pos)
 		if pos then
 			spawnOrbBurst(pos, 6.0, 86, Color3.fromRGB(143, 123, 168), 1.1, 0.78)
 			spawnRing(pos, 3.0, 96, Color3.fromRGB(217, 206, 174), 1.2)
@@ -1304,6 +1567,71 @@ function VfxController.handleWeatherSync(payload: any, fogBlurResist: number?)
 			end
 		end)
 	end
+end
+
+local VFX_PULSE_KINDS: { [number]: string } = {
+	[1] = "MeleeSwing",
+	[2] = "ParryFlash",
+	[3] = "DodgeFlash",
+	[4] = "ImpactBurst",
+	[5] = "DamageNumber",
+	[6] = "CannonBlast",
+	[7] = "AirStepPop",
+	[8] = "AuraHum",
+	[9] = "TelegraphCue",
+	[10] = "StarlightCathedral",
+}
+
+-- Compact binary decoder for VfxPulseUnreliable (< 64B, 16..20 byte layout):
+--   [0]      u8  kindCode (1..10)
+--   [1]      u8  flags (bit 0 = isCrit / shockwave / unblockable)
+--   [2..3]   u16 amountOrRadius
+--   [4..15]  f32 x, y, z
+--   [16..18] u8  r, g, b (optional, clamped <= 217)
+--   [19]     u8  comboStep (optional)
+function VfxController.handleVfxPulseBuffer(buf: buffer): boolean
+	if typeof(buf) ~= "buffer" then
+		return false
+	end
+	local len = buffer.len(buf)
+	if len < 16 then
+		return false
+	end
+	local kindCode = buffer.readu8(buf, 0)
+	local kind = VFX_PULSE_KINDS[kindCode]
+	if not kind then
+		return false
+	end
+	local flags = buffer.readu8(buf, 1)
+	local flag0 = bit32.band(flags, 1) == 1
+	local mag = buffer.readu16(buf, 2)
+	local px = buffer.readf32(buf, 4)
+	local py = buffer.readf32(buf, 8)
+	local pz = buffer.readf32(buf, 12)
+	local pos = Vector3.new(px, py, pz)
+
+	local col: Color3? = nil
+	if len >= 19 then
+		local r = math.clamp(buffer.readu8(buf, 16), 0, 217)
+		local g = math.clamp(buffer.readu8(buf, 17), 0, 217)
+		local b = math.clamp(buffer.readu8(buf, 18), 0, 217)
+		col = Color3.fromRGB(r, g, b)
+	end
+	local comboStep = if len >= 20 then math.max(1, buffer.readu8(buf, 19)) else 1
+
+	local payload: { [string]: any } = {
+		kind = kind,
+		position = pos,
+		color = col,
+		radius = mag,
+		amount = mag,
+		isCrit = flag0,
+		shockwave = flag0,
+		comboStep = comboStep,
+		telegraphCue = if flag0 then "Unblockable" else "Blockable",
+	}
+	VfxController.handleFeedback(payload)
+	return true
 end
 
 return VfxController

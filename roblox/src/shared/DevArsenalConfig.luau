@@ -1,13 +1,13 @@
 --!strict
 -- Developer-Exclusive Arsenal Configuration (Leaf module: zero internal requires).
--- NEVER merge SHINMEI_FRUIT_DEF or GRAY_FOG_PATHWAY_DEF into DevilFruitRegistry or PathwayRegistry public pools.
+-- NEVER merge SHINMEI_FRUIT_DEF or SKY_CROWN_PATHWAY_DEF into SpiritHerbRegistry or PathwayRegistry public pools.
 
 export type DevFlags = {
 	m1OneShot: boolean,
 	zeroCooldown: boolean,
 	simulatePlayerCooldowns: boolean,
 	infiniteEnergy: boolean,
-	seq0Suppression: boolean,
+	rank0Suppression: boolean,
 	flightPhase: boolean,
 	flightSpeed: number,
 }
@@ -15,12 +15,12 @@ export type DevFlags = {
 local DevArsenalConfig = {}
 
 DevArsenalConfig.SHINMEI_FRUIT_ID = "DevFruit_Shinmei"
-DevArsenalConfig.GRAY_FOG_PATHWAY_ID = "DevPathway_GrayFogPillar"
+DevArsenalConfig.SKY_CROWN_PATHWAY_ID = "DevPathway_SkyCrown"
 DevArsenalConfig.SHINMEI_TITLE_ID = "t_admin_shinmei"
 
 DevArsenalConfig.TRUE_STUN_DURATION_SEC = 30.0
 DevArsenalConfig.KICK_WITNESS_DELAY_SEC = 0.45
-DevArsenalConfig.SEQ0_PASSIVE_MULT = 2.0
+DevArsenalConfig.RANK0_PASSIVE_MULT = 2.0
 
 DevArsenalConfig.ERASURE_RANGE = 320
 DevArsenalConfig.ERASURE_HOLD_RADIUS = 65
@@ -63,28 +63,28 @@ DevArsenalConfig.SHINMEI_FRUIT_DEF = {
 	},
 }
 
-DevArsenalConfig.GRAY_FOG_PATHWAY_DEF = {
-	id = DevArsenalConfig.GRAY_FOG_PATHWAY_ID,
+DevArsenalConfig.SKY_CROWN_PATHWAY_DEF = {
+	id = DevArsenalConfig.SKY_CROWN_PATHWAY_ID,
 	number = 31,
-	name = "Pillar of the Gray Fog",
+	name = "Crown of the Sky",
 	developerOnly = true,
-	sequence = 0,
+	rank = 0,
 	mastery = 600,
 	hex = { "#D9CEAE", "#8F7BA8" },
 	primaryColor = Color3.fromRGB(217, 206, 174),
 	accentColor = Color3.fromRGB(143, 123, 168),
-	passive = "Sequence 0 True Deity — 2.00x Passive/M1 scaling & Decree of the Pillar.",
+	passive = "Rank 0 True Sovereign — 2.00x Passive/M1 scaling & Sky Crown Decree.",
 	m1Mod = {
-		name = "Decree of the Pillar",
-		desc = "Silver-gray fog & starlight coating (+100% posture-break or toggleable instant-execute M1s).",
+		name = "Sky Crown Decree",
+		desc = "Silver mist & starlight coating (+100% posture-break or toggleable instant-execute M1s).",
 	},
 	moves = {
-		Z = "Decree of Termination",
+		Z = "Sky Crown Verdict",
 		X = "Concealment Tarot Seal",
-		C = "Sefirah Rift Eviction",
-		V = "Pillar's Restoration",
-		F = "Historical Void Step",
-		G = "Throne Above the Gray Fog",
+		C = "Starlight Rift Eviction",
+		V = "Crown's Restoration",
+		F = "Astral Void Step",
+		G = "Throne Above the Clouds",
 	},
 }
 
@@ -93,11 +93,11 @@ function DevArsenalConfig.isDeveloperFruit(id: string?): boolean
 end
 
 function DevArsenalConfig.isDeveloperPathway(id: string?): boolean
-	return id == DevArsenalConfig.GRAY_FOG_PATHWAY_ID
+	return id == DevArsenalConfig.SKY_CROWN_PATHWAY_ID
 end
 
 function DevArsenalConfig.isDeveloperId(id: string?): boolean
-	return id == DevArsenalConfig.SHINMEI_FRUIT_ID or id == DevArsenalConfig.GRAY_FOG_PATHWAY_ID
+	return id == DevArsenalConfig.SHINMEI_FRUIT_ID or id == DevArsenalConfig.SKY_CROWN_PATHWAY_ID
 end
 
 function DevArsenalConfig.createDefaultDevFlags(): DevFlags
@@ -106,7 +106,7 @@ function DevArsenalConfig.createDefaultDevFlags(): DevFlags
 		zeroCooldown = true,
 		simulatePlayerCooldowns = false,
 		infiniteEnergy = false,
-		seq0Suppression = false,
+		rank0Suppression = false,
 		flightPhase = false,
 		flightSpeed = DevArsenalConfig.FLIGHT_SPEED_DEFAULT,
 	}
@@ -126,7 +126,7 @@ function DevArsenalConfig.sanitizeDevFlags(raw: any): DevFlags
 		def.simulatePlayerCooldowns = not def.zeroCooldown
 	end
 	def.infiniteEnergy = raw.infiniteEnergy == true
-	def.seq0Suppression = raw.seq0Suppression == true
+	def.rank0Suppression = raw.rank0Suppression == true
 	def.flightPhase = raw.flightPhase == true
 	if typeof(raw.flightSpeed) == "number" and raw.flightSpeed == raw.flightSpeed then
 		def.flightSpeed = math.clamp(math.floor(raw.flightSpeed), DevArsenalConfig.FLIGHT_SPEED_MIN, DevArsenalConfig.FLIGHT_SPEED_MAX)

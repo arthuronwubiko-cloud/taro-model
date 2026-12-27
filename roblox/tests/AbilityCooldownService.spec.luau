@@ -287,13 +287,19 @@ check(not okEarly and rsnEarly == "OnCooldown" and math.abs(remEarly - 0.1) < 1e
 virtualServerTime = 1006.6
 check(AbilityCooldownService.canStart(normPlr, uidZ) == true, "Skill ready at 5.1s/5.0s")
 
--- FlightChannel stays InUse until toggle-off
+-- FlightChannel stays InUse while airborne (< MAX_IN_USE_LOCK_SEC=12.0s failsafe), then auto-expires
 local uidF = CooldownConfig.forSlotSkill(2, "light", "F")
 check(AbilityCooldownService.beginUse(normPlr, uidF) == true, "FlightChannel acquires InUseLock")
-virtualServerTime += 12.0
-check(AbilityCooldownService.isInUse(normPlr, uidF) == true, "FlightChannel stays InUse while airborne")
+virtualServerTime += 11.5
+check(AbilityCooldownService.isInUse(normPlr, uidF) == true, "FlightChannel stays InUse while airborne (< 12s failsafe)")
 local flightEnd = AbilityCooldownService.commitPostUse(normPlr, uidF, 10.0)
 check(math.abs(flightEnd - (virtualServerTime + 10.0)) < 1e-6, "FlightChannel commits 10s CD on toggle-off")
+
+-- Stuck InUseLock auto-expires at MAX_IN_USE_LOCK_SEC (12.0s)
+local uidStuck = CooldownConfig.forSlotSkill(2, "light", "C")
+check(AbilityCooldownService.beginUse(normPlr, uidStuck) == true, "Stuck lock acquires InUseLock")
+virtualServerTime += 12.1
+check(AbilityCooldownService.isInUse(normPlr, uidStuck) == false, "MAX_IN_USE_LOCK_SEC (12.0s) failsafe clears stuck InUseLock")
 
 -- Pre-hitbox interrupt grace: min(1.5, 0.25 * effCd)
 local uidG = CooldownConfig.forSlotSkill(4, "seer_of_fog", "G")

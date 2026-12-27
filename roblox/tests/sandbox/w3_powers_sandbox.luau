@@ -359,6 +359,7 @@ makeInstance = function(className: string, name: string?)
 		Transparency = 0,
 		Value = 1,
 		HipHeight = 2.0,
+		Destroying = makeSignal(),
 	}, InstanceMT)
 	if className == "ProximityPrompt" then
 		inst.Triggered = makeSignal()
@@ -473,7 +474,7 @@ env.game = {
 -- Wire virtual module tree pointing to live src/shared/* and src/server/*
 local SharedFolder = makeInstance("Folder", "Shared")
 SharedFolder.Parent = mockReplicatedStorage
-local FruitsFolder = makeInstance("Folder", "Fruits")
+local FruitsFolder = makeInstance("Folder", "Herbs")
 FruitsFolder.Parent = SharedFolder
 local PathwaysFolder = makeInstance("Folder", "Pathways")
 PathwaysFolder.Parent = SharedFolder
@@ -511,17 +512,19 @@ local sharedModules = {
 	"PbrPalette",
 	"PotionRegistry",
 	"GamepadComfortConfig",
-	"ProfileSchema_v2",
+	"ProfileSchema",
 	"QuestAndAlchemyTypes",
 	"QuestGiverAtlas",
 	"RaceRegistry",
+	"RemoteSanitizer",
+	"BinaryPacketCodec",
+	"LegacyIdMigrationService",
 	"Remotes",
-	"SealedArtifactRegistry",
-	"SealedRelicRegistry",
+	"BoundRelicRegistry",
 	"SeaWeatherConfig",
 	"SecretOrderConfig",
 	"StatConfig",
-	"TingenHarborGrapple",
+	"HarborGrappleConfig",
 	"TitleRegistry",
 	"WaveMath",
 	"WeaponsCatalog",
@@ -531,8 +534,8 @@ for _, name in ipairs(sharedModules) do
 end
 
 -- Fruits modules
-for _, name in ipairs({ "DevilFruitTypes", "Fruits_Common_Uncommon", "Fruits_Rare", "Fruits_Legendary_Mythical", "DevilFruitRegistry" }) do
-	registerModule(FruitsFolder, name, "../../src/shared/Fruits/" .. name)
+for _, name in ipairs({ "SpiritHerbTypes", "Herbs_Common_Uncommon", "Herbs_Rare", "Herbs_Legendary_Mythical", "SpiritHerbRegistry" }) do
+	registerModule(FruitsFolder, name, "../../src/shared/Herbs/" .. name)
 end
 
 -- Pathways modules
@@ -546,17 +549,17 @@ for _, name in ipairs({
 	"AdminWhitelist",
 	"TelemetryService",
 	"LoadoutExclusivityService",
-	"WildFruitTreeService",
+	"WildHerbTreeService",
 	"TradingService",
 	"PresenceSuppressionService",
-	"ZoanRigBuilder",
+	"BeastRigBuilder",
 	"AllyService",
 	"TitleService",
 }) do
 	registerModule(ServerFolder, name, "../../src/server/" .. name)
 end
 
--- Mock lightweight WorldBuilder stub for WildFruitTreeService (avoids building the entire 20-island 3D world)
+-- Mock lightweight WorldBuilder stub for WildHerbTreeService (avoids building the entire 20-island 3D world)
 local mockWorldBuilderModule = makeInstance("ModuleScript", "WorldBuilder")
 mockWorldBuilderModule.__mockReturn = {
 	FRUIT_SPAWN_TREES = {
@@ -602,22 +605,22 @@ env.require = function(target: any)
 end
 
 -- Load live modules!
-local DevilFruitTypes = require(FruitsFolder:WaitForChild("DevilFruitTypes"))
-local DevilFruitRegistry = require(FruitsFolder:WaitForChild("DevilFruitRegistry"))
+local SpiritHerbTypes = require(FruitsFolder:WaitForChild("SpiritHerbTypes"))
+local SpiritHerbRegistry = require(FruitsFolder:WaitForChild("SpiritHerbRegistry"))
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 local PathwaySanctumConfig = require(SharedFolder:WaitForChild("PathwaySanctumConfig"))
 local MasteryConfig = require(SharedFolder:WaitForChild("MasteryConfig"))
 local RaceRegistry = require(SharedFolder:WaitForChild("RaceRegistry"))
 local AccessoriesAndPassives = require(SharedFolder:WaitForChild("AccessoriesAndPassives"))
-local ProfileSchema_v2 = require(SharedFolder:WaitForChild("ProfileSchema_v2"))
+local ProfileSchema = require(SharedFolder:WaitForChild("ProfileSchema"))
 local Remotes = require(SharedFolder:WaitForChild("Remotes"))
 
 local LoadoutExclusivityService = require(ServerFolder:WaitForChild("LoadoutExclusivityService"))
-local WildFruitTreeService = require(ServerFolder:WaitForChild("WildFruitTreeService"))
+local WildHerbTreeService = require(ServerFolder:WaitForChild("WildHerbTreeService"))
 local TradingService = require(ServerFolder:WaitForChild("TradingService"))
 local AllyService = require(ServerFolder:WaitForChild("AllyService"))
 local PresenceSuppressionService = require(ServerFolder:WaitForChild("PresenceSuppressionService"))
-local ZoanRigBuilder = require(ServerFolder:WaitForChild("ZoanRigBuilder"))
+local BeastRigBuilder = require(ServerFolder:WaitForChild("BeastRigBuilder"))
 
 -- Helper to create a mock R15 Player + Character
 local nextUid = 1001
@@ -670,16 +673,16 @@ end
 section("1. LoadoutExclusivityService (1-Fruit, 1-Pathway, Dark Yami, Archiving)")
 
 local exProfile: any = {
-	activeDevilFruitId = nil,
-	ownedPermFruits = { light = true, dark = true },
-	fruitStorageBag = { fire = 2, dark = 1 },
+	activeHerbId = nil,
+	ownedPermHerbs = { light = true, dark = true },
+	herbStorageBag = { flame = 2, dark = 1 },
 	activePathwayId = nil,
-	pathwaySequence = nil,
+	pathwayRank = nil,
 	demigodUnlocked = false,
 	masteryArchive = {},
 	archivedPathways = {},
 	moveProficiency = {},
-	seq7DigestionPct = 0,
+	rank7MasteryPct = 0,
 }
 local exRt: any = {
 	activeHotbarSlot = 1,
@@ -689,25 +692,25 @@ local exRt: any = {
 }
 
 -- Consume physical fire fruit
-local ok1, _ = LoadoutExclusivityService.consumePhysicalFruit(exProfile, exRt, "fire")
-check(ok1 and exProfile.activeDevilFruitId == "fire", "consumePhysicalFruit('fire') equips fire")
-check(exProfile.fruitStorageBag.fire == 1, "consumePhysicalFruit decrements fruitStorageBag from 2 to 1")
-check(exProfile.masteryArchive["fruit:fire"] == 1, "consumePhysicalFruit initializes masteryArchive['fruit:fire'] == 1")
+local ok1, _ = LoadoutExclusivityService.consumePhysicalHerb(exProfile, exRt, "flame")
+check(ok1 and exProfile.activeHerbId == "flame", "consumePhysicalHerb('fire') equips fire")
+check(exProfile.herbStorageBag.flame == 1, "consumePhysicalHerb decrements herbStorageBag from 2 to 1")
+check(exProfile.masteryArchive["herb:flame"] == 1, "consumePhysicalHerb initializes masteryArchive['herb:flame'] == 1")
 
 -- Advance fire mastery, then consume Dark Yami (#70) — MUST strictly replace fire (NO dual-fruit exception!)
-exProfile.masteryArchive["fruit:fire"] = 145
-local okDark, _ = LoadoutExclusivityService.consumePhysicalFruit(exProfile, exRt, "dark")
-check(okDark and exProfile.activeDevilFruitId == "dark", "Dark Yami (#70) strictly replaces activeDevilFruitId (no 2-fruit exception)")
-check(exProfile.fruitStorageBag.dark == nil, "Last physical dark fruit removed from fruitStorageBag")
-check(exProfile.masteryArchive["fruit:fire"] == 145, "Previous fruit ('fire') Mastery 145 preserved in masteryArchive")
+exProfile.masteryArchive["herb:flame"] = 145
+local okDark, _ = LoadoutExclusivityService.consumePhysicalHerb(exProfile, exRt, "dark")
+check(okDark and exProfile.activeHerbId == "dark", "Dark Yami (#70) strictly replaces activeHerbId (no 2-fruit exception)")
+check(exProfile.herbStorageBag.dark == nil, "Last physical dark fruit removed from herbStorageBag")
+check(exProfile.masteryArchive["herb:flame"] == 145, "Previous fruit ('fire') Mastery 145 preserved in masteryArchive")
 
 -- Combat tag blocks fruit & pathway switching
 LoadoutExclusivityService.tagCombat(exRt)
 check(LoadoutExclusivityService.isInCombat(exRt), "tagCombat activates combat tag")
-local okCombatFruit, _ = LoadoutExclusivityService.consumePhysicalFruit(exProfile, exRt, "fire")
-check(not okCombatFruit, "Combat tag blocks consumePhysicalFruit")
-local okCombatPerm, _ = LoadoutExclusivityService.equipPermanentFruit(exProfile, exRt, "light")
-check(not okCombatPerm, "Combat tag blocks equipPermanentFruit")
+local okCombatFruit, _ = LoadoutExclusivityService.consumePhysicalHerb(exProfile, exRt, "flame")
+check(not okCombatFruit, "Combat tag blocks consumePhysicalHerb")
+local okCombatPerm, _ = LoadoutExclusivityService.equipPermanentHerb(exProfile, exRt, "light")
+check(not okCombatPerm, "Combat tag blocks equipPermanentHerb")
 local okCombatPath, _ = LoadoutExclusivityService.setActivePathway(exProfile, exRt, "seer_of_fog")
 check(not okCombatPath, "Combat tag blocks setActivePathway")
 
@@ -716,49 +719,49 @@ simClock += 16
 check(not LoadoutExclusivityService.isInCombat(exRt), "Combat tag expires after 15s")
 
 -- Permanent fruit swap + 10s cooldown + ownership check
-local okUnowned, _ = LoadoutExclusivityService.equipPermanentFruit(exProfile, exRt, "magma")
-check(not okUnowned, "equipPermanentFruit rejects unowned permanent fruit")
-local okPerm1, _ = LoadoutExclusivityService.equipPermanentFruit(exProfile, exRt, "light")
-check(okPerm1 and exProfile.activeDevilFruitId == "light", "equipPermanentFruit('light') succeeds out of combat")
-local okPermCd, _ = LoadoutExclusivityService.equipPermanentFruit(exProfile, exRt, "dark")
-check(not okPermCd, "equipPermanentFruit enforces 10s swap cooldown")
+local okUnowned, _ = LoadoutExclusivityService.equipPermanentHerb(exProfile, exRt, "magma")
+check(not okUnowned, "equipPermanentHerb rejects unowned permanent fruit")
+local okPerm1, _ = LoadoutExclusivityService.equipPermanentHerb(exProfile, exRt, "light")
+check(okPerm1 and exProfile.activeHerbId == "light", "equipPermanentHerb('light') succeeds out of combat")
+local okPermCd, _ = LoadoutExclusivityService.equipPermanentHerb(exProfile, exRt, "dark")
+check(not okPermCd, "equipPermanentHerb enforces 10s swap cooldown")
 simClock += 11
-local okPerm2, _ = LoadoutExclusivityService.equipPermanentFruit(exProfile, exRt, "dark")
-check(okPerm2 and exProfile.activeDevilFruitId == "dark", "equipPermanentFruit succeeds after 10s cooldown")
+local okPerm2, _ = LoadoutExclusivityService.equipPermanentHerb(exProfile, exRt, "dark")
+check(okPerm2 and exProfile.activeHerbId == "dark", "equipPermanentHerb succeeds after 10s cooldown")
 
 -- Fruit Eraser preserves Mastery Archive
 exProfile.masteryArchive["fruit:dark"] = 180
-local okEraseF, _ = LoadoutExclusivityService.eraseDevilFruit(exProfile)
-check(okEraseF and exProfile.activeDevilFruitId == nil, "eraseDevilFruit clears activeDevilFruitId")
-check(exProfile.masteryArchive["fruit:dark"] == 180, "eraseDevilFruit preserves dark Mastery 180")
-local okEraseF2, _ = LoadoutExclusivityService.eraseDevilFruit(exProfile)
-check(not okEraseF2, "eraseDevilFruit returns false when no active fruit")
+local okEraseF, _ = LoadoutExclusivityService.eraseSpiritHerb(exProfile)
+check(okEraseF and exProfile.activeHerbId == nil, "eraseSpiritHerb clears activeHerbId")
+check(exProfile.masteryArchive["fruit:dark"] == 180, "eraseSpiritHerb preserves dark Mastery 180")
+local okEraseF2, _ = LoadoutExclusivityService.eraseSpiritHerb(exProfile)
+check(not okEraseF2, "eraseSpiritHerb returns false when no active fruit")
 
 -- Single-Pathway Exclusivity & Full Archiving/Restore
 local okP1, _ = LoadoutExclusivityService.setActivePathway(exProfile, exRt, "seer_of_fog")
-check(okP1 and exProfile.activePathwayId == "seer_of_fog" and exProfile.pathwaySequence == 9, "New Pathway begins at Sequence 9")
-exProfile.pathwaySequence = 7
+check(okP1 and exProfile.activePathwayId == "seer_of_fog" and exProfile.pathwayRank == 9, "New Pathway begins at Sequence 9")
+exProfile.pathwayRank = 7
 exProfile.masteryArchive["pathway:seer_of_fog"] = 140
-exProfile.seq7DigestionPct = 78
+exProfile.rank7MasteryPct = 78
 exProfile.moveProficiency["pathway:seer_of_fog:Z"] = 65
 
 local okP2, _ = LoadoutExclusivityService.setActivePathway(exProfile, exRt, "chronos_weaver")
-check(okP2 and exProfile.activePathwayId == "chronos_weaver" and exProfile.pathwaySequence == 9, "Switching Pathway overwrites active slot and starts new Pathway at Seq 9")
-check(exProfile.seq7DigestionPct == 0, "New Pathway resets seq7DigestionPct to 0")
-check(exProfile.archivedPathways["seer_of_fog"] ~= nil and exProfile.archivedPathways["seer_of_fog"].sequence == 7, "Old Pathway archived with Seq 7")
+check(okP2 and exProfile.activePathwayId == "chronos_weaver" and exProfile.pathwayRank == 9, "Switching Pathway overwrites active slot and starts new Pathway at Seq 9")
+check(exProfile.rank7MasteryPct == 0, "New Pathway resets rank7MasteryPct to 0")
+check(exProfile.archivedPathways["seer_of_fog"] ~= nil and exProfile.archivedPathways["seer_of_fog"].rank == 7, "Old Pathway archived with Seq 7")
 check(exProfile.archivedPathways["seer_of_fog"].masteryLevel == 140, "Old Pathway archived with Mastery 140")
-check(exProfile.archivedPathways["seer_of_fog"].digestionProgress == 78, "Old Pathway archived with 78% digestion")
+check(exProfile.archivedPathways["seer_of_fog"].masteryTuningProgress == 78, "Old Pathway archived with 78% digestion")
 
 -- Restore archived Pathway
 local okPRestore, _ = LoadoutExclusivityService.setActivePathway(exProfile, exRt, "seer_of_fog")
-check(okPRestore and exProfile.pathwaySequence == 7, "Restoring archived Pathway restores Sequence 7")
+check(okPRestore and exProfile.pathwayRank == 7, "Restoring archived Pathway restores Sequence 7")
 check(exProfile.masteryArchive["pathway:seer_of_fog"] == 140, "Restoring archived Pathway restores Mastery 140")
-check(exProfile.seq7DigestionPct == 78, "Restoring archived Pathway restores 78% digestion")
+check(exProfile.rank7MasteryPct == 78, "Restoring archived Pathway restores 78% digestion")
 check(exProfile.moveProficiency["pathway:seer_of_fog:Z"] == 65, "Restoring archived Pathway restores moveProficiency")
 
 -- Erase Pathway
 local okEraseP, _ = LoadoutExclusivityService.erasePathway(exProfile)
-check(okEraseP and exProfile.activePathwayId == nil and exProfile.pathwaySequence == nil, "erasePathway returns player to UnawakenedMortal while archiving progress")
+check(okEraseP and exProfile.activePathwayId == nil and exProfile.pathwayRank == nil, "erasePathway returns player to UnawakenedMortal while archiving progress")
 
 -- 4-slot hotbar isolation & channel lock
 check(LoadoutExclusivityService.selectHotbarSlot(exRt, 4) and exRt.activeHotbarSlot == 4, "selectHotbarSlot(4) valid")
@@ -771,10 +774,10 @@ check(LoadoutExclusivityService.selectHotbarSlot(exRt, 2) and exRt.activeHotbarS
 -- =========================================================================
 -- SUITE 2: All 108 Playable + 5 Preview = 113 Devil Fruits, Logias, Zoans, Stock & Domain Sure-Hits
 -- =========================================================================
-section("2. DevilFruitRegistry (108+5=113 Fruits, 21 Zoans, 11 Logias, Domain Sure-Hits, 4h Stock)")
+section("2. SpiritHerbRegistry (108+5=113 Fruits, 21 Zoans, 11 Logias, Domain Sure-Hits, 4h Stock)")
 
-check(#DevilFruitRegistry.ALL == 113, "Total Devil Fruits == 113 (108 playable + 5 Sea-2 previews)", tostring(#DevilFruitRegistry.ALL))
-check(#DevilFruitRegistry.PLAYABLE == 108, "Playable Devil Fruits == 108", tostring(#DevilFruitRegistry.PLAYABLE))
+check(#SpiritHerbRegistry.ALL == 113, "Total Devil Fruits == 113 (108 playable + 5 Sea-2 previews)", tostring(#SpiritHerbRegistry.ALL))
+check(#SpiritHerbRegistry.PLAYABLE == 108, "Playable Devil Fruits == 108", tostring(#SpiritHerbRegistry.PLAYABLE))
 
 local previewCount = 0
 local zoanPlayable = 0
@@ -787,7 +790,7 @@ local archetypesSeen: { [string]: boolean } = {}
 local skillSpecOk = true
 local skillSpecErr = ""
 
-for _, f in ipairs(DevilFruitRegistry.ALL) do
+for _, f in ipairs(SpiritHerbRegistry.ALL) do
 	if seenIds[f.id] then
 		fruitSchemaOk = false
 		fruitSchemaErr = "Duplicate fruit id: " .. tostring(f.id)
@@ -796,8 +799,8 @@ for _, f in ipairs(DevilFruitRegistry.ALL) do
 	if f.secondSeaPreviewOnly then
 		previewCount += 1
 	else
-		if f.family == "Zoan" then zoanPlayable += 1
-		elseif f.family == "Logia" then logiaPlayable += 1
+		if f.family == "Beast" then zoanPlayable += 1
+		elseif f.family == "Elemental" then logiaPlayable += 1
 		elseif f.family == "Paramecia" then parameciaPlayable += 1 end
 	end
 	if not f.moves or not f.moves.m1Name or not f.moves.z or not f.moves.g or not f.moves.awakenedPreview then
@@ -810,7 +813,7 @@ for _, f in ipairs(DevilFruitRegistry.ALL) do
 	end
 	if not f.secondSeaPreviewOnly then
 		for _, key in ipairs({ "Z", "X", "C", "V", "F", "G" }) do
-			local spec = DevilFruitRegistry.getSkillSpec(f.id, key)
+			local spec = SpiritHerbRegistry.getSkillSpec(f.id, key)
 			if not spec or not isFinite(spec.energy) or spec.energy <= 0 or not isFinite(spec.cd) or spec.cd <= 0 or not isFinite(spec.dmgMult) then
 				skillSpecOk = false
 				skillSpecErr = string.format("Invalid SkillSpec for %s:%s", f.id, key)
@@ -844,31 +847,31 @@ end
 check(all10Arch, "All 10 SkillSpec archetypes are instantiated across playable fruits", missingArch)
 
 -- Domain Sure-Hits (door, scalpel, mirror)
-for _, fid in ipairs({ "door", "scalpel", "mirror" }) do
-	local fDef = DevilFruitRegistry.get(fid)
-	local fSpec = DevilFruitRegistry.getSkillSpec(fid, "F")
+for _, fid in ipairs({ "gate", "surge_field", "mirror" }) do
+	local fDef = SpiritHerbRegistry.get(fid)
+	local fSpec = SpiritHerbRegistry.getSkillSpec(fid, "F")
 	check(fDef ~= nil and fDef.mobility == "DomainTeleport", fid .. " has mobility == DomainTeleport")
 	check(fSpec ~= nil and fSpec.behavior == "SureHitTeleport" and fSpec.guardBreak == true, fid .. " [F] is guard-breaking SureHitTeleport")
 end
-local scalpelC = DevilFruitRegistry.getSkillSpec("scalpel", "C")
-check(scalpelC ~= nil and scalpelC.behavior == "ZoneDomain" and scalpelC.radius <= 120, "scalpel [C] is ZoneDomain (ROOM) with radius <= 120")
+local scalpelC = SpiritHerbRegistry.getSkillSpec("surge_field", "C")
+check(scalpelC ~= nil and scalpelC.behavior == "ZoneDomain" and scalpelC.radius <= 120, "surge_field [C] is ZoneDomain (ROOM) with radius <= 120")
 
 -- Low-HP flight floor
-local lightFull = DevilFruitRegistry.getEffectiveFlightSpeed("light", 1.0)
-local lightZero = DevilFruitRegistry.getEffectiveFlightSpeed("light", 0.0)
+local lightFull = SpiritHerbRegistry.getEffectiveFlightSpeed("light", 1.0)
+local lightZero = SpiritHerbRegistry.getEffectiveFlightSpeed("light", 0.0)
 check(lightFull > 0 and math.abs(lightZero - lightFull * 0.65) < 1e-6, "Low-HP flight floor == 0.65x baseSpeed", string.format("%.2f vs %.2f", lightZero, lightFull * 0.65))
-check(DevilFruitRegistry.getEffectiveFlightSpeed("gum", 1.0) == 0, "Non-flyer returns 0 flight speed")
+check(SpiritHerbRegistry.getEffectiveFlightSpeed("gum", 1.0) == 0, "Non-flyer returns 0 flight speed")
 
 -- Gacha weights sum to 100.0 & never rolls preview-only
-local wSum = DevilFruitTypes.GACHA_WEIGHTS.Common
-	+ DevilFruitTypes.GACHA_WEIGHTS.Uncommon
-	+ DevilFruitTypes.GACHA_WEIGHTS.Rare
-	+ DevilFruitTypes.GACHA_WEIGHTS.Legendary
-	+ DevilFruitTypes.GACHA_WEIGHTS.Mythical
+local wSum = SpiritHerbTypes.GACHA_WEIGHTS.Common
+	+ SpiritHerbTypes.GACHA_WEIGHTS.Uncommon
+	+ SpiritHerbTypes.GACHA_WEIGHTS.Rare
+	+ SpiritHerbTypes.GACHA_WEIGHTS.Legendary
+	+ SpiritHerbTypes.GACHA_WEIGHTS.Mythical
 check(math.abs(wSum - 100.0) < 1e-6, "Gacha rarity weights sum to 100.0%", tostring(wSum))
 local previewRolled = false
 for _ = 1, 1000 do
-	local r = DevilFruitRegistry.rollGacha()
+	local r = SpiritHerbRegistry.rollGacha()
 	if not r or r.secondSeaPreviewOnly then
 		previewRolled = true
 		break
@@ -878,7 +881,7 @@ check(not previewRolled, "1,000 Gacha rolls never return a Sea-2 preview fruit")
 
 -- 4h UTC Stock rotation
 local playableIds: { string } = {}
-for _, f in ipairs(DevilFruitRegistry.PLAYABLE) do
+for _, f in ipairs(SpiritHerbRegistry.PLAYABLE) do
 	table.insert(playableIds, f.id)
 end
 local stockT1, rem1 = AccessoriesAndPassives.getRotatingFruitStock(14400 * 100 + 1234, playableIds)
@@ -895,7 +898,7 @@ local stockValid = true
 local stockDiff = false
 local seenStock: { [string]: boolean } = {}
 for i, fid in ipairs(stockT1) do
-	local f = DevilFruitRegistry.get(fid)
+	local f = SpiritHerbRegistry.get(fid)
 	if not f or f.secondSeaPreviewOnly or seenStock[fid] then stockValid = false end
 	seenStock[fid] = true
 	if stockT2[i] ~= fid then stockDiff = true end
@@ -904,19 +907,19 @@ check(stockValid, "All 4h Stock entries are unique playable fruits")
 check(stockDiff, "4h Stock rotates on next 4-hour UTC window")
 
 -- Check Gacha Pity presence (spec audit check)
-local hasFruitGachaPity = (DevilFruitRegistry :: any).rollGachaWithPity ~= nil
-	or (DevilFruitRegistry :: any).GACHA_HARD_PITY ~= nil
-	or (ProfileSchema_v2.createDefaultHorizonFields() :: any).fruitGachaPity ~= nil
-note("Devil Fruit Gacha Pity API present in Registry/ProfileSchema_v2: " .. tostring(hasFruitGachaPity))
+local hasFruitGachaPity = (SpiritHerbRegistry :: any).rollGachaWithPity ~= nil
+	or (SpiritHerbRegistry :: any).GACHA_HARD_PITY ~= nil
+	or (ProfileSchema.createDefaultHorizonFields() :: any).fruitGachaPity ~= nil
+note("Devil Fruit Gacha Pity API present in Registry/ProfileSchema: " .. tostring(hasFruitGachaPity))
 
 -- =========================================================================
--- SUITE 3: ZoanRigBuilder (All 21 Zoans — EditableMesh + 8GB-RAM Nil Fallback + 11 Logias)
+-- SUITE 3: BeastRigBuilder (All 21 Zoans — EditableMesh + 8GB-RAM Nil Fallback + 11 Logias)
 -- =========================================================================
-section("3. ZoanRigBuilder (21 Zoans EditableMesh + Nil Fallback, 11 Logia Weapon Limbs)")
+section("3. BeastRigBuilder (21 Zoans EditableMesh + Nil Fallback, 11 Logia Weapon Limbs)")
 
 local zoanProfileCount = 0
-for _ in pairs(ZoanRigBuilder.ZOAN_PROFILES) do zoanProfileCount += 1 end
-check(zoanProfileCount == 21, "ZoanRigBuilder.ZOAN_PROFILES has all 21 core Zoans", tostring(zoanProfileCount))
+for _ in pairs(BeastRigBuilder.BEAST_PROFILES) do zoanProfileCount += 1 end
+check(zoanProfileCount == 21, "BeastRigBuilder.BEAST_PROFILES has all 21 core Zoans", tostring(zoanProfileCount))
 
 local zPlayer = makeMockPlayer("ZoanTester", makeVector3(0, 10, 0))
 local zChar = zPlayer.Character
@@ -924,11 +927,11 @@ local zChar = zPlayer.Character
 local all21Ok = true
 local all21Err = ""
 local sawEditableClone = false
-for _, f in ipairs(DevilFruitRegistry.PLAYABLE) do
-	if f.family == "Zoan" then
+for _, f in ipairs(SpiritHerbRegistry.PLAYABLE) do
+	if f.family == "Beast" then
 		for _, form in ipairs({ "Hybrid", "FullBeast" }) do
-			local applied = ZoanRigBuilder.applyTransformation(zChar, f.id, form :: any)
-			local overlay = zChar:FindFirstChild("TarosZoanOverlay")
+			local applied = BeastRigBuilder.applyTransformation(zChar, f.id, form :: any)
+			local overlay = zChar:FindFirstChild("TarosBeastOverlay")
 			local rad = zChar:GetAttribute("ServerHurtboxRadius")
 			local hgt = zChar:GetAttribute("ServerHurtboxHeight")
 			if not applied or not overlay then
@@ -968,21 +971,21 @@ check(all21Ok, "All 21 Zoans transform cleanly in Hybrid & FullBeast with capped
 check(editableMeshCalls >= 3 and editableMeshPartCalls >= 3 and sawEditableClone, "EditableMesh path builds & clones Horn/WingPlate/DorsalFin templates", string.format("em=%d mp=%d", editableMeshCalls, editableMeshPartCalls))
 
 -- Base restore check
-ZoanRigBuilder.applyTransformation(zChar, "buddha", "Base")
-check(zChar:FindFirstChild("TarosZoanOverlay") == nil, "Base form removes TarosZoanOverlay")
-check(zChar:GetAttribute("ZoanForm") == "Base" and zChar:GetAttribute("ServerHurtboxRadius") == 2.0, "Base form restores ZoanForm='Base' & ServerHurtboxRadius=2.0")
+BeastRigBuilder.applyTransformation(zChar, "golden_giant", "Base")
+check(zChar:FindFirstChild("TarosBeastOverlay") == nil, "Base form removes TarosBeastOverlay")
+check(zChar:GetAttribute("BeastForm") == "Base" and zChar:GetAttribute("ServerHurtboxRadius") == 2.0, "Base form restores BeastForm='Base' & ServerHurtboxRadius=2.0")
 
--- 8GB-RAM Nil-Budget Fallback Test: load a fresh instance of ZoanRigBuilder with CreateEditableMesh returning nil
+-- 8GB-RAM Nil-Budget Fallback Test: load a fresh instance of BeastRigBuilder with CreateEditableMesh returning nil
 editableMeshMode = "NilBudget"
-local freshZoanMod = makeInstance("ModuleScript", "ZoanRigBuilder_NilFallback")
-freshZoanMod.__path = "../../src/server/ZoanRigBuilder"
+local freshZoanMod = makeInstance("ModuleScript", "BeastRigBuilder_NilFallback")
+freshZoanMod.__path = "../../src/server/BeastRigBuilder"
 freshZoanMod.Parent = ServerFolder
-local ZoanRigBuilderFallback = require(freshZoanMod)
+local BeastRigBuilderFallback = require(freshZoanMod)
 local fbChar = makeMockPlayer("FallbackZoanTester", makeVector3(0, 10, 0)).Character
 local fbOk = true
-for _, fid in ipairs({ "azure_dragon", "phoenix", "allosaurus", "bison", "mammoth" }) do
-	local okApply = ZoanRigBuilderFallback.applyTransformation(fbChar, fid, "FullBeast")
-	local ov = fbChar:FindFirstChild("TarosZoanOverlay")
+for _, fid in ipairs({ "blue_dragon", "phoenix", "allosaurus", "bison", "mammoth" }) do
+	local okApply = BeastRigBuilderFallback.applyTransformation(fbChar, fid, "FullBeast")
+	local ov = fbChar:FindFirstChild("TarosBeastOverlay")
 	if not okApply or not ov or #ov:GetChildren() == 0 then
 		fbOk = false
 	end
@@ -999,12 +1002,12 @@ editableMeshMode = "Enabled"
 local logiaLimbOk = true
 local logiaLimbCount = 0
 local logiaNoWeaponLimb = 0
-for _, f in ipairs(DevilFruitRegistry.PLAYABLE) do
-	if f.family == "Logia" then
-		local appliedNoHaki = ZoanRigBuilder.applyLogiaWeaponLimb(zChar, f, false)
-		local appliedHaki = ZoanRigBuilder.applyLogiaWeaponLimb(zChar, f, true)
+for _, f in ipairs(SpiritHerbRegistry.PLAYABLE) do
+	if f.family == "Elemental" then
+		local appliedNoHaki = BeastRigBuilder.applyElementalWeaponLimb(zChar, f, false)
+		local appliedHaki = BeastRigBuilder.applyElementalWeaponLimb(zChar, f, true)
 		if f.m1Style == "LogiaSword" or f.m1Style == "LogiaSpear" or f.m1Style == "LogiaBigFist" then
-			if appliedNoHaki and appliedHaki and zChar:FindFirstChild("TarosLogiaWeaponLimb") ~= nil then
+			if appliedNoHaki and appliedHaki and zChar:FindFirstChild("TarosElementalWeaponLimb") ~= nil then
 				logiaLimbCount += 1
 			else
 				logiaLimbOk = false
@@ -1014,29 +1017,29 @@ for _, f in ipairs(DevilFruitRegistry.PLAYABLE) do
 		end
 	end
 end
-ZoanRigBuilder.clearLogiaWeaponLimb(zChar)
+BeastRigBuilder.clearElementalWeaponLimb(zChar)
 check(logiaLimbOk and (logiaLimbCount + logiaNoWeaponLimb) == 11, "All 11 Logias validated for LogiaWeaponLimb (normal + Buso Haki)", string.format("limb=%d nonLimb=%d", logiaLimbCount, logiaNoWeaponLimb))
-check(zChar:FindFirstChild("TarosLogiaWeaponLimb") == nil, "clearLogiaWeaponLimb removes TarosLogiaWeaponLimb")
+check(zChar:FindFirstChild("TarosElementalWeaponLimb") == nil, "clearElementalWeaponLimb removes TarosElementalWeaponLimb")
 
 -- =========================================================================
--- SUITE 4: WildFruitTreeService (3/day, Max 1 per FruitSpawnTree, 20m Despawn)
+-- SUITE 4: WildHerbTreeService (3/day, Max 1 per FruitSpawnTree, 20m Despawn)
 -- =========================================================================
-section("4. WildFruitTreeService (3/day cap, Max 1/tree, Claim & 20m Despawn)")
+section("4. WildHerbTreeService (3/day cap, Max 1/tree, Claim & 20m Despawn)")
 
 local claimedFruits = {}
 local currentDay = 1
-WildFruitTreeService.start(function() return currentDay end, function(plr, fDef)
+WildHerbTreeService.start(function() return currentDay end, function(plr, fDef)
 	table.insert(claimedFruits, { player = plr, fruit = fDef })
 end)
 
-local wildFolder = mockWorkspace:FindFirstChild("WildDevilFruits")
-check(wildFolder ~= nil and #wildFolder:GetChildren() == 1, "WildFruitTreeService.start spawns 1 initial wild fruit")
+local wildFolder = mockWorkspace:FindFirstChild("WildSpiritHerbs")
+check(wildFolder ~= nil and #wildFolder:GetChildren() == 1, "WildHerbTreeService.start spawns 1 initial wild fruit")
 
 -- Fill remaining 3 trees (4 trees total in mockWorldBuilder)
-check(WildFruitTreeService.spawnOne(function() end) == true, "spawnOne succeeds on tree 2/4")
-check(WildFruitTreeService.spawnOne(function() end) == true, "spawnOne succeeds on tree 3/4")
-check(WildFruitTreeService.spawnOne(function() end) == true, "spawnOne succeeds on tree 4/4")
-check(WildFruitTreeService.spawnOne(function() end) == false, "spawnOne refuses 5th fruit when all 4 trees occupied (strictly max 1 fruit per tree)")
+check(WildHerbTreeService.spawnOne(function() end) == true, "spawnOne succeeds on tree 2/4")
+check(WildHerbTreeService.spawnOne(function() end) == true, "spawnOne succeeds on tree 3/4")
+check(WildHerbTreeService.spawnOne(function() end) == true, "spawnOne succeeds on tree 4/4")
+check(WildHerbTreeService.spawnOne(function() end) == false, "spawnOne refuses 5th fruit when all 4 trees occupied (strictly max 1 fruit per tree)")
 
 -- Claim first fruit (double-trigger must only claim once)
 local firstModel = wildFolder:GetChildren()[1]
@@ -1050,13 +1053,13 @@ if firstPrompt then
 	firstPrompt.Triggered:Fire(zPlayer)
 end
 check(#claimedFruits == 1, "ProximityPrompt claim fires onClaim exactly once (double-claim guarded)")
-check(WildFruitTreeService.spawnOne(function() end) == true, "Claiming frees tree slot so next spawnOne succeeds")
+check(WildHerbTreeService.spawnOne(function() end) == true, "Claiming frees tree slot so next spawnOne succeeds")
 
 -- Full Moon boost path runs cleanly
 mockWorkspace:SetAttribute("IsFullMoon", true)
 flushDelays(1205) -- Despawn all unclaimed fruits after 1,200s
 check(#wildFolder:GetChildren() == 0, "Unclaimed wild fruits despawn cleanly after 1,200s (20 min)")
-check(WildFruitTreeService.spawnOne(function() end) == true, "Full Moon wild fruit spawn succeeds cleanly after despawn")
+check(WildHerbTreeService.spawnOne(function() end) == true, "Full Moon wild fruit spawn succeeds cleanly after despawn")
 mockWorkspace:SetAttribute("IsFullMoon", false)
 
 -- =========================================================================
@@ -1076,7 +1079,7 @@ local traderB = makeMockPlayer("TraderB", makeVector3(-5, 10, 0))
 local mockSessions: { [any]: any } = {
 	[traderA] = {
 		profile = {
-			fruitStorageBag = { fire = 2, dragon_fake = 0, gum = 1 },
+			herbStorageBag = { flame = 2, dragon_fake = 0, elastic = 1 },
 			unlockedTitles = {},
 			lastTradeId = nil,
 		},
@@ -1085,7 +1088,7 @@ local mockSessions: { [any]: any } = {
 	},
 	[traderB] = {
 		profile = {
-			fruitStorageBag = { ice = 2, spin = 1, magma = 1 },
+			herbStorageBag = { frost = 2, weight = 1, magma = 1 },
 			unlockedTitles = {},
 			lastTradeId = nil,
 		},
@@ -1150,23 +1153,23 @@ local syncAEmpty = lastSyncFor(traderA)
 check(syncAEmpty ~= nil and syncAEmpty.myReady == false and syncAEmpty.parityOk == false, "Empty (0, 0) trade rejected on ToggleReady")
 
 -- 5f. >40% parity cap rejected (fire vs kilo)
-local fireDef = DevilFruitRegistry.get("fire")
-local iceDef = DevilFruitRegistry.get("ice")
-local spinDef = DevilFruitRegistry.get("kilo")
-tradeActionEvent.OnServerEvent:Fire(traderA, { action = "SetOffer", items = { "fire" } })
-tradeActionEvent.OnServerEvent:Fire(traderB, { action = "SetOffer", items = { "kilo" } })
+local fireDef = SpiritHerbRegistry.get("flame")
+local iceDef = SpiritHerbRegistry.get("frost")
+local spinDef = SpiritHerbRegistry.get("weight")
+tradeActionEvent.OnServerEvent:Fire(traderA, { action = "SetOffer", items = { "flame" } })
+tradeActionEvent.OnServerEvent:Fire(traderB, { action = "SetOffer", items = { "weight" } })
 local syncAHighDelta = lastSyncFor(traderA)
 check(syncAHighDelta ~= nil and syncAHighDelta.parityOk == false and syncAHighDelta.parityRatio > 0.40, ">40% value parity delta rejected", string.format("fire=%d kilo=%d ratio=%.2f", fireDef.veritPrice, spinDef.veritPrice, syncAHighDelta and syncAHighDelta.parityRatio or -1))
 
 -- 5g. <=40% parity accepted (fire vs ice) + SetOffer resets Ready + Atomic Swap on 3s countdown
-tradeActionEvent.OnServerEvent:Fire(traderB, { action = "SetOffer", items = { "ice" } })
+tradeActionEvent.OnServerEvent:Fire(traderB, { action = "SetOffer", items = { "frost" } })
 local syncAValid = lastSyncFor(traderA)
 check(syncAValid ~= nil and syncAValid.parityOk == true and syncAValid.parityRatio <= 0.40, "<=40% value parity delta accepted (fire vs ice)", string.format("fire=%d ice=%d ratio=%.2f", fireDef.veritPrice, iceDef.veritPrice, syncAValid and syncAValid.parityRatio or -1))
 
 -- Ready A then edit offer -> Ready resets!
 tradeActionEvent.OnServerEvent:Fire(traderA, { action = "ToggleReady" })
 check(lastSyncFor(traderA).myReady == true, "TraderA ready set to true")
-tradeActionEvent.OnServerEvent:Fire(traderB, { action = "SetOffer", items = { "ice" } })
+tradeActionEvent.OnServerEvent:Fire(traderB, { action = "SetOffer", items = { "frost" } })
 check(lastSyncFor(traderA).myReady == false, "Editing offer immediately resets Ready state")
 
 -- Both Ready -> 3s countdown -> executeAtomicSwap
@@ -1174,8 +1177,8 @@ tradeActionEvent.OnServerEvent:Fire(traderA, { action = "ToggleReady" })
 tradeActionEvent.OnServerEvent:Fire(traderB, { action = "ToggleReady" })
 
 -- Because task.spawn + task.wait(1) runs synchronously in our mock task shim, executeAtomicSwap has completed!
-check(mockSessions[traderA].profile.fruitStorageBag.fire == 1 and mockSessions[traderA].profile.fruitStorageBag.ice == 1, "Atomic swap updates TraderA fruitStorageBag (fire 2->1, ice 0->1)")
-check(mockSessions[traderB].profile.fruitStorageBag.ice == 1 and mockSessions[traderB].profile.fruitStorageBag.fire == 1, "Atomic swap updates TraderB fruitStorageBag (ice 2->1, fire 0->1)")
+check(mockSessions[traderA].profile.herbStorageBag.flame == 1 and mockSessions[traderA].profile.herbStorageBag.frost == 1, "Atomic swap updates TraderA herbStorageBag (fire 2->1, ice 0->1)")
+check(mockSessions[traderB].profile.herbStorageBag.frost == 1 and mockSessions[traderB].profile.herbStorageBag.flame == 1, "Atomic swap updates TraderB herbStorageBag (ice 2->1, fire 0->1)")
 check(mockSessions[traderA].profile.lastTradeId ~= nil and mockSessions[traderA].profile.lastTradeId == mockSessions[traderB].profile.lastTradeId, "Both traders record identical shared lastTradeId")
 check((saveCalls[traderA] or 0) >= 1 and (saveCalls[traderB] or 0) >= 1, "Immediate savePlayer called on both traders after atomic swap")
 check(mockSessions[traderA].profile.unlockedTitles["t069"] == true and mockSessions[traderB].profile.unlockedTitles["t069"] == true, "Title #069 unlocked on both traders")
@@ -1201,12 +1204,12 @@ for i, p in ipairs(PathwayRegistry.ALL) do
 	if not PathwaySanctumConfig.PATHWAY_TO_FAMILY[p.id] then
 		missingFamily = missingFamily .. tostring(p.id) .. " "
 	end
-	if not p.sequences then
+	if not p.ranks then
 		pSchemaOk = false
 		pSchemaErr = "Missing sequences on " .. tostring(p.id)
 	else
 		for seq = 1, 9 do
-			if not p.sequences[seq] or not p.sequences[seq].title then
+			if not p.ranks[seq] or not p.ranks[seq].title then
 				pSchemaOk = false
 				pSchemaErr = string.format("Missing sequence %d on %s", seq, p.id)
 			end
@@ -1221,7 +1224,7 @@ for i, p in ipairs(PathwayRegistry.ALL) do
 		end
 	end
 	for _, fid in ipairs(p.synergyFruits or {}) do
-		if not DevilFruitRegistry.get(fid) then
+		if not SpiritHerbRegistry.get(fid) then
 			invalidSynFruit = invalidSynFruit .. string.format("%s->%s ", p.id, tostring(fid))
 		end
 	end
@@ -1231,9 +1234,9 @@ check(pSchemaOk, "All 30 Pathways have valid index 1..30 & complete Seq 9..1 lad
 check(missingFamily == "", "All 30 Pathways mapped in PathwaySanctumConfig.PATHWAY_TO_FAMILY", missingFamily)
 check(invalidDuo == "", "All duoPathways references resolve to valid Pathways", invalidDuo)
 if invalidSynFruit ~= "" then
-	note("Synergy fruit IDs not found in DevilFruitRegistry: " .. invalidSynFruit)
+	note("Synergy fruit IDs not found in SpiritHerbRegistry: " .. invalidSynFruit)
 end
-check(invalidSynFruit == "", "All synergyFruits references resolve to valid DevilFruitRegistry IDs", invalidSynFruit)
+check(invalidSynFruit == "", "All synergyFruits references resolve to valid SpiritHerbRegistry IDs", invalidSynFruit)
 check(m1ModCount == 30, "All 30 Pathways define m1Mod data tables", tostring(m1ModCount))
 
 -- Locked /grill-me intentional overrides
@@ -1243,21 +1246,21 @@ check(PathwaySanctumConfig.PATHWAY_REROLL_COST_TAROTS == 150, "Escalated Pathway
 check(PathwaySanctumConfig.ERASER_PHENOMENON_INDEX == 22, "Pathway Eraser == Phenomenon #22 (Day 2, locked override)")
 
 -- Per-Sea Ceilings: Sea 1 <=7/Mas 180, Sea 2 <=4/Mas 450, Sea 3 <=1/Mas 600
-check(MasteryConfig.getMasteryCap(1) == 180 and MasteryConfig.SEA_PLAYER_MIN_SEQ[1] == 7, "Sea 1 ceiling: Mas 180 / Seq 7")
-check(MasteryConfig.getMasteryCap(2) == 450 and MasteryConfig.SEA_PLAYER_MIN_SEQ[2] == 4, "Sea 2 ceiling: Mas 450 / Seq 4")
-check(MasteryConfig.getMasteryCap(3) == 600 and MasteryConfig.SEA_PLAYER_MIN_SEQ[3] == 1, "Sea 3 ceiling: Mas 600 / Seq 1")
+check(MasteryConfig.getMasteryCap(1) == 180 and MasteryConfig.SEA_PLAYER_MIN_RANK[1] == 7, "Sea 1 ceiling: Mas 180 / Seq 7")
+check(MasteryConfig.getMasteryCap(2) == 450 and MasteryConfig.SEA_PLAYER_MIN_RANK[2] == 4, "Sea 2 ceiling: Mas 450 / Seq 4")
+check(MasteryConfig.getMasteryCap(3) == 600 and MasteryConfig.SEA_PLAYER_MIN_RANK[3] == 1, "Sea 3 ceiling: Mas 600 / Seq 1")
 
--- PathwayRegistry.getSequenceFromMastery
-check(PathwayRegistry.getSequenceFromMastery(0, false, 1) == 9, "Sea 1 Mas 0 -> Seq 9")
-check(PathwayRegistry.getSequenceFromMastery(59, false, 1) == 9, "Sea 1 Mas 59 -> Seq 9")
-check(PathwayRegistry.getSequenceFromMastery(60, false, 1) == 8, "Sea 1 Mas 60 -> Seq 8")
-check(PathwayRegistry.getSequenceFromMastery(120, false, 1) == 7, "Sea 1 Mas 120 -> Seq 7")
-check(PathwayRegistry.getSequenceFromMastery(600, true, 1) == 7, "Sea 1 hard-capped at Seq 7 even at Mas 600 + demigodUnlocked")
-check(PathwayRegistry.getSequenceFromMastery(350, false, 2) == 5, "Sea 2 capped at Seq 5 without Demigod Ritual")
-check(PathwayRegistry.getSequenceFromMastery(350, true, 2) == 4, "Sea 2 reaches Seq 4 with Demigod Ritual")
-check(PathwayRegistry.getSequenceFromMastery(600, true, 2) == 4, "Sea 2 hard-capped at Seq 4")
-check(PathwayRegistry.getSequenceFromMastery(450, false, 3) == 5, "Sea 3 capped at Seq 5 without Demigod Ritual")
-check(PathwayRegistry.getSequenceFromMastery(450, true, 3) == 1, "Sea 3 reaches Seq 1 with Demigod Ritual")
+-- PathwayRegistry.getRankFromMastery
+check(PathwayRegistry.getRankFromMastery(0, false, 1) == 9, "Sea 1 Mas 0 -> Seq 9")
+check(PathwayRegistry.getRankFromMastery(59, false, 1) == 9, "Sea 1 Mas 59 -> Seq 9")
+check(PathwayRegistry.getRankFromMastery(60, false, 1) == 8, "Sea 1 Mas 60 -> Seq 8")
+check(PathwayRegistry.getRankFromMastery(120, false, 1) == 7, "Sea 1 Mas 120 -> Seq 7")
+check(PathwayRegistry.getRankFromMastery(600, true, 1) == 7, "Sea 1 hard-capped at Seq 7 even at Mas 600 + demigodUnlocked")
+check(PathwayRegistry.getRankFromMastery(350, false, 2) == 5, "Sea 2 capped at Seq 5 without Demigod Ritual")
+check(PathwayRegistry.getRankFromMastery(350, true, 2) == 4, "Sea 2 reaches Seq 4 with Demigod Ritual")
+check(PathwayRegistry.getRankFromMastery(600, true, 2) == 4, "Sea 2 hard-capped at Seq 4")
+check(PathwayRegistry.getRankFromMastery(450, false, 3) == 5, "Sea 3 capped at Seq 5 without Demigod Ritual")
+check(PathwayRegistry.getRankFromMastery(450, true, 3) == 1, "Sea 3 reaches Seq 1 with Demigod Ritual")
 
 -- =========================================================================
 -- SUITE 7: 135-Stud Presence Suppression vs Allies & Duo Resonance (+6%/+3%)
@@ -1273,10 +1276,10 @@ local pFarHigh = makeMockPlayer("FarSeq7", makeVector3(236, 10, 0))      -- 136 
 local pDiffPath = makeMockPlayer("DiffPathSeq7", makeVector3(20, 10, 0))
 
 local supSessions: { [any]: any } = {
-	[pRivalHigh] = { profile = { activePathwayId = "seer_of_fog", pathwaySequence = 7, activeArtifactId = nil } },
-	[pTargetLow] = { profile = { activePathwayId = "seer_of_fog", pathwaySequence = 9, activeArtifactId = nil } },
-	[pFarHigh] = { profile = { activePathwayId = "seer_of_fog", pathwaySequence = 7, activeArtifactId = nil } },
-	[pDiffPath] = { profile = { activePathwayId = "chronos_weaver", pathwaySequence = 7, activeArtifactId = nil } },
+	[pRivalHigh] = { profile = { activePathwayId = "seer_of_fog", pathwayRank = 7, activeRelicId = nil } },
+	[pTargetLow] = { profile = { activePathwayId = "seer_of_fog", pathwayRank = 9, activeRelicId = nil } },
+	[pFarHigh] = { profile = { activePathwayId = "seer_of_fog", pathwayRank = 7, activeRelicId = nil } },
+	[pDiffPath] = { profile = { activePathwayId = "chronos_weaver", pathwayRank = 7, activeRelicId = nil } },
 }
 
 -- 7a. Same-pathway rival at 100 studs (Gap 2) -> active, -15% speed, -22% posture regen
@@ -1285,10 +1288,10 @@ check(stGap2.active == true and stGap2.gap == 2, "Same-Pathway rival Seq 7 suppr
 check(math.abs(stGap2.speedPenalty - 0.15) < 1e-6 and math.abs(stGap2.postureRegenPenalty - 0.22) < 1e-6, "Gap 2 penalties == 0.15 speed / 0.22 postureRegen")
 
 -- 7b. Gap 1 (Seq 8 vs Seq 9) -> -10% speed, -15% posture regen
-supSessions[pRivalHigh].profile.pathwaySequence = 8
+supSessions[pRivalHigh].profile.pathwayRank = 8
 local stGap1 = PresenceSuppressionService.evaluateForPlayer(pTargetLow, supSessions)
 check(stGap1.active == true and stGap1.gap == 1 and math.abs(stGap1.speedPenalty - 0.10) < 1e-6 and math.abs(stGap1.postureRegenPenalty - 0.15) < 1e-6, "Gap 1 penalties == 0.10 speed / 0.15 postureRegen")
-supSessions[pRivalHigh].profile.pathwaySequence = 7
+supSessions[pRivalHigh].profile.pathwayRank = 7
 
 -- 7c. Range boundary: move rival to 136 studs -> 0% suppression
 pRivalHigh.Character:FindFirstChild("HumanoidRootPart").Position = makeVector3(236, 10, 0) -- 136 studs from TargetSeq9 at (100,10,0)
@@ -1338,7 +1341,7 @@ check(resFar.active == false and resFar.totalBonus == 0, "Mutual Ally at 185 stu
 -- =========================================================================
 -- SUITE 8: All 8 Races (150 Tarots, V1-V4 Schema) & Oklab Tri-Tag Resonance (+3%/+5%/+8%)
 -- =========================================================================
-section("8. RaceRegistry (8 Races, 150 Tarots, Oklab Tri-Tag +3%/+5%/+8%) & ProfileSchema_v2")
+section("8. RaceRegistry (8 Races, 150 Tarots, Oklab Tri-Tag +3%/+5%/+8%) & ProfileSchema")
 
 check(#RaceRegistry.ALL == 8, "Total Races == 8", tostring(#RaceRegistry.ALL))
 check(RaceRegistry.REROLL_TAROT_COST == 150, "Race Reroll cost == 150 Tarots", tostring(RaceRegistry.REROLL_TAROT_COST))
@@ -1387,14 +1390,14 @@ for _, r in ipairs(RaceRegistry.ALL) do
 end
 check(oklabOk, "Oklab Tri-Tag colors strictly clamped in [0.06, 0.85] across all 8 races x 6 families", oklabErr)
 
--- ProfileSchema_v2 raceVersion 1..4 sanitization
+-- ProfileSchema raceVersion 1..4 sanitization
 local rawProf = { raceVersion = 99 }
 local sanProf = {}
-ProfileSchema_v2.sanitizeHorizonFields(rawProf, sanProf)
-check(sanProf.raceVersion == 4, "ProfileSchema_v2 clamps raceVersion=99 to 4", tostring(sanProf.raceVersion))
+ProfileSchema.sanitizeHorizonFields(rawProf, sanProf)
+check(sanProf.raceVersion == 4, "ProfileSchema clamps raceVersion=99 to 4", tostring(sanProf.raceVersion))
 local sanProfLow = {}
-ProfileSchema_v2.sanitizeHorizonFields({ raceVersion = -2 }, sanProfLow)
-check(sanProfLow.raceVersion == 1, "ProfileSchema_v2 clamps raceVersion=-2 to 1", tostring(sanProfLow.raceVersion))
+ProfileSchema.sanitizeHorizonFields({ raceVersion = -2 }, sanProfLow)
+check(sanProfLow.raceVersion == 1, "ProfileSchema clamps raceVersion=-2 to 1", tostring(sanProfLow.raceVersion))
 
 -- =========================================================================
 -- SUMMARY

@@ -37,15 +37,15 @@ end
 local StatConfig = loadMod("StatConfig")
 local MobScalingFormula = loadMod("MobScalingFormula")
 local CombatConfig = loadMod("CombatConfig")
-local DevilFruitTypes = loadMod("DevilFruitTypes")
-local DevilFruitRegistry = loadMod("DevilFruitRegistry")
+local SpiritHerbTypes = loadMod("SpiritHerbTypes")
+local SpiritHerbRegistry = loadMod("SpiritHerbRegistry")
 local PathwayRegistry = loadMod("PathwayRegistry")
 local Islands = loadMod("Islands")
 local WaveMath = loadMod("WaveMath")
 local WeaponsCatalog = loadMod("WeaponsCatalog")
 local AccessoriesAndPassives = loadMod("AccessoriesAndPassives")
 local TitleRegistry = loadMod("TitleRegistry")
-local ProfileSchema_v2 = loadMod("ProfileSchema_v2")
+local ProfileSchema = loadMod("ProfileSchema")
 local TradingParity = loadMod("TradingParity")
 
 -- =========================================================================
@@ -126,8 +126,8 @@ for lv = 1, StatConfig.MAX_LEVEL do
 	if lv == 1 or lv == 250 or lv == 500 or lv == 1000 or lv == 1500 or lv == 1850 then
 		local pts = math.min(StatConfig.STAT_CAP, 1 + math.floor(lv * 1.3))
 		local alloc = {
-			Melee = pts, Defense = pts, Sword = pts, Gun = pts, DevilFruit = pts,
-			PathwaySpirituality = pts, HakiResonance = pts, TempoAgility = pts,
+			Melee = pts, Defense = pts, Sword = pts, Gun = pts, SpiritHerb = pts,
+			PathwaySpirituality = pts, AuraResonance = pts, TempoAgility = pts,
 			TenacityWillpower = pts, PrecisionFerocity = pts,
 		}
 		local d = StatConfig.computeDerived(alloc)
@@ -161,12 +161,12 @@ end
 check(mobFiniteOk, "Zero NaN/inf/negative across MobScalingFormula #1..#20")
 
 -- =========================================================================
--- 2. DevilFruitRegistry & Fruits_*
+-- 2. SpiritHerbRegistry & Fruits_*
 -- =========================================================================
-section("2. DevilFruitRegistry & Fruits_*")
+section("2. SpiritHerbRegistry & Fruits_*")
 
-local totalFruits = #DevilFruitRegistry.ALL
-local playableFruits = #DevilFruitRegistry.PLAYABLE
+local totalFruits = #SpiritHerbRegistry.ALL
+local playableFruits = #SpiritHerbRegistry.PLAYABLE
 local previewCount = totalFruits - playableFruits
 print(string.format("  [info] Total=%d | Playable=%d | Second-Sea Previews=%d", totalFruits, playableFruits, previewCount))
 check(playableFruits == 108, "Playable Devil Fruits == 108", tostring(playableFruits))
@@ -185,17 +185,17 @@ local firstBadSkill = ""
 local flightFloorOk = true
 local flightFloorDetail = ""
 
-for _, f in ipairs(DevilFruitRegistry.ALL) do
+for _, f in ipairs(SpiritHerbRegistry.ALL) do
 	local isPlayable = not f.secondSeaPreviewOnly
 	if seenFruitIds[f.id] then
 		dupFruitCount += 1
 	end
 	seenFruitIds[f.id] = true
-	if f.family == "Zoan" then
+	if f.family == "Beast" then
 		zoanCount += 1
 		if isPlayable then playableZoan += 1 end
 	end
-	if f.family == "Logia" then
+	if f.family == "Elemental" then
 		logiaCount += 1
 		if isPlayable then playableLogia += 1 end
 	end
@@ -207,11 +207,11 @@ for _, f in ipairs(DevilFruitRegistry.ALL) do
 		flightCount += 1
 		if isPlayable then playableFlight += 1 end
 		local base = f.flightSpeed or 130
-		local s0 = DevilFruitRegistry.getEffectiveFlightSpeed(f.id, 0)
-		local sHalf = DevilFruitRegistry.getEffectiveFlightSpeed(f.id, 0.5)
-		local s1 = DevilFruitRegistry.getEffectiveFlightSpeed(f.id, 1)
-		local sNeg = DevilFruitRegistry.getEffectiveFlightSpeed(f.id, -1)
-		local sOver = DevilFruitRegistry.getEffectiveFlightSpeed(f.id, 2)
+		local s0 = SpiritHerbRegistry.getEffectiveFlightSpeed(f.id, 0)
+		local sHalf = SpiritHerbRegistry.getEffectiveFlightSpeed(f.id, 0.5)
+		local s1 = SpiritHerbRegistry.getEffectiveFlightSpeed(f.id, 1)
+		local sNeg = SpiritHerbRegistry.getEffectiveFlightSpeed(f.id, -1)
+		local sOver = SpiritHerbRegistry.getEffectiveFlightSpeed(f.id, 2)
 		if math.abs(s0 - base * 0.65) > 1e-6 or math.abs(s1 - base) > 1e-6
 			or math.abs(sHalf - base * 0.825) > 1e-6
 			or math.abs(sNeg - s0) > 1e-6 or math.abs(sOver - s1) > 1e-6 then
@@ -220,7 +220,7 @@ for _, f in ipairs(DevilFruitRegistry.ALL) do
 		end
 	end
 	for _, k in ipairs(skillKeys) do
-		local spec = DevilFruitRegistry.getSkillSpec(f.id, k)
+		local spec = SpiritHerbRegistry.getSkillSpec(f.id, k)
 		if not spec or not isFinite(spec.energy) or spec.energy <= 0
 			or not isFinite(spec.cd) or spec.cd <= 0
 			or not isFinite(spec.dmgMult) or spec.dmgMult <= 0
@@ -241,7 +241,7 @@ check(playableZoan >= 21, "At least 21 playable Zoans present", string.format("p
 check(playableLogia >= 11, "At least 11 playable Logias present", string.format("playable=%d, total=%d", playableLogia, logiaCount))
 check(playableWaterWalker >= 5, "At least 5 playable Water-Walkers present", string.format("playable=%d, total=%d", playableWaterWalker, waterWalkerCount))
 check(badSkills == 0, "getSkillSpec valid for all 113 fruits x Z/X/C/V/F/G", tostring(badSkills) .. " bad (" .. firstBadSkill .. ")")
-check(DevilFruitTypes.LOW_HP_FLIGHT_FLOOR == 0.65, "LOW_HP_FLIGHT_FLOOR == 0.65", tostring(DevilFruitTypes.LOW_HP_FLIGHT_FLOOR))
+check(SpiritHerbTypes.LOW_HP_FLIGHT_FLOOR == 0.65, "LOW_HP_FLIGHT_FLOOR == 0.65", tostring(SpiritHerbTypes.LOW_HP_FLIGHT_FLOOR))
 check(flightFloorOk and flightCount > 0, "getEffectiveFlightSpeed low-HP floor 0.65 across all Flyers", flightFloorDetail)
 
 -- =========================================================================
@@ -290,14 +290,14 @@ for _, p in ipairs(PathwayRegistry.ALL) do
 
 	if type(p.synergyFruits) == "table" then
 		for _, fid in ipairs(p.synergyFruits) do
-			if not DevilFruitRegistry.get(fid) then
+			if not SpiritHerbRegistry.get(fid) then
 				table.insert(brokenSynergyFruits, p.id .. " -> " .. tostring(fid))
 			end
 		end
 	end
 
 	for seq = 1, 9 do
-		local ap = PathwayRegistry.getActingPrinciple(p.id, seq)
+		local ap = PathwayRegistry.getTuningPrinciple(p.id, seq)
 		if not ap or type(ap.principle) ~= "string" or ap.principle == ""
 			or type(ap.objective) ~= "string" or ap.objective == ""
 			or type(ap.title) ~= "string" or ap.title == "" then
@@ -309,9 +309,9 @@ end
 check(dupPathwayCount == 0, "0 duplicate Pathway IDs", tostring(dupPathwayCount))
 check(#asymmetricPairs == 0, "0 asymmetric duoPathways pairs", table.concat(asymmetricPairs, "; "))
 check(#brokenSynergyFruits == 0, "0 broken synergyFruits references", table.concat(brokenSynergyFruits, "; "))
-check(PathwayRegistry.getSequenceFromMastery(400, false) == 5, "Demigod gate: Mastery 400 (locked) == Seq 5", tostring(PathwayRegistry.getSequenceFromMastery(400, false)))
-check(PathwayRegistry.getSequenceFromMastery(400, true) == 1, "Demigod unlocked: Mastery 400 == Seq 1", tostring(PathwayRegistry.getSequenceFromMastery(400, true)))
-check(PathwayRegistry.getSequenceFromMastery(0, false) == 9, "Mastery 0 == Seq 9", tostring(PathwayRegistry.getSequenceFromMastery(0, false)))
+check(PathwayRegistry.getRankFromMastery(400, false) == 5, "Demigod gate: Mastery 400 (locked) == Seq 5", tostring(PathwayRegistry.getRankFromMastery(400, false)))
+check(PathwayRegistry.getRankFromMastery(400, true) == 1, "Demigod unlocked: Mastery 400 == Seq 1", tostring(PathwayRegistry.getRankFromMastery(400, true)))
+check(PathwayRegistry.getRankFromMastery(0, false) == 9, "Mastery 0 == Seq 9", tostring(PathwayRegistry.getRankFromMastery(0, false)))
 check(badActingPrinciples == 0, "getActingPrinciple non-nil for all 30 Pathways x Seq 9..1", tostring(badActingPrinciples) .. " bad")
 
 -- =========================================================================
@@ -412,7 +412,7 @@ check(numericPassivesOk, "All 8 passives have numeric stat modifiers")
 
 -- TitleRegistry: 116 titles, #021 mentions Slot 3, zero "Carrots"
 local titleCount = #TitleRegistry.LIST
-check(titleCount == 156, "156 total Titles (#001-#153 + #000/#A01/#A02 admin)", tostring(titleCount))
+check(titleCount == 158, "156 total Titles (#001-#153 + #000/#A01/#A02 admin)", tostring(titleCount))
 
 local t021 = TitleRegistry.get("t021")
 check(t021 ~= nil and string.find(t021.requirement, "Slot 3", 1, true) ~= nil, "Title #021 references Slot 3", t021 and t021.requirement or "nil")
@@ -436,9 +436,9 @@ local endAlloc = StatConfig.createDefaultAllocation()
 endAlloc.Defense = StatConfig.STAT_CAP
 endAlloc.Melee = StatConfig.STAT_CAP
 endAlloc.Sword = StatConfig.STAT_CAP
-endAlloc.DevilFruit = StatConfig.STAT_CAP
+endAlloc.SpiritHerb = StatConfig.STAT_CAP
 endAlloc.PathwaySpirituality = StatConfig.STAT_CAP
-endAlloc.HakiResonance = StatConfig.STAT_CAP
+endAlloc.AuraResonance = StatConfig.STAT_CAP
 endAlloc.PrecisionFerocity = StatConfig.STAT_CAP
 local endStats = StatConfig.computeDerived(endAlloc)
 
@@ -459,21 +459,21 @@ local comboDpsRaw = m1HitScaled / CombatConfig.COMBO_COOLDOWN_SEC
 local ttkRawM1 = maxHp / comboDpsRaw
 
 -- Heavy G finisher burst check (base 115, fruitMult, additive cap 0.85, mitigation)
-local gBurstRaw = 115 * endStats.fruitMult * effMult * mitigation
+local gBurstRaw = 115 * endStats.herbMult * effMult * mitigation
 local ttkGOneShot = maxHp / gBurstRaw
 
 print(string.format("  [info] maxHP=%d | meleeMult=%.2f | fruitMult=%.2f | effAddCap=%.2f | mit=%.2f",
-	maxHp, endStats.meleeMult, endStats.fruitMult, additiveBonus, mitigation))
+	maxHp, endStats.meleeMult, endStats.herbMult, additiveBonus, mitigation))
 print(string.format("  [info] Un-damped M1 hit=%.1f (DPS=%.1f, TTK=%.2fs) | Un-damped G finisher=%.1f (hits to kill=%.2f)",
 	m1HitScaled, comboDpsRaw, ttkRawM1, gBurstRaw, ttkGOneShot))
 
 -- Report raw un-damped simulation (using CombatConfig.ADDITIVE_BONUS_CAP = 0.85 + 25% DR)
 -- Note: Main.server.luau applies a PvP dampening factor or lower stat scaling; here we verify TTK > 2.5s
 -- against a 5-hit combo + G finisher rotation WITH realistic cooldowns.
-local gHitCapped = CombatConfig.SKILLS.G.baseDamage * (1 + additiveBonus) * (1 + (endStats.fruitMult - 1) * 0.25) * mitigation
-local zHitCapped = CombatConfig.SKILLS.Z.baseDamage * (1 + additiveBonus) * (1 + (endStats.fruitMult - 1) * 0.25) * mitigation
-local xHitCapped = CombatConfig.SKILLS.X.baseDamage * (1 + additiveBonus) * (1 + (endStats.fruitMult - 1) * 0.25) * mitigation
-local cHitCapped = CombatConfig.SKILLS.C.baseDamage * (1 + additiveBonus) * (1 + (endStats.fruitMult - 1) * 0.25) * mitigation
+local gHitCapped = CombatConfig.SKILLS.G.baseDamage * (1 + additiveBonus) * (1 + (endStats.herbMult - 1) * 0.25) * mitigation
+local zHitCapped = CombatConfig.SKILLS.Z.baseDamage * (1 + additiveBonus) * (1 + (endStats.herbMult - 1) * 0.25) * mitigation
+local xHitCapped = CombatConfig.SKILLS.X.baseDamage * (1 + additiveBonus) * (1 + (endStats.herbMult - 1) * 0.25) * mitigation
+local cHitCapped = CombatConfig.SKILLS.C.baseDamage * (1 + additiveBonus) * (1 + (endStats.herbMult - 1) * 0.25) * mitigation
 local pvpBurst4Skills = gHitCapped + zHitCapped + xHitCapped + cHitCapped
 print(string.format("  [info] PvP 25%%-damped stat 4-skill burst (Z+X+C+G)=%.1f (%.1f%% of maxHP)", pvpBurst4Skills, (pvpBurst4Skills / maxHp) * 100))
 
@@ -523,9 +523,9 @@ check(clampedBlack.R >= 0.039 and clampedBlack.G >= 0.039 and clampedBlack.B >= 
 
 -- Verify applySurface on a mock BasePart
 local mockPart: any = { Material = nil, Color = nil, Reflectance = 0, MaterialVariant = "" }
-PbrPalette.applySurface(mockPart, "TarosObsidianHaki")
-check(mockPart.Material == Enum.Material.Metal, "applySurface(TarosObsidianHaki) sets Metal (not Neon)", tostring(mockPart.Material and mockPart.Material.Name))
-check(math.abs(mockPart.Reflectance - 0.30) < 1e-6, "applySurface(TarosObsidianHaki) sets Reflectance 0.30", tostring(mockPart.Reflectance))
+PbrPalette.applySurface(mockPart, "TarosObsidianAura")
+check(mockPart.Material == Enum.Material.Metal, "applySurface(TarosObsidianAura) sets Metal (not Neon)", tostring(mockPart.Material and mockPart.Material.Name))
+check(math.abs(mockPart.Reflectance - 0.30) < 1e-6, "applySurface(TarosObsidianAura) sets Reflectance 0.30", tostring(mockPart.Reflectance))
 check(mockPart.MaterialVariant == "", "applySurface leaves MaterialVariant empty when absent in MaterialService", tostring(mockPart.MaterialVariant))
 
 -- Verify zero blown-out (> 0.852) island colors & weapon bladeColors
@@ -551,39 +551,39 @@ end
 check(overblownWeapons == 0, "All 39 weapons bladeColor/accentColor <= 217 RGB", tostring(overblownWeapons))
 
 -- =========================================================================
--- 7. ProfileSchema_v2 Horizon & Stacking Mutual-Ally Synergy Constants
+-- 7. ProfileSchema Horizon & Stacking Mutual-Ally Synergy Constants
 -- =========================================================================
-section("7. ProfileSchema_v2 & Stacking Duo Constants")
+section("7. ProfileSchema & Stacking Duo Constants")
 
-check(ProfileSchema_v2.SCHEMA_VERSION == 2, "ProfileSchema_v2.SCHEMA_VERSION == 2", tostring(ProfileSchema_v2.SCHEMA_VERSION))
-check(ProfileSchema_v2.SEAS[1] ~= nil and ProfileSchema_v2.SEAS[2] ~= nil and ProfileSchema_v2.SEAS[3] ~= nil, "ProfileSchema_v2 defines 3 Seas (Sea 1-3)")
+check(ProfileSchema.SCHEMA_VERSION == 3, "ProfileSchema.SCHEMA_VERSION == 3", tostring(ProfileSchema.SCHEMA_VERSION))
+check(ProfileSchema.SEAS[1] ~= nil and ProfileSchema.SEAS[2] ~= nil and ProfileSchema.SEAS[3] ~= nil, "ProfileSchema defines 3 Seas (Sea 1-3)")
 
-local horizonDef = ProfileSchema_v2.createDefaultHorizonFields()
+local horizonDef = ProfileSchema.createDefaultHorizonFields()
 check(horizonDef.currentSeaId == 1 and horizonDef.unlockedSeas.sea1 == true and horizonDef.unlockedSeas.sea2 == nil, "Default horizon starts in sea1 only (string-keyed)")
-check(horizonDef.raceVersion == 1 and horizonDef.activeCombatStyleId == "tingen_street_brawling", "Default raceVersion=1 and starter combat style")
+check(horizonDef.raceVersion == 1 and horizonDef.activeCombatStyleId == "harbor_street_brawling", "Default raceVersion=1 and starter combat style")
 
-local okEmpty, listEmpty = ProfileSchema_v2.checkSea2Eligibility({ level = 1 })
+local okEmpty, listEmpty = ProfileSchema.checkSea2Eligibility({ level = 1 })
 check(not okEmpty and #listEmpty == 4, "Sea 2 eligibility rejects Lv 1 with 4-item checklist")
 
-local okFull, listFull = ProfileSchema_v2.checkSea2Eligibility({
+local okFull, listFull = ProfileSchema.checkSea2Eligibility({
 	level = 1850,
-	pathwaySequence = 7,
-	seq7DigestionPct = 100,
+	pathwayRank = 7,
+	rank7MasteryPct = 100,
 	defeatedBossIslands = { ["20"] = true },
 })
 check(okFull and #listFull == 4, "Sea 2 eligibility accepts Lv 1850 + Seq 7 + 100% + Boss #20")
 
-local longAttr = ProfileSchema_v2.sanitizeAttributeString(string.rep("x", 80))
+local longAttr = ProfileSchema.sanitizeAttributeString(string.rep("x", 80))
 check(#longAttr == 50, "sanitizeAttributeString clamps to <= 50 chars", tostring(#longAttr))
 
 local sanTarget: any = { lineageId = "tideborn" }
-ProfileSchema_v2.sanitizeHorizonFields({
+ProfileSchema.sanitizeHorizonFields({
 	unlockedSeas = { [2] = true },
 	defeatedBossIslands = { [20] = true },
-	seq7DigestionPct = 140,
+	rank7MasteryPct = 140,
 	raceVersion = 9,
 }, sanTarget)
-check(sanTarget.unlockedSeas.sea2 == true and sanTarget.defeatedBossIslands["20"] == true and sanTarget.raceId == "tideborn" and sanTarget.seq7DigestionPct == 100 and sanTarget.raceVersion == 4,
+check(sanTarget.unlockedSeas.sea2 == true and sanTarget.defeatedBossIslands["20"] == true and sanTarget.raceId == "tideborn" and sanTarget.rank7MasteryPct == 100 and sanTarget.raceVersion == 4,
 	"sanitizeHorizonFields normalizes sparse keys, syncs raceId<->lineageId, and clamps fields")
 
 check(PathwayRegistry.PARTY_DUO_SELF_BONUS == 0.06, "PARTY_DUO_SELF_BONUS == 0.06", tostring(PathwayRegistry.PARTY_DUO_SELF_BONUS))
@@ -601,8 +601,8 @@ check(MasteryConfig.getMasteryCap(1) == 180, "Sea 1 Mastery cap == 180")
 check(MasteryConfig.getMasteryCap(2) == 450 and MasteryConfig.getMasteryCap(3) == 600, "Sea 2/3 Mastery caps == 450 / 600")
 check(MasteryConfig.clampMasteryForSea(999, 1) == 180, "clampMasteryForSea clamps 999 -> 180 in Sea 1")
 check(MasteryConfig.getWeaponTemperCap(1) == 3, "Sea 1 Blacksmith Star-Temper cap == +3")
-check(PathwayRegistry.getSequenceFromMastery(180, true, 1) == 7, "Sea 1 Player hard-capped at Seq 7")
-check(PathwayRegistry.getSequenceFromMastery(60, false, 1) == 8 and PathwayRegistry.getSequenceFromMastery(59, false, 1) == 9, "Sea 1 Pathway Seq 9 -> 8 at Mas 60")
+check(PathwayRegistry.getRankFromMastery(180, true, 1) == 7, "Sea 1 Player hard-capped at Seq 7")
+check(PathwayRegistry.getRankFromMastery(60, false, 1) == 8 and PathwayRegistry.getRankFromMastery(59, false, 1) == 9, "Sea 1 Pathway Seq 9 -> 8 at Mas 60")
 check(MasteryConfig.assertNPCPassSeaLimits(1, false, 3) == 7, "Sea 1 Mob clamped >= Seq 7")
 check(MasteryConfig.assertNPCPassSeaLimits(1, true, 2) == 6, "Sea 1 Boss clamped >= Seq 6")
 check(PathwayRegistry.SEA1_SKILL_UNLOCKS.G == 150 and PathwayRegistry.SEA1_SKILL_UNLOCKS.Z == 1, "SEA1_SKILL_UNLOCKS fit cleanly inside Mastery 180")
@@ -681,9 +681,9 @@ check(PathwaySanctumConfig.PATHWAY_INITIATION_COST_VERITS == 5000
 	"5,000 V| init, 30,000 V| / 150 T reroll, 3:1 transmute (25 T)")
 
 -- Per-Sea ceilings & grade clamps
-check(PotionRegistry.getSeaSequenceCeiling(1) == 7
-	and PotionRegistry.getSeaSequenceCeiling(2) == 4
-	and PotionRegistry.getSeaSequenceCeiling(3) == 1,
+check(PotionRegistry.getSeaRankCeiling(1) == 7
+	and PotionRegistry.getSeaRankCeiling(2) == 4
+	and PotionRegistry.getSeaRankCeiling(3) == 1,
 	"Per-Sea Sequence ceilings == 7 / 4 / 1")
 check(PotionRegistry.getSeaGradeClamp(1, 3) >= 7
 	and PotionRegistry.getSeaGradeClamp(2, 1) >= 4
@@ -709,10 +709,10 @@ for n = 146, 153 do
 end
 check(titlesOk, "All 8 CP2B Titles (t146..t153) registered in TitleRegistry")
 
--- Islands #2 Gull-Cry Lighthouse rename & alias
+-- Islands #2 Seagull Lighthouse rename & alias
 local isl2 = Islands.getById("windmill_terrace")
-check(isl2 ~= nil and isl2.id == "gull_cry_lighthouse" and isl2.name == "Gull-Cry Lighthouse",
-	"Islands.getById('windmill_terrace') aliases to gull_cry_lighthouse")
+check(isl2 ~= nil and isl2.id == "seagull_lighthouse" and isl2.name == "Seagull Lighthouse",
+	"Islands.getById('windmill_terrace') aliases to seagull_lighthouse")
 
 -- =========================================================================
 -- 10. Checkpoint 2C: Developer Arsenal (Shinmei, Pathway #31, Seq 0 Lock)
@@ -720,18 +720,18 @@ check(isl2 ~= nil and isl2.id == "gull_cry_lighthouse" and isl2.name == "Gull-Cr
 section("10. Checkpoint 2C: Developer Arsenal & Security Invariants")
 local DevArsenalConfig = loadMod("DevArsenalConfig")
 check(DevArsenalConfig.isDeveloperFruit("DevFruit_Shinmei")
-	and DevArsenalConfig.isDeveloperPathway("DevPathway_GrayFogPillar")
+	and DevArsenalConfig.isDeveloperPathway("DevPathway_SkyCrown")
 	and not DevArsenalConfig.isDeveloperId("flame"),
 	"DevArsenalConfig ID guards classify Shinmei & Pathway #31 accurately")
-check(DevilFruitRegistry.get("DevFruit_Shinmei") == nil
-	and PathwayRegistry.get("DevPathway_GrayFogPillar") == nil,
-	"Public DevilFruitRegistry & PathwayRegistry exclude Developer Arsenal")
-check(PathwayRegistry.getSequencePassiveMult(0) == 2.00
-	and PathwayRegistry.getSequenceFromMastery(600, true, 3) >= 1
-	and PathwayRegistry.getSequenceFromMastery(600, true, 1) >= 7,
+check(SpiritHerbRegistry.get("DevFruit_Shinmei") == nil
+	and PathwayRegistry.get("DevPathway_SkyCrown") == nil,
+	"Public SpiritHerbRegistry & PathwayRegistry exclude Developer Arsenal")
+check(PathwayRegistry.getRankPassiveMult(0) == 2.00
+	and PathwayRegistry.getRankFromMastery(600, true, 3) >= 1
+	and PathwayRegistry.getRankFromMastery(600, true, 1) >= 7,
 	"Sequence 0 grants 2.00x passive mult while public ladder clamps >= 1 / Sea 1 >= 7")
 local dFlags = DevArsenalConfig.createDefaultDevFlags()
-check(dFlags.m1OneShot == false and dFlags.seq0Suppression == false and dFlags.zeroCooldown == true and dFlags.simulatePlayerCooldowns == false and dFlags.infiniteEnergy == false,
+check(dFlags.m1OneShot == false and dFlags.rank0Suppression == false and dFlags.zeroCooldown == true and dFlags.simulatePlayerCooldowns == false and dFlags.infiniteEnergy == false,
 	"Locked A4/M3B safe defaults: M1 1HP inspect, Seq0 suppression OFF, ZeroCD ON (dev_cd_sim OFF), InfEnergy OFF")
 local t000 = TitleRegistry.get("t_admin_shinmei")
 check(t000 ~= nil and t000.number == "#000" and t000.adminOnly == true,
@@ -744,7 +744,7 @@ check(DevArsenalConfig.TRUE_STUN_DURATION_SEC == 30.0 and DevArsenalConfig.KICK_
 -- =========================================================================
 section("11. Checkpoint 3: Races, Tri-Tag, Artifacts & Boss Archetypes")
 local RaceRegistry = loadMod("RaceRegistry")
-local SealedArtifactRegistry = loadMod("SealedArtifactRegistry")
+local BoundRelicRegistry = loadMod("BoundRelicRegistry")
 local BossArchetypeConfig = loadMod("BossArchetypeConfig")
 
 check(#RaceRegistry.ALL == 8 and RaceRegistry.REROLL_TAROT_COST == 150,
@@ -776,7 +776,7 @@ check(triNone.bonus == 0 and triPair.bonus == 0.03 and triDual.bonus == 0.05 and
 
 local allHaveDrawbacks = true
 local allRelicsPity8 = true
-for _, art in ipairs(SealedArtifactRegistry.ALL) do
+for _, art in ipairs(BoundRelicRegistry.ALL) do
 	if type(art.drawbackDesc) ~= "string" or #art.drawbackDesc < 5 then
 		allHaveDrawbacks = false
 	end
@@ -784,8 +784,8 @@ for _, art in ipairs(SealedArtifactRegistry.ALL) do
 		allRelicsPity8 = false
 	end
 end
-check(#SealedArtifactRegistry.ALL == 12 and #SealedArtifactRegistry.BOSS_DROP_IDS == 12 and #SealedArtifactRegistry.BAZAAR_IDS == 2 and allRelicsPity8 and allHaveDrawbacks,
-	"SealedArtifactRegistry defines 12 Boss-Drop relics (2 also Bazaar, Pity 8) all with drawbacks")
+check(#BoundRelicRegistry.ALL == 12 and #BoundRelicRegistry.BOSS_DROP_IDS == 12 and #BoundRelicRegistry.BAZAAR_IDS == 2 and allRelicsPity8 and allHaveDrawbacks,
+	"BoundRelicRegistry defines 12 Boss-Drop relics (2 also Bazaar, Pity 8) all with drawbacks")
 
 local archBreathOk = true
 for _, fam in ipairs(BossArchetypeConfig.ORDER) do
@@ -804,25 +804,28 @@ end
 check(#BossArchetypeConfig.ORDER == 6 and archBreathOk and islMapOk,
 	"BossArchetypeConfig maps all 20 islands to 6 archetypes with 2.2s-3.5s breathers")
 
-local cp3Defs = ProfileSchema_v2.createDefaultHorizonFields()
-check(cp3Defs.showRaceOrnament == true and cp3Defs.activeArtifactId == nil and type(cp3Defs.ownedArtifacts) == "table",
-	"ProfileSchema_v2 defaults include showRaceOrnament=true, activeArtifactId=nil, ownedArtifacts={}")
+local cp3Defs = ProfileSchema.createDefaultHorizonFields()
+check(cp3Defs.showRaceOrnament == true and cp3Defs.activeRelicId == nil and type(cp3Defs.ownedRelics) == "table",
+	"ProfileSchema defaults include showRaceOrnament=true, activeRelicId=nil, ownedRelics={}")
 
 -- =========================================================================
 -- 12. Checkpoint 3B: ItemEffectCatalog, 0.5x Drops, Aggregator Caps & Ships
 -- =========================================================================
 section("12. Checkpoint 3B: ItemEffectCatalog, 0.5x Drops, Aggregator Caps & Ships")
 local BossAccessoryRegistry = loadMod("BossAccessoryRegistry")
-local SealedRelicRegistry = loadMod("SealedRelicRegistry")
-local ItemEffectCatalog = loadMod("ItemEffectCatalog")
+local BoundRelicRegistry = loadMod("BoundRelicRegistry")
+local okIec, ItemEffectCatalogOrErr = pcall(loadMod, "ItemEffectCatalog")
+check(okIec, "ItemEffectCatalog loads cleanly without nil-compare crash", okIec and "" or tostring(ItemEffectCatalogOrErr))
+local ItemEffectCatalog = if okIec then ItemEffectCatalogOrErr else nil
 local EquipmentStatAggregator = loadMod("EquipmentStatAggregator")
 
-local catOk, catErrs = ItemEffectCatalog.validateCompleteness()
+local catOk, catErrs = false, { "load_failed" }
+if ItemEffectCatalog then catOk, catErrs = ItemEffectCatalog.validateCompleteness() end
 check(catOk and #catErrs == 0, "ItemEffectCatalog.validateCompleteness() returns true with 0 errors", tostring(#catErrs))
 check(
-	#ItemEffectCatalog.BY_CATEGORY.BossAccessories == 60
-		and #ItemEffectCatalog.BY_CATEGORY.SealedRelics == 12
-		and #ItemEffectCatalog.BY_CATEGORY.SequencePotions == 10
+	ItemEffectCatalog ~= nil and #ItemEffectCatalog.BY_CATEGORY.BossAccessories == 60
+		and #ItemEffectCatalog.BY_CATEGORY.BoundRelics == 12
+		and #ItemEffectCatalog.BY_CATEGORY.RankPotions == 10
 		and #ItemEffectCatalog.BY_CATEGORY.AlchemicalReagents == 15
 		and #ItemEffectCatalog.BY_CATEGORY.Slot3Weapons == 40
 		and #ItemEffectCatalog.BY_CATEGORY.StarTempering == 5
@@ -830,7 +833,7 @@ check(
 		and #ItemEffectCatalog.BY_CATEGORY.SpecialItems == 7
 		and #ItemEffectCatalog.ALL == 163,
 	"ItemEffectCatalog exact counts (60/12/10/15/40/5/14/7 = 163)",
-	tostring(#ItemEffectCatalog.ALL)
+	ItemEffectCatalog and tostring(#ItemEffectCatalog.ALL) or "load_failed"
 )
 
 local accRgbOk = true
@@ -858,7 +861,7 @@ check(
 
 local relRgbOk = true
 local relPityOk = true
-for _, rel in ipairs(SealedRelicRegistry.ALL) do
+for _, rel in ipairs(BoundRelicRegistry.ALL) do
 	if rel.accentColor.R > 0.852 or rel.accentColor.G > 0.852 or rel.accentColor.B > 0.852 then
 		relRgbOk = false
 	end
@@ -866,14 +869,14 @@ for _, rel in ipairs(SealedRelicRegistry.ALL) do
 		relPityOk = false
 	end
 end
-local relMonocle = SealedRelicRegistry.get("relic_blasphemy_monocle")
-local relQuill = SealedRelicRegistry.get("relic_alzuhod_quill")
+local relMonocle = BoundRelicRegistry.get("relic_blasphemy_monocle")
+local relQuill = BoundRelicRegistry.get("relic_prophecy_quill")
 check(
-	#SealedRelicRegistry.ALL == 12
+	#BoundRelicRegistry.ALL == 12
 		and relRgbOk and relPityOk
-		and relMonocle ~= nil and relMonocle.bazaarTarotPrice == 350
-		and relQuill ~= nil and relQuill.bazaarTarotPrice == 350,
-	"SealedRelicRegistry 12 relics (RGB <= 217, Pity 8, Bazaar 0-08 & 0-05 = 350 Tarots)"
+		and relMonocle ~= nil and relMonocle.marketTarotPrice == 350
+		and relQuill ~= nil and relQuill.marketTarotPrice == 350,
+	"BoundRelicRegistry 12 relics (RGB <= 217, Pity 8, Bazaar 0-08 & 0-05 = 350 Tarots)"
 )
 
 local tRanges = PotionRegistry.DISTILLED_ARCANA_CACHE.tarotRanges
@@ -885,8 +888,8 @@ check(
 		and PotionRegistry.MOB_SALT_T4_DROP_CHANCE == 0.375
 		and PotionRegistry.MOB_T3_CHAR_DROP_CHANCE == 0.15
 		and PotionRegistry.MOB_T4_CHAR_DROP_CHANCE == 0.275
-		and PotionRegistry.SEQUENCE_RECIPES[8].bossDropBaseRate == 0.225
-		and PotionRegistry.SEQUENCE_RECIPES[1].hardPity == 18
+		and PotionRegistry.RANK_RECIPES[8].bossDropBaseRate == 0.225
+		and PotionRegistry.RANK_RECIPES[1].hardPity == 18
 		and tRanges[1].min == 75 and tRanges[1].max == 200
 		and tRanges[2].min == 250 and tRanges[2].max == 450
 		and tRanges[3].min == 500 and tRanges[3].max == 900,
@@ -894,22 +897,22 @@ check(
 )
 
 local aggCdr = EquipmentStatAggregator.recalculate({
-	equippedAccessoryId = "acc_bethel_mantle",
-	activeArtifactId = "relic_blasphemy_monocle",
+	equippedAccessoryId = "acc_star_key_mantle",
+	activeRelicId = "relic_blasphemy_monocle",
 	raceId = "astral_elf",
 	activePassiveId = "nocturne",
 }, { lowHp = true, isNight = true })
 local aggDodge = EquipmentStatAggregator.recalculate({
-	equippedAccessoryId = "acc_herabergen_eye",
-	activeArtifactId = "relic_khamsin_hourglass",
+	equippedAccessoryId = "acc_brass_eye",
+	activeRelicId = "relic_khamsin_hourglass",
 	activePassiveId = "last_breath",
 }, { lowHp = true, isNight = true })
 check(
 	math.abs(aggCdr.cdr - 0.28) <= 1e-6 and aggCdr.capFlags.cdrCapped == true
-		and EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP == 5
-		and aggDodge.bonusInstinctDodges == 4 and aggDodge.capFlags.dodgeCapped == false
+		and EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP == 4
+		and aggDodge.bonusInstinctDodges == 4 and aggDodge.capFlags.dodgeCapped == true
 		and aggDodge.passiveDr <= 0.45 + 1e-6,
-	"EquipmentStatAggregator enforces hard caps (CDR 0.28, DR <= 0.45, Dodges 5)",
+	"EquipmentStatAggregator enforces hard caps (CDR 0.28, DR <= 0.45, Dodges +4)",
 	string.format("cdr=%.3f dodges=%d dr=%.3f", aggCdr.cdr, aggDodge.bonusInstinctDodges, aggDodge.passiveDr)
 )
 
@@ -936,12 +939,12 @@ check(
 
 check(
 	type(cp3Defs.bossAccessoryPity) == "table"
-		and type(cp3Defs.sealedRelicPity) == "table"
+		and type(cp3Defs.boundRelicPity) == "table"
 		and type(cp3Defs.specialItems) == "table"
 		and cp3Defs.masteryHourglassSecRemaining == 0
-		and cp3Defs.digestionBuffExpiresAt == 0
-		and cp3Defs.digestionBuffBonusPct == 0,
-	"ProfileSchema_v2 defaults include all 6 CP3B pity/special/hourglass/digestion fields"
+		and cp3Defs.tuningBuffExpiresAt == 0
+		and cp3Defs.tuningBuffBonusPct == 0,
+	"ProfileSchema defaults include all 6 CP3B pity/special/hourglass/digestion fields"
 )
 
 -- =========================================================================
@@ -983,16 +986,17 @@ check(
 	"7 niche turret archetypes and 3 free tactical ammo modes (Iron / Chain / Grape) configured"
 )
 
-local catOk4, catErrs4 = ItemEffectCatalog.validateCompleteness()
+local catOk4, catErrs4 = false, { "load_failed" }
+if ItemEffectCatalog then catOk4, catErrs4 = ItemEffectCatalog.validateCompleteness() end
 check(
-	catOk4 and #ItemEffectCatalog.BY_CATEGORY.NavalShips == 14 and #ItemEffectCatalog.ALL == 163
+	ItemEffectCatalog ~= nil and catOk4 and #ItemEffectCatalog.BY_CATEGORY.NavalShips == 14 and #ItemEffectCatalog.ALL == 163
 		and ItemEffectCatalog.getSpecial("naval_tarot_chest").dropChance == 0.175,
 	"ItemEffectCatalog NavalShips == 14 (#ALL == 163) & naval_tarot_chest 0.5x dropChance == 0.175",
-	string.format("ok=%s ships=%d total=%d errs=%d", tostring(catOk4), #ItemEffectCatalog.BY_CATEGORY.NavalShips, #ItemEffectCatalog.ALL, #catErrs4)
+	ItemEffectCatalog and string.format("ok=%s ships=%d total=%d errs=%d", tostring(catOk4), #ItemEffectCatalog.BY_CATEGORY.NavalShips, #ItemEffectCatalog.ALL, #catErrs4) or "load_failed"
 )
 
 local aggNaval = EquipmentStatAggregator.recalculate({
-	equippedAccessoryId = "acc_bethel_mantle",
+	equippedAccessoryId = "acc_star_key_mantle",
 }, {})
 local aggFog = EquipmentStatAggregator.recalculate({
 	equippedAccessoryId = "acc_khamsin_scarf",
@@ -1026,13 +1030,13 @@ check(
 )
 
 local sanNaval = {}
-ProfileSchema_v2.sanitizeHorizonFields({ ownedBoats = { Ship_TarotClipper = true }, selectedAmmoType = "Chain" }, sanNaval)
+ProfileSchema.sanitizeHorizonFields({ ownedBoats = { Ship_TarotClipper = true }, selectedAmmoType = "Chain" }, sanNaval)
 local badAmmo = {}
-ProfileSchema_v2.sanitizeHorizonFields({ selectedAmmoType = "ExplosiveHack" }, badAmmo)
+ProfileSchema.sanitizeHorizonFields({ selectedAmmoType = "ExplosiveHack" }, badAmmo)
 check(
 	sanNaval.ownedBoats.Ship_Dinghy == true and sanNaval.ownedBoats.Ship_TarotClipper == true
 		and sanNaval.selectedAmmoType == "Chain" and badAmmo.selectedAmmoType == "Iron",
-	"ProfileSchema_v2 sanitizes ownedBoats (always includes Ship_Dinghy) and selectedAmmoType"
+	"ProfileSchema sanitizes ownedBoats (always includes Ship_Dinghy) and selectedAmmoType"
 )
 
 -- =========================================================================
@@ -1068,36 +1072,36 @@ for _, def in ipairs(TitleRegistry.LIST) do
 	end
 end
 local codexEmpty = DiscoveryCodexConfig.computeSummary({
-	discoveredIslands = { tingen_docks = true },
+	discoveredIslands = { north_docks = true },
 	ownedBoats = { Ship_Dinghy = true },
 	unlockedTitles = { t_admin_creator = true, t_admin_seq0 = true, t_admin_shinmei = true },
 })
 check(
 	#DiscoveryCodexConfig.TAB_ORDER == 8
 		and #DiscoveryCodexConfig.MILESTONES == 4
-		and publicTitleTotal == 153
+		and publicTitleTotal == 155
 		and codexEmpty.byId.Islands.total == 21
 		and codexEmpty.byId.Bosses.total == 20
 		and codexEmpty.byId.Accessories.total == 60
 		and codexEmpty.byId.Relics.total == 12
-		and codexEmpty.byId.Fruits.total == 108
+		and codexEmpty.byId.Herbs.total == 108
 		and codexEmpty.byId.Pathways.total == 30
 		and codexEmpty.byId.Ships.total == 14
-		and codexEmpty.byId.Titles.total == 153
+		and codexEmpty.byId.Titles.total == 155
 		and codexEmpty.byId.Titles.unlocked == 0
 		and codexEmpty.totalEntries == (21 + 20 + 60 + 12 + 108 + 30 + 14 + publicTitleTotal)
 		and codexEmpty.totalUnlocked == 2,
-	"DiscoveryCodexConfig 8 tabs (21/20/60/12/108/30/14/153 public Titles, ignoring adminOnly) & 4 Tarot milestones",
+	"DiscoveryCodexConfig 8 tabs (21/20/60/12/108/30/14/155 public Titles, ignoring adminOnly) & 4 Tarot milestones",
 	string.format("entries=%d unlocked=%d titles=%d/%d pct=%.1f", codexEmpty.totalEntries, codexEmpty.totalUnlocked, codexEmpty.byId.Titles.unlocked, codexEmpty.byId.Titles.total, codexEmpty.overallPct)
 )
 
 local sanCp5 = {}
-ProfileSchema_v2.sanitizeHorizonFields({
+ProfileSchema.sanitizeHorizonFields({
 	secretOrderId = "ord_1234",
 	secretOrderName = "Tarot Club",
 	secretOrderColorId = "crimson_moon",
 	pvpMercyUntil = 999999,
-	discoveredIslands = { sanctuary_tarot = true },
+	discoveredIslands = { tarot_sanctuary = true },
 	claimedCodexMilestones = { codex_25 = true },
 }, sanCp5)
 check(
@@ -1105,10 +1109,10 @@ check(
 		and sanCp5.secretOrderName == "Tarot Club"
 		and sanCp5.secretOrderColorId == "crimson_moon"
 		and sanCp5.pvpMercyUntil == 999999
-		and sanCp5.discoveredIslands.tingen_docks == true
-		and sanCp5.discoveredIslands.sanctuary_tarot == true
+		and sanCp5.discoveredIslands.north_docks == true
+		and sanCp5.discoveredIslands.tarot_sanctuary == true
 		and sanCp5.claimedCodexMilestones.codex_25 == true,
-	"ProfileSchema_v2 sanitizes CP5 Secret Order, Mercy Shield & Discovery Codex fields"
+	"ProfileSchema sanitizes CP5 Secret Order, Mercy Shield & Discovery Codex fields"
 )
 
 -- =========================================================================
@@ -1125,7 +1129,7 @@ for _, def in ipairs(TitleRegistry.LIST) do
 	uniqueTitleIds[def.id] = true
 end
 check(
-	#TitleRegistry.LIST == 156
+	#TitleRegistry.LIST == 158
 		and dupTitles == 0
 		and #TitleRegistry.CATEGORIES == 12
 		and TitleRegistry.get("t106") ~= nil
@@ -1139,9 +1143,281 @@ check(
 )
 
 check(
-	codexEmpty.totalEntries == 418 and codexEmpty.byId.Titles.total == 153,
+	codexEmpty.totalEntries == 420 and codexEmpty.byId.Titles.total == 155,
 	"DiscoveryCodexConfig totalEntries is 418 (265 world/gear + 153 public titles, excluding 3 adminOnly)",
 	string.format("totalEntries=%d titlesTotal=%d", codexEmpty.totalEntries, codexEmpty.byId.Titles.total)
+)
+
+-- =========================================================================
+-- Section 16: Late-2026 Security, Grace, Codec, Foresight, 20 Styles, 158 Titles & Client Perf/UI Modules
+-- =========================================================================
+print("\n[Section 16] Late-2026 Security, Grace, Codec, Foresight, Styles, Titles & Client Modules")
+
+-- 16a. RemoteSanitizer
+local RemoteSanitizer = loadMod("RemoteSanitizer")
+local nanVal = 0 / 0
+local infVal = math.huge
+local negInfVal = -math.huge
+check(
+	not RemoteSanitizer.isFiniteNumber(nanVal)
+		and not RemoteSanitizer.isFiniteNumber(infVal)
+		and not RemoteSanitizer.isFiniteNumber(negInfVal)
+		and RemoteSanitizer.isFiniteNumber(42.5),
+	"RemoteSanitizer rejects NaN, +inf, -inf and accepts finite numbers"
+)
+local cleanedCtrl = RemoteSanitizer.cleanString("Hello\x00\x07\x1FWorld", 32)
+local badUtf8 = string.char(0xFF, 0xFE, 0x80)
+local truncUtf8 = RemoteSanitizer.cleanString("abcdefghij", 4)
+check(
+	cleanedCtrl == "HelloWorld"
+		and RemoteSanitizer.cleanString(badUtf8, 32) == nil
+		and truncUtf8 ~= nil and #truncUtf8 <= 4
+		and RemoteSanitizer.cleanString("\x01\x02", 8) == nil,
+	"RemoteSanitizer strips control chars, rejects invalid UTF-8, and truncates safely"
+)
+local cyclic: { [any]: any } = {}
+cyclic.self = cyclic
+local mixedKeys: { [any]: any } = { [1] = "a", foo = "b" }
+local instTbl = { inst = Instance.new("Part") }
+local fnTbl = { cb = function() end }
+local nanTbl = { x = nanVal }
+local infTbl = { x = infVal }
+local safeTbl = { action = "Ping", count = 3, nested = { ok = true } }
+check(
+	not RemoteSanitizer.assertSafeTable(cyclic)
+		and not RemoteSanitizer.assertSafeTable(mixedKeys)
+		and not RemoteSanitizer.assertSafeTable(instTbl)
+		and not RemoteSanitizer.assertSafeTable(fnTbl)
+		and not RemoteSanitizer.assertSafeTable(nanTbl)
+		and not RemoteSanitizer.assertSafeTable(infTbl)
+		and RemoteSanitizer.assertSafeTable(safeTbl),
+	"RemoteSanitizer.assertSafeTable rejects cycles, mixed keys, Instance, function, NaN, inf"
+)
+local rl1 = RemoteSanitizer.checkRateLimit("Sec16Test", 9001, 2, 10.0)
+local rl2 = RemoteSanitizer.checkRateLimit("Sec16Test", 9001, 2, 10.0)
+local rl3 = RemoteSanitizer.checkRateLimit("Sec16Test", 9001, 2, 10.0)
+check(rl1 and rl2 and (not rl3), "RemoteSanitizer.checkRateLimit enforces burst limit (2/2 allowed, 3rd blocked)")
+
+local reentrantOk, reentrantErr = false, ""
+local outerOk = RemoteSanitizer.withPlayerTxLock(9001, "OuterTx", function()
+	local rOk, rErr = RemoteSanitizer.withPlayerTxLock(9001, "InnerTx", function()
+		return "BAD"
+	end)
+	reentrantOk = rOk
+	reentrantErr = tostring(rErr)
+	return "OUTER_OK"
+end)
+check(
+	outerOk and (not reentrantOk) and string.find(reentrantErr, "BUSY:OuterTx", 1, true) ~= nil,
+	"RemoteSanitizer.withPlayerTxLock blocks re-entrant race",
+	reentrantErr
+)
+RemoteSanitizer.clearPlayer(9001)
+
+-- 16b. DisconnectGraceService (90s PvE save/restore + PvP combat-log rejection)
+local DisconnectGraceService = loadMod("DisconnectGraceService")
+DisconnectGraceService.recordBossDamage(5001, "Sea1_20_Boss", 37.5)
+DisconnectGraceService.recordQuestProgress(5001, { questId = "Sea1_01_Q1", progress = 4 })
+DisconnectGraceService.recordEventParticipation(5001, "Phenomenon_21")
+local savedPve = DisconnectGraceService.saveGraceOnDisconnect(5001, false)
+local restored = DisconnectGraceService.restoreGraceOnJoin(5001)
+local secondRestore = DisconnectGraceService.restoreGraceOnJoin(5001)
+check(
+	DisconnectGraceService.GRACE_TTL_SEC == 90
+		and savedPve == true
+		and restored ~= nil
+		and restored.bossDamage["Sea1_20_Boss"] == 37.5
+		and restored.questState ~= nil
+		and restored.questState.questId == "Sea1_01_Q1"
+		and restored.questState.progress == 4
+		and restored.eventIds["Phenomenon_21"] == true
+		and secondRestore == nil,
+	"DisconnectGraceService 90s PvE save/restore covers Boss, Quest & Event (consume-once)"
+)
+DisconnectGraceService.recordBossDamage(5002, "Sea1_20_Boss", 50.0)
+local savedPvp = DisconnectGraceService.saveGraceOnDisconnect(5002, true)
+local restoredPvp = DisconnectGraceService.restoreGraceOnJoin(5002)
+check(
+	savedPvp == false and restoredPvp == nil,
+	"DisconnectGraceService strictly rejects save when inPvpCombat == true"
+)
+
+-- 16c. BinaryPacketCodec (< 64B round-trips)
+local BinaryPacketCodec = loadMod("BinaryPacketCodec")
+local lcBuf = BinaryPacketCodec.packLagCompSnapshot(123.5, 424242, 10.25, -4.5, 88.75, 1.5708, 0xA5)
+local lcUn = BinaryPacketCodec.unpackLagCompSnapshot(lcBuf)
+local tfBuf = BinaryPacketCodec.packTurretFire(77, 3, 2, 0.5, -0.25, 0.8, 99.25)
+local tfUn = BinaryPacketCodec.unpackTurretFire(tfBuf)
+local csBuf = BinaryPacketCodec.packCooldownSync(0x12345678, 456.5, 0x3C0F)
+local csUn = BinaryPacketCodec.unpackCooldownSync(csBuf)
+check(
+	buffer.len(lcBuf) < 64
+		and lcUn ~= nil
+		and lcUn.userId == 424242
+		and math.abs(lcUn.x - 10.25) < 1e-3
+		and math.abs(lcUn.yaw - 1.5708) < 1e-3
+		and lcUn.flags == 0xA5
+		and buffer.len(tfBuf) < 64
+		and tfUn ~= nil
+		and tfUn.shipId == 77
+		and tfUn.turretIdx == 3
+		and tfUn.ammoType == 2
+		and buffer.len(csBuf) < 64
+		and csUn ~= nil
+		and csUn.skillHash == 0x12345678
+		and csUn.flags == 0x3C0F,
+	string.format("BinaryPacketCodec <64B round-trip (LC=%dB, TF=%dB, CS=%dB)", buffer.len(lcBuf), buffer.len(tfBuf), buffer.len(csBuf))
+)
+
+-- 16d. EquipmentStatAggregator caps & Foresight state machine
+check(
+	EquipmentStatAggregator.GLOBAL_COOLDOWN_REDUCTION_CAP == 0.28
+		and EquipmentStatAggregator.GLOBAL_DAMAGE_RESISTANCE_CAP == 0.45
+		and EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP == 4,
+	"EquipmentStatAggregator safety caps == 0.28 / 0.45 / +4"
+)
+local fs = EquipmentStatAggregator.initForesightState(4)
+local d1, b1 = EquipmentStatAggregator.tryAutoDodge(fs, false, 100.0)
+local d2, b2 = EquipmentStatAggregator.tryAutoDodge(fs, false, 101.0)
+EquipmentStatAggregator.stepForesightRegen(fs, 106.5)
+local regenAfter6s = fs.dodges
+local dBrk, bBrk = EquipmentStatAggregator.tryAutoDodge(fs, true, 110.0)
+local dodgesAtBreak = fs.dodges
+local brokenUntilAtBreak = fs.brokenUntil
+local dDuringBreak, bDuringBreak = EquipmentStatAggregator.tryAutoDodge(fs, false, 112.0)
+EquipmentStatAggregator.stepForesightRegen(fs, 113.6)
+local unlockedAfterBreak = (fs.brokenUntil == 0)
+EquipmentStatAggregator.stepForesightRegen(fs, 119.7)
+check(
+	d1 and (not b1) and d2 and (not b2)
+		and regenAfter6s == 3
+		and (not dBrk) and bBrk and dodgesAtBreak == 0 and math.abs(brokenUntilAtBreak - 113.5) < 1e-6
+		and (not dDuringBreak) and (not bDuringBreak)
+		and unlockedAfterBreak
+		and fs.dodges == 1,
+	"Foresight init/auto-dodge/3.5s guard-break/smooth regen verified", string.format("d1=%s b1=%s d2=%s b2=%s r6=%s dBrk=%s bBrk=%s dDB=%s unlk=%s fin=%s", tostring(d1), tostring(b1), tostring(d2), tostring(b2), tostring(regenAfter6s), tostring(dBrk), tostring(bBrk), tostring(dDuringBreak), tostring(unlockedAfterBreak), tostring(fs.dodges))
+)
+
+-- 16e. CombatStyleRegistry: all 20 styles incl. 13 Sea 2/3 Horizon styles have non-empty Z/X/C moves
+local totalStyles = #CombatStyleRegistry.ALL
+local horizonStyles = 0
+local missingMoves = 0
+for _, st in ipairs(CombatStyleRegistry.ALL) do
+	if st.sea and st.sea >= 2 then
+		horizonStyles += 1
+	end
+	if type(st.moves) ~= "table" or #st.moves < 3 then
+		missingMoves += 1
+	else
+		local keys = {}
+		for _, mv in ipairs(st.moves) do
+			keys[mv.key] = true
+		end
+		if not (keys.Z and keys.X and keys.C) then
+			missingMoves += 1
+		end
+	end
+end
+check(
+	totalStyles == 20 and horizonStyles == 13 and missingMoves == 0,
+	"CombatStyleRegistry: 20 styles (incl. 13 Sea 2/3 Horizon) all have non-empty Z/X/C moves",
+	string.format("total=%d horizon=%d missing=%d", totalStyles, horizonStyles, missingMoves)
+)
+
+-- 16f. TitleRegistry #154 Herb Collector & #155 Storm Sailor (158 total incl. 3 admin)
+local t154 = TitleRegistry.get("t154")
+local t155 = TitleRegistry.get("t155")
+check(
+	#TitleRegistry.LIST == 158
+		and t154 ~= nil and t154.number == "#154" and t154.name == "Herb Collector"
+		and t155 ~= nil and t155.number == "#155" and t155.name == "Storm Sailor",
+	"TitleRegistry has 158 titles incl. #154 Herb Collector & #155 Storm Sailor"
+)
+
+-- 16g. ThermalFpsGovernor, UiBurstFx & ProceduralIkHook headless sanity
+local ThermalFpsGovernor = loadMod("ThermalFpsGovernor")
+ThermalFpsGovernor.setManualOverride("High")
+local hiScale, hiCull = ThermalFpsGovernor.getVfxScale(), ThermalFpsGovernor.getShipAnimCullDistance()
+ThermalFpsGovernor.setManualOverride("Balanced")
+local baScale, baCull = ThermalFpsGovernor.getVfxScale(), ThermalFpsGovernor.getShipAnimCullDistance()
+ThermalFpsGovernor.setManualOverride("Low")
+local loScale, loCull = ThermalFpsGovernor.getVfxScale(), ThermalFpsGovernor.getShipAnimCullDistance()
+ThermalFpsGovernor.setManualOverride(nil)
+check(
+	ThermalFpsGovernor.getTargetFrameMs() == 28.0
+		and hiScale == 1.0 and hiCull == 420
+		and baScale == 0.65 and baCull == 310
+		and loScale == 0.35 and loCull == 200,
+	"ThermalFpsGovernor tiers High/Balanced/Low (28ms target, VFX & ship cull scaling)"
+)
+
+local UiBurstFx = loadMod("UiBurstFx")
+local rootGui = Instance.new("Frame")
+rootGui.Parent = Instance.new("ScreenGui")
+local okPb = pcall(UiBurstFx.playPowerBombSlash, rootGui)
+local okPot = pcall(UiBurstFx.playPotionReadyPulse, rootGui)
+local okRk = pcall(UiBurstFx.playRankUpReveal, rootGui)
+check(okPb and okPot and okRk, "UiBurstFx runs PowerBombSlash, PotionReadyPulse & RankUpReveal cleanly")
+
+local ProceduralIkHook = loadMod("ProceduralIkHook")
+local okIkInit = pcall(ProceduralIkHook.init)
+local okIkStep = pcall(ProceduralIkHook.step, 0.016)
+local okIkDestroy = pcall(ProceduralIkHook.destroy)
+check(okIkInit and okIkStep and okIkDestroy and (not ProceduralIkHook.isActive()), "ProceduralIkHook init/step/destroy clean no-op in headless/R6 env")
+
+-- =========================================================================
+-- 17. Wave 1+2 Config Verification (Anim, Audio, Marquee, Awakening, Cargo)
+-- =========================================================================
+section("17. Wave 1+2 Configs (Anim, Audio, Marquee, Awakening, Naval Cargo)")
+local AnimationRegistry = loadMod("AnimationRegistry")
+local AudioCatalog = loadMod("AudioCatalog")
+local MarqueeSetPieceConfig = loadMod("MarqueeSetPieceConfig")
+local MoveAwakeningConfig = loadMod("MoveAwakeningConfig")
+local NavalCargoAndModsConfig = loadMod("NavalCargoAndModsConfig")
+
+check(
+	#AnimationRegistry.CLIP_ORDER == 28,
+	"AnimationRegistry declares 28 clips with markers",
+	tostring(#AnimationRegistry.CLIP_ORDER)
+)
+check(
+	#AudioCatalog.CUE_ORDER == 64,
+	"AudioCatalog declares 64 non-vocal audio cues",
+	tostring(#AudioCatalog.CUE_ORDER)
+)
+local marqueeAudioOk = true
+for _, id in ipairs(MarqueeSetPieceConfig.ALL_IDS) do
+	local sp = MarqueeSetPieceConfig.SET_PIECES[id]
+	if sp == nil then
+		marqueeAudioOk = false
+	end
+end
+check(
+	#MarqueeSetPieceConfig.HERB_IDS == 9
+		and #MarqueeSetPieceConfig.PATHWAY_IDS == 6
+		and #MarqueeSetPieceConfig.ALL_IDS == 16
+		and marqueeAudioOk,
+	"MarqueeSetPieceConfig defines 9 Herbs + 6 Pathways + seer_of_fog bonus (16 total)",
+	string.format("herbs=%d pathways=%d all=%d", #MarqueeSetPieceConfig.HERB_IDS, #MarqueeSetPieceConfig.PATHWAY_IDS, #MarqueeSetPieceConfig.ALL_IDS)
+)
+local trialsRank5Ok = true
+for _, tr in ipairs(MoveAwakeningConfig.TRIALS) do
+	if tr.proficiencyRank ~= 5 or tr.labelSuffix ~= " ★" then
+		trialsRank5Ok = false
+	end
+end
+check(
+	#MoveAwakeningConfig.TRIALS == 18 and MoveAwakeningConfig.REQUIRED_PROFICIENCY_RANK == 5 and trialsRank5Ok,
+	"MoveAwakeningConfig defines 18 Rank-V open-world [Move ★] awakening trials",
+	tostring(#MoveAwakeningConfig.TRIALS)
+)
+check(
+	#NavalCargoAndModsConfig.CARGO_CRATE_ORDER == 4
+		and #NavalCargoAndModsConfig.RIDDLE_SCROLLS == 12
+		and #NavalCargoAndModsConfig.SHIP_MOD_ORDER == 3
+		and NavalCargoAndModsConfig.MIN_PAYOUT_MULT == 2.2
+		and NavalCargoAndModsConfig.MAX_PAYOUT_MULT == 3.0,
+	"NavalCargoAndModsConfig defines 4 crates (2.2x-3.0x), 12 riddles, and 3 ship mods"
 )
 
 -- =========================================================================

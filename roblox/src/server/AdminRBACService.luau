@@ -1,6 +1,6 @@
 --!strict
 -- Pillar V Zero-Trust RBAC Administration, Moderation (BanAsync), Cross-Server LiveOps & Immutable Audit Log
--- Acyclic module: requires ONLY Remotes and TelemetryService. PlayerDataService is injected via init().
+-- Acyclic module: requires ONLY Remotes, RemoteSanitizer, TelemetryService, AdminWhitelist. PlayerDataService is injected via init().
 -- Zero '/' chat commands for normal players. Moderation banning must be enabled in Studio Explorer Properties.
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local RemoteSanitizer = require(Shared:WaitForChild("RemoteSanitizer"))
 local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
 local AdminWhitelist = require(script.Parent:WaitForChild("AdminWhitelist"))
 
@@ -147,15 +148,13 @@ local function appendAudit(actor: Player?, role: RoleName, action: string, targe
 end
 
 local function clampReason(text: any, maxLen: number, fallback: string): string
-	if typeof(text) ~= "string" then
+	local cleaned = RemoteSanitizer.cleanString(text, maxLen)
+	if not cleaned then
 		return fallback
 	end
-	local trimmed = string.gsub(text, "^%s*(.-)%s*$", "%1")
+	local trimmed = string.gsub(cleaned, "^%s*(.-)%s*$", "%1")
 	if trimmed == "" then
 		return fallback
-	end
-	if #trimmed > maxLen then
-		return string.sub(trimmed, 1, maxLen)
 	end
 	return trimmed
 end
@@ -232,7 +231,7 @@ end
 
 function AdminRBACService.isAuthorizedDeveloperUserId(userId: number): boolean
 	local r = roleOfUserId(userId)
-	return (ROLE_RANK[r] or 0) >= (ROLE_RANK.LeadDev)
+	return (ROLE_RANK[r] or 0) >= ROLE_RANK.LeadDev
 end
 
 -- Profile-safe Server Kick immunity check (protects Universe Creator & equal/higher-rank staff)
@@ -258,7 +257,7 @@ end
 
 -- Creator/Admin Self-Ban Guard (protects Creator, Owners, and configured staff from accidental/hostile bans)
 function AdminRBACService.isProtectedFromBan(targetUserId: number): boolean
-	if typeof(targetUserId) ~= "number" or targetUserId ~= targetUserId or targetUserId <= 0 then
+	if not RemoteSanitizer.isFiniteNumber(targetUserId) or targetUserId <= 0 then
 		return true
 	end
 	local uid = math.floor(targetUserId)
@@ -302,17 +301,18 @@ local function broadcastLiveOps()
 end
 
 local function applyLiveOpsFlagLocal(flagName: string, value: any): boolean
+	local flagsAny: any = liveOpsFlags
 	if flagName == "xpMult" or flagName == "veritsMult" or flagName == "tarotsMult" or flagName == "masteryMult" then
-		if typeof(value) ~= "number" or value ~= value then
+		if not RemoteSanitizer.isFiniteNumber(value) then
 			return false
 		end
-		(liveOpsFlags :: any)[flagName] = math.clamp(value, 0.5, 5.0)
+		flagsAny[flagName] = math.clamp(value :: number, 0.5, 5.0)
 		return true
 	elseif flagName == "gachaEnabled" or flagName == "tradingEnabled" then
 		if typeof(value) ~= "boolean" then
 			return false
 		end
-		(liveOpsFlags :: any)[flagName] = value
+		flagsAny[flagName] = value
 		return true
 	elseif flagName == "maintenanceMessage" then
 		if typeof(value) ~= "string" then
@@ -332,7 +332,7 @@ local function triggerMaintenanceDrainLocal(message: string)
 	for _, p in ipairs(Players:GetPlayers()) do
 		Remotes.getEvent("ToastMessage"):FireClient(p, {
 			text = safeMsg,
-			color = Color3.fromRGB(255, 168, 72),
+			color = Color3.fromRGB(217, 152, 68),
 		})
 	end
 	if playerDataServiceRef and type(playerDataServiceRef.saveAll) == "function" then
@@ -358,7 +358,7 @@ function AdminRBACService.banPlayer(
 	if actor and not AdminRBACService.hasRole(actor, "GameModerator") then
 		return false, "Insufficient RBAC role (requires GameModerator+)."
 	end
-	if typeof(targetUserId) ~= "number" or targetUserId ~= targetUserId then
+	if not RemoteSanitizer.isFiniteNumber(targetUserId) then
 		return false, "Invalid target UserId."
 	end
 	local uid = math.floor(targetUserId)
@@ -367,7 +367,7 @@ function AdminRBACService.banPlayer(
 		return false, "Blocked by Creator/Admin Self-Ban Guard."
 	end
 	-- Roblox BanAsync rejects Duration == 0; must be -1 (permanent) or >= 60 seconds
-	if typeof(durationSec) ~= "number" or durationSec ~= durationSec or (durationSec ~= -1 and durationSec < 60) then
+	if not RemoteSanitizer.isFiniteNumber(durationSec) or (durationSec ~= -1 and durationSec < 60) then
 		return false, "Invalid ban duration (must be -1 for permanent or >= 60 seconds)."
 	end
 
@@ -385,8 +385,9 @@ function AdminRBACService.banPlayer(
 		ApplyDeviceBlock = deviceBlock,
 	}
 
+	local playersAny: any = Players
 	local ok, err = pcall(function()
-		(Players :: any):BanAsync(config)
+		playersAny:BanAsync(config)
 	end)
 	if not ok then
 		appendAudit(actor, actorRole, "BanAsyncError", uid, tostring(err))
@@ -411,13 +412,14 @@ function AdminRBACService.unbanPlayer(actor: Player, targetUserId: number): (boo
 	if not AdminRBACService.hasRole(actor, "LeadDev") then
 		return false, "Insufficient RBAC role (requires LeadDev+)."
 	end
-	if typeof(targetUserId) ~= "number" or targetUserId ~= targetUserId or targetUserId <= 0 then
+	if not RemoteSanitizer.isFiniteNumber(targetUserId) or targetUserId <= 0 then
 		return false, "Invalid target UserId."
 	end
 	local uid = math.floor(targetUserId)
 
+	local playersAny: any = Players
 	local ok, err = pcall(function()
-		(Players :: any):UnbanAsync({
+		playersAny:UnbanAsync({
 			UserIds = { uid },
 			ApplyToUniverse = true,
 		})
@@ -437,12 +439,13 @@ function AdminRBACService.getBanHistory(actor: Player, targetUserId: number): (b
 	if not AdminRBACService.hasRole(actor, "GameModerator") then
 		return false, "Insufficient RBAC role (requires GameModerator+)."
 	end
-	if typeof(targetUserId) ~= "number" or targetUserId ~= targetUserId or targetUserId <= 0 then
+	if not RemoteSanitizer.isFiniteNumber(targetUserId) or targetUserId <= 0 then
 		return false, "Invalid target UserId."
 	end
 	local uid = math.floor(targetUserId)
+	local playersAny: any = Players
 	local ok, pages = pcall(function()
-		return (Players :: any):GetBanHistoryAsync(uid)
+		return playersAny:GetBanHistoryAsync(uid)
 	end)
 	if not ok then
 		return false, "GetBanHistoryAsync unavailable (production servers only): " .. tostring(pages)
@@ -453,7 +456,7 @@ end
 local function notifyAdmin(player: Player, text: string, ok: boolean)
 	Remotes.getEvent("ToastMessage"):FireClient(player, {
 		text = "[RBAC] " .. text,
-		color = if ok then Color3.fromRGB(102, 232, 248) else Color3.fromRGB(255, 118, 118),
+		color = if ok then Color3.fromRGB(102, 206, 217) else Color3.fromRGB(217, 108, 108),
 	})
 end
 
@@ -464,6 +467,13 @@ function AdminRBACService.init(pds: any?)
 	initialized = true
 	playerDataServiceRef = pds
 	initAuditStore()
+
+	if not RunService:IsStudio()
+		and AdminWhitelist.GROUP_ID == 0
+		and next(AdminWhitelist.OWNER_USER_IDS) == nil
+	then
+		warn("[Taros RBAC] Live server booted with GROUP_ID == 0 and empty OWNER_USER_IDS; only game.CreatorId (" .. tostring(game.CreatorId) .. ") is auto-authorized as Owner. Configure AdminWhitelist before scaling staff.")
+	end
 
 	pcall(function()
 		MessagingService:SubscribeAsync(LIVEOPS_TOPIC, function(envelope: any)
@@ -482,7 +492,10 @@ function AdminRBACService.init(pds: any?)
 	end)
 
 	Remotes.getEvent("AdminAction").OnServerEvent:Connect(function(player: Player, payload: any)
-		if typeof(payload) ~= "table" then
+		if not RemoteSanitizer.checkRateLimit("AdminAction", player.UserId, 12, 2.0) then
+			return
+		end
+		if not RemoteSanitizer.assertSafeTable(payload, 3, 24) then
 			return
 		end
 		if not AdminRBACService.hasRole(player, "QA") then
@@ -490,7 +503,10 @@ function AdminRBACService.init(pds: any?)
 			return
 		end
 
-		local action = payload.action
+		local action = RemoteSanitizer.cleanString(payload.action, 32)
+		if not action then
+			return
+		end
 		local actorRole = AdminRBACService.getRole(player)
 
 		if action == "GetStatus" then
@@ -504,8 +520,8 @@ function AdminRBACService.init(pds: any?)
 				notifyAdmin(player, "Requires LeadDev+ role.", false)
 				return
 			end
-			local flagName = payload.flag
-			if typeof(flagName) ~= "string" then
+			local flagName = RemoteSanitizer.cleanString(payload.flag, 32)
+			if not flagName then
 				notifyAdmin(player, "Missing flag name.", false)
 				return
 			end
@@ -545,12 +561,12 @@ function AdminRBACService.init(pds: any?)
 			notifyAdmin(player, msg, ok)
 
 		elseif action == "InspectProfile" then
-			local uid = tonumber(payload.targetUserId)
+			local uid = RemoteSanitizer.intRange(payload.targetUserId, 1, 9007199254740991)
 			if not uid then
 				notifyAdmin(player, "Invalid targetUserId.", false)
 				return
 			end
-			local target = Players:GetPlayerByUserId(math.floor(uid))
+			local target = Players:GetPlayerByUserId(uid)
 			if not target then
 				notifyAdmin(player, "Target player is not in this server.", false)
 				return
@@ -564,14 +580,14 @@ function AdminRBACService.init(pds: any?)
 			end
 			local p = sess.profile
 			local summary = string.format(
-				"%s | Lv.%d | V|=%d | T=%d | Aura=%d | Fruit=%s | Pathway=%s",
+				"%s | Lv.%d | V|=%d | T=%d | Aura=%d | Herb=%s | Pathway=%s",
 				target.Name,
 				tonumber(p.level) or 1,
 				tonumber(p.verits) or 0,
 				tonumber(p.tarots) or 0,
 				tonumber(p.aura) or 0,
-				tostring(p.activeDevilFruitId or "None"),
-				tostring(p.activePathwayId or "Mortal")
+				tostring(p.activeHerbId or "None"),
+				tostring(p.activePathwayId or "Unawakened")
 			)
 			appendAudit(player, actorRole, "InspectProfile", target.UserId, summary)
 			notifyAdmin(player, summary, true)
@@ -579,11 +595,13 @@ function AdminRBACService.init(pds: any?)
 		elseif action == "QuestSet" then
 			if not AdminRBACService.hasRole(player, "QA") then notifyAdmin(player, "Requires QA+ role.", false); return end
 			local h = debugHooksRef
-			if h and h.questSet and typeof(payload.questId) == "string" then
-				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+			local qid = RemoteSanitizer.cleanString(payload.questId, 48)
+			if h and h.questSet and qid then
+				local uid = RemoteSanitizer.intRange(payload.targetUserId, 1, 9007199254740991)
+				local target = if uid then Players:GetPlayerByUserId(uid) else player
 				if target then
-					local ok, msg = h.questSet(target, payload.questId)
-					appendAudit(player, actorRole, "QuestSet", target.UserId, payload.questId)
+					local ok, msg = h.questSet(target, qid)
+					appendAudit(player, actorRole, "QuestSet", target.UserId, qid)
 					notifyAdmin(player, tostring(msg), ok == true)
 				end
 			end
@@ -592,7 +610,8 @@ function AdminRBACService.init(pds: any?)
 			if not AdminRBACService.hasRole(player, "QA") then notifyAdmin(player, "Requires QA+ role.", false); return end
 			local h = debugHooksRef
 			if h and h.questComplete then
-				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				local uid = RemoteSanitizer.intRange(payload.targetUserId, 1, 9007199254740991)
+				local target = if uid then Players:GetPlayerByUserId(uid) else player
 				if target then
 					h.questComplete(target)
 					appendAudit(player, actorRole, "QuestComplete", target.UserId, "forced completion")
@@ -603,11 +622,14 @@ function AdminRBACService.init(pds: any?)
 		elseif action == "GrantPotion" then
 			if not AdminRBACService.hasRole(player, "LeadDev") then notifyAdmin(player, "Requires LeadDev+ role.", false); return end
 			local h = debugHooksRef
-			if h and h.grantPotion and typeof(payload.pathwayId) == "string" and typeof(payload.seq) == "number" then
-				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+			local pid = RemoteSanitizer.cleanString(payload.pathwayId, 48)
+			local rank = RemoteSanitizer.intRange(payload.rank, 1, 9)
+			if h and h.grantPotion and pid and rank then
+				local uid = RemoteSanitizer.intRange(payload.targetUserId, 1, 9007199254740991)
+				local target = if uid then Players:GetPlayerByUserId(uid) else player
 				if target then
-					local ok, msg = h.grantPotion(target, payload.pathwayId, math.floor(payload.seq))
-					appendAudit(player, actorRole, "GrantPotion", target.UserId, payload.pathwayId .. "_Seq" .. tostring(math.floor(payload.seq)))
+					local ok, msg = h.grantPotion(target, pid, rank)
+					appendAudit(player, actorRole, "GrantPotion", target.UserId, pid .. "_Rank" .. tostring(rank))
 					notifyAdmin(player, tostring(msg), ok == true)
 				end
 			end
@@ -615,11 +637,15 @@ function AdminRBACService.init(pds: any?)
 		elseif action == "GrantReagents" then
 			if not AdminRBACService.hasRole(player, "LeadDev") then notifyAdmin(player, "Requires LeadDev+ role.", false); return end
 			local h = debugHooksRef
-			if h and h.grantReagents and typeof(payload.family) == "string" and typeof(payload.grade) == "number" and typeof(payload.count) == "number" then
-				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+			local fam = RemoteSanitizer.cleanString(payload.family, 32)
+			local grade = RemoteSanitizer.intRange(payload.grade, 1, 9)
+			local count = RemoteSanitizer.intRange(payload.count, 1, 999)
+			if h and h.grantReagents and fam and grade and count then
+				local uid = RemoteSanitizer.intRange(payload.targetUserId, 1, 9007199254740991)
+				local target = if uid then Players:GetPlayerByUserId(uid) else player
 				if target then
-					local ok, msg = h.grantReagents(target, payload.family, math.floor(payload.grade), math.floor(payload.count))
-					appendAudit(player, actorRole, "GrantReagents", target.UserId, payload.family .. "_G" .. tostring(math.floor(payload.grade)) .. "x" .. tostring(math.floor(payload.count)))
+					local ok, msg = h.grantReagents(target, fam, grade, count)
+					appendAudit(player, actorRole, "GrantReagents", target.UserId, fam .. "_G" .. tostring(grade) .. "x" .. tostring(count))
 					notifyAdmin(player, tostring(msg), ok == true)
 				end
 			end
@@ -627,11 +653,13 @@ function AdminRBACService.init(pds: any?)
 		elseif action == "SimulateBossDrop" then
 			if not AdminRBACService.hasRole(player, "QA") then notifyAdmin(player, "Requires QA+ role.", false); return end
 			local h = debugHooksRef
-			if h and h.simulateBossDrop and typeof(payload.islandIndex) == "number" then
-				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+			local islIdx = RemoteSanitizer.intRange(payload.islandIndex, 0, 30)
+			if h and h.simulateBossDrop and islIdx then
+				local uid = RemoteSanitizer.intRange(payload.targetUserId, 1, 9007199254740991)
+				local target = if uid then Players:GetPlayerByUserId(uid) else player
 				if target then
-					local ok, msg = h.simulateBossDrop(target, math.floor(payload.islandIndex))
-					appendAudit(player, actorRole, "SimulateBossDrop", target.UserId, "island=" .. tostring(math.floor(payload.islandIndex)))
+					local ok, msg = h.simulateBossDrop(target, islIdx)
+					appendAudit(player, actorRole, "SimulateBossDrop", target.UserId, "island=" .. tostring(islIdx))
 					notifyAdmin(player, tostring(msg), ok == true)
 				end
 			end
@@ -640,7 +668,8 @@ function AdminRBACService.init(pds: any?)
 			if not AdminRBACService.isAuthorizedDeveloper(player) then notifyAdmin(player, "[RBAC GUARD] Requires LeadDev+ role.", false); return end
 			local h = debugHooksRef
 			if h and h.equipShinmei then
-				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				local uid = RemoteSanitizer.intRange(payload.targetUserId, 1, 9007199254740991)
+				local target = if uid then Players:GetPlayerByUserId(uid) else player
 				if target then
 					local ok, msg = h.equipShinmei(player, target)
 					appendAudit(player, actorRole, "EquipShinmei", target.UserId, tostring(msg))
@@ -652,7 +681,8 @@ function AdminRBACService.init(pds: any?)
 			if not AdminRBACService.isAuthorizedDeveloper(player) then notifyAdmin(player, "[RBAC GUARD] Requires LeadDev+ role.", false); return end
 			local h = debugHooksRef
 			if h and h.equipDevPathway then
-				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				local uid = RemoteSanitizer.intRange(payload.targetUserId, 1, 9007199254740991)
+				local target = if uid then Players:GetPlayerByUserId(uid) else player
 				if target then
 					local ok, msg = h.equipDevPathway(player, target)
 					appendAudit(player, actorRole, "EquipDevPathway", target.UserId, tostring(msg))
@@ -660,15 +690,16 @@ function AdminRBACService.init(pds: any?)
 				end
 			end
 
-		elseif action == "SetSequence" then
+		elseif action == "SetRank" then
 			if not AdminRBACService.isAuthorizedDeveloper(player) then notifyAdmin(player, "[RBAC GUARD] Requires LeadDev+ role.", false); return end
 			local h = debugHooksRef
-			local seq = tonumber(payload.sequence)
-			if h and h.setSequence and seq then
-				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+			local rank = RemoteSanitizer.intRange(payload.rank, 0, 9)
+			if h and h.setRank and rank ~= nil then
+				local uid = RemoteSanitizer.intRange(payload.targetUserId, 1, 9007199254740991)
+				local target = if uid then Players:GetPlayerByUserId(uid) else player
 				if target then
-					local ok, msg = h.setSequence(player, target, math.floor(seq))
-					appendAudit(player, actorRole, "SetSequence", target.UserId, "seq=" .. tostring(math.floor(seq)))
+					local ok, msg = h.setRank(player, target, rank)
+					appendAudit(player, actorRole, "SetRank", target.UserId, "rank=" .. tostring(rank))
 					notifyAdmin(player, tostring(msg), ok == true)
 				end
 			end
@@ -677,7 +708,8 @@ function AdminRBACService.init(pds: any?)
 			if not AdminRBACService.isAuthorizedDeveloper(player) then notifyAdmin(player, "[RBAC GUARD] Requires LeadDev+ role.", false); return end
 			local h = debugHooksRef
 			if h and h.releaseStun then
-				local target = if tonumber(payload.targetUserId) then Players:GetPlayerByUserId(math.floor(tonumber(payload.targetUserId) :: number)) else player
+				local uid = RemoteSanitizer.intRange(payload.targetUserId, 1, 9007199254740991)
+				local target = if uid then Players:GetPlayerByUserId(uid) else player
 				if target then
 					local ok, msg = h.releaseStun(player, target)
 					appendAudit(player, actorRole, "ReleaseStun", target.UserId, tostring(msg))
@@ -736,10 +768,10 @@ function AdminRBACService.executeConchCommand(player: Player, cmd: string, args:
 		if h.equipDevPathway then
 			return h.equipDevPathway(player, target)
 		end
-	elseif low == "set_sequence" then
-		local seq = tonumber(a[2]) or tonumber(a[1])
-		if h.setSequence and seq then
-			return h.setSequence(player, target, math.floor(seq))
+	elseif low == "set_rank" then
+		local rank = RemoteSanitizer.intRange(a[2] or a[1], 0, 9)
+		if h.setRank and rank ~= nil then
+			return h.setRank(player, target, rank)
 		end
 	elseif low == "release_stun" then
 		if h.releaseStun then

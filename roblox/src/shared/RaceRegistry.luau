@@ -168,51 +168,52 @@ function RaceRegistry.rollEqualOdds(excludeId: string?): RaceDef
 	return pool[math.random(1, #pool)]
 end
 
--- Broad ArchetypeFamily classification for Devil Fruits
+-- Broad ArchetypeFamily classification for Spirit Herbs
 local FAMILY_BY_ELEMENT_HINT: { [string]: string } = {
-	Zoan = "Bulwark",
-	Logia = "Cataclysm",
-	Paramecia = "Trickster",
+	Beast = "Bulwark",
+	Elemental = "Cataclysm",
+	Special = "Trickster",
 }
 
-local FRUIT_FAMILY_KEYWORDS: { { pattern: string, family: string } } = {
+local HERB_FAMILY_KEYWORDS: { { pattern: string, family: string } } = {
 	{ pattern = "dark", family = "Umbral" },
 	{ pattern = "shadow", family = "Umbral" },
 	{ pattern = "ghost", family = "Umbral" },
 	{ pattern = "smoke", family = "Umbral" },
 	{ pattern = "soul", family = "Umbral" },
+	{ pattern = "spirit", family = "Umbral" },
 	{ pattern = "revive", family = "Umbral" },
 	{ pattern = "venom", family = "SanguineVerdant" },
 	{ pattern = "love", family = "SanguineVerdant" },
-	{ pattern = "buddha", family = "Bulwark" },
+	{ pattern = "golden_giant", family = "Bulwark" },
 	{ pattern = "barrier", family = "Bulwark" },
 	{ pattern = "diamond", family = "Bulwark" },
 	{ pattern = "iron", family = "Bulwark" },
 	{ pattern = "magma", family = "Cataclysm" },
 	{ pattern = "flame", family = "Cataclysm" },
 	{ pattern = "quake", family = "Cataclysm" },
-	{ pattern = "rumble", family = "Cataclysm" },
+	{ pattern = "lightning", family = "Cataclysm" },
 	{ pattern = "light", family = "Cataclysm" },
-	{ pattern = "ice", family = "Cataclysm" },
+	{ pattern = "frost", family = "Cataclysm" },
 	{ pattern = "gravity", family = "Psionic" },
-	{ pattern = "op", family = "Psionic" },
-	{ pattern = "control", family = "Psionic" },
-	{ pattern = "portal", family = "Psionic" },
-	{ pattern = "spirit", family = "Psionic" },
+	{ pattern = "surge_field", family = "Psionic" },
+	{ pattern = "gate", family = "Psionic" },
 	{ pattern = "time", family = "Psionic" },
-	{ pattern = "sound", family = "Psionic" },
+	{ pattern = "tone", family = "Psionic" },
 }
 
-function RaceRegistry.getFruitAffinityFamily(fruitDef: any): string?
-	if not fruitDef then return nil end
-	local idLower = string.lower(tostring(fruitDef.id or ""))
-	for _, kw in ipairs(FRUIT_FAMILY_KEYWORDS) do
+function RaceRegistry.getHerbAffinityFamily(herbDef: any): string?
+	if not herbDef then return nil end
+	local idLower = string.lower(tostring(herbDef.id or ""))
+	for _, kw in ipairs(HERB_FAMILY_KEYWORDS) do
 		if string.find(idLower, kw.pattern, 1, true) then
 			return kw.family
 		end
 	end
-	return FAMILY_BY_ELEMENT_HINT[tostring(fruitDef.family or "")] or "Trickster"
+	return FAMILY_BY_ELEMENT_HINT[tostring(herbDef.family or "")] or "Trickster"
 end
+
+RaceRegistry.getFruitAffinityFamily = RaceRegistry.getHerbAffinityFamily
 
 -- Perceptual Oklab color blend clamped strictly inside [0.06, 0.85]
 local function srgbToLin(c: number): number

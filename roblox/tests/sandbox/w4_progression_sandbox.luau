@@ -332,7 +332,10 @@ end
 local ReplicatedStorage = makeInstance("ReplicatedStorage", "ReplicatedStorage")
 local SharedFolder = makeCodeFolder("Shared", ROOT_REL .. "/shared")
 SharedFolder.Parent = ReplicatedStorage
-local FruitsFolder = makeCodeFolder("Fruits", ROOT_REL .. "/shared/Fruits")
+local migMod = makeInstance("ModuleScript", "LegacyIdMigrationService")
+migMod.__path = ROOT_REL .. "/shared/LegacyIdMigrationService"
+migMod.Parent = SharedFolder
+local FruitsFolder = makeCodeFolder("Herbs", ROOT_REL .. "/shared/Herbs")
 FruitsFolder.Parent = SharedFolder
 local PathwaysFolder = makeCodeFolder("Pathways", ROOT_REL .. "/shared/Pathways")
 PathwaysFolder.Parent = SharedFolder
@@ -469,8 +472,12 @@ local gameMock: any = {
 }
 
 -- Synchronous task shim (task.defer runs immediately; task.delay no-ops unless invoked)
+RaycastParams = { new = function() return {} end }
+Workspace.Raycast = function(_self: any, o: any, _d: any, _p: any)
+	return { Position = makeVector3(o.X, o.Y - 24, o.Z) }
+end
 local taskMock: any = {
-	wait = function(_sec: number?) return 0 end,
+	wait = function(sec: number?) return sec or 0.08 end,
 	spawn = function(_fn: () -> ())
 		-- Do not spin infinite background loops in headless test
 	end,
@@ -503,7 +510,7 @@ end
 G.script = { Parent = ServerFolder }
 
 local function folderForPath(modPath: string): any
-	if string.find(modPath, "/shared/Fruits/", 1, true) then
+	if string.find(modPath, "/shared/Herbs/", 1, true) then
 		return FruitsFolder
 	elseif string.find(modPath, "/shared/Pathways/", 1, true) then
 		return PathwaysFolder
@@ -602,6 +609,7 @@ local function createMockPlayer(name: string, pos: any?): any
 	p.UserId = nextUserId
 	p.Parent = Players
 	p.CharacterAdded = makeSignal()
+	p.CharacterRemoving = makeSignal()
 	p.RequestStreamAroundAsync = function() end
 	local char = makeInstance("Model", name)
 	local hrp = makeInstance("Part", "HumanoidRootPart")
@@ -610,8 +618,12 @@ local function createMockPlayer(name: string, pos: any?): any
 	hrp.Parent = char
 	char.HumanoidRootPart = hrp
 	local hum = makeInstance("Humanoid", "Humanoid")
+	hum.Died = makeSignal()
 	hum.Parent = char
+	char.Destroying = makeSignal()
+	char.AncestryChanged = makeSignal()
 	char.Humanoid = hum
+	char.Parent = Workspace
 	p.Character = char
 	table.insert(Players._list, p)
 	return p
@@ -638,16 +650,16 @@ end
 -- ============================================================================
 section("0. Module Boot & Acyclic Load Verification")
 
-local ProfileSchema_v2 = loadModule(ROOT_REL .. "/shared/ProfileSchema_v2")
+local ProfileSchema = loadModule(ROOT_REL .. "/shared/ProfileSchema")
 local Islands = loadModule(ROOT_REL .. "/shared/Islands")
 local StatConfig = loadModule(ROOT_REL .. "/shared/StatConfig")
-local TingenHarborGrapple = loadModule(ROOT_REL .. "/shared/TingenHarborGrapple")
+local HarborGrappleConfig = loadModule(ROOT_REL .. "/shared/HarborGrappleConfig")
 local PathwayRegistry = loadModule(ROOT_REL .. "/shared/Pathways/PathwayRegistry")
 local QuestGiverAtlas = loadModule(ROOT_REL .. "/shared/QuestGiverAtlas")
 local PathwaySanctumConfig = loadModule(ROOT_REL .. "/shared/PathwaySanctumConfig")
 local PotionRegistry = loadModule(ROOT_REL .. "/shared/PotionRegistry")
 local BossAccessoryRegistry = loadModule(ROOT_REL .. "/shared/BossAccessoryRegistry")
-local SealedRelicRegistry = loadModule(ROOT_REL .. "/shared/SealedRelicRegistry")
+local BoundRelicRegistry = loadModule(ROOT_REL .. "/shared/BoundRelicRegistry")
 local ItemEffectCatalog = loadModule(ROOT_REL .. "/shared/ItemEffectCatalog")
 local EquipmentStatAggregator = loadModule(ROOT_REL .. "/shared/EquipmentStatAggregator")
 local BossArchetypeConfig = loadModule(ROOT_REL .. "/shared/BossArchetypeConfig")
@@ -663,15 +675,15 @@ local PotionDropResolver = loadModule(ROOT_REL .. "/server/PotionDropResolver")
 local PhenomenaClockService = loadModule(ROOT_REL .. "/server/PhenomenaClockService")
 local SeaRouterService = loadModule(ROOT_REL .. "/server/SeaRouterService")
 
-check(ProfileSchema_v2 ~= nil and PlayerDataService ~= nil and QuestService ~= nil and SeaRouterService ~= nil,
+check(ProfileSchema ~= nil and PlayerDataService ~= nil and QuestService ~= nil and SeaRouterService ~= nil,
 	"All 16 target modules loaded cleanly in headless Luau VM")
 
 -- ============================================================================
--- SECTION 1: ProfileSchema_v2 Load/Sanitize, Carrots->Tarots & processedReceipts
+-- SECTION 1: ProfileSchema Load/Sanitize, Carrots->Tarots & processedReceipts
 -- ============================================================================
-section("1. ProfileSchema_v2 Sanitize, Carrots->Tarots Migration & processedReceipts")
+section("1. ProfileSchema Sanitize, Carrots->Tarots Migration & processedReceipts")
 
--- 1A. Legacy Carrots -> Tarots migration + windmill_terrace -> gull_cry_lighthouse + processedReceipts cap
+-- 1A. Legacy Carrots -> Tarots migration + windmill_terrace -> seagull_lighthouse + processedReceipts cap
 local legacyUser = createMockPlayer("LegacyTester")
 local legacyReceipts: { [string]: boolean } = {}
 for i = 1, 525 do
@@ -684,16 +696,16 @@ mockDataStoreRecords["firstsea_" .. tostring(legacyUser.UserId)] = {
 	carrots = 777, -- legacy key! (tarots intentionally absent)
 	homeIslandId = "windmill_terrace", -- legacy island #2 ID
 	activePathwayId = "seer_of_fog",
-	pathwaySequence = 2, -- illegal in Sea 1 -> should clamp to Sea 1 minSeq = 7
+	pathwayRank = 2, -- illegal in Sea 1 -> should clamp to Sea 1 minSeq = 7
 	currentSeaId = 1,
 	raceVersion = 99, -- should clamp to 4
-	seq7DigestionPct = 150, -- should clamp to 100
+	rank7MasteryPct = 150, -- should clamp to 100
 	processedReceipts = legacyReceipts,
 	defeatedBossIslands = { ["20"] = true, ["99"] = true },
-	bossAccessoryPity = { acc_klein_tophat = 5, bad_neg = -3 },
-	sealedRelicPity = { relic_divining_cane = 4 },
-	ownedAccessories = { acc_klein_tophat = true, fake_acc = true },
-	ownedArtifacts = { relic_divining_cane = true, fake_relic = true },
+	bossAccessoryPity = { acc_gray_tophat = 5, bad_neg = -3 },
+	boundRelicPity = { relic_divining_cane = 4 },
+	ownedAccessories = { acc_gray_tophat = true, fake_acc = true },
+	ownedRelics = { relic_divining_cane = true, fake_relic = true },
 }
 
 PlayerDataService.loadPlayer(legacyUser)
@@ -706,14 +718,14 @@ check((lp :: any).carrots == nil, "Legacy 'carrots' key purged from sanitized pr
 check(lp.level == StatConfig.MAX_LEVEL, "Out-of-range level clamped to MAX_LEVEL (1850)", tostring(lp.level))
 check(lp.xp == 0, "Negative XP clamped to 0", tostring(lp.xp))
 check(lp.verits == 12345, "Verits floored cleanly", tostring(lp.verits))
-check(lp.homeIslandId == "gull_cry_lighthouse", "Legacy 'windmill_terrace' migrated to 'gull_cry_lighthouse'", lp.homeIslandId)
-check(lp.pathwaySequence == 7, "Sea 1 pathwaySequence clamped to Sea 1 ceiling (7)", tostring(lp.pathwaySequence))
+check(lp.homeIslandId == "seagull_lighthouse", "Legacy 'windmill_terrace' migrated to 'seagull_lighthouse'", lp.homeIslandId)
+check(lp.pathwayRank == 7, "Sea 1 pathwayRank clamped to Sea 1 ceiling (7)", tostring(lp.pathwayRank))
 check(lp.raceVersion == 4, "raceVersion clamped to 1..4", tostring(lp.raceVersion))
-check(lp.seq7DigestionPct == 100, "seq7DigestionPct clamped to 0..100", tostring(lp.seq7DigestionPct))
+check(lp.rank7MasteryPct == 100, "rank7MasteryPct clamped to 0..100", tostring(lp.rank7MasteryPct))
 check(lp.isFirstJoin == false, "Legacy profile with progress infers isFirstJoin == false")
 check(lp.defeatedBossIslands["20"] == true and lp.defeatedBossIslands["99"] == nil, "defeatedBossIslands keeps 1..20 only")
-check(lp.ownedAccessories["acc_klein_tophat"] == true and lp.ownedAccessories["fake_acc"] == nil, "ownedAccessories strips invalid IDs")
-check(lp.ownedArtifacts["relic_divining_cane"] == true and lp.ownedArtifacts["fake_relic"] == nil, "ownedArtifacts strips invalid IDs")
+check(lp.ownedAccessories["acc_gray_tophat"] == true and lp.ownedAccessories["fake_acc"] == nil, "ownedAccessories strips invalid IDs")
+check(lp.ownedRelics["relic_divining_cane"] == true and lp.ownedRelics["fake_relic"] == nil, "ownedRelics strips invalid IDs")
 
 local receiptCount = 0
 for _ in pairs(lp.processedReceipts) do receiptCount += 1 end
@@ -729,7 +741,7 @@ local function simulateProcessReceipt(session: any, purchaseId: string, fruitId:
 	if p.processedReceipts[purchaseId] == true then
 		return "PurchaseGranted", false -- idempotent duplicate: no re-grant
 	end
-	p.ownedPermFruits[fruitId] = true
+	p.ownedPermHerbs[fruitId] = true
 	p.processedReceipts[purchaseId] = true
 	return "PurchaseGranted", true
 end
@@ -769,8 +781,8 @@ local np = ns.profile
 check(np.level == 1, "Fresh spawn starts at Level 1", tostring(np.level))
 check(np.verits == 0, "Fresh spawn starts at 0 V|", tostring(np.verits))
 check(np.statPoints == StatConfig.POINTS_PER_LEVEL, "Fresh spawn starts with 9 Stat Points", tostring(np.statPoints))
-check(np.homeIslandId == "tingen_docks", "Fresh spawn Home Island is #1 Tethered Docks of Tingen (NEVER #0)", np.homeIslandId)
-check(np.activePathwayId == nil and np.pathwaySequence == nil, "Fresh spawn starts as Unawakened Mortal")
+check(np.homeIslandId == "north_docks", "Fresh spawn Home Island is #1 Tethered Docks of Tingen (NEVER #0)", np.homeIslandId)
+check(np.activePathwayId == nil and np.pathwayRank == nil, "Fresh spawn starts as Unawakened Mortal")
 check(np.ownedGrapple == false, "Fresh spawn does not own Grapple yet")
 check(np.isFirstJoin == false, "isFirstJoin flipped to false after initial spawn")
 check(np.onboardingFunnelStep == 1, "onboardingFunnelStep == 1 after Tingen spawn", tostring(np.onboardingFunnelStep))
@@ -781,7 +793,7 @@ local isl1 = Islands.getByIndex(1)
 local expectedSpawn = Islands.getHomeSpawnPosition(isl1)
 local hrpPos = newbie.Character.HumanoidRootPart.Position
 local spawnDist = (hrpPos - expectedSpawn).Magnitude
-check(spawnDist < 1.0, "Lv1 avatar teleported cleanly to #1 Tethered Docks home plaza", string.format("dist=%.2f", spawnDist))
+check(spawnDist <= 4.0, "Lv1 avatar teleported cleanly to #1 Tethered Docks home plaza (+3.5 stud SpawnStreamGuard offset)", string.format("dist=%.2f", spawnDist))
 
 -- Accept Sergeant Dunn Smith Q1 (Sea1_01_Q1)
 local accOk, accMsg = QuestService.acceptQuestById(newbie, "Sea1_01_Q1", false)
@@ -800,13 +812,13 @@ check(np.unlockedTitles["t001"] == true, "Island #1 quest completion unlocked Ti
 check(findEvent("OnboardingSync", "QuestRepeatWindow") ~= nil, "6-second QuestRepeatWindow fired after Q1 completion")
 
 -- Buy 100 V| Tingen Harbor Grapple (verify price & onboarding funnel step 3)
-check(TingenHarborGrapple.veritPrice == 100, "TingenHarborGrapple price == 100 V|", tostring(TingenHarborGrapple.veritPrice))
-check(np.verits >= TingenHarborGrapple.veritPrice, "Q1 reward (150 V|) immediately affords 100 V| Grapple with 50 V| spare")
-np.verits -= TingenHarborGrapple.veritPrice
+check(HarborGrappleConfig.veritPrice == 100, "HarborGrappleConfig price == 100 V|", tostring(HarborGrappleConfig.veritPrice))
+check(np.verits >= HarborGrappleConfig.veritPrice, "Q1 reward (150 V|) immediately affords 100 V| Grapple with 50 V| spare")
+np.verits -= HarborGrappleConfig.veritPrice
 np.ownedGrapple = true
-np.equippedWeapon = TingenHarborGrapple.id
+np.equippedWeapon = HarborGrappleConfig.id
 np.onboardingFunnelStep = 3
-check(np.verits == 50 and np.ownedGrapple == true and np.equippedWeapon == TingenHarborGrapple.id,
+check(np.verits == 50 and np.ownedGrapple == true and np.equippedWeapon == HarborGrappleConfig.id,
 	"100 V| Grapple purchased & equipped in Slot [3] (50 V| remaining)")
 
 -- Complete Q5 (Inspector Klein) at Lv 22 -> Step 4 + Lv25SanctumHint breadcrumb
@@ -897,13 +909,13 @@ end
 section("4. #2 Gull-Cry Lighthouse Consolidated Sanctum & Alchemy")
 
 -- Verify PathwaySanctumConfig locked defaults
-check(PathwaySanctumConfig.SANCTUM_ISLAND_INDEX == 2 and PathwaySanctumConfig.SANCTUM_ISLAND_ID == "gull_cry_lighthouse",
+check(PathwaySanctumConfig.SANCTUM_ISLAND_INDEX == 2 and PathwaySanctumConfig.SANCTUM_ISLAND_ID == "seagull_lighthouse",
 	"Sanctum anchored at #2 Gull-Cry Lighthouse")
 check(PathwaySanctumConfig.PATHWAY_INITIATION_COST_VERITS == 5000, "Locked: First-time Pathway Initiation == 5,000 V|")
 check(PathwaySanctumConfig.PATHWAY_REROLL_COST_VERITS == 30000 and PathwaySanctumConfig.PATHWAY_REROLL_COST_TAROTS == 150,
 	"Locked: Escalated Pathway Reroll == 30,000 V| / 150 Tarots")
-check(PathwaySanctumConfig.ERASER_PHENOMENON_INDEX == 22 and PathwaySanctumConfig.ERASER_PHENOMENON_ID == "calderon_graveyard",
-	"Locked: Pathway Eraser anchored at Day-2 #22 Calderon's Graveyard")
+check(PathwaySanctumConfig.ERASER_PHENOMENON_INDEX == 22 and PathwaySanctumConfig.ERASER_PHENOMENON_ID == "sunken_graveyard",
+	"Locked: Pathway Eraser anchored at Day-2 #22 Sunken Graveyard")
 check(#PathwaySanctumConfig.COUNCIL_MENTORS == 6, "Council of Six Order Mentors defined")
 
 -- Verify 1-to-1 coverage of all 30 Pathways across 6 Order Mentors
@@ -940,7 +952,7 @@ check(sp.activePathwayId == nil and sp.verits == 40000, "Combat-tag blocks Pathw
 ss.combatTagUntil = 0
 PathwayDivinerService.cleanupPlayer(sanctumPlayer)
 PathwayDivinerService.handleAction(sanctumPlayer, { action = "Initiate" }, function() return true end, function() return false end)
-check(sp.activePathwayId ~= nil and sp.pathwaySequence == 9, "First-time Pathway Initiation binds Seq 9 Pathway", tostring(sp.activePathwayId))
+check(sp.activePathwayId ~= nil and sp.pathwayRank == 9, "First-time Pathway Initiation binds Seq 9 Pathway", tostring(sp.activePathwayId))
 check(sp.verits == 35000, "First-time Initiation deducted exactly 5,000 V|", "verits=" .. tostring(sp.verits))
 check(sp.onboardingFunnelStep == 5, "First-time Initiation completes onboardingFunnelStep == 5")
 
@@ -960,12 +972,12 @@ check(sp.tarots == 50, "Escalated Tarots Reroll deducted exactly 150 Tarots", "t
 -- #22 Calderon Pathway Eraser
 PathwayDivinerService.cleanupPlayer(sanctumPlayer)
 PathwayDivinerService.handleAction(sanctumPlayer, { action = "ErasePathway" }, function() return true end, function() return false end)
-check(sp.activePathwayId ~= nil, "ErasePathway blocked when NOT near #22 Calderon's Graveyard")
+check(sp.activePathwayId ~= nil, "ErasePathway blocked when NOT near #22 Sunken Graveyard")
 
 local beforeErasePid = sp.activePathwayId
 PathwayDivinerService.cleanupPlayer(sanctumPlayer)
 PathwayDivinerService.handleAction(sanctumPlayer, { action = "ErasePathway" }, function() return false end, function() return true end)
-check(sp.activePathwayId == nil and sp.pathwaySequence == nil, "ErasePathway at #22 resets player to Unawakened Mortal")
+check(sp.activePathwayId == nil and sp.pathwayRank == nil, "ErasePathway at #22 resets player to Unawakened Mortal")
 check(sp.archivedPathways[beforeErasePid] ~= nil, "ErasePathway preserves archived pathway progress")
 
 -- Old Neil Cauldron: Brew Seq 8, 3:1 Transmute, Drink Seq 8 (Mastery 45 gate), Brew/Drink Seq 7, Sea 1 Cap blocks Seq 6
@@ -974,7 +986,7 @@ PlayerDataService.loadPlayer(alchPlayer)
 local as = PlayerDataService.getSession(alchPlayer)
 local ap = as.profile
 ap.activePathwayId = "seer_of_fog" -- Trickster family
-ap.pathwaySequence = 9
+ap.pathwayRank = 9
 ap.verits = 300000
 ap.tarots = 200
 ap.masteryArchive["pathway:seer_of_fog"] = 10
@@ -998,12 +1010,12 @@ check(ap.verits == 250000 and ap.elixirVault["seer_of_fog_Seq8"] == 1, "Seq 8 br
 
 -- Drink Seq 8 blocked at Mastery 10 (needs 45)
 local drinkFailOk = PotionAlchemyService.drinkPotion(alchPlayer)
-check(drinkFailOk == false and ap.pathwaySequence == 9, "drinkPotion enforces Seq 8 Mastery 45 requirement")
+check(drinkFailOk == false and ap.pathwayRank == 9, "drinkPotion enforces Seq 8 Mastery 45 requirement")
 
 -- Reach Mastery 45 & Drink Seq 8
 ap.masteryArchive["pathway:seer_of_fog"] = 45
 local drink8Ok, drink8Msg = PotionAlchemyService.drinkPotion(alchPlayer)
-check(drink8Ok == true and ap.pathwaySequence == 8 and ap.elixirVault["seer_of_fog_Seq8"] == nil,
+check(drink8Ok == true and ap.pathwayRank == 8 and ap.elixirVault["seer_of_fog_Seq8"] == nil,
 	"drinkPotion ascends player to Sequence 8 & consumes vial", drink8Msg)
 
 -- Brew & Drink Seq 7 Potion (needs 2x G7, 16x Phial, 8x Salt, 200k V|, 100 T, Mastery 110)
@@ -1014,7 +1026,7 @@ local brew7Ok = PotionAlchemyService.brewPotion(alchPlayer, true)
 check(brew7Ok == true and ap.verits == 50000 and ap.tarots == 75, "Old Neil Cauldron brewed Seq 7 Potion (200k V| + 100 T)")
 ap.masteryArchive["pathway:seer_of_fog"] = 110
 local drink7Ok = PotionAlchemyService.drinkPotion(alchPlayer)
-check(drink7Ok == true and ap.pathwaySequence == 7 and ap.unlockedTitles["t148"] == true,
+check(drink7Ok == true and ap.pathwayRank == 7 and ap.unlockedTitles["t148"] == true,
 	"drinkPotion ascends player to Sequence 7 (Sea 1 Cap) & unlocks Title t148")
 
 -- Verify Sea 1 Cap blocks Seq 6 brewing
@@ -1053,7 +1065,7 @@ local lootPlayer = createMockPlayer("LootTester")
 PlayerDataService.loadPlayer(lootPlayer)
 local ls = PlayerDataService.getSession(lootPlayer)
 local lprof = ls.profile
-local kleinAcc = BossAccessoryRegistry.get("acc_klein_tophat")
+local kleinAcc = BossAccessoryRegistry.get("acc_gray_tophat")
 local hits = 0
 for kill = 1, kleinAcc.hardPityKills do
 	local pityVal = (lprof.bossAccessoryPity[kleinAcc.id] or 0) + 1
@@ -1078,14 +1090,14 @@ check(lprof.tarots == tBeforeSalv + 125 and lprof.alchemyReagents[kleinAcc.salva
 	"Locked: Duplicate Boss Accessory auto-salvage awards +125 Tarots & +2x Sea-matched Phial")
 
 -- 5B. 12 Sealed Relics (0.5x Rates 15.0%-22.5%, Hard Pity = 8, Grade 0-08 & 0-05 Bazaar 350 T)
-check(#SealedRelicRegistry.ALL == 12, "SealedRelicRegistry has 12 Boss-Drop Relics", tostring(#SealedRelicRegistry.ALL))
+check(#BoundRelicRegistry.ALL == 12, "BoundRelicRegistry has 12 Boss-Drop Relics", tostring(#BoundRelicRegistry.ALL))
 local relRatesOk = true
 local bazaarCount = 0
-for _, r in ipairs(SealedRelicRegistry.ALL) do
+for _, r in ipairs(BoundRelicRegistry.ALL) do
 	if r.dropChance < 0.15 or r.dropChance > 0.225 or r.hardPityKills ~= 8 then
 		relRatesOk = false
 	end
-	if r.sourceType == "BossOrBazaar" and r.bazaarTarotPrice == 350 then
+	if r.sourceType == "BossOrMarket" and r.marketTarotPrice == 350 then
 		bazaarCount += 1
 	end
 end
@@ -1102,7 +1114,7 @@ check(PotionRegistry.getEffectiveBossDropRate(1, 17, false) == 1.0, "Seq 1 Boss 
 
 -- Test PotionDropResolver: <10% damage share gets nothing
 lprof.activePathwayId = "seer_of_fog"
-lprof.pathwaySequence = 9
+lprof.pathwayRank = 9
 local lowDmgSum = PotionDropResolver.resolveHumanoidKillDrops(lootPlayer, 1, true, 0.05, nil, function() return 0.01 end)
 check(lowDmgSum.fullPotionKey == nil and lowDmgSum.cacheAwarded == false, "Boss damage share < 10% receives no Boss Full-Potion drop")
 
@@ -1124,13 +1136,13 @@ check(dupHit.cacheAwarded == true and dupHit.bonusTarots >= 75 and dupHit.bonusT
 
 -- Test Distilled Arcana Cache fallback for Mortal (no activePathwayId)
 lprof.activePathwayId = nil
-lprof.pathwaySequence = nil
+lprof.pathwayRank = nil
 local mortalHit = PotionDropResolver.resolveHumanoidKillDrops(lootPlayer, 1, true, 0.50, nil, function() return 0.01 end)
 check(mortalHit.cacheAwarded == true, "Unawakened Mortal Boss Full-Potion roll triggers Distilled Arcana Cache fallback")
 
 -- AUDIT CHECK: Seq 8 player killing Early-Ring boss (islandGrade = 8) after drinking Seq 8 potion
 lprof.activePathwayId = "seer_of_fog"
-lprof.pathwaySequence = 8
+lprof.pathwayRank = 8
 lprof.elixirVault = {} -- already drank Seq 8 potion!
 local seq8EarlyHit = PotionDropResolver.resolveHumanoidKillDrops(lootPlayer, 1, true, 0.50, nil, function() return 0.01 end)
 if seq8EarlyHit.fullPotionKey == "seer_of_fog_Seq8" and not seq8EarlyHit.cacheAwarded then
@@ -1156,15 +1168,15 @@ check(catOk == true and #ItemEffectCatalog.ALL == 163,
 	string.format("total=%d errs=%d", #ItemEffectCatalog.ALL, #catErrs))
 
 -- Test CDR Cap <= 28%, DR Cap <= 45%, Bonus Instinct Dodges Cap <= 5 (3->8 scale)
--- Stack maximum CDR: acc_bethel_mantle (15% CDR) + relic_blasphemy_monocle (9% CDR) + passive_haste (if any) + astral_kin race
+-- Stack maximum CDR: acc_star_key_mantle (15% CDR) + relic_blasphemy_monocle (9% CDR) + passive_haste (if any) + astral_kin race
 -- Let's also test extreme synthetic stacking via real IDs + checking cap constants
 check(EquipmentStatAggregator.GLOBAL_COOLDOWN_REDUCTION_CAP == 0.28, "GLOBAL_COOLDOWN_REDUCTION_CAP == 0.28")
 check(EquipmentStatAggregator.GLOBAL_DAMAGE_RESISTANCE_CAP == 0.45, "GLOBAL_DAMAGE_RESISTANCE_CAP == 0.45")
-check(EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP == 5, "GLOBAL_BONUS_INSTINCT_DODGES_CAP == 5")
+check(EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP == 4, "GLOBAL_BONUS_INSTINCT_DODGES_CAP == 4")
 
 local maxCdrProfile = {
-	equippedAccessoryId = "acc_bethel_mantle", -- 0.15 CDR
-	activeArtifactId = "relic_blasphemy_monocle", -- 0.09 CDR
+	equippedAccessoryId = "acc_star_key_mantle", -- 0.15 CDR
+	activeRelicId = "relic_blasphemy_monocle", -- 0.09 CDR
 	raceId = "astral_kin", -- check race CDR
 	activePassiveId = "chronos_tempo", -- if exists
 	equippedWeapon = "iron_shortsword",
@@ -1174,25 +1186,25 @@ local aggCdr = EquipmentStatAggregator.recalculate(maxCdrProfile, { isNight = tr
 check(aggCdr.cdr <= 0.28 and aggCdr.cdMult >= 0.72 - 1e-6, "Combined CDR clamped <= 28% (cdMult >= 0.72)",
 	string.format("rawCdr=%.3f cdr=%.3f cdMult=%.3f", aggCdr.rawCdr, aggCdr.cdr, aggCdr.cdMult))
 
--- Stack Bonus Instinct Dodges: acc_herabergen_eye (+3) + relic_khamsin_hourglass (+1) = 4 (< cap 5)
+-- Stack Bonus Instinct Dodges: acc_brass_eye (+3) + relic_khamsin_hourglass (+1) = 4 (< cap 5)
 local dodgeProfile = {
-	equippedAccessoryId = "acc_herabergen_eye", -- +3 dodges
-	activeArtifactId = "relic_khamsin_hourglass", -- +1 dodge
+	equippedAccessoryId = "acc_brass_eye", -- +3 dodges
+	activeRelicId = "relic_khamsin_hourglass", -- +1 dodge
 }
 local aggDodge = EquipmentStatAggregator.recalculate(dodgeProfile)
-check(aggDodge.bonusInstinctDodges == 4 and aggDodge.capFlags.dodgeCapped == false,
-	"Bonus Instinct Dodges keeps raw +4 uncapped below global cap == 5",
+check(aggDodge.bonusInstinctDodges == 4 and aggDodge.capFlags.dodgeCapped == true,
+	"Bonus Instinct Dodges keeps raw +4 uncapped below global cap == 4",
 	string.format("raw=%d capped=%d", aggDodge.rawBonusInstinctDodges, aggDodge.bonusInstinctDodges))
 
 -- Exhaustive sweep of all 60 Boss Accessories x all 12 Sealed Relics for NaN/inf and cap invariants
 local sweepOk = true
 local sweepCount = 0
 for _, acc in ipairs(BossAccessoryRegistry.ALL) do
-	for _, rel in ipairs(SealedRelicRegistry.ALL) do
+	for _, rel in ipairs(BoundRelicRegistry.ALL) do
 		sweepCount += 1
 		local agg = EquipmentStatAggregator.recalculate({
 			equippedAccessoryId = acc.id,
-			activeArtifactId = rel.id,
+			activeRelicId = rel.id,
 			raceId = "mortal_vanguard",
 		}, { lowHp = true, isNight = true })
 		if agg.cdr > 0.28 + 1e-6 or agg.passiveDr > 0.45 + 1e-6 or agg.bonusInstinctDodges > 5
@@ -1247,13 +1259,13 @@ for d = 0, 19 do
 	local snap = PhenomenaClockService.getSnapshot()
 	phenomByDay[d] = snap.activePhenomenonId
 end
-check(phenomByDay[0] == "floating_bazaar" and phenomByDay[5] == "floating_bazaar" and phenomByDay[10] == "floating_bazaar" and phenomByDay[15] == "floating_bazaar",
-	"Days 0/5/10/15 activate #21 Floating Black-Market Bazaar")
-check(phenomByDay[2] == "calderon_graveyard", "Locked: Day 2 activates #22 Calderon's Drifting Graveyard (Pathway Eraser)")
+check(phenomByDay[0] == "floating_market" and phenomByDay[5] == "floating_market" and phenomByDay[10] == "floating_market" and phenomByDay[15] == "floating_market",
+	"Days 0/5/10/15 activate #21 Floating Market")
+check(phenomByDay[2] == "sunken_graveyard", "Locked: Day 2 activates #22 Sunken Graveyard (Pathway Eraser)")
 check(phenomByDay[7] == "boiling_salt_flats", "Day 7 activates #23 The Boiling Salt-Flats")
-check(phenomByDay[12] == "leviathan_carcass", "Day 12 activates #24 The Leviathan Carcass (Fruit Eraser)")
-check(phenomByDay[17] == "aurora_ice_ribbon", "Day 17 activates #25 The Aurora Borealis Ice-Ribbon")
-check(phenomByDay[4] == "grand_clock_chronos", "Quiet Day 4 (slot 0 of 48h cycle) activates #26 The Grand Clock of Chronos")
+check(phenomByDay[12] == "sunken_sea_ribs", "Day 12 activates #24 Sunken Sea Ribs (Fruit Eraser)")
+check(phenomByDay[17] == "northern_ice_ribbon", "Day 17 activates #25 Northern Ice Ribbon")
+check(phenomByDay[4] == "grand_clock_isle", "Quiet Day 4 (slot 0 of 48h cycle) activates #26 Grand Clock Isle")
 
 -- Verify Day/Night split & Full Moon (dayIndex % 8 == 4 -> moonIdx == 5, isNight == true)
 mockServerTime = EPOCH + 4 * DAY_SEC + 600 -- Day 4, Daylight (10m in)
@@ -1278,7 +1290,7 @@ local gp = gs.profile
 
 -- Ineligible Lv 100 player
 gp.level = 100
-local elig0, list0 = ProfileSchema_v2.checkSea2Eligibility(gp)
+local elig0, list0 = ProfileSchema.checkSea2Eligibility(gp)
 check(elig0 == false and #list0 == 4, "Sea 2 eligibility rejects Lv 100 Mortal (4-item checklist)")
 seaRouterEvent.OnServerEvent:Fire(gatePlayer, { action = "TravelToSea", targetSeaId = 2 })
 check(gp.unlockedSeas.sea2 ~= true and #teleportLog == 0, "Ineligible player blocked from Sea 2 travel")
@@ -1286,10 +1298,10 @@ check(gp.unlockedSeas.sea2 ~= true and #teleportLog == 0, "Ineligible player blo
 -- Meet all 4 requirements (Lv 1850, Seq 7, 100% Digestion, Boss #20 defeated)
 gp.level = 1850
 gp.activePathwayId = "seer_of_fog"
-gp.pathwaySequence = 7
-gp.seq7DigestionPct = 100
+gp.pathwayRank = 7
+gp.rank7MasteryPct = 100
 gp.defeatedBossIslands["20"] = true
-local elig1 = ProfileSchema_v2.checkSea2Eligibility(gp)
+local elig1 = ProfileSchema.checkSea2Eligibility(gp)
 check(elig1 == true, "Sea 2 eligibility passes when all 4 requirements met")
 
 -- Studio single-place fallback when Sea2PlaceId == 0

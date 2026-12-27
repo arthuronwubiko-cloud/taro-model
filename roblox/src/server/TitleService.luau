@@ -1,8 +1,8 @@
 --!strict
 -- Server-Authoritative Title Service:
---   * Passive event-driven unlocks across all 105 titles
+--   * Passive event-driven unlocks across all 158 titles
 --   * Replicates EquippedTitleText, EquippedTitleHex, EquippedTitleGradientHex, EquippedTitlePlainWhite as Player Attributes
---   * Enforces equipping/unequipping ONLY via Safe-Zone Title Specialist NPCs (#0 Sanctuary & #6 Baratie)
+--   * Enforces equipping/unequipping ONLY via Safe-Zone Title Specialist NPCs (#0 Tarot Sanctuary & #6 Wrecked Galley)
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -117,6 +117,8 @@ function TitleService.checkFeatureUnlocks(player: Player, slice: TitleProfileSli
 	dummyComboTotal: number?,
 	clearedMercyShield: boolean?,
 	codexMilestoneId: string?,
+	herbsCollected: number?,
+	stormSailed: boolean?,
 })
 	if typeof(ctx.raceId) == "string" and ctx.raceId ~= "" then
 		TitleService.unlock(player, slice, "t106")
@@ -173,6 +175,12 @@ function TitleService.checkFeatureUnlocks(player: Player, slice: TitleProfileSli
 			TitleService.unlock(player, slice, ct)
 		end
 	end
+	if typeof(ctx.herbsCollected) == "number" and ctx.herbsCollected >= 10 then
+		TitleService.unlock(player, slice, "t157")
+	end
+	if ctx.stormSailed then
+		TitleService.unlock(player, slice, "t158")
+	end
 end
 
 -- Event hooks for automatic progression & economy unlocks
@@ -202,18 +210,18 @@ function TitleService.checkProgressionUnlocks(player: Player, slice: TitleProfil
 	end
 end
 
--- Verify player is near one of the two Safe-Zone Title Specialist NPCs (#0 Sanctuary or #6 Baratie)
+-- Verify player is near one of the two Safe-Zone Title Specialist NPCs (#0 Tarot Sanctuary or #6 Wrecked Galley)
 function TitleService.isNearTitleSpecialist(player: Player): boolean
 	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then
 		return false
 	end
 	local hub = Islands.getByIndex(0)
-	local baratie = Islands.getByIndex(6)
+	local galley = Islands.getByIndex(6)
 	if hub and (hrp.Position - (hub.center + Vector3.new(0, 3, -30))).Magnitude <= 35 then
 		return true
 	end
-	if baratie and (hrp.Position - (baratie.center + Vector3.new(18, 3, baratie.radius * 0.32))).Magnitude <= 35 then
+	if galley and (hrp.Position - (galley.center + Vector3.new(18, 3, galley.radius * 0.32))).Magnitude <= 35 then
 		return true
 	end
 	return false
@@ -224,7 +232,7 @@ function TitleService.handleAction(player: Player, slice: TitleProfileSlice, pay
 		return false, "Invalid title request."
 	end
 	if not TitleService.isNearTitleSpecialist(player) then
-		return false, "Visit the Title Specialist in #0 Sanctuary of the Tarot or #6 Baratie Safe Zone!"
+		return false, "Visit the Title Specialist in #0 Tarot Sanctuary or #6 Wrecked Galley Safe Zone!"
 	end
 
 	if payload.action == "Equip" and typeof(payload.titleId) == "string" then

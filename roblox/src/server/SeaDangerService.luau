@@ -8,6 +8,7 @@
 --   * Deterministic 5-cell WeatherSync + telegraphed storm lightning (negated by Crystal ships)
 --   * ZERO wild creatures/animals — 100% humanoid crews only! All 3D RGB <= 217.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -23,6 +24,9 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local UPDATE_INTERVAL_SEC = 1.0
 local MAX_ACTIVE_PATROLS = 6
+local MAX_WRECKAGE_BUOYS = 8
+local WRECKAGE_BUOY_TTL_SEC = 180
+local WRECKAGE_DESPAWN_DIST = 720
 local PATROL_DESPAWN_DIST = 680
 local BASE_AGGRO_RADIUS = 220
 local BASE_CHEST_DROP_CHANCE = 0.175 -- 0.5x recalibrated rate (A1/A2)
@@ -48,11 +52,25 @@ type PatrolState = {
 	sinking: boolean,
 }
 
+type WreckageBuoyState = {
+	model: Model,
+	pos: Vector3,
+	phase: number,
+	weatherCellId: string,
+	spawnedAt: number,
+	collected: boolean,
+}
+
+export type WreckageCollectCallback = (player: Player, buoyModel: Model, weatherCellId: string, pos: Vector3) -> boolean?
+
 local SeaDangerService = {}
 
 local activePatrols: { PatrolState } = {}
+local activeBuoys: { WreckageBuoyState } = {}
+local wreckageCallbacks: { WreckageCollectCallback } = {}
 local lastLightningAt: { [number]: number } = {}
 local patrolsFolder: Folder? = nil
+local buoysFolder: Folder? = nil
 local initialized = false
 
 local function lazyService(name: string): any?
@@ -498,7 +516,8 @@ local function firePatrolBroadside(patrol: PatrolState, targetPlayer: Player, ta
 		ball.Shape = Enum.PartType.Ball
 		ball.Size = Vector3.new(1.3, 1.3, 1.3)
 		ball.Color = if patrol.archetype == "ghost" then Color3.fromRGB(88, 206, 200) else Color3.fromRGB(48, 42, 40)
-		ball.Material = if patrol.archetype == "ghost" then Enum.Material.Neon else Enum.Material.Metal
+		ball.Material = if patrol.archetype == "ghost" then Enum.Material.Glass else Enum.Material.Metal
+		ball.Transparency = if patrol.archetype == "ghost" then 0.24 else 0
 		ball.Anchored = true
 		ball.CanCollide = false
 		ball.CastShadow = false
@@ -552,10 +571,180 @@ local function ensurePatrolsFolder(): Folder
 	return f
 end
 
+local function ensureBuoysFolder(): Folder
+	if buoysFolder and buoysFolder.Parent then return buoysFolder end
+	local existing = Workspace:FindFirstChild("SeaWreckageBuoys") :: Folder?
+	if existing then
+		buoysFolder = existing
+		return existing
+	end
+	local f = Instance.new("Folder")
+	f.Name = "SeaWreckageBuoys"
+	f.Parent = Workspace
+	buoysFolder = f
+	return f
+end
+
+local function removeBuoyState(model: Model)
+	for i = #activeBuoys, 1, -1 do
+		if activeBuoys[i].model == model then
+			table.remove(activeBuoys, i)
+		end
+	end
+end
+
+function SeaDangerService.registerWreckageCollectCallback(cb: WreckageCollectCallback)
+	if type(cb) == "function" then
+		table.insert(wreckageCallbacks, cb)
+	end
+end
+
+function SeaDangerService.getActiveWreckageBuoys(): { Model }
+	local out: { Model } = {}
+	for _, b in ipairs(activeBuoys) do
+		if not b.collected and b.model.Parent then
+			table.insert(out, b.model)
+		end
+	end
+	return out
+end
+
+function SeaDangerService.spawnWreckageBuoy(pos: Vector3, weatherCellId: string): Model?
+	if #activeBuoys >= MAX_WRECKAGE_BUOYS then
+		return nil
+	end
+	local model = Instance.new("Model")
+	model.Name = "WreckageBuoy_" .. weatherCellId
+	model:SetAttribute("IsWreckageBuoy", true)
+	model:SetAttribute("WeatherCellId", weatherCellId)
+
+	local baseCF = CFrame.new(pos.X, Islands.OCEAN_Y + 0.6, pos.Z)
+	local cask = Instance.new("Part")
+	cask.Name = "BuoyCask"
+	cask.Shape = Enum.PartType.Cylinder
+	cask.Size = Vector3.new(2.8, 2.2, 2.2)
+	cask.CFrame = baseCF * CFrame.Angles(0, 0, math.pi / 2)
+	PbrPalette.applySurface(cask, "TarosAgedTimber", Color3.fromRGB(108, 76, 48))
+	cask.Anchored = true
+	cask.CanCollide = false
+	cask.Parent = model
+	model.PrimaryPart = cask
+
+	local band = Instance.new("Part")
+	band.Name = "BuoyBrassBand"
+	band.Size = Vector3.new(2.4, 0.36, 2.4)
+	band.CFrame = baseCF * CFrame.new(0, 0.4, 0)
+	PbrPalette.applySurface(band, "TarosBrushedBrass", Color3.fromRGB(168, 134, 68))
+	band.Anchored = true
+	band.CanCollide = false
+	band.CastShadow = false
+	band.Parent = model
+
+	local beacon = Instance.new("Part")
+	beacon.Name = "BuoyLanternGlass"
+	beacon.Shape = Enum.PartType.Ball
+	beacon.Size = Vector3.new(0.85, 0.85, 0.85)
+	beacon.CFrame = baseCF * CFrame.new(0, 2.0, 0)
+	local beaconColor = if weatherCellId == "StormChoirTempest" then Color3.fromRGB(98, 194, 212) else Color3.fromRGB(212, 168, 86)
+	PbrPalette.applySurface(beacon, "TarosGlacierIce", beaconColor)
+	beacon.Material = Enum.Material.Glass
+	beacon.Transparency = 0.20
+	beacon.Anchored = true
+	beacon.CanCollide = false
+	beacon.CastShadow = false
+	beacon.Parent = model
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "SalvageBuoyPrompt"
+	prompt.ActionText = "Salvage Wreckage Buoy"
+	prompt.ObjectText = if weatherCellId == "StormChoirTempest" then "Storm Flotsam" else "Fog Buoy"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+	prompt.HoldDuration = 0.25
+	prompt.MaxActivationDistance = 16
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = cask
+
+	local state: WreckageBuoyState = {
+		model = model,
+		pos = Vector3.new(pos.X, Islands.OCEAN_Y + 0.6, pos.Z),
+		phase = math.random() * math.pi * 2,
+		weatherCellId = weatherCellId,
+		spawnedAt = os.clock(),
+		collected = false,
+	}
+
+	pcall(function()
+		CollectionService:AddTag(model, "WreckageBuoy")
+	end)
+
+	pcall(function()
+		model.Destroying:Connect(function()
+			state.collected = true
+			removeBuoyState(model)
+		end)
+	end)
+
+	prompt.Triggered:Connect(function(player: Player)
+		if state.collected or not model.Parent then
+			return
+		end
+		state.collected = true
+		removeBuoyState(model)
+
+		local handled = false
+		for _, cb in ipairs(wreckageCallbacks) do
+			local okCb, res = pcall(cb, player, model, state.weatherCellId, state.pos)
+			if okCb and res == true then
+				handled = true
+			end
+		end
+
+		if not handled then
+			local pds = lazyService("PlayerDataService")
+			if pds then
+				local s = if type(pds.getSession) == "function" then pds.getSession(player) else nil
+				if s and s.profile then
+					local bonus = if state.weatherCellId == "StormChoirTempest" then 320 else 180
+					s.profile.verits = (s.profile.verits or 0) + bonus
+					s.dirty = true
+					if type(pds.addReagent) == "function" then
+						pds.addReagent(player, "sea1_spirit_phial", 1)
+					end
+					if type(pds.notify) == "function" then
+						pds.notify(player, string.format("Salvaged Wreckage Buoy! +%d V| · +1x Phial", bonus), Color3.fromRGB(214, 186, 98))
+					end
+					if type(pds.syncClient) == "function" then
+						pds.syncClient(player)
+					end
+				end
+			end
+		end
+
+		if model.Parent then
+			model:Destroy()
+		end
+	end)
+
+	model.Parent = ensureBuoysFolder()
+	table.insert(activeBuoys, state)
+	return model
+end
+
 function SeaDangerService.init()
 	if initialized then return end
 	initialized = true
 	ensurePatrolsFolder()
+	ensureBuoysFolder()
+
+	if Players.PlayerRemoving then
+		Players.PlayerRemoving:Connect(function(leaving: Player)
+			lastLightningAt[leaving.UserId] = nil
+			for _, patrol in ipairs(activePatrols) do
+				patrol.contributors[leaving] = nil
+			end
+		end)
+	end
 
 	local bobAccum = 0
 	RunService.Heartbeat:Connect(function(dt: number)
@@ -578,6 +767,18 @@ function SeaDangerService.init()
 			local pitch = math.sin(t * 1.4 + p.phase) * math.rad(4.5 * sampleW.cell.swellMult)
 			local roll = math.cos(t * 1.1 + p.phase) * math.rad(5.5 * sampleW.cell.swellMult)
 			p.model:PivotTo(CFrame.new(px, waveY + 1.5, pz) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, roll))
+		end
+
+		for i = #activeBuoys, 1, -1 do
+			local b = activeBuoys[i]
+			if b.collected or not b.model.Parent or not b.model.PrimaryPart then
+				table.remove(activeBuoys, i)
+				continue
+			end
+			local bSample = SeaWeatherConfig.sampleWeatherAt(b.pos, t)
+			local waveY = GerstnerWaveField.sampleHeight(b.pos.X, b.pos.Z, t, bSample.cell.swellMult)
+			local sway = math.sin(t * 1.6 + b.phase) * math.rad(9.0)
+			b.model:PivotTo(CFrame.new(b.pos.X, waveY + 0.65, b.pos.Z) * CFrame.Angles(sway, b.phase, sway * 0.7))
 		end
 	end)
 
@@ -610,6 +811,30 @@ function SeaDangerService.init()
 				end
 			end
 
+			-- Despawn expired or far-away Floating Wreckage Buoys cleanly
+			for i = #activeBuoys, 1, -1 do
+				local b = activeBuoys[i]
+				if b.collected or not b.model.Parent or (clockNow - b.spawnedAt) >= WRECKAGE_BUOY_TTL_SEC then
+					if b.model.Parent then
+						b.model:Destroy()
+					end
+					table.remove(activeBuoys, i)
+					continue
+				end
+				local keepBuoy = false
+				for _, plr in ipairs(Players:GetPlayers()) do
+					local hrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if hrp and (hrp.Position - b.pos).Magnitude <= WRECKAGE_DESPAWN_DIST then
+						keepBuoy = true
+						break
+					end
+				end
+				if not keepBuoy then
+					b.model:Destroy()
+					table.remove(activeBuoys, i)
+				end
+			end
+
 			for _, player in ipairs(Players:GetPlayers()) do
 				local char = player.Character
 				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -623,6 +848,18 @@ function SeaDangerService.init()
 				player:SetAttribute("SeaDangerLevel", lvl)
 				local wSample = SeaWeatherConfig.sampleWeatherAt(hrp.Position, nowT)
 				player:SetAttribute("WeatherCellId", wSample.cell.id)
+
+				-- Spawn collectible Floating Wreckage Buoys during SaltFogVeil / StormChoirTempest
+				if (wSample.cell.id == "SaltFogVeil" or wSample.cell.id == "StormChoirTempest")
+					and not wSample.inSafeHarbor
+					and #activeBuoys < MAX_WRECKAGE_BUOYS
+					and math.random() < 0.14
+				then
+					local bAngle = math.random() * math.pi * 2
+					local bDist = 90 + math.random() * 140
+					local bPos = hrp.Position + Vector3.new(math.cos(bAngle) * bDist, 0, math.sin(bAngle) * bDist)
+					SeaDangerService.spawnWreckageBuoy(bPos, wSample.cell.id)
+				end
 
 				-- WeatherSync + telegraphed storm lightning (negated by Sky-Trench Crystal ships)
 				local lightningPos: Vector3? = nil

@@ -1,6 +1,6 @@
 --!strict
--- Sequence Potion Alchemy & Cauldron Service (Old Neil on Island #2 Gull-Cry Lighthouse + Sea 2/3 Cauldrons)
--- Enforces Mandatory Sequence Potion Gate (Seq 8 -> Seq 1), 3:1 Characteristic Transmutation,
+-- Rank Potion Alchemy & Cauldron Service (Alchemist Reid on Island #2 Seagull Lighthouse + Sea 2/3 Cauldrons)
+-- Enforces Mandatory Rank Potion Gate (Rank 8 -> Rank 1), 3:1 Shard Transmutation,
 -- 1.6s non-vocal Ascension Ceremony with i-frames, and Titles #146/#148/#149/#150.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +11,7 @@ local PathwaySanctumConfig = require(Shared:WaitForChild("PathwaySanctumConfig")
 local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local RemoteSanitizer = require(Shared:WaitForChild("RemoteSanitizer"))
 
 local LoadoutExclusivityService = require(script.Parent:WaitForChild("LoadoutExclusivityService"))
 local PlayerDataService = require(script.Parent:WaitForChild("PlayerDataService"))
@@ -19,26 +20,13 @@ local TitleService = require(script.Parent:WaitForChild("TitleService"))
 
 local PotionAlchemyService = {}
 
-local RATE_LIMIT_SEC = 0.35
-local lastCallAt: { [Player]: number } = {}
-
-local function checkRateLimit(player: Player): boolean
-	local now = os.clock()
-	local prev = lastCallAt[player] or 0
-	if now - prev < RATE_LIMIT_SEC then
-		return false
-	end
-	lastCallAt[player] = now
-	return true
-end
-
 function PotionAlchemyService.cleanupPlayer(player: Player)
-	lastCallAt[player] = nil
+	RemoteSanitizer.clearPlayer(player.UserId)
 end
 
 function PotionAlchemyService.brewPotion(player: Player, isNearCauldron: boolean): (boolean, string)
 	if not isNearCauldron then
-		return false, "Visit Master Apothecary Old Neil's Alembic Cauldron on Island #2 Gull-Cry Lighthouse!"
+		return false, "Visit Alchemist Reid's Cauldron on Island #2 Seagull Lighthouse!"
 	end
 	local session = PlayerDataService.getSession(player)
 	if not session then
@@ -47,24 +35,24 @@ function PotionAlchemyService.brewPotion(player: Player, isNearCauldron: boolean
 	local profile = session.profile
 	local pid = profile.activePathwayId
 	if not pid then
-		return false, "Awaken a Sequence 9 Pathway with Madame Daly first (5,000 V|)."
+		return false, "Awaken a Rank 9 Pathway with Madam Clara first (5,000 V|)."
 	end
-	if DevArsenalConfig.isDeveloperPathway(pid) or (profile.pathwaySequence or 9) <= 0 then
-		return false, "Sequence 0 / Developer Pathways are excluded from public cauldron alchemy."
+	if DevArsenalConfig.isDeveloperPathway(pid) or (profile.pathwayRank or 9) <= 0 then
+		return false, "Rank 0 / Developer Pathways are excluded from public cauldron alchemy."
 	end
-	local curSeq = profile.pathwaySequence or 9
-	local targetSeq = curSeq - 1
+	local curRank = profile.pathwayRank or 9
+	local targetRank = curRank - 1
 	local seaId = profile.currentSeaId or 1
-	local seaCeiling = PotionRegistry.getSeaSequenceCeiling(seaId)
-	if targetSeq < 1 then
-		return false, "You have already reached Arch-Sequence 1!"
+	local seaCeiling = PotionRegistry.getSeaRankCeiling(seaId)
+	if targetRank < 1 then
+		return false, "You have already reached Arch-Rank 1!"
 	end
-	if targetSeq < seaCeiling then
-		return false, string.format("Sea %d caps Sequence Potion brewing at Sequence %d!", seaId, seaCeiling)
+	if targetRank < seaCeiling then
+		return false, string.format("Sea %d caps Rank Potion brewing at Rank %d!", seaId, seaCeiling)
 	end
-	local recipe = PotionRegistry.getRecipe(targetSeq)
+	local recipe = PotionRegistry.getRecipe(targetRank)
 	if not recipe then
-		return false, "No recipe found for Sequence " .. tostring(targetSeq)
+		return false, "No recipe found for Rank " .. tostring(targetRank)
 	end
 	local fam = PathwaySanctumConfig.getFamilyForPathway(pid)
 	local reqCharId = PotionRegistry.getCharReagentId(fam, recipe.charGrade)
@@ -94,14 +82,14 @@ function PotionAlchemyService.brewPotion(player: Player, isNearCauldron: boolean
 	reagents[recipe.saltId] = if haveSalt - recipe.saltCount > 0 then haveSalt - recipe.saltCount else nil
 	if recipe.veritCost > 0 then
 		profile.verits -= recipe.veritCost
-		TelemetryService.logEconomy(player, "Sink", "Verits", recipe.veritCost, profile.verits, "Alchemy", "brew_seq_" .. tostring(targetSeq))
+		TelemetryService.logEconomy(player, "Sink", "Verits", recipe.veritCost, profile.verits, "Alchemy", "brew_rank_" .. tostring(targetRank))
 	end
 	if recipe.tarotCost > 0 then
 		profile.tarots -= recipe.tarotCost
-		TelemetryService.logEconomy(player, "Sink", "Tarots", recipe.tarotCost, profile.tarots, "Alchemy", "brew_seq_" .. tostring(targetSeq))
+		TelemetryService.logEconomy(player, "Sink", "Tarots", recipe.tarotCost, profile.tarots, "Alchemy", "brew_rank_" .. tostring(targetRank))
 	end
 
-	local potKey = PotionRegistry.getPotionKey(pid, targetSeq)
+	local potKey = PotionRegistry.getPotionKey(pid, targetRank)
 	profile.elixirVault[potKey] = (profile.elixirVault[potKey] or 0) + 1
 	profile.brewedPotionsCareerCount = (profile.brewedPotionsCareerCount or 0) + 1
 	session.dirty = true
@@ -113,7 +101,7 @@ function PotionAlchemyService.brewPotion(player: Player, isNearCauldron: boolean
 
 	local pDef = PathwayRegistry.get(pid)
 	local pName = if pDef then pDef.name else pid
-	return true, string.format("CONCOCTED: %s Sequence %d Potion! Stored in Elixir Vault.", pName, targetSeq)
+	return true, string.format("BREWED: %s Rank %d Tonic! Stored in Tonic Vault.", pName, targetRank)
 end
 
 function PotionAlchemyService.transmuteCharacteristic(
@@ -123,7 +111,7 @@ function PotionAlchemyService.transmuteCharacteristic(
 	isNearCauldron: boolean
 ): (boolean, string)
 	if not isNearCauldron then
-		return false, "Visit Master Apothecary Old Neil's Alembic Cauldron on #2 Gull-Cry Lighthouse!"
+		return false, "Visit Alchemist Reid's Cauldron on #2 Seagull Lighthouse!"
 	end
 	local session = PlayerDataService.getSession(player)
 	if not session then
@@ -139,7 +127,7 @@ function PotionAlchemyService.transmuteCharacteristic(
 		return false, "Choose a DIFFERENT Archetype Family to transmute into your own."
 	end
 	if not PotionRegistry.FAMILY_CHAR_NAMES[sourceFamily] then
-		return false, "Unknown Characteristic family."
+		return false, "Unknown Shard family."
 	end
 	local seaId = profile.currentSeaId or 1
 	local clampedGrade = PotionRegistry.getSeaGradeClamp(seaId, grade)
@@ -175,49 +163,50 @@ function PotionAlchemyService.drinkPotion(player: Player): (boolean, string)
 		return false, "Session unavailable."
 	end
 	if LoadoutExclusivityService.isInCombat(session :: any) then
-		return false, "Leave combat before drinking a Sequence Potion!"
+		return false, "Leave combat before drinking a Rank Tonic!"
 	end
 	local profile = session.profile
 	local pid = profile.activePathwayId
 	if not pid then
 		return false, "You have no active Pathway."
 	end
-	if DevArsenalConfig.isDeveloperPathway(pid) or (profile.pathwaySequence or 9) <= 0 then
-		return false, "Sequence 0 / Developer Pathways cannot consume public Sequence Potions."
+	if DevArsenalConfig.isDeveloperPathway(pid) or (profile.pathwayRank or 9) <= 0 then
+		return false, "Rank 0 / Developer Pathways cannot consume public Rank Tonics."
 	end
-	local curSeq = profile.pathwaySequence or 9
-	local targetSeq = curSeq - 1
+	local curRank = profile.pathwayRank or 9
+	local targetRank = curRank - 1
 	local seaId = profile.currentSeaId or 1
-	local seaCeiling = PotionRegistry.getSeaSequenceCeiling(seaId)
-	if targetSeq < seaCeiling then
-		return false, string.format("Sea %d caps your Pathway at Sequence %d!", seaId, seaCeiling)
+	local seaCeiling = PotionRegistry.getSeaRankCeiling(seaId)
+	if targetRank < seaCeiling then
+		return false, string.format("Sea %d caps your Pathway at Rank %d!", seaId, seaCeiling)
 	end
-	local potKey = PotionRegistry.getPotionKey(pid, targetSeq)
+	local potKey = PotionRegistry.getPotionKey(pid, targetRank)
 	local ownedCount = profile.elixirVault[potKey] or 0
 	if ownedCount <= 0 then
-		return false, string.format("You do not hold a Sequence %d Potion in your Elixir Vault!", targetSeq)
+		return false, string.format("You do not hold a Rank %d Tonic in your Tonic Vault!", targetRank)
 	end
-	local recipe = PotionRegistry.getRecipe(targetSeq)
+	local recipe = PotionRegistry.getRecipe(targetRank)
 	if not recipe then
-		return false, "Invalid potion recipe."
+		return false, "Invalid tonic recipe."
 	end
 	local mastery = profile.masteryArchive["pathway:" .. pid] or 1
 	if mastery < recipe.masteryReq then
-		return false, string.format("Need Pathway Mastery Lv %d before drinking Seq %d Potion (current: %d)!", recipe.masteryReq, targetSeq, mastery)
+		return false, string.format("Need Pathway Mastery Lv %d before drinking Rank %d Tonic (current: %d)!", recipe.masteryReq, targetRank, mastery)
 	end
-	if recipe.digestionReq > 0 and (profile.seq7DigestionPct or 0) < recipe.digestionReq then
-		return false, string.format("Need %d%% Acting Digestion before drinking Seq %d Potion!", recipe.digestionReq, targetSeq)
+	local tuningReq = recipe.tuningReq or recipe.progressReq or 0
+	if tuningReq > 0 and (profile.rank7MasteryPct or 0) < tuningReq then
+		return false, string.format("Need %d%% Path Tuning before drinking Rank %d Tonic!", tuningReq, targetRank)
 	end
 
 	-- Consume 1 vial and execute 1.6s i-frame non-vocal Ascension Ceremony
 	profile.elixirVault[potKey] = if ownedCount > 1 then ownedCount - 1 else nil
-	profile.pathwaySequence = targetSeq
+	profile.pathwayRank = targetRank
 	session.iframeUntil = math.max(session.iframeUntil or 0, os.clock() + 1.6)
 	session.dirty = true
 
-	if targetSeq == 7 then
+	if targetRank == 7 then
 		TitleService.unlock(player, profile :: any, "t148")
-	elseif targetSeq == 1 then
+	elseif targetRank == 1 then
 		TitleService.unlock(player, profile :: any, "t150")
 		local pDef = PathwayRegistry.get(pid)
 		if pDef and pDef.archTitleId then
@@ -241,7 +230,7 @@ function PotionAlchemyService.drinkPotion(player: Player): (boolean, string)
 	end
 
 	PlayerDataService.updateVisuals(player)
-	return true, string.format("ASCENDED TO SEQUENCE %d! (%s)", targetSeq, if pDef then pDef.name else pid)
+	return true, string.format("ASCENDED TO RANK %d! (%s)", targetRank, if pDef then pDef.name else pid)
 end
 
 function PotionAlchemyService.handleAction(
@@ -249,34 +238,42 @@ function PotionAlchemyService.handleAction(
 	payload: any,
 	isNearCauldronFn: (Player) -> boolean
 )
-	if typeof(payload) ~= "table" or typeof(payload.action) ~= "string" then
+	if not RemoteSanitizer.checkRateLimit("AlchemyAction", player.UserId, 4, 1.0) then
 		return
 	end
-	if not checkRateLimit(player) then
+	if not RemoteSanitizer.assertSafeTable(payload, 2, 12) then
 		return
 	end
-	local action = payload.action
-	if action == "BrewPotion" then
-		local ok, msg = PotionAlchemyService.brewPotion(player, isNearCauldronFn(player))
-		PlayerDataService.notify(player, msg, if ok then Color3.fromRGB(102, 232, 212) else Color3.fromRGB(255, 148, 102))
-		PlayerDataService.syncClient(player)
-	elseif action == "TransmuteCharacteristic" then
-		if typeof(payload.sourceFamily) ~= "string" or typeof(payload.grade) ~= "number" then
-			return
-		end
-		local ok, msg = PotionAlchemyService.transmuteCharacteristic(player, payload.sourceFamily, payload.grade, isNearCauldronFn(player))
-		PlayerDataService.notify(player, msg, if ok then Color3.fromRGB(168, 224, 255) else Color3.fromRGB(255, 148, 102))
-		PlayerDataService.syncClient(player)
-	elseif action == "DrinkPotion" then
-		local ok, msg = PotionAlchemyService.drinkPotion(player)
-		PlayerDataService.notify(player, msg, if ok then Color3.fromRGB(255, 224, 96) else Color3.fromRGB(255, 148, 102))
-		PlayerDataService.syncClient(player)
-	elseif action == "InspectCompendium" then
-		local session = PlayerDataService.getSession(player)
-		if session then
+	local action = RemoteSanitizer.cleanString(payload.action, 32)
+	if not action then
+		return
+	end
+
+	RemoteSanitizer.withPlayerTxLock(player.UserId, "Alchemy_" .. action, function()
+		if action == "BrewPotion" then
+			local ok, msg = PotionAlchemyService.brewPotion(player, isNearCauldronFn(player))
+			PlayerDataService.notify(player, msg, if ok then Color3.fromRGB(102, 206, 198) else Color3.fromRGB(217, 134, 96))
 			PlayerDataService.syncClient(player)
+		elseif action == "TransmuteCharacteristic" then
+			local fam = RemoteSanitizer.cleanString(payload.sourceFamily, 32)
+			local grade = RemoteSanitizer.intRange(payload.grade, 1, 9)
+			if not fam or not grade then
+				return
+			end
+			local ok, msg = PotionAlchemyService.transmuteCharacteristic(player, fam, grade, isNearCauldronFn(player))
+			PlayerDataService.notify(player, msg, if ok then Color3.fromRGB(156, 206, 217) else Color3.fromRGB(217, 134, 96))
+			PlayerDataService.syncClient(player)
+		elseif action == "DrinkPotion" then
+			local ok, msg = PotionAlchemyService.drinkPotion(player)
+			PlayerDataService.notify(player, msg, if ok then Color3.fromRGB(217, 198, 86) else Color3.fromRGB(217, 134, 96))
+			PlayerDataService.syncClient(player)
+		elseif action == "InspectCompendium" then
+			local session = PlayerDataService.getSession(player)
+			if session then
+				PlayerDataService.syncClient(player)
+			end
 		end
-	end
+	end)
 end
 
 return PotionAlchemyService

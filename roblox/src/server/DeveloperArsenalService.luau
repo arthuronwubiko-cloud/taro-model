@@ -1,8 +1,9 @@
 --!strict
 -- Zero-Trust RBAC Developer Arsenal Service:
 --   * Slot [2] Shinmei Fruit (DevFruit_Shinmei)
---   * Slot [4] Pathway #31 Pillar of the Gray Fog (DevPathway_GrayFogPillar, Sequence 0)
+--   * Slot [4] Pathway #31 Crown of the Sky (DevPathway_SkyCrown, Rank 0)
 --   * 30.0s Unbreakable DeveloperTrueStun (overrides HitStunDecay & 1.75s Power Bomb counter-buffer)
+--   * Guaranteed cleanup of DevTrueStunned & StasisInputContext (Priority = 5000) on PlayerRemoving, CharacterRemoving, and Humanoid.Died
 --   * Profile-safe [C] Server Kick with Creator & peer-rank immunity guard
 -- Strictly acyclic: depends only on Shared/* + AdminRBACService, PlayerDataService, TradingService, EnemyAIServer, TitleService.
 
@@ -23,6 +24,46 @@ local TitleService = require(script.Parent:WaitForChild("TitleService"))
 local TradingService = require(script.Parent:WaitForChild("TradingService"))
 
 local DeveloperArsenalService = {}
+
+local DEV_PATHWAY_ID: string = (DevArsenalConfig :: any).SKY_CROWN_PATHWAY_ID or "DevPathway_SkyCrown"
+local DEV_PATHWAY_DEF: any = (DevArsenalConfig :: any).SKY_CROWN_PATHWAY_DEF or {
+	id = DEV_PATHWAY_ID,
+	name = "Crown of the Sky",
+	accentColor = Color3.fromRGB(168, 182, 210),
+	primaryColor = Color3.fromRGB(217, 206, 174),
+}
+
+local stasisCharConns: { [number]: { RBXScriptConnection } } = {}
+local initialized = false
+
+local function isDevAuthorized(player: Player): boolean
+	if type((AdminRBACService :: any).IsAuthorizedDeveloper) == "function" then
+		return (AdminRBACService :: any):IsAuthorizedDeveloper(player) == true
+	end
+	return AdminRBACService.isAuthorizedDeveloper(player)
+end
+
+local function disableStasisInputContext(player: Player)
+	pcall(function()
+		local pg = player:FindFirstChildOfClass("PlayerGui")
+		local folder = pg and pg:FindFirstChild("TarosInputContexts")
+		local ctx = folder and folder:FindFirstChild("StasisInputContext")
+		if ctx then
+			local ctxAny: any = ctx
+			ctxAny.Enabled = false
+		end
+	end)
+end
+
+local function disconnectStasisConns(userId: number)
+	local list = stasisCharConns[userId]
+	if list then
+		for _, conn in ipairs(list) do
+			conn:Disconnect()
+		end
+		stasisCharConns[userId] = nil
+	end
+end
 
 local function fireVfxNearby(pos: Vector3, radius: number, payload: { [string]: any })
 	EnemyAIServer.fireCombatFeedbackNearby(pos, radius, payload, {})
@@ -77,19 +118,20 @@ local function findPlayersInRadius(caster: Player, center: Vector3, radius: numb
 end
 
 function DeveloperArsenalService.getDevStatus(player: Player): { [string]: any }?
-	if not AdminRBACService.isAuthorizedDeveloper(player) then
+	if not isDevAuthorized(player) then
 		return nil
 	end
 	local sess = PlayerDataService.getSession(player)
 	if not sess then
 		return nil
 	end
+	local p = sess.profile :: any
 	return {
 		authorized = true,
 		role = AdminRBACService.getRole(player),
-		shinmeiEquipped = DevArsenalConfig.isDeveloperFruit(sess.profile.activeDevilFruitId),
-		devPathwayEquipped = DevArsenalConfig.isDeveloperPathway(sess.profile.activePathwayId),
-		pathwaySequence = sess.profile.pathwaySequence or 9,
+		shinmeiEquipped = DevArsenalConfig.isDeveloperFruit(p.activeHerbId),
+		devPathwayEquipped = DevArsenalConfig.isDeveloperPathway(p.activePathwayId) or p.activePathwayId == DEV_PATHWAY_ID,
+		pathwayRank = p.pathwayRank or 9,
 		devFlags = sess.devFlags,
 		simulatePlayerCooldowns = AbilityCooldownService.isDevSimulatingCooldowns(player),
 		devCooldownExempt = AbilityCooldownService.isDeveloperExempt(player),
@@ -103,111 +145,195 @@ local function pushDevStatus(player: Player)
 	end
 end
 
+function DeveloperArsenalService.clearStasisState(target: Player, emitReleaseVfx: boolean?)
+	local sess = PlayerDataService.getSession(target)
+	if sess then
+		sess.devTrueStunUntil = 0
+		sess.devTrueStunCasterId = nil
+		sess.stunUntil = 0
+	end
+	pcall(function()
+		target:SetAttribute("DevTrueStunned", false)
+	end)
+	disableStasisInputContext(target)
+	if target.Parent then
+		if sess then
+			pcall(PlayerDataService.applyDerivedStats, target, false)
+		end
+		if emitReleaseVfx then
+			local char = target.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp then
+				fireVfxNearby(hrp.Position, 160, {
+					kind = "ShinmeiStasisRelease",
+					targetUserId = target.UserId,
+					position = hrp.Position,
+				})
+			end
+		end
+		if sess then
+			pcall(PlayerDataService.syncClient, target)
+		end
+	end
+end
+
+local function bindStasisLifecycle(player: Player)
+	disconnectStasisConns(player.UserId)
+	local list: { RBXScriptConnection } = {}
+	stasisCharConns[player.UserId] = list
+
+	local function onCharacter(char: Model)
+		local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 3)
+		if hum and hum:IsA("Humanoid") and hum.Parent then
+			table.insert(list, hum.Died:Connect(function()
+				DeveloperArsenalService.clearStasisState(player, false)
+			end))
+		end
+	end
+
+	if player.Character then
+		task.spawn(onCharacter, player.Character)
+	end
+	if player.CharacterAdded then
+		table.insert(list, player.CharacterAdded:Connect(onCharacter))
+	end
+	if player.CharacterRemoving then
+		table.insert(list, player.CharacterRemoving:Connect(function()
+			DeveloperArsenalService.clearStasisState(player, false)
+		end))
+	end
+end
+
+function DeveloperArsenalService.init()
+	if initialized then
+		return
+	end
+	initialized = true
+	if type(Players.GetPlayers) == "function" then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			bindStasisLifecycle(plr)
+		end
+	end
+	if Players.PlayerAdded then
+		Players.PlayerAdded:Connect(function(plr: Player)
+			bindStasisLifecycle(plr)
+		end)
+	end
+	if Players.PlayerRemoving then
+		Players.PlayerRemoving:Connect(function(plr: Player)
+			DeveloperArsenalService.clearStasisState(plr, false)
+			disconnectStasisConns(plr.UserId)
+		end)
+	end
+end
+
 function DeveloperArsenalService.equipShinmei(actor: Player, target: Player?): (boolean, string)
-	if not AdminRBACService.isAuthorizedDeveloper(actor) then
+	if not isDevAuthorized(actor) then
 		return false, "[RBAC GUARD] Requires LeadDev+ role."
 	end
 	local t = target or actor
-	if not AdminRBACService.isAuthorizedDeveloper(t) then
+	if not isDevAuthorized(t) then
 		return false, "[RBAC GUARD] Shinmei Fruit can only be equipped by authorized Developers."
 	end
 	local sess = PlayerDataService.getSession(t)
 	if not sess then
 		return false, "Target session not loaded."
 	end
-	local p = sess.profile
-	if DevArsenalConfig.isDeveloperFruit(p.activeDevilFruitId) then
-		-- Toggle OFF -> restore archived normal Devil Fruit
-		p.activeDevilFruitId = p.archivedDevPrevFruitId
-		p.archivedDevPrevFruitId = nil
+	local p = sess.profile :: any
+	if DevArsenalConfig.isDeveloperFruit(p.activeHerbId) then
+		-- Toggle OFF -> restore archived normal Spirit Herb
+		p.activeHerbId = p.archivedDevPrevHerbId
+		p.archivedDevPrevHerbId = nil
 		sess.dirty = true
 		PlayerDataService.updateVisuals(t)
 		PlayerDataService.syncClient(t)
 		pushDevStatus(t)
-		return true, "Shinmei Fruit unequipped (previous Fruit restored)."
+		return true, "Shinmei Fruit unequipped (previous Spirit Herb restored)."
 	end
 
-	p.archivedDevPrevFruitId = p.activeDevilFruitId
-	p.activeDevilFruitId = DevArsenalConfig.SHINMEI_FRUIT_ID
+	p.archivedDevPrevHerbId = p.activeHerbId
+	p.activeHerbId = DevArsenalConfig.SHINMEI_FRUIT_ID
 	sess.activeHotbarSlot = 2
 	sess.dirty = true
-	TitleService.unlock(t, p :: any, DevArsenalConfig.SHINMEI_TITLE_ID)
+	TitleService.unlock(t, p, DevArsenalConfig.SHINMEI_TITLE_ID)
 	PlayerDataService.updateVisuals(t)
 	PlayerDataService.syncClient(t)
 	pushDevStatus(t)
-	return true, "Equipped Shinmei Fruit [Slot 2] (previous Fruit archived)."
+	return true, "Equipped Shinmei Fruit [Slot 2] (previous Spirit Herb archived)."
 end
 
 function DeveloperArsenalService.equipDevPathway(actor: Player, target: Player?): (boolean, string)
-	if not AdminRBACService.isAuthorizedDeveloper(actor) then
+	if not isDevAuthorized(actor) then
 		return false, "[RBAC GUARD] Requires LeadDev+ role."
 	end
 	local t = target or actor
-	if not AdminRBACService.isAuthorizedDeveloper(t) then
+	if not isDevAuthorized(t) then
 		return false, "[RBAC GUARD] Pathway #31 can only be equipped by authorized Developers."
 	end
 	local sess = PlayerDataService.getSession(t)
 	if not sess then
 		return false, "Target session not loaded."
 	end
-	local p = sess.profile
-	if DevArsenalConfig.isDeveloperPathway(p.activePathwayId) then
-		-- Toggle OFF -> restore archived normal Pathway & Sequence
+	local p = sess.profile :: any
+	if DevArsenalConfig.isDeveloperPathway(p.activePathwayId) or p.activePathwayId == DEV_PATHWAY_ID then
+		-- Toggle OFF -> restore archived normal Pathway & Rank
 		p.activePathwayId = p.archivedDevPrevPathwayId
-		p.pathwaySequence = p.archivedDevPrevSeq or 9
+		p.pathwayRank = p.archivedDevPrevRank or 9
 		p.archivedDevPrevPathwayId = nil
-		p.archivedDevPrevSeq = nil
+		p.archivedDevPrevRank = nil
 		sess.dirty = true
 		PlayerDataService.updateVisuals(t)
 		PlayerDataService.syncClient(t)
 		pushDevStatus(t)
-		return true, "Pathway #31 unequipped (previous Pathway & Sequence restored)."
+		return true, "Pathway #31 unequipped (previous Pathway & Rank restored)."
 	end
 
 	p.archivedDevPrevPathwayId = p.activePathwayId
-	p.archivedDevPrevSeq = p.pathwaySequence or 9
-	p.activePathwayId = DevArsenalConfig.GRAY_FOG_PATHWAY_ID
-	p.pathwaySequence = 0
-	p.masteryArchive["pathway:" .. DevArsenalConfig.GRAY_FOG_PATHWAY_ID] = 600
+	p.archivedDevPrevRank = p.pathwayRank or 9
+	p.activePathwayId = DEV_PATHWAY_ID
+	p.pathwayRank = 0
+	p.masteryArchive["pathway:" .. DEV_PATHWAY_ID] = 600
 	sess.activeHotbarSlot = 4
 	sess.dirty = true
-	TitleService.unlock(t, p :: any, DevArsenalConfig.SHINMEI_TITLE_ID)
+	TitleService.unlock(t, p, DevArsenalConfig.SHINMEI_TITLE_ID)
 	PlayerDataService.updateVisuals(t)
 	PlayerDataService.syncClient(t)
 	pushDevStatus(t)
-	return true, "Equipped Pathway #31: Pillar of the Gray Fog (Sequence 0) [Slot 4]."
+	return true, "Equipped Pathway #31: Crown of the Sky (Rank 0) [Slot 4]."
 end
 
-function DeveloperArsenalService.setSequence(actor: Player, target: Player, seq: number): (boolean, string)
-	if not AdminRBACService.isAuthorizedDeveloper(actor) then
+function DeveloperArsenalService.setRank(actor: Player, target: Player, rank: number): (boolean, string)
+	if not isDevAuthorized(actor) then
 		return false, "[RBAC GUARD] Requires LeadDev+ role."
 	end
 	local sess = PlayerDataService.getSession(target)
 	if not sess then
 		return false, "Target session not loaded."
 	end
-	local clamped = math.clamp(math.floor(seq), 0, 9)
-	if clamped == 0 and not AdminRBACService.isAuthorizedDeveloper(target) then
-		return false, "[RBAC GUARD] Sequence 0 is strictly restricted to authorized Developers."
+	local p = sess.profile :: any
+	local clamped = math.clamp(math.floor(rank), 0, 9)
+	if clamped == 0 and not isDevAuthorized(target) then
+		return false, "[RBAC GUARD] Rank 0 is strictly restricted to authorized Developers."
 	end
 	if clamped == 0 then
-		sess.profile.pathwaySequence = 0
-		TitleService.unlock(target, sess.profile :: any, DevArsenalConfig.SHINMEI_TITLE_ID)
+		p.pathwayRank = 0
+		TitleService.unlock(target, p, DevArsenalConfig.SHINMEI_TITLE_ID)
 	else
-		local seaMin = MasteryConfig.SEA_PLAYER_MIN_SEQ[sess.profile.currentSeaId or 1] or 7
-		if not AdminRBACService.isAuthorizedDeveloper(target) then
+		local seaLimits = (MasteryConfig :: any).SEA_PLAYER_MIN_RANK or {}
+		local seaMin = seaLimits[p.currentSeaId or 1] or 7
+		if not isDevAuthorized(target) then
 			clamped = math.max(seaMin, clamped)
 		end
-		sess.profile.pathwaySequence = clamped
+		p.pathwayRank = clamped
 	end
 	sess.dirty = true
 	PlayerDataService.syncClient(target)
 	pushDevStatus(target)
-	return true, string.format("Set %s Pathway Sequence -> %d.", target.Name, clamped)
+	return true, string.format("Set %s Pathway Rank -> %d.", target.Name, clamped)
 end
 
 function DeveloperArsenalService.setDevCooldownSim(actor: Player, enabled: boolean): (boolean, string)
-	if not AdminRBACService.isAuthorizedDeveloper(actor) then
+	if not isDevAuthorized(actor) then
 		return false, "[RBAC GUARD] Requires LeadDev+ role."
 	end
 	local sess = PlayerDataService.getSession(actor)
@@ -226,19 +352,20 @@ function DeveloperArsenalService.setDevCooldownSim(actor: Player, enabled: boole
 end
 
 function DeveloperArsenalService.setDevFlags(actor: Player, patch: { [string]: any }): (boolean, string)
-	if not AdminRBACService.isAuthorizedDeveloper(actor) then
+	if not isDevAuthorized(actor) then
 		return false, "[RBAC GUARD] Requires LeadDev+ role."
 	end
 	local sess = PlayerDataService.getSession(actor)
 	if not sess then
 		return false, "Session unavailable."
 	end
+	local curFlags = sess.devFlags :: any
 	local merged: { [string]: any } = {
-		m1OneShot = if typeof(patch.m1OneShot) == "boolean" then patch.m1OneShot else sess.devFlags.m1OneShot,
-		infiniteEnergy = if typeof(patch.infiniteEnergy) == "boolean" then patch.infiniteEnergy else sess.devFlags.infiniteEnergy,
-		seq0Suppression = if typeof(patch.seq0Suppression) == "boolean" then patch.seq0Suppression else sess.devFlags.seq0Suppression,
-		flightPhase = if typeof(patch.flightPhase) == "boolean" then patch.flightPhase else sess.devFlags.flightPhase,
-		flightSpeed = if typeof(patch.flightSpeed) == "number" then patch.flightSpeed else sess.devFlags.flightSpeed,
+		m1OneShot = if typeof(patch.m1OneShot) == "boolean" then patch.m1OneShot else curFlags.m1OneShot,
+		infiniteEnergy = if typeof(patch.infiniteEnergy) == "boolean" then patch.infiniteEnergy else curFlags.infiniteEnergy,
+		rank0Suppression = if typeof(patch.rank0Suppression) == "boolean" then patch.rank0Suppression else curFlags.rank0Suppression,
+		flightPhase = if typeof(patch.flightPhase) == "boolean" then patch.flightPhase else curFlags.flightPhase,
+		flightSpeed = if typeof(patch.flightSpeed) == "number" then patch.flightSpeed else curFlags.flightSpeed,
 	}
 	if typeof(patch.simulatePlayerCooldowns) == "boolean" then
 		merged.simulatePlayerCooldowns = patch.simulatePlayerCooldowns
@@ -247,52 +374,40 @@ function DeveloperArsenalService.setDevFlags(actor: Player, patch: { [string]: a
 		merged.zeroCooldown = patch.zeroCooldown
 		merged.simulatePlayerCooldowns = not patch.zeroCooldown
 	else
-		merged.simulatePlayerCooldowns = sess.devFlags.simulatePlayerCooldowns == true
+		merged.simulatePlayerCooldowns = curFlags.simulatePlayerCooldowns == true
 		merged.zeroCooldown = not merged.simulatePlayerCooldowns
 	end
 	sess.devFlags = DevArsenalConfig.sanitizeDevFlags(merged)
-	AbilityCooldownService.setDevSimulateCooldowns(actor, sess.devFlags.simulatePlayerCooldowns)
-	actor:SetAttribute("FlightPhase", sess.devFlags.flightPhase)
+	local sanitized = sess.devFlags :: any
+	AbilityCooldownService.setDevSimulateCooldowns(actor, sanitized.simulatePlayerCooldowns)
+	actor:SetAttribute("FlightPhase", sanitized.flightPhase)
 	PlayerDataService.syncClient(actor)
 	pushDevStatus(actor)
 	return true, string.format(
-		"Flags: M1OneShot=%s ZeroCD=%s SimCD=%s InfEnergy=%s Seq0Supp=%s Phase=%s",
-		tostring(sess.devFlags.m1OneShot),
-		tostring(sess.devFlags.zeroCooldown),
-		tostring(sess.devFlags.simulatePlayerCooldowns),
-		tostring(sess.devFlags.infiniteEnergy),
-		tostring(sess.devFlags.seq0Suppression),
-		tostring(sess.devFlags.flightPhase)
+		"Flags: M1OneShot=%s ZeroCD=%s SimCD=%s InfEnergy=%s Rank0Supp=%s Phase=%s",
+		tostring(sanitized.m1OneShot),
+		tostring(sanitized.zeroCooldown),
+		tostring(sanitized.simulatePlayerCooldowns),
+		tostring(sanitized.infiniteEnergy),
+		tostring(sanitized.rank0Suppression),
+		tostring(sanitized.flightPhase)
 	)
 end
 
 function DeveloperArsenalService.releaseDeveloperTrueStun(_actor: Player?, target: Player): (boolean, string)
 	local sess = PlayerDataService.getSession(target)
 	if not sess then
+		DeveloperArsenalService.clearStasisState(target, false)
 		return false, "Target session not loaded."
 	end
-	sess.devTrueStunUntil = 0
-	sess.devTrueStunCasterId = nil
-	sess.stunUntil = 0
-	target:SetAttribute("DevTrueStunned", false)
-	PlayerDataService.applyDerivedStats(target, false)
-	local char = target.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if hrp then
-		fireVfxNearby(hrp.Position, 160, {
-			kind = "ShinmeiStasisRelease",
-			targetUserId = target.UserId,
-			position = hrp.Position,
-		})
-	end
-	PlayerDataService.syncClient(target)
+	DeveloperArsenalService.clearStasisState(target, true)
 	return true, "Released Shinmei Stasis on " .. target.Name
 end
 
 -- Unbreakable 30.0s DeveloperTrueStun: overrides HitStunDecay, clears 1.75s counter-buffer, blocks cleanses/mobility.
--- Recasting on an already-sealed target acts as an early-release toggle!
+-- Recasting on an already-sealed target acts as an early-release toggle.
 function DeveloperArsenalService.applyDeveloperTrueStun(target: Player, durationSec: number, caster: Player): (boolean, string)
-	if not AdminRBACService.isAuthorizedDeveloper(caster) then
+	if not isDevAuthorized(caster) then
 		return false, "[RBAC GUARD] Unauthorized True Stun."
 	end
 	local tSess = PlayerDataService.getSession(target)
@@ -306,14 +421,18 @@ function DeveloperArsenalService.applyDeveloperTrueStun(target: Player, duration
 	if isTargetProtected(caster, target) then
 		return false, "[RBAC GUARD] Cannot seal Universe Creator or equal/higher-tier Developer."
 	end
+	if not stasisCharConns[target.UserId] then
+		bindStasisLifecycle(target)
+	end
 	local dur = math.max(1.0, durationSec)
 	tSess.devTrueStunUntil = now + dur
 	tSess.devTrueStunCasterId = caster.UserId
 	tSess.stunUntil = now + dur
 	tSess.bufferedCounterKey = nil
-	(tSess :: any).bufferedCounterPayload = nil
+	local tSessAny: any = tSess
+	tSessAny.bufferedCounterPayload = nil
 	tSess.sprinting = false
-	(tSess :: any).blocking = false
+	tSessAny.blocking = false
 	target:SetAttribute("DevTrueStunned", true)
 	target:SetAttribute("IsBlocking", false)
 
@@ -354,7 +473,7 @@ local function executeErasureOnHumanoid(hum: Humanoid, pos: Vector3, isPlayer: b
 end
 
 function DeveloperArsenalService.handleDevM1(player: Player, session: any, aimPos: Vector3, isSlot4: boolean): boolean
-	if not AdminRBACService.isAuthorizedDeveloper(player) then
+	if not isDevAuthorized(player) then
 		return false
 	end
 	local char = player.Character
@@ -363,7 +482,7 @@ function DeveloperArsenalService.handleDevM1(player: Player, session: any, aimPo
 
 	local oneShot = session.devFlags and session.devFlags.m1OneShot == true
 	local hitPos = hrp.Position + (if (aimPos - hrp.Position).Magnitude > 0.1 then (aimPos - hrp.Position).Unit else hrp.CFrame.LookVector) * 14
-	local col = if isSlot4 then DevArsenalConfig.GRAY_FOG_PATHWAY_DEF.accentColor else DevArsenalConfig.SHINMEI_FRUIT_DEF.primaryColor
+	local col = if isSlot4 then DEV_PATHWAY_DEF.accentColor else DevArsenalConfig.SHINMEI_FRUIT_DEF.primaryColor
 	fireVfxNearby(hitPos, 140, {
 		kind = "SkillVfx",
 		key = "Z",
@@ -415,7 +534,7 @@ function DeveloperArsenalService.handleDevSkill(
 	payload: any,
 	setFlyingFn: (Player, any, boolean, number?) -> ()
 ): boolean
-	if not AdminRBACService.isAuthorizedDeveloper(player) then
+	if not isDevAuthorized(player) then
 		AdminRBACService.recordAudit(player, "None", "UnauthorizedDevSkill", player.UserId, "slot=" .. tostring(slot) .. " key=" .. key)
 		return false
 	end
@@ -423,7 +542,7 @@ function DeveloperArsenalService.handleDevSkill(
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then return false end
 
-	local devItemId = if slot == 4 then DevArsenalConfig.GRAY_FOG_PATHWAY_ID else DevArsenalConfig.SHINMEI_FRUIT_ID
+	local devItemId = if slot == 4 then DEV_PATHWAY_ID else DevArsenalConfig.SHINMEI_FRUIT_ID
 	local skillUid = CooldownConfig.forSlotSkill(slot, devItemId, key)
 	if not AbilityCooldownService.beginUse(player, skillUid) then
 		return false
@@ -443,7 +562,7 @@ function DeveloperArsenalService.handleDevSkill(
 	local isPathway = (slot == 4)
 
 	if key == "Z" then
-		-- [Z] Absolute Erasure / Decree of Termination (True One-Shot)
+		-- [Z] Absolute Erasure / Sky Crown Decree (True One-Shot)
 		local rad = if isHold then (if isPathway then DevArsenalConfig.DECREE_HOLD_RADIUS else DevArsenalConfig.ERASURE_HOLD_RADIUS) else 22
 		local targetCenter = aimPos
 		if (targetCenter - hrp.Position).Magnitude > DevArsenalConfig.ERASURE_RANGE then
@@ -453,7 +572,7 @@ function DeveloperArsenalService.handleDevSkill(
 			kind = "ShinmeiErasure",
 			position = targetCenter,
 			radius = rad,
-			color = if isPathway then DevArsenalConfig.GRAY_FOG_PATHWAY_DEF.accentColor else DevArsenalConfig.SHINMEI_FRUIT_DEF.primaryColor,
+			color = if isPathway then DEV_PATHWAY_DEF.accentColor else DevArsenalConfig.SHINMEI_FRUIT_DEF.primaryColor,
 		})
 		for _, m in ipairs(EnemyAIServer.getEnemiesFolder():GetChildren()) do
 			if m:IsA("Model") then
@@ -475,7 +594,7 @@ function DeveloperArsenalService.handleDevSkill(
 		return finishDevCast()
 
 	elseif key == "X" then
-		-- [X] Thirty-Second Stasis / Concealment Tarot Seal (30.0s Unbreakable True Stun + early-release toggle)
+		-- [X] Thirty-Second Stasis / Sky Seal (30.0s Unbreakable True Stun + early-release toggle)
 		local targets: { Player } = {}
 		if isHold then
 			targets = findPlayersInRadius(player, aimPos, DevArsenalConfig.STASIS_AOE_RADIUS)
@@ -487,24 +606,24 @@ function DeveloperArsenalService.handleDevSkill(
 		end
 		for _, tp in ipairs(targets) do
 			local ok, msg = DeveloperArsenalService.applyDeveloperTrueStun(tp, DevArsenalConfig.TRUE_STUN_DURATION_SEC, player)
-			PlayerDataService.notify(player, msg, if ok then Color3.fromRGB(240, 212, 112) else Color3.fromRGB(255, 132, 132))
+			PlayerDataService.notify(player, msg, if ok then Color3.fromRGB(217, 198, 112) else Color3.fromRGB(217, 118, 118))
 		end
 		if #targets == 0 then
-			PlayerDataService.notify(player, "Shinmei Stasis: no player target in range.", Color3.fromRGB(220, 210, 178))
+			PlayerDataService.notify(player, "Shinmei Stasis: no player target in range.", Color3.fromRGB(212, 204, 174))
 		end
 		return finishDevCast()
 
 	elseif key == "C" then
-		-- [C] Divine Banishment / Sefirah Rift Eviction (Profile-Safe Single-Session Kick)
+		-- [C] Divine Banishment / Sky Rift Eviction (Profile-Safe Single-Session Kick)
 		local target = findNearestPlayerTarget(player, aimPos, DevArsenalConfig.BANISHMENT_RANGE, 42)
 		if not target then
-			PlayerDataService.notify(player, "Divine Banishment: aim at a Player target within 280 studs.", Color3.fromRGB(245, 206, 98))
+			PlayerDataService.notify(player, "Divine Banishment: aim at a Player target within 280 studs.", Color3.fromRGB(217, 192, 98))
 			AbilityCooldownService.cancelUse(player, skillUid)
 			return true
 		end
 		local canKick, reason = AdminRBACService.canEvictTarget(player, target)
 		if not canKick then
-			PlayerDataService.notify(player, reason, Color3.fromRGB(255, 128, 128))
+			PlayerDataService.notify(player, reason, Color3.fromRGB(217, 112, 112))
 			AbilityCooldownService.cancelUse(player, skillUid)
 			return true
 		end
@@ -520,24 +639,25 @@ function DeveloperArsenalService.handleDevSkill(
 		local casterId = player.UserId
 		local targetId = target.UserId
 		local kickMsg = if isPathway
-			then "You have been evicted from this server by the Pillar of the Gray Fog."
+			then "You have been evicted from this server by the Crown of the Sky."
 			else "You have been banished from this server by the Shinmei Fruit."
 		task.delay(DevArsenalConfig.KICK_WITNESS_DELAY_SEC, function()
 			if not target or not target.Parent then return end
+			DeveloperArsenalService.clearStasisState(target, false)
 			TradingService.cancelActiveTradeFor(target, "Trade cancelled: partner was removed from the server.")
 			PlayerDataService.endSessionAndSave(target)
 			AdminRBACService.recordAudit(player, casterRole, "ShinmeiServerKick", targetId, "ModeratorId=" .. tostring(casterId))
 			target:Kick(kickMsg)
 		end)
-		PlayerDataService.notify(player, string.format("Banishing %s (profile-safe single-session kick)...", target.Name), Color3.fromRGB(248, 212, 118))
+		PlayerDataService.notify(player, string.format("Banishing %s (profile-safe single-session kick)...", target.Name), Color3.fromRGB(217, 198, 118))
 		return finishDevCast()
 
 	elseif key == "V" then
 		if isPathway then
 			if isHold then
-				local newState = not (session.devFlags and session.devFlags.seq0Suppression == true)
-				DeveloperArsenalService.setDevFlags(player, { seq0Suppression = newState })
-				PlayerDataService.notify(player, "Sequence 0 Presence Suppression: " .. (if newState then "ON" else "OFF"), Color3.fromRGB(206, 186, 240))
+				local newState = not (session.devFlags and session.devFlags.rank0Suppression == true)
+				DeveloperArsenalService.setDevFlags(player, { rank0Suppression = newState })
+				PlayerDataService.notify(player, "Rank 0 Presence Suppression: " .. (if newState then "ON" else "OFF"), Color3.fromRGB(196, 182, 217))
 			else
 				for _, tp in ipairs(Players:GetPlayers()) do
 					local tHrp = tp.Character and tp.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -553,17 +673,17 @@ function DeveloperArsenalService.handleDevSkill(
 						end
 					end
 				end
-				PlayerDataService.notify(player, "Pillar's Restoration: healed & reset cooldowns within 120 studs.", Color3.fromRGB(168, 242, 206))
+				PlayerDataService.notify(player, "Sky Crown Restoration: healed & reset cooldowns within 120 studs.", Color3.fromRGB(156, 217, 192))
 			end
 		else
 			local count = EnemyAIServer.purgeNear(hrp.Position, DevArsenalConfig.HORIZON_PURGE_RADIUS)
-			PlayerDataService.notify(player, string.format("Shinmei Horizon Purge: cleared %d hostile NPC(s) within 250 studs.", count), Color3.fromRGB(248, 214, 128))
+			PlayerDataService.notify(player, string.format("Shinmei Horizon Purge: cleared %d hostile NPC(s) within 250 studs.", count), Color3.fromRGB(217, 198, 128))
 		end
 		return finishDevCast()
 
 	elseif key == "F" then
 		if isPathway then
-			-- Historical Void Step: instant zero-CD teleport to cursor
+			-- Sky Vault Step: instant zero-CD teleport to cursor
 			local dest = aimPos + Vector3.new(0, 4, 0)
 			if (dest - hrp.Position).Magnitude > 600 then
 				dest = hrp.Position + (dest - hrp.Position).Unit * 600
@@ -581,11 +701,11 @@ function DeveloperArsenalService.handleDevSkill(
 	elseif key == "G" then
 		if isPathway then
 			fireVfxNearby(hrp.Position + Vector3.new(0, 18, 0), 280, {
-				kind = "GrayFogCathedral",
+				kind = "SkyCrownCanopy",
 				position = hrp.Position + Vector3.new(0, 18, 0),
 				radius = DevArsenalConfig.CATHEDRAL_CANOPY_RADIUS,
 			})
-			PlayerDataService.notify(player, "Throne Above the Gray Fog manifested (180-stud canopy).", Color3.fromRGB(217, 206, 174))
+			PlayerDataService.notify(player, "Crown of the Sky canopy manifested (180-stud canopy).", Color3.fromRGB(217, 206, 174))
 		else
 			local frozen = EnemyAIServer.freezeDome(hrp.Position, DevArsenalConfig.CHRONOS_DOME_RADIUS, DevArsenalConfig.CHRONOS_DOME_DURATION)
 			fireVfxNearby(hrp.Position, 360, {
@@ -594,7 +714,7 @@ function DeveloperArsenalService.handleDevSkill(
 				radius = DevArsenalConfig.CHRONOS_DOME_RADIUS,
 				duration = DevArsenalConfig.CHRONOS_DOME_DURATION,
 			})
-			PlayerDataService.notify(player, string.format("Chronos Freeze Dome: paused %d NPC(s) for %.0fs.", frozen, DevArsenalConfig.CHRONOS_DOME_DURATION), Color3.fromRGB(240, 212, 138))
+			PlayerDataService.notify(player, string.format("Chronos Freeze Dome: paused %d NPC(s) for %.0fs.", frozen, DevArsenalConfig.CHRONOS_DOME_DURATION), Color3.fromRGB(217, 198, 138))
 		end
 		return finishDevCast()
 	end

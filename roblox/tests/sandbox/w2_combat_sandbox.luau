@@ -181,6 +181,17 @@ local function makeCF(pos, look)
 	}, CFrameMT)
 end
 CFrameMT = {
+	__index = {
+		ToOrientation = function(self)
+			local look = self.LookVector
+			if type(look) == "table" and look.X ~= nil and look.Y ~= nil and look.Z ~= nil then
+				local rx = math.asin(math.clamp(look.Y, -1, 1))
+				local ry = math.atan2(-look.X, -look.Z)
+				return rx, ry, 0
+			end
+			return 0, 0, 0
+		end,
+	},
 	__mul = function(a, b)
 		if type(b) == "table" and b.__type == "CFrame" then
 			return makeCF(a.Position + b.Position, a.LookVector)
@@ -250,6 +261,9 @@ end
 -- Mock Instance tree
 local function makeInstance(className: string, name: string?)
 	local inst: any = {
+		Died = makeSignal(),
+		Destroying = makeSignal(),
+		CharacterRemoving = makeSignal(),
 		ClassName = className,
 		Name = name or className,
 		Parent = nil,
@@ -454,10 +468,10 @@ local modulePathByName: { [string]: string } = {
 	StatConfig = "../../src/shared/StatConfig",
 	CombatStyleRegistry = "../../src/shared/CombatStyleRegistry",
 	WeaponsCatalog = "../../src/shared/WeaponsCatalog",
-	TingenHarborGrapple = "../../src/shared/TingenHarborGrapple",
+	HarborGrappleConfig = "../../src/shared/HarborGrappleConfig",
 	PathwaySanctumConfig = "../../src/shared/PathwaySanctumConfig",
 	BossAccessoryRegistry = "../../src/shared/BossAccessoryRegistry",
-	SealedRelicRegistry = "../../src/shared/SealedRelicRegistry",
+	BoundRelicRegistry = "../../src/shared/BoundRelicRegistry",
 	AccessoriesAndPassives = "../../src/shared/AccessoriesAndPassives",
 	RaceRegistry = "../../src/shared/RaceRegistry",
 	EquipmentStatAggregator = "../../src/shared/EquipmentStatAggregator",
@@ -470,6 +484,9 @@ local modulePathByName: { [string]: string } = {
 	Pathways_01_10 = "../../src/shared/Pathways/Pathways_01_10",
 	Pathways_11_20 = "../../src/shared/Pathways/Pathways_11_20",
 	Pathways_21_30 = "../../src/shared/Pathways/Pathways_21_30",
+	RemoteSanitizer = "../../src/shared/RemoteSanitizer",
+	BinaryPacketCodec = "../../src/shared/BinaryPacketCodec",
+	LegacyIdMigrationService = "../../src/shared/LegacyIdMigrationService",
 }
 
 local PathwaysFolder = makeInstance("Folder", "Pathways")
@@ -611,7 +628,7 @@ local MasteryConfig = require("../../src/shared/MasteryConfig")
 local StatConfig = require("../../src/shared/StatConfig")
 local CombatStyleRegistry = require("../../src/shared/CombatStyleRegistry")
 local WeaponsCatalog = require("../../src/shared/WeaponsCatalog")
-local TingenHarborGrapple = require("../../src/shared/TingenHarborGrapple")
+local HarborGrappleConfig = require("../../src/shared/HarborGrappleConfig")
 local PathwaySanctumConfig = require("../../src/shared/PathwaySanctumConfig")
 local EquipmentStatAggregator = require("../../src/shared/EquipmentStatAggregator")
 local Remotes = require("../../src/shared/Remotes")
@@ -736,13 +753,13 @@ check(CombatConfig.HOLD_BLOCK_POSTURE_MAX == 100 and CombatConfig.GUARD_BREAK_ST
 	"HoldBlock Posture max=100 & Guard Break stagger=1.4s")
 check(CombatConfig.DODGE_IFRAME_SEC == 0.42 and CombatConfig.DODGE_COOLDOWN_SEC == 0.95 and CombatConfig.DODGE_STAMINA_COST == 22,
 	"Q Dash iFrames=0.42s, CD=0.95s, cost=22")
-check(CombatConfig.GEPPO_ENERGY_COST == 8 and PathwaySanctumConfig.GEPPO_TEACHER_COST_VERITS == 10000,
+check(CombatConfig.AIR_STEP_ENERGY_COST == 8 and PathwaySanctumConfig.AIR_STEP_TEACHER_COST_VERITS == 10000,
 	"Space Geppo energyCost=8 & teacher price=10,000 V|")
 check(CombatConfig.FLASH_STEP_ENERGY_COST == 12 and CombatConfig.FLASH_STEP_COOLDOWN_SEC == 5.5 and CombatConfig.FLASH_STEP_MAX_RANGE == 78,
 	"T Flash-Step cost=12, CD=5.5s, range=78")
 check(CombatConfig.AURA_BASE_DAMAGE_BONUS == 0.12 and CombatConfig.AURA_STAGE_BONUS == 0.04 and CombatConfig.AURA_BASE_DR == 0.15,
 	"Buso Haki (J) baseDmg=+12%, stage=+4%, baseDR=15%")
-check(CombatConfig.LOGIA_BAR_MAX == 10 and CombatConfig.LOGIA_BAR_MAX_SCALED == 20,
+check(CombatConfig.ELEMENTAL_BAR_MAX == 10 and CombatConfig.ELEMENTAL_BAR_MAX_SCALED == 20,
 	"Logia Elemental Reflex bar 10..20 (bypassed by Buso Haki)")
 
 flagDrift(CombatConfig.INSTINCT_MAX_DODGES == 3,
@@ -756,12 +773,12 @@ flagDrift(CombatConfig.INSTINCT_MAX_DODGES == 3,
 -- =========================================================================
 section("4. 100 V| Tingen Harbor Grapple (Slot [3]) Live GrappleService Execution")
 
-check(TingenHarborGrapple.veritPrice == 100, "Tingen Harbor Grapple price == 100 V|", tostring(TingenHarborGrapple.veritPrice))
-check(TingenHarborGrapple.slot == 3, "Tingen Harbor Grapple equips in Slot [3]", tostring(TingenHarborGrapple.slot))
-check(TingenHarborGrapple.m1.maxRange == 240 and TingenHarborGrapple.serverMaxRange == 245, "240-stud swing (245 server tolerance)")
-check(TingenHarborGrapple.m1.seawaterRescueGraceSec == 0.6, "0.6s seawater rescue grace")
-check(TingenHarborGrapple.zMove.baseDamage == 34 and TingenHarborGrapple.zMove.zipSpeed == 175, "[Z] Zip-Blitz 34 dmg, 175 speed")
-check(TingenHarborGrapple.xMove.antiAirYankRange == 110 and TingenHarborGrapple.xMove.baseDamage == 52 and TingenHarborGrapple.xMove.guardChip == true,
+check(HarborGrappleConfig.veritPrice == 100, "Tingen Harbor Grapple price == 100 V|", tostring(HarborGrappleConfig.veritPrice))
+check(HarborGrappleConfig.slot == 3, "Tingen Harbor Grapple equips in Slot [3]", tostring(HarborGrappleConfig.slot))
+check(HarborGrappleConfig.m1.maxRange == 240 and HarborGrappleConfig.serverMaxRange == 245, "240-stud swing (245 server tolerance)")
+check(HarborGrappleConfig.m1.seawaterRescueGraceSec == 0.6, "0.6s seawater rescue grace")
+check(HarborGrappleConfig.zMove.baseDamage == 34 and HarborGrappleConfig.zMove.zipSpeed == 175, "[Z] Zip-Blitz 34 dmg, 175 speed")
+check(HarborGrappleConfig.xMove.antiAirYankRange == 110 and HarborGrappleConfig.xMove.baseDamage == 52 and HarborGrappleConfig.xMove.guardChip == true,
 	"[X] Sky-Slam 110-stud anti-air yank, 52 dmg, guardChip=true")
 
 -- Boot live GrappleService with mocked sessions
@@ -773,9 +790,9 @@ grappleSessions[grappleCaster] = {
 	energy = 100,
 	profile = {
 		ownedGrapple = true,
-		equippedWeapon = TingenHarborGrapple.id,
+		equippedWeapon = HarborGrappleConfig.id,
 		activePathwayId = "forge_savant",
-		masteryArchive = { ["weapon:tingen_harbor_grapple"] = 1 },
+		masteryArchive = { ["weapon:harbor_grapple"] = 1 },
 	},
 }
 
@@ -832,7 +849,7 @@ check(victimHum.Health == 100 and grappleSessions[grappleCaster].energy == energ
 	string.format("hp=%.2f energy=%d velY=%.1f", victimHum.Health, grappleSessions[grappleCaster].energy, victimHrp.AssemblyLinearVelocity.Y))
 
 -- 4e. Elevate to Mastery 15 & verify [X] Whiplash Sky-Slam at 110 studs: anti-air yank (-88 Y) + guard chip (35%)
-grappleSessions[grappleCaster].profile.masteryArchive["weapon:tingen_harbor_grapple"] = 15
+grappleSessions[grappleCaster].profile.masteryArchive["weapon:harbor_grapple"] = 15
 castEv.OnServerEvent:Fire(grappleCaster, {
 	action = "SkySlam",
 	targetPos = Vector3.new(0, 20, 110),

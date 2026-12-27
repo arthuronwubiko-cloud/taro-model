@@ -1,8 +1,10 @@
 --!strict
--- Pillar I 200ms (12-Tick) CFrame Ring-Buffer Lag-Compensated Hit Validator
--- Feature-detects RunService:BindToSimulation when Workspace.UseFixedSimulation is true,
--- falling back cleanly to RunService.Heartbeat on all standard Studio/server configs.
--- Uses @native SIMD vector math for distance & linear interpolation.
+-- Hybrid Server Authority & 200ms (12-Tick) CFrame Ring-Buffer Lag-Compensated Hit Validator.
+-- When Workspace.UseFixedSimulation is true and RunService:BindToSimulation is available:
+--   * BindToSimulation performs rollback-safe velocity clamping & 60 Hz sampling (zero yields, zero GUI writes)
+--   * PostSimulation syncs LagCompSimMode attribute cleanly
+-- Falls back seamlessly to RunService.Heartbeat + 200ms CFrame rewind on standard configs.
+-- Uses @native SIMD vector math and optional BinaryPacketCodec (< 64B buffer packets).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +13,52 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+
+local BinaryPacketCodec: any = nil
+do
+	local codecMod = Shared:FindFirstChild("BinaryPacketCodec")
+	if codecMod then
+		local ok, mod = pcall(require, codecMod)
+		if ok then
+			BinaryPacketCodec = mod
+		end
+	end
+end
+
+local RemoteSanitizer: any = nil
+do
+	local rsMod = Shared:FindFirstChild("RemoteSanitizer")
+	if rsMod then
+		local ok, mod = pcall(require, rsMod)
+		if ok then
+			RemoteSanitizer = mod
+		end
+	end
+end
+
+local function assertBinaryBuf(buf: any, maxBytes: number): boolean
+	if RemoteSanitizer and type(RemoteSanitizer.assertBinaryBuffer) == "function" then
+		return RemoteSanitizer.assertBinaryBuffer(buf, maxBytes)
+	end
+	if typeof(buf) ~= "buffer" then
+		return false
+	end
+	local ok, n = pcall(buffer.len, buf)
+	return ok and type(n) == "number" and n > 0 and n <= maxBytes
+end
+
+local function getUnreliableLagCompEvent(): any?
+	local fn = (Remotes :: any).getUnreliableEvent
+	if type(fn) ~= "function" then
+		return nil
+	end
+	local ok, ev = pcall(fn, "LagCompUnreliable")
+	if ok then
+		return ev
+	end
+	return nil
+end
 
 type RingSample = {
 	t: number,
@@ -27,13 +75,17 @@ local RING_SIZE = CombatConfig.LAG_COMP_TICKS or 12
 local MAX_WINDOW_SEC = CombatConfig.LAG_COMP_WINDOW_SEC or 0.20
 local MAX_REWIND_STUDS = CombatConfig.LAG_COMP_MAX_REWIND_STUDS or 18
 local SAMPLE_INTERVAL_SEC = 1 / 60
+local SNAPSHOT_BROADCAST_SEC = 1 / 15
+local MAX_SIM_LINEAR_SPEED = 450 -- Rollback-safe horizontal/total impulse clamp (studs/s)
 
 local LagCompService = {}
 
 local rings: { [Player]: PlayerRing } = {}
 local initialized = false
 local accumulator = 0
+local broadcastAccum = 0
 local simMode = "Uninitialized"
+local pendingSimModeSync = false
 
 @native
 local function makeVec(x: number, y: number, z: number): any
@@ -49,6 +101,32 @@ local function vecDistSq(ax: number, ay: number, az: number, bx: number, by: num
 	local dy = ay - by
 	local dz = az - bz
 	return dx * dx + dy * dy + dz * dz
+end
+
+@native
+local function clampSpeedSq(vx: number, vy: number, vz: number, maxSpeed: number): (boolean, number, number, number)
+	local magSq = vx * vx + vy * vy + vz * vz
+	local maxSq = maxSpeed * maxSpeed
+	if magSq > maxSq and magSq > 0.0001 then
+		local inv = maxSpeed / math.sqrt(magSq)
+		return true, vx * inv, vy * inv, vz * inv
+	end
+	return false, vx, vy, vz
+end
+
+-- Zero-yield, zero-GUI rollback-safe velocity/impulse clamp for BindToSimulation
+local function clampSimulationVelocities()
+	for _, p in ipairs(Players:GetPlayers()) do
+		local char = p.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp and not hrp.Anchored then
+			local v = hrp.AssemblyLinearVelocity
+			local clamped, cx, cy, cz = clampSpeedSq(v.X, v.Y, v.Z, MAX_SIM_LINEAR_SPEED)
+			if clamped then
+				hrp.AssemblyLinearVelocity = Vector3.new(cx, cy, cz)
+			end
+		end
+	end
 end
 
 local function recordAllPlayers()
@@ -82,6 +160,69 @@ function LagCompService.getSimulationMode(): string
 	return simMode
 end
 
+-- Optional compact <64B binary packet helper via BinaryPacketCodec
+function LagCompService.packSnapshot(userId: number, pos: Vector3, yaw: number, flags: number): buffer?
+	if not BinaryPacketCodec or type(BinaryPacketCodec.packLagCompSnapshot) ~= "function" then
+		return nil
+	end
+	local now = os.clock()
+	pcall(function()
+		now = Workspace:GetServerTimeNow()
+	end)
+	local ok, buf = pcall(BinaryPacketCodec.packLagCompSnapshot, now, userId, pos.X, pos.Y, pos.Z, yaw, flags)
+	if ok then
+		return buf
+	end
+	return nil
+end
+
+function LagCompService.unpackSnapshot(buf: any): any?
+	local maxBytes = if BinaryPacketCodec and BinaryPacketCodec.LAG_COMP_SIZE then BinaryPacketCodec.LAG_COMP_SIZE else 24
+	if not assertBinaryBuf(buf, maxBytes) then
+		return nil
+	end
+	if not BinaryPacketCodec or type(BinaryPacketCodec.unpackLagCompSnapshot) ~= "function" then
+		return nil
+	end
+	local ok, pkt = pcall(BinaryPacketCodec.unpackLagCompSnapshot, buf)
+	if ok then
+		return pkt
+	end
+	return nil
+end
+
+local function broadcastSnapshots()
+	local ev = getUnreliableLagCompEvent()
+	if not ev or not BinaryPacketCodec or type(BinaryPacketCodec.packLagCompSnapshot) ~= "function" then
+		return
+	end
+	local playerList = Players:GetPlayers()
+	if #playerList < 2 then
+		return
+	end
+	local maxDist = CombatConfig.SPATIAL_VFX_RADIUS or 220
+	for _, subject in ipairs(playerList) do
+		local hrp = subject.Character and subject.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp then
+			local _, yaw, _ = hrp.CFrame:ToOrientation()
+			local flags = if subject.Character and subject.Character:GetAttribute("IsParrying") == true then 1 else 0
+			local buf = LagCompService.packSnapshot(subject.UserId, hrp.Position, yaw, flags)
+			if buf and assertBinaryBuf(buf, 24) then
+				for _, listener in ipairs(playerList) do
+					if listener ~= subject then
+						local lHrp = listener.Character and listener.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+						if lHrp and (lHrp.Position - hrp.Position).Magnitude <= maxDist then
+							pcall(function()
+								ev:FireClient(listener, buf)
+							end)
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
 function LagCompService.init()
 	if initialized then
 		return
@@ -99,26 +240,55 @@ function LagCompService.init()
 
 	if fixedEnabled and type((RunService :: any).BindToSimulation) == "function" then
 		local ok = pcall(function()
-			(RunService :: any):BindToSimulation(function(dt: number)
+			local rsAny: any = RunService
+			local stepFreq = if Enum and Enum.StepFrequency then Enum.StepFrequency.Hz60 else nil
+			rsAny:BindToSimulation(function(dt: number)
+				-- Strictly pure simulation math: zero yields, zero GUI writes, zero remotes
+				clampSimulationVelocities()
 				accumulator += dt
 				if accumulator >= SAMPLE_INTERVAL_SEC then
 					accumulator = accumulator % SAMPLE_INTERVAL_SEC
 					recordAllPlayers()
 				end
-			end, Enum.StepFrequency.Hz60)
+			end, stepFreq)
 		end)
 		if ok then
 			simMode = "BindToSimulation"
+			pendingSimModeSync = true
+			local rsPost: any = RunService
+			if rsPost.PostSimulation then
+				rsPost.PostSimulation:Connect(function(dt: number)
+					if pendingSimModeSync then
+						pendingSimModeSync = false
+						pcall(function()
+							Workspace:SetAttribute("LagCompSimMode", simMode)
+						end)
+					end
+					broadcastAccum += (tonumber(dt) or SAMPLE_INTERVAL_SEC)
+					if broadcastAccum >= SNAPSHOT_BROADCAST_SEC then
+						broadcastAccum = broadcastAccum % SNAPSHOT_BROADCAST_SEC
+						broadcastSnapshots()
+					end
+				end)
+			end
 			return
 		end
 	end
 
 	simMode = "Heartbeat"
+	pcall(function()
+		Workspace:SetAttribute("LagCompSimMode", simMode)
+	end)
 	RunService.Heartbeat:Connect(function(dt: number)
 		accumulator += dt
 		if accumulator >= SAMPLE_INTERVAL_SEC then
 			accumulator = accumulator % SAMPLE_INTERVAL_SEC
 			recordAllPlayers()
+		end
+		broadcastAccum += dt
+		if broadcastAccum >= SNAPSHOT_BROADCAST_SEC then
+			broadcastAccum = broadcastAccum % SNAPSHOT_BROADCAST_SEC
+			broadcastSnapshots()
 		end
 	end)
 end

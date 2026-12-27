@@ -1,7 +1,7 @@
 --!strict
---!native
 -- 4-Octave SIMD Gerstner Wave Field, 6-Point Hull Buoyancy Sampler,
--- and #16 Shattered Sky-Trench 90-Degree Vertical Waterfall Spline Evaluator.
+-- and #16 Skyfall Trench 90-Degree Vertical Waterfall Spline Evaluator.
+-- Uses function-level @native strictly on hot math functions (zero file-wide --!native).
 
 local Islands = require(script.Parent:WaitForChild("Islands"))
 local SeaWeatherConfig = require(script.Parent:WaitForChild("SeaWeatherConfig"))
@@ -27,11 +27,12 @@ local OCTAVES: { GerstnerOctave } = {
 
 local HARBOR_DAMP_MARGIN = 120
 local FULL_SWELL_EXTRA = 260
-local SKY_TRENCH_BASE_Y = Islands.OCEAN_Y + 1.5
+local OCEAN_Y = Islands.OCEAN_Y
+local SKY_TRENCH_BASE_Y = OCEAN_Y + 1.5
 local SKY_TRENCH_CREST_Y = 18.0
 local SKY_TRENCH_LOCK_RADIUS = 58.0
 
--- Cache #16 Shattered Sky-Trench waterfall entry coordinates once
+-- Cache #16 Skyfall Trench waterfall entry coordinates once
 local skyTrenchCenter = Vector3.new(-16300, 0, 13600)
 local skyTrenchRadius = 130
 local skyTrenchDockDir = Vector3.new(1, 0, 0)
@@ -52,6 +53,12 @@ local skyTrenchBaseEntry = Vector3.new(
 	skyTrenchCenter.Z + skyTrenchDockDir.Z * (skyTrenchRadius + 24)
 )
 
+@noinline
+local function fallbackZeroNormal(): vector
+	return vector.create(0.0, 1.0, 0.0)
+end
+
+@native
 function GerstnerWaveField.getHarborDamping(x: number, z: number): number
 	local minFactor = 1.0
 	for _, isl in ipairs(Islands.LIST) do
@@ -74,12 +81,9 @@ function GerstnerWaveField.getHarborDamping(x: number, z: number): number
 	return minFactor
 end
 
--- Returns (surfaceY, unitNormal, foamFactor in [0, 1]) using SIMD vector.create math
-function GerstnerWaveField.samplePoint(x: number, z: number, serverTime: number, swellMult: number?): (number, Vector3, number)
-	local mult = swellMult or 1.0
-	local damp = GerstnerWaveField.getHarborDamping(x, z)
-	local ampScale = damp * mult
-
+-- SIMD hot kernel: returns (surfaceY, unitNormalVec: vector, foamFactor in [0, 1])
+@native
+local function sampleWaveKernel(x: number, z: number, serverTime: number, ampScale: number, mult: number): (number, vector, number)
 	local h = 0.0
 	local dHdx = 0.0
 	local dHdz = 0.0
@@ -100,16 +104,49 @@ function GerstnerWaveField.samplePoint(x: number, z: number, serverTime: number,
 		end
 	end
 
-	local nv = vector.create(-dHdx, 1.0, -dHdz)
+	local nv: vector = vector.create(-dHdx, 1.0, -dHdz)
 	local len = math.sqrt(nv.x * nv.x + nv.y * nv.y + nv.z * nv.z)
-	local invLen = if len > 1e-6 then 1.0 / len else 1.0
-	local normal = Vector3.new(nv.x * invLen, nv.y * invLen, nv.z * invLen)
+	if len <= 1e-6 then
+		nv = fallbackZeroNormal()
+	else
+		local invLen = 1.0 / len
+		nv = vector.create(nv.x * invLen, nv.y * invLen, nv.z * invLen)
+	end
 	local foam = math.clamp(crestSum, 0.0, 1.0)
-	return Islands.OCEAN_Y + h, normal, foam
+	return OCEAN_Y + h, nv, foam
 end
 
+-- Exported SIMD wave sampler returning (surfaceY, unitNormalVec: vector, foamFactor)
+@native
+function GerstnerWaveField.sampleWave(x: number, z: number, serverTime: number, swellMult: number?): (number, vector, number)
+	local mult = swellMult or 1.0
+	local damp = GerstnerWaveField.getHarborDamping(x, z)
+	return sampleWaveKernel(x, z, serverTime, damp * mult, mult)
+end
+
+-- Exported Vector3 wrapper matching (surfaceY, unitNormal: Vector3)
+@native
+function GerstnerWaveField.sampleHeightAndNormal(x: number, z: number, serverTime: number, swellMult: number?): (number, Vector3)
+	local mult = swellMult or 1.0
+	local damp = GerstnerWaveField.getHarborDamping(x, z)
+	local y, nv = sampleWaveKernel(x, z, serverTime, damp * mult, mult)
+	return y, Vector3.new(nv.x, nv.y, nv.z)
+end
+
+-- Returns (surfaceY, unitNormal: Vector3, foamFactor in [0, 1])
+@native
+function GerstnerWaveField.samplePoint(x: number, z: number, serverTime: number, swellMult: number?): (number, Vector3, number)
+	local mult = swellMult or 1.0
+	local damp = GerstnerWaveField.getHarborDamping(x, z)
+	local y, nv, foam = sampleWaveKernel(x, z, serverTime, damp * mult, mult)
+	return y, Vector3.new(nv.x, nv.y, nv.z), foam
+end
+
+@native
 function GerstnerWaveField.sampleHeight(x: number, z: number, serverTime: number, swellMult: number?): number
-	local y = GerstnerWaveField.samplePoint(x, z, serverTime, swellMult)
+	local mult = swellMult or 1.0
+	local damp = GerstnerWaveField.getHarborDamping(x, z)
+	local y = sampleWaveKernel(x, z, serverTime, damp * mult, mult)
 	return y
 end
 
@@ -125,6 +162,7 @@ end
 -- 6-Point Hull Buoyancy Sampler:
 --   Bow, Stern, Port-Fore, Port-Aft, Starboard-Fore, Starboard-Aft
 -- Returns: (avgY, pitchRad, rollRad, avgFoam)
+@native
 function GerstnerWaveField.sample6PointHull(
 	cf: CFrame,
 	halfL: number,
@@ -140,12 +178,12 @@ function GerstnerWaveField.sample6PointHull(
 	local pStbdFore = transformOffset(cf, Vector3.new(halfW, 0, -halfL * 0.45))
 	local pStbdAft = transformOffset(cf, Vector3.new(halfW, 0, halfL * 0.45))
 
-	local yBow, _, fBow = GerstnerWaveField.samplePoint(pBow.X, pBow.Z, serverTime, swellMult)
-	local yStern, _, fStern = GerstnerWaveField.samplePoint(pStern.X, pStern.Z, serverTime, swellMult)
-	local yPF, _, fPF = GerstnerWaveField.samplePoint(pPortFore.X, pPortFore.Z, serverTime, swellMult)
-	local yPA, _, fPA = GerstnerWaveField.samplePoint(pPortAft.X, pPortAft.Z, serverTime, swellMult)
-	local ySF, _, fSF = GerstnerWaveField.samplePoint(pStbdFore.X, pStbdFore.Z, serverTime, swellMult)
-	local ySA, _, fSA = GerstnerWaveField.samplePoint(pStbdAft.X, pStbdAft.Z, serverTime, swellMult)
+	local yBow, _, fBow = GerstnerWaveField.sampleWave(pBow.X, pBow.Z, serverTime, swellMult)
+	local yStern, _, fStern = GerstnerWaveField.sampleWave(pStern.X, pStern.Z, serverTime, swellMult)
+	local yPF, _, fPF = GerstnerWaveField.sampleWave(pPortFore.X, pPortFore.Z, serverTime, swellMult)
+	local yPA, _, fPA = GerstnerWaveField.sampleWave(pPortAft.X, pPortAft.Z, serverTime, swellMult)
+	local ySF, _, fSF = GerstnerWaveField.sampleWave(pStbdFore.X, pStbdFore.Z, serverTime, swellMult)
+	local ySA, _, fSA = GerstnerWaveField.sampleWave(pStbdAft.X, pStbdAft.Z, serverTime, swellMult)
 
 	local avgY = (yBow + yStern + yPF + yPA + ySF + ySA) / 6.0
 	local avgFoam = (fBow + fStern + fPF + fPA + fSF + fSA) / 6.0
@@ -161,14 +199,15 @@ function GerstnerWaveField.sample6PointHull(
 	return avgY, pitch, roll, avgFoam
 end
 
--- #16 Shattered Sky-Trench 90-degree vertical waterfall spline lock
+-- #16 Skyfall Trench 90-degree vertical waterfall spline lock
 -- Returns (inWaterfall, progressAlpha in [0,1], splinePos, tangentDir)
+@native
 function GerstnerWaveField.evaluateWaterfallSpline(pos: Vector3): (boolean, number, Vector3, Vector3)
 	local dx = pos.X - skyTrenchBaseEntry.X
 	local dz = pos.Z - skyTrenchBaseEntry.Z
 	local horizDist = math.sqrt(dx * dx + dz * dz)
 
-	if horizDist > SKY_TRENCH_LOCK_RADIUS or pos.Y < Islands.OCEAN_Y - 8.0 or pos.Y > SKY_TRENCH_CREST_Y + 14.0 then
+	if horizDist > SKY_TRENCH_LOCK_RADIUS or pos.Y < OCEAN_Y - 8.0 or pos.Y > SKY_TRENCH_CREST_Y + 14.0 then
 		return false, 0, Vector3.new(0, 0, 0), Vector3.new(0, 0, -1)
 	end
 
@@ -181,7 +220,7 @@ function GerstnerWaveField.evaluateWaterfallSpline(pos: Vector3): (boolean, numb
 		skyTrenchBaseEntry.Z - skyTrenchDockDir.Z * inwardOffset
 	)
 	-- Steep vertical tangent curving smoothly inward near the upper lock crest
-	local rawTan = vector.create(
+	local rawTan: vector = vector.create(
 		-skyTrenchDockDir.X * (0.28 + 0.45 * alpha),
 		1.0 - 0.35 * alpha,
 		-skyTrenchDockDir.Z * (0.28 + 0.45 * alpha)
