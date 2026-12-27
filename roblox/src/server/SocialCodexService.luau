@@ -189,6 +189,116 @@ function SocialCodexService.clearMercyShield(player: Player, reason: string?)
 	SocialCodexService.syncPlayer(player)
 end
 
+SocialCodexService.PVE_MOB_AURA_CAP = 250_000
+SocialCodexService.PVE_BOSS_AURA_CAP = 2_500_000
+SocialCodexService.PVP_LOSS_FLOOR = 2_500_000
+SocialCodexService.MAX_PVP_AURA = 10_000_000
+SocialCodexService.PVP_MAX_LEVEL_DIFF = 500
+SocialCodexService.PAIR_TRANSFER_LIMIT = 3
+SocialCodexService.PAIR_TRANSFER_WINDOW_SEC = 259_200 -- 72h rolling window
+
+local function makePairKey(uidA: number, uidB: number): string
+	if uidA <= uidB then
+		return string.format("%d_%d", uidA, uidB)
+	end
+	return string.format("%d_%d", uidB, uidA)
+end
+
+-- Applies PvE Aura gains clamped to protected floors: 250,000 for mobs, 2,500,000 for bosses.
+function SocialCodexService.applyPveAuraGain(profile: any, rawAmount: number, isBoss: boolean): number
+	if typeof(profile) ~= "table" then
+		return 0
+	end
+	local gain = math.max(0, math.floor(tonumber(rawAmount) or 0))
+	local cur = math.max(0, math.floor(tonumber(profile.aura) or 0))
+	local cap = if isBoss then SocialCodexService.PVE_BOSS_AURA_CAP else SocialCodexService.PVE_MOB_AURA_CAP
+	if cur >= cap or gain == 0 then
+		return 0
+	end
+	local nextAura = math.min(cap, cur + gain)
+	local actual = nextAura - cur
+	profile.aura = nextAura
+	return actual
+end
+
+-- Rolling 72h (259,200s) 3/3 per-opponent-pair Aura transfer guard stored in profile.auraTransferLedger.
+function SocialCodexService.checkAndRecordAuraTransfer(
+	attackerProfile: any,
+	attackerUid: number,
+	targetUid: number,
+	nowUtc: number?
+): (boolean, number)
+	if typeof(attackerProfile) ~= "table" then
+		return false, 0
+	end
+	local ts = if typeof(nowUtc) == "number" then nowUtc else os.time()
+	attackerProfile.auraTransferLedger = attackerProfile.auraTransferLedger or {}
+	local pairKey = makePairKey(attackerUid, targetUid)
+	local entry = attackerProfile.auraTransferLedger[pairKey]
+	if typeof(entry) ~= "table"
+		or typeof(entry.windowStartUtc) ~= "number"
+		or (ts - entry.windowStartUtc) >= SocialCodexService.PAIR_TRANSFER_WINDOW_SEC
+	then
+		entry = { count = 0, windowStartUtc = ts }
+		attackerProfile.auraTransferLedger[pairKey] = entry
+	end
+	local curCount = math.max(0, math.floor(tonumber(entry.count) or 0))
+	if curCount >= SocialCodexService.PAIR_TRANSFER_LIMIT then
+		return false, curCount
+	end
+	entry.count = curCount + 1
+	return true, entry.count
+end
+
+-- Computes PvP Aura delta enforcing protected 2.5M floor and <= 500 level-diff guard.
+function SocialCodexService.resolvePvpAuraTransfer(
+	attackerProfile: any,
+	targetProfile: any,
+	attackerUid: number,
+	targetUid: number,
+	isContract: boolean,
+	nowUtc: number?
+): { allowed: boolean, reason: string?, attackerGain: number, victimLoss: number, pairCount: number }
+	local aLvl = math.max(1, math.floor(tonumber(attackerProfile.level) or 1))
+	local tLvl = math.max(1, math.floor(tonumber(targetProfile.level) or 1))
+	if math.abs(aLvl - tLvl) > SocialCodexService.PVP_MAX_LEVEL_DIFF then
+		return { allowed = false, reason = "LEVEL_DIFF_GUARD", attackerGain = 0, victimLoss = 0, pairCount = 0 }
+	end
+
+	local withinQuota, pairCount = SocialCodexService.checkAndRecordAuraTransfer(attackerProfile, attackerUid, targetUid, nowUtc)
+	if not withinQuota then
+		return { allowed = false, reason = "PAIR_QUOTA_72H", attackerGain = 0, victimLoss = 0, pairCount = pairCount }
+	end
+
+	local tAura = math.max(0, math.floor(tonumber(targetProfile.aura) or 0))
+	local aAura = math.max(0, math.floor(tonumber(attackerProfile.aura) or 0))
+	local baseGain = math.max(500, math.floor(math.min(25000, tAura * 0.02)))
+	local bonusGain = if isContract
+		then math.max(250, math.floor(baseGain * SecretOrderConfig.BOUNTY_AURA_BONUS_PCT + 0.5))
+		else 0
+	local totalGain = baseGain + bonusGain
+	local nextAttacker = math.min(SocialCodexService.MAX_PVP_AURA, aAura + totalGain)
+	local actualGain = math.max(0, nextAttacker - aAura)
+
+	-- Protected < 2,500,000 Aura floor: victims below 2.5M lose 0 Aura on PvP defeat.
+	local victimLoss = 0
+	if tAura > SocialCodexService.PVP_LOSS_FLOOR then
+		local rawLoss = math.max(500, math.floor(math.min(25000, tAura * 0.02)))
+		local clampedAfter = math.max(SocialCodexService.PVP_LOSS_FLOOR, tAura - rawLoss)
+		victimLoss = tAura - clampedAfter
+		targetProfile.aura = clampedAfter
+	end
+	attackerProfile.aura = nextAttacker
+
+	return {
+		allowed = true,
+		reason = nil,
+		attackerGain = actualGain,
+		victimLoss = victimLoss,
+		pairCount = pairCount,
+	}
+end
+
 function SocialCodexService.onPvpKill(attacker: Player, target: Player)
 	-- Always grant victim 15m Mercy Shield
 	SocialCodexService.grantMercyShield(target)
@@ -199,17 +309,40 @@ function SocialCodexService.onPvpKill(attacker: Player, target: Player)
 		return
 	end
 
-	-- Base PvP Aura gain + 10% Aura Bounty Contract bonus if target was contracted
-	local baseAuraGain = math.max(500, math.floor(math.min(25000, (tSession.profile.aura or 0) * 0.02)))
 	local isContract = activeBountyTarget[attacker.UserId] == target.UserId
 	if isContract then
 		activeBountyTarget[attacker.UserId] = nil
-		local bonusAura = math.max(250, math.floor(baseAuraGain * SecretOrderConfig.BOUNTY_AURA_BONUS_PCT + 0.5))
-		local totalAura = baseAuraGain + bonusAura
+	end
+
+	local tx = SocialCodexService.resolvePvpAuraTransfer(
+		aSession.profile,
+		tSession.profile,
+		attacker.UserId,
+		target.UserId,
+		isContract,
+		os.time()
+	)
+	if not tx.allowed then
+		if tx.reason == "LEVEL_DIFF_GUARD" then
+			notify(attacker, string.format("PVP VICTORY vs %s (No Aura transfer: >%d level gap)", target.Name, SocialCodexService.PVP_MAX_LEVEL_DIFF), Color3.fromRGB(186, 186, 196))
+		elseif tx.reason == "PAIR_QUOTA_72H" then
+			notify(attacker, string.format("PVP VICTORY vs %s (3/3 rolling 72h Aura transfer limit reached)", target.Name), Color3.fromRGB(186, 186, 196))
+		end
+		syncPlayerData(attacker)
+		SocialCodexService.syncPlayer(attacker)
+		return
+	end
+
+	aSession.dirty = true
+	if tx.victimLoss > 0 then
+		tSession.dirty = true
+		syncPlayerData(target)
+		SocialCodexService.syncPlayer(target)
+	end
+
+	if isContract then
 		local veritsBonus = SecretOrderConfig.BOUNTY_BASE_VERITS
-		aSession.profile.aura = math.min(2500000, (aSession.profile.aura or 0) + totalAura)
 		aSession.profile.verits = (aSession.profile.verits or 0) + veritsBonus
-		aSession.dirty = true
 		local tel = lazyService("TelemetryService")
 		if tel and type(tel.logEconomy) == "function" then
 			tel.logEconomy(attacker, "Source", "Verits", veritsBonus, aSession.profile.verits, "Gameplay", "aura_bounty_contract")
@@ -218,11 +351,9 @@ function SocialCodexService.onPvpKill(attacker: Player, target: Player)
 		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
 			titleSvc.checkFeatureUnlocks(attacker, aSession.profile, { bountyAction = "CompleteBounty" })
 		end
-		notify(attacker, string.format("AURA CONTRACT FULFILLED! +%d Aura (+10%% Bonus) · +%d V|", totalAura, veritsBonus), Color3.fromRGB(214, 184, 82))
+		notify(attacker, string.format("AURA CONTRACT FULFILLED! +%d Aura (+10%% Bonus · %d/3 72h) · +%d V|", tx.attackerGain, tx.pairCount, veritsBonus), Color3.fromRGB(214, 184, 82))
 	else
-		aSession.profile.aura = math.min(2500000, (aSession.profile.aura or 0) + baseAuraGain)
-		aSession.dirty = true
-		notify(attacker, string.format("PVP VICTORY vs %s! +%d Aura", target.Name, baseAuraGain), Color3.fromRGB(108, 212, 148))
+		notify(attacker, string.format("PVP VICTORY vs %s! +%d Aura (%d/3 72h)", target.Name, tx.attackerGain, tx.pairCount), Color3.fromRGB(108, 212, 148))
 	end
 	syncPlayerData(attacker)
 	SocialCodexService.syncPlayer(attacker)
@@ -303,6 +434,8 @@ function SocialCodexService.spawnTrainingDummy(parentFolder: Instance, pos: Vect
 		bb.Size = UDim2.fromOffset(250, 48)
 		bb.StudsOffset = Vector3.new(0, 5.8, 0)
 		bb.MaxDistance = 160
+		bb.Brightness = 0.85
+		bb.LightInfluence = 0.35
 		bb.AlwaysOnTop = false
 		bb.Parent = root
 

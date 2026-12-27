@@ -54,6 +54,7 @@ export type BuildPresetRecord = {
 	statTempoAgility: number,
 	statTenacityWillpower: number,
 	statPrecisionFerocity: number,
+	awakenedMoveToggles: { [string]: { [string]: boolean } }?,
 }
 
 export type Deps = {
@@ -629,6 +630,37 @@ local function computeStatTotal(stats: { [string]: any }): number
 	return sum
 end
 
+local function cloneAwakenedToggles(raw: any): { [string]: { [string]: boolean } }
+	local out: { [string]: { [string]: boolean } } = {}
+	if typeof(raw) ~= "table" then
+		return out
+	end
+	for powerId, moves in pairs(raw) do
+		if typeof(powerId) == "string" and powerId ~= "" and typeof(moves) == "table" then
+			local bucket: { [string]: boolean } = {}
+			local hasAny = false
+			for moveKey, enabled in pairs(moves) do
+				if typeof(moveKey) == "string" and moveKey ~= "" and typeof(enabled) == "boolean" then
+					bucket[moveKey] = enabled
+					hasAny = true
+				end
+			end
+			if hasAny then
+				out[powerId] = bucket
+			end
+		end
+	end
+	return out
+end
+
+local function isPowerOwnedForToggle(profile: any, powerId: string): boolean
+	if profile.activeHerbId == powerId then return true end
+	if profile.activePathwayId == powerId then return true end
+	if typeof(profile.ownedPermHerbs) == "table" and profile.ownedPermHerbs[powerId] == true then return true end
+	if typeof(profile.archivedPathways) == "table" and profile.archivedPathways[powerId] ~= nil then return true end
+	return false
+end
+
 function SparringAndPresetsService.saveBuildPreset(player: any, slotName: string): (boolean, string)
 	if not VALID_PRESET_SET[slotName] then
 		return false, "Invalid preset slot. Use PvP, Boss Farm, or Naval."
@@ -664,6 +696,7 @@ function SparringAndPresetsService.saveBuildPreset(player: any, slotName: string
 			statTempoAgility = math.max(1, math.floor(tonumber(stats.TempoAgility) or 1)),
 			statTenacityWillpower = math.max(1, math.floor(tonumber(stats.TenacityWillpower) or 1)),
 			statPrecisionFerocity = math.max(1, math.floor(tonumber(stats.PrecisionFerocity) or 1)),
+			awakenedMoveToggles = cloneAwakenedToggles(p.awakenedMoveToggles),
 		}
 		p.buildPresets[slotName] = record
 		sess.dirty = true
@@ -790,6 +823,35 @@ function SparringAndPresetsService.loadBuildPreset(player: any, slotName: string
 			p.statPoints = totalBudget - requestedInvested
 		else
 			table.insert(warnings, "stats exceed budget")
+		end
+
+		-- 7. Awakened move toggles (live ownership checks; flat non-branching keys)
+		if typeof(slot.awakenedMoveToggles) == "table" then
+			local validatedToggles: { [string]: { [string]: boolean } } = {}
+			local skippedUnownedToggle = false
+			for powerId, moves in pairs(slot.awakenedMoveToggles) do
+				if typeof(powerId) == "string" and powerId ~= "" and typeof(moves) == "table" then
+					if isPowerOwnedForToggle(p, powerId) then
+						local bucket: { [string]: boolean } = {}
+						local hasAny = false
+						for moveKey, enabled in pairs(moves) do
+							if typeof(moveKey) == "string" and moveKey ~= "" and typeof(enabled) == "boolean" then
+								bucket[moveKey] = enabled
+								hasAny = true
+							end
+						end
+						if hasAny then
+							validatedToggles[powerId] = bucket
+						end
+					else
+						skippedUnownedToggle = true
+					end
+				end
+			end
+			p.awakenedMoveToggles = validatedToggles
+			if skippedUnownedToggle then
+				table.insert(warnings, "awakened toggle unowned")
+			end
 		end
 
 		sess.dirty = true

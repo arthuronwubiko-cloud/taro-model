@@ -229,6 +229,9 @@ end
 local function cleanupPlayerState(userId: number)
 	cannonCooldowns[userId] = nil
 	phaseSlipCooldowns[userId] = nil
+	if BoatService._clearDeckhandState then
+		BoatService._clearDeckhandState(userId)
+	end
 
 	for m in pairs(damagedModels) do
 		local ownerId = m:GetAttribute("OwnerUserId")
@@ -691,6 +694,74 @@ local function handleRepair(player: Player, boat: Model)
 	damagedModels[boat] = nil
 	updateHullBillboard(boat, maxHp, maxHp, vessel.name)
 	notify(player, string.format("%s repaired to 100%% (0 V| — Free Deck Repair)!", vessel.name), Color3.fromRGB(108, 212, 148))
+end
+
+local DECKHAND_PATCH_COOLDOWN_SEC = 2.5
+local DECKHAND_PATCH_RANGE_STUDS = 48
+local DECKHAND_PATCH_RESTORE_PCT = 0.18
+local DECKHAND_PATCH_KIT_MAX = 5
+local deckhandPatchCooldowns: { [number]: number } = {}
+local deckhandPatchKits: { [number]: number } = {}
+
+function BoatService.claimTimberPatchKit(player: Player): (boolean, string)
+	local okTx, msg = withTxLock(player.UserId, "ClaimPatchKit", function(): (boolean, string)
+		local kits = deckhandPatchKits[player.UserId] or 0
+		if kits >= DECKHAND_PATCH_KIT_MAX then
+			return false, string.format("Timber Patch Kits full (%d/%d).", kits, DECKHAND_PATCH_KIT_MAX)
+		end
+		deckhandPatchKits[player.UserId] = DECKHAND_PATCH_KIT_MAX
+		player:SetAttribute("TimberPatchKits", DECKHAND_PATCH_KIT_MAX)
+		return true, string.format("Claimed %d free Timber Patch Kits from Boat Dealer!", DECKHAND_PATCH_KIT_MAX)
+	end)
+	notify(player, msg, if okTx then Color3.fromRGB(108, 212, 148) else Color3.fromRGB(214, 178, 96))
+	return okTx, msg
+end
+
+function BoatService.getTimberPatchKits(userId: number): number
+	return deckhandPatchKits[userId] or 0
+end
+
+function BoatService.deckhandPatchPlank(player: Player, boat: Model): (boolean, string)
+	local okTx, msg = withTxLock(player.UserId, "DeckhandPatch", function(): (boolean, string)
+		if boat:GetAttribute("Sinking") == true then
+			return false, "Ship is already sinking!"
+		end
+		local now = os.clock()
+		local readyAt = deckhandPatchCooldowns[player.UserId] or 0
+		if now < readyAt then
+			return false, string.format("Plank patch on cooldown (%.1fs).", readyAt - now)
+		end
+		local hull = boat.PrimaryPart
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hull and hrp and (hrp.Position - hull.Position).Magnitude > DECKHAND_PATCH_RANGE_STUDS then
+			return false, "Move closer to the hull to patch planks."
+		end
+		local hp = (boat:GetAttribute("HullHp") :: number?) or 0
+		local maxHp = (boat:GetAttribute("MaxHullHp") :: number?) or 100
+		if hp >= maxHp then
+			return false, "Hull is already at 100% integrity."
+		end
+		local kits = deckhandPatchKits[player.UserId] or 0
+		if kits <= 0 then
+			return false, "Need a free Timber Patch Kit from any Boat Dealer!"
+		end
+		deckhandPatchKits[player.UserId] = kits - 1
+		player:SetAttribute("TimberPatchKits", kits - 1)
+		deckhandPatchCooldowns[player.UserId] = now + DECKHAND_PATCH_COOLDOWN_SEC
+		local restore = math.max(1, math.floor(maxHp * DECKHAND_PATCH_RESTORE_PCT + 0.5))
+		local nextHp = math.min(maxHp, hp + restore)
+		boat:SetAttribute("HullHp", nextHp)
+		local vessel = NavalVesselRegistry.get((boat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
+		updateHullBillboard(boat, nextHp, maxHp, vessel.name)
+		return true, string.format("Plank patched! +%d HP (%d/%d kits left)", nextHp - hp, kits - 1, DECKHAND_PATCH_KIT_MAX)
+	end)
+	notify(player, msg, if okTx then Color3.fromRGB(108, 212, 148) else Color3.fromRGB(214, 152, 76))
+	return okTx, msg
+end
+
+function BoatService._clearDeckhandState(userId: number)
+	deckhandPatchCooldowns[userId] = nil
+	deckhandPatchKits[userId] = nil
 end
 
 local function ensureBoatsFolder(): Folder
@@ -1191,6 +1262,13 @@ local function handleNavalAction(player: Player, payload: any)
 		local boat = getSeatedOrNearbyBoat(player)
 		if boat then
 			handleRepair(player, boat)
+		end
+	elseif action == "ClaimPatchKit" then
+		BoatService.claimTimberPatchKit(player)
+	elseif action == "DeckhandPatch" then
+		local targetBoat = getSeatedOrNearbyBoat(player)
+		if targetBoat then
+			BoatService.deckhandPatchPlank(player, targetBoat)
 		end
 	elseif action == "ActivatePhaseSlip" then
 		local boat = getSeatedOrNearbyBoat(player)

@@ -496,6 +496,7 @@ def _build_luau_playtest_bundle() -> str:
         ("BossAccessoryRegistry", SHARED_DIR / "BossAccessoryRegistry.luau"),
         ("BoundRelicRegistry", SHARED_DIR / "BoundRelicRegistry.luau"),
         ("ItemEffectCatalog", SHARED_DIR / "ItemEffectCatalog.luau"),
+        ("FoundryScrollConfig", SHARED_DIR / "FoundryScrollConfig.luau"),
         ("EquipmentStatAggregator", SHARED_DIR / "EquipmentStatAggregator.luau"),
         ("BossArchetypeConfig", SHARED_DIR / "BossArchetypeConfig.luau"),
         ("Herbs/SpiritHerbTypes", SHARED_DIR / "Herbs" / "SpiritHerbTypes.luau"),

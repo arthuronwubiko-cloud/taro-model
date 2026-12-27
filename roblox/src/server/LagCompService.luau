@@ -26,6 +26,17 @@ do
 	end
 end
 
+local HeadlessPoseSolver: any = nil
+do
+	local psMod = Shared:FindFirstChild("HeadlessPoseSolver")
+	if psMod then
+		local ok, mod = pcall(require, psMod)
+		if ok then
+			HeadlessPoseSolver = mod
+		end
+	end
+end
+
 local RemoteSanitizer: any = nil
 do
 	local rsMod = Shared:FindFirstChild("RemoteSanitizer")
@@ -71,6 +82,32 @@ type PlayerRing = {
 	count: number,
 }
 
+-- Fixed-slot quantized int16 pose ring buffer (zero per-tick table allocations)
+local TRACKED_LIMBS: { string } = {
+	"UpperTorso",
+	"Head",
+	"LeftHand",
+	"RightHand",
+	"LeftFoot",
+	"RightFoot",
+}
+local LIMB_INDEX: { [string]: number } = {}
+for i, name in ipairs(TRACKED_LIMBS) do
+	LIMB_INDEX[name] = i
+end
+local LIMB_COUNT = #TRACKED_LIMBS
+local LIMB_STRIDE_BYTES = 6 -- 3 x int16 (x, y, z)
+local SLOT_STRIDE_BYTES = LIMB_COUNT * LIMB_STRIDE_BYTES -- 36 bytes per tick
+local POSE_QUANT_SCALE = 256 -- 1/256 stud precision (±127.99 studs)
+local MAX_LIMB_OFFSET_STUDS = 16.0
+
+type PoseRing = {
+	times: { number },
+	buf: buffer, -- RING_SIZE * SLOT_STRIDE_BYTES fixed-size binary buffer
+	head: number,
+	count: number,
+}
+
 local RING_SIZE = CombatConfig.LAG_COMP_TICKS or 12
 local MAX_WINDOW_SEC = CombatConfig.LAG_COMP_WINDOW_SEC or 0.20
 local MAX_REWIND_STUDS = CombatConfig.LAG_COMP_MAX_REWIND_STUDS or 18
@@ -81,11 +118,49 @@ local MAX_SIM_LINEAR_SPEED = 450 -- Rollback-safe horizontal/total impulse clamp
 local LagCompService = {}
 
 local rings: { [Player]: PlayerRing } = {}
+local poseRings: { [Player]: PoseRing } = {}
+local poseRigs: { [Player]: any } = {}
 local initialized = false
 local accumulator = 0
 local broadcastAccum = 0
 local simMode = "Uninitialized"
 local pendingSimModeSync = false
+
+@native
+local function quantizeI16(v: number): number
+	if HeadlessPoseSolver and type(HeadlessPoseSolver.quantizeScalar) == "function" then
+		return HeadlessPoseSolver.quantizeScalar(v)
+	end
+	local q = math.floor(v * POSE_QUANT_SCALE + 0.5)
+	if q > 32767 then
+		return 32767
+	elseif q < -32767 then
+		return -32767
+	end
+	return q
+end
+
+@native
+local function dequantizeI16(q: number): number
+	if HeadlessPoseSolver and type(HeadlessPoseSolver.dequantizeScalar) == "function" then
+		return HeadlessPoseSolver.dequantizeScalar(q)
+	end
+	return q / POSE_QUANT_SCALE
+end
+
+local function getOrCreatePoseRing(target: Player): PoseRing
+	local pr = poseRings[target]
+	if not pr then
+		pr = {
+			times = table.create(RING_SIZE, 0),
+			buf = buffer.create(RING_SIZE * SLOT_STRIDE_BYTES),
+			head = 0,
+			count = 0,
+		}
+		poseRings[target] = pr
+	end
+	return pr
+end
 
 @native
 local function makeVec(x: number, y: number, z: number): any
@@ -129,6 +204,71 @@ local function clampSimulationVelocities()
 	end
 end
 
+local function readLimbRawFromSource(source: any, limbName: string): (number, number, number)
+	if source == nil then
+		return 0, 0, 0
+	end
+	if type(source) == "table" then
+		-- HeadlessPoseSolver rig table
+		if source.jointIndex ~= nil and HeadlessPoseSolver and type(HeadlessPoseSolver.getLimbOffsetRaw) == "function" then
+			return HeadlessPoseSolver.getLimbOffsetRaw(source, limbName)
+		end
+		-- Direct { [limbName]: Vector3 | vector } offset map
+		local v = source[limbName]
+		if v ~= nil then
+			local vx = (v :: any).X or (v :: any).x or 0
+			local vy = (v :: any).Y or (v :: any).y or 0
+			local vz = (v :: any).Z or (v :: any).z or 0
+			return vx, vy, vz
+		end
+	end
+	return 0, 0, 0
+end
+
+function LagCompService.registerPoseRig(target: Player, rig: any)
+	poseRigs[target] = rig
+end
+
+function LagCompService.unregisterPoseRig(target: Player)
+	poseRigs[target] = nil
+end
+
+-- Records quantized int16 rig/hitbox limb offsets into the fixed-slot ring buffer
+-- (zero per-tick table allocations after initial ring allocation).
+function LagCompService.recordPoseSnapshot(target: Player, rigOrOffsets: any?, timestamp: number?): boolean
+	if not target then
+		return false
+	end
+	local source = if rigOrOffsets ~= nil then rigOrOffsets else poseRigs[target]
+	local pr = getOrCreatePoseRing(target)
+	local now = if type(timestamp) == "number" then timestamp else os.clock()
+	pr.head = (pr.head % RING_SIZE) + 1
+	pr.times[pr.head] = now
+
+	local slotBase = (pr.head - 1) * SLOT_STRIDE_BYTES
+	local buf = pr.buf
+	for li = 1, LIMB_COUNT do
+		local x, y, z = readLimbRawFromSource(source, TRACKED_LIMBS[li])
+		-- Clamp anti-spoof reach envelope before int16 quantization
+		local magSq = x * x + y * y + z * z
+		if magSq > MAX_LIMB_OFFSET_STUDS * MAX_LIMB_OFFSET_STUDS then
+			local inv = MAX_LIMB_OFFSET_STUDS / math.sqrt(magSq)
+			x *= inv
+			y *= inv
+			z *= inv
+		end
+		local off = slotBase + (li - 1) * LIMB_STRIDE_BYTES
+		buffer.writei16(buf, off, quantizeI16(x))
+		buffer.writei16(buf, off + 2, quantizeI16(y))
+		buffer.writei16(buf, off + 4, quantizeI16(z))
+	end
+
+	if pr.count < RING_SIZE then
+		pr.count += 1
+	end
+	return true
+end
+
 local function recordAllPlayers()
 	local now = os.clock()
 	for _, p in ipairs(Players:GetPlayers()) do
@@ -147,6 +287,9 @@ local function recordAllPlayers()
 			}
 			if ring.count < RING_SIZE then
 				ring.count += 1
+			end
+			if poseRigs[p] ~= nil then
+				LagCompService.recordPoseSnapshot(p, poseRigs[p], now)
 			end
 		end
 	end
@@ -231,6 +374,8 @@ function LagCompService.init()
 
 	Players.PlayerRemoving:Connect(function(leaving: Player)
 		rings[leaving] = nil
+		poseRings[leaving] = nil
+		poseRigs[leaving] = nil
 	end)
 
 	local fixedEnabled = false
@@ -343,12 +488,78 @@ function LagCompService.getRewoundPosition(target: Player, latencySec: number): 
 	return rewound
 end
 
+@native
+local function readQuantizedLimb(buf: buffer, slotIdx: number, limbIdx: number): (number, number, number)
+	local off = (slotIdx - 1) * SLOT_STRIDE_BYTES + (limbIdx - 1) * LIMB_STRIDE_BYTES
+	return dequantizeI16(buffer.readi16(buf, off)),
+		dequantizeI16(buffer.readi16(buf, off + 2)),
+		dequantizeI16(buffer.readi16(buf, off + 4))
+end
+
+-- Returns interpolated root-space limb offset rewound across the 200ms fixed-slot quantized buffer
+function LagCompService.getRewoundLimbOffset(target: Player, limbName: string, latencySec: number): Vector3?
+	local limbIdx = LIMB_INDEX[limbName]
+	if not limbIdx then
+		return nil
+	end
+	local pr = poseRings[target]
+	if not pr or pr.count == 0 then
+		return Vector3.zero
+	end
+
+	local clampedLat = math.clamp(tonumber(latencySec) or 0, 0, MAX_WINDOW_SEC)
+	local targetTime = os.clock() - clampedLat
+	local times = pr.times
+	local buf = pr.buf
+
+	local newerIdx: number? = nil
+	local newerT = 0
+	local olderIdx: number? = nil
+	local olderT = 0
+	for i = 0, pr.count - 1 do
+		local idx = ((pr.head - i - 1) % RING_SIZE) + 1
+		local t = times[idx]
+		if t >= targetTime then
+			newerIdx = idx
+			newerT = t
+		else
+			olderIdx = idx
+			olderT = t
+			break
+		end
+	end
+
+	local ox, oy, oz = 0, 0, 0
+	if newerIdx and olderIdx and newerT > olderT then
+		local alpha = math.clamp((targetTime - olderT) / (newerT - olderT), 0, 1)
+		local ax, ay, az = readQuantizedLimb(buf, olderIdx, limbIdx)
+		local bx, by, bz = readQuantizedLimb(buf, newerIdx, limbIdx)
+		ox = ax + (bx - ax) * alpha
+		oy = ay + (by - ay) * alpha
+		oz = az + (bz - az) * alpha
+	elseif newerIdx then
+		ox, oy, oz = readQuantizedLimb(buf, newerIdx, limbIdx)
+	elseif olderIdx then
+		ox, oy, oz = readQuantizedLimb(buf, olderIdx, limbIdx)
+	end
+
+	local magSq = ox * ox + oy * oy + oz * oz
+	if magSq > MAX_LIMB_OFFSET_STUDS * MAX_LIMB_OFFSET_STUDS then
+		local inv = MAX_LIMB_OFFSET_STUDS / math.sqrt(magSq)
+		ox *= inv
+		oy *= inv
+		oz *= inv
+	end
+	return Vector3.new(ox, oy, oz)
+end
+
 function LagCompService.validateHitSphere(
 	attacker: Player,
 	target: Player,
 	strikeCenter: Vector3,
 	hitRadius: number,
-	clientTimestamp: number?
+	clientTimestamp: number?,
+	limbName: string?
 ): boolean
 	local hrp = target.Character and target.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then
@@ -377,6 +588,16 @@ function LagCompService.validateHitSphere(
 	end
 
 	local lat = math.clamp(oneWay, 0, MAX_WINDOW_SEC)
+	if limbName then
+		local liveLimbOffset = LagCompService.getRewoundLimbOffset(target, limbName, 0)
+		if liveLimbOffset then
+			local lWorld = livePos + hrp.CFrame:VectorToWorldSpace(liveLimbOffset)
+			if vecDistSq(lWorld.X, lWorld.Y, lWorld.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq then
+				return true
+			end
+		end
+	end
+
 	if lat <= 0.005 then
 		return false
 	end
@@ -384,7 +605,19 @@ function LagCompService.validateHitSphere(
 	if not rewound then
 		return false
 	end
-	return vecDistSq(rewound.X, rewound.Y, rewound.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq
+	if vecDistSq(rewound.X, rewound.Y, rewound.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq then
+		return true
+	end
+	if limbName then
+		local rewoundLimbOffset = LagCompService.getRewoundLimbOffset(target, limbName, lat)
+		if rewoundLimbOffset then
+			local rWorld = rewound + hrp.CFrame:VectorToWorldSpace(rewoundLimbOffset)
+			if vecDistSq(rWorld.X, rWorld.Y, rWorld.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 return LagCompService

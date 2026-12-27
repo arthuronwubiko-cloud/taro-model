@@ -38,7 +38,7 @@
 | **T03** | Left-Side Collapsible Menu Drawer & Currency/Quest Tracker | **6.6** | **MANDATORY REPAIR** | 5.5 | 8.2 | 6.1 | `HudAndMenus.luau:3914-4115` |
 | **T04** | Stats Tab (9 pts/lv) | **7.4** | **MANDATORY REPAIR** | 6.5 | 8.6 | 7.1 | `HudAndMenus.luau:262-336` |
 | **T05** | Items / Bag & `ItemTooltipComponent` | **6.8** | **MANDATORY REPAIR** | 5.8 | 7.8 | 6.8 | `HudAndMenus.luau:339-637`; `ItemTooltipComponent.luau` |
-| **T06** | Pathway / Skill Tree Tab (Seq 9→1) | **7.8** | **MANDATORY REPAIR** | 7.4 | 8.4 | 7.6 | `HudAndMenus.luau:640-751` |
+| **T06** | Pathway Ranks & Elixir Ledger (Rank 9→1) | **7.8** | **MANDATORY REPAIR** | 7.4 | 8.4 | 7.6 | `HudAndMenus.luau:640-751` |
 | **T07** | Titles Tab (156 Titles Vault) | **6.5** | **MANDATORY REPAIR** | 5.8 | 7.4 | 6.3 | `HudAndMenus.luau:754-845` |
 | **T08** | Shop Tab (Perm Fruits, 4H Stock & Gacha) | **7.3** | **MANDATORY REPAIR** | 6.6 | 8.2 | 7.1 | `HudAndMenus.luau:1747-1958` |
 | **T09** | Party / Mutual Allies Tab | **7.1** | **MANDATORY REPAIR** | 6.0 | 8.2 | 7.1 | `HudAndMenus.luau:962-1172` |
@@ -152,7 +152,7 @@
 
 ---
 
-### T06. Pathway / Skill Tree Tab (Seq 9→1)
+### T06. Pathway Ranks & Elixir Ledger (Rank 9→1)
 - **Score:** **7.8 / 10.0** — **MANDATORY REPAIR**
 - **Mobile (800x360) Ergonomics (7.4/10):** Unawakened mortal CTA buttons (`48px` and `46px`, `HudAndMenus.luau:651, 665`) pass the `44px` gate! However, once awakened, `m1Box` (`44px`, `HudAndMenus.luau:713`) and Sequence cards (`44px`, `HudAndMenus.luau:728`) use fixed `44px` height with `TextWrapped = true` — on `800x360` (`424px` usable width), multi-move Sequence strings wrap onto 3 lines and clip vertically!
 - **Desktop (1920x1080) Readability (8.4/10):** Clean `Seq 9 -> Seq 1` vertical progression ladder with active-sequence `2.2px` border highlight and mastery thresholds (`Mas.0` to `Mas.400`).

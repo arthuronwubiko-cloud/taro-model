@@ -3,12 +3,12 @@
 run_all_tests.py — One-Command Local Terminal Test Runner for Legends of the Taros (Roblox/Luau).
 
 Verifies `luau` and `luau-compile` availability (via LUAU_BIN / LUAU_COMPILE_BIN env vars,
-system PATH, or /tmp/luau_bin fallback), then runs all 14 verification suites from the repo root.
+system PATH, or /tmp/luau_bin fallback), then runs all 15 verification suites from the repo root.
 Deduplicates `e2e/run_e2e.py --all` via `--results-json` passed into `test_boot_and_all_islands.py`.
 
 Usage:
-    python3 roblox/tests/run_all_tests.py          # Run all 14 full suites (E2E runs ONCE)
-    python3 roblox/tests/run_all_tests.py --fast   # Skip full E2E run (12 fast suites)
+    python3 roblox/tests/run_all_tests.py          # Run all 15 full suites (E2E runs ONCE)
+    python3 roblox/tests/run_all_tests.py --fast   # Skip full E2E run (13 fast suites)
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ def main() -> int:
     parser.add_argument(
         "--fast",
         action="store_true",
-        help="Skip full E2E suite and M5 E2E runtime check (runs 12 fast suites).",
+        help="Skip full E2E suite and M5 E2E runtime check (runs 13 fast suites).",
     )
     args = parser.parse_args()
 
@@ -118,6 +118,7 @@ def main() -> int:
                 ("12. Economy Monte-Carlo (10k)", [sys.executable, str(TESTS_DIR / "test_economy_montecarlo.py")]),
                 ("13. Studio Soak Diagnostics", [sys.executable, str(TESTS_DIR / "test_studio_soak_diagnostics.py")]),
                 ("14. Edge-Case Hardening & Binary Fuzz", [sys.executable, str(TESTS_DIR / "test_edge_cases_and_fuzz.py")]),
+                ("15. Headless DataStore Fault Sim", [str(luau_bin), str(TESTS_DIR / "headless_datastore_fault_sim.luau")]),
             ]
         )
 

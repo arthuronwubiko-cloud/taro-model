@@ -9,7 +9,7 @@
 
 ## 1. Executive Overview & Architecture Map
 
-The `roblox/` implementation of **Taro Model** is a single-place, Rojo-managed Roblox Studio action-RPG combining One Piece–style archipelago exploration, Devil Fruit loadouts, and *Lord of the Mysteries*–inspired 30-Pathway Sequence progression. Every world island, enemy rig, fruit catalog, pathway tree, and HUD modal is defined declaratively in Luau under `src/`.
+The `roblox/` implementation of **Taro Model** is a single-place, Rojo-managed Roblox Studio action-RPG combining One Piece–style archipelago exploration, Devil Fruit loadouts, and *Lord of the Mysteries*–inspired 30-Pathway Sequence progression. Every world island, enemy rig, fruit catalog, pathway rank ledger, and HUD modal is defined declaratively in Luau under `src/`.
 
 ### 1.1 Module Architecture Map (33 `.luau` Files)
 

@@ -30,6 +30,7 @@ local CooldownCalculator = require(Shared:WaitForChild("CooldownCalculator"))
 local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local RemoteSanitizer = require(Shared:WaitForChild("RemoteSanitizer"))
+local MoveAwakeningConfig = require(Shared:WaitForChild("MoveAwakeningConfig"))
 
 export type CombatDeps = {
 	PlayerDataService: any, EnemyAIServer: any, AbilityCooldownService: any, PresenceSuppressionService: any,
@@ -993,6 +994,28 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 		if not infEnergy then session.energy -= cost end
 		if sAgg.selfHpCostPct > 0 and hum.Health > 1 then hum.Health = math.max(1, hum.Health - math.floor(hum.Health * sAgg.selfHpCostPct + 0.5)) end
 		local effCd = CooldownCalculator.ComputeEffectiveCooldown({ baseCooldown = baseCd, cdrPct = math.clamp(1 - sAgg.cdMult, 0, CooldownConfig.GLOBAL_CDR_CAP), skillHasteMult = derived.skillHasteMult, proficiencyCdMult = profCdMult, duoHasteMult = math.max(0.76, 1.0 - duoState.totalBonus), suppressionPenalty = getSuppressionCdPenalty(player), isUltimate = CooldownConfig.isUltimateUid(skillUid) })
+
+		-- Per-move [* AWAKENED] <-> [BASE] toggle (stored in profile.awakenedMoveToggles)
+		local awkDmgMult = 1.0
+		local awkPowerId = if slot == "Herb" and herbDef then herbDef.id elseif typeof(session.profile.activePathwayId) == "string" then session.profile.activePathwayId else ""
+		local awkMoveKey = if slot == "Herb" and awkPowerId ~= "" then ("herb:" .. awkPowerId .. ":" .. key) elseif awkPowerId ~= "" then ("pathway:" .. awkPowerId .. ":" .. key) else ""
+		if awkMoveKey ~= "" then
+			local awkBonus = MoveAwakeningConfig.getBonusForProfile(session.profile, awkMoveKey)
+			if awkBonus.awakened then
+				local toggleEnabled = true
+				local tMap = (session.profile :: any).awakenedMoveToggles
+				if typeof(tMap) == "table" and typeof(tMap[awkPowerId]) == "table" then
+					local explicit = tMap[awkPowerId][awkMoveKey]
+					if explicit == nil then explicit = tMap[awkPowerId][key] end
+					if explicit == false then toggleEnabled = false end
+				end
+				if toggleEnabled then
+					awkDmgMult = awkBonus.dmgMult
+					effCd = effCd * awkBonus.cdMult
+				end
+			end
+		end
+
 		sAny.activeCastingUid = nil
 		if cdSvc.isDeveloperExempt(player) then session.skillCooldowns[key] = 0 end
 
@@ -1003,10 +1026,13 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 		local isGuardBreak = (styleMove ~= nil and styleMove.guardBreak == true) or (skillSpec ~= nil and skillSpec.guardBreak == true) or key == "G"
 		local aimDir = hrp.CFrame.LookVector
 		if typeof(payload.targetPos) == "Vector3" and (payload.targetPos - hrp.Position).Magnitude > 0.5 then aimDir = (payload.targetPos - hrp.Position).Unit end
-		local targetPos = if typeof(payload.targetPos) == "Vector3" and (payload.targetPos - hrp.Position).Magnitude <= specRange then payload.targetPos else (hrp.Position + aimDir * specRange)
+		local rawTargetPos = if typeof(payload.targetPos) == "Vector3" and (payload.targetPos - hrp.Position).Magnitude <= specRange then payload.targetPos else (hrp.Position + aimDir * specRange)
+		-- Server wall-occlusion clamp on ground-targeted AoEs (never pierce solid walls)
+		local deltaAoE = rawTargetPos - hrp.Position
+		local targetPos = if deltaAoE.Magnitude > 0.5 then raycastClampDest(char, hrp.Position, deltaAoE) else rawTargetPos
 		local isCrit = (behavior == "GiantFinisher" or key == "G") or (math.random() < (derived.critChance + pMods.critBonus))
 		local basePower = if styleMove then styleMove.baseDamage elseif skillSpec then (28 * skillSpec.dmgMult) else (baseDmgs[key] or 35)
-		local coreSkillDmg = basePower * statMult * (1 + (chargeSec / 1.2) * 0.18) * (if isCrit then derived.critDamageMult else 1.0)
+		local coreSkillDmg = basePower * statMult * awkDmgMult * (1 + (chargeSec / 1.2) * 0.18) * (if isCrit then derived.critDamageMult else 1.0)
 		local dmg, pvpDmg, landed = coreSkillDmg * pveBonusMult, coreSkillDmg * pvpBonusMult, false
 
 		local function applySkillHitAt(center: Vector3, hitRad: number, hitPveDmg: number, hitPvpDmg: number, hitLabel: string?)

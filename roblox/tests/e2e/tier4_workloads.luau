@@ -780,7 +780,7 @@ E2E.test("T4_W15", W_AREA, "F04,F05,F14,F28", function()
 	E2E.assertTrue(Vfx.hasEditableRingMesh(), "F28: VfxController shockwave ring EditableMesh must build")
 	E2E.assertGte(S.editableMeshCalls, 1, "F28: VfxController must call CreateEditableMesh >= 1 time")
 	local ws = MockEnv.getService("Workspace")
-	local pool = ws:FindFirstChild("TarosVfxPool")
+	local pool = (ws.CurrentCamera and ws.CurrentCamera:FindFirstChild("TarosVfxPool")) or ws:FindFirstChild("TarosVfxPool")
 	local saw420 = false
 	if pool then
 		for _, d in ipairs(pool:GetDescendants()) do
@@ -790,7 +790,7 @@ E2E.test("T4_W15", W_AREA, "F04,F05,F14,F28", function()
 			end
 		end
 	end
-	E2E.assertTrue(saw420, "DamageNumber must render '420' in TarosVfxPool")
+	E2E.assertTrue(saw420, "DamageNumber must render '420' in TarosVfxPool (CurrentCamera)")
 	E2E.assertGte(#S.hapticLog, 4, "VFX feedback must emit >= 4 HapticEffects (got " .. #S.hapticLog .. ")")
 	local sawPB, sawParry, sawHeavy = false, false, false
 	for _, h in ipairs(S.hapticLog) do

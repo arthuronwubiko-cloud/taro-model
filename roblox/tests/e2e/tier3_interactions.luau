@@ -426,7 +426,7 @@ local function runArea3()
 		E2E.assertTrue(sawPowerBombHaptic, "Power Bomb must emit TarosHaptic_PowerBomb")
 		E2E.assertTrue(sawHeavyImpactHaptic, "ShinmeiErasure must emit TarosHaptic_HeavyImpact (F04)")
 		local ws = MockEnv.getService("Workspace")
-		local vfxPool = ws:FindFirstChild("TarosVfxPool")
+		local vfxPool = (ws.CurrentCamera and ws.CurrentCamera:FindFirstChild("TarosVfxPool")) or ws:FindFirstChild("TarosVfxPool")
 		local saw420 = false
 		if vfxPool then
 			for _, d in ipairs(vfxPool:GetDescendants()) do
@@ -436,7 +436,7 @@ local function runArea3()
 				end
 			end
 		end
-		E2E.assertTrue(saw420, "VfxController DamageNumber must render '420' inside Workspace.TarosVfxPool")
+		E2E.assertTrue(saw420, "VfxController DamageNumber must render '420' inside TarosVfxPool (CurrentCamera)")
 		E2E.assertEq(#MockEnv.scanTreeViolations(ws).glowingText, 0, "Workspace VFX must remain zero-glow")
 		E2E.assertEq(#S.violations.glowingText, 0, "Zero write-time glowing text violations (F05)")
 	end)

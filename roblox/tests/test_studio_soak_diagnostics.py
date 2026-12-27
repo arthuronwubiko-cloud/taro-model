@@ -745,14 +745,15 @@ def check_hdr_bloom_guardrails(dr: DiagnosticRunner) -> None:
         "WorldBuilder + PhenomenaClockService purge Baseplate Bloom/SunRays/CC and clamp TarosBloom Threshold=2.40, Intensity=0.18, Size=16",
     )
 
-    # 3. Static scan across all 140 production .luau files: Light.Brightness <= 1.25, LightEmission <= 0.35, SurfaceGui.Brightness <= 1.0
+    # 3. Static scan across all production .luau files: Light.Brightness <= 1.25, LightEmission <= 0.35, SurfaceGui.Brightness <= 1.0
     bad_light_emission: list[str] = []
     bad_point_light: list[str] = []
     bad_surface_gui: list[str] = []
     le_re = re.compile(r"\.LightEmission\s*=\s*([0-9]+(?:\.[0-9]+)?)")
     pl_assign_re = re.compile(r"\b(?:pl|light|cLight|ptLight)\.Brightness\s*=\s*([0-9]+(?:\.[0-9]+)?)")
     sg_bright_re = re.compile(r"\b(?:sg|surfaceGui)\.Brightness\s*=\s*([0-9]+(?:\.[0-9]+)?)")
-    for p in sorted(SRC_ROOT.rglob("*.luau")):
+    src_luau_files = sorted(SRC_ROOT.rglob("*.luau"))
+    for p in src_luau_files:
         txt = p.read_text(encoding="utf-8")
         rel = str(p.relative_to(ROBLOX_ROOT))
         for m in le_re.finditer(txt):
@@ -771,7 +772,7 @@ def check_hdr_bloom_guardrails(dr: DiagnosticRunner) -> None:
     dr.check(
         len(bad_light_emission) == 0 and len(bad_point_light) == 0 and len(bad_surface_gui) == 0,
         "Local lights (<=1.25), VFX LightEmission (<=0.35) & SurfaceGui Brightness (<=1.0)",
-        "0 violations across all 140 src/**/*.luau modules"
+        f"0 violations across all {len(src_luau_files)} src/**/*.luau modules"
         if not (bad_light_emission or bad_point_light or bad_surface_gui)
         else f"LE={bad_light_emission} Light={bad_point_light} SG={bad_surface_gui}",
     )

@@ -4,17 +4,35 @@
 -- RGB <= 217, spatial AudioCatalog cues routed through VfxController.playFoley,
 -- segment/particle counts scaled via ThermalFpsGovernor.getVfxScale().
 
-local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
+
+type PoolSlot = {
+	part: BasePart,
+	inUse: boolean,
+	token: number,
+	expiresAt: number,
+	activeTween: Tween?,
+}
 
 local MarqueeSetPieceVfx = {}
 
 local MAX_CLIENT_PARTS = 140
-local activeParts: { BasePart } = {}
+local PARKED_CFRAME = CFrame.new(0, -5000, 0)
+
+local pool: { PoolSlot } = {}
+local poolCursor = 1
+local bulkParts: { BasePart } = table.create(MAX_CLIENT_PARTS)
+local bulkCFrames: { CFrame } = table.create(MAX_CLIENT_PARTS)
+local bulkCount = 0
+local stepConn: RBXScriptConnection? = nil
+
 local vfxFolder: Folder? = nil
 local cachedVfxController: any = nil
 local cachedGovernor: any = nil
+local cachedCraterStencil: any = nil
+local craterChecked = false
 local initialized = false
 
 local function clampMatteColor(c: any, fallback: Color3): Color3
@@ -26,18 +44,27 @@ local function clampMatteColor(c: any, fallback: Color3): Color3
 end
 
 local function ensureFolder(): Folder?
+	local cam = Workspace.CurrentCamera
+	local targetParent: Instance = cam or Workspace
 	if vfxFolder and vfxFolder.Parent then
+		if cam and vfxFolder.Parent ~= cam then
+			pcall(function()
+				vfxFolder.Parent = cam
+			end)
+		end
 		return vfxFolder
 	end
-	local existing = Workspace:FindFirstChild("MarqueeSetPieceVfx")
+	local existing = targetParent:FindFirstChild("MarqueeSetPieceVfx")
 	if existing and existing:IsA("Folder") then
+		existing.Archivable = false
 		vfxFolder = existing
 		return existing
 	end
 	local ok, created = pcall(function()
 		local f = Instance.new("Folder")
 		f.Name = "MarqueeSetPieceVfx"
-		f.Parent = Workspace
+		f.Archivable = false
+		f.Parent = targetParent
 		return f
 	end)
 	if ok and created then
@@ -45,6 +72,190 @@ local function ensureFolder(): Folder?
 		return created
 	end
 	return nil
+end
+
+local function queueBulkMove(part: BasePart, cf: CFrame)
+	bulkCount += 1
+	bulkParts[bulkCount] = part
+	bulkCFrames[bulkCount] = cf
+end
+
+function MarqueeSetPieceVfx.flushBulkMoves(): number
+	if bulkCount == 0 then
+		return 0
+	end
+	local moved = bulkCount
+	local ok = pcall(function()
+		local moveMode = if Enum and Enum.BulkMoveMode then Enum.BulkMoveMode.FireCFrameChanged else nil
+		if moveMode ~= nil then
+			Workspace:BulkMoveTo(bulkParts, bulkCFrames, moveMode)
+		else
+			Workspace:BulkMoveTo(bulkParts, bulkCFrames)
+		end
+	end)
+	if not ok then
+		for i = 1, moved do
+			local p = bulkParts[i]
+			pcall(function()
+				if p and p.Parent then
+					p.CFrame = bulkCFrames[i]
+				end
+			end)
+		end
+	end
+	table.clear(bulkParts)
+	table.clear(bulkCFrames)
+	bulkCount = 0
+	return moved
+end
+
+local function recycleSlot(slot: PoolSlot)
+	if not slot.inUse then
+		return
+	end
+	if slot.activeTween then
+		pcall(function()
+			slot.activeTween:Cancel()
+		end)
+		slot.activeTween = nil
+	end
+	slot.inUse = false
+	slot.token += 1
+	slot.expiresAt = 0
+	pcall(function()
+		slot.part.Transparency = 1
+	end)
+	queueBulkMove(slot.part, PARKED_CFRAME)
+end
+
+local function stepPool()
+	local now = os.clock()
+	for i = 1, #pool do
+		local slot = pool[i]
+		if slot.inUse and now >= slot.expiresAt then
+			recycleSlot(slot)
+		end
+	end
+	MarqueeSetPieceVfx.flushBulkMoves()
+end
+
+local function ensureStepper()
+	if stepConn then
+		return
+	end
+	pcall(function()
+		local sig = RunService.Heartbeat or RunService.RenderStepped
+		if sig then
+			stepConn = sig:Connect(function()
+				stepPool()
+			end)
+		end
+	end)
+end
+
+local function acquireSlot(folder: Folder): PoolSlot?
+	if #pool < MAX_CLIENT_PARTS then
+		-- Lazy pool growth capped strictly at MAX_CLIENT_PARTS (Pyseph/ObjectCache pattern)
+		local ok, part = pcall(function()
+			local p = Instance.new("Part")
+			p.Name = "MarqueeVfx_" .. tostring(#pool + 1)
+			p.Archivable = false
+			p.Anchored = true
+			p.CanCollide = false
+			p.CanQuery = false
+			p.CanTouch = false
+			p.CastShadow = false
+			p.Material = Enum.Material.SmoothPlastic
+			p.Transparency = 1
+			p.Size = Vector3.new(1, 1, 1)
+			p.CFrame = PARKED_CFRAME
+			p.Parent = folder
+			return p
+		end)
+		if ok and part then
+			local slot: PoolSlot = {
+				part = part,
+				inUse = true,
+				token = 1,
+				expiresAt = 0,
+				activeTween = nil,
+			}
+			table.insert(pool, slot)
+			return slot
+		end
+	end
+
+	-- Prefer free slot
+	for _ = 1, #pool do
+		local cand = pool[poolCursor]
+		poolCursor = (poolCursor % #pool) + 1
+		if not cand.inUse then
+			cand.inUse = true
+			cand.token += 1
+			return cand
+		end
+	end
+	if #pool == 0 then
+		return nil
+	end
+	-- Saturated: recycle oldest slot cleanly with zero Instance.new churn
+	local recycled = pool[poolCursor]
+	poolCursor = (poolCursor % #pool) + 1
+	if recycled.activeTween then
+		pcall(function()
+			recycled.activeTween:Cancel()
+		end)
+		recycled.activeTween = nil
+	end
+	recycled.inUse = true
+	recycled.token += 1
+	return recycled
+end
+
+local function getCraterStencil(): any?
+	if craterChecked then
+		return cachedCraterStencil
+	end
+	craterChecked = true
+	pcall(function()
+		local mod = script.Parent:FindFirstChild("ViewportCraterStencil")
+		if mod then
+			cachedCraterStencil = require(mod)
+			if cachedCraterStencil and type(cachedCraterStencil.init) == "function" then
+				cachedCraterStencil.init()
+			end
+		end
+	end)
+	return cachedCraterStencil
+end
+
+local function spawnImpactCrater(originPos: Vector3, radius: number, themeColor: Color3?)
+	local stencil = getCraterStencil()
+	if not stencil or type(stencil.spawnCrater) ~= "function" then
+		return
+	end
+	local hitPos = originPos
+	local hitNormal = Vector3.yAxis
+	pcall(function()
+		local rp = RaycastParams.new()
+		rp.FilterType = Enum.RaycastFilterType.Exclude
+		local exclude: { Instance } = {}
+		if vfxFolder then
+			table.insert(exclude, vfxFolder)
+		end
+		local cam = Workspace.CurrentCamera
+		if cam then
+			table.insert(exclude, cam)
+		end
+		rp.FilterDescendantsInstances = exclude
+		rp.IgnoreWater = true
+		local hit = Workspace:Raycast(originPos + Vector3.new(0, 4.0, 0), Vector3.new(0, -18.0, 0), rp)
+		if hit then
+			hitPos = hit.Position
+			hitNormal = hit.Normal
+		end
+	end)
+	pcall(stencil.spawnCrater, hitPos, hitNormal, radius, themeColor)
 end
 
 local function getVfxScale(): number
@@ -78,26 +289,6 @@ local function triggerCue(cueId: any, worldPos: Vector3?)
 	end
 end
 
-local function pruneParts()
-	local i = 1
-	while i <= #activeParts do
-		local p = activeParts[i]
-		if not p or not p.Parent then
-			table.remove(activeParts, i)
-		else
-			i += 1
-		end
-	end
-	while #activeParts >= MAX_CLIENT_PARTS do
-		local oldest = table.remove(activeParts, 1)
-		if oldest and oldest.Parent then
-			pcall(function()
-				oldest:Destroy()
-			end)
-		end
-	end
-end
-
 local function spawnMattePart(
 	size: Vector3,
 	cf: CFrame,
@@ -111,24 +302,28 @@ local function spawnMattePart(
 	if not folder then
 		return nil
 	end
-	pruneParts()
-	local p = Instance.new("Part")
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.CastShadow = false
-	p.Size = size
-	p.CFrame = cf
-	p.Color = color
-	p.Material = material
-	p.Transparency = transparency
-	if shape then
-		p.Shape = shape
+	ensureStepper()
+	local slot = acquireSlot(folder)
+	if not slot then
+		return nil
 	end
-	p.Parent = folder
-	table.insert(activeParts, p)
-	Debris:AddItem(p, math.max(0.15, ttlSec))
+	local p = slot.part
+	slot.expiresAt = os.clock() + math.max(0.15, ttlSec)
+	pcall(function()
+		p.Archivable = false
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Size = size
+		p.Color = color
+		p.Material = material
+		p.Transparency = transparency
+		if shape and p:IsA("Part") then
+			p.Shape = shape
+		end
+	end)
+	queueBulkMove(p, cf)
 	return p
 end
 
@@ -138,10 +333,17 @@ local function tweenFade(part: BasePart?, goalSize: Vector3, goalTransparency: n
 	end
 	pcall(function()
 		local info = TweenInfo.new(math.max(0.1, duration), Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		TweenService:Create(part, info, {
+		local tw = TweenService:Create(part, info, {
 			Size = goalSize,
 			Transparency = goalTransparency,
-		}):Play()
+		})
+		for i = 1, #pool do
+			if pool[i].part == part then
+				pool[i].activeTween = tw
+				break
+			end
+		end
+		tw:Play()
 	end)
 end
 
@@ -236,6 +438,7 @@ local function renderGiantShockwave(payload: { [string]: any }, primary: Color3,
 		local shard = spawnMattePart(Vector3.new(1.6, 3.8, 1.6), CFrame.new(p) * CFrame.Angles(0.3, ang, 0), accent, Enum.Material.SmoothPlastic, 0.15, Enum.PartType.Block, 0.75)
 		tweenFade(shard, Vector3.new(0.6, 1.2, 0.6), 1, 0.75)
 	end
+	spawnImpactCrater(origin, math.clamp(radius * 0.65, 4, 20), primary)
 end
 
 local function renderSplineFlight(payload: { [string]: any }, primary: Color3, accent: Color3)
@@ -295,6 +498,9 @@ local function renderGravityMeteor(payload: { [string]: any }, primary: Color3, 
 	local well = spawnMattePart(Vector3.new(0.8, radius * 2, radius * 2), CFrame.new(target) * CFrame.Angles(0, 0, math.pi * 0.5), primary, Enum.Material.ForceField, 0.52, Enum.PartType.Cylinder, 2.2)
 	tweenFade(well, Vector3.new(0.3, radius * 0.3, radius * 0.3), 1, 2.2)
 	spawnBeamSegment(start, target, 1.2, accent, Enum.Material.Glass, descent)
+	task.delay(descent, function()
+		spawnImpactCrater(target, math.clamp(radius * 0.72, 4, 22), primary)
+	end)
 end
 
 local function renderWheelBarrage(payload: { [string]: any }, primary: Color3, accent: Color3)
@@ -459,6 +665,7 @@ local function renderSunPillarLance(payload: { [string]: any }, primary: Color3,
 		local lw = if type(payload.lanceWidth) == "number" then payload.lanceWidth else 5.5
 		spawnBeamSegment(payload.lanceStart, payload.lanceEnd, lw * 0.45, accent, Enum.Material.Glass, 0.8)
 	end
+	spawnImpactCrater(origin, math.clamp(r * 0.72, 4, 22), primary)
 end
 
 local function renderMistDecoySwap(payload: { [string]: any }, primary: Color3, accent: Color3)
@@ -511,19 +718,30 @@ function MarqueeSetPieceVfx.playSetPieceVfx(payload: { [string]: any }): boolean
 end
 
 function MarqueeSetPieceVfx.getActivePartCount(): number
-	pruneParts()
-	return #activeParts
+	local now = os.clock()
+	local count = 0
+	for i = 1, #pool do
+		local slot = pool[i]
+		if slot.inUse then
+			if now >= slot.expiresAt then
+				recycleSlot(slot)
+			else
+				count += 1
+			end
+		end
+	end
+	return count
+end
+
+function MarqueeSetPieceVfx.getPoolCapacity(): number
+	return MAX_CLIENT_PARTS
 end
 
 function MarqueeSetPieceVfx.clearAll()
-	for _, p in ipairs(activeParts) do
-		if p and p.Parent then
-			pcall(function()
-				p:Destroy()
-			end)
-		end
+	for i = 1, #pool do
+		recycleSlot(pool[i])
 	end
-	table.clear(activeParts)
+	MarqueeSetPieceVfx.flushBulkMoves()
 end
 
 function MarqueeSetPieceVfx.init()
@@ -532,6 +750,7 @@ function MarqueeSetPieceVfx.init()
 	end
 	initialized = true
 	ensureFolder()
+	ensureStepper()
 end
 
 return MarqueeSetPieceVfx

@@ -888,6 +888,147 @@ function HerbPodAndAwakeningService.getAwakenedMoveBonus(profile: any, moveKey: 
 	return getAwakeningCfg().getBonusForProfile(profile, moveKey)
 end
 
+local function hasActiveInUseLock(player: Player, session: any, skillHint: string?, powerHint: string?): boolean
+	if session ~= nil and session.activeCastingUid ~= nil then
+		return true
+	end
+	local cdSvc = (deps :: any).AbilityCooldownService
+	if not cdSvc and script.Parent then
+		local mod = script.Parent:FindFirstChild("AbilityCooldownService")
+		if mod then
+			local okReq, svc = pcall(require, mod)
+			if okReq then
+				cdSvc = svc
+			end
+		end
+	end
+	if cdSvc then
+		if type(cdSvc.isInUse) == "function" then
+			local candidates: { string } = {}
+			if type(skillHint) == "string" and skillHint ~= "" then
+				table.insert(candidates, skillHint)
+				local slotKey = string.match(skillHint, "([^:]+)$")
+				if type(powerHint) == "string" and powerHint ~= "" then
+					table.insert(candidates, powerHint .. ":" .. skillHint)
+					if slotKey and slotKey ~= "" then
+						table.insert(candidates, powerHint .. ":" .. slotKey)
+						table.insert(candidates, "herb:" .. powerHint .. ":" .. slotKey)
+						table.insert(candidates, "pathway:" .. powerHint .. ":" .. slotKey)
+					end
+				end
+				if slotKey and slotKey ~= "" and slotKey ~= skillHint then
+					table.insert(candidates, slotKey)
+				end
+			end
+			for _, uid in ipairs(candidates) do
+				local okUse, active = pcall(cdSvc.isInUse, player, uid)
+				if okUse and active == true then
+					return true
+				end
+			end
+		end
+		if type(cdSvc.isInUseLock) == "function" then
+			local okCheck, locked = pcall(cdSvc.isInUseLock, player, skillHint)
+			if okCheck and locked == true then
+				return true
+			end
+		end
+		if type(cdSvc.hasAnyInUseLock) == "function" then
+			local okAny, anyLocked = pcall(cdSvc.hasAnyInUseLock, player)
+			if okAny and anyLocked == true then
+				return true
+			end
+		end
+		if type(cdSvc.getInUseLock) == "function" and skillHint then
+			local okGet, lockVal = pcall(cdSvc.getInUseLock, player, skillHint)
+			if okGet and lockVal then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function HerbPodAndAwakeningService.isMoveAwakenedEnabled(profile: any, powerId: string?, moveKey: string?): boolean
+	if typeof(profile) ~= "table" then
+		return true
+	end
+	local toggles = profile.awakenedMoveToggles
+	if typeof(toggles) ~= "table" then
+		return true
+	end
+	if type(powerId) == "string" and powerId ~= "" and typeof(toggles[powerId]) == "table" then
+		if type(moveKey) == "string" and moveKey ~= "" then
+			local explicit = toggles[powerId][moveKey]
+			if explicit == false then
+				return false
+			elseif explicit == true then
+				return true
+			end
+		end
+	end
+	return true
+end
+
+-- Stores per-move [* AWAKENED] <-> [BASE] toggle in profile.awakenedMoveToggles.
+-- Rejects mid-cast changes whenever AbilityCooldownService holds an InUseLock.
+function HerbPodAndAwakeningService.setMoveAwakenedToggle(
+	player: Player,
+	powerId: string,
+	moveKey: string,
+	enabled: boolean
+): (boolean, string)
+	local sanitizer = getSanitizer()
+	local cleanPower = sanitizer.cleanString(powerId, 64)
+	local cleanMove = sanitizer.cleanString(moveKey, 96)
+	if not cleanPower or not cleanMove then
+		return false, "Invalid powerId or moveKey."
+	end
+	if type(enabled) ~= "boolean" then
+		return false, "Invalid enabled flag."
+	end
+
+	local profile, session = getProfileAndRuntime(player)
+	if not profile or not session then
+		return false, "No active profile."
+	end
+
+	if hasActiveInUseLock(player, session, cleanMove, cleanPower) then
+		local msg = "Cannot toggle move awakening while a skill is in use (InUseLock active)."
+		notifyPlayer(player, msg, Color3.fromRGB(217, 132, 132))
+		return false, msg
+	end
+
+	local okRes = false
+	local msgRes = "Transaction busy."
+	sanitizer.withPlayerTxLock(player.UserId, "ToggleMoveAwakened", function()
+		profile.awakenedMoveToggles = profile.awakenedMoveToggles or {}
+		local bucket = profile.awakenedMoveToggles[cleanPower]
+		if typeof(bucket) ~= "table" then
+			bucket = {}
+			profile.awakenedMoveToggles[cleanPower] = bucket
+		end
+		bucket[cleanMove] = enabled
+		session.dirty = true
+		okRes = true
+		msgRes = if enabled
+			then string.format("%s [%s]: ★ AWAKENED", cleanPower, cleanMove)
+			else string.format("%s [%s]: BASE", cleanPower, cleanMove)
+		syncPlayerState(player, false)
+	end)
+
+	fireGenreClient(player, {
+		kind = "AwakenedMoveToggleResult",
+		ok = okRes,
+		powerId = cleanPower,
+		moveKey = cleanMove,
+		enabled = enabled,
+		message = msgRes,
+	})
+	notifyPlayer(player, msgRes, if okRes then Color3.fromRGB(214, 186, 98) else Color3.fromRGB(217, 132, 132))
+	return okRes, msgRes
+end
+
 -- === GenreAction DISPATCHER ===
 
 function HerbPodAndAwakeningService.handleGenreAction(player: Player, payload: any): (boolean, boolean, any)
@@ -906,6 +1047,7 @@ function HerbPodAndAwakeningService.handleGenreAction(player: Player, payload: a
 		or action == "StoreHeldPod"
 		or action == "InspectHeldPod"
 		or action == "AwakenMove"
+		or action == "ToggleMoveAwakened"
 	)
 	if not isOurs then
 		return false, false, nil
@@ -938,6 +1080,14 @@ function HerbPodAndAwakeningService.handleGenreAction(player: Player, payload: a
 			return true, false, "Missing moveKey."
 		end
 		local ok, msg = HerbPodAndAwakeningService.tryAwakenMove(player, moveKey)
+		return true, ok, msg
+	elseif action == "ToggleMoveAwakened" then
+		local powerId = sanitizer.cleanString(payload.powerId or payload.sourceId, 64)
+		local moveKey = sanitizer.cleanString(payload.moveKey or payload.slotKey, 96)
+		if not powerId or not moveKey or type(payload.enabled) ~= "boolean" then
+			return true, false, "Invalid ToggleMoveAwakened payload."
+		end
+		local ok, msg = HerbPodAndAwakeningService.setMoveAwakenedToggle(player, powerId, moveKey, payload.enabled)
 		return true, ok, msg
 	end
 

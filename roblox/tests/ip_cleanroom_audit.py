@@ -215,7 +215,7 @@ REQUIRED_NEW_PATHS = [
     "server/WildHerbTreeService.luau",
 ]
 
-# Wave 1/2 modular folders and feature files explicitly verified in the 140-file scan
+# Wave 1/2 modular folders and feature files explicitly verified in the 146-file scan
 WAVE12_REQUIRED_PATHS = [
     "client/Tabs",
     "server/World",
@@ -446,10 +446,13 @@ local migrated2, changes2 = LegacyIdMigrationService.migrateProfile(migrated)
 assert(changes2 == 0, "Second pass of migrateProfile MUST be idempotent (changes == 0), got " .. tostring(changes2))
 assert(migrated2.schemaVersion == 3)
 
--- Non-destructive priority: existing v3 field wins over legacy key
+-- Non-destructive priority: existing v3 field wins over legacy key (+3 flat table hydrations)
 local mixed = {{ Carrots = 10, Tarots = 250, schemaVersion = 3 }}
 local mixedOut, mixedChanges = LegacyIdMigrationService.migrateProfile(mixed)
-assert(mixedOut.Tarots == 250 and mixedOut.Carrots == nil and mixedChanges == 1, "Existing v3 field should be preserved while removing legacy key")
+assert(mixedOut.Tarots == 250 and mixedOut.Carrots == nil and mixedChanges == 4, "Existing v3 field should be preserved while removing legacy key and hydrating 3 flat tables, got changes=" .. tostring(mixedChanges))
+assert(type(mixedOut.weaponInscriptions) == "table" and type(mixedOut.awakenedMoveToggles) == "table" and type(mixedOut.auraTransferLedger) == "table", "3 flat tables must be hydrated")
+local _, mixedChanges2 = LegacyIdMigrationService.migrateProfile(mixedOut)
+assert(mixedChanges2 == 0, "Mixed profile second pass must be idempotent, got " .. tostring(mixedChanges2))
 
 print("LUAU_MIGRATION_OK changes1=" .. tostring(changes1) .. " changes2=" .. tostring(changes2))
 '''
@@ -677,7 +680,7 @@ def main() -> int:
     print("=== IP Clean-Room Audit & LegacyIdMigrationService Verification ===")
 
     luau_files = sorted(SRC.rglob("*.luau"))
-    check(f"Discovered all {len(luau_files)} .luau files under roblox/src/ (expect >= 140)", len(luau_files) >= 140)
+    check(f"Discovered all {len(luau_files)} .luau files under roblox/src/ (expect == 146)", len(luau_files) == 146)
 
     # 1. Path/filename audit
     path_hits = scan_path_names()

@@ -628,13 +628,150 @@ type PartPool = {
 	capacity: number,
 }
 
-local vfxFolder = Workspace:FindFirstChild("TarosVfxPool") :: Folder?
-if not vfxFolder then
+local function resolveTransientVfxParent(): Instance
+	local cam = Workspace.CurrentCamera
+	if cam then
+		return cam
+	end
+	return Workspace
+end
+
+local vfxFolder: Folder? = nil
+local function ensureVfxFolder(): Folder
+	local targetParent = resolveTransientVfxParent()
+	if vfxFolder and vfxFolder.Parent then
+		if vfxFolder.Parent ~= targetParent and targetParent == Workspace.CurrentCamera then
+			pcall(function()
+				vfxFolder.Parent = targetParent
+			end)
+		end
+		return vfxFolder
+	end
+	local existing = targetParent:FindFirstChild("TarosVfxPool")
+	if existing and existing:IsA("Folder") then
+		existing.Archivable = false
+		vfxFolder = existing
+		return existing
+	end
 	local f = Instance.new("Folder")
 	f.Name = "TarosVfxPool"
-	f.Parent = Workspace
+	f.Archivable = false
+	f.Parent = targetParent
 	vfxFolder = f
+	return f
 end
+vfxFolder = ensureVfxFolder()
+
+-- Pyseph/ObjectCache BulkMoveTo batch pool: single per-frame flush for checked-out/returned VFX parts
+local bulkMoveParts: { BasePart } = table.create(192)
+local bulkMoveCFrames: { CFrame } = table.create(192)
+local bulkMoveCount = 0
+local bulkFlushBound = false
+
+local function queueBulkMove(part: BasePart, cf: CFrame)
+	bulkMoveCount += 1
+	bulkMoveParts[bulkMoveCount] = part
+	bulkMoveCFrames[bulkMoveCount] = cf
+end
+
+function VfxController.flushBulkMoves(): number
+	if bulkMoveCount == 0 then
+		return 0
+	end
+	local moved = bulkMoveCount
+	local ok = pcall(function()
+		local moveMode = if Enum and Enum.BulkMoveMode then Enum.BulkMoveMode.FireCFrameChanged else nil
+		if moveMode ~= nil then
+			Workspace:BulkMoveTo(bulkMoveParts, bulkMoveCFrames, moveMode)
+		else
+			Workspace:BulkMoveTo(bulkMoveParts, bulkMoveCFrames)
+		end
+	end)
+	if not ok then
+		for i = 1, moved do
+			local p = bulkMoveParts[i]
+			pcall(function()
+				if p and p.Parent then
+					p.CFrame = bulkMoveCFrames[i]
+				end
+			end)
+		end
+	end
+	table.clear(bulkMoveParts)
+	table.clear(bulkMoveCFrames)
+	bulkMoveCount = 0
+	return moved
+end
+
+local function ensureBulkFlushBound()
+	if bulkFlushBound then
+		return
+	end
+	bulkFlushBound = true
+	pcall(function()
+		local sig = RunService.Heartbeat or RunService.RenderStepped
+		if sig then
+			sig:Connect(function()
+				ensureVfxFolder()
+				VfxController.flushBulkMoves()
+			end)
+		end
+	end)
+end
+ensureBulkFlushBound()
+
+local craterStencilRef: any = nil
+local craterStencilChecked = false
+
+local function getCraterStencil(): any?
+	if craterStencilChecked then
+		return craterStencilRef
+	end
+	craterStencilChecked = true
+	pcall(function()
+		local parent = script.Parent
+		local mod = parent and parent:FindFirstChild("ViewportCraterStencil")
+		if mod then
+			craterStencilRef = require(mod)
+			if craterStencilRef and type(craterStencilRef.init) == "function" then
+				craterStencilRef.init()
+			end
+		end
+	end)
+	return craterStencilRef
+end
+
+local function spawnImpactCrater(originPos: Vector3, radius: number, themeColor: Color3?, hitNormalOverride: Vector3?)
+	local stencil = getCraterStencil()
+	if not stencil or type(stencil.spawnCrater) ~= "function" then
+		return
+	end
+	local hitPos = originPos
+	local hitNormal = hitNormalOverride or Vector3.yAxis
+	if not hitNormalOverride then
+		pcall(function()
+			local rp = RaycastParams.new()
+			rp.FilterType = Enum.RaycastFilterType.Exclude
+			local exclude: { Instance } = {}
+			if vfxFolder then
+				table.insert(exclude, vfxFolder)
+			end
+			local cam = Workspace.CurrentCamera
+			if cam then
+				table.insert(exclude, cam)
+			end
+			rp.FilterDescendantsInstances = exclude
+			rp.IgnoreWater = true
+			local hit = Workspace:Raycast(originPos + Vector3.new(0, 3.0, 0), Vector3.new(0, -14.0, 0), rp)
+			if hit then
+				hitPos = hit.Position
+				hitNormal = hit.Normal
+			end
+		end)
+	end
+	pcall(stencil.spawnCrater, hitPos, hitNormal, radius, themeColor)
+end
+VfxController.spawnImpactCrater = spawnImpactCrater
 
 -- Helper: populate EditableMesh via BatchAdd(Enum.MeshAttribute.Vertex/Face, ...) with per-vertex fallback,
 -- then freeze via AssetService:CreateDataModelContentAsync(em) + em:Destroy() to free editable RAM.
@@ -882,6 +1019,7 @@ local function makeBaseVfxPart(name: string, shape: Enum.PartType, material: Enu
 		if tmpl ~= nil then
 			local mp = tmpl:Clone()
 			mp.Name = name
+			mp.Archivable = false
 			mp.Anchored = true
 			mp.CanCollide = false
 			mp.CanQuery = false
@@ -897,6 +1035,7 @@ local function makeBaseVfxPart(name: string, shape: Enum.PartType, material: Enu
 	end
 	local p = Instance.new("Part")
 	p.Name = name
+	p.Archivable = false
 	p.Shape = shape
 	p.Anchored = true
 	p.CanCollide = false
@@ -997,7 +1136,7 @@ local function releasePoolEntry(entry: PoolEntry, token: number)
 		entry.extraTween = nil
 	end
 	entry.part.Transparency = 1
-	entry.part.CFrame = PARKED_CFRAME
+	queueBulkMove(entry.part, PARKED_CFRAME)
 	if entry.billboard then
 		entry.billboard.Enabled = false
 	end
@@ -1026,7 +1165,7 @@ local function spawnRing(position: Vector3, startRadius: number, endRadius: numb
 	p.Color = color
 	p.Transparency = startTransparency or 0.2
 	p.Size = Vector3.new(startHeight or 0.28, startRadius * 2, startRadius * 2)
-	p.CFrame = CFrame.new(position) * (tiltAngles or CFrame.Angles(0, 0, math.rad(90)))
+	queueBulkMove(p, CFrame.new(position) * (tiltAngles or CFrame.Angles(0, 0, math.rad(90))))
 	animateAndRelease(entry, token, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Size = Vector3.new(endHeight or 0.12, endRadius * 2, endRadius * 2),
 		Transparency = 1,
@@ -1039,7 +1178,7 @@ local function spawnOrbBurst(position: Vector3, startSize: number, endSize: numb
 	p.Color = color
 	p.Transparency = startTransparency or 0.25
 	p.Size = Vector3.new(startSize, startSize, startSize)
-	p.CFrame = CFrame.new(position)
+	queueBulkMove(p, CFrame.new(position))
 	animateAndRelease(entry, token, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Size = Vector3.new(endSize, endSize, endSize),
 		Transparency = 1,
@@ -1065,7 +1204,7 @@ local function spawnLightningSegments(origin: Vector3, targetPos: Vector3, color
 		seg.Color = if i % 2 == 0 then Color3.fromRGB(217, 217, 217) else color
 		seg.Transparency = 0.05
 		seg.Size = Vector3.new(0.24, 0.24, len)
-		seg.CFrame = CFrame.lookAt(a:Lerp(b, 0.5), b)
+		queueBulkMove(seg, CFrame.lookAt(a:Lerp(b, 0.5), b))
 		animateAndRelease(entry, token, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 			Transparency = 1,
 		})
@@ -1087,7 +1226,7 @@ local function spawnCraterRocks(center: Vector3, radius: number, count: number)
 		rock.Size = Vector3.new(sz, sz * 0.68, sz * 1.2)
 		local startCF = CFrame.new(center + Vector3.new(math.cos(ang) * dist, -0.35, math.sin(ang) * dist))
 			* CFrame.Angles(math.rad(math.random(-30, 30)), -ang, math.rad(math.random(-25, 25)))
-		rock.CFrame = startCF
+		queueBulkMove(rock, startCF)
 		animateAndRelease(entry, token, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 			Transparency = 1,
 			CFrame = startCF - Vector3.new(0, 0.8, 0),
@@ -1105,7 +1244,7 @@ local function spawnSlashArc(position: Vector3, color: Color3, step: number)
 	local tilt = if step % 2 == 0 then math.rad(28) else math.rad(-28)
 	local yaw = math.rad(math.random(-25, 25))
 	local startCF = CFrame.new(position + Vector3.new(0, 1.2, 0)) * CFrame.Angles(tilt, yaw, 0)
-	arc.CFrame = startCF
+	queueBulkMove(arc, startCF)
 	local dur = if step >= 5 then 0.26 else 0.22
 	animateAndRelease(entry, token, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Size = Vector3.new(width * 1.55, 0.08, 0.35),
@@ -1120,7 +1259,7 @@ local function spawnBeamBlock(cf: CFrame, startSize: Vector3, endSize: Vector3, 
 	p.Color = color
 	p.Transparency = startTrans
 	p.Size = startSize
-	p.CFrame = cf
+	queueBulkMove(p, cf)
 	animateAndRelease(entry, token, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Size = endSize,
 		Transparency = 1,
@@ -1139,7 +1278,7 @@ local function spawnDamageNumber(position: Vector3, amount: number, isCrit: bool
 
 	anchor.Transparency = 1
 	local startPos = position + Vector3.new(math.random(-12, 12) * 0.1, 0, math.random(-12, 12) * 0.1)
-	anchor.CFrame = CFrame.new(startPos)
+	queueBulkMove(anchor, CFrame.new(startPos))
 	bb.Enabled = true
 
 	lbl.Text = if label then (label .. " " .. tostring(amount)) else tostring(amount)
@@ -1301,6 +1440,7 @@ local function makeMatteTelegraphPart(parent: Instance, name: string, color: Col
 		p = Instance.new("Part")
 	end
 	p.Name = name
+	p.Archivable = false
 	p.Anchored = true
 	p.CanCollide = false
 	p.CanQuery = false
@@ -1333,6 +1473,7 @@ function VfxController.renderGroundTelegraph(
 
 	local model = Instance.new("Model")
 	model.Name = if isCrimson then "TarosTelegraph_CrimsonWedge" else "TarosTelegraph_AmberRing"
+	model.Archivable = false
 	model:SetAttribute("MarkerName", if isCrimson then "GuardBreak" else "ParryWindow")
 	model:SetAttribute("TelegraphShape", if isCrimson then "CrimsonWedge" else "AmberRing")
 
@@ -1417,10 +1558,22 @@ function VfxController.handleFeedback(payload: any)
 			triggerBeastClawVignette(col)
 			addCameraShake(0.55, 0.22)
 			spawnRing(payload.position, 2.0, 14.5, Color3.fromRGB(217, 186, 72), 0.42)
+			spawnImpactCrater(payload.position, 7.5, col)
 		else
 			playFoley("SlashWhoosh", payload.position)
 			playHaptic("LightHit")
 		end
+
+	elseif kind == "AirSlam" and typeof(payload.position) == "Vector3" then
+		local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(168, 136, 98)
+		local rad = tonumber(payload.radius) or 10
+		playFoley("PowerBombBoom", payload.position)
+		playHaptic("PowerBomb")
+		triggerHitstop(0.055)
+		addCameraShake(0.58, 0.24)
+		spawnRing(payload.position, 2.0, rad, col, 0.42)
+		spawnCraterRocks(payload.position, rad * 0.6, 6)
+		spawnImpactCrater(payload.position, rad * 0.72, col)
 
 	elseif kind == "TelegraphCue" and typeof(payload.position) == "Vector3" then
 		local markerName = if payload.markerName == "GuardBreak" or payload.markerName == "ParryWindow"
@@ -1464,13 +1617,17 @@ function VfxController.handleFeedback(payload: any)
 		playFoley("DodgeWhoosh", payload.position)
 		spawnOrbBurst(payload.position, 1.5, 6.5, Color3.fromRGB(98, 206, 217), 0.28)
 
-	elseif kind == "ImpactBurst" and typeof(payload.position) == "Vector3" then
+	elseif (kind == "ImpactBurst" or kind == "BossHeavySlam") and typeof(payload.position) == "Vector3" then
 		local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(217, 96, 48)
 		local rad = tonumber(payload.radius) or 10
 		playHaptic("HeavyImpact")
 		spawnRing(payload.position, 2.0, rad, col, 0.36)
 		if not fastMode then
 			spawnOrbBurst(payload.position, 2.0, rad * 0.7, col, 0.3)
+		end
+		if kind == "BossHeavySlam" or payload.isBossSlam == true or payload.isHeavy == true or rad >= 12 then
+			spawnCraterRocks(payload.position, rad * 0.65, 6)
+			spawnImpactCrater(payload.position, rad * 0.72, col)
 		end
 
 	elseif kind == "PathwaySkill" and typeof(payload.targetPos) == "Vector3" then
@@ -1487,7 +1644,7 @@ function VfxController.handleFeedback(payload: any)
 			proj.Color = col
 			proj.Transparency = 0.05
 			proj.Size = Vector3.new(2.0, 2.0, 2.0)
-			proj.CFrame = CFrame.new(origin)
+			queueBulkMove(proj, CFrame.new(origin))
 			animateAndRelease(projEntry, projTok, TweenInfo.new(0.16, Enum.EasingStyle.Linear), {
 				CFrame = CFrame.new(payload.targetPos),
 				Size = Vector3.new(1.0, 1.0, 1.0),
@@ -1552,11 +1709,12 @@ function VfxController.handleFeedback(payload: any)
 			spawnOrbBurst(payload.targetPos, 2.0, rad * 1.15, col, 0.38)
 
 		elseif key == "V" then
-			-- 4. Grab / Slam: pooled shock-cone cylinder + ring + Slate crater rocks
+			-- 4. Grab / Slam: pooled shock-cone cylinder + ring + Slate crater rocks + viewport crater stencil
 			playFoley("PowerBombBoom")
 			addCameraShake(0.48, 0.22)
 			spawnRing(payload.targetPos, 2.0, rad, col, 0.42)
 			spawnCraterRocks(payload.targetPos, rad * 0.65, 6)
+			spawnImpactCrater(payload.targetPos, rad * 0.72, col)
 			spawnRing(
 				payload.targetPos + Vector3.new(0, 4, 0),
 				rad * 0.25,
@@ -1581,7 +1739,7 @@ function VfxController.handleFeedback(payload: any)
 			spawnOrbBurst(payload.targetPos, 2.0, rad * 1.2, col, 0.38, 0.55)
 
 		elseif key == "G" then
-			-- 6. Giant Heavy Finisher: pooled towering dual-layer pillars + tilted rings + impact frame + crater rocks
+			-- 6. Giant Heavy Finisher: pooled towering dual-layer pillars + tilted rings + impact frame + crater rocks + viewport crater stencil
 			playFoley("HeavyImpact")
 			triggerHitstop(0.065)
 			triggerImpactFrame()
@@ -1615,14 +1773,21 @@ function VfxController.handleFeedback(payload: any)
 				spawnRing(payload.targetPos + Vector3.new(0, 4, 0), 2.5, rad * 1.3, Color3.fromRGB(217, 217, 217), 0.55, CFrame.Angles(math.rad(16), 0, math.rad(78)))
 			end
 			spawnCraterRocks(payload.targetPos, rad * 0.72, 8)
+			spawnImpactCrater(payload.targetPos, rad * 0.85, col)
 		end
 
-	elseif kind == "CannonBlast" then
+	elseif kind == "CannonBlast" or kind == "SiegeMortarImpact" then
 		playFoley("CannonBlast")
 		if typeof(payload.position) == "Vector3" then
+			local rad = tonumber(payload.radius) or 10.5
+			local col = if typeof(payload.color) == "Color3" then payload.color else Color3.fromRGB(217, 118, 48)
 			addCameraShake(0.35, 0.16)
 			spawnOrbBurst(payload.position, 1.5, 8.5, Color3.fromRGB(217, 168, 72), 0.30)
-			spawnRing(payload.position, 1.5, 10.5, Color3.fromRGB(217, 118, 48), 0.36)
+			spawnRing(payload.position, 1.5, rad, col, 0.36)
+			if kind == "SiegeMortarImpact" or payload.isMortar == true or payload.isSiege == true or rad >= 12 then
+				spawnCraterRocks(payload.position, rad * 0.65, 6)
+				spawnImpactCrater(payload.position, rad * 0.75, col)
+			end
 		end
 
 	elseif kind == "GrappleWinch" then

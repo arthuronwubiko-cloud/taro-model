@@ -1588,6 +1588,101 @@ for _, mc in ipairs(modalCases) do
 	HudAndMenus.closeModal()
 end
 
+-- T06: Deep flat PathwayRankTabUI verification (R9->R1 linear pills, potion/pin actions, [* AWAKENED] <-> [BASE], zero branching nodes)
+setTab("T06")
+do
+	local function cloneTable(src: any): any
+		if typeof(src) ~= "table" then return src end
+		local out = {}
+		for k, v in pairs(src) do out[k] = cloneTable(v) end
+		return out
+	end
+	local t06StateOn = cloneTable(sampleState)
+	t06StateOn.isAuthorizedDev = false
+	t06StateOn.profile.activePathwayId = "chronos_weaver"
+	t06StateOn.profile.pathwayRank = 8
+	t06StateOn.profile.currentSeaId = 1
+	t06StateOn.profile.masteryArchive = { ["pathway:chronos_weaver"] = 120, ["melee:harbor_street_brawling"] = 60 }
+	t06StateOn.profile.elixirVault = { ["chronos_weaver:7"] = 1 }
+	t06StateOn.profile.awakenedMoves = { ["pathway:chronos_weaver:G"] = true }
+	t06StateOn.profile.awakenedMoveToggles = { chronos_weaver = { G = true } }
+	HudAndMenus.updateState(t06StateOn)
+	HudAndMenus.openModal("Pathways")
+	auditTreeInvariants("Modal:Pathways:RankLedgerOn", tarosHud, true)
+
+	local mf = tarosHud:FindFirstChild("ModalFrame", true)
+	local strip = mf and mf:FindFirstChild("PathwayRankPillStrip", true)
+	check(strip ~= nil, "T06 PathwayRankPillStrip present")
+	local allLinearPills = true
+	for r = 9, 1, -1 do
+		local pill = strip and strip:FindFirstChild("RankPill_" .. tostring(r))
+		if not pill then
+			allLinearPills = false
+			break
+		end
+	end
+	check(allLinearPills, "T06 linear R9->R1 pills all present")
+	check(strip ~= nil and strip:FindFirstChild("RankPill_0") == nil, "T06 RankPill_0 hidden for non-dev")
+
+	local drinkBtn = mf and mf:FindFirstChild("DrinkSequencePotionBtn", true)
+	check(drinkBtn ~= nil and drinkBtn.Text == "[DRINK RANK POTION]", "T06 [DRINK RANK POTION] button present", tostring(drinkBtn and drinkBtn.Text))
+	check(drinkBtn ~= nil and drinkBtn.Size.Y.Offset >= 44, "T06 drink rank potion button >= 44px tall", tostring(drinkBtn and drinkBtn.Size.Y.Offset))
+
+	local hasFocusReadiness = false
+	if mf then
+		for _, d in ipairs(mf:GetDescendants()) do
+			if d:IsA("TextLabel") and string.find(d.Text, "Focus Readiness", 1, true) ~= nil then
+				hasFocusReadiness = true
+				break
+			end
+		end
+	end
+	check(hasFocusReadiness, "T06 Focus Readiness label present")
+
+	local pinBtn = mf and mf:FindFirstChild("PinSeagullBtn", true)
+	check(pinBtn ~= nil and pinBtn.Text == "[PIN #2 SEAGULL LIGHTHOUSE]", "T06 [PIN #2 SEAGULL LIGHTHOUSE] button present", tostring(pinBtn and pinBtn.Text))
+	check(pinBtn ~= nil and pinBtn.Size.Y.Offset >= 44, "T06 pin lighthouse button >= 44px tall", tostring(pinBtn and pinBtn.Size.Y.Offset))
+
+	local linearSlotsOk = true
+	for _, slot in ipairs({ "Z", "X", "C", "V", "F" }) do
+		if not (mf and mf:FindFirstChild("LinearMoveRow_" .. slot, true)) then
+			linearSlotsOk = false
+			break
+		end
+	end
+	check(linearSlotsOk, "T06 flat LinearMoveRow Z/X/C/V/F rows all present")
+
+	local togOn = mf and mf:FindFirstChild("ToggleAwakened_G", true)
+	check(togOn ~= nil and togOn.Text == "[* AWAKENED]" and togOn.Size.Y.Offset >= 44, "T06 ToggleAwakened_G shows [* AWAKENED] >= 44px", tostring(togOn and togOn.Text))
+
+	-- Assert zero branching/tree node names or connectors inside T06
+	local badTreeHits = {}
+	if mf then
+		for _, d in ipairs(mf:GetDescendants()) do
+			local nm = string.lower(d.Name)
+			local txt = if d:IsA("TextLabel") or d:IsA("TextButton") then string.lower(d.Text) else ""
+			if string.find(nm, "treenode", 1, true) or string.find(nm, "skillnode", 1, true) or string.find(nm, "branchline", 1, true) or string.find(nm, "pathway" .. "tree", 1, true) or string.find(nm, "skillpoint", 1, true) then
+				table.insert(badTreeHits, d.Name)
+			elseif string.find(txt, "branching", 1, true) or string.find(txt, "skill point", 1, true) then
+				table.insert(badTreeHits, d.Name .. ":" .. d.Text)
+			end
+		end
+	end
+	check(#badTreeHits == 0, "T06 has zero tree/branching nodes or connectors", table.concat(badTreeHits, "; "))
+
+	-- Toggle awakened -> BASE and re-verify
+	local t06StateOff = cloneTable(t06StateOn)
+	t06StateOff.profile.awakenedMoveToggles = { chronos_weaver = { G = false } }
+	HudAndMenus.updateState(t06StateOff)
+	flushDeferred()
+	local togOff = tarosHud:FindFirstChild("ToggleAwakened_G", true)
+	check(togOff ~= nil and togOff.Text == "[BASE]" and togOff.Size.Y.Offset >= 44, "T06 ToggleAwakened_G toggles to [BASE] >= 44px", tostring(togOff and togOff.Text))
+
+	HudAndMenus.closeModal()
+	HudAndMenus.updateState(sampleState)
+	flushDeferred()
+end
+
 -- =========================================================================
 -- 7. FUNCTIONAL UX CHECKS (F11-F15)
 -- =========================================================================
@@ -2277,7 +2372,7 @@ local TAB_CATALOG = {
 	{ id = "T03", name = "Left-Side Collapsible Menu Drawer & Currency/Quest Tracker" },
 	{ id = "T04", name = "Stats Tab (9 pts/lv)" },
 	{ id = "T05", name = "Items / Bag & ItemTooltipComponent" },
-	{ id = "T06", name = "Pathway / Skill Tree Tab (Seq 9->1)" },
+	{ id = "T06", name = "Pathway Ranks & Elixir Ledger (Rank 9->1)" },
 	{ id = "T07", name = "Titles Tab (158 Titles Vault)" },
 	{ id = "T08", name = "Shop / Herb Trader / Black Market / Races & Relics" },
 	{ id = "T09", name = "Party / Mutual Allies & Safe-Zone Trading Table" },

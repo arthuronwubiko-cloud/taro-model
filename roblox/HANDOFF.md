@@ -6,22 +6,30 @@
 
 ---
 
-## 0. Current State — `9.8+` Commercial Upgrade Milestones (140 Modules, 13/13 CI Suites)
+## 0. Current State — Headless 3-Sea & Non-Branching Upgrade (`146` Modules, `14/14` Baseline CI Suites)
 
-- **Codebase Scale:** **`140`** `--!strict` `.luau` modules under `roblox/src/` (split monoliths into `src/client/Tabs/*`, `CombatService.luau`, `EconomyAndShopService.luau`, `src/server/World/*`; clean renames `ProfileSchema.luau` & `WildHerbTreeService.luau`; retired `BoundArtifactRegistry.luau`).
-- **Wave 1 Foundations:** 3-layer hybrid R15 `AnimationRegistry` (`28` clips + `HitFrame`/`ParryWindow`/`Footstep` markers) & `AnimationController` (hit-stop + camera impulse); `AudioCatalog` (`64` non-vocal cues + `BootScreen` `PreloadAsync`); `ParallelWorkerPool` (`Actor` + synchronous fallback); `4` `UnreliableRemoteEvent`s (`TurretAimUnreliable`, `LagCompUnreliable`, `CooldownSyncUnreliable`, `VfxPulseUnreliable`); hardened `AdminWhitelist.luau` (`game.CreatorId` auto-Owner + live-server warning when `GROUP_ID == 0` & empty `OWNER_USER_IDS`).
-- **Wave 2 — All 5 Genre-Benchmark Pillars:**
-  1. `MarqueeSetPieceConfig` / `MarqueeSetPieceService` / `MarqueeSetPieceVfx` (`15` marquee powers + `seer_of_fog` decoy swap)
-  2. `MeleeDepthService` + `CombatRecapWidget` (M1 feints, hit-3 uptilt/air-slam, `90ms` clash, `4.0s` death breakdown)
-  3. `NavalCargoAndModsConfig` / `NavalCargoAndScrollService` (cargo crates, `12` compass riddle scrolls, `3` ship mod slots)
-  4. `MoveAwakeningConfig` / `HerbPodAndAwakeningService` / `HeldHerbPodController.client.luau` (3D herb pods, `18` `[Move ★]` awakening trials)
-  5. `ServerFlashpointService` / `SparringAndPresetsService` / `WorldPulseWidget` (`25m` rotating flashpoints, `0`-Aura sparring circles, `3` safe-zone build presets)
-- **Automated CI & Verification (`13/13` Suites):**
-  - GitHub Actions workflow: [`.github/workflows/roblox-ci.yml`](../.github/workflows/roblox-ci.yml) (runs on `push` / `pull_request` touching `roblox/**` or the workflow file, caches `luau` + `luau-compile`, executes `python3 roblox/tests/run_all_tests.py`).
-  - Core runner (`10` suites in `run_all_tests.py`) + Wave 3 standalone verifier suites (`test_power_balance_outliers.py`, `test_economy_montecarlo.py`, `test_studio_soak_diagnostics.py`) = **`13/13` CI suites**.
+- **Codebase Scale:** **`146`** `--!strict` `.luau` modules under `roblox/src/` (expanded from the verified `140`-module / `67,185` LOC baseline by `+6` new modules: `HeadlessPoseSolver`, `ViewportCraterStencil`, `QuickBvhZone`, `FoundryScrollConfig`, `TrialCitadelConfig`, `TrialCitadelService`; `PathwayRankTabUI` replaces the legacy tab) + `2` `--!strict` dev-only soak scripts (`dev.project.json` only). Zero branching progression systems anywhere.
+- **Headless Linux OCALE Toolchain (Zero `.ROBLOSECURITY` Cookies):**
+  - `roblox/rokit.toml` upgraded to Late-2026 pins + `[trust]` allow-list (`rojo@7.8.1`, `luau-lsp@1.71.0`, `selene@0.33.0`, `StyLua@2.7.0`, `lune@0.11.2`, `wally@0.3.2`, `wally-package-types@1.7.0`, `asphalt@2.0.2`, `rbxoc@0.8.0`, `jest-roblox-cli@0.3.0`, `bedrock@0.2.0`).
+  - `roblox/asphalt.toml` (`style = "nested"`, `bleed = true`) + `roblox/assets/{audio,pbr,animations}/.gitkeep` (outside `src/`).
+  - `roblox/bedrock.config.luau` (`--!strict`, 3-Sea topology + `ProcessReceipt` + badges via `BEDROCK_API_KEY`).
+  - `roblox/scripts/headless_check.py` (single-JSON CI runner with graceful `fallback_luau_compile` mode when `rojo` is absent), `roblox/scripts/headless_ocale_soak.py` (bounded `.env`, `--dry-run`, `300s`/`4 MB` Open Cloud v2 guardrails, exit `2` without creds), and `roblox/tests/headless_datastore_fault_sim.luau` (runnable via `luau` & Lune).
+- **Zero-`Animator` Pose Solver & VFX Stencil:**
+  - `HeadlessPoseSolver.luau` (`@native`, all `28` `AnimationRegistry` clips, `0.0s` immediate hit-stop freezes `40–65ms`, loop-safe markers) wired into `AnimationController.luau` and `LagCompService.luau` limb-offset rewind ring buffer; `ProceduralIkHook.luau` clamps `LookAt` `Weight <= 0.999`.
+  - `ViewportCraterStencil.luau` (normal-aligned `ViewportFrame`/`SurfaceGui` craters, `8s` recycle, matte `Brightness = 1.0`, `LightInfluence = 0.30`, `RGB <= 217`, `0` `Neon`, zero server geometry mutation) + `Workspace:BulkMoveTo` batch pool in `VfxController.luau` & `MarqueeSetPieceVfx.luau`.
+- **Matte HDR / Bloom Envelope:** `Light.Brightness <= 1.15`, `LightEmission <= 0.25`, `SurfaceGui`/`BillboardGui.Brightness <= 1.0`, `LightInfluence >= 0.25`, `Highlight.FillTransparency >= 0.85`, `Color3.fromRGB <= 217`, `TextStrokeTransparency = 1`, `ApplyStrokeMode.Border`, `0` `Enum.Material.Neon`.
+- **5 Non-Branching Genre Upgrades (Strictly Linear Progression):**
+  1. **`QuickBvhZone` Sea Danger Bands `0→6` + Deckhand Plank-Patching** (`QuickBvhZone.luau`, `SeaDangerService.luau`, `BoatService.luau`, 100% Humanoid-only encounters).
+  2. **Foundry Temper Scrolls & Keystones** (`FoundryScrollConfig.luau`, `EconomyAndShopService.luau`, `profile.weaponInscriptions`, capped inside `<= 0.28` CDR / `<= 0.45` DR / `<= +4` Foresight dodges).
+  3. **Timed `S→C` Humanoid Trial Citadels** (`TrialCitadelConfig.luau`, `TrialCitadelService.luau`: `#8 Iron Bastion`, `Sea2_08 Mirage Colosseum`, `Sea3_06 Obsidian Abyss`; `25 stud` exit + `"ReadyCitadel"` gate; over-level Tarot clamp).
+  4. **Protected `2.5M` Aura Floor + `72h` `3/3` Anti-Boost + Defense-Weighted PvP Buffs** (`SocialCodexService.luau`, `EquipmentStatAggregator.luau`, `profile.auraTransferLedger`, `+12%` Def / `+7%` Dmg at `10M Aura`).
+  5. **Per-Move `[* AWAKENED] ↔ [BASE]` Toggle + AoE Wall-Occlusion** (`PathwayRankTabUI.luau` `T06`, `HerbPodAndAwakeningService.luau`, `CombatService.luau`, `SparringAndPresetsService.luau`, `profile.awakenedMoveToggles`).
+- **Automated CI & Verification (`14/14` Baseline Suites):**
+  - GitHub Actions workflow: [`.github/workflows/roblox-ci.yml`](../.github/workflows/roblox-ci.yml) runs `headless_check.py` on `push`/`pull_request` under `roblox/**` plus a secret-gated `workflow_dispatch` OCALE staging soak job (`concurrency: { group: ocale-staging-${{ vars.STAGING_PLACE_ID }}, cancel-in-progress: false }`).
+  - Baseline verified gate: **`14/14` suites PASS in `96.3s`** (`282/282` sharded E2E in `66.1s`, `655/655` W6 UI/UX across `28/28` surfaces `9.50/10`, `20/20` IP cleanroom, `13/13` 3-Sea 10k MC, `35/35` 9-check Studio Soak diagnostics, `93/93` B1–B10 fuzz). Re-run `headless_check.py` once all Wave 1–4 edits land.
 - **Multi-Place Rojo Descriptors (`roblox/`):**
   - `default.project.json` (Sea 1 default), `sea1.project.json` (`TargetSeaId = 1`), `sea2.project.json` (`TargetSeaId = 2`), `sea3.project.json` (`TargetSeaId = 3`), `dev.project.json` (`TargetSeaId = 1`, dev flags enabled).
-  - All 5 descriptors set `StreamingEnabled = true`, `RejectCharacterDeletions = "Enabled"`, and `PlayerScriptsUseInputActionSystem = "Enabled"`. Toolchain pinned in [rokit.toml](rokit.toml) (`rojo`, `selene`, `luau-lsp`).
+  - All 5 descriptors set `StreamingEnabled = true`, `RejectCharacterDeletions = "Enabled"`, and `PlayerScriptsUseInputActionSystem = "Enabled"`. OSS stack & license policy documented in `.agent/skills/roblox-headless-oss-2026/SKILL.md` (`GPL-3.0` `ui-labs` banned → `MIT` `flipbook@2.7.0`; `MIT` attribution for `satset@0.6.0`).
 
 ### Live Roblox Studio Soak Checklist
 - [ ] Sync `rojo serve sea1.project.json` (or `default.project.json` / `dev.project.json`) into Studio and confirm `BootScreen` `PreloadAsync` completes with zero 403/voice asset warnings.

@@ -404,6 +404,26 @@ function LegacyIdMigrationService.migrateProfile(data: { [string]: any }): ({ [s
 		end
 	end
 
+	-- 5b. Idempotent removal of deprecated branching fields & flat field hydration
+	for _, removedKey in ipairs({ "skill" .. "Tree", "unlockedSkillNodes", "skillPoints" }) do
+		if data[removedKey] ~= nil then
+			data[removedKey] = nil
+			changes += 1
+		end
+	end
+	if typeof(data.weaponInscriptions) ~= "table" then
+		data.weaponInscriptions = {}
+		changes += 1
+	end
+	if typeof(data.awakenedMoveToggles) ~= "table" then
+		data.awakenedMoveToggles = {}
+		changes += 1
+	end
+	if typeof(data.auraTransferLedger) ~= "table" then
+		data.auraTransferLedger = {}
+		changes += 1
+	end
+
 	-- 6. Stamp schemaVersion = 3
 	if data.schemaVersion ~= LegacyIdMigrationService.TARGET_SCHEMA_VERSION then
 		data.schemaVersion = LegacyIdMigrationService.TARGET_SCHEMA_VERSION

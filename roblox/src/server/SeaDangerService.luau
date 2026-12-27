@@ -20,6 +20,7 @@ local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local GerstnerWaveField = require(Shared:WaitForChild("GerstnerWaveField"))
 local SeaWeatherConfig = require(Shared:WaitForChild("SeaWeatherConfig"))
 local NavalVesselRegistry = require(Shared:WaitForChild("NavalVesselRegistry"))
+local QuickBvhZone = require(Shared:WaitForChild("QuickBvhZone"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local UPDATE_INTERVAL_SEC = 1.0
@@ -65,6 +66,70 @@ export type WreckageCollectCallback = (player: Player, buoyModel: Model, weather
 
 local SeaDangerService = {}
 
+SeaDangerService.BAND_NAMES = {
+	[0] = "Charted Waters",
+	[1] = "Coastal Patrol",
+	[2] = "Corsair Lanes",
+	[3] = "Tempest Approach",
+	[4] = "Black-Swell Reach",
+	[5] = "Outer Maelstrom",
+	[6] = "The Gray-Fog Rim",
+} :: { [number]: string }
+
+local BAND_EDGE_RADII = {
+	{ band = 0, edgeDist = 450 },
+	{ band = 1, edgeDist = 900 },
+	{ band = 2, edgeDist = 1400 },
+	{ band = 3, edgeDist = 2100 },
+	{ band = 4, edgeDist = 2800 },
+	{ band = 5, edgeDist = 4200 },
+}
+
+local DEFAULT_BAND_ZONE: QuickBvhZone.ZoneDef = {
+	id = "band_6_gray_fog_rim",
+	shape = "AABB",
+	minX = -math.huge,
+	minY = -math.huge,
+	minZ = -math.huge,
+	maxX = math.huge,
+	maxY = math.huge,
+	maxZ = math.huge,
+	cx = 0,
+	cy = 0,
+	cz = 0,
+	innerRadiusSq = 0,
+	outerRadiusSq = 0,
+	priority = -1,
+	band = 6,
+	tag = "SeaDangerBand",
+	meta = SeaDangerService.BAND_NAMES[6],
+}
+
+local dangerBvh = QuickBvhZone.new(DEFAULT_BAND_ZONE)
+
+local function buildDangerBandBvh()
+	dangerBvh = QuickBvhZone.new(DEFAULT_BAND_ZONE)
+	for _, isl in ipairs(Islands.LIST) do
+		local c = Vector3.new(isl.center.X, 0, isl.center.Z)
+		for _, spec in ipairs(BAND_EDGE_RADII) do
+			local outerR = isl.radius + spec.edgeDist
+			dangerBvh:addCylinder(
+				string.format("%s_b%d", isl.id, spec.band),
+				c,
+				outerR,
+				QuickBvhZone.DEFAULT_HALF_HEIGHT,
+				10 - spec.band,
+				spec.band,
+				"SeaDangerBand",
+				SeaDangerService.BAND_NAMES[spec.band]
+			)
+		end
+	end
+	dangerBvh:build()
+end
+
+buildDangerBandBvh()
+
 local activePatrols: { PatrolState } = {}
 local activeBuoys: { WreckageBuoyState } = {}
 local wreckageCallbacks: { WreckageCollectCallback } = {}
@@ -81,25 +146,16 @@ local function lazyService(name: string): any?
 end
 
 local function computeDangerLevel(pos: Vector3): number
-	local nearest = Islands.getNearestIsland(pos)
-	local flatPos = Vector3.new(pos.X, 0, pos.Z)
-	local flatCenter = Vector3.new(nearest.center.X, 0, nearest.center.Z)
-	local distFromEdge = math.max(0, (flatPos - flatCenter).Magnitude - nearest.radius)
-	if distFromEdge < 450 then
-		return 0
-	elseif distFromEdge < 900 then
-		return 1
-	elseif distFromEdge < 1400 then
-		return 2
-	elseif distFromEdge < 2100 then
-		return 3
-	elseif distFromEdge < 2800 then
-		return 4
-	elseif distFromEdge < 4200 then
-		return 5
-	else
-		return 6
+	local hit = dangerBvh:queryLowestBand(pos.X, 0, pos.Z)
+	if hit then
+		return math.clamp(hit.band, 0, 6)
 	end
+	return 6
+end
+
+function SeaDangerService.getDangerBand(pos: Vector3): (number, string)
+	local band = computeDangerLevel(pos)
+	return band, SeaDangerService.BAND_NAMES[band] or "The Gray-Fog Rim"
 end
 
 local function getSeatedBoatModel(player: Player): Model?
@@ -199,6 +255,8 @@ local function addPatrolBillboard(hull: BasePart, title: string, maxHp: number)
 	bb.Size = UDim2.new(0, 180, 0, 30)
 	bb.StudsOffset = Vector3.new(0, 16, 0)
 	bb.MaxDistance = 260
+	bb.Brightness = 0.85
+	bb.LightInfluence = 0.35
 	bb.AlwaysOnTop = false
 	bb.Parent = hull
 
@@ -840,12 +898,16 @@ function SeaDangerService.init()
 				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 				if not hrp then
 					player:SetAttribute("SeaDangerLevel", 0)
+					player:SetAttribute("SeaDangerBand", 0)
+					player:SetAttribute("SeaDangerBandName", SeaDangerService.BAND_NAMES[0])
 					player:SetAttribute("WeatherCellId", "Calm")
 					continue
 				end
 
-				local lvl = computeDangerLevel(hrp.Position)
+				local lvl, bandName = SeaDangerService.getDangerBand(hrp.Position)
 				player:SetAttribute("SeaDangerLevel", lvl)
+				player:SetAttribute("SeaDangerBand", lvl)
+				player:SetAttribute("SeaDangerBandName", bandName)
 				local wSample = SeaWeatherConfig.sampleWeatherAt(hrp.Position, nowT)
 				player:SetAttribute("WeatherCellId", wSample.cell.id)
 

@@ -208,6 +208,7 @@ local SeaRouterService = tryRequireService("SeaRouterService")
 local SeaMapBoardService = tryRequireService("SeaMapBoardService")
 local LagCompService = tryRequireService("LagCompService")
 local SocialCodexService = tryRequireService("SocialCodexService")
+local TrialCitadelService = tryRequireService("TrialCitadelService")
 
 safeBoot("AllyService.init", function()
 	if AllyService and type(AllyService.init) == "function" then AllyService.init() end
@@ -312,8 +313,16 @@ safeBoot("Wave2GenreServices.init", function()
 			PlayerDataService = PlayerDataService,
 			LoadoutExclusivityService = LoadoutExclusivityService,
 			CombatService = CombatService,
+			AbilityCooldownService = AbilityCooldownService,
 			WorldBuilder = WorldBuilder,
 			Remotes = Remotes,
+		})
+	end
+	if TrialCitadelService and type(TrialCitadelService.init) == "function" then
+		TrialCitadelService.init({
+			PlayerDataService = PlayerDataService,
+			Remotes = Remotes,
+			RemoteSanitizer = RemoteSanitizer,
 		})
 	end
 	if ServerFlashpointService and type(ServerFlashpointService.init) == "function" then
@@ -337,6 +346,17 @@ end)
 Remotes.getEvent("GenreAction").OnServerEvent:Connect(function(player: Player, payload: any)
 	if not RemoteSanitizer.checkRateLimit("GenreAction", player.UserId, 12, 1.5) then return end
 	if not RemoteSanitizer.assertSafeTable(payload, 3, 16) then return end
+	local gAct = RemoteSanitizer.cleanString(payload.action, 32)
+	if gAct == "ReadyCitadel" and TrialCitadelService and type(TrialCitadelService.readyCitadel) == "function" then
+		local cid = RemoteSanitizer.cleanString(payload.citadelId, 64)
+		if cid then
+			TrialCitadelService.readyCitadel(player, cid)
+		end
+		return
+	elseif gAct == "LeaveCitadel" and TrialCitadelService and type(TrialCitadelService.leaveCitadel) == "function" then
+		TrialCitadelService.leaveCitadel(player)
+		return
+	end
 	if NavalCargoAndScrollService and type(NavalCargoAndScrollService.handleGenreAction) == "function" then
 		if NavalCargoAndScrollService.handleGenreAction(player, payload) then return end
 	end

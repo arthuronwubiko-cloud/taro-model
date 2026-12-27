@@ -33,6 +33,7 @@ local GamepadComfortConfig = require(Shared:WaitForChild("GamepadComfortConfig")
 local ProfileSchema = require(Shared:WaitForChild("ProfileSchema"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local RemoteSanitizer = require(Shared:WaitForChild("RemoteSanitizer"))
+local FoundryScrollConfig = require(Shared:WaitForChild("FoundryScrollConfig"))
 
 export type EconomyDeps = {
 	PlayerDataService: any,
@@ -674,10 +675,132 @@ local function handleCombatStyleAction(player: Player, payload: any)
 	end)
 end
 
+function EconomyAndShopService.craftAndApplyFoundryScroll(
+	player: Player,
+	weaponId: string,
+	scrollTierId: string,
+	rngFn: (() -> number)?
+): (boolean, string, FoundryScrollConfig.WeaponInscription?)
+	local cleanWid = RemoteSanitizer.cleanString(weaponId, 64)
+	local cleanTier = RemoteSanitizer.cleanString(scrollTierId, 32)
+	if not cleanWid or not cleanTier then
+		return false, "Invalid weapon or scroll tier", nil
+	end
+	local tier = FoundryScrollConfig.getTier(cleanTier)
+	if not tier then
+		return false, "Unknown Foundry Scroll tier", nil
+	end
+	local pds = deps.PlayerDataService
+	local resultOk = false
+	local resultMsg = "Transaction busy"
+	local resultIns: FoundryScrollConfig.WeaponInscription? = nil
+
+	RemoteSanitizer.withPlayerTxLock(player.UserId, "FoundryScroll_" .. cleanTier, function()
+		local session = pds.getSession(player)
+		if not session or not session.profile then
+			resultMsg = "No active profile"
+			return
+		end
+		local p = session.profile :: any
+		p.ownedWeapons = p.ownedWeapons or {}
+		p.weaponTemperLevel = p.weaponTemperLevel or {}
+		p.weaponInscriptions = p.weaponInscriptions or {}
+		p.specialItems = p.specialItems or {}
+
+		local isOwned = (p.ownedWeapons[cleanWid] == true) or (cleanWid == HarborGrappleConfig.id and p.ownedGrapple == true)
+		if not isOwned then
+			resultMsg = "You do not own that weapon."
+			return
+		end
+
+		local unlocked, unlockReason = FoundryScrollConfig.isTierUnlocked(p.specialItems, tier.id)
+		if not unlocked then
+			resultMsg = unlockReason or "Scroll tier locked."
+			return
+		end
+
+		local stars = math.clamp(math.floor(tonumber(p.weaponTemperLevel[cleanWid]) or 0), 0, 5)
+		if stars < tier.minTemperRequired then
+			resultMsg = string.format("%s requires +%d Star-Tempering on this weapon!", tier.name, tier.minTemperRequired)
+			return
+		end
+
+		local haveVerits = tonumber(p.verits) or 0
+		local haveTarots = tonumber(p.tarots) or 0
+		local haveContraband = tonumber(p.specialItems[tier.contrabandItemId]) or 0
+		if haveVerits < tier.veritCost or haveTarots < tier.tarotCost or haveContraband < tier.contrabandCost then
+			resultMsg = string.format(
+				"Need %d V|, %d Tarots & %dx Humanoid Contraband (%s)!",
+				tier.veritCost,
+				tier.tarotCost,
+				tier.contrabandCost,
+				tier.contrabandItemId
+			)
+			return
+		end
+
+		if tier.veritCost > 0 then
+			p.verits = haveVerits - tier.veritCost
+			if deps.TelemetryService and type(deps.TelemetryService.logEconomy) == "function" then
+				deps.TelemetryService.logEconomy(player, "Sink", "Verits", tier.veritCost, p.verits, "Shop", "foundry_scroll_" .. tier.id)
+			end
+		end
+		if tier.tarotCost > 0 then
+			p.tarots = haveTarots - tier.tarotCost
+			if deps.TelemetryService and type(deps.TelemetryService.logEconomy) == "function" then
+				deps.TelemetryService.logEconomy(player, "Sink", "Tarots", tier.tarotCost, p.tarots, "Shop", "foundry_scroll_" .. tier.id)
+			end
+		end
+		if tier.contrabandCost > 0 then
+			local rem = haveContraband - tier.contrabandCost
+			p.specialItems[tier.contrabandItemId] = if rem > 0 then rem else nil
+		end
+
+		local craftKey = FoundryScrollConfig.getCraftCountKey(tier.id)
+		p.specialItems[craftKey] = (tonumber(p.specialItems[craftKey]) or 0) + 1
+
+		local ins = FoundryScrollConfig.rollInscription(tier.id, rngFn)
+		if not ins then
+			resultMsg = "Failed to roll inscription."
+			return
+		end
+		p.weaponInscriptions[cleanWid] = ins
+		session.dirty = true
+
+		if deps.CombatService and type(deps.CombatService.applyExtraEquipmentStats) == "function" then
+			deps.CombatService.applyExtraEquipmentStats(player, session)
+		end
+
+		local dispName = if cleanWid == HarborGrappleConfig.id
+			then "Harbor Grapple"
+			elseif WeaponsCatalog.WEAPONS[cleanWid] then WeaponsCatalog.WEAPONS[cleanWid].name
+			else cleanWid
+		local ksSuffix = if ins.keystone then (" · Keystone: " .. ins.keystone) else ""
+		resultOk = true
+		resultIns = ins
+		resultMsg = string.format("INSCRIBED %s with %s (%d affixes%s)!", dispName, tier.name, tier.affixCount, ksSuffix)
+		pds.syncClient(player)
+	end)
+
+	if pds and type(pds.notify) == "function" then
+		pds.notify(player, resultMsg, if resultOk then Color3.fromRGB(214, 186, 86) else Color3.fromRGB(217, 130, 120))
+	end
+	return resultOk, resultMsg, resultIns
+end
+
 local function handleBlacksmithAction(player: Player, payload: any)
 	if not RemoteSanitizer.checkRateLimit("BlacksmithAction", player.UserId, 4, 1.5) then return end
 	if not RemoteSanitizer.assertSafeTable(payload, 2, 12) then return end
-	local bsAct = RemoteSanitizer.cleanString(payload.action, 24)
+	local bsAct = RemoteSanitizer.cleanString(payload.action, 28)
+	if bsAct == "CraftFoundryScroll" or bsAct == "ApplyFoundryScroll" then
+		if typeof(payload.weaponId) ~= "string" or typeof(payload.scrollTierId) ~= "string" then return end
+		if deps.CombatService and type(deps.CombatService.isNearIslandArea) == "function" and not deps.CombatService.isNearIslandArea(player, 3) then
+			deps.PlayerDataService.notify(player, "Visit the Foundry Master Blacksmith on Island #3 Iron Foundry!", Color3.fromRGB(217, 182, 92))
+			return
+		end
+		EconomyAndShopService.craftAndApplyFoundryScroll(player, payload.weaponId, payload.scrollTierId)
+		return
+	end
 	if bsAct ~= "TemperWeapon" or typeof(payload.weaponId) ~= "string" then return end
 	local pds = deps.PlayerDataService
 	RemoteSanitizer.withPlayerTxLock(player.UserId, "Blacksmith_" .. bsAct, function()

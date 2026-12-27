@@ -11,6 +11,7 @@ local BoundRelicRegistry = require(script.Parent:WaitForChild("BoundRelicRegistr
 local AccessoriesAndPassives = require(script.Parent:WaitForChild("AccessoriesAndPassives"))
 local RaceRegistry = require(script.Parent:WaitForChild("RaceRegistry"))
 local MasteryConfig = require(script.Parent:WaitForChild("MasteryConfig"))
+local FoundryScrollConfig = require(script.Parent:WaitForChild("FoundryScrollConfig"))
 
 export type CapFlags = {
 	cdrCapped: boolean,
@@ -72,6 +73,11 @@ export type AggregatedStats = {
 	shipSpeedMult: number,
 	cannonDmgMult: number,
 	fogBlurResist: number,
+	auraPvpDefenseBonus: number,
+	auraPvpDamageBonus: number,
+	hasCounterweightGrip: boolean,
+	hybridPrimaryRatio: number,
+	hybridWeaponRatio: number,
 	capFlags: CapFlags,
 }
 
@@ -81,8 +87,26 @@ EquipmentStatAggregator.GLOBAL_COOLDOWN_REDUCTION_CAP = 0.28
 EquipmentStatAggregator.GLOBAL_DAMAGE_RESISTANCE_CAP = 0.45
 EquipmentStatAggregator.GLOBAL_BONUS_INSTINCT_DODGES_CAP = 4
 
+EquipmentStatAggregator.AURA_PVP_BUFF_START = 2_500_000
+EquipmentStatAggregator.AURA_PVP_BUFF_MAX = 10_000_000
+EquipmentStatAggregator.AURA_PVP_MAX_DEFENSE_BONUS = 0.12
+EquipmentStatAggregator.AURA_PVP_MAX_DAMAGE_BONUS = 0.07
+
 EquipmentStatAggregator.FORESIGHT_REGEN_INTERVAL_SEC = 6.0
 EquipmentStatAggregator.FORESIGHT_BREAK_LOCK_SEC = 3.5
+
+-- Defense-weighted high-Aura PvP buffs (up to +12% PvP Defense vs +7% PvP Damage at 10M Aura)
+function EquipmentStatAggregator.computeAuraPvpBuffs(aura: number?): (number, number)
+	local val = math.max(0, tonumber(aura) or 0)
+	if val <= EquipmentStatAggregator.AURA_PVP_BUFF_START then
+		return 0, 0
+	end
+	local span = EquipmentStatAggregator.AURA_PVP_BUFF_MAX - EquipmentStatAggregator.AURA_PVP_BUFF_START
+	local ratio = math.clamp((val - EquipmentStatAggregator.AURA_PVP_BUFF_START) / span, 0, 1)
+	local defBonus = ratio * EquipmentStatAggregator.AURA_PVP_MAX_DEFENSE_BONUS
+	local dmgBonus = ratio * EquipmentStatAggregator.AURA_PVP_MAX_DAMAGE_BONUS
+	return defBonus, dmgBonus
+end
 
 -- Sea-RPG-style Foresight auto-dodge state helpers
 function EquipmentStatAggregator.initForesightState(maxDodges: number): ForesightState
@@ -348,6 +372,44 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 		end
 	end
 
+	-- 6. Equipped Weapon Foundry Scroll Inscriptions (Affixes + Keystones)
+	local hasCounterweightGrip = false
+	local hybridPrimaryRatio = 0
+	local hybridWeaponRatio = 1.0
+	if typeof(eqWpn) == "string" and typeof(p.weaponInscriptions) == "table" then
+		local ins = p.weaponInscriptions[eqWpn]
+		if ins ~= nil then
+			local mods = FoundryScrollConfig.computeInscriptionMods(ins)
+			rawCdr += mods.cdr
+			speedDelta += mods.speedDelta
+			postureChipPct += mods.postureChipPct
+			weaponDmg += mods.weaponDmg
+			gunDmg += mods.gunDmg
+			rawDr += mods.passiveDr
+			flatHp += mods.flatHp
+			postureMaxMult += mods.postureMaxMult
+			postureTakenMult *= mods.postureTakenMult
+			pvpDmgDelta += mods.pvpDmgDelta
+			m1SpeedDelta += mods.m1SpeedDelta
+			energyRegenMult += mods.energyRegenMultDelta
+			pathwayDmg += mods.pathwayDmg
+			lifestealPct += mods.lifestealPct
+			hpRegenMult += mods.hpRegenMultDelta
+			dashCdDelta += mods.dashCdDelta
+			flashStepCdDelta += mods.flashStepCdDelta
+			hasCounterweightGrip = mods.hasCounterweightGrip
+			hybridPrimaryRatio = mods.hybridPrimaryRatio
+			hybridWeaponRatio = mods.hybridWeaponRatio
+		end
+	end
+
+	-- 7. Defense-Weighted High-Aura PvP Buffs (+12% PvP Defense vs +7% PvP Damage at 10M Aura)
+	local auraPvpDef, auraPvpDmg = EquipmentStatAggregator.computeAuraPvpBuffs(tonumber(p.aura) or 0)
+	if ctx.isPvp == true then
+		rawDr += auraPvpDef
+		pvpDmgDelta += auraPvpDmg
+	end
+
 	-- Enforce healthy global safety caps
 	local cdrCap = EquipmentStatAggregator.GLOBAL_COOLDOWN_REDUCTION_CAP
 	local drCap = EquipmentStatAggregator.GLOBAL_DAMAGE_RESISTANCE_CAP
@@ -402,6 +464,11 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 		shipSpeedMult = math.clamp(1.0 + shipSpeedBonus, 1.0, 1.45),
 		cannonDmgMult = math.clamp(1.0 + cannonDmgBonus, 1.0, 1.60),
 		fogBlurResist = math.clamp(fogBlurResist, 0.0, 0.85),
+		auraPvpDefenseBonus = auraPvpDef,
+		auraPvpDamageBonus = auraPvpDmg,
+		hasCounterweightGrip = hasCounterweightGrip,
+		hybridPrimaryRatio = hybridPrimaryRatio,
+		hybridWeaponRatio = hybridWeaponRatio,
 		capFlags = {
 			cdrCapped = rawCdr >= cdrCap - 0.0001,
 			drCapped = rawDr >= drCap - 0.0001,

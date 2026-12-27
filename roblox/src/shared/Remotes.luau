@@ -38,13 +38,13 @@ local EVENT_NAMES = {
 	"AdminAction",        -- Client -> Server: Zero-Trust RBAC operator action (Owner/LeadDev/GameModerator/QA only)
 	"LiveOpsSync",        -- Server -> Client: LiveOps multipliers, feature toggles & maintenance drain warnings
 	"CombatStyleAction",  -- Client -> Server: Buy (Verits V| only on trainer island), Equip (owned at #0 Sanctuary or trainer)
-	"BlacksmithAction",   -- Client -> Server: TemperWeapon (+1..+3 deterministic on #3 Iron Foundry)
+	"BlacksmithAction",   -- Client -> Server: TemperWeapon (+1..+3 deterministic on #3 Iron Foundry), CraftFoundryScroll / ApplyFoundryScroll
 	"AlchemyAction",      -- Client -> Server: BrewPotion, DrinkPotion, TransmuteCharacteristic, InspectCompendium
 	"OnboardingSync",     -- Server -> Client: FirstJoinFocus, PierBeacon, Lv25SanctumHint, QuestRepeatWindow
 	"DevArsenalSync",     -- Server -> Client: RBAC-verified Developer Arsenal state (Shinmei, Pathway #31, Rank 0)
 	"RaceArtifactAction", -- Client -> Server: RollRace (150 Tarots), ToggleOrnament, BuyRelic, EquipRelic, UnequipRelic
 	"ItemAction",         -- Client -> Server: EquipAccessory, UnequipAccessory, SipPhial, ConsumeSaltBuff, UseSpecialItem, BuyMarketRelic
-	"NavalAction",        -- Client -> Server: BuyBoat, SpawnBoat, SwitchAmmo, FireSalvo, FireTurret, RepairHull, ActivatePhaseSlip
+	"NavalAction",        -- Client -> Server: BuyBoat, SpawnBoat, SwitchAmmo, FireSalvo, FireTurret, RepairHull, ClaimPatchKit, DeckhandPatch, ActivatePhaseSlip
 	"WeatherSync",        -- Server -> Client: Active weather cell, fog density, crosswind & telegraphed lightning warnings
 	"SocialCodexAction",  -- Client -> Server: CreateOrder, InviteOrder, AcceptOrder, LeaveOrder, SetOrderColor, AcceptBounty, ClearMercyShield, ToggleDummyMode, ClaimCodexMilestone, RecordIslandDiscovery
 	"SocialCodexSync",    -- Server -> Client: Secret Order roster, active Aura Bounty Contract, Mercy Shield & Codex summary
@@ -52,7 +52,7 @@ local EVENT_NAMES = {
 	"BootAction",         -- Bidirectional: Client EnterWorld -> Server Entered / RoutingSea
 	"SeaMapBoardAction",  -- Client -> Server: PinWaypoint, ClearWaypoint, RequestSync on Starter Sea Map Boards
 	"SeaMapBoardSync",    -- Server -> Client: Live island pins, boss alive flags, active phenomenon timers & waypoint state
-	"GenreAction",        -- Client -> Server: Genre-upgrader actions (presets, awakening, cargo, riddle scrolls, ship mods)
+	"GenreAction",        -- Client -> Server: Genre actions (presets, awakening, ToggleMoveAwakened, ReadyCitadel, LeaveCitadel, cargo, riddle scrolls, ship mods)
 	"WorldPulseSync",     -- Server -> Client: Live flashpoints, global events & cross-server feat ticker state
 	"SparringAction",     -- Client -> Server: Consensual sparring ring duel invite/accept/forfeit
 	"CombatRecapSync",    -- Server -> Client: Post-death/duel combat damage & parry breakdown

@@ -10,6 +10,17 @@ on:
       - 'roblox/**'
       - '.github/workflows/roblox-ci.yml'
   workflow_dispatch:
+    inputs:
+      run_ocale_soak:
+        description: 'Run secret-gated OCALE staging soak test'
+        required: false
+        type: boolean
+        default: false
+      ocale_dry_run:
+        description: 'Run OCALE soak in --dry-run mode (contract only)'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: roblox-ci-${{ github.ref }}
@@ -24,7 +35,7 @@ env:
 
 jobs:
   verify-roblox:
-    name: Run Roblox Test Suites
+    name: Headless Verification Gate
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -61,12 +72,66 @@ jobs:
           echo "LUAU_COMPILE_BIN=${LUAU_BIN_DIR}/luau-compile" >> "$GITHUB_ENV"
           echo "$LUAU_BIN_DIR" >> "$GITHUB_PATH"
 
-      - name: Verify Luau & Python toolchain
-        run: |
-          python3 --version
-          ls -la "$LUAU_BIN" "$LUAU_COMPILE_BIN"
-
-      - name: Run full Roblox verification suite (sharded E2E)
+      - name: Run headless verification runner (JSON gate)
         env:
           PYTHONDONTWRITEBYTECODE: '1'
-        run: python3 roblox/tests/run_all_tests.py
+        run: |
+          set -euo pipefail
+          python3 roblox/scripts/headless_check.py | tee /tmp/headless_check_result.json
+
+      - name: Run DataStore & session-lock fault simulator
+        run: "$LUAU_BIN" roblox/tests/headless_datastore_fault_sim.luau
+
+      - name: Publish verification JSON summary
+        if: always()
+        run: |
+          if [ -f /tmp/headless_check_result.json ]; then
+            {
+              echo "### Headless Verification Summary"
+              echo '```json'
+              cat /tmp/headless_check_result.json
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  ocale-staging-soak:
+    name: OCALE Staging Soak (Open Cloud v2)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_ocale_soak == true
+    needs: verify-roblox
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: ocale-staging-${{ vars.STAGING_PLACE_ID }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run secret-gated OCALE staging soak
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          RBXOC_API_KEY: ${{ secrets.RBXOC_API_KEY }}
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          STAGING_UNIVERSE_ID: ${{ vars.STAGING_UNIVERSE_ID }}
+          STAGING_PLACE_ID: ${{ vars.STAGING_PLACE_ID }}
+        run: |
+          set +e
+          if [ "${{ inputs.ocale_dry_run }}" = "true" ]; then
+            python3 roblox/scripts/headless_ocale_soak.py --dry-run
+            RC=$?
+          else
+            python3 roblox/scripts/headless_ocale_soak.py --target staging
+            RC=$?
+          fi
+          set -e
+          if [ "$RC" -eq 2 ]; then
+            echo "OCALE soak skipped cleanly: staging credentials not configured (exit 2)."
+            exit 0
+          fi
+          exit "$RC"

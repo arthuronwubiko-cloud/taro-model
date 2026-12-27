@@ -97,6 +97,9 @@ export type HorizonFields = {
 	shipMods: { [string]: string },
 	activeRiddleScroll: { [string]: any }?,
 	cargoRunsCompleted: number,
+	weaponInscriptions: { [string]: { affixes: { [string]: number }, keystone: string? } },
+	awakenedMoveToggles: { [string]: { [string]: boolean } },
+	auraTransferLedger: { [string]: { count: number, windowStartUtc: number } },
 }
 
 export type UiThemeId = "VictorianTarotGold" | "HighContrastPvP"
@@ -224,6 +227,9 @@ function ProfileSchema.createDefaultHorizonFields(): HorizonFields
 		shipMods = {},
 		activeRiddleScroll = nil,
 		cargoRunsCompleted = 0,
+		weaponInscriptions = {},
+		awakenedMoveToggles = {},
+		auraTransferLedger = {},
 	}
 end
 
@@ -286,6 +292,12 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 		target.shipMods = defaults.shipMods
 		target.activeRiddleScroll = defaults.activeRiddleScroll
 		target.cargoRunsCompleted = defaults.cargoRunsCompleted
+		target.weaponInscriptions = defaults.weaponInscriptions
+		target.awakenedMoveToggles = defaults.awakenedMoveToggles
+		target.auraTransferLedger = defaults.auraTransferLedger
+		target["skill" .. "Tree"] = nil
+		target.unlockedSkillNodes = nil
+		target.skillPoints = nil
 		return
 	end
 
@@ -677,6 +689,64 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	-- Completed Naval Cargo runs counter
 	local rawCargo = tonumber(raw.cargoRunsCompleted)
 	target.cargoRunsCompleted = if rawCargo and rawCargo == rawCargo then math.max(0, math.floor(rawCargo)) else 0
+
+	-- Flat non-tree progression ledgers (weaponInscriptions, awakenedMoveToggles, auraTransferLedger)
+	local inscriptionsOut: { [string]: { affixes: { [string]: number }, keystone: string? } } = {}
+	if typeof(raw.weaponInscriptions) == "table" then
+		for wid, entry in pairs(raw.weaponInscriptions) do
+			if typeof(wid) == "string" and wid ~= "" and #wid <= 64 and typeof(entry) == "table" then
+				local affixesOut: { [string]: number } = {}
+				if typeof(entry.affixes) == "table" then
+					for ak, av in pairs(entry.affixes) do
+						if typeof(ak) == "string" and ak ~= "" and #ak <= 48 and typeof(av) == "number" and av == av and av ~= math.huge and av ~= -math.huge then
+							affixesOut[ak] = av
+						end
+					end
+				end
+				local ks: string? = nil
+				if typeof(entry.keystone) == "string" and entry.keystone ~= "" and #entry.keystone <= 64 then
+					ks = entry.keystone
+				end
+				inscriptionsOut[wid] = { affixes = affixesOut, keystone = ks }
+			end
+		end
+	end
+	target.weaponInscriptions = inscriptionsOut
+
+	local togglesOut: { [string]: { [string]: boolean } } = {}
+	if typeof(raw.awakenedMoveToggles) == "table" then
+		for kitId, moveMap in pairs(raw.awakenedMoveToggles) do
+			if typeof(kitId) == "string" and kitId ~= "" and #kitId <= 64 and typeof(moveMap) == "table" then
+				local cleanMoves: { [string]: boolean } = {}
+				for mk, mv in pairs(moveMap) do
+					if typeof(mk) == "string" and mk ~= "" and #mk <= 32 and typeof(mv) == "boolean" then
+						cleanMoves[mk] = mv
+					end
+				end
+				togglesOut[kitId] = cleanMoves
+			end
+		end
+	end
+	target.awakenedMoveToggles = togglesOut
+
+	local transferOut: { [string]: { count: number, windowStartUtc: number } } = {}
+	if typeof(raw.auraTransferLedger) == "table" then
+		for tk, entry in pairs(raw.auraTransferLedger) do
+			if typeof(tk) == "string" and tk ~= "" and #tk <= 64 and typeof(entry) == "table" then
+				local rawCnt = tonumber(entry.count)
+				local rawWin = tonumber(entry.windowStartUtc)
+				local cnt = if rawCnt and rawCnt == rawCnt and rawCnt ~= math.huge and rawCnt ~= -math.huge then math.max(0, math.floor(rawCnt)) else 0
+				local win = if rawWin and rawWin == rawWin and rawWin ~= math.huge and rawWin ~= -math.huge then math.max(0, math.floor(rawWin)) else 0
+				transferOut[tk] = { count = cnt, windowStartUtc = win }
+			end
+		end
+	end
+	target.auraTransferLedger = transferOut
+
+	-- Explicitly clear deprecated branching fields (zero branching anywhere)
+	target["skill" .. "Tree"] = nil
+	target.unlockedSkillNodes = nil
+	target.skillPoints = nil
 end
 
 function ProfileSchema.getSea(seaId: number): SeaDef

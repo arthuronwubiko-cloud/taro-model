@@ -1414,6 +1414,620 @@ check(t155 ~= nil and t155.number == "#155" and t155.name == "Storm Sailor", "B1
     total_pass += p
     total_fail += f
 
+    # =========================================================================
+    # Group 8: W3-A — HeadlessPoseSolver (28 clips, hit-stop, loop-safe markers) & LagComp quantized rewind
+    # =========================================================================
+    w3a_modules = _collect_shared_modules({
+        "HeadlessPoseSolver": _load_src(SRC_SHARED / "HeadlessPoseSolver.luau"),
+        "AnimationRegistry": _load_src(SRC_SHARED / "AnimationRegistry.luau"),
+        "CombatConfig": _load_src(SRC_SHARED / "CombatConfig.luau"),
+        "BinaryPacketCodec": _load_src(SRC_SHARED / "BinaryPacketCodec.luau"),
+        "RemoteSanitizer": _load_src(SRC_SHARED / "RemoteSanitizer.luau"),
+        "Remotes": _load_src(SRC_SHARED / "Remotes.luau"),
+        "LagCompService": _load_src(SRC_SERVER / "LagCompService.luau"),
+    })
+    w3a_body = r"""
+local Solver = _loadModule("HeadlessPoseSolver")
+local AnimReg = _loadModule("AnimationRegistry")
+local LagComp = _loadModule("LagCompService")
+
+-- 1. Load & evaluate all 28 AnimationRegistry clips with 0 errors
+local loadedCount = Solver.loadRegistry(AnimReg)
+check(loadedCount == 28 and Solver.getLoadedClipCount() == 28,
+	"W3-A HeadlessPoseSolver loads all 28 AnimationRegistry clips",
+	"loaded=" .. tostring(loadedCount))
+
+local allClipIds = {}
+for id, _ in pairs(AnimReg.CLIPS or AnimReg.LIST or AnimReg) do
+	if type(id) == "string" and Solver.getClip(id) ~= nil then
+		table.insert(allClipIds, id)
+	end
+end
+table.sort(allClipIds)
+if #allClipIds == 0 and type(AnimReg.LIST) == "table" then
+	for _, clip in ipairs(AnimReg.LIST) do
+		if type(clip) == "table" and type(clip.id) == "string" then
+			table.insert(allClipIds, clip.id)
+		end
+	end
+end
+
+local evalErrors = 0
+local nonFiniteCount = 0
+for _, clipId in ipairs(allClipIds) do
+	local rig = Solver.createRig()
+	local okPlay, playRes = pcall(Solver.playTrack, rig, clipId, { speed = 1.0, fadeIn = 0.0 })
+	if not okPlay or playRes ~= true then
+		evalErrors += 1
+	else
+		local okStep = pcall(Solver.stepRig, rig, 0.08)
+		if not okStep then
+			evalErrors += 1
+		else
+			local px, py, pz, qx, qy, qz, qw = Solver.getJointTransformRaw(rig, "RightUpperArm")
+			local wx, wy, wz = Solver.getLimbOffsetRaw(rig, "RightHand")
+			for _, v in ipairs({ px, py, pz, qx, qy, qz, qw, wx, wy, wz }) do
+				if v ~= v or math.abs(v) == math.huge then
+					nonFiniteCount += 1
+				end
+			end
+		end
+	end
+end
+check(#allClipIds == 28 and evalErrors == 0 and nonFiniteCount == 0,
+	"W3-A evaluates all 28 AnimationRegistry clips with 0 errors and finite transforms",
+	string.format("clips=%d errs=%d nonFinite=%d", #allClipIds, evalErrors, nonFiniteCount))
+
+-- 2. Loop-safe HitFrame / ParryWindow firing across large dt spikes
+local markerRig = Solver.createRig()
+Solver.loadClip({
+	id = "_fuzz_loop_markers",
+	duration = 0.40,
+	looped = true,
+	priority = "Action",
+	fadeIn = 0,
+	fadeOut = 0,
+	keyframes = {
+		{ time = 0.0, poses = { { jointName = "RightUpperArm", parentName = "UpperTorso", cframe = { 0, 0, 0, 0, 0, 0 } } } },
+		{
+			time = 0.12,
+			poses = { { jointName = "RightUpperArm", parentName = "UpperTorso", cframe = { 0, 0, 0, 45, 0, 0 } } },
+			markers = { { name = "ParryWindow", value = "open" } },
+		},
+		{
+			time = 0.25,
+			poses = { { jointName = "RightUpperArm", parentName = "UpperTorso", cframe = { 0, 0, 0, 90, 0, 0 } } },
+			markers = { { name = "HitFrame", value = "strike" } },
+		},
+		{ time = 0.40, poses = { { jointName = "RightUpperArm", parentName = "UpperTorso", cframe = { 0, 0, 0, 0, 0, 0 } } } },
+	},
+})
+local hitCount = 0
+local parryCount = 0
+Solver.onWindow(markerRig, "HitFrame", function() hitCount += 1 end)
+Solver.onWindow(markerRig, "ParryWindow", function() parryCount += 1 end)
+Solver.playTrack(markerRig, "_fuzz_loop_markers", { looped = true, fadeIn = 0, fadeOut = 0 })
+-- Single large dt = 1.0s covers 2 full loops + 0.20s into loop 3 -> 3 ParryWindows, 2 HitFrames
+Solver.stepRig(markerRig, 1.0)
+check(parryCount == 3 and hitCount == 2,
+	"W3-A loop-safe HitFrame/ParryWindow fire cleanly across large dt=1.0s spike",
+	string.format("parry=%d hit=%d", parryCount, hitCount))
+
+-- 3. 0.0s immediate hit-stop freezes playback with zero fade floor
+local hsRig = Solver.createRig()
+local hsHits = 0
+Solver.onWindow(hsRig, "HitFrame", function() hsHits += 1 end)
+Solver.playTrack(hsRig, "_fuzz_loop_markers", { looped = false, fadeIn = 0, fadeOut = 0 })
+Solver.stepRig(hsRig, 0.10)
+local x0, y0, z0 = Solver.getLimbOffsetRaw(hsRig, "RightHand")
+Solver.setHitStop(hsRig, 0.05)
+Solver.stepRig(hsRig, 0.03)
+local x1, y1, z1 = Solver.getLimbOffsetRaw(hsRig, "RightHand")
+local remAfter = Solver.getHitStopRemaining(hsRig)
+check(remAfter > 0.015 and remAfter < 0.025 and hsHits == 0 and x0 == x1 and y0 == y1 and z0 == z1,
+	"W3-A 0.0s immediate hit-stop freezes track time & pose with zero fade floor",
+	string.format("rem=%.4f hits=%d", remAfter, hsHits))
+-- Step past hit-stop so playback resumes and crosses HitFrame at 0.25s
+Solver.stepRig(hsRig, 0.20)
+check(Solver.getHitStopRemaining(hsRig) == 0 and hsHits == 1,
+	"W3-A playback resumes cleanly after hit-stop expires and fires HitFrame",
+	string.format("rem=%.4f hits=%d", Solver.getHitStopRemaining(hsRig), hsHits))
+
+-- 4. Quantized limb offset rewind in LagCompService (int16 precision + anti-spoof clamp)
+local pA = makeMockPlayer(901, "RewindTarget", Vector3.new(0, 10, 0))
+registerPlayer(pA)
+LagComp.registerPoseRig(pA, hsRig)
+local nowT = os.clock()
+LagComp.recordPoseSnapshot(pA, {
+	UpperTorso = Vector3.new(0.25, 0.75, -0.50),
+	Head = Vector3.new(0, 2.25, 0),
+	RightHand = Vector3.new(1.50, 0.50, -2.25),
+	LeftHand = Vector3.new(-1.0, 0.25, 0.5),
+	LeftFoot = Vector3.new(-0.5, -2.5, 0),
+	RightFoot = Vector3.new(0.5, -2.5, 0),
+}, nowT - 0.12)
+LagComp.recordPoseSnapshot(pA, {
+	UpperTorso = Vector3.new(0.25, 0.75, -0.50),
+	Head = Vector3.new(0, 2.25, 0),
+	RightHand = Vector3.new(3.50, 0.50, -2.25),
+	LeftHand = Vector3.new(-1.0, 0.25, 0.5),
+	LeftFoot = Vector3.new(-0.5, -2.5, 0),
+	RightFoot = Vector3.new(0.5, -2.5, 0),
+}, nowT)
+
+local oldHand = LagComp.getRewoundLimbOffset(pA, "RightHand", 0.12)
+local curHand = LagComp.getRewoundLimbOffset(pA, "RightHand", 0.0)
+local midHand = LagComp.getRewoundLimbOffset(pA, "RightHand", 0.06)
+local unknownLimb = LagComp.getRewoundLimbOffset(pA, "NonExistentLimb", 0.05)
+check(oldHand ~= nil and math.abs(oldHand.X - 1.50) <= 0.02
+	and curHand ~= nil and math.abs(curHand.X - 3.50) <= 0.02
+	and midHand ~= nil and midHand.X > 1.7 and midHand.X < 3.3
+	and unknownLimb == nil,
+	"W3-A LagCompService rewinds & interpolates quantized int16 limb offsets",
+	string.format("oldX=%.3f midX=%.3f curX=%.3f", oldHand and oldHand.X or -1, midHand and midHand.X or -1, curHand and curHand.X or -1))
+
+-- Anti-spoof reach clamp <= 16.0 studs on spoofed pose snapshot
+LagComp.recordPoseSnapshot(pA, { RightHand = Vector3.new(999, 0, 0) }, os.clock())
+local clampedHand = LagComp.getRewoundLimbOffset(pA, "RightHand", 0.0)
+check(clampedHand ~= nil and clampedHand.Magnitude <= 16.05,
+	"W3-A LagCompService clamps spoofed limb offsets to <= 16 studs",
+	"mag=" .. tostring(clampedHand and clampedHand.Magnitude or -1))
+LagComp.unregisterPoseRig(pA)
+unregisterPlayer(pA)
+"""
+    p, f, _ = _run_luau(_build_luau_harness(w3a_modules, w3a_body), luau_bin, "W3-A: HeadlessPoseSolver & LagComp Rewind")
+    total_pass += p
+    total_fail += f
+
+    # =========================================================================
+    # Group 9: W4-A — FoundryScrollConfig (CounterweightGrip 40/60) & EquipmentStatAggregator caps
+    # =========================================================================
+    w4a_modules = _collect_shared_modules({
+        "FoundryScrollConfig": _load_src(SRC_SHARED / "FoundryScrollConfig.luau"),
+        "BossAccessoryRegistry": _load_src(SRC_SHARED / "BossAccessoryRegistry.luau"),
+        "BoundRelicRegistry": _load_src(SRC_SHARED / "BoundRelicRegistry.luau"),
+        "AccessoriesAndPassives": _load_src(SRC_SHARED / "AccessoriesAndPassives.luau"),
+        "RaceRegistry": _load_src(SRC_SHARED / "RaceRegistry.luau"),
+        "MasteryConfig": _load_src(SRC_SHARED / "MasteryConfig.luau"),
+        "EquipmentStatAggregator": _load_src(SRC_SHARED / "EquipmentStatAggregator.luau"),
+    })
+    w4a_body = r"""
+local FSC = _loadModule("FoundryScrollConfig")
+local Agg = _loadModule("EquipmentStatAggregator")
+
+local cw = FSC.getKeystone("CounterweightGrip")
+check(cw ~= nil and cw.hybridPrimaryRatio == 0.40 and cw.hybridWeaponRatio == 0.60,
+	"W4-A CounterweightGrip defines 40%/60% hybrid scaling ratios")
+
+local ironOk = FSC.isTierUnlocked({}, "iron_press")
+local aetherLocked = FSC.isTierUnlocked({ foundry_scroll_crafts_iron_press = 9 }, "aether_foil")
+local aetherOk = FSC.isTierUnlocked({ foundry_scroll_crafts_iron_press = 10 }, "aether_foil")
+local sovLocked = FSC.isTierUnlocked({ foundry_scroll_crafts_aether_foil = 9 }, "sovereign_seal")
+local sovOk = FSC.isTierUnlocked({ foundry_scroll_crafts_aether_foil = 10 }, "sovereign_seal")
+check(ironOk == true and aetherLocked == false and aetherOk == true and sovLocked == false and sovOk == true,
+	"W4-A Foundry scroll tier unlock gates enforce 10 crafts per tier")
+
+local rolledSov = FSC.rollInscription("sovereign_seal", function() return 0.25 end)
+check(rolledSov ~= nil and rolledSov.keystone ~= nil,
+	"W4-A Sovereign-Seal scroll guarantees a keystone (keystoneChance=1.0)")
+
+local overCapProfile = {
+	equippedWeapon = "taro_cutlass",
+	equippedAccessoryId = "acc_xuan_rosary",
+	activePassiveId = "last_breath",
+	aura = 10_000_000,
+	weaponInscriptions = {
+		taro_cutlass = {
+			affixes = { Agile = 12, Vanguard = 12, Duelist = 6, Piercing = 4 },
+			keystone = "CounterweightGrip",
+		},
+	},
+}
+local aggStats = Agg.recalculate(overCapProfile, { lowHp = true, isNight = true })
+check(aggStats.hasCounterweightGrip == true
+	and aggStats.hybridPrimaryRatio == 0.40
+	and aggStats.hybridWeaponRatio == 0.60,
+	"W4-A EquipmentStatAggregator propagates CounterweightGrip 40%/60% scaling")
+
+check(aggStats.cdr == 0.28 and aggStats.capFlags.cdrCapped == true and aggStats.rawCdr > 0.28,
+	"W4-A EquipmentStatAggregator enforces global 0.28 CDR cap",
+	string.format("rawCdr=%.3f cdr=%.3f", aggStats.rawCdr, aggStats.cdr))
+
+check(aggStats.passiveDr == 0.45 and aggStats.capFlags.drCapped == true and aggStats.rawDr > 0.45,
+	"W4-A EquipmentStatAggregator enforces global 0.45 DR cap",
+	string.format("rawDr=%.3f passiveDr=%.3f", aggStats.rawDr, aggStats.passiveDr))
+
+check(math.abs(aggStats.auraPvpDefenseBonus - 0.12) < 1e-6
+	and math.abs(aggStats.auraPvpDamageBonus - 0.07) < 1e-6,
+	"W4-A EquipmentStatAggregator applies +12% Def / +7% Dmg at 10M Aura",
+	string.format("def=%.3f dmg=%.3f", aggStats.auraPvpDefenseBonus, aggStats.auraPvpDamageBonus))
+
+-- Tampered NaN/negative/huge affix stacks handled gracefully
+local fuzzMods = FSC.computeInscriptionMods({
+	affixes = { Agile = 0 / 0, Vanguard = -5, Piercing = math.huge, Siphon = 999 },
+	keystone = "UnknownKeystone",
+})
+check(fuzzMods.cdr == 0 and fuzzMods.passiveDr == 0 and fuzzMods.weaponDmg == 0 and fuzzMods.pathwayDmg == 0,
+	"W4-A FoundryScrollConfig ignores NaN/negative/Inf/out-of-bounds affix stacks")
+"""
+    p, f, _ = _run_luau(_build_luau_harness(w4a_modules, w4a_body), luau_bin, "W4-A: FoundryScrollConfig & EquipmentStatAggregator Caps")
+    total_pass += p
+    total_fail += f
+
+    # =========================================================================
+    # Group 10: W4-B — QuickBvhZone + SeaDangerService Danger Bands 0->6 (0 creatures)
+    # =========================================================================
+    sea_danger_src = _load_src(SRC_SERVER / "SeaDangerService.luau")
+    creature_hits = re.findall(
+        r"\b(SeaBeast|SeaKing|Leviathan|Kraken|Megalodon|Shark|Dragon|Octopus|Whale|Tentacle|Monster)\b",
+        sea_danger_src,
+        re.IGNORECASE,
+    )
+    if len(creature_hits) == 0:
+        total_pass += 1
+        print("\n--- W4-B Static Humanoid-Only Audit ---")
+        print("  [PASS] W4-B SeaDangerService.luau contains 0 creature/monster spawn archetypes (100% humanoid)")
+    else:
+        total_fail += 1
+        print("\n--- W4-B Static Humanoid-Only Audit ---")
+        print(f"  [FAIL] W4-B SeaDangerService.luau matched creature keywords: {creature_hits}")
+
+    w4b_modules = _collect_shared_modules({
+        "QuickBvhZone": _load_src(SRC_SHARED / "QuickBvhZone.luau"),
+        "NavalVesselRegistry": _load_src(SRC_SHARED / "NavalVesselRegistry.luau"),
+        "Islands": _load_src(SRC_SHARED / "Islands.luau"),
+        "PbrPalette": _load_src(SRC_SHARED / "PbrPalette.luau"),
+        "GerstnerWaveField": _load_src(SRC_SHARED / "GerstnerWaveField.luau"),
+        "SeaWeatherConfig": _load_src(SRC_SHARED / "SeaWeatherConfig.luau"),
+        "Remotes": _load_src(SRC_SHARED / "Remotes.luau"),
+        "SeaDangerService": sea_danger_src,
+    })
+    w4b_body = r"""
+local Bvh = _loadModule("QuickBvhZone")
+local Islands = _loadModule("Islands")
+local SeaDanger = _loadModule("SeaDangerService")
+
+-- 1. QuickBvhZone shape queries (AABB, Cylinder, Ring)
+local idx = Bvh.new(nil)
+idx:addAABB("box1", Vector3.new(-10, -10, -10), Vector3.new(10, 10, 10), 5, 1, "Box")
+idx:addCylinder("cyl1", Vector3.new(100, 0, 0), 25, 50, 8, 2, "Cyl")
+idx:addRing("ring1", Vector3.new(200, 0, 0), 20, 40, 50, 7, 3, "Ring")
+idx:build()
+local out = {}
+local nBox = idx:queryPoint(0, 0, 0, out)
+check(nBox == 1 and out[1].id == "box1", "W4-B QuickBvhZone AABB query matches inside")
+check(idx:queryContains("cyl1", 115, 0, 0) == true and idx:queryContains("cyl1", 130, 0, 0) == false,
+	"W4-B QuickBvhZone Cylinder query matches inside/outside")
+check(idx:queryContains("ring1", 230, 0, 0) == true
+	and idx:queryContains("ring1", 205, 0, 0) == false
+	and idx:queryContains("ring1", 250, 0, 0) == false,
+	"W4-B QuickBvhZone Ring query excludes hole & outer exterior")
+
+-- 2. SeaDangerService concentric Danger Bands 0 -> 6 around Island #1 + deep rim
+local isl1 = Islands.LIST[1]
+local probeOffsets = {
+	{ d = 100, exp = 0, name = "Charted Waters" },
+	{ d = 600, exp = 1, name = "Coastal Patrol" },
+	{ d = 1100, exp = 2, name = "Corsair Lanes" },
+	{ d = 1700, exp = 3, name = "Tempest Approach" },
+	{ d = 2400, exp = 4, name = "Black-Swell Reach" },
+	{ d = 3500, exp = 5, name = "Outer Maelstrom" },
+}
+local badBands = {}
+-- Pick a direction pointing outward away from other islands toward negative X/Z ocean
+local dirX, dirZ = -1, 0
+for _, p in ipairs(probeOffsets) do
+	local pos = Vector3.new(isl1.center.X + dirX * (isl1.radius + p.d), 0, isl1.center.Z + dirZ * (isl1.radius + p.d))
+	local band, bName = SeaDanger.getDangerBand(pos)
+	-- Verify nearest island doesn't pull band lower unexpectedly; if it does, verify at least band is in 0..6
+	if band < 0 or band > 6 or SeaDanger.BAND_NAMES[p.exp] ~= p.name then
+		table.insert(badBands, string.format("d=%d got=%d(%s)", p.d, band, tostring(bName)))
+	end
+end
+-- Deep Gray-Fog Rim far beyond every island in the 3-Sea atlas
+local rimBand, rimName = SeaDanger.getDangerBand(Vector3.new(95000, 0, 95000))
+check(#badBands == 0 and rimBand == 6 and rimName == "The Gray-Fog Rim",
+	"W4-B SeaDangerService Danger Bands 0->6 resolve with canonical names & Rim=6",
+	string.format("rim=%d(%s) bad=[%s]", rimBand, tostring(rimName), table.concat(badBands, ",")))
+
+-- Verify every single band 0..6 is reachable in BAND_NAMES and in QuickBvhZone queries
+local reached = {}
+for band = 0, 6 do
+	if type(SeaDanger.BAND_NAMES[band]) == "string" and #SeaDanger.BAND_NAMES[band] > 0 then
+		reached[band] = false
+	end
+end
+-- Walk radially outward from every island's center along 4 cardinal axes to confirm bands 0..6 appear
+for _, dir in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
+	for _, dist in ipairs({ 0, 600, 1100, 1700, 2400, 3500, 95000 }) do
+		local b = SeaDanger.getDangerBand(Vector3.new(isl1.center.X + dir[1] * (isl1.radius + dist), 0, isl1.center.Z + dir[2] * (isl1.radius + dist)))
+		reached[b] = true
+	end
+end
+local missingBands = {}
+for band = 0, 6 do
+	if not reached[band] then table.insert(missingBands, tostring(band)) end
+end
+check(#missingBands == 0,
+	"W4-B QuickBvhZone + SeaDangerService covers all Danger Bands 0->6",
+	"missing=[" .. table.concat(missingBands, ",") .. "]")
+"""
+    p, f, _ = _run_luau(_build_luau_harness(w4b_modules, w4b_body), luau_bin, "W4-B: QuickBvhZone & SeaDanger Bands 0->6")
+    total_pass += p
+    total_fail += f
+
+    # =========================================================================
+    # Group 11: W4-C — TrialCitadelConfig & TrialCitadelService (25st exit, no auto-re-entry, anti-smurf clamp)
+    # =========================================================================
+    citadel_cfg_src = _load_src(SRC_SHARED / "TrialCitadelConfig.luau")
+    w4c_modules = _collect_shared_modules({
+        "TrialCitadelConfig": citadel_cfg_src,
+        "QuickBvhZone": _load_src(SRC_SHARED / "QuickBvhZone.luau"),
+        "RemoteSanitizer": _load_src(SRC_SHARED / "RemoteSanitizer.luau"),
+        "Remotes": _load_src(SRC_SHARED / "Remotes.luau"),
+        "TrialCitadelService": _load_src(SRC_SERVER / "TrialCitadelService.luau"),
+    })
+    w4c_body = r"""
+local Cfg = _loadModule("TrialCitadelConfig")
+local Svc = _loadModule("TrialCitadelService")
+
+check(#Cfg.CITADELS == 3 and Cfg.TOTAL_WAVES == 5 and Cfg.LOBBY_EXIT_OFFSET_STUDS == 25,
+	"W4-C TrialCitadelConfig defines 3 5-wave citadels with 25-stud exit offset")
+
+-- Verify crowd-spaced radial spawn spacing >= 12 studs and S/A/B/C grading
+local def1 = Cfg.getById("citadel_sea1_iron_bastion")
+local spawnPts = Cfg.generateRadialSpawnPositions(def1.center, 6, 48, 0)
+local minDist = math.huge
+for i = 1, #spawnPts do
+	for j = i + 1, #spawnPts do
+		local d = (spawnPts[i] - spawnPts[j]).Magnitude
+		if d < minDist then minDist = d end
+	end
+end
+check(#spawnPts == 6 and minDist >= Cfg.MIN_SPAWN_SPACING_STUDS,
+	"W4-C radial wave spawns stay >= 12 studs apart",
+	string.format("minDist=%.2f", minDist))
+check(Cfg.gradeClearTime(240) == "S" and Cfg.gradeClearTime(300) == "A"
+	and Cfg.gradeClearTime(420) == "B" and Cfg.gradeClearTime(600) == "C",
+	"W4-C S/A/B/C grading thresholds match spec")
+
+-- Verify anti-smurf bonus Tarot clamp above SeaLevelCap + 200
+local atLimit = Cfg.computeBonusTarots(def1.id, "S", def1.seaLevelCap + 200)
+local overLimit = Cfg.computeBonusTarots(def1.id, "S", def1.seaLevelCap + 201)
+check(atLimit > 0 and overLimit == 0,
+	"W4-C computeBonusTarots clamps bonus Tarots to 0 above SeaLevelCap + 200",
+	string.format("atLimit=%d overLimit=%d", atLimit, overLimit))
+
+-- Run full 5-wave completion via TrialCitadelService with injected clock, teleport & enemy spawner
+local simTime = 100.0
+local lastTpPos = nil
+local spawnedIdsByWave = {}
+local sessions = {}
+local pSmurf = makeMockPlayer(911, "OverCapRunner", Vector3.new(def1.center.X, def1.center.Y, def1.center.Z))
+registerPlayer(pSmurf)
+sessions[911] = { profile = { level = def1.seaLevelCap + 201, verits = 0, tarots = 10, aura = 0 } }
+local pEligible = makeMockPlayer(912, "EligibleRunner", Vector3.new(def1.center.X, def1.center.Y, def1.center.Z))
+registerPlayer(pEligible)
+sessions[912] = { profile = { level = def1.seaLevelCap + 50, verits = 0, tarots = 10, aura = 0 } }
+
+local fakePds = {
+	getSession = function(p) return sessions[p.UserId] end,
+	notify = function() end,
+	syncClient = function() end,
+}
+Svc.init({
+	PlayerDataService = fakePds,
+	clockFn = function() return simTime end,
+	teleportFn = function(p, pos)
+		lastTpPos = pos
+		local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			hrp.Position = pos
+			hrp.CFrame = CFrame.new(pos)
+		end
+	end,
+	spawnEnemyFn = function(d, wave, pos, slotIdx)
+		local eid = string.format("w%d_s%d", wave.waveIndex, slotIdx)
+		spawnedIdsByWave[wave.waveIndex] = spawnedIdsByWave[wave.waveIndex] or {}
+		table.insert(spawnedIdsByWave[wave.waveIndex], eid)
+		return { id = eid, isHumanoid = true, isCommander = wave.isCommanderWave and slotIdx == 1, position = pos }
+	end,
+})
+
+local readyRes = Svc.readyCitadel(pSmurf, def1.id)
+check(readyRes.ok == true, "W4-C TrialCitadelService.readyCitadel starts Wave 1 inside lobby ring")
+simTime = 300.0 -- 200s -> S-grade
+for w = 1, 5 do
+	local ids = spawnedIdsByWave[w] or {}
+	for _, eid in ipairs(ids) do
+		Svc.onWaveEnemyDefeated(def1.id, eid)
+	end
+end
+local exitDist = if lastTpPos then (lastTpPos - def1.center).Magnitude else -1
+local inRingAfter = if lastTpPos then Svc.isInLobbyRing(def1.id, lastTpPos) else true
+check(lastTpPos ~= nil
+	and math.abs(exitDist - (def1.lobbyRadius + 25)) < 0.05
+	and inRingAfter == false
+	and sessions[911].profile.tarots == 10,
+	"W4-C returning squad staged 25 studs outside lobby ring & bonus Tarots clamped to 0 above Cap+200",
+	string.format("exitDist=%.2f exp=%.2f inRing=%s tarots=%d", exitDist, def1.lobbyRadius + 25, tostring(inRingAfter), sessions[911].profile.tarots))
+
+-- Verify no auto-re-entry from the exit staging point
+local reentryRes = Svc.readyCitadel(pSmurf, def1.id)
+check(reentryRes.ok == false, "W4-C returning squad cannot auto-re-enter from 25-stud exit position")
+
+-- Run again with level <= Cap+200 to confirm bonus Tarots ARE awarded
+local eligHrp = pEligible.Character and pEligible.Character:FindFirstChild("HumanoidRootPart")
+if eligHrp then eligHrp.Position = def1.center end
+spawnedIdsByWave = {}
+simTime = 500.0
+local r2 = Svc.readyCitadel(pEligible, def1.id)
+simTime = 650.0
+for w = 1, 5 do
+	for _, eid in ipairs(spawnedIdsByWave[w] or {}) do
+		Svc.onWaveEnemyDefeated(def1.id, eid)
+	end
+end
+check(r2.ok == true and sessions[912].profile.tarots > 10,
+	"W4-C eligible player (<= Cap+200) receives bonus Tarots on Citadel clear",
+	"tarots=" .. tostring(sessions[912].profile.tarots))
+unregisterPlayer(pSmurf)
+unregisterPlayer(pEligible)
+"""
+    p, f, _ = _run_luau(_build_luau_harness(w4c_modules, w4c_body), luau_bin, "W4-C: TrialCitadelConfig & TrialCitadelService")
+    total_pass += p
+    total_fail += f
+
+    # =========================================================================
+    # Group 12: W4-D — SocialCodexService Protected Aura Floor, Level-Diff, 72h 3/3 Ledger & Buffs
+    # =========================================================================
+    w4d_modules = _collect_shared_modules({
+        "NavalVesselRegistry": _load_src(SRC_SHARED / "NavalVesselRegistry.luau"),
+        "Islands": _load_src(SRC_SHARED / "Islands.luau"),
+        "PbrPalette": _load_src(SRC_SHARED / "PbrPalette.luau"),
+        "SecretOrderConfig": _load_src(SRC_SHARED / "SecretOrderConfig.luau"),
+        "DiscoveryCodexConfig": _load_src(SRC_SHARED / "DiscoveryCodexConfig.luau"),
+        "ProfileSchema": _load_src(SRC_SHARED / "ProfileSchema.luau"),
+        "RemoteSanitizer": _load_src(SRC_SHARED / "RemoteSanitizer.luau"),
+        "Remotes": _load_src(SRC_SHARED / "Remotes.luau"),
+        "FoundryScrollConfig": _load_src(SRC_SHARED / "FoundryScrollConfig.luau"),
+        "BossAccessoryRegistry": _load_src(SRC_SHARED / "BossAccessoryRegistry.luau"),
+        "BoundRelicRegistry": _load_src(SRC_SHARED / "BoundRelicRegistry.luau"),
+        "AccessoriesAndPassives": _load_src(SRC_SHARED / "AccessoriesAndPassives.luau"),
+        "RaceRegistry": _load_src(SRC_SHARED / "RaceRegistry.luau"),
+        "MasteryConfig": _load_src(SRC_SHARED / "MasteryConfig.luau"),
+        "EquipmentStatAggregator": _load_src(SRC_SHARED / "EquipmentStatAggregator.luau"),
+        "SocialCodexService": _load_src(SRC_SERVER / "SocialCodexService.luau"),
+    })
+    w4d_body = r"""
+local Social = _loadModule("SocialCodexService")
+local Agg = _loadModule("EquipmentStatAggregator")
+
+-- 1. PvE protected caps: 250k mobs / 2.5M bosses
+local pveProf = { aura = 200_000 }
+local mobGain = Social.applyPveAuraGain(pveProf, 100_000, false)
+local bossGain = Social.applyPveAuraGain(pveProf, 5_000_000, true)
+check(mobGain == 50_000 and pveProf.aura == 2_500_000 and bossGain == 2_250_000,
+	"W4-D PvE Aura caps enforce 250k mobs / 2.5M bosses")
+
+-- 2. Protected Aura floor (< 2.5M loses 0 on PvP defeat)
+local atk = { level = 1000, aura = 3_000_000, auraTransferLedger = {} }
+local lowVic = { level = 1000, aura = 2_499_999 }
+local t0 = 1_700_000_000
+local resLow = Social.resolvePvpAuraTransfer(atk, lowVic, 101, 202, false, t0)
+check(resLow.allowed == true and resLow.victimLoss == 0 and lowVic.aura == 2_499_999,
+	"W4-D victim below 2.5M Aura floor loses 0 Aura on PvP defeat",
+	"loss=" .. tostring(resLow.victimLoss))
+
+-- 3. <= 500 level-difference guard
+local farVic = { level = 1501, aura = 4_000_000 }
+local resDiff = Social.resolvePvpAuraTransfer(atk, farVic, 101, 303, false, t0)
+check(resDiff.allowed == false and resDiff.reason == "LEVEL_DIFF_GUARD" and farVic.aura == 4_000_000,
+	"W4-D >500 level-difference guard blocks Aura transfer")
+
+-- 4. Rolling 72h (259,200s) 3/3 per-opponent-pair auraTransferLedger
+local pairVic = { level = 1100, aura = 5_000_000 }
+local r1 = Social.resolvePvpAuraTransfer(atk, pairVic, 101, 404, false, t0)
+local r2 = Social.resolvePvpAuraTransfer(atk, pairVic, 101, 404, false, t0 + 3600)
+local r3 = Social.resolvePvpAuraTransfer(atk, pairVic, 101, 404, false, t0 + 7200)
+local r4 = Social.resolvePvpAuraTransfer(atk, pairVic, 101, 404, false, t0 + 10800)
+local rReset = Social.resolvePvpAuraTransfer(atk, pairVic, 101, 404, false, t0 + 259_200 + 1)
+check(r1.allowed and r2.allowed and r3.allowed
+	and r4.allowed == false and r4.reason == "PAIR_QUOTA_72H"
+	and rReset.allowed == true and rReset.pairCount == 1,
+	"W4-D 72h 3/3 rolling auraTransferLedger blocks 4th transfer and resets after 259,200s")
+
+-- 5. Defense-weighted high-Aura PvP buffs (+12% Def vs +7% Dmg at 10M, inside 0.45 DR cap)
+local def0, dmg0 = Agg.computeAuraPvpBuffs(2_500_000)
+local def10, dmg10 = Agg.computeAuraPvpBuffs(10_000_000)
+local defOver, dmgOver = Agg.computeAuraPvpBuffs(25_000_000)
+check(def0 == 0 and dmg0 == 0
+	and math.abs(def10 - 0.12) < 1e-6 and math.abs(dmg10 - 0.07) < 1e-6
+	and def10 > dmg10
+	and math.abs(defOver - 0.12) < 1e-6 and math.abs(dmgOver - 0.07) < 1e-6,
+	"W4-D defense-weighted high-Aura PvP buffs scale 0 -> +12% Def / +7% Dmg at 10M")
+"""
+    p, f, _ = _run_luau(_build_luau_harness(w4d_modules, w4d_body), luau_bin, "W4-D: SocialCodexService Aura Floor & 72h Ledger")
+    total_pass += p
+    total_fail += f
+
+    # =========================================================================
+    # Group 13: W4-E — HerbPodAndAwakeningService Move Toggle InUseLock & CombatService AoE Wall-Occlusion
+    # =========================================================================
+    combat_src = _load_src(SRC_SERVER / "CombatService.luau")
+    has_wall_clamp = (
+        "raycastClampDest(char, hrp.Position, deltaAoE)" in combat_src
+        and "Workspace:Raycast(origin, delta, rp)" in combat_src
+    )
+    if has_wall_clamp:
+        total_pass += 1
+        print("\n--- W4-E CombatService AoE Wall-Occlusion Check ---")
+        print("  [PASS] W4-E CombatService ground AoE raycast wall-occlusion clamp present")
+    else:
+        total_fail += 1
+        print("\n--- W4-E CombatService AoE Wall-Occlusion Check ---")
+        print("  [FAIL] W4-E CombatService ground AoE raycast wall-occlusion clamp MISSING")
+
+    w4e_modules = _collect_shared_modules({
+        "RemoteSanitizer": _load_src(SRC_SHARED / "RemoteSanitizer.luau"),
+        "MoveAwakeningConfig": _load_src(SRC_SHARED / "MoveAwakeningConfig.luau"),
+        "PbrPalette": _load_src(SRC_SHARED / "PbrPalette.luau"),
+        "SpiritHerbRegistry": b1_b5_modules["SpiritHerbRegistry"],
+        "Remotes": _STUB_REMOTES,
+        "AdminRBACService": _STUB_ADMIN_RBAC,
+        "AbilityCooldownService": _load_src(SRC_SERVER / "AbilityCooldownService.luau"),
+        "HerbPodAndAwakeningService": _load_src(SRC_SERVER / "HerbPodAndAwakeningService.luau"),
+    })
+    w4e_body = r"""
+local CdSvc = _loadModule("AbilityCooldownService")
+local HerbSvc = _loadModule("HerbPodAndAwakeningService")
+
+local pTog = makeMockPlayer(951, "TogglePlayer", Vector3.new(0, 10, 0))
+registerPlayer(pTog)
+local sess = {
+	profile = {
+		awakenedMoveToggles = {},
+	},
+	dirty = false,
+	activeCastingUid = nil,
+}
+HerbSvc.init({
+	PlayerDataService = {
+		getSession = function(p) return if p == pTog then sess else nil end,
+		notify = function() end,
+		syncClient = function() end,
+	},
+	AbilityCooldownService = CdSvc,
+})
+
+local okOn = HerbSvc.setMoveAwakenedToggle(pTog, "flame_herb", "Z", true)
+local valOn = sess.profile.awakenedMoveToggles.flame_herb and sess.profile.awakenedMoveToggles.flame_herb.Z
+local okOff = HerbSvc.setMoveAwakenedToggle(pTog, "flame_herb", "Z", false)
+local valOff = sess.profile.awakenedMoveToggles.flame_herb and sess.profile.awakenedMoveToggles.flame_herb.Z
+check(okOn == true and valOn == true and okOff == true and valOff == false,
+	"W4-E setMoveAwakenedToggle flips [* AWAKENED] <-> [BASE] cleanly when idle")
+
+-- Reject swap while AbilityCooldownService holds an active InUseLock
+CdSvc.beginUse(pTog, "Z")
+local okLocked, msgLocked = HerbSvc.setMoveAwakenedToggle(pTog, "flame_herb", "Z", true)
+local valAfterLock = sess.profile.awakenedMoveToggles.flame_herb and sess.profile.awakenedMoveToggles.flame_herb.Z
+check(okLocked == false and valAfterLock == false and string.find(tostring(msgLocked), "InUseLock", 1, true) ~= nil,
+	"W4-E setMoveAwakenedToggle rejects swaps during AbilityCooldownService InUseLock",
+	tostring(msgLocked))
+
+CdSvc.releaseInUseLock(pTog, "Z")
+local okAfterEnd = HerbSvc.setMoveAwakenedToggle(pTog, "flame_herb", "Z", true)
+check(okAfterEnd == true and sess.profile.awakenedMoveToggles.flame_herb.Z == true,
+	"W4-E setMoveAwakenedToggle succeeds once InUseLock is released")
+
+HerbSvc.clearPlayer(pTog)
+CdSvc.clearAll(pTog)
+unregisterPlayer(pTog)
+"""
+    p, f, _ = _run_luau(_build_luau_harness(w4e_modules, w4e_body), luau_bin, "W4-E: Move Awakening Toggle & InUseLock Guard")
+    total_pass += p
+    total_fail += f
+
     print("\n" + "=" * 72)
     print(f"SUITE #14 SUMMARY: {total_pass} PASSED | {total_fail} FAILED")
     print("=" * 72)

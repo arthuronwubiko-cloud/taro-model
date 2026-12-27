@@ -66,6 +66,7 @@ MODULE_MAP = {
     "BossAccessoryRegistry": SRC_SHARED / "BossAccessoryRegistry.luau",
     "BoundRelicRegistry": SRC_SHARED / "BoundRelicRegistry.luau",
     "ItemEffectCatalog": SRC_SHARED / "ItemEffectCatalog.luau",
+    "FoundryScrollConfig": SRC_SHARED / "FoundryScrollConfig.luau",
     "EquipmentStatAggregator": SRC_SHARED / "EquipmentStatAggregator.luau",
     "BossArchetypeConfig": SRC_SHARED / "BossArchetypeConfig.luau",
     "SecretOrderConfig": SRC_SHARED / "SecretOrderConfig.luau",

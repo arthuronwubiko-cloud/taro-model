@@ -1,0 +1,27 @@
+# Asphalt 2.x asset-sync configuration
+# Maps roblox/assets/{audio,pbr,animations} -> roblox/src/shared/GeneratedAssets
+# Paths below are relative to roblox/ (the directory containing asphalt.toml).
+
+[codegen]
+style = "nested"
+typescript = false
+strip_extensions = false
+content = false
+
+[inputs.audio]
+path = "assets/audio/**/*"
+output_path = "src/shared/GeneratedAssets"
+output_basename = "audio"
+bleed = true
+
+[inputs.pbr]
+path = "assets/pbr/**/*"
+output_path = "src/shared/GeneratedAssets"
+output_basename = "pbr"
+bleed = true
+
+[inputs.animations]
+path = "assets/animations/**/*"
+output_path = "src/shared/GeneratedAssets"
+output_basename = "animations"
+bleed = true

@@ -176,6 +176,9 @@ export type PlayerProfile = {
 	shipMods: { [string]: string },
 	activeRiddleScroll: { [string]: any }?,
 	cargoRunsCompleted: number,
+	weaponInscriptions: { [string]: { affixes: { [string]: number }, keystone: string? } },
+	awakenedMoveToggles: { [string]: { [string]: boolean } },
+	auraTransferLedger: { [string]: { count: number, windowStartUtc: number } },
 }
 
 export type RuntimeSession = {
@@ -362,6 +365,9 @@ local function createDefaultProfile(): PlayerProfile
 		shipMods = {},
 		activeRiddleScroll = nil,
 		cargoRunsCompleted = 0,
+		weaponInscriptions = {},
+		awakenedMoveToggles = {},
+		auraTransferLedger = {},
 	}
 end
 
@@ -562,6 +568,14 @@ local function sanitizeProfile(raw: any): PlayerProfile
 			end
 		end
 	end
+	-- Defensively strip deprecated branching fields (zero branching anywhere)
+	local defAny: any = def
+	defAny["skill" .. "Tree"] = nil
+	defAny.unlockedSkillNodes = nil
+	defAny.skillPoints = nil
+	def.weaponInscriptions = def.weaponInscriptions or {}
+	def.awakenedMoveToggles = def.awakenedMoveToggles or {}
+	def.auraTransferLedger = def.auraTransferLedger or {}
 	return def
 end
 

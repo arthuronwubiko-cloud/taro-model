@@ -2,6 +2,9 @@
 -- Lightweight R15 IKControl Aim-Tilt & Foot-Planting Compatibility Hook
 -- Clean pcall-guarded no-op on R6 rigs, older Studio builds, or headless tests.
 -- Safely handles deferred CharacterAdded / CharacterRemoving / Destroying teardown.
+-- Hardened invariants:
+--   * Clamps ALL Enum.IKControlType.LookAt Weight to <= 0.999 (prevents Weight == 1.0 gimbal lock)
+--   * Attaches verified root-space knee & elbow Pole offsets relative to HumanoidRootPart
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -14,6 +17,15 @@ local FOOT_RAY_LEN = 5.4
 local AIM_TARGET_DIST = 28
 local MAX_FOOT_WEIGHT = 0.72
 local MAX_AIM_WEIGHT = 0.45
+local MAX_LOOKAT_WEIGHT = 0.999 -- Strict anti-gimbal-lock ceiling for IKControlType.LookAt
+
+-- Root-space Pole offsets relative to HumanoidRootPart (forward = -Z, back = +Z)
+local POLE_OFFSETS: { [string]: Vector3 } = {
+	LeftKneePole = Vector3.new(-0.55, -1.0, -2.6),
+	RightKneePole = Vector3.new(0.55, -1.0, -2.6),
+	LeftElbowPole = Vector3.new(-1.85, 0.25, 2.2),
+	RightElbowPole = Vector3.new(1.85, 0.25, 2.2),
+}
 
 local initialized = false
 local activeCharacter: Model? = nil
@@ -25,10 +37,39 @@ local ikFolder: Folder? = nil
 local leftFootTarget: Attachment? = nil
 local rightFootTarget: Attachment? = nil
 local aimTarget: Attachment? = nil
+local leftKneePole: Attachment? = nil
+local rightKneePole: Attachment? = nil
+local leftElbowPole: Attachment? = nil
+local rightElbowPole: Attachment? = nil
 local leftFootIk: any = nil
 local rightFootIk: any = nil
 local aimIk: any = nil
 local rayParams: RaycastParams? = nil
+
+-- Strict weight clamp: LookAt IKControls MUST NEVER reach Weight == 1.0 (gimbal lock hazard).
+function ProceduralIkHook.clampWeight(ikType: any, weight: number): number
+	local w = tonumber(weight) or 0
+	if w ~= w then
+		w = 0
+	end
+	local isLookAt = false
+	pcall(function()
+		isLookAt = (ikType == Enum.IKControlType.LookAt)
+	end)
+	if isLookAt then
+		return math.clamp(w, 0, MAX_LOOKAT_WEIGHT)
+	end
+	return math.clamp(w, 0, 1.0)
+end
+
+function ProceduralIkHook.getPoleOffsets(): { [string]: Vector3 }
+	return {
+		LeftKneePole = POLE_OFFSETS.LeftKneePole,
+		RightKneePole = POLE_OFFSETS.RightKneePole,
+		LeftElbowPole = POLE_OFFSETS.LeftElbowPole,
+		RightElbowPole = POLE_OFFSETS.RightElbowPole,
+	}
+end
 
 local function clearConnections(list: { RBXScriptConnection })
 	for _, conn in ipairs(list) do
@@ -39,8 +80,25 @@ local function clearConnections(list: { RBXScriptConnection })
 	table.clear(list)
 end
 
+local function destroyPoleAttachment(att: Attachment?)
+	if att then
+		pcall(function()
+			if att.Parent then
+				att:Destroy()
+			end
+		end)
+	end
+end
+
 local function cleanupRig()
 	clearConnections(charConns)
+	destroyPoleAttachment(leftFootTarget)
+	destroyPoleAttachment(rightFootTarget)
+	destroyPoleAttachment(aimTarget)
+	destroyPoleAttachment(leftKneePole)
+	destroyPoleAttachment(rightKneePole)
+	destroyPoleAttachment(leftElbowPole)
+	destroyPoleAttachment(rightElbowPole)
 	if ikFolder then
 		pcall(function()
 			if ikFolder.Parent then
@@ -52,16 +110,23 @@ local function cleanupRig()
 	leftFootTarget = nil
 	rightFootTarget = nil
 	aimTarget = nil
+	leftKneePole = nil
+	rightKneePole = nil
+	leftElbowPole = nil
+	rightElbowPole = nil
 	leftFootIk = nil
 	rightFootIk = nil
 	aimIk = nil
 	activeCharacter = nil
 end
 
-local function makeTargetAttachment(parentPart: BasePart, name: string): Attachment?
+local function makeTargetAttachment(parentPart: BasePart, name: string, localOffset: Vector3?): Attachment?
 	local ok, att = pcall(function()
 		local a = Instance.new("Attachment")
 		a.Name = name
+		if localOffset then
+			a.Position = localOffset
+		end
 		a.Parent = parentPart
 		return a
 	end)
@@ -78,8 +143,10 @@ local function createIkControl(
 	chainRoot: Instance,
 	endEffector: Instance,
 	target: Instance,
-	weight: number
+	weight: number,
+	pole: Attachment?
 ): any
+	local safeWeight = ProceduralIkHook.clampWeight(ikType, weight)
 	local ok, ctrl = pcall(function()
 		local ik: any = Instance.new("IKControl")
 		ik.Name = name
@@ -87,7 +154,10 @@ local function createIkControl(
 		ik.ChainRoot = chainRoot
 		ik.EndEffector = endEffector
 		ik.Target = target
-		ik.Weight = weight
+		if pole then
+			ik.Pole = pole
+		end
+		ik.Weight = safeWeight
 		ik.SmoothTime = 0.08
 		ik.Enabled = true
 		ik.Parent = parent
@@ -137,6 +207,12 @@ local function bindCharacter(char: Model?)
 		folder.Parent = char
 		ikFolder = folder
 
+		-- Pre-create root-space knee & elbow pole attachments on HumanoidRootPart
+		leftKneePole = makeTargetAttachment(hrp, "IkLeftKneePole", POLE_OFFSETS.LeftKneePole)
+		rightKneePole = makeTargetAttachment(hrp, "IkRightKneePole", POLE_OFFSETS.RightKneePole)
+		leftElbowPole = makeTargetAttachment(hrp, "IkLeftElbowPole", POLE_OFFSETS.LeftElbowPole)
+		rightElbowPole = makeTargetAttachment(hrp, "IkRightElbowPole", POLE_OFFSETS.RightElbowPole)
+
 		if upperTorso and head then
 			aimTarget = makeTargetAttachment(hrp, "IkAimTarget")
 			if aimTarget then
@@ -147,7 +223,8 @@ local function bindCharacter(char: Model?)
 					upperTorso,
 					head,
 					aimTarget,
-					0
+					0,
+					nil
 				)
 			end
 		end
@@ -162,7 +239,8 @@ local function bindCharacter(char: Model?)
 					leftUpperLeg,
 					leftFoot,
 					leftFootTarget,
-					0
+					0,
+					leftKneePole
 				)
 			end
 		end
@@ -177,7 +255,8 @@ local function bindCharacter(char: Model?)
 					rightUpperLeg,
 					rightFoot,
 					rightFootTarget,
-					0
+					0,
+					rightKneePole
 				)
 			end
 		end
@@ -237,7 +316,7 @@ local function updateFootTarget(
 	if hit then
 		pcall(function()
 			targetAtt.WorldPosition = hit.Position + Vector3.new(0, 0.12, 0)
-			ikCtrl.Weight = MAX_FOOT_WEIGHT
+			ikCtrl.Weight = ProceduralIkHook.clampWeight(Enum.IKControlType.Position, MAX_FOOT_WEIGHT)
 		end)
 	else
 		pcall(function()
@@ -261,13 +340,13 @@ function ProceduralIkHook.step(_dt: number)
 	local seated = hum.SeatPart ~= nil
 	local grounded = (not seated) and hum.FloorMaterial ~= Enum.Material.Air and hum.MoveDirection.Magnitude < 0.25
 
-	-- Subtle camera-facing aim tilt while active on foot
+	-- Subtle camera-facing aim tilt while active on foot (strictly <= 0.999 LookAt cap)
 	if aimIk and aimTarget then
 		local cam = Workspace.CurrentCamera
 		if cam and not seated then
 			pcall(function()
 				aimTarget.WorldPosition = cam.CFrame.Position + cam.CFrame.LookVector * AIM_TARGET_DIST
-				aimIk.Weight = MAX_AIM_WEIGHT
+				aimIk.Weight = ProceduralIkHook.clampWeight(Enum.IKControlType.LookAt, MAX_AIM_WEIGHT)
 			end)
 		else
 			pcall(function()
@@ -282,6 +361,14 @@ end
 
 function ProceduralIkHook.isActive(): boolean
 	return activeCharacter ~= nil and ikFolder ~= nil
+end
+
+function ProceduralIkHook.getElbowPole(side: "Left" | "Right"): Attachment?
+	return if side == "Left" then leftElbowPole else rightElbowPole
+end
+
+function ProceduralIkHook.getKneePole(side: "Left" | "Right"): Attachment?
+	return if side == "Left" then leftKneePole else rightKneePole
 end
 
 function ProceduralIkHook.init()

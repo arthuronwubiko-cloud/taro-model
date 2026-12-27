@@ -686,7 +686,7 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         f"lingering={lingering_old}, missing={missing_new}",
     )
 
-    # 2s-bis. Modularization LOC caps (< 1,200 LOC each) & 140 .luau files
+    # 2s-bis. Modularization LOC caps (< 1,200 LOC each) & 146 .luau files
     loc_targets = [
         ("Main.server.luau", SRC_ROOT / "server" / "Main.server.luau", 1200),
         ("WorldBuilder.luau", SRC_ROOT / "server" / "WorldBuilder.luau", 1200),
@@ -705,11 +705,11 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         ", ".join(loc_results),
     )
 
-    # 2s-ter. Exact 140 .luau file count
+    # 2s-ter. Exact 146 .luau file count
     record(
-        "Repository .luau module count == 140",
-        len(files) == 140,
-        f"{len(files)}/140 .luau files",
+        "Repository .luau module count == 146",
+        len(files) == 146,
+        f"{len(files)}/146 .luau files",
     )
 
     # 2s-quater. 4 UnreliableRemoteEvents declared in Remotes.luau
@@ -1125,6 +1125,25 @@ def check_first_sea_guardrails(files: List[Path], stripped: Dict[Path, List[str]
         "Zero human voice tracks in src/",
         len(voice_hits) == 0,
         "0 hits" if not voice_hits else "; ".join(voice_hits[:5]),
+    )
+
+    # 4d-bis. Zero skill-tree / PathwayTree references across all .luau and .md files under roblox/
+    skill_tree_rx = re.compile(r"\bskill[\s_-]*tree\b|PathwayTree", re.IGNORECASE)
+    skill_tree_hits: List[str] = []
+    self_path = Path(__file__).resolve()
+    for candidate in sorted(ROBLOX_ROOT.rglob("*")):
+        if not candidate.is_file() or candidate.suffix not in (".luau", ".md"):
+            continue
+        if candidate.resolve() == self_path:
+            continue
+        text = candidate.read_text(encoding="utf-8", errors="replace")
+        for idx, line in enumerate(text.splitlines(), 1):
+            if skill_tree_rx.search(line):
+                skill_tree_hits.append(f"{candidate.relative_to(REPO_ROOT)}:{idx}: {line.strip()}")
+    record(
+        "Zero skill-tree / PathwayTree references across roblox/**/*.{luau,md}",
+        len(skill_tree_hits) == 0,
+        "0 hits" if not skill_tree_hits else f"{len(skill_tree_hits)} hits: " + "; ".join(skill_tree_hits[:8]),
     )
 
     # 4e. Zero git edits outside allowed dirs & zero edits to protected files

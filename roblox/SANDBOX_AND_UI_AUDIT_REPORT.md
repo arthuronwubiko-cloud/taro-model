@@ -31,7 +31,7 @@
 | **T03** | Left-Side Collapsible Menu Drawer & Currency/Quest Tracker | **6.6** | **MANDATORY REPAIR** | 5.5 | 8.2 | 6.1 | `HudAndMenus.luau:2995,3247,3978-3984,4083` |
 | **T04** | Stats Tab (`9 pts/lv`) | **7.4** | **MANDATORY REPAIR** | 6.5 | 8.6 | 7.1 | `HudAndMenus.luau:310,325,3564` |
 | **T05** | Items / Bag & `ItemTooltipComponent` | **6.8** | **MANDATORY REPAIR** | 5.8 | 7.8 | 6.8 | `HudAndMenus.luau:505,575,620`; `ItemTooltipComponent.luau:96,108,122` |
-| **T06** | Pathway / Skill Tree Tab (`Seq 9→1`) | **7.8** | **MANDATORY REPAIR** | 7.4 | 8.4 | 7.6 | `HudAndMenus.luau:712-739` |
+| **T06** | Pathway Ranks & Elixir Ledger (`Rank 9→1`) | **7.8** | **MANDATORY REPAIR** | 7.4 | 8.4 | 7.6 | `HudAndMenus.luau:712-739` |
 | **T07** | Titles Tab (`156` Titles Vault) | **6.5** | **MANDATORY REPAIR** | 5.8 | 7.4 | 6.3 | `HudAndMenus.luau:761-762,3566` |
 | **T08** | Shop Tab (Perm Fruits, 4H Stock & Gacha) | **7.3** | **MANDATORY REPAIR** | 6.6 | 8.2 | 7.1 | `HudAndMenus.luau:1747-1958` |
 | **T09** | Party / Mutual Allies Tab | **7.1** | **MANDATORY REPAIR** | 6.0 | 8.2 | 7.1 | `HudAndMenus.luau:962-1172` |
