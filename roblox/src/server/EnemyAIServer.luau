@@ -6,9 +6,11 @@
 --   * Boss Auto-Aura (pierces Elemental reflex automatically)
 --   * STRICT Quest-Only Verits (V|) & Boss Bounty Tarots (no raw Verit drops without an active quest!)
 
+local Debris = game:GetService("Debris")
 local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -116,10 +118,14 @@ export type EnemyInstance = {
 }
 
 export type TelegraphCue = "Parryable" | "Unblockable"
+export type TelegraphMarker = "ParryWindow" | "GuardBreak"
+export type TelegraphShape = "AmberRing" | "CrimsonWedge"
 export type BossPattern = "DashCleave" | "RadialBurst" | "Phase2Barrage" | "PathwaySignature"
 
-local PARRYABLE_COLOR = Color3.fromRGB(217, 198, 96) -- Matte Gold
-local UNBLOCKABLE_COLOR = Color3.fromRGB(217, 46, 58) -- Matte Crimson
+local AMBER_PARRY_COLOR = Color3.fromRGB(214, 168, 52) -- Matte Amber Border Ring (0.28s R-Parryable)
+local CRIMSON_GUARD_BREAK_COLOR = Color3.fromRGB(204, 54, 62) -- Matte Crimson Directional Wedge / Impact Ring
+local PARRYABLE_COLOR = AMBER_PARRY_COLOR
+local UNBLOCKABLE_COLOR = CRIMSON_GUARD_BREAK_COLOR
 local PATH_RECOMPUTE_SEC = 0.45
 local TARGET_SCAN_INTERVAL_SEC = 0.25
 
@@ -130,6 +136,104 @@ local frozenUntilByEnemy: { [Model]: number } = {}
 local cachedTargets: { [Model]: { root: BasePart?, dist: number, updatedAt: number } } = {}
 local animSeqCounter = 0
 local enemyFolder: Folder
+
+local function clampMatteColor(c: Color3): Color3
+	return Color3.fromRGB(
+		math.clamp(math.floor(c.R * 255 + 0.5), 0, 217),
+		math.clamp(math.floor(c.G * 255 + 0.5), 0, 217),
+		math.clamp(math.floor(c.B * 255 + 0.5), 0, 217)
+	)
+end
+
+local function scheduleDebris(inst: Instance, lifetime: number)
+	local life = math.max(0.1, lifetime)
+	local ok = pcall(function()
+		Debris:AddItem(inst, life)
+	end)
+	if not ok then
+		task.delay(life, function()
+			if inst and inst.Parent then
+				inst:Destroy()
+			end
+		end)
+	end
+end
+
+-- Resolves matte PBR telegraph metadata directly from AnimationRegistry clip markers.
+function EnemyAIServer.resolveBossTelegraphFromClip(
+	clipId: string?,
+	fallbackCue: TelegraphCue
+): (TelegraphCue, TelegraphMarker, TelegraphShape, Color3, number)
+	local foundGuardBreak = false
+	local foundParryWindow = false
+	local markerTime = 0
+
+	if clipId and AnimationRegistry and type(AnimationRegistry.getClip) == "function" then
+		local ok, def = pcall(AnimationRegistry.getClip, clipId)
+		if ok and type(def) == "table" and type(def.keyframes) == "table" then
+			for _, kf in ipairs(def.keyframes) do
+				if type(kf.markers) == "table" then
+					for _, mSpec in ipairs(kf.markers) do
+						local mName = mSpec and mSpec.name
+						if mName == "GuardBreak" then
+							foundGuardBreak = true
+							markerTime = tonumber(kf.time) or 0
+						elseif mName == "ParryWindow" and not foundParryWindow then
+							foundParryWindow = true
+							if not foundGuardBreak then
+								markerTime = tonumber(kf.time) or 0
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	if foundGuardBreak or fallbackCue == "Unblockable" then
+		return "Unblockable", "GuardBreak", "CrimsonWedge", CRIMSON_GUARD_BREAK_COLOR, markerTime
+	end
+	if foundParryWindow or fallbackCue == "Parryable" then
+		return "Parryable", "ParryWindow", "AmberRing", AMBER_PARRY_COLOR, markerTime
+	end
+	return "Parryable", "ParryWindow", "AmberRing", AMBER_PARRY_COLOR, markerTime
+end
+
+local function emitTelegraphCue(
+	origin: Vector3,
+	groundPos: Vector3,
+	radius: number,
+	duration: number,
+	fallbackCue: TelegraphCue,
+	clipId: string?,
+	direction: Vector3?,
+	customColor: Color3?
+)
+	local resolvedCue, markerName, telegraphShape, baseColor, markerTime =
+		EnemyAIServer.resolveBossTelegraphFromClip(clipId, fallbackCue)
+	local safeCol = clampMatteColor(customColor or baseColor)
+	local payload: { [string]: any } = {
+		kind = "TelegraphCue",
+		position = Vector3.new(groundPos.X, math.max(1.6, groundPos.Y), groundPos.Z),
+		origin = origin,
+		telegraphCue = resolvedCue,
+		markerName = markerName,
+		telegraphShape = telegraphShape,
+		color = safeCol,
+		radius = radius,
+		duration = duration,
+		direction = direction,
+		clipId = clipId,
+		isGround = true,
+	}
+	if markerTime > 0.01 and markerTime < duration then
+		task.delay(markerTime, function()
+			EnemyAIServer.fireCombatFeedbackNearby(origin, CombatConfig.SPATIAL_VFX_RADIUS, payload)
+		end)
+	else
+		EnemyAIServer.fireCombatFeedbackNearby(origin, CombatConfig.SPATIAL_VFX_RADIUS, payload)
+	end
+end
 
 local function triggerBossAnimClip(enemy: EnemyInstance, clipId: string)
 	if AnimationRegistry and type(AnimationRegistry.getClip) == "function" then
@@ -154,38 +258,49 @@ local function triggerBossAnimClip(enemy: EnemyInstance, clipId: string)
 end
 
 local function spawnTelegraphRing(position: Vector3, radius: number, duration: number, cue: TelegraphCue, customColor: Color3?)
-	local color = customColor or (if cue == "Unblockable" then UNBLOCKABLE_COLOR else PARRYABLE_COLOR)
+	local color = clampMatteColor(customColor or (if cue == "Unblockable" then CRIMSON_GUARD_BREAK_COLOR else AMBER_PARRY_COLOR))
+	local y = math.max(1.6, position.Y - 2.6)
+	local baseCF = CFrame.new(position.X, y, position.Z) * CFrame.Angles(0, 0, math.rad(90))
+
 	local ring = Instance.new("Part")
 	ring.Name = "TelegraphRing"
 	ring.Shape = Enum.PartType.Cylinder
 	ring.Anchored = true
 	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
 	ring.Material = Enum.Material.SmoothPlastic
 	ring.Color = color
-	ring.Transparency = 0.45
-	ring.Size = Vector3.new(0.22, radius * 2, radius * 2)
-	ring.CFrame = CFrame.new(position.X, math.max(1.6, position.Y - 2.6), position.Z) * CFrame.Angles(0, 0, math.rad(90))
+	ring.Transparency = 0.62
+	ring.Size = Vector3.new(0.18, math.max(0.5, radius * 0.28), math.max(0.5, radius * 0.28))
+	ring.CFrame = baseCF
 	ring.Parent = enemyFolder
-	task.delay(duration, function()
-		if ring and ring.Parent then ring:Destroy() end
+	pcall(function()
+		TweenService:Create(ring, TweenInfo.new(math.max(0.08, duration), Enum.EasingStyle.Linear), {
+			Size = Vector3.new(0.18, radius * 2, radius * 2),
+			Transparency = 0.36,
+		}):Play()
 	end)
+	scheduleDebris(ring, duration + 0.06)
 
 	if cue == "Unblockable" then
-		-- Double-layered crimson ring (matte SmoothPlastic, RGB <= 217)
+		-- Double-layered matte crimson impact ring (SmoothPlastic, RGB <= 217)
 		local outer = Instance.new("Part")
 		outer.Name = "TelegraphRingOuter"
 		outer.Shape = Enum.PartType.Cylinder
 		outer.Anchored = true
 		outer.CanCollide = false
+		outer.CanQuery = false
+		outer.CanTouch = false
+		outer.CastShadow = false
 		outer.Material = Enum.Material.SmoothPlastic
-		outer.Color = Color3.fromRGB(217, 28, 44)
-		outer.Transparency = 0.62
-		outer.Size = Vector3.new(0.16, radius * 2.28, radius * 2.28)
-		outer.CFrame = ring.CFrame
+		outer.Color = CRIMSON_GUARD_BREAK_COLOR
+		outer.Transparency = 0.48
+		outer.Size = Vector3.new(0.14, radius * 2.16, radius * 2.16)
+		outer.CFrame = baseCF
 		outer.Parent = enemyFolder
-		task.delay(duration, function()
-			if outer and outer.Parent then outer:Destroy() end
-		end)
+		scheduleDebris(outer, duration + 0.06)
 	end
 end
 
@@ -196,21 +311,31 @@ local function spawnLineTelegraph(origin: Vector3, dir: Vector3, width: number, 
 	else
 		flatDir = flatDir.Unit
 	end
-	local color = if cue == "Unblockable" then UNBLOCKABLE_COLOR else PARRYABLE_COLOR
+	local color = if cue == "Unblockable" then CRIMSON_GUARD_BREAK_COLOR else AMBER_PARRY_COLOR
+	local y = math.max(1.6, origin.Y - 2.6)
 	local rect = Instance.new("Part")
 	rect.Name = "TelegraphLine"
 	rect.Anchored = true
 	rect.CanCollide = false
+	rect.CanQuery = false
+	rect.CanTouch = false
+	rect.CastShadow = false
 	rect.Material = Enum.Material.SmoothPlastic
 	rect.Color = color
-	rect.Transparency = 0.46
-	rect.Size = Vector3.new(width, 0.22, length)
-	local center = origin + flatDir * (length * 0.5)
-	rect.CFrame = CFrame.lookAt(Vector3.new(center.X, math.max(1.6, origin.Y - 2.6), center.Z), Vector3.new(center.X + flatDir.X, math.max(1.6, origin.Y - 2.6), center.Z + flatDir.Z))
+	rect.Transparency = 0.56
+	rect.Size = Vector3.new(width, 0.18, math.max(0.5, length * 0.2))
+	local startCenter = origin + flatDir * (length * 0.1)
+	local endCenter = origin + flatDir * (length * 0.5)
+	rect.CFrame = CFrame.lookAt(Vector3.new(startCenter.X, y, startCenter.Z), Vector3.new(startCenter.X + flatDir.X, y, startCenter.Z + flatDir.Z))
 	rect.Parent = enemyFolder
-	task.delay(duration, function()
-		if rect and rect.Parent then rect:Destroy() end
+	pcall(function()
+		TweenService:Create(rect, TweenInfo.new(math.max(0.08, duration), Enum.EasingStyle.Linear), {
+			Size = Vector3.new(width, 0.18, length),
+			CFrame = CFrame.lookAt(Vector3.new(endCenter.X, y, endCenter.Z), Vector3.new(endCenter.X + flatDir.X, y, endCenter.Z + flatDir.Z)),
+			Transparency = 0.34,
+		}):Play()
 	end)
+	scheduleDebris(rect, duration + 0.06)
 end
 
 function EnemyAIServer.fireCombatFeedbackNearby(
@@ -707,12 +832,7 @@ local function executeDashCleave(enemy: EnemyInstance, targetRoot: BasePart)
 	local width = 8
 
 	spawnLineTelegraph(startPos, dir, width, length, enemy.telegraphDuration, "Parryable")
-	EnemyAIServer.fireCombatFeedbackNearby(startPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-		kind = "TelegraphCue",
-		position = startPos + Vector3.new(0, 4.5, 0),
-		telegraphCue = "Parryable",
-		color = PARRYABLE_COLOR,
-	})
+	emitTelegraphCue(startPos, startPos + dir * (length * 0.5) - Vector3.new(0, 2.6, 0), width * 0.75, enemy.telegraphDuration, "Parryable", nil, dir, AMBER_PARRY_COLOR)
 	task.wait(enemy.telegraphDuration)
 	if not enemy.alive or os.clock() < enemy.staggeredUntil then return end
 
@@ -737,13 +857,8 @@ local function executePhase2Barrage(enemy: EnemyInstance, targetRoot: BasePart)
 		local lockedPos = targetRoot.Position
 		local ringRad = 11.5
 		local telegraphSec = 0.62
-		spawnTelegraphRing(lockedPos, ringRad, telegraphSec, "Unblockable", UNBLOCKABLE_COLOR)
-		EnemyAIServer.fireCombatFeedbackNearby(lockedPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-			kind = "TelegraphCue",
-			position = lockedPos + Vector3.new(0, 2.0, 0),
-			telegraphCue = "Unblockable",
-			color = UNBLOCKABLE_COLOR,
-		})
+		spawnTelegraphRing(lockedPos, ringRad, telegraphSec, "Unblockable", CRIMSON_GUARD_BREAK_COLOR)
+		emitTelegraphCue(lockedPos, lockedPos - Vector3.new(0, 2.6, 0), ringRad, telegraphSec, "Unblockable", "boss_cataclysm_charge", nil, CRIMSON_GUARD_BREAK_COLOR)
 		task.delay(telegraphSec, function()
 			if enemy.alive and os.clock() >= enemy.staggeredUntil then
 				applyEnemyStrike(enemy, lockedPos, ringRad, enemy.attackDamage * 0.85, "Unblockable")
@@ -762,35 +877,30 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 	local flatDelta = Vector3.new(targetPos.X - startPos.X, 0, targetPos.Z - startPos.Z)
 	local dir = if flatDelta.Magnitude > 0.1 then flatDelta.Unit else enemy.root.CFrame.LookVector
 	local right = Vector3.new(-dir.Z, 0, dir.X)
-	local cue: TelegraphCue = if enemy.phase >= 2 then "Unblockable" else "Parryable"
-	local sigColor = if cue == "Unblockable" then UNBLOCKABLE_COLOR else Color3.fromRGB(168, 128, 217)
 	local tSec = math.max(0.68, enemy.telegraphDuration)
 
 	if fam == "Trickster" or pw == "Fog Seer" or pw == "Mirage Dancer" or pw == "Waking Dreamer" then
 		triggerBossAnimClip(enemy, "boss_trickster_blink")
-		-- Twin flanking Mirror Decoy rings
+		-- Twin flanking Mirror Decoy Amber Border Rings (ParryWindow -> 0.28s R-Parryable)
 		local leftPos = targetPos - right * 10
 		local rightPos = targetPos + right * 10
-		spawnTelegraphRing(leftPos, 10, tSec, "Parryable", sigColor)
-		spawnTelegraphRing(rightPos, 10, tSec, "Parryable", sigColor)
-		EnemyAIServer.fireCombatFeedbackNearby(targetPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-			kind = "TelegraphCue", position = startPos + Vector3.new(0, 4.5, 0), telegraphCue = "Parryable", color = sigColor,
-		})
+		spawnTelegraphRing(leftPos, 10, tSec, "Parryable", AMBER_PARRY_COLOR)
+		spawnTelegraphRing(rightPos, 10, tSec, "Parryable", AMBER_PARRY_COLOR)
+		emitTelegraphCue(targetPos, leftPos - Vector3.new(0, 2.6, 0), 10, tSec, "Parryable", "boss_trickster_blink", nil, AMBER_PARRY_COLOR)
+		emitTelegraphCue(targetPos, rightPos - Vector3.new(0, 2.6, 0), 10, tSec, "Parryable", "boss_trickster_blink", nil, AMBER_PARRY_COLOR)
 		task.wait(tSec)
 		if not enemy.alive or os.clock() < enemy.staggeredUntil then return end
 		applyEnemyStrike(enemy, leftPos, 10, enemy.attackDamage * 0.9, "Parryable")
 		applyEnemyStrike(enemy, rightPos, 10, enemy.attackDamage * 0.9, "Parryable")
 	elseif fam == "Umbral" then
 		triggerBossAnimClip(enemy, "boss_umbral_sweep")
-		-- Veil-Step Ambush: shadow reposition behind target before Parryable sweeping strike
+		-- Veil-Step Ambush: shadow reposition behind target before Parryable Amber Border Ring strike
 		local ambushPos = targetPos - dir * 8.5
 		if (ambushPos - enemy.homePos).Magnitude <= 80 then
 			spawnLineTelegraph(startPos, (ambushPos - startPos), 4.0, math.max(4, (ambushPos - startPos).Magnitude), tSec * 0.55, "Parryable")
 		end
-		spawnTelegraphRing(targetPos, 12.5, tSec, "Parryable", Color3.fromRGB(132, 92, 182))
-		EnemyAIServer.fireCombatFeedbackNearby(targetPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-			kind = "TelegraphCue", position = targetPos + Vector3.new(0, 3.0, 0), telegraphCue = "Parryable", color = Color3.fromRGB(132, 92, 182),
-		})
+		spawnTelegraphRing(targetPos, 12.5, tSec, "Parryable", AMBER_PARRY_COLOR)
+		emitTelegraphCue(targetPos, targetPos - Vector3.new(0, 2.6, 0), 12.5, tSec, "Parryable", "boss_umbral_sweep", dir, AMBER_PARRY_COLOR)
 		task.wait(tSec)
 		if not enemy.alive or os.clock() < enemy.staggeredUntil then return end
 		if (ambushPos - enemy.homePos).Magnitude <= 80 then
@@ -799,48 +909,46 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 		applyEnemyStrike(enemy, targetPos, 12.5, enemy.attackDamage * 0.98, "Parryable")
 	elseif fam == "Cataclysm" or pw == "Ash Nomad" or pw == "War Marshal" or pw == "Crimson Lunar" then
 		triggerBossAnimClip(enemy, "boss_cataclysm_charge")
-		-- Ember-Cone Sweep (3-point forward unblockable fan)
+		-- Ember-Cone Sweep (3-point forward unparryable Crimson Directional Wedge fan)
 		for i = -1, 1 do
 			local angle = math.rad(i * 28)
 			local cosA, sinA = math.cos(angle), math.sin(angle)
 			local fDir = Vector3.new(dir.X * cosA - dir.Z * sinA, 0, dir.X * sinA + dir.Z * cosA)
 			local strikePt = startPos + fDir * 20
-			spawnTelegraphRing(strikePt, 9.5, tSec, "Unblockable", UNBLOCKABLE_COLOR)
+			spawnTelegraphRing(strikePt, 9.5, tSec, "Unblockable", CRIMSON_GUARD_BREAK_COLOR)
+			emitTelegraphCue(startPos, strikePt - Vector3.new(0, 2.6, 0), 9.5, tSec, "Unblockable", "boss_cataclysm_charge", fDir, CRIMSON_GUARD_BREAK_COLOR)
 			task.delay(tSec, function()
 				if enemy.alive and os.clock() >= enemy.staggeredUntil then
 					applyEnemyStrike(enemy, strikePt, 9.5, enemy.attackDamage * 0.85, "Unblockable")
 				end
 			end)
 		end
-		EnemyAIServer.fireCombatFeedbackNearby(startPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-			kind = "TelegraphCue", position = startPos + Vector3.new(0, 4.5, 0), telegraphCue = "Unblockable", color = UNBLOCKABLE_COLOR,
-		})
 		task.wait(tSec)
 	elseif fam == "Bulwark" or pw == "Forge Savant" or pw == "Dusk Colossus" then
 		triggerBossAnimClip(enemy, "boss_bulwark_slam")
-		-- Iron Bastion Leap-Slam (Parryable for clean R-Parry stagger counterplay)
+		-- Iron Bastion Leap-Slam: P1 Parryable AmberRing; P2 Heavy Slam windup -> Unblockable CrimsonWedge
 		local slamPos = targetPos
-		spawnTelegraphRing(slamPos, 14, tSec, "Parryable", PARRYABLE_COLOR)
-		EnemyAIServer.fireCombatFeedbackNearby(slamPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-			kind = "TelegraphCue", position = slamPos + Vector3.new(0, 3.0, 0), telegraphCue = "Parryable", color = PARRYABLE_COLOR,
-		})
+		local slamCue: TelegraphCue = if enemy.phase >= 2 then "Unblockable" else "Parryable"
+		local slamCol = if slamCue == "Unblockable" then CRIMSON_GUARD_BREAK_COLOR else AMBER_PARRY_COLOR
+		spawnTelegraphRing(slamPos, 14, tSec, slamCue, slamCol)
+		emitTelegraphCue(slamPos, slamPos - Vector3.new(0, 2.6, 0), 14, tSec, slamCue, "boss_bulwark_slam", if slamCue == "Unblockable" then dir else nil, slamCol)
 		task.wait(tSec)
 		if not enemy.alive or os.clock() < enemy.staggeredUntil then return end
 		if (slamPos - enemy.homePos).Magnitude <= 80 then
 			enemy.model:PivotTo(CFrame.lookAt(slamPos + Vector3.new(0, 3, 0), slamPos + dir + Vector3.new(0, 3, 0)))
 		end
-		applyEnemyStrike(enemy, slamPos, 14, enemy.attackDamage * 1.12, "Parryable")
+		applyEnemyStrike(enemy, slamPos, 14, enemy.attackDamage * 1.12, slamCue)
 	elseif fam == "SanguineVerdant" or pw == "Verdant Matron" or pw == "Thorn Penitent" then
 		triggerBossAnimClip(enemy, "boss_verdant_bloom")
-		-- Crimson Briar Snare (outer ring followed by inner ring; un-dodged hits heal Boss 4%)
+		-- Crimson Briar Snare (outer ParryWindow AmberRing -> delayed inner GuardBreak CrimsonWedge)
 		local lockedPos = targetPos
-		spawnTelegraphRing(lockedPos, 15, tSec, "Parryable", Color3.fromRGB(178, 72, 108))
-		EnemyAIServer.fireCombatFeedbackNearby(lockedPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-			kind = "TelegraphCue", position = lockedPos + Vector3.new(0, 2.5, 0), telegraphCue = "Parryable", color = Color3.fromRGB(178, 72, 108),
-		})
+		spawnTelegraphRing(lockedPos, 15, tSec, "Parryable", AMBER_PARRY_COLOR)
+		emitTelegraphCue(lockedPos, lockedPos - Vector3.new(0, 2.6, 0), 15, tSec, "Parryable", "boss_verdant_bloom", nil, AMBER_PARRY_COLOR)
 		task.wait(tSec)
 		if not enemy.alive or os.clock() < enemy.staggeredUntil then return end
 		applyEnemyStrike(enemy, lockedPos, 15, enemy.attackDamage * 0.8, "Parryable")
+		spawnTelegraphRing(lockedPos, 9, 0.45, "Unblockable", CRIMSON_GUARD_BREAK_COLOR)
+		emitTelegraphCue(lockedPos, lockedPos - Vector3.new(0, 2.6, 0), 9, 0.45, "Unblockable", "boss_verdant_bloom", nil, CRIMSON_GUARD_BREAK_COLOR)
 		task.delay(0.45, function()
 			if enemy.alive and os.clock() >= enemy.staggeredUntil then
 				applyEnemyStrike(enemy, lockedPos, 9, enemy.attackDamage * 0.75, "Unblockable")
@@ -848,12 +956,11 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 		end)
 	elseif fam == "Psionic" or pw == "Ivory Scholar" or pw == "Star Magistrate" or pw == "Arcane Hermit" or pw == "Law Arbiter" then
 		triggerBossAnimClip(enemy, "boss_psionic_verdict")
-		-- Astrolabe Beam Cross (perpendicular lines centered on target)
+		-- Astrolabe Beam Cross (perpendicular unparryable Crimson Directional Wedges)
 		spawnLineTelegraph(targetPos - dir * 18, dir, 6.5, 36, tSec, "Unblockable")
 		spawnLineTelegraph(targetPos - right * 18, right, 6.5, 36, tSec, "Unblockable")
-		EnemyAIServer.fireCombatFeedbackNearby(targetPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-			kind = "TelegraphCue", position = targetPos + Vector3.new(0, 3.0, 0), telegraphCue = "Unblockable", color = UNBLOCKABLE_COLOR,
-		})
+		emitTelegraphCue(targetPos, targetPos - Vector3.new(0, 2.6, 0), 18, tSec, "Unblockable", "boss_psionic_verdict", dir, CRIMSON_GUARD_BREAK_COLOR)
+		emitTelegraphCue(targetPos, targetPos - Vector3.new(0, 2.6, 0), 18, tSec, "Unblockable", "boss_psionic_verdict", right, CRIMSON_GUARD_BREAK_COLOR)
 		task.wait(tSec)
 		if not enemy.alive or os.clock() < enemy.staggeredUntil then return end
 		applyEnemyStrike(enemy, targetPos, 9.5, enemy.attackDamage * 0.95, "Unblockable")
@@ -862,19 +969,17 @@ local function executePathwaySignature(enemy: EnemyInstance, targetRoot: BasePar
 		applyEnemyStrike(enemy, targetPos + right * 12, 7.5, enemy.attackDamage * 0.8, "Unblockable")
 		applyEnemyStrike(enemy, targetPos - right * 12, 7.5, enemy.attackDamage * 0.8, "Unblockable")
 	else
-		-- Default fallback: Astral Volley Fan
+		-- Default fallback: Astral Volley Fan (Amber Border Rings)
 		for i = -1, 1 do
 			local pt = targetPos + right * (i * 9)
-			spawnTelegraphRing(pt, 8.5, tSec, "Parryable", sigColor)
+			spawnTelegraphRing(pt, 8.5, tSec, "Parryable", AMBER_PARRY_COLOR)
+			emitTelegraphCue(startPos, pt - Vector3.new(0, 2.6, 0), 8.5, tSec, "Parryable", nil, nil, AMBER_PARRY_COLOR)
 			task.delay(tSec + (i + 1) * 0.14, function()
 				if enemy.alive and os.clock() >= enemy.staggeredUntil then
 					applyEnemyStrike(enemy, pt, 8.5, enemy.attackDamage * 0.82, "Parryable")
 				end
 			end)
 		end
-		EnemyAIServer.fireCombatFeedbackNearby(targetPos, CombatConfig.SPATIAL_VFX_RADIUS, {
-			kind = "TelegraphCue", position = startPos + Vector3.new(0, 4.5, 0), telegraphCue = "Parryable", color = sigColor,
-		})
 		task.wait(tSec)
 	end
 end
@@ -1048,16 +1153,21 @@ local function runLoop(enemy: EnemyInstance)
 						elseif pattern == "PathwaySignature" then
 							executePathwaySignature(enemy, targetRoot)
 						else
-							-- RadialBurst: Parryable in P1, Unblockable in P2
+							-- RadialBurst: Parryable AmberRing in P1, Unblockable CrimsonWedge in P2
 							local cue: TelegraphCue = if enemy.phase >= 2 then "Unblockable" else "Parryable"
 							local strikePos = enemy.root.Position
-							spawnTelegraphRing(strikePos, enemy.attackRadius, enemy.telegraphDuration, cue)
-							EnemyAIServer.fireCombatFeedbackNearby(strikePos, CombatConfig.SPATIAL_VFX_RADIUS, {
-								kind = "TelegraphCue",
-								position = strikePos + Vector3.new(0, 4.5, 0),
-								telegraphCue = cue,
-								color = if cue == "Unblockable" then UNBLOCKABLE_COLOR else PARRYABLE_COLOR,
-							})
+							local cueColor = if cue == "Unblockable" then CRIMSON_GUARD_BREAK_COLOR else AMBER_PARRY_COLOR
+							spawnTelegraphRing(strikePos, enemy.attackRadius, enemy.telegraphDuration, cue, cueColor)
+							emitTelegraphCue(
+								strikePos,
+								strikePos - Vector3.new(0, 2.6, 0),
+								enemy.attackRadius,
+								enemy.telegraphDuration,
+								cue,
+								if cue == "Unblockable" then "boss_bulwark_slam" else "boss_umbral_sweep",
+								nil,
+								cueColor
+							)
 							task.wait(enemy.telegraphDuration)
 							if enemy.alive and os.clock() >= enemy.staggeredUntil then
 								applyEnemyStrike(enemy, strikePos, enemy.attackRadius, enemy.attackDamage, cue)

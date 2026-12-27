@@ -613,6 +613,91 @@ def check_dev_soak_tools(dr: DiagnosticRunner) -> None:
         else f"mounted_dev={mounted_dev}, prod_leaks={prod_leaks}",
     )
 
+    # Verify upgraded 9-check StudioSoakRunner & StudioSoakHUD coverage
+    runner_txt = (dev_tools_dir / "StudioSoakRunner.server.luau").read_text(encoding="utf-8")
+    hud_txt = (dev_tools_dir / "StudioSoakHUD.client.luau").read_text(encoding="utf-8")
+    expected_check_ids = (
+        "wave2_ui_surfaces",
+        "boss_telegraphs",
+        "beast_morph_retargets",
+        "boot_watchdog",
+    )
+    missing_ids = [cid for cid in expected_check_ids if cid not in runner_txt or cid not in hud_txt]
+    dr.check(
+        "TOTAL_CHECKS = 9" in runner_txt and len(missing_ids) == 0,
+        "Dev soak runner & HUD cover all 9 checks (incl. Wave-2/3)",
+        "TOTAL_CHECKS=9 with T25-T28, telegraphs, 21-beast retargets & boot watchdog"
+        if ("TOTAL_CHECKS = 9" in runner_txt and not missing_ids)
+        else f"missing_ids={missing_ids}",
+    )
+
+    # T25-T28 Wave-2 UI surface readiness (server backends + client widgets)
+    t25_t28_ok = (
+        "SparringAndPresetsService" in runner_txt
+        and "NavalCargoAndScrollService" in runner_txt
+        and "HerbPodAndAwakeningService" in runner_txt
+        and "SparringRingChallengeAndDuelHUD" in runner_txt
+        and "BuildPresetsQuickSwapStrip" in runner_txt
+        and "HarborCargoAndRiddleScrollHUD" in runner_txt
+        and "MoveAwakeningTrialAndHeldPodPrompt" in runner_txt
+        and (SRC_CLIENT / "HeldHerbPodController.client.luau").exists()
+        and (SRC_CLIENT / "WorldPulseWidget.luau").exists()
+    )
+    dr.check(
+        t25_t28_ok,
+        "T25-T28 Wave-2 UI surface readiness",
+        "Sparring/Presets/Cargo/Awakening backends & client widgets wired into soak check",
+    )
+
+    # Boss matte Amber (ParryWindow) / Crimson (GuardBreak) ground telegraph cues
+    eai_txt = (SRC_SERVER / "EnemyAIServer.luau").read_text(encoding="utf-8")
+    vfx_txt = (SRC_CLIENT / "VfxController.luau").read_text(encoding="utf-8")
+    telegraph_ok = (
+        "AmberRing" in eai_txt
+        and "CrimsonWedge" in eai_txt
+        and "ParryWindow" in eai_txt
+        and "GuardBreak" in eai_txt
+        and "AmberRing" in vfx_txt
+        and "CrimsonWedge" in vfx_txt
+        and "renderGroundTelegraph" in vfx_txt
+        and "AmberRing" in runner_txt
+        and "CrimsonWedge" in runner_txt
+    )
+    dr.check(
+        telegraph_ok,
+        "Boss matte Amber (ParryWindow) / Crimson (GuardBreak) telegraphs",
+        "EnemyAIServer + VfxController + StudioSoakRunner wired with matte AmberRing/CrimsonWedge cues",
+    )
+
+    # 21-Beast morph joint & HipHeight retarget verification
+    beast_txt = (SRC_SERVER / "BeastRigBuilder.luau").read_text(encoding="utf-8")
+    anim_txt = (SRC_CLIENT / "AnimationController.luau").read_text(encoding="utf-8")
+    beast_ok = (
+        "function BeastRigBuilder.verifyAllMorphJointRetargets" in beast_txt
+        and "function AnimationController.verifyBeastClipBindings" in anim_txt
+        and "verifyAllMorphJointRetargets" in runner_txt
+        and "verifyBeastClipBindings" in hud_txt
+    )
+    dr.check(
+        beast_ok,
+        "21-Beast morph joint & HipHeight retarget verification",
+        "BeastRigBuilder.verifyAllMorphJointRetargets + AnimationController.verifyBeastClipBindings wired",
+    )
+
+    # BootScreen 4.5s PreloadAsync watchdog presence
+    boot_txt = (SRC_REP_FIRST / "BootScreen.client.luau").read_text(encoding="utf-8")
+    boot_wd_ok = (
+        re.search(r"PRELOAD_TIMEOUT_SEC\s*=\s*4\.5\b", boot_txt) is not None
+        and "task.delay(PRELOAD_TIMEOUT_SEC" in boot_txt
+        and "PreloadAsync" in boot_txt
+        and "boot_watchdog" in runner_txt
+    )
+    dr.check(
+        boot_wd_ok,
+        "BootScreen 4.5s PreloadAsync timeout watchdog",
+        "PRELOAD_TIMEOUT_SEC = 4.5 + task.delay watchdog verified in BootScreen.client.luau",
+    )
+
 
 def main() -> int:
     print("=" * 72)

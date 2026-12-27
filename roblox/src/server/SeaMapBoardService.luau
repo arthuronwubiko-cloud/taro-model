@@ -273,11 +273,16 @@ local function buildSurfaceChartGui(displayFace: BasePart, def: BoardDefinition)
 	sub.TextColor3 = Color3.fromRGB(72, 52, 32)
 	sub.TextStrokeTransparency = 1
 	sub.Text = "PRESS [E / Y] TO INSPECT & PIN SAILING BEACON"
+	sub:SetAttribute("LodRole", "secondary")
 	sub.Parent = bg
 
 	sg:SetAttribute("BoardId", def.boardId)
 	sg:SetAttribute("SeaId", def.seaId)
 	sg:SetAttribute("IslandId", def.islandId)
+	sg:SetAttribute("LODNearDistance", 42)
+	sg:SetAttribute("LODCompactDeclutter", true)
+	sg:SetAttribute("SurfaceWidthStuds", 16)
+	sg:SetAttribute("SurfaceHeightStuds", 10)
 	return sg
 end
 

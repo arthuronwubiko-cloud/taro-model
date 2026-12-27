@@ -66,5 +66,7 @@ jobs:
           python3 --version
           ls -la "$LUAU_BIN" "$LUAU_COMPILE_BIN"
 
-      - name: Run full Roblox verification suite
+      - name: Run full Roblox verification suite (sharded E2E)
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
         run: python3 roblox/tests/run_all_tests.py

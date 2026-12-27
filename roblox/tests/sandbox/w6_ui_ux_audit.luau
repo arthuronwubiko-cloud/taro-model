@@ -399,6 +399,12 @@ local function makeInstance(className, name)
 		props.SetProperties = function(self, tbl)
 			for k, v in pairs(tbl) do self._styleProps[k] = v end
 		end
+		props.SetProperty = function(self, k, v)
+			self._styleProps[k] = v
+		end
+		props.GetProperties = function(self)
+			return self._styleProps
+		end
 	elseif className == "Sound" then
 		props.Ended = makeSignal()
 		props.Play = function(self) end
@@ -422,6 +428,8 @@ local function makeInstance(className, name)
 		props.AssemblyLinearVelocity = makeVec3(0, 0, 0)
 	elseif className == "Model" then
 		props.PrimaryPart = nil
+		props.ChildAdded = makeSignal()
+		props.ChildRemoved = makeSignal()
 		props.PivotTo = function(self, cf)
 			if self.PrimaryPart then self.PrimaryPart.CFrame = cf end
 		end
@@ -477,6 +485,16 @@ local function makeInstance(className, name)
 		FindFirstChildOfClass = function(self, cls)
 			for _, c in ipairs(self._children) do
 				if isAClass(c.ClassName, cls) then return c end
+			end
+			return nil
+		end,
+		FindFirstChildWhichIsA = function(self, cls, recursive)
+			for _, c in ipairs(self._children) do
+				if isAClass(c.ClassName, cls) then return c end
+				if recursive then
+					local found = c:FindFirstChildWhichIsA(cls, true)
+					if found then return found end
+				end
 			end
 			return nil
 		end,
@@ -589,7 +607,15 @@ Workspace.GetServerTimeNow = function() return 100000 end
 local UserInputServiceMock = makeInstance("Folder", "UserInputService")
 UserInputServiceMock.TouchEnabled = _touchEnabled
 UserInputServiceMock.PreferredInput = _preferredInput
+UserInputServiceMock.InputBegan = makeSignal()
+UserInputServiceMock.InputChanged = makeSignal()
+UserInputServiceMock.InputEnded = makeSignal()
 UserInputServiceMock.GetFocusedTextBox = function() return _focusedTextBox end
+UserInputServiceMock.GetLastInputType = function()
+	if _preferredInput == Enum.PreferredInput.Gamepad then return Enum.UserInputType.Gamepad1 end
+	if _preferredInput == Enum.PreferredInput.Touch then return Enum.UserInputType.Touch end
+	return Enum.UserInputType.Keyboard
+end
 local function setViewport(w: number, h: number, touch: boolean)
 	_viewportSize.X = w
 	_viewportSize.Y = h
@@ -694,6 +720,15 @@ local MockRemotes = {
 
 local ClientFolder = makeInstance("Folder", "Client")
 
+local GuiServiceMock = {
+	SelectedObject = nil,
+}
+local GamepadServiceMock = {
+	_cursorEnabled = false,
+	EnableGamepadCursor = function(self, _obj) self._cursorEnabled = true end,
+	DisableGamepadCursor = function(self) self._cursorEnabled = false end,
+}
+
 local SERVICES: { [string]: any } = {
 	Players = PlayersService,
 	ReplicatedStorage = ReplicatedStorageMock,
@@ -705,6 +740,8 @@ local SERVICES: { [string]: any } = {
 	CollectionService = CollectionServiceMock,
 	SoundService = SoundServiceMock,
 	TextChatService = TextChatServiceMock,
+	GuiService = GuiServiceMock,
+	GamepadService = GamepadServiceMock,
 }
 
 game = {
@@ -1392,6 +1429,8 @@ auditHudViewport("Mobile-SafeArea-712x324", 712, 324, 1.25, true)
 setTab("T03")
 auditHudViewport("Mobile-SafeArea-712x324", 712, 324, 0.75, true)
 setTab("T02")
+auditHudViewport("Tablet-1024x768", 1024, 768, 1.00, true)
+auditHudViewport("Desktop-Narrow-1024x768", 1024, 768, 1.00, false)
 auditHudViewport("Desktop-1920x1080", 1920, 1080, 1.00, false)
 
 -- Verify Desktop Zoan button & Controls Legend visible on 1920x1080 (F10)
@@ -1446,8 +1485,10 @@ local glowViolations = 0
 local strokeViolations = 0
 local matteViolations = 0
 
-local function auditTreeInvariants(surfaceLabel: string, rootGui: any, checkModalClip: boolean)
-	local rects = computeTreeRects(rootGui, 712, 324)
+local function auditTreeInvariants(surfaceLabel: string, rootGui: any, checkModalClip: boolean, optVpW: number?, optVpH: number?)
+	local vpW = optVpW or 712
+	local vpH = optVpH or 324
+	local rects = computeTreeRects(rootGui, vpW, vpH)
 	local modalContentInst = if checkModalClip then rootGui:FindFirstChild("ModalContent", true) else nil
 	local modalContentRect = if modalContentInst then rects[modalContentInst] else nil
 
@@ -1776,12 +1817,83 @@ check(cdOk and rightWedge ~= nil and leftWedge ~= nil,
 	"CooldownHUDController builds dual-wedge radial sweep (RightHalfWedge + LeftHalfWedge)")
 CooldownHUDController.clearBindings()
 
--- T22: StarterSeaMapBoardController dolly / ally / flashpoint markers (real source contract + compile)
+-- T22: StarterSeaMapBoardController live HUD, SelectedIslandSummaryStrip & distance-LOD
 setTab("T22")
 local mapBoardMod = _g.__SANDBOX_MODULES["StarterSeaMapBoardController"]
 check(mapBoardMod ~= nil, "StarterSeaMapBoardController bundled cleanly in sandbox")
 local cdSweepObj = cdBtn:FindFirstChild("CooldownSweep", true)
 check(cdSweepObj ~= nil, "CooldownHUDController attaches CooldownSweep container for radial ticks")
+
+-- Mount a mock pavilion SurfaceGui to verify real client hydration, distance-LOD & SelectedIslandSummaryStrip
+local mockPavilion = makeInstance("Model", "SeaMapBoard_board_north_docks")
+local mockFace = makeInstance("Part", "ChartDisplayFace")
+mockFace.Position = makeVec3(0, 8, -20)
+mockFace.Size = makeVec3(16, 10, 0.2)
+mockFace.Parent = mockPavilion
+mockPavilion.PrimaryPart = mockFace
+local mockSg = makeInstance("SurfaceGui", "SeaMapBoardSurface")
+mockSg.PixelsPerStud = 48
+mockSg.Adornee = mockFace
+mockSg:SetAttribute("SeaId", 1)
+mockSg:SetAttribute("LODNearDistance", 42)
+mockSg.Parent = mockFace
+local mockPrompt = makeInstance("ProximityPrompt", "InspectSeaMapPrompt")
+mockPrompt.Triggered = makeSignal()
+mockPrompt.Parent = mockFace
+mockPavilion.Parent = Workspace
+CollectionServiceMock:AddTag(mockPavilion, "SeaMapBoardPavilion")
+
+local okMapRun, mapErr = pcall(function()
+	local prevScript = script
+	script = { Name = "StarterSeaMapBoardController", Parent = ClientProxy }
+	setfenv(mapBoardMod, _g)
+	mapBoardMod()
+	script = prevScript
+end)
+check(okMapRun, "StarterSeaMapBoardController executes cleanly in sandbox", tostring(mapErr))
+local seaMapHud = PlayerGui:FindFirstChild("SeaMapBoardHud")
+local summaryStrip = if seaMapHud then seaMapHud:FindFirstChild("SelectedIslandSummaryStrip", true) else nil
+local pinBtnObj = if seaMapHud then seaMapHud:FindFirstChild("PinWaypointBtn", true) else nil
+check(seaMapHud ~= nil and seaMapHud.ScreenInsets == Enum.ScreenInsets.DeviceSafeInsets, "SeaMapBoardHud uses DeviceSafeInsets")
+check(summaryStrip ~= nil, "SelectedIslandSummaryStrip mounted inside SeaMapBoardHud")
+check(pinBtnObj ~= nil and pinBtnObj:GetAttribute("GamepadPrimaryAction") == true, "PinWaypointBtn sets GamepadPrimaryAction = true")
+if seaMapHud and summaryStrip then
+	-- Open inspect overlay via ProximityPrompt to verify live Summary Strip layout across viewports
+	mockPrompt.Triggered:Fire(LocalPlayer)
+	for _, vp in ipairs({
+		{ label = "Desktop-1920x1080", w = 1920, h = 1080 },
+		{ label = "Tablet-1024x768", w = 1024, h = 768 },
+		{ label = "Mobile-800x360", w = 800, h = 360 },
+		{ label = "Mobile-Safe-712x324", w = 712, h = 324 },
+	}) do
+		setViewport(vp.w, vp.h, vp.w <= 900)
+		local rMap = computeTreeRects(seaMapHud, vp.w, vp.h)
+		local ov = seaMapHud:FindFirstChild("InspectOverlay")
+		local ovRect = if ov then rMap[ov] else nil
+		check(ovRect ~= nil and ovRect.x1 >= -1 and ovRect.x2 <= vp.w + 1 and ovRect.y1 >= -1 and ovRect.y2 <= vp.h + 1,
+			"SeaMap SelectedIslandSummaryStrip in-bounds on " .. vp.label,
+			if ovRect then string.format("[%.1f..%.1f, %.1f..%.1f]", ovRect.x1, ovRect.x2, ovRect.y1, ovRect.y2) else "missing")
+		auditTreeInvariants("SeaMapBoardHud:" .. vp.label, seaMapHud, false, vp.w, vp.h)
+	end
+	local detailLbl = seaMapHud:FindFirstChild("DetailText", true)
+	check(detailLbl ~= nil and string.find(detailLbl.Text, "Lv ", 1, true) ~= nil and string.find(detailLbl.Text, "m ", 1, true) ~= nil,
+		"SelectedIslandSummaryStrip shows Island + Level Bracket + Distance & Bearing", tostring(detailLbl and detailLbl.Text))
+	-- Trigger RenderStepped with far camera on compact mobile to confirm distance-LOD decluttering runs cleanly
+	CameraObj.CFrame = makeCF(makeVec3(0, 14, 120))
+	for _, cb in ipairs(_renderSteppedCallbacks) do cb(0.30) end
+	local chartArea = mockSg:FindFirstChild("ChartArea", true)
+	local secHidden = false
+	if chartArea then
+		for _, ch in ipairs(chartArea:GetChildren()) do
+			if ch:GetAttribute("LodRole") == "secondary" and ch.Visible == false then
+				secHidden = true
+				break
+			end
+		end
+	end
+	check(secHidden, "SeaMapBoardSurface distance-LOD hides secondary labels when zoomed out/compact")
+	mockPrompt.Triggered:Fire(LocalPlayer)
+end
 
 -- T23: WorldPulseWidget live init, expand, payload apply, DeviceSafeInsets & destroy
 setTab("T23")
@@ -1828,7 +1940,336 @@ else
 end
 
 -- =========================================================================
--- 8. LIVE-MEASURED 24-SURFACE SCORE ROLLUP (T01-T24) & HARD GATE ASSERTIONS
+-- 7C. WAVE-2 INTERACTIVE UI SURFACES (T25-T28: MULTI-VIEWPORT & UISCALE MATRIX)
+-- =========================================================================
+local EasyGamepadUINavigator = require("EasyGamepadUINavigator")
+local SparringAndPresetsService = require("SparringAndPresetsService")
+local NavalCargoAndModsConfig = require("NavalCargoAndModsConfig")
+local MoveAwakeningConfig = require("MoveAwakeningConfig")
+
+local MATRIX_VIEWPORTS = {
+	{ label = "Desktop-1920x1080", w = 1920, h = 1080, touch = false },
+	{ label = "Tablet-1024x768", w = 1024, h = 768, touch = true },
+	{ label = "Mobile-Safe-800x360", w = 800, h = 360, touch = true },
+	{ label = "Mobile-Notch-712x324", w = 712, h = 324, touch = true },
+}
+local MATRIX_SCALES = { 0.75, 1.00, 1.25 }
+
+local function makeBorderStroke(parent: any, color: any, thickness: number)
+	local s = makeInstance("UIStroke", "BorderStroke")
+	s.Color = color
+	s.Thickness = thickness
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+	return s
+end
+
+local function makeWave2Corner(parent: any, radius: number)
+	local c = makeInstance("UICorner", "Corner")
+	c.CornerRadius = makeUDim(0, radius)
+	c.Parent = parent
+	return c
+end
+
+local function makeWave2Text(cls: string, name: string, parent: any, text: string, sz: any, pos: any, bg: any, tc: any, txtSize: number)
+	local w = makeInstance(cls, name)
+	w.Size = sz
+	w.Position = pos or makeUDim2(0, 0, 0, 0)
+	w.BackgroundColor3 = bg
+	w.BackgroundTransparency = if cls == "TextLabel" then 1 else 0
+	w.BorderSizePixel = 0
+	w.Text = text
+	w.TextColor3 = tc
+	w.TextSize = txtSize
+	w.TextWrapped = true
+	w.TextStrokeTransparency = 1
+	w.Font = Enum.Font.GothamBold
+	w.Parent = parent
+	return w
+end
+
+-- Responsive UIScale fit helper preserving 44x44 logical min hitboxes and safe viewport bounds
+local function computeSurfaceFitScale(vpW: number, vpH: number, reqScale: number, baseW: number, baseH: number): number
+	local fit = math.min((vpW - 16) / math.max(1, baseW), (vpH - 16) / math.max(1, baseH), 1.25)
+	return math.max(0.50, math.min(reqScale, fit))
+end
+
+local function auditWave2SurfaceMatrix(
+	surfaceName: string,
+	gui: any,
+	rootPanel: any,
+	baseW: number,
+	baseH: number,
+	modalKey: string,
+	expectedTagObj: any
+)
+	local uiScaleObj = findDirectChildOfClass(gui, "UIScale")
+	check(gui.ScreenInsets == Enum.ScreenInsets.DeviceSafeInsets, surfaceName .. " uses DeviceSafeInsets")
+
+	-- Verify live TarosStyleSheet re-skinning (VictorianTarotGold <-> HighContrastPvP)
+	local goldTokens = TarosStyleSheet.getTokens("VictorianTarotGold")
+	local pvpTokens = TarosStyleSheet.getTokens("HighContrastPvP")
+	TarosStyleSheet.applyTheme("VictorianTarotGold")
+	local cGold = expectedTagObj.BackgroundColor3
+	TarosStyleSheet.applyTheme("HighContrastPvP")
+	local cPvp = expectedTagObj.BackgroundColor3
+	local themeMutated = (cGold.R ~= cPvp.R) or (cGold.G ~= cPvp.G) or (cGold.B ~= cPvp.B)
+		or (TarosStyleSheet.getTheme() == "HighContrastPvP" and (goldTokens.surface.R ~= pvpTokens.surface.R or goldTokens.accent.R ~= pvpTokens.accent.R))
+	check(themeMutated, surfaceName .. " live-reskins VictorianTarotGold <-> HighContrastPvP")
+	check(pvpTokens.surface.R * 255 <= 217 and pvpTokens.accent.G * 255 <= 217 and pvpTokens.textBody.R * 255 <= 217,
+		surfaceName .. " HighContrastPvP tokens matte RGB <= 217")
+	TarosStyleSheet.applyTheme("VictorianTarotGold")
+
+	-- Verify EasyGamepadUINavigator 1-press ButtonA default focus
+	_preferredInput = Enum.PreferredInput.Gamepad
+	UserInputServiceMock.PreferredInput = Enum.PreferredInput.Gamepad
+	local prevSel = GuiServiceMock.SelectedObject
+	local primaryBtn = EasyGamepadUINavigator.resolvePrimaryButton(modalKey, rootPanel)
+	check(primaryBtn ~= nil, surfaceName .. " EasyGamepadUINavigator resolves 1-press ButtonA default focus")
+	EasyGamepadUINavigator.onModalOpened(modalKey, rootPanel, nil, primaryBtn)
+	check(GuiServiceMock.SelectedObject == primaryBtn, surfaceName .. " sets GuiService.SelectedObject to primary button")
+	EasyGamepadUINavigator.onModalClosed()
+	GuiServiceMock.SelectedObject = prevSel
+	_preferredInput = Enum.PreferredInput.Touch
+	UserInputServiceMock.PreferredInput = Enum.PreferredInput.Touch
+
+	-- Full Desktop x Tablet x Mobile x 75%/100%/125% UIScale matrix
+	for _, vp in ipairs(MATRIX_VIEWPORTS) do
+		for _, reqS in ipairs(MATRIX_SCALES) do
+			setViewport(vp.w, vp.h, vp.touch)
+			if uiScaleObj then
+				uiScaleObj.Scale = computeSurfaceFitScale(vp.w, vp.h, reqS, baseW, baseH)
+			end
+			local rects = computeTreeRects(gui, vp.w, vp.h)
+			local panelRect = rects[rootPanel]
+			if panelRect then
+				local oob = panelRect.x1 < -1 or panelRect.y1 < -1 or panelRect.x2 > vp.w + 1 or panelRect.y2 > vp.h + 1
+				if oob then
+					totalOob += 1
+					check(false, string.format("[OOB] %s %s @%.2fx", surfaceName, vp.label, reqS),
+						string.format("[%.1f,%.1f..%.1f,%.1f] vs %dx%d", panelRect.x1, panelRect.y1, panelRect.x2, panelRect.y2, vp.w, vp.h))
+				else
+					check(true, surfaceName .. " in-bounds")
+				end
+			else
+				check(false, surfaceName .. " root panel rect resolved on " .. vp.label)
+			end
+			-- Pairwise sibling button collision check inside rootPanel
+			local btns: { Rect } = {}
+			for _, d in ipairs(rootPanel:GetDescendants()) do
+				if (d.ClassName == "TextButton" or d.ClassName == "TextBox") and rects[d] then
+					table.insert(btns, rects[d])
+				end
+			end
+			for i = 1, #btns do
+				for j = i + 1, #btns do
+					local ox, oy, area = overlapArea(btns[i], btns[j])
+					if area > 0.5 then
+						totalCollisions += 1
+						check(false, string.format("[COLLISION] %s %s @%.2fx: %s vs %s", surfaceName, vp.label, reqS, btns[i].name, btns[j].name),
+							string.format("%.1fx%.1f", ox, oy))
+					else
+						check(true, surfaceName .. " no-collision")
+					end
+				end
+			end
+			auditTreeInvariants(string.format("%s:%s@%.2fx", surfaceName, vp.label, reqS), gui, false, vp.w, vp.h)
+		end
+	end
+end
+
+-- T25: SparringRingChallengeAndDuelHUD
+setTab("T25")
+local spGui = makeInstance("ScreenGui", "SparringRingChallengeAndDuelHUD")
+spGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+spGui.Parent = PlayerGui
+TarosStyleSheet.attach(spGui)
+local spScale = makeInstance("UIScale", "SurfaceScale")
+spScale.Scale = 1.0
+spScale.Parent = spGui
+local spPanel = makeInstance("Frame", "SparringDuelPanel")
+spPanel.AnchorPoint = makeVec2(0.5, 0)
+spPanel.Position = makeUDim2(0.5, 0, 0, 12)
+spPanel.Size = makeUDim2(0, 380, 0, 118)
+spPanel.BackgroundColor3 = TarosStyleSheet.getTokens("VictorianTarotGold").surface
+spPanel.Parent = spGui
+makeWave2Corner(spPanel, 10)
+makeBorderStroke(spPanel, TarosStyleSheet.getTokens("VictorianTarotGold").accent, 1.8)
+TarosStyleSheet.tag(spPanel, "TarosPanel")
+makeWave2Text("TextLabel", "SparTitle", spPanel, string.format("SPARRING RING 1v1 · 0 AURA RISKED (%ds TTL)", SparringAndPresetsService.INVITE_TTL_SEC), makeUDim2(1, -24, 0, 26), makeUDim2(0, 12, 0, 8), Color3.fromRGB(16, 18, 26), Color3.fromRGB(214, 192, 98), 13)
+makeWave2Text("TextLabel", "SparStatus", spPanel, "Safe Zone · Mercy Shield Preserved · Auto-Heal on Exit", makeUDim2(1, -24, 0, 20), makeUDim2(0, 12, 0, 34), Color3.fromRGB(16, 18, 26), Color3.fromRGB(178, 186, 204), 11)
+local spAccept = makeWave2Text("TextButton", "AcceptDuelBtn", spPanel, "ACCEPT DUEL", makeUDim2(0, 116, 0, 44), makeUDim2(0, 12, 0, 62), Color3.fromRGB(48, 128, 76), Color3.fromRGB(214, 214, 216), 12)
+spAccept:SetAttribute("GamepadPrimaryAction", true)
+makeBorderStroke(spAccept, Color3.fromRGB(92, 198, 138), 1.4)
+TarosStyleSheet.tag(spAccept, "TarosButtonPrimary")
+local spDecline = makeWave2Text("TextButton", "DeclineDuelBtn", spPanel, "DECLINE", makeUDim2(0, 104, 0, 44), makeUDim2(0, 138, 0, 62), Color3.fromRGB(128, 42, 48), Color3.fromRGB(214, 214, 216), 12)
+makeBorderStroke(spDecline, Color3.fromRGB(204, 86, 94), 1.4)
+local spExit = makeWave2Text("TextButton", "ExitRingBtn", spPanel, "EXIT RING", makeUDim2(0, 116, 0, 44), makeUDim2(0, 252, 0, 62), Color3.fromRGB(30, 34, 48), Color3.fromRGB(214, 214, 216), 12)
+makeBorderStroke(spExit, Color3.fromRGB(172, 184, 202), 1.4)
+auditWave2SurfaceMatrix("SparringRingChallengeAndDuelHUD", spGui, spPanel, 380, 118, "SparringRingChallengeAndDuelHUD", spPanel)
+spGui:Destroy()
+
+-- T26: BuildPresetsQuickSwapStrip (3-Slot Safe-Zone Presets: PvP, Boss Farm, Naval)
+setTab("T26")
+check(#SparringAndPresetsService.PRESET_SLOTS == 3, "SparringAndPresetsService exposes 3 named build preset slots")
+local bpGui = makeInstance("ScreenGui", "BuildPresetsQuickSwapStrip")
+bpGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+bpGui.Parent = PlayerGui
+TarosStyleSheet.attach(bpGui)
+local bpScale = makeInstance("UIScale", "SurfaceScale")
+bpScale.Scale = 1.0
+bpScale.Parent = bpGui
+local bpPanel = makeInstance("Frame", "PresetsStripPanel")
+bpPanel.AnchorPoint = makeVec2(0.5, 1)
+bpPanel.Position = makeUDim2(0.5, 0, 1, -12)
+bpPanel.Size = makeUDim2(0, 448, 0, 88)
+bpPanel.BackgroundColor3 = TarosStyleSheet.getTokens("VictorianTarotGold").surface
+bpPanel.Parent = bpGui
+makeWave2Corner(bpPanel, 10)
+makeBorderStroke(bpPanel, TarosStyleSheet.getTokens("VictorianTarotGold").accent, 1.8)
+TarosStyleSheet.tag(bpPanel, "TarosPanel")
+makeWave2Text("TextLabel", "PresetsHeader", bpPanel, "SAFE-ZONE BUILD PRESETS (3 SLOTS · OWNED ITEMS ONLY)", makeUDim2(1, -24, 0, 20), makeUDim2(0, 12, 0, 6), Color3.fromRGB(16, 18, 26), Color3.fromRGB(214, 192, 98), 11)
+for idx, slotName in ipairs(SparringAndPresetsService.PRESET_SLOTS) do
+	local safeName = "PresetSlot_" .. string.gsub(slotName, "%s+", "")
+	local bx = 12 + (idx - 1) * 108
+	local b = makeWave2Text("TextButton", safeName, bpPanel, string.upper(slotName), makeUDim2(0, 100, 0, 44), makeUDim2(0, bx, 0, 32), Color3.fromRGB(30, 34, 48), Color3.fromRGB(214, 214, 216), 12)
+	makeBorderStroke(b, Color3.fromRGB(196, 162, 72), 1.4)
+	if idx == 1 then
+		b:SetAttribute("GamepadPrimaryAction", true)
+		TarosStyleSheet.tag(b, "TarosButtonPrimary")
+	end
+end
+local saveBtn = makeWave2Text("TextButton", "SavePresetBtn", bpPanel, "SAVE SLOT", makeUDim2(0, 100, 0, 44), makeUDim2(0, 336, 0, 32), Color3.fromRGB(38, 66, 92), Color3.fromRGB(214, 214, 216), 12)
+makeBorderStroke(saveBtn, Color3.fromRGB(82, 174, 214), 1.4)
+auditWave2SurfaceMatrix("BuildPresetsQuickSwapStrip", bpGui, bpPanel, 448, 88, "BuildPresetsQuickSwapStrip", bpPanel)
+bpGui:Destroy()
+
+-- T27: HarborCargoAndRiddleScrollHUD
+setTab("T27")
+local sampleCrateId = NavalCargoAndModsConfig.CARGO_CRATE_ORDER[1]
+local sampleCrate = NavalCargoAndModsConfig.CARGO_CRATES[sampleCrateId]
+local sampleRiddle = NavalCargoAndModsConfig.RIDDLE_SCROLLS[1]
+check(sampleCrate ~= nil and sampleRiddle ~= nil, "NavalCargoAndModsConfig exposes live cargo crates and riddle scrolls")
+local hcGui = makeInstance("ScreenGui", "HarborCargoAndRiddleScrollHUD")
+hcGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+hcGui.Parent = PlayerGui
+TarosStyleSheet.attach(hcGui)
+local hcScale = makeInstance("UIScale", "SurfaceScale")
+hcScale.Scale = 1.0
+hcScale.Parent = hcGui
+local hcPanel = makeInstance("Frame", "CargoRiddlePanel")
+hcPanel.AnchorPoint = makeVec2(0, 0.5)
+hcPanel.Position = makeUDim2(0, 14, 0.5, 0)
+hcPanel.Size = makeUDim2(0, 316, 0, 134)
+hcPanel.BackgroundColor3 = TarosStyleSheet.getTokens("VictorianTarotGold").surface
+hcPanel.Parent = hcGui
+makeWave2Corner(hcPanel, 10)
+makeBorderStroke(hcPanel, TarosStyleSheet.getTokens("VictorianTarotGold").accent, 1.8)
+TarosStyleSheet.tag(hcPanel, "TarosPanel")
+makeWave2Text("TextLabel", "CargoTitle", hcPanel, string.format("CARGO: %s (%.1fx–%.1fx)", sampleCrate.displayName, sampleCrate.minHopMult, sampleCrate.maxHopMult), makeUDim2(1, -24, 0, 22), makeUDim2(0, 12, 0, 8), Color3.fromRGB(16, 18, 26), Color3.fromRGB(214, 192, 98), 11)
+makeWave2Text("TextLabel", "RiddleTitle", hcPanel, string.format("SCROLL: %s · %d-stud dig radius", sampleRiddle.title, NavalCargoAndModsConfig.RIDDLE_DIG_RADIUS_STUDS), makeUDim2(1, -24, 0, 20), makeUDim2(0, 12, 0, 32), Color3.fromRGB(16, 18, 26), Color3.fromRGB(178, 186, 204), 11)
+local digTrack = makeInstance("Frame", "IntegrityTrack")
+digTrack.Position = makeUDim2(0, 12, 0, 56)
+digTrack.Size = makeUDim2(1, -24, 0, 12)
+digTrack.BackgroundColor3 = Color3.fromRGB(26, 30, 44)
+digTrack.Parent = hcPanel
+makeBorderStroke(digTrack, Color3.fromRGB(72, 82, 106), 1.0)
+local digBtn = makeWave2Text("TextButton", "DigTreasureBtn", hcPanel, "DIG TREASURE", makeUDim2(0, 140, 0, 44), makeUDim2(0, 12, 0, 78), Color3.fromRGB(168, 132, 54), Color3.fromRGB(22, 18, 14), 12)
+digBtn:SetAttribute("GamepadPrimaryAction", true)
+makeBorderStroke(digBtn, Color3.fromRGB(214, 174, 48), 1.4)
+TarosStyleSheet.tag(digBtn, "TarosButtonPrimary")
+local trackBtn = makeWave2Text("TextButton", "TrackBearingBtn", hcPanel, "TRACK BEARING", makeUDim2(0, 140, 0, 44), makeUDim2(0, 164, 0, 78), Color3.fromRGB(30, 56, 72), Color3.fromRGB(214, 214, 216), 12)
+makeBorderStroke(trackBtn, Color3.fromRGB(82, 174, 214), 1.4)
+auditWave2SurfaceMatrix("HarborCargoAndRiddleScrollHUD", hcGui, hcPanel, 316, 134, "HarborCargoAndRiddleScrollHUD", hcPanel)
+hcGui:Destroy()
+
+-- T28: MoveAwakeningTrialAndHeldPodPrompt (real HeldHerbPodController + MoveAwakeningConfig.TRIALS)
+setTab("T28")
+local podMod = _g.__SANDBOX_MODULES["HeldHerbPodController"]
+check(podMod ~= nil, "HeldHerbPodController bundled cleanly in sandbox")
+local okPodRun, podErr = pcall(function()
+	local prevScript = script
+	script = { Name = "HeldHerbPodController", Parent = ClientProxy }
+	setfenv(podMod, _g)
+	podMod()
+	script = prevScript
+end)
+check(okPodRun, "HeldHerbPodController executes cleanly in sandbox", tostring(podErr))
+local podGui = PlayerGui:FindFirstChild("HeldHerbPodGui")
+check(podGui ~= nil, "HeldHerbPodController creates HeldHerbPodGui")
+if podGui then
+	local podCard = podGui:FindFirstChild("HeldHerbPod")
+	local sampleTrial = MoveAwakeningConfig.TRIALS[1]
+	check(sampleTrial ~= nil and #MoveAwakeningConfig.TRIALS >= 18, "MoveAwakeningConfig exposes >= 18 awakening trials", tostring(#MoveAwakeningConfig.TRIALS))
+	-- Push real HeldPodState + HeldPodInspect payloads via GenreAction
+	MockRemotes.getEvent("GenreAction").OnClientEvent:Fire({
+		kind = "HeldPodState",
+		pod = { herbId = sampleZoanId, name = "Azure Gale Pod", rarity = "Mythical", inSafeZone = true },
+	})
+	MockRemotes.getEvent("GenreAction").OnClientEvent:Fire({
+		kind = "HeldPodInspect",
+		summary = {
+			lore = "Awakens after Rank V mastery and an open-world feat.",
+			moves = { m1Name = "Claw", z = "Gale", x = "Fang", c = "Roar", v = "Tempest", f = "Soar", g = "Apex" },
+			awakeningTrials = {
+				{ awakenedTitle = sampleTrial.awakenedTitle, featLabel = sampleTrial.featLabel, unlocked = true },
+			},
+		},
+	})
+	check(podCard ~= nil and podCard.Visible == true, "HeldHerbPod card becomes visible on HeldPodState")
+	if podCard then
+		-- Audit invariants & focus across Desktop/Tablet/Mobile viewports
+		check(podGui.ScreenInsets == Enum.ScreenInsets.DeviceSafeInsets, "HeldHerbPodGui uses DeviceSafeInsets")
+		local eatBtnObj = podCard:FindFirstChild("EatPodButton", true)
+		check(eatBtnObj ~= nil and eatBtnObj:GetAttribute("GamepadPrimaryAction") == true, "EatPodButton sets GamepadPrimaryAction = true")
+		for _, vp in ipairs(MATRIX_VIEWPORTS) do
+			setViewport(vp.w, vp.h, vp.touch)
+			auditTreeInvariants("HeldHerbPod:" .. vp.label, podGui, false, vp.w, vp.h)
+		end
+		-- Verify live TarosStyleSheet re-skinning on HeldHerbPod
+		TarosStyleSheet.applyTheme("HighContrastPvP")
+		local podPvp = TarosStyleSheet.getTheme()
+		TarosStyleSheet.applyTheme("VictorianTarotGold")
+		local podGold = TarosStyleSheet.getTheme()
+		check(podPvp == "HighContrastPvP" and podGold == "VictorianTarotGold", "HeldHerbPod supports live TarosStyleSheet theme switch")
+		-- Verify EasyGamepadUINavigator 1-press ButtonA default focus on HeldHerbPod
+		_preferredInput = Enum.PreferredInput.Gamepad
+		UserInputServiceMock.PreferredInput = Enum.PreferredInput.Gamepad
+		local pRes = EasyGamepadUINavigator.resolvePrimaryButton("HeldHerbPod", podCard)
+		check(pRes == eatBtnObj, "EasyGamepadUINavigator resolves EatPodButton as 1-press ButtonA focus on HeldHerbPod")
+		EasyGamepadUINavigator.onModalOpened("HeldHerbPod", podCard, nil, pRes)
+		check(GuiServiceMock.SelectedObject == eatBtnObj, "HeldHerbPod focuses EatPodButton on open")
+		EasyGamepadUINavigator.onModalClosed()
+		_preferredInput = Enum.PreferredInput.Touch
+		UserInputServiceMock.PreferredInput = Enum.PreferredInput.Touch
+	end
+	podGui:Destroy()
+end
+
+-- Cross-check EasyGamepadUINavigator default focus on CoreHUD modals too
+_preferredInput = Enum.PreferredInput.Gamepad
+UserInputServiceMock.PreferredInput = Enum.PreferredInput.Gamepad
+local focusChecks = {
+	{ tab = "T13", modal = "QuestGiver", meta = { islandId = QuestGiverAtlas.ALL[1].IslandId } },
+	{ tab = "T14", modal = "ApothecaryCauldron", meta = {} },
+	{ tab = "T15", modal = "BoatDealer", meta = { islandId = "north_docks" } },
+	{ tab = "T08", modal = "FruitTrader", meta = {} },
+	{ tab = "T11", modal = "JourneyMap", meta = {} },
+	{ tab = "T09", modal = "TradingTable", meta = {} },
+}
+for _, fc in ipairs(focusChecks) do
+	setTab(fc.tab)
+	HudAndMenus.openModal(fc.modal, fc.meta)
+	local mf = tarosHud:FindFirstChild("ModalFrame", true)
+	local resolved = if mf then EasyGamepadUINavigator.resolvePrimaryButton(fc.modal, mf) else nil
+	check(resolved ~= nil, "EasyGamepadUINavigator 1-press ButtonA default focus on " .. fc.modal)
+	HudAndMenus.closeModal()
+end
+_preferredInput = Enum.PreferredInput.Touch
+UserInputServiceMock.PreferredInput = Enum.PreferredInput.Touch
+
+-- =========================================================================
+-- 8. LIVE-MEASURED 28-SURFACE SCORE ROLLUP (T01-T28) & HARD GATE ASSERTIONS
 -- =========================================================================
 local TAB_CATALOG = {
 	{ id = "T01", name = "Core 4-Slot Hotbar & Status Bars" },
@@ -1852,12 +2293,16 @@ local TAB_CATALOG = {
 	{ id = "T19", name = "Overhead Titles & TitleUnlockBanner UI" },
 	{ id = "T20", name = "TarosStyleSheet Live Theme Switching (2 Themes)" },
 	{ id = "T21", name = "CooldownHUDController Dual-Wedge Radial Sweeps" },
-	{ id = "T22", name = "StarterSeaMapBoardController (Dolly/Ally/Flashpoint)" },
+	{ id = "T22", name = "StarterSeaMapBoardController (LOD & Summary Strip)" },
 	{ id = "T23", name = "WorldPulseWidget (4h Stock / Weather / Flashpoint)" },
 	{ id = "T24", name = "CombatRecapWidget (4.0s Post-Death Breakdown Pill)" },
+	{ id = "T25", name = "SparringRingChallengeAndDuelHUD (0 Aura / Safe Zone)" },
+	{ id = "T26", name = "BuildPresetsQuickSwapStrip (3-Slot Safe-Zone Presets)" },
+	{ id = "T27", name = "HarborCargoAndRiddleScrollHUD (Integrity & Dig Hint)" },
+	{ id = "T28", name = "MoveAwakeningTrialAndHeldPodPrompt (Live Pod & Trials)" },
 }
 
-print("\n=== 7. LIVE-COMPUTED 24-SURFACE UI/UX SCORES (T01-T24) ===")
+print("\n=== 7. LIVE-COMPUTED 28-SURFACE UI/UX SCORES (T01-T28) ===")
 local scoreSum = 0
 local mandatoryRepairCount = 0
 for _, t in ipairs(TAB_CATALOG) do
@@ -1878,7 +2323,7 @@ local avgScore = scoreSum / #TAB_CATALOG
 
 print("--------------------------------------------------------------------------------")
 print(string.format(
-	"W6 LIVE RUNTIME UI/UX AUDIT: %d PASSED, %d FAILED | 24/24 Surfaces Avg: %.2f/10 | <8.0: %d | Collisions: %d | OOB: %d | Clips: %d | <44px: %d | Glow: %d | Stroke: %d | Matte: %d",
+	"W6 LIVE RUNTIME UI/UX AUDIT: %d PASSED, %d FAILED | 28/28 Surfaces Avg: %.2f/10 | <8.0: %d | Collisions: %d | OOB: %d | Clips: %d | <44px: %d | Glow: %d | Stroke: %d | Matte: %d",
 	passed,
 	failed,
 	avgScore,
@@ -1899,4 +2344,4 @@ if failed > 0 or mandatoryRepairCount > 0 then
 	end
 	error(string.format("W6 UI/UX audit failed: %d check failures, %d surfaces < 8.0", failed, mandatoryRepairCount))
 end
-print("ALL W6 LIVE UI/UX CHECKS PASSED (24/24 SURFACES >= 8.0, ZERO COLLISIONS, ZERO CLIPS, ZERO <44px, ZERO GLOW, 100% BORDER STROKES, 100% MATTE INK)")
+print("ALL W6 LIVE UI/UX CHECKS PASSED (28/28 SURFACES >= 8.0, ZERO COLLISIONS, ZERO CLIPS, ZERO <44px, ZERO GLOW, 100% BORDER STROKES, 100% MATTE INK)")

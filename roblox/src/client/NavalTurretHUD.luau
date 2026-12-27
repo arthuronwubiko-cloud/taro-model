@@ -175,7 +175,17 @@ local function isCompactViewport(): boolean
 		end
 	end)
 	if prefKnown then
-		return prefTouch
+		if prefTouch then
+			return true
+		end
+		local cam = Workspace.CurrentCamera
+		if cam then
+			local vp = cam.ViewportSize
+			if vp.X <= 960 or vp.Y <= 520 then
+				return true
+			end
+		end
+		return false
 	end
 	if UserInputService.TouchEnabled then
 		return true
@@ -193,10 +203,18 @@ end
 local function applyHelmLayout()
 	local pf = panelFrame
 	if not pf then return end
+	local cam = Workspace.CurrentCamera
+	local vpW = if cam then cam.ViewportSize.X else 1920
 	local compact = isCompactViewport()
-	if compact then
-		pf.AnchorPoint = Vector2.new(1, 0)
-		pf.Position = UDim2.new(1, -4, 0, 50)
+	local narrowDesktop = (not compact) and (vpW < 1200)
+	if compact or narrowDesktop then
+		if narrowDesktop then
+			pf.AnchorPoint = Vector2.new(1, 1)
+			pf.Position = UDim2.new(1, -14, 1, -14)
+		else
+			pf.AnchorPoint = Vector2.new(1, 0)
+			pf.Position = UDim2.new(1, -4, 0, 50)
+		end
 		pf.Size = UDim2.fromOffset(192, 92)
 		if shipNameLbl then
 			shipNameLbl.Position = UDim2.fromOffset(6, 2)

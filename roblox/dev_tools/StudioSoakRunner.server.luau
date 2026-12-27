@@ -17,7 +17,7 @@ if not RunService:IsStudio() or Workspace:GetAttribute("DevTestingMode") ~= true
 end
 
 local REMOTE_NAME = "TarosDevSoakRemote"
-local TOTAL_CHECKS = 5
+local TOTAL_CHECKS = 9
 local MAX_SAMPLES = 5
 
 type CheckResult = {
@@ -46,6 +46,13 @@ type ClientSnapshot = {
 	clientBadTextStroke: number?,
 	clientBadStrokeSamples: { string }?,
 	hasThermalGovernor: boolean?,
+	hasVfxTelegraphs: boolean?,
+	vfxAmberMatteOk: boolean?,
+	vfxCrimsonMatteOk: boolean?,
+	beastClipPassed: number?,
+	beastClipTotal: number?,
+	hasBootScreen: boolean?,
+	wave2ClientCount: number?,
 }
 
 local remoteInst = ReplicatedStorage:FindFirstChild(REMOTE_NAME)
@@ -722,6 +729,165 @@ local function runCheck5Wave2Smoke(serverFolder: Instance?): CheckResult
 	}
 end
 
+-- Check 6: T25-T28 Wave-2 UI Surface Readiness
+local function runCheck6Wave2UiSurfaces(serverFolder: Instance?, clientSnap: ClientSnapshot): CheckResult
+	local t0 = os.clock()
+	local issues: { string } = {}
+	local metrics: { [string]: any } = {}
+	local surfaceMap = {
+		{ tag = "T25", name = "SparringRingChallengeAndDuelHUD", svc = "SparringAndPresetsService", fn = "handleSparringAction" },
+		{ tag = "T26", name = "BuildPresetsQuickSwapStrip", svc = "SparringAndPresetsService", fn = "loadBuildPreset" },
+		{ tag = "T27", name = "HarborCargoAndRiddleScrollHUD", svc = "NavalCargoAndScrollService", fn = "getActiveCargo" },
+		{ tag = "T28", name = "MoveAwakeningTrialAndHeldPodPrompt", svc = "HerbPodAndAwakeningService", fn = "getHeldPod" },
+	}
+	local readyCount = 0
+	for _, spec in ipairs(surfaceMap) do
+		local okReq, mod = safeRequireModule(serverFolder, spec.svc)
+		local okFn = okReq and type(mod) == "table" and type(mod[spec.fn]) == "function"
+		metrics[spec.tag] = { surface = spec.name, backendReady = okFn }
+		if okFn then
+			readyCount += 1
+		else
+			table.insert(issues, string.format("%s (%s) missing %s.%s", spec.tag, spec.name, spec.svc, spec.fn))
+		end
+	end
+	local clientWave2 = tonumber(clientSnap.wave2ClientCount) or 0
+	metrics.wave2ClientCount = clientWave2
+	if clientWave2 < 3 then
+		table.insert(issues, string.format("Wave-2 client modules=%d(<3)", clientWave2))
+	end
+	local passed = #issues == 0
+	return {
+		id = "wave2_ui_surfaces",
+		name = "T25-T28 Wave-2 UI Ready",
+		passed = passed,
+		detail = if passed
+			then string.format("4/4 T25-T28 backends + %d Wave-2 client modules ready", clientWave2)
+			else table.concat(issues, "; "),
+		durationSec = math.floor((os.clock() - t0) * 1000) / 1000,
+		metrics = metrics,
+	}
+end
+
+-- Check 7: Boss Matte Amber (ParryWindow) / Crimson (GuardBreak) Ground Telegraphs
+local function runCheck7BossTelegraphs(serverFolder: Instance?, clientSnap: ClientSnapshot): CheckResult
+	local t0 = os.clock()
+	local issues: { string } = {}
+	local okAi, aiMod, aiErr = safeRequireModule(serverFolder, "EnemyAIServer")
+	if not okAi or type(aiMod) ~= "table" then
+		table.insert(issues, "EnemyAIServer unavailable: " .. tostring(aiErr))
+	end
+	local hasVfx = clientSnap.hasVfxTelegraphs == true
+	local amberOk = clientSnap.vfxAmberMatteOk == true
+	local crimsonOk = clientSnap.vfxCrimsonMatteOk == true
+	if not hasVfx then
+		table.insert(issues, string.format("VfxController telegraphs invalid (amber=%s, crimson=%s)", tostring(amberOk), tostring(crimsonOk)))
+	end
+	local metrics: { [string]: any } = {
+		enemyAiLoaded = okAi,
+		hasVfxTelegraphs = hasVfx,
+		amberMatteOk = amberOk,
+		crimsonMatteOk = crimsonOk,
+		markers = { "ParryWindow", "GuardBreak" },
+		shapes = { "AmberRing", "CrimsonWedge" },
+	}
+	local passed = #issues == 0
+	return {
+		id = "boss_telegraphs",
+		name = "Boss Amber/Crimson Cues",
+		passed = passed,
+		detail = if passed
+			then "ParryWindow(AmberRing) + GuardBreak(CrimsonWedge) matte PBR ready"
+			else table.concat(issues, "; "),
+		durationSec = math.floor((os.clock() - t0) * 1000) / 1000,
+		metrics = metrics,
+	}
+end
+
+-- Check 8: 21-Beast Morph Joint & HipHeight Retarget Verification
+local function runCheck8BeastMorphRetargets(serverFolder: Instance?, clientSnap: ClientSnapshot): CheckResult
+	local t0 = os.clock()
+	local issues: { string } = {}
+	local metrics: { [string]: any } = {}
+	local okBr, brMod, brErr = safeRequireModule(serverFolder, "BeastRigBuilder")
+	if not okBr or type(brMod) ~= "table" or type(brMod.verifyAllMorphJointRetargets) ~= "function" then
+		table.insert(issues, "BeastRigBuilder.verifyAllMorphJointRetargets unavailable: " .. tostring(brErr))
+	else
+		local okAudit, resAudit = pcall(brMod.verifyAllMorphJointRetargets)
+		if not okAudit or type(resAudit) ~= "table" then
+			table.insert(issues, "verifyAllMorphJointRetargets errored: " .. tostring(resAudit))
+		else
+			local total = tonumber(resAudit.total) or 0
+			local passedCnt = tonumber(resAudit.passed) or 0
+			local failedList = if type(resAudit.failed) == "table" then resAudit.failed else {}
+			metrics.total = total
+			metrics.passed = passedCnt
+			metrics.failedCount = #failedList
+			metrics.hipHeightBounds = resAudit.hipHeightBounds
+			if total ~= 21 or passedCnt ~= 21 or #failedList > 0 then
+				table.insert(issues, string.format("morphs=%d/%d (failed=%d)", passedCnt, total, #failedList))
+			end
+		end
+	end
+	local clipTotal = tonumber(clientSnap.beastClipTotal) or 0
+	local clipPassed = tonumber(clientSnap.beastClipPassed) or 0
+	metrics.clientBeastClipPassed = clipPassed
+	metrics.clientBeastClipTotal = clipTotal
+	if clipTotal > 0 and clipPassed < clipTotal then
+		table.insert(issues, string.format("clientBeastClips=%d/%d", clipPassed, clipTotal))
+	end
+	local passed = #issues == 0
+	return {
+		id = "beast_morph_retargets",
+		name = "21-Beast Morph Retargets",
+		passed = passed,
+		detail = if passed
+			then string.format("21/21 morph joints & HipHeight verified (clips=%d/%d)", clipPassed, clipTotal)
+			else table.concat(issues, "; "),
+		durationSec = math.floor((os.clock() - t0) * 1000) / 1000,
+		metrics = metrics,
+	}
+end
+
+-- Check 9: BootScreen 4.5s PreloadAsync Watchdog Readiness
+local function runCheck9BootWatchdog(clientSnap: ClientSnapshot): CheckResult
+	local t0 = os.clock()
+	local issues: { string } = {}
+	local rf = game:GetService("ReplicatedFirst")
+	local hasServerBoot = rf:FindFirstChild("BootScreen") ~= nil
+	local hasClientBoot = clientSnap.hasBootScreen == true
+	local remotesFolder = ReplicatedStorage:FindFirstChild("TarosRemotes")
+	local hasBootAction = remotesFolder ~= nil and remotesFolder:FindFirstChild("BootAction") ~= nil
+	local worldReady = Workspace:GetAttribute("WorldReady") == true
+	if not hasServerBoot and not hasClientBoot then
+		table.insert(issues, "ReplicatedFirst.BootScreen missing")
+	end
+	if not hasBootAction then
+		table.insert(issues, "TarosRemotes.BootAction missing")
+	end
+	if not worldReady then
+		table.insert(issues, "WorldReady~=true after boot")
+	end
+	local metrics: { [string]: any } = {
+		hasServerBoot = hasServerBoot,
+		hasClientBoot = hasClientBoot,
+		hasBootAction = hasBootAction,
+		worldReady = worldReady,
+		expectedTimeoutSec = 4.5,
+	}
+	local passed = #issues == 0
+	return {
+		id = "boot_watchdog",
+		name = "BootScreen 4.5s Watchdog",
+		passed = passed,
+		detail = if passed
+			then "BootScreen + BootAction + WorldReady=true (4.5s PreloadAsync watchdog target)"
+			else table.concat(issues, "; "),
+		durationSec = math.floor((os.clock() - t0) * 1000) / 1000,
+		metrics = metrics,
+	}
+end
+
 local function buildFrameBudgetNote(clientSnap: ClientSnapshot): string
 	local fps = tonumber(clientSnap.fps) or 0
 	local emaMs = tonumber(clientSnap.emaFrameMs) or 0
@@ -767,6 +933,13 @@ local function sanitizeClientSnapshot(raw: any): ClientSnapshot
 		clientNeonParts = tonumber(raw.clientNeonParts),
 		clientBadTextStroke = tonumber(raw.clientBadTextStroke),
 		hasThermalGovernor = raw.hasThermalGovernor == true,
+		hasVfxTelegraphs = raw.hasVfxTelegraphs == true,
+		vfxAmberMatteOk = raw.vfxAmberMatteOk == true,
+		vfxCrimsonMatteOk = raw.vfxCrimsonMatteOk == true,
+		beastClipPassed = tonumber(raw.beastClipPassed),
+		beastClipTotal = tonumber(raw.beastClipTotal),
+		hasBootScreen = raw.hasBootScreen == true,
+		wave2ClientCount = tonumber(raw.wave2ClientCount),
 	}
 end
 
@@ -813,6 +986,34 @@ local function runSoakSequence(player: Player, clientSnap: ClientSnapshot)
 			name = "Wave 2 Systems Smoke",
 			fn = function(): CheckResult
 				return runCheck5Wave2Smoke(serverFolder)
+			end,
+		},
+		{
+			id = "wave2_ui_surfaces",
+			name = "T25-T28 Wave-2 UI Ready",
+			fn = function(): CheckResult
+				return runCheck6Wave2UiSurfaces(serverFolder, clientSnap)
+			end,
+		},
+		{
+			id = "boss_telegraphs",
+			name = "Boss Amber/Crimson Cues",
+			fn = function(): CheckResult
+				return runCheck7BossTelegraphs(serverFolder, clientSnap)
+			end,
+		},
+		{
+			id = "beast_morph_retargets",
+			name = "21-Beast Morph Retargets",
+			fn = function(): CheckResult
+				return runCheck8BeastMorphRetargets(serverFolder, clientSnap)
+			end,
+		},
+		{
+			id = "boot_watchdog",
+			name = "BootScreen 4.5s Watchdog",
+			fn = function(): CheckResult
+				return runCheck9BootWatchdog(clientSnap)
 			end,
 		},
 	}

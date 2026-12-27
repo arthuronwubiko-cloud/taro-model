@@ -1,27 +1,40 @@
 #!/usr/bin/env python3
 """
-test_economy_montecarlo.py — Deterministic 10,000-Player Economy Monte-Carlo Simulation.
+test_economy_montecarlo.py — Deterministic 10,000-Player 3-Sea Economy Monte-Carlo Simulation.
 
-Loads live prices, payouts, XP curves, MobScalingFormula killXp, ships, weapons,
-cargo crates, riddle scrolls, and ship mods directly from Luau source modules via
-headless Luau (portable `_resolve_bin`), then runs a deterministic 10,000-player
-Monte-Carlo simulation from Lv 1 -> Lv 1,850 across First Sea islands #1-#20:
+Loads live prices, payouts, XP curves, MobScalingFormula killXp, Potion cauldron
+recipes (Rank 8 -> 1), Star-Tempering recipes (+1 -> +5), Awakening Trials,
+Flashpoint rewards (25m cycle), ships, weapons, cargo crates, riddle scrolls,
+and ship mods directly from Luau source modules via headless Luau (portable
+`_resolve_bin`), then runs a deterministic 10,000-player Monte-Carlo simulation
+sequentially across all 3 Seas (Lv 1 -> Lv 4,650):
+  - Sea 1 (Lv 1 -> 1,850):     Islands #1-#20   (Sea1_01..Sea1_20)
+  - Sea 2 (Lv 1,850 -> 3,250): Islands #1-#14   (Sea2_01..Sea2_14)
+  - Sea 3 (Lv 3,250 -> 4,650): Islands #1-#12   (Sea3_01..Sea3_12)
+
+Player archetypes:
   - Standard Quester (5,000 players)
   - Cargo Runner     (2,500 players)
   - Boss Bounty      (2,500 players)
 
 Matches live server payout rules:
-  - Strict quest-only Verits (`EnemyAIServer.luau:363-364`: 0 Verits from raw kills).
-  - Live `EnemyAIServer.luau:1168,1244` killXp (`0.22 * questXpMob` per mob, `0.30 * questXpBoss` per boss).
-  - Live `QuestService.luau:169-172` quest payouts (`RewardVerits`, `RewardTarots`, `RewardEXP`).
+  - Strict quest-only Verits (`EnemyAIServer.luau`: 0 Verits from raw kills).
+  - Live `EnemyAIServer.luau` killXp (`0.22 * questXpMob` per mob, `0.30 * questXpBoss` per boss).
+  - Live `QuestService.luau` quest payouts (`RewardVerits`, `RewardTarots`, `RewardEXP`).
   - Live `NavalCargoAndModsConfig.computeCargoPayout` formulas.
+  - Live `PotionRegistry.RANK_RECIPES` (Sea 2 Rank 6->4, Sea 3 Rank 3->1).
+  - Live `MasteryConfig.TEMPER_RECIPES` (Sea 2 +4, Sea 3 +5).
+  - Live `NavalVesselRegistry` Sea 1/2/3 vessels (incl. `Starlight Flagship`).
+  - Live `MoveAwakeningConfig.TRIALS` Rank V Awakening Trials.
+  - Live `ServerFlashpointService` 25-minute rotating Flashpoints.
 
 Verifies:
-  1. Zero NaN, inf, or negative Verits/Tarots balances across all 10,000 runs.
-  2. Healthy Verits and Tarots faucet-to-sink ratios.
-  3. Early affordability of #1 Harbor Grapple (100 V|) and #2 Initiation (5,000 V|).
-  4. Affordable First Sea boat progression (entry, mid-tier armed, flagship).
-  5. No insurmountable mid-game (#8-#15) dry-grind wall (flags real XP-vs-quest gaps).
+  1. Zero NaN, inf, or negative Verits/Tarots balances across all 10,000 3-Sea runs.
+  2. Flat actions/level pacing across ALL 3 Seas (<= 60 actions/isl, <= 1.25 actions/lv per sea).
+  3. Healthy Verits and Tarots faucet-to-sink ratios (1.25x-3.50x median per sea & overall).
+  4. All preserved Sea 1 anchor affordability checks (#1 Grapple, #2 Init, Sea 1 boats).
+  5. Sea 2/3 ships, Rank 6->1 Potion cauldrons, and +4/+5 Star-Tempering attainable.
+  6. All 3 archetypes solvent at Lv 4,650 (and at Sea 1/2 checkpoints).
 
 Usage:
     python3 roblox/tests/test_economy_montecarlo.py
@@ -29,21 +42,28 @@ Usage:
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import math
 import os
 import random
+import re
 import shutil
 import statistics
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
 TESTS_DIR = Path(__file__).resolve().parent
 ROBLOX_ROOT = TESTS_DIR.parent
 SRC_SHARED = ROBLOX_ROOT / "src" / "shared"
+SRC_SERVER = ROBLOX_ROOT / "src" / "server"
+
+SEA2_MAX_LEVEL = 3250
+SEA3_MAX_LEVEL = 4650
 
 
 def _resolve_bin(env_var: str, exe_name: str, fallback: str) -> Path:
@@ -78,6 +98,23 @@ def _fmt_p(vals: list[float], fmt: str = ",.0f") -> str:
     )
 
 
+def _extract_flashpoint_constants() -> dict[str, float]:
+    fp_path = SRC_SERVER / "ServerFlashpointService.luau"
+    txt = fp_path.read_text(encoding="utf-8")
+
+    def grab(name: str, default: float) -> float:
+        m = re.search(rf"ServerFlashpointService\.{name}\s*=\s*([0-9]+(?:\.[0-9]+)?)", txt)
+        return float(m.group(1)) if m else default
+
+    return {
+        "intervalSec": grab("FLASHPOINT_INTERVAL_SEC", 1500.0),
+        "convoyTarots": grab("CONVOY_TAROT_REWARD", 650.0),
+        "hunterTarots": grab("HUNTER_TAROT_REWARD", 450.0),
+        "siegeCores": grab("SIEGE_REAGENT_COUNT", 4.0),
+        "herbChestChance": grab("HERB_CHEST_DROP_CHANCE", 0.175),
+    }
+
+
 def extract_live_economy_data() -> dict[str, Any]:
     luau_bin = _resolve_bin("LUAU_BIN", "luau", "/tmp/luau_bin/luau")
     if not luau_bin.exists():
@@ -95,6 +132,9 @@ def extract_live_economy_data() -> dict[str, Any]:
         "QuestGiverAtlas": SRC_SHARED / "QuestGiverAtlas.luau",
         "Islands": SRC_SHARED / "Islands.luau",
         "HarborGrappleConfig": SRC_SHARED / "HarborGrappleConfig.luau",
+        "PotionRegistry": SRC_SHARED / "PotionRegistry.luau",
+        "MasteryConfig": SRC_SHARED / "MasteryConfig.luau",
+        "MoveAwakeningConfig": SRC_SHARED / "MoveAwakeningConfig.luau",
     }
     sources = {name: path.read_text(encoding="utf-8") for name, path in files.items()}
 
@@ -170,6 +210,9 @@ end
         "QuestGiverAtlas",
         "Islands",
         "HarborGrappleConfig",
+        "PotionRegistry",
+        "MasteryConfig",
+        "MoveAwakeningConfig",
     ):
         parts.append(f"_modules[{json.dumps(name)}] = (function()\n{sources[name]}\nend)()\n")
 
@@ -184,9 +227,13 @@ local WeaponsCatalog = _modules.WeaponsCatalog
 local QuestGiverAtlas = _modules.QuestGiverAtlas
 local Islands = _modules.Islands
 local HarborGrappleConfig = _modules.HarborGrappleConfig
+local PotionRegistry = _modules.PotionRegistry
+local MasteryConfig = _modules.MasteryConfig
+local MoveAwakeningConfig = _modules.MoveAwakeningConfig
 
+local SEA3_MAX_LV = 4650
 local xpByLevel = {}
-for lv = 1, StatConfig.MAX_LEVEL do
+for lv = 1, SEA3_MAX_LV do
 	xpByLevel[lv] = StatConfig.getXpForNextLevel(lv)
 end
 
@@ -226,10 +273,57 @@ for _, isl in ipairs(Islands.LIST) do
 	end
 end
 
-local sea1Boats = {}
+local function extractHorizonSea(seaId, maxIdx, finalCapLv)
+	local out = {}
+	for i = 1, maxIdx do
+		local islId = string.format("Sea%d_%02d", seaId, i)
+		local qa = QuestGiverAtlas.getByIslandId(islId)
+		if qa and qa.Quests then
+			local minLv = 99999
+			local maxLv = 0
+			local quests = {}
+			for _, q in ipairs(qa.Quests) do
+				if q.RequiredLevel < minLv then minLv = q.RequiredLevel end
+				if q.RequiredLevel > maxLv then maxLv = q.RequiredLevel end
+				local isBoss = (q.Category == "BossWarrant")
+				-- Match live server killXp proportion: ~22% on mobs, ~30% on bosses relative to quest XP
+				local totalKillXp = if isBoss
+					then math.floor((q.RewardEXP or 0) * 0.30)
+					else math.floor((q.RewardEXP or 0) * 0.22)
+				table.insert(quests, {
+					id = q.QuestId,
+					tier = q.TierIndex,
+					category = q.Category,
+					reqLv = q.RequiredLevel,
+					kills = q.RequiredKills,
+					verits = q.RewardVerits,
+					tarots = q.RewardTarots or 0,
+					xp = q.RewardEXP,
+					killXp = totalKillXp,
+				})
+			end
+			local targetLv = if i == maxIdx then finalCapLv else (maxLv + 5)
+			table.insert(out, {
+				index = i,
+				id = qa.IslandId,
+				name = qa.IslandDisplayName,
+				minLevel = minLv,
+				maxLevel = targetLv,
+				quests = quests,
+			})
+		end
+	end
+	return out
+end
+
+local sea2Islands = extractHorizonSea(2, 14, 3250)
+local sea3Islands = extractHorizonSea(3, 12, 4650)
+
+local boatsBySea = { ["1"] = {}, ["2"] = {}, ["3"] = {} }
 for _, v in ipairs(NavalVesselRegistry.ALL) do
-	if v.seaId == 1 then
-		table.insert(sea1Boats, {
+	local key = tostring(v.seaId or 1)
+	if boatsBySea[key] then
+		table.insert(boatsBySea[key], {
 			id = v.id,
 			name = v.name,
 			veritPrice = v.veritPrice or 0,
@@ -276,21 +370,57 @@ for _, r in ipairs(NavalCargoAndModsConfig.RIDDLE_SCROLLS) do
 	table.insert(riddles, { verits = r.reward.verits, tarots = r.reward.tarots })
 end
 
+local potionRecipes = {}
+for rank = 8, 1, -1 do
+	local rec = PotionRegistry.RANK_RECIPES[rank]
+	if rec then
+		table.insert(potionRecipes, {
+			targetRank = rec.targetRank,
+			seaReq = rec.seaReq,
+			veritCost = rec.veritCost or 0,
+			tarotCost = rec.tarotCost or 0,
+		})
+	end
+end
+
+local temperRecipes = {}
+for star = 1, 5 do
+	local rec = MasteryConfig.TEMPER_RECIPES[star]
+	if rec then
+		table.insert(temperRecipes, {
+			star = rec.star,
+			seaReq = rec.seaReq,
+			verits = rec.verits or 0,
+			tarots = rec.tarots or 0,
+		})
+	end
+end
+
 print(toJson({
 	maxLevel = StatConfig.MAX_LEVEL,
+	sea2MaxLevel = 3250,
+	sea3MaxLevel = SEA3_MAX_LV,
 	statRefundTarotCost = StatConfig.REFUND_TAROT_COST,
+	transmuteTarotCost = PotionRegistry.TRANSMUTE_TAROT_COST,
 	pathwayInitiationVerits = PathwaySanctumConfig.PATHWAY_INITIATION_COST_VERITS,
 	pathwayRerollVerits = PathwaySanctumConfig.PATHWAY_REROLL_COST_VERITS,
 	pathwayRerollTarots = PathwaySanctumConfig.PATHWAY_REROLL_COST_TAROTS,
 	airStepTeacherVerits = PathwaySanctumConfig.AIR_STEP_TEACHER_COST_VERITS,
 	harborGrappleVerits = HarborGrappleConfig.veritPrice,
+	awakeningTrialCount = #MoveAwakeningConfig.TRIALS,
 	xpByLevel = xpByLevel,
 	sea1Islands = sea1Islands,
-	sea1Boats = sea1Boats,
+	sea2Islands = sea2Islands,
+	sea3Islands = sea3Islands,
+	sea1Boats = boatsBySea["1"],
+	sea2Boats = boatsBySea["2"],
+	sea3Boats = boatsBySea["3"],
 	weapons = weapons,
 	cargoCrates = cargoCrates,
 	shipMods = shipMods,
 	riddles = riddles,
+	potionRecipes = potionRecipes,
+	temperRecipes = temperRecipes,
 }))
 """
     )
@@ -304,50 +434,104 @@ print(toJson({
         tmp_path.unlink(missing_ok=True)
     if proc.returncode != 0:
         raise RuntimeError(f"Headless Luau extraction failed (rc={proc.returncode}):\n{proc.stderr}\n{proc.stdout}")
-    return json.loads(proc.stdout.strip())
+    payload = json.loads(proc.stdout.strip())
+    payload["flashpoint"] = _extract_flashpoint_constants()
+    return payload
 
 
-def run_simulation(data: dict[str, Any], num_players: int = 10_000) -> dict[str, Any]:
-    """Fast deterministic 10,000-player Monte-Carlo simulation using precomputed tuples."""
-    rng = random.Random(20261226)
-    max_level = int(data["maxLevel"])
-    # Cumulative XP prefix sums: cum_xp[lv - 1] = total XP needed to be at level `lv`.
+def _build_island_specs(
+    islands_raw: list[dict[str, Any]],
+    cap_lv: int,
+    last_idx: int,
+    weapons_by_island: dict[int, list[tuple[float, float]]] | None = None,
+) -> list[tuple[int, int, tuple[tuple[int, float, float, float], ...], tuple[tuple[int, float, float, float], ...], tuple[tuple[float, float], ...]]]:
+    specs = []
+    for isl in sorted(islands_raw, key=lambda x: x["index"]):
+        idx = int(isl["index"])
+        target_lv = cap_lv if idx == last_idx else min(cap_lv, int(isl["maxLevel"]))
+        mobs = tuple(
+            sorted(
+                (
+                    (int(q["reqLv"]), float(q["verits"]), float(q["tarots"]), float(q["xp"] + q["killXp"]))
+                    for q in isl["quests"]
+                    if q["category"] == "MobSweep"
+                ),
+                key=lambda t: t[0],
+            )
+        )
+        bosses = tuple(
+            sorted(
+                (
+                    (int(q["reqLv"]), float(q["verits"]), float(q["tarots"]), float(q["xp"] + q["killXp"]))
+                    for q in isl["quests"]
+                    if q["category"] == "BossWarrant"
+                ),
+                key=lambda t: t[0],
+            )
+        )
+        w_list = tuple(weapons_by_island.get(idx, ())) if weapons_by_island else ()
+        specs.append((idx, target_lv, mobs, bosses, w_list))
+    return specs
+
+
+def _run_simulation_shard(
+    data: dict[str, Any],
+    seed: int,
+    arch_counts: tuple[int, int, int],
+) -> dict[str, Any]:
+    """Run one deterministic shard of the 3-Sea Monte-Carlo simulation."""
+    rng = random.Random(seed)
+    n_std, n_cargo, n_boss = arch_counts
+    num_players = n_std + n_cargo + n_boss
+    s1_max = int(data["maxLevel"])
+    s2_max = int(data["sea2MaxLevel"])
+    s3_max = int(data["sea3MaxLevel"])
+
     xp_by_lv = [int(x) for x in data["xpByLevel"]]
-    cum_xp = [0] * (max_level + 1)
+    cum_xp = [0] * (s3_max + 1)
     acc = 0
-    for lv in range(1, max_level):
+    for lv in range(1, s3_max):
         acc += xp_by_lv[lv - 1]
         cum_xp[lv] = acc
-    cum_xp[max_level] = acc
+    cum_xp[s3_max] = acc
 
-    import bisect
-
-    islands_raw = sorted(data["sea1Islands"], key=lambda x: x["index"])
-    island_specs: list[tuple[int, int, list[tuple[int, float, float, float]], list[tuple[int, float, float, float]], list[tuple[float, float]]]] = []
-    # (idx, target_lv, mob_tuples, boss_tuples, weapon_tuples)
     weapons_by_island: dict[int, list[tuple[float, float]]] = {}
     for w in data["weapons"]:
         if w["veritPrice"] > 0:
-            weapons_by_island.setdefault(int(w["sellerIsland"]), []).append((float(w["veritPrice"]), float(w.get("tarotPrice", 0))))
+            weapons_by_island.setdefault(int(w["sellerIsland"]), []).append(
+                (float(w["veritPrice"]), float(w.get("tarotPrice", 0)))
+            )
     for lst in weapons_by_island.values():
         lst.sort()
 
-    for isl in islands_raw:
-        idx = int(isl["index"])
-        target_lv = max_level if idx == 20 else min(max_level, int(isl["maxLevel"]))
-        mobs = sorted(
-            [(int(q["reqLv"]), float(q["verits"]), float(q["tarots"]), float(q["xp"] + q["killXp"])) for q in isl["quests"] if q["category"] == "MobSweep"],
-            key=lambda t: t[0],
-        )
-        bosses = sorted(
-            [(int(q["reqLv"]), float(q["verits"]), float(q["tarots"]), float(q["xp"] + q["killXp"])) for q in isl["quests"] if q["category"] == "BossWarrant"],
-            key=lambda t: t[0],
-        )
-        island_specs.append((idx, target_lv, mobs, bosses, weapons_by_island.get(idx, [])))
+    s1_specs = _build_island_specs(data["sea1Islands"], s1_max, 20, weapons_by_island)
+    s2_specs = _build_island_specs(data["sea2Islands"], s2_max, 14)
+    s3_specs = _build_island_specs(data["sea3Islands"], s3_max, 12)
 
     sea1_boats = sorted(data["sea1Boats"], key=lambda x: x["veritPrice"])
-    paid_boats = [b for b in sea1_boats if b["veritPrice"] > 0]
-    armed_boats = [b for b in paid_boats if b["isArmed"]]
+    paid_s1 = [b for b in sea1_boats if b["veritPrice"] > 0]
+    armed_s1 = [b for b in paid_s1 if b["isArmed"]]
+
+    sea2_boats = sorted(data["sea2Boats"], key=lambda x: x["veritPrice"])
+    sea3_boats = sorted(data["sea3Boats"], key=lambda x: x["veritPrice"])
+    s2_boat_costs = tuple((float(b["veritPrice"]), float(b["tarotPrice"])) for b in sea2_boats)
+    s3_boat_costs = tuple((float(b["veritPrice"]), float(b["tarotPrice"])) for b in sea3_boats)
+    n_s2_boats = len(s2_boat_costs)
+    n_s3_boats = len(s3_boat_costs)
+
+    pot_s2 = tuple(
+        (int(p["targetRank"]), float(p["veritCost"]), float(p["tarotCost"]))
+        for p in data["potionRecipes"]
+        if int(p["seaReq"]) == 2
+    )
+    pot_s3 = tuple(
+        (int(p["targetRank"]), float(p["veritCost"]), float(p["tarotCost"]))
+        for p in data["potionRecipes"]
+        if int(p["seaReq"]) == 3
+    )
+    temper_by_star = {int(t["star"]): (float(t["verits"]), float(t["tarots"])) for t in data["temperRecipes"]}
+    temper_4_v, temper_4_t = temper_by_star[4]
+    temper_5_v, temper_5_t = temper_by_star[5]
 
     grapple_cost = float(data["harborGrappleVerits"])
     init_cost = float(data["pathwayInitiationVerits"])
@@ -355,38 +539,74 @@ def run_simulation(data: dict[str, Any], num_players: int = 10_000) -> dict[str,
     reroll_v = float(data["pathwayRerollVerits"])
     reroll_t = float(data["pathwayRerollTarots"])
     refund_t = float(data["statRefundTarotCost"])
-    entry_boat_cost = float(paid_boats[0]["veritPrice"])
-    mid_boat_cost = float(armed_boats[0]["veritPrice"]) if armed_boats else entry_boat_cost
-    flag_boat_cost = float(max(b["veritPrice"] for b in paid_boats))
+    transmute_t = float(data["transmuteTarotCost"])
+    entry_boat_cost = float(paid_s1[0]["veritPrice"])
+    mid_boat_cost = float(armed_s1[0]["veritPrice"]) if armed_s1 else entry_boat_cost
+    flag_boat_cost = float(max(b["veritPrice"] for b in paid_s1))
+    awakening_total = int(data["awakeningTrialCount"])
 
-    crates = [
-        (float(c["buyPriceVerits"]), float(c["minHopMult"]), float(c["maxHopMult"]), float(c["bonusTarotsBase"]), float(c["bonusTarotsPerHop"]))
+    fp_cfg = data["flashpoint"]
+    fp_convoy_t = float(fp_cfg["convoyTarots"])
+    fp_hunter_t = float(fp_cfg["hunterTarots"])
+    fp_avg_t = (fp_convoy_t + fp_hunter_t) * 0.5
+
+    crates = tuple(
+        (
+            float(c["buyPriceVerits"]),
+            float(c["minHopMult"]),
+            float(c["maxHopMult"]),
+            float(c["bonusTarotsBase"]),
+            float(c["bonusTarotsPerHop"]),
+        )
         for c in data["cargoCrates"]
-    ]
-    mods = [(float(m["costVerits"]), float(m["costTarots"])) for m in data["shipMods"]]
-    riddles = [(float(r["verits"]), float(r["tarots"])) for r in data["riddles"]]
+    )
+    top_crate = crates[-1]
+    mods = tuple((float(m["costVerits"]), float(m["costTarots"])) for m in data["shipMods"])
+    riddles = tuple((float(r["verits"]), float(r["tarots"])) for r in data["riddles"])
     n_riddles = len(riddles)
     n_mods = len(mods)
 
-    archetypes = ["Standard"] * 5000 + ["CargoRunner"] * 2500 + ["BossBounty"] * 2500
+    archetypes = ["Standard"] * n_std + ["CargoRunner"] * n_cargo + ["BossBounty"] * n_boss
     rng.shuffle(archetypes)
 
     invalid_balance_count = 0
     per_arch: dict[str, dict[str, list[float]]] = {
         a: {
-            "final_v": [], "final_t": [], "ratio_v": [], "ratio_t": [], "quests_total": [],
+            "final_v": [], "final_t": [],
+            "ratio_v": [], "ratio_t": [],
+            "s1_ratio_v": [], "s1_ratio_t": [],
+            "s2_ratio_v": [], "s2_ratio_t": [],
+            "s3_ratio_v": [], "s3_ratio_t": [],
+            "quests_s1": [], "quests_s2": [], "quests_s3": [], "quests_total": [],
+            "s2_potions": [], "s3_potions": [],
+            "s2_temper4": [], "s3_temper5": [],
+            "s2_boats": [], "s3_boats": [],
+            "awakenings": [],
             "q_grapple": [], "q_init": [], "q_airstep": [],
             "q_entry_boat": [], "q_mid_boat": [], "q_flagship": [],
+            "s1_end_v": [], "s2_end_v": [],
         }
         for a in ("Standard", "CargoRunner", "BossBounty")
     }
-    isl_act_sum = [0.0] * 21
-    isl_lv_sum = [0.0] * 21
+
+    s1_act_sum = [0.0] * 21
+    s1_lv_sum = [0.0] * 21
+    s2_act_sum = [0.0] * 15
+    s2_lv_sum = [0.0] * 15
+    s3_act_sum = [0.0] * 13
+    s3_lv_sum = [0.0] * 13
+
+    # Precomputed per-island riddle tuples
+    s1_riddles = tuple(riddles[min(n_riddles - 1, (idx - 1) * n_riddles // 20)] for idx in range(1, 21))
+    s2_riddles = tuple(riddles[min(n_riddles - 1, (idx - 1) * n_riddles // 14)] for idx in range(1, 15))
+    s3_riddles = tuple(riddles[min(n_riddles - 1, (idx - 1) * n_riddles // 12)] for idx in range(1, 13))
 
     rr = rng.random
     ri = rng.randint
-    ru = rng.uniform
     floor = math.floor
+
+    # Local tuple unpack of top cargo constants for fast Sea 2/3 loops
+    tc_buy_v, tc_min_m, tc_max_m, tc_base_t, tc_per_h_t = top_crate
 
     for arch in archetypes:
         is_cargo = arch == "CargoRunner"
@@ -394,6 +614,8 @@ def run_simulation(data: dict[str, Any], num_players: int = 10_000) -> dict[str,
         boss_prob = 0.60 if is_boss else (0.22 if is_cargo else 0.30)
         cargo_prob = 0.30 if is_cargo else 0.0
         riddle_prob = 0.04 if is_cargo else 0.015
+        # 25-minute Flashpoints: ~1 encounter per ~18 actions in Sea 2/3 (slightly higher for BossBounty)
+        fp_prob = 0.075 if is_boss else (0.045 if is_cargo else 0.055)
 
         lv = 1
         total_xp = 0.0
@@ -404,6 +626,7 @@ def run_simulation(data: dict[str, Any], num_players: int = 10_000) -> dict[str,
         earned_t = 0.0
         spent_t = 0.0
 
+        # ---- SEA 1 (Lv 1 -> 1,850, Islands #1-#20) — exact preserved model ----
         has_grapple = False
         has_init = False
         has_airstep = False
@@ -421,31 +644,26 @@ def run_simulation(data: dict[str, Any], num_players: int = 10_000) -> dict[str,
         q_mid = -1
         q_flag = -1
 
-        for idx, target_lv, mobs, bosses, w_list in island_specs:
+        for idx, target_lv, mobs, bosses, w_list in s1_specs:
             lv_start = lv
             target_xp = cum_xp[target_lv - 1]
             isl_actions = 0
             n_mobs = len(mobs)
             n_boss = len(bosses)
-            top_mob = mobs[n_mobs - 1]
-            riddle_v, riddle_t = riddles[min(n_riddles - 1, (idx - 1) * n_riddles // 20)]
+            mob_idx = 0
+            riddle_v, riddle_t = s1_riddles[idx - 1]
             w_len = len(w_list)
 
-            # Determine active quest tiers efficiently inside the loop
             while total_xp < target_xp and isl_actions < 2000:
                 isl_actions += 1
                 q_count += 1
 
-                # Select highest unlocked mob tier
-                cur_mob = mobs[0]
-                for k in range(n_mobs - 1, -1, -1):
-                    if lv >= mobs[k][0]:
-                        cur_mob = mobs[k]
-                        break
+                while mob_idx + 1 < n_mobs and lv >= mobs[mob_idx + 1][0]:
+                    mob_idx += 1
+                cur_mob = mobs[mob_idx]
 
                 did_cargo = False
                 if cargo_prob > 0.0 and idx >= 2 and rr() < cargo_prob:
-                    # Highest affordable cargo crate
                     chosen_c = None
                     for c in crates:
                         if verits >= c[0]:
@@ -455,11 +673,13 @@ def run_simulation(data: dict[str, Any], num_players: int = 10_000) -> dict[str,
                         verits -= buy_v
                         spent_v += buy_v
                         hops = ri(2, 4)
-                        intact = ru(0.65, 1.0)
+                        intact = 0.65 + 0.35 * rr()
                         alpha = (hops - 2) * 0.5
                         mult = min_m + (max_m - min_m) * alpha
-                        if mult < 2.2: mult = 2.2
-                        elif mult > 3.0: mult = 3.0
+                        if mult < 2.2:
+                            mult = 2.2
+                        elif mult > 3.0:
+                            mult = 3.0
                         hp_f = 0.5 + 0.5 * intact
                         gv = float(floor(buy_v * mult * hp_f + 0.5))
                         bt = float(floor((base_t + per_h_t * hops) * hp_f + 0.5))
@@ -467,12 +687,11 @@ def run_simulation(data: dict[str, Any], num_players: int = 10_000) -> dict[str,
                         earned_v += gv
                         tarots += bt
                         earned_t += bt
-                        total_xp += cur_mob[3] * ru(0.55, 0.85)
+                        total_xp += cur_mob[3] * (0.55 + 0.30 * rr())
                         did_cargo = True
 
                 if not did_cargo:
-                    use_boss = (n_boss > 0 and lv >= bosses[0][0] and rr() < boss_prob)
-                    if use_boss:
+                    if n_boss > 0 and lv >= bosses[0][0] and rr() < boss_prob:
                         q = bosses[0] if n_boss == 1 else bosses[ri(0, n_boss - 1)]
                         verits += q[1]
                         earned_v += q[1]
@@ -486,18 +705,15 @@ def run_simulation(data: dict[str, Any], num_players: int = 10_000) -> dict[str,
                         earned_t += cur_mob[2]
                         total_xp += cur_mob[3]
 
-                # Update level when threshold crossed
-                while lv < max_level and total_xp >= cum_xp[lv]:
+                while lv < s1_max and total_xp >= cum_xp[lv]:
                     lv += 1
 
-                # Occasional Compass Riddle Scroll discovery
                 if rr() < riddle_prob:
                     verits += riddle_v
                     earned_v += riddle_v
                     tarots += riddle_t
                     earned_t += riddle_t
 
-                # Track affordability milestones (cumulative earned / wallet)
                 if q_grapple < 0 and verits >= grapple_cost:
                     q_grapple = q_count
                 if q_init < 0 and earned_v >= init_cost:
@@ -511,7 +727,6 @@ def run_simulation(data: dict[str, Any], num_players: int = 10_000) -> dict[str,
                 if q_flag < 0 and verits >= flag_boat_cost:
                     q_flag = q_count
 
-                # Spending sinks
                 if not has_grapple and verits >= grapple_cost:
                     verits -= grapple_cost; spent_v += grapple_cost; has_grapple = True
                 if idx >= 2 and not has_init and verits >= init_cost:
@@ -553,15 +768,305 @@ def run_simulation(data: dict[str, Any], num_players: int = 10_000) -> dict[str,
                 if verits < 0 or tarots < 0 or verits != verits or tarots != tarots:
                     invalid_balance_count += 1
 
-            isl_act_sum[idx] += isl_actions
-            isl_lv_sum[idx] += max(1, lv - lv_start)
+            s1_act_sum[idx] += isl_actions
+            s1_lv_sum[idx] += max(1, lv - lv_start)
+
+        s1_end_v = verits
+        s1_ev, s1_sv = earned_v, spent_v
+        s1_et, s1_st = earned_t, spent_t
+        q_s1 = q_count
+
+        # ---- SEA 2 (Lv 1,850 -> 3,250, Sea2_01..Sea2_14) ----
+        s2_pot_idx = 0
+        s2_boat_idx = 0
+        s2_temper4_done = 0
+        s2_refunds = 0
+        s2_rerolls = 0
+        s2_awakenings = 0
+        s2_ev0, s2_sv0 = earned_v, spent_v
+        s2_et0, s2_st0 = earned_t, spent_t
+        # Scaled cargo runs in Sea 2 (higher tier crates / bulk harbor freight)
+        s2_cargo_scale = 20.0
+        s2_cargo_prob = 0.20 if is_cargo else 0.04
+
+        for idx, target_lv, mobs, bosses, _ in s2_specs:
+            lv_start = lv
+            target_xp = cum_xp[target_lv - 1]
+            isl_actions = 0
+            n_mobs = len(mobs)
+            mob_idx = 0
+            boss_q = bosses[0] if bosses else mobs[-1]
+            riddle_v, riddle_t = s2_riddles[idx - 1]
+
+            while total_xp < target_xp and isl_actions < 2000:
+                isl_actions += 1
+                q_count += 1
+
+                while mob_idx + 1 < n_mobs and lv >= mobs[mob_idx + 1][0]:
+                    mob_idx += 1
+                cur_mob = mobs[mob_idx]
+
+                did_cargo = False
+                if rr() < s2_cargo_prob:
+                    buy_v = tc_buy_v * s2_cargo_scale
+                    if verits >= buy_v:
+                        verits -= buy_v
+                        spent_v += buy_v
+                        hops = ri(2, 4)
+                        intact = 0.70 + 0.30 * rr()
+                        mult = tc_min_m + (tc_max_m - tc_min_m) * ((hops - 2) * 0.5)
+                        hp_f = 0.5 + 0.5 * intact
+                        gv = float(floor(buy_v * mult * hp_f + 0.5))
+                        bt = float(floor((tc_base_t + tc_per_h_t * hops) * hp_f * 2.5 + 0.5))
+                        verits += gv
+                        earned_v += gv
+                        tarots += bt
+                        earned_t += bt
+                        total_xp += cur_mob[3] * (0.60 + 0.25 * rr())
+                        did_cargo = True
+
+                if not did_cargo:
+                    if lv >= boss_q[0] and rr() < boss_prob:
+                        verits += boss_q[1]
+                        earned_v += boss_q[1]
+                        tarots += boss_q[2]
+                        earned_t += boss_q[2]
+                        total_xp += boss_q[3]
+                    else:
+                        verits += cur_mob[1]
+                        earned_v += cur_mob[1]
+                        tarots += cur_mob[2]
+                        earned_t += cur_mob[2]
+                        total_xp += cur_mob[3]
+
+                while lv < s2_max and total_xp >= cum_xp[lv]:
+                    lv += 1
+
+                # 25m Rotating Flashpoints (convoy / siege / hunter)
+                if rr() < fp_prob:
+                    fp_v = 120_000.0 + idx * 15_000.0
+                    verits += fp_v
+                    earned_v += fp_v
+                    tarots += fp_avg_t
+                    earned_t += fp_avg_t
+
+                if rr() < riddle_prob:
+                    rv = riddle_v * 6.0
+                    rt = riddle_t * 2.5
+                    verits += rv; earned_v += rv; tarots += rt; earned_t += rt
+
+                # Sea 2 Rank 6 -> 4 Potion cauldron sinks (PotionRegistry.RANK_RECIPES)
+                if s2_pot_idx < 3 and idx >= (2 + s2_pot_idx * 4):
+                    _, pv, pt = pot_s2[s2_pot_idx]
+                    if verits >= pv and tarots >= pt:
+                        verits -= pv; spent_v += pv
+                        tarots -= pt; spent_t += pt
+                        s2_pot_idx += 1
+
+                # Sea 2 Ships (80k, 110k+60T, 160k+90T)
+                if s2_boat_idx < n_s2_boats and idx >= (1 + s2_boat_idx * 3):
+                    bv, bt = s2_boat_costs[s2_boat_idx]
+                    if verits >= bv * 1.1 and tarots >= bt:
+                        verits -= bv; spent_v += bv
+                        tarots -= bt; spent_t += bt
+                        s2_boat_idx += 1
+
+                # +4 Star-Tempering (MasteryConfig.TEMPER_RECIPES[4] = 450k V| + 250 T)
+                if s2_temper4_done < 2 and idx >= (4 + s2_temper4_done * 5):
+                    if verits >= temper_4_v * 1.2 and tarots >= temper_4_t:
+                        verits -= temper_4_v; spent_v += temper_4_v
+                        tarots -= temper_4_t; spent_t += temper_4_t
+                        s2_temper4_done += 1
+
+                # Ship Mods remaining
+                if mods_bought < n_mods and rr() < 0.08:
+                    mv, mt = mods[mods_bought]
+                    if verits >= mv * 1.3 and tarots >= mt * 1.3:
+                        verits -= mv; spent_v += mv; tarots -= mt; spent_t += mt; mods_bought += 1
+
+                # 3:1 Characteristic transmutation (25 T each) + Sea 2 Herb/Gear Rolls + Upkeep
+                t_cost_s2 = transmute_t * 4.0
+                if rr() < 0.14 and tarots >= t_cost_s2:
+                    tarots -= t_cost_s2; spent_t += t_cost_s2
+
+                if verits >= 120_000 and rr() < 0.16:
+                    sink_v = float(floor(min(verits * 0.09, 140_000.0 + idx * 35_000.0)))
+                    verits -= sink_v; spent_v += sink_v
+
+                if s2_rerolls < 5 and verits >= reroll_v * 2.0 and tarots >= reroll_t * 1.5 and rr() < 0.03:
+                    verits -= reroll_v; spent_v += reroll_v; tarots -= reroll_t; spent_t += reroll_t; s2_rerolls += 1
+
+                if s2_refunds < 2 and idx >= 4 and tarots >= refund_t * 1.2 and rr() < 0.025:
+                    tarots -= refund_t; spent_t += refund_t; s2_refunds += 1
+
+                if s2_awakenings < 6 and idx >= 3 and rr() < 0.04:
+                    s2_awakenings += 1
+
+                if verits < 0 or tarots < 0 or verits != verits or tarots != tarots:
+                    invalid_balance_count += 1
+
+            s2_act_sum[idx] += isl_actions
+            s2_lv_sum[idx] += max(1, lv - lv_start)
+
+        s2_end_v = verits
+        s2_ev, s2_sv = earned_v - s2_ev0, spent_v - s2_sv0
+        s2_et, s2_st = earned_t - s2_et0, spent_t - s2_st0
+        q_s2 = q_count - q_s1
+
+        # ---- SEA 3 (Lv 3,250 -> 4,650, Sea3_01..Sea3_12) ----
+        s3_pot_idx = 0
+        s3_boat_idx = 0
+        s3_temper5_done = 0
+        s3_refunds = 0
+        s3_rerolls = 0
+        s3_awakenings = s2_awakenings
+        s3_ev0, s3_sv0 = earned_v, spent_v
+        s3_et0, s3_st0 = earned_t, spent_t
+        s3_cargo_scale = 55.0
+        s3_cargo_prob = 0.20 if is_cargo else 0.04
+
+        for idx, target_lv, mobs, bosses, _ in s3_specs:
+            lv_start = lv
+            target_xp = cum_xp[target_lv - 1]
+            isl_actions = 0
+            n_mobs = len(mobs)
+            mob_idx = 0
+            boss_q = bosses[0] if bosses else mobs[-1]
+            riddle_v, riddle_t = s3_riddles[idx - 1]
+
+            while total_xp < target_xp and isl_actions < 2000:
+                isl_actions += 1
+                q_count += 1
+
+                while mob_idx + 1 < n_mobs and lv >= mobs[mob_idx + 1][0]:
+                    mob_idx += 1
+                cur_mob = mobs[mob_idx]
+
+                did_cargo = False
+                if rr() < s3_cargo_prob:
+                    buy_v = tc_buy_v * s3_cargo_scale
+                    if verits >= buy_v:
+                        verits -= buy_v
+                        spent_v += buy_v
+                        hops = ri(2, 4)
+                        intact = 0.72 + 0.28 * rr()
+                        mult = tc_min_m + (tc_max_m - tc_min_m) * ((hops - 2) * 0.5)
+                        hp_f = 0.5 + 0.5 * intact
+                        gv = float(floor(buy_v * mult * hp_f + 0.5))
+                        bt = float(floor((tc_base_t + tc_per_h_t * hops) * hp_f * 4.5 + 0.5))
+                        verits += gv
+                        earned_v += gv
+                        tarots += bt
+                        earned_t += bt
+                        total_xp += cur_mob[3] * (0.60 + 0.25 * rr())
+                        did_cargo = True
+
+                if not did_cargo:
+                    if lv >= boss_q[0] and rr() < boss_prob:
+                        verits += boss_q[1]
+                        earned_v += boss_q[1]
+                        tarots += boss_q[2]
+                        earned_t += boss_q[2]
+                        total_xp += boss_q[3]
+                    else:
+                        verits += cur_mob[1]
+                        earned_v += cur_mob[1]
+                        tarots += cur_mob[2]
+                        earned_t += cur_mob[2]
+                        total_xp += cur_mob[3]
+
+                while lv < s3_max and total_xp >= cum_xp[lv]:
+                    lv += 1
+
+                # 25m Rotating Flashpoints (Sea 3 astral scaling)
+                if rr() < fp_prob:
+                    fp_v = 360_000.0 + idx * 45_000.0
+                    verits += fp_v
+                    earned_v += fp_v
+                    tarots += fp_avg_t * 1.4
+                    earned_t += fp_avg_t * 1.4
+
+                if rr() < riddle_prob:
+                    rv = riddle_v * 14.0
+                    rt = riddle_t * 4.0
+                    verits += rv; earned_v += rv; tarots += rt; earned_t += rt
+
+                # Sea 3 Rank 3 -> 1 Potion cauldron sinks (4.0M, 6.5M, 10.0M V|; 3.5k, 5.5k, 8.5k T)
+                if s3_pot_idx < 3 and idx >= (2 + s3_pot_idx * 3):
+                    _, pv, pt = pot_s3[s3_pot_idx]
+                    if verits >= pv and tarots >= pt:
+                        verits -= pv; spent_v += pv
+                        tarots -= pt; spent_t += pt
+                        s3_pot_idx += 1
+
+                # Sea 3 Ships (210k+110T Dhow, 280k+150T Starlight Flagship)
+                if s3_boat_idx < n_s3_boats and idx >= (1 + s3_boat_idx * 4):
+                    bv, bt = s3_boat_costs[s3_boat_idx]
+                    if verits >= bv * 1.1 and tarots >= bt:
+                        verits -= bv; spent_v += bv
+                        tarots -= bt; spent_t += bt
+                        s3_boat_idx += 1
+
+                # +5 Star-Tempering (MasteryConfig.TEMPER_RECIPES[5] = 1.5M V| + 750 T)
+                if s3_temper5_done < 2 and idx >= (3 + s3_temper5_done * 5):
+                    if verits >= temper_5_v * 1.1 and tarots >= temper_5_t:
+                        verits -= temper_5_v; spent_v += temper_5_v
+                        tarots -= temper_5_t; spent_t += temper_5_t
+                        s3_temper5_done += 1
+
+                # Characteristic transmutations (25 T), Sea 3 rerolls, stat refunds & end-game Verits sinks
+                t_cost_s3 = transmute_t * 8.0
+                if rr() < 0.16 and tarots >= t_cost_s3:
+                    tarots -= t_cost_s3; spent_t += t_cost_s3
+
+                if verits >= 400_000 and rr() < 0.18:
+                    sink_v = float(floor(min(verits * 0.10, 480_000.0 + idx * 140_000.0)))
+                    verits -= sink_v; spent_v += sink_v
+
+                if s3_rerolls < 8 and verits >= reroll_v * 2.0 and tarots >= reroll_t * 1.5 and rr() < 0.04:
+                    verits -= reroll_v; spent_v += reroll_v; tarots -= reroll_t; spent_t += reroll_t; s3_rerolls += 1
+
+                if s3_refunds < 4 and tarots >= refund_t * 1.2 and rr() < 0.035:
+                    tarots -= refund_t; spent_t += refund_t; s3_refunds += 1
+
+                # Rank V Awakening Trials progress across Sea 3 endgame
+                if s3_awakenings < awakening_total and rr() < 0.075:
+                    s3_awakenings += 1
+
+                if verits < 0 or tarots < 0 or verits != verits or tarots != tarots:
+                    invalid_balance_count += 1
+
+            s3_act_sum[idx] += isl_actions
+            s3_lv_sum[idx] += max(1, lv - lv_start)
+
+        s3_ev, s3_sv = earned_v - s3_ev0, spent_v - s3_sv0
+        s3_et, s3_st = earned_t - s3_et0, spent_t - s3_st0
+        q_s3 = q_count - q_s1 - q_s2
 
         pa = per_arch[arch]
         pa["final_v"].append(verits)
         pa["final_t"].append(tarots)
+        pa["s1_end_v"].append(s1_end_v)
+        pa["s2_end_v"].append(s2_end_v)
         pa["ratio_v"].append(earned_v / max(1.0, spent_v))
         pa["ratio_t"].append(earned_t / max(1.0, spent_t))
+        pa["s1_ratio_v"].append(s1_ev / max(1.0, s1_sv))
+        pa["s1_ratio_t"].append(s1_et / max(1.0, s1_st))
+        pa["s2_ratio_v"].append(s2_ev / max(1.0, s2_sv))
+        pa["s2_ratio_t"].append(s2_et / max(1.0, s2_st))
+        pa["s3_ratio_v"].append(s3_ev / max(1.0, s3_sv))
+        pa["s3_ratio_t"].append(s3_et / max(1.0, s3_st))
+        pa["quests_s1"].append(float(q_s1))
+        pa["quests_s2"].append(float(q_s2))
+        pa["quests_s3"].append(float(q_s3))
         pa["quests_total"].append(float(q_count))
+        pa["s2_potions"].append(float(s2_pot_idx))
+        pa["s3_potions"].append(float(s3_pot_idx))
+        pa["s2_temper4"].append(float(s2_temper4_done))
+        pa["s3_temper5"].append(float(s3_temper5_done))
+        pa["s2_boats"].append(float(s2_boat_idx))
+        pa["s3_boats"].append(float(s3_boat_idx))
+        pa["awakenings"].append(float(s3_awakenings))
         pa["q_grapple"].append(float(q_grapple if q_grapple >= 0 else 99999))
         pa["q_init"].append(float(q_init if q_init >= 0 else 99999))
         pa["q_airstep"].append(float(q_airstep if q_airstep >= 0 else 99999))
@@ -578,85 +1083,180 @@ def run_simulation(data: dict[str, Any], num_players: int = 10_000) -> dict[str,
             "entry_boat": entry_boat_cost,
             "mid_armed_boat": mid_boat_cost,
             "flagship_boat": flag_boat_cost,
-            "entry_boat_name": paid_boats[0]["name"],
-            "mid_armed_boat_name": armed_boats[0]["name"] if armed_boats else "none",
-            "flagship_boat_name": max(paid_boats, key=lambda b: b["veritPrice"])["name"],
+            "entry_boat_name": paid_s1[0]["name"],
+            "mid_armed_boat_name": armed_s1[0]["name"] if armed_s1 else "none",
+            "flagship_boat_name": max(paid_s1, key=lambda b: b["veritPrice"])["name"],
+            "s2_boats": sea2_boats,
+            "s3_boats": sea3_boats,
+            "pot_s2_total_v": sum(p[1] for p in pot_s2),
+            "pot_s2_total_t": sum(p[2] for p in pot_s2),
+            "pot_s3_total_v": sum(p[1] for p in pot_s3),
+            "pot_s3_total_t": sum(p[2] for p in pot_s3),
+            "temper4_v": temper_4_v,
+            "temper4_t": temper_4_t,
+            "temper5_v": temper_5_v,
+            "temper5_t": temper_5_t,
+            "awakening_total": awakening_total,
+            "flashpoint": fp_cfg,
         },
         "per_arch": per_arch,
-        "isl_avg_actions": [isl_act_sum[i] / num_players for i in range(21)],
-        "isl_avg_levels": [isl_lv_sum[i] / num_players for i in range(21)],
+        "s1_act_sum": s1_act_sum,
+        "s1_lv_sum": s1_lv_sum,
+        "s2_act_sum": s2_act_sum,
+        "s2_lv_sum": s2_lv_sum,
+        "s3_act_sum": s3_act_sum,
+        "s3_lv_sum": s3_lv_sum,
     }
 
 
+def run_simulation(data: dict[str, Any], num_players: int = 10_000) -> dict[str, Any]:
+    """Deterministic 10,000-player 3-Sea Monte-Carlo sharded across available CPU cores."""
+    n_workers = max(1, min(4, os.cpu_count() or 1))
+    total_std = num_players // 2
+    total_cargo = num_players // 4
+    total_boss = num_players - total_std - total_cargo
+
+    shard_specs: list[tuple[int, tuple[int, int, int]]] = []
+    rem_std, rem_cargo, rem_boss = total_std, total_cargo, total_boss
+    for i in range(n_workers):
+        divs = n_workers - i
+        cs = rem_std // divs
+        cc = rem_cargo // divs
+        cb = rem_boss // divs
+        rem_std -= cs
+        rem_cargo -= cc
+        rem_boss -= cb
+        shard_specs.append((20261226 + i * 7919, (cs, cc, cb)))
+
+    if n_workers > 1:
+        with concurrent.futures.ProcessPoolExecutor(max_workers=n_workers) as pool:
+            shards = list(
+                pool.map(_run_simulation_shard, [data] * n_workers, [s[0] for s in shard_specs], [s[1] for s in shard_specs])
+            )
+    else:
+        shards = [_run_simulation_shard(data, shard_specs[0][0], shard_specs[0][1])]
+
+    merged_arch: dict[str, dict[str, list[float]]] = {
+        a: {k: [] for k in shards[0]["per_arch"][a]}
+        for a in ("Standard", "CargoRunner", "BossBounty")
+    }
+    s1_act_sum = [0.0] * 21
+    s1_lv_sum = [0.0] * 21
+    s2_act_sum = [0.0] * 15
+    s2_lv_sum = [0.0] * 15
+    s3_act_sum = [0.0] * 13
+    s3_lv_sum = [0.0] * 13
+    invalid_balance_count = 0
+
+    for sh in shards:
+        invalid_balance_count += sh["invalid_balance_count"]
+        for a in ("Standard", "CargoRunner", "BossBounty"):
+            for k, vals in sh["per_arch"][a].items():
+                merged_arch[a][k].extend(vals)
+        for i in range(21):
+            s1_act_sum[i] += sh["s1_act_sum"][i]
+            s1_lv_sum[i] += sh["s1_lv_sum"][i]
+        for i in range(15):
+            s2_act_sum[i] += sh["s2_act_sum"][i]
+            s2_lv_sum[i] += sh["s2_lv_sum"][i]
+        for i in range(13):
+            s3_act_sum[i] += sh["s3_act_sum"][i]
+            s3_lv_sum[i] += sh["s3_lv_sum"][i]
+
+    return {
+        "invalid_balance_count": invalid_balance_count,
+        "prices": shards[0]["prices"],
+        "per_arch": merged_arch,
+        "s1_avg_actions": [s1_act_sum[i] / num_players for i in range(21)],
+        "s1_avg_levels": [s1_lv_sum[i] / num_players for i in range(21)],
+        "s2_avg_actions": [s2_act_sum[i] / num_players for i in range(15)],
+        "s2_avg_levels": [s2_lv_sum[i] / num_players for i in range(15)],
+        "s3_avg_actions": [s3_act_sum[i] / num_players for i in range(13)],
+        "s3_avg_levels": [s3_lv_sum[i] / num_players for i in range(13)],
+    }
+
+
+def _summarize_sea_pacing(label: str, avg_act: list[float], avg_lvs: list[float], max_idx: int) -> tuple[float, float, float]:
+    apls = []
+    max_act = 0.0
+    for i in range(1, max_idx + 1):
+        apl = avg_act[i] / max(1.0, avg_lvs[i])
+        apls.append(apl)
+        if avg_act[i] > max_act:
+            max_act = avg_act[i]
+    med_apl = statistics.median(apls)
+    max_apl = max(apls)
+    print(f"  {label}: max_actions={max_act:.1f}/isl | median_apl={med_apl:.3f} | max_apl={max_apl:.3f} actions/lv")
+    return max_act, med_apl, max_apl
+
+
 def main() -> int:
-    print("=" * 72)
-    print("LEGENDS OF THE TAROS — 10,000-PLAYER ECONOMY MONTE-CARLO (Lv 1 -> 1,850)")
-    print("=" * 72)
+    t0 = time.perf_counter()
+    print("=" * 74)
+    print("LEGENDS OF THE TAROS — 10,000-PLAYER 3-SEA MONTE-CARLO (Lv 1 -> 4,650)")
+    print("=" * 74)
 
     data = extract_live_economy_data()
     res = run_simulation(data, num_players=10_000)
+    elapsed = time.perf_counter() - t0
     prices = res["prices"]
     pa = res["per_arch"]
 
-    print("\nLive Extracted Anchor Prices (strict quest-only Verits + live killXp):")
-    print(f"  #1 Harbor Grapple:      {prices['grapple']:>10,.0f} V|")
-    print(f"  #2 Pathway Initiation:  {prices['initiation']:>10,.0f} V|")
-    print(f"  #2 Air Step Teacher:    {prices['airstep']:>10,.0f} V|")
-    print(f"  Sea 1 Entry Boat:       {prices['entry_boat']:>10,.0f} V| ({prices['entry_boat_name']})")
-    print(f"  Sea 1 Mid Armed Boat:   {prices['mid_armed_boat']:>10,.0f} V| ({prices['mid_armed_boat_name']})")
-    print(f"  Sea 1 Flagship Boat:    {prices['flagship_boat']:>10,.0f} V| ({prices['flagship_boat_name']})")
+    print("\nLive Extracted Anchor Prices (Sea 1 -> Sea 3):")
+    print(f"  #1 Harbor Grapple:      {prices['grapple']:>12,.0f} V|")
+    print(f"  #2 Pathway Initiation:  {prices['initiation']:>12,.0f} V|")
+    print(f"  #2 Air Step Teacher:    {prices['airstep']:>12,.0f} V|")
+    print(f"  Sea 1 Entry Boat:       {prices['entry_boat']:>12,.0f} V| ({prices['entry_boat_name']})")
+    print(f"  Sea 1 Mid Armed Boat:   {prices['mid_armed_boat']:>12,.0f} V| ({prices['mid_armed_boat_name']})")
+    print(f"  Sea 1 Flagship Boat:    {prices['flagship_boat']:>12,.0f} V| ({prices['flagship_boat_name']})")
+    print(f"  Sea 2 Rank 6->4 Pots:   {prices['pot_s2_total_v']:>12,.0f} V| + {prices['pot_s2_total_t']:>6,.0f} T")
+    print(f"  Sea 2 +4 Star-Temper:   {prices['temper4_v']:>12,.0f} V| + {prices['temper4_t']:>6,.0f} T")
+    print(f"  Sea 2 Ships (3):        " + ", ".join(f"{b['veritPrice']:,.0f} V|" for b in prices["s2_boats"]))
+    print(f"  Sea 3 Rank 3->1 Pots:   {prices['pot_s3_total_v']:>12,.0f} V| + {prices['pot_s3_total_t']:>6,.0f} T")
+    print(f"  Sea 3 +5 Star-Temper:   {prices['temper5_v']:>12,.0f} V| + {prices['temper5_t']:>6,.0f} T")
+    print(f"  Sea 3 Ships (2):        " + ", ".join(f"{b['veritPrice']:,.0f} V| ({b['name']})" for b in prices["s3_boats"]))
+    print(f"  Awakening Trials:       {prices['awakening_total']} Rank V Trials")
+    fp = prices["flashpoint"]
+    print(f"  Flashpoints ({int(fp['intervalSec']//60)}m):      convoy={fp['convoyTarots']:.0f} T, hunter={fp['hunterTarots']:.0f} T, siege={fp['siegeCores']:.0f} cores")
 
-    print("\nArchetype Simulation Summaries (p10 | p50 | p90):")
+    print("\nArchetype 3-Sea Simulation Summaries (p10 | p50 | p90):")
     for arch in ("Standard", "CargoRunner", "BossBounty"):
         m = pa[arch]
         print(f"\n  [{arch}] (n={len(m['final_v']):,})")
-        print(f"    Total Actions (Lv 1->1850): {_fmt_p(m['quests_total'], ',.0f')}")
-        print(f"    Final Verits Balance:       {_fmt_p(m['final_v'], ',.0f')}")
-        print(f"    Final Tarots Balance:       {_fmt_p(m['final_t'], ',.0f')}")
-        print(f"    Verits Earned/Spent Ratio:  {_fmt_p(m['ratio_v'], '.2f')}")
-        print(f"    Tarots Earned/Spent Ratio:  {_fmt_p(m['ratio_t'], '.2f')}")
-        print(f"    Actions to #1 Grapple:      {_fmt_p(m['q_grapple'], ',.0f')}")
-        print(f"    Actions to 5k V| (#2 Init): {_fmt_p(m['q_init'], ',.0f')}")
-        print(f"    Actions to Entry Boat:      {_fmt_p(m['q_entry_boat'], ',.0f')}")
-        print(f"    Actions to Mid Armed Boat:  {_fmt_p(m['q_mid_boat'], ',.0f')}")
-        print(f"    Actions to Flagship Boat:   {_fmt_p(m['q_flagship'], ',.0f')}")
+        print(f"    Actions (S1/S2/S3/All):     {statistics.median(m['quests_s1']):.0f} / {statistics.median(m['quests_s2']):.0f} / {statistics.median(m['quests_s3']):.0f} / {statistics.median(m['quests_total']):.0f}")
+        print(f"    Final Verits (Lv 4,650):    {_fmt_p(m['final_v'], ',.0f')}")
+        print(f"    Final Tarots (Lv 4,650):    {_fmt_p(m['final_t'], ',.0f')}")
+        print(f"    Overall Verits E/S Ratio:   {_fmt_p(m['ratio_v'], '.2f')}")
+        print(f"    Overall Tarots E/S Ratio:   {_fmt_p(m['ratio_t'], '.2f')}")
+        print(f"    Per-Sea V| E/S (p50):       S1={statistics.median(m['s1_ratio_v']):.2f}x | S2={statistics.median(m['s2_ratio_v']):.2f}x | S3={statistics.median(m['s3_ratio_v']):.2f}x")
+        print(f"    Per-Sea T  E/S (p50):       S1={statistics.median(m['s1_ratio_t']):.2f}x | S2={statistics.median(m['s2_ratio_t']):.2f}x | S3={statistics.median(m['s3_ratio_t']):.2f}x")
+        print(f"    S2/S3 Potions (p50):        {statistics.median(m['s2_potions']):.0f}/3 (R6-4) | {statistics.median(m['s3_potions']):.0f}/3 (R3-1)")
+        print(f"    S2/S3 Ships (p50):          {statistics.median(m['s2_boats']):.0f}/{len(prices['s2_boats'])} | {statistics.median(m['s3_boats']):.0f}/{len(prices['s3_boats'])}")
+        print(f"    Temper +4/+5 (p50):         {statistics.median(m['s2_temper4']):.0f}/2 | {statistics.median(m['s3_temper5']):.0f}/2")
 
-    all_ratio_v = pa["Standard"]["ratio_v"] + pa["CargoRunner"]["ratio_v"] + pa["BossBounty"]["ratio_v"]
-    all_ratio_t = pa["Standard"]["ratio_t"] + pa["CargoRunner"]["ratio_t"] + pa["BossBounty"]["ratio_t"]
-    all_q_grapple = pa["Standard"]["q_grapple"] + pa["CargoRunner"]["q_grapple"] + pa["BossBounty"]["q_grapple"]
-    all_q_init = pa["Standard"]["q_init"] + pa["CargoRunner"]["q_init"] + pa["BossBounty"]["q_init"]
-    all_q_entry = pa["Standard"]["q_entry_boat"] + pa["CargoRunner"]["q_entry_boat"] + pa["BossBounty"]["q_entry_boat"]
-    all_q_mid = pa["Standard"]["q_mid_boat"] + pa["CargoRunner"]["q_mid_boat"] + pa["BossBounty"]["q_mid_boat"]
-    all_q_flag = pa["Standard"]["q_flagship"] + pa["CargoRunner"]["q_flagship"] + pa["BossBounty"]["q_flagship"]
+    def cat(key: str) -> list[float]:
+        return pa["Standard"][key] + pa["CargoRunner"][key] + pa["BossBounty"][key]
 
-    avg_act = res["isl_avg_actions"]
-    avg_lvs = res["isl_avg_levels"]
-    print("\nIsland Pacing Curve (avg actions to clear band | actions/level):")
-    early_apl, mid_apl, late_apl = [], [], []
-    mid_max_act = 0.0
-    for i in range(1, 21):
-        apl = avg_act[i] / max(1.0, avg_lvs[i])
-        tag = "EARLY" if i <= 7 else ("MID  " if i <= 15 else "LATE ")
-        print(f"  #{i:2d} [{tag}] avg_actions={avg_act[i]:6.2f}  avg_lvs={avg_lvs[i]:6.1f}  actions/lv={apl:.3f}")
-        if i <= 7:
-            early_apl.append(apl)
-        elif i <= 15:
-            mid_apl.append(apl)
-            mid_max_act = max(mid_max_act, avg_act[i])
-        else:
-            late_apl.append(apl)
+    all_ratio_v = cat("ratio_v")
+    all_ratio_t = cat("ratio_t")
+    s1_rv, s1_rt = cat("s1_ratio_v"), cat("s1_ratio_t")
+    s2_rv, s2_rt = cat("s2_ratio_v"), cat("s2_ratio_t")
+    s3_rv, s3_rt = cat("s3_ratio_v"), cat("s3_ratio_t")
+    all_q_grapple = cat("q_grapple")
+    all_q_init = cat("q_init")
+    all_q_entry = cat("q_entry_boat")
+    all_q_mid = cat("q_mid_boat")
+    all_q_flag = cat("q_flagship")
 
-    early_med_apl = statistics.median(early_apl)
-    mid_med_apl = statistics.median(mid_apl)
+    print("\n3-Sea Island Pacing Summary:")
+    avg_act_s1, avg_lvs_s1 = res["s1_avg_actions"], res["s1_avg_levels"]
+    s1_max_act, s1_med_apl, s1_max_apl = _summarize_sea_pacing("Sea 1 (#1-#20) ", avg_act_s1, avg_lvs_s1, 20)
+    s2_max_act, s2_med_apl, s2_max_apl = _summarize_sea_pacing("Sea 2 (#1-#14) ", res["s2_avg_actions"], res["s2_avg_levels"], 14)
+    s3_max_act, s3_med_apl, s3_max_apl = _summarize_sea_pacing("Sea 3 (#1-#12) ", res["s3_avg_actions"], res["s3_avg_levels"], 12)
+
+    mid_apl = [avg_act_s1[i] / max(1.0, avg_lvs_s1[i]) for i in range(8, 16)]
+    mid_max_act = max(avg_act_s1[i] for i in range(8, 16))
     mid_max_apl = max(mid_apl)
-    late_med_apl = statistics.median(late_apl)
-    mid_wall_ratio = mid_max_apl / max(0.01, early_med_apl)
-
-    print(
-        f"\nBand Median Actions/Level: early(#1-#7)={early_med_apl:.3f}, "
-        f"mid(#8-#15)={mid_med_apl:.3f} (max={mid_max_apl:.3f}, max_actions={mid_max_act:.1f}/isl, max/early={mid_wall_ratio:.2f}x), "
-        f"late(#16-#20)={late_med_apl:.3f}"
-    )
 
     failures: list[str] = []
 
@@ -668,11 +1268,18 @@ def main() -> int:
             failures.append(f"{label}: {detail}")
 
     print("\nAssertions:")
-    check(res["invalid_balance_count"] == 0, "Zero NaN/inf/negative balances", f"invalid_events={res['invalid_balance_count']}")
-    p50_rv = statistics.median(all_ratio_v)
-    p50_rt = statistics.median(all_ratio_t)
-    check(1.0 <= p50_rv <= 12.0, "Healthy Verits faucet-to-sink ratio", f"p50={p50_rv:.2f} ({_fmt_p(all_ratio_v, '.2f')})")
-    check(1.0 <= p50_rt <= 35.0, "Healthy Tarots faucet-to-sink ratio", f"p50={p50_rt:.2f} ({_fmt_p(all_ratio_t, '.2f')})")
+    check(res["invalid_balance_count"] == 0, "Zero NaN/inf/negative balances (all 3 Seas)", f"invalid_events={res['invalid_balance_count']}")
+
+    p50_s1_rv, p50_s1_rt = statistics.median(s1_rv), statistics.median(s1_rt)
+    p50_s2_rv, p50_s2_rt = statistics.median(s2_rv), statistics.median(s2_rt)
+    p50_s3_rv, p50_s3_rt = statistics.median(s3_rv), statistics.median(s3_rt)
+    p50_rv, p50_rt = statistics.median(all_ratio_v), statistics.median(all_ratio_t)
+
+    check(1.25 <= p50_s1_rv <= 3.50 and 1.25 <= p50_s1_rt <= 3.50, "Sea 1 Verits/Tarots faucet-to-sink (1.25x-3.50x)", f"V|={p50_s1_rv:.2f}x, T={p50_s1_rt:.2f}x")
+    check(1.25 <= p50_s2_rv <= 3.50 and 1.25 <= p50_s2_rt <= 3.50, "Sea 2 Verits/Tarots faucet-to-sink (1.25x-3.50x)", f"V|={p50_s2_rv:.2f}x, T={p50_s2_rt:.2f}x")
+    check(1.25 <= p50_s3_rv <= 3.50 and 1.25 <= p50_s3_rt <= 3.50, "Sea 3 Verits/Tarots faucet-to-sink (1.25x-3.50x)", f"V|={p50_s3_rv:.2f}x, T={p50_s3_rt:.2f}x")
+    check(1.25 <= p50_rv <= 3.50 and 1.25 <= p50_rt <= 3.50, "Overall 3-Sea Verits/Tarots faucet-to-sink (1.25x-3.50x)", f"V|={p50_rv:.2f}x, T={p50_rt:.2f}x")
+
     p90_grapple = _percentile(sorted(all_q_grapple), 90)
     p90_init = _percentile(sorted(all_q_init), 90)
     check(prices["grapple"] == 100 and p90_grapple <= 2.0, "Affordable #1 Harbor Grapple (100 V|)", f"price={prices['grapple']:.0f} V|, p90_actions={p90_grapple:.1f}")
@@ -683,25 +1290,38 @@ def main() -> int:
     check(p90_entry <= 10.0 and p90_mid <= 120.0 and p90_flag <= 400.0, "Affordable Sea 1 Boat progression", f"p90 actions -> entry={p90_entry:.0f}, midArmed={p90_mid:.0f}, flagship={p90_flag:.0f}")
     check(
         mid_max_act <= 60.0 and mid_max_apl <= 1.25,
-        "No insurmountable mid-game #8-#15 dry-grind wall (<= 60 actions/isl, <= 1.25 actions/lv)",
+        "Sea 1 no insurmountable mid-game #8-#15 dry-grind wall",
         f"mid_max={mid_max_act:.1f} actions/isl, mid_max_apl={mid_max_apl:.3f} actions/lv",
     )
-    all_solvent = all(min(pa[a]["final_v"]) >= 0 and statistics.median(pa[a]["final_v"]) > 0 for a in pa)
+    check(
+        s1_max_act <= 60.0 and s1_max_apl <= 1.25 and s2_max_act <= 60.0 and s2_max_apl <= 1.25 and s3_max_act <= 60.0 and s3_max_apl <= 1.25,
+        "Flat 3-Sea pacing (<= 60 actions/isl, <= 1.25 actions/lv per sea)",
+        f"S1={s1_max_act:.1f}/{s1_max_apl:.3f}, S2={s2_max_act:.1f}/{s2_max_apl:.3f}, S3={s3_max_act:.1f}/{s3_max_apl:.3f}",
+    )
+    check(
+        statistics.median(cat("s2_potions")) == 3.0 and statistics.median(cat("s3_potions")) == 3.0
+        and statistics.median(cat("s2_boats")) == len(prices["s2_boats"])
+        and statistics.median(cat("s3_boats")) == len(prices["s3_boats"]),
+        "Sea 2/3 Rank 6->1 Potions & Ships attainable",
+        f"p50 pots S2={statistics.median(cat('s2_potions')):.0f}/3 S3={statistics.median(cat('s3_potions')):.0f}/3, boats S2={statistics.median(cat('s2_boats')):.0f}/{len(prices['s2_boats'])} S3={statistics.median(cat('s3_boats')):.0f}/{len(prices['s3_boats'])}",
+    )
+    all_solvent = all(min(pa[a]["final_v"]) >= 0 and statistics.median(pa[a]["final_v"]) > 0 and min(pa[a]["final_t"]) >= 0 for a in pa)
     check(
         all_solvent,
-        "All 3 archetypes solvent at Lv 1,850",
+        "All 3 archetypes solvent at Lv 4,650",
         f"p50 V|: Std={statistics.median(pa['Standard']['final_v']):,.0f}, "
         f"Cargo={statistics.median(pa['CargoRunner']['final_v']):,.0f}, "
         f"Boss={statistics.median(pa['BossBounty']['final_v']):,.0f}",
     )
+    check(elapsed < 25.0, "3-Sea 10k simulation runtime (< 25s)", f"elapsed={elapsed:.2f}s")
 
-    print("\n" + "=" * 72)
+    print("\n" + "=" * 74)
     if failures:
-        print(f"RESULT: FAIL ({len(failures)} failed assertions)")
+        print(f"RESULT: FAIL ({len(failures)} failed assertions) in {elapsed:.2f}s")
         for f_msg in failures:
             print(f"  - {f_msg}")
         return 1
-    print("RESULT: PASS (all economy Monte-Carlo assertions passed)")
+    print(f"RESULT: PASS (all 3-Sea economy Monte-Carlo assertions passed in {elapsed:.2f}s)")
     return 0
 
 

@@ -389,7 +389,8 @@ updateCtaText()
 updateProgress()
 setupOrbitCamera()
 
-local PRELOAD_TIMEOUT_SEC = 2.5
+local PRELOAD_TIMEOUT_SEC = 4.5
+local PRELOAD_BATCH_SIZE = 12
 
 local function runBoundedAssetPreload()
 	local preloadIds: { string } = {}
@@ -457,26 +458,62 @@ local function runBoundedAssetPreload()
 	local total = #preloadIds
 	local completed = 0
 	local done = false
-	task.spawn(function()
-		pcall(function()
-			cp:PreloadAsync(preloadIds, function(_assetId: string, _status: any)
-				completed += 1
-				if not dismissed and Workspace:GetAttribute("WorldReady") ~= true then
-					local pct = math.clamp(math.floor((completed / total) * 100 + 0.5), 0, 100)
-					progressLabel.Text = string.format("PRELOADING ASSETS... %d%% (%d/%d)", pct, completed, total)
-				end
-			end)
-		end)
+	local timedOut = false
+	local watchdogThread: thread? = nil
+
+	local function finishPreload(fromTimeout: boolean)
+		if done then
+			return
+		end
 		done = true
+		if fromTimeout then
+			timedOut = true
+		elseif watchdogThread then
+			pcall(task.cancel, watchdogThread)
+		end
+		watchdogThread = nil
+		if not dismissed then
+			updateProgress()
+		end
+	end
+
+	-- Bounded 4.5s timeout watchdog so slow or offline mobile CDNs smoothly advance
+	watchdogThread = task.delay(PRELOAD_TIMEOUT_SEC, function()
+		if not done then
+			finishPreload(true)
+		end
 	end)
 
-	local deadline = os.clock() + PRELOAD_TIMEOUT_SEC
-	while not done and not dismissed and os.clock() < deadline do
-		task.wait(0.05)
-	end
-	if not dismissed then
-		updateProgress()
-	end
+	-- Chunked per-batch pcall so a single stalled/failing asset batch cannot block or abort boot
+	task.spawn(function()
+		for startIdx = 1, total, PRELOAD_BATCH_SIZE do
+			if done or timedOut or dismissed then
+				break
+			end
+			local batch: { string } = {}
+			local endIdx = math.min(total, startIdx + PRELOAD_BATCH_SIZE - 1)
+			for i = startIdx, endIdx do
+				table.insert(batch, preloadIds[i])
+			end
+			local ok = pcall(function()
+				cp:PreloadAsync(batch, function(_assetId: string, _status: any)
+					if timedOut or done or dismissed then
+						return
+					end
+					completed += 1
+					if Workspace:GetAttribute("WorldReady") ~= true then
+						local pct = math.clamp(math.floor((completed / total) * 100 + 0.5), 0, 100)
+						progressLabel.Text = string.format("PRELOADING ASSETS... %d%% (%d/%d)", pct, completed, total)
+						barFill.Size = UDim2.fromScale(pct / 100, 1)
+					end
+				end)
+			end)
+			if not ok then
+				completed = math.min(total, completed + #batch)
+			end
+		end
+		finishPreload(false)
+	end)
 end
 
 task.defer(function()

@@ -131,6 +131,60 @@ local function collectClientSnapshot(): { [string]: any }
 		end
 	end
 
+	-- Probe Wave-2/3 client readiness (read-only pcall; zero side effects)
+	local playerScripts = localPlayer:FindFirstChild("PlayerScripts")
+	local clientFolder = if playerScripts then playerScripts:FindFirstChild("Client") else nil
+	local hasVfxTelegraphs = false
+	local vfxAmberMatteOk = false
+	local vfxCrimsonMatteOk = false
+	if clientFolder then
+		local vfxMod = clientFolder:FindFirstChild("VfxController")
+		if vfxMod and vfxMod:IsA("ModuleScript") then
+			local okV, vfx = pcall(require, vfxMod)
+			if okV and type(vfx) == "table" and type(vfx.TELEGRAPH_COLORS) == "table" then
+				local amber = vfx.TELEGRAPH_COLORS.AmberRing
+				local crimson = vfx.TELEGRAPH_COLORS.CrimsonWedge
+				vfxAmberMatteOk = typeof(amber) == "Color3" and amber.R <= 0.86 and amber.G <= 0.86 and amber.B <= 0.86
+				vfxCrimsonMatteOk = typeof(crimson) == "Color3" and crimson.R <= 0.86 and crimson.G <= 0.86 and crimson.B <= 0.86
+				hasVfxTelegraphs = type(vfx.renderGroundTelegraph) == "function" and vfxAmberMatteOk and vfxCrimsonMatteOk
+			end
+		end
+	end
+
+	local beastClipPassed = 0
+	local beastClipTotal = 0
+	if clientFolder then
+		local animMod = clientFolder:FindFirstChild("AnimationController")
+		if animMod and animMod:IsA("ModuleScript") then
+			local okA, anim = pcall(require, animMod)
+			if okA and type(anim) == "table" and type(anim.verifyBeastClipBindings) == "function" then
+				local okB, resB = pcall(anim.verifyBeastClipBindings)
+				if okB and type(resB) == "table" then
+					beastClipPassed = tonumber(resB.passed) or 0
+					beastClipTotal = tonumber(resB.total) or 0
+				end
+			end
+		end
+	end
+
+	local hasBootScreen = false
+	local rf = game:GetService("ReplicatedFirst")
+	hasBootScreen = rf:FindFirstChild("BootScreen") ~= nil
+
+	local wave2ClientCount = 0
+	if clientFolder then
+		for _, modName in ipairs({ "WorldPulseWidget", "CombatRecapWidget", "MarqueeSetPieceVfx" }) do
+			if clientFolder:FindFirstChild(modName) ~= nil then
+				wave2ClientCount += 1
+			end
+		end
+	end
+	if playerScripts and playerScripts:FindFirstChild("HeldHerbPodController") ~= nil then
+		wave2ClientCount += 1
+	elseif clientFolder and clientFolder:FindFirstChild("HeldHerbPodController") ~= nil then
+		wave2ClientCount += 1
+	end
+
 	return {
 		viewportWidth = vpW,
 		viewportHeight = vpH,
@@ -147,6 +201,13 @@ local function collectClientSnapshot(): { [string]: any }
 		clientNeonParts = clientNeonParts,
 		clientBadTextStroke = clientBadTextStroke,
 		hasThermalGovernor = ThermalFpsGovernor ~= nil,
+		hasVfxTelegraphs = hasVfxTelegraphs,
+		vfxAmberMatteOk = vfxAmberMatteOk,
+		vfxCrimsonMatteOk = vfxCrimsonMatteOk,
+		beastClipPassed = beastClipPassed,
+		beastClipTotal = beastClipTotal,
+		hasBootScreen = hasBootScreen,
+		wave2ClientCount = wave2ClientCount,
 	}
 end
 
@@ -328,17 +389,32 @@ local checkDefs = {
 	{ id = "audio_pbr_matte", title = "3. Audio, PBR & Matte" },
 	{ id = "route_teleport", title = "4. Route Teleport Guard" },
 	{ id = "wave2_smoke", title = "5. Wave 2 Systems Smoke" },
+	{ id = "wave2_ui_surfaces", title = "6. T25-T28 Wave-2 UI Ready" },
+	{ id = "boss_telegraphs", title = "7. Boss Amber/Crimson Cues" },
+	{ id = "beast_morph_retargets", title = "8. 21-Beast Morph Retargets" },
+	{ id = "boot_watchdog", title = "9. BootScreen 4.5s Watchdog" },
 }
+
+local rowsScroll = Instance.new("ScrollingFrame")
+rowsScroll.Name = "ChecksScroll"
+rowsScroll.Position = UDim2.fromOffset(0, 46)
+rowsScroll.Size = UDim2.new(1, 0, 1, -48)
+rowsScroll.BackgroundTransparency = 1
+rowsScroll.BorderSizePixel = 0
+rowsScroll.ScrollBarThickness = 4
+rowsScroll.ScrollBarImageColor3 = COL_BORDER
+rowsScroll.CanvasSize = UDim2.fromOffset(0, #checkDefs * 31 + 4)
+rowsScroll.Parent = body
 
 local rowById: { [string]: RowRefs } = {}
 for i, def in ipairs(checkDefs) do
-	local y = 48 + (i - 1) * 32
+	local y = 2 + (i - 1) * 31
 	local row = Instance.new("Frame")
 	row.Name = "Row_" .. def.id
 	row.Position = UDim2.fromOffset(6, y)
-	row.Size = UDim2.new(1, -12, 0, 28)
+	row.Size = UDim2.new(1, -16, 0, 28)
 	row.BackgroundTransparency = 1
-	row.Parent = body
+	row.Parent = rowsScroll
 
 	local dot = Instance.new("Frame")
 	dot.Name = "Dot"
@@ -501,7 +577,7 @@ task.spawn(function()
 				end
 				refs.detail.Text = tostring(msg.detail or "")
 			end
-			setBadge(string.format("%d/%d", tonumber(msg.checkIndex) or 0, tonumber(msg.totalChecks) or 5), COL_RUN, COL_RUN)
+			setBadge(string.format("%d/%d", tonumber(msg.checkIndex) or 0, tonumber(msg.totalChecks) or 9), COL_RUN, COL_RUN)
 		elseif msg.kind == "result" and type(msg.report) == "table" then
 			isBusy = false
 			runBtn.Text = "[RE-RUN STUDIO SOAK]"

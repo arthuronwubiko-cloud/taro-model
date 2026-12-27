@@ -220,7 +220,7 @@ local function bindTrackMarkers(state: CharTrackState, clipId: string, track: An
 		return
 	end
 	local conns: { RBXScriptConnection } = {}
-	local markerNames = { "HitFrame", "ParryWindow", "Footstep" }
+	local markerNames = { "HitFrame", "ParryWindow", "Footstep", "GuardBreak" }
 	for _, mName in ipairs(markerNames) do
 		local ok, conn = pcall(function()
 			local trackAny: any = track
@@ -474,6 +474,128 @@ function AnimationController.destroy()
 	impulsePos = Vector3.zero
 	impulseVel = Vector3.zero
 	initialized = false
+end
+
+export type BeastClipEntryReport = {
+	exists: boolean,
+	keyframes: number,
+	markers: number,
+	hasFallback: boolean,
+}
+
+export type BeastClipBindingResult = {
+	total: number,
+	passed: number,
+	failed: { string },
+	clips: { [string]: BeastClipEntryReport },
+}
+
+local BEAST_CLIP_IDS = { "beast_idle", "beast_sprint", "beast_roar", "beast_claw_slash" }
+local ALLOWED_MARKERS: { [string]: boolean } = {
+	HitFrame = true,
+	ParryWindow = true,
+	Footstep = true,
+	GuardBreak = true,
+}
+
+function AnimationController.verifyBeastClipBindings(): BeastClipBindingResult
+	local reg = resolveRegistry()
+	local clipsTable = if reg and type(reg.CLIPS) == "table" then reg.CLIPS else nil
+	local failed: { string } = {}
+	local reports: { [string]: BeastClipEntryReport } = {}
+	local passed = 0
+
+	for _, clipId in ipairs(BEAST_CLIP_IDS) do
+		local def = if clipsTable then clipsTable[clipId] else nil
+		if not def and reg and type(reg.getClip) == "function" then
+			local ok, got = pcall(reg.getClip, clipId)
+			if ok then
+				def = got
+			end
+		end
+
+		local exists = (def ~= nil)
+		local kfCount = 0
+		local markerCount = 0
+		local fallbackOk = false
+		local reason: string? = nil
+
+		if not exists then
+			reason = "missing in AnimationRegistry.CLIPS"
+		else
+			local kfs = def.keyframes
+			local dur = tonumber(def.duration) or 0
+			if type(kfs) ~= "table" or #kfs < 2 or dur <= 0 then
+				reason = "invalid keyframes or duration"
+			else
+				kfCount = #kfs
+				fallbackOk = true
+				local prevTime = -0.001
+				for _, kf in ipairs(kfs) do
+					local t = tonumber(kf.time)
+					if t == nil or t < prevTime or t > dur + 0.001 then
+						fallbackOk = false
+						reason = "non-monotonic keyframe time"
+						break
+					end
+					prevTime = t
+					if type(kf.poses) == "table" then
+						for _, poseSpec in ipairs(kf.poses) do
+							if type(poseSpec.jointName) ~= "string" or poseSpec.jointName == "" then
+								fallbackOk = false
+								reason = "invalid pose jointName"
+								break
+							end
+							if type(poseSpec.cframe) ~= "table" or #poseSpec.cframe < 6 then
+								fallbackOk = false
+								reason = "invalid pose cframe array"
+								break
+							end
+						end
+					else
+						fallbackOk = false
+						reason = "missing poses table"
+					end
+					if not fallbackOk then
+						break
+					end
+					if type(kf.markers) == "table" then
+						for _, mSpec in ipairs(kf.markers) do
+							if type(mSpec.name) ~= "string" or not ALLOWED_MARKERS[mSpec.name] then
+								fallbackOk = false
+								reason = "invalid marker name: " .. tostring(mSpec.name)
+								break
+							end
+							markerCount += 1
+						end
+					end
+					if not fallbackOk then
+						break
+					end
+				end
+			end
+		end
+
+		reports[clipId] = {
+			exists = exists,
+			keyframes = kfCount,
+			markers = markerCount,
+			hasFallback = fallbackOk,
+		}
+
+		if exists and fallbackOk and reason == nil then
+			passed += 1
+		else
+			table.insert(failed, clipId .. ": " .. (reason or "binding failed"))
+		end
+	end
+
+	return {
+		total = #BEAST_CLIP_IDS,
+		passed = passed,
+		failed = failed,
+		clips = reports,
+	}
 end
 
 return AnimationController

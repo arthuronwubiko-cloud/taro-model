@@ -68,13 +68,20 @@ local COL_CRIMSON = Color3.fromRGB(168, 48, 52)
 local COL_TEAL = Color3.fromRGB(56, 164, 156)
 local COL_SEA = Color3.fromRGB(152, 174, 178)
 
+-- Distance-LOD & compact viewport thresholds (for 800x360 mobile legibility)
+local LOD_NEAR_DISTANCE = 42
+local COMPACT_VP_W = 900
+local COMPACT_VP_H = 480
+
 -- Beacon 3D visual & audio nodes
 local beaconColumn: Part? = nil
 local hudGui: ScreenGui? = nil
 local bearingPill: Frame? = nil
 local bearingLabel: TextLabel? = nil
 local modalOverlay: Frame? = nil
+local selectedSummaryStrip: Frame? = nil
 local modalDetailLabel: TextLabel? = nil
+local pinWaypointBtn: TextButton? = nil
 local allyToggleBtn: TextButton? = nil
 
 type SurfaceBoardRecord = {
@@ -89,6 +96,7 @@ type SurfaceBoardRecord = {
 	flashpointPin: Frame,
 	flashpointLabel: TextLabel,
 	flashpointStroke: UIStroke,
+	secondaryCompassLabels: { TextLabel },
 }
 local surfaceMapRecords: { SurfaceBoardRecord } = {}
 
@@ -381,23 +389,56 @@ local function refreshModalDetails()
 	local entry = if selectedIslandId then IslandCoordinateAtlas.getById(selectedIslandId) else nil
 	if not entry then
 		modalDetailLabel.Text = "Select an island to pin a sailing beacon."
+		if pinWaypointBtn then
+			pinWaypointBtn.Text = "PIN 3D WAYPOINT"
+		end
 		return
 	end
-	local statusParts: { string } = {}
-	if clearedIslands[entry.id] then
-		table.insert(statusParts, "CLEARED")
+
+	local refPos: Vector3? = nil
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if hrp and hrp:IsA("BasePart") then
+		refPos = hrp.Position
+	elseif activeBoardModel and activeBoardModel.PrimaryPart then
+		refPos = activeBoardModel.PrimaryPart.Position
 	end
+
+	local distBearingStr = "Charted"
+	if refPos then
+		local delta = Vector3.new(entry.center.X - refPos.X, 0, entry.center.Z - refPos.Z)
+		local distMeters = math.floor(delta.Magnitude * 0.28 + 0.5)
+		distBearingStr = string.format("%dm %s", distMeters, getCompassBearing(delta))
+	end
+
+	local statusParts: { string } = {}
 	if bossAlive[entry.id] then
 		table.insert(statusParts, "BOSS ALIVE")
 	end
-	if entry.minLevel - playerLevel > 75 then
+	local phInfo = phenomenaState[entry.id]
+	if phInfo and phInfo.active then
+		table.insert(statusParts, "EVENT LIVE")
+	end
+	if activeFlashpoint and activeFlashpoint.islandId == entry.id then
+		table.insert(statusParts, "FLASHPOINT")
+	end
+	if clearedIslands[entry.id] then
+		table.insert(statusParts, "CLEARED")
+	end
+	if (not entry.isHub) and (entry.minLevel - playerLevel > 75) then
 		table.insert(statusParts, "HIGH DANGER")
 	end
-	local statusStr = if #statusParts > 0 then (" · " .. table.concat(statusParts, " · ")) else ""
+	local statusStr = if #statusParts > 0 then table.concat(statusParts, " / ") else "Clear Waters"
+
 	modalDetailLabel.Text = string.format(
-		"%s  (Lv %d–%d)%s\n%s  ·  [A / Enter] Pin Sailing Beacon   [B / Esc] Close",
-		entry.name, entry.minLevel, entry.maxLevel, statusStr, entry.roleHint
+		"%s · Lv %d–%d · %s · %s",
+		entry.name, entry.minLevel, entry.maxLevel, distBearingStr, statusStr
 	)
+	if pinWaypointBtn then
+		local isPinned = (pinnedIslandId == entry.id)
+		pinWaypointBtn.Text = if isPinned then "WAYPOINT PINNED" else "PIN 3D WAYPOINT"
+		pinWaypointBtn.BackgroundColor3 = if isPinned then Color3.fromRGB(48, 124, 72) else Color3.fromRGB(168, 132, 54)
+	end
 end
 
 local function cycleSelection(dir: number)
@@ -417,7 +458,7 @@ local function cycleSelection(dir: number)
 	refreshModalDetails()
 end
 
--- Build compact HUD compass bearing pill & bottom inspect bar
+-- Build compact HUD compass bearing pill & bottom-docked Selected Island Summary Strip
 local function buildHud()
 	local existing = playerGui:FindFirstChild("SeaMapBoardHud")
 	if existing then
@@ -426,6 +467,7 @@ local function buildHud()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "SeaMapBoardHud"
 	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = false
 	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	gui.Parent = playerGui
 	hudGui = gui
@@ -465,17 +507,23 @@ local function buildHud()
 	bLbl.Parent = pill
 	bearingLabel = bLbl
 
-	-- Subtle inspect overlay bar at bottom of screen
+	-- Bottom-docked inspect overlay housing SelectedIslandSummaryStrip
 	local overlay = Instance.new("Frame")
 	overlay.Name = "InspectOverlay"
-	overlay.Size = UDim2.new(0.68, 0, 0, 84)
-	overlay.Position = UDim2.new(0.16, 0, 1, -106)
+	overlay.AnchorPoint = Vector2.new(0.5, 1)
+	overlay.Size = UDim2.new(0.94, 0, 0, 76)
+	overlay.Position = UDim2.new(0.5, 0, 1, -12)
 	overlay.BackgroundColor3 = Color3.fromRGB(24, 20, 16)
-	overlay.BackgroundTransparency = 0.14
+	overlay.BackgroundTransparency = 0.12
 	overlay.BorderSizePixel = 0
 	overlay.Visible = false
 	overlay.Parent = gui
 	modalOverlay = overlay
+
+	local oSizeCap = Instance.new("UISizeConstraint")
+	oSizeCap.MaxSize = Vector2.new(760, 84)
+	oSizeCap.MinSize = Vector2.new(280, 64)
+	oSizeCap.Parent = overlay
 
 	local oCorner = Instance.new("UICorner")
 	oCorner.CornerRadius = UDim.new(0, 12)
@@ -487,33 +535,82 @@ local function buildHud()
 	oStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	oStroke.Parent = overlay
 
+	local strip = Instance.new("Frame")
+	strip.Name = "SelectedIslandSummaryStrip"
+	strip.Size = UDim2.new(1, -20, 1, -12)
+	strip.Position = UDim2.fromOffset(10, 6)
+	strip.BackgroundTransparency = 1
+	strip.BorderSizePixel = 0
+	strip.Parent = overlay
+	selectedSummaryStrip = strip
+
 	local dLbl = Instance.new("TextLabel")
 	dLbl.Name = "DetailText"
-	dLbl.Size = UDim2.new(1, -184, 1, -16)
-	dLbl.Position = UDim2.fromOffset(16, 8)
+	dLbl.Size = UDim2.new(1, -268, 1, 0)
+	dLbl.Position = UDim2.fromOffset(4, 0)
 	dLbl.BackgroundTransparency = 1
 	dLbl.Font = Enum.Font.GothamBold
 	dLbl.TextScaled = true
+	dLbl.TextWrapped = true
+	dLbl.TextXAlignment = Enum.TextXAlignment.Left
 	dLbl.TextColor3 = COL_PARCHMENT
 	dLbl.TextStrokeTransparency = 1
 	dLbl.Text = ""
-	dLbl.Parent = overlay
+	dLbl.Parent = strip
 	modalDetailLabel = dLbl
+
+	local pinBtn = Instance.new("TextButton")
+	pinBtn.Name = "PinWaypointBtn"
+	pinBtn.Size = UDim2.fromOffset(148, 44)
+	pinBtn.AnchorPoint = Vector2.new(1, 0.5)
+	pinBtn.Position = UDim2.new(1, -112, 0.5, 0)
+	pinBtn.BackgroundColor3 = COL_BRASS
+	pinBtn.BorderSizePixel = 0
+	pinBtn.Font = Enum.Font.GothamBlack
+	pinBtn.TextSize = 12
+	pinBtn.TextWrapped = true
+	pinBtn.TextColor3 = Color3.fromRGB(22, 18, 14)
+	pinBtn.TextStrokeTransparency = 1
+	pinBtn.Text = "PIN 3D WAYPOINT"
+	pinBtn.AutoButtonColor = true
+	pinBtn.Selectable = true
+	pinBtn:SetAttribute("GamepadPrimaryAction", true)
+	pinBtn.Parent = strip
+	pinWaypointBtn = pinBtn
+
+	local pinCorner = Instance.new("UICorner")
+	pinCorner.CornerRadius = UDim.new(0, 8)
+	pinCorner.Parent = pinBtn
+
+	local pinStroke = Instance.new("UIStroke")
+	pinStroke.Color = COL_GOLD
+	pinStroke.Thickness = 1.6
+	pinStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	pinStroke.Parent = pinBtn
+
+	pinBtn.Activated:Connect(function()
+		if selectedIslandId then
+			pinWaypoint(selectedIslandId, false)
+			setInspectMode(false, nil)
+		end
+	end)
 
 	local toggle = Instance.new("TextButton")
 	toggle.Name = "AllyShipsToggle"
-	toggle.Size = UDim2.fromOffset(146, 44)
+	toggle.Size = UDim2.fromOffset(104, 44)
 	toggle.AnchorPoint = Vector2.new(1, 0.5)
-	toggle.Position = UDim2.new(1, -14, 0.5, 0)
+	toggle.Position = UDim2.new(1, 0, 0.5, 0)
 	toggle.BackgroundColor3 = Color3.fromRGB(48, 42, 34)
 	toggle.BorderSizePixel = 0
 	toggle.Font = Enum.Font.GothamBlack
-	toggle.TextSize = 13
+	toggle.TextSize = 12
+	toggle.TextWrapped = true
 	toggle.TextColor3 = COL_PARCHMENT
 	toggle.TextStrokeTransparency = 1
 	toggle.Text = "ALLIES: OFF"
 	toggle.AutoButtonColor = true
-	toggle.Parent = overlay
+	toggle.Selectable = true
+	toggle.Parent = strip
 	allyToggleBtn = toggle
 
 	local tCorner = Instance.new("UICorner")
@@ -610,16 +707,17 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 	radar.Text = activeEventText
 	radar.Parent = canvas
 
-	-- 8-point compass ticks around border
+	-- 8-point compass ticks around border (diagonal points tagged secondary for distance/mobile LOD)
+	local secondaryCompassLabels: { TextLabel } = {}
 	local compassPoints = {
-		{ lbl = "N", x = 0.5, y = 0.04 },
-		{ lbl = "NE", x = 0.94, y = 0.06 },
-		{ lbl = "E", x = 0.96, y = 0.5 },
-		{ lbl = "SE", x = 0.94, y = 0.94 },
-		{ lbl = "S", x = 0.5, y = 0.96 },
-		{ lbl = "SW", x = 0.06, y = 0.94 },
-		{ lbl = "W", x = 0.04, y = 0.5 },
-		{ lbl = "NW", x = 0.06, y = 0.06 },
+		{ lbl = "N", x = 0.5, y = 0.04, primary = true },
+		{ lbl = "NE", x = 0.94, y = 0.06, primary = false },
+		{ lbl = "E", x = 0.96, y = 0.5, primary = true },
+		{ lbl = "SE", x = 0.94, y = 0.94, primary = false },
+		{ lbl = "S", x = 0.5, y = 0.96, primary = true },
+		{ lbl = "SW", x = 0.06, y = 0.94, primary = false },
+		{ lbl = "W", x = 0.04, y = 0.5, primary = true },
+		{ lbl = "NW", x = 0.06, y = 0.06, primary = false },
 	}
 	for _, cp in ipairs(compassPoints) do
 		local cLbl = Instance.new("TextLabel")
@@ -632,7 +730,11 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 		cLbl.TextColor3 = COL_INK
 		cLbl.TextStrokeTransparency = 1
 		cLbl.Text = cp.lbl
+		cLbl:SetAttribute("LodRole", if cp.primary then "primary" else "secondary")
 		cLbl.Parent = seaBox
+		if not cp.primary then
+			table.insert(secondaryCompassLabels, cLbl)
+		end
 	end
 
 	-- Compute normalized world bounds
@@ -779,6 +881,7 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 		flashpointPin = fpPin,
 		flashpointLabel = fpLbl,
 		flashpointStroke = fpStroke,
+		secondaryCompassLabels = secondaryCompassLabels,
 	})
 end
 
@@ -960,11 +1063,36 @@ RunService.RenderStepped:Connect(function(dt: number)
 	overlayTimer = 0
 	local pulse = 0.5 + 0.5 * math.sin(os.clock() * 4.0)
 
+	if inspecting then
+		refreshModalDetails()
+	end
+
+	local cam = Workspace.CurrentCamera
+	local vpW = if cam then cam.ViewportSize.X else 1280
+	local vpH = if cam then cam.ViewportSize.Y else 720
+	local isCompactViewport = (vpW <= COMPACT_VP_W or vpH <= COMPACT_VP_H)
+
 	for _, rec in ipairs(surfaceMapRecords) do
 		if rec.sg.Parent then
+			local camDist = 0
+			if cam and rec.sg.Adornee and rec.sg.Adornee:IsA("BasePart") then
+				camDist = (cam.CFrame.Position - rec.sg.Adornee.Position).Magnitude
+			end
+			local lodNearDist = tonumber(rec.sg:GetAttribute("LODNearDistance")) or LOD_NEAR_DISTANCE
+			local isZoomedOut = (not inspecting) and (camDist > lodNearDist)
+			local declutterSecondary = isZoomedOut or isCompactViewport
+
+			for _, secLbl in ipairs(rec.secondaryCompassLabels) do
+				secLbl.Visible = not declutterSecondary
+			end
+
 			if activeFlashpoint then
 				local fpRem = math.max(0, math.floor(tonumber(activeFlashpoint.remainingSec) or 0))
-				rec.radarLbl.Text = string.format("FLASHPOINT LIVE: %s (%dm %02ds)  |  %s", activeFlashpoint.name, math.floor(fpRem / 60), fpRem % 60, activeEventText)
+				if declutterSecondary then
+					rec.radarLbl.Text = string.format("FLASHPOINT: %s (%dm %02ds)", activeFlashpoint.name, math.floor(fpRem / 60), fpRem % 60)
+				else
+					rec.radarLbl.Text = string.format("FLASHPOINT LIVE: %s (%dm %02ds)  |  %s", activeFlashpoint.name, math.floor(fpRem / 60), fpRem % 60, activeEventText)
+				end
 			else
 				rec.radarLbl.Text = activeEventText
 			end
@@ -990,7 +1118,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 				rec.youHere.Visible = false
 			end
 
-			-- Live 25m Humanoid Server Flashpoint Marker
+			-- Live 25m Humanoid Server Flashpoint Marker (always crisp primary priority)
 			if activeFlashpoint then
 				local fx = math.clamp(0.10 + ((activeFlashpoint.x - minX) / spanX) * 0.80, 0.06, 0.94)
 				local fy = math.clamp(0.12 + ((activeFlashpoint.z - minZ) / spanZ) * 0.76, 0.08, 0.92)
@@ -1053,8 +1181,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 					local isCleared = clearedIslands[entry.id] == true
 					local isBossLive = bossAlive[entry.id] == true
 					local phInfo = phenomenaState[entry.id]
+					local isFlashpointHost = activeFlashpoint ~= nil and activeFlashpoint.islandId == entry.id
+					local isSelected = selectedIslandId == entry.id
+					local isPinned = pinnedIslandId == entry.id
+					local isPrimary = entry.isHub or isRec or isBossLive or isFlashpointHost or isSelected or isPinned
 
-					if isRec then
+					if isSelected then
+						st.Color = COL_TEAL
+						st.Thickness = 3.2
+					elseif isRec then
 						st.Color = COL_GOLD
 						st.Thickness = 2.5 + pulse * 2.5
 					elseif isHighDanger then
@@ -1072,7 +1207,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 					if lbl then
 						local tag = ""
 						if isBossLive then
-							tag = " [BOSS ALIVE]"
+							tag = if declutterSecondary then " [BOSS]" else " [BOSS ALIVE]"
 						elseif isCleared then
 							tag = " ✓"
 						elseif isRec then
@@ -1080,7 +1215,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 						elseif phInfo and phInfo.active then
 							tag = " [LIVE]"
 						end
-						lbl.Text = string.format("%s %s%s\nLv %d–%d", getSilhouetteGlyph(entry.silhouette), entry.name, tag, entry.minLevel, entry.maxLevel)
+
+						if declutterSecondary and not isPrimary then
+							-- Suppress low-priority secondary level-bracket text when zoomed out or on compact mobile
+							card.Size = UDim2.fromOffset(if entry.isPhenomenon then 62 else 74, 24)
+							card.ZIndex = 2
+							lbl.Text = string.format("%s %s%s", getSilhouetteGlyph(entry.silhouette), entry.name, tag)
+							lbl.TextTransparency = if isZoomedOut then 0.18 else 0.08
+						else
+							card.Size = UDim2.fromOffset(if entry.isPhenomenon then 76 else 84, 34)
+							card.ZIndex = if isPrimary then 4 else 2
+							lbl.Text = string.format("%s %s%s\nLv %d–%d", getSilhouetteGlyph(entry.silhouette), entry.name, tag, entry.minLevel, entry.maxLevel)
+							lbl.TextTransparency = 0
+						end
 					end
 				end
 			end

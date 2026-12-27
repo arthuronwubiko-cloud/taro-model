@@ -12,6 +12,7 @@
 
 local AssetService = game:GetService("AssetService")
 local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -76,6 +77,33 @@ type SfxLayer = {
 	midGain: number,
 	highGain: number,
 	soundId: string?,
+	rapidJitter: number?,
+	toneProfile: string?,
+}
+
+type ToneEq = {
+	lowGain: number,
+	midGain: number,
+	highGain: number,
+}
+
+local TONE_PROFILES: { [string]: ToneEq } = {
+	MetallicParry = { lowGain = -6, midGain = 2, highGain = 6 },
+	SubmergedHull = { lowGain = 6, midGain = -3, highGain = -8 },
+	Neutral = { lowGain = 0, midGain = 0, highGain = 0 },
+}
+VfxController.TONE_PROFILES = TONE_PROFILES
+
+local RECIPE_ACOUSTIC_META: { [string]: { rapidJitter: number, toneProfile: string } } = {
+	SlashWhoosh = { rapidJitter = 0.05, toneProfile = "Neutral" },
+	DodgeWhoosh = { rapidJitter = 0.05, toneProfile = "Neutral" },
+	ParryClang = { rapidJitter = 0, toneProfile = "MetallicParry" },
+	GrappleWinch = { rapidJitter = 0, toneProfile = "MetallicParry" },
+	CannonBlast = { rapidJitter = 0, toneProfile = "SubmergedHull" },
+	OceanCalm = { rapidJitter = 0, toneProfile = "SubmergedHull" },
+	SaltFogHum = { rapidJitter = 0, toneProfile = "SubmergedHull" },
+	TempestThunder = { rapidJitter = 0, toneProfile = "SubmergedHull" },
+	MaelstromResonance = { rapidJitter = 0, toneProfile = "SubmergedHull" },
 }
 
 type SfxVoice = {
@@ -231,12 +259,28 @@ local SFX_RECIPES: { [string]: { SfxLayer } } = {
 	},
 }
 
-local function triggerSfxLayer(layer: SfxLayer, fallbackSoundId: string, worldPos: Vector3?)
+local function resolveToneEq(profileName: string?): ToneEq
+	if profileName and TONE_PROFILES[profileName] then
+		return TONE_PROFILES[profileName]
+	end
+	local catalog = getAudioCatalog()
+	if catalog and type(catalog.getToneProfileEq) == "function" then
+		local ok, eq = pcall(catalog.getToneProfileEq, profileName)
+		if ok and type(eq) == "table" then
+			return eq
+		end
+	end
+	return TONE_PROFILES.Neutral
+end
+
+local function triggerSfxLayer(layer: SfxLayer, fallbackSoundId: string, worldPos: Vector3?, rapidJitterOverride: number?, toneOverride: string?)
 	if #sfxPool == 0 then return end
 	local voice = sfxPool[sfxCursor]
 	sfxCursor = (sfxCursor % #sfxPool) + 1
 	local ap = voice.player
 	local desiredId = layer.soundId or fallbackSoundId
+	local jitter = rapidJitterOverride or layer.rapidJitter or 0
+	local eqOff = resolveToneEq(toneOverride or layer.toneProfile)
 	ensureCameraAudioListener()
 	pcall(function()
 		local cam = Workspace.CurrentCamera
@@ -250,41 +294,50 @@ local function triggerSfxLayer(layer: SfxLayer, fallbackSoundId: string, worldPo
 			ap.AssetId = desiredId
 		end
 		if voice.eq then
-			voice.eq.LowGain = layer.lowGain
-			voice.eq.MidGain = layer.midGain
-			voice.eq.HighGain = layer.highGain
+			voice.eq.LowGain = math.clamp(layer.lowGain + eqOff.lowGain, -24, 10)
+			voice.eq.MidGain = math.clamp(layer.midGain + eqOff.midGain, -24, 10)
+			voice.eq.HighGain = math.clamp(layer.highGain + eqOff.highGain, -24, 10)
 		end
 		ap.Volume = layer.volume
-		ap.PlaybackSpeed = layer.pitchMin + math.random() * (layer.pitchMax - layer.pitchMin)
+		local speed = layer.pitchMin + math.random() * (layer.pitchMax - layer.pitchMin)
+		if jitter > 0 then
+			speed += (math.random() * 2 - 1) * jitter
+		end
+		ap.PlaybackSpeed = math.max(0.25, speed)
 		ap.TimePosition = 0
 		ap:Play()
 	end)
 end
 
-local function playFoley(key: string, worldPos: Vector3?)
+local function playFoley(key: string, worldPos: Vector3?, toneOverride: string?)
 	if fastMode or not sfxFolder then return end
 	local recipe = SFX_RECIPES[key]
 	if recipe then
 		local fallbackId = SFX_IDS[key] or SFX_IDS.SlashWhoosh
+		local meta = RECIPE_ACOUSTIC_META[key]
+		local rJitter = if meta then meta.rapidJitter else 0
+		local rTone = toneOverride or (if meta then meta.toneProfile else "Neutral")
 		for _, layer in ipairs(recipe) do
 			if layer.delaySec > 0 then
 				task.delay(layer.delaySec, function()
 					if not fastMode then
-						triggerSfxLayer(layer, fallbackId, worldPos)
+						triggerSfxLayer(layer, fallbackId, worldPos, rJitter, rTone)
 					end
 				end)
 			else
-				triggerSfxLayer(layer, fallbackId, worldPos)
+				triggerSfxLayer(layer, fallbackId, worldPos, rJitter, rTone)
 			end
 		end
 		return
 	end
 
-	-- Fallback to 64-cue AudioCatalog via the same pooled AudioPlayer -> Wire -> AudioEmitter graph
+	-- Fallback to 64-cue AudioCatalog via the same pooled AudioPlayer -> Wire -> AudioEqualizer -> Wire -> AudioEmitter graph
 	local catalog = getAudioCatalog()
 	if catalog and type(catalog.getCue) == "function" then
 		local cueDef = catalog.getCue(key)
 		if cueDef and type(cueDef.layers) == "table" then
+			local cJitter = tonumber(cueDef.rapidJitter) or 0
+			local cTone = toneOverride or (if type(cueDef.toneProfile) == "string" then cueDef.toneProfile else "Neutral")
 			for _, catLayer in ipairs(cueDef.layers) do
 				local mapped: SfxLayer = {
 					volume = catLayer.volume,
@@ -295,15 +348,17 @@ local function playFoley(key: string, worldPos: Vector3?)
 					midGain = catLayer.midGain,
 					highGain = catLayer.highGain,
 					soundId = catLayer.assetId,
+					rapidJitter = cJitter,
+					toneProfile = cTone,
 				}
 				if mapped.delaySec > 0 then
 					task.delay(mapped.delaySec, function()
 						if not fastMode then
-							triggerSfxLayer(mapped, catLayer.assetId, worldPos)
+							triggerSfxLayer(mapped, catLayer.assetId, worldPos, cJitter, cTone)
 						end
 					end)
 				else
-					triggerSfxLayer(mapped, catLayer.assetId, worldPos)
+					triggerSfxLayer(mapped, catLayer.assetId, worldPos, cJitter, cTone)
 				end
 			end
 		end
@@ -1193,6 +1248,134 @@ function VfxController.updateFakeWallShimmer(foresightActive: boolean)
 end
 
 -- =========================================================================
+-- 5B. MARKER-DRIVEN MATTE PBR BOSS GROUND TELEGRAPHS (SmoothPlastic, RGB<=217, 0 Neon)
+-- =========================================================================
+VfxController.TELEGRAPH_COLORS = {
+	AmberRing = Color3.fromRGB(214, 168, 52),   -- ParryWindow marker (0.28s R-Parryable)
+	CrimsonWedge = Color3.fromRGB(204, 54, 62), -- GuardBreak / Heavy Slam windup (Air-Step / Dash evade)
+}
+
+local function clampMatteRgb(c: Color3): Color3
+	return Color3.fromRGB(
+		math.clamp(math.floor(c.R * 255 + 0.5), 0, 217),
+		math.clamp(math.floor(c.G * 255 + 0.5), 0, 217),
+		math.clamp(math.floor(c.B * 255 + 0.5), 0, 217)
+	)
+end
+
+local function scheduleTelegraphDebris(inst: Instance, lifetime: number)
+	local life = math.max(0.1, lifetime)
+	local ok = pcall(function()
+		Debris:AddItem(inst, life)
+	end)
+	if not ok then
+		task.delay(life, function()
+			if inst and inst.Parent then
+				inst:Destroy()
+			end
+		end)
+	end
+end
+
+local function makeMatteTelegraphPart(parent: Instance, name: string, color: Color3, transparency: number, isWedge: boolean?): BasePart
+	local p: BasePart
+	if isWedge then
+		p = Instance.new("WedgePart")
+	else
+		p = Instance.new("Part")
+	end
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.SmoothPlastic
+	p.Color = clampMatteRgb(color)
+	p.Transparency = transparency
+	p.Parent = parent
+	return p
+end
+
+function VfxController.renderGroundTelegraph(
+	groundPos: Vector3,
+	radius: number,
+	duration: number,
+	markerName: string?,
+	telegraphShape: string?,
+	direction: Vector3?,
+	customColor: Color3?
+): Model?
+	if not vfxFolder then
+		return nil
+	end
+	local isCrimson = (markerName == "GuardBreak") or (telegraphShape == "CrimsonWedge")
+	local col = clampMatteRgb(customColor or (if isCrimson then VfxController.TELEGRAPH_COLORS.CrimsonWedge else VfxController.TELEGRAPH_COLORS.AmberRing))
+	local safeRad = math.clamp(radius, 3, 36)
+	local safeDur = math.clamp(duration, 0.18, 2.5)
+	local segCount = if fastMode then 8 else 12
+
+	local model = Instance.new("Model")
+	model.Name = if isCrimson then "TarosTelegraph_CrimsonWedge" else "TarosTelegraph_AmberRing"
+	model:SetAttribute("MarkerName", if isCrimson then "GuardBreak" else "ParryWindow")
+	model:SetAttribute("TelegraphShape", if isCrimson then "CrimsonWedge" else "AmberRing")
+
+	-- Perimeter border ring (matte SmoothPlastic segments — zero z-fighting, zero Neon)
+	local segLen = (2 * math.pi * safeRad / segCount) * 1.06
+	local borderThickness = if isCrimson then 0.55 else 0.48
+	for i = 1, segCount do
+		local ang = ((i - 1) / segCount) * math.pi * 2
+		local px = groundPos.X + math.cos(ang) * safeRad
+		local pz = groundPos.Z + math.sin(ang) * safeRad
+		local seg = makeMatteTelegraphPart(model, "BorderSeg_" .. tostring(i), col, if isCrimson then 0.22 else 0.18, false)
+		seg.Size = Vector3.new(segLen, 0.14, borderThickness)
+		seg.CFrame = CFrame.new(px, groundPos.Y + 0.04, pz) * CFrame.Angles(0, -ang + math.pi * 0.5, 0)
+	end
+
+	-- Inner expanding fill cylinder (TweenService fill expansion to border signals impact frame)
+	local fill = makeMatteTelegraphPart(model, "FillExpansion", col, if isCrimson then 0.72 else 0.76, false)
+	if fill:IsA("Part") then
+		fill.Shape = Enum.PartType.Cylinder
+	end
+	local startDiam = math.max(0.6, safeRad * 0.28)
+	local endDiam = math.max(0.8, safeRad * 1.96)
+	fill.Size = Vector3.new(0.10, startDiam, startDiam)
+	fill.CFrame = CFrame.new(groundPos.X, groundPos.Y + 0.01, groundPos.Z) * CFrame.Angles(0, 0, math.rad(90))
+	pcall(function()
+		TweenService:Create(fill, TweenInfo.new(safeDur, Enum.EasingStyle.Linear), {
+			Size = Vector3.new(0.10, endDiam, endDiam),
+			Transparency = if isCrimson then 0.34 else 0.42,
+		}):Play()
+	end)
+
+	-- Directional crimson wedge indicator for unparryable GuardBreak / Heavy Slam windups
+	if isCrimson and direction ~= nil then
+		local flatDir = Vector3.new(direction.X, 0, direction.Z)
+		if flatDir.Magnitude > 0.05 then
+			local unitDir = flatDir.Unit
+			local wedgeLen = math.clamp(safeRad * 1.45, 6, 30)
+			local wedgeWidth = math.clamp(safeRad * 0.68, 3, 14)
+			local wedgeHalf = makeMatteTelegraphPart(model, "DirectionalWedge", col, 0.54, true)
+			wedgeHalf.Size = Vector3.new(wedgeWidth, 0.18, math.max(1.0, wedgeLen * 0.22))
+			local startCenter = Vector3.new(groundPos.X, groundPos.Y + 0.06, groundPos.Z) + unitDir * (wedgeLen * 0.11)
+			local endCenter = Vector3.new(groundPos.X, groundPos.Y + 0.06, groundPos.Z) + unitDir * (wedgeLen * 0.5)
+			wedgeHalf.CFrame = CFrame.lookAt(startCenter, startCenter + unitDir)
+			pcall(function()
+				TweenService:Create(wedgeHalf, TweenInfo.new(safeDur, Enum.EasingStyle.Linear), {
+					Size = Vector3.new(wedgeWidth, 0.18, wedgeLen),
+					CFrame = CFrame.lookAt(endCenter, endCenter + unitDir),
+					Transparency = 0.26,
+				}):Play()
+			end)
+		end
+	end
+
+	model.Parent = vfxFolder
+	scheduleTelegraphDebris(model, safeDur + 0.08)
+	return model
+end
+
+-- =========================================================================
 -- 6. FEEDBACK DISPATCHER
 -- =========================================================================
 function VfxController.handleFeedback(payload: any)
@@ -1224,9 +1407,30 @@ function VfxController.handleFeedback(payload: any)
 		end
 
 	elseif kind == "TelegraphCue" and typeof(payload.position) == "Vector3" then
-		local isUnblockable = (payload.telegraphCue == "Unblockable")
-		local col = if typeof(payload.color) == "Color3" then payload.color elseif isUnblockable then Color3.fromRGB(217, 46, 58) else Color3.fromRGB(217, 198, 92)
-		spawnOrbBurst(payload.position, 0.8, if isUnblockable then 4.5 else 3.2, col, 0.25)
+		local markerName = if payload.markerName == "GuardBreak" or payload.markerName == "ParryWindow"
+			then payload.markerName
+			elseif payload.telegraphCue == "Unblockable" or payload.telegraphShape == "CrimsonWedge" then "GuardBreak"
+			else "ParryWindow"
+		local telegraphShape = if payload.telegraphShape == "CrimsonWedge" or payload.telegraphShape == "AmberRing"
+			then payload.telegraphShape
+			elseif markerName == "GuardBreak" then "CrimsonWedge"
+			else "AmberRing"
+		local isUnblockable = (markerName == "GuardBreak" or telegraphShape == "CrimsonWedge")
+		local baseCol = if isUnblockable then VfxController.TELEGRAPH_COLORS.CrimsonWedge else VfxController.TELEGRAPH_COLORS.AmberRing
+		local col = if typeof(payload.color) == "Color3"
+			then Color3.fromRGB(
+				math.clamp(math.floor(payload.color.R * 255 + 0.5), 0, 217),
+				math.clamp(math.floor(payload.color.G * 255 + 0.5), 0, 217),
+				math.clamp(math.floor(payload.color.B * 255 + 0.5), 0, 217)
+			)
+			else baseCol
+		local rad = math.clamp(tonumber(payload.radius) or (if isUnblockable then 11 else 10), 3, 36)
+		local dur = math.clamp(tonumber(payload.duration) or (if isUnblockable then 0.65 else 0.72), 0.18, 2.5)
+		local dirVec: Vector3? = if typeof(payload.direction) == "Vector3" then payload.direction else nil
+		local groundY = if payload.isGround == true then payload.position.Y else math.max(1.6, payload.position.Y - 2.6)
+		local groundPos = Vector3.new(payload.position.X, groundY, payload.position.Z)
+		VfxController.renderGroundTelegraph(groundPos, rad, dur, markerName, telegraphShape, dirVec, col)
+		spawnOrbBurst(payload.position, 0.8, if isUnblockable then 4.2 else 3.0, col, 0.25)
 
 	elseif kind == "ParryStance" and typeof(payload.position) == "Vector3" then
 		spawnRing(payload.position, 2.5, 4.8, Color3.fromRGB(217, 198, 92), 0.35)
@@ -1629,6 +1833,8 @@ function VfxController.handleVfxPulseBuffer(buf: buffer): boolean
 		shockwave = flag0,
 		comboStep = comboStep,
 		telegraphCue = if flag0 then "Unblockable" else "Blockable",
+		markerName = if flag0 then "GuardBreak" else "ParryWindow",
+		telegraphShape = if flag0 then "CrimsonWedge" else "AmberRing",
 	}
 	VfxController.handleFeedback(payload)
 	return true

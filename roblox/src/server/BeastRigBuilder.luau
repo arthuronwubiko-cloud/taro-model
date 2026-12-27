@@ -1436,4 +1436,180 @@ function BeastRigBuilder.applyPathwayAura(character: Model, rankNum: number?, he
 	model.Parent = character
 end
 
+export type MorphRetargetAuditResult = {
+	total: number,
+	passed: number,
+	failed: { string },
+	hipHeightBounds: { min: number, max: number },
+	r6HipOffsetBounds: { min: number, max: number },
+}
+
+local VALID_R15_JOINTS: { [string]: boolean } = {
+	HumanoidRootPart = true,
+	LowerTorso = true,
+	UpperTorso = true,
+	Head = true,
+	LeftUpperArm = true,
+	RightUpperArm = true,
+	LeftLowerArm = true,
+	RightLowerArm = true,
+	LeftHand = true,
+	RightHand = true,
+	LeftUpperLeg = true,
+	RightUpperLeg = true,
+	LeftLowerLeg = true,
+	RightLowerLeg = true,
+	LeftFoot = true,
+	RightFoot = true,
+}
+
+local REQUIRED_BEAST_CLIP_SLOTS = { "idle", "sprint", "roar", "clawSlash" }
+local BASE_R15_HIP_HEIGHT = 2.0
+local R6_HIP_SCALE_FACTOR = 2.1
+
+local function resolveAnimationRegistryForAudit(): any
+	if AnimationRegistry ~= nil then
+		return AnimationRegistry
+	end
+	pcall(function()
+		local shared = ReplicatedStorage:FindFirstChild("Shared")
+		local animMod = shared and shared:FindFirstChild("AnimationRegistry")
+		if animMod then
+			local ok, mod = pcall(require, animMod)
+			if ok then
+				AnimationRegistry = mod
+			end
+		end
+	end)
+	return AnimationRegistry
+end
+
+local function isFiniteNumber(v: any): boolean
+	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+function BeastRigBuilder.verifyAllMorphJointRetargets(): MorphRetargetAuditResult
+	local reg = resolveAnimationRegistryForAudit()
+	local ids: { string } = {}
+	for id in pairs(BeastRigBuilder.BEAST_PROFILES) do
+		table.insert(ids, id)
+	end
+	table.sort(ids)
+
+	local failed: { string } = {}
+	local passed = 0
+	local minHip = math.huge
+	local maxHip = -math.huge
+	local minR6Off = math.huge
+	local maxR6Off = -math.huge
+
+	-- Validate R6/headless fallback part list & clip slot map once
+	local r6FallbackOk = (#R6_PART_NAMES == 6) and (#R15_SCALE_NAMES == 4)
+	local clipSlotsOk = true
+	local clipSlotErr = ""
+	for _, slot in ipairs(REQUIRED_BEAST_CLIP_SLOTS) do
+		local clipId = BEAST_ANIM_CLIPS[slot]
+		if type(clipId) ~= "string" or clipId == "" then
+			clipSlotsOk = false
+			clipSlotErr = "missing BEAST_ANIM_CLIPS." .. slot
+			break
+		end
+		if reg and type(reg.CLIPS) == "table" then
+			local clipDef = reg.CLIPS[clipId]
+			if not clipDef then
+				clipSlotsOk = false
+				clipSlotErr = "clip missing in AnimationRegistry.CLIPS: " .. clipId
+				break
+			end
+			local kfs = clipDef.keyframes
+			if type(kfs) ~= "table" or #kfs < 2 then
+				clipSlotsOk = false
+				clipSlotErr = "clip lacks keyframes: " .. clipId
+				break
+			end
+			if not isFiniteNumber(clipDef.duration) or clipDef.duration <= 0 then
+				clipSlotsOk = false
+				clipSlotErr = "clip invalid duration: " .. clipId
+				break
+			end
+			for _, kf in ipairs(kfs) do
+				if type(kf.poses) == "table" then
+					for _, poseSpec in ipairs(kf.poses) do
+						if type(poseSpec.jointName) ~= "string" or not VALID_R15_JOINTS[poseSpec.jointName] then
+							clipSlotsOk = false
+							clipSlotErr = "invalid R15 joint '" .. tostring(poseSpec.jointName) .. "' in " .. clipId
+							break
+						end
+					end
+				end
+				if not clipSlotsOk then
+					break
+				end
+			end
+			if not clipSlotsOk then
+				break
+			end
+		end
+	end
+
+	for _, id in ipairs(ids) do
+		local profile = BeastRigBuilder.BEAST_PROFILES[id]
+		local reasons: { string } = {}
+		if not r6FallbackOk then
+			table.insert(reasons, "invalid R6/R15 fallback joint config")
+		end
+		if not clipSlotsOk then
+			table.insert(reasons, clipSlotErr)
+		end
+
+		local hScale = profile and profile.hybridScale
+		local bScale = profile and profile.beastScale
+		if not isFiniteNumber(hScale) or not isFiniteNumber(bScale) then
+			table.insert(reasons, "non-finite scale")
+		else
+			if hScale < 1.0 or bScale < hScale or bScale > 4.0 then
+				table.insert(reasons, string.format("scale bounds out of range (hybrid=%.2f, beast=%.2f)", hScale, bScale))
+			end
+			local r15Hybrid = BASE_R15_HIP_HEIGHT * hScale
+			local r15Full = BASE_R15_HIP_HEIGHT * bScale
+			local r6HybridOff = (hScale - 1.0) * R6_HIP_SCALE_FACTOR
+			local r6FullOff = (bScale - 1.0) * R6_HIP_SCALE_FACTOR
+
+			if r15Hybrid < BASE_R15_HIP_HEIGHT or r15Full > 8.5 then
+				table.insert(reasons, string.format("R15 HipHeight out of bounds (%.2f..%.2f)", r15Hybrid, r15Full))
+			end
+			if r6HybridOff < 0 or r6FullOff > 6.5 then
+				table.insert(reasons, string.format("R6 HipHeight offset out of bounds (%.2f..%.2f)", r6HybridOff, r6FullOff))
+			end
+			if r15Hybrid < minHip then minHip = r15Hybrid end
+			if r15Full > maxHip then maxHip = r15Full end
+			if r6HybridOff < minR6Off then minR6Off = r6HybridOff end
+			if r6FullOff > maxR6Off then maxR6Off = r6FullOff end
+		end
+
+		if #reasons == 0 then
+			passed += 1
+		else
+			table.insert(failed, id .. ": " .. table.concat(reasons, ", "))
+		end
+	end
+
+	if minHip == math.huge then
+		minHip = 0
+		maxHip = 0
+	end
+	if minR6Off == math.huge then
+		minR6Off = 0
+		maxR6Off = 0
+	end
+
+	return {
+		total = #ids,
+		passed = passed,
+		failed = failed,
+		hipHeightBounds = { min = minHip, max = maxHip },
+		r6HipOffsetBounds = { min = minR6Off, max = maxR6Off },
+	}
+end
+
 return BeastRigBuilder

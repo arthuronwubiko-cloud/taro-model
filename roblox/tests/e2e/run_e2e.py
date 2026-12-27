@@ -16,6 +16,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
 import os
 import pathlib
@@ -24,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from typing import Any
 
 def _resolve_bin(env_var: str, exe_name: str, fallback: str) -> pathlib.Path:
@@ -445,26 +447,18 @@ AREA_RE = re.compile(
 FEATURES_RE = re.compile(r"^E2E_FEATURES_COVERED:\s*(.*)$")
 
 
-def execute_tier(
+def _execute_bundle_worker(
     tier_num: int,
-    verbose: bool,
-    tmpdir: pathlib.Path,
-    project_json: dict[str, Any],
-    manifest: dict[str, bool],
-    compile_check: dict[str, Any],
-    static_scan: dict[str, Any],
-    modules_lua: str,
+    title: str,
+    fname: str,
+    bundle_path_str: str,
+    luau_bin_str: str,
 ) -> dict[str, Any]:
-    title, fname = TIER_FILES[tier_num]
-    bundle_text = build_bundle(
-        tier_num, verbose, project_json, manifest, compile_check, static_scan, modules_lua
-    )
-    bundle_path = tmpdir / f"bundle_tier{tier_num}.luau"
-    bundle_path.write_text(bundle_text, encoding="utf-8")
-
+    """Top-level picklable worker executing a pre-built Luau E2E tier bundle."""
+    t_start = time.perf_counter()
     try:
         proc = subprocess.run(
-            [str(LUAU_BIN), str(bundle_path)],
+            [luau_bin_str, bundle_path_str],
             capture_output=True,
             text=True,
             timeout=120,
@@ -484,6 +478,7 @@ def execute_tier(
             "fails": [],
             "passes": [],
             "features": [],
+            "elapsed_sec": round(time.perf_counter() - t_start, 2),
         }
 
     summary = None
@@ -538,10 +533,31 @@ def execute_tier(
         "fails": fails,
         "passes": passes,
         "features": features,
+        "elapsed_sec": round(time.perf_counter() - t_start, 2),
     }
 
 
+def execute_tier(
+    tier_num: int,
+    verbose: bool,
+    tmpdir: pathlib.Path,
+    project_json: dict[str, Any],
+    manifest: dict[str, bool],
+    compile_check: dict[str, Any],
+    static_scan: dict[str, Any],
+    modules_lua: str,
+) -> dict[str, Any]:
+    title, fname = TIER_FILES[tier_num]
+    bundle_text = build_bundle(
+        tier_num, verbose, project_json, manifest, compile_check, static_scan, modules_lua
+    )
+    bundle_path = tmpdir / f"bundle_tier{tier_num}.luau"
+    bundle_path.write_text(bundle_text, encoding="utf-8")
+    return _execute_bundle_worker(tier_num, title, fname, str(bundle_path), str(LUAU_BIN))
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
+    default_workers = max(1, min(4, os.cpu_count() or 1))
     parser = argparse.ArgumentParser(
         prog="run_e2e.py",
         description="Requirement-Driven Opaque-Box 4-Tier E2E Runner (Legends of the Taros).",
@@ -555,7 +571,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     group.add_argument(
         "--all",
         action="store_true",
-        help="Run all 4 E2E tiers (default if --tier is not given).",
+        help="Run all 4 E2E tiers concurrently (default if --tier is not given).",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=default_workers,
+        help=f"Max parallel worker processes for tier execution (default: {default_workers}).",
     )
     parser.add_argument(
         "--verbose",
@@ -573,10 +595,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         parser.error(
             f"Invalid --tier value {args.tier!r}; valid tiers are: 1, 2, 3, 4."
         )
+    if args.workers < 1:
+        parser.error(f"Invalid --workers value {args.workers!r}; must be >= 1.")
     return args
 
 
 def main(argv: list[str] | None = None) -> int:
+    wall_start = time.perf_counter()
     args = parse_args(sys.argv[1:] if argv is None else argv)
 
     if not LUAU_BIN.exists() or not LUAU_COMPILE.exists():
@@ -587,6 +612,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     tiers = [args.tier] if args.tier is not None else [1, 2, 3, 4]
+    max_workers = max(1, min(args.workers, len(tiers)))
 
     project_json = parse_project_json()
     modules, manifest = collect_modules()
@@ -598,48 +624,83 @@ def main(argv: list[str] | None = None) -> int:
     print("LEGENDS OF THE TAROS — OPAQUE-BOX E2E SUITE (HEADLESS LUAU VM)")
     print(
         f"Bundled modules: {len(modules)} | luau-compile: "
-        f"{compile_check['passedFiles']}/{compile_check['totalFiles']} OK"
+        f"{compile_check['passedFiles']}/{compile_check['totalFiles']} OK | "
+        f"Workers: {max_workers}"
     )
     print("========================================================================")
 
-    results: list[dict[str, Any]] = []
+    results_by_tier: dict[int, dict[str, Any]] = {}
     with tempfile.TemporaryDirectory(prefix="taros_e2e_") as tmp_str:
         tmpdir = pathlib.Path(tmp_str)
+        # Pre-write tier bundles inside TemporaryDirectory so worker processes incur zero string-pickling overhead.
+        jobs: list[tuple[int, str, str, str, str]] = []
         for t in tiers:
-            res = execute_tier(
-                t,
-                args.verbose,
-                tmpdir,
-                project_json,
-                manifest,
-                compile_check,
-                static_scan,
-                modules_lua,
+            title, fname = TIER_FILES[t]
+            bundle_text = build_bundle(
+                t, args.verbose, project_json, manifest, compile_check, static_scan, modules_lua
             )
-            results.append(res)
+            bundle_path = tmpdir / f"bundle_tier{t}.luau"
+            bundle_path.write_text(bundle_text, encoding="utf-8")
+            jobs.append((t, title, fname, str(bundle_path), str(LUAU_BIN)))
 
-            print(f"\n--- {res['title']} ---")
-            if res["harness_error"]:
-                print(f"[E2E_HARNESS_ERROR] Tier {t}: {res['harness_error']}")
-                continue
+        if max_workers > 1 and len(jobs) > 1:
+            with concurrent.futures.ProcessPoolExecutor(max_workers=max_workers) as executor:
+                future_to_tier = {
+                    executor.submit(_execute_bundle_worker, *job): job[0] for job in jobs
+                }
+                for fut in concurrent.futures.as_completed(future_to_tier):
+                    t_num = future_to_tier[fut]
+                    try:
+                        results_by_tier[t_num] = fut.result()
+                    except Exception as exc:
+                        title, _ = TIER_FILES[t_num]
+                        results_by_tier[t_num] = {
+                            "tier": t_num,
+                            "title": title,
+                            "harness_error": f"Worker exception: {exc}",
+                            "total": 0,
+                            "passed": 0,
+                            "failed": 0,
+                            "areas": [],
+                            "fails": [],
+                            "passes": [],
+                            "features": [],
+                            "elapsed_sec": 0.0,
+                        }
+        else:
+            for job in jobs:
+                results_by_tier[job[0]] = _execute_bundle_worker(*job)
 
-            if args.verbose:
-                for p_line in res["passes"]:
-                    print(f"  [PASS] {p_line}")
-            for f_line in res["fails"]:
-                print(f"  [FAIL] {f_line}")
+    # Emit tier reports strictly in deterministic order 1 -> 2 -> 3 -> 4.
+    results: list[dict[str, Any]] = [results_by_tier[t] for t in tiers]
+    for res in results:
+        t = res["tier"]
+        elapsed_lbl = f" ({res.get('elapsed_sec', 0.0):.2f}s)"
+        print(f"\n--- {res['title']}{elapsed_lbl} ---")
+        if res["harness_error"]:
+            print(f"[E2E_HARNESS_ERROR] Tier {t}: {res['harness_error']}")
+            continue
 
-            if res["areas"]:
-                print("  Per-Area Breakdown:")
-                for a in res["areas"]:
-                    print(
-                        f"    {a['area']:<44} "
-                        f"total={a['total']:<3} passed={a['passed']:<3} failed={a['failed']:<3}"
-                    )
-            print(
-                f"E2E_TIER_SUMMARY: tier={res['tier']} total={res['total']} "
-                f"passed={res['passed']} failed={res['failed']}"
-            )
+        if args.verbose:
+            for p_line in res["passes"]:
+                print(f"  [PASS] {p_line}")
+        for f_line in res["fails"]:
+            print(f"  [FAIL] {f_line}")
+
+        if res["areas"]:
+            print("  Per-Area Breakdown:")
+            for a in res["areas"]:
+                print(
+                    f"    {a['area']:<44} "
+                    f"total={a['total']:<3} passed={a['passed']:<3} failed={a['failed']:<3}"
+                )
+        print(
+            f"E2E_TIER_SUMMARY: tier={res['tier']} total={res['total']} "
+            f"passed={res['passed']} failed={res['failed']}"
+        )
+
+    wall_elapsed = time.perf_counter() - wall_start
+    print(f"\nTotal E2E wall-clock: {wall_elapsed:.2f}s (workers={max_workers})")
 
     print("\n========================================================================")
     print("FINAL E2E SUMMARY TABLE")
