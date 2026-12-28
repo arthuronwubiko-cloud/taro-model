@@ -7,6 +7,7 @@
 --   * Strict matte palette (RGB <= 217), zero glow (TextStrokeTransparency = 1), ApplyStrokeMode.Border,
 --     zero ButtonStart/ButtonSelect bindings, hidden whenever PreferredInput ~= Gamepad.
 
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,6 +17,32 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GamepadComfortConfig = require(Shared:WaitForChild("GamepadComfortConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local TarosInputRegistry = require(Shared:WaitForChild("TarosInputRegistry"))
+local TarosStyleSheet: any = nil
+do
+	local mod = script.Parent and script.Parent:FindFirstChild("TarosStyleSheet")
+	if mod then
+		local ok, loaded = pcall(require, mod)
+		if ok then
+			TarosStyleSheet = loaded
+		end
+	end
+end
+
+local function styleTag(inst: Instance?, cls: string)
+	if TarosStyleSheet and type(TarosStyleSheet.tag) == "function" then
+		pcall(TarosStyleSheet.tag, inst, cls)
+	end
+end
+
+local function styleSetClass(inst: Instance?, cls: string, group: { string }?)
+	if TarosStyleSheet and type(TarosStyleSheet.setClass) == "function" then
+		pcall(TarosStyleSheet.setClass, inst, cls, group)
+	end
+end
+
+local SKILL_BTN_CLASSES = { "TarosButton", "TarosStateCounter", "TarosStateLocked", "TarosStateSelected" }
+local L3_FALLBACK_ACTION = "TarosFlashStepL3Fallback"
+local l3CasBound = false
 
 local localPlayer = Players.LocalPlayer
 
@@ -234,18 +261,22 @@ local function buildSkillButton(parent: GuiObject, name: string, key: string, gl
 	b.Name = name
 	b.Position = pos
 	b.Size = size
-	b.BackgroundColor3 = MATTE_BTN_BG
 	b.BackgroundTransparency = 0.08
 	b.BorderSizePixel = 0
-	b.Font = Enum.Font.GothamBlack
 	b.TextSize = 10
 	b.TextWrapped = true
-	b.TextColor3 = MATTE_INK
 	b.TextStrokeTransparency = 1
 	b.Text = string.format("[%s] %s\n%s", glyph, key, key)
 	b.Parent = parent
 	makeCorner(b, 8)
 	makeBorder(b, MATTE_GOLD_SOFT, 1.4)
+	if TarosStyleSheet then
+		styleSetClass(b, "TarosButton", SKILL_BTN_CLASSES)
+	else
+		b.BackgroundColor3 = MATTE_BTN_BG
+		b.Font = Enum.Font.GothamBlack
+		b.TextColor3 = MATTE_INK
+	end
 	return b
 end
 
@@ -274,7 +305,6 @@ local function buildGui()
 	ws.AnchorPoint = Vector2.new(0.5, 0)
 	ws.Position = UDim2.new(0.5, 0, 0, 12)
 	ws.Size = UDim2.fromOffset(520, 34)
-	ws.BackgroundColor3 = MATTE_BG
 	ws.BackgroundTransparency = 0.10
 	ws.BorderSizePixel = 0
 	ws.Active = false
@@ -282,18 +312,32 @@ local function buildGui()
 	ws.Parent = sg
 	makeCorner(ws, 8)
 	makeBorder(ws, MATTE_GOLD, 1.5)
+	if TarosStyleSheet then
+		styleTag(ws, "TarosPanel")
+	else
+		ws.BackgroundColor3 = MATTE_BG
+	end
 
 	local wsLbl = Instance.new("TextLabel")
 	wsLbl.Name = "WelcomeText"
-	wsLbl.Size = UDim2.fromScale(1, 1)
+	wsLbl.Size = UDim2.new(1, -40, 1, 0)
+	wsLbl.Position = UDim2.fromOffset(34, 0)
 	wsLbl.BackgroundTransparency = 1
-	wsLbl.Font = Enum.Font.GothamBlack
 	wsLbl.TextSize = 11
-	wsLbl.TextColor3 = MATTE_GOLD
 	wsLbl.TextStrokeTransparency = 1
 	wsLbl.Text = "[R2] Attack/Grapple  •  [Hold L2] Skills  •  [L1/R1] Switch Slot  •  [R3] Lock-On"
 	wsLbl.Active = false
 	wsLbl.Parent = ws
+	if TarosStyleSheet then
+		styleTag(wsLbl, "TarosTitle")
+	else
+		wsLbl.Font = Enum.Font.GothamBlack
+		wsLbl.TextColor3 = MATTE_GOLD
+	end
+	pcall(function()
+		local badge = TarosInputRegistry.createInputBadge(ws, "SkillPaletteHold", Enum.KeyCode.ButtonL2, "L2", UDim2.fromOffset(24, 20))
+		badge.Position = UDim2.fromOffset(6, 7)
+	end)
 	welcomeStrip = ws
 
 	-- Face-Button Diamond Skill Palette (224x216, bottom-right, hidden until Gamepad + L2 held)
@@ -302,13 +346,17 @@ local function buildGui()
 	df.AnchorPoint = Vector2.new(1, 1)
 	df.Position = UDim2.new(1, -18, 1, -22)
 	df.Size = UDim2.fromOffset(224, 216)
-	df.BackgroundColor3 = MATTE_BG
 	df.BackgroundTransparency = 0.18
 	df.BorderSizePixel = 0
 	df.Visible = false
 	df.Parent = sg
 	makeCorner(df, 14)
 	makeBorder(df, MATTE_GOLD, 1.6)
+	if TarosStyleSheet then
+		styleTag(df, "TarosPanel")
+	else
+		df.BackgroundColor3 = MATTE_BG
+	end
 
 	local dScale = Instance.new("UIScale")
 	dScale.Name = "DiamondScale"
@@ -331,13 +379,17 @@ local function buildGui()
 	rf.AnchorPoint = Vector2.new(1, 1)
 	rf.Position = UDim2.new(1, -18, 1, -22)
 	rf.Size = UDim2.fromOffset(236, 222)
-	rf.BackgroundColor3 = MATTE_BG
 	rf.BackgroundTransparency = 0.14
 	rf.BorderSizePixel = 0
 	rf.Visible = false
 	rf.Parent = sg
 	makeCorner(rf, 111)
 	makeBorder(rf, MATTE_GOLD, 1.8)
+	if TarosStyleSheet then
+		styleTag(rf, "TarosPanel")
+	else
+		rf.BackgroundColor3 = MATTE_BG
+	end
 	radialFrame = rf
 
 	local rCenter = Instance.new("TextLabel")
@@ -346,13 +398,17 @@ local function buildGui()
 	rCenter.Position = UDim2.fromScale(0.5, 0.5)
 	rCenter.Size = UDim2.fromOffset(74, 44)
 	rCenter.BackgroundTransparency = 1
-	rCenter.Font = Enum.Font.GothamBlack
 	rCenter.TextSize = 10
 	rCenter.TextWrapped = true
-	rCenter.TextColor3 = MATTE_GOLD
 	rCenter.TextStrokeTransparency = 1
 	rCenter.Text = "FLICK RS\nTO AIM"
 	rCenter.Parent = rf
+	if TarosStyleSheet then
+		styleTag(rCenter, "TarosTitle")
+	else
+		rCenter.Font = Enum.Font.GothamBlack
+		rCenter.TextColor3 = MATTE_GOLD
+	end
 	radialCenterLbl = rCenter
 
 	table.clear(radialBtns)
@@ -419,13 +475,25 @@ function EasyGamepadController.updateSkillLabels()
 			end
 			if isCounter then
 				btn.Text = string.format("[%s] %s\nCOUNTER", glyph, spec.key)
-				btn.BackgroundColor3 = Color3.fromRGB(24, 68, 88)
+				if TarosStyleSheet then
+					styleSetClass(btn, "TarosStateCounter", SKILL_BTN_CLASSES)
+				else
+					btn.BackgroundColor3 = Color3.fromRGB(24, 68, 88)
+				end
 			elseif isLocked then
 				btn.Text = string.format("[%s] %s\nLOCKED", glyph, spec.key)
-				btn.BackgroundColor3 = MATTE_LOCKED_BG
+				if TarosStyleSheet then
+					styleSetClass(btn, "TarosStateLocked", SKILL_BTN_CLASSES)
+				else
+					btn.BackgroundColor3 = MATTE_LOCKED_BG
+				end
 			else
 				btn.Text = string.format("[%s] %s\n%s", glyph, spec.key, shortName)
-				btn.BackgroundColor3 = if isSelected then Color3.fromRGB(58, 48, 22) else MATTE_BTN_BG
+				if TarosStyleSheet then
+					styleSetClass(btn, if isSelected then "TarosStateSelected" else "TarosButton", SKILL_BTN_CLASSES)
+				else
+					btn.BackgroundColor3 = if isSelected then Color3.fromRGB(58, 48, 22) else MATTE_BTN_BG
+				end
 			end
 			local st = btn:FindFirstChildOfClass("UIStroke")
 			if st then
@@ -460,6 +528,9 @@ local function setGamepadActive(active: boolean)
 		end
 	elseif not active and welcomeStrip then
 		welcomeStrip.Visible = false
+	end
+	if active then
+		EasyGamepadController.updateSkillLabels()
 	end
 	if changed then
 		if opts.onPreferredInputChanged then
@@ -896,6 +967,34 @@ function EasyGamepadController.init(initOpts: InitOptions?)
 	table.insert(trackedConns, UserInputService.InputEnded:Connect(EasyGamepadController.onInputEnded))
 	table.insert(trackedConns, UserInputService.InputChanged:Connect(EasyGamepadController.onInputChanged))
 
+	-- L3 CAS fallback in case default sprint or platform overlay intercepts Thumbstick1 click
+	if not l3CasBound then
+		local okCas = pcall(function()
+			ContextActionService:BindActionAtPriority(
+				L3_FALLBACK_ACTION,
+				function(_name: string, state: Enum.UserInputState, _inputObj: InputObject)
+					if state ~= Enum.UserInputState.Begin then
+						return Enum.ContextActionResult.Pass
+					end
+					if l2Held or isBlockedByState() or isModalOpen() then
+						return Enum.ContextActionResult.Pass
+					end
+					if opts.onFlashStep then
+						opts.onFlashStep(getAimPos(65))
+						return Enum.ContextActionResult.Sink
+					end
+					return Enum.ContextActionResult.Pass
+				end,
+				false,
+				2000,
+				Enum.KeyCode.ButtonL3
+			)
+		end)
+		if okCas then
+			l3CasBound = true
+		end
+	end
+
 	local sig = RunService.PreRender or RunService.RenderStepped
 	if sig then
 		renderConn = sig:Connect(EasyGamepadController.step)
@@ -908,6 +1007,12 @@ function EasyGamepadController.destroy()
 			renderConn:Disconnect()
 		end)
 		renderConn = nil
+	end
+	if l3CasBound then
+		l3CasBound = false
+		pcall(function()
+			ContextActionService:UnbindAction(L3_FALLBACK_ACTION)
+		end)
 	end
 	for _, conn in ipairs(trackedConns) do
 		pcall(function()

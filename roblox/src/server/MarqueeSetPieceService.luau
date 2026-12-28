@@ -1185,13 +1185,29 @@ function MarqueeSetPieceService.tick(dt: number): number
 		end
 	end
 
-	-- Sample tracked players for Chronos Weaver 3.0s rewind
+	-- Sample tracked players for Chronos Weaver 3.0s rewind and check Gate TwoWayPortal entries
+	local activePortals: { ActiveInstance } = {}
+	for _, inst in pairs(activeInstances) do
+		if inst.kind == "TwoWayPortal" and t < inst.expiresAt then
+			table.insert(activePortals, inst)
+		end
+	end
 	for _, plr in ipairs(Players:GetPlayers()) do
 		local uid = plr.UserId
+		local pos, _, hp, _, energy = resolvePlayerState(plr, nil)
 		local last = lastSampleAt[uid] or 0
 		if (t - last) >= SAMPLE_INTERVAL_SEC then
-			local pos, _, hp, _, energy = resolvePlayerState(plr, nil)
 			MarqueeSetPieceService.recordTemporalSample(uid, pos, hp, energy, t)
+		end
+		if #activePortals > 0 then
+			for _, portal in ipairs(activePortals) do
+				if dist(pos, portal.position) <= portal.radius then
+					local traversed = MarqueeSetPieceService.handlePortalStep(plr, portal.id)
+					if traversed then
+						break
+					end
+				end
+			end
 		end
 	end
 
@@ -1216,6 +1232,20 @@ function MarqueeSetPieceService.createCombatSetPieceHook(): (event: string, acto
 				MarqueeSetPieceService.tryExecuteSetPiece(actor, powerId, key, ctx)
 			end
 		elseif event == "Damaged" then
+			local isLethal = ctx.isLethal == true
+			if not isLethal then
+				if RemoteSanitizer.isFiniteNumber(ctx.hp) then
+					isLethal = (ctx.hp :: number) <= 0
+				elseif actor.Character then
+					local hum = actor.Character:FindFirstChildOfClass("Humanoid")
+					if hum and RemoteSanitizer.isFiniteNumber(hum.Health) then
+						isLethal = hum.Health <= 0
+					end
+				end
+			end
+			if not isLethal then
+				return
+			end
 			local fired, pct = MarqueeSetPieceService.triggerAshShieldIfArmed(actor.UserId)
 			if fired then
 				local origin, _, _, maxHp = resolvePlayerState(actor, ctx)

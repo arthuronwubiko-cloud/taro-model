@@ -752,6 +752,11 @@ function SeaDangerService.spawnWreckageBuoy(pos: Vector3, weatherCellId: string)
 		if state.collected or not model.Parent then
 			return
 		end
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp and (hrp.Position - state.pos).Magnitude > 32 then
+			return
+		end
 		state.collected = true
 		removeBuoyState(model)
 

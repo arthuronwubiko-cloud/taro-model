@@ -12,7 +12,33 @@ local STREAM_TIMEOUT_SEC = 5
 local GROUND_WAIT_TIMEOUT_SEC = 3.0
 local POLL_INTERVAL_SEC = 0.08
 local SPAWN_HEIGHT_OFFSET = 3.5
-local FALLBACK_PAD_LIFETIME_SEC = 10
+local MAX_STEP_UP_STUDS = 6.0
+local MAX_CANOPY_SKIPS = 6
+local PAD_VERIFY_INTERVAL_SEC = 2.0
+local MAX_PAD_VERIFY_CHECKS = 60
+
+local CANOPY_NAME_PATTERNS: { string } = {
+	"roof",
+	"canopy",
+	"leaf",
+	"leaves",
+	"foliage",
+	"awning",
+	"beam",
+	"arch",
+	"ceiling",
+	"lantern",
+	"sign",
+	"banner",
+	"beacon",
+	"sky",
+	"overhead",
+	"gable",
+	"rafter",
+	"chimney",
+	"sail",
+	"mast",
+}
 
 local function makeTempSafetyPad(pos: Vector3): Part
 	local pad = Instance.new("Part")
@@ -29,18 +55,71 @@ local function makeTempSafetyPad(pos: Vector3): Part
 	return pad
 end
 
-local function raycastGroundBelow(originPos: Vector3, character: Model): RaycastResult?
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { character }
-	params.IgnoreWater = true
+local function isOverheadCanopyOrRoof(hit: any, targetY: number): boolean
+	local hitPos = hit.Position
+	if hitPos and typeof(hitPos) == "Vector3" and hitPos.Y > (targetY + MAX_STEP_UP_STUDS) then
+		return true
+	end
+	local inst = hit.Instance
+	if inst and typeof(inst) == "Instance" then
+		if inst == Workspace.Terrain or inst.ClassName == "Terrain" then
+			return false
+		end
+		if inst:GetAttribute("IsOverheadCanopy") == true then
+			return true
+		end
+		if inst:GetAttribute("IsGroundSurface") == true then
+			return false
+		end
+		local lower = string.lower(inst.Name or "")
+		for _, pat in ipairs(CANOPY_NAME_PATTERNS) do
+			if string.find(lower, pat, 1, true) ~= nil then
+				return true
+			end
+		end
+	end
+	return false
+end
 
-	local result: RaycastResult? = nil
-	local ok = pcall(function()
-		result = Workspace:Raycast(originPos + Vector3.new(0, 24, 0), Vector3.new(0, -120, 0), params)
-	end)
-	if ok then
-		return result
+local function raycastGroundBelow(originPos: Vector3, character: Model, extraExclude: Instance?): RaycastResult?
+	local exclude: { Instance } = { character }
+	if extraExclude then
+		table.insert(exclude, extraExclude)
+	end
+
+	local castOrigin = originPos + Vector3.new(0, 24, 0)
+	local castLength = 120
+
+	for _ = 1, MAX_CANOPY_SKIPS do
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = exclude
+		params.IgnoreWater = true
+
+		local result: RaycastResult? = nil
+		local ok = pcall(function()
+			result = Workspace:Raycast(castOrigin, Vector3.new(0, -castLength, 0), params)
+		end)
+		if not ok or not result then
+			return nil
+		end
+		local hit = result :: any
+		if not isOverheadCanopyOrRoof(hit, originPos.Y) then
+			return result
+		end
+		-- Overhead roof/canopy hit: exclude it (when Instance exists) and re-cast below it
+		local hitInst = hit.Instance
+		if hitInst and typeof(hitInst) == "Instance" then
+			table.insert(exclude, hitInst)
+		else
+			-- Headless/synthetic hit without Instance: drop cast origin below MAX_STEP_UP_STUDS
+			local retryY = originPos.Y + MAX_STEP_UP_STUDS - 0.5
+			if castOrigin.Y <= retryY then
+				return nil
+			end
+			castOrigin = Vector3.new(originPos.X, retryY, originPos.Z)
+			castLength = 100
+		end
 	end
 	return nil
 end
@@ -116,14 +195,14 @@ function SpawnStreamGuard.safeSpawnCharacter(player: Player, character: Model, t
 			releaseAnchor()
 			return false
 		end
-		groundHit = raycastGroundBelow(targetCFrame.Position, character)
+		groundHit = raycastGroundBelow(targetCFrame.Position, character, nil)
 		if groundHit then
 			break
 		end
 		task.wait(POLL_INTERVAL_SEC)
 	end
 
-	-- 4. Compute safe grounded CFrame (spawn temporary fallback safety pad if streaming timed out)
+	-- 4. Compute safe grounded CFrame (spawn fallback safety pad if streaming timed out)
 	local rot = targetCFrame - targetCFrame.Position
 	local groundedPos: Vector3
 	if groundHit then
@@ -131,9 +210,20 @@ function SpawnStreamGuard.safeSpawnCharacter(player: Player, character: Model, t
 	else
 		groundedPos = targetCFrame.Position
 		local safetyPad = makeTempSafetyPad(groundedPos)
-		task.delay(FALLBACK_PAD_LIFETIME_SEC, function()
-			if safetyPad and safetyPad.Parent then
-				safetyPad:Destroy()
+		-- Only remove the safety pad AFTER verified ground contact beneath it (never unconditionally at 10s)
+		task.spawn(function()
+			for _ = 1, MAX_PAD_VERIFY_CHECKS do
+				task.wait(PAD_VERIFY_INTERVAL_SEC)
+				if not safetyPad or not safetyPad.Parent then
+					return
+				end
+				local verified = raycastGroundBelow(groundedPos, character, safetyPad)
+				if verified then
+					pcall(function()
+						safetyPad:Destroy()
+					end)
+					return
+				end
 			end
 		end)
 	end

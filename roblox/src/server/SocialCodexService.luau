@@ -34,6 +34,13 @@ type DummyHitSample = {
 	dmg: number,
 }
 
+type DummyPlayerStats = {
+	lastHit: number,
+	comboTotal: number,
+	lastHitAt: number,
+	hits: { DummyHitSample },
+}
+
 local SocialCodexService = {}
 
 local ordersById: { [string]: OrderRecord } = {}
@@ -41,14 +48,13 @@ local pendingOrderInvites: { [number]: { orderId: string, fromName: string, expi
 local activeBountyTarget: { [number]: number } = {} -- hunterUserId -> targetUserId
 local bountyCooldownUntil: { [number]: number } = {}
 
--- #0 Sanctuary DPS Training Dummy state
+-- #0 Sanctuary DPS Training Dummy state (combo/DPS scoped strictly per player to prevent Title #139 leeching)
 local dummyModel: Model? = nil
 local dummyMode: SecretOrderConfig.DummyModeId = "Unarmored"
 local dummyPosture = 0
-local dummyLastHit = 0
-local dummyComboTotal = 0
-local dummyLastHitAt = 0
-local dummyHits: { DummyHitSample } = {}
+local dummyPostureLastHitAt = 0
+local dummyComboByUser: { [number]: DummyPlayerStats } = {}
+local lastDummyAttackerUid: number? = nil
 local initialized = false
 
 local function lazyService(name: string): any?
@@ -345,13 +351,16 @@ function SocialCodexService.onPvpKill(attacker: Player, target: Player)
 		SocialCodexService.syncPlayer(target)
 	end
 
+	local awardedAura = tx.attackerGain
 	if isContract then
-		if tx.attackerGain == 0 then
+		if awardedAura == 0 then
 			local rivalAura = math.max(0, math.floor(tonumber(tSession.profile.aura) or 0))
 			local contractBase = math.max(500, math.floor(math.min(25000, rivalAura * 0.02)))
 			local contractBonus = math.max(250, math.floor(contractBase * SecretOrderConfig.BOUNTY_AURA_BONUS_PCT + 0.5))
 			local aAura = math.max(0, math.floor(tonumber(aSession.profile.aura) or 0))
-			aSession.profile.aura = math.min(SocialCodexService.MAX_PVP_AURA, aAura + contractBase + contractBonus)
+			local nextAura = math.min(SocialCodexService.MAX_PVP_AURA, aAura + contractBase + contractBonus)
+			awardedAura = math.max(0, nextAura - aAura)
+			aSession.profile.aura = nextAura
 		end
 		local veritsBonus = SecretOrderConfig.BOUNTY_BASE_VERITS
 		aSession.profile.verits = (aSession.profile.verits or 0) + veritsBonus
@@ -363,9 +372,9 @@ function SocialCodexService.onPvpKill(attacker: Player, target: Player)
 		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
 			titleSvc.checkFeatureUnlocks(attacker, aSession.profile, { bountyAction = "CompleteBounty" })
 		end
-		notify(attacker, string.format("AURA CONTRACT FULFILLED! +%d Aura (+10%% Bonus · %d/3 72h) · +%d V|", tx.attackerGain, tx.pairCount, veritsBonus), Color3.fromRGB(214, 184, 82))
+		notify(attacker, string.format("AURA CONTRACT FULFILLED! +%d Aura (+10%% Bonus · %d/3 72h) · +%d V|", awardedAura, tx.pairCount, veritsBonus), Color3.fromRGB(214, 184, 82))
 	else
-		notify(attacker, string.format("PVP VICTORY vs %s! +%d Aura (%d/3 72h)", target.Name, tx.attackerGain, tx.pairCount), Color3.fromRGB(108, 212, 148))
+		notify(attacker, string.format("PVP VICTORY vs %s! +%d Aura (%d/3 72h)", target.Name, awardedAura, tx.pairCount), Color3.fromRGB(108, 212, 148))
 	end
 	syncPlayerData(attacker)
 	SocialCodexService.syncPlayer(attacker)
@@ -374,22 +383,46 @@ end
 -- =========================================================================
 -- #0 Tarot Sanctuary Indestructible DPS Training Dummy
 -- =========================================================================
-local function updateDummyBillboard()
+local function getOrCreateDummyStats(userId: number): DummyPlayerStats
+	local stats = dummyComboByUser[userId]
+	if not stats then
+		stats = {
+			lastHit = 0,
+			comboTotal = 0,
+			lastHitAt = 0,
+			hits = {},
+		}
+		dummyComboByUser[userId] = stats
+	end
+	return stats
+end
+
+local function updateDummyBillboard(attackerUserId: number?)
 	if not dummyModel or not dummyModel.PrimaryPart then return end
 	local bb = dummyModel.PrimaryPart:FindFirstChild("DummyStatsBillboard") :: BillboardGui?
 	if not bb then return end
 	local now = os.clock()
-	local sum5 = 0
-	for i = #dummyHits, 1, -1 do
-		if (now - dummyHits[i].t) > 5.0 then
-			table.remove(dummyHits, i)
-		else
-			sum5 += dummyHits[i].dmg
-		end
-	end
-	if (now - dummyLastHitAt) > 5.0 then
-		dummyComboTotal = 0
+	if (now - dummyPostureLastHitAt) > 5.0 then
 		dummyPosture = 0
+	end
+	local uid = attackerUserId or lastDummyAttackerUid
+	local stats = if uid then dummyComboByUser[uid] else nil
+	local sum5 = 0
+	local lastHit = 0
+	local comboTotal = 0
+	if stats then
+		for i = #stats.hits, 1, -1 do
+			if (now - stats.hits[i].t) > 5.0 then
+				table.remove(stats.hits, i)
+			else
+				sum5 += stats.hits[i].dmg
+			end
+		end
+		if (now - stats.lastHitAt) > 5.0 then
+			stats.comboTotal = 0
+		end
+		lastHit = stats.lastHit
+		comboTotal = stats.comboTotal
 	end
 	local dps5 = sum5 / 5.0
 	local mDef = SecretOrderConfig.DUMMY_MODES[dummyMode]
@@ -401,7 +434,7 @@ local function updateDummyBillboard()
 	local statsLbl = bb:FindFirstChild("StatsLabel") :: TextLabel?
 	if statsLbl then
 		local posTxt = if mDef.postureMax > 0 then string.format(" · Pos %d/%d", math.floor(dummyPosture), mDef.postureMax) else ""
-		statsLbl.Text = string.format("Hit: %d · 5s DPS: %.1f · Combo: %d%s", math.floor(dummyLastHit), dps5, math.floor(dummyComboTotal), posTxt)
+		statsLbl.Text = string.format("Hit: %d · 5s DPS: %.1f · Combo: %d%s", math.floor(lastHit), dps5, math.floor(comboTotal), posTxt)
 		statsLbl.TextStrokeTransparency = 1
 	end
 end
@@ -526,9 +559,15 @@ function SocialCodexService.damageDummyInRadius(
 		return false
 	end
 	local now = os.clock()
-	if (now - dummyLastHitAt) > 5.0 then
-		dummyComboTotal = 0
+	if (now - dummyPostureLastHitAt) > 5.0 then
 		dummyPosture = 0
+	end
+	dummyPostureLastHitAt = now
+
+	local attackerUid = if attacker then attacker.UserId else 0
+	local userStats = getOrCreateDummyStats(attackerUid)
+	if (now - userStats.lastHitAt) > 5.0 then
+		userStats.comboTotal = 0
 	end
 
 	local mDef = SecretOrderConfig.DUMMY_MODES[dummyMode]
@@ -552,11 +591,12 @@ function SocialCodexService.damageDummyInRadius(
 	end
 
 	local applied = math.max(1, math.floor(rawDmg * (1.0 - dr) + 0.5))
-	dummyLastHit = applied
-	dummyComboTotal += applied
-	dummyLastHitAt = now
-	table.insert(dummyHits, { t = now, dmg = applied })
-	updateDummyBillboard()
+	userStats.lastHit = applied
+	userStats.comboTotal += applied
+	userStats.lastHitAt = now
+	table.insert(userStats.hits, { t = now, dmg = applied })
+	lastDummyAttackerUid = attackerUid
+	updateDummyBillboard(attackerUid)
 
 	local attackerSession = if attacker then getSession(attacker) else nil
 	if attackerSession and attackerSession.profile then
@@ -565,14 +605,15 @@ function SocialCodexService.damageDummyInRadius(
 			prof.unlockedTitles = {}
 		end
 		local unlocked = prof.unlockedTitles
-		local need138 = dummyComboTotal > 0 and unlocked.t138 ~= true
-		local need139 = dummyComboTotal >= 10000 and unlocked.t139 ~= true
+		local myComboTotal = userStats.comboTotal
+		local need138 = myComboTotal > 0 and unlocked.t138 ~= true
+		local need139 = myComboTotal >= 10000 and unlocked.t139 ~= true
 		if need138 or need139 then
 			local titleSvc = lazyService("TitleService")
 			if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
 				local had138 = unlocked.t138 == true
 				local had139 = unlocked.t139 == true
-				titleSvc.checkFeatureUnlocks(attacker, prof, { dummyComboTotal = dummyComboTotal })
+				titleSvc.checkFeatureUnlocks(attacker, prof, { dummyComboTotal = myComboTotal })
 				if (unlocked.t138 == true and not had138) or (unlocked.t139 == true and not had139) then
 					attackerSession.dirty = true
 					syncPlayerData(attacker)
@@ -955,6 +996,10 @@ function SocialCodexService.init()
 		pendingOrderInvites[plr.UserId] = nil
 		activeBountyTarget[plr.UserId] = nil
 		bountyCooldownUntil[plr.UserId] = nil
+		dummyComboByUser[plr.UserId] = nil
+		if lastDummyAttackerUid == plr.UserId then
+			lastDummyAttackerUid = nil
+		end
 		RemoteSanitizer.clearPlayer(plr.UserId)
 	end)
 end

@@ -12,24 +12,47 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IslandCoordinateAtlas = require(Shared:WaitForChild("IslandCoordinateAtlas"))
 local Islands = require(Shared:WaitForChild("Islands"))
 
+local GerstnerWaveField: any = nil
+do
+	local gMod = Shared:FindFirstChild("GerstnerWaveField")
+	if gMod then
+		local okG, modG = pcall(require, gMod)
+		if okG then
+			GerstnerWaveField = modG
+		end
+	end
+end
+
+local PhenomenaClockSchema: any = nil
+do
+	local sMod = Shared:FindFirstChild("PhenomenaClockSchema")
+	if sMod then
+		local okS, modS = pcall(require, sMod)
+		if okS then
+			PhenomenaClockSchema = modS
+		end
+	end
+end
+
 local WORLD_EPOCH_UTC = 1767225600
 local DAY_LENGTH_SEC = 2400 -- 40 real minutes (20m Daylight + 20m Nighttime)
 local CYCLE_DAYS = 20       -- 800 real minutes (13h 20m)
 
 export type ClockSnapshot = {
 	daySlot: number,         -- 0..19
-	dayIndex: number,        -- alias for StarterSeaMapBoardController
 	isNight: boolean,
 	clockTime: number,       -- 0..24
 	secondsRemainingInDay: number,
-	remainingSec: number,    -- alias for StarterSeaMapBoardController
 	moonPhase: string,       -- 8-phase Lunar Cycle (#44)
 	isFullMoon: boolean,
 	activePhenomenonId: string?,
 	activePhenomenonName: string?,
-	activeEventName: string?, -- alias for StarterSeaMapBoardController
-	phenomenonName: string?,  -- alias for StarterSeaMapBoardController
 	activePhenomenonCenter: Vector3?,
+	-- Transition aliases (mirror canonical keys identically)
+	dayIndex: number,
+	remainingSec: number,
+	activeEventName: string?,
+	phenomenonName: string?,
 }
 
 local MOON_PHASES = {
@@ -38,6 +61,7 @@ local MOON_PHASES = {
 }
 
 local PhenomenaClockService = {}
+local externalCargoCleanupCb: ((Vector3, number) -> ())? = nil
 
 local vaultFolder: Folder
 local activeFolder: Folder
@@ -219,20 +243,33 @@ function PhenomenaClockService.getSnapshot(): ClockSnapshot
 	local remaining = math.floor(DAY_LENGTH_SEC - secInDay)
 	local phName = if ph then ph.name else nil
 
+	if PhenomenaClockSchema and type(PhenomenaClockSchema.buildPayload) == "function" then
+		return PhenomenaClockSchema.buildPayload(
+			daySlot,
+			isNight,
+			clockTime,
+			remaining,
+			moonPhase,
+			isNight and moonIdx == 5,
+			if ph then ph.id else nil,
+			phName,
+			if ph then ph.center else nil
+		)
+	end
 	return {
 		daySlot = daySlot,
-		dayIndex = daySlot,
 		isNight = isNight,
 		clockTime = clockTime,
 		secondsRemainingInDay = remaining,
-		remainingSec = remaining,
 		moonPhase = moonPhase,
 		isFullMoon = isNight and moonIdx == 5,
 		activePhenomenonId = if ph then ph.id else nil,
 		activePhenomenonName = phName,
+		activePhenomenonCenter = if ph then ph.center else nil,
+		dayIndex = daySlot,
+		remainingSec = remaining,
 		activeEventName = phName,
 		phenomenonName = phName,
-		activePhenomenonCenter = if ph then ph.center else nil,
 	}
 end
 
@@ -286,7 +323,7 @@ local function pushPhenomenonToMapBoard(islandId: string?, active: boolean, rema
 	end
 end
 
-local function releaseSeatWelds(seat: Instance?)
+function PhenomenaClockService.releaseBoatConstraintsAndWelds(seat: Instance?)
 	if not seat then
 		return
 	end
@@ -296,6 +333,24 @@ local function releaseSeatWelds(seat: Instance?)
 				child:Destroy()
 			end)
 		end
+	end
+end
+
+function PhenomenaClockService.setCargoCleanupCallback(cb: ((Vector3, number) -> ())?)
+	externalCargoCleanupCb = cb
+end
+
+function PhenomenaClockService.clearPhenomenonCargo(phCenter: Vector3, phRadius: number)
+	if externalCargoCleanupCb then
+		pcall(externalCargoCleanupCb, phCenter, phRadius + 90)
+	end
+	local cargoMod = script.Parent and script.Parent:FindFirstChild("NavalCargoAndScrollService")
+	if not cargoMod then
+		return
+	end
+	local okC, cargoSvc = pcall(require, cargoMod)
+	if okC and cargoSvc and type(cargoSvc.clearCargoInRadius) == "function" then
+		pcall(cargoSvc.clearCargoInRadius, phCenter, phRadius + 90, "phenomenon_evacuation")
 	end
 end
 
@@ -318,7 +373,8 @@ end
 
 -- Safely evacuate players and seated boat crews from a closing phenomenon.
 -- Seated boat crews are explicitly unseated (releasing SeatWeld while preserving BuoyancyAlign) and returned to their homeIsland.
-local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
+function PhenomenaClockService.evacuatePhenomenon(phCenter: Vector3, phRadius: number)
+	PhenomenaClockService.clearPhenomenonCargo(phCenter, phRadius)
 	local relocatedBoats: { [Model]: boolean } = {}
 	for _, player in ipairs(Players:GetPlayers()) do
 		local char = player.Character
@@ -334,7 +390,7 @@ local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 				if seat and hum then
 					local boatModel = seat:FindFirstAncestorOfClass("Model")
 					local isRealBoat = boatModel ~= nil and boatModel ~= char
-					releaseSeatWelds(seat)
+					PhenomenaClockService.releaseBoatConstraintsAndWelds(seat)
 					local boatRef: Model? = if isRealBoat then boatModel else nil
 					clearCargoForPhenomenonEvac(player.UserId, boatRef)
 					hum.Sit = false
@@ -345,7 +401,7 @@ local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 					end)
 					char:PivotTo(CFrame.new(homePos + Vector3.new(0, 4, 0)))
 
-					-- Relocate the boat cleanly to home dock while preserving BuoyancyAlign
+					-- Relocate the boat cleanly to home dock while preserving & keeping BuoyancyAlign enabled
 					if boatRef and boatRef.Parent and not relocatedBoats[boatRef] then
 						relocatedBoats[boatRef] = true
 						pcall(function()
@@ -354,6 +410,10 @@ local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 							if boatRef.PrimaryPart then
 								boatRef.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
 								boatRef.PrimaryPart.AssemblyAngularVelocity = Vector3.zero
+								local align = boatRef.PrimaryPart:FindFirstChild("BuoyancyAlign")
+								if align and align:IsA("AlignOrientation") then
+									align.Enabled = true
+								end
 							end
 						end)
 					end
@@ -378,7 +438,10 @@ local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 				raft.Color = Color3.fromRGB(118, 84, 52)
 				raft.Material = Enum.Material.WoodPlanks
 				raft.Anchored = true
-				raft.Position = Vector3.new(hrp.Position.X, IslandCoordinateAtlas.SEA_LEVEL_Y + 2.5, hrp.Position.Z)
+				local evacRaftY = if GerstnerWaveField and type(GerstnerWaveField.getEvacRaftY) == "function"
+					then GerstnerWaveField.getEvacRaftY()
+					else (IslandCoordinateAtlas.SEA_LEVEL_Y + 6.5)
+				raft.Position = Vector3.new(hrp.Position.X, evacRaftY, hrp.Position.Z)
 				raft.Parent = Workspace
 
 				-- Return-to-Home-Point emergency portal beacon so players aren't stranded in Sea Danger 6
@@ -507,7 +570,7 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 					local prevModel = activeFolder:FindFirstChild("Phenomenon_" .. currentlyActiveId)
 					for _, ph in ipairs(Islands.PHENOMENA) do
 						if ph.id == currentlyActiveId then
-							evacuatePhenomenon(ph.center, ph.radius)
+							PhenomenaClockService.evacuatePhenomenon(ph.center, ph.radius)
 							break
 						end
 					end

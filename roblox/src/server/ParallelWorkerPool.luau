@@ -60,9 +60,43 @@ local MAX_WORKERS = 8
 local initialized = false
 local parallelActive = false
 local workerCount = 0
+local workerMode = "sync_simd_fallback"
 local actorsFolder: Folder? = nil
 local actors: { Instance } = {}
 local sharedState: any = nil
+
+export type PoolDiagnostics = {
+	initialized: boolean,
+	parallelActive: boolean,
+	workerMode: string,
+	workerCount: number,
+	actorCount: number,
+	hasSharedTable: boolean,
+	hasTemplateScript: boolean,
+}
+
+local function findWorkerScriptTemplate(): BaseScript?
+	local ok, found = pcall(function(): BaseScript?
+		if not script then
+			return nil
+		end
+		local direct = script:FindFirstChild("WorkerScript")
+		if direct and direct:IsA("BaseScript") then
+			return direct
+		end
+		local parent = script.Parent
+		if parent then
+			local sibling = parent:FindFirstChild("ParallelWorkerTemplate")
+			if sibling and sibling:IsA("BaseScript") then
+				return sibling
+			end
+		end
+		return nil
+	end)
+	return if ok then found else nil
+end
+
+local hasTemplateScript = false
 
 @native
 local function gridKey(cx: number, cz: number): number
@@ -157,6 +191,7 @@ function ParallelWorkerPool.init(requestedWorkers: number?): boolean
 	initialized = true
 	workerCount = math.clamp(math.floor(requestedWorkers or DEFAULT_WORKER_COUNT), MIN_WORKERS, MAX_WORKERS)
 	parallelActive = false
+	workerMode = "sync_simd_fallback"
 
 	-- Allocate SharedTable coordination state if runtime supports it
 	sharedState = tryCreateSharedTable()
@@ -182,7 +217,8 @@ function ParallelWorkerPool.init(requestedWorkers: number?): boolean
 
 	if okActors and folder then
 		actorsFolder = folder
-		local workerScriptTemplate = script:FindFirstChild("WorkerScript")
+		local workerScriptTemplate = findWorkerScriptTemplate()
+		hasTemplateScript = workerScriptTemplate ~= nil
 		local createdCount = 0
 		local spawnedScripts = 0
 
@@ -191,7 +227,8 @@ function ParallelWorkerPool.init(requestedWorkers: number?): boolean
 				local a = Instance.new("Actor")
 				a.Name = "TarosWorker_" .. tostring(i)
 				a:SetAttribute("WorkerIndex", i)
-				if workerScriptTemplate and workerScriptTemplate:IsA("BaseScript") then
+				a:SetAttribute("WorkerMode", if workerScriptTemplate then "parallel_actor" else "sync_simd_fallback")
+				if workerScriptTemplate then
 					local clone = workerScriptTemplate:Clone()
 					clone.Parent = a
 					spawnedScripts += 1
@@ -205,12 +242,13 @@ function ParallelWorkerPool.init(requestedWorkers: number?): boolean
 			end
 		end
 
-		-- True desynchronized Parallel Luau requires Actor instances + task.desynchronize/synchronize
+		-- True desynchronized Parallel Luau requires Actor instances + SharedTable + task.desynchronize/synchronize + WorkerScript template
 		local hasTaskDesync = type(task) == "table"
 			and type((task :: any).desynchronize) == "function"
 			and type((task :: any).synchronize) == "function"
 		if createdCount > 0 and sharedState ~= nil and hasTaskDesync and spawnedScripts > 0 then
 			parallelActive = true
+			workerMode = "parallel_actor"
 		end
 	end
 
@@ -223,6 +261,22 @@ end
 
 function ParallelWorkerPool.getWorkerCount(): number
 	return workerCount
+end
+
+function ParallelWorkerPool.getMode(): string
+	return workerMode
+end
+
+function ParallelWorkerPool.getDiagnostics(): PoolDiagnostics
+	return {
+		initialized = initialized,
+		parallelActive = parallelActive,
+		workerMode = workerMode,
+		workerCount = workerCount,
+		actorCount = #actors,
+		hasSharedTable = sharedState ~= nil,
+		hasTemplateScript = hasTemplateScript,
+	}
 end
 
 -- Computes 6-point Gerstner hull buoyancy planes for N hulls in a single batched pass.
@@ -339,6 +393,8 @@ function ParallelWorkerPool.shutdown()
 	end
 	sharedState = nil
 	parallelActive = false
+	workerMode = "sync_simd_fallback"
+	hasTemplateScript = false
 	initialized = false
 	workerCount = 0
 end

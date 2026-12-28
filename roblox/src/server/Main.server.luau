@@ -61,7 +61,7 @@ Remotes.init()
 -- #3 Treasure Chest Reward Callback
 WorldBuilder.onChestOpened = function(player: Player, tier: string, verits: number, tarots: number)
 	local session = PlayerDataService.getSession(player)
-	if not session then return end
+	if not session or session.loadFailed then return end
 	session.profile.verits += verits
 	session.profile.tarots += tarots
 	session.dirty = true
@@ -177,7 +177,7 @@ safeBoot("WildHerbTreeService.start", function()
 		function() return PhenomenaClockService.getSnapshot().daySlot end,
 		function(player, herbDef)
 			local session = PlayerDataService.getSession(player)
-			if not session then return end
+			if not session or session.loadFailed then return end
 			session.profile.herbStorageBag[herbDef.id] = (session.profile.herbStorageBag[herbDef.id] or 0) + 1
 			session.profile.wildHerbsClaimed += 1
 			session.dirty = true
@@ -267,6 +267,7 @@ safeBoot("CombatService.init", function()
 		LagCompService = LagCompService,
 		SocialCodexService = SocialCodexService,
 		WorldBuilder = WorldBuilder,
+		MeleeDepthService = MeleeDepthService,
 	})
 end)
 
@@ -303,27 +304,37 @@ safeBoot("Wave2GenreServices.init", function()
 			end,
 			onEnergyRestore = function(player: Player, amount: number)
 				local s = PlayerDataService.getSession(player)
-				if s and amount > 0 then
+				if s and not s.loadFailed and amount > 0 then
 					s.energy = math.min(s.maxEnergy or 100, (s.energy or 0) + amount)
 					PlayerDataService.syncClient(player)
 				end
 			end,
 			onDamageArea = function(player: Player, center: Vector3, radius: number, damageMult: number, label: string)
 				local s = PlayerDataService.getSession(player)
-				if not s then return end
+				if not s or s.loadFailed then return end
+				local sAny = s :: any
 				local derived = StatConfig.computeDerived(s.profile.stats)
 				local slot = s.activeHotbarSlot
 				local statMult = if slot == 4 then derived.pathwayMult else derived.herbMult
+				local raceDmgMult = if os.clock() < (sAny.raceActiveBuffUntil or 0) then (1 + (sAny.raceActiveDmgBonus or 0)) else 1
 				local masteryKey = if slot == 4 and s.profile.activePathwayId
 					then ("pathway:" .. s.profile.activePathwayId)
 					elseif s.profile.activeHerbId then ("herb:" .. s.profile.activeHerbId)
 					else "herb:marquee"
-				local rawDmg = math.max(1, 32 * math.max(0.1, damageMult) * statMult)
+				local rawDmg = math.max(1, 32 * math.max(0.1, damageMult) * statMult * raceDmgMult)
+				local hitPve = false
 				for _, enemy in ipairs(CombatService.findEnemiesInRadius(center, radius)) do
 					EnemyAIServer.damageEnemy(enemy, player, rawDmg, masteryKey, false, label)
+					hitPve = true
+				end
+				if hitPve then
+					PlayerDataService.tagPveCombat(player)
 				end
 				for _, pvpTarget in ipairs(CombatService.findPvpTargetsInRadius(player, center, radius)) do
-					CombatService.applyPvpDamage(player, pvpTarget, rawDmg, masteryKey, false, false, label, false)
+					if CombatService.applyPvpDamage(player, pvpTarget, rawDmg, masteryKey, false, false, label, false) then
+						PlayerDataService.tagPvpCombat(player)
+						PlayerDataService.tagPvpCombat(pvpTarget)
+					end
 				end
 			end,
 			getPlayerState = function(player: Player)
@@ -394,6 +405,11 @@ safeBoot("Wave2GenreServices.init", function()
 			TelemetryService = TelemetryService,
 			Remotes = Remotes,
 		})
+		if type(PhenomenaClockService.setCargoCleanupCallback) == "function" and type(NavalCargoAndScrollService.clearCargoInRadius) == "function" then
+			PhenomenaClockService.setCargoCleanupCallback(function(center: Vector3, radius: number)
+				NavalCargoAndScrollService.clearCargoInRadius(center, radius, "phenomenon_evacuation")
+			end)
+		end
 	end
 	if HerbPodAndAwakeningService and type(HerbPodAndAwakeningService.init) == "function" then
 		HerbPodAndAwakeningService.init({
@@ -442,6 +458,16 @@ Remotes.getEvent("GenreAction").OnServerEvent:Connect(function(player: Player, p
 		return
 	elseif gAct == "LeaveCitadel" and TrialCitadelService and type(TrialCitadelService.leaveCitadel) == "function" then
 		TrialCitadelService.leaveCitadel(player)
+		return
+	elseif gAct == "PortalStep" and MarqueeSetPieceService and type(MarqueeSetPieceService.handlePortalStep) == "function" then
+		local portalId = RemoteSanitizer.cleanString(payload.portalId, 64)
+		local sess = PlayerDataService.getSession(player)
+		if not portalId or not sess or sess.loadFailed then return end
+		local portal = if type(MarqueeSetPieceService.getActivePortal) == "function" then MarqueeSetPieceService.getActivePortal(portalId) else nil
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if portal and hrp and (hrp.Position - portal.position).Magnitude <= (portal.radius + 8) then
+			MarqueeSetPieceService.handlePortalStep(player, portalId)
+		end
 		return
 	end
 	if NavalCargoAndScrollService and type(NavalCargoAndScrollService.handleGenreAction) == "function" then
@@ -582,7 +608,7 @@ Remotes.getEvent("StatAction").OnServerEvent:Connect(function(player: Player, pa
 	if not RemoteSanitizer.checkRateLimit("StatAction", player.UserId, 10, 1.5) then return end
 	if not RemoteSanitizer.assertSafeTable(payload, 2, 12) then return end
 	local session = PlayerDataService.getSession(player)
-	if not session then return end
+	if not session or session.loadFailed then return end
 	if payload.action == "Allocate" and typeof(payload.statKey) == "string" then
 		local amt = if typeof(payload.amount) == "number" then payload.amount else 1
 		local ok, rem, msg = StatService.allocate(session.profile.stats, session.profile.statPoints, payload.statKey, amt)
@@ -641,17 +667,33 @@ Remotes.getEvent("AlchemyAction").OnServerEvent:Connect(function(player: Player,
 	end)
 end)
 
--- 4. Feature Combat Bursts, Merged 0.25s Simulation & 60s Auto-Save Loop
+-- 4. Feature Combat Bursts & Merged 0.25s Simulation (single 60s autosave loop owned by PlayerDataService)
 local function getSupPenalty(player: Player): number
 	if AbilityCooldownService.isDeveloperExempt(player) then return 0 end
 	local okSup, supState = pcall(PresenceSuppressionService.evaluateForPlayer, player, PlayerDataService.getAllSessions())
 	return if okSup and supState and supState.active then (tonumber(supState.cooldownPenalty) or 0) else 0
 end
 
+local function clearRaceActiveBuff(player: Player, sAny: any)
+	sAny.raceActiveBuffUntil = 0
+	sAny.raceActiveBuffSpec = nil
+	sAny.raceActiveSpeedMult = 1.0
+	sAny.raceActiveDmgBonus = 0
+	sAny.raceActiveDrBonus = 0
+	sAny.raceActiveDashBonus = 0
+	player:SetAttribute("RaceActiveBuff", "")
+	player:SetAttribute("RaceActiveBuffUntil", 0)
+	player:SetAttribute("RaceActiveSpeedMult", 1.0)
+	player:SetAttribute("RaceActiveDmgBonus", 0)
+	player:SetAttribute("RaceActiveDrBonus", 0)
+	player:SetAttribute("RaceActiveDashBonus", 0)
+end
+
 local function handleFeatureCombat(player: Player, session: any, action: string, payload: any): boolean
 	if action ~= "ConquerorBurst" and action ~= "FlashStep" and action ~= "ToggleBeastForm" and action ~= "RaceActive" then
 		return false
 	end
+	if session.loadFailed then return true end
 	if HerbPodAndAwakeningService and type(HerbPodAndAwakeningService.enforceSafeZonePodGuard) == "function" then
 		pcall(HerbPodAndAwakeningService.enforceSafeZonePodGuard, player, "combat")
 	end
@@ -672,9 +714,10 @@ local function handleFeatureCombat(player: Player, session: any, action: string,
 		local effCd = CooldownCalculator.ComputeEffectiveCooldown({ baseCooldown = CombatConfig.CONQUEROR_COOLDOWN_SEC, suppressionPenalty = getSupPenalty(player), isUltimate = true })
 		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if hrp then
-			local conqDmg = (45 + p.level * 2.1) * (1 + StatConfig.computeDerived(p.stats).auraArmorPierce)
+			local raceDmgMult = if now < (sAny.raceActiveBuffUntil or 0) then (1 + (sAny.raceActiveDmgBonus or 0)) else 1
+			local conqDmg = (45 + p.level * 2.1) * (1 + StatConfig.computeDerived(p.stats).auraArmorPierce) * raceDmgMult
 			EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "ImpactBurst", position = hrp.Position, radius = 55, color = Color3.fromRGB(178, 56, 217) }, { player })
-			local stunned = 0
+			local stunned, hitPve, hitPvp = 0, false, false
 			for _, enemy in ipairs(CombatService.findEnemiesInRadius(hrp.Position, CombatConfig.CONQUEROR_RADIUS)) do
 				if enemy.isBoss then
 					if now >= (enemy.ccImmuneUntil or 0) then
@@ -686,10 +729,17 @@ local function handleFeatureCombat(player: Player, session: any, action: string,
 				end
 				EnemyAIServer.damageEnemy(enemy, player, conqDmg, "melee:combat", true, "CONQUEROR!")
 				stunned += 1
+				hitPve = true
 			end
 			for _, pvpTarget in ipairs(CombatService.findPvpTargetsInRadius(player, hrp.Position, CombatConfig.CONQUEROR_RADIUS)) do
-				if CombatService.applyPvpDamage(player, pvpTarget, conqDmg, "melee:combat", true, false, "CONQUEROR!", true) then stunned += 1 end
+				if CombatService.applyPvpDamage(player, pvpTarget, conqDmg, "melee:combat", true, false, "CONQUEROR!", true) then
+					stunned += 1
+					hitPvp = true
+					PlayerDataService.tagPvpCombat(pvpTarget)
+				end
 			end
+			if hitPve then PlayerDataService.tagPveCombat(player) end
+			if hitPvp then PlayerDataService.tagPvpCombat(player) end
 			if stunned > 0 then LoadoutExclusivityService.tagCombat(session :: any) end
 			PlayerDataService.notify(player, string.format("CONQUEROR'S AURA BURST! (%d foes overwhelmed)", stunned), Color3.fromRGB(198, 132, 217))
 		end
@@ -742,6 +792,7 @@ local function handleFeatureCombat(player: Player, session: any, action: string,
 		PlayerDataService.notify(player, string.format("%s FORM: %s", string.upper(f.name), targetForm), f.accentColor)
 		PlayerDataService.syncClient(player)
 	elseif action == "RaceActive" then
+		if session.loadFailed then return true end
 		if (p.currentSeaId or 1) < CooldownConfig.RACE_ACTIVE_SEA_REQ then
 			PlayerDataService.notify(player, "Race Active [U] unlocks in the Second Sea (Lv 1,850+)!", Color3.fromRGB(214, 178, 92))
 			return true
@@ -754,11 +805,77 @@ local function handleFeatureCombat(player: Player, session: any, action: string,
 		if not AbilityCooldownService.beginUse(player, "Footwork_RaceActive") then return true end
 		local rId = p.raceId or p.lineageId or "mortal_vanguard"
 		local rDef = RaceRegistry.get(rId)
-		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if hrp then EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "ImpactBurst", position = hrp.Position, radius = 28, color = if rDef then rDef.color else Color3.fromRGB(214, 186, 98) }, { player }) end
-		local effCd = CooldownCalculator.ComputeEffectiveCooldown({ baseCooldown = CooldownConfig.RACE_ACTIVE_BASE_CD, suppressionPenalty = getSupPenalty(player), isUltimate = true })
+		local spec = RaceRegistry.getActiveBuffSpec(rId)
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local vfxColor = if spec and spec.color then spec.color elseif rDef then rDef.color else Color3.fromRGB(214, 186, 98)
+
+		-- Apply self sustain & posture recovery
+		if hum and hum.Health > 0 and spec.healPct > 0 then
+			hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * spec.healPct)
+		end
+		if spec.energyRestorePct > 0 then
+			local maxEn = math.max(1, session.maxEnergy or 100)
+			session.energy = math.min(maxEn, (session.energy or 0) + maxEn * spec.energyRestorePct)
+		end
+		if spec.postureRestore > 0 then
+			sAny.posture = math.max(0, (sAny.posture or 0) - spec.postureRestore)
+		end
+
+		-- Activate timed buff window (speed maintained in tickPlayer; dmg/dr/dash exposed via session + attributes)
+		local buffUntil = now + spec.durationSec
+		sAny.raceActiveBuffUntil = buffUntil
+		sAny.raceActiveBuffSpec = spec
+		sAny.raceActiveSpeedMult = spec.speedMult
+		sAny.raceActiveDmgBonus = spec.dmgBonus
+		sAny.raceActiveDrBonus = spec.drBonus
+		sAny.raceActiveDashBonus = spec.dashRangeBonus
+		player:SetAttribute("RaceActiveBuff", spec.id)
+		player:SetAttribute("RaceActiveBuffUntil", buffUntil)
+		player:SetAttribute("RaceActiveSpeedMult", spec.speedMult)
+		player:SetAttribute("RaceActiveDmgBonus", spec.dmgBonus)
+		player:SetAttribute("RaceActiveDrBonus", spec.drBonus)
+		player:SetAttribute("RaceActiveDashBonus", spec.dashRangeBonus)
+		CombatService.applyExtraEquipmentStats(player, session)
+		if hum and spec.speedMult > 1.0 then
+			hum.WalkSpeed = hum.WalkSpeed * spec.speedMult
+		end
+
+		-- Radial combat burst (strictly skipped inside safe zones)
+		local hitCount, hitPve, hitPvp = 0, false, false
+		local inSafeZone = CombatService.isPlayerInSafeZone(player)
+		if hrp then
+			EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "ImpactBurst", position = hrp.Position, radius = spec.radius, color = vfxColor }, { player })
+			if not inSafeZone and spec.baseDamage > 0 and spec.radius > 0 then
+				local derived = StatConfig.computeDerived(p.stats)
+				local statMult = math.max(derived.meleeMult, derived.herbMult, derived.pathwayMult)
+				local raceBurstDmg = math.max(1, spec.baseDamage * statMult * (1 + spec.dmgBonus))
+				for _, enemy in ipairs(CombatService.findEnemiesInRadius(hrp.Position, spec.radius)) do
+					EnemyAIServer.damageEnemy(enemy, player, raceBurstDmg, "melee:combat", false, string.upper(spec.name))
+					hitCount += 1
+					hitPve = true
+				end
+				for _, pvpTarget in ipairs(CombatService.findPvpTargetsInRadius(player, hrp.Position, spec.radius)) do
+					if CombatService.applyPvpDamage(player, pvpTarget, raceBurstDmg, "melee:combat", false, false, string.upper(spec.name), false) then
+						hitCount += 1
+						hitPvp = true
+						PlayerDataService.tagPvpCombat(pvpTarget)
+					end
+				end
+				if hitPve then PlayerDataService.tagPveCombat(player) end
+				if hitPvp then PlayerDataService.tagPvpCombat(player) end
+				if hitCount > 0 then LoadoutExclusivityService.tagCombat(session :: any) end
+			end
+		end
+
+		local baseCd = math.max(CooldownConfig.RACE_ACTIVE_BASE_CD, spec.cooldownSec or CooldownConfig.RACE_ACTIVE_BASE_CD)
+		local effCd = CooldownCalculator.ComputeEffectiveCooldown({ baseCooldown = baseCd, suppressionPenalty = getSupPenalty(player), isUltimate = true })
 		AbilityCooldownService.commitPostUse(player, "Footwork_RaceActive", effCd)
-		PlayerDataService.notify(player, string.format("%s V%d ACTIVE BURST!", string.upper(if rDef then rDef.name else rId), p.raceVersion or 1), if rDef then rDef.color else Color3.fromRGB(214, 186, 98))
+		local msg = if inSafeZone
+			then string.format("%s V%d: %s! (Safe zone: buffs only)", string.upper(if rDef then rDef.name else rId), p.raceVersion or 1, spec.name)
+			else string.format("%s V%d: %s! (%d hit)", string.upper(if rDef then rDef.name else rId), p.raceVersion or 1, spec.name, hitCount)
+		PlayerDataService.notify(player, msg, vfxColor)
 		PlayerDataService.syncClient(player)
 	end
 	return true
@@ -789,6 +906,18 @@ local function tickPlayer(player: Player, session: any, now: number, dt: number,
 			changed = true
 		end
 		CombatService.applyExtraEquipmentStats(player, session)
+		local raceBuffUntil = sAny.raceActiveBuffUntil or 0
+		if raceBuffUntil > 0 then
+			if now < raceBuffUntil then
+				local raceSpdMult = sAny.raceActiveSpeedMult or 1.0
+				if hum and raceSpdMult > 1.0 then
+					hum.WalkSpeed = hum.WalkSpeed * raceSpdMult
+				end
+			else
+				clearRaceActiveBuff(player, sAny)
+				changed = true
+			end
+		end
 	end
 	if sAny.devFlags and sAny.devFlags.infiniteEnergy == true and AdminRBACService.isAuthorizedDeveloper(player) then session.energy = session.maxEnergy end
 	local tAgg = EquipmentStatAggregator.recalculate(p, { lowHp = hum ~= nil and (hum.Health / math.max(1, hum.MaxHealth)) <= 0.45, isNight = PhenomenaClockService.getSnapshot().isNight })

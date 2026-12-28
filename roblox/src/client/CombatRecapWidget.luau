@@ -157,6 +157,7 @@ local function buildUi(targetParent: Instance)
 	pill.Size = UDim2.new(0, 344, 0, 166)
 	pill.BackgroundTransparency = 0.06
 	pill.BorderSizePixel = 0
+	pill.ClipsDescendants = true
 	pill.Visible = false
 	pill.Parent = sg
 	addCorner(pill, 10)

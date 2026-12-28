@@ -204,6 +204,8 @@ export type RuntimeSession = {
 	devTrueStunCasterId: number?,
 	devFlags: DevArsenalConfig.DevFlags,
 	combatTagUntil: number,
+	pvpCombatTagUntil: number,
+	pveCombatTagUntil: number,
 	permHerbSwapCooldownUntil: number,
 	channelLockUntil: number,
 	skillCooldowns: { [string]: number },
@@ -395,7 +397,8 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	def.verits = if RemoteSanitizer.isFiniteNumber(raw.verits) then math.max(0, math.floor(raw.verits)) else def.verits
 	def.tarots = if RemoteSanitizer.isFiniteNumber(raw.tarots) then math.max(0, math.floor(raw.tarots)) else def.tarots
 	def.aura = if RemoteSanitizer.isFiniteNumber(raw.aura) then math.max(0, math.floor(raw.aura)) else def.aura
-	def.statPoints = if RemoteSanitizer.isFiniteNumber(raw.statPoints) then math.max(0, math.floor(raw.statPoints)) else def.statPoints
+	local maxPointsForProfile = maxLevelForProfile * StatConfig.POINTS_PER_LEVEL
+	def.statPoints = if RemoteSanitizer.isFiniteNumber(raw.statPoints) then math.clamp(math.floor(raw.statPoints), 0, maxPointsForProfile) else def.statPoints
 
 	if typeof(raw.stats) == "table" then
 		local statsAny: any = def.stats
@@ -525,9 +528,13 @@ local function sanitizeProfile(raw: any): PlayerProfile
 		end
 	end
 	def.ownedAccessories = ownedAcc
-	if typeof(raw.equippedAccessoryId) == "string" and (BossAccessoryRegistry.get(raw.equippedAccessoryId) ~= nil or AccessoriesAndPassives.getAccessory(raw.equippedAccessoryId) ~= nil) then
+	if typeof(raw.equippedAccessoryId) == "string"
+		and def.ownedAccessories[raw.equippedAccessoryId] == true
+		and (BossAccessoryRegistry.get(raw.equippedAccessoryId) ~= nil or AccessoriesAndPassives.getAccessory(raw.equippedAccessoryId) ~= nil)
+	then
 		def.equippedAccessoryId = raw.equippedAccessoryId
-		def.ownedAccessories[raw.equippedAccessoryId] = true
+	else
+		def.equippedAccessoryId = nil
 	end
 	if typeof(raw.activeAuraColorId) == "string" and AccessoriesAndPassives.AURA_COLORS[raw.activeAuraColorId] then
 		def.activeAuraColorId = raw.activeAuraColorId
@@ -1598,6 +1605,8 @@ function PlayerDataService.loadPlayer(player: Player)
 		devTrueStunCasterId = nil,
 		devFlags = DevArsenalConfig.createDefaultDevFlags(),
 		combatTagUntil = 0,
+		pvpCombatTagUntil = 0,
+		pveCombatTagUntil = 0,
 		permHerbSwapCooldownUntil = 0,
 		channelLockUntil = 0,
 		skillCooldowns = {},
@@ -1673,9 +1682,41 @@ function PlayerDataService.loadPlayer(player: Player)
 			end
 			PlayerDataService.syncClient(player)
 		end)
-		table.insert(conns, hum.HealthChanged:Connect(function()
-			if player.Parent and sessions[player] then
+		local lastHealthSyncAt = 0
+		local lastSyncedHp = math.floor(hum.Health + 0.5)
+		local pendingHealthFlush = false
+		table.insert(conns, hum.HealthChanged:Connect(function(newHp: number)
+			if not player.Parent or not sessions[player] then
+				return
+			end
+			local rounded = math.floor((newHp or hum.Health) + 0.5)
+			if rounded == lastSyncedHp then
+				return
+			end
+			local now = os.clock()
+			local critical = (rounded <= 0) or (rounded >= math.floor(hum.MaxHealth + 0.5))
+			if critical or (now - lastHealthSyncAt) >= 0.25 then
+				lastHealthSyncAt = now
+				lastSyncedHp = rounded
+				pendingHealthFlush = false
 				PlayerDataService.syncClient(player)
+			elseif not pendingHealthFlush then
+				pendingHealthFlush = true
+				local waitFor = math.max(0.05, 0.25 - (now - lastHealthSyncAt))
+				task.delay(waitFor, function()
+					if not pendingHealthFlush then
+						return
+					end
+					pendingHealthFlush = false
+					if player.Parent and sessions[player] and hum.Parent then
+						local curHp = math.floor(hum.Health + 0.5)
+						if curHp ~= lastSyncedHp then
+							lastHealthSyncAt = os.clock()
+							lastSyncedHp = curHp
+							PlayerDataService.syncClient(player)
+						end
+					end
+				end)
 			end
 		end))
 	end
@@ -1797,6 +1838,59 @@ function PlayerDataService.needsLockRefresh(player: Player): boolean
 	return (os.time() - session.lastLockRefresh) >= LOCK_REFRESH_INTERVAL_SEC
 end
 
+-- Re-acquire DataStore session lock after a failed cross-sea TeleportAsync without resetting character/UI listeners.
+function PlayerDataService.reacquireSessionLock(player: Player): (boolean, string?)
+	local session = sessions[player]
+	if not session then
+		return false, "no_session"
+	end
+	if not dataStore then
+		session.loadFailed = false
+		session.sessionLockId = SERVER_LOCK_ID
+		session.lastLockRefresh = os.time()
+		return true, nil
+	end
+	local waitTicks = 0
+	while saveMutexByPlayer[player] and waitTicks < 100 do
+		waitTicks += 1
+		task.wait(0.05)
+	end
+	if saveMutexByPlayer[player] then
+		return false, "save_mutex_timeout"
+	end
+	saveMutexByPlayer[player] = true
+
+	local ds = dataStore :: DataStore
+	local key = "firstsea_" .. tostring(player.UserId)
+	local nowUnix = os.time()
+	local lockedByOther = false
+	local ok, err = pcall(function()
+		ds:UpdateAsync(key, function(old: any)
+			if typeof(old) == "table" then
+				local lockId = old._sessionLockId
+				local lockTime = tonumber(old._sessionLockTime) or 0
+				if typeof(lockId) == "string" and lockId ~= "" and lockId ~= SERVER_LOCK_ID and (nowUnix - lockTime) < LOCK_STALE_SEC then
+					lockedByOther = true
+					return nil
+				end
+				old._sessionLockId = SERVER_LOCK_ID
+				old._sessionLockTime = nowUnix
+				return old
+			end
+			return buildSaveSnapshot(session.profile, false)
+		end)
+	end)
+	saveMutexByPlayer[player] = nil
+	if ok and not lockedByOther then
+		session.loadFailed = false
+		session.sessionLockId = SERVER_LOCK_ID
+		session.lastLockRefresh = nowUnix
+		return true, nil
+	end
+	session.loadFailed = true
+	return false, if lockedByOther then "locked_by_other_server" else tostring(err or "reacquire_failed")
+end
+
 task.spawn(function()
 	while true do
 		task.wait(60)
@@ -1813,11 +1907,54 @@ function PlayerDataService.endSessionAndSave(player: Player): (boolean, string?)
 	return PlayerDataService.savePlayer(player, true)
 end
 
+local DEFAULT_COMBAT_TAG_SEC = 15.0
+local BIND_TO_CLOSE_TIMEOUT_SEC = 24.0
+
+function PlayerDataService.tagPvpCombat(player: Player, durationSec: number?)
+	local session = sessions[player]
+	if not session then return end
+	local dur = if RemoteSanitizer.isFiniteNumber(durationSec) and (durationSec :: number) > 0 then (durationSec :: number) else DEFAULT_COMBAT_TAG_SEC
+	local untilTs = os.clock() + dur
+	if untilTs > (session.pvpCombatTagUntil or 0) then
+		session.pvpCombatTagUntil = untilTs
+	end
+	if untilTs > (session.combatTagUntil or 0) then
+		session.combatTagUntil = untilTs
+	end
+end
+
+function PlayerDataService.tagPveCombat(player: Player, durationSec: number?)
+	local session = sessions[player]
+	if not session then return end
+	local dur = if RemoteSanitizer.isFiniteNumber(durationSec) and (durationSec :: number) > 0 then (durationSec :: number) else DEFAULT_COMBAT_TAG_SEC
+	local untilTs = os.clock() + dur
+	if untilTs > (session.pveCombatTagUntil or 0) then
+		session.pveCombatTagUntil = untilTs
+	end
+	if untilTs > (session.combatTagUntil or 0) then
+		session.combatTagUntil = untilTs
+	end
+end
+
+function PlayerDataService.isInPvpCombat(player: Player): boolean
+	local session = sessions[player]
+	if not session then return false end
+	return os.clock() < (session.pvpCombatTagUntil or 0)
+end
+
+function PlayerDataService.isInAnyCombat(player: Player): boolean
+	local session = sessions[player]
+	if not session then return false end
+	local now = os.clock()
+	return now < math.max(session.combatTagUntil or 0, session.pvpCombatTagUntil or 0, session.pveCombatTagUntil or 0)
+end
+
 function PlayerDataService.unloadPlayer(player: Player)
 	local session = sessions[player]
 	local inPvp = false
 	if session then
-		inPvp = os.clock() < (session.combatTagUntil or 0)
+		-- Strictly check pvpCombatTagUntil so accidental PvE boss disconnects preserve their 90s grace snapshot.
+		inPvp = os.clock() < (session.pvpCombatTagUntil or 0)
 	end
 	DisconnectGraceService.saveGraceOnDisconnect(player.UserId, inPvp)
 	PlayerDataService.savePlayer(player, true)
@@ -1829,14 +1966,31 @@ function PlayerDataService.unloadPlayer(player: Player)
 end
 
 function PlayerDataService.saveAll()
-	for _, p in ipairs(Players:GetPlayers()) do
-		PlayerDataService.savePlayer(p, false)
+	local plist = Players:GetPlayers()
+	local remaining = #plist
+	if remaining == 0 then
+		return
+	end
+	for _, p in ipairs(plist) do
+		task.spawn(function()
+			local ok, err = pcall(PlayerDataService.savePlayer, p, false)
+			if not ok then
+				warn("[Taros] saveAll error for", p.Name, err)
+			end
+			remaining -= 1
+		end)
+	end
+	local deadline = os.clock() + BIND_TO_CLOSE_TIMEOUT_SEC
+	while remaining > 0 and os.clock() < deadline do
+		task.wait(0.1)
+	end
+	if remaining > 0 then
+		warn("[Taros] saveAll hit BindToClose timeout with", remaining, "save(s) still pending.")
 	end
 end
 
 Players.PlayerRemoving:Connect(function(p: Player)
 	soulReadyNotified[p] = nil
-	saveMutexByPlayer[p] = nil
 	disconnectCharListeners(p)
 end)
 

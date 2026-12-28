@@ -1,19 +1,19 @@
 {
   "worker": "s2-combat-powers-sandbox",
-  "timestamp": "2026-12-28T00:51:26.406272Z",
+  "timestamp": "2026-12-28T08:18:15.000886Z",
   "summary": {
     "features_total": 4,
-    "features_pass": 2,
-    "features_partial": 2,
+    "features_pass": 3,
+    "features_partial": 1,
     "features_fail": 0,
-    "assertions_passed": 49,
+    "assertions_passed": 52,
     "assertions_total": 54,
-    "findings_total": 14,
+    "findings_total": 5,
     "findings_by_severity": {
       "FATAL": 0,
-      "HIGH": 7,
-      "MED": 4,
-      "LOW": 3
+      "HIGH": 3,
+      "MED": 0,
+      "LOW": 2
     }
   },
   "asset_reality": {
@@ -57,25 +57,62 @@
     },
     "spirit_herbs": {
       "total": 113,
-      "moves_with_non_default_behavior": 54,
+      "moves_with_non_default_behavior": 259,
       "unique_behavior_archetypes": 10,
-      "unique_6move_loadout_signatures": 7,
+      "unique_6move_loadout_signatures": 44,
       "total_moves_zxcvfg": 678,
-      "templated_pct": 99.1,
-      "herbs_with_unique_1of1_signature": 1,
+      "templated_pct": 65.5,
+      "herbs_with_unique_1of1_signature": 39,
       "sea2_previews": 5,
       "signature_breakdown": {
-        "Z:Projectile|X:LinearDash|C:PiercingBeam|V:ToggleTransform|F:ZoneDomain|G:GiantFinisher": 19,
-        "Z:Projectile|X:LinearDash|C:PiercingBeam|V:GrabSlam|F:SureHitTeleport|G:GiantFinisher": 2,
-        "Z:Projectile|X:LinearDash|C:PiercingBeam|V:GrabSlam|F:FlightChannel|G:GiantFinisher": 20,
-        "Z:Projectile|X:LinearDash|C:PiercingBeam|V:GrabSlam|F:ZoneDomain|G:GiantFinisher": 64,
+        "Z:LinearDash|X:ZoneDomain|C:Projectile|V:ZoneDomain|F:FlightChannel|G:GiantFinisher": 1,
+        "Z:LinearDash|X:PiercingBeam|C:LinearDash|V:ZoneDomain|F:SureHitTeleport|G:GiantFinisher": 1,
+        "Z:PiercingBeam|X:LinearDash|C:ZoneDomain|V:PiercingBeam|F:FlightChannel|G:ZoneDomain": 1,
+        "Z:Projectile|X:CounterShield|C:ZoneDomain|V:CounterShield|F:LinearDash|G:GrabSlam": 1,
+        "Z:Projectile|X:PiercingBeam|C:LinearDash|V:ToggleTransform|F:FlightChannel|G:GiantFinisher": 1,
+        "Z:Projectile|X:ZoneDomain|C:PiercingBeam|V:LinearDash|F:ToggleTransform|G:GiantFinisher": 1,
+        "Z:GrabSlam|X:Projectile|C:ZoneDomain|V:CounterShield|F:LinearDash|G:ZoneDomain": 1,
+        "Z:LinearDash|X:SureHitTeleport|C:ZoneDomain|V:SureHitTeleport|F:SureHitTeleport|G:SureHitTeleport": 1,
+        "Z:PiercingBeam|X:GrabSlam|C:ZoneDomain|V:ZoneDomain|F:LinearDash|G:GiantFinisher": 1,
+        "Z:CounterShield|X:LinearDash|C:PiercingBeam|V:ZoneDomain|F:LinearDash|G:GiantFinisher": 1,
+        "Z:LinearDash|X:ZoneDomain|C:PiercingBeam|V:GrabSlam|F:LinearDash|G:GiantFinisher": 1,
+        "Z:Projectile|X:LinearDash|C:PiercingBeam|V:GrabSlam|F:SureHitTeleport|G:GiantFinisher": 1,
+        "Z:Projectile|X:LinearDash|C:PiercingBeam|V:ToggleTransform|F:FlightChannel|G:GiantFinisher": 1,
+        "Z:Projectile|X:LinearDash|C:LinearDash|V:ToggleTransform|F:LinearDash|G:GiantFinisher": 1,
+        "Z:PiercingBeam|X:ZoneDomain|C:Projectile|V:ToggleTransform|F:FlightChannel|G:ZoneDomain": 1,
+        "Z:Projectile|X:GrabSlam|C:Projectile|V:CounterShield|F:LinearDash|G:GiantFinisher": 1,
+        "Z:Projectile|X:ZoneDomain|C:LinearDash|V:ToggleTransform|F:FlightChannel|G:GiantFinisher": 1,
+        "Z:Projectile|X:CounterShield|C:ZoneDomain|V:ToggleTransform|F:FlightChannel|G:ZoneDomain": 1,
+        "Z:PiercingBeam|X:GrabSlam|C:ZoneDomain|V:CounterShield|F:FlightChannel|G:GiantFinisher": 1,
+        "Z:GrabSlam|X:LinearDash|C:ZoneDomain|V:ToggleTransform|F:LinearDash|G:GrabSlam": 1,
         "Z:Projectile|X:CounterShield|C:PiercingBeam|V:GrabSlam|F:ZoneDomain|G:GiantFinisher": 3,
-        "Z:Projectile|X:LinearDash|C:PiercingBeam|V:ToggleTransform|F:FlightChannel|G:GiantFinisher": 4,
-        "Z:Projectile|X:LinearDash|C:ZoneDomain|V:GrabSlam|F:SureHitTeleport|G:GiantFinisher": 1
+        "Z:PiercingBeam|X:ZoneDomain|C:ZoneDomain|V:LinearDash|F:SureHitTeleport|G:GiantFinisher": 1,
+        "Z:PiercingBeam|X:Projectile|C:ZoneDomain|V:ZoneDomain|F:FlightChannel|G:GiantFinisher": 1,
+        "Z:GrabSlam|X:PiercingBeam|C:ZoneDomain|V:ToggleTransform|F:LinearDash|G:GiantFinisher": 2,
+        "Z:LinearDash|X:GrabSlam|C:LinearDash|V:ToggleTransform|F:LinearDash|G:GiantFinisher": 1,
+        "Z:PiercingBeam|X:ZoneDomain|C:Projectile|V:ZoneDomain|F:FlightChannel|G:GiantFinisher": 1,
+        "Z:LinearDash|X:ZoneDomain|C:CounterShield|V:ZoneDomain|F:SureHitTeleport|G:GiantFinisher": 1,
+        "Z:GrabSlam|X:PiercingBeam|C:ZoneDomain|V:ZoneDomain|F:FlightChannel|G:GiantFinisher": 1,
+        "Z:LinearDash|X:LinearDash|C:GrabSlam|V:ToggleTransform|F:SureHitTeleport|G:GiantFinisher": 1,
+        "Z:Projectile|X:ZoneDomain|C:PiercingBeam|V:GrabSlam|F:FlightChannel|G:GiantFinisher": 1,
+        "Z:PiercingBeam|X:GrabSlam|C:ZoneDomain|V:ToggleTransform|F:FlightChannel|G:GiantFinisher": 1,
+        "Z:GrabSlam|X:ZoneDomain|C:LinearDash|V:ZoneDomain|F:LinearDash|G:PiercingBeam": 1,
+        "Z:Projectile|X:Projectile|C:ZoneDomain|V:ToggleTransform|F:FlightChannel|G:ZoneDomain": 1,
+        "Z:Projectile|X:LinearDash|C:PiercingBeam|V:GrabSlam|F:FlightChannel|G:GiantFinisher": 8,
+        "Z:Projectile|X:GrabSlam|C:PiercingBeam|V:ZoneDomain|F:LinearDash|G:GrabSlam": 1,
+        "Z:Projectile|X:LinearDash|C:PiercingBeam|V:ToggleTransform|F:SureHitTeleport|G:GiantFinisher": 1,
+        "Z:LinearDash|X:GrabSlam|C:ZoneDomain|V:LinearDash|F:ToggleTransform|G:GiantFinisher": 1,
+        "Z:Projectile|X:ZoneDomain|C:SureHitTeleport|V:GrabSlam|F:SureHitTeleport|G:GiantFinisher": 1,
+        "Z:Projectile|X:GrabSlam|C:PiercingBeam|V:ZoneDomain|F:FlightChannel|G:ZoneDomain": 1,
+        "Z:LinearDash|X:Projectile|C:ZoneDomain|V:ToggleTransform|F:LinearDash|G:GiantFinisher": 1,
+        "Z:Projectile|X:LinearDash|C:PiercingBeam|V:GrabSlam|F:ZoneDomain|G:GiantFinisher": 50,
+        "Z:Projectile|X:LinearDash|C:PiercingBeam|V:ToggleTransform|F:ZoneDomain|G:GiantFinisher": 11,
+        "Z:GrabSlam|X:ZoneDomain|C:Projectile|V:ZoneDomain|F:FlightChannel|G:GiantFinisher": 1,
+        "Z:ZoneDomain|X:Projectile|C:ZoneDomain|V:CounterShield|F:LinearDash|G:GiantFinisher": 1
       },
-      "moves_pure_template_behavior": 624,
-      "unique_1of1_pct": 0.9,
-      "moves_with_explicit_skillSpec": 0,
+      "moves_pure_template_behavior": 419,
+      "unique_1of1_pct": 34.5,
+      "moves_with_explicit_skillSpec": 234,
       "playable": 108
     },
     "combat_styles": {
@@ -112,7 +149,7 @@
       "name": "Frame-Data Combat, Melee Depth & Wall Occlusion",
       "status": "PARTIAL",
       "id": "s2-combat-frame-data",
-      "assertions_passed": 19,
+      "assertions_passed": 20,
       "assertions_total": 22,
       "files": [
         "roblox/src/server/CombatService.luau",
@@ -153,9 +190,9 @@
     {
       "note": "Dry-fired 113 Herbs, 30+1 Pathways, 20 Styles, 39 Weapons, Grapple, 16 Set-Pieces, 5 Pod auto-vault guards, and 18 Rank V Awakening Trials.",
       "name": "All Registries (113 Herbs, 30+1 Pathways, 20 Styles, 39 Weapons), Grapple, 16 Set-Pieces, Herb Pods & 18 Awakenings",
-      "status": "PARTIAL",
+      "status": "PASS",
       "id": "s2-registries-grapple-setpieces-pods",
-      "assertions_passed": 15,
+      "assertions_passed": 17,
       "assertions_total": 17,
       "files": [
         "roblox/src/shared/Herbs/SpiritHerbRegistry.luau",
@@ -171,20 +208,12 @@
   ],
   "findings": [
     {
-      "impact": "Players can endlessly spam M1 attacks while completely exhausted at 0 stamina.",
-      "expected": "M1 requires COMBO_STAMINA_COST (8) or slows down at 0 stamina",
-      "severity": "MED",
-      "file_line": "roblox/src/server/CombatService.luau:813",
-      "repro": "Set attacker session.energy = 0 and send {action='Melee'}",
-      "actual": "M1 hit landed at 0 stamina (HP 51.0 -> 44.0); line 813 only subtracts stamina if energy > 0"
-    },
-    {
-      "impact": "All non-guard-break attacks deal flat 22 posture damage regardless of frame-data weight (5 hits to break with M1 or beam).",
-      "expected": "M1 deals 10 posture chip per CombatConfig.FRAME_DATA.M1.postureChip",
-      "severity": "LOW",
-      "file_line": "roblox/src/server/CombatService.luau:490",
-      "repro": "Hit blocking defender with M1 (FRAME_DATA.M1.postureChip = 10)",
-      "actual": "posture increased by 22.0 (hardcoded 22*mult instead of FRAME_DATA postureChip)"
+      "impact": "Guard break broken.",
+      "expected": "Posture breaks with 1.4s stagger",
+      "severity": "HIGH",
+      "file_line": "roblox/src/server/CombatService.luau:492-499",
+      "repro": "Strike blocking defender repeatedly until posture >= 100",
+      "actual": "guardBroken=false"
     },
     {
       "impact": "Spec/doc drift: Foresight base dodges stay fixed at 3 (only +gear bonusInstinctDodges) and recharge takes 6.0s, not 3.5s.",
@@ -203,14 +232,6 @@
       "actual": "50/113 herbs declare comboHits ~= 5, but CombatService.luau:815 hardcodes CombatConfig.COMBO_HITS (5)"
     },
     {
-      "impact": "Massive content mirage: players rolling 113 'unique' herbs mostly receive identical 6-template moves with different names/colors/rarity multipliers.",
-      "expected": "Unique mechanical signatures for playable Spirit Herbs beyond rarity-multiplier reskins",
-      "severity": "HIGH",
-      "file_line": "roblox/src/shared/Herbs/SpiritHerbRegistry.luau:147-315",
-      "repro": "Audit skillSpecs across all 113 Spirit Herbs x 6 moves (678 moves)",
-      "actual": "0/678 herb moves define custom skillSpecs; 624/678 (92.0%) use BASE_SKILL_TEMPLATES default behavior; only 7 distinct 6-move signatures exist across 113 herbs!"
-    },
-    {
       "impact": "All 30 Pathways play identically at runtime aside from tint color, passive damage mult, and un-wired MarqueeSetPieceConfig entries.",
       "expected": "Per-pathway distinct move stats/behaviors wired from Pathway registries",
       "severity": "HIGH",
@@ -225,62 +246,6 @@
       "file_line": "roblox/src/server/CombatService.luau:952-962,1022-1036",
       "repro": "Compare Slot 3 Z/X skill execution across all 39 Weapons in WeaponsCatalog",
       "actual": "0/39 weapons (0%) have unique Z/X move behaviors or damage in CombatService; all 39 share the exact same hardcoded Z=32/X=46 template."
-    },
-    {
-      "impact": "Sea 3 pinnacle skills 1-shot 100-HP baseline players on a single hit (and scale far higher with Defense/Spirit/Pathway stats).",
-      "expected": "Single skill hit stays below 100% BASE_MAX_HP (even before stat scaling)",
-      "severity": "HIGH",
-      "file_line": "roblox/src/shared/CombatStyleRegistry.luau:415",
-      "repro": "Compute tarot_grandmaster [C] (base=204) with 0.85 additive cap & 1.5x crit at 0.38 PvP mult vs BASE_MAX_HP=100",
-      "actual": "Unmitigated PvP hit = 215 DMG (vs 100 base HP -> 1-SHOT!)"
-    },
-    {
-      "impact": "Phoenix rebirth shield is instantly wasted by any 1-damage scratch or DoT tick.",
-      "expected": "Ash shield triggers only on lethal/low-HP damage threshold",
-      "severity": "MED",
-      "file_line": "roblox/src/server/MarqueeSetPieceService.luau:373,1212-1216",
-      "repro": "Arm Phoenix ash shield, then fire 'Damaged' event with amount=1 (tiny scratch)",
-      "actual": "triggeredOn1DmgScratch=true (consumed entire 30% rebirth shield on 1 damage!)"
-    },
-    {
-      "severity": "MED",
-      "file_line": "roblox/src/server/AbilityCooldownService.luau:336",
-      "repro": "Search all roblox/src/**/*.luau for callers of AbilityCooldownService.onHotbarUnequip",
-      "actual": "0 callers outside AbilityCooldownService.luau; CombatService SelectHotbar (line 653-659) never calls it",
-      "expected": "CombatService.processCombatAction SelectHotbar invokes cdSvc.onHotbarUnequip(player, previousSlot)",
-      "impact": "Switching hotbar slots mid-InUseLock relies solely on the 2.5s task.delay or 12s failsafe instead of immediately releasing the lock."
-    },
-    {
-      "severity": "HIGH",
-      "file_line": "roblox/src/server/MeleeDepthService.luau:326",
-      "repro": "Search all roblox/src/**/*.luau for live callers of `tryFeint`",
-      "actual": "0 callers anywhere outside defining service (M1 Feints (R/Q cancel <=0.16s, 2.0s CD) exists only as an isolated API)",
-      "expected": "CombatService/Main.server.luau invokes `tryFeint` during live combat",
-      "impact": "Mock-vs-reality blind spot: Feint mechanic is completely unreachable by live players despite passing isolated unit tests."
-    },
-    {
-      "severity": "HIGH",
-      "file_line": "roblox/src/server/MeleeDepthService.luau:530",
-      "repro": "Search all roblox/src/**/*.luau for live callers of `checkClash`",
-      "actual": "0 callers anywhere outside defining service (90ms Heavy Blade Clash exists only as an isolated API)",
-      "expected": "CombatService/Main.server.luau invokes `checkClash` during live combat",
-      "impact": "Mock-vs-reality blind spot: Heavy Blade Clash never triggers during live PvP despite passing isolated unit tests."
-    },
-    {
-      "severity": "HIGH",
-      "file_line": "roblox/src/server/MarqueeSetPieceService.luau:546",
-      "repro": "Search all roblox/src/**/*.luau for live callers of `handlePortalStep`",
-      "actual": "0 callers anywhere outside defining service (Gate 2-way walk-through portals exists only as an isolated API)",
-      "expected": "CombatService/Main.server.luau invokes `handlePortalStep` during live combat",
-      "impact": "Mock-vs-reality blind spot: Players cannot walk through Gate portals in live servers because nothing detects portal entry or calls handlePortalStep."
-    },
-    {
-      "severity": "MED",
-      "file_line": "roblox/src/server/Main.server.luau:665-684",
-      "repro": "Trigger RaceActive [U] in Second Sea (Lv 1,850+)",
-      "actual": "Fires ImpactBurst VFX + Toast notification and puts Footwork_RaceActive on 30s CD with ZERO damage, buff, heal, or speed change",
-      "expected": "Race-specific active combat effect per RaceRegistry",
-      "impact": "The flagship [U] Race Active V4-style ability is currently a cosmetic VFX stub."
     }
   ]
 }

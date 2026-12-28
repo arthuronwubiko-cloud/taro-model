@@ -233,6 +233,8 @@ local function applyPrebakedSurfaceAppearance(inst: Instance, kind: GrainKind, d
 				local mask = cloneAny.EmissiveMaskContent
 				if mask == nil or mask == Content.none or tostring(mask) == "" then
 					cloneAny.EmissiveStrength = 0
+				else
+					cloneAny.EmissiveStrength = math.clamp(tonumber(cloneAny.EmissiveStrength) or 0, 0, 0.25)
 				end
 			end)
 			clone.Parent = inst

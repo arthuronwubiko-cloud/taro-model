@@ -118,7 +118,7 @@ function PathwayDivinerService.handleAction(
 
 	RemoteSanitizer.withPlayerTxLock(player.UserId, "Pathway_" .. action, function()
 		local session = PlayerDataService.getSession(player)
-		if not session then
+		if not session or session.loadFailed then
 			return
 		end
 		local profile = session.profile

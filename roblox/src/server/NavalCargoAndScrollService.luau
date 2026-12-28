@@ -296,13 +296,11 @@ local function findPlayerBoat(player: Player): Model?
 				end
 			end
 		end
-		for _, folderName in ipairs({ "SpawnedBoats", "Boats", "TarosBoats" }) do
-			local boatsFolder = Workspace:FindFirstChild(folderName)
-			if boatsFolder then
-				for _, child in ipairs(boatsFolder:GetChildren()) do
-					if child:IsA("Model") and child:GetAttribute("OwnerUserId") == player.UserId then
-						return child
-					end
+		local boatsFolder = Workspace:FindFirstChild("SpawnedBoats")
+		if boatsFolder then
+			for _, child in ipairs(boatsFolder:GetChildren()) do
+				if child:IsA("Model") and child:GetAttribute("OwnerUserId") == player.UserId then
+					return child
 				end
 			end
 		end
@@ -403,6 +401,47 @@ function NavalCargoAndScrollService.onBoatDestroyedOrRecalled(userId: number, bo
 		end
 	end
 	return true
+end
+
+-- Clears active cargo crates (seated or unseated) owned by players inside the given world radius,
+-- or attached to boats parked inside that radius (used on Phenomenon despawn).
+function NavalCargoAndScrollService.clearCargoInRadius(center: Vector3, radius: number, reason: string?): number
+	local cleared = 0
+	local toClear: { { userId: number, boatModel: Model? } } = {}
+	for userId, state in pairs(activeCargoByUser) do
+		if not state.delivered then
+			local shouldClear = false
+			if state.boatModel and state.boatModel.PrimaryPart then
+				local bp = state.boatModel.PrimaryPart.Position
+				local dx = bp.X - center.X
+				local dz = bp.Z - center.Z
+				if math.sqrt(dx * dx + dz * dz) <= radius then
+					shouldClear = true
+				end
+			end
+			if not shouldClear and Players and type(Players.GetPlayerByUserId) == "function" then
+				local okP, plr = pcall(Players.GetPlayerByUserId, Players, userId)
+				local hrp = if okP and plr and plr.Character then plr.Character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+				if hrp then
+					local hp = hrp.Position
+					local dx = hp.X - center.X
+					local dz = hp.Z - center.Z
+					if math.sqrt(dx * dx + dz * dz) <= radius then
+						shouldClear = true
+					end
+				end
+			end
+			if shouldClear then
+				table.insert(toClear, { userId = userId, boatModel = state.boatModel })
+			end
+		end
+	end
+	for _, entry in ipairs(toClear) do
+		if NavalCargoAndScrollService.onBoatDestroyedOrRecalled(entry.userId, entry.boatModel, reason or "phenomenon_evacuation") then
+			cleared += 1
+		end
+	end
+	return cleared
 end
 
 local BUY_DOCK_PROXIMITY_STUDS = 40
@@ -591,7 +630,7 @@ function NavalCargoAndScrollService.deliverCargo(player: Player, destIslandIdRaw
 			state.originIndex,
 			destEntry.index
 		)
-		if hops < NavalCargoAndModsConfig.MIN_CARGO_HOPS then
+		if hops <= 0 or hops < NavalCargoAndModsConfig.MIN_CARGO_HOPS then
 			return false, "HOP_TOO_SHORT"
 		end
 

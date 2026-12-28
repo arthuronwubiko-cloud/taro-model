@@ -14,6 +14,7 @@ local playerTxLocks: { [number]: string } = {}
 
 local DEFAULT_MAX_DEPTH = 5
 local DEFAULT_MAX_KEYS = 64
+local DEFAULT_MAX_BYTES = 16384
 
 function RemoteSanitizer.isFiniteNumber(v: any): boolean
 	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -73,13 +74,51 @@ local function isSafeVector3(v: any): boolean
 		and RemoteSanitizer.isFiniteNumber(v.Z)
 end
 
+local function isSafeColor3(v: any): boolean
+	if typeof(v) ~= "Color3" then
+		return false
+	end
+	return RemoteSanitizer.isFiniteNumber(v.R)
+		and RemoteSanitizer.isFiniteNumber(v.G)
+		and RemoteSanitizer.isFiniteNumber(v.B)
+end
+
+local function isSafeCFrame(v: any): boolean
+	if typeof(v) ~= "CFrame" then
+		return false
+	end
+	local ok, comps = pcall(function()
+		if type(v.GetComponents) == "function" then
+			return table.pack(v:GetComponents())
+		end
+		return nil
+	end)
+	if ok and type(comps) == "table" and comps.n >= 1 then
+		for i = 1, comps.n do
+			if not RemoteSanitizer.isFiniteNumber(comps[i]) then
+				return false
+			end
+		end
+		return true
+	end
+	-- Fallback for minimal headless mocks without GetComponents()
+	if not (RemoteSanitizer.isFiniteNumber(v.X) and RemoteSanitizer.isFiniteNumber(v.Y) and RemoteSanitizer.isFiniteNumber(v.Z)) then
+		return false
+	end
+	if v.Position ~= nil and not isSafeVector3(v.Position) then
+		return false
+	end
+	return true
+end
+
 local function checkTableRecursive(
 	node: any,
 	depth: number,
 	maxDepth: number,
 	maxKeys: number,
+	maxBytes: number,
 	visited: { [any]: boolean },
-	counter: { count: number }
+	counter: { count: number, bytes: number }
 ): boolean
 	if depth > maxDepth then
 		return false
@@ -105,9 +144,14 @@ local function checkTableRecursive(
 			end
 			hasNumericKey = true
 		elseif kt == "string" then
+			local kLen = #k
+			if kLen > maxBytes or (counter.bytes + kLen) > maxBytes then
+				return false
+			end
 			if utf8.len(k) == nil then
 				return false
 			end
+			counter.bytes += kLen
 			hasStringKey = true
 		else
 			return false
@@ -118,35 +162,44 @@ local function checkTableRecursive(
 		end
 
 		local vt = type(v)
-		if vt == "number" then
+		local vTypeOf = typeof(v)
+		if vTypeOf == "Instance" then
+			return false
+		elseif vTypeOf == "Vector3" then
+			if not isSafeVector3(v) then
+				return false
+			end
+		elseif vTypeOf == "Color3" then
+			if not isSafeColor3(v) then
+				return false
+			end
+		elseif vTypeOf == "CFrame" then
+			if not isSafeCFrame(v) then
+				return false
+			end
+		elseif vt == "number" then
 			if not RemoteSanitizer.isFiniteNumber(v) then
 				return false
 			end
 		elseif vt == "string" then
+			local vLen = #v
+			if vLen > maxBytes or (counter.bytes + vLen) > maxBytes then
+				return false
+			end
 			if utf8.len(v) == nil then
 				return false
 			end
+			counter.bytes += vLen
 		elseif vt == "boolean" or vt == "nil" then
 			-- safe scalar
 		elseif vt == "function" or vt == "thread" then
 			return false
 		elseif vt == "table" then
-			if not checkTableRecursive(v, depth + 1, maxDepth, maxKeys, visited, counter) then
+			if not checkTableRecursive(v, depth + 1, maxDepth, maxKeys, maxBytes, visited, counter) then
 				return false
 			end
 		else
-			local vTypeOf = typeof(v)
-			if vTypeOf == "Instance" then
-				return false
-			elseif vTypeOf == "Vector3" then
-				if not isSafeVector3(v) then
-					return false
-				end
-			elseif vTypeOf == "Color3" or vTypeOf == "CFrame" then
-				-- Allowed pure math value types
-			else
-				return false
-			end
+			return false
 		end
 	end
 
@@ -154,7 +207,7 @@ local function checkTableRecursive(
 	return true
 end
 
-function RemoteSanitizer.assertSafeTable(t: any, maxDepth: number?, maxKeys: number?): boolean
+function RemoteSanitizer.assertSafeTable(t: any, maxDepth: number?, maxKeys: number?, maxBytes: number?): boolean
 	if type(t) ~= "table" then
 		return false
 	end
@@ -164,9 +217,12 @@ function RemoteSanitizer.assertSafeTable(t: any, maxDepth: number?, maxKeys: num
 	local keyLimit = if RemoteSanitizer.isFiniteNumber(maxKeys) and (maxKeys :: number) >= 1
 		then math.floor(maxKeys :: number)
 		else DEFAULT_MAX_KEYS
+	local byteLimit = if RemoteSanitizer.isFiniteNumber(maxBytes) and (maxBytes :: number) >= 1
+		then math.floor(maxBytes :: number)
+		else DEFAULT_MAX_BYTES
 	local visited: { [any]: boolean } = {}
-	local counter = { count = 0 }
-	return checkTableRecursive(t, 1, depthLimit, keyLimit, visited, counter)
+	local counter = { count = 0, bytes = 0 }
+	return checkTableRecursive(t, 1, depthLimit, keyLimit, byteLimit, visited, counter)
 end
 
 function RemoteSanitizer.checkRateLimit(bucketName: string, userId: number, maxCalls: number, windowSec: number): boolean

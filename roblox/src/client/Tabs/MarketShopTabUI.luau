@@ -57,7 +57,12 @@ local function makeCardText(ctx: any, parent: Instance, pos: UDim2, size: UDim2,
 	lbl.Parent = parent
 	ctx.tag(lbl, className)
 	if colorOverride then
-		lbl.TextColor3 = ctx.clampMatteInk(colorOverride)
+		local setInk = TarosStyleSheet and TarosStyleSheet.setSemanticInk
+		if setInk then
+			setInk(lbl, ctx.clampMatteInk(colorOverride))
+		else
+			lbl.TextColor3 = ctx.clampMatteInk(colorOverride)
+		end
 	end
 	return lbl
 end

@@ -268,15 +268,54 @@ local function handleSeaRouterAction(player: Player, payload: any)
 		end)
 		if not ok then
 			warn("[Taros] SeaRouterService TeleportAsync failed for", player.Name, err)
-			session.dirty = true
-			PlayerDataService.savePlayer(player, false)
-			PlayerDataService.notify(
-				player,
-				"Cross-sea TeleportAsync failed — please retry at the Sea Ferryman Gate.",
-				Color3.fromRGB(217, 108, 108)
-			)
+			local recovered = SeaRouterService._recoverOrKickAfterTeleportFailure(player, session, "Sea " .. tostring(targetSeaId))
+			if recovered then
+				PlayerDataService.notify(
+					player,
+					"Cross-sea TeleportAsync failed — please retry at the Sea Ferryman Gate.",
+					Color3.fromRGB(217, 108, 108)
+				)
+			end
 		end
 	end)
+end
+
+-- Safely re-acquire session lock after a failed TeleportAsync; if lock recovery fails or leaves
+-- the player in read-only loadFailed state, kick cleanly with a retry message rather than stranding them.
+function SeaRouterService._recoverOrKickAfterTeleportFailure(player: Player, _oldSession: any, destLabel: string): boolean
+	local reacquired: any = nil
+	local okReacquire = false
+	local pdsAny: any = PlayerDataService
+
+	if type(pdsAny.reacquireSessionLock) == "function" then
+		local ok, res = pcall(pdsAny.reacquireSessionLock, player)
+		if ok and res == true then
+			okReacquire = true
+			reacquired = PlayerDataService.getSession(player)
+		end
+	elseif type(pdsAny.loadPlayer) == "function" then
+		local ok = pcall(pdsAny.loadPlayer, player)
+		if ok then
+			reacquired = PlayerDataService.getSession(player)
+			if reacquired and reacquired.loadFailed ~= true then
+				okReacquire = true
+			end
+		end
+	end
+
+	if okReacquire and reacquired and reacquired.loadFailed ~= true then
+		reacquired.dirty = true
+		pcall(PlayerDataService.savePlayer, player, false)
+		return true
+	end
+
+	pcall(function()
+		player:Kick(string.format(
+			"Cross-sea transfer to %s failed and your save lock could not be restored. Please rejoin to protect your progress.",
+			destLabel
+		))
+	end)
+	return false
 end
 
 function SeaRouterService.routeToSavedSea(player: Player, targetSeaId: number): (boolean, string, boolean)
@@ -340,9 +379,11 @@ function SeaRouterService.routeToSavedSea(player: Player, targetSeaId: number): 
 		end)
 		if not ok then
 			warn("[Taros] SeaRouterService routeToSavedSea failed for", player.Name, err)
-			session.dirty = true
-			PlayerDataService.savePlayer(player, false)
-			return false, string.format("Cross-sea TeleportAsync to Sea %d failed — entering First Sea locally.", seaId), false
+			local recovered = SeaRouterService._recoverOrKickAfterTeleportFailure(player, session, "Sea " .. tostring(seaId))
+			if recovered then
+				return false, string.format("Cross-sea TeleportAsync to Sea %d failed — entering First Sea locally.", seaId), false
+			end
+			return false, string.format("Cross-sea TeleportAsync to Sea %d failed — player kicked to protect save lock.", seaId), false
 		end
 		return true, string.format("Routing to Sea %d...", seaId), false
 	end)

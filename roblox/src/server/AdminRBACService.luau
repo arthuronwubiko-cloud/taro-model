@@ -551,10 +551,11 @@ function AdminRBACService.init(pds: any?)
 				notifyAdmin(player, "Invalid flag or value: " .. flagName, false)
 				return
 			end
-			appendAudit(player, actorRole, "SetLiveOpsFlag", nil, flagName .. "=" .. tostring(payload.value))
+			local appliedVal = (liveOpsFlags :: any)[flagName]
+			appendAudit(player, actorRole, "SetLiveOpsFlag", nil, flagName .. "=" .. tostring(appliedVal))
 			broadcastLiveOps()
-			publishLiveOpsMessage({ kind = "SetLiveOpsFlag", flag = flagName, value = payload.value })
-			notifyAdmin(player, string.format("LiveOps %s updated -> %s", flagName, tostring(payload.value)), true)
+			publishLiveOpsMessage({ kind = "SetLiveOpsFlag", flag = flagName, value = appliedVal })
+			notifyAdmin(player, string.format("LiveOps %s updated -> %s", flagName, tostring(appliedVal)), true)
 
 		elseif action == "DrainServer" then
 			if not AdminRBACService.hasRole(player, "Owner") then

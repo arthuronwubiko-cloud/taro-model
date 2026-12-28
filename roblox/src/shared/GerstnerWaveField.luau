@@ -28,9 +28,16 @@ local OCTAVES: { GerstnerOctave } = {
 local HARBOR_DAMP_MARGIN = 120
 local FULL_SWELL_EXTRA = 260
 local OCEAN_Y = Islands.OCEAN_Y
+local EVAC_RAFT_Y_OFFSET = 6.5 -- +2.5 world Y, well above theoretical max 2.05x Maelstrom crest (~+0.88)
 local SKY_TRENCH_BASE_Y = OCEAN_Y + 1.5
 local SKY_TRENCH_CREST_Y = 18.0
 local SKY_TRENCH_LOCK_RADIUS = 58.0
+
+GerstnerWaveField.EVAC_RAFT_Y_OFFSET = EVAC_RAFT_Y_OFFSET
+
+function GerstnerWaveField.getEvacRaftY(): number
+	return OCEAN_Y + EVAC_RAFT_Y_OFFSET
+end
 
 -- Cache #16 Skyfall Trench waterfall entry coordinates once
 local skyTrenchCenter = Vector3.new(-16300, 0, 13600)
@@ -59,22 +66,41 @@ local function fallbackZeroNormal(): vector
 end
 
 @native
+local function applyDampingForCenter(x: number, z: number, cx: number, cz: number, radius: number, minFactor: number): number
+	local dx = x - cx
+	local dz = z - cz
+	local distSq = dx * dx + dz * dz
+	local innerR = radius + HARBOR_DAMP_MARGIN
+	local outerR = innerR + FULL_SWELL_EXTRA
+	if distSq <= innerR * innerR then
+		return 0.12
+	elseif distSq < outerR * outerR then
+		local invSpan = 1.0 / (outerR * outerR - innerR * innerR)
+		local alpha = (distSq - innerR * innerR) * invSpan
+		local factor = 0.12 + alpha * 0.88
+		if factor < minFactor then
+			return factor
+		end
+	end
+	return minFactor
+end
+
+@native
 function GerstnerWaveField.getHarborDamping(x: number, z: number): number
 	local minFactor = 1.0
 	for _, isl in ipairs(Islands.LIST) do
-		local dx = x - isl.center.X
-		local dz = z - isl.center.Z
-		local distSq = dx * dx + dz * dz
-		local innerR = isl.radius + HARBOR_DAMP_MARGIN
-		local outerR = innerR + FULL_SWELL_EXTRA
-		if distSq <= innerR * innerR then
+		minFactor = applyDampingForCenter(x, z, isl.center.X, isl.center.Z, isl.radius, minFactor)
+		if minFactor <= 0.12 then
 			return 0.12
-		elseif distSq < outerR * outerR then
-			local invSpan = 1.0 / (outerR * outerR - innerR * innerR)
-			local alpha = (distSq - innerR * innerR) * invSpan
-			local factor = 0.12 + alpha * 0.88
-			if factor < minFactor then
-				minFactor = factor
+		end
+	end
+	-- Safe-harbor wave damping for all 6 Phenomenon islands (#21-#26)
+	local phenomena = Islands.PHENOMENA
+	if phenomena then
+		for _, ph in ipairs(phenomena) do
+			minFactor = applyDampingForCenter(x, z, ph.center.X, ph.center.Z, ph.radius, minFactor)
+			if minFactor <= 0.12 then
+				return 0.12
 			end
 		end
 	end

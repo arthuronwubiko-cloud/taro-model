@@ -172,7 +172,7 @@ local function handleFruitAction(player: Player, payload: any)
 	local pds = deps.PlayerDataService
 	RemoteSanitizer.withPlayerTxLock(player.UserId, "Herb_" .. act, function()
 		local session = pds.getSession(player)
-		if not session then return end
+		if not session or session.loadFailed then return end
 		if act == "RollGacha" then
 			local cost = SpiritHerbRegistry.getGachaVeritCost(session.profile.level)
 			if session.profile.verits < cost then
@@ -293,7 +293,7 @@ local function handleWeaponAction(player: Player, payload: any)
 	local pds = deps.PlayerDataService
 	RemoteSanitizer.withPlayerTxLock(player.UserId, "WeaponAction", function()
 		local session = pds.getSession(player)
-		if not session then return end
+		if not session or session.loadFailed then return end
 		if wIdClean == HarborGrappleConfig.id then
 			if payload.action == "Buy" then
 				if session.profile.ownedGrapple then return end
@@ -356,7 +356,7 @@ local function handleHarborAction(player: Player, payload: any)
 	if not RemoteSanitizer.assertSafeTable(payload, 2, 12) then return end
 	local pds = deps.PlayerDataService
 	local session = pds.getSession(player)
-	if not session then return end
+	if not session or session.loadFailed then return end
 	if payload.action == "SetHomePoint" and typeof(payload.islandId) == "string" then
 		local isl = Islands.getById(payload.islandId)
 		if not isl then return end
@@ -418,7 +418,6 @@ local PROMO_CODES: { [string]: (Player, any) -> string } = {
 	FIRSTSEA = function(_p, s) s.profile.verits += 5000 return "+5,000 Verits (V|)!" end,
 	FIRSTSEA2026 = function(_p, s) s.profile.verits += 10000; s.profile.tarots += 100 return "+10,000 Verits (V|) & +100 Tarots!" end,
 	VERITBOOST = function(_p, s) s.profile.verits += 15000 return "+15,000 Verits (V|)!" end,
-	VERITSBOOST = function(_p, s) s.profile.verits += 15000 return "+15,000 Verits (V|)!" end,
 	TAROTS500 = function(_p, s) s.profile.tarots += 500 return "+500 Tarots!" end,
 	LINEAGEREROLL = function(_p, s) s.profile.tarots += 100 return "+100 Tarots (Race/Lineage Reroll)!" end,
 	STATRESET = function(_p, s)
@@ -430,6 +429,10 @@ local PROMO_CODES: { [string]: (Player, any) -> string } = {
 	AURA2X = function(_p, s) s.profile.aura += 25000 return "+25,000 Aura!" end,
 }
 
+local PROMO_CODE_ALIASES: { [string]: string } = {
+	VERITSBOOST = "VERITBOOST",
+}
+
 local function handlePromoCodeAction(player: Player, payload: any)
 	if not RemoteSanitizer.checkRateLimit("PromoCodeAction", player.UserId, 4, 2.0) then return end
 	if not RemoteSanitizer.assertSafeTable(payload, 2, 8) then return end
@@ -438,9 +441,10 @@ local function handlePromoCodeAction(player: Player, payload: any)
 	local pds = deps.PlayerDataService
 	RemoteSanitizer.withPlayerTxLock(player.UserId, "PromoCode", function()
 		local session = pds.getSession(player)
-		if not session then return end
-		local code = string.upper(string.gsub(rawCode, "%s+", ""))
-		if session.profile.redeemedCodes[code] then
+		if not session or session.loadFailed then return end
+		local normalized = string.upper(string.gsub(rawCode, "%s+", ""))
+		local code = PROMO_CODE_ALIASES[normalized] or normalized
+		if session.profile.redeemedCodes[code] or session.profile.redeemedCodes[normalized] then
 			pds.notify(player, "Promo Code already redeemed!", Color3.fromRGB(217, 148, 92))
 			return
 		end
@@ -471,7 +475,7 @@ local function handleFeatureAction(player: Player, payload: any)
 	local pds = deps.PlayerDataService
 	local function runFeature()
 		local session = pds.getSession(player)
-		if not session then return end
+		if not session or session.loadFailed then return end
 		if deps.CombatService.handleFeatureCombat(player, session, featAct, payload) then return end
 		local p = session.profile :: any
 		if featAct == "LearnFlashStep" then
@@ -622,13 +626,127 @@ local function handleFeatureAction(player: Player, payload: any)
 			session.dirty = true
 			pds.notify(player, string.format("%s CLAIMED! +%d Tarots, +%d V|, +%d Aura!", string.upper(rew.label), rew.tarots, rew.verits, rew.aura), Color3.fromRGB(217, 198, 86))
 			pds.syncClient(player)
+		elseif featAct == "BuyEndgameSink" and typeof(payload.sinkId) == "string" then
+			EconomyAndShopService.purchaseEndgameSink(player, payload.sinkId)
 		end
 	end
-	if featAct == "RollPassive" or featAct == "RollLineage" or featAct == "BuyAuraColor" or featAct == "ClaimDaily" or featAct == "BuyObservation" or featAct == "BuyBlackMarket" or featAct == "ClaimPhenomenonVault" or featAct == "LearnFlashStep" then
+	if featAct == "RollPassive" or featAct == "RollLineage" or featAct == "BuyAuraColor" or featAct == "ClaimDaily" or featAct == "BuyObservation" or featAct == "BuyBlackMarket" or featAct == "ClaimPhenomenonVault" or featAct == "LearnFlashStep" or featAct == "BuyEndgameSink" then
 		RemoteSanitizer.withPlayerTxLock(player.UserId, "Feature_" .. featAct, runFeature)
 	else
 		runFeature()
 	end
+end
+
+export type EndgameSinkDef = {
+	id: string,
+	name: string,
+	minSea: number,
+	veritCost: number,
+	specialItems: { [string]: number }?,
+	reagents: { [string]: number }?,
+	label: string,
+}
+
+EconomyAndShopService.ENDGAME_VERIT_SINKS = {
+	sea2_foundry_catalyst = {
+		id = "sea2_foundry_catalyst",
+		name = "Foundry Cipher Catalyst",
+		minSea = 2,
+		veritCost = 1250000,
+		specialItems = { contraband_cipher_ledger = 1 },
+		reagents = { HighHarborPhial_S2 = 1 },
+		label = "+1x Cipher Ledger & +1x High Harbor Phial",
+	},
+	sea2_ship_blueprint = {
+		id = "sea2_ship_blueprint",
+		name = "Grand Port Hull Schematic",
+		minSea = 2,
+		veritCost = 2500000,
+		specialItems = { ship_schematic_upgrade_s2 = 1, naval_tarot_chest = 1 },
+		label = "+1x Sea 2 Ship Schematic & +1x Naval Tarot Chest",
+	},
+	sea2_potion_catalyst = {
+		id = "sea2_potion_catalyst",
+		name = "High-Harbor Alchemy Catalyst",
+		minSea = 2,
+		veritCost = 950000,
+		reagents = { HighHarborPhial_S2 = 3, QuicksilverTarotSalt_S2 = 2 },
+		label = "+3x High Harbor Phial & +2x Quicksilver Salt",
+	},
+	sea3_sovereign_seal_catalyst = {
+		id = "sea3_sovereign_seal_catalyst",
+		name = "Sovereign Admiralty Wax Cache",
+		minSea = 3,
+		veritCost = 6500000,
+		specialItems = { contraband_admiralty_wax = 2 },
+		label = "+2x Admiralty Wax (Sovereign-Seal Scroll crafting)",
+	},
+	sea3_ship_schematic = {
+		id = "sea3_ship_schematic",
+		name = "Firmament Ship Schematic",
+		minSea = 3,
+		veritCost = 12000000,
+		specialItems = { ship_schematic_upgrade_s3 = 1, chronos_mastery_hourglass = 1 },
+		label = "+1x Sea 3 Ship Schematic & +1x Chronos Hourglass",
+	},
+	sea3_astral_catalyst = {
+		id = "sea3_astral_catalyst",
+		name = "Astral Distillation Catalyst",
+		minSea = 3,
+		veritCost = 4500000,
+		reagents = { StarlightPhial_S3 = 4, AstralAmbrosia_S3 = 3 },
+		label = "+4x Starlight Phial & +3x Astral Ambrosia",
+	},
+} :: { [string]: EndgameSinkDef }
+
+function EconomyAndShopService.purchaseEndgameSink(player: Player, sinkId: string): (boolean, string)
+	local cleanId = RemoteSanitizer.cleanString(sinkId, 48)
+	local sink = if cleanId then EconomyAndShopService.ENDGAME_VERIT_SINKS[cleanId] else nil
+	if not sink then
+		return false, "Unknown Sea 2/3 Verits exchange item."
+	end
+	local pds = deps.PlayerDataService
+	local session = pds.getSession(player)
+	if not session or session.loadFailed or not session.profile then
+		return false, "Session unavailable."
+	end
+	local p = session.profile :: any
+	local seaId = math.max(1, tonumber(p.currentSeaId) or 1)
+	if seaId < sink.minSea then
+		local msg = string.format("%s unlocks in Sea %d!", sink.name, sink.minSea)
+		pds.notify(player, msg, Color3.fromRGB(217, 174, 88))
+		return false, msg
+	end
+	if (tonumber(p.verits) or 0) < sink.veritCost then
+		local msg = string.format("Need %d V| for %s!", sink.veritCost, sink.name)
+		pds.notify(player, msg, Color3.fromRGB(217, 128, 128))
+		return false, msg
+	end
+	p.verits = (tonumber(p.verits) or 0) - sink.veritCost
+	if sink.specialItems then
+		p.specialItems = p.specialItems or {}
+		for itemId, qty in pairs(sink.specialItems) do
+			p.specialItems[itemId] = (tonumber(p.specialItems[itemId]) or 0) + qty
+		end
+	end
+	if sink.reagents then
+		for rId, qty in pairs(sink.reagents) do
+			if type(pds.addReagent) == "function" then
+				pds.addReagent(player, rId, qty)
+			else
+				p.alchemyReagents = p.alchemyReagents or {}
+				p.alchemyReagents[rId] = (tonumber(p.alchemyReagents[rId]) or 0) + qty
+			end
+		end
+	end
+	if deps.TelemetryService and type(deps.TelemetryService.logEconomy) == "function" then
+		deps.TelemetryService.logEconomy(player, "Sink", "Verits", sink.veritCost, p.verits, "Shop", "endgame_sink_" .. sink.id)
+	end
+	session.dirty = true
+	local okMsg = string.format("EXCHANGED %d V|: %s (%s)", sink.veritCost, sink.name, sink.label)
+	pds.notify(player, okMsg, Color3.fromRGB(214, 186, 86))
+	pds.syncClient(player)
+	return true, okMsg
 end
 
 local function handleCombatStyleAction(player: Player, payload: any)
@@ -641,7 +759,7 @@ local function handleCombatStyleAction(player: Player, payload: any)
 	RemoteSanitizer.withPlayerTxLock(player.UserId, "CombatStyle_" .. csAct, function()
 		local session = pds.getSession(player)
 		local styleDef = CombatStyleRegistry.BY_ID[csId]
-		if not session or not styleDef then return end
+		if not session or session.loadFailed or not styleDef then return end
 		if styleDef.lockedInSea1 then pds.notify(player, styleDef.name .. " unlocks in the Sea 2/3 Horizon!", Color3.fromRGB(217, 178, 96)) return end
 		if csAct == "Buy" then
 			if session.profile.ownedCombatStyles[styleDef.id] then return end
@@ -696,7 +814,7 @@ function EconomyAndShopService.craftAndApplyFoundryScroll(
 
 	RemoteSanitizer.withPlayerTxLock(player.UserId, "FoundryScroll_" .. cleanTier, function()
 		local session = pds.getSession(player)
-		if not session or not session.profile then
+		if not session or session.loadFailed or not session.profile then
 			resultMsg = "No active profile"
 			return
 		end
@@ -804,7 +922,7 @@ local function handleBlacksmithAction(player: Player, payload: any)
 	local pds = deps.PlayerDataService
 	RemoteSanitizer.withPlayerTxLock(player.UserId, "Blacksmith_" .. bsAct, function()
 		local session = pds.getSession(player)
-		if not session then return end
+		if not session or session.loadFailed then return end
 		local wid = payload.weaponId
 		local isOwned = (session.profile.ownedWeapons[wid] == true) or (wid == HarborGrappleConfig.id and session.profile.ownedGrapple == true)
 		if not isOwned then pds.notify(player, "You do not own this weapon.", Color3.fromRGB(217, 130, 120)) return end
@@ -835,7 +953,7 @@ local function handleRaceArtifactAction(player: Player, payload: any)
 	local pds = deps.PlayerDataService
 	RemoteSanitizer.withPlayerTxLock(player.UserId, "RaceRelic_" .. raAct, function()
 		local session = pds.getSession(player)
-		if not session then return end
+		if not session or session.loadFailed then return end
 		local p = session.profile :: any
 		if raAct == "RollRace" then
 			local cost = RaceRegistry.REROLL_TAROT_COST
@@ -884,7 +1002,7 @@ local function handleItemAction(player: Player, payload: any)
 	local pds = deps.PlayerDataService
 	RemoteSanitizer.withPlayerTxLock(player.UserId, "Item_" .. itAct, function()
 		local session = pds.getSession(player)
-		if not session then return end
+		if not session or session.loadFailed then return end
 		local p, now = session.profile :: any, os.clock()
 		if itAct == "EquipAccessory" and typeof(payload.accessoryId) == "string" then
 			local bAcc = BossAccessoryRegistry.get(payload.accessoryId)
@@ -1021,7 +1139,7 @@ function EconomyAndShopService.init(serviceDeps: EconomyDeps)
 		if not RemoteSanitizer.checkRateLimit("TitleAction", player.UserId, 6, 2.0) then return end
 		if not RemoteSanitizer.assertSafeTable(payload, 2, 12) then return end
 		local session = deps.PlayerDataService.getSession(player)
-		if not session then return end
+		if not session or session.loadFailed then return end
 		local ok, msg = deps.TitleService.handleAction(player, session.profile :: any, payload)
 		if ok then
 			session.dirty = true

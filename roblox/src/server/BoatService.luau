@@ -37,6 +37,17 @@ do
 	end
 end
 
+local NavalCargoAndModsConfig: any = nil
+do
+	local cfgMod = Shared:FindFirstChild("NavalCargoAndModsConfig")
+	if cfgMod then
+		local ok, mod = pcall(require, cfgMod)
+		if ok then
+			NavalCargoAndModsConfig = mod
+		end
+	end
+end
+
 -- Load RemoteSanitizer safely (pcall-guarded fallback for isolated headless tests)
 local RemoteSanitizer: any = nil
 do
@@ -526,7 +537,7 @@ local function getSeatedOrNearbyBoat(player: Player): Model?
 	local seat = hum and hum.SeatPart
 	if seat then
 		local bm = seat:FindFirstAncestorOfClass("Model")
-		if bm and bm:GetAttribute("BoatTierId") ~= nil then
+		if bm and bm:GetAttribute("BoatTierId") ~= nil and isAuthorizedForBoat(player, bm) then
 			return bm
 		end
 	end
@@ -952,6 +963,45 @@ function BoatService.buyVessel(player: Player, boatId: string): (boolean, string
 	end)
 end
 
+function BoatService.findBoatFolder(): Folder?
+	local existing = Workspace:FindFirstChild("SpawnedBoats")
+	if existing and existing:IsA("Folder") then
+		return existing
+	end
+	return nil
+end
+
+function BoatService.getShipModStats(boatModel: Model): {
+	ramDamageMult: number,
+	hullHpBonusPct: number,
+	stormSpeedBonus: number,
+	crosswindDragMult: number,
+	fogVisibilityBonus: number,
+	hazardDetectRange: number,
+}
+	return {
+		ramDamageMult = (boatModel:GetAttribute("RamDamageMult") :: number?) or 1.0,
+		hullHpBonusPct = (boatModel:GetAttribute("HullHpBonusPct") :: number?) or 0.0,
+		stormSpeedBonus = (boatModel:GetAttribute("StormSpeedBonusMod") :: number?) or 0.0,
+		crosswindDragMult = (boatModel:GetAttribute("CrosswindDragMult") :: number?) or 1.0,
+		fogVisibilityBonus = (boatModel:GetAttribute("FogVisibilityBonus") :: number?) or 0.0,
+		hazardDetectRange = (boatModel:GetAttribute("HazardDetectRange") :: number?) or 0,
+	}
+end
+
+function BoatService.applyRamImpact(attackerBoat: Model, targetBoat: Model, impactSpeed: number, attacker: Player?): (boolean, number)
+	if not attackerBoat or not targetBoat or attackerBoat == targetBoat then
+		return false, 0
+	end
+	if impactSpeed <= 8 then
+		return false, 0
+	end
+	local ramMult = (attackerBoat:GetAttribute("RamDamageMult") :: number?) or 1.0
+	local rawDmg = math.max(10, impactSpeed * 2.2) * ramMult
+	local ok = BoatService.applyHullDamage(targetBoat, rawDmg, attacker, false, false)
+	return ok, if ok then rawDmg else 0
+end
+
 function BoatService.applyShipMod(boatModel: Model, slot: string, modId: string?): boolean
 	local applied = true
 	if ProceduralShipBuilder and type(ProceduralShipBuilder.applyShipMod) == "function" then
@@ -961,14 +1011,21 @@ function BoatService.applyShipMod(boatModel: Model, slot: string, modId: string?
 		boatModel:SetAttribute("ShipMod_" .. slot, modId or "")
 	end
 	if applied then
+		local def = if modId and NavalCargoAndModsConfig and type(NavalCargoAndModsConfig.getShipMod) == "function"
+			then NavalCargoAndModsConfig.getShipMod(modId)
+			else nil
+		local delta = if def and type(def.statDelta) == "table" then def.statDelta else nil
+
 		if slot == "prow" then
 			local isRam = modId == "ArmoredRamProw"
-			boatModel:SetAttribute("RamDamageMult", if isRam then 1.35 else 1.0)
+			local ramMult = if delta and type(delta.ramDamageMult) == "number" then delta.ramDamageMult elseif isRam then 1.35 else 1.0
+			local hpBonusPct = if delta and type(delta.hullHpBonusPct) == "number" then delta.hullHpBonusPct elseif isRam then 0.08 else 0.0
+			boatModel:SetAttribute("RamDamageMult", ramMult)
+			boatModel:SetAttribute("HullHpBonusPct", hpBonusPct)
 			local baseMax = (boatModel:GetAttribute("BaseMaxHullHp") :: number?) or (boatModel:GetAttribute("MaxHullHp") :: number?) or 100
 			boatModel:SetAttribute("BaseMaxHullHp", baseMax)
 			local oldMax = math.max(1, (boatModel:GetAttribute("MaxHullHp") :: number?) or baseMax)
 			local oldHp = (boatModel:GetAttribute("HullHp") :: number?) or oldMax
-			local hpBonusPct = if isRam then 0.08 else 0.0
 			local newMax = math.floor(baseMax * (1.0 + hpBonusPct) + 0.5)
 			local ratio = math.clamp(oldHp / oldMax, 0, 1)
 			local newHp = math.min(newMax, math.floor(newMax * ratio + 0.5))
@@ -978,13 +1035,26 @@ function BoatService.applyShipMod(boatModel: Model, slot: string, modId: string?
 			updateHullBillboard(boatModel, newHp, newMax, vessel.name)
 		elseif slot == "sails" then
 			local isStorm = modId == "StormWeaveSails"
-			boatModel:SetAttribute("StormSpeedBonusMod", if isStorm then 0.14 else 0.0)
-			boatModel:SetAttribute("CrosswindDragMult", if isStorm then 0.72 else 1.0)
+			local stormBonus = if delta and type(delta.stormSpeedBonus) == "number" then delta.stormSpeedBonus elseif isStorm then 0.14 else 0.0
+			local crosswindDrag = if delta and type(delta.crosswindDragMult) == "number" then delta.crosswindDragMult elseif isStorm then 0.72 else 1.0
+			boatModel:SetAttribute("StormSpeedBonusMod", stormBonus)
+			boatModel:SetAttribute("CrosswindDragMult", crosswindDrag)
 		elseif slot == "lantern" then
 			local isLantern = modId == "BrassLanternTint"
+			local fogBonus = if delta and type(delta.fogVisibilityBonus) == "number" then delta.fogVisibilityBonus elseif isLantern then 0.25 else 0.0
+			local hazardRange = if delta and type(delta.hazardDetectRange) == "number" then delta.hazardDetectRange elseif isLantern then 45 else 0
 			boatModel:SetAttribute("LanternTint", if isLantern then "AmberVerdigris" else "")
-			boatModel:SetAttribute("FogVisibilityBonus", if isLantern then 0.25 else 0.0)
-			boatModel:SetAttribute("HazardDetectRange", if isLantern then 45 else 0)
+			boatModel:SetAttribute("FogVisibilityBonus", fogBonus)
+			boatModel:SetAttribute("HazardDetectRange", hazardRange)
+			pcall(function()
+				for _, desc in ipairs(boatModel:GetDescendants()) do
+					if desc:IsA("PointLight") then
+						-- Strict matte HDR cap: Range <= 20, Brightness <= 1.15
+						desc.Range = math.min(20, if isLantern then 20 else 14)
+						desc.Brightness = math.min(1.15, if isLantern then 1.05 else 0.85)
+					end
+				end
+			end)
 		end
 	end
 	return applied

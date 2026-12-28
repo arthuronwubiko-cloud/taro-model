@@ -172,6 +172,11 @@ function WorldPulseWidget.setExpanded(expand: boolean)
 	end
 	if rootFrame then
 		rootFrame.Size = if expand then UDim2.fromOffset(336, 224) else UDim2.fromOffset(336, 48)
+		local toggle = rootFrame:FindFirstChild("ToggleWorldPulseButton")
+		local badge = toggle and toggle:FindFirstChild("ExpandBadge")
+		if badge and badge:IsA("TextLabel") then
+			badge.Text = if expand then "-" else "+"
+		end
 	end
 end
 

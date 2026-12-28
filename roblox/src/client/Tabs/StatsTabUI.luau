@@ -58,7 +58,17 @@ function StatsTabUI.render(ctx: any)
 		lbl.Text = string.format("[%s] %s — Lv.%d%s", meta.category, meta.label, val, effTxt)
 		lbl.Parent = row
 		ctx.tag(lbl, "TarosTitle")
-		lbl.TextColor3 = statCol
+		local okSs, ss = pcall(function()
+			local root = script and script.Parent and script.Parent.Parent
+			local ssMod = root and root:FindFirstChild("TarosStyleSheet")
+			return if ssMod then require(ssMod) else nil
+		end)
+		local setInk = if okSs and ss then ss.setSemanticInk else nil
+		if setInk then
+			setInk(lbl, statCol)
+		else
+			lbl.TextColor3 = statCol
+		end
 
 		local desc = Instance.new("TextLabel")
 		desc.Position = UDim2.fromOffset(10, 28)

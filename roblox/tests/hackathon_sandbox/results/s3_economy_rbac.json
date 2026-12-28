@@ -1,23 +1,23 @@
 {
   "worker": "s3-economy-rbac-sandbox",
-  "timestamp": "2026-12-28T00:39:26.872075Z",
-  "elapsedSec": 13.09,
+  "timestamp": "2026-12-28T08:18:28.588228Z",
+  "elapsedSec": 13.78,
   "summary": {
-    "totalFindings": 28,
+    "totalFindings": 27,
     "severityCounts": {
-      "FATAL": 0,
+      "FATAL": 1,
       "HIGH": 11,
-      "MED": 10,
+      "MED": 8,
       "LOW": 7
     },
     "luauBinary": "/tmp/luau_bin/luau",
     "productionCodeModified": false,
-    "headline": "0 FATAL / 11 HIGH / 10 MED / 7 LOW \u2014 Top blockers: TradingService mid-commit DataStore dupe (no rollback), SparringAction LeaveRing global full-heal/CD-reset/combat-tag-clear exploit, StatConfig.MAX_LEVEL=1850 wiping Sea 2/3 levels, PotionDropResolver ShardGrade/CharacteristicGrade mismatch locking all mob drops at Grade 8, 36/70 dead BossAccessoryRegistry effect keys (13/13 fruitDmg!), 2 Rank Potion gate bypasses, non-consensual 2v2 abduction, TextService fail-open TOS bug, and GroupMod-bans-GroupOwner RBAC hole."
+    "headline": "1 FATAL / 11 HIGH / 8 MED / 7 LOW \u2014 Top blockers: TradingService mid-commit DataStore dupe (no rollback), SparringAction LeaveRing global full-heal/CD-reset/combat-tag-clear exploit, StatConfig.MAX_LEVEL=1850 wiping Sea 2/3 levels, PotionDropResolver ShardGrade/CharacteristicGrade mismatch locking all mob drops at Grade 8, 36/70 dead BossAccessoryRegistry effect keys (13/13 fruitDmg!), 2 Rank Potion gate bypasses, non-consensual 2v2 abduction, TextService fail-open TOS bug, and GroupMod-bans-GroupOwner RBAC hole."
   },
   "features": {
     "1_stats_quests_sanctum_economy": {
       "stats": {
-        "statCap": 4650,
+        "statCap": 2500,
         "fractionalFloorAccepted": {
           "ok": true,
           "rem": 8,
@@ -25,11 +25,11 @@
         },
         "pointsPerLevel": 9,
         "sea3MaxLevel": 4650,
-        "deadStatPointsAt4650": -4640,
+        "deadStatPointsAt4650": 16860,
         "capClamp": {
           "ok": true,
-          "rem": 40,
-          "melee": 2508
+          "rem": 48,
+          "melee": 2500
         },
         "badCases": {
           "zero": {
@@ -83,8 +83,8 @@
             "msg": "Invalid allocation amount."
           }
         },
-        "maxLevel": 4650,
-        "maxSpendableStatPoints": 46490,
+        "maxLevel": 1850,
+        "maxSpendableStatPoints": 24990,
         "refundTarotCost": 2500,
         "refundPlusInitAt1850": 16650,
         "refundAt1850": 16641,
@@ -126,116 +126,116 @@
         "initCostV": 5000
       },
       "economy10k": {
-        "exitCode": 1,
+        "exitCode": 0,
         "archetypes": {
           "Standard": {
             "n": 5000,
             "finalVerits": {
-              "p10": 338645887,
-              "p50": 341961968,
-              "p90": 344808497
+              "p10": 112345627,
+              "p50": 126278771,
+              "p90": 140148420
             },
             "finalTarots": {
-              "p10": 119975,
-              "p50": 125198,
-              "p90": 130406
+              "p10": 7789,
+              "p50": 15864,
+              "p90": 24952
             },
             "veritsESRatio": {
-              "p10": 12.18,
-              "p50": 13.67,
-              "p90": 15.27
+              "p10": 1.74,
+              "p50": 1.92,
+              "p90": 2.12
             },
             "tarotsESRatio": {
-              "p10": 37.25,
-              "p50": 39.1,
-              "p90": 40.73
+              "p10": 1.14,
+              "p50": 1.29,
+              "p90": 1.46
             },
             "perSeaVeritsES": {
-              "S1": 13.67,
-              "S2": 0.0,
-              "S3": 0.0
+              "S1": 2.31,
+              "S2": 2.91,
+              "S3": 1.63
             },
             "perSeaTarotsES": {
-              "S1": 39.1,
-              "S2": 0.0,
-              "S3": 0.0
+              "S1": 1.71,
+              "S2": 1.46,
+              "S3": 1.22
             }
           },
           "CargoRunner": {
             "n": 2500,
             "finalVerits": {
-              "p10": 257863226,
-              "p50": 263839533,
-              "p90": 269777449
+              "p10": 83325309,
+              "p50": 98292754,
+              "p90": 112133321
             },
             "finalTarots": {
-              "p10": 117460,
-              "p50": 122324,
-              "p90": 127019
+              "p10": 28674,
+              "p50": 36799,
+              "p90": 45361
             },
             "veritsESRatio": {
-              "p10": 7.43,
-              "p50": 8.33,
-              "p90": 9.4
+              "p10": 1.49,
+              "p50": 1.63,
+              "p90": 1.79
             },
             "tarotsESRatio": {
-              "p10": 32.26,
-              "p50": 35.34,
-              "p90": 38.46
+              "p10": 1.48,
+              "p50": 1.62,
+              "p90": 1.78
             },
             "perSeaVeritsES": {
-              "S1": 8.33,
-              "S2": 0.0,
-              "S3": 0.0
+              "S1": 1.38,
+              "S2": 2.46,
+              "S3": 1.45
             },
             "perSeaTarotsES": {
-              "S1": 35.34,
-              "S2": 0.0,
-              "S3": 0.0
+              "S1": 3.36,
+              "S2": 1.79,
+              "S3": 1.4
             }
           },
           "BossBounty": {
             "n": 2500,
             "finalVerits": {
-              "p10": 338129137,
-              "p50": 341465148,
-              "p90": 344059764
+              "p10": 119166795,
+              "p50": 133469668,
+              "p90": 147028937
             },
             "finalTarots": {
-              "p10": 200723,
-              "p50": 205111,
-              "p90": 209225
+              "p10": 27783,
+              "p50": 37556,
+              "p90": 47012
             },
             "veritsESRatio": {
-              "p10": 13.29,
-              "p50": 15.13,
-              "p90": 16.92
+              "p10": 1.79,
+              "p50": 1.97,
+              "p90": 2.19
             },
             "tarotsESRatio": {
-              "p10": 61.53,
-              "p50": 63.44,
-              "p90": 64.75
+              "p10": 1.5,
+              "p50": 1.68,
+              "p90": 1.86
             },
             "perSeaVeritsES": {
-              "S1": 15.13,
-              "S2": 0.0,
-              "S3": 0.0
+              "S1": 2.26,
+              "S2": 3.02,
+              "S3": 1.69
             },
             "perSeaTarotsES": {
-              "S1": 63.44,
-              "S2": 0.0,
-              "S3": 0.0
+              "S1": 1.95,
+              "S2": 1.81,
+              "S3": 1.62
             }
           }
         },
         "endgameCurrencyBloatAnalysis": {
-          "standardP50FinalVerits": 341961968,
-          "standardP50EstimatedTotalEarnedVerits": 368951863,
-          "standardP50UnspentFractionPct": 92.7,
+          "standardP50FinalVerits": 126278771,
+          "standardP50EstimatedTotalEarnedVerits": 263538305,
+          "standardP50UnspentFractionPct": 47.9,
           "floatingMarketTarotBundlePrice": 250000,
           "floatingMarketTarotBundleYield": 120,
-          "tarotsPurchasableWith126M": 164040,
-          "sovereignSealScrollsCraftableWith126M": 1848,
+          "tarotsPurchasableWith126M": 60600,
+          "sovereignSealScrollsCraftableWith126M": 682,
           "note": "No permanent repeatable endgame Verits sink exists outside #21 Floating Market (only open Days 0/5/10/15) tarot_bundle & contraband-gated Sovereign-Seal scrolls."
         },
         "promoCodeTotalDay1Loot": {
@@ -559,9 +559,9 @@
     "3_citadels_aura_trading_sparring_rbac": {
       "trialCitadels": {
         "smurfVeritsEarned": 82500,
-        "dirtyFlagSetOnReward": false,
+        "dirtyFlagSetOnReward": true,
         "exitOffsetStuds": 25,
-        "nilCharBypassedLobbyCheck": true,
+        "nilCharBypassedLobbyCheck": false,
         "smurfStartOk": true,
         "gradeB": "B",
         "gradeC": "C",
@@ -704,7 +704,7 @@
         "safeDeep": false,
         "safeCyclic": false,
         "safeSpoofInstance": false,
-        "safeBig100kStrBYPASS": true,
+        "safeBig100kStrBYPASS": false,
         "safeNanColor3BYPASS": false,
         "isFiniteNegInf": false,
         "safeInfNum": false,
@@ -766,6 +766,15 @@
     }
   },
   "findings": [
+    {
+      "severity": "FATAL",
+      "category": "progression_cap",
+      "file_line": "roblox/src/server/PlayerDataService.luau:379,1370",
+      "repro": "Level a player past Lv 1850 into Sea 2 (1,850-3,250) or Sea 3 (3,250-4,650) and reload profile.",
+      "actual": "StatConfig.MAX_LEVEL is 1850 while ProfileSchema.SEAS[3].maxLevel is 4650; sanitizeProfile clamps level to 1,850 and grantCharacterXp stops leveling at 1,850.",
+      "expected": "Raise StatConfig.MAX_LEVEL to 4,650 (or use ProfileSchema.SEAS[seaId].maxLevel) and expand STAT_CAP / stat budget accordingly.",
+      "impact": "Entire Sea 2 & Sea 3 progression (Lv 1,851-4,650) is unreachable/silently wiped on reload; and even if raised, Lv 4,650 yields 41,850 stat pts vs 24,990 spendable (16,860 dead unspendable pts)."
+    },
     {
       "severity": "HIGH",
       "category": "loot_table_bug",
@@ -867,30 +876,12 @@
     },
     {
       "severity": "MED",
-      "category": "citadel_bug",
-      "file_line": "roblox/src/server/TrialCitadelService.luau:392-395,452-469",
-      "repro": "Call ReadyCitadel while player.Character is nil/respawning; also inspect profile.dirty after completeRun.",
-      "actual": "getPlayerPos() returns nil -> skips isInLobbyRing() check (ok=True); completeRun mutates verits/tarots/aura without setting sess.dirty = true (dirty=False).",
-      "expected": "Reject ReadyCitadel when getPlayerPos(player) == nil, and set sess.dirty = true inside completeRun.",
-      "impact": "Remote Citadel entry bypass when character is unloaded, plus risk of losing Citadel clear rewards if server closes before next dirty flag."
-    },
-    {
-      "severity": "MED",
       "category": "fuzz_bypass",
       "file_line": "roblox/src/shared/RemoteSanitizer.luau:145-146",
       "repro": "Pass { color = Color3.new(0/0, inf, -inf) } or { cf = CFrame.new(0/0, 0/0, 0/0) } (Roblox userdata) to RemoteSanitizer.assertSafeTable().",
       "actual": "In Roblox runtime, Color3/CFrame are `userdata` (hitting branch line 145-146, which returns true unconditionally with zero finiteness checks \u2014 unlike Vector3 at line 141-144). Note: headless mock tables hit line 133 instead, so mock printed false.",
       "expected": "Validate Color3 (R,G,B) and CFrame position/components with isFiniteNumber() on line 145-146.",
       "impact": "NaN/Inf math values bypass the central remote sanitizer and can poison physics/UI/replication."
-    },
-    {
-      "severity": "MED",
-      "category": "fuzz_bypass",
-      "file_line": "roblox/src/shared/RemoteSanitizer.luau:125-128",
-      "repro": "Pass { text = string.rep('A', 102400) } (100KB valid UTF-8) to assertSafeTable().",
-      "actual": "Returns true; assertSafeTable checks utf8.len() only with no per-string byte-length cap.",
-      "expected": "Add a default maxStringBytes cap (e.g. 2,048 bytes) inside checkTableRecursive.",
-      "impact": "Memory/CPU amplification on handlers that forget to call cleanString() on nested string fields."
     },
     {
       "severity": "MED",
@@ -915,7 +906,7 @@
       "category": "economy_bloat",
       "file_line": "roblox/tests/test_economy_montecarlo.py (3-Sea Economy)",
       "repro": "Simulate 10,000 players from Lv 1 -> Lv 4,650 across Standard, CargoRunner, and BossBounty archetypes.",
-      "actual": "Standard p50 ends with 341,961,968 V| unspent (92.7% of total earned) and 125,198 T; CargoRunner/BossBounty end with 98.3M / 133.5M V| and 36.8k / 37.6k T.",
+      "actual": "Standard p50 ends with 126,278,771 V| unspent (47.9% of total earned) and 15,864 T; CargoRunner/BossBounty end with 98.3M / 133.5M V| and 36.8k / 37.6k T.",
       "expected": "Add permanent repeatable endgame Verits sinks (e.g., always-open currency exchange, cosmetic housing/shipyards, guild upkeep, high-tier scroll crafting without hard contraband bottleneck).",
       "impact": "Endgame hyper-inflation / dead currency ratio: nearly half of all Verits earned across 3 Seas have no permanent sink outside #21 Floating Market (Days 0/5/10/15)."
     },

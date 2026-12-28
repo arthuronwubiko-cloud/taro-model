@@ -39,6 +39,8 @@ local lastTurretAimSentAt = 0
 local inputCtxInst: Instance? = nil
 local casBound = false
 local fallbackClickConns: { RBXScriptConnection } = {}
+local trackedConns: { RBXScriptConnection } = {}
+local HP_BAR_CLASSES = { "BarHealth", "TarosBarWarn", "TarosBarDanger" }
 
 local AMMO_CODES: { [string]: number } = {
 	Iron = 0,
@@ -146,19 +148,21 @@ local function makeBtn(parent: Instance, name: string, text: string, pos: UDim2,
 	b.Name = name
 	b.Position = pos
 	b.Size = size
-	if bg then
-		b.BackgroundColor3 = bg
-	end
 	b.BorderSizePixel = 0
 	b.TextSize = 11
 	b.TextWrapped = true
-	b.TextColor3 = fg
 	b.TextStrokeTransparency = 1
 	b.Text = text
 	b.Parent = parent
 	styleCorner(b, 6)
 	styleBorder(b, Color3.fromRGB(196, 162, 78), 1)
-	TarosStyleSheet.tag(b, styleClass or "TarosButton")
+	local styleTag = TarosStyleSheet and TarosStyleSheet.tag
+	if styleTag then
+		styleTag(b, styleClass or "TarosButton")
+	else
+		b.BackgroundColor3 = bg or Color3.fromRGB(30, 34, 48)
+		b.TextColor3 = fg
+	end
 	return b
 end
 
@@ -470,9 +474,9 @@ local function bindContextualInputs(active: boolean)
 					mbFire.UIButton = fireBtn
 					mbFire.Parent = fireAct
 				end
-				fireAct.Pressed:Connect(function()
+				table.insert(trackedConns, fireAct.Pressed:Connect(function()
 					fireSalvo(nil)
-				end)
+				end))
 				fireAct.Parent = ic
 
 				local ammoAct = Instance.new("InputAction")
@@ -488,7 +492,7 @@ local function bindContextualInputs(active: boolean)
 					mbAmmo.UIButton = ammoBtn
 					mbAmmo.Parent = ammoAct
 				end
-				ammoAct.Pressed:Connect(cycleAmmo)
+				table.insert(trackedConns, ammoAct.Pressed:Connect(cycleAmmo))
 				ammoAct.Parent = ic
 
 				local repAct = Instance.new("InputAction")
@@ -504,7 +508,7 @@ local function bindContextualInputs(active: boolean)
 					mbRep.UIButton = repairBtn
 					mbRep.Parent = repAct
 				end
-				repAct.Pressed:Connect(requestRepair)
+				table.insert(trackedConns, repAct.Pressed:Connect(requestRepair))
 				repAct.Parent = ic
 
 				local slipAct = Instance.new("InputAction")
@@ -520,7 +524,7 @@ local function bindContextualInputs(active: boolean)
 					mbSlip.UIButton = slipBtn
 					mbSlip.Parent = slipAct
 				end
-				slipAct.Pressed:Connect(requestPhaseSlip)
+				table.insert(trackedConns, slipAct.Pressed:Connect(requestPhaseSlip))
 				slipAct.Parent = ic
 
 				local cruiseAct = Instance.new("InputAction")
@@ -528,7 +532,7 @@ local function bindContextualInputs(active: boolean)
 				local gpCruise = Instance.new("InputBinding")
 				gpCruise.KeyCode = Enum.KeyCode.ButtonL3
 				gpCruise.Parent = cruiseAct
-				cruiseAct.Pressed:Connect(toggleCruise)
+				table.insert(trackedConns, cruiseAct.Pressed:Connect(toggleCruise))
 				cruiseAct.Parent = ic
 
 				local portAct = Instance.new("InputAction")
@@ -536,7 +540,7 @@ local function bindContextualInputs(active: boolean)
 				local gpPort = Instance.new("InputBinding")
 				gpPort.KeyCode = Enum.KeyCode.ButtonL1
 				gpPort.Parent = portAct
-				portAct.Pressed:Connect(firePortSalvo)
+				table.insert(trackedConns, portAct.Pressed:Connect(firePortSalvo))
 				portAct.Parent = ic
 
 				local stbdAct = Instance.new("InputAction")
@@ -544,7 +548,7 @@ local function bindContextualInputs(active: boolean)
 				local gpStbd = Instance.new("InputBinding")
 				gpStbd.KeyCode = Enum.KeyCode.ButtonR1
 				gpStbd.Parent = stbdAct
-				stbdAct.Pressed:Connect(fireStarboardSalvo)
+				table.insert(trackedConns, stbdAct.Pressed:Connect(fireStarboardSalvo))
 				stbdAct.Parent = ic
 
 				local dismountAct = Instance.new("InputAction")
@@ -552,7 +556,7 @@ local function bindContextualInputs(active: boolean)
 				local gpDismount = Instance.new("InputBinding")
 				gpDismount.KeyCode = Enum.KeyCode.ButtonY
 				gpDismount.Parent = dismountAct
-				dismountAct.Pressed:Connect(dismountHelm)
+				table.insert(trackedConns, dismountAct.Pressed:Connect(dismountHelm))
 				dismountAct.Parent = ic
 
 				local sinkJumpAct = Instance.new("InputAction")
@@ -669,12 +673,12 @@ local function buildGui()
 	scaleObj.Scale = math.clamp(initScale, 0.75, 1.25)
 	scaleObj.Parent = sg
 	hudUiScale = scaleObj
-	lp:GetAttributeChangedSignal("UiScale"):Connect(function()
+	table.insert(trackedConns, lp:GetAttributeChangedSignal("UiScale"):Connect(function()
 		if hudUiScale and hudUiScale.Parent then
 			local s = tonumber(lp:GetAttribute("UiScale")) or 1.0
 			hudUiScale.Scale = math.clamp(s, 0.75, 1.25)
 		end
-	end)
+	end))
 
 	local pf = Instance.new("Frame")
 	pf.Name = "HelmPanel"
@@ -696,7 +700,6 @@ local function buildGui()
 	nLbl.TextSize = 13
 	nLbl.TextXAlignment = Enum.TextXAlignment.Left
 	nLbl.TextTruncate = Enum.TextTruncate.AtEnd
-	nLbl.TextColor3 = Color3.fromRGB(216, 198, 132)
 	nLbl.TextStrokeTransparency = 1
 	nLbl.Text = "Vessel"
 	nLbl.Parent = pf
@@ -708,7 +711,6 @@ local function buildGui()
 	mLbl.BackgroundTransparency = 1
 	mLbl.TextSize = 10
 	mLbl.TextXAlignment = Enum.TextXAlignment.Left
-	mLbl.TextColor3 = Color3.fromRGB(178, 194, 208)
 	mLbl.TextStrokeTransparency = 1
 	mLbl.Text = "HELM ACTIVE"
 	mLbl.Parent = pf
@@ -725,17 +727,15 @@ local function buildGui()
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = Color3.fromRGB(78, 198, 122)
 	fill.BorderSizePixel = 0
 	fill.Parent = hpBg
 	styleCorner(fill, 5)
-	TarosStyleSheet.tag(fill, "BarHealth")
+	TarosStyleSheet.setClass(fill, "BarHealth", HP_BAR_CLASSES)
 
 	local hTxt = Instance.new("TextLabel")
 	hTxt.Size = UDim2.fromScale(1, 1)
 	hTxt.BackgroundTransparency = 1
 	hTxt.TextSize = 10
-	hTxt.TextColor3 = Color3.fromRGB(216, 214, 208)
 	hTxt.TextStrokeTransparency = 1
 	hTxt.Text = "HULL 500/500"
 	hTxt.Parent = hpBg
@@ -748,7 +748,6 @@ local function buildGui()
 	wLbl.TextSize = 10
 	wLbl.TextXAlignment = Enum.TextXAlignment.Left
 	wLbl.TextTruncate = Enum.TextTruncate.AtEnd
-	wLbl.TextColor3 = Color3.fromRGB(142, 194, 212)
 	wLbl.TextStrokeTransparency = 1
 	wLbl.Text = "Danger 0 · Calm Seas"
 	wLbl.Parent = pf
@@ -761,7 +760,6 @@ local function buildGui()
 	cBadge.Size = UDim2.fromOffset(92, 18)
 	cBadge.BorderSizePixel = 0
 	cBadge.TextSize = 9
-	cBadge.TextColor3 = Color3.fromRGB(214, 178, 72)
 	cBadge.TextStrokeTransparency = 1
 	cBadge.Text = "CRUISE: FULL"
 	cBadge.Visible = false
@@ -769,6 +767,7 @@ local function buildGui()
 	styleCorner(cBadge, 4)
 	styleBorder(cBadge, Color3.fromRGB(214, 178, 72), 1.2)
 	TarosStyleSheet.tag(cBadge, "TarosCard")
+	TarosStyleSheet.tag(cBadge, "TarosTitle")
 
 	local fBtn = makeBtn(pf, "FireBtn", "[F] SALVO", UDim2.fromOffset(8, 94), UDim2.fromOffset(70, 44), Color3.fromRGB(132, 48, 42), Color3.fromRGB(216, 208, 198), "TarosButtonDanger")
 	local aBtn = makeBtn(pf, "AmmoBtn", "[E] IRON", UDim2.fromOffset(82, 94), UDim2.fromOffset(66, 44), nil, Color3.fromRGB(206, 212, 216), "TarosButton")
@@ -793,42 +792,18 @@ local function buildGui()
 	local function applyHelmTheme()
 		local rawTheme = lp:GetAttribute("UiTheme")
 		local themeKey = if rawTheme == "HighContrastPvP" then "HighContrastPvP" else TarosStyleSheet.getTheme()
-		local tok = TarosStyleSheet.THEMES[themeKey] or TarosStyleSheet.THEMES.VictorianTarotGold
-		if not tok then
-			return
-		end
-		pf.BackgroundColor3 = tok.surface
-		local pfStroke = pf:FindFirstChildOfClass("UIStroke")
-		if pfStroke then
-			pfStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-			pfStroke.Color = tok.accent
-		end
-		nLbl.TextColor3 = tok.accent
-		hpBg.BackgroundColor3 = tok.cardSurface
-		cBadge.BackgroundColor3 = tok.cardSurface
-		cBadge.TextColor3 = tok.accent
-		local cbStroke = cBadge:FindFirstChildOfClass("UIStroke")
-		if cbStroke then
-			cbStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-			cbStroke.Color = tok.accent
-		end
-		aBtn.BackgroundColor3 = tok.cardSurface
-		local aStroke = aBtn:FindFirstChildOfClass("UIStroke")
-		if aStroke then
-			aStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-			aStroke.Color = tok.cardStroke
-		end
+		TarosStyleSheet.applyTheme(themeKey)
 	end
 	applyHelmTheme()
-	lp:GetAttributeChangedSignal("UiTheme"):Connect(applyHelmTheme)
+	table.insert(trackedConns, lp:GetAttributeChangedSignal("UiTheme"):Connect(applyHelmTheme))
 
 	applyHelmLayout()
 	local cam = Workspace.CurrentCamera
 	if cam then
-		cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyHelmLayout)
+		table.insert(trackedConns, cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyHelmLayout))
 	end
 	pcall(function()
-		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(applyHelmLayout)
+		table.insert(trackedConns, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(applyHelmLayout))
 	end)
 end
 
@@ -856,16 +831,16 @@ function NavalTurretHUD.init()
 	for _, inst in ipairs(CollectionService:GetTagged("TarosKineticShipPart")) do
 		registerKinetic(inst)
 	end
-	CollectionService:GetInstanceAddedSignal("TarosKineticShipPart"):Connect(registerKinetic)
-	CollectionService:GetInstanceRemovedSignal("TarosKineticShipPart"):Connect(function(inst: Instance)
+	table.insert(trackedConns, CollectionService:GetInstanceAddedSignal("TarosKineticShipPart"):Connect(registerKinetic))
+	table.insert(trackedConns, CollectionService:GetInstanceRemovedSignal("TarosKineticShipPart"):Connect(function(inst: Instance)
 		if inst:IsA("BasePart") then
 			kineticParts[inst] = nil
 		end
-	end)
+	end))
 
 	-- Client PreRender kinetic Motor6D driver (adaptive ThermalFpsGovernor cull radius) + helm UI updater
 	local tAccum = 0
-	RunService.PreRender:Connect(function(dt: number)
+	table.insert(trackedConns, RunService.PreRender:Connect(function(dt: number)
 		tAccum += dt
 		local cam = Workspace.CurrentCamera
 		local camPos = if cam then cam.CFrame.Position else Vector3.zero
@@ -943,10 +918,8 @@ function NavalTurretHUD.init()
 			end
 			if hpFill then
 				hpFill.Size = UDim2.new(ratio, 0, 1, 0)
-				hpFill.BackgroundColor3 = if ratio > 0.5
-					then Color3.fromRGB(78, 198, 122)
-					elseif ratio > 0.25 then Color3.fromRGB(214, 178, 62)
-					else Color3.fromRGB(208, 68, 68)
+				local barCls = if ratio > 0.5 then "BarHealth" elseif ratio > 0.25 then "TarosBarWarn" else "TarosBarDanger"
+				TarosStyleSheet.setClass(hpFill, barCls, HP_BAR_CLASSES)
 			end
 			if hpTextLbl then
 				hpTextLbl.Text = string.format("HULL %d / %d (%.0f%% Armor)", math.max(0, math.floor(hp)), math.floor(maxHp), vessel.armorPct * 100)
@@ -993,7 +966,39 @@ function NavalTurretHUD.init()
 		elseif arcBeam then
 			arcBeam.Enabled = false
 		end
-	end)
+	end))
+end
+
+function NavalTurretHUD.destroy()
+	for _, conn in ipairs(trackedConns) do
+		pcall(function()
+			conn:Disconnect()
+		end)
+	end
+	table.clear(trackedConns)
+	clearFallbackClicks()
+	if casBound then
+		casBound = false
+		pcall(function()
+			ContextActionService:UnbindAction("NavalSalvoFallback")
+			ContextActionService:UnbindAction("NavalAmmoFallback")
+			ContextActionService:UnbindAction("NavalRepairFallback")
+		end)
+	end
+	if inputCtxInst then
+		pcall(function()
+			inputCtxInst:Destroy()
+		end)
+		inputCtxInst = nil
+	end
+	if screenGui then
+		pcall(function()
+			screenGui:Destroy()
+		end)
+		screenGui = nil
+	end
+	initialized = false
+	seatedBoat = nil
 end
 
 return NavalTurretHUD

@@ -705,11 +705,11 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         ", ".join(loc_results),
     )
 
-    # 2s-ter. Exact 146 .luau file count
+    # 2s-ter. Exact 147 .luau file count (includes PhenomenaClockSchema.luau)
     record(
-        "Repository .luau module count == 146",
-        len(files) == 146,
-        f"{len(files)}/146 .luau files",
+        "Repository .luau module count == 147",
+        len(files) == 147,
+        f"{len(files)}/147 .luau files",
     )
 
     # 2s-quater. 4 UnreliableRemoteEvents declared in Remotes.luau

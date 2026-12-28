@@ -1,11 +1,11 @@
 {
   "worker": "s1-world-naval-sandbox",
   "model": "gemini-4-neon-medium",
-  "timestamp": "2026-12-28T00:39:48.765639+00:00",
+  "timestamp": "2026-12-28T08:18:14.295883+00:00",
   "summary": {
     "total_features": 16,
-    "SIMULATED_PASS": 12,
-    "SIMULATED_FAIL": 2,
+    "SIMULATED_PASS": 11,
+    "SIMULATED_FAIL": 3,
     "PARTIAL_STUB": 1,
     "MOCK_ONLY_LIMIT": 1,
     "MISSING": 0
@@ -28,7 +28,7 @@
       "Lv1850(nd=\u2693 North Docks \u2713,sl=\u25b2 Seagull Lighthouse [BOSS] Lv 25\u201355,hw=\u25cf Hanging Woods,stCrimson=false)",
       "Lv4000(nd=\u2693 North Docks \u2713,sl=\u25b2 Seagull Lighthouse [BOSS] Lv 25\u201355,hw=\u25cf Hanging Woods,stCrimson=false)"
     ],
-    "minEdgeGap": 4431.76151587624,
+    "minEdgeGap": 3499.76151587624,
     "waterfallEntryTanY": 0.9629640190610267,
     "turtleMinY": 5.1,
     "turtleWeldedOffsetDrift1000Ticks": 0,
@@ -58,7 +58,7 @@
       "grand_clock_isle:StormChoirTempest(inHarbor=false,swell=1.75)"
     ],
     "fullMoonCount100Days": 12,
-    "peakDockWaveMath_205": -3.6079276330534475,
+    "peakDockWaveMath_205": -3.6074594666958175,
     "permSkirts": 19,
     "minEdgePair": "Sea1:north_docks<->seagull_lighthouse",
     "evacRaftY": -3.2,
@@ -66,7 +66,7 @@
     "floatingNoSkirt": 2,
     "peakOpenGerstner_40": 3.4769210219085886,
     "builtPermIslands": 21,
-    "peakDockGerstner_205": -3.511146262756456,
+    "peakDockGerstner_205": -3.516891638004447,
     "phenomCount": 6,
     "phenomSkirts": 6
   },
@@ -81,7 +81,7 @@
       "status": "SIMULATED_PASS",
       "assertions_passed": 5,
       "assertions_total": 5,
-      "note": "63 islands (27/19/17), min edge-to-edge gap=4431.8 studs (Sea1:north_docks<->seagull_lighthouse), -85 stud seabed skirt & PIER_DECK_Y=6.5 verified."
+      "note": "63 islands (27/19/17), min edge-to-edge gap=3499.8 studs (Sea1:north_docks<->seagull_lighthouse), -85 stud seabed skirt & PIER_DECK_Y=6.5 verified."
     },
     {
       "id": "S1-F02",
@@ -94,7 +94,7 @@
       "status": "SIMULATED_FAIL",
       "assertions_passed": 2,
       "assertions_total": 3,
-      "note": "Permanent docks dry at 2.05x Maelstrom (peakG=-3.51, peakW=-3.61 vs PIER_DECK_Y=6.5; note SeaDanger Band 6 adds no extra wave mult beyond 2.05x). Open-sea evac raft (Y=-3.20) submerges under Maelstrom crests (-0.17) and all 6 Phenomenon islands lack safe-harbor damping."
+      "note": "Permanent docks dry at 2.05x Maelstrom (peakG=-3.52, peakW=-3.61 vs PIER_DECK_Y=6.5; note SeaDanger Band 6 adds no extra wave mult beyond 2.05x). Open-sea evac raft (Y=-3.20) submerges under Maelstrom crests (-0.17) and all 6 Phenomenon islands lack safe-harbor damping."
     },
     {
       "id": "S1-F03",
@@ -230,8 +230,8 @@
         "roblox/src/shared/QuickBvhZone.luau",
         "roblox/src/shared/SeaWeatherConfig.luau"
       ],
-      "status": "SIMULATED_PASS",
-      "assertions_passed": 4,
+      "status": "SIMULATED_FAIL",
+      "assertions_passed": 3,
       "assertions_total": 4,
       "note": "Danger Bands 0-6 + Band 3-6 vortex currents PASS, 5 weather cells PASS, 0 shark/monster/creature spawns found. Fails: BuoyId attribute nil on spawned buoys."
     },

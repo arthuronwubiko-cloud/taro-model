@@ -29,7 +29,7 @@ function PotionAlchemyService.brewPotion(player: Player, isNearCauldron: boolean
 		return false, "Visit Alchemist Reid's Cauldron on Island #2 Seagull Lighthouse!"
 	end
 	local session = PlayerDataService.getSession(player)
-	if not session then
+	if not session or session.loadFailed then
 		return false, "Session unavailable."
 	end
 	local profile = session.profile
@@ -114,7 +114,7 @@ function PotionAlchemyService.transmuteCharacteristic(
 		return false, "Visit Alchemist Reid's Cauldron on #2 Seagull Lighthouse!"
 	end
 	local session = PlayerDataService.getSession(player)
-	if not session then
+	if not session or session.loadFailed then
 		return false, "Session unavailable."
 	end
 	local profile = session.profile
@@ -146,20 +146,17 @@ function PotionAlchemyService.transmuteCharacteristic(
 		else nil
 	profile.alchemyReagents[dstId] = (profile.alchemyReagents[dstId] or 0) + 1
 	profile.tarots -= PotionRegistry.TRANSMUTE_TAROT_COST
-	profile.brewedPotionsCareerCount = (profile.brewedPotionsCareerCount or 0) + 1
+	local pAny = profile :: any
+	pAny.transmutedShardsCount = (pAny.transmutedShardsCount or 0) + 1
 	session.dirty = true
 	TelemetryService.logEconomy(player, "Sink", "Tarots", PotionRegistry.TRANSMUTE_TAROT_COST, profile.tarots, "Alchemy", "transmute_g" .. tostring(clampedGrade))
-
-	if profile.brewedPotionsCareerCount >= 10 then
-		TitleService.unlock(player, profile :: any, "t149")
-	end
 
 	return true, string.format("TRANSMUTED 3x -> 1x %s!", PotionRegistry.getReagentDisplayName(dstId))
 end
 
 function PotionAlchemyService.drinkPotion(player: Player): (boolean, string)
 	local session = PlayerDataService.getSession(player)
-	if not session then
+	if not session or session.loadFailed then
 		return false, "Session unavailable."
 	end
 	if LoadoutExclusivityService.isInCombat(session :: any) then

@@ -23,6 +23,38 @@ local Workspace = game:GetService("Workspace")
 
 local VfxController = {}
 
+local TarosStyleSheet: any = nil
+do
+	local mod = script.Parent and script.Parent:FindFirstChild("TarosStyleSheet")
+	if mod then
+		local ok, loaded = pcall(require, mod)
+		if ok then
+			TarosStyleSheet = loaded
+		end
+	end
+end
+
+local DAMAGE_POPUP_CLASSES = { "TarosDamageNormal", "TarosDamageCrit" }
+local SLASH_CLASSES = { "TarosSlashLight", "TarosSlashGold" }
+
+local function styleTag(inst: Instance?, cls: string)
+	if TarosStyleSheet and type(TarosStyleSheet.tag) == "function" then
+		pcall(TarosStyleSheet.tag, inst, cls)
+	end
+end
+
+local function styleSetClass(inst: Instance?, cls: string, group: { string }?)
+	if TarosStyleSheet and type(TarosStyleSheet.setClass) == "function" then
+		pcall(TarosStyleSheet.setClass, inst, cls, group)
+	end
+end
+
+local function styleSetFill(inst: Instance?, color: Color3?)
+	if TarosStyleSheet and type(TarosStyleSheet.setSemanticFill) == "function" then
+		pcall(TarosStyleSheet.setSemanticFill, inst, color)
+	end
+end
+
 local audioCatalogRef: any = nil
 local audioCatalogChecked = false
 
@@ -454,14 +486,14 @@ local function triggerImpactFrame()
 	lastImpactFrame = now
 
 	task.spawn(function()
-		impactCC.Contrast = 1.25
+		impactCC.Contrast = 0.85
 		impactCC.Saturation = -0.85
-		impactCC.Brightness = 0.06
-		impactCC.TintColor = Color3.new(1, 1, 1)
+		impactCC.Brightness = 0.02
+		impactCC.TintColor = Color3.fromRGB(217, 217, 217)
 		impactCC.Enabled = true
 		task.wait(0.045)
-		impactCC.Contrast = 1.08
-		impactCC.Brightness = 0.02
+		impactCC.Contrast = 0.45
+		impactCC.Brightness = 0.01
 		impactCC.TintColor = Color3.fromRGB(205, 212, 217)
 		task.wait(0.03)
 		impactCC.Brightness = 0
@@ -505,11 +537,15 @@ local function ensureSlashOverlay(): boolean
 		bar.Position = sp.pos
 		bar.Size = UDim2.new(0.0, 0, 0, sp.h)
 		bar.Rotation = sp.rot
-		bar.BackgroundColor3 = if idx == 2 then Color3.fromRGB(217, 212, 198) else Color3.fromRGB(217, 186, 92)
 		bar.BackgroundTransparency = 1
 		bar.BorderSizePixel = 0
 		bar.Visible = false
 		bar.Parent = gui
+		if TarosStyleSheet then
+			styleSetClass(bar, if idx == 2 then "TarosSlashLight" else "TarosSlashGold", SLASH_CLASSES)
+		else
+			bar.BackgroundColor3 = if idx == 2 then Color3.fromRGB(217, 212, 198) else Color3.fromRGB(217, 186, 92)
+		end
 		table.insert(slashBars, bar)
 	end
 	return true
@@ -534,7 +570,17 @@ local function triggerBeastClawVignette(accentColor: Color3?)
 
 	for i, bar in ipairs(slashBars) do
 		bar.Visible = true
-		bar.BackgroundColor3 = if i == 2 then Color3.fromRGB(217, 217, 217) else (accentColor or Color3.fromRGB(217, 186, 92))
+		if TarosStyleSheet then
+			if i == 2 then
+				styleSetClass(bar, "TarosSlashLight", SLASH_CLASSES)
+			elseif accentColor then
+				styleSetFill(bar, accentColor)
+			else
+				styleSetClass(bar, "TarosSlashGold", SLASH_CLASSES)
+			end
+		else
+			bar.BackgroundColor3 = if i == 2 then Color3.fromRGB(217, 217, 217) else (accentColor or Color3.fromRGB(217, 186, 92))
+		end
 		bar.BackgroundTransparency = 0.08
 		bar.Position = startPos[i]
 		bar.Size = UDim2.new(0.08, 0, 0, if i == 2 then 8 else 5)
@@ -1070,12 +1116,16 @@ local function createPool(name: string, count: number, shape: Enum.PartType, mat
 			lbl = Instance.new("TextLabel")
 			lbl.Size = UDim2.fromScale(1, 1)
 			lbl.BackgroundTransparency = 1
-			lbl.Font = Enum.Font.GothamBlack
 			lbl.TextScaled = true
 			lbl.TextStrokeTransparency = 1
 			lbl.TextTransparency = 1
 			lbl.Text = ""
 			lbl.Parent = bb
+			if TarosStyleSheet then
+				styleSetClass(lbl, "TarosDamageNormal", DAMAGE_POPUP_CLASSES)
+			else
+				lbl.Font = Enum.Font.GothamBlack
+			end
 		end
 		table.insert(entries, {
 			part = part,
@@ -1282,7 +1332,11 @@ local function spawnDamageNumber(position: Vector3, amount: number, isCrit: bool
 	bb.Enabled = true
 
 	lbl.Text = if label then (label .. " " .. tostring(amount)) else tostring(amount)
-	lbl.TextColor3 = if isCrit then Color3.fromRGB(217, 186, 68) else Color3.fromRGB(217, 210, 200)
+	if TarosStyleSheet then
+		styleSetClass(lbl, if isCrit then "TarosDamageCrit" else "TarosDamageNormal", DAMAGE_POPUP_CLASSES)
+	else
+		lbl.TextColor3 = if isCrit then Color3.fromRGB(217, 186, 68) else Color3.fromRGB(217, 210, 200)
+	end
 	lbl.TextTransparency = 0
 	lbl.TextStrokeTransparency = 1
 
@@ -1846,14 +1900,18 @@ function VfxController.handleFeedback(payload: any)
 				bb.Parent = head
 				local lbl = Instance.new("TextLabel")
 				lbl.Size = UDim2.fromScale(1, 1)
-				lbl.BackgroundColor3 = Color3.fromRGB(22, 18, 30)
 				lbl.BackgroundTransparency = 0.2
-				lbl.Font = Enum.Font.GothamBlack
 				lbl.TextSize = 12
 				lbl.TextStrokeTransparency = 1
-				lbl.TextColor3 = Color3.fromRGB(217, 206, 112)
 				lbl.Text = string.format("[SHINMEI SEAL: %.1fs]", dur)
 				lbl.Parent = bb
+				if TarosStyleSheet then
+					styleTag(lbl, "TarosSealBanner")
+				else
+					lbl.BackgroundColor3 = Color3.fromRGB(22, 18, 30)
+					lbl.Font = Enum.Font.GothamBlack
+					lbl.TextColor3 = Color3.fromRGB(217, 206, 112)
+				end
 				local st = Instance.new("UIStroke")
 				st.Color = Color3.fromRGB(217, 198, 112)
 				st.Thickness = 1.5

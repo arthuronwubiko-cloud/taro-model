@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
+local IslandCoordinateAtlas = require(Shared:WaitForChild("IslandCoordinateAtlas"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
 local BoundRelicRegistry = require(Shared:WaitForChild("BoundRelicRegistry"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
@@ -26,6 +27,111 @@ local QuestService = {}
 local REPEAT_WINDOW_SEC = 6.0
 local PARTY_CREDIT_RADIUS = 180
 local PARTY_CREDIT_MIN_SHARE = 0.15
+local NPC_PROXIMITY_MARGIN = 160
+
+local PHENOM_INDEX_TO_CLOCK_ID: { [number]: string } = {
+	[21] = "floating_market",
+	[22] = "sunken_graveyard",
+	[23] = "boiling_salt_flats",
+	[24] = "sunken_sea_ribs",
+	[25] = "northern_ice_ribbon",
+	[26] = "grand_clock_isle",
+}
+
+local function getActivePhenomenonSnapshot(): any?
+	local clockMod = script.Parent:FindFirstChild("PhenomenaClockService")
+	if not clockMod then
+		return nil
+	end
+	local ok, clockSvc = pcall(require, clockMod)
+	if ok and clockSvc and type(clockSvc.getSnapshot) == "function" then
+		local okSnap, snap = pcall(clockSvc.getSnapshot)
+		if okSnap then
+			return snap
+		end
+	end
+	return nil
+end
+
+local function isPlayerNearPosition(player: Player, targetPos: Vector3, maxDist: number): boolean
+	local ch = player.Character
+	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
+	if not hrp or not hrp:IsA("BasePart") then
+		return false
+	end
+	return (hrp.Position - targetPos).Magnitude <= maxDist
+end
+
+function QuestService.isPlayerNearQuestGiver(
+	player: Player,
+	entry: any,
+	isNearIslandQuestNpcFn: ((Player, Islands.IslandDef) -> boolean)?,
+	isNearPhenomenonFn: ((Player, string) -> boolean)?
+): (boolean, string?)
+	if not entry then
+		return false, "Quest giver location unavailable."
+	end
+	local islIdx = QuestGiverAtlas.ID_TO_FIRST_SEA_INDEX[entry.IslandId]
+	-- Sea 1 permanent islands (#0..#20)
+	if islIdx ~= nil and islIdx <= 20 then
+		local isl = Islands.getByIndex(islIdx)
+		if isl and isNearIslandQuestNpcFn and not isNearIslandQuestNpcFn(player, isl) then
+			return false, "Move closer to " .. entry.NPCDisplayName .. " to accept quests!"
+		end
+		return true, nil
+	end
+
+	-- Sea 1 vaulted Phenomenon islands (#21..#26)
+	if islIdx ~= nil and islIdx >= 21 then
+		local clockId = PHENOM_INDEX_TO_CLOCK_ID[islIdx]
+		if isNearPhenomenonFn then
+			if not isNearPhenomenonFn(player, clockId or entry.IslandId) then
+				return false, "Travel to the active " .. entry.IslandDisplayName .. " Phenomenon to accept quests!"
+			end
+			return true, nil
+		end
+		local snap = getActivePhenomenonSnapshot()
+		if not snap or snap.activePhenomenonId ~= clockId or not snap.activePhenomenonCenter then
+			return false, entry.IslandDisplayName .. " is currently vaulted — wait for its Phenomenon window!"
+		end
+		local atlasEntry = if clockId then IslandCoordinateAtlas.getById(clockId) else nil
+		local radius = (if atlasEntry then atlasEntry.radius else 650) + NPC_PROXIMITY_MARGIN
+		if not isPlayerNearPosition(player, snap.activePhenomenonCenter, radius) then
+			return false, "Sail closer to " .. entry.NPCDisplayName .. " on " .. entry.IslandDisplayName .. "!"
+		end
+		return true, nil
+	end
+
+	-- Sea 2 & Sea 3 quests (islIdx == nil): resolve via IslandCoordinateAtlas + Phenomenon sockets
+	local atlasEntry = IslandCoordinateAtlas.getById(entry.IslandId)
+	if not atlasEntry then
+		return false, "Quest giver location unavailable."
+	end
+	if entry.IsPhenomenon == true then
+		if isNearPhenomenonFn then
+			if not isNearPhenomenonFn(player, entry.IslandId) then
+				return false, "Travel to the active " .. entry.IslandDisplayName .. " Phenomenon to accept quests!"
+			end
+			return true, nil
+		end
+		local snap = getActivePhenomenonSnapshot()
+		if snap and snap.activePhenomenonId ~= nil and snap.activePhenomenonId ~= entry.IslandId then
+			return false, entry.IslandDisplayName .. " is currently vaulted — wait for its Phenomenon window!"
+		end
+		local targetCenter = if snap and snap.activePhenomenonId == entry.IslandId and snap.activePhenomenonCenter
+			then snap.activePhenomenonCenter
+			else atlasEntry.center
+		if not isPlayerNearPosition(player, targetCenter, atlasEntry.radius + NPC_PROXIMITY_MARGIN) then
+			return false, "Sail closer to " .. entry.NPCDisplayName .. " on " .. entry.IslandDisplayName .. "!"
+		end
+		return true, nil
+	end
+
+	if not isPlayerNearPosition(player, atlasEntry.center, atlasEntry.radius + NPC_PROXIMITY_MARGIN) then
+		return false, "Move closer to " .. entry.NPCDisplayName .. " on " .. entry.IslandDisplayName .. "!"
+	end
+	return true, nil
+end
 
 local lastCompleted: { [Player]: { questId: string, expiresAt: number } } = {}
 local lv25BreadcrumbSent: { [Player]: boolean } = {}
@@ -127,7 +233,7 @@ end
 
 function QuestService.acceptQuestById(player: Player, questId: string, skipProximity: boolean?): (boolean, string)
 	local session = PlayerDataService.getSession(player)
-	if not session then
+	if not session or session.loadFailed then
 		return false, "Session unavailable."
 	end
 	local entry, quest = QuestGiverAtlas.getQuestById(questId)
@@ -422,7 +528,8 @@ end
 function QuestService.handleAction(
 	player: Player,
 	payload: any,
-	isNearIslandQuestNpcFn: (Player, Islands.IslandDef) -> boolean
+	isNearIslandQuestNpcFn: (Player, Islands.IslandDef) -> boolean,
+	isNearPhenomenonFn: ((Player, string) -> boolean)?
 )
 	if not RemoteSanitizer.checkRateLimit("QuestAction", player.UserId, 5, 1.5) then
 		return
@@ -435,7 +542,7 @@ function QuestService.handleAction(
 		return
 	end
 	local session = PlayerDataService.getSession(player)
-	if not session then
+	if not session or session.loadFailed then
 		return
 	end
 
@@ -462,13 +569,10 @@ function QuestService.handleAction(
 			if not entry or not quest then
 				return
 			end
-			local islIdx = QuestGiverAtlas.ID_TO_FIRST_SEA_INDEX[entry.IslandId]
-			if islIdx and islIdx <= 20 then
-				local isl = Islands.getByIndex(islIdx)
-				if isl and not isNearIslandQuestNpcFn(player, isl) then
-					PlayerDataService.notify(player, "Move closer to " .. entry.NPCDisplayName .. " to accept quests!", Color3.fromRGB(217, 134, 86))
-					return
-				end
+			local nearOk, nearErr = QuestService.isPlayerNearQuestGiver(player, entry, isNearIslandQuestNpcFn, isNearPhenomenonFn)
+			if not nearOk then
+				PlayerDataService.notify(player, nearErr or ("Move closer to " .. entry.NPCDisplayName .. " to accept quests!"), Color3.fromRGB(217, 134, 86))
+				return
 			end
 			if session.profile.level < quest.RequiredLevel then
 				PlayerDataService.notify(player, string.format("Requires Level %d for %s!", quest.RequiredLevel, quest.Title), Color3.fromRGB(217, 134, 86))
@@ -480,13 +584,13 @@ function QuestService.handleAction(
 
 		local islIdx = RemoteSanitizer.intRange(payload.islandIndex, 0, 26)
 		if islIdx ~= nil then
-			local isl = Islands.getByIndex(islIdx)
-			if isl and isl.index > 0 and not isNearIslandQuestNpcFn(player, isl) then
-				PlayerDataService.notify(player, "Move closer to the Island Quest Giver NPC to accept quests!", Color3.fromRGB(217, 134, 86))
-				return
-			end
 			local entry = QuestGiverAtlas.getByFirstSeaIndex(islIdx)
 			if not entry then
+				return
+			end
+			local nearOk, nearErr = QuestService.isPlayerNearQuestGiver(player, entry, isNearIslandQuestNpcFn, isNearPhenomenonFn)
+			if not nearOk then
+				PlayerDataService.notify(player, nearErr or "Move closer to the Island Quest Giver NPC to accept quests!", Color3.fromRGB(217, 134, 86))
 				return
 			end
 			local kindStr = RemoteSanitizer.cleanString(payload.kind, 16)

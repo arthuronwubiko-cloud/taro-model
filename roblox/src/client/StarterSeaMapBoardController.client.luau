@@ -16,6 +16,35 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IslandCoordinateAtlas = require(Shared:WaitForChild("IslandCoordinateAtlas"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local TarosStyleSheet: any = nil
+do
+	local mod = script.Parent and script.Parent:FindFirstChild("TarosStyleSheet")
+	if mod then
+		local ok, loaded = pcall(require, mod)
+		if ok then
+			TarosStyleSheet = loaded
+		end
+	end
+end
+
+local function isFiniteNumber(v: any): boolean
+	return typeof(v) == "number" and v == v and math.abs(v) < math.huge
+end
+
+local function styleTag(inst: Instance?, cls: string)
+	if TarosStyleSheet and type(TarosStyleSheet.tag) == "function" then
+		pcall(TarosStyleSheet.tag, inst, cls)
+	end
+end
+
+local function styleSetClass(inst: Instance?, cls: string, group: { string }?)
+	if TarosStyleSheet and type(TarosStyleSheet.setClass) == "function" then
+		pcall(TarosStyleSheet.setClass, inst, cls, group)
+	end
+end
+
+local PIN_BTN_CLASSES = { "TarosMapBrassBtn", "TarosMapPinnedBtn" }
+local ALLY_BTN_CLASSES = { "TarosMapToggleIdle", "TarosMapToggleActive" }
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
@@ -437,7 +466,11 @@ local function refreshModalDetails()
 	if pinWaypointBtn then
 		local isPinned = (pinnedIslandId == entry.id)
 		pinWaypointBtn.Text = if isPinned then "WAYPOINT PINNED" else "PIN 3D WAYPOINT"
-		pinWaypointBtn.BackgroundColor3 = if isPinned then Color3.fromRGB(48, 124, 72) else Color3.fromRGB(168, 132, 54)
+		if TarosStyleSheet then
+			styleSetClass(pinWaypointBtn, if isPinned then "TarosMapPinnedBtn" else "TarosMapBrassBtn", PIN_BTN_CLASSES)
+		else
+			pinWaypointBtn.BackgroundColor3 = if isPinned then Color3.fromRGB(48, 124, 72) else Color3.fromRGB(168, 132, 54)
+		end
 	end
 end
 
@@ -477,11 +510,15 @@ local function buildHud()
 	pill.Name = "WaypointBearingPill"
 	pill.Size = UDim2.fromOffset(300, 38)
 	pill.Position = UDim2.new(0.5, -150, 0, 56)
-	pill.BackgroundColor3 = Color3.fromRGB(26, 22, 18)
 	pill.BackgroundTransparency = 0.22
 	pill.BorderSizePixel = 0
 	pill.Visible = false
 	pill.Parent = gui
+	if TarosStyleSheet then
+		styleTag(pill, "TarosMapPill")
+	else
+		pill.BackgroundColor3 = Color3.fromRGB(26, 22, 18)
+	end
 	bearingPill = pill
 
 	local pCorner = Instance.new("UICorner")
@@ -499,12 +536,16 @@ local function buildHud()
 	bLbl.Size = UDim2.new(1, -24, 1, 0)
 	bLbl.Position = UDim2.fromOffset(12, 0)
 	bLbl.BackgroundTransparency = 1
-	bLbl.Font = Enum.Font.GothamBold
 	bLbl.TextSize = 15
-	bLbl.TextColor3 = COL_PARCHMENT
 	bLbl.TextStrokeTransparency = 1
 	bLbl.Text = ""
 	bLbl.Parent = pill
+	if TarosStyleSheet then
+		styleTag(bLbl, "TarosMapParchmentText")
+	else
+		bLbl.Font = Enum.Font.GothamBold
+		bLbl.TextColor3 = COL_PARCHMENT
+	end
 	bearingLabel = bLbl
 
 	-- Bottom-docked inspect overlay housing SelectedIslandSummaryStrip
@@ -513,11 +554,15 @@ local function buildHud()
 	overlay.AnchorPoint = Vector2.new(0.5, 1)
 	overlay.Size = UDim2.new(0.94, 0, 0, 76)
 	overlay.Position = UDim2.new(0.5, 0, 1, -12)
-	overlay.BackgroundColor3 = Color3.fromRGB(24, 20, 16)
 	overlay.BackgroundTransparency = 0.12
 	overlay.BorderSizePixel = 0
 	overlay.Visible = false
 	overlay.Parent = gui
+	if TarosStyleSheet then
+		styleTag(overlay, "TarosMapOverlay")
+	else
+		overlay.BackgroundColor3 = Color3.fromRGB(24, 20, 16)
+	end
 	modalOverlay = overlay
 
 	local oSizeCap = Instance.new("UISizeConstraint")
@@ -549,14 +594,18 @@ local function buildHud()
 	dLbl.Size = UDim2.new(1, -268, 1, 0)
 	dLbl.Position = UDim2.fromOffset(4, 0)
 	dLbl.BackgroundTransparency = 1
-	dLbl.Font = Enum.Font.GothamBold
 	dLbl.TextScaled = true
 	dLbl.TextWrapped = true
 	dLbl.TextXAlignment = Enum.TextXAlignment.Left
-	dLbl.TextColor3 = COL_PARCHMENT
 	dLbl.TextStrokeTransparency = 1
 	dLbl.Text = ""
 	dLbl.Parent = strip
+	if TarosStyleSheet then
+		styleTag(dLbl, "TarosMapParchmentText")
+	else
+		dLbl.Font = Enum.Font.GothamBold
+		dLbl.TextColor3 = COL_PARCHMENT
+	end
 	modalDetailLabel = dLbl
 
 	local pinBtn = Instance.new("TextButton")
@@ -564,18 +613,22 @@ local function buildHud()
 	pinBtn.Size = UDim2.fromOffset(148, 44)
 	pinBtn.AnchorPoint = Vector2.new(1, 0.5)
 	pinBtn.Position = UDim2.new(1, -112, 0.5, 0)
-	pinBtn.BackgroundColor3 = COL_BRASS
 	pinBtn.BorderSizePixel = 0
-	pinBtn.Font = Enum.Font.GothamBlack
 	pinBtn.TextSize = 12
 	pinBtn.TextWrapped = true
-	pinBtn.TextColor3 = Color3.fromRGB(22, 18, 14)
 	pinBtn.TextStrokeTransparency = 1
 	pinBtn.Text = "PIN 3D WAYPOINT"
 	pinBtn.AutoButtonColor = true
 	pinBtn.Selectable = true
 	pinBtn:SetAttribute("GamepadPrimaryAction", true)
 	pinBtn.Parent = strip
+	if TarosStyleSheet then
+		styleSetClass(pinBtn, "TarosMapBrassBtn", PIN_BTN_CLASSES)
+	else
+		pinBtn.BackgroundColor3 = COL_BRASS
+		pinBtn.Font = Enum.Font.GothamBlack
+		pinBtn.TextColor3 = Color3.fromRGB(22, 18, 14)
+	end
 	pinWaypointBtn = pinBtn
 
 	local pinCorner = Instance.new("UICorner")
@@ -600,17 +653,21 @@ local function buildHud()
 	toggle.Size = UDim2.fromOffset(104, 44)
 	toggle.AnchorPoint = Vector2.new(1, 0.5)
 	toggle.Position = UDim2.new(1, 0, 0.5, 0)
-	toggle.BackgroundColor3 = Color3.fromRGB(48, 42, 34)
 	toggle.BorderSizePixel = 0
-	toggle.Font = Enum.Font.GothamBlack
 	toggle.TextSize = 12
 	toggle.TextWrapped = true
-	toggle.TextColor3 = COL_PARCHMENT
 	toggle.TextStrokeTransparency = 1
 	toggle.Text = "ALLIES: OFF"
 	toggle.AutoButtonColor = true
 	toggle.Selectable = true
 	toggle.Parent = strip
+	if TarosStyleSheet then
+		styleSetClass(toggle, "TarosMapToggleIdle", ALLY_BTN_CLASSES)
+	else
+		toggle.BackgroundColor3 = Color3.fromRGB(48, 42, 34)
+		toggle.Font = Enum.Font.GothamBlack
+		toggle.TextColor3 = COL_PARCHMENT
+	end
 	allyToggleBtn = toggle
 
 	local tCorner = Instance.new("UICorner")
@@ -626,7 +683,11 @@ local function buildHud()
 	toggle.Activated:Connect(function()
 		showAllyShips = not showAllyShips
 		toggle.Text = if showAllyShips then "ALLIES: ON" else "ALLIES: OFF"
-		toggle.BackgroundColor3 = if showAllyShips then Color3.fromRGB(38, 86, 84) else Color3.fromRGB(48, 42, 34)
+		if TarosStyleSheet then
+			styleSetClass(toggle, if showAllyShips then "TarosMapToggleActive" else "TarosMapToggleIdle", ALLY_BTN_CLASSES)
+		else
+			toggle.BackgroundColor3 = if showAllyShips then Color3.fromRGB(38, 86, 84) else Color3.fromRGB(48, 42, 34)
+		end
 		pcall(function()
 			Remotes.getEvent("SeaMapBoardAction"):FireServer({
 				action = "SetShowAllyShips",
@@ -653,9 +714,13 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 	local canvas = Instance.new("Frame")
 	canvas.Name = "ParchmentCanvas"
 	canvas.Size = UDim2.fromScale(1, 1)
-	canvas.BackgroundColor3 = COL_PARCHMENT
 	canvas.BorderSizePixel = 0
 	canvas.Parent = sg
+	if TarosStyleSheet then
+		styleTag(canvas, "TarosMapCanvas")
+	else
+		canvas.BackgroundColor3 = COL_PARCHMENT
+	end
 
 	local cStroke = Instance.new("UIStroke")
 	cStroke.Color = COL_INK
@@ -668,11 +733,15 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 	seaBox.Name = "ChartArea"
 	seaBox.Size = UDim2.new(1, -36, 1, -110)
 	seaBox.Position = UDim2.fromOffset(18, 46)
-	seaBox.BackgroundColor3 = COL_SEA
 	seaBox.BackgroundTransparency = 0.55
 	seaBox.BorderSizePixel = 0
 	seaBox.ClipsDescendants = true
 	seaBox.Parent = canvas
+	if TarosStyleSheet then
+		styleTag(seaBox, "TarosMapSea")
+	else
+		seaBox.BackgroundColor3 = COL_SEA
+	end
 
 	local sStroke = Instance.new("UIStroke")
 	sStroke.Color = COL_BRASS
@@ -686,26 +755,34 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 	header.Size = UDim2.new(1, -36, 0, 32)
 	header.Position = UDim2.fromOffset(18, 8)
 	header.BackgroundTransparency = 1
-	header.Font = Enum.Font.GothamBlack
 	header.TextScaled = true
-	header.TextColor3 = COL_INK
 	header.TextStrokeTransparency = 1
 	header.Text = string.format("SEA %d NAUTICAL CHART", seaId)
 	header.Parent = canvas
+	if TarosStyleSheet then
+		styleTag(header, "TarosMapInkTitle")
+	else
+		header.Font = Enum.Font.GothamBlack
+		header.TextColor3 = COL_INK
+	end
 
 	local radar = Instance.new("TextLabel")
 	radar.Name = "EventRadarStrip"
 	radar.Size = UDim2.new(1, -36, 0, 44)
 	radar.Position = UDim2.new(0, 18, 1, -54)
-	radar.BackgroundColor3 = Color3.fromRGB(48, 36, 26)
 	radar.BackgroundTransparency = 0.12
 	radar.BorderSizePixel = 0
-	radar.Font = Enum.Font.GothamBold
 	radar.TextScaled = true
-	radar.TextColor3 = COL_PARCHMENT
 	radar.TextStrokeTransparency = 1
 	radar.Text = activeEventText
 	radar.Parent = canvas
+	if TarosStyleSheet then
+		styleTag(radar, "TarosMapStrip")
+	else
+		radar.BackgroundColor3 = Color3.fromRGB(48, 36, 26)
+		radar.Font = Enum.Font.GothamBold
+		radar.TextColor3 = COL_PARCHMENT
+	end
 
 	-- 8-point compass ticks around border (diagonal points tagged secondary for distance/mobile LOD)
 	local secondaryCompassLabels: { TextLabel } = {}
@@ -725,13 +802,17 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 		cLbl.AnchorPoint = Vector2.new(0.5, 0.5)
 		cLbl.Position = UDim2.fromScale(cp.x, cp.y)
 		cLbl.BackgroundTransparency = 1
-		cLbl.Font = Enum.Font.GothamBlack
 		cLbl.TextSize = 13
-		cLbl.TextColor3 = COL_INK
 		cLbl.TextStrokeTransparency = 1
 		cLbl.Text = cp.lbl
 		cLbl:SetAttribute("LodRole", if cp.primary then "primary" else "secondary")
 		cLbl.Parent = seaBox
+		if TarosStyleSheet then
+			styleTag(cLbl, "TarosMapInkTitle")
+		else
+			cLbl.Font = Enum.Font.GothamBlack
+			cLbl.TextColor3 = COL_INK
+		end
 		if not cp.primary then
 			table.insert(secondaryCompassLabels, cLbl)
 		end
@@ -774,10 +855,14 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 			dot.Size = UDim2.fromOffset(5, 5)
 			dot.AnchorPoint = Vector2.new(0.5, 0.5)
 			dot.Position = UDim2.fromScale(ax + (bx - ax) * frac, ay + (by - ay) * frac)
-			dot.BackgroundColor3 = COL_INK
 			dot.BackgroundTransparency = 0.45
 			dot.BorderSizePixel = 0
 			dot.Parent = seaBox
+			if TarosStyleSheet then
+				styleTag(dot, "TarosMapInkDot")
+			else
+				dot.BackgroundColor3 = COL_INK
+			end
 		end
 	end
 
@@ -791,10 +876,14 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 		card.AnchorPoint = Vector2.new(0.5, 0.5)
 		card.Position = UDim2.fromScale(nx, ny)
 		card.Size = UDim2.fromOffset(if entry.isPhenomenon then 76 else 84, 34)
-		card.BackgroundColor3 = if entry.isPhenomenon then Color3.fromRGB(68, 54, 48) else COL_PARCHMENT
 		card.BackgroundTransparency = 0.08
 		card.BorderSizePixel = 0
 		card.Parent = seaBox
+		if TarosStyleSheet then
+			styleTag(card, if entry.isPhenomenon then "TarosMapPhenomenon" else "TarosMapCanvas")
+		else
+			card.BackgroundColor3 = if entry.isPhenomenon then Color3.fromRGB(68, 54, 48) else COL_PARCHMENT
+		end
 
 		local cr = Instance.new("UICorner")
 		cr.CornerRadius = UDim.new(0, 6)
@@ -811,12 +900,16 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 		txt.Size = UDim2.new(1, -6, 1, -4)
 		txt.Position = UDim2.fromOffset(3, 2)
 		txt.BackgroundTransparency = 1
-		txt.Font = Enum.Font.GothamBold
 		txt.TextScaled = true
-		txt.TextColor3 = if entry.isPhenomenon then COL_PARCHMENT else COL_INK
 		txt.TextStrokeTransparency = 1
 		txt.Text = string.format("%s %s\nLv %d–%d", getSilhouetteGlyph(entry.silhouette), entry.name, entry.minLevel, entry.maxLevel)
 		txt.Parent = card
+		if TarosStyleSheet then
+			styleTag(txt, if entry.isPhenomenon then "TarosMapParchmentText" else "TarosMapInkBody")
+		else
+			txt.Font = Enum.Font.GothamBold
+			txt.TextColor3 = if entry.isPhenomenon then COL_PARCHMENT else COL_INK
+		end
 
 		markers[entry.id] = card
 		pulseStrokes[entry.id] = st
@@ -827,9 +920,13 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 	youHere.Name = "YouAreHere"
 	youHere.AnchorPoint = Vector2.new(0.5, 0.5)
 	youHere.Size = UDim2.fromOffset(14, 14)
-	youHere.BackgroundColor3 = Color3.fromRGB(48, 128, 186)
 	youHere.BorderSizePixel = 0
 	youHere.Parent = seaBox
+	if TarosStyleSheet then
+		styleTag(youHere, "TarosMapPlayerDot")
+	else
+		youHere.BackgroundColor3 = Color3.fromRGB(48, 128, 186)
+	end
 	local yhCorner = Instance.new("UICorner")
 	yhCorner.CornerRadius = UDim.new(1, 0)
 	yhCorner.Parent = youHere
@@ -839,12 +936,16 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 	fpPin.Name = "ServerFlashpointMarker"
 	fpPin.AnchorPoint = Vector2.new(0.5, 0.5)
 	fpPin.Size = UDim2.fromOffset(108, 36)
-	fpPin.BackgroundColor3 = Color3.fromRGB(98, 28, 32)
 	fpPin.BackgroundTransparency = 0.08
 	fpPin.BorderSizePixel = 0
 	fpPin.Visible = false
 	fpPin.ZIndex = 6
 	fpPin.Parent = seaBox
+	if TarosStyleSheet then
+		styleTag(fpPin, "TarosMapFlashpoint")
+	else
+		fpPin.BackgroundColor3 = Color3.fromRGB(98, 28, 32)
+	end
 
 	local fpCorner = Instance.new("UICorner")
 	fpCorner.CornerRadius = UDim.new(0, 6)
@@ -861,13 +962,17 @@ local function hydrateSurfaceBoard(sg: SurfaceGui)
 	fpLbl.Size = UDim2.new(1, -6, 1, -4)
 	fpLbl.Position = UDim2.fromOffset(3, 2)
 	fpLbl.BackgroundTransparency = 1
-	fpLbl.Font = Enum.Font.GothamBlack
 	fpLbl.TextScaled = true
-	fpLbl.TextColor3 = COL_PARCHMENT
 	fpLbl.TextStrokeTransparency = 1
 	fpLbl.Text = "FLASHPOINT"
 	fpLbl.ZIndex = 7
 	fpLbl.Parent = fpPin
+	if TarosStyleSheet then
+		styleTag(fpLbl, "TarosMapParchmentTitle")
+	else
+		fpLbl.Font = Enum.Font.GothamBlack
+		fpLbl.TextColor3 = COL_PARCHMENT
+	end
 
 	table.insert(surfaceMapRecords, {
 		sg = sg,
@@ -959,13 +1064,17 @@ task.spawn(function()
 			showAllyShips = data.showAllyShips
 			if allyToggleBtn then
 				allyToggleBtn.Text = if showAllyShips then "ALLIES: ON" else "ALLIES: OFF"
-				allyToggleBtn.BackgroundColor3 = if showAllyShips then Color3.fromRGB(38, 86, 84) else Color3.fromRGB(48, 42, 34)
+				if TarosStyleSheet then
+					styleSetClass(allyToggleBtn, if showAllyShips then "TarosMapToggleActive" else "TarosMapToggleIdle", ALLY_BTN_CLASSES)
+				else
+					allyToggleBtn.BackgroundColor3 = if showAllyShips then Color3.fromRGB(38, 86, 84) else Color3.fromRGB(48, 42, 34)
+				end
 			end
 		end
 		if typeof(data.allyShips) == "table" then
 			local list: { AllyShipEntry } = {}
 			for _, item in ipairs(data.allyShips) do
-				if typeof(item) == "table" and typeof(item.id) == "string" and typeof(item.x) == "number" and typeof(item.z) == "number" then
+				if typeof(item) == "table" and typeof(item.id) == "string" and isFiniteNumber(item.x) and isFiniteNumber(item.z) then
 					table.insert(list, item)
 				end
 			end
@@ -973,8 +1082,23 @@ task.spawn(function()
 		end
 		if data.flashpoint == nil then
 			activeFlashpoint = nil
-		elseif typeof(data.flashpoint) == "table" and typeof(data.flashpoint.name) == "string" and typeof(data.flashpoint.x) == "number" and typeof(data.flashpoint.z) == "number" then
-			activeFlashpoint = data.flashpoint
+		elseif typeof(data.flashpoint) == "table"
+			and typeof(data.flashpoint.name) == "string"
+			and isFiniteNumber(data.flashpoint.x)
+			and isFiniteNumber(data.flashpoint.z)
+			and (data.flashpoint.remainingSec == nil or isFiniteNumber(data.flashpoint.remainingSec))
+		then
+			activeFlashpoint = {
+				id = if typeof(data.flashpoint.id) == "string" then data.flashpoint.id else "",
+				name = data.flashpoint.name,
+				kind = if typeof(data.flashpoint.kind) == "string" then data.flashpoint.kind else "",
+				x = data.flashpoint.x,
+				z = data.flashpoint.z,
+				remainingSec = if isFiniteNumber(data.flashpoint.remainingSec) then math.max(0, math.floor(data.flashpoint.remainingSec)) else 0,
+				islandId = if typeof(data.flashpoint.islandId) == "string" then data.flashpoint.islandId else nil,
+			}
+		else
+			activeFlashpoint = nil
 		end
 		if typeof(data.pinnedIslandId) == "string" and data.pinnedIslandId ~= "" then
 			pinWaypoint(data.pinnedIslandId, true)
@@ -1019,18 +1143,18 @@ task.spawn(function()
 			elseif typeof(data.phenomenonName) == "string" and data.phenomenonName ~= "" then data.phenomenonName
 			else ""
 		local rawRem = tonumber(data.secondsRemainingInDay)
-		if rawRem == nil then
+		if rawRem == nil or not isFiniteNumber(rawRem) then
 			rawRem = tonumber(data.remainingSec)
 		end
-		local remSec = math.max(0, math.floor(rawRem or 0))
+		local remSec = if isFiniteNumber(rawRem) then math.max(0, math.floor(rawRem :: number)) else 0
 		if evName ~= "" then
 			activeEventText = string.format("TIMED EVENT RADAR: %s  (%dm %02ds)", evName, math.floor(remSec / 60), remSec % 60)
 		else
 			local rawDay = tonumber(data.daySlot)
-			if rawDay == nil then
+			if rawDay == nil or not isFiniteNumber(rawDay) then
 				rawDay = tonumber(data.dayIndex)
 			end
-			local dayIdx = math.floor(rawDay or 0)
+			local dayIdx = if isFiniteNumber(rawDay) then math.max(0, math.floor(rawDay :: number)) else 0
 			activeEventText = string.format("40-MIN CYCLE · DAY %d · No active rim event", dayIdx)
 		end
 	end)
@@ -1099,7 +1223,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 
 			if activeFlashpoint then
-				local fpRem = math.max(0, math.floor(tonumber(activeFlashpoint.remainingSec) or 0))
+				local fpRem = if isFiniteNumber(activeFlashpoint.remainingSec) then math.max(0, math.floor(activeFlashpoint.remainingSec)) else 0
 				if declutterSecondary then
 					rec.radarLbl.Text = string.format("FLASHPOINT: %s (%dm %02ds)", activeFlashpoint.name, math.floor(fpRem / 60), fpRem % 60)
 				else
@@ -1131,14 +1255,14 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 
 			-- Live 25m Humanoid Server Flashpoint Marker (always crisp primary priority)
-			if activeFlashpoint then
+			if activeFlashpoint and isFiniteNumber(activeFlashpoint.x) and isFiniteNumber(activeFlashpoint.z) then
 				local fx = math.clamp(0.10 + ((activeFlashpoint.x - minX) / spanX) * 0.80, 0.06, 0.94)
 				local fy = math.clamp(0.12 + ((activeFlashpoint.z - minZ) / spanZ) * 0.76, 0.08, 0.92)
 				rec.flashpointPin.Position = UDim2.fromScale(fx, fy)
 				rec.flashpointPin.Visible = true
 				rec.flashpointStroke.Thickness = 2.0 + pulse * 2.2
 				rec.flashpointStroke.Color = if pulse > 0.5 then COL_GOLD else COL_CRIMSON
-				local rem = math.max(0, math.floor(tonumber(activeFlashpoint.remainingSec) or 0))
+				local rem = if isFiniteNumber(activeFlashpoint.remainingSec) then math.max(0, math.floor(activeFlashpoint.remainingSec)) else 0
 				rec.flashpointLabel.Text = string.format("◆ %s\n%dm %02ds", activeFlashpoint.name, math.floor(rem / 60), rem % 60)
 			else
 				rec.flashpointPin.Visible = false
@@ -1148,6 +1272,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local seenAllies: { [string]: boolean } = {}
 			if showAllyShips then
 				for _, ship in ipairs(allyShips) do
+					if not isFiniteNumber(ship.x) or not isFiniteNumber(ship.z) then
+						continue
+					end
 					seenAllies[ship.id] = true
 					local dot = rec.allyDots[ship.id]
 					if not dot or not dot.Parent then
@@ -1156,10 +1283,14 @@ RunService.RenderStepped:Connect(function(dt: number)
 						dot.AnchorPoint = Vector2.new(0.5, 0.5)
 						dot.Size = UDim2.fromOffset(12, 12)
 						dot.Rotation = 45
-						dot.BackgroundColor3 = COL_TEAL
 						dot.BorderSizePixel = 0
 						dot.ZIndex = 5
 						dot.Parent = rec.seaBox
+						if TarosStyleSheet then
+							styleTag(dot, "TarosMapAllyDot")
+						else
+							dot.BackgroundColor3 = COL_TEAL
+						end
 						local dStroke = Instance.new("UIStroke")
 						dStroke.Color = COL_PARCHMENT
 						dStroke.Thickness = 1.4

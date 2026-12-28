@@ -34,7 +34,7 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 ): { [string]: any }
 	local summary: { [string]: any } = { reagents = {}, fullPotionKey = nil, cacheAwarded = false }
 	local session = PlayerDataService.getSession(player)
-	if not session then
+	if not session or session.loadFailed then
 		return summary
 	end
 	local roll = rngRoll or math.random

@@ -390,7 +390,10 @@ function TrialCitadelService.readyCitadel(player: Player, citadelId: string): Ci
 	end
 
 	local pos = getPlayerPos(player)
-	if pos and not TrialCitadelService.isInLobbyRing(cleanId, pos) then
+	if not pos then
+		return { ok = false, reason = "Character must be spawned to enter the Trial Citadel" }
+	end
+	if not TrialCitadelService.isInLobbyRing(cleanId, pos) then
 		return { ok = false, reason = "Step inside the Trial Citadel lobby ring and press ReadyCitadel" }
 	end
 
@@ -463,6 +466,7 @@ local function completeRun(def: TrialCitadelConfig.CitadelDef, run: ActiveCitade
 					profile.tarots = (tonumber(profile.tarots) or 0) + bonusTarots
 				end
 				profile.aura = (tonumber(profile.aura) or 0) + auraEarned
+				sess.dirty = true
 				syncClient(p)
 			end
 			return true

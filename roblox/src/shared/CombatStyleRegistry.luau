@@ -85,9 +85,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = false,
 		desc = "Heavy brass-wrapped hooks forged for shattering guard posture on Island #2.",
 		moves = {
-			{ key = "Z", name = "Rivet Straight", masteryReq = 1, baseDamage = 34, energy = 15, cd = 2.8, range = 22, radius = 10, archetype = "LinearDash" },
-			{ key = "X", name = "Foundry Body-Blow", masteryReq = 45, baseDamage = 52, energy = 24, cd = 4.8, range = 16, radius = 13, archetype = "GrabSlam", guardBreak = true },
-			{ key = "C", name = "Bell-Ringer Flurry", masteryReq = 95, baseDamage = 68, energy = 32, cd = 6.8, range = 20, radius = 15, archetype = "AoEBurst" },
+			{ key = "Z", name = "Rivet Straight", masteryReq = 1, baseDamage = 32, energy = 15, cd = 2.8, range = 22, radius = 10, archetype = "LinearDash" },
+			{ key = "X", name = "Foundry Body-Blow", masteryReq = 45, baseDamage = 48, energy = 24, cd = 4.8, range = 16, radius = 13, archetype = "GrabSlam", guardBreak = true },
+			{ key = "C", name = "Bell-Ringer Flurry", masteryReq = 95, baseDamage = 64, energy = 32, cd = 6.8, range = 20, radius = 15, archetype = "AoEBurst" },
 		},
 	},
 	{
@@ -108,9 +108,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = false,
 		desc = "Steam-pressurized elbow drives learned behind Island #4 clock-towers.",
 		moves = {
-			{ key = "Z", name = "Escapement Snap", masteryReq = 1, baseDamage = 38, energy = 16, cd = 2.7, range = 26, radius = 11, archetype = "Projectile" },
-			{ key = "X", name = "Piston Drive", masteryReq = 45, baseDamage = 56, energy = 25, cd = 4.6, range = 24, radius = 12, archetype = "LinearDash" },
-			{ key = "C", name = "Overpressure Valve", masteryReq = 95, baseDamage = 74, energy = 34, cd = 6.8, range = 16, radius = 18, archetype = "AoEBurst", guardBreak = true },
+			{ key = "Z", name = "Escapement Snap", masteryReq = 1, baseDamage = 34, energy = 16, cd = 2.7, range = 26, radius = 11, archetype = "Projectile" },
+			{ key = "X", name = "Piston Drive", masteryReq = 45, baseDamage = 50, energy = 25, cd = 4.6, range = 24, radius = 12, archetype = "LinearDash" },
+			{ key = "C", name = "Overpressure Valve", masteryReq = 95, baseDamage = 66, energy = 34, cd = 6.8, range = 16, radius = 18, archetype = "AoEBurst", guardBreak = true },
 		},
 	},
 	{
@@ -131,9 +131,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = false,
 		desc = "Blazing galley-chef heel sweeps mastered aboard Island #6 Wrecked Galley.",
 		moves = {
-			{ key = "Z", name = "Ember Heel", masteryReq = 1, baseDamage = 42, energy = 17, cd = 2.6, range = 24, radius = 12, archetype = "LinearDash" },
-			{ key = "X", name = "Cyclone Roundhouse", masteryReq = 45, baseDamage = 62, energy = 26, cd = 4.7, range = 18, radius = 16, archetype = "AoEBurst" },
-			{ key = "C", name = "Tempest Guillotine", masteryReq = 95, baseDamage = 82, energy = 35, cd = 7.0, range = 20, radius = 17, archetype = "GrabSlam", guardBreak = true },
+			{ key = "Z", name = "Ember Heel", masteryReq = 1, baseDamage = 36, energy = 17, cd = 2.6, range = 24, radius = 12, archetype = "LinearDash" },
+			{ key = "X", name = "Cyclone Roundhouse", masteryReq = 45, baseDamage = 52, energy = 26, cd = 4.7, range = 18, radius = 16, archetype = "AoEBurst" },
+			{ key = "C", name = "Tempest Guillotine", masteryReq = 95, baseDamage = 68, energy = 35, cd = 7.0, range = 20, radius = 17, archetype = "GrabSlam", guardBreak = true },
 		},
 	},
 	{
@@ -154,9 +154,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = false,
 		desc = "Static-charged palm strikes taught in the lightning spires of Island #9.",
 		moves = {
-			{ key = "Z", name = "Arc Pulse", masteryReq = 1, baseDamage = 46, energy = 18, cd = 2.6, range = 30, radius = 11, archetype = "Projectile" },
-			{ key = "X", name = "Static Blink-Palm", masteryReq = 45, baseDamage = 68, energy = 27, cd = 4.5, range = 28, radius = 13, archetype = "LinearDash" },
-			{ key = "C", name = "Coil Discharge", masteryReq = 95, baseDamage = 90, energy = 36, cd = 6.9, range = 22, radius = 19, archetype = "PiercingBeam", guardBreak = true },
+			{ key = "Z", name = "Arc Pulse", masteryReq = 1, baseDamage = 38, energy = 18, cd = 2.6, range = 30, radius = 11, archetype = "Projectile" },
+			{ key = "X", name = "Static Blink-Palm", masteryReq = 45, baseDamage = 54, energy = 27, cd = 4.5, range = 28, radius = 13, archetype = "LinearDash" },
+			{ key = "C", name = "Coil Discharge", masteryReq = 95, baseDamage = 70, energy = 36, cd = 6.9, range = 22, radius = 19, archetype = "PiercingBeam", guardBreak = true },
 		},
 	},
 	{
@@ -177,9 +177,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = false,
 		desc = "Water-shockwave martial art drawing moisture from the air on Island #13.",
 		moves = {
-			{ key = "Z", name = "Riptide Palm", masteryReq = 1, baseDamage = 50, energy = 18, cd = 2.8, range = 32, radius = 13, archetype = "Projectile" },
-			{ key = "X", name = "Whirlpool Surge", masteryReq = 45, baseDamage = 74, energy = 28, cd = 4.9, range = 24, radius = 16, archetype = "PiercingBeam" },
-			{ key = "C", name = "Deep Undertow", masteryReq = 95, baseDamage = 98, energy = 38, cd = 7.2, range = 20, radius = 20, archetype = "GrabSlam", guardBreak = true },
+			{ key = "Z", name = "Riptide Palm", masteryReq = 1, baseDamage = 40, energy = 18, cd = 2.8, range = 32, radius = 13, archetype = "Projectile" },
+			{ key = "X", name = "Whirlpool Surge", masteryReq = 45, baseDamage = 56, energy = 28, cd = 4.9, range = 24, radius = 16, archetype = "PiercingBeam" },
+			{ key = "C", name = "Deep Undertow", masteryReq = 95, baseDamage = 72, energy = 38, cd = 7.2, range = 20, radius = 20, archetype = "GrabSlam", guardBreak = true },
 		},
 	},
 	{
@@ -200,9 +200,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = false,
 		desc = "First-Sea apex claw art carved into the dark bastions of Island #17.",
 		moves = {
-			{ key = "Z", name = "Dragon Talon Rend", masteryReq = 1, baseDamage = 56, energy = 19, cd = 2.7, range = 26, radius = 13, archetype = "LinearDash" },
-			{ key = "X", name = "Cinder Fang Thrust", masteryReq = 45, baseDamage = 82, energy = 29, cd = 4.8, range = 28, radius = 15, archetype = "PiercingBeam" },
-			{ key = "C", name = "Sovereign Core-Burst", masteryReq = 95, baseDamage = 108, energy = 40, cd = 7.4, range = 20, radius = 22, archetype = "GiantFinisher", guardBreak = true },
+			{ key = "Z", name = "Dragon Talon Rend", masteryReq = 1, baseDamage = 42, energy = 19, cd = 2.7, range = 26, radius = 13, archetype = "LinearDash" },
+			{ key = "X", name = "Cinder Fang Thrust", masteryReq = 45, baseDamage = 58, energy = 29, cd = 4.8, range = 28, radius = 15, archetype = "PiercingBeam" },
+			{ key = "C", name = "Sovereign Core-Burst", masteryReq = 95, baseDamage = 75, energy = 40, cd = 7.4, range = 20, radius = 22, archetype = "GiantFinisher", guardBreak = true },
 		},
 	},
 
@@ -218,9 +218,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 2] Evolved steam-hydraulic combat style.",
 		moves = {
-			{ key = "Z", name = "Twin Valve Shot", masteryReq = 100, baseDamage = 64, energy = 22, cd = 2.6, range = 30, radius = 12, archetype = "Projectile" },
-			{ key = "X", name = "Boiler Rush", masteryReq = 175, baseDamage = 92, energy = 30, cd = 4.6, range = 26, radius = 14, archetype = "LinearDash" },
-			{ key = "C", name = "Furnace Shockwave", masteryReq = 260, baseDamage = 122, energy = 40, cd = 7.0, range = 22, radius = 20, archetype = "AoEBurst", guardBreak = true },
+			{ key = "Z", name = "Twin Valve Shot", masteryReq = 100, baseDamage = 44, energy = 22, cd = 2.6, range = 30, radius = 12, archetype = "Projectile" },
+			{ key = "X", name = "Boiler Rush", masteryReq = 175, baseDamage = 60, energy = 30, cd = 4.6, range = 26, radius = 14, archetype = "LinearDash" },
+			{ key = "C", name = "Furnace Shockwave", masteryReq = 260, baseDamage = 78, energy = 40, cd = 7.0, range = 22, radius = 20, archetype = "AoEBurst", guardBreak = true },
 		},
 	},
 	{
@@ -234,9 +234,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 2] Superheated aerial kick discipline.",
 		moves = {
-			{ key = "Z", name = "Flame Step Snap", masteryReq = 100, baseDamage = 68, energy = 22, cd = 2.5, range = 28, radius = 12, archetype = "LinearDash" },
-			{ key = "X", name = "Blazing Heel Spin", masteryReq = 180, baseDamage = 98, energy = 32, cd = 4.5, range = 22, radius = 17, archetype = "AoEBurst" },
-			{ key = "C", name = "Meteor Drop Kick", masteryReq = 270, baseDamage = 130, energy = 42, cd = 7.1, range = 24, radius = 19, archetype = "GrabSlam", guardBreak = true },
+			{ key = "Z", name = "Flame Step Snap", masteryReq = 100, baseDamage = 45, energy = 22, cd = 2.5, range = 28, radius = 12, archetype = "LinearDash" },
+			{ key = "X", name = "Blazing Heel Spin", masteryReq = 180, baseDamage = 61, energy = 32, cd = 4.5, range = 22, radius = 17, archetype = "AoEBurst" },
+			{ key = "C", name = "Meteor Drop Kick", masteryReq = 270, baseDamage = 79, energy = 42, cd = 7.1, range = 24, radius = 19, archetype = "GrabSlam", guardBreak = true },
 		},
 	},
 	{
@@ -250,9 +250,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 2] High-voltage lunge chains.",
 		moves = {
-			{ key = "Z", name = "Volt Spike", masteryReq = 100, baseDamage = 72, energy = 23, cd = 2.5, range = 34, radius = 12, archetype = "Projectile" },
-			{ key = "X", name = "Lightning Lunge", masteryReq = 180, baseDamage = 102, energy = 32, cd = 4.4, range = 32, radius = 14, archetype = "LinearDash" },
-			{ key = "C", name = "Storm Claw Lance", masteryReq = 270, baseDamage = 136, energy = 42, cd = 6.9, range = 28, radius = 20, archetype = "PiercingBeam", guardBreak = true },
+			{ key = "Z", name = "Volt Spike", masteryReq = 100, baseDamage = 46, energy = 23, cd = 2.5, range = 34, radius = 12, archetype = "Projectile" },
+			{ key = "X", name = "Lightning Lunge", masteryReq = 180, baseDamage = 62, energy = 32, cd = 4.4, range = 32, radius = 14, archetype = "LinearDash" },
+			{ key = "C", name = "Storm Claw Lance", masteryReq = 270, baseDamage = 80, energy = 42, cd = 6.9, range = 28, radius = 20, archetype = "PiercingBeam", guardBreak = true },
 		},
 	},
 	{
@@ -266,9 +266,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 2] Pressure-vortex strikes.",
 		moves = {
-			{ key = "Z", name = "Hydro Bullet", masteryReq = 100, baseDamage = 74, energy = 23, cd = 2.6, range = 36, radius = 13, archetype = "Projectile" },
-			{ key = "X", name = "Current Breaker", masteryReq = 190, baseDamage = 106, energy = 33, cd = 4.7, range = 26, radius = 18, archetype = "PiercingBeam" },
-			{ key = "C", name = "Whirlpool Slam", masteryReq = 280, baseDamage = 140, energy = 44, cd = 7.2, range = 24, radius = 22, archetype = "GrabSlam", guardBreak = true },
+			{ key = "Z", name = "Hydro Bullet", masteryReq = 100, baseDamage = 47, energy = 23, cd = 2.6, range = 36, radius = 13, archetype = "Projectile" },
+			{ key = "X", name = "Current Breaker", masteryReq = 190, baseDamage = 63, energy = 33, cd = 4.7, range = 26, radius = 18, archetype = "PiercingBeam" },
+			{ key = "C", name = "Whirlpool Slam", masteryReq = 280, baseDamage = 81, energy = 44, cd = 7.2, range = 24, radius = 22, archetype = "GrabSlam", guardBreak = true },
 		},
 	},
 	{
@@ -282,9 +282,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 2] Upgraded ember talon arts.",
 		moves = {
-			{ key = "Z", name = "Talon Blitz", masteryReq = 110, baseDamage = 78, energy = 24, cd = 2.6, range = 28, radius = 14, archetype = "LinearDash" },
-			{ key = "X", name = "Ash Claw Barrage", masteryReq = 200, baseDamage = 112, energy = 34, cd = 4.8, range = 26, radius = 17, archetype = "AoEBurst" },
-			{ key = "C", name = "Ember Crown Crash", masteryReq = 300, baseDamage = 148, energy = 46, cd = 7.4, range = 24, radius = 23, archetype = "GiantFinisher", guardBreak = true },
+			{ key = "Z", name = "Talon Blitz", masteryReq = 110, baseDamage = 48, energy = 24, cd = 2.6, range = 28, radius = 14, archetype = "LinearDash" },
+			{ key = "X", name = "Ash Claw Barrage", masteryReq = 200, baseDamage = 64, energy = 34, cd = 4.8, range = 26, radius = 17, archetype = "AoEBurst" },
+			{ key = "C", name = "Ember Crown Crash", masteryReq = 300, baseDamage = 82, energy = 46, cd = 7.4, range = 24, radius = 23, archetype = "GiantFinisher", guardBreak = true },
 		},
 	},
 	{
@@ -298,9 +298,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 2] Crimson vitality-siphoning arts.",
 		moves = {
-			{ key = "Z", name = "Crimson Fang", masteryReq = 120, baseDamage = 82, energy = 25, cd = 2.7, range = 30, radius = 14, archetype = "Projectile" },
-			{ key = "X", name = "Vital Pull", masteryReq = 220, baseDamage = 118, energy = 35, cd = 4.9, range = 28, radius = 16, archetype = "GrabSlam" },
-			{ key = "C", name = "Chalice Drain Nova", masteryReq = 320, baseDamage = 156, energy = 48, cd = 7.5, range = 24, radius = 22, archetype = "AoEBurst", guardBreak = true },
+			{ key = "Z", name = "Crimson Fang", masteryReq = 120, baseDamage = 49, energy = 25, cd = 2.7, range = 30, radius = 14, archetype = "Projectile" },
+			{ key = "X", name = "Vital Pull", masteryReq = 220, baseDamage = 65, energy = 35, cd = 4.9, range = 28, radius = 16, archetype = "GrabSlam" },
+			{ key = "C", name = "Chalice Drain Nova", masteryReq = 320, baseDamage = 83, energy = 48, cd = 7.5, range = 24, radius = 22, archetype = "AoEBurst", guardBreak = true },
 		},
 	},
 	{
@@ -314,9 +314,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 2] Phantom-step palm counters.",
 		moves = {
-			{ key = "Z", name = "Mist Palm Thrust", masteryReq = 110, baseDamage = 76, energy = 24, cd = 2.7, range = 28, radius = 13, archetype = "LinearDash" },
-			{ key = "X", name = "Veil Counter", masteryReq = 210, baseDamage = 108, energy = 33, cd = 4.7, range = 22, radius = 16, archetype = "GrabSlam" },
-			{ key = "C", name = "Whiteout Palm Blast", masteryReq = 300, baseDamage = 142, energy = 44, cd = 7.2, range = 26, radius = 21, archetype = "PiercingBeam", guardBreak = true },
+			{ key = "Z", name = "Mist Palm Thrust", masteryReq = 110, baseDamage = 47, energy = 24, cd = 2.7, range = 28, radius = 13, archetype = "LinearDash" },
+			{ key = "X", name = "Veil Counter", masteryReq = 210, baseDamage = 63, energy = 33, cd = 4.7, range = 22, radius = 16, archetype = "GrabSlam" },
+			{ key = "C", name = "Whiteout Palm Blast", masteryReq = 300, baseDamage = 80, energy = 44, cd = 7.2, range = 26, radius = 21, archetype = "PiercingBeam", guardBreak = true },
 		},
 	},
 	{
@@ -330,9 +330,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 3] Pinnacle unified hand-to-hand discipline.",
 		moves = {
-			{ key = "Z", name = "Comet Jab", masteryReq = 150, baseDamage = 92, energy = 26, cd = 2.6, range = 36, radius = 14, archetype = "Projectile" },
-			{ key = "X", name = "Starfall Dash", masteryReq = 260, baseDamage = 134, energy = 38, cd = 4.8, range = 32, radius = 18, archetype = "LinearDash" },
-			{ key = "C", name = "Sixth Realm Burst", masteryReq = 380, baseDamage = 178, energy = 52, cd = 7.6, range = 26, radius = 24, archetype = "GiantFinisher", guardBreak = true },
+			{ key = "Z", name = "Comet Jab", masteryReq = 150, baseDamage = 52, energy = 26, cd = 2.6, range = 36, radius = 14, archetype = "Projectile" },
+			{ key = "X", name = "Starfall Dash", masteryReq = 260, baseDamage = 69, energy = 38, cd = 4.8, range = 32, radius = 18, archetype = "LinearDash" },
+			{ key = "C", name = "Sixth Realm Burst", masteryReq = 380, baseDamage = 87, energy = 52, cd = 7.6, range = 26, radius = 24, archetype = "GiantFinisher", guardBreak = true },
 		},
 	},
 	{
@@ -346,9 +346,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 3] Time-delayed echo punches.",
 		moves = {
-			{ key = "Z", name = "Chime Knuckle", masteryReq = 150, baseDamage = 88, energy = 25, cd = 2.7, range = 32, radius = 13, archetype = "Projectile" },
-			{ key = "X", name = "Echo Step Strike", masteryReq = 250, baseDamage = 128, energy = 36, cd = 4.8, range = 28, radius = 17, archetype = "LinearDash" },
-			{ key = "C", name = "Twelfth Toll Slam", masteryReq = 360, baseDamage = 170, energy = 50, cd = 7.5, range = 24, radius = 23, archetype = "AoEBurst", guardBreak = true },
+			{ key = "Z", name = "Chime Knuckle", masteryReq = 150, baseDamage = 51, energy = 25, cd = 2.7, range = 32, radius = 13, archetype = "Projectile" },
+			{ key = "X", name = "Echo Step Strike", masteryReq = 250, baseDamage = 67, energy = 36, cd = 4.8, range = 28, radius = 17, archetype = "LinearDash" },
+			{ key = "C", name = "Twelfth Toll Slam", masteryReq = 360, baseDamage = 85, energy = 50, cd = 7.5, range = 24, radius = 23, archetype = "AoEBurst", guardBreak = true },
 		},
 	},
 	{
@@ -362,9 +362,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 3] Crushing deep-trench shockwaves.",
 		moves = {
-			{ key = "Z", name = "Trench Pulse", masteryReq = 150, baseDamage = 94, energy = 27, cd = 2.8, range = 34, radius = 15, archetype = "Projectile" },
-			{ key = "X", name = "Abyssal Clamp", masteryReq = 260, baseDamage = 136, energy = 38, cd = 4.9, range = 26, radius = 18, archetype = "GrabSlam" },
-			{ key = "C", name = "Ocean Floor Break", masteryReq = 380, baseDamage = 182, energy = 54, cd = 7.8, range = 26, radius = 25, archetype = "GiantFinisher", guardBreak = true },
+			{ key = "Z", name = "Trench Pulse", masteryReq = 150, baseDamage = 53, energy = 27, cd = 2.8, range = 34, radius = 15, archetype = "Projectile" },
+			{ key = "X", name = "Abyssal Clamp", masteryReq = 260, baseDamage = 70, energy = 38, cd = 4.9, range = 26, radius = 18, archetype = "GrabSlam" },
+			{ key = "C", name = "Ocean Floor Break", masteryReq = 380, baseDamage = 88, energy = 54, cd = 7.8, range = 26, radius = 25, archetype = "GiantFinisher", guardBreak = true },
 		},
 	},
 	{
@@ -378,9 +378,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 3] Blinding noon-zenith martial art.",
 		moves = {
-			{ key = "Z", name = "Sunbeam Palm", masteryReq = 150, baseDamage = 94, energy = 26, cd = 2.6, range = 36, radius = 14, archetype = "PiercingBeam" },
-			{ key = "X", name = "High-Noon Sweep", masteryReq = 260, baseDamage = 136, energy = 38, cd = 4.7, range = 28, radius = 18, archetype = "LinearDash" },
-			{ key = "C", name = "Zenith Flare Crash", masteryReq = 380, baseDamage = 180, energy = 52, cd = 7.6, range = 26, radius = 24, archetype = "GiantFinisher", guardBreak = true },
+			{ key = "Z", name = "Sunbeam Palm", masteryReq = 150, baseDamage = 53, energy = 26, cd = 2.6, range = 36, radius = 14, archetype = "PiercingBeam" },
+			{ key = "X", name = "High-Noon Sweep", masteryReq = 260, baseDamage = 70, energy = 38, cd = 4.7, range = 28, radius = 18, archetype = "LinearDash" },
+			{ key = "C", name = "Zenith Flare Crash", masteryReq = 380, baseDamage = 88, energy = 52, cd = 7.6, range = 26, radius = 24, archetype = "GiantFinisher", guardBreak = true },
 		},
 	},
 	{
@@ -394,9 +394,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 3] Space-pull grapple boxing.",
 		moves = {
-			{ key = "Z", name = "Rift Snatch", masteryReq = 160, baseDamage = 96, energy = 27, cd = 2.7, range = 38, radius = 14, archetype = "Projectile" },
-			{ key = "X", name = "Gravity Fold Slam", masteryReq = 270, baseDamage = 140, energy = 39, cd = 4.9, range = 28, radius = 18, archetype = "GrabSlam" },
-			{ key = "C", name = "Void Collapse", masteryReq = 390, baseDamage = 186, energy = 55, cd = 7.8, range = 28, radius = 25, archetype = "AoEBurst", guardBreak = true },
+			{ key = "Z", name = "Rift Snatch", masteryReq = 160, baseDamage = 54, energy = 27, cd = 2.7, range = 38, radius = 14, archetype = "Projectile" },
+			{ key = "X", name = "Gravity Fold Slam", masteryReq = 270, baseDamage = 71, energy = 39, cd = 4.9, range = 28, radius = 18, archetype = "GrabSlam" },
+			{ key = "C", name = "Void Collapse", masteryReq = 390, baseDamage = 89, energy = 55, cd = 7.8, range = 28, radius = 25, archetype = "AoEBurst", guardBreak = true },
 		},
 	},
 	{
@@ -410,9 +410,9 @@ local LIST: { CombatStyleDef } = {
 		lockedInSea1 = true,
 		desc = "[SEA 3] Sovereign pinnacle synthesis of all 22 Arcana stances.",
 		moves = {
-			{ key = "Z", name = "Arcana Lance", masteryReq = 180, baseDamage = 104, energy = 28, cd = 2.5, range = 40, radius = 15, archetype = "PiercingBeam" },
-			{ key = "X", name = "Star-Wheel Surge", masteryReq = 300, baseDamage = 152, energy = 40, cd = 4.7, range = 34, radius = 19, archetype = "LinearDash" },
-			{ key = "C", name = "Grand Tarot Verdict", masteryReq = 420, baseDamage = 204, energy = 58, cd = 7.9, range = 30, radius = 26, archetype = "GiantFinisher", guardBreak = true },
+			{ key = "Z", name = "Arcana Lance", masteryReq = 180, baseDamage = 56, energy = 28, cd = 2.5, range = 40, radius = 15, archetype = "PiercingBeam" },
+			{ key = "X", name = "Star-Wheel Surge", masteryReq = 300, baseDamage = 74, energy = 40, cd = 4.7, range = 34, radius = 19, archetype = "LinearDash" },
+			{ key = "C", name = "Grand Tarot Verdict", masteryReq = 420, baseDamage = 92, energy = 58, cd = 7.9, range = 30, radius = 26, archetype = "GiantFinisher", guardBreak = true },
 		},
 	},
 }

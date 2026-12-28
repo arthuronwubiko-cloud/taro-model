@@ -331,6 +331,8 @@ local function restoreParticipantVitals(userId: number)
 		sess.activeCastingUid = nil
 		sess.skillCooldowns = {}
 		sess.combatTagUntil = 0
+		sess.pvpCombatTagUntil = 0
+		sess.pveCombatTagUntil = 0
 		if depsPds and type(depsPds.syncClient) == "function" then
 			pcall(depsPds.syncClient, player)
 		end
@@ -736,7 +738,7 @@ function SparringAndPresetsService.loadBuildPreset(player: any, slotName: string
 		if not isInSafeZone(player, sess) then
 			return false, "Build presets can only be loaded in a Safe Zone."
 		end
-		if (sess.combatTagUntil or 0) > clockFn() then
+		if math.max(sess.combatTagUntil or 0, sess.pvpCombatTagUntil or 0, sess.pveCombatTagUntil or 0) > clockFn() then
 			return false, "Cannot swap build preset while in combat."
 		end
 		local p = sess.profile
@@ -804,9 +806,25 @@ function SparringAndPresetsService.loadBuildPreset(player: any, slotName: string
 			p.activeRelicId = nil
 		end
 
-		-- 6. Stat allocation validation (finite integers, STAT_CAP, never exceeds total budget)
+		-- 6. Stat allocation validation (finite integers, per-Sea STAT_CAP, never exceeds total budget)
+		local maxSeaId = 1
+		if typeof(p.currentSeaId) == "number" then
+			maxSeaId = math.max(maxSeaId, math.clamp(math.floor(p.currentSeaId), 1, 3))
+		end
+		if typeof(p.unlockedSeas) == "table" then
+			if p.unlockedSeas.sea3 == true then
+				maxSeaId = 3
+			elseif p.unlockedSeas.sea2 == true then
+				maxSeaId = math.max(maxSeaId, 2)
+			end
+		end
 		local statsCap = 2500
-		if depsStatConfig and type(depsStatConfig.STAT_CAP) == "number" and depsStatConfig.STAT_CAP == depsStatConfig.STAT_CAP and depsStatConfig.STAT_CAP ~= math.huge then
+		if depsStatConfig and type(depsStatConfig.getStatCapForSea) == "function" then
+			local seaCap = depsStatConfig.getStatCapForSea(maxSeaId)
+			if type(seaCap) == "number" and seaCap == seaCap and seaCap ~= math.huge then
+				statsCap = math.max(1, math.floor(seaCap))
+			end
+		elseif depsStatConfig and type(depsStatConfig.STAT_CAP) == "number" and depsStatConfig.STAT_CAP == depsStatConfig.STAT_CAP and depsStatConfig.STAT_CAP ~= math.huge then
 			statsCap = math.max(1, math.floor(depsStatConfig.STAT_CAP))
 		end
 		if typeof(p.stats) ~= "table" then

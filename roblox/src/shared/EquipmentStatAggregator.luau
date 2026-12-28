@@ -78,6 +78,25 @@ export type AggregatedStats = {
 	hasCounterweightGrip: boolean,
 	hybridPrimaryRatio: number,
 	hybridWeaponRatio: number,
+	-- Extended BossAccessory & BoundRelic combat/utility modifiers (D7-03)
+	antiHealPct: number,
+	burnDurationMult: number,
+	shockDurationMult: number,
+	slowDurationMult: number,
+	cleanseIntervalSec: number,
+	crowdDmgCap: number,
+	fateShaveChance: number,
+	heatSlowImmune: boolean,
+	powerBombEnergyDrain: number,
+	seawaterDrainMult: number,
+	v4ChargeMult: number,
+	v4DurationBonus: number,
+	counterDmg: number,
+	grappleRange: number,
+	jumpDelta: number,
+	knockbackBonus: number,
+	parryEnergySteal: number,
+	projectileSpeedBonus: number,
 	capFlags: CapFlags,
 }
 
@@ -233,6 +252,24 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 	local shipSpeedBonus = 0
 	local cannonDmgBonus = 0
 	local fogBlurResist = 0
+	local antiHealPct = 0
+	local burnDurationDelta = 0
+	local shockDurationDelta = 0
+	local slowDurationDelta = 0
+	local cleanseIntervalSec = 0
+	local crowdDmgCap = 0
+	local fateShaveChance = 0
+	local heatSlowImmune = false
+	local powerBombEnergyDrain = 0
+	local seawaterDrainMult = 1.0
+	local v4ChargeBonus = 0
+	local v4DurationBonus = 0
+	local counterDmg = 0
+	local grappleRange = 0
+	local jumpDelta = 0
+	local knockbackBonus = 0
+	local parryEnergySteal = 0
+	local projectileSpeedBonus = 0
 
 	-- 1. Boss Accessory (60 Compendium OR 11 Legacy AccessoriesAndPassives)
 	local accId = p.equippedAccessoryId
@@ -283,8 +320,9 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			if ef.suppressionResistMult and ef.suppressionResistMult > 0 then
 				suppressionResistMult *= ef.suppressionResistMult
 			end
-			-- Additional Boss Accessory combat & utility modifiers
+			-- Additional Boss Accessory combat & utility modifiers (all 70 keys mapped)
 			if (ef.projectileSpeed or 0) ~= 0 then
+				projectileSpeedBonus += ef.projectileSpeed :: number
 				speedDelta += math.clamp((ef.projectileSpeed :: number) * 0.15, -0.05, 0.05)
 			end
 			if (ef.aoeRadiusMult or 0) ~= 0 then
@@ -297,6 +335,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 				dmgDelta += math.clamp((ef.finisherDmg :: number) * 0.35, 0, 0.06)
 			end
 			if (ef.counterDmg or 0) ~= 0 then
+				counterDmg += ef.counterDmg :: number
 				reflectPct += math.clamp((ef.counterDmg :: number) * 0.25, 0, 0.05)
 			end
 			if (ef.executeDmg or 0) ~= 0 then
@@ -315,6 +354,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 				speedDelta += math.clamp((ef.dashDistance :: number) * 0.25, 0, 0.05)
 			end
 			if (ef.jumpLift or 0) ~= 0 then
+				jumpDelta += ef.jumpLift :: number
 				speedDelta += math.clamp((ef.jumpLift :: number) * 0.20, 0, 0.04)
 			end
 			if (ef.dotResist or 0) ~= 0 then
@@ -333,6 +373,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 				postureChipPct += math.clamp((ef.parryStaggerBonus :: number) * 20, 0, 8)
 			end
 			if (ef.grappleRange or 0) ~= 0 then
+				grappleRange += ef.grappleRange :: number
 				grappleDmg += math.clamp((ef.grappleRange :: number) * 0.25, 0, 0.06)
 			end
 			if (ef.pathwayMasteryMult or 0) ~= 0 then
@@ -344,6 +385,24 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			if (ef.hitStunRecovery or 0) ~= 0 then
 				suppressionResistMult *= math.clamp(1.0 - (ef.hitStunRecovery :: number) * 0.5, 0.75, 1.0)
 			end
+			antiHealPct += ef.antiHealPct or 0
+			burnDurationDelta += ef.burnDurationMult or 0
+			shockDurationDelta += ef.shockDurationMult or 0
+			slowDurationDelta += ef.slowDurationMult or 0
+			if ef.cleanseIntervalSec and ef.cleanseIntervalSec > 0 then
+				cleanseIntervalSec = if cleanseIntervalSec <= 0 then ef.cleanseIntervalSec else math.min(cleanseIntervalSec, ef.cleanseIntervalSec)
+			end
+			crowdDmgCap += ef.crowdDmgCap or 0
+			fateShaveChance += ef.fateShaveChance or 0
+			if (ef.heatSlowImmune or 0) > 0 then
+				heatSlowImmune = true
+			end
+			powerBombEnergyDrain += ef.powerBombEnergyDrain or 0
+			if ef.seawaterDrainMult and ef.seawaterDrainMult > 0 then
+				seawaterDrainMult *= ef.seawaterDrainMult
+			end
+			v4ChargeBonus += ef.v4ChargeMult or 0
+			v4DurationBonus += ef.v4DurationBonus or 0
 		else
 			local legacyAcc = AccessoriesAndPassives.getAccessory(accId)
 			if legacyAcc then
@@ -361,6 +420,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 		local rel = BoundRelicRegistry.get(relId)
 		if rel then
 			local m = rel.mods
+			local ref = rel.effects or {}
 			dmgDelta += m.dmgDelta or 0
 			pvpDmgDelta += m.pvpDmgDelta or 0
 			hpMultDelta += m.hpMultDelta or 0
@@ -389,6 +449,21 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			shipSpeedBonus += (m :: any).shipSpeedMult or 0
 			cannonDmgBonus += (m :: any).cannonDmg or 0
 			fogBlurResist += (m :: any).fogBlurResist or 0
+			-- Remaining BoundRelic effects (all 23 keys mapped)
+			burnDurationDelta += ref.burnDurationMult or 0
+			if (m.counterDmg or ref.counterDmg or 0) ~= 0 then
+				local cVal = m.counterDmg or ref.counterDmg or 0
+				counterDmg += cVal
+				reflectPct += math.clamp(cVal * 0.25, 0, 0.05)
+			end
+			grappleRange += m.grappleRange or ref.grappleRange or 0
+			jumpDelta += ref.jumpDelta or 0
+			knockbackBonus += ref.knockbackBonus or 0
+			parryEnergySteal += ref.parryEnergySteal or 0
+			if (ref.projectileSpeed or 0) ~= 0 then
+				projectileSpeedBonus += ref.projectileSpeed
+				speedDelta += math.clamp(ref.projectileSpeed * 0.15, -0.05, 0.05)
+			end
 		end
 	end
 
@@ -530,6 +605,24 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 		hasCounterweightGrip = hasCounterweightGrip,
 		hybridPrimaryRatio = hybridPrimaryRatio,
 		hybridWeaponRatio = hybridWeaponRatio,
+		antiHealPct = math.clamp(antiHealPct, 0, 0.35),
+		burnDurationMult = math.clamp(1.0 + burnDurationDelta, 0.45, 1.25),
+		shockDurationMult = math.clamp(1.0 + shockDurationDelta, 0.45, 1.25),
+		slowDurationMult = math.clamp(1.0 + slowDurationDelta, 0.45, 1.25),
+		cleanseIntervalSec = math.max(0, cleanseIntervalSec),
+		crowdDmgCap = math.clamp(crowdDmgCap, 0, 0.20),
+		fateShaveChance = math.clamp(fateShaveChance, 0, 0.25),
+		heatSlowImmune = heatSlowImmune,
+		powerBombEnergyDrain = math.clamp(powerBombEnergyDrain, 0, 0.10),
+		seawaterDrainMult = math.clamp(seawaterDrainMult, 0.35, 1.0),
+		v4ChargeMult = math.clamp(1.0 + v4ChargeBonus, 1.0, 1.50),
+		v4DurationBonus = math.clamp(v4DurationBonus, 0, 10.0),
+		counterDmg = math.max(0, counterDmg),
+		grappleRange = math.max(0, grappleRange),
+		jumpDelta = math.clamp(jumpDelta, -0.15, 0.25),
+		knockbackBonus = math.max(0, knockbackBonus),
+		parryEnergySteal = math.clamp(parryEnergySteal, 0, 0.15),
+		projectileSpeedBonus = math.clamp(projectileSpeedBonus, -0.20, 0.35),
 		capFlags = {
 			cdrCapped = rawCdr >= cdrCap - 0.0001,
 			drCapped = rawDr >= drCap - 0.0001,
