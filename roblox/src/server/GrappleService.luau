@@ -196,18 +196,40 @@ local function resolveTargetHumanoid(caster: Player, targetPos: Vector3, targetU
 	return nil, nil, nil
 end
 
-local function applyDamageWithGuardChip(attacker: Player, hum: Humanoid, targetModel: Model, rawDamage: number, guardChip: boolean, moveLabel: string)
-	local blocking = targetModel:GetAttribute("IsBlocking") == true
-	local finalDmg = if blocking then (if guardChip then rawDamage * 0.35 else rawDamage * 0.1) else rawDamage
+local function getCombatService(): any?
+	local mod = script.Parent and script.Parent:FindFirstChild("CombatService")
+	if not mod then
+		return nil
+	end
+	local ok, svc = pcall(require, mod)
+	if ok then
+		return svc
+	end
+	return nil
+end
+
+local function applyDamageWithGuardChip(attacker: Player, hum: Humanoid, targetModel: Model, rawDamage: number, guardChip: boolean, moveLabel: string): boolean
 	local enemyAISvc = getEnemyAIServer()
 	local enemyInst = if enemyAISvc and type(enemyAISvc.getEnemyFromModel) == "function"
 		then enemyAISvc.getEnemyFromModel(targetModel)
 		else nil
 	if enemyInst and type(enemyAISvc.damageEnemy) == "function" then
+		local blocking = targetModel:GetAttribute("IsBlocking") == true
+		local finalDmg = if blocking then (if guardChip then rawDamage * 0.35 else rawDamage * 0.1) else rawDamage
 		enemyAISvc.damageEnemy(enemyInst, attacker, finalDmg, "weapon:harbor_grapple", false, moveLabel)
-	else
-		hum:TakeDamage(finalDmg)
+		return true
 	end
+	local targetPlr = Players:GetPlayerFromCharacter(targetModel)
+	if targetPlr then
+		local combatSvc = getCombatService()
+		if combatSvc and type(combatSvc.applyPvpDamage) == "function" then
+			return combatSvc.applyPvpDamage(attacker, targetPlr, rawDamage, "weapon:harbor_grapple", false, guardChip, moveLabel, false) == true
+		end
+	end
+	local blocking = targetModel:GetAttribute("IsBlocking") == true
+	local finalDmg = if blocking then (if guardChip then rawDamage * 0.35 else rawDamage * 0.1) else rawDamage
+	hum:TakeDamage(finalDmg)
+	return true
 end
 
 local function disconnectPlayerConns(userId: number)
@@ -319,8 +341,18 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 		local bucket = getCooldownBucket(player.UserId)
 
 		if action == "SwingEnd" then
+			local wasActive = activeGrapples[player.UserId] == true
 			activeGrapples[player.UserId] = nil
 			activeAnchorParts[player.UserId] = nil
+			if not wasActive then
+				return
+			end
+			if getSessionFn then
+				local endSession = getSessionFn(player)
+				if not endSession or not endSession.profile or endSession.profile.ownedGrapple ~= true or endSession.profile.equippedWeapon ~= GrappleConfig.id then
+					return
+				end
+			end
 			local cdSvc = getAbilityCooldownService()
 			if cdSvc and type(cdSvc.commitPostUse) == "function" then
 				cdSvc.commitPostUse(player, "Weapon_Grapple_Swing", GrappleConfig.m1.cooldown)
@@ -572,9 +604,11 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			local dmg = GrappleConfig.xMove.baseDamage * bonus * swordMult * (1 + splitBonus + m1ModBonus)
 			local targetModel, hum, targetHrp = resolveTargetHumanoid(player, targetPos, payload.targetUserId, 14)
 			if targetModel and hum and targetHrp then
-				-- Anti-air yank downward slam
-				targetHrp.AssemblyLinearVelocity = Vector3.new(0, -88, 0)
-				applyDamageWithGuardChip(player, hum, targetModel, dmg, GrappleConfig.xMove.guardChip, "Sky-Slam")
+				local dealt = applyDamageWithGuardChip(player, hum, targetModel, dmg, GrappleConfig.xMove.guardChip, "Sky-Slam")
+				if dealt then
+					-- Anti-air yank downward slam (only if hit connected through Safe-Zone/Parry/i-Frames/Foresight)
+					targetHrp.AssemblyLinearVelocity = Vector3.new(0, -88, 0)
+				end
 			end
 			if cdSvc and type(cdSvc.commitPostUse) == "function" then
 				cdSvc.commitPostUse(player, "Weapon_Grapple_X", GrappleConfig.xMove.cooldown)

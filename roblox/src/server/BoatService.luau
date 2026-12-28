@@ -490,6 +490,36 @@ local function isPlayerInGunnerSeat(player: Player, boat: Model): boolean
 	return false
 end
 
+local function isAuthorizedForBoat(player: Player, boat: Model): boolean
+	local ownerId = tonumber(boat:GetAttribute("OwnerUserId")) or 0
+	if ownerId == 0 or ownerId == player.UserId then
+		return true
+	end
+	local socSvc = lazyService("SocialCodexService")
+	if socSvc then
+		if type(socSvc.areAllies) == "function" then
+			local ok, res = pcall(socSvc.areAllies, player.UserId, ownerId)
+			if ok and res == true then
+				return true
+			end
+		end
+		if type(socSvc.isInSameCrew) == "function" then
+			local ok, res = pcall(socSvc.isInSameCrew, player.UserId, ownerId)
+			if ok and res == true then
+				return true
+			end
+		end
+	end
+	local ownerPlr = Players:GetPlayerByUserId(ownerId)
+	if ownerPlr then
+		local pCrew = player:GetAttribute("CrewId")
+		if pCrew ~= nil and pCrew ~= "" and ownerPlr:GetAttribute("CrewId") == pCrew then
+			return true
+		end
+	end
+	return false
+end
+
 local function getSeatedOrNearbyBoat(player: Player): Model?
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -507,7 +537,7 @@ local function getSeatedOrNearbyBoat(player: Player): Model?
 	local best: Model? = nil
 	local bestD = 52
 	for _, b in ipairs(activeBoats) do
-		if b.Parent and b.PrimaryPart and b:GetAttribute("Sinking") ~= true then
+		if b.Parent and b.PrimaryPart and b:GetAttribute("Sinking") ~= true and isAuthorizedForBoat(player, b) then
 			local d = (b.PrimaryPart.Position - hrp.Position).Magnitude
 			if d < bestD then
 				bestD = d
@@ -700,11 +730,34 @@ local DECKHAND_PATCH_COOLDOWN_SEC = 2.5
 local DECKHAND_PATCH_RANGE_STUDS = 48
 local DECKHAND_PATCH_RESTORE_PCT = 0.18
 local DECKHAND_PATCH_KIT_MAX = 5
+local DEALER_DOCK_PROXIMITY_STUDS = 60
 local deckhandPatchCooldowns: { [number]: number } = {}
 local deckhandPatchKits: { [number]: number } = {}
 
+local function isPlayerNearAnyDock(player: Player, maxDist: number): boolean
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return false
+	end
+	local nearest = Islands.getNearestIsland(hrp.Position)
+	if not nearest then
+		return false
+	end
+	local dockPos = Islands.getDockPosition(nearest)
+	if (hrp.Position - dockPos).Magnitude <= maxDist then
+		return true
+	end
+	local dx = hrp.Position.X - nearest.center.X
+	local dz = hrp.Position.Z - nearest.center.Z
+	return math.sqrt(dx * dx + dz * dz) <= (nearest.radius + maxDist)
+end
+
 function BoatService.claimTimberPatchKit(player: Player): (boolean, string)
 	local okTx, msg = withTxLock(player.UserId, "ClaimPatchKit", function(): (boolean, string)
+		if not isPlayerNearAnyDock(player, DEALER_DOCK_PROXIMITY_STUDS) then
+			return false, "Visit a Boat Dealer at a harbor dock (within 60 studs) to claim Timber Patch Kits."
+		end
 		local kits = deckhandPatchKits[player.UserId] or 0
 		if kits >= DECKHAND_PATCH_KIT_MAX then
 			return false, string.format("Timber Patch Kits full (%d/%d).", kits, DECKHAND_PATCH_KIT_MAX)
@@ -723,6 +776,11 @@ end
 
 function BoatService.deckhandPatchPlank(player: Player, boat: Model): (boolean, string)
 	local okTx, msg = withTxLock(player.UserId, "DeckhandPatch", function(): (boolean, string)
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not hum or hum.Health <= 0 then
+			return false, "Cannot patch planks while defeated."
+		end
 		if boat:GetAttribute("Sinking") == true then
 			return false, "Ship is already sinking!"
 		end
@@ -732,8 +790,8 @@ function BoatService.deckhandPatchPlank(player: Player, boat: Model): (boolean, 
 			return false, string.format("Plank patch on cooldown (%.1fs).", readyAt - now)
 		end
 		local hull = boat.PrimaryPart
-		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if hull and hrp and (hrp.Position - hull.Position).Magnitude > DECKHAND_PATCH_RANGE_STUDS then
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hull or not hrp or (hrp.Position - hull.Position).Magnitude > DECKHAND_PATCH_RANGE_STUDS then
 			return false, "Move closer to the hull to patch planks."
 		end
 		local hp = (boat:GetAttribute("HullHp") :: number?) or 0
@@ -904,11 +962,29 @@ function BoatService.applyShipMod(boatModel: Model, slot: string, modId: string?
 	end
 	if applied then
 		if slot == "prow" then
-			boatModel:SetAttribute("RamDamageMult", if modId == "ArmoredRamProw" then 1.35 else 1.0)
+			local isRam = modId == "ArmoredRamProw"
+			boatModel:SetAttribute("RamDamageMult", if isRam then 1.35 else 1.0)
+			local baseMax = (boatModel:GetAttribute("BaseMaxHullHp") :: number?) or (boatModel:GetAttribute("MaxHullHp") :: number?) or 100
+			boatModel:SetAttribute("BaseMaxHullHp", baseMax)
+			local oldMax = math.max(1, (boatModel:GetAttribute("MaxHullHp") :: number?) or baseMax)
+			local oldHp = (boatModel:GetAttribute("HullHp") :: number?) or oldMax
+			local hpBonusPct = if isRam then 0.08 else 0.0
+			local newMax = math.floor(baseMax * (1.0 + hpBonusPct) + 0.5)
+			local ratio = math.clamp(oldHp / oldMax, 0, 1)
+			local newHp = math.min(newMax, math.floor(newMax * ratio + 0.5))
+			boatModel:SetAttribute("MaxHullHp", newMax)
+			boatModel:SetAttribute("HullHp", newHp)
+			local vessel = NavalVesselRegistry.get((boatModel:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
+			updateHullBillboard(boatModel, newHp, newMax, vessel.name)
 		elseif slot == "sails" then
-			boatModel:SetAttribute("StormSpeedBonusMod", if modId == "StormWeaveSails" then 0.14 else 0.0)
+			local isStorm = modId == "StormWeaveSails"
+			boatModel:SetAttribute("StormSpeedBonusMod", if isStorm then 0.14 else 0.0)
+			boatModel:SetAttribute("CrosswindDragMult", if isStorm then 0.72 else 1.0)
 		elseif slot == "lantern" then
-			boatModel:SetAttribute("LanternTint", if modId == "BrassLanternTint" then "AmberVerdigris" else "")
+			local isLantern = modId == "BrassLanternTint"
+			boatModel:SetAttribute("LanternTint", if isLantern then "AmberVerdigris" else "")
+			boatModel:SetAttribute("FogVisibilityBonus", if isLantern then 0.25 else 0.0)
+			boatModel:SetAttribute("HazardDetectRange", if isLantern then 45 else 0)
 		end
 	end
 	return applied
@@ -923,6 +999,10 @@ function BoatService.spawnBoat(tierId: string, spawnCFrame: CFrame, owner: Playe
 		local podSvc = lazyService("HerbPodAndAwakeningService")
 		if podSvc and type(podSvc.enforceSafeZonePodGuard) == "function" then
 			pcall(podSvc.enforceSafeZonePodGuard, owner, "boat_seat")
+		end
+		if deckhandPatchKits[owner.UserId] == nil then
+			deckhandPatchKits[owner.UserId] = DECKHAND_PATCH_KIT_MAX
+			owner:SetAttribute("TimberPatchKits", DECKHAND_PATCH_KIT_MAX)
 		end
 	end
 	evictPlayerPreviousBoat(owner)
@@ -952,6 +1032,7 @@ function BoatService.spawnBoat(tierId: string, spawnCFrame: CFrame, owner: Playe
 	end
 
 	local model = BoatBuilder.buildBoat(tier, spawnCFrame, owner, maxHp)
+	model:SetAttribute("BaseMaxHullHp", maxHp)
 	model:SetAttribute("ShipSpeedMult", speedMult)
 	model:SetAttribute("CannonDmgMult", cannonMult)
 	model:SetAttribute("AmmoType", ammoType)
@@ -1065,6 +1146,18 @@ function BoatService.spawnOwnedBoat(player: Player, boatId: string, islandId: st
 	if rem > 0 then
 		notify(player, string.format("Dock recall recharging (%.1fs after sink)!", rem), Color3.fromRGB(214, 152, 76))
 		return false, "Sink cooldown"
+	end
+
+	-- Enforce 5s OOC combat-repair lock so players cannot recall a damaged ship mid-combat for a free full heal
+	for _, b in ipairs(activeBoats) do
+		if b.Parent and b:GetAttribute("OwnerUserId") == player.UserId and b:GetAttribute("Sinking") ~= true then
+			local lastDmg = (b:GetAttribute("LastDamageTick") :: number?) or 0
+			local combatRem = REPAIR_OUT_OF_COMBAT_SEC - (os.clock() - lastDmg)
+			if lastDmg > 0 and combatRem > 0 then
+				notify(player, string.format("Cannot recall vessel in combat (wait %.1fs out of combat)!", combatRem), Color3.fromRGB(214, 152, 76))
+				return false, "Combat lock"
+			end
+		end
 	end
 
 	local isl = Islands.getById(islandId) or Islands.getByIndex(1)
@@ -1548,7 +1641,8 @@ function BoatService.init(sessionGetter: ((Player) -> any)?)
 					if typeof(attr) == "Vector3" then
 						driftVel = attr
 					end
-					driftVel += weather.crosswindVec * 0.45
+					local crosswindDragMult = (boat:GetAttribute("CrosswindDragMult") :: number?) or 1.0
+					driftVel += weather.crosswindVec * (0.45 * crosswindDragMult)
 				end
 				lv.VectorVelocity = Vector3.new(look.X * forwardSpeed + driftVel.X, vy, look.Z * forwardSpeed + driftVel.Z)
 			end

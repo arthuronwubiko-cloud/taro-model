@@ -232,7 +232,13 @@ local function stepAllPoseRigs(dt: number)
 		if not character or not character.Parent then
 			charStates[character] = nil
 		elseif state.poseRig and next(state.activePoseClips) ~= nil then
+			local wasInHitStop = solver.getHitStopRemaining(state.poseRig) > 0
 			local activeCount = solver.stepRig(state.poseRig, safeDt)
+			if wasInHitStop and activeCount == 0 and solver.getHitStopRemaining(state.poseRig) <= 0 then
+				-- Exact-frame hit-stop expiration (safeDt == hitStopRemaining):
+				-- re-evaluate at dt = 0 so active pose clips resume cleanly without resetting Motor6Ds mid-swing.
+				activeCount = solver.stepRig(state.poseRig, 0)
+			end
 			applySolvedPoseToMotors(character, state)
 			if activeCount == 0 and solver.getHitStopRemaining(state.poseRig) <= 0 then
 				table.clear(state.activePoseClips)

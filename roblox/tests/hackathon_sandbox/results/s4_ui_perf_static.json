@@ -1,0 +1,2761 @@
+{
+  "worker": "s4-ui-perf-static-sbx",
+  "timestamp": "2026-12-28T00:41:02Z",
+  "codebase_metrics": {
+    "src_files": 146,
+    "src_loc": 73733,
+    "dev_tools_files": 2,
+    "dev_tools_loc": 1815,
+    "tests_total_files": 35,
+    "tests_total_loc": 42486,
+    "tests_luau_files": 16,
+    "tests_luau_loc": 22941,
+    "tests_py_files": 19,
+    "tests_py_loc": 19545,
+    "subtrees": {
+      "client": {
+        "files": 35,
+        "loc": 20008
+      },
+      "replicatedFirst": {
+        "files": 1,
+        "loc": 533
+      },
+      "server": {
+        "files": 52,
+        "loc": 32809
+      },
+      "shared": {
+        "files": 58,
+        "loc": 20383
+      },
+      "client_Tabs": {
+        "files": 10,
+        "loc": 3402
+      },
+      "server_World": {
+        "files": 6,
+        "loc": 1872
+      },
+      "shared_Herbs": {
+        "files": 5,
+        "loc": 828
+      },
+      "shared_Pathways": {
+        "files": 4,
+        "loc": 853
+      }
+    },
+    "top_10_largest_files": [
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "loc": 2026
+      },
+      {
+        "file": "roblox/src/server/PlayerDataService.luau",
+        "loc": 1830
+      },
+      {
+        "file": "roblox/src/client/Main.client.luau",
+        "loc": 1821
+      },
+      {
+        "file": "roblox/src/server/BoatService.luau",
+        "loc": 1653
+      },
+      {
+        "file": "roblox/src/server/BeastRigBuilder.luau",
+        "loc": 1620
+      },
+      {
+        "file": "roblox/src/server/EnemyAIServer.luau",
+        "loc": 1535
+      },
+      {
+        "file": "roblox/src/shared/HeadlessPoseSolver.luau",
+        "loc": 1411
+      },
+      {
+        "file": "roblox/src/server/CombatService.luau",
+        "loc": 1293
+      },
+      {
+        "file": "roblox/src/server/MarqueeSetPieceService.luau",
+        "loc": 1287
+      },
+      {
+        "file": "roblox/src/server/NpcRigBuilder.luau",
+        "loc": 1270
+      }
+    ],
+    "god_files_over_1200_loc": [
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "loc": 2026
+      },
+      {
+        "file": "roblox/src/server/PlayerDataService.luau",
+        "loc": 1830
+      },
+      {
+        "file": "roblox/src/client/Main.client.luau",
+        "loc": 1821
+      },
+      {
+        "file": "roblox/src/server/BoatService.luau",
+        "loc": 1653
+      },
+      {
+        "file": "roblox/src/server/BeastRigBuilder.luau",
+        "loc": 1620
+      },
+      {
+        "file": "roblox/src/server/EnemyAIServer.luau",
+        "loc": 1535
+      },
+      {
+        "file": "roblox/src/shared/HeadlessPoseSolver.luau",
+        "loc": 1411
+      },
+      {
+        "file": "roblox/src/server/CombatService.luau",
+        "loc": 1293
+      },
+      {
+        "file": "roblox/src/server/MarqueeSetPieceService.luau",
+        "loc": 1287
+      },
+      {
+        "file": "roblox/src/server/NpcRigBuilder.luau",
+        "loc": 1270
+      },
+      {
+        "file": "roblox/src/client/StarterSeaMapBoardController.client.luau",
+        "loc": 1248
+      }
+    ],
+    "god_file_count": 11,
+    "require_cycles": [],
+    "require_cycle_count": 0,
+    "remotes": {
+      "declared_reliable_count": 49,
+      "declared_unreliable_count": 4,
+      "declared_unreliable_names": [
+        "TurretAimUnreliable",
+        "LagCompUnreliable",
+        "CooldownSyncUnreliable",
+        "VfxPulseUnreliable"
+      ],
+      "getEvent_call_sites": 219,
+      "getUnreliableEvent_call_sites": 7
+    },
+    "perf_primitives": {
+      "bulk_move_to_call_sites": [
+        "roblox/src/client/GrappleController.luau:703",
+        "roblox/src/client/Main.client.luau:1302",
+        "roblox/src/client/Main.client.luau:1420",
+        "roblox/src/client/MarqueeSetPieceVfx.luau:91",
+        "roblox/src/client/MarqueeSetPieceVfx.luau:93",
+        "roblox/src/client/VfxController.luau:685",
+        "roblox/src/client/VfxController.luau:687",
+        "roblox/src/client/ViewportCraterStencil.luau:102",
+        "roblox/src/client/ViewportCraterStencil.luau:104"
+      ],
+      "bulk_move_to_count": 9,
+      "viewport_crater_stencil_exists": true,
+      "viewport_crater_stencil_loc": 442,
+      "parallel_worker_pool_exists": true,
+      "parallel_worker_pool_loc": 346,
+      "boot_screen_preload_async_present": true,
+      "boot_screen_preload_timeout_sec": 4.5,
+      "boot_screen_preload_batch_size": 12
+    }
+  },
+  "audio_asset_reality": {
+    "total_cues_in_catalog": 64,
+    "unique_ids_in_audio_catalog": 9,
+    "reuse_ratio_pct": 85.9,
+    "total_layer_refs": 103,
+    "id_use_count": {
+      "rbxassetid://9113081793": 18,
+      "rbxassetid://9114222045": 14,
+      "rbxassetid://9114249288": 4,
+      "rbxassetid://9116891864": 12,
+      "rbxassetid://9117053526": 13,
+      "rbxassetid://9119784120": 8,
+      "rbxassetid://9120769331": 9,
+      "rbxassetid://9125402735": 10,
+      "rbxassetid://9125626281": 15
+    },
+    "vocal_cue_hits": [],
+    "by_file": {
+      "roblox/src/client/ChatAndOverheadTitleController.luau": {
+        "total_refs": 1,
+        "unique_ids": 1,
+        "ids": [
+          "9114222045"
+        ]
+      },
+      "roblox/src/client/StarterSeaMapBoardController.client.luau": {
+        "total_refs": 1,
+        "unique_ids": 1,
+        "ids": [
+          "9114488953"
+        ]
+      },
+      "roblox/src/client/VfxController.luau": {
+        "total_refs": 11,
+        "unique_ids": 9,
+        "ids": [
+          "9113081793",
+          "9114222045",
+          "9114249288",
+          "9116891864",
+          "9117053526",
+          "9119784120",
+          "9120769331",
+          "9125402735",
+          "9125626281"
+        ]
+      },
+      "roblox/src/shared/AudioCatalog.luau": {
+        "total_refs": 9,
+        "unique_ids": 9,
+        "ids": [
+          "9113081793",
+          "9114222045",
+          "9114249288",
+          "9116891864",
+          "9117053526",
+          "9119784120",
+          "9120769331",
+          "9125402735",
+          "9125626281"
+        ]
+      }
+    },
+    "all_src_unique_asset_ids": [
+      "9113081793",
+      "9114222045",
+      "9114249288",
+      "9114488953",
+      "9116891864",
+      "9117053526",
+      "9119784120",
+      "9120769331",
+      "9125402735",
+      "9125626281"
+    ],
+    "all_src_unique_asset_count": 10,
+    "audio_catalog_unique_ids": 9,
+    "vfx_controller_unique_ids": 9,
+    "vfx_overlap_with_audio_catalog": 9,
+    "extra_ids_outside_audio_catalog": [
+      "9114488953"
+    ],
+    "legacy_instance_new_sound_in_src": [],
+    "enum_material_neon_in_src": []
+  },
+  "stylesheet_purity": {
+    "total_client_files_scanned": 34,
+    "stylesheet_definition_writes_excluded": {
+      "BackgroundColor3": 11,
+      "TextColor3": 11,
+      "Font": 6
+    },
+    "outside_else_total": 130,
+    "outside_else_breakdown": {
+      "BackgroundColor3": 57,
+      "Font": 22,
+      "TextColor3": 51
+    },
+    "inside_else_fallback_total": 47,
+    "inside_else_fallback_breakdown": {
+      "TextColor3": 20,
+      "Font": 3,
+      "BackgroundColor3": 24
+    },
+    "pure_files_zero_leaks": 17,
+    "leaky_files_count": 17,
+    "purity_pct_files": 50.0,
+    "top_offenders": [
+      {
+        "file": "roblox/src/client/StarterSeaMapBoardController.client.luau",
+        "outside_else_total": 31,
+        "outside_else_bg": 13,
+        "outside_else_text": 9,
+        "outside_else_font": 9,
+        "inside_else_total": 2,
+        "samples": [
+          {
+            "line": 480,
+            "prop": "BackgroundColor3",
+            "code": "pill.BackgroundColor3 = Color3.fromRGB(26, 22, 18)"
+          },
+          {
+            "line": 502,
+            "prop": "Font",
+            "code": "bLbl.Font = Enum.Font.GothamBold"
+          },
+          {
+            "line": 504,
+            "prop": "TextColor3",
+            "code": "bLbl.TextColor3 = COL_PARCHMENT"
+          },
+          {
+            "line": 516,
+            "prop": "BackgroundColor3",
+            "code": "overlay.BackgroundColor3 = Color3.fromRGB(24, 20, 16)"
+          },
+          {
+            "line": 552,
+            "prop": "Font",
+            "code": "dLbl.Font = Enum.Font.GothamBold"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/NavalTurretHUD.luau",
+        "outside_else_total": 15,
+        "outside_else_bg": 7,
+        "outside_else_text": 8,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 150,
+            "prop": "BackgroundColor3",
+            "code": "b.BackgroundColor3 = bg"
+          },
+          {
+            "line": 155,
+            "prop": "TextColor3",
+            "code": "b.TextColor3 = fg"
+          },
+          {
+            "line": 699,
+            "prop": "TextColor3",
+            "code": "nLbl.TextColor3 = Color3.fromRGB(216, 198, 132)"
+          },
+          {
+            "line": 711,
+            "prop": "TextColor3",
+            "code": "mLbl.TextColor3 = Color3.fromRGB(178, 194, 208)"
+          },
+          {
+            "line": 728,
+            "prop": "BackgroundColor3",
+            "code": "fill.BackgroundColor3 = Color3.fromRGB(78, 198, 122)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/Tabs/HotbarAndBarsUI.luau",
+        "outside_else_total": 14,
+        "outside_else_bg": 8,
+        "outside_else_text": 6,
+        "outside_else_font": 0,
+        "inside_else_total": 6,
+        "samples": [
+          {
+            "line": 108,
+            "prop": "TextColor3",
+            "code": "toastLabel.TextColor3 = if color then ctx.clampMatteInk(color) else Color3.fromRGB(214, 186, 92)"
+          },
+          {
+            "line": 133,
+            "prop": "BackgroundColor3",
+            "code": "aimBtn.BackgroundColor3 = if crosshairEnabled then Color3.fromRGB(40, 96, 54) else Color3.fromRGB(28, 48, 34)"
+          },
+          {
+            "line": 137,
+            "prop": "BackgroundColor3",
+            "code": "mobileShiftLockBtn.BackgroundColor3 = if crosshairEnabled then Color3.fromRGB(40, 128, 68) else Color3.fromRGB"
+          },
+          {
+            "line": 389,
+            "prop": "BackgroundColor3",
+            "code": "b.Text = labels[i]; b.BackgroundColor3 = if i == slot then Color3.fromRGB(58, 48, 22) else Color3.fromRGB(18, "
+          },
+          {
+            "line": 412,
+            "prop": "TextColor3",
+            "code": "if triData.color then resonanceBadge.TextColor3 = ctx.clampMatteInk(triData.color); local rs = resonanceBadge:"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/EasyGamepadController.luau",
+        "outside_else_total": 12,
+        "outside_else_bg": 6,
+        "outside_else_text": 3,
+        "outside_else_font": 3,
+        "inside_else_total": 1,
+        "samples": [
+          {
+            "line": 237,
+            "prop": "BackgroundColor3",
+            "code": "b.BackgroundColor3 = MATTE_BTN_BG"
+          },
+          {
+            "line": 240,
+            "prop": "Font",
+            "code": "b.Font = Enum.Font.GothamBlack"
+          },
+          {
+            "line": 243,
+            "prop": "TextColor3",
+            "code": "b.TextColor3 = MATTE_INK"
+          },
+          {
+            "line": 277,
+            "prop": "BackgroundColor3",
+            "code": "ws.BackgroundColor3 = MATTE_BG"
+          },
+          {
+            "line": 290,
+            "prop": "Font",
+            "code": "wsLbl.Font = Enum.Font.GothamBlack"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/CooldownHUDController.luau",
+        "outside_else_total": 9,
+        "outside_else_bg": 4,
+        "outside_else_text": 3,
+        "outside_else_font": 2,
+        "inside_else_total": 2,
+        "samples": [
+          {
+            "line": 168,
+            "prop": "BackgroundColor3",
+            "code": "wedge.BackgroundColor3 = MATTE_SWEEP_WEDGE"
+          },
+          {
+            "line": 214,
+            "prop": "BackgroundColor3",
+            "code": "sweep.BackgroundColor3 = MATTE_SWEEP_BG"
+          },
+          {
+            "line": 237,
+            "prop": "BackgroundColor3",
+            "code": "vertBar.BackgroundColor3 = MATTE_GOLD"
+          },
+          {
+            "line": 267,
+            "prop": "Font",
+            "code": "cdLabel.Font = Enum.Font.GothamBlack"
+          },
+          {
+            "line": 270,
+            "prop": "TextColor3",
+            "code": "cdLabel.TextColor3 = MATTE_TEXT"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/ChatAndOverheadTitleController.luau",
+        "outside_else_total": 8,
+        "outside_else_bg": 2,
+        "outside_else_text": 3,
+        "outside_else_font": 3,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 122,
+            "prop": "BackgroundColor3",
+            "code": "pill.BackgroundColor3 = Color3.fromRGB(16, 18, 26)"
+          },
+          {
+            "line": 150,
+            "prop": "Font",
+            "code": "lbl.Font = Enum.Font.GothamBlack"
+          },
+          {
+            "line": 171,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = if gradHex2 ~= \"\" then Color3.fromRGB(217, 217, 217) else matteColor"
+          },
+          {
+            "line": 371,
+            "prop": "BackgroundColor3",
+            "code": "banner.BackgroundColor3 = Color3.fromRGB(14, 16, 26)"
+          },
+          {
+            "line": 391,
+            "prop": "Font",
+            "code": "sub.Font = Enum.Font.GothamBlack"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/HeldHerbPodController.client.luau",
+        "outside_else_total": 8,
+        "outside_else_bg": 3,
+        "outside_else_text": 3,
+        "outside_else_font": 2,
+        "inside_else_total": 1,
+        "samples": [
+          {
+            "line": 81,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = color"
+          },
+          {
+            "line": 82,
+            "prop": "Font",
+            "code": "lbl.Font = font"
+          },
+          {
+            "line": 104,
+            "prop": "BackgroundColor3",
+            "code": "btn.BackgroundColor3 = bgColor"
+          },
+          {
+            "line": 109,
+            "prop": "TextColor3",
+            "code": "btn.TextColor3 = textColor"
+          },
+          {
+            "line": 110,
+            "prop": "Font",
+            "code": "btn.Font = Enum.Font.GothamBold"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/SocialAndCodexUI.luau",
+        "outside_else_total": 8,
+        "outside_else_bg": 3,
+        "outside_else_text": 5,
+        "outside_else_font": 0,
+        "inside_else_total": 3,
+        "samples": [
+          {
+            "line": 60,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = col"
+          },
+          {
+            "line": 71,
+            "prop": "BackgroundColor3",
+            "code": "btn.BackgroundColor3 = bg"
+          },
+          {
+            "line": 77,
+            "prop": "TextColor3",
+            "code": "btn.TextColor3 = fg"
+          },
+          {
+            "line": 91,
+            "prop": "BackgroundColor3",
+            "code": "row.BackgroundColor3 = Color3.fromRGB(26, 44, 36)"
+          },
+          {
+            "line": 114,
+            "prop": "TextColor3",
+            "code": "titleLbl.TextColor3 = if unlocked then Color3.fromRGB(204, 216, 198) else Color3.fromRGB(162, 170, 184)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/GamepadSmartAssist.luau",
+        "outside_else_total": 6,
+        "outside_else_bg": 2,
+        "outside_else_text": 2,
+        "outside_else_font": 2,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 65,
+            "prop": "BackgroundColor3",
+            "code": "plate.BackgroundColor3 = Color3.fromRGB(16, 18, 28)"
+          },
+          {
+            "line": 75,
+            "prop": "Font",
+            "code": "lbl.Font = Enum.Font.GothamBlack"
+          },
+          {
+            "line": 77,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = Color3.fromRGB(214, 186, 98)"
+          },
+          {
+            "line": 110,
+            "prop": "BackgroundColor3",
+            "code": "plate.BackgroundColor3 = Color3.fromRGB(16, 18, 28)"
+          },
+          {
+            "line": 121,
+            "prop": "Font",
+            "code": "lbl.Font = Enum.Font.GothamBlack"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/QuestAndApothecaryUI.luau",
+        "outside_else_total": 5,
+        "outside_else_bg": 3,
+        "outside_else_text": 2,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 75,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = clampMatteInk(color)"
+          },
+          {
+            "line": 92,
+            "prop": "BackgroundColor3",
+            "code": "btn.BackgroundColor3 = clampMatteInk(bg)"
+          },
+          {
+            "line": 95,
+            "prop": "TextColor3",
+            "code": "btn.TextColor3 = clampMatteInk(textColor)"
+          },
+          {
+            "line": 287,
+            "prop": "BackgroundColor3",
+            "code": "card.BackgroundColor3 = Color3.fromRGB(58, 28, 36)"
+          },
+          {
+            "line": 289,
+            "prop": "BackgroundColor3",
+            "code": "card.BackgroundColor3 = Color3.fromRGB(30, 44, 64)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "outside_else_total": 4,
+        "outside_else_bg": 2,
+        "outside_else_text": 1,
+        "outside_else_font": 1,
+        "inside_else_total": 3,
+        "samples": [
+          {
+            "line": 508,
+            "prop": "BackgroundColor3",
+            "code": "bar.BackgroundColor3 = if idx == 2 then Color3.fromRGB(217, 212, 198) else Color3.fromRGB(217, 186, 92)"
+          },
+          {
+            "line": 537,
+            "prop": "BackgroundColor3",
+            "code": "bar.BackgroundColor3 = if i == 2 then Color3.fromRGB(217, 217, 217) else (accentColor or Color3.fromRGB(217, 1"
+          },
+          {
+            "line": 1073,
+            "prop": "Font",
+            "code": "lbl.Font = Enum.Font.GothamBlack"
+          },
+          {
+            "line": 1285,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = if isCrit then Color3.fromRGB(217, 186, 68) else Color3.fromRGB(217, 210, 200)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/HudAndMenus.luau",
+        "outside_else_total": 3,
+        "outside_else_bg": 1,
+        "outside_else_text": 2,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 241,
+            "prop": "TextColor3",
+            "code": "TarosStyleSheet.tag(lbl, \"TarosTitle\"); if color then lbl.TextColor3 = clampMatteInk(color) end; return lbl"
+          },
+          {
+            "line": 405,
+            "prop": "BackgroundColor3",
+            "code": "modalBackdrop = Instance.new(\"Frame\"); modalBackdrop.Name = \"ModalBackdrop\"; modalBackdrop.Size = UDim2.fromSc"
+          },
+          {
+            "line": 475,
+            "prop": "TextColor3",
+            "code": "r.islandBanner.Text = txt; r.islandBanner.TextColor3 = clampMatteInk(isl.accentColor)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/ItemTooltipComponent.luau",
+        "outside_else_total": 2,
+        "outside_else_bg": 1,
+        "outside_else_text": 1,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 53,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = color"
+          },
+          {
+            "line": 87,
+            "prop": "BackgroundColor3",
+            "code": "card.BackgroundColor3 = Color3.fromRGB(36, 44, 58)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/UiBurstFx.luau",
+        "outside_else_total": 2,
+        "outside_else_bg": 2,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 77,
+            "prop": "BackgroundColor3",
+            "code": "chip.BackgroundColor3 = col"
+          },
+          {
+            "line": 177,
+            "prop": "BackgroundColor3",
+            "code": "slash.BackgroundColor3 = ivory"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/Tabs/InventoryBagTabUI.luau",
+        "outside_else_total": 1,
+        "outside_else_bg": 0,
+        "outside_else_text": 1,
+        "outside_else_font": 0,
+        "inside_else_total": 1,
+        "samples": [
+          {
+            "line": 166,
+            "prop": "TextColor3",
+            "code": "btn.TextColor3 = ctx.clampMatteInk(f.color)"
+          }
+        ]
+      }
+    ],
+    "per_file": [
+      {
+        "file": "roblox/src/client/StarterSeaMapBoardController.client.luau",
+        "outside_else_total": 31,
+        "outside_else_bg": 13,
+        "outside_else_text": 9,
+        "outside_else_font": 9,
+        "inside_else_total": 2,
+        "samples": [
+          {
+            "line": 480,
+            "prop": "BackgroundColor3",
+            "code": "pill.BackgroundColor3 = Color3.fromRGB(26, 22, 18)"
+          },
+          {
+            "line": 502,
+            "prop": "Font",
+            "code": "bLbl.Font = Enum.Font.GothamBold"
+          },
+          {
+            "line": 504,
+            "prop": "TextColor3",
+            "code": "bLbl.TextColor3 = COL_PARCHMENT"
+          },
+          {
+            "line": 516,
+            "prop": "BackgroundColor3",
+            "code": "overlay.BackgroundColor3 = Color3.fromRGB(24, 20, 16)"
+          },
+          {
+            "line": 552,
+            "prop": "Font",
+            "code": "dLbl.Font = Enum.Font.GothamBold"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/NavalTurretHUD.luau",
+        "outside_else_total": 15,
+        "outside_else_bg": 7,
+        "outside_else_text": 8,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 150,
+            "prop": "BackgroundColor3",
+            "code": "b.BackgroundColor3 = bg"
+          },
+          {
+            "line": 155,
+            "prop": "TextColor3",
+            "code": "b.TextColor3 = fg"
+          },
+          {
+            "line": 699,
+            "prop": "TextColor3",
+            "code": "nLbl.TextColor3 = Color3.fromRGB(216, 198, 132)"
+          },
+          {
+            "line": 711,
+            "prop": "TextColor3",
+            "code": "mLbl.TextColor3 = Color3.fromRGB(178, 194, 208)"
+          },
+          {
+            "line": 728,
+            "prop": "BackgroundColor3",
+            "code": "fill.BackgroundColor3 = Color3.fromRGB(78, 198, 122)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/Tabs/HotbarAndBarsUI.luau",
+        "outside_else_total": 14,
+        "outside_else_bg": 8,
+        "outside_else_text": 6,
+        "outside_else_font": 0,
+        "inside_else_total": 6,
+        "samples": [
+          {
+            "line": 108,
+            "prop": "TextColor3",
+            "code": "toastLabel.TextColor3 = if color then ctx.clampMatteInk(color) else Color3.fromRGB(214, 186, 92)"
+          },
+          {
+            "line": 133,
+            "prop": "BackgroundColor3",
+            "code": "aimBtn.BackgroundColor3 = if crosshairEnabled then Color3.fromRGB(40, 96, 54) else Color3.fromRGB(28, 48, 34)"
+          },
+          {
+            "line": 137,
+            "prop": "BackgroundColor3",
+            "code": "mobileShiftLockBtn.BackgroundColor3 = if crosshairEnabled then Color3.fromRGB(40, 128, 68) else Color3.fromRGB"
+          },
+          {
+            "line": 389,
+            "prop": "BackgroundColor3",
+            "code": "b.Text = labels[i]; b.BackgroundColor3 = if i == slot then Color3.fromRGB(58, 48, 22) else Color3.fromRGB(18, "
+          },
+          {
+            "line": 412,
+            "prop": "TextColor3",
+            "code": "if triData.color then resonanceBadge.TextColor3 = ctx.clampMatteInk(triData.color); local rs = resonanceBadge:"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/EasyGamepadController.luau",
+        "outside_else_total": 12,
+        "outside_else_bg": 6,
+        "outside_else_text": 3,
+        "outside_else_font": 3,
+        "inside_else_total": 1,
+        "samples": [
+          {
+            "line": 237,
+            "prop": "BackgroundColor3",
+            "code": "b.BackgroundColor3 = MATTE_BTN_BG"
+          },
+          {
+            "line": 240,
+            "prop": "Font",
+            "code": "b.Font = Enum.Font.GothamBlack"
+          },
+          {
+            "line": 243,
+            "prop": "TextColor3",
+            "code": "b.TextColor3 = MATTE_INK"
+          },
+          {
+            "line": 277,
+            "prop": "BackgroundColor3",
+            "code": "ws.BackgroundColor3 = MATTE_BG"
+          },
+          {
+            "line": 290,
+            "prop": "Font",
+            "code": "wsLbl.Font = Enum.Font.GothamBlack"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/CooldownHUDController.luau",
+        "outside_else_total": 9,
+        "outside_else_bg": 4,
+        "outside_else_text": 3,
+        "outside_else_font": 2,
+        "inside_else_total": 2,
+        "samples": [
+          {
+            "line": 168,
+            "prop": "BackgroundColor3",
+            "code": "wedge.BackgroundColor3 = MATTE_SWEEP_WEDGE"
+          },
+          {
+            "line": 214,
+            "prop": "BackgroundColor3",
+            "code": "sweep.BackgroundColor3 = MATTE_SWEEP_BG"
+          },
+          {
+            "line": 237,
+            "prop": "BackgroundColor3",
+            "code": "vertBar.BackgroundColor3 = MATTE_GOLD"
+          },
+          {
+            "line": 267,
+            "prop": "Font",
+            "code": "cdLabel.Font = Enum.Font.GothamBlack"
+          },
+          {
+            "line": 270,
+            "prop": "TextColor3",
+            "code": "cdLabel.TextColor3 = MATTE_TEXT"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/ChatAndOverheadTitleController.luau",
+        "outside_else_total": 8,
+        "outside_else_bg": 2,
+        "outside_else_text": 3,
+        "outside_else_font": 3,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 122,
+            "prop": "BackgroundColor3",
+            "code": "pill.BackgroundColor3 = Color3.fromRGB(16, 18, 26)"
+          },
+          {
+            "line": 150,
+            "prop": "Font",
+            "code": "lbl.Font = Enum.Font.GothamBlack"
+          },
+          {
+            "line": 171,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = if gradHex2 ~= \"\" then Color3.fromRGB(217, 217, 217) else matteColor"
+          },
+          {
+            "line": 371,
+            "prop": "BackgroundColor3",
+            "code": "banner.BackgroundColor3 = Color3.fromRGB(14, 16, 26)"
+          },
+          {
+            "line": 391,
+            "prop": "Font",
+            "code": "sub.Font = Enum.Font.GothamBlack"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/HeldHerbPodController.client.luau",
+        "outside_else_total": 8,
+        "outside_else_bg": 3,
+        "outside_else_text": 3,
+        "outside_else_font": 2,
+        "inside_else_total": 1,
+        "samples": [
+          {
+            "line": 81,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = color"
+          },
+          {
+            "line": 82,
+            "prop": "Font",
+            "code": "lbl.Font = font"
+          },
+          {
+            "line": 104,
+            "prop": "BackgroundColor3",
+            "code": "btn.BackgroundColor3 = bgColor"
+          },
+          {
+            "line": 109,
+            "prop": "TextColor3",
+            "code": "btn.TextColor3 = textColor"
+          },
+          {
+            "line": 110,
+            "prop": "Font",
+            "code": "btn.Font = Enum.Font.GothamBold"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/SocialAndCodexUI.luau",
+        "outside_else_total": 8,
+        "outside_else_bg": 3,
+        "outside_else_text": 5,
+        "outside_else_font": 0,
+        "inside_else_total": 3,
+        "samples": [
+          {
+            "line": 60,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = col"
+          },
+          {
+            "line": 71,
+            "prop": "BackgroundColor3",
+            "code": "btn.BackgroundColor3 = bg"
+          },
+          {
+            "line": 77,
+            "prop": "TextColor3",
+            "code": "btn.TextColor3 = fg"
+          },
+          {
+            "line": 91,
+            "prop": "BackgroundColor3",
+            "code": "row.BackgroundColor3 = Color3.fromRGB(26, 44, 36)"
+          },
+          {
+            "line": 114,
+            "prop": "TextColor3",
+            "code": "titleLbl.TextColor3 = if unlocked then Color3.fromRGB(204, 216, 198) else Color3.fromRGB(162, 170, 184)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/GamepadSmartAssist.luau",
+        "outside_else_total": 6,
+        "outside_else_bg": 2,
+        "outside_else_text": 2,
+        "outside_else_font": 2,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 65,
+            "prop": "BackgroundColor3",
+            "code": "plate.BackgroundColor3 = Color3.fromRGB(16, 18, 28)"
+          },
+          {
+            "line": 75,
+            "prop": "Font",
+            "code": "lbl.Font = Enum.Font.GothamBlack"
+          },
+          {
+            "line": 77,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = Color3.fromRGB(214, 186, 98)"
+          },
+          {
+            "line": 110,
+            "prop": "BackgroundColor3",
+            "code": "plate.BackgroundColor3 = Color3.fromRGB(16, 18, 28)"
+          },
+          {
+            "line": 121,
+            "prop": "Font",
+            "code": "lbl.Font = Enum.Font.GothamBlack"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/QuestAndApothecaryUI.luau",
+        "outside_else_total": 5,
+        "outside_else_bg": 3,
+        "outside_else_text": 2,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 75,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = clampMatteInk(color)"
+          },
+          {
+            "line": 92,
+            "prop": "BackgroundColor3",
+            "code": "btn.BackgroundColor3 = clampMatteInk(bg)"
+          },
+          {
+            "line": 95,
+            "prop": "TextColor3",
+            "code": "btn.TextColor3 = clampMatteInk(textColor)"
+          },
+          {
+            "line": 287,
+            "prop": "BackgroundColor3",
+            "code": "card.BackgroundColor3 = Color3.fromRGB(58, 28, 36)"
+          },
+          {
+            "line": 289,
+            "prop": "BackgroundColor3",
+            "code": "card.BackgroundColor3 = Color3.fromRGB(30, 44, 64)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "outside_else_total": 4,
+        "outside_else_bg": 2,
+        "outside_else_text": 1,
+        "outside_else_font": 1,
+        "inside_else_total": 3,
+        "samples": [
+          {
+            "line": 508,
+            "prop": "BackgroundColor3",
+            "code": "bar.BackgroundColor3 = if idx == 2 then Color3.fromRGB(217, 212, 198) else Color3.fromRGB(217, 186, 92)"
+          },
+          {
+            "line": 537,
+            "prop": "BackgroundColor3",
+            "code": "bar.BackgroundColor3 = if i == 2 then Color3.fromRGB(217, 217, 217) else (accentColor or Color3.fromRGB(217, 1"
+          },
+          {
+            "line": 1073,
+            "prop": "Font",
+            "code": "lbl.Font = Enum.Font.GothamBlack"
+          },
+          {
+            "line": 1285,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = if isCrit then Color3.fromRGB(217, 186, 68) else Color3.fromRGB(217, 210, 200)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/HudAndMenus.luau",
+        "outside_else_total": 3,
+        "outside_else_bg": 1,
+        "outside_else_text": 2,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 241,
+            "prop": "TextColor3",
+            "code": "TarosStyleSheet.tag(lbl, \"TarosTitle\"); if color then lbl.TextColor3 = clampMatteInk(color) end; return lbl"
+          },
+          {
+            "line": 405,
+            "prop": "BackgroundColor3",
+            "code": "modalBackdrop = Instance.new(\"Frame\"); modalBackdrop.Name = \"ModalBackdrop\"; modalBackdrop.Size = UDim2.fromSc"
+          },
+          {
+            "line": 475,
+            "prop": "TextColor3",
+            "code": "r.islandBanner.Text = txt; r.islandBanner.TextColor3 = clampMatteInk(isl.accentColor)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/ItemTooltipComponent.luau",
+        "outside_else_total": 2,
+        "outside_else_bg": 1,
+        "outside_else_text": 1,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 53,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = color"
+          },
+          {
+            "line": 87,
+            "prop": "BackgroundColor3",
+            "code": "card.BackgroundColor3 = Color3.fromRGB(36, 44, 58)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/UiBurstFx.luau",
+        "outside_else_total": 2,
+        "outside_else_bg": 2,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 77,
+            "prop": "BackgroundColor3",
+            "code": "chip.BackgroundColor3 = col"
+          },
+          {
+            "line": 177,
+            "prop": "BackgroundColor3",
+            "code": "slash.BackgroundColor3 = ivory"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/Tabs/InventoryBagTabUI.luau",
+        "outside_else_total": 1,
+        "outside_else_bg": 0,
+        "outside_else_text": 1,
+        "outside_else_font": 0,
+        "inside_else_total": 1,
+        "samples": [
+          {
+            "line": 166,
+            "prop": "TextColor3",
+            "code": "btn.TextColor3 = ctx.clampMatteInk(f.color)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/Tabs/MarketShopTabUI.luau",
+        "outside_else_total": 1,
+        "outside_else_bg": 0,
+        "outside_else_text": 1,
+        "outside_else_font": 0,
+        "inside_else_total": 2,
+        "samples": [
+          {
+            "line": 60,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = ctx.clampMatteInk(colorOverride)"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/Tabs/StatsTabUI.luau",
+        "outside_else_total": 1,
+        "outside_else_bg": 0,
+        "outside_else_text": 1,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": [
+          {
+            "line": 61,
+            "prop": "TextColor3",
+            "code": "lbl.TextColor3 = statCol"
+          }
+        ]
+      },
+      {
+        "file": "roblox/src/client/AnimationController.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/CombatRecapWidget.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 11,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/EasyGamepadUINavigator.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/GrappleController.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/Main.client.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/MarqueeSetPieceVfx.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/PbrMaterialInit.client.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/ProceduralIkHook.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/Tabs/AlliesAndTradeTabUI.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 3,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/Tabs/BoatDealerModalUI.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/Tabs/CodesAndSettingsTabUI.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/Tabs/JourneyMapTabUI.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 3,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/Tabs/PathwayRankTabUI.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/Tabs/TitlesTabUI.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 1,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/ThermalFpsGovernor.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/ViewportCraterStencil.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/WorldPulseWidget.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 8,
+        "samples": []
+      }
+    ],
+    "sample_leaks": [
+      {
+        "file": "roblox/src/client/ChatAndOverheadTitleController.luau",
+        "line": 122,
+        "prop": "BackgroundColor3",
+        "code": "pill.BackgroundColor3 = Color3.fromRGB(16, 18, 26)"
+      },
+      {
+        "file": "roblox/src/client/ChatAndOverheadTitleController.luau",
+        "line": 150,
+        "prop": "Font",
+        "code": "lbl.Font = Enum.Font.GothamBlack"
+      },
+      {
+        "file": "roblox/src/client/CooldownHUDController.luau",
+        "line": 168,
+        "prop": "BackgroundColor3",
+        "code": "wedge.BackgroundColor3 = MATTE_SWEEP_WEDGE"
+      },
+      {
+        "file": "roblox/src/client/CooldownHUDController.luau",
+        "line": 214,
+        "prop": "BackgroundColor3",
+        "code": "sweep.BackgroundColor3 = MATTE_SWEEP_BG"
+      },
+      {
+        "file": "roblox/src/client/EasyGamepadController.luau",
+        "line": 237,
+        "prop": "BackgroundColor3",
+        "code": "b.BackgroundColor3 = MATTE_BTN_BG"
+      },
+      {
+        "file": "roblox/src/client/EasyGamepadController.luau",
+        "line": 240,
+        "prop": "Font",
+        "code": "b.Font = Enum.Font.GothamBlack"
+      },
+      {
+        "file": "roblox/src/client/GamepadSmartAssist.luau",
+        "line": 65,
+        "prop": "BackgroundColor3",
+        "code": "plate.BackgroundColor3 = Color3.fromRGB(16, 18, 28)"
+      },
+      {
+        "file": "roblox/src/client/GamepadSmartAssist.luau",
+        "line": 75,
+        "prop": "Font",
+        "code": "lbl.Font = Enum.Font.GothamBlack"
+      },
+      {
+        "file": "roblox/src/client/HeldHerbPodController.client.luau",
+        "line": 81,
+        "prop": "TextColor3",
+        "code": "lbl.TextColor3 = color"
+      },
+      {
+        "file": "roblox/src/client/HeldHerbPodController.client.luau",
+        "line": 82,
+        "prop": "Font",
+        "code": "lbl.Font = font"
+      },
+      {
+        "file": "roblox/src/client/HudAndMenus.luau",
+        "line": 241,
+        "prop": "TextColor3",
+        "code": "TarosStyleSheet.tag(lbl, \"TarosTitle\"); if color then lbl.TextColor3 = clampMatteInk(color) end; return lbl"
+      },
+      {
+        "file": "roblox/src/client/HudAndMenus.luau",
+        "line": 405,
+        "prop": "BackgroundColor3",
+        "code": "modalBackdrop = Instance.new(\"Frame\"); modalBackdrop.Name = \"ModalBackdrop\"; modalBackdrop.Size = UDim2.fromSc"
+      },
+      {
+        "file": "roblox/src/client/ItemTooltipComponent.luau",
+        "line": 53,
+        "prop": "TextColor3",
+        "code": "lbl.TextColor3 = color"
+      },
+      {
+        "file": "roblox/src/client/ItemTooltipComponent.luau",
+        "line": 87,
+        "prop": "BackgroundColor3",
+        "code": "card.BackgroundColor3 = Color3.fromRGB(36, 44, 58)"
+      },
+      {
+        "file": "roblox/src/client/NavalTurretHUD.luau",
+        "line": 150,
+        "prop": "BackgroundColor3",
+        "code": "b.BackgroundColor3 = bg"
+      },
+      {
+        "file": "roblox/src/client/NavalTurretHUD.luau",
+        "line": 155,
+        "prop": "TextColor3",
+        "code": "b.TextColor3 = fg"
+      },
+      {
+        "file": "roblox/src/client/QuestAndApothecaryUI.luau",
+        "line": 75,
+        "prop": "TextColor3",
+        "code": "lbl.TextColor3 = clampMatteInk(color)"
+      },
+      {
+        "file": "roblox/src/client/QuestAndApothecaryUI.luau",
+        "line": 92,
+        "prop": "BackgroundColor3",
+        "code": "btn.BackgroundColor3 = clampMatteInk(bg)"
+      },
+      {
+        "file": "roblox/src/client/SocialAndCodexUI.luau",
+        "line": 60,
+        "prop": "TextColor3",
+        "code": "lbl.TextColor3 = col"
+      },
+      {
+        "file": "roblox/src/client/SocialAndCodexUI.luau",
+        "line": 71,
+        "prop": "BackgroundColor3",
+        "code": "btn.BackgroundColor3 = bg"
+      },
+      {
+        "file": "roblox/src/client/StarterSeaMapBoardController.client.luau",
+        "line": 480,
+        "prop": "BackgroundColor3",
+        "code": "pill.BackgroundColor3 = Color3.fromRGB(26, 22, 18)"
+      },
+      {
+        "file": "roblox/src/client/StarterSeaMapBoardController.client.luau",
+        "line": 502,
+        "prop": "Font",
+        "code": "bLbl.Font = Enum.Font.GothamBold"
+      },
+      {
+        "file": "roblox/src/client/Tabs/HotbarAndBarsUI.luau",
+        "line": 108,
+        "prop": "TextColor3",
+        "code": "toastLabel.TextColor3 = if color then ctx.clampMatteInk(color) else Color3.fromRGB(214, 186, 92)"
+      },
+      {
+        "file": "roblox/src/client/Tabs/HotbarAndBarsUI.luau",
+        "line": 133,
+        "prop": "BackgroundColor3",
+        "code": "aimBtn.BackgroundColor3 = if crosshairEnabled then Color3.fromRGB(40, 96, 54) else Color3.fromRGB(28, 48, 34)"
+      },
+      {
+        "file": "roblox/src/client/Tabs/InventoryBagTabUI.luau",
+        "line": 166,
+        "prop": "TextColor3",
+        "code": "btn.TextColor3 = ctx.clampMatteInk(f.color)"
+      },
+      {
+        "file": "roblox/src/client/Tabs/MarketShopTabUI.luau",
+        "line": 60,
+        "prop": "TextColor3",
+        "code": "lbl.TextColor3 = ctx.clampMatteInk(colorOverride)"
+      },
+      {
+        "file": "roblox/src/client/Tabs/StatsTabUI.luau",
+        "line": 61,
+        "prop": "TextColor3",
+        "code": "lbl.TextColor3 = statCol"
+      },
+      {
+        "file": "roblox/src/client/UiBurstFx.luau",
+        "line": 77,
+        "prop": "BackgroundColor3",
+        "code": "chip.BackgroundColor3 = col"
+      },
+      {
+        "file": "roblox/src/client/UiBurstFx.luau",
+        "line": 177,
+        "prop": "BackgroundColor3",
+        "code": "slash.BackgroundColor3 = ivory"
+      },
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "line": 508,
+        "prop": "BackgroundColor3",
+        "code": "bar.BackgroundColor3 = if idx == 2 then Color3.fromRGB(217, 212, 198) else Color3.fromRGB(217, 186, 92)"
+      },
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "line": 537,
+        "prop": "BackgroundColor3",
+        "code": "bar.BackgroundColor3 = if i == 2 then Color3.fromRGB(217, 217, 217) else (accentColor or Color3.fromRGB(217, 1"
+      }
+    ]
+  },
+  "hdr_glow_audit": {
+    "category_counts": {
+      "PointLight_Spot_Surface": 47,
+      "LightEmission": 10,
+      "EmissiveStrength": 2,
+      "BloomEffect": 19,
+      "ColorCorrectionEffect": 15,
+      "SunRaysEffect": 3,
+      "Highlight": 6,
+      "Exposure_EnvScale": 10
+    },
+    "risky_glow_items": [
+      {
+        "kind": "LightEmission>0",
+        "file": "roblox/src/client/QuestAndApothecaryUI.luau",
+        "line": 156,
+        "value": 0.2,
+        "code": "beam.LightEmission = 0.20"
+      },
+      {
+        "kind": "LightEmission>0",
+        "file": "roblox/src/server/BeastRigBuilder.luau",
+        "line": 1088,
+        "value": 0.22,
+        "code": "ember.LightEmission = 0.22"
+      },
+      {
+        "kind": "LightEmission>0",
+        "file": "roblox/src/server/BeastRigBuilder.luau",
+        "line": 1253,
+        "value": 0.22,
+        "code": "emitter.LightEmission = 0.22"
+      },
+      {
+        "kind": "LightEmission>0",
+        "file": "roblox/src/server/BeastRigBuilder.luau",
+        "line": 1401,
+        "value": 0.22,
+        "code": "motes.LightEmission = 0.22"
+      },
+      {
+        "kind": "LightEmission>0",
+        "file": "roblox/src/server/BeastRigBuilder.luau",
+        "line": 1423,
+        "value": 0.22,
+        "code": "tr.LightEmission = 0.22"
+      },
+      {
+        "kind": "LightEmission>0",
+        "file": "roblox/src/server/NpcRigBuilder.luau",
+        "line": 1143,
+        "value": 0.22,
+        "code": "trail.LightEmission = 0.22"
+      },
+      {
+        "kind": "Brightness>1.0",
+        "file": "roblox/src/server/WildHerbTreeService.luau",
+        "line": 112,
+        "value": 1.15,
+        "code": "light.Brightness = 1.15"
+      },
+      {
+        "kind": "LightEmission>0",
+        "file": "roblox/src/server/WildHerbTreeService.luau",
+        "line": 133,
+        "value": 0.25,
+        "code": "motes.LightEmission = 0.25"
+      },
+      {
+        "kind": "Brightness>1.0",
+        "file": "roblox/src/shared/ProceduralShipBuilder.luau",
+        "line": 705,
+        "value": 1.05,
+        "code": "cLight.Brightness = 1.05"
+      }
+    ],
+    "project_json_lighting": {
+      "default.project.json": {
+        "Ambient": [
+          0.16,
+          0.14,
+          0.22
+        ],
+        "OutdoorAmbient": [
+          0.28,
+          0.26,
+          0.36
+        ],
+        "Brightness": 1.65,
+        "ClockTime": 14.5,
+        "ExposureCompensation": -0.1,
+        "EnvironmentSpecularScale": 0.3,
+        "EnvironmentDiffuseScale": 0.6,
+        "FogEnd": 18000,
+        "GlobalShadows": true,
+        "Technology": "Future"
+      },
+      "dev.project.json": {
+        "Ambient": [
+          0.16,
+          0.14,
+          0.22
+        ],
+        "OutdoorAmbient": [
+          0.28,
+          0.26,
+          0.36
+        ],
+        "Brightness": 1.65,
+        "ClockTime": 14.5,
+        "ExposureCompensation": -0.1,
+        "EnvironmentSpecularScale": 0.3,
+        "EnvironmentDiffuseScale": 0.6,
+        "FogEnd": 18000,
+        "GlobalShadows": true,
+        "Technology": "Future"
+      },
+      "sea1.project.json": {
+        "Ambient": [
+          0.16,
+          0.14,
+          0.22
+        ],
+        "OutdoorAmbient": [
+          0.28,
+          0.26,
+          0.36
+        ],
+        "Brightness": 1.65,
+        "ClockTime": 14.5,
+        "ExposureCompensation": -0.1,
+        "EnvironmentSpecularScale": 0.3,
+        "EnvironmentDiffuseScale": 0.6,
+        "FogEnd": 18000,
+        "GlobalShadows": true,
+        "Technology": "Future"
+      },
+      "sea2.project.json": {
+        "Ambient": [
+          0.16,
+          0.14,
+          0.22
+        ],
+        "OutdoorAmbient": [
+          0.28,
+          0.26,
+          0.36
+        ],
+        "Brightness": 1.65,
+        "ClockTime": 14.5,
+        "ExposureCompensation": -0.1,
+        "EnvironmentSpecularScale": 0.3,
+        "EnvironmentDiffuseScale": 0.6,
+        "FogEnd": 18000,
+        "GlobalShadows": true,
+        "Technology": "Future"
+      },
+      "sea3.project.json": {
+        "Ambient": [
+          0.16,
+          0.14,
+          0.22
+        ],
+        "OutdoorAmbient": [
+          0.28,
+          0.26,
+          0.36
+        ],
+        "Brightness": 1.65,
+        "ClockTime": 14.5,
+        "ExposureCompensation": -0.1,
+        "EnvironmentSpecularScale": 0.3,
+        "EnvironmentDiffuseScale": 0.6,
+        "FogEnd": 18000,
+        "GlobalShadows": true,
+        "Technology": "Future"
+      }
+    },
+    "bloom_config": [
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "line": 434,
+        "code": "if child:IsA(\"BloomEffect\") or child:IsA(\"SunRaysEffect\") or (child:IsA(\"ColorCorrectionEffect\") and child.Name ~= \"Taro"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 76,
+        "code": "local keptBloom: BloomEffect? = nil"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 79,
+        "code": "if child:IsA(\"BloomEffect\") then"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 80,
+        "code": "if child.Name == \"TarosBloom\" and not keptBloom then"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 134,
+        "code": "local bloom = Lighting:FindFirstChild(\"TarosBloom\") :: BloomEffect?"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 136,
+        "code": "bloom = Instance.new(\"BloomEffect\")"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 137,
+        "code": "bloom.Name = \"TarosBloom\""
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 141,
+        "code": "bloom.Threshold = 2.40"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 142,
+        "code": "bloom.Intensity = 0.18"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 143,
+        "code": "bloom.Size = 16"
+      },
+      {
+        "file": "roblox/src/server/WorldBuilder.luau",
+        "line": 539,
+        "code": "local keptBloom: BloomEffect? = nil"
+      },
+      {
+        "file": "roblox/src/server/WorldBuilder.luau",
+        "line": 542,
+        "code": "if child:IsA(\"BloomEffect\") then"
+      }
+    ],
+    "color_correction": [
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "line": 434,
+        "code": "if child:IsA(\"BloomEffect\") or child:IsA(\"SunRaysEffect\") or (child:IsA(\"ColorCorrectionEffect\") and child.Name ~= \"Taro"
+      },
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "line": 441,
+        "code": "local impactCC = Lighting:FindFirstChild(\"TarosImpactCC\") :: ColorCorrectionEffect?"
+      },
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "line": 443,
+        "code": "local cc = Instance.new(\"ColorCorrectionEffect\")"
+      },
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "line": 444,
+        "code": "cc.Name = \"TarosImpactCC\""
+      },
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "line": 459,
+        "code": "impactCC.Brightness = 0.06"
+      },
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "line": 464,
+        "code": "impactCC.Brightness = 0.02"
+      },
+      {
+        "file": "roblox/src/client/VfxController.luau",
+        "line": 467,
+        "code": "impactCC.Brightness = 0"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 68,
+        "code": "TarosLunarCC = true,"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 69,
+        "code": "TarosImpactCC = true,"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 94,
+        "code": "elseif child:IsA(\"ColorCorrectionEffect\") then"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 153,
+        "code": "local lunarCC = Lighting:FindFirstChild(\"TarosLunarCC\") :: ColorCorrectionEffect?"
+      },
+      {
+        "file": "roblox/src/server/PhenomenaClockService.luau",
+        "line": 155,
+        "code": "lunarCC = Instance.new(\"ColorCorrectionEffect\")"
+      }
+    ],
+    "emissive_strength": [
+      {
+        "file": "roblox/src/client/PbrMaterialInit.client.luau",
+        "line": 235,
+        "code": "cloneAny.EmissiveStrength = 0"
+      },
+      {
+        "file": "roblox/src/shared/PbrPalette.luau",
+        "line": 235,
+        "code": "saAny.EmissiveStrength = 0"
+      }
+    ]
+  },
+  "gamepad_ias_audit": {
+    "vm_runtime": {
+      "contexts": [
+        {
+          "action_count": 2,
+          "default_enabled": true,
+          "name": "CoreHudInputContext",
+          "priority": 1000,
+          "sink": false
+        },
+        {
+          "action_count": 12,
+          "default_enabled": true,
+          "name": "CoreCombatInputContext",
+          "priority": 2000,
+          "sink": false
+        },
+        {
+          "action_count": 6,
+          "default_enabled": false,
+          "name": "SkillPaletteContext",
+          "priority": 2200,
+          "sink": true
+        },
+        {
+          "action_count": 5,
+          "default_enabled": false,
+          "name": "MenuInputContext",
+          "priority": 3000,
+          "sink": true
+        },
+        {
+          "action_count": 0,
+          "default_enabled": false,
+          "name": "StasisInputContext",
+          "priority": 5000,
+          "sink": true
+        }
+      ],
+      "l2_enabled_on_hold": true,
+      "l2_sink_drops_skills_live": false,
+      "mixed_bindings": 0,
+      "nested_contexts": 0,
+      "ps_glyph_switch_works": true,
+      "reserved_bound": []
+    },
+    "connection_leak_scan": {
+      "roblox/src/client/EasyGamepadController.luau": {
+        "total_connect_calls": 7,
+        "untracked_connects": 0,
+        "samples": []
+      },
+      "roblox/src/client/EasyGamepadUINavigator.luau": {
+        "total_connect_calls": 2,
+        "untracked_connects": 1,
+        "samples": [
+          {
+            "line": 300,
+            "code": "UserInputService.InputChanged:Connect(function(input: InputObject)"
+          }
+        ]
+      },
+      "roblox/src/client/GamepadSmartAssist.luau": {
+        "total_connect_calls": 1,
+        "untracked_connects": 0,
+        "samples": []
+      },
+      "roblox/src/client/NavalTurretHUD.luau": {
+        "total_connect_calls": 19,
+        "untracked_connects": 15,
+        "samples": [
+          {
+            "line": 473,
+            "code": "fireAct.Pressed:Connect(function()"
+          },
+          {
+            "line": 491,
+            "code": "ammoAct.Pressed:Connect(cycleAmmo)"
+          },
+          {
+            "line": 507,
+            "code": "repAct.Pressed:Connect(requestRepair)"
+          },
+          {
+            "line": 523,
+            "code": "slipAct.Pressed:Connect(requestPhaseSlip)"
+          },
+          {
+            "line": 531,
+            "code": "cruiseAct.Pressed:Connect(toggleCruise)"
+          },
+          {
+            "line": 539,
+            "code": "portAct.Pressed:Connect(firePortSalvo)"
+          }
+        ]
+      }
+    }
+  },
+  "ui_stress_summary": {
+    "w6_untouched": {
+      "rc": 0,
+      "passed": 667,
+      "failed": 0,
+      "avg_score": 9.5,
+      "surface_count": 28,
+      "surfaces": [
+        {
+          "status": "PASS",
+          "id": "T01",
+          "name": "Core 4-Slot Hotbar & Status Bars",
+          "score": 9.5,
+          "checks_passed": 9,
+          "checks_total": 9
+        },
+        {
+          "status": "PASS",
+          "id": "T02",
+          "name": "Mobile Skill Stack, Crosshair, Thumb Arc, Haki Pills & Zoan",
+          "score": 9.5,
+          "checks_passed": 17,
+          "checks_total": 17
+        },
+        {
+          "status": "PASS",
+          "id": "T03",
+          "name": "Left-Side Collapsible Menu Drawer & Currency/Quest Tracker",
+          "score": 9.5,
+          "checks_passed": 4,
+          "checks_total": 4
+        },
+        {
+          "status": "PASS",
+          "id": "T04",
+          "name": "Stats Tab (9 pts/lv)",
+          "score": 9.5,
+          "checks_passed": 1,
+          "checks_total": 1
+        },
+        {
+          "status": "PASS",
+          "id": "T05",
+          "name": "Items / Bag & ItemTooltipComponent",
+          "score": 9.5,
+          "checks_passed": 95,
+          "checks_total": 95
+        },
+        {
+          "status": "PASS",
+          "id": "T06",
+          "name": "Pathway Ranks & Elixir Ledger (Rank 9->1)",
+          "score": 9.5,
+          "checks_passed": 14,
+          "checks_total": 14
+        },
+        {
+          "status": "PASS",
+          "id": "T07",
+          "name": "Titles Tab (158 Titles Vault)",
+          "score": 9.5,
+          "checks_passed": 9,
+          "checks_total": 9
+        },
+        {
+          "status": "PASS",
+          "id": "T08",
+          "name": "Shop / Herb Trader / Black Market / Races & Relics",
+          "score": 9.5,
+          "checks_passed": 10,
+          "checks_total": 10
+        },
+        {
+          "status": "PASS",
+          "id": "T09",
+          "name": "Party / Mutual Allies & Safe-Zone Trading Table",
+          "score": 9.5,
+          "checks_passed": 3,
+          "checks_total": 3
+        },
+        {
+          "status": "PASS",
+          "id": "T10",
+          "name": "Codes Tab (Promo Redemption)",
+          "score": 9.5,
+          "checks_passed": 1,
+          "checks_total": 1
+        },
+        {
+          "status": "PASS",
+          "id": "T11",
+          "name": "JourneyMap Tab (21-Island Chart & Sea 2 Gate)",
+          "score": 9.5,
+          "checks_passed": 4,
+          "checks_total": 4
+        },
+        {
+          "status": "PASS",
+          "id": "T12",
+          "name": "Settings Tab (UI Scale 75-125%, Theme, Fast Mode)",
+          "score": 9.5,
+          "checks_passed": 9,
+          "checks_total": 9
+        },
+        {
+          "status": "PASS",
+          "id": "T13",
+          "name": "Quest Giver Dialog (63-Island Atlas)",
+          "score": 9.5,
+          "checks_passed": 2,
+          "checks_total": 2
+        },
+        {
+          "status": "PASS",
+          "id": "T14",
+          "name": "#2 Sanctum & Apothecary Cauldron UI",
+          "score": 9.5,
+          "checks_passed": 12,
+          "checks_total": 12
+        },
+        {
+          "status": "PASS",
+          "id": "T15",
+          "name": "Naval Boat Dealer Showroom (14 Vessels)",
+          "score": 9.5,
+          "checks_passed": 3,
+          "checks_total": 3
+        },
+        {
+          "status": "PASS",
+          "id": "T16",
+          "name": "NavalTurretHUD (InputContext 2500 & Aiming Arc)",
+          "score": 9.5,
+          "checks_passed": 19,
+          "checks_total": 19
+        },
+        {
+          "status": "PASS",
+          "id": "T17",
+          "name": "Secret Order / Aura Bounty / #0 Dummy Modal",
+          "score": 9.5,
+          "checks_passed": 3,
+          "checks_total": 3
+        },
+        {
+          "status": "PASS",
+          "id": "T18",
+          "name": "8-Tab Discovery Codex Modal",
+          "score": 9.5,
+          "checks_passed": 3,
+          "checks_total": 3
+        },
+        {
+          "status": "PASS",
+          "id": "T19",
+          "name": "Overhead Titles & TitleUnlockBanner UI",
+          "score": 9.5,
+          "checks_passed": 5,
+          "checks_total": 5
+        },
+        {
+          "status": "PASS",
+          "id": "T20",
+          "name": "TarosStyleSheet Live Theme Switching (2 Themes)",
+          "score": 9.5,
+          "checks_passed": 2,
+          "checks_total": 2
+        },
+        {
+          "status": "PASS",
+          "id": "T21",
+          "name": "CooldownHUDController Dual-Wedge Radial Sweeps",
+          "score": 9.5,
+          "checks_passed": 1,
+          "checks_total": 1
+        },
+        {
+          "status": "PASS",
+          "id": "T22",
+          "name": "StarterSeaMapBoardController (LOD & Summary Strip)",
+          "score": 9.5,
+          "checks_passed": 12,
+          "checks_total": 12
+        },
+        {
+          "status": "PASS",
+          "id": "T23",
+          "name": "WorldPulseWidget (4h Stock / Weather / Flashpoint)",
+          "score": 9.5,
+          "checks_passed": 2,
+          "checks_total": 2
+        },
+        {
+          "status": "PASS",
+          "id": "T24",
+          "name": "CombatRecapWidget (4.0s Post-Death Breakdown Pill)",
+          "score": 9.5,
+          "checks_passed": 2,
+          "checks_total": 2
+        },
+        {
+          "status": "PASS",
+          "id": "T25",
+          "name": "SparringRingChallengeAndDuelHUD (0 Aura / Safe Zone)",
+          "score": 9.5,
+          "checks_passed": 53,
+          "checks_total": 53
+        },
+        {
+          "status": "PASS",
+          "id": "T26",
+          "name": "BuildPresetsQuickSwapStrip (3-Slot Safe-Zone Presets)",
+          "score": 9.5,
+          "checks_passed": 90,
+          "checks_total": 90
+        },
+        {
+          "status": "PASS",
+          "id": "T27",
+          "name": "HarborCargoAndRiddleScrollHUD (Integrity & Dig Hint)",
+          "score": 9.5,
+          "checks_passed": 30,
+          "checks_total": 30
+        },
+        {
+          "status": "PASS",
+          "id": "T28",
+          "name": "MoveAwakeningTrialAndHeldPodPrompt (Live Pod & Trials)",
+          "score": 9.5,
+          "checks_passed": 10,
+          "checks_total": 10
+        }
+      ]
+    },
+    "adversarial_s4": {
+      "accessories_loaded": 60,
+      "combat_recap_blocked": 0,
+      "combat_recap_overflows": 0,
+      "combat_recap_tagged": 19,
+      "herbs_loaded": 113,
+      "matrix_results": [
+        {
+          "modal_w": 680,
+          "ok": true,
+          "pills_under_32px": 0,
+          "surface": "T06_PathwayRankTabUI",
+          "text_overflows": 0,
+          "ui_scale": 0.75,
+          "viewport": "1920x1080"
+        },
+        {
+          "modal_w": 680,
+          "ok": true,
+          "pills_under_32px": 0,
+          "surface": "T06_PathwayRankTabUI",
+          "text_overflows": 0,
+          "ui_scale": 1,
+          "viewport": "1920x1080"
+        },
+        {
+          "modal_w": 680,
+          "ok": true,
+          "pills_under_32px": 0,
+          "surface": "T06_PathwayRankTabUI",
+          "text_overflows": 0,
+          "ui_scale": 1.25,
+          "viewport": "1920x1080"
+        },
+        {
+          "modal_w": 680,
+          "ok": true,
+          "pills_under_32px": 0,
+          "surface": "T06_PathwayRankTabUI",
+          "text_overflows": 0,
+          "ui_scale": 0.75,
+          "viewport": "1024x768"
+        },
+        {
+          "modal_w": 680,
+          "ok": true,
+          "pills_under_32px": 0,
+          "surface": "T06_PathwayRankTabUI",
+          "text_overflows": 0,
+          "ui_scale": 1,
+          "viewport": "1024x768"
+        },
+        {
+          "modal_w": 680,
+          "ok": true,
+          "pills_under_32px": 0,
+          "surface": "T06_PathwayRankTabUI",
+          "text_overflows": 0,
+          "ui_scale": 1.25,
+          "viewport": "1024x768"
+        },
+        {
+          "modal_w": 655,
+          "ok": true,
+          "pills_under_32px": 0,
+          "surface": "T06_PathwayRankTabUI",
+          "text_overflows": 0,
+          "ui_scale": 0.75,
+          "viewport": "800x360"
+        },
+        {
+          "modal_w": 655,
+          "ok": true,
+          "pills_under_32px": 0,
+          "surface": "T06_PathwayRankTabUI",
+          "text_overflows": 0,
+          "ui_scale": 1,
+          "viewport": "800x360"
+        },
+        {
+          "modal_w": 655,
+          "ok": true,
+          "pills_under_32px": 0,
+          "surface": "T06_PathwayRankTabUI",
+          "text_overflows": 0,
+          "ui_scale": 1.25,
+          "viewport": "800x360"
+        }
+      ],
+      "matrix_runs": 9,
+      "overflow_hits": 0,
+      "t06_blocked": 0,
+      "t06_tagged": 31,
+      "tagged_inline_override_hits": 0,
+      "titles_loaded": 158,
+      "world_pulse_overflows": 0
+    },
+    "s4_vm_checks": [
+      {
+        "detail": "cues=64",
+        "group": "audio",
+        "id": "cue_count_64",
+        "ok": true
+      },
+      {
+        "detail": "vocal_hits=0",
+        "group": "audio",
+        "id": "zero_vocal_cues",
+        "ok": true
+      },
+      {
+        "detail": "unique=9/64 cues (85.9% reuse ratio)",
+        "group": "audio",
+        "id": "unique_id_diversity",
+        "ok": false
+      },
+      {
+        "detail": "nested=0",
+        "group": "gamepad",
+        "id": "flat_sibling_inputcontexts",
+        "ok": true
+      },
+      {
+        "detail": "mixed=0",
+        "group": "gamepad",
+        "id": "isolated_inputbindings",
+        "ok": true
+      },
+      {
+        "detail": "reserved=0",
+        "group": "gamepad",
+        "id": "no_reserved_start_select",
+        "ok": true
+      },
+      {
+        "detail": "m1_fired=3",
+        "group": "gamepad",
+        "id": "hold_r2_auto_combo",
+        "ok": true
+      },
+      {
+        "detail": "fired=V",
+        "group": "gamepad",
+        "id": "hold_l2_diamond_mock_gp_false",
+        "ok": true
+      },
+      {
+        "detail": "palSink=true fired_with_gameProcessed_true=1",
+        "group": "gamepad",
+        "id": "hold_l2_diamond_live_ias_sink",
+        "ok": true
+      },
+      {
+        "detail": "Diamond_V.Text=[Cross] V\\nAwakened F.",
+        "group": "gamepad",
+        "id": "ps_glyph_auto_switch",
+        "ok": true
+      },
+      {
+        "detail": "0.0->1.0->0.5->0.0",
+        "group": "gamepad",
+        "id": "l3_cruise_cycle",
+        "ok": true
+      },
+      {
+        "detail": "bow=Bow port=Port stbd=Starboard",
+        "group": "gamepad",
+        "id": "camera_smart_broadside",
+        "ok": true
+      },
+      {
+        "detail": "focused_pin_btn=true",
+        "group": "gamepad",
+        "id": "seamap_1press_default_focus",
+        "ok": true
+      },
+      {
+        "detail": "onTrade=true offAfter=true disableCalls=3",
+        "group": "gamepad",
+        "id": "virtual_cursor_disable_on_close",
+        "ok": true
+      },
+      {
+        "detail": "ok=true overflows=0 err=",
+        "group": "ui_stress",
+        "id": "world_pulse_init_and_overflow",
+        "ok": true
+      },
+      {
+        "detail": "tagged=19 inline_override_blocked=0 overflows=0",
+        "group": "ui_stress",
+        "id": "combat_recap_style_sheet_live_switch",
+        "ok": true
+      },
+      {
+        "detail": "theme=HighContrastPvP rules=35",
+        "group": "ui_stress",
+        "id": "stylesheet_rule_mutation",
+        "ok": true
+      },
+      {
+        "detail": "smallest_rank_pill_w=-1.0px",
+        "group": "ui_stress",
+        "id": "t06_rank_pills_800x360",
+        "ok": true
+      },
+      {
+        "detail": "tagged=31 inline_override_blocked=0",
+        "group": "ui_stress",
+        "id": "t06_stylesheet_purity",
+        "ok": true
+      }
+    ]
+  },
+  "toolchain_reality": {
+    "rokit_toml_pins": {
+      "rojo": "rojo-rbx/rojo@7.8.1",
+      "luau-lsp": "JohnnyMorganz/luau-lsp@1.71.0",
+      "selene": "Kampfkarren/selene@0.33.0",
+      "stylua": "JohnnyMorganz/StyLua@2.7.0",
+      "lune": "lune-org/lune@0.11.2",
+      "wally": "UpliftGames/wally@0.3.2",
+      "wally-package-types": "JohnnyMorganz/wally-package-types@1.7.0",
+      "asphalt": "jackTabsCode/asphalt@2.0.2",
+      "rbxoc": "Gareji-AI/rbxoc@0.8.0",
+      "jest-roblox-cli": "christopher-buss/jest-roblox-cli@0.3.0",
+      "bedrock": "christopher-buss/bedrock@0.2.0"
+    },
+    "rokit_pin_count": 11,
+    "installed_binaries": {
+      "luau": "/tmp/luau_bin/luau",
+      "luau-compile": "/tmp/luau_bin/luau-compile",
+      "luau-analyze": "/tmp/luau_bin/luau-analyze"
+    },
+    "missing_binaries": [
+      "rokit",
+      "rojo",
+      "luau-lsp",
+      "selene",
+      "stylua",
+      "lune",
+      "wally",
+      "wally-package-types",
+      "asphalt",
+      "rbxoc",
+      "rocale-cli",
+      "jest-roblox-cli",
+      "bedrock"
+    ],
+    "globalTypes_d_luau_present": false,
+    "globalTypes_d_luau_paths": []
+  },
+  "cleanroom_and_skilltree": {
+    "ip_cleanroom": {
+      "returncode": 0,
+      "passed": 20,
+      "failed": 0,
+      "output_tail": [
+        "  [PASS] Preserved token present: 'Tarots'",
+        "  [PASS] Preserved token present: 'Aura'",
+        "  [PASS] Preserved token present: 'Shinmei Fruit'",
+        "  [PASS] Preserved token present: 'DevFruit_Shinmei'",
+        "--- Tonal & Trademark Sanity Review (113 Spirit Herbs + 158 Titles) ---",
+        "  [PASS] SpiritHerbRegistry.ALL count == 113 (got 113)",
+        "  [PASS] TitleRegistry.LIST count == 158 (got 158)",
+        "  [PASS] Zero empty Spirit Herb or Title display names",
+        "  [PASS] Zero duplicate Spirit Herb IDs or display names",
+        "  [PASS] Zero duplicate Title IDs, numbers, or display names",
+        "  [PASS] Zero accidental copyrighted/trademarked terms in 113 Herbs & 158 Titles",
+        "  [PASS] Zero anime X-X reduplications in 113 Herbs & 158 Titles",
+        "  [PASS] Readable name lengths across all 271 names (max herb=40 / base=28, max title=41)",
+        "  [PASS] LegacyIdMigrationService headless Luau migration & idempotency",
+        "=== IP CLEAN-ROOM SUMMARY: 20 PASSED, 0 FAILED ==="
+      ]
+    },
+    "skill_tree_scan": {
+      "regex": "skill[\\s_-]*tree|PathwayTree",
+      "raw_hit_count": 11,
+      "guardrail_lines_excluded_count": 8,
+      "non_guardrail_hit_count": 3,
+      "non_guardrail_hits": [
+        "roblox/ROBLOX_FEATURES_LIST.md:21: | Skill-Tree / `PathwayTree` Grep Count | `0` non-guardrail hits (`8` raw hits are all inside `sandbox_runtime_audit.py`",
+        "roblox/ROBLOX_FEATURES_LIST.md:22: | IP Clean-Room Audit (`ip_cleanroom_audit.py`) | `20 / 20` passed (`0` failed; `113` Spirit Herbs + `158` Titles verifi",
+        "roblox/ROBLOX_FEATURES_LIST.md:181: | `D10-08` IP Clean-Room Audit & Zero-Skill-Tree Compliance | `tests/ip_cleanroom_audit.py`, `tests/sandbox_runtime_audi"
+      ],
+      "guardrail_lines_excluded": [
+        "roblox/tests/sandbox_runtime_audit.py:1130: # 4d-bis. Zero skill-tree / PathwayTree references across all .luau and .md files under roblox/",
+        "roblox/tests/sandbox_runtime_audit.py:1131: skill_tree_rx = re.compile(r\"\\bskill[\\s_-]*tree\\b|PathwayTree\", re.IGNORECASE)",
+        "roblox/tests/sandbox_runtime_audit.py:1132: skill_tree_hits: List[str] = []",
+        "roblox/tests/sandbox_runtime_audit.py:1141: if skill_tree_rx.search(line):",
+        "roblox/tests/sandbox_runtime_audit.py:1142: skill_tree_hits.append(f\"{candidate.relative_to(REPO_ROOT)}:{idx}: {line.strip()}\")",
+        "roblox/tests/sandbox_runtime_audit.py:1144: \"Zero skill-tree / PathwayTree references across roblox/**/*.{luau,md}\",",
+        "roblox/tests/sandbox_runtime_audit.py:1145: len(skill_tree_hits) == 0,",
+        "roblox/tests/sandbox_runtime_audit.py:1146: \"0 hits\" if not skill_tree_hits else f\"{len(skill_tree_hits)} hits: \" + \"; \".join(skill_tree_hits[:8]),"
+      ]
+    }
+  },
+  "ocale_status": {
+    "live_status": "SKIPPED (NO_CREDENTIALS)",
+    "env_files_found": [],
+    "dry_run_rc": 0,
+    "dry_run": {
+      "status": "dry_run",
+      "target": "staging",
+      "credentials_configured": false,
+      "missing": [
+        "RBXOC_API_KEY (or ROBLOX_API_KEY)",
+        "STAGING_UNIVERSE_ID",
+        "STAGING_PLACE_ID"
+      ],
+      "env_files_scanned": [],
+      "delegated_cli": null,
+      "request": {
+        "method": "POST",
+        "url": "https://apis.roblox.com/cloud/v2/universes/{universe_id}/places/{place_id}/luau-execution-session-tasks",
+        "headers": {
+          "x-api-key": "<REDACTED:RBXOC_API_KEY>",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "script": "<contents of headless_datastore_fault_sim.luau (21429 bytes)>",
+          "timeout": "300s"
+        },
+        "timeout_sec": 300,
+        "max_script_bytes": 4194304,
+        "script_bytes": 21429
+      }
+    }
+  },
+  "summary": {
+    "total_features": 10,
+    "SIMULATED_PASS": 4,
+    "SIMULATED_FAIL": 3,
+    "PARTIAL_STUB": 1,
+    "MOCK_ONLY_LIMIT": 1,
+    "MISSING": 1,
+    "findings_by_severity": {
+      "FATAL": 0,
+      "HIGH": 4,
+      "MED": 3,
+      "LOW": 1
+    },
+    "total_findings": 8
+  },
+  "features": [
+    {
+      "id": "S4-F01",
+      "name": "W6 Live UI/UX Audit (T01-T28 SafeInsets, Touch Targets, Collisions)",
+      "files": [
+        "roblox/tests/sandbox/w6_ui_ux_audit.luau",
+        "roblox/src/client/HudAndMenus.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 667,
+      "assertions_total": 667,
+      "note": "28/28 surfaces avg 9.5/10 (mock layout engine)"
+    },
+    {
+      "id": "S4-F02",
+      "name": "Adversarial Multi-Viewport Overflow & Extremes (T06, WorldPulse, CombatRecap)",
+      "files": [
+        "roblox/src/client/Tabs/PathwayRankTabUI.luau",
+        "roblox/src/client/WorldPulseWidget.luau",
+        "roblox/src/client/CombatRecapWidget.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 5,
+      "assertions_total": 5,
+      "note": "9 viewport\u00d7UIScale cells; smallest T06 pill=Nonepx; CombatRecap inline-blocked=0/19"
+    },
+    {
+      "id": "S4-F03",
+      "name": "TarosStyleSheet Inline Style Purity (roblox/src/client/)",
+      "files": [
+        "roblox/src/client/TarosStyleSheet.luau"
+      ],
+      "status": "SIMULATED_FAIL",
+      "assertions_passed": 17,
+      "assertions_total": 34,
+      "note": "130 inline writes outside else-fallbacks (47 inside else-fallbacks)"
+    },
+    {
+      "id": "S4-F04",
+      "name": "Easy Gamepad / Controller IAS & Naval Helm",
+      "files": [
+        "roblox/src/client/EasyGamepadController.luau",
+        "roblox/src/client/EasyGamepadUINavigator.luau",
+        "roblox/src/client/GamepadSmartAssist.luau",
+        "roblox/src/shared/GamepadComfortConfig.luau",
+        "roblox/src/shared/TarosInputRegistry.luau",
+        "roblox/src/client/NavalTurretHUD.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 11,
+      "assertions_total": 11,
+      "note": "Flat contexts ok, 0 mixed bindings, 0 reserved Start/Select; Hold-L2 live IAS Sink drops skills=False; PS glyph switch=True"
+    },
+    {
+      "id": "S4-F05",
+      "name": "AudioCatalog Non-Vocal Foley & Asset Diversity",
+      "files": [
+        "roblox/src/shared/AudioCatalog.luau",
+        "roblox/src/client/VfxController.luau"
+      ],
+      "status": "SIMULATED_FAIL",
+      "assertions_passed": 2,
+      "assertions_total": 3,
+      "note": "9 unique IDs across 64 cues; 0 vocal cues; 0 Instance.new('Sound') in src/"
+    },
+    {
+      "id": "S4-F06",
+      "name": "HDR / Glow / Neon Blowout & Future Lighting Guardrails",
+      "files": [
+        "roblox/default.project.json",
+        "roblox/src/server/WorldBuilder.luau",
+        "roblox/src/shared/PbrPalette.luau"
+      ],
+      "status": "PARTIAL_STUB",
+      "assertions_passed": 3,
+      "assertions_total": 4,
+      "note": "0 Neon in src/, Bloom Threshold=2.40, Exposure=-0.10; 9 residual LightEmission/Brightness/Highlight risks (unverified in live Studio)"
+    },
+    {
+      "id": "S4-F07",
+      "name": "Codebase Architecture, Cycles, Unreliable Remotes & Boot Watchdog",
+      "files": [
+        "roblox/src/shared/Remotes.luau",
+        "roblox/src/replicatedFirst/BootScreen.client.luau",
+        "roblox/src/client/ViewportCraterStencil.luau",
+        "roblox/src/server/ParallelWorkerPool.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 5,
+      "assertions_total": 5,
+      "note": "146 src files/73733 LOC; 11 god-files >1200 LOC; 0 cycles; 49 reliable / 4 unreliable; PreloadAsync timeout=4.5s"
+    },
+    {
+      "id": "S4-F08",
+      "name": "Static Toolchain (rokit.toml, Linters, LSP, Rojo)",
+      "files": [
+        "roblox/rokit.toml"
+      ],
+      "status": "MISSING",
+      "assertions_passed": 3,
+      "assertions_total": 16,
+      "note": "0/11 rokit pins installed; globalTypes.d.luau=False"
+    },
+    {
+      "id": "S4-F09",
+      "name": "IP Clean-Room Audit & Zero-Skill-Tree Compliance",
+      "files": [
+        "roblox/tests/ip_cleanroom_audit.py"
+      ],
+      "status": "SIMULATED_FAIL",
+      "assertions_passed": 20,
+      "assertions_total": 21,
+      "note": "IP cleanroom 20/20; skill-tree non-guardrail hits=3"
+    },
+    {
+      "id": "S4-F10",
+      "name": "Open Cloud Luau Execution (OCALE) Staging Soak",
+      "files": [
+        "roblox/scripts/headless_ocale_soak.py"
+      ],
+      "status": "MOCK_ONLY_LIMIT",
+      "assertions_passed": 1,
+      "assertions_total": 1,
+      "note": "SKIPPED (NO_CREDENTIALS)"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "HIGH",
+      "file_line": "roblox/src/shared/AudioCatalog.luau:45-55,99-344",
+      "repro": "Count unique rbxassetid:// URIs across all 64 CueDefs in AudioCatalog.luau and VfxController.luau",
+      "actual": "9 unique uploaded audio IDs reused across 64 cues (103 layer refs; 85.9% pitch/EQ reuse). VfxController.luau reuses the exact same 9/9 IDs. Only 1 extra ID exists repo-wide (rbxassetid://9114488953 in StarterSeaMapBoardController.client.luau:129).",
+      "expected": "Distinct uploaded foley recordings per sound family (footsteps, artillery, chimes, parchment, blade clashes, herbs) so the game sounds AAA rather than 9 pitch-shifted samples.",
+      "impact": "Players quickly hear repetitive metallic/boom/whoosh samples across footsteps, clockwork, cannon blasts, UI ticks, and Spirit Herb casts."
+    },
+    {
+      "severity": "HIGH",
+      "file_line": "roblox/src/client/ (multiple files; top: StarterSeaMapBoardController.client.luau=31, NavalTurretHUD.luau=15, HotbarAndBarsUI.luau=14, EasyGamepadController.luau=12, CooldownHUDController.luau=9)",
+      "repro": "Scan all roblox/src/client/**/*.luau for .BackgroundColor3 =, .TextColor3 =, .Font = outside `else` fallback blocks",
+      "actual": "130 inline style writes outside `else` fallback blocks across 17/34 client files (bg=57, text=51, font=22); plus 47 inside `else` fallback blocks.",
+      "expected": "Near-zero inline BackgroundColor3/TextColor3/Font writes outside `else` fallbacks so TarosStyleSheet.applyTheme('HighContrastPvP') re-skins every open UI surface live.",
+      "impact": "Switching between VictorianTarotGold and HighContrastPvP leaves inline-styled panels, buttons, tooltips, and gamepad overlays stuck on hardcoded colors."
+    },
+    {
+      "severity": "HIGH",
+      "file_line": "roblox/rokit.toml:4-15",
+      "repro": "Check PATH and /tmp/luau_bin/ for every tool pinned in rokit.toml plus globalTypes.d.luau and rocale-cli",
+      "actual": "0/11 rokit.toml binaries installed in this environment (missing: rokit, rojo, luau-lsp, selene, stylua, lune, wally, wally-package-types, asphalt, rbxoc, rocale-cli, jest-roblox-cli, bedrock; globalTypes.d.luau present: False). Only /tmp/luau_bin/{luau,luau-compile,luau-analyze,luau-ast} exist.",
+      "expected": "rojo, luau-lsp, globalTypes.d.luau, selene, stylua, lune, asphalt, rbxoc, jest-roblox-cli, bedrock installed for real .rbxl builds, strict typechecking, linting, and formatting gates.",
+      "impact": "Zero Selene/StyLua lint verification, zero luau-lsp Roblox API typechecking, zero compiled .rbxl place builds \u2014 all tests run against hand-written Luau mocks."
+    },
+    {
+      "severity": "MED",
+      "file_line": "roblox/scripts/headless_ocale_soak.py",
+      "repro": "Run `python3 roblox/scripts/headless_ocale_soak.py --dry-run` and check .env / environment variables",
+      "actual": "SKIPPED (NO_CREDENTIALS) \u2014 missing RBXOC_API_KEY, STAGING_UNIVERSE_ID, STAGING_PLACE_ID. No .env files present.",
+      "expected": "At least one live staging Open Cloud Luau Execution soak verifying DataStore, StreamingEnabled, IAS, and Lighting in real Roblox cloud engine.",
+      "impact": "Zero live Roblox engine execution proof; runtime issues like IAS Sink ordering or Future Lighting HDR blowout can only be caught on live Studio/OCALE."
+    },
+    {
+      "severity": "MED",
+      "file_line": "roblox/src/client/VfxController.luau:1",
+      "repro": "Measure exact LOC of all .luau files under roblox/src/ and roblox/dev_tools/",
+      "actual": "11 god-files exceed 1,200 LOC: VfxController.luau (2026 LOC), PlayerDataService.luau (1830 LOC), Main.client.luau (1821 LOC), BoatService.luau (1653 LOC), BeastRigBuilder.luau (1620 LOC), EnemyAIServer.luau (1535 LOC), HeadlessPoseSolver.luau (1411 LOC), CombatService.luau (1293 LOC), MarqueeSetPieceService.luau (1287 LOC), NpcRigBuilder.luau (1270 LOC), StarterSeaMapBoardController.client.luau (1248 LOC).",
+      "expected": "Focused modules < 800-1,000 LOC for maintainability and reviewability.",
+      "impact": "High cognitive load, merge conflict risk, and harder targeted bug fixing in core files (Main, VfxController, PlayerDataService, CombatService, BoatService, EnemyAIServer, HotbarAndBarsUI, BeastRigBuilder)."
+    },
+    {
+      "severity": "MED",
+      "file_line": "roblox/src/client/QuestAndApothecaryUI.luau:156",
+      "repro": "Scan roblox/src/ for ParticleEmitter.LightEmission > 0, PointLight/Gui.Brightness > 1.0, Highlight.FillTransparency < 0.85",
+      "actual": "9 residual HDR/glow risk lines: 7 LightEmission>0 (e.g. 0.22-0.25), 2 Brightness>1.0 (e.g. PointLight 1.05-1.15), 0 Highlight.FillTransparency<0.85. Also PbrPalette.luau:21 comment still says '(Brightness=2.4)' while default.project.json/WorldBuilder set Brightness=1.65; TarosImpactCC flashes Brightness=0.06 (VfxController.luau:459).",
+      "expected": "All LightEmission capped/verified against Future Lighting + Bloom(Intensity=0.18, Threshold=2.40) and live Studio screenshots; stale PBR comment synced.",
+      "impact": "Bloom is well-capped (Threshold=2.40, Exposure=-0.10, ZERO Neon in src/), so catastrophic blowout is mitigated, but additive stacked LightEmission particles + 1.15 Brightness PointLights remain unverified in live Future Lighting."
+    },
+    {
+      "severity": "LOW",
+      "file_line": "roblox/src/client/EasyGamepadController.luau:804-811",
+      "repro": "Audit :Connect() calls in EasyGamepadController, EasyGamepadUINavigator, GamepadSmartAssist, NavalTurretHUD",
+      "actual": "16 untracked :Connect() calls across the 4 gamepad/helm client modules (not stored for Disconnect in destroy()).",
+      "expected": "Store RBXScriptConnection handles and disconnect cleanly in destroy() to prevent double-binding on hot-reload/re-init.",
+      "impact": "Low risk in normal single-lifetime LocalScript sessions, but potential duplicate event firing if re-initialized."
+    },
+    {
+      "severity": "HIGH",
+      "file_line": "roblox/ROBLOX_FEATURES_LIST.md",
+      "repro": "rg -n -i 'skill[\\s_-]*tree|PathwayTree' roblox/ across .luau, .py, .md",
+      "actual": "3 non-guardrail hit(s) found.",
+      "expected": "0 skill-tree / PathwayTree references.",
+      "impact": "Violates Zero-Skill-Tree architectural rule."
+    }
+  ]
+}

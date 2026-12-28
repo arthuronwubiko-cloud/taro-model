@@ -390,11 +390,16 @@ local function executeAtomicSwap(trade: TradeSession)
 		phase = "prepare",
 	})
 
-	-- Atomic synchronous swap under per-player lock
+	-- Atomic synchronous swap under per-player lock with compensating rollback on DataStore failure
 	local bagA = sesA.profile.herbStorageBag or {}
 	local bagB = sesB.profile.herbStorageBag or {}
 	sesA.profile.herbStorageBag = bagA
 	sesB.profile.herbStorageBag = bagB
+
+	local prevBagA = table.clone(bagA)
+	local prevBagB = table.clone(bagB)
+	local prevTradeIdA = sesA.profile.lastTradeId
+	local prevTradeIdB = sesB.profile.lastTradeId
 
 	for _, hid in ipairs(trade.offerA) do
 		local c = bagA[hid] or 0
@@ -416,15 +421,93 @@ local function executeAtomicSwap(trade: TradeSession)
 	sesA.dirty = true
 	sesB.dirty = true
 
-	-- Unlock Title #069 ("Honest Merchant")
+	local function trySaveTrader(plr: Player): (boolean, string?)
+		if typeof(playerDataServiceRef.savePlayer) ~= "function" then
+			return true, nil
+		end
+		local callOk, saveOk, saveErr = pcall(playerDataServiceRef.savePlayer, plr, false)
+		if not callOk then
+			return false, tostring(saveOk)
+		end
+		if saveOk == false then
+			return false, tostring(saveErr or "save_failed")
+		end
+		return true, nil
+	end
+
+	-- Immediate persisted save on both traders with compensating rollback on failure
+	local okA, errA = trySaveTrader(pA)
+	if not okA then
+		sesA.profile.herbStorageBag = prevBagA
+		sesB.profile.herbStorageBag = prevBagB
+		sesA.profile.lastTradeId = prevTradeIdA
+		sesB.profile.lastTradeId = prevTradeIdB
+		sesA.dirty = true
+		sesB.dirty = true
+		warn("[TradingService] Trade rollback (Trader A save failed):", sharedTradeId, errA)
+		recordTradeAudit({
+			tradeId = sharedTradeId,
+			timestamp = os.time(),
+			userA = pA.UserId,
+			userB = pB.UserId,
+			offerA = table.clone(trade.offerA),
+			offerB = table.clone(trade.offerB),
+			valueA = valA,
+			valueB = valB,
+			phase = "rollback",
+		})
+		swapBusyByPlayer[pA] = nil
+		swapBusyByPlayer[pB] = nil
+		if pA.Parent then
+			playerDataServiceRef.syncClient(pA)
+		end
+		if pB.Parent then
+			playerDataServiceRef.syncClient(pB)
+		end
+		clearTrade(trade, "Trade rolled back: DataStore save failed; all items restored.")
+		return
+	end
+
+	local okB, errB = trySaveTrader(pB)
+	if not okB then
+		-- Compensating rollback on both in-memory profiles and re-save Trader A to eliminate DataStore duplication
+		sesA.profile.herbStorageBag = prevBagA
+		sesB.profile.herbStorageBag = prevBagB
+		sesA.profile.lastTradeId = prevTradeIdA
+		sesB.profile.lastTradeId = prevTradeIdB
+		sesA.dirty = true
+		sesB.dirty = true
+		local rbOkA, rbErrA = trySaveTrader(pA)
+		if not rbOkA then
+			warn("[TradingService] Critical: Trader A rollback re-save failed:", sharedTradeId, rbErrA)
+		end
+		warn("[TradingService] Trade rollback (Trader B save failed):", sharedTradeId, errB)
+		recordTradeAudit({
+			tradeId = sharedTradeId,
+			timestamp = os.time(),
+			userA = pA.UserId,
+			userB = pB.UserId,
+			offerA = table.clone(trade.offerA),
+			offerB = table.clone(trade.offerB),
+			valueA = valA,
+			valueB = valB,
+			phase = "rollback",
+		})
+		swapBusyByPlayer[pA] = nil
+		swapBusyByPlayer[pB] = nil
+		if pA.Parent then
+			playerDataServiceRef.syncClient(pA)
+		end
+		if pB.Parent then
+			playerDataServiceRef.syncClient(pB)
+		end
+		clearTrade(trade, "Trade rolled back: partner DataStore save failed; all items restored.")
+		return
+	end
+
+	-- Unlock Title #069 ("Honest Merchant") only after both saves commit
 	TitleService.unlock(pA, sesA.profile :: any, "t069")
 	TitleService.unlock(pB, sesB.profile :: any, "t069")
-
-	-- Immediate persisted save on both traders with shared tradeId
-	if typeof(playerDataServiceRef.savePlayer) == "function" then
-		pcall(playerDataServiceRef.savePlayer, pA, false)
-		pcall(playerDataServiceRef.savePlayer, pB, false)
-	end
 
 	recordTradeAudit({
 		tradeId = sharedTradeId,

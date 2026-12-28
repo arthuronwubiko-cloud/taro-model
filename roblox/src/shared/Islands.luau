@@ -366,6 +366,14 @@ Islands.PHENOMENA = {
 	},
 }
 
+Islands.ISLAND_SIZE_MULTIPLIER = 5
+for _, isl in ipairs(Islands.LIST) do
+	isl.radius = isl.radius * Islands.ISLAND_SIZE_MULTIPLIER
+end
+for _, ph in ipairs(Islands.PHENOMENA) do
+	ph.radius = ph.radius * Islands.ISLAND_SIZE_MULTIPLIER
+end
+
 function Islands.getDockPosition(isl: IslandDef): Vector3
 	local toCenter = Vector3.new(-isl.center.X, 0, -isl.center.Z)
 	local dir = if toCenter.Magnitude > 1 then toCenter.Unit else Vector3.new(0, 0, -1)

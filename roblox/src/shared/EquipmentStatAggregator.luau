@@ -250,9 +250,9 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			gunDmg += ef.gunDmg or 0
 			weaponDmg += ef.weaponDmg or 0
 			grappleDmg += ef.grappleDmg or 0
-			herbDmg += ef.herbDmg or 0
+			herbDmg += (ef.herbDmg or 0) + (ef.fruitDmg or 0)
 			pathwayDmg += ef.pathwayDmg or 0
-			rawCdr += ef.cdr or 0
+			rawCdr += (ef.cdr or 0) + (ef.pathwayCdr or 0) + (ef.raceCdr or 0)
 			rawDr += ef.drDelta or 0
 			if ctx.lowHp and (ef.lowHpDrDelta or 0) > 0 then
 				rawDr += ef.lowHpDrDelta
@@ -269,7 +269,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 				lifestealPct += ef.nightLifestealBonus
 			end
 			reflectPct += ef.reflectPct or 0
-			postureMaxMult += ef.postureMaxMult or 0
+			postureMaxMult += (ef.postureMaxMult or 0) + (ef.poiseBonus or 0)
 			postureChipPct += (ef.postureChipBonus or 0) * 100
 			dashCdDelta += ef.dashCdDelta or 0
 			flashStepCdDelta += ef.flashStepCdDelta or 0
@@ -282,6 +282,67 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			fogBlurResist += ef.fogBlurResist or 0
 			if ef.suppressionResistMult and ef.suppressionResistMult > 0 then
 				suppressionResistMult *= ef.suppressionResistMult
+			end
+			-- Additional Boss Accessory combat & utility modifiers
+			if (ef.projectileSpeed or 0) ~= 0 then
+				speedDelta += math.clamp((ef.projectileSpeed :: number) * 0.15, -0.05, 0.05)
+			end
+			if (ef.aoeRadiusMult or 0) ~= 0 then
+				dmgDelta += math.clamp((ef.aoeRadiusMult :: number) * 0.20, 0, 0.04)
+			end
+			if (ef.auraPierce or 0) ~= 0 then
+				postureChipPct += math.clamp((ef.auraPierce :: number) * 40, 0, 10)
+			end
+			if (ef.finisherDmg or 0) ~= 0 then
+				dmgDelta += math.clamp((ef.finisherDmg :: number) * 0.35, 0, 0.06)
+			end
+			if (ef.counterDmg or 0) ~= 0 then
+				reflectPct += math.clamp((ef.counterDmg :: number) * 0.25, 0, 0.05)
+			end
+			if (ef.executeDmg or 0) ~= 0 then
+				dmgDelta += math.clamp((ef.executeDmg :: number) * 0.30, 0, 0.05)
+			end
+			if (ef.ailmentDmg or 0) ~= 0 then
+				dmgDelta += math.clamp((ef.ailmentDmg :: number) * 0.25, 0, 0.04)
+			end
+			if (ef.critDmgBonus or 0) ~= 0 then
+				dmgDelta += math.clamp((ef.critDmgBonus :: number) * 0.25, 0, 0.05)
+			end
+			if (ef.dashIframeBonus or 0) ~= 0 then
+				dashCdDelta -= math.clamp((ef.dashIframeBonus :: number) * 0.5, 0, 0.2)
+			end
+			if (ef.dashDistance or 0) ~= 0 then
+				speedDelta += math.clamp((ef.dashDistance :: number) * 0.25, 0, 0.05)
+			end
+			if (ef.jumpLift or 0) ~= 0 then
+				speedDelta += math.clamp((ef.jumpLift :: number) * 0.20, 0, 0.04)
+			end
+			if (ef.dotResist or 0) ~= 0 then
+				rawDr += math.clamp((ef.dotResist :: number) * 0.15, 0, 0.04)
+			end
+			if (ef.frostResist or 0) ~= 0 then
+				rawDr += math.clamp((ef.frostResist :: number) * 0.15, 0, 0.04)
+			end
+			if (ef.knockbackResist or 0) ~= 0 then
+				postureMaxMult += math.clamp((ef.knockbackResist :: number) * 0.35, 0, 0.10)
+			end
+			if (ef.parryWindowBonus or 0) ~= 0 then
+				postureTakenMult *= math.clamp(1.0 - (ef.parryWindowBonus :: number) * 0.3, 0.85, 1.0)
+			end
+			if (ef.parryStaggerBonus or 0) ~= 0 then
+				postureChipPct += math.clamp((ef.parryStaggerBonus :: number) * 20, 0, 8)
+			end
+			if (ef.grappleRange or 0) ~= 0 then
+				grappleDmg += math.clamp((ef.grappleRange :: number) * 0.25, 0, 0.06)
+			end
+			if (ef.pathwayMasteryMult or 0) ~= 0 then
+				tuningBonusPct += math.clamp((ef.pathwayMasteryMult :: number) * 0.25, 0, 0.08)
+			end
+			if (ef.blindResist or 0) ~= 0 then
+				fogBlurResist += math.clamp(ef.blindResist :: number, 0, 0.35)
+			end
+			if (ef.hitStunRecovery or 0) ~= 0 then
+				suppressionResistMult *= math.clamp(1.0 - (ef.hitStunRecovery :: number) * 0.5, 0.75, 1.0)
 			end
 		else
 			local legacyAcc = AccessoriesAndPassives.getAccessory(accId)

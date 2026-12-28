@@ -563,8 +563,8 @@ local function handleFeatureAction(player: Player, payload: any)
 				xp_catalyst = { name = "Astrolabe Chronicle", verits = 85000, tarots = 0, xp = 25000 },
 				mastery_scroll = { name = "Savant's Practice Scroll", verits = 0, tarots = 200, mastery = 30 },
 				stat_tome = { name = "Scholar's Refund Tome", verits = 0, tarots = 350, refundStats = true },
-				relic_truth_monocle = { name = "Truth Monocle Shard (0-08)", verits = 0, tarots = 350, relicId = "relic_truth_monocle" },
-				relic_scribe_quill = { name = "Scribe Quill Replica (0-05)", verits = 0, tarots = 350, relicId = "relic_scribe_quill" },
+				relic_blasphemy_monocle = { name = "Blasphemy Monocle Shard (0-08)", verits = 0, tarots = 350, relicId = "relic_blasphemy_monocle" },
+				relic_prophecy_quill = { name = "Prophecy Quill Replica (0-05)", verits = 0, tarots = 350, relicId = "relic_prophecy_quill" },
 			}
 			local item = catalog[payload.itemId]
 			if not item then pds.notify(player, "Unknown Floating Market item.", Color3.fromRGB(217, 128, 128)) return end
@@ -591,9 +591,8 @@ local function handleFeatureAction(player: Player, payload: any)
 				local seaId = session.profile.currentSeaId or 1
 				local newMas = MasteryConfig.clampMasteryForSea((session.profile.masteryArchive[mKey] or 1) + item.mastery, seaId)
 				session.profile.masteryArchive[mKey] = newMas
-				if string.sub(mKey, 1, 8) == "pathway:" and session.profile.activePathwayId then
-					session.profile.pathwayRank = PathwayRegistry.getRankFromMastery(newMas, session.profile.demigodUnlocked == true, seaId)
-				end
+				-- Mandatory Rank Tonic Gate: NEVER auto-promote pathwayRank on mastery alone!
+				-- Players must brew/drink their next Rank Potion at Alchemist Reid.
 			end
 			if item.refundStats then
 				local fresh, pts = deps.StatService.refundAll(session.profile.level, session.profile.stats)

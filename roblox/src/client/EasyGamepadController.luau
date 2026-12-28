@@ -91,6 +91,7 @@ local bufferedCounterKey: string? = nil
 local bufferedCounterUntil = 0
 local heldSkillKeys: { [string]: boolean } = {}
 local renderConn: RBXScriptConnection? = nil
+local trackedConns: { RBXScriptConnection } = {}
 
 local MATTE_BG = Color3.fromRGB(16, 18, 28)
 local MATTE_BTN_BG = Color3.fromRGB(26, 30, 44)
@@ -109,6 +110,24 @@ local DIAMOND_KEY_TO_BTN = {
 	G = "ButtonR2",
 }
 
+local DIAMOND_KEY_TO_KEYCODE: { [string]: Enum.KeyCode } = {
+	Z = Enum.KeyCode.ButtonX,
+	X = Enum.KeyCode.ButtonY,
+	C = Enum.KeyCode.ButtonB,
+	V = Enum.KeyCode.ButtonA,
+	F = Enum.KeyCode.ButtonR1,
+	G = Enum.KeyCode.ButtonR2,
+}
+
+local SKILL_ACTION_BY_KEY: { [string]: string } = {
+	Z = "SkillZ",
+	X = "SkillX",
+	C = "SkillC",
+	V = "SkillV",
+	F = "SkillF",
+	G = "SkillG",
+}
+
 local DIAMOND_BTN_TO_KEY: { [Enum.KeyCode]: GamepadComfortConfig.SkillSlotKey } = {
 	[Enum.KeyCode.ButtonX] = "Z",
 	[Enum.KeyCode.ButtonY] = "X",
@@ -117,6 +136,17 @@ local DIAMOND_BTN_TO_KEY: { [Enum.KeyCode]: GamepadComfortConfig.SkillSlotKey } 
 	[Enum.KeyCode.ButtonR1] = "F",
 	[Enum.KeyCode.ButtonR2] = "G",
 }
+
+local function resolveButtonGlyph(key: string, fallbackLabel: string): string
+	local kc = DIAMOND_KEY_TO_KEYCODE[key]
+	if kc then
+		local _imgUri, displayTxt = TarosInputRegistry.getPromptIconOrText(kc, fallbackLabel)
+		if typeof(displayTxt) == "string" and displayTxt ~= "" then
+			return displayTxt
+		end
+	end
+	return fallbackLabel
+end
 
 local DIAMOND_POSITIONS: { [string]: UDim2 } = {
 	X = UDim2.fromOffset(82, 6),    -- Top (Y / Triangle)
@@ -290,7 +320,8 @@ local function buildGui()
 	table.clear(diamondBtns)
 	for _, spec in ipairs(GamepadComfortConfig.DIAMOND_ORDER) do
 		local pos = DIAMOND_POSITIONS[spec.key] or UDim2.fromOffset(82, 62)
-		local btn = buildSkillButton(df, "Diamond_" .. spec.key, spec.key, spec.label, pos, UDim2.fromOffset(60, 44))
+		local glyph = resolveButtonGlyph(spec.key, spec.label)
+		local btn = buildSkillButton(df, "Diamond_" .. spec.key, spec.key, glyph, pos, UDim2.fromOffset(60, 44))
 		diamondBtns[spec.key] = btn
 	end
 
@@ -327,7 +358,8 @@ local function buildGui()
 	table.clear(radialBtns)
 	for _, key in ipairs(GamepadComfortConfig.RADIAL_SLICES) do
 		local pos = RADIAL_POSITIONS[key] or UDim2.fromOffset(88, 6)
-		local glyph = string.gsub(DIAMOND_KEY_TO_BTN[key] or key, "Button", "")
+		local fallbackGlyph = string.gsub(DIAMOND_KEY_TO_BTN[key] or key, "Button", "")
+		local glyph = resolveButtonGlyph(key, fallbackGlyph)
 		local btn = buildSkillButton(rf, "Radial_" .. key, key, glyph, pos, UDim2.fromOffset(60, 44))
 		radialBtns[key] = btn
 	end
@@ -380,18 +412,19 @@ function EasyGamepadController.updateSkillLabels()
 			local isLocked = info ~= nil and info.locked == true
 			local isCounter = counterActive and bufferedCounterKey == spec.key
 			local isSelected = highlightSlice == spec.key
+			local glyph = resolveButtonGlyph(spec.key, spec.label)
 			local shortName = if info and typeof(info.name) == "string" and info.name ~= "" then info.name else spec.key
 			if #shortName > 11 then
 				shortName = string.sub(shortName, 1, 10) .. "."
 			end
 			if isCounter then
-				btn.Text = string.format("[%s] %s\nCOUNTER", spec.label, spec.key)
+				btn.Text = string.format("[%s] %s\nCOUNTER", glyph, spec.key)
 				btn.BackgroundColor3 = Color3.fromRGB(24, 68, 88)
 			elseif isLocked then
-				btn.Text = string.format("[%s] %s\nLOCKED", spec.label, spec.key)
+				btn.Text = string.format("[%s] %s\nLOCKED", glyph, spec.key)
 				btn.BackgroundColor3 = MATTE_LOCKED_BG
 			else
-				btn.Text = string.format("[%s] %s\n%s", spec.label, spec.key, shortName)
+				btn.Text = string.format("[%s] %s\n%s", glyph, spec.key, shortName)
 				btn.BackgroundColor3 = if isSelected then Color3.fromRGB(58, 48, 22) else MATTE_BTN_BG
 			end
 			local st = btn:FindFirstChildOfClass("UIStroke")
@@ -517,7 +550,9 @@ function EasyGamepadController.onInputBegan(input: InputObject, gameProcessed: b
 		return
 	end
 
-	if gameProcessed then
+	local kc = input.KeyCode
+	local isL2PaletteButton = l2Held and (DIAMOND_BTN_TO_KEY[kc] ~= nil or (skillMode == "Radial" and kc == Enum.KeyCode.ButtonR2))
+	if gameProcessed and not isL2PaletteButton then
 		return
 	end
 
@@ -528,7 +563,6 @@ function EasyGamepadController.onInputBegan(input: InputObject, gameProcessed: b
 		return
 	end
 
-	local kc = input.KeyCode
 	-- Never touch reserved console system buttons
 	if kc == Enum.KeyCode.ButtonStart or kc == Enum.KeyCode.ButtonSelect then
 		return
@@ -547,9 +581,11 @@ function EasyGamepadController.onInputBegan(input: InputObject, gameProcessed: b
 		if skillMode == "Diamond" then
 			local skillKey = DIAMOND_BTN_TO_KEY[kc]
 			if skillKey then
-				heldSkillKeys[skillKey] = true
-				if opts.onSkillBegin then
-					opts.onSkillBegin(skillKey, getAimPos(320))
+				if not heldSkillKeys[skillKey] then
+					heldSkillKeys[skillKey] = true
+					if opts.onSkillBegin then
+						opts.onSkillBegin(skillKey, getAimPos(320))
+					end
 				end
 				return
 			end
@@ -787,6 +823,52 @@ function EasyGamepadController.step(_dt: number)
 	end
 end
 
+local function bindSkillPaletteActions()
+	for skillKey, actionName in pairs(SKILL_ACTION_BY_KEY) do
+		local action = TarosInputRegistry.getAction(actionName)
+		if action then
+			local actAny: any = action
+			pcall(function()
+				if actAny.Pressed then
+					local pConn = actAny.Pressed:Connect(function()
+						if not l2Held or isBlockedByState() or isModalOpen() then
+							return
+						end
+						if skillMode == "Diamond" then
+							if not heldSkillKeys[skillKey] then
+								heldSkillKeys[skillKey] = true
+								if opts.onSkillBegin then
+									opts.onSkillBegin(skillKey, getAimPos(320))
+								end
+							end
+						elseif skillMode == "Radial" and skillKey == "G" and activeRadialSlice then
+							fireSkillTap(activeRadialSlice)
+							activeRadialSlice = nil
+							refreshPaletteVisibility()
+						end
+					end)
+					if pConn then
+						table.insert(trackedConns, pConn)
+					end
+				end
+				if actAny.Released then
+					local rConn = actAny.Released:Connect(function()
+						if heldSkillKeys[skillKey] then
+							heldSkillKeys[skillKey] = false
+							if opts.onSkillEnd then
+								opts.onSkillEnd(skillKey, getAimPos(320))
+							end
+						end
+					end)
+					if rConn then
+						table.insert(trackedConns, rConn)
+					end
+				end
+			end)
+		end
+	end
+end
+
 function EasyGamepadController.init(initOpts: InitOptions?)
 	if initOpts then
 		opts = initOpts
@@ -797,18 +879,22 @@ function EasyGamepadController.init(initOpts: InitOptions?)
 	initialized = true
 	TarosInputRegistry.ensureContexts()
 	buildGui()
+	bindSkillPaletteActions()
 
 	-- Detect current PreferredInput immediately
 	setGamepadActive(TarosInputRegistry.isGamepadPreferred())
 	pcall(function()
-		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+		local prefConn = UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 			setGamepadActive(TarosInputRegistry.isGamepadPreferred())
 		end)
+		if prefConn then
+			table.insert(trackedConns, prefConn)
+		end
 	end)
 
-	UserInputService.InputBegan:Connect(EasyGamepadController.onInputBegan)
-	UserInputService.InputEnded:Connect(EasyGamepadController.onInputEnded)
-	UserInputService.InputChanged:Connect(EasyGamepadController.onInputChanged)
+	table.insert(trackedConns, UserInputService.InputBegan:Connect(EasyGamepadController.onInputBegan))
+	table.insert(trackedConns, UserInputService.InputEnded:Connect(EasyGamepadController.onInputEnded))
+	table.insert(trackedConns, UserInputService.InputChanged:Connect(EasyGamepadController.onInputChanged))
 
 	local sig = RunService.PreRender or RunService.RenderStepped
 	if sig then
@@ -823,6 +909,12 @@ function EasyGamepadController.destroy()
 		end)
 		renderConn = nil
 	end
+	for _, conn in ipairs(trackedConns) do
+		pcall(function()
+			conn:Disconnect()
+		end)
+	end
+	table.clear(trackedConns)
 	releaseL2()
 	initialized = false
 end

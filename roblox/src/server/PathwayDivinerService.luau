@@ -210,13 +210,14 @@ function PathwayDivinerService.handleAction(
 			end
 			profile.tarots -= 500
 			profile.demigodUnlocked = true
-			profile.pathwayRank = PathwayRegistry.getRankFromMastery(mastery, true, profile.currentSeaId or 1)
+			-- Mandatory Rank Tonic Gate: NEVER auto-promote pathwayRank on ritual alone;
+			-- player must brew/drink Rank 6->4 tonics via Alchemist Reid (PotionAlchemyService).
 			session.dirty = true
 			TelemetryService.logEconomy(player, "Sink", "Tarots", 500, profile.tarots, "Shop", "high_rank_ritual")
 			TitleService.unlock(player, profile :: any, "t032")
 			PlayerDataService.updateVisuals(player)
 			local seaCap = MasteryConfig.getMasteryCap(profile.currentSeaId or 2)
-			PlayerDataService.notify(player, string.format("HIGH-RANK RITUAL COMPLETE! (Sea cap Mas %d, Rank %d)", seaCap, profile.pathwayRank or 4), Color3.fromRGB(217, 186, 68))
+			PlayerDataService.notify(player, string.format("HIGH-RANK RITUAL COMPLETE! (Sea cap Mas %d — brew & drink your next Rank Tonic at Alchemist Reid!)", seaCap), Color3.fromRGB(217, 186, 68))
 			PlayerDataService.syncClient(player)
 
 		elseif action == "ErasePathway" then

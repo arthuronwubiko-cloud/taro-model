@@ -419,7 +419,19 @@ function MarqueeSetPieceService.getActiveInstancesForPlayer(userId: number): { A
 	return out
 end
 
-function MarqueeSetPieceService.clearPlayer(userId: number)
+local function disconnectPlayerLifecycle(userId: number)
+	local conns = playerConnections[userId]
+	if conns then
+		for _, c in ipairs(conns) do
+			pcall(function()
+				c:Disconnect()
+			end)
+		end
+		playerConnections[userId] = nil
+	end
+end
+
+function MarqueeSetPieceService.clearPlayer(userId: number, disconnectLifecycle: boolean?)
 	local owned = activeByOwner[userId]
 	if owned then
 		local ids: { string } = {}
@@ -435,14 +447,8 @@ function MarqueeSetPieceService.clearPlayer(userId: number)
 	temporalBuffers[userId] = nil
 	lastSampleAt[userId] = nil
 	ashShields[userId] = nil
-	local conns = playerConnections[userId]
-	if conns then
-		for _, c in ipairs(conns) do
-			pcall(function()
-				c:Disconnect()
-			end)
-		end
-		playerConnections[userId] = nil
+	if disconnectLifecycle == true then
+		disconnectPlayerLifecycle(userId)
 	end
 end
 
@@ -1238,17 +1244,27 @@ bindPlayerLifecycle = function(player: Player)
 		return
 	end
 	local conns: { RBXScriptConnection } = {}
-	local charConn = player.CharacterAdded:Connect(function(char: Model)
+	local function bindCharacter(char: Model)
 		local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5) :: Humanoid?
 		if hum then
-			local diedConn = hum.Died:Connect(function()
+			local diedConn: RBXScriptConnection? = nil
+			diedConn = hum.Died:Connect(function()
 				MarqueeSetPieceService.clearPlayer(uid)
+				if diedConn then
+					pcall(function()
+						diedConn:Disconnect()
+					end)
+				end
 			end)
-			table.insert(conns, diedConn)
+			table.insert(conns, diedConn :: RBXScriptConnection)
 		end
-	end)
+	end
+	local charConn = player.CharacterAdded:Connect(bindCharacter)
 	table.insert(conns, charConn)
 	playerConnections[uid] = conns
+	if player.Character then
+		task.spawn(bindCharacter, player.Character)
+	end
 end
 
 function MarqueeSetPieceService.init(serviceDeps: ServiceDeps?)
@@ -1261,7 +1277,7 @@ function MarqueeSetPieceService.init(serviceDeps: ServiceDeps?)
 	initialized = true
 	Players.PlayerAdded:Connect(bindPlayerLifecycle)
 	Players.PlayerRemoving:Connect(function(player: Player)
-		MarqueeSetPieceService.clearPlayer(player.UserId)
+		MarqueeSetPieceService.clearPlayer(player.UserId, true)
 	end)
 	for _, plr in ipairs(Players:GetPlayers()) do
 		bindPlayerLifecycle(plr)

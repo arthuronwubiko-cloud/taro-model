@@ -52,7 +52,7 @@ function IslandSpawnService.buildSeabedSkirt(parent: Instance, center: Vector3, 
 	local anchorPart: BasePart? = nil
 	for i, t in ipairs(tiers) do
 		local yCenter = seaY - depth * t.fracY
-		local diam = radius * 2 * t.radScale
+		local diam = math.min(2048, radius * 2 * t.radScale)
 		local slab = makeMatteSlab(
 			skirtModel,
 			"SkirtTier_" .. tostring(i),

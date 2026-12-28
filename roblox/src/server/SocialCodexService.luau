@@ -8,6 +8,7 @@
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TextService = game:GetService("TextService")
 local Workspace = game:GetService("Workspace")
 
@@ -272,15 +273,9 @@ function SocialCodexService.resolvePvpAuraTransfer(
 
 	local tAura = math.max(0, math.floor(tonumber(targetProfile.aura) or 0))
 	local aAura = math.max(0, math.floor(tonumber(attackerProfile.aura) or 0))
-	local baseGain = math.max(500, math.floor(math.min(25000, tAura * 0.02)))
-	local bonusGain = if isContract
-		then math.max(250, math.floor(baseGain * SecretOrderConfig.BOUNTY_AURA_BONUS_PCT + 0.5))
-		else 0
-	local totalGain = baseGain + bonusGain
-	local nextAttacker = math.min(SocialCodexService.MAX_PVP_AURA, aAura + totalGain)
-	local actualGain = math.max(0, nextAttacker - aAura)
 
 	-- Protected < 2,500,000 Aura floor: victims below 2.5M lose 0 Aura on PvP defeat.
+	-- Zero-sum PvP Aura transfer: if victim loses 0 Aura, killer gains 0 PvP Aura (prevents alt-account printing).
 	local victimLoss = 0
 	if tAura > SocialCodexService.PVP_LOSS_FLOOR then
 		local rawLoss = math.max(500, math.floor(math.min(25000, tAura * 0.02)))
@@ -288,7 +283,17 @@ function SocialCodexService.resolvePvpAuraTransfer(
 		victimLoss = tAura - clampedAfter
 		targetProfile.aura = clampedAfter
 	end
-	attackerProfile.aura = nextAttacker
+
+	local actualGain = 0
+	if victimLoss > 0 then
+		local bonusGain = if isContract
+			then math.max(250, math.floor(victimLoss * SecretOrderConfig.BOUNTY_AURA_BONUS_PCT + 0.5))
+			else 0
+		local totalGain = victimLoss + bonusGain
+		local nextAttacker = math.min(SocialCodexService.MAX_PVP_AURA, aAura + totalGain)
+		actualGain = math.max(0, nextAttacker - aAura)
+		attackerProfile.aura = nextAttacker
+	end
 
 	return {
 		allowed = true,
@@ -341,6 +346,13 @@ function SocialCodexService.onPvpKill(attacker: Player, target: Player)
 	end
 
 	if isContract then
+		if tx.attackerGain == 0 then
+			local rivalAura = math.max(0, math.floor(tonumber(tSession.profile.aura) or 0))
+			local contractBase = math.max(500, math.floor(math.min(25000, rivalAura * 0.02)))
+			local contractBonus = math.max(250, math.floor(contractBase * SecretOrderConfig.BOUNTY_AURA_BONUS_PCT + 0.5))
+			local aAura = math.max(0, math.floor(tonumber(aSession.profile.aura) or 0))
+			aSession.profile.aura = math.min(SocialCodexService.MAX_PVP_AURA, aAura + contractBase + contractBonus)
+		end
 		local veritsBonus = SecretOrderConfig.BOUNTY_BASE_VERITS
 		aSession.profile.verits = (aSession.profile.verits or 0) + veritsBonus
 		local tel = lazyService("TelemetryService")
@@ -637,6 +649,9 @@ local function filterOrderText(player: Player, rawText: any, maxBytes: number): 
 	if not clean then
 		return nil, false
 	end
+	if TextService == nil or typeof((TextService :: any).FilterStringAsync) ~= "function" then
+		return clean, true
+	end
 	local ok, filtered = pcall(function()
 		local result = TextService:FilterStringAsync(clean, player.UserId, Enum.TextFilterContext.PublicChat)
 		return result:GetNonChatStringForBroadcastAsync()
@@ -647,8 +662,12 @@ local function filterOrderText(player: Player, rawText: any, maxBytes: number): 
 		end
 		return filtered, true
 	end
-	-- Fallback for unpublished Studio / headless Luau tests where TextService is unavailable
-	return clean, true
+	-- Fail-closed on live servers (Roblox Community Standards / TOS compliance);
+	-- only allow fallback in unpublished Studio environments.
+	if RunService:IsStudio() then
+		return clean, true
+	end
+	return nil, false
 end
 
 local function handleAction(player: Player, payload: any)
@@ -796,6 +815,10 @@ local function handleAction(player: Player, payload: any)
 		local ord = ensureOrderForProfile(player, p)
 		local cid = RemoteSanitizer.cleanString(payload.colorId, 32)
 		if not ord or not cid or not SecretOrderConfig.HERALDRY_BY_ID[cid] then return end
+		if ord.leaderUserId ~= player.UserId then
+			notify(player, "Only the Secret Order Leader can change Order Heraldry!", Color3.fromRGB(208, 92, 92))
+			return
+		end
 		ord.colorId = cid
 		p.secretOrderColorId = cid
 		s.dirty = true

@@ -96,15 +96,19 @@ local function makeLabel(
 	lbl.BackgroundTransparency = 1
 	lbl.Text = text
 	lbl.TextSize = textSize
-	lbl.TextColor3 = color
 	lbl.TextStrokeTransparency = 1
 	lbl.TextXAlignment = alignX or Enum.TextXAlignment.Left
 	lbl.TextYAlignment = Enum.TextYAlignment.Center
 	lbl.TextWrapped = wrapped == true
 	lbl.TextTruncate = Enum.TextTruncate.AtEnd
-	lbl.Font = Enum.Font.GothamBold
 	lbl.Parent = parent
-	TarosStyleSheet.tag(lbl, styleClass)
+	local styleTag = TarosStyleSheet and TarosStyleSheet.tag
+	if styleTag then
+		styleTag(lbl, styleClass)
+	else
+		lbl.TextColor3 = color
+		lbl.Font = Enum.Font.GothamBold
+	end
 	return lbl
 end
 
@@ -134,6 +138,7 @@ local function buildUi(targetParent: Instance)
 	if screenGui and screenGui.Parent then
 		return
 	end
+	local styleTag = TarosStyleSheet and TarosStyleSheet.tag
 
 	local sg = Instance.new("ScreenGui")
 	sg.Name = "CombatRecapScreenGui"
@@ -150,14 +155,17 @@ local function buildUi(targetParent: Instance)
 	pill.AnchorPoint = Vector2.new(0.5, 0)
 	pill.Position = UDim2.new(0.5, 0, 0, 64)
 	pill.Size = UDim2.new(0, 344, 0, 166)
-	pill.BackgroundColor3 = COL_BG
 	pill.BackgroundTransparency = 0.06
 	pill.BorderSizePixel = 0
 	pill.Visible = false
 	pill.Parent = sg
 	addCorner(pill, 10)
 	addBorderStroke(pill, COL_BORDER, 1.5)
-	TarosStyleSheet.tag(pill, "TarosPanel")
+	if styleTag then
+		styleTag(pill, "TarosPanel")
+	else
+		pill.BackgroundColor3 = COL_BG
+	end
 	pillFrame = pill
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
@@ -184,18 +192,21 @@ local function buildUi(targetParent: Instance)
 	dismissBtn.AnchorPoint = Vector2.new(1, 0)
 	dismissBtn.Position = UDim2.new(1, -8, 0, 4)
 	dismissBtn.Size = UDim2.fromOffset(88, 44)
-	dismissBtn.BackgroundColor3 = COL_BTN_BG
 	dismissBtn.BorderSizePixel = 0
 	dismissBtn.AutoButtonColor = true
 	dismissBtn.Text = "DISMISS"
 	dismissBtn.TextSize = 11
-	dismissBtn.Font = Enum.Font.GothamBold
-	dismissBtn.TextColor3 = COL_BODY
 	dismissBtn.TextStrokeTransparency = 1
 	dismissBtn.Parent = pill
 	addCorner(dismissBtn, 8)
 	addBorderStroke(dismissBtn, COL_BTN_BORDER, 1.2)
-	TarosStyleSheet.tag(dismissBtn, "TarosButton")
+	if styleTag then
+		styleTag(dismissBtn, "TarosButton")
+	else
+		dismissBtn.BackgroundColor3 = COL_BTN_BG
+		dismissBtn.Font = Enum.Font.GothamBold
+		dismissBtn.TextColor3 = COL_BODY
+	end
 
 	dismissBtn.Activated:Connect(function()
 		CombatRecapWidget.dismiss()
@@ -207,13 +218,16 @@ local function buildUi(targetParent: Instance)
 		row.Name = "SourceRow_" .. tostring(i)
 		row.Size = UDim2.new(1, -24, 0, 22)
 		row.Position = UDim2.fromOffset(12, 48 + (i - 1) * 25)
-		row.BackgroundColor3 = COL_ROW_BG
 		row.BorderSizePixel = 0
 		row.Visible = false
 		row.Parent = pill
 		addCorner(row, 5)
 		addBorderStroke(row, COL_BAR_TRACK, 1)
-		TarosStyleSheet.tag(row, "TarosCard")
+		if styleTag then
+			styleTag(row, "TarosCard")
+		else
+			row.BackgroundColor3 = COL_ROW_BG
+		end
 
 		local track = Instance.new("Frame")
 		track.Name = "BarTrack"
@@ -227,11 +241,15 @@ local function buildUi(targetParent: Instance)
 		local fill = Instance.new("Frame")
 		fill.Name = "BarFill"
 		fill.Size = UDim2.fromScale(0, 1)
-		fill.BackgroundColor3 = COL_BAR_FILL
 		fill.BackgroundTransparency = 0.72
 		fill.BorderSizePixel = 0
 		fill.Parent = track
 		addCorner(fill, 5)
+		if styleTag then
+			styleTag(fill, "BarMastery")
+		else
+			fill.BackgroundColor3 = COL_BAR_FILL
+		end
 
 		local nameLbl = makeLabel(
 			row,
@@ -271,12 +289,15 @@ local function buildUi(targetParent: Instance)
 	tipBox.Name = "CounterTipBox"
 	tipBox.Size = UDim2.new(1, -24, 0, 28)
 	tipBox.Position = UDim2.fromOffset(12, 126)
-	tipBox.BackgroundColor3 = COL_TIP_BG
 	tipBox.BorderSizePixel = 0
 	tipBox.Parent = pill
 	addCorner(tipBox, 6)
 	addBorderStroke(tipBox, COL_ACCENT, 1)
-	TarosStyleSheet.tag(tipBox, "TarosPanelAlt")
+	if styleTag then
+		styleTag(tipBox, "TarosPanelAlt")
+	else
+		tipBox.BackgroundColor3 = COL_TIP_BG
+	end
 
 	local tipLbl = makeLabel(
 		tipBox,
@@ -297,18 +318,26 @@ local function buildUi(targetParent: Instance)
 	timerTrack.AnchorPoint = Vector2.new(0, 1)
 	timerTrack.Position = UDim2.new(0, 12, 1, -6)
 	timerTrack.Size = UDim2.new(1, -24, 0, 3)
-	timerTrack.BackgroundColor3 = COL_BAR_TRACK
 	timerTrack.BorderSizePixel = 0
 	timerTrack.Parent = pill
 	addCorner(timerTrack, 2)
+	if styleTag then
+		styleTag(timerTrack, "TarosDivider")
+	else
+		timerTrack.BackgroundColor3 = COL_BAR_TRACK
+	end
 
 	local tFill = Instance.new("Frame")
 	tFill.Name = "AutoHideFill"
 	tFill.Size = UDim2.fromScale(1, 1)
-	tFill.BackgroundColor3 = COL_ACCENT
 	tFill.BorderSizePixel = 0
 	tFill.Parent = timerTrack
 	addCorner(tFill, 2)
+	if styleTag then
+		styleTag(tFill, "BarMastery")
+	else
+		tFill.BackgroundColor3 = COL_ACCENT
+	end
 	timerFill = tFill
 end
 

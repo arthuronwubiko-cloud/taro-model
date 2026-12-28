@@ -464,7 +464,10 @@ local BY_SEA: { [number]: { AtlasIslandEntry } } = {
 	[3] = {},
 }
 
+IslandCoordinateAtlas.ISLAND_SIZE_MULTIPLIER = 5
+
 for _, entry in ipairs(ALL_ISLANDS) do
+	entry.radius = entry.radius * IslandCoordinateAtlas.ISLAND_SIZE_MULTIPLIER
 	BY_ID[entry.id] = entry
 	if not BY_SEA[entry.seaId] then
 		BY_SEA[entry.seaId] = {}

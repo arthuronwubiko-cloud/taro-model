@@ -97,6 +97,10 @@ local function addCorner(parent: GuiObject, radiusPx: number)
 	corner.Parent = parent
 end
 
+local function hasStyleSheet(): boolean
+	return TarosStyleSheet ~= nil and type(TarosStyleSheet.tag) == "function"
+end
+
 local function makeLabel(parent: Instance, name: string, size: UDim2, pos: UDim2, text: string, styleClass: string, textSize: number, alignX: Enum.TextXAlignment?): TextLabel
 	local lbl = Instance.new("TextLabel")
 	lbl.Name = name
@@ -107,11 +111,16 @@ local function makeLabel(parent: Instance, name: string, size: UDim2, pos: UDim2
 	lbl.TextSize = textSize
 	lbl.TextStrokeTransparency = 1
 	lbl.TextWrapped = true
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	lbl.ClipsDescendants = true
 	lbl.TextXAlignment = alignX or Enum.TextXAlignment.Left
 	lbl.TextYAlignment = Enum.TextYAlignment.Center
-	lbl.TextColor3 = Color3.fromRGB(214, 214, 216)
 	lbl.Parent = parent
-	tag(lbl, styleClass)
+	if hasStyleSheet() then
+		tag(lbl, styleClass)
+	else
+		lbl.TextColor3 = Color3.fromRGB(214, 214, 216)
+	end
 	return lbl
 end
 
@@ -196,6 +205,7 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	if not playerGui then
 		return nil
 	end
+	local styled = hasStyleSheet()
 
 	local screenGui = Instance.new("ScreenGui")
 	screenGui.Name = "WorldPulseWidget"
@@ -212,13 +222,22 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	container.AnchorPoint = Vector2.new(0.5, 0)
 	container.Position = UDim2.new(0.5, 0, 0, 8)
 	container.Size = UDim2.fromOffset(336, 48)
-	container.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
 	container.BackgroundTransparency = 0.08
 	container.BorderSizePixel = 0
+	container.ClipsDescendants = true
 	container.Parent = screenGui
 	addCorner(container, 10)
 	addBorderStroke(container, Color3.fromRGB(178, 148, 68), 1.5)
-	tag(container, "TarosPanel")
+	if styled then
+		tag(container, "TarosPanel")
+	else
+		container.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
+	end
+
+	local sizeConstraint = Instance.new("UISizeConstraint")
+	sizeConstraint.MinSize = Vector2.new(260, 48)
+	sizeConstraint.MaxSize = Vector2.new(360, 232)
+	sizeConstraint.Parent = container
 
 	-- Compact toggle button (>= 44px height for mobile/gamepad comfort)
 	local toggleBtn = Instance.new("TextButton")
@@ -229,6 +248,7 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	toggleBtn.BorderSizePixel = 0
 	toggleBtn.Text = ""
 	toggleBtn.TextStrokeTransparency = 1
+	toggleBtn.ClipsDescendants = true
 	toggleBtn.Selectable = true
 	toggleBtn.AutoButtonColor = false
 	toggleBtn.Parent = container
@@ -258,20 +278,28 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 		16,
 		Enum.TextXAlignment.Center
 	)
-	expandBadge.TextColor3 = Color3.fromRGB(214, 186, 98)
+	if styled then
+		tag(expandBadge, "TarosTitle")
+	else
+		expandBadge.TextColor3 = Color3.fromRGB(214, 186, 98)
+	end
 
 	-- Expanded detail drawer
 	local panel = Instance.new("Frame")
 	panel.Name = "WorldPulseDetails"
 	panel.Size = UDim2.new(1, -16, 0, 166)
 	panel.Position = UDim2.fromOffset(8, 52)
-	panel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
 	panel.BorderSizePixel = 0
+	panel.ClipsDescendants = true
 	panel.Visible = false
 	panel.Parent = container
 	addCorner(panel, 8)
 	addBorderStroke(panel, Color3.fromRGB(72, 82, 106), 1)
-	tag(panel, "TarosCard")
+	if styled then
+		tag(panel, "TarosCard")
+	else
+		panel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
+	end
 
 	stockRowLabel = makeLabel(panel, "StockRow", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 6), "Herb Stock (4h): --:--", "TarosBody", 12)
 	weatherRowLabel = makeLabel(panel, "WeatherRow", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 28), "Sea Weather: Calm Seas", "TarosBody", 12)
@@ -284,17 +312,22 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	trackBtn.Name = "TrackFlashpointButton"
 	trackBtn.Size = UDim2.new(0.48, -4, 0, 44)
 	trackBtn.Position = UDim2.fromOffset(8, 118)
-	trackBtn.BackgroundColor3 = Color3.fromRGB(214, 172, 48)
-	trackBtn.TextColor3 = Color3.fromRGB(16, 16, 22)
 	trackBtn.Text = "Track Flashpoint"
-	trackBtn.TextSize = 13
+	trackBtn.TextSize = 12
+	trackBtn.TextTruncate = Enum.TextTruncate.AtEnd
+	trackBtn.ClipsDescendants = true
 	trackBtn.TextStrokeTransparency = 1
 	trackBtn.BorderSizePixel = 0
 	trackBtn.Selectable = true
 	trackBtn.Parent = panel
 	addCorner(trackBtn, 6)
 	addBorderStroke(trackBtn, Color3.fromRGB(178, 142, 42), 1)
-	tag(trackBtn, "TarosButtonPrimary")
+	if styled then
+		tag(trackBtn, "TarosButtonPrimary")
+	else
+		trackBtn.BackgroundColor3 = Color3.fromRGB(214, 172, 48)
+		trackBtn.TextColor3 = Color3.fromRGB(16, 16, 22)
+	end
 	trackBtn.Activated:Connect(function()
 		local fp = if lastPayload then lastPayload.flashpoint else nil
 		if fp and typeof(fp.islandId) == "string" and fp.islandId ~= "" then
@@ -311,17 +344,22 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	dismissBtn.Name = "DismissButton"
 	dismissBtn.Size = UDim2.new(0.48, -4, 0, 44)
 	dismissBtn.Position = UDim2.new(0.52, -4, 0, 118)
-	dismissBtn.BackgroundColor3 = Color3.fromRGB(30, 34, 48)
-	dismissBtn.TextColor3 = Color3.fromRGB(214, 214, 216)
 	dismissBtn.Text = "Collapse"
-	dismissBtn.TextSize = 13
+	dismissBtn.TextSize = 12
+	dismissBtn.TextTruncate = Enum.TextTruncate.AtEnd
+	dismissBtn.ClipsDescendants = true
 	dismissBtn.TextStrokeTransparency = 1
 	dismissBtn.BorderSizePixel = 0
 	dismissBtn.Selectable = true
 	dismissBtn.Parent = panel
 	addCorner(dismissBtn, 6)
 	addBorderStroke(dismissBtn, Color3.fromRGB(72, 82, 106), 1)
-	tag(dismissBtn, "TarosButton")
+	if styled then
+		tag(dismissBtn, "TarosButton")
+	else
+		dismissBtn.BackgroundColor3 = Color3.fromRGB(30, 34, 48)
+		dismissBtn.TextColor3 = Color3.fromRGB(214, 214, 216)
+	end
 	dismissBtn.Activated:Connect(function()
 		WorldPulseWidget.setExpanded(false)
 	end)

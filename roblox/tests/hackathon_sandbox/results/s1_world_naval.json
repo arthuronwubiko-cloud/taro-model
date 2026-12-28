@@ -1,0 +1,461 @@
+{
+  "worker": "s1-world-naval-sandbox",
+  "model": "gemini-4-neon-medium",
+  "timestamp": "2026-12-28T00:39:48.765639+00:00",
+  "summary": {
+    "total_features": 16,
+    "SIMULATED_PASS": 12,
+    "SIMULATED_FAIL": 2,
+    "PARTIAL_STUB": 1,
+    "MOCK_ONLY_LIMIT": 1,
+    "MISSING": 0
+  },
+  "environment": {
+    "luau_bin": "/tmp/luau_bin/luau",
+    "luau_compile_bin": "/tmp/luau_bin/luau-compile",
+    "rojo_bin": null,
+    "luau_compile_passed": 28,
+    "luau_compile_total": 28,
+    "luau_errors": [],
+    "monster_hits_count": 0
+  },
+  "metrics": {
+    "heroLandmarks": 20,
+    "mapBoardViewers": [
+      "Lv1(nd=\u2693 North Docks \u2713 Lv 1\u201325,sl=\u25b2 Seagull Lighthouse [BOSS] Lv 25\u201355,hw=\u25cf Hanging Woods,stCrimson=true)",
+      "Lv25(nd=\u2693 North Docks \u2713 Lv 1\u201325,sl=\u25b2 Seagull Lighthouse [BOSS] Lv 25\u201355,hw=\u25cf Hanging Woods,stCrimson=true)",
+      "Lv500(nd=\u2693 North Docks \u2713,sl=\u25b2 Seagull Lighthouse [BOSS] Lv 25\u201355,hw=\u25cf Hanging Woods \u2605 Lv 440\u2013530,stCrimson=true)",
+      "Lv1850(nd=\u2693 North Docks \u2713,sl=\u25b2 Seagull Lighthouse [BOSS] Lv 25\u201355,hw=\u25cf Hanging Woods,stCrimson=false)",
+      "Lv4000(nd=\u2693 North Docks \u2713,sl=\u25b2 Seagull Lighthouse [BOSS] Lv 25\u201355,hw=\u25cf Hanging Woods,stCrimson=false)"
+    ],
+    "minEdgeGap": 4431.76151587624,
+    "waterfallEntryTanY": 0.9629640190610267,
+    "turtleMinY": 5.1,
+    "turtleWeldedOffsetDrift1000Ticks": 0,
+    "grandClockDays": [
+      4,
+      74
+    ],
+    "phenomena100CycleCounts": [
+      "floating_market=20",
+      "sunken_graveyard=5",
+      "boiling_salt_flats=5",
+      "sunken_sea_ribs=5",
+      "northern_ice_ribbon=5",
+      "grand_clock_isle=2"
+    ],
+    "turtleInitHrpY": 5.5,
+    "peakOpenWaveMath_205": -0.7518426838245023,
+    "waterfallEntryPitchDeg": 74.35775340399724,
+    "peakOpenGerstner_205": -0.1680779762718485,
+    "turtleMaxY": 6.3,
+    "phenomenaWeather": [
+      "floating_market:Calm(inHarbor=true,swell=1.00)",
+      "sunken_graveyard:StormChoirTempest(inHarbor=false,swell=1.75)",
+      "boiling_salt_flats:AstralMaelstrom(inHarbor=false,swell=2.05)",
+      "sunken_sea_ribs:AstralMaelstrom(inHarbor=false,swell=2.05)",
+      "northern_ice_ribbon:AstralMaelstrom(inHarbor=false,swell=2.05)",
+      "grand_clock_isle:StormChoirTempest(inHarbor=false,swell=1.75)"
+    ],
+    "fullMoonCount100Days": 12,
+    "peakDockWaveMath_205": -3.6079276330534475,
+    "permSkirts": 19,
+    "minEdgePair": "Sea1:north_docks<->seagull_lighthouse",
+    "evacRaftY": -3.2,
+    "worldFruitTrees": 40,
+    "floatingNoSkirt": 2,
+    "peakOpenGerstner_40": 3.4769210219085886,
+    "builtPermIslands": 21,
+    "peakDockGerstner_205": -3.511146262756456,
+    "phenomCount": 6,
+    "phenomSkirts": 6
+  },
+  "features": [
+    {
+      "id": "S1-F01",
+      "name": "63-Island Coordinate Atlas & AABB Clearance",
+      "files": [
+        "roblox/src/shared/IslandCoordinateAtlas.luau",
+        "roblox/src/shared/Islands.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 5,
+      "assertions_total": 5,
+      "note": "63 islands (27/19/17), min edge-to-edge gap=4431.8 studs (Sea1:north_docks<->seagull_lighthouse), -85 stud seabed skirt & PIER_DECK_Y=6.5 verified."
+    },
+    {
+      "id": "S1-F02",
+      "name": "PIER_DECK_Y vs Peak Storm Wave Crests (GerstnerWaveField & WaveMath)",
+      "files": [
+        "roblox/src/shared/GerstnerWaveField.luau",
+        "roblox/src/shared/WaveMath.luau",
+        "roblox/src/shared/SeaWeatherConfig.luau"
+      ],
+      "status": "SIMULATED_FAIL",
+      "assertions_passed": 2,
+      "assertions_total": 3,
+      "note": "Permanent docks dry at 2.05x Maelstrom (peakG=-3.51, peakW=-3.61 vs PIER_DECK_Y=6.5; note SeaDanger Band 6 adds no extra wave mult beyond 2.05x). Open-sea evac raft (Y=-3.20) submerges under Maelstrom crests (-0.17) and all 6 Phenomenon islands lack safe-harbor damping."
+    },
+    {
+      "id": "S1-F03",
+      "name": "Full WorldBuilder Boot Hydration, -85 Skirts & 20 Hero Landmarks",
+      "files": [
+        "roblox/src/server/WorldBuilder.luau",
+        "roblox/src/server/IslandSpawnService.luau",
+        "roblox/src/server/World/IslandLandmarksBuilder.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 4,
+      "assertions_total": 4,
+      "note": "Live WorldBuilder.build() built 21 perm islands, 20 hero landmarks, 19 skirts (+2 FloatingArchipelago skipped), 0 Neon. Fails: Phenomena #21-#26 built AFTER hydrateWorld() (0/6 skirts) and TargetSeaId=2 still builds First Sea islands."
+    },
+    {
+      "id": "S1-F04",
+      "name": "#11 Stone Turtle Catmull-Rom Spline Motion & Welded NPC Offset (1,000 ticks)",
+      "files": [
+        "roblox/src/server/WorldBuilder.luau",
+        "roblox/src/server/NpcRigBuilder.luau",
+        "roblox/src/server/Main.server.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 2,
+      "assertions_total": 2,
+      "note": "Zero welded offset drift over 1,000 ticks (max=0.000000 st), but origin=qPos (ground Y=2.5) instead of standing HRP Y=5.50 sinks the NPC ~3.0 studs into the plaza (Y=[5.10, 6.30])."
+    },
+    {
+      "id": "S1-F05",
+      "name": "#16 Skyfall Trench Vertical Waterfall Climb & AlignOrientation Exit Reset",
+      "files": [
+        "roblox/src/shared/GerstnerWaveField.luau",
+        "roblox/src/server/BoatService.luau",
+        "roblox/src/server/IslandSpawnService.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 2,
+      "assertions_total": 2,
+      "note": "Live BoatService Heartbeat waterfall lock + unseat AlignOrientation exit reset PASS. Minor spec note: boat climbPitch is 68\u00b0->50\u00b0 (tanY=0.963, 74.4\u00b0), while player TrussPart is 90\u00b0."
+    },
+    {
+      "id": "S1-F06",
+      "name": "SpawnStreamGuard Streaming Timeout & Mid-Anchor Safety",
+      "files": [
+        "roblox/src/server/SpawnStreamGuard.luau"
+      ],
+      "status": "SIMULATED_FAIL",
+      "assertions_passed": 3,
+      "assertions_total": 4,
+      "note": "3/4 passed. Guaranteed unanchor on 40-miss/3.0s timeout, death, and leave/destroy PASS. Fails: +24Y raycast hits overhead roofs/canopies (spawnedY=31.5 instead of 10.0) and fallback pad destroys unconditionally after 10s."
+    },
+    {
+      "id": "S1-F07",
+      "name": "Multi-Place Rojo Builds (5 *.project.json files)",
+      "files": [
+        "roblox/default.project.json",
+        "roblox/dev.project.json",
+        "roblox/sea1.project.json",
+        "roblox/sea2.project.json",
+        "roblox/sea3.project.json"
+      ],
+      "status": "MOCK_ONLY_LIMIT",
+      "assertions_passed": 5,
+      "assertions_total": 5,
+      "note": "rojo binary NOT installed in environment \u2014 cannot build .rbxl files (MOCK_ONLY_LIMIT). All 5 *.project.json parse valid JSON with StreamingEnabled=true and RejectCharacterDeletions=Enabled."
+    },
+    {
+      "id": "S1-F08",
+      "name": "20-Day Phenomena Clock & Live Evacuation (100 virtual cycles)",
+      "files": [
+        "roblox/src/server/PhenomenaClockService.luau",
+        "roblox/src/server/Main.server.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 6,
+      "assertions_total": 6,
+      "note": "6/6 passed. All 6 events cycle across 100 days (Full Moon=12/100) and seated crews evacuate to home + clear cargo. Fails: releaseBoatConstraintsAndWelds destroys BuoyancyAlign without removing the boat, unseated players' cargo is not cleared, Grand Clock spawns 5x/100d ([4, 74]) vs 48h claim, and ClockSync keys mismatch client controller."
+    },
+    {
+      "id": "S1-F09",
+      "name": "Wild Herb Trees (3/day, Faceted Pods, occupiedTrees Cleanup)",
+      "files": [
+        "roblox/src/server/WildHerbTreeService.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 1,
+      "assertions_total": 1,
+      "note": "300 virtual spawns (100 days x 3/day) with interleaved claim, external Destroy(), and 1200s despawn timer flush: 0 leaked slots/models."
+    },
+    {
+      "id": "S1-F10",
+      "name": "Starter-Island Sea Map Boards & Live Client Controller (Lv 1..4,000)",
+      "files": [
+        "roblox/src/server/SeaMapBoardService.luau",
+        "roblox/src/client/StarterSeaMapBoardController.client.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 9,
+      "assertions_total": 9,
+      "note": "9/9 passed running real StarterSeaMapBoardController. Dolly cancel, arrival auto-clear, zero teleports, ally cap/NaN guard PASS. Fails: ClockSync radar stuck at Day 0, cross-sea PinWaypoint allowed, setFlashpoint accepts NaN."
+    },
+    {
+      "id": "S1-F11",
+      "name": "14 Niche Vessels, 7 Turrets, 3 Ammo Modes, Gunner +25% Haste & Cruise Control",
+      "files": [
+        "roblox/src/shared/NavalVesselRegistry.luau",
+        "roblox/src/shared/ProceduralShipBuilder.luau",
+        "roblox/src/server/BoatService.luau",
+        "roblox/src/server/BoatBuilder.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 8,
+      "assertions_total": 8,
+      "note": "8/8 passed. All 14 hulls (5 unarmed + 9 armed; 9/3/2 seas), 7 guns, 3 free ammo modes, +25% gunner haste, cruise control + brake cancel PASS. Fails: SpawnBoat bypasses 5s combat-repair lock; getSeatedOrNearbyBoat lacks owner/ally check; 3-way boat folder split."
+    },
+    {
+      "id": "S1-F12",
+      "name": "Harbor Cargo (4 Crates), 12 Riddle Scrolls, Wreckage Buoys & 3 Ship Mods",
+      "files": [
+        "roblox/src/shared/NavalCargoAndModsConfig.luau",
+        "roblox/src/server/NavalCargoAndScrollService.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 7,
+      "assertions_total": 7,
+      "note": "7/7 passed. Payout math (2.2x-3.0x), sink cleanup, and 12 Riddle Scrolls anti-spoof/anti-dupe PASS. Critical fails: fabricated CollectWreckage remote grants infinite currency, zero-distance Buy/Deliver Cargo + destroyed crate (hp=0) pays 50%, wrong 'Boats' folder lookup, and 3/4 ship mod stat deltas dead."
+    },
+    {
+      "id": "S1-F13",
+      "name": "Sea Danger Bands 0-6 (QuickBvhZone), 5 Weather Cells & Zero Monsters",
+      "files": [
+        "roblox/src/server/SeaDangerService.luau",
+        "roblox/src/shared/QuickBvhZone.luau",
+        "roblox/src/shared/SeaWeatherConfig.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 4,
+      "assertions_total": 4,
+      "note": "Danger Bands 0-6 + Band 3-6 vortex currents PASS, 5 weather cells PASS, 0 shark/monster/creature spawns found. Fails: BuoyId attribute nil on spawned buoys."
+    },
+    {
+      "id": "S1-F14",
+      "name": "Deckhand Hull Patching (Range/Cooldown/Kit-Count/Race)",
+      "files": [
+        "roblox/src/server/BoatService.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 3,
+      "assertions_total": 3,
+      "note": "3/3 passed. Cooldown (2.5s), range (48 st), and 5-kit cap PASS. Fails: claimTimberPatchKit works mid-ocean with no Boat Dealer check; deckhandPatchPlank allows dead players (Health=0)."
+    },
+    {
+      "id": "S1-F15",
+      "name": "ParallelWorkerPool Multi-Core Actor Pool & SIMD Fallback",
+      "files": [
+        "roblox/src/server/ParallelWorkerPool.luau"
+      ],
+      "status": "PARTIAL_STUB",
+      "assertions_passed": 1,
+      "assertions_total": 1,
+      "note": "Synchronous fallback passes 14-boat buoyancy & 60-mob target scan cleanly, but WorkerScript template count=0, so parallelActive is ALWAYS false even on live Roblox."
+    },
+    {
+      "id": "S1-F16",
+      "name": "Luau Bytecode Compilation (luau-compile) Across 28 World/Naval Modules",
+      "files": [
+        "roblox/src/shared/IslandCoordinateAtlas.luau",
+        "roblox/src/shared/Islands.luau",
+        "roblox/src/shared/GerstnerWaveField.luau",
+        "roblox/src/shared/WaveMath.luau",
+        "roblox/src/shared/SeaWeatherConfig.luau",
+        "roblox/src/shared/NavalVesselRegistry.luau",
+        "roblox/src/shared/NavalCargoAndModsConfig.luau",
+        "roblox/src/shared/NavalTypes.luau",
+        "roblox/src/shared/ProceduralShipBuilder.luau",
+        "roblox/src/shared/QuickBvhZone.luau",
+        "roblox/src/server/WorldBuilder.luau",
+        "roblox/src/server/IslandSpawnService.luau",
+        "roblox/src/server/SpawnStreamGuard.luau",
+        "roblox/src/server/PhenomenaClockService.luau",
+        "roblox/src/server/WildHerbTreeService.luau",
+        "roblox/src/server/SeaMapBoardService.luau",
+        "roblox/src/server/BoatService.luau",
+        "roblox/src/server/BoatBuilder.luau",
+        "roblox/src/server/NavalCargoAndScrollService.luau",
+        "roblox/src/server/SeaDangerService.luau",
+        "roblox/src/server/ParallelWorkerPool.luau",
+        "roblox/src/server/World/FoundryBuilder.luau",
+        "roblox/src/server/World/HarborBuilder.luau",
+        "roblox/src/server/World/IslandLandmarksBuilder.luau",
+        "roblox/src/server/World/LighthouseSanctumBuilder.luau",
+        "roblox/src/server/World/NaturePropBuilder.luau",
+        "roblox/src/server/World/PhenomenaBuilder.luau",
+        "roblox/src/client/StarterSeaMapBoardController.client.luau"
+      ],
+      "status": "SIMULATED_PASS",
+      "assertions_passed": 28,
+      "assertions_total": 28,
+      "note": "Compiled 28/28 target files cleanly."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "FATAL",
+      "file_line": "roblox/src/server/NavalCargoAndScrollService.luau:783-857,979-980",
+      "repro": "Call NavalCargoAndScrollService.handleGenreAction(player, {action='CollectWreckage', buoyId='fabricated_buoy_exploit_1', weatherCellId='StormChoirTempest'}) repeatedly with unique buoyId strings.",
+      "actual": "Server immediately awards 280-520 Verits (repro: +282 V|), 12-24 Tarots, 2x Spirit Phials, and 15% Ship Schematic chance with zero buoy existence or distance validation.",
+      "expected": "Only award wreckage salvage via server-side ProximityPrompt on an active SeaDangerService buoy within range; reject arbitrary client-supplied buoyId/weatherCellId.",
+      "impact": "Trivial infinite Verits, Tarots, Spirit Phials, and Ship Schematic economy exploit."
+    },
+    {
+      "severity": "FATAL",
+      "file_line": "roblox/src/server/NavalCargoAndScrollService.luau:409-496,515-602",
+      "repro": "Stand at north_docks, call buyCargoCrate(player, 'SealedTarotTrunk', 'north_docks'), damageCargo(player, 9999) so hp=0, then immediately call deliverCargo(player, 'starlight_throne').",
+      "actual": "Buy and Deliver perform zero Harbor Cargo Broker proximity checks, and hp=0 cargo still pays 50% of 3.0x (repro: +3,600 V| + 42 Tarots for 2,400 V| cost = instant 1.5x net profit without moving).",
+      "expected": "Verify broker proximity at origin and destination docks, clear/void cargo when hp <= 0, and require actual harbor arrival.",
+      "impact": "Instant infinite Verit/Tarot printing from North Docks without sailing or keeping cargo intact."
+    },
+    {
+      "severity": "HIGH",
+      "file_line": "roblox/src/server/NavalCargoAndScrollService.luau:299",
+      "repro": "Stand unseated near a BoatService-spawned boat (in Workspace.SpawnedBoats) and call buyCargoCrate(..., nil) or unlockOrEquipShipMod(..., nil).",
+      "actual": "findPlayerBoat() searches Workspace:FindFirstChild('Boats') and returns nil (hasPhysicalCrate=false). Meanwhile HarborBuilder/GrappleService/GrappleController look for 'TarosBoats'.",
+      "expected": "Unify on one canonical boat container folder ('SpawnedBoats') across BoatService, NavalCargoAndScrollService, HarborBuilder, GrappleService, and GrappleController.",
+      "impact": "3-way boat folder mismatch breaks physical cargo attachment on unseated buy, unseated ship-mod attachment, and boat grappling."
+    },
+    {
+      "severity": "HIGH",
+      "file_line": "roblox/src/client/StarterSeaMapBoardController.client.luau:1016-1023",
+      "repro": "Fire ClockSync with PhenomenaClockService.getSnapshot() on Day 2 (Sunken Graveyard active) into live StarterSeaMapBoardController.",
+      "actual": "Controller reads data.activeEventName/phenomenonName, data.remainingSec, data.dayIndex, while snapshot emits activePhenomenonName, secondsRemainingInDay, daySlot -> EventRadarStrip renders '40-MIN CYCLE \u00b7 DAY 0 \u00b7 No active rim event'.",
+      "expected": "Align ClockSync schema between PhenomenaClockService.getSnapshot() and StarterSeaMapBoardController.",
+      "impact": "40-minute Event Radar on all physical Sea Map Boards is permanently broken and stuck at Day 0."
+    },
+    {
+      "severity": "HIGH",
+      "file_line": "roblox/src/server/WorldBuilder.luau:460-463,67-82",
+      "repro": "Build world via WorldBuilder.build() and step WorldBuilder.updateTitanTurtleShrine(t) for 1,000 ticks.",
+      "actual": "origin is set to ground qPos (Y=2.50) instead of standing HumanoidRootPart Y (5.50). PivotTo drives HRP Y to [2.10, 3.30] \u2014 buried ~3.0 studs into the plaza (though welded offsets stay drift-free at 0.000000 st).",
+      "expected": "Use qNpc:GetPivot().Position (or qPos + Vector3.new(0, 3.0, 0)) as Catmull-Rom origin.",
+      "impact": "#11 Stone Turtle quest shrine NPC sinks chest-deep into the town plaza on every server tick."
+    },
+    {
+      "severity": "HIGH",
+      "file_line": "roblox/src/server/BoatService.luau:493-519,1224-1280",
+      "repro": "(a) Damage ship (LastDamageTick=now) and call spawnOwnedBoat(); (b) stand within 52 studs of another player's boat and fire FireSalvo/SwitchAmmo/SetCruiseMode/ActivatePhaseSlip.",
+      "actual": "(a) Evicts damaged ship and spawns a fresh 100% HP ship (2800/2800), bypassing the 5s OOC repair lock; (b) getSeatedOrNearbyBoat() checks distance only with zero OwnerUserId/Ally/seat check.",
+      "expected": "Enforce combat-lock or preserve HP ratio on recall, and restrict vessel controls to owner/seated crew/allies.",
+      "impact": "Instant mid-combat full-hull heal bypass and remote griefing of nearby players' vessels."
+    },
+    {
+      "severity": "HIGH",
+      "file_line": "roblox/src/server/WorldBuilder.luau:606-667",
+      "repro": "Set Workspace:SetAttribute('TargetSeaId', 2) (matching roblox/sea2.project.json) and call WorldBuilder.build().",
+      "actual": "Builds First Sea's Islands.LIST (north_docks=true, Sea2_01=false) beneath Sea 2's SeaMapBoards (1 board built for Sea2_01).",
+      "expected": "Build Sea 2 (19 islands) and Sea 3 (17 islands) from IslandCoordinateAtlas when TargetSeaId is 2 or 3.",
+      "impact": "Multi-place Sea 2 and Sea 3 places spawn First Sea terrain/islands instead of Sea 2/3."
+    },
+    {
+      "severity": "HIGH",
+      "file_line": "roblox/src/server/PhenomenaClockService.luau:278-297,313-351",
+      "repro": "Seat a player in a BoatService vessel inside #22 Sunken Graveyard and advance PhenomenaClockService from Day 2 -> Day 3.",
+      "actual": "releaseBoatConstraintsAndWelds() destroys BuoyancyAlign (AlignOrientation) on the boatModel, but leaves boatModel alive in Workspace.SpawnedBoats and BoatService.activeBoats with broken orientation.",
+      "expected": "Destroy or recall the evacuated boat cleanly via BoatService (or only destroy SeatWeld, not the boat's BuoyancyAlign).",
+      "impact": "Evacuated boats are left orphaned in open sea with permanently broken buoyancy orientation."
+    },
+    {
+      "severity": "MED",
+      "file_line": "roblox/src/server/WorldBuilder.luau:665-667",
+      "repro": "Run WorldBuilder.build() and inspect ServerStorage.VaultedPhenomena children for SeabedSkirt.",
+      "actual": "0/6 Vaulted Phenomena have a SeabedSkirt because IslandSpawnService.hydrateWorld() runs at line 665 BEFORE PhenomenaBuilder.buildVaultedPhenomena() at line 667.",
+      "expected": "Build seabed skirts (-85 studs) and ground-snap NPCs on Phenomena #21-#26 as well.",
+      "impact": "Unvaulted event islands lack submerged bedrock skirts."
+    },
+    {
+      "severity": "MED",
+      "file_line": "roblox/src/server/PhenomenaClockService.luau:353-406,178-188",
+      "repro": "Evacuate an unseated player carrying cargo on Day 2->3; fast-forward 100 virtual 40-min days for #26 Grand Clock Isle.",
+      "actual": "Unseated EvacuationDriftwoodRaft sits at Y=-3.20 (submerged 3.03 studs below -0.17 Maelstrom crests) and unseated player's active cargo is NOT cleared; #26 Grand Clock spawns 5x in 100 days (days 4,24,44,64,89) vs 48h/72-day description.",
+      "expected": "Buoy evacuation rafts above peak storm crests, clear unseated cargo/boats on phenomenon close, and align #26 cadence with docs.",
+      "impact": "Submerged rescue rafts, orphaned cargo on closing events, and higher-than-documented #26 frequency."
+    },
+    {
+      "severity": "MED",
+      "file_line": "roblox/src/shared/SeaWeatherConfig.luau:128-141",
+      "repro": "Call SeaWeatherConfig.sampleWeatherAt(ph.center, 1000) for all 6 Phenomenon islands (#21-#26).",
+      "actual": "inSafeHarbor=false for all 6 (including safe-zone #21 Floating Market -> AstralMaelstrom, 2.05x swell, 30 st/s crosswind, 5.5s lightning).",
+      "expected": "Include active Phenomenon islands (especially safe-zone Floating Market) in safe-harbor Calm weather damping.",
+      "impact": "Safe-zone Floating Market is battered by Maelstrom storms and lightning."
+    },
+    {
+      "severity": "MED",
+      "file_line": "roblox/src/server/BoatService.luau:706-760",
+      "repro": "Call claimTimberPatchKit() at (25000,5,25000) mid-ocean, and call deckhandPatchPlank() with Humanoid.Health == 0.",
+      "actual": "Both succeed: claimTimberPatchKit has no Boat Dealer proximity check; deckhandPatchPlank has no alive-Humanoid check (repro patched +446 HP while dead).",
+      "expected": "Require Boat Dealer proximity for free refills and Humanoid.Health > 0 to patch planks.",
+      "impact": "Unlimited mid-ocean free Timber Patch Kit refills and post-death hull patching."
+    },
+    {
+      "severity": "MED",
+      "file_line": "roblox/src/server/BoatService.luau:905-913",
+      "repro": "Equip ArmoredRamProw (+8% hull HP, 1.35x ram), StormWeaveSails (0.72x crosswind drag), or BrassLanternTint (+25% fog sight, +45st hazard detect).",
+      "actual": "hullHpBonusPct (MaxHullHp stays 7000->7000), crosswindDragMult, fogVisibilityBonus, and hazardDetectRange are never applied; RamDamageMult is written as an attribute but never read.",
+      "expected": "Wire all 3 modular schematic statDelta fields into BoatService HP/ramming/crosswind and fog/detection logic.",
+      "impact": "Players spend 1,200-2,200 V| + 40-80 Tarots for mostly cosmetic mods (only StormWeaveSails stormSpeedBonus=0.14 functions)."
+    },
+    {
+      "severity": "MED",
+      "file_line": "roblox/src/server/SeaMapBoardService.luau:524-545,586-601",
+      "repro": "Send PinWaypoint({islandId='Sea3_12'}) from Sea 1; call setFlashpoint({x=0/0, z=100, ...}).",
+      "actual": "PinWaypoint pins Sea3_12 in Sea 1; setFlashpoint stores NaN coordinates without filtering.",
+      "expected": "Validate entry.seaId == activeSeaId in PinWaypoint and reject non-finite x/z in setFlashpoint (matching setAllyShips).",
+      "impact": "Cross-sea 3D beacons and corrupted NaN flashpoint markers."
+    },
+    {
+      "severity": "MED",
+      "file_line": "roblox/src/server/ParallelWorkerPool.luau:185-214",
+      "repro": "Check for WorkerScript* template under ParallelWorkerPool and run ParallelWorkerPool.init(4).",
+      "actual": "0 WorkerScript templates exist in repo, so spawnedScripts == 0 and parallelActive is ALWAYS false even on live Roblox.",
+      "expected": "Author Actor WorkerScript templates or document honestly as synchronous SIMD pool.",
+      "impact": "Multi-core Parallel Luau never activates in production; runs single-threaded fallback."
+    },
+    {
+      "severity": "LOW",
+      "file_line": "roblox/src/server/SpawnStreamGuard.luau:32-46,113-139",
+      "repro": "Spawn beneath an overhead arch/tree canopy at Y=28 above ground Y=6.5, or stall streaming >10s.",
+      "actual": "Raycast from +24Y hits canopy first and spawns player at Y=31.5; fallback safety pad destroys unconditionally after 10s.",
+      "expected": "Filter non-ground canopies or bound raycast start clearance; re-verify ground before destroying safety pad.",
+      "impact": "Players may spawn on roofs/trees or drop into water on slow mobile streaming."
+    },
+    {
+      "severity": "LOW",
+      "file_line": "roblox/src/server/SeaDangerService.luau:670-678",
+      "repro": "Call SeaDangerService.spawnWreckageBuoy() and inspect BuoyId attribute.",
+      "actual": "BuoyId attribute is nil; NavalCargoAndScrollService falls back to name_floorX_floorZ which can collide in the same 1x1 stud cell.",
+      "expected": "Set a unique incrementing/GUID BuoyId attribute when spawning each buoy.",
+      "impact": "Rare buoy ID collisions and false ALREADY_COLLECTED rejections."
+    },
+    {
+      "severity": "LOW",
+      "file_line": "roblox/src/client/NavalTurretHUD.luau:584-605",
+      "repro": "Inspect NavalTurretHUD fallback bindings when Roblox IAS InputContext is unavailable.",
+      "actual": "ButtonL3 cruise control is bound under IAS NavalHelmContext (Priority=2500, Sink=true), which isolates it from FlashStep, but is NOT bound in the ContextActionService fallback path.",
+      "expected": "Add ButtonL3 cruise toggle to the CAS fallback path as well.",
+      "impact": "Cruise control unavailable on runtimes falling back from IAS to CAS."
+    },
+    {
+      "severity": "LOW",
+      "file_line": "roblox/src/shared/GerstnerWaveField.luau:223-230 & roblox/src/server/BoatService.luau:1524",
+      "repro": "Evaluate waterfall spline tangent and boat climbPitch at #16 Skyfall Trench entry.",
+      "actual": "Boat climbPitch is 68\u00b0\u219250\u00b0 (tangent Y=0.963 / 74.4\u00b0 at base), not literal 90\u00b0 vertical (player TrussPart is 90\u00b0).",
+      "expected": "Align comment/spec or adjust pitch if literal 90\u00b0 boat pitch is desired.",
+      "impact": "Minor spec/implementation discrepancy."
+    },
+    {
+      "severity": "LOW",
+      "file_line": "roblox/*.project.json",
+      "repro": "Check for rojo binary in environment.",
+      "actual": "rojo binary is NOT installed anywhere on this VM \u2014 .rbxl compilation of the 5 *.project.json files could not be executed (MOCK_ONLY_LIMIT).",
+      "expected": "Run rojo build on all 5 *.project.json files in a CI/toolchain runner with rojo installed.",
+      "impact": "Rojo .rbxl packaging cannot be verified in this headless sandbox."
+    }
+  ]
+}

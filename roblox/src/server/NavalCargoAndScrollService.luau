@@ -296,11 +296,13 @@ local function findPlayerBoat(player: Player): Model?
 				end
 			end
 		end
-		local boatsFolder = Workspace:FindFirstChild("Boats")
-		if boatsFolder then
-			for _, child in ipairs(boatsFolder:GetChildren()) do
-				if child:IsA("Model") and child:GetAttribute("OwnerUserId") == player.UserId then
-					return child
+		for _, folderName in ipairs({ "SpawnedBoats", "Boats", "TarosBoats" }) do
+			local boatsFolder = Workspace:FindFirstChild(folderName)
+			if boatsFolder then
+				for _, child in ipairs(boatsFolder:GetChildren()) do
+					if child:IsA("Model") and child:GetAttribute("OwnerUserId") == player.UserId then
+						return child
+					end
 				end
 			end
 		end
@@ -403,6 +405,41 @@ function NavalCargoAndScrollService.onBoatDestroyedOrRecalled(userId: number, bo
 	return true
 end
 
+local BUY_DOCK_PROXIMITY_STUDS = 40
+local DELIVER_DOCK_PROXIMITY_STUDS = 55
+
+local function isPlayerWithinIslandDock(
+	player: Player,
+	entry: IslandCoordinateAtlas.AtlasIslandEntry,
+	maxDockDist: number
+): boolean
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return false
+	end
+	local pos = hrp.Position
+	local dx = pos.X - entry.center.X
+	local dz = pos.Z - entry.center.Z
+	if math.sqrt(dx * dx + dz * dz) <= (entry.radius + maxDockDist) then
+		return true
+	end
+	local islandsMod = Shared:FindFirstChild("Islands")
+	if islandsMod then
+		local okI, islands = pcall(require, islandsMod)
+		if okI and type(islands) == "table" and type((islands :: any).getById) == "function" and type((islands :: any).getDockPosition) == "function" then
+			local islDef = (islands :: any).getById(entry.id)
+			if islDef then
+				local dockPos = (islands :: any).getDockPosition(islDef)
+				if typeof(dockPos) == "Vector3" and (pos - dockPos).Magnitude <= maxDockDist then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
 -- =========================================================================
 -- 1. Physical Naval Cargo Runs
 -- =========================================================================
@@ -428,6 +465,9 @@ function NavalCargoAndScrollService.buyCargoCrate(
 	local originEntry = IslandCoordinateAtlas.getById(originIslandId)
 	if not originEntry then
 		return false, "UNKNOWN_ORIGIN_ISLAND"
+	end
+	if not isPlayerWithinIslandDock(player, originEntry, BUY_DOCK_PROXIMITY_STUDS) then
+		return false, "PLAYER_TOO_FAR_FROM_ORIGIN_DOCK"
 	end
 
 	local userId = player.UserId
@@ -508,6 +548,10 @@ function NavalCargoAndScrollService.damageCargo(player: Player, amount: number):
 	if state.hp <= 0 then
 		destroyCrateModel(state.crateModel)
 		state.crateModel = nil
+		activeCargoByUser[player.UserId] = nil
+		local pds = getService("PlayerDataService")
+		notifyPlayer(pds, player, "Your cargo crate was destroyed! (0 V| payout)", TOAST_WARN)
+		syncPlayer(pds, player)
 	end
 	return true, state.hp
 end
@@ -524,12 +568,21 @@ function NavalCargoAndScrollService.deliverCargo(player: Player, destIslandIdRaw
 	if not destEntry then
 		return false, "UNKNOWN_DEST_ISLAND"
 	end
+	if not isPlayerWithinIslandDock(player, destEntry, DELIVER_DOCK_PROXIMITY_STUDS) then
+		return false, "PLAYER_TOO_FAR_FROM_DEST_DOCK"
+	end
 
 	local userId = player.UserId
 	local lockOk, okResult, payload = RemoteSanitizer.withPlayerTxLock(userId, "DeliverCargo", function()
 		local state = activeCargoByUser[userId]
 		if not state or state.delivered then
 			return false, "NO_ACTIVE_CARGO"
+		end
+		if state.hp <= 0 then
+			destroyCrateModel(state.crateModel)
+			state.crateModel = nil
+			activeCargoByUser[userId] = nil
+			return false, "CARGO_DESTROYED"
 		end
 
 		local hops = NavalCargoAndModsConfig.computeIslandHopDistance(
@@ -780,6 +833,33 @@ end
 -- =========================================================================
 -- 3. Floating Wreckage Buoy Salvage
 -- =========================================================================
+local WRECKAGE_COLLECT_RANGE_STUDS = 32
+
+local function findLiveWreckageBuoy(buoyId: string): (Model?, Vector3?)
+	local ok, foundModel, foundPos = pcall(function(): (Model?, Vector3?)
+		local buoysFolder = Workspace:FindFirstChild("SeaWreckageBuoys")
+		if buoysFolder then
+			for _, child in ipairs(buoysFolder:GetChildren()) do
+				if child:IsA("Model") and child:GetAttribute("BuoyId") == buoyId then
+					local pivotPos = if child.PrimaryPart then child.PrimaryPart.Position else child:GetPivot().Position
+					return child, pivotPos
+				end
+			end
+		end
+		for _, tagged in ipairs(CollectionService:GetTagged("WreckageBuoy")) do
+			if tagged:IsA("Model") and tagged:IsDescendantOf(Workspace) and tagged:GetAttribute("BuoyId") == buoyId then
+				local pivotPos = if tagged.PrimaryPart then tagged.PrimaryPart.Position else tagged:GetPivot().Position
+				return tagged, pivotPos
+			end
+		end
+		return nil, nil
+	end)
+	if ok then
+		return foundModel, foundPos
+	end
+	return nil, nil
+end
+
 function NavalCargoAndScrollService.collectWreckageBuoy(
 	player: Player,
 	buoyIdRaw: any,
@@ -800,6 +880,20 @@ function NavalCargoAndScrollService.collectWreckageBuoy(
 			return false, "ALREADY_COLLECTED"
 		end
 
+		local liveBuoy, buoyPos = findLiveWreckageBuoy(buoyId)
+		if not liveBuoy or not buoyPos then
+			return false, "BUOY_NOT_FOUND"
+		end
+
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hrp then
+			return false, "NO_CHARACTER"
+		end
+		if (hrp.Position - buoyPos).Magnitude > WRECKAGE_COLLECT_RANGE_STUDS then
+			return false, "BUOY_TOO_FAR"
+		end
+
 		local pds, session = getPlayerSession(player)
 		if not session then
 			return false, "NO_SESSION"
@@ -807,9 +901,19 @@ function NavalCargoAndScrollService.collectWreckageBuoy(
 		local profile = session.profile
 		ensureProfileDefaults(profile)
 
+		-- Consume buoy and mark claimed BEFORE awarding loot
 		markBuoyClaimed(buoyId)
+		local serverWeatherAttr = liveBuoy:GetAttribute("WeatherCellId")
+		local effectiveWeatherCell = if type(serverWeatherAttr) == "string" and serverWeatherAttr ~= ""
+			then serverWeatherAttr
+			else weatherCellId
+		pcall(function()
+			if liveBuoy.Parent then
+				liveBuoy:Destroy()
+			end
+		end)
 
-		local tier = NavalCargoAndModsConfig.getWreckageLootTier(weatherCellId)
+		local tier = NavalCargoAndModsConfig.getWreckageLootTier(effectiveWeatherCell)
 		local verits = randInt(tier.veritsMin, tier.veritsMax)
 		local tarots = randInt(tier.tarotsMin, tier.tarotsMax)
 		local phials = tier.phialCount

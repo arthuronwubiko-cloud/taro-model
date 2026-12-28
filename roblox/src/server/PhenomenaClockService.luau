@@ -9,6 +9,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local IslandCoordinateAtlas = require(Shared:WaitForChild("IslandCoordinateAtlas"))
 local Islands = require(Shared:WaitForChild("Islands"))
 
 local WORLD_EPOCH_UTC = 1767225600
@@ -17,13 +18,17 @@ local CYCLE_DAYS = 20       -- 800 real minutes (13h 20m)
 
 export type ClockSnapshot = {
 	daySlot: number,         -- 0..19
+	dayIndex: number,        -- alias for StarterSeaMapBoardController
 	isNight: boolean,
 	clockTime: number,       -- 0..24
 	secondsRemainingInDay: number,
+	remainingSec: number,    -- alias for StarterSeaMapBoardController
 	moonPhase: string,       -- 8-phase Lunar Cycle (#44)
 	isFullMoon: boolean,
 	activePhenomenonId: string?,
 	activePhenomenonName: string?,
+	activeEventName: string?, -- alias for StarterSeaMapBoardController
+	phenomenonName: string?,  -- alias for StarterSeaMapBoardController
 	activePhenomenonCenter: Vector3?,
 }
 
@@ -174,11 +179,11 @@ local function getElapsed(): number
 end
 
 local function getPhenomenonForDay(daySlot: number, elapsedSec: number): Islands.PhenomenonDef?
-	-- Check #26 Grand Clock of Chronos on empty quiet days (4, 9, 14, 19) every ~48h cycle
+	-- Check #26 Grand Clock of Chronos on empty quiet days (4, 9, 14, 19) once per 48h (72-day) cycle
 	if daySlot == 4 or daySlot == 9 or daySlot == 14 or daySlot == 19 then
-		local hours48Slot = math.floor(elapsedSec / (48 * 3600))
-		local targetQuietDays = { 4, 9, 14, 19 }
-		if targetQuietDays[(hours48Slot % 4) + 1] == daySlot then
+		local dayIndex = math.floor(elapsedSec / DAY_LENGTH_SEC)
+		local dayIn48h = dayIndex % 72
+		if dayIn48h < 5 then
 			for _, ph in ipairs(Islands.PHENOMENA) do
 				if ph.index == 26 then
 					return ph
@@ -211,16 +216,22 @@ function PhenomenaClockService.getSnapshot(): ClockSnapshot
 	local ph = getPhenomenonForDay(daySlot, elapsed)
 	local moonIdx = (dayIndex % 8) + 1
 	local moonPhase = MOON_PHASES[moonIdx]
+	local remaining = math.floor(DAY_LENGTH_SEC - secInDay)
+	local phName = if ph then ph.name else nil
 
 	return {
 		daySlot = daySlot,
+		dayIndex = daySlot,
 		isNight = isNight,
 		clockTime = clockTime,
-		secondsRemainingInDay = math.floor(DAY_LENGTH_SEC - secInDay),
+		secondsRemainingInDay = remaining,
+		remainingSec = remaining,
 		moonPhase = moonPhase,
 		isFullMoon = isNight and moonIdx == 5,
 		activePhenomenonId = if ph then ph.id else nil,
-		activePhenomenonName = if ph then ph.name else nil,
+		activePhenomenonName = phName,
+		activeEventName = phName,
+		phenomenonName = phName,
 		activePhenomenonCenter = if ph then ph.center else nil,
 	}
 end
@@ -275,30 +286,40 @@ local function pushPhenomenonToMapBoard(islandId: string?, active: boolean, rema
 	end
 end
 
-local function releaseBoatConstraintsAndWelds(boatModel: Model, seat: Instance?)
-	if seat then
-		for _, child in ipairs(seat:GetChildren()) do
-			if child.Name == "SeatWeld" or child:IsA("Weld") or child:IsA("WeldConstraint") then
-				pcall(function()
-					child:Destroy()
-				end)
-			end
-		end
+local function releaseSeatWelds(seat: Instance?)
+	if not seat then
+		return
 	end
-	for _, desc in ipairs(boatModel:GetDescendants()) do
-		if desc:IsA("AlignOrientation") or desc:IsA("BodyGyro") then
+	for _, child in ipairs(seat:GetChildren()) do
+		if child.Name == "SeatWeld" or child:IsA("Weld") or child:IsA("WeldConstraint") then
 			pcall(function()
-				local descAny: any = desc
-				descAny.Enabled = false
-				desc:Destroy()
+				child:Destroy()
 			end)
 		end
 	end
 end
 
+local function clearCargoForPhenomenonEvac(userId: number, boatRef: Model?)
+	local cargoMod = script.Parent and script.Parent:FindFirstChild("NavalCargoAndScrollService")
+	if not cargoMod then
+		return
+	end
+	local okC, cargoSvc = pcall(require, cargoMod)
+	if okC and cargoSvc and type(cargoSvc.onBoatDestroyedOrRecalled) == "function" then
+		pcall(cargoSvc.onBoatDestroyedOrRecalled, userId, boatRef, "phenomenon_evacuation")
+		if boatRef then
+			local boatOwnerId = tonumber(boatRef:GetAttribute("OwnerUserId")) or 0
+			if boatOwnerId ~= 0 and boatOwnerId ~= userId then
+				pcall(cargoSvc.onBoatDestroyedOrRecalled, boatOwnerId, boatRef, "phenomenon_evacuation")
+			end
+		end
+	end
+end
+
 -- Safely evacuate players and seated boat crews from a closing phenomenon.
--- Seated boat crews are explicitly unseated (releasing AlignOrientation/SeatWeld) and returned to their homeIsland.
+-- Seated boat crews are explicitly unseated (releasing SeatWeld while preserving BuoyancyAlign) and returned to their homeIsland.
 local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
+	local relocatedBoats: { [Model]: boolean } = {}
 	for _, player in ipairs(Players:GetPlayers()) do
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -313,25 +334,9 @@ local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 				if seat and hum then
 					local boatModel = seat:FindFirstAncestorOfClass("Model")
 					local isRealBoat = boatModel ~= nil and boatModel ~= char
-					if boatModel then
-						releaseBoatConstraintsAndWelds(boatModel, seat)
-					else
-						releaseBoatConstraintsAndWelds(char, seat)
-					end
-					local cargoMod = script.Parent and script.Parent:FindFirstChild("NavalCargoAndScrollService")
-					if cargoMod then
-						local okC, cargoSvc = pcall(require, cargoMod)
-						if okC and cargoSvc and type(cargoSvc.onBoatDestroyedOrRecalled) == "function" then
-							local boatRef: Model? = if isRealBoat then boatModel else nil
-							pcall(cargoSvc.onBoatDestroyedOrRecalled, player.UserId, boatRef, "phenomenon_evacuation")
-							if boatRef then
-								local boatOwnerId = tonumber(boatRef:GetAttribute("OwnerUserId")) or 0
-								if boatOwnerId ~= 0 and boatOwnerId ~= player.UserId then
-									pcall(cargoSvc.onBoatDestroyedOrRecalled, boatOwnerId, boatRef, "phenomenon_evacuation")
-								end
-							end
-						end
-					end
+					releaseSeatWelds(seat)
+					local boatRef: Model? = if isRealBoat then boatModel else nil
+					clearCargoForPhenomenonEvac(player.UserId, boatRef)
 					hum.Sit = false
 					hum.Jump = true
 					pcall(function()
@@ -339,6 +344,20 @@ local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 						hrp.AssemblyAngularVelocity = Vector3.zero
 					end)
 					char:PivotTo(CFrame.new(homePos + Vector3.new(0, 4, 0)))
+
+					-- Relocate the boat cleanly to home dock while preserving BuoyancyAlign
+					if boatRef and boatRef.Parent and not relocatedBoats[boatRef] then
+						relocatedBoats[boatRef] = true
+						pcall(function()
+							local dockSpawn = Islands.getBoatSpawnPosition(homeIsl)
+							boatRef:PivotTo(CFrame.new(dockSpawn))
+							if boatRef.PrimaryPart then
+								boatRef.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
+								boatRef.PrimaryPart.AssemblyAngularVelocity = Vector3.zero
+							end
+						end)
+					end
+
 					local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
 					local toast = remotes and remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
 					if toast then
@@ -350,13 +369,16 @@ local function evacuatePhenomenon(phCenter: Vector3, phRadius: number)
 					continue
 				end
 
+				-- Clear unseated player's active cargo crate on phenomenon despawn
+				clearCargoForPhenomenonEvac(player.UserId, nil)
+
 				local raft = Instance.new("Part")
 				raft.Name = "EvacuationDriftwoodRaft"
 				raft.Size = Vector3.new(12, 1.2, 12)
 				raft.Color = Color3.fromRGB(118, 84, 52)
 				raft.Material = Enum.Material.WoodPlanks
 				raft.Anchored = true
-				raft.Position = Vector3.new(hrp.Position.X, Islands.OCEAN_Y + 0.8, hrp.Position.Z)
+				raft.Position = Vector3.new(hrp.Position.X, IslandCoordinateAtlas.SEA_LEVEL_Y + 2.5, hrp.Position.Z)
 				raft.Parent = Workspace
 
 				-- Return-to-Home-Point emergency portal beacon so players aren't stranded in Sea Danger 6

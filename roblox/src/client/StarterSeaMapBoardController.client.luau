@@ -1013,12 +1013,24 @@ task.spawn(function()
 		if typeof(data) ~= "table" then
 			return
 		end
-		local evName = tostring(data.activeEventName or data.phenomenonName or "")
-		local remSec = math.max(0, math.floor(tonumber(data.remainingSec) or 0))
+		local evName = if typeof(data.activePhenomenonName) == "string" and data.activePhenomenonName ~= ""
+			then data.activePhenomenonName
+			elseif typeof(data.activeEventName) == "string" and data.activeEventName ~= "" then data.activeEventName
+			elseif typeof(data.phenomenonName) == "string" and data.phenomenonName ~= "" then data.phenomenonName
+			else ""
+		local rawRem = tonumber(data.secondsRemainingInDay)
+		if rawRem == nil then
+			rawRem = tonumber(data.remainingSec)
+		end
+		local remSec = math.max(0, math.floor(rawRem or 0))
 		if evName ~= "" then
 			activeEventText = string.format("TIMED EVENT RADAR: %s  (%dm %02ds)", evName, math.floor(remSec / 60), remSec % 60)
 		else
-			local dayIdx = math.floor(tonumber(data.dayIndex) or 0)
+			local rawDay = tonumber(data.daySlot)
+			if rawDay == nil then
+				rawDay = tonumber(data.dayIndex)
+			end
+			local dayIdx = math.floor(rawDay or 0)
 			activeEventText = string.format("40-MIN CYCLE · DAY %d · No active rim event", dayIdx)
 		end
 	end)

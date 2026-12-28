@@ -59,9 +59,33 @@ export type DerivedCombatStats = {
 local StatConfig = {}
 
 StatConfig.MAX_LEVEL = 1850
+StatConfig.SEA1_MAX_LEVEL = 1850
+StatConfig.SEA2_MAX_LEVEL = 3250
+StatConfig.SEA3_MAX_LEVEL = 4650
+StatConfig.GLOBAL_MAX_LEVEL = 4650
 StatConfig.POINTS_PER_LEVEL = 9
 StatConfig.STAT_CAP = 2500
+StatConfig.GLOBAL_STAT_CAP = 4650
+StatConfig.MAX_STAT_POINTS = StatConfig.GLOBAL_MAX_LEVEL * StatConfig.POINTS_PER_LEVEL
 StatConfig.REFUND_TAROT_COST = 2500
+
+function StatConfig.getMaxLevelForSea(seaId: number?): number
+	if seaId == 2 then
+		return StatConfig.SEA2_MAX_LEVEL
+	elseif seaId == 3 then
+		return StatConfig.SEA3_MAX_LEVEL
+	end
+	return StatConfig.SEA1_MAX_LEVEL
+end
+
+function StatConfig.getStatCapForSea(seaId: number?): number
+	if seaId == 2 then
+		return 3600
+	elseif seaId == 3 then
+		return StatConfig.GLOBAL_STAT_CAP
+	end
+	return StatConfig.STAT_CAP
+end
 
 StatConfig.BASE_HEALTH = 100
 StatConfig.BASE_ENERGY = 100

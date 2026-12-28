@@ -255,13 +255,16 @@ function AdminRBACService.recordAudit(actor: Player?, role: RoleName, action: st
 	appendAudit(actor, role, action, targetUserId, detail)
 end
 
--- Creator/Admin Self-Ban Guard (protects Creator, Owners, and configured staff from accidental/hostile bans)
-function AdminRBACService.isProtectedFromBan(targetUserId: number): boolean
+-- Creator/Admin Self-Ban Guard (protects Creator, Owners, and configured/group-ranked staff from accidental/hostile bans)
+function AdminRBACService.isProtectedFromBan(targetUserId: number, actor: Player?): boolean
 	if not RemoteSanitizer.isFiniteNumber(targetUserId) or targetUserId <= 0 then
 		return true
 	end
 	local uid = math.floor(targetUserId)
 	if game.CreatorId > 0 and uid == game.CreatorId then
+		return true
+	end
+	if actor and actor.UserId == uid then
 		return true
 	end
 	if AdminRBACService.RBAC_CONFIG.OWNER_USER_IDS[uid] == true then
@@ -270,7 +273,26 @@ function AdminRBACService.isProtectedFromBan(targetUserId: number): boolean
 	if AdminRBACService.RBAC_CONFIG.ROLE_BY_USER_ID[uid] ~= nil then
 		return true
 	end
+	-- Enforce group-rank hierarchy for in-server staff (prevents GroupMod banning GroupOwner/LeadDev/equal-or-higher)
+	local targetPlayer = Players:GetPlayerByUserId(uid)
+	if targetPlayer then
+		local targetRole = AdminRBACService.getRole(targetPlayer)
+		local targetWeight = ROLE_RANK[targetRole] or 0
+		if targetWeight > 0 then
+			if not actor then
+				return true
+			end
+			local actorWeight = AdminRBACService.getRankWeight(actor)
+			if actorWeight <= targetWeight or targetRole == "Owner" or targetRole == "LeadDev" then
+				return true
+			end
+		end
+	end
 	return false
+end
+
+function AdminRBACService.isProtectedFromActorBan(actor: Player?, targetUserId: number): boolean
+	return AdminRBACService.isProtectedFromBan(targetUserId, actor)
 end
 
 function AdminRBACService.getLiveOpsFlags(): LiveOpsFlags
@@ -362,7 +384,7 @@ function AdminRBACService.banPlayer(
 		return false, "Invalid target UserId."
 	end
 	local uid = math.floor(targetUserId)
-	if AdminRBACService.isProtectedFromBan(uid) then
+	if AdminRBACService.isProtectedFromBan(uid) or AdminRBACService.isProtectedFromActorBan(actor, uid) then
 		appendAudit(actor, actorRole, "BanBlockedGuard", uid, "Blocked by Creator/Admin Self-Ban Guard")
 		return false, "Blocked by Creator/Admin Self-Ban Guard."
 	end

@@ -42,7 +42,7 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 	local atlasEntry = QuestGiverAtlas.getByFirstSeaIndex(islandIndex)
 	local seaId = if atlasEntry then atlasEntry.SeaId else (profile.currentSeaId or 1)
 	local islandFamily = if atlasEntry then atlasEntry.ArchetypeDropFamily else "Trickster"
-	local islandGrade = PotionRegistry.getSeaGradeClamp(seaId, if atlasEntry and atlasEntry.ShardGrade then atlasEntry.ShardGrade else 8)
+	local islandGrade = PotionRegistry.getSeaGradeClamp(seaId, if atlasEntry and atlasEntry.CharacteristicGrade then atlasEntry.CharacteristicGrade else 8)
 	local phialId, saltId = getSeaSuppIds(seaId)
 
 	if not isBoss then

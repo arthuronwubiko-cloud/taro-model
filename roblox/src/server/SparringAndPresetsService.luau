@@ -116,6 +116,7 @@ local matchSeq = 0
 local activeMatches: { [string]: SparringMatch } = {}
 local userToMatchId: { [number]: string } = {}
 local pendingInvites: { [number]: PendingInvite } = {}
+local pendingAllyConsents: { [number]: { forUserId: number, expiresAt: number } } = {}
 
 local function safeRequireChild(parent: Instance?, childName: string): any
 	if not parent then
@@ -580,19 +581,39 @@ function SparringAndPresetsService.handleSparringAction(player: any, payload: an
 		local teamA = { invite.fromUserId }
 		local teamB = { player.UserId }
 		if invite.mode == "2v2" and typeof(payload.allyUserId) == "number" and payload.allyUserId ~= player.UserId and payload.allyUserId ~= invite.fromUserId then
-			if findPlayerByUserId(payload.allyUserId) and not SparringAndPresetsService.isInSparringMatch(payload.allyUserId) then
-				table.insert(teamB, payload.allyUserId)
+			local allyUid = math.floor(payload.allyUserId)
+			local allyPlayer = findPlayerByUserId(allyUid)
+			local consent = pendingAllyConsents[allyUid]
+			local hasConsent = consent ~= nil and consent.forUserId == player.UserId and nowFn() <= consent.expiresAt
+			local allyNearRing = if allyPlayer then isNearSparringRing(allyPlayer) else false
+			if allyPlayer and hasConsent and allyNearRing and not SparringAndPresetsService.isInSparringMatch(allyUid) then
+				pendingAllyConsents[allyUid] = nil
+				table.insert(teamB, allyUid)
 			end
 		end
 		startMatch(teamA, teamB, invite.mode, invite.ringIslandId)
 		return true, "Sparring match started."
+	elseif action == "ConsentAlly" then
+		local nearRing = isNearSparringRing(player)
+		if not nearRing then
+			return false, "Stand inside a Sparring Ring to consent as a 2v2 ally."
+		end
+		local partnerUid = tonumber(payload.partnerUserId)
+		if not partnerUid or partnerUid == player.UserId then
+			return false, "Invalid sparring partner."
+		end
+		pendingAllyConsents[player.UserId] = {
+			forUserId = math.floor(partnerUid),
+			expiresAt = nowFn() + SparringAndPresetsService.INVITE_TTL_SEC,
+		}
+		return true, "2v2 ally consent recorded."
 	elseif action == "Decline" then
 		pendingInvites[player.UserId] = nil
+		pendingAllyConsents[player.UserId] = nil
 		return true, "Sparring invite declined."
 	elseif action == "Forfeit" or action == "LeaveRing" then
 		local matchId = userToMatchId[player.UserId]
 		if not matchId then
-			restoreParticipantVitals(player.UserId)
 			return false, "Not in an active sparring match."
 		end
 		local match = activeMatches[matchId]
@@ -600,13 +621,8 @@ function SparringAndPresetsService.handleSparringAction(player: any, payload: an
 		endMatch(matchId, if action == "Forfeit" then "Forfeit" else "RingExit", winner)
 		return true, "Match ended; vitals restored."
 	elseif action == "MatchEnd" then
-		local matchId = userToMatchId[player.UserId]
-		if not matchId then
-			return false, "Not in an active sparring match."
-		end
-		local winnerTeam = if payload.winnerTeam == "TeamA" or payload.winnerTeam == "TeamB" then payload.winnerTeam else nil
-		endMatch(matchId, "Completed", winnerTeam)
-		return true, "Match completed."
+		-- Match completion is strictly server-authoritative (finishMatchForKnockout / Forfeit / LeaveRing / Disconnect).
+		return false, "Match completion is server-authoritative."
 	end
 
 	return false, "Unknown sparring action."
@@ -890,6 +906,12 @@ end
 
 function SparringAndPresetsService.clearPlayer(userId: number)
 	pendingInvites[userId] = nil
+	pendingAllyConsents[userId] = nil
+	for allyUid, consent in pairs(pendingAllyConsents) do
+		if consent.forUserId == userId then
+			pendingAllyConsents[allyUid] = nil
+		end
+	end
 	for targetUid, inv in pairs(pendingInvites) do
 		if inv.fromUserId == userId then
 			pendingInvites[targetUid] = nil

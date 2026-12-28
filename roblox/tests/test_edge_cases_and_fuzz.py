@@ -1078,7 +1078,9 @@ local function makeShip(name)
 	return ship
 end
 
-local pShip = makeMockPlayer(401, "Captain401", Vector3.new(0, 6, 0))
+local originEntry = Atlas.getById(originId)
+local dockPos = if originEntry and originEntry.center then originEntry.center else Vector3.new(0, 6, 0)
+local pShip = makeMockPlayer(401, "Captain401", dockPos + Vector3.new(0, 6, 0))
 sessions[401] = {
 	dirty = false,
 	profile = { verits = 1000000, tarots = 500, cargoRunsCompleted = 0, inventory = {} },

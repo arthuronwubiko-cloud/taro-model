@@ -376,7 +376,21 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	if typeof(raw) ~= "table" then
 		return def
 	end
-	def.level = if RemoteSanitizer.isFiniteNumber(raw.level) then math.clamp(math.floor(raw.level), 1, StatConfig.MAX_LEVEL) else def.level
+	local maxSeaIdForCap = 1
+	if RemoteSanitizer.isFiniteNumber(raw.currentSeaId) then
+		maxSeaIdForCap = math.max(maxSeaIdForCap, math.clamp(math.floor(raw.currentSeaId), 1, 3))
+	end
+	if typeof(raw.unlockedSeas) == "table" then
+		if raw.unlockedSeas.sea3 == true then
+			maxSeaIdForCap = 3
+		elseif raw.unlockedSeas.sea2 == true then
+			maxSeaIdForCap = math.max(maxSeaIdForCap, 2)
+		end
+	end
+	local maxLevelForProfile = StatConfig.getMaxLevelForSea(maxSeaIdForCap)
+	local maxStatForProfile = StatConfig.getStatCapForSea(maxSeaIdForCap)
+
+	def.level = if RemoteSanitizer.isFiniteNumber(raw.level) then math.clamp(math.floor(raw.level), 1, maxLevelForProfile) else def.level
 	def.xp = if RemoteSanitizer.isFiniteNumber(raw.xp) then math.max(0, math.floor(raw.xp)) else def.xp
 	def.verits = if RemoteSanitizer.isFiniteNumber(raw.verits) then math.max(0, math.floor(raw.verits)) else def.verits
 	def.tarots = if RemoteSanitizer.isFiniteNumber(raw.tarots) then math.max(0, math.floor(raw.tarots)) else def.tarots
@@ -388,7 +402,7 @@ local function sanitizeProfile(raw: any): PlayerProfile
 		for _, k in ipairs(StatConfig.ORDER) do
 			local v = raw.stats[k]
 			if RemoteSanitizer.isFiniteNumber(v) then
-				statsAny[k] = math.clamp(math.floor(v), 1, StatConfig.STAT_CAP)
+				statsAny[k] = math.clamp(math.floor(v), 1, maxStatForProfile)
 			end
 		end
 	end
@@ -1366,8 +1380,10 @@ function PlayerDataService.grantCharacterXp(player: Player, xpGain: number, mast
 	if not session then return end
 
 	session.profile.xp += if RemoteSanitizer.isFiniteNumber(xpGain) then math.max(0, math.floor(xpGain)) else 0
+	local seaIdForCap = session.profile.currentSeaId or 1
+	local maxLevelForSea = StatConfig.getMaxLevelForSea(seaIdForCap)
 	local leveledUp = false
-	while session.profile.level < StatConfig.MAX_LEVEL and session.profile.xp >= StatConfig.getXpForNextLevel(session.profile.level) do
+	while session.profile.level < maxLevelForSea and session.profile.xp >= StatConfig.getXpForNextLevel(session.profile.level) do
 		session.profile.xp -= StatConfig.getXpForNextLevel(session.profile.level)
 		session.profile.level += 1
 		session.profile.statPoints += StatConfig.POINTS_PER_LEVEL
@@ -1687,13 +1703,36 @@ local function buildSaveSnapshot(profile: PlayerProfile, releaseLock: boolean): 
 	return snap
 end
 
-function PlayerDataService.savePlayer(player: Player, releaseLock: boolean?)
+local saveMutexByPlayer: { [Player]: boolean } = {}
+
+function PlayerDataService.savePlayer(player: Player, releaseLock: boolean?): (boolean, string?)
 	local session = sessions[player]
-	if not session or not dataStore then return end
+	if not session or not dataStore then
+		return false, "no_session_or_datastore"
+	end
 	if session.loadFailed then
 		warn("[Taros] Write-guard blocked save for", player.Name, "(load failed or session locked by another server).")
-		return
+		return false, "load_failed"
 	end
+
+	-- Per-player save mutex: serialize concurrent saves (autosave, trade commit, exit)
+	local waitTicks = 0
+	while saveMutexByPlayer[player] and waitTicks < 100 do
+		waitTicks += 1
+		task.wait(0.05)
+	end
+	if saveMutexByPlayer[player] then
+		warn("[Taros] Save mutex timeout for", player.Name)
+		return false, "save_mutex_timeout"
+	end
+	saveMutexByPlayer[player] = true
+
+	session = sessions[player]
+	if not session or session.loadFailed then
+		saveMutexByPlayer[player] = nil
+		return false, "session_invalidated"
+	end
+
 	local shouldRelease = releaseLock == true
 	local ds = dataStore :: DataStore
 	local key = "firstsea_" .. tostring(player.UserId)
@@ -1718,8 +1757,9 @@ function PlayerDataService.savePlayer(player: Player, releaseLock: boolean?)
 		end)
 		if lostLock then
 			session.loadFailed = true
+			saveMutexByPlayer[player] = nil
 			warn("[Taros] Save aborted for", player.Name, "— session lock owned by another server.")
-			return
+			return false, "lost_session_lock"
 		end
 		if ok then
 			saved = true
@@ -1740,8 +1780,12 @@ function PlayerDataService.savePlayer(player: Player, releaseLock: boolean?)
 				ods:SetAsync(tostring(player.UserId), math.max(0, math.floor(session.profile.aura or 0)))
 			end)
 		end
+		saveMutexByPlayer[player] = nil
+		return true, nil
 	else
 		warn("[Taros] Save skipped/failed for", player.Name, lastErr)
+		saveMutexByPlayer[player] = nil
+		return false, tostring(lastErr or "save_failed")
 	end
 end
 
@@ -1765,8 +1809,8 @@ task.spawn(function()
 	end
 end)
 
-function PlayerDataService.endSessionAndSave(player: Player)
-	PlayerDataService.savePlayer(player, true)
+function PlayerDataService.endSessionAndSave(player: Player): (boolean, string?)
+	return PlayerDataService.savePlayer(player, true)
 end
 
 function PlayerDataService.unloadPlayer(player: Player)
@@ -1780,6 +1824,7 @@ function PlayerDataService.unloadPlayer(player: Player)
 	disconnectCharListeners(player)
 	sessions[player] = nil
 	soulReadyNotified[player] = nil
+	saveMutexByPlayer[player] = nil
 	RemoteSanitizer.clearPlayer(player.UserId)
 end
 
@@ -1791,6 +1836,7 @@ end
 
 Players.PlayerRemoving:Connect(function(p: Player)
 	soulReadyNotified[p] = nil
+	saveMutexByPlayer[p] = nil
 	disconnectCharListeners(p)
 end)
 

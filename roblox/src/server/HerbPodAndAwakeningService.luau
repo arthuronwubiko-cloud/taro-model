@@ -911,9 +911,16 @@ local function hasActiveInUseLock(player: Player, session: any, skillHint: strin
 				if type(powerHint) == "string" and powerHint ~= "" then
 					table.insert(candidates, powerHint .. ":" .. skillHint)
 					if slotKey and slotKey ~= "" then
+						local upperSlotKey = string.upper(slotKey)
 						table.insert(candidates, powerHint .. ":" .. slotKey)
 						table.insert(candidates, "herb:" .. powerHint .. ":" .. slotKey)
 						table.insert(candidates, "pathway:" .. powerHint .. ":" .. slotKey)
+						table.insert(candidates, "Slot2_" .. powerHint .. "_" .. slotKey)
+						table.insert(candidates, "Slot4_" .. powerHint .. "_" .. slotKey)
+						if upperSlotKey ~= slotKey then
+							table.insert(candidates, "Slot2_" .. powerHint .. "_" .. upperSlotKey)
+							table.insert(candidates, "Slot4_" .. powerHint .. "_" .. upperSlotKey)
+						end
 					end
 				end
 				if slotKey and slotKey ~= "" and slotKey ~= skillHint then

@@ -288,7 +288,94 @@ end)
 
 safeBoot("Wave2GenreServices.init", function()
 	if MarqueeSetPieceService and type(MarqueeSetPieceService.init) == "function" then
-		MarqueeSetPieceService.init({ PlayerDataService = PlayerDataService, Remotes = Remotes })
+		MarqueeSetPieceService.init({
+			PlayerDataService = PlayerDataService,
+			Remotes = Remotes,
+			onVfxBroadcast = function(origin: Vector3, radius: number, payload: { [string]: any })
+				EnemyAIServer.fireCombatFeedbackNearby(origin, radius, payload, {})
+			end,
+			onHeal = function(player: Player, amount: number)
+				local char = player.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				if hum and hum.Health > 0 and amount > 0 then
+					hum.Health = math.min(hum.MaxHealth, hum.Health + amount)
+				end
+			end,
+			onEnergyRestore = function(player: Player, amount: number)
+				local s = PlayerDataService.getSession(player)
+				if s and amount > 0 then
+					s.energy = math.min(s.maxEnergy or 100, (s.energy or 0) + amount)
+					PlayerDataService.syncClient(player)
+				end
+			end,
+			onDamageArea = function(player: Player, center: Vector3, radius: number, damageMult: number, label: string)
+				local s = PlayerDataService.getSession(player)
+				if not s then return end
+				local derived = StatConfig.computeDerived(s.profile.stats)
+				local slot = s.activeHotbarSlot
+				local statMult = if slot == 4 then derived.pathwayMult else derived.herbMult
+				local masteryKey = if slot == 4 and s.profile.activePathwayId
+					then ("pathway:" .. s.profile.activePathwayId)
+					elseif s.profile.activeHerbId then ("herb:" .. s.profile.activeHerbId)
+					else "herb:marquee"
+				local rawDmg = math.max(1, 32 * math.max(0.1, damageMult) * statMult)
+				for _, enemy in ipairs(CombatService.findEnemiesInRadius(center, radius)) do
+					EnemyAIServer.damageEnemy(enemy, player, rawDmg, masteryKey, false, label)
+				end
+				for _, pvpTarget in ipairs(CombatService.findPvpTargetsInRadius(player, center, radius)) do
+					CombatService.applyPvpDamage(player, pvpTarget, rawDmg, masteryKey, false, false, label, false)
+				end
+			end,
+			getPlayerState = function(player: Player)
+				local char = player.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local s = PlayerDataService.getSession(player)
+				return (if hrp then hrp.Position else nil),
+					(if hum then hum.Health else nil),
+					(if hum then hum.MaxHealth else nil),
+					(if s then s.energy else nil)
+			end,
+			getPlayerPowerId = function(player: Player, _skillKey: string)
+				local s = PlayerDataService.getSession(player)
+				if not s or not s.profile then return nil end
+				if s.activeHotbarSlot == 2 then
+					return s.profile.activeHerbId
+				elseif s.activeHotbarSlot == 4 then
+					return s.profile.activePathwayId
+				end
+				return nil
+			end,
+			getNearbyTargets = function(origin: Vector3, radius: number, excludeUserId: number)
+				local out: { Vector3 } = {}
+				for _, enemy in ipairs(CombatService.findEnemiesInRadius(origin, radius)) do
+					if enemy.root then
+						table.insert(out, enemy.root.Position)
+					end
+				end
+				for _, plr in ipairs(Players:GetPlayers()) do
+					if plr.UserId ~= excludeUserId then
+						local hrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+						if hrp and (hrp.Position - origin).Magnitude <= radius then
+							table.insert(out, hrp.Position)
+						end
+					end
+				end
+				return out
+			end,
+			teleportPlayer = function(player: Player, destination: Vector3, lookDir: Vector3?)
+				local char = player.Character
+				if not char then return false end
+				local ok = pcall(function()
+					if lookDir and lookDir.Magnitude > 0.001 then
+						char:PivotTo(CFrame.new(destination, destination + lookDir.Unit))
+					else
+						char:PivotTo(CFrame.new(destination))
+					end
+				end)
+				return ok
+			end,
+		})
 		if type(MarqueeSetPieceService.createCombatSetPieceHook) == "function" then
 			CombatService.registerSetPieceHook(MarqueeSetPieceService.createCombatSetPieceHook())
 		end
@@ -365,14 +452,6 @@ Remotes.getEvent("GenreAction").OnServerEvent:Connect(function(player: Player, p
 	end
 	if SparringAndPresetsService and type(SparringAndPresetsService.handleGenreAction) == "function" then
 		SparringAndPresetsService.handleGenreAction(player, payload)
-	end
-end)
-
-Remotes.getEvent("SparringAction").OnServerEvent:Connect(function(player: Player, payload: any)
-	if not RemoteSanitizer.checkRateLimit("SparringAction", player.UserId, 8, 1.5) then return end
-	if not RemoteSanitizer.assertSafeTable(payload, 2, 12) then return end
-	if SparringAndPresetsService and type(SparringAndPresetsService.handleSparringAction) == "function" then
-		SparringAndPresetsService.handleSparringAction(player, payload)
 	end
 end)
 
@@ -795,12 +874,10 @@ local function tickPlayer(player: Player, session: any, now: number, dt: number,
 end
 
 task.spawn(function()
-	local saveTimer = 0
 	local syncTimer = 0
 	while true do
 		local dt = 0.25
 		task.wait(dt)
-		saveTimer += dt
 		syncTimer += dt
 		local now = os.clock()
 		WorldBuilder.updateTitanTurtleShrine(now)
@@ -811,13 +888,6 @@ task.spawn(function()
 		for _, player in ipairs(Players:GetPlayers()) do
 			local session = PlayerDataService.getSession(player)
 			if session then tickPlayer(player, session, now, dt, allowSync) end
-		end
-		if saveTimer >= 60 then
-			saveTimer = 0
-			for _, p in ipairs(Players:GetPlayers()) do
-				local s = PlayerDataService.getSession(p)
-				if s and s.dirty then PlayerDataService.savePlayer(p) end
-			end
 		end
 	end
 end)

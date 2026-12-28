@@ -9,6 +9,7 @@ local AssetService = game:GetService("AssetService")
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IslandCoordinateAtlas = require(Shared:WaitForChild("IslandCoordinateAtlas"))
@@ -101,6 +102,20 @@ local playerPinnedWaypoint: { [number]: string? } = {}
 local playerShowAllyShips: { [number]: boolean } = {}
 local allyShipsList: { AllyShipMarker } = {}
 local activeFlashpoint: FlashpointMarker? = nil
+
+local function isFiniteNumber(v: any): boolean
+	return typeof(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function getActiveSeaId(): number
+	local ok, attr = pcall(function()
+		return Workspace:GetAttribute("TargetSeaId")
+	end)
+	if ok and isFiniteNumber(attr) and (attr :: number) >= 1 then
+		return math.floor(attr :: number)
+	end
+	return 1
+end
 
 local function makeBoardPart(
 	parent: Instance,
@@ -378,7 +393,7 @@ local function buildPavilionModel(def: BoardDefinition, pivotCF: CFrame): Model
 end
 
 function SeaMapBoardService.buildStarterBoards(worldModel: Model, seaId: number?): { Model }
-	local activeSea = seaId or 1
+	local activeSea = if isFiniteNumber(seaId) and (seaId :: number) >= 1 then math.floor(seaId :: number) else 1
 	local built: { Model } = {}
 
 	local container = worldModel:FindFirstChild("SeaMapBoards") :: Folder?
@@ -477,9 +492,10 @@ function SeaMapBoardService.setPhenomenonState(islandId: string, active: boolean
 	if typeof(islandId) ~= "string" or islandId == "" then
 		return
 	end
+	local safeRem = if isFiniteNumber(remainingSec) then math.max(0, math.floor(remainingSec)) else 0
 	phenomenaStateByIsland[islandId] = {
 		active = (active == true),
-		remainingSec = math.max(0, math.floor(tonumber(remainingSec) or 0)),
+		remainingSec = safeRem,
 	}
 	SeaMapBoardService.broadcastSnapshot(nil)
 end
@@ -490,17 +506,15 @@ function SeaMapBoardService.setAllyShips(shipsList: { AllyShipMarker })
 	if typeof(shipsList) == "table" then
 		for i = 1, math.min(24, #shipsList) do
 			local item = shipsList[i]
-			if typeof(item) == "table" and typeof(item.id) == "string" and typeof(item.x) == "number" and typeof(item.z) == "number" then
-				if item.x == item.x and item.z == item.z then
-					table.insert(clean, {
-						id = string.sub(item.id, 1, 48),
-						label = string.sub(tostring(item.label or "Allied Vessel"), 1, 32),
-						x = math.clamp(item.x, -60000, 60000),
-						z = math.clamp(item.z, -60000, 60000),
-						headingDeg = if typeof(item.headingDeg) == "number" then (item.headingDeg % 360) else 0,
-						orderName = if typeof(item.orderName) == "string" then string.sub(item.orderName, 1, 32) else nil,
-					})
-				end
+			if typeof(item) == "table" and typeof(item.id) == "string" and isFiniteNumber(item.x) and isFiniteNumber(item.z) then
+				table.insert(clean, {
+					id = string.sub(item.id, 1, 48),
+					label = string.sub(tostring(item.label or "Allied Vessel"), 1, 32),
+					x = math.clamp(item.x, -60000, 60000),
+					z = math.clamp(item.z, -60000, 60000),
+					headingDeg = if isFiniteNumber(item.headingDeg) then ((item.headingDeg :: number) % 360) else 0,
+					orderName = if typeof(item.orderName) == "string" then string.sub(item.orderName, 1, 32) else nil,
+				})
 			end
 		end
 	end
@@ -526,16 +540,18 @@ function SeaMapBoardService.setFlashpoint(flashpointData: FlashpointMarker?)
 		activeFlashpoint = nil
 	elseif typeof(flashpointData) == "table"
 		and typeof(flashpointData.name) == "string"
-		and typeof(flashpointData.x) == "number"
-		and typeof(flashpointData.z) == "number"
+		and isFiniteNumber(flashpointData.x)
+		and isFiniteNumber(flashpointData.z)
+		and (flashpointData.remainingSec == nil or isFiniteNumber(flashpointData.remainingSec))
 	then
+		local remSec = if isFiniteNumber(flashpointData.remainingSec) then math.max(0, math.floor(flashpointData.remainingSec)) else 0
 		activeFlashpoint = {
 			id = string.sub(tostring(flashpointData.id or "flashpoint"), 1, 48),
 			name = string.sub(flashpointData.name, 1, 48),
 			kind = string.sub(tostring(flashpointData.kind or "Flashpoint"), 1, 32),
 			x = math.clamp(flashpointData.x, -60000, 60000),
 			z = math.clamp(flashpointData.z, -60000, 60000),
-			remainingSec = math.max(0, math.floor(tonumber(flashpointData.remainingSec) or 0)),
+			remainingSec = remSec,
 			islandId = if typeof(flashpointData.islandId) == "string" then string.sub(flashpointData.islandId, 1, 48) else nil,
 		}
 	else
@@ -584,7 +600,7 @@ function SeaMapBoardService.init(remotesModule: any?)
 			SeaMapBoardService.broadcastSnapshot(player)
 			return
 		elseif action == "PinWaypoint" then
-			-- Visual waypoint ONLY: strictly validate island exists; NEVER teleport player
+			-- Visual waypoint ONLY: strictly validate island exists in active TargetSeaId; NEVER teleport player
 			local islandId: string? = if RemoteSanitizer
 				then RemoteSanitizer.cleanString(payload.islandId, 64)
 				elseif typeof(payload.islandId) == "string" then payload.islandId
@@ -594,6 +610,10 @@ function SeaMapBoardService.init(remotesModule: any?)
 			end
 			local entry = IslandCoordinateAtlas.getById(islandId)
 			if not entry then
+				return
+			end
+			local entrySea = (entry :: any).seaId or (entry :: any).sea or 1
+			if entrySea ~= getActiveSeaId() then
 				return
 			end
 			playerPinnedWaypoint[player.UserId] = entry.id

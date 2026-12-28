@@ -667,13 +667,18 @@ function SeaDangerService.getActiveWreckageBuoys(): { Model }
 	return out
 end
 
+local buoyIdSeq = 0
+
 function SeaDangerService.spawnWreckageBuoy(pos: Vector3, weatherCellId: string): Model?
 	if #activeBuoys >= MAX_WRECKAGE_BUOYS then
 		return nil
 	end
+	buoyIdSeq += 1
+	local buoyId = string.format("buoy_%d_%d_%d", math.floor(os.clock() * 1000), buoyIdSeq, math.random(1000, 9999))
 	local model = Instance.new("Model")
 	model.Name = "WreckageBuoy_" .. weatherCellId
 	model:SetAttribute("IsWreckageBuoy", true)
+	model:SetAttribute("BuoyId", buoyId)
 	model:SetAttribute("WeatherCellId", weatherCellId)
 
 	local baseCF = CFrame.new(pos.X, Islands.OCEAN_Y + 0.6, pos.Z)

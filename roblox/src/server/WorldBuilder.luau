@@ -459,7 +459,8 @@ local function buildIslandSpecials(folder: Instance, isl: Islands.IslandDef, pla
 	end
 	if isl.index == 11 then
 		qNpc:SetAttribute("IsMotionShrine", true)
-		WorldBuilder.TITAN_TURTLE_SHRINE = { model = qNpc, origin = qPos, rightDir = rightDir, dockDir = dockDir }
+		local standingOrigin = if qNpc.PrimaryPart then qNpc.PrimaryPart.Position else (qPos + Vector3.new(0, 3.0, 0))
+		WorldBuilder.TITAN_TURTLE_SHRINE = { model = qNpc, origin = standingOrigin, rightDir = rightDir, dockDir = dockDir }
 	end
 	if isl.index == 16 and qAtlas then
 		local upperPos = plazaPos - dockDir * 28 + Vector3.new(0, 18, 0)
@@ -603,6 +604,81 @@ function WorldBuilder.build()
 	local atlasOk, atlasMsg = IslandCoordinateAtlas.assertNoIslandAABBOverlap()
 	if not atlasOk then warn("[WorldBuilder] IslandCoordinateAtlas validation failed:", atlasMsg) end
 
+	local targetSeaAttr = Workspace:GetAttribute("TargetSeaId")
+	local targetSeaId = if typeof(targetSeaAttr) == "number" and (targetSeaAttr == 2 or targetSeaAttr == 3)
+		then targetSeaAttr
+		else 1
+
+	if targetSeaId == 2 or targetSeaId == 3 then
+		local atlasSeaEntries = IslandCoordinateAtlas.getBySea(targetSeaId)
+		local seaIslands: { Islands.IslandDef } = {}
+		local shapes: { Islands.IslandShape } = { "CrescentLagoon", "ChainedIslets", "JaggedPeninsula", "RingAtoll" }
+		for _, entry in ipairs(atlasSeaEntries) do
+			if not entry.isPhenomenon then
+				local isHub = entry.isHub == true
+				local isStarter = entry.isStarter == true
+				local def: Islands.IslandDef = {
+					index = entry.index,
+					id = entry.id,
+					name = entry.name,
+					minLevel = entry.minLevel,
+					maxLevel = entry.maxLevel,
+					center = entry.center,
+					radius = entry.radius,
+					shape = if isHub then "CrescentLagoon" else shapes[((entry.index) % #shapes) + 1],
+					hasCaves = false,
+					isSafeZone = isHub or isStarter,
+					bossPathway = nil,
+					bossName = nil,
+					fakeWallSecret = nil,
+					sanctuaryId = nil,
+					topColor = if targetSeaId == 2 then Color3.fromRGB(96, 114, 92) else Color3.fromRGB(82, 88, 112),
+					shoreColor = Color3.fromRGB(168, 156, 132),
+					topMaterial = if isHub then Enum.Material.Marble else Enum.Material.Grass,
+					accentColor = if targetSeaId == 2 then Color3.fromRGB(196, 158, 78) else Color3.fromRGB(122, 178, 210),
+					gravityMult = 1.0,
+					seed = targetSeaId * 1000 + entry.index,
+				}
+				table.insert(seaIslands, def)
+			end
+		end
+
+		for buildIdx, isl in ipairs(seaIslands) do
+			_activeIslandLights = 0
+			local groundY, r = 2.3, isl.radius
+			local folder = Instance.new("Model")
+			folder.Name = string.format("Island_%02d_%s", isl.index, isl.id)
+			pcall(function()
+				folder.ModelStreamingMode = if isl.index == 0 or isl.index == 1 then Enum.ModelStreamingMode.Persistent else Enum.ModelStreamingMode.Atomic
+			end)
+			folder.Parent = world
+
+			if buildIdx > 2 and buildIdx % 4 == 0 then task.wait() end
+			NaturePropBuilder.buildIslandShape(worldCtx, folder, isl)
+			NaturePropBuilder.addTerrainHillsAndCliffs(worldCtx, folder, isl, groundY)
+			HarborBuilder.addDockAndHomeAnchor(worldCtx, folder, isl)
+			addSkyBeacon(folder, isl, groundY)
+
+			local tc = Vector3.new(-isl.center.X, 0, -isl.center.Z)
+			local dockDir = if tc.Magnitude > 1 then tc.Unit else Vector3.new(0, 0, -1)
+			local backDir, rightDir = -dockDir, Vector3.new(-dockDir.Z, 0, dockDir.X)
+			if isl.index > 0 then
+				local mobY = groundY + 0.7
+				WorldBuilder.ISLAND_MOB_SPAWNS[isl.index] = {
+					isl.center + rightDir * 24 + Vector3.new(0, mobY, 0), isl.center - rightDir * 24 + Vector3.new(0, mobY, 0),
+					isl.center + backDir * 14 + rightDir * 16 + Vector3.new(0, mobY, 0), isl.center + backDir * 14 - rightDir * 16 + Vector3.new(0, mobY, 0),
+				}
+				WorldBuilder.ISLAND_BOSS_SPAWNS[isl.index] = isl.center + backDir * (r * 0.42) + Vector3.new(0, groundY + 10.2, 0)
+			end
+			Workspace:SetAttribute("WorldIslandsBuilt", buildIdx)
+		end
+
+		IslandSpawnService.hydrateWorld(world, seaIslands, {})
+		SeaMapBoardService.buildStarterBoards(world, targetSeaId)
+		Workspace:SetAttribute("WorldReady", true)
+		return
+	end
+
 	local orderedIslands: { Islands.IslandDef } = {}
 	if Islands.LIST[2] then table.insert(orderedIslands, Islands.LIST[2]) end
 	if Islands.LIST[1] then table.insert(orderedIslands, Islands.LIST[1]) end
@@ -662,9 +738,18 @@ function WorldBuilder.build()
 	end
 
 	HarborBuilder.ensureSea2SparringPad(worldCtx, world)
-	IslandSpawnService.hydrateWorld(world, Islands.LIST, Islands.PHENOMENA)
-	SeaMapBoardService.buildStarterBoards(world, (Workspace:GetAttribute("TargetSeaId") :: number?) or 1)
 	PhenomenaBuilder.buildVaultedPhenomena(worldCtx)
+	local vaultFolder = game:GetService("ServerStorage"):FindFirstChild("VaultedPhenomena")
+	if vaultFolder then
+		for _, ph in ipairs(Islands.PHENOMENA) do
+			local phModel = vaultFolder:FindFirstChild("Phenomenon_" .. ph.id)
+			if phModel and phModel:IsA("Model") then
+				IslandSpawnService.buildSeabedSkirt(phModel, ph.center, ph.radius, IslandCoordinateAtlas.SEABED_SKIRT_DEPTH)
+			end
+		end
+	end
+	IslandSpawnService.hydrateWorld(world, Islands.LIST, Islands.PHENOMENA)
+	SeaMapBoardService.buildStarterBoards(world, targetSeaId)
 	Workspace:SetAttribute("WorldReady", true)
 end
 
