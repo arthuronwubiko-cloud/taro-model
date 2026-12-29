@@ -12,14 +12,10 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 -- Hard production safety gate
-if not RunService:IsStudio() or Workspace:GetAttribute("DevTestingMode") ~= true then
-	return
-end
+if not RunService:IsStudio() or Workspace:GetAttribute("DevTestingMode") ~= true then return end
 
 local localPlayer = Players.LocalPlayer
-if not localPlayer then
-	return
-end
+if not localPlayer then return end
 
 local REMOTE_NAME = "TarosDevSoakRemote"
 local MIN_TAP = 44
@@ -45,9 +41,7 @@ do
 	local govMod = if clientFolder then clientFolder:FindFirstChild("ThermalFpsGovernor") else nil
 	if govMod and govMod:IsA("ModuleScript") then
 		local ok, loaded = pcall(require, govMod)
-		if ok and type(loaded) == "table" then
-			ThermalFpsGovernor = loaded
-		end
+		if ok and type(loaded) == "table" then ThermalFpsGovernor = loaded end
 	end
 end
 
@@ -56,9 +50,7 @@ local emaFrameMs = 16.67
 local EMA_ALPHA = 0.08
 local MAX_DT = 0.25
 RunService.RenderStepped:Connect(function(dt: number)
-	local safeDt = if typeof(dt) == "number" and dt == dt and dt > 0
-		then math.min(dt, MAX_DT)
-		else 0.01667
+	local safeDt = if typeof(dt) == "number" and dt == dt and dt > 0 then math.min(dt, MAX_DT) else 0.01667
 	local sampleMs = safeDt * 1000
 	emaFrameMs = emaFrameMs + (sampleMs - emaFrameMs) * EMA_ALPHA
 end)
@@ -77,25 +69,15 @@ local function collectClientSnapshot(): { [string]: any }
 	local cullDist = 420
 	if ThermalFpsGovernor then
 		local okE, valE = pcall(ThermalFpsGovernor.getEmaFrameMs)
-		if okE and typeof(valE) == "number" and valE > 0 then
-			govEma = valE
-		end
+		if okE and typeof(valE) == "number" and valE > 0 then govEma = valE end
 		local okT, valT = pcall(ThermalFpsGovernor.getTier)
-		if okT and typeof(valT) == "string" then
-			tier = valT
-		end
+		if okT and typeof(valT) == "string" then tier = valT end
 		local okTarget, valTarget = pcall(ThermalFpsGovernor.getTargetFrameMs)
-		if okTarget and typeof(valTarget) == "number" then
-			targetMs = valTarget
-		end
+		if okTarget and typeof(valTarget) == "number" then targetMs = valTarget end
 		local okV, valV = pcall(ThermalFpsGovernor.getVfxScale)
-		if okV and typeof(valV) == "number" then
-			vfxScale = valV
-		end
+		if okV and typeof(valV) == "number" then vfxScale = valV end
 		local okC, valC = pcall(ThermalFpsGovernor.getShipAnimCullDistance)
-		if okC and typeof(valC) == "number" then
-			cullDist = valC
-		end
+		if okC and typeof(valC) == "number" then cullDist = valC end
 	end
 
 	local activeEma = govEma or emaFrameMs
@@ -179,11 +161,61 @@ local function collectClientSnapshot(): { [string]: any }
 			end
 		end
 	end
-	if playerScripts and playerScripts:FindFirstChild("HeldHerbPodController") ~= nil then
-		wave2ClientCount += 1
-	elseif clientFolder and clientFolder:FindFirstChild("HeldHerbPodController") ~= nil then
+	if (playerScripts and playerScripts:FindFirstChild("HeldHerbPodController") ~= nil) or (clientFolder and clientFolder:FindFirstChild("HeldHerbPodController") ~= nil) then
 		wave2ClientCount += 1
 	end
+
+	local hasCombatCamera = false
+	local hasSpatialAudioPool = false
+	local hasThreatArcHud = false
+	local hasIslandDressing = false
+	local hasLightingCalib = false
+	local hasTarosStyleSheet = false
+	local audioPoolSheetCount = 0
+	if clientFolder then
+		hasCombatCamera = clientFolder:FindFirstChild("CombatCameraController") ~= nil
+		hasThreatArcHud = clientFolder:FindFirstChild("ThreatArcHUDController") ~= nil
+		hasIslandDressing = clientFolder:FindFirstChild("ClientIslandDressingController") ~= nil
+		hasLightingCalib = clientFolder:FindFirstChild("LightingCalibrationController") ~= nil
+		hasTarosStyleSheet = clientFolder:FindFirstChild("TarosStyleSheet") ~= nil
+		local audioMod = clientFolder:FindFirstChild("SpatialAudioPool")
+		if audioMod and audioMod:IsA("ModuleScript") then
+			hasSpatialAudioPool = true
+			local okSap, sap = pcall(require, audioMod)
+			if okSap and type(sap) == "table" and tonumber(sap.SHEET_COUNT) then audioPoolSheetCount = tonumber(sap.SHEET_COUNT) or 0 end
+		end
+	end
+	if playerScripts then
+		hasCombatCamera = hasCombatCamera or playerScripts:FindFirstChild("CombatCameraController") ~= nil
+		hasThreatArcHud = hasThreatArcHud or playerScripts:FindFirstChild("ThreatArcHUDController") ~= nil
+		hasIslandDressing = hasIslandDressing or playerScripts:FindFirstChild("ClientIslandDressingController") ~= nil
+		hasLightingCalib = hasLightingCalib or playerScripts:FindFirstChild("LightingCalibrationController") ~= nil
+	end
+
+	local smallTapTargetCount = 0
+	local badScreenInsetsCount = 0
+	local pGui = localPlayer:FindFirstChild("PlayerGui")
+	if pGui then
+		for _, gui in ipairs(pGui:GetChildren()) do
+			if gui:IsA("ScreenGui") and (gui.Name == "TarosHud" or gui.Name == "NavalHelmHud" or gui.Name == "StudioSoakHUD") then
+				if gui.ScreenInsets ~= Enum.ScreenInsets.DeviceSafeInsets then
+					badScreenInsetsCount += 1
+				end
+				for _, desc in ipairs(gui:GetDescendants()) do
+					if (desc:IsA("TextButton") or desc:IsA("ImageButton")) and desc.Visible then
+						local sz = desc.AbsoluteSize
+						if sz.X > 0 and sz.Y > 0 and (sz.Y < 44 or sz.X < 44) and desc.Name ~= "CollapseToggle" then
+							smallTapTargetCount += 1
+						end
+					end
+				end
+			end
+		end
+	end
+
+	local ambientCitizenCount = 0
+	local citizensFolder = Workspace:FindFirstChild("AmbientHarborCitizens")
+	if citizensFolder then ambientCitizenCount = #citizensFolder:GetChildren() end
 
 	return {
 		viewportWidth = vpW,
@@ -208,6 +240,16 @@ local function collectClientSnapshot(): { [string]: any }
 		beastClipTotal = beastClipTotal,
 		hasBootScreen = hasBootScreen,
 		wave2ClientCount = wave2ClientCount,
+		hasCombatCamera = hasCombatCamera,
+		hasSpatialAudioPool = hasSpatialAudioPool,
+		hasThreatArcHud = hasThreatArcHud,
+		hasIslandDressing = hasIslandDressing,
+		hasLightingCalib = hasLightingCalib,
+		hasTarosStyleSheet = hasTarosStyleSheet,
+		smallTapTargetCount = smallTapTargetCount,
+		badScreenInsetsCount = badScreenInsetsCount,
+		ambientCitizenCount = ambientCitizenCount,
+		audioPoolSheetCount = audioPoolSheetCount,
 	}
 end
 
@@ -226,17 +268,7 @@ local function addCorner(parent: Instance, radius: number)
 	corner.Parent = parent
 end
 
-local function makeLabel(
-	parent: Instance,
-	name: string,
-	text: string,
-	size: UDim2,
-	pos: UDim2,
-	textSize: number,
-	color: Color3,
-	font: Enum.Font,
-	xAlign: Enum.TextXAlignment?
-): TextLabel
+local function makeLabel(parent: Instance, name: string, text: string, size: UDim2, pos: UDim2, textSize: number, color: Color3, font: Enum.Font, xAlign: Enum.TextXAlignment?): TextLabel
 	local lbl = Instance.new("TextLabel")
 	lbl.Name = name
 	lbl.Size = size
@@ -257,9 +289,7 @@ end
 -- Build ScreenGui inside PlayerGui
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 local oldGui = playerGui:FindFirstChild("StudioSoakHUD")
-if oldGui then
-	oldGui:Destroy()
-end
+if oldGui then oldGui:Destroy() end
 
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "StudioSoakHUD"
@@ -340,7 +370,7 @@ addBorderStroke(collapseBtn, COL_SUBTLE_BORDER, 1)
 local body = Instance.new("Frame")
 body.Name = "DetailsBody"
 body.Position = UDim2.fromOffset(6, 52)
-body.Size = UDim2.new(1, -12, 0, 212)
+body.Size = UDim2.new(1, -12, 0, 260)
 body.BackgroundColor3 = COL_CARD
 body.BorderSizePixel = 0
 body.Visible = false
@@ -348,30 +378,51 @@ body.Parent = panel
 addCorner(body, 6)
 addBorderStroke(body, COL_SUBTLE_BORDER, 1)
 
-local telemetryLbl = makeLabel(
-	body,
-	"TelemetryLabel",
-	"FPS: -- | EMA: --ms | Tier: --",
-	UDim2.new(1, -14, 0, 20),
-	UDim2.fromOffset(7, 5),
-	10,
-	COL_TEXT,
-	Enum.Font.GothamMedium
-)
-local viewportLbl = makeLabel(
-	body,
-	"ViewportLabel",
-	"Viewport: --x--",
-	UDim2.new(1, -14, 0, 18),
-	UDim2.fromOffset(7, 23),
-	10,
-	COL_MUTED,
-	Enum.Font.Gotham
-)
+local telemetryLbl = makeLabel(body, "TelemetryLabel", "FPS: -- | EMA: --ms | Tier: --", UDim2.new(1, -14, 0, 20), UDim2.fromOffset(7, 5), 10, COL_TEXT, Enum.Font.GothamMedium)
+local viewportLbl = makeLabel(body, "ViewportLabel", "Viewport: --x--", UDim2.new(1, -14, 0, 18), UDim2.fromOffset(7, 23), 10, COL_MUTED, Enum.Font.Gotham)
+
+-- Studio-only TargetSeaId (1/2/3) switcher (>= 44px tap targets)
+local seaBar = Instance.new("Frame")
+seaBar.Name = "TargetSeaSwitcher"
+seaBar.Position = UDim2.fromOffset(7, 43)
+seaBar.Size = UDim2.new(1, -14, 0, MIN_TAP)
+seaBar.BackgroundTransparency = 1
+seaBar.Parent = body
+
+local seaBtns: { [number]: TextButton } = {}
+local currentTargetSea = math.clamp(math.floor(tonumber(Workspace:GetAttribute("TargetSeaId")) or 1), 1, 3)
+local function paintSeaButtons(activeSea: number)
+	currentTargetSea = activeSea
+	for id, btn in pairs(seaBtns) do
+		local isSel = id == activeSea
+		btn.BackgroundColor3 = if isSel then COL_BTN_BG else COL_BG
+		btn.TextColor3 = if isSel then COL_TEXT else COL_MUTED
+	end
+end
+
+for seaId = 1, 3 do
+	local btn = Instance.new("TextButton")
+	btn.Name = string.format("SeaSwitch_%d", seaId)
+	btn.Size = UDim2.new(1 / 3, -4, 0, MIN_TAP)
+	btn.Position = UDim2.new((seaId - 1) / 3, if seaId == 1 then 0 else 2, 0, 0)
+	btn.BackgroundColor3 = COL_BG
+	btn.BorderSizePixel = 0
+	btn.AutoButtonColor = true
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 11
+	btn.TextColor3 = COL_MUTED
+	btn.TextStrokeTransparency = 1
+	btn.Text = string.format("SEA %d", seaId)
+	btn.Parent = seaBar
+	addCorner(btn, 5)
+	addBorderStroke(btn, COL_SUBTLE_BORDER, 1)
+	seaBtns[seaId] = btn
+end
+paintSeaButtons(currentTargetSea)
 
 local divider = Instance.new("Frame")
 divider.Name = "Divider"
-divider.Position = UDim2.fromOffset(7, 43)
+divider.Position = UDim2.fromOffset(7, 91)
 divider.Size = UDim2.new(1, -14, 0, 1)
 divider.BackgroundColor3 = COL_SUBTLE_BORDER
 divider.BorderSizePixel = 0
@@ -393,12 +444,17 @@ local checkDefs = {
 	{ id = "boss_telegraphs", title = "7. Boss Amber/Crimson Cues" },
 	{ id = "beast_morph_retargets", title = "8. 21-Beast Morph Retargets" },
 	{ id = "boot_watchdog", title = "9. BootScreen 4.5s Watchdog" },
+	{ id = "poisson_density_and_plinths", title = "10. Poisson Density & Plinths" },
+	{ id = "rogue_lighting_and_caves", title = "11. Rogue Lighting & Caves" },
+	{ id = "crowd_director_and_actors", title = "12. Crowd Director & Actors" },
+	{ id = "camera_audio_and_aju", title = "13. Camera, Audio & AJU" },
+	{ id = "mobile_800x360_hud_check", title = "14. Mobile 800x360 HUD" },
 }
 
 local rowsScroll = Instance.new("ScrollingFrame")
 rowsScroll.Name = "ChecksScroll"
-rowsScroll.Position = UDim2.fromOffset(0, 46)
-rowsScroll.Size = UDim2.new(1, 0, 1, -48)
+rowsScroll.Position = UDim2.fromOffset(0, 94)
+rowsScroll.Size = UDim2.new(1, 0, 1, -96)
 rowsScroll.BackgroundTransparency = 1
 rowsScroll.BorderSizePixel = 0
 rowsScroll.ScrollBarThickness = 4
@@ -425,32 +481,14 @@ for i, def in ipairs(checkDefs) do
 	dot.Parent = row
 	addCorner(dot, 5)
 
-	local title = makeLabel(
-		row,
-		"Title",
-		def.title,
-		UDim2.new(1, -20, 0, 14),
-		UDim2.fromOffset(18, 0),
-		10,
-		COL_TEXT,
-		Enum.Font.GothamBold
-	)
-	local detail = makeLabel(
-		row,
-		"Detail",
-		"Pending",
-		UDim2.new(1, -20, 0, 13),
-		UDim2.fromOffset(18, 14),
-		9,
-		COL_MUTED,
-		Enum.Font.Gotham
-	)
+	local title = makeLabel(row, "Title", def.title, UDim2.new(1, -20, 0, 14), UDim2.fromOffset(18, 0), 10, COL_TEXT, Enum.Font.GothamBold)
+	local detail = makeLabel(row, "Detail", "Pending", UDim2.new(1, -20, 0, 13), UDim2.fromOffset(18, 14), 9, COL_MUTED, Enum.Font.Gotham)
 	rowById[def.id] = { dot = dot, title = title, detail = detail }
 end
 
 local isExpanded = false
 local isBusy = false
-local EXPANDED_HEIGHT = 272
+local EXPANDED_HEIGHT = 320
 local COLLAPSED_HEIGHT = 48
 
 local function setExpanded(expanded: boolean)
@@ -460,9 +498,21 @@ local function setExpanded(expanded: boolean)
 	collapseBtn.Text = if expanded then "▲" else "▼"
 end
 
-collapseBtn.Activated:Connect(function()
-	setExpanded(not isExpanded)
-end)
+collapseBtn.Activated:Connect(function() setExpanded(not isExpanded) end)
+
+local soakRemote: RemoteEvent? = nil
+for seaId, btn in pairs(seaBtns) do
+	btn.Activated:Connect(function()
+		paintSeaButtons(seaId)
+		local targetRemote = soakRemote or ReplicatedStorage:FindFirstChild(REMOTE_NAME)
+		if targetRemote and targetRemote:IsA("RemoteEvent") then pcall(function()
+			targetRemote:FireServer({
+				action = "setSea",
+				targetSeaId = seaId,
+			})
+		end) end
+	end)
+end
 
 -- Draggable support (mouse + touch) anchored cleanly to topBar / statusBadge
 local dragging = false
@@ -490,9 +540,7 @@ topBar.InputBegan:Connect(function(input: InputObject)
 end)
 
 UserInputService.InputChanged:Connect(function(input: InputObject)
-	if not dragging then
-		return
-	end
+	if not dragging then return end
 	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 		local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStartPos
 		local cx, cy = clampPanelToViewport(panelStartOffset.X + delta.X, panelStartOffset.Y + delta.Y)
@@ -501,9 +549,7 @@ UserInputService.InputChanged:Connect(function(input: InputObject)
 end)
 
 UserInputService.InputEnded:Connect(function(input: InputObject)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		dragging = false
-	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
 end)
 
 local function setBadge(text: string, bg: Color3, border: Color3)
@@ -522,20 +568,9 @@ end
 
 local function applyTelemetryDisplay()
 	local snap = collectClientSnapshot()
-	telemetryLbl.Text = string.format(
-		"FPS %.1f | EMA %.1fms/%.0fms | Tier: %s | VFX %.2fx",
-		snap.fps,
-		snap.emaFrameMs,
-		snap.targetFrameMs,
-		snap.qualityTier,
-		snap.vfxScale
-	)
-	local emuNote = if snap.isMobileEmulator
-		then "MOBILE EMU (compact layout)"
-		else "Desktop viewport"
-	if snap.viewportWidth == 800 and snap.viewportHeight == 360 then
-		emuNote = "MOBILE EMU 800x360 DETECTED"
-	end
+	telemetryLbl.Text = string.format("FPS %.1f | EMA %.1fms/%.0fms | Tier: %s | VFX %.2fx", snap.fps, snap.emaFrameMs, snap.targetFrameMs, snap.qualityTier, snap.vfxScale)
+	local emuNote = if snap.isMobileEmulator then "MOBILE EMU (compact layout)" else "Desktop viewport"
+	if snap.viewportWidth == 800 and snap.viewportHeight == 360 then emuNote = "MOBILE EMU 800x360 DETECTED" end
 	viewportLbl.Text = string.format("Viewport: %dx%d · %s", snap.viewportWidth, snap.viewportHeight, emuNote)
 end
 
@@ -548,7 +583,6 @@ task.spawn(function()
 end)
 
 -- Connect to server soak remote
-local soakRemote: RemoteEvent? = nil
 task.spawn(function()
 	local inst = ReplicatedStorage:WaitForChild(REMOTE_NAME, 15)
 	if not inst or not inst:IsA("RemoteEvent") then
@@ -559,7 +593,10 @@ task.spawn(function()
 	soakRemote = inst
 
 	inst.OnClientEvent:Connect(function(msg: any)
-		if type(msg) ~= "table" then
+		if type(msg) ~= "table" then return end
+		if msg.kind == "seaChanged" then
+			local newSea = math.clamp(math.floor(tonumber(msg.targetSeaId) or currentTargetSea), 1, 3)
+			paintSeaButtons(newSea)
 			return
 		end
 		if msg.kind == "progress" then
@@ -577,7 +614,7 @@ task.spawn(function()
 				end
 				refs.detail.Text = tostring(msg.detail or "")
 			end
-			setBadge(string.format("%d/%d", tonumber(msg.checkIndex) or 0, tonumber(msg.totalChecks) or 9), COL_RUN, COL_RUN)
+			setBadge(string.format("%d/%d", tonumber(msg.checkIndex) or 0, tonumber(msg.totalChecks) or 14), COL_RUN, COL_RUN)
 		elseif msg.kind == "result" and type(msg.report) == "table" then
 			isBusy = false
 			runBtn.Text = "[RE-RUN STUDIO SOAK]"
@@ -612,9 +649,7 @@ task.spawn(function()
 end)
 
 runBtn.Activated:Connect(function()
-	if isBusy then
-		return
-	end
+	if isBusy then return end
 	if not soakRemote then
 		local inst = ReplicatedStorage:FindFirstChild(REMOTE_NAME)
 		if inst and inst:IsA("RemoteEvent") then

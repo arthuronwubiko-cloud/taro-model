@@ -50,9 +50,7 @@ local AMMO_CODES: { [string]: number } = {
 
 local function hashShipId(boat: Model): number
 	local attrId = boat:GetAttribute("ShipId")
-	if typeof(attrId) == "number" then
-		return math.clamp(math.floor(attrId), 0, 0xFFFFFFFF)
-	end
+	if typeof(attrId) == "number" then return math.clamp(math.floor(attrId), 0, 0xFFFFFFFF) end
 	local str = tostring(boat:GetAttribute("OwnerUserId") or boat.Name)
 	local h = 5381
 	for i = 1, #str do
@@ -64,34 +62,15 @@ end
 local function sendTurretAimPacket(boat: Model, aimDir: Vector3, turretIdx: number)
 	local okEv, ev = pcall(function(): any
 		local fn = (Remotes :: any).getUnreliableEvent
-		if type(fn) == "function" then
-			return fn("TurretAimUnreliable")
-		end
+		if type(fn) == "function" then return fn("TurretAimUnreliable") end
 		return nil
 	end)
-	if not okEv or not ev then
-		return
-	end
+	if not okEv or not ev then return end
 	local ammoCode = AMMO_CODES[currentAmmo] or 0
 	local nowSec = os.clock()
-	pcall(function()
-		nowSec = Workspace:GetServerTimeNow()
-	end)
-	local okBuf, buf = pcall(
-		BinaryPacketCodec.packTurretFire,
-		hashShipId(boat),
-		turretIdx,
-		ammoCode,
-		aimDir.X,
-		aimDir.Y,
-		aimDir.Z,
-		nowSec
-	)
-	if okBuf and buf then
-		pcall(function()
-			ev:FireServer(buf)
-		end)
-	end
+	pcall(function() nowSec = Workspace:GetServerTimeNow() end)
+	local okBuf, buf = pcall(BinaryPacketCodec.packTurretFire, hashShipId(boat), turretIdx, ammoCode, aimDir.X, aimDir.Y, aimDir.Z, nowSec)
+	if okBuf and buf then pcall(function() ev:FireServer(buf) end) end
 end
 
 local screenGui: ScreenGui? = nil
@@ -122,9 +101,7 @@ local function registerKinetic(inst: Instance)
 	local model = inst:FindFirstAncestorOfClass("Model")
 	if model and model.PrimaryPart then
 		local m = model.PrimaryPart:FindFirstChild("KineticMotor_" .. inst.Name)
-		if m and m:IsA("Motor6D") then
-			motor = m
-		end
+		if m and m:IsA("Motor6D") then motor = m end
 	end
 	kineticParts[inst] = motor
 end
@@ -173,33 +150,23 @@ local function isCompactViewport(): boolean
 		local pref = (UserInputService :: any).PreferredInput
 		if pref ~= nil then
 			prefKnown = true
-			if pref == (Enum :: any).PreferredInput.Touch then
-				prefTouch = true
-			end
+			if pref == (Enum :: any).PreferredInput.Touch then prefTouch = true end
 		end
 	end)
 	if prefKnown then
-		if prefTouch then
-			return true
-		end
+		if prefTouch then return true end
 		local cam = Workspace.CurrentCamera
 		if cam then
 			local vp = cam.ViewportSize
-			if vp.X <= 960 or vp.Y <= 520 then
-				return true
-			end
+			if vp.X <= 960 or vp.Y <= 520 then return true end
 		end
 		return false
 	end
-	if UserInputService.TouchEnabled then
-		return true
-	end
+	if UserInputService.TouchEnabled then return true end
 	local cam = Workspace.CurrentCamera
 	if cam then
 		local vp = cam.ViewportSize
-		if vp.X <= 960 or vp.Y <= 520 then
-			return true
-		end
+		if vp.X <= 960 or vp.Y <= 520 then return true end
 	end
 	return false
 end
@@ -233,9 +200,7 @@ local function applyHelmLayout()
 			weatherLbl.TextXAlignment = Enum.TextXAlignment.Left
 			weatherLbl.TextTruncate = Enum.TextTruncate.AtEnd
 		end
-		if shipMetaLbl then
-			shipMetaLbl.Visible = false
-		end
+		if shipMetaLbl then shipMetaLbl.Visible = false end
 		if hpBgFrame then
 			hpBgFrame.Position = UDim2.fromOffset(6, 29)
 			hpBgFrame.Size = UDim2.new(1, -12, 0, 12)
@@ -320,12 +285,8 @@ end
 
 local function getAimDirection(): Vector3
 	local cam = Workspace.CurrentCamera
-	if cam then
-		return cam.CFrame.LookVector
-	end
-	if seatedBoat and seatedBoat.PrimaryPart then
-		return seatedBoat.PrimaryPart.CFrame.LookVector
-	end
+	if cam then return cam.CFrame.LookVector end
+	if seatedBoat and seatedBoat.PrimaryPart then return seatedBoat.PrimaryPart.CFrame.LookVector end
 	return Vector3.new(0, 0, -1)
 end
 
@@ -337,9 +298,7 @@ local function fireSalvo(explicitSideFilter: string?)
 		local isGp = false
 		pcall(function()
 			local pref = (UserInputService :: any).PreferredInput
-			if pref == (Enum :: any).PreferredInput.Gamepad then
-				isGp = true
-			end
+			if pref == (Enum :: any).PreferredInput.Gamepad then isGp = true end
 		end)
 		if isGp then
 			local hullCF = seatedBoat.PrimaryPart.CFrame
@@ -354,17 +313,11 @@ local function fireSalvo(explicitSideFilter: string?)
 	})
 end
 
-local function cycleAmmo()
-	Remotes.getEvent("NavalAction"):FireServer({ action = "SwitchAmmo" })
-end
+local function cycleAmmo() Remotes.getEvent("NavalAction"):FireServer({ action = "SwitchAmmo" }) end
 
-local function requestRepair()
-	Remotes.getEvent("NavalAction"):FireServer({ action = "RepairHull" })
-end
+local function requestRepair() Remotes.getEvent("NavalAction"):FireServer({ action = "RepairHull" }) end
 
-local function requestPhaseSlip()
-	Remotes.getEvent("NavalAction"):FireServer({ action = "ActivatePhaseSlip" })
-end
+local function requestPhaseSlip() Remotes.getEvent("NavalAction"):FireServer({ action = "ActivatePhaseSlip" }) end
 
 local function toggleCruise()
 	if not seatedBoat then return end
@@ -373,13 +326,9 @@ local function toggleCruise()
 	Remotes.getEvent("NavalAction"):FireServer({ action = "SetCruiseMode", mode = nextMode })
 end
 
-local function firePortSalvo()
-	fireSalvo("Port")
-end
+local function firePortSalvo() fireSalvo("Port") end
 
-local function fireStarboardSalvo()
-	fireSalvo("Starboard")
-end
+local function fireStarboardSalvo() fireSalvo("Starboard") end
 
 local function dismountHelm()
 	local lp = Players.LocalPlayer
@@ -428,17 +377,13 @@ end
 
 local function clearFallbackClicks()
 	for _, conn in ipairs(fallbackClickConns) do
-		pcall(function()
-			conn:Disconnect()
-		end)
+		pcall(function() conn:Disconnect() end)
 	end
 	table.clear(fallbackClickConns)
 end
 
 local function ensureNavalInputContext(): Instance?
-	if inputCtxInst and inputCtxInst.Parent then
-		return inputCtxInst
-	end
+	if inputCtxInst and inputCtxInst.Parent then return inputCtxInst end
 	local ok, ctx = pcall(function()
 		local pgui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui") or Players.LocalPlayer:WaitForChild("PlayerGui", 3)
 		local ic = Instance.new("InputContext")
@@ -449,9 +394,7 @@ local function ensureNavalInputContext(): Instance?
 		ic.Parent = pgui or Workspace
 		return ic
 	end)
-	if ok and ctx then
-		inputCtxInst = ctx
-	end
+	if ok and ctx then inputCtxInst = ctx end
 	return inputCtxInst
 end
 
@@ -474,9 +417,7 @@ local function bindContextualInputs(active: boolean)
 					mbFire.UIButton = fireBtn
 					mbFire.Parent = fireAct
 				end
-				table.insert(trackedConns, fireAct.Pressed:Connect(function()
-					fireSalvo(nil)
-				end))
+				table.insert(trackedConns, fireAct.Pressed:Connect(function() fireSalvo(nil) end))
 				fireAct.Parent = ic
 
 				local ammoAct = Instance.new("InputAction")
@@ -588,18 +529,10 @@ local function bindContextualInputs(active: boolean)
 		if not ic and not casBound then
 			casBound = true
 			clearFallbackClicks()
-			if fireBtn then
-				table.insert(fallbackClickConns, fireBtn.MouseButton1Click:Connect(fireSalvo))
-			end
-			if ammoBtn then
-				table.insert(fallbackClickConns, ammoBtn.MouseButton1Click:Connect(cycleAmmo))
-			end
-			if repairBtn then
-				table.insert(fallbackClickConns, repairBtn.MouseButton1Click:Connect(requestRepair))
-			end
-			if slipBtn then
-				table.insert(fallbackClickConns, slipBtn.MouseButton1Click:Connect(requestPhaseSlip))
-			end
+			if fireBtn then table.insert(fallbackClickConns, fireBtn.MouseButton1Click:Connect(fireSalvo)) end
+			if ammoBtn then table.insert(fallbackClickConns, ammoBtn.MouseButton1Click:Connect(cycleAmmo)) end
+			if repairBtn then table.insert(fallbackClickConns, repairBtn.MouseButton1Click:Connect(requestRepair)) end
+			if slipBtn then table.insert(fallbackClickConns, slipBtn.MouseButton1Click:Connect(requestPhaseSlip)) end
 			pcall(function()
 				ContextActionService:BindActionAtPriority("NavalSalvoFallback", function(_, state)
 					if state == Enum.UserInputState.Begin then
@@ -632,15 +565,13 @@ local function bindContextualInputs(active: boolean)
 			end)
 		end
 	elseif not active then
-		if inputCtxInst then
-			pcall(function()
-				local ctxAny: any = inputCtxInst
-				ctxAny.Enabled = false
-				for _, ch in ipairs(inputCtxInst:GetChildren()) do
-					ch:Destroy()
-				end
-			end)
-		end
+		if inputCtxInst then pcall(function()
+			local ctxAny: any = inputCtxInst
+			ctxAny.Enabled = false
+			for _, ch in ipairs(inputCtxInst:GetChildren()) do
+				ch:Destroy()
+			end
+		end) end
 		clearFallbackClicks()
 		if casBound then
 			casBound = false
@@ -673,12 +604,15 @@ local function buildGui()
 	scaleObj.Scale = math.clamp(initScale, 0.75, 1.25)
 	scaleObj.Parent = sg
 	hudUiScale = scaleObj
-	table.insert(trackedConns, lp:GetAttributeChangedSignal("UiScale"):Connect(function()
-		if hudUiScale and hudUiScale.Parent then
-			local s = tonumber(lp:GetAttribute("UiScale")) or 1.0
-			hudUiScale.Scale = math.clamp(s, 0.75, 1.25)
-		end
-	end))
+	table.insert(
+		trackedConns,
+		lp:GetAttributeChangedSignal("UiScale"):Connect(function()
+			if hudUiScale and hudUiScale.Parent then
+				local s = tonumber(lp:GetAttribute("UiScale")) or 1.0
+				hudUiScale.Scale = math.clamp(s, 0.75, 1.25)
+			end
+		end)
+	)
 
 	local pf = Instance.new("Frame")
 	pf.Name = "HelmPanel"
@@ -799,21 +733,15 @@ local function buildGui()
 
 	applyHelmLayout()
 	local cam = Workspace.CurrentCamera
-	if cam then
-		table.insert(trackedConns, cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyHelmLayout))
-	end
-	pcall(function()
-		table.insert(trackedConns, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(applyHelmLayout))
-	end)
+	if cam then table.insert(trackedConns, cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyHelmLayout)) end
+	pcall(function() table.insert(trackedConns, UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(applyHelmLayout)) end)
 end
 
 function NavalTurretHUD.updateWeather(payload: any)
 	if typeof(payload) ~= "table" then return end
 	local cell = SeaWeatherConfig.getCell(payload.cellId)
 	currentWeatherName = if typeof(payload.displayName) == "string" then payload.displayName else cell.displayName
-	if typeof(payload.dangerLevel) == "number" then
-		currentDangerLevel = payload.dangerLevel
-	end
+	if typeof(payload.dangerLevel) == "number" then currentDangerLevel = payload.dangerLevel end
 	if weatherLbl then
 		local shieldTag = if payload.inSafeHarbor then " [SAFE HARBOR]" else ""
 		weatherLbl.Text = string.format("Danger %d · %s%s", currentDangerLevel, currentWeatherName, shieldTag)
@@ -832,148 +760,142 @@ function NavalTurretHUD.init()
 		registerKinetic(inst)
 	end
 	table.insert(trackedConns, CollectionService:GetInstanceAddedSignal("TarosKineticShipPart"):Connect(registerKinetic))
-	table.insert(trackedConns, CollectionService:GetInstanceRemovedSignal("TarosKineticShipPart"):Connect(function(inst: Instance)
-		if inst:IsA("BasePart") then
-			kineticParts[inst] = nil
-		end
-	end))
+	table.insert(
+		trackedConns,
+		CollectionService:GetInstanceRemovedSignal("TarosKineticShipPart"):Connect(function(inst: Instance)
+			if inst:IsA("BasePart") then kineticParts[inst] = nil end
+		end)
+	)
 
 	-- Client PreRender kinetic Motor6D driver (adaptive ThermalFpsGovernor cull radius) + helm UI updater
 	local tAccum = 0
-	table.insert(trackedConns, RunService.PreRender:Connect(function(dt: number)
-		tAccum += dt
-		local cam = Workspace.CurrentCamera
-		local camPos = if cam then cam.CFrame.Position else Vector3.zero
-		local cullDist = ThermalFpsGovernor.getShipAnimCullDistance() or KINETIC_CULL_DIST
+	table.insert(
+		trackedConns,
+		RunService.PreRender:Connect(function(dt: number)
+			tAccum += dt
+			local cam = Workspace.CurrentCamera
+			local camPos = if cam then cam.CFrame.Position else Vector3.zero
+			local cullDist = ThermalFpsGovernor.getShipAnimCullDistance() or KINETIC_CULL_DIST
 
-		for part, motor in pairs(kineticParts) do
-			if not part.Parent then
-				kineticParts[part] = nil
-				continue
-			end
-			if (part.Position - camPos).Magnitude > cullDist then
-				continue
-			end
-			local m = motor
-			if not m then
-				local model = part:FindFirstAncestorOfClass("Model")
-				if model and model.PrimaryPart then
-					local found = model.PrimaryPart:FindFirstChild("KineticMotor_" .. part.Name)
-					if found and found:IsA("Motor6D") then
-						m = found
-						kineticParts[part] = found
+			for part, motor in pairs(kineticParts) do
+				if not part.Parent then
+					kineticParts[part] = nil
+					continue
+				end
+				if (part.Position - camPos).Magnitude > cullDist then continue end
+				local m = motor
+				if not m then
+					local model = part:FindFirstAncestorOfClass("Model")
+					if model and model.PrimaryPart then
+						local found = model.PrimaryPart:FindFirstChild("KineticMotor_" .. part.Name)
+						if found and found:IsA("Motor6D") then
+							m = found
+							kineticParts[part] = found
+						end
+					end
+				end
+				if m then
+					local kind = (part:GetAttribute("KineticKind") :: string?) or ""
+					local rpm = (part:GetAttribute("KineticRpm") :: number?) or 18
+					local amp = (part:GetAttribute("KineticAmp") :: number?) or 0
+					local omega = (rpm * math.pi * 2) / 60
+					if amp > 0 and (kind == "LanternThurible" or kind == "ScullingFin" or kind == "PulleySpar" or kind == "PincerMandible" or kind == "ShadowVeilFin") then
+						local angle = math.sin(tAccum * omega) * amp
+						m.Transform = CFrame.Angles(0, angle, 0)
+					elseif amp > 0 and (kind == "BoilerPiston" or kind == "LevitatingObelisk" or kind == "FloatingSailShard" or kind == "StarSpire" or kind == "StarLancePrism") then
+						local bob = math.sin(tAccum * omega) * amp
+						m.Transform = CFrame.new(0, bob, 0) * CFrame.Angles(0, tAccum * omega * 0.35, 0)
+					else
+						local spin = tAccum * omega
+						m.Transform = CFrame.Angles(0, spin, 0)
 					end
 				end
 			end
-			if m then
-				local kind = (part:GetAttribute("KineticKind") :: string?) or ""
-				local rpm = (part:GetAttribute("KineticRpm") :: number?) or 18
-				local amp = (part:GetAttribute("KineticAmp") :: number?) or 0
-				local omega = (rpm * math.pi * 2) / 60
-				if amp > 0 and (kind == "LanternThurible" or kind == "ScullingFin" or kind == "PulleySpar" or kind == "PincerMandible" or kind == "ShadowVeilFin") then
-					local angle = math.sin(tAccum * omega) * amp
-					m.Transform = CFrame.Angles(0, angle, 0)
-				elseif amp > 0 and (kind == "BoilerPiston" or kind == "LevitatingObelisk" or kind == "FloatingSailShard" or kind == "StarSpire" or kind == "StarLancePrism") then
-					local bob = math.sin(tAccum * omega) * amp
-					m.Transform = CFrame.new(0, bob, 0) * CFrame.Angles(0, tAccum * omega * 0.35, 0)
-				else
-					local spin = tAccum * omega
-					m.Transform = CFrame.Angles(0, spin, 0)
+
+			-- Check player seated boat state
+			local lp = Players.LocalPlayer
+			local char = lp.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local seat = hum and hum.SeatPart
+			local boat = if seat then seat:FindFirstAncestorOfClass("Model") else nil
+			if boat and boat:GetAttribute("BoatTierId") == nil then boat = nil end
+			isGunner = seat ~= nil and seat:GetAttribute("IsGunnerSeat") == true
+
+			if boat ~= seatedBoat then
+				seatedBoat = boat
+				lp:SetAttribute("NavalHelmSeated", boat ~= nil)
+				bindContextualInputs(boat ~= nil)
+			end
+
+			if panelFrame then panelFrame.Visible = seatedBoat ~= nil end
+			if seatedBoat and seatedBoat.PrimaryPart then
+				local vessel = NavalVesselRegistry.get((seatedBoat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
+				local hp = (seatedBoat:GetAttribute("HullHp") :: number?) or vessel.maxHullHp
+				local maxHp = (seatedBoat:GetAttribute("MaxHullHp") :: number?) or vessel.maxHullHp
+				local ratio = math.clamp(hp / math.max(1, maxHp), 0, 1)
+				currentAmmo = (seatedBoat:GetAttribute("AmmoType") :: string?) or "Iron"
+
+				if shipNameLbl then shipNameLbl.Text = vessel.name end
+				if shipMetaLbl then
+					local role = if isGunner then "GUNNER (+25% HASTE)" else "HELM PILOT"
+					local armTag = if vessel.isArmed then string.format("%d TURRETS", #vessel.turrets) else "UNARMED"
+					shipMetaLbl.Text = string.format("%s · %s · %d s/s", role, armTag, vessel.speed)
 				end
-			end
-		end
-
-		-- Check player seated boat state
-		local lp = Players.LocalPlayer
-		local char = lp.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		local seat = hum and hum.SeatPart
-		local boat = if seat then seat:FindFirstAncestorOfClass("Model") else nil
-		if boat and boat:GetAttribute("BoatTierId") == nil then
-			boat = nil
-		end
-		isGunner = seat ~= nil and seat:GetAttribute("IsGunnerSeat") == true
-
-		if boat ~= seatedBoat then
-			seatedBoat = boat
-			lp:SetAttribute("NavalHelmSeated", boat ~= nil)
-			bindContextualInputs(boat ~= nil)
-		end
-
-		if panelFrame then
-			panelFrame.Visible = seatedBoat ~= nil
-		end
-		if seatedBoat and seatedBoat.PrimaryPart then
-			local vessel = NavalVesselRegistry.get((seatedBoat:GetAttribute("BoatTierId") :: string?) or "Ship_Dinghy")
-			local hp = (seatedBoat:GetAttribute("HullHp") :: number?) or vessel.maxHullHp
-			local maxHp = (seatedBoat:GetAttribute("MaxHullHp") :: number?) or vessel.maxHullHp
-			local ratio = math.clamp(hp / math.max(1, maxHp), 0, 1)
-			currentAmmo = (seatedBoat:GetAttribute("AmmoType") :: string?) or "Iron"
-
-			if shipNameLbl then shipNameLbl.Text = vessel.name end
-			if shipMetaLbl then
-				local role = if isGunner then "GUNNER (+25% HASTE)" else "HELM PILOT"
-				local armTag = if vessel.isArmed then string.format("%d TURRETS", #vessel.turrets) else "UNARMED"
-				shipMetaLbl.Text = string.format("%s · %s · %d s/s", role, armTag, vessel.speed)
-			end
-			if hpFill then
-				hpFill.Size = UDim2.new(ratio, 0, 1, 0)
-				local barCls = if ratio > 0.5 then "BarHealth" elseif ratio > 0.25 then "TarosBarWarn" else "TarosBarDanger"
-				TarosStyleSheet.setClass(hpFill, barCls, HP_BAR_CLASSES)
-			end
-			if hpTextLbl then
-				hpTextLbl.Text = string.format("HULL %d / %d (%.0f%% Armor)", math.max(0, math.floor(hp)), math.floor(maxHp), vessel.armorPct * 100)
-			end
-			if ammoBtn then
-				ammoBtn.Text = if isCompactViewport() then string.upper(currentAmmo) else ("[E] " .. string.upper(currentAmmo))
-				ammoBtn.Visible = true
-				ammoBtn.BackgroundTransparency = if vessel.isArmed then 0 else 0.45
-			end
-			if fireBtn then
-				fireBtn.Visible = true
-				fireBtn.BackgroundTransparency = if vessel.isArmed then 0 else 0.45
-			end
-			if slipBtn then
-				slipBtn.Visible = true
-				slipBtn.BackgroundTransparency = if vessel.hasPhaseSlip then 0 else 0.45
-			end
-			if cruiseBadge then
-				local cruiseVal = tonumber(seatedBoat:GetAttribute("CruiseThrottle")) or 0
-				if cruiseVal > 0.05 then
-					cruiseBadge.Visible = true
-					cruiseBadge.Text = if cruiseVal >= 0.75 then "CRUISE: FULL" else "CRUISE: HALF"
-				else
-					cruiseBadge.Visible = false
+				if hpFill then
+					hpFill.Size = UDim2.new(ratio, 0, 1, 0)
+					local barCls = if ratio > 0.5 then "BarHealth" elseif ratio > 0.25 then "TarosBarWarn" else "TarosBarDanger"
+					TarosStyleSheet.setClass(hpFill, barCls, HP_BAR_CLASSES)
 				end
-			end
+				if hpTextLbl then hpTextLbl.Text = string.format("HULL %d / %d (%.0f%% Armor)", math.max(0, math.floor(hp)), math.floor(maxHp), vessel.armorPct * 100) end
+				if ammoBtn then
+					ammoBtn.Text = if isCompactViewport() then string.upper(currentAmmo) else ("[E] " .. string.upper(currentAmmo))
+					ammoBtn.Visible = true
+					ammoBtn.BackgroundTransparency = if vessel.isArmed then 0 else 0.45
+				end
+				if fireBtn then
+					fireBtn.Visible = true
+					fireBtn.BackgroundTransparency = if vessel.isArmed then 0 else 0.45
+				end
+				if slipBtn then
+					slipBtn.Visible = true
+					slipBtn.BackgroundTransparency = if vessel.hasPhaseSlip then 0 else 0.45
+				end
+				if cruiseBadge then
+					local cruiseVal = tonumber(seatedBoat:GetAttribute("CruiseThrottle")) or 0
+					if cruiseVal > 0.05 then
+						cruiseBadge.Visible = true
+						cruiseBadge.Text = if cruiseVal >= 0.75 then "CRUISE: FULL" else "CRUISE: HALF"
+					else
+						cruiseBadge.Visible = false
+					end
+				end
 
-			-- Update parabolic Beam aiming arc for armed vessels
-			if arcBeam and arcAtt0 and arcAtt1 and vessel.isArmed and cam then
-				local startPos = seatedBoat.PrimaryPart.Position + Vector3.new(0, 4.5, 0)
-				local aimDir = cam.CFrame.LookVector
-				local endPos = startPos + aimDir * 140 - Vector3.new(0, 8, 0)
-				arcAtt0.WorldPosition = startPos
-				arcAtt1.WorldPosition = endPos
-				arcBeam.Enabled = true
-				local nowClk = os.clock()
-				if (nowClk - lastTurretAimSentAt) >= TURRET_AIM_SEND_INTERVAL then
-					lastTurretAimSentAt = nowClk
-					sendTurretAimPacket(seatedBoat, aimDir, 0)
+				-- Update parabolic Beam aiming arc for armed vessels
+				if arcBeam and arcAtt0 and arcAtt1 and vessel.isArmed and cam then
+					local startPos = seatedBoat.PrimaryPart.Position + Vector3.new(0, 4.5, 0)
+					local aimDir = cam.CFrame.LookVector
+					local endPos = startPos + aimDir * 140 - Vector3.new(0, 8, 0)
+					arcAtt0.WorldPosition = startPos
+					arcAtt1.WorldPosition = endPos
+					arcBeam.Enabled = true
+					local nowClk = os.clock()
+					if (nowClk - lastTurretAimSentAt) >= TURRET_AIM_SEND_INTERVAL then
+						lastTurretAimSentAt = nowClk
+						sendTurretAimPacket(seatedBoat, aimDir, 0)
+					end
+				elseif arcBeam then
+					arcBeam.Enabled = false
 				end
 			elseif arcBeam then
 				arcBeam.Enabled = false
 			end
-		elseif arcBeam then
-			arcBeam.Enabled = false
-		end
-	end))
+		end)
+	)
 end
 
 function NavalTurretHUD.destroy()
 	for _, conn in ipairs(trackedConns) do
-		pcall(function()
-			conn:Disconnect()
-		end)
+		pcall(function() conn:Disconnect() end)
 	end
 	table.clear(trackedConns)
 	clearFallbackClicks()
@@ -986,15 +908,11 @@ function NavalTurretHUD.destroy()
 		end)
 	end
 	if inputCtxInst then
-		pcall(function()
-			inputCtxInst:Destroy()
-		end)
+		pcall(function() inputCtxInst:Destroy() end)
 		inputCtxInst = nil
 	end
 	if screenGui then
-		pcall(function()
-			screenGui:Destroy()
-		end)
+		pcall(function() screenGui:Destroy() end)
 		screenGui = nil
 	end
 	initialized = false

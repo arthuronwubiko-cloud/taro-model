@@ -25,14 +25,14 @@ TitleService.ADMIN_WHITELIST = {
 	-- [12345678] = true,
 }
 
-local function isAuthorizedAdmin(player: Player): boolean
-	return TitleService.ADMIN_WHITELIST[player.UserId] == true or AdminRBACService.isAdmin(player)
-end
+local function isAuthorizedAdmin(player: Player): boolean return TitleService.ADMIN_WHITELIST[player.UserId] == true or AdminRBACService.isAdmin(player) end
 
 local function countUnlocked(unlocked: { [string]: boolean }): number
 	local n = 0
 	for _, v in pairs(unlocked) do
-		if v then n += 1 end
+		if v then
+			n += 1
+		end
 	end
 	return n
 end
@@ -57,15 +57,9 @@ end
 -- Unlock a title once & fire the non-vocal slide-in banner
 function TitleService.unlock(player: Player, slice: TitleProfileSlice, titleId: string): boolean
 	local def = TitleRegistry.get(titleId)
-	if not def then
-		return false
-	end
-	if def.adminOnly and not isAuthorizedAdmin(player) then
-		return false
-	end
-	if slice.unlockedTitles[titleId] then
-		return false
-	end
+	if not def then return false end
+	if def.adminOnly and not isAuthorizedAdmin(player) then return false end
+	if slice.unlockedTitles[titleId] then return false end
 
 	slice.unlockedTitles[titleId] = true
 	Remotes.getEvent("TitleUnlocked"):FireClient(player, {
@@ -78,12 +72,8 @@ function TitleService.unlock(player: Player, slice: TitleProfileSlice, titleId: 
 
 	-- Check #105 Lord of the Tarot (50+ unique titles) and #145 Centurion of Titles (100+ unique titles)
 	local unlockedTotal = countUnlocked(slice.unlockedTitles)
-	if titleId ~= "t105" and unlockedTotal >= 50 then
-		TitleService.unlock(player, slice, "t105")
-	end
-	if titleId ~= "t145" and unlockedTotal >= 100 then
-		TitleService.unlock(player, slice, "t145")
-	end
+	if titleId ~= "t105" and unlockedTotal >= 50 then TitleService.unlock(player, slice, "t105") end
+	if titleId ~= "t145" and unlockedTotal >= 100 then TitleService.unlock(player, slice, "t145") end
 
 	return true
 end
@@ -105,31 +95,31 @@ local CODEX_MILESTONE_TITLES: { [string]: string } = {
 	codex_100 = "t144",
 }
 
-function TitleService.checkFeatureUnlocks(player: Player, slice: TitleProfileSlice, ctx: {
-	raceId: string?,
-	triTagActive: boolean?,
-	relicCount: number?,
-	temperStars: number?,
-	ownedShipsCount: number?,
-	launchedArmedShip: boolean?,
-	orderAction: string?,
-	bountyAction: string?,
-	dummyComboTotal: number?,
-	clearedMercyShield: boolean?,
-	codexMilestoneId: string?,
-	herbsCollected: number?,
-	stormSailed: boolean?,
-})
+function TitleService.checkFeatureUnlocks(
+	player: Player,
+	slice: TitleProfileSlice,
+	ctx: {
+		raceId: string?,
+		triTagActive: boolean?,
+		relicCount: number?,
+		temperStars: number?,
+		ownedShipsCount: number?,
+		launchedArmedShip: boolean?,
+		orderAction: string?,
+		bountyAction: string?,
+		dummyComboTotal: number?,
+		clearedMercyShield: boolean?,
+		codexMilestoneId: string?,
+		herbsCollected: number?,
+		stormSailed: boolean?,
+	}
+)
 	if typeof(ctx.raceId) == "string" and ctx.raceId ~= "" then
 		TitleService.unlock(player, slice, "t106")
 		local rt = RACE_TITLE_MAP[ctx.raceId]
-		if rt then
-			TitleService.unlock(player, slice, rt)
-		end
+		if rt then TitleService.unlock(player, slice, rt) end
 	end
-	if ctx.triTagActive then
-		TitleService.unlock(player, slice, "t114")
-	end
+	if ctx.triTagActive then TitleService.unlock(player, slice, "t114") end
 	if typeof(ctx.relicCount) == "number" then
 		if ctx.relicCount >= 1 then TitleService.unlock(player, slice, "t115") end
 		if ctx.relicCount >= 6 then TitleService.unlock(player, slice, "t116") end
@@ -144,9 +134,7 @@ function TitleService.checkFeatureUnlocks(player: Player, slice: TitleProfileSli
 		if ctx.ownedShipsCount >= 9 then TitleService.unlock(player, slice, "t128") end
 		if ctx.ownedShipsCount >= 14 then TitleService.unlock(player, slice, "t129") end
 	end
-	if ctx.launchedArmedShip then
-		TitleService.unlock(player, slice, "t122")
-	end
+	if ctx.launchedArmedShip then TitleService.unlock(player, slice, "t122") end
 	if ctx.orderAction == "CreateOrder" then
 		TitleService.unlock(player, slice, "t133")
 		TitleService.unlock(player, slice, "t134")
@@ -162,25 +150,15 @@ function TitleService.checkFeatureUnlocks(player: Player, slice: TitleProfileSli
 	end
 	if typeof(ctx.dummyComboTotal) == "number" and ctx.dummyComboTotal > 0 then
 		TitleService.unlock(player, slice, "t138")
-		if ctx.dummyComboTotal >= 10000 then
-			TitleService.unlock(player, slice, "t139")
-		end
+		if ctx.dummyComboTotal >= 10000 then TitleService.unlock(player, slice, "t139") end
 	end
-	if ctx.clearedMercyShield then
-		TitleService.unlock(player, slice, "t140")
-	end
+	if ctx.clearedMercyShield then TitleService.unlock(player, slice, "t140") end
 	if typeof(ctx.codexMilestoneId) == "string" then
 		local ct = CODEX_MILESTONE_TITLES[ctx.codexMilestoneId]
-		if ct then
-			TitleService.unlock(player, slice, ct)
-		end
+		if ct then TitleService.unlock(player, slice, ct) end
 	end
-	if typeof(ctx.herbsCollected) == "number" and ctx.herbsCollected >= 10 then
-		TitleService.unlock(player, slice, "t157")
-	end
-	if ctx.stormSailed then
-		TitleService.unlock(player, slice, "t158")
-	end
+	if typeof(ctx.herbsCollected) == "number" and ctx.herbsCollected >= 10 then TitleService.unlock(player, slice, "t157") end
+	if ctx.stormSailed then TitleService.unlock(player, slice, "t158") end
 end
 
 -- Event hooks for automatic progression & economy unlocks
@@ -213,42 +191,28 @@ end
 -- Verify player is near one of the two Safe-Zone Title Specialist NPCs (#0 Tarot Sanctuary or #6 Wrecked Galley)
 function TitleService.isNearTitleSpecialist(player: Player): boolean
 	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not hrp then
-		return false
-	end
+	if not hrp then return false end
 	local hub = Islands.getByIndex(0)
 	local galley = Islands.getByIndex(6)
-	if hub and (hrp.Position - (hub.center + Vector3.new(0, 3, -30))).Magnitude <= 35 then
-		return true
-	end
-	if galley and (hrp.Position - (galley.center + Vector3.new(18, 3, galley.radius * 0.32))).Magnitude <= 35 then
-		return true
-	end
+	if hub and (hrp.Position - (hub.center + Vector3.new(0, 3, -30))).Magnitude <= 35 then return true end
+	if galley and (hrp.Position - (galley.center + Vector3.new(18, 3, galley.radius * 0.32))).Magnitude <= 35 then return true end
 	return false
 end
 
 function TitleService.handleAction(player: Player, slice: TitleProfileSlice, payload: any): (boolean, string)
-	if typeof(payload) ~= "table" then
-		return false, "Invalid title request."
-	end
-	if not TitleService.isNearTitleSpecialist(player) then
-		return false, "Visit the Title Specialist in #0 Tarot Sanctuary or #6 Wrecked Galley Safe Zone!"
-	end
+	if typeof(payload) ~= "table" then return false, "Invalid title request." end
+	if not TitleService.isNearTitleSpecialist(player) then return false, "Visit the Title Specialist in #0 Tarot Sanctuary or #6 Wrecked Galley Safe Zone!" end
 
 	if payload.action == "Equip" and typeof(payload.titleId) == "string" then
 		local def = TitleRegistry.get(payload.titleId)
-		if not def or not slice.unlockedTitles[def.id] then
-			return false, "You have not unlocked this title yet."
-		end
+		if not def or not slice.unlockedTitles[def.id] then return false, "You have not unlocked this title yet." end
 		slice.equippedTitleId = def.id
 		TitleService.replicateEquippedAttributes(player, slice)
 		return true, "Equipped Title: [" .. def.name .. "]"
-
 	elseif payload.action == "Unequip" then
 		slice.equippedTitleId = nil
 		TitleService.replicateEquippedAttributes(player, slice)
 		return true, "Unequipped overhead & chat title."
-
 	elseif payload.action == "TogglePlainWhite" then
 		slice.titlePlainWhite = not slice.titlePlainWhite
 		TitleService.replicateEquippedAttributes(player, slice)

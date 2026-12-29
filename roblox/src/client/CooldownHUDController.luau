@@ -15,6 +15,20 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CooldownConfig = require(Shared:WaitForChild("CooldownConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local TarosStyleSheet: any = nil
+do
+	local mod = script.Parent and script.Parent:FindFirstChild("TarosStyleSheet")
+	if mod then
+		local ok, loaded = pcall(require, mod)
+		if ok then TarosStyleSheet = loaded end
+	end
+end
+local function styleTag(inst: Instance?, cls: string)
+	if TarosStyleSheet and type(TarosStyleSheet.tag) == "function" then pcall(TarosStyleSheet.tag, inst, cls) end
+end
+local function styleSetInk(inst: Instance?, color: Color3?)
+	if TarosStyleSheet and type(TarosStyleSheet.setSemanticInk) == "function" then pcall(TarosStyleSheet.setSemanticInk, inst, color) end
+end
 
 type TimerEntry = {
 	endServerTime: number,
@@ -54,13 +68,10 @@ local renderConn: RBXScriptConnection? = nil
 local hapticCallback: ((string) -> ())? = nil
 
 -- Matte Oklab-derived palette (strictly RGB <= 217, zero Neon/glow)
-local MATTE_SWEEP_BG = Color3.fromRGB(12, 15, 22)
-local MATTE_SWEEP_WEDGE = Color3.fromRGB(18, 22, 34)
 local MATTE_TEXT = Color3.fromRGB(214, 214, 216)
 local MATTE_GOLD = Color3.fromRGB(214, 186, 98)
 local MATTE_OKLAB_READY = Color3.fromRGB(188, 214, 168) -- Perceptually balanced matte sage-gold ready pulse
 local MATTE_CRIMSON = Color3.fromRGB(214, 72, 76)
-local MATTE_DEV_BG = Color3.fromRGB(38, 30, 56)
 
 local READY_FLASH_DURATION_SEC = 0.42
 local COMPACT_BADGE_MARGIN_RIGHT = 6
@@ -69,9 +80,7 @@ local DESKTOP_BADGE_MARGIN_RIGHT = 16
 local DESKTOP_BADGE_Y = 178
 
 local function getServerNow(): number
-	if Workspace and type((Workspace :: any).GetServerTimeNow) == "function" then
-		return Workspace:GetServerTimeNow()
-	end
+	if Workspace and type((Workspace :: any).GetServerTimeNow) == "function" then return Workspace:GetServerTimeNow() end
 	return os.clock()
 end
 
@@ -86,48 +95,28 @@ end
 
 local function lerpColor(a: Color3, b: Color3, t: number): Color3
 	local c = math.clamp(t, 0, 1)
-	return Color3.new(
-		a.R + (b.R - a.R) * c,
-		a.G + (b.G - a.G) * c,
-		a.B + (b.B - a.B) * c
-	)
+	return Color3.new(a.R + (b.R - a.R) * c, a.G + (b.G - a.G) * c, a.B + (b.B - a.B) * c)
 end
 
 local function refreshDevBadge()
-	if devBadge then
-		devBadge.Visible = devExempt
-	end
+	if devBadge then devBadge.Visible = devExempt end
 end
 
-function CooldownHUDController.setHapticHandler(fn: (string) -> ())
-	hapticCallback = fn
-end
+function CooldownHUDController.setHapticHandler(fn: (string) -> ()) hapticCallback = fn end
 
-function CooldownHUDController.isDeveloperExempt(): boolean
-	return devExempt
-end
+function CooldownHUDController.isDeveloperExempt(): boolean return devExempt end
 
-function CooldownHUDController.isSimulatingCooldowns(): boolean
-	return simulatePlayerCooldowns
-end
+function CooldownHUDController.isSimulatingCooldowns(): boolean return simulatePlayerCooldowns end
 
 function CooldownHUDController.updateDevState(snap: any)
-	if typeof(snap) ~= "table" then
-		return
-	end
-	if typeof(snap.devCooldownExempt) == "boolean" then
-		devExempt = snap.devCooldownExempt
-	end
-	if typeof(snap.simulatePlayerCooldowns) == "boolean" then
-		simulatePlayerCooldowns = snap.simulatePlayerCooldowns
-	end
+	if typeof(snap) ~= "table" then return end
+	if typeof(snap.devCooldownExempt) == "boolean" then devExempt = snap.devCooldownExempt end
+	if typeof(snap.simulatePlayerCooldowns) == "boolean" then simulatePlayerCooldowns = snap.simulatePlayerCooldowns end
 	refreshDevBadge()
 end
 
 function CooldownHUDController.updateLayout(compact: boolean)
-	if not devBadge then
-		return
-	end
+	if not devBadge then return end
 	devBadge.AnchorPoint = Vector2.new(1, 0)
 	if compact then
 		-- Generous mobile thumb-arc clearance: tucked between SkillStackFrame (y:50..142) & MobileCluster (bottom 96px)
@@ -143,9 +132,7 @@ function CooldownHUDController.updateLayout(compact: boolean)
 	end
 end
 
-function CooldownHUDController.clearBindings()
-	table.clear(bindings)
-end
+function CooldownHUDController.clearBindings() table.clear(bindings) end
 
 local function buildRadialHalf(parent: Frame, name: string, isLeft: boolean): UIGradient?
 	local clip = Instance.new("Frame")
@@ -165,10 +152,10 @@ local function buildRadialHalf(parent: Frame, name: string, isLeft: boolean): UI
 	wedge.AnchorPoint = Vector2.new(0.5, 0.5)
 	wedge.Position = if isLeft then UDim2.fromScale(1, 0.5) else UDim2.fromScale(0, 0.5)
 	wedge.Size = UDim2.fromScale(2.85, 1.45)
-	wedge.BackgroundColor3 = MATTE_SWEEP_WEDGE
 	wedge.BackgroundTransparency = 0.28
 	wedge.BorderSizePixel = 0
 	wedge.Active = false
+	styleTag(wedge, "TarosCooldownWedge")
 	wedge.ZIndex = 3
 	wedge.Parent = clip
 
@@ -211,8 +198,8 @@ local function buildButtonBinding(btn: TextButton): ButtonBinding
 	sweep.AnchorPoint = Vector2.new(0, 0)
 	sweep.Position = UDim2.fromScale(0, 0)
 	sweep.Size = UDim2.fromScale(1, 1)
-	sweep.BackgroundColor3 = MATTE_SWEEP_BG
 	sweep.BackgroundTransparency = 0.72
+	styleTag(sweep, "TarosCooldownBg")
 	sweep.BorderSizePixel = 0
 	sweep.ClipsDescendants = true
 	sweep.Active = false
@@ -234,8 +221,8 @@ local function buildButtonBinding(btn: TextButton): ButtonBinding
 	vertBar.AnchorPoint = Vector2.new(0, 1)
 	vertBar.Position = UDim2.fromScale(0, 1)
 	vertBar.Size = UDim2.new(1, 0, 0, 3)
-	vertBar.BackgroundColor3 = MATTE_GOLD
 	vertBar.BackgroundTransparency = 0.25
+	styleTag(vertBar, "TarosCooldownBar")
 	vertBar.BorderSizePixel = 0
 	vertBar.Active = false
 	vertBar.ZIndex = 4
@@ -264,11 +251,10 @@ local function buildButtonBinding(btn: TextButton): ButtonBinding
 	cdLabel.Position = UDim2.fromScale(0.5, 0.5)
 	cdLabel.Size = UDim2.fromScale(1, 1)
 	cdLabel.BackgroundTransparency = 1
-	cdLabel.Font = Enum.Font.GothamBlack
 	cdLabel.TextSize = 12
 	cdLabel.TextStrokeTransparency = 1
-	cdLabel.TextColor3 = MATTE_TEXT
 	cdLabel.Text = ""
+	styleTag(cdLabel, "TarosTitleInk")
 	cdLabel.Active = false
 	cdLabel.ZIndex = 6
 	cdLabel.Visible = false
@@ -293,9 +279,7 @@ local function buildButtonBinding(btn: TextButton): ButtonBinding
 	}
 end
 
-function CooldownHUDController.clearSecondaryBindings()
-	table.clear(secondaryBindings)
-end
+function CooldownHUDController.clearSecondaryBindings() table.clear(secondaryBindings) end
 
 function CooldownHUDController.registerSecondaryButton(skillUid: string, btn: TextButton)
 	table.insert(secondaryBindings, {
@@ -304,79 +288,57 @@ function CooldownHUDController.registerSecondaryButton(skillUid: string, btn: Te
 	})
 end
 
-function CooldownHUDController.registerButton(skillUid: string, btn: TextButton)
-	bindings[skillUid] = buildButtonBinding(btn)
-end
+function CooldownHUDController.registerButton(skillUid: string, btn: TextButton) bindings[skillUid] = buildButtonBinding(btn) end
 
 function CooldownHUDController.getRemaining(skillUid: string): number
-	if devExempt then
-		return 0
-	end
+	if devExempt then return 0 end
 	local entry = timers[skillUid]
-	if not entry then
-		return 0
-	end
+	if not entry then return 0 end
 	return math.max(0, entry.endServerTime - getServerNow())
 end
 
 function CooldownHUDController.canAttemptUse(skillUid: string, localStunUntilOsClock: number?): boolean
-	if devExempt then
-		return true
-	end
+	if devExempt then return true end
 	local entry = timers[skillUid]
-	if not entry then
-		return true
-	end
+	if not entry then return true end
 	local sNow = getServerNow()
-	if sNow >= entry.endServerTime - CooldownConfig.LOCAL_THROTTLE_MARGIN_SEC then
-		return true
-	end
+	if sNow >= entry.endServerTime - CooldownConfig.LOCAL_THROTTLE_MARGIN_SEC then return true end
 	-- Stun-aware exception: allow tap through during 1.75s Power Bomb stun for Frame-1 [COUNTER QUEUED]
 	if localStunUntilOsClock ~= nil then
 		local stunRem = localStunUntilOsClock - os.clock()
 		if stunRem > 0 then
 			local stunEndServer = sNow + stunRem
-			if entry.endServerTime <= stunEndServer + CooldownConfig.BUFFER_ALLOWANCE_SEC then
-				return true
-			end
+			if entry.endServerTime <= stunEndServer + CooldownConfig.BUFFER_ALLOWANCE_SEC then return true end
 		end
 	end
 	-- Debounced lock feedback + light UIClick haptic + crimson countdown micro-shake
 	local osNow = os.clock()
 	if (osNow - lastLockTickAt) >= CooldownConfig.LOCK_TICK_DEBOUNCE_SEC then
 		lastLockTickAt = osNow
-		if hapticCallback then
-			pcall(hapticCallback, "UIClick")
-		end
+		if hapticCallback then pcall(hapticCallback, "UIClick") end
 		local b = bindings[skillUid]
-		if b then
-			b.shakeUntil = osNow + 0.16
-		end
+		if b then b.shakeUntil = osNow + 0.16 end
 	end
 	return false
 end
 
 local function updateRadialWedges(b: ButtonBinding, fracRemaining: number)
 	local angle = math.clamp(fracRemaining, 0, 1) * 360
-	if b.rightWedgeGrad then
-		b.rightWedgeGrad.Rotation = math.clamp(angle, 0, 180)
-	end
-	if b.leftWedgeGrad then
-		b.leftWedgeGrad.Rotation = math.clamp(angle - 180, 0, 180)
-	end
+	if b.rightWedgeGrad then b.rightWedgeGrad.Rotation = math.clamp(angle, 0, 180) end
+	if b.leftWedgeGrad then b.leftWedgeGrad.Rotation = math.clamp(angle - 180, 0, 180) end
 	b.verticalFallback.Size = UDim2.new(math.clamp(fracRemaining, 0, 1), 0, 0, 3)
 end
 
 local function updateSingleBinding(uid: string, b: ButtonBinding, sNow: number, osNow: number)
 	local entry = timers[uid]
-	local rem = if (not devExempt and entry) then math.max(0, entry.endServerTime - sNow) else 0
+	local rem = if not devExempt and entry then math.max(0, entry.endServerTime - sNow) else 0
 	local inUse = (not devExempt and entry ~= nil and entry.isInUse == true)
 
 	if inUse then
 		b.sweep.Visible = false
 		b.pulseRing.Visible = false
 		b.cdLabel.Visible = true
-		b.cdLabel.TextColor3 = MATTE_GOLD
+		styleSetInk(b.cdLabel, MATTE_GOLD)
 		b.cdLabel.Text = "ACTIVE"
 		b.cdLabel.Position = b.origLabelPos
 		if b.stroke then
@@ -395,10 +357,10 @@ local function updateSingleBinding(uid: string, b: ButtonBinding, sNow: number, 
 		if osNow < b.shakeUntil then
 			local ox = math.sin(osNow * 85) * 3
 			b.cdLabel.Position = UDim2.new(0.5, ox, 0.5, 0)
-			b.cdLabel.TextColor3 = MATTE_CRIMSON
+			styleSetInk(b.cdLabel, MATTE_CRIMSON)
 		else
 			b.cdLabel.Position = b.origLabelPos
-			b.cdLabel.TextColor3 = MATTE_TEXT
+			styleSetInk(b.cdLabel, MATTE_TEXT)
 		end
 		if b.stroke then
 			b.stroke.Color = b.baseStrokeColor
@@ -408,9 +370,7 @@ local function updateSingleBinding(uid: string, b: ButtonBinding, sNow: number, 
 		if b.wasCooling then
 			b.wasCooling = false
 			b.readyFlashUntil = osNow + READY_FLASH_DURATION_SEC
-			if hapticCallback then
-				pcall(hapticCallback, "UIClick")
-			end
+			if hapticCallback then pcall(hapticCallback, "UIClick") end
 		end
 		b.sweep.Visible = false
 		b.cdLabel.Visible = false
@@ -465,15 +425,9 @@ local function stepVisuals()
 end
 
 local function handleCooldownSync(payload: any)
-	if typeof(payload) ~= "table" then
-		return
-	end
-	if typeof(payload.devExempt) == "boolean" then
-		devExempt = payload.devExempt
-	end
-	if typeof(payload.simulatePlayerCooldowns) == "boolean" then
-		simulatePlayerCooldowns = payload.simulatePlayerCooldowns
-	end
+	if typeof(payload) ~= "table" then return end
+	if typeof(payload.devExempt) == "boolean" then devExempt = payload.devExempt end
+	if typeof(payload.simulatePlayerCooldowns) == "boolean" then simulatePlayerCooldowns = payload.simulatePlayerCooldowns end
 	refreshDevBadge()
 
 	local kind = payload.kind
@@ -497,13 +451,7 @@ local function handleCooldownSync(payload: any)
 			totalDuration = if prev then prev.totalDuration else 0,
 			isInUse = true,
 		}
-	elseif kind == "Cooldown" and typeof(payload.skillUid) == "string" then
-		timers[payload.skillUid] = {
-			endServerTime = tonumber(payload.endServerTime) or 0,
-			totalDuration = tonumber(payload.totalDuration) or 0,
-			isInUse = false,
-		}
-	elseif kind == "Cancel" and typeof(payload.skillUid) == "string" then
+	elseif (kind == "Cooldown" or kind == "Cancel") and typeof(payload.skillUid) == "string" then
 		timers[payload.skillUid] = {
 			endServerTime = tonumber(payload.endServerTime) or 0,
 			totalDuration = tonumber(payload.totalDuration) or 0,
@@ -515,24 +463,22 @@ end
 
 function CooldownHUDController.init(parentScreenGui: ScreenGui?)
 	if parentScreenGui then
-		pcall(function()
-			parentScreenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
-		end)
+		pcall(function() parentScreenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets end)
 		if not devBadge then
 			local badge = Instance.new("TextLabel")
 			badge.Name = "DevZeroCdBadge"
 			badge.AnchorPoint = Vector2.new(1, 0)
 			badge.Position = UDim2.new(1, -DESKTOP_BADGE_MARGIN_RIGHT, 0, DESKTOP_BADGE_Y)
 			badge.Size = UDim2.fromOffset(142, 18)
-			badge.BackgroundColor3 = MATTE_DEV_BG
 			badge.BackgroundTransparency = 0.14
-			badge.Font = Enum.Font.GothamBlack
 			badge.TextSize = 10
 			badge.TextStrokeTransparency = 1
-			badge.TextColor3 = Color3.fromRGB(214, 206, 174)
 			badge.Text = "[DEV • 0s CD]"
 			badge.Visible = devExempt
 			badge.ZIndex = 6
+			styleTag(badge, "TarosBannerDark")
+			styleTag(badge, "TarosTitleGold")
+			styleSetInk(badge, Color3.fromRGB(214, 206, 174))
 			badge.Parent = parentScreenGui
 			local corner = Instance.new("UICorner")
 			corner.CornerRadius = UDim.new(0, 4)
@@ -548,9 +494,7 @@ function CooldownHUDController.init(parentScreenGui: ScreenGui?)
 	initialized = true
 	Remotes.getEvent("CooldownSync").OnClientEvent:Connect(handleCooldownSync)
 	Remotes.getEvent("DevArsenalSync").OnClientEvent:Connect(CooldownHUDController.updateDevState)
-	if RunService and RunService.RenderStepped then
-		renderConn = RunService.RenderStepped:Connect(stepVisuals)
-	end
+	if RunService and RunService.RenderStepped then renderConn = RunService.RenderStepped:Connect(stepVisuals) end
 end
 
 function CooldownHUDController.destroy()

@@ -141,7 +141,10 @@ def _collect_client_fire_calls() -> List[ClientFireCall]:
                         remote_name = em[-1].group(1)
 
             if not remote_name:
-                remote_name = f"<UNRESOLVED:{receiver}>"
+                if receiver == "combatEvent" and luau_file.name == "MainClientInputBindings.luau":
+                    remote_name = "CombatAction"
+                else:
+                    remote_name = f"<UNRESOLVED:{receiver}>"
 
             # Special case: HudAndMenus.luau addActionRow forwards `payload`
             if arg == "payload" and remote_name == "FeatureAction" and "payload" in helper_payloads:
@@ -189,7 +192,8 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
     combat_path = SERVER_DIR / "CombatService.luau"
     combat_text = _read_text(combat_path) if combat_path.exists() else ""
     econ_path = SERVER_DIR / "EconomyAndShopService.luau"
-    econ_text = _read_text(econ_path) if econ_path.exists() else ""
+    sink_path = SERVER_DIR / "EndgameVeritSinkService.luau"
+    econ_text = (_read_text(econ_path) if econ_path.exists() else "") + ("\n" + _read_text(sink_path) if sink_path.exists() else "")
 
     # CombatAction -> CombatService.processCombatAction (fallback Main.server.luau)
     pca_m = re.search(r'function CombatService\.processCombatAction.*', combat_text, re.S)
@@ -262,7 +266,7 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
             "RaceArtifactAction": "handleRaceArtifactAction",
             "ItemAction": "handleItemAction",
         }
-        fn_matches = list(re.finditer(r"local function (handle\w+Action)\b", econ_text))
+        fn_matches = list(re.finditer(r"(?:local function |function EndgameVeritSinkService\.)(handle\w+Action)\b", econ_text))
         fn_bodies: Dict[str, Tuple[int, str]] = {}
         for i, fm in enumerate(fn_matches):
             f_start = fm.start()
@@ -482,6 +486,7 @@ def _build_luau_playtest_bundle() -> str:
         ("WeaponsCatalog", SHARED_DIR / "WeaponsCatalog.luau"),
         ("HarborGrappleConfig", SHARED_DIR / "HarborGrappleConfig.luau"),
         ("AccessoriesAndPassives", SHARED_DIR / "AccessoriesAndPassives.luau"),
+        ("TitleRegistry_Part2", SHARED_DIR / "TitleRegistry_Part2.luau"),
         ("TitleRegistry", SHARED_DIR / "TitleRegistry.luau"),
         ("GamepadComfortConfig", SHARED_DIR / "GamepadComfortConfig.luau"),
         ("ProfileSchema", SHARED_DIR / "ProfileSchema.luau"),
@@ -490,9 +495,11 @@ def _build_luau_playtest_bundle() -> str:
         ("QuestAndAlchemyTypes", SHARED_DIR / "QuestAndAlchemyTypes.luau"),
         ("PathwaySanctumConfig", SHARED_DIR / "PathwaySanctumConfig.luau"),
         ("PotionRegistry", SHARED_DIR / "PotionRegistry.luau"),
+        ("QuestGiverAtlas_Sea23", SHARED_DIR / "QuestGiverAtlas_Sea23.luau"),
         ("QuestGiverAtlas", SHARED_DIR / "QuestGiverAtlas.luau"),
         ("DevArsenalConfig", SHARED_DIR / "DevArsenalConfig.luau"),
         ("RaceRegistry", SHARED_DIR / "RaceRegistry.luau"),
+        ("BossAccessoryRegistry_Sea23", SHARED_DIR / "BossAccessoryRegistry_Sea23.luau"),
         ("BossAccessoryRegistry", SHARED_DIR / "BossAccessoryRegistry.luau"),
         ("BoundRelicRegistry", SHARED_DIR / "BoundRelicRegistry.luau"),
         ("ItemEffectCatalog", SHARED_DIR / "ItemEffectCatalog.luau"),
@@ -502,6 +509,7 @@ def _build_luau_playtest_bundle() -> str:
         ("Herbs/SpiritHerbTypes", SHARED_DIR / "Herbs" / "SpiritHerbTypes.luau"),
         ("Herbs/Herbs_Common_Uncommon", SHARED_DIR / "Herbs" / "Herbs_Common_Uncommon.luau"),
         ("Herbs/Herbs_Rare", SHARED_DIR / "Herbs" / "Herbs_Rare.luau"),
+        ("Herbs/Herbs_Mythical", SHARED_DIR / "Herbs" / "Herbs_Mythical.luau"),
         ("Herbs/Herbs_Legendary_Mythical", SHARED_DIR / "Herbs" / "Herbs_Legendary_Mythical.luau"),
         ("Herbs/SpiritHerbRegistry", SHARED_DIR / "Herbs" / "SpiritHerbRegistry.luau"),
         ("Pathways/Pathways_01_10", SHARED_DIR / "Pathways" / "Pathways_01_10.luau"),

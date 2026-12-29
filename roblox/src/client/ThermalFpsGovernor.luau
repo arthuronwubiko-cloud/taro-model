@@ -56,9 +56,7 @@ local function evaluateTier(now: number)
 		return
 	end
 
-	if (now - lastTierChangeAt) < MIN_HOLD_SEC then
-		return
-	end
+	if (now - lastTierChangeAt) < MIN_HOLD_SEC then return end
 
 	local nextTier: QualityTier = currentTier
 	if currentTier == "High" then
@@ -90,62 +88,40 @@ local function evaluateTier(now: number)
 end
 
 function ThermalFpsGovernor.step(dt: number)
-	local safeDt = if typeof(dt) == "number" and dt == dt and dt > 0
-		then math.min(dt, MAX_SAMPLE_DT)
-		else 0.01667
+	local safeDt = if typeof(dt) == "number" and dt == dt and dt > 0 then math.min(dt, MAX_SAMPLE_DT) else 0.01667
 	local sampleMs = safeDt * 1000
 	emaFrameMs = emaFrameMs + (sampleMs - emaFrameMs) * EMA_ALPHA
 	evaluateTier(os.clock())
 end
 
-function ThermalFpsGovernor.getTier(): QualityTier
-	return currentTier
-end
+function ThermalFpsGovernor.getTier(): QualityTier return currentTier end
 
-function ThermalFpsGovernor.getEmaFrameMs(): number
-	return emaFrameMs
-end
+function ThermalFpsGovernor.getEmaFrameMs(): number return emaFrameMs end
 
-function ThermalFpsGovernor.getTargetFrameMs(): number
-	return TARGET_FRAME_MS
-end
+function ThermalFpsGovernor.getTargetFrameMs(): number return TARGET_FRAME_MS end
 
-function ThermalFpsGovernor.getVfxScale(): number
-	return VFX_SCALE_BY_TIER[currentTier]
-end
+function ThermalFpsGovernor.getVfxScale(): number return VFX_SCALE_BY_TIER[currentTier] end
 
-function ThermalFpsGovernor.getShipAnimCullDistance(): number
-	return SHIP_CULL_BY_TIER[currentTier]
-end
+function ThermalFpsGovernor.getShipAnimCullDistance(): number return SHIP_CULL_BY_TIER[currentTier] end
 
 function ThermalFpsGovernor.setManualOverride(tier: QualityTier?)
 	manualOverride = tier
 	evaluateTier(os.clock())
 end
 
-function ThermalFpsGovernor.onTierChanged(fn: (tier: QualityTier, vfxScale: number, cullDist: number) -> ())
-	table.insert(listeners, fn)
-end
+function ThermalFpsGovernor.onTierChanged(fn: (tier: QualityTier, vfxScale: number, cullDist: number) -> ()) table.insert(listeners, fn) end
 
 function ThermalFpsGovernor.init()
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 	lastTierChangeAt = os.clock()
 	local sig = RunService.PreRender or RunService.RenderStepped
-	if sig then
-		renderConn = sig:Connect(function(dt: number)
-			ThermalFpsGovernor.step(dt)
-		end)
-	end
+	if sig then renderConn = sig:Connect(function(dt: number) ThermalFpsGovernor.step(dt) end) end
 end
 
 function ThermalFpsGovernor.destroy()
 	if renderConn then
-		pcall(function()
-			renderConn:Disconnect()
-		end)
+		pcall(function() renderConn:Disconnect() end)
 		renderConn = nil
 	end
 	table.clear(listeners)

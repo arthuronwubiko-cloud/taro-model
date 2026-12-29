@@ -18,25 +18,16 @@ function StatsTabUI.render(ctx: any)
 	ctx.clearChildren(modalContent)
 	local state = ctx.getLatestState()
 	local p = state and state.profile
-	if not p then
-		return
-	end
+	if not p then return end
 
 	modalTitle.Text = "CHARACTER STATS (9 POINTS / LEVEL)"
-	modalSub.Text = string.format(
-		"Points: %d · Lv %d/1,850 · Tarots: %d · Soft-Caps: 1-800 (1.00x) · 801-2,000 (0.72x) · 2,001+ (0.48x)",
-		p.statPoints,
-		p.level,
-		p.tarots
-	)
+	modalSub.Text = string.format("Points: %d · Lv %d/1,850 · Tarots: %d · Soft-Caps: 1-800 (1.00x) · 801-2,000 (0.72x) · 2,001+ (0.48x)", p.statPoints, p.level, p.tarots)
 
 	local sc = ctx.makeScroller(modalContent)
 	for _, key in ipairs(StatConfig.ORDER) do
 		local meta = StatConfig.META[key]
 		local val = (p.stats :: any)[key] or 1
-		local effTxt = if val > (StatConfig.SOFT_CAP_TIER1 + 1)
-			then string.format(" (Eff %.0f)", StatConfig.getEffectiveStatPoints(val) + 1)
-			else ""
+		local effTxt = if val > (StatConfig.SOFT_CAP_TIER1 + 1) then string.format(" (Eff %.0f)", StatConfig.getEffectiveStatPoints(val) + 1) else ""
 		local statCol = ctx.clampMatteInk(meta.color)
 
 		local row = Instance.new("Frame")
@@ -96,9 +87,7 @@ function StatsTabUI.render(ctx: any)
 			ctx.styleCorner(b, 5)
 			ctx.styleStroke(b, Color3.fromRGB(28, 32, 46), 1.0)
 			ctx.tag(b, if canAfford then "TarosButtonPrimary" else "TarosButton")
-			b.MouseButton1Click:Connect(function()
-				Remotes.getEvent("StatAction"):FireServer({ action = "Allocate", statKey = key, amount = amt })
-			end)
+			b.MouseButton1Click:Connect(function() Remotes.getEvent("StatAction"):FireServer({ action = "Allocate", statKey = key, amount = amt }) end)
 		end
 	end
 
@@ -113,9 +102,7 @@ function StatsTabUI.render(ctx: any)
 	ctx.styleCorner(refundBtn, 7)
 	ctx.styleStroke(refundBtn, Color3.fromRGB(198, 92, 128), 1.1)
 	ctx.tag(refundBtn, "TarosButtonDanger")
-	refundBtn.MouseButton1Click:Connect(function()
-		Remotes.getEvent("StatAction"):FireServer({ action = "Refund" })
-	end)
+	refundBtn.MouseButton1Click:Connect(function() Remotes.getEvent("StatAction"):FireServer({ action = "Refund" }) end)
 end
 
 return StatsTabUI

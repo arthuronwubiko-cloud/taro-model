@@ -48,9 +48,7 @@ function PhenomenaClockSchema.buildPayload(
 ): ClockSyncPayload
 	local safeDay = math.max(0, math.floor(daySlot))
 	local safeRem = math.max(0, math.floor(secondsRemainingInDay))
-	local phName = if type(activePhenomenonName) == "string" and activePhenomenonName ~= ""
-		then activePhenomenonName
-		else nil
+	local phName = if type(activePhenomenonName) == "string" and activePhenomenonName ~= "" then activePhenomenonName else nil
 	return {
 		daySlot = safeDay,
 		isNight = isNight == true,
@@ -69,9 +67,7 @@ function PhenomenaClockSchema.buildPayload(
 end
 
 function PhenomenaClockSchema.normalizePayload(raw: any): ClockSyncPayload?
-	if type(raw) ~= "table" then
-		return nil
-	end
+	if type(raw) ~= "table" then return nil end
 	local rawDay = tonumber(raw.daySlot) or tonumber(raw.dayIndex) or 0
 	local rawRem = tonumber(raw.secondsRemainingInDay) or tonumber(raw.remainingSec) or 0
 	local phName: string? = nil

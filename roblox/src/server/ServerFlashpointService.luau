@@ -110,10 +110,10 @@ export type Deps = {
 
 -- Canonical timing & reward constants
 ServerFlashpointService.FLASHPOINT_INTERVAL_SEC = 1500 -- 25 minutes
-ServerFlashpointService.CONVOY_DURATION_SEC = 900      -- 15 minutes active lane transit
-ServerFlashpointService.SIEGE_DURATION_SEC = 600       -- 10 minutes vault gate open
-ServerFlashpointService.HUNTER_DURATION_SEC = 600      -- 10 minutes hunter ambush window
-ServerFlashpointService.STOCK_WINDOW_SEC = 14400       -- 4 hours Spirit Herb stock rotation
+ServerFlashpointService.CONVOY_DURATION_SEC = 900 -- 15 minutes active lane transit
+ServerFlashpointService.SIEGE_DURATION_SEC = 600 -- 10 minutes vault gate open
+ServerFlashpointService.HUNTER_DURATION_SEC = 600 -- 10 minutes hunter ambush window
+ServerFlashpointService.STOCK_WINDOW_SEC = 14400 -- 4 hours Spirit Herb stock rotation
 ServerFlashpointService.HERB_CHEST_DROP_CHANCE = 0.175 -- 17.5% Spirit Herb chest roll
 ServerFlashpointService.CONVOY_TAROT_REWARD = 650
 ServerFlashpointService.CONVOY_SPIRIT_CORES = 3
@@ -186,12 +186,8 @@ local depsCollection: any = CollectionService
 local depsWorkspace: any = Workspace
 local rngFn: () -> number = math.random
 local nowFn: () -> number = function()
-	local ok, t = pcall(function()
-		return depsWorkspace:GetServerTimeNow()
-	end)
-	if ok and type(t) == "number" then
-		return t
-	end
+	local ok, t = pcall(function() return depsWorkspace:GetServerTimeNow() end)
+	if ok and type(t) == "number" then return t end
 	return os.time()
 end
 
@@ -205,67 +201,41 @@ local pulseAccum = 0
 local lastHistory: { { id: string, kind: FlashpointKind, completedAt: number, rewardsIssued: number } } = {}
 
 local function safeRequireChild(parent: Instance?, childName: string): any
-	if not parent then
-		return nil
-	end
+	if not parent then return nil end
 	local mod = parent:FindFirstChild(childName)
-	if not mod then
-		return nil
-	end
+	if not mod then return nil end
 	local ok, loaded = pcall(require, mod)
-	if ok then
-		return loaded
-	end
+	if ok then return loaded end
 	return nil
 end
 
 local function resolveDefaultDeps()
 	local shared = ReplicatedStorage:FindFirstChild("Shared")
 	local serverFolder = if script and script.Parent then script.Parent else nil
-	if not depsRemotes then
-		depsRemotes = safeRequireChild(shared, "Remotes")
-	end
-	if not depsWeather then
-		depsWeather = safeRequireChild(shared, "SeaWeatherConfig")
-	end
-	if not depsBossAcc then
-		depsBossAcc = safeRequireChild(shared, "BossAccessoryRegistry")
-	end
-	if not depsIslands then
-		depsIslands = safeRequireChild(shared, "Islands")
-	end
+	if not depsRemotes then depsRemotes = safeRequireChild(shared, "Remotes") end
+	if not depsWeather then depsWeather = safeRequireChild(shared, "SeaWeatherConfig") end
+	if not depsBossAcc then depsBossAcc = safeRequireChild(shared, "BossAccessoryRegistry") end
+	if not depsIslands then depsIslands = safeRequireChild(shared, "Islands") end
 	if not depsHerbs and shared then
 		local herbsFolder = shared:FindFirstChild("Herbs")
 		depsHerbs = safeRequireChild(herbsFolder, "SpiritHerbRegistry")
 	end
-	if not depsMapBoard then
-		depsMapBoard = safeRequireChild(serverFolder, "SeaMapBoardService")
-	end
-	if not depsPds then
-		depsPds = safeRequireChild(serverFolder, "PlayerDataService")
-	end
-	if not depsClock then
-		depsClock = safeRequireChild(serverFolder, "PhenomenaClockService")
-	end
+	if not depsMapBoard then depsMapBoard = safeRequireChild(serverFolder, "SeaMapBoardService") end
+	if not depsPds then depsPds = safeRequireChild(serverFolder, "PlayerDataService") end
+	if not depsClock then depsClock = safeRequireChild(serverFolder, "PhenomenaClockService") end
 end
 
 local function getAllPlayers(): { any }
 	if depsPlayers and type(depsPlayers.GetPlayers) == "function" then
-		local ok, list = pcall(function()
-			return depsPlayers:GetPlayers()
-		end)
-		if ok and type(list) == "table" then
-			return list
-		end
+		local ok, list = pcall(function() return depsPlayers:GetPlayers() end)
+		if ok and type(list) == "table" then return list end
 	end
 	return {}
 end
 
 local function findPlayerByUserId(userId: number): any
 	for _, p in ipairs(getAllPlayers()) do
-		if p and p.UserId == userId then
-			return p
-		end
+		if p and p.UserId == userId then return p end
 	end
 	return nil
 end
@@ -273,23 +243,15 @@ end
 local function getIslandCoords(islandId: string, fallbackX: number, fallbackZ: number): (number, number)
 	if depsIslands and type(depsIslands.getById) == "function" then
 		local ok, isl = pcall(depsIslands.getById, islandId)
-		if ok and isl and isl.center then
-			return isl.center.X, isl.center.Z
-		end
+		if ok and isl and isl.center then return isl.center.X, isl.center.Z end
 	end
 	return fallbackX, fallbackZ
 end
 
 local function setSiegeGateOpen(islandId: string, isOpen: boolean, remainingSec: number)
-	if not depsCollection or type(depsCollection.GetTagged) ~= "function" then
-		return
-	end
-	local ok, tagged = pcall(function()
-		return depsCollection:GetTagged("FortressSiegeGate")
-	end)
-	if not ok or type(tagged) ~= "table" then
-		return
-	end
+	if not depsCollection or type(depsCollection.GetTagged) ~= "function" then return end
+	local ok, tagged = pcall(function() return depsCollection:GetTagged("FortressSiegeGate") end)
+	if not ok or type(tagged) ~= "table" then return end
 	local stateStr = if isOpen then "Open" else "Sealed"
 	for _, inst in ipairs(tagged) do
 		if inst and type(inst.GetAttribute) == "function" then
@@ -309,14 +271,8 @@ local function setSiegeGateOpen(islandId: string, isOpen: boolean, remainingSec:
 end
 
 local function notifyAll(text: string, color: Color3)
-	if not depsRemotes or type(depsRemotes.getEvent) ~= "function" then
-		return
-	end
-	local safeCol = Color3.fromRGB(
-		math.min(217, math.floor(color.R * 255 + 0.5)),
-		math.min(217, math.floor(color.G * 255 + 0.5)),
-		math.min(217, math.floor(color.B * 255 + 0.5))
-	)
+	if not depsRemotes or type(depsRemotes.getEvent) ~= "function" then return end
+	local safeCol = Color3.fromRGB(math.min(217, math.floor(color.R * 255 + 0.5)), math.min(217, math.floor(color.G * 255 + 0.5)), math.min(217, math.floor(color.B * 255 + 0.5)))
 	pcall(function()
 		depsRemotes.getEvent("ServerTicker"):FireAllClients({
 			kind = "Flashpoint",
@@ -331,14 +287,12 @@ local function notifyPlayer(player: any, text: string, color: Color3)
 		pcall(depsPds.notify, player, text, color)
 		return
 	end
-	if depsRemotes and type(depsRemotes.getEvent) == "function" then
-		pcall(function()
-			depsRemotes.getEvent("ToastMessage"):FireClient(player, {
-				text = text,
-				color = color,
-			})
-		end)
-	end
+	if depsRemotes and type(depsRemotes.getEvent) == "function" then pcall(function()
+		depsRemotes.getEvent("ToastMessage"):FireClient(player, {
+			text = text,
+			color = color,
+		})
+	end) end
 end
 
 local function pickHighestAuraTarget(): (number?, string?, number, number)
@@ -352,9 +306,7 @@ local function pickHighestAuraTarget(): (number?, string?, number, number)
 		local aura = 0
 		if depsPds and type(depsPds.getSession) == "function" then
 			local ok, sess = pcall(depsPds.getSession, player)
-			if ok and sess and sess.profile then
-				aura = tonumber(sess.profile.aura) or 0
-			end
+			if ok and sess and sess.profile then aura = tonumber(sess.profile.aura) or 0 end
 		end
 		local px = bestX
 		local pz = bestZ
@@ -382,9 +334,7 @@ local function sampleActiveWeather(): (string, string, number)
 	local now = nowFn()
 	if depsWeather and type(depsWeather.sampleWeatherAt) == "function" then
 		local probePos = Vector3.new(2200, 0, -2400)
-		if activeFlashpoint then
-			probePos = Vector3.new(activeFlashpoint.x, 0, activeFlashpoint.z)
-		end
+		if activeFlashpoint then probePos = Vector3.new(activeFlashpoint.x, 0, activeFlashpoint.z) end
 		local ok, sample = pcall(depsWeather.sampleWeatherAt, probePos, now)
 		if ok and sample and sample.cell then
 			local cellId = tostring(sample.cell.id or "Calm")
@@ -405,9 +355,7 @@ local function getClockInfo(): (string, number, number, boolean)
 	if depsClock and type(depsClock.getSnapshot) == "function" then
 		local ok, snap = pcall(depsClock.getSnapshot)
 		if ok and type(snap) == "table" then
-			local evName = if typeof(snap.activePhenomenonName) == "string" and snap.activePhenomenonName ~= ""
-				then snap.activePhenomenonName
-				else "Quiet Tide"
+			local evName = if typeof(snap.activePhenomenonName) == "string" and snap.activePhenomenonName ~= "" then snap.activePhenomenonName else "Quiet Tide"
 			local evRem = math.max(0, math.floor(tonumber(snap.secondsRemainingInDay) or dayRemaining))
 			return evName, evRem, evRem, snap.isNight == true
 		end
@@ -416,9 +364,7 @@ local function getClockInfo(): (string, number, number, boolean)
 end
 
 local function pushMapBoardMarker()
-	if not depsMapBoard or type(depsMapBoard.setFlashpoint) ~= "function" then
-		return
-	end
+	if not depsMapBoard or type(depsMapBoard.setFlashpoint) ~= "function" then return end
 	local fp = activeFlashpoint
 	if not fp or fp.completed then
 		pcall(depsMapBoard.setFlashpoint, nil)
@@ -435,9 +381,7 @@ local function pushMapBoardMarker()
 	})
 end
 
-function ServerFlashpointService.getRotationOrder(): { FlashpointKind }
-	return table.clone(ROTATION_ORDER)
-end
+function ServerFlashpointService.getRotationOrder(): { FlashpointKind } return table.clone(ROTATION_ORDER) end
 
 function ServerFlashpointService.getSnapshot(): FlashpointSnapshot
 	local now = nowFn()
@@ -499,68 +443,44 @@ function ServerFlashpointService.getSnapshot(): FlashpointSnapshot
 end
 
 local function broadcastWorldPulse()
-	if not depsRemotes or type(depsRemotes.getEvent) ~= "function" then
-		return
-	end
+	if not depsRemotes or type(depsRemotes.getEvent) ~= "function" then return end
 	local snap = ServerFlashpointService.getSnapshot()
-	pcall(function()
-		depsRemotes.getEvent("WorldPulseSync"):FireAllClients(snap)
-	end)
+	pcall(function() depsRemotes.getEvent("WorldPulseSync"):FireAllClients(snap) end)
 end
 
 local function grantReagentSafe(player: any, profile: any, reagentId: string, count: number)
-	if count <= 0 then
-		return
-	end
+	if count <= 0 then return end
 	if depsPds and type(depsPds.addReagent) == "function" then
 		local ok = pcall(depsPds.addReagent, player, reagentId, count)
-		if ok then
-			return
-		end
+		if ok then return end
 	end
-	if typeof(profile.alchemyReagents) ~= "table" then
-		profile.alchemyReagents = {}
-	end
+	if typeof(profile.alchemyReagents) ~= "table" then profile.alchemyReagents = {} end
 	profile.alchemyReagents[reagentId] = (profile.alchemyReagents[reagentId] or 0) + count
 end
 
 local function grantBossPityProgress(profile: any, islandIndex: number, increment: number): string?
-	if typeof(profile.bossAccessoryPity) ~= "table" then
-		profile.bossAccessoryPity = {}
-	end
+	if typeof(profile.bossAccessoryPity) ~= "table" then profile.bossAccessoryPity = {} end
 	local accId: string? = nil
 	if depsBossAcc and type(depsBossAcc.getForFirstSeaIsland) == "function" then
 		local ok, list = pcall(depsBossAcc.getForFirstSeaIsland, islandIndex)
-		if ok and type(list) == "table" and list[1] and typeof(list[1].id) == "string" then
-			accId = list[1].id
-		end
+		if ok and type(list) == "table" and list[1] and typeof(list[1].id) == "string" then accId = list[1].id end
 	elseif depsBossAcc and type(depsBossAcc.BY_FIRST_SEA_ISLAND) == "table" then
 		local bucket = depsBossAcc.BY_FIRST_SEA_ISLAND[islandIndex]
-		if type(bucket) == "table" and bucket[1] and typeof(bucket[1].id) == "string" then
-			accId = bucket[1].id
-		end
+		if type(bucket) == "table" and bucket[1] and typeof(bucket[1].id) == "string" then accId = bucket[1].id end
 	end
-	if not accId then
-		accId = string.format("fortress_siege_island_%d", islandIndex)
-	end
+	if not accId then accId = string.format("fortress_siege_island_%d", islandIndex) end
 	profile.bossAccessoryPity[accId] = (profile.bossAccessoryPity[accId] or 0) + increment
 	return accId
 end
 
 local function rollHerbChest(profile: any): string?
-	if rngFn() > ServerFlashpointService.HERB_CHEST_DROP_CHANCE then
-		return nil
-	end
+	if rngFn() > ServerFlashpointService.HERB_CHEST_DROP_CHANCE then return nil end
 	local herbId = "tide_blade"
 	if depsHerbs and type(depsHerbs.rollGacha) == "function" then
 		local ok, herbDef = pcall(depsHerbs.rollGacha)
-		if ok and herbDef and typeof(herbDef.id) == "string" then
-			herbId = herbDef.id
-		end
+		if ok and herbDef and typeof(herbDef.id) == "string" then herbId = herbDef.id end
 	end
-	if typeof(profile.herbStorageBag) ~= "table" then
-		profile.herbStorageBag = {}
-	end
+	if typeof(profile.herbStorageBag) ~= "table" then profile.herbStorageBag = {} end
 	profile.herbStorageBag[herbId] = (profile.herbStorageBag[herbId] or 0) + 1
 	return herbId
 end
@@ -568,14 +488,10 @@ end
 local function sortContributors(contribMap: { [number]: number }): { { userId: number, dmg: number } }
 	local out: { { userId: number, dmg: number } } = {}
 	for uid, dmg in pairs(contribMap) do
-		if dmg > 0 then
-			table.insert(out, { userId = uid, dmg = dmg })
-		end
+		if dmg > 0 then table.insert(out, { userId = uid, dmg = dmg }) end
 	end
 	table.sort(out, function(a, b)
-		if a.dmg ~= b.dmg then
-			return a.dmg > b.dmg
-		end
+		if a.dmg ~= b.dmg then return a.dmg > b.dmg end
 		return a.userId < b.userId
 	end)
 	return out
@@ -583,9 +499,7 @@ end
 
 function ServerFlashpointService.triggerFlashpoint(forcedKind: FlashpointKind?): ActiveFlashpoint
 	-- Close any previous siege gate cleanly
-	if activeFlashpoint and activeFlashpoint.kind == "siege" and activeFlashpoint.islandId then
-		setSiegeGateOpen(activeFlashpoint.islandId, false, 0)
-	end
+	if activeFlashpoint and activeFlashpoint.kind == "siege" and activeFlashpoint.islandId then setSiegeGateOpen(activeFlashpoint.islandId, false, 0) end
 
 	local kind: FlashpointKind
 	if forcedKind == "convoy" or forcedKind == "siege" or forcedKind == "hunter" then
@@ -676,10 +590,7 @@ function ServerFlashpointService.triggerFlashpoint(forcedKind: FlashpointKind?):
 			vessels = vessels,
 			contributions = {},
 		}
-		notifyAll(
-			string.format("FLASHPOINT: Grand-Admiral 3-Ship Convoy entered %s! (Chain-Shot sails!)", lane.name),
-			Color3.fromRGB(214, 178, 72)
-		)
+		notifyAll(string.format("FLASHPOINT: Grand-Admiral 3-Ship Convoy entered %s! (Chain-Shot sails!)", lane.name), Color3.fromRGB(214, 178, 72))
 	elseif kind == "siege" then
 		siegeFortIndex = (siegeFortIndex % #SIEGE_FORTS) + 1
 		local fort = SIEGE_FORTS[siegeFortIndex]
@@ -712,10 +623,7 @@ function ServerFlashpointService.triggerFlashpoint(forcedKind: FlashpointKind?):
 			contributions = {},
 		}
 		setSiegeGateOpen(fort.islandId, true, ServerFlashpointService.SIEGE_DURATION_SEC)
-		notifyAll(
-			string.format("FLASHPOINT: FortressSiegeGate opened at %s for 10m! (Humanoid Wardens)", fort.label),
-			Color3.fromRGB(204, 118, 68)
-		)
+		notifyAll(string.format("FLASHPOINT: FortressSiegeGate opened at %s for 10m! (Humanoid Wardens)", fort.label), Color3.fromRGB(204, 118, 68))
 	else
 		local tgtUid, tgtName, hx, hz = pickHighestAuraTarget()
 		local label = if tgtName then string.format("Syndicate Hunters (%s)", tgtName) else "Syndicate Hunter Skiffs"
@@ -746,10 +654,7 @@ function ServerFlashpointService.triggerFlashpoint(forcedKind: FlashpointKind?):
 			vessels = nil,
 			contributions = {},
 		}
-		notifyAll(
-			string.format("FLASHPOINT: %s sighted on open water! Intercept for Tarots & Spirit Cores.", label),
-			Color3.fromRGB(186, 86, 94)
-		)
+		notifyAll(string.format("FLASHPOINT: %s sighted on open water! Intercept for Tarots & Spirit Cores.", label), Color3.fromRGB(186, 86, 94))
 	end
 
 	activeFlashpoint = fp
@@ -761,16 +666,10 @@ end
 
 function ServerFlashpointService.applyChainShotDamage(shipIndex: number, sailDamage: number): (boolean, string)
 	local fp = activeFlashpoint
-	if not fp or fp.completed or fp.kind ~= "convoy" or not fp.vessels then
-		return false, "No active convoy flashpoint."
-	end
-	if type(sailDamage) ~= "number" or sailDamage <= 0 or sailDamage ~= sailDamage then
-		return false, "Invalid Chain-Shot damage."
-	end
+	if not fp or fp.completed or fp.kind ~= "convoy" or not fp.vessels then return false, "No active convoy flashpoint." end
+	if type(sailDamage) ~= "number" or sailDamage <= 0 or sailDamage ~= sailDamage then return false, "Invalid Chain-Shot damage." end
 	local vessel = fp.vessels[shipIndex]
-	if not vessel or vessel.defeated then
-		return false, "Vessel not found."
-	end
+	if not vessel or vessel.defeated then return false, "Vessel not found." end
 	vessel.sailHp = math.max(0, vessel.sailHp - sailDamage)
 	if vessel.sailHp <= 0 and not vessel.crippled then
 		vessel.crippled = true
@@ -782,26 +681,22 @@ end
 
 function ServerFlashpointService.recordContribution(userId: number, dmg: number)
 	local fp = activeFlashpoint
-	if not fp or fp.completed then
-		return
-	end
-	if type(userId) ~= "number" or type(dmg) ~= "number" or dmg <= 0 or dmg ~= dmg or dmg == math.huge then
-		return
-	end
+	if not fp or fp.completed then return end
+	if type(userId) ~= "number" or type(dmg) ~= "number" or dmg <= 0 or dmg ~= dmg or dmg == math.huge then return end
 	fp.contributions[userId] = (fp.contributions[userId] or 0) + dmg
 end
 
-function ServerFlashpointService.completeFlashpoint(): { awardedUsers: { number }, herbDrops: { [number]: string }, kind: FlashpointKind? }
+function ServerFlashpointService.completeFlashpoint(): {
+	awardedUsers: { number },
+	herbDrops: { [number]: string },
+	kind: FlashpointKind?,
+}
 	local fp = activeFlashpoint
-	if not fp or fp.completed then
-		return { awardedUsers = {}, herbDrops = {}, kind = nil }
-	end
+	if not fp or fp.completed then return { awardedUsers = {}, herbDrops = {}, kind = nil } end
 	fp.completed = true
 	fp.remainingSec = 0
 
-	if fp.kind == "siege" and fp.islandId then
-		setSiegeGateOpen(fp.islandId, false, 0)
-	end
+	if fp.kind == "siege" and fp.islandId then setSiegeGateOpen(fp.islandId, false, 0) end
 
 	local ranked = sortContributors(fp.contributions)
 	local awardedUsers: { number } = {}
@@ -809,16 +704,12 @@ function ServerFlashpointService.completeFlashpoint(): { awardedUsers: { number 
 	local maxAwarded = if fp.kind == "siege" then 5 else 8
 
 	for rank, entry in ipairs(ranked) do
-		if rank > maxAwarded then
-			break
-		end
+		if rank > maxAwarded then break end
 		local player = findPlayerByUserId(entry.userId)
 		local sess: any = nil
 		if player and depsPds and type(depsPds.getSession) == "function" then
 			local ok, s = pcall(depsPds.getSession, player)
-			if ok then
-				sess = s
-			end
+			if ok then sess = s end
 		end
 		if sess and sess.profile then
 			local p = sess.profile
@@ -834,33 +725,19 @@ function ServerFlashpointService.completeFlashpoint(): { awardedUsers: { number 
 						Color3.fromRGB(214, 178, 72)
 					)
 				else
-					notifyPlayer(
-						player,
-						string.format("Convoy Cleared! +%d Tarots & +%d Spirit Cores.", ServerFlashpointService.CONVOY_TAROT_REWARD, ServerFlashpointService.CONVOY_SPIRIT_CORES),
-						Color3.fromRGB(214, 192, 98)
-					)
+					notifyPlayer(player, string.format("Convoy Cleared! +%d Tarots & +%d Spirit Cores.", ServerFlashpointService.CONVOY_TAROT_REWARD, ServerFlashpointService.CONVOY_SPIRIT_CORES), Color3.fromRGB(214, 192, 98))
 				end
 			elseif fp.kind == "siege" then
 				grantReagentSafe(player, p, ServerFlashpointService.SIEGE_REAGENT_ID, ServerFlashpointService.SIEGE_REAGENT_COUNT)
 				local pityAcc = grantBossPityProgress(p, fp.islandIndex or 3, ServerFlashpointService.SIEGE_PITY_INCREMENT)
-				notifyPlayer(
-					player,
-					string.format("Fortress Siege Victory (#%d)! +%d Spirit Cores & +1 Boss Accessory Pity (%s).", rank, ServerFlashpointService.SIEGE_REAGENT_COUNT, tostring(pityAcc)),
-					Color3.fromRGB(204, 136, 78)
-				)
+				notifyPlayer(player, string.format("Fortress Siege Victory (#%d)! +%d Spirit Cores & +1 Boss Accessory Pity (%s).", rank, ServerFlashpointService.SIEGE_REAGENT_COUNT, tostring(pityAcc)), Color3.fromRGB(204, 136, 78))
 			else
 				p.tarots = (p.tarots or 0) + ServerFlashpointService.HUNTER_TAROT_REWARD
 				grantReagentSafe(player, p, "SpiritCore", ServerFlashpointService.HUNTER_SPIRIT_CORES)
-				notifyPlayer(
-					player,
-					string.format("Syndicate Skiff Repelled! +%d Tarots & +%d Spirit Cores.", ServerFlashpointService.HUNTER_TAROT_REWARD, ServerFlashpointService.HUNTER_SPIRIT_CORES),
-					Color3.fromRGB(192, 118, 124)
-				)
+				notifyPlayer(player, string.format("Syndicate Skiff Repelled! +%d Tarots & +%d Spirit Cores.", ServerFlashpointService.HUNTER_TAROT_REWARD, ServerFlashpointService.HUNTER_SPIRIT_CORES), Color3.fromRGB(192, 118, 124))
 			end
 			sess.dirty = true
-			if depsPds and type(depsPds.syncClient) == "function" then
-				pcall(depsPds.syncClient, player)
-			end
+			if depsPds and type(depsPds.syncClient) == "function" then pcall(depsPds.syncClient, player) end
 			table.insert(awardedUsers, entry.userId)
 		end
 	end
@@ -889,9 +766,7 @@ function ServerFlashpointService.completeFlashpoint(): { awardedUsers: { number 
 end
 
 function ServerFlashpointService.tick(dt: number)
-	if type(dt) ~= "number" or dt <= 0 or dt ~= dt or dt == math.huge then
-		return
-	end
+	if type(dt) ~= "number" or dt <= 0 or dt ~= dt or dt == math.huge then return end
 	local safeDt = math.min(dt, 1800)
 
 	local fp = activeFlashpoint
@@ -926,18 +801,14 @@ function ServerFlashpointService.tick(dt: number)
 		end
 
 		if fp.remainingSec <= 0 then
-			if fp.kind == "siege" and fp.islandId then
-				setSiegeGateOpen(fp.islandId, false, 0)
-			end
+			if fp.kind == "siege" and fp.islandId then setSiegeGateOpen(fp.islandId, false, 0) end
 			activeFlashpoint = nil
 			pushMapBoardMarker()
 			broadcastWorldPulse()
 		end
 	else
 		timeUntilNextFlashpoint -= safeDt
-		if timeUntilNextFlashpoint <= 0 then
-			ServerFlashpointService.triggerFlashpoint(nil)
-		end
+		if timeUntilNextFlashpoint <= 0 then ServerFlashpointService.triggerFlashpoint(nil) end
 	end
 
 	pulseAccum += safeDt
@@ -948,17 +819,11 @@ function ServerFlashpointService.tick(dt: number)
 	end
 end
 
-function ServerFlashpointService.getHistory()
-	return table.clone(lastHistory)
-end
+function ServerFlashpointService.getHistory() return table.clone(lastHistory) end
 
 function ServerFlashpointService.clearPlayer(userId: number)
-	if activeFlashpoint and activeFlashpoint.contributions then
-		activeFlashpoint.contributions[userId] = nil
-	end
-	if activeFlashpoint and activeFlashpoint.targetUserId == userId then
-		activeFlashpoint.targetUserId = nil
-	end
+	if activeFlashpoint and activeFlashpoint.contributions then activeFlashpoint.contributions[userId] = nil end
+	if activeFlashpoint and activeFlashpoint.targetUserId == userId then activeFlashpoint.targetUserId = nil end
 end
 
 function ServerFlashpointService.init(deps: Deps?)
@@ -980,9 +845,7 @@ function ServerFlashpointService.init(deps: Deps?)
 		resolveDefaultDeps()
 	end
 
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 	timeUntilNextFlashpoint = ServerFlashpointService.FLASHPOINT_INTERVAL_SEC
 	pulseAccum = 0

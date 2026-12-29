@@ -5,12 +5,7 @@
 
 local Islands = require(script.Parent:WaitForChild("Islands"))
 
-export type WeatherCellId =
-	"Calm"
-	| "GrandPortSquall"
-	| "SaltFogVeil"
-	| "StormChoirTempest"
-	| "AstralMaelstrom"
+export type WeatherCellId = "Calm" | "GrandPortSquall" | "SaltFogVeil" | "StormChoirTempest" | "AstralMaelstrom"
 
 export type WeatherCellDef = {
 	id: WeatherCellId,
@@ -114,9 +109,7 @@ local function hashCell(cx: number, cz: number, salt: number): number
 end
 
 function SeaWeatherConfig.getCell(id: string?): WeatherCellDef
-	if typeof(id) == "string" and SeaWeatherConfig.CELLS[id] then
-		return SeaWeatherConfig.CELLS[id]
-	end
+	if typeof(id) == "string" and SeaWeatherConfig.CELLS[id] then return SeaWeatherConfig.CELLS[id] end
 	return SeaWeatherConfig.CELLS.Calm
 end
 
@@ -131,14 +124,12 @@ function SeaWeatherConfig.sampleWeatherAt(pos: Vector3, serverTime: number): Wea
 	local dz = pos.Z - nearest.center.Z
 	local distFromEdge = math.max(0, math.sqrt(dx * dx + dz * dz) - nearest.radius)
 
-	if distFromEdge < SeaWeatherConfig.SAFE_HARBOR_MARGIN then
-		return {
-			cell = SeaWeatherConfig.CELLS.Calm,
-			crosswindVec = Vector3.zero,
-			inSafeHarbor = true,
-			intensity = 0.15,
-		}
-	end
+	if distFromEdge < SeaWeatherConfig.SAFE_HARBOR_MARGIN then return {
+		cell = SeaWeatherConfig.CELLS.Calm,
+		crosswindVec = Vector3.zero,
+		inSafeHarbor = true,
+		intensity = 0.15,
+	} end
 
 	-- Peaceful Safe-Zone phenomena (e.g. #21 Floating Market) always stay in Calm harbor weather
 	if Islands.PHENOMENA then
@@ -147,14 +138,12 @@ function SeaWeatherConfig.sampleWeatherAt(pos: Vector3, serverTime: number): Wea
 				local pdx = pos.X - ph.center.X
 				local pdz = pos.Z - ph.center.Z
 				local pDistFromEdge = math.max(0, math.sqrt(pdx * pdx + pdz * pdz) - ph.radius)
-				if pDistFromEdge < SeaWeatherConfig.SAFE_HARBOR_MARGIN then
-					return {
-						cell = SeaWeatherConfig.CELLS.Calm,
-						crosswindVec = Vector3.zero,
-						inSafeHarbor = true,
-						intensity = 0.15,
-					}
-				end
+				if pDistFromEdge < SeaWeatherConfig.SAFE_HARBOR_MARGIN then return {
+					cell = SeaWeatherConfig.CELLS.Calm,
+					crosswindVec = Vector3.zero,
+					inSafeHarbor = true,
+					intensity = 0.15,
+				} end
 			end
 		end
 	end
@@ -195,9 +184,7 @@ function SeaWeatherConfig.sampleWeatherAt(pos: Vector3, serverTime: number): Wea
 	local cell = SeaWeatherConfig.CELLS[cellId]
 	local windAngle = hashCell(cx, cz, 2) * math.pi * 2 + serverTime * 0.02
 	local intensity = 0.45 + 0.55 * hashCell(cx, cz, 3)
-	local crosswindVec = if cell.crosswindSpeed > 0
-		then Vector3.new(math.cos(windAngle) * cell.crosswindSpeed, 0, math.sin(windAngle) * cell.crosswindSpeed)
-		else Vector3.zero
+	local crosswindVec = if cell.crosswindSpeed > 0 then Vector3.new(math.cos(windAngle) * cell.crosswindSpeed, 0, math.sin(windAngle) * cell.crosswindSpeed) else Vector3.zero
 
 	return {
 		cell = cell,

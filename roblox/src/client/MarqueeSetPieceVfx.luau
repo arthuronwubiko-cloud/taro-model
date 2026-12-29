@@ -4,6 +4,7 @@
 -- RGB <= 217, spatial AudioCatalog cues routed through VfxController.playFoley,
 -- segment/particle counts scaled via ThermalFpsGovernor.getVfxScale().
 
+local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
@@ -20,6 +21,7 @@ local MarqueeSetPieceVfx = {}
 
 local MAX_CLIENT_PARTS = 140
 local PARKED_CFRAME = CFrame.new(0, -5000, 0)
+local SCREEN_TINT_WATCHDOG_SEC = 6.0
 
 local pool: { PoolSlot } = {}
 local poolCursor = 1
@@ -27,6 +29,13 @@ local bulkParts: { BasePart } = table.create(MAX_CLIENT_PARTS)
 local bulkCFrames: { CFrame } = table.create(MAX_CLIENT_PARTS)
 local bulkCount = 0
 local stepConn: RBXScriptConnection? = nil
+
+-- 6.0s Screen-Tint Watchdog (prevents interrupted marquee tints from sticking permanently)
+local marqueeTintCC: ColorCorrectionEffect? = nil
+local tintToken = 0
+local tintStartedAt = 0.0
+local tintExpiresAt = 0.0
+local tintActive = false
 
 local vfxFolder: Folder? = nil
 local cachedVfxController: any = nil
@@ -36,22 +45,86 @@ local craterChecked = false
 local initialized = false
 
 local function clampMatteColor(c: any, fallback: Color3): Color3
-	if typeof(c) ~= "Color3" then
-		return fallback
-	end
+	if typeof(c) ~= "Color3" then return fallback end
 	local cap = 217 / 255
 	return Color3.new(math.min(cap, c.R), math.min(cap, c.G), math.min(cap, c.B))
+end
+
+local function ensureMarqueeTintCC(): ColorCorrectionEffect?
+	if marqueeTintCC and marqueeTintCC.Parent then return marqueeTintCC end
+	local existing = Lighting:FindFirstChild("TarosMarqueeTintCC")
+	if existing and existing:IsA("ColorCorrectionEffect") then
+		marqueeTintCC = existing
+		return existing
+	end
+	local ok, created = pcall(function()
+		local cc = Instance.new("ColorCorrectionEffect")
+		cc.Name = "TarosMarqueeTintCC"
+		cc.Enabled = false
+		cc.Brightness = 0
+		cc.Contrast = 0
+		cc.Saturation = 0
+		cc.TintColor = Color3.fromRGB(217, 217, 217)
+		cc.Parent = Lighting
+		return cc
+	end)
+	if ok and created then
+		marqueeTintCC = created
+		return created
+	end
+	return nil
+end
+
+function MarqueeSetPieceVfx.clearScreenTint()
+	tintToken += 1
+	tintActive = false
+	tintStartedAt = 0.0
+	tintExpiresAt = 0.0
+	local cc = marqueeTintCC or (Lighting:FindFirstChild("TarosMarqueeTintCC") :: ColorCorrectionEffect?)
+	if cc then pcall(function()
+		cc.Brightness = 0
+		cc.Contrast = 0
+		cc.Saturation = 0
+		cc.TintColor = Color3.fromRGB(217, 217, 217)
+		cc.Enabled = false
+	end) end
+end
+
+function MarqueeSetPieceVfx.triggerScreenTint(tintColor: Color3?, durationSec: number?, saturation: number?, contrast: number?)
+	local cc = ensureMarqueeTintCC()
+	if not cc then return end
+	local safeDur = math.clamp(tonumber(durationSec) or 1.4, 0.15, SCREEN_TINT_WATCHDOG_SEC)
+	local now = os.clock()
+	tintToken += 1
+	local myToken = tintToken
+	tintStartedAt = now
+	tintExpiresAt = now + safeDur
+	tintActive = true
+
+	local safeTint = clampMatteColor(tintColor, Color3.fromRGB(204, 208, 217))
+	pcall(function()
+		cc.TintColor = safeTint
+		cc.Brightness = 0.01
+		cc.Saturation = math.clamp(tonumber(saturation) or -0.18, -0.6, 0.1)
+		cc.Contrast = math.clamp(tonumber(contrast) or 0.14, -0.2, 0.45)
+		cc.Enabled = true
+	end)
+	task.delay(safeDur, function()
+		if tintToken == myToken then MarqueeSetPieceVfx.clearScreenTint() end
+	end)
+end
+
+function MarqueeSetPieceVfx.getScreenTintWatchdogRemaining(): number
+	if not tintActive then return 0 end
+	local rem = math.min(tintExpiresAt, tintStartedAt + SCREEN_TINT_WATCHDOG_SEC) - os.clock()
+	return math.max(0, rem)
 end
 
 local function ensureFolder(): Folder?
 	local cam = Workspace.CurrentCamera
 	local targetParent: Instance = cam or Workspace
 	if vfxFolder and vfxFolder.Parent then
-		if cam and vfxFolder.Parent ~= cam then
-			pcall(function()
-				vfxFolder.Parent = cam
-			end)
-		end
+		if cam and vfxFolder.Parent ~= cam then pcall(function() vfxFolder.Parent = cam end) end
 		return vfxFolder
 	end
 	local existing = targetParent:FindFirstChild("MarqueeSetPieceVfx")
@@ -81,9 +154,7 @@ local function queueBulkMove(part: BasePart, cf: CFrame)
 end
 
 function MarqueeSetPieceVfx.flushBulkMoves(): number
-	if bulkCount == 0 then
-		return 0
-	end
+	if bulkCount == 0 then return 0 end
 	local moved = bulkCount
 	local ok = pcall(function()
 		local moveMode = if Enum and Enum.BulkMoveMode then Enum.BulkMoveMode.FireCFrameChanged else nil
@@ -97,9 +168,7 @@ function MarqueeSetPieceVfx.flushBulkMoves(): number
 		for i = 1, moved do
 			local p = bulkParts[i]
 			pcall(function()
-				if p and p.Parent then
-					p.CFrame = bulkCFrames[i]
-				end
+				if p and p.Parent then p.CFrame = bulkCFrames[i] end
 			end)
 		end
 	end
@@ -110,46 +179,33 @@ function MarqueeSetPieceVfx.flushBulkMoves(): number
 end
 
 local function recycleSlot(slot: PoolSlot)
-	if not slot.inUse then
-		return
-	end
+	if not slot.inUse then return end
 	if slot.activeTween then
-		pcall(function()
-			slot.activeTween:Cancel()
-		end)
+		pcall(function() slot.activeTween:Cancel() end)
 		slot.activeTween = nil
 	end
 	slot.inUse = false
 	slot.token += 1
 	slot.expiresAt = 0
-	pcall(function()
-		slot.part.Transparency = 1
-	end)
+	pcall(function() slot.part.Transparency = 1 end)
 	queueBulkMove(slot.part, PARKED_CFRAME)
 end
 
 local function stepPool()
 	local now = os.clock()
+	if tintActive and (now >= tintExpiresAt or (now - tintStartedAt) >= SCREEN_TINT_WATCHDOG_SEC) then MarqueeSetPieceVfx.clearScreenTint() end
 	for i = 1, #pool do
 		local slot = pool[i]
-		if slot.inUse and now >= slot.expiresAt then
-			recycleSlot(slot)
-		end
+		if slot.inUse and now >= slot.expiresAt then recycleSlot(slot) end
 	end
 	MarqueeSetPieceVfx.flushBulkMoves()
 end
 
 local function ensureStepper()
-	if stepConn then
-		return
-	end
+	if stepConn then return end
 	pcall(function()
-		local sig = RunService.Heartbeat or RunService.RenderStepped
-		if sig then
-			stepConn = sig:Connect(function()
-				stepPool()
-			end)
-		end
+		local sig = RunService.Heartbeat or RunService.PreRender
+		if sig then stepConn = sig:Connect(function() stepPool() end) end
 	end)
 end
 
@@ -195,16 +251,12 @@ local function acquireSlot(folder: Folder): PoolSlot?
 			return cand
 		end
 	end
-	if #pool == 0 then
-		return nil
-	end
+	if #pool == 0 then return nil end
 	-- Saturated: recycle oldest slot cleanly with zero Instance.new churn
 	local recycled = pool[poolCursor]
 	poolCursor = (poolCursor % #pool) + 1
 	if recycled.activeTween then
-		pcall(function()
-			recycled.activeTween:Cancel()
-		end)
+		pcall(function() recycled.activeTween:Cancel() end)
 		recycled.activeTween = nil
 	end
 	recycled.inUse = true
@@ -213,17 +265,13 @@ local function acquireSlot(folder: Folder): PoolSlot?
 end
 
 local function getCraterStencil(): any?
-	if craterChecked then
-		return cachedCraterStencil
-	end
+	if craterChecked then return cachedCraterStencil end
 	craterChecked = true
 	pcall(function()
 		local mod = script.Parent:FindFirstChild("ViewportCraterStencil")
 		if mod then
 			cachedCraterStencil = require(mod)
-			if cachedCraterStencil and type(cachedCraterStencil.init) == "function" then
-				cachedCraterStencil.init()
-			end
+			if cachedCraterStencil and type(cachedCraterStencil.init) == "function" then cachedCraterStencil.init() end
 		end
 	end)
 	return cachedCraterStencil
@@ -231,22 +279,16 @@ end
 
 local function spawnImpactCrater(originPos: Vector3, radius: number, themeColor: Color3?)
 	local stencil = getCraterStencil()
-	if not stencil or type(stencil.spawnCrater) ~= "function" then
-		return
-	end
+	if not stencil or type(stencil.spawnCrater) ~= "function" then return end
 	local hitPos = originPos
 	local hitNormal = Vector3.yAxis
 	pcall(function()
 		local rp = RaycastParams.new()
 		rp.FilterType = Enum.RaycastFilterType.Exclude
 		local exclude: { Instance } = {}
-		if vfxFolder then
-			table.insert(exclude, vfxFolder)
-		end
+		if vfxFolder then table.insert(exclude, vfxFolder) end
 		local cam = Workspace.CurrentCamera
-		if cam then
-			table.insert(exclude, cam)
-		end
+		if cam then table.insert(exclude, cam) end
 		rp.FilterDescendantsInstances = exclude
 		rp.IgnoreWater = true
 		local hit = Workspace:Raycast(originPos + Vector3.new(0, 4.0, 0), Vector3.new(0, -18.0, 0), rp)
@@ -260,53 +302,31 @@ end
 
 local function getVfxScale(): number
 	if cachedGovernor == nil then
-		local ok, mod = pcall(function()
-			return require(script.Parent:WaitForChild("ThermalFpsGovernor", 2))
-		end)
+		local ok, mod = pcall(function() return require(script.Parent:WaitForChild("ThermalFpsGovernor", 2)) end)
 		cachedGovernor = if ok and mod then mod else false
 	end
 	if cachedGovernor and type(cachedGovernor.getVfxScale) == "function" then
 		local ok, scale = pcall(cachedGovernor.getVfxScale)
-		if ok and type(scale) == "number" and scale > 0 then
-			return math.clamp(scale, 0.25, 1.0)
-		end
+		if ok and type(scale) == "number" and scale > 0 then return math.clamp(scale, 0.25, 1.0) end
 	end
 	return 1.0
 end
 
 local function triggerCue(cueId: any, worldPos: Vector3?)
-	if type(cueId) ~= "string" or cueId == "" then
-		return
-	end
+	if type(cueId) ~= "string" or cueId == "" then return end
 	if cachedVfxController == nil then
-		local ok, mod = pcall(function()
-			return require(script.Parent:WaitForChild("VfxController", 2))
-		end)
+		local ok, mod = pcall(function() return require(script.Parent:WaitForChild("VfxController", 2)) end)
 		cachedVfxController = if ok and mod then mod else false
 	end
-	if cachedVfxController and type(cachedVfxController.playFoley) == "function" then
-		pcall(cachedVfxController.playFoley, cueId, worldPos)
-	end
+	if cachedVfxController and type(cachedVfxController.playFoley) == "function" then pcall(cachedVfxController.playFoley, cueId, worldPos) end
 end
 
-local function spawnMattePart(
-	size: Vector3,
-	cf: CFrame,
-	color: Color3,
-	material: Enum.Material,
-	transparency: number,
-	shape: Enum.PartType?,
-	ttlSec: number
-): BasePart?
+local function spawnMattePart(size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, transparency: number, shape: Enum.PartType?, ttlSec: number): BasePart?
 	local folder = ensureFolder()
-	if not folder then
-		return nil
-	end
+	if not folder then return nil end
 	ensureStepper()
 	local slot = acquireSlot(folder)
-	if not slot then
-		return nil
-	end
+	if not slot then return nil end
 	local p = slot.part
 	slot.expiresAt = os.clock() + math.max(0.15, ttlSec)
 	pcall(function()
@@ -319,18 +339,14 @@ local function spawnMattePart(
 		p.Color = color
 		p.Material = material
 		p.Transparency = transparency
-		if shape and p:IsA("Part") then
-			p.Shape = shape
-		end
+		if shape and p:IsA("Part") then p.Shape = shape end
 	end)
 	queueBulkMove(p, cf)
 	return p
 end
 
 local function tweenFade(part: BasePart?, goalSize: Vector3, goalTransparency: number, duration: number)
-	if not part then
-		return
-	end
+	if not part then return end
 	pcall(function()
 		local info = TweenInfo.new(math.max(0.1, duration), Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 		local tw = TweenService:Create(part, info, {
@@ -350,19 +366,9 @@ end
 local function spawnBeamSegment(a: Vector3, b: Vector3, thickness: number, color: Color3, material: Enum.Material, ttl: number)
 	local diff = b - a
 	local len = diff.Magnitude
-	if len < 0.2 then
-		return
-	end
+	if len < 0.2 then return end
 	local mid = (a + b) * 0.5
-	local seg = spawnMattePart(
-		Vector3.new(thickness, thickness, len),
-		CFrame.lookAt(mid, b),
-		color,
-		material,
-		0.25,
-		Enum.PartType.Block,
-		ttl
-	)
+	local seg = spawnMattePart(Vector3.new(thickness, thickness, len), CFrame.lookAt(mid, b), color, material, 0.25, Enum.PartType.Block, ttl)
 	tweenFade(seg, Vector3.new(thickness * 0.2, thickness * 0.2, len), 1, ttl)
 end
 
@@ -383,15 +389,7 @@ local function renderSpatialDome(payload: { [string]: any }, primary: Color3, ac
 	local ttl = math.min(6.0, if type(payload.durationSec) == "number" then payload.durationSec else 5.0)
 	local dome = spawnMattePart(Vector3.new(4, 4, 4), CFrame.new(origin), primary, Enum.Material.ForceField, 0.72, Enum.PartType.Ball, ttl)
 	tweenFade(dome, Vector3.new(radius * 2, radius * 2, radius * 2), 0.94, ttl)
-	local ring = spawnMattePart(
-		Vector3.new(0.6, radius * 2, radius * 2),
-		CFrame.new(origin) * CFrame.Angles(0, 0, math.pi * 0.5),
-		accent,
-		Enum.Material.Glass,
-		0.45,
-		Enum.PartType.Cylinder,
-		ttl
-	)
+	local ring = spawnMattePart(Vector3.new(0.6, radius * 2, radius * 2), CFrame.new(origin) * CFrame.Angles(0, 0, math.pi * 0.5), accent, Enum.Material.Glass, 0.45, Enum.PartType.Cylinder, ttl)
 	tweenFade(ring, Vector3.new(0.2, radius * 2.08, radius * 2.08), 1, ttl)
 end
 
@@ -409,9 +407,7 @@ local function renderTwoWayPortal(payload: { [string]: any }, primary: Color3, a
 			tweenFade(veil, Vector3.new(0.15, radius * 1.7, radius * 1.7), 1, ttl)
 		end
 	end
-	if typeof(posA) == "Vector3" and typeof(posB) == "Vector3" then
-		spawnBeamSegment(posA, posB, 0.35, accent, Enum.Material.ForceField, 0.5)
-	end
+	if typeof(posA) == "Vector3" and typeof(posB) == "Vector3" then spawnBeamSegment(posA, posB, 0.35, accent, Enum.Material.ForceField, 0.5) end
 end
 
 local function renderGiantShockwave(payload: { [string]: any }, primary: Color3, accent: Color3)
@@ -420,15 +416,8 @@ local function renderGiantShockwave(payload: { [string]: any }, primary: Color3,
 	local rings = scaledCount(if type(payload.shockRings) == "number" then payload.shockRings else 3, 1)
 	for i = 1, rings do
 		local ttl = 0.55 + i * 0.18
-		local ring = spawnMattePart(
-			Vector3.new(1.1, 4, 4),
-			CFrame.new(origin + Vector3.new(0, i * 0.4, 0)) * CFrame.Angles(0, 0, math.pi * 0.5),
-			if i % 2 == 1 then primary else accent,
-			Enum.Material.ForceField,
-			0.32,
-			Enum.PartType.Cylinder,
-			ttl
-		)
+		local ring =
+			spawnMattePart(Vector3.new(1.1, 4, 4), CFrame.new(origin + Vector3.new(0, i * 0.4, 0)) * CFrame.Angles(0, 0, math.pi * 0.5), if i % 2 == 1 then primary else accent, Enum.Material.ForceField, 0.32, Enum.PartType.Cylinder, ttl)
 		tweenFade(ring, Vector3.new(0.25, radius * (1.7 + i * 0.28), radius * (1.7 + i * 0.28)), 1, ttl)
 	end
 	local shards = scaledCount(8, 3)
@@ -443,9 +432,7 @@ end
 
 local function renderSplineFlight(payload: { [string]: any }, primary: Color3, accent: Color3)
 	local pts = payload.splinePoints
-	if type(pts) ~= "table" or #pts < 2 then
-		return
-	end
+	if type(pts) ~= "table" or #pts < 2 then return end
 	local step = if getVfxScale() < 0.5 then 2 else 1
 	local i = 1
 	while i < #pts do
@@ -465,15 +452,7 @@ local function renderFractureTidal(payload: { [string]: any }, primary: Color3, 
 	local planes = scaledCount(if type(payload.fracturePlanes) == "number" then payload.fracturePlanes else 5, 2)
 	for i = 1, planes do
 		local offset = dir * (4 + i * 2.5) + Vector3.new(0, 3 + (i % 2) * 2, 0)
-		local p = spawnMattePart(
-			Vector3.new(6, 7, 0.4),
-			CFrame.lookAt(origin + offset, origin + offset + dir) * CFrame.Angles(0.15 * i, 0.25 * (i - 2), 0.35),
-			primary,
-			Enum.Material.Glass,
-			0.35,
-			Enum.PartType.Block,
-			0.95
-		)
+		local p = spawnMattePart(Vector3.new(6, 7, 0.4), CFrame.lookAt(origin + offset, origin + offset + dir) * CFrame.Angles(0.15 * i, 0.25 * (i - 2), 0.35), primary, Enum.Material.Glass, 0.35, Enum.PartType.Block, 0.95)
 		tweenFade(p, Vector3.new(12, 11, 0.15), 1, 0.95)
 	end
 	local w = if type(payload.waveWidth) == "number" then payload.waveWidth else 28
@@ -487,20 +466,16 @@ local function renderGravityMeteor(payload: { [string]: any }, primary: Color3, 
 	local descent = if type(payload.descentSec) == "number" then payload.descentSec else 0.85
 	local radius = if type(payload.radius) == "number" then payload.radius else 32
 	local rock = spawnMattePart(Vector3.new(10, 10, 10), CFrame.new(start), Color3.fromRGB(92, 82, 108), Enum.Material.SmoothPlastic, 0.08, Enum.PartType.Ball, descent + 0.5)
-	if rock then
-		pcall(function()
-			TweenService:Create(rock, TweenInfo.new(descent, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-				CFrame = CFrame.new(target),
-				Transparency = 0.85,
-			}):Play()
-		end)
-	end
+	if rock then pcall(function()
+		TweenService:Create(rock, TweenInfo.new(descent, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			CFrame = CFrame.new(target),
+			Transparency = 0.85,
+		}):Play()
+	end) end
 	local well = spawnMattePart(Vector3.new(0.8, radius * 2, radius * 2), CFrame.new(target) * CFrame.Angles(0, 0, math.pi * 0.5), primary, Enum.Material.ForceField, 0.52, Enum.PartType.Cylinder, 2.2)
 	tweenFade(well, Vector3.new(0.3, radius * 0.3, radius * 0.3), 1, 2.2)
 	spawnBeamSegment(start, target, 1.2, accent, Enum.Material.Glass, descent)
-	task.delay(descent, function()
-		spawnImpactCrater(target, math.clamp(radius * 0.72, 4, 22), primary)
-	end)
+	task.delay(descent, function() spawnImpactCrater(target, math.clamp(radius * 0.72, 4, 22), primary) end)
 end
 
 local function renderWheelBarrage(payload: { [string]: any }, primary: Color3, accent: Color3)
@@ -528,9 +503,7 @@ end
 
 local function renderAfterimagePounce(payload: { [string]: any }, primary: Color3, accent: Color3)
 	local pts = payload.pouncePoints
-	if type(pts) ~= "table" or #pts < 2 then
-		return
-	end
+	if type(pts) ~= "table" or #pts < 2 then return end
 	local ttl = if type(payload.afterimageTtlSec) == "number" then payload.afterimageTtlSec else 0.65
 	for i = 1, #pts - 1 do
 		local a = pts[i]
@@ -569,17 +542,13 @@ local function renderTemporalRewind(payload: { [string]: any }, primary: Color3,
 	tweenFade(outer, Vector3.new(0.2, 22, 22), 1, 1.0)
 	local inner = spawnMattePart(Vector3.new(0.45, 10, 10), CFrame.new(rewindPos) * CFrame.Angles(0, 0, math.pi * 0.5), accent, Enum.Material.Glass, 0.4, Enum.PartType.Cylinder, 1.0)
 	tweenFade(inner, Vector3.new(0.2, 14, 14), 1, 1.0)
-	if payload.rewound == true then
-		spawnBeamSegment(origin, rewindPos, 0.75, primary, Enum.Material.Glass, 0.75)
-	end
+	if payload.rewound == true then spawnBeamSegment(origin, rewindPos, 0.75, primary, Enum.Material.Glass, 0.75) end
 end
 
 local function renderCorridorStarCage(payload: { [string]: any }, primary: Color3, accent: Color3)
 	local startPos = if typeof(payload.tunnelStart) == "Vector3" then payload.tunnelStart else payload.origin
 	local endPos = if typeof(payload.tunnelEnd) == "Vector3" then payload.tunnelEnd else payload.targetPos
-	if typeof(startPos) == "Vector3" and typeof(endPos) == "Vector3" then
-		spawnBeamSegment(startPos, endPos, 1.5, primary, Enum.Material.ForceField, 1.0)
-	end
+	if typeof(startPos) == "Vector3" and typeof(endPos) == "Vector3" then spawnBeamSegment(startPos, endPos, 1.5, primary, Enum.Material.ForceField, 1.0) end
 	if typeof(endPos) == "Vector3" then
 		local r = if type(payload.cageRadius) == "number" then payload.cageRadius else 18
 		local posts = scaledCount(if type(payload.cagePosts) == "number" then payload.cagePosts else 8, 4)
@@ -633,15 +602,7 @@ local function renderCycloneChainLightning(payload: { [string]: any }, primary: 
 	local rings = scaledCount(if type(payload.ringCount) == "number" then payload.ringCount else 5, 2)
 	for i = 1, rings do
 		local w = 6 + i * 3.8
-		local ring = spawnMattePart(
-			Vector3.new(0.8, w, w),
-			CFrame.new(center + Vector3.new(0, i * 2.4, 0)) * CFrame.Angles(0.08 * (i % 2), 0, math.pi * 0.5),
-			primary,
-			Enum.Material.ForceField,
-			0.45,
-			Enum.PartType.Cylinder,
-			1.8
-		)
+		local ring = spawnMattePart(Vector3.new(0.8, w, w), CFrame.new(center + Vector3.new(0, i * 2.4, 0)) * CFrame.Angles(0.08 * (i % 2), 0, math.pi * 0.5), primary, Enum.Material.ForceField, 0.45, Enum.PartType.Cylinder, 1.8)
 		tweenFade(ring, Vector3.new(0.3, w * 1.4, w * 1.4), 1, 1.8)
 	end
 	local hops = payload.hopPoints
@@ -649,9 +610,7 @@ local function renderCycloneChainLightning(payload: { [string]: any }, primary: 
 		for i = 1, #hops - 1 do
 			local a = hops[i]
 			local b = hops[i + 1]
-			if typeof(a) == "Vector3" and typeof(b) == "Vector3" then
-				spawnBeamSegment(a, b, 0.65, accent, Enum.Material.Glass, 0.45)
-			end
+			if typeof(a) == "Vector3" and typeof(b) == "Vector3" then spawnBeamSegment(a, b, 0.65, accent, Enum.Material.Glass, 0.45) end
 		end
 	end
 end
@@ -698,21 +657,16 @@ local RENDERERS: { [string]: ({ [string]: any }, Color3, Color3) -> () } = {
 }
 
 function MarqueeSetPieceVfx.playSetPieceVfx(payload: { [string]: any }): boolean
-	if type(payload) ~= "table" then
-		return false
-	end
+	if type(payload) ~= "table" then return false end
 	local kind = payload.kind
-	if type(kind) ~= "string" then
-		return false
-	end
+	if type(kind) ~= "string" then return false end
 	local renderer = RENDERERS[kind]
-	if not renderer then
-		return false
-	end
+	if not renderer then return false end
 	local primary = clampMatteColor(payload.color, Color3.fromRGB(164, 186, 208))
 	local accent = clampMatteColor(payload.accentColor, Color3.fromRGB(204, 210, 217))
 	local pos = if typeof(payload.origin) == "Vector3" then payload.origin else nil
 	triggerCue(payload.cueId, pos)
+	if kind == "SpatialDome" or kind == "GravityMeteor" or kind == "SunPillarLance" or kind == "StealthDomain" or kind == "TemporalRewind" then MarqueeSetPieceVfx.triggerScreenTint(primary, 1.2) end
 	renderer(payload, primary, accent)
 	return true
 end
@@ -733,11 +687,10 @@ function MarqueeSetPieceVfx.getActivePartCount(): number
 	return count
 end
 
-function MarqueeSetPieceVfx.getPoolCapacity(): number
-	return MAX_CLIENT_PARTS
-end
+function MarqueeSetPieceVfx.getPoolCapacity(): number return MAX_CLIENT_PARTS end
 
 function MarqueeSetPieceVfx.clearAll()
+	MarqueeSetPieceVfx.clearScreenTint()
 	for i = 1, #pool do
 		recycleSlot(pool[i])
 	end
@@ -745,9 +698,7 @@ function MarqueeSetPieceVfx.clearAll()
 end
 
 function MarqueeSetPieceVfx.init()
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 	ensureFolder()
 	ensureStepper()

@@ -24,7 +24,7 @@ local OCTAVES: { WaveOctave } = {
 }
 
 local HARBOR_DAMP_MARGIN = 120 -- Calm water extends radius + 120 studs beyond each island center
-local FULL_SWELL_EXTRA = 260   -- Ramp smoothly from calm to full swell over 260 studs
+local FULL_SWELL_EXTRA = 260 -- Ramp smoothly from calm to full swell over 260 studs
 
 -- Returns damping factor in [0.12, 1.0] without using sqrt
 @native
@@ -42,9 +42,7 @@ function WaveMath.getHarborDamping(x: number, z: number): number
 			local invSpan = 1 / (outerR * outerR - innerR * innerR)
 			local alpha = (distSq - innerR * innerR) * invSpan
 			local factor = 0.12 + alpha * 0.88
-			if factor < minFactor then
-				minFactor = factor
-			end
+			if factor < minFactor then minFactor = factor end
 		end
 	end
 	return minFactor
@@ -67,15 +65,7 @@ end
 
 -- Fast 4-point boat buoyancy plane sample: returns average Y, pitch angle (rad), roll angle (rad)
 @native
-function WaveMath.sampleHullPlane(
-	bowPos: Vector3,
-	sternPos: Vector3,
-	portPos: Vector3,
-	starboardPos: Vector3,
-	t: number,
-	maxTiltRad: number,
-	seaMultiplier: number?
-): (number, number, number)
+function WaveMath.sampleHullPlane(bowPos: Vector3, sternPos: Vector3, portPos: Vector3, starboardPos: Vector3, t: number, maxTiltRad: number, seaMultiplier: number?): (number, number, number)
 	local yBow = WaveMath.sampleHeight(bowPos.X, bowPos.Z, t, seaMultiplier)
 	local yStern = WaveMath.sampleHeight(sternPos.X, sternPos.Z, t, seaMultiplier)
 	local yPort = WaveMath.sampleHeight(portPos.X, portPos.Z, t, seaMultiplier)

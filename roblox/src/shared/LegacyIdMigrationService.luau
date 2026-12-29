@@ -207,32 +207,22 @@ LegacyIdMigrationService.LEGACY_MAPS = {
 
 function LegacyIdMigrationService.mapId(category: string, legacyId: string): string
 	local catMap = (LegacyIdMigrationService.LEGACY_MAPS :: any)[category]
-	if typeof(catMap) ~= "table" or typeof(legacyId) ~= "string" then
-		return legacyId
-	end
+	if typeof(catMap) ~= "table" or typeof(legacyId) ~= "string" then return legacyId end
 	local mapped = catMap[legacyId]
-	if typeof(mapped) == "string" then
-		return mapped
-	end
+	if typeof(mapped) == "string" then return mapped end
 	return legacyId
 end
 
 local function remapMapKeys(tbl: any, category: string): (any, number)
-	if typeof(tbl) ~= "table" then
-		return tbl, 0
-	end
+	if typeof(tbl) ~= "table" then return tbl, 0 end
 	local catMap = (LegacyIdMigrationService.LEGACY_MAPS :: any)[category]
-	if typeof(catMap) ~= "table" then
-		return tbl, 0
-	end
+	if typeof(catMap) ~= "table" then return tbl, 0 end
 	local changed = 0
 	local toMove: { { oldKey: string, newKey: string, val: any } } = {}
 	for k, v in pairs(tbl) do
 		if typeof(k) == "string" then
 			local nk = catMap[k]
-			if typeof(nk) == "string" and nk ~= k then
-				table.insert(toMove, { oldKey = k, newKey = nk, val = v })
-			end
+			if typeof(nk) == "string" and nk ~= k then table.insert(toMove, { oldKey = k, newKey = nk, val = v }) end
 		end
 	end
 	for _, entry in ipairs(toMove) do
@@ -251,9 +241,7 @@ end
 
 local function remapStringField(data: { [string]: any }, fieldName: string, category: string): number
 	local cur = data[fieldName]
-	if typeof(cur) ~= "string" or cur == "" then
-		return 0
-	end
+	if typeof(cur) ~= "string" or cur == "" then return 0 end
 	local mapped = LegacyIdMigrationService.mapId(category, cur)
 	if mapped ~= cur then
 		data[fieldName] = mapped
@@ -263,9 +251,7 @@ local function remapStringField(data: { [string]: any }, fieldName: string, cate
 end
 
 local function remapArrayValues(arr: any, category: string): number
-	if typeof(arr) ~= "table" then
-		return 0
-	end
+	if typeof(arr) ~= "table" then return 0 end
 	local changed = 0
 	for i, v in ipairs(arr) do
 		if typeof(v) == "string" then
@@ -280,22 +266,16 @@ local function remapArrayValues(arr: any, category: string): number
 end
 
 local function isArrayTable(t: any): boolean
-	if typeof(t) ~= "table" then
-		return false
-	end
+	if typeof(t) ~= "table" then return false end
 	local n = #t
-	if n == 0 then
-		return false
-	end
+	if n == 0 then return false end
 	return t[1] ~= nil
 end
 
 -- Idempotently migrates a player profile dictionary from v1/v2 into canonical v3 schema.
 -- Returns (data, migratedChangeCount). Calling twice on an already-migrated profile returns 0 changes.
 function LegacyIdMigrationService.migrateProfile(data: { [string]: any }): ({ [string]: any }, number)
-	if typeof(data) ~= "table" then
-		return data, 0
-	end
+	if typeof(data) ~= "table" then return data, 0 end
 	local changes = 0
 
 	-- 1. Top-level field renames (preserve existing v3 field if already populated)
@@ -324,9 +304,7 @@ function LegacyIdMigrationService.migrateProfile(data: { [string]: any }): ({ [s
 	for _, oldKey in ipairs(orderedOldKeys) do
 		local newKey = fieldMap[oldKey]
 		if newKey and data[oldKey] ~= nil then
-			if data[newKey] == nil then
-				data[newKey] = data[oldKey]
-			end
+			if data[newKey] == nil then data[newKey] = data[oldKey] end
 			data[oldKey] = nil
 			changes += 1
 		end
@@ -387,16 +365,12 @@ function LegacyIdMigrationService.migrateProfile(data: { [string]: any }): ({ [s
 		for _, entry in pairs(data.archivedPathways) do
 			if typeof(entry) == "table" then
 				if entry.sequence ~= nil then
-					if entry.rank == nil then
-						entry.rank = entry.sequence
-					end
+					if entry.rank == nil then entry.rank = entry.sequence end
 					entry.sequence = nil
 					changes += 1
 				end
 				if entry.digestionProgress ~= nil then
-					if entry.masteryTuningProgress == nil then
-						entry.masteryTuningProgress = entry.digestionProgress
-					end
+					if entry.masteryTuningProgress == nil then entry.masteryTuningProgress = entry.digestionProgress end
 					entry.digestionProgress = nil
 					changes += 1
 				end

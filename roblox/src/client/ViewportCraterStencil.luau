@@ -4,7 +4,7 @@
 -- with Archivable = false, CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false.
 -- Strict matte visual guardrails:
 --   * SurfaceGui.Brightness = 1.0 (<= 1.0)
---   * SurfaceGui.LightInfluence = 0.30 (>= 0.25)
+--   * SurfaceGui.LightInfluence = 0.85 (>= 0.25)
 --   * RGB <= 217 across all crater shards & ambient lighting
 --   * Zero reflective glow materials, zero legacy Sound
 --   * Single per-frame Workspace:BulkMoveTo flush for checked-out/parked anchors
@@ -51,23 +51,13 @@ local bulkCFrames: { CFrame } = table.create(POOL_CAPACITY)
 local bulkCount = 0
 
 local function clampMatteColor(c: Color3?): Color3
-	if typeof(c) ~= "Color3" then
-		return Color3.fromRGB(92, 86, 82)
-	end
-	return Color3.fromRGB(
-		math.clamp(math.floor(c.R * 255 + 0.5), 14, MATTE_CAP_BYTE),
-		math.clamp(math.floor(c.G * 255 + 0.5), 14, MATTE_CAP_BYTE),
-		math.clamp(math.floor(c.B * 255 + 0.5), 14, MATTE_CAP_BYTE)
-	)
+	if typeof(c) ~= "Color3" then return Color3.fromRGB(92, 86, 82) end
+	return Color3.fromRGB(math.clamp(math.floor(c.R * 255 + 0.5), 14, MATTE_CAP_BYTE), math.clamp(math.floor(c.G * 255 + 0.5), 14, MATTE_CAP_BYTE), math.clamp(math.floor(c.B * 255 + 0.5), 14, MATTE_CAP_BYTE))
 end
 
 local function darkenMatteColor(c: Color3, factor: number): Color3
 	local safeF = math.clamp(factor, 0.15, 1.0)
-	return Color3.fromRGB(
-		math.clamp(math.floor(c.R * 255 * safeF + 0.5), 12, MATTE_CAP_BYTE),
-		math.clamp(math.floor(c.G * 255 * safeF + 0.5), 12, MATTE_CAP_BYTE),
-		math.clamp(math.floor(c.B * 255 * safeF + 0.5), 12, MATTE_CAP_BYTE)
-	)
+	return Color3.fromRGB(math.clamp(math.floor(c.R * 255 * safeF + 0.5), 12, MATTE_CAP_BYTE), math.clamp(math.floor(c.G * 255 * safeF + 0.5), 12, MATTE_CAP_BYTE), math.clamp(math.floor(c.B * 255 * safeF + 0.5), 12, MATTE_CAP_BYTE))
 end
 
 -- Pure math helper: aligns CFrame.UpVector strictly with raycast hitNormal
@@ -92,9 +82,7 @@ local function queueBulkMove(part: BasePart, cf: CFrame)
 end
 
 function ViewportCraterStencil.flushBulkMoves(): number
-	if bulkCount == 0 then
-		return 0
-	end
+	if bulkCount == 0 then return 0 end
 	local moved = bulkCount
 	local ok = pcall(function()
 		local moveMode = if Enum and Enum.BulkMoveMode then Enum.BulkMoveMode.FireCFrameChanged else nil
@@ -108,9 +96,7 @@ function ViewportCraterStencil.flushBulkMoves(): number
 		for i = 1, moved do
 			local p = bulkParts[i]
 			pcall(function()
-				if p and p.Parent then
-					p.CFrame = bulkCFrames[i]
-				end
+				if p and p.Parent then p.CFrame = bulkCFrames[i] end
 			end)
 		end
 	end
@@ -124,11 +110,7 @@ local function ensureFolder(): Folder?
 	local cam = Workspace.CurrentCamera
 	local targetParent: Instance = cam or Workspace
 	if craterFolder and craterFolder.Parent then
-		if cam and craterFolder.Parent ~= cam then
-			pcall(function()
-				craterFolder.Parent = cam
-			end)
-		end
+		if cam and craterFolder.Parent ~= cam then pcall(function() craterFolder.Parent = cam end) end
 		return craterFolder
 	end
 	local ok, folder = pcall(function()
@@ -166,7 +148,7 @@ local function createCraterNode(index: number, parent: Folder): CraterNode?
 		sg.Archivable = false
 		sg.Face = Enum.NormalId.Top
 		sg.Brightness = 1.0
-		sg.LightInfluence = 0.30
+		sg.LightInfluence = 0.85
 		sg.AlwaysOnTop = false
 		sg.ClipsDescendants = true
 		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -226,8 +208,7 @@ local function createCraterNode(index: number, parent: Folder): CraterNode?
 			shard.Material = Enum.Material.Slate
 			shard.Color = Color3.fromRGB(88, 82, 78)
 			shard.Size = Vector3.new(2.15, 0.65, 1.35)
-			shard.CFrame = CFrame.new(math.cos(ang) * r, -0.22, math.sin(ang) * r)
-				* CFrame.Angles(0.28, -ang + math.pi * 0.5, 0.12)
+			shard.CFrame = CFrame.new(math.cos(ang) * r, -0.22, math.sin(ang) * r) * CFrame.Angles(0.28, -ang + math.pi * 0.5, 0.12)
 			shard.Parent = vp
 			table.insert(shards, shard)
 		end
@@ -248,29 +229,21 @@ local function createCraterNode(index: number, parent: Folder): CraterNode?
 			radius = 5,
 		}
 	end)
-	if ok and node then
-		return node
-	end
+	if ok and node then return node end
 	return nil
 end
 
 local function ensurePool()
 	local folder = ensureFolder()
-	if not folder or #pool > 0 then
-		return
-	end
+	if not folder or #pool > 0 then return end
 	for i = 1, POOL_CAPACITY do
 		local node = createCraterNode(i, folder)
-		if node then
-			table.insert(pool, node)
-		end
+		if node then table.insert(pool, node) end
 	end
 end
 
 local function recycleNode(node: CraterNode)
-	if not node.active then
-		return
-	end
+	if not node.active then return end
 	node.active = false
 	pcall(function()
 		node.surfaceGui.Enabled = false
@@ -280,34 +253,19 @@ local function recycleNode(node: CraterNode)
 end
 
 function ViewportCraterStencil.init()
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 	ensurePool()
 	pcall(function()
-		local sig = RunService.RenderStepped or RunService.Heartbeat
-		if sig then
-			stepConn = sig:Connect(function(dt: number)
-				ViewportCraterStencil.step(dt)
-			end)
-		end
+		local sig = RunService.PreRender or RunService.Heartbeat
+		if sig then stepConn = sig:Connect(function(dt: number) ViewportCraterStencil.step(dt) end) end
 	end)
 end
 
-function ViewportCraterStencil.spawnCrater(
-	hitPos: Vector3,
-	hitNormal: Vector3?,
-	radius: number?,
-	themeColor: Color3?
-): boolean
-	if typeof(hitPos) ~= "Vector3" then
-		return false
-	end
+function ViewportCraterStencil.spawnCrater(hitPos: Vector3, hitNormal: Vector3?, radius: number?, themeColor: Color3?): boolean
+	if typeof(hitPos) ~= "Vector3" then return false end
 	ensurePool()
-	if #pool == 0 then
-		return false
-	end
+	if #pool == 0 then return false end
 
 	-- Prefer free slot, otherwise recycle oldest slot
 	local chosen: CraterNode? = nil
@@ -348,7 +306,7 @@ function ViewportCraterStencil.spawnCrater(
 			node.shards[i].Color = if i % 2 == 0 then rimCol else baseCol
 		end
 		node.surfaceGui.Brightness = 1.0
-		node.surfaceGui.LightInfluence = 0.30
+		node.surfaceGui.LightInfluence = 0.85
 		node.viewport.ImageTransparency = 0
 		node.surfaceGui.Enabled = true
 	end)
@@ -373,9 +331,7 @@ function ViewportCraterStencil.step(_dt: number?)
 				-- Smooth fade out in final 1.8s of the 8s TTL
 				if remaining < FADE_WINDOW_SEC then
 					local alpha = 1 - math.clamp(remaining / FADE_WINDOW_SEC, 0, 1)
-					pcall(function()
-						node.viewport.ImageTransparency = alpha
-					end)
+					pcall(function() node.viewport.ImageTransparency = alpha end)
 				end
 
 				-- Off-axis oblique parallax projection based on viewer angle in crater local space
@@ -383,13 +339,7 @@ function ViewportCraterStencil.step(_dt: number?)
 					local rel = node.baseCF:PointToObjectSpace(camPos)
 					local ox = math.clamp(-rel.X * 0.08, -MAX_PARALLAX_OFFSET, MAX_PARALLAX_OFFSET)
 					local oz = math.clamp(-rel.Z * 0.08, -MAX_PARALLAX_OFFSET, MAX_PARALLAX_OFFSET)
-					pcall(function()
-						node.camera.CFrame = CFrame.lookAt(
-							Vector3.new(ox, 7.2, oz + 0.05),
-							Vector3.new(-ox * 0.25, -0.55, -oz * 0.25),
-							Vector3.new(0, 0, -1)
-						)
-					end)
+					pcall(function() node.camera.CFrame = CFrame.lookAt(Vector3.new(ox, 7.2, oz + 0.05), Vector3.new(-ox * 0.25, -0.55, -oz * 0.25), Vector3.new(0, 0, -1)) end)
 				end
 			end
 		end
@@ -408,9 +358,7 @@ function ViewportCraterStencil.getActiveCount(): number
 	return n
 end
 
-function ViewportCraterStencil.getPoolCapacity(): number
-	return POOL_CAPACITY
-end
+function ViewportCraterStencil.getPoolCapacity(): number return POOL_CAPACITY end
 
 function ViewportCraterStencil.clearAll()
 	for i = 1, #pool do
@@ -421,17 +369,13 @@ end
 
 function ViewportCraterStencil.destroy()
 	if stepConn then
-		pcall(function()
-			stepConn:Disconnect()
-		end)
+		pcall(function() stepConn:Disconnect() end)
 		stepConn = nil
 	end
 	ViewportCraterStencil.clearAll()
 	if craterFolder then
 		pcall(function()
-			if craterFolder.Parent then
-				craterFolder:Destroy()
-			end
+			if craterFolder.Parent then craterFolder:Destroy() end
 		end)
 		craterFolder = nil
 	end

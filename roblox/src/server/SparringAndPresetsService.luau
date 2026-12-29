@@ -119,75 +119,45 @@ local pendingInvites: { [number]: PendingInvite } = {}
 local pendingAllyConsents: { [number]: { forUserId: number, expiresAt: number } } = {}
 
 local function safeRequireChild(parent: Instance?, childName: string): any
-	if not parent then
-		return nil
-	end
+	if not parent then return nil end
 	local mod = parent:FindFirstChild(childName)
-	if not mod then
-		return nil
-	end
+	if not mod then return nil end
 	local ok, loaded = pcall(require, mod)
-	if ok then
-		return loaded
-	end
+	if ok then return loaded end
 	return nil
 end
 
 local function resolveDefaultDeps()
 	local shared = ReplicatedStorage:FindFirstChild("Shared")
 	local serverFolder = if script and script.Parent then script.Parent else nil
-	if not depsRemotes then
-		depsRemotes = safeRequireChild(shared, "Remotes")
-	end
-	if not depsSanitizer then
-		depsSanitizer = safeRequireChild(shared, "RemoteSanitizer")
-	end
-	if not depsIslands then
-		depsIslands = safeRequireChild(shared, "Islands")
-	end
-	if not depsStatConfig then
-		depsStatConfig = safeRequireChild(shared, "StatConfig")
-	end
-	if not depsPds then
-		depsPds = safeRequireChild(serverFolder, "PlayerDataService")
-	end
-	if not depsCooldown then
-		depsCooldown = safeRequireChild(serverFolder, "AbilityCooldownService")
-	end
-	if not depsMarquee then
-		depsMarquee = safeRequireChild(serverFolder, "MarqueeSetPieceService")
-	end
+	if not depsRemotes then depsRemotes = safeRequireChild(shared, "Remotes") end
+	if not depsSanitizer then depsSanitizer = safeRequireChild(shared, "RemoteSanitizer") end
+	if not depsIslands then depsIslands = safeRequireChild(shared, "Islands") end
+	if not depsStatConfig then depsStatConfig = safeRequireChild(shared, "StatConfig") end
+	if not depsPds then depsPds = safeRequireChild(serverFolder, "PlayerDataService") end
+	if not depsCooldown then depsCooldown = safeRequireChild(serverFolder, "AbilityCooldownService") end
+	if not depsMarquee then depsMarquee = safeRequireChild(serverFolder, "MarqueeSetPieceService") end
 end
 
 local function getAllPlayers(): { any }
 	if depsPlayers and type(depsPlayers.GetPlayers) == "function" then
-		local ok, list = pcall(function()
-			return depsPlayers:GetPlayers()
-		end)
-		if ok and type(list) == "table" then
-			return list
-		end
+		local ok, list = pcall(function() return depsPlayers:GetPlayers() end)
+		if ok and type(list) == "table" then return list end
 	end
 	return {}
 end
 
 local function findPlayerByUserId(userId: number): any
 	for _, p in ipairs(getAllPlayers()) do
-		if p and p.UserId == userId then
-			return p
-		end
+		if p and p.UserId == userId then return p end
 	end
 	return nil
 end
 
 local function getSession(player: any): any
-	if not player or not depsPds or type(depsPds.getSession) ~= "function" then
-		return nil
-	end
+	if not player or not depsPds or type(depsPds.getSession) ~= "function" then return nil end
 	local ok, sess = pcall(depsPds.getSession, player)
-	if ok then
-		return sess
-	end
+	if ok then return sess end
 	return nil
 end
 
@@ -197,22 +167,18 @@ local function notify(player: any, text: string, color: Color3?)
 		pcall(depsPds.notify, player, text, col)
 		return
 	end
-	if depsRemotes and type(depsRemotes.getEvent) == "function" then
-		pcall(function()
-			depsRemotes.getEvent("ToastMessage"):FireClient(player, {
-				text = text,
-				color = col,
-			})
-		end)
-	end
+	if depsRemotes and type(depsRemotes.getEvent) == "function" then pcall(function()
+		depsRemotes.getEvent("ToastMessage"):FireClient(player, {
+			text = text,
+			color = col,
+		})
+	end) end
 end
 
 local function withTxLock(userId: number, txName: string, fn: () -> (boolean, string)): (boolean, string)
 	if depsSanitizer and type(depsSanitizer.withPlayerTxLock) == "function" then
 		local lockedOk, r1, r2 = depsSanitizer.withPlayerTxLock(userId, txName, fn)
-		if not lockedOk then
-			return false, "Transaction busy. Please retry."
-		end
+		if not lockedOk then return false, "Transaction busy. Please retry." end
 		return r1 == true, tostring(r2 or "")
 	end
 	return fn()
@@ -220,27 +186,19 @@ end
 
 local function isInSafeZone(player: any, session: any): boolean
 	if player and type(player.GetAttribute) == "function" then
-		if player:GetAttribute("InSafeZone") == true then
-			return true
-		end
+		if player:GetAttribute("InSafeZone") == true then return true end
 		local islandAttr = player:GetAttribute("CurrentIslandId")
 		if typeof(islandAttr) == "string" and depsIslands and type(depsIslands.getById) == "function" then
 			local ok, isl = pcall(depsIslands.getById, islandAttr)
-			if ok and isl and isl.isSafeZone == true then
-				return true
-			end
+			if ok and isl and isl.isSafeZone == true then return true end
 		end
 	end
 	if session and session.profile and typeof(session.profile.lastIslandId) == "string" then
 		local lastId = session.profile.lastIslandId
-		if lastId == "tarot_sanctuary" or lastId == "north_docks" or lastId == "wrecked_galley" or lastId == "Sea2_00" or lastId == "Sea2_01" or lastId == "Sea3_01" then
-			return true
-		end
+		if lastId == "tarot_sanctuary" or lastId == "north_docks" or lastId == "wrecked_galley" or lastId == "Sea2_00" or lastId == "Sea2_01" or lastId == "Sea3_01" then return true end
 		if depsIslands and type(depsIslands.getById) == "function" then
 			local ok, isl = pcall(depsIslands.getById, lastId)
-			if ok and isl and isl.isSafeZone == true then
-				return true
-			end
+			if ok and isl and isl.isSafeZone == true then return true end
 		end
 	end
 	if player and player.Character and depsIslands and type(depsIslands.getNearestIsland) == "function" then
@@ -250,9 +208,7 @@ local function isInSafeZone(player: any, session: any): boolean
 			if ok and isl and isl.isSafeZone == true then
 				local dx = hrp.Position.X - isl.center.X
 				local dz = hrp.Position.Z - isl.center.Z
-				if math.sqrt(dx * dx + dz * dz) <= (isl.radius + 90) then
-					return true
-				end
+				if math.sqrt(dx * dx + dz * dz) <= (isl.radius + 90) then return true end
 			end
 		end
 	end
@@ -261,15 +217,11 @@ end
 
 local function isNearSparringRing(player: any): (boolean, string)
 	local attrIsland = if player and type(player.GetAttribute) == "function" then player:GetAttribute("CurrentIslandId") else nil
-	if typeof(attrIsland) == "string" and SparringAndPresetsService.SPARRING_RING_ISLANDS[attrIsland] then
-		return true, attrIsland
-	end
+	if typeof(attrIsland) == "string" and SparringAndPresetsService.SPARRING_RING_ISLANDS[attrIsland] then return true, attrIsland end
 	if depsCollection and type(depsCollection.GetTagged) == "function" and player and player.Character then
 		local hrp = player.Character:FindFirstChild("HumanoidRootPart")
 		if hrp and hrp.Position then
-			local ok, pads = pcall(function()
-				return depsCollection:GetTagged("SparringRingPad")
-			end)
+			local ok, pads = pcall(function() return depsCollection:GetTagged("SparringRingPad") end)
 			if ok and type(pads) == "table" then
 				for _, pad in ipairs(pads) do
 					local pos: Vector3? = nil
@@ -291,9 +243,7 @@ local function isNearSparringRing(player: any): (boolean, string)
 		end
 	end
 	local sess = getSession(player)
-	if sess and sess.profile and SparringAndPresetsService.SPARRING_RING_ISLANDS[sess.profile.lastIslandId] then
-		return true, sess.profile.lastIslandId
-	end
+	if sess and sess.profile and SparringAndPresetsService.SPARRING_RING_ISLANDS[sess.profile.lastIslandId] then return true, sess.profile.lastIslandId end
 	return false, ""
 end
 
@@ -318,9 +268,7 @@ local function restoreParticipantVitals(userId: number)
 			end
 		end
 	end
-	if not player then
-		return
-	end
+	if not player then return end
 	local sess = getSession(player)
 	if sess then
 		sess.energy = sess.maxEnergy or sess.energy or 100
@@ -333,29 +281,17 @@ local function restoreParticipantVitals(userId: number)
 		sess.combatTagUntil = 0
 		sess.pvpCombatTagUntil = 0
 		sess.pveCombatTagUntil = 0
-		if depsPds and type(depsPds.syncClient) == "function" then
-			pcall(depsPds.syncClient, player)
-		end
+		if depsPds and type(depsPds.syncClient) == "function" then pcall(depsPds.syncClient, player) end
 	end
 	if player.Character then
 		local hum = player.Character:FindFirstChildOfClass("Humanoid")
-		if hum and hum.MaxHealth and hum.MaxHealth > 0 then
-			pcall(function()
-				hum.Health = hum.MaxHealth
-			end)
-		end
+		if hum and hum.MaxHealth and hum.MaxHealth > 0 then pcall(function() hum.Health = hum.MaxHealth end) end
 	end
-	if type(player.SetAttribute) == "function" then
-		pcall(function()
-			player:SetAttribute("InSparringMatch", false)
-		end)
-	end
+	if type(player.SetAttribute) == "function" then pcall(function() player:SetAttribute("InSparringMatch", false) end) end
 end
 
 local function emitSparringUpdate(match: SparringMatch, status: string, winnerTeam: string?)
-	if not depsRemotes or type(depsRemotes.getEvent) ~= "function" then
-		return
-	end
+	if not depsRemotes or type(depsRemotes.getEvent) ~= "function" then return end
 	local payload = {
 		action = "MatchUpdate",
 		matchId = match.id,
@@ -369,54 +305,40 @@ local function emitSparringUpdate(match: SparringMatch, status: string, winnerTe
 		mercyShieldConsumed = false,
 	}
 	local allIds = {}
-	for _, uid in ipairs(match.teamA) do table.insert(allIds, uid) end
-	for _, uid in ipairs(match.teamB) do table.insert(allIds, uid) end
+	for _, uid in ipairs(match.teamA) do
+		table.insert(allIds, uid)
+	end
+	for _, uid in ipairs(match.teamB) do
+		table.insert(allIds, uid)
+	end
 	for _, uid in ipairs(allIds) do
 		local p = findPlayerByUserId(uid)
-		if p then
-			pcall(function()
-				depsRemotes.getEvent("SparringAction"):FireClient(p, payload)
-			end)
-		end
+		if p then pcall(function() depsRemotes.getEvent("SparringAction"):FireClient(p, payload) end) end
 	end
 end
 
 local function endMatch(matchId: string, status: string, winnerTeam: string?)
 	local match = activeMatches[matchId]
-	if not match or not match.active then
-		return
-	end
+	if not match or not match.active then return end
 	match.active = false
 	activeMatches[matchId] = nil
 
 	local participants: { number } = {}
 	for _, uid in ipairs(match.teamA) do
 		table.insert(participants, uid)
-		if userToMatchId[uid] == matchId then
-			userToMatchId[uid] = nil
-		end
+		if userToMatchId[uid] == matchId then userToMatchId[uid] = nil end
 	end
 	for _, uid in ipairs(match.teamB) do
 		table.insert(participants, uid)
-		if userToMatchId[uid] == matchId then
-			userToMatchId[uid] = nil
-		end
+		if userToMatchId[uid] == matchId then userToMatchId[uid] = nil end
 	end
 
 	-- Auto-heal, reset cooldowns, despawn duel set-pieces, keep Aura & 15m Mercy Shield 100% untouched!
 	for _, uid in ipairs(participants) do
 		restoreParticipantVitals(uid)
-		if depsMarquee and type(depsMarquee.clearPlayer) == "function" then
-			pcall(depsMarquee.clearPlayer, uid)
-		end
+		if depsMarquee and type(depsMarquee.clearPlayer) == "function" then pcall(depsMarquee.clearPlayer, uid) end
 		local p = findPlayerByUserId(uid)
-		if p then
-			notify(
-				p,
-				string.format("Sparring %s! Vitals restored, cooldowns reset, 0 Aura risked, Mercy Shield untouched.", status),
-				Color3.fromRGB(128, 198, 162)
-			)
-		end
+		if p then notify(p, string.format("Sparring %s! Vitals restored, cooldowns reset, 0 Aura risked, Mercy Shield untouched.", status), Color3.fromRGB(128, 198, 162)) end
 	end
 
 	emitSparringUpdate(match, status, winnerTeam)
@@ -424,34 +346,24 @@ end
 
 local function teamContains(team: { number }, userId: number): boolean
 	for _, uid in ipairs(team) do
-		if uid == userId then
-			return true
-		end
+		if uid == userId then return true end
 	end
 	return false
 end
 
 function SparringAndPresetsService.isInSparringMatch(userId: number): boolean
 	local matchId = userToMatchId[userId]
-	if not matchId then
-		return false
-	end
+	if not matchId then return false end
 	local match = activeMatches[matchId]
 	return match ~= nil and match.active == true
 end
 
 function SparringAndPresetsService.areSparringOpponents(userIdA: number, userIdB: number): boolean
-	if userIdA == userIdB then
-		return false
-	end
+	if userIdA == userIdB then return false end
 	local matchIdA = userToMatchId[userIdA]
-	if not matchIdA or matchIdA ~= userToMatchId[userIdB] then
-		return false
-	end
+	if not matchIdA or matchIdA ~= userToMatchId[userIdB] then return false end
 	local match = activeMatches[matchIdA]
-	if not match or not match.active then
-		return false
-	end
+	if not match or not match.active then return false end
 	local aInA = teamContains(match.teamA, userIdA)
 	local bInA = teamContains(match.teamA, userIdB)
 	return aInA ~= bInA
@@ -460,21 +372,15 @@ end
 function SparringAndPresetsService.isThirdPartyBlocked(attackerUserId: number, targetUserId: number): boolean
 	local aInSpar = SparringAndPresetsService.isInSparringMatch(attackerUserId)
 	local tInSpar = SparringAndPresetsService.isInSparringMatch(targetUserId)
-	if not aInSpar and not tInSpar then
-		return false
-	end
+	if not aInSpar and not tInSpar then return false end
 	return not SparringAndPresetsService.areSparringOpponents(attackerUserId, targetUserId)
 end
 
 function SparringAndPresetsService.finishMatchForKnockout(winnerUserId: number, defeatedUserId: number): boolean
 	local matchId = userToMatchId[defeatedUserId] or userToMatchId[winnerUserId]
-	if not matchId then
-		return false
-	end
+	if not matchId then return false end
 	local match = activeMatches[matchId]
-	if not match or not match.active then
-		return false
-	end
+	if not match or not match.active then return false end
 	local winnerTeam = if teamContains(match.teamA, winnerUserId) then "TeamA" else "TeamB"
 	endMatch(matchId, "Completed", winnerTeam)
 	return true
@@ -482,9 +388,7 @@ end
 
 function SparringAndPresetsService.getMatchForPlayer(userId: number): SparringMatch?
 	local matchId = userToMatchId[userId]
-	if not matchId then
-		return nil
-	end
+	if not matchId then return nil end
 	return activeMatches[matchId]
 end
 
@@ -505,16 +409,12 @@ local function startMatch(teamA: { number }, teamB: { number }, mode: SparringMo
 	for _, uid in ipairs(teamA) do
 		userToMatchId[uid] = matchId
 		local p = findPlayerByUserId(uid)
-		if p and type(p.SetAttribute) == "function" then
-			pcall(function() p:SetAttribute("InSparringMatch", true) end)
-		end
+		if p and type(p.SetAttribute) == "function" then pcall(function() p:SetAttribute("InSparringMatch", true) end) end
 	end
 	for _, uid in ipairs(teamB) do
 		userToMatchId[uid] = matchId
 		local p = findPlayerByUserId(uid)
-		if p and type(p.SetAttribute) == "function" then
-			pcall(function() p:SetAttribute("InSparringMatch", true) end)
-		end
+		if p and type(p.SetAttribute) == "function" then pcall(function() p:SetAttribute("InSparringMatch", true) end) end
 	end
 
 	emitSparringUpdate(match, "Started", nil)
@@ -522,38 +422,22 @@ local function startMatch(teamA: { number }, teamB: { number }, mode: SparringMo
 end
 
 function SparringAndPresetsService.handleSparringAction(player: any, payload: any): (boolean, string)
-	if not player or typeof(payload) ~= "table" then
-		return false, "Invalid sparring request."
-	end
+	if not player or typeof(payload) ~= "table" then return false, "Invalid sparring request." end
 	if depsSanitizer and type(depsSanitizer.checkRateLimit) == "function" then
-		if not depsSanitizer.checkRateLimit("SparringAction", player.UserId, 8, 2.0) then
-			return false, "Rate limited."
-		end
+		if not depsSanitizer.checkRateLimit("SparringAction", player.UserId, 8, 2.0) then return false, "Rate limited." end
 	end
 	local action = payload.action
-	if typeof(action) ~= "string" then
-		return false, "Missing sparring action."
-	end
+	if typeof(action) ~= "string" then return false, "Missing sparring action." end
 
 	if action == "Invite" then
 		local nearRing, ringIslandId = isNearSparringRing(player)
-		if not nearRing then
-			return false, "Stand inside a Sparring Ring (#0 Sanctuary or Grand Port) to challenge."
-		end
-		if SparringAndPresetsService.isInSparringMatch(player.UserId) then
-			return false, "You are already in a sparring match."
-		end
+		if not nearRing then return false, "Stand inside a Sparring Ring (#0 Sanctuary or Grand Port) to challenge." end
+		if SparringAndPresetsService.isInSparringMatch(player.UserId) then return false, "You are already in a sparring match." end
 		local targetUid = tonumber(payload.targetUserId)
-		if not targetUid or targetUid == player.UserId then
-			return false, "Invalid sparring opponent."
-		end
+		if not targetUid or targetUid == player.UserId then return false, "Invalid sparring opponent." end
 		local target = findPlayerByUserId(targetUid)
-		if not target then
-			return false, "Opponent not in server."
-		end
-		if SparringAndPresetsService.isInSparringMatch(targetUid) then
-			return false, "Opponent is already sparring."
-		end
+		if not target then return false, "Opponent not in server." end
+		if SparringAndPresetsService.isInSparringMatch(targetUid) then return false, "Opponent is already sparring." end
 		local mode: SparringMode = if payload.mode == "2v2" then "2v2" else "1v1"
 		pendingInvites[targetUid] = {
 			fromUserId = player.UserId,
@@ -597,13 +481,9 @@ function SparringAndPresetsService.handleSparringAction(player: any, payload: an
 		return true, "Sparring match started."
 	elseif action == "ConsentAlly" then
 		local nearRing = isNearSparringRing(player)
-		if not nearRing then
-			return false, "Stand inside a Sparring Ring to consent as a 2v2 ally."
-		end
+		if not nearRing then return false, "Stand inside a Sparring Ring to consent as a 2v2 ally." end
 		local partnerUid = tonumber(payload.partnerUserId)
-		if not partnerUid or partnerUid == player.UserId then
-			return false, "Invalid sparring partner."
-		end
+		if not partnerUid or partnerUid == player.UserId then return false, "Invalid sparring partner." end
 		pendingAllyConsents[player.UserId] = {
 			forUserId = math.floor(partnerUid),
 			expiresAt = nowFn() + SparringAndPresetsService.INVITE_TTL_SEC,
@@ -615,9 +495,7 @@ function SparringAndPresetsService.handleSparringAction(player: any, payload: an
 		return true, "Sparring invite declined."
 	elseif action == "Forfeit" or action == "LeaveRing" then
 		local matchId = userToMatchId[player.UserId]
-		if not matchId then
-			return false, "Not in an active sparring match."
-		end
+		if not matchId then return false, "Not in an active sparring match." end
 		local match = activeMatches[matchId]
 		local winner = if match and teamContains(match.teamA, player.UserId) then "TeamB" else "TeamA"
 		endMatch(matchId, if action == "Forfeit" then "Forfeit" else "RingExit", winner)
@@ -634,9 +512,7 @@ end
 -- 3 Named Safe-Zone Build Presets ("PvP", "Boss Farm", "Naval")
 -- ============================================================
 
-local function isFiniteInt(v: any): boolean
-	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge and v == math.floor(v)
-end
+local function isFiniteInt(v: any): boolean return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge and v == math.floor(v) end
 
 local function computeStatTotal(stats: { [string]: any }): number
 	local sum = 0
@@ -650,9 +526,7 @@ end
 
 local function cloneAwakenedToggles(raw: any): { [string]: { [string]: boolean } }
 	local out: { [string]: { [string]: boolean } } = {}
-	if typeof(raw) ~= "table" then
-		return out
-	end
+	if typeof(raw) ~= "table" then return out end
 	for powerId, moves in pairs(raw) do
 		if typeof(powerId) == "string" and powerId ~= "" and typeof(moves) == "table" then
 			local bucket: { [string]: boolean } = {}
@@ -663,9 +537,7 @@ local function cloneAwakenedToggles(raw: any): { [string]: { [string]: boolean }
 					hasAny = true
 				end
 			end
-			if hasAny then
-				out[powerId] = bucket
-			end
+			if hasAny then out[powerId] = bucket end
 		end
 	end
 	return out
@@ -680,21 +552,13 @@ local function isPowerOwnedForToggle(profile: any, powerId: string): boolean
 end
 
 function SparringAndPresetsService.saveBuildPreset(player: any, slotName: string): (boolean, string)
-	if not VALID_PRESET_SET[slotName] then
-		return false, "Invalid preset slot. Use PvP, Boss Farm, or Naval."
-	end
+	if not VALID_PRESET_SET[slotName] then return false, "Invalid preset slot. Use PvP, Boss Farm, or Naval." end
 	return withTxLock(player.UserId, "SaveBuildPreset_" .. slotName, function()
 		local sess = getSession(player)
-		if not sess or not sess.profile then
-			return false, "Profile not loaded."
-		end
-		if not isInSafeZone(player, sess) then
-			return false, "Build presets can only be saved in a Safe Zone."
-		end
+		if not sess or not sess.profile then return false, "Profile not loaded." end
+		if not isInSafeZone(player, sess) then return false, "Build presets can only be saved in a Safe Zone." end
 		local p = sess.profile
-		if typeof(p.buildPresets) ~= "table" then
-			p.buildPresets = { PvP = {}, ["Boss Farm"] = {}, Naval = {} }
-		end
+		if typeof(p.buildPresets) ~= "table" then p.buildPresets = { PvP = {}, ["Boss Farm"] = {}, Naval = {} } end
 		local stats = if typeof(p.stats) == "table" then p.stats else {}
 		local record: BuildPresetRecord = {
 			slotName = slotName,
@@ -718,37 +582,23 @@ function SparringAndPresetsService.saveBuildPreset(player: any, slotName: string
 		}
 		p.buildPresets[slotName] = record
 		sess.dirty = true
-		if depsPds and type(depsPds.syncClient) == "function" then
-			pcall(depsPds.syncClient, player)
-		end
+		if depsPds and type(depsPds.syncClient) == "function" then pcall(depsPds.syncClient, player) end
 		notify(player, string.format("Saved build preset [%s]!", slotName), Color3.fromRGB(132, 198, 152))
 		return true, string.format("Saved preset %s.", slotName)
 	end)
 end
 
 function SparringAndPresetsService.loadBuildPreset(player: any, slotName: string): (boolean, string)
-	if not VALID_PRESET_SET[slotName] then
-		return false, "Invalid preset slot. Use PvP, Boss Farm, or Naval."
-	end
+	if not VALID_PRESET_SET[slotName] then return false, "Invalid preset slot. Use PvP, Boss Farm, or Naval." end
 	return withTxLock(player.UserId, "LoadBuildPreset_" .. slotName, function()
 		local sess = getSession(player)
-		if not sess or not sess.profile then
-			return false, "Profile not loaded."
-		end
-		if not isInSafeZone(player, sess) then
-			return false, "Build presets can only be loaded in a Safe Zone."
-		end
-		if math.max(sess.combatTagUntil or 0, sess.pvpCombatTagUntil or 0, sess.pveCombatTagUntil or 0) > clockFn() then
-			return false, "Cannot swap build preset while in combat."
-		end
+		if not sess or not sess.profile then return false, "Profile not loaded." end
+		if not isInSafeZone(player, sess) then return false, "Build presets can only be loaded in a Safe Zone." end
+		if math.max(sess.combatTagUntil or 0, sess.pvpCombatTagUntil or 0, sess.pveCombatTagUntil or 0) > clockFn() then return false, "Cannot swap build preset while in combat." end
 		local p = sess.profile
-		if typeof(p.buildPresets) ~= "table" or typeof(p.buildPresets[slotName]) ~= "table" then
-			return false, "No saved preset in that slot."
-		end
+		if typeof(p.buildPresets) ~= "table" or typeof(p.buildPresets[slotName]) ~= "table" then return false, "No saved preset in that slot." end
 		local slot = p.buildPresets[slotName]
-		if typeof(slot.savedAt) ~= "number" or slot.savedAt <= 0 then
-			return false, "Preset slot is empty."
-		end
+		if typeof(slot.savedAt) ~= "number" or slot.savedAt <= 0 then return false, "Preset slot is empty." end
 
 		local warnings: { string } = {}
 
@@ -764,8 +614,7 @@ function SparringAndPresetsService.loadBuildPreset(player: any, slotName: string
 
 		-- 2. Combat Style ownership validation
 		if typeof(slot.activeCombatStyleId) == "string" and slot.activeCombatStyleId ~= "" then
-			local ownedStyle = slot.activeCombatStyleId == "harbor_street_brawling"
-				or (typeof(p.ownedCombatStyles) == "table" and p.ownedCombatStyles[slot.activeCombatStyleId] == true)
+			local ownedStyle = slot.activeCombatStyleId == "harbor_street_brawling" or (typeof(p.ownedCombatStyles) == "table" and p.ownedCombatStyles[slot.activeCombatStyleId] == true)
 			if ownedStyle then
 				p.activeCombatStyleId = slot.activeCombatStyleId
 			else
@@ -808,9 +657,7 @@ function SparringAndPresetsService.loadBuildPreset(player: any, slotName: string
 
 		-- 6. Stat allocation validation (finite integers, per-Sea STAT_CAP, never exceeds total budget)
 		local maxSeaId = 1
-		if typeof(p.currentSeaId) == "number" then
-			maxSeaId = math.max(maxSeaId, math.clamp(math.floor(p.currentSeaId), 1, 3))
-		end
+		if typeof(p.currentSeaId) == "number" then maxSeaId = math.max(maxSeaId, math.clamp(math.floor(p.currentSeaId), 1, 3)) end
 		if typeof(p.unlockedSeas) == "table" then
 			if p.unlockedSeas.sea3 == true then
 				maxSeaId = 3
@@ -821,15 +668,11 @@ function SparringAndPresetsService.loadBuildPreset(player: any, slotName: string
 		local statsCap = 2500
 		if depsStatConfig and type(depsStatConfig.getStatCapForSea) == "function" then
 			local seaCap = depsStatConfig.getStatCapForSea(maxSeaId)
-			if type(seaCap) == "number" and seaCap == seaCap and seaCap ~= math.huge then
-				statsCap = math.max(1, math.floor(seaCap))
-			end
+			if type(seaCap) == "number" and seaCap == seaCap and seaCap ~= math.huge then statsCap = math.max(1, math.floor(seaCap)) end
 		elseif depsStatConfig and type(depsStatConfig.STAT_CAP) == "number" and depsStatConfig.STAT_CAP == depsStatConfig.STAT_CAP and depsStatConfig.STAT_CAP ~= math.huge then
 			statsCap = math.max(1, math.floor(depsStatConfig.STAT_CAP))
 		end
-		if typeof(p.stats) ~= "table" then
-			p.stats = {}
-		end
+		if typeof(p.stats) ~= "table" then p.stats = {} end
 		local rawFreePts = tonumber(p.statPoints)
 		local freePts = if rawFreePts and rawFreePts == rawFreePts and rawFreePts ~= math.huge and rawFreePts ~= -math.huge then math.max(0, math.floor(rawFreePts)) else 0
 		local totalBudget = computeStatTotal(p.stats) + freePts
@@ -874,44 +717,30 @@ function SparringAndPresetsService.loadBuildPreset(player: any, slotName: string
 								hasAny = true
 							end
 						end
-						if hasAny then
-							validatedToggles[powerId] = bucket
-						end
+						if hasAny then validatedToggles[powerId] = bucket end
 					else
 						skippedUnownedToggle = true
 					end
 				end
 			end
 			p.awakenedMoveToggles = validatedToggles
-			if skippedUnownedToggle then
-				table.insert(warnings, "awakened toggle unowned")
-			end
+			if skippedUnownedToggle then table.insert(warnings, "awakened toggle unowned") end
 		end
 
 		sess.dirty = true
-		if depsPds and type(depsPds.applyDerivedStats) == "function" then
-			pcall(depsPds.applyDerivedStats, player, true)
-		end
-		if depsPds and type(depsPds.syncClient) == "function" then
-			pcall(depsPds.syncClient, player)
-		end
+		if depsPds and type(depsPds.applyDerivedStats) == "function" then pcall(depsPds.applyDerivedStats, player, true) end
+		if depsPds and type(depsPds.syncClient) == "function" then pcall(depsPds.syncClient, player) end
 
-		local msg = if #warnings > 0
-			then string.format("Loaded [%s] (skipped: %s).", slotName, table.concat(warnings, ", "))
-			else string.format("Loaded build preset [%s]!", slotName)
+		local msg = if #warnings > 0 then string.format("Loaded [%s] (skipped: %s).", slotName, table.concat(warnings, ", ")) else string.format("Loaded build preset [%s]!", slotName)
 		notify(player, msg, Color3.fromRGB(132, 198, 152))
 		return true, msg
 	end)
 end
 
 function SparringAndPresetsService.handleGenreAction(player: any, payload: any): (boolean, string)
-	if not player or typeof(payload) ~= "table" then
-		return false, "Invalid genre action."
-	end
+	if not player or typeof(payload) ~= "table" then return false, "Invalid genre action." end
 	if depsSanitizer and type(depsSanitizer.checkRateLimit) == "function" then
-		if not depsSanitizer.checkRateLimit("GenrePresetAction", player.UserId, 6, 2.0) then
-			return false, "Rate limited."
-		end
+		if not depsSanitizer.checkRateLimit("GenrePresetAction", player.UserId, 6, 2.0) then return false, "Rate limited." end
 	end
 	local action = payload.action
 	if action == "SaveBuildPreset" and typeof(payload.slotName) == "string" then
@@ -926,14 +755,10 @@ function SparringAndPresetsService.clearPlayer(userId: number)
 	pendingInvites[userId] = nil
 	pendingAllyConsents[userId] = nil
 	for allyUid, consent in pairs(pendingAllyConsents) do
-		if consent.forUserId == userId then
-			pendingAllyConsents[allyUid] = nil
-		end
+		if consent.forUserId == userId then pendingAllyConsents[allyUid] = nil end
 	end
 	for targetUid, inv in pairs(pendingInvites) do
-		if inv.fromUserId == userId then
-			pendingInvites[targetUid] = nil
-		end
+		if inv.fromUserId == userId then pendingInvites[targetUid] = nil end
 	end
 	local matchId = userToMatchId[userId]
 	if matchId then
@@ -960,9 +785,7 @@ function SparringAndPresetsService.init(deps: Deps?)
 	end
 	resolveDefaultDeps()
 
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 
 	if depsRemotes and type(depsRemotes.getEvent) == "function" then
@@ -970,9 +793,7 @@ function SparringAndPresetsService.init(deps: Deps?)
 			local sparEv = depsRemotes.getEvent("SparringAction")
 			sparEv.OnServerEvent:Connect(function(player: any, payload: any)
 				local ok, msg = SparringAndPresetsService.handleSparringAction(player, payload)
-				if not ok and msg ~= "" then
-					notify(player, msg, Color3.fromRGB(204, 118, 108))
-				end
+				if not ok and msg ~= "" then notify(player, msg, Color3.fromRGB(204, 118, 108)) end
 			end)
 		end)
 	end

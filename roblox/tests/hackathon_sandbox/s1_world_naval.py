@@ -566,6 +566,11 @@ RaycastParams = {
 		return { FilterType = nil, FilterDescendantsInstances = {}, IgnoreWater = false }
 	end,
 }
+OverlapParams = {
+	new = function()
+		return { FilterType = nil, FilterDescendantsInstances = {}, MaxParts = 0, RespectCanCollide = false }
+	end,
+}
 
 local __playersList = {}
 local __playersById = {}
@@ -1034,12 +1039,13 @@ runGroup("domain1_world_atlas_hydration", function()
 	results.metrics.peakOpenGerstner_205 = peakOpenG205
 	results.metrics.peakOpenWaveMath_205 = peakOpenW205
 	results.metrics.peakOpenGerstner_40 = peakOpenG40
-	results.metrics.evacRaftY = Islands.OCEAN_Y + 0.8
+	local evacRaftY = (type(GerstnerWaveField.getEvacRaftY) == "function") and GerstnerWaveField.getEvacRaftY() or (Islands.OCEAN_Y + 0.8)
+	results.metrics.evacRaftY = evacRaftY
 
 	record("docks_dry_at_maelstrom_205", floodedDocks == 0,
 		string.format("peakG=%.2f peakW=%.2f vs PIER_DECK_Y=6.5 flooded=%d", peakDockG, peakDockW, floodedDocks))
-	record("phenom_raft_dry_at_maelstrom_205", (Islands.OCEAN_Y + 0.8) > peakOpenG205,
-		string.format("raftY=%.2f vs openSeaCrest=%.2f (submerged by %.2f studs)", Islands.OCEAN_Y + 0.8, peakOpenG205, peakOpenG205 - (Islands.OCEAN_Y + 0.8)))
+	record("phenom_raft_dry_at_maelstrom_205", evacRaftY > peakOpenG205,
+		string.format("raftY=%.2f vs openSeaCrest=%.2f (margin=%.2f studs)", evacRaftY, peakOpenG205, evacRaftY - peakOpenG205))
 
 	-- Phenomenon islands weather exposure
 	local phWeatherHits = {}
@@ -1124,13 +1130,20 @@ runGroup("domain2_spawn_stream_guard", function()
 	record("stream_guard_leave_unanchor", (not resC) and (not hrpC.Anchored),
 		string.format("res=%s finalAnchored=%s", tostring(resC), tostring(hrpC.Anchored)))
 
-	-- Overhead canopy/roof raycast hit (+24Y)
+	-- Overhead canopy/roof raycast hit (+24Y) with exclusion-aware retry
 	local pD, charD, hrpD = __addMockPlayer(9004, "RoofSpawnPlr", Vector3.new(0, 50, 0))
 	__streamHook = nil
-	__raycastHook = function(origin) return { Position = Vector3.new(origin.X, 28.0, origin.Z) } end
+	local canopyCalls = 0
+	__raycastHook = function(origin)
+		canopyCalls += 1
+		if canopyCalls == 1 then
+			return { Position = Vector3.new(origin.X, 28.0, origin.Z), Instance = { Name = "RoofCanopy" } }
+		end
+		return { Position = Vector3.new(origin.X, 10.0, origin.Z), Instance = { Name = "GroundPlaza" } }
+	end
 	local resD = SpawnStreamGuard.safeSpawnCharacter(pD, charD, CFrame.new(-7500, 6.5, 4000))
 	record("stream_guard_ignores_roof_canopy", resD and hrpD.Position.Y < 15.0,
-		string.format("spawnedY=%.1f (target=10.0, roof canopy hit at 28.0)", hrpD.Position.Y))
+		string.format("spawnedY=%.1f (target=10.0, roof canopy hit at 28.0, calls=%d)", hrpD.Position.Y, canopyCalls))
 
 	__raycastHook = nil
 	__streamHook = nil
@@ -1274,7 +1287,7 @@ runGroup("domain4_sea_map_boards", function()
 	local worldM = WorkspaceSvc:FindFirstChild("TarosWorld")
 	local boards = SeaMapBoardService.buildStarterBoards(worldM, 1)
 	record("map_board_sea1_built_2", #boards == 2, "built=" .. tostring(#boards))
-	record("map_board_4_defs", #SeaMapBoardService.BOARD_DEFINITIONS == 4, "defs=" .. tostring(#SeaMapBoardService.BOARD_DEFINITIONS))
+	record("map_board_6_defs", #SeaMapBoardService.BOARD_DEFINITIONS == 6, "defs=" .. tostring(#SeaMapBoardService.BOARD_DEFINITIONS))
 
 	SeaMapBoardService.init(__mockRemotes)
 	local viewer, vChar, vHrp = __addMockPlayer(8001, "MapViewer", Vector3.new(-7500, 6.5, 4000))
@@ -1613,11 +1626,11 @@ runGroup("domain5_naval_vessels_and_systems", function()
 	local bandsSeen, bandSamples = {}, {}
 	local testPts = {
 		{ lbl = "d0", pos = Vector3.new(-7500, 0, 4000) },
-		{ lbl = "d300", pos = Vector3.new(-7500 + 115 + 300, 0, 4000) },
-		{ lbl = "d700", pos = Vector3.new(-7500 + 115 + 700, 0, 4000) },
-		{ lbl = "d1200", pos = Vector3.new(-7500 + 115 + 1200, 0, 4000) },
-		{ lbl = "d1800", pos = Vector3.new(-7500 + 115 + 1800, 0, 4000) },
-		{ lbl = "d2500", pos = Vector3.new(-7500 + 115 + 2500, 0, 4000) },
+		{ lbl = "d300", pos = Vector3.new(-7500 + 575 + 300, 0, 4000) },
+		{ lbl = "d700", pos = Vector3.new(-7500 + 575 + 700, 0, 4000) },
+		{ lbl = "d1200", pos = Vector3.new(-7500 + 575 + 1200, 0, 4000) },
+		{ lbl = "d1800", pos = Vector3.new(-7500 + 575 + 1800, 0, 4000) },
+		{ lbl = "d2500", pos = Vector3.new(-7500 - 575 - 2500, 0, 4000) },
 		{ lbl = "b5", pos = Vector3.new(0, 0, -27455) },
 		{ lbl = "rim", pos = Vector3.new(35000, 0, 35000) },
 	}
@@ -1704,17 +1717,32 @@ def run_luau_simulation() -> dict[str, Any]:
         ("ServerFolder", "SeaMapBoardService", SRC / "server/SeaMapBoardService.luau"),
         ("ServerFolder", "IslandSpawnService", SRC / "server/IslandSpawnService.luau"),
         ("WorldDirFolder", "FoundryBuilder", SRC / "server/World/FoundryBuilder.luau"),
+        ("SharedFolder", "IslandPoissonPlanner", SRC / "shared/IslandPoissonPlanner.luau"),
+        ("SharedFolder", "ContextSteeringSolver", SRC / "shared/ContextSteeringSolver.luau"),
+        ("SharedFolder", "SdfDetailPrimitives", SRC / "shared/SdfDetailPrimitives.luau"),
+        ("SharedFolder", "FrozenMeshArchetypeCache", SRC / "shared/FrozenMeshArchetypeCache.luau"),
+        ("SharedFolder", "JointAdapter", SRC / "shared/JointAdapter.luau"),
         ("WorldDirFolder", "HarborBuilder", SRC / "server/World/HarborBuilder.luau"),
         ("WorldDirFolder", "IslandLandmarksBuilder", SRC / "server/World/IslandLandmarksBuilder.luau"),
         ("WorldDirFolder", "LighthouseSanctumBuilder", SRC / "server/World/LighthouseSanctumBuilder.luau"),
         ("WorldDirFolder", "NaturePropBuilder", SRC / "server/World/NaturePropBuilder.luau"),
         ("WorldDirFolder", "PhenomenaBuilder", SRC / "server/World/PhenomenaBuilder.luau"),
+        ("WorldDirFolder", "ShorelineSwashBuilder", SRC / "server/World/ShorelineSwashBuilder.luau"),
+        ("WorldDirFolder", "Sea2LandmarksBuilder", SRC / "server/World/Sea2LandmarksBuilder.luau"),
+        ("WorldDirFolder", "Sea3LandmarksBuilder", SRC / "server/World/Sea3LandmarksBuilder.luau"),
+        ("WorldDirFolder", "InteriorLightBlockerBuilder", SRC / "server/World/InteriorLightBlockerBuilder.luau"),
         ("ServerFolder", "WorldBuilder", SRC / "server/WorldBuilder.luau"),
         ("ServerFolder", "NavalCargoAndScrollService", SRC / "server/NavalCargoAndScrollService.luau"),
+        ("ServerFolder", "BoatBoardingAndCombat", SRC / "server/BoatBoardingAndCombat.luau"),
         ("ServerFolder", "BoatService", SRC / "server/BoatService.luau"),
         ("ServerFolder", "SeaDangerService", SRC / "server/SeaDangerService.luau"),
+        ("ServerFolder", "NpcRigAccessories", SRC / "server/NpcRigAccessories.luau"),
+        ("ServerFolder", "CrowdCombatDirector", SRC / "server/CrowdCombatDirector.luau"),
         ("ServerFolder", "PhenomenaClockService", SRC / "server/PhenomenaClockService.luau"),
         ("ServerFolder", "WildHerbTreeService", SRC / "server/WildHerbTreeService.luau"),
+        ("ServerFolder", "TarosStyleRuleDefs", SRC / "client/TarosStyleRuleDefs.luau"),
+        ("ServerFolder", "TarosStyleSheet", SRC / "client/TarosStyleSheet.luau"),
+        ("ServerFolder", "SeaMapBoardMarkers", SRC / "client/SeaMapBoardMarkers.luau"),
         ("ServerFolder", "StarterSeaMapBoardController_Client", SRC / "client/StarterSeaMapBoardController.client.luau"),
     ]
 
@@ -1935,7 +1963,7 @@ def main() -> None:
 
     p10, n10 = count_pass([
         "map_board_sea1_built_2",
-        "map_board_4_defs",
+        "map_board_6_defs",
         "map_board_live_clock_radar",
         "map_board_dolly_tween_skippable",
         "map_board_waypoint_arrival_clear",
@@ -2036,168 +2064,140 @@ def main() -> None:
         "note": f"Compiled {comp_pass}/{comp_total} target files cleanly." + (f" Errors: {comp_fails[:2]}" if comp_fails else ""),
     })
 
-    findings: list[dict[str, Any]] = [
-        {
-            "severity": "FATAL",
-            "file_line": "roblox/src/server/NavalCargoAndScrollService.luau:783-857,979-980",
-            "repro": "Call NavalCargoAndScrollService.handleGenreAction(player, {action='CollectWreckage', buoyId='fabricated_buoy_exploit_1', weatherCellId='StormChoirTempest'}) repeatedly with unique buoyId strings.",
-            "actual": "Server immediately awards 280-520 Verits (repro: +282 V|), 12-24 Tarots, 2x Spirit Phials, and 15% Ship Schematic chance with zero buoy existence or distance validation.",
-            "expected": "Only award wreckage salvage via server-side ProximityPrompt on an active SeaDangerService buoy within range; reject arbitrary client-supplied buoyId/weatherCellId.",
-            "impact": "Trivial infinite Verits, Tarots, Spirit Phials, and Ship Schematic economy exploit.",
-        },
-        {
-            "severity": "FATAL",
-            "file_line": "roblox/src/server/NavalCargoAndScrollService.luau:409-496,515-602",
-            "repro": "Stand at north_docks, call buyCargoCrate(player, 'SealedTarotTrunk', 'north_docks'), damageCargo(player, 9999) so hp=0, then immediately call deliverCargo(player, 'starlight_throne').",
-            "actual": "Buy and Deliver perform zero Harbor Cargo Broker proximity checks, and hp=0 cargo still pays 50% of 3.0x (repro: +3,600 V| + 42 Tarots for 2,400 V| cost = instant 1.5x net profit without moving).",
-            "expected": "Verify broker proximity at origin and destination docks, clear/void cargo when hp <= 0, and require actual harbor arrival.",
-            "impact": "Instant infinite Verit/Tarot printing from North Docks without sailing or keeping cargo intact.",
-        },
-        {
-            "severity": "HIGH",
-            "file_line": "roblox/src/server/NavalCargoAndScrollService.luau:299",
-            "repro": "Stand unseated near a BoatService-spawned boat (in Workspace.SpawnedBoats) and call buyCargoCrate(..., nil) or unlockOrEquipShipMod(..., nil).",
-            "actual": "findPlayerBoat() searches Workspace:FindFirstChild('Boats') and returns nil (hasPhysicalCrate=false). Meanwhile HarborBuilder/GrappleService/GrappleController look for 'TarosBoats'.",
-            "expected": "Unify on one canonical boat container folder ('SpawnedBoats') across BoatService, NavalCargoAndScrollService, HarborBuilder, GrappleService, and GrappleController.",
-            "impact": "3-way boat folder mismatch breaks physical cargo attachment on unseated buy, unseated ship-mod attachment, and boat grappling.",
-        },
-        {
-            "severity": "HIGH",
-            "file_line": "roblox/src/client/StarterSeaMapBoardController.client.luau:1016-1023",
-            "repro": "Fire ClockSync with PhenomenaClockService.getSnapshot() on Day 2 (Sunken Graveyard active) into live StarterSeaMapBoardController.",
-            "actual": "Controller reads data.activeEventName/phenomenonName, data.remainingSec, data.dayIndex, while snapshot emits activePhenomenonName, secondsRemainingInDay, daySlot -> EventRadarStrip renders '40-MIN CYCLE · DAY 0 · No active rim event'.",
-            "expected": "Align ClockSync schema between PhenomenaClockService.getSnapshot() and StarterSeaMapBoardController.",
-            "impact": "40-minute Event Radar on all physical Sea Map Boards is permanently broken and stuck at Day 0.",
-        },
-        {
-            "severity": "HIGH",
-            "file_line": "roblox/src/server/WorldBuilder.luau:460-463,67-82",
-            "repro": "Build world via WorldBuilder.build() and step WorldBuilder.updateTitanTurtleShrine(t) for 1,000 ticks.",
-            "actual": "origin is set to ground qPos (Y=2.50) instead of standing HumanoidRootPart Y (5.50). PivotTo drives HRP Y to [2.10, 3.30] — buried ~3.0 studs into the plaza (though welded offsets stay drift-free at 0.000000 st).",
-            "expected": "Use qNpc:GetPivot().Position (or qPos + Vector3.new(0, 3.0, 0)) as Catmull-Rom origin.",
-            "impact": "#11 Stone Turtle quest shrine NPC sinks chest-deep into the town plaza on every server tick.",
-        },
-        {
-            "severity": "HIGH",
-            "file_line": "roblox/src/server/BoatService.luau:493-519,1224-1280",
-            "repro": "(a) Damage ship (LastDamageTick=now) and call spawnOwnedBoat(); (b) stand within 52 studs of another player's boat and fire FireSalvo/SwitchAmmo/SetCruiseMode/ActivatePhaseSlip.",
-            "actual": "(a) Evicts damaged ship and spawns a fresh 100% HP ship (2800/2800), bypassing the 5s OOC repair lock; (b) getSeatedOrNearbyBoat() checks distance only with zero OwnerUserId/Ally/seat check.",
-            "expected": "Enforce combat-lock or preserve HP ratio on recall, and restrict vessel controls to owner/seated crew/allies.",
-            "impact": "Instant mid-combat full-hull heal bypass and remote griefing of nearby players' vessels.",
-        },
-        {
-            "severity": "HIGH",
-            "file_line": "roblox/src/server/WorldBuilder.luau:606-667",
-            "repro": "Set Workspace:SetAttribute('TargetSeaId', 2) (matching roblox/sea2.project.json) and call WorldBuilder.build().",
-            "actual": "Builds First Sea's Islands.LIST (north_docks=true, Sea2_01=false) beneath Sea 2's SeaMapBoards (1 board built for Sea2_01).",
-            "expected": "Build Sea 2 (19 islands) and Sea 3 (17 islands) from IslandCoordinateAtlas when TargetSeaId is 2 or 3.",
-            "impact": "Multi-place Sea 2 and Sea 3 places spawn First Sea terrain/islands instead of Sea 2/3.",
-        },
-        {
-            "severity": "HIGH",
-            "file_line": "roblox/src/server/PhenomenaClockService.luau:278-297,313-351",
-            "repro": "Seat a player in a BoatService vessel inside #22 Sunken Graveyard and advance PhenomenaClockService from Day 2 -> Day 3.",
-            "actual": "releaseBoatConstraintsAndWelds() destroys BuoyancyAlign (AlignOrientation) on the boatModel, but leaves boatModel alive in Workspace.SpawnedBoats and BoatService.activeBoats with broken orientation.",
-            "expected": "Destroy or recall the evacuated boat cleanly via BoatService (or only destroy SeatWeld, not the boat's BuoyancyAlign).",
-            "impact": "Evacuated boats are left orphaned in open sea with permanently broken buoyancy orientation.",
-        },
-        {
-            "severity": "MED",
-            "file_line": "roblox/src/server/WorldBuilder.luau:665-667",
-            "repro": "Run WorldBuilder.build() and inspect ServerStorage.VaultedPhenomena children for SeabedSkirt.",
-            "actual": "0/6 Vaulted Phenomena have a SeabedSkirt because IslandSpawnService.hydrateWorld() runs at line 665 BEFORE PhenomenaBuilder.buildVaultedPhenomena() at line 667.",
-            "expected": "Build seabed skirts (-85 studs) and ground-snap NPCs on Phenomena #21-#26 as well.",
-            "impact": "Unvaulted event islands lack submerged bedrock skirts.",
-        },
-        {
-            "severity": "MED",
-            "file_line": "roblox/src/server/PhenomenaClockService.luau:353-406,178-188",
-            "repro": "Evacuate an unseated player carrying cargo on Day 2->3; fast-forward 100 virtual 40-min days for #26 Grand Clock Isle.",
-            "actual": "Unseated EvacuationDriftwoodRaft sits at Y=-3.20 (submerged 3.03 studs below -0.17 Maelstrom crests) and unseated player's active cargo is NOT cleared; #26 Grand Clock spawns 5x in 100 days (days 4,24,44,64,89) vs 48h/72-day description.",
-            "expected": "Buoy evacuation rafts above peak storm crests, clear unseated cargo/boats on phenomenon close, and align #26 cadence with docs.",
-            "impact": "Submerged rescue rafts, orphaned cargo on closing events, and higher-than-documented #26 frequency.",
-        },
-        {
-            "severity": "MED",
-            "file_line": "roblox/src/shared/SeaWeatherConfig.luau:128-141",
-            "repro": "Call SeaWeatherConfig.sampleWeatherAt(ph.center, 1000) for all 6 Phenomenon islands (#21-#26).",
-            "actual": "inSafeHarbor=false for all 6 (including safe-zone #21 Floating Market -> AstralMaelstrom, 2.05x swell, 30 st/s crosswind, 5.5s lightning).",
-            "expected": "Include active Phenomenon islands (especially safe-zone Floating Market) in safe-harbor Calm weather damping.",
-            "impact": "Safe-zone Floating Market is battered by Maelstrom storms and lightning.",
-        },
-        {
-            "severity": "MED",
-            "file_line": "roblox/src/server/BoatService.luau:706-760",
-            "repro": "Call claimTimberPatchKit() at (25000,5,25000) mid-ocean, and call deckhandPatchPlank() with Humanoid.Health == 0.",
-            "actual": "Both succeed: claimTimberPatchKit has no Boat Dealer proximity check; deckhandPatchPlank has no alive-Humanoid check (repro patched +446 HP while dead).",
-            "expected": "Require Boat Dealer proximity for free refills and Humanoid.Health > 0 to patch planks.",
-            "impact": "Unlimited mid-ocean free Timber Patch Kit refills and post-death hull patching.",
-        },
-        {
-            "severity": "MED",
-            "file_line": "roblox/src/server/BoatService.luau:905-913",
-            "repro": "Equip ArmoredRamProw (+8% hull HP, 1.35x ram), StormWeaveSails (0.72x crosswind drag), or BrassLanternTint (+25% fog sight, +45st hazard detect).",
-            "actual": "hullHpBonusPct (MaxHullHp stays 7000->7000), crosswindDragMult, fogVisibilityBonus, and hazardDetectRange are never applied; RamDamageMult is written as an attribute but never read.",
-            "expected": "Wire all 3 modular schematic statDelta fields into BoatService HP/ramming/crosswind and fog/detection logic.",
-            "impact": "Players spend 1,200-2,200 V| + 40-80 Tarots for mostly cosmetic mods (only StormWeaveSails stormSpeedBonus=0.14 functions).",
-        },
-        {
-            "severity": "MED",
-            "file_line": "roblox/src/server/SeaMapBoardService.luau:524-545,586-601",
-            "repro": "Send PinWaypoint({islandId='Sea3_12'}) from Sea 1; call setFlashpoint({x=0/0, z=100, ...}).",
-            "actual": "PinWaypoint pins Sea3_12 in Sea 1; setFlashpoint stores NaN coordinates without filtering.",
-            "expected": "Validate entry.seaId == activeSeaId in PinWaypoint and reject non-finite x/z in setFlashpoint (matching setAllyShips).",
-            "impact": "Cross-sea 3D beacons and corrupted NaN flashpoint markers.",
-        },
-        {
-            "severity": "MED",
-            "file_line": "roblox/src/server/ParallelWorkerPool.luau:185-214",
-            "repro": "Check for WorkerScript* template under ParallelWorkerPool and run ParallelWorkerPool.init(4).",
-            "actual": "0 WorkerScript templates exist in repo, so spawnedScripts == 0 and parallelActive is ALWAYS false even on live Roblox.",
-            "expected": "Author Actor WorkerScript templates or document honestly as synchronous SIMD pool.",
-            "impact": "Multi-core Parallel Luau never activates in production; runs single-threaded fallback.",
-        },
-        {
-            "severity": "LOW",
-            "file_line": "roblox/src/server/SpawnStreamGuard.luau:32-46,113-139",
-            "repro": "Spawn beneath an overhead arch/tree canopy at Y=28 above ground Y=6.5, or stall streaming >10s.",
-            "actual": "Raycast from +24Y hits canopy first and spawns player at Y=31.5; fallback safety pad destroys unconditionally after 10s.",
-            "expected": "Filter non-ground canopies or bound raycast start clearance; re-verify ground before destroying safety pad.",
-            "impact": "Players may spawn on roofs/trees or drop into water on slow mobile streaming.",
-        },
-        {
-            "severity": "LOW",
-            "file_line": "roblox/src/server/SeaDangerService.luau:670-678",
-            "repro": "Call SeaDangerService.spawnWreckageBuoy() and inspect BuoyId attribute.",
-            "actual": "BuoyId attribute is nil; NavalCargoAndScrollService falls back to name_floorX_floorZ which can collide in the same 1x1 stud cell.",
-            "expected": "Set a unique incrementing/GUID BuoyId attribute when spawning each buoy.",
-            "impact": "Rare buoy ID collisions and false ALREADY_COLLECTED rejections.",
-        },
-        {
-            "severity": "LOW",
-            "file_line": "roblox/src/client/NavalTurretHUD.luau:584-605",
-            "repro": "Inspect NavalTurretHUD fallback bindings when Roblox IAS InputContext is unavailable.",
-            "actual": "ButtonL3 cruise control is bound under IAS NavalHelmContext (Priority=2500, Sink=true), which isolates it from FlashStep, but is NOT bound in the ContextActionService fallback path.",
-            "expected": "Add ButtonL3 cruise toggle to the CAS fallback path as well.",
-            "impact": "Cruise control unavailable on runtimes falling back from IAS to CAS.",
-        },
-        {
-            "severity": "LOW",
-            "file_line": "roblox/src/shared/GerstnerWaveField.luau:223-230 & roblox/src/server/BoatService.luau:1524",
-            "repro": "Evaluate waterfall spline tangent and boat climbPitch at #16 Skyfall Trench entry.",
-            "actual": "Boat climbPitch is 68°→50° (tangent Y=0.963 / 74.4° at base), not literal 90° vertical (player TrussPart is 90°).",
-            "expected": "Align comment/spec or adjust pitch if literal 90° boat pitch is desired.",
-            "impact": "Minor spec/implementation discrepancy.",
-        },
-        {
-            "severity": "LOW",
-            "file_line": "roblox/*.project.json",
-            "repro": "Check for rojo binary in environment.",
-            "actual": "rojo binary is NOT installed anywhere on this VM — .rbxl compilation of the 5 *.project.json files could not be executed (MOCK_ONLY_LIMIT).",
-            "expected": "Run rojo build on all 5 *.project.json files in a CI/toolchain runner with rojo installed.",
-            "impact": "Rojo .rbxl packaging cannot be verified in this headless sandbox.",
-        },
-    ]
+    findings: list[dict[str, Any]] = []
+
+    def _failed(keys: list[str]) -> bool:
+        return any(not tmap.get(k, {}).get("ok", True) for k in keys)
+
+    def add_finding(cond: bool, severity: str, file_line: str, repro: str, actual: str, expected: str, impact: str) -> None:
+        if cond:
+            findings.append({
+                "severity": severity,
+                "file_line": file_line,
+                "repro": repro,
+                "actual": actual,
+                "expected": expected,
+                "impact": impact,
+            })
+
+    add_finding(
+        _failed(["wreckage_rejects_fabricated_buoy"]),
+        "FATAL",
+        "roblox/src/server/NavalCargoAndScrollService.luau",
+        "Call handleGenreAction(player, {action='CollectWreckage', buoyId='fabricated_buoy_exploit_1'})",
+        "Fabricated buoyId awarded wreckage salvage without server buoy verification.",
+        "Only award wreckage salvage via active server-issued buoy within proximity.",
+        "Infinite Verits/Tarots/Reagents salvage exploit.",
+    )
+    add_finding(
+        _failed(["cargo_broker_proximity_and_hp0_void"]),
+        "FATAL",
+        "roblox/src/server/NavalCargoAndScrollService.luau",
+        "Buy/deliver cargo without broker proximity or with hp=0.",
+        "Cargo delivery succeeded without broker proximity or with destroyed crate.",
+        "Require broker proximity and void destroyed cargo (hp <= 0).",
+        "Infinite Verit/Tarot printing without sailing.",
+    )
+    add_finding(
+        _failed(["boat_folder_unified_spawned_boats"]),
+        "HIGH",
+        "roblox/src/server/NavalCargoAndScrollService.luau",
+        "Stand unseated near BoatService-spawned boat and invoke cargo/mod action.",
+        "findPlayerBoat() failed to resolve Workspace.SpawnedBoats.",
+        "Unify on canonical Workspace.SpawnedBoats folder.",
+        "Breaks physical cargo and ship-mod attachment when unseated.",
+    )
+    add_finding(
+        _failed(["map_board_live_clock_radar"]),
+        "HIGH",
+        "roblox/src/client/StarterSeaMapBoardController.client.luau",
+        "Fire ClockSync with PhenomenaClockService snapshot.",
+        "EventRadarStrip failed to display active phenomenon/daySlot.",
+        "Align ClockSync schema between PhenomenaClockService and controller.",
+        "40-minute Event Radar fails to update.",
+    )
+    add_finding(
+        _failed(["stone_turtle_npc_standing_y"]),
+        "HIGH",
+        "roblox/src/server/WorldBuilder.luau",
+        "Build world and step updateTitanTurtleShrine.",
+        "#11 Stone Turtle NPC HRP Y below standing plaza level.",
+        "Start Catmull-Rom origin at standing HRP Y.",
+        "#11 quest shrine NPC sinks into plaza.",
+    )
+    add_finding(
+        _failed(["boat_recall_combat_lock", "boat_owner_ally_crew_auth"]),
+        "HIGH",
+        "roblox/src/server/BoatService.luau",
+        "Recall damaged ship mid-combat or operate another player's vessel.",
+        "Combat-repair recall lock or owner/ally/crew auth check failed.",
+        "Enforce 5s combat-lock and owner/ally/crew authorization.",
+        "Mid-combat hull heal bypass or vessel griefing.",
+    )
+    add_finding(
+        _failed(["target_sea2_builds_sea2_islands", "target_sea3_builds_sea3_islands"]),
+        "HIGH",
+        "roblox/src/server/WorldBuilder.luau",
+        "Set TargetSeaId=2/3 and call WorldBuilder.build().",
+        "Built First Sea islands instead of TargetSeaId islands.",
+        "Build Sea 2/3 islands from IslandCoordinateAtlas when TargetSeaId is 2 or 3.",
+        "Sea 2/3 places spawn wrong terrain.",
+    )
+    add_finding(
+        _failed(["evac_preserves_buoyancy_align"]),
+        "HIGH",
+        "roblox/src/server/PhenomenaClockService.luau",
+        "Evacuate seated player during phenomenon despawn.",
+        "BuoyancyAlign destroyed or broken on evacuated boat.",
+        "Preserve BuoyancyAlign on evac relocation.",
+        "Evacuated boats lose buoyancy orientation.",
+    )
+    add_finding(
+        _failed(["phenom_raft_dry_at_maelstrom_205", "phenomena_safe_harbor_weather"]),
+        "MED",
+        "roblox/src/shared/GerstnerWaveField.luau",
+        "Sample wave height and evac raft Y during 2.05x Maelstrom.",
+        "Evac raft submerged or Phenomenon lacks safe-harbor damping.",
+        "Keep getEvacRaftY() above peak crest and damp Phenomenon harbors.",
+        "Submerged rescue rafts or harsh safe-zone storms.",
+    )
+    add_finding(
+        _failed(["parallel_worker_pool_fallback_ok"]) or (len(worker_scripts) == 0),
+        "MED",
+        "roblox/src/server/ParallelWorkerPool.luau",
+        "Check for ParallelActorTemplate WorkerScript templates.",
+        f"worker_scripts={len(worker_scripts)}",
+        "Mount Rojo Actor WorkerScript templates for multi-core Parallel Luau.",
+        "Runs single-threaded SIMD fallback.",
+    )
+    add_finding(
+        _failed(["stream_guard_ignores_roof_canopy"]),
+        "LOW",
+        "roblox/src/server/SpawnStreamGuard.luau",
+        "Spawn beneath overhead roof canopy at Y=28.",
+        "Player spawned on overhead canopy instead of plaza ground.",
+        "Filter overhead canopies via exclusion retry loop.",
+        "Players may spawn on roofs.",
+    )
+    add_finding(
+        _failed(["wreckage_buoy_has_unique_id_attr"]),
+        "LOW",
+        "roblox/src/server/SeaDangerService.luau",
+        "Inspect BuoyId attribute on spawned wreckage buoy.",
+        "BuoyId attribute missing.",
+        "Assign unique BuoyId attribute on spawn.",
+        "Rare buoy ID collisions.",
+    )
+    rojo_found = shutil.which("rojo") or (str(Path.home() / ".rokit" / "bin" / "rojo") if (Path.home() / ".rokit" / "bin" / "rojo").is_file() else None)
+    add_finding(
+        not rojo_found,
+        "LOW",
+        "roblox/*.project.json",
+        "Check for rojo binary in PATH or ~/.rokit/bin.",
+        "rojo binary not installed in this environment.",
+        "Install rojo to compile all 5 .rbxl place binaries.",
+        "Rojo .rbxl packaging cannot run on this host.",
+    )
 
     summary = {
         "total_features": len(features),

@@ -41,9 +41,7 @@ local INACTIVE_STATE: SuppressionState = {
 
 @native
 local function toSimdVec(x: number, y: number, z: number): any
-	if vector and type(vector.create) == "function" then
-		return vector.create(x, y, z)
-	end
+	if vector and type(vector.create) == "function" then return vector.create(x, y, z) end
 	return Vector3.new(x, y, z)
 end
 
@@ -67,23 +65,13 @@ function PresenceSuppressionService.computeSuppressionForPair(
 	sourcePotencyMult: number?,
 	targetResistMult: number?
 ): (boolean, number, number, number, number)
-	if areMutualAllies then
-		return false, 0, 0, 0, 0
-	end
-	if not sourceIsRank0Enabled and not samePathway then
-		return false, 0, 0, 0, 0
-	end
+	if areMutualAllies then return false, 0, 0, 0, 0 end
+	if not sourceIsRank0Enabled and not samePathway then return false, 0, 0, 0, 0 end
 	local gap = targetRank - sourceRank
-	if gap < 1 then
-		return false, 0, 0, 0, 0
-	end
+	if gap < 1 then return false, 0, 0, 0, 0 end
 
-	local baseSpd = if gap >= 2
-		then PresenceSuppressionService.GAP2_SPEED_PENALTY
-		else PresenceSuppressionService.GAP1_SPEED_PENALTY
-	local basePosture = if gap >= 2
-		then PresenceSuppressionService.GAP2_POSTURE_REGEN_PENALTY
-		else PresenceSuppressionService.GAP1_POSTURE_REGEN_PENALTY
+	local baseSpd = if gap >= 2 then PresenceSuppressionService.GAP2_SPEED_PENALTY else PresenceSuppressionService.GAP1_SPEED_PENALTY
+	local basePosture = if gap >= 2 then PresenceSuppressionService.GAP2_POSTURE_REGEN_PENALTY else PresenceSuppressionService.GAP1_POSTURE_REGEN_PENALTY
 
 	local potMult = math.max(0.5, tonumber(sourcePotencyMult) or 1.0)
 	local resMult = math.clamp(tonumber(targetResistMult) or 1.0, 0.25, 1.5)
@@ -97,14 +85,10 @@ end
 @native
 function PresenceSuppressionService.evaluateForPlayer(player: Player, sessionsByPlayer: { [Player]: any }): SuppressionState
 	local targetSession = sessionsByPlayer[player]
-	if not targetSession or not targetSession.profile then
-		return INACTIVE_STATE
-	end
+	if not targetSession or not targetSession.profile then return INACTIVE_STATE end
 	local tChar = player.Character
 	local tHrp = tChar and tChar:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not tHrp then
-		return INACTIVE_STATE
-	end
+	if not tHrp then return INACTIVE_STATE end
 
 	local tPos = tHrp.Position
 	local tVec = toSimdVec(tPos.X, tPos.Y, tPos.Z)
@@ -141,15 +125,7 @@ function PresenceSuppressionService.evaluateForPlayer(player: Player, sessionsBy
 						local samePathway = (tPath ~= nil and tRank ~= nil and tPath == oPath)
 						if samePathway or sourceIsRank0Enabled then
 							local sourcePotencyMult = BoundRelicRegistry.getModifiers(oProfile.activeRelicId).suppressionPotencyMult
-							local active, gap, spdPen, posPen, cdPen = PresenceSuppressionService.computeSuppressionForPair(
-								oRank,
-								effectiveTargetRank,
-								samePathway,
-								false,
-								sourceIsRank0Enabled,
-								sourcePotencyMult,
-								targetResistMult
-							)
+							local active, gap, spdPen, posPen, cdPen = PresenceSuppressionService.computeSuppressionForPair(oRank, effectiveTargetRank, samePathway, false, sourceIsRank0Enabled, sourcePotencyMult, targetResistMult)
 							if active and (spdPen > bestState.speedPenalty or (spdPen == bestState.speedPenalty and gap > bestState.gap)) then
 								bestState = {
 									active = true,

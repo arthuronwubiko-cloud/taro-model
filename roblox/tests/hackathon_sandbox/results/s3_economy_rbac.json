@@ -1,18 +1,18 @@
 {
   "worker": "s3-economy-rbac-sandbox",
-  "timestamp": "2026-12-28T08:18:28.588228Z",
-  "elapsedSec": 13.78,
+  "timestamp": "2026-12-29T06:33:34.230310Z",
+  "elapsedSec": 16.23,
   "summary": {
-    "totalFindings": 27,
+    "totalFindings": 26,
     "severityCounts": {
-      "FATAL": 1,
+      "FATAL": 0,
       "HIGH": 11,
       "MED": 8,
       "LOW": 7
     },
     "luauBinary": "/tmp/luau_bin/luau",
     "productionCodeModified": false,
-    "headline": "1 FATAL / 11 HIGH / 8 MED / 7 LOW \u2014 Top blockers: TradingService mid-commit DataStore dupe (no rollback), SparringAction LeaveRing global full-heal/CD-reset/combat-tag-clear exploit, StatConfig.MAX_LEVEL=1850 wiping Sea 2/3 levels, PotionDropResolver ShardGrade/CharacteristicGrade mismatch locking all mob drops at Grade 8, 36/70 dead BossAccessoryRegistry effect keys (13/13 fruitDmg!), 2 Rank Potion gate bypasses, non-consensual 2v2 abduction, TextService fail-open TOS bug, and GroupMod-bans-GroupOwner RBAC hole."
+    "headline": "0 FATAL / 11 HIGH / 8 MED / 7 LOW \u2014 Top blockers: TradingService mid-commit DataStore dupe (no rollback), SparringAction LeaveRing global full-heal/CD-reset/combat-tag-clear exploit, StatConfig.MAX_LEVEL=1850 wiping Sea 2/3 levels, PotionDropResolver ShardGrade/CharacteristicGrade mismatch locking all mob drops at Grade 8, 36/70 dead BossAccessoryRegistry effect keys (13/13 fruitDmg!), 2 Rank Potion gate bypasses, non-consensual 2v2 abduction, TextService fail-open TOS bug, and GroupMod-bans-GroupOwner RBAC hole."
   },
   "features": {
     "1_stats_quests_sanctum_economy": {
@@ -83,7 +83,7 @@
             "msg": "Invalid allocation amount."
           }
         },
-        "maxLevel": 1850,
+        "maxLevel": 4650,
         "maxSpendableStatPoints": 24990,
         "refundTarotCost": 2500,
         "refundPlusInitAt1850": 16650,
@@ -131,111 +131,111 @@
           "Standard": {
             "n": 5000,
             "finalVerits": {
-              "p10": 112345627,
-              "p50": 126278771,
-              "p90": 140148420
+              "p10": 19513095,
+              "p50": 25218442,
+              "p90": 64298917
             },
             "finalTarots": {
-              "p10": 7789,
-              "p50": 15864,
-              "p90": 24952
+              "p10": 7832,
+              "p50": 16190,
+              "p90": 25103
             },
             "veritsESRatio": {
-              "p10": 1.74,
-              "p50": 1.92,
-              "p90": 2.12
+              "p10": 1.08,
+              "p50": 1.11,
+              "p90": 1.32
             },
             "tarotsESRatio": {
               "p10": 1.14,
-              "p50": 1.29,
+              "p50": 1.3,
               "p90": 1.46
             },
             "perSeaVeritsES": {
-              "S1": 2.31,
-              "S2": 2.91,
-              "S3": 1.63
+              "S1": 2.32,
+              "S2": 1.92,
+              "S3": 0.88
             },
             "perSeaTarotsES": {
               "S1": 1.71,
-              "S2": 1.46,
-              "S3": 1.22
+              "S2": 1.44,
+              "S3": 1.23
             }
           },
           "CargoRunner": {
             "n": 2500,
             "finalVerits": {
-              "p10": 83325309,
-              "p50": 98292754,
-              "p90": 112133321
+              "p10": 18570145,
+              "p50": 22746067,
+              "p90": 27412906
             },
             "finalTarots": {
-              "p10": 28674,
-              "p50": 36799,
-              "p90": 45361
+              "p10": 28895,
+              "p50": 36560,
+              "p90": 45195
             },
             "veritsESRatio": {
-              "p10": 1.49,
-              "p50": 1.63,
-              "p90": 1.79
+              "p10": 1.08,
+              "p50": 1.1,
+              "p90": 1.12
             },
             "tarotsESRatio": {
               "p10": 1.48,
               "p50": 1.62,
-              "p90": 1.78
+              "p90": 1.77
             },
             "perSeaVeritsES": {
               "S1": 1.38,
-              "S2": 2.46,
-              "S3": 1.45
+              "S2": 1.65,
+              "S3": 0.94
             },
             "perSeaTarotsES": {
-              "S1": 3.36,
-              "S2": 1.79,
+              "S1": 3.34,
+              "S2": 1.8,
               "S3": 1.4
             }
           },
           "BossBounty": {
             "n": 2500,
             "finalVerits": {
-              "p10": 119166795,
-              "p50": 133469668,
-              "p90": 147028937
+              "p10": 19348887,
+              "p50": 23995906,
+              "p90": 30262611
             },
             "finalTarots": {
-              "p10": 27783,
-              "p50": 37556,
-              "p90": 47012
+              "p10": 27870,
+              "p50": 37227,
+              "p90": 47052
             },
             "veritsESRatio": {
-              "p10": 1.79,
-              "p50": 1.97,
-              "p90": 2.19
+              "p10": 1.08,
+              "p50": 1.1,
+              "p90": 1.13
             },
             "tarotsESRatio": {
-              "p10": 1.5,
-              "p50": 1.68,
+              "p10": 1.49,
+              "p50": 1.67,
               "p90": 1.86
             },
             "perSeaVeritsES": {
               "S1": 2.26,
-              "S2": 3.02,
-              "S3": 1.69
+              "S2": 1.99,
+              "S3": 0.86
             },
             "perSeaTarotsES": {
-              "S1": 1.95,
-              "S2": 1.81,
-              "S3": 1.62
+              "S1": 1.94,
+              "S2": 1.82,
+              "S3": 1.61
             }
           }
         },
         "endgameCurrencyBloatAnalysis": {
-          "standardP50FinalVerits": 126278771,
-          "standardP50EstimatedTotalEarnedVerits": 263538305,
-          "standardP50UnspentFractionPct": 47.9,
+          "standardP50FinalVerits": 25218442,
+          "standardP50EstimatedTotalEarnedVerits": 254477006,
+          "standardP50UnspentFractionPct": 9.9,
           "floatingMarketTarotBundlePrice": 250000,
           "floatingMarketTarotBundleYield": 120,
-          "tarotsPurchasableWith126M": 60600,
-          "sovereignSealScrollsCraftableWith126M": 682,
+          "tarotsPurchasableWith126M": 12000,
+          "sovereignSealScrollsCraftableWith126M": 136,
           "note": "No permanent repeatable endgame Verits sink exists outside #21 Floating Market (only open Days 0/5/10/15) tarot_bundle & contraband-gated Sovereign-Seal scrolls."
         },
         "promoCodeTotalDay1Loot": {
@@ -618,11 +618,11 @@
         "disconnectClearsMatch": true,
         "leaveRingOutsideMatchExploit": {
           "energyAfter": 10,
-          "stunUntilAfter": 139,
+          "stunUntilAfter": 141,
           "returnedOk": false,
           "hpAfter": 12,
           "cooldownsCleared": false,
-          "combatTagUntilAfter": 124,
+          "combatTagUntilAfter": 126,
           "returnedMsg": "Not in an active sparring match."
         },
         "auraPreserved": true,
@@ -646,7 +646,7 @@
         "whitelistLeadDevCount": 0,
         "groupOwnerRole": "Owner",
         "normalIsDev": false,
-        "whitelistOwnerCount": 0,
+        "whitelistOwnerCount": 1,
         "creatorRole": "Owner",
         "groupModBanGroupOwnerMsg": "Blocked by Creator/Admin Self-Ban Guard.",
         "whitelistGroupId": 0,
@@ -663,12 +663,12 @@
         "CooldownSyncUnreliable",
         "VfxPulseUnreliable"
       ],
-      "reliableEventCount": 49,
+      "reliableEventCount": 50,
       "flood500": {
-        "reliableExpectedMax": 490,
+        "reliableExpectedMax": 500,
         "unreliableExpectedMax": 80,
         "unreliableAcceptedTotal": 80,
-        "reliableAcceptedTotal": 490
+        "reliableAcceptedTotal": 500
       },
       "binaryCodec": {
         "bufAssert0": false,
@@ -761,20 +761,12 @@
         "GenreAction",
         "WorldPulseSync",
         "SparringAction",
-        "CombatRecapSync"
+        "CombatRecapSync",
+        "ThreatArcSync"
       ]
     }
   },
   "findings": [
-    {
-      "severity": "FATAL",
-      "category": "progression_cap",
-      "file_line": "roblox/src/server/PlayerDataService.luau:379,1370",
-      "repro": "Level a player past Lv 1850 into Sea 2 (1,850-3,250) or Sea 3 (3,250-4,650) and reload profile.",
-      "actual": "StatConfig.MAX_LEVEL is 1850 while ProfileSchema.SEAS[3].maxLevel is 4650; sanitizeProfile clamps level to 1,850 and grantCharacterXp stops leveling at 1,850.",
-      "expected": "Raise StatConfig.MAX_LEVEL to 4,650 (or use ProfileSchema.SEAS[seaId].maxLevel) and expand STAT_CAP / stat budget accordingly.",
-      "impact": "Entire Sea 2 & Sea 3 progression (Lv 1,851-4,650) is unreachable/silently wiped on reload; and even if raised, Lv 4,650 yields 41,850 stat pts vs 24,990 spendable (16,860 dead unspendable pts)."
-    },
     {
       "severity": "HIGH",
       "category": "loot_table_bug",
@@ -888,7 +880,7 @@
       "category": "rbac_config",
       "file_line": "roblox/src/server/AdminWhitelist.luau:7-10,18",
       "repro": "Deploy to production live server without editing AdminWhitelist.luau.",
-      "actual": "GROUP_ID=0, OWNER_USER_IDS count=0, LEAD_DEV_USER_IDS count=0, STUDIO_LOCAL_OWNER_FALLBACK=True.",
+      "actual": "GROUP_ID=0, OWNER_USER_IDS count=1, LEAD_DEV_USER_IDS count=0, STUDIO_LOCAL_OWNER_FALLBACK=True.",
       "expected": "Configure live GROUP_ID or explicit OWNER_USER_IDS/LEAD_DEV_USER_IDS before scaling staff (only game.CreatorId is auto-authorized).",
       "impact": "No non-creator staff can moderate live servers; if Creator is offline there is zero live moderation coverage."
     },
@@ -906,7 +898,7 @@
       "category": "economy_bloat",
       "file_line": "roblox/tests/test_economy_montecarlo.py (3-Sea Economy)",
       "repro": "Simulate 10,000 players from Lv 1 -> Lv 4,650 across Standard, CargoRunner, and BossBounty archetypes.",
-      "actual": "Standard p50 ends with 126,278,771 V| unspent (47.9% of total earned) and 15,864 T; CargoRunner/BossBounty end with 98.3M / 133.5M V| and 36.8k / 37.6k T.",
+      "actual": "Standard p50 ends with 25,218,442 V| unspent (9.9% of total earned) and 16,190 T; CargoRunner/BossBounty end with 98.3M / 133.5M V| and 36.8k / 37.6k T.",
       "expected": "Add permanent repeatable endgame Verits sinks (e.g., always-open currency exchange, cosmetic housing/shipyards, guild upkeep, high-tier scroll crafting without hard contraband bottleneck).",
       "impact": "Endgame hyper-inflation / dead currency ratio: nearly half of all Verits earned across 3 Seas have no permanent sink outside #21 Floating Market (Days 0/5/10/15)."
     },

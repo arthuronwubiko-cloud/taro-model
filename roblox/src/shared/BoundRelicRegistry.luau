@@ -341,15 +341,11 @@ for _, def in ipairs(LIST) do
 		BoundRelicRegistry.BY_BOSS_ISLAND[def.bossIslandIndex] = bucket
 	end
 	table.insert(bucket, def)
-	if def.sourceType == "BossOrMarket" then
-		table.insert(BoundRelicRegistry.BAZAAR_IDS, def.id)
-	end
+	if def.sourceType == "BossOrMarket" then table.insert(BoundRelicRegistry.BAZAAR_IDS, def.id) end
 end
 
 function BoundRelicRegistry.get(id: string?): BoundRelicDef?
-	if typeof(id) ~= "string" then
-		return nil
-	end
+	if typeof(id) ~= "string" then return nil end
 	return BoundRelicRegistry.BY_ID[id]
 end
 
@@ -358,8 +354,6 @@ function BoundRelicRegistry.getModifiers(id: string?): RelicModifiers
 	return if def then def.mods else ZERO_MODS
 end
 
-function BoundRelicRegistry.getForBossIsland(islandIndex: number): { BoundRelicDef }
-	return BoundRelicRegistry.BY_BOSS_ISLAND[islandIndex] or {}
-end
+function BoundRelicRegistry.getForBossIsland(islandIndex: number): { BoundRelicDef } return BoundRelicRegistry.BY_BOSS_ISLAND[islandIndex] or {} end
 
 return BoundRelicRegistry

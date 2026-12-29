@@ -21,6 +21,7 @@ export type FeintState = {
 	lastKey: string,
 	m1StartupAt: number,
 	count: number,
+	lastCastSeqId: number?,
 }
 
 export type FeintResult = {
@@ -29,6 +30,7 @@ export type FeintResult = {
 	feintActiveUntil: number?,
 	cooldownUntil: number?,
 	inputKey: string?,
+	energyCost: number?,
 	feintState: FeintState?,
 }
 
@@ -37,6 +39,7 @@ export type AerialState = {
 	launchedByUserId: number,
 	startedAt: number,
 	slammed: boolean,
+	uptiltLatched: boolean?,
 }
 
 export type AerialResult = {
@@ -103,12 +106,14 @@ local MeleeDepthService = {}
 MeleeDepthService.FEINT_WINDOW_SEC = 0.16
 MeleeDepthService.FEINT_COOLDOWN_SEC = 2.0
 MeleeDepthService.FEINT_ACTIVE_DURATION_SEC = 0.22
+MeleeDepthService.FEINT_ENERGY_COST = 8
 
 MeleeDepthService.AERIAL_LAUNCH_STEP = 3
 MeleeDepthService.AERIAL_WINDOW_SEC = 1.25
 MeleeDepthService.AERIAL_LAUNCH_VELOCITY = 54
 MeleeDepthService.AIR_SLAM_VELOCITY = -68
 MeleeDepthService.AIR_SLAM_STUN_SEC = 0.65
+MeleeDepthService.AIR_SLAM_MAX_STUDS = 120.0
 
 MeleeDepthService.HEAVY_CLASH_WINDOW_SEC = 0.090
 MeleeDepthService.HEAVY_CLASH_PUSHBACK = 34
@@ -153,16 +158,12 @@ local boundPlayers: { [number]: boolean } = {}
 local cachedHook: any = nil
 
 local function getCooldownService(): any
-	if depsCooldownService then
-		return depsCooldownService
-	end
+	if depsCooldownService then return depsCooldownService end
 	if script and script.Parent then
 		local mod = script.Parent:FindFirstChild("AbilityCooldownService")
 		if mod then
 			local ok, loaded = pcall(require, mod)
-			if ok then
-				depsCooldownService = loaded
-			end
+			if ok then depsCooldownService = loaded end
 		end
 	end
 	return depsCooldownService
@@ -170,40 +171,24 @@ end
 
 local function releaseLocks(userId: number)
 	local cdSvc = getCooldownService()
-	if cdSvc and type(cdSvc.releaseInUseLock) == "function" then
-		pcall(cdSvc.releaseInUseLock, userId, nil)
-	end
+	if cdSvc and type(cdSvc.releaseInUseLock) == "function" then pcall(cdSvc.releaseInUseLock, userId, nil) end
 end
 
-function MeleeDepthService.setAbilityCooldownService(svc: any)
-	depsCooldownService = svc
-end
+function MeleeDepthService.setAbilityCooldownService(svc: any) depsCooldownService = svc end
 
 local function getNow(): number
-	local ok, t = pcall(function(): number
-		return Workspace:GetServerTimeNow()
-	end)
-	if ok and type(t) == "number" then
-		return t
-	end
+	local ok, t = pcall(function(): number return Workspace:GetServerTimeNow() end)
+	if ok and type(t) == "number" then return t end
 	return os.clock()
 end
 
-local function isFiniteNumber(v: any): boolean
-	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
+local function isFiniteNumber(v: any): boolean return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
 local function clampText(raw: any, fallback: string, maxLen: number): string
-	if type(raw) ~= "string" then
-		return fallback
-	end
+	if type(raw) ~= "string" then return fallback end
 	local trimmed = string.match(raw, "^%s*(.-)%s*$") or ""
-	if trimmed == "" then
-		return fallback
-	end
-	if #trimmed > maxLen then
-		return string.sub(trimmed, 1, maxLen)
-	end
+	if trimmed == "" then return fallback end
+	if #trimmed > maxLen then return string.sub(trimmed, 1, maxLen) end
 	return trimmed
 end
 
@@ -236,130 +221,104 @@ end
 
 local function emitFeedback(eventKind: string, payload: { [string]: any })
 	local cb = feedbackCallback
-	if cb then
-		pcall(cb, eventKind, payload)
-	end
-	local ok, ev = pcall(function()
-		return Remotes.getEvent("CombatFeedback")
-	end)
-	if not ok or not ev then
-		return
-	end
+	if cb then pcall(cb, eventKind, payload) end
+	local ok, ev = pcall(function() return Remotes.getEvent("CombatFeedback") end)
+	if not ok or not ev then return end
 	local targetUserId = payload.userId
 	if type(targetUserId) == "number" then
-		local okPlr, plr = pcall(function()
-			return Players:GetPlayerByUserId(targetUserId)
-		end)
-		if okPlr and plr then
-			pcall(function()
-				ev:FireClient(plr, payload)
-			end)
-		end
+		local okPlr, plr = pcall(function() return Players:GetPlayerByUserId(targetUserId) end)
+		if okPlr and plr then pcall(function() ev:FireClient(plr, payload) end) end
 	end
 end
 
 local function applyVerticalImpulse(targetUserId: number, vy: number)
-	local okPlr, plr = pcall(function()
-		return Players:GetPlayerByUserId(targetUserId)
-	end)
-	if not okPlr or not plr or not plr.Character then
-		return
-	end
+	local okPlr, plr = pcall(function() return Players:GetPlayerByUserId(targetUserId) end)
+	if not okPlr or not plr or not plr.Character then return end
 	local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-	if hrp and hrp:IsA("BasePart") then
-		pcall(function()
-			local cur = hrp.AssemblyLinearVelocity
-			hrp.AssemblyLinearVelocity = Vector3.new(cur.X, vy, cur.Z)
-		end)
-	end
+	if hrp and hrp:IsA("BasePart") then pcall(function()
+		local cur = hrp.AssemblyLinearVelocity
+		hrp.AssemblyLinearVelocity = Vector3.new(cur.X, vy, cur.Z)
+	end) end
 end
 
 local function resolveCounterTip(sourceLabel: string, explicitTip: string?): string
 	if type(explicitTip) == "string" then
 		local cleaned = clampText(explicitTip, "", 120)
-		if cleaned ~= "" then
-			return cleaned
-		end
+		if cleaned ~= "" then return cleaned end
 	end
 	local lower = string.lower(sourceLabel)
-	if string.find(lower, "parry", 1, true) or string.find(lower, "reflect", 1, true) then
-		return "Feint early M1 (R/Q <= 0.16s) to bait out their R-Parry."
-	end
-	if string.find(lower, "guard", 1, true) or string.find(lower, "heavy", 1, true)
-		or string.find(lower, "slam", 1, true) or string.find(lower, "power bomb", 1, true)
-		or string.find(lower, "finisher", 1, true) then
+	if string.find(lower, "parry", 1, true) or string.find(lower, "reflect", 1, true) then return "Feint early M1 (R/Q <= 0.16s) to bait out their R-Parry." end
+	if string.find(lower, "guard", 1, true) or string.find(lower, "heavy", 1, true) or string.find(lower, "slam", 1, true) or string.find(lower, "power bomb", 1, true) or string.find(lower, "finisher", 1, true) then
 		return "R-Parry the heavy windup or Q-Dodge through the slam."
 	end
-	if string.find(lower, "projectile", 1, true) or string.find(lower, "beam", 1, true)
-		or string.find(lower, "gun", 1, true) or string.find(lower, "shot", 1, true) then
-		return "Time Q-Dodge i-frames or spend K-Foresight before impact."
-	end
-	if string.find(lower, "aerial", 1, true) or string.find(lower, "uptilt", 1, true) then
-		return "Save Q-Dodge for M1 hit 3 to avoid the aerial launch."
-	end
-	if string.find(lower, "m1", 1, true) or string.find(lower, "slash", 1, true)
-		or string.find(lower, "combo", 1, true) or string.find(lower, "melee", 1, true)
-		or string.find(lower, "claw", 1, true) or string.find(lower, "spear", 1, true)
-		or string.find(lower, "gauntlet", 1, true) then
+	if string.find(lower, "projectile", 1, true) or string.find(lower, "beam", 1, true) or string.find(lower, "gun", 1, true) or string.find(lower, "shot", 1, true) then return "Time Q-Dodge i-frames or spend K-Foresight before impact." end
+	if string.find(lower, "aerial", 1, true) or string.find(lower, "uptilt", 1, true) then return "Save Q-Dodge for M1 hit 3 to avoid the aerial launch." end
+	if
+		string.find(lower, "m1", 1, true)
+		or string.find(lower, "slash", 1, true)
+		or string.find(lower, "combo", 1, true)
+		or string.find(lower, "melee", 1, true)
+		or string.find(lower, "claw", 1, true)
+		or string.find(lower, "spear", 1, true)
+		or string.find(lower, "gauntlet", 1, true)
+	then
 		return "Tap R-Parry (0.28s) on hit 3 or Q-Dodge out of hitstun."
 	end
 	return "Mix R-Parry (0.28s), K-Foresight, and M1 feints (R/Q)."
 end
 
-function MeleeDepthService.setFeedbackCallback(cb: ((eventKind: string, payload: { [string]: any }) -> ())?)
-	feedbackCallback = cb
-end
+function MeleeDepthService.setFeedbackCallback(cb: ((eventKind: string, payload: { [string]: any }) -> ())?) feedbackCallback = cb end
 
 -- ============================================================
 -- 1. M1 FEINTS (R / Q during early M1 startup <= 0.16s, 2.0s CD)
 -- ============================================================
 
 function MeleeDepthService.recordM1Startup(userId: number, now: number?)
-	if type(userId) ~= "number" then
-		return
-	end
-	local t = if isFiniteNumber(now) then (now :: number) else getNow()
+	if type(userId) ~= "number" then return end
+	local t = if isFiniteNumber(now) then now :: number else getNow()
 	local st = getOrCreateFeintState(userId)
 	st.m1StartupAt = t
 end
 
-function MeleeDepthService.tryFeint(userId: number, startupElapsedSec: number, now: number?, inputKey: string?): FeintResult
-	if type(userId) ~= "number" then
-		return { ok = false, reason = "InvalidUserId" }
-	end
-	if not isFiniteNumber(startupElapsedSec) or startupElapsedSec < 0 then
-		return { ok = false, reason = "InvalidStartupElapsed" }
-	end
+local function stripHyperArmorBeforeRelease(userId: number)
+	pcall(function()
+		local plr = Players:GetPlayerByUserId(userId)
+		if plr then
+			plr:SetAttribute("HyperArmor", false)
+			if plr.Character then plr.Character:SetAttribute("HyperArmor", false) end
+		end
+	end)
+end
+
+function MeleeDepthService.tryFeint(userId: number, startupElapsedSec: number, now: number?, inputKey: string?, castSeqId: number?): FeintResult
+	if type(userId) ~= "number" then return { ok = false, reason = "InvalidUserId" } end
+	if not isFiniteNumber(startupElapsedSec) or startupElapsedSec < 0 then return { ok = false, reason = "InvalidStartupElapsed" } end
 	local resolvedKey = "R"
 	if inputKey ~= nil then
-		if type(inputKey) ~= "string" then
-			return { ok = false, reason = "InvalidFeintKey" }
-		end
+		if type(inputKey) ~= "string" then return { ok = false, reason = "InvalidFeintKey" } end
 		local upper = string.upper(inputKey)
-		if not VALID_FEINT_KEYS[upper] then
-			return { ok = false, reason = "InvalidFeintKey" }
-		end
+		if not VALID_FEINT_KEYS[upper] then return { ok = false, reason = "InvalidFeintKey" } end
 		resolvedKey = upper
 	end
-	if startupElapsedSec > MeleeDepthService.FEINT_WINDOW_SEC + FLOAT_EPSILON then
-		return { ok = false, reason = "PastFeintWindow" }
-	end
+	if startupElapsedSec > MeleeDepthService.FEINT_WINDOW_SEC + FLOAT_EPSILON then return { ok = false, reason = "PastFeintWindow" } end
 
-	local t = if isFiniteNumber(now) then (now :: number) else getNow()
+	local t = if isFiniteNumber(now) then now :: number else getNow()
 	local st = getOrCreateFeintState(userId)
-	if t < st.cooldownUntil then
-		return {
-			ok = false,
-			reason = "FeintOnCooldown",
-			cooldownUntil = st.cooldownUntil,
-		}
-	end
+	if castSeqId ~= nil and st.lastCastSeqId == castSeqId then return { ok = false, reason = "DuplicateCastSeqId" } end
+	if t < st.cooldownUntil then return {
+		ok = false,
+		reason = "FeintOnCooldown",
+		cooldownUntil = st.cooldownUntil,
+	} end
 
 	st.activeUntil = t + MeleeDepthService.FEINT_ACTIVE_DURATION_SEC
 	st.cooldownUntil = t + MeleeDepthService.FEINT_COOLDOWN_SEC
 	st.lastFeintAt = t
 	st.lastKey = resolvedKey
 	st.count += 1
+	st.lastCastSeqId = castSeqId
+	-- Always strip hyperarmor BEFORE releasing InUseLock
+	stripHyperArmorBeforeRelease(userId)
 	releaseLocks(userId)
 
 	local snapshot = copyFeintState(st)
@@ -367,6 +326,8 @@ function MeleeDepthService.tryFeint(userId: number, startupElapsedSec: number, n
 		kind = "MeleeFeint",
 		userId = userId,
 		inputKey = resolvedKey,
+		castSeqId = castSeqId,
+		energyCost = MeleeDepthService.FEINT_ENERGY_COST,
 		activeUntil = st.activeUntil,
 		cooldownUntil = st.cooldownUntil,
 		color = MATTE_FEINT_COLOR,
@@ -377,16 +338,15 @@ function MeleeDepthService.tryFeint(userId: number, startupElapsedSec: number, n
 		feintActiveUntil = st.activeUntil,
 		cooldownUntil = st.cooldownUntil,
 		inputKey = resolvedKey,
+		energyCost = MeleeDepthService.FEINT_ENERGY_COST,
 		feintState = snapshot,
 	}
 end
 
 function MeleeDepthService.getFeintState(userId: number, now: number?): (boolean, FeintState?)
 	local st = feintStates[userId]
-	if not st then
-		return false, nil
-	end
-	local t = if isFiniteNumber(now) then (now :: number) else getNow()
+	if not st then return false, nil end
+	local t = if isFiniteNumber(now) then now :: number else getNow()
 	local isActive = t <= st.activeUntil
 	return isActive, copyFeintState(st)
 end
@@ -395,33 +355,22 @@ end
 -- 2. AERIAL LAUNCHER ("UPTILT") & AIR-SLAM
 -- ============================================================
 
-function MeleeDepthService.tryAerialLaunch(
-	userId: number,
-	m1Step: number,
-	holdingJump: boolean,
-	targetId: number,
-	now: number?
-): AerialResult
-	if type(userId) ~= "number" or type(targetId) ~= "number" then
-		return { ok = false, reason = "InvalidUserId" }
-	end
-	if userId == targetId then
-		return { ok = false, reason = "InvalidTarget" }
-	end
-	if holdingJump ~= true then
-		return { ok = false, reason = "JumpNotHeld" }
-	end
-	if m1Step ~= MeleeDepthService.AERIAL_LAUNCH_STEP then
-		return { ok = false, reason = "NotUptiltStep" }
-	end
+function MeleeDepthService.tryAerialLaunch(userId: number, m1Step: number, holdingJump: boolean, targetId: number, now: number?): AerialResult
+	if type(userId) ~= "number" or type(targetId) ~= "number" then return { ok = false, reason = "InvalidUserId" } end
+	if userId == targetId then return { ok = false, reason = "InvalidTarget" } end
+	if holdingJump ~= true then return { ok = false, reason = "JumpNotHeld" } end
+	if m1Step ~= MeleeDepthService.AERIAL_LAUNCH_STEP then return { ok = false, reason = "NotUptiltStep" } end
 
-	local t = if isFiniteNumber(now) then (now :: number) else getNow()
+	local t = if isFiniteNumber(now) then now :: number else getNow()
+	local existing = aerialStates[targetId]
+	if existing and existing.uptiltLatched == true and t <= existing.activeUntil then return { ok = false, reason = "AlreadyUptilted" } end
 	local windowUntil = t + MeleeDepthService.AERIAL_WINDOW_SEC
 	aerialStates[targetId] = {
 		activeUntil = windowUntil,
 		launchedByUserId = userId,
 		startedAt = t,
 		slammed = false,
+		uptiltLatched = true,
 	}
 
 	applyVerticalImpulse(targetId, MeleeDepthService.AERIAL_LAUNCH_VELOCITY)
@@ -445,40 +394,43 @@ end
 
 function MeleeDepthService.isInAerialWindow(targetId: number, now: number?): boolean
 	local st = aerialStates[targetId]
-	if not st or st.slammed then
-		return false
-	end
-	local t = if isFiniteNumber(now) then (now :: number) else getNow()
+	if not st or st.slammed then return false end
+	local t = if isFiniteNumber(now) then now :: number else getNow()
 	return t <= st.activeUntil
 end
 
-function MeleeDepthService.tryAirSlam(
-	userId: number,
-	m1Step: number,
-	targetId: number,
-	now: number?,
-	isAirborne: boolean?
-): AerialResult
-	if type(userId) ~= "number" or type(targetId) ~= "number" then
-		return { ok = false, reason = "InvalidUserId" }
-	end
+function MeleeDepthService.tryAirSlam(userId: number, m1Step: number, targetId: number, now: number?, isAirborne: boolean?): AerialResult
+	if type(userId) ~= "number" or type(targetId) ~= "number" then return { ok = false, reason = "InvalidUserId" } end
 	local st = aerialStates[targetId]
-	local t = if isFiniteNumber(now) then (now :: number) else getNow()
-	if not st or st.slammed or t > st.activeUntil then
-		return { ok = false, reason = "NotInAerialWindow" }
-	end
+	local t = if isFiniteNumber(now) then now :: number else getNow()
+	if not st or st.slammed or t > st.activeUntil then return { ok = false, reason = "NotInAerialWindow" } end
 	local isFinisher = m1Step >= CombatConfig.POWER_BOMB_STEP or m1Step >= 4
-	if not isFinisher and isAirborne ~= true then
-		return { ok = false, reason = "NotFinisherStep" }
-	end
+	if not isFinisher and isAirborne ~= true then return { ok = false, reason = "NotFinisherStep" } end
 
 	st.slammed = true
 	st.activeUntil = 0
+	st.uptiltLatched = false
+
+	-- <= 120-stud Spherecast clamp to avoid tunneling below decks on Air-Slam
+	local okPlr, targetPlr = pcall(function() return Players:GetPlayerByUserId(targetId) end)
+	if okPlr and targetPlr and targetPlr.Character then
+		local tHrp = targetPlr.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if tHrp then
+			local rp = RaycastParams.new()
+			rp.FilterType = Enum.RaycastFilterType.Exclude
+			rp.FilterDescendantsInstances = { targetPlr.Character }
+			pcall(function()
+				local hit = (Workspace :: any):Spherecast(tHrp.Position, 1.8, Vector3.new(0, -MeleeDepthService.AIR_SLAM_MAX_STUDS, 0), rp)
+				if hit and hit.Position then
+					local clampedY = math.max(hit.Position.Y + 2.5, tHrp.Position.Y - MeleeDepthService.AIR_SLAM_MAX_STUDS)
+					if tHrp.Position.Y - clampedY > 0 then tHrp.CFrame = CFrame.new(tHrp.Position.X, math.min(tHrp.Position.Y, clampedY + 6.0), tHrp.Position.Z) end
+				end
+			end)
+		end
+	end
 
 	local isPowerBombSlam = m1Step >= CombatConfig.POWER_BOMB_STEP
-	local slamStunSec = if isPowerBombSlam
-		then math.max(MeleeDepthService.AIR_SLAM_STUN_SEC, CombatConfig.BUFFERED_STUN_SEC)
-		else MeleeDepthService.AIR_SLAM_STUN_SEC
+	local slamStunSec = if isPowerBombSlam then math.max(MeleeDepthService.AIR_SLAM_STUN_SEC, CombatConfig.BUFFERED_STUN_SEC) else MeleeDepthService.AIR_SLAM_STUN_SEC
 
 	applyVerticalImpulse(targetId, MeleeDepthService.AIR_SLAM_VELOCITY)
 	emitFeedback("AirSlam", {
@@ -504,20 +456,11 @@ end
 -- 3. 90ms SIMULTANEOUS HEAVY BLADE CLASH
 -- ============================================================
 
-function MeleeDepthService.recordHeavyAttack(
-	userId: number,
-	weaponCategory: string?,
-	now: number?,
-	position: Vector3?
-)
-	if type(userId) ~= "number" then
-		return
-	end
+function MeleeDepthService.recordHeavyAttack(userId: number, weaponCategory: string?, now: number?, position: Vector3?)
+	if type(userId) ~= "number" then return end
 	local category = clampText(weaponCategory, "Heavy", 24)
-	if not HEAVY_CATEGORIES[category] then
-		return
-	end
-	local t = if isFiniteNumber(now) then (now :: number) else getNow()
+	if not HEAVY_CATEGORIES[category] then return end
+	local t = if isFiniteNumber(now) then now :: number else getNow()
 	recentHeavySwings[userId] = {
 		userId = userId,
 		weaponCategory = category,
@@ -528,35 +471,23 @@ function MeleeDepthService.recordHeavyAttack(
 end
 
 function MeleeDepthService.checkClash(attackerId: number, defenderId: number, now: number?): ClashResult
-	if type(attackerId) ~= "number" or type(defenderId) ~= "number" or attackerId == defenderId then
-		return { clashed = false, reason = "InvalidPair" }
-	end
+	if type(attackerId) ~= "number" or type(defenderId) ~= "number" or attackerId == defenderId then return { clashed = false, reason = "InvalidPair" } end
 	local aRec = recentHeavySwings[attackerId]
 	local dRec = recentHeavySwings[defenderId]
-	if not aRec or not dRec then
-		return { clashed = false, reason = "MissingHeavySwing" }
-	end
-	if aRec.clashed or dRec.clashed then
-		return { clashed = false, reason = "AlreadyClashed" }
-	end
+	if not aRec or not dRec then return { clashed = false, reason = "MissingHeavySwing" } end
+	if aRec.clashed or dRec.clashed then return { clashed = false, reason = "AlreadyClashed" } end
 
-	local t = if isFiniteNumber(now) then (now :: number) else getNow()
+	local t = if isFiniteNumber(now) then now :: number else getNow()
 	local maxAge = MeleeDepthService.HEAVY_CLASH_WINDOW_SEC + MeleeDepthService.HEAVY_CLASH_STALE_GRACE_SEC
-	if math.abs(t - aRec.timestamp) > maxAge or math.abs(t - dRec.timestamp) > maxAge then
-		return { clashed = false, reason = "SwingExpired" }
-	end
+	if math.abs(t - aRec.timestamp) > maxAge or math.abs(t - dRec.timestamp) > maxAge then return { clashed = false, reason = "SwingExpired" } end
 
 	local delta = math.abs(aRec.timestamp - dRec.timestamp)
-	if delta > MeleeDepthService.HEAVY_CLASH_WINDOW_SEC + FLOAT_EPSILON then
-		return { clashed = false, reason = "OutsideClashWindow", deltaSec = delta }
-	end
+	if delta > MeleeDepthService.HEAVY_CLASH_WINDOW_SEC + FLOAT_EPSILON then return { clashed = false, reason = "OutsideClashWindow", deltaSec = delta } end
 
 	local sparkPos: Vector3? = nil
 	if aRec.position and dRec.position then
 		local dist = (aRec.position - dRec.position).Magnitude
-		if dist > MeleeDepthService.HEAVY_CLASH_MAX_DIST then
-			return { clashed = false, reason = "OutOfRange", deltaSec = delta }
-		end
+		if dist > MeleeDepthService.HEAVY_CLASH_MAX_DIST then return { clashed = false, reason = "OutOfRange", deltaSec = delta } end
 		sparkPos = (aRec.position + dRec.position) * 0.5
 	else
 		sparkPos = aRec.position or dRec.position
@@ -595,21 +526,10 @@ end
 -- 4. POST-DEATH COMBAT BREAKDOWN TRACKER
 -- ============================================================
 
-function MeleeDepthService.recordDamageEvent(
-	victimUserId: number,
-	attackerName: string,
-	sourceLabel: string,
-	amount: number,
-	counterTip: string?,
-	now: number?
-)
-	if type(victimUserId) ~= "number" then
-		return
-	end
-	if not isFiniteNumber(amount) or amount <= 0 then
-		return
-	end
-	local t = if isFiniteNumber(now) then (now :: number) else getNow()
+function MeleeDepthService.recordDamageEvent(victimUserId: number, attackerName: string, sourceLabel: string, amount: number, counterTip: string?, now: number?)
+	if type(victimUserId) ~= "number" then return end
+	if not isFiniteNumber(amount) or amount <= 0 then return end
+	local t = if isFiniteNumber(now) then now :: number else getNow()
 	local history = damageHistories[victimUserId]
 	if not history then
 		history = {}
@@ -631,10 +551,8 @@ end
 
 function MeleeDepthService.buildDeathRecap(victimUserId: number, now: number?): DeathRecap?
 	local history = damageHistories[victimUserId]
-	if not history or #history == 0 then
-		return nil
-	end
-	local t = if isFiniteNumber(now) then (now :: number) else getNow()
+	if not history or #history == 0 then return nil end
+	local t = if isFiniteNumber(now) then now :: number else getNow()
 
 	local bucketMap: { [string]: { attackerName: string, sourceLabel: string, damage: number, hits: number, explicitTip: string? } } = {}
 	local bucketList: { { attackerName: string, sourceLabel: string, damage: number, hits: number, explicitTip: string? } } = {}
@@ -671,17 +589,11 @@ function MeleeDepthService.buildDeathRecap(victimUserId: number, now: number?): 
 		end
 	end
 
-	if totalDamage <= 0 or #bucketList == 0 then
-		return nil
-	end
+	if totalDamage <= 0 or #bucketList == 0 then return nil end
 
 	table.sort(bucketList, function(a, b)
-		if a.damage ~= b.damage then
-			return a.damage > b.damage
-		end
-		if a.hits ~= b.hits then
-			return a.hits > b.hits
-		end
+		if a.damage ~= b.damage then return a.damage > b.damage end
+		if a.hits ~= b.hits then return a.hits > b.hits end
 		return a.sourceLabel < b.sourceLabel
 	end)
 
@@ -714,16 +626,12 @@ function MeleeDepthService.buildDeathRecap(victimUserId: number, now: number?): 
 end
 
 function MeleeDepthService.sendDeathRecap(victimPlayer: any, now: number?): DeathRecap?
-	if not victimPlayer or type(victimPlayer.UserId) ~= "number" then
-		return nil
-	end
+	if not victimPlayer or type(victimPlayer.UserId) ~= "number" then return nil end
 	local userId = victimPlayer.UserId
 	local recap = MeleeDepthService.buildDeathRecap(userId, now)
 	-- Always clear damage history on death/dispatch so stale hits never bleed into the next life
 	damageHistories[userId] = nil
-	if not recap then
-		return nil
-	end
+	if not recap then return nil end
 	pcall(function()
 		local ev = Remotes.getEvent("CombatRecapSync")
 		ev:FireClient(victimPlayer, recap)
@@ -744,10 +652,8 @@ end
 -- ============================================================
 
 local function onMeleeEvent(event: string, attacker: Player, ctx: { [string]: any })
-	if not attacker or type(attacker.UserId) ~= "number" then
-		return
-	end
-	local now = if isFiniteNumber(ctx.now) then (ctx.now :: number) else getNow()
+	if not attacker or type(attacker.UserId) ~= "number" then return end
+	local now = if isFiniteNumber(ctx.now) then ctx.now :: number else getNow()
 	if event == "MeleeSwing" then
 		MeleeDepthService.recordM1Startup(attacker.UserId, now)
 		if ctx.isPowerBomb == true or ctx.comboStep == CombatConfig.POWER_BOMB_STEP or ctx.isHeavy == true then
@@ -770,9 +676,7 @@ local function onMeleeEvent(event: string, attacker: Player, ctx: { [string]: an
 				MeleeDepthService.tryAirSlam(attacker.UserId, step, targetId, now, ctx.isAirborne == true)
 			end
 			if type(ctx.dmg) == "number" and ctx.dmg > 0 then
-				local label = if ctx.isPowerBomb == true
-					then "Power Bomb"
-					else ("M1 Combo #" .. tostring(step))
+				local label = if ctx.isPowerBomb == true then "Power Bomb" else ("M1 Combo #" .. tostring(step))
 				MeleeDepthService.recordDamageEvent(targetId, attacker.Name or "Challenger", label, ctx.dmg, nil, now)
 			end
 		end
@@ -780,39 +684,17 @@ local function onMeleeEvent(event: string, attacker: Player, ctx: { [string]: an
 		local reflectedAttacker = ctx.attacker
 		local reflectDmg = ctx.reflectDmg
 		if reflectedAttacker and type(reflectedAttacker.UserId) == "number" and type(reflectDmg) == "number" and reflectDmg > 0 then
-			MeleeDepthService.recordDamageEvent(
-				reflectedAttacker.UserId,
-				attacker.Name or "Duelist",
-				"Parry Reflect",
-				reflectDmg,
-				"Feint early M1 (R/Q <= 0.16s) to bait out their R-Parry.",
-				now
-			)
+			MeleeDepthService.recordDamageEvent(reflectedAttacker.UserId, attacker.Name or "Duelist", "Parry Reflect", reflectDmg, "Feint early M1 (R/Q <= 0.16s) to bait out their R-Parry.", now)
 		end
 	elseif event == "GuardBreak" then
-		local targetId: number? = if type(ctx.targetId) == "number"
-			then ctx.targetId
-			elseif ctx.target and type(ctx.target.UserId) == "number"
-				then ctx.target.UserId
-				else nil
-		if targetId then
-			MeleeDepthService.recordDamageEvent(
-				targetId,
-				attacker.Name or "Duelist",
-				"Guard Break",
-				1,
-				"Avoid holding block against heavy windups; R-Parry or Q-Dodge.",
-				now
-			)
-		end
+		local targetId: number? = if type(ctx.targetId) == "number" then ctx.targetId elseif ctx.target and type(ctx.target.UserId) == "number" then ctx.target.UserId else nil
+		if targetId then MeleeDepthService.recordDamageEvent(targetId, attacker.Name or "Duelist", "Guard Break", 1, "Avoid holding block against heavy windups; R-Parry or Q-Dodge.", now) end
 	end
 end
 
 -- Returns a callable table compatible with CombatService.registerMeleeHook(hook)
 function MeleeDepthService.getHook(): any
-	if cachedHook then
-		return cachedHook
-	end
+	if cachedHook then return cachedHook end
 	local hookTable = {
 		onMeleeEvent = onMeleeEvent,
 		tryFeint = MeleeDepthService.tryFeint,
@@ -826,53 +708,35 @@ function MeleeDepthService.getHook(): any
 		clearPlayer = MeleeDepthService.clearPlayer,
 	}
 	setmetatable(hookTable, {
-		__call = function(_self: any, event: string, attacker: Player, ctx: { [string]: any })
-			onMeleeEvent(event, attacker, ctx)
-		end,
+		__call = function(_self: any, event: string, attacker: Player, ctx: { [string]: any }) onMeleeEvent(event, attacker, ctx) end,
 	})
 	cachedHook = hookTable
 	return hookTable
 end
 
 function MeleeDepthService.bindPlayerLifecycle(player: Player)
-	if not player or type(player.UserId) ~= "number" then
-		return
-	end
+	if not player or type(player.UserId) ~= "number" then return end
 	local userId = player.UserId
-	if boundPlayers[userId] then
-		return
-	end
+	if boundPlayers[userId] then return end
 	boundPlayers[userId] = true
 
 	local function hookCharacter(char: Model)
 		-- Guaranteed fresh state on respawn
 		MeleeDepthService.clearPlayer(userId)
 		local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
-		if hum and hum:IsA("Humanoid") then
-			hum.Died:Connect(function()
-				MeleeDepthService.sendDeathRecap(player)
-			end)
-		end
+		if hum and hum:IsA("Humanoid") then hum.Died:Connect(function() MeleeDepthService.sendDeathRecap(player) end) end
 	end
 
 	player.CharacterAdded:Connect(hookCharacter)
-	if player.Character then
-		task.spawn(hookCharacter, player.Character)
-	end
+	if player.Character then task.spawn(hookCharacter, player.Character) end
 end
 
 function MeleeDepthService.init(deps: any?)
-	if deps and (deps.abilityCooldownService or deps.AbilityCooldownService) then
-		depsCooldownService = deps.abilityCooldownService or deps.AbilityCooldownService
-	end
-	if initialized then
-		return
-	end
+	if deps and (deps.abilityCooldownService or deps.AbilityCooldownService) then depsCooldownService = deps.abilityCooldownService or deps.AbilityCooldownService end
+	if initialized then return end
 	initialized = true
 
-	Players.PlayerAdded:Connect(function(player: Player)
-		MeleeDepthService.bindPlayerLifecycle(player)
-	end)
+	Players.PlayerAdded:Connect(function(player: Player) MeleeDepthService.bindPlayerLifecycle(player) end)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		boundPlayers[player.UserId] = nil
 		MeleeDepthService.clearPlayer(player.UserId)

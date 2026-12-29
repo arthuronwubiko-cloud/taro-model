@@ -36,6 +36,7 @@ MODULE_MAP = {
     "SpiritHerbTypes": SRC_SHARED / "Herbs" / "SpiritHerbTypes.luau",
     "Herbs_Common_Uncommon": SRC_SHARED / "Herbs" / "Herbs_Common_Uncommon.luau",
     "Herbs_Rare": SRC_SHARED / "Herbs" / "Herbs_Rare.luau",
+    "Herbs_Mythical": SRC_SHARED / "Herbs" / "Herbs_Mythical.luau",
     "Herbs_Legendary_Mythical": SRC_SHARED / "Herbs" / "Herbs_Legendary_Mythical.luau",
     "SpiritHerbRegistry": SRC_SHARED / "Herbs" / "SpiritHerbRegistry.luau",
     "Pathways_01_10": SRC_SHARED / "Pathways" / "Pathways_01_10.luau",
@@ -51,6 +52,7 @@ MODULE_MAP = {
     "WeaponsCatalog": SRC_SHARED / "WeaponsCatalog.luau",
     "HarborGrappleConfig": SRC_SHARED / "HarborGrappleConfig.luau",
     "AccessoriesAndPassives": SRC_SHARED / "AccessoriesAndPassives.luau",
+    "TitleRegistry_Part2": SRC_SHARED / "TitleRegistry_Part2.luau",
     "TitleRegistry": SRC_SHARED / "TitleRegistry.luau",
     "PbrPalette": SRC_SHARED / "PbrPalette.luau",
     "GamepadComfortConfig": SRC_SHARED / "GamepadComfortConfig.luau",
@@ -60,9 +62,11 @@ MODULE_MAP = {
     "QuestAndAlchemyTypes": SRC_SHARED / "QuestAndAlchemyTypes.luau",
     "PathwaySanctumConfig": SRC_SHARED / "PathwaySanctumConfig.luau",
     "PotionRegistry": SRC_SHARED / "PotionRegistry.luau",
+    "QuestGiverAtlas_Sea23": SRC_SHARED / "QuestGiverAtlas_Sea23.luau",
     "QuestGiverAtlas": SRC_SHARED / "QuestGiverAtlas.luau",
     "DevArsenalConfig": SRC_SHARED / "DevArsenalConfig.luau",
     "RaceRegistry": SRC_SHARED / "RaceRegistry.luau",
+    "BossAccessoryRegistry_Sea23": SRC_SHARED / "BossAccessoryRegistry_Sea23.luau",
     "BossAccessoryRegistry": SRC_SHARED / "BossAccessoryRegistry.luau",
     "BoundRelicRegistry": SRC_SHARED / "BoundRelicRegistry.luau",
     "ItemEffectCatalog": SRC_SHARED / "ItemEffectCatalog.luau",
@@ -83,6 +87,9 @@ MODULE_MAP = {
     "ThermalFpsGovernor": ROOT / "src" / "client" / "ThermalFpsGovernor.luau",
     "UiBurstFx": ROOT / "src" / "client" / "UiBurstFx.luau",
     "ProceduralIkHook": ROOT / "src" / "client" / "ProceduralIkHook.luau",
+    "TarosStyleRuleDefs": ROOT / "src" / "client" / "TarosStyleRuleDefs.luau",
+    "TarosStyleSheet": ROOT / "src" / "client" / "TarosStyleSheet.luau",
+    "SpatialAudioPool": ROOT / "src" / "client" / "SpatialAudioPool.luau",
 }
 
 ROBLOX_SHIM = r"""

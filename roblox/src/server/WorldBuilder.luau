@@ -32,6 +32,9 @@ local IslandLandmarksBuilder = require(WorldDir:WaitForChild("IslandLandmarksBui
 local LighthouseSanctumBuilder = require(WorldDir:WaitForChild("LighthouseSanctumBuilder"))
 local NaturePropBuilder = require(WorldDir:WaitForChild("NaturePropBuilder"))
 local PhenomenaBuilder = require(WorldDir:WaitForChild("PhenomenaBuilder"))
+local Sea2LandmarksBuilder = require(WorldDir:WaitForChild("Sea2LandmarksBuilder"))
+local Sea3LandmarksBuilder = require(WorldDir:WaitForChild("Sea3LandmarksBuilder"))
+local ShorelineSwashBuilder = require(WorldDir:WaitForChild("ShorelineSwashBuilder"))
 
 local WorldBuilder = {}
 
@@ -81,16 +84,30 @@ function WorldBuilder.updateTitanTurtleShrine(t: number)
 	s.model:PivotTo(CFrame.lookAt(target, target + heading))
 end
 
-function WorldBuilder.spawnBoat(tierIdOrIslandId: string, spawnCFrameOrBoatId: any, owner: Player?): Model?
-	return HarborBuilder.spawnBoat(script.Parent, tierIdOrIslandId, spawnCFrameOrBoatId, owner)
-end
+function WorldBuilder.spawnBoat(tierIdOrIslandId: string, spawnCFrameOrBoatId: any, owner: Player?): Model? return HarborBuilder.spawnBoat(script.Parent, tierIdOrIslandId, spawnCFrameOrBoatId, owner) end
 
 local NO_SHADOW_EXACT: { [string]: boolean } = {
-	Door = true, WindowFront = true, WindowSide = true, LampPost = true, LampBulb = true,
-	Pillar = true, PierPiling = true, Post = true, PostB = true, TowerPost = true,
-	RoofPeak = true, PalmTrunk = true, PalmFrond = true, PineTier = true, SakuraCanopy = true,
-	SporeBranch = true, SporeCap = true, SporeCapSmall = true,
-	TreeCanopyMain = true, TreeCanopyTop = true, TreeCanopySide = true,
+	Door = true,
+	WindowFront = true,
+	WindowSide = true,
+	LampPost = true,
+	LampBulb = true,
+	Pillar = true,
+	PierPiling = true,
+	Post = true,
+	PostB = true,
+	TowerPost = true,
+	RoofPeak = true,
+	PalmTrunk = true,
+	PalmFrond = true,
+	PineTier = true,
+	SakuraCanopy = true,
+	SporeBranch = true,
+	SporeCap = true,
+	SporeCapSmall = true,
+	TreeCanopyMain = true,
+	TreeCanopyTop = true,
+	TreeCanopySide = true,
 }
 
 local function shouldDisableShadow(name: string): boolean
@@ -103,20 +120,21 @@ local function shouldDisableShadow(name: string): boolean
 		or string.sub(name, 1, 7) == "Boulder"
 end
 
-local function isLowLodProp(name: string): boolean
-	return string.sub(name, 1, 10) == "BiomeShrub"
-		or string.sub(name, 1, 12) == "SlateOutcrop"
-		or string.sub(name, 1, 11) == "HangingVine"
-		or string.sub(name, 1, 11) == "HarborCrate"
-end
+local function isLowLodProp(name: string): boolean return string.sub(name, 1, 10) == "BiomeShrub" or string.sub(name, 1, 12) == "SlateOutcrop" or string.sub(name, 1, 11) == "HangingVine" or string.sub(name, 1, 11) == "HarborCrate" end
 
 local MATERIAL_PRESETS: { [Enum.Material]: string } = {
-	[Enum.Material.WoodPlanks] = "TarosAgedTimber", [Enum.Material.Wood] = "TarosAgedTimber",
-	[Enum.Material.Slate] = "TarosWeatheredSlate", [Enum.Material.Cobblestone] = "TarosCarvedStone",
-	[Enum.Material.Metal] = "TarosForgedSteel", [Enum.Material.Fabric] = "TarosSailCanvas",
-	[Enum.Material.Marble] = "TarosMarbleTemple", [Enum.Material.Brick] = "TarosVictorianBrick",
-	[Enum.Material.LeafyGrass] = "TarosBiomeLeaf", [Enum.Material.Basalt] = "TarosVolcanicBasalt",
-	[Enum.Material.Ice] = "TarosGlacierIce", [Enum.Material.SmoothPlastic] = "TarosWarmPlaster",
+	[Enum.Material.WoodPlanks] = "TarosAgedTimber",
+	[Enum.Material.Wood] = "TarosAgedTimber",
+	[Enum.Material.Slate] = "TarosWeatheredSlate",
+	[Enum.Material.Cobblestone] = "TarosCarvedStone",
+	[Enum.Material.Metal] = "TarosForgedSteel",
+	[Enum.Material.Fabric] = "TarosSailCanvas",
+	[Enum.Material.Marble] = "TarosMarbleTemple",
+	[Enum.Material.Brick] = "TarosVictorianBrick",
+	[Enum.Material.LeafyGrass] = "TarosBiomeLeaf",
+	[Enum.Material.Basalt] = "TarosVolcanicBasalt",
+	[Enum.Material.Ice] = "TarosGlacierIce",
+	[Enum.Material.SmoothPlastic] = "TarosWarmPlaster",
 }
 
 local _activeIslandLights = 0
@@ -190,7 +208,9 @@ local function addPrompt(parent: BasePart, actionText: string, objectText: strin
 	prompt.Triggered:Connect(function(player: Player)
 		local payload: { [string]: any } = { station = stationKey, stationPos = parent.Position }
 		if extra then
-			for k, v in pairs(extra) do payload[k] = v end
+			for k, v in pairs(extra) do
+				payload[k] = v
+			end
 		end
 		Remotes.getEvent("OpenStation"):FireClient(player, payload)
 	end)
@@ -246,10 +266,12 @@ end
 local function addBuilding(parent: Instance, name: string, cf: CFrame, w: number, h: number, d: number, wallCol: Color3, roofCol: Color3, trimCol: Color3, wPreset: string, rPreset: string, wMat: Enum.Material, rMat: Enum.Material)
 	local model = Instance.new("Model")
 	model.Name = name
+	ShorelineSwashBuilder.disablePropLod(model)
 	model.Parent = parent
-	makePart(model, "Foundation", Vector3.new(w + 1.4, 2.2, d + 1.4), cf * CFrame.new(0, 1.1, 0), Color3.fromRGB(92, 94, 102), Enum.Material.Cobblestone)
+	ShorelineSwashBuilder.addFlaredPlinth(worldCtx, model, name, cf, w, d, 4.8, Enum.Material.Cobblestone, Color3.fromRGB(92, 94, 102))
 	local walls = makePart(model, "Walls", Vector3.new(w, h, d), cf * CFrame.new(0, 2.2 + h * 0.5, 0), wallCol, wMat)
 	PbrPalette.applySurface(walls, wPreset, wallCol)
+	ShorelineSwashBuilder.addWeatheringDecal(walls, Enum.NormalId.Front, 0.65, Color3.fromRGB(58, 60, 56))
 	for _, sx in ipairs({ -1, 1 }) do
 		for _, sz in ipairs({ -1, 1 }) do
 			makePart(model, "Pillar", Vector3.new(1.2, h + 0.4, 1.2), cf * CFrame.new(sx * (w * 0.5), 2.2 + h * 0.5, sz * (d * 0.5)), trimCol, Enum.Material.Wood)
@@ -257,7 +279,15 @@ local function addBuilding(parent: Instance, name: string, cf: CFrame, w: number
 	end
 	local roofY, roofLen, roofHalfW, roofH = 2.2 + h, d + 2.4, (w + 2.6) * 0.5, math.clamp(w * 0.28, 3.8, 7.2)
 	for _, side in ipairs({ -1, 1 }) do
-		makeWedge(model, if side < 0 then "RoofSlopeL" else "RoofSlopeR", Vector3.new(roofLen, roofH, roofHalfW), cf * CFrame.new(side * roofHalfW * 0.5, roofY + roofH * 0.5, 0) * CFrame.Angles(0, if side < 0 then math.pi / 2 else -math.pi / 2, 0), roofCol, rMat, rPreset)
+		makeWedge(
+			model,
+			if side < 0 then "RoofSlopeL" else "RoofSlopeR",
+			Vector3.new(roofLen, roofH, roofHalfW),
+			cf * CFrame.new(side * roofHalfW * 0.5, roofY + roofH * 0.5, 0) * CFrame.Angles(0, if side < 0 then math.pi / 2 else -math.pi / 2, 0),
+			roofCol,
+			rMat,
+			rPreset
+		)
 		local eave = makePart(model, if side < 0 then "EaveTrimL" else "EaveTrimR", Vector3.new(0.55, 0.75, roofLen + 0.2), cf * CFrame.new(side * (roofHalfW - 0.15), roofY + 0.2, 0), trimCol, Enum.Material.Wood)
 		eave.CastShadow = false
 	end
@@ -280,7 +310,8 @@ local function populateSanctuaryHub(hubFolder: Instance, isl: Islands.IslandDef)
 	for p = 1, 8 do
 		local ang = (p / 8) * math.pi * 2
 		local pPos = isl.center + Vector3.new(math.cos(ang) * 44, groundY, math.sin(ang) * 44)
-		makePart(hubFolder, "TemplePillar_" .. tostring(p), Vector3.new(24, 4.2, 4.2), CFrame.new(pPos + Vector3.new(0, 12, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(212, 206, 194), Enum.Material.Marble).Shape = Enum.PartType.Cylinder
+		makePart(hubFolder, "TemplePillar_" .. tostring(p), Vector3.new(24, 4.2, 4.2), CFrame.new(pPos + Vector3.new(0, 12, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(212, 206, 194), Enum.Material.Marble).Shape =
+			Enum.PartType.Cylinder
 		PbrPalette.applySurface(makePart(hubFolder, "PillarCap_" .. tostring(p), Vector3.new(5.6, 2.2, 5.6), CFrame.new(pPos + Vector3.new(0, 24.5, 0)), Color3.fromRGB(194, 152, 62), Enum.Material.Metal), "TarosBrushedBrass")
 		addStreetLamp(hubFolder, isl.center + Vector3.new(math.cos(ang) * 58, groundY, math.sin(ang) * 58), Color3.fromRGB(217, 188, 118))
 	end
@@ -296,20 +327,86 @@ local function populateSanctuaryHub(hubFolder: Instance, isl: Islands.IslandDef)
 	NaturePropBuilder.addBiomeFloraProps(worldCtx, hubFolder, isl, groundY, isl.center)
 
 	local npcSpecs = {
-		{ name = "Herb Gacha Dealer", title = "RANDOM SPIRIT HERB (V|)", pos = Vector3.new(-28, groundY, -18), station = "FruitGacha", col = Color3.fromRGB(162, 98, 206) },
-		{ name = "Grand Chronicler Hayes", title = "FIRST-SEA HUB QUESTS [E]", pos = Vector3.new(28, groundY, -18), station = "QuestGiver", col = Color3.fromRGB(208, 178, 102) },
-		{ name = "Spirit Herb Trader", title = "STOCK (V|) & PERM", pos = Vector3.new(-28, groundY, 22), station = "FruitTrader", col = Color3.fromRGB(206, 170, 58) },
-		{ name = "Stat Refund Mystic", title = "REFUND STATS (2,500 TAROTS)", pos = Vector3.new(28, groundY, 22), station = "StatRefund", col = Color3.fromRGB(204, 118, 48) },
-		{ name = "Safe-Zone Trading Table", title = "TRADE HERBS & CATALYSTS", pos = Vector3.new(0, groundY, 32), station = "TradingTable", col = Color3.fromRGB(78, 176, 118) },
-		{ name = "Title Specialist", title = "EQUIP TITLES (158) [E]", pos = Vector3.new(0, groundY, -32), station = "TitleSpecialist", col = Color3.fromRGB(206, 176, 84) },
-		{ name = "Combat Style Master", title = "SWAP OWNED STYLES [E]", pos = Vector3.new(-36, groundY, 2), station = "CombatStyleTrainer", col = Color3.fromRGB(208, 126, 62) },
-		{ name = "Lineage Herald & Relic Curator", title = "RACES (150 𝕋) & BOUND RELICS [E]", pos = Vector3.new(36, groundY, 2), station = "RaceAndArtifacts", col = Color3.fromRGB(162, 128, 206) },
-		{ name = "Aura Contract & Order Broker", title = "SECRET ORDERS & BOUNTIES [E]", pos = Vector3.new(-16, groundY, -34), station = "SecretOrder", col = Color3.fromRGB(186, 76, 86) },
+		{
+			name = "Herb Gacha Dealer",
+			title = "RANDOM SPIRIT HERB (V|)",
+			pos = Vector3.new(-28, groundY, -18),
+			station = "FruitGacha",
+			col = Color3.fromRGB(162, 98, 206),
+		},
+		{
+			name = "Grand Chronicler Hayes",
+			title = "FIRST-SEA HUB QUESTS [E]",
+			pos = Vector3.new(28, groundY, -18),
+			station = "QuestGiver",
+			col = Color3.fromRGB(208, 178, 102),
+		},
+		{
+			name = "Spirit Herb Trader",
+			title = "STOCK (V|) & PERM",
+			pos = Vector3.new(-28, groundY, 22),
+			station = "FruitTrader",
+			col = Color3.fromRGB(206, 170, 58),
+		},
+		{
+			name = "Stat Refund Mystic",
+			title = "REFUND STATS (2,500 TAROTS)",
+			pos = Vector3.new(28, groundY, 22),
+			station = "StatRefund",
+			col = Color3.fromRGB(204, 118, 48),
+		},
+		{
+			name = "Safe-Zone Trading Table",
+			title = "TRADE HERBS & CATALYSTS",
+			pos = Vector3.new(0, groundY, 32),
+			station = "TradingTable",
+			col = Color3.fromRGB(78, 176, 118),
+		},
+		{
+			name = "Title Specialist",
+			title = "EQUIP TITLES (158) [E]",
+			pos = Vector3.new(0, groundY, -32),
+			station = "TitleSpecialist",
+			col = Color3.fromRGB(206, 176, 84),
+		},
+		{
+			name = "Combat Style Master",
+			title = "SWAP OWNED STYLES [E]",
+			pos = Vector3.new(-36, groundY, 2),
+			station = "CombatStyleTrainer",
+			col = Color3.fromRGB(208, 126, 62),
+		},
+		{
+			name = "Lineage Herald & Relic Curator",
+			title = "RACES (150 𝕋) & BOUND RELICS [E]",
+			pos = Vector3.new(36, groundY, 2),
+			station = "RaceAndArtifacts",
+			col = Color3.fromRGB(162, 128, 206),
+		},
+		{
+			name = "Aura Contract & Order Broker",
+			title = "SECRET ORDERS & BOUNTIES [E]",
+			pos = Vector3.new(-16, groundY, -34),
+			station = "SecretOrder",
+			col = Color3.fromRGB(186, 76, 86),
+		},
 	}
 	for _, spec in ipairs(npcSpecs) do
 		local npcPos = isl.center + spec.pos
 		addMarketStall(hubFolder, spec.name .. "_Kiosk", CFrame.lookAt(npcPos + (npcPos - isl.center).Unit * 4, isl.center), spec.col)
-		local rig = NpcRigBuilder.buildRig({ name = spec.name, title = spec.title, position = npcPos, skinColor = Color3.fromRGB(210, 188, 176), torsoColor = Color3.fromRGB(36, 32, 56), limbColor = Color3.fromRGB(26, 24, 42), accentColor = spec.col, eyeColor = spec.col, cloakColor = Color3.fromRGB(24, 20, 44), hasCrown = true, anchored = true })
+		local rig = NpcRigBuilder.buildRig({
+			name = spec.name,
+			title = spec.title,
+			position = npcPos,
+			skinColor = Color3.fromRGB(210, 188, 176),
+			torsoColor = Color3.fromRGB(36, 32, 56),
+			limbColor = Color3.fromRGB(26, 24, 42),
+			accentColor = spec.col,
+			eyeColor = spec.col,
+			cloakColor = Color3.fromRGB(24, 20, 44),
+			hasCrown = true,
+			anchored = true,
+		})
 		rig.Parent = hubFolder
 		if rig.PrimaryPart then addPrompt(rig.PrimaryPart, "Interact", spec.name, spec.station, { islandIndex = 0 }) end
 	end
@@ -329,7 +426,20 @@ local function populateSanctuaryHub(hubFolder: Instance, isl: Islands.IslandDef)
 	end
 
 	makePart(hubFolder, "TopAuraPlinth", Vector3.new(16, 4.5, 16), CFrame.new(isl.center + Vector3.new(0, groundY + 2.25, 0)), Color3.fromRGB(204, 168, 66), Enum.Material.Marble).CastShadow = true
-	NpcRigBuilder.buildRig({ name = "Top Aura Sovereign", title = "GLOBAL AURA LEADERBOARD", position = isl.center + Vector3.new(0, groundY + 4.8, 0), scale = 1.75, skinColor = Color3.fromRGB(212, 184, 98), torsoColor = Color3.fromRGB(194, 152, 62), limbColor = Color3.fromRGB(172, 134, 48), accentColor = Color3.fromRGB(216, 194, 108), eyeColor = Color3.fromRGB(217, 212, 198), hasCrown = true, anchored = true }).Parent = hubFolder
+	NpcRigBuilder.buildRig({
+		name = "Top Aura Sovereign",
+		title = "GLOBAL AURA LEADERBOARD",
+		position = isl.center + Vector3.new(0, groundY + 4.8, 0),
+		scale = 1.75,
+		skinColor = Color3.fromRGB(212, 184, 98),
+		torsoColor = Color3.fromRGB(194, 152, 62),
+		limbColor = Color3.fromRGB(172, 134, 48),
+		accentColor = Color3.fromRGB(216, 194, 108),
+		eyeColor = Color3.fromRGB(217, 212, 198),
+		hasCrown = true,
+		anchored = true,
+	}).Parent =
+		hubFolder
 end
 
 local function populateIslandTownAndNature(folder: Instance, isl: Islands.IslandDef, groundY: number)
@@ -360,7 +470,14 @@ local function populateIslandTownAndNature(folder: Instance, isl: Islands.Island
 	addStreetLamp(folder, plazaPos - rightDir * 18 - dockDir * 12, warmLamp)
 	addStreetLamp(folder, plazaPos + rightDir * 18 - dockDir * 12, warmLamp)
 	for c = 1, 4 do
-		makePart(folder, "HarborCrate_" .. tostring(c), Vector3.new(3.0, 3.0, 3.0), CFrame.new(plazaPos + dockDir * 14 + rightDir * ((c - 2.5) * 4.2) + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, c * 0.4, 0), Color3.fromRGB(108, 76, 48), Enum.Material.WoodPlanks)
+		makePart(
+			folder,
+			"HarborCrate_" .. tostring(c),
+			Vector3.new(3.0, 3.0, 3.0),
+			CFrame.new(plazaPos + dockDir * 14 + rightDir * ((c - 2.5) * 4.2) + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, c * 0.4, 0),
+			Color3.fromRGB(108, 76, 48),
+			Enum.Material.WoodPlanks
+		)
 	end
 
 	for t = 1, 10 do
@@ -375,9 +492,30 @@ local function populateIslandTownAndNature(folder: Instance, isl: Islands.Island
 
 	local towerPos = isl.center - rightDir * (r * (if isFloating then 0.36 else 0.46)) + dockDir * (r * 0.14) + Vector3.new(0, groundY, 0)
 	local chestTiers = {
-		{ tier = "Bronze", col = Color3.fromRGB(168, 108, 54), verits = 400 + isl.index * 180, tarots = 0, pos = leftH + rightDir * 12 + Vector3.new(0, 1.4, 0), respawn = 90 },
-		{ tier = "Silver", col = Color3.fromRGB(184, 192, 206), verits = 900 + isl.index * 360, tarots = 5, pos = towerPos + dockDir * 9 + Vector3.new(0, 1.4, 0), respawn = 150 },
-		{ tier = "Gold", col = Color3.fromRGB(204, 166, 56), verits = 2000 + isl.index * 720, tarots = 18, pos = isl.center - dockDir * (r * (if isFloating then 0.34 else 0.52)) + rightDir * 14 + Vector3.new(0, 12.2 + elevOffset, 0), respawn = 240 },
+		{
+			tier = "Bronze",
+			col = Color3.fromRGB(168, 108, 54),
+			verits = 400 + isl.index * 180,
+			tarots = 0,
+			pos = leftH + rightDir * 12 + Vector3.new(0, 1.4, 0),
+			respawn = 90,
+		},
+		{
+			tier = "Silver",
+			col = Color3.fromRGB(184, 192, 206),
+			verits = 900 + isl.index * 360,
+			tarots = 5,
+			pos = towerPos + dockDir * 9 + Vector3.new(0, 1.4, 0),
+			respawn = 150,
+		},
+		{
+			tier = "Gold",
+			col = Color3.fromRGB(204, 166, 56),
+			verits = 2000 + isl.index * 720,
+			tarots = 18,
+			pos = isl.center - dockDir * (r * (if isFloating then 0.34 else 0.52)) + rightDir * 14 + Vector3.new(0, 12.2 + elevOffset, 0),
+			respawn = 240,
+		},
 	}
 	for _, ch in ipairs(chestTiers) do
 		local chest = makePart(folder, ch.tier .. "Chest", Vector3.new(3.6, 2.4, 2.6), CFrame.new(ch.pos), ch.col, Enum.Material.Metal)
@@ -393,7 +531,9 @@ local function populateIslandTownAndNature(folder: Instance, isl: Islands.Island
 			onCd, chest.Transparency, lid.Transparency, prompt.Enabled = true, 0.85, 0.85, false
 			if WorldBuilder.onChestOpened then WorldBuilder.onChestOpened(player, ch.tier, ch.verits, ch.tarots) end
 			task.delay(ch.respawn, function()
-				if chest.Parent then chest.Transparency, lid.Transparency, prompt.Enabled, onCd = 0, 0, true, false end
+				if chest.Parent then
+					chest.Transparency, lid.Transparency, prompt.Enabled, onCd = 0, 0, true, false
+				end
 			end)
 		end)
 	end
@@ -426,35 +566,48 @@ local function addSkyBeacon(folder: Instance, isl: Islands.IslandDef, groundY: n
 	local plate = Instance.new("Frame")
 	plate.Name, plate.Size, plate.BackgroundColor3, plate.BackgroundTransparency, plate.BorderSizePixel, plate.Parent = "BeaconPlate", UDim2.fromScale(1, 1), Color3.fromRGB(14, 16, 24), 0.35, 0, bb
 	Instance.new("UICorner", plate).CornerRadius = UDim.new(0, 8)
-	local pad = Instance.new("UIPadding", plate)
+	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10), UDim.new(0, 4), UDim.new(0, 4)
-	local stroke = Instance.new("UIStroke", plate)
+	pad.Parent = plate
+	local stroke = Instance.new("UIStroke")
 	stroke.Color, stroke.Thickness, stroke.Transparency, stroke.ApplyStrokeMode = accent, 1.2, 0.25, Enum.ApplyStrokeMode.Border
-	local lbl = Instance.new("TextLabel", plate)
+	stroke.Parent = plate
+	local lbl = Instance.new("TextLabel")
 	lbl.Name, lbl.Size, lbl.BackgroundTransparency, lbl.Font, lbl.TextScaled, lbl.TextColor3, lbl.TextStrokeTransparency = "TitleLabel", UDim2.fromScale(1, 0.58), 1, Enum.Font.GothamBlack, true, accent, 1
 	lbl.Text = string.format("#%d %s", isl.index, isl.name)
-	local sub = Instance.new("TextLabel", plate)
-	sub.Name, sub.Position, sub.Size, sub.BackgroundTransparency, sub.Font, sub.TextScaled, sub.TextColor3, sub.TextStrokeTransparency = "SubLabel", UDim2.fromScale(0, 0.58), UDim2.fromScale(1, 0.42), 1, Enum.Font.GothamBold, true, Color3.fromRGB(212, 214, 217), 1
+	lbl.Parent = plate
+	local sub = Instance.new("TextLabel")
+	sub.Name, sub.Position, sub.Size, sub.BackgroundTransparency, sub.Font, sub.TextScaled, sub.TextColor3, sub.TextStrokeTransparency =
+		"SubLabel", UDim2.fromScale(0, 0.58), UDim2.fromScale(1, 0.42), 1, Enum.Font.GothamBold, true, Color3.fromRGB(212, 214, 217), 1
 	sub.Text = if isl.index == 0 then "PEACEFUL CENTER SAFE HUB" else string.format("Lv %d - %d · Boss: %s", isl.minLevel, isl.maxLevel, isl.bossName or "Guardian")
+	sub.Parent = plate
 end
 
-local function buildIslandSpecials(folder: Instance, isl: Islands.IslandDef, plazaPos: Vector3, dockDir: Vector3, rightDir: Vector3, groundY: number)
+local function buildIslandSpecials(folder: Instance, isl: Islands.IslandDef, plazaPos: Vector3, dockDir: Vector3, rightDir: Vector3, _groundY: number)
 	if isl.index == 1 then HarborBuilder.buildNorthDocksArrival(worldCtx, folder, isl, dockDir, rightDir, WorldBuilder.SAFE_PIER_ZONES) end
 	local qAtlas = QuestGiverAtlas.getByFirstSeaIndex(isl.index)
 	local qPos = if isl.index == 1 then (Islands.getHomeSpawnPosition(isl) - dockDir * 18 - Vector3.new(0, 3.8, 0)) else (plazaPos - rightDir * 12 + dockDir * 1)
 	local qNpc = NpcRigBuilder.buildRig({
 		name = if isl.index == 1 then "Captain Cole" elseif qAtlas then qAtlas.NPCDisplayName else string.format("Quest Giver (#%d)", isl.index),
 		title = if isl.index == 1 then "HARBOR CAPTAIN · LV 1-25 [E]" elseif qAtlas then (qAtlas.NPCRoleTitle .. " [E]") else string.format("LV %d-%d QUESTS [E]", isl.minLevel, isl.maxLevel),
-		position = qPos, skinColor = Color3.fromRGB(208, 178, 148), torsoColor = Color3.fromRGB(48, 62, 92), limbColor = Color3.fromRGB(36, 44, 66), accentColor = Color3.fromRGB(214, 182, 86), eyeColor = Color3.fromRGB(217, 202, 118), anchored = true,
+		position = qPos,
+		skinColor = Color3.fromRGB(208, 178, 148),
+		torsoColor = Color3.fromRGB(48, 62, 92),
+		limbColor = Color3.fromRGB(36, 44, 66),
+		accentColor = Color3.fromRGB(214, 182, 86),
+		eyeColor = Color3.fromRGB(217, 202, 118),
+		anchored = true,
 	})
 	qNpc.Parent = folder
 	if qNpc.PrimaryPart then
 		addPrompt(qNpc.PrimaryPart, "Accept Quest", string.format("%s Quests (Lv %d-%d)", isl.name, isl.minLevel, isl.maxLevel), "QuestGiver", { islandIndex = isl.index, islandId = if qAtlas then qAtlas.IslandId else nil })
 		if isl.index == 1 then
-			local bbEx = Instance.new("BillboardGui", qNpc.PrimaryPart)
+			local bbEx = Instance.new("BillboardGui")
 			bbEx.Name, bbEx.Size, bbEx.StudsOffset, bbEx.MaxDistance, bbEx.Adornee = "OnboardingQuestBeacon", UDim2.fromOffset(48, 48), Vector3.new(0, 4.8, 0), 180, qNpc.PrimaryPart
-			local exLbl = Instance.new("TextLabel", bbEx)
+			bbEx.Parent = qNpc.PrimaryPart
+			local exLbl = Instance.new("TextLabel")
 			exLbl.Size, exLbl.BackgroundTransparency, exLbl.Font, exLbl.TextScaled, exLbl.TextColor3, exLbl.TextStrokeTransparency, exLbl.Text = UDim2.fromScale(1, 1), 1, Enum.Font.GothamBlack, true, Color3.fromRGB(217, 186, 68), 1, "[!]"
+			exLbl.Parent = bbEx
 		end
 	end
 	if isl.index == 11 then
@@ -466,14 +619,31 @@ local function buildIslandSpecials(folder: Instance, isl: Islands.IslandDef, pla
 		local upperPos = plazaPos - dockDir * 28 + Vector3.new(0, 18, 0)
 		PbrPalette.applySurface(makePart(folder, "UpperWaterfallLockDeck", Vector3.new(18, 1.5, 18), CFrame.new(upperPos - Vector3.new(0, 1.0, 0)), Color3.fromRGB(64, 54, 96), Enum.Material.Slate), "TarosWeatheredSlate")
 		IslandSpawnService.ensureWaterfallClimbVolume(folder, plazaPos, upperPos, 16)
-		local qU = NpcRigBuilder.buildRig({ name = qAtlas.NPCDisplayName .. " (Upper Lock)", title = "UPPER LOCK PILOT [E]", position = upperPos, skinColor = Color3.fromRGB(208, 178, 148), torsoColor = Color3.fromRGB(48, 62, 92), limbColor = Color3.fromRGB(36, 44, 66), accentColor = Color3.fromRGB(42, 192, 174), eyeColor = Color3.fromRGB(42, 192, 174), anchored = true })
+		local qU = NpcRigBuilder.buildRig({
+			name = qAtlas.NPCDisplayName .. " (Upper Lock)",
+			title = "UPPER LOCK PILOT [E]",
+			position = upperPos,
+			skinColor = Color3.fromRGB(208, 178, 148),
+			torsoColor = Color3.fromRGB(48, 62, 92),
+			limbColor = Color3.fromRGB(36, 44, 66),
+			accentColor = Color3.fromRGB(42, 192, 174),
+			eyeColor = Color3.fromRGB(42, 192, 174),
+			anchored = true,
+		})
 		qU.Parent = folder
 		if qU.PrimaryPart then addPrompt(qU.PrimaryPart, "Accept Quest", "Upper Waterfall Lock Quests", "QuestGiver", { islandIndex = 16, islandId = qAtlas.IslandId }) end
 	end
 	local wNpc = NpcRigBuilder.buildRig({
 		name = if isl.index == 1 then "North Docks Arms & Grapple Dealer" else "Sword & Arms Trader",
 		title = if isl.index == 1 then "SWORDS & 100 V| GRAPPLE [E]" else "ISLAND WEAPONS [E]",
-		position = plazaPos + rightDir * 12 + dockDir * 1, skinColor = Color3.fromRGB(204, 162, 132), torsoColor = Color3.fromRGB(92, 42, 42), limbColor = Color3.fromRGB(58, 34, 34), accentColor = isl.accentColor, eyeColor = Color3.fromRGB(217, 194, 108), weaponColor = Color3.fromRGB(206, 212, 217), anchored = true,
+		position = plazaPos + rightDir * 12 + dockDir * 1,
+		skinColor = Color3.fromRGB(204, 162, 132),
+		torsoColor = Color3.fromRGB(92, 42, 42),
+		limbColor = Color3.fromRGB(58, 34, 34),
+		accentColor = isl.accentColor,
+		eyeColor = Color3.fromRGB(217, 194, 108),
+		weaponColor = Color3.fromRGB(206, 212, 217),
+		anchored = true,
 	})
 	wNpc.Parent = folder
 	if wNpc.PrimaryPart then addPrompt(wNpc.PrimaryPart, "Open Weapon Shop", "Sword & Grapple Trader", "SwordSeller", { islandIndex = isl.index }) end
@@ -482,13 +652,35 @@ local function buildIslandSpecials(folder: Instance, isl: Islands.IslandDef, pla
 	if isl.index == 3 then FoundryBuilder.buildFoundryDistrict(worldCtx, folder, plazaPos, dockDir, rightDir) end
 	if isl.index == 3 or isl.index == 13 then FoundryBuilder.buildFortressSiegeGate(worldCtx, folder, isl, plazaPos, dockDir, rightDir) end
 	if isl.index == 6 then
-		local tsNpc = NpcRigBuilder.buildRig({ name = "Title Specialist", title = "EQUIP TITLES (158) [E]", position = plazaPos - dockDir * 14, skinColor = Color3.fromRGB(214, 196, 182), torsoColor = Color3.fromRGB(36, 32, 56), limbColor = Color3.fromRGB(26, 24, 42), accentColor = Color3.fromRGB(214, 186, 86), eyeColor = Color3.fromRGB(217, 198, 108), cloakColor = Color3.fromRGB(24, 20, 44), hasCrown = true, anchored = true })
+		local tsNpc = NpcRigBuilder.buildRig({
+			name = "Title Specialist",
+			title = "EQUIP TITLES (158) [E]",
+			position = plazaPos - dockDir * 14,
+			skinColor = Color3.fromRGB(214, 196, 182),
+			torsoColor = Color3.fromRGB(36, 32, 56),
+			limbColor = Color3.fromRGB(26, 24, 42),
+			accentColor = Color3.fromRGB(214, 186, 86),
+			eyeColor = Color3.fromRGB(217, 198, 108),
+			cloakColor = Color3.fromRGB(24, 20, 44),
+			hasCrown = true,
+			anchored = true,
+		})
 		tsNpc.Parent = folder
 		if tsNpc.PrimaryPart then addPrompt(tsNpc.PrimaryPart, "Equip Titles", "Title Specialist (Wrecked Galley Safe Zone)", "TitleSpecialist", { islandIndex = 6 }) end
 	end
 	local styleTr = CombatStyleRegistry.getByTrainerIsland(isl.index)
 	if styleTr then
-		local trNpc = NpcRigBuilder.buildRig({ name = styleTr.name .. " Trainer", title = string.format("COMBAT STYLE (%d V|) [E]", styleTr.veritPrice), position = plazaPos + rightDir * 22 - dockDir * 6, skinColor = Color3.fromRGB(206, 174, 144), torsoColor = Color3.fromRGB(38, 34, 48), limbColor = Color3.fromRGB(28, 24, 36), accentColor = styleTr.accentColor, eyeColor = styleTr.color, anchored = true })
+		local trNpc = NpcRigBuilder.buildRig({
+			name = styleTr.name .. " Trainer",
+			title = string.format("COMBAT STYLE (%d V|) [E]", styleTr.veritPrice),
+			position = plazaPos + rightDir * 22 - dockDir * 6,
+			skinColor = Color3.fromRGB(206, 174, 144),
+			torsoColor = Color3.fromRGB(38, 34, 48),
+			limbColor = Color3.fromRGB(28, 24, 36),
+			accentColor = styleTr.accentColor,
+			eyeColor = styleTr.color,
+			anchored = true,
+		})
 		trNpc.Parent = folder
 		if trNpc.PrimaryPart then addPrompt(trNpc.PrimaryPart, "Learn Combat Style", styleTr.name, "CombatStyleTrainer", { islandIndex = isl.index, styleId = styleTr.id }) end
 		addStreetLamp(folder, plazaPos + rightDir * 22 - dockDir * 10, styleTr.accentColor)
@@ -497,14 +689,33 @@ local function buildIslandSpecials(folder: Instance, isl: Islands.IslandDef, pla
 		local gp = plazaPos - dockDir * 18 - rightDir * 16
 		CollectionService:AddTag(makePart(folder, "Sea2AstralGateBase", Vector3.new(18, 2.0, 8), CFrame.lookAt(gp, gp + dockDir), Color3.fromRGB(198, 192, 180), Enum.Material.Marble), "PbrHeroStone")
 		for _, side in ipairs({ -1, 1 }) do
-			makePart(folder, "Sea2GatePillar_" .. tostring(side), Vector3.new(2.6, 15, 2.6), CFrame.lookAt(gp + rightDir * (side * 6.5) + Vector3.new(0, 8.5, 0), gp + rightDir * (side * 6.5) + Vector3.new(0, 8.5, 0) + dockDir), Color3.fromRGB(198, 192, 180), Enum.Material.Marble)
+			makePart(
+				folder,
+				"Sea2GatePillar_" .. tostring(side),
+				Vector3.new(2.6, 15, 2.6),
+				CFrame.lookAt(gp + rightDir * (side * 6.5) + Vector3.new(0, 8.5, 0), gp + rightDir * (side * 6.5) + Vector3.new(0, 8.5, 0) + dockDir),
+				Color3.fromRGB(198, 192, 180),
+				Enum.Material.Marble
+			)
 		end
 		local arch = makePart(folder, "Sea2GateArch", Vector3.new(16, 2.8, 3.2), CFrame.lookAt(gp + Vector3.new(0, 16.5, 0), gp + Vector3.new(0, 16.5, 0) + dockDir), Color3.fromRGB(194, 152, 62), Enum.Material.Metal)
 		PbrPalette.applySurface(arch, "TarosBrushedBrass", Color3.fromRGB(194, 152, 62))
 		CollectionService:AddTag(arch, "PbrHeroMetal")
 		local veil = makePart(folder, "Sea2GatePortalVeil", Vector3.new(10.5, 13.5, 0.4), CFrame.lookAt(gp + Vector3.new(0, 8.5, 0), gp + Vector3.new(0, 8.5, 0) + dockDir), Color3.fromRGB(98, 186, 214), Enum.Material.Ice)
 		veil.Transparency, veil.CanCollide, veil.CastShadow = 0.42, false, false
-		local ferryman = NpcRigBuilder.buildRig({ name = "Astral Ferryman", title = "SECOND SEA GATE (LV 1,850 + RANK 7) [E]", position = gp + dockDir * 5.2, skinColor = Color3.fromRGB(198, 192, 206), torsoColor = Color3.fromRGB(28, 32, 58), limbColor = Color3.fromRGB(22, 24, 42), accentColor = Color3.fromRGB(102, 204, 214), eyeColor = Color3.fromRGB(168, 208, 214), cloakColor = Color3.fromRGB(20, 22, 44), hasCrown = true, anchored = true })
+		local ferryman = NpcRigBuilder.buildRig({
+			name = "Astral Ferryman",
+			title = "SECOND SEA GATE (LV 1,850 + RANK 7) [E]",
+			position = gp + dockDir * 5.2,
+			skinColor = Color3.fromRGB(198, 192, 206),
+			torsoColor = Color3.fromRGB(28, 32, 58),
+			limbColor = Color3.fromRGB(22, 24, 42),
+			accentColor = Color3.fromRGB(102, 204, 214),
+			eyeColor = Color3.fromRGB(168, 208, 214),
+			cloakColor = Color3.fromRGB(20, 22, 44),
+			hasCrown = true,
+			anchored = true,
+		})
 		ferryman.Parent = folder
 		if ferryman.PrimaryPart then addPrompt(ferryman.PrimaryPart, "Inspect Sea 2 Gate", "Astral Ferryman (Place 2)", "Sea2FerrymanGate", { islandIndex = 20 }) end
 		local mp = plazaPos - dockDir * 18 + rightDir * 16
@@ -512,7 +723,11 @@ local function buildIslandSpecials(folder: Instance, isl: Islands.IslandDef, pla
 		local monolith = makePart(folder, "Sea2PreviewMonolith", Vector3.new(4.2, 11.5, 2.2), CFrame.lookAt(mp + Vector3.new(0, 7.6, 0), mp + Vector3.new(0, 7.6, 0) + dockDir), Color3.fromRGB(162, 112, 208), Enum.Material.Glass)
 		PbrPalette.applySurface(monolith, "TarosBrushedBrass", Color3.fromRGB(162, 112, 208))
 		monolith.Transparency = 0.22
-		PbrPalette.applySurface(makePart(folder, "Sea2PreviewCrest", Vector3.new(5.2, 1.4, 2.8), CFrame.lookAt(mp + Vector3.new(0, 13.8, 0), mp + Vector3.new(0, 13.8, 0) + dockDir), Color3.fromRGB(194, 152, 62), Enum.Material.Metal), "TarosBrushedBrass", Color3.fromRGB(194, 152, 62))
+		PbrPalette.applySurface(
+			makePart(folder, "Sea2PreviewCrest", Vector3.new(5.2, 1.4, 2.8), CFrame.lookAt(mp + Vector3.new(0, 13.8, 0), mp + Vector3.new(0, 13.8, 0) + dockDir), Color3.fromRGB(194, 152, 62), Enum.Material.Metal),
+			"TarosBrushedBrass",
+			Color3.fromRGB(194, 152, 62)
+		)
 		addPrompt(monolith, "View Previews", "Awakened & Race V2 Preview Chamber", "Sea2PreviewChamber", { islandIndex = 20 })
 	end
 end
@@ -525,9 +740,7 @@ function WorldBuilder.build()
 	Workspace:SetAttribute("WorldIslandsBuilt", 0)
 	Lighting.FogEnd = 18000
 	Lighting.Brightness = math.clamp(Lighting.Brightness, 0.60, 1.85)
-	if Lighting.Brightness > 1.85 or Lighting.Brightness < 1.40 then
-		Lighting.Brightness = 1.65
-	end
+	if Lighting.Brightness > 1.85 or Lighting.Brightness < 1.40 then Lighting.Brightness = 1.65 end
 	Lighting.ExposureCompensation = -0.10
 	Lighting.EnvironmentSpecularScale = 0.30
 	Lighting.EnvironmentDiffuseScale = 0.60
@@ -554,9 +767,7 @@ function WorldBuilder.build()
 					pcall(function() child:Destroy() end)
 				end
 			elseif child:IsA("ColorCorrectionEffect") then
-				if child.Name ~= "TarosLunarCC" and child.Name ~= "TarosImpactCC" then
-					pcall(function() child:Destroy() end)
-				end
+				if child.Name ~= "TarosLunarCC" and child.Name ~= "TarosImpactCC" then pcall(function() child:Destroy() end) end
 			end
 		end
 	end
@@ -572,7 +783,9 @@ function WorldBuilder.build()
 		atmo.Name = "TarosAtmosphere"
 		atmo.Parent = Lighting
 	end
-	if atmo then atmo.Density, atmo.Offset, atmo.Glare, atmo.Haze = 0.14, 0.2, 0.04, 0.65 end
+	if atmo then
+		atmo.Density, atmo.Offset, atmo.Glare, atmo.Haze = 0.14, 0.2, 0.04, 0.65
+	end
 
 	local bloom = Lighting:FindFirstChild("TarosBloom") :: BloomEffect?
 	if not bloom then
@@ -590,9 +803,13 @@ function WorldBuilder.build()
 	local old = Workspace:FindFirstChild("TarosWorld")
 	if old then old:Destroy() end
 	local bp = Workspace:FindFirstChild("Baseplate")
-	if bp and bp:IsA("BasePart") then bp.Transparency, bp.CanCollide, bp.Position = 1, false, Vector3.new(0, -180, 0) end
+	if bp and bp:IsA("BasePart") then
+		bp.Transparency, bp.CanCollide, bp.Position = 1, false, Vector3.new(0, -180, 0)
+	end
 	local ds = Workspace:FindFirstChild("SpawnLocation")
-	if ds and ds:IsA("SpawnLocation") then ds.Enabled, ds.Transparency, ds.CanCollide, ds.Position = false, 1, false, Vector3.new(0, -180, 0) end
+	if ds and ds:IsA("SpawnLocation") then
+		ds.Enabled, ds.Transparency, ds.CanCollide, ds.Position = false, 1, false, Vector3.new(0, -180, 0)
+	end
 
 	local world = Instance.new("Model")
 	world.Name = "TarosWorld"
@@ -605,9 +822,7 @@ function WorldBuilder.build()
 	if not atlasOk then warn("[WorldBuilder] IslandCoordinateAtlas validation failed:", atlasMsg) end
 
 	local targetSeaAttr = Workspace:GetAttribute("TargetSeaId")
-	local targetSeaId = if typeof(targetSeaAttr) == "number" and (targetSeaAttr == 2 or targetSeaAttr == 3)
-		then targetSeaAttr
-		else 1
+	local targetSeaId = if typeof(targetSeaAttr) == "number" and (targetSeaAttr == 2 or targetSeaAttr == 3) then targetSeaAttr else 1
 
 	if targetSeaId == 2 or targetSeaId == 3 then
 		local atlasSeaEntries = IslandCoordinateAtlas.getBySea(targetSeaId)
@@ -625,7 +840,7 @@ function WorldBuilder.build()
 					maxLevel = entry.maxLevel,
 					center = entry.center,
 					radius = entry.radius,
-					shape = if isHub then "CrescentLagoon" else shapes[((entry.index) % #shapes) + 1],
+					shape = if isHub then "CrescentLagoon" else shapes[(entry.index % #shapes) + 1],
 					hasCaves = false,
 					isSafeZone = isHub or isStarter,
 					bossPathway = nil,
@@ -648,29 +863,49 @@ function WorldBuilder.build()
 			local groundY, r = 2.3, isl.radius
 			local folder = Instance.new("Model")
 			folder.Name = string.format("Island_%02d_%s", isl.index, isl.id)
-			pcall(function()
-				folder.ModelStreamingMode = if isl.index == 0 or isl.index == 1 then Enum.ModelStreamingMode.Persistent else Enum.ModelStreamingMode.Atomic
-			end)
+			pcall(function() folder.ModelStreamingMode = if isl.index == 0 or isl.index == 1 then Enum.ModelStreamingMode.Persistent else Enum.ModelStreamingMode.Atomic end)
 			folder.Parent = world
 
 			if buildIdx > 2 and buildIdx % 4 == 0 then task.wait() end
 			NaturePropBuilder.buildIslandShape(worldCtx, folder, isl)
 			NaturePropBuilder.addTerrainHillsAndCliffs(worldCtx, folder, isl, groundY)
+			ShorelineSwashBuilder.buildCoastalSwashCollar(worldCtx, folder, isl.center, r, isl.shoreColor, isl.seed)
 			HarborBuilder.addDockAndHomeAnchor(worldCtx, folder, isl)
 			addSkyBeacon(folder, isl, groundY)
 
 			local tc = Vector3.new(-isl.center.X, 0, -isl.center.Z)
 			local dockDir = if tc.Magnitude > 1 then tc.Unit else Vector3.new(0, 0, -1)
 			local backDir, rightDir = -dockDir, Vector3.new(-dockDir.Z, 0, dockDir.X)
+			local landmarkPos = isl.center + rightDir * (r * 0.42) - dockDir * (r * 0.22) + Vector3.new(0, groundY, 0)
+			local cauldronPos = isl.center - rightDir * (r * 0.28) + dockDir * (r * 0.26) + Vector3.new(0, groundY, 0)
+			if targetSeaId == 2 then
+				Sea2LandmarksBuilder.buildHeroLandmark(worldCtx, folder, isl, landmarkPos, dockDir)
+				Sea2LandmarksBuilder.buildOrderCauldron(worldCtx, folder, cauldronPos, isl.id)
+			else
+				Sea3LandmarksBuilder.buildHeroLandmark(worldCtx, folder, isl, landmarkPos, dockDir)
+				Sea3LandmarksBuilder.buildCelestialCauldron(worldCtx, folder, cauldronPos, isl.id)
+			end
 			if isl.index > 0 then
 				local mobY = groundY + 0.7
 				WorldBuilder.ISLAND_MOB_SPAWNS[isl.index] = {
-					isl.center + rightDir * 24 + Vector3.new(0, mobY, 0), isl.center - rightDir * 24 + Vector3.new(0, mobY, 0),
-					isl.center + backDir * 14 + rightDir * 16 + Vector3.new(0, mobY, 0), isl.center + backDir * 14 - rightDir * 16 + Vector3.new(0, mobY, 0),
+					isl.center + rightDir * 24 + Vector3.new(0, mobY, 0),
+					isl.center - rightDir * 24 + Vector3.new(0, mobY, 0),
+					isl.center + backDir * 14 + rightDir * 16 + Vector3.new(0, mobY, 0),
+					isl.center + backDir * 14 - rightDir * 16 + Vector3.new(0, mobY, 0),
 				}
 				WorldBuilder.ISLAND_BOSS_SPAWNS[isl.index] = isl.center + backDir * (r * 0.42) + Vector3.new(0, groundY + 10.2, 0)
 			end
 			Workspace:SetAttribute("WorldIslandsBuilt", buildIdx)
+		end
+
+		for _, entry in ipairs(atlasSeaEntries) do
+			if entry.isPhenomenon then
+				if targetSeaId == 2 then
+					Sea2LandmarksBuilder.buildPhenomenonLandmark(worldCtx, world, entry)
+				else
+					Sea3LandmarksBuilder.buildPhenomenonLandmark(worldCtx, world, entry)
+				end
+			end
 		end
 
 		IslandSpawnService.hydrateWorld(world, seaIslands, {})
@@ -682,7 +917,9 @@ function WorldBuilder.build()
 	local orderedIslands: { Islands.IslandDef } = {}
 	if Islands.LIST[2] then table.insert(orderedIslands, Islands.LIST[2]) end
 	if Islands.LIST[1] then table.insert(orderedIslands, Islands.LIST[1]) end
-	for i = 3, #Islands.LIST do table.insert(orderedIslands, Islands.LIST[i]) end
+	for i = 3, #Islands.LIST do
+		table.insert(orderedIslands, Islands.LIST[i])
+	end
 
 	for buildIdx, isl in ipairs(orderedIslands) do
 		_activeIslandLights = 0
@@ -690,27 +927,35 @@ function WorldBuilder.build()
 		local groundY, r = if isFloating then 20.3 else 2.3, isl.radius
 		local folder = Instance.new("Model")
 		folder.Name = string.format("Island_%02d_%s", isl.index, isl.id)
-		pcall(function()
-			folder.ModelStreamingMode = if isl.index == 0 or isl.index == 1 then Enum.ModelStreamingMode.Persistent else Enum.ModelStreamingMode.Atomic
-		end)
+		pcall(function() folder.ModelStreamingMode = if isl.index == 0 or isl.index == 1 then Enum.ModelStreamingMode.Persistent else Enum.ModelStreamingMode.Atomic end)
 		folder.Parent = world
 
 		if math.abs(isl.center.X) < 26000 and math.abs(isl.center.Z) < 26000 then
 			pcall(function()
-				local tMat = if isl.index == 14 then Enum.Material.Snow elseif isl.index == 7 then Enum.Material.Sand elseif isl.index == 13 or isl.index == 19 then Enum.Material.Basalt elseif isl.index == 0 or isl.index == 5 or isl.index == 20 then Enum.Material.Limestone else Enum.Material.Grass
+				local tMat = if isl.index == 14
+					then Enum.Material.Snow
+					elseif isl.index == 7 then Enum.Material.Sand
+					elseif isl.index == 13 or isl.index == 19 then Enum.Material.Basalt
+					elseif isl.index == 0 or isl.index == 5 or isl.index == 20 then Enum.Material.Limestone
+					else Enum.Material.Grass
 				local tc = Vector3.new(-isl.center.X, 0, -isl.center.Z)
 				local dd = if tc.Magnitude > 1 then tc.Unit else Vector3.new(0, 0, -1)
 				local function fillLobe(pos: Vector3, rad: number)
 					terrain:FillCylinder(CFrame.new(pos + Vector3.new(0, -3.5, 0)), 7, rad * 1.04, Enum.Material.Sand)
 					terrain:FillCylinder(CFrame.new(pos + Vector3.new(0, -0.5, 0)), 4.5, rad * 0.88, tMat)
 				end
-				if isl.shape == "FloatingArchipelago" then fillLobe(isl.center + dd * (r * 0.56), r * 0.52) else fillLobe(isl.center, r) end
+				if isl.shape == "FloatingArchipelago" then
+					fillLobe(isl.center + dd * (r * 0.56), r * 0.52)
+				else
+					fillLobe(isl.center, r)
+				end
 			end)
 		end
 
 		if buildIdx > 2 and buildIdx % 4 == 0 then task.wait() end
 		NaturePropBuilder.buildIslandShape(worldCtx, folder, isl)
 		NaturePropBuilder.addTerrainHillsAndCliffs(worldCtx, folder, isl, groundY)
+		if not isFloating then ShorelineSwashBuilder.buildCoastalSwashCollar(worldCtx, folder, isl.center, r, isl.shoreColor, isl.seed) end
 		HarborBuilder.addDockAndHomeAnchor(worldCtx, folder, isl)
 		if isl.hasCaves then NaturePropBuilder.addSelectiveCave(worldCtx, folder, isl, groundY) end
 		NaturePropBuilder.addFakeWallChamber(worldCtx, folder, isl, groundY)
@@ -726,9 +971,12 @@ function WorldBuilder.build()
 			buildIslandSpecials(folder, isl, plazaPos, dockDir, rightDir, groundY)
 			local mobY = groundY + 0.7
 			WorldBuilder.ISLAND_MOB_SPAWNS[isl.index] = {
-				isl.center + rightDir * 24 + Vector3.new(0, mobY, 0), isl.center - rightDir * 24 + Vector3.new(0, mobY, 0),
-				isl.center + backDir * 14 + rightDir * 16 + Vector3.new(0, mobY, 0), isl.center + backDir * 14 - rightDir * 16 + Vector3.new(0, mobY, 0),
-				isl.center + dockDir * 10 + rightDir * 32 + Vector3.new(0, mobY, 0), isl.center + dockDir * 10 - rightDir * 32 + Vector3.new(0, mobY, 0),
+				isl.center + rightDir * 24 + Vector3.new(0, mobY, 0),
+				isl.center - rightDir * 24 + Vector3.new(0, mobY, 0),
+				isl.center + backDir * 14 + rightDir * 16 + Vector3.new(0, mobY, 0),
+				isl.center + backDir * 14 - rightDir * 16 + Vector3.new(0, mobY, 0),
+				isl.center + dockDir * 10 + rightDir * 32 + Vector3.new(0, mobY, 0),
+				isl.center + dockDir * 10 - rightDir * 32 + Vector3.new(0, mobY, 0),
 			}
 			WorldBuilder.ISLAND_BOSS_SPAWNS[isl.index] = isl.center + backDir * (r * (if isFloating then 0.34 else 0.42)) + Vector3.new(0, groundY + 10.2, 0)
 		end
@@ -743,9 +991,7 @@ function WorldBuilder.build()
 	if vaultFolder then
 		for _, ph in ipairs(Islands.PHENOMENA) do
 			local phModel = vaultFolder:FindFirstChild("Phenomenon_" .. ph.id)
-			if phModel and phModel:IsA("Model") then
-				IslandSpawnService.buildSeabedSkirt(phModel, ph.center, ph.radius, IslandCoordinateAtlas.SEABED_SKIRT_DEPTH)
-			end
+			if phModel and phModel:IsA("Model") then IslandSpawnService.buildSeabedSkirt(phModel, ph.center, ph.radius, IslandCoordinateAtlas.SEABED_SKIRT_DEPTH) end
 		end
 	end
 	IslandSpawnService.hydrateWorld(world, Islands.LIST, Islands.PHENOMENA)

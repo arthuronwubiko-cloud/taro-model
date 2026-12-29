@@ -10,14 +10,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-pcall(function()
-	ReplicatedFirst:RemoveDefaultLoadingScreen()
-end)
+pcall(function() ReplicatedFirst:RemoveDefaultLoadingScreen() end)
 
 local player = Players.LocalPlayer
-if not player then
-	return
-end
+if not player then return end
 
 player:SetAttribute("BootScreenActive", true)
 
@@ -55,21 +51,15 @@ local IslandsMod: any = nil
 pcall(function()
 	local shared = ReplicatedStorage:FindFirstChild("Shared") or ReplicatedStorage:WaitForChild("Shared", 2)
 	local islMod = shared and (shared:FindFirstChild("Islands") or shared:WaitForChild("Islands", 2))
-	if islMod then
-		IslandsMod = require(islMod)
-	end
+	if islMod then IslandsMod = require(islMod) end
 end)
 
 local function resolveIslandName(rawId: any): string
 	local id = if typeof(rawId) == "string" and rawId ~= "" then rawId else "north_docks"
-	if id == "windmill_terrace" then
-		id = "seagull_lighthouse"
-	end
+	if id == "windmill_terrace" then id = "seagull_lighthouse" end
 	if IslandsMod and typeof(IslandsMod.getById) == "function" then
 		local ok, def = pcall(IslandsMod.getById, id)
-		if ok and def and typeof(def.name) == "string" then
-			return def.name
-		end
+		if ok and def and typeof(def.name) == "string" then return def.name end
 	end
 	return FALLBACK_ISLAND_NAMES[id] or "North Docks"
 end
@@ -95,9 +85,7 @@ if not playerGui then
 end
 
 local oldBoot = playerGui:FindFirstChild("TarosBootScreen")
-if oldBoot then
-	oldBoot:Destroy()
-end
+if oldBoot then oldBoot:Destroy() end
 
 local bootGui = Instance.new("ScreenGui")
 bootGui.Name = "TarosBootScreen"
@@ -237,9 +225,7 @@ local function updateCtaText()
 	local seaId = math.clamp(math.floor(tonumber(player:GetAttribute("CurrentSeaId")) or 1), 1, 3)
 	local seaLabel = SEA_LABELS[seaId] or "FIRST SEA"
 	local rawIsl = player:GetAttribute("LastIslandId")
-	if typeof(rawIsl) ~= "string" or rawIsl == "" then
-		rawIsl = player:GetAttribute("HomeIslandId")
-	end
+	if typeof(rawIsl) ~= "string" or rawIsl == "" then rawIsl = player:GetAttribute("HomeIslandId") end
 	local islName = resolveIslandName(rawIsl)
 	enterBtn.Text = string.format("[ENTER: %s · %s]", seaLabel, string.upper(islName))
 end
@@ -267,9 +253,7 @@ local enterRequested = false
 
 local function setupOrbitCamera()
 	local cam = Workspace.CurrentCamera
-	if not cam then
-		return
-	end
+	if not cam then return end
 	pcall(function()
 		cam.CameraType = Enum.CameraType.Scriptable
 		cam.CFrame = CFrame.lookAt(Vector3.new(260, 145, 0), Vector3.new(0, 24, 0))
@@ -277,13 +261,9 @@ local function setupOrbitCamera()
 	local sig = RunService.PreRender or RunService.RenderStepped
 	if sig then
 		orbitConn = sig:Connect(function(dt: number)
-			if dismissed then
-				return
-			end
+			if dismissed then return end
 			local curCam = Workspace.CurrentCamera
-			if not curCam then
-				return
-			end
+			if not curCam then return end
 			orbitAngle += (tonumber(dt) or 0.016) * 0.16
 			local eye = Vector3.new(math.cos(orbitAngle) * 260, 145, math.sin(orbitAngle) * 260)
 			pcall(function()
@@ -295,33 +275,21 @@ local function setupOrbitCamera()
 end
 
 local function dismissBootScreen()
-	if dismissed then
-		return
-	end
+	if dismissed then return end
 	dismissed = true
 	if orbitConn then
-		pcall(function()
-			orbitConn:Disconnect()
-		end)
+		pcall(function() orbitConn:Disconnect() end)
 		orbitConn = nil
 	end
 	local cam = Workspace.CurrentCamera
-	if cam then
-		pcall(function()
-			cam.CameraType = Enum.CameraType.Custom
-		end)
-	end
+	if cam then pcall(function() cam.CameraType = Enum.CameraType.Custom end) end
 	player:SetAttribute("BootScreenActive", false)
-	if bootGui then
-		bootGui.Enabled = false
-	end
+	if bootGui then bootGui.Enabled = false end
 end
 
 local bootRemote: RemoteEvent? = nil
 local function getBootRemote(): RemoteEvent?
-	if bootRemote and bootRemote.Parent then
-		return bootRemote
-	end
+	if bootRemote and bootRemote.Parent then return bootRemote end
 	local shared = ReplicatedStorage:FindFirstChild("Shared")
 	local remMod = shared and shared:FindFirstChild("Remotes")
 	if remMod then
@@ -345,12 +313,8 @@ end
 
 local function bindBootRemoteListener(ev: RemoteEvent)
 	ev.OnClientEvent:Connect(function(payload: any)
-		if typeof(payload) ~= "table" then
-			return
-		end
-		if payload.action == "Entered" or payload.action == "RoutingSea" then
-			dismissBootScreen()
-		end
+		if typeof(payload) ~= "table" then return end
+		if payload.action == "Entered" or payload.action == "RoutingSea" then dismissBootScreen() end
 	end)
 end
 
@@ -361,9 +325,7 @@ fastBtn.MouseButton1Click:Connect(function()
 end)
 
 enterBtn.MouseButton1Click:Connect(function()
-	if dismissed or enterRequested then
-		return
-	end
+	if dismissed or enterRequested then return end
 	enterRequested = true
 	enterBtn.Text = "ENTERING WORLD..."
 	local ev = getBootRemote()
@@ -404,9 +366,7 @@ local function runBoundedAssetPreload()
 
 	pcall(function()
 		local shared = ReplicatedStorage:FindFirstChild("Shared")
-		if not shared then
-			return
-		end
+		if not shared then return end
 		local audioMod = shared:FindFirstChild("AudioCatalog")
 		if audioMod then
 			local AudioCatalog = require(audioMod)
@@ -443,17 +403,11 @@ local function runBoundedAssetPreload()
 		end
 	end)
 
-	if #preloadIds == 0 then
-		return
-	end
+	if #preloadIds == 0 then return end
 
 	local cp: any = nil
-	pcall(function()
-		cp = game:GetService("ContentProvider")
-	end)
-	if not cp or type(cp.PreloadAsync) ~= "function" then
-		return
-	end
+	pcall(function() cp = game:GetService("ContentProvider") end)
+	if not cp or type(cp.PreloadAsync) ~= "function" then return end
 
 	local total = #preloadIds
 	local completed = 0
@@ -462,9 +416,7 @@ local function runBoundedAssetPreload()
 	local watchdogThread: thread? = nil
 
 	local function finishPreload(fromTimeout: boolean)
-		if done then
-			return
-		end
+		if done then return end
 		done = true
 		if fromTimeout then
 			timedOut = true
@@ -472,24 +424,18 @@ local function runBoundedAssetPreload()
 			pcall(task.cancel, watchdogThread)
 		end
 		watchdogThread = nil
-		if not dismissed then
-			updateProgress()
-		end
+		if not dismissed then updateProgress() end
 	end
 
 	-- Bounded 4.5s timeout watchdog so slow or offline mobile CDNs smoothly advance
 	watchdogThread = task.delay(PRELOAD_TIMEOUT_SEC, function()
-		if not done then
-			finishPreload(true)
-		end
+		if not done then finishPreload(true) end
 	end)
 
 	-- Chunked per-batch pcall so a single stalled/failing asset batch cannot block or abort boot
 	task.spawn(function()
 		for startIdx = 1, total, PRELOAD_BATCH_SIZE do
-			if done or timedOut or dismissed then
-				break
-			end
+			if done or timedOut or dismissed then break end
 			local batch: { string } = {}
 			local endIdx = math.min(total, startIdx + PRELOAD_BATCH_SIZE - 1)
 			for i = startIdx, endIdx do
@@ -497,9 +443,7 @@ local function runBoundedAssetPreload()
 			end
 			local ok = pcall(function()
 				cp:PreloadAsync(batch, function(_assetId: string, _status: any)
-					if timedOut or done or dismissed then
-						return
-					end
+					if timedOut or done or dismissed then return end
 					completed += 1
 					if Workspace:GetAttribute("WorldReady") ~= true then
 						local pct = math.clamp(math.floor((completed / total) * 100 + 0.5), 0, 100)
@@ -508,9 +452,7 @@ local function runBoundedAssetPreload()
 					end
 				end)
 			end)
-			if not ok then
-				completed = math.min(total, completed + #batch)
-			end
+			if not ok then completed = math.min(total, completed + #batch) end
 		end
 		finishPreload(false)
 	end)

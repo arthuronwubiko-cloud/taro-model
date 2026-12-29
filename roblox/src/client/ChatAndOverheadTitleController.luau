@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local TitleRegistry = require(Shared:WaitForChild("TitleRegistry"))
+local TarosStyleSheet = require(script.Parent:WaitForChild("TarosStyleSheet"))
 
 local ChatAndOverheadTitleController = {}
 
@@ -37,28 +38,18 @@ local bannerShimmers: { UIGradient } = {}
 
 local function pushChatShimmer(grad: UIGradient)
 	local evicted = chatShimmerRing[chatRingHead]
-	if evicted and evicted ~= grad and evicted.Parent then
-		evicted:Destroy()
-	end
+	if evicted and evicted ~= grad and evicted.Parent then evicted:Destroy() end
 	chatShimmerRing[chatRingHead] = grad
 	chatRingHead = (chatRingHead % CHAT_SHIMMER_CAP) + 1
 end
 
 local MATTE_MAX = 217 / 255
-local function clampMatteInk(c: Color3): Color3
-	return Color3.new(
-		math.min(c.R, MATTE_MAX),
-		math.min(c.G, MATTE_MAX),
-		math.min(c.B, MATTE_MAX)
-	)
-end
+local function clampMatteInk(c: Color3): Color3 return Color3.new(math.min(c.R, MATTE_MAX), math.min(c.G, MATTE_MAX), math.min(c.B, MATTE_MAX)) end
 
 local function createShimmerGradient(parent: Instance, hex1: string, hex2: string): UIGradient?
 	local old = parent:FindFirstChildOfClass("UIGradient")
 	if old then old:Destroy() end
-	if hex2 == "" then
-		return nil
-	end
+	if hex2 == "" then return nil end
 	local c1 = clampMatteInk(TitleRegistry.hexToColor3(hex1))
 	local c2 = clampMatteInk(TitleRegistry.hexToColor3(hex2))
 	local grad = Instance.new("UIGradient")
@@ -73,9 +64,7 @@ end
 
 local function applyBannerShimmer(parent: GuiObject, hex1: string, hex2: string)
 	local grad = createShimmerGradient(parent, hex1, hex2)
-	if grad then
-		table.insert(bannerShimmers, grad)
-	end
+	if grad then table.insert(bannerShimmers, grad) end
 end
 
 -- 1. Dedicated OverheadTitleGui above every player's Head (MaxDistance = 140)
@@ -119,10 +108,10 @@ local function updatePlayerOverhead(targetPlayer: Player)
 		local pill = Instance.new("Frame")
 		pill.Name = "TitlePill"
 		pill.Size = UDim2.fromScale(1, 1)
-		pill.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
 		pill.BackgroundTransparency = 0.35
 		pill.BorderSizePixel = 0
 		pill.Parent = existing
+		TarosStyleSheet.tag(pill, "TarosTitlePill")
 
 		local corner = Instance.new("UICorner")
 		corner.CornerRadius = UDim.new(0, 8)
@@ -147,10 +136,10 @@ local function updatePlayerOverhead(targetPlayer: Player)
 		lbl.Name = "TitleLabel"
 		lbl.Size = UDim2.fromScale(1, 1)
 		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.GothamBlack
 		lbl.TextScaled = true
 		lbl.TextStrokeTransparency = 1
 		lbl.Parent = pill
+		TarosStyleSheet.tag(lbl, "TarosTitleInk")
 
 		local txtConstraint = Instance.new("UITextSizeConstraint")
 		txtConstraint.MinTextSize = 10
@@ -162,13 +151,11 @@ local function updatePlayerOverhead(targetPlayer: Player)
 	local pillStroke = if pill then pill:FindFirstChild("PillStroke") :: UIStroke? else nil
 	local lbl = existing:FindFirstChild("TitleLabel", true) :: TextLabel?
 	local matteColor = clampMatteInk(TitleRegistry.hexToColor3(titleHex))
-	if pillStroke then
-		pillStroke.Color = matteColor
-	end
+	if pillStroke then pillStroke.Color = matteColor end
 	if lbl then
 		lbl.Text = "[" .. titleText .. "]"
 		lbl.TextStrokeTransparency = 1
-		lbl.TextColor3 = if gradHex2 ~= "" then Color3.fromRGB(217, 217, 217) else matteColor
+		TarosStyleSheet.setSemanticInk(lbl, if gradHex2 ~= "" then Color3.fromRGB(217, 217, 217) else matteColor)
 		local grad = createShimmerGradient(lbl, titleHex, gradHex2)
 		if grad then
 			overheadShimmers[targetPlayer] = { grad = grad, head = head }
@@ -180,43 +167,27 @@ end
 
 local function watchPlayer(targetPlayer: Player)
 	local function bindChar(char: Model)
-		if not char or not char.Parent then
-			return
-		end
+		if not char or not char.Parent then return end
 		char.Destroying:Connect(function()
-			if targetPlayer.Character == nil or targetPlayer.Character == char then
-				overheadShimmers[targetPlayer] = nil
-			end
+			if targetPlayer.Character == nil or targetPlayer.Character == char then overheadShimmers[targetPlayer] = nil end
 		end)
 		task.defer(function()
-			if targetPlayer.Parent and char.Parent and targetPlayer.Character == char then
-				updatePlayerOverhead(targetPlayer)
-			end
+			if targetPlayer.Parent and char.Parent and targetPlayer.Character == char then updatePlayerOverhead(targetPlayer) end
 		end)
 	end
 
 	targetPlayer.CharacterAdded:Connect(bindChar)
-	targetPlayer.CharacterRemoving:Connect(function()
-		overheadShimmers[targetPlayer] = nil
-	end)
+	targetPlayer.CharacterRemoving:Connect(function() overheadShimmers[targetPlayer] = nil end)
 	targetPlayer:GetAttributeChangedSignal("EquippedTitleText"):Connect(function()
-		if targetPlayer.Parent then
-			updatePlayerOverhead(targetPlayer)
-		end
+		if targetPlayer.Parent then updatePlayerOverhead(targetPlayer) end
 	end)
 	targetPlayer:GetAttributeChangedSignal("EquippedTitleHex"):Connect(function()
-		if targetPlayer.Parent then
-			updatePlayerOverhead(targetPlayer)
-		end
+		if targetPlayer.Parent then updatePlayerOverhead(targetPlayer) end
 	end)
 	targetPlayer:GetAttributeChangedSignal("EquippedTitleGradientHex"):Connect(function()
-		if targetPlayer.Parent then
-			updatePlayerOverhead(targetPlayer)
-		end
+		if targetPlayer.Parent then updatePlayerOverhead(targetPlayer) end
 	end)
-	if targetPlayer.Character and targetPlayer.Character.Parent then
-		bindChar(targetPlayer.Character)
-	end
+	if targetPlayer.Character and targetPlayer.Character.Parent then bindChar(targetPlayer.Character) end
 end
 
 -- 2. Single Unified TextChatService Prefix & Gradient Binding
@@ -234,12 +205,7 @@ local function initTextChat()
 						-- Omit inline <font color="..."> so TextChatService UIGradient renders without tint override
 						props.PrefixText = string.format("<b>[%s]</b> %s", titleText, message.PrefixText)
 					else
-						props.PrefixText = string.format(
-							'<font color="%s"><b>[%s]</b></font> %s',
-							titleHex,
-							titleText,
-							message.PrefixText
-						)
+						props.PrefixText = string.format('<font color="%s"><b>[%s]</b></font> %s', titleHex, titleText, message.PrefixText)
 					end
 				end
 			end
@@ -248,15 +214,21 @@ local function initTextChat()
 	end
 
 	-- Animated UIGradient shimmer on Mythical / Rank 0 chat prefixes (capped at 40-entry ring buffer)
+	local function deriveWindowProps(): ChatWindowMessageProperties
+		local cfg = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+		if cfg then return cfg:DeriveNewMessageProperties() end
+		return TextChatService.ChatWindowConfiguration:DeriveNewMessageProperties()
+	end
+
 	TextChatService.OnChatWindowAdded = function(message: TextChatMessage): ChatWindowMessageProperties
-		local props = Instance.new("ChatWindowMessageProperties")
+		local props = deriveWindowProps()
 		if message.TextSource then
 			local sender = Players:GetPlayerByUserId(message.TextSource.UserId)
 			if sender then
 				local gradHex2 = tostring(sender:GetAttribute("EquippedTitleGradientHex") or "")
 				local titleHex = tostring(sender:GetAttribute("EquippedTitleHex") or "#FFFFFF")
 				if gradHex2 ~= "" then
-					local prefixProps = Instance.new("ChatWindowMessageProperties")
+					local prefixProps = deriveWindowProps()
 					local grad = Instance.new("UIGradient")
 					local c1 = TitleRegistry.hexToColor3(titleHex)
 					local c2 = TitleRegistry.hexToColor3(gradHex2)
@@ -368,9 +340,9 @@ local function showUnlockBanner(payload: any)
 	banner.AnchorPoint = Vector2.new(0.5, 0)
 	banner.Size = if isCompact then UDim2.fromOffset(192, bannerH) else UDim2.new(0.50, 0, 0, bannerH)
 	banner.Position = UDim2.new(targetX, 0, 0, -76)
-	banner.BackgroundColor3 = Color3.fromRGB(14, 16, 26)
 	banner.BackgroundTransparency = 0.08
 	banner.Parent = gui
+	TarosStyleSheet.tag(banner, "TarosBannerDark")
 	local sizeLimit = Instance.new("UISizeConstraint")
 	sizeLimit.MinSize = if isCompact then Vector2.new(180, 46) else Vector2.new(240, 48)
 	sizeLimit.MaxSize = if isCompact then Vector2.new(192, 52) else Vector2.new(360, 56)
@@ -388,29 +360,24 @@ local function showUnlockBanner(payload: any)
 	sub.Position = UDim2.fromOffset(12, 4)
 	sub.Size = UDim2.new(1, -24, 0, 16)
 	sub.BackgroundTransparency = 1
-	sub.Font = Enum.Font.GothamBlack
 	sub.TextSize = 11
 	sub.TextStrokeTransparency = 1
-	sub.TextColor3 = Color3.fromRGB(217, 196, 98)
 	sub.Text = "TITLE UNLOCKED"
 	sub.Parent = banner
+	TarosStyleSheet.tag(sub, "TarosTitleGold")
 
 	local main = Instance.new("TextLabel")
 	main.Position = UDim2.fromOffset(12, 20)
 	main.Size = UDim2.new(1, -24, 0, bannerH - 24)
 	main.BackgroundTransparency = 1
-	main.Font = Enum.Font.GothamBlack
 	main.TextSize = if isCompact then 14 else 17
 	main.TextTruncate = Enum.TextTruncate.AtEnd
 	main.TextStrokeTransparency = 1
-	main.TextColor3 = if payload.gradientHex2
-		then Color3.fromRGB(217, 217, 217)
-		else clampMatteInk(TitleRegistry.hexToColor3(tostring(payload.hex or "#D9D9D9")))
 	main.Text = string.format("[%s] %s", tostring(payload.number or ""), tostring(payload.name or ""))
 	main.Parent = banner
-	if typeof(payload.gradientHex2) == "string" and payload.gradientHex2 ~= "" then
-		applyBannerShimmer(main, tostring(payload.hex or "#D9B84A"), payload.gradientHex2)
-	end
+	TarosStyleSheet.tag(main, "TarosTitleInk")
+	TarosStyleSheet.setSemanticInk(main, if payload.gradientHex2 then Color3.fromRGB(217, 217, 217) else clampMatteInk(TitleRegistry.hexToColor3(tostring(payload.hex or "#D9D9D9"))))
+	if typeof(payload.gradientHex2) == "string" and payload.gradientHex2 ~= "" then applyBannerShimmer(main, tostring(payload.hex or "#D9B84A"), payload.gradientHex2) end
 
 	-- Non-vocal crystalline chime via AudioPlayer -> Wire -> AudioEmitter
 	playUnlockChime()
@@ -425,9 +392,7 @@ local function showUnlockBanner(payload: any)
 				Position = UDim2.new(targetX, 0, 0, -76),
 			})
 			out:Play()
-			out.Completed:Connect(function()
-				banner:Destroy()
-			end)
+			out.Completed:Connect(function() banner:Destroy() end)
 		end
 	end)
 end
@@ -439,9 +404,7 @@ function ChatAndOverheadTitleController.init()
 	ensureBannerGui()
 
 	Players.PlayerAdded:Connect(watchPlayer)
-	Players.PlayerRemoving:Connect(function(leaving: Player)
-		overheadShimmers[leaving] = nil
-	end)
+	Players.PlayerRemoving:Connect(function(leaving: Player) overheadShimmers[leaving] = nil end)
 	for _, p in ipairs(Players:GetPlayers()) do
 		watchPlayer(p)
 	end

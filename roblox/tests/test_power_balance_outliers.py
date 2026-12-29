@@ -104,6 +104,7 @@ end
 reg("SpiritHerbTypes", [===[{rd("Herbs/SpiritHerbTypes.luau")}]===])
 reg("Herbs_Common_Uncommon", [===[{rd("Herbs/Herbs_Common_Uncommon.luau")}]===])
 reg("Herbs_Rare", [===[{rd("Herbs/Herbs_Rare.luau")}]===])
+reg("Herbs_Mythical", [===[{rd("Herbs/Herbs_Mythical.luau")}]===])
 reg("Herbs_Legendary_Mythical", [===[{rd("Herbs/Herbs_Legendary_Mythical.luau")}]===])
 reg("SpiritHerbRegistry", [===[{rd("Herbs/SpiritHerbRegistry.luau")}]===])
 reg("Pathways_01_10", [===[{rd("Pathways/Pathways_01_10.luau")}]===])

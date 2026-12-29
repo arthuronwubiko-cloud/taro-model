@@ -65,9 +65,7 @@ for _, m in ipairs(DiscoveryCodexConfig.MILESTONES) do
 end
 
 local function countTrueMap(tbl: any, validCheck: ((string) -> boolean)?): number
-	if typeof(tbl) ~= "table" then
-		return 0
-	end
+	if typeof(tbl) ~= "table" then return 0 end
 	local n = 0
 	for k, v in pairs(tbl) do
 		if v == true and typeof(k) == "string" then
@@ -89,15 +87,11 @@ function DiscoveryCodexConfig.computeSummary(profile: any): CodexSummary
 	local unlockedBosses = math.min(totalBosses, countTrueMap(p.defeatedBossIslands))
 
 	local totalAcc = #BossAccessoryRegistry.ALL -- 60
-	local unlockedAcc = math.min(totalAcc, countTrueMap(p.ownedAccessories, function(id)
-		return BossAccessoryRegistry.get(id) ~= nil
-	end))
+	local unlockedAcc = math.min(totalAcc, countTrueMap(p.ownedAccessories, function(id) return BossAccessoryRegistry.get(id) ~= nil end))
 
 	local totalRelics = #BoundRelicRegistry.ALL -- 12
 	local ownedRelicsMap = if typeof(p.ownedRelics) == "table" then p.ownedRelics else p.ownedArtifacts
-	local unlockedRelics = math.min(totalRelics, countTrueMap(ownedRelicsMap, function(id)
-		return BoundRelicRegistry.get(id) ~= nil
-	end))
+	local unlockedRelics = math.min(totalRelics, countTrueMap(ownedRelicsMap, function(id) return BoundRelicRegistry.get(id) ~= nil end))
 
 	local totalHerbs = #(SpiritHerbRegistry.PLAYABLE or {}) -- 108
 	local herbSeen: { [string]: boolean } = {}
@@ -108,9 +102,7 @@ function DiscoveryCodexConfig.computeSummary(profile: any): CodexSummary
 		end
 	end
 	local activeHerb = p.activeHerbId
-	if typeof(activeHerb) == "string" and activeHerb ~= "" and SpiritHerbRegistry.get(activeHerb) then
-		herbSeen[activeHerb] = true
-	end
+	if typeof(activeHerb) == "string" and activeHerb ~= "" and SpiritHerbRegistry.get(activeHerb) then herbSeen[activeHerb] = true end
 	local ownedPerm = if typeof(p.ownedPermHerbs) == "table" then p.ownedPermHerbs else p.ownedPermFruits
 	if typeof(ownedPerm) == "table" then
 		for k, v in pairs(ownedPerm) do
@@ -126,9 +118,7 @@ function DiscoveryCodexConfig.computeSummary(profile: any): CodexSummary
 			if v == true and typeof(k) == "string" then pathSeen[k] = true end
 		end
 	end
-	if typeof(p.activePathwayId) == "string" and p.activePathwayId ~= "" and PathwayRegistry.get(p.activePathwayId) then
-		pathSeen[p.activePathwayId] = true
-	end
+	if typeof(p.activePathwayId) == "string" and p.activePathwayId ~= "" and PathwayRegistry.get(p.activePathwayId) then pathSeen[p.activePathwayId] = true end
 	if typeof(p.archivedPathways) == "table" then
 		for k in pairs(p.archivedPathways) do
 			if typeof(k) == "string" and PathwayRegistry.get(k) then pathSeen[k] = true end
@@ -140,9 +130,7 @@ function DiscoveryCodexConfig.computeSummary(profile: any): CodexSummary
 	local shipSeen: { [string]: boolean } = { Ship_Dinghy = true }
 	if typeof(p.ownedBoats) == "table" then
 		for k, v in pairs(p.ownedBoats) do
-			if v == true and typeof(k) == "string" and NavalVesselRegistry.BY_ID[k] then
-				shipSeen[k] = true
-			end
+			if v == true and typeof(k) == "string" and NavalVesselRegistry.BY_ID[k] then shipSeen[k] = true end
 		end
 	end
 	local unlockedShips = math.min(totalShips, countTrueMap(shipSeen))
@@ -153,10 +141,13 @@ function DiscoveryCodexConfig.computeSummary(profile: any): CodexSummary
 			totalTitles += 1
 		end
 	end
-	local unlockedTitles = math.min(totalTitles, countTrueMap(p.unlockedTitles, function(id)
-		local def = TitleRegistry.get(id)
-		return def ~= nil and def.adminOnly ~= true
-	end))
+	local unlockedTitles = math.min(
+		totalTitles,
+		countTrueMap(p.unlockedTitles, function(id)
+			local def = TitleRegistry.get(id)
+			return def ~= nil and def.adminOnly ~= true
+		end)
+	)
 
 	local function makeCat(id: string, label: string, u: number, tot: number): CodexCategorySummary
 		return {

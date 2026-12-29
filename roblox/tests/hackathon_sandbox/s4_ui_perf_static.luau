@@ -349,6 +349,8 @@ local function makeInstance(className, name)
 		CFrame = makeCF(),
 		Position3 = makeVec3(0, 0, 0),
 		MouseButton1Click = makeSignal(),
+		CharacterAdded = makeSignal(),
+		Died = makeSignal(),
 		Activated = makeSignal(),
 		FocusLost = makeSignal(),
 		Pressed = makeSignal(),

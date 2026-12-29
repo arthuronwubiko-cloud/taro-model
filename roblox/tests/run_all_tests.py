@@ -3,12 +3,12 @@
 run_all_tests.py — One-Command Local Terminal Test Runner for Legends of the Taros (Roblox/Luau).
 
 Verifies `luau` and `luau-compile` availability (via LUAU_BIN / LUAU_COMPILE_BIN env vars,
-system PATH, or /tmp/luau_bin fallback), then runs all 15 verification suites from the repo root.
+system PATH, or /tmp/luau_bin fallback), then runs all 18 verification suites from the repo root.
 Deduplicates `e2e/run_e2e.py --all` via `--results-json` passed into `test_boot_and_all_islands.py`.
 
 Usage:
-    python3 roblox/tests/run_all_tests.py          # Run all 15 full suites (E2E runs ONCE)
-    python3 roblox/tests/run_all_tests.py --fast   # Skip full E2E run (13 fast suites)
+    python3 roblox/tests/run_all_tests.py          # Run all 18 full suites (E2E runs ONCE)
+    python3 roblox/tests/run_all_tests.py --fast   # Skip full E2E run (16 fast suites)
 """
 
 from __future__ import annotations
@@ -119,6 +119,9 @@ def main() -> int:
                 ("13. Studio Soak Diagnostics", [sys.executable, str(TESTS_DIR / "test_studio_soak_diagnostics.py")]),
                 ("14. Edge-Case Hardening & Binary Fuzz", [sys.executable, str(TESTS_DIR / "test_edge_cases_and_fuzz.py")]),
                 ("15. Headless DataStore Fault Sim", [str(luau_bin), str(TESTS_DIR / "headless_datastore_fault_sim.luau")]),
+                ("16. Wave 4 Forensic & CC0 Assets", [sys.executable, str(TESTS_DIR / "test_wave4_forensic.py")]),
+                ("17. Wave 5 Consensus Craft", [sys.executable, str(TESTS_DIR / "test_wave5_consensus_craft.py")]),
+                ("18. Admin Spawn Loadout (Q21)", [sys.executable, str(TESTS_DIR / "test_admin_spawn_loadout.py")]),
             ]
         )
 

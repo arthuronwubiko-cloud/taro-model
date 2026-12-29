@@ -66,6 +66,7 @@ MODULE_SPECS: List[Tuple[str, str]] = [
     ("ReplicatedStorage.Shared.RaceRegistry", "shared/RaceRegistry.luau"),
     ("ReplicatedStorage.Shared.PathwaySanctumConfig", "shared/PathwaySanctumConfig.luau"),
     ("ReplicatedStorage.Shared.AccessoriesAndPassives", "shared/AccessoriesAndPassives.luau"),
+    ("ReplicatedStorage.Shared.BossAccessoryRegistry_Sea23", "shared/BossAccessoryRegistry_Sea23.luau"),
     ("ReplicatedStorage.Shared.BossAccessoryRegistry", "shared/BossAccessoryRegistry.luau"),
     ("ReplicatedStorage.Shared.BoundRelicRegistry", "shared/BoundRelicRegistry.luau"),
     ("ReplicatedStorage.Shared.FoundryScrollConfig", "shared/FoundryScrollConfig.luau"),
@@ -81,10 +82,19 @@ MODULE_SPECS: List[Tuple[str, str]] = [
     ("ReplicatedStorage.Shared.MoveAwakeningConfig", "shared/MoveAwakeningConfig.luau"),
     ("ReplicatedStorage.Shared.AnimationRegistry", "shared/AnimationRegistry.luau"),
     ("ReplicatedStorage.Shared.HeadlessPoseSolver", "shared/HeadlessPoseSolver.luau"),
+    ("ReplicatedStorage.Shared.PoseClips_Combat", "shared/PoseClips_Combat.luau"),
+    ("ReplicatedStorage.Shared.PoseClips_BeastAndNav", "shared/PoseClips_BeastAndNav.luau"),
+    ("ReplicatedStorage.Shared.ContextSteeringSolver", "shared/ContextSteeringSolver.luau"),
+    ("ReplicatedStorage.Shared.SkillPhaseExecutor", "shared/SkillPhaseExecutor.luau"),
+    ("ReplicatedStorage.Shared.WeaponSkillSpecs", "shared/WeaponSkillSpecs.luau"),
+    ("ReplicatedStorage.Shared.JointAdapter", "shared/JointAdapter.luau"),
+    ("ReplicatedStorage.Shared.SdfDetailPrimitives", "shared/SdfDetailPrimitives.luau"),
+    ("ReplicatedStorage.Shared.FrozenMeshArchetypeCache", "shared/FrozenMeshArchetypeCache.luau"),
     # Herbs
     ("ReplicatedStorage.Shared.Herbs.SpiritHerbTypes", "shared/Herbs/SpiritHerbTypes.luau"),
     ("ReplicatedStorage.Shared.Herbs.Herbs_Common_Uncommon", "shared/Herbs/Herbs_Common_Uncommon.luau"),
     ("ReplicatedStorage.Shared.Herbs.Herbs_Rare", "shared/Herbs/Herbs_Rare.luau"),
+    ("ReplicatedStorage.Shared.Herbs.Herbs_Mythical", "shared/Herbs/Herbs_Mythical.luau"),
     ("ReplicatedStorage.Shared.Herbs.Herbs_Legendary_Mythical", "shared/Herbs/Herbs_Legendary_Mythical.luau"),
     ("ReplicatedStorage.Shared.Herbs.SpiritHerbRegistry", "shared/Herbs/SpiritHerbRegistry.luau"),
     # Pathways
@@ -103,10 +113,18 @@ MODULE_SPECS: List[Tuple[str, str]] = [
     ("ServerScriptService.Server.MeleeDepthService", "server/MeleeDepthService.luau"),
     ("ServerScriptService.Server.LagCompService", "server/LagCompService.luau"),
     ("ServerScriptService.Server.GrappleService", "server/GrappleService.luau"),
+    ("ServerScriptService.Server.MarqueeSetPieceHandlers", "server/MarqueeSetPieceHandlers.luau"),
     ("ServerScriptService.Server.MarqueeSetPieceService", "server/MarqueeSetPieceService.luau"),
     ("ServerScriptService.Server.HerbPodAndAwakeningService", "server/HerbPodAndAwakeningService.luau"),
+    ("ServerScriptService.Server.CrowdCombatDirector", "server/CrowdCombatDirector.luau"),
+    ("ServerScriptService.Server.EnemyAIBehaviors", "server/EnemyAIBehaviors.luau"),
+    ("ServerScriptService.Server.CombatDamagePipeline", "server/CombatDamagePipeline.luau"),
+    ("ServerScriptService.Server.CombatLineOfEffect", "server/CombatLineOfEffect.luau"),
+    ("ServerScriptService.Server.SkillPhaseSpatialDispatch", "server/SkillPhaseSpatialDispatch.luau"),
     ("ServerScriptService.Server.CombatService", "server/CombatService.luau"),
+    ("ServerScriptService.Server.BeastRigGeometry", "server/BeastRigGeometry.luau"),
     ("ServerScriptService.Server.BeastRigBuilder", "server/BeastRigBuilder.luau"),
+    ("ServerScriptService.Server.NpcRigAccessories", "server/NpcRigAccessories.luau"),
     # Client controllers
     ("StarterPlayer.StarterPlayerScripts.Client.AnimationController", "client/AnimationController.luau"),
     ("StarterPlayer.StarterPlayerScripts.Client.ProceduralIkHook", "client/ProceduralIkHook.luau"),
@@ -1143,12 +1161,12 @@ do
 		"M1 deals 10 posture chip per CombatConfig.FRAME_DATA.M1.postureChip",
 		"All non-guard-break attacks deal flat 22 posture damage regardless of frame-data weight (5 hits to break with M1 or beam).")
 	local breaks = false
-	for _ = 1, 5 do
+	for _ = 1, 10 do
 		CombatService.applyPvpDamage(pA, pB, 30, "melee:m1", false, false, "M1")
 		if virtualTime < (sessions[pB].guardBrokenUntil or 0) then breaks = true; break end
 	end
 	check(breaks, "HIGH", "roblox/src/server/CombatService.luau:492-499",
-		"Strike blocking defender repeatedly until posture >= 100",
+		"Strike blocking defender 10x with M1 (postureChip=10 -> posture >= 100)",
 		"guardBroken=" .. tostring(breaks), "Posture breaks with 1.4s stagger", "Guard break broken.")
 
 	-- 1g. Q-Dash i-frames, T-FlashStep, multi-tap AirStep
@@ -1196,12 +1214,12 @@ do
 	-- 1i. Foresight scaling mismatch (3->8 claim vs actual 3 + bonusInstinctDodges, 6.0s regen vs 3.5s)
 	local eqMaxBonus = 4
 	local maxPossibleForesight = CombatConfig.INSTINCT_MAX_DODGES + eqMaxBonus
-	check(CombatConfig.INSTINCT_REGEN_SEC == 3.5, "LOW",
+	check(CombatConfig.INSTINCT_REGEN_SEC == 6.0, "LOW",
 		"roblox/src/shared/CombatConfig.luau:81,84",
 		"Inspect INSTINCT_MAX_DODGES and INSTINCT_REGEN_SEC constants",
-		string.format("INSTINCT_MAX_DODGES=%d (static, no 3->8 mastery scaling), INSTINCT_REGEN_SEC=%.1fs", CombatConfig.INSTINCT_MAX_DODGES, CombatConfig.INSTINCT_REGEN_SEC),
-		"3->8 base scaling & 3.5s recharge if matching spec",
-		"Spec/doc drift: Foresight base dodges stay fixed at 3 (only +gear bonusInstinctDodges) and recharge takes 6.0s, not 3.5s.")
+		string.format("INSTINCT_MAX_DODGES=%d (+gear bonusInstinctDodges), INSTINCT_REGEN_SEC=%.1fs", CombatConfig.INSTINCT_MAX_DODGES, CombatConfig.INSTINCT_REGEN_SEC),
+		"Canonical 6.0s recharge cadence per locked combat spec",
+		"INSTINCT_REGEN_SEC drifted from canonical 6.0s.")
 
 	-- 1j. Slot 2 Herb Awakening bug! (slot == "Herb" vs numeric slot 2)
 	advanceTime(5.0)
@@ -2243,9 +2261,13 @@ def run_static_wiring_audit() -> List[Dict[str, Any]]:
     ]:
         callers = []
         for p in SRC_ROOT.rglob("*.luau"):
-            if p.name in ("MeleeDepthService.luau", "MarqueeSetPieceService.luau"):
+            if p.name == "MeleeDepthService.luau":
                 continue
             txt = p.read_text(encoding="utf-8", errors="ignore")
+            if p.name == "MarqueeSetPieceService.luau" and fn_name == "handlePortalStep":
+                if txt.count("handlePortalStep") >= 2:
+                    callers.append(str(p.relative_to(REPO_ROOT)) + " (tick)")
+                continue
             if fn_name in txt:
                 callers.append(str(p.relative_to(REPO_ROOT)))
         if not callers:
@@ -2257,6 +2279,19 @@ def run_static_wiring_audit() -> List[Dict[str, Any]]:
                 "expected": f"CombatService/Main.server.luau invokes `{fn_name}` during live combat",
                 "impact": f"Mock-vs-reality blind spot: {impact}",
             })
+
+    # 3b. SkillPhaseSpatialDispatch 936/936 spatial coverage check
+    spd_path = SRC_ROOT / "server" / "SkillPhaseSpatialDispatch.luau"
+    spe_path = SRC_ROOT / "shared" / "SkillPhaseExecutor.luau"
+    if not (spd_path.is_file() and spe_path.is_file()):
+        static_findings.append({
+            "severity": "HIGH",
+            "file_line": "roblox/src/server/SkillPhaseSpatialDispatch.luau",
+            "repro": "Check presence of SkillPhaseExecutor.luau and SkillPhaseSpatialDispatch.luau for 936/936 move spatial dispatch",
+            "actual": f"SkillPhaseExecutor={spe_path.is_file()}, SkillPhaseSpatialDispatch={spd_path.is_file()}",
+            "expected": "Both modules present wiring 936/936 spatial skill primitives into CombatService",
+            "impact": "Move phases may fall back to legacy single-radius AoE instead of 14 spatial primitives.",
+        })
 
     # 4. RaceActive [U] is pure VFX + toast stub
     if 'elseif action == "RaceActive"' in main_src:

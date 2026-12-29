@@ -16,6 +16,7 @@ local Islands = require(Shared:WaitForChild("Islands"))
 local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
 local NpcRigBuilder = require(script.Parent.Parent:WaitForChild("NpcRigBuilder"))
+local ShorelineSwashBuilder = require(script.Parent:WaitForChild("ShorelineSwashBuilder"))
 
 export type WorldCtx = {
 	makePart: (parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material) -> Part,
@@ -57,7 +58,8 @@ local function buildSunkenGraveyard(ctx: WorldCtx, model: Model, ph: Islands.Phe
 end
 
 local function buildBoilingSaltFlats(ctx: WorldCtx, model: Model, ph: Islands.PhenomenonDef)
-	local saltCrust = ctx.makePart(model, "SaltCrustFloor", Vector3.new(2.2, ph.radius * 1.45, ph.radius * 1.45), CFrame.new(ph.center + Vector3.new(0, 1.8, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(217, 212, 202), Enum.Material.Limestone)
+	local saltCrust =
+		ctx.makePart(model, "SaltCrustFloor", Vector3.new(2.2, ph.radius * 1.45, ph.radius * 1.45), CFrame.new(ph.center + Vector3.new(0, 1.8, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(217, 212, 202), Enum.Material.Limestone)
 	saltCrust.Shape = Enum.PartType.Cylinder
 	for v = 1, 5 do
 		local ang = (v / 5) * math.pi * 2 + 0.25
@@ -78,10 +80,18 @@ local function buildSunkenSeaRibs(ctx: WorldCtx, model: Model, ph: Islands.Pheno
 		local spanX = 36 - math.abs(rIdx - 3) * 4
 		for _, side in ipairs({ -1, 1 }) do
 			local ribPos = ph.center + Vector3.new(side * spanX, archH * 0.5, zOff)
-			local rib = ctx.makePart(model, "LeviathanRib_" .. tostring(rIdx) .. "_" .. tostring(side), Vector3.new(5.5, archH, 6.5), CFrame.new(ribPos) * CFrame.Angles(0, 0, side * math.rad(28)), Color3.fromRGB(204, 194, 178), Enum.Material.Limestone)
+			local rib = ctx.makePart(
+				model,
+				"LeviathanRib_" .. tostring(rIdx) .. "_" .. tostring(side),
+				Vector3.new(5.5, archH, 6.5),
+				CFrame.new(ribPos) * CFrame.Angles(0, 0, side * math.rad(28)),
+				Color3.fromRGB(204, 194, 178),
+				Enum.Material.Limestone
+			)
 			rib.CastShadow = false
 		end
-		local orb = ctx.makePart(model, "BloodOrb_" .. tostring(rIdx), Vector3.new(7.5, 7.5, 7.5), CFrame.new(ph.center + Vector3.new((rIdx % 2 - 0.5) * 16, 22 + (rIdx % 3) * 8, zOff)), Color3.fromRGB(186, 48, 72), Enum.Material.SmoothPlastic)
+		local orb =
+			ctx.makePart(model, "BloodOrb_" .. tostring(rIdx), Vector3.new(7.5, 7.5, 7.5), CFrame.new(ph.center + Vector3.new((rIdx % 2 - 0.5) * 16, 22 + (rIdx % 3) * 8, zOff)), Color3.fromRGB(186, 48, 72), Enum.Material.SmoothPlastic)
 		orb.Shape = Enum.PartType.Ball
 		orb.Transparency = 0.15
 		orb.CanCollide = false
@@ -177,9 +187,7 @@ end
 
 function PhenomenaBuilder.buildVaultedPhenomena(ctx: WorldCtx)
 	local vault = ServerStorage:FindFirstChild("VaultedPhenomena") :: Folder?
-	if vault then
-		vault:Destroy()
-	end
+	if vault then vault:Destroy() end
 	vault = Instance.new("Folder")
 	vault.Name = "VaultedPhenomena"
 	vault.Parent = ServerStorage
@@ -188,6 +196,9 @@ function PhenomenaBuilder.buildVaultedPhenomena(ctx: WorldCtx)
 		local model = Instance.new("Model")
 		model.Name = "Phenomenon_" .. ph.id
 		ctx.sculptOrganicLobe(model, ph.center, ph.radius, ph.index * 17, Color3.fromRGB(58, 52, 72), Color3.fromRGB(42, 38, 52), Enum.Material.Basalt)
+		ShorelineSwashBuilder.addFlaredPlinth(ctx, model, ph.id, CFrame.new(ph.center), 28, 28, 5.2, Enum.Material.Basalt, Color3.fromRGB(62, 58, 72))
+		ShorelineSwashBuilder.buildCoastalSwashCollar(ctx, model, ph.center, ph.radius, Color3.fromRGB(72, 68, 82), ph.index * 17)
+		ShorelineSwashBuilder.applyHeroSlimLod(model)
 
 		if ph.index == 21 then
 			buildFloatingMarket(ctx, model, ph)
@@ -203,11 +214,7 @@ function PhenomenaBuilder.buildVaultedPhenomena(ctx: WorldCtx)
 			buildGrandClockTower(ctx, model, ph)
 		end
 
-		local stationKey = if ph.index == 22
-			then "PathwayEraser"
-			elseif ph.index == 24 then "FruitEraser"
-			elseif ph.index == 21 then "BlackMarket"
-			else "PhenomenonVault"
+		local stationKey = if ph.index == 22 then "PathwayEraser" elseif ph.index == 24 then "FruitEraser" elseif ph.index == 21 then "BlackMarket" else "PhenomenonVault"
 
 		local npc = NpcRigBuilder.buildRig({
 			name = ph.specialNpc or ph.name,
@@ -223,9 +230,7 @@ function PhenomenaBuilder.buildVaultedPhenomena(ctx: WorldCtx)
 			anchored = true,
 		})
 		npc.Parent = model
-		if npc.PrimaryPart then
-			ctx.addPrompt(npc.PrimaryPart, "Interact", ph.specialNpc or ph.name, stationKey, { phenomenonId = ph.id })
-		end
+		if npc.PrimaryPart then ctx.addPrompt(npc.PrimaryPart, "Interact", ph.specialNpc or ph.name, stationKey, { phenomenonId = ph.id }) end
 
 		local phAtlas = QuestGiverAtlas.getByFirstSeaIndex(ph.index)
 		if phAtlas then
@@ -242,12 +247,10 @@ function PhenomenaBuilder.buildVaultedPhenomena(ctx: WorldCtx)
 				anchored = true,
 			})
 			wNpc.Parent = model
-			if wNpc.PrimaryPart then
-				ctx.addPrompt(wNpc.PrimaryPart, "Accept Quest", phAtlas.IslandDisplayName .. " Quests", "QuestGiver", {
-					islandIndex = ph.index,
-					islandId = phAtlas.IslandId,
-				})
-			end
+			if wNpc.PrimaryPart then ctx.addPrompt(wNpc.PrimaryPart, "Accept Quest", phAtlas.IslandDisplayName .. " Quests", "QuestGiver", {
+				islandIndex = ph.index,
+				islandId = phAtlas.IslandId,
+			}) end
 		end
 
 		model.Parent = vault

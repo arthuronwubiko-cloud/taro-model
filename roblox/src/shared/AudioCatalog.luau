@@ -43,27 +43,18 @@ local TONE_PROFILES: { [ToneProfile]: ToneProfileEq } = {
 
 -- Verified non-vocal procedural Roblox SFX IDs (zero human voices, zero 403s)
 local IDS = {
-	Whoosh = "rbxassetid://9113081793",       -- Airy Whoosh Blast 4 (SFX)
-	MetalImpact = "rbxassetid://9116891864",  -- Metal Tank Impact (SFX)
-	RingTail = "rbxassetid://9114222045",     -- Crystalline metallic ring tail
-	SonicBoom = "rbxassetid://9120769331",    -- Wind Whoosh Sonic Boom Low End Impact 1 (SFX)
-	Electric = "rbxassetid://9114249288",     -- Electricity Static 18 (SFX)
-	DeepBoom = "rbxassetid://9125402735",     -- Boom Impact Deep Distant Thumping 1 (SFX)
-	MechLatch = "rbxassetid://9125626281",    -- Lever Mechanism / mechanical latch (SFX)
-	AirPop = "rbxassetid://9117053526",       -- Pneumatic Air Burst (SFX)
-	ResonantHum = "rbxassetid://9119784120",  -- Synth Hover / Resonant Tone (SFX)
+	Whoosh = "rbxassetid://9113081793", -- Airy Whoosh Blast 4 (SFX)
+	MetalImpact = "rbxassetid://9116891864", -- Metal Tank Impact (SFX)
+	RingTail = "rbxassetid://9114222045", -- Crystalline metallic ring tail
+	SonicBoom = "rbxassetid://9120769331", -- Wind Whoosh Sonic Boom Low End Impact 1 (SFX)
+	Electric = "rbxassetid://9114249288", -- Electricity Static 18 (SFX)
+	DeepBoom = "rbxassetid://9125402735", -- Boom Impact Deep Distant Thumping 1 (SFX)
+	MechLatch = "rbxassetid://9125626281", -- Lever Mechanism / mechanical latch (SFX)
+	AirPop = "rbxassetid://9117053526", -- Pneumatic Air Burst (SFX)
+	ResonantHum = "rbxassetid://9119784120", -- Synth Hover / Resonant Tone (SFX)
 }
 
-local function lyr(
-	assetId: string,
-	volume: number,
-	pitchMin: number,
-	pitchMax: number,
-	delaySec: number,
-	lowGain: number,
-	midGain: number,
-	highGain: number
-): CueLayer
+local function lyr(assetId: string, volume: number, pitchMin: number, pitchMax: number, delaySec: number, lowGain: number, midGain: number, highGain: number): CueLayer
 	return {
 		assetId = assetId,
 		volume = volume,
@@ -76,15 +67,7 @@ local function lyr(
 	}
 end
 
-local function cue(
-	id: string,
-	category: AudioCategory,
-	label: string,
-	maxDist: number,
-	layers: { CueLayer },
-	rapidJitter: number?,
-	toneProfile: ToneProfile?
-): CueDef
+local function cue(id: string, category: AudioCategory, label: string, maxDist: number, layers: { CueLayer }, rapidJitter: number?, toneProfile: ToneProfile?): CueDef
 	return {
 		id = id,
 		category = category,
@@ -429,9 +412,47 @@ local BY_CATEGORY: { [AudioCategory]: { string } } = {
 
 for _, id in ipairs(CUE_ORDER) do
 	local def = CUES[id]
-	if def then
-		table.insert(BY_CATEGORY[def.category], id)
-	end
+	if def then table.insert(BY_CATEGORY[def.category], id) end
+end
+
+export type SpriteSheetSlice = {
+	sheetId: string,
+	sheetIndex: number,
+	slotIndex: number,
+	startSec: number,
+	endSec: number,
+}
+
+local SPRITE_SHEET_IDS: { string } = {
+	"taros_audio_sheet_01",
+	"taros_audio_sheet_02",
+	"taros_audio_sheet_03",
+	"taros_audio_sheet_04",
+	"taros_audio_sheet_05",
+	"taros_audio_sheet_06",
+	"taros_audio_sheet_07",
+	"taros_audio_sheet_08",
+}
+
+local CUES_PER_SHEET = 8
+local SLICE_DURATION_SEC = 1.25
+local SLICE_GAP_SEC = 0.05
+local SLICE_STRIDE_SEC = SLICE_DURATION_SEC + SLICE_GAP_SEC
+
+local CUE_SLICES: { [string]: SpriteSheetSlice } = {}
+for idx, id in ipairs(CUE_ORDER) do
+	local zeroIdx = idx - 1
+	local sheetIndex = math.floor(zeroIdx / CUES_PER_SHEET) + 1
+	local slotIndex = (zeroIdx % CUES_PER_SHEET) + 1
+	local startSec = (slotIndex - 1) * SLICE_STRIDE_SEC
+	local endSec = startSec + SLICE_DURATION_SEC
+	CUE_SLICES[id] = {
+		sheetId = SPRITE_SHEET_IDS[sheetIndex] or SPRITE_SHEET_IDS[1],
+		sheetIndex = sheetIndex,
+		slotIndex = slotIndex,
+		startSec = startSec,
+		endSec = endSec,
+	}
 end
 
 AudioCatalog.CUES = CUES
@@ -439,21 +460,59 @@ AudioCatalog.CUE_ORDER = CUE_ORDER
 AudioCatalog.BY_CATEGORY = BY_CATEGORY
 AudioCatalog.ASSET_IDS = IDS
 AudioCatalog.TONE_PROFILES = TONE_PROFILES
+AudioCatalog.SPRITE_SHEET_IDS = SPRITE_SHEET_IDS
+AudioCatalog.CUE_SLICES = CUE_SLICES
 
 function AudioCatalog.getToneProfileEq(profile: ToneProfile?): ToneProfileEq
-	if profile and TONE_PROFILES[profile] then
-		return TONE_PROFILES[profile]
-	end
+	if profile and TONE_PROFILES[profile] then return TONE_PROFILES[profile] end
 	return TONE_PROFILES.Neutral
 end
 
-function AudioCatalog.getCue(id: string): CueDef?
-	return CUES[id]
+function AudioCatalog.getCue(id: string): CueDef? return CUES[id] end
+
+function AudioCatalog.getCueSlice(id: string): SpriteSheetSlice? return CUE_SLICES[id] end
+
+function AudioCatalog.getSpriteSheetCount(): number return #SPRITE_SHEET_IDS end
+
+-- Resolves a cue against an optional GeneratedAssets/audio table (PlaybackRegion slicing),
+-- falling back cleanly to the non-empty AudioCatalog layer ID when absent.
+function AudioCatalog.resolveCuePlayback(id: string, fallbackAssetId: string, generatedAudio: any?): (string, number?, number?)
+	if type(generatedAudio) == "table" then
+		local entry: any = nil
+		if type(generatedAudio.getCue) == "function" then
+			local ok, got = pcall(generatedAudio.getCue, id)
+			if ok and type(got) == "table" then entry = got end
+		end
+		if entry == nil and type(generatedAudio.CUES) == "table" then
+			entry = generatedAudio.CUES[id]
+		elseif entry == nil and type(generatedAudio.cues) == "table" then
+			entry = generatedAudio.cues[id]
+		end
+		if type(entry) == "table" then
+			local sheetAsset: any = entry.assetId or entry.asset_id or entry.uri
+			if (type(sheetAsset) ~= "string" or sheetAsset == "") and type(entry.sheetId) == "string" then
+				local sheets = generatedAudio.SHEETS or generatedAudio.sheets
+				if type(sheets) == "table" then
+					local sh = sheets[entry.sheetId]
+					if type(sh) == "string" then
+						sheetAsset = sh
+					elseif type(sh) == "table" then
+						sheetAsset = sh.assetId or sh.uri or sh.contentId
+					end
+				end
+			end
+			if type(sheetAsset) == "string" and sheetAsset ~= "" then
+				local sStart = tonumber(entry.startSec or entry.start_sec or entry.regionStart)
+				local sEnd = tonumber(entry.endSec or entry.end_sec or entry.regionEnd)
+				if sStart ~= nil and sEnd ~= nil and sEnd > sStart then return sheetAsset, sStart, sEnd end
+				return sheetAsset, nil, nil
+			end
+		end
+	end
+	return fallbackAssetId, nil, nil
 end
 
-function AudioCatalog.getCueCount(): number
-	return #CUE_ORDER
-end
+function AudioCatalog.getCueCount(): number return #CUE_ORDER end
 
 function AudioCatalog.getPreloadIds(): { string }
 	local seen: { [string]: boolean } = {}

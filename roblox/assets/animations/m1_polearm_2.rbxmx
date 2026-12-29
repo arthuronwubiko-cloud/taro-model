@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<roblox version="4">
+  <Item class="KeyframeSequence" referent="RBX000000">
+    <Properties>
+      <bool name="Loop">false</bool>
+      <string name="Name">m1_polearm_2</string>
+      <token name="Priority">3</token>
+    </Properties>
+    <Item class="Keyframe" referent="RBX000001">
+      <Properties>
+        <string name="Name">KF_0</string>
+        <float name="Time">0.0000</float>
+      </Properties>
+        <Item class="Pose" referent="RBX000003">
+          <Properties>
+            <CoordinateFrame name="CFrame">
+              <X>0.0000</X><Y>0.0000</Y><Z>0.0000</Z>
+              <R00>1.00000</R00><R01>-0.00000</R01><R02>0.00000</R02>
+              <R10>0.00000</R10><R11>1.00000</R11><R12>-0.00000</R12>
+              <R20>0.00000</R20><R21>0.00000</R21><R22>1.00000</R22>
+            </CoordinateFrame>
+            <token name="EasingDirection">2</token>
+            <token name="EasingStyle">5</token>
+            <string name="Name">HumanoidRootPart</string>
+            <float name="Weight">1</float>
+          </Properties>
+          <Item class="Pose" referent="RBX000002">
+            <Properties>
+              <CoordinateFrame name="CFrame">
+                <X>0.0000</X><Y>-0.1000</Y><Z>0.1800</Z>
+                <R00>0.95106</R00><R01>-0.00000</R01><R02>-0.30902</R02>
+                <R10>0.04301</R10><R11>0.99027</R11><R12>0.13236</R12>
+                <R20>0.30601</R20><R21>-0.13917</R21><R22>0.94180</R22>
+              </CoordinateFrame>
+              <token name="EasingDirection">2</token>
+              <token name="EasingStyle">5</token>
+              <string name="Name">LowerTorso</string>
+              <float name="Weight">1</float>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="KeyframeMarker" referent="RBX000004">
+          <Properties>
+            <string name="Name">Footstep</string>
+            <string name="Value">brace</string>
+          </Properties>
+        </Item>
+    </Item>
+    <Item class="Keyframe" referent="RBX000005">
+      <Properties>
+        <string name="Name">KF_1</string>
+        <float name="Time">0.2000</float>
+      </Properties>
+        <Item class="Pose" referent="RBX000007">
+          <Properties>
+            <CoordinateFrame name="CFrame">
+              <X>0.0000</X><Y>0.0000</Y><Z>0.0000</Z>
+              <R00>1.00000</R00><R01>-0.00000</R01><R02>0.00000</R02>
+              <R10>0.00000</R10><R11>1.00000</R11><R12>-0.00000</R12>
+              <R20>0.00000</R20><R21>0.00000</R21><R22>1.00000</R22>
+            </CoordinateFrame>
+            <token name="EasingDirection">2</token>
+            <token name="EasingStyle">5</token>
+            <string name="Name">HumanoidRootPart</string>
+            <float name="Weight">1</float>
+          </Properties>
+          <Item class="Pose" referent="RBX000006">
+            <Properties>
+              <CoordinateFrame name="CFrame">
+                <X>0.0000</X><Y>-0.0400</Y><Z>-0.3600</Z>
+                <R00>0.96126</R00><R01>-0.00000</R01><R02>0.27564</R02>
+                <R10>0.07598</R10><R11>0.96126</R11><R12>-0.26496</R12>
+                <R20>-0.26496</R20><R21>0.27564</R21><R22>0.92402</R22>
+              </CoordinateFrame>
+              <token name="EasingDirection">2</token>
+              <token name="EasingStyle">5</token>
+              <string name="Name">LowerTorso</string>
+              <float name="Weight">1</float>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="KeyframeMarker" referent="RBX000008">
+          <Properties>
+            <string name="Name">HitFrame</string>
+            <string name="Value">polearm_2</string>
+          </Properties>
+        </Item>
+    </Item>
+    <Item class="Keyframe" referent="RBX000009">
+      <Properties>
+        <string name="Name">KF_2</string>
+        <float name="Time">0.4400</float>
+      </Properties>
+        <Item class="Pose" referent="RBX000011">
+          <Properties>
+            <CoordinateFrame name="CFrame">
+              <X>0.0000</X><Y>0.0000</Y><Z>0.0000</Z>
+              <R00>1.00000</R00><R01>-0.00000</R01><R02>0.00000</R02>
+              <R10>0.00000</R10><R11>1.00000</R11><R12>-0.00000</R12>
+              <R20>0.00000</R20><R21>0.00000</R21><R22>1.00000</R22>
+            </CoordinateFrame>
+            <token name="EasingDirection">2</token>
+            <token name="EasingStyle">5</token>
+            <string name="Name">HumanoidRootPart</string>
+            <float name="Weight">1</float>
+          </Properties>
+          <Item class="Pose" referent="RBX000010">
+            <Properties>
+              <CoordinateFrame name="CFrame">
+                <X>0.0000</X><Y>0.0000</Y><Z>0.0000</Z>
+                <R00>1.00000</R00><R01>-0.00000</R01><R02>0.00000</R02>
+                <R10>0.00000</R10><R11>1.00000</R11><R12>-0.00000</R12>
+                <R20>0.00000</R20><R21>0.00000</R21><R22>1.00000</R22>
+              </CoordinateFrame>
+              <token name="EasingDirection">2</token>
+              <token name="EasingStyle">5</token>
+              <string name="Name">LowerTorso</string>
+              <float name="Weight">1</float>
+            </Properties>
+          </Item>
+        </Item>
+    </Item>
+  </Item>
+</roblox>

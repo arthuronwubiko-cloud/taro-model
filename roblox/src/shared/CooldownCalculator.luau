@@ -21,14 +21,8 @@ export type CooldownContext = {
 
 local CooldownCalculator = {}
 
-function CooldownCalculator.ComputeSuppressionCooldownPenalty(
-	gap: number,
-	potencyMult: number?,
-	resistMult: number?
-): number
-	if gap < 1 then
-		return 0
-	end
+function CooldownCalculator.ComputeSuppressionCooldownPenalty(gap: number, potencyMult: number?, resistMult: number?): number
+	if gap < 1 then return 0 end
 	local pot = math.max(0.5, tonumber(potencyMult) or 1.0)
 	local res = math.clamp(tonumber(resistMult) or 1.0, 0.25, 1.5)
 	return math.clamp((0.035 + 0.015 * gap) * pot * res, 0, CooldownConfig.MAX_SUPPRESSION_CD_PENALTY)
@@ -36,9 +30,7 @@ end
 
 function CooldownCalculator.ComputeEffectiveCooldown(ctx: CooldownContext): number
 	local base = math.max(0, tonumber(ctx.baseCooldown) or 0)
-	if base <= 0 then
-		return 0
-	end
+	if base <= 0 then return 0 end
 
 	local flat = math.clamp(tonumber(ctx.flatReductionSeconds) or 0, 0, CooldownConfig.MAX_FLAT_REDUCTION_SEC)
 	local cdr = math.clamp(tonumber(ctx.cdrPct) or 0, 0, CooldownConfig.GLOBAL_CDR_CAP)

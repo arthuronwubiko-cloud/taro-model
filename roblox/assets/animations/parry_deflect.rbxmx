@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<roblox version="4">
+  <Item class="KeyframeSequence" referent="RBX000000">
+    <Properties>
+      <bool name="Loop">false</bool>
+      <string name="Name">parry_deflect</string>
+      <token name="Priority">4</token>
+    </Properties>
+    <Item class="Keyframe" referent="RBX000001">
+      <Properties>
+        <string name="Name">KF_0</string>
+        <float name="Time">0.0000</float>
+      </Properties>
+        <Item class="Pose" referent="RBX000002">
+          <Properties>
+            <CoordinateFrame name="CFrame">
+              <X>0.0000</X><Y>0.0000</Y><Z>0.0000</Z>
+              <R00>1.00000</R00><R01>-0.00000</R01><R02>0.00000</R02>
+              <R10>0.00000</R10><R11>1.00000</R11><R12>-0.00000</R12>
+              <R20>0.00000</R20><R21>0.00000</R21><R22>1.00000</R22>
+            </CoordinateFrame>
+            <token name="EasingDirection">2</token>
+            <token name="EasingStyle">5</token>
+            <string name="Name">HumanoidRootPart</string>
+            <float name="Weight">1</float>
+          </Properties>
+        </Item>
+        <Item class="KeyframeMarker" referent="RBX000003">
+          <Properties>
+            <string name="Name">ParryWindow</string>
+            <string name="Value">deflect</string>
+          </Properties>
+        </Item>
+        <Item class="KeyframeMarker" referent="RBX000004">
+          <Properties>
+            <string name="Name">HitFrame</string>
+            <string name="Value">deflect_shock</string>
+          </Properties>
+        </Item>
+    </Item>
+    <Item class="Keyframe" referent="RBX000005">
+      <Properties>
+        <string name="Name">KF_1</string>
+        <float name="Time">0.1600</float>
+      </Properties>
+        <Item class="Pose" referent="RBX000006">
+          <Properties>
+            <CoordinateFrame name="CFrame">
+              <X>0.0000</X><Y>0.0000</Y><Z>0.0000</Z>
+              <R00>1.00000</R00><R01>-0.00000</R01><R02>0.00000</R02>
+              <R10>0.00000</R10><R11>1.00000</R11><R12>-0.00000</R12>
+              <R20>0.00000</R20><R21>0.00000</R21><R22>1.00000</R22>
+            </CoordinateFrame>
+            <token name="EasingDirection">2</token>
+            <token name="EasingStyle">5</token>
+            <string name="Name">HumanoidRootPart</string>
+            <float name="Weight">1</float>
+          </Properties>
+        </Item>
+    </Item>
+    <Item class="Keyframe" referent="RBX000007">
+      <Properties>
+        <string name="Name">KF_2</string>
+        <float name="Time">0.3200</float>
+      </Properties>
+        <Item class="Pose" referent="RBX000008">
+          <Properties>
+            <CoordinateFrame name="CFrame">
+              <X>0.0000</X><Y>0.0000</Y><Z>0.0000</Z>
+              <R00>1.00000</R00><R01>-0.00000</R01><R02>0.00000</R02>
+              <R10>0.00000</R10><R11>1.00000</R11><R12>-0.00000</R12>
+              <R20>0.00000</R20><R21>0.00000</R21><R22>1.00000</R22>
+            </CoordinateFrame>
+            <token name="EasingDirection">2</token>
+            <token name="EasingStyle">5</token>
+            <string name="Name">HumanoidRootPart</string>
+            <float name="Weight">1</float>
+          </Properties>
+        </Item>
+    </Item>
+  </Item>
+</roblox>

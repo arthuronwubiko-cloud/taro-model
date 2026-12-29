@@ -54,13 +54,9 @@ local function publishPayload(kind: string, text: string, color: Color3)
 		serverId = game.JobId,
 		ts = os.time(),
 	}
-	local ok = pcall(function()
-		MessagingService:PublishAsync(TOPIC_NAME, payload)
-	end)
+	local ok = pcall(function() MessagingService:PublishAsync(TOPIC_NAME, payload) end)
 	-- Always emit locally in single-server Studio/headless or if MessagingService publish fails
-	if not ok or not subscribed or game.JobId == "" then
-		recordAndEmitLocal(kind, payload.text, Color3.fromRGB(payload.r, payload.g, payload.b))
-	end
+	if not ok or not subscribed or game.JobId == "" then recordAndEmitLocal(kind, payload.text, Color3.fromRGB(payload.r, payload.g, payload.b)) end
 end
 
 function CrossServerBroadcastService.init(remotes: any?)
@@ -71,21 +67,15 @@ function CrossServerBroadcastService.init(remotes: any?)
 			local shared = ReplicatedStorage:WaitForChild("Shared")
 			return require(shared:WaitForChild("Remotes"))
 		end)
-		if ok then
-			remotesRef = mod
-		end
+		if ok then remotesRef = mod end
 	end
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 
 	local ok = pcall(function()
 		MessagingService:SubscribeAsync(TOPIC_NAME, function(envelope: any)
 			local data = if typeof(envelope) == "table" then envelope.Data else nil
-			if typeof(data) ~= "table" or typeof(data.text) ~= "string" then
-				return
-			end
+			if typeof(data) ~= "table" or typeof(data.text) ~= "string" then return end
 			local r = math.clamp(math.floor(tonumber(data.r) or 214), 0, 217)
 			local g = math.clamp(math.floor(tonumber(data.g) or 186), 0, 217)
 			local b = math.clamp(math.floor(tonumber(data.b) or 98), 0, 217)
@@ -109,8 +99,6 @@ function CrossServerBroadcastService.publishMythicalHerbPull(playerName: string,
 	publishPayload("MythicalHerbPull", msg, Color3.fromRGB(214, 138, 92))
 end
 
-function CrossServerBroadcastService.getRecentBroadcasts(): { { kind: string, text: string, ts: number } }
-	return table.clone(recentBroadcasts)
-end
+function CrossServerBroadcastService.getRecentBroadcasts(): { { kind: string, text: string, ts: number } } return table.clone(recentBroadcasts) end
 
 return CrossServerBroadcastService

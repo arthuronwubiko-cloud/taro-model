@@ -59,47 +59,29 @@ local seatedConnections: { [number]: RBXScriptConnection } = {}
 local charAddedConnections: { [number]: RBXScriptConnection } = {}
 local playerRemovingConn: RBXScriptConnection? = nil
 
-local function getHerbReg(): any
-	return deps.SpiritHerbRegistry or SpiritHerbRegistry
-end
+local function getHerbReg(): any return deps.SpiritHerbRegistry or SpiritHerbRegistry end
 
-local function getAwakeningCfg(): any
-	return deps.MoveAwakeningConfig or MoveAwakeningConfig
-end
+local function getAwakeningCfg(): any return deps.MoveAwakeningConfig or MoveAwakeningConfig end
 
-local function getPbr(): any
-	return deps.PbrPalette or PbrPalette
-end
+local function getPbr(): any return deps.PbrPalette or PbrPalette end
 
-local function getSanitizer(): any
-	return deps.RemoteSanitizer or RemoteSanitizer
-end
+local function getSanitizer(): any return deps.RemoteSanitizer or RemoteSanitizer end
 
-local function getRemotes(): any
-	return deps.Remotes or Remotes
-end
+local function getRemotes(): any return deps.Remotes or Remotes end
 
 local function getSession(player: Player): any?
 	local pds = deps.PlayerDataService
-	if not pds or type(pds.getSession) ~= "function" then
-		return nil
-	end
+	if not pds or type(pds.getSession) ~= "function" then return nil end
 	local ok, session = pcall(pds.getSession, player)
-	if ok then
-		return session
-	end
+	if ok then return session end
 	return nil
 end
 
 local function getProfileAndRuntime(player: Player): (any?, any?, any?)
 	local session = getSession(player)
-	if not session then
-		return nil, nil, nil
-	end
+	if not session then return nil, nil, nil end
 	local profile = session.profile
-	if typeof(profile) ~= "table" then
-		return nil, nil, session
-	end
+	if typeof(profile) ~= "table" then return nil, nil, session end
 	profile.herbStorageBag = profile.herbStorageBag or {}
 	profile.awakenedMoves = profile.awakenedMoves or {}
 	profile.moveProficiency = profile.moveProficiency or {}
@@ -110,9 +92,7 @@ local function isPlayerInSafeZone(player: Player): boolean
 	local cs = deps.CombatService
 	if cs and type(cs.isPlayerInSafeZone) == "function" then
 		local ok, inSafe = pcall(cs.isPlayerInSafeZone, player)
-		if ok then
-			return inSafe == true
-		end
+		if ok then return inSafe == true end
 	end
 	local wb = deps.WorldBuilder
 	local char = player.Character
@@ -124,9 +104,7 @@ local function isPlayerInSafeZone(player: Player): boolean
 				local dx = hrpPos.X - zone.center.X
 				local dz = hrpPos.Z - zone.center.Z
 				local r = tonumber(zone.radius) :: number
-				if (dx * dx + dz * dz) <= (r * r) then
-					return true
-				end
+				if (dx * dx + dz * dz) <= (r * r) then return true end
 			end
 		end
 	end
@@ -137,53 +115,33 @@ local function isPlayerInCombat(session: any): boolean
 	local les = deps.LoadoutExclusivityService
 	if les and type(les.isInCombat) == "function" and session ~= nil then
 		local ok, inCombat = pcall(les.isInCombat, session)
-		if ok then
-			return inCombat == true
-		end
+		if ok then return inCombat == true end
 	end
-	if session ~= nil and tonumber(session.combatTagUntil) ~= nil then
-		return os.clock() < (tonumber(session.combatTagUntil) :: number)
-	end
+	if session ~= nil and tonumber(session.combatTagUntil) ~= nil then return os.clock() < (tonumber(session.combatTagUntil) :: number) end
 	return false
 end
 
 local function notifyPlayer(player: Player, text: string, color: Color3?)
 	local pds = deps.PlayerDataService
-	if pds and type(pds.notify) == "function" then
-		pcall(pds.notify, player, text, color)
-	end
+	if pds and type(pds.notify) == "function" then pcall(pds.notify, player, text, color) end
 end
 
 local function syncPlayerState(player: Player, updateVisuals: boolean?)
 	local pds = deps.PlayerDataService
-	if not pds then
-		return
-	end
-	if updateVisuals and type(pds.updateVisuals) == "function" then
-		pcall(pds.updateVisuals, player)
-	end
-	if type(pds.syncClient) == "function" then
-		pcall(pds.syncClient, player)
-	end
+	if not pds then return end
+	if updateVisuals and type(pds.updateVisuals) == "function" then pcall(pds.updateVisuals, player) end
+	if type(pds.syncClient) == "function" then pcall(pds.syncClient, player) end
 end
 
 local function fireGenreClient(player: Player, payload: { [string]: any })
 	local rem = getRemotes()
-	if not rem or type(rem.getEvent) ~= "function" then
-		return
-	end
+	if not rem or type(rem.getEvent) ~= "function" then return end
 	local ok, ev = pcall(rem.getEvent, "GenreAction")
-	if ok and ev and type(ev.FireClient) == "function" then
-		pcall(function()
-			ev:FireClient(player, payload)
-		end)
-	end
+	if ok and ev and type(ev.FireClient) == "function" then pcall(function() ev:FireClient(player, payload) end) end
 end
 
 local function serializePodRecord(rec: HeldPodRecord?): { [string]: any }?
-	if not rec then
-		return nil
-	end
+	if not rec then return nil end
 	return {
 		herbId = rec.herbId,
 		name = rec.name,
@@ -196,9 +154,7 @@ end
 
 local function pushHeldPodState(player: Player, notice: string?)
 	local rec = heldPods[player.UserId]
-	if rec then
-		rec.inSafeZone = isPlayerInSafeZone(player)
-	end
+	if rec then rec.inSafeZone = isPlayerInSafeZone(player) end
 	fireGenreClient(player, {
 		kind = "HeldPodState",
 		pod = serializePodRecord(rec),
@@ -210,9 +166,7 @@ local function disconnectDied(userId: number)
 	local conn = diedConnections[userId]
 	if conn then
 		diedConnections[userId] = nil
-		pcall(function()
-			conn:Disconnect()
-		end)
+		pcall(function() conn:Disconnect() end)
 	end
 end
 
@@ -220,22 +174,16 @@ local function disconnectSeated(userId: number)
 	local conn = seatedConnections[userId]
 	if conn then
 		seatedConnections[userId] = nil
-		pcall(function()
-			conn:Disconnect()
-		end)
+		pcall(function() conn:Disconnect() end)
 	end
 end
 
 local function destroyPodTool(rec: HeldPodRecord?)
-	if not rec or not rec.tool then
-		return
-	end
+	if not rec or not rec.tool then return end
 	local tool = rec.tool
 	rec.tool = nil
 	pcall(function()
-		if tool and tool.Parent then
-			tool:Destroy()
-		end
+		if tool and tool.Parent then tool:Destroy() end
 	end)
 end
 
@@ -281,8 +229,7 @@ local function buildHeldPodTool(herbDef: any): Tool?
 			local rib = Instance.new("WedgePart")
 			rib.Name = "PodRib_" .. tostring(i)
 			rib.Size = Vector3.new(0.34, 1.28, 0.42)
-			rib.CFrame = CFrame.new(math.cos(ang) * 0.46, -0.02, math.sin(ang) * 0.46)
-				* CFrame.Angles(0, -ang + math.pi * 0.5, 0)
+			rib.CFrame = CFrame.new(math.cos(ang) * 0.46, -0.02, math.sin(ang) * 0.46) * CFrame.Angles(0, -ang + math.pi * 0.5, 0)
 			pbr.applySurface(rib, "TarosBiomeLeaf", accentCol)
 			rib.Anchored = false
 			rib.CanCollide = false
@@ -298,8 +245,7 @@ local function buildHeldPodTool(herbDef: any): Tool?
 			local bract = Instance.new("WedgePart")
 			bract.Name = "PodBract_" .. tostring(i)
 			bract.Size = Vector3.new(0.42, 0.24, 0.96)
-			bract.CFrame = CFrame.new(math.cos(ang) * 0.48, 0.68, math.sin(ang) * 0.48)
-				* CFrame.Angles(math.rad(-22), -ang + math.pi * 0.5, 0)
+			bract.CFrame = CFrame.new(math.cos(ang) * 0.48, 0.68, math.sin(ang) * 0.48) * CFrame.Angles(math.rad(-22), -ang + math.pi * 0.5, 0)
 			pbr.applySurface(bract, "TarosBiomeLeaf", accentCol)
 			bract.Anchored = false
 			bract.CanCollide = false
@@ -324,25 +270,19 @@ local function buildHeldPodTool(herbDef: any): Tool?
 
 		return tool
 	end)
-	if ok then
-		return toolOrErr
-	end
+	if ok then return toolOrErr end
 	return nil
 end
 
 local function mountPodTool(player: Player, tool: Tool?)
-	if not tool then
-		return
-	end
+	if not tool then return end
 	local char = player.Character
 	if char and char.Parent then
 		tool.Parent = char
 		return
 	end
 	local bp = player:FindFirstChildOfClass("Backpack")
-	if bp then
-		tool.Parent = bp
-	end
+	if bp then tool.Parent = bp end
 end
 
 -- Idempotently returns any held Spirit Herb pod safely to profile.herbStorageBag.
@@ -350,25 +290,17 @@ end
 function HerbPodAndAwakeningService.autoVaultHeldPod(player: Player, reason: string?): (boolean, string?)
 	local userId = player.UserId
 	local rec = heldPods[userId]
-	if not rec then
-		return false, nil
-	end
+	if not rec then return false, nil end
 	heldPods[userId] = nil
 	destroyPodTool(rec)
 
 	local profile, _, session = getProfileAndRuntime(player)
 	if profile then
 		profile.herbStorageBag[rec.herbId] = (profile.herbStorageBag[rec.herbId] or 0) + 1
-		if session then
-			session.dirty = true
-		end
+		if session then session.dirty = true end
 	end
 
-	local msg = string.format(
-		"%s was auto-vaulted safely into your Herb Vault (%s).",
-		rec.name,
-		tostring(reason or "protected")
-	)
+	local msg = string.format("%s was auto-vaulted safely into your Herb Vault (%s).", rec.name, tostring(reason or "protected"))
 	if reason ~= "logout" then
 		notifyPlayer(player, msg, Color3.fromRGB(142, 198, 152))
 		syncPlayerState(player, false)
@@ -386,28 +318,16 @@ local EXPLICIT_GUARD_REASONS: { [string]: boolean } = {
 
 -- Auto-vaults any held 3D Spirit Herb pod if outside Safe Zone, in combat, seated, or explicit guard reason.
 function HerbPodAndAwakeningService.enforceSafeZonePodGuard(player: Player, reason: string?): (boolean, string?)
-	if not player or (typeof(player) ~= "Instance" and type(player) ~= "table") or type((player :: any).UserId) ~= "number" then
-		return false, nil
-	end
+	if not player or (typeof(player) ~= "Instance" and type(player) ~= "table") or type((player :: any).UserId) ~= "number" then return false, nil end
 	local rec = heldPods[player.UserId]
-	if not rec then
-		return false, nil
-	end
-	if reason and EXPLICIT_GUARD_REASONS[reason] then
-		return HerbPodAndAwakeningService.autoVaultHeldPod(player, reason)
-	end
+	if not rec then return false, nil end
+	if reason and EXPLICIT_GUARD_REASONS[reason] then return HerbPodAndAwakeningService.autoVaultHeldPod(player, reason) end
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum and hum.SeatPart ~= nil then
-		return HerbPodAndAwakeningService.autoVaultHeldPod(player, "boat_seat")
-	end
+	if hum and hum.SeatPart ~= nil then return HerbPodAndAwakeningService.autoVaultHeldPod(player, "boat_seat") end
 	local _, rt = getProfileAndRuntime(player)
-	if isPlayerInCombat(rt) then
-		return HerbPodAndAwakeningService.autoVaultHeldPod(player, "combat")
-	end
-	if not isPlayerInSafeZone(player) then
-		return HerbPodAndAwakeningService.autoVaultHeldPod(player, "left_safe_zone")
-	end
+	if isPlayerInCombat(rt) then return HerbPodAndAwakeningService.autoVaultHeldPod(player, "combat") end
+	if not isPlayerInSafeZone(player) then return HerbPodAndAwakeningService.autoVaultHeldPod(player, "left_safe_zone") end
 	return false, nil
 end
 
@@ -417,56 +337,34 @@ local function bindCharacter(player: Player, character: Model)
 	disconnectSeated(userId)
 	local hum = character:FindFirstChildOfClass("Humanoid")
 	if hum then
-		if hum.Died then
-			diedConnections[userId] = hum.Died:Connect(function()
-				HerbPodAndAwakeningService.autoVaultHeldPod(player, "death")
-			end)
-		end
-		if hum.Seated then
-			seatedConnections[userId] = hum.Seated:Connect(function(active: boolean, _currentSeatPart: BasePart?)
-				if active then
-					HerbPodAndAwakeningService.autoVaultHeldPod(player, "boat_seat")
-				end
-			end)
-		end
+		if hum.Died then diedConnections[userId] = hum.Died:Connect(function() HerbPodAndAwakeningService.autoVaultHeldPod(player, "death") end) end
+		if hum.Seated then seatedConnections[userId] = hum.Seated:Connect(function(active: boolean, _currentSeatPart: BasePart?)
+			if active then HerbPodAndAwakeningService.autoVaultHeldPod(player, "boat_seat") end
+		end) end
 	end
 end
 
 local function ensurePlayerHooks(player: Player)
 	local userId = player.UserId
-	if player.Character then
-		bindCharacter(player, player.Character)
-	end
-	if not charAddedConnections[userId] and player.CharacterAdded then
-		charAddedConnections[userId] = player.CharacterAdded:Connect(function(char: Model)
-			bindCharacter(player, char)
-		end)
-	end
+	if player.Character then bindCharacter(player, player.Character) end
+	if not charAddedConnections[userId] and player.CharacterAdded then charAddedConnections[userId] = player.CharacterAdded:Connect(function(char: Model) bindCharacter(player, char) end) end
 end
 
-function HerbPodAndAwakeningService.getHeldPod(player: Player): HeldPodRecord?
-	return heldPods[player.UserId]
-end
+function HerbPodAndAwakeningService.getHeldPod(player: Player): HeldPodRecord? return heldPods[player.UserId] end
 
 -- Grants a physical held 3D Spirit Herb pod into the player's hands (Safe Zone friendly).
 -- If the player already holds a pod, the prior pod is auto-vaulted safely first.
 function HerbPodAndAwakeningService.grantHeldPod(player: Player, herbId: string): (boolean, string, HeldPodRecord?)
 	local sanitizer = getSanitizer()
 	local cleanId = sanitizer.cleanString(herbId, 64)
-	if not cleanId then
-		return false, "Invalid Spirit Herb id.", nil
-	end
+	if not cleanId then return false, "Invalid Spirit Herb id.", nil end
 	local herbDef = getHerbReg().get(cleanId)
-	if not herbDef then
-		return false, "Unknown Spirit Herb: " .. cleanId, nil
-	end
+	if not herbDef then return false, "Unknown Spirit Herb: " .. cleanId, nil end
 
 	ensurePlayerHooks(player)
 
 	local userId = player.UserId
-	if heldPods[userId] then
-		HerbPodAndAwakeningService.autoVaultHeldPod(player, "swap")
-	end
+	if heldPods[userId] then HerbPodAndAwakeningService.autoVaultHeldPod(player, "swap") end
 
 	local tool = buildHeldPodTool(herbDef)
 	mountPodTool(player, tool)
@@ -493,43 +391,25 @@ end
 function HerbPodAndAwakeningService.holdPodFromVault(player: Player, herbId: string): (boolean, string, HeldPodRecord?)
 	local sanitizer = getSanitizer()
 	local cleanId = sanitizer.cleanString(herbId, 64)
-	if not cleanId then
-		return false, "Invalid Spirit Herb id.", nil
-	end
+	if not cleanId then return false, "Invalid Spirit Herb id.", nil end
 	local userId = player.UserId
 	local txOk, okRes, msgRes, recRes = sanitizer.withPlayerTxLock(userId, "HoldPod", function()
 		local profile, rt, session = getProfileAndRuntime(player)
-		if not profile then
-			return false, "Player profile is not ready.", nil
-		end
-		if not isPlayerInSafeZone(player) then
-			return false, "Move to a Safe Zone harbor to hold a physical Spirit Herb pod.", nil
-		end
-		if isPlayerInCombat(rt) then
-			return false, "Cannot draw a Spirit Herb pod while in combat.", nil
-		end
+		if not profile then return false, "Player profile is not ready.", nil end
+		if not isPlayerInSafeZone(player) then return false, "Move to a Safe Zone harbor to hold a physical Spirit Herb pod.", nil end
+		if isPlayerInCombat(rt) then return false, "Cannot draw a Spirit Herb pod while in combat.", nil end
 		local count = profile.herbStorageBag[cleanId] or 0
-		if count <= 0 then
-			return false, "You do not have a physical copy of this Spirit Herb in your Herb Vault.", nil
-		end
+		if count <= 0 then return false, "You do not have a physical copy of this Spirit Herb in your Herb Vault.", nil end
 		local herbDef = getHerbReg().get(cleanId)
-		if not herbDef then
-			return false, "Unknown Spirit Herb: " .. cleanId, nil
-		end
+		if not herbDef then return false, "Unknown Spirit Herb: " .. cleanId, nil end
 
-		if heldPods[userId] then
-			HerbPodAndAwakeningService.autoVaultHeldPod(player, "swap")
-		end
+		if heldPods[userId] then HerbPodAndAwakeningService.autoVaultHeldPod(player, "swap") end
 
 		-- Re-read count after possible auto-vault swap of the same herbId
 		local updatedCount = profile.herbStorageBag[cleanId] or 0
-		if updatedCount <= 0 then
-			return false, "You do not have a physical copy of this Spirit Herb in your Herb Vault.", nil
-		end
+		if updatedCount <= 0 then return false, "You do not have a physical copy of this Spirit Herb in your Herb Vault.", nil end
 		profile.herbStorageBag[cleanId] = if updatedCount > 1 then updatedCount - 1 else nil
-		if session then
-			session.dirty = true
-		end
+		if session then session.dirty = true end
 
 		ensurePlayerHooks(player)
 		local tool = buildHeldPodTool(herbDef)
@@ -550,9 +430,7 @@ function HerbPodAndAwakeningService.holdPodFromVault(player: Player, herbId: str
 		pushHeldPodState(player, msg)
 		return true, msg, rec
 	end)
-	if not txOk then
-		return false, "Please wait for your current transaction to finish.", nil
-	end
+	if not txOk then return false, "Please wait for your current transaction to finish.", nil end
 	return okRes == true, tostring(msgRes), recRes
 end
 
@@ -563,26 +441,16 @@ function HerbPodAndAwakeningService.eatHeldPod(player: Player): (boolean, string
 	local userId = player.UserId
 	local txOk, okRes, msgRes = sanitizer.withPlayerTxLock(userId, "EatHeldPod", function()
 		local rec = heldPods[userId]
-		if not rec then
-			return false, "You are not holding a Spirit Herb pod."
-		end
+		if not rec then return false, "You are not holding a Spirit Herb pod." end
 		local profile, rt, session = getProfileAndRuntime(player)
-		if not profile then
-			return false, "Player profile is not ready."
-		end
-		if isPlayerInCombat(rt) then
-			return false, "Cannot eat a Spirit Herb pod while in combat."
-		end
+		if not profile then return false, "Player profile is not ready." end
+		if isPlayerInCombat(rt) then return false, "Cannot eat a Spirit Herb pod while in combat." end
 		if deps.CombatService and type(deps.CombatService.isPlayerInSafeZone) == "function" then
-			if not isPlayerInSafeZone(player) then
-				return false, "Return to a Safe Zone harbor to consume your Spirit Herb pod safely."
-			end
+			if not isPlayerInSafeZone(player) then return false, "Return to a Safe Zone harbor to consume your Spirit Herb pod safely." end
 		end
 
 		local les = deps.LoadoutExclusivityService
-		if not les or type(les.consumePhysicalHerb) ~= "function" then
-			return false, "LoadoutExclusivityService is unavailable."
-		end
+		if not les or type(les.consumePhysicalHerb) ~= "function" then return false, "LoadoutExclusivityService is unavailable." end
 
 		-- Stage the held pod temporarily inside herbStorageBag so LoadoutExclusivityService
 		-- executes its canonical single-active-herb + Mastery Archive logic atomically.
@@ -597,18 +465,14 @@ function HerbPodAndAwakeningService.eatHeldPod(player: Player): (boolean, string
 
 		heldPods[userId] = nil
 		destroyPodTool(rec)
-		if session then
-			session.dirty = true
-		end
+		if session then session.dirty = true end
 		local msg = string.format("Consumed %s! %s", rec.name, tostring(consumeMsg))
 		notifyPlayer(player, msg, Color3.fromRGB(118, 206, 146))
 		syncPlayerState(player, true)
 		pushHeldPodState(player, msg)
 		return true, msg
 	end)
-	if not txOk then
-		return false, "Please wait for your current transaction to finish."
-	end
+	if not txOk then return false, "Please wait for your current transaction to finish." end
 	return okRes == true, tostring(msgRes)
 end
 
@@ -618,20 +482,14 @@ function HerbPodAndAwakeningService.storeHeldPod(player: Player): (boolean, stri
 	local userId = player.UserId
 	local txOk, okRes, msgRes = sanitizer.withPlayerTxLock(userId, "StoreHeldPod", function()
 		local rec = heldPods[userId]
-		if not rec then
-			return false, "You are not holding a Spirit Herb pod."
-		end
+		if not rec then return false, "You are not holding a Spirit Herb pod." end
 		local profile, _, session = getProfileAndRuntime(player)
-		if not profile then
-			return false, "Player profile is not ready."
-		end
+		if not profile then return false, "Player profile is not ready." end
 
 		heldPods[userId] = nil
 		destroyPodTool(rec)
 		profile.herbStorageBag[rec.herbId] = (profile.herbStorageBag[rec.herbId] or 0) + 1
-		if session then
-			session.dirty = true
-		end
+		if session then session.dirty = true end
 
 		local msg = string.format("Stored %s safely inside your Herb Vault.", rec.name)
 		notifyPlayer(player, msg, Color3.fromRGB(142, 198, 214))
@@ -639,9 +497,7 @@ function HerbPodAndAwakeningService.storeHeldPod(player: Player): (boolean, stri
 		pushHeldPodState(player, msg)
 		return true, msg
 	end)
-	if not txOk then
-		return false, "Please wait for your current transaction to finish."
-	end
+	if not txOk then return false, "Please wait for your current transaction to finish." end
 	return okRes == true, tostring(msgRes)
 end
 
@@ -651,26 +507,18 @@ function HerbPodAndAwakeningService.inspectHeldPod(player: Player, overrideHerbI
 	local herbId = if rec then rec.herbId else nil
 	if overrideHerbId ~= nil then
 		local clean = getSanitizer().cleanString(overrideHerbId, 64)
-		if clean then
-			herbId = clean
-		end
+		if clean then herbId = clean end
 	end
-	if not herbId then
-		return false, "You are not holding a Spirit Herb pod."
-	end
+	if not herbId then return false, "You are not holding a Spirit Herb pod." end
 	local herbDef = getHerbReg().get(herbId)
-	if not herbDef then
-		return false, "Unknown Spirit Herb."
-	end
+	if not herbDef then return false, "Unknown Spirit Herb." end
 
 	local profile = getProfileAndRuntime(player)
 	local trials = getAwakeningCfg().getTrialsForSource("herb", herbDef.id)
 	local awakenedSummaries = {}
 	for _, trial in ipairs(trials) do
 		local unlocked = false
-		if profile and typeof(profile.awakenedMoves) == "table" then
-			unlocked = profile.awakenedMoves[trial.moveKey] == true
-		end
+		if profile and typeof(profile.awakenedMoves) == "table" then unlocked = profile.awakenedMoves[trial.moveKey] == true end
 		table.insert(awakenedSummaries, {
 			moveKey = trial.moveKey,
 			slotKey = trial.slotKey,
@@ -724,26 +572,18 @@ local function getFeatCountForUser(userId: number, profile: any?, featKey: strin
 	local memMap = featProgressByUser[userId]
 	local memVal = if memMap then (memMap[featKey] or 0) else 0
 	local profVal = 0
-	if profile and typeof(profile.awakeningFeatProgress) == "table" then
-		profVal = tonumber(profile.awakeningFeatProgress[featKey]) or 0
-	end
+	if profile and typeof(profile.awakeningFeatProgress) == "table" then profVal = tonumber(profile.awakeningFeatProgress[featKey]) or 0 end
 	return math.max(memVal, profVal)
 end
 
 function HerbPodAndAwakeningService.recordAwakeningFeat(player: Player, featKey: string, amount: number?): number
 	local sanitizer = getSanitizer()
 	local cleanKey = sanitizer.cleanString(featKey, 64)
-	if not cleanKey then
-		return 0
-	end
+	if not cleanKey then return 0 end
 	local addAmt = if amount == nil then 1 else amount
-	if not sanitizer.isFiniteNumber(addAmt) or addAmt <= 0 then
-		return getFeatCountForUser(player.UserId, getProfileAndRuntime(player), cleanKey)
-	end
+	if not sanitizer.isFiniteNumber(addAmt) or addAmt <= 0 then return getFeatCountForUser(player.UserId, getProfileAndRuntime(player), cleanKey) end
 	local inc = math.floor(addAmt)
-	if inc <= 0 then
-		return getFeatCountForUser(player.UserId, getProfileAndRuntime(player), cleanKey)
-	end
+	if inc <= 0 then return getFeatCountForUser(player.UserId, getProfileAndRuntime(player), cleanKey) end
 
 	local userId = player.UserId
 	local profile, _, session = getProfileAndRuntime(player)
@@ -759,9 +599,7 @@ function HerbPodAndAwakeningService.recordAwakeningFeat(player: Player, featKey:
 	if profile then
 		profile.awakeningFeatProgress = profile.awakeningFeatProgress or {}
 		profile.awakeningFeatProgress[cleanKey] = nextVal
-		if session then
-			session.dirty = true
-		end
+		if session then session.dirty = true end
 	end
 
 	return nextVal
@@ -788,10 +626,7 @@ function HerbPodAndAwakeningService.getAwakeningProgress(player: Player, moveKey
 	local profPct = math.clamp(tonumber(profile.moveProficiency[trial.moveKey]) or 0, 0, 100)
 	local profRank = cfg.getProficiencyRank(profPct)
 	local featCount = getFeatCountForUser(player.UserId, profile, trial.featKey)
-	local canAwaken = (not unlocked)
-		and profRank >= trial.proficiencyRank
-		and profPct >= trial.proficiencyPctReq
-		and featCount >= trial.featTarget
+	local canAwaken = not unlocked and profRank >= trial.proficiencyRank and profPct >= trial.proficiencyPctReq and featCount >= trial.featTarget
 
 	return {
 		moveKey = trial.moveKey,
@@ -808,57 +643,28 @@ end
 function HerbPodAndAwakeningService.tryAwakenMove(player: Player, moveKey: string): (boolean, string)
 	local sanitizer = getSanitizer()
 	local cleanKey = sanitizer.cleanString(moveKey, 96)
-	if not cleanKey then
-		return false, "Invalid move key."
-	end
+	if not cleanKey then return false, "Invalid move key." end
 
 	local userId = player.UserId
 	local txOk, okRes, msgRes = sanitizer.withPlayerTxLock(userId, "AwakenMove", function()
 		local cfg = getAwakeningCfg()
 		local trial = cfg.getTrial(cleanKey)
-		if not trial then
-			return false, "No awakening trial exists for this move."
-		end
+		if not trial then return false, "No awakening trial exists for this move." end
 		local profile, _, session = getProfileAndRuntime(player)
-		if not profile then
-			return false, "Player profile is not ready."
-		end
-		if profile.awakenedMoves[trial.moveKey] == true then
-			return false, trial.awakenedTitle .. " is already awakened."
-		end
+		if not profile then return false, "Player profile is not ready." end
+		if profile.awakenedMoves[trial.moveKey] == true then return false, trial.awakenedTitle .. " is already awakened." end
 
 		local profPct = math.clamp(tonumber(profile.moveProficiency[trial.moveKey]) or 0, 0, 100)
 		local profRank = cfg.getProficiencyRank(profPct)
-		if profRank < trial.proficiencyRank or profPct < trial.proficiencyPctReq then
-			return false, string.format(
-				"Requires Rank V Proficiency (%d%% / %d%%) for %s.",
-				math.floor(profPct),
-				trial.proficiencyPctReq,
-				trial.moveName
-			)
-		end
+		if profRank < trial.proficiencyRank or profPct < trial.proficiencyPctReq then return false, string.format("Requires Rank V Proficiency (%d%% / %d%%) for %s.", math.floor(profPct), trial.proficiencyPctReq, trial.moveName) end
 
 		local featCount = getFeatCountForUser(userId, profile, trial.featKey)
-		if featCount < trial.featTarget then
-			return false, string.format(
-				"Open-world feat incomplete (%d / %d): %s",
-				featCount,
-				trial.featTarget,
-				trial.featLabel
-			)
-		end
+		if featCount < trial.featTarget then return false, string.format("Open-world feat incomplete (%d / %d): %s", featCount, trial.featTarget, trial.featLabel) end
 
 		profile.awakenedMoves[trial.moveKey] = true
-		if session then
-			session.dirty = true
-		end
+		if session then session.dirty = true end
 
-		local msg = string.format(
-			"Awakened %s! (+%d%% DMG, -%d%% CD)",
-			trial.awakenedTitle,
-			math.floor((trial.dmgMult - 1) * 100 + 0.5),
-			math.floor((1 - trial.cdMult) * 100 + 0.5)
-		)
+		local msg = string.format("Awakened %s! (+%d%% DMG, -%d%% CD)", trial.awakenedTitle, math.floor((trial.dmgMult - 1) * 100 + 0.5), math.floor((1 - trial.cdMult) * 100 + 0.5))
 		notifyPlayer(player, msg, Color3.fromRGB(214, 188, 72))
 		syncPlayerState(player, false)
 		fireGenreClient(player, {
@@ -870,36 +676,26 @@ function HerbPodAndAwakeningService.tryAwakenMove(player: Player, moveKey: strin
 		})
 		return true, msg
 	end)
-	if not txOk then
-		return false, "Please wait for your current transaction to finish."
-	end
-	if not okRes then
-		fireGenreClient(player, {
-			kind = "AwakeningResult",
-			ok = false,
-			moveKey = cleanKey,
-			message = tostring(msgRes),
-		})
-	end
+	if not txOk then return false, "Please wait for your current transaction to finish." end
+	if not okRes then fireGenreClient(player, {
+		kind = "AwakeningResult",
+		ok = false,
+		moveKey = cleanKey,
+		message = tostring(msgRes),
+	}) end
 	return okRes == true, tostring(msgRes)
 end
 
-function HerbPodAndAwakeningService.getAwakenedMoveBonus(profile: any, moveKey: string): MoveAwakeningConfig.AwakenedMoveBonus
-	return getAwakeningCfg().getBonusForProfile(profile, moveKey)
-end
+function HerbPodAndAwakeningService.getAwakenedMoveBonus(profile: any, moveKey: string): MoveAwakeningConfig.AwakenedMoveBonus return getAwakeningCfg().getBonusForProfile(profile, moveKey) end
 
 local function hasActiveInUseLock(player: Player, session: any, skillHint: string?, powerHint: string?): boolean
-	if session ~= nil and session.activeCastingUid ~= nil then
-		return true
-	end
+	if session ~= nil and session.activeCastingUid ~= nil then return true end
 	local cdSvc = (deps :: any).AbilityCooldownService
 	if not cdSvc and script.Parent then
 		local mod = script.Parent:FindFirstChild("AbilityCooldownService")
 		if mod then
 			local okReq, svc = pcall(require, mod)
-			if okReq then
-				cdSvc = svc
-			end
+			if okReq then cdSvc = svc end
 		end
 	end
 	if cdSvc then
@@ -923,47 +719,33 @@ local function hasActiveInUseLock(player: Player, session: any, skillHint: strin
 						end
 					end
 				end
-				if slotKey and slotKey ~= "" and slotKey ~= skillHint then
-					table.insert(candidates, slotKey)
-				end
+				if slotKey and slotKey ~= "" and slotKey ~= skillHint then table.insert(candidates, slotKey) end
 			end
 			for _, uid in ipairs(candidates) do
 				local okUse, active = pcall(cdSvc.isInUse, player, uid)
-				if okUse and active == true then
-					return true
-				end
+				if okUse and active == true then return true end
 			end
 		end
 		if type(cdSvc.isInUseLock) == "function" then
 			local okCheck, locked = pcall(cdSvc.isInUseLock, player, skillHint)
-			if okCheck and locked == true then
-				return true
-			end
+			if okCheck and locked == true then return true end
 		end
 		if type(cdSvc.hasAnyInUseLock) == "function" then
 			local okAny, anyLocked = pcall(cdSvc.hasAnyInUseLock, player)
-			if okAny and anyLocked == true then
-				return true
-			end
+			if okAny and anyLocked == true then return true end
 		end
 		if type(cdSvc.getInUseLock) == "function" and skillHint then
 			local okGet, lockVal = pcall(cdSvc.getInUseLock, player, skillHint)
-			if okGet and lockVal then
-				return true
-			end
+			if okGet and lockVal then return true end
 		end
 	end
 	return false
 end
 
 function HerbPodAndAwakeningService.isMoveAwakenedEnabled(profile: any, powerId: string?, moveKey: string?): boolean
-	if typeof(profile) ~= "table" then
-		return true
-	end
+	if typeof(profile) ~= "table" then return true end
 	local toggles = profile.awakenedMoveToggles
-	if typeof(toggles) ~= "table" then
-		return true
-	end
+	if typeof(toggles) ~= "table" then return true end
 	if type(powerId) == "string" and powerId ~= "" and typeof(toggles[powerId]) == "table" then
 		if type(moveKey) == "string" and moveKey ~= "" then
 			local explicit = toggles[powerId][moveKey]
@@ -979,26 +761,15 @@ end
 
 -- Stores per-move [* AWAKENED] <-> [BASE] toggle in profile.awakenedMoveToggles.
 -- Rejects mid-cast changes whenever AbilityCooldownService holds an InUseLock.
-function HerbPodAndAwakeningService.setMoveAwakenedToggle(
-	player: Player,
-	powerId: string,
-	moveKey: string,
-	enabled: boolean
-): (boolean, string)
+function HerbPodAndAwakeningService.setMoveAwakenedToggle(player: Player, powerId: string, moveKey: string, enabled: boolean): (boolean, string)
 	local sanitizer = getSanitizer()
 	local cleanPower = sanitizer.cleanString(powerId, 64)
 	local cleanMove = sanitizer.cleanString(moveKey, 96)
-	if not cleanPower or not cleanMove then
-		return false, "Invalid powerId or moveKey."
-	end
-	if type(enabled) ~= "boolean" then
-		return false, "Invalid enabled flag."
-	end
+	if not cleanPower or not cleanMove then return false, "Invalid powerId or moveKey." end
+	if type(enabled) ~= "boolean" then return false, "Invalid enabled flag." end
 
 	local profile, session = getProfileAndRuntime(player)
-	if not profile or not session then
-		return false, "No active profile."
-	end
+	if not profile or not session then return false, "No active profile." end
 
 	if hasActiveInUseLock(player, session, cleanMove, cleanPower) then
 		local msg = "Cannot toggle move awakening while a skill is in use (InUseLock active)."
@@ -1018,9 +789,7 @@ function HerbPodAndAwakeningService.setMoveAwakenedToggle(
 		bucket[cleanMove] = enabled
 		session.dirty = true
 		okRes = true
-		msgRes = if enabled
-			then string.format("%s [%s]: ★ AWAKENED", cleanPower, cleanMove)
-			else string.format("%s [%s]: BASE", cleanPower, cleanMove)
+		msgRes = if enabled then string.format("%s [%s]: ★ AWAKENED", cleanPower, cleanMove) else string.format("%s [%s]: BASE", cleanPower, cleanMove)
 		syncPlayerState(player, false)
 	end)
 
@@ -1040,35 +809,18 @@ end
 
 function HerbPodAndAwakeningService.handleGenreAction(player: Player, payload: any): (boolean, boolean, any)
 	local sanitizer = getSanitizer()
-	if not sanitizer.assertSafeTable(payload, 3, 16) then
-		return false, false, "Invalid payload."
-	end
+	if not sanitizer.assertSafeTable(payload, 3, 16) then return false, false, "Invalid payload." end
 	local action = sanitizer.cleanString(payload.action, 32)
-	if not action then
-		return false, false, "Missing action."
-	end
+	if not action then return false, false, "Missing action." end
 
-	local isOurs = (
-		action == "HoldPod"
-		or action == "EatHeldPod"
-		or action == "StoreHeldPod"
-		or action == "InspectHeldPod"
-		or action == "AwakenMove"
-		or action == "ToggleMoveAwakened"
-	)
-	if not isOurs then
-		return false, false, nil
-	end
+	local isOurs = (action == "HoldPod" or action == "EatHeldPod" or action == "StoreHeldPod" or action == "InspectHeldPod" or action == "AwakenMove" or action == "ToggleMoveAwakened")
+	if not isOurs then return false, false, nil end
 
-	if not sanitizer.checkRateLimit("genre_pod", player.UserId, 10, 1.0) then
-		return true, false, "Action rate limit exceeded. Please slow down."
-	end
+	if not sanitizer.checkRateLimit("genre_pod", player.UserId, 10, 1.0) then return true, false, "Action rate limit exceeded. Please slow down." end
 
 	if action == "HoldPod" then
 		local herbId = sanitizer.cleanString(payload.herbId, 64)
-		if not herbId then
-			return true, false, "Missing herbId."
-		end
+		if not herbId then return true, false, "Missing herbId." end
 		local ok, msg, rec = HerbPodAndAwakeningService.holdPodFromVault(player, herbId)
 		return true, ok, if ok then serializePodRecord(rec) else msg
 	elseif action == "EatHeldPod" then
@@ -1083,17 +835,13 @@ function HerbPodAndAwakeningService.handleGenreAction(player: Player, payload: a
 		return true, ok, data
 	elseif action == "AwakenMove" then
 		local moveKey = sanitizer.cleanString(payload.moveKey, 96)
-		if not moveKey then
-			return true, false, "Missing moveKey."
-		end
+		if not moveKey then return true, false, "Missing moveKey." end
 		local ok, msg = HerbPodAndAwakeningService.tryAwakenMove(player, moveKey)
 		return true, ok, msg
 	elseif action == "ToggleMoveAwakened" then
 		local powerId = sanitizer.cleanString(payload.powerId or payload.sourceId, 64)
 		local moveKey = sanitizer.cleanString(payload.moveKey or payload.slotKey, 96)
-		if not powerId or not moveKey or type(payload.enabled) ~= "boolean" then
-			return true, false, "Invalid ToggleMoveAwakened payload."
-		end
+		if not powerId or not moveKey or type(payload.enabled) ~= "boolean" then return true, false, "Invalid ToggleMoveAwakened payload." end
 		local ok, msg = HerbPodAndAwakeningService.setMoveAwakenedToggle(player, powerId, moveKey, payload.enabled)
 		return true, ok, msg
 	end
@@ -1108,9 +856,7 @@ function HerbPodAndAwakeningService.clearPlayer(playerOrUserId: any)
 		userId = playerOrUserId
 		if Players and type(Players.GetPlayerByUserId) == "function" then
 			local ok, found = pcall(Players.GetPlayerByUserId, Players, userId)
-			if ok and found then
-				player = found
-			end
+			if ok and found then player = found end
 		end
 	elseif (typeof(playerOrUserId) == "Instance" or type(playerOrUserId) == "table") and type((playerOrUserId :: any).UserId) == "number" then
 		player = playerOrUserId :: Player
@@ -1118,9 +864,7 @@ function HerbPodAndAwakeningService.clearPlayer(playerOrUserId: any)
 	else
 		return
 	end
-	if not userId then
-		return
-	end
+	if not userId then return end
 	if player then
 		HerbPodAndAwakeningService.autoVaultHeldPod(player, "logout")
 	else
@@ -1135,9 +879,7 @@ function HerbPodAndAwakeningService.clearPlayer(playerOrUserId: any)
 	local charConn = charAddedConnections[userId]
 	if charConn then
 		charAddedConnections[userId] = nil
-		pcall(function()
-			charConn:Disconnect()
-		end)
+		pcall(function() charConn:Disconnect() end)
 	end
 	featProgressByUser[userId] = nil
 	heldPods[userId] = nil
@@ -1150,11 +892,7 @@ function HerbPodAndAwakeningService.init(serviceDeps: ServiceDeps?)
 			depsAny[k] = v
 		end
 	end
-	if not playerRemovingConn and Players and Players.PlayerRemoving then
-		playerRemovingConn = Players.PlayerRemoving:Connect(function(player: Player)
-			HerbPodAndAwakeningService.clearPlayer(player)
-		end)
-	end
+	if not playerRemovingConn and Players and Players.PlayerRemoving then playerRemovingConn = Players.PlayerRemoving:Connect(function(player: Player) HerbPodAndAwakeningService.clearPlayer(player) end) end
 end
 
 return HerbPodAndAwakeningService

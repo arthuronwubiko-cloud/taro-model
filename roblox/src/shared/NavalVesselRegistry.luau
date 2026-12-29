@@ -6,14 +6,7 @@
 local NavalVesselRegistry = {}
 
 export type VesselCategory = "Unarmed" | "Armed"
-export type TurretArchetypeId =
-	"GatlingRivet"
-	| "OperaCulverin"
-	| "SwivelCarbine"
-	| "TwinAutocannon"
-	| "TeslaRailLance"
-	| "ArmillaryMortar"
-	| "HarpoonBallista"
+export type TurretArchetypeId = "GatlingRivet" | "OperaCulverin" | "SwivelCarbine" | "TwinAutocannon" | "TeslaRailLance" | "ArmillaryMortar" | "HarpoonBallista"
 export type AmmoType = "Iron" | "Chain" | "Grape"
 
 export type TurretMountSpec = {
@@ -96,9 +89,7 @@ export type AmmoSpec = {
 	desc: string,
 }
 
-local function rgb(r: number, g: number, b: number): Color3
-	return Color3.fromRGB(math.min(217, r), math.min(217, g), math.min(217, b))
-end
+local function rgb(r: number, g: number, b: number): Color3 return Color3.fromRGB(math.min(217, r), math.min(217, g), math.min(217, b)) end
 
 local function mount(archetype: TurretArchetypeId, x: number, y: number, z: number, sideSign: number, yawArcDeg: number, variant: string?): TurretMountSpec
 	return {
@@ -905,44 +896,30 @@ NavalVesselRegistry.LEGACY_ALIASES = {
 } :: { [string]: string }
 
 function NavalVesselRegistry.resolveId(boatId: string?): string
-	if typeof(boatId) ~= "string" or boatId == "" then
-		return "Ship_Dinghy"
-	end
-	if NavalVesselRegistry.BY_ID[boatId] then
-		return boatId
-	end
+	if typeof(boatId) ~= "string" or boatId == "" then return "Ship_Dinghy" end
+	if NavalVesselRegistry.BY_ID[boatId] then return boatId end
 	local alias = NavalVesselRegistry.LEGACY_ALIASES[boatId]
-	if alias and NavalVesselRegistry.BY_ID[alias] then
-		return alias
-	end
+	if alias and NavalVesselRegistry.BY_ID[alias] then return alias end
 	return "Ship_Dinghy"
 end
 
-function NavalVesselRegistry.get(boatId: string?): VesselDef
-	return NavalVesselRegistry.BY_ID[NavalVesselRegistry.resolveId(boatId)] or NavalVesselRegistry.ALL[1]
-end
+function NavalVesselRegistry.get(boatId: string?): VesselDef return NavalVesselRegistry.BY_ID[NavalVesselRegistry.resolveId(boatId)] or NavalVesselRegistry.ALL[1] end
 
 function NavalVesselRegistry.getBySea(seaId: number): { VesselDef }
 	local out: { VesselDef } = {}
 	for _, v in ipairs(NavalVesselRegistry.ALL) do
-		if v.seaId == seaId then
-			table.insert(out, v)
-		end
+		if v.seaId == seaId then table.insert(out, v) end
 	end
 	return out
 end
 
 function NavalVesselRegistry.getTurret(turretId: string?): TurretArchetypeDef
-	if typeof(turretId) == "string" and NavalVesselRegistry.TURRET_ARCHETYPES[turretId] then
-		return NavalVesselRegistry.TURRET_ARCHETYPES[turretId]
-	end
+	if typeof(turretId) == "string" and NavalVesselRegistry.TURRET_ARCHETYPES[turretId] then return NavalVesselRegistry.TURRET_ARCHETYPES[turretId] end
 	return NavalVesselRegistry.TURRET_ARCHETYPES.OperaCulverin
 end
 
 function NavalVesselRegistry.getAmmo(ammoId: string?): AmmoSpec
-	if typeof(ammoId) == "string" and NavalVesselRegistry.AMMO_MODES[ammoId] then
-		return NavalVesselRegistry.AMMO_MODES[ammoId]
-	end
+	if typeof(ammoId) == "string" and NavalVesselRegistry.AMMO_MODES[ammoId] then return NavalVesselRegistry.AMMO_MODES[ammoId] end
 	return NavalVesselRegistry.AMMO_MODES.Iron
 end
 

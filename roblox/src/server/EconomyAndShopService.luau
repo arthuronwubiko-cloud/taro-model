@@ -24,8 +24,6 @@ local WeaponsCatalog = require(Shared:WaitForChild("WeaponsCatalog"))
 local HarborGrappleConfig = require(Shared:WaitForChild("HarborGrappleConfig"))
 local Herbs = Shared:WaitForChild("Herbs")
 local SpiritHerbRegistry = require(Herbs:WaitForChild("SpiritHerbRegistry"))
-local PathwaysFolder = Shared:WaitForChild("Pathways")
-local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
 local RaceRegistry = require(Shared:WaitForChild("RaceRegistry"))
 local BoundRelicRegistry = require(Shared:WaitForChild("BoundRelicRegistry"))
@@ -48,6 +46,8 @@ export type EconomyDeps = {
 	CrossServerBroadcastService: any?,
 	BoatService: any?,
 }
+
+local EndgameVeritSinkService = require(script.Parent:WaitForChild("EndgameVeritSinkService"))
 
 local EconomyAndShopService = {}
 
@@ -75,13 +75,9 @@ end
 
 local function isFloatingMarketActiveAndNear(player: Player, maxRadius: number): (boolean, string?)
 	local snap = deps.PhenomenaClockService.getSnapshot()
-	if snap.activePhenomenonId ~= "floating_market" then
-		return false, "Floating Market (#21) is currently vaulted! Returns on Days 0, 5, 10, 15."
-	end
+	if snap.activePhenomenonId ~= "floating_market" then return false, "Floating Market (#21) is currently vaulted! Returns on Days 0, 5, 10, 15." end
 	local marketPos = snap.activePhenomenonCenter or Vector3.new(0, 0, 30000)
-	if not deps.CombatService.isNearPosition(player, marketPos, maxRadius) then
-		return false, "Visit the Floating Market (#21) to purchase auction wares!"
-	end
+	if not deps.CombatService.isNearPosition(player, marketPos, maxRadius) then return false, "Visit the Floating Market (#21) to purchase auction wares!" end
 	return true, nil
 end
 
@@ -121,14 +117,10 @@ local function setupProcessReceipt()
 	local permProductIds: { [number]: string } = {}
 	for _, herbDef in ipairs(SpiritHerbRegistry.ALL or {}) do
 		local prodId = (herbDef :: any).devProductId
-		if typeof(prodId) == "number" and prodId > 0 then
-			permProductIds[prodId] = herbDef.id
-		end
+		if typeof(prodId) == "number" and prodId > 0 then permProductIds[prodId] = herbDef.id end
 	end
 	MarketplaceService.ProcessReceipt = function(receiptInfo: any): Enum.ProductPurchaseDecision
-		if type(receiptInfo) ~= "table" or not RemoteSanitizer.isFiniteNumber(receiptInfo.PlayerId) then
-			return Enum.ProductPurchaseDecision.NotProcessedYet
-		end
+		if type(receiptInfo) ~= "table" or not RemoteSanitizer.isFiniteNumber(receiptInfo.PlayerId) then return Enum.ProductPurchaseDecision.NotProcessedYet end
 		local lockedOk, decision = RemoteSanitizer.withPlayerTxLock(receiptInfo.PlayerId, "ProcessReceipt", function()
 			local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
 			if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
@@ -183,7 +175,11 @@ local function handleFruitAction(player: Player, payload: any)
 			local pAny = session.profile :: any
 			local curPity = if typeof(pAny.herbGachaPity) == "table"
 				then pAny.herbGachaPity
-				else { rare = pAny.herbGachaRarePity or 0, legendary = pAny.herbGachaLegPity or 0, mythical = pAny.herbGachaMythPity or 0 }
+				else {
+					rare = pAny.herbGachaRarePity or 0,
+					legendary = pAny.herbGachaLegPity or 0,
+					mythical = pAny.herbGachaMythPity or 0,
+				}
 			local f, triggeredRarity, nextPity = SpiritHerbRegistry.rollGachaWithPity(curPity)
 			pAny.herbGachaPity = nextPity
 			pAny.herbGachaRarePity, pAny.herbGachaLegPity, pAny.herbGachaMythPity = nextPity.rare, nextPity.legendary, nextPity.mythical
@@ -191,9 +187,7 @@ local function handleFruitAction(player: Player, payload: any)
 			session.dirty = true
 			if f.rarity == "Mythical" then
 				deps.TitleService.unlock(player, session.profile :: any, "t075")
-				if deps.CrossServerBroadcastService and type(deps.CrossServerBroadcastService.publishMythicalHerbPull) == "function" then
-					pcall(deps.CrossServerBroadcastService.publishMythicalHerbPull, player.Name, f.name)
-				end
+				if deps.CrossServerBroadcastService and type(deps.CrossServerBroadcastService.publishMythicalHerbPull) == "function" then pcall(deps.CrossServerBroadcastService.publishMythicalHerbPull, player.Name, f.name) end
 			end
 			if f.rarity == "Legendary" then deps.TitleService.unlock(player, session.profile :: any, "t076") end
 			local pTag = if triggeredRarity then (" [PITY: " .. tostring(triggeredRarity) .. "!]") else ""
@@ -211,7 +205,10 @@ local function handleFruitAction(player: Player, payload: any)
 			end
 			local inStock = false
 			for _, sid in ipairs(getCurrentHerbStockIds()) do
-				if sid == f.id then inStock = true break end
+				if sid == f.id then
+					inStock = true
+					break
+				end
 			end
 			if not inStock then
 				pds.notify(player, f.name .. " is not in the current 4-hour stock rotation!", Color3.fromRGB(217, 168, 92))
@@ -360,8 +357,7 @@ local function handleHarborAction(player: Player, payload: any)
 	if payload.action == "SetHomePoint" and typeof(payload.islandId) == "string" then
 		local isl = Islands.getById(payload.islandId)
 		if not isl then return end
-		local nearAnchor = deps.CombatService.isNearPosition(player, Islands.getDockPosition(isl), NPC_PROXIMITY_RADIUS)
-			or deps.CombatService.isNearPosition(player, Islands.getHomeSpawnPosition(isl), NPC_PROXIMITY_RADIUS)
+		local nearAnchor = deps.CombatService.isNearPosition(player, Islands.getDockPosition(isl), NPC_PROXIMITY_RADIUS) or deps.CombatService.isNearPosition(player, Islands.getHomeSpawnPosition(isl), NPC_PROXIMITY_RADIUS)
 		if not nearAnchor then
 			pds.notify(player, "Move closer to the island's Home Point Anchor!", Color3.fromRGB(217, 148, 92))
 			return
@@ -415,18 +411,41 @@ local function handleHarborAction(player: Player, payload: any)
 end
 
 local PROMO_CODES: { [string]: (Player, any) -> string } = {
-	FIRSTSEA = function(_p, s) s.profile.verits += 5000 return "+5,000 Verits (V|)!" end,
-	FIRSTSEA2026 = function(_p, s) s.profile.verits += 10000; s.profile.tarots += 100 return "+10,000 Verits (V|) & +100 Tarots!" end,
-	VERITBOOST = function(_p, s) s.profile.verits += 15000 return "+15,000 Verits (V|)!" end,
-	TAROTS500 = function(_p, s) s.profile.tarots += 500 return "+500 Tarots!" end,
-	LINEAGEREROLL = function(_p, s) s.profile.tarots += 100 return "+100 Tarots (Race/Lineage Reroll)!" end,
+	FIRSTSEA = function(_p, s)
+		s.profile.verits += 5000
+		return "+5,000 Verits (V|)!"
+	end,
+	FIRSTSEA2026 = function(_p, s)
+		s.profile.verits += 10000
+		s.profile.tarots += 100
+		return "+10,000 Verits (V|) & +100 Tarots!"
+	end,
+	VERITBOOST = function(_p, s)
+		s.profile.verits += 15000
+		return "+15,000 Verits (V|)!"
+	end,
+	TAROTS500 = function(_p, s)
+		s.profile.tarots += 500
+		return "+500 Tarots!"
+	end,
+	LINEAGEREROLL = function(_p, s)
+		s.profile.tarots += 100
+		return "+100 Tarots (Race/Lineage Reroll)!"
+	end,
 	STATRESET = function(_p, s)
 		local fresh, pts = deps.StatService.refundAll(s.profile.level, s.profile.stats)
 		s.profile.stats, s.profile.statPoints = fresh, pts + StatConfig.POINTS_PER_LEVEL
 		return "Free Stat Reset applied!"
 	end,
-	RELICHUNTER = function(_p, s) s.profile.tarots += 75; s.profile.verits += 5000 return "+75 Tarots & +5,000 Verits (V|)!" end,
-	AURA2X = function(_p, s) s.profile.aura += 25000 return "+25,000 Aura!" end,
+	RELICHUNTER = function(_p, s)
+		s.profile.tarots += 75
+		s.profile.verits += 5000
+		return "+75 Tarots & +5,000 Verits (V|)!"
+	end,
+	AURA2X = function(_p, s)
+		s.profile.aura += 25000
+		return "+25,000 Aura!"
+	end,
 }
 
 local PROMO_CODE_ALIASES: { [string]: string } = {
@@ -483,8 +502,14 @@ local function handleFeatureAction(player: Player, payload: any)
 				pds.notify(player, "Visit behind the Boiler Wall on Island #3 Iron Foundry to learn Flash-Step [T]!", Color3.fromRGB(217, 182, 92))
 				return
 			end
-			if p.flashStepUnlocked == true then pds.notify(player, "Flash-Step [T] is already unlocked!", Color3.fromRGB(168, 214, 217)) return end
-			if session.profile.verits < 100000 then pds.notify(player, "Need 100,000 V| to learn Flash-Step [T]!", Color3.fromRGB(217, 128, 128)) return end
+			if p.flashStepUnlocked == true then
+				pds.notify(player, "Flash-Step [T] is already unlocked!", Color3.fromRGB(168, 214, 217))
+				return
+			end
+			if session.profile.verits < 100000 then
+				pds.notify(player, "Need 100,000 V| to learn Flash-Step [T]!", Color3.fromRGB(217, 128, 128))
+				return
+			end
 			session.profile.verits -= 100000
 			p.flashStepUnlocked, session.dirty = true, true
 			deps.TelemetryService.logEconomy(player, "Sink", "Verits", 100000, session.profile.verits, "Shop", "learn_flash_step")
@@ -500,7 +525,10 @@ local function handleFeatureAction(player: Player, payload: any)
 			session.dirty = true
 			pds.syncClient(player)
 		elseif featAct == "RollPassive" then
-			if session.profile.tarots < 100 then pds.notify(player, "Need 100 Tarots to roll a Combat Passive!", Color3.fromRGB(217, 132, 132)) return end
+			if session.profile.tarots < 100 then
+				pds.notify(player, "Need 100 Tarots to roll a Combat Passive!", Color3.fromRGB(217, 132, 132))
+				return
+			end
 			session.profile.tarots -= 100
 			local pickId = AccessoriesAndPassives.PASSIVE_ORDER[math.random(1, #AccessoriesAndPassives.PASSIVE_ORDER)]
 			p.activePassiveId, session.dirty = pickId, true
@@ -511,7 +539,10 @@ local function handleFeatureAction(player: Player, payload: any)
 			pds.syncClient(player)
 		elseif featAct == "RollLineage" then
 			local cost = RaceRegistry.REROLL_TAROT_COST
-			if session.profile.tarots < cost then pds.notify(player, string.format("Need %d Tarots to reroll Race!", cost), Color3.fromRGB(217, 132, 132)) return end
+			if session.profile.tarots < cost then
+				pds.notify(player, string.format("Need %d Tarots to reroll Race!", cost), Color3.fromRGB(217, 132, 132))
+				return
+			end
 			session.profile.tarots -= cost
 			local picked = RaceRegistry.rollEqualOdds(p.raceId or p.lineageId)
 			p.lineageId, p.raceId = picked.id, picked.id
@@ -529,7 +560,10 @@ local function handleFeatureAction(player: Player, payload: any)
 			if not def then return end
 			p.ownedAuraColors = p.ownedAuraColors or { obsidian = true }
 			if not p.ownedAuraColors[def.id] then
-				if session.profile.tarots < def.tarotCost then pds.notify(player, string.format("Need %d Tarots for %s Aura!", def.tarotCost, def.name), Color3.fromRGB(217, 132, 132)) return end
+				if session.profile.tarots < def.tarotCost then
+					pds.notify(player, string.format("Need %d Tarots for %s Aura!", def.tarotCost, def.name), Color3.fromRGB(217, 132, 132))
+					return
+				end
 				session.profile.tarots -= def.tarotCost
 				p.ownedAuraColors[def.id] = true
 			end
@@ -539,7 +573,10 @@ local function handleFeatureAction(player: Player, payload: any)
 			pds.syncClient(player)
 		elseif featAct == "ClaimDaily" then
 			local today = math.floor(os.time() / 86400)
-			if p.lastDailyClaimDay == today then pds.notify(player, "Daily Reward already claimed today! Come back tomorrow.", Color3.fromRGB(217, 186, 92)) return end
+			if p.lastDailyClaimDay == today then
+				pds.notify(player, "Daily Reward already claimed today! Come back tomorrow.", Color3.fromRGB(217, 186, 92))
+				return
+			end
 			p.dailyStreak = ((p.dailyStreak or 0) % 7) + 1
 			p.lastDailyClaimDay = today
 			local rew = AccessoriesAndPassives.DAILY_REWARDS[p.dailyStreak]
@@ -549,8 +586,14 @@ local function handleFeatureAction(player: Player, payload: any)
 			pds.notify(player, "DAILY REWARD CLAIMED: " .. rew.label, Color3.fromRGB(102, 217, 162))
 			pds.syncClient(player)
 		elseif featAct == "BuyObservation" then
-			if session.profile.foresightUnlocked then pds.notify(player, "Foresight (K) is already unlocked!", Color3.fromRGB(128, 204, 217)) return end
-			if session.profile.verits < 750000 then pds.notify(player, "Need 750,000 V| to learn Foresight (K)!", Color3.fromRGB(217, 128, 128)) return end
+			if session.profile.foresightUnlocked then
+				pds.notify(player, "Foresight (K) is already unlocked!", Color3.fromRGB(128, 204, 217))
+				return
+			end
+			if session.profile.verits < 750000 then
+				pds.notify(player, "Need 750,000 V| to learn Foresight (K)!", Color3.fromRGB(217, 128, 128))
+				return
+			end
 			session.profile.verits -= 750000
 			session.profile.foresightUnlocked = true
 			session.foresightDodges = CombatConfig.INSTINCT_MAX_DODGES
@@ -560,25 +603,67 @@ local function handleFeatureAction(player: Player, payload: any)
 			pds.syncClient(player)
 		elseif featAct == "BuyBlackMarket" and typeof(payload.itemId) == "string" then
 			local okM, errM = isFloatingMarketActiveAndNear(player, 210)
-			if not okM then pds.notify(player, errM or "Floating Market vaulted.", Color3.fromRGB(217, 174, 88)) return end
-			local catalog: { [string]: { name: string, verits: number, tarots: number, aura: number?, addTarots: number?, xp: number?, mastery: number?, refundStats: boolean?, relicId: string? } } = {
-				aura_cask = { name = "Condensed Aura Cask", verits = 120000, tarots = 0, aura = 18000 },
-				tarot_bundle = { name = "Ciphered Tarot Pack", verits = 250000, tarots = 0, addTarots = 120 },
-				xp_catalyst = { name = "Astrolabe Chronicle", verits = 85000, tarots = 0, xp = 25000 },
-				mastery_scroll = { name = "Savant's Practice Scroll", verits = 0, tarots = 200, mastery = 30 },
-				stat_tome = { name = "Scholar's Refund Tome", verits = 0, tarots = 350, refundStats = true },
-				relic_blasphemy_monocle = { name = "Blasphemy Monocle Shard (0-08)", verits = 0, tarots = 350, relicId = "relic_blasphemy_monocle" },
-				relic_prophecy_quill = { name = "Prophecy Quill Replica (0-05)", verits = 0, tarots = 350, relicId = "relic_prophecy_quill" },
-			}
+			if not okM then
+				pds.notify(player, errM or "Floating Market vaulted.", Color3.fromRGB(217, 174, 88))
+				return
+			end
+			local catalog: {
+				[string]: {
+					name: string,
+					verits: number,
+					tarots: number,
+					aura: number?,
+					addTarots: number?,
+					xp: number?,
+					mastery: number?,
+					refundStats: boolean?,
+					relicId: string?,
+				},
+			} =
+				{
+					aura_cask = { name = "Condensed Aura Cask", verits = 120000, tarots = 0, aura = 18000 },
+					tarot_bundle = { name = "Ciphered Tarot Pack", verits = 250000, tarots = 0, addTarots = 120 },
+					xp_catalyst = { name = "Astrolabe Chronicle", verits = 85000, tarots = 0, xp = 25000 },
+					mastery_scroll = { name = "Savant's Practice Scroll", verits = 0, tarots = 200, mastery = 30 },
+					stat_tome = { name = "Scholar's Refund Tome", verits = 0, tarots = 350, refundStats = true },
+					relic_blasphemy_monocle = {
+						name = "Blasphemy Monocle Shard (0-08)",
+						verits = 0,
+						tarots = 350,
+						relicId = "relic_blasphemy_monocle",
+					},
+					relic_prophecy_quill = {
+						name = "Prophecy Quill Replica (0-05)",
+						verits = 0,
+						tarots = 350,
+						relicId = "relic_prophecy_quill",
+					},
+				}
 			local item = catalog[payload.itemId]
-			if not item then pds.notify(player, "Unknown Floating Market item.", Color3.fromRGB(217, 128, 128)) return end
-			if item.relicId then purchaseMarketBoundRelic(player, session, item.relicId, "artifact_") return end
-			if item.verits > 0 and session.profile.verits < item.verits then pds.notify(player, string.format("Need %d V| for %s!", item.verits, item.name), Color3.fromRGB(217, 128, 128)) return end
-			if item.tarots > 0 and session.profile.tarots < item.tarots then pds.notify(player, string.format("Need %d Tarots for %s!", item.tarots, item.name), Color3.fromRGB(217, 128, 128)) return end
+			if not item then
+				pds.notify(player, "Unknown Floating Market item.", Color3.fromRGB(217, 128, 128))
+				return
+			end
+			if item.relicId then
+				purchaseMarketBoundRelic(player, session, item.relicId, "artifact_")
+				return
+			end
+			if item.verits > 0 and session.profile.verits < item.verits then
+				pds.notify(player, string.format("Need %d V| for %s!", item.verits, item.name), Color3.fromRGB(217, 128, 128))
+				return
+			end
+			if item.tarots > 0 and session.profile.tarots < item.tarots then
+				pds.notify(player, string.format("Need %d Tarots for %s!", item.tarots, item.name), Color3.fromRGB(217, 128, 128))
+				return
+			end
 			session.profile.verits -= item.verits
 			session.profile.tarots -= item.tarots
-			if item.aura then session.profile.aura += item.aura end
-			if item.addTarots then session.profile.tarots += item.addTarots end
+			if item.aura then
+				session.profile.aura += item.aura
+			end
+			if item.addTarots then
+				session.profile.tarots += item.addTarots
+			end
 			if item.xp then
 				session.profile.xp += item.xp
 				while session.profile.level < StatConfig.MAX_LEVEL and session.profile.xp >= StatConfig.getXpForNextLevel(session.profile.level) do
@@ -588,7 +673,8 @@ local function handleFeatureAction(player: Player, payload: any)
 				end
 			end
 			if item.mastery then
-				local mKey = if session.activeHotbarSlot == 2 and session.profile.activeHerbId then ("herb:" .. session.profile.activeHerbId)
+				local mKey = if session.activeHotbarSlot == 2 and session.profile.activeHerbId
+					then ("herb:" .. session.profile.activeHerbId)
 					elseif session.activeHotbarSlot == 3 then ("weapon:" .. session.profile.equippedWeapon)
 					elseif session.activeHotbarSlot == 4 and session.profile.activePathwayId then ("pathway:" .. session.profile.activePathwayId)
 					else ("melee:" .. CombatStyleRegistry.get(session.profile.activeCombatStyleId).id)
@@ -612,13 +698,27 @@ local function handleFeatureAction(player: Player, payload: any)
 			local rewards: { [string]: { tarots: number, verits: number, aura: number, label: string } } = {
 				boiling_salt_flats = { tarots = 150, verits = 65000, aura = 15000, label = "Salt-Flat Tarot Vault" },
 				aurora_ice_ribbon = { tarots = 225, verits = 110000, aura = 25000, label = "Aurora Sky-Cache" },
-				grand_clock_chronos = { tarots = 350, verits = 200000, aura = 45000, label = "Chronos Apex Clocktower Vault" },
+				grand_clock_chronos = {
+					tarots = 350,
+					verits = 200000,
+					aura = 45000,
+					label = "Chronos Apex Clocktower Vault",
+				},
 			}
 			local rew = if snap.activePhenomenonId then rewards[snap.activePhenomenonId] else nil
-			if not rew or not snap.activePhenomenonCenter then pds.notify(player, "No vaulted Phenomenon Reward (#23/#25/#26) is currently open!", Color3.fromRGB(217, 186, 92)) return end
-			if not deps.CombatService.isNearPosition(player, snap.activePhenomenonCenter, 240) then pds.notify(player, "Travel to " .. (snap.activePhenomenonName or "the active Phenomenon") .. " to claim its Vault!", Color3.fromRGB(217, 168, 92)) return end
+			if not rew or not snap.activePhenomenonCenter then
+				pds.notify(player, "No vaulted Phenomenon Reward (#23/#25/#26) is currently open!", Color3.fromRGB(217, 186, 92))
+				return
+			end
+			if not deps.CombatService.isNearPosition(player, snap.activePhenomenonCenter, 240) then
+				pds.notify(player, "Travel to " .. (snap.activePhenomenonName or "the active Phenomenon") .. " to claim its Vault!", Color3.fromRGB(217, 168, 92))
+				return
+			end
 			local dayKey = math.floor(Workspace:GetServerTimeNow() / 2400)
-			if p.lastPhenomenonVaultDay == dayKey then pds.notify(player, "You have already claimed today's Phenomenon Vault!", Color3.fromRGB(217, 186, 92)) return end
+			if p.lastPhenomenonVaultDay == dayKey then
+				pds.notify(player, "You have already claimed today's Phenomenon Vault!", Color3.fromRGB(217, 186, 92))
+				return
+			end
 			p.lastPhenomenonVaultDay = dayKey
 			session.profile.tarots += rew.tarots
 			session.profile.verits += rew.verits
@@ -630,124 +730,27 @@ local function handleFeatureAction(player: Player, payload: any)
 			EconomyAndShopService.purchaseEndgameSink(player, payload.sinkId)
 		end
 	end
-	if featAct == "RollPassive" or featAct == "RollLineage" or featAct == "BuyAuraColor" or featAct == "ClaimDaily" or featAct == "BuyObservation" or featAct == "BuyBlackMarket" or featAct == "ClaimPhenomenonVault" or featAct == "LearnFlashStep" or featAct == "BuyEndgameSink" then
+	if
+		featAct == "RollPassive"
+		or featAct == "RollLineage"
+		or featAct == "BuyAuraColor"
+		or featAct == "ClaimDaily"
+		or featAct == "BuyObservation"
+		or featAct == "BuyBlackMarket"
+		or featAct == "ClaimPhenomenonVault"
+		or featAct == "LearnFlashStep"
+		or featAct == "BuyEndgameSink"
+	then
 		RemoteSanitizer.withPlayerTxLock(player.UserId, "Feature_" .. featAct, runFeature)
 	else
 		runFeature()
 	end
 end
 
-export type EndgameSinkDef = {
-	id: string,
-	name: string,
-	minSea: number,
-	veritCost: number,
-	specialItems: { [string]: number }?,
-	reagents: { [string]: number }?,
-	label: string,
-}
+export type EndgameSinkDef = EndgameVeritSinkService.EndgameSinkDef
+EconomyAndShopService.ENDGAME_VERIT_SINKS = EndgameVeritSinkService.ENDGAME_VERIT_SINKS
 
-EconomyAndShopService.ENDGAME_VERIT_SINKS = {
-	sea2_foundry_catalyst = {
-		id = "sea2_foundry_catalyst",
-		name = "Foundry Cipher Catalyst",
-		minSea = 2,
-		veritCost = 1250000,
-		specialItems = { contraband_cipher_ledger = 1 },
-		reagents = { HighHarborPhial_S2 = 1 },
-		label = "+1x Cipher Ledger & +1x High Harbor Phial",
-	},
-	sea2_ship_blueprint = {
-		id = "sea2_ship_blueprint",
-		name = "Grand Port Hull Schematic",
-		minSea = 2,
-		veritCost = 2500000,
-		specialItems = { ship_schematic_upgrade_s2 = 1, naval_tarot_chest = 1 },
-		label = "+1x Sea 2 Ship Schematic & +1x Naval Tarot Chest",
-	},
-	sea2_potion_catalyst = {
-		id = "sea2_potion_catalyst",
-		name = "High-Harbor Alchemy Catalyst",
-		minSea = 2,
-		veritCost = 950000,
-		reagents = { HighHarborPhial_S2 = 3, QuicksilverTarotSalt_S2 = 2 },
-		label = "+3x High Harbor Phial & +2x Quicksilver Salt",
-	},
-	sea3_sovereign_seal_catalyst = {
-		id = "sea3_sovereign_seal_catalyst",
-		name = "Sovereign Admiralty Wax Cache",
-		minSea = 3,
-		veritCost = 6500000,
-		specialItems = { contraband_admiralty_wax = 2 },
-		label = "+2x Admiralty Wax (Sovereign-Seal Scroll crafting)",
-	},
-	sea3_ship_schematic = {
-		id = "sea3_ship_schematic",
-		name = "Firmament Ship Schematic",
-		minSea = 3,
-		veritCost = 12000000,
-		specialItems = { ship_schematic_upgrade_s3 = 1, chronos_mastery_hourglass = 1 },
-		label = "+1x Sea 3 Ship Schematic & +1x Chronos Hourglass",
-	},
-	sea3_astral_catalyst = {
-		id = "sea3_astral_catalyst",
-		name = "Astral Distillation Catalyst",
-		minSea = 3,
-		veritCost = 4500000,
-		reagents = { StarlightPhial_S3 = 4, AstralAmbrosia_S3 = 3 },
-		label = "+4x Starlight Phial & +3x Astral Ambrosia",
-	},
-} :: { [string]: EndgameSinkDef }
-
-function EconomyAndShopService.purchaseEndgameSink(player: Player, sinkId: string): (boolean, string)
-	local cleanId = RemoteSanitizer.cleanString(sinkId, 48)
-	local sink = if cleanId then EconomyAndShopService.ENDGAME_VERIT_SINKS[cleanId] else nil
-	if not sink then
-		return false, "Unknown Sea 2/3 Verits exchange item."
-	end
-	local pds = deps.PlayerDataService
-	local session = pds.getSession(player)
-	if not session or session.loadFailed or not session.profile then
-		return false, "Session unavailable."
-	end
-	local p = session.profile :: any
-	local seaId = math.max(1, tonumber(p.currentSeaId) or 1)
-	if seaId < sink.minSea then
-		local msg = string.format("%s unlocks in Sea %d!", sink.name, sink.minSea)
-		pds.notify(player, msg, Color3.fromRGB(217, 174, 88))
-		return false, msg
-	end
-	if (tonumber(p.verits) or 0) < sink.veritCost then
-		local msg = string.format("Need %d V| for %s!", sink.veritCost, sink.name)
-		pds.notify(player, msg, Color3.fromRGB(217, 128, 128))
-		return false, msg
-	end
-	p.verits = (tonumber(p.verits) or 0) - sink.veritCost
-	if sink.specialItems then
-		p.specialItems = p.specialItems or {}
-		for itemId, qty in pairs(sink.specialItems) do
-			p.specialItems[itemId] = (tonumber(p.specialItems[itemId]) or 0) + qty
-		end
-	end
-	if sink.reagents then
-		for rId, qty in pairs(sink.reagents) do
-			if type(pds.addReagent) == "function" then
-				pds.addReagent(player, rId, qty)
-			else
-				p.alchemyReagents = p.alchemyReagents or {}
-				p.alchemyReagents[rId] = (tonumber(p.alchemyReagents[rId]) or 0) + qty
-			end
-		end
-	end
-	if deps.TelemetryService and type(deps.TelemetryService.logEconomy) == "function" then
-		deps.TelemetryService.logEconomy(player, "Sink", "Verits", sink.veritCost, p.verits, "Shop", "endgame_sink_" .. sink.id)
-	end
-	session.dirty = true
-	local okMsg = string.format("EXCHANGED %d V|: %s (%s)", sink.veritCost, sink.name, sink.label)
-	pds.notify(player, okMsg, Color3.fromRGB(214, 186, 86))
-	pds.syncClient(player)
-	return true, okMsg
-end
+function EconomyAndShopService.purchaseEndgameSink(player: Player, sinkId: string): (boolean, string) return EndgameVeritSinkService.purchaseEndgameSink(deps, player, sinkId) end
 
 local function handleCombatStyleAction(player: Player, payload: any)
 	if not RemoteSanitizer.checkRateLimit("CombatStyleAction", player.UserId, 5, 1.5) then return end
@@ -760,10 +763,16 @@ local function handleCombatStyleAction(player: Player, payload: any)
 		local session = pds.getSession(player)
 		local styleDef = CombatStyleRegistry.BY_ID[csId]
 		if not session or session.loadFailed or not styleDef then return end
-		if styleDef.lockedInSea1 then pds.notify(player, styleDef.name .. " unlocks in the Sea 2/3 Horizon!", Color3.fromRGB(217, 178, 96)) return end
+		if styleDef.lockedInSea1 then
+			pds.notify(player, styleDef.name .. " unlocks in the Sea 2/3 Horizon!", Color3.fromRGB(217, 178, 96))
+			return
+		end
 		if csAct == "Buy" then
 			if session.profile.ownedCombatStyles[styleDef.id] then return end
-			if not deps.CombatService.isNearIslandArea(player, styleDef.trainerIsland) then pds.notify(player, string.format("Visit the style trainer on Island #%d to learn %s!", styleDef.trainerIsland, styleDef.name), Color3.fromRGB(217, 182, 92)) return end
+			if not deps.CombatService.isNearIslandArea(player, styleDef.trainerIsland) then
+				pds.notify(player, string.format("Visit the style trainer on Island #%d to learn %s!", styleDef.trainerIsland, styleDef.name), Color3.fromRGB(217, 182, 92))
+				return
+			end
 			if styleDef.prereqStyleId and styleDef.prereqMastery > 0 then
 				local prereqMas = session.profile.masteryArchive["melee:" .. styleDef.prereqStyleId] or 0
 				if prereqMas < styleDef.prereqMastery then
@@ -771,7 +780,10 @@ local function handleCombatStyleAction(player: Player, payload: any)
 					return
 				end
 			end
-			if session.profile.verits < styleDef.veritPrice then pds.notify(player, string.format("Need %d V| to learn %s!", styleDef.veritPrice, styleDef.name), Color3.fromRGB(217, 128, 128)) return end
+			if session.profile.verits < styleDef.veritPrice then
+				pds.notify(player, string.format("Need %d V| to learn %s!", styleDef.veritPrice, styleDef.name), Color3.fromRGB(217, 128, 128))
+				return
+			end
 			if styleDef.veritPrice > 0 then
 				session.profile.verits -= styleDef.veritPrice
 				deps.TelemetryService.logEconomy(player, "Sink", "Verits", styleDef.veritPrice, session.profile.verits, "Shop", "style_" .. styleDef.id)
@@ -782,9 +794,18 @@ local function handleCombatStyleAction(player: Player, payload: any)
 			pds.notify(player, "Learned & Equipped " .. styleDef.name .. "!", styleDef.accentColor)
 			pds.syncClient(player)
 		elseif csAct == "Equip" then
-			if not session.profile.ownedCombatStyles[styleDef.id] then pds.notify(player, "You have not learned " .. styleDef.name .. " yet.", Color3.fromRGB(217, 152, 96)) return end
-			if deps.LoadoutExclusivityService.isInCombat(session :: any) then pds.notify(player, "Leave combat before switching Fighting Style!", Color3.fromRGB(217, 128, 128)) return end
-			if not (deps.CombatService.isNearIslandArea(player, 0) or deps.CombatService.isNearIslandArea(player, styleDef.trainerIsland)) then pds.notify(player, string.format("Visit #0 Sanctuary or Island #%d trainer to swap Fighting Style!", styleDef.trainerIsland), Color3.fromRGB(217, 182, 92)) return end
+			if not session.profile.ownedCombatStyles[styleDef.id] then
+				pds.notify(player, "You have not learned " .. styleDef.name .. " yet.", Color3.fromRGB(217, 152, 96))
+				return
+			end
+			if deps.LoadoutExclusivityService.isInCombat(session :: any) then
+				pds.notify(player, "Leave combat before switching Fighting Style!", Color3.fromRGB(217, 128, 128))
+				return
+			end
+			if not (deps.CombatService.isNearIslandArea(player, 0) or deps.CombatService.isNearIslandArea(player, styleDef.trainerIsland)) then
+				pds.notify(player, string.format("Visit #0 Sanctuary or Island #%d trainer to swap Fighting Style!", styleDef.trainerIsland), Color3.fromRGB(217, 182, 92))
+				return
+			end
 			session.profile.activeCombatStyleId, session.dirty = styleDef.id, true
 			pds.notify(player, "Equipped Fighting Style: " .. styleDef.name .. "!", styleDef.accentColor)
 			pds.syncClient(player)
@@ -792,117 +813,8 @@ local function handleCombatStyleAction(player: Player, payload: any)
 	end)
 end
 
-function EconomyAndShopService.craftAndApplyFoundryScroll(
-	player: Player,
-	weaponId: string,
-	scrollTierId: string,
-	rngFn: (() -> number)?
-): (boolean, string, FoundryScrollConfig.WeaponInscription?)
-	local cleanWid = RemoteSanitizer.cleanString(weaponId, 64)
-	local cleanTier = RemoteSanitizer.cleanString(scrollTierId, 32)
-	if not cleanWid or not cleanTier then
-		return false, "Invalid weapon or scroll tier", nil
-	end
-	local tier = FoundryScrollConfig.getTier(cleanTier)
-	if not tier then
-		return false, "Unknown Foundry Scroll tier", nil
-	end
-	local pds = deps.PlayerDataService
-	local resultOk = false
-	local resultMsg = "Transaction busy"
-	local resultIns: FoundryScrollConfig.WeaponInscription? = nil
-
-	RemoteSanitizer.withPlayerTxLock(player.UserId, "FoundryScroll_" .. cleanTier, function()
-		local session = pds.getSession(player)
-		if not session or session.loadFailed or not session.profile then
-			resultMsg = "No active profile"
-			return
-		end
-		local p = session.profile :: any
-		p.ownedWeapons = p.ownedWeapons or {}
-		p.weaponTemperLevel = p.weaponTemperLevel or {}
-		p.weaponInscriptions = p.weaponInscriptions or {}
-		p.specialItems = p.specialItems or {}
-
-		local isOwned = (p.ownedWeapons[cleanWid] == true) or (cleanWid == HarborGrappleConfig.id and p.ownedGrapple == true)
-		if not isOwned then
-			resultMsg = "You do not own that weapon."
-			return
-		end
-
-		local unlocked, unlockReason = FoundryScrollConfig.isTierUnlocked(p.specialItems, tier.id)
-		if not unlocked then
-			resultMsg = unlockReason or "Scroll tier locked."
-			return
-		end
-
-		local stars = math.clamp(math.floor(tonumber(p.weaponTemperLevel[cleanWid]) or 0), 0, 5)
-		if stars < tier.minTemperRequired then
-			resultMsg = string.format("%s requires +%d Star-Tempering on this weapon!", tier.name, tier.minTemperRequired)
-			return
-		end
-
-		local haveVerits = tonumber(p.verits) or 0
-		local haveTarots = tonumber(p.tarots) or 0
-		local haveContraband = tonumber(p.specialItems[tier.contrabandItemId]) or 0
-		if haveVerits < tier.veritCost or haveTarots < tier.tarotCost or haveContraband < tier.contrabandCost then
-			resultMsg = string.format(
-				"Need %d V|, %d Tarots & %dx Humanoid Contraband (%s)!",
-				tier.veritCost,
-				tier.tarotCost,
-				tier.contrabandCost,
-				tier.contrabandItemId
-			)
-			return
-		end
-
-		if tier.veritCost > 0 then
-			p.verits = haveVerits - tier.veritCost
-			if deps.TelemetryService and type(deps.TelemetryService.logEconomy) == "function" then
-				deps.TelemetryService.logEconomy(player, "Sink", "Verits", tier.veritCost, p.verits, "Shop", "foundry_scroll_" .. tier.id)
-			end
-		end
-		if tier.tarotCost > 0 then
-			p.tarots = haveTarots - tier.tarotCost
-			if deps.TelemetryService and type(deps.TelemetryService.logEconomy) == "function" then
-				deps.TelemetryService.logEconomy(player, "Sink", "Tarots", tier.tarotCost, p.tarots, "Shop", "foundry_scroll_" .. tier.id)
-			end
-		end
-		if tier.contrabandCost > 0 then
-			local rem = haveContraband - tier.contrabandCost
-			p.specialItems[tier.contrabandItemId] = if rem > 0 then rem else nil
-		end
-
-		local craftKey = FoundryScrollConfig.getCraftCountKey(tier.id)
-		p.specialItems[craftKey] = (tonumber(p.specialItems[craftKey]) or 0) + 1
-
-		local ins = FoundryScrollConfig.rollInscription(tier.id, rngFn)
-		if not ins then
-			resultMsg = "Failed to roll inscription."
-			return
-		end
-		p.weaponInscriptions[cleanWid] = ins
-		session.dirty = true
-
-		if deps.CombatService and type(deps.CombatService.applyExtraEquipmentStats) == "function" then
-			deps.CombatService.applyExtraEquipmentStats(player, session)
-		end
-
-		local dispName = if cleanWid == HarborGrappleConfig.id
-			then "Harbor Grapple"
-			elseif WeaponsCatalog.WEAPONS[cleanWid] then WeaponsCatalog.WEAPONS[cleanWid].name
-			else cleanWid
-		local ksSuffix = if ins.keystone then (" · Keystone: " .. ins.keystone) else ""
-		resultOk = true
-		resultIns = ins
-		resultMsg = string.format("INSCRIBED %s with %s (%d affixes%s)!", dispName, tier.name, tier.affixCount, ksSuffix)
-		pds.syncClient(player)
-	end)
-
-	if pds and type(pds.notify) == "function" then
-		pds.notify(player, resultMsg, if resultOk then Color3.fromRGB(214, 186, 86) else Color3.fromRGB(217, 130, 120))
-	end
-	return resultOk, resultMsg, resultIns
+function EconomyAndShopService.craftAndApplyFoundryScroll(player: Player, weaponId: string, scrollTierId: string, rngFn: (() -> number)?): (boolean, string, FoundryScrollConfig.WeaponInscription?)
+	return EndgameVeritSinkService.craftAndApplyFoundryScroll(deps, player, weaponId, scrollTierId, rngFn)
 end
 
 local function handleBlacksmithAction(player: Player, payload: any)
@@ -925,19 +837,40 @@ local function handleBlacksmithAction(player: Player, payload: any)
 		if not session or session.loadFailed then return end
 		local wid = payload.weaponId
 		local isOwned = (session.profile.ownedWeapons[wid] == true) or (wid == HarborGrappleConfig.id and session.profile.ownedGrapple == true)
-		if not isOwned then pds.notify(player, "You do not own this weapon.", Color3.fromRGB(217, 130, 120)) return end
-		if not deps.CombatService.isNearIslandArea(player, 3) then pds.notify(player, "Visit the Foundry Master Blacksmith on Island #3 Iron Foundry!", Color3.fromRGB(217, 182, 92)) return end
+		if not isOwned then
+			pds.notify(player, "You do not own this weapon.", Color3.fromRGB(217, 130, 120))
+			return
+		end
+		if not deps.CombatService.isNearIslandArea(player, 3) then
+			pds.notify(player, "Visit the Foundry Master Blacksmith on Island #3 Iron Foundry!", Color3.fromRGB(217, 182, 92))
+			return
+		end
 		local seaId = session.profile.currentSeaId or 1
 		local cap = MasteryConfig.getWeaponTemperCap(seaId)
 		local nextStar = (session.profile.weaponTemperLevel[wid] or 0) + 1
-		if nextStar > cap then pds.notify(player, string.format("Already tempered to max +%d for Sea %d!", cap, seaId), Color3.fromRGB(217, 196, 92)) return end
+		if nextStar > cap then
+			pds.notify(player, string.format("Already tempered to max +%d for Sea %d!", cap, seaId), Color3.fromRGB(217, 196, 92))
+			return
+		end
 		local recipe = MasteryConfig.getTemperRecipe(nextStar)
 		if not recipe then return end
 		local curMas = (session.profile.masteryArchive and session.profile.masteryArchive["weapon:" .. wid]) or 1
-		if curMas < recipe.masteryReq then pds.notify(player, string.format("Need Weapon Mastery %d for +%d temper! (Current: %d)", recipe.masteryReq, nextStar, curMas), Color3.fromRGB(217, 168, 92)) return end
-		if session.profile.verits < recipe.verits or session.profile.tarots < recipe.tarots then pds.notify(player, string.format("Need %d V| & %d Tarots for +%d temper!", recipe.verits, recipe.tarots, nextStar), Color3.fromRGB(217, 128, 128)) return end
-		if recipe.verits > 0 then session.profile.verits -= recipe.verits; deps.TelemetryService.logEconomy(player, "Sink", "Verits", recipe.verits, session.profile.verits, "Shop", "temper_" .. wid .. "_" .. tostring(nextStar)) end
-		if recipe.tarots > 0 then session.profile.tarots -= recipe.tarots; deps.TelemetryService.logEconomy(player, "Sink", "Tarots", recipe.tarots, session.profile.tarots, "Shop", "temper_" .. wid .. "_" .. tostring(nextStar)) end
+		if curMas < recipe.masteryReq then
+			pds.notify(player, string.format("Need Weapon Mastery %d for +%d temper! (Current: %d)", recipe.masteryReq, nextStar, curMas), Color3.fromRGB(217, 168, 92))
+			return
+		end
+		if session.profile.verits < recipe.verits or session.profile.tarots < recipe.tarots then
+			pds.notify(player, string.format("Need %d V| & %d Tarots for +%d temper!", recipe.verits, recipe.tarots, nextStar), Color3.fromRGB(217, 128, 128))
+			return
+		end
+		if recipe.verits > 0 then
+			session.profile.verits -= recipe.verits
+			deps.TelemetryService.logEconomy(player, "Sink", "Verits", recipe.verits, session.profile.verits, "Shop", "temper_" .. wid .. "_" .. tostring(nextStar))
+		end
+		if recipe.tarots > 0 then
+			session.profile.tarots -= recipe.tarots
+			deps.TelemetryService.logEconomy(player, "Sink", "Tarots", recipe.tarots, session.profile.tarots, "Shop", "temper_" .. wid .. "_" .. tostring(nextStar))
+		end
 		session.profile.weaponTemperLevel[wid], session.dirty = nextStar, true
 		local dispName = if wid == HarborGrappleConfig.id then "Harbor Grapple" elseif WeaponsCatalog.WEAPONS[wid] then WeaponsCatalog.WEAPONS[wid].name else wid
 		pds.notify(player, string.format("STAR-TEMPERED %s -> +%d! (+%d%% DMG, 100%% success)", dispName, nextStar, recipe.bonusPct), Color3.fromRGB(217, 186, 86))
@@ -945,54 +878,7 @@ local function handleBlacksmithAction(player: Player, payload: any)
 	end)
 end
 
-local function handleRaceArtifactAction(player: Player, payload: any)
-	if not RemoteSanitizer.checkRateLimit("RaceArtifactAction", player.UserId, 5, 1.5) then return end
-	if not RemoteSanitizer.assertSafeTable(payload, 2, 12) then return end
-	local raAct = RemoteSanitizer.cleanString(payload.action, 24)
-	if not raAct then return end
-	local pds = deps.PlayerDataService
-	RemoteSanitizer.withPlayerTxLock(player.UserId, "RaceRelic_" .. raAct, function()
-		local session = pds.getSession(player)
-		if not session or session.loadFailed then return end
-		local p = session.profile :: any
-		if raAct == "RollRace" then
-			local cost = RaceRegistry.REROLL_TAROT_COST
-			if session.profile.tarots < cost then pds.notify(player, string.format("Need %d Tarots to reroll Race!", cost), Color3.fromRGB(217, 132, 132)) return end
-			session.profile.tarots -= cost
-			local picked = RaceRegistry.rollEqualOdds(p.raceId or p.lineageId)
-			p.raceId, p.lineageId = picked.id, picked.id
-			p.raceVersion, p.lineageTier = math.max(1, p.raceVersion or 1), math.max(1, p.lineageTier or 1)
-			deps.TelemetryService.logEconomy(player, "Sink", "Tarots", cost, session.profile.tarots, "Shop", "race_roll_" .. picked.id)
-			session.dirty = true
-			deps.CombatService.syncSwimBonusAttr(player, session)
-			pds.applyDerivedStats(player, false)
-			deps.CombatService.applyExtraEquipmentStats(player, session)
-			pds.updateVisuals(player)
-			pds.notify(player, string.format("RACE AWAKENED: %s (1/8 · V%d)!", picked.name, p.raceVersion), picked.color)
-			pds.syncClient(player)
-		elseif raAct == "ToggleOrnament" then
-			p.showRaceOrnament, session.dirty = not (p.showRaceOrnament ~= false), true
-			pds.updateVisuals(player)
-			pds.notify(player, if p.showRaceOrnament then "V1 Race Ornament: VISIBLE" else "V1 Race Ornament: HIDDEN", Color3.fromRGB(204, 214, 217))
-			pds.syncClient(player)
-		elseif raAct == "BuyArtifact" and typeof(payload.artifactId) == "string" then
-			purchaseMarketBoundRelic(player, session, payload.artifactId, "artifact_")
-		elseif raAct == "EquipArtifact" and typeof(payload.artifactId) == "string" then
-			local def = BoundRelicRegistry.get(payload.artifactId)
-			p.ownedRelics = p.ownedRelics or {}
-			if not def or not p.ownedRelics[def.id] then pds.notify(player, "You do not own that Bound Relic yet.", Color3.fromRGB(217, 132, 132)) return end
-			p.activeRelicId, session.dirty = def.id, true
-			deps.CombatService.applyExtraEquipmentStats(player, session)
-			pds.notify(player, "EQUIPPED BOUND RELIC: " .. def.name, def.accentColor)
-			pds.syncClient(player)
-		elseif raAct == "UnequipArtifact" then
-			p.activeRelicId, session.dirty = nil, true
-			deps.CombatService.applyExtraEquipmentStats(player, session)
-			pds.notify(player, "Bound Relic unequipped.", Color3.fromRGB(196, 204, 216))
-			pds.syncClient(player)
-		end
-	end)
-end
+local function handleRaceArtifactAction(player: Player, payload: any) EndgameVeritSinkService.handleRaceArtifactAction(deps, purchaseMarketBoundRelic, player, payload) end
 
 local function handleItemAction(player: Player, payload: any)
 	if not RemoteSanitizer.checkRateLimit("ItemAction", player.UserId, 6, 1.5) then return end
@@ -1008,7 +894,10 @@ local function handleItemAction(player: Player, payload: any)
 			local bAcc = BossAccessoryRegistry.get(payload.accessoryId)
 			local lAcc = if not bAcc then AccessoriesAndPassives.getAccessory(payload.accessoryId) else nil
 			p.ownedAccessories = p.ownedAccessories or {}
-			if (not bAcc and not lAcc) or not p.ownedAccessories[payload.accessoryId] then pds.notify(player, "You do not own that Boss Accessory yet.", Color3.fromRGB(217, 132, 132)) return end
+			if (not bAcc and not lAcc) or not p.ownedAccessories[payload.accessoryId] then
+				pds.notify(player, "You do not own that Boss Accessory yet.", Color3.fromRGB(217, 132, 132))
+				return
+			end
 			p.equippedAccessoryId, session.dirty = payload.accessoryId, true
 			deps.CombatService.applyExtraEquipmentStats(player, session)
 			pds.updateVisuals(player)
@@ -1021,14 +910,23 @@ local function handleItemAction(player: Player, payload: any)
 			pds.notify(player, "Boss Accessory unequipped.", Color3.fromRGB(196, 204, 217))
 			pds.syncClient(player)
 		elseif itAct == "SipPhial" and typeof(payload.reagentId) == "string" then
-			if deps.LoadoutExclusivityService.isInCombat(session :: any) then pds.notify(player, "Cannot sip a Spirit Phial while in combat!", Color3.fromRGB(217, 132, 132)) return end
+			if deps.LoadoutExclusivityService.isInCombat(session :: any) then
+				pds.notify(player, "Cannot sip a Spirit Phial while in combat!", Color3.fromRGB(217, 132, 132))
+				return
+			end
 			local cdUntil = phialSipCooldowns[player] or 0
-			if now < cdUntil then pds.notify(player, string.format("Phial sip on cooldown (%.1fs left).", cdUntil - now), Color3.fromRGB(217, 186, 92)) return end
+			if now < cdUntil then
+				pds.notify(player, string.format("Phial sip on cooldown (%.1fs left).", cdUntil - now), Color3.fromRGB(217, 186, 92))
+				return
+			end
 			local pct = ({ SpiritEtherPhial_S1 = 0.50, HighHarborPhial_S2 = 0.75, StarlightPhial_S3 = 1.00 })[payload.reagentId]
 			if not pct then return end
 			p.alchemyReagents = p.alchemyReagents or {}
 			local have = p.alchemyReagents[payload.reagentId] or 0
-			if have < 1 then pds.notify(player, "No " .. PotionRegistry.getReagentDisplayName(payload.reagentId) .. " available!", Color3.fromRGB(217, 132, 132)) return end
+			if have < 1 then
+				pds.notify(player, "No " .. PotionRegistry.getReagentDisplayName(payload.reagentId) .. " available!", Color3.fromRGB(217, 132, 132))
+				return
+			end
 			p.alchemyReagents[payload.reagentId] = if have - 1 > 0 then have - 1 else nil
 			phialSipCooldowns[player] = now + PotionRegistry.PHIAL_SIP_COOLDOWN_SEC
 			session.energy = math.min(session.maxEnergy, session.energy + session.maxEnergy * pct)
@@ -1044,7 +942,10 @@ local function handleItemAction(player: Player, payload: any)
 			if not spec then return end
 			p.alchemyReagents = p.alchemyReagents or {}
 			local have = p.alchemyReagents[payload.reagentId] or 0
-			if have < spec.qty then pds.notify(player, string.format("Need %dx %s for Tuning Buff!", spec.qty, PotionRegistry.getReagentDisplayName(payload.reagentId)), Color3.fromRGB(217, 132, 132)) return end
+			if have < spec.qty then
+				pds.notify(player, string.format("Need %dx %s for Tuning Buff!", spec.qty, PotionRegistry.getReagentDisplayName(payload.reagentId)), Color3.fromRGB(217, 132, 132))
+				return
+			end
 			p.alchemyReagents[payload.reagentId] = if have - spec.qty > 0 then have - spec.qty else nil
 			p.tuningBuffBonusPct, p.tuningBuffExpiresAt, session.dirty = spec.bonus, os.time() + spec.sec, true
 			pds.notify(player, string.format("Tuning Buff Active: +%d%% for %dm!", math.floor(spec.bonus * 100), math.floor(spec.sec / 60)), Color3.fromRGB(214, 186, 92))
@@ -1053,7 +954,10 @@ local function handleItemAction(player: Player, payload: any)
 			local sp = ItemEffectCatalog.getSpecial(payload.itemId)
 			p.specialItems = p.specialItems or {}
 			local have = p.specialItems[payload.itemId] or 0
-			if not sp or have < 1 then pds.notify(player, "You do not have that Special Utility Item.", Color3.fromRGB(217, 132, 132)) return end
+			if not sp or have < 1 then
+				pds.notify(player, "You do not have that Special Utility Item.", Color3.fromRGB(217, 132, 132))
+				return
+			end
 			p.specialItems[payload.itemId] = if have - 1 > 0 then have - 1 else nil
 			if sp.id == "naval_tarot_chest" then
 				local tGain, seaId = math.random(25, 65), p.currentSeaId or 1
@@ -1101,7 +1005,9 @@ local function handleItemAction(player: Player, payload: any)
 					p.archivedPathways[p.activePathwayId] = {
 						rank = p.pathwayRank or 9,
 						masteryLevel = (p.masteryArchive and p.masteryArchive["pathway:" .. p.activePathwayId]) or 1,
-						masteryExp = 0, masteryTuningProgress = p.rank7MasteryPct or 0, moveProficiency = {},
+						masteryExp = 0,
+						masteryTuningProgress = p.rank7MasteryPct or 0,
+						moveProficiency = {},
 					}
 				end
 				p.activePathwayId, p.pathwayRank, p.rank7MasteryPct = nil, nil, 0

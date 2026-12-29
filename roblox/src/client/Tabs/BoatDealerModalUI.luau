@@ -67,12 +67,7 @@ function BoatDealerModalUI.render(ctx: any, sc: ScrollingFrame, meta: any)
 		local seaLocked = (not isOwned) and v.seaId > curSea
 		local priceStr = if isOwned
 			then "LAUNCH (0 V|)"
-			elseif seaLocked then string.format(
-				"SEA %d HORIZON (%d V|%s)",
-				v.seaId,
-				v.veritPrice,
-				if v.tarotPrice > 0 then string.format(" + %d 𝕋", v.tarotPrice) else ""
-			)
+			elseif seaLocked then string.format("SEA %d HORIZON (%d V|%s)", v.seaId, v.veritPrice, if v.tarotPrice > 0 then string.format(" + %d 𝕋", v.tarotPrice) else "")
 			elseif v.tarotPrice > 0 then string.format("UNLOCK %d V| + %d 𝕋", v.veritPrice, v.tarotPrice)
 			elseif v.veritPrice == 0 then "UNLOCK FREE"
 			else string.format("UNLOCK %d V|", v.veritPrice)
@@ -92,17 +87,10 @@ function BoatDealerModalUI.render(ctx: any, sc: ScrollingFrame, meta: any)
 		btn.TextWrapped = true
 		btn.TextXAlignment = Enum.TextXAlignment.Left
 		btn.TextStrokeTransparency = 1
-		btn.Text = string.format(
-			"  %s [%s · %d s/s · %d HP · %.0f%% Arm · %d Seats] — %s\n  %s",
-			v.name, armTag, v.speed, v.maxHullHp, v.armorPct * 100, v.seatCount, priceStr, v.kineticFeatureDesc
-		)
+		btn.Text = string.format("  %s [%s · %d s/s · %d HP · %.0f%% Arm · %d Seats] — %s\n  %s", v.name, armTag, v.speed, v.maxHullHp, v.armorPct * 100, v.seatCount, priceStr, v.kineticFeatureDesc)
 		btn.Parent = sc
 		ctx.styleCorner(btn, 6)
-		ctx.styleStroke(
-			btn,
-			if isOwned then Color3.fromRGB(98, 198, 142) elseif v.tarotPrice > 0 then Color3.fromRGB(204, 172, 82) else Color3.fromRGB(92, 128, 162),
-			1.1
-		)
+		ctx.styleStroke(btn, if isOwned then Color3.fromRGB(98, 198, 142) elseif v.tarotPrice > 0 then Color3.fromRGB(204, 172, 82) else Color3.fromRGB(92, 128, 162), 1.1)
 		ctx.tag(btn, if isOwned then "TarosPanelAlt" else "TarosCard")
 		ctx.tag(btn, if isOwned then "TarosBody" elseif seaLocked then "TarosCaption" else "TarosBody")
 

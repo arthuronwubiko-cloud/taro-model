@@ -448,6 +448,8 @@ local function _loadModule(key)
 		CFrame = CFrame,
 		Color3 = Color3,
 		Enum = Enum,
+		RaycastParams = {{ new = function() return {{ FilterType = nil, FilterDescendantsInstances = {{}}, IgnoreWater = false }} end }},
+		OverlapParams = {{ new = function() return {{ FilterType = nil, FilterDescendantsInstances = {{}}, MaxParts = 0 }} end }},
 		typeof = typeof,
 		task = task,
 		script = scriptNode,
@@ -753,6 +755,11 @@ check(vSeat == true and sessions[250].profile.herbStorageBag.flame_herb == 1, "B
     b234_modules = _collect_shared_modules({
         "Remotes": _STUB_REMOTES,
         "AdminRBACService": _STUB_ADMIN_RBAC,
+        "SkillPhaseExecutor": _load_src(SRC_SHARED / "SkillPhaseExecutor.luau"),
+        "WeaponSkillSpecs": _load_src(SRC_SHARED / "WeaponSkillSpecs.luau"),
+        "CombatDamagePipeline": _load_src(SRC_SERVER / "CombatDamagePipeline.luau"),
+        "CombatLineOfEffect": _load_src(SRC_SERVER / "CombatLineOfEffect.luau"),
+        "SkillPhaseSpatialDispatch": _load_src(SRC_SERVER / "SkillPhaseSpatialDispatch.luau"),
         "SparringAndPresetsService": _load_src(SRC_SERVER / "SparringAndPresetsService.luau"),
         "CombatService": _load_src(SRC_SERVER / "CombatService.luau"),
     })
@@ -1115,6 +1122,7 @@ check(Cargo.onBoatDestroyedOrRecalled(401, nil, "sunk") == false, "B6 returns fa
     b7_modules = {
         "RemoteSanitizer": _load_src(SRC_SHARED / "RemoteSanitizer.luau"),
         "MarqueeSetPieceConfig": _load_src(SRC_SHARED / "MarqueeSetPieceConfig.luau"),
+        "MarqueeSetPieceHandlers": _load_src(SRC_SERVER / "MarqueeSetPieceHandlers.luau"),
         "MarqueeSetPieceService": _load_src(SRC_SERVER / "MarqueeSetPieceService.luau"),
     }
     b7_body = r"""
@@ -1365,6 +1373,7 @@ check(packFails == 0, "B9 non-finite pack inputs (NaN/+inf/-inf) sanitize to fin
     # Group 7: B10 — TitleRegistry Contiguous #001..#155 + 3 Admin & Renamed Titles
     # =========================================================================
     b10_modules = {
+        "TitleRegistry_Part2": _load_src(SRC_SHARED / "TitleRegistry_Part2.luau"),
         "TitleRegistry": _load_src(SRC_SHARED / "TitleRegistry.luau"),
     }
     b10_body = r"""
@@ -1586,6 +1595,7 @@ unregisterPlayer(pA)
     # =========================================================================
     w4a_modules = _collect_shared_modules({
         "FoundryScrollConfig": _load_src(SRC_SHARED / "FoundryScrollConfig.luau"),
+        "BossAccessoryRegistry_Sea23": _load_src(SRC_SHARED / "BossAccessoryRegistry_Sea23.luau"),
         "BossAccessoryRegistry": _load_src(SRC_SHARED / "BossAccessoryRegistry.luau"),
         "BoundRelicRegistry": _load_src(SRC_SHARED / "BoundRelicRegistry.luau"),
         "AccessoriesAndPassives": _load_src(SRC_SHARED / "AccessoriesAndPassives.luau"),
@@ -1893,6 +1903,7 @@ unregisterPlayer(pEligible)
         "RemoteSanitizer": _load_src(SRC_SHARED / "RemoteSanitizer.luau"),
         "Remotes": _load_src(SRC_SHARED / "Remotes.luau"),
         "FoundryScrollConfig": _load_src(SRC_SHARED / "FoundryScrollConfig.luau"),
+        "BossAccessoryRegistry_Sea23": _load_src(SRC_SHARED / "BossAccessoryRegistry_Sea23.luau"),
         "BossAccessoryRegistry": _load_src(SRC_SHARED / "BossAccessoryRegistry.luau"),
         "BoundRelicRegistry": _load_src(SRC_SHARED / "BoundRelicRegistry.luau"),
         "AccessoriesAndPassives": _load_src(SRC_SHARED / "AccessoriesAndPassives.luau"),
@@ -1957,9 +1968,11 @@ check(def0 == 0 and dmg0 == 0
     # Group 13: W4-E — HerbPodAndAwakeningService Move Toggle InUseLock & CombatService AoE Wall-Occlusion
     # =========================================================================
     combat_src = _load_src(SRC_SERVER / "CombatService.luau")
+    loe_p = SRC_SERVER / "CombatLineOfEffect.luau"
+    combat_all = combat_src + ("\n" + _load_src(loe_p) if loe_p.is_file() else "")
     has_wall_clamp = (
-        "raycastClampDest(char, hrp.Position, deltaAoE)" in combat_src
-        and "Workspace:Raycast(origin, delta, rp)" in combat_src
+        ("raycastClampDest(char, hrp.Position, deltaAoE)" in combat_all or "raycastClampDest" in combat_all)
+        and "Workspace:Raycast(origin, delta, rp)" in combat_all
     )
     if has_wall_clamp:
         total_pass += 1

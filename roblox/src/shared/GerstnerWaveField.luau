@@ -25,19 +25,19 @@ local OCTAVES: { GerstnerOctave } = {
 	{ dirX = -0.780869, dirZ = -0.624695, freq = 0.228, amp = 0.16, steep = 0.18, speed = 3.40, phase = 5.1 },
 }
 
-local HARBOR_DAMP_MARGIN = 120
-local FULL_SWELL_EXTRA = 260
+local HARBOR_DAMP_MARGIN = 80
+local FULL_SWELL_EXTRA = 160 -- Radius + 80 .. Radius + 240
+local HARBOR_MIN_DAMP = 0.22
 local OCEAN_Y = Islands.OCEAN_Y
-local EVAC_RAFT_Y_OFFSET = 6.5 -- +2.5 world Y, well above theoretical max 2.05x Maelstrom crest (~+0.88)
+local EVAC_RAFT_WAVE_CLEARANCE = 1.60
+local EVAC_RAFT_Y_OFFSET = 2.50 -- safe static baseline when no coordinates supplied
 local SKY_TRENCH_BASE_Y = OCEAN_Y + 1.5
 local SKY_TRENCH_CREST_Y = 18.0
 local SKY_TRENCH_LOCK_RADIUS = 58.0
 
 GerstnerWaveField.EVAC_RAFT_Y_OFFSET = EVAC_RAFT_Y_OFFSET
-
-function GerstnerWaveField.getEvacRaftY(): number
-	return OCEAN_Y + EVAC_RAFT_Y_OFFSET
-end
+GerstnerWaveField.EVAC_RAFT_WAVE_CLEARANCE = EVAC_RAFT_WAVE_CLEARANCE
+GerstnerWaveField.HARBOR_MIN_DAMP = HARBOR_MIN_DAMP
 
 -- Cache #16 Skyfall Trench waterfall entry coordinates once
 local skyTrenchCenter = Vector3.new(-16300, 0, 13600)
@@ -49,21 +49,13 @@ do
 		skyTrenchCenter = isl16.center
 		skyTrenchRadius = isl16.radius
 		local toOrigin = Vector3.new(-isl16.center.X, 0, -isl16.center.Z)
-		if toOrigin.Magnitude > 1 then
-			skyTrenchDockDir = toOrigin.Unit
-		end
+		if toOrigin.Magnitude > 1 then skyTrenchDockDir = toOrigin.Unit end
 	end
 end
-local skyTrenchBaseEntry = Vector3.new(
-	skyTrenchCenter.X + skyTrenchDockDir.X * (skyTrenchRadius + 24),
-	SKY_TRENCH_BASE_Y,
-	skyTrenchCenter.Z + skyTrenchDockDir.Z * (skyTrenchRadius + 24)
-)
+local skyTrenchBaseEntry = Vector3.new(skyTrenchCenter.X + skyTrenchDockDir.X * (skyTrenchRadius + 24), SKY_TRENCH_BASE_Y, skyTrenchCenter.Z + skyTrenchDockDir.Z * (skyTrenchRadius + 24))
 
 @noinline
-local function fallbackZeroNormal(): vector
-	return vector.create(0.0, 1.0, 0.0)
-end
+local function fallbackZeroNormal(): vector return vector.create(0.0, 1.0, 0.0) end
 
 @native
 local function applyDampingForCenter(x: number, z: number, cx: number, cz: number, radius: number, minFactor: number): number
@@ -73,14 +65,13 @@ local function applyDampingForCenter(x: number, z: number, cx: number, cz: numbe
 	local innerR = radius + HARBOR_DAMP_MARGIN
 	local outerR = innerR + FULL_SWELL_EXTRA
 	if distSq <= innerR * innerR then
-		return 0.12
+		return HARBOR_MIN_DAMP
 	elseif distSq < outerR * outerR then
-		local invSpan = 1.0 / (outerR * outerR - innerR * innerR)
-		local alpha = (distSq - innerR * innerR) * invSpan
-		local factor = 0.12 + alpha * 0.88
-		if factor < minFactor then
-			return factor
-		end
+		local dist = math.sqrt(distSq)
+		local t = math.clamp((dist - innerR) / FULL_SWELL_EXTRA, 0.0, 1.0)
+		local smooth = t * t * (3.0 - 2.0 * t)
+		local factor = HARBOR_MIN_DAMP + smooth * (1.0 - HARBOR_MIN_DAMP)
+		if factor < minFactor then return factor end
 	end
 	return minFactor
 end
@@ -90,18 +81,14 @@ function GerstnerWaveField.getHarborDamping(x: number, z: number): number
 	local minFactor = 1.0
 	for _, isl in ipairs(Islands.LIST) do
 		minFactor = applyDampingForCenter(x, z, isl.center.X, isl.center.Z, isl.radius, minFactor)
-		if minFactor <= 0.12 then
-			return 0.12
-		end
+		if minFactor <= HARBOR_MIN_DAMP then return HARBOR_MIN_DAMP end
 	end
 	-- Safe-harbor wave damping for all 6 Phenomenon islands (#21-#26)
 	local phenomena = Islands.PHENOMENA
 	if phenomena then
 		for _, ph in ipairs(phenomena) do
 			minFactor = applyDampingForCenter(x, z, ph.center.X, ph.center.Z, ph.radius, minFactor)
-			if minFactor <= 0.12 then
-				return 0.12
-			end
+			if minFactor <= HARBOR_MIN_DAMP then return HARBOR_MIN_DAMP end
 		end
 	end
 	return minFactor
@@ -176,11 +163,20 @@ function GerstnerWaveField.sampleHeight(x: number, z: number, serverTime: number
 	return y
 end
 
+-- Dynamic phenomenon evacuation raft height: live waveY + 1.60 studs (or safe static baseline when no args passed)
+@native
+function GerstnerWaveField.getEvacRaftY(x: number?, z: number?, serverTime: number?, swellMult: number?): number
+	if x ~= nil and z ~= nil then
+		local t = serverTime or 0.0
+		local waveY = GerstnerWaveField.sampleHeight(x, z, t, swellMult)
+		return waveY + EVAC_RAFT_WAVE_CLEARANCE
+	end
+	return OCEAN_Y + EVAC_RAFT_Y_OFFSET
+end
+
 -- Helper to transform local offset to world XZ without relying on PointToWorldSpace in headless VM
 local function transformOffset(cf: any, localOff: Vector3): Vector3
-	if typeof(cf) == "CFrame" then
-		return cf:PointToWorldSpace(localOff)
-	end
+	if typeof(cf) == "CFrame" then return cf:PointToWorldSpace(localOff) end
 	local pos = cf.Position or Vector3.new(0, 0, 0)
 	return Vector3.new(pos.X + localOff.X, pos.Y + localOff.Y, pos.Z + localOff.Z)
 end
@@ -189,14 +185,7 @@ end
 --   Bow, Stern, Port-Fore, Port-Aft, Starboard-Fore, Starboard-Aft
 -- Returns: (avgY, pitchRad, rollRad, avgFoam)
 @native
-function GerstnerWaveField.sample6PointHull(
-	cf: CFrame,
-	halfL: number,
-	halfW: number,
-	serverTime: number,
-	maxTiltRad: number,
-	swellMult: number?
-): (number, number, number, number)
+function GerstnerWaveField.sample6PointHull(cf: CFrame, halfL: number, halfW: number, serverTime: number, maxTiltRad: number, swellMult: number?): (number, number, number, number)
 	local pBow = transformOffset(cf, Vector3.new(0, 0, -halfL))
 	local pStern = transformOffset(cf, Vector3.new(0, 0, halfL))
 	local pPortFore = transformOffset(cf, Vector3.new(-halfW, 0, -halfL * 0.45))
@@ -233,24 +222,14 @@ function GerstnerWaveField.evaluateWaterfallSpline(pos: Vector3): (boolean, numb
 	local dz = pos.Z - skyTrenchBaseEntry.Z
 	local horizDist = math.sqrt(dx * dx + dz * dz)
 
-	if horizDist > SKY_TRENCH_LOCK_RADIUS or pos.Y < OCEAN_Y - 8.0 or pos.Y > SKY_TRENCH_CREST_Y + 14.0 then
-		return false, 0, Vector3.new(0, 0, 0), Vector3.new(0, 0, -1)
-	end
+	if horizDist > SKY_TRENCH_LOCK_RADIUS or pos.Y < OCEAN_Y - 8.0 or pos.Y > SKY_TRENCH_CREST_Y + 14.0 then return false, 0, Vector3.new(0, 0, 0), Vector3.new(0, 0, -1) end
 
 	local heightSpan = math.max(1.0, SKY_TRENCH_CREST_Y - SKY_TRENCH_BASE_Y)
 	local alpha = math.clamp((pos.Y - SKY_TRENCH_BASE_Y) / heightSpan, 0.0, 1.0)
 	local inwardOffset = alpha * 22.0
-	local sp = Vector3.new(
-		skyTrenchBaseEntry.X - skyTrenchDockDir.X * inwardOffset,
-		SKY_TRENCH_BASE_Y + alpha * heightSpan,
-		skyTrenchBaseEntry.Z - skyTrenchDockDir.Z * inwardOffset
-	)
+	local sp = Vector3.new(skyTrenchBaseEntry.X - skyTrenchDockDir.X * inwardOffset, SKY_TRENCH_BASE_Y + alpha * heightSpan, skyTrenchBaseEntry.Z - skyTrenchDockDir.Z * inwardOffset)
 	-- Steep vertical tangent curving smoothly inward near the upper lock crest
-	local rawTan: vector = vector.create(
-		-skyTrenchDockDir.X * (0.28 + 0.45 * alpha),
-		1.0 - 0.35 * alpha,
-		-skyTrenchDockDir.Z * (0.28 + 0.45 * alpha)
-	)
+	local rawTan: vector = vector.create(-skyTrenchDockDir.X * (0.28 + 0.45 * alpha), 1.0 - 0.35 * alpha, -skyTrenchDockDir.Z * (0.28 + 0.45 * alpha))
 	local tLen = math.sqrt(rawTan.x * rawTan.x + rawTan.y * rawTan.y + rawTan.z * rawTan.z)
 	local invT = if tLen > 1e-6 then 1.0 / tLen else 1.0
 	local tangentDir = Vector3.new(rawTan.x * invT, rawTan.y * invT, rawTan.z * invT)
@@ -263,8 +242,6 @@ function GerstnerWaveField.getWeatherAdjustedSwell(pos: Vector3, serverTime: num
 	return sample.cell.swellMult, sample
 end
 
-function GerstnerWaveField.getSkyTrenchEntry(): Vector3
-	return skyTrenchBaseEntry
-end
+function GerstnerWaveField.getSkyTrenchEntry(): Vector3 return skyTrenchBaseEntry end
 
 return GerstnerWaveField

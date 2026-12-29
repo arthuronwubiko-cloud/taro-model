@@ -5,21 +5,9 @@
 
 export type SeaId = number
 
-export type ArchetypeFamily =
-	"Bulwark"
-	| "Trickster"
-	| "Umbral"
-	| "SanguineVerdant"
-	| "Cataclysm"
-	| "Psionic"
+export type ArchetypeFamily = "Bulwark" | "Trickster" | "Umbral" | "SanguineVerdant" | "Cataclysm" | "Psionic"
 
-export type QuestCategory =
-	"MobSweep"
-	| "BossWarrant"
-	| "NavalSweep"
-	| "Breadcrumb"
-	| "PhenomenonUrgent"
-	| "SafeCourier"
+export type QuestCategory = "MobSweep" | "BossWarrant" | "NavalSweep" | "Breadcrumb" | "PhenomenonUrgent" | "SafeCourier"
 
 export type ReagentRewardSpec = {
 	ReagentId: string,

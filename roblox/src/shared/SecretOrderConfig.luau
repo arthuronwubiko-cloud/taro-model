@@ -74,24 +74,16 @@ SecretOrderConfig.DUMMY_MODES = {
 SecretOrderConfig.DUMMY_MODE_ORDER = { "Unarmored", "BossArmor", "Blocking" } :: { DummyModeId }
 
 function SecretOrderConfig.getHeraldry(id: string?): HeraldryColorDef
-	if typeof(id) == "string" and SecretOrderConfig.HERALDRY_BY_ID[id] then
-		return SecretOrderConfig.HERALDRY_BY_ID[id]
-	end
+	if typeof(id) == "string" and SecretOrderConfig.HERALDRY_BY_ID[id] then return SecretOrderConfig.HERALDRY_BY_ID[id] end
 	return SecretOrderConfig.HERALDRY_COLORS[1]
 end
 
 function SecretOrderConfig.sanitizeOrderName(raw: any): string?
-	if typeof(raw) ~= "string" then
-		return nil
-	end
+	if typeof(raw) ~= "string" then return nil end
 	local trimmed = string.gsub(raw, "^%s*(.-)%s*$", "%1")
 	trimmed = string.gsub(trimmed, "[^%w%s%-']", "")
-	if #trimmed < SecretOrderConfig.MIN_NAME_LEN then
-		return nil
-	end
-	if #trimmed > SecretOrderConfig.MAX_NAME_LEN then
-		trimmed = string.sub(trimmed, 1, SecretOrderConfig.MAX_NAME_LEN)
-	end
+	if #trimmed < SecretOrderConfig.MIN_NAME_LEN then return nil end
+	if #trimmed > SecretOrderConfig.MAX_NAME_LEN then trimmed = string.sub(trimmed, 1, SecretOrderConfig.MAX_NAME_LEN) end
 	return trimmed
 end
 

@@ -20,9 +20,7 @@ do
 	local codecMod = Shared:FindFirstChild("BinaryPacketCodec")
 	if codecMod then
 		local ok, mod = pcall(require, codecMod)
-		if ok then
-			BinaryPacketCodec = mod
-		end
+		if ok then BinaryPacketCodec = mod end
 	end
 end
 
@@ -31,9 +29,7 @@ do
 	local psMod = Shared:FindFirstChild("HeadlessPoseSolver")
 	if psMod then
 		local ok, mod = pcall(require, psMod)
-		if ok then
-			HeadlessPoseSolver = mod
-		end
+		if ok then HeadlessPoseSolver = mod end
 	end
 end
 
@@ -42,32 +38,22 @@ do
 	local rsMod = Shared:FindFirstChild("RemoteSanitizer")
 	if rsMod then
 		local ok, mod = pcall(require, rsMod)
-		if ok then
-			RemoteSanitizer = mod
-		end
+		if ok then RemoteSanitizer = mod end
 	end
 end
 
 local function assertBinaryBuf(buf: any, maxBytes: number): boolean
-	if RemoteSanitizer and type(RemoteSanitizer.assertBinaryBuffer) == "function" then
-		return RemoteSanitizer.assertBinaryBuffer(buf, maxBytes)
-	end
-	if typeof(buf) ~= "buffer" then
-		return false
-	end
+	if RemoteSanitizer and type(RemoteSanitizer.assertBinaryBuffer) == "function" then return RemoteSanitizer.assertBinaryBuffer(buf, maxBytes) end
+	if typeof(buf) ~= "buffer" then return false end
 	local ok, n = pcall(buffer.len, buf)
 	return ok and type(n) == "number" and n > 0 and n <= maxBytes
 end
 
 local function getUnreliableLagCompEvent(): any?
 	local fn = (Remotes :: any).getUnreliableEvent
-	if type(fn) ~= "function" then
-		return nil
-	end
+	if type(fn) ~= "function" then return nil end
 	local ok, ev = pcall(fn, "LagCompUnreliable")
-	if ok then
-		return ev
-	end
+	if ok then return ev end
 	return nil
 end
 
@@ -110,16 +96,21 @@ type PoseRing = {
 
 local RING_SIZE = CombatConfig.LAG_COMP_TICKS or 12
 local MAX_WINDOW_SEC = CombatConfig.LAG_COMP_WINDOW_SEC or 0.20
+local LAG_SWITCH_WINDOW_SEC = 0.35
+local DEFAULT_GRAVITY = 196.2
 local MAX_REWIND_STUDS = CombatConfig.LAG_COMP_MAX_REWIND_STUDS or 18
 local SAMPLE_INTERVAL_SEC = 1 / 60
 local SNAPSHOT_BROADCAST_SEC = 1 / 15
 local MAX_SIM_LINEAR_SPEED = 450 -- Rollback-safe horizontal/total impulse clamp (studs/s)
 
 local LagCompService = {}
+LagCompService.LAG_SWITCH_WINDOW_SEC = LAG_SWITCH_WINDOW_SEC
+LagCompService.MAX_WINDOW_SEC = MAX_WINDOW_SEC
 
 local rings: { [Player]: PlayerRing } = {}
 local poseRings: { [Player]: PoseRing } = {}
 local poseRigs: { [Player]: any } = {}
+local lastSampleMeta: { [Player]: { t: number, pos: Vector3, vel: Vector3 } } = {}
 local initialized = false
 local accumulator = 0
 local broadcastAccum = 0
@@ -128,9 +119,7 @@ local pendingSimModeSync = false
 
 @native
 local function quantizeI16(v: number): number
-	if HeadlessPoseSolver and type(HeadlessPoseSolver.quantizeScalar) == "function" then
-		return HeadlessPoseSolver.quantizeScalar(v)
-	end
+	if HeadlessPoseSolver and type(HeadlessPoseSolver.quantizeScalar) == "function" then return HeadlessPoseSolver.quantizeScalar(v) end
 	local q = math.floor(v * POSE_QUANT_SCALE + 0.5)
 	if q > 32767 then
 		return 32767
@@ -142,9 +131,7 @@ end
 
 @native
 local function dequantizeI16(q: number): number
-	if HeadlessPoseSolver and type(HeadlessPoseSolver.dequantizeScalar) == "function" then
-		return HeadlessPoseSolver.dequantizeScalar(q)
-	end
+	if HeadlessPoseSolver and type(HeadlessPoseSolver.dequantizeScalar) == "function" then return HeadlessPoseSolver.dequantizeScalar(q) end
 	return q / POSE_QUANT_SCALE
 end
 
@@ -164,9 +151,7 @@ end
 
 @native
 local function makeVec(x: number, y: number, z: number): any
-	if vector and type(vector.create) == "function" then
-		return vector.create(x, y, z)
-	end
+	if vector and type(vector.create) == "function" then return vector.create(x, y, z) end
 	return Vector3.new(x, y, z)
 end
 
@@ -197,22 +182,16 @@ local function clampSimulationVelocities()
 		if hrp and not hrp.Anchored then
 			local v = hrp.AssemblyLinearVelocity
 			local clamped, cx, cy, cz = clampSpeedSq(v.X, v.Y, v.Z, MAX_SIM_LINEAR_SPEED)
-			if clamped then
-				hrp.AssemblyLinearVelocity = Vector3.new(cx, cy, cz)
-			end
+			if clamped then hrp.AssemblyLinearVelocity = Vector3.new(cx, cy, cz) end
 		end
 	end
 end
 
 local function readLimbRawFromSource(source: any, limbName: string): (number, number, number)
-	if source == nil then
-		return 0, 0, 0
-	end
+	if source == nil then return 0, 0, 0 end
 	if type(source) == "table" then
 		-- HeadlessPoseSolver rig table
-		if source.jointIndex ~= nil and HeadlessPoseSolver and type(HeadlessPoseSolver.getLimbOffsetRaw) == "function" then
-			return HeadlessPoseSolver.getLimbOffsetRaw(source, limbName)
-		end
+		if source.jointIndex ~= nil and HeadlessPoseSolver and type(HeadlessPoseSolver.getLimbOffsetRaw) == "function" then return HeadlessPoseSolver.getLimbOffsetRaw(source, limbName) end
 		-- Direct { [limbName]: Vector3 | vector } offset map
 		local v = source[limbName]
 		if v ~= nil then
@@ -225,20 +204,14 @@ local function readLimbRawFromSource(source: any, limbName: string): (number, nu
 	return 0, 0, 0
 end
 
-function LagCompService.registerPoseRig(target: Player, rig: any)
-	poseRigs[target] = rig
-end
+function LagCompService.registerPoseRig(target: Player, rig: any) poseRigs[target] = rig end
 
-function LagCompService.unregisterPoseRig(target: Player)
-	poseRigs[target] = nil
-end
+function LagCompService.unregisterPoseRig(target: Player) poseRigs[target] = nil end
 
 -- Records quantized int16 rig/hitbox limb offsets into the fixed-slot ring buffer
 -- (zero per-tick table allocations after initial ring allocation).
 function LagCompService.recordPoseSnapshot(target: Player, rigOrOffsets: any?, timestamp: number?): boolean
-	if not target then
-		return false
-	end
+	if not target then return false end
 	local source = if rigOrOffsets ~= nil then rigOrOffsets else poseRigs[target]
 	local pr = getOrCreatePoseRing(target)
 	local now = if type(timestamp) == "number" then timestamp else os.clock()
@@ -281,68 +254,48 @@ local function recordAllPlayers()
 			end
 			ring.head = (ring.head % RING_SIZE) + 1
 			local pos = hrp.Position
+			local vel = hrp.AssemblyLinearVelocity
 			ring.samples[ring.head] = {
 				t = now,
 				pos = makeVec(pos.X, pos.Y, pos.Z),
 			}
+			lastSampleMeta[p] = { t = now, pos = pos, vel = vel }
 			if ring.count < RING_SIZE then
 				ring.count += 1
 			end
-			if poseRigs[p] ~= nil then
-				LagCompService.recordPoseSnapshot(p, poseRigs[p], now)
-			end
+			if poseRigs[p] ~= nil then LagCompService.recordPoseSnapshot(p, poseRigs[p], now) end
 		end
 	end
 end
 
-local function toVector3(v: any): Vector3
-	return Vector3.new(v.x or v.X or 0, v.y or v.Y or 0, v.z or v.Z or 0)
-end
+local function toVector3(v: any): Vector3 return Vector3.new(v.x or v.X or 0, v.y or v.Y or 0, v.z or v.Z or 0) end
 
-function LagCompService.getSimulationMode(): string
-	return simMode
-end
+function LagCompService.getSimulationMode(): string return simMode end
 
 -- Optional compact <64B binary packet helper via BinaryPacketCodec
 function LagCompService.packSnapshot(userId: number, pos: Vector3, yaw: number, flags: number): buffer?
-	if not BinaryPacketCodec or type(BinaryPacketCodec.packLagCompSnapshot) ~= "function" then
-		return nil
-	end
+	if not BinaryPacketCodec or type(BinaryPacketCodec.packLagCompSnapshot) ~= "function" then return nil end
 	local now = os.clock()
-	pcall(function()
-		now = Workspace:GetServerTimeNow()
-	end)
+	pcall(function() now = Workspace:GetServerTimeNow() end)
 	local ok, buf = pcall(BinaryPacketCodec.packLagCompSnapshot, now, userId, pos.X, pos.Y, pos.Z, yaw, flags)
-	if ok then
-		return buf
-	end
+	if ok then return buf end
 	return nil
 end
 
 function LagCompService.unpackSnapshot(buf: any): any?
 	local maxBytes = if BinaryPacketCodec and BinaryPacketCodec.LAG_COMP_SIZE then BinaryPacketCodec.LAG_COMP_SIZE else 24
-	if not assertBinaryBuf(buf, maxBytes) then
-		return nil
-	end
-	if not BinaryPacketCodec or type(BinaryPacketCodec.unpackLagCompSnapshot) ~= "function" then
-		return nil
-	end
+	if not assertBinaryBuf(buf, maxBytes) then return nil end
+	if not BinaryPacketCodec or type(BinaryPacketCodec.unpackLagCompSnapshot) ~= "function" then return nil end
 	local ok, pkt = pcall(BinaryPacketCodec.unpackLagCompSnapshot, buf)
-	if ok then
-		return pkt
-	end
+	if ok then return pkt end
 	return nil
 end
 
 local function broadcastSnapshots()
 	local ev = getUnreliableLagCompEvent()
-	if not ev or not BinaryPacketCodec or type(BinaryPacketCodec.packLagCompSnapshot) ~= "function" then
-		return
-	end
+	if not ev or not BinaryPacketCodec or type(BinaryPacketCodec.packLagCompSnapshot) ~= "function" then return end
 	local playerList = Players:GetPlayers()
-	if #playerList < 2 then
-		return
-	end
+	if #playerList < 2 then return end
 	local maxDist = CombatConfig.SPATIAL_VFX_RADIUS or 220
 	for _, subject in ipairs(playerList) do
 		local hrp = subject.Character and subject.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -354,11 +307,7 @@ local function broadcastSnapshots()
 				for _, listener in ipairs(playerList) do
 					if listener ~= subject then
 						local lHrp = listener.Character and listener.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-						if lHrp and (lHrp.Position - hrp.Position).Magnitude <= maxDist then
-							pcall(function()
-								ev:FireClient(listener, buf)
-							end)
-						end
+						if lHrp and (lHrp.Position - hrp.Position).Magnitude <= maxDist then pcall(function() ev:FireClient(listener, buf) end) end
 					end
 				end
 			end
@@ -367,21 +316,18 @@ local function broadcastSnapshots()
 end
 
 function LagCompService.init()
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 
 	Players.PlayerRemoving:Connect(function(leaving: Player)
 		rings[leaving] = nil
 		poseRings[leaving] = nil
 		poseRigs[leaving] = nil
+		lastSampleMeta[leaving] = nil
 	end)
 
 	local fixedEnabled = false
-	pcall(function()
-		fixedEnabled = (Workspace :: any).UseFixedSimulation == true
-	end)
+	pcall(function() fixedEnabled = (Workspace :: any).UseFixedSimulation == true end)
 
 	if fixedEnabled and type((RunService :: any).BindToSimulation) == "function" then
 		local ok = pcall(function()
@@ -405,9 +351,7 @@ function LagCompService.init()
 				rsPost.PostSimulation:Connect(function(dt: number)
 					if pendingSimModeSync then
 						pendingSimModeSync = false
-						pcall(function()
-							Workspace:SetAttribute("LagCompSimMode", simMode)
-						end)
+						pcall(function() Workspace:SetAttribute("LagCompSimMode", simMode) end)
 					end
 					broadcastAccum += (tonumber(dt) or SAMPLE_INTERVAL_SEC)
 					if broadcastAccum >= SNAPSHOT_BROADCAST_SEC then
@@ -421,9 +365,7 @@ function LagCompService.init()
 	end
 
 	simMode = "Heartbeat"
-	pcall(function()
-		Workspace:SetAttribute("LagCompSimMode", simMode)
-	end)
+	pcall(function() Workspace:SetAttribute("LagCompSimMode", simMode) end)
 	RunService.Heartbeat:Connect(function(dt: number)
 		accumulator += dt
 		if accumulator >= SAMPLE_INTERVAL_SEC then
@@ -440,14 +382,10 @@ end
 
 function LagCompService.getRewoundPosition(target: Player, latencySec: number): Vector3?
 	local hrp = target.Character and target.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not hrp then
-		return nil
-	end
+	if not hrp then return nil end
 	local livePos = hrp.Position
 	local ring = rings[target]
-	if not ring or ring.count == 0 then
-		return livePos
-	end
+	if not ring or ring.count == 0 then return livePos end
 
 	local clampedLat = math.clamp(tonumber(latencySec) or 0, 0, MAX_WINDOW_SEC)
 	local targetTime = os.clock() - clampedLat
@@ -482,30 +420,22 @@ function LagCompService.getRewoundPosition(target: Player, latencySec: number): 
 
 	-- Anti-ping-spoof deviation clamp relative to live HumanoidRootPart
 	local delta = rewound - livePos
-	if delta.Magnitude > MAX_REWIND_STUDS then
-		rewound = livePos + delta.Unit * MAX_REWIND_STUDS
-	end
+	if delta.Magnitude > MAX_REWIND_STUDS then rewound = livePos + delta.Unit * MAX_REWIND_STUDS end
 	return rewound
 end
 
 @native
 local function readQuantizedLimb(buf: buffer, slotIdx: number, limbIdx: number): (number, number, number)
 	local off = (slotIdx - 1) * SLOT_STRIDE_BYTES + (limbIdx - 1) * LIMB_STRIDE_BYTES
-	return dequantizeI16(buffer.readi16(buf, off)),
-		dequantizeI16(buffer.readi16(buf, off + 2)),
-		dequantizeI16(buffer.readi16(buf, off + 4))
+	return dequantizeI16(buffer.readi16(buf, off)), dequantizeI16(buffer.readi16(buf, off + 2)), dequantizeI16(buffer.readi16(buf, off + 4))
 end
 
 -- Returns interpolated root-space limb offset rewound across the 200ms fixed-slot quantized buffer
 function LagCompService.getRewoundLimbOffset(target: Player, limbName: string, latencySec: number): Vector3?
 	local limbIdx = LIMB_INDEX[limbName]
-	if not limbIdx then
-		return nil
-	end
+	if not limbIdx then return nil end
 	local pr = poseRings[target]
-	if not pr or pr.count == 0 then
-		return Vector3.zero
-	end
+	if not pr or pr.count == 0 then return Vector3.zero end
 
 	local clampedLat = math.clamp(tonumber(latencySec) or 0, 0, MAX_WINDOW_SEC)
 	local targetTime = os.clock() - clampedLat
@@ -553,71 +483,72 @@ function LagCompService.getRewoundLimbOffset(target: Player, limbName: string, l
 	return Vector3.new(ox, oy, oz)
 end
 
-function LagCompService.validateHitSphere(
-	attacker: Player,
-	target: Player,
-	strikeCenter: Vector3,
-	hitRadius: number,
-	clientTimestamp: number?,
-	limbName: string?
-): boolean
+function LagCompService.validateHitSphere(attacker: Player, target: Player, strikeCenter: Vector3, hitRadius: number, clientTimestamp: number?, limbName: string?): boolean
 	local hrp = target.Character and target.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not hrp then
-		return false
-	end
+	if not hrp then return false end
 	local spoofRejectSec = CombatConfig.LAG_COMP_SPOOF_REJECT_SEC or 0.22
 	local ping = 0
-	pcall(function()
-		ping = attacker:GetNetworkPing()
-	end)
+	pcall(function() ping = attacker:GetNetworkPing() end)
 	local oneWay = ping * 0.5
-	if oneWay > spoofRejectSec then
-		return false
-	end
+	if oneWay > spoofRejectSec then return false end
 	if typeof(clientTimestamp) == "number" then
 		local now = Workspace:GetServerTimeNow()
-		if (now - clientTimestamp) > spoofRejectSec or clientTimestamp > (now + 0.05) then
-			return false
-		end
+		if (now - clientTimestamp) > spoofRejectSec or clientTimestamp > (now + 0.05) then return false end
 	end
 
 	local rSq = hitRadius * hitRadius
 	local livePos = hrp.Position
-	if vecDistSq(livePos.X, livePos.Y, livePos.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq then
-		return true
-	end
+	if vecDistSq(livePos.X, livePos.Y, livePos.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq then return true end
 
 	local lat = math.clamp(oneWay, 0, MAX_WINDOW_SEC)
 	if limbName then
 		local liveLimbOffset = LagCompService.getRewoundLimbOffset(target, limbName, 0)
 		if liveLimbOffset then
 			local lWorld = livePos + hrp.CFrame:VectorToWorldSpace(liveLimbOffset)
-			if vecDistSq(lWorld.X, lWorld.Y, lWorld.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq then
-				return true
-			end
+			if vecDistSq(lWorld.X, lWorld.Y, lWorld.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq then return true end
 		end
 	end
 
-	if lat <= 0.005 then
-		return false
-	end
+	if lat <= 0.005 then return false end
 	local rewound = LagCompService.getRewoundPosition(target, lat)
-	if not rewound then
-		return false
-	end
-	if vecDistSq(rewound.X, rewound.Y, rewound.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq then
-		return true
-	end
+	if not rewound then return false end
+	if vecDistSq(rewound.X, rewound.Y, rewound.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq then return true end
 	if limbName then
 		local rewoundLimbOffset = LagCompService.getRewoundLimbOffset(target, limbName, lat)
 		if rewoundLimbOffset then
 			local rWorld = rewound + hrp.CFrame:VectorToWorldSpace(rewoundLimbOffset)
-			if vecDistSq(rWorld.X, rWorld.Y, rWorld.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq then
-				return true
-			end
+			if vecDistSq(rWorld.X, rWorld.Y, rWorld.Z, strikeCenter.X, strikeCenter.Y, strikeCenter.Z) <= rSq then return true end
 		end
 	end
 	return false
+end
+
+function LagCompService.isLagSwitchSuspected(target: Player, nowSec: number?): boolean
+	local meta = lastSampleMeta[target]
+	if not meta then return false end
+	local now = if typeof(nowSec) == "number" then nowSec else os.clock()
+	local gap = now - meta.t
+	return gap > MAX_WINDOW_SEC and gap <= LAG_SWITCH_WINDOW_SEC
+end
+
+-- 350ms PvP lag-switch gravity extrapolation: prevents stalled/frozen airborne hover exploits.
+function LagCompService.getExtrapolatedPosition(target: Player, nowSec: number?): Vector3?
+	local hrp = target.Character and target.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then return nil end
+	local meta = lastSampleMeta[target]
+	if not meta then return hrp.Position end
+	local now = if typeof(nowSec) == "number" then nowSec else os.clock()
+	local dt = math.clamp(now - meta.t, 0, LAG_SWITCH_WINDOW_SEC)
+	if dt <= MAX_WINDOW_SEC then return hrp.Position end
+	local g = DEFAULT_GRAVITY
+	pcall(function()
+		if type(Workspace.Gravity) == "number" and Workspace.Gravity > 0 then g = Workspace.Gravity end
+	end)
+	local gravDrop = 0.5 * g * dt * dt
+	local predicted = meta.pos + meta.vel * dt - Vector3.new(0, gravDrop, 0)
+	local delta = predicted - meta.pos
+	if delta.Magnitude > MAX_REWIND_STUDS * 2 then predicted = meta.pos + delta.Unit * (MAX_REWIND_STUDS * 2) end
+	return predicted
 end
 
 return LagCompService

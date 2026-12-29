@@ -7,8 +7,19 @@
 --   * Attaches verified root-space knee & elbow Pole offsets relative to HumanoidRootPart
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+
+local JointAdapter: any = nil
+do
+	local ok, mod = pcall(function()
+		local shared = ReplicatedStorage:FindFirstChild("Shared")
+		local ja = shared and shared:FindFirstChild("JointAdapter")
+		return if ja then require(ja) else nil
+	end)
+	if ok then JointAdapter = mod end
+end
 
 local ProceduralIkHook = {}
 
@@ -49,14 +60,11 @@ local rayParams: RaycastParams? = nil
 -- Strict weight clamp: LookAt IKControls MUST NEVER reach Weight == 1.0 (gimbal lock hazard).
 function ProceduralIkHook.clampWeight(ikType: any, weight: number): number
 	local w = tonumber(weight) or 0
-	if w ~= w then
-		w = 0
-	end
+	if w ~= w then w = 0 end
 	local isLookAt = false
-	pcall(function()
-		isLookAt = (ikType == Enum.IKControlType.LookAt)
-	end)
+	pcall(function() isLookAt = (ikType == Enum.IKControlType.LookAt) end)
 	if isLookAt then
+		if JointAdapter and type(JointAdapter.clampLookAtWeight) == "function" then return JointAdapter.clampLookAtWeight(w) end
 		return math.clamp(w, 0, MAX_LOOKAT_WEIGHT)
 	end
 	return math.clamp(w, 0, 1.0)
@@ -73,24 +81,19 @@ end
 
 local function clearConnections(list: { RBXScriptConnection })
 	for _, conn in ipairs(list) do
-		pcall(function()
-			conn:Disconnect()
-		end)
+		pcall(function() conn:Disconnect() end)
 	end
 	table.clear(list)
 end
 
 local function destroyPoleAttachment(att: Attachment?)
-	if att then
-		pcall(function()
-			if att.Parent then
-				att:Destroy()
-			end
-		end)
-	end
+	if att then pcall(function()
+		if att.Parent then att:Destroy() end
+	end) end
 end
 
 local function cleanupRig()
+	if activeCharacter and JointAdapter and type(JointAdapter.unregisterIkChain) == "function" then pcall(function() JointAdapter.unregisterIkChain(activeCharacter) end) end
 	clearConnections(charConns)
 	destroyPoleAttachment(leftFootTarget)
 	destroyPoleAttachment(rightFootTarget)
@@ -99,13 +102,9 @@ local function cleanupRig()
 	destroyPoleAttachment(rightKneePole)
 	destroyPoleAttachment(leftElbowPole)
 	destroyPoleAttachment(rightElbowPole)
-	if ikFolder then
-		pcall(function()
-			if ikFolder.Parent then
-				ikFolder:Destroy()
-			end
-		end)
-	end
+	if ikFolder then pcall(function()
+		if ikFolder.Parent then ikFolder:Destroy() end
+	end) end
 	ikFolder = nil
 	leftFootTarget = nil
 	rightFootTarget = nil
@@ -124,28 +123,15 @@ local function makeTargetAttachment(parentPart: BasePart, name: string, localOff
 	local ok, att = pcall(function()
 		local a = Instance.new("Attachment")
 		a.Name = name
-		if localOffset then
-			a.Position = localOffset
-		end
+		if localOffset then a.Position = localOffset end
 		a.Parent = parentPart
 		return a
 	end)
-	if ok and att then
-		return att
-	end
+	if ok and att then return att end
 	return nil
 end
 
-local function createIkControl(
-	parent: Instance,
-	name: string,
-	ikType: Enum.IKControlType,
-	chainRoot: Instance,
-	endEffector: Instance,
-	target: Instance,
-	weight: number,
-	pole: Attachment?
-): any
+local function createIkControl(parent: Instance, name: string, ikType: Enum.IKControlType, chainRoot: Instance, endEffector: Instance, target: Instance, weight: number, pole: Attachment?): any
 	local safeWeight = ProceduralIkHook.clampWeight(ikType, weight)
 	local ok, ctrl = pcall(function()
 		local ik: any = Instance.new("IKControl")
@@ -154,40 +140,28 @@ local function createIkControl(
 		ik.ChainRoot = chainRoot
 		ik.EndEffector = endEffector
 		ik.Target = target
-		if pole then
-			ik.Pole = pole
-		end
+		if pole then ik.Pole = pole end
 		ik.Weight = safeWeight
 		ik.SmoothTime = 0.08
 		ik.Enabled = true
 		ik.Parent = parent
 		return ik
 	end)
-	if ok then
-		return ctrl
-	end
+	if ok then return ctrl end
 	return nil
 end
 
 local function bindCharacter(char: Model?)
 	cleanupRig()
-	if not char or not char.Parent then
-		return
-	end
+	if not char or not char.Parent then return end
 
 	local hum = char:FindFirstChildOfClass("Humanoid")
-	if not hum or hum.Health <= 0 then
-		return
-	end
+	if not hum or hum.Health <= 0 then return end
 
 	-- Strict R15 gate: cleanly skip R6 rigs without errors
 	local isR15 = false
-	pcall(function()
-		isR15 = hum.RigType == Enum.HumanoidRigType.R15
-	end)
-	if not isR15 then
-		return
-	end
+	pcall(function() isR15 = hum.RigType == Enum.HumanoidRigType.R15 end)
+	if not isR15 then return end
 
 	local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local upperTorso = char:FindFirstChild("UpperTorso")
@@ -197,9 +171,7 @@ local function bindCharacter(char: Model?)
 	local rightUpperLeg = char:FindFirstChild("RightUpperLeg")
 	local rightFoot = char:FindFirstChild("RightFoot") :: BasePart?
 
-	if not hrp or not hrp:IsA("BasePart") then
-		return
-	end
+	if not hrp or not hrp:IsA("BasePart") then return end
 
 	local ok = pcall(function()
 		local folder = Instance.new("Folder")
@@ -215,50 +187,17 @@ local function bindCharacter(char: Model?)
 
 		if upperTorso and head then
 			aimTarget = makeTargetAttachment(hrp, "IkAimTarget")
-			if aimTarget then
-				aimIk = createIkControl(
-					folder,
-					"AimTiltIK",
-					Enum.IKControlType.LookAt,
-					upperTorso,
-					head,
-					aimTarget,
-					0,
-					nil
-				)
-			end
+			if aimTarget then aimIk = createIkControl(folder, "AimTiltIK", Enum.IKControlType.LookAt, upperTorso, head, aimTarget, 0, nil) end
 		end
 
 		if leftUpperLeg and leftFoot and leftFoot:IsA("BasePart") then
 			leftFootTarget = makeTargetAttachment(hrp, "IkLeftFootTarget")
-			if leftFootTarget then
-				leftFootIk = createIkControl(
-					folder,
-					"LeftFootPlantIK",
-					Enum.IKControlType.Position,
-					leftUpperLeg,
-					leftFoot,
-					leftFootTarget,
-					0,
-					leftKneePole
-				)
-			end
+			if leftFootTarget then leftFootIk = createIkControl(folder, "LeftFootPlantIK", Enum.IKControlType.Position, leftUpperLeg, leftFoot, leftFootTarget, 0, leftKneePole) end
 		end
 
 		if rightUpperLeg and rightFoot and rightFoot:IsA("BasePart") then
 			rightFootTarget = makeTargetAttachment(hrp, "IkRightFootTarget")
-			if rightFootTarget then
-				rightFootIk = createIkControl(
-					folder,
-					"RightFootPlantIK",
-					Enum.IKControlType.Position,
-					rightUpperLeg,
-					rightFoot,
-					rightFootTarget,
-					0,
-					rightKneePole
-				)
-			end
+			if rightFootTarget then rightFootIk = createIkControl(folder, "RightFootPlantIK", Enum.IKControlType.Position, rightUpperLeg, rightFoot, rightFootTarget, 0, rightKneePole) end
 		end
 
 		local rp = RaycastParams.new()
@@ -274,40 +213,47 @@ local function bindCharacter(char: Model?)
 	end
 
 	activeCharacter = char
-	table.insert(charConns, char.Destroying:Connect(function()
-		if activeCharacter == char then
-			cleanupRig()
+	if JointAdapter and type(JointAdapter.registerIkChain) == "function" then
+		local lockedJoints: { string } = {}
+		if aimIk then
+			table.insert(lockedJoints, "UpperTorso")
+			table.insert(lockedJoints, "Head")
 		end
-	end))
-	table.insert(charConns, hum.Died:Connect(function()
-		if activeCharacter == char then
-			cleanupRig()
+		if leftFootIk then
+			table.insert(lockedJoints, "LeftUpperLeg")
+			table.insert(lockedJoints, "LeftLowerLeg")
+			table.insert(lockedJoints, "LeftFoot")
 		end
-	end))
+		if rightFootIk then
+			table.insert(lockedJoints, "RightUpperLeg")
+			table.insert(lockedJoints, "RightLowerLeg")
+			table.insert(lockedJoints, "RightFoot")
+		end
+		pcall(function() JointAdapter.registerIkChain(char, lockedJoints) end)
+	end
+	table.insert(
+		charConns,
+		char.Destroying:Connect(function()
+			if activeCharacter == char then cleanupRig() end
+		end)
+	)
+	table.insert(
+		charConns,
+		hum.Died:Connect(function()
+			if activeCharacter == char then cleanupRig() end
+		end)
+	)
 end
 
-local function updateFootTarget(
-	char: Model,
-	footName: string,
-	targetAtt: Attachment?,
-	ikCtrl: any,
-	grounded: boolean,
-	rp: RaycastParams?
-)
-	if not ikCtrl or not targetAtt then
-		return
-	end
+local function updateFootTarget(char: Model, footName: string, targetAtt: Attachment?, ikCtrl: any, grounded: boolean, rp: RaycastParams?)
+	if not ikCtrl or not targetAtt then return end
 	if not grounded or not rp then
-		pcall(function()
-			ikCtrl.Weight = 0
-		end)
+		pcall(function() ikCtrl.Weight = 0 end)
 		return
 	end
 	local foot = char:FindFirstChild(footName) :: BasePart?
 	if not foot or not foot:IsA("BasePart") then
-		pcall(function()
-			ikCtrl.Weight = 0
-		end)
+		pcall(function() ikCtrl.Weight = 0 end)
 		return
 	end
 
@@ -319,17 +265,13 @@ local function updateFootTarget(
 			ikCtrl.Weight = ProceduralIkHook.clampWeight(Enum.IKControlType.Position, MAX_FOOT_WEIGHT)
 		end)
 	else
-		pcall(function()
-			ikCtrl.Weight = 0
-		end)
+		pcall(function() ikCtrl.Weight = 0 end)
 	end
 end
 
 function ProceduralIkHook.step(_dt: number)
 	local char = activeCharacter
-	if not char or not char.Parent then
-		return
-	end
+	if not char or not char.Parent then return end
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hum or hum.Health <= 0 or not hrp or not hrp:IsA("BasePart") then
@@ -349,9 +291,7 @@ function ProceduralIkHook.step(_dt: number)
 				aimIk.Weight = ProceduralIkHook.clampWeight(Enum.IKControlType.LookAt, MAX_AIM_WEIGHT)
 			end)
 		else
-			pcall(function()
-				aimIk.Weight = 0
-			end)
+			pcall(function() aimIk.Weight = 0 end)
 		end
 	end
 
@@ -359,59 +299,38 @@ function ProceduralIkHook.step(_dt: number)
 	updateFootTarget(char, "RightFoot", rightFootTarget, rightFootIk, grounded, rayParams)
 end
 
-function ProceduralIkHook.isActive(): boolean
-	return activeCharacter ~= nil and ikFolder ~= nil
-end
+function ProceduralIkHook.isActive(): boolean return activeCharacter ~= nil and ikFolder ~= nil end
 
-function ProceduralIkHook.getElbowPole(side: "Left" | "Right"): Attachment?
-	return if side == "Left" then leftElbowPole else rightElbowPole
-end
+function ProceduralIkHook.getElbowPole(side: "Left" | "Right"): Attachment? return if side == "Left" then leftElbowPole else rightElbowPole end
 
-function ProceduralIkHook.getKneePole(side: "Left" | "Right"): Attachment?
-	return if side == "Left" then leftKneePole else rightKneePole
-end
+function ProceduralIkHook.getKneePole(side: "Left" | "Right"): Attachment? return if side == "Left" then leftKneePole else rightKneePole end
 
 function ProceduralIkHook.init()
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 	local lp = Players.LocalPlayer
-	if not lp then
-		return
-	end
+	if not lp then return end
 
-	if lp.Character and lp.Character.Parent then
-		task.defer(function()
-			bindCharacter(lp.Character)
+	if lp.Character and lp.Character.Parent then task.defer(function() bindCharacter(lp.Character) end) end
+
+	table.insert(
+		playerConns,
+		lp.CharacterAdded:Connect(function(newChar: Model)
+			task.defer(function()
+				if newChar and newChar.Parent then bindCharacter(newChar) end
+			end)
 		end)
-	end
+	)
 
-	table.insert(playerConns, lp.CharacterAdded:Connect(function(newChar: Model)
-		task.defer(function()
-			if newChar and newChar.Parent then
-				bindCharacter(newChar)
-			end
-		end)
-	end))
-
-	table.insert(playerConns, lp.CharacterRemoving:Connect(function()
-		cleanupRig()
-	end))
+	table.insert(playerConns, lp.CharacterRemoving:Connect(function() cleanupRig() end))
 
 	local sig = RunService.PreRender or RunService.RenderStepped
-	if sig then
-		renderConn = sig:Connect(function(dt: number)
-			ProceduralIkHook.step(dt)
-		end)
-	end
+	if sig then renderConn = sig:Connect(function(dt: number) ProceduralIkHook.step(dt) end) end
 end
 
 function ProceduralIkHook.destroy()
 	if renderConn then
-		pcall(function()
-			renderConn:Disconnect()
-		end)
+		pcall(function() renderConn:Disconnect() end)
 		renderConn = nil
 	end
 	clearConnections(playerConns)

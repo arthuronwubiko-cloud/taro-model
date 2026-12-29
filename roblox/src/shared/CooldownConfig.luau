@@ -58,28 +58,15 @@ function CooldownConfig.forSlotSkill(slot: number, itemId: string?, key: string)
 	return string.format("Slot%d_%s_%s", slot, cleanId, cleanKey)
 end
 
-function CooldownConfig.forFootwork(actionName: string): string
-	return "Footwork_" .. actionName
-end
+function CooldownConfig.forFootwork(actionName: string): string return "Footwork_" .. actionName end
 
-function CooldownConfig.forGrapple(actionName: string): string
-	return "Weapon_Grapple_" .. actionName
-end
+function CooldownConfig.forGrapple(actionName: string): string return "Weapon_Grapple_" .. actionName end
 
-function CooldownConfig.forNaval(actionName: string): string
-	return "Naval_" .. actionName
-end
+function CooldownConfig.forNaval(actionName: string): string return "Naval_" .. actionName end
 
 function CooldownConfig.isUltimateUid(uid: string): boolean
-	if string.match(uid, "_V%+?$") or string.match(uid, "_G%+?$") then
-		return true
-	end
-	if string.find(uid, "Conqueror", 1, true)
-		or string.find(uid, "RaceActive", 1, true)
-		or string.find(uid, "PhaseSlip", 1, true)
-	then
-		return true
-	end
+	if string.match(uid, "_V%+?$") or string.match(uid, "_G%+?$") then return true end
+	if string.find(uid, "Conqueror", 1, true) or string.find(uid, "RaceActive", 1, true) or string.find(uid, "PhaseSlip", 1, true) then return true end
 	return false
 end
 

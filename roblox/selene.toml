@@ -1,0 +1,30 @@
+# Selene linter configuration for Legends of the Taros (Roblox / Luau)
+std = "roblox"
+
+[config]
+unused_variable = { allow_unused_self = true, ignore_pattern = "^_" }
+shadowing = { ignore_pattern = "^_" }
+global_usage = { ignore_pattern = "^_" }
+
+[lints]
+# Allow standard Luau/Roblox idioms without disabling real bugs globally.
+mixed_table = "allow"
+multiple_statements = "allow"
+parenthese_conditions = "allow"
+roblox_manual_fromscale_or_fromoffset = "allow"
+manual_table_clone = "allow"
+global_usage = "allow"
+if_same_then_else = "warn"
+empty_if = "warn"
+unused_variable = "warn"
+shadowing = "warn"
+deprecated = "warn"
+incorrect_standard_library_use = "deny"
+undefined_variable = "deny"
+unscoped_variables = "deny"
+almost_swapped = "deny"
+compare_nan = "deny"
+divide_by_zero = "deny"
+duplicate_keys = "deny"
+suspicious_reverse_loop = "deny"
+type_check_inside_call = "deny"

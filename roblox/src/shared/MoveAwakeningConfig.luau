@@ -365,69 +365,45 @@ end
 --   0..24% => 1, 25..49% => 2, 50..74% => 3, 75..99% => 4, 100% => 5 (Rank V)
 function MoveAwakeningConfig.getProficiencyRank(proficiencyPct: number?): number
 	local pct = tonumber(proficiencyPct)
-	if pct == nil or pct ~= pct then
-		return 1
-	end
+	if pct == nil or pct ~= pct then return 1 end
 	local clamped = math.clamp(pct, 0, 100)
-	if clamped >= MoveAwakeningConfig.RANK_V_PCT_THRESHOLD then
-		return 5
-	end
+	if clamped >= MoveAwakeningConfig.RANK_V_PCT_THRESHOLD then return 5 end
 	return math.clamp(1 + math.floor(clamped / 25), 1, 4)
 end
 
 function MoveAwakeningConfig.getTrial(moveKey: string?): AwakeningTrialDef?
-	if type(moveKey) ~= "string" or moveKey == "" then
-		return nil
-	end
+	if type(moveKey) ~= "string" or moveKey == "" then return nil end
 	return MoveAwakeningConfig.BY_MOVE_KEY[moveKey]
 end
 
 function MoveAwakeningConfig.getTrialsForSource(sourceType: AwakeningSourceType?, sourceId: string?): { AwakeningTrialDef }
-	if type(sourceId) ~= "string" or sourceId == "" then
-		return {}
-	end
+	if type(sourceId) ~= "string" or sourceId == "" then return {} end
 	local bucket = MoveAwakeningConfig.BY_SOURCE_ID[sourceId]
-	if not bucket then
-		return {}
-	end
-	if not sourceType then
-		return bucket
-	end
+	if not bucket then return {} end
+	if not sourceType then return bucket end
 	local out: { AwakeningTrialDef } = {}
 	for _, trial in ipairs(bucket) do
-		if trial.sourceType == sourceType then
-			table.insert(out, trial)
-		end
+		if trial.sourceType == sourceType then table.insert(out, trial) end
 	end
 	return out
 end
 
 function MoveAwakeningConfig.getTrialsForFeat(featKey: string?): { AwakeningTrialDef }
-	if type(featKey) ~= "string" or featKey == "" then
-		return {}
-	end
+	if type(featKey) ~= "string" or featKey == "" then return {} end
 	return MoveAwakeningConfig.BY_FEAT_KEY[featKey] or {}
 end
 
 function MoveAwakeningConfig.formatMoveLabel(baseName: string, awakened: boolean): string
-	if awakened then
-		return baseName .. MoveAwakeningConfig.LABEL_SUFFIX
-	end
+	if awakened then return baseName .. MoveAwakeningConfig.LABEL_SUFFIX end
 	return baseName
 end
 
 function MoveAwakeningConfig.getBonusForProfile(profile: any, moveKey: string?): AwakenedMoveBonus
-	if typeof(profile) ~= "table" or type(moveKey) ~= "string" then
-		return MoveAwakeningConfig.DEFAULT_BONUS
-	end
+	if typeof(profile) ~= "table" or type(moveKey) ~= "string" then return MoveAwakeningConfig.DEFAULT_BONUS end
 	local awakenedMap = profile.awakenedMoves
-	if typeof(awakenedMap) ~= "table" or awakenedMap[moveKey] ~= true then
-		return MoveAwakeningConfig.DEFAULT_BONUS
-	end
+	if typeof(awakenedMap) ~= "table" or awakenedMap[moveKey] ~= true then return MoveAwakeningConfig.DEFAULT_BONUS end
 	local trial = MoveAwakeningConfig.BY_MOVE_KEY[moveKey]
-	if not trial then
-		return MoveAwakeningConfig.DEFAULT_BONUS
-	end
+	if not trial then return MoveAwakeningConfig.DEFAULT_BONUS end
 	return {
 		awakened = true,
 		dmgMult = trial.dmgMult,

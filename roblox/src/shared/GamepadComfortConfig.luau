@@ -61,24 +61,18 @@ local RADIAL_SLICES: { SkillSlotKey } = { "X", "F", "C", "V", "Z", "G" }
 GamepadComfortConfig.RADIAL_SLICES = RADIAL_SLICES
 
 function GamepadComfortConfig.sanitizeSkillMode(raw: any): ControllerSkillMode
-	if raw == "Radial" then
-		return "Radial"
-	end
+	if raw == "Radial" then return "Radial" end
 	return "Diamond"
 end
 
 function GamepadComfortConfig.sanitizeAssistMode(raw: any): ControllerAssistMode
-	if raw == "Manual" then
-		return "Manual"
-	end
+	if raw == "Manual" then return "Manual" end
 	return "Assisted"
 end
 
 function GamepadComfortConfig.sanitizeHapticStrength(raw: any): number
 	local n = tonumber(raw)
-	if not n or n ~= n then
-		return GamepadComfortConfig.DEFAULT_HAPTIC_STRENGTH
-	end
+	if not n or n ~= n then return GamepadComfortConfig.DEFAULT_HAPTIC_STRENGTH end
 	if n > 1.0 then
 		-- Accept integer percent values (0..100) safely if ever passed
 		n = n / 100
@@ -88,9 +82,7 @@ end
 
 function GamepadComfortConfig.sanitizeCruiseMode(raw: any): number
 	local n = tonumber(raw)
-	if not n or n ~= n then
-		return 0
-	end
+	if not n or n ~= n then return 0 end
 	if n >= 0.75 then
 		return 1.0
 	elseif n >= 0.25 then
@@ -112,9 +104,7 @@ end
 function GamepadComfortConfig.applyRadialDeadzone(x: number, y: number, deadzone: number?): (number, number)
 	local dz = deadzone or GamepadComfortConfig.STICK_DEADZONE
 	local mag = math.sqrt(x * x + y * y)
-	if mag <= dz or mag < 1e-6 then
-		return 0, 0
-	end
+	if mag <= dz or mag < 1e-6 then return 0, 0 end
 	local scaled = math.clamp((mag - dz) / math.max(1e-4, 1 - dz), 0, 1)
 	local nx = (x / mag) * scaled
 	local ny = (y / mag) * scaled
@@ -126,9 +116,7 @@ function GamepadComfortConfig.resolveCameraSideFilter(shipForward: Vector3, ship
 	local f = Vector3.new(shipForward.X, 0, shipForward.Z)
 	local r = Vector3.new(shipRight.X, 0, shipRight.Z)
 	local c = Vector3.new(camLook.X, 0, camLook.Z)
-	if f.Magnitude < 1e-4 or c.Magnitude < 1e-4 then
-		return "Bow"
-	end
+	if f.Magnitude < 1e-4 or c.Magnitude < 1e-4 then return "Bow" end
 	f = f.Unit
 	c = c.Unit
 	if r.Magnitude < 1e-4 then
@@ -150,9 +138,7 @@ end
 -- 6-slice radial wheel resolver from right-stick (x, y); nil inside deadzone
 function GamepadComfortConfig.resolveRadialSlice(x: number, y: number): SkillSlotKey?
 	local dx, dy = GamepadComfortConfig.applyRadialDeadzone(x, y, 0.28)
-	if dx == 0 and dy == 0 then
-		return nil
-	end
+	if dx == 0 and dy == 0 then return nil end
 	-- Angle clockwise from top (+Y)
 	local deg = math.deg(math.atan2(dx, dy))
 	if deg < 0 then

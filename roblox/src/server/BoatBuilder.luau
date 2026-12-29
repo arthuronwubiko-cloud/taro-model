@@ -12,12 +12,7 @@ local ProceduralShipBuilder = require(Shared:WaitForChild("ProceduralShipBuilder
 
 local BoatBuilder = {}
 
-function BoatBuilder.buildBoat(
-	tier: Islands.BoatTier,
-	spawnCFrame: CFrame,
-	owner: Player?,
-	maxHullHpOverride: number?
-): Model
+function BoatBuilder.buildBoat(tier: Islands.BoatTier, spawnCFrame: CFrame, owner: Player?, maxHullHpOverride: number?): Model
 	local vessel = NavalVesselRegistry.get(tier.id)
 	return ProceduralShipBuilder.buildShipModel(vessel, spawnCFrame, owner, maxHullHpOverride)
 end

@@ -35,12 +35,7 @@ export type AffixDef = {
 	desc: string,
 }
 
-export type KeystoneId =
-	"CounterweightGrip"
-	| "MasterworkEscapement"
-	| "UnbreakablePoise"
-	| "HeavyCaliber"
-	| "Hairtrigger"
+export type KeystoneId = "CounterweightGrip" | "MasterworkEscapement" | "UnbreakablePoise" | "HeavyCaliber" | "Hairtrigger"
 
 export type KeystoneDef = {
 	id: KeystoneId,
@@ -260,27 +255,19 @@ FoundryScrollConfig.KEYSTONES = {
 FoundryScrollConfig.CRAFT_COUNTER_PREFIX = "foundry_scroll_crafts_"
 
 function FoundryScrollConfig.getTier(tierId: string?): ScrollTierDef?
-	if type(tierId) ~= "string" then
-		return nil
-	end
+	if type(tierId) ~= "string" then return nil end
 	return FoundryScrollConfig.SCROLL_TIERS[tierId]
 end
 
 function FoundryScrollConfig.getKeystone(keystoneId: string?): KeystoneDef?
-	if type(keystoneId) ~= "string" then
-		return nil
-	end
+	if type(keystoneId) ~= "string" then return nil end
 	return FoundryScrollConfig.KEYSTONES[keystoneId]
 end
 
-function FoundryScrollConfig.getCraftCountKey(tierId: ScrollTierId): string
-	return FoundryScrollConfig.CRAFT_COUNTER_PREFIX .. tierId
-end
+function FoundryScrollConfig.getCraftCountKey(tierId: ScrollTierId): string return FoundryScrollConfig.CRAFT_COUNTER_PREFIX .. tierId end
 
 function FoundryScrollConfig.getTierCraftCount(specialItems: { [string]: number }?, tierId: ScrollTierId): number
-	if type(specialItems) ~= "table" then
-		return 0
-	end
+	if type(specialItems) ~= "table" then return 0 end
 	local key = FoundryScrollConfig.getCraftCountKey(tierId)
 	local val = tonumber(specialItems[key]) or 0
 	return math.max(0, math.floor(val))
@@ -288,12 +275,8 @@ end
 
 function FoundryScrollConfig.isTierUnlocked(specialItems: { [string]: number }?, tierId: ScrollTierId): (boolean, string?)
 	local tier = FoundryScrollConfig.SCROLL_TIERS[tierId]
-	if not tier then
-		return false, "Unknown scroll tier"
-	end
-	if tier.prevTierId == nil then
-		return true, nil
-	end
+	if not tier then return false, "Unknown scroll tier" end
+	if tier.prevTierId == nil then return true, nil end
 	local prevCount = FoundryScrollConfig.getTierCraftCount(specialItems, tier.prevTierId)
 	if prevCount < tier.prevTierCraftsRequired then
 		local prevTier = FoundryScrollConfig.SCROLL_TIERS[tier.prevTierId]
@@ -305,9 +288,7 @@ end
 
 function FoundryScrollConfig.rollInscription(tierId: ScrollTierId, rngFn: (() -> number)?): WeaponInscription?
 	local tier = FoundryScrollConfig.SCROLL_TIERS[tierId]
-	if not tier then
-		return nil
-	end
+	if not tier then return nil end
 	local rand = rngFn or math.random
 	local affixes: { [string]: number } = {}
 	local order = FoundryScrollConfig.AFFIX_ORDER
@@ -356,9 +337,7 @@ function FoundryScrollConfig.computeInscriptionMods(inscription: any): Inscripti
 		hybridPrimaryRatio = 0,
 		hybridWeaponRatio = 1.0,
 	}
-	if type(inscription) ~= "table" then
-		return out
-	end
+	if type(inscription) ~= "table" then return out end
 
 	if type(inscription.affixes) == "table" then
 		for affixId, rawStacks in pairs(inscription.affixes) do
@@ -419,6 +398,44 @@ function FoundryScrollConfig.computeCounterweightHybridStat(meleeStat: number, s
 	local s = math.max(0, tonumber(spiritualityStat) or 0)
 	local w = math.max(0, tonumber(weaponStat) or 0)
 	return 0.40 * math.max(m, s) + 0.60 * w
+end
+
+-- Repeatable Sea 2 / Sea 3 Endgame Verit Sinks (Total = 91,500,000 V|)
+FoundryScrollConfig.ENDGAME_VERIT_SINKS = {
+	{
+		id = "sovereign_seal_reforge_pack",
+		label = "Sovereign-Seal Scroll Reforges (x50)",
+		sea = 3,
+		veritCost = 9250000,
+	},
+	{ id = "star_temper_5_full_armory", label = "+5 Star-Tempering Armory Pass", sea = 3, veritCost = 18500000 },
+	{ id = "celestial_cauldron_tunes", label = "Celestial Cauldron High-Rank Retunes", sea = 3, veritCost = 14250000 },
+	{
+		id = "galleon_dreadnought_hull_mods",
+		label = "Dreadnought Fleet Hull & Brass Overhauls",
+		sea = 2,
+		veritCost = 16500000,
+	},
+	{
+		id = "order_bastion_treasury_tribute",
+		label = "Secret Order Bastion War Chest Tribute",
+		sea = 3,
+		veritCost = 15000000,
+	},
+	{
+		id = "mythical_herb_vault_rotations",
+		label = "Sanctum Mythical Herb Vault Rotations",
+		sea = 2,
+		veritCost = 18000000,
+	},
+}
+
+function FoundryScrollConfig.getTotalEndgameVeritSinks(): number
+	local total = 0
+	for _, sink in ipairs(FoundryScrollConfig.ENDGAME_VERIT_SINKS) do
+		total += sink.veritCost
+	end
+	return total
 end
 
 return FoundryScrollConfig

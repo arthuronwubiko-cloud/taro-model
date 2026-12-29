@@ -117,9 +117,7 @@ EquipmentStatAggregator.FORESIGHT_BREAK_LOCK_SEC = 3.5
 -- Defense-weighted high-Aura PvP buffs (up to +12% PvP Defense vs +7% PvP Damage at 10M Aura)
 function EquipmentStatAggregator.computeAuraPvpBuffs(aura: number?): (number, number)
 	local val = math.max(0, tonumber(aura) or 0)
-	if val <= EquipmentStatAggregator.AURA_PVP_BUFF_START then
-		return 0, 0
-	end
+	if val <= EquipmentStatAggregator.AURA_PVP_BUFF_START then return 0, 0 end
 	local span = EquipmentStatAggregator.AURA_PVP_BUFF_MAX - EquipmentStatAggregator.AURA_PVP_BUFF_START
 	local ratio = math.clamp((val - EquipmentStatAggregator.AURA_PVP_BUFF_START) / span, 0, 1)
 	local defBonus = ratio * EquipmentStatAggregator.AURA_PVP_MAX_DEFENSE_BONUS
@@ -155,9 +153,7 @@ function EquipmentStatAggregator.stepForesightRegen(state: ForesightState, now: 
 		return
 	end
 
-	local interval = if state.regenIntervalSec > 0
-		then state.regenIntervalSec
-		else EquipmentStatAggregator.FORESIGHT_REGEN_INTERVAL_SEC
+	local interval = if state.regenIntervalSec > 0 then state.regenIntervalSec else EquipmentStatAggregator.FORESIGHT_REGEN_INTERVAL_SEC
 	if state.lastChargeEventAt <= 0 then
 		state.lastChargeEventAt = now
 		return
@@ -177,21 +173,13 @@ function EquipmentStatAggregator.stepForesightRegen(state: ForesightState, now: 
 	end
 end
 
-function EquipmentStatAggregator.tryAutoDodge(
-	state: ForesightState,
-	isGuardBreak: boolean,
-	now: number
-): (boolean, boolean)
+function EquipmentStatAggregator.tryAutoDodge(state: ForesightState, isGuardBreak: boolean, now: number): (boolean, boolean)
 	EquipmentStatAggregator.stepForesightRegen(state, now)
 
-	if state.brokenUntil > 0 and now < state.brokenUntil then
-		return false, false
-	end
+	if state.brokenUntil > 0 and now < state.brokenUntil then return false, false end
 
 	if isGuardBreak then
-		local lockSec = if state.breakLockSec > 0
-			then state.breakLockSec
-			else EquipmentStatAggregator.FORESIGHT_BREAK_LOCK_SEC
+		local lockSec = if state.breakLockSec > 0 then state.breakLockSec else EquipmentStatAggregator.FORESIGHT_BREAK_LOCK_SEC
 		state.dodges = 0
 		state.brokenUntil = now + lockSec
 		state.lastChargeEventAt = now
@@ -201,9 +189,7 @@ function EquipmentStatAggregator.tryAutoDodge(
 	if state.dodges > 0 then
 		local wasFull = state.dodges >= state.maxDodges
 		state.dodges -= 1
-		if wasFull or state.lastChargeEventAt <= 0 then
-			state.lastChargeEventAt = now
-		end
+		if wasFull or state.lastChargeEventAt <= 0 then state.lastChargeEventAt = now end
 		return true, false
 	end
 
@@ -389,14 +375,10 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			burnDurationDelta += ef.burnDurationMult or 0
 			shockDurationDelta += ef.shockDurationMult or 0
 			slowDurationDelta += ef.slowDurationMult or 0
-			if ef.cleanseIntervalSec and ef.cleanseIntervalSec > 0 then
-				cleanseIntervalSec = if cleanseIntervalSec <= 0 then ef.cleanseIntervalSec else math.min(cleanseIntervalSec, ef.cleanseIntervalSec)
-			end
+			if ef.cleanseIntervalSec and ef.cleanseIntervalSec > 0 then cleanseIntervalSec = if cleanseIntervalSec <= 0 then ef.cleanseIntervalSec else math.min(cleanseIntervalSec, ef.cleanseIntervalSec) end
 			crowdDmgCap += ef.crowdDmgCap or 0
 			fateShaveChance += ef.fateShaveChance or 0
-			if (ef.heatSlowImmune or 0) > 0 then
-				heatSlowImmune = true
-			end
+			if (ef.heatSlowImmune or 0) > 0 then heatSlowImmune = true end
 			powerBombEnergyDrain += ef.powerBombEnergyDrain or 0
 			if ef.seawaterDrainMult and ef.seawaterDrainMult > 0 then
 				seawaterDrainMult *= ef.seawaterDrainMult
@@ -629,6 +611,64 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			dodgeCapped = rawBonusDodges >= dodgeCap,
 		},
 	}
+end
+
+local EXPECTED_CONSUMED_MODIFIER_KEYS: { string } = {
+	"cdr",
+	"speedDelta",
+	"postureChipPct",
+	"weaponDmg",
+	"gunDmg",
+	"passiveDr",
+	"flatHp",
+	"postureMaxMult",
+	"postureTakenMult",
+	"pvpDmgDelta",
+	"m1SpeedDelta",
+	"energyRegenMult",
+	"pathwayDmg",
+	"lifestealPct",
+	"hpRegenMult",
+	"dashCdDelta",
+	"flashStepCdDelta",
+	"hasCounterweightGrip",
+	"hybridPrimaryRatio",
+	"hybridWeaponRatio",
+	"antiHealPct",
+	"burnDurationMult",
+	"shockDurationMult",
+	"slowDurationMult",
+	"cleanseIntervalSec",
+	"crowdDmgCap",
+	"fateShaveChance",
+	"heatSlowImmune",
+	"powerBombEnergyDrain",
+	"seawaterDrainMult",
+	"v4ChargeMult",
+	"v4DurationBonus",
+	"counterDmg",
+	"grappleRange",
+	"jumpDelta",
+	"knockbackBonus",
+	"parryEnergySteal",
+	"projectileSpeedBonus",
+}
+
+function EquipmentStatAggregator.assertAllCatalogModifierKeysConsumed(): (boolean, { string })
+	local sample = EquipmentStatAggregator.recalculate({}, {}) :: { [string]: any }
+	local missing: { string } = {}
+	for _, key in ipairs(EXPECTED_CONSUMED_MODIFIER_KEYS) do
+		if sample[key] == nil then table.insert(missing, key) end
+	end
+	for _, affixId in ipairs(FoundryScrollConfig.AFFIX_ORDER) do
+		local mods = FoundryScrollConfig.computeInscriptionMods({ affixes = { [affixId] = 1 } })
+		if mods == nil then table.insert(missing, "affix:" .. affixId) end
+	end
+	for _, ksId in ipairs(FoundryScrollConfig.KEYSTONE_ORDER) do
+		local mods = FoundryScrollConfig.computeInscriptionMods({ affixes = {}, keystone = ksId })
+		if mods == nil then table.insert(missing, "keystone:" .. ksId) end
+	end
+	return #missing == 0, missing
 end
 
 return EquipmentStatAggregator

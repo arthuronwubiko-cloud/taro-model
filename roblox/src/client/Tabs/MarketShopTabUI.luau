@@ -79,9 +79,7 @@ local function makeRightBtn(ctx: any, parent: Instance, text: string, width: num
 	ctx.styleCorner(b, 5)
 	ctx.styleStroke(b, ctx.clampMatteInk(strokeCol), 1.1)
 	ctx.tag(b, className)
-	if onClick then
-		b.MouseButton1Click:Connect(onClick)
-	end
+	if onClick then b.MouseButton1Click:Connect(onClick) end
 	return b
 end
 
@@ -97,35 +95,26 @@ function MarketShopTabUI.renderPowers(ctx: any)
 	local auraCol = AccessoriesAndPassives.getAuraColor(p.activeAuraColorId)
 
 	refs.modalTitle.Text = "POWERS, 8 RACES, AURA COLORS & DAILY STREAK"
-	refs.modalSub.Text = string.format(
-		"Race: %s | Passive: %s | Aura: %s | [B] BLOCK · [Y] Beast · [Space x6] Air Step · [T] Flash-Step · [H] Conqueror",
-		race.name,
-		if pas then pas.name else "None",
-		auraCol.name
-	)
+	refs.modalSub.Text = string.format("Race: %s | Passive: %s | Aura: %s | [B] BLOCK · [Y] Beast · [Space x6] Air Step · [T] Flash-Step · [H] Conqueror", race.name, if pas then pas.name else "None", auraCol.name)
 
 	local function addActionRow(text: string, col: Color3, payload: { [string]: any })
-		local btn = ctx.addButton(sc, text, 44, "TarosButton", function()
-			Remotes.getEvent("FeatureAction"):FireServer(payload)
-		end, nil, col)
-		btn.TextColor3 = ctx.clampMatteInk(col)
+		local btn = ctx.addButton(sc, text, 44, "TarosButton", function() Remotes.getEvent("FeatureAction"):FireServer(payload) end, nil, col)
+		local okMod, mod = pcall(function() return script and script.Parent and script.Parent.Parent and script.Parent.Parent:FindFirstChild("TarosStyleSheet") end)
+		if okMod and mod then
+			local ok, ss = pcall(require, mod)
+			if ok and ss and type(ss.setSemanticInk) == "function" then pcall(ss.setSemanticInk, btn, ctx.clampMatteInk(col)) end
+		end
 	end
 
 	addActionRow("CLAIM 7-DAY DAILY LOGIN REWARD (Verits V| + Tarots)", Color3.fromRGB(118, 214, 162), { action = "ClaimDaily" })
 	addActionRow("ROLL COMBAT PASSIVE (100 Tarots) — Current: " .. (if pas then (pas.name .. " — " .. pas.desc) else "None"), Color3.fromRGB(198, 162, 216), { action = "RollPassive" })
 	addActionRow(string.format("ROLL RACE — 150 Tarots (8 Races) — Current: %s (%s)", race.name, race.v1Desc), race.color, { action = "RollLineage" })
 
-	ctx.addButton(sc, "OPEN RACES & BOUND RELICS (8 RACES · 12 RELICS)", 44, "TarosButtonPrimary", function()
-		ctx.openModal("RaceAndArtifacts")
-	end, nil, Color3.fromRGB(168, 128, 212))
+	ctx.addButton(sc, "OPEN RACES & BOUND RELICS (8 RACES · 12 RELICS)", 44, "TarosButtonPrimary", function() ctx.openModal("RaceAndArtifacts") end, nil, Color3.fromRGB(168, 128, 212))
 
 	for _, cid in ipairs(AccessoriesAndPassives.AURA_COLOR_ORDER) do
 		local cdef = AccessoriesAndPassives.AURA_COLORS[cid]
-		addActionRow(
-			string.format("ARMORING AURA COLOR: %s (%d Tarots) — CLICK TO BUY/EQUIP", cdef.name, cdef.tarotCost),
-			cdef.color,
-			{ action = "BuyAuraColor", colorId = cid }
-		)
+		addActionRow(string.format("ARMORING AURA COLOR: %s (%d Tarots) — CLICK TO BUY/EQUIP", cdef.name, cdef.tarotCost), cdef.color, { action = "BuyAuraColor", colorId = cid })
 	end
 end
 
@@ -147,9 +136,7 @@ function MarketShopTabUI.renderDevArsenal(ctx: any, sc: ScrollingFrame)
 	refs.modalSub.Text = string.format("Rank: %d · Zero '/' chat commands · Server-verified AdminWhitelist RBAC", (p and p.pathwayRank) or 9)
 
 	local function addDev(text: string, strokeCol: Color3, actionTbl: { [string]: any })
-		ctx.addButton(sc, text, 44, "TarosButton", function()
-			Remotes.getEvent("AdminAction"):FireServer(actionTbl)
-		end, nil, strokeCol)
+		ctx.addButton(sc, text, 44, "TarosButton", function() Remotes.getEvent("AdminAction"):FireServer(actionTbl) end, nil, strokeCol)
 	end
 
 	local gold = Color3.fromRGB(217, 206, 174)
@@ -181,9 +168,7 @@ function MarketShopTabUI.renderSwordSeller(ctx: any, sc: ScrollingFrame, meta: a
 			if p and p.ownedGrapple then "Harbor Grapple — OWNED (Slot 3)" else "BUY Harbor Grapple (Slot 3) — 100 V|",
 			50,
 			if p and p.ownedGrapple then "TarosPanelAlt" else "TarosButtonPrimary",
-			function()
-				Remotes.getEvent("WeaponAction"):FireServer({ action = "Buy", weaponId = HarborGrappleConfig.id })
-			end,
+			function() Remotes.getEvent("WeaponAction"):FireServer({ action = "Buy", weaponId = HarborGrappleConfig.id }) end,
 			nil,
 			HarborGrappleConfig.spoolAccentColor
 		)
@@ -200,9 +185,7 @@ function MarketShopTabUI.renderSwordSeller(ctx: any, sc: ScrollingFrame, meta: a
 			string.format("[%s] %s (%d DMG) — %s", w.rarity, w.name, w.baseDamage, wPriceStr),
 			46,
 			if owned then "TarosPanelAlt" else "TarosButton",
-			function()
-				Remotes.getEvent("WeaponAction"):FireServer({ action = if owned then "Equip" else "Buy", weaponId = w.id })
-			end,
+			function() Remotes.getEvent("WeaponAction"):FireServer({ action = if owned then "Equip" else "Buy", weaponId = w.id }) end,
 			nil,
 			Color3.fromRGB(72, 82, 108)
 		)
@@ -218,25 +201,24 @@ function MarketShopTabUI.renderHerbTraderOrGacha(ctx: any, sc: ScrollingFrame, n
 	local gCost = SpiritHerbRegistry.getGachaVeritCost(lv)
 	local permMap = (state and state.ownedPermHerbs) or (p and p.ownedPermHerbs) or {}
 	local resetSec = state and tonumber(state.herbStockResetIn or state.fruitStockResetIn)
-	local resetTxt = if resetSec and resetSec > 0
-		then string.format("Resets in %dh %dm", math.floor(resetSec / 3600), math.floor((resetSec % 3600) / 60))
-		else "ROTATES EVERY 4H"
+	local resetTxt = if resetSec and resetSec > 0 then string.format("Resets in %dh %dm", math.floor(resetSec / 3600), math.floor((resetSec % 3600) / 60)) else "ROTATES EVERY 4H"
 	local pityTbl = p and (p.herbGachaPity or p.fruitGachaPity)
 	local rp = (typeof(pityTbl) == "table" and tonumber(pityTbl.rare)) or 0
 	local lp = (typeof(pityTbl) == "table" and tonumber(pityTbl.legendary)) or 0
 	local mp = (typeof(pityTbl) == "table" and tonumber(pityTbl.mythical)) or 0
 
-	refs.modalTitle.Text = if name == "HerbTrader" or name == "FruitTrader"
-		then "SPIRIT HERB TRADER · 4H STOCK, PERMS & GACHA"
-		else "SPIRIT HERB GACHA & SECOND-SEA AWAKENING PREVIEW"
-	refs.modalSub.Text = string.format(
-		"113 Spirit Herbs · Odds 55.3%%/27%%/14%%/3.2%%/0.5%% · Pity: Rare %d/10 · Leg %d/30 · Myth %d/120",
-		rp, lp, mp
-	)
+	refs.modalTitle.Text = if name == "HerbTrader" or name == "FruitTrader" then "SPIRIT HERB TRADER · 4H STOCK, PERMS & GACHA" else "SPIRIT HERB GACHA & SECOND-SEA AWAKENING PREVIEW"
+	refs.modalSub.Text = string.format("113 Spirit Herbs · Odds 55.3%%/27%%/14%%/3.2%%/0.5%% · Pity: Rare %d/10 · Leg %d/30 · Myth %d/120", rp, lp, mp)
 
-	local rollBtn = ctx.addButton(sc, string.format("ROLL RANDOM SPIRIT HERB (%d V|)", gCost), 48, "TarosButtonPrimary", function()
-		Remotes.getEvent("FruitAction"):FireServer({ action = "RollGacha" })
-	end, nil, Color3.fromRGB(198, 152, 216))
+	local rollBtn = ctx.addButton(
+		sc,
+		string.format("ROLL RANDOM SPIRIT HERB (%d V|)", gCost),
+		48,
+		"TarosButtonPrimary",
+		function() Remotes.getEvent("FruitAction"):FireServer({ action = "RollGacha" }) end,
+		nil,
+		Color3.fromRGB(198, 152, 216)
+	)
 	rollBtn.Name = "RollHerbBtn"
 	rollBtn:SetAttribute("GamepadPrimaryAction", true)
 
@@ -253,21 +235,13 @@ function MarketShopTabUI.renderHerbTraderOrGacha(ctx: any, sc: ScrollingFrame, n
 			if hd then table.insert(stockList, hd) end
 		end
 	end
-	if #stockList == 0 then
-		stockList = getFourHourHerbStock()
-	end
+	if #stockList == 0 then stockList = getFourHourHerbStock() end
 
 	for _, sf in ipairs(stockList) do
 		local row = ctx.addRowCard(sc, 56, sf.color)
 		ctx.tag(row, TarosStyleSheet.getRarityClass(sf.rarity))
-		makeCardText(
-			ctx, row, UDim2.fromOffset(10, 4), UDim2.new(1, -138, 1, -8),
-			string.format("[%s] %s (%s) · %d V|", sf.rarity, sf.name, sf.family, sf.veritPrice),
-			12, "TarosBody", sf.color, true
-		)
-		makeRightBtn(ctx, row, "BUY STOCK", 116, "TarosButtonPrimary", Color3.fromRGB(112, 212, 152), function()
-			Remotes.getEvent("FruitAction"):FireServer({ action = "BuyStock", fruitId = sf.id })
-		end)
+		makeCardText(ctx, row, UDim2.fromOffset(10, 4), UDim2.new(1, -138, 1, -8), string.format("[%s] %s (%s) · %d V|", sf.rarity, sf.name, sf.family, sf.veritPrice), 12, "TarosBody", sf.color, true)
+		makeRightBtn(ctx, row, "BUY STOCK", 116, "TarosButtonPrimary", Color3.fromRGB(112, 212, 152), function() Remotes.getEvent("FruitAction"):FireServer({ action = "BuyStock", fruitId = sf.id }) end)
 	end
 
 	ctx.addHeader(sc, string.format("FULL SPIRIT HERB CATALOG (%d HERBS · 20-ROW VIRTUALIZED)", #SpiritHerbRegistry.ALL), Color3.fromRGB(214, 174, 48), 22)
@@ -294,26 +268,37 @@ function MarketShopTabUI.renderHerbTraderOrGacha(ctx: any, sc: ScrollingFrame, n
 
 		local padW = if isPreview then -20 else -138
 		makeCardText(
-			ctx, card, UDim2.fromOffset(10, 4), UDim2.new(1, padW, 0, 20),
+			ctx,
+			card,
+			UDim2.fromOffset(10, 4),
+			UDim2.new(1, padW, 0, 20),
 			if isPreview then string.format("[LOCKED] %s [%s] %s", f.num, f.rarity, f.name) else string.format("%s [%s] %s (%s) · %d V|", f.num, f.rarity, f.name, f.family, f.veritPrice),
-			12, "TarosBody", f.color, false
+			12,
+			"TarosBody",
+			f.color,
+			false
 		)
 		local awkG = if f.moves and f.moves.awakenedPreview then f.moves.awakenedPreview.g else "TBA"
 		makeCardText(
-			ctx, card, UDim2.fromOffset(10, 26), UDim2.new(1, padW, 0, 28),
+			ctx,
+			card,
+			UDim2.fromOffset(10, 26),
+			UDim2.new(1, padW, 0, 28),
 			if isPreview then string.format("Unlocks in Second Sea · Awakened G Preview: %s", awkG) else string.format("Awakened G: %s · Unlocks in Second Sea", awkG),
-			11, "TarosCaption", nil, true
+			11,
+			"TarosCaption",
+			nil,
+			true
 		)
 		if not isPreview then
 			makeRightBtn(
-				ctx, card,
+				ctx,
+				card,
 				if isEquipped then "EQUIPPED" elseif ownsPerm then "EQUIP PERM" else "BUY PERM",
 				116,
 				if isEquipped then "TarosPanelAlt" elseif ownsPerm then "TarosButtonPrimary" else "TarosButton",
 				if ownsPerm then Color3.fromRGB(128, 196, 216) else Color3.fromRGB(214, 184, 86),
-				function()
-					Remotes.getEvent("FruitAction"):FireServer({ action = if ownsPerm then "EquipPerm" else "BuyPerm", fruitId = f.id })
-				end
+				function() Remotes.getEvent("FruitAction"):FireServer({ action = if ownsPerm then "EquipPerm" else "BuyPerm", fruitId = f.id }) end
 			)
 		end
 	end)
@@ -329,39 +314,33 @@ function MarketShopTabUI.renderPathwayAwakener(ctx: any, sc: ScrollingFrame, met
 	local demigodDone = (state and state.demigodUnlocked == true) or (p and p.demigodUnlocked == true)
 	local obsDone = (state and state.observationUnlocked == true) or (p and p.observationUnlocked == true)
 
-	refs.modalTitle.Text = if idx == 5
-		then "SANCTUARY II · DEMIGOD RITUAL & FORESIGHT MASTER"
-		else "HIDDEN SANCTUARY · DEMIGOD RITUAL (RANK 4 UNLOCK)"
+	refs.modalTitle.Text = if idx == 5 then "SANCTUARY II · DEMIGOD RITUAL & FORESIGHT MASTER" else "HIDDEN SANCTUARY · DEMIGOD RITUAL (RANK 4 UNLOCK)"
 	refs.modalSub.Text = string.format("Pathway Mastery: %d / 200  ·  Tarots: %d  ·  Verits: %d V|", pathMas, (p and p.tarots) or 0, (p and p.verits) or 0)
 
 	local demiCard = ctx.addRowCard(sc, 88, Color3.fromRGB(214, 184, 72))
-	makeCardText(ctx, demiCard, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 22),
+	makeCardText(
+		ctx,
+		demiCard,
+		UDim2.fromOffset(12, 8),
+		UDim2.new(1, -24, 0, 22),
 		if demigodDone then "DEMIGOD RITUAL — COMPLETE (Rank 4–1 Unlocked)" else "DEMIGOD RITUAL · Unlock Rank 4–1",
-		13, "TarosTitle", Color3.fromRGB(214, 188, 92), false)
-	makeCardText(ctx, demiCard, UDim2.fromOffset(12, 30), UDim2.new(1, -176, 0, 50),
-		"Requires Pathway Mastery 200+ & 500 Tarots. Breaks the Rank 5 cap so Mastery unlocks Rank 4–1 Mythic Ranks.",
-		11, "TarosCaption", nil, true)
-	makeRightBtn(ctx, demiCard, if demigodDone then "UNLOCKED" else "PERFORM RITUAL\n500 TAROTS", 148,
-		if demigodDone then "TarosPanelAlt" else "TarosButtonPrimary", Color3.fromRGB(214, 192, 112), function()
-			if not demigodDone then
-				Remotes.getEvent("PathwayAction"):FireServer({ action = "DemigodRitual", sanctuaryId = meta and meta.sanctuaryId })
-			end
-		end)
+		13,
+		"TarosTitle",
+		Color3.fromRGB(214, 188, 92),
+		false
+	)
+	makeCardText(ctx, demiCard, UDim2.fromOffset(12, 30), UDim2.new(1, -176, 0, 50), "Requires Pathway Mastery 200+ & 500 Tarots. Breaks the Rank 5 cap so Mastery unlocks Rank 4–1 Mythic Ranks.", 11, "TarosCaption", nil, true)
+	makeRightBtn(ctx, demiCard, if demigodDone then "UNLOCKED" else "PERFORM RITUAL\n500 TAROTS", 148, if demigodDone then "TarosPanelAlt" else "TarosButtonPrimary", Color3.fromRGB(214, 192, 112), function()
+		if not demigodDone then Remotes.getEvent("PathwayAction"):FireServer({ action = "DemigodRitual", sanctuaryId = meta and meta.sanctuaryId }) end
+	end)
 
 	if idx == 5 then
 		local obsCard = ctx.addRowCard(sc, 88, Color3.fromRGB(82, 194, 216))
-		makeCardText(ctx, obsCard, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 22),
-			if obsDone then "FORESIGHT [K] — MASTERED" else "FORESIGHT MASTER [K] · 750,000 V|",
-			13, "TarosTitle", Color3.fromRGB(128, 204, 216), false)
-		makeCardText(ctx, obsCard, UDim2.fromOffset(12, 30), UDim2.new(1, -176, 0, 50),
-			"Unlocks Foresight [K] auto-dodges (4/4), 0.18s Quick-Sense grace, and Fake Wall shimmer sight!",
-			11, "TarosCaption", nil, true)
-		makeRightBtn(ctx, obsCard, if obsDone then "MASTERED" else "LEARN FORESIGHT\n750,000 V|", 148,
-			if obsDone then "TarosPanelAlt" else "TarosButtonPrimary", Color3.fromRGB(122, 198, 216), function()
-				if not obsDone then
-					Remotes.getEvent("FeatureAction"):FireServer({ action = "BuyObservation" })
-				end
-			end)
+		makeCardText(ctx, obsCard, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 22), if obsDone then "FORESIGHT [K] — MASTERED" else "FORESIGHT MASTER [K] · 750,000 V|", 13, "TarosTitle", Color3.fromRGB(128, 204, 216), false)
+		makeCardText(ctx, obsCard, UDim2.fromOffset(12, 30), UDim2.new(1, -176, 0, 50), "Unlocks Foresight [K] auto-dodges (4/4), 0.18s Quick-Sense grace, and Fake Wall shimmer sight!", 11, "TarosCaption", nil, true)
+		makeRightBtn(ctx, obsCard, if obsDone then "MASTERED" else "LEARN FORESIGHT\n750,000 V|", 148, if obsDone then "TarosPanelAlt" else "TarosButtonPrimary", Color3.fromRGB(122, 198, 216), function()
+			if not obsDone then Remotes.getEvent("FeatureAction"):FireServer({ action = "BuyObservation" }) end
+		end)
 	end
 end
 
@@ -370,24 +349,43 @@ function MarketShopTabUI.renderBlackMarket(ctx: any, sc: ScrollingFrame, meta: a
 	refs.modalTitle.Text = "PHENOMENON #21 · FLOATING BLACK-MARKET BAZAAR"
 	refs.modalSub.Text = "Auction Wares (Days 0, 5, 10, 15 · Verits V| & Tarots) · Safe Harbor Zone"
 	local deals = {
-		{ id = "aura_cask", name = "Condensed Aura Cask (+18,000 Aura)", cost = "120,000 V|", col = Color3.fromRGB(98, 204, 216) },
-		{ id = "tarot_bundle", name = "Ciphered Tarot Pack (+120 Tarots)", cost = "250,000 V|", col = Color3.fromRGB(192, 146, 214) },
-		{ id = "xp_catalyst", name = "Astrolabe Chronicle (+25,000 XP)", cost = "85,000 V|", col = Color3.fromRGB(118, 212, 152) },
-		{ id = "mastery_scroll", name = "Savant's Practice Scroll (+30 Mastery)", cost = "200 Tarots", col = Color3.fromRGB(214, 182, 86) },
-		{ id = "stat_tome", name = "Scholar's Refund Tome (Stat Reset)", cost = "350 Tarots", col = Color3.fromRGB(214, 122, 132) },
+		{
+			id = "aura_cask",
+			name = "Condensed Aura Cask (+18,000 Aura)",
+			cost = "120,000 V|",
+			col = Color3.fromRGB(98, 204, 216),
+		},
+		{
+			id = "tarot_bundle",
+			name = "Ciphered Tarot Pack (+120 Tarots)",
+			cost = "250,000 V|",
+			col = Color3.fromRGB(192, 146, 214),
+		},
+		{
+			id = "xp_catalyst",
+			name = "Astrolabe Chronicle (+25,000 XP)",
+			cost = "85,000 V|",
+			col = Color3.fromRGB(118, 212, 152),
+		},
+		{
+			id = "mastery_scroll",
+			name = "Savant's Practice Scroll (+30 Mastery)",
+			cost = "200 Tarots",
+			col = Color3.fromRGB(214, 182, 86),
+		},
+		{
+			id = "stat_tome",
+			name = "Scholar's Refund Tome (Stat Reset)",
+			cost = "350 Tarots",
+			col = Color3.fromRGB(214, 122, 132),
+		},
 	}
-	if meta and typeof(meta.items) == "table" and #meta.items > 0 then
-		deals = meta.items
-	end
+	if meta and typeof(meta.items) == "table" and #meta.items > 0 then deals = meta.items end
 	for _, deal in ipairs(deals) do
 		local dCol = if deal.col then ctx.clampMatteInk(deal.col) else Color3.fromRGB(214, 174, 48)
 		local row = ctx.addRowCard(sc, 58, dCol)
-		makeCardText(ctx, row, UDim2.fromOffset(10, 6), UDim2.new(1, -142, 1, -12),
-			string.format("%s  —  %s", tostring(deal.name or deal.id), tostring(deal.cost or "")),
-			12, "TarosBody", dCol, true)
-		makeRightBtn(ctx, row, "PURCHASE", 118, "TarosButtonPrimary", Color3.fromRGB(214, 184, 102), function()
-			Remotes.getEvent("FeatureAction"):FireServer({ action = "BuyBlackMarket", itemId = deal.id })
-		end)
+		makeCardText(ctx, row, UDim2.fromOffset(10, 6), UDim2.new(1, -142, 1, -12), string.format("%s  —  %s", tostring(deal.name or deal.id), tostring(deal.cost or "")), 12, "TarosBody", dCol, true)
+		makeRightBtn(ctx, row, "PURCHASE", 118, "TarosButtonPrimary", Color3.fromRGB(214, 184, 102), function() Remotes.getEvent("FeatureAction"):FireServer({ action = "BuyBlackMarket", itemId = deal.id }) end)
 	end
 end
 
@@ -400,9 +398,7 @@ function MarketShopTabUI.renderPhenomenonVault(ctx: any, sc: ScrollingFrame, met
 	refs.modalSub.Text = string.format("Active Phenomenon: %s · Claim your Verits (V|), Tarots & Aura vault reward!", phName)
 
 	local card = ctx.addRowCard(sc, 118, Color3.fromRGB(214, 184, 72))
-	makeCardText(ctx, card, UDim2.fromOffset(14, 12), UDim2.new(1, -28, 0, 44),
-		string.format("Vault ID: %s — Sealed treasure left behind by the timed sea phenomenon. Claim once per cycle!", tostring(phId)),
-		12, "TarosBody", nil, true)
+	makeCardText(ctx, card, UDim2.fromOffset(14, 12), UDim2.new(1, -28, 0, 44), string.format("Vault ID: %s — Sealed treasure left behind by the timed sea phenomenon. Claim once per cycle!", tostring(phId)), 12, "TarosBody", nil, true)
 	local claimBtn = Instance.new("TextButton")
 	claimBtn.Position = UDim2.fromOffset(14, 64)
 	claimBtn.Size = UDim2.new(1, -28, 0, 44)
@@ -414,9 +410,7 @@ function MarketShopTabUI.renderPhenomenonVault(ctx: any, sc: ScrollingFrame, met
 	ctx.styleCorner(claimBtn, 6)
 	ctx.styleStroke(claimBtn, Color3.fromRGB(118, 212, 162), 1.3)
 	ctx.tag(claimBtn, "TarosButtonPrimary")
-	claimBtn.MouseButton1Click:Connect(function()
-		Remotes.getEvent("FeatureAction"):FireServer({ action = "ClaimPhenomenonVault", phenomenonId = phId })
-	end)
+	claimBtn.MouseButton1Click:Connect(function() Remotes.getEvent("FeatureAction"):FireServer({ action = "ClaimPhenomenonVault", phenomenonId = phId }) end)
 end
 
 function MarketShopTabUI.renderSea2Gate(ctx: any, sc: ScrollingFrame)
@@ -427,30 +421,32 @@ function MarketShopTabUI.renderSea2Gate(ctx: any, sc: ScrollingFrame)
 	local unlockedSea2 = (p and p.unlockedSeas and p.unlockedSeas.sea2 == true) or eligible
 
 	refs.modalTitle.Text = "ISLAND #20 · SECOND SEA ASTRAL FERRYMAN GATE"
-	refs.modalSub.Text = if unlockedSea2
-		then "Passage Unlocked! Depart from Place 1 (First Sea) to Place 2: The Fog-Shattered Archipelago."
-		else "Complete all 4 First-Sea milestones to unlock Second Sea (Place 2: Lv 1,850 - 3,250)."
+	refs.modalSub.Text = if unlockedSea2 then "Passage Unlocked! Depart from Place 1 (First Sea) to Place 2: The Fog-Shattered Archipelago." else "Complete all 4 First-Sea milestones to unlock Second Sea (Place 2: Lv 1,850 - 3,250)."
 
 	for _, item in ipairs(checklist) do
 		local row = ctx.addRowCard(sc, 44, if item.met then Color3.fromRGB(82, 212, 148) else Color3.fromRGB(168, 128, 72))
-		makeCardText(ctx, row, UDim2.fromOffset(12, 0), UDim2.new(0.68, -12, 1, 0),
+		makeCardText(
+			ctx,
+			row,
+			UDim2.fromOffset(12, 0),
+			UDim2.new(0.68, -12, 1, 0),
 			string.format("[%s] %s — %s", if item.met then "DONE" else "LOCKED", item.label, item.currentText),
-			12, "TarosBody", if item.met then Color3.fromRGB(132, 214, 168) else Color3.fromRGB(214, 198, 158), false)
-		local reqLbl = makeCardText(ctx, row, UDim2.new(0.68, 0, 0, 0), UDim2.new(0.32, -12, 1, 0),
-			"Req: " .. item.requiredText, 11, "TarosCaption", nil, false)
+			12,
+			"TarosBody",
+			if item.met then Color3.fromRGB(132, 214, 168) else Color3.fromRGB(214, 198, 158),
+			false
+		)
+		local reqLbl = makeCardText(ctx, row, UDim2.new(0.68, 0, 0, 0), UDim2.new(0.32, -12, 1, 0), "Req: " .. item.requiredText, 11, "TarosCaption", nil, false)
 		reqLbl.TextXAlignment = Enum.TextXAlignment.Right
 	end
 
-	ctx.addButton(sc, "CHECK GATE STATUS", 44, "TarosButton", function()
-		Remotes.getEvent("SeaRouterAction"):FireServer({ action = "InspectGate" })
-	end, nil, Color3.fromRGB(102, 196, 216))
-	ctx.addButton(sc,
+	ctx.addButton(sc, "CHECK GATE STATUS", 44, "TarosButton", function() Remotes.getEvent("SeaRouterAction"):FireServer({ action = "InspectGate" }) end, nil, Color3.fromRGB(102, 196, 216))
+	ctx.addButton(
+		sc,
 		if unlockedSea2 then "SAIL TO SECOND SEA (PLACE 2)" else "SECOND SEA SEALED (COMPLETE CHECKLIST)",
 		44,
 		if unlockedSea2 then "TarosButtonPrimary" else "TarosButton",
-		function()
-			Remotes.getEvent("SeaRouterAction"):FireServer({ action = "TravelToSea", targetSeaId = 2 })
-		end,
+		function() Remotes.getEvent("SeaRouterAction"):FireServer({ action = "TravelToSea", targetSeaId = 2 }) end,
 		nil,
 		if unlockedSea2 then Color3.fromRGB(118, 214, 168) else Color3.fromRGB(98, 92, 118)
 	)
@@ -468,31 +464,48 @@ function MarketShopTabUI.renderSea2Preview(ctx: any, sc: ScrollingFrame)
 	if activeF and activeF.moves and activeF.moves.awakenedPreview then
 		local ap = activeF.moves.awakenedPreview
 		local actCard = ctx.addRowCard(sc, 88, activeF.color)
-		makeCardText(ctx, actCard, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 22),
-			string.format("YOUR ACTIVE HERB AWAKENING PREVIEW: %s [LOCKED · SEA 2]", activeF.name),
-			13, "TarosTitle", activeF.color, false)
-		makeCardText(ctx, actCard, UDim2.fromOffset(12, 32), UDim2.new(1, -24, 0, 48),
-			string.format("Z: %s  ·  X: %s  ·  C: %s  ·  V: %s  ·  F: %s  ·  G: %s\nPocket-Arena Crucible Cost Preview: Tarots",
-				tostring(ap.z or "?"), tostring(ap.x or "?"), tostring(ap.c or "?"), tostring(ap.v or "?"), tostring(ap.f or "?"), tostring(ap.g or "?")),
-			11, "TarosCaption", nil, true)
+		makeCardText(ctx, actCard, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 22), string.format("YOUR ACTIVE HERB AWAKENING PREVIEW: %s [LOCKED · SEA 2]", activeF.name), 13, "TarosTitle", activeF.color, false)
+		makeCardText(
+			ctx,
+			actCard,
+			UDim2.fromOffset(12, 32),
+			UDim2.new(1, -24, 0, 48),
+			string.format(
+				"Z: %s  ·  X: %s  ·  C: %s  ·  V: %s  ·  F: %s  ·  G: %s\nPocket-Arena Crucible Cost Preview: Tarots",
+				tostring(ap.z or "?"),
+				tostring(ap.x or "?"),
+				tostring(ap.c or "?"),
+				tostring(ap.v or "?"),
+				tostring(ap.f or "?"),
+				tostring(ap.g or "?")
+			),
+			11,
+			"TarosCaption",
+			nil,
+			true
+		)
 	end
 
 	local roadCard = ctx.addRowCard(sc, 74, Color3.fromRGB(214, 174, 48))
-	makeCardText(ctx, roadCard, UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 20),
+	makeCardText(
+		ctx,
+		roadCard,
+		UDim2.fromOffset(12, 8),
+		UDim2.new(1, -24, 0, 20),
 		string.format("RACE EVOLUTION HORIZON (Current: %s · V%d)", tostring((p and p.raceId) or "mortal_vanguard"), tonumber(p and p.raceVersion) or 1),
-		12, "TarosTitle", Color3.fromRGB(214, 186, 98), false)
-	makeCardText(ctx, roadCard, UDim2.fromOffset(12, 30), UDim2.new(1, -24, 0, 36),
-		"V1: Active in First Sea  →  V2 & V3: Place 2 (Fog-Shattered Archipelago)  →  V4: Place 3 (Astral Rim & Abyssal Crown).",
-		11, "TarosCaption", nil, true)
+		12,
+		"TarosTitle",
+		Color3.fromRGB(214, 186, 98),
+		false
+	)
+	makeCardText(ctx, roadCard, UDim2.fromOffset(12, 30), UDim2.new(1, -24, 0, 36), "V1: Active in First Sea  →  V2 & V3: Place 2 (Fog-Shattered Archipelago)  →  V4: Place 3 (Astral Rim & Abyssal Crown).", 11, "TarosCaption", nil, true)
 
 	ctx.addHeader(sc, "LOCKED SECOND-SEA PREVIEW HERBS (5)", Color3.fromRGB(192, 148, 216), 24)
 	for _, f in ipairs(SpiritHerbRegistry.ALL) do
 		if f.secondSeaPreviewOnly then
 			local fCard = ctx.addRowCard(sc, 46, Color3.fromRGB(108, 86, 158))
-			makeCardText(ctx, fCard, UDim2.fromOffset(10, 4), UDim2.new(1, -20, 0, 18),
-				string.format("[LOCKED] %s [%s] %s", f.num, f.rarity, f.name), 12, "TarosBody", f.color, false)
-			makeCardText(ctx, fCard, UDim2.fromOffset(10, 23), UDim2.new(1, -20, 0, 18),
-				string.format("Sea 2 Awakened G Preview: %s", tostring(f.moves.awakenedPreview.g)), 11, "TarosCaption", nil, false)
+			makeCardText(ctx, fCard, UDim2.fromOffset(10, 4), UDim2.new(1, -20, 0, 18), string.format("[LOCKED] %s [%s] %s", f.num, f.rarity, f.name), 12, "TarosBody", f.color, false)
+			makeCardText(ctx, fCard, UDim2.fromOffset(10, 23), UDim2.new(1, -20, 0, 18), string.format("Sea 2 Awakened G Preview: %s", tostring(f.moves.awakenedPreview.g)), 11, "TarosCaption", nil, false)
 		end
 	end
 end
@@ -513,14 +526,23 @@ function MarketShopTabUI.renderCombatStyleTrainer(ctx: any, sc: ScrollingFrame, 
 	if trainerStyle then
 		local card = ctx.addRowCard(sc, 96, trainerStyle.accentColor)
 		local preM = if trainerStyle.prereqStyleId then (mArchive["melee:" .. trainerStyle.prereqStyleId] or 1) else 0
-		makeCardText(ctx, card, UDim2.fromOffset(12, 8), UDim2.new(1, -154, 0, 22),
-			string.format("%s (%d V|)", trainerStyle.name, trainerStyle.veritPrice), 13, "TarosTitle", trainerStyle.accentColor, false)
-		makeCardText(ctx, card, UDim2.fromOffset(12, 32), UDim2.new(1, -154, 0, 56),
+		makeCardText(ctx, card, UDim2.fromOffset(12, 8), UDim2.new(1, -154, 0, 22), string.format("%s (%d V|)", trainerStyle.name, trainerStyle.veritPrice), 13, "TarosTitle", trainerStyle.accentColor, false)
+		makeCardText(
+			ctx,
+			card,
+			UDim2.fromOffset(12, 32),
+			UDim2.new(1, -154, 0, 56),
 			string.format("%s\nReq: %s Mastery %d (You: %d)", trainerStyle.desc, tostring(trainerStyle.prereqStyleId or "None"), trainerStyle.prereqMastery, preM),
-			11, "TarosCaption", nil, true)
+			11,
+			"TarosCaption",
+			nil,
+			true
+		)
 		local alreadyOwned = owned[trainerStyle.id] == true
 		local isEq = activeStyleId == trainerStyle.id
-		makeRightBtn(ctx, card,
+		makeRightBtn(
+			ctx,
+			card,
 			if isEq then "EQUIPPED" elseif alreadyOwned then "EQUIP" else "BUY (" .. tostring(trainerStyle.veritPrice) .. " V|)",
 			124,
 			if isEq then "TarosPanelAlt" elseif alreadyOwned then "TarosButton" else "TarosButtonPrimary",
@@ -531,7 +553,8 @@ function MarketShopTabUI.renderCombatStyleTrainer(ctx: any, sc: ScrollingFrame, 
 				elseif not alreadyOwned then
 					Remotes.getEvent("CombatStyleAction"):FireServer({ action = "Buy", styleId = trainerStyle.id })
 				end
-			end)
+			end
+		)
 	end
 
 	ctx.addHeader(sc, "YOUR OWNED COMBAT STYLES (MAX MASTERY 180 IN SEA 1)", Color3.fromRGB(214, 186, 98), 22)
@@ -539,13 +562,19 @@ function MarketShopTabUI.renderCombatStyleTrainer(ctx: any, sc: ScrollingFrame, 
 		if owned[stDef.id] == true then
 			local isActive = (activeStyleId == stDef.id)
 			local row = ctx.addRowCard(sc, 56, if isActive then Color3.fromRGB(82, 212, 148) else Color3.fromRGB(78, 86, 112))
-			makeCardText(ctx, row, UDim2.fromOffset(12, 0), UDim2.new(1, -124, 1, 0),
+			makeCardText(
+				ctx,
+				row,
+				UDim2.fromOffset(12, 0),
+				UDim2.new(1, -124, 1, 0),
 				string.format("%s · Mas %d/%d", stDef.name, mArchive["melee:" .. stDef.id] or 1, MasteryConfig.getMasteryCap(p and p.currentSeaId or 1)),
-				12, "TarosBody", stDef.accentColor, false)
+				12,
+				"TarosBody",
+				stDef.accentColor,
+				false
+			)
 			makeRightBtn(ctx, row, if isActive then "ACTIVE" else "EQUIP", 96, if isActive then "TarosPanelAlt" else "TarosButtonPrimary", Color3.fromRGB(72, 82, 108), function()
-				if not isActive then
-					Remotes.getEvent("CombatStyleAction"):FireServer({ action = "Equip", styleId = stDef.id })
-				end
+				if not isActive then Remotes.getEvent("CombatStyleAction"):FireServer({ action = "Equip", styleId = stDef.id }) end
 			end)
 		end
 	end
@@ -564,18 +593,9 @@ function MarketShopTabUI.renderBlacksmithForge(ctx: any, sc: ScrollingFrame)
 	refs.modalSub.Text = string.format("100%% Deterministic Star-Tempering (+1..+%d in First Sea · Zero Breaking). +4/+5 unlock in Sea 2/3.", cap)
 
 	local hasFlashStep = (p and p.flashStepUnlocked == true)
-	local fsBtn = ctx.addButton(sc,
-		if hasFlashStep then "FLASH-STEP [T] UNLOCKED" else "LEARN FLASH-STEP [T] (100,000 V|)",
-		44,
-		if hasFlashStep then "TarosPanelAlt" else "TarosButtonPrimary",
-		function()
-			if not hasFlashStep then
-				Remotes.getEvent("FeatureAction"):FireServer({ action = "LearnFlashStep" })
-			end
-		end,
-		nil,
-		Color3.fromRGB(72, 128, 178)
-	)
+	local fsBtn = ctx.addButton(sc, if hasFlashStep then "FLASH-STEP [T] UNLOCKED" else "LEARN FLASH-STEP [T] (100,000 V|)", 44, if hasFlashStep then "TarosPanelAlt" else "TarosButtonPrimary", function()
+		if not hasFlashStep then Remotes.getEvent("FeatureAction"):FireServer({ action = "LearnFlashStep" }) end
+	end, nil, Color3.fromRGB(72, 128, 178))
 	fsBtn.Name = "LearnFlashStepBtn"
 
 	for _, wid in ipairs(WeaponsCatalog.ORDER) do
@@ -586,22 +606,29 @@ function MarketShopTabUI.renderBlacksmithForge(ctx: any, sc: ScrollingFrame)
 				local nextRecipe = MasteryConfig.getTemperRecipe(curStar + 1)
 				local canSea = nextRecipe ~= nil and (curStar + 1) <= cap
 				local row = ctx.addRowCard(sc, 62, if curStar >= cap then Color3.fromRGB(214, 186, 98) else Color3.fromRGB(168, 108, 62))
-				makeCardText(ctx, row, UDim2.fromOffset(12, 6), UDim2.new(1, -172, 0, 22),
-					string.format("%s  [+%d ★]", wpn.name, curStar), 13, "TarosTitle", Color3.fromRGB(214, 192, 122), false)
+				makeCardText(ctx, row, UDim2.fromOffset(12, 6), UDim2.new(1, -172, 0, 22), string.format("%s  [+%d ★]", wpn.name, curStar), 13, "TarosTitle", Color3.fromRGB(214, 192, 122), false)
 				local subTxt = if canSea and nextRecipe
-					then string.format("Next +%d (+%d%% DMG · Mas %d): %d V|%s (100%%)", nextRecipe.star, nextRecipe.bonusPct, nextRecipe.masteryReq, nextRecipe.verits, if nextRecipe.tarots > 0 then (" + " .. tostring(nextRecipe.tarots) .. " 𝕋") else "")
+					then string.format(
+						"Next +%d (+%d%% DMG · Mas %d): %d V|%s (100%%)",
+						nextRecipe.star,
+						nextRecipe.bonusPct,
+						nextRecipe.masteryReq,
+						nextRecipe.verits,
+						if nextRecipe.tarots > 0 then (" + " .. tostring(nextRecipe.tarots) .. " 𝕋") else ""
+					)
 					else string.format("First-Sea Cap Reached (+%d) — +4/+5 in Sea 2/3", cap)
 				makeCardText(ctx, row, UDim2.fromOffset(12, 30), UDim2.new(1, -172, 0, 24), subTxt, 11, "TarosCaption", nil, true)
-				makeRightBtn(ctx, row,
+				makeRightBtn(
+					ctx,
+					row,
 					if canSea and nextRecipe then string.format("TEMPER +%d (100%%)", nextRecipe.star) else "MAXED (SEA 1)",
 					146,
 					if canSea then "TarosButtonPrimary" else "TarosPanelAlt",
 					Color3.fromRGB(72, 82, 108),
 					function()
-						if canSea then
-							Remotes.getEvent("BlacksmithAction"):FireServer({ action = "TemperWeapon", weaponId = wid })
-						end
-					end)
+						if canSea then Remotes.getEvent("BlacksmithAction"):FireServer({ action = "TemperWeapon", weaponId = wid }) end
+					end
+				)
 			end
 		end
 	end
@@ -625,12 +652,18 @@ function MarketShopTabUI.renderRaceAndArtifacts(ctx: any, sc: ScrollingFrame)
 
 	local raceCard = ctx.addRowCard(sc, 104, curRace.color)
 	raceCard.Name = "RaceHeaderCard"
-	makeCardText(ctx, raceCard, UDim2.fromOffset(10, 6), UDim2.new(1, -20, 0, 20),
+	makeCardText(
+		ctx,
+		raceCard,
+		UDim2.fromOffset(10, 6),
+		UDim2.new(1, -20, 0, 20),
 		string.format("ACTIVE RACE: %s (1 of 8 · Families: %s)", string.upper(curRace.name), table.concat(curRace.families, " / ")),
-		13, "TarosTitle", curRace.color, false)
-	makeCardText(ctx, raceCard, UDim2.fromOffset(10, 26), UDim2.new(1, -20, 0, 24),
-		string.format("V1 Trait: %s | Ornament: %s", curRace.v1Desc, curRace.ornamentName),
-		11, "TarosCaption", nil, true)
+		13,
+		"TarosTitle",
+		curRace.color,
+		false
+	)
+	makeCardText(ctx, raceCard, UDim2.fromOffset(10, 26), UDim2.new(1, -20, 0, 24), string.format("V1 Trait: %s | Ornament: %s", curRace.v1Desc, curRace.ornamentName), 11, "TarosCaption", nil, true)
 
 	local rollBtn = Instance.new("TextButton")
 	rollBtn.Name = "RollRaceBtn"
@@ -644,9 +677,7 @@ function MarketShopTabUI.renderRaceAndArtifacts(ctx: any, sc: ScrollingFrame)
 	ctx.styleCorner(rollBtn, 5)
 	ctx.styleStroke(rollBtn, ctx.clampMatteInk(curRace.color), 1.2)
 	ctx.tag(rollBtn, "TarosButton")
-	rollBtn.MouseButton1Click:Connect(function()
-		Remotes.getEvent("RaceArtifactAction"):FireServer({ action = "RollRace" })
-	end)
+	rollBtn.MouseButton1Click:Connect(function() Remotes.getEvent("RaceArtifactAction"):FireServer({ action = "RollRace" }) end)
 
 	local ornBtn = Instance.new("TextButton")
 	ornBtn.Name = "OrnamentToggleBtn"
@@ -660,9 +691,7 @@ function MarketShopTabUI.renderRaceAndArtifacts(ctx: any, sc: ScrollingFrame)
 	ctx.styleCorner(ornBtn, 5)
 	ctx.styleStroke(ornBtn, if ornOn then Color3.fromRGB(108, 212, 148) else Color3.fromRGB(132, 132, 148), 1.1)
 	ctx.tag(ornBtn, if ornOn then "TarosButtonPrimary" else "TarosButton")
-	ornBtn.MouseButton1Click:Connect(function()
-		Remotes.getEvent("RaceArtifactAction"):FireServer({ action = "ToggleOrnament" })
-	end)
+	ornBtn.MouseButton1Click:Connect(function() Remotes.getEvent("RaceArtifactAction"):FireServer({ action = "ToggleOrnament" }) end)
 
 	for _, art in ipairs(BoundRelicRegistry.ALL) do
 		local owned = ownedArt[art.id] == true
@@ -671,15 +700,20 @@ function MarketShopTabUI.renderRaceAndArtifacts(ctx: any, sc: ScrollingFrame)
 		local curPity = tonumber(relicPityMap[art.id]) or 0
 		local maxPity = art.hardPityKills or 8
 		local row = ctx.addRowCard(sc, 92, if equipped then Color3.fromRGB(214, 184, 86) else art.accentColor)
-		makeCardText(ctx, row, UDim2.fromOffset(10, 6), UDim2.new(1, -158, 0, 18),
+		makeCardText(
+			ctx,
+			row,
+			UDim2.fromOffset(10, 6),
+			UDim2.new(1, -158, 0, 18),
 			string.format("[%s] %s%s", art.grade or "Relic", art.name, if equipped then " · EQUIPPED" elseif owned then " · OWNED" else ""),
-			12, "TarosTitle", art.accentColor, false)
-		makeCardText(ctx, row, UDim2.fromOffset(10, 26), UDim2.new(1, -158, 0, 18),
-			"Buff: " .. art.buffDesc, 11, "TarosBody", Color3.fromRGB(132, 212, 160), false)
-		makeCardText(ctx, row, UDim2.fromOffset(10, 46), UDim2.new(1, -158, 0, 18),
-			"Quirk: " .. art.drawbackDesc, 11, "TarosCaption", Color3.fromRGB(214, 162, 72), false)
-		makeCardText(ctx, row, UDim2.fromOffset(10, 66), UDim2.new(1, -158, 0, 18),
-			string.format("%s · Pity %d/%d", art.sourceLabel, curPity, maxPity), 11, "TarosCaption", nil, false)
+			12,
+			"TarosTitle",
+			art.accentColor,
+			false
+		)
+		makeCardText(ctx, row, UDim2.fromOffset(10, 26), UDim2.new(1, -158, 0, 18), "Buff: " .. art.buffDesc, 11, "TarosBody", Color3.fromRGB(132, 212, 160), false)
+		makeCardText(ctx, row, UDim2.fromOffset(10, 46), UDim2.new(1, -158, 0, 18), "Quirk: " .. art.drawbackDesc, 11, "TarosCaption", Color3.fromRGB(214, 162, 72), false)
+		makeCardText(ctx, row, UDim2.fromOffset(10, 66), UDim2.new(1, -158, 0, 18), string.format("%s · Pity %d/%d", art.sourceLabel, curPity, maxPity), 11, "TarosCaption", nil, false)
 
 		local btnTxt = if equipped then "UNEQUIP" elseif owned then "EQUIP RELIC" elseif isMarket then string.format("MARKET BUY %d 𝕋", art.marketTarotPrice) else string.format("BOSS %.1f%% (P%d)", (art.dropChance or 0.15) * 100, maxPity)
 		local btnCls = if equipped then "TarosButtonDanger" elseif owned or isMarket then "TarosButtonPrimary" else "TarosButton"

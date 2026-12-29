@@ -19,9 +19,7 @@ local TitleService = require(script.Parent:WaitForChild("TitleService"))
 
 local PathwayDivinerService = {}
 
-function PathwayDivinerService.cleanupPlayer(player: Player)
-	RemoteSanitizer.clearPlayer(player.UserId)
-end
+function PathwayDivinerService.cleanupPlayer(player: Player) RemoteSanitizer.clearPlayer(player.UserId) end
 
 local function performRollOrInitiate(player: Player, session: any, currency: string, isNearSanctum: boolean)
 	if not isNearSanctum then
@@ -32,10 +30,7 @@ local function performRollOrInitiate(player: Player, session: any, currency: str
 	local profile = session.profile
 	local isFirstTime = (profile.activePathwayId == nil)
 	local useTarots = (not isFirstTime) and (currency == "Tarots")
-	local cost = if isFirstTime
-		then PathwaySanctumConfig.PATHWAY_INITIATION_COST_VERITS
-		elseif useTarots then PathwaySanctumConfig.PATHWAY_REROLL_COST_TAROTS
-		else PathwaySanctumConfig.PATHWAY_REROLL_COST_VERITS
+	local cost = if isFirstTime then PathwaySanctumConfig.PATHWAY_INITIATION_COST_VERITS elseif useTarots then PathwaySanctumConfig.PATHWAY_REROLL_COST_TAROTS else PathwaySanctumConfig.PATHWAY_REROLL_COST_VERITS
 
 	if useTarots then
 		if profile.tarots < cost then
@@ -81,13 +76,7 @@ local function performRollOrInitiate(player: Player, session: any, currency: str
 	local col = PathwayRegistry.hexToColor3(rolled.hex[1])
 	PlayerDataService.notify(
 		player,
-		string.format(
-			"%s: %s (Rank %d)! %s",
-			if isFirstTime then "PATHWAY AWAKENED" else "PATHWAY SWITCHED",
-			rolled.name,
-			rankNow,
-			if isFirstTime then "Rank 9 Starter Tonic administered." else "Previous Pathway Mastery archived."
-		),
+		string.format("%s: %s (Rank %d)! %s", if isFirstTime then "PATHWAY AWAKENED" else "PATHWAY SWITCHED", rolled.name, rankNow, if isFirstTime then "Rank 9 Starter Tonic administered." else "Previous Pathway Mastery archived."),
 		col
 	)
 	Remotes.getEvent("OnboardingSync"):FireClient(player, {
@@ -99,37 +88,22 @@ local function performRollOrInitiate(player: Player, session: any, currency: str
 	PlayerDataService.syncClient(player)
 end
 
-function PathwayDivinerService.handleAction(
-	player: Player,
-	payload: any,
-	isNearSanctumFn: (Player) -> boolean,
-	isNearPhenom22Fn: (Player) -> boolean
-)
-	if not RemoteSanitizer.checkRateLimit("PathwayAction", player.UserId, 3, 1.0) then
-		return
-	end
-	if not RemoteSanitizer.assertSafeTable(payload, 2, 12) then
-		return
-	end
+function PathwayDivinerService.handleAction(player: Player, payload: any, isNearSanctumFn: (Player) -> boolean, isNearPhenom22Fn: (Player) -> boolean)
+	if not RemoteSanitizer.checkRateLimit("PathwayAction", player.UserId, 3, 1.0) then return end
+	if not RemoteSanitizer.assertSafeTable(payload, 2, 12) then return end
 	local action = RemoteSanitizer.cleanString(payload.action, 32)
-	if not action then
-		return
-	end
+	if not action then return end
 
 	RemoteSanitizer.withPlayerTxLock(player.UserId, "Pathway_" .. action, function()
 		local session = PlayerDataService.getSession(player)
-		if not session or session.loadFailed then
-			return
-		end
+		if not session or session.loadFailed then return end
 		local profile = session.profile
 
 		if action == "Initiate" then
 			performRollOrInitiate(player, session, "Verits", isNearSanctumFn(player))
-
 		elseif action == "RollGacha" then
 			local cur = if payload.currency == "Tarots" then "Tarots" else "Verits"
 			performRollOrInitiate(player, session, cur, isNearSanctumFn(player))
-
 		elseif action == "LearnAirStep" then
 			if not isNearSanctumFn(player) then
 				PlayerDataService.notify(player, "Visit the curved stair gallery on Island #2 Seagull Lighthouse!", Color3.fromRGB(217, 168, 86))
@@ -150,16 +124,10 @@ function PathwayDivinerService.handleAction(
 			TelemetryService.logEconomy(player, "Sink", "Verits", price, profile.verits, "Shop", "learn_air_step")
 			PlayerDataService.notify(player, "AIR STEP MASTERED! Chain Jump [Space] mid-air!", Color3.fromRGB(108, 212, 178))
 			PlayerDataService.syncClient(player)
-
 		elseif action == "InspectMentor" then
 			local mentor = PathwaySanctumConfig.getMentorForPathway(profile.activePathwayId)
 			local tunePct = math.floor((profile.rank7MasteryPct or 0) + 0.5)
-			PlayerDataService.notify(
-				player,
-				string.format("[%s] Tuning: %d%% — %s", mentor.mentorName, tunePct, mentor.tuningPrinciple or mentor.principle or "Master your Path."),
-				mentor.accentColor
-			)
-
+			PlayerDataService.notify(player, string.format("[%s] Tuning: %d%% — %s", mentor.mentorName, tunePct, mentor.tuningPrinciple or mentor.principle or "Master your Path."), mentor.accentColor)
 		elseif action == "ClaimSea2Seal" then
 			if not isNearSanctumFn(player) then
 				PlayerDataService.notify(player, "Speak to your Order Mentor inside #2 Seagull Lighthouse Sanctum!", Color3.fromRGB(217, 168, 86))
@@ -184,7 +152,6 @@ function PathwayDivinerService.handleAction(
 			session.dirty = true
 			PlayerDataService.notify(player, "SECOND-SEA ASCENSION SEAL GRANTED! Sail to #20 Starlight Throne's Ferryman!", Color3.fromRGB(217, 198, 86))
 			PlayerDataService.syncClient(player)
-
 		elseif action == "DemigodRitual" then
 			if (profile.currentSeaId or 1) == 1 then
 				PlayerDataService.notify(player, "First Sea caps Players at Rank 7! High-Rank Rituals (Rank 6–4) unlock in Second Sea (Place 2).", Color3.fromRGB(217, 178, 86))
@@ -219,7 +186,6 @@ function PathwayDivinerService.handleAction(
 			local seaCap = MasteryConfig.getMasteryCap(profile.currentSeaId or 2)
 			PlayerDataService.notify(player, string.format("HIGH-RANK RITUAL COMPLETE! (Sea cap Mas %d — brew & drink your next Rank Tonic at Alchemist Reid!)", seaCap), Color3.fromRGB(217, 186, 68))
 			PlayerDataService.syncClient(player)
-
 		elseif action == "ErasePathway" then
 			if not isNearPhenom22Fn(player) then
 				PlayerDataService.notify(player, "The Pathway Eraser appears exclusively at #22 Sunken Graveyard (Day 2 Event)!", Color3.fromRGB(217, 152, 86))

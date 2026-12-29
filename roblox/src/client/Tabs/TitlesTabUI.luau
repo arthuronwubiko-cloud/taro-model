@@ -18,9 +18,7 @@ function TitlesTabUI.render(ctx: any)
 	ctx.clearChildren(modalContent)
 	local state = ctx.getLatestState()
 	local p = state and state.profile
-	if not p then
-		return
-	end
+	if not p then return end
 
 	local filters = ctx.getTabFilters()
 	local titleSearchQuery = filters.titleSearchQuery
@@ -33,10 +31,14 @@ function TitlesTabUI.render(ctx: any)
 	local seenCat: { [string]: boolean } = { All = true }
 	for _, def in ipairs(TitleRegistry.LIST) do
 		local isU = p.unlockedTitles and p.unlockedTitles[def.id] == true
-		if isU then unlockedCount += 1 end
+		if isU then
+			unlockedCount += 1
+		end
 		if def.adminOnly ~= true then
 			publicTotal += 1
-			if isU then publicUnlocked += 1 end
+			if isU then
+				publicUnlocked += 1
+			end
 		end
 		if typeof(def.category) == "string" and def.category ~= "" and not seenCat[def.category] then
 			seenCat[def.category] = true
@@ -45,10 +47,7 @@ function TitlesTabUI.render(ctx: any)
 	end
 
 	modalTitle.Text = string.format("TITLE SPECIALIST VAULT (%d TITLES)", totalTitles)
-	modalSub.Text = string.format(
-		"Unlocked: %d / %d (%d / %d Public Codex) · Equip in #0 Sanctuary or #6 Wrecked Galley",
-		unlockedCount, totalTitles, publicUnlocked, publicTotal
-	)
+	modalSub.Text = string.format("Unlocked: %d / %d (%d / %d Public Codex) · Equip in #0 Sanctuary or #6 Wrecked Galley", unlockedCount, totalTitles, publicUnlocked, publicTotal)
 
 	local sc = ctx.makeScroller(modalContent)
 
@@ -68,9 +67,7 @@ function TitlesTabUI.render(ctx: any)
 	ctx.styleCorner(uneq, 6)
 	ctx.styleStroke(uneq, Color3.fromRGB(196, 86, 94), 1.1)
 	ctx.tag(uneq, "TarosButtonDanger")
-	uneq.MouseButton1Click:Connect(function()
-		Remotes.getEvent("TitleAction"):FireServer({ action = "Unequip" })
-	end)
+	uneq.MouseButton1Click:Connect(function() Remotes.getEvent("TitleAction"):FireServer({ action = "Unequip" }) end)
 
 	local whiteBtn = Instance.new("TextButton")
 	whiteBtn.Name = "TitlesPlainWhiteBtn"
@@ -84,9 +81,7 @@ function TitlesTabUI.render(ctx: any)
 	ctx.styleCorner(whiteBtn, 6)
 	ctx.styleStroke(whiteBtn, Color3.fromRGB(112, 122, 146), 1.1)
 	ctx.tag(whiteBtn, "TarosButton")
-	whiteBtn.MouseButton1Click:Connect(function()
-		Remotes.getEvent("TitleAction"):FireServer({ action = "TogglePlainWhite" })
-	end)
+	whiteBtn.MouseButton1Click:Connect(function() Remotes.getEvent("TitleAction"):FireServer({ action = "TogglePlainWhite" }) end)
 
 	-- Search + Unlocked Only Row (>= 44px)
 	local filterRow = Instance.new("Frame")
@@ -177,17 +172,11 @@ function TitlesTabUI.render(ctx: any)
 	local filteredTitles: { any } = {}
 	for _, def in ipairs(TitleRegistry.LIST) do
 		local isUnlocked = p.unlockedTitles and p.unlockedTitles[def.id] == true
-		if titleUnlockedOnly and not isUnlocked then
-			continue
-		end
-		if titleCategoryFilter ~= "All" and def.category ~= titleCategoryFilter then
-			continue
-		end
+		if titleUnlockedOnly and not isUnlocked then continue end
+		if titleCategoryFilter ~= "All" and def.category ~= titleCategoryFilter then continue end
 		if queryLower ~= "" then
 			local haystack = string.lower(string.format("%s %s %s %s", tostring(def.number), tostring(def.name), tostring(def.category), tostring(def.requirement)))
-			if not string.find(haystack, queryLower, 1, true) then
-				continue
-			end
+			if not string.find(haystack, queryLower, 1, true) then continue end
 		end
 		table.insert(filteredTitles, def)
 	end
@@ -203,11 +192,7 @@ function TitlesTabUI.render(ctx: any)
 			row.Size = UDim2.fromScale(1, 1)
 			row.Parent = slotFrame
 			ctx.styleCorner(row, 6)
-			ctx.styleStroke(
-				row,
-				if isEq then Color3.fromRGB(112, 198, 142) elseif isUnlocked then Color3.fromRGB(82, 92, 118) else Color3.fromRGB(44, 48, 62),
-				1.0
-			)
+			ctx.styleStroke(row, if isEq then Color3.fromRGB(112, 198, 142) elseif isUnlocked then Color3.fromRGB(82, 92, 118) else Color3.fromRGB(44, 48, 62), 1.0)
 			ctx.tag(row, if isEq then "TarosPanelAlt" else "TarosCard")
 
 			local lbl = Instance.new("TextLabel")
@@ -221,9 +206,7 @@ function TitlesTabUI.render(ctx: any)
 			lbl.Text = string.format("%s %s (%s)", def.number, def.name, def.category)
 			lbl.Parent = row
 			ctx.tag(lbl, if isUnlocked then "TarosTitle" else "TarosCaption")
-			if isUnlocked then
-				lbl.TextColor3 = ctx.clampMatteInk(TitleRegistry.hexToColor3(def.hex))
-			end
+			if isUnlocked then lbl.TextColor3 = ctx.clampMatteInk(TitleRegistry.hexToColor3(def.hex)) end
 
 			local req = Instance.new("TextLabel")
 			req.Position = UDim2.fromOffset(10, 28)
@@ -248,11 +231,7 @@ function TitlesTabUI.render(ctx: any)
 			ctx.styleCorner(btn, 5)
 			ctx.styleStroke(btn, Color3.fromRGB(28, 32, 44), 1.0)
 			ctx.tag(btn, if isUnlocked and not isEq then "TarosButtonPrimary" else "TarosButton")
-			if isUnlocked and not isEq then
-				btn.MouseButton1Click:Connect(function()
-					Remotes.getEvent("TitleAction"):FireServer({ action = "Equip", titleId = def.id })
-				end)
-			end
+			if isUnlocked and not isEq then btn.MouseButton1Click:Connect(function() Remotes.getEvent("TitleAction"):FireServer({ action = "Equip", titleId = def.id }) end) end
 		end)
 	end
 end

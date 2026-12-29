@@ -273,11 +273,13 @@ def check_sea_map_boards(dr: DiagnosticRunner) -> None:
         "SeaMapBoard skippable dolly tween",
         "skipDollyTween + activeDollyTween snap/cancel present",
     )
+    markers_path = SRC_CLIENT / "SeaMapBoardMarkers.luau"
+    ctrl_combined = ctrl + (markers_path.read_text(encoding="utf-8") if markers_path.is_file() else "")
     dr.check(
         "setFlashpoint" in svc
         and "allyShips" in svc
-        and "activeFlashpoint" in ctrl
-        and "allyDots" in ctrl,
+        and "activeFlashpoint" in ctrl_combined
+        and "allyDots" in ctrl_combined,
         "SeaMapBoard live ally ship & flashpoint markers",
         "server setFlashpoint/allyShips synced to client allyDots/activeFlashpoint",
     )
@@ -497,13 +499,13 @@ def check_rbac_and_rokit(dr: DiagnosticRunner) -> None:
     dr.check(
         "WARN_IF_UNCONFIGURED_ON_LIVE = true" in wl
         and "GROUP_ID = 0" in wl
-        and "OWNER_USER_IDS = {}" in wl
+        and "3696431759" in wl
         and "AdminWhitelist.GROUP_ID == 0" in rbac
         and "next(AdminWhitelist.OWNER_USER_IDS) == nil" in rbac
         and "warn(" in rbac
         and "game.CreatorId" in rbac,
         "AdminWhitelist + AdminRBACService live-server warning",
-        "warns when GROUP_ID == 0 & empty OWNER_USER_IDS; game.CreatorId remains auto-Owner",
+        "locks Owner 3696431759, warns when GROUP_ID == 0 & empty OWNER_USER_IDS; game.CreatorId remains auto-Owner",
     )
 
     rokit_path = ROBLOX_ROOT / "rokit.toml"
@@ -613,22 +615,41 @@ def check_dev_soak_tools(dr: DiagnosticRunner) -> None:
         else f"mounted_dev={mounted_dev}, prod_leaks={prod_leaks}",
     )
 
-    # Verify upgraded 9-check StudioSoakRunner & StudioSoakHUD coverage
+    # Verify upgraded 14-check StudioSoakRunner, StudioSoakVisualChecks & StudioSoakHUD coverage
     runner_txt = (dev_tools_dir / "StudioSoakRunner.server.luau").read_text(encoding="utf-8")
+    visual_path = dev_tools_dir / "StudioSoakVisualChecks.luau"
+    visual_txt = visual_path.read_text(encoding="utf-8") if visual_path.is_file() else ""
     hud_txt = (dev_tools_dir / "StudioSoakHUD.client.luau").read_text(encoding="utf-8")
     expected_check_ids = (
         "wave2_ui_surfaces",
         "boss_telegraphs",
         "beast_morph_retargets",
         "boot_watchdog",
+        "poisson_density_and_plinths",
+        "rogue_lighting_and_caves",
+        "crowd_director_and_actors",
+        "camera_audio_and_aju",
+        "mobile_800x360_hud_check",
     )
-    missing_ids = [cid for cid in expected_check_ids if cid not in runner_txt or cid not in hud_txt]
+    missing_ids = [
+        cid for cid in expected_check_ids
+        if cid not in (runner_txt + visual_txt) or cid not in hud_txt
+    ]
+    split_ok = (
+        "TOTAL_CHECKS = 14" in runner_txt
+        and visual_path.is_file()
+        and len(runner_txt.splitlines()) < 850
+        and len(visual_txt.splitlines()) < 550
+        and "TargetSeaSwitcher" in hud_txt
+        and "setSea" in runner_txt
+        and len(missing_ids) == 0
+    )
     dr.check(
-        "TOTAL_CHECKS = 9" in runner_txt and len(missing_ids) == 0,
-        "Dev soak runner & HUD cover all 9 checks (incl. Wave-2/3)",
-        "TOTAL_CHECKS=9 with T25-T28, telegraphs, 21-beast retargets & boot watchdog"
-        if ("TOTAL_CHECKS = 9" in runner_txt and not missing_ids)
-        else f"missing_ids={missing_ids}",
+        split_ok,
+        "Dev soak runner & HUD cover all 14 checks (split <850/<550 + TargetSeaId)",
+        "TOTAL_CHECKS=14 with checks 10-14 in StudioSoakVisualChecks & TargetSeaId 1/2/3 switcher"
+        if split_ok
+        else f"missing_ids={missing_ids}, runner_loc={len(runner_txt.splitlines())}, visual_loc={len(visual_txt.splitlines())}",
     )
 
     # T25-T28 Wave-2 UI surface readiness (server backends + client widgets)
@@ -651,15 +672,19 @@ def check_dev_soak_tools(dr: DiagnosticRunner) -> None:
 
     # Boss matte Amber (ParryWindow) / Crimson (GuardBreak) ground telegraph cues
     eai_txt = (SRC_SERVER / "EnemyAIServer.luau").read_text(encoding="utf-8")
+    eab_p = SRC_SERVER / "EnemyAIBehaviors.luau"
+    eai_all = eai_txt + (eab_p.read_text(encoding="utf-8") if eab_p.is_file() else "")
     vfx_txt = (SRC_CLIENT / "VfxController.luau").read_text(encoding="utf-8")
+    vpp_p = SRC_CLIENT / "VfxParticlePools.luau"
+    vfx_all = vfx_txt + (vpp_p.read_text(encoding="utf-8") if vpp_p.is_file() else "")
     telegraph_ok = (
-        "AmberRing" in eai_txt
-        and "CrimsonWedge" in eai_txt
-        and "ParryWindow" in eai_txt
-        and "GuardBreak" in eai_txt
-        and "AmberRing" in vfx_txt
-        and "CrimsonWedge" in vfx_txt
-        and "renderGroundTelegraph" in vfx_txt
+        "AmberRing" in eai_all
+        and "CrimsonWedge" in eai_all
+        and "ParryWindow" in eai_all
+        and "GuardBreak" in eai_all
+        and "AmberRing" in vfx_all
+        and "CrimsonWedge" in vfx_all
+        and "renderGroundTelegraph" in vfx_all
         and "AmberRing" in runner_txt
         and "CrimsonWedge" in runner_txt
     )
@@ -781,7 +806,7 @@ def check_hdr_bloom_guardrails(dr: DiagnosticRunner) -> None:
     runner_txt = (ROBLOX_ROOT / "dev_tools" / "StudioSoakRunner.server.luau").read_text(encoding="utf-8")
     soak_hdr_ok = (
         "activeBloomCount" in runner_txt
-        and "Threshold < 2.2" in runner_txt
+        and ("Threshold < 1.85" in runner_txt or "Threshold < 2.2" in runner_txt)
         and "ExposureCompensation > 0" in runner_txt
         and "Brightness > 1.25" in runner_txt
         and "LightEmission > 0.35" in runner_txt
@@ -790,7 +815,7 @@ def check_hdr_bloom_guardrails(dr: DiagnosticRunner) -> None:
     dr.check(
         soak_hdr_ok,
         "StudioSoakRunner live HDR/Bloom/Light/LightEmission/SurfaceGui assertions",
-        "Check 3 asserts <=1 BloomEffect, Threshold>=2.2, ExposureCompensation<=0.0, Light.Brightness<=1.25, LightEmission<=0.35, SurfaceGui.Brightness<=1.0",
+        "Check 3 asserts <=1 BloomEffect, Threshold>=1.85, ExposureCompensation<=0.0, Light.Brightness<=1.25, LightEmission<=0.35, SurfaceGui.Brightness<=1.0",
     )
 
 

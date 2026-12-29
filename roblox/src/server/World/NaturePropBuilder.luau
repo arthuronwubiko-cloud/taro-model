@@ -13,6 +13,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
 local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local NpcRigBuilder = require(script.Parent.Parent:WaitForChild("NpcRigBuilder"))
+local ShorelineSwashBuilder = require(script.Parent:WaitForChild("ShorelineSwashBuilder"))
 
 export type WorldCtx = {
 	makePart: (parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material) -> Part,
@@ -25,15 +26,24 @@ export type WorldCtx = {
 local NaturePropBuilder = {}
 
 function NaturePropBuilder.getBiomeLeafColor(isl: Islands.IslandDef): Color3
-	if isl.index == 0 then return Color3.fromRGB(62, 138, 86)
-	elseif isl.index == 14 then return Color3.fromRGB(162, 202, 217)
-	elseif isl.index == 15 then return Color3.fromRGB(172, 44, 72)
-	elseif isl.index == 13 then return Color3.fromRGB(142, 52, 38)
-	elseif isl.index == 18 then return Color3.fromRGB(212, 126, 166)
-	elseif isl.index == 19 then return Color3.fromRGB(136, 88, 206)
-	elseif isl.index == 7 then return Color3.fromRGB(114, 140, 66)
-	elseif isl.index == 20 then return Color3.fromRGB(212, 186, 108)
-	else return Color3.fromRGB(62, 112, 68)
+	if isl.index == 0 then
+		return Color3.fromRGB(62, 138, 86)
+	elseif isl.index == 14 then
+		return Color3.fromRGB(162, 202, 217)
+	elseif isl.index == 15 then
+		return Color3.fromRGB(172, 44, 72)
+	elseif isl.index == 13 then
+		return Color3.fromRGB(142, 52, 38)
+	elseif isl.index == 18 then
+		return Color3.fromRGB(212, 126, 166)
+	elseif isl.index == 19 then
+		return Color3.fromRGB(136, 88, 206)
+	elseif isl.index == 7 then
+		return Color3.fromRGB(114, 140, 66)
+	elseif isl.index == 20 then
+		return Color3.fromRGB(212, 186, 108)
+	else
+		return Color3.fromRGB(62, 112, 68)
 	end
 end
 
@@ -41,14 +51,7 @@ function NaturePropBuilder.addHangingVines(ctx: WorldCtx, parent: Instance, anch
 	for i = 1, count do
 		local frac = if count > 1 then (i - 1) / (count - 1) - 0.5 else 0
 		local len = maxLen * (0.55 + ((i * 37) % 10) * 0.045)
-		local vine = ctx.makePart(
-			parent,
-			"HangingVine_" .. tostring(i),
-			Vector3.new(0.45, len, 0.35),
-			CFrame.new(anchorPos + Vector3.new(frac * spread, -len * 0.5, 0)),
-			color,
-			Enum.Material.Grass
-		)
+		local vine = ctx.makePart(parent, "HangingVine_" .. tostring(i), Vector3.new(0.45, len, 0.35), CFrame.new(anchorPos + Vector3.new(frac * spread, -len * 0.5, 0)), color, Enum.Material.Grass)
 		vine.CanCollide = false
 		vine.CastShadow = false
 	end
@@ -63,14 +66,7 @@ function NaturePropBuilder.addScenicTree(ctx: WorldCtx, parent: Instance, pos: V
 		local lean = Vector3.new(1.1 * s, 0, 0.5 * s)
 		for seg = 1, 3 do
 			local nextPos = cur + Vector3.new(0, 4.2 * s, 0) + lean * (seg * 0.45)
-			local segPart = ctx.makePart(
-				parent,
-				"PalmTrunk",
-				Vector3.new(1.8 * s, 4.6 * s, 1.8 * s),
-				CFrame.lookAt((cur + nextPos) * 0.5, nextPos) * CFrame.Angles(math.rad(90), 0, 0),
-				Color3.fromRGB(108, 76, 48),
-				Enum.Material.WoodPlanks
-			)
+			local segPart = ctx.makePart(parent, "PalmTrunk", Vector3.new(1.8 * s, 4.6 * s, 1.8 * s), CFrame.lookAt((cur + nextPos) * 0.5, nextPos) * CFrame.Angles(math.rad(90), 0, 0), Color3.fromRGB(108, 76, 48), Enum.Material.WoodPlanks)
 			segPart.CastShadow = false
 			cur = nextPos
 		end
@@ -88,14 +84,7 @@ function NaturePropBuilder.addScenicTree(ctx: WorldCtx, parent: Instance, pos: V
 			frond.CastShadow = false
 		end
 	elseif idx == 14 then
-		local trunk = ctx.makePart(
-			parent,
-			"PineTrunk",
-			Vector3.new(10 * s, 2.0 * s, 2.0 * s),
-			CFrame.new(pos + Vector3.new(0, 5 * s, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(68, 52, 42),
-			Enum.Material.WoodPlanks
-		)
+		local trunk = ctx.makePart(parent, "PineTrunk", Vector3.new(10 * s, 2.0 * s, 2.0 * s), CFrame.new(pos + Vector3.new(0, 5 * s, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(68, 52, 42), Enum.Material.WoodPlanks)
 		trunk.Shape = Enum.PartType.Cylinder
 		local tiers = {
 			{ y = 7.5, w = 9.5, h = 3.2, col = Color3.fromRGB(58, 108, 118) },
@@ -103,26 +92,12 @@ function NaturePropBuilder.addScenicTree(ctx: WorldCtx, parent: Instance, pos: V
 			{ y = 14.5, w = 4.6, h = 3.0, col = leafColor },
 		}
 		for _, t in ipairs(tiers) do
-			local tier = ctx.makePart(
-				parent,
-				"PineTier",
-				Vector3.new(t.h * s, t.w * s, t.w * s),
-				CFrame.new(pos + Vector3.new(0, t.y * s, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-				t.col,
-				Enum.Material.LeafyGrass
-			)
+			local tier = ctx.makePart(parent, "PineTier", Vector3.new(t.h * s, t.w * s, t.w * s), CFrame.new(pos + Vector3.new(0, t.y * s, 0)) * CFrame.Angles(0, 0, math.rad(90)), t.col, Enum.Material.LeafyGrass)
 			tier.Shape = Enum.PartType.Cylinder
 			tier.CastShadow = false
 		end
 	elseif idx == 18 then
-		local trunk = ctx.makePart(
-			parent,
-			"SakuraTrunk",
-			Vector3.new(12.5 * s, 2.2 * s, 2.2 * s),
-			CFrame.new(pos + Vector3.new(0.4 * s, 5.8 * s, 0)) * CFrame.Angles(0, 0, math.rad(82)),
-			Color3.fromRGB(62, 42, 44),
-			Enum.Material.WoodPlanks
-		)
+		local trunk = ctx.makePart(parent, "SakuraTrunk", Vector3.new(12.5 * s, 2.2 * s, 2.2 * s), CFrame.new(pos + Vector3.new(0.4 * s, 5.8 * s, 0)) * CFrame.Angles(0, 0, math.rad(82)), Color3.fromRGB(62, 42, 44), Enum.Material.WoodPlanks)
 		trunk.Shape = Enum.PartType.Cylinder
 		local clusters = {
 			{ off = Vector3.new(0.8, 12.2, 0), sz = Vector3.new(13.5, 4.6, 12.5), tint = 0.0 },
@@ -130,43 +105,16 @@ function NaturePropBuilder.addScenicTree(ctx: WorldCtx, parent: Instance, pos: V
 			{ off = Vector3.new(4.2, 13.6, -1.8), sz = Vector3.new(8.6, 3.6, 8.4), tint = 0.22 },
 		}
 		for _, c in ipairs(clusters) do
-			local part = ctx.makePart(
-				parent,
-				"SakuraCanopy",
-				c.sz * s,
-				CFrame.new(pos + c.off * s),
-				leafColor:Lerp(Color3.fromRGB(217, 198, 208), c.tint),
-				Enum.Material.LeafyGrass
-			)
+			local part = ctx.makePart(parent, "SakuraCanopy", c.sz * s, CFrame.new(pos + c.off * s), leafColor:Lerp(Color3.fromRGB(217, 198, 208), c.tint), Enum.Material.LeafyGrass)
 			part.Shape = Enum.PartType.Ball
 			part.CastShadow = false
 		end
 	elseif idx == 13 or idx == 19 then
-		ctx.makePart(
-			parent,
-			"SporeTrunk",
-			Vector3.new(2.0 * s, 11 * s, 2.0 * s),
-			CFrame.new(pos + Vector3.new(0, 5.2 * s, 0)) * CFrame.Angles(math.rad(10), 0, math.rad(-8)),
-			Color3.fromRGB(48, 42, 46),
-			Enum.Material.Basalt
-		)
-		local branch = ctx.makePart(
-			parent,
-			"SporeBranch",
-			Vector3.new(1.2 * s, 6.5 * s, 1.2 * s),
-			CFrame.new(pos + Vector3.new(2.2 * s, 8.5 * s, 0.8 * s)) * CFrame.Angles(0, 0, math.rad(-32)),
-			Color3.fromRGB(48, 42, 46),
-			Enum.Material.Basalt
-		)
+		ctx.makePart(parent, "SporeTrunk", Vector3.new(2.0 * s, 11 * s, 2.0 * s), CFrame.new(pos + Vector3.new(0, 5.2 * s, 0)) * CFrame.Angles(math.rad(10), 0, math.rad(-8)), Color3.fromRGB(48, 42, 46), Enum.Material.Basalt)
+		local branch =
+			ctx.makePart(parent, "SporeBranch", Vector3.new(1.2 * s, 6.5 * s, 1.2 * s), CFrame.new(pos + Vector3.new(2.2 * s, 8.5 * s, 0.8 * s)) * CFrame.Angles(0, 0, math.rad(-32)), Color3.fromRGB(48, 42, 46), Enum.Material.Basalt)
 		branch.CastShadow = false
-		local cap = ctx.makePart(
-			parent,
-			"SporeCap",
-			Vector3.new(8.5 * s, 3.6 * s, 8.5 * s),
-			CFrame.new(pos + Vector3.new(-0.4 * s, 11.8 * s, 0)),
-			PbrPalette.clampAlbedo(leafColor, false),
-			Enum.Material.SmoothPlastic
-		)
+		local cap = ctx.makePart(parent, "SporeCap", Vector3.new(8.5 * s, 3.6 * s, 8.5 * s), CFrame.new(pos + Vector3.new(-0.4 * s, 11.8 * s, 0)), PbrPalette.clampAlbedo(leafColor, false), Enum.Material.SmoothPlastic)
 		cap.Shape = Enum.PartType.Ball
 		cap.Transparency = 0.24
 		cap.CastShadow = false
@@ -182,15 +130,8 @@ function NaturePropBuilder.addScenicTree(ctx: WorldCtx, parent: Instance, pos: V
 		sideCap.Transparency = 0.28
 		sideCap.CastShadow = false
 	else
-		local tilt = if (math.floor(pos.X + pos.Z) % 2 == 0) then 84 else 96
-		local trunk = ctx.makePart(
-			parent,
-			"TreeTrunk",
-			Vector3.new(12 * s, 2.3 * s, 2.3 * s),
-			CFrame.new(pos + Vector3.new(0, 6 * s, 0)) * CFrame.Angles(0, 0, math.rad(tilt)),
-			Color3.fromRGB(98, 64, 38),
-			Enum.Material.WoodPlanks
-		)
+		local tilt = if math.floor(pos.X + pos.Z) % 2 == 0 then 84 else 96
+		local trunk = ctx.makePart(parent, "TreeTrunk", Vector3.new(12 * s, 2.3 * s, 2.3 * s), CFrame.new(pos + Vector3.new(0, 6 * s, 0)) * CFrame.Angles(0, 0, math.rad(tilt)), Color3.fromRGB(98, 64, 38), Enum.Material.WoodPlanks)
 		trunk.Shape = Enum.PartType.Cylinder
 
 		local mainCanopy = ctx.makePart(parent, "TreeCanopyMain", Vector3.new(11 * s, 7.5 * s, 11 * s), CFrame.new(pos + Vector3.new(0, 12.5 * s, 0)), leafColor, Enum.Material.LeafyGrass)
@@ -305,15 +246,7 @@ function NaturePropBuilder.addSelectiveCave(ctx: WorldCtx, parent: Instance, isl
 			flankRib.CastShadow = false
 		end
 	end
-	ctx.makeWedge(
-		parent,
-		"CaveBackCap",
-		Vector3.new(20, 17, 9.5),
-		CFrame.new(cavePos + Vector3.new(0, 8.2, -11.5)) * CFrame.Angles(0, math.pi, 0),
-		rockColor,
-		Enum.Material.Slate,
-		"TarosWeatheredSlate"
-	)
+	ctx.makeWedge(parent, "CaveBackCap", Vector3.new(20, 17, 9.5), CFrame.new(cavePos + Vector3.new(0, 8.2, -11.5)) * CFrame.Angles(0, math.pi, 0), rockColor, Enum.Material.Slate, "TarosWeatheredSlate")
 
 	local crystal = ctx.makePart(parent, "CaveCrystal", Vector3.new(2.4, 5.5, 2.4), CFrame.new(cavePos + Vector3.new(0, 2.8, -5.5)), PbrPalette.clampAlbedo(accentColor, false), Enum.Material.SmoothPlastic)
 	crystal.Reflectance = 0.12
@@ -327,14 +260,7 @@ function NaturePropBuilder.addSelectiveCave(ctx: WorldCtx, parent: Instance, isl
 	for sIdx, st in ipairs(stalagmites) do
 		local isBasalt = (sIdx % 2 == 1)
 		local stoneCol = if isBasalt then Color3.fromRGB(48, 42, 46) else Color3.fromRGB(72, 76, 86)
-		local sm = ctx.makePart(
-			parent,
-			"CaveStalagmite_" .. tostring(sIdx),
-			st.sz,
-			CFrame.new(cavePos + st.off) * CFrame.Angles(0, sIdx * 0.8, math.rad(st.tilt)),
-			stoneCol,
-			if isBasalt then Enum.Material.Basalt else Enum.Material.Slate
-		)
+		local sm = ctx.makePart(parent, "CaveStalagmite_" .. tostring(sIdx), st.sz, CFrame.new(cavePos + st.off) * CFrame.Angles(0, sIdx * 0.8, math.rad(st.tilt)), stoneCol, if isBasalt then Enum.Material.Basalt else Enum.Material.Slate)
 		PbrPalette.applySurface(sm, if isBasalt then "TarosVolcanicBasalt" else "TarosWeatheredSlate", stoneCol)
 		sm.CastShadow = false
 	end
@@ -363,9 +289,7 @@ function NaturePropBuilder.addSelectiveCave(ctx: WorldCtx, parent: Instance, isl
 		lid.Transparency = 0.85
 		prompt.Enabled = false
 		local cb = ctx.getOnChestOpened()
-		if cb then
-			cb(player, "Crystal", caveVerits, caveTarots)
-		end
+		if cb then cb(player, "Crystal", caveVerits, caveTarots) end
 		task.delay(180, function()
 			if chest.Parent then
 				chest.Transparency = 0
@@ -378,9 +302,7 @@ function NaturePropBuilder.addSelectiveCave(ctx: WorldCtx, parent: Instance, isl
 end
 
 function NaturePropBuilder.addFakeWallChamber(ctx: WorldCtx, parent: Instance, isl: Islands.IslandDef, plateauGroundY: number?)
-	if not isl.fakeWallSecret then
-		return
-	end
+	if not isl.fakeWallSecret then return end
 	local groundY = plateauGroundY or 2.3
 	local isFloating = isl.shape == "FloatingArchipelago"
 	local offsetScale = if isFloating then 0.34 else 0.42
@@ -395,10 +317,7 @@ function NaturePropBuilder.addFakeWallChamber(ctx: WorldCtx, parent: Instance, i
 	CollectionService:AddTag(fakeWall, "FakeWall")
 
 	local npc = NpcRigBuilder.buildRig({
-		name = if isl.index == 5
-			then "Foresight Master"
-			elseif isl.index == 20 then "Preview Archivist"
-			else "Secret Master",
+		name = if isl.index == 5 then "Foresight Master" elseif isl.index == 20 then "Preview Archivist" else "Secret Master",
 		title = isl.fakeWallSecret,
 		position = chamberPos + Vector3.new(0, 1.0, -2),
 		skinColor = Color3.fromRGB(206, 184, 174),
@@ -449,7 +368,14 @@ local function addBridgeSpan(ctx: WorldCtx, parent: Instance, name: string, posA
 		CollectionService:AddTag(deck, "PbrHeroTimber")
 	end
 	for _, side in ipairs({ -1, 1 }) do
-		local rail = ctx.makePart(parent, name .. "_Rail", Vector3.new(0.45, 0.45, delta.Magnitude), cf * CFrame.new(side * (width * 0.46), 2.2, 0), if isGlowing then Color3.fromRGB(104, 196, 214) else Color3.fromRGB(152, 124, 82), if isGlowing then Enum.Material.Ice else Enum.Material.Fabric)
+		local rail = ctx.makePart(
+			parent,
+			name .. "_Rail",
+			Vector3.new(0.45, 0.45, delta.Magnitude),
+			cf * CFrame.new(side * (width * 0.46), 2.2, 0),
+			if isGlowing then Color3.fromRGB(104, 196, 214) else Color3.fromRGB(152, 124, 82),
+			if isGlowing then Enum.Material.Ice else Enum.Material.Fabric
+		)
 		rail.CanCollide = false
 		rail.CastShadow = false
 	end
@@ -466,7 +392,14 @@ function NaturePropBuilder.buildIslandShape(ctx: WorldCtx, parent: Instance, isl
 		NaturePropBuilder.sculptOrganicLobe(ctx, parent, isl.center + backDir * (r * 0.12) - rightDir * (r * 0.50), r * 0.62, isl.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
 		NaturePropBuilder.sculptOrganicLobe(ctx, parent, isl.center + backDir * (r * 0.44), r * 0.66, isl.seed + 5, isl.topColor, isl.shoreColor, isl.topMaterial)
 		NaturePropBuilder.sculptOrganicLobe(ctx, parent, isl.center + backDir * (r * 0.12) + rightDir * (r * 0.50), r * 0.62, isl.seed + 11, isl.topColor, isl.shoreColor, isl.topMaterial)
-		local cove = ctx.makePart(parent, "LagoonCoveWater", Vector3.new(1.2, r * 0.68, r * 0.68), CFrame.new(isl.center + dockDir * (r * 0.08) + Vector3.new(0, -0.5, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(52, 186, 198), Enum.Material.Ice)
+		local cove = ctx.makePart(
+			parent,
+			"LagoonCoveWater",
+			Vector3.new(1.2, r * 0.68, r * 0.68),
+			CFrame.new(isl.center + dockDir * (r * 0.08) + Vector3.new(0, -0.5, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(52, 186, 198),
+			Enum.Material.Ice
+		)
 		cove.Shape, cove.Transparency, cove.CanCollide, cove.CastShadow = Enum.PartType.Cylinder, 0.35, false, false
 		local padW = if isl.index == 0 then r * 1.18 else r * 0.56
 		local padOff = if isl.index == 0 then 0.34 else 0.58
@@ -490,14 +423,26 @@ function NaturePropBuilder.buildIslandShape(ctx: WorldCtx, parent: Instance, isl
 			addBridgeSpan(ctx, parent, "IsletBridge_" .. tostring(idx), isl.center + d * (r * 0.56) + Vector3.new(0, 2.8, 0), sc - d * (sat.rad * 0.56) + Vector3.new(0, 2.8, 0), 8.5, false)
 		end
 	elseif isl.shape == "JaggedPeninsula" then
-		local tiers = { { dist = -0.34, rad = 0.78, y = 1.6, seed = 0 }, { dist = -0.02, rad = 0.68, y = 0.9, seed = 7 }, { dist = 0.28, rad = 0.58, y = 0.3, seed = 13 }, { dist = 0.54, rad = 0.46, y = 0.0, seed = 21 } }
+		local tiers = {
+			{ dist = -0.34, rad = 0.78, y = 1.6, seed = 0 },
+			{ dist = -0.02, rad = 0.68, y = 0.9, seed = 7 },
+			{ dist = 0.28, rad = 0.58, y = 0.3, seed = 13 },
+			{ dist = 0.54, rad = 0.46, y = 0.0, seed = 21 },
+		}
 		for idx, tier in ipairs(tiers) do
 			local pos = isl.center + dockDir * (r * tier.dist) + Vector3.new(0, tier.y, 0)
 			NaturePropBuilder.sculptOrganicLobe(ctx, parent, pos, r * tier.rad, isl.seed + tier.seed, isl.topColor, isl.shoreColor, isl.topMaterial)
 			if idx <= 3 then
 				for _, side in ipairs({ -1, 1 }) do
 					local fp = pos + rightDir * (side * r * tier.rad * 0.62) + Vector3.new(0, 5.5 + (4 - idx) * 2.5, 0)
-					local fl = ctx.makePart(parent, "PeninsulaFlank_" .. tostring(idx) .. "_" .. tostring(side), Vector3.new(12 + (4 - idx) * 3.5, 16, 12), CFrame.lookAt(fp, fp + dockDir) * CFrame.Angles(math.rad((idx % 2) * 5), side * math.rad(14), 0), cliffColor, Enum.Material.Slate)
+					local fl = ctx.makePart(
+						parent,
+						"PeninsulaFlank_" .. tostring(idx) .. "_" .. tostring(side),
+						Vector3.new(12 + (4 - idx) * 3.5, 16, 12),
+						CFrame.lookAt(fp, fp + dockDir) * CFrame.Angles(math.rad((idx % 2) * 5), side * math.rad(14), 0),
+						cliffColor,
+						Enum.Material.Slate
+					)
 					fl.CastShadow = true
 				end
 			end
@@ -508,7 +453,14 @@ function NaturePropBuilder.buildIslandShape(ctx: WorldCtx, parent: Instance, isl
 		addBridgeSpan(ctx, parent, "GorgeBridge", isl.center - rightDir * (r * 0.30) + Vector3.new(0, 3.0, 0), isl.center + rightDir * (r * 0.30) + Vector3.new(0, 3.0, 0), 14, false)
 		local ac = isl.center + backDir * (r * 0.14)
 		for _, side in ipairs({ -1, 1 }) do
-			ctx.makePart(parent, "GorgeArchPillar_" .. tostring(side), Vector3.new(9, 28, 12), CFrame.lookAt(ac + rightDir * (side * r * 0.24) + Vector3.new(0, 12, 0), ac + dockDir * 10 + Vector3.new(0, 12, 0)), cliffColor, Enum.Material.Slate)
+			ctx.makePart(
+				parent,
+				"GorgeArchPillar_" .. tostring(side),
+				Vector3.new(9, 28, 12),
+				CFrame.lookAt(ac + rightDir * (side * r * 0.24) + Vector3.new(0, 12, 0), ac + dockDir * 10 + Vector3.new(0, 12, 0)),
+				cliffColor,
+				Enum.Material.Slate
+			)
 		end
 		ctx.makePart(parent, "GorgeStoneArch", Vector3.new(r * 0.56, 6.5, 11), CFrame.lookAt(ac + Vector3.new(0, 26, 0), ac + dockDir * 10 + Vector3.new(0, 26, 0)), cliffColor, Enum.Material.Slate)
 		local ps = ctx.makePart(parent, "GorgePlazaPad", Vector3.new(4.6, 62, 62), CFrame.new(isl.center + dockDir * (r * 0.44)) * CFrame.Angles(0, 0, math.rad(90)), isl.topColor, isl.topMaterial)
@@ -530,7 +482,14 @@ function NaturePropBuilder.buildIslandShape(ctx: WorldCtx, parent: Instance, isl
 		for i = 1, 5 do
 			local ang = (i / 5) * math.pi * 2 + 0.3
 			local sp = isl.center + Vector3.new(math.cos(ang) * (if i == 1 then 0 else r * 0.34), skyElev - (if i == 1 then 34 else 22 + (i % 3) * 6) * 0.5 - 1.5, math.sin(ang) * (if i == 1 then 0 else r * 0.34))
-			local spike = ctx.makePart(parent, "FloatingUndersideSpike_" .. tostring(i), Vector3.new(if i == 1 then r * 0.48 else r * 0.24, if i == 1 then 34 else 22 + (i % 3) * 6, if i == 1 then r * 0.48 else r * 0.24), CFrame.new(sp) * CFrame.Angles(math.rad((i % 2) * 8), ang, math.rad(180)), Color3.fromRGB(46, 44, 54), Enum.Material.Basalt)
+			local spike = ctx.makePart(
+				parent,
+				"FloatingUndersideSpike_" .. tostring(i),
+				Vector3.new(if i == 1 then r * 0.48 else r * 0.24, if i == 1 then 34 else 22 + (i % 3) * 6, if i == 1 then r * 0.48 else r * 0.24),
+				CFrame.new(sp) * CFrame.Angles(math.rad((i % 2) * 8), ang, math.rad(180)),
+				Color3.fromRGB(46, 44, 54),
+				Enum.Material.Basalt
+			)
 			spike.CastShadow = false
 		end
 		local landing = isl.center + dockDir * (r * 0.56)
@@ -561,6 +520,7 @@ function NaturePropBuilder.addTerrainHillsAndCliffs(ctx: WorldCtx, parent: Insta
 		local rc = isl.center + backDir * rDist
 		local ridge = ctx.makePart(parent, "BossRidgeTerrace", Vector3.new(10, r * rScale, r * rScale), CFrame.new(rc + Vector3.new(0, 5.2 + elevOffset, 0)) * CFrame.Angles(0, 0, math.rad(90)), cliffColor, Enum.Material.Slate)
 		ridge.Shape = Enum.PartType.Cylinder
+		ShorelineSwashBuilder.addCliffScreeApron(ctx, parent, rc + Vector3.new(0, groundY, 0), math.min(260, r * rScale * 0.5), isl.seed + 3, cliffColor, Enum.Material.Slate)
 		local rt = ctx.makePart(parent, "BossRidgeTop", Vector3.new(2.2, r * (rScale - 0.04), r * (rScale - 0.04)), CFrame.new(rc + Vector3.new(0, 10.6 + elevOffset, 0)) * CFrame.Angles(0, 0, math.rad(90)), isl.topColor, isl.topMaterial)
 		rt.Shape = Enum.PartType.Cylinder
 		local stStart = rc + dockDir * (r * rScale * 0.5)
@@ -574,11 +534,10 @@ function NaturePropBuilder.addTerrainHillsAndCliffs(ctx: WorldCtx, parent: Insta
 			local hRad = r * (if isFloating then 0.28 else 0.36)
 			local hill = ctx.makePart(parent, "SideHill_" .. tostring(side), Vector3.new(18, hRad, hRad), CFrame.new(hp + Vector3.new(0, 8.5 + elevOffset, 0)) * CFrame.Angles(0, 0, math.rad(90)), cliffColor, Enum.Material.Slate)
 			hill.Shape = Enum.PartType.Cylinder
-			local cap = ctx.makePart(parent, "SideHillCap_" .. tostring(side), Vector3.new(3.0, hRad * 0.88, hRad * 0.88), CFrame.new(hp + Vector3.new(0, 18.0 + elevOffset, 0)) * CFrame.Angles(0, 0, math.rad(90)), isl.topColor, isl.topMaterial)
+			local cap =
+				ctx.makePart(parent, "SideHillCap_" .. tostring(side), Vector3.new(3.0, hRad * 0.88, hRad * 0.88), CFrame.new(hp + Vector3.new(0, 18.0 + elevOffset, 0)) * CFrame.Angles(0, 0, math.rad(90)), isl.topColor, isl.topMaterial)
 			cap.Shape = Enum.PartType.Cylinder
-			if isl.index ~= 7 and isl.index ~= 13 and isl.index ~= 14 then
-				NaturePropBuilder.addHangingVines(ctx, parent, hp + dockDir * (hRad * 0.48) + Vector3.new(0, 16.8 + elevOffset, 0), 3, 12, Color3.fromRGB(52, 118, 62), 9)
-			end
+			if isl.index ~= 7 and isl.index ~= 13 and isl.index ~= 14 then NaturePropBuilder.addHangingVines(ctx, parent, hp + dockDir * (hRad * 0.48) + Vector3.new(0, 16.8 + elevOffset, 0), 3, 12, Color3.fromRGB(52, 118, 62), 9) end
 		end
 	end
 
@@ -586,7 +545,14 @@ function NaturePropBuilder.addTerrainHillsAndCliffs(ctx: WorldCtx, parent: Insta
 		local ang = (i / 8) * math.pi * 2 + (isl.seed * 0.31)
 		local dist = r * ((if isFloating then 0.44 else 0.58) + (i % 3) * 0.09)
 		local bs = 4.5 + (i % 4) * 2.2
-		local rock = ctx.makePart(parent, "Boulder_" .. tostring(i), Vector3.new(bs * 1.2, bs * 0.85, bs), CFrame.new(isl.center + Vector3.new(math.cos(ang) * dist, 2.5 + elevOffset, math.sin(ang) * dist)) * CFrame.Angles(0, ang, math.rad((i % 3) * 8)), cliffColor, Enum.Material.Slate)
+		local rock = ctx.makePart(
+			parent,
+			"Boulder_" .. tostring(i),
+			Vector3.new(bs * 1.2, bs * 0.85, bs),
+			CFrame.new(isl.center + Vector3.new(math.cos(ang) * dist, 2.5 + elevOffset, math.sin(ang) * dist)) * CFrame.Angles(0, ang, math.rad((i % 3) * 8)),
+			cliffColor,
+			Enum.Material.Slate
+		)
 		rock.Shape, rock.CastShadow = Enum.PartType.Ball, false
 	end
 end

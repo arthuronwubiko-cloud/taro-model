@@ -18,8 +18,8 @@ local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
 
 local MAX_HERBS_PER_DAY = 3
-local SPAWN_INTERVAL_SEC = 800   -- 3 spawns across each 2,400s (40-min) in-game day
-local DESPAWN_AFTER_SEC = 1200   -- 20 real minutes
+local SPAWN_INTERVAL_SEC = 800 -- 3 spawns across each 2,400s (40-min) in-game day
+local DESPAWN_AFTER_SEC = 1200 -- 20 real minutes
 
 local WildHerbTreeService = {}
 
@@ -34,16 +34,12 @@ local playerRemovingConn: RBXScriptConnection? = nil
 export type OnClaimCallback = (player: Player, herbDef: any) -> ()
 
 local function releaseTreeSlot(treeIndex: number, expectedModel: Model?)
-	if expectedModel ~= nil and occupiedTrees[treeIndex] ~= expectedModel then
-		return
-	end
+	if expectedModel ~= nil and occupiedTrees[treeIndex] ~= expectedModel then return end
 	occupiedTrees[treeIndex] = nil
 	local conn = activeConnections[treeIndex]
 	if conn then
 		activeConnections[treeIndex] = nil
-		pcall(function()
-			conn:Disconnect()
-		end)
+		pcall(function() conn:Disconnect() end)
 	end
 end
 
@@ -71,8 +67,7 @@ local function buildFacetedHerbModel(herbDef: any, pos: Vector3, treeIndex: numb
 		local rib = Instance.new("WedgePart")
 		rib.Name = "HerbRib_" .. tostring(i)
 		rib.Size = Vector3.new(0.45, 1.9, 0.55)
-		rib.CFrame = CFrame.new(pos + Vector3.new(math.cos(ang) * 0.68, -0.05, math.sin(ang) * 0.68))
-			* CFrame.Angles(0, -ang + math.pi * 0.5, 0)
+		rib.CFrame = CFrame.new(pos + Vector3.new(math.cos(ang) * 0.68, -0.05, math.sin(ang) * 0.68)) * CFrame.Angles(0, -ang + math.pi * 0.5, 0)
 		PbrPalette.applySurface(rib, "TarosBiomeLeaf", accentCol)
 		rib.Anchored = true
 		rib.CanCollide = false
@@ -86,8 +81,7 @@ local function buildFacetedHerbModel(herbDef: any, pos: Vector3, treeIndex: numb
 		local leaf = Instance.new("WedgePart")
 		leaf.Name = "HerbBract_" .. tostring(i)
 		leaf.Size = Vector3.new(0.55, 0.35, 1.35)
-		leaf.CFrame = CFrame.new(pos + Vector3.new(math.cos(ang) * 0.72, 0.95, math.sin(ang) * 0.72))
-			* CFrame.Angles(math.rad(-24), -ang + math.pi * 0.5, 0)
+		leaf.CFrame = CFrame.new(pos + Vector3.new(math.cos(ang) * 0.72, 0.95, math.sin(ang) * 0.72)) * CFrame.Angles(math.rad(-24), -ang + math.pi * 0.5, 0)
 		PbrPalette.applySurface(leaf, "TarosBiomeLeaf", accentCol)
 		leaf.Anchored = true
 		leaf.CanCollide = false
@@ -149,9 +143,7 @@ local function buildFacetedHerbModel(herbDef: any, pos: Vector3, treeIndex: numb
 
 	local claimed = false
 	prompt.Triggered:Connect(function(player: Player)
-		if claimed then
-			return
-		end
+		if claimed then return end
 		claimed = true
 		claimedByPlayer[player.UserId] = (claimedByPlayer[player.UserId] or 0) + 1
 		releaseTreeSlot(treeIndex, model)
@@ -160,9 +152,7 @@ local function buildFacetedHerbModel(herbDef: any, pos: Vector3, treeIndex: numb
 	end)
 
 	-- Guarantee occupiedTrees entry is cleared whenever the model is destroyed externally
-	activeConnections[treeIndex] = model.Destroying:Connect(function()
-		releaseTreeSlot(treeIndex, model)
-	end)
+	activeConnections[treeIndex] = model.Destroying:Connect(function() releaseTreeSlot(treeIndex, model) end)
 
 	model.PrimaryPart = pod
 	if wildFolder and wildFolder.Parent then
@@ -175,47 +165,33 @@ end
 
 local function rollWildHerbWithFullMoon(): any
 	local isFullMoon = Workspace:GetAttribute("IsFullMoon") == true
-	if not isFullMoon then
-		return SpiritHerbRegistry.rollGacha()
-	end
+	if not isFullMoon then return SpiritHerbRegistry.rollGacha() end
 	-- During Full Moon, boost Mythical/Legendary weight by ~2.5x via weighted reroll pool
 	local best = SpiritHerbRegistry.rollGacha()
 	for _ = 2, 3 do
 		local candidate = SpiritHerbRegistry.rollGacha()
 		local r = candidate.rarity
-		if (r == "Mythical" or r == "Legendary") and math.random() < 0.85 then
-			return candidate
-		end
-		if best.rarity == "Common" and r ~= "Common" then
-			best = candidate
-		end
+		if (r == "Mythical" or r == "Legendary") and math.random() < 0.85 then return candidate end
+		if best.rarity == "Common" and r ~= "Common" then best = candidate end
 	end
 	return best
 end
 
 local function broadcastHerbToast(isFullMoon: boolean)
 	local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
-	if not remotes then
-		return
-	end
-	local msg = if isFullMoon
-		then "A moonlit Spirit Herb has sprouted somewhere in the First Sea!"
-		else "A wild Spirit Herb has sprouted under a tree in the First Sea."
+	if not remotes then return end
+	local msg = if isFullMoon then "A moonlit Spirit Herb has sprouted somewhere in the First Sea!" else "A wild Spirit Herb has sprouted under a tree in the First Sea."
 	local toast = remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
-	if toast then
-		toast:FireAllClients({
-			text = msg,
-			color = if isFullMoon then Color3.fromRGB(168, 204, 217) else Color3.fromRGB(142, 196, 148),
-		})
-	end
+	if toast then toast:FireAllClients({
+		text = msg,
+		color = if isFullMoon then Color3.fromRGB(168, 204, 217) else Color3.fromRGB(142, 196, 148),
+	}) end
 end
 
 function WildHerbTreeService.spawnOne(onClaim: OnClaimCallback): boolean
 	local wbAny: any = WorldBuilder
 	local trees: { Vector3 } = wbAny.HERB_SPAWN_TREES or WorldBuilder.FRUIT_SPAWN_TREES
-	if #trees == 0 then
-		return false
-	end
+	if #trees == 0 then return false end
 
 	-- Collect unoccupied tree indices (strictly max 1 herb per tree, purging stale refs)
 	local freeIndices: { number } = {}
@@ -226,9 +202,7 @@ function WildHerbTreeService.spawnOne(onClaim: OnClaimCallback): boolean
 			table.insert(freeIndices, i)
 		end
 	end
-	if #freeIndices == 0 then
-		return false
-	end
+	if #freeIndices == 0 then return false end
 
 	local pickIdx = freeIndices[math.random(1, #freeIndices)]
 	local herbDef = rollWildHerbWithFullMoon()
@@ -240,9 +214,7 @@ function WildHerbTreeService.spawnOne(onClaim: OnClaimCallback): boolean
 	task.delay(DESPAWN_AFTER_SEC, function()
 		if occupiedTrees[pickIdx] == model then
 			releaseTreeSlot(pickIdx, model)
-			if model and model.Parent then
-				model:Destroy()
-			end
+			if model and model.Parent then model:Destroy() end
 		end
 	end)
 
@@ -252,23 +224,15 @@ end
 function WildHerbTreeService.start(getCurrentDayIndex: () -> number, onClaim: OnClaimCallback)
 	-- Clear any previous occupied tree slots & connections before rebuild
 	for idx, conn in pairs(activeConnections) do
-		pcall(function()
-			conn:Disconnect()
-		end)
+		pcall(function() conn:Disconnect() end)
 		activeConnections[idx] = nil
 	end
 	table.clear(occupiedTrees)
 
-	if not playerRemovingConn then
-		playerRemovingConn = Players.PlayerRemoving:Connect(function(player: Player)
-			claimedByPlayer[player.UserId] = nil
-		end)
-	end
+	if not playerRemovingConn then playerRemovingConn = Players.PlayerRemoving:Connect(function(player: Player) claimedByPlayer[player.UserId] = nil end) end
 
 	local old = Workspace:FindFirstChild("WildSpiritHerbs")
-	if old then
-		old:Destroy()
-	end
+	if old then old:Destroy() end
 	local folder = Instance.new("Folder")
 	folder.Name = "WildSpiritHerbs"
 	folder.Parent = Workspace
@@ -276,16 +240,12 @@ function WildHerbTreeService.start(getCurrentDayIndex: () -> number, onClaim: On
 
 	-- Spawn 1 initial wild herb so players testing in Studio can discover one right away
 	lastDayIndex = getCurrentDayIndex()
-	if WildHerbTreeService.spawnOne(onClaim) then
-		spawnedCountThisDay = 1
-	end
+	if WildHerbTreeService.spawnOne(onClaim) then spawnedCountThisDay = 1 end
 
 	task.spawn(function()
 		while wildFolder == folder and folder.Parent do
 			task.wait(SPAWN_INTERVAL_SEC)
-			if wildFolder ~= folder or not folder.Parent then
-				break
-			end
+			if wildFolder ~= folder or not folder.Parent then break end
 			local dayIdx = getCurrentDayIndex()
 			if dayIdx ~= lastDayIndex then
 				lastDayIndex = dayIdx

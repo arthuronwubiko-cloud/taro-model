@@ -107,8 +107,8 @@ PathwaySanctumConfig.COUNCIL_MENTORS = {
 		alcoveIndex = 3,
 		mentorName = "Consul Pale-Lantern",
 		title = "UMBRAL ORDER MENTOR",
-		accentHex = "#9D4EDD",
-		accentColor = Color3.fromRGB(157, 78, 221),
+		accentHex = "#9D4ED6",
+		accentColor = Color3.fromRGB(157, 78, 214),
 		tuningPrinciple = "Execute low-HP targets, strike from flanks/night cover, and siphon Blue Energy.",
 		pathways = { "nocturne_veil", "penitent_shade", "pale_ferryman", "shadow_sovereign", "bound_wraith" },
 	},
@@ -140,28 +140,29 @@ PathwaySanctumConfig.COUNCIL_MENTORS = {
 		accentHex = "#C8B872",
 		accentColor = Color3.fromRGB(200, 184, 114),
 		tuningPrinciple = "Weave all 4 Hotbar slots ([1]->[2]->[3]->[4]) and detonate weakpoint seals.",
-		pathways = { "mind_architect", "ivory_scholar", "arcane_hermit", "soul_broker", "gilded_miser", "waking_dreamer" },
+		pathways = {
+			"mind_architect",
+			"ivory_scholar",
+			"arcane_hermit",
+			"soul_broker",
+			"gilded_miser",
+			"waking_dreamer",
+		},
 	},
 } :: { CouncilMentorDef }
 
 function PathwaySanctumConfig.getFamilyForPathway(pathwayId: string?): string
-	if not pathwayId then
-		return "Trickster"
-	end
+	if not pathwayId then return "Trickster" end
 	return PathwaySanctumConfig.PATHWAY_TO_FAMILY[pathwayId] or "Trickster"
 end
 
 function PathwaySanctumConfig.getMentorByFamily(family: string?): CouncilMentorDef
 	for _, m in ipairs(PathwaySanctumConfig.COUNCIL_MENTORS) do
-		if m.family == family then
-			return m
-		end
+		if m.family == family then return m end
 	end
 	return PathwaySanctumConfig.COUNCIL_MENTORS[2]
 end
 
-function PathwaySanctumConfig.getMentorForPathway(pathwayId: string?): CouncilMentorDef
-	return PathwaySanctumConfig.getMentorByFamily(PathwaySanctumConfig.getFamilyForPathway(pathwayId))
-end
+function PathwaySanctumConfig.getMentorForPathway(pathwayId: string?): CouncilMentorDef return PathwaySanctumConfig.getMentorByFamily(PathwaySanctumConfig.getFamilyForPathway(pathwayId)) end
 
 return PathwaySanctumConfig

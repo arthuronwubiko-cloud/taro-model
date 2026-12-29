@@ -151,11 +151,22 @@ CFrameMT = {
 			local wz = -v.X * s + v.Z * c
 			return makeVec3(self.Position.X + wx, self.Position.Y + v.Y, self.Position.Z + wz)
 		end,
-		ToObjectSpace = function(self, other)
-			return makeCF(other.Position - self.Position, other._rx - self._rx, other._ry - self._ry, other._rz - self._rz)
-		end,
 		ToOrientation = function(self)
 			return self._rx, self._ry, self._rz
+		end,
+		ToObjectSpace = function(self, other)
+			local op = (other and other.Position) or makeVec3(0, 0, 0)
+			return makeCF(op - self.Position, (other and other._rx or 0) - self._rx, (other and other._ry or 0) - self._ry, (other and other._rz or 0) - self._rz)
+		end,
+		ToWorldSpace = function(self, other)
+			local op = (other and other.Position) or makeVec3(0, 0, 0)
+			return makeCF(self.Position + op, self._rx + (other and other._rx or 0), self._ry + (other and other._ry or 0), self._rz + (other and other._rz or 0))
+		end,
+		PointToObjectSpace = function(self, pt)
+			return pt - self.Position
+		end,
+		Inverse = function(self)
+			return makeCF(makeVec3(-self.Position.X, -self.Position.Y, -self.Position.Z), -self._rx, -self._ry, -self._rz)
 		end,
 	},
 }
@@ -174,6 +185,7 @@ CFrame = {
 		local yaw = math.atan2(-d.X, -d.Z)
 		return makeCF(at, 0, yaw, 0)
 	end,
+	identity = makeCF(makeVec3(0, 0, 0), 0, 0, 0),
 }
 
 UDim = { new = function(s, o) return { Scale = s or 0, Offset = o or 0 } end }
@@ -186,6 +198,7 @@ ColorSequence = { new = function(c) return { Keypoints = { c } } end }
 NumberSequence = { new = function(n) return { Keypoints = { n } } end }
 PhysicalProperties = { new = function(...) return { ... } end }
 RaycastParams = { new = function() return { FilterType = nil, FilterDescendantsInstances = {} } end }
+OverlapParams = { new = function() return { FilterType = nil, FilterDescendantsInstances = {}, MaxParts = 0, RespectCanCollide = false } end }
 
 local enumMT = { __index = function(self, k) local v = { Name = k }; rawset(self, k, v); return v end }
 Enum = setmetatable({}, { __index = function(self, k) local sub = setmetatable({}, enumMT); rawset(self, k, sub); return sub end })
@@ -597,10 +610,12 @@ local SHARED_MAP = {
 	Remotes = "../../src/shared/Remotes",
 	SecretOrderConfig = "../../src/shared/SecretOrderConfig",
 	DiscoveryCodexConfig = "../../src/shared/DiscoveryCodexConfig",
+	TitleRegistry_Part2 = "../../src/shared/TitleRegistry_Part2",
 	TitleRegistry = "../../src/shared/TitleRegistry",
 	DevArsenalConfig = "../../src/shared/DevArsenalConfig",
 	MasteryConfig = "../../src/shared/MasteryConfig",
 	EquipmentStatAggregator = "../../src/shared/EquipmentStatAggregator",
+	BossAccessoryRegistry_Sea23 = "../../src/shared/BossAccessoryRegistry_Sea23",
 	BossAccessoryRegistry = "../../src/shared/BossAccessoryRegistry",
 	BoundRelicRegistry = "../../src/shared/BoundRelicRegistry",
 	AccessoriesAndPassives = "../../src/shared/AccessoriesAndPassives",
@@ -615,6 +630,7 @@ local SHARED_MAP = {
 	SpiritHerbTypes = "../../src/shared/Herbs/SpiritHerbTypes",
 	Herbs_Common_Uncommon = "../../src/shared/Herbs/Herbs_Common_Uncommon",
 	Herbs_Rare = "../../src/shared/Herbs/Herbs_Rare",
+	Herbs_Mythical = "../../src/shared/Herbs/Herbs_Mythical",
 	Herbs_Legendary_Mythical = "../../src/shared/Herbs/Herbs_Legendary_Mythical",
 	SpiritHerbRegistry = "../../src/shared/Herbs/SpiritHerbRegistry",
 	Pathways_01_10 = "../../src/shared/Pathways/Pathways_01_10",
@@ -991,7 +1007,7 @@ check(weatherReachCount == 5, "All 5 Sea Weather cells reachable across distance
 local wy, wnorm, wfoam = GerstnerWaveField.samplePoint(5000, 5000, 123.4, 1.5)
 check(isFinite(wy) and isFinite(wfoam) and wfoam >= 0 and wfoam <= 1, "GerstnerWaveField.samplePoint returns finite height & foam in [0,1]")
 check(math.abs(wnorm.Magnitude - 1.0) < 1e-4 and wnorm.Y > 0, "GerstnerWaveField.samplePoint returns upward unit normal")
-check(math.abs(GerstnerWaveField.getHarborDamping(isl1.center.X, isl1.center.Z) - 0.12) < 1e-6, "Harbor damping == 0.12 inside island harbor")
+check(math.abs(GerstnerWaveField.getHarborDamping(isl1.center.X, isl1.center.Z) - 0.22) < 1e-6, "Harbor damping == 0.22 inside island harbor")
 check(math.abs(GerstnerWaveField.getHarborDamping(30000, 30000) - 1.0) < 1e-6, "Open-sea damping == 1.0 far from islands")
 
 local avgY, pitch, roll, avgFoam = GerstnerWaveField.sample6PointHull(CFrame.new(10000, 0, 10000), 15, 5, 42.0, math.rad(3.5), 2.05)
@@ -1327,8 +1343,13 @@ check(slice.unlockedTitles.t106 and slice.unlockedTitles.t107 and slice.unlocked
 -- =========================================================================
 section("5. Zero-Trust RBAC, Developer Arsenal & TelemetryService")
 
--- Locked AdminWhitelist defaults
-check(next(AdminWhitelist.OWNER_USER_IDS) == nil and next(AdminWhitelist.LEAD_DEV_USER_IDS) == nil and next(AdminWhitelist.ROLE_BY_USER_ID) == nil, "AdminWhitelist OWNER/LEAD_DEV/ROLE tables empty (locked default)")
+-- Locked AdminWhitelist defaults (Owner UserId = 3696431759 locked)
+local ownerCount = 0
+for uid, flag in pairs(AdminWhitelist.OWNER_USER_IDS) do
+	if flag == true then ownerCount += 1 end
+	check(uid == 3696431759 and flag == true, "AdminWhitelist OWNER_USER_IDS contains only locked Owner 3696431759", tostring(uid))
+end
+check(AdminWhitelist.OWNER_USER_IDS[3696431759] == true and ownerCount == 1 and next(AdminWhitelist.LEAD_DEV_USER_IDS) == nil and next(AdminWhitelist.ROLE_BY_USER_ID) == nil, "AdminWhitelist OWNER[3696431759]==true; LEAD_DEV/ROLE empty (locked default)")
 check(AdminWhitelist.STUDIO_LOCAL_OWNER_FALLBACK == true, "AdminWhitelist STUDIO_LOCAL_OWNER_FALLBACK == true (locked default)")
 
 -- Live server mode (_mockIsStudio == false)

@@ -1632,7 +1632,7 @@ local function runArea6()
 		E2E.assertTrue((yacht:GetAttribute("PhaseSlipUntil") or 0) > MockEnv.get().virtualClock, "Hornacis Yacht must activate PhaseSlip")
 		MockEnv.advanceClock(10)
 		yacht:SetAttribute("HullHp", 100)
-		yacht:SetAttribute("LastDamageTick", MockEnv.get().virtualClock - 8)
+		yacht:SetAttribute("LastDamageTick", MockEnv.get().virtualClock - 14)
 		Remotes.getEvent("NavalAction"):FireServer({ action = "RepairHull" })
 		E2E.assertTrue(yacht:GetAttribute("HullHp") > 100, "Free OOC deck repair must restore hull HP")
 		E2E.assertEq(sess.profile.verits, beforeV, "OOC deck repair must cost 0 V|")
@@ -1727,7 +1727,15 @@ local function runArea6()
 	E2E.test("T1_A6_14", A6, "GUARDRAIL", function()
 		MockEnv.reset()
 		local AW = MockEnv.requireModule("server/AdminWhitelist")
-		E2E.assertEq(#(AW.OWNER_USER_IDS or {}), 0, "Locked override: OWNER_USER_IDS must default empty")
+		local ownerCount = 0
+		for uid, flag in pairs(AW.OWNER_USER_IDS or {}) do
+			if flag == true then ownerCount += 1 end
+			E2E.assertEq(uid, 3696431759, "Only locked Owner 3696431759 allowed in OWNER_USER_IDS")
+		end
+		E2E.assertEq(ownerCount, 1, "Locked override: OWNER_USER_IDS must contain exactly Owner 3696431759")
+		E2E.assertTrue(AW.OWNER_USER_IDS[3696431759] == true, "Locked override: OWNER_USER_IDS[3696431759] must be true")
+		E2E.assertTrue(next(AW.LEAD_DEV_USER_IDS or {}) == nil, "Locked override: LEAD_DEV_USER_IDS must default empty")
+		E2E.assertTrue(next(AW.ROLE_BY_USER_ID or {}) == nil, "Locked override: ROLE_BY_USER_ID must default empty")
 		E2E.assertEq(AW.STUDIO_LOCAL_OWNER_FALLBACK, true, "Locked override: STUDIO_LOCAL_OWNER_FALLBACK must stay true")
 	end)
 

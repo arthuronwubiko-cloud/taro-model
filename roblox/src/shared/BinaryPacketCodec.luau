@@ -11,9 +11,7 @@ local HAS_BIT_PACKING = (function(): boolean
 	local ok, result = pcall(function(): boolean
 		local wb = (buffer :: any).writebits
 		local rb = (buffer :: any).readbits
-		if type(wb) ~= "function" or type(rb) ~= "function" then
-			return false
-		end
+		if type(wb) ~= "function" or type(rb) ~= "function" then return false end
 		local testBuf = buffer.create(1)
 		wb(testBuf, 0, 4, 11)
 		return rb(testBuf, 0, 4) == 11
@@ -25,26 +23,18 @@ local TWO_PI = math.pi * 2
 local INV_TWO_PI = 1.0 / TWO_PI
 local U16_MAX = 65535
 
-local function isFinite(v: number): boolean
-	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
+local function isFinite(v: number): boolean return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
-local function sanitizeFloat(v: number): number
-	return if isFinite(v) then v else 0
-end
+local function sanitizeFloat(v: number): number return if isFinite(v) then v else 0 end
 
 local function sanitizeUint(v: number, maxVal: number): number
-	if not isFinite(v) then
-		return 0
-	end
+	if not isFinite(v) then return 0 end
 	return math.clamp(math.floor(v), 0, maxVal)
 end
 
 -- Quantize an angle (radians) into an unsigned 16-bit integer [0..65535]
 local function quantizeYawU16(yawRad: number): number
-	if not isFinite(yawRad) then
-		return 0
-	end
+	if not isFinite(yawRad) then return 0 end
 	local wrapped = yawRad % TWO_PI
 	if wrapped < 0 then
 		wrapped += TWO_PI
@@ -52,9 +42,7 @@ local function quantizeYawU16(yawRad: number): number
 	return math.clamp(math.floor(wrapped * INV_TWO_PI * U16_MAX + 0.5), 0, U16_MAX)
 end
 
-local function dequantizeYawU16(q: number): number
-	return (q / U16_MAX) * TWO_PI
-end
+local function dequantizeYawU16(q: number): number return (q / U16_MAX) * TWO_PI end
 
 local function writeBitsSafe(buf: buffer, bitOffset: number, bitCount: number, value: number)
 	local clamped = math.clamp(math.floor(value), 0, bit32.lshift(1, bitCount) - 1)
@@ -63,9 +51,7 @@ local function writeBitsSafe(buf: buffer, bitOffset: number, bitCount: number, v
 			local wb = (buffer :: any).writebits
 			wb(buf, bitOffset, bitCount, clamped)
 		end)
-		if ok then
-			return
-		end
+		if ok then return end
 	end
 	-- Byte-aligned fallback (preserves lower bits cleanly within byte boundary)
 	local byteOffset = math.floor(bitOffset / 8)
@@ -78,12 +64,8 @@ end
 
 local function readBitsSafe(buf: buffer, bitOffset: number, bitCount: number): number
 	if HAS_BIT_PACKING then
-		local ok, val = pcall(function(): number
-			return (buffer :: any).readbits(buf, bitOffset, bitCount)
-		end)
-		if ok and type(val) == "number" then
-			return val
-		end
+		local ok, val = pcall(function(): number return (buffer :: any).readbits(buf, bitOffset, bitCount) end)
+		if ok and type(val) == "number" then return val end
 	end
 	local byteOffset = math.floor(bitOffset / 8)
 	local intraShift = bitOffset % 8
@@ -117,19 +99,9 @@ BinaryPacketCodec.LAG_COMP_SIZE = 24
 BinaryPacketCodec.TURRET_FIRE_SIZE = 24
 BinaryPacketCodec.COOLDOWN_SYNC_SIZE = 10
 
-function BinaryPacketCodec.hasNativeBitPacking(): boolean
-	return HAS_BIT_PACKING
-end
+function BinaryPacketCodec.hasNativeBitPacking(): boolean return HAS_BIT_PACKING end
 
-function BinaryPacketCodec.packLagCompSnapshot(
-	serverTime: number,
-	userId: number,
-	x: number,
-	y: number,
-	z: number,
-	yaw: number,
-	flags: number
-): buffer
+function BinaryPacketCodec.packLagCompSnapshot(serverTime: number, userId: number, x: number, y: number, z: number, yaw: number, flags: number): buffer
 	local buf = buffer.create(BinaryPacketCodec.LAG_COMP_SIZE)
 	buffer.writef32(buf, 0, sanitizeFloat(serverTime))
 	buffer.writeu32(buf, 4, sanitizeUint(userId, 0xFFFFFFFF))
@@ -145,12 +117,8 @@ function BinaryPacketCodec.packLagCompSnapshot(
 end
 
 function BinaryPacketCodec.unpackLagCompSnapshot(buf: buffer): LagCompSnapshot?
-	if typeof(buf) ~= "buffer" or buffer.len(buf) ~= BinaryPacketCodec.LAG_COMP_SIZE then
-		return nil
-	end
-	if buffer.readu8(buf, 23) ~= 1 then
-		return nil
-	end
+	if typeof(buf) ~= "buffer" or buffer.len(buf) ~= BinaryPacketCodec.LAG_COMP_SIZE then return nil end
+	if buffer.readu8(buf, 23) ~= 1 then return nil end
 	local serverTime = buffer.readf32(buf, 0)
 	local userId = buffer.readu32(buf, 4)
 	local x = buffer.readf32(buf, 8)
@@ -158,9 +126,7 @@ function BinaryPacketCodec.unpackLagCompSnapshot(buf: buffer): LagCompSnapshot?
 	local z = buffer.readf32(buf, 16)
 	local yaw = dequantizeYawU16(buffer.readu16(buf, 20))
 	local flags = readBitsSafe(buf, 22 * 8, 8)
-	if not (isFinite(serverTime) and isFinite(x) and isFinite(y) and isFinite(z) and isFinite(yaw)) then
-		return nil
-	end
+	if not (isFinite(serverTime) and isFinite(x) and isFinite(y) and isFinite(z) and isFinite(yaw)) then return nil end
 	return {
 		serverTime = serverTime,
 		userId = userId,
@@ -193,15 +159,7 @@ export type TurretFirePacket = {
 	serverTime: number,
 }
 
-function BinaryPacketCodec.packTurretFire(
-	shipId: number,
-	turretIdx: number,
-	ammoType: number,
-	aimX: number,
-	aimY: number,
-	aimZ: number,
-	serverTime: number
-): buffer
+function BinaryPacketCodec.packTurretFire(shipId: number, turretIdx: number, ammoType: number, aimX: number, aimY: number, aimZ: number, serverTime: number): buffer
 	local buf = buffer.create(BinaryPacketCodec.TURRET_FIRE_SIZE)
 	buffer.writeu32(buf, 0, sanitizeUint(shipId, 0xFFFFFFFF))
 	buffer.writeu16(buf, 4, sanitizeUint(turretIdx, U16_MAX))
@@ -219,12 +177,8 @@ function BinaryPacketCodec.packTurretFire(
 end
 
 function BinaryPacketCodec.unpackTurretFire(buf: buffer): TurretFirePacket?
-	if typeof(buf) ~= "buffer" or buffer.len(buf) ~= BinaryPacketCodec.TURRET_FIRE_SIZE then
-		return nil
-	end
-	if readBitsSafe(buf, 6 * 8 + 4, 4) ~= 1 then
-		return nil
-	end
+	if typeof(buf) ~= "buffer" or buffer.len(buf) ~= BinaryPacketCodec.TURRET_FIRE_SIZE then return nil end
+	if readBitsSafe(buf, 6 * 8 + 4, 4) ~= 1 then return nil end
 	local shipId = buffer.readu32(buf, 0)
 	local turretIdx = buffer.readu16(buf, 4)
 	local ammoType = readBitsSafe(buf, 6 * 8, 4)
@@ -232,9 +186,7 @@ function BinaryPacketCodec.unpackTurretFire(buf: buffer): TurretFirePacket?
 	local aimY = buffer.readf32(buf, 12)
 	local aimZ = buffer.readf32(buf, 16)
 	local serverTime = buffer.readf32(buf, 20)
-	if not (isFinite(aimX) and isFinite(aimY) and isFinite(aimZ) and isFinite(serverTime)) then
-		return nil
-	end
+	if not (isFinite(aimX) and isFinite(aimY) and isFinite(aimZ) and isFinite(serverTime)) then return nil end
 	return {
 		shipId = shipId,
 		turretIdx = turretIdx,
@@ -270,14 +222,10 @@ function BinaryPacketCodec.packCooldownSync(skillHash: number, endTime: number, 
 end
 
 function BinaryPacketCodec.unpackCooldownSync(buf: buffer): CooldownSyncPacket?
-	if typeof(buf) ~= "buffer" or buffer.len(buf) ~= BinaryPacketCodec.COOLDOWN_SYNC_SIZE then
-		return nil
-	end
+	if typeof(buf) ~= "buffer" or buffer.len(buf) ~= BinaryPacketCodec.COOLDOWN_SYNC_SIZE then return nil end
 	local skillHash = buffer.readu32(buf, 0)
 	local endTime = buffer.readf32(buf, 4)
-	if not isFinite(endTime) then
-		return nil
-	end
+	if not isFinite(endTime) then return nil end
 	local lo = readBitsSafe(buf, 8 * 8, 8)
 	local hi = readBitsSafe(buf, 9 * 8, 8)
 	local flags = bit32.bor(lo, bit32.lshift(hi, 8))
@@ -286,6 +234,95 @@ function BinaryPacketCodec.unpackCooldownSync(buf: buffer): CooldownSyncPacket?
 		endTime = endTime,
 		flags = flags,
 	}
+end
+
+-- =========================================================================
+-- 4. Chunked Batch Framing — strictly <= 900 bytes per chunk
+--    Header (5 bytes):
+--      [0]    u8  magic/version (0xB1)
+--      [1]    u8  kindTag (0..255)
+--      [2]    u8  recordCount (0..255)
+--      [3..4] u16 totalBytes (header + records, <= 900)
+--    Each record:
+--      [0..1] u16 payloadLen
+--      [2..]  raw payload bytes
+-- =========================================================================
+local CHUNK_MAGIC = 0xB1
+local CHUNK_HEADER_SIZE = 5
+local RECORD_LEN_SIZE = 2
+local MAX_CHUNKED_BATCH_BYTES = 900
+
+BinaryPacketCodec.MAX_CHUNKED_BATCH_BYTES = MAX_CHUNKED_BATCH_BYTES
+BinaryPacketCodec.CHUNK_HEADER_SIZE = CHUNK_HEADER_SIZE
+
+local function finalizeChunk(records: { buffer }, totalBytes: number, kindTag: number): buffer
+	local chunk = buffer.create(totalBytes)
+	buffer.writeu8(chunk, 0, CHUNK_MAGIC)
+	buffer.writeu8(chunk, 1, bit32.band(math.floor(kindTag), 0xFF))
+	buffer.writeu8(chunk, 2, bit32.band(#records, 0xFF))
+	buffer.writeu16(chunk, 3, totalBytes)
+	local offset = CHUNK_HEADER_SIZE
+	for i = 1, #records do
+		local rec = records[i]
+		local recLen = buffer.len(rec)
+		buffer.writeu16(chunk, offset, recLen)
+		offset += RECORD_LEN_SIZE
+		buffer.copy(chunk, offset, rec, 0, recLen)
+		offset += recLen
+	end
+	return chunk
+end
+
+function BinaryPacketCodec.packChunkedBatch(packets: { buffer }, kindTag: number?, maxBytes: number?): { buffer }
+	local limit = math.clamp(math.floor(maxBytes or MAX_CHUNKED_BATCH_BYTES), CHUNK_HEADER_SIZE + RECORD_LEN_SIZE + 1, MAX_CHUNKED_BATCH_BYTES)
+	local safeKind = if kindTag ~= nil and isFinite(kindTag) then kindTag else 0
+	local chunks: { buffer } = {}
+	local current: { buffer } = {}
+	local curSize = CHUNK_HEADER_SIZE
+
+	for i = 1, #packets do
+		local pkt = packets[i]
+		if typeof(pkt) == "buffer" then
+			local pLen = buffer.len(pkt)
+			local framedLen = RECORD_LEN_SIZE + pLen
+			if CHUNK_HEADER_SIZE + framedLen <= limit then
+				if #current > 0 and (curSize + framedLen > limit or #current >= 255) then
+					table.insert(chunks, finalizeChunk(current, curSize, safeKind))
+					current = {}
+					curSize = CHUNK_HEADER_SIZE
+				end
+				table.insert(current, pkt)
+				curSize += framedLen
+			end
+		end
+	end
+	if #current > 0 then table.insert(chunks, finalizeChunk(current, curSize, safeKind)) end
+	return chunks
+end
+
+function BinaryPacketCodec.unpackChunkedBatch(chunk: buffer): ({ buffer }?, number?)
+	if typeof(chunk) ~= "buffer" then return nil, nil end
+	local len = buffer.len(chunk)
+	if len < CHUNK_HEADER_SIZE or len > MAX_CHUNKED_BATCH_BYTES then return nil, nil end
+	if buffer.readu8(chunk, 0) ~= CHUNK_MAGIC then return nil, nil end
+	local kindTag = buffer.readu8(chunk, 1)
+	local count = buffer.readu8(chunk, 2)
+	local totalBytes = buffer.readu16(chunk, 3)
+	if totalBytes ~= len then return nil, nil end
+	local out: { buffer } = table.create(count)
+	local offset = CHUNK_HEADER_SIZE
+	for _ = 1, count do
+		if offset + RECORD_LEN_SIZE > len then return nil, nil end
+		local recLen = buffer.readu16(chunk, offset)
+		offset += RECORD_LEN_SIZE
+		if offset + recLen > len then return nil, nil end
+		local rec = buffer.create(recLen)
+		buffer.copy(rec, 0, chunk, offset, recLen)
+		offset += recLen
+		table.insert(out, rec)
+	end
+	if offset ~= len then return nil, nil end
+	return out, kindTag
 end
 
 return BinaryPacketCodec

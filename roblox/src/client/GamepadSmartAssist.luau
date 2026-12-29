@@ -15,13 +15,25 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GamepadComfortConfig = require(Shared:WaitForChild("GamepadComfortConfig"))
 local TarosInputRegistry = require(Shared:WaitForChild("TarosInputRegistry"))
 
+local TarosStyleSheet: any = nil
+do
+	local mod = script.Parent and script.Parent:FindFirstChild("TarosStyleSheet")
+	if mod then
+		local ok, loaded = pcall(require, mod)
+		if ok then TarosStyleSheet = loaded end
+	end
+end
+
 local localPlayer = Players.LocalPlayer
 
 local GamepadSmartAssist = {}
 
+local TELEPORT_BREAK_STUDS = 45.0
+
 local assistMode: GamepadComfortConfig.ControllerAssistMode = GamepadComfortConfig.DEFAULT_ASSIST_MODE
 local lockedModel: Model? = nil
 local lockedPart: BasePart? = nil
+local lockedLastPos: Vector3? = nil
 local lastLockSwapAt = 0
 local reticleGui: BillboardGui? = nil
 local grappleMarkerPart: BasePart? = nil
@@ -31,6 +43,14 @@ local activeGrappleTargetUserId: number? = nil
 local activeGrappleRef: any = nil
 local initialized = false
 local renderConn: RBXScriptConnection? = nil
+
+local function styleAttach(gui: Instance)
+	if TarosStyleSheet and type(TarosStyleSheet.attach) == "function" then pcall(TarosStyleSheet.attach, gui) end
+end
+
+local function styleTag(inst: Instance, cls: string)
+	if TarosStyleSheet and type(TarosStyleSheet.tag) == "function" then pcall(TarosStyleSheet.tag, inst, cls) end
+end
 
 local function makeMatteBorder(parent: GuiObject, color: Color3, thickness: number)
 	local s = Instance.new("UIStroke")
@@ -47,9 +67,7 @@ local function makeCorner(parent: GuiObject, radius: number)
 end
 
 local function ensureLockReticle()
-	if reticleGui and reticleGui.Parent then
-		return reticleGui
-	end
+	if reticleGui and reticleGui.Parent then return reticleGui end
 	local pg = localPlayer and localPlayer:FindFirstChildOfClass("PlayerGui")
 	if not pg then return nil end
 	local bb = Instance.new("BillboardGui")
@@ -59,34 +77,41 @@ local function ensureLockReticle()
 	bb.MaxDistance = GamepadComfortConfig.LOCK_ON_RANGE + 20
 	bb.Enabled = false
 	bb.Parent = pg
+	styleAttach(bb)
 
 	local plate = Instance.new("Frame")
 	plate.Size = UDim2.fromScale(1, 1)
-	plate.BackgroundColor3 = Color3.fromRGB(16, 18, 28)
 	plate.BackgroundTransparency = 0.25
 	plate.BorderSizePixel = 0
 	plate.Parent = bb
+	if TarosStyleSheet then
+		styleTag(plate, "TarosPanel")
+	else
+		plate.BackgroundColor3 = Color3.fromRGB(16, 18, 28)
+	end
 	makeCorner(plate, 6)
 	makeMatteBorder(plate, Color3.fromRGB(214, 178, 72), 1.6)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.GothamBlack
 	lbl.TextSize = 10
-	lbl.TextColor3 = Color3.fromRGB(214, 186, 98)
 	lbl.TextStrokeTransparency = 1
 	lbl.Text = "LOCKED"
 	lbl.Parent = plate
+	if TarosStyleSheet then
+		styleTag(lbl, "TarosTitle")
+	else
+		lbl.Font = Enum.Font.GothamBlack
+		lbl.TextColor3 = Color3.fromRGB(214, 186, 98)
+	end
 
 	reticleGui = bb
 	return bb
 end
 
 local function ensureGrappleMarker()
-	if grappleMarkerPart and grappleMarkerPart.Parent and grappleMarkerGui then
-		return grappleMarkerPart, grappleMarkerGui
-	end
+	if grappleMarkerPart and grappleMarkerPart.Parent and grappleMarkerGui then return grappleMarkerPart, grappleMarkerGui end
 	local p = Instance.new("Part")
 	p.Name = "GrappleSmartMarkerAnchor"
 	p.Size = Vector3.new(0.4, 0.4, 0.4)
@@ -104,13 +129,18 @@ local function ensureGrappleMarker()
 	bb.Enabled = false
 	bb.Adornee = p
 	bb.Parent = p
+	styleAttach(bb)
 
 	local plate = Instance.new("Frame")
 	plate.Size = UDim2.fromScale(1, 1)
-	plate.BackgroundColor3 = Color3.fromRGB(16, 18, 28)
 	plate.BackgroundTransparency = 0.18
 	plate.BorderSizePixel = 0
 	plate.Parent = bb
+	if TarosStyleSheet then
+		styleTag(plate, "TarosPanel")
+	else
+		plate.BackgroundColor3 = Color3.fromRGB(16, 18, 28)
+	end
 	makeCorner(plate, 6)
 	makeMatteBorder(plate, Color3.fromRGB(214, 178, 72), 1.4)
 
@@ -118,12 +148,16 @@ local function ensureGrappleMarker()
 	lbl.Name = "MarkerText"
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.GothamBlack
 	lbl.TextSize = 10
-	lbl.TextColor3 = Color3.fromRGB(214, 192, 108)
 	lbl.TextStrokeTransparency = 1
 	lbl.Text = "[RT / R2 • GRAPPLE]"
 	lbl.Parent = plate
+	if TarosStyleSheet then
+		styleTag(lbl, "TarosTitle")
+	else
+		lbl.Font = Enum.Font.GothamBlack
+		lbl.TextColor3 = Color3.fromRGB(214, 192, 108)
+	end
 
 	grappleMarkerPart = p
 	grappleMarkerGui = bb
@@ -135,41 +169,25 @@ function GamepadSmartAssist.setAssistMode(mode: any)
 	if assistMode ~= "Assisted" then
 		activeGrappleTargetPos = nil
 		activeGrappleTargetUserId = nil
-		if grappleMarkerGui then
-			grappleMarkerGui.Enabled = false
-		end
+		if grappleMarkerGui then grappleMarkerGui.Enabled = false end
 	end
 end
 
-function GamepadSmartAssist.getAssistMode(): GamepadComfortConfig.ControllerAssistMode
-	return assistMode
-end
+function GamepadSmartAssist.getAssistMode(): GamepadComfortConfig.ControllerAssistMode return assistMode end
 
-function GamepadSmartAssist.isAssistActive(): boolean
-	return assistMode == "Assisted" and TarosInputRegistry.isGamepadPreferred()
-end
+function GamepadSmartAssist.isAssistActive(): boolean return assistMode == "Assisted" and TarosInputRegistry.isGamepadPreferred() end
 
-function GamepadSmartAssist.setGrappleController(grappleRef: any)
-	activeGrappleRef = grappleRef
-end
+function GamepadSmartAssist.setGrappleController(grappleRef: any) activeGrappleRef = grappleRef end
 
 local function isAliveHostileModel(model: Model): (boolean, BasePart?)
 	local myChar = localPlayer and localPlayer.Character
-	if model == myChar then
-		return false, nil
-	end
+	if model == myChar then return false, nil end
 	local hum = model:FindFirstChildOfClass("Humanoid")
-	if not hum or hum.Health <= 0 then
-		return false, nil
-	end
+	if not hum or hum.Health <= 0 then return false, nil end
 	local hrp = (model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart) :: BasePart?
-	if not hrp or not hrp:IsA("BasePart") then
-		return false, nil
-	end
+	if not hrp or not hrp:IsA("BasePart") then return false, nil end
 	local plr = Players:GetPlayerFromCharacter(model)
-	if plr and plr == localPlayer then
-		return false, nil
-	end
+	if plr and plr == localPlayer then return false, nil end
 	return true, hrp
 end
 
@@ -177,9 +195,7 @@ local function collectHostileCandidates(maxRange: number): { { model: Model, par
 	local out: { { model: Model, part: BasePart, dist: number, angleDeg: number } } = {}
 	local myChar = localPlayer and localPlayer.Character
 	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not myHrp then
-		return out
-	end
+	if not myHrp then return out end
 	local cam = Workspace.CurrentCamera
 	local camLook = if cam then cam.CFrame.LookVector else myHrp.CFrame.LookVector
 	local flatLook = Vector3.new(camLook.X, 0, camLook.Z)
@@ -198,9 +214,7 @@ local function collectHostileCandidates(maxRange: number): { { model: Model, par
 		if dist > maxRange or dist < 0.1 then return end
 		local flatOff = Vector3.new(offset.X, 0, offset.Z)
 		local angleDeg = 0
-		if flatOff.Magnitude > 1e-4 then
-			angleDeg = math.deg(math.acos(math.clamp(flatLook:Dot(flatOff.Unit), -1, 1)))
-		end
+		if flatOff.Magnitude > 1e-4 then angleDeg = math.deg(math.acos(math.clamp(flatLook:Dot(flatOff.Unit), -1, 1))) end
 		table.insert(out, { model = m, part = part, dist = dist, angleDeg = angleDeg })
 	end
 
@@ -211,15 +225,11 @@ local function collectHostileCandidates(maxRange: number): { { model: Model, par
 		end
 	end
 	for _, p in ipairs(Players:GetPlayers()) do
-		if p ~= localPlayer and p.Character then
-			considerModel(p.Character)
-		end
+		if p ~= localPlayer and p.Character then considerModel(p.Character) end
 	end
 
 	table.sort(out, function(a, b)
-		if math.abs(a.angleDeg - b.angleDeg) > 12 then
-			return a.angleDeg < b.angleDeg
-		end
+		if math.abs(a.angleDeg - b.angleDeg) > 12 then return a.angleDeg < b.angleDeg end
 		return a.dist < b.dist
 	end)
 	return out
@@ -228,6 +238,7 @@ end
 function GamepadSmartAssist.clearLockOn()
 	lockedModel = nil
 	lockedPart = nil
+	lockedLastPos = nil
 	if reticleGui then
 		reticleGui.Enabled = false
 		reticleGui.Adornee = nil
@@ -239,13 +250,23 @@ function GamepadSmartAssist.getLockedTarget(): (Model?, BasePart?)
 		GamepadSmartAssist.clearLockOn()
 		return nil, nil
 	end
-	local alive = isAliveHostileModel(lockedModel)
-	local myChar = localPlayer and localPlayer.Character
-	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not alive or not myHrp or (lockedPart.Position - myHrp.Position).Magnitude > GamepadComfortConfig.LOCK_ON_RANGE then
+	if lockedModel:GetAttribute("IsDecoy") == true or lockedModel:GetAttribute("MistDecoy") == true then
 		GamepadSmartAssist.clearLockOn()
 		return nil, nil
 	end
+	local alive = isAliveHostileModel(lockedModel)
+	local myChar = localPlayer and localPlayer.Character
+	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local curPos = lockedPart.Position
+	if lockedLastPos and (curPos - lockedLastPos).Magnitude > TELEPORT_BREAK_STUDS then
+		GamepadSmartAssist.clearLockOn()
+		return nil, nil
+	end
+	if not alive or not myHrp or (curPos - myHrp.Position).Magnitude > GamepadComfortConfig.LOCK_ON_RANGE then
+		GamepadSmartAssist.clearLockOn()
+		return nil, nil
+	end
+	lockedLastPos = curPos
 	return lockedModel, lockedPart
 end
 
@@ -256,11 +277,10 @@ function GamepadSmartAssist.toggleLockOn(): boolean
 		return false
 	end
 	local cands = collectHostileCandidates(GamepadComfortConfig.LOCK_ON_RANGE)
-	if #cands == 0 then
-		return false
-	end
+	if #cands == 0 then return false end
 	lockedModel = cands[1].model
 	lockedPart = cands[1].part
+	lockedLastPos = cands[1].part.Position
 	local bb = ensureLockReticle()
 	if bb then
 		bb.Adornee = lockedPart
@@ -270,23 +290,15 @@ function GamepadSmartAssist.toggleLockOn(): boolean
 end
 
 function GamepadSmartAssist.swapLockTarget(dirSign: number): boolean
-	if not lockedModel then
-		return false
-	end
+	if not lockedModel then return false end
 	local now = os.clock()
-	if (now - lastLockSwapAt) < GamepadComfortConfig.LOCK_SWAP_COOLDOWN_SEC then
-		return false
-	end
+	if (now - lastLockSwapAt) < GamepadComfortConfig.LOCK_SWAP_COOLDOWN_SEC then return false end
 	local myChar = localPlayer and localPlayer.Character
 	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local cam = Workspace.CurrentCamera
-	if not myHrp or not cam then
-		return false
-	end
+	if not myHrp or not cam then return false end
 	local cands = collectHostileCandidates(GamepadComfortConfig.LOCK_ON_RANGE)
-	if #cands <= 1 then
-		return false
-	end
+	if #cands <= 1 then return false end
 	local right = cam.CFrame.RightVector
 	local bestCand: { model: Model, part: BasePart, dist: number, angleDeg: number }? = nil
 	local bestScore = math.huge
@@ -308,6 +320,7 @@ function GamepadSmartAssist.swapLockTarget(dirSign: number): boolean
 		lastLockSwapAt = now
 		lockedModel = bestCand.model
 		lockedPart = bestCand.part
+		lockedLastPos = bestCand.part.Position
 		local bb = ensureLockReticle()
 		if bb then
 			bb.Adornee = lockedPart
@@ -320,14 +333,10 @@ end
 
 -- Smart Melee Facing (<= 28 studs, 55-deg forward camera cone)
 function GamepadSmartAssist.orientMeleeIfAssisted(char: Model?): boolean
-	if not GamepadSmartAssist.isAssistActive() then
-		return false
-	end
+	if not GamepadSmartAssist.isAssistActive() then return false end
 	local c = char or (localPlayer and localPlayer.Character)
 	local hrp = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not hrp then
-		return false
-	end
+	if not hrp then return false end
 	local _, lPart = GamepadSmartAssist.getLockedTarget()
 	if lPart and (lPart.Position - hrp.Position).Magnitude <= GamepadComfortConfig.MELEE_ASSIST_RANGE then
 		local tgt = Vector3.new(lPart.Position.X, hrp.Position.Y, lPart.Position.Z)
@@ -355,9 +364,7 @@ function GamepadSmartAssist.getAssistedAimPos(maxRange: number): Vector3
 	local myChar = localPlayer and localPlayer.Character
 	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not cam then
-		if myHrp then
-			return myHrp.Position + myHrp.CFrame.LookVector * maxRange
-		end
+		if myHrp then return myHrp.Position + myHrp.CFrame.LookVector * maxRange end
 		return Vector3.new(0, 0, -maxRange)
 	end
 	local origin = cam.CFrame.Position
@@ -374,9 +381,7 @@ function GamepadSmartAssist.getAssistedAimPos(maxRange: number): Vector3
 			if toTarget.Magnitude > 0.5 and toTarget.Magnitude <= maxRange then
 				local dir = toTarget.Unit
 				local deg = math.deg(math.acos(math.clamp(look:Dot(dir), -1, 1)))
-				if deg <= GamepadComfortConfig.LOCK_MAGNETISM_DEG + 12 then
-					return lPart.Position
-				end
+				if deg <= GamepadComfortConfig.LOCK_MAGNETISM_DEG + 12 then return lPart.Position end
 			end
 		end
 		local cands = collectHostileCandidates(math.min(maxRange, GamepadComfortConfig.AIM_SLOWDOWN_RANGE))
@@ -384,9 +389,7 @@ function GamepadSmartAssist.getAssistedAimPos(maxRange: number): Vector3
 			local toTarget = cand.part.Position - origin
 			if toTarget.Magnitude > 0.5 then
 				local deg = math.deg(math.acos(math.clamp(look:Dot(toTarget.Unit), -1, 1)))
-				if deg <= GamepadComfortConfig.LOCK_MAGNETISM_DEG then
-					return cand.part.Position
-				end
+				if deg <= GamepadComfortConfig.LOCK_MAGNETISM_DEG then return cand.part.Position end
 			end
 		end
 	end
@@ -394,13 +397,9 @@ function GamepadSmartAssist.getAssistedAimPos(maxRange: number): Vector3
 end
 
 function GamepadSmartAssist.isReticleOverHostile(): boolean
-	if not GamepadSmartAssist.isAssistActive() then
-		return false
-	end
+	if not GamepadSmartAssist.isAssistActive() then return false end
 	local cam = Workspace.CurrentCamera
-	if not cam then
-		return false
-	end
+	if not cam then return false end
 	local origin = cam.CFrame.Position
 	local look = cam.CFrame.LookVector
 	if look.Magnitude < 1e-4 then return false end
@@ -410,47 +409,33 @@ function GamepadSmartAssist.isReticleOverHostile(): boolean
 		local toTarget = cand.part.Position - origin
 		if toTarget.Magnitude > 0.5 then
 			local deg = math.deg(math.acos(math.clamp(look:Dot(toTarget.Unit), -1, 1)))
-			if deg <= 6.5 then
-				return true
-			end
+			if deg <= 6.5 then return true end
 		end
 	end
 	return false
 end
 
 function GamepadSmartAssist.getStickSensitivityMult(): number
-	if GamepadSmartAssist.isReticleOverHostile() then
-		return GamepadComfortConfig.AIM_SLOWDOWN_MULT
-	end
+	if GamepadSmartAssist.isReticleOverHostile() then return GamepadComfortConfig.AIM_SLOWDOWN_MULT end
 	return 1.0
 end
 
-function GamepadSmartAssist.getHighlightedGrappleTarget(): (Vector3?, number?)
-	return activeGrappleTargetPos, activeGrappleTargetUserId
-end
+function GamepadSmartAssist.getHighlightedGrappleTarget(): (Vector3?, number?) return activeGrappleTargetPos, activeGrappleTargetUserId end
 
 function GamepadSmartAssist.updateGrappleMarker(): (Vector3?, number?)
 	local myChar = localPlayer and localPlayer.Character
 	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local active = GamepadSmartAssist.isAssistActive()
-		and myHrp ~= nil
-		and activeGrappleRef ~= nil
-		and typeof(activeGrappleRef.isEquipped) == "function"
-		and activeGrappleRef.isEquipped()
+	local active = GamepadSmartAssist.isAssistActive() and myHrp ~= nil and activeGrappleRef ~= nil and typeof(activeGrappleRef.isEquipped) == "function" and activeGrappleRef.isEquipped()
 	if not active or not myHrp then
 		activeGrappleTargetPos = nil
 		activeGrappleTargetUserId = nil
-		if grappleMarkerGui then
-			grappleMarkerGui.Enabled = false
-		end
+		if grappleMarkerGui then grappleMarkerGui.Enabled = false end
 		return nil, nil
 	end
 
 	local activeHerb = localPlayer:GetAttribute("ActiveHerbId")
 	local hasHerb = typeof(activeHerb) == "string" and activeHerb ~= ""
-	local fallingToWater = hasHerb
-		and myHrp.Position.Y <= GamepadComfortConfig.SEAWATER_RESCUE_Y_THRESHOLD
-		and myHrp.AssemblyLinearVelocity.Y < -4
+	local fallingToWater = hasHerb and myHrp.Position.Y <= GamepadComfortConfig.SEAWATER_RESCUE_Y_THRESHOLD and myHrp.AssemblyLinearVelocity.Y < -4
 
 	local tgtPos: Vector3? = nil
 	local tgtUid: number? = nil
@@ -489,21 +474,15 @@ function GamepadSmartAssist.updateCameraFrame(_dt: number)
 end
 
 function GamepadSmartAssist.init()
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 	local sig = RunService.PreRender or RunService.RenderStepped
-	if sig then
-		renderConn = sig:Connect(GamepadSmartAssist.updateCameraFrame)
-	end
+	if sig then renderConn = sig:Connect(GamepadSmartAssist.updateCameraFrame) end
 end
 
 function GamepadSmartAssist.destroy()
 	if renderConn then
-		pcall(function()
-			renderConn:Disconnect()
-		end)
+		pcall(function() renderConn:Disconnect() end)
 		renderConn = nil
 	end
 	GamepadSmartAssist.clearLockOn()

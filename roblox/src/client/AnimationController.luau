@@ -51,9 +51,30 @@ local poseRegistryLoaded = false
 local clipProvider: any = nil
 local registeredClipIds: { [string]: string } = {}
 local charStates: { [Model]: CharTrackState } = {}
+local animatorTrackCache: { [Animator]: { [string]: AnimationTrack } } = {}
 local activeMode: ActiveMode = "Motor6DFallback"
 
 local poseStepConn: RBXScriptConnection? = nil
+
+-- Sakurai Asymmetrical Tiered Hit-Stop windows (seconds)
+export type HitStopTier = "flurry" | "finisher" | "parry" | "heavy"
+local HIT_STOP_TIERS: { [HitStopTier]: { minSec: number, maxSec: number, defaultSec: number, targetVibStuds: number } } = {
+	flurry = { minSec = 0.0, maxSec = 0.016, defaultSec = 0.012, targetVibStuds = 0.0 },
+	finisher = { minSec = 0.045, maxSec = 0.065, defaultSec = 0.055, targetVibStuds = 0.15 },
+	parry = { minSec = 0.045, maxSec = 0.065, defaultSec = 0.060, targetVibStuds = 0.18 },
+	heavy = { minSec = 0.085, maxSec = 0.110, defaultSec = 0.095, targetVibStuds = 0.22 },
+}
+AnimationController.HIT_STOP_TIERS = HIT_STOP_TIERS
+
+type VibrationEntry = {
+	hrp: BasePart,
+	baseCF: CFrame,
+	amp: number,
+	endsAt: number,
+	token: number,
+}
+local activeVibrations: { [Model]: VibrationEntry } = {}
+local vibrationSeq = 0
 
 -- Spring-damped directional camera impulse state
 local impulsePos = Vector3.zero
@@ -64,66 +85,46 @@ local SPRING_STIFFNESS = 190
 local SPRING_DAMPING = 18
 
 local function resolveRegistry(): any
-	if animRegistry ~= nil then
-		return animRegistry
-	end
+	if animRegistry ~= nil then return animRegistry end
 	pcall(function()
 		local shared = ReplicatedStorage:FindFirstChild("Shared")
 		local mod = shared and shared:FindFirstChild("AnimationRegistry")
-		if mod then
-			animRegistry = require(mod)
-		end
+		if mod then animRegistry = require(mod) end
 	end)
 	return animRegistry
 end
 
 local function resolvePoseSolver(): any
-	if poseSolver == nil then
-		pcall(function()
-			local shared = ReplicatedStorage:FindFirstChild("Shared")
-			local mod = shared and shared:FindFirstChild("HeadlessPoseSolver")
-			if mod then
-				poseSolver = require(mod)
-			end
-		end)
-	end
+	if poseSolver == nil then pcall(function()
+		local shared = ReplicatedStorage:FindFirstChild("Shared")
+		local mod = shared and shared:FindFirstChild("HeadlessPoseSolver")
+		if mod then poseSolver = require(mod) end
+	end) end
 	if poseSolver and not poseRegistryLoaded then
 		local reg = resolveRegistry()
 		if reg and type(poseSolver.loadRegistry) == "function" then
 			local loaded = poseSolver.loadRegistry(reg)
-			if loaded > 0 then
-				poseRegistryLoaded = true
-			end
+			if loaded > 0 then poseRegistryLoaded = true end
 		end
 	end
 	return poseSolver
 end
 
 local function resolveClipProvider(): any
-	if clipProvider ~= nil then
-		return clipProvider
-	end
-	local ok, svc = pcall(function()
-		return game:GetService("AnimationClipProvider")
-	end)
-	if ok and svc then
-		clipProvider = svc
-	end
+	if clipProvider ~= nil then return clipProvider end
+	local ok, svc = pcall(function() return game:GetService("AnimationClipProvider") end)
+	if ok and svc then clipProvider = svc end
 	return clipProvider
 end
 
 local function indexCharacterMotors(character: Model, state: CharTrackState)
-	if state.motorsIndexed then
-		return
-	end
+	if state.motorsIndexed then return end
 	state.motorsIndexed = true
 	pcall(function()
 		for _, desc in ipairs(character:GetDescendants()) do
 			if desc:IsA("Motor6D") then
 				state.motors[desc.Name] = desc
-				if desc.Part1 and desc.Part1.Name ~= "" and not state.motors[desc.Part1.Name] then
-					state.motors[desc.Part1.Name] = desc
-				end
+				if desc.Part1 and desc.Part1.Name ~= "" and not state.motors[desc.Part1.Name] then state.motors[desc.Part1.Name] = desc end
 			end
 		end
 	end)
@@ -149,33 +150,23 @@ end
 
 local function ensureAnimator(character: Model): Animator?
 	local hum = character:FindFirstChildOfClass("Humanoid")
-	if not hum then
-		return nil
-	end
+	if not hum then return nil end
 	local anim = hum:FindFirstChildOfClass("Animator")
-	if anim then
-		return anim
-	end
+	if anim then return anim end
 	local ok, created = pcall(function()
 		local a = Instance.new("Animator")
 		a.Parent = hum
 		return a
 	end)
-	if ok and created then
-		return created
-	end
+	if ok and created then return created end
 	return nil
 end
 
 local function disconnectMarkers(state: CharTrackState, clipId: string)
 	local list = state.markerConns[clipId]
-	if not list then
-		return
-	end
+	if not list then return end
 	for _, conn in ipairs(list) do
-		pcall(function()
-			conn:Disconnect()
-		end)
+		pcall(function() conn:Disconnect() end)
 	end
 	state.markerConns[clipId] = nil
 end
@@ -183,12 +174,8 @@ end
 local function applySolvedPoseToMotors(character: Model, state: CharTrackState)
 	local solver = poseSolver
 	local rig = state.poseRig
-	if not solver or not rig then
-		return
-	end
-	if not state.motorsIndexed then
-		indexCharacterMotors(character, state)
-	end
+	if not solver or not rig then return end
+	if not state.motorsIndexed then indexCharacterMotors(character, state) end
 	local jointNames = rig.jointNames
 	local jointCount = rig.jointCount
 	local localPx = rig.localPx
@@ -205,28 +192,33 @@ local function applySolvedPoseToMotors(character: Model, state: CharTrackState)
 		if motor and motor.Parent then
 			local px, py, pz = localPx[j], localPy[j], localPz[j]
 			local qx, qy, qz, qw = localQx[j], localQy[j], localQz[j], localQw[j]
-			pcall(function()
-				motor.Transform = CFrame.new(px, py, pz, qx, qy, qz, qw)
-			end)
+			pcall(function() motor.Transform = CFrame.new(px, py, pz, qx, qy, qz, qw) end)
 		end
 	end
 end
 
 local function resetMotorsToIdentity(state: CharTrackState)
 	for _, motor in pairs(state.motors) do
-		if motor and motor.Parent then
-			pcall(function()
-				motor.Transform = CFrame.identity
-			end)
+		if motor and motor.Parent then pcall(function() motor.Transform = CFrame.identity end) end
+	end
+end
+
+local function stepTargetVibrations(now: number)
+	for model, vib in pairs(activeVibrations) do
+		if not model or not model.Parent or not vib.hrp or not vib.hrp.Parent or now >= vib.endsAt then
+			if vib.hrp and vib.hrp.Parent then pcall(function() vib.hrp.CFrame = vib.baseCF end) end
+			activeVibrations[model] = nil
+		else
+			local jitter = if math.floor(now * 90) % 2 == 0 then vib.amp else -vib.amp
+			pcall(function() vib.hrp.CFrame = vib.baseCF * CFrame.new(jitter, 0, jitter * 0.35) end)
 		end
 	end
 end
 
 local function stepAllPoseRigs(dt: number)
+	stepTargetVibrations(os.clock())
 	local solver = poseSolver
-	if not solver then
-		return
-	end
+	if not solver then return end
 	local safeDt = math.clamp(tonumber(dt) or 0.016, 0, 0.25)
 	for character, state in pairs(charStates) do
 		if not character or not character.Parent then
@@ -236,16 +228,12 @@ local function stepAllPoseRigs(dt: number)
 			local stepped = solver.stepRig(state.poseRig, safeDt)
 			local inHitStop = solver.getHitStopRemaining(state.poseRig) > 0
 			if wasInHitStop and stepped == 0 and not inHitStop then
-				-- Exact-frame hit-stop expiration (safeDt == hitStopRemaining):
-				-- re-evaluate at dt = 0 so active pose clips resume cleanly without resetting Motor6Ds mid-swing.
 				stepped = solver.stepRig(state.poseRig, 0)
 				inHitStop = solver.getHitStopRemaining(state.poseRig) > 0
 			end
 			applySolvedPoseToMotors(character, state)
 			if stepped == 0 and not inHitStop then
-				local liveTracks = if type(solver.getActiveTrackCount) == "function"
-					then solver.getActiveTrackCount(state.poseRig)
-					else 0
+				local liveTracks = if type(solver.getActiveTrackCount) == "function" then solver.getActiveTrackCount(state.poseRig) else 0
 				if liveTracks == 0 then
 					table.clear(state.activePoseClips)
 					resetMotorsToIdentity(state)
@@ -256,43 +244,29 @@ local function stepAllPoseRigs(dt: number)
 end
 
 local function ensurePoseStepperBound()
-	if poseStepConn then
-		return
-	end
+	if poseStepConn then return end
 	pcall(function()
-		local sig = RunService.Stepped or RunService.Heartbeat
-		if sig then
-			poseStepConn = sig:Connect(function(_elapsed: number, dt: number?)
-				-- Stepped passes (time, deltaTime); Heartbeat passes (deltaTime)
-				local stepDt = if typeof(dt) == "number" then dt else _elapsed
-				stepAllPoseRigs(stepDt)
-			end)
-		end
+		local sig = RunService.Heartbeat or RunService.PreRender
+		if sig then poseStepConn = sig:Connect(function(dt: number) stepAllPoseRigs(dt) end) end
 	end)
 end
 
 -- Resolves Layer 1 artist override asset ID or optional Layer 2 KeyframeSequence via AnimationClipProvider
 local function resolveLayerAssetId(clipId: string, allowKeyframeSequence: boolean?): (string?, ActiveMode)
 	local reg = resolveRegistry()
-	if not reg then
-		return nil, "Motor6DFallback"
-	end
+	if not reg then return nil, "Motor6DFallback" end
 
 	-- Layer 1: Artist override ID
 	local overrides = reg.ASSET_ID_OVERRIDES
 	if type(overrides) == "table" then
 		local overrideId = overrides[clipId]
-		if type(overrideId) == "string" and overrideId ~= "" and string.find(overrideId, "rbxassetid://", 1, true) == 1 then
-			return overrideId, "Override"
-		end
+		if type(overrideId) == "string" and overrideId ~= "" and string.find(overrideId, "rbxassetid://", 1, true) == 1 then return overrideId, "Override" end
 	end
 
 	-- Optional legacy KeyframeSequence registration (disabled by default in favor of HeadlessPoseSolver)
 	if allowKeyframeSequence then
 		local cached = registeredClipIds[clipId]
-		if cached and cached ~= "" then
-			return cached, "ProceduralClip"
-		end
+		if cached and cached ~= "" then return cached, "ProceduralClip" end
 		local cp = resolveClipProvider()
 		if cp and type(reg.buildKeyframeSequence) == "function" then
 			local seq = reg.buildKeyframeSequence(clipId)
@@ -305,9 +279,7 @@ local function resolveLayerAssetId(clipId: string, allowKeyframeSequence: boolea
 					registeredClipIds[clipId] = contentId
 					return contentId, "ProceduralClip"
 				end
-				pcall(function()
-					seq:Destroy()
-				end)
+				pcall(function() seq:Destroy() end)
 			end
 		end
 	end
@@ -318,47 +290,31 @@ end
 
 local function bindTrackMarkers(state: CharTrackState, clipId: string, track: AnimationTrack, onMarker: MarkerCallback?)
 	disconnectMarkers(state, clipId)
-	if not onMarker then
-		return
-	end
+	if not onMarker then return end
 	local conns: { RBXScriptConnection } = {}
 	local markerNames = { "HitFrame", "ParryWindow", "Footstep", "GuardBreak" }
 	for _, mName in ipairs(markerNames) do
 		local ok, conn = pcall(function()
 			local trackAny: any = track
-			return trackAny:GetMarkerReachedSignal(mName):Connect(function(val: any)
-				onMarker(mName, if type(val) == "string" then val else tostring(val or ""))
-			end)
+			return trackAny:GetMarkerReachedSignal(mName):Connect(function(val: any) onMarker(mName, if type(val) == "string" then val else tostring(val or "")) end)
 		end)
-		if ok and conn then
-			table.insert(conns, conn)
-		end
+		if ok and conn then table.insert(conns, conn) end
 	end
 	state.markerConns[clipId] = conns
 end
 
 local function playWithPoseSolver(character: Model, clipId: string, clipDef: any, opts: PlayOptions?): boolean
 	local solver = resolvePoseSolver()
-	if not solver then
-		return false
-	end
-	if not solver.getClip(clipId) and clipDef then
-		solver.loadClip(clipDef)
-	end
+	if not solver then return false end
+	if not solver.getClip(clipId) and clipDef then solver.loadClip(clipDef) end
 
 	local state = getOrCreateState(character)
-	if not state.poseRig then
-		state.poseRig = solver.createRig()
-	end
+	if not state.poseRig then state.poseRig = solver.createRig() end
 	indexCharacterMotors(character, state)
 	ensurePoseStepperBound()
 
 	local userCb = opts and opts.onMarker
-	local wrappedCb = if userCb
-		then function(_cId: string, markerName: string, value: string, _markerTime: number)
-			pcall(userCb, markerName, value)
-		end
-		else nil
+	local wrappedCb = if userCb then function(_cId: string, markerName: string, value: string, _markerTime: number) pcall(userCb, markerName, value) end else nil
 
 	local played = solver.playTrack(state.poseRig, clipId, {
 		speed = if opts and opts.speed ~= nil then math.max(0.05, opts.speed) else 1.0,
@@ -372,9 +328,7 @@ local function playWithPoseSolver(character: Model, clipId: string, clipDef: any
 		onMarker = wrappedCb,
 		restart = true,
 	})
-	if not played then
-		return false
-	end
+	if not played then return false end
 
 	state.activePoseClips[clipId] = true
 	-- Evaluate frame 0 immediately so zero-time markers and initial pose take effect with zero latency
@@ -390,9 +344,7 @@ local function playWithPoseSolver(character: Model, clipId: string, clipDef: any
 end
 
 local function ensureImpulseBound()
-	if impulseBound then
-		return
-	end
+	if impulseBound then return end
 	impulseBound = true
 	pcall(function()
 		RunService:BindToRenderStep(IMPULSE_STEP_NAME, Enum.RenderPriority.Camera.Value + 2, function(dt: number)
@@ -407,17 +359,13 @@ local function ensureImpulseBound()
 			impulseVel = impulseVel + acc * safeDt
 			impulsePos = impulsePos + impulseVel * safeDt
 			local cam = Workspace.CurrentCamera
-			if cam then
-				cam.CFrame = cam.CFrame * CFrame.new(impulsePos)
-			end
+			if cam then cam.CFrame = cam.CFrame * CFrame.new(impulsePos) end
 		end)
 	end)
 end
 
 function AnimationController.init()
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 	resolveRegistry()
 	resolvePoseSolver()
@@ -426,9 +374,7 @@ function AnimationController.init()
 	ensureImpulseBound()
 end
 
-function AnimationController.getActiveMode(): ActiveMode
-	return activeMode
-end
+function AnimationController.getActiveMode(): ActiveMode return activeMode end
 
 function AnimationController.getPoseRig(character: Model): any?
 	local state = charStates[character]
@@ -445,19 +391,13 @@ function AnimationController.getLimbOffset(character: Model, limbName: string): 
 	return Vector3.zero
 end
 
-function AnimationController.step(dt: number)
-	stepAllPoseRigs(dt)
-end
+function AnimationController.step(dt: number) stepAllPoseRigs(dt) end
 
 function AnimationController.play(character: Model, clipId: string, opts: PlayOptions?): boolean
-	if not character or typeof(clipId) ~= "string" or clipId == "" then
-		return false
-	end
+	if not character or typeof(clipId) ~= "string" or clipId == "" then return false end
 	local reg = resolveRegistry()
 	local clipDef = if reg and type(reg.getClip) == "function" then reg.getClip(clipId) else nil
-	if not clipDef then
-		return false
-	end
+	if not clipDef then return false end
 
 	-- Layer 1: Artist override IDs (or opt-in KeyframeSequence registration)
 	local allowKs = opts ~= nil and opts.useKeyframeSequence == true
@@ -466,22 +406,26 @@ function AnimationController.play(character: Model, clipId: string, opts: PlayOp
 		local animator = ensureAnimator(character)
 		if animator then
 			local ok, track = pcall(function()
+				local cachedForAnim = animatorTrackCache[animator]
+				if not cachedForAnim then
+					cachedForAnim = {}
+					animatorTrackCache[animator] = cachedForAnim
+				end
+				local existing = cachedForAnim[clipId]
+				if existing then return existing end
 				local animObj = Instance.new("Animation")
 				animObj.Name = "TarosAnim_" .. clipId
 				animObj.AnimationId = assetId
 				local loaded = animator:LoadAnimation(animObj)
 				animObj:Destroy()
+				cachedForAnim[clipId] = loaded
 				return loaded
 			end)
 			if ok and track then
 				local state = getOrCreateState(character)
 				disconnectMarkers(state, clipId)
 				local oldTrack = state.tracks[clipId]
-				if oldTrack then
-					pcall(function()
-						oldTrack:Stop(0.05)
-					end)
-				end
+				if oldTrack then pcall(function() oldTrack:Stop(0.05) end) end
 				pcall(function()
 					if opts and opts.looped ~= nil then
 						track.Looped = opts.looped
@@ -507,21 +451,15 @@ end
 
 function AnimationController.stop(character: Model, clipId: string?): boolean
 	local state = charStates[character]
-	if not state then
-		return false
-	end
+	if not state then return false end
 	local solver = poseSolver
 	if clipId then
 		disconnectMarkers(state, clipId)
 		state.activePoseClips[clipId] = nil
-		if solver and state.poseRig then
-			solver.stopTrack(state.poseRig, clipId, 0.08)
-		end
+		if solver and state.poseRig then solver.stopTrack(state.poseRig, clipId, 0.08) end
 		local track = state.tracks[clipId]
 		if track then
-			pcall(function()
-				track:Stop(0.08)
-			end)
+			pcall(function() track:Stop(0.08) end)
 			state.tracks[clipId] = nil
 		end
 		return true
@@ -529,28 +467,20 @@ function AnimationController.stop(character: Model, clipId: string?): boolean
 
 	for id, track in pairs(state.tracks) do
 		disconnectMarkers(state, id)
-		pcall(function()
-			track:Stop(0.08)
-		end)
+		pcall(function() track:Stop(0.08) end)
 	end
 	table.clear(state.tracks)
 	table.clear(state.activePoseClips)
-	if solver and state.poseRig then
-		solver.stopTrack(state.poseRig, nil, 0)
-	end
+	if solver and state.poseRig then solver.stopTrack(state.poseRig, nil, 0) end
 	resetMotorsToIdentity(state)
 	return true
 end
 
--- 0.0s immediate hit-stop freeze via HeadlessPoseSolver (40-65ms parry/Power-Bomb freezes
--- with zero Roblox Animator 0.05s fade floor); also pauses any active Layer 1 Override tracks.
-function AnimationController.triggerHitStop(durationSec: number)
-	local dur = math.clamp(tonumber(durationSec) or 0.05, 0.04, 0.065)
+local function pauseCharacterForHitStop(character: Model, dur: number, targetVibAmp: number, applyVibration: boolean)
+	local state = charStates[character]
 	local solver = poseSolver
-	for _, state in pairs(charStates) do
-		if solver and state.poseRig then
-			solver.setHitStop(state.poseRig, dur)
-		end
+	if state then
+		if solver and state.poseRig then solver.setHitStop(state.poseRig, dur) end
 		for _, track in pairs(state.tracks) do
 			local origSpeed = 1
 			pcall(function()
@@ -561,12 +491,63 @@ function AnimationController.triggerHitStop(durationSec: number)
 			end)
 			task.delay(dur, function()
 				pcall(function()
-					if track.IsPlaying then
-						track:AdjustSpeed(origSpeed)
-					end
+					if track.IsPlaying then track:AdjustSpeed(origSpeed) end
 				end)
 			end)
 		end
+	end
+	if applyVibration and targetVibAmp > 0.001 then
+		local hrp = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp and hrp:IsA("BasePart") then
+			vibrationSeq += 1
+			local amp = math.clamp(targetVibAmp, 0.15, 0.25)
+			activeVibrations[character] = {
+				hrp = hrp,
+				baseCF = hrp.CFrame,
+				amp = amp,
+				endsAt = os.clock() + dur,
+				token = vibrationSeq,
+			}
+		end
+	end
+end
+
+-- Sakurai Asymmetrical Tiered Hit-Stop:
+--   "flurry"   -> 0-16 ms rapid flurries
+--   "finisher" -> 45-65 ms M1 finishers
+--   "parry"    -> 45-65 ms (0.28s Parry window)
+--   "heavy"    -> 85-110 ms Heavy Clashes / Guard-Breaks / Power Bombs
+-- Pauses attacker + victim ONLY when provided, with 0.15-0.25-stud target-only micro-vibration.
+function AnimationController.triggerTieredHitStop(tier: HitStopTier, attacker: Model?, victim: Model?, durationOverride: number?, targetVibStuds: number?)
+	local cfg = HIT_STOP_TIERS[tier] or HIT_STOP_TIERS.finisher
+	local rawDur = if durationOverride ~= nil then durationOverride else cfg.defaultSec
+	local dur = math.clamp(tonumber(rawDur) or cfg.defaultSec, cfg.minSec, cfg.maxSec)
+	if dur <= 0 then return end
+	local vibAmp = if targetVibStuds ~= nil then targetVibStuds else cfg.targetVibStuds
+	if attacker or victim then
+		if attacker then pauseCharacterForHitStop(attacker, dur, 0, false) end
+		if victim then pauseCharacterForHitStop(victim, dur, vibAmp, vibAmp > 0) end
+		return
+	end
+	for character in pairs(charStates) do
+		pauseCharacterForHitStop(character, dur, 0, false)
+	end
+end
+
+-- 0.0s immediate hit-stop freeze via HeadlessPoseSolver (0-110ms tiered windows with zero
+-- Roblox Animator 0.05s fade floor); pauses attacker+victim only when specified.
+function AnimationController.triggerHitStop(durationSec: number, attacker: Model?, victim: Model?, targetVibStuds: number?)
+	local raw = tonumber(durationSec) or 0.055
+	local dur = math.clamp(raw, 0.0, 0.110)
+	if dur <= 0 then return end
+	local vibAmp = if targetVibStuds ~= nil then targetVibStuds elseif dur >= 0.085 then 0.22 elseif dur >= 0.045 then 0.16 else 0.0
+	if attacker or victim then
+		if attacker then pauseCharacterForHitStop(attacker, dur, 0, false) end
+		if victim then pauseCharacterForHitStop(victim, dur, vibAmp, vibAmp > 0) end
+		return
+	end
+	for character in pairs(charStates) do
+		pauseCharacterForHitStop(character, dur, 0, false)
 	end
 end
 
@@ -577,10 +558,27 @@ function AnimationController.triggerCameraImpulse(direction: Vector3, magnitude:
 	impulseVel = impulseVel + dir * (mag * 18)
 end
 
-function AnimationController.clearCharacter(character: Model)
-	if not character then
-		return
+function AnimationController.getCachedTrackCount(character: Model): number
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	local anim = hum and hum:FindFirstChildOfClass("Animator")
+	if not anim then return 0 end
+	local cached = animatorTrackCache[anim]
+	if not cached then return 0 end
+	local n = 0
+	for _ in pairs(cached) do
+		n += 1
 	end
+	return n
+end
+
+function AnimationController.clearCharacter(character: Model)
+	if not character then return end
+	local vib = activeVibrations[character]
+	if vib and vib.hrp and vib.hrp.Parent then pcall(function() vib.hrp.CFrame = vib.baseCF end) end
+	activeVibrations[character] = nil
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	local anim = hum and hum:FindFirstChildOfClass("Animator")
+	if anim then animatorTrackCache[anim] = nil end
 	AnimationController.stop(character, nil)
 	charStates[character] = nil
 end
@@ -590,15 +588,11 @@ function AnimationController.destroy()
 		AnimationController.clearCharacter(char)
 	end
 	if poseStepConn then
-		pcall(function()
-			poseStepConn:Disconnect()
-		end)
+		pcall(function() poseStepConn:Disconnect() end)
 		poseStepConn = nil
 	end
 	if impulseBound then
-		pcall(function()
-			RunService:UnbindFromRenderStep(IMPULSE_STEP_NAME)
-		end)
+		pcall(function() RunService:UnbindFromRenderStep(IMPULSE_STEP_NAME) end)
 		impulseBound = false
 	end
 	impulsePos = Vector3.zero
@@ -639,9 +633,7 @@ function AnimationController.verifyBeastClipBindings(): BeastClipBindingResult
 		local def = if clipsTable then clipsTable[clipId] else nil
 		if not def and reg and type(reg.getClip) == "function" then
 			local ok, got = pcall(reg.getClip, clipId)
-			if ok then
-				def = got
-			end
+			if ok then def = got end
 		end
 
 		local exists = (def ~= nil)
@@ -686,9 +678,7 @@ function AnimationController.verifyBeastClipBindings(): BeastClipBindingResult
 						fallbackOk = false
 						reason = "missing poses table"
 					end
-					if not fallbackOk then
-						break
-					end
+					if not fallbackOk then break end
 					if type(kf.markers) == "table" then
 						for _, mSpec in ipairs(kf.markers) do
 							if type(mSpec.name) ~= "string" or not ALLOWED_MARKERS[mSpec.name] then
@@ -699,9 +689,7 @@ function AnimationController.verifyBeastClipBindings(): BeastClipBindingResult
 							markerCount += 1
 						end
 					end
-					if not fallbackOk then
-						break
-					end
+					if not fallbackOk then break end
 				end
 			end
 		end

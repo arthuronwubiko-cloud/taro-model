@@ -48,9 +48,19 @@ local LIST: { RaceDef } = {
 		ornamentName = "Brass Epaulette",
 		hex = "#C8A968",
 		color = Color3.fromRGB(200, 169, 104),
-		dmgBonus = 0.05, speedMult = 1.00, swimBonus = 0, extraAirJumps = 0, regenMult = 1.00,
-		lifestealPct = 0, nightSpeedBonus = 0, postureDefBonus = 0, grappleBonus = 0,
-		energyPoolMult = 1.00, cdMult = 1.00, dashBonus = 0, aggroMult = 1.00,
+		dmgBonus = 0.05,
+		speedMult = 1.00,
+		swimBonus = 0,
+		extraAirJumps = 0,
+		regenMult = 1.00,
+		lifestealPct = 0,
+		nightSpeedBonus = 0,
+		postureDefBonus = 0,
+		grappleBonus = 0,
+		energyPoolMult = 1.00,
+		cdMult = 1.00,
+		dashBonus = 0,
+		aggroMult = 1.00,
 	},
 	{
 		id = "tideborn",
@@ -60,9 +70,19 @@ local LIST: { RaceDef } = {
 		ornamentName = "Sea-Glass Crest",
 		hex = "#4BA8D4",
 		color = Color3.fromRGB(75, 168, 212),
-		dmgBonus = 0, speedMult = 1.04, swimBonus = 12, extraAirJumps = 0, regenMult = 1.12,
-		lifestealPct = 0, nightSpeedBonus = 0, postureDefBonus = 0, grappleBonus = 0,
-		energyPoolMult = 1.00, cdMult = 1.00, dashBonus = 0, aggroMult = 1.00,
+		dmgBonus = 0,
+		speedMult = 1.04,
+		swimBonus = 12,
+		extraAirJumps = 0,
+		regenMult = 1.12,
+		lifestealPct = 0,
+		nightSpeedBonus = 0,
+		postureDefBonus = 0,
+		grappleBonus = 0,
+		energyPoolMult = 1.00,
+		cdMult = 1.00,
+		dashBonus = 0,
+		aggroMult = 1.00,
 	},
 	{
 		id = "galekin",
@@ -72,9 +92,19 @@ local LIST: { RaceDef } = {
 		ornamentName = "Wind Ribbon",
 		hex = "#68C894",
 		color = Color3.fromRGB(104, 200, 148),
-		dmgBonus = 0, speedMult = 1.14, swimBonus = 4, extraAirJumps = 1, regenMult = 1.05,
-		lifestealPct = 0, nightSpeedBonus = 0, postureDefBonus = 0, grappleBonus = 0,
-		energyPoolMult = 1.00, cdMult = 1.00, dashBonus = 0.05, aggroMult = 1.00,
+		dmgBonus = 0,
+		speedMult = 1.14,
+		swimBonus = 4,
+		extraAirJumps = 1,
+		regenMult = 1.05,
+		lifestealPct = 0,
+		nightSpeedBonus = 0,
+		postureDefBonus = 0,
+		grappleBonus = 0,
+		energyPoolMult = 1.00,
+		cdMult = 1.00,
+		dashBonus = 0.05,
+		aggroMult = 1.00,
 	},
 	{
 		id = "seraphic",
@@ -84,9 +114,19 @@ local LIST: { RaceDef } = {
 		ornamentName = "Gilded Back-Halo",
 		hex = "#D8B85C",
 		color = Color3.fromRGB(216, 184, 92),
-		dmgBonus = 0, speedMult = 1.05, swimBonus = 2, extraAirJumps = 2, regenMult = 1.25,
-		lifestealPct = 0, nightSpeedBonus = 0, postureDefBonus = 0, grappleBonus = 0,
-		energyPoolMult = 1.00, cdMult = 1.00, dashBonus = 0, aggroMult = 1.00,
+		dmgBonus = 0,
+		speedMult = 1.05,
+		swimBonus = 2,
+		extraAirJumps = 2,
+		regenMult = 1.25,
+		lifestealPct = 0,
+		nightSpeedBonus = 0,
+		postureDefBonus = 0,
+		grappleBonus = 0,
+		energyPoolMult = 1.00,
+		cdMult = 1.00,
+		dashBonus = 0,
+		aggroMult = 1.00,
 	},
 	{
 		id = "sanguine_kin",
@@ -96,9 +136,19 @@ local LIST: { RaceDef } = {
 		ornamentName = "Ruby Clasp",
 		hex = "#B8445A",
 		color = Color3.fromRGB(184, 68, 90),
-		dmgBonus = 0.02, speedMult = 1.02, swimBonus = 0, extraAirJumps = 0, regenMult = 1.08,
-		lifestealPct = 0.04, nightSpeedBonus = 0.08, postureDefBonus = 0, grappleBonus = 0,
-		energyPoolMult = 1.00, cdMult = 1.00, dashBonus = 0, aggroMult = 1.00,
+		dmgBonus = 0.02,
+		speedMult = 1.02,
+		swimBonus = 0,
+		extraAirJumps = 0,
+		regenMult = 1.08,
+		lifestealPct = 0.04,
+		nightSpeedBonus = 0.08,
+		postureDefBonus = 0,
+		grappleBonus = 0,
+		energyPoolMult = 1.00,
+		cdMult = 1.00,
+		dashBonus = 0,
+		aggroMult = 1.00,
 	},
 	{
 		id = "clockwork_automaton",
@@ -108,9 +158,19 @@ local LIST: { RaceDef } = {
 		ornamentName = "Brass Spine-Gear",
 		hex = "#C49A48",
 		color = Color3.fromRGB(196, 154, 72),
-		dmgBonus = 0.02, speedMult = 1.00, swimBonus = 0, extraAirJumps = 0, regenMult = 1.00,
-		lifestealPct = 0, nightSpeedBonus = 0, postureDefBonus = 0.08, grappleBonus = 0.12,
-		energyPoolMult = 1.00, cdMult = 1.00, dashBonus = 0, aggroMult = 1.00,
+		dmgBonus = 0.02,
+		speedMult = 1.00,
+		swimBonus = 0,
+		extraAirJumps = 0,
+		regenMult = 1.00,
+		lifestealPct = 0,
+		nightSpeedBonus = 0,
+		postureDefBonus = 0.08,
+		grappleBonus = 0.12,
+		energyPoolMult = 1.00,
+		cdMult = 1.00,
+		dashBonus = 0,
+		aggroMult = 1.00,
 	},
 	{
 		id = "astral_elf",
@@ -120,9 +180,19 @@ local LIST: { RaceDef } = {
 		ornamentName = "Silver Brow-Circlet",
 		hex = "#8A9CD8",
 		color = Color3.fromRGB(138, 156, 216),
-		dmgBonus = 0, speedMult = 1.03, swimBonus = 0, extraAirJumps = 1, regenMult = 1.08,
-		lifestealPct = 0, nightSpeedBonus = 0, postureDefBonus = 0, grappleBonus = 0,
-		energyPoolMult = 1.12, cdMult = 0.94, dashBonus = 0, aggroMult = 1.00,
+		dmgBonus = 0,
+		speedMult = 1.03,
+		swimBonus = 0,
+		extraAirJumps = 1,
+		regenMult = 1.08,
+		lifestealPct = 0,
+		nightSpeedBonus = 0,
+		postureDefBonus = 0,
+		grappleBonus = 0,
+		energyPoolMult = 1.12,
+		cdMult = 0.94,
+		dashBonus = 0,
+		aggroMult = 1.00,
 	},
 	{
 		id = "umbral_wraith",
@@ -132,9 +202,19 @@ local LIST: { RaceDef } = {
 		ornamentName = "Smoky Wisps",
 		hex = "#7C68A8",
 		color = Color3.fromRGB(124, 104, 168),
-		dmgBonus = 0.02, speedMult = 1.06, swimBonus = 0, extraAirJumps = 0, regenMult = 1.00,
-		lifestealPct = 0, nightSpeedBonus = 0.04, postureDefBonus = 0, grappleBonus = 0,
-		energyPoolMult = 1.00, cdMult = 0.97, dashBonus = 0.15, aggroMult = 0.88,
+		dmgBonus = 0.02,
+		speedMult = 1.06,
+		swimBonus = 0,
+		extraAirJumps = 0,
+		regenMult = 1.00,
+		lifestealPct = 0,
+		nightSpeedBonus = 0.04,
+		postureDefBonus = 0,
+		grappleBonus = 0,
+		energyPoolMult = 1.00,
+		cdMult = 0.97,
+		dashBonus = 0.15,
+		aggroMult = 0.88,
 	},
 }
 
@@ -148,22 +228,16 @@ for _, def in ipairs(LIST) do
 end
 
 function RaceRegistry.get(id: string?): RaceDef
-	if typeof(id) == "string" and RaceRegistry.BY_ID[id] then
-		return RaceRegistry.BY_ID[id]
-	end
+	if typeof(id) == "string" and RaceRegistry.BY_ID[id] then return RaceRegistry.BY_ID[id] end
 	return LIST[1]
 end
 
-function RaceRegistry.isValid(id: string?): boolean
-	return typeof(id) == "string" and RaceRegistry.BY_ID[id] ~= nil
-end
+function RaceRegistry.isValid(id: string?): boolean return typeof(id) == "string" and RaceRegistry.BY_ID[id] ~= nil end
 
 function RaceRegistry.rollEqualOdds(excludeId: string?): RaceDef
 	local pool: { RaceDef } = {}
 	for _, r in ipairs(LIST) do
-		if r.id ~= excludeId or #LIST == 1 then
-			table.insert(pool, r)
-		end
+		if r.id ~= excludeId or #LIST == 1 then table.insert(pool, r) end
 	end
 	return pool[math.random(1, #pool)]
 end
@@ -206,9 +280,7 @@ function RaceRegistry.getHerbAffinityFamily(herbDef: any): string?
 	if not herbDef then return nil end
 	local idLower = string.lower(tostring(herbDef.id or ""))
 	for _, kw in ipairs(HERB_FAMILY_KEYWORDS) do
-		if string.find(idLower, kw.pattern, 1, true) then
-			return kw.family
-		end
+		if string.find(idLower, kw.pattern, 1, true) then return kw.family end
 	end
 	return FAMILY_BY_ELEMENT_HINT[tostring(herbDef.family or "")] or "Trickster"
 end
@@ -216,9 +288,7 @@ end
 RaceRegistry.getFruitAffinityFamily = RaceRegistry.getHerbAffinityFamily
 
 -- Perceptual Oklab color blend clamped strictly inside [0.06, 0.85]
-local function srgbToLin(c: number): number
-	return if c <= 0.04045 then (c / 12.92) else (((c + 0.055) / 1.055) ^ 2.4)
-end
+local function srgbToLin(c: number): number return if c <= 0.04045 then (c / 12.92) else (((c + 0.055) / 1.055) ^ 2.4) end
 
 local function linToSrgb(c: number): number
 	local cl = math.clamp(c, 0, 1)
@@ -230,10 +300,7 @@ local function rgbToOklab(c: Color3): (number, number, number)
 	local l = math.max(0, 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ^ (1 / 3)
 	local m = math.max(0, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ^ (1 / 3)
 	local s = math.max(0, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ^ (1 / 3)
-	return
-		0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-		1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-		0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+	return 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
 end
 
 local function oklabToRgb(L: number, a: number, b: number): Color3
@@ -272,12 +339,7 @@ local function raceHasFamily(def: RaceDef, fam: string?): boolean
 	return false
 end
 
-function RaceRegistry.computeTriTagResonance(
-	raceId: string?,
-	fruitFamily: string?,
-	pathwayFamily: string?,
-	hasDualTag: boolean?
-): TriTagResult
+function RaceRegistry.computeTriTagResonance(raceId: string?, fruitFamily: string?, pathwayFamily: string?, hasDualTag: boolean?): TriTagResult
 	local rDef = RaceRegistry.get(raceId)
 	local matchFruit = raceHasFamily(rDef, fruitFamily)
 	local matchPath = raceHasFamily(rDef, pathwayFamily)
@@ -484,9 +546,7 @@ local ACTIVE_BUFF_SPECS: { [string]: RaceActiveBuffSpec } = {
 }
 
 function RaceRegistry.getActiveBuffSpec(raceId: string?): RaceActiveBuffSpec
-	if typeof(raceId) == "string" and ACTIVE_BUFF_SPECS[raceId] then
-		return ACTIVE_BUFF_SPECS[raceId]
-	end
+	if typeof(raceId) == "string" and ACTIVE_BUFF_SPECS[raceId] then return ACTIVE_BUFF_SPECS[raceId] end
 	return ACTIVE_BUFF_SPECS.mortal_vanguard
 end
 

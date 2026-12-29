@@ -6,17 +6,12 @@
 local TweenService = game:GetService("TweenService")
 
 local ThermalFpsGovernor = require(script.Parent:WaitForChild("ThermalFpsGovernor"))
+local TarosStyleSheet = require(script.Parent:WaitForChild("TarosStyleSheet"))
 
 local UiBurstFx = {}
 
 local MATTE_MAX = 217 / 255
-local function clampMatte(c: Color3): Color3
-	return Color3.new(
-		math.min(c.R, MATTE_MAX),
-		math.min(c.G, MATTE_MAX),
-		math.min(c.B, MATTE_MAX)
-	)
-end
+local function clampMatte(c: Color3): Color3 return Color3.new(math.min(c.R, MATTE_MAX), math.min(c.G, MATTE_MAX), math.min(c.B, MATTE_MAX)) end
 
 local function scaledCount(baseCount: number): number
 	local scale = ThermalFpsGovernor.getVfxScale()
@@ -39,18 +34,14 @@ local function tryEmit2D(parent: GuiObject, color: Color3, count: number, speedP
 		emitter.Parent = parent
 		emitter:Emit(count)
 		task.delay(lifetimeSec + 0.25, function()
-			if emitter and emitter.Parent then
-				emitter:Destroy()
-			end
+			if emitter and emitter.Parent then emitter:Destroy() end
 		end)
 	end)
 	return ok
 end
 
 local function spawnMatteDiamondParticles(parent: GuiObject, color: Color3, count: number, radiusPx: number, durationSec: number)
-	if not parent or not parent.Parent then
-		return
-	end
+	if not parent or not parent.Parent then return end
 	local col = clampMatte(color)
 	local container = Instance.new("Frame")
 	container.Name = "UiBurstFallbackContainer"
@@ -74,7 +65,7 @@ local function spawnMatteDiamondParticles(parent: GuiObject, color: Color3, coun
 		chip.Position = UDim2.fromScale(0.5, 0.5)
 		chip.Size = UDim2.fromOffset(sz, sz)
 		chip.Rotation = 45 + (i * 15)
-		chip.BackgroundColor3 = col
+		TarosStyleSheet.setSemanticFill(chip, col)
 		chip.BackgroundTransparency = 0.08
 		chip.BorderSizePixel = 0
 		chip.Active = false
@@ -82,31 +73,25 @@ local function spawnMatteDiamondParticles(parent: GuiObject, color: Color3, coun
 		chip.Parent = container
 
 		local goalPos = UDim2.new(0.5, math.floor(math.cos(angle) * dist), 0.5, math.floor(math.sin(angle) * dist))
-		pcall(function()
-			TweenService:Create(
-				chip,
-				TweenInfo.new(durationSec, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{
+		pcall(
+			function()
+				TweenService:Create(chip, TweenInfo.new(durationSec, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 					Position = goalPos,
 					BackgroundTransparency = 1,
 					Size = UDim2.fromOffset(2, 2),
 					Rotation = chip.Rotation + 90,
-				}
-			):Play()
-		end)
+				}):Play()
+			end
+		)
 	end
 
 	task.delay(durationSec + 0.08, function()
-		if container and container.Parent then
-			container:Destroy()
-		end
+		if container and container.Parent then container:Destroy() end
 	end)
 end
 
 local function spawnMatteRingPulse(parent: GuiObject, color: Color3, durationSec: number)
-	if not parent or not parent.Parent then
-		return
-	end
+	if not parent or not parent.Parent then return end
 	local col = clampMatte(color)
 	local ring = Instance.new("Frame")
 	ring.Name = "UiBurstRing"
@@ -131,42 +116,28 @@ local function spawnMatteRingPulse(parent: GuiObject, color: Color3, durationSec
 	stroke.Parent = ring
 
 	pcall(function()
-		TweenService:Create(
-			ring,
-			TweenInfo.new(durationSec, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{
-				Size = UDim2.fromScale(1.18, 1.28),
-			}
-		):Play()
-		TweenService:Create(
-			stroke,
-			TweenInfo.new(durationSec, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{
-				Transparency = 1,
-				Thickness = 0.6,
-			}
-		):Play()
+		TweenService:Create(ring, TweenInfo.new(durationSec, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = UDim2.fromScale(1.18, 1.28),
+		}):Play()
+		TweenService:Create(stroke, TweenInfo.new(durationSec, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Transparency = 1,
+			Thickness = 0.6,
+		}):Play()
 	end)
 
 	task.delay(durationSec + 0.06, function()
-		if ring and ring.Parent then
-			ring:Destroy()
-		end
+		if ring and ring.Parent then ring:Destroy() end
 	end)
 end
 
 -- 1. Signature Moment: Power Bomb counter / heavy slash
 function UiBurstFx.playPowerBombSlash(parent: GuiObject?)
-	if not parent or not parent.Parent then
-		return
-	end
+	if not parent or not parent.Parent then return end
 	local crimson = Color3.fromRGB(206, 68, 72)
 	local ivory = Color3.fromRGB(216, 206, 184)
 	local count = scaledCount(10)
 
-	if not tryEmit2D(parent, crimson, count, 140, 0.36) then
-		spawnMatteDiamondParticles(parent, crimson, count, 48, 0.34)
-	end
+	if not tryEmit2D(parent, crimson, count, 140, 0.36) then spawnMatteDiamondParticles(parent, crimson, count, 48, 0.34) end
 
 	local slash = Instance.new("Frame")
 	slash.Name = "PowerBombSlashBar"
@@ -174,53 +145,43 @@ function UiBurstFx.playPowerBombSlash(parent: GuiObject?)
 	slash.Position = UDim2.fromScale(0.15, 0.85)
 	slash.Size = UDim2.fromOffset(10, 4)
 	slash.Rotation = -28
-	slash.BackgroundColor3 = ivory
+	TarosStyleSheet.setSemanticFill(slash, ivory)
 	slash.BackgroundTransparency = 0.05
 	slash.BorderSizePixel = 0
 	slash.Active = false
 	slash.ZIndex = parent.ZIndex + 9
 	slash.Parent = parent
 
-	pcall(function()
-		TweenService:Create(
-			slash,
-			TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-			{
+	pcall(
+		function()
+			TweenService:Create(slash, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
 				Position = UDim2.fromScale(0.55, 0.45),
 				Size = UDim2.fromOffset(116, 3),
 				BackgroundTransparency = 1,
-			}
-		):Play()
-	end)
+			}):Play()
+		end
+	)
 
 	spawnMatteRingPulse(parent, crimson, 0.28)
 	task.delay(0.32, function()
-		if slash and slash.Parent then
-			slash:Destroy()
-		end
+		if slash and slash.Parent then slash:Destroy() end
 	end)
 end
 
 -- 2. Signature Moment: Potion Ready / Apothecary Brew Pulse
 function UiBurstFx.playPotionReadyPulse(parent: GuiObject?)
-	if not parent or not parent.Parent then
-		return
-	end
+	if not parent or not parent.Parent then return end
 	local teal = Color3.fromRGB(78, 194, 178)
 	local brass = Color3.fromRGB(212, 180, 84)
 	local count = scaledCount(8)
 
-	if not tryEmit2D(parent, teal, count, 90, 0.48) then
-		spawnMatteDiamondParticles(parent, teal, count, 34, 0.44)
-	end
+	if not tryEmit2D(parent, teal, count, 90, 0.48) then spawnMatteDiamondParticles(parent, teal, count, 34, 0.44) end
 	spawnMatteRingPulse(parent, brass, 0.48)
 end
 
 -- 3. Signature Moment: Rank-Up / Pathway Ascension Reveal
 function UiBurstFx.playRankUpReveal(parent: GuiObject?)
-	if not parent or not parent.Parent then
-		return
-	end
+	if not parent or not parent.Parent then return end
 	local gold = Color3.fromRGB(214, 178, 68)
 	local pearl = Color3.fromRGB(214, 212, 204)
 	local count = scaledCount(14)

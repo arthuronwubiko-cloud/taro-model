@@ -420,8 +420,9 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         cs_ok = len(tier1_blocks) == 6 and tarot_zero == 6
         cs_detail = f"tier1={len(tier1_blocks)}/6 tarotZero={tarot_zero}/6"
     vfx_path = SRC_ROOT / "client" / "VfxController.luau"
-    if vfx_path.exists():
-        vt = vfx_path.read_text(encoding="utf-8")
+    sap_path = SRC_ROOT / "client" / "SpatialAudioPool.luau"
+    if vfx_path.exists() or sap_path.exists():
+        vt = (vfx_path.read_text(encoding="utf-8") if vfx_path.exists() else "") + "\n" + (sap_path.read_text(encoding="utf-8") if sap_path.exists() else "")
         vfx_ok = "AcousticSimulationEnabled" in vt and "HapticEffect" in vt and "AudioEmitter" in vt
     record(
         "Checkpoint 2 (MasteryConfig, 6 Verits-only Tier-1 Styles, LagComp, SpatialAudio/Haptic)",
@@ -452,6 +453,9 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
     atlas_path = SRC_ROOT / "shared" / "QuestGiverAtlas.luau"
     if atlas_path.exists():
         at = atlas_path.read_text(encoding="utf-8")
+        atlas_s23 = SRC_ROOT / "shared" / "QuestGiverAtlas_Sea23.luau"
+        if atlas_s23.exists():
+            at += "\n" + atlas_s23.read_text(encoding="utf-8")
         atlas_ok = "assertEveryIslandAcrossAllSeasHasQuestGiver" in at and "63" in at
     wb_path = SRC_ROOT / "server" / "WorldBuilder.luau"
     if wb_path.exists():
@@ -537,14 +541,17 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         SRC_ROOT / "shared" / "PotionRegistry.luau",
     ]
     missing_3b = [p.name for p in cp3b_paths if not p.exists()]
-    bacc_txt = cp3b_paths[0].read_text(encoding="utf-8") if cp3b_paths[0].exists() else ""
+    bacc_txt = (cp3b_paths[0].read_text(encoding="utf-8") if cp3b_paths[0].exists() else "")
+    bacc_s23 = SRC_ROOT / "shared" / "BossAccessoryRegistry_Sea23.luau"
+    if bacc_s23.exists():
+        bacc_txt += "\n" + bacc_s23.read_text(encoding="utf-8")
     cat_txt = cp3b_paths[2].read_text(encoding="utf-8") if cp3b_paths[2].exists() else ""
     agg_txt = cp3b_paths[3].read_text(encoding="utf-8") if cp3b_paths[3].exists() else ""
     tip_txt = cp3b_paths[4].read_text(encoding="utf-8") if cp3b_paths[4].exists() else ""
     pot_txt = cp3b_paths[5].read_text(encoding="utf-8") if cp3b_paths[5].exists() else ""
-    s1_cnt = len(re.findall(r'def\(\d+,\s*"acc_[^"]+",\s*"[^"]+",\s*1,', bacc_txt))
-    s2_cnt = len(re.findall(r'def\(\d+,\s*"acc_[^"]+",\s*"[^"]+",\s*2,', bacc_txt))
-    s3_cnt = len(re.findall(r'def\(\d+,\s*"acc_[^"]+",\s*"[^"]+",\s*3,', bacc_txt))
+    s1_cnt = len(re.findall(r'def\(\s*\d+,\s*"acc_[^"]+",\s*"[^"]+",\s*1,', bacc_txt))
+    s2_cnt = len(re.findall(r'def\(\s*\d+,\s*"acc_[^"]+",\s*"[^"]+",\s*2,', bacc_txt))
+    s3_cnt = len(re.findall(r'def\(\s*\d+,\s*"acc_[^"]+",\s*"[^"]+",\s*3,', bacc_txt))
     bacc_ok = (s1_cnt == 26 and s2_cnt == 17 and s3_cnt == 17)
     rel_pity_ok = len(re.findall(r'hardPityKills\s*=\s*8\b', rel_txt)) == 12
     agg_ok = (
@@ -627,10 +634,15 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
 
     # 2r. Checkpoint 6: 158-Title Registry (#001-#153 + #157/#158 + 3 Admin), Live Feature Unlocks, EditableMesh Beast/VFX Fallback & 5 PBR Overlays
     title_reg_txt = (SRC_ROOT / "shared" / "TitleRegistry.luau").read_text(encoding="utf-8")
+    t2_path = SRC_ROOT / "shared" / "TitleRegistry_Part2.luau"
+    if t2_path.exists():
+        title_reg_txt += "\n" + t2_path.read_text(encoding="utf-8")
     title_srv_txt = (SRC_ROOT / "server" / "TitleService.luau").read_text(encoding="utf-8")
     beast_path = SRC_ROOT / "server" / "BeastRigBuilder.luau"
-    beast_txt = beast_path.read_text(encoding="utf-8") if beast_path.exists() else ""
-    vfx_txt = (SRC_ROOT / "client" / "VfxController.luau").read_text(encoding="utf-8")
+    beast_geo_path = SRC_ROOT / "server" / "BeastRigGeometry.luau"
+    beast_txt = (beast_path.read_text(encoding="utf-8") if beast_path.exists() else "") + "\n" + (beast_geo_path.read_text(encoding="utf-8") if beast_geo_path.exists() else "")
+    vfx_pool_path = SRC_ROOT / "client" / "VfxParticlePools.luau"
+    vfx_txt = (SRC_ROOT / "client" / "VfxController.luau").read_text(encoding="utf-8") + "\n" + (vfx_pool_path.read_text(encoding="utf-8") if vfx_pool_path.exists() else "")
     pbr_init_txt = (SRC_ROOT / "client" / "PbrMaterialInit.client.luau").read_text(encoding="utf-8")
     title_ids = re.findall(r'id\s*=\s*"(t\d+|t_admin_\w+)"', title_reg_txt)
     titles_ok = (
@@ -705,11 +717,11 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         ", ".join(loc_results),
     )
 
-    # 2s-ter. Exact 147 .luau file count (includes PhenomenaClockSchema.luau)
+    # 2s-ter. Exact 192 .luau file count (includes Wave 1-7 modular splits & GeneratedAssets)
     record(
-        "Repository .luau module count == 147",
-        len(files) == 147,
-        f"{len(files)}/147 .luau files",
+        "Repository .luau module count == 192",
+        len(files) == 192,
+        f"{len(files)}/192 .luau files",
     )
 
     # 2s-quater. 4 UnreliableRemoteEvents declared in Remotes.luau
@@ -779,6 +791,9 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
     ui_parts = [hm_path] + sorted((SRC_ROOT / "client" / "Tabs").glob("*.luau"))
     hm_txt = "\n".join(p.read_text(encoding="utf-8") for p in ui_parts if p.exists())
     ts_txt = (SRC_ROOT / "client" / "TarosStyleSheet.luau").read_text(encoding="utf-8")
+    tsr_path = SRC_ROOT / "client" / "TarosStyleRuleDefs.luau"
+    if tsr_path.exists():
+        ts_txt += "\n" + tsr_path.read_text(encoding="utf-8")
     virt_ok = hm_txt.count("renderVirtualizedWindow") >= 4 and "VirtualizedHerbsScroller" in hm_txt and "VirtualizedTitlesScroller" in hm_txt and "VirtualizedAccessoriesScroller" in hm_txt
     style_ok = 'Instance.new("StyleLink")' in ts_txt and "TarosStyleSheet.attach(screenGui" in hm_txt
     record(
@@ -1017,10 +1032,15 @@ def check_service_contracts(stripped: Dict[Path, List[str]]) -> None:
         f"mutual={has_mutual}, self006={has_self_006}, rad003={has_rad_003}, computeDuo={has_compute_fn}, allyGate={has_ally_gate}",
     )
 
-    # Main.server.luau + extracted CombatService.luau contracts
+    # Main.server.luau + extracted CombatService.luau / CombatDamagePipeline.luau contracts
     main_srv = SRC_ROOT / "server" / "Main.server.luau"
     combat_srv = SRC_ROOT / "server" / "CombatService.luau"
-    m_lines = stripped[main_srv] + (stripped[combat_srv] if combat_srv in stripped else [])
+    combat_pipe = SRC_ROOT / "server" / "CombatDamagePipeline.luau"
+    m_lines = (
+        stripped[main_srv]
+        + (stripped[combat_srv] if combat_srv in stripped else [])
+        + (stripped[combat_pipe] if combat_pipe in stripped else [])
+    )
     m_text = "\n".join(m_lines)
 
     has_gun_mult = "derived.gunMult" in m_text

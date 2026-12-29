@@ -60,53 +60,37 @@ local citadelsFolder: Folder? = nil
 local initialized = false
 
 local function nowClock(): number
-	if deps.clockFn then
-		return deps.clockFn()
-	end
+	if deps.clockFn then return deps.clockFn() end
 	return os.clock()
 end
 
-local function getSanitizer(): any
-	return deps.RemoteSanitizer or RemoteSanitizer
-end
+local function getSanitizer(): any return deps.RemoteSanitizer or RemoteSanitizer end
 
-local function getRemotes(): any
-	return deps.Remotes or Remotes
-end
+local function getRemotes(): any return deps.Remotes or Remotes end
 
 local function getPds(): any?
-	if deps.PlayerDataService then
-		return deps.PlayerDataService
-	end
+	if deps.PlayerDataService then return deps.PlayerDataService end
 	local mod = script.Parent and script.Parent:FindFirstChild("PlayerDataService")
-	if not mod then
-		return nil
-	end
+	if not mod then return nil end
 	local ok, svc = pcall(require, mod)
 	return if ok then svc else nil
 end
 
 local function notify(player: Player, text: string, color: Color3?)
 	local pds = getPds()
-	if pds and type(pds.notify) == "function" then
-		pcall(pds.notify, player, text, color)
-	end
+	if pds and type(pds.notify) == "function" then pcall(pds.notify, player, text, color) end
 end
 
 local function syncClient(player: Player)
 	local pds = getPds()
-	if pds and type(pds.syncClient) == "function" then
-		pcall(pds.syncClient, player)
-	end
+	if pds and type(pds.syncClient) == "function" then pcall(pds.syncClient, player) end
 end
 
 local function getSession(player: Player): any?
 	local pds = getPds()
 	if pds and type(pds.getSession) == "function" then
 		local ok, sess = pcall(pds.getSession, player)
-		if ok then
-			return sess
-		end
+		if ok then return sess end
 	end
 	return nil
 end
@@ -114,9 +98,7 @@ end
 local function getPlayerPos(player: Player): Vector3?
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if hrp and hrp:IsA("BasePart") then
-		return hrp.Position
-	end
+	if hrp and hrp:IsA("BasePart") then return hrp.Position end
 	return nil
 end
 
@@ -126,11 +108,7 @@ local function teleportPlayer(player: Player, pos: Vector3)
 		return
 	end
 	local char = player.Character
-	if char then
-		pcall(function()
-			char:PivotTo(CFrame.new(pos))
-		end)
-	end
+	if char then pcall(function() char:PivotTo(CFrame.new(pos)) end) end
 end
 
 local function buildLobbyBvh()
@@ -144,15 +122,9 @@ end
 buildLobbyBvh()
 
 local function getOrCreateFolder(): Folder?
-	if citadelsFolder and citadelsFolder.Parent then
-		return citadelsFolder
-	end
-	local ok, ws = pcall(function()
-		return Workspace
-	end)
-	if not ok or not ws then
-		return nil
-	end
+	if citadelsFolder and citadelsFolder.Parent then return citadelsFolder end
+	local ok, ws = pcall(function() return Workspace end)
+	if not ok or not ws then return nil end
 	local existing = ws:FindFirstChild("TrialCitadelHostiles")
 	if existing and existing:IsA("Folder") then
 		citadelsFolder = existing
@@ -166,21 +138,14 @@ local function getOrCreateFolder(): Folder?
 end
 
 -- Spawns a strictly Humanoid matte SmoothPlastic hostile (0 Neon, 0 legacy Sound, RGB <= 217)
-local function spawnDefaultHumanoidEnemy(
-	def: TrialCitadelConfig.CitadelDef,
-	wave: TrialCitadelConfig.WaveDef,
-	pos: Vector3,
-	slotIdx: number
-): any
+local function spawnDefaultHumanoidEnemy(def: TrialCitadelConfig.CitadelDef, wave: TrialCitadelConfig.WaveDef, pos: Vector3, slotIdx: number): any
 	enemyCounter += 1
 	local enemyId = string.format("citadel_npc_%d", enemyCounter)
 	local isCommander = wave.isCommanderWave and slotIdx == 1
 	local maxHp = math.floor(140 * wave.hpMult * (if isCommander then 2.2 else 1.0))
 
 	local folder = getOrCreateFolder()
-	if not folder then
-		return { id = enemyId, isHumanoid = true, isCommander = isCommander, hp = maxHp, maxHp = maxHp, position = pos }
-	end
+	if not folder then return { id = enemyId, isHumanoid = true, isCommander = isCommander, hp = maxHp, maxHp = maxHp, position = pos } end
 
 	local npc = Instance.new("Model")
 	npc.Name = if isCommander then "OrderCommander" else wave.archetype
@@ -258,9 +223,7 @@ local function spawnDefaultHumanoidEnemy(
 	hum.Died:Connect(function()
 		TrialCitadelService.onWaveEnemyDefeated(def.id, enemyId)
 		task.delay(0.6, function()
-			if npc.Parent then
-				npc:Destroy()
-			end
+			if npc.Parent then npc:Destroy() end
 		end)
 	end)
 
@@ -277,24 +240,14 @@ end
 
 local function fireCitadelEvent(player: Player, payload: { [string]: any })
 	local rem = getRemotes()
-	if not rem or type(rem.getEvent) ~= "function" then
-		return
-	end
+	if not rem or type(rem.getEvent) ~= "function" then return end
 	local ok, ev = pcall(rem.getEvent, "GenreAction")
-	if ok and ev and type(ev.FireClient) == "function" then
-		pcall(function()
-			ev:FireClient(player, payload)
-		end)
-	end
+	if ok and ev and type(ev.FireClient) == "function" then pcall(function() ev:FireClient(player, payload) end) end
 end
 
 local function destroyRunEnemies(run: ActiveCitadelRun)
 	for _, entry in pairs(run.aliveEnemies) do
-		if typeof(entry) == "table" and entry.model and typeof(entry.model) == "Instance" then
-			pcall(function()
-				entry.model:Destroy()
-			end)
-		end
+		if typeof(entry) == "table" and entry.model and typeof(entry.model) == "Instance" then pcall(function() entry.model:Destroy() end) end
 	end
 	table.clear(run.aliveEnemies)
 	run.aliveCount = 0
@@ -302,24 +255,13 @@ end
 
 local function spawnWave(run: ActiveCitadelRun, def: TrialCitadelConfig.CitadelDef)
 	local wave = def.waves[run.waveIndex]
-	if not wave then
-		return
-	end
-	local positions = TrialCitadelConfig.generateRadialSpawnPositions(
-		def.center,
-		wave.enemyCount,
-		wave.spawnRingRadius,
-		(run.waveIndex - 1) * 0.45
-	)
+	if not wave then return end
+	local positions = TrialCitadelConfig.generateRadialSpawnPositions(def.center, wave.enemyCount, wave.spawnRingRadius, (run.waveIndex - 1) * 0.45)
 	run.aliveEnemies = {}
 	run.aliveCount = 0
 	for i, pos in ipairs(positions) do
-		local spawned = if deps.spawnEnemyFn
-			then deps.spawnEnemyFn(def, wave, pos, i)
-			else spawnDefaultHumanoidEnemy(def, wave, pos, i)
-		local enemyId = if typeof(spawned) == "table" and type(spawned.id) == "string"
-			then spawned.id
-			else string.format("citadel_%s_w%d_%d", def.id, run.waveIndex, i)
+		local spawned = if deps.spawnEnemyFn then deps.spawnEnemyFn(def, wave, pos, i) else spawnDefaultHumanoidEnemy(def, wave, pos, i)
+		local enemyId = if typeof(spawned) == "table" and type(spawned.id) == "string" then spawned.id else string.format("citadel_%s_w%d_%d", def.id, run.waveIndex, i)
 		run.aliveEnemies[enemyId] = spawned or { id = enemyId, isHumanoid = true, position = pos }
 		run.aliveCount += 1
 	end
@@ -336,39 +278,15 @@ local function spawnWave(run: ActiveCitadelRun, def: TrialCitadelConfig.CitadelD
 	end
 end
 
-local function ejectSquadOutsideLobby(def: TrialCitadelConfig.CitadelDef, participants: { [number]: Player })
-	local idx = 0
-	local total = 0
-	for _ in pairs(participants) do
-		total += 1
-	end
-	for userId, p in pairs(participants) do
-		local angle = if total > 1 then (idx / total) * (math.pi * 2) else 0
-		local exitPos = TrialCitadelConfig.getExitPosition(def, angle)
-		teleportPlayer(p, exitPos)
-		playerActiveCitadel[userId] = nil
-		if readyByCitadel[def.id] then
-			readyByCitadel[def.id][userId] = nil
-		end
-		idx += 1
-	end
-end
-
-function TrialCitadelService.isInLobbyRing(citadelId: string, pos: Vector3): boolean
-	return lobbyBvh:queryContains(citadelId, pos.X, pos.Y, pos.Z)
-end
+function TrialCitadelService.isInLobbyRing(citadelId: string, pos: Vector3): boolean return lobbyBvh:queryContains(citadelId, pos.X, pos.Y, pos.Z) end
 
 function TrialCitadelService.queryLobbyAt(pos: Vector3): TrialCitadelConfig.CitadelDef?
 	local hit = lobbyBvh:queryFirst(pos.X, pos.Y, pos.Z)
-	if hit and hit.meta then
-		return hit.meta :: TrialCitadelConfig.CitadelDef
-	end
+	if hit and hit.meta then return hit.meta :: TrialCitadelConfig.CitadelDef end
 	return nil
 end
 
-function TrialCitadelService.getActiveRun(citadelId: string): ActiveCitadelRun?
-	return activeRuns[citadelId]
-end
+function TrialCitadelService.getActiveRun(citadelId: string): ActiveCitadelRun? return activeRuns[citadelId] end
 
 function TrialCitadelService.isPlayerReady(citadelId: string, userId: number): boolean
 	local bucket = readyByCitadel[citadelId]
@@ -378,24 +296,14 @@ end
 function TrialCitadelService.readyCitadel(player: Player, citadelId: string): CitadelResult
 	local san = getSanitizer()
 	local cleanId = san.cleanString(citadelId, 64)
-	if not cleanId then
-		return { ok = false, reason = "Invalid citadel id" }
-	end
+	if not cleanId then return { ok = false, reason = "Invalid citadel id" } end
 	local def = TrialCitadelConfig.getById(cleanId)
-	if not def then
-		return { ok = false, reason = "Unknown Trial Citadel" }
-	end
-	if activeRuns[cleanId] ~= nil then
-		return { ok = false, reason = "Trial Citadel already in progress" }
-	end
+	if not def then return { ok = false, reason = "Unknown Trial Citadel" } end
+	if activeRuns[cleanId] ~= nil then return { ok = false, reason = "Trial Citadel already in progress" } end
 
 	local pos = getPlayerPos(player)
-	if not pos then
-		return { ok = false, reason = "Character must be spawned to enter the Trial Citadel" }
-	end
-	if not TrialCitadelService.isInLobbyRing(cleanId, pos) then
-		return { ok = false, reason = "Step inside the Trial Citadel lobby ring and press ReadyCitadel" }
-	end
+	if not pos then return { ok = false, reason = "Character must be spawned to enter the Trial Citadel" } end
+	if not TrialCitadelService.isInLobbyRing(cleanId, pos) then return { ok = false, reason = "Step inside the Trial Citadel lobby ring and press ReadyCitadel" } end
 
 	local bucket = readyByCitadel[cleanId]
 	if not bucket then
@@ -427,9 +335,7 @@ function TrialCitadelService.readyCitadel(player: Player, citadelId: string): Ci
 end
 
 local function completeRun(def: TrialCitadelConfig.CitadelDef, run: ActiveCitadelRun)
-	if run.completed then
-		return
-	end
+	if run.completed then return end
 	run.completed = true
 	destroyRunEnemies(run)
 	activeRuns[def.id] = nil
@@ -462,9 +368,7 @@ local function completeRun(def: TrialCitadelConfig.CitadelDef, run: ActiveCitade
 				auraEarned = math.floor(def.baseAuraReward * mult + 0.5)
 
 				profile.verits = (tonumber(profile.verits) or 0) + veritsEarned
-				if bonusTarots > 0 then
-					profile.tarots = (tonumber(profile.tarots) or 0) + bonusTarots
-				end
+				if bonusTarots > 0 then profile.tarots = (tonumber(profile.tarots) or 0) + bonusTarots end
 				profile.aura = (tonumber(profile.aura) or 0) + auraEarned
 				sess.dirty = true
 				syncClient(p)
@@ -474,9 +378,7 @@ local function completeRun(def: TrialCitadelConfig.CitadelDef, run: ActiveCitade
 
 		teleportPlayer(p, exitPos)
 		playerActiveCitadel[userId] = nil
-		if readyByCitadel[def.id] then
-			readyByCitadel[def.id][userId] = nil
-		end
+		if readyByCitadel[def.id] then readyByCitadel[def.id][userId] = nil end
 
 		local msg = if bonusTarots > 0
 			then string.format("%s Cleared! Grade %s (%.1fs) · +%d Tarots, +%d V|", def.aliasName, grade, elapsedSec, bonusTarots, veritsEarned)
@@ -499,12 +401,8 @@ end
 
 function TrialCitadelService.onWaveEnemyDefeated(citadelId: string, enemyId: string): (boolean, string?)
 	local run = activeRuns[citadelId]
-	if not run or run.completed then
-		return false, "No active run"
-	end
-	if not run.aliveEnemies[enemyId] then
-		return false, "Unknown enemy id"
-	end
+	if not run or run.completed then return false, "No active run" end
+	if not run.aliveEnemies[enemyId] then return false, "Unknown enemy id" end
 	run.aliveEnemies[enemyId] = nil
 	run.aliveCount = math.max(0, run.aliveCount - 1)
 
@@ -528,9 +426,7 @@ end
 
 function TrialCitadelService.leaveCitadel(player: Player): CitadelResult
 	local cid = playerActiveCitadel[player.UserId]
-	if not cid then
-		return { ok = false, reason = "Not in a Trial Citadel" }
-	end
+	if not cid then return { ok = false, reason = "Not in a Trial Citadel" } end
 	local def = TrialCitadelConfig.getById(cid)
 	local run = activeRuns[cid]
 	local exitPos: Vector3? = nil
@@ -539,9 +435,7 @@ function TrialCitadelService.leaveCitadel(player: Player): CitadelResult
 		teleportPlayer(player, exitPos)
 	end
 	playerActiveCitadel[player.UserId] = nil
-	if readyByCitadel[cid] then
-		readyByCitadel[cid][player.UserId] = nil
-	end
+	if readyByCitadel[cid] then readyByCitadel[cid][player.UserId] = nil end
 	if run then
 		run.participants[player.UserId] = nil
 		if next(run.participants) == nil then
@@ -578,14 +472,10 @@ function TrialCitadelService.init(customDeps: ServiceDeps?)
 		end
 	end
 	buildLobbyBvh()
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 	pcall(function()
-		Players.PlayerRemoving:Connect(function(player)
-			TrialCitadelService.clearPlayer(player)
-		end)
+		Players.PlayerRemoving:Connect(function(player) TrialCitadelService.clearPlayer(player) end)
 	end)
 end
 

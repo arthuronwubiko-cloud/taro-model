@@ -32,8 +32,18 @@ TarosInputRegistry.CONTEXT_SPECS = {
 		sink = false,
 		defaultEnabled = true,
 		actions = {
-			{ name = "RepeatOrMenu", keyboardKey = Enum.KeyCode.Tab, gamepadKey = Enum.KeyCode.DPadLeft, fallbackText = "D-LEFT" },
-			{ name = "JourneyMapToggle", keyboardKey = Enum.KeyCode.M, gamepadKey = Enum.KeyCode.DPadDown, fallbackText = "D-DOWN" },
+			{
+				name = "RepeatOrMenu",
+				keyboardKey = Enum.KeyCode.Tab,
+				gamepadKey = Enum.KeyCode.DPadLeft,
+				fallbackText = "D-LEFT",
+			},
+			{
+				name = "JourneyMapToggle",
+				keyboardKey = Enum.KeyCode.M,
+				gamepadKey = Enum.KeyCode.DPadDown,
+				fallbackText = "D-DOWN",
+			},
 		},
 	},
 	{
@@ -43,16 +53,46 @@ TarosInputRegistry.CONTEXT_SPECS = {
 		defaultEnabled = true,
 		actions = {
 			{ name = "AttackOrGrapple", keyboardKey = nil, gamepadKey = Enum.KeyCode.ButtonR2, fallbackText = "R2" },
-			{ name = "DefenseParryBlock", keyboardKey = Enum.KeyCode.R, gamepadKey = Enum.KeyCode.ButtonX, fallbackText = "X" },
+			{
+				name = "DefenseParryBlock",
+				keyboardKey = Enum.KeyCode.R,
+				gamepadKey = Enum.KeyCode.ButtonX,
+				fallbackText = "X",
+			},
 			{ name = "Dash", keyboardKey = Enum.KeyCode.Q, gamepadKey = Enum.KeyCode.ButtonB, fallbackText = "B" },
-			{ name = "JumpAirStep", keyboardKey = Enum.KeyCode.Space, gamepadKey = Enum.KeyCode.ButtonA, fallbackText = "A" },
-			{ name = "InteractOrRepair", keyboardKey = Enum.KeyCode.E, gamepadKey = Enum.KeyCode.ButtonY, fallbackText = "Y" },
+			{
+				name = "JumpAirStep",
+				keyboardKey = Enum.KeyCode.Space,
+				gamepadKey = Enum.KeyCode.ButtonA,
+				fallbackText = "A",
+			},
+			{
+				name = "InteractOrRepair",
+				keyboardKey = Enum.KeyCode.E,
+				gamepadKey = Enum.KeyCode.ButtonY,
+				fallbackText = "Y",
+			},
 			{ name = "SlotPrev", keyboardKey = nil, gamepadKey = Enum.KeyCode.ButtonL1, fallbackText = "L1" },
 			{ name = "SlotNext", keyboardKey = nil, gamepadKey = Enum.KeyCode.ButtonR1, fallbackText = "R1" },
 			{ name = "LockOn", keyboardKey = nil, gamepadKey = Enum.KeyCode.ButtonR3, fallbackText = "R3" },
-			{ name = "FlashStep", keyboardKey = Enum.KeyCode.T, gamepadKey = Enum.KeyCode.ButtonL3, fallbackText = "L3" },
-			{ name = "AuraOrBeast", keyboardKey = Enum.KeyCode.J, gamepadKey = Enum.KeyCode.DPadUp, fallbackText = "D-UP" },
-			{ name = "InstinctOrRace", keyboardKey = Enum.KeyCode.K, gamepadKey = Enum.KeyCode.DPadRight, fallbackText = "D-RIGHT" },
+			{
+				name = "FlashStep",
+				keyboardKey = Enum.KeyCode.T,
+				gamepadKey = Enum.KeyCode.ButtonL3,
+				fallbackText = "L3",
+			},
+			{
+				name = "AuraOrBeast",
+				keyboardKey = Enum.KeyCode.J,
+				gamepadKey = Enum.KeyCode.DPadUp,
+				fallbackText = "D-UP",
+			},
+			{
+				name = "InstinctOrRace",
+				keyboardKey = Enum.KeyCode.K,
+				gamepadKey = Enum.KeyCode.DPadRight,
+				fallbackText = "D-RIGHT",
+			},
 			{ name = "SkillPaletteHold", keyboardKey = nil, gamepadKey = Enum.KeyCode.ButtonL2, fallbackText = "L2" },
 		},
 	},
@@ -76,7 +116,12 @@ TarosInputRegistry.CONTEXT_SPECS = {
 		sink = true,
 		defaultEnabled = false,
 		actions = {
-			{ name = "MenuBack", keyboardKey = Enum.KeyCode.Escape, gamepadKey = Enum.KeyCode.ButtonB, fallbackText = "B" },
+			{
+				name = "MenuBack",
+				keyboardKey = Enum.KeyCode.Escape,
+				gamepadKey = Enum.KeyCode.ButtonB,
+				fallbackText = "B",
+			},
 			{ name = "MenuTabPrev", keyboardKey = nil, gamepadKey = Enum.KeyCode.ButtonL1, fallbackText = "L1" },
 			{ name = "MenuTabNext", keyboardKey = nil, gamepadKey = Enum.KeyCode.ButtonR1, fallbackText = "R1" },
 			{ name = "MenuSubPrev", keyboardKey = nil, gamepadKey = Enum.KeyCode.ButtonL2, fallbackText = "L2" },
@@ -97,13 +142,15 @@ local contextMap: { [string]: Instance } = {}
 local actionMap: { [string]: Instance } = {}
 
 local function addBinding(actionInst: Instance, name: string, keyCode: Enum.KeyCode)
-	if actionInst:FindFirstChild(name) then
-		return
-	end
+	if actionInst:FindFirstChild(name) then return end
 	pcall(function()
 		local binding = Instance.new("InputBinding")
 		binding.Name = name
 		binding.KeyCode = keyCode
+		pcall(function()
+			(binding :: any).PressedThreshold = 0.5
+			(binding :: any).ReleasedThreshold = 0.2
+		end)
 		binding.Parent = actionInst
 	end)
 end
@@ -112,13 +159,9 @@ function TarosInputRegistry.ensureContexts(parentOverride: Instance?): Folder?
 	local targetParent = parentOverride
 	if not targetParent then
 		local lp = Players.LocalPlayer
-		if lp then
-			targetParent = lp:FindFirstChildOfClass("PlayerGui") or lp:WaitForChild("PlayerGui", 3)
-		end
+		if lp then targetParent = lp:FindFirstChildOfClass("PlayerGui") or lp:WaitForChild("PlayerGui", 3) end
 	end
-	if not targetParent then
-		return nil
-	end
+	if not targetParent then return nil end
 
 	local folder = targetParent:FindFirstChild("TarosInputContexts") :: Folder?
 	if not folder then
@@ -140,9 +183,7 @@ function TarosInputRegistry.ensureContexts(parentOverride: Instance?): Folder?
 				inst.Parent = folder
 				return inst
 			end)
-			if ok and created then
-				ic = created
-			end
+			if ok and created then ic = created end
 		end
 		if ic then
 			contextMap[spec.name] = ic
@@ -155,18 +196,12 @@ function TarosInputRegistry.ensureContexts(parentOverride: Instance?): Folder?
 						a.Parent = ic
 						return a
 					end)
-					if okA and createdA then
-						act = createdA
-					end
+					if okA and createdA then act = createdA end
 				end
 				if act then
 					actionMap[aSpec.name] = act
-					if aSpec.keyboardKey then
-						addBinding(act, "KeyboardBinding", aSpec.keyboardKey)
-					end
-					if aSpec.gamepadKey then
-						addBinding(act, "GamepadBinding", aSpec.gamepadKey)
-					end
+					if aSpec.keyboardKey then addBinding(act, "KeyboardBinding", aSpec.keyboardKey) end
+					if aSpec.gamepadKey then addBinding(act, "GamepadBinding", aSpec.gamepadKey) end
 				end
 			end
 		end
@@ -186,9 +221,7 @@ function TarosInputRegistry.ensureContexts(parentOverride: Instance?): Folder?
 end
 
 function TarosInputRegistry.getContext(name: string): Instance?
-	if contextMap[name] and contextMap[name].Parent then
-		return contextMap[name]
-	end
+	if contextMap[name] and contextMap[name].Parent then return contextMap[name] end
 	if activeFolder and activeFolder.Parent then
 		local found = activeFolder:FindFirstChild(name)
 		if found then
@@ -215,28 +248,22 @@ function TarosInputRegistry.getContext(name: string): Instance?
 end
 
 function TarosInputRegistry.getAction(actionName: string): Instance?
-	if actionMap[actionName] and actionMap[actionName].Parent then
-		return actionMap[actionName]
-	end
+	if actionMap[actionName] and actionMap[actionName].Parent then return actionMap[actionName] end
 	return nil
 end
 
 function TarosInputRegistry.setContextEnabled(name: string, enabled: boolean)
 	local ic = TarosInputRegistry.getContext(name)
-	if ic then
-		pcall(function()
-			local icAny: any = ic
-			icAny.Enabled = enabled == true
-		end)
-	end
+	if ic then pcall(function()
+		local icAny: any = ic
+		icAny.Enabled = enabled == true
+	end) end
 end
 
 function TarosInputRegistry.getActiveContexts(): { [string]: Instance }
 	local out: { [string]: Instance } = {}
 	for k, v in pairs(contextMap) do
-		if v and v.Parent then
-			out[k] = v
-		end
+		if v and v.Parent then out[k] = v end
 	end
 	return out
 end
@@ -248,14 +275,10 @@ function TarosInputRegistry.isGamepadPreferred(): boolean
 		local pref = (UserInputService :: any).PreferredInput
 		if pref ~= nil then
 			prefKnown = true
-			if pref == (Enum :: any).PreferredInput.Gamepad then
-				prefGp = true
-			end
+			if pref == (Enum :: any).PreferredInput.Gamepad then prefGp = true end
 		end
 	end)
-	if prefKnown then
-		return prefGp
-	end
+	if prefKnown then return prefGp end
 	return false
 end
 
@@ -263,28 +286,18 @@ function TarosInputRegistry.getPromptIconOrText(keyCode: Enum.KeyCode, fallbackT
 	local imgUri: string? = nil
 	pcall(function()
 		local res = (UserInputService :: any):GetImageForKeyCode(keyCode)
-		if typeof(res) == "string" and res ~= "" then
-			imgUri = res
-		end
+		if typeof(res) == "string" and res ~= "" then imgUri = res end
 	end)
 	local displayTxt = fallbackText
 	pcall(function()
 		local str = (UserInputService :: any):GetStringForKeyCode(keyCode)
-		if typeof(str) == "string" and str ~= "" then
-			displayTxt = str
-		end
+		if typeof(str) == "string" and str ~= "" then displayTxt = str end
 	end)
 	return imgUri, displayTxt
 end
 
 -- Creates a native InputActionLabel when available, else GetImageForKeyCode ImageLabel, else matte TextLabel.
-function TarosInputRegistry.createInputBadge(
-	parent: Instance,
-	actionName: string,
-	fallbackKeyCode: Enum.KeyCode,
-	fallbackLabel: string,
-	size: UDim2?
-): GuiObject
+function TarosInputRegistry.createInputBadge(parent: Instance, actionName: string, fallbackKeyCode: Enum.KeyCode, fallbackLabel: string, size: UDim2?): GuiObject
 	local badgeSize = size or UDim2.fromOffset(26, 20)
 	local act = TarosInputRegistry.getAction(actionName)
 	if act then
@@ -301,9 +314,7 @@ function TarosInputRegistry.createInputBadge(
 			inst.Parent = parent
 			return inst
 		end)
-		if ok and lbl then
-			return lbl :: GuiObject
-		end
+		if ok and lbl then return lbl :: GuiObject end
 	end
 
 	local imgUri, resolvedText = TarosInputRegistry.getPromptIconOrText(fallbackKeyCode, fallbackLabel)

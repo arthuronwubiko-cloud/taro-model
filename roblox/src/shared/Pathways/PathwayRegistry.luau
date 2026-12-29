@@ -25,25 +25,19 @@ ingest(Batch2)
 ingest(Batch3)
 
 PathwayRegistry.GACHA_TAROT_COST = 150
-PathwayRegistry.DUAL_TAG_BONUS = 0.05          -- +5% Fruit/Pathway dmg & M1 modifier potency
-PathwayRegistry.PARTY_DUO_SELF_BONUS = 0.06      -- +6% full self buff when paired with Mutual Ally within 180 studs
-PathwayRegistry.PARTY_DUO_RADIATED_BONUS = 0.03  -- +3% (50% diminished) radiated per active paired Mutual Ally within 180 studs (stacking)
+PathwayRegistry.DUAL_TAG_BONUS = 0.05 -- +5% Fruit/Pathway dmg & M1 modifier potency
+PathwayRegistry.PARTY_DUO_SELF_BONUS = 0.06 -- +6% full self buff when paired with Mutual Ally within 180 studs
+PathwayRegistry.PARTY_DUO_RADIATED_BONUS = 0.03 -- +3% (50% diminished) radiated per active paired Mutual Ally within 180 studs (stacking)
 PathwayRegistry.PARTY_DUO_MAX_RADIATED_STACKS = 6 -- Anti-exploit cap across max ally roster (+18% radiated max, +24% total max)
-PathwayRegistry.PARTY_DUO_BONUS = 0.06           -- Backward-compatible alias to PARTY_DUO_SELF_BONUS
+PathwayRegistry.PARTY_DUO_BONUS = 0.06 -- Backward-compatible alias to PARTY_DUO_SELF_BONUS
 PathwayRegistry.PARTY_DUO_RANGE = 180
 
-function PathwayRegistry.get(idOrName: string): any?
-	return PathwayRegistry.BY_ID[idOrName] or PathwayRegistry.BY_NAME[idOrName]
-end
+function PathwayRegistry.get(idOrName: string): any? return PathwayRegistry.BY_ID[idOrName] or PathwayRegistry.BY_NAME[idOrName] end
 
 -- Equal 1/30 (3.333%) Gacha Odds
-function PathwayRegistry.rollGacha(): any
-	return PathwayRegistry.ALL[math.random(1, #PathwayRegistry.ALL)]
-end
+function PathwayRegistry.rollGacha(): any return PathwayRegistry.ALL[math.random(1, #PathwayRegistry.ALL)] end
 
-function PathwayRegistry.getGachaVeritCost(playerLevel: number): number
-	return 50000 + playerLevel * 200
-end
+function PathwayRegistry.getGachaVeritCost(playerLevel: number): number return 50000 + playerLevel * 200 end
 
 -- First-Sea skill unlock schedule across Seq 9 (1/25) -> Seq 8 (60/90) -> Seq 7 (120/150)
 PathwayRegistry.SEA1_SKILL_UNLOCKS = {
@@ -64,9 +58,7 @@ function PathwayRegistry.getRankFromMastery(mastery: number, demigodUnlocked: bo
 		return 7
 	elseif seaId == 2 then
 		local raw2 = math.max(4, 9 - math.floor(m / 65))
-		if raw2 <= 4 and not demigodUnlocked then
-			return 5
-		end
+		if raw2 <= 4 and not demigodUnlocked then return 5 end
 		return raw2
 	end
 	local raw = math.max(1, 9 - math.floor(m / 50))
@@ -87,17 +79,11 @@ end
 
 -- Check [+5% DUAL-TAG RESONANCE] between player's 1 active Spirit Herb and 1 active Pathway
 function PathwayRegistry.hasDualTagResonance(pathwayId: string?, fruitId: string?): boolean
-	if not pathwayId or not fruitId then
-		return false
-	end
+	if not pathwayId or not fruitId then return false end
 	local p = PathwayRegistry.get(pathwayId)
-	if not p or typeof(p.synergyFruits) ~= "table" then
-		return false
-	end
+	if not p or typeof(p.synergyFruits) ~= "table" then return false end
 	for _, fid in ipairs(p.synergyFruits) do
-		if fid == fruitId then
-			return true
-		end
+		if fid == fruitId then return true end
 	end
 	return false
 end
@@ -107,17 +93,11 @@ end
 -- 180 studs radiates a 50% diminished +3% buff (PARTY_DUO_RADIATED_BONUS), stacking up to 6 stacks.
 -- NEVER triggers from or radiates to enemies or unallied players.
 function PathwayRegistry.hasPartyDuoResonance(pathwayA: string?, pathwayB: string?): boolean
-	if not pathwayA or not pathwayB then
-		return false
-	end
+	if not pathwayA or not pathwayB then return false end
 	local pA = PathwayRegistry.get(pathwayA)
-	if not pA or typeof(pA.duoPathways) ~= "table" then
-		return false
-	end
+	if not pA or typeof(pA.duoPathways) ~= "table" then return false end
 	for _, did in ipairs(pA.duoPathways) do
-		if did == pathwayB then
-			return true
-		end
+		if did == pathwayB then return true end
 	end
 	return false
 end
@@ -137,12 +117,21 @@ local TUNING_TEMPLATES_BY_RANK: { [number]: { principle: string, objective: stri
 	[9] = { principle = "First Imprint", objective = "Land 3 clean Parry (R) or Dodge counters before striking back." },
 	[8] = { principle = "Methodical Rhythm", objective = "Chain 5 skills within 1.5s of cooldown reset." },
 	[7] = { principle = "Domain Presence", objective = "Defeat 3 island foes while keeping your Pathway aura active." },
-	[6] = { principle = "Adaptive Stride", objective = "Close 50+ studs using Dash (Q) or Flash-Step (T) before a Power Bomb." },
-	[5] = { principle = "Threshold of Sanity", objective = "Clear 1 Main Island Boss bounty while staying above 40% HP." },
+	[6] = {
+		principle = "Adaptive Stride",
+		objective = "Close 50+ studs using Dash (Q) or Flash-Step (T) before a Power Bomb.",
+	},
+	[5] = {
+		principle = "Threshold of Sanity",
+		objective = "Clear 1 Main Island Boss bounty while staying above 40% HP.",
+	},
 	[4] = { principle = "Demigod Vow", objective = "Trigger your Demigod Passive effect 3 times during one fight." },
 	[3] = { principle = "Saintly Echo", objective = "Land 2 upgraded V+/F+ casts back-to-back without missing." },
 	[2] = { principle = "Angelic Decree", objective = "Finish a Boss phase using your Rank G+ finisher." },
-	[1] = { principle = "Sovereign Authority", objective = "Hold unbroken combat tempo through a full combo + G+ rotation." },
+	[1] = {
+		principle = "Sovereign Authority",
+		objective = "Hold unbroken combat tempo through a full combo + G+ rotation.",
+	},
 }
 
 local TUNING_OVERRIDES: { [string]: { [number]: { principle: string, objective: string } } } = {
@@ -168,13 +157,9 @@ local TUNING_OVERRIDES: { [string]: { [number]: { principle: string, objective: 
 
 -- LOTM-inspired Tuning Method micro-goal for Rank Tuning (+10 bonus Pathway Mastery)
 function PathwayRegistry.getTuningPrinciple(pathwayId: string?, seq: number?): TuningPrinciple?
-	if not pathwayId or pathwayId == "" then
-		return nil
-	end
+	if not pathwayId or pathwayId == "" then return nil end
 	local p = PathwayRegistry.get(pathwayId)
-	if not p then
-		return nil
-	end
+	if not p then return nil end
 	local clampedSeq = math.clamp(math.floor(tonumber(seq) or 9), 1, 9)
 	local seqEntry = p.ranks and p.ranks[clampedSeq]
 	local seqTitle = if seqEntry and seqEntry.title then seqEntry.title else ("Rank " .. tostring(clampedSeq))
@@ -192,9 +177,9 @@ end
 
 function PathwayRegistry.hexToColor3(hex: string): Color3
 	local clean = string.gsub(hex, "#", "")
-	local r = tonumber(string.sub(clean, 1, 2), 16) or 255
-	local g = tonumber(string.sub(clean, 3, 4), 16) or 255
-	local b = tonumber(string.sub(clean, 5, 6), 16) or 255
+	local r = math.clamp(tonumber(string.sub(clean, 1, 2), 16) or 217, 0, 217)
+	local g = math.clamp(tonumber(string.sub(clean, 3, 4), 16) or 217, 0, 217)
+	local b = math.clamp(tonumber(string.sub(clean, 5, 6), 16) or 217, 0, 217)
 	return Color3.fromRGB(r, g, b)
 end
 

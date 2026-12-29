@@ -88,17 +88,11 @@ DevArsenalConfig.SKY_CROWN_PATHWAY_DEF = {
 	},
 }
 
-function DevArsenalConfig.isDeveloperFruit(id: string?): boolean
-	return id == DevArsenalConfig.SHINMEI_FRUIT_ID
-end
+function DevArsenalConfig.isDeveloperFruit(id: string?): boolean return id == DevArsenalConfig.SHINMEI_FRUIT_ID end
 
-function DevArsenalConfig.isDeveloperPathway(id: string?): boolean
-	return id == DevArsenalConfig.SKY_CROWN_PATHWAY_ID
-end
+function DevArsenalConfig.isDeveloperPathway(id: string?): boolean return id == DevArsenalConfig.SKY_CROWN_PATHWAY_ID end
 
-function DevArsenalConfig.isDeveloperId(id: string?): boolean
-	return id == DevArsenalConfig.SHINMEI_FRUIT_ID or id == DevArsenalConfig.SKY_CROWN_PATHWAY_ID
-end
+function DevArsenalConfig.isDeveloperId(id: string?): boolean return id == DevArsenalConfig.SHINMEI_FRUIT_ID or id == DevArsenalConfig.SKY_CROWN_PATHWAY_ID end
 
 function DevArsenalConfig.createDefaultDevFlags(): DevFlags
 	return {
@@ -114,9 +108,7 @@ end
 
 function DevArsenalConfig.sanitizeDevFlags(raw: any): DevFlags
 	local def = DevArsenalConfig.createDefaultDevFlags()
-	if typeof(raw) ~= "table" then
-		return def
-	end
+	if typeof(raw) ~= "table" then return def end
 	def.m1OneShot = raw.m1OneShot == true
 	if typeof(raw.simulatePlayerCooldowns) == "boolean" then
 		def.simulatePlayerCooldowns = raw.simulatePlayerCooldowns
@@ -128,9 +120,7 @@ function DevArsenalConfig.sanitizeDevFlags(raw: any): DevFlags
 	def.infiniteEnergy = raw.infiniteEnergy == true
 	def.rank0Suppression = raw.rank0Suppression == true
 	def.flightPhase = raw.flightPhase == true
-	if typeof(raw.flightSpeed) == "number" and raw.flightSpeed == raw.flightSpeed then
-		def.flightSpeed = math.clamp(math.floor(raw.flightSpeed), DevArsenalConfig.FLIGHT_SPEED_MIN, DevArsenalConfig.FLIGHT_SPEED_MAX)
-	end
+	if typeof(raw.flightSpeed) == "number" and raw.flightSpeed == raw.flightSpeed then def.flightSpeed = math.clamp(math.floor(raw.flightSpeed), DevArsenalConfig.FLIGHT_SPEED_MIN, DevArsenalConfig.FLIGHT_SPEED_MAX) end
 	return def
 end
 

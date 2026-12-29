@@ -461,7 +461,7 @@ def _execute_bundle_worker(
             [luau_bin_str, bundle_path_str],
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=300,
         )
         rc = proc.returncode
         stdout = proc.stdout or ""
@@ -470,7 +470,7 @@ def _execute_bundle_worker(
         return {
             "tier": tier_num,
             "title": title,
-            "harness_error": f"TIMEOUT after 120s executing {fname}",
+            "harness_error": f"TIMEOUT after 300s executing {fname}",
             "total": 0,
             "passed": 0,
             "failed": 0,

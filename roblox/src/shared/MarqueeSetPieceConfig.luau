@@ -46,9 +46,7 @@ export type SetPieceSpec = {
 
 local MarqueeSetPieceConfig = {}
 
-local function rgb(r: number, g: number, b: number): Color3
-	return Color3.fromRGB(math.min(217, r), math.min(217, g), math.min(217, b))
-end
+local function rgb(r: number, g: number, b: number): Color3 return Color3.fromRGB(math.min(217, r), math.min(217, g), math.min(217, b)) end
 
 local SET_PIECES: { [string]: SetPieceSpec } = {
 	-- =========================================================================
@@ -503,23 +501,17 @@ MarqueeSetPieceConfig.BONUS_HOOK_IDS = BONUS_HOOK_IDS
 MarqueeSetPieceConfig.ALL_IDS = ALL_IDS
 
 function MarqueeSetPieceConfig.getSetPiece(id: string): SetPieceSpec?
-	if type(id) ~= "string" then
-		return nil
-	end
+	if type(id) ~= "string" then return nil end
 	return SET_PIECES[id]
 end
 
 function MarqueeSetPieceConfig.isMarqueePower(id: string): boolean
-	if type(id) ~= "string" then
-		return false
-	end
+	if type(id) ~= "string" then return false end
 	return MARQUEE_LOOKUP[id] == true
 end
 
 function MarqueeSetPieceConfig.hasSetPiece(id: string): boolean
-	if type(id) ~= "string" then
-		return false
-	end
+	if type(id) ~= "string" then return false end
 	return SET_PIECES[id] ~= nil
 end
 

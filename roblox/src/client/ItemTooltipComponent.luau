@@ -30,9 +30,7 @@ end
 
 local function getAccent(rarity: string?): Color3
 	if typeof(rarity) == "string" then
-		if RARITY_COLORS[rarity] then
-			return RARITY_COLORS[rarity]
-		end
+		if RARITY_COLORS[rarity] then return RARITY_COLORS[rarity] end
 		if string.find(rarity, "Grade 0") then
 			return Color3.fromRGB(204, 168, 72)
 		elseif string.find(rarity, "Grade 1") then
@@ -50,7 +48,6 @@ local function makeLabel(parent: Instance, text: string, size: UDim2, pos: UDim2
 	lbl.Position = pos
 	lbl.BackgroundTransparency = 1
 	lbl.TextSize = textSize
-	lbl.TextColor3 = color
 	lbl.TextStrokeTransparency = 1
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.TextYAlignment = Enum.TextYAlignment.Top
@@ -58,6 +55,7 @@ local function makeLabel(parent: Instance, text: string, size: UDim2, pos: UDim2
 	lbl.Text = text
 	lbl.Parent = parent
 	TarosStyleSheet.tag(lbl, styleClass)
+	TarosStyleSheet.setSemanticInk(lbl, color)
 	return lbl
 end
 
@@ -83,26 +81,20 @@ function ItemTooltipComponent.createCard(parent: Instance, itemDef: any, opts: C
 	local card = Instance.new("Frame")
 	card.Name = "ItemCard_" .. tostring(itemDef.id or "unknown")
 	card.Size = UDim2.new(1, -6, 0, cardH)
-	if o.equipped then
-		card.BackgroundColor3 = Color3.fromRGB(36, 44, 58)
-	end
 	card.BorderSizePixel = 0
 	card.LayoutOrder = o.layoutOrder or 0
 	card.Parent = parent
 	addCorner(card, 7)
 	addBorderStroke(card, if o.equipped then Color3.fromRGB(208, 178, 86) else accent, if o.equipped then 1.8 else 1.1)
-	TarosStyleSheet.tag(card, "TarosCard")
+	TarosStyleSheet.tag(card, if o.equipped then "TarosTooltipChip" else "TarosCard")
 
 	local seaStr = if itemDef.seaId then string.format("S%d", itemDef.seaId) else "S1"
 	local header = string.format("[%s · %s] %s", rarity, seaStr, tostring(itemDef.name or itemDef.id))
 	local hdrLbl = makeLabel(card, header, UDim2.new(1, -116, 0, 20), UDim2.fromOffset(8, 5), "TarosTitle", 12, accent, false)
 	hdrLbl.TextTruncate = Enum.TextTruncate.AtEnd
-	if RARITY_COLORS[rarity] then
-		TarosStyleSheet.tag(hdrLbl, "Rarity" .. rarity)
-	end
+	if RARITY_COLORS[rarity] then TarosStyleSheet.tag(hdrLbl, "Rarity" .. rarity) end
 
-	local statusText = o.rightBadge
-		or (if o.equipped then "EQUIPPED" elseif o.owned then "OWNED" else "")
+	local statusText = o.rightBadge or (if o.equipped then "EQUIPPED" elseif o.owned then "OWNED" else "")
 	if statusText ~= "" then
 		local badge = makeLabel(card, statusText, UDim2.fromOffset(102, 18), UDim2.new(1, -110, 0, 6), "TarosTitle", 11, if o.equipped then Color3.fromRGB(212, 186, 98) else Color3.fromRGB(118, 208, 152), false)
 		badge.TextXAlignment = Enum.TextXAlignment.Right

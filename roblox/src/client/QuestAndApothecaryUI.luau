@@ -26,7 +26,7 @@ local UiBurstFx = require(script.Parent:WaitForChild("UiBurstFx"))
 local QuestAndApothecaryUI = {}
 
 local activeApothecaryTab = 1
-local activeTransmuteFamily = "Bulwark"
+local _activeTransmuteFamily = "Bulwark"
 local activeSpinConn: RBXScriptConnection? = nil
 local pierBeamParts: { Instance } = {}
 local repeatCallback: ((questId: string, title: string, durationSec: number) -> ())? = nil
@@ -34,21 +34,13 @@ local compassCallback: ((targetPos: Vector3?, label: string?) -> ())? = nil
 local bannerCallback: ((text: string, color: Color3) -> ())? = nil
 
 local MATTE_MAX = 217 / 255
-local function clampMatteInk(c: Color3): Color3
-	return Color3.new(
-		math.min(c.R, MATTE_MAX),
-		math.min(c.G, MATTE_MAX),
-		math.min(c.B, MATTE_MAX)
-	)
-end
+local function clampMatteInk(c: Color3): Color3 return Color3.new(math.min(c.R, MATTE_MAX), math.min(c.G, MATTE_MAX), math.min(c.B, MATTE_MAX)) end
 
 local function isCompactViewport(): boolean
 	local cam = Workspace.CurrentCamera
 	if cam then
 		local vp = cam.ViewportSize
-		if vp.X <= 960 or vp.Y <= 520 then
-			return true
-		end
+		if vp.X <= 960 or vp.Y <= 520 then return true end
 	end
 	return false
 end
@@ -72,27 +64,23 @@ local function makeLabel(parent: Instance, text: string, size: UDim2, textSize: 
 	lbl.Size = size
 	lbl.BackgroundTransparency = 1
 	lbl.TextSize = textSize
-	lbl.TextColor3 = clampMatteInk(color)
 	lbl.TextStrokeTransparency = 1
 	lbl.TextWrapped = true
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.Text = text
 	lbl.Parent = parent
 	TarosStyleSheet.tag(lbl, styleClass or (if bold then "TarosTitle" else "TarosBody"))
+	TarosStyleSheet.setSemanticInk(lbl, clampMatteInk(color))
 	return lbl
 end
 
 local function makeButton(parent: Instance, text: string, size: UDim2, bg: Color3?, textColor: Color3, textSize: number, onClick: () -> (), styleClass: string?): TextButton
-	local finalSize = if size.Y.Scale == 0 and size.Y.Offset < 44
-		then UDim2.new(size.X.Scale, size.X.Offset, 0, 44)
-		else size
+	local finalSize = if size.Y.Scale == 0 and size.Y.Offset < 44 then UDim2.new(size.X.Scale, size.X.Offset, 0, 44) else size
 	local btn = Instance.new("TextButton")
 	btn.Size = finalSize
-	if bg then
-		btn.BackgroundColor3 = clampMatteInk(bg)
-	end
+	if bg then TarosStyleSheet.setSemanticFill(btn, clampMatteInk(bg)) end
 	btn.TextSize = textSize
-	btn.TextColor3 = clampMatteInk(textColor)
+	TarosStyleSheet.setSemanticInk(btn, clampMatteInk(textColor))
 	btn.TextStrokeTransparency = 1
 	btn.TextWrapped = true
 	btn.Text = text
@@ -113,9 +101,7 @@ end
 
 local function clearPierBeam()
 	for _, inst in ipairs(pierBeamParts) do
-		if inst and inst.Parent then
-			inst:Destroy()
-		end
+		if inst and inst.Parent then inst:Destroy() end
 	end
 	table.clear(pierBeamParts)
 end
@@ -161,16 +147,10 @@ local function showPierBeam(spawnPos: Vector3, targetPos: Vector3)
 		table.insert(pierBeamParts, p0)
 		table.insert(pierBeamParts, p1)
 	end)
-	if not ok then
-		clearPierBeam()
-	end
+	if not ok then clearPierBeam() end
 end
 
-function QuestAndApothecaryUI.bindCallbacks(
-	onRepeatWindow: (questId: string, title: string, durationSec: number) -> (),
-	onCompassTarget: (targetPos: Vector3?, label: string?) -> (),
-	onBanner: (text: string, color: Color3) -> ()
-)
+function QuestAndApothecaryUI.bindCallbacks(onRepeatWindow: (questId: string, title: string, durationSec: number) -> (), onCompassTarget: (targetPos: Vector3?, label: string?) -> (), onBanner: (text: string, color: Color3) -> ())
 	repeatCallback = onRepeatWindow
 	compassCallback = onCompassTarget
 	bannerCallback = onBanner
@@ -182,24 +162,14 @@ local pendingFirstJoinFocus: any = nil
 local function applyFirstJoinFocus(data: any)
 	if typeof(data.spawnPos) == "Vector3" and typeof(data.targetPos) == "Vector3" then
 		local cam = Workspace.CurrentCamera
-		if cam then
-			pcall(function()
-				cam.CFrame = CFrame.lookAt(data.spawnPos + Vector3.new(0, 4.5, 0), data.targetPos + Vector3.new(0, 2.5, 0))
-			end)
-		end
-		if data.showPierBeam then
-			showPierBeam(data.spawnPos, data.targetPos)
-		end
-		if compassCallback then
-			compassCallback(data.targetPos, "Captain Cole")
-		end
+		if cam then pcall(function() cam.CFrame = CFrame.lookAt(data.spawnPos + Vector3.new(0, 4.5, 0), data.targetPos + Vector3.new(0, 2.5, 0)) end) end
+		if data.showPierBeam then showPierBeam(data.spawnPos, data.targetPos) end
+		if compassCallback then compassCallback(data.targetPos, "Captain Cole") end
 	end
 end
 
 function QuestAndApothecaryUI.init()
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 
 	local lp = Players.LocalPlayer
@@ -214,9 +184,7 @@ function QuestAndApothecaryUI.init()
 	end
 
 	Remotes.getEvent("OnboardingSync").OnClientEvent:Connect(function(data: any)
-		if typeof(data) ~= "table" then
-			return
-		end
+		if typeof(data) ~= "table" then return end
 		if data.kind == "FirstJoinFocus" then
 			local curLp = Players.LocalPlayer
 			if curLp and curLp:GetAttribute("BootScreenActive") == true then
@@ -226,46 +194,25 @@ function QuestAndApothecaryUI.init()
 			applyFirstJoinFocus(data)
 		elseif data.kind == "QuestRepeatWindow" then
 			clearPierBeam()
-			if repeatCallback and typeof(data.questId) == "string" then
-				repeatCallback(data.questId, tostring(data.title or data.questId), tonumber(data.durationSec) or 6.0)
-			end
+			if repeatCallback and typeof(data.questId) == "string" then repeatCallback(data.questId, tostring(data.title or data.questId), tonumber(data.durationSec) or 6.0) end
 		elseif data.kind == "Lv25SanctumHint" then
 			local isl2 = Islands.getByIndex(2)
-			if isl2 and compassCallback then
-				compassCallback(isl2.center, "#2 Seagull Lighthouse (5,000 V|)")
-			end
-			if bannerCallback then
-				bannerCallback(tostring(data.text or "Sail to #2 Seagull Lighthouse!"), Color3.fromRGB(217, 184, 72))
-			end
+			if isl2 and compassCallback then compassCallback(isl2.center, "#2 Seagull Lighthouse (5,000 V|)") end
+			if bannerCallback then bannerCallback(tostring(data.text or "Sail to #2 Seagull Lighthouse!"), Color3.fromRGB(217, 184, 72)) end
 		elseif data.kind == "PathwayAwakened" then
 			clearPierBeam()
-			if compassCallback then
-				compassCallback(nil, nil)
-			end
+			if compassCallback then compassCallback(nil, nil) end
 		end
 	end)
 end
 
 -- 1. Atlas-Driven Quest Giver Modal (63 Islands, Recommended Highlight & Reagent Pouch Tags)
-function QuestAndApothecaryUI.renderQuestGiverModal(
-	sc: Instance,
-	modalTitle: TextLabel,
-	modalSub: TextLabel,
-	meta: any,
-	profile: any,
-	closeModal: () -> ()
-)
+function QuestAndApothecaryUI.renderQuestGiverModal(sc: Instance, modalTitle: TextLabel, modalSub: TextLabel, meta: any, profile: any, closeModal: () -> ())
 	QuestAndApothecaryUI.stopVialSpin()
 	local idx = (meta and meta.islandIndex) or 1
-	local entry = if meta and typeof(meta.islandId) == "string"
-		then QuestGiverAtlas.getByIslandId(meta.islandId)
-		else QuestGiverAtlas.getByFirstSeaIndex(idx)
-	if not entry then
-		entry = QuestGiverAtlas.getByFirstSeaIndex(1)
-	end
-	if not entry then
-		return
-	end
+	local entry = if meta and typeof(meta.islandId) == "string" then QuestGiverAtlas.getByIslandId(meta.islandId) else QuestGiverAtlas.getByFirstSeaIndex(idx)
+	if not entry then entry = QuestGiverAtlas.getByFirstSeaIndex(1) end
+	if not entry then return end
 
 	local lv = (profile and tonumber(profile.level)) or 1
 	local rec = QuestGiverAtlas.getRecommendedQuest(entry.IslandId, lv)
@@ -283,15 +230,10 @@ function QuestAndApothecaryUI.renderQuestGiverModal(
 
 		local card = Instance.new("Frame")
 		card.Size = UDim2.new(1, -8, 0, 82)
-		if isBoss then
-			card.BackgroundColor3 = Color3.fromRGB(58, 28, 36)
-		elseif isRec then
-			card.BackgroundColor3 = Color3.fromRGB(30, 44, 64)
-		end
 		card.Parent = sc
 		styleCorner(card, 7)
 		styleBorder(card, if isRec then Color3.fromRGB(214, 184, 88) elseif isBoss then Color3.fromRGB(204, 84, 94) else Color3.fromRGB(84, 96, 122), if isRec then 2.0 else 1.2)
-		TarosStyleSheet.tag(card, "TarosCard")
+		TarosStyleSheet.tag(card, if isBoss then "TarosQuestActive" elseif isRec then "TarosQuestDefault" else "TarosCard")
 
 		local tag = if isRec then " [RECOMMENDED]" elseif doneCount > 0 then string.format(" [CLEARED x%d]", doneCount) else ""
 		local titleLbl = makeLabel(card, string.format("[Lv %d+] %s%s", q.RequiredLevel, q.Title, tag), UDim2.new(1, -122, 0, 24), 13, if isRec then Color3.fromRGB(214, 190, 96) else Color3.fromRGB(214, 214, 216), true)
@@ -302,13 +244,10 @@ function QuestAndApothecaryUI.renderQuestGiverModal(
 			string.format("%d V|", q.RewardVerits),
 			string.format("%d EXP", q.RewardEXP),
 		}
-		if q.RewardTarots > 0 then
-			table.insert(rParts, string.format("%d Tarots", q.RewardTarots))
-		end
-		if q.ReagentRewards and #q.ReagentRewards > 0 then
-			table.insert(rParts, "Reagent Pouch")
-		end
-		local subLbl = makeLabel(card, string.format("Target: %dx %s  ·  %s", q.RequiredKills, q.TargetNPCIds[1] or q.Title, table.concat(rParts, " · ")), UDim2.new(1, -122, 0, 42), 11, Color3.fromRGB(176, 194, 214), false, "TarosCaption")
+		if q.RewardTarots > 0 then table.insert(rParts, string.format("%d Tarots", q.RewardTarots)) end
+		if q.ReagentRewards and #q.ReagentRewards > 0 then table.insert(rParts, "Reagent Pouch") end
+		local subLbl =
+			makeLabel(card, string.format("Target: %dx %s  ·  %s", q.RequiredKills, q.TargetNPCIds[1] or q.Title, table.concat(rParts, " · ")), UDim2.new(1, -122, 0, 42), 11, Color3.fromRGB(176, 194, 214), false, "TarosCaption")
 		subLbl.Position = UDim2.fromOffset(10, 32)
 		subLbl.TextTruncate = Enum.TextTruncate.AtEnd
 
@@ -321,9 +260,7 @@ function QuestAndApothecaryUI.renderQuestGiverModal(
 			if unlocked and not isBoss then Color3.fromRGB(16, 18, 24) else Color3.fromRGB(214, 214, 216),
 			12,
 			function()
-				if not unlocked then
-					return
-				end
+				if not unlocked then return end
 				clearPierBeam()
 				Remotes.getEvent("QuestAction"):FireServer({ action = "Accept", questId = qIdCopy })
 				closeModal()
@@ -339,14 +276,7 @@ function QuestAndApothecaryUI.renderQuestGiverModal(
 end
 
 -- 2. Island #2 Seagull Lighthouse Consolidated Pathway Sanctum (Madam Clara + Council of Six + Air Step Teacher)
-function QuestAndApothecaryUI.renderPathwaySanctumModal(
-	sc: Instance,
-	modalTitle: TextLabel,
-	modalSub: TextLabel,
-	meta: any,
-	profile: any,
-	rerender: () -> ()
-)
+function QuestAndApothecaryUI.renderPathwaySanctumModal(sc: Instance, modalTitle: TextLabel, modalSub: TextLabel, meta: any, profile: any, rerender: () -> ())
 	QuestAndApothecaryUI.stopVialSpin()
 	local pid = profile and profile.activePathwayId
 	local isMortal = (pid == nil)
@@ -371,27 +301,46 @@ function QuestAndApothecaryUI.renderPathwaySanctumModal(
 	dTitle.Position = UDim2.fromOffset(10, 8)
 
 	if isMortal then
-		local initBtn = makeButton(claraCard, string.format("AWAKEN RANK 9 (%d V|)", initCost), UDim2.new(1, -20, 0, 44), Color3.fromRGB(158, 88, 214), Color3.fromRGB(214, 214, 216), 14, function()
-			Remotes.getEvent("PathwayAction"):FireServer({ action = "Initiate" })
-		end, "TarosButtonPrimary")
+		local initBtn = makeButton(
+			claraCard,
+			string.format("AWAKEN RANK 9 (%d V|)", initCost),
+			UDim2.new(1, -20, 0, 44),
+			Color3.fromRGB(158, 88, 214),
+			Color3.fromRGB(214, 214, 216),
+			14,
+			function() Remotes.getEvent("PathwayAction"):FireServer({ action = "Initiate" }) end,
+			"TarosButtonPrimary"
+		)
 		initBtn.Position = UDim2.fromOffset(10, 44)
 		initBtn.Name = "AwakenPathwayBtn"
 		initBtn:SetAttribute("GamepadPrimaryAction", true)
 	else
-		local btnV = makeButton(claraCard, string.format("REROLL (%d V|)", rerollV), UDim2.new(0.49, -12, 0, 44), Color3.fromRGB(78, 148, 214), Color3.fromRGB(214, 214, 216), 12, function()
-			Remotes.getEvent("PathwayAction"):FireServer({ action = "RollGacha", currency = "Verits" })
-		end, "TarosButtonPrimary")
+		local btnV = makeButton(
+			claraCard,
+			string.format("REROLL (%d V|)", rerollV),
+			UDim2.new(0.49, -12, 0, 44),
+			Color3.fromRGB(78, 148, 214),
+			Color3.fromRGB(214, 214, 216),
+			12,
+			function() Remotes.getEvent("PathwayAction"):FireServer({ action = "RollGacha", currency = "Verits" }) end,
+			"TarosButtonPrimary"
+		)
 		btnV.Position = UDim2.fromOffset(10, 44)
-		local btnT = makeButton(claraCard, string.format("REROLL (%d TAROTS)", rerollT), UDim2.new(0.49, -12, 0, 44), Color3.fromRGB(158, 88, 214), Color3.fromRGB(214, 214, 216), 12, function()
-			Remotes.getEvent("PathwayAction"):FireServer({ action = "RollGacha", currency = "Tarots" })
-		end, "TarosButton")
+		local btnT = makeButton(
+			claraCard,
+			string.format("REROLL (%d TAROTS)", rerollT),
+			UDim2.new(0.49, -12, 0, 44),
+			Color3.fromRGB(158, 88, 214),
+			Color3.fromRGB(214, 214, 216),
+			12,
+			function() Remotes.getEvent("PathwayAction"):FireServer({ action = "RollGacha", currency = "Tarots" }) end,
+			"TarosButton"
+		)
 		btnT.Position = UDim2.new(0.51, 2, 0, 44)
 	end
 
 	-- Active Pathway Mentor & Mastery Bar
-	local targetFam = if meta and typeof(meta.mentorFamily) == "string"
-		then meta.mentorFamily
-		else PathwaySanctumConfig.getFamilyForPathway(pid)
+	local targetFam = if meta and typeof(meta.mentorFamily) == "string" then meta.mentorFamily else PathwaySanctumConfig.getFamilyForPathway(pid)
 	local mentor = PathwaySanctumConfig.getMentorByFamily(targetFam)
 	local masteryPct = math.floor(((profile and tonumber(profile.rank7MasteryPct)) or 0) + 0.5)
 
@@ -415,9 +364,7 @@ function QuestAndApothecaryUI.renderPathwaySanctumModal(
 		Color3.fromRGB(62, 118, 86),
 		Color3.fromRGB(214, 214, 216),
 		11,
-		function()
-			Remotes.getEvent("PathwayAction"):FireServer({ action = "ClaimSea2Seal" })
-		end,
+		function() Remotes.getEvent("PathwayAction"):FireServer({ action = "ClaimSea2Seal" }) end,
 		"TarosButtonPrimary"
 	)
 	sealBtn.Position = UDim2.fromOffset(10, 68)
@@ -430,9 +377,7 @@ function QuestAndApothecaryUI.renderPathwaySanctumModal(
 		Color3.fromRGB(48, 124, 138),
 		Color3.fromRGB(214, 214, 216),
 		11,
-		function()
-			Remotes.getEvent("PathwayAction"):FireServer({ action = "LearnAirStep" })
-		end,
+		function() Remotes.getEvent("PathwayAction"):FireServer({ action = "LearnAirStep" }) end,
 		"TarosButton"
 	)
 	airStepBtn.Position = UDim2.new(0.51, 2, 0, 68)
@@ -451,22 +396,14 @@ function QuestAndApothecaryUI.renderPathwaySanctumModal(
 end
 
 -- 3. Master Alchemist Reid 3-Tab Modal (Spinning 3D Oklab Vial, 3:1 Transmute, Compendium & Boss Pity)
-function QuestAndApothecaryUI.renderApothecaryModal(
-	sc: Instance,
-	modalTitle: TextLabel,
-	modalSub: TextLabel,
-	profile: any,
-	rerender: () -> ()
-)
+function QuestAndApothecaryUI.renderApothecaryModal(sc: Instance, modalTitle: TextLabel, modalSub: TextLabel, profile: any, rerender: () -> ())
 	QuestAndApothecaryUI.stopVialSpin()
 	local pid = profile and profile.activePathwayId
 	local pDef = if pid then PathwayRegistry.get(pid) else nil
 	local curRank = (profile and profile.pathwayRank) or 9
 	local targetRank = math.max(1, curRank - 1)
 	local seaId = (profile and profile.currentSeaId) or 1
-	local seaCeiling = if typeof((PotionRegistry :: any).getSeaRankCeiling) == "function"
-		then (PotionRegistry :: any).getSeaRankCeiling(seaId)
-		else (if seaId >= 3 then 1 elseif seaId == 2 then 4 else 7)
+	local seaCeiling = if typeof((PotionRegistry :: any).getSeaRankCeiling) == "function" then (PotionRegistry :: any).getSeaRankCeiling(seaId) else (if seaId >= 3 then 1 elseif seaId == 2 then 4 else 7)
 	local activeFam = PathwaySanctumConfig.getFamilyForPathway(pid)
 	local reagents = (profile and profile.alchemyReagents) or {}
 	local vault = (profile and profile.elixirVault) or {}
@@ -474,15 +411,7 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 
 	modalTitle.Text = "ALCHEMIST REID · ALEMBIC APOTHECARY (#2 SEAGULL LIGHTHOUSE)"
 	local brewedCnt = (profile and profile.brewedPotionsCareerCount) or 0
-	modalSub.Text = string.format(
-		"Active: %s (Rank %d · %s) · Brewed: %d · Sea %d Ceiling: Rank %d",
-		if pDef then pDef.name else "Unawakened Mortal",
-		curRank,
-		activeFam,
-		brewedCnt,
-		seaId,
-		seaCeiling
-	)
+	modalSub.Text = string.format("Active: %s (Rank %d · %s) · Brewed: %d · Sea %d Ceiling: Rank %d", if pDef then pDef.name else "Unawakened Mortal", curRank, activeFam, brewedCnt, seaId, seaCeiling)
 
 	-- 3-Tab Bar
 	local compact = isCompactViewport()
@@ -491,23 +420,12 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 	tabBar.Size = UDim2.new(1, -8, 0, 44)
 	tabBar.BackgroundTransparency = 1
 	tabBar.Parent = sc
-	local tabNames = if compact
-		then { "1. BREW", "2. TRANSMUTE", "3. PITY" }
-		else { "1. CONCOCT & DRINK", "2. 3:1 TRANSMUTE", "3. COMPENDIUM & PITY" }
+	local tabNames = if compact then { "1. BREW", "2. TRANSMUTE", "3. PITY" } else { "1. CONCOCT & DRINK", "2. 3:1 TRANSMUTE", "3. COMPENDIUM & PITY" }
 	for ti, tLabel in ipairs(tabNames) do
-		local tBtn = makeButton(
-			tabBar,
-			tLabel,
-			UDim2.new(0.325, 0, 0, 44),
-			if activeApothecaryTab == ti then Color3.fromRGB(72, 168, 162) else nil,
-			Color3.fromRGB(214, 214, 216),
-			11,
-			function()
-				activeApothecaryTab = ti
-				rerender()
-			end,
-			if activeApothecaryTab == ti then "TarosButtonPrimary" else "TarosButton"
-		)
+		local tBtn = makeButton(tabBar, tLabel, UDim2.new(0.325, 0, 0, 44), if activeApothecaryTab == ti then Color3.fromRGB(72, 168, 162) else nil, Color3.fromRGB(214, 214, 216), 11, function()
+			activeApothecaryTab = ti
+			rerender()
+		end, if activeApothecaryTab == ti then "TarosButtonPrimary" else "TarosButton")
 		tBtn.Position = UDim2.new((ti - 1) * 0.335, 0, 0, 0)
 	end
 
@@ -573,33 +491,60 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 
 		local recipe = PotionRegistry.getRecipe(targetRank)
 		if not pid or not recipe or targetRank < seaCeiling then
-			makeLabel(sc, if not pid then "Awaken a Rank 9 Pathway with Madam Clara (5,000 V|) to unlock brewing." else string.format("Reached Sea %d ceiling (Rank %d).", seaId, seaCeiling), UDim2.new(1, -8, 0, 44), 12, Color3.fromRGB(214, 184, 96), true)
+			makeLabel(
+				sc,
+				if not pid then "Awaken a Rank 9 Pathway with Madam Clara (5,000 V|) to unlock brewing." else string.format("Reached Sea %d ceiling (Rank %d).", seaId, seaCeiling),
+				UDim2.new(1, -8, 0, 44),
+				12,
+				Color3.fromRGB(214, 184, 96),
+				true
+			)
 		else
 			local reqChar = PotionRegistry.getCharReagentId(activeFam, recipe.charGrade)
 			local potKey = PotionRegistry.getPotionKey(pid, targetRank)
 			local ownedVials = vault[potKey] or 0
 			local mas = (profile.masteryArchive and profile.masteryArchive["pathway:" .. pid]) or 1
 			makeLabel(sc, string.format("TARGET: %s Rank %d Potion  (Vials Owned: %d · Mastery: %d/%d)", pDef.name, targetRank, ownedVials, mas, recipe.masteryReq), UDim2.new(1, -8, 0, 26), 12, oklabCol, true)
-			makeLabel(sc, string.format("• %dx %s (Have %d)\n• %dx %s (Have %d)\n• %dx %s (Have %d)\n• Fee: %d V| & %d Tarots",
-				recipe.charCount, PotionRegistry.getReagentDisplayName(reqChar), reagents[reqChar] or 0,
-				recipe.phialCount, PotionRegistry.getReagentDisplayName(recipe.phialId), reagents[recipe.phialId] or 0,
-				recipe.saltCount, PotionRegistry.getReagentDisplayName(recipe.saltId), reagents[recipe.saltId] or 0,
-				recipe.veritCost, recipe.tarotCost
-			), UDim2.new(1, -8, 0, 74), 11, Color3.fromRGB(198, 208, 216), false)
+			makeLabel(
+				sc,
+				string.format(
+					"• %dx %s (Have %d)\n• %dx %s (Have %d)\n• %dx %s (Have %d)\n• Fee: %d V| & %d Tarots",
+					recipe.charCount,
+					PotionRegistry.getReagentDisplayName(reqChar),
+					reagents[reqChar] or 0,
+					recipe.phialCount,
+					PotionRegistry.getReagentDisplayName(recipe.phialId),
+					reagents[recipe.phialId] or 0,
+					recipe.saltCount,
+					PotionRegistry.getReagentDisplayName(recipe.saltId),
+					reagents[recipe.saltId] or 0,
+					recipe.veritCost,
+					recipe.tarotCost
+				),
+				UDim2.new(1, -8, 0, 74),
+				11,
+				Color3.fromRGB(198, 208, 216),
+				false
+			)
 
 			local brewBtn = makeButton(sc, string.format("CONCOCT RANK %d POTION", targetRank), UDim2.new(1, -8, 0, 44), Color3.fromRGB(58, 168, 152), Color3.fromRGB(214, 214, 216), 13, function()
 				Remotes.getEvent("AlchemyAction"):FireServer({ action = "BrewPotion" })
-				if vp and vp.Parent then
-					UiBurstFx.playPotionReadyPulse(vp)
-				end
+				if vp and vp.Parent then UiBurstFx.playPotionReadyPulse(vp) end
 			end, "TarosButtonPrimary")
 			brewBtn.Name = "BrewPotionBtn"
-			local drinkBtn = makeButton(sc, string.format("DRINK POTION & ASCEND (%d IN VAULT)", ownedVials), UDim2.new(1, -8, 0, 44), if ownedVials > 0 then Color3.fromRGB(204, 152, 48) else nil, Color3.fromRGB(214, 214, 216), 13, function()
-				Remotes.getEvent("AlchemyAction"):FireServer({ action = "DrinkPotion" })
-				if ownedVials > 0 and vp and vp.Parent then
-					UiBurstFx.playRankUpReveal(vp)
-				end
-			end, if ownedVials > 0 then "TarosButtonPrimary" else "TarosButton")
+			local drinkBtn = makeButton(
+				sc,
+				string.format("DRINK POTION & ASCEND (%d IN VAULT)", ownedVials),
+				UDim2.new(1, -8, 0, 44),
+				if ownedVials > 0 then Color3.fromRGB(204, 152, 48) else nil,
+				Color3.fromRGB(214, 214, 216),
+				13,
+				function()
+					Remotes.getEvent("AlchemyAction"):FireServer({ action = "DrinkPotion" })
+					if ownedVials > 0 and vp and vp.Parent then UiBurstFx.playRankUpReveal(vp) end
+				end,
+				if ownedVials > 0 then "TarosButtonPrimary" else "TarosButton"
+			)
 			drinkBtn.Name = "DrinkPotionBtn"
 			if ownedVials > 0 then
 				drinkBtn:SetAttribute("GamepadPrimaryAction", true)
@@ -607,7 +552,6 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 				brewBtn:SetAttribute("GamepadPrimaryAction", true)
 			end
 		end
-
 	elseif activeApothecaryTab == 2 then
 		local grade = PotionRegistry.getSeaGradeClamp(seaId, if curRank >= 9 then 8 else math.max(7, curRank - 1))
 		makeLabel(sc, string.format("3:1 Off-Family Characteristic Transmutation (+%d Tarots -> 1x %s Grade %d)", PotionRegistry.TRANSMUTE_TAROT_COST, activeFam, grade), UDim2.new(1, -8, 0, 36), 12, Color3.fromRGB(146, 204, 216), true)
@@ -624,21 +568,27 @@ function QuestAndApothecaryUI.renderApothecaryModal(
 					Color3.fromRGB(214, 214, 216),
 					11,
 					function()
-						activeTransmuteFamily = famCopy
+						_activeTransmuteFamily = famCopy
 						Remotes.getEvent("AlchemyAction"):FireServer({ action = "TransmuteCharacteristic", sourceFamily = famCopy, grade = grade })
 					end,
 					if have >= 3 then "TarosButtonPrimary" else "TarosButton"
 				)
 			end
 		end
-
 	else
 		makeLabel(sc, "BOSS FULL-POTION PITY LEDGER (SOFT -> HARD PITY GUARANTEED)", UDim2.new(1, -8, 0, 22), 12, Color3.fromRGB(214, 184, 88), true)
 		for s = 8, seaCeiling, -1 do
 			local rec = PotionRegistry.getRecipe(s)
 			if rec then
 				local cnt = pity[tostring(s)] or 0
-				makeLabel(sc, string.format("Rank %d Full Potion: Pity %d / %d (Soft %d · Base %.1f%% · %s)", s, cnt, rec.hardPity, rec.softPity, rec.bossDropBaseRate * 100, rec.stationLabel), UDim2.new(1, -8, 0, 22), 11, Color3.fromRGB(198, 208, 216), false)
+				makeLabel(
+					sc,
+					string.format("Rank %d Full Potion: Pity %d / %d (Soft %d · Base %.1f%% · %s)", s, cnt, rec.hardPity, rec.softPity, rec.bossDropBaseRate * 100, rec.stationLabel),
+					UDim2.new(1, -8, 0, 22),
+					11,
+					Color3.fromRGB(198, 208, 216),
+					false
+				)
 			end
 		end
 		makeLabel(sc, string.format("MATCHING FAMILY DROPS (%s):", string.upper(activeFam)), UDim2.new(1, -8, 0, 24), 12, Color3.fromRGB(112, 212, 184), true)

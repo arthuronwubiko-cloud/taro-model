@@ -525,7 +525,10 @@ local sharedModules = {
 	"SecretOrderConfig",
 	"StatConfig",
 	"HarborGrappleConfig",
+	"TitleRegistry_Part2",
 	"TitleRegistry",
+	"BossAccessoryRegistry_Sea23",
+	"QuestGiverAtlas_Sea23",
 	"WaveMath",
 	"WeaponsCatalog",
 }
@@ -534,7 +537,7 @@ for _, name in ipairs(sharedModules) do
 end
 
 -- Fruits modules
-for _, name in ipairs({ "SpiritHerbTypes", "Herbs_Common_Uncommon", "Herbs_Rare", "Herbs_Legendary_Mythical", "SpiritHerbRegistry" }) do
+for _, name in ipairs({ "SpiritHerbTypes", "Herbs_Common_Uncommon", "Herbs_Rare", "Herbs_Mythical", "Herbs_Legendary_Mythical", "SpiritHerbRegistry" }) do
 	registerModule(FruitsFolder, name, "../../src/shared/Herbs/" .. name)
 end
 
@@ -551,8 +554,10 @@ for _, name in ipairs({
 	"LoadoutExclusivityService",
 	"WildHerbTreeService",
 	"TradingService",
+	"TradingWalCoordinator",
 	"PresenceSuppressionService",
 	"BeastRigBuilder",
+	"BeastRigGeometry",
 	"AllyService",
 	"TitleService",
 }) do

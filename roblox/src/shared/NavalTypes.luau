@@ -5,23 +5,11 @@
 
 export type VesselCategory = "Unarmed" | "Armed"
 
-export type TurretArchetypeId =
-	"GatlingRivet"
-	| "OperaCulverin"
-	| "SwivelCarbine"
-	| "TwinAutocannon"
-	| "TeslaRailLance"
-	| "ArmillaryMortar"
-	| "HarpoonBallista"
+export type TurretArchetypeId = "GatlingRivet" | "OperaCulverin" | "SwivelCarbine" | "TwinAutocannon" | "TeslaRailLance" | "ArmillaryMortar" | "HarpoonBallista"
 
 export type AmmoType = "Iron" | "Chain" | "Grape"
 
-export type WeatherCellId =
-	"Calm"
-	| "GrandPortSquall"
-	| "SaltFogVeil"
-	| "StormChoirTempest"
-	| "AstralMaelstrom"
+export type WeatherCellId = "Calm" | "GrandPortSquall" | "SaltFogVeil" | "StormChoirTempest" | "AstralMaelstrom"
 
 export type FleetArchetype = "skiff" | "gunboat" | "ghost"
 

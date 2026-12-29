@@ -17,12 +17,13 @@ local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local RemoteSanitizer: any = nil
 do
-	local ok, loaded = pcall(function()
-		return require(Shared:WaitForChild("RemoteSanitizer"))
-	end)
-	if ok then
-		RemoteSanitizer = loaded
-	end
+	local ok, loaded = pcall(function() return require(Shared:WaitForChild("RemoteSanitizer")) end)
+	if ok then RemoteSanitizer = loaded end
+end
+local FrozenMeshArchetypeCache: any = nil
+do
+	local ok, loaded = pcall(function() return require(Shared:WaitForChild("FrozenMeshArchetypeCache")) end)
+	if ok then FrozenMeshArchetypeCache = loaded end
 end
 
 export type BoardDefinition = {
@@ -76,6 +77,36 @@ SeaMapBoardService.BOARD_DEFINITIONS = {
 	},
 } :: { BoardDefinition }
 
+-- Additional Sea 2 / Sea 3 Hub Mirror Pavilions so all 3 Seas feature 2 dockside Sea Map Pavilions (6 total)
+SeaMapBoardService.HUB_MIRROR_DEFINITIONS = {
+	{
+		boardId = "board_sea2_hub",
+		seaId = 2,
+		islandId = "Sea2_00",
+		label = "Second Sea Sanctum Chart",
+		pierNote = "Sea 2 Hub Dockside Mirror",
+		spawnOffsetFromDock = Vector3.new(18, 0, -20),
+		yawOffsetDeg = 180,
+	},
+	{
+		boardId = "board_sea3_hub",
+		seaId = 3,
+		islandId = "Sea3_00",
+		label = "Third Sea Sanctum Chart",
+		pierNote = "Sea 3 Hub Dockside Mirror",
+		spawnOffsetFromDock = Vector3.new(18, 0, -20),
+		yawOffsetDeg = 180,
+	},
+} :: { BoardDefinition }
+
+SeaMapBoardService.ALL_PAVILION_DEFINITIONS = {} :: { BoardDefinition }
+for _, d in ipairs(SeaMapBoardService.BOARD_DEFINITIONS) do
+	table.insert(SeaMapBoardService.ALL_PAVILION_DEFINITIONS, d)
+end
+for _, d in ipairs(SeaMapBoardService.HUB_MIRROR_DEFINITIONS) do
+	table.insert(SeaMapBoardService.ALL_PAVILION_DEFINITIONS, d)
+end
+
 export type AllyShipMarker = {
 	id: string,
 	label: string,
@@ -103,29 +134,15 @@ local playerShowAllyShips: { [number]: boolean } = {}
 local allyShipsList: { AllyShipMarker } = {}
 local activeFlashpoint: FlashpointMarker? = nil
 
-local function isFiniteNumber(v: any): boolean
-	return typeof(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
+local function isFiniteNumber(v: any): boolean return typeof(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
 local function getActiveSeaId(): number
-	local ok, attr = pcall(function()
-		return Workspace:GetAttribute("TargetSeaId")
-	end)
-	if ok and isFiniteNumber(attr) and (attr :: number) >= 1 then
-		return math.floor(attr :: number)
-	end
+	local ok, attr = pcall(function() return Workspace:GetAttribute("TargetSeaId") end)
+	if ok and isFiniteNumber(attr) and (attr :: number) >= 1 then return math.floor(attr :: number) end
 	return 1
 end
 
-local function makeBoardPart(
-	parent: Instance,
-	name: string,
-	size: Vector3,
-	cf: CFrame,
-	color: Color3,
-	material: Enum.Material,
-	presetName: string?
-): Part
+local function makeBoardPart(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, presetName: string?): Part
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Size = size
@@ -144,15 +161,7 @@ local function makeBoardPart(
 	return p
 end
 
-local function makeBoardWedge(
-	parent: Instance,
-	name: string,
-	size: Vector3,
-	cf: CFrame,
-	color: Color3,
-	material: Enum.Material,
-	presetName: string?
-): WedgePart
+local function makeBoardWedge(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, presetName: string?): WedgePart
 	local w = Instance.new("WedgePart")
 	w.Name = name
 	w.Size = size
@@ -171,13 +180,20 @@ local function makeBoardWedge(
 	return w
 end
 
--- Attempts lightweight EditableMesh crest (< 64 tris); gracefully falls back to nil in headless/older runtimes
+-- Attempts FrozenMeshArchetypeCache clone first; falls back to pcall-guarded EditableMesh crest (< 64 tris) + immediate Destroy()
 local function tryCreateCompassCrestMesh(parent: Instance, cf: CFrame, brassColor: Color3): Instance?
+	if FrozenMeshArchetypeCache and type(FrozenMeshArchetypeCache.spawn) == "function" then
+		local okCache, cached = pcall(function() return FrozenMeshArchetypeCache.spawn("SeaMapPavilionCrest_B1", parent, cf, PbrPalette.clampAlbedo(brassColor, true), Enum.Material.Metal) end)
+		if okCache and cached and cached:IsA("BasePart") then
+			cached.Name = "CompassRoseEditableCrest"
+			cached.CanCollide = false
+			cached.CastShadow = false
+			return cached
+		end
+	end
 	local ok, meshPart = pcall(function()
 		local em = (AssetService :: any):CreateEditableMesh()
-		if not em then
-			return nil
-		end
+		if not em then return nil end
 		local vTop = em:AddVertex(Vector3.new(0, 1.35, 0))
 		local vBot = em:AddVertex(Vector3.new(0, -1.35, 0))
 		local vN = em:AddVertex(Vector3.new(0, 0, -0.55))
@@ -192,7 +208,18 @@ local function tryCreateCompassCrestMesh(parent: Instance, cf: CFrame, brassColo
 		em:AddTriangle(vBot, vS, vE)
 		em:AddTriangle(vBot, vW, vS)
 		em:AddTriangle(vBot, vN, vW)
-		local mp = (AssetService :: any):CreateMeshPartAsync(Content.fromObject(em))
+		local contentObj: any = nil
+		local freezeOk, frozen = pcall(function()
+			local freezeFn = (AssetService :: any).CreateDataModelContentAsync
+			return if type(freezeFn) == "function" then freezeFn(AssetService, em) else nil
+		end)
+		if freezeOk and frozen ~= nil then
+			contentObj = frozen
+		else
+			contentObj = Content.fromObject(em)
+		end
+		local mp = (AssetService :: any):CreateMeshPartAsync(contentObj)
+		pcall(function() em:Destroy() end)
 		if mp and mp:IsA("BasePart") then
 			mp.Name = "CompassRoseEditableCrest"
 			mp.Size = Vector3.new(1.2, 2.2, 1.2)
@@ -207,9 +234,7 @@ local function tryCreateCompassCrestMesh(parent: Instance, cf: CFrame, brassColo
 		end
 		return nil
 	end)
-	if ok then
-		return meshPart
-	end
+	if ok then return meshPart end
 	return nil
 end
 
@@ -397,9 +422,7 @@ function SeaMapBoardService.buildStarterBoards(worldModel: Model, seaId: number?
 	local built: { Model } = {}
 
 	local container = worldModel:FindFirstChild("SeaMapBoards") :: Folder?
-	if container then
-		container:Destroy()
-	end
+	if container then container:Destroy() end
 	container = Instance.new("Folder")
 	container.Name = "SeaMapBoards"
 	container.Parent = worldModel
@@ -416,23 +439,11 @@ function SeaMapBoardService.buildStarterBoards(worldModel: Model, seaId: number?
 				local worldPos: Vector3
 				if def.islandId == "north_docks" then
 					-- ~22 studs from spawn between Captain Cole and the Boat Dealer pier entrance
-					worldPos = Vector3.new(
-						entry.center.X + forward.X * (entry.radius * 0.62) + right.X * 14,
-						groundY,
-						entry.center.Z + forward.Z * (entry.radius * 0.62) + right.Z * 14
-					)
+					worldPos = Vector3.new(entry.center.X + forward.X * (entry.radius * 0.62) + right.X * 14, groundY, entry.center.Z + forward.Z * (entry.radius * 0.62) + right.Z * 14)
 				elseif def.islandId == "tarot_sanctuary" then
-					worldPos = Vector3.new(
-						entry.center.X + def.spawnOffsetFromDock.X,
-						groundY,
-						entry.center.Z + def.spawnOffsetFromDock.Z
-					)
+					worldPos = Vector3.new(entry.center.X + def.spawnOffsetFromDock.X, groundY, entry.center.Z + def.spawnOffsetFromDock.Z)
 				else
-					worldPos = Vector3.new(
-						entry.center.X + forward.X * (entry.radius * 0.60),
-						groundY,
-						entry.center.Z + forward.Z * (entry.radius * 0.60)
-					)
+					worldPos = Vector3.new(entry.center.X + forward.X * (entry.radius * 0.60), groundY, entry.center.Z + forward.Z * (entry.radius * 0.60))
 				end
 
 				local lookTarget = worldPos + forward * 12
@@ -444,6 +455,33 @@ function SeaMapBoardService.buildStarterBoards(worldModel: Model, seaId: number?
 		end
 	end
 
+	return built
+end
+
+-- Builds ALL dockside Sea Map Pavilions for the active Sea (2 per Sea across 3 Seas = 6 total)
+function SeaMapBoardService.buildAllSeaPavilions(worldModel: Model, seaId: number?): { Model }
+	local activeSea = if isFiniteNumber(seaId) and (seaId :: number) >= 1 then math.floor(seaId :: number) else 1
+	local built = SeaMapBoardService.buildStarterBoards(worldModel, activeSea)
+	local container = worldModel:FindFirstChild("SeaMapBoards") :: Folder?
+	if not container then
+		container = Instance.new("Folder")
+		container.Name = "SeaMapBoards"
+		container.Parent = worldModel
+	end
+	for _, def in ipairs(SeaMapBoardService.HUB_MIRROR_DEFINITIONS) do
+		if def.seaId == activeSea then
+			local entry = IslandCoordinateAtlas.getById(def.islandId)
+			if entry then
+				local dockCF = IslandCoordinateAtlas.getDockCFrame(entry)
+				local forward = dockCF.LookVector
+				local worldPos = Vector3.new(entry.center.X + def.spawnOffsetFromDock.X, 2.5, entry.center.Z + def.spawnOffsetFromDock.Z)
+				local pivotCF = CFrame.lookAt(worldPos, worldPos + forward * 12) * CFrame.Angles(0, math.rad(def.yawOffsetDeg), 0)
+				local pavilion = buildPavilionModel(def, pivotCF)
+				pavilion.Parent = container
+				table.insert(built, pavilion)
+			end
+		end
+	end
 	return built
 end
 
@@ -464,12 +502,8 @@ end
 
 function SeaMapBoardService.broadcastSnapshot(targetPlayer: Player?)
 	local ev: RemoteEvent? = nil
-	pcall(function()
-		ev = Remotes.getEvent("SeaMapBoardSync")
-	end)
-	if not ev then
-		return
-	end
+	pcall(function() ev = Remotes.getEvent("SeaMapBoardSync") end)
+	if not ev then return end
 	local remoteEv = ev :: RemoteEvent
 	if targetPlayer then
 		remoteEv:FireClient(targetPlayer, buildSnapshot(targetPlayer))
@@ -481,17 +515,13 @@ function SeaMapBoardService.broadcastSnapshot(targetPlayer: Player?)
 end
 
 function SeaMapBoardService.setBossAlive(islandId: string, alive: boolean)
-	if typeof(islandId) ~= "string" or islandId == "" then
-		return
-	end
+	if typeof(islandId) ~= "string" or islandId == "" then return end
 	bossAliveByIsland[islandId] = (alive == true)
 	SeaMapBoardService.broadcastSnapshot(nil)
 end
 
 function SeaMapBoardService.setPhenomenonState(islandId: string, active: boolean, remainingSec: number)
-	if typeof(islandId) ~= "string" or islandId == "" then
-		return
-	end
+	if typeof(islandId) ~= "string" or islandId == "" then return end
 	local safeRem = if isFiniteNumber(remainingSec) then math.max(0, math.floor(remainingSec)) else 0
 	phenomenaStateByIsland[islandId] = {
 		active = (active == true),
@@ -520,17 +550,11 @@ function SeaMapBoardService.setAllyShips(shipsList: { AllyShipMarker })
 	end
 	allyShipsList = clean
 	local ev: RemoteEvent? = nil
-	pcall(function()
-		ev = Remotes.getEvent("SeaMapBoardSync")
-	end)
-	if not ev then
-		return
-	end
+	pcall(function() ev = Remotes.getEvent("SeaMapBoardSync") end)
+	if not ev then return end
 	local remoteEv = ev :: RemoteEvent
 	for _, p in ipairs(Players:GetPlayers()) do
-		if playerShowAllyShips[p.UserId] then
-			remoteEv:FireClient(p, buildSnapshot(p))
-		end
+		if playerShowAllyShips[p.UserId] then remoteEv:FireClient(p, buildSnapshot(p)) end
 	end
 end
 
@@ -538,7 +562,8 @@ end
 function SeaMapBoardService.setFlashpoint(flashpointData: FlashpointMarker?)
 	if flashpointData == nil then
 		activeFlashpoint = nil
-	elseif typeof(flashpointData) == "table"
+	elseif
+		typeof(flashpointData) == "table"
 		and typeof(flashpointData.name) == "string"
 		and isFiniteNumber(flashpointData.x)
 		and isFiniteNumber(flashpointData.z)
@@ -561,32 +586,21 @@ function SeaMapBoardService.setFlashpoint(flashpointData: FlashpointMarker?)
 end
 
 function SeaMapBoardService.init(remotesModule: any?)
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 
 	local rem = remotesModule or Remotes
 	local actionEvent = rem.getEvent("SeaMapBoardAction") :: RemoteEvent
 	actionEvent.OnServerEvent:Connect(function(player: Player, payload: any)
 		if RemoteSanitizer then
-			if not RemoteSanitizer.checkRateLimit("SeaMapBoardAction", player.UserId, 8, 1.0) then
-				return
-			end
-			if not RemoteSanitizer.assertSafeTable(payload, 3, 12) then
-				return
-			end
+			if not RemoteSanitizer.checkRateLimit("SeaMapBoardAction", player.UserId, 8, 1.0) then return end
+			if not RemoteSanitizer.assertSafeTable(payload, 3, 12) then return end
 		elseif typeof(payload) ~= "table" then
 			return
 		end
 
-		local action: string? = if RemoteSanitizer
-			then RemoteSanitizer.cleanString(payload.action, 32)
-			elseif typeof(payload.action) == "string" then payload.action
-			else nil
-		if not action then
-			return
-		end
+		local action: string? = if RemoteSanitizer then RemoteSanitizer.cleanString(payload.action, 32) elseif typeof(payload.action) == "string" then payload.action else nil
+		if not action then return end
 
 		if action == "RequestSync" then
 			SeaMapBoardService.broadcastSnapshot(player)
@@ -601,21 +615,12 @@ function SeaMapBoardService.init(remotesModule: any?)
 			return
 		elseif action == "PinWaypoint" then
 			-- Visual waypoint ONLY: strictly validate island exists in active TargetSeaId; NEVER teleport player
-			local islandId: string? = if RemoteSanitizer
-				then RemoteSanitizer.cleanString(payload.islandId, 64)
-				elseif typeof(payload.islandId) == "string" then payload.islandId
-				else nil
-			if not islandId then
-				return
-			end
+			local islandId: string? = if RemoteSanitizer then RemoteSanitizer.cleanString(payload.islandId, 64) elseif typeof(payload.islandId) == "string" then payload.islandId else nil
+			if not islandId then return end
 			local entry = IslandCoordinateAtlas.getById(islandId)
-			if not entry then
-				return
-			end
+			if not entry then return end
 			local entrySea = (entry :: any).seaId or (entry :: any).sea or 1
-			if entrySea ~= getActiveSeaId() then
-				return
-			end
+			if entrySea ~= getActiveSeaId() then return end
 			playerPinnedWaypoint[player.UserId] = entry.id
 			SeaMapBoardService.broadcastSnapshot(player)
 		end

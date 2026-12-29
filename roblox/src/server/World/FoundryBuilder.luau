@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
 local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local NpcRigBuilder = require(script.Parent.Parent:WaitForChild("NpcRigBuilder"))
+local ShorelineSwashBuilder = require(script.Parent:WaitForChild("ShorelineSwashBuilder"))
 
 export type WorldCtx = {
 	makePart: (parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material) -> Part,
@@ -19,19 +20,14 @@ export type WorldCtx = {
 
 local FoundryBuilder = {}
 
-function FoundryBuilder.buildFoundryDistrict(
-	ctx: WorldCtx,
-	folder: Instance,
-	plazaPos: Vector3,
-	dockDir: Vector3,
-	rightDir: Vector3
-)
+function FoundryBuilder.buildFoundryDistrict(ctx: WorldCtx, folder: Instance, plazaPos: Vector3, dockDir: Vector3, rightDir: Vector3)
 	local smithPos = plazaPos - dockDir * 14
 	local forgeBasePos = smithPos - rightDir * 9
 
-	-- Blacksmith stone anvil pad
+	-- Blacksmith stone anvil pad with 4.5-stud flared foundation plinth
 	local pad = ctx.makePart(folder, "BlacksmithAnvilPad", Vector3.new(12, 0.8, 12), CFrame.lookAt(forgeBasePos, smithPos), Color3.fromRGB(72, 68, 70), Enum.Material.Cobblestone)
 	PbrPalette.applySurface(pad, "TarosCarvedStone", Color3.fromRGB(72, 68, 70))
+	ShorelineSwashBuilder.addFlaredPlinth(ctx, folder, "BlacksmithPad", CFrame.lookAt(forgeBasePos, smithPos), 12, 12, 4.5, Enum.Material.Cobblestone, Color3.fromRGB(72, 68, 70))
 
 	-- Heavy forged anvil + quench trough
 	ctx.makePart(folder, "AnvilPedestal", Vector3.new(2.2, 1.8, 2.2), CFrame.new(forgeBasePos + Vector3.new(0, 1.2, 0)), Color3.fromRGB(78, 56, 38), Enum.Material.WoodPlanks)
@@ -48,7 +44,9 @@ function FoundryBuilder.buildFoundryDistrict(
 	local hearthPos = forgeBasePos - dockDir * 5.5
 	local hearth = ctx.makePart(folder, "FoundryForgeHearth", Vector3.new(9.5, 5.2, 6.2), CFrame.lookAt(hearthPos + Vector3.new(0, 2.6, 0), smithPos + Vector3.new(0, 2.6, 0)), Color3.fromRGB(82, 52, 46), Enum.Material.Brick)
 	PbrPalette.applySurface(hearth, "TarosVictorianBrick", Color3.fromRGB(82, 52, 46))
-	local embers = ctx.makePart(folder, "ForgeEmberBed", Vector3.new(5.6, 1.1, 2.8), CFrame.lookAt(hearthPos + dockDir * 1.4 + Vector3.new(0, 2.4, 0), smithPos + Vector3.new(0, 2.4, 0)), Color3.fromRGB(204, 102, 44), Enum.Material.SmoothPlastic)
+	ShorelineSwashBuilder.addWeatheringDecal(hearth, Enum.NormalId.Front, 0.62, Color3.fromRGB(52, 44, 42))
+	local embers =
+		ctx.makePart(folder, "ForgeEmberBed", Vector3.new(5.6, 1.1, 2.8), CFrame.lookAt(hearthPos + dockDir * 1.4 + Vector3.new(0, 2.4, 0), smithPos + Vector3.new(0, 2.4, 0)), Color3.fromRGB(204, 102, 44), Enum.Material.SmoothPlastic)
 	embers.Reflectance = 0.08
 	embers.CanCollide = false
 	ctx.attachBudgetLight(embers, Color3.fromRGB(214, 132, 68), 20, 1.10)
@@ -77,20 +75,11 @@ function FoundryBuilder.buildFoundryDistrict(
 		anchored = true,
 	})
 	smithNpc.Parent = folder
-	if smithNpc.PrimaryPart then
-		ctx.addPrompt(smithNpc.PrimaryPart, "Star-Temper Weapons", "Foundry Master Blacksmith (#3)", "BlacksmithForge", { islandIndex = 3 })
-	end
+	if smithNpc.PrimaryPart then ctx.addPrompt(smithNpc.PrimaryPart, "Star-Temper Weapons", "Foundry Master Blacksmith (#3)", "BlacksmithForge", { islandIndex = 3 }) end
 end
 
 -- Fortress Armory Siege Vault Gate (tagged "FortressSiegeGate" on #3 & #13 for Wave 2!)
-function FoundryBuilder.buildFortressSiegeGate(
-	ctx: WorldCtx,
-	folder: Instance,
-	isl: Islands.IslandDef,
-	plazaPos: Vector3,
-	dockDir: Vector3,
-	rightDir: Vector3
-): Model
+function FoundryBuilder.buildFortressSiegeGate(ctx: WorldCtx, folder: Instance, isl: Islands.IslandDef, plazaPos: Vector3, dockDir: Vector3, rightDir: Vector3): Model
 	local gatePos = plazaPos - dockDir * 24 + rightDir * (if isl.index == 3 then 18 else -18)
 	local gateCF = CFrame.lookAt(gatePos, gatePos + dockDir)
 
@@ -103,8 +92,9 @@ function FoundryBuilder.buildFortressSiegeGate(
 	local frameColor = if isl.index == 13 then Color3.fromRGB(52, 42, 42) else Color3.fromRGB(64, 66, 72)
 	local trimColor = if isl.index == 13 then Color3.fromRGB(178, 62, 58) else Color3.fromRGB(182, 142, 58)
 
-	-- Stepped stone siege apron
+	-- Stepped stone siege apron + 5.6-stud flared plinth
 	ctx.makePart(model, "SiegeApron", Vector3.new(20, 1.4, 12), gateCF * CFrame.new(0, 0.7, 0), Color3.fromRGB(82, 80, 86), Enum.Material.Cobblestone)
+	ShorelineSwashBuilder.addFlaredPlinth(ctx, model, "SiegeGate", gateCF, 20, 12, 5.6, Enum.Material.Cobblestone, Color3.fromRGB(82, 80, 86))
 
 	-- Twin fortified iron pilasters + heavy lintel beam
 	for _, side in ipairs({ -1, 1 }) do

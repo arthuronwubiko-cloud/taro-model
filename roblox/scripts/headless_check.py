@@ -45,23 +45,32 @@ ROJO_PROJECTS = (
 
 
 def _resolve_tool(name: str, env_override: str | None = None) -> Path | None:
-    """Resolve a CLI binary from env override, ~/.rokit/bin, /tmp/luau_bin, or PATH."""
+    """Resolve a CLI binary from env override, ~/.rokit/bin, /tmp/luau_bin, or PATH (cross-OS)."""
+    is_win = os.name == "nt"
+    exe_names = [f"{name}.exe", name] if is_win else [name]
     if env_override:
         raw = os.environ.get(env_override)
         if raw:
             p = Path(raw)
-            if p.is_file() and os.access(p, os.X_OK):
+            if p.is_file() and (is_win or os.access(p, os.X_OK)):
                 return p
-    candidates = [
-        Path.home() / ".rokit" / "bin" / name,
-        Path("/tmp/luau_bin") / name,
+    search_dirs = [
+        Path.home() / ".rokit" / "bin",
+        Path("/tmp/luau_bin"),
     ]
-    for cand in candidates:
-        if cand.is_file() and os.access(cand, os.X_OK):
-            return cand
-    found = shutil.which(name)
-    if found:
-        return Path(found)
+    if is_win:
+        local_app = os.environ.get("LOCALAPPDATA")
+        if local_app:
+            search_dirs.append(Path(local_app) / "Rokit" / "bin")
+    for base_dir in search_dirs:
+        for exe in exe_names:
+            cand = base_dir / exe
+            if cand.is_file() and (is_win or os.access(cand, os.X_OK)):
+                return cand
+    for exe in exe_names:
+        found = shutil.which(exe)
+        if found:
+            return Path(found)
     return None
 
 
@@ -197,7 +206,7 @@ def _compile_luau_files(luac_bin: Path, files: list[Path]) -> tuple[list[str], f
 def _check_toml_configs(errors: list[str]) -> dict[str, Any]:
     details: dict[str, Any] = {}
     all_ok = True
-    for name in ("rokit.toml", "asphalt.toml"):
+    for name in ("rokit.toml", "asphalt.toml", "selene.toml"):
         fp = ROBLOX_DIR / name
         if not fp.is_file():
             details[name] = "missing"
@@ -241,13 +250,13 @@ def _check_rojo_and_compile(
         build_errs: list[str] = []
 
         sm_out = ROBLOX_DIR / "sourcemap.json"
-        rc, _, stderr, _ = _run_capture(
-            [str(rojo_bin), "sourcemap", "default.project.json", "--output", str(sm_out)],
+        sm_rc, _, sm_stderr, _ = _run_capture(
+            [str(rojo_bin), "sourcemap", "dev.project.json", "--output", str(sm_out)],
             ROBLOX_DIR,
             timeout=120,
         )
-        if rc != 0:
-            build_errs.append(f"rojo sourcemap failed: {stderr.strip()}")
+        if sm_rc != 0:
+            build_errs.append(f"rojo sourcemap failed: {sm_stderr.strip()}")
 
         for name in ROJO_PROJECTS:
             stem = name.replace(".project.json", "")
@@ -272,7 +281,7 @@ def _check_rojo_and_compile(
                 "mode": "rojo_full",
                 "tool": str(rojo_bin),
                 "descriptors_validated": validated,
-                "sourcemap": "roblox/sourcemap.json" if rc == 0 else None,
+                "sourcemap": "roblox/sourcemap.json" if sm_rc == 0 else None,
                 "built_rbxl": built,
                 "error_count": len(json_errs) + len(build_errs),
             },
@@ -340,6 +349,7 @@ def _check_bedrock_config(luac_bin: Path | None, errors: list[str]) -> tuple[dic
 
 def _find_global_types() -> Path | None:
     for cand in (
+        ROBLOX_DIR / ".cache" / "types" / "globalTypes.d.luau",
         ROBLOX_DIR / "globalTypes.d.luau",
         ROBLOX_DIR / ".luau-lsp" / "globalTypes.d.luau",
         REPO_ROOT / "globalTypes.d.luau",
@@ -363,41 +373,90 @@ def _check_luau_lsp(luau_lsp_bin: Path | None, errors: list[str]) -> tuple[dict[
             },
             time.monotonic() - t0,
         )
-    cmd = [str(luau_lsp_bin), "analyze", f"--definitions={global_types}"]
+    cmd = [
+        str(luau_lsp_bin),
+        "analyze",
+        f"--definitions:@roblox={global_types}",
+    ]
     sourcemap = ROBLOX_DIR / "sourcemap.json"
     if sourcemap.is_file():
         cmd.append(f"--sourcemap={sourcemap}")
-    cmd.append("src")
+    cmd.extend(["src", "dev_tools"])
     rc, stdout, stderr, dt = _run_capture(cmd, ROBLOX_DIR, timeout=180)
     if rc != 0:
-        tail = "\n".join((stdout + stderr).strip().splitlines()[-10:])
-        errors.append(f"luau-lsp analyze failed (rc={rc})")
-        return {"status": "failed", "tool": str(luau_lsp_bin), "returncode": rc, "tail": tail}, dt
-    return {"status": "passed", "tool": str(luau_lsp_bin), "definitions": str(global_types)}, dt
+        lines = [ln for ln in (stdout + stderr).strip().splitlines() if ln.strip()]
+        tail = "\n".join(lines[-15:])
+        errors.append(f"luau-lsp analyze failed (rc={rc}, lines={len(lines)})")
+        return {
+            "status": "failed",
+            "tool": str(luau_lsp_bin),
+            "definitions": str(global_types),
+            "sourcemap": str(sourcemap) if sourcemap.is_file() else None,
+            "returncode": rc,
+            "line_count": len(lines),
+            "tail": tail,
+        }, dt
+    return {
+        "status": "passed",
+        "tool": str(luau_lsp_bin),
+        "definitions": str(global_types),
+        "sourcemap": str(sourcemap) if sourcemap.is_file() else None,
+    }, dt
 
 
 def _check_selene(selene_bin: Path | None, errors: list[str]) -> tuple[dict[str, Any], float]:
     t0 = time.monotonic()
     if selene_bin is None:
         return {"status": "skipped_missing", "tool": "selene"}, time.monotonic() - t0
-    rc, stdout, stderr, dt = _run_capture([str(selene_bin), "src"], ROBLOX_DIR, timeout=120)
+    rc, stdout, stderr, dt = _run_capture([str(selene_bin), "src", "dev_tools"], ROBLOX_DIR, timeout=120)
     if rc != 0:
-        tail = "\n".join((stdout + stderr).strip().splitlines()[-10:])
+        lines = [ln for ln in (stdout + stderr).strip().splitlines() if ln.strip()]
+        tail = "\n".join(lines[-15:])
         errors.append(f"selene failed (rc={rc})")
         return {"status": "failed", "tool": str(selene_bin), "returncode": rc, "tail": tail}, dt
-    return {"status": "passed", "tool": str(selene_bin)}, dt
+    return {"status": "passed", "tool": str(selene_bin), "config": "roblox/selene.toml"}, dt
 
 
 def _check_stylua(stylua_bin: Path | None, errors: list[str]) -> tuple[dict[str, Any], float]:
     t0 = time.monotonic()
     if stylua_bin is None:
         return {"status": "skipped_missing", "tool": "stylua"}, time.monotonic() - t0
-    rc, stdout, stderr, dt = _run_capture([str(stylua_bin), "--check", "src"], ROBLOX_DIR, timeout=120)
+    rc, stdout, stderr, dt = _run_capture([str(stylua_bin), "--check", "src", "dev_tools"], ROBLOX_DIR, timeout=120)
     if rc != 0:
-        tail = "\n".join((stdout + stderr).strip().splitlines()[-10:])
+        lines = [ln for ln in (stdout + stderr).strip().splitlines() if ln.strip()]
+        tail = "\n".join(lines[-15:])
         errors.append(f"stylua --check failed (rc={rc})")
         return {"status": "failed", "tool": str(stylua_bin), "returncode": rc, "tail": tail}, dt
     return {"status": "passed", "tool": str(stylua_bin)}, dt
+
+
+def _check_max_loc(errors: list[str], limit: int = 1200) -> tuple[dict[str, Any], float]:
+    t0 = time.monotonic()
+    offenders: list[dict[str, Any]] = []
+    scanned = 0
+    for root_name in ("src", "dev_tools"):
+        root = ROBLOX_DIR / root_name
+        if not root.is_dir():
+            continue
+        for fp in sorted(root.rglob("*.luau")):
+            scanned += 1
+            loc = _count_loc(fp)
+            if loc >= limit:
+                rel = str(fp.relative_to(REPO_ROOT))
+                offenders.append({"file": rel, "loc": loc})
+    offenders.sort(key=lambda item: item["loc"], reverse=True)
+    if offenders:
+        errors.append(f"{len(offenders)} Luau files >= {limit} LOC (top: {offenders[0]['file']}={offenders[0]['loc']})")
+    return (
+        {
+            "status": "passed" if not offenders else "failed",
+            "limit": limit,
+            "scanned_files": scanned,
+            "offender_count": len(offenders),
+            "offenders": offenders,
+        },
+        time.monotonic() - t0,
+    )
 
 
 def _run_test_suites(skip_tests: bool, luau_bin: Path | None, luac_bin: Path | None, errors: list[str]) -> tuple[dict[str, Any], dict[str, Any], float]:
@@ -458,6 +517,17 @@ def main() -> int:
     luau_lsp_bin = _resolve_tool("luau-lsp", "LUAU_LSP_BIN")
     selene_bin = _resolve_tool("selene", "SELENE_BIN")
     stylua_bin = _resolve_tool("stylua", "STYLUA_BIN")
+    lune_bin = _resolve_tool("lune", "LUNE_BIN")
+
+    checks["toolchain"] = {
+        "luau": str(luau_bin) if luau_bin else None,
+        "luau_compile": str(luac_bin) if luac_bin else None,
+        "rojo": str(rojo_bin) if rojo_bin else None,
+        "luau_lsp": str(luau_lsp_bin) if luau_lsp_bin else None,
+        "selene": str(selene_bin) if selene_bin else None,
+        "stylua": str(stylua_bin) if stylua_bin else None,
+        "lune": str(lune_bin) if lune_bin else None,
+    }
 
     t_toml = time.monotonic()
     checks["configs_toml"] = _check_toml_configs(errors)
@@ -468,6 +538,9 @@ def main() -> int:
 
     checks["rojo_and_compile"], dt_rojo = _check_rojo_and_compile(rojo_bin, luac_bin, errors)
     durations["rojo_and_compile"] = round(dt_rojo, 4)
+
+    checks["max_loc_1200"], dt_loc = _check_max_loc(errors, limit=1200)
+    durations["max_loc_1200"] = round(dt_loc, 4)
 
     checks["luau_lsp"], dt_lsp = _check_luau_lsp(luau_lsp_bin, errors)
     durations["luau_lsp"] = round(dt_lsp, 4)

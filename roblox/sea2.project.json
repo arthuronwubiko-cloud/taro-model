@@ -35,6 +35,12 @@
         "$path": "src/server"
       }
     },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "ParallelActorTemplate": {
+        "$path": "src/server/ParallelActorTemplate"
+      }
+    },
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {
@@ -49,9 +55,9 @@
       "$properties": {
         "Ambient": [0.16, 0.14, 0.22],
         "OutdoorAmbient": [0.28, 0.26, 0.36],
-        "Brightness": 1.65,
+        "Brightness": 1.75,
         "ClockTime": 14.5,
-        "ExposureCompensation": -0.1,
+        "ExposureCompensation": -0.12,
         "EnvironmentSpecularScale": 0.3,
         "EnvironmentDiffuseScale": 0.6,
         "FogEnd": 18000,

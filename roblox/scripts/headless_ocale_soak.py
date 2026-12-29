@@ -150,6 +150,22 @@ def _submit_open_cloud(universe_id: str, place_id: str, api_key: str, script_tex
         return False, {"error": str(exc)}
 
 
+def _escape_ascii_logs(val: Any, max_len: int = 1500) -> str:
+    """Force ASCII-only output with hex escapes for control/non-ASCII bytes (OCALE safety)."""
+    text = str(val or "")
+    out: list[str] = []
+    for ch in text:
+        code = ord(ch)
+        if ch in ("\n", "\r", "\t") or 32 <= code <= 126:
+            out.append(ch)
+        elif code <= 0xFF:
+            out.append(f"\\x{code:02x}")
+        else:
+            out.append(f"\\u{code:04x}")
+    joined = "".join(out)
+    return joined[-max_len:] if len(joined) > max_len else joined
+
+
 def _poll_open_cloud_task(task_path: str, api_key: str, max_wait_sec: int = TASK_TIMEOUT_SEC) -> tuple[bool, dict[str, Any]]:
     poll_url = f"{OPEN_CLOUD_BASE}/{task_path.lstrip('/')}"
     deadline = time.monotonic() + max_wait_sec
@@ -160,14 +176,15 @@ def _poll_open_cloud_task(task_path: str, api_key: str, max_wait_sec: int = TASK
             with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except Exception as exc:  # noqa: BLE001
-            return False, {"error": f"poll_failed: {exc}", "last_state": last_state}
+            return False, {"error": f"poll_failed: {_escape_ascii_logs(exc, 500)}", "last_state": last_state}
 
         state = str(data.get("state", "UNKNOWN"))
         last_state = state
         if state == "COMPLETE":
-            return True, {"state": state, "output": data.get("output")}
+            out_raw = data.get("output")
+            return True, {"state": state, "output_ascii": _escape_ascii_logs(json.dumps(out_raw) if out_raw is not None else "", 4000)}
         if state in {"FAILED", "CANCELLED"}:
-            return False, {"state": state, "error": data.get("error")}
+            return False, {"state": state, "error": _escape_ascii_logs(data.get("error"), 1500)}
         time.sleep(3.0)
 
     return False, {"state": last_state, "error": f"Timed out waiting after {max_wait_sec}s"}

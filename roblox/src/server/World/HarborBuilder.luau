@@ -16,6 +16,7 @@ local IslandCoordinateAtlas = require(Shared:WaitForChild("IslandCoordinateAtlas
 local Islands = require(Shared:WaitForChild("Islands"))
 local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local NpcRigBuilder = require(script.Parent.Parent:WaitForChild("NpcRigBuilder"))
+local ShorelineSwashBuilder = require(script.Parent:WaitForChild("ShorelineSwashBuilder"))
 
 export type WorldCtx = {
 	makePart: (parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material) -> Part,
@@ -52,25 +53,14 @@ function HarborBuilder.addDockAndHomeAnchor(ctx: WorldCtx, parent: Instance, isl
 	local pierLook = Vector3.new(boatPos.X, pierCenterY, boatPos.Z)
 
 	-- Wide wooden pier extending seamlessly from solid island beach out into the water
-	local pier = ctx.makePart(
-		parent,
-		"WoodenPier",
-		Vector3.new(14, pierHeight, 36),
-		CFrame.lookAt(pierCenter, pierLook),
-		Color3.fromRGB(104, 72, 46),
-		Enum.Material.WoodPlanks
-	)
+	local pier = ctx.makePart(parent, "WoodenPier", Vector3.new(14, pierHeight, 36), CFrame.lookAt(pierCenter, pierLook), Color3.fromRGB(104, 72, 46), Enum.Material.WoodPlanks)
 	CollectionService:AddTag(pier, "PbrHeroTimber")
 	pier.CastShadow = true
 
 	-- Pier pilings extending below SeaLevelY & dock lanterns seated atop pier deck
 	for _, along in ipairs({ -10, 4, 16 }) do
 		for _, side in ipairs({ -6.4, 6.4 }) do
-			local postPos = Vector3.new(
-				dockPos.X + dir.X * along + rightDir.X * side,
-				pierCenterY - 8.5,
-				dockPos.Z + dir.Z * along + rightDir.Z * side
-			)
+			local postPos = Vector3.new(dockPos.X + dir.X * along + rightDir.X * side, pierCenterY - 8.5, dockPos.Z + dir.Z * along + rightDir.Z * side)
 			ctx.makePart(parent, "PierPiling", Vector3.new(1.4, 19, 1.4), CFrame.new(postPos), Color3.fromRGB(78, 52, 32), Enum.Material.WoodPlanks)
 		end
 	end
@@ -79,23 +69,9 @@ function HarborBuilder.addDockAndHomeAnchor(ctx: WorldCtx, parent: Instance, isl
 
 	-- Persistent Home Point Anchor Stone (matte RGB <= 217 with brushed brass cap)
 	local onLandDock = Vector3.new(dockPos.X - dir.X * 14, pierTopY, dockPos.Z - dir.Z * 14)
-	local anchorBase = ctx.makePart(
-		parent,
-		"HomePointAnchorBase",
-		Vector3.new(3.6, 1.2, 3.6),
-		CFrame.new(onLandDock - rightDir * 8 + Vector3.new(0, 0.6, 0)),
-		Color3.fromRGB(168, 134, 58),
-		Enum.Material.Metal
-	)
+	local anchorBase = ctx.makePart(parent, "HomePointAnchorBase", Vector3.new(3.6, 1.2, 3.6), CFrame.new(onLandDock - rightDir * 8 + Vector3.new(0, 0.6, 0)), Color3.fromRGB(168, 134, 58), Enum.Material.Metal)
 	PbrPalette.applySurface(anchorBase, "TarosBrushedBrass")
-	local anchorCrystal = ctx.makePart(
-		parent,
-		"HomePointAnchor",
-		Vector3.new(2.4, 6.4, 2.4),
-		CFrame.new(onLandDock - rightDir * 8 + Vector3.new(0, 4.4, 0)),
-		Color3.fromRGB(82, 168, 188),
-		Enum.Material.SmoothPlastic
-	)
+	local anchorCrystal = ctx.makePart(parent, "HomePointAnchor", Vector3.new(2.4, 6.4, 2.4), CFrame.new(onLandDock - rightDir * 8 + Vector3.new(0, 4.4, 0)), Color3.fromRGB(82, 168, 188), Enum.Material.SmoothPlastic)
 	anchorCrystal.Reflectance = 0.08
 	ctx.addPrompt(anchorCrystal, "Set Home Point", "Home Anchor (" .. isl.name .. ")", "SetHomePoint", {
 		islandId = isl.id,
@@ -115,16 +91,12 @@ function HarborBuilder.addDockAndHomeAnchor(ctx: WorldCtx, parent: Instance, isl
 		anchored = true,
 	})
 	dealer.Parent = parent
-	if dealer.PrimaryPart then
-		ctx.addPrompt(dealer.PrimaryPart, "Open Boat Dealer", "Boats & Chart (" .. isl.name .. ")", "BoatDealer", {
-			islandId = isl.id,
-		})
-	end
+	if dealer.PrimaryPart then ctx.addPrompt(dealer.PrimaryPart, "Open Boat Dealer", "Boats & Chart (" .. isl.name .. ")", "BoatDealer", {
+		islandId = isl.id,
+	}) end
 
 	-- Harbor Cargo Broker stall (Wave 2 NavalCargoAndScrollService contract)
-	if CARGO_BROKER_ISLANDS[isl.index] then
-		HarborBuilder.buildCargoBrokerStall(ctx, parent, isl, onLandDock - dir * 10 - rightDir * 15, dir)
-	end
+	if CARGO_BROKER_ISLANDS[isl.index] then HarborBuilder.buildCargoBrokerStall(ctx, parent, isl, onLandDock - dir * 10 - rightDir * 15, dir) end
 end
 
 function HarborBuilder.buildCargoBrokerStall(ctx: WorldCtx, parent: Instance, isl: Islands.IslandDef, pos: Vector3, facingDir: Vector3)
@@ -134,6 +106,7 @@ function HarborBuilder.buildCargoBrokerStall(ctx: WorldCtx, parent: Instance, is
 	stallModel:SetAttribute("IslandIndex", isl.index)
 
 	local stallCF = CFrame.lookAt(pos, pos + facingDir)
+	ShorelineSwashBuilder.addFlaredPlinth(ctx, stallModel, "CargoBroker", stallCF, 12, 8, 4.4, Enum.Material.Cobblestone, Color3.fromRGB(92, 90, 96))
 	ctx.addMarketStall(stallModel, "CargoBrokerCanopy", stallCF, Color3.fromRGB(168, 122, 54))
 
 	-- Stacked riveted cargo crates & manifest lectern beside broker stall
@@ -165,14 +138,7 @@ function HarborBuilder.buildCargoBrokerStall(ctx: WorldCtx, parent: Instance, is
 	stallModel.Parent = parent
 end
 
-function HarborBuilder.buildNorthDocksArrival(
-	ctx: WorldCtx,
-	folder: Instance,
-	isl: Islands.IslandDef,
-	dockDir: Vector3,
-	rightDir: Vector3,
-	safePierZones: { [number]: { center: Vector3, radius: number } }
-)
+function HarborBuilder.buildNorthDocksArrival(ctx: WorldCtx, folder: Instance, isl: Islands.IslandDef, dockDir: Vector3, rightDir: Vector3, safePierZones: { [number]: { center: Vector3, radius: number } })
 	local spawnPos = Islands.getHomeSpawnPosition(isl)
 	local sp = Instance.new("SpawnLocation")
 	sp.Name = "NorthDocksStarterSpawn"
@@ -199,14 +165,7 @@ function HarborBuilder.buildNorthDocksArrival(
 end
 
 -- Consensual Sparring Ring Pad (tagged "SparringRingPad" for Wave 2 SparringAndPresetsService)
-function HarborBuilder.buildSparringRingPad(
-	ctx: WorldCtx,
-	parent: Instance,
-	centerPos: Vector3,
-	islandId: string,
-	seaId: number,
-	ringLabel: string
-): Model
+function HarborBuilder.buildSparringRingPad(ctx: WorldCtx, parent: Instance, centerPos: Vector3, islandId: string, seaId: number, ringLabel: string): Model
 	local ring = Instance.new("Model")
 	ring.Name = "SparringRing_" .. islandId
 	ring:SetAttribute("IslandId", islandId)
@@ -214,27 +173,13 @@ function HarborBuilder.buildSparringRingPad(
 	ring:SetAttribute("RingLabel", ringLabel)
 	ring:SetAttribute("Radius", 18)
 
-	local base = ctx.makePart(
-		ring,
-		"SparringRingBase",
-		Vector3.new(1.2, 36, 36),
-		CFrame.new(centerPos + Vector3.new(0, 0.4, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(142, 138, 130),
-		Enum.Material.Marble
-	)
+	local base = ctx.makePart(ring, "SparringRingBase", Vector3.new(1.2, 36, 36), CFrame.new(centerPos + Vector3.new(0, 0.4, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(142, 138, 130), Enum.Material.Marble)
 	base.Shape = Enum.PartType.Cylinder
 	PbrPalette.applySurface(base, "TarosMarbleTemple", Color3.fromRGB(142, 138, 130))
 	CollectionService:AddTag(base, "PbrHeroStone")
 	ring.PrimaryPart = base
 
-	local matFloor = ctx.makePart(
-		ring,
-		"SparringRingMat",
-		Vector3.new(1.3, 28, 28),
-		CFrame.new(centerPos + Vector3.new(0, 0.46, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(68, 76, 92),
-		Enum.Material.Slate
-	)
+	local matFloor = ctx.makePart(ring, "SparringRingMat", Vector3.new(1.3, 28, 28), CFrame.new(centerPos + Vector3.new(0, 0.46, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(68, 76, 92), Enum.Material.Slate)
 	matFloor.Shape = Enum.PartType.Cylinder
 	matFloor.CanCollide = true
 
@@ -280,9 +225,7 @@ function HarborBuilder.ensureSea2SparringPad(ctx: WorldCtx, worldModel: Model)
 		return
 	end
 	local vault = ServerStorage:FindFirstChild("Sea2HorizonPads") :: Folder?
-	if vault then
-		vault:Destroy()
-	end
+	if vault then vault:Destroy() end
 	vault = Instance.new("Folder")
 	vault.Name = "Sea2HorizonPads"
 	vault.Parent = ServerStorage
@@ -291,17 +234,15 @@ end
 
 -- Local fallback boat builder if BoatService is not yet loaded
 function HarborBuilder.buildFallbackBoat(tier: Islands.BoatTier, spawnCFrame: CFrame): Model
-	local boatsFolder = Workspace:FindFirstChild("TarosBoats")
+	local boatsFolder = Workspace:FindFirstChild("SpawnedBoats")
 	if not boatsFolder then
 		boatsFolder = Instance.new("Folder")
-		boatsFolder.Name = "TarosBoats"
+		boatsFolder.Name = "SpawnedBoats"
 		boatsFolder.Parent = Workspace
 	end
 
 	local children = boatsFolder:GetChildren()
-	if #children >= 14 then
-		children[1]:Destroy()
-	end
+	if #children >= 14 then children[1]:Destroy() end
 
 	local boat = Instance.new("Model")
 	boat.Name = tier.name
@@ -386,9 +327,7 @@ function HarborBuilder.spawnBoat(serverFolder: Instance, tierIdOrIslandId: strin
 		spawnCFrame = spawnCFrameOrBoatId
 	else
 		local isl = Islands.getById(tierIdOrIslandId)
-		if not isl then
-			return nil
-		end
+		if not isl then return nil end
 		tierId = tostring(spawnCFrameOrBoatId)
 		spawnCFrame = CFrame.new(Islands.getBoatSpawnPosition(isl))
 	end
@@ -398,9 +337,7 @@ function HarborBuilder.spawnBoat(serverFolder: Instance, tierIdOrIslandId: strin
 		local ok, boatService = pcall(require, boatServiceMod)
 		if ok and type(boatService) == "table" and type((boatService :: any).spawnBoat) == "function" then
 			local spawned = (boatService :: any).spawnBoat(tierId, spawnCFrame, owner)
-			if spawned then
-				return spawned
-			end
+			if spawned then return spawned end
 		end
 	end
 

@@ -17,9 +17,7 @@ do
 	local gMod = Shared:FindFirstChild("GerstnerWaveField")
 	if gMod then
 		local okG, modG = pcall(require, gMod)
-		if okG then
-			GerstnerWaveField = modG
-		end
+		if okG then GerstnerWaveField = modG end
 	end
 end
 
@@ -28,22 +26,20 @@ do
 	local sMod = Shared:FindFirstChild("PhenomenaClockSchema")
 	if sMod then
 		local okS, modS = pcall(require, sMod)
-		if okS then
-			PhenomenaClockSchema = modS
-		end
+		if okS then PhenomenaClockSchema = modS end
 	end
 end
 
 local WORLD_EPOCH_UTC = 1767225600
 local DAY_LENGTH_SEC = 2400 -- 40 real minutes (20m Daylight + 20m Nighttime)
-local CYCLE_DAYS = 20       -- 800 real minutes (13h 20m)
+local CYCLE_DAYS = 20 -- 800 real minutes (13h 20m)
 
 export type ClockSnapshot = {
-	daySlot: number,         -- 0..19
+	daySlot: number, -- 0..19
 	isNight: boolean,
-	clockTime: number,       -- 0..24
+	clockTime: number, -- 0..24
 	secondsRemainingInDay: number,
-	moonPhase: string,       -- 8-phase Lunar Cycle (#44)
+	moonPhase: string, -- 8-phase Lunar Cycle (#44)
 	isFullMoon: boolean,
 	activePhenomenonId: string?,
 	activePhenomenonName: string?,
@@ -56,8 +52,14 @@ export type ClockSnapshot = {
 }
 
 local MOON_PHASES = {
-	"New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous",
-	"Full Moon", "Waning Gibbous", "Last Quarter", "Waning Crescent",
+	"New Moon",
+	"Waxing Crescent",
+	"First Quarter",
+	"Waxing Gibbous",
+	"Full Moon",
+	"Waning Gibbous",
+	"Last Quarter",
+	"Waning Crescent",
 }
 
 local PhenomenaClockService = {}
@@ -75,17 +77,11 @@ local cachedFogEnd: number? = nil
 
 local function broadcastToast(text: string, color: Color3)
 	local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
-	if not remotes then
-		return
-	end
+	if not remotes then return end
 	local toast = remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
-	if toast then
-		toast:FireAllClients({ text = text, color = color })
-	end
+	if toast then toast:FireAllClients({ text = text, color = color }) end
 	local ticker = remotes:FindFirstChild("ServerTicker") :: RemoteEvent?
-	if ticker then
-		ticker:FireAllClients({ text = text, color = color })
-	end
+	if ticker then ticker:FireAllClients({ text = text, color = color }) end
 end
 
 local OWNED_CC_NAMES: { [string]: boolean } = {
@@ -94,9 +90,7 @@ local OWNED_CC_NAMES: { [string]: boolean } = {
 }
 
 local function cleanupDuplicatePostEffects(container: Instance?)
-	if not container then
-		return
-	end
+	if not container then return end
 	local keptBloom: BloomEffect? = nil
 	local keptAtmo: Atmosphere? = nil
 	for _, child in ipairs(container:GetChildren()) do
@@ -116,9 +110,7 @@ local function cleanupDuplicatePostEffects(container: Instance?)
 				pcall(function() child:Destroy() end)
 			end
 		elseif child:IsA("ColorCorrectionEffect") then
-			if not OWNED_CC_NAMES[child.Name] then
-				pcall(function() child:Destroy() end)
-			end
+			if not OWNED_CC_NAMES[child.Name] then pcall(function() child:Destroy() end) end
 		end
 	end
 end
@@ -127,16 +119,12 @@ local function enforceMatteHdrEnvelope(clockTime: number, isFullMoon: boolean)
 	cleanupDuplicatePostEffects(Lighting)
 	pcall(function()
 		local cam = Workspace.CurrentCamera
-		if cam then
-			cleanupDuplicatePostEffects(cam)
-		end
+		if cam then cleanupDuplicatePostEffects(cam) end
 	end)
 
 	-- Smooth day (1.40..1.85) / night (0.60..0.90) brightness curve
 	local dayFactor = 0
-	if clockTime >= 6 and clockTime <= 18 then
-		dayFactor = math.sin(((clockTime - 6) / 12) * math.pi)
-	end
+	if clockTime >= 6 and clockTime <= 18 then dayFactor = math.sin(((clockTime - 6) / 12) * math.pi) end
 	local targetBrightness: number
 	if dayFactor > 0 then
 		targetBrightness = 1.40 + 0.45 * dayFactor
@@ -146,13 +134,9 @@ local function enforceMatteHdrEnvelope(clockTime: number, isFullMoon: boolean)
 	Lighting.Brightness = math.clamp(targetBrightness, 0.60, 1.85)
 	Lighting.ExposureCompensation = math.clamp(if isFullMoon then -0.05 else -0.12, -0.20, 0.0)
 	Lighting.EnvironmentSpecularScale = math.min(Lighting.EnvironmentSpecularScale, 0.35)
-	if Lighting.EnvironmentSpecularScale <= 0 then
-		Lighting.EnvironmentSpecularScale = 0.30
-	end
+	if Lighting.EnvironmentSpecularScale <= 0 then Lighting.EnvironmentSpecularScale = 0.30 end
 	Lighting.EnvironmentDiffuseScale = math.min(Lighting.EnvironmentDiffuseScale, 0.65)
-	if Lighting.EnvironmentDiffuseScale <= 0 then
-		Lighting.EnvironmentDiffuseScale = 0.60
-	end
+	if Lighting.EnvironmentDiffuseScale <= 0 then Lighting.EnvironmentDiffuseScale = 0.60 end
 
 	-- Exactly 1 matte-calibrated BloomEffect so RGB <= 217 surfaces never bloom in midday sun
 	local bloom = Lighting:FindFirstChild("TarosBloom") :: BloomEffect?
@@ -168,12 +152,8 @@ local function enforceMatteHdrEnvelope(clockTime: number, isFullMoon: boolean)
 end
 
 local function updateLunarLighting(isFullMoon: boolean)
-	if cachedFogColor == nil then
-		cachedFogColor = Lighting.FogColor
-	end
-	if cachedFogEnd == nil then
-		cachedFogEnd = Lighting.FogEnd
-	end
+	if cachedFogColor == nil then cachedFogColor = Lighting.FogColor end
+	if cachedFogEnd == nil then cachedFogEnd = Lighting.FogEnd end
 	local lunarCC = Lighting:FindFirstChild("TarosLunarCC") :: ColorCorrectionEffect?
 	if not lunarCC then
 		lunarCC = Instance.new("ColorCorrectionEffect")
@@ -181,7 +161,7 @@ local function updateLunarLighting(isFullMoon: boolean)
 		lunarCC.Parent = Lighting
 	end
 	if isFullMoon then
-		lunarCC.TintColor = Color3.fromRGB(205, 224, 255)
+		lunarCC.TintColor = Color3.fromRGB(186, 202, 217)
 		lunarCC.Brightness = 0.02
 		lunarCC.Contrast = 0.06
 		lunarCC.Saturation = -0.10
@@ -209,9 +189,7 @@ local function getPhenomenonForDay(daySlot: number, elapsedSec: number): Islands
 		local dayIn48h = dayIndex % 72
 		if dayIn48h < 5 then
 			for _, ph in ipairs(Islands.PHENOMENA) do
-				if ph.index == 26 then
-					return ph
-				end
+				if ph.index == 26 then return ph end
 			end
 		end
 	end
@@ -219,9 +197,7 @@ local function getPhenomenonForDay(daySlot: number, elapsedSec: number): Islands
 	for _, ph in ipairs(Islands.PHENOMENA) do
 		if ph.index ~= 26 then
 			for _, d in ipairs(ph.activeDays) do
-				if d == daySlot then
-					return ph
-				end
+				if d == daySlot then return ph end
 			end
 		end
 	end
@@ -244,17 +220,7 @@ function PhenomenaClockService.getSnapshot(): ClockSnapshot
 	local phName = if ph then ph.name else nil
 
 	if PhenomenaClockSchema and type(PhenomenaClockSchema.buildPayload) == "function" then
-		return PhenomenaClockSchema.buildPayload(
-			daySlot,
-			isNight,
-			clockTime,
-			remaining,
-			moonPhase,
-			isNight and moonIdx == 5,
-			if ph then ph.id else nil,
-			phName,
-			if ph then ph.center else nil
-		)
+		return PhenomenaClockSchema.buildPayload(daySlot, isNight, clockTime, remaining, moonPhase, isNight and moonIdx == 5, if ph then ph.id else nil, phName, if ph then ph.center else nil)
 	end
 	return {
 		daySlot = daySlot,
@@ -280,16 +246,12 @@ local function resolveHomeIslandForPlayer(player: Player): Islands.IslandDef
 		local ok, pds = pcall(require, pdsMod)
 		if ok and type(pds) == "table" and type((pds :: any).getSession) == "function" then
 			local session = (pds :: any).getSession(player)
-			if session and session.profile and typeof(session.profile.homeIslandId) == "string" then
-				homeId = session.profile.homeIslandId
-			end
+			if session and session.profile and typeof(session.profile.homeIslandId) == "string" then homeId = session.profile.homeIslandId end
 		end
 	end
 	if not homeId then
 		local attr = player:GetAttribute("HomeIslandId")
-		if typeof(attr) == "string" then
-			homeId = attr
-		end
+		if typeof(attr) == "string" then homeId = attr end
 	end
 	return (if homeId then Islands.getById(homeId) else nil) or Islands.getByIndex(1)
 end
@@ -299,74 +261,48 @@ do
 	local boardMod = script.Parent:FindFirstChild("SeaMapBoardService")
 	if boardMod then
 		local ok, mod = pcall(require, boardMod)
-		if ok then
-			SeaMapBoardService = mod
-		end
+		if ok then SeaMapBoardService = mod end
 	end
 end
 
 local function pushPhenomenonToMapBoard(islandId: string?, active: boolean, remainingSec: number)
-	if not islandId or islandId == "" then
-		return
-	end
+	if not islandId or islandId == "" then return end
 	if not SeaMapBoardService then
 		local boardMod = script.Parent:FindFirstChild("SeaMapBoardService")
 		if boardMod then
 			local ok, mod = pcall(require, boardMod)
-			if ok then
-				SeaMapBoardService = mod
-			end
+			if ok then SeaMapBoardService = mod end
 		end
 	end
-	if SeaMapBoardService and type(SeaMapBoardService.setPhenomenonState) == "function" then
-		pcall(SeaMapBoardService.setPhenomenonState, islandId, active, math.max(0, math.floor(remainingSec)))
-	end
+	if SeaMapBoardService and type(SeaMapBoardService.setPhenomenonState) == "function" then pcall(SeaMapBoardService.setPhenomenonState, islandId, active, math.max(0, math.floor(remainingSec))) end
 end
 
 function PhenomenaClockService.releaseBoatConstraintsAndWelds(seat: Instance?)
-	if not seat then
-		return
-	end
+	if not seat then return end
 	for _, child in ipairs(seat:GetChildren()) do
-		if child.Name == "SeatWeld" or child:IsA("Weld") or child:IsA("WeldConstraint") then
-			pcall(function()
-				child:Destroy()
-			end)
-		end
+		if child.Name == "SeatWeld" or child:IsA("Weld") or child:IsA("WeldConstraint") then pcall(function() child:Destroy() end) end
 	end
 end
 
-function PhenomenaClockService.setCargoCleanupCallback(cb: ((Vector3, number) -> ())?)
-	externalCargoCleanupCb = cb
-end
+function PhenomenaClockService.setCargoCleanupCallback(cb: ((Vector3, number) -> ())?) externalCargoCleanupCb = cb end
 
 function PhenomenaClockService.clearPhenomenonCargo(phCenter: Vector3, phRadius: number)
-	if externalCargoCleanupCb then
-		pcall(externalCargoCleanupCb, phCenter, phRadius + 90)
-	end
+	if externalCargoCleanupCb then pcall(externalCargoCleanupCb, phCenter, phRadius + 90) end
 	local cargoMod = script.Parent and script.Parent:FindFirstChild("NavalCargoAndScrollService")
-	if not cargoMod then
-		return
-	end
+	if not cargoMod then return end
 	local okC, cargoSvc = pcall(require, cargoMod)
-	if okC and cargoSvc and type(cargoSvc.clearCargoInRadius) == "function" then
-		pcall(cargoSvc.clearCargoInRadius, phCenter, phRadius + 90, "phenomenon_evacuation")
-	end
+	if okC and cargoSvc and type(cargoSvc.clearCargoInRadius) == "function" then pcall(cargoSvc.clearCargoInRadius, phCenter, phRadius + 90, "phenomenon_evacuation") end
 end
 
 local function clearCargoForPhenomenonEvac(userId: number, boatRef: Model?)
 	local cargoMod = script.Parent and script.Parent:FindFirstChild("NavalCargoAndScrollService")
-	if not cargoMod then
-		return
-	end
+	if not cargoMod then return end
 	local okC, cargoSvc = pcall(require, cargoMod)
 	if okC and cargoSvc and type(cargoSvc.onBoatDestroyedOrRecalled) == "function" then
 		pcall(cargoSvc.onBoatDestroyedOrRecalled, userId, boatRef, "phenomenon_evacuation")
 		if boatRef then
 			local boatOwnerId = tonumber(boatRef:GetAttribute("OwnerUserId")) or 0
-			if boatOwnerId ~= 0 and boatOwnerId ~= userId then
-				pcall(cargoSvc.onBoatDestroyedOrRecalled, boatOwnerId, boatRef, "phenomenon_evacuation")
-			end
+			if boatOwnerId ~= 0 and boatOwnerId ~= userId then pcall(cargoSvc.onBoatDestroyedOrRecalled, boatOwnerId, boatRef, "phenomenon_evacuation") end
 		end
 	end
 end
@@ -411,21 +347,17 @@ function PhenomenaClockService.evacuatePhenomenon(phCenter: Vector3, phRadius: n
 								boatRef.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
 								boatRef.PrimaryPart.AssemblyAngularVelocity = Vector3.zero
 								local align = boatRef.PrimaryPart:FindFirstChild("BuoyancyAlign")
-								if align and align:IsA("AlignOrientation") then
-									align.Enabled = true
-								end
+								if align and align:IsA("AlignOrientation") then align.Enabled = true end
 							end
 						end)
 					end
 
 					local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
 					local toast = remotes and remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
-					if toast then
-						toast:FireClient(player, {
-							text = string.format("Phenomenon ended: boat crew safely evacuated to %s!", homeIsl.name),
-							color = Color3.fromRGB(98, 217, 217),
-						})
-					end
+					if toast then toast:FireClient(player, {
+						text = string.format("Phenomenon ended: boat crew safely evacuated to %s!", homeIsl.name),
+						color = Color3.fromRGB(98, 217, 217),
+					}) end
 					continue
 				end
 
@@ -439,8 +371,8 @@ function PhenomenaClockService.evacuatePhenomenon(phCenter: Vector3, phRadius: n
 				raft.Material = Enum.Material.WoodPlanks
 				raft.Anchored = true
 				local evacRaftY = if GerstnerWaveField and type(GerstnerWaveField.getEvacRaftY) == "function"
-					then GerstnerWaveField.getEvacRaftY()
-					else (IslandCoordinateAtlas.SEA_LEVEL_Y + 6.5)
+					then GerstnerWaveField.getEvacRaftY(hrp.Position.X, hrp.Position.Z, Workspace:GetServerTimeNow(), 1.35)
+					else (IslandCoordinateAtlas.SEA_LEVEL_Y + 2.50)
 				raft.Position = Vector3.new(hrp.Position.X, evacRaftY, hrp.Position.Z)
 				raft.Parent = Workspace
 
@@ -475,19 +407,15 @@ function PhenomenaClockService.evacuatePhenomenon(phCenter: Vector3, phRadius: n
 					tChar:PivotTo(CFrame.new(tHomePos + Vector3.new(0, 4, 0)))
 					local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
 					local toast = remotes and remotes:FindFirstChild("ToastMessage") :: RemoteEvent?
-					if toast then
-						toast:FireClient(triggerPlayer, {
-							text = string.format("Evacuated safely to %s!", tHomeIsl.name),
-							color = Color3.fromRGB(98, 217, 217),
-						})
-					end
+					if toast then toast:FireClient(triggerPlayer, {
+						text = string.format("Evacuated safely to %s!", tHomeIsl.name),
+						color = Color3.fromRGB(98, 217, 217),
+					}) end
 				end)
 
 				char:PivotTo(CFrame.new(raft.Position + Vector3.new(0, 4, 1.5)))
 				task.delay(90, function()
-					if raft and raft.Parent then
-						raft:Destroy()
-					end
+					if raft and raft.Parent then raft:Destroy() end
 				end)
 			end
 		end
@@ -517,9 +445,7 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 	Lighting.ClockTime = initSnap.clockTime
 	enforceMatteHdrEnvelope(initSnap.clockTime, initSnap.isFullMoon)
 	updateLunarLighting(initSnap.isFullMoon)
-	if initSnap.activePhenomenonId then
-		pushPhenomenonToMapBoard(initSnap.activePhenomenonId, true, initSnap.secondsRemainingInDay)
-	end
+	if initSnap.activePhenomenonId then pushPhenomenonToMapBoard(initSnap.activePhenomenonId, true, initSnap.secondsRemainingInDay) end
 
 	task.spawn(function()
 		local lastBoardPushAt = 0
@@ -547,19 +473,13 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 			if snap.secondsRemainingInDay <= 300 and snap.secondsRemainingInDay > 0 then
 				if snap.activePhenomenonName and warnedPreDespawnDay ~= dayIndex then
 					warnedPreDespawnDay = dayIndex
-					broadcastToast(
-						string.format("WARNING: %s vanishes in 5 minutes!", snap.activePhenomenonName),
-						Color3.fromRGB(217, 182, 86)
-					)
+					broadcastToast(string.format("WARNING: %s vanishes in 5 minutes!", snap.activePhenomenonName), Color3.fromRGB(217, 182, 86))
 				end
 				local nextDaySlot = (snap.daySlot + 1) % CYCLE_DAYS
 				local nextPh = getPhenomenonForDay(nextDaySlot, elapsed + snap.secondsRemainingInDay + 5)
 				if nextPh and warnedPreSpawnDay ~= dayIndex then
 					warnedPreSpawnDay = dayIndex
-					broadcastToast(
-						string.format("OMEN: %s emerges in 5 minutes!", nextPh.name),
-						nextPh.accentColor
-					)
+					broadcastToast(string.format("OMEN: %s emerges in 5 minutes!", nextPh.name), nextPh.accentColor)
 				end
 			end
 
@@ -574,24 +494,18 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 							break
 						end
 					end
-					if prevModel then
-						prevModel.Parent = vaultFolder
-					end
+					if prevModel then prevModel.Parent = vaultFolder end
 				end
 
 				-- Unvault new active phenomenon for this 40-minute day
 				currentlyActiveId = snap.activePhenomenonId
 				if currentlyActiveId then
 					local nextModel = vaultFolder:FindFirstChild("Phenomenon_" .. currentlyActiveId)
-					if nextModel then
-						nextModel.Parent = activeFolder
-					end
+					if nextModel then nextModel.Parent = activeFolder end
 					pushPhenomenonToMapBoard(currentlyActiveId, true, snap.secondsRemainingInDay)
 				end
 
-				if onPhenomenonChanged then
-					onPhenomenonChanged(snap)
-				end
+				if onPhenomenonChanged then onPhenomenonChanged(snap) end
 			elseif currentlyActiveId and (os.clock() - lastBoardPushAt) >= 15.0 then
 				lastBoardPushAt = os.clock()
 				pushPhenomenonToMapBoard(currentlyActiveId, true, snap.secondsRemainingInDay)

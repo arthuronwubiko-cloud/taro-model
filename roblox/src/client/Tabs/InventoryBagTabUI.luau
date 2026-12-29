@@ -28,9 +28,7 @@ function InventoryBagTabUI.render(ctx: any)
 	ctx.clearChildren(modalContent)
 	local state = ctx.getLatestState()
 	local p = state and state.profile
-	if not p then
-		return
-	end
+	if not p then return end
 
 	local filters = ctx.getTabFilters()
 	local activeItemsTab = filters.activeItemsTab
@@ -88,9 +86,7 @@ function InventoryBagTabUI.render(ctx: any)
 	filterBtn.TextSize = 11
 	filterBtn.TextWrapped = true
 	filterBtn.TextStrokeTransparency = 1
-	filterBtn.Text = if itemsOwnedOnly
-		then "FILTER: OWNED ONLY [ON] (Tap to Show All)"
-		else "FILTER: SHOWING ALL (Tap for Owned Only)"
+	filterBtn.Text = if itemsOwnedOnly then "FILTER: OWNED ONLY [ON] (Tap to Show All)" else "FILTER: SHOWING ALL (Tap for Owned Only)"
 	filterBtn.Parent = sc
 	ctx.styleCorner(filterBtn, 6)
 	ctx.styleStroke(filterBtn, if itemsOwnedOnly then Color3.fromRGB(92, 198, 138) else Color3.fromRGB(78, 88, 112), 1.2)
@@ -118,9 +114,7 @@ function InventoryBagTabUI.render(ctx: any)
 			ctx.styleStroke(gRow, ctx.clampMatteInk(HarborGrappleConfig.spoolAccentColor), 1.2)
 			ctx.tag(gRow, if isEq then "TarosPanelAlt" else "TarosButton")
 			gRow.TextColor3 = ctx.clampMatteInk(HarborGrappleConfig.spoolAccentColor)
-			gRow.MouseButton1Click:Connect(function()
-				Remotes.getEvent("WeaponAction"):FireServer({ action = "Equip", weaponId = HarborGrappleConfig.id })
-			end)
+			gRow.MouseButton1Click:Connect(function() Remotes.getEvent("WeaponAction"):FireServer({ action = "Equip", weaponId = HarborGrappleConfig.id }) end)
 		end
 
 		for _, wid in ipairs(WeaponsCatalog.ORDER) do
@@ -140,9 +134,7 @@ function InventoryBagTabUI.render(ctx: any)
 				ctx.styleStroke(btn, if isEq then Color3.fromRGB(98, 198, 138) else Color3.fromRGB(72, 78, 98), 1.1)
 				ctx.tag(btn, if isEq then "TarosPanelAlt" else "TarosButton")
 				ctx.tag(btn, TarosStyleSheet.getRarityClass(w.rarity))
-				btn.MouseButton1Click:Connect(function()
-					Remotes.getEvent("WeaponAction"):FireServer({ action = "Equip", weaponId = wid })
-				end)
+				btn.MouseButton1Click:Connect(function() Remotes.getEvent("WeaponAction"):FireServer({ action = "Equip", weaponId = wid }) end)
 			end
 		end
 
@@ -163,17 +155,12 @@ function InventoryBagTabUI.render(ctx: any)
 					ctx.styleStroke(btn, ctx.clampMatteInk(f.color), 1.5)
 					ctx.tag(btn, "TarosCard")
 					ctx.tag(btn, TarosStyleSheet.getRarityClass(f.rarity))
-					btn.MouseButton1Click:Connect(function()
-						Remotes.getEvent("FruitAction"):FireServer({ action = "ConsumePhysical", fruitId = fid })
-					end)
+					btn.MouseButton1Click:Connect(function() Remotes.getEvent("FruitAction"):FireServer({ action = "ConsumePhysical", fruitId = fid }) end)
 				end
 			end
 		end
 
-		if not anyGear then
-			ctx.addLabel(sc, "No owned weapons or stored herbs yet. Visit the Sword Seller or Spirit Herb Trader!", 32, "TarosCaption")
-		end
-
+		if not anyGear then ctx.addLabel(sc, "No owned weapons or stored herbs yet. Visit the Sword Seller or Spirit Herb Trader!", 32, "TarosCaption") end
 	elseif activeItemsTab == "Alchemy" then
 		ctx.addHeader(sc, "ELIXIR VAULT (READY-TO-DRINK RANK POTIONS)", Color3.fromRGB(112, 212, 184), 22)
 
@@ -182,14 +169,18 @@ function InventoryBagTabUI.render(ctx: any)
 			if qty > 0 then
 				hasVault = true
 				local kCopy = potKey
-				ctx.addButton(sc, string.format("POTION x%d: %s — CLICK TO DRINK & ASCEND", qty, kCopy), 44, "TarosButtonPrimary", function()
-					Remotes.getEvent("AlchemyAction"):FireServer({ action = "DrinkPotion", potionKey = kCopy })
-				end, nil, Color3.fromRGB(96, 212, 184))
+				ctx.addButton(
+					sc,
+					string.format("POTION x%d: %s — CLICK TO DRINK & ASCEND", qty, kCopy),
+					44,
+					"TarosButtonPrimary",
+					function() Remotes.getEvent("AlchemyAction"):FireServer({ action = "DrinkPotion", potionKey = kCopy }) end,
+					nil,
+					Color3.fromRGB(96, 212, 184)
+				)
 			end
 		end
-		if not hasVault then
-			ctx.addLabel(sc, "No Rank Potions stored. Brew at Alchemist Reid on #2 Seagull Lighthouse or loot Bosses.", 24, "TarosCaption")
-		end
+		if not hasVault then ctx.addLabel(sc, "No Rank Potions stored. Brew at Alchemist Reid on #2 Seagull Lighthouse or loot Bosses.", 24, "TarosCaption") end
 
 		-- Out-of-Combat Phial Sip & Salt Mastery Buff Actions
 		local utilRow = Instance.new("Frame")
@@ -209,9 +200,7 @@ function InventoryBagTabUI.render(ctx: any)
 		ctx.styleCorner(sipBtn, 6)
 		ctx.styleStroke(sipBtn, Color3.fromRGB(82, 162, 206), 1.1)
 		ctx.tag(sipBtn, "TarosButton")
-		sipBtn.MouseButton1Click:Connect(function()
-			Remotes.getEvent("ItemAction"):FireServer({ action = "SipPhial", reagentId = "SpiritEtherPhial_S1" })
-		end)
+		sipBtn.MouseButton1Click:Connect(function() Remotes.getEvent("ItemAction"):FireServer({ action = "SipPhial", reagentId = "SpiritEtherPhial_S1" }) end)
 
 		local saltBtn = Instance.new("TextButton")
 		saltBtn.Name = "ConsumeSaltBuffBtn"
@@ -225,9 +214,7 @@ function InventoryBagTabUI.render(ctx: any)
 		ctx.styleCorner(saltBtn, 6)
 		ctx.styleStroke(saltBtn, Color3.fromRGB(204, 174, 86), 1.1)
 		ctx.tag(saltBtn, "TarosButton")
-		saltBtn.MouseButton1Click:Connect(function()
-			Remotes.getEvent("ItemAction"):FireServer({ action = "ConsumeSaltBuff", reagentId = "TarotSalt_S1" })
-		end)
+		saltBtn.MouseButton1Click:Connect(function() Remotes.getEvent("ItemAction"):FireServer({ action = "ConsumeSaltBuff", reagentId = "TarotSalt_S1" }) end)
 
 		ctx.addHeader(sc, "ALCHEMY REAGENTS & CHARACTERISTICS", Color3.fromRGB(214, 186, 102), 22)
 
@@ -247,10 +234,7 @@ function InventoryBagTabUI.render(ctx: any)
 				ctx.tag(rLbl, "TarosBody")
 			end
 		end
-		if not hasReag then
-			ctx.addLabel(sc, "No Alchemy Reagents yet. Defeat humanoid mobs & complete Quests.", 24, "TarosCaption")
-		end
-
+		if not hasReag then ctx.addLabel(sc, "No Alchemy Reagents yet. Defeat humanoid mobs & complete Quests.", 24, "TarosCaption") end
 	elseif activeItemsTab == "Utility" then
 		ctx.addHeader(sc, "PASSIVE EQUIPMENT CAP MONITOR (AGGREGATED)", Color3.fromRGB(208, 178, 86), 22)
 		ItemTooltipComponent.renderCapBar(sc, state and state.aggregatedEquip)
@@ -273,9 +257,7 @@ function InventoryBagTabUI.render(ctx: any)
 		local shownSpec = 0
 		for _, sp in ipairs(ItemEffectCatalog.SPECIAL_ITEMS) do
 			local qty = tonumber(specMap[sp.id]) or 0
-			if itemsOwnedOnly and qty <= 0 then
-				continue
-			end
+			if itemsOwnedOnly and qty <= 0 then continue end
 			shownSpec += 1
 			local card = ItemTooltipComponent.createCard(sc, sp, {
 				height = if qty > 0 then 96 else 84,
@@ -295,15 +277,10 @@ function InventoryBagTabUI.render(ctx: any)
 				ctx.styleStroke(useBtn, Color3.fromRGB(112, 204, 148), 1.0)
 				ctx.tag(useBtn, "TarosButtonPrimary")
 				local spId = sp.id
-				useBtn.MouseButton1Click:Connect(function()
-					Remotes.getEvent("ItemAction"):FireServer({ action = "UseSpecialItem", itemId = spId })
-				end)
+				useBtn.MouseButton1Click:Connect(function() Remotes.getEvent("ItemAction"):FireServer({ action = "UseSpecialItem", itemId = spId }) end)
 			end
 		end
-		if shownSpec == 0 then
-			ctx.addLabel(sc, "No owned special utility items yet. Toggle Owned Only off to inspect all 7.", 28, "TarosCaption")
-		end
-
+		if shownSpec == 0 then ctx.addLabel(sc, "No owned special utility items yet. Toggle Owned Only off to inspect all 7.", 28, "TarosCaption") end
 	else
 		-- Wardrobe (60 Boss Accessories, 20-Row Virtualized)
 		ctx.addHeader(sc, "PASSIVE EQUIPMENT CAP MONITOR (AGGREGATED)", Color3.fromRGB(208, 178, 86), 22)
@@ -317,9 +294,7 @@ function InventoryBagTabUI.render(ctx: any)
 		for _, bAcc in ipairs(BossAccessoryRegistry.ALL) do
 			local isOwned = ownedAccMap[bAcc.id] == true
 			local isEq = (eqAccId == bAcc.id)
-			if not itemsOwnedOnly or isOwned or isEq then
-				table.insert(filteredAccs, bAcc)
-			end
+			if not itemsOwnedOnly or isOwned or isEq then table.insert(filteredAccs, bAcc) end
 		end
 
 		if #filteredAccs == 0 then
@@ -335,7 +310,7 @@ function InventoryBagTabUI.render(ctx: any)
 					equipped = isEq,
 					pityCurrent = accPityMap[bAcc.id] or 0,
 					pityMax = bAcc.hardPityKills,
-					actionPadRight = if (isOwned or isEq) then 104 else 0,
+					actionPadRight = if isOwned or isEq then 104 else 0,
 				})
 				card.Size = UDim2.fromScale(1, 1)
 				ctx.tag(card, "TarosCard")

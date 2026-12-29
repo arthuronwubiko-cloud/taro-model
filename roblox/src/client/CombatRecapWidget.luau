@@ -77,18 +77,7 @@ local function addBorderStroke(parent: GuiObject, color: Color3, thickness: numb
 	st.Parent = parent
 end
 
-local function makeLabel(
-	parent: Instance,
-	name: string,
-	text: string,
-	size: UDim2,
-	pos: UDim2,
-	textSize: number,
-	color: Color3,
-	styleClass: string,
-	alignX: Enum.TextXAlignment?,
-	wrapped: boolean?
-): TextLabel
+local function makeLabel(parent: Instance, name: string, text: string, size: UDim2, pos: UDim2, textSize: number, color: Color3, styleClass: string, alignX: Enum.TextXAlignment?, wrapped: boolean?): TextLabel
 	local lbl = Instance.new("TextLabel")
 	lbl.Name = name
 	lbl.Size = size
@@ -114,13 +103,9 @@ end
 
 local function getGamepadNavigator(): any?
 	local mod = script.Parent:FindFirstChild("EasyGamepadUINavigator")
-	if not mod then
-		return nil
-	end
+	if not mod then return nil end
 	local ok, nav = pcall(require, mod)
-	if ok then
-		return nav
-	end
+	if ok then return nav end
 	return nil
 end
 
@@ -128,16 +113,12 @@ local function cancelTimerTween()
 	if timerTween then
 		local tw = timerTween
 		timerTween = nil
-		pcall(function()
-			tw:Cancel()
-		end)
+		pcall(function() tw:Cancel() end)
 	end
 end
 
 local function buildUi(targetParent: Instance)
-	if screenGui and screenGui.Parent then
-		return
-	end
+	if screenGui and screenGui.Parent then return end
 	local styleTag = TarosStyleSheet and TarosStyleSheet.tag
 
 	local sg = Instance.new("ScreenGui")
@@ -174,18 +155,7 @@ local function buildUi(targetParent: Instance)
 	sizeConstraint.MaxSize = Vector2.new(380, 184)
 	sizeConstraint.Parent = pill
 
-	local hdr = makeLabel(
-		pill,
-		"Headline",
-		"COMBAT RECAP",
-		UDim2.new(1, -110, 0, 34),
-		UDim2.fromOffset(12, 6),
-		12,
-		COL_TITLE,
-		"TarosTitle",
-		Enum.TextXAlignment.Left,
-		false
-	)
+	local hdr = makeLabel(pill, "Headline", "COMBAT RECAP", UDim2.new(1, -110, 0, 34), UDim2.fromOffset(12, 6), 12, COL_TITLE, "TarosTitle", Enum.TextXAlignment.Left, false)
 	titleLabel = hdr
 
 	local dismissBtn = Instance.new("TextButton")
@@ -209,9 +179,7 @@ local function buildUi(targetParent: Instance)
 		dismissBtn.TextColor3 = COL_BODY
 	end
 
-	dismissBtn.Activated:Connect(function()
-		CombatRecapWidget.dismiss()
-	end)
+	dismissBtn.Activated:Connect(function() CombatRecapWidget.dismiss() end)
 
 	rowFrames = {}
 	for i = 1, CombatRecapWidget.MAX_ROWS do
@@ -252,31 +220,9 @@ local function buildUi(targetParent: Instance)
 			fill.BackgroundColor3 = COL_BAR_FILL
 		end
 
-		local nameLbl = makeLabel(
-			row,
-			"SourceName",
-			"",
-			UDim2.new(1, -96, 1, 0),
-			UDim2.fromOffset(8, 0),
-			11,
-			COL_BODY,
-			"TarosBody",
-			Enum.TextXAlignment.Left,
-			false
-		)
+		local nameLbl = makeLabel(row, "SourceName", "", UDim2.new(1, -96, 1, 0), UDim2.fromOffset(8, 0), 11, COL_BODY, "TarosBody", Enum.TextXAlignment.Left, false)
 
-		local pctLbl = makeLabel(
-			row,
-			"SourcePct",
-			"",
-			UDim2.fromOffset(84, 22),
-			UDim2.new(1, -90, 0, 0),
-			11,
-			COL_ACCENT,
-			"TarosCaption",
-			Enum.TextXAlignment.Right,
-			false
-		)
+		local pctLbl = makeLabel(row, "SourcePct", "", UDim2.fromOffset(84, 22), UDim2.new(1, -90, 0, 0), 11, COL_ACCENT, "TarosCaption", Enum.TextXAlignment.Right, false)
 
 		table.insert(rowFrames, {
 			root = row,
@@ -300,18 +246,7 @@ local function buildUi(targetParent: Instance)
 		tipBox.BackgroundColor3 = COL_TIP_BG
 	end
 
-	local tipLbl = makeLabel(
-		tipBox,
-		"CounterTip",
-		"TIP: Mix R-Parry (0.28s) and Q-Dodge i-frames.",
-		UDim2.new(1, -12, 1, 0),
-		UDim2.fromOffset(6, 0),
-		10,
-		COL_TIP_TEXT,
-		"TarosCaption",
-		Enum.TextXAlignment.Left,
-		true
-	)
+	local tipLbl = makeLabel(tipBox, "CounterTip", "TIP: Mix R-Parry (0.28s) and Q-Dodge i-frames.", UDim2.new(1, -12, 1, 0), UDim2.fromOffset(6, 0), 10, COL_TIP_TEXT, "TarosCaption", Enum.TextXAlignment.Left, true)
 	tipLabel = tipLbl
 
 	local timerTrack = Instance.new("Frame")
@@ -345,26 +280,18 @@ end
 function CombatRecapWidget.dismiss()
 	dismissToken += 1
 	cancelTimerTween()
-	if pillFrame then
-		pillFrame.Visible = false
-	end
+	if pillFrame then pillFrame.Visible = false end
 	if focusedByWidget then
 		focusedByWidget = false
 		local nav = getGamepadNavigator()
-		if nav and type(nav.onModalClosed) == "function" then
-			pcall(nav.onModalClosed)
-		end
+		if nav and type(nav.onModalClosed) == "function" then pcall(nav.onModalClosed) end
 	end
 end
 
 function CombatRecapWidget.show(recap: DeathRecap)
-	if type(recap) ~= "table" then
-		return
-	end
+	if type(recap) ~= "table" then return end
 	local pill = pillFrame
-	if not pill then
-		return
-	end
+	if not pill then return end
 
 	dismissToken += 1
 	local myToken = dismissToken
@@ -372,9 +299,7 @@ function CombatRecapWidget.show(recap: DeathRecap)
 
 	local killer = if type(recap.killerName) == "string" and recap.killerName ~= "" then recap.killerName else "Unknown"
 	local total = if type(recap.totalDamage) == "number" then math.floor(recap.totalDamage + 0.5) else 0
-	if titleLabel then
-		titleLabel.Text = string.format("DEFEATED · %s (%d DMG)", string.upper(killer), total)
-	end
+	if titleLabel then titleLabel.Text = string.format("DEFEATED · %s (%d DMG)", string.upper(killer), total) end
 
 	local sources = if type(recap.topSources) == "table" then recap.topSources else {}
 	for i, row in ipairs(rowFrames) do
@@ -393,15 +318,11 @@ function CombatRecapWidget.show(recap: DeathRecap)
 	end
 
 	if tipLabel then
-		local tip = if type(recap.counterTip) == "string" and recap.counterTip ~= ""
-			then recap.counterTip
-			else "Mix R-Parry (0.28s) and Q-Dodge i-frames."
+		local tip = if type(recap.counterTip) == "string" and recap.counterTip ~= "" then recap.counterTip else "Mix R-Parry (0.28s) and Q-Dodge i-frames."
 		tipLabel.Text = "TIP: " .. tip
 	end
 
-	local duration = if type(recap.displayDurationSec) == "number" and recap.displayDurationSec > 0
-		then recap.displayDurationSec
-		else CombatRecapWidget.AUTO_HIDE_SEC
+	local duration = if type(recap.displayDurationSec) == "number" and recap.displayDurationSec > 0 then recap.displayDurationSec else CombatRecapWidget.AUTO_HIDE_SEC
 
 	pill.Visible = true
 
@@ -413,9 +334,7 @@ function CombatRecapWidget.show(recap: DeathRecap)
 		end)
 		if ok and tw then
 			timerTween = tw
-			pcall(function()
-				tw:Play()
-			end)
+			pcall(function() tw:Play() end)
 		end
 	end
 
@@ -428,64 +347,42 @@ function CombatRecapWidget.show(recap: DeathRecap)
 	end
 
 	task.delay(duration, function()
-		if dismissToken == myToken then
-			CombatRecapWidget.dismiss()
-		end
+		if dismissToken == myToken then CombatRecapWidget.dismiss() end
 	end)
 end
 
 function CombatRecapWidget.init(parentGui: Instance?)
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 
 	local target = parentGui
 	if not target then
 		local ok, pgui = pcall(function(): Instance?
 			local lp = Players.LocalPlayer
-			if not lp then
-				return nil
-			end
+			if not lp then return nil end
 			return lp:WaitForChild("PlayerGui", 10)
 		end)
-		if ok then
-			target = pgui
-		end
+		if ok then target = pgui end
 	end
-	if target then
-		buildUi(target)
-	end
+	if target then buildUi(target) end
 
-	local okEv, ev = pcall(function()
-		return Remotes.getEvent("CombatRecapSync")
-	end)
-	if okEv and ev then
-		remoteConn = ev.OnClientEvent:Connect(function(payload: any)
-			if type(payload) == "table" then
-				CombatRecapWidget.show(payload :: DeathRecap)
-			end
-		end)
-	end
+	local okEv, ev = pcall(function() return Remotes.getEvent("CombatRecapSync") end)
+	if okEv and ev then remoteConn = ev.OnClientEvent:Connect(function(payload: any)
+		if type(payload) == "table" then CombatRecapWidget.show(payload :: DeathRecap) end
+	end) end
 end
 
-function CombatRecapWidget.isVisible(): boolean
-	return pillFrame ~= nil and pillFrame.Visible == true
-end
+function CombatRecapWidget.isVisible(): boolean return pillFrame ~= nil and pillFrame.Visible == true end
 
 function CombatRecapWidget.destroy()
 	dismissToken += 1
 	cancelTimerTween()
 	if remoteConn then
-		pcall(function()
-			remoteConn:Disconnect()
-		end)
+		pcall(function() remoteConn:Disconnect() end)
 		remoteConn = nil
 	end
 	if screenGui then
-		pcall(function()
-			screenGui:Destroy()
-		end)
+		pcall(function() screenGui:Destroy() end)
 		screenGui = nil
 	end
 	pillFrame = nil
@@ -495,9 +392,7 @@ function CombatRecapWidget.destroy()
 	if focusedByWidget then
 		focusedByWidget = false
 		local nav = getGamepadNavigator()
-		if nav and type(nav.onModalClosed) == "function" then
-			pcall(nav.onModalClosed)
-		end
+		if nav and type(nav.onModalClosed) == "function" then pcall(nav.onModalClosed) end
 	end
 	rowFrames = {}
 	initialized = false

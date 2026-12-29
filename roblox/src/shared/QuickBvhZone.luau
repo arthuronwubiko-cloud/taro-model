@@ -46,39 +46,9 @@ export type QuickBvhZoneIndex = {
 	stack: { number },
 	built: boolean,
 	defaultZone: ZoneDef?,
-	addAABB: (
-		self: QuickBvhZoneIndex,
-		id: string,
-		minPos: Vector3,
-		maxPos: Vector3,
-		priority: number?,
-		band: number?,
-		tag: string?,
-		meta: any?
-	) -> ZoneDef,
-	addCylinder: (
-		self: QuickBvhZoneIndex,
-		id: string,
-		center: Vector3,
-		radius: number,
-		halfHeight: number,
-		priority: number?,
-		band: number?,
-		tag: string?,
-		meta: any?
-	) -> ZoneDef,
-	addRing: (
-		self: QuickBvhZoneIndex,
-		id: string,
-		center: Vector3,
-		innerRadius: number,
-		outerRadius: number,
-		halfHeight: number,
-		priority: number?,
-		band: number?,
-		tag: string?,
-		meta: any?
-	) -> ZoneDef,
+	addAABB: (self: QuickBvhZoneIndex, id: string, minPos: Vector3, maxPos: Vector3, priority: number?, band: number?, tag: string?, meta: any?) -> ZoneDef,
+	addCylinder: (self: QuickBvhZoneIndex, id: string, center: Vector3, radius: number, halfHeight: number, priority: number?, band: number?, tag: string?, meta: any?) -> ZoneDef,
+	addRing: (self: QuickBvhZoneIndex, id: string, center: Vector3, innerRadius: number, outerRadius: number, halfHeight: number, priority: number?, band: number?, tag: string?, meta: any?) -> ZoneDef,
 	build: (self: QuickBvhZoneIndex) -> (),
 	queryPoint: (self: QuickBvhZoneIndex, x: number, y: number, z: number, outList: { ZoneDef }) -> number,
 	queryFirst: (self: QuickBvhZoneIndex, x: number, y: number, z: number) -> ZoneDef?,
@@ -93,34 +63,16 @@ local QuickBvhZone = {}
 QuickBvhZone.DEFAULT_HALF_HEIGHT = 4096
 
 @native
-local function pointInAabb(
-	x: number,
-	y: number,
-	z: number,
-	minX: number,
-	minY: number,
-	minZ: number,
-	maxX: number,
-	maxY: number,
-	maxZ: number
-): boolean
-	return x >= minX and x <= maxX and y >= minY and y <= maxY and z >= minZ and z <= maxZ
-end
+local function pointInAabb(x: number, y: number, z: number, minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number): boolean return x >= minX and x <= maxX and y >= minY and y <= maxY and z >= minZ and z <= maxZ end
 
 @native
 local function pointInZone(zone: ZoneDef, x: number, y: number, z: number): boolean
-	if y < zone.minY or y > zone.maxY then
-		return false
-	end
-	if zone.shape == "AABB" then
-		return x >= zone.minX and x <= zone.maxX and z >= zone.minZ and z <= zone.maxZ
-	end
+	if y < zone.minY or y > zone.maxY then return false end
+	if zone.shape == "AABB" then return x >= zone.minX and x <= zone.maxX and z >= zone.minZ and z <= zone.maxZ end
 	local dx = x - zone.cx
 	local dz = z - zone.cz
 	local distSq = dx * dx + dz * dz
-	if zone.shape == "Cylinder" then
-		return distSq <= zone.outerRadiusSq
-	end
+	if zone.shape == "Cylinder" then return distSq <= zone.outerRadiusSq end
 	-- Ring
 	return distSq >= zone.innerRadiusSq and distSq <= zone.outerRadiusSq
 end
@@ -161,9 +113,7 @@ local function partitionByAxis(zones: { ZoneDef }, order: { number }, startIdx: 
 		end
 	end
 	local leftCount = i - startIdx
-	if leftCount <= 0 or leftCount >= count then
-		return math.floor(count / 2)
-	end
+	if leftCount <= 0 or leftCount >= count then return math.floor(count / 2) end
 	return leftCount
 end
 
@@ -186,9 +136,7 @@ local function buildRecursive(zones: { ZoneDef }, order: { number }, nodes: { Bv
 	}
 	nodes[nodeIdx] = node
 
-	if count <= LEAF_MAX_ZONES then
-		return nodeIdx
-	end
+	if count <= LEAF_MAX_ZONES then return nodeIdx end
 
 	local extX = maxX - minX
 	local extY = maxY - minY
@@ -213,16 +161,7 @@ end
 local IndexMethods = {}
 IndexMethods.__index = IndexMethods
 
-function IndexMethods.addAABB(
-	self: QuickBvhZoneIndex,
-	id: string,
-	minPos: Vector3,
-	maxPos: Vector3,
-	priority: number?,
-	band: number?,
-	tag: string?,
-	meta: any?
-): ZoneDef
+function IndexMethods.addAABB(self: QuickBvhZoneIndex, id: string, minPos: Vector3, maxPos: Vector3, priority: number?, band: number?, tag: string?, meta: any?): ZoneDef
 	local minX = math.min(minPos.X, maxPos.X)
 	local minY = math.min(minPos.Y, maxPos.Y)
 	local minZ = math.min(minPos.Z, maxPos.Z)
@@ -253,17 +192,7 @@ function IndexMethods.addAABB(
 	return zone
 end
 
-function IndexMethods.addCylinder(
-	self: QuickBvhZoneIndex,
-	id: string,
-	center: Vector3,
-	radius: number,
-	halfHeight: number,
-	priority: number?,
-	band: number?,
-	tag: string?,
-	meta: any?
-): ZoneDef
+function IndexMethods.addCylinder(self: QuickBvhZoneIndex, id: string, center: Vector3, radius: number, halfHeight: number, priority: number?, band: number?, tag: string?, meta: any?): ZoneDef
 	local r = math.max(0, radius)
 	local hh = math.max(0, halfHeight)
 	local zone: ZoneDef = {
@@ -290,18 +219,7 @@ function IndexMethods.addCylinder(
 	return zone
 end
 
-function IndexMethods.addRing(
-	self: QuickBvhZoneIndex,
-	id: string,
-	center: Vector3,
-	innerRadius: number,
-	outerRadius: number,
-	halfHeight: number,
-	priority: number?,
-	band: number?,
-	tag: string?,
-	meta: any?
-): ZoneDef
+function IndexMethods.addRing(self: QuickBvhZoneIndex, id: string, center: Vector3, innerRadius: number, outerRadius: number, halfHeight: number, priority: number?, band: number?, tag: string?, meta: any?): ZoneDef
 	local rIn = math.max(0, innerRadius)
 	local rOut = math.max(rIn, outerRadius)
 	local hh = math.max(0, halfHeight)
@@ -345,19 +263,13 @@ function IndexMethods.build(self: QuickBvhZoneIndex)
 	self.built = true
 end
 
-function IndexMethods.queryCount(self: QuickBvhZoneIndex): number
-	return #self.zones
-end
+function IndexMethods.queryCount(self: QuickBvhZoneIndex): number return #self.zones end
 
 @native
 function IndexMethods.queryPoint(self: QuickBvhZoneIndex, x: number, y: number, z: number, outList: { ZoneDef }): number
 	table.clear(outList)
-	if not self.built then
-		self:build()
-	end
-	if self.root == 0 then
-		return 0
-	end
+	if not self.built then self:build() end
+	if self.root == 0 then return 0 end
 	local stack = self.stack
 	local nodes = self.nodes
 	local zones = self.zones
@@ -394,12 +306,8 @@ end
 
 @native
 function IndexMethods.queryFirst(self: QuickBvhZoneIndex, x: number, y: number, z: number): ZoneDef?
-	if not self.built then
-		self:build()
-	end
-	if self.root == 0 then
-		return self.defaultZone
-	end
+	if not self.built then self:build() end
+	if self.root == 0 then return self.defaultZone end
 	local stack = self.stack
 	local nodes = self.nodes
 	local zones = self.zones
@@ -416,9 +324,7 @@ function IndexMethods.queryFirst(self: QuickBvhZoneIndex, x: number, y: number, 
 				local stopIdx = node.startIdx + node.count - 1
 				for i = node.startIdx, stopIdx do
 					local zone = zones[order[i]]
-					if pointInZone(zone, x, y, z) then
-						return zone
-					end
+					if pointInZone(zone, x, y, z) then return zone end
 				end
 			else
 				sp += 1
@@ -434,12 +340,8 @@ end
 
 @native
 function IndexMethods.queryHighestPriority(self: QuickBvhZoneIndex, x: number, y: number, z: number): ZoneDef?
-	if not self.built then
-		self:build()
-	end
-	if self.root == 0 then
-		return self.defaultZone
-	end
+	if not self.built then self:build() end
+	if self.root == 0 then return self.defaultZone end
 	local stack = self.stack
 	local nodes = self.nodes
 	local zones = self.zones
@@ -477,12 +379,8 @@ end
 
 @native
 function IndexMethods.queryLowestBand(self: QuickBvhZoneIndex, x: number, y: number, z: number): ZoneDef?
-	if not self.built then
-		self:build()
-	end
-	if self.root == 0 then
-		return self.defaultZone
-	end
+	if not self.built then self:build() end
+	if self.root == 0 then return self.defaultZone end
 	local stack = self.stack
 	local nodes = self.nodes
 	local zones = self.zones
@@ -520,12 +418,8 @@ end
 
 @native
 function IndexMethods.queryContains(self: QuickBvhZoneIndex, zoneId: string, x: number, y: number, z: number): boolean
-	if not self.built then
-		self:build()
-	end
-	if self.root == 0 then
-		return false
-	end
+	if not self.built then self:build() end
+	if self.root == 0 then return false end
 	local stack = self.stack
 	local nodes = self.nodes
 	local zones = self.zones
@@ -542,9 +436,7 @@ function IndexMethods.queryContains(self: QuickBvhZoneIndex, zoneId: string, x: 
 				local stopIdx = node.startIdx + node.count - 1
 				for i = node.startIdx, stopIdx do
 					local zone = zones[order[i]]
-					if zone.id == zoneId and pointInZone(zone, x, y, z) then
-						return true
-					end
+					if zone.id == zoneId and pointInZone(zone, x, y, z) then return true end
 				end
 			else
 				sp += 1

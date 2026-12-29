@@ -7,17 +7,7 @@ export type HerbFamily = "Special" | "Elemental" | "Beast"
 export type M1Style = "Martial" | "ElementalSword" | "ElementalSpear" | "ElementalBigFist" | "BeastClaw" | "BeastPaw"
 export type MobilityType = "None" | "WaterWalk" | "Flight" | "DomainTeleport"
 
-export type SkillBehaviorType =
-	"Projectile"
-	| "PiercingBeam"
-	| "LinearDash"
-	| "GrabSlam"
-	| "ZoneDomain"
-	| "SureHitTeleport"
-	| "ToggleTransform"
-	| "FlightChannel"
-	| "CounterShield"
-	| "GiantFinisher"
+export type SkillBehaviorType = "Projectile" | "PiercingBeam" | "LinearDash" | "GrabSlam" | "ZoneDomain" | "SureHitTeleport" | "ToggleTransform" | "FlightChannel" | "CounterShield" | "GiantFinisher"
 
 export type SkillSpec = {
 	behavior: SkillBehaviorType,
@@ -112,22 +102,12 @@ SpiritHerbTypes.LOW_HP_FLIGHT_FLOOR = 0.65
 
 SpiritHerbTypes.MASTERY_UNLOCKS = {
 	Standard = { Z = 10, X = 25, C = 50, V = 70, F = 80, G = 110 },
-	Heavy    = { Z = 10, X = 30, C = 55, V = 75, F = 85, G = 115 },
-	Apex     = { Z = 10, X = 35, C = 60, V = 80, F = 90, G = 120 },
+	Heavy = { Z = 10, X = 30, C = 55, V = 75, F = 85, G = 115 },
+	Apex = { Z = 10, X = 35, C = 60, V = 80, F = 90, G = 120 },
 }
 
 -- Helper to construct a complete HerbMoveSet cleanly with named M1, Z-G, and Second-Sea Awakened Preview
-function SpiritHerbTypes.makeMoves(
-	baseName: string,
-	m1: string,
-	z: string,
-	x: string,
-	c: string,
-	v: string,
-	f: string,
-	g: string,
-	tarotCost: number
-): HerbMoveSet
+function SpiritHerbTypes.makeMoves(baseName: string, m1: string, z: string, x: string, c: string, v: string, f: string, g: string, tarotCost: number): HerbMoveSet
 	return {
 		m1Name = m1,
 		z = z,

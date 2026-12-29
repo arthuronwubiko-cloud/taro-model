@@ -68,9 +68,7 @@ function CodesAndSettingsTabUI.renderCodes(ctx: any)
 	ctx.tag(btn, "TarosButtonPrimary")
 	btn.MouseButton1Click:Connect(submitCode)
 	box.FocusLost:Connect(function(enterPressed: boolean)
-		if enterPressed then
-			submitCode()
-		end
+		if enterPressed then submitCode() end
 	end)
 
 	ctx.addHeader(sc, "STARTER PROMO CODES (TAP TO FILL):", Color3.fromRGB(214, 186, 98), 22)
@@ -112,13 +110,9 @@ function CodesAndSettingsTabUI.renderCodes(ctx: any)
 		ctx.styleCorner(pill, 6)
 		ctx.styleStroke(pill, if isUsed then Color3.fromRGB(64, 70, 82) else Color3.fromRGB(96, 152, 198), 1.1)
 		ctx.tag(pill, if isUsed then "TarosCard" else "TarosButton")
-		if isUsed then
-			ctx.tag(pill, "TarosCaption")
-		end
+		if isUsed then ctx.tag(pill, "TarosCaption") end
 		pill.MouseButton1Click:Connect(function()
-			if not isUsed then
-				box.Text = codeStr
-			end
+			if not isUsed then box.Text = codeStr end
 		end)
 	end
 end
@@ -173,52 +167,28 @@ function CodesAndSettingsTabUI.renderSettings(ctx: any, sc: ScrollingFrame)
 		end)
 	end
 
-	local thBtn = ctx.addButton(
-		sc,
-		"UI Theme: " .. (if s.uiTheme == "HighContrastPvP" then "High-Contrast PvP" else "Victorian Tarot Gold"),
-		44,
-		"TarosButtonPrimary",
-		function()
-			local nextTheme = if s.uiTheme == "HighContrastPvP" then "VictorianTarotGold" else "HighContrastPvP"
-			ctx.setUiTheme(nextTheme)
-			-- Instantaneous live StyleRule:SetProperty re-skin with zero frame rebuild
-			TarosStyleSheet.applyTheme(TarosStyleSheet.getBaseSheet(), nextTheme)
-			saveSettings()
-			ctx.rerenderCurrentModal()
-		end,
-		nil,
-		Color3.fromRGB(168, 148, 88)
-	)
+	local thBtn = ctx.addButton(sc, "UI Theme: " .. (if s.uiTheme == "HighContrastPvP" then "High-Contrast PvP" else "Victorian Tarot Gold"), 44, "TarosButtonPrimary", function()
+		local nextTheme = if s.uiTheme == "HighContrastPvP" then "VictorianTarotGold" else "HighContrastPvP"
+		ctx.setUiTheme(nextTheme)
+		-- Instantaneous live StyleRule:SetProperty re-skin with zero frame rebuild
+		TarosStyleSheet.applyTheme(TarosStyleSheet.getBaseSheet(), nextTheme)
+		saveSettings()
+		ctx.rerenderCurrentModal()
+	end, nil, Color3.fromRGB(168, 148, 88))
 	thBtn.Name = "SettingsThemeToggleBtn"
 
-	local fmBtn = ctx.addButton(
-		sc,
-		"Fast Mode (Low VFX for 8GB/Mobile): " .. (if s.fastMode then "ON" else "OFF"),
-		44,
-		if s.fastMode then "TarosButtonPrimary" else "TarosButton",
-		function()
-			ctx.setFastMode(not s.fastMode)
-			saveSettings()
-			ctx.rerenderCurrentModal()
-		end,
-		nil,
-		Color3.fromRGB(92, 112, 132)
-	)
+	local fmBtn = ctx.addButton(sc, "Fast Mode (Low VFX for 8GB/Mobile): " .. (if s.fastMode then "ON" else "OFF"), 44, if s.fastMode then "TarosButtonPrimary" else "TarosButton", function()
+		ctx.setFastMode(not s.fastMode)
+		saveSettings()
+		ctx.rerenderCurrentModal()
+	end, nil, Color3.fromRGB(92, 112, 132))
 	fmBtn.Name = "SettingsFastModeBtn"
 
 	local mobVis = ctx.getMobileClusterVisible()
-	local mtBtn = ctx.addButton(
-		sc,
-		"Studio Mobile Touch Controls Preview: " .. (if mobVis then "ON" else "OFF"),
-		44,
-		if mobVis then "TarosButtonPrimary" else "TarosButton",
-		function()
-			ctx.setMobilePreview(not mobVis)
-			ctx.rerenderCurrentModal()
-		end,
-		nil,
-		Color3.fromRGB(92, 132, 198)
-	)
+	local mtBtn = ctx.addButton(sc, "Studio Mobile Touch Controls Preview: " .. (if mobVis then "ON" else "OFF"), 44, if mobVis then "TarosButtonPrimary" else "TarosButton", function()
+		ctx.setMobilePreview(not mobVis)
+		ctx.rerenderCurrentModal()
+	end, nil, Color3.fromRGB(92, 132, 198))
 	mtBtn.Name = "SettingsMobilePreviewBtn"
 
 	local gpHdr = ctx.addHeader(sc, "CONTROLLER COMFORT SETTINGS (PLUG-AND-PLAY)", Color3.fromRGB(214, 186, 98), 20)

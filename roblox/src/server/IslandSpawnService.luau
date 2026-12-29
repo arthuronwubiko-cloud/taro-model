@@ -35,44 +35,50 @@ end
 function IslandSpawnService.buildSeabedSkirt(parent: Instance, center: Vector3, radius: number, seabedDepth: number?): Model
 	local depth = math.max(20, seabedDepth or IslandCoordinateAtlas.SEABED_SKIRT_DEPTH)
 	local existing = parent:FindFirstChild("SeabedSkirt")
-	if existing and existing:IsA("Model") then
-		return existing
-	end
+	if existing and existing:IsA("Model") then return existing end
 
 	local skirtModel = Instance.new("Model")
 	skirtModel.Name = "SeabedSkirt"
 	local seaY = IslandCoordinateAtlas.SEA_LEVEL_Y
 
 	local tiers = {
-		{ fracY = 0.14, h = depth * 0.28, radScale = 1.18, col = Color3.fromRGB(118, 108, 92), mat = Enum.Material.Sand },
-		{ fracY = 0.44, h = depth * 0.34, radScale = 1.02, col = Color3.fromRGB(68, 70, 74), mat = Enum.Material.Slate },
-		{ fracY = 0.78, h = depth * 0.40, radScale = 0.80, col = Color3.fromRGB(48, 48, 54), mat = Enum.Material.Basalt },
+		{
+			fracY = 0.14,
+			h = depth * 0.28,
+			radScale = 1.18,
+			col = Color3.fromRGB(118, 108, 92),
+			mat = Enum.Material.Sand,
+		},
+		{
+			fracY = 0.44,
+			h = depth * 0.34,
+			radScale = 1.02,
+			col = Color3.fromRGB(68, 70, 74),
+			mat = Enum.Material.Slate,
+		},
+		{
+			fracY = 0.78,
+			h = depth * 0.40,
+			radScale = 0.80,
+			col = Color3.fromRGB(48, 48, 54),
+			mat = Enum.Material.Basalt,
+		},
 	}
 
 	local anchorPart: BasePart? = nil
 	for i, t in ipairs(tiers) do
 		local yCenter = seaY - depth * t.fracY
 		local diam = math.min(2048, radius * 2 * t.radScale)
-		local slab = makeMatteSlab(
-			skirtModel,
-			"SkirtTier_" .. tostring(i),
-			Vector3.new(t.h, diam, diam),
-			CFrame.new(center.X, yCenter, center.Z) * CFrame.Angles(0, 0, math.rad(90)),
-			t.col,
-			t.mat
-		)
+		local slab = makeMatteSlab(skirtModel, "SkirtTier_" .. tostring(i), Vector3.new(t.h, diam, diam), CFrame.new(center.X, yCenter, center.Z) * CFrame.Angles(0, 0, math.rad(90)), t.col, t.mat)
 		slab.Shape = Enum.PartType.Cylinder
 		slab.CanCollide = (i == 1)
 		slab.CanQuery = (i == 1)
 		slab.CastShadow = false
-		if not anchorPart then
-			anchorPart = slab
-		end
+		if not anchorPart then anchorPart = slab end
 	end
 
-	if anchorPart then
-		skirtModel.PrimaryPart = anchorPart
-	end
+	if anchorPart then skirtModel.PrimaryPart = anchorPart end
+	pcall(function() game:GetService("CollectionService"):AddTag(skirtModel, "SeabedSkirt") end)
 	skirtModel.Parent = parent
 	return skirtModel
 end
@@ -91,12 +97,8 @@ function IslandSpawnService.snapPositionToGround(expectedPos: Vector3, ignoreLis
 	params.IgnoreWater = true
 
 	local hit: RaycastResult? = nil
-	local ok = pcall(function()
-		hit = Workspace:Raycast(origin, dir, params)
-	end)
-	if ok and hit then
-		return (hit :: RaycastResult).Position
-	end
+	local ok = pcall(function() hit = Workspace:Raycast(origin, dir, params) end)
+	if ok and hit then return (hit :: RaycastResult).Position end
 	return expectedPos
 end
 
@@ -124,19 +126,10 @@ end
 
 -- Persistent lightweight collision slab directly under a SpawnLocation or dock pier
 local function ensurePersistentSupportSlab(parent: Instance, slabName: string, targetPart: BasePart)
-	if parent:FindFirstChild(slabName) then
-		return
-	end
+	if parent:FindFirstChild(slabName) then return end
 	local sz = Vector3.new(math.max(12, targetPart.Size.X + 4), 2.0, math.max(12, targetPart.Size.Z + 4))
 	local slabY = targetPart.Position.Y - targetPart.Size.Y * 0.5 - 1.0
-	local slab = makeMatteSlab(
-		parent,
-		slabName,
-		sz,
-		CFrame.new(targetPart.Position.X, slabY, targetPart.Position.Z) * (targetPart.CFrame - targetPart.CFrame.Position),
-		Color3.fromRGB(76, 78, 84),
-		Enum.Material.Slate
-	)
+	local slab = makeMatteSlab(parent, slabName, sz, CFrame.new(targetPart.Position.X, slabY, targetPart.Position.Z) * (targetPart.CFrame - targetPart.CFrame.Position), Color3.fromRGB(76, 78, 84), Enum.Material.Slate)
 	slab.Transparency = 0.0
 	slab.CanCollide = true
 	slab.CastShadow = false
@@ -145,9 +138,7 @@ end
 -- 90-degree vertical waterfall climb volume for #16 Skyfall Trench (lower <-> upper mirrored docks)
 function IslandSpawnService.ensureWaterfallClimbVolume(parent: Instance, basePos: Vector3, topPos: Vector3, width: number?): Part
 	local existing = parent:FindFirstChild("WaterfallClimbVolume")
-	if existing and existing:IsA("Part") then
-		return existing
-	end
+	if existing and existing:IsA("Part") then return existing end
 	local w = width or 16
 	local height = math.max(18, math.abs(topPos.Y - basePos.Y))
 	local mid = Vector3.new((basePos.X + topPos.X) * 0.5, math.min(basePos.Y, topPos.Y) + height * 0.5, (basePos.Z + topPos.Z) * 0.5)
@@ -206,9 +197,7 @@ end
 function IslandSpawnService.hydrateWorld(worldModel: Model, islandsList: { any }, phenomenaList: { any }?)
 	local byIndex: { [number]: any } = {}
 	for _, isl in ipairs(islandsList) do
-		if typeof(isl) == "table" and typeof(isl.index) == "number" then
-			byIndex[isl.index] = isl
-		end
+		if typeof(isl) == "table" and typeof(isl.index) == "number" then byIndex[isl.index] = isl end
 	end
 
 	-- Persistent slab container so spawn/pier collision never streams out even if outer assets do
@@ -221,8 +210,11 @@ function IslandSpawnService.hydrateWorld(worldModel: Model, islandsList: { any }
 	end
 
 	-- Phase 1: Seabed skirts, PrimaryPart/WorldPivot, StreamingMode & persistent spawn/pier floor slabs
+	local cs = game:GetService("CollectionService")
 	for _, child in ipairs(worldModel:GetChildren()) do
-		if child:IsA("Model") and child ~= supportFolder then
+		local isSkirt = false
+		pcall(function() isSkirt = cs:HasTag(child, "SeabedSkirt") end)
+		if child:IsA("Model") and child ~= supportFolder and not isSkirt and child.Name ~= "SeabedSkirt" then
 			local idxStr = string.match(child.Name, "^Island_(%d+)_")
 			local idx = if idxStr then tonumber(idxStr) else nil
 			local islDef = if idx then byIndex[idx] else nil
@@ -232,21 +224,12 @@ function IslandSpawnService.hydrateWorld(worldModel: Model, islandsList: { any }
 
 			if not child.PrimaryPart then
 				local core = child:FindFirstChild("CorePlateau") or child:FindFirstChild("TownPlaza") or child:FindFirstChild("SanctuaryPlaza")
-				if core and core:IsA("BasePart") then
-					child.PrimaryPart = core
-				end
+				if core and core:IsA("BasePart") then child.PrimaryPart = core end
 			end
 
 			if islDef and islDef.center and islDef.radius then
 				-- Skip seabed skirt under FloatingArchipelago so the sky plateau visibly hovers
-				if islDef.shape ~= "FloatingArchipelago" then
-					IslandSpawnService.buildSeabedSkirt(
-						child,
-						islDef.center,
-						islDef.radius,
-						IslandCoordinateAtlas.SEABED_SKIRT_DEPTH
-					)
-				end
+				if islDef.shape ~= "FloatingArchipelago" then IslandSpawnService.buildSeabedSkirt(child, islDef.center, islDef.radius, IslandCoordinateAtlas.SEABED_SKIRT_DEPTH) end
 				child.WorldPivot = CFrame.new(islDef.center)
 			end
 
@@ -260,25 +243,19 @@ function IslandSpawnService.hydrateWorld(worldModel: Model, islandsList: { any }
 			end
 
 			-- Preserve #11 Stone Turtle Isle motion rig marker
-			if idx == 11 then
-				child:SetAttribute("HasMotionRig", true)
-			end
+			if idx == 11 then child:SetAttribute("HasMotionRig", true) end
 
 			-- Ensure #16 Skyfall Trench 90-degree vertical waterfall climb volume
 			if idx == 16 then
 				local upperPad = child:FindFirstChild("UpperWaterfallLockDeck")
 				local plaza = child:FindFirstChild("TownPlaza")
-				if upperPad and upperPad:IsA("BasePart") and plaza and plaza:IsA("BasePart") then
-					IslandSpawnService.ensureWaterfallClimbVolume(child, plaza.Position, upperPad.Position, 16)
-				end
+				if upperPad and upperPad:IsA("BasePart") and plaza and plaza:IsA("BasePart") then IslandSpawnService.ensureWaterfallClimbVolume(child, plaza.Position, upperPad.Position, 16) end
 			end
 		end
 	end
 
 	-- Yield one physics step so terrain/parts register in the collision broadphase before raycasts
-	pcall(function()
-		RunService.PostSimulation:Wait()
-	end)
+	pcall(function() RunService.PostSimulation:Wait() end)
 
 	-- Phase 2: Ground-snap anchored Humanoid NPCs (excluding moving shrine on #11 & upper sky lock pilot on #16)
 	for _, child in ipairs(worldModel:GetChildren()) do
@@ -286,8 +263,7 @@ function IslandSpawnService.hydrateWorld(worldModel: Model, islandsList: { any }
 			local ignoreList: { Instance } = {}
 			for _, desc in ipairs(child:GetDescendants()) do
 				if desc:IsA("Model") and desc:FindFirstChildOfClass("Humanoid") then
-					local isMovingShrine = (child:GetAttribute("HasMotionRig") == true)
-						and (string.find(desc.Name, "Prior") ~= nil or desc:GetAttribute("IsMotionShrine") == true)
+					local isMovingShrine = (child:GetAttribute("HasMotionRig") == true) and (string.find(desc.Name, "Prior") ~= nil or desc:GetAttribute("IsMotionShrine") == true)
 					local isUpperLock = string.find(desc.Name, "Upper Lock") ~= nil
 					local isStatue = string.find(desc.Name, "Top Aura") ~= nil
 					local hrp = desc.PrimaryPart
@@ -308,9 +284,7 @@ function IslandSpawnService.hydrateWorld(worldModel: Model, islandsList: { any }
 	end
 
 	-- Track phenomena count attribute for diagnostics
-	if phenomenaList then
-		worldModel:SetAttribute("PhenomenaCount", #phenomenaList)
-	end
+	if phenomenaList then worldModel:SetAttribute("PhenomenaCount", #phenomenaList) end
 end
 
 return IslandSpawnService

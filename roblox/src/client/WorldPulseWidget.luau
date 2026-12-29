@@ -15,9 +15,7 @@ do
 	local mod = script.Parent:FindFirstChild("TarosStyleSheet")
 	if mod then
 		local ok, loaded = pcall(require, mod)
-		if ok then
-			TarosStyleSheet = loaded
-		end
+		if ok then TarosStyleSheet = loaded end
 	end
 end
 
@@ -70,16 +68,12 @@ local function formatMMSS(totalSec: number?): string
 	local h = math.floor(s / 3600)
 	local m = math.floor((s % 3600) / 60)
 	local sec = s % 60
-	if h > 0 then
-		return string.format("%dh %02dm", h, m)
-	end
+	if h > 0 then return string.format("%dh %02dm", h, m) end
 	return string.format("%02d:%02d", m, sec)
 end
 
 local function tag(inst: Instance?, className: string)
-	if TarosStyleSheet and type(TarosStyleSheet.tag) == "function" then
-		pcall(TarosStyleSheet.tag, inst, className)
-	end
+	if TarosStyleSheet and type(TarosStyleSheet.tag) == "function" then pcall(TarosStyleSheet.tag, inst, className) end
 end
 
 local function addBorderStroke(parent: GuiObject, color: Color3, thickness: number): UIStroke
@@ -97,9 +91,7 @@ local function addCorner(parent: GuiObject, radiusPx: number)
 	corner.Parent = parent
 end
 
-local function hasStyleSheet(): boolean
-	return TarosStyleSheet ~= nil and type(TarosStyleSheet.tag) == "function"
-end
+local function hasStyleSheet(): boolean return TarosStyleSheet ~= nil and type(TarosStyleSheet.tag) == "function" end
 
 local function makeLabel(parent: Instance, name: string, size: UDim2, pos: UDim2, text: string, styleClass: string, textSize: number, alignX: Enum.TextXAlignment?): TextLabel
 	local lbl = Instance.new("TextLabel")
@@ -126,74 +118,48 @@ end
 
 local function updateUiText()
 	local data = lastPayload
-	if not data then
-		return
-	end
+	if not data then return end
 	local stockText = formatMMSS(data.herbStockRemainingSec)
 	local weatherName = if typeof(data.weatherDisplayName) == "string" and data.weatherDisplayName ~= "" then data.weatherDisplayName else "Calm Seas"
 	local bonusPct = math.floor(tonumber(data.weatherStormBonusPct) or 0)
 	local weatherDetail = if bonusPct > 0 then string.format("%s (+%d%% Loot)", weatherName, bonusPct) else weatherName
 
 	local fpText = string.format("Next in %s", formatMMSS(data.nextFlashpointSec))
-	if data.flashpoint and typeof(data.flashpoint.name) == "string" then
-		fpText = string.format("%s (%s)", data.flashpoint.name, formatMMSS(data.flashpoint.remainingSec))
-	end
+	if data.flashpoint and typeof(data.flashpoint.name) == "string" then fpText = string.format("%s (%s)", data.flashpoint.name, formatMMSS(data.flashpoint.remainingSec)) end
 
 	local eventName = if typeof(data.eventName) == "string" and data.eventName ~= "" then data.eventName else "Quiet Tide"
 	local eventText = string.format("%s (%s)", eventName, formatMMSS(data.eventRemainingSec or data.dayRemainingSec))
 
 	if compactSummaryLabel then
-		local compactFp = if data.flashpoint and typeof(data.flashpoint.remainingSec) == "number"
-			then ("FP " .. formatMMSS(data.flashpoint.remainingSec))
-			else ("FP " .. formatMMSS(data.nextFlashpointSec))
+		local compactFp = if data.flashpoint and typeof(data.flashpoint.remainingSec) == "number" then ("FP " .. formatMMSS(data.flashpoint.remainingSec)) else ("FP " .. formatMMSS(data.nextFlashpointSec))
 		compactSummaryLabel.Text = string.format("Stock %s  |  %s  |  %s", stockText, weatherName, compactFp)
 	end
-	if stockRowLabel then
-		stockRowLabel.Text = "Herb Stock (4h): " .. stockText
-	end
-	if weatherRowLabel then
-		weatherRowLabel.Text = "Sea Weather: " .. weatherDetail
-	end
-	if flashpointRowLabel then
-		flashpointRowLabel.Text = "Flashpoint (25m): " .. fpText
-	end
-	if eventRowLabel then
-		eventRowLabel.Text = "Sea Event (40m): " .. eventText
-	end
-	if featRowLabel then
-		featRowLabel.Text = lastFeatText
-	end
+	if stockRowLabel then stockRowLabel.Text = "Herb Stock (4h): " .. stockText end
+	if weatherRowLabel then weatherRowLabel.Text = "Sea Weather: " .. weatherDetail end
+	if flashpointRowLabel then flashpointRowLabel.Text = "Flashpoint (25m): " .. fpText end
+	if eventRowLabel then eventRowLabel.Text = "Sea Event (40m): " .. eventText end
+	if featRowLabel then featRowLabel.Text = lastFeatText end
 end
 
 function WorldPulseWidget.setExpanded(expand: boolean)
 	isExpanded = expand
-	if expandedPanel then
-		expandedPanel.Visible = expand
-	end
+	if expandedPanel then expandedPanel.Visible = expand end
 	if rootFrame then
 		rootFrame.Size = if expand then UDim2.fromOffset(336, 224) else UDim2.fromOffset(336, 48)
 		local toggle = rootFrame:FindFirstChild("ToggleWorldPulseButton")
 		local badge = toggle and toggle:FindFirstChild("ExpandBadge")
-		if badge and badge:IsA("TextLabel") then
-			badge.Text = if expand then "-" else "+"
-		end
+		if badge and badge:IsA("TextLabel") then badge.Text = if expand then "-" else "+" end
 	end
 end
 
-function WorldPulseWidget.toggleExpanded()
-	WorldPulseWidget.setExpanded(not isExpanded)
-end
+function WorldPulseWidget.toggleExpanded() WorldPulseWidget.setExpanded(not isExpanded) end
 
 function WorldPulseWidget.applyPayload(payload: WorldPulsePayload)
-	if typeof(payload) ~= "table" then
-		return
-	end
+	if typeof(payload) ~= "table" then return end
 	if payload.kind == "GlobalFeat" then
 		if typeof(payload.text) == "string" and payload.text ~= "" then
 			lastFeatText = string.sub(payload.text, 1, 120)
-			if featRowLabel then
-				featRowLabel.Text = lastFeatText
-			end
+			if featRowLabel then featRowLabel.Text = lastFeatText end
 		end
 		return
 	end
@@ -202,14 +168,10 @@ function WorldPulseWidget.applyPayload(payload: WorldPulsePayload)
 end
 
 function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
-	if gui and gui.Parent then
-		return gui
-	end
+	if gui and gui.Parent then return gui end
 	local localPlayer = Players.LocalPlayer
 	local playerGui = parentPlayerGui or (if localPlayer then localPlayer:WaitForChild("PlayerGui") :: PlayerGui else nil)
-	if not playerGui then
-		return nil
-	end
+	if not playerGui then return nil end
 	local styled = hasStyleSheet()
 
 	local screenGui = Instance.new("ScreenGui")
@@ -217,9 +179,7 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	screenGui.ResetOnSpawn = false
 	screenGui.DisplayOrder = 14
 	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	pcall(function()
-		screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
-	end)
+	pcall(function() screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets end)
 	screenGui.Parent = playerGui
 
 	local container = Instance.new("Frame")
@@ -258,31 +218,11 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	toggleBtn.AutoButtonColor = false
 	toggleBtn.Parent = container
 	tag(toggleBtn, "TarosButton")
-	toggleBtn.Activated:Connect(function()
-		WorldPulseWidget.toggleExpanded()
-	end)
+	toggleBtn.Activated:Connect(function() WorldPulseWidget.toggleExpanded() end)
 
-	compactSummaryLabel = makeLabel(
-		toggleBtn,
-		"CompactSummary",
-		UDim2.new(1, -56, 1, 0),
-		UDim2.fromOffset(12, 0),
-		"Stock --:--  |  Calm Seas  |  FP --:--",
-		"TarosBody",
-		13,
-		Enum.TextXAlignment.Left
-	)
+	compactSummaryLabel = makeLabel(toggleBtn, "CompactSummary", UDim2.new(1, -56, 1, 0), UDim2.fromOffset(12, 0), "Stock --:--  |  Calm Seas  |  FP --:--", "TarosBody", 13, Enum.TextXAlignment.Left)
 
-	local expandBadge = makeLabel(
-		toggleBtn,
-		"ExpandBadge",
-		UDim2.fromOffset(36, 44),
-		UDim2.new(1, -42, 0, 2),
-		"+",
-		"TarosTitle",
-		16,
-		Enum.TextXAlignment.Center
-	)
+	local expandBadge = makeLabel(toggleBtn, "ExpandBadge", UDim2.fromOffset(36, 44), UDim2.new(1, -42, 0, 2), "+", "TarosTitle", 16, Enum.TextXAlignment.Center)
 	if styled then
 		tag(expandBadge, "TarosTitle")
 	else
@@ -335,14 +275,12 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	end
 	trackBtn.Activated:Connect(function()
 		local fp = if lastPayload then lastPayload.flashpoint else nil
-		if fp and typeof(fp.islandId) == "string" and fp.islandId ~= "" then
-			pcall(function()
-				Remotes.getEvent("SeaMapBoardAction"):FireServer({
-					action = "PinWaypoint",
-					islandId = fp.islandId,
-				})
-			end)
-		end
+		if fp and typeof(fp.islandId) == "string" and fp.islandId ~= "" then pcall(function()
+			Remotes.getEvent("SeaMapBoardAction"):FireServer({
+				action = "PinWaypoint",
+				islandId = fp.islandId,
+			})
+		end) end
 	end)
 
 	local dismissBtn = Instance.new("TextButton")
@@ -365,9 +303,7 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 		dismissBtn.BackgroundColor3 = Color3.fromRGB(30, 34, 48)
 		dismissBtn.TextColor3 = Color3.fromRGB(214, 214, 216)
 	end
-	dismissBtn.Activated:Connect(function()
-		WorldPulseWidget.setExpanded(false)
-	end)
+	dismissBtn.Activated:Connect(function() WorldPulseWidget.setExpanded(false) end)
 
 	gui = screenGui
 	rootFrame = container
@@ -375,14 +311,10 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 
 	-- Bind WorldPulseSync remote
 	pcall(function()
-		if pulseConn then
-			pulseConn:Disconnect()
-		end
+		if pulseConn then pulseConn:Disconnect() end
 		local ev = Remotes.getEvent("WorldPulseSync")
 		pulseConn = ev.OnClientEvent:Connect(function(payload: any)
-			if typeof(payload) == "table" then
-				WorldPulseWidget.applyPayload(payload)
-			end
+			if typeof(payload) == "table" then WorldPulseWidget.applyPayload(payload) end
 		end)
 	end)
 

@@ -57,29 +57,27 @@ local function addHeader(sc: Instance, txt: string, col: Color3)
 	lbl.TextSize = 12
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.TextStrokeTransparency = 1
-	lbl.TextColor3 = col
 	lbl.Text = txt
 	lbl.Parent = sc
 	TarosStyleSheet.tag(lbl, "TarosTitle")
+	TarosStyleSheet.setSemanticInk(lbl, col)
 end
 
 local function addButton(sc: Instance, txt: string, bg: Color3?, fg: Color3, borderCol: Color3, h: number, onClick: () -> (), styleClass: string?)
 	local btnH = math.max(44, h)
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.new(1, -8, 0, btnH)
-	if bg then
-		btn.BackgroundColor3 = bg
-	end
 	btn.BorderSizePixel = 0
 	btn.TextSize = 12
 	btn.TextWrapped = true
 	btn.TextStrokeTransparency = 1
-	btn.TextColor3 = fg
 	btn.Text = txt
 	btn.Parent = sc
 	styleCorner(btn, 6)
 	styleBorder(btn, borderCol, 1)
 	TarosStyleSheet.tag(btn, styleClass or "TarosButton")
+	if bg then TarosStyleSheet.setSemanticFill(btn, bg) end
+	TarosStyleSheet.setSemanticInk(btn, fg)
 	btn.MouseButton1Click:Connect(onClick)
 	return btn
 end
@@ -87,14 +85,11 @@ end
 local function addCodexEntryRow(sc: Instance, unlocked: boolean, titleText: string, hintText: string)
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, -8, 0, 48)
-	if unlocked then
-		row.BackgroundColor3 = Color3.fromRGB(26, 44, 36)
-	end
 	row.BorderSizePixel = 0
 	row.Parent = sc
 	styleCorner(row, 6)
 	styleBorder(row, if unlocked then Color3.fromRGB(92, 184, 132) else Color3.fromRGB(68, 76, 94), 1)
-	TarosStyleSheet.tag(row, "TarosCard")
+	TarosStyleSheet.tag(row, if unlocked then "TarosSocialRow" else "TarosCard")
 
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft = UDim.new(0, 10)
@@ -111,10 +106,10 @@ local function addCodexEntryRow(sc: Instance, unlocked: boolean, titleText: stri
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	titleLbl.TextStrokeTransparency = 1
-	titleLbl.TextColor3 = if unlocked then Color3.fromRGB(204, 216, 198) else Color3.fromRGB(162, 170, 184)
 	titleLbl.Text = (if unlocked then "[UNLOCKED] " else "[LOCKED] ") .. titleText
 	titleLbl.Parent = row
 	TarosStyleSheet.tag(titleLbl, "TarosBody")
+	TarosStyleSheet.setSemanticInk(titleLbl, if unlocked then Color3.fromRGB(204, 216, 198) else Color3.fromRGB(162, 170, 184))
 
 	local hintLbl = Instance.new("TextLabel")
 	hintLbl.Size = UDim2.new(1, 0, 0, 18)
@@ -124,25 +119,17 @@ local function addCodexEntryRow(sc: Instance, unlocked: boolean, titleText: stri
 	hintLbl.TextXAlignment = Enum.TextXAlignment.Left
 	hintLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	hintLbl.TextStrokeTransparency = 1
-	hintLbl.TextColor3 = if unlocked then Color3.fromRGB(152, 186, 168) else Color3.fromRGB(124, 134, 150)
 	hintLbl.Text = hintText
 	hintLbl.Parent = row
 	TarosStyleSheet.tag(hintLbl, "TarosCaption")
+	TarosStyleSheet.setSemanticInk(hintLbl, if unlocked then Color3.fromRGB(152, 186, 168) else Color3.fromRGB(124, 134, 150))
 end
 
 function SocialAndCodexUI.updateSync(snap: any)
-	if typeof(snap) == "table" then
-		latestSync = snap
-	end
+	if typeof(snap) == "table" then latestSync = snap end
 end
 
-function SocialAndCodexUI.renderSecretOrderModal(
-	sc: ScrollingFrame,
-	modalTitle: TextLabel,
-	modalSub: TextLabel,
-	profile: any,
-	_closeFn: () -> ()
-)
+function SocialAndCodexUI.renderSecretOrderModal(sc: ScrollingFrame, modalTitle: TextLabel, modalSub: TextLabel, profile: any, _closeFn: () -> ())
 	modalTitle.Text = "SECRET ORDERS, AURA CONTRACTS & PVP MERCY"
 	modalSub.Text = "5,000 V| founding · Up to 30 members · Auto-ally & Ship Heraldry tinting."
 
@@ -159,9 +146,7 @@ function SocialAndCodexUI.renderSecretOrderModal(
 			Color3.fromRGB(186, 216, 194),
 			Color3.fromRGB(98, 204, 142),
 			44,
-			function()
-				ev:FireServer({ action = "AcceptOrder" })
-			end
+			function() ev:FireServer({ action = "AcceptOrder" }) end
 		)
 	end
 
@@ -189,22 +174,17 @@ function SocialAndCodexUI.renderSecretOrderModal(
 			sw.Name = "Heraldry_" .. h.id
 			sw.LayoutOrder = idx
 			sw.Size = UDim2.new(0.5, -4, 0, 44)
-			if active then
-				sw.BackgroundColor3 = Color3.fromRGB(48, 56, 38)
-			end
 			sw.BorderSizePixel = 0
 			sw.TextSize = 11
 			sw.TextWrapped = true
 			sw.TextStrokeTransparency = 1
-			sw.TextColor3 = h.color
 			sw.Text = string.format("%s%s", h.name, if active then " [ACTIVE]" else "")
 			sw.Parent = heraldryGridFrame
 			styleCorner(sw, 6)
 			styleBorder(sw, h.color, if active then 2 else 1)
-			TarosStyleSheet.tag(sw, if active then "TarosButtonPrimary" else "TarosButton")
-			sw.MouseButton1Click:Connect(function()
-				ev:FireServer({ action = "SetOrderColor", colorId = h.id })
-			end)
+			TarosStyleSheet.tag(sw, if active then "TarosSocialSwatch" else "TarosButton")
+			TarosStyleSheet.setSemanticInk(sw, h.color)
+			sw.MouseButton1Click:Connect(function() ev:FireServer({ action = "SetOrderColor", colorId = h.id }) end)
 		end
 
 		addHeader(sc, "INVITE ONLINE PLAYERS:", Color3.fromRGB(142, 198, 214))
@@ -218,26 +198,13 @@ function SocialAndCodexUI.renderSecretOrderModal(
 					Color3.fromRGB(206, 214, 216),
 					Color3.fromRGB(96, 148, 196),
 					44,
-					function()
-						ev:FireServer({ action = "InviteOrder", targetUserId = plr.UserId })
-					end,
+					function() ev:FireServer({ action = "InviteOrder", targetUserId = plr.UserId }) end,
 					"TarosButton"
 				)
 			end
 		end
 
-		addButton(
-			sc,
-			"LEAVE SECRET ORDER",
-			Color3.fromRGB(78, 32, 36),
-			Color3.fromRGB(216, 178, 178),
-			Color3.fromRGB(196, 76, 86),
-			44,
-			function()
-				ev:FireServer({ action = "LeaveOrder" })
-			end,
-			"TarosButtonDanger"
-		)
+		addButton(sc, "LEAVE SECRET ORDER", Color3.fromRGB(78, 32, 36), Color3.fromRGB(216, 178, 178), Color3.fromRGB(196, 76, 86), 44, function() ev:FireServer({ action = "LeaveOrder" }) end, "TarosButtonDanger")
 	else
 		addHeader(sc, "FOUND A SECRET ORDER (5,000 V| — 30 MEMBERS MAX)", Color3.fromRGB(214, 186, 98))
 		local box = Instance.new("TextBox")
@@ -246,7 +213,6 @@ function SocialAndCodexUI.renderSecretOrderModal(
 		box.BorderSizePixel = 0
 		box.TextSize = 13
 		box.TextStrokeTransparency = 1
-		box.TextColor3 = Color3.fromRGB(216, 214, 206)
 		box.PlaceholderText = "Enter Secret Order Name (3-24 chars)..."
 		box.PlaceholderColor3 = Color3.fromRGB(132, 142, 156)
 		box.Text = draftOrderName
@@ -255,23 +221,13 @@ function SocialAndCodexUI.renderSecretOrderModal(
 		styleCorner(box, 6)
 		styleBorder(box, Color3.fromRGB(196, 162, 78), 1)
 		TarosStyleSheet.tag(box, "TarosPanelAlt")
-		box:GetPropertyChangedSignal("Text"):Connect(function()
-			draftOrderName = box.Text
-		end)
+		TarosStyleSheet.setSemanticInk(box, Color3.fromRGB(216, 214, 206))
+		box:GetPropertyChangedSignal("Text"):Connect(function() draftOrderName = box.Text end)
 
-		addButton(
-			sc,
-			"FOUND SECRET ORDER (5,000 V|)",
-			Color3.fromRGB(48, 62, 42),
-			Color3.fromRGB(214, 216, 196),
-			Color3.fromRGB(208, 176, 82),
-			44,
-			function()
-				local nm = if #box.Text >= 3 then box.Text else "Tarot Club"
-				ev:FireServer({ action = "CreateOrder", name = nm, colorId = "tarot_gold" })
-			end,
-			"TarosButtonPrimary"
-		)
+		addButton(sc, "FOUND SECRET ORDER (5,000 V|)", Color3.fromRGB(48, 62, 42), Color3.fromRGB(214, 216, 196), Color3.fromRGB(208, 176, 82), 44, function()
+			local nm = if #box.Text >= 3 then box.Text else "Tarot Club"
+			ev:FireServer({ action = "CreateOrder", name = nm, colorId = "tarot_gold" })
+		end, "TarosButtonPrimary")
 	end
 
 	-- 2. Aura Bounty Contracts & 15m PvP Mercy Shield
@@ -279,18 +235,7 @@ function SocialAndCodexUI.renderSecretOrderModal(
 	local bountyText = if typeof(snap.activeBountyTargetName) == "string" and snap.activeBountyTargetName ~= ""
 		then ("ACTIVE CONTRACT: Hunt " .. snap.activeBountyTargetName .. " (+10% Aura + 1,800 V|)")
 		else "ACCEPT AURA BOUNTY CONTRACT (+10% Aura + 1,800 V|)"
-	addButton(
-		sc,
-		bountyText,
-		Color3.fromRGB(68, 38, 42),
-		Color3.fromRGB(216, 198, 178),
-		Color3.fromRGB(204, 86, 86),
-		44,
-		function()
-			ev:FireServer({ action = "AcceptBounty" })
-		end,
-		"TarosButtonDanger"
-	)
+	addButton(sc, bountyText, Color3.fromRGB(68, 38, 42), Color3.fromRGB(216, 198, 178), Color3.fromRGB(204, 86, 86), 44, function() ev:FireServer({ action = "AcceptBounty" }) end, "TarosButtonDanger")
 
 	local mercySec = tonumber(snap.mercyRemainingSec) or math.max(0, (tonumber(profile and profile.pvpMercyUntil) or 0) - os.time())
 	if mercySec > 0 then
@@ -301,9 +246,7 @@ function SocialAndCodexUI.renderSecretOrderModal(
 			Color3.fromRGB(178, 214, 216),
 			Color3.fromRGB(98, 188, 208),
 			44,
-			function()
-				ev:FireServer({ action = "ClearMercyShield" })
-			end,
+			function() ev:FireServer({ action = "ClearMercyShield" }) end,
 			"TarosButton"
 		)
 	else
@@ -312,32 +255,13 @@ function SocialAndCodexUI.renderSecretOrderModal(
 
 	-- 3. #0 DPS Training Dummy Mode Switcher
 	local dMode = tostring(snap.dummyMode or "Unarmored")
-	addButton(
-		sc,
-		string.format("#0 DPS DUMMY MODE: %s (Click to Cycle)", dMode),
-		nil,
-		Color3.fromRGB(214, 198, 148),
-		Color3.fromRGB(186, 158, 78),
-		44,
-		function()
-			ev:FireServer({ action = "ToggleDummyMode" })
-		end,
-		"TarosButton"
-	)
+	addButton(sc, string.format("#0 DPS DUMMY MODE: %s (Click to Cycle)", dMode), nil, Color3.fromRGB(214, 198, 148), Color3.fromRGB(186, 158, 78), 44, function() ev:FireServer({ action = "ToggleDummyMode" }) end, "TarosButton")
 end
 
-function SocialAndCodexUI.renderDiscoveryCodexModal(
-	sc: ScrollingFrame,
-	modalTitle: TextLabel,
-	modalSub: TextLabel,
-	profile: any,
-	reopenFn: () -> ()
-)
+function SocialAndCodexUI.renderDiscoveryCodexModal(sc: ScrollingFrame, modalTitle: TextLabel, modalSub: TextLabel, profile: any, reopenFn: () -> ())
 	local p: any = if typeof(profile) == "table" then profile else {}
 	local summary = if latestSync and latestSync.codex then latestSync.codex else DiscoveryCodexConfig.computeSummary(p)
-	local claimed = if latestSync and latestSync.claimedMilestones
-		then latestSync.claimedMilestones
-		else (if typeof(p.claimedCodexMilestones) == "table" then p.claimedCodexMilestones else {})
+	local claimed = if latestSync and latestSync.claimedMilestones then latestSync.claimedMilestones else (if typeof(p.claimedCodexMilestones) == "table" then p.claimedCodexMilestones else {})
 
 	modalTitle.Text = string.format("PATH DISCOVERY CODEX (%.1f%%)", summary.overallPct)
 	modalSub.Text = string.format("%d / %d Total Entries across 8 Categories · Claim 25/50/75/100%% Tarot Milestones!", summary.totalUnlocked, summary.totalEntries)
@@ -349,10 +273,7 @@ function SocialAndCodexUI.renderDiscoveryCodexModal(
 	for _, m in ipairs(DiscoveryCodexConfig.MILESTONES) do
 		local isClaimed = claimed[m.id] == true
 		local ready = (not isClaimed) and summary.overallPct >= m.pctReq
-		local txt = if isClaimed
-			then (m.label .. " — CLAIMED")
-			elseif ready then ("CLAIM NOW: " .. m.label)
-			else string.format("LOCKED (%d%% req): %s", m.pctReq, m.label)
+		local txt = if isClaimed then (m.label .. " — CLAIMED") elseif ready then ("CLAIM NOW: " .. m.label) else string.format("LOCKED (%d%% req): %s", m.pctReq, m.label)
 		addButton(
 			sc,
 			txt,
@@ -361,9 +282,7 @@ function SocialAndCodexUI.renderDiscoveryCodexModal(
 			if ready then Color3.fromRGB(212, 184, 82) else Color3.fromRGB(82, 92, 112),
 			44,
 			function()
-				if ready then
-					ev:FireServer({ action = "ClaimCodexMilestone", milestoneId = m.id })
-				end
+				if ready then ev:FireServer({ action = "ClaimCodexMilestone", milestoneId = m.id }) end
 			end,
 			if ready then "TarosButtonPrimary" else "TarosButton"
 		)
@@ -391,19 +310,16 @@ function SocialAndCodexUI.renderDiscoveryCodexModal(
 		pill.Name = "CodexTab_" .. cat.id
 		pill.LayoutOrder = idx
 		pill.Size = UDim2.new(0.25, -4, 0, 48)
-		if isSel then
-			pill.BackgroundColor3 = Color3.fromRGB(44, 58, 78)
-		end
 		pill.BorderSizePixel = 0
 		pill.TextSize = 11
 		pill.TextWrapped = true
 		pill.TextStrokeTransparency = 1
-		pill.TextColor3 = if isSel then Color3.fromRGB(216, 202, 138) else Color3.fromRGB(198, 206, 214)
 		pill.Text = string.format("%s%s\n%d/%d (%d%%)", if isSel then "▶ " else "", shortLabel, cat.unlocked, cat.total, cat.pct)
 		pill.Parent = catGridFrame
 		styleCorner(pill, 6)
 		styleBorder(pill, if isSel then Color3.fromRGB(208, 176, 82) else Color3.fromRGB(78, 92, 112), if isSel then 1.8 else 1.0)
-		TarosStyleSheet.tag(pill, if isSel then "TarosButtonPrimary" else "TarosButton")
+		TarosStyleSheet.tag(pill, if isSel then "TarosSocialPill" else "TarosButton")
+		TarosStyleSheet.setSemanticInk(pill, if isSel then Color3.fromRGB(216, 202, 138) else Color3.fromRGB(198, 206, 214))
 		pill.MouseButton1Click:Connect(function()
 			selectedCodexTab = cat.id
 			reopenFn()
@@ -432,16 +348,9 @@ function SocialAndCodexUI.renderDiscoveryCodexModal(
 			local titleText = string.format("#%d %s", isl.index, isl.name)
 			local hintText = if isl.index == 0
 				then "Safe Center Hub · Explore Sanctuary of the Tarot"
-				else string.format(
-					"Lv %d-%d%s · Sail to Island #%d to discover",
-					isl.minLevel,
-					isl.maxLevel,
-					if isl.isSafeZone then " · Safe Zone" else "",
-					isl.index
-				)
+				else string.format("Lv %d-%d%s · Sail to Island #%d to discover", isl.minLevel, isl.maxLevel, if isl.isSafeZone then " · Safe Zone" else "", isl.index)
 			addCodexEntryRow(sc, unlocked, titleText, hintText)
 		end
-
 	elseif tabId == "Bosses" then
 		local bossMap = if typeof(p.defeatedBossIslands) == "table" then p.defeatedBossIslands else nil
 		for _, isl in ipairs(Islands.LIST) do
@@ -449,32 +358,19 @@ function SocialAndCodexUI.renderDiscoveryCodexModal(
 				local bKey = tostring(isl.index)
 				local unlocked = bossMap ~= nil and (bossMap[bKey] == true or bossMap["boss_" .. bKey] == true)
 				local titleText = string.format("#%d %s", isl.index, isl.bossName or ("Island #" .. bKey .. " Boss"))
-				local hintText = string.format(
-					"Island #%d %s (Lv %d-%d) · Pathway: %s",
-					isl.index,
-					isl.name,
-					isl.minLevel,
-					isl.maxLevel,
-					isl.bossPathway or "Unknown"
-				)
+				local hintText = string.format("Island #%d %s (Lv %d-%d) · Pathway: %s", isl.index, isl.name, isl.minLevel, isl.maxLevel, isl.bossPathway or "Unknown")
 				addCodexEntryRow(sc, unlocked, titleText, hintText)
 			end
 		end
-
 	elseif tabId == "Accessories" then
 		local accMap = if typeof(p.ownedAccessories) == "table" then p.ownedAccessories else nil
 		for _, acc in ipairs(BossAccessoryRegistry.ALL) do
 			local unlocked = accMap ~= nil and accMap[acc.id] == true
 			local titleText = string.format("#%d %s [%s]", acc.index, acc.name, acc.rarity)
-			local loc = if acc.bossIslandIndex
-				then string.format("Sea %d #%d", acc.seaId, acc.bossIslandIndex)
-				else string.format("Sea %d", acc.seaId)
-			local hintText = if unlocked
-				then acc.tooltipDescription
-				else string.format("%s · %s (%.1f%% · Pity %d)", loc, acc.bossName, acc.dropChance * 100, acc.hardPityKills)
+			local loc = if acc.bossIslandIndex then string.format("Sea %d #%d", acc.seaId, acc.bossIslandIndex) else string.format("Sea %d", acc.seaId)
+			local hintText = if unlocked then acc.tooltipDescription else string.format("%s · %s (%.1f%% · Pity %d)", loc, acc.bossName, acc.dropChance * 100, acc.hardPityKills)
 			addCodexEntryRow(sc, unlocked, titleText, hintText)
 		end
-
 	elseif tabId == "Relics" then
 		local relicMap = if typeof(p.ownedRelics) == "table" then p.ownedRelics else nil
 		for _, rel in ipairs(BoundRelicRegistry.ALL) do
@@ -483,48 +379,33 @@ function SocialAndCodexUI.renderDiscoveryCodexModal(
 			local hintText = if unlocked then rel.tooltipDescription else ("Source: " .. rel.sourceLabel)
 			addCodexEntryRow(sc, unlocked, titleText, hintText)
 		end
-
 	elseif tabId == "Herbs" or tabId == "Fruits" then
 		local herbMap = if typeof(p.discoveredHerbs) == "table" then p.discoveredHerbs else nil
 		local permMap = if typeof(p.ownedPermHerbs) == "table" then p.ownedPermHerbs else nil
 		for _, f in ipairs(SpiritHerbRegistry.PLAYABLE or {}) do
-			local unlocked = (herbMap ~= nil and herbMap[f.id] == true)
-				or p.activeHerbId == f.id
-				or (permMap ~= nil and permMap[f.id] == true)
+			local unlocked = (herbMap ~= nil and herbMap[f.id] == true) or p.activeHerbId == f.id or (permMap ~= nil and permMap[f.id] == true)
 			local titleText = string.format("%s %s [%s · %s]", f.num, f.name, f.rarity, f.family)
-			local hintText = string.format(
-				"Gacha / 4h Trader (%d V|) / Wild Trees%s",
-				f.veritPrice,
-				if f.mobility ~= "None" then (" · " .. f.mobility) else ""
-			)
+			local hintText = string.format("Gacha / 4h Trader (%d V|) / Wild Trees%s", f.veritPrice, if f.mobility ~= "None" then (" · " .. f.mobility) else "")
 			addCodexEntryRow(sc, unlocked, titleText, hintText)
 		end
-
 	elseif tabId == "Pathways" then
 		local pwMap = if typeof(p.discoveredPathways) == "table" then p.discoveredPathways else nil
 		local archMap = if typeof(p.archivedPathways) == "table" then p.archivedPathways else nil
 		for _, pw in ipairs(PathwayRegistry.ALL or {}) do
-			local unlocked = (pwMap ~= nil and pwMap[pw.id] == true)
-				or p.activePathwayId == pw.id
-				or (archMap ~= nil and archMap[pw.id] ~= nil)
+			local unlocked = (pwMap ~= nil and pwMap[pw.id] == true) or p.activePathwayId == pw.id or (archMap ~= nil and archMap[pw.id] ~= nil)
 			local titleText = string.format("#%02d %s (%s)", tonumber(pw.index) or 0, tostring(pw.name or pw.id), tostring(pw.archTitle or ""))
 			local hintText = string.format("%s · Roll at #0/#2 Pathway Sanctum (1/30 odds)", tostring(pw.passive or ""))
 			addCodexEntryRow(sc, unlocked, titleText, hintText)
 		end
-
 	elseif tabId == "Ships" then
 		local boatMap = if typeof(p.ownedBoats) == "table" then p.ownedBoats else nil
 		for _, v in ipairs(NavalVesselRegistry.ALL) do
 			local unlocked = v.id == "Ship_Dinghy" or (boatMap ~= nil and boatMap[v.id] == true)
 			local titleText = string.format("#%d %s [Sea %d · %s]", v.order, v.name, v.seaId, v.category)
-			local priceStr = if v.veritPrice <= 0 and v.tarotPrice <= 0
-				then "Free Starter"
-				elseif v.tarotPrice > 0 then string.format("%d V| + %d 𝕋", v.veritPrice, v.tarotPrice)
-				else string.format("%d V|", v.veritPrice)
+			local priceStr = if v.veritPrice <= 0 and v.tarotPrice <= 0 then "Free Starter" elseif v.tarotPrice > 0 then string.format("%d V| + %d 𝕋", v.veritPrice, v.tarotPrice) else string.format("%d V|", v.veritPrice)
 			local hintText = string.format("%d s/s · %d HP · %s · Dockside Boat Dealer", v.speed, v.maxHullHp, priceStr)
 			addCodexEntryRow(sc, unlocked, titleText, hintText)
 		end
-
 	elseif tabId == "Titles" then
 		local titleMap = if typeof(p.unlockedTitles) == "table" then p.unlockedTitles else nil
 		for _, t in ipairs(TitleRegistry.LIST or {}) do

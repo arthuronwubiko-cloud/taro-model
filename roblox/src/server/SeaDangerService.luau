@@ -113,16 +113,7 @@ local function buildDangerBandBvh()
 		local c = Vector3.new(isl.center.X, 0, isl.center.Z)
 		for _, spec in ipairs(BAND_EDGE_RADII) do
 			local outerR = isl.radius + spec.edgeDist
-			dangerBvh:addCylinder(
-				string.format("%s_b%d", isl.id, spec.band),
-				c,
-				outerR,
-				QuickBvhZone.DEFAULT_HALF_HEIGHT,
-				10 - spec.band,
-				spec.band,
-				"SeaDangerBand",
-				SeaDangerService.BAND_NAMES[spec.band]
-			)
+			dangerBvh:addCylinder(string.format("%s_b%d", isl.id, spec.band), c, outerR, QuickBvhZone.DEFAULT_HALF_HEIGHT, 10 - spec.band, spec.band, "SeaDangerBand", SeaDangerService.BAND_NAMES[spec.band])
 		end
 	end
 	dangerBvh:build()
@@ -147,9 +138,7 @@ end
 
 local function computeDangerLevel(pos: Vector3): number
 	local hit = dangerBvh:queryLowestBand(pos.X, 0, pos.Z)
-	if hit then
-		return math.clamp(hit.band, 0, 6)
-	end
+	if hit then return math.clamp(hit.band, 0, 6) end
 	return 6
 end
 
@@ -178,9 +167,7 @@ local function cellHash(cx: number, cz: number, salt: number): number
 end
 
 function SeaDangerService.sampleCurrentVelocity(pos: Vector3, dangerLvl: number, serverTime: number): Vector3
-	if dangerLvl < 3 then
-		return Vector3.zero
-	end
+	if dangerLvl < 3 then return Vector3.zero end
 	local scale = (dangerLvl - 2) / 4
 	local cx = math.floor(pos.X / VORTEX_CELL_SIZE + 0.5)
 	local cz = math.floor(pos.Z / VORTEX_CELL_SIZE + 0.5)
@@ -238,9 +225,7 @@ local function updatePatrolBillboard(patrol: PatrolState)
 	local fill = bg and bg:FindFirstChild("Fill") :: Frame?
 	if fill then
 		fill.Size = UDim2.new(ratio, 0, 1, 0)
-		fill.BackgroundColor3 = if ratio > 0.5
-			then Color3.fromRGB(208, 152, 68)
-			else Color3.fromRGB(204, 62, 62)
+		fill.BackgroundColor3 = if ratio > 0.5 then Color3.fromRGB(208, 152, 68) else Color3.fromRGB(204, 62, 62)
 	end
 	local lbl = bb:FindFirstChild("HpLabel") :: TextLabel?
 	if lbl then
@@ -294,17 +279,7 @@ local function addPatrolBillboard(hull: BasePart, title: string, maxHp: number)
 	lbl.Parent = bb
 end
 
-local function addHumanoidCrewMember(
-	parent: Model,
-	hull: BasePart,
-	localOffset: Vector3,
-	name: string,
-	displayName: string,
-	maxHp: number,
-	torsoColor: Color3,
-	skinColor: Color3,
-	isGhost: boolean
-)
+local function addHumanoidCrewMember(parent: Model, hull: BasePart, localOffset: Vector3, name: string, displayName: string, maxHp: number, torsoColor: Color3, skinColor: Color3, isGhost: boolean)
 	local npc = Instance.new("Model")
 	npc.Name = name
 	npc.Parent = parent
@@ -481,33 +456,23 @@ local function sinkPatrolAndAwardLoot(patrol: PatrolState, killer: Player?)
 					s.profile.verits = (s.profile.verits or 0) + veritReward
 					s.profile.aura = math.min(2500000, (s.profile.aura or 0) + auraReward)
 					s.dirty = true
-					if type(pds.addReagent) == "function" then
-						pds.addReagent(plr, "sea1_spirit_phial", phials)
-					end
+					if type(pds.addReagent) == "function" then pds.addReagent(plr, "sea1_spirit_phial", phials) end
 					local chestNote = ""
 					if math.random() <= effectiveChestChance and type(pds.addSpecialItem) == "function" then
 						pds.addSpecialItem(plr, "naval_tarot_chest", 1)
 						chestNote = " + Naval Tarot Chest!"
 					end
-					if type(pds.notify) == "function" then
-						pds.notify(plr, string.format("FLEET SUNK: %s! +%d V| · +%d Aura · +%dx Phial%s", patrol.model.Name, veritReward, auraReward, phials, chestNote), Color3.fromRGB(214, 186, 98))
-					end
-					if type(pds.syncClient) == "function" then
-						pds.syncClient(plr)
-					end
+					if type(pds.notify) == "function" then pds.notify(plr, string.format("FLEET SUNK: %s! +%d V| · +%d Aura · +%dx Phial%s", patrol.model.Name, veritReward, auraReward, phials, chestNote), Color3.fromRGB(214, 186, 98)) end
+					if type(pds.syncClient) == "function" then pds.syncClient(plr) end
 				end
 			end
 		end
 	end
 
 	local questSvc = lazyService("QuestService")
-	if killer and questSvc and type(questSvc.onNavalFleetSunk) == "function" then
-		questSvc.onNavalFleetSunk(killer, patrol.archetype, patrol.contributors, patrol.totalDmg, sinkPos)
-	end
+	if killer and questSvc and type(questSvc.onNavalFleetSunk) == "function" then questSvc.onNavalFleetSunk(killer, patrol.archetype, patrol.contributors, patrol.totalDmg, sinkPos) end
 
-	if patrol.model.Parent then
-		patrol.model:Destroy()
-	end
+	if patrol.model.Parent then patrol.model:Destroy() end
 end
 
 function SeaDangerService.damagePatrolHull(model: Model, amount: number, attacker: Player?): boolean
@@ -532,6 +497,20 @@ function SeaDangerService.damagePatrolHull(model: Model, amount: number, attacke
 	return false
 end
 
+function SeaDangerService.computePatrolWeakPointMult(model: Model, hitPos: Vector3): (number, string)
+	local hull = model.PrimaryPart
+	if not hull then return 1.0, "broadside" end
+	local rel = hull.CFrame:PointToObjectSpace(hitPos)
+	local halfL = math.max(1.0, hull.Size.Z * 0.5)
+	local normZ = rel.Z / halfL
+	if normZ >= 0.58 then
+		return 1.5, "stern"
+	elseif math.abs(normZ) <= 0.22 and math.abs(rel.Y) <= math.max(1.8, hull.Size.Y * 0.55) then
+		return 2.0, "magazine"
+	end
+	return 1.0, "broadside"
+end
+
 function SeaDangerService.damagePatrolsInRadius(center: Vector3, radius: number, amount: number, attacker: Player?): boolean
 	local hitAny = false
 	for i = #activePatrols, 1, -1 do
@@ -540,9 +519,8 @@ function SeaDangerService.damagePatrolsInRadius(center: Vector3, radius: number,
 		if not p.sinking and hull then
 			local extra = if p.archetype == "ghost" then 18 elseif p.archetype == "gunboat" then 14 else 10
 			if (hull.Position - center).Magnitude <= (radius + extra) then
-				if SeaDangerService.damagePatrolHull(p.model, amount, attacker) then
-					hitAny = true
-				end
+				local wpMult = SeaDangerService.computePatrolWeakPointMult(p.model, center)
+				if SeaDangerService.damagePatrolHull(p.model, amount * wpMult, attacker) then hitAny = true end
 			end
 		end
 	end
@@ -606,9 +584,7 @@ local function firePatrolBroadside(patrol: PatrolState, targetPlayer: Player, ta
 					boatSvc.applyHullDamage(seated, shotDmg, nil, false, false)
 				elseif hrp and (hrp.Position - pos).Magnitude <= 16 then
 					local hum = targetPlayer.Character and targetPlayer.Character:FindFirstChildOfClass("Humanoid")
-					if hum and hum.Health > 0 then
-						hum:TakeDamage(math.floor(shotDmg * 0.30))
-					end
+					if hum and hum.Health > 0 then hum:TakeDamage(math.floor(shotDmg * 0.30)) end
 				end
 			end
 		end)
@@ -645,24 +621,18 @@ end
 
 local function removeBuoyState(model: Model)
 	for i = #activeBuoys, 1, -1 do
-		if activeBuoys[i].model == model then
-			table.remove(activeBuoys, i)
-		end
+		if activeBuoys[i].model == model then table.remove(activeBuoys, i) end
 	end
 end
 
 function SeaDangerService.registerWreckageCollectCallback(cb: WreckageCollectCallback)
-	if type(cb) == "function" then
-		table.insert(wreckageCallbacks, cb)
-	end
+	if type(cb) == "function" then table.insert(wreckageCallbacks, cb) end
 end
 
 function SeaDangerService.getActiveWreckageBuoys(): { Model }
 	local out: { Model } = {}
 	for _, b in ipairs(activeBuoys) do
-		if not b.collected and b.model.Parent then
-			table.insert(out, b.model)
-		end
+		if not b.collected and b.model.Parent then table.insert(out, b.model) end
 	end
 	return out
 end
@@ -670,9 +640,7 @@ end
 local buoyIdSeq = 0
 
 function SeaDangerService.spawnWreckageBuoy(pos: Vector3, weatherCellId: string): Model?
-	if #activeBuoys >= MAX_WRECKAGE_BUOYS then
-		return nil
-	end
+	if #activeBuoys >= MAX_WRECKAGE_BUOYS then return nil end
 	buoyIdSeq += 1
 	local buoyId = string.format("buoy_%d_%d_%d", math.floor(os.clock() * 1000), buoyIdSeq, math.random(1000, 9999))
 	local model = Instance.new("Model")
@@ -737,9 +705,7 @@ function SeaDangerService.spawnWreckageBuoy(pos: Vector3, weatherCellId: string)
 		collected = false,
 	}
 
-	pcall(function()
-		CollectionService:AddTag(model, "WreckageBuoy")
-	end)
+	pcall(function() CollectionService:AddTag(model, "WreckageBuoy") end)
 
 	pcall(function()
 		model.Destroying:Connect(function()
@@ -749,23 +715,17 @@ function SeaDangerService.spawnWreckageBuoy(pos: Vector3, weatherCellId: string)
 	end)
 
 	prompt.Triggered:Connect(function(player: Player)
-		if state.collected or not model.Parent then
-			return
-		end
+		if state.collected or not model.Parent then return end
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if hrp and (hrp.Position - state.pos).Magnitude > 32 then
-			return
-		end
+		if hrp and (hrp.Position - state.pos).Magnitude > 32 then return end
 		state.collected = true
 		removeBuoyState(model)
 
 		local handled = false
 		for _, cb in ipairs(wreckageCallbacks) do
 			local okCb, res = pcall(cb, player, model, state.weatherCellId, state.pos)
-			if okCb and res == true then
-				handled = true
-			end
+			if okCb and res == true then handled = true end
 		end
 
 		if not handled then
@@ -776,22 +736,14 @@ function SeaDangerService.spawnWreckageBuoy(pos: Vector3, weatherCellId: string)
 					local bonus = if state.weatherCellId == "StormChoirTempest" then 320 else 180
 					s.profile.verits = (s.profile.verits or 0) + bonus
 					s.dirty = true
-					if type(pds.addReagent) == "function" then
-						pds.addReagent(player, "sea1_spirit_phial", 1)
-					end
-					if type(pds.notify) == "function" then
-						pds.notify(player, string.format("Salvaged Wreckage Buoy! +%d V| · +1x Phial", bonus), Color3.fromRGB(214, 186, 98))
-					end
-					if type(pds.syncClient) == "function" then
-						pds.syncClient(player)
-					end
+					if type(pds.addReagent) == "function" then pds.addReagent(player, "sea1_spirit_phial", 1) end
+					if type(pds.notify) == "function" then pds.notify(player, string.format("Salvaged Wreckage Buoy! +%d V| · +1x Phial", bonus), Color3.fromRGB(214, 186, 98)) end
+					if type(pds.syncClient) == "function" then pds.syncClient(player) end
 				end
 			end
 		end
 
-		if model.Parent then
-			model:Destroy()
-		end
+		if model.Parent then model:Destroy() end
 	end)
 
 	model.Parent = ensureBuoysFolder()
@@ -805,14 +757,12 @@ function SeaDangerService.init()
 	ensurePatrolsFolder()
 	ensureBuoysFolder()
 
-	if Players.PlayerRemoving then
-		Players.PlayerRemoving:Connect(function(leaving: Player)
-			lastLightningAt[leaving.UserId] = nil
-			for _, patrol in ipairs(activePatrols) do
-				patrol.contributors[leaving] = nil
-			end
-		end)
-	end
+	if Players.PlayerRemoving then Players.PlayerRemoving:Connect(function(leaving: Player)
+		lastLightningAt[leaving.UserId] = nil
+		for _, patrol in ipairs(activePatrols) do
+			patrol.contributors[leaving] = nil
+		end
+	end) end
 
 	local bobAccum = 0
 	RunService.Heartbeat:Connect(function(dt: number)
@@ -883,9 +833,7 @@ function SeaDangerService.init()
 			for i = #activeBuoys, 1, -1 do
 				local b = activeBuoys[i]
 				if b.collected or not b.model.Parent or (clockNow - b.spawnedAt) >= WRECKAGE_BUOY_TTL_SEC then
-					if b.model.Parent then
-						b.model:Destroy()
-					end
+					if b.model.Parent then b.model:Destroy() end
 					table.remove(activeBuoys, i)
 					continue
 				end
@@ -922,11 +870,7 @@ function SeaDangerService.init()
 				player:SetAttribute("WeatherCellId", wSample.cell.id)
 
 				-- Spawn collectible Floating Wreckage Buoys during SaltFogVeil / StormChoirTempest
-				if (wSample.cell.id == "SaltFogVeil" or wSample.cell.id == "StormChoirTempest")
-					and not wSample.inSafeHarbor
-					and #activeBuoys < MAX_WRECKAGE_BUOYS
-					and math.random() < 0.14
-				then
+				if (wSample.cell.id == "SaltFogVeil" or wSample.cell.id == "StormChoirTempest") and not wSample.inSafeHarbor and #activeBuoys < MAX_WRECKAGE_BUOYS and math.random() < 0.14 then
 					local bAngle = math.random() * math.pi * 2
 					local bDist = 90 + math.random() * 140
 					local bPos = hrp.Position + Vector3.new(math.cos(bAngle) * bDist, 0, math.sin(bAngle) * bDist)
@@ -985,10 +929,7 @@ function SeaDangerService.init()
 				end
 
 				if lvl >= 1 and #activePatrols < MAX_ACTIVE_PATROLS and math.random() < spawnChance then
-					local archetype = if lvl >= 5 or (isFullMoon and lvl >= 3)
-						then "ghost"
-						elseif lvl >= 3 then "gunboat"
-						else "skiff"
+					local archetype = if lvl >= 5 or (isFullMoon and lvl >= 3) then "ghost" elseif lvl >= 3 then "gunboat" else "skiff"
 					local spawnAngle = math.random() * math.pi * 2
 					local spawnOffset = Vector3.new(math.cos(spawnAngle) * 145, 0, math.sin(spawnAngle) * 145)
 					local patrol = buildHumanoidPatrol(hrp.Position + spawnOffset, archetype)

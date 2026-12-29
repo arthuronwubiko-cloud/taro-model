@@ -21,9 +21,7 @@ local _registeredCount = 0
 local HERB_POD_PRESET_NAME = "TarosHerbPodRibbed"
 
 function MaterialRegistryService.init(): number
-	if _initialized then
-		return _registeredCount
-	end
+	if _initialized then return _registeredCount end
 	_initialized = true
 	table.clear(_registeredVariants)
 	_registeredCount = 0
@@ -47,22 +45,20 @@ function MaterialRegistryService.init(): number
 		MaterialService:SetAttribute("MaterialVariantsReady", true)
 		MaterialService:SetAttribute("TarosRegisteredVariantCount", _registeredCount)
 		MaterialService:SetAttribute("TarosHerbPodStyle", "FacetedRibbed")
+		MaterialService:SetAttribute("TarosNormalConvention", PbrPalette.NORMAL_MAP_CONVENTION)
+		MaterialService:SetAttribute("TarosVariantTileMinStuds", PbrPalette.MATERIAL_VARIANT_TILE_MIN)
+		MaterialService:SetAttribute("TarosVariantTileMaxStuds", PbrPalette.MATERIAL_VARIANT_TILE_MAX)
+		MaterialService:SetAttribute("TarosSubstanceSrgbRange", "35-217")
 	end)
 
 	return _registeredCount
 end
 
-function MaterialRegistryService.isReady(): boolean
-	return _initialized
-end
+function MaterialRegistryService.isReady(): boolean return _initialized end
 
-function MaterialRegistryService.hasVariant(presetName: string): boolean
-	return _registeredVariants[presetName] == true
-end
+function MaterialRegistryService.hasVariant(presetName: string): boolean return _registeredVariants[presetName] == true end
 
-function MaterialRegistryService.getHerbPodPresetName(): string
-	return HERB_POD_PRESET_NAME
-end
+function MaterialRegistryService.getHerbPodPresetName(): string return HERB_POD_PRESET_NAME end
 
 function MaterialRegistryService.getRegisteredVariants(): { [string]: boolean }
 	local copy: { [string]: boolean } = {}

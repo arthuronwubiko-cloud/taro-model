@@ -7,6 +7,20 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Islands = require(Shared:WaitForChild("Islands"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local TarosStyleSheet: any = nil
+do
+	local okMod, mod = pcall(function() return script and script.Parent and script.Parent.Parent and script.Parent.Parent:FindFirstChild("TarosStyleSheet") end)
+	if okMod and mod then
+		local ok, loaded = pcall(require, mod)
+		if ok then TarosStyleSheet = loaded end
+	end
+end
+local function styleSetFill(inst: Instance?, c: Color3?)
+	if TarosStyleSheet and type(TarosStyleSheet.setSemanticFill) == "function" then pcall(TarosStyleSheet.setSemanticFill, inst, c) end
+end
+local function styleSetInk(inst: Instance?, c: Color3?)
+	if TarosStyleSheet and type(TarosStyleSheet.setSemanticInk) == "function" then pcall(TarosStyleSheet.setSemanticInk, inst, c) end
+end
 
 local JourneyMapTabUI = {}
 
@@ -22,12 +36,7 @@ function JourneyMapTabUI.render(ctx: any)
 	local p = state and state.profile
 	local homeId = if p then p.homeIslandId else "north_docks"
 	local dayInfo = if latestClock
-		then string.format(
-			"Day %d/20 (%s) · Phenomenon: %s",
-			latestClock.daySlot,
-			if latestClock.isNight then "Night" else "Daylight",
-			latestClock.activePhenomenonName or "None (Quiet Day)"
-		)
+		then string.format("Day %d/20 (%s) · Phenomenon: %s", latestClock.daySlot, if latestClock.isNight then "Night" else "Daylight", latestClock.activePhenomenonName or "None (Quiet Day)")
 		else "First Sea Chart"
 
 	modalTitle.Text = "JOURNEYMAP · FIRST SEA NAUTICAL CHART (21 ISLANDS)"
@@ -36,9 +45,7 @@ function JourneyMapTabUI.render(ctx: any)
 	local playerPos: Vector3? = nil
 	local ch = Players.LocalPlayer.Character
 	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
-	if hrp and hrp:IsA("BasePart") then
-		playerPos = hrp.Position
-	end
+	if hrp and hrp:IsA("BasePart") then playerPos = hrp.Position end
 
 	local sc = ctx.makeScroller(modalContent)
 
@@ -80,10 +87,14 @@ function JourneyMapTabUI.render(ctx: any)
 		pin.AnchorPoint = Vector2.new(0.5, 0.5)
 		pin.Position = UDim2.fromScale(nx, nz)
 		pin.Size = if isl.id == homeId then UDim2.fromOffset(7, 7) else UDim2.fromOffset(5, 5)
-		pin.BackgroundColor3 = if isl.id == homeId then Color3.fromRGB(112, 212, 168) else ctx.clampMatteInk(isl.accentColor)
 		pin.BorderSizePixel = 0
 		pin.Parent = chart
 		ctx.styleCorner(pin, 4)
+		if isl.id == homeId then
+			ctx.tag(pin, "TarosHomePin")
+		else
+			styleSetFill(pin, ctx.clampMatteInk(isl.accentColor))
+		end
 	end
 
 	if playerPos then
@@ -93,11 +104,11 @@ function JourneyMapTabUI.render(ctx: any)
 		youPin.AnchorPoint = Vector2.new(0.5, 0.5)
 		youPin.Position = UDim2.fromScale(px, pz)
 		youPin.Size = UDim2.fromOffset(8, 8)
-		youPin.BackgroundColor3 = Color3.fromRGB(216, 188, 72)
 		youPin.BorderSizePixel = 0
 		youPin.ZIndex = 3
 		youPin.Parent = chart
 		ctx.styleCorner(youPin, 4)
+		ctx.tag(youPin, "TarosHighlightGold")
 	end
 
 	for _, isl in ipairs(Islands.LIST) do
@@ -127,7 +138,7 @@ function JourneyMapTabUI.render(ctx: any)
 		lbl.Text = string.format("#%d %s (Lv %d-%d)%s", isl.index, isl.name, isl.minLevel, isl.maxLevel, distTag)
 		lbl.Parent = row
 		ctx.tag(lbl, "TarosTitle")
-		lbl.TextColor3 = if isl.index == 2 then Color3.fromRGB(214, 186, 88) else ctx.clampMatteInk(isl.accentColor)
+		styleSetInk(lbl, if isl.index == 2 then Color3.fromRGB(214, 186, 88) else ctx.clampMatteInk(isl.accentColor))
 
 		local metaParts: { string } = {}
 		if isHome then
@@ -146,12 +157,8 @@ function JourneyMapTabUI.render(ctx: any)
 			end
 			table.insert(metaParts, string.format("[!] (%d/%d)", doneCnt, #qEntry.Quests))
 		end
-		if isl.index == 2 then
-			table.insert(metaParts, "[TAROT+ALEMBIC SANCTUM]")
-		end
-		if #metaParts == 0 then
-			table.insert(metaParts, "First Sea Harbor")
-		end
+		if isl.index == 2 then table.insert(metaParts, "[TAROT+ALEMBIC SANCTUM]") end
+		if #metaParts == 0 then table.insert(metaParts, "First Sea Harbor") end
 
 		local subLbl = Instance.new("TextLabel")
 		subLbl.Position = UDim2.fromOffset(10, 30)

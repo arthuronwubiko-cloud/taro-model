@@ -57,25 +57,15 @@ end
 
 local function isOverheadCanopyOrRoof(hit: any, targetY: number): boolean
 	local hitPos = hit.Position
-	if hitPos and typeof(hitPos) == "Vector3" and hitPos.Y > (targetY + MAX_STEP_UP_STUDS) then
-		return true
-	end
+	if hitPos and typeof(hitPos) == "Vector3" and hitPos.Y > (targetY + MAX_STEP_UP_STUDS) then return true end
 	local inst = hit.Instance
 	if inst and typeof(inst) == "Instance" then
-		if inst == Workspace.Terrain or inst.ClassName == "Terrain" then
-			return false
-		end
-		if inst:GetAttribute("IsOverheadCanopy") == true then
-			return true
-		end
-		if inst:GetAttribute("IsGroundSurface") == true then
-			return false
-		end
+		if inst == Workspace.Terrain or inst.ClassName == "Terrain" then return false end
+		if inst:GetAttribute("IsOverheadCanopy") == true then return true end
+		if inst:GetAttribute("IsGroundSurface") == true then return false end
 		local lower = string.lower(inst.Name or "")
 		for _, pat in ipairs(CANOPY_NAME_PATTERNS) do
-			if string.find(lower, pat, 1, true) ~= nil then
-				return true
-			end
+			if string.find(lower, pat, 1, true) ~= nil then return true end
 		end
 	end
 	return false
@@ -83,9 +73,7 @@ end
 
 local function raycastGroundBelow(originPos: Vector3, character: Model, extraExclude: Instance?): RaycastResult?
 	local exclude: { Instance } = { character }
-	if extraExclude then
-		table.insert(exclude, extraExclude)
-	end
+	if extraExclude then table.insert(exclude, extraExclude) end
 
 	local castOrigin = originPos + Vector3.new(0, 24, 0)
 	local castLength = 120
@@ -97,16 +85,10 @@ local function raycastGroundBelow(originPos: Vector3, character: Model, extraExc
 		params.IgnoreWater = true
 
 		local result: RaycastResult? = nil
-		local ok = pcall(function()
-			result = Workspace:Raycast(castOrigin, Vector3.new(0, -castLength, 0), params)
-		end)
-		if not ok or not result then
-			return nil
-		end
+		local ok = pcall(function() result = Workspace:Raycast(castOrigin, Vector3.new(0, -castLength, 0), params) end)
+		if not ok or not result then return nil end
 		local hit = result :: any
-		if not isOverheadCanopyOrRoof(hit, originPos.Y) then
-			return result
-		end
+		if not isOverheadCanopyOrRoof(hit, originPos.Y) then return result end
 		-- Overhead roof/canopy hit: exclude it (when Instance exists) and re-cast below it
 		local hitInst = hit.Instance
 		if hitInst and typeof(hitInst) == "Instance" then
@@ -114,9 +96,7 @@ local function raycastGroundBelow(originPos: Vector3, character: Model, extraExc
 		else
 			-- Headless/synthetic hit without Instance: drop cast origin below MAX_STEP_UP_STUDS
 			local retryY = originPos.Y + MAX_STEP_UP_STUDS - 0.5
-			if castOrigin.Y <= retryY then
-				return nil
-			end
+			if castOrigin.Y <= retryY then return nil end
 			castOrigin = Vector3.new(originPos.X, retryY, originPos.Z)
 			castLength = 100
 		end
@@ -125,54 +105,41 @@ local function raycastGroundBelow(originPos: Vector3, character: Model, extraExc
 end
 
 function SpawnStreamGuard.safeSpawnCharacter(player: Player, character: Model, targetCFrame: CFrame): boolean
-	if not character or not character.Parent then
-		return false
-	end
+	if not character or not character.Parent then return false end
 
 	local hrp = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not hrp then
-		hrp = character:WaitForChild("HumanoidRootPart", 2) :: BasePart?
-	end
-	if not hrp or not character.Parent then
-		return false
-	end
+	if not hrp then hrp = character:WaitForChild("HumanoidRootPart", 2) :: BasePart? end
+	if not hrp or not character.Parent then return false end
 
 	local unanchored = false
 	local connections: { RBXScriptConnection } = {}
 
 	local function cleanupConnections()
 		for _, conn in ipairs(connections) do
-			pcall(function()
-				conn:Disconnect()
-			end)
+			pcall(function() conn:Disconnect() end)
 		end
 		table.clear(connections)
 	end
 
 	local function releaseAnchor()
-		if unanchored then
-			return
-		end
+		if unanchored then return end
 		unanchored = true
 		pcall(function()
-			if hrp and hrp.Parent then
-				hrp.Anchored = false
-			end
+			if hrp and hrp.Parent then hrp.Anchored = false end
 		end)
 		cleanupConnections()
 	end
 
 	-- Guarantee unanchor if character dies or is removed mid-stream
 	local hum = character:FindFirstChildOfClass("Humanoid")
-	if hum then
-		table.insert(connections, hum.Died:Connect(releaseAnchor))
-	end
+	if hum then table.insert(connections, hum.Died:Connect(releaseAnchor)) end
 	table.insert(connections, character.Destroying:Connect(releaseAnchor))
-	table.insert(connections, character.AncestryChanged:Connect(function(_, parent)
-		if parent == nil then
-			releaseAnchor()
-		end
-	end))
+	table.insert(
+		connections,
+		character.AncestryChanged:Connect(function(_, parent)
+			if parent == nil then releaseAnchor() end
+		end)
+	)
 
 	-- 1. Anchor immediately so gravity cannot pull the avatar through unloaded terrain
 	pcall(function()
@@ -181,9 +148,7 @@ function SpawnStreamGuard.safeSpawnCharacter(player: Player, character: Model, t
 	end)
 
 	-- 2. Ask Instance Streaming to load terrain and pier geometry around target position
-	pcall(function()
-		player:RequestStreamAroundAsync(targetCFrame.Position, STREAM_TIMEOUT_SEC)
-	end)
+	pcall(function() player:RequestStreamAroundAsync(targetCFrame.Position, STREAM_TIMEOUT_SEC) end)
 
 	-- 3. Verify downward ground collision (up to 3.0s, bounded to 40 iterations for paused/mock clocks)
 	local deadline = os.clock() + GROUND_WAIT_TIMEOUT_SEC
@@ -196,9 +161,7 @@ function SpawnStreamGuard.safeSpawnCharacter(player: Player, character: Model, t
 			return false
 		end
 		groundHit = raycastGroundBelow(targetCFrame.Position, character, nil)
-		if groundHit then
-			break
-		end
+		if groundHit then break end
 		task.wait(POLL_INTERVAL_SEC)
 	end
 
@@ -214,24 +177,34 @@ function SpawnStreamGuard.safeSpawnCharacter(player: Player, character: Model, t
 		task.spawn(function()
 			for _ = 1, MAX_PAD_VERIFY_CHECKS do
 				task.wait(PAD_VERIFY_INTERVAL_SEC)
-				if not safetyPad or not safetyPad.Parent then
-					return
-				end
+				if not safetyPad or not safetyPad.Parent then return end
 				local verified = raycastGroundBelow(groundedPos, character, safetyPad)
 				if verified then
-					pcall(function()
-						safetyPad:Destroy()
-					end)
+					pcall(function() safetyPad:Destroy() end)
 					return
 				end
 			end
 		end)
 	end
 
-	-- 5. Pivot cleanly above ground and release anchor safely
+	-- 5. +4.2 Spherecast headroom verification (avoid spawning inside low arches/eaves)
+	local safeSpawnPos = groundedPos + Vector3.new(0, SPAWN_HEIGHT_OFFSET, 0)
+	pcall(function()
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character }
+		params.IgnoreWater = true
+		local headHit = Workspace:Spherecast(safeSpawnPos, 1.5, Vector3.new(0, 4.2, 0), params)
+		if headHit and headHit.Position then
+			local clearY = math.max(groundedPos.Y + 2.2, headHit.Position.Y - 2.4)
+			safeSpawnPos = Vector3.new(groundedPos.X, clearY, groundedPos.Z)
+		end
+	end)
+
+	-- 6. Pivot cleanly above ground and release anchor safely
 	pcall(function()
 		if character.Parent and not unanchored then
-			character:PivotTo(CFrame.new(groundedPos + Vector3.new(0, SPAWN_HEIGHT_OFFSET, 0)) * rot)
+			character:PivotTo(CFrame.new(safeSpawnPos) * rot)
 			hrp.AssemblyLinearVelocity = Vector3.zero
 			hrp.AssemblyAngularVelocity = Vector3.zero
 		end
@@ -239,6 +212,33 @@ function SpawnStreamGuard.safeSpawnCharacter(player: Player, character: Model, t
 
 	releaseAnchor()
 	return groundHit ~= nil
+end
+
+-- Optional pre-teleport dock replication focus helper (3-5s window, strictly pcall-guarded)
+function SpawnStreamGuard.preTeleportDockFocus(player: Player, dockPos: Vector3, durationSec: number?): boolean
+	local holdSec = math.clamp(durationSec or 4.0, 3.0, 5.0)
+	local focusPart = Instance.new("Part")
+	focusPart.Name = "PreTeleportDockFocus_" .. tostring(player.UserId)
+	focusPart.Size = Vector3.new(2, 2, 2)
+	focusPart.Position = dockPos
+	focusPart.Anchored = true
+	focusPart.CanCollide = false
+	focusPart.CanQuery = false
+	focusPart.CanTouch = false
+	focusPart.Transparency = 1
+	focusPart.CastShadow = false
+	focusPart.Parent = Workspace
+
+	local added = false
+	pcall(function()
+		(player :: any):AddReplicationFocus(focusPart)
+		added = true
+	end)
+	task.delay(holdSec, function()
+		if added then pcall(function() (player :: any):RemoveReplicationFocus(focusPart) end) end
+		if focusPart.Parent then pcall(function() focusPart:Destroy() end) end
+	end)
+	return added
 end
 
 return SpawnStreamGuard

@@ -488,9 +488,9 @@ Instance = {
 
 local playerGui = makeInst("PlayerGui", "PlayerGui")
 local myChar = makeInst("Model", "Hero")
-local myHum = makeInst("Humanoid", "Humanoid"); myHum.Health = 100; myHum.MaxHealth = 100; myHum.Parent = myChar
+local myHum = makeInst("Humanoid", "Humanoid"); myHum.Health = 100; myHum.MaxHealth = 100; myHum.Died = makeSignal(); myHum.Parent = myChar
 local myHrp = makeInst("Part", "HumanoidRootPart"); myHrp.Position = makeVec3(0, 10, 0); myHrp.CFrame = makeCF(myHrp.Position, makeVec3(0, 0, -1)); myHrp.AssemblyLinearVelocity = makeVec3(0, 0, 0); myHrp.Parent = myChar
-localPlayer = makeInst("Player", "Hero"); localPlayer.UserId = 42; localPlayer.Character = myChar; playerGui.Parent = localPlayer
+localPlayer = makeInst("Player", "Hero"); localPlayer.UserId = 42; localPlayer.Character = myChar; localPlayer.CharacterAdded = makeSignal(); playerGui.Parent = localPlayer
 
 local enemiesFolder = makeInst("Folder", "TarosEnemies")
 local enemyA = makeInst("Model", "EnemyA")
@@ -972,6 +972,10 @@ def run_luau_vm_tests() -> None:
     print("\n--- Part 2: Headless Luau VM Runtime Tests ---")
     needed_client = {
         "VfxController",
+        "VfxParticlePools",
+        "SpatialAudioPool",
+        "TarosStyleRuleDefs",
+        "TarosStyleSheet",
         "CooldownHUDController",
         "GamepadSmartAssist",
         "EasyGamepadUINavigator",
@@ -979,6 +983,7 @@ def run_luau_vm_tests() -> None:
     }
     needed_server = {
         "BoatService",
+        "BoatBoardingAndCombat",
         "ParallelWorkerPool",
     }
 

@@ -178,16 +178,12 @@ for _, def in ipairs(TrialCitadelConfig.CITADELS) do
 end
 
 function TrialCitadelConfig.getById(id: string?): CitadelDef?
-	if type(id) ~= "string" then
-		return nil
-	end
+	if type(id) ~= "string" then return nil end
 	return TrialCitadelConfig.BY_ID[id]
 end
 
 function TrialCitadelConfig.getByIslandId(islandId: string?): CitadelDef?
-	if type(islandId) ~= "string" then
-		return nil
-	end
+	if type(islandId) ~= "string" then return nil end
 	return TrialCitadelConfig.BY_ISLAND_ID[islandId]
 end
 
@@ -206,13 +202,9 @@ end
 -- Anti-smurf reward clamp: returns 0 bonus Tarots when PlayerLevel > SeaLevelCap + 200
 function TrialCitadelConfig.computeBonusTarots(citadelId: string, grade: GradeId, playerLevel: number): number
 	local def = TrialCitadelConfig.BY_ID[citadelId]
-	if not def then
-		return 0
-	end
+	if not def then return 0 end
 	local lvl = tonumber(playerLevel) or 1
-	if lvl > def.seaLevelCap + TrialCitadelConfig.SMURF_LEVEL_MARGIN then
-		return 0
-	end
+	if lvl > def.seaLevelCap + TrialCitadelConfig.SMURF_LEVEL_MARGIN then return 0 end
 	local mult = TrialCitadelConfig.GRADE_TAROT_MULT[grade] or 0.70
 	return math.floor(def.baseTarotReward * mult + 0.5)
 end
@@ -221,20 +213,11 @@ end
 function TrialCitadelConfig.getExitPosition(def: CitadelDef, dirAngleRad: number?): Vector3
 	local angle = dirAngleRad or 0
 	local dist = def.lobbyRadius + TrialCitadelConfig.LOBBY_EXIT_OFFSET_STUDS
-	return Vector3.new(
-		def.center.X + math.cos(angle) * dist,
-		def.center.Y,
-		def.center.Z + math.sin(angle) * dist
-	)
+	return Vector3.new(def.center.X + math.cos(angle) * dist, def.center.Y, def.center.Z + math.sin(angle) * dist)
 end
 
 -- Generates crowd-spaced radial wave spawn points so Humanoids never stack on top of each other.
-function TrialCitadelConfig.generateRadialSpawnPositions(
-	center: Vector3,
-	count: number,
-	ringRadius: number,
-	phaseRad: number?
-): { Vector3 }
+function TrialCitadelConfig.generateRadialSpawnPositions(center: Vector3, count: number, ringRadius: number, phaseRad: number?): { Vector3 }
 	local out: { Vector3 } = {}
 	local n = math.max(1, math.floor(count))
 	local minChordRadius = (TrialCitadelConfig.MIN_SPAWN_SPACING_STUDS * n) / (2 * math.pi)
@@ -242,11 +225,7 @@ function TrialCitadelConfig.generateRadialSpawnPositions(
 	local phase = phaseRad or 0
 	for i = 1, n do
 		local theta = phase + ((i - 1) / n) * (math.pi * 2)
-		table.insert(out, Vector3.new(
-			center.X + math.cos(theta) * effectiveRadius,
-			center.Y,
-			center.Z + math.sin(theta) * effectiveRadius
-		))
+		table.insert(out, Vector3.new(center.X + math.cos(theta) * effectiveRadius, center.Y, center.Z + math.sin(theta) * effectiveRadius))
 	end
 	return out
 end

@@ -622,6 +622,7 @@ SHARED_MODULE_SPECS = [
     ("Remotes", SRC_SHARED / "Remotes.luau", "__sharedFolder"),
     ("RaceRegistry", SRC_SHARED / "RaceRegistry.luau", "__sharedFolder"),
     ("FoundryScrollConfig", SRC_SHARED / "FoundryScrollConfig.luau", "__sharedFolder"),
+    ("BossAccessoryRegistry_Sea23", SRC_SHARED / "BossAccessoryRegistry_Sea23.luau", "__sharedFolder"),
     ("BossAccessoryRegistry", SRC_SHARED / "BossAccessoryRegistry.luau", "__sharedFolder"),
     ("BoundRelicRegistry", SRC_SHARED / "BoundRelicRegistry.luau", "__sharedFolder"),
     ("AccessoriesAndPassives", SRC_SHARED / "AccessoriesAndPassives.luau", "__sharedFolder"),
@@ -636,6 +637,7 @@ SHARED_MODULE_SPECS = [
     ("IslandCoordinateAtlas", SRC_SHARED / "IslandCoordinateAtlas.luau", "__sharedFolder"),
     ("CombatStyleRegistry", SRC_SHARED / "CombatStyleRegistry.luau", "__sharedFolder"),
     ("PathwaySanctumConfig", SRC_SHARED / "PathwaySanctumConfig.luau", "__sharedFolder"),
+    ("TitleRegistry_Part2", SRC_SHARED / "TitleRegistry_Part2.luau", "__sharedFolder"),
     ("TitleRegistry", SRC_SHARED / "TitleRegistry.luau", "__sharedFolder"),
     ("PbrPalette", SRC_SHARED / "PbrPalette.luau", "__sharedFolder"),
     ("SecretOrderConfig", SRC_SHARED / "SecretOrderConfig.luau", "__sharedFolder"),
@@ -645,12 +647,14 @@ SHARED_MODULE_SPECS = [
     ("QuickBvhZone", SRC_SHARED / "QuickBvhZone.luau", "__sharedFolder"),
     ("TrialCitadelConfig", SRC_SHARED / "TrialCitadelConfig.luau", "__sharedFolder"),
     ("QuestAndAlchemyTypes", SRC_SHARED / "QuestAndAlchemyTypes.luau", "__sharedFolder"),
+    ("QuestGiverAtlas_Sea23", SRC_SHARED / "QuestGiverAtlas_Sea23.luau", "__sharedFolder"),
     ("QuestGiverAtlas", SRC_SHARED / "QuestGiverAtlas.luau", "__sharedFolder"),
     ("EquipmentStatAggregator", SRC_SHARED / "EquipmentStatAggregator.luau", "__sharedFolder"),
     # Herbs
     ("SpiritHerbTypes", SRC_SHARED / "Herbs" / "SpiritHerbTypes.luau", "__herbsFolder"),
     ("Herbs_Common_Uncommon", SRC_SHARED / "Herbs" / "Herbs_Common_Uncommon.luau", "__herbsFolder"),
     ("Herbs_Rare", SRC_SHARED / "Herbs" / "Herbs_Rare.luau", "__herbsFolder"),
+    ("Herbs_Mythical", SRC_SHARED / "Herbs" / "Herbs_Mythical.luau", "__herbsFolder"),
     ("Herbs_Legendary_Mythical", SRC_SHARED / "Herbs" / "Herbs_Legendary_Mythical.luau", "__herbsFolder"),
     ("SpiritHerbRegistry", SRC_SHARED / "Herbs" / "SpiritHerbRegistry.luau", "__herbsFolder"),
     # Pathways
@@ -666,7 +670,9 @@ SERVER_MODULE_SPECS = [
     ("AdminRBACService", SRC_SERVER / "AdminRBACService.luau", "__serverFolder"),
     ("StatService", SRC_SERVER / "StatService.luau", "__serverFolder"),
     ("DisconnectGraceService", SRC_SERVER / "DisconnectGraceService.luau", "__serverFolder"),
+    ("TradingWalCoordinator", SRC_SERVER / "TradingWalCoordinator.luau", "__serverFolder"),
     ("TradingService", SRC_SERVER / "TradingService.luau", "__serverFolder"),
+    ("PlayerDataPersistence", SRC_SERVER / "PlayerDataPersistence.luau", "__serverFolder"),
     ("TrialCitadelService", SRC_SERVER / "TrialCitadelService.luau", "__serverFolder"),
     ("SparringAndPresetsService", SRC_SERVER / "SparringAndPresetsService.luau", "__serverFolder"),
     ("SocialCodexService", SRC_SERVER / "SocialCodexService.luau", "__serverFolder"),
@@ -794,7 +800,7 @@ do
 	local maxSpendable = #StatConfig.ORDER * (StatConfig.STAT_CAP - 1)
 
 	out.stats = {
-		maxLevel = StatConfig.MAX_LEVEL,
+		maxLevel = (type(StatConfig.getMaxLevelForSea) == "function") and StatConfig.getMaxLevelForSea(3) or StatConfig.MAX_LEVEL,
 		sea3MaxLevel = ProfileSchema.SEAS[3].maxLevel,
 		pointsPerLevel = StatConfig.POINTS_PER_LEVEL,
 		statCap = StatConfig.STAT_CAP,

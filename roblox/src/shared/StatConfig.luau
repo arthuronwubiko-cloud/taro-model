@@ -2,17 +2,7 @@
 -- 10-Stat Character Leveling System: 9 Stat Points / Level (Lv 1 -> Lv 1,850)
 -- 5 Classic Core Stats + 5 Unique Stats + Single Merged Blue Energy Pool
 
-export type StatKey =
-	"Melee"
-	| "Defense"
-	| "Sword"
-	| "Gun"
-	| "SpiritHerb"
-	| "PathwaySpirituality"
-	| "AuraResonance"
-	| "TempoAgility"
-	| "TenacityWillpower"
-	| "PrecisionFerocity"
+export type StatKey = "Melee" | "Defense" | "Sword" | "Gun" | "SpiritHerb" | "PathwaySpirituality" | "AuraResonance" | "TempoAgility" | "TenacityWillpower" | "PrecisionFerocity"
 
 export type StatAllocation = {
 	Melee: number,
@@ -205,11 +195,20 @@ function StatConfig.getXpForNextLevel(level: number): number
 	return math.floor(75 + (level ^ 1.42) * 28)
 end
 
+-- 3-band piecewise DR: 1-800 @ 1.00, 801-2,000 @ 0.72, 2,001-4,650 @ 0.48 (2,936 eff. units at 4,650 invested)
 function StatConfig.getEffectiveStatPoints(rawPoints: number): number
 	local invested = math.max(0, math.floor(rawPoints) - 1)
 	local seg1 = math.min(invested, StatConfig.SOFT_CAP_TIER1)
 	local seg2 = math.clamp(invested - StatConfig.SOFT_CAP_TIER1, 0, StatConfig.SOFT_CAP_TIER2 - StatConfig.SOFT_CAP_TIER1)
 	local seg3 = math.max(0, invested - StatConfig.SOFT_CAP_TIER2)
+	return seg1 * StatConfig.SOFT_CAP_MULT1 + seg2 * StatConfig.SOFT_CAP_MULT2 + seg3 * StatConfig.SOFT_CAP_MULT3
+end
+
+function StatConfig.getEffectiveMaxUnits(rawCap: number?): number
+	local cap = math.max(1, math.floor(rawCap or StatConfig.GLOBAL_STAT_CAP))
+	local seg1 = math.min(cap, StatConfig.SOFT_CAP_TIER1)
+	local seg2 = math.clamp(cap - StatConfig.SOFT_CAP_TIER1, 0, StatConfig.SOFT_CAP_TIER2 - StatConfig.SOFT_CAP_TIER1)
+	local seg3 = math.max(0, cap - StatConfig.SOFT_CAP_TIER2)
 	return seg1 * StatConfig.SOFT_CAP_MULT1 + seg2 * StatConfig.SOFT_CAP_MULT2 + seg3 * StatConfig.SOFT_CAP_MULT3
 end
 

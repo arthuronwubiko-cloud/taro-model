@@ -80,9 +80,7 @@ local function p(joint: string, parent: string, px: number, py: number, pz: numb
 	}
 end
 
-local function m(name: "HitFrame" | "ParryWindow" | "Footstep", value: string?): MarkerSpec
-	return { name = name, value = value }
-end
+local function m(name: "HitFrame" | "ParryWindow" | "Footstep", value: string?): MarkerSpec return { name = name, value = value } end
 
 local function kf(t: number, poses: { PoseSpec }, markers: { MarkerSpec }?): KeyframeSpec
 	return {
@@ -872,24 +870,20 @@ local CLIP_ORDER: { string } = {
 AnimationRegistry.CLIPS = CLIPS
 AnimationRegistry.CLIP_ORDER = CLIP_ORDER
 
-function AnimationRegistry.getClip(clipId: string): ClipDef?
-	return CLIPS[clipId]
-end
+function AnimationRegistry.getClip(clipId: string): ClipDef? return CLIPS[clipId] end
 
-function AnimationRegistry.getClipCount(): number
-	return #CLIP_ORDER
-end
+function AnimationRegistry.getClipCount(): number return #CLIP_ORDER end
 
 function AnimationRegistry.getClipsByCategory(category: ClipCategory): { ClipDef }
 	local out: { ClipDef } = {}
 	for _, id in ipairs(CLIP_ORDER) do
 		local def = CLIPS[id]
-		if def and def.category == category then
-			table.insert(out, def)
-		end
+		if def and def.category == category then table.insert(out, def) end
 	end
 	return out
 end
+
+function AnimationRegistry.getAllClipIds(): { string } return table.clone(CLIP_ORDER) end
 
 local function specToCFrame(cfArr: { number }): CFrame
 	local px = cfArr[1] or 0
@@ -901,32 +895,38 @@ local function specToCFrame(cfArr: { number }): CFrame
 	return CFrame.new(px, py, pz) * CFrame.Angles(rx, ry, rz)
 end
 
+local MARKER_END_MARGIN_SEC = 0.016
+
 -- Constructs a real Roblox KeyframeSequence with nested R15 Poses and KeyframeMarkers
--- ("HitFrame", "ParryWindow", "Footstep"). Returns nil safely if headless mocks omit these classes.
+-- ("HitFrame", "ParryWindow", "Footstep"). Enforces CubicV2 easing (ZERO deprecated Cubic)
+-- and places markers strictly before the final keyframe (Feb 2027 AJU compliance).
+-- Returns nil safely if headless mocks omit these classes.
 function AnimationRegistry.buildKeyframeSequence(clipId: string): any?
 	local def = CLIPS[clipId]
-	if not def then
-		return nil
-	end
+	if not def then return nil end
 
 	local ok, result = pcall(function()
 		local ks: any = Instance.new("KeyframeSequence")
 		ks.Name = "TarosAnim_" .. def.id
 		ks.Loop = def.looped
 		local prioEnum = (Enum :: any).AnimationPriority
-		if prioEnum and prioEnum[def.priority] ~= nil then
-			ks.Priority = prioEnum[def.priority]
-		end
+		if prioEnum and prioEnum[def.priority] ~= nil then ks.Priority = prioEnum[def.priority] end
+		local easingEnum = (Enum :: any).PoseEasingStyle
+		local safeCubicV2 = if easingEnum and easingEnum.CubicV2 ~= nil then easingEnum.CubicV2 else nil
+		local maxMarkerTime = math.max(0, def.duration - MARKER_END_MARGIN_SEC)
 
 		for _, kfSpec in ipairs(def.keyframes) do
 			local keyframe: any = Instance.new("Keyframe")
-			keyframe.Name = string.format("KF_%.2f", kfSpec.time)
-			keyframe.Time = kfSpec.time
+			local kfTime = kfSpec.time
+			if kfSpec.markers and #kfSpec.markers > 0 and kfTime >= def.duration - 1e-4 then kfTime = maxMarkerTime end
+			keyframe.Name = string.format("KF_%.2f", kfTime)
+			keyframe.Time = kfTime
 
 			local poseMap: { [string]: any } = {}
 			local rootPose: any = Instance.new("Pose")
 			rootPose.Name = "HumanoidRootPart"
 			rootPose.CFrame = CFrame.new()
+			if safeCubicV2 ~= nil then rootPose.EasingStyle = safeCubicV2 end
 			rootPose.Parent = keyframe
 			poseMap["HumanoidRootPart"] = rootPose
 
@@ -934,11 +934,13 @@ function AnimationRegistry.buildKeyframeSequence(clipId: string): any?
 				local pose: any = Instance.new("Pose")
 				pose.Name = poseSpec.jointName
 				pose.CFrame = specToCFrame(poseSpec.cframe)
+				if safeCubicV2 ~= nil then pose.EasingStyle = safeCubicV2 end
 				local parentPose = poseMap[poseSpec.parentName]
 				if not parentPose then
 					parentPose = Instance.new("Pose")
 					parentPose.Name = poseSpec.parentName
 					parentPose.CFrame = CFrame.new()
+					if safeCubicV2 ~= nil then parentPose.EasingStyle = safeCubicV2 end
 					parentPose.Parent = rootPose
 					poseMap[poseSpec.parentName] = parentPose
 				end
@@ -961,9 +963,7 @@ function AnimationRegistry.buildKeyframeSequence(clipId: string): any?
 		return ks
 	end)
 
-	if ok then
-		return result
-	end
+	if ok then return result end
 	return nil
 end
 

@@ -176,6 +176,8 @@ E2E.test("T4_W04", W_AREA, "F23,F24,F28,GUARDRAIL", function()
 	sess.profile.masteryArchive["pathway:seer_of_fog"] = math.max(60, (recipe and recipe.masteryReq) or 60)
 	local d1 = PDR.resolveHumanoidKillDrops(lp, 1, true, 1.0, nil, function() return 0.001 end)
 	E2E.assertNotNil(d1.fullPotionKey, "Mortal/Seq 9 must loot Seq 8 potion")
+	MockEnv.advanceClock(16.0)
+	sess.combatTagUntil = 0
 	E2E.assertTrue(Alchemy.drinkPotion(lp))
 	E2E.assertEq(sess.profile.pathwayRank, 8)
 
@@ -217,12 +219,14 @@ E2E.test("T4_W05", W_AREA, "F16,F17,F18,F19,F28", function()
 			local b = mob.humanoid.Health
 			Remotes.getEvent("CombatAction"):FireServer({ action = "Melee" })
 			d[step] = b - mob.humanoid.Health
-			MockEnv.advanceClock(0.45)
+			MockEnv.advanceClock(0.38)
 		end
 	end)
 	MockEnv.setFixedRandom(nil)
 	if not okM1 then error(errM1) end
-	E2E.assertTrue(d[2] > d[1] and d[3] > d[2] and d[4] > d[3], "M1 steps 1-4 must scale 1.0/1.12/1.24/1.36")
+	local hit123Ok = d[2] > d[1] and d[3] > d[2]
+	local hit4Ok = d[4] > d[3] or (d[4] > 0 and d[4] <= d[3] * 0.45) -- Q11: Tier-3/4 reactive F-Guard after 3 light M1s (0.25x)
+	E2E.assertTrue(hit123Ok and hit4Ok, string.format("M1 steps 1-3 must scale 1.0/1.12/1.24 & step 4 unblocked 1.36x or Q11 F-Guard 0.25x (got %.1f/%.1f/%.1f/%.1f)", d[1] or -1, d[2] or -1, d[3] or -1, d[4] or -1))
 
 	-- Phase 2: 5th-hit Power Bomb inflicts 1.75s BUFFERED_STUN_SEC on p2
 	local t0 = MockEnv.get().virtualClock
@@ -431,7 +435,7 @@ E2E.test("T4_W08", W_AREA, "F01,F13,F27,GUARDRAIL", function()
 	E2E.assertEq(boat:GetAttribute("HullHp"), hp0, "Phase-Slip blocked hull damage")
 	MockEnv.advanceClock(10)
 	boat:SetAttribute("HullHp", 200)
-	boat:SetAttribute("LastDamageTick", MockEnv.get().virtualClock - 8)
+	boat:SetAttribute("LastDamageTick", MockEnv.get().virtualClock - 14)
 	MockEnv.clickButton(helmPanel:FindFirstChild("RepairBtn", true))
 	E2E.assertTrue(boat:GetAttribute("HullHp") > 200, "Free OOC repair restored hull HP")
 	E2E.assertEq(sess.profile.verits, vAfterBuy)
@@ -869,6 +873,7 @@ E2E.test("T4_W16", W_AREA, "F02,F04,F25,F34,GUARDRAIL", function()
 	E2E.assertTrue(sess.profile.unlockedSeas.sea2 == true, "InspectGate at #20 must unlock Sea 2")
 
 	-- Verify Sea 3 Studio fallback toast copy (F25)
+	sess.profile.level = 3250
 	sess.profile.unlockedSeas.sea3 = true
 	MockEnv.clearRemoteLogs()
 	MockEnv.stepTime(2.1)

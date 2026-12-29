@@ -159,9 +159,7 @@ ItemEffectCatalog.ALL = {} :: { CatalogEntry }
 local function register(entry: CatalogEntry)
 	ItemEffectCatalog.BY_ID[entry.id] = entry
 	local bucket = ItemEffectCatalog.BY_CATEGORY[entry.category]
-	if bucket then
-		table.insert(bucket, entry)
-	end
+	if bucket then table.insert(bucket, entry) end
 	table.insert(ItemEffectCatalog.ALL, entry)
 end
 
@@ -282,7 +280,11 @@ register({
 	sourceLabel = "Island #0 / #1 Harbor Vendor (100 V|)",
 	veritPrice = HarborGrappleConfig.veritPrice,
 	tooltipDescription = "Single ultra-cheap brass winch grapple (0 Energy on terrain, Z Zip-Blitz, X Sky-Slam).",
-	effects = { maxRange = HarborGrappleConfig.m1.maxRange, zDmg = HarborGrappleConfig.zMove.baseDamage, xDmg = HarborGrappleConfig.xMove.baseDamage },
+	effects = {
+		maxRange = HarborGrappleConfig.m1.maxRange,
+		zDmg = HarborGrappleConfig.zMove.baseDamage,
+		xDmg = HarborGrappleConfig.xMove.baseDamage,
+	},
 	raw = HarborGrappleConfig,
 })
 
@@ -300,7 +302,11 @@ for star = 1, 5 do
 			veritPrice = rec.verits,
 			tarotPrice = rec.tarots,
 			tooltipDescription = string.format("+%d%% DMG, +%d%% Posture Chip, +%d%% Swing Speed (100%% success).", rec.bonusPct, rec.postureChipPct, rec.speedBonusPct),
-			effects = { bonusPct = rec.bonusPct, postureChipPct = rec.postureChipPct, speedBonusPct = rec.speedBonusPct },
+			effects = {
+				bonusPct = rec.bonusPct,
+				postureChipPct = rec.postureChipPct,
+				speedBonusPct = rec.speedBonusPct,
+			},
 			raw = rec,
 		})
 	end
@@ -348,22 +354,16 @@ for _, sp in ipairs(ItemEffectCatalog.SPECIAL_ITEMS) do
 end
 
 function ItemEffectCatalog.get(id: string?): CatalogEntry?
-	if typeof(id) ~= "string" then
-		return nil
-	end
+	if typeof(id) ~= "string" then return nil end
 	return ItemEffectCatalog.BY_ID[id]
 end
 
 function ItemEffectCatalog.getSpecial(id: string?): SpecialItemDef?
-	if typeof(id) ~= "string" then
-		return nil
-	end
+	if typeof(id) ~= "string" then return nil end
 	return ItemEffectCatalog.SPECIAL_BY_ID[id]
 end
 
-function ItemEffectCatalog.getByCategory(category: string): { CatalogEntry }
-	return ItemEffectCatalog.BY_CATEGORY[category] or {}
-end
+function ItemEffectCatalog.getByCategory(category: string): { CatalogEntry } return ItemEffectCatalog.BY_CATEGORY[category] or {} end
 
 local EXPECTED_COUNTS = {
 	BossAccessories = 60,
@@ -380,19 +380,13 @@ function ItemEffectCatalog.validateCompleteness(): (boolean, { string })
 	local errors: { string } = {}
 	for cat, expected in pairs(EXPECTED_COUNTS) do
 		local got = #(ItemEffectCatalog.BY_CATEGORY[cat] or {})
-		if got ~= expected then
-			table.insert(errors, string.format("%s expected %d, got %d", cat, expected, got))
-		end
+		if got ~= expected then table.insert(errors, string.format("%s expected %d, got %d", cat, expected, got)) end
 	end
 	local seen: { [string]: boolean } = {}
 	for _, e in ipairs(ItemEffectCatalog.ALL) do
-		if seen[e.id] then
-			table.insert(errors, "Duplicate catalog id: " .. e.id)
-		end
+		if seen[e.id] then table.insert(errors, "Duplicate catalog id: " .. e.id) end
 		seen[e.id] = true
-		if typeof(e.tooltipDescription) ~= "string" or #e.tooltipDescription == 0 then
-			table.insert(errors, "Empty tooltipDescription on " .. e.id)
-		end
+		if typeof(e.tooltipDescription) ~= "string" or #e.tooltipDescription == 0 then table.insert(errors, "Empty tooltipDescription on " .. e.id) end
 	end
 	return #errors == 0, errors
 end

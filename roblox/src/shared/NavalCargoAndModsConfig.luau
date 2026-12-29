@@ -182,7 +182,13 @@ NavalCargoAndModsConfig.RIDDLE_SCROLLS = {
 		offsetX = 48,
 		offsetY = 6,
 		offsetZ = -32,
-		reward = { verits = 550, tarots = 18, phialCount = 1, schematicChance = 0.08, preferredModId = "BrassLanternTint" },
+		reward = {
+			verits = 550,
+			tarots = 18,
+			phialCount = 1,
+			schematicChance = 0.08,
+			preferredModId = "BrassLanternTint",
+		},
 	} :: RiddleScrollDef,
 	{
 		id = "riddle_02_seagull_lighthouse",
@@ -194,7 +200,13 @@ NavalCargoAndModsConfig.RIDDLE_SCROLLS = {
 		offsetX = -42,
 		offsetY = 8,
 		offsetZ = 44,
-		reward = { verits = 700, tarots = 22, phialCount = 1, schematicChance = 0.10, preferredModId = "BrassLanternTint" },
+		reward = {
+			verits = 700,
+			tarots = 22,
+			phialCount = 1,
+			schematicChance = 0.10,
+			preferredModId = "BrassLanternTint",
+		},
 	} :: RiddleScrollDef,
 	{
 		id = "riddle_03_iron_foundry",
@@ -206,7 +218,13 @@ NavalCargoAndModsConfig.RIDDLE_SCROLLS = {
 		offsetX = 36,
 		offsetY = 6,
 		offsetZ = 52,
-		reward = { verits = 850, tarots = 26, phialCount = 2, schematicChance = 0.12, preferredModId = "ArmoredRamProw" },
+		reward = {
+			verits = 850,
+			tarots = 26,
+			phialCount = 2,
+			schematicChance = 0.12,
+			preferredModId = "ArmoredRamProw",
+		},
 	} :: RiddleScrollDef,
 	{
 		id = "riddle_04_whisper_marsh",
@@ -218,7 +236,13 @@ NavalCargoAndModsConfig.RIDDLE_SCROLLS = {
 		offsetX = -56,
 		offsetY = 4,
 		offsetZ = -28,
-		reward = { verits = 950, tarots = 30, phialCount = 2, schematicChance = 0.11, preferredModId = "StormWeaveSails" },
+		reward = {
+			verits = 950,
+			tarots = 30,
+			phialCount = 2,
+			schematicChance = 0.11,
+			preferredModId = "StormWeaveSails",
+		},
 	} :: RiddleScrollDef,
 	{
 		id = "riddle_05_compass_atoll",
@@ -230,7 +254,13 @@ NavalCargoAndModsConfig.RIDDLE_SCROLLS = {
 		offsetX = 18,
 		offsetY = 6,
 		offsetZ = -62,
-		reward = { verits = 1100, tarots = 34, phialCount = 2, schematicChance = 0.12, preferredModId = "BrassLanternTint" },
+		reward = {
+			verits = 1100,
+			tarots = 34,
+			phialCount = 2,
+			schematicChance = 0.12,
+			preferredModId = "BrassLanternTint",
+		},
 	} :: RiddleScrollDef,
 	{
 		id = "riddle_06_wrecked_galley",
@@ -242,7 +272,13 @@ NavalCargoAndModsConfig.RIDDLE_SCROLLS = {
 		offsetX = -38,
 		offsetY = 6,
 		offsetZ = 48,
-		reward = { verits = 1250, tarots = 38, phialCount = 2, schematicChance = 0.14, preferredModId = "ArmoredRamProw" },
+		reward = {
+			verits = 1250,
+			tarots = 38,
+			phialCount = 2,
+			schematicChance = 0.14,
+			preferredModId = "ArmoredRamProw",
+		},
 	} :: RiddleScrollDef,
 	{
 		id = "riddle_07_white_sand_dunes",
@@ -254,7 +290,13 @@ NavalCargoAndModsConfig.RIDDLE_SCROLLS = {
 		offsetX = 64,
 		offsetY = 10,
 		offsetZ = 24,
-		reward = { verits = 1400, tarots = 42, phialCount = 2, schematicChance = 0.14, preferredModId = "StormWeaveSails" },
+		reward = {
+			verits = 1400,
+			tarots = 42,
+			phialCount = 2,
+			schematicChance = 0.14,
+			preferredModId = "StormWeaveSails",
+		},
 	} :: RiddleScrollDef,
 	{
 		id = "riddle_08_stonewall_fort",
@@ -266,7 +308,13 @@ NavalCargoAndModsConfig.RIDDLE_SCROLLS = {
 		offsetX = -26,
 		offsetY = 10,
 		offsetZ = -60,
-		reward = { verits = 1550, tarots = 46, phialCount = 3, schematicChance = 0.15, preferredModId = "ArmoredRamProw" },
+		reward = {
+			verits = 1550,
+			tarots = 46,
+			phialCount = 3,
+			schematicChance = 0.15,
+			preferredModId = "ArmoredRamProw",
+		},
 	} :: RiddleScrollDef,
 	{
 		id = "riddle_09_hanging_woods",
@@ -278,7 +326,13 @@ NavalCargoAndModsConfig.RIDDLE_SCROLLS = {
 		offsetX = 28,
 		offsetY = 12,
 		offsetZ = 58,
-		reward = { verits = 1750, tarots = 52, phialCount = 3, schematicChance = 0.15, preferredModId = "StormWeaveSails" },
+		reward = {
+			verits = 1750,
+			tarots = 52,
+			phialCount = 3,
+			schematicChance = 0.15,
+			preferredModId = "StormWeaveSails",
+		},
 	} :: RiddleScrollDef,
 	{
 		id = "riddle_10_storm_cathedral",
@@ -290,7 +344,13 @@ NavalCargoAndModsConfig.RIDDLE_SCROLLS = {
 		offsetX = -62,
 		offsetY = 12,
 		offsetZ = 20,
-		reward = { verits = 1950, tarots = 58, phialCount = 3, schematicChance = 0.16, preferredModId = "StormWeaveSails" },
+		reward = {
+			verits = 1950,
+			tarots = 58,
+			phialCount = 3,
+			schematicChance = 0.16,
+			preferredModId = "StormWeaveSails",
+		},
 	} :: RiddleScrollDef,
 	{
 		id = "riddle_11_crystal_glacier",
@@ -302,7 +362,13 @@ NavalCargoAndModsConfig.RIDDLE_SCROLLS = {
 		offsetX = 50,
 		offsetY = 10,
 		offsetZ = -50,
-		reward = { verits = 2200, tarots = 66, phialCount = 4, schematicChance = 0.18, preferredModId = "BrassLanternTint" },
+		reward = {
+			verits = 2200,
+			tarots = 66,
+			phialCount = 4,
+			schematicChance = 0.18,
+			preferredModId = "BrassLanternTint",
+		},
 	} :: RiddleScrollDef,
 	{
 		id = "riddle_12_sky_pagodas",
@@ -314,7 +380,13 @@ NavalCargoAndModsConfig.RIDDLE_SCROLLS = {
 		offsetX = 68,
 		offsetY = 14,
 		offsetZ = -34,
-		reward = { verits = 2500, tarots = 75, phialCount = 4, schematicChance = 0.20, preferredModId = "ArmoredRamProw" },
+		reward = {
+			verits = 2500,
+			tarots = 75,
+			phialCount = 4,
+			schematicChance = 0.20,
+			preferredModId = "ArmoredRamProw",
+		},
 	} :: RiddleScrollDef,
 }
 
@@ -403,34 +475,23 @@ NavalCargoAndModsConfig.WRECKAGE_LOOT_TIERS = {
 	} :: WreckageLootTier,
 }
 
-function NavalCargoAndModsConfig.getCargoCrate(crateId: string): CargoCrateDef?
-	return NavalCargoAndModsConfig.CARGO_CRATES[crateId]
-end
+function NavalCargoAndModsConfig.getCargoCrate(crateId: string): CargoCrateDef? return NavalCargoAndModsConfig.CARGO_CRATES[crateId] end
 
 function NavalCargoAndModsConfig.computeIslandHopDistance(originId: string, destId: string, originIndex: number?, destIndex: number?): number
-	if originId == destId then
-		return 0
-	end
+	if originId == destId then return 0 end
 	local a = originIndex or NavalCargoAndModsConfig.CANONICAL_ISLAND_INDICES[originId]
 	local b = destIndex or NavalCargoAndModsConfig.CANONICAL_ISLAND_INDICES[destId]
-	if a ~= nil and b ~= nil then
-		return math.abs(math.floor(b) - math.floor(a))
-	end
+	if a ~= nil and b ~= nil then return math.abs(math.floor(b) - math.floor(a)) end
 	return 1
 end
 
 function NavalCargoAndModsConfig.computeCargoPayout(crateId: string, hops: number, intactRatio: number?): (number, number, number)
 	local crate = NavalCargoAndModsConfig.CARGO_CRATES[crateId]
-	if not crate then
-		return 0, 0, 0
-	end
+	if not crate then return 0, 0, 0 end
 	local safeHops = math.floor(hops)
-	if safeHops < NavalCargoAndModsConfig.MIN_CARGO_HOPS then
-		return 0, 0, 0
-	end
+	if safeHops < NavalCargoAndModsConfig.MIN_CARGO_HOPS then return 0, 0, 0 end
 	local clampedHops = math.clamp(safeHops, NavalCargoAndModsConfig.MIN_CARGO_HOPS, NavalCargoAndModsConfig.MAX_BONUS_HOPS)
-	local alpha = (clampedHops - NavalCargoAndModsConfig.MIN_CARGO_HOPS)
-		/ math.max(1, NavalCargoAndModsConfig.MAX_BONUS_HOPS - NavalCargoAndModsConfig.MIN_CARGO_HOPS)
+	local alpha = (clampedHops - NavalCargoAndModsConfig.MIN_CARGO_HOPS) / math.max(1, NavalCargoAndModsConfig.MAX_BONUS_HOPS - NavalCargoAndModsConfig.MIN_CARGO_HOPS)
 	local rawMult = crate.minHopMult + (crate.maxHopMult - crate.minHopMult) * alpha
 	local mult = math.clamp(rawMult, NavalCargoAndModsConfig.MIN_PAYOUT_MULT, NavalCargoAndModsConfig.MAX_PAYOUT_MULT)
 
@@ -447,44 +508,32 @@ end
 
 function NavalCargoAndModsConfig.getRiddleById(riddleId: string): RiddleScrollDef?
 	for _, r in ipairs(NavalCargoAndModsConfig.RIDDLE_SCROLLS) do
-		if r.id == riddleId then
-			return r
-		end
+		if r.id == riddleId then return r end
 	end
 	return nil
 end
 
-function NavalCargoAndModsConfig.getRiddleCount(): number
-	return #NavalCargoAndModsConfig.RIDDLE_SCROLLS
-end
+function NavalCargoAndModsConfig.getRiddleCount(): number return #NavalCargoAndModsConfig.RIDDLE_SCROLLS end
 
-function NavalCargoAndModsConfig.getShipMod(modId: string): ShipModDef?
-	return NavalCargoAndModsConfig.SHIP_MODS[modId]
-end
+function NavalCargoAndModsConfig.getShipMod(modId: string): ShipModDef? return NavalCargoAndModsConfig.SHIP_MODS[modId] end
 
 function NavalCargoAndModsConfig.getModsForSlot(slot: string): { ShipModDef }
 	local out: { ShipModDef } = {}
 	for _, id in ipairs(NavalCargoAndModsConfig.SHIP_MOD_ORDER) do
 		local def = NavalCargoAndModsConfig.SHIP_MODS[id]
-		if def and def.slot == slot then
-			table.insert(out, def)
-		end
+		if def and def.slot == slot then table.insert(out, def) end
 	end
 	return out
 end
 
 function NavalCargoAndModsConfig.isValidSlotAndMod(slot: string, modId: string): boolean
-	if not NavalCargoAndModsConfig.MOD_SLOTS[slot] then
-		return false
-	end
+	if not NavalCargoAndModsConfig.MOD_SLOTS[slot] then return false end
 	local def = NavalCargoAndModsConfig.SHIP_MODS[modId]
 	return def ~= nil and def.slot == slot
 end
 
 function NavalCargoAndModsConfig.getWreckageLootTier(weatherCellId: string?): WreckageLootTier
-	if weatherCellId and NavalCargoAndModsConfig.WRECKAGE_LOOT_TIERS[weatherCellId] then
-		return NavalCargoAndModsConfig.WRECKAGE_LOOT_TIERS[weatherCellId]
-	end
+	if weatherCellId and NavalCargoAndModsConfig.WRECKAGE_LOOT_TIERS[weatherCellId] then return NavalCargoAndModsConfig.WRECKAGE_LOOT_TIERS[weatherCellId] end
 	return NavalCargoAndModsConfig.WRECKAGE_LOOT_TIERS.Default
 end
 

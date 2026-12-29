@@ -3,7 +3,8 @@
 --   * Matches EasyGamepadUINavigator modal name "HeldHerbPod"
 --   * Contextual card ONLY while holding a Spirit Herb pod (never adds a 5th permanent hotbar slot)
 --   * [Eat], [Store in Herb Vault], [Inspect Lore/Moves] buttons (>= 44px touch targets)
---   * DeviceSafeInsets, TarosStyleSheet.tag, TextStrokeTransparency = 1, ApplyStrokeMode.Border, RGB <= 217
+--   * 100% pure TarosStyleSheet consumer (ZERO inline BackgroundColor3/TextColor3/Font writes
+--     outside `else` fallback blocks); DeviceSafeInsets, TextStrokeTransparency = 1, ApplyStrokeMode.Border.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,21 +13,19 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local TarosStyleSheet = require(script.Parent:WaitForChild("TarosStyleSheet"))
 
+local styleEngineAvailable = type(TarosStyleSheet) == "table" and type(TarosStyleSheet.tag) == "function"
+
 local EasyGamepadUINavigator: any = nil
 do
 	local navMod = script.Parent:FindFirstChild("EasyGamepadUINavigator")
 	if navMod then
 		local ok, loaded = pcall(require, navMod)
-		if ok then
-			EasyGamepadUINavigator = loaded
-		end
+		if ok then EasyGamepadUINavigator = loaded end
 	end
 end
 
 local localPlayer = Players.LocalPlayer
-if not localPlayer then
-	return
-end
+if not localPlayer then return end
 
 local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
 local genreAction = Remotes.getEvent("GenreAction") :: RemoteEvent
@@ -36,13 +35,26 @@ local COL_PANEL_ALT = Color3.fromRGB(22, 26, 38)
 local COL_GOLD = Color3.fromRGB(214, 174, 54)
 local COL_GOLD_TEXT = Color3.fromRGB(16, 18, 24)
 local COL_INK = Color3.fromRGB(214, 214, 216)
-local COL_MUTED = Color3.fromRGB(172, 184, 202)
 local COL_STROKE = Color3.fromRGB(82, 96, 124)
-local COL_BTN_STORE = Color3.fromRGB(30, 56, 72)
-local COL_BTN_INSPECT = Color3.fromRGB(38, 42, 62)
-local COL_SAFE = Color3.fromRGB(118, 198, 146)
-local COL_WARN = Color3.fromRGB(214, 152, 82)
-local COL_CLOSE = Color3.fromRGB(48, 30, 36)
+
+local function applyStyleClass(inst: GuiObject, styleClass: string, fallbackBg: Color3?, fallbackText: Color3?, fallbackFont: Enum.Font?)
+	if styleEngineAvailable then
+		TarosStyleSheet.tag(inst, styleClass)
+	else
+		local g: any = inst
+		if fallbackBg then g.BackgroundColor3 = fallbackBg end
+		if fallbackText then g.TextColor3 = fallbackText end
+		if fallbackFont then g.Font = fallbackFont end
+	end
+end
+
+local function setStatusClass(lbl: TextLabel, styleClass: string, exclusive: { string }, fallbackColor: Color3)
+	if styleEngineAvailable then
+		TarosStyleSheet.setClass(lbl, styleClass, exclusive)
+	else
+		lbl.TextColor3 = fallbackColor
+	end
+end
 
 local function addCorner(parent: GuiObject, radius: number)
 	local corner = Instance.new("UICorner")
@@ -59,17 +71,7 @@ local function addBorderStroke(parent: GuiObject, color: Color3, thickness: numb
 	return stroke
 end
 
-local function makeLabel(
-	name: string,
-	parent: GuiObject,
-	text: string,
-	size: UDim2,
-	pos: UDim2,
-	textSize: number,
-	color: Color3,
-	font: Enum.Font,
-	xAlign: Enum.TextXAlignment?
-): TextLabel
+local function makeLabel(name: string, parent: GuiObject, text: string, size: UDim2, pos: UDim2, textSize: number, styleClass: string, fallbackColor: Color3, fallbackFont: Enum.Font, xAlign: Enum.TextXAlignment?): TextLabel
 	local lbl = Instance.new("TextLabel")
 	lbl.Name = name
 	lbl.Size = size
@@ -78,51 +80,35 @@ local function makeLabel(
 	lbl.BorderSizePixel = 0
 	lbl.Text = text
 	lbl.TextSize = textSize
-	lbl.TextColor3 = color
-	lbl.Font = font
 	lbl.TextStrokeTransparency = 1
 	lbl.TextWrapped = true
 	lbl.TextXAlignment = xAlign or Enum.TextXAlignment.Left
 	lbl.TextYAlignment = Enum.TextYAlignment.Center
 	lbl.Parent = parent
+	applyStyleClass(lbl, styleClass, nil, fallbackColor, fallbackFont)
 	return lbl
 end
 
-local function makeButton(
-	name: string,
-	parent: GuiObject,
-	text: string,
-	size: UDim2,
-	bgColor: Color3,
-	textColor: Color3,
-	strokeColor: Color3,
-	styleClass: string
-): TextButton
+local function makeButton(name: string, parent: GuiObject, text: string, size: UDim2, fallbackBg: Color3, fallbackText: Color3, strokeColor: Color3, styleClass: string): TextButton
 	local btn = Instance.new("TextButton")
 	btn.Name = name
 	btn.Size = size
-	btn.BackgroundColor3 = bgColor
 	btn.BorderSizePixel = 0
 	btn.AutoButtonColor = true
 	btn.Text = text
 	btn.TextSize = 14
-	btn.TextColor3 = textColor
-	btn.Font = Enum.Font.GothamBold
 	btn.TextStrokeTransparency = 1
 	btn.TextWrapped = true
 	btn.Selectable = true
 	btn.Parent = parent
 	addCorner(btn, 8)
 	addBorderStroke(btn, strokeColor, 1.4)
-	TarosStyleSheet.tag(btn, styleClass)
+	applyStyleClass(btn, styleClass, fallbackBg, fallbackText, Enum.Font.GothamBold)
 	return btn
 end
 
--- Clean rebuild if re-executed
 local existingGui = playerGui:FindFirstChild("HeldHerbPodGui")
-if existingGui then
-	existingGui:Destroy()
-end
+if existingGui then existingGui:Destroy() end
 
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "HeldHerbPodGui"
@@ -133,7 +119,7 @@ screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.DisplayOrder = 22
 screenGui.Parent = playerGui
 
-TarosStyleSheet.attach(screenGui)
+if styleEngineAvailable then TarosStyleSheet.attach(screenGui) end
 
 -- Main contextual Action Card (Name MUST match EasyGamepadUINavigator "HeldHerbPod")
 local card = Instance.new("Frame")
@@ -142,7 +128,6 @@ card.AnchorPoint = Vector2.new(1, 1)
 card.Position = UDim2.new(1, -18, 1, -96)
 card.Size = UDim2.fromOffset(324, 246)
 card.AutomaticSize = Enum.AutomaticSize.Y
-card.BackgroundColor3 = COL_BG
 card.BackgroundTransparency = 0.06
 card.BorderSizePixel = 0
 card.Visible = false
@@ -150,7 +135,7 @@ card.Parent = screenGui
 
 addCorner(card, 12)
 addBorderStroke(card, COL_GOLD, 1.8)
-TarosStyleSheet.tag(card, "TarosPanel")
+applyStyleClass(card, "TarosPanel", COL_BG, nil, nil)
 
 local cardPad = Instance.new("UIPadding")
 cardPad.PaddingTop = UDim.new(0, 12)
@@ -174,59 +159,19 @@ header.BorderSizePixel = 0
 header.LayoutOrder = 1
 header.Parent = card
 
-local titleLabel = makeLabel(
-	"PodTitle",
-	header,
-	"Spirit Herb Pod",
-	UDim2.new(1, -52, 0, 24),
-	UDim2.fromOffset(0, 0),
-	16,
-	COL_GOLD,
-	Enum.Font.GothamBlack,
-	Enum.TextXAlignment.Left
-)
-TarosStyleSheet.tag(titleLabel, "TarosTitle")
+local titleLabel = makeLabel("PodTitle", header, "Spirit Herb Pod", UDim2.new(1, -52, 0, 24), UDim2.fromOffset(0, 0), 16, "TarosTitle", COL_GOLD, Enum.Font.GothamBlack, Enum.TextXAlignment.Left)
 
-local subLabel = makeLabel(
-	"PodSubtitle",
-	header,
-	"Vault-Protected · Safe-Zone Action",
-	UDim2.new(1, -52, 0, 20),
-	UDim2.fromOffset(0, 24),
-	12,
-	COL_SAFE,
-	Enum.Font.Gotham,
-	Enum.TextXAlignment.Left
-)
-TarosStyleSheet.tag(subLabel, "TarosCaption")
+local subLabel = makeLabel("PodSubtitle", header, "Vault-Protected · Safe-Zone Action", UDim2.new(1, -52, 0, 20), UDim2.fromOffset(0, 24), 12, "TarosCaption", Color3.fromRGB(118, 198, 146), Enum.Font.Gotham, Enum.TextXAlignment.Left)
+setStatusClass(subLabel, "TarosParityOk", { "TarosParityOk", "TarosParityBad" }, Color3.fromRGB(118, 198, 146))
 
-local closeBtn = makeButton(
-	"ClosePodButton",
-	header,
-	"X",
-	UDim2.fromOffset(44, 44),
-	COL_CLOSE,
-	COL_INK,
-	COL_STROKE,
-	"TarosButton"
-)
+local closeBtn = makeButton("ClosePodButton", header, "X", UDim2.fromOffset(44, 44), Color3.fromRGB(48, 30, 36), COL_INK, COL_STROKE, "TarosButtonDanger")
 closeBtn.AnchorPoint = Vector2.new(1, 0)
 closeBtn.Position = UDim2.new(1, 0, 0, 0)
 
 -- Rarity / Status line
-local statusLabel = makeLabel(
-	"StatusLabel",
-	card,
-	"Auto-vaults safely into your Herb Vault on death or logout.",
-	UDim2.new(1, 0, 0, 28),
-	UDim2.fromOffset(0, 0),
-	12,
-	COL_MUTED,
-	Enum.Font.Gotham,
-	Enum.TextXAlignment.Left
-)
+local statusLabel =
+	makeLabel("StatusLabel", card, "Auto-vaults safely into your Herb Vault on death or logout.", UDim2.new(1, 0, 0, 28), UDim2.fromOffset(0, 0), 12, "TarosBody", Color3.fromRGB(172, 184, 202), Enum.Font.Gotham, Enum.TextXAlignment.Left)
 statusLabel.LayoutOrder = 2
-TarosStyleSheet.tag(statusLabel, "TarosBody")
 
 -- Action Buttons (>= 44px height each)
 local actionsFrame = Instance.new("Frame")
@@ -244,41 +189,14 @@ actionsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 actionsLayout.Padding = UDim.new(0, 6)
 actionsLayout.Parent = actionsFrame
 
-local eatBtn = makeButton(
-	"EatPodButton",
-	actionsFrame,
-	"Eat",
-	UDim2.new(1, 0, 0, 46),
-	COL_GOLD,
-	COL_GOLD_TEXT,
-	COL_GOLD,
-	"TarosButtonPrimary"
-)
+local eatBtn = makeButton("EatPodButton", actionsFrame, "Eat", UDim2.new(1, 0, 0, 46), COL_GOLD, COL_GOLD_TEXT, COL_GOLD, "TarosButtonPrimary")
 eatBtn.LayoutOrder = 1
 eatBtn:SetAttribute("GamepadPrimaryAction", true)
 
-local storeBtn = makeButton(
-	"StorePodButton",
-	actionsFrame,
-	"Store in Herb Vault",
-	UDim2.new(1, 0, 0, 46),
-	COL_BTN_STORE,
-	COL_INK,
-	COL_STROKE,
-	"TarosButton"
-)
+local storeBtn = makeButton("StorePodButton", actionsFrame, "Store in Herb Vault", UDim2.new(1, 0, 0, 46), Color3.fromRGB(30, 56, 72), COL_INK, COL_STROKE, "TarosButton")
 storeBtn.LayoutOrder = 2
 
-local inspectBtn = makeButton(
-	"InspectPodButton",
-	actionsFrame,
-	"Inspect Lore/Moves",
-	UDim2.new(1, 0, 0, 46),
-	COL_BTN_INSPECT,
-	COL_INK,
-	COL_STROKE,
-	"TarosButton"
-)
+local inspectBtn = makeButton("InspectPodButton", actionsFrame, "Inspect Lore/Moves", UDim2.new(1, 0, 0, 46), Color3.fromRGB(38, 42, 62), COL_INK, COL_STROKE, "TarosButton")
 inspectBtn.LayoutOrder = 3
 
 -- Collapsible Lore & Moves inspection drawer
@@ -286,7 +204,6 @@ local inspectPanel = Instance.new("Frame")
 inspectPanel.Name = "InspectPanel"
 inspectPanel.Size = UDim2.new(1, 0, 0, 0)
 inspectPanel.AutomaticSize = Enum.AutomaticSize.Y
-inspectPanel.BackgroundColor3 = COL_PANEL_ALT
 inspectPanel.BorderSizePixel = 0
 inspectPanel.LayoutOrder = 4
 inspectPanel.Visible = false
@@ -294,7 +211,7 @@ inspectPanel.Parent = card
 
 addCorner(inspectPanel, 8)
 addBorderStroke(inspectPanel, COL_STROKE, 1.2)
-TarosStyleSheet.tag(inspectPanel, "TarosCard")
+applyStyleClass(inspectPanel, "TarosCard", COL_PANEL_ALT, nil, nil)
 
 local inspectPad = Instance.new("UIPadding")
 inspectPad.PaddingTop = UDim.new(0, 8)
@@ -303,24 +220,15 @@ inspectPad.PaddingLeft = UDim.new(0, 10)
 inspectPad.PaddingRight = UDim.new(0, 10)
 inspectPad.Parent = inspectPanel
 
-local inspectText = makeLabel(
-	"InspectText",
-	inspectPanel,
-	"",
-	UDim2.new(1, 0, 0, 0),
-	UDim2.fromOffset(0, 0),
-	12,
-	COL_INK,
-	Enum.Font.Gotham,
-	Enum.TextXAlignment.Left
-)
+local inspectText = makeLabel("InspectText", inspectPanel, "", UDim2.new(1, 0, 0, 0), UDim2.fromOffset(0, 0), 12, "TarosBody", COL_INK, Enum.Font.Gotham, Enum.TextXAlignment.Left)
 inspectText.AutomaticSize = Enum.AutomaticSize.Y
 inspectText.TextYAlignment = Enum.TextYAlignment.Top
-TarosStyleSheet.tag(inspectText, "TarosBody")
 
 local currentPodId: string? = nil
 local isInspectOpen = false
 local charToolConns: { RBXScriptConnection } = {}
+local SUB_ZONE_GROUP = { "TarosParityOk", "TarosParityBad" }
+local STATUS_GROUP = { "TarosHighlightGold", "TarosParityBad", "TarosBody" }
 
 local function setCardVisible(visible: boolean)
 	local wasVisible = card.Visible
@@ -346,10 +254,16 @@ local function updateCardFromPod(pod: any, notice: string?)
 		titleLabel.Text = podName
 		local zoneText = if pod.inSafeZone == false then "Outside Safe Zone" else "Safe Zone · Vault-Protected"
 		subLabel.Text = string.format("[%s] %s", rarity, zoneText)
-		subLabel.TextColor3 = if pod.inSafeZone == false then COL_WARN else COL_SAFE
-		statusLabel.Text = if notice and notice ~= ""
-			then notice
-			else "Auto-vaults safely into your Herb Vault on death or logout."
+		if pod.inSafeZone == false then
+			setStatusClass(subLabel, "TarosParityBad", SUB_ZONE_GROUP, Color3.fromRGB(214, 152, 82))
+		else
+			setStatusClass(subLabel, "TarosParityOk", SUB_ZONE_GROUP, Color3.fromRGB(118, 198, 146))
+		end
+		if styleEngineAvailable and type(TarosStyleSheet.getRarityClass) == "function" then
+			TarosStyleSheet.setClass(card, TarosStyleSheet.getRarityClass(rarity), { "RarityCommon", "RarityUncommon", "RarityRare", "RarityLegendary", "RarityMythical" })
+		end
+		statusLabel.Text = if notice and notice ~= "" then notice else "Auto-vaults safely into your Herb Vault on death or logout."
+		setStatusClass(statusLabel, "TarosBody", STATUS_GROUP, Color3.fromRGB(172, 184, 202))
 		setCardVisible(true)
 	else
 		currentPodId = nil
@@ -358,9 +272,7 @@ local function updateCardFromPod(pod: any, notice: string?)
 end
 
 local function updateInspectPanel(summary: any)
-	if typeof(summary) ~= "table" then
-		return
-	end
+	if typeof(summary) ~= "table" then return end
 	local moves = summary.moves or {}
 	local lines = {
 		tostring(summary.lore or ""),
@@ -384,12 +296,9 @@ local function updateInspectPanel(summary: any)
 	inspectText.Text = table.concat(lines, "\n")
 	isInspectOpen = true
 	inspectPanel.Visible = true
-	if not card.Visible then
-		setCardVisible(true)
-	end
+	if not card.Visible then setCardVisible(true) end
 end
 
--- Inline GenreAction FireServer hooks
 eatBtn.Activated:Connect(function()
 	statusLabel.Text = "Consuming Spirit Herb pod..."
 	genreAction:FireServer({ action = "EatHeldPod" })
@@ -410,15 +319,10 @@ inspectBtn.Activated:Connect(function()
 	genreAction:FireServer({ action = "InspectHeldPod" })
 end)
 
-closeBtn.Activated:Connect(function()
-	setCardVisible(false)
-end)
+closeBtn.Activated:Connect(function() setCardVisible(false) end)
 
--- Listen for server state pushes on GenreAction
 genreAction.OnClientEvent:Connect(function(payload: any)
-	if typeof(payload) ~= "table" then
-		return
-	end
+	if typeof(payload) ~= "table" then return end
 	local kind = payload.kind
 	if kind == "HeldPodState" then
 		updateCardFromPod(payload.pod, payload.notice)
@@ -426,19 +330,18 @@ genreAction.OnClientEvent:Connect(function(payload: any)
 		updateInspectPanel(payload.summary)
 	elseif kind == "AwakeningResult" and payload.message then
 		statusLabel.Text = tostring(payload.message)
-		statusLabel.TextColor3 = if payload.ok then COL_GOLD else COL_WARN
+		if payload.ok then
+			setStatusClass(statusLabel, "TarosHighlightGold", STATUS_GROUP, COL_GOLD)
+		else
+			setStatusClass(statusLabel, "TarosParityBad", STATUS_GROUP, Color3.fromRGB(214, 152, 82))
+		end
 	end
 end)
 
--- Mirror equipped physical HerbPod Tool attributes on Character / Backpack
 local function findEquippedPodTool(container: Instance?): Tool?
-	if not container then
-		return nil
-	end
+	if not container then return nil end
 	for _, child in ipairs(container:GetChildren()) do
-		if child:IsA("Tool") and child:GetAttribute("HeldHerbPodId") ~= nil then
-			return child :: Tool
-		end
+		if child:IsA("Tool") and child:GetAttribute("HeldHerbPodId") ~= nil then return child :: Tool end
 	end
 	return nil
 end
@@ -448,46 +351,40 @@ local function refreshFromTools()
 	if tool then
 		local herbId = tostring(tool:GetAttribute("HeldHerbPodId"))
 		local rarity = tostring(tool:GetAttribute("HeldHerbPodRarity") or "Common")
-		if currentPodId ~= herbId or not card.Visible then
-			updateCardFromPod({
-				herbId = herbId,
-				name = string.gsub(tool.Name, "^HerbPod_", ""),
-				rarity = rarity,
-				inSafeZone = true,
-			}, nil)
-		end
+		if currentPodId ~= herbId or not card.Visible then updateCardFromPod({
+			herbId = herbId,
+			name = string.gsub(tool.Name, "^HerbPod_", ""),
+			rarity = rarity,
+			inSafeZone = true,
+		}, nil) end
 		return
 	end
-	if currentPodId ~= nil and not findEquippedPodTool(localPlayer:FindFirstChildOfClass("Backpack")) then
-		updateCardFromPod(nil, nil)
-	end
+	if currentPodId ~= nil and not findEquippedPodTool(localPlayer:FindFirstChildOfClass("Backpack")) then updateCardFromPod(nil, nil) end
 end
 
 local function clearToolConns()
 	for _, conn in ipairs(charToolConns) do
-		pcall(function()
-			conn:Disconnect()
-		end)
+		pcall(function() conn:Disconnect() end)
 	end
 	table.clear(charToolConns)
 end
 
 local function bindCharacter(char: Model)
 	clearToolConns()
-	table.insert(charToolConns, char.ChildAdded:Connect(function(child: Instance)
-		if child:IsA("Tool") and child:GetAttribute("HeldHerbPodId") ~= nil then
-			refreshFromTools()
-		end
-	end))
-	table.insert(charToolConns, char.ChildRemoved:Connect(function(child: Instance)
-		if child:IsA("Tool") and child:GetAttribute("HeldHerbPodId") ~= nil then
-			refreshFromTools()
-		end
-	end))
+	table.insert(
+		charToolConns,
+		char.ChildAdded:Connect(function(child: Instance)
+			if child:IsA("Tool") and child:GetAttribute("HeldHerbPodId") ~= nil then refreshFromTools() end
+		end)
+	)
+	table.insert(
+		charToolConns,
+		char.ChildRemoved:Connect(function(child: Instance)
+			if child:IsA("Tool") and child:GetAttribute("HeldHerbPodId") ~= nil then refreshFromTools() end
+		end)
+	)
 	refreshFromTools()
 end
 
-if localPlayer.Character then
-	bindCharacter(localPlayer.Character)
-end
+if localPlayer.Character then bindCharacter(localPlayer.Character) end
 localPlayer.CharacterAdded:Connect(bindCharacter)

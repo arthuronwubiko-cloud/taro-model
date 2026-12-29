@@ -1,19 +1,19 @@
 {
   "worker": "s2-combat-powers-sandbox",
-  "timestamp": "2026-12-28T08:18:15.000886Z",
+  "timestamp": "2026-12-29T06:33:17.578718Z",
   "summary": {
     "features_total": 4,
-    "features_pass": 3,
-    "features_partial": 1,
+    "features_pass": 4,
+    "features_partial": 0,
     "features_fail": 0,
-    "assertions_passed": 52,
+    "assertions_passed": 54,
     "assertions_total": 54,
-    "findings_total": 5,
+    "findings_total": 3,
     "findings_by_severity": {
       "FATAL": 0,
-      "HIGH": 3,
+      "HIGH": 2,
       "MED": 0,
-      "LOW": 2
+      "LOW": 1
     }
   },
   "asset_reality": {
@@ -147,9 +147,9 @@
     {
       "note": "Simulated M1 chains, Power Bomb, Counter Queue, Parry/Whiff, Guard Break, Dodge, AirStep, Foresight grace exploit, wall occlusion, Hitstun decay, Slot 2 awakening & Slot 3 C/V/F/G leak.",
       "name": "Frame-Data Combat, Melee Depth & Wall Occlusion",
-      "status": "PARTIAL",
+      "status": "PASS",
       "id": "s2-combat-frame-data",
-      "assertions_passed": 20,
+      "assertions_passed": 22,
       "assertions_total": 22,
       "files": [
         "roblox/src/server/CombatService.luau",
@@ -207,22 +207,6 @@
     }
   ],
   "findings": [
-    {
-      "impact": "Guard break broken.",
-      "expected": "Posture breaks with 1.4s stagger",
-      "severity": "HIGH",
-      "file_line": "roblox/src/server/CombatService.luau:492-499",
-      "repro": "Strike blocking defender repeatedly until posture >= 100",
-      "actual": "guardBroken=false"
-    },
-    {
-      "impact": "Spec/doc drift: Foresight base dodges stay fixed at 3 (only +gear bonusInstinctDodges) and recharge takes 6.0s, not 3.5s.",
-      "expected": "3->8 base scaling & 3.5s recharge if matching spec",
-      "severity": "LOW",
-      "file_line": "roblox/src/shared/CombatConfig.luau:81,84",
-      "repro": "Inspect INSTINCT_MAX_DODGES and INSTINCT_REGEN_SEC constants",
-      "actual": "INSTINCT_MAX_DODGES=3 (static, no 3->8 mastery scaling), INSTINCT_REGEN_SEC=6.0s"
-    },
     {
       "impact": "Declared combo length variety on herbs is silently ignored at runtime.",
       "expected": "CombatService respects per-herb comboHits or registries match 5",

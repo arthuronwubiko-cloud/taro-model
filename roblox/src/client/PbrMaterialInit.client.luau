@@ -15,7 +15,6 @@ local CollectionService = game:GetService("CollectionService")
 
 local TEX_SIZE = 64
 local GRAIN_TRANSPARENCY = 0.86
-local STUDS_PER_TILE = 6
 local APPLIED_ATTR = "_TarosMicroGrainApplied"
 
 type GrainKind = "Timber" | "Stone" | "Metal" | "Brass" | "Canvas" | "HerbPod"
@@ -65,7 +64,7 @@ local function buildGrainPixels(kind: GrainKind): buffer
 				-- Horizontal plank seams every 16 px + directional wood fibers
 				local band = math.sin((y / TEX_SIZE) * math.pi * 8 + tileHash(0, y, 1) * 1.4) * 18
 				local fiber = (tileHash(math.floor(x / 4), y, 2) - 0.5) * 24
-				local seam = if (y % 16 == 0) then -46 elseif (y % 16 == 1) then 14 else 0
+				local seam = if y % 16 == 0 then -46 elseif y % 16 == 1 then 14 else 0
 				lum = math.clamp(math.floor(136 + band + fiber + seam), 24, 217)
 			elseif kind == "Stone" then
 				-- Soft mottled weathered stone variation + subtle hairline joints
@@ -77,19 +76,19 @@ local function buildGrainPixels(kind: GrainKind): buffer
 				-- Horological brushed brass + subtle riveted filigree border
 				local brush = (tileHash(math.floor(x / 6), y, 41) - 0.5) * 26
 				local patina = math.sin(((x + y) / TEX_SIZE) * math.pi * 4) * 16
-				local rivet = if ((x % 16 == 2) and (y % 16 == 2)) then 28 elseif ((x % 16 == 0) or (y % 16 == 0)) then -24 else 0
+				local rivet = if (x % 16 == 2) and (y % 16 == 2) then 28 elseif (x % 16 == 0) or (y % 16 == 0) then -24 else 0
 				lum = math.clamp(math.floor(146 + brush + patina + rivet), 38, 217)
 			elseif kind == "Canvas" then
 				-- Woven maritime sailcloth & cloak twill crosshatch
-				local warp = if (x % 4 < 2) then 14 else -14
-				local weft = if ((x + y) % 4 < 2) then 10 else -10
+				local warp = if x % 4 < 2 then 14 else -14
+				local weft = if (x + y) % 4 < 2 then 10 else -10
 				local weaveNoise = (tileHash(x, y, 53) - 0.5) * 16
 				lum = math.clamp(math.floor(140 + warp + weft + weaveNoise), 42, 217)
 			elseif kind == "HerbPod" then
 				-- Crisp longitudinal faceted ribs & horizontal botanical calyx seams (strictly linear, no curves)
-				local rib = if (x % 8 == 0) then -38 elseif (x % 8 == 4) then 22 else 0
-				local vein = if ((x % 8 == 1) or (x % 8 == 7)) then -14 else 0
-				local calyx = if (y % 16 == 0) then -20 else 0
+				local rib = if x % 8 == 0 then -38 elseif x % 8 == 4 then 22 else 0
+				local vein = if (x % 8 == 1) or (x % 8 == 7) then -14 else 0
+				local calyx = if y % 16 == 0 then -20 else 0
 				local cell = (tileHash(math.floor(x / 2), math.floor(y / 2), 67) - 0.5) * 18
 				lum = math.clamp(math.floor(138 + rib + vein + calyx + cell), 32, 217)
 			else
@@ -112,55 +111,44 @@ end
 local function createGrainContent(kind: GrainKind): any?
 	local ok, result = pcall(function()
 		local createFn = (AssetService :: any).CreateEditableImage
-		if type(createFn) ~= "function" then
-			return nil
-		end
-		local contentLib = (Content :: any)
-		if type(contentLib) ~= "table" or type(contentLib.fromObject) ~= "function" then
-			return nil
-		end
+		if type(createFn) ~= "function" then return nil end
+		local contentLib = Content :: any
+		if type(contentLib) ~= "table" or type(contentLib.fromObject) ~= "function" then return nil end
 		local img = (AssetService :: any):CreateEditableImage({ Size = Vector2.new(TEX_SIZE, TEX_SIZE) })
-		if not img then
-			return nil
-		end
+		if not img then return nil end
 		local pixels = buildGrainPixels(kind)
 		img:WritePixelsBuffer(Vector2.zero, Vector2.new(TEX_SIZE, TEX_SIZE), pixels)
 		return contentLib.fromObject(img)
 	end)
-	if ok and result ~= nil then
-		return result
-	end
+	if ok and result ~= nil then return result end
 	return nil
 end
 
 local function applyGrainOverlay(inst: Instance, kind: GrainKind, contentObj: any)
-	if not inst:IsA("BasePart") then
-		return
-	end
-	if inst:GetAttribute(APPLIED_ATTR) == true then
-		return
-	end
+	if not inst:IsA("BasePart") then return end
+	if inst:GetAttribute(APPLIED_ATTR) == true then return end
 	local faces = FACES_BY_KIND[kind]
 	local appliedAny = false
 	for _, face in ipairs(faces) do
+		local tileSize = if kind == "Stone" or kind == "Canvas" then 28 else 24
 		local ok = pcall(function()
 			local tex = Instance.new("Texture")
 			tex.Name = "TarosMicroGrain_" .. kind .. "_" .. face.Name
 			tex.Face = face
-			tex.StudsPerTileU = STUDS_PER_TILE
-			tex.StudsPerTileV = STUDS_PER_TILE
+			tex.StudsPerTileU = tileSize
+			tex.StudsPerTileV = tileSize
 			tex.Transparency = GRAIN_TRANSPARENCY
 			tex.Color3 = Color3.fromRGB(214, 210, 202)
 			local texAny: any = tex
 			texAny.ColorMapContent = contentObj
 			tex.Parent = inst
 		end)
-		if ok then
-			appliedAny = true
-		end
+		if ok then appliedAny = true end
 	end
 	if appliedAny then
 		inst:SetAttribute(APPLIED_ATTR, true)
+		inst:SetAttribute("_TarosNormalConvention", "OpenGL_+Y")
+		inst:SetAttribute("_TarosVariantPattern", if kind == "Stone" then "Organic" else "Regular")
 	end
 end
 
@@ -173,7 +161,7 @@ export type PrebakedSurfaceAsset = {
 	roughnessMap: string,
 }
 
--- 512x512 pre-baked SurfaceAppearance asset descriptors per material slot.
+-- 512x512 pre-baked SurfaceAppearance asset descriptors per material slot (OpenGL +Y normals, binary 0/1 metalness).
 -- Set enabled = true and fill published rbxassetid:// URIs to skip CPU pixel loops on mobile.
 local PREBAKED_SURFACE_ASSETS: { [GrainKind]: PrebakedSurfaceAsset } = {
 	Timber = { resolution = 512, enabled = false, colorMap = "", normalMap = "", metalnessMap = "", roughnessMap = "" },
@@ -198,9 +186,7 @@ local function isFastModeActive(): boolean
 			active = true
 			return
 		end
-		if game:GetService("Workspace"):GetAttribute("FastMode") == true then
-			active = true
-		end
+		if game:GetService("Workspace"):GetAttribute("FastMode") == true then active = true end
 	end)
 	return active
 end
@@ -211,12 +197,8 @@ local function hasPrebakedAsset(kind: GrainKind): boolean
 end
 
 local function applyPrebakedSurfaceAppearance(inst: Instance, kind: GrainKind, desc: PrebakedSurfaceAsset)
-	if not inst:IsA("MeshPart") then
-		return
-	end
-	if inst:GetAttribute(APPLIED_ATTR) == true then
-		return
-	end
+	if not inst:IsA("MeshPart") then return end
+	if inst:GetAttribute(APPLIED_ATTR) == true then return end
 	-- Never write SurfaceAppearance.ColorMap/NormalMap/MetalnessMap/RoughnessMap at runtime
 	-- (PluginSecurity/ReadOnly in live Studio). Prefer cloning an edit-time template if present,
 	-- otherwise record safe descriptor attributes for Studio build tooling.
@@ -242,16 +224,19 @@ local function applyPrebakedSurfaceAppearance(inst: Instance, kind: GrainKind, d
 		end
 	end)
 	pcall(function()
+		local isMetal = (kind == "Metal" or kind == "Brass")
 		inst:SetAttribute("_TarosPrebakedSurfaceKind", kind)
 		inst:SetAttribute("_TarosPrebakedSurfaceRes", desc.resolution)
 		inst:SetAttribute("_TarosPrebakedColorMapId", desc.colorMap)
-		inst:SetAttribute("_TarosMatteRoughnessMin", 0.42)
+		inst:SetAttribute("_TarosNormalConvention", "OpenGL_+Y")
+		inst:SetAttribute("_TarosBinaryMetalness", if isMetal then 1 else 0)
+		inst:SetAttribute("_TarosMatteRoughnessMin", if isMetal then 0.36 else 0.65)
+		inst:SetAttribute("_TarosVariantTileStuds", if kind == "Stone" then 28 else 24)
+		inst:SetAttribute("_TarosVariantPattern", if kind == "Stone" then "Organic" else "Regular")
 		inst:SetAttribute(APPLIED_ATTR, true)
 		applied = true
 	end)
-	if not applied then
-		return
-	end
+	if not applied then return end
 end
 
 local function initMicroGrainOverlays()
@@ -274,9 +259,7 @@ local function initMicroGrainOverlays()
 	end
 
 	-- Silently no-op if EditableImage API is disabled, fast-mode skipped CPU synthesis, or unsupported
-	if not anyReady then
-		return
-	end
+	if not anyReady then return end
 
 	for tag, kind in pairs(TAG_TO_KIND) do
 		if hasPrebakedAsset(kind) then
@@ -284,18 +267,14 @@ local function initMicroGrainOverlays()
 			for _, inst in ipairs(CollectionService:GetTagged(tag)) do
 				applyPrebakedSurfaceAppearance(inst, kind, desc)
 			end
-			CollectionService:GetInstanceAddedSignal(tag):Connect(function(inst: Instance)
-				applyPrebakedSurfaceAppearance(inst, kind, desc)
-			end)
+			CollectionService:GetInstanceAddedSignal(tag):Connect(function(inst: Instance) applyPrebakedSurfaceAppearance(inst, kind, desc) end)
 		else
 			local contentObj = cachedContent[kind]
 			if contentObj ~= nil then
 				for _, inst in ipairs(CollectionService:GetTagged(tag)) do
 					applyGrainOverlay(inst, kind, contentObj)
 				end
-				CollectionService:GetInstanceAddedSignal(tag):Connect(function(inst: Instance)
-					applyGrainOverlay(inst, kind, contentObj)
-				end)
+				CollectionService:GetInstanceAddedSignal(tag):Connect(function(inst: Instance) applyGrainOverlay(inst, kind, contentObj) end)
 			end
 		end
 	end

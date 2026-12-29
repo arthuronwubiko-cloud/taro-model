@@ -1,14 +1,16 @@
-name: Roblox CI (Headless Luau Verification)
+name: Roblox CI (Headless Luau Verification & Multi-Place Build)
 
 on:
   push:
     paths:
       - 'roblox/**'
       - '.github/workflows/roblox-ci.yml'
+      - '.agent/skills/roblox-*/SKILL.md'
   pull_request:
     paths:
       - 'roblox/**'
       - '.github/workflows/roblox-ci.yml'
+      - '.agent/skills/roblox-*/SKILL.md'
   workflow_dispatch:
     inputs:
       run_ocale_soak:
@@ -20,7 +22,7 @@ on:
         description: 'Run OCALE soak in --dry-run mode (contract only)'
         required: false
         type: boolean
-        default: false
+        default: true
 
 concurrency:
   group: roblox-ci-${{ github.ref }}
@@ -31,13 +33,19 @@ permissions:
 
 env:
   LUAU_VERSION: '0.659'
+  ROJO_VERSION: 'v7.8.1'
+  STYLUA_VERSION: 'v2.7.0'
+  LUAU_LSP_VERSION: '1.71.0'
+  SELENE_VERSION: '0.33.0'
+  LUNE_VERSION: 'v0.11.2'
   LUAU_BIN_DIR: '/tmp/luau_bin'
+  ROKIT_BIN_DIR: '${{ github.workspace }}/.rokit/bin'
 
 jobs:
   verify-roblox:
-    name: Headless Verification Gate
+    name: Headless Verification Gate (18 Suites + 5 .rbxl Places)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -48,31 +56,57 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Cache Luau CLI binaries
-        id: cache-luau
+      - name: Cache Luau & Rokit static binaries
+        id: cache-toolchain
         uses: actions/cache@v4
         with:
-          path: ${{ env.LUAU_BIN_DIR }}
-          key: luau-cli-linux-${{ env.LUAU_VERSION }}
+          path: |
+            ${{ env.LUAU_BIN_DIR }}
+            ${{ env.HOME }}/.rokit/bin
+            roblox/.cache/types
+          key: roblox-toolchain-${{ env.LUAU_VERSION }}-${{ env.ROJO_VERSION }}-${{ env.LUAU_LSP_VERSION }}-${{ env.SELENE_VERSION }}-${{ env.STYLUA_VERSION }}-${{ env.LUNE_VERSION }}
 
-      - name: Install Luau CLI (luau + luau-compile)
-        if: steps.cache-luau.outputs.cache-hit != 'true'
+      - name: Install Luau CLI + Linux x86_64 static toolchain & globalTypes.d.luau
+        if: steps.cache-toolchain.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          mkdir -p "$LUAU_BIN_DIR"
-          curl -fsSL -o /tmp/luau-linux.zip \
-            "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip"
-          unzip -o /tmp/luau-linux.zip -d "$LUAU_BIN_DIR"
-          chmod +x "$LUAU_BIN_DIR/luau" "$LUAU_BIN_DIR/luau-compile"
-          rm -f /tmp/luau-linux.zip
+          mkdir -p "$LUAU_BIN_DIR" "$HOME/.rokit/bin" "roblox/.cache/types" /tmp/dl
 
-      - name: Export Luau binary paths
+          curl -fsSL -o /tmp/dl/luau.zip "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip"
+          unzip -o /tmp/dl/luau.zip -d "$LUAU_BIN_DIR"
+          chmod +x "$LUAU_BIN_DIR/luau" "$LUAU_BIN_DIR/luau-compile"
+
+          dl_bin() {
+            local name="$1" url="$2"
+            mkdir -p "/tmp/dl/${name}"
+            curl -fsSL -o "/tmp/dl/${name}.zip" "$url"
+            unzip -o "/tmp/dl/${name}.zip" -d "/tmp/dl/${name}"
+            cp "$(find "/tmp/dl/${name}" -type f -name "$name" | head -n 1)" "$HOME/.rokit/bin/${name}"
+            chmod +x "$HOME/.rokit/bin/${name}"
+          }
+          dl_bin rojo     "https://github.com/rojo-rbx/rojo/releases/download/${ROJO_VERSION}/rojo-7.8.1-linux-x86_64.zip"
+          dl_bin stylua   "https://github.com/JohnnyMorganz/StyLua/releases/download/${STYLUA_VERSION}/stylua-linux-x86_64-musl.zip"
+          dl_bin luau-lsp "https://github.com/JohnnyMorganz/luau-lsp/releases/download/${LUAU_LSP_VERSION}/luau-lsp-linux-x86_64.zip"
+          dl_bin selene   "https://github.com/Kampfkarren/selene/releases/download/${SELENE_VERSION}/selene-0.33.0-linux.zip"
+          dl_bin lune     "https://github.com/lune-org/lune/releases/download/${LUNE_VERSION}/lune-0.11.2-linux-x86_64.zip"
+
+          curl -fsSL -o "roblox/.cache/types/globalTypes.d.luau" "https://luau-lsp.pages.dev/type-definitions/globalTypes.None.d.luau"
+          rm -rf /tmp/dl
+
+      - name: Export toolchain paths
         run: |
           echo "LUAU_BIN=${LUAU_BIN_DIR}/luau" >> "$GITHUB_ENV"
           echo "LUAU_COMPILE_BIN=${LUAU_BIN_DIR}/luau-compile" >> "$GITHUB_ENV"
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
           echo "$LUAU_BIN_DIR" >> "$GITHUB_PATH"
 
-      - name: Run headless verification runner (JSON gate)
+      - name: Build all 5 Rojo .rbxl places & sourcemap.json
+        run: python3 roblox/scripts/build_all_places.py --json | tee /tmp/build_places.json
+
+      - name: Verify CC0 asset sync dry-run
+        run: python3 roblox/scripts/sync_assets_dual.py --install-studio-content --dry-run --json
+
+      - name: Run headless verification runner (JSON gate + 18 suites)
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
@@ -95,7 +129,7 @@ jobs:
           fi
 
   ocale-staging-soak:
-    name: OCALE Staging Soak (Open Cloud v2)
+    name: OCALE Staging Soak (Open Cloud v2 — Dry-Run Safe)
     if: github.event_name == 'workflow_dispatch' && inputs.run_ocale_soak == true
     needs: verify-roblox
     runs-on: ubuntu-latest

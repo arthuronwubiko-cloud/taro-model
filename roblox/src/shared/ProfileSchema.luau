@@ -114,9 +114,7 @@ ProfileSchema.DEFAULT_COMBAT_STYLE_ID = "harbor_street_brawling"
 ProfileSchema.DEFAULT_UI_THEME = "VictorianTarotGold" :: UiThemeId
 
 function ProfileSchema.sanitizeUiTheme(rawTheme: any): UiThemeId
-	if rawTheme == "HighContrastPvP" then
-		return "HighContrastPvP"
-	end
+	if rawTheme == "HighContrastPvP" then return "HighContrastPvP" end
 	return "VictorianTarotGold"
 end
 
@@ -345,9 +343,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	local ownedStyles: { [string]: boolean } = { [ProfileSchema.DEFAULT_COMBAT_STYLE_ID] = true }
 	if typeof(raw.ownedCombatStyles) == "table" then
 		for sid, owned in pairs(raw.ownedCombatStyles) do
-			if typeof(sid) == "string" and sid ~= "" and owned == true then
-				ownedStyles[sid] = true
-			end
+			if typeof(sid) == "string" and sid ~= "" and owned == true then ownedStyles[sid] = true end
 		end
 	end
 	target.ownedCombatStyles = ownedStyles
@@ -363,9 +359,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	local moveProf: { [string]: number } = {}
 	if typeof(raw.moveProficiency) == "table" then
 		for mk, mv in pairs(raw.moveProficiency) do
-			if typeof(mk) == "string" and typeof(mv) == "number" and mv == mv then
-				moveProf[mk] = math.clamp(mv, 0, 100)
-			end
+			if typeof(mk) == "string" and typeof(mv) == "number" and mv == mv then moveProf[mk] = math.clamp(mv, 0, 100) end
 		end
 	end
 	target.moveProficiency = moveProf
@@ -374,9 +368,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	local temper: { [string]: number } = {}
 	if typeof(raw.weaponTemperLevel) == "table" then
 		for wid, lv in pairs(raw.weaponTemperLevel) do
-			if typeof(wid) == "string" and typeof(lv) == "number" and lv == lv then
-				temper[wid] = math.clamp(math.floor(lv), 0, 5)
-			end
+			if typeof(wid) == "string" and typeof(lv) == "number" and lv == lv then temper[wid] = math.clamp(math.floor(lv), 0, 5) end
 		end
 	end
 	target.weaponTemperLevel = temper
@@ -392,9 +384,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 			if slain == true then
 				local key = tostring(bid)
 				local idx = tonumber(key)
-				if idx and idx >= 1 and idx <= 20 then
-					bosses[tostring(math.floor(idx))] = true
-				end
+				if idx and idx >= 1 and idx <= 20 then bosses[tostring(math.floor(idx))] = true end
 			end
 		end
 	end
@@ -426,9 +416,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 			if typeof(islId) == "string" and typeof(qmap) == "table" then
 				local cleanMap: { [string]: number } = {}
 				for qid, cnt in pairs(qmap) do
-					if typeof(qid) == "string" and typeof(cnt) == "number" and cnt > 0 then
-						cleanMap[qid] = math.floor(cnt)
-					end
+					if typeof(qid) == "string" and typeof(cnt) == "number" and cnt > 0 then cleanMap[qid] = math.floor(cnt) end
 				end
 				completed[islId] = cleanMap
 			end
@@ -440,9 +428,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	local reagents: { [string]: number } = {}
 	if typeof(raw.alchemyReagents) == "table" then
 		for rid, cnt in pairs(raw.alchemyReagents) do
-			if typeof(rid) == "string" and typeof(cnt) == "number" and cnt == cnt and cnt > 0 then
-				reagents[rid] = math.floor(cnt)
-			end
+			if typeof(rid) == "string" and typeof(cnt) == "number" and cnt == cnt and cnt > 0 then reagents[rid] = math.floor(cnt) end
 		end
 	end
 	target.alchemyReagents = reagents
@@ -451,9 +437,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	local elixirs: { [string]: number } = {}
 	if typeof(raw.elixirVault) == "table" then
 		for pk, cnt in pairs(raw.elixirVault) do
-			if typeof(pk) == "string" and typeof(cnt) == "number" and cnt == cnt and cnt > 0 then
-				elixirs[pk] = math.floor(cnt)
-			end
+			if typeof(pk) == "string" and typeof(cnt) == "number" and cnt == cnt and cnt > 0 then elixirs[pk] = math.floor(cnt) end
 		end
 	end
 	target.elixirVault = elixirs
@@ -463,9 +447,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	if typeof(raw.bossPotionPity) == "table" then
 		for sk, cnt in pairs(raw.bossPotionPity) do
 			local sn = tonumber(tostring(sk))
-			if sn and sn >= 1 and sn <= 8 and typeof(cnt) == "number" and cnt == cnt and cnt > 0 then
-				pity[tostring(math.floor(sn))] = math.floor(cnt)
-			end
+			if sn and sn >= 1 and sn <= 8 and typeof(cnt) == "number" and cnt == cnt and cnt > 0 then pity[tostring(math.floor(sn))] = math.floor(cnt) end
 		end
 	end
 	target.bossPotionPity = pity
@@ -483,9 +465,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 				local mpClean: { [string]: number } = {}
 				if typeof(entry.moveProficiency) == "table" then
 					for mk, mv in pairs(entry.moveProficiency) do
-						if typeof(mk) == "string" and typeof(mv) == "number" and mv == mv then
-							mpClean[mk] = math.clamp(mv, 0, 100)
-						end
+						if typeof(mk) == "string" and typeof(mv) == "number" and mv == mv then mpClean[mk] = math.clamp(mv, 0, 100) end
 					end
 				end
 				archived[pid] = {
@@ -510,9 +490,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	local ownedRel: { [string]: boolean } = {}
 	if typeof(raw.ownedRelics) == "table" then
 		for aid, owned in pairs(raw.ownedRelics) do
-			if typeof(aid) == "string" and aid ~= "" and owned == true then
-				ownedRel[aid] = true
-			end
+			if typeof(aid) == "string" and aid ~= "" and owned == true then ownedRel[aid] = true end
 		end
 	end
 	target.ownedRelics = ownedRel
@@ -521,9 +499,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	local accPity: { [string]: number } = {}
 	if typeof(raw.bossAccessoryPity) == "table" then
 		for k, v in pairs(raw.bossAccessoryPity) do
-			if typeof(k) == "string" and k ~= "" and typeof(v) == "number" and v == v and v > 0 then
-				accPity[k] = math.clamp(math.floor(v), 0, 100)
-			end
+			if typeof(k) == "string" and k ~= "" and typeof(v) == "number" and v == v and v > 0 then accPity[k] = math.clamp(math.floor(v), 0, 100) end
 		end
 	end
 	target.bossAccessoryPity = accPity
@@ -531,9 +507,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	local relPity: { [string]: number } = {}
 	if typeof(raw.boundRelicPity) == "table" then
 		for k, v in pairs(raw.boundRelicPity) do
-			if typeof(k) == "string" and k ~= "" and typeof(v) == "number" and v == v and v > 0 then
-				relPity[k] = math.clamp(math.floor(v), 0, 100)
-			end
+			if typeof(k) == "string" and k ~= "" and typeof(v) == "number" and v == v and v > 0 then relPity[k] = math.clamp(math.floor(v), 0, 100) end
 		end
 	end
 	target.boundRelicPity = relPity
@@ -560,9 +534,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	local specItems: { [string]: number } = {}
 	if typeof(raw.specialItems) == "table" then
 		for k, v in pairs(raw.specialItems) do
-			if typeof(k) == "string" and k ~= "" and typeof(v) == "number" and v == v and v > 0 then
-				specItems[k] = math.clamp(math.floor(v), 0, 9999)
-			end
+			if typeof(k) == "string" and k ~= "" and typeof(v) == "number" and v == v and v > 0 then specItems[k] = math.clamp(math.floor(v), 0, 9999) end
 		end
 	end
 	target.specialItems = specItems
@@ -580,9 +552,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	local ownedBoats: { [string]: boolean } = { Ship_Dinghy = true }
 	if typeof(raw.ownedBoats) == "table" then
 		for bid, owned in pairs(raw.ownedBoats) do
-			if typeof(bid) == "string" and bid ~= "" and owned == true then
-				ownedBoats[bid] = true
-			end
+			if typeof(bid) == "string" and bid ~= "" and owned == true then ownedBoats[bid] = true end
 		end
 	end
 	target.ownedBoats = ownedBoats
@@ -595,15 +565,9 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	end
 
 	-- Secret Orders (Crews), 15m PvP Mercy Shield & Discovery Codex
-	target.secretOrderId = if typeof(raw.secretOrderId) == "string" and raw.secretOrderId ~= ""
-		then ProfileSchema.sanitizeAttributeString(raw.secretOrderId)
-		else nil
-	target.secretOrderName = if typeof(raw.secretOrderName) == "string" and raw.secretOrderName ~= ""
-		then ProfileSchema.sanitizeAttributeString(raw.secretOrderName)
-		else nil
-	target.secretOrderColorId = if typeof(raw.secretOrderColorId) == "string" and raw.secretOrderColorId ~= ""
-		then raw.secretOrderColorId
-		else "tarot_gold"
+	target.secretOrderId = if typeof(raw.secretOrderId) == "string" and raw.secretOrderId ~= "" then ProfileSchema.sanitizeAttributeString(raw.secretOrderId) else nil
+	target.secretOrderName = if typeof(raw.secretOrderName) == "string" and raw.secretOrderName ~= "" then ProfileSchema.sanitizeAttributeString(raw.secretOrderName) else nil
+	target.secretOrderColorId = if typeof(raw.secretOrderColorId) == "string" and raw.secretOrderColorId ~= "" then raw.secretOrderColorId else "tarot_gold"
 
 	local rawMercy = tonumber(raw.pvpMercyUntil)
 	target.pvpMercyUntil = if rawMercy and rawMercy == rawMercy then math.max(0, math.floor(rawMercy)) else 0
@@ -612,9 +576,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 		local out: { [string]: boolean } = base or {}
 		if typeof(src) == "table" then
 			for k, v in pairs(src) do
-				if typeof(k) == "string" and k ~= "" and v == true then
-					out[k] = true
-				end
+				if typeof(k) == "string" and k ~= "" and v == true then out[k] = true end
 			end
 		end
 		return out
@@ -641,9 +603,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 				for k, v in pairs(slotData) do
 					if typeof(k) == "string" and #k > 0 and #k <= 40 then
 						local vt = typeof(v)
-						if vt == "string" or vt == "boolean" or (vt == "number" and v == v and v ~= math.huge and v ~= -math.huge) then
-							cleanSlot[k] = v
-						end
+						if vt == "string" or vt == "boolean" or (vt == "number" and v == v and v ~= math.huge and v ~= -math.huge) then cleanSlot[k] = v end
 					end
 				end
 				presetsOut[slotName] = cleanSlot
@@ -659,9 +619,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	local shipModsOut: { [string]: string } = {}
 	if typeof(raw.shipMods) == "table" then
 		for slot, modId in pairs(raw.shipMods) do
-			if typeof(slot) == "string" and slot ~= "" and #slot <= 32 and typeof(modId) == "string" and modId ~= "" and #modId <= 48 then
-				shipModsOut[slot] = modId
-			end
+			if typeof(slot) == "string" and slot ~= "" and #slot <= 32 and typeof(modId) == "string" and modId ~= "" and #modId <= 48 then shipModsOut[slot] = modId end
 		end
 	end
 	target.shipMods = shipModsOut
@@ -674,9 +632,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 				local vt = typeof(v)
 				if vt == "string" then
 					cleanScroll[k] = string.sub(v, 1, 120)
-				elseif vt == "number" and v == v and v ~= math.huge and v ~= -math.huge then
-					cleanScroll[k] = v
-				elseif vt == "boolean" then
+				elseif (vt == "number" and v == v and v ~= math.huge and v ~= -math.huge) or vt == "boolean" then
 					cleanScroll[k] = v
 				end
 			end
@@ -698,15 +654,11 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 				local affixesOut: { [string]: number } = {}
 				if typeof(entry.affixes) == "table" then
 					for ak, av in pairs(entry.affixes) do
-						if typeof(ak) == "string" and ak ~= "" and #ak <= 48 and typeof(av) == "number" and av == av and av ~= math.huge and av ~= -math.huge then
-							affixesOut[ak] = av
-						end
+						if typeof(ak) == "string" and ak ~= "" and #ak <= 48 and typeof(av) == "number" and av == av and av ~= math.huge and av ~= -math.huge then affixesOut[ak] = av end
 					end
 				end
 				local ks: string? = nil
-				if typeof(entry.keystone) == "string" and entry.keystone ~= "" and #entry.keystone <= 64 then
-					ks = entry.keystone
-				end
+				if typeof(entry.keystone) == "string" and entry.keystone ~= "" and #entry.keystone <= 64 then ks = entry.keystone end
 				inscriptionsOut[wid] = { affixes = affixesOut, keystone = ks }
 			end
 		end
@@ -719,9 +671,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 			if typeof(kitId) == "string" and kitId ~= "" and #kitId <= 64 and typeof(moveMap) == "table" then
 				local cleanMoves: { [string]: boolean } = {}
 				for mk, mv in pairs(moveMap) do
-					if typeof(mk) == "string" and mk ~= "" and #mk <= 32 and typeof(mv) == "boolean" then
-						cleanMoves[mk] = mv
-					end
+					if typeof(mk) == "string" and mk ~= "" and #mk <= 32 and typeof(mv) == "boolean" then cleanMoves[mk] = mv end
 				end
 				togglesOut[kitId] = cleanMoves
 			end
@@ -756,22 +706,14 @@ end
 
 function ProfileSchema.getPlaceId(seaId: number): number
 	local sea = ProfileSchema.getSea(seaId)
-	local ok, val = pcall(function()
-		return Workspace:GetAttribute(sea.placeIdAttr)
-	end)
-	if ok and typeof(val) == "number" and val == val and val > 0 then
-		return math.floor(val)
-	end
+	local ok, val = pcall(function() return Workspace:GetAttribute(sea.placeIdAttr) end)
+	if ok and typeof(val) == "number" and val == val and val > 0 then return math.floor(val) end
 	return 0
 end
 
 function ProfileSchema.sanitizeAttributeString(val: string?): string
-	if typeof(val) ~= "string" then
-		return ""
-	end
-	if #val > ProfileSchema.MAX_ATTR_STRING_LEN then
-		return string.sub(val, 1, ProfileSchema.MAX_ATTR_STRING_LEN)
-	end
+	if typeof(val) ~= "string" then return "" end
+	if #val > ProfileSchema.MAX_ATTR_STRING_LEN then return string.sub(val, 1, ProfileSchema.MAX_ATTR_STRING_LEN) end
 	return val
 end
 

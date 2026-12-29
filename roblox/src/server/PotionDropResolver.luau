@@ -24,19 +24,10 @@ local function getSeaSuppIds(seaId: number): (string, string)
 	return "SpiritEtherPhial_S1", "TarotSalt_S1"
 end
 
-function PotionDropResolver.resolveHumanoidKillDrops(
-	player: Player,
-	islandIndex: number,
-	isBoss: boolean,
-	bossDamageShare: number,
-	mobTierIndex: number?,
-	rngRoll: (() -> number)?
-): { [string]: any }
+function PotionDropResolver.resolveHumanoidKillDrops(player: Player, islandIndex: number, isBoss: boolean, bossDamageShare: number, mobTierIndex: number?, rngRoll: (() -> number)?): { [string]: any }
 	local summary: { [string]: any } = { reagents = {}, fullPotionKey = nil, cacheAwarded = false }
 	local session = PlayerDataService.getSession(player)
-	if not session or session.loadFailed then
-		return summary
-	end
+	if not session or session.loadFailed then return summary end
 	local roll = rngRoll or math.random
 	local profile = session.profile
 	local atlasEntry = QuestGiverAtlas.getByFirstSeaIndex(islandIndex)
@@ -52,18 +43,12 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 			PlayerDataService.addReagent(player, phialId, 1)
 			summary.reagents[phialId] = 1
 		end
-		local saltChance = if tier >= 4
-			then PotionRegistry.MOB_SALT_T4_DROP_CHANCE
-			elseif tier >= 2 then PotionRegistry.MOB_SALT_DROP_CHANCE
-			else 0
+		local saltChance = if tier >= 4 then PotionRegistry.MOB_SALT_T4_DROP_CHANCE elseif tier >= 2 then PotionRegistry.MOB_SALT_DROP_CHANCE else 0
 		if saltChance > 0 and roll() <= saltChance then
 			PlayerDataService.addReagent(player, saltId, 1)
 			summary.reagents[saltId] = 1
 		end
-		local charChance = if tier >= 4
-			then PotionRegistry.MOB_T4_CHAR_DROP_CHANCE
-			elseif tier == 3 then PotionRegistry.MOB_T3_CHAR_DROP_CHANCE
-			else 0
+		local charChance = if tier >= 4 then PotionRegistry.MOB_T4_CHAR_DROP_CHANCE elseif tier == 3 then PotionRegistry.MOB_T3_CHAR_DROP_CHANCE else 0
 		if charChance > 0 and roll() <= charChance then
 			local cId = PotionRegistry.getCharReagentId(islandFamily, islandGrade)
 			PlayerDataService.addReagent(player, cId, 1)
@@ -73,9 +58,7 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 	end
 
 	-- Apex / Timed Event Boss Full-Tonic Smart-Drop Evaluation (>= 10% damage share)
-	if bossDamageShare < PotionRegistry.BOSS_POTION_MIN_DAMAGE_SHARE then
-		return summary
-	end
+	if bossDamageShare < PotionRegistry.BOSS_POTION_MIN_DAMAGE_SHARE then return summary end
 
 	local pid = profile.activePathwayId
 	local curRank = profile.pathwayRank or 9
@@ -108,22 +91,14 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 			summary.reagents[cacheCharId] = 2
 			summary.bonusTarots = bonusTarots
 			session.dirty = true
-			PlayerDataService.notify(
-				player,
-				string.format("DISTILLED ARCANA CACHE! +2x %s & +%d Tarots!", PotionRegistry.getReagentDisplayName(cacheCharId), bonusTarots),
-				Color3.fromRGB(217, 186, 82)
-			)
+			PlayerDataService.notify(player, string.format("DISTILLED ARCANA CACHE! +2x %s & +%d Tarots!", PotionRegistry.getReagentDisplayName(cacheCharId), bonusTarots), Color3.fromRGB(217, 186, 82))
 		elseif potKey then
 			PlayerDataService.addElixir(player, potKey, 1)
 			profile.lootedBossFullPotion = true
 			TitleService.unlock(player, profile :: any, "t147")
 			summary.fullPotionKey = potKey
 			session.dirty = true
-			PlayerDataService.notify(
-				player,
-				string.format("FULL TONIC DROP! %s (Rank %d) added to Tonic Vault!", potKey, targetRank),
-				Color3.fromRGB(178, 122, 217)
-			)
+			PlayerDataService.notify(player, string.format("FULL TONIC DROP! %s (Rank %d) added to Tonic Vault!", potKey, targetRank), Color3.fromRGB(178, 122, 217))
 		end
 	else
 		-- Miss: increment Boss pity & roll consolation Shard drop
@@ -133,11 +108,7 @@ function PotionDropResolver.resolveHumanoidKillDrops(
 			local cId = PotionRegistry.getCharReagentId(islandFamily, islandGrade)
 			PlayerDataService.addReagent(player, cId, 1)
 			summary.reagents[cId] = 1
-			PlayerDataService.notify(
-				player,
-				string.format("Consolation Reagent: +1x %s (Boss Pity %d)", PotionRegistry.getReagentDisplayName(cId), curPity + 1),
-				Color3.fromRGB(156, 206, 217)
-			)
+			PlayerDataService.notify(player, string.format("Consolation Reagent: +1x %s (Boss Pity %d)", PotionRegistry.getReagentDisplayName(cId), curPity + 1), Color3.fromRGB(156, 206, 217))
 		end
 	end
 

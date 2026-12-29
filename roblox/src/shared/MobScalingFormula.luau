@@ -38,9 +38,7 @@ end
 --   For N = 1: 0.32x of MainBossAttack(1)
 function MobScalingFormula.getStartingMobAttack(islandIndex: number): number
 	local n = math.clamp(islandIndex, 1, 20)
-	if n >= 6 then
-		return MobScalingFormula.getMainBossAttack(n - 5)
-	end
+	if n >= 6 then return MobScalingFormula.getMainBossAttack(n - 5) end
 	local boss1 = MobScalingFormula.getMainBossAttack(1)
 	local earlyMults = { [1] = 0.32, [2] = 0.35, [3] = 0.52, [4] = 0.68, [5] = 0.85 }
 	return math.max(6, math.floor(boss1 * (earlyMults[n] or 0.5) + 0.5))

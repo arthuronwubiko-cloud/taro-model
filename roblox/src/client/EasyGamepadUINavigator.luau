@@ -19,7 +19,7 @@ local EasyGamepadUINavigator = {}
 
 local selectionBox: Frame? = nil
 local activeModalName: string? = nil
-local activeModalFrame: Frame? = nil
+local _activeModalFrame: Frame? = nil
 local activeScroller: ScrollingFrame? = nil
 local initialized = false
 local renderConn: RBXScriptConnection? = nil
@@ -56,9 +56,7 @@ local PRIMARY_PATTERNS_BY_MODAL: { [string]: { string } } = {
 }
 
 local function ensureSelectionObject(): Frame
-	if selectionBox and selectionBox.Parent then
-		return selectionBox
-	end
+	if selectionBox and selectionBox.Parent then return selectionBox end
 	local f = Instance.new("Frame")
 	f.Name = "TarosGamepadSelection"
 	f.Size = UDim2.fromScale(1, 1)
@@ -80,18 +78,12 @@ local function ensureSelectionObject(): Frame
 end
 
 local function isSelectableButton(inst: Instance): boolean
-	if not (inst:IsA("TextButton") or inst:IsA("ImageButton")) then
-		return false
-	end
+	if not (inst:IsA("TextButton") or inst:IsA("ImageButton")) then return false end
 	local go = inst :: GuiObject
-	if not go.Visible then
-		return false
-	end
+	if not go.Visible then return false end
 	local cur: Instance? = go.Parent
 	while cur and not cur:IsA("ScreenGui") do
-		if cur:IsA("GuiObject") and not (cur :: GuiObject).Visible then
-			return false
-		end
+		if cur:IsA("GuiObject") and not (cur :: GuiObject).Visible then return false end
 		cur = cur.Parent
 	end
 	return true
@@ -100,9 +92,7 @@ end
 function EasyGamepadUINavigator.resolvePrimaryButton(modalName: string, container: Instance): GuiObject?
 	-- 1. Explicit GamepadPrimaryAction attribute wins first
 	for _, d in ipairs(container:GetDescendants()) do
-		if isSelectableButton(d) and d:GetAttribute("GamepadPrimaryAction") == true then
-			return d :: GuiObject
-		end
+		if isSelectableButton(d) and d:GetAttribute("GamepadPrimaryAction") == true then return d :: GuiObject end
 	end
 
 	-- 2. Modal-specific smart text/name match
@@ -114,9 +104,7 @@ function EasyGamepadUINavigator.resolvePrimaryButton(modalName: string, containe
 				if isSelectableButton(d) then
 					local nm = string.upper(d.Name)
 					local tx = if d:IsA("TextButton") then string.upper(d.Text) else ""
-					if string.find(nm, upPat, 1, true) or string.find(tx, upPat, 1, true) then
-						return d :: GuiObject
-					end
+					if string.find(nm, upPat, 1, true) or string.find(tx, upPat, 1, true) then return d :: GuiObject end
 				end
 			end
 		end
@@ -128,9 +116,7 @@ function EasyGamepadUINavigator.resolvePrimaryButton(modalName: string, containe
 		if isSelectableButton(d) then
 			local nm = string.upper(d.Name)
 			if string.find(nm, "CLOSE", 1, true) then
-				if not closeFallback then
-					closeFallback = d :: GuiObject
-				end
+				if not closeFallback then closeFallback = d :: GuiObject end
 			else
 				return d :: GuiObject
 			end
@@ -139,35 +125,24 @@ function EasyGamepadUINavigator.resolvePrimaryButton(modalName: string, containe
 	return closeFallback
 end
 
-function EasyGamepadUINavigator.onModalOpened(
-	modalName: string,
-	modalFrame: Frame?,
-	scroller: ScrollingFrame?,
-	explicitPrimary: GuiObject?
-)
+function EasyGamepadUINavigator.onModalOpened(modalName: string, modalFrame: Frame?, scroller: ScrollingFrame?, explicitPrimary: GuiObject?)
 	activeModalName = modalName
-	activeModalFrame = modalFrame
+	_activeModalFrame = modalFrame
 	activeScroller = scroller
 	TarosInputRegistry.setContextEnabled("MenuInputContext", true)
 
-	if modalFrame then
-		pcall(function()
-			local mfAny: any = modalFrame
-			mfAny.SelectionGroup = true
-		end)
-	end
+	if modalFrame then pcall(function()
+		local mfAny: any = modalFrame
+		mfAny.SelectionGroup = true
+	end) end
 
 	local selObj = ensureSelectionObject()
 	local target: GuiObject? = explicitPrimary
-	if not target and modalFrame then
-		target = EasyGamepadUINavigator.resolvePrimaryButton(modalName, modalFrame)
-	end
-	if target then
-		pcall(function()
-			local tAny: any = target
-			tAny.SelectionImageObject = selObj
-		end)
-	end
+	if not target and modalFrame then target = EasyGamepadUINavigator.resolvePrimaryButton(modalName, modalFrame) end
+	if target then pcall(function()
+		local tAny: any = target
+		tAny.SelectionImageObject = selObj
+	end) end
 
 	if TarosInputRegistry.isGamepadPreferred() then
 		if FREE_CURSOR_MODALS[modalName] then
@@ -179,15 +154,9 @@ function EasyGamepadUINavigator.onModalOpened(
 				end
 			end)
 		else
-			pcall(function()
-				GamepadService:DisableGamepadCursor()
-			end)
+			pcall(function() GamepadService:DisableGamepadCursor() end)
 		end
-		if target then
-			pcall(function()
-				GuiService.SelectedObject = target
-			end)
-		end
+		if target then pcall(function() GuiService.SelectedObject = target end) end
 	end
 end
 
@@ -199,25 +168,17 @@ function EasyGamepadUINavigator.focusOptionalModal(modalName: string, root: Inst
 			local pgui = if lp then lp:FindFirstChildOfClass("PlayerGui") else nil
 			return if pgui then pgui:FindFirstChild(modalName, true) else nil
 		end)
-		if ok then
-			target = found
-		end
+		if ok then target = found end
 	end
-	if not target then
-		return false
-	end
+	if not target then return false end
 	local frame: Frame? = if target:IsA("Frame") then target :: Frame else nil
-	if frame and not frame.Visible then
-		return false
-	end
+	if frame and not frame.Visible then return false end
 	local scroller: ScrollingFrame? = nil
 	if target:IsA("ScrollingFrame") then
 		scroller = target :: ScrollingFrame
 	else
 		local s = target:FindFirstChildWhichIsA("ScrollingFrame", true)
-		if s and s:IsA("ScrollingFrame") then
-			scroller = s :: ScrollingFrame
-		end
+		if s and s:IsA("ScrollingFrame") then scroller = s :: ScrollingFrame end
 	end
 	local primary = EasyGamepadUINavigator.resolvePrimaryButton(modalName, target)
 	EasyGamepadUINavigator.onModalOpened(modalName, frame, scroller, primary)
@@ -226,23 +187,17 @@ end
 
 function EasyGamepadUINavigator.onModalClosed()
 	activeModalName = nil
-	activeModalFrame = nil
+	_activeModalFrame = nil
 	activeScroller = nil
 	rightStickY = 0
 	rightStickX = 0
 	TarosInputRegistry.setContextEnabled("MenuInputContext", false)
-	pcall(function()
-		GamepadService:DisableGamepadCursor()
-	end)
-	pcall(function()
-		GuiService.SelectedObject = nil
-	end)
+	pcall(function() GamepadService:DisableGamepadCursor() end)
+	pcall(function() GuiService.SelectedObject = nil end)
 end
 
 function EasyGamepadUINavigator.handleModalInput(input: InputObject): boolean
-	if not activeModalName then
-		return false
-	end
+	if not activeModalName then return false end
 	local kc = input.KeyCode
 	if kc == Enum.KeyCode.ButtonB then
 		if callbacks.closeModal then
@@ -252,31 +207,30 @@ function EasyGamepadUINavigator.handleModalInput(input: InputObject): boolean
 		end
 		return true
 	elseif kc == Enum.KeyCode.ButtonL1 then
-		if callbacks.cycleMenuTab then
-			callbacks.cycleMenuTab(-1)
-		end
+		if callbacks.cycleMenuTab then callbacks.cycleMenuTab(-1) end
 		return true
 	elseif kc == Enum.KeyCode.ButtonR1 then
-		if callbacks.cycleMenuTab then
-			callbacks.cycleMenuTab(1)
-		end
+		if callbacks.cycleMenuTab then callbacks.cycleMenuTab(1) end
 		return true
 	elseif kc == Enum.KeyCode.ButtonL2 then
-		if callbacks.cycleSubTab then
-			callbacks.cycleSubTab(-1)
-		end
+		if callbacks.cycleSubTab then callbacks.cycleSubTab(-1) end
 		return true
 	elseif kc == Enum.KeyCode.ButtonR2 then
-		if callbacks.cycleSubTab then
-			callbacks.cycleSubTab(1)
-		end
+		if callbacks.cycleSubTab then callbacks.cycleSubTab(1) end
 		return true
 	end
 	return false
 end
 
-function EasyGamepadUINavigator.isModalActive(): boolean
-	return activeModalName ~= nil
+function EasyGamepadUINavigator.isModalActive(): boolean return activeModalName ~= nil end
+
+local inputChangedConn: RBXScriptConnection? = nil
+
+function EasyGamepadUINavigator.onMenuBackReleased(): boolean
+	if not activeModalName then return false end
+	if callbacks.closeModal then callbacks.closeModal() end
+	EasyGamepadUINavigator.onModalClosed()
+	return true
 end
 
 function EasyGamepadUINavigator.init(opts: {
@@ -291,16 +245,12 @@ function EasyGamepadUINavigator.init(opts: {
 		callbacks.closeModal = opts.closeModal
 		callbacks.rotateViewport = opts.rotateViewport
 	end
-	if initialized then
-		return
-	end
+	if initialized then return end
 	initialized = true
 	ensureSelectionObject()
 
-	UserInputService.InputChanged:Connect(function(input: InputObject)
-		if not activeModalName then
-			return
-		end
+	inputChangedConn = UserInputService.InputChanged:Connect(function(input: InputObject)
+		if not activeModalName then return end
 		if input.KeyCode == Enum.KeyCode.Thumbstick2 then
 			rightStickX = if math.abs(input.Position.X) > 0.16 then input.Position.X else 0
 			rightStickY = if math.abs(input.Position.Y) > 0.16 then input.Position.Y else 0
@@ -310,26 +260,24 @@ function EasyGamepadUINavigator.init(opts: {
 	local sig = RunService.PreRender or RunService.RenderStepped
 	if sig then
 		renderConn = sig:Connect(function(dt: number)
-			if not activeModalName then
-				return
-			end
+			if not activeModalName then return end
 			if activeScroller and math.abs(rightStickY) > 0.16 then
 				local cur = activeScroller.CanvasPosition
 				local nextY = math.max(0, cur.Y - rightStickY * 460 * (tonumber(dt) or 0.016))
 				activeScroller.CanvasPosition = Vector2.new(cur.X, nextY)
 			end
-			if callbacks.rotateViewport and math.abs(rightStickX) > 0.16 then
-				callbacks.rotateViewport(rightStickX * 1.8 * (tonumber(dt) or 0.016))
-			end
+			if callbacks.rotateViewport and math.abs(rightStickX) > 0.16 then callbacks.rotateViewport(rightStickX * 1.8 * (tonumber(dt) or 0.016)) end
 		end)
 	end
 end
 
 function EasyGamepadUINavigator.destroy()
+	if inputChangedConn then
+		pcall(function() inputChangedConn:Disconnect() end)
+		inputChangedConn = nil
+	end
 	if renderConn then
-		pcall(function()
-			renderConn:Disconnect()
-		end)
+		pcall(function() renderConn:Disconnect() end)
 		renderConn = nil
 	end
 	EasyGamepadUINavigator.onModalClosed()

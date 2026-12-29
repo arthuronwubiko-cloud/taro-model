@@ -20,6 +20,7 @@ local DevArsenalConfig = require(Shared:WaitForChild("DevArsenalConfig"))
 local Herbs = Shared:WaitForChild("Herbs")
 local SpiritHerbRegistry = require(Herbs:WaitForChild("SpiritHerbRegistry"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
+local TradingWalCoordinator = require(script.Parent:WaitForChild("TradingWalCoordinator"))
 
 type TradeOffer = { string }
 
@@ -48,6 +49,8 @@ type TradeSession = {
 	pB: Player,
 	offerA: TradeOffer,
 	offerB: TradeOffer,
+	offerStateVersion: number,
+	stage2LockStartedAt: number?,
 	readyA: boolean,
 	readyB: boolean,
 	countdownEndsAt: number?,
@@ -59,7 +62,7 @@ type TradeSession = {
 local MAX_TABLE_DISTANCE = 25
 local MAX_ITEMS_PER_SIDE = 4
 local MAX_PARITY_DIFF = 0.40
-local COUNTDOWN_SECONDS = 3.0
+local COUNTDOWN_SECONDS = TradingWalCoordinator.STAGE2_LOCK_SECONDS
 local INVITE_EXPIRY_SEC = 15.0
 local MAX_AUDIT_ENTRIES = 50
 local TRADE_AUDIT_STORE_NAME = "TarosTradeAudit_v1"
@@ -112,9 +115,7 @@ local function computeOfferValue(offer: TradeOffer): number
 end
 
 local function hasNonEmptyOffer(offerA: TradeOffer, offerB: TradeOffer): boolean
-	if #offerA == 0 and #offerB == 0 then
-		return false
-	end
+	if #offerA == 0 and #offerB == 0 then return false end
 	local valA = computeOfferValue(offerA)
 	local valB = computeOfferValue(offerB)
 	return (valA > 0 or valB > 0)
@@ -128,25 +129,17 @@ local function computeParityRatio(valA: number, valB: number): number
 end
 
 local function isParityValid(offerA: TradeOffer, offerB: TradeOffer): boolean
-	if not hasNonEmptyOffer(offerA, offerB) then
-		return false
-	end
+	if not hasNonEmptyOffer(offerA, offerB) then return false end
 	local valA = computeOfferValue(offerA)
 	local valB = computeOfferValue(offerB)
 	return computeParityRatio(valA, valB) <= MAX_PARITY_DIFF
 end
 
 local function isSessionTradeable(player: Player): (boolean, any?, string?)
-	if swapBusyByPlayer[player] then
-		return false, nil, "A previous trade is still saving. Please wait."
-	end
+	if swapBusyByPlayer[player] then return false, nil, "A previous trade is still saving. Please wait." end
 	local session = playerDataServiceRef and playerDataServiceRef.getSession(player)
-	if not session or not session.profile then
-		return false, nil, "Player data session is unavailable."
-	end
-	if session.loadFailed == true then
-		return false, nil, player.Name .. "'s data is in read-only mode (loadFailed); trading blocked."
-	end
+	if not session or not session.profile then return false, nil, "Player data session is unavailable." end
+	if session.loadFailed == true then return false, nil, player.Name .. "'s data is in read-only mode (loadFailed); trading blocked." end
 	return true, session, nil
 end
 
@@ -178,13 +171,9 @@ end
 local function isNearTable(player: Player, tablePos: Vector3?): (boolean, Vector3?)
 	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then return false, nil end
-	if tablePos then
-		return (hrp.Position - tablePos).Magnitude <= MAX_TABLE_DISTANCE, tablePos
-	end
+	if tablePos then return (hrp.Position - tablePos).Magnitude <= MAX_TABLE_DISTANCE, tablePos end
 	local nearest, dist = findNearestTradingTable(hrp.Position)
-	if nearest and dist <= MAX_TABLE_DISTANCE then
-		return true, nearest
-	end
+	if nearest and dist <= MAX_TABLE_DISTANCE then return true, nearest end
 	return false, nearest
 end
 
@@ -196,15 +185,11 @@ local function validateOfferOwnership(player: Player, offer: TradeOffer): boolea
 	local bag = session.profile.herbStorageBag or {}
 	local needed: { [string]: number } = {}
 	for _, hid in ipairs(offer) do
-		if DevArsenalConfig.isDeveloperId(hid) or not SpiritHerbRegistry.get(hid) then
-			return false
-		end
+		if DevArsenalConfig.isDeveloperId(hid) or not SpiritHerbRegistry.get(hid) then return false end
 		needed[hid] = (needed[hid] or 0) + 1
 	end
 	for hid, qty in pairs(needed) do
-		if (bag[hid] or 0) < qty then
-			return false
-		end
+		if (bag[hid] or 0) < qty then return false end
 	end
 	return true
 end
@@ -221,13 +206,9 @@ local function pruneExpiredInvites(targetUserId: number)
 	if not bucket then return end
 	local now = os.clock()
 	for fromId, inv in pairs(bucket) do
-		if now >= inv.expiresAt then
-			bucket[fromId] = nil
-		end
+		if now >= inv.expiresAt then bucket[fromId] = nil end
 	end
-	if next(bucket) == nil then
-		pendingInvitesByTarget[targetUserId] = nil
-	end
+	if next(bucket) == nil then pendingInvitesByTarget[targetUserId] = nil end
 end
 
 local function buildIncomingInviteList(player: Player): { { fromUserId: number, fromName: string, expiresIn: number } }
@@ -238,13 +219,11 @@ local function buildIncomingInviteList(player: Player): { { fromUserId: number, 
 	local now = os.clock()
 	for fromId, inv in pairs(bucket) do
 		local sender = Players:GetPlayerByUserId(fromId)
-		if sender and sender.Parent == Players and now < inv.expiresAt then
-			table.insert(out, {
-				fromUserId = fromId,
-				fromName = sender.Name,
-				expiresIn = math.max(0, math.ceil(inv.expiresAt - now)),
-			})
-		end
+		if sender and sender.Parent == Players and now < inv.expiresAt then table.insert(out, {
+			fromUserId = fromId,
+			fromName = sender.Name,
+			expiresIn = math.max(0, math.ceil(inv.expiresAt - now)),
+		}) end
 	end
 	return out
 end
@@ -267,9 +246,7 @@ local function syncTradeSide(trade: TradeSession, player: Player)
 	local parity = computeParityRatio(myVal, theirVal)
 	local parityOk = isParityValid(myOffer, theirOffer)
 	local countdownLeft = 0
-	if trade.countdownEndsAt then
-		countdownLeft = math.max(0, math.ceil(trade.countdownEndsAt - os.clock()))
-	end
+	if trade.countdownEndsAt then countdownLeft = math.max(0, math.ceil(trade.countdownEndsAt - os.clock())) end
 
 	Remotes.getEvent("TradeSync"):FireClient(player, {
 		active = true,
@@ -284,6 +261,8 @@ local function syncTradeSide(trade: TradeSession, player: Player)
 		parityOk = parityOk,
 		myReady = if isA then trade.readyA else trade.readyB,
 		theirReady = if isA then trade.readyB else trade.readyA,
+		offerStateVersion = trade.offerStateVersion,
+		stage2LockRemaining = TradingWalCoordinator.getStage2LockRemaining(trade.stage2LockStartedAt, os.clock()),
 		countdown = countdownLeft,
 	})
 end
@@ -294,14 +273,11 @@ local function syncTrade(trade: TradeSession)
 end
 
 local function clearTrade(trade: TradeSession, reason: string?)
-	if activeTradeByPlayer[trade.pA] == trade then
-		activeTradeByPlayer[trade.pA] = nil
-	end
-	if activeTradeByPlayer[trade.pB] == trade then
-		activeTradeByPlayer[trade.pB] = nil
-	end
+	if activeTradeByPlayer[trade.pA] == trade then activeTradeByPlayer[trade.pA] = nil end
+	if activeTradeByPlayer[trade.pB] == trade then activeTradeByPlayer[trade.pB] = nil end
 	trade.countdownToken += 1
 	trade.countdownEndsAt = nil
+	trade.stage2LockStartedAt = nil
 
 	for _, p in ipairs({ trade.pA, trade.pB }) do
 		if p and p.Parent then
@@ -309,9 +285,7 @@ local function clearTrade(trade: TradeSession, reason: string?)
 				active = false,
 				incomingInvites = buildIncomingInviteList(p),
 			})
-			if reason then
-				notify(p, reason, Color3.fromRGB(217, 186, 98))
-			end
+			if reason then notify(p, reason, Color3.fromRGB(217, 186, 98)) end
 		end
 	end
 end
@@ -319,6 +293,8 @@ end
 local function resetReady(trade: TradeSession)
 	trade.readyA = false
 	trade.readyB = false
+	trade.offerStateVersion = (trade.offerStateVersion or 1) + 1
+	trade.stage2LockStartedAt = nil
 	trade.countdownEndsAt = nil
 	trade.countdownToken += 1
 end
@@ -363,6 +339,22 @@ local function executeAtomicSwap(trade: TradeSession)
 		return
 	end
 
+	-- Verify recipient maxUnlockedSeaId & BoundUntradeable gates on both directions
+	for _, hid in ipairs(trade.offerA) do
+		local okRecv, reason = TradingWalCoordinator.canRecipientReceiveItem(sesB.profile, SpiritHerbRegistry.get(hid))
+		if not okRecv then
+			clearTrade(trade, "Trade rejected: partner cannot receive " .. hid .. " (" .. tostring(reason) .. ").")
+			return
+		end
+	end
+	for _, hid in ipairs(trade.offerB) do
+		local okRecv, reason = TradingWalCoordinator.canRecipientReceiveItem(sesA.profile, SpiritHerbRegistry.get(hid))
+		if not okRecv then
+			clearTrade(trade, "Trade rejected: you cannot receive " .. hid .. " (" .. tostring(reason) .. ").")
+			return
+		end
+	end
+
 	trade.swapping = true
 	swapBusyByPlayer[pA] = true
 	swapBusyByPlayer[pB] = true
@@ -372,11 +364,17 @@ local function executeAtomicSwap(trade: TradeSession)
 	if activeTradeByPlayer[pB] == trade then activeTradeByPlayer[pB] = nil end
 	trade.countdownToken += 1
 	trade.countdownEndsAt = nil
+	trade.stage2LockStartedAt = nil
 
 	local sharedTradeId = string.format("%d_%d_%d", trade.id, os.time(), math.random(1000, 9999))
 	local valA = computeOfferValue(trade.offerA)
 	local valB = computeOfferValue(trade.offerB)
 	local auditTime = os.time()
+
+	-- Coordinator WAL Phase 1: PREPARED + Escrow staging (UseCache = false on recovery reads)
+	TradingWalCoordinator.writeWal(sharedTradeId, "PREPARED", pA.UserId, pB.UserId, trade.offerA, trade.offerB, trade.offerStateVersion, nil)
+	TradingWalCoordinator.stageEscrow(sharedTradeId, pA.UserId, trade.offerA, false)
+	TradingWalCoordinator.stageEscrow(sharedTradeId, pB.UserId, trade.offerB, false)
 
 	recordTradeAudit({
 		tradeId = sharedTradeId,
@@ -422,29 +420,21 @@ local function executeAtomicSwap(trade: TradeSession)
 	sesB.dirty = true
 
 	local function trySaveTrader(plr: Player): (boolean, string?)
-		if typeof(playerDataServiceRef.savePlayer) ~= "function" then
-			return true, nil
-		end
+		if typeof(playerDataServiceRef.savePlayer) ~= "function" then return true, nil end
 		local callOk, saveOk, saveErr = pcall(playerDataServiceRef.savePlayer, plr, false)
-		if not callOk then
-			return false, tostring(saveOk)
-		end
-		if saveOk == false then
-			return false, tostring(saveErr or "save_failed")
-		end
+		if not callOk then return false, tostring(saveOk) end
+		if saveOk == false then return false, tostring(saveErr or "save_failed") end
 		return true, nil
 	end
 
-	-- Immediate persisted save on both traders with compensating rollback on failure
-	local okA, errA = trySaveTrader(pA)
-	if not okA then
-		sesA.profile.herbStorageBag = prevBagA
-		sesB.profile.herbStorageBag = prevBagB
-		sesA.profile.lastTradeId = prevTradeIdA
-		sesB.profile.lastTradeId = prevTradeIdB
-		sesA.dirty = true
-		sesB.dirty = true
-		warn("[TradingService] Trade rollback (Trader A save failed):", sharedTradeId, errA)
+	-- Immediate persisted save on both traders with restore-before-resave conservation
+	local saveOkA, saveErrA = trySaveTrader(pA)
+	if not saveOkA then
+		TradingWalCoordinator.restoreBeforeResave(sesA, sesB, prevBagA, prevBagB, prevTradeIdA, prevTradeIdB)
+		TradingWalCoordinator.writeWal(sharedTradeId, "ABORTED", pA.UserId, pB.UserId, trade.offerA, trade.offerB, trade.offerStateVersion, "trader_a_save_failed")
+		TradingWalCoordinator.releaseEscrow(sharedTradeId, pA.UserId)
+		TradingWalCoordinator.releaseEscrow(sharedTradeId, pB.UserId)
+		warn("[TradingService] Trade rollback (Trader A save failed):", sharedTradeId, saveErrA)
 		recordTradeAudit({
 			tradeId = sharedTradeId,
 			timestamp = os.time(),
@@ -458,30 +448,22 @@ local function executeAtomicSwap(trade: TradeSession)
 		})
 		swapBusyByPlayer[pA] = nil
 		swapBusyByPlayer[pB] = nil
-		if pA.Parent then
-			playerDataServiceRef.syncClient(pA)
-		end
-		if pB.Parent then
-			playerDataServiceRef.syncClient(pB)
-		end
+		if pA.Parent then playerDataServiceRef.syncClient(pA) end
+		if pB.Parent then playerDataServiceRef.syncClient(pB) end
 		clearTrade(trade, "Trade rolled back: DataStore save failed; all items restored.")
 		return
 	end
 
-	local okB, errB = trySaveTrader(pB)
-	if not okB then
-		-- Compensating rollback on both in-memory profiles and re-save Trader A to eliminate DataStore duplication
-		sesA.profile.herbStorageBag = prevBagA
-		sesB.profile.herbStorageBag = prevBagB
-		sesA.profile.lastTradeId = prevTradeIdA
-		sesB.profile.lastTradeId = prevTradeIdB
-		sesA.dirty = true
-		sesB.dirty = true
+	local saveOkB, saveErrB = trySaveTrader(pB)
+	if not saveOkB then
+		-- Restore both profiles BEFORE compensating re-save on Trader A to eliminate DataStore duplication
+		TradingWalCoordinator.restoreBeforeResave(sesA, sesB, prevBagA, prevBagB, prevTradeIdA, prevTradeIdB)
 		local rbOkA, rbErrA = trySaveTrader(pA)
-		if not rbOkA then
-			warn("[TradingService] Critical: Trader A rollback re-save failed:", sharedTradeId, rbErrA)
-		end
-		warn("[TradingService] Trade rollback (Trader B save failed):", sharedTradeId, errB)
+		if not rbOkA then warn("[TradingService] Critical: Trader A rollback re-save failed:", sharedTradeId, rbErrA) end
+		TradingWalCoordinator.writeWal(sharedTradeId, "ABORTED", pA.UserId, pB.UserId, trade.offerA, trade.offerB, trade.offerStateVersion, "trader_b_save_failed")
+		TradingWalCoordinator.releaseEscrow(sharedTradeId, pA.UserId)
+		TradingWalCoordinator.releaseEscrow(sharedTradeId, pB.UserId)
+		warn("[TradingService] Trade rollback (Trader B save failed):", sharedTradeId, saveErrB)
 		recordTradeAudit({
 			tradeId = sharedTradeId,
 			timestamp = os.time(),
@@ -495,15 +477,16 @@ local function executeAtomicSwap(trade: TradeSession)
 		})
 		swapBusyByPlayer[pA] = nil
 		swapBusyByPlayer[pB] = nil
-		if pA.Parent then
-			playerDataServiceRef.syncClient(pA)
-		end
-		if pB.Parent then
-			playerDataServiceRef.syncClient(pB)
-		end
+		if pA.Parent then playerDataServiceRef.syncClient(pA) end
+		if pB.Parent then playerDataServiceRef.syncClient(pB) end
 		clearTrade(trade, "Trade rolled back: partner DataStore save failed; all items restored.")
 		return
 	end
+
+	-- Coordinator WAL Phase 2: COMMITTED & escrow release
+	TradingWalCoordinator.writeWal(sharedTradeId, "COMMITTED", pA.UserId, pB.UserId, trade.offerA, trade.offerB, trade.offerStateVersion, nil)
+	TradingWalCoordinator.releaseEscrow(sharedTradeId, pA.UserId)
+	TradingWalCoordinator.releaseEscrow(sharedTradeId, pB.UserId)
 
 	-- Unlock Title #069 ("Honest Merchant") only after both saves commit
 	TitleService.unlock(pA, sesA.profile :: any, "t069")
@@ -524,12 +507,8 @@ local function executeAtomicSwap(trade: TradeSession)
 	swapBusyByPlayer[pA] = nil
 	swapBusyByPlayer[pB] = nil
 
-	if pA.Parent then
-		playerDataServiceRef.syncClient(pA)
-	end
-	if pB.Parent then
-		playerDataServiceRef.syncClient(pB)
-	end
+	if pA.Parent then playerDataServiceRef.syncClient(pA) end
+	if pB.Parent then playerDataServiceRef.syncClient(pB) end
 
 	clearTrade(trade, "Safe-Zone Trade completed! (" .. sharedTradeId .. ")")
 end
@@ -538,6 +517,7 @@ local function maybeStartCountdown(trade: TradeSession)
 	if trade.swapping then return end
 	if not (trade.readyA and trade.readyB) then
 		trade.countdownEndsAt = nil
+		trade.stage2LockStartedAt = nil
 		trade.countdownToken += 1
 		return
 	end
@@ -556,28 +536,24 @@ local function maybeStartCountdown(trade: TradeSession)
 
 	trade.countdownToken += 1
 	local myToken = trade.countdownToken
-	trade.countdownEndsAt = os.clock() + COUNTDOWN_SECONDS
+	local now = os.clock()
+	trade.stage2LockStartedAt = now
+	trade.countdownEndsAt = now + COUNTDOWN_SECONDS
 
 	task.spawn(function()
 		for _ = 1, COUNTDOWN_SECONDS do
 			task.wait(1)
-			if trade.swapping or trade.countdownToken ~= myToken or activeTradeByPlayer[trade.pA] ~= trade then
-				return
-			end
+			if trade.swapping or trade.countdownToken ~= myToken or activeTradeByPlayer[trade.pA] ~= trade then return end
 			syncTrade(trade)
 		end
-		if not trade.swapping and trade.countdownToken == myToken and activeTradeByPlayer[trade.pA] == trade then
-			executeAtomicSwap(trade)
-		end
+		if not trade.swapping and trade.countdownToken == myToken and activeTradeByPlayer[trade.pA] == trade then executeAtomicSwap(trade) end
 	end)
 end
 
 local function resolveInvitePartner(player: Player, tablePos: Vector3, explicitTargetUid: number?): Player?
 	if explicitTargetUid then
 		local explicit = Players:GetPlayerByUserId(explicitTargetUid)
-		if explicit and explicit ~= player and explicit.Parent == Players then
-			return explicit
-		end
+		if explicit and explicit ~= player and explicit.Parent == Players then return explicit end
 		return nil
 	end
 	-- When Start/Invite omits targetUserId, pick nearest eligible player at the same table to send an INVITE (never force-open!)
@@ -656,9 +632,7 @@ local function sendTradeInvite(player: Player, explicitTargetUid: number?)
 	task.delay(INVITE_EXPIRY_SEC + 0.1, function()
 		pruneExpiredInvites(targetUid)
 		local t = Players:GetPlayerByUserId(targetUid)
-		if t then
-			syncIdleInvites(t)
-		end
+		if t then syncIdleInvites(t) end
 	end)
 end
 
@@ -685,9 +659,7 @@ local function handleAcceptInvite(player: Player, fromUserIdArg: number?)
 			count += 1
 			inv = candidate
 		end
-		if count ~= 1 then
-			inv = nil
-		end
+		if count ~= 1 then inv = nil end
 	end
 	if not inv then
 		notify(player, "Trade invite expired or not found.", Color3.fromRGB(217, 148, 92))
@@ -696,9 +668,7 @@ local function handleAcceptInvite(player: Player, fromUserIdArg: number?)
 	end
 
 	bucket[inv.fromUserId] = nil
-	if next(bucket) == nil then
-		pendingInvitesByTarget[player.UserId] = nil
-	end
+	if next(bucket) == nil then pendingInvitesByTarget[player.UserId] = nil end
 
 	local inviter = Players:GetPlayerByUserId(inv.fromUserId)
 	if not inviter or inviter.Parent ~= Players then
@@ -732,6 +702,8 @@ local function handleAcceptInvite(player: Player, fromUserIdArg: number?)
 		pB = player,
 		offerA = {},
 		offerB = {},
+		offerStateVersion = 1,
+		stage2LockStartedAt = nil,
 		readyA = false,
 		readyB = false,
 		countdownEndsAt = nil,
@@ -756,36 +728,24 @@ local function handleDeclineInvite(player: Player, fromUserIdArg: number?)
 		if bucket[fromUserIdArg] then
 			bucket[fromUserIdArg] = nil
 			local inviter = Players:GetPlayerByUserId(fromUserIdArg)
-			if inviter then
-				notify(inviter, player.Name .. " declined your trade invite.", Color3.fromRGB(217, 168, 98))
-			end
+			if inviter then notify(inviter, player.Name .. " declined your trade invite.", Color3.fromRGB(217, 168, 98)) end
 		end
 	else
 		for fromId, _ in pairs(bucket) do
 			local inviter = Players:GetPlayerByUserId(fromId)
-			if inviter then
-				notify(inviter, player.Name .. " declined your trade invite.", Color3.fromRGB(217, 168, 98))
-			end
+			if inviter then notify(inviter, player.Name .. " declined your trade invite.", Color3.fromRGB(217, 168, 98)) end
 		end
 		table.clear(bucket)
 	end
-	if next(bucket) == nil then
-		pendingInvitesByTarget[player.UserId] = nil
-	end
+	if next(bucket) == nil then pendingInvitesByTarget[player.UserId] = nil end
 	syncIdleInvites(player)
 end
 
 local function handleTradeAction(player: Player, payload: any)
-	if not RemoteSanitizer.checkRateLimit("TradeAction", player.UserId, 10, 2.0) then
-		return
-	end
-	if not RemoteSanitizer.assertSafeTable(payload, 3, 24) then
-		return
-	end
+	if not RemoteSanitizer.checkRateLimit("TradeAction", player.UserId, 10, 2.0) then return end
+	if not RemoteSanitizer.assertSafeTable(payload, 3, 24) then return end
 	local action = RemoteSanitizer.cleanString(payload.action, 24)
-	if not action then
-		return
-	end
+	if not action then return end
 
 	if action == "Open" then
 		local existing = activeTradeByPlayer[player]
@@ -838,9 +798,8 @@ local function handleTradeAction(player: Player, payload: any)
 		for _, item in ipairs(rawOffer) do
 			if #sanitized >= MAX_ITEMS_PER_SIDE then break end
 			local cleanId = RemoteSanitizer.cleanString(item, 48)
-			if cleanId and SpiritHerbRegistry.get(cleanId) then
-				table.insert(sanitized, cleanId)
-			end
+			local herbDef = if cleanId then SpiritHerbRegistry.get(cleanId) else nil
+			if cleanId and herbDef and not TradingWalCoordinator.isBoundUntradeable(herbDef) then table.insert(sanitized, cleanId) end
 		end
 		if not validateOfferOwnership(player, sanitized) then
 			notify(player, "You do not own all offered items in your Herb Storage Bag.", Color3.fromRGB(217, 108, 108))
@@ -853,7 +812,6 @@ local function handleTradeAction(player: Player, payload: any)
 		end
 		resetReady(trade) -- Reset 3s countdown on ANY edit!
 		syncTrade(trade)
-
 	elseif action == "ToggleReady" then
 		if not isParityValid(trade.offerA, trade.offerB) then
 			resetReady(trade)
@@ -873,7 +831,6 @@ local function handleTradeAction(player: Player, payload: any)
 			trade.countdownToken += 1
 		end
 		syncTrade(trade)
-
 	elseif action == "Confirm" then
 		if not isParityValid(trade.offerA, trade.offerB) then
 			resetReady(trade)
@@ -895,12 +852,9 @@ function TradingService.init(pds: any)
 	if initialized then return end
 	initialized = true
 	playerDataServiceRef = pds
-	local okStore, store = pcall(function()
-		return DataStoreService:GetDataStore(TRADE_AUDIT_STORE_NAME)
-	end)
-	if okStore then
-		auditStore = store
-	end
+	TradingWalCoordinator.init()
+	local okStore, store = pcall(function() return DataStoreService:GetDataStore(TRADE_AUDIT_STORE_NAME) end)
+	if okStore then auditStore = store end
 
 	Remotes.getEvent("TradeAction").OnServerEvent:Connect(handleTradeAction)
 	Players.PlayerRemoving:Connect(function(p)
@@ -909,21 +863,15 @@ function TradingService.init(pds: any)
 		for targetUid, bucket in pairs(pendingInvitesByTarget) do
 			if bucket[uid] then
 				bucket[uid] = nil
-				if next(bucket) == nil then
-					pendingInvitesByTarget[targetUid] = nil
-				end
+				if next(bucket) == nil then pendingInvitesByTarget[targetUid] = nil end
 				local target = Players:GetPlayerByUserId(targetUid)
-				if target then
-					syncIdleInvites(target)
-				end
+				if target then syncIdleInvites(target) end
 			end
 		end
 		swapBusyByPlayer[p] = nil
 		RemoteSanitizer.clearPlayer(uid)
 		local trade = activeTradeByPlayer[p]
-		if trade then
-			clearTrade(trade, "Trade cancelled: " .. p.Name .. " left the server.")
-		end
+		if trade then clearTrade(trade, "Trade cancelled: " .. p.Name .. " left the server.") end
 	end)
 end
 
@@ -951,13 +899,9 @@ function TradingService.cancelActiveTradeFor(player: Player, reason: string?): b
 	for targetUid, bucket in pairs(pendingInvitesByTarget) do
 		if bucket[uid] then
 			bucket[uid] = nil
-			if next(bucket) == nil then
-				pendingInvitesByTarget[targetUid] = nil
-			end
+			if next(bucket) == nil then pendingInvitesByTarget[targetUid] = nil end
 			local target = Players:GetPlayerByUserId(targetUid)
-			if target then
-				syncIdleInvites(target)
-			end
+			if target then syncIdleInvites(target) end
 		end
 	end
 	local trade = activeTradeByPlayer[player]

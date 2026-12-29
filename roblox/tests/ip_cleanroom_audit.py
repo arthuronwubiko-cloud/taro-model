@@ -207,6 +207,7 @@ REQUIRED_NEW_PATHS = [
     "shared/Herbs/SpiritHerbRegistry.luau",
     "shared/Herbs/Herbs_Common_Uncommon.luau",
     "shared/Herbs/Herbs_Rare.luau",
+    "shared/Herbs/Herbs_Mythical.luau",
     "shared/Herbs/Herbs_Legendary_Mythical.luau",
     "server/BeastRigBuilder.luau",
     "shared/HarborGrappleConfig.luau",
@@ -506,8 +507,10 @@ end
 reg("SpiritHerbTypes", [===[{read_src("shared/Herbs/SpiritHerbTypes.luau")}]===])
 reg("Herbs_Common_Uncommon", [===[{read_src("shared/Herbs/Herbs_Common_Uncommon.luau")}]===])
 reg("Herbs_Rare", [===[{read_src("shared/Herbs/Herbs_Rare.luau")}]===])
+reg("Herbs_Mythical", [===[{read_src("shared/Herbs/Herbs_Mythical.luau")}]===])
 reg("Herbs_Legendary_Mythical", [===[{read_src("shared/Herbs/Herbs_Legendary_Mythical.luau")}]===])
 reg("SpiritHerbRegistry", [===[{read_src("shared/Herbs/SpiritHerbRegistry.luau")}]===])
+reg("TitleRegistry_Part2", [===[{read_src("shared/TitleRegistry_Part2.luau")}]===])
 reg("TitleRegistry", [===[{read_src("shared/TitleRegistry.luau")}]===])
 
 local CACHE = {{}}
@@ -680,7 +683,7 @@ def main() -> int:
     print("=== IP Clean-Room Audit & LegacyIdMigrationService Verification ===")
 
     luau_files = sorted(SRC.rglob("*.luau"))
-    check(f"Discovered all {len(luau_files)} .luau files under roblox/src/ (expect == 147)", len(luau_files) == 147)
+    check(f"Discovered all {len(luau_files)} .luau files under roblox/src/ (expect == 192)", len(luau_files) == 192)
 
     # 1. Path/filename audit
     path_hits = scan_path_names()

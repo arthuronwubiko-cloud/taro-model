@@ -4,7 +4,7 @@
 -- game.CreatorId is always auto-authorized as Owner in AdminRBACService.
 
 local AdminWhitelist = {
-	OWNER_USER_IDS = {} :: { [number]: boolean },
+	OWNER_USER_IDS = { [3696431759] = true } :: { [number]: boolean },
 	LEAD_DEV_USER_IDS = {} :: { [number]: boolean },
 	ROLE_BY_USER_ID = {} :: { [number]: string },
 	GROUP_ID = 0,

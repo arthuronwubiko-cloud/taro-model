@@ -59,13 +59,7 @@ function AlliesAndTradeTabUI.renderAllies(ctx: any)
 
 	modalTitle.Text = "MUTUAL ALLIES & INVITES"
 	modalSub.Text = if duoActive
-		then string.format(
-			"ALLY DUO ACTIVE: +%d%% TOTAL (+%d%% Self + +%d%%×%d Radiated · <=180 studs · Mutual Allies only)",
-			math.floor(totalB * 100 + 0.5),
-			math.floor(selfB * 100 + 0.5),
-			3,
-			radStacks
-		)
+		then string.format("ALLY DUO ACTIVE: +%d%% TOTAL (+%d%% Self + +%d%%×%d Radiated · <=180 studs · Mutual Allies only)", math.floor(totalB * 100 + 0.5), math.floor(selfB * 100 + 0.5), 3, radStacks)
 		else "Mutual Allies only (<=180 studs): +6% Self when paired + +3%×N diminished aura from active paired Allies (zero enemy/stranger buff)."
 
 	local sc = ctx.makeScroller(modalContent)
@@ -77,12 +71,8 @@ function AlliesAndTradeTabUI.renderAllies(ctx: any)
 		ctx.addHeader(sc, "PENDING ALLY INVITES", Color3.fromRGB(102, 206, 216), 24)
 		for _, inv in ipairs(pending) do
 			local row = makePersonRow(ctx, sc, string.format("%s (%ds left)", tostring(inv.name), tonumber(inv.expiresIn) or 0), Color3.fromRGB(102, 206, 216), 184)
-			makeRowActionBtn(ctx, row, "ACCEPT", -172, 80, "TarosButtonPrimary", function()
-				Remotes.getEvent("AllyAction"):FireServer({ action = "Accept", targetUserId = inv.userId })
-			end)
-			makeRowActionBtn(ctx, row, "DECLINE", -84, 76, "TarosButtonDanger", function()
-				Remotes.getEvent("AllyAction"):FireServer({ action = "Decline", targetUserId = inv.userId })
-			end)
+			makeRowActionBtn(ctx, row, "ACCEPT", -172, 80, "TarosButtonPrimary", function() Remotes.getEvent("AllyAction"):FireServer({ action = "Accept", targetUserId = inv.userId }) end)
+			makeRowActionBtn(ctx, row, "DECLINE", -84, 76, "TarosButtonDanger", function() Remotes.getEvent("AllyAction"):FireServer({ action = "Decline", targetUserId = inv.userId }) end)
 		end
 	end
 
@@ -95,18 +85,10 @@ function AlliesAndTradeTabUI.renderAllies(ctx: any)
 			local distNum = tonumber(a.distance) or -1
 			local inRange = (distNum >= 0 and distNum <= 180)
 			local distTxt = if distNum >= 0 then string.format("%d studs", distNum) else "—"
-			local tagTxt = if duoActive and inRange
-				then string.format(" · [ALLY DUO +%d%%]", math.floor(totalB * 100 + 0.5))
-				elseif inRange then " · [<=180 studs]"
-				else " · [>180 studs]"
-			local sCol = if duoActive and inRange
-				then Color3.fromRGB(82, 212, 148)
-				elseif inRange then Color3.fromRGB(72, 178, 118)
-				else Color3.fromRGB(68, 78, 96)
+			local tagTxt = if duoActive and inRange then string.format(" · [ALLY DUO +%d%%]", math.floor(totalB * 100 + 0.5)) elseif inRange then " · [<=180 studs]" else " · [>180 studs]"
+			local sCol = if duoActive and inRange then Color3.fromRGB(82, 212, 148) elseif inRange then Color3.fromRGB(72, 178, 118) else Color3.fromRGB(68, 78, 96)
 			local row = makePersonRow(ctx, sc, string.format("%s · %s%s", tostring(a.name), distTxt, tagTxt), sCol, 112)
-			makeRowActionBtn(ctx, row, "UNALLY", -98, 90, "TarosButtonDanger", function()
-				Remotes.getEvent("AllyAction"):FireServer({ action = "Unally", targetUserId = a.userId })
-			end)
+			makeRowActionBtn(ctx, row, "UNALLY", -98, 90, "TarosButtonDanger", function() Remotes.getEvent("AllyAction"):FireServer({ action = "Unally", targetUserId = a.userId }) end)
 		end
 	end
 
@@ -120,14 +102,10 @@ function AlliesAndTradeTabUI.renderAllies(ctx: any)
 			local oHrp = other.Character and other.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			local distStr = if myHrp and oHrp then string.format("%d studs", math.floor((oHrp.Position - myHrp.Position).Magnitude + 0.5)) else "—"
 			local row = makePersonRow(ctx, sc, string.format("%s · %s", other.Name, distStr), Color3.fromRGB(72, 82, 106), 112)
-			makeRowActionBtn(ctx, row, "INVITE", -98, 90, "TarosButtonPrimary", function()
-				Remotes.getEvent("AllyAction"):FireServer({ action = "Invite", targetUserId = other.UserId })
-			end)
+			makeRowActionBtn(ctx, row, "INVITE", -98, 90, "TarosButtonPrimary", function() Remotes.getEvent("AllyAction"):FireServer({ action = "Invite", targetUserId = other.UserId }) end)
 		end
 	end
-	if not foundOther then
-		ctx.addLabel(sc, "No other unallied players currently in this server.", 32, "TarosCaption")
-	end
+	if not foundOther then ctx.addLabel(sc, "No other unallied players currently in this server.", 32, "TarosCaption") end
 end
 
 function AlliesAndTradeTabUI.renderTradingTable(ctx: any)
@@ -153,25 +131,21 @@ function AlliesAndTradeTabUI.renderTradingTable(ctx: any)
 			for _, inv in ipairs(listRaw) do
 				if typeof(inv) == "table" then
 					local uid = tonumber(inv.fromUserId) or tonumber(inv.userId)
-					if uid then
-						table.insert(invites, {
-							userId = uid,
-							name = tostring(inv.fromName or inv.name or "Player"),
-							expiresIn = tonumber(inv.expiresIn) or 15,
-						})
-					end
+					if uid then table.insert(invites, {
+						userId = uid,
+						name = tostring(inv.fromName or inv.name or "Player"),
+						expiresIn = tonumber(inv.expiresIn) or 15,
+					}) end
 				end
 			end
 		elseif typeof(t.incomingInvite) == "table" or typeof(t.pendingInvite) == "table" then
 			local inv = t.incomingInvite or t.pendingInvite
 			local uid = tonumber(inv.fromUserId) or tonumber(inv.userId)
-			if uid then
-				table.insert(invites, {
-					userId = uid,
-					name = tostring(inv.fromName or inv.name or "Player"),
-					expiresIn = tonumber(inv.expiresIn) or 15,
-				})
-			end
+			if uid then table.insert(invites, {
+				userId = uid,
+				name = tostring(inv.fromName or inv.name or "Player"),
+				expiresIn = tonumber(inv.expiresIn) or 15,
+			}) end
 		end
 
 		if #invites > 0 then
@@ -213,21 +187,14 @@ function AlliesAndTradeTabUI.renderTradingTable(ctx: any)
 				end)
 			end
 		end
-		if not anyOther then
-			ctx.addLabel(sc, "No other players currently in this server.", 30, "TarosCaption")
-		end
+		if not anyOther then ctx.addLabel(sc, "No other players currently in this server.", 30, "TarosCaption") end
 		return
 	end
 
 	local parityRatio = tonumber(t.parityRatio) or 0
 	local parityPct = math.floor(parityRatio * 100 + 0.5)
 	local parityOk = t.parityOk ~= false
-	modalSub.Text = string.format(
-		"Trading with %s  ·  Value Diff: %d%% (%s)",
-		tostring(t.partnerName or "Partner"),
-		parityPct,
-		if parityOk then "OK <= 40%" else "BLOCKED > 40%"
-	)
+	modalSub.Text = string.format("Trading with %s  ·  Value Diff: %d%% (%s)", tostring(t.partnerName or "Partner"), parityPct, if parityOk then "OK <= 40%" else "BLOCKED > 40%")
 
 	local tradeSc = ctx.makeScroller(modalContent)
 	tradeSc.Size = UDim2.new(1, 0, 1, -50)
@@ -291,7 +258,11 @@ function AlliesAndTradeTabUI.renderTradingTable(ctx: any)
 			ctx.styleStroke(itemBtn, Color3.fromRGB(72, 82, 108), 1.0)
 			ctx.tag(itemBtn, "TarosButton")
 			if f then
-				itemBtn.TextColor3 = ctx.clampMatteInk(f.color)
+				local okMod, mod = pcall(function() return script and script.Parent and script.Parent.Parent and script.Parent.Parent:FindFirstChild("TarosStyleSheet") end)
+				if okMod and mod then
+					local ok, ss = pcall(require, mod)
+					if ok and ss and type(ss.setSemanticInk) == "function" then pcall(ss.setSemanticInk, itemBtn, ctx.clampMatteInk(f.color)) end
+				end
 			end
 			if isMine then
 				itemBtn.MouseButton1Click:Connect(function()
@@ -320,10 +291,10 @@ function AlliesAndTradeTabUI.renderTradingTable(ctx: any)
 
 	local meterFill = Instance.new("Frame")
 	meterFill.Size = UDim2.fromScale(math.clamp(parityRatio / 0.40, 0, 1), 1)
-	meterFill.BackgroundColor3 = if parityOk then Color3.fromRGB(58, 198, 108) else Color3.fromRGB(208, 56, 62)
 	meterFill.BorderSizePixel = 0
 	meterFill.Parent = meterBg
 	ctx.styleCorner(meterFill, 4)
+	ctx.tag(meterFill, if parityOk then "TarosParityOk" else "TarosParityBad")
 
 	local meterTxt = Instance.new("TextLabel")
 	meterTxt.Size = UDim2.fromScale(1, 1)
@@ -331,10 +302,7 @@ function AlliesAndTradeTabUI.renderTradingTable(ctx: any)
 	meterTxt.TextSize = 11
 	meterTxt.TextStrokeTransparency = 1
 	local cd = tonumber(t.countdown) or 0
-	meterTxt.Text = if cd > 0
-		then string.format("STAGE 2: LOCKED COUNTDOWN (%ds)...", cd)
-		elseif t.myReady and t.theirReady then "STAGE 2: LOCKING TRADE..."
-		else string.format("PARITY: %d%% / 40%% MAX · STAGE 1: READY", parityPct)
+	meterTxt.Text = if cd > 0 then string.format("STAGE 2: LOCKED COUNTDOWN (%ds)...", cd) elseif t.myReady and t.theirReady then "STAGE 2: LOCKING TRADE..." else string.format("PARITY: %d%% / 40%% MAX · STAGE 1: READY", parityPct)
 	meterTxt.Parent = meterBg
 	ctx.tag(meterTxt, "TarosBody")
 
@@ -342,25 +310,15 @@ function AlliesAndTradeTabUI.renderTradingTable(ctx: any)
 		for fid, qty in pairs(p.herbStorageBag) do
 			if qty > 0 then
 				local f = SpiritHerbRegistry.get(fid)
-				local addBtn = ctx.addButton(
-					tradeSc,
-					string.format("ADD: %s (x%d) — %d V|", if f then f.name else fid, qty, if f then f.veritPrice else 0),
-					44,
-					"TarosButton",
-					function()
-						local curOffer = ctx.getMyTradeOffer()
-						if #curOffer < 4 then
-							table.insert(curOffer, fid)
-							ctx.setMyTradeOffer(curOffer)
-							Remotes.getEvent("TradeAction"):FireServer({ action = "SetOffer", items = curOffer })
-						end
-					end,
-					nil,
-					Color3.fromRGB(92, 74, 128)
-				)
-				if f then
-					addBtn.TextColor3 = ctx.clampMatteInk(f.color)
-				end
+				local addBtn = ctx.addButton(tradeSc, string.format("ADD: %s (x%d) — %d V|", if f then f.name else fid, qty, if f then f.veritPrice else 0), 44, "TarosButton", function()
+					local curOffer = ctx.getMyTradeOffer()
+					if #curOffer < 4 then
+						table.insert(curOffer, fid)
+						ctx.setMyTradeOffer(curOffer)
+						Remotes.getEvent("TradeAction"):FireServer({ action = "SetOffer", items = curOffer })
+					end
+				end, nil, Color3.fromRGB(92, 74, 128))
+				if f then addBtn.TextColor3 = ctx.clampMatteInk(f.color) end
 			end
 		end
 	end
@@ -373,11 +331,7 @@ function AlliesAndTradeTabUI.renderTradingTable(ctx: any)
 	readyBtn.TextSize = 12
 	readyBtn.TextWrapped = true
 	readyBtn.TextStrokeTransparency = 1
-	readyBtn.Text = if not parityOk
-		then "EXCEEDS 40% PARITY CAP"
-		elseif cd > 0 then string.format("LOCKED (%ds) — CLICK TO ABORT", cd)
-		elseif t.myReady then "READY (CLICK TO UNREADY)"
-		else "READY / CONFIRM"
+	readyBtn.Text = if not parityOk then "EXCEEDS 40% PARITY CAP" elseif cd > 0 then string.format("LOCKED (%ds) — CLICK TO ABORT", cd) elseif t.myReady then "READY (CLICK TO UNREADY)" else "READY / CONFIRM"
 	readyBtn.AutoButtonColor = parityOk
 	readyBtn.Parent = modalContent
 	ctx.styleCorner(readyBtn, 6)

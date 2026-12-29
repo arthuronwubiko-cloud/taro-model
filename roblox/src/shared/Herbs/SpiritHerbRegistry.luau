@@ -36,9 +36,7 @@ ingest(BatchCU)
 ingest(BatchR)
 ingest(BatchLM)
 
-function SpiritHerbRegistry.get(herbId: string): Types.SpiritHerbDef?
-	return SpiritHerbRegistry.BY_ID[herbId]
-end
+function SpiritHerbRegistry.get(herbId: string): Types.SpiritHerbDef? return SpiritHerbRegistry.BY_ID[herbId] end
 
 SpiritHerbRegistry.GACHA_RARE_PITY = 10
 SpiritHerbRegistry.GACHA_LEG_PITY = 30
@@ -76,11 +74,7 @@ function SpiritHerbRegistry.rollGacha(): Types.SpiritHerbDef
 	return pool[math.random(1, #pool)]
 end
 
-function SpiritHerbRegistry.rollGachaWithPity(
-	pityOrRare: any,
-	legPity: number?,
-	mythPity: number?
-): (Types.SpiritHerbDef, any, any, any, any)
+function SpiritHerbRegistry.rollGachaWithPity(pityOrRare: any, legPity: number?, mythPity: number?): (Types.SpiritHerbDef, any, any, any, any)
 	local isTableForm = (typeof(pityOrRare) == "table")
 	local curRare = if isTableForm then pityOrRare.rare else pityOrRare
 	local curLeg = if isTableForm then pityOrRare.legendary else legPity
@@ -118,19 +112,15 @@ function SpiritHerbRegistry.rollGachaWithPity(
 		outRare, outLeg, outMyth = 0, nextLeg, nextMyth
 	end
 
-	if isTableForm then
-		return h, triggeredRarity, {
-			rare = outRare,
-			legendary = outLeg,
-			mythical = outMyth,
-		}
-	end
+	if isTableForm then return h, triggeredRarity, {
+		rare = outRare,
+		legendary = outLeg,
+		mythical = outMyth,
+	} end
 	return h, outRare, outLeg, outMyth, triggeredRarity ~= nil
 end
 
-function SpiritHerbRegistry.getGachaVeritCost(playerLevel: number): number
-	return 25000 + playerLevel * 150
-end
+function SpiritHerbRegistry.getGachaVeritCost(playerLevel: number): number return 25000 + playerLevel * 150 end
 
 function SpiritHerbRegistry.getM1RarityBonus(herbId: string): number
 	local h = SpiritHerbRegistry.BY_ID[herbId]
@@ -156,96 +146,91 @@ local BASE_SKILL_TEMPLATES: {
 		windup: number?,
 		guardBreak: boolean?,
 		vfxPreset: string,
+	},
+} =
+	{
+		Z = {
+			behavior = "Projectile",
+			energy = 24,
+			cd = 4.5,
+			dmgMult = 1.65,
+			range = 95,
+			radius = 10,
+			windup = 0.12,
+			guardBreak = false,
+			vfxPreset = "HerbProjectileZ",
+		},
+		X = {
+			behavior = "LinearDash",
+			energy = 34,
+			cd = 6.5,
+			dmgMult = 2.05,
+			range = 65,
+			radius = 12,
+			duration = 0.28,
+			windup = 0.10,
+			guardBreak = false,
+			vfxPreset = "HerbDashX",
+		},
+		C = {
+			behavior = "PiercingBeam",
+			energy = 48,
+			cd = 9.0,
+			dmgMult = 2.45,
+			range = 115,
+			radius = 14,
+			duration = 0.36,
+			windup = 0.20,
+			guardBreak = true,
+			vfxPreset = "HerbBeamC",
+		},
+		V = {
+			behavior = "GrabSlam",
+			energy = 60,
+			cd = 12.0,
+			dmgMult = 2.85,
+			range = 48,
+			radius = 20,
+			duration = 0.35,
+			windup = 0.18,
+			guardBreak = true,
+			vfxPreset = "HerbSlamV",
+		},
+		F = {
+			behavior = "ZoneDomain",
+			energy = 42,
+			cd = 8.5,
+			dmgMult = 1.80,
+			range = 75,
+			radius = 24,
+			duration = 4.0,
+			windup = 0.15,
+			guardBreak = false,
+			vfxPreset = "HerbZoneF",
+		},
+		G = {
+			behavior = "GiantFinisher",
+			energy = 85,
+			cd = 18.0,
+			dmgMult = 3.90,
+			range = 95,
+			radius = 34,
+			duration = 0.45,
+			windup = 0.60,
+			guardBreak = true,
+			vfxPreset = "HerbFinisherG",
+		},
 	}
-} = {
-	Z = {
-		behavior = "Projectile",
-		energy = 24,
-		cd = 4.5,
-		dmgMult = 1.65,
-		range = 95,
-		radius = 10,
-		windup = 0.12,
-		guardBreak = false,
-		vfxPreset = "HerbProjectileZ",
-	},
-	X = {
-		behavior = "LinearDash",
-		energy = 34,
-		cd = 6.5,
-		dmgMult = 2.05,
-		range = 65,
-		radius = 12,
-		duration = 0.28,
-		windup = 0.10,
-		guardBreak = false,
-		vfxPreset = "HerbDashX",
-	},
-	C = {
-		behavior = "PiercingBeam",
-		energy = 48,
-		cd = 9.0,
-		dmgMult = 2.45,
-		range = 115,
-		radius = 14,
-		duration = 0.36,
-		windup = 0.20,
-		guardBreak = true,
-		vfxPreset = "HerbBeamC",
-	},
-	V = {
-		behavior = "GrabSlam",
-		energy = 60,
-		cd = 12.0,
-		dmgMult = 2.85,
-		range = 48,
-		radius = 20,
-		duration = 0.35,
-		windup = 0.18,
-		guardBreak = true,
-		vfxPreset = "HerbSlamV",
-	},
-	F = {
-		behavior = "ZoneDomain",
-		energy = 42,
-		cd = 8.5,
-		dmgMult = 1.80,
-		range = 75,
-		radius = 24,
-		duration = 4.0,
-		windup = 0.15,
-		guardBreak = false,
-		vfxPreset = "HerbZoneF",
-	},
-	G = {
-		behavior = "GiantFinisher",
-		energy = 85,
-		cd = 18.0,
-		dmgMult = 3.90,
-		range = 95,
-		radius = 34,
-		duration = 0.45,
-		windup = 0.60,
-		guardBreak = true,
-		vfxPreset = "HerbFinisherG",
-	},
-}
 
 -- Returns a clean 10-archetype, rarity-tuned SkillSpec for (herbId, key).
 -- Common/Uncommon herbs receive 0.85x cooldown and 0.80x energy cost for early-game viability.
 function SpiritHerbRegistry.getSkillSpec(herbId: string, key: string): Types.SkillSpec?
 	local h = SpiritHerbRegistry.BY_ID[herbId]
-	if not h then
-		return nil
-	end
+	if not h then return nil end
 	local k = string.upper(key)
-	if h.skillSpecs and h.skillSpecs[k] then
-		return h.skillSpecs[k]
-	end
+	if h.skillSpecs and h.skillSpecs[k] then return h.skillSpecs[k] end
 	local tpl = BASE_SKILL_TEMPLATES[k]
-	if not tpl then
-		return nil
-	end
+	if not tpl then return nil end
 
 	local cdMult = Types.RARITY_CD_MULT[h.rarity] or 1.0
 	local enMult = Types.RARITY_ENERGY_MULT[h.rarity] or 1.0
@@ -317,9 +302,7 @@ end
 -- Anti-flee low-HP flight speed curve: effSpeed = flightSpeed * (0.65 + 0.35 * clamp(hpRatio, 0, 1))
 function SpiritHerbRegistry.getEffectiveFlightSpeed(herbId: string, hpRatio: number): number
 	local h = SpiritHerbRegistry.BY_ID[herbId]
-	if not h or h.mobility ~= "Flight" then
-		return 0
-	end
+	if not h or h.mobility ~= "Flight" then return 0 end
 	local baseSpeed = h.flightSpeed or 130
 	local floor = Types.LOW_HP_FLIGHT_FLOOR or 0.65
 	return baseSpeed * (floor + (1.0 - floor) * math.clamp(hpRatio, 0, 1))
