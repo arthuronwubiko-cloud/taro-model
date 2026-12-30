@@ -120,9 +120,10 @@ function ThermalFpsGovernor.init()
 end
 
 function ThermalFpsGovernor.destroy()
-	if renderConn then
-		pcall(function() renderConn:Disconnect() end)
+	local rc = renderConn
+	if rc then
 		renderConn = nil
+		pcall(function() rc:Disconnect() end)
 	end
 	table.clear(listeners)
 	initialized = false

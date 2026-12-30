@@ -210,7 +210,8 @@ function PathwayRankTabUI.render(ctx: any)
 	end
 
 	if DevArsenalConfig.isDeveloperPathway(p.activePathwayId) and isAuthDev then
-		local dp = DevArsenalConfig.GRAY_FOG_PATHWAY_DEF
+		local devCfg: { [string]: any } = DevArsenalConfig :: any
+		local dp = devCfg.GRAY_FOG_PATHWAY_DEF or devCfg.SKY_CROWN_PATHWAY_DEF
 		modalTitle.Text = string.upper(dp.name) .. " · RANK 0 DEV CROWN"
 		modalSub.Text = dp.passive
 		renderRankStrip(ctx, sc, 0, seaCeiling, true)
@@ -295,9 +296,10 @@ function PathwayRankTabUI.render(ctx: any)
 
 	-- 3. Flat Move & Awakening Ledger (Z, X, C, V, F + cleared Rank V (*) trials)
 	ctx.addHeader(sc, "FLAT MOVE & AWAKENING LEDGER (Z, X, C, V, F)", nil, 22)
+	local skillUnlocks: { [string]: number } = PathwayRegistry.SEA1_SKILL_UNLOCKS :: any
 	for _, slot in ipairs(LINEAR_SLOTS) do
 		local mvName, reqRank = resolveSlotMove(path, curRank, slot)
-		local masReq = PathwayRegistry.SEA1_SKILL_UNLOCKS[slot] or ((9 - reqRank) * 50)
+		local masReq = skillUnlocks[slot] or ((9 - reqRank) * 50)
 		local unlocked = (curRank <= reqRank) or (mastery >= masReq)
 		local row = Instance.new("Frame")
 		row.Name = "LinearMoveRow_" .. slot

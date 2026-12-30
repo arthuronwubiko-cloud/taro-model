@@ -73,46 +73,50 @@ function CodesAndSettingsTabUI.renderCodes(ctx: any)
 
 	ctx.addHeader(sc, "STARTER PROMO CODES (TAP TO FILL):", Color3.fromRGB(214, 186, 98), 22)
 
-	local starterCodes = {
-		"FIRSTSEA2026",
-		"RELICHUNTER",
-		"TAROTS500",
-		"VERITSBOOST",
-		"STATRESET",
-		"LINEAGEREROLL",
-		"AURA2X",
+	local playerLv = math.floor(tonumber(p and p.level) or 1)
+	local promoTiers: { { code: string, tier: number, minLevel: number, tag: string } } = {
+		{ code = "FIRSTSEA", tier = 1, minLevel = 1, tag = "T1" },
+		{ code = "STATRESET", tier = 1, minLevel = 1, tag = "T1" },
+		{ code = "RELICHUNTER", tier = 2, minLevel = 55, tag = "T2" },
+		{ code = "LINEAGEREROLL", tier = 2, minLevel = 55, tag = "T2" },
+		{ code = "FIRSTSEA2026", tier = 3, minLevel = 350, tag = "T3" },
+		{ code = "VERITBOOST", tier = 3, minLevel = 350, tag = "T3" },
+		{ code = "TAROTS500", tier = 3, minLevel = 350, tag = "T3" },
+		{ code = "AURA2X", tier = 3, minLevel = 350, tag = "T3" },
 	}
 	local pillGridFrame = Instance.new("Frame")
-	local pRows = math.ceil(#starterCodes / 2)
-	pillGridFrame.Size = UDim2.new(1, -8, 0, pRows * 44 + (pRows - 1) * 6)
+	local pRows = math.ceil(#promoTiers / 2)
+	pillGridFrame.Size = UDim2.new(1, -8, 0, pRows * 46 + (pRows - 1) * 6)
 	pillGridFrame.BackgroundTransparency = 1
 	pillGridFrame.Parent = sc
 
 	local pGrid = Instance.new("UIGridLayout")
-	pGrid.CellSize = UDim2.new(0.5, -4, 0, 44)
+	pGrid.CellSize = UDim2.new(0.5, -4, 0, 46)
 	pGrid.CellPadding = UDim2.fromOffset(6, 6)
 	pGrid.FillDirection = Enum.FillDirection.Horizontal
 	pGrid.FillDirectionMaxCells = 2
 	pGrid.SortOrder = Enum.SortOrder.LayoutOrder
 	pGrid.Parent = pillGridFrame
 
-	for idx, codeStr in ipairs(starterCodes) do
+	for idx, entry in ipairs(promoTiers) do
+		local codeStr = entry.code
 		local isUsed = redeemedMap[codeStr] == true
+		local isLocked = (not isUsed) and (playerLv < entry.minLevel)
 		local pill = Instance.new("TextButton")
 		pill.Name = "PromoPill_" .. codeStr
 		pill.LayoutOrder = idx
-		pill.Size = UDim2.new(0.5, -4, 0, 44)
+		pill.Size = UDim2.new(0.5, -4, 0, 46)
 		pill.TextSize = 11
 		pill.TextWrapped = true
 		pill.TextStrokeTransparency = 1
-		pill.Text = if isUsed then (codeStr .. " [REDEEMED]") else codeStr
+		pill.Text = if isUsed then string.format("[%s] %s [REDEEMED]", entry.tag, codeStr) elseif isLocked then string.format("%s\n[UNLOCKS AT LV %d]", codeStr, entry.minLevel) else string.format("[%s] %s", entry.tag, codeStr)
 		pill.Parent = pillGridFrame
 		ctx.styleCorner(pill, 6)
-		ctx.styleStroke(pill, if isUsed then Color3.fromRGB(64, 70, 82) else Color3.fromRGB(96, 152, 198), 1.1)
-		ctx.tag(pill, if isUsed then "TarosCard" else "TarosButton")
-		if isUsed then ctx.tag(pill, "TarosCaption") end
+		ctx.styleStroke(pill, if isUsed then Color3.fromRGB(64, 70, 82) elseif isLocked then Color3.fromRGB(98, 92, 68) else Color3.fromRGB(96, 152, 198), 1.1)
+		ctx.tag(pill, if isUsed or isLocked then "TarosCard" else "TarosButton")
+		if isUsed or isLocked then ctx.tag(pill, "TarosCaption") end
 		pill.MouseButton1Click:Connect(function()
-			if not isUsed then box.Text = codeStr end
+			if not isUsed and not isLocked then box.Text = codeStr end
 		end)
 	end
 end

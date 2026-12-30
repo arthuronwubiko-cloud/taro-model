@@ -230,7 +230,13 @@ function MarketShopTabUI.renderHerbTraderOrGacha(ctx: any, sc: ScrollingFrame, n
 		or (state and typeof(state.fruitStock) == "table" and #state.fruitStock > 0 and state.fruitStock)
 	if rawStock then
 		for _, item in ipairs(rawStock) do
-			local hid = if typeof(item) == "string" then item else (item.id or item.herbId or item.fruitId)
+			local hid: string? = nil
+			if typeof(item) == "string" then
+				hid = item
+			elseif typeof(item) == "table" then
+				local entry = item :: { [string]: any }
+				hid = entry.id or entry.herbId or entry.fruitId
+			end
 			local hd = if typeof(hid) == "string" then SpiritHerbRegistry.get(hid) else nil
 			if hd then table.insert(stockList, hd) end
 		end

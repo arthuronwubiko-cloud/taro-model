@@ -21,12 +21,16 @@ local IslandPoissonPlanner = require(Shared:WaitForChild("IslandPoissonPlanner")
 local PbrPalette = require(Shared:WaitForChild("PbrPalette"))
 local SeaWeatherConfig = require(Shared:WaitForChild("SeaWeatherConfig"))
 
-local ThermalFpsGovernor: any = nil
+type ThermalFpsGovernorApi = {
+	getTier: (() -> string)?,
+	onTierChanged: ((() -> ()) -> ())?,
+}
+local ThermalFpsGovernor: ThermalFpsGovernorApi? = nil
 do
 	local govMod = script.Parent and script.Parent:FindFirstChild("ThermalFpsGovernor")
 	if govMod then
 		local ok, mod = pcall(require, govMod)
-		if ok then ThermalFpsGovernor = mod end
+		if ok and type(mod) == "table" then ThermalFpsGovernor = mod :: ThermalFpsGovernorApi end
 	end
 end
 
@@ -73,8 +77,10 @@ local citizenFolder: Folder? = nil
 
 local function computeEffectiveRadius(): number
 	local tierMult = 1.0
-	if ThermalFpsGovernor and type(ThermalFpsGovernor.getTier) == "function" then
-		local tier = ThermalFpsGovernor.getTier()
+	local gov = ThermalFpsGovernor
+	local getTierFn = if gov then gov.getTier else nil
+	if getTierFn then
+		local tier = getTierFn()
 		tierMult = if tier == "Low" then 0.45 elseif tier == "Balanced" then 0.72 else 1.0
 	end
 	local memMult = if memoryPressureLevel >= 2 then 0.55 elseif memoryPressureLevel == 1 then 0.78 else 1.0
@@ -395,17 +401,20 @@ local function stepPreRender(dt: number)
 end
 
 local function cleanupAll()
-	if renderConn then
-		pcall(function() renderConn:Disconnect() end)
+	local rc = renderConn
+	if rc then
 		renderConn = nil
+		pcall(function() rc:Disconnect() end)
 	end
-	if foamRemovedConn then
-		pcall(function() foamRemovedConn:Disconnect() end)
+	local fc = foamRemovedConn
+	if fc then
 		foamRemovedConn = nil
+		pcall(function() fc:Disconnect() end)
 	end
-	if memConn then
-		pcall(function() memConn:Disconnect() end)
+	local mc = memConn
+	if mc then
 		memConn = nil
+		pcall(function() mc:Disconnect() end)
 	end
 	local ids: { string } = {}
 	for id in pairs(activeIslands) do
@@ -416,13 +425,17 @@ local function cleanupAll()
 	end
 end
 
-if ThermalFpsGovernor and type(ThermalFpsGovernor.onTierChanged) == "function" then pcall(function()
-	ThermalFpsGovernor.onTierChanged(function() activeRadius = computeEffectiveRadius() end)
-end) end
+do
+	local gov = ThermalFpsGovernor
+	local onTierFn = if gov then gov.onTierChanged else nil
+	if onTierFn then pcall(function()
+		onTierFn(function() activeRadius = computeEffectiveRadius() end)
+	end) end
+end
 pcall(function()
-	local sig = (Stats :: any).ClientMemoryPressureChanged
-	if sig and type(sig.Connect) == "function" then
-		memConn = sig:Connect(function(level: any)
+	local sigObj: unknown = (Stats :: any).ClientMemoryPressureChanged
+	if typeof(sigObj) == "RBXScriptSignal" then
+		memConn = sigObj:Connect(function(level: unknown)
 			local s = tostring(level)
 			memoryPressureLevel = if string.find(s, "Critical", 1, true) then 2 elseif string.find(s, "Low", 1, true) or string.find(s, "Moderate", 1, true) then 1 else 0
 			activeRadius = computeEffectiveRadius()

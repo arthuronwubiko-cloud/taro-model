@@ -119,8 +119,9 @@ end
 
 local function getPlayerSession(player: Player): (any?, any?)
 	local pds = getService("PlayerDataService")
-	if not pds or type(pds.getSession) ~= "function" then return nil, nil end
-	local session = pds.getSession(player)
+	local getSessionFn = if type(pds) == "table" then (pds :: { getSession: ((Player) -> any)? }).getSession else nil
+	if type(getSessionFn) ~= "function" then return nil, nil end
+	local session = getSessionFn(player)
 	if not session or type(session.profile) ~= "table" then return pds, nil end
 	return pds, session
 end
@@ -414,7 +415,21 @@ function NavalCargoAndScrollService.buyCargoCrate(player: Player, crateIdRaw: an
 		}
 		activeCargoByUser[userId] = state
 
-		notifyPlayer(pds, player, string.format("Cargo Loaded: %s (%d V|). Sail 2+ islands to deliver for 2.2x-3.0x payout!", crateDef.displayName, crateDef.buyPriceVerits), TOAST_GOLD)
+		local heatDelta = if crateDef.riskRating == "Extreme" then 42 elseif crateDef.riskRating == "High" then 28 elseif crateDef.riskRating == "Medium" then 18 else 8
+		local seaDanger = getService("SeaDangerService")
+		local addHeatFn = if type(seaDanger) == "table" then (seaDanger :: { addContrabandHeat: ((Player, number, string?) -> number)? }).addContrabandHeat else nil
+		local nextHeat = 0
+		if type(addHeatFn) == "function" then
+			local okHeat, h = pcall(addHeatFn, player, heatDelta, "cargo_" .. crateId)
+			if okHeat and type(h) == "number" then nextHeat = h end
+		else
+			profile.contrabandHeat = math.clamp((tonumber(profile.contrabandHeat) or 0) + heatDelta, 0, 100)
+			nextHeat = profile.contrabandHeat
+			player:SetAttribute("ContrabandHeat", nextHeat)
+		end
+
+		local heatNote = if nextHeat >= 35 then " [Inquisitors Alerted!]" else ""
+		notifyPlayer(pds, player, string.format("Cargo Loaded: %s (%d V|). Sail 2+ islands to deliver for 2.2x-3.0x payout!%s", crateDef.displayName, crateDef.buyPriceVerits, heatNote), TOAST_GOLD)
 		syncPlayer(pds, player)
 
 		return true,
@@ -426,6 +441,7 @@ function NavalCargoAndScrollService.buyCargoCrate(player: Player, crateIdRaw: an
 				hp = state.hp,
 				maxHp = state.maxHp,
 				hasPhysicalCrate = crateModel ~= nil,
+				contrabandHeat = nextHeat,
 			}
 	end)
 
@@ -514,6 +530,15 @@ function NavalCargoAndScrollService.deliverCargo(player: Player, destIslandIdRaw
 
 		logEconomy(player, "Source", "Verits", payoutVerits, profile.verits, "Gameplay", "cargo_deliver_" .. state.crateId)
 		logEconomy(player, "Source", "Tarots", bonusTarots, profile.tarots, "Gameplay", "cargo_deliver_" .. state.crateId)
+
+		local seaDanger = getService("SeaDangerService")
+		local addHeatFn = if type(seaDanger) == "table" then (seaDanger :: { addContrabandHeat: ((Player, number, string?) -> number)? }).addContrabandHeat else nil
+		if type(addHeatFn) == "function" then
+			pcall(addHeatFn, player, -18, "cargo_delivered")
+		else
+			profile.contrabandHeat = math.clamp((tonumber(profile.contrabandHeat) or 0) - 18, 0, 100)
+			player:SetAttribute("ContrabandHeat", profile.contrabandHeat)
+		end
 
 		notifyPlayer(pds, player, string.format("Cargo Delivered (%d hops, %.2fx)! +%d V| · +%d Tarots (Runs: %d)", hops, mult, payoutVerits, bonusTarots, profile.cargoRunsCompleted), TOAST_VERDIGRIS)
 		syncPlayer(pds, player)
@@ -802,7 +827,9 @@ function NavalCargoAndScrollService.unlockOrEquipShipMod(player: Player, slotRaw
 		local targetBoat = boatModelOverride or findPlayerBoat(player)
 		local boatSvc = getService("BoatService")
 
-		if clearing or not modId or not modDef then
+		local activeModId = modId
+		local activeModDef = modDef
+		if clearing or not activeModId or not activeModDef then
 			profile.shipMods[slot] = nil
 			session.dirty = true
 			if targetBoat and boatSvc and type(boatSvc.applyShipMod) == "function" then pcall(boatSvc.applyShipMod, targetBoat, slot, nil) end
@@ -811,36 +838,36 @@ function NavalCargoAndScrollService.unlockOrEquipShipMod(player: Player, slotRaw
 		end
 
 		local newlyUnlocked = false
-		if not NavalCargoAndScrollService.hasUnlockedSchematic(profile, modId) then
-			if profile.verits < modDef.costVerits then return false, "INSUFFICIENT_VERITS" end
-			if profile.tarots < modDef.costTarots then return false, "INSUFFICIENT_TAROTS" end
-			profile.verits -= modDef.costVerits
-			profile.tarots -= modDef.costTarots
-			addSpecial(pds, player, profile, getSchematicKey(modId), 1)
+		if not NavalCargoAndScrollService.hasUnlockedSchematic(profile, activeModId) then
+			if profile.verits < activeModDef.costVerits then return false, "INSUFFICIENT_VERITS" end
+			if profile.tarots < activeModDef.costTarots then return false, "INSUFFICIENT_TAROTS" end
+			profile.verits -= activeModDef.costVerits
+			profile.tarots -= activeModDef.costTarots
+			addSpecial(pds, player, profile, getSchematicKey(activeModId), 1)
 			newlyUnlocked = true
-			logEconomy(player, "Sink", "Verits", modDef.costVerits, profile.verits, "Gameplay", "ship_mod_" .. modId)
-			logEconomy(player, "Sink", "Tarots", modDef.costTarots, profile.tarots, "Gameplay", "ship_mod_" .. modId)
+			logEconomy(player, "Sink", "Verits", activeModDef.costVerits, profile.verits, "Gameplay", "ship_mod_" .. activeModId)
+			logEconomy(player, "Sink", "Tarots", activeModDef.costTarots, profile.tarots, "Gameplay", "ship_mod_" .. activeModId)
 		end
 
-		profile.shipMods[slot] = modId
+		profile.shipMods[slot] = activeModId
 		session.dirty = true
 
 		local appliedToBoat = false
 		if targetBoat and boatSvc and type(boatSvc.applyShipMod) == "function" then
-			local okApply, resApply = pcall(boatSvc.applyShipMod, targetBoat, slot, modId)
+			local okApply, resApply = pcall(boatSvc.applyShipMod, targetBoat, slot, activeModId)
 			appliedToBoat = okApply and resApply == true
 		end
 
 		local verb = if newlyUnlocked then "Unlocked & Equipped" else "Equipped"
-		notifyPlayer(pds, player, string.format("%s %s (%s slot)", verb, modDef.displayName, slot), TOAST_VERDIGRIS)
+		notifyPlayer(pds, player, string.format("%s %s (%s slot)", verb, activeModDef.displayName, slot), TOAST_VERDIGRIS)
 		syncPlayer(pds, player)
 
 		return true, {
 			slot = slot,
-			modId = modId,
+			modId = activeModId,
 			newlyUnlocked = newlyUnlocked,
 			appliedToBoat = appliedToBoat,
-			statDelta = modDef.statDelta,
+			statDelta = activeModDef.statDelta,
 		}
 	end)
 
@@ -881,8 +908,9 @@ function NavalCargoAndScrollService.init(deps: ServiceDeps?)
 
 	-- Register Floating Wreckage Buoy callback with SeaDangerService
 	local seaDanger = getService("SeaDangerService")
-	if seaDanger and type(seaDanger.registerWreckageCollectCallback) == "function" then
-		seaDanger.registerWreckageCollectCallback(function(player: Player, buoyModel: Model, weatherCellId: string, pos: Vector3): boolean?
+	local regCb = if type(seaDanger) == "table" then (seaDanger :: { registerWreckageCollectCallback: (((Player, Model, string, Vector3) -> boolean?) -> ())? }).registerWreckageCollectCallback else nil
+	if type(regCb) == "function" then
+		regCb(function(player: Player, buoyModel: Model, weatherCellId: string, pos: Vector3): boolean?
 			local attrId = if buoyModel then buoyModel:GetAttribute("BuoyId") else nil
 			local buoyId = if type(attrId) == "string" and attrId ~= "" then attrId else string.format("%s_%d_%d", if buoyModel then buoyModel.Name else "buoy", math.floor(pos.X), math.floor(pos.Z))
 			local ok = NavalCargoAndScrollService.collectWreckageBuoy(player, buoyId, weatherCellId)

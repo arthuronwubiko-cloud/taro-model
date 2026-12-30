@@ -16,9 +16,21 @@ export type MeshData = {
 	normals: { Vector3 },
 	faceNormalIndices: { { number } }?,
 	uvs: { Vector2 },
+	faceUvIndices: { { number } }?,
 	trimRegion: TrimRegion,
 	sourceVersion: "v1_surface_nets" | "v2_qem" | "v3_sharp_qem",
 	fallbackSize: Vector3,
+}
+
+export type MeshIntegrityReport = {
+	ccwValid: boolean,
+	uvValid: boolean,
+	outwardAlignmentRatio: number,
+	signedVolume: number,
+	minUvArea: number,
+	vMin: number,
+	vMax: number,
+	degenerateUvTris: number,
 }
 
 export type SdfFn = (x: number, y: number, z: number) -> number
@@ -42,13 +54,11 @@ local TRIM_RECTS: { [TrimRegion]: UvRect } = {
 }
 SdfDetailPrimitives.TRIM_RECTS = TRIM_RECTS
 
-@native
 function SdfDetailPrimitives.sdfSphere(x: number, y: number, z: number, cx: number, cy: number, cz: number, r: number): number
 	local dx, dy, dz = x - cx, y - cy, z - cz
 	return math.sqrt(dx * dx + dy * dy + dz * dz) - r
 end
 
-@native
 function SdfDetailPrimitives.sdfEllipsoid(x: number, y: number, z: number, rx: number, ry: number, rz: number): number
 	local nx, ny, nz = x / rx, y / ry, z / rz
 	local k0 = math.sqrt(nx * nx + ny * ny + nz * nz)
@@ -57,14 +67,12 @@ function SdfDetailPrimitives.sdfEllipsoid(x: number, y: number, z: number, rx: n
 	return k0 * (k0 - 1.0) / math.max(math.sqrt(nx2 * nx2 + ny2 * ny2 + nz2 * nz2), 1e-6)
 end
 
-@native
 function SdfDetailPrimitives.sdfBox(x: number, y: number, z: number, hx: number, hy: number, hz: number, bevel: number): number
 	local qx, qy, qz = math.abs(x) - (hx - bevel), math.abs(y) - (hy - bevel), math.abs(z) - (hz - bevel)
 	local ox, oy, oz = if qx > 0 then qx else 0, if qy > 0 then qy else 0, if qz > 0 then qz else 0
 	return math.sqrt(ox * ox + oy * oy + oz * oz) + math.min(math.max(qx, math.max(qy, qz)), 0) - bevel
 end
 
-@native
 function SdfDetailPrimitives.sdfCapsule(x: number, y: number, z: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number): number
 	local pax, pay, paz = x - ax, y - ay, z - az
 	local bax, bay, baz = bx - ax, by - ay, bz - az
@@ -74,23 +82,19 @@ function SdfDetailPrimitives.sdfCapsule(x: number, y: number, z: number, ax: num
 	return math.sqrt(dx * dx + dy * dy + dz * dz) - r
 end
 
-@native
 function SdfDetailPrimitives.sdfTorus(x: number, y: number, z: number, majorR: number, minorR: number): number
 	local qx = math.sqrt(x * x + z * z) - majorR
 	return math.sqrt(qx * qx + y * y) - minorR
 end
 
-@native
 function SdfDetailPrimitives.smin(d1: number, d2: number, k: number): number
 	if k <= 1e-6 then return if d1 < d2 then d1 else d2 end
 	local h = math.clamp(0.5 + 0.5 * (d2 - d1) / k, 0, 1)
 	return d2 + (d1 - d2) * h - k * h * (1 - h)
 end
 
-@native
 function SdfDetailPrimitives.smax(d1: number, d2: number, k: number): number return -SdfDetailPrimitives.smin(-d1, -d2, k) end
 
-@native
 local function estimateSdfNormal(sdf: SdfFn, x: number, y: number, z: number, eps: number): Vector3
 	local gx = sdf(x + eps, y, z) - sdf(x - eps, y, z)
 	local gy = sdf(x, y + eps, z) - sdf(x, y - eps, z)
@@ -206,7 +210,7 @@ function SdfDetailPrimitives.extractSurfaceNets(name: string, sdf: SdfFn, bounds
 		for iy = 1, res - 2 do
 			for ix = 0, res - 2 do
 				local d0, d1 = field[gridIdx(ix, iy, iz, res)], field[gridIdx(ix + 1, iy, iz, res)]
-				if (d0 < 0) ~= (d1 < 0) then emitQuad(cellToVert[gridIdx(ix, iy - 1, iz - 1, res)], cellToVert[gridIdx(ix, iy, iz - 1, res)], cellToVert[gridIdx(ix, iy, iz, res)], cellToVert[gridIdx(ix, iy - 1, iz, res)], d0 < 0) end
+				if (d0 < 0) ~= (d1 < 0) then emitQuad(cellToVert[gridIdx(ix, iy - 1, iz - 1, res)], cellToVert[gridIdx(ix, iy, iz - 1, res)], cellToVert[gridIdx(ix, iy, iz, res)], cellToVert[gridIdx(ix, iy - 1, iz, res)], d0 >= 0) end
 			end
 		end
 	end
@@ -214,7 +218,7 @@ function SdfDetailPrimitives.extractSurfaceNets(name: string, sdf: SdfFn, bounds
 		for iy = 0, res - 2 do
 			for ix = 1, res - 2 do
 				local d0, d1 = field[gridIdx(ix, iy, iz, res)], field[gridIdx(ix, iy + 1, iz, res)]
-				if (d0 < 0) ~= (d1 < 0) then emitQuad(cellToVert[gridIdx(ix - 1, iy, iz - 1, res)], cellToVert[gridIdx(ix - 1, iy, iz, res)], cellToVert[gridIdx(ix, iy, iz, res)], cellToVert[gridIdx(ix, iy, iz - 1, res)], d0 < 0) end
+				if (d0 < 0) ~= (d1 < 0) then emitQuad(cellToVert[gridIdx(ix - 1, iy, iz - 1, res)], cellToVert[gridIdx(ix - 1, iy, iz, res)], cellToVert[gridIdx(ix, iy, iz, res)], cellToVert[gridIdx(ix, iy, iz - 1, res)], d0 >= 0) end
 			end
 		end
 	end
@@ -222,7 +226,7 @@ function SdfDetailPrimitives.extractSurfaceNets(name: string, sdf: SdfFn, bounds
 		for iy = 1, res - 2 do
 			for ix = 1, res - 2 do
 				local d0, d1 = field[gridIdx(ix, iy, iz, res)], field[gridIdx(ix, iy, iz + 1, res)]
-				if (d0 < 0) ~= (d1 < 0) then emitQuad(cellToVert[gridIdx(ix - 1, iy - 1, iz, res)], cellToVert[gridIdx(ix, iy - 1, iz, res)], cellToVert[gridIdx(ix, iy, iz, res)], cellToVert[gridIdx(ix - 1, iy, iz, res)], d0 < 0) end
+				if (d0 < 0) ~= (d1 < 0) then emitQuad(cellToVert[gridIdx(ix - 1, iy - 1, iz, res)], cellToVert[gridIdx(ix, iy - 1, iz, res)], cellToVert[gridIdx(ix, iy, iz, res)], cellToVert[gridIdx(ix - 1, iy, iz, res)], d0 >= 0) end
 			end
 		end
 	end
@@ -234,12 +238,50 @@ function SdfDetailPrimitives.extractSurfaceNets(name: string, sdf: SdfFn, bounds
 		normals = norms,
 		faceNormalIndices = nil,
 		uvs = {},
+		faceUvIndices = nil,
 		trimRegion = trimRegion,
 		sourceVersion = "v1_surface_nets",
 		fallbackSize = boundsMax - boundsMin,
 	}
+	SdfDetailPrimitives.ensureCcwOutwardWinding(mesh)
 	SdfDetailPrimitives.projectTrimSheetUvs(mesh, trimRegion)
 	return mesh
+end
+
+-- Verifies & repairs triangle winding so every face normal points outward (CCW).
+function SdfDetailPrimitives.ensureCcwOutwardWinding(mesh: MeshData): number
+	local verts = mesh.vertices
+	local vCount = #verts
+	if vCount == 0 or #mesh.faces == 0 then return 0 end
+
+	local hasVertNormals = #mesh.normals == vCount
+	local cx, cy, cz = 0, 0, 0
+	for i = 1, vCount do
+		local v = verts[i]
+		cx += v.X
+		cy += v.Y
+		cz += v.Z
+	end
+	local centroid = Vector3.new(cx / vCount, cy / vCount, cz / vCount)
+
+	local flipped = 0
+	for _, f in ipairs(mesh.faces) do
+		local a, b, c = verts[f[1]], verts[f[2]], verts[f[3]]
+		local geoN = (b - a):Cross(c - a)
+		if geoN.Magnitude > 1e-8 then
+			local refDir: Vector3
+			if hasVertNormals then
+				refDir = mesh.normals[f[1]] + mesh.normals[f[2]] + mesh.normals[f[3]]
+			else
+				refDir = (a + b + c) / 3 - centroid
+			end
+			if refDir.Magnitude > 1e-8 and geoN:Dot(refDir) < 0 then
+				f[2], f[3] = f[3], f[2]
+				flipped += 1
+			end
+		end
+	end
+	return flipped
 end
 
 local function makeQuadric(): { number } return { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } end
@@ -257,7 +299,6 @@ local function addPlaneQuadric(q: { number }, a: number, b: number, c: number, d
 	q[10] += d * d * w
 end
 
-@native
 local function evalQuadric(q: { number }, v: Vector3): number
 	local x, y, z = v.X, v.Y, v.Z
 	return q[1] * x * x + 2 * q[2] * x * y + 2 * q[3] * x * z + 2 * q[4] * x + q[5] * y * y + 2 * q[6] * y * z + 2 * q[7] * y + q[8] * z * z + 2 * q[9] * z + q[10]
@@ -275,7 +316,7 @@ function SdfDetailPrimitives.simplifyQem(mesh: MeshData, targetTris: number?, sh
 	local cap = math.clamp(math.floor(targetTris or SdfDetailPrimitives.MAX_QEM_TRIS), 4, SdfDetailPrimitives.MAX_QEM_TRIS)
 	local sWeight = sharpWeight or 1.35
 	local verts: { Vector3 } = table.clone(mesh.vertices)
-	local faces: { { number } } = table.create(#mesh.faces)
+	local faces: { { number } } = {}
 	for i = 1, #mesh.faces do
 		local f = mesh.faces[i]
 		faces[i] = { f[1], f[2], f[3] }
@@ -289,15 +330,18 @@ function SdfDetailPrimitives.simplifyQem(mesh: MeshData, targetTris: number?, sh
 			normals = table.clone(mesh.normals),
 			faceNormalIndices = mesh.faceNormalIndices,
 			uvs = table.clone(mesh.uvs),
+			faceUvIndices = mesh.faceUvIndices,
 			trimRegion = mesh.trimRegion,
 			sourceVersion = "v3_sharp_qem",
 			fallbackSize = mesh.fallbackSize,
 		}
+		SdfDetailPrimitives.ensureCcwOutwardWinding(out)
 		if out.faceNormalIndices == nil then SdfDetailPrimitives.computeSplitCreaseNormals(out, SdfDetailPrimitives.DEFAULT_CREASE_ANGLE_DEG) end
+		if out.faceUvIndices == nil then SdfDetailPrimitives.projectTrimSheetUvs(out, out.trimRegion) end
 		return out
 	end
 
-	local quadrics: { { number } } = table.create(#verts)
+	local quadrics: { { number } } = {}
 	for i = 1, #verts do
 		quadrics[i] = makeQuadric()
 	end
@@ -396,10 +440,12 @@ function SdfDetailPrimitives.simplifyQem(mesh: MeshData, targetTris: number?, sh
 		normals = {},
 		faceNormalIndices = nil,
 		uvs = {},
+		faceUvIndices = nil,
 		trimRegion = mesh.trimRegion,
 		sourceVersion = "v3_sharp_qem",
 		fallbackSize = mesh.fallbackSize,
 	}
+	SdfDetailPrimitives.ensureCcwOutwardWinding(out)
 	SdfDetailPrimitives.computeSplitCreaseNormals(out, SdfDetailPrimitives.DEFAULT_CREASE_ANGLE_DEG)
 	SdfDetailPrimitives.projectTrimSheetUvs(out, mesh.trimRegion)
 	return out
@@ -408,7 +454,7 @@ end
 function SdfDetailPrimitives.computeSplitCreaseNormals(mesh: MeshData, creaseAngleDeg: number?): MeshData
 	local cosThresh = math.cos(math.rad(creaseAngleDeg or SdfDetailPrimitives.DEFAULT_CREASE_ANGLE_DEG))
 	local fCount = #mesh.faces
-	local faceNormals: { Vector3 } = table.create(fCount)
+	local faceNormals: { Vector3 } = {}
 	local vertToFaces: { [number]: { number } } = {}
 	for fi = 1, fCount do
 		local f = mesh.faces[fi]
@@ -426,7 +472,7 @@ function SdfDetailPrimitives.computeSplitCreaseNormals(mesh: MeshData, creaseAng
 		end
 	end
 	local outNormals: { Vector3 } = {}
-	local outFaceNormalIdx: { { number } } = table.create(fCount)
+	local outFaceNormalIdx: { { number } } = {}
 	for fi = 1, fCount do
 		local f, fn = mesh.faces[fi], faceNormals[fi]
 		local triNormIdx = table.create(3, 1)
@@ -454,6 +500,7 @@ function SdfDetailPrimitives.computeSplitCreaseNormals(mesh: MeshData, creaseAng
 	return mesh
 end
 
+-- Non-degenerate per-face triplanar UV projection spanning V = 0..1 for Roblox auto-tangents.
 function SdfDetailPrimitives.projectTrimSheetUvs(mesh: MeshData, region: TrimRegion?): MeshData
 	local reg: TrimRegion = region or mesh.trimRegion
 	local rect = TRIM_RECTS[reg] or TRIM_RECTS.stone
@@ -467,15 +514,120 @@ function SdfDetailPrimitives.projectTrimSheetUvs(mesh: MeshData, region: TrimReg
 	local spanX = math.max(maxV.X - minV.X, 1e-3)
 	local spanY = math.max(maxV.Y - minV.Y, 1e-3)
 	local spanZ = math.max(maxV.Z - minV.Z, 1e-3)
-	local du, dv = rect.u1 - rect.u0, rect.v1 - rect.v0
-	local uvs: { Vector2 } = table.create(#mesh.vertices)
-	for i, v in ipairs(mesh.vertices) do
-		local u = ((v.X - minV.X) / spanX + (v.Z - minV.Z) / spanZ) * 0.5
-		local vv = (v.Y - minV.Y) / spanY
-		uvs[i] = Vector2.new(rect.u0 + math.clamp(u, 0, 1) * du, rect.v0 + math.clamp(vv, 0, 1) * dv)
+	local du = rect.u1 - rect.u0
+
+	local uvs: { Vector2 } = {}
+	local faceUvIdx: { { number } } = {}
+	for fi, tri in ipairs(mesh.faces) do
+		local a, b, c = mesh.vertices[tri[1]], mesh.vertices[tri[2]], mesh.vertices[tri[3]]
+		local fn = (b - a):Cross(c - a)
+		local ax, ay, az = math.abs(fn.X), math.abs(fn.Y), math.abs(fn.Z)
+		local function projectVert(v: Vector3): Vector2
+			local rawU: number = 0
+			local rawV: number = 0
+			if ay >= ax and ay >= az then
+				rawU = (v.X - minV.X) / spanX
+				rawV = (v.Z - minV.Z) / spanZ
+			elseif ax >= az then
+				rawU = (v.Z - minV.Z) / spanZ
+				rawV = (v.Y - minV.Y) / spanY
+			else
+				rawU = (v.X - minV.X) / spanX
+				rawV = (v.Y - minV.Y) / spanY
+			end
+			return Vector2.new(rect.u0 + math.clamp(rawU, 0, 1) * du, math.clamp(rawV, 0, 1))
+		end
+
+		local uvA, uvB, uvC = projectVert(a), projectVert(b), projectVert(c)
+		local area2 = math.abs((uvB.X - uvA.X) * (uvC.Y - uvA.Y) - (uvC.X - uvA.X) * (uvB.Y - uvA.Y))
+		if area2 < 1e-5 then
+			-- Guaranteed non-degenerate fallback UV triangle spanning V = 0..1 for auto-tangents
+			uvA = Vector2.new(rect.u0, 0)
+			uvB = Vector2.new(rect.u1, 0)
+			uvC = Vector2.new(rect.u0 + du * 0.5, 1)
+		end
+		local baseIdx = #uvs
+		uvs[baseIdx + 1] = uvA
+		uvs[baseIdx + 2] = uvB
+		uvs[baseIdx + 3] = uvC
+		faceUvIdx[fi] = { baseIdx + 1, baseIdx + 2, baseIdx + 3 }
 	end
+
+	-- Fallback per-vertex UVs if mesh has vertices without faces
+	if #uvs == 0 then
+		for i, v in ipairs(mesh.vertices) do
+			local u = ((v.X - minV.X) / spanX + (v.Z - minV.Z) / spanZ) * 0.5
+			local vv = (v.Y - minV.Y) / spanY
+			uvs[i] = Vector2.new(rect.u0 + math.clamp(u, 0, 1) * du, math.clamp(vv, 0, 1))
+		end
+	end
+
 	mesh.uvs = uvs
+	mesh.faceUvIndices = if #faceUvIdx > 0 then faceUvIdx else nil
 	return mesh
+end
+
+-- Verifies CCW outward winding and non-degenerate UVs (V = 0..1 for auto-tangents).
+function SdfDetailPrimitives.verifyMeshWindingAndUvs(mesh: MeshData): MeshIntegrityReport
+	local verts = mesh.vertices
+	local vCount = #verts
+	local fCount = #mesh.faces
+	local cx, cy, cz = 0, 0, 0
+	for i = 1, vCount do
+		local v = verts[i]
+		cx += v.X
+		cy += v.Y
+		cz += v.Z
+	end
+	local centroid = if vCount > 0 then Vector3.new(cx / vCount, cy / vCount, cz / vCount) else Vector3.zero
+
+	local signedVol6 = 0
+	local outwardCount = 0
+	local degenerateUvTris = 0
+	local minUvArea = math.huge
+	local vMin, vMax = math.huge, -math.huge
+
+	for fi, f in ipairs(mesh.faces) do
+		local a, b, c = verts[f[1]], verts[f[2]], verts[f[3]]
+		local geoN = (b - a):Cross(c - a)
+		signedVol6 += a:Dot(b:Cross(c))
+		local outRef = (a + b + c) / 3 - centroid
+		if geoN:Dot(outRef) >= 0 then
+			outwardCount += 1
+		end
+
+		local uvIdx = if mesh.faceUvIndices and mesh.faceUvIndices[fi] then mesh.faceUvIndices[fi] else f
+		local uvA, uvB, uvC = mesh.uvs[uvIdx[1]], mesh.uvs[uvIdx[2]], mesh.uvs[uvIdx[3]]
+		if uvA and uvB and uvC then
+			local area = 0.5 * math.abs((uvB.X - uvA.X) * (uvC.Y - uvA.Y) - (uvC.X - uvA.X) * (uvB.Y - uvA.Y))
+			if area < minUvArea then minUvArea = area end
+			if area < 1e-6 then
+				degenerateUvTris += 1
+			end
+			vMin = math.min(vMin, uvA.Y, uvB.Y, uvC.Y)
+			vMax = math.max(vMax, uvA.Y, uvB.Y, uvC.Y)
+		else
+			degenerateUvTris += 1
+		end
+	end
+
+	local ratio = if fCount > 0 then outwardCount / fCount else 0
+	local signedVol = signedVol6 / 6
+	if minUvArea == math.huge then minUvArea = 0 end
+	if vMin == math.huge then
+		vMin, vMax = 0, 0
+	end
+
+	return {
+		ccwValid = fCount > 0 and (signedVol > 0 or ratio >= 0.85),
+		uvValid = fCount > 0 and degenerateUvTris == 0 and vMin >= 0 and vMax <= 1.0001 and (vMax - vMin) > 0.01,
+		outwardAlignmentRatio = ratio,
+		signedVolume = signedVol,
+		minUvArea = minUvArea,
+		vMin = vMin,
+		vMax = vMax,
+		degenerateUvTris = degenerateUvTris,
+	}
 end
 
 function SdfDetailPrimitives.writeToEditableMesh(em: any, mesh: MeshData): boolean
@@ -513,7 +665,10 @@ function SdfDetailPrimitives.writeToEditableMesh(em: any, mesh: MeshData): boole
 					local fni = mesh.faceNormalIndices[fi]
 					if fni then pcall(function() em:SetFaceNormals(fid, { nIds[fni[1]], nIds[fni[2]], nIds[fni[3]] }) end) end
 				end
-				if type(em.SetFaceUVs) == "function" and #uvIds > 0 then pcall(function() em:SetFaceUVs(fid, { uvIds[tri[1]], uvIds[tri[2]], uvIds[tri[3]] }) end) end
+				if type(em.SetFaceUVs) == "function" and #uvIds > 0 then
+					local fui = if mesh.faceUvIndices and mesh.faceUvIndices[fi] then mesh.faceUvIndices[fi] else tri
+					pcall(function() em:SetFaceUVs(fid, { uvIds[fui[1]], uvIds[fui[2]], uvIds[fui[3]] }) end)
+				end
 			end
 		end
 	end)
@@ -551,10 +706,12 @@ local function makeBoxMesh(name: string, sx: number, sy: number, sz: number, reg
 		normals = {},
 		faceNormalIndices = nil,
 		uvs = {},
+		faceUvIndices = nil,
 		trimRegion = region,
 		sourceVersion = "v3_sharp_qem",
 		fallbackSize = Vector3.new(sx, sy, sz),
 	}
+	SdfDetailPrimitives.ensureCcwOutwardWinding(mesh)
 	SdfDetailPrimitives.computeSplitCreaseNormals(mesh, 38)
 	SdfDetailPrimitives.projectTrimSheetUvs(mesh, region)
 	return mesh
@@ -632,23 +789,26 @@ function SdfDetailPrimitives.buildSeaMapPavilionCrest(name: string): MeshData
 			Vector3.new(0.60, 0, 0),
 			Vector3.new(-0.60, 0, 0),
 		},
+		-- Strictly CCW outward octahedral winding
 		faces = {
-			{ 1, 3, 5 },
-			{ 1, 5, 4 },
-			{ 1, 4, 6 },
-			{ 1, 6, 3 },
-			{ 2, 5, 3 },
-			{ 2, 4, 5 },
-			{ 2, 6, 4 },
-			{ 2, 3, 6 },
+			{ 1, 5, 3 },
+			{ 1, 4, 5 },
+			{ 1, 6, 4 },
+			{ 1, 3, 6 },
+			{ 2, 3, 5 },
+			{ 2, 5, 4 },
+			{ 2, 4, 6 },
+			{ 2, 6, 3 },
 		},
 		normals = {},
 		faceNormalIndices = nil,
 		uvs = {},
+		faceUvIndices = nil,
 		trimRegion = "brass",
 		sourceVersion = "v3_sharp_qem",
 		fallbackSize = Vector3.new(1.2, 2.7, 1.2),
 	}
+	SdfDetailPrimitives.ensureCcwOutwardWinding(mesh)
 	SdfDetailPrimitives.computeSplitCreaseNormals(mesh, 25)
 	SdfDetailPrimitives.projectTrimSheetUvs(mesh, "brass")
 	return mesh

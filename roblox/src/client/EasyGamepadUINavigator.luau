@@ -272,13 +272,15 @@ function EasyGamepadUINavigator.init(opts: {
 end
 
 function EasyGamepadUINavigator.destroy()
-	if inputChangedConn then
-		pcall(function() inputChangedConn:Disconnect() end)
+	local ic = inputChangedConn
+	if ic then
 		inputChangedConn = nil
+		pcall(function() ic:Disconnect() end)
 	end
-	if renderConn then
-		pcall(function() renderConn:Disconnect() end)
+	local rc = renderConn
+	if rc then
 		renderConn = nil
+		pcall(function() rc:Disconnect() end)
 	end
 	EasyGamepadUINavigator.onModalClosed()
 	initialized = false

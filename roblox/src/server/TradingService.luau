@@ -389,8 +389,8 @@ local function executeAtomicSwap(trade: TradeSession)
 	})
 
 	-- Atomic synchronous swap under per-player lock with compensating rollback on DataStore failure
-	local bagA = sesA.profile.herbStorageBag or {}
-	local bagB = sesB.profile.herbStorageBag or {}
+	local bagA: { [string]: any } = sesA.profile.herbStorageBag or {}
+	local bagB: { [string]: any } = sesB.profile.herbStorageBag or {}
 	sesA.profile.herbStorageBag = bagA
 	sesB.profile.herbStorageBag = bagB
 
@@ -401,11 +401,19 @@ local function executeAtomicSwap(trade: TradeSession)
 
 	for _, hid in ipairs(trade.offerA) do
 		local c = bagA[hid] or 0
-		bagA[hid] = if c > 1 then c - 1 else nil
+		if c > 1 then
+			bagA[hid] = c - 1
+		else
+			bagA[hid] = nil
+		end
 	end
 	for _, hid in ipairs(trade.offerB) do
 		local c = bagB[hid] or 0
-		bagB[hid] = if c > 1 then c - 1 else nil
+		if c > 1 then
+			bagB[hid] = c - 1
+		else
+			bagB[hid] = nil
+		end
 	end
 	for _, hid in ipairs(trade.offerB) do
 		bagA[hid] = (bagA[hid] or 0) + 1

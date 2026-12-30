@@ -247,7 +247,10 @@ end
 
 local function destroyRunEnemies(run: ActiveCitadelRun)
 	for _, entry in pairs(run.aliveEnemies) do
-		if typeof(entry) == "table" and entry.model and typeof(entry.model) == "Instance" then pcall(function() entry.model:Destroy() end) end
+		if typeof(entry) == "table" then
+			local m = entry.model
+			if typeof(m) == "Instance" then pcall(function() m:Destroy() end) end
+		end
 	end
 	table.clear(run.aliveEnemies)
 	run.aliveCount = 0
@@ -259,8 +262,9 @@ local function spawnWave(run: ActiveCitadelRun, def: TrialCitadelConfig.CitadelD
 	local positions = TrialCitadelConfig.generateRadialSpawnPositions(def.center, wave.enemyCount, wave.spawnRingRadius, (run.waveIndex - 1) * 0.45)
 	run.aliveEnemies = {}
 	run.aliveCount = 0
+	local spawnFn = deps.spawnEnemyFn
 	for i, pos in ipairs(positions) do
-		local spawned = if deps.spawnEnemyFn then deps.spawnEnemyFn(def, wave, pos, i) else spawnDefaultHumanoidEnemy(def, wave, pos, i)
+		local spawned = if spawnFn then spawnFn(def, wave, pos, i) else spawnDefaultHumanoidEnemy(def, wave, pos, i)
 		local enemyId = if typeof(spawned) == "table" and type(spawned.id) == "string" then spawned.id else string.format("citadel_%s_w%d_%d", def.id, run.waveIndex, i)
 		run.aliveEnemies[enemyId] = spawned or { id = enemyId, isHumanoid = true, position = pos }
 		run.aliveCount += 1
@@ -467,7 +471,7 @@ end
 
 function TrialCitadelService.init(customDeps: ServiceDeps?)
 	if customDeps then
-		for k, v in pairs(customDeps) do
+		for k, v in pairs(customDeps :: { [string]: any }) do
 			(deps :: any)[k] = v
 		end
 	end

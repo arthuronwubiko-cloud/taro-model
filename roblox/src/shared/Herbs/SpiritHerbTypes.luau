@@ -79,7 +79,7 @@ SpiritHerbTypes.M1_RARITY_BONUS = {
 	Rare = 0.60,
 	Legendary = 0.75,
 	Mythical = 0.90,
-}
+} :: { [string]: number }
 
 -- Early-game viability tuning: Common/Uncommon herbs cast faster and cheaper
 SpiritHerbTypes.RARITY_CD_MULT = {
@@ -88,7 +88,7 @@ SpiritHerbTypes.RARITY_CD_MULT = {
 	Rare = 0.92,
 	Legendary = 0.96,
 	Mythical = 1.00,
-}
+} :: { [string]: number }
 
 SpiritHerbTypes.RARITY_ENERGY_MULT = {
 	Common = 0.80,
@@ -96,7 +96,7 @@ SpiritHerbTypes.RARITY_ENERGY_MULT = {
 	Rare = 0.90,
 	Legendary = 0.95,
 	Mythical = 1.00,
-}
+} :: { [string]: number }
 
 SpiritHerbTypes.LOW_HP_FLIGHT_FLOOR = 0.65
 
@@ -104,7 +104,7 @@ SpiritHerbTypes.MASTERY_UNLOCKS = {
 	Standard = { Z = 10, X = 25, C = 50, V = 70, F = 80, G = 110 },
 	Heavy = { Z = 10, X = 30, C = 55, V = 75, F = 85, G = 115 },
 	Apex = { Z = 10, X = 35, C = 60, V = 80, F = 90, G = 120 },
-}
+} :: { [string]: { [string]: number } }
 
 -- Helper to construct a complete HerbMoveSet cleanly with named M1, Z-G, and Second-Sea Awakened Preview
 function SpiritHerbTypes.makeMoves(baseName: string, m1: string, z: string, x: string, c: string, v: string, f: string, g: string, tarotCost: number): HerbMoveSet

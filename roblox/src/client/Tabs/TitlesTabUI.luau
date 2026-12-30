@@ -168,7 +168,8 @@ function TitlesTabUI.render(ctx: any)
 		end)
 	end
 
-	local queryLower = string.lower(string.gsub(titleSearchQuery, "^%s*(.-)%s*$", "%1"))
+	local trimmedQuery = string.gsub(titleSearchQuery, "^%s*(.-)%s*$", "%1")
+	local queryLower = string.lower(trimmedQuery)
 	local filteredTitles: { any } = {}
 	for _, def in ipairs(TitleRegistry.LIST) do
 		local isUnlocked = p.unlockedTitles and p.unlockedTitles[def.id] == true

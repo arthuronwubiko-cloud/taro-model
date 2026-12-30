@@ -130,9 +130,9 @@ local function checkGuildTitles(player: Player, profile: any)
 	for _, entry in ipairs(QuestGiverAtlas.ALL) do
 		local qMap = completed[entry.IslandId]
 		local hasAny = false
-		if qMap then
-			for _, cnt in pairs(qMap) do
-				if cnt > 0 then
+		if type(qMap) == "table" then
+			for _, cnt in pairs(qMap :: { [string]: any }) do
+				if (tonumber(cnt) or 0) > 0 then
 					hasAny = true
 					break
 				end
@@ -261,11 +261,15 @@ function QuestService.completeActiveQuest(player: Player)
 	-- Roll Reagent Reward Pouches
 	local reagentNotes: { string } = {}
 	if typeof(quest.ReagentRewards) == "table" then
-		for _, spec in ipairs(quest.ReagentRewards) do
-			if math.random() <= spec.DropChance then
-				local cnt = math.random(spec.MinCount, spec.MaxCount)
-				PlayerDataService.addReagent(player, spec.ReagentId, cnt)
-				table.insert(reagentNotes, string.format("+%dx %s", cnt, spec.ReagentId))
+		local rewardList: { any } = quest.ReagentRewards
+		for _, spec in ipairs(rewardList) do
+			if math.random() <= (tonumber(spec.DropChance) or 0) then
+				local cnt = math.random(tonumber(spec.MinCount) or 1, tonumber(spec.MaxCount) or 1)
+				local rId = tostring(spec.ReagentId or "")
+				if rId ~= "" then
+					PlayerDataService.addReagent(player, rId, cnt)
+					table.insert(reagentNotes, string.format("+%dx %s", cnt, rId))
+				end
 			end
 		end
 	end
@@ -277,8 +281,9 @@ function QuestService.completeActiveQuest(player: Player)
 	qMap[quest.QuestId] = prevCount + 1
 	if prevCount == 0 then
 		local allDone = true
-		for _, qt in ipairs(entry.Quests) do
-			if (qMap[qt.QuestId] or 0) <= 0 then
+		local entryQuests: { any } = entry.Quests
+		for _, qt in ipairs(entryQuests) do
+			if (qMap[tostring(qt.QuestId or "")] or 0) <= 0 then
 				allDone = false
 				break
 			end
@@ -292,6 +297,18 @@ function QuestService.completeActiveQuest(player: Player)
 	end
 
 	if entry.IslandId == "Sea1_01" then TitleService.unlock(player, profile :: any, "t001") end
+	if quest.QuestId == "Sea1_01_Q1" then
+		local pAny: any = profile
+		pAny.ftueStepsDone = if type(pAny.ftueStepsDone) == "table" then pAny.ftueStepsDone else {}
+		if pAny.ftueStepsDone.manifest_recovered ~= true then
+			pAny.ftueStepsDone.manifest_recovered = true
+			if (profile.onboardingFunnelStep or 1) < 3 then
+				profile.onboardingFunnelStep = 3
+				TelemetryService.logFunnelStep(player, "FirstSeaOnboarding", 3, "RecoveredSealedManifest")
+			end
+			PlayerDataService.notify(player, "SEALED TAROT MANIFEST RECOVERED! Pin #2 Seagull Lighthouse on the Sea Map Board.", Color3.fromRGB(214, 174, 82))
+		end
+	end
 	if quest.QuestId == "Sea1_01_Q5" and (profile.onboardingFunnelStep or 1) < 4 then
 		profile.onboardingFunnelStep = 4
 		TelemetryService.logFunnelStep(player, "FirstSeaOnboarding", 4, "DefeatedInspectorGray")
@@ -434,6 +451,154 @@ function QuestService.onPhenomenonDespawn(phenomenonIndex: number)
 	end
 end
 
+local function extractProfileTable(playerOrProfile: any): any?
+	if typeof(playerOrProfile) ~= "table" and typeof(playerOrProfile) ~= "Instance" then return nil end
+	local okSess, sess = pcall(function() return PlayerDataService.getSession(playerOrProfile) end)
+	if okSess and sess and typeof(sess.profile) == "table" then return sess.profile end
+	if typeof(playerOrProfile) == "table" then
+		if typeof((playerOrProfile :: any).profile) == "table" then return (playerOrProfile :: any).profile end
+		return playerOrProfile
+	end
+	return nil
+end
+
+function QuestService.getIslandSecretBits(playerOrProfile: any, islandId: string): number
+	if type(islandId) ~= "string" or islandId == "" then return 0 end
+	local profile = extractProfileTable(playerOrProfile)
+	if not profile or typeof(profile.IslandSecretsMask) ~= "table" then return 0 end
+	local raw = tonumber(profile.IslandSecretsMask[islandId]) or 0
+	return bit32.band(math.floor(raw), 7)
+end
+
+function QuestService.hasIslandSecretBit(playerOrProfile: any, islandId: string, bitIndex: number): boolean
+	if type(bitIndex) ~= "number" or bitIndex < 0 or bitIndex > 2 or bitIndex ~= math.floor(bitIndex) then return false end
+	local mask = QuestService.getIslandSecretBits(playerOrProfile, islandId)
+	return bit32.band(mask, bit32.lshift(1, bitIndex)) ~= 0
+end
+
+function QuestService.claimIslandSecretBit(player: Player, islandId: string, bitIndex: number, expectedPuzzleId: string?): (boolean, string, number)
+	if type(islandId) ~= "string" or islandId == "" then return false, "INVALID_ISLAND", 0 end
+	if type(bitIndex) ~= "number" or bitIndex < 0 or bitIndex > 2 or bitIndex ~= math.floor(bitIndex) then return false, "INVALID_BIT_INDEX", 0 end
+	local desc = QuestGiverAtlas.getIslandSecretDescriptor(islandId, bitIndex)
+	if not desc then return false, "UNKNOWN_SECRET", 0 end
+	if expectedPuzzleId ~= nil and expectedPuzzleId ~= desc.puzzleId then return false, "PUZZLE_ID_MISMATCH", 0 end
+
+	local session = PlayerDataService.getSession(player)
+	if not session or session.loadFailed then return false, "SESSION_UNAVAILABLE", 0 end
+
+	local lockOk, statusOrErr, newMask = RemoteSanitizer.withPlayerTxLock(player.UserId, "ClaimIslandSecret", function(): (string, number)
+		local pAny: any = session.profile
+		pAny.IslandSecretsMask = if typeof(pAny.IslandSecretsMask) == "table" then pAny.IslandSecretsMask else {}
+		local cur = bit32.band(math.floor(tonumber(pAny.IslandSecretsMask[islandId]) or 0), 7)
+		local bitVal = bit32.lshift(1, bitIndex)
+		if bit32.band(cur, bitVal) ~= 0 then return "ALREADY_CLAIMED", cur end
+
+		local updated = bit32.band(bit32.bor(cur, bitVal), 7)
+		pAny.IslandSecretsMask[islandId] = updated
+		local vGain = tonumber(desc.rewardVerits) or 0
+		local tGain = tonumber(desc.rewardTarots) or 0
+		if vGain > 0 then
+			session.profile.verits += vGain
+			TelemetryService.logEconomy(player, "Source", "Verits", vGain, session.profile.verits, "Gameplay", "island_secret_" .. desc.puzzleId)
+		end
+		if tGain > 0 then
+			session.profile.tarots += tGain
+			TelemetryService.logEconomy(player, "Source", "Tarots", tGain, session.profile.tarots, "Gameplay", "island_secret_" .. desc.puzzleId)
+		end
+		session.dirty = true
+		PlayerDataService.notify(player, string.format("ISLAND SEAL UNLOCKED: %s! +%d V|%s", desc.title, vGain, if tGain > 0 then string.format(" · +%d Tarots", tGain) else ""), Color3.fromRGB(214, 186, 88))
+		PlayerDataService.syncClient(player)
+		return "CLAIMED", updated
+	end)
+
+	if not lockOk then return false, tostring(statusOrErr), QuestService.getIslandSecretBits(player, islandId) end
+	return true, tostring(statusOrErr), tonumber(newMask) or 0
+end
+
+function QuestService.getNpcSecretRumour(islandId: string, bitIndex: number?): string?
+	local snap = getActivePhenomenonSnapshot()
+	local isNight = if snap then snap.isNight == true else false
+	local isFullMoon = if snap then snap.isFullMoon == true else false
+	local phenomId = if snap and type(snap.activePhenomenonId) == "string" then snap.activePhenomenonId else nil
+	local idx = if type(bitIndex) == "number" and bitIndex >= 0 and bitIndex <= 2 then math.floor(bitIndex) else 0
+	return QuestGiverAtlas.getIslandSecretHintForPhase(islandId, idx, isNight, isFullMoon, phenomId)
+end
+
+function QuestService.getFtueStepState(player: Player): { [string]: boolean }
+	local session = PlayerDataService.getSession(player)
+	if not session or not session.profile then return { parry_or_uptilt = false, manifest_recovered = false, lighthouse_pinned = false, manifest_delivered = false } end
+	local pAny: any = session.profile
+	local ftue = if typeof(pAny.ftueStepsDone) == "table" then pAny.ftueStepsDone else {}
+	return {
+		parry_or_uptilt = ftue.parry_or_uptilt == true,
+		manifest_recovered = ftue.manifest_recovered == true,
+		lighthouse_pinned = ftue.lighthouse_pinned == true,
+		manifest_delivered = ftue.manifest_delivered == true,
+	}
+end
+
+function QuestService.recordFtueAction(player: Player, stepKind: string): (boolean, string)
+	local session = PlayerDataService.getSession(player)
+	if not session or session.loadFailed then return false, "SESSION_UNAVAILABLE" end
+	local lockOk, okRes, statusMsg = RemoteSanitizer.withPlayerTxLock(player.UserId, "FtueMicroStep", function(): (boolean, string)
+		local pAny: any = session.profile
+		pAny.ftueStepsDone = if typeof(pAny.ftueStepsDone) == "table" then pAny.ftueStepsDone else {}
+		local ftue = pAny.ftueStepsDone
+
+		if stepKind == "parry_or_uptilt" then
+			if ftue.parry_or_uptilt == true then return true, "ALREADY_DONE" end
+			ftue.parry_or_uptilt = true
+			session.profile.verits += 150
+			TelemetryService.logEconomy(player, "Source", "Verits", 150, session.profile.verits, "Gameplay", "ftue_parry_or_uptilt_drill")
+			if (session.profile.onboardingFunnelStep or 1) < 2 then
+				session.profile.onboardingFunnelStep = 2
+				TelemetryService.logFunnelStep(player, "FirstSeaOnboarding", 2, "CompletedParryOrUptiltDrill")
+			end
+			session.dirty = true
+			PlayerDataService.notify(player, "DRILL COMPLETE! +150 V| — Lash your Harbor Grapple (100 V|) at the dock!", Color3.fromRGB(118, 206, 142))
+			PlayerDataService.syncClient(player)
+			return true, "DRILL_COMPLETE"
+		elseif stepKind == "manifest_recovered" then
+			if ftue.manifest_recovered == true then return true, "ALREADY_DONE" end
+			ftue.manifest_recovered = true
+			if (session.profile.onboardingFunnelStep or 1) < 3 then
+				session.profile.onboardingFunnelStep = 3
+				TelemetryService.logFunnelStep(player, "FirstSeaOnboarding", 3, "RecoveredSealedManifest")
+			end
+			session.dirty = true
+			PlayerDataService.notify(player, "SEALED TAROT MANIFEST RECOVERED! Pin #2 Seagull Lighthouse on the Sea Map Board.", Color3.fromRGB(214, 174, 82))
+			PlayerDataService.syncClient(player)
+			return true, "MANIFEST_RECOVERED"
+		elseif stepKind == "lighthouse_pinned" then
+			if ftue.lighthouse_pinned == true then return true, "ALREADY_DONE" end
+			ftue.lighthouse_pinned = true
+			session.dirty = true
+			Remotes.getEvent("OnboardingSync"):FireClient(player, {
+				kind = "LighthousePinHint",
+				islandIndex = 2,
+				text = "Bearing set to #2 Seagull Lighthouse — deliver the Sealed Tarot Manifest to the Order Mentor (5,000 V| initiation).",
+			})
+			PlayerDataService.syncClient(player)
+			return true, "LIGHTHOUSE_PINNED"
+		elseif stepKind == "manifest_delivered" then
+			if ftue.manifest_recovered ~= true then return false, "MANIFEST_NOT_RECOVERED" end
+			if ftue.manifest_delivered == true then return true, "ALREADY_DONE" end
+			ftue.manifest_delivered = true
+			if (session.profile.onboardingFunnelStep or 1) < 5 then
+				session.profile.onboardingFunnelStep = 5
+				TelemetryService.logFunnelStep(player, "FirstSeaOnboarding", 5, "DeliveredManifestToLighthouse")
+			end
+			session.dirty = true
+			PlayerDataService.notify(player, "MANIFEST DELIVERED! #2 Seagull Lighthouse Sanctum unlocked (5,000 V| initiation).", Color3.fromRGB(214, 186, 88))
+			PlayerDataService.syncClient(player)
+			return true, "MANIFEST_DELIVERED"
+		end
+		return false, "UNKNOWN_FTUE_STEP"
+	end)
+	if not lockOk then return false, tostring(okRes) end
+	return okRes == true, tostring(statusMsg or "")
+end
+
 function QuestService.handleAction(player: Player, payload: any, isNearIslandQuestNpcFn: (Player, Islands.IslandDef) -> boolean, isNearPhenomenonFn: ((Player, string) -> boolean)?)
 	if not RemoteSanitizer.checkRateLimit("QuestAction", player.UserId, 5, 1.5) then return end
 	if not RemoteSanitizer.assertSafeTable(payload, 2, 12) then return end
@@ -456,6 +621,21 @@ function QuestService.handleAction(player: Player, payload: any, isNearIslandQue
 		end
 		lastCompleted[player] = nil
 		QuestService.acceptQuestById(player, rec.questId, false)
+	elseif action == "FtueStep" then
+		local stepKind = RemoteSanitizer.cleanString(payload.stepKind, 32)
+		if stepKind then QuestService.recordFtueAction(player, stepKind) end
+	elseif action == "ClaimIslandSecret" then
+		local islId = RemoteSanitizer.cleanString(payload.islandId, 32)
+		local bitIdx = RemoteSanitizer.intRange(payload.bitIndex, 0, 2)
+		local puzId = if payload.puzzleId ~= nil then RemoteSanitizer.cleanString(payload.puzzleId, 48) else nil
+		if islId and bitIdx ~= nil then QuestService.claimIslandSecretBit(player, islId, bitIdx, puzId) end
+	elseif action == "GetSecretHint" then
+		local islId = RemoteSanitizer.cleanString(payload.islandId, 32)
+		local bitIdx = RemoteSanitizer.intRange(payload.bitIndex, 0, 2)
+		if islId then
+			local hint = QuestService.getNpcSecretRumour(islId, bitIdx)
+			if hint then PlayerDataService.notify(player, "RUMOUR: " .. hint, Color3.fromRGB(204, 186, 128)) end
+		end
 	elseif action == "Accept" then
 		local qid = RemoteSanitizer.cleanString(payload.questId, 48)
 		if qid then

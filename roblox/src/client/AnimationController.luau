@@ -46,12 +46,13 @@ local AnimationController = {}
 
 local initialized = false
 local animRegistry: any = nil
+local animGraphBuilder: any = nil
+local combatGraphDescriptor: any = nil
 local poseSolver: any = nil
 local poseRegistryLoaded = false
 local clipProvider: any = nil
 local registeredClipIds: { [string]: string } = {}
 local charStates: { [Model]: CharTrackState } = {}
-local animatorTrackCache: { [Animator]: { [string]: AnimationTrack } } = {}
 local activeMode: ActiveMode = "Motor6DFallback"
 
 local poseStepConn: RBXScriptConnection? = nil
@@ -84,26 +85,75 @@ local IMPULSE_STEP_NAME = "TarosAnimCameraImpulse"
 local SPRING_STIFFNESS = 190
 local SPRING_DAMPING = 18
 
+local function safeRequireChild(mod: Instance?): any?
+	if not mod then return nil end
+	local ok, res = pcall(require :: any, mod)
+	if ok then return res end
+	return nil
+end
+
 local function resolveRegistry(): any
 	if animRegistry ~= nil then return animRegistry end
 	pcall(function()
 		local shared = ReplicatedStorage:FindFirstChild("Shared")
 		local mod = shared and shared:FindFirstChild("AnimationRegistry")
-		if mod then animRegistry = require(mod) end
+		animRegistry = safeRequireChild(mod)
 	end)
 	return animRegistry
+end
+
+local function resolveAnimGraphBuilder(): any
+	if animGraphBuilder ~= nil then return animGraphBuilder end
+	pcall(function()
+		local shared = ReplicatedStorage:FindFirstChild("Shared")
+		local animFolder = shared and shared:FindFirstChild("Animation")
+		local mod = animFolder and animFolder:FindFirstChild("CombatAnimGraphBuilder")
+		animGraphBuilder = safeRequireChild(mod)
+	end)
+	return animGraphBuilder
+end
+
+local function ensureCombatGraph(): any
+	if combatGraphDescriptor ~= nil then return combatGraphDescriptor end
+	local builder = resolveAnimGraphBuilder()
+	if builder and type(builder.buildCombatGraph) == "function" then
+		local ok, desc = pcall(builder.buildCombatGraph)
+		if ok and desc then combatGraphDescriptor = desc end
+	end
+	return combatGraphDescriptor
+end
+
+local function resolveTrackPriority(clipId: string, clipDef: any, opts: PlayOptions?): Enum.AnimationPriority | string
+	if opts and opts.priority ~= nil then
+		if typeof(opts.priority) == "EnumItem" or type(opts.priority) == "string" then return opts.priority :: any end
+	end
+	if clipDef and clipDef.priority ~= nil then
+		if typeof(clipDef.priority) == "EnumItem" or type(clipDef.priority) == "string" then return clipDef.priority :: any end
+	end
+	local graph = ensureCombatGraph()
+	if graph and type(graph.priorityBuckets) == "table" then
+		for tier, list in pairs(graph.priorityBuckets :: { [string]: { string } }) do
+			if type(list) == "table" then
+				for _, cid in ipairs(list) do
+					if cid == clipId then return tostring(tier) end
+				end
+			end
+		end
+	end
+	return "Action2"
 end
 
 local function resolvePoseSolver(): any
 	if poseSolver == nil then pcall(function()
 		local shared = ReplicatedStorage:FindFirstChild("Shared")
 		local mod = shared and shared:FindFirstChild("HeadlessPoseSolver")
-		if mod then poseSolver = require(mod) end
+		poseSolver = safeRequireChild(mod)
 	end) end
 	if poseSolver and not poseRegistryLoaded then
 		local reg = resolveRegistry()
-		if reg and type(poseSolver.loadRegistry) == "function" then
-			local loaded = poseSolver.loadRegistry(reg)
+		local loadRegFn: ((any) -> number)? = if reg and type(poseSolver.loadRegistry) == "function" then poseSolver.loadRegistry else nil
+		if loadRegFn then
+			local loaded = loadRegFn(reg)
 			if loaded > 0 then poseRegistryLoaded = true end
 		end
 	end
@@ -134,7 +184,8 @@ local function getOrCreateState(character: Model): CharTrackState
 	local state = charStates[character]
 	if not state then
 		local solver = resolvePoseSolver()
-		local rig = if solver and type(solver.createRig) == "function" then solver.createRig() else nil
+		local createRigFn: (() -> any)? = if solver and type(solver.createRig) == "function" then solver.createRig else nil
+		local rig = if createRigFn then createRigFn() else nil
 		state = {
 			tracks = {},
 			markerConns = {},
@@ -233,7 +284,8 @@ local function stepAllPoseRigs(dt: number)
 			end
 			applySolvedPoseToMotors(character, state)
 			if stepped == 0 and not inHitStop then
-				local liveTracks = if type(solver.getActiveTrackCount) == "function" then solver.getActiveTrackCount(state.poseRig) else 0
+				local liveCountFn: ((any) -> number)? = if type(solver.getActiveTrackCount) == "function" then solver.getActiveTrackCount else nil
+				local liveTracks = if liveCountFn then liveCountFn(state.poseRig) else 0
 				if liveTracks == 0 then
 					table.clear(state.activePoseClips)
 					resetMotorsToIdentity(state)
@@ -268,8 +320,9 @@ local function resolveLayerAssetId(clipId: string, allowKeyframeSequence: boolea
 		local cached = registeredClipIds[clipId]
 		if cached and cached ~= "" then return cached, "ProceduralClip" end
 		local cp = resolveClipProvider()
-		if cp and type(reg.buildKeyframeSequence) == "function" then
-			local seq = reg.buildKeyframeSequence(clipId)
+		local buildSeqFn: ((string) -> any)? = if cp and type(reg.buildKeyframeSequence) == "function" then reg.buildKeyframeSequence else nil
+		if cp and buildSeqFn then
+			local seq = buildSeqFn(clipId)
 			if seq then
 				local regOk, contentId = pcall(function()
 					local cpAny: any = cp
@@ -368,11 +421,14 @@ function AnimationController.init()
 	if initialized then return end
 	initialized = true
 	resolveRegistry()
+	ensureCombatGraph()
 	resolvePoseSolver()
 	resolveClipProvider()
 	ensurePoseStepperBound()
 	ensureImpulseBound()
 end
+
+function AnimationController.getCombatGraph(): any? return combatGraphDescriptor end
 
 function AnimationController.getActiveMode(): ActiveMode return activeMode end
 
@@ -396,7 +452,8 @@ function AnimationController.step(dt: number) stepAllPoseRigs(dt) end
 function AnimationController.play(character: Model, clipId: string, opts: PlayOptions?): boolean
 	if not character or typeof(clipId) ~= "string" or clipId == "" then return false end
 	local reg = resolveRegistry()
-	local clipDef = if reg and type(reg.getClip) == "function" then reg.getClip(clipId) else nil
+	local getClipFn: ((string) -> any)? = if reg and type(reg.getClip) == "function" then reg.getClip else nil
+	local clipDef = if getClipFn then getClipFn(clipId) else nil
 	if not clipDef then return false end
 
 	-- Layer 1: Artist override IDs (or opt-in KeyframeSequence registration)
@@ -406,20 +463,22 @@ function AnimationController.play(character: Model, clipId: string, opts: PlayOp
 		local animator = ensureAnimator(character)
 		if animator then
 			local ok, track = pcall(function()
-				local cachedForAnim = animatorTrackCache[animator]
-				if not cachedForAnim then
-					cachedForAnim = {}
-					animatorTrackCache[animator] = cachedForAnim
+				local builder = resolveAnimGraphBuilder()
+				local loaderFn = function(animInst: Instance, animId: string): unknown
+					local animObj = Instance.new("Animation")
+					animObj.Name = "TarosAnim_" .. clipId
+					animObj.AnimationId = animId
+					local loaded = (animInst :: Animator):LoadAnimation(animObj)
+					animObj:Destroy()
+					return loaded
 				end
-				local existing = cachedForAnim[clipId]
-				if existing then return existing end
-				local animObj = Instance.new("Animation")
-				animObj.Name = "TarosAnim_" .. clipId
-				animObj.AnimationId = assetId
-				local loaded = animator:LoadAnimation(animObj)
-				animObj:Destroy()
-				cachedForAnim[clipId] = loaded
-				return loaded
+				if builder and type(builder.getOrLoadTrack) == "function" then
+					local prio = resolveTrackPriority(clipId, clipDef, opts)
+					local getOrLoad: (Instance, string, Enum.AnimationPriority | string, (Instance, string) -> unknown) -> unknown = builder.getOrLoadTrack
+					local got = getOrLoad(animator, assetId, prio, loaderFn)
+					return got :: AnimationTrack
+				end
+				return loaderFn(animator, assetId) :: AnimationTrack
 			end)
 			if ok and track then
 				local state = getOrCreateState(character)
@@ -562,13 +621,12 @@ function AnimationController.getCachedTrackCount(character: Model): number
 	local hum = character and character:FindFirstChildOfClass("Humanoid")
 	local anim = hum and hum:FindFirstChildOfClass("Animator")
 	if not anim then return 0 end
-	local cached = animatorTrackCache[anim]
-	if not cached then return 0 end
-	local n = 0
-	for _ in pairs(cached) do
-		n += 1
+	local builder = resolveAnimGraphBuilder()
+	if builder and type(builder.getAnimatorCacheStats) == "function" then
+		local ok, stats = pcall(builder.getAnimatorCacheStats, anim)
+		if ok and stats and type(stats.count) == "number" then return stats.count end
 	end
-	return n
+	return 0
 end
 
 function AnimationController.clearCharacter(character: Model)
@@ -578,7 +636,10 @@ function AnimationController.clearCharacter(character: Model)
 	activeVibrations[character] = nil
 	local hum = character:FindFirstChildOfClass("Humanoid")
 	local anim = hum and hum:FindFirstChildOfClass("Animator")
-	if anim then animatorTrackCache[anim] = nil end
+	if anim then
+		local builder = resolveAnimGraphBuilder()
+		if builder and type(builder.clearAnimatorCache) == "function" then pcall(builder.clearAnimatorCache, anim) end
+	end
 	AnimationController.stop(character, nil)
 	charStates[character] = nil
 end
@@ -587,8 +648,12 @@ function AnimationController.destroy()
 	for char in pairs(charStates) do
 		AnimationController.clearCharacter(char)
 	end
-	if poseStepConn then
-		pcall(function() poseStepConn:Disconnect() end)
+	local builder = animGraphBuilder
+	if builder and type(builder.clearAnimatorCache) == "function" then pcall(builder.clearAnimatorCache, nil) end
+	combatGraphDescriptor = nil
+	local psc = poseStepConn
+	if psc then
+		pcall(function() psc:Disconnect() end)
 		poseStepConn = nil
 	end
 	if impulseBound then
@@ -653,7 +718,8 @@ function AnimationController.verifyBeastClipBindings(): BeastClipBindingResult
 				kfCount = #kfs
 				fallbackOk = true
 				local prevTime = -0.001
-				for _, kf in ipairs(kfs) do
+				for _, rawKf in ipairs(kfs) do
+					local kf = rawKf :: { [string]: any }
 					local t = tonumber(kf.time)
 					if t == nil or t < prevTime or t > dur + 0.001 then
 						fallbackOk = false
@@ -662,7 +728,8 @@ function AnimationController.verifyBeastClipBindings(): BeastClipBindingResult
 					end
 					prevTime = t
 					if type(kf.poses) == "table" then
-						for _, poseSpec in ipairs(kf.poses) do
+						for _, rawPose in ipairs(kf.poses) do
+							local poseSpec = rawPose :: { [string]: any }
 							if type(poseSpec.jointName) ~= "string" or poseSpec.jointName == "" then
 								fallbackOk = false
 								reason = "invalid pose jointName"
@@ -680,7 +747,8 @@ function AnimationController.verifyBeastClipBindings(): BeastClipBindingResult
 					end
 					if not fallbackOk then break end
 					if type(kf.markers) == "table" then
-						for _, mSpec in ipairs(kf.markers) do
+						for _, rawMarker in ipairs(kf.markers) do
+							local mSpec = rawMarker :: { [string]: any }
 							if type(mSpec.name) ~= "string" or not ALLOWED_MARKERS[mSpec.name] then
 								fallbackOk = false
 								reason = "invalid marker name: " .. tostring(mSpec.name)

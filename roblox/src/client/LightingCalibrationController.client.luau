@@ -16,6 +16,13 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local QuickBvhZone = require(Shared:WaitForChild("QuickBvhZone"))
+local LightingFolder = script.Parent:FindFirstChild("Lighting")
+local lutMod = if LightingFolder then LightingFolder:FindFirstChild("RuntimeFilmicLut") else nil
+local bindRuntimeLut: ((ColorCorrectionEffect) -> boolean)? = nil
+if lutMod then
+	local okLut, mod = pcall(require :: any, lutMod)
+	if okLut and type(mod) == "table" and type(mod.bindToColorCorrection) == "function" then bindRuntimeLut = mod.bindToColorCorrection :: (ColorCorrectionEffect) -> boolean end
+end
 
 export type LightingPresetName = "day" | "dusk" | "night" | "storm" | "cave"
 
@@ -325,42 +332,48 @@ local function deduplicatePostEffects(): (BloomEffect, ColorCorrectionEffect, At
 		atmo.Parent = Lighting
 	end
 
-	-- v750 ColorLutContent hook (silently ignored on older engines/mocks)
-	pcall(function()
-		local lutAttr = Workspace:GetAttribute("TarosColorLutUri")
-		if typeof(lutAttr) == "string" and lutAttr ~= "" then
-			local ccAny: any = cc
-			local contentLib: any = Content
-			if type(contentLib) == "table" and type(contentLib.fromUri) == "function" then
-				ccAny.ColorLutContent = contentLib.fromUri(lutAttr)
-			else
-				ccAny.ColorLutContent = lutAttr
+	-- v750 ColorLutContent hook via RuntimeFilmicLut (silently ignored on older engines/mocks)
+	local lutFn = bindRuntimeLut
+	if lutFn then
+		pcall(function() lutFn(cc) end)
+	else
+		pcall(function()
+			local lutAttr = Workspace:GetAttribute("TarosColorLutUri")
+			if typeof(lutAttr) == "string" and lutAttr ~= "" then
+				local ccObj = cc :: any
+				local contentLib = Content :: any
+				local fromUri: ((string) -> any)? = if type(contentLib) == "table" and type(contentLib.fromUri) == "function" then contentLib.fromUri else nil
+				if fromUri then
+					ccObj.ColorLutContent = fromUri(lutAttr)
+				else
+					ccObj.ColorLutContent = lutAttr
+				end
 			end
-		end
-	end)
+		end)
+	end
 
 	return bloom, cc, atmo
 end
 
 local function applyQualityFlags(aoIntensity: number)
 	pcall(function()
-		local lightingAny: any = Lighting
-		lightingAny.LightingStyle = Enum.LightingStyle.Realistic
+		local lightingObj = Lighting :: any
+		lightingObj.LightingStyle = Enum.LightingStyle.Realistic
 	end)
 	pcall(function()
-		local lightingAny: any = Lighting
-		lightingAny.PrioritizeLightingQuality = true
+		local lightingObj = Lighting :: any
+		lightingObj.PrioritizeLightingQuality = true
 	end)
 	pcall(function()
-		local lightingAny: any = Lighting
-		lightingAny.AmbientOcclusionIntensity = math.clamp(aoIntensity, 0, 1)
+		local lightingObj = Lighting :: any
+		lightingObj.AmbientOcclusionIntensity = math.clamp(aoIntensity, 0, 1)
 	end)
 end
 
 -- =========================================================================
 -- Indoor Zone Detection via QuickBvhZone
 -- =========================================================================
-local _indoorBvh: any = nil
+local _indoorBvh: QuickBvhZone.QuickBvhZoneIndex? = nil
 local _lastIndoorRebuild = -999
 local _indoorZonesVersion = -1
 
@@ -371,30 +384,27 @@ local function rebuildIndoorZonesIfNeeded()
 	_lastIndoorRebuild = now
 	_indoorZonesVersion = ver
 
-	local ok, entries = pcall(function()
+	local ok, index = pcall(function(): QuickBvhZone.QuickBvhZoneIndex?
 		local CollectionService = game:GetService("CollectionService")
 		local tagged = CollectionService:GetTagged("TarosIndoorZone")
-		local list: { any } = {}
+		if #tagged == 0 then return nil end
+		local idx = QuickBvhZone.new()
+		local count = 0
 		for _, inst in ipairs(tagged) do
 			if inst:IsA("BasePart") then
 				local half = inst.Size * 0.5
 				local pos = inst.Position
-				table.insert(list, {
-					id = inst.Name,
-					min = pos - half,
-					max = pos + half,
-					shape = "AABB",
-				})
+				idx:addAABB(inst.Name, pos - half, pos + half)
+				count += 1
 			end
 		end
-		return list
+		if count == 0 then return nil end
+		idx:build()
+		return idx
 	end)
-	if ok and typeof(entries) == "table" and #entries > 0 then
-		local okBuild, tree = pcall(function() return QuickBvhZone.build(entries) end)
-		if okBuild then
-			_indoorBvh = tree
-			return
-		end
+	if ok and index ~= nil then
+		_indoorBvh = index
+		return
 	end
 	_indoorBvh = nil
 end
@@ -409,10 +419,12 @@ local function isCameraIndoors(): boolean
 		if hrp and hrp:IsA("BasePart") then probePos = hrp.Position end
 	end
 	if not probePos then return false end
+	local pos: Vector3 = probePos
 
 	rebuildIndoorZonesIfNeeded()
-	if _indoorBvh then
-		local ok, hit = pcall(function() return QuickBvhZone.queryPoint(_indoorBvh, probePos :: Vector3) end)
+	local bvh = _indoorBvh
+	if bvh then
+		local ok, hit = pcall(function() return bvh:queryFirst(pos.X, pos.Y, pos.Z) end)
 		if ok and hit ~= nil then return true end
 	end
 	return false

@@ -59,7 +59,9 @@ local grappleControllerRef: any = nil
 
 CooldownHUDController.init()
 CooldownHUDController.setHapticHandler(function(kind: string)
-	if VfxController and type(VfxController.playHaptic) == "function" then VfxController.playHaptic(kind) end
+	if VfxController and type(VfxController.playHaptic) == "function" then
+		if kind == "LightHit" or kind == "HeavyImpact" or kind == "Parry" or kind == "PowerBomb" or kind == "UIClick" then VfxController.playHaptic(kind) end
+	end
 end)
 for _, widgetName in ipairs({ "MarqueeSetPieceVfx", "CombatRecapWidget", "WorldPulseWidget" }) do
 	local mod = script.Parent:FindFirstChild(widgetName)
@@ -97,7 +99,8 @@ do
 		local ok, GrappleController = pcall(require, grappleMod)
 		if ok and GrappleController and type(GrappleController.init) == "function" then
 			grappleControllerRef = GrappleController
-			GrappleController.init()
+			local initFn: () -> () = GrappleController.init
+			initFn()
 		end
 	end
 end
@@ -279,7 +282,8 @@ if type((Remotes :: any).getUnreliableEvent) == "function" then
 	if okVfx and vfxUnrel and vfxUnrel.OnClientEvent then
 		vfxUnrel.OnClientEvent:Connect(function(buf: any)
 			local vc: any = VfxController
-			if vc and type(vc.handleVfxPulseBuffer) == "function" then vc.handleVfxPulseBuffer(buf) end
+			local fn: ((any) -> ())? = if vc and type(vc.handleVfxPulseBuffer) == "function" then vc.handleVfxPulseBuffer else nil
+			if fn then fn(buf) end
 		end)
 	end
 end
@@ -378,7 +382,7 @@ RunService.Heartbeat:Connect(function()
 	local ch = player.Character
 	local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") else nil
 	local hum = if ch then ch:FindFirstChildOfClass("Humanoid") else nil
-	if not hrp or not hrp:IsA("BasePart") or not hum or hum.Health <= 0 then
+	if not ch or not hrp or not hrp:IsA("BasePart") or not hum or hum.Health <= 0 then
 		swimRipple.Transparency = 1
 		return
 	end

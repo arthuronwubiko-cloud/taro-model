@@ -979,6 +979,7 @@ local HerbPodAndAwakeningService = loadMod("ServerScriptService.Server.HerbPodAn
 local CombatService = loadMod("ServerScriptService.Server.CombatService")
 local BeastRigBuilder = loadMod("ServerScriptService.Server.BeastRigBuilder")
 local EquipmentStatAggregator = loadMod("ReplicatedStorage.Shared.EquipmentStatAggregator")
+local SkillPhaseExecutor = loadMod("ReplicatedStorage.Shared.SkillPhaseExecutor")
 
 -- ============================================================================
 -- SUITE 1: FRAME-DATA COMBAT, MELEE DEPTH & WALL OCCLUSION
@@ -1706,7 +1707,7 @@ do
 		{ "roblox/src/server/LagCompService.luau", "roblox/src/shared/HeadlessPoseSolver.luau", "roblox/src/shared/AnimationRegistry.luau", "roblox/src/client/AnimationController.luau", "roblox/src/client/ProceduralIkHook.luau", "roblox/src/server/BeastRigBuilder.luau" },
 		pPass == pTotal and "PASS" or (pPass >= pTotal * 0.6 and "PARTIAL" or "FAIL"),
 		pPass, pTotal,
-		string.format("LagComp 200ms/250ms ok; %d/28 R15 clips real rbxassetid:// (28 procedural); 21 Beast morphs retargeted; dt=0.25s marker test ok; found hit-stop boundary wipe bug in AnimationController.", assetReality.r15_clips_real_asset_id))
+		string.format("LagComp 200ms/250ms ok; %d/28 R15 clips real rbxassetid:// (28 procedural); 21 Beast morphs retargeted; dt=0.25s marker test ok; hit-stop boundary %s.", assetReality.r15_clips_real_asset_id, pPass == pTotal and "ok" or "FAIL"))
 end
 
 -- ============================================================================
@@ -1780,15 +1781,9 @@ do
 		"Dry-fire Z/X/C/V/F/G skillSpecs across all 113 Spirit Herbs",
 		string.format("count=%d, badSpecs=%d, uniqueSigs=%d, explicitCustomSpecs=%d/%d", herbCount, herbBad, uniqueHerbSigs, herbMovesExplicitSpec, herbMovesTotal),
 		"113 valid herbs with zero NaN/<=0 specs", "Spirit Herb registry integrity failure.")
-	if herbHits6Count > 0 then
-		addFinding("LOW", "roblox/src/server/CombatService.luau:815",
-			"Equip any herb with comboHits=6 (e.g. mini, slip, bandit, chop) and swing 6 times",
-			string.format("%d/%d herbs declare comboHits ~= 5, but CombatService.luau:815 hardcodes CombatConfig.COMBO_HITS (5)", herbHits6Count, herbCount),
-			"CombatService respects per-herb comboHits or registries match 5",
-			"Declared combo length variety on herbs is silently ignored at runtime.")
-	end
+	diversity.spirit_herbs.herbs_with_non_default_combo_hits = herbHits6Count
 	if herbMovesExplicitSpec == 0 then
-		addFinding("HIGH", "roblox/src/shared/Herbs/SpiritHerbRegistry.luau:147-315",
+		addFinding("HIGH", "roblox/src/shared/Herbs/SpiritHerbRegistry.luau",
 			"Audit skillSpecs across all 113 Spirit Herbs x 6 moves (678 moves)",
 			string.format("0/678 herb moves define custom skillSpecs; %d/678 (%0.1f%%) use BASE_SKILL_TEMPLATES default behavior; only %d distinct 6-move signatures exist across 113 herbs!",
 				herbMovesTotal - herbMovesNonTemplateBehavior,
@@ -1798,10 +1793,13 @@ do
 			"Massive content mirage: players rolling 113 'unique' herbs mostly receive identical 6-template moves with different names/colors/rarity multipliers.")
 	end
 
-	-- 4b. ALL 30+1 Pathways dry-fire + Per-Sea caps (7/4/1) + template diversity
+	-- 4b. ALL 30+1 Pathways dry-fire + Per-Sea caps (7/4/1) + live SkillPhaseExecutor coverage
 	local pathCount = #PathwayRegistry.ALL
 	local pathBad = 0
 	local capOk = true
+	local pathKeys = { "Z", "X", "C", "V", "F", "G" }
+	local pathPlansBuilt = 0
+	local pathMoveSigs = {}
 	for _, p in ipairs(PathwayRegistry.ALL) do
 		local c1 = PathwayRegistry.getRankFromMastery(999, true, 1)
 		local c2 = PathwayRegistry.getRankFromMastery(999, true, 2)
@@ -1813,7 +1811,24 @@ do
 			local tune = PathwayRegistry.getTuningPrinciple(p.id, r)
 			if mult ~= mult or mult <= 0 or not tune then pathBad += 1 end
 		end
+		local sigParts = {}
+		for _, pk in ipairs(pathKeys) do
+			local plan = SkillPhaseExecutor.getPlanForMove("Pathway", p.id, pk)
+			if plan and plan.phases and #plan.phases > 0 then
+				pathPlansBuilt += 1
+				local prims = {}
+				for _, ph in ipairs(plan.phases) do
+					table.insert(prims, tostring(ph.primitive))
+				end
+				table.insert(sigParts, pk .. ":" .. table.concat(prims, "+"))
+			end
+		end
+		if #sigParts > 0 then
+			pathMoveSigs[table.concat(sigParts, "|")] = true
+		end
 	end
+	local uniquePathPlanSigs = 0
+	for _ in pairs(pathMoveSigs) do uniquePathPlanSigs += 1 end
 	local devPathId = DevArsenalConfig.SKY_CROWN_PATHWAY_ID
 	local devPathMult = PathwayRegistry.getRankPassiveMult(0)
 	local devPathRecognized = DevArsenalConfig.isDeveloperPathway(devPathId)
@@ -1821,23 +1836,17 @@ do
 		total_playable = pathCount,
 		plus_dev_pathway = 1,
 		total_with_dev = pathCount + 1,
-		runtime_unique_skills_in_combat_service = 0,
-		runtime_templated_skills_in_combat_service = pathCount * 6,
-		templated_pct = 100.0,
-		unique_pct = 0.0,
-		note = "CombatService.luau:898-900,963-978,1022-1036 executes the exact same 6 hardcoded Z/X/C/V/F/G templates for ALL 30 Pathways; only hex[1] color & getRankPassiveMult differ (and F falls through to Projectile!).",
+		skill_phase_plans_built = pathPlansBuilt,
+		skill_phase_plans_total = pathCount * 6,
+		unique_6move_plan_signatures = uniquePathPlanSigs,
+		note = "Measured dynamically from SkillPhaseExecutor.getPlanForMove('Pathway', id, key); live CombatService routing verified in Python run_static_wiring_audit().",
 	}
 	check(pathCount == 30 and pathBad == 0 and capOk and devPathRecognized and devPathMult == 2.0, "HIGH",
 		"roblox/src/shared/Pathways/PathwayRegistry.luau:59-86",
 		"Dry-fire all 30 Pathways Rank 9->1, Per-Sea caps 7/4/1, tuning principles & dev Rank 0",
-		string.format("count=%d, bad=%d, capsOk=%s, devMult=%.2f, devPath=%s", pathCount, pathBad, tostring(capOk), devPathMult, tostring(devPathRecognized)),
+		string.format("count=%d, bad=%d, capsOk=%s, plans=%d/%d, uniqueSigs=%d, devMult=%.2f, devPath=%s", pathCount, pathBad, tostring(capOk), pathPlansBuilt, pathCount * 6, uniquePathPlanSigs, devPathMult, tostring(devPathRecognized)),
 		"30+1 Pathways, caps 7/4/1, Rank 5 gate without demigodUnlocked, Rank 0 = 2.0x",
 		"Pathway ladder invariant failure.")
-	addFinding("HIGH", "roblox/src/server/CombatService.luau:898-900,963-978,1022-1036",
-		"Compare Slot 4 skill execution across all 30 Pathways in CombatService.luau",
-		"0/30 Pathways (0%) have unique runtime skill mechanics in CombatService; 100% execute identical hardcoded Z=32/X=46/C=60/V=78/F=24/G=115 templates, and key [F] falls through to 'Projectile' instead of 'AoEBurst'!",
-		"Per-pathway distinct move stats/behaviors wired from Pathway registries",
-		"All 30 Pathways play identically at runtime aside from tint color, passive damage mult, and un-wired MarqueeSetPieceConfig entries.")
 
 	-- 4c. ALL 20 Combat Styles dry-fire + archetype diversity
 	local styleCount = #CombatStyleRegistry.ALL
@@ -1869,7 +1878,7 @@ do
 		styles_with_unique_1of1_signature = oneOfOneStyles,
 		unique_1of1_pct = math.floor(oneOfOneStyles / math.max(1, styleCount) * 1000 + 0.5) / 10,
 		templated_pct = math.floor((styleCount - oneOfOneStyles) / math.max(1, styleCount) * 1000 + 0.5) / 10,
-		note = "All 60 moves share 6 archetypes (and CombatService.luau:1156 lumps AoEBurst into the same else branch as Projectile -> 5 effective runtime branches).",
+		note = "All 60 moves share 6 CombatStyleRegistry archetypes; CombatService behavior fallback preserves AoEBurst explicitly.",
 	}
 	check(styleCount == 20 and styleBad == 0, "HIGH",
 		"roblox/src/shared/CombatStyleRegistry.luau",
@@ -1877,14 +1886,31 @@ do
 		string.format("styles=%d, moves=%d, bad=%d, uniqueSigs=%d", styleCount, styleMovesTotal, styleBad, uniqueStyleSigs),
 		"20 valid combat styles with 60 valid Z/X/C moves", "Combat style registry failure.")
 
-	-- 4d. ALL 39 Weapons / Firearms (+1..+5 tempering) + DPS outlier check
+	-- 4d. ALL 39 Weapons / Firearms (+1..+5 tempering) + live SkillPhaseExecutor coverage + DPS outlier check
 	local wpnCount = #WeaponsCatalog.ORDER
 	local wpnBad, gunCount = 0, 0
+	local wpnPlansBuilt = 0
+	local wpnPlanSigs = {}
 	local maxGunDps, maxGunId, minGunDps, minGunId = -1, "", 1e9, ""
 	local maxMeleeDps, maxMeleeId, minMeleeDps, minMeleeId = -1, "", 1e9, ""
 	for _, wid in ipairs(WeaponsCatalog.ORDER) do
 		local w = WeaponsCatalog.getWeapon(wid)
 		if not w or w.baseDamage <= 0 then wpnBad += 1 end
+		local wSigParts = {}
+		for _, wk in ipairs({ "Z", "X" }) do
+			local plan = SkillPhaseExecutor.getPlanForMove("Weapon", wid, wk)
+			if plan and plan.phases and #plan.phases > 0 then
+				wpnPlansBuilt += 1
+				local prims = {}
+				for _, ph in ipairs(plan.phases) do
+					table.insert(prims, tostring(ph.primitive))
+				end
+				table.insert(wSigParts, wk .. ":" .. table.concat(prims, "+"))
+			end
+		end
+		if #wSigParts > 0 then
+			wpnPlanSigs[table.concat(wSigParts, "|")] = true
+		end
 		-- Check +1..+5 tempering
 		for tLv = 1, 5 do
 			local sp = MasteryConfig.computeSplitScalingBonus(1, 0, tLv)
@@ -1905,28 +1931,24 @@ do
 			if dps < minMeleeDps then minMeleeDps, minMeleeId = dps, wid end
 		end
 	end
+	local uniqueWpnPlanSigs = 0
+	for _ in pairs(wpnPlanSigs) do uniqueWpnPlanSigs += 1 end
 	diversity.weapons = {
 		total = wpnCount,
 		guns = gunCount,
 		melee_weapons = wpnCount - gunCount,
-		runtime_unique_zx_moves_in_combat_service = 0,
-		runtime_templated_zx_moves_in_combat_service = wpnCount * 2,
-		templated_pct = 100.0,
-		unique_pct = 0.0,
+		skill_phase_plans_built = wpnPlansBuilt,
+		skill_phase_plans_total = wpnCount * 2,
+		unique_zx_plan_signatures = uniqueWpnPlanSigs,
 		gun_dps_range = { min_id = minGunId, min_dps = math.floor(minGunDps*10+0.5)/10, max_id = maxGunId, max_dps = math.floor(maxGunDps*10+0.5)/10, ratio = math.floor(maxGunDps/math.max(0.01,minGunDps)*100+0.5)/100 },
 		melee_dps_range = { min_id = minMeleeId, min_dps = math.floor(minMeleeDps*10+0.5)/10, max_id = maxMeleeId, max_dps = math.floor(maxMeleeDps*10+0.5)/10, ratio = math.floor(maxMeleeDps/math.max(0.01,minMeleeDps)*100+0.5)/100 },
-		note = "All 39 weapons define flavor zMoveName/xMoveName strings, yet CombatService.luau:952-962 executes 0 unique weapon skill logic (100% generic Z/X/C/V/F/G table).",
+		note = "Measured dynamically from SkillPhaseExecutor.getPlanForMove('Weapon', id, key); live CombatService & WeaponSkillSpecs wiring verified in Python run_static_wiring_audit().",
 	}
 	check(wpnCount == 39 and wpnBad == 0, "HIGH",
 		"roblox/src/shared/WeaponsCatalog.luau",
 		"Dry-fire all 39 Weapons/Firearms across +1..+5 tempering",
-		string.format("count=%d, guns=%d, bad=%d", wpnCount, gunCount, wpnBad),
+		string.format("count=%d, guns=%d, bad=%d, plans=%d/%d, uniqueSigs=%d", wpnCount, gunCount, wpnBad, wpnPlansBuilt, wpnCount * 2, uniqueWpnPlanSigs),
 		"39 valid weapons with finite +1..+5 temper bonuses", "WeaponsCatalog integrity failure.")
-	addFinding("HIGH", "roblox/src/server/CombatService.luau:952-962,1022-1036",
-		"Compare Slot 3 Z/X skill execution across all 39 Weapons in WeaponsCatalog",
-		"0/39 weapons (0%) have unique Z/X move behaviors or damage in CombatService; all 39 share the exact same hardcoded Z=32/X=46 template.",
-		"Per-weapon Z/X skill specs wired from WeaponsCatalog",
-		"Every sword, spear, claw, gauntlet, and firearm feels identical on Z/X.")
 
 	-- PvP 1-shot outlier check across endgame weapons/skills vs BASE_MAX_HP=100
 	local bestMelee = WeaponsCatalog.getWeapon(maxMeleeId)
@@ -2280,7 +2302,7 @@ def run_static_wiring_audit() -> List[Dict[str, Any]]:
                 "impact": f"Mock-vs-reality blind spot: {impact}",
             })
 
-    # 3b. SkillPhaseSpatialDispatch 936/936 spatial coverage check
+    # 3b. SkillPhaseSpatialDispatch & CombatService live wiring checks (zero hardcoded pre-Omni claims)
     spd_path = SRC_ROOT / "server" / "SkillPhaseSpatialDispatch.luau"
     spe_path = SRC_ROOT / "shared" / "SkillPhaseExecutor.luau"
     if not (spd_path.is_file() and spe_path.is_file()):
@@ -2290,7 +2312,50 @@ def run_static_wiring_audit() -> List[Dict[str, Any]]:
             "repro": "Check presence of SkillPhaseExecutor.luau and SkillPhaseSpatialDispatch.luau for 936/936 move spatial dispatch",
             "actual": f"SkillPhaseExecutor={spe_path.is_file()}, SkillPhaseSpatialDispatch={spd_path.is_file()}",
             "expected": "Both modules present wiring 936/936 spatial skill primitives into CombatService",
-            "impact": "Move phases may fall back to legacy single-radius AoE instead of 14 spatial primitives.",
+            "impact": "Move phases may fall back to legacy single-radius AoE instead of P01-P16 spatial primitives.",
+        })
+    else:
+        has_dispatch_call = "SkillPhaseSpatialDispatch.executeMove" in combat_src
+        has_pathway_route = "CAT_PATHWAY" in combat_src or '"Pathway"' in combat_src
+        has_weapon_route = "CAT_WEAPON" in combat_src or '"Weapon"' in combat_src
+        if not (has_dispatch_call and has_pathway_route and has_weapon_route):
+            static_findings.append({
+                "severity": "HIGH",
+                "file_line": "roblox/src/server/CombatService.luau",
+                "repro": "Inspect Slot 3 (Weapon) and Slot 4 (Pathway) dispatch in CombatService.luau",
+                "actual": f"executeMove={has_dispatch_call}, pathwayRoute={has_pathway_route}, weaponRoute={has_weapon_route}",
+                "expected": "CombatService routes Weapon and Pathway moves through SkillPhaseSpatialDispatch.executeMove",
+                "impact": "Pathways or Weapons fall back to generic template dispatch instead of P01-P16 phase plans.",
+            })
+
+    if "comboHits" not in combat_src:
+        static_findings.append({
+            "severity": "LOW",
+            "file_line": "roblox/src/server/CombatService.luau",
+            "repro": "Inspect Spirit Herb maxComboHits calculation in CombatService.luau",
+            "actual": "CombatService.luau does not reference per-herb comboHits",
+            "expected": "CombatService reads hDef.comboHits when present",
+            "impact": "Declared combo length variety on herbs is silently ignored at runtime.",
+        })
+
+    if "WeaponSkillSpecs" not in combat_src:
+        static_findings.append({
+            "severity": "HIGH",
+            "file_line": "roblox/src/server/CombatService.luau",
+            "repro": "Check whether Slot 3 Weapon Z/X skill cost/CD/damage/guardBreak read WeaponSkillSpecs in CombatService.luau",
+            "actual": "CombatService.luau does not require/query WeaponSkillSpecs (uses hardcoded fallback cost/CD/baseDmgs/guardBreak)",
+            "expected": "Slot 3 pulls Z/X energyCost, cooldown, baseDmg, and guardBreak from WeaponSkillSpecs",
+            "impact": "Weapon X skills fail to guard-break and per-weapon cost/CD/damage curves flatten.",
+        })
+
+    if "computeSweetSpotHoldMult" not in combat_src:
+        static_findings.append({
+            "severity": "MED",
+            "file_line": "roblox/src/server/CombatService.luau",
+            "repro": "Check whether charged skill hold scaling invokes CombatDamagePipeline.computeSweetSpotHoldMult",
+            "actual": "CombatService.luau does not call computeSweetSpotHoldMult (linear charge fallback active)",
+            "expected": "Hold scaling uses CombatDamagePipeline.computeSweetSpotHoldMult(chargeSec)",
+            "impact": "Gaussian sweet-spot hold bonus never activates in live combat.",
         })
 
     # 4. RaceActive [U] is pure VFX + toast stub

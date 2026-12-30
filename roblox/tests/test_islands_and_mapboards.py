@@ -409,10 +409,10 @@ setfenv(fn, setmetatable({{
 }}, {{ __index = _G }}))
 local Svc = fn()
 
-assert(#Svc.BOARD_DEFINITIONS == 4, "Expected 4 BOARD_DEFINITIONS, got " .. tostring(#Svc.BOARD_DEFINITIONS))
+assert(#Svc.BOARD_DEFINITIONS == 6, "Expected 6 BOARD_DEFINITIONS, got " .. tostring(#Svc.BOARD_DEFINITIONS))
 local seen = {{}}
 for _, d in ipairs(Svc.BOARD_DEFINITIONS) do seen[d.islandId] = true end
-for _, reqId in ipairs({{ "north_docks", "tarot_sanctuary", "Sea2_01", "Sea3_01" }}) do
+for _, reqId in ipairs({{ "north_docks", "tarot_sanctuary", "Sea2_00", "Sea2_01", "Sea3_00", "Sea3_01" }}) do
 	assert(seen[reqId] == true, "Missing board for " .. reqId)
 end
 
@@ -499,7 +499,7 @@ def main() -> int:
     check_matte_rgb("IslandSpawnService", iss_path)
 
     check("WorldBuilder calls IslandSpawnService.hydrateWorld", "IslandSpawnService.hydrateWorld(" in wb_code)
-    check("WorldBuilder calls SeaMapBoardService.buildStarterBoards", "SeaMapBoardService.buildStarterBoards(" in wb_code)
+    check("WorldBuilder calls SeaMapBoardService.buildAllSeaPavilions", "SeaMapBoardService.buildAllSeaPavilions(" in wb_code)
     hb_path = SRC / "server" / "World" / "HarborBuilder.luau"
     hb_code = strip_luau_comments(hb_path.read_text(encoding="utf-8")) if hb_path.exists() else ""
     check("WorldBuilder/HarborBuilder raises WoodenPier to PIER_DECK_Y (6.5)", "IslandCoordinateAtlas.SEA_LEVEL_Y + IslandCoordinateAtlas.PIER_DECK_Y" in (wb_code + "\n" + hb_code) and '"WoodenPier"' in (wb_code + "\n" + hb_code))

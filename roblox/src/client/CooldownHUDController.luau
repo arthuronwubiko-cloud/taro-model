@@ -437,10 +437,11 @@ local function handleCooldownSync(payload: any)
 		table.clear(timers)
 		for uid, entry in pairs(payload.timers) do
 			if typeof(uid) == "string" and typeof(entry) == "table" then
+				local e: { [string]: any } = entry :: any
 				timers[uid] = {
-					endServerTime = tonumber(entry.endServerTime) or 0,
-					totalDuration = tonumber(entry.totalDuration) or 0,
-					isInUse = entry.isInUse == true,
+					endServerTime = tonumber(e.endServerTime) or 0,
+					totalDuration = tonumber(e.totalDuration) or 0,
+					isInUse = e.isInUse == true,
 				}
 			end
 		end

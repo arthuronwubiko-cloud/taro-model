@@ -147,9 +147,11 @@ local function updatePlayerOverhead(targetPlayer: Player)
 		txtConstraint.Parent = lbl
 	end
 
-	local pill = existing:FindFirstChild("TitlePill") :: Frame?
+	local existingGui = existing
+	if not existingGui then return end
+	local pill = existingGui:FindFirstChild("TitlePill") :: Frame?
 	local pillStroke = if pill then pill:FindFirstChild("PillStroke") :: UIStroke? else nil
-	local lbl = existing:FindFirstChild("TitleLabel", true) :: TextLabel?
+	local lbl = existingGui:FindFirstChild("TitleLabel", true) :: TextLabel?
 	local matteColor = clampMatteInk(TitleRegistry.hexToColor3(titleHex))
 	if pillStroke then pillStroke.Color = matteColor end
 	if lbl then
@@ -289,28 +291,35 @@ local function ensureBannerGui(): ScreenGui
 	local lp = Players.LocalPlayer
 	local playerGui = lp:WaitForChild("PlayerGui")
 	local gui = playerGui:FindFirstChild("TarosTitleBannerGui") :: ScreenGui?
+	local resolvedGui: ScreenGui
 	if not gui then
-		gui = Instance.new("ScreenGui")
-		gui.Name = "TarosTitleBannerGui"
-		gui.ResetOnSpawn = false
-		gui.IgnoreGuiInset = false
-		gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
-		gui.DisplayOrder = 50
-		gui.Parent = playerGui
+		local newGui = Instance.new("ScreenGui")
+		newGui.Name = "TarosTitleBannerGui"
+		newGui.ResetOnSpawn = false
+		newGui.IgnoreGuiInset = false
+		newGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+		newGui.DisplayOrder = 50
+		newGui.Parent = playerGui
+		resolvedGui = newGui
 	else
 		gui.IgnoreGuiInset = false
 		gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+		resolvedGui = gui
 	end
 
-	local sc = gui:FindFirstChild("TitleBannerScale") :: UIScale?
+	local sc = resolvedGui:FindFirstChild("TitleBannerScale") :: UIScale?
+	local resolvedScale: UIScale
 	if not sc then
-		sc = Instance.new("UIScale")
-		sc.Name = "TitleBannerScale"
-		sc.Parent = gui
+		local newSc = Instance.new("UIScale")
+		newSc.Name = "TitleBannerScale"
+		newSc.Parent = resolvedGui
+		resolvedScale = newSc
+	else
+		resolvedScale = sc
 	end
 	local initScale = tonumber(lp:GetAttribute("UiScale")) or 1.0
-	sc.Scale = math.clamp(initScale, 0.75, 1.25)
-	bannerUiScale = sc
+	resolvedScale.Scale = math.clamp(initScale, 0.75, 1.25)
+	bannerUiScale = resolvedScale
 
 	if not bannerScaleHooked then
 		bannerScaleHooked = true
@@ -322,7 +331,7 @@ local function ensureBannerGui(): ScreenGui
 		end)
 	end
 
-	return gui
+	return resolvedGui
 end
 
 local function showUnlockBanner(payload: any)

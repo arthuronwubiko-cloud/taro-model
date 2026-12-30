@@ -39,12 +39,16 @@ local function findMovingPlatformAncestor(inst: Instance?): Instance?
 	return nil
 end
 
-local function validateMovingAnchor(anchorPart: any, localOffset: any, fallbackPos: Vector3): (BasePart?, Vector3?, Vector3)
-	if typeof(anchorPart) == "Instance" and anchorPart:IsA("BasePart") and anchorPart:IsDescendantOf(Workspace) and typeof(localOffset) == "Vector3" and localOffset.Magnitude <= 128 then
-		local movingAncestor = findMovingPlatformAncestor(anchorPart)
-		if movingAncestor then
-			local worldPos = anchorPart.CFrame:PointToWorldSpace(localOffset)
-			if (worldPos - fallbackPos).Magnitude <= 18.0 then return anchorPart, localOffset, worldPos end
+local function validateMovingAnchor(anchorPart: unknown, localOffset: unknown, fallbackPos: Vector3): (BasePart?, Vector3?, Vector3)
+	if typeof(anchorPart) == "Instance" and typeof(localOffset) == "Vector3" then
+		local inst: Instance = anchorPart
+		local offset: Vector3 = localOffset
+		if inst:IsA("BasePart") and inst:IsDescendantOf(Workspace) and offset.Magnitude <= 128 then
+			local movingAncestor = findMovingPlatformAncestor(inst)
+			if movingAncestor then
+				local worldPos = inst.CFrame:PointToWorldSpace(offset)
+				if (worldPos - fallbackPos).Magnitude <= 18.0 then return inst, offset, worldPos end
+			end
 		end
 	end
 	return nil, nil, fallbackPos
@@ -158,20 +162,55 @@ local function getCombatService(): any?
 	return nil
 end
 
+local function callCdBegin(cdSvc: any, player: Player, key: string): boolean?
+	if cdSvc and type(cdSvc.beginUse) == "function" then
+		local fn: (Player, string) -> boolean = cdSvc.beginUse
+		return fn(player, key)
+	end
+	return nil
+end
+
+local function callCdCancel(cdSvc: any, player: Player, key: string)
+	if cdSvc and type(cdSvc.cancelUse) == "function" then
+		local fn: (Player, string) -> () = cdSvc.cancelUse
+		fn(player, key)
+	end
+end
+
+local function callCdCommit(cdSvc: any, player: Player, key: string, cooldown: number)
+	if cdSvc and type(cdSvc.commitPostUse) == "function" then
+		local fn: (Player, string, number) -> () = cdSvc.commitPostUse
+		fn(player, key, cooldown)
+	end
+end
+
+local function callCdClearLocks(cdSvc: any, player: Player, prefix: string)
+	if cdSvc and type(cdSvc.clearInUseLocks) == "function" then
+		local fn: (Player, string) -> () = cdSvc.clearInUseLocks
+		fn(player, prefix)
+	end
+end
+
 local function applyDamageWithGuardChip(attacker: Player, hum: Humanoid, targetModel: Model, rawDamage: number, guardChip: boolean, moveLabel: string): boolean
 	local enemyAISvc = getEnemyAIServer()
-	local enemyInst = if enemyAISvc and type(enemyAISvc.getEnemyFromModel) == "function" then enemyAISvc.getEnemyFromModel(targetModel) else nil
-	if enemyInst and type(enemyAISvc.damageEnemy) == "function" then
+	local enemyInst: any = nil
+	if enemyAISvc and type(enemyAISvc.getEnemyFromModel) == "function" then
+		local getEnemy: (Model) -> any = enemyAISvc.getEnemyFromModel
+		enemyInst = getEnemy(targetModel)
+	end
+	if enemyInst and enemyAISvc and type(enemyAISvc.damageEnemy) == "function" then
 		local blocking = targetModel:GetAttribute("IsBlocking") == true
 		local finalDmg = if blocking then (if guardChip then rawDamage * 0.35 else rawDamage * 0.1) else rawDamage
-		enemyAISvc.damageEnemy(enemyInst, attacker, finalDmg, "weapon:harbor_grapple", false, moveLabel)
+		local dmgEnemy: (any, Player, number, string, boolean, string) -> () = enemyAISvc.damageEnemy
+		dmgEnemy(enemyInst, attacker, finalDmg, "weapon:harbor_grapple", false, moveLabel)
 		return true
 	end
 	local targetPlr = Players:GetPlayerFromCharacter(targetModel)
 	if targetPlr then
 		local combatSvc = getCombatService()
 		if combatSvc and type(combatSvc.applyPvpDamage) == "function" then
-			local hitOk = combatSvc.applyPvpDamage(attacker, targetPlr, rawDamage, "weapon:harbor_grapple", false, guardChip, moveLabel, false) == true
+			local applyPvp: (Player, Player, number, string, boolean, boolean, string, boolean) -> boolean = combatSvc.applyPvpDamage
+			local hitOk = applyPvp(attacker, targetPlr, rawDamage, "weapon:harbor_grapple", false, guardChip, moveLabel, false) == true
 			if hitOk then
 				local pdsMod = script.Parent and script.Parent:FindFirstChild("PlayerDataService")
 				if pdsMod then
@@ -207,7 +246,7 @@ function GrappleService.releaseGrapple(player: Player)
 	activeGrapples[uid] = nil
 	activeAnchorParts[uid] = nil
 	local cdSvc = getAbilityCooldownService()
-	if cdSvc and type(cdSvc.clearInUseLocks) == "function" then cdSvc.clearInUseLocks(player, "Weapon_Grapple_") end
+	callCdClearLocks(cdSvc, player, "Weapon_Grapple_")
 	if wasActive then
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -285,7 +324,7 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 				if not endSession or not endSession.profile or endSession.profile.ownedGrapple ~= true or endSession.profile.equippedWeapon ~= GrappleConfig.id then return end
 			end
 			local cdSvc = getAbilityCooldownService()
-			if cdSvc and type(cdSvc.commitPostUse) == "function" then cdSvc.commitPostUse(player, "Weapon_Grapple_Swing", GrappleConfig.m1.cooldown) end
+			callCdCommit(cdSvc, player, "Weapon_Grapple_Swing", GrappleConfig.m1.cooldown)
 			player:SetAttribute("GrappleGraceUntil", Workspace:GetServerTimeNow() + GrappleConfig.m1.seawaterRescueGraceSec)
 			syncEv:FireAllClients({
 				casterUserId = player.UserId,
@@ -332,8 +371,9 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 		local cdSvc = getAbilityCooldownService()
 
 		if action == "SwingStart" then
-			if cdSvc and type(cdSvc.beginUse) == "function" then
-				if not cdSvc.beginUse(player, "Weapon_Grapple_Swing") then return end
+			local beginRes = callCdBegin(cdSvc, player, "Weapon_Grapple_Swing")
+			if beginRes ~= nil then
+				if not beginRes then return end
 			else
 				if (now - bucket.m1) < GrappleConfig.m1.cooldown * 0.75 then return end
 				bucket.m1 = now
@@ -355,14 +395,15 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 				active = true,
 			})
 		elseif action == "ZipBlitz" then
-			if cdSvc and type(cdSvc.beginUse) == "function" then
-				if not cdSvc.beginUse(player, "Weapon_Grapple_Z") then return end
+			local beginZ = callCdBegin(cdSvc, player, "Weapon_Grapple_Z")
+			if beginZ ~= nil then
+				if not beginZ then return end
 			else
 				if (now - bucket.z) < GrappleConfig.zMove.cooldown then return end
 			end
 			if session and type(session.energy) == "number" then
 				if session.energy < GrappleConfig.zMove.energyCost then
-					if cdSvc and type(cdSvc.cancelUse) == "function" then cdSvc.cancelUse(player, "Weapon_Grapple_Z") end
+					callCdCancel(cdSvc, player, "Weapon_Grapple_Z")
 					return
 				end
 				session.energy -= GrappleConfig.zMove.energyCost
@@ -414,7 +455,7 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 			-- Delay [Z] damage by travel time and track moving anchor in world space on arrival
 			task.delay(travelTime, function()
 				if not player.Parent then return end
-				if cdSvc and type(cdSvc.commitPostUse) == "function" then cdSvc.commitPostUse(player, "Weapon_Grapple_Z", GrappleConfig.zMove.cooldown) end
+				callCdCommit(cdSvc, player, "Weapon_Grapple_Z", GrappleConfig.zMove.cooldown)
 				local curChar = player.Character
 				local curHrp = curChar and curChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 				if not curHrp then return end
@@ -442,14 +483,15 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 				local curMas = (session.profile.masteryArchive and session.profile.masteryArchive["weapon:" .. GrappleConfig.id]) or 1
 				if curMas < GrappleConfig.xMove.masteryUnlock then return end
 			end
-			if cdSvc and type(cdSvc.beginUse) == "function" then
-				if not cdSvc.beginUse(player, "Weapon_Grapple_X") then return end
+			local beginX = callCdBegin(cdSvc, player, "Weapon_Grapple_X")
+			if beginX ~= nil then
+				if not beginX then return end
 			else
 				if (now - bucket.x) < GrappleConfig.xMove.cooldown then return end
 			end
 			if session and type(session.energy) == "number" then
 				if session.energy < GrappleConfig.xMove.energyCost then
-					if cdSvc and type(cdSvc.cancelUse) == "function" then cdSvc.cancelUse(player, "Weapon_Grapple_X") end
+					callCdCancel(cdSvc, player, "Weapon_Grapple_X")
 					return
 				end
 				session.energy -= GrappleConfig.xMove.energyCost
@@ -493,7 +535,7 @@ function GrappleService.init(sessionGetter: ((Player) -> any)?)
 					targetHrp.AssemblyLinearVelocity = Vector3.new(0, -88, 0)
 				end
 			end
-			if cdSvc and type(cdSvc.commitPostUse) == "function" then cdSvc.commitPostUse(player, "Weapon_Grapple_X", GrappleConfig.xMove.cooldown) end
+			callCdCommit(cdSvc, player, "Weapon_Grapple_X", GrappleConfig.xMove.cooldown)
 
 			syncEv:FireAllClients({
 				casterUserId = player.UserId,

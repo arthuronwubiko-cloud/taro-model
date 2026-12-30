@@ -113,7 +113,7 @@ local function buildPool(parentGui: ScreenGui)
 			active = false,
 			origin = nil,
 			direction = nil,
-			kind = "parryable",
+			kind = "parryable" :: "parryable" | "unblockable",
 			expiresAt = 0,
 			duration = DEFAULT_DURATION_SEC,
 			widget = chip,

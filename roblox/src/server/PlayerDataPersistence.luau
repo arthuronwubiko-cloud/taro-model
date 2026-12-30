@@ -231,12 +231,14 @@ function PlayerDataPersistence.sanitizeProfile(raw: any): { [string]: any }
 	end
 	if typeof(raw.ownedPermHerbs) == "table" then
 		for hid, owned in pairs(raw.ownedPermHerbs) do
-			if owned == true and not DevArsenalConfig.isDeveloperId(hid) and SpiritHerbRegistry.get(hid) then def.ownedPermHerbs[hid] = true end
+			if typeof(hid) == "string" and owned == true and not DevArsenalConfig.isDeveloperId(hid) and SpiritHerbRegistry.get(hid) then def.ownedPermHerbs[hid] = true end
 		end
 	end
 	if typeof(raw.herbStorageBag) == "table" then
 		for hid, cnt in pairs(raw.herbStorageBag) do
-			if RemoteSanitizer.isFiniteNumber(cnt) and cnt > 0 and not DevArsenalConfig.isDeveloperId(hid) and SpiritHerbRegistry.get(hid) then def.herbStorageBag[hid] = math.floor(cnt) end
+			if typeof(hid) == "string" and typeof(cnt) == "number" and RemoteSanitizer.isFiniteNumber(cnt) and cnt > 0 and not DevArsenalConfig.isDeveloperId(hid) and SpiritHerbRegistry.get(hid) then
+				def.herbStorageBag[hid] = math.floor(cnt)
+			end
 		end
 	end
 	local rawPity = raw.herbGachaPity
@@ -254,7 +256,7 @@ function PlayerDataPersistence.sanitizeProfile(raw: any): { [string]: any }
 	local resolvedSeaId = if RemoteSanitizer.isFiniteNumber(raw.currentSeaId) and ProfileSchema.SEAS[math.floor(raw.currentSeaId)] then math.floor(raw.currentSeaId) else 1
 	if typeof(raw.masteryArchive) == "table" then
 		for k, v in pairs(raw.masteryArchive) do
-			if typeof(k) == "string" and RemoteSanitizer.isFiniteNumber(v) and v >= 1 then def.masteryArchive[k] = MasteryConfig.clampMasteryForSea(v, resolvedSeaId) end
+			if typeof(k) == "string" and typeof(v) == "number" and RemoteSanitizer.isFiniteNumber(v) and v >= 1 then def.masteryArchive[k] = MasteryConfig.clampMasteryForSea(v, resolvedSeaId) end
 		end
 	end
 	if typeof(raw.archivedDevPrevHerbId) == "string" and SpiritHerbRegistry.get(raw.archivedDevPrevHerbId) then def.archivedDevPrevHerbId = raw.archivedDevPrevHerbId end
@@ -283,7 +285,7 @@ function PlayerDataPersistence.sanitizeProfile(raw: any): { [string]: any }
 	end
 	if typeof(raw.ownedWeapons) == "table" then
 		for wid, owned in pairs(raw.ownedWeapons) do
-			if owned == true and WeaponsCatalog.WEAPONS[wid] then def.ownedWeapons[wid] = true end
+			if typeof(wid) == "string" and owned == true and WeaponsCatalog.WEAPONS[wid] then def.ownedWeapons[wid] = true end
 		end
 	end
 	if typeof(raw.equippedWeapon) == "string" and (def.ownedWeapons[raw.equippedWeapon] or (raw.equippedWeapon == HarborGrappleConfig.id and raw.ownedGrapple == true)) then def.equippedWeapon = raw.equippedWeapon end
@@ -356,13 +358,13 @@ function PlayerDataPersistence.sanitizeProfile(raw: any): { [string]: any }
 	end
 	local validRelics: { [string]: boolean } = {}
 	for aid, owned in pairs(def.ownedRelics or {}) do
-		if owned == true and BoundRelicRegistry.get(aid) ~= nil then validRelics[aid] = true end
+		if typeof(aid) == "string" and owned == true and BoundRelicRegistry.get(aid) ~= nil then validRelics[aid] = true end
 	end
 	def.ownedRelics = validRelics
 	if def.activeRelicId and (not validRelics[def.activeRelicId] or BoundRelicRegistry.get(def.activeRelicId) == nil) then def.activeRelicId = nil end
 	if typeof(raw.discoveredHerbs) == "table" then
 		for hid, v in pairs(raw.discoveredHerbs) do
-			if v == true and SpiritHerbRegistry.get(hid) then def.discoveredHerbs[hid] = true end
+			if typeof(hid) == "string" and v == true and SpiritHerbRegistry.get(hid) then def.discoveredHerbs[hid] = true end
 		end
 	end
 	-- Defensively strip deprecated legacy fields
@@ -622,15 +624,16 @@ function PlayerDataPersistence.fetchAuraLeaderboard(limit: number?, sessions: { 
 			table.insert(onlineKeys, tostring(plr.UserId))
 		end
 		local okBatch, batchRes = pcall(function()
-			if type(odsAny.BatchGetAsync) == "function" and #onlineKeys > 0 then return odsAny:BatchGetAsync(onlineKeys) end
+			local batchFn: ((any, { string }) -> any)? = if type(odsAny.BatchGetAsync) == "function" then odsAny.BatchGetAsync else nil
+			if batchFn and #onlineKeys > 0 then return batchFn(odsAny, onlineKeys) end
 			return nil
 		end)
 		if okBatch and type(batchRes) == "table" then
 			for uidStr, val in pairs(batchRes) do
 				local uid = tonumber(uidStr)
-				if uid and RemoteSanitizer.isFiniteNumber(val) then table.insert(out, { userId = math.floor(uid), aura = math.max(0, math.floor(val)) }) end
+				if uid and typeof(val) == "number" and RemoteSanitizer.isFiniteNumber(val) then table.insert(out, { userId = math.floor(uid), aura = math.max(0, math.floor(val)) }) end
 			end
-			table.sort(out, function(a, b) return a.aura > b.aura end)
+			table.sort(out, function(a: { userId: number, aura: number }, b: { userId: number, aura: number }): boolean return a.aura > b.aura end)
 			while #out > cap do
 				table.remove(out)
 			end
@@ -653,7 +656,7 @@ function PlayerDataPersistence.fetchAuraLeaderboard(limit: number?, sessions: { 
 	for plr, sess in pairs(sessions) do
 		table.insert(out, { userId = plr.UserId, aura = math.max(0, math.floor(sess.profile.aura or 0)) })
 	end
-	table.sort(out, function(a, b) return a.aura > b.aura end)
+	table.sort(out, function(a: { userId: number, aura: number }, b: { userId: number, aura: number }): boolean return a.aura > b.aura end)
 	while #out > cap do
 		table.remove(out)
 	end

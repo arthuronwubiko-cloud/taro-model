@@ -128,9 +128,10 @@ local function applyUiScale(newScale: number)
 	Players.LocalPlayer:SetAttribute("UiScale", mobileScale)
 end
 local function captureActiveModalScroll()
-	if not modalContent or not activeModalName then return end
+	local modalName = activeModalName
+	if not modalContent or not modalName then return end
 	local prevSc = modalContent:FindFirstChild("ModalScroller", true) or modalContent:FindFirstChildOfClass("ScrollingFrame")
-	if prevSc and prevSc:IsA("ScrollingFrame") then savedModalScrollY[activeModalName] = prevSc.CanvasPosition.Y end
+	if prevSc and prevSc:IsA("ScrollingFrame") then savedModalScrollY[modalName] = prevSc.CanvasPosition.Y end
 end
 local function isModalTextBoxFocused(): boolean
 	local ok, focused = pcall(function() return UserInputService:GetFocusedTextBox() end)
@@ -371,7 +372,8 @@ local function wireCtx()
 		controllerSkillMode = sm
 		controllerAssistMode = am
 		hapticStrength = hs
-		if controllerSettingsCb then pcall(function() controllerSettingsCb(sm, am, hs) end) end
+		local cb = controllerSettingsCb
+		if cb then pcall(function() cb(sm, am, hs) end) end
 	end
 	ctx.getTabFilters = function()
 		return {
@@ -626,7 +628,8 @@ function HudAndMenus.updateState(state: any)
 		controllerSkillMode = GamepadComfortConfig.sanitizeSkillMode(if state.controllerSkillMode ~= nil then state.controllerSkillMode else p.controllerSkillMode)
 		controllerAssistMode = GamepadComfortConfig.sanitizeAssistMode(if state.controllerAssistMode ~= nil then state.controllerAssistMode else p.controllerAssistMode)
 		hapticStrength = GamepadComfortConfig.sanitizeHapticStrength(if state.hapticStrength ~= nil then state.hapticStrength else p.hapticStrength)
-		if controllerSettingsCb then pcall(function() controllerSettingsCb(controllerSkillMode, controllerAssistMode, hapticStrength) end) end
+		local cb = controllerSettingsCb
+		if cb then pcall(function() cb(controllerSkillMode, controllerAssistMode, hapticStrength) end) end
 	end
 	if modalBackdrop.Visible and activeModalName and activeModalName ~= "Codes" and activeModalName ~= "Settings" and not isModalTextBoxFocused() then
 		captureActiveModalScroll()
@@ -867,16 +870,19 @@ function HudAndMenus.init()
 	task.spawn(function()
 		while screenGui and screenGui.Parent do
 			task.wait(0.4)
-			local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local ch = player.Character
+			local hrp = if ch then ch:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 			local r = HotbarAndBarsUI.getRefs()
-			if hrp and r.islandBanner then
+			local banner = r.islandBanner :: TextLabel?
+			if hrp and banner then
 				local isl = Islands.getNearestIsland(hrp.Position)
 				local txt = string.format("#%d %s (Lv %d-%d)", isl.index, isl.name, isl.minLevel, isl.maxLevel)
-				if compassTargetPos and compassTargetLabel then
-					txt ..= string.format(" · -> %s (%dst)", compassTargetLabel, math.floor((compassTargetPos - hrp.Position).Magnitude))
+				local tPos, tLbl = compassTargetPos, compassTargetLabel
+				if tPos and tLbl then
+					txt ..= string.format(" · -> %s (%dst)", tLbl, math.floor((tPos - hrp.Position).Magnitude))
 				end
-				r.islandBanner.Text = txt
-				TarosStyleSheet.setSemanticInk(r.islandBanner, clampMatteInk(isl.accentColor))
+				banner.Text = txt
+				TarosStyleSheet.setSemanticInk(banner, clampMatteInk(isl.accentColor))
 			end
 		end
 	end)

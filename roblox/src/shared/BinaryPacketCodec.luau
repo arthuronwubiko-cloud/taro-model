@@ -9,12 +9,32 @@ local BinaryPacketCodec = {}
 -- Feature-detect late-2026 buffer bit-packing helpers once at module load
 local HAS_BIT_PACKING = (function(): boolean
 	local ok, result = pcall(function(): boolean
-		local wb = (buffer :: any).writebits
-		local rb = (buffer :: any).readbits
+		local bufLib = buffer :: { [string]: unknown }
+		local wb = bufLib.writebits
+		local rb = bufLib.readbits
 		if type(wb) ~= "function" or type(rb) ~= "function" then return false end
+		local wbFn = wb :: (buffer, number, number, number) -> ()
+		local rbFn = rb :: (buffer, number, number) -> number
 		local testBuf = buffer.create(1)
-		wb(testBuf, 0, 4, 11)
-		return rb(testBuf, 0, 4) == 11
+		wbFn(testBuf, 0, 4, 11)
+		return rbFn(testBuf, 0, 4) == 11
+	end)
+	return ok and result == true
+end)()
+
+-- Feature-detect buffer.writevectorf32x3 / buffer.readvectorf32x3 once at module load
+local HAS_VEC3_PACKING = (function(): boolean
+	local ok, result = pcall(function(): boolean
+		local bufLib = buffer :: { [string]: unknown }
+		local wv = bufLib.writevectorf32x3
+		local rv = bufLib.readvectorf32x3
+		if type(wv) ~= "function" or type(rv) ~= "function" then return false end
+		local wvFn = wv :: (buffer, number, vector) -> ()
+		local rvFn = rv :: (buffer, number) -> vector
+		local testBuf = buffer.create(12)
+		wvFn(testBuf, 0, vector.create(1.5, -2.25, 3.75))
+		local out = rvFn(testBuf, 0)
+		return out.x == 1.5 and out.y == -2.25 and out.z == 3.75
 	end)
 	return ok and result == true
 end)()
@@ -101,13 +121,46 @@ BinaryPacketCodec.COOLDOWN_SYNC_SIZE = 10
 
 function BinaryPacketCodec.hasNativeBitPacking(): boolean return HAS_BIT_PACKING end
 
+function BinaryPacketCodec.hasNativeVec3Packing(): boolean return HAS_VEC3_PACKING end
+
+-- Packs 3 finite float32 values into 12 bytes using buffer.writevectorf32x3 when available,
+-- with exact 12-byte writef32 fallback for headless Luau VMs.
+function BinaryPacketCodec.writeVec3f32(buf: buffer, offset: number, x: number, y: number, z: number)
+	local sx = sanitizeFloat(x)
+	local sy = sanitizeFloat(y)
+	local sz = sanitizeFloat(z)
+	if HAS_VEC3_PACKING then
+		local ok = pcall(function()
+			local bufLib = buffer :: { [string]: unknown }
+			local wv = bufLib.writevectorf32x3 :: (buffer, number, vector) -> ()
+			wv(buf, offset, vector.create(sx, sy, sz))
+		end)
+		if ok then return end
+	end
+	buffer.writef32(buf, offset, sx)
+	buffer.writef32(buf, offset + 4, sy)
+	buffer.writef32(buf, offset + 8, sz)
+end
+
+-- Unpacks 3 float32 values from 12 bytes using buffer.readvectorf32x3 when available,
+-- with exact 12-byte readf32 fallback for headless Luau VMs.
+function BinaryPacketCodec.readVec3f32(buf: buffer, offset: number): (number, number, number)
+	if HAS_VEC3_PACKING then
+		local ok, v = pcall(function(): vector
+			local bufLib = buffer :: { [string]: unknown }
+			local rv = bufLib.readvectorf32x3 :: (buffer, number) -> vector
+			return rv(buf, offset)
+		end)
+		if ok and typeof(v) == "vector" then return v.x, v.y, v.z end
+	end
+	return buffer.readf32(buf, offset), buffer.readf32(buf, offset + 4), buffer.readf32(buf, offset + 8)
+end
+
 function BinaryPacketCodec.packLagCompSnapshot(serverTime: number, userId: number, x: number, y: number, z: number, yaw: number, flags: number): buffer
 	local buf = buffer.create(BinaryPacketCodec.LAG_COMP_SIZE)
 	buffer.writef32(buf, 0, sanitizeFloat(serverTime))
 	buffer.writeu32(buf, 4, sanitizeUint(userId, 0xFFFFFFFF))
-	buffer.writef32(buf, 8, sanitizeFloat(x))
-	buffer.writef32(buf, 12, sanitizeFloat(y))
-	buffer.writef32(buf, 16, sanitizeFloat(z))
+	BinaryPacketCodec.writeVec3f32(buf, 8, x, y, z)
 	buffer.writeu16(buf, 20, quantizeYawU16(yaw))
 	-- Pack 8-bit flags via bitfield helper (safe fallback on older builds)
 	local safeFlags = if isFinite(flags) then bit32.band(math.floor(flags), 0xFF) else 0
@@ -121,9 +174,7 @@ function BinaryPacketCodec.unpackLagCompSnapshot(buf: buffer): LagCompSnapshot?
 	if buffer.readu8(buf, 23) ~= 1 then return nil end
 	local serverTime = buffer.readf32(buf, 0)
 	local userId = buffer.readu32(buf, 4)
-	local x = buffer.readf32(buf, 8)
-	local y = buffer.readf32(buf, 12)
-	local z = buffer.readf32(buf, 16)
+	local x, y, z = BinaryPacketCodec.readVec3f32(buf, 8)
 	local yaw = dequantizeYawU16(buffer.readu16(buf, 20))
 	local flags = readBitsSafe(buf, 22 * 8, 8)
 	if not (isFinite(serverTime) and isFinite(x) and isFinite(y) and isFinite(z) and isFinite(yaw)) then return nil end
@@ -169,9 +220,7 @@ function BinaryPacketCodec.packTurretFire(shipId: number, turretIdx: number, amm
 	writeBitsSafe(buf, 6 * 8, 4, safeAmmo)
 	writeBitsSafe(buf, 6 * 8 + 4, 4, 1)
 	buffer.writeu8(buf, 7, 0)
-	buffer.writef32(buf, 8, sanitizeFloat(aimX))
-	buffer.writef32(buf, 12, sanitizeFloat(aimY))
-	buffer.writef32(buf, 16, sanitizeFloat(aimZ))
+	BinaryPacketCodec.writeVec3f32(buf, 8, aimX, aimY, aimZ)
 	buffer.writef32(buf, 20, sanitizeFloat(serverTime))
 	return buf
 end
@@ -182,9 +231,7 @@ function BinaryPacketCodec.unpackTurretFire(buf: buffer): TurretFirePacket?
 	local shipId = buffer.readu32(buf, 0)
 	local turretIdx = buffer.readu16(buf, 4)
 	local ammoType = readBitsSafe(buf, 6 * 8, 4)
-	local aimX = buffer.readf32(buf, 8)
-	local aimY = buffer.readf32(buf, 12)
-	local aimZ = buffer.readf32(buf, 16)
+	local aimX, aimY, aimZ = BinaryPacketCodec.readVec3f32(buf, 8)
 	local serverTime = buffer.readf32(buf, 20)
 	if not (isFinite(aimX) and isFinite(aimY) and isFinite(aimZ) and isFinite(serverTime)) then return nil end
 	return {
@@ -309,7 +356,7 @@ function BinaryPacketCodec.unpackChunkedBatch(chunk: buffer): ({ buffer }?, numb
 	local count = buffer.readu8(chunk, 2)
 	local totalBytes = buffer.readu16(chunk, 3)
 	if totalBytes ~= len then return nil, nil end
-	local out: { buffer } = table.create(count)
+	local out: { buffer } = {}
 	local offset = CHUNK_HEADER_SIZE
 	for _ = 1, count do
 		if offset + RECORD_LEN_SIZE > len then return nil, nil end

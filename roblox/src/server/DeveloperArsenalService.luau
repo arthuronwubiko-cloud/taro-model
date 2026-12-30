@@ -42,7 +42,9 @@ local initialized = false
 local ADMIN_MOVE_KEYS: { string } = { "Z", "X", "C", "V", "F", "G" }
 
 local function isDevAuthorized(player: Player): boolean
-	if type((AdminRBACService :: any).IsAuthorizedDeveloper) == "function" then return (AdminRBACService :: any):IsAuthorizedDeveloper(player) == true end
+	local rbacAny = AdminRBACService :: any
+	local methodFn: ((any, Player) -> boolean)? = if type(rbacAny.IsAuthorizedDeveloper) == "function" then rbacAny.IsAuthorizedDeveloper else nil
+	if methodFn then return methodFn(rbacAny, player) == true end
 	return AdminRBACService.isAuthorizedDeveloper(player)
 end
 
@@ -52,8 +54,10 @@ end
 --   * Strictly EXCLUDES un-whitelisted positive mock FTUE UserIds (101, 201, 800005, etc.) unless opted in!
 function DeveloperArsenalService.isEligibleForAdminAutoLoadout(player: Player): boolean
 	if not player then return false end
-	if type((AdminRBACService :: any).isExplicitAdmin) == "function" then
-		if AdminRBACService.isExplicitAdmin(player) then return true end
+	local rbacAny = AdminRBACService :: any
+	local explicitFn: ((Player) -> boolean)? = if type(rbacAny.isExplicitAdmin) == "function" then rbacAny.isExplicitAdmin else nil
+	if explicitFn then
+		if explicitFn(player) then return true end
 	elseif isDevAuthorized(player) and not RunService:IsStudio() then
 		return true
 	end
@@ -76,8 +80,10 @@ function DeveloperArsenalService.ensureAdminFullMasteryAndEquip(player: Player, 
 	if not DeveloperArsenalService.isEligibleForAdminAutoLoadout(player) then
 		-- Zero public/trade leakage: strip any tampered developer IDs or Rank 0 on non-eligible players
 		local explicitAdmin = false
-		if type((AdminRBACService :: any).isExplicitAdmin) == "function" then
-			explicitAdmin = AdminRBACService.isExplicitAdmin(player) == true
+		local rbacAny = AdminRBACService :: any
+		local explicitFn: ((Player) -> boolean)? = if type(rbacAny.isExplicitAdmin) == "function" then rbacAny.isExplicitAdmin else nil
+		if explicitFn then
+			explicitAdmin = explicitFn(player) == true
 		elseif not RunService:IsStudio() then
 			explicitAdmin = isDevAuthorized(player)
 		end

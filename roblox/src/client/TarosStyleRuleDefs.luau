@@ -656,6 +656,18 @@ TarosStyleRuleDefs.RULE_DEFS = {
 		props = function(t) return { BackgroundColor3 = t.iframeTint } end,
 	},
 	{
+		selector = ".TarosIframeBar ::UIStroke",
+		props = function(t) return { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = t.iframeTint } end,
+	},
+	{
+		selector = ".TarosCutsceneShield",
+		props = function(t) return { BackgroundColor3 = t.iframeTint } end,
+	},
+	{
+		selector = ".TarosCutsceneShield ::UIStroke",
+		props = function(t) return { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = t.iframeTint } end,
+	},
+	{
 		selector = ".TarosQuestActive",
 		props = function(_t) return { BackgroundColor3 = Color3.fromRGB(58, 28, 36) } end,
 	},

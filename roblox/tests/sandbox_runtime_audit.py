@@ -717,11 +717,11 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         ", ".join(loc_results),
     )
 
-    # 2s-ter. Exact 192 .luau file count (includes Wave 1-7 modular splits & GeneratedAssets)
+    # 2s-ter. Exact 201 .luau file count (192 baseline + 9 Wave-1 Omni modules)
     record(
-        "Repository .luau module count == 192",
-        len(files) == 192,
-        f"{len(files)}/192 .luau files",
+        "Repository .luau module count == 201",
+        len(files) == 201,
+        f"{len(files)}/201 .luau files",
     )
 
     # 2s-quater. 4 UnreliableRemoteEvents declared in Remotes.luau

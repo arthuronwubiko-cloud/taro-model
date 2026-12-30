@@ -444,14 +444,16 @@ function MarqueeSetPieceHandlers.execute(
 		})
 		local candidates: { Vector3 } = {}
 		if context and type(context.candidates) == "table" then
-			for _, pt in ipairs(context.candidates) do
-				if isSafeVector(pt) then table.insert(candidates, pt) end
+			local rawCandidates: { unknown } = context.candidates :: { unknown }
+			for _, pt in ipairs(rawCandidates) do
+				if typeof(pt) == "Vector3" and isSafeVector(pt) then table.insert(candidates, pt) end
 			end
 		elseif env.getNearbyTargets then
 			local ok, list = pcall(env.getNearbyTargets, origin, hopRange * 2, player.UserId)
 			if ok and type(list) == "table" then
-				for _, pt in ipairs(list) do
-					if isSafeVector(pt) then table.insert(candidates, pt) end
+				local rawList: { unknown } = list :: { unknown }
+				for _, pt in ipairs(rawList) do
+					if typeof(pt) == "Vector3" and isSafeVector(pt) then table.insert(candidates, pt) end
 				end
 			end
 		end

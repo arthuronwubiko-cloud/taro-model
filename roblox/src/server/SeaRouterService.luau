@@ -316,8 +316,9 @@ function SeaRouterService.init()
 	Remotes.getEvent("SeaRouterAction").OnServerEvent:Connect(handleSeaRouterAction)
 	pcall(function()
 		local sig = (TeleportService :: any).TeleportInitFailed
-		if sig and type(sig.Connect) == "function" then
-			sig:Connect(function(player: Player, _result: any, errMsg: any)
+		local connectFn: ((any, (Player, any, any) -> ()) -> any)? = if sig and type(sig.Connect) == "function" then sig.Connect else nil
+		if connectFn then
+			connectFn(sig, function(player: Player, _result: any, errMsg: any)
 				setInSeaTransit(player, false)
 				warn("[Taros] TeleportInitFailed for", player.Name, tostring(errMsg))
 				local session = PlayerDataService.getSession(player)

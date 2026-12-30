@@ -412,4 +412,207 @@ function MoveAwakeningConfig.getBonusForProfile(profile: any, moveKey: string?):
 	}
 end
 
+-- ============================================================
+-- MECHANICAL AWAKENING PREDICATES (Anti-Cheese Server Checks)
+-- ============================================================
+
+export type MechanicalPredicateKey = "horizontal_flight_8000" | "boss_combo_2skill_5s" | "zero_ko_boss_latch" | "blindfolded_r_parry_drill"
+
+export type PredicateEvalResult = {
+	passed: boolean,
+	predicateKey: MechanicalPredicateKey,
+	progress: number,
+	target: number,
+	reason: string?,
+}
+
+export type FlightTelemetry = {
+	horizontalStuds: number?,
+	waypoints: { Vector3 }?,
+	startPos: Vector3?,
+	endPos: Vector3?,
+}
+
+export type BossComboSkillHit = {
+	skillKey: string,
+	timestamp: number,
+	damage: number,
+}
+
+export type BossComboTelemetry = {
+	bossMaxHp: number,
+	hits: { BossComboSkillHit },
+	windowSec: number?,
+	minDamageShare: number?,
+}
+
+export type ZeroKoBossTelemetry = {
+	bossDefeated: boolean,
+	koCount: number,
+	latched: boolean,
+	damageShare: number?,
+}
+
+export type BlindfoldParryTelemetry = {
+	blindfolded: boolean,
+	consecutiveParries: number,
+	missedGuards: number?,
+	requiredParries: number?,
+}
+
+MoveAwakeningConfig.HORIZONTAL_FLIGHT_TARGET_STUDS = 8000.0
+MoveAwakeningConfig.BOSS_COMBO_WINDOW_SEC = 5.0
+MoveAwakeningConfig.BOSS_COMBO_MIN_SKILLS = 2
+MoveAwakeningConfig.BOSS_COMBO_MIN_SHARE = 0.05
+MoveAwakeningConfig.ZERO_KO_MIN_SHARE = 0.05
+MoveAwakeningConfig.BLINDFOLD_PARRY_REQUIRED = 3
+
+MoveAwakeningConfig.TRIAL_PREDICATE_MAP = {
+	["herb:blue_dragon:G"] = "horizontal_flight_8000",
+	["herb:phoenix:G"] = "horizontal_flight_8000",
+	["herb:leopard:G"] = "boss_combo_2skill_5s",
+	["pathway:solar_herald:G"] = "boss_combo_2skill_5s",
+	["herb:surge_field:G"] = "zero_ko_boss_latch",
+	["pathway:seer_of_fog:G"] = "zero_ko_boss_latch",
+	["pathway:chronos_weaver:G"] = "blindfolded_r_parry_drill",
+} :: { [string]: MechanicalPredicateKey }
+
+-- Computes strictly horizontal (XZ) flight distance with vertical dy excluded.
+function MoveAwakeningConfig.measureHorizontalFlightStuds(telemetry: FlightTelemetry): number
+	local total = 0.0
+	if type(telemetry.horizontalStuds) == "number" and telemetry.horizontalStuds == telemetry.horizontalStuds then
+		total += math.max(0, telemetry.horizontalStuds)
+	end
+	if telemetry.waypoints and #telemetry.waypoints >= 2 then
+		for i = 2, #telemetry.waypoints do
+			local a = telemetry.waypoints[i - 1]
+			local b = telemetry.waypoints[i]
+			local dx = b.X - a.X
+			local dz = b.Z - a.Z
+			total += math.sqrt(dx * dx + dz * dz)
+		end
+	elseif telemetry.startPos and telemetry.endPos then
+		local dx = telemetry.endPos.X - telemetry.startPos.X
+		local dz = telemetry.endPos.Z - telemetry.startPos.Z
+		total += math.sqrt(dx * dx + dz * dz)
+	end
+	return total
+end
+
+function MoveAwakeningConfig.evaluateHorizontalFlight8000(telemetry: FlightTelemetry): PredicateEvalResult
+	local distXZ = MoveAwakeningConfig.measureHorizontalFlightStuds(telemetry)
+	local target = MoveAwakeningConfig.HORIZONTAL_FLIGHT_TARGET_STUDS
+	local passed = distXZ >= target
+	return {
+		passed = passed,
+		predicateKey = "horizontal_flight_8000",
+		progress = distXZ,
+		target = target,
+		reason = if passed then nil else "HorizontalFlightShortfall",
+	}
+end
+
+-- Verifies >= 2 distinct skills hit the boss within <= 5.0s dealing >= 5% boss MaxHP share.
+function MoveAwakeningConfig.evaluateBossCombo2Skill5s(telemetry: BossComboTelemetry): PredicateEvalResult
+	local maxHp = math.max(1, telemetry.bossMaxHp or 0)
+	local windowSec = telemetry.windowSec or MoveAwakeningConfig.BOSS_COMBO_WINDOW_SEC
+	local minShare = telemetry.minDamageShare or MoveAwakeningConfig.BOSS_COMBO_MIN_SHARE
+	local hits = telemetry.hits or {}
+	local bestShare = 0.0
+	local passed = false
+
+	for i = 1, #hits do
+		local anchorTime = hits[i].timestamp
+		local windowDmg = 0.0
+		local distinctSkills: { [string]: boolean } = {}
+		local distinctCount = 0
+		for j = 1, #hits do
+			local h = hits[j]
+			if h.timestamp >= anchorTime and (h.timestamp - anchorTime) <= windowSec and h.damage > 0 then
+				windowDmg += h.damage
+				if not distinctSkills[h.skillKey] then
+					distinctSkills[h.skillKey] = true
+					distinctCount += 1
+				end
+			end
+		end
+		local share = windowDmg / maxHp
+		if distinctCount >= MoveAwakeningConfig.BOSS_COMBO_MIN_SKILLS and share > bestShare then bestShare = share end
+		if distinctCount >= MoveAwakeningConfig.BOSS_COMBO_MIN_SKILLS and share >= minShare then
+			passed = true
+			break
+		end
+	end
+
+	return {
+		passed = passed,
+		predicateKey = "boss_combo_2skill_5s",
+		progress = bestShare,
+		target = minShare,
+		reason = if passed then nil else "BossComboWindowOrShareNotMet",
+	}
+end
+
+-- Verifies zero-KO boss encounter latch with >= 5% participation share.
+function MoveAwakeningConfig.evaluateZeroKoBossLatch(telemetry: ZeroKoBossTelemetry): PredicateEvalResult
+	local share = telemetry.damageShare or 0
+	local passed = telemetry.bossDefeated == true and telemetry.latched == true and telemetry.koCount == 0 and share >= MoveAwakeningConfig.ZERO_KO_MIN_SHARE
+	local reason: string? = nil
+	if not passed then
+		if not telemetry.latched then
+			reason = "BossEncounterNotLatched"
+		elseif telemetry.koCount ~= 0 then
+			reason = "PlayerWasKOd"
+		elseif not telemetry.bossDefeated then
+			reason = "BossNotDefeated"
+		else
+			reason = "InsufficientBossShare"
+		end
+	end
+	return {
+		passed = passed,
+		predicateKey = "zero_ko_boss_latch",
+		progress = if passed then 1 else 0,
+		target = 1,
+		reason = reason,
+	}
+end
+
+-- Verifies blindfolded R-Parry drill (audio-only cue, 0 missed guards, consecutive streak).
+function MoveAwakeningConfig.evaluateBlindfoldedParryDrill(telemetry: BlindfoldParryTelemetry): PredicateEvalResult
+	local req = math.max(1, telemetry.requiredParries or MoveAwakeningConfig.BLINDFOLD_PARRY_REQUIRED)
+	local missed = telemetry.missedGuards or 0
+	local count = math.max(0, telemetry.consecutiveParries or 0)
+	local passed = telemetry.blindfolded == true and missed == 0 and count >= req
+	local reason: string? = nil
+	if not passed then
+		if telemetry.blindfolded ~= true then
+			reason = "BlindfoldNotActive"
+		elseif missed > 0 then
+			reason = "GuardMissedDuringDrill"
+		else
+			reason = "ParryStreakIncomplete"
+		end
+	end
+	return {
+		passed = passed,
+		predicateKey = "blindfolded_r_parry_drill",
+		progress = count,
+		target = req,
+		reason = reason,
+	}
+end
+
+function MoveAwakeningConfig.evaluateMechanicalPredicate(predicateKey: MechanicalPredicateKey, telemetry: any): PredicateEvalResult
+	if predicateKey == "horizontal_flight_8000" then
+		return MoveAwakeningConfig.evaluateHorizontalFlight8000(telemetry)
+	elseif predicateKey == "boss_combo_2skill_5s" then
+		return MoveAwakeningConfig.evaluateBossCombo2Skill5s(telemetry)
+	elseif predicateKey == "zero_ko_boss_latch" then
+		return MoveAwakeningConfig.evaluateZeroKoBossLatch(telemetry)
+	else
+		return MoveAwakeningConfig.evaluateBlindfoldedParryDrill(telemetry)
+	end
+end
+
 return MoveAwakeningConfig

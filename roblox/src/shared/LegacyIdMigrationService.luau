@@ -362,8 +362,9 @@ function LegacyIdMigrationService.migrateProfile(data: { [string]: any }): ({ [s
 
 	-- 5. Nested archivedPathways entry field renames (sequence -> rank, digestionProgress -> masteryTuningProgress)
 	if typeof(data.archivedPathways) == "table" then
-		for _, entry in pairs(data.archivedPathways) do
-			if typeof(entry) == "table" then
+		for _, rawEntry in pairs(data.archivedPathways) do
+			if typeof(rawEntry) == "table" then
+				local entry = rawEntry :: { [string]: any }
 				if entry.sequence ~= nil then
 					if entry.rank == nil then entry.rank = entry.sequence end
 					entry.sequence = nil

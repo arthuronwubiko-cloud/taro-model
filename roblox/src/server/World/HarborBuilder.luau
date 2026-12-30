@@ -234,11 +234,15 @@ end
 
 -- Local fallback boat builder if BoatService is not yet loaded
 function HarborBuilder.buildFallbackBoat(tier: Islands.BoatTier, spawnCFrame: CFrame): Model
-	local boatsFolder = Workspace:FindFirstChild("SpawnedBoats")
-	if not boatsFolder then
-		boatsFolder = Instance.new("Folder")
-		boatsFolder.Name = "SpawnedBoats"
-		boatsFolder.Parent = Workspace
+	local existingFolder = Workspace:FindFirstChild("SpawnedBoats")
+	local boatsFolder: Instance
+	if existingFolder then
+		boatsFolder = existingFolder
+	else
+		local created = Instance.new("Folder")
+		created.Name = "SpawnedBoats"
+		created.Parent = Workspace
+		boatsFolder = created
 	end
 
 	local children = boatsFolder:GetChildren()

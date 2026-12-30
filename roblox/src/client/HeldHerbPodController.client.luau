@@ -288,9 +288,9 @@ local function updateInspectPanel(summary: any)
 	if typeof(summary.awakeningTrials) == "table" and #summary.awakeningTrials > 0 then
 		table.insert(lines, "")
 		table.insert(lines, "Open-World Move Awakening:")
-		for _, tr in ipairs(summary.awakeningTrials) do
-			local mark = if tr.unlocked then "[AWAKENED ★]" else "[Locked]"
-			table.insert(lines, string.format("%s %s — %s", mark, tostring(tr.awakenedTitle), tostring(tr.featLabel)))
+		for _, rawTr in ipairs(summary.awakeningTrials :: { { unlocked: boolean?, awakenedTitle: string?, featLabel: string? } }) do
+			local mark = if rawTr.unlocked then "[AWAKENED ★]" else "[Locked]"
+			table.insert(lines, string.format("%s %s — %s", mark, tostring(rawTr.awakenedTitle), tostring(rawTr.featLabel)))
 		end
 	end
 	inspectText.Text = table.concat(lines, "\n")
@@ -351,12 +351,15 @@ local function refreshFromTools()
 	if tool then
 		local herbId = tostring(tool:GetAttribute("HeldHerbPodId"))
 		local rarity = tostring(tool:GetAttribute("HeldHerbPodRarity") or "Common")
-		if currentPodId ~= herbId or not card.Visible then updateCardFromPod({
-			herbId = herbId,
-			name = string.gsub(tool.Name, "^HerbPod_", ""),
-			rarity = rarity,
-			inSafeZone = true,
-		}, nil) end
+		if currentPodId ~= herbId or not card.Visible then
+			local podInfo = {
+				herbId = herbId,
+				name = string.gsub(tool.Name, "^HerbPod_", ""),
+				rarity = rarity,
+				inSafeZone = true,
+			}
+			updateCardFromPod(podInfo, nil)
+		end
 		return
 	end
 	if currentPodId ~= nil and not findEquippedPodTool(localPlayer:FindFirstChildOfClass("Backpack")) then updateCardFromPod(nil, nil) end

@@ -299,7 +299,11 @@ end
 
 function CrowdCombatDirector.notifyWindup(mobId: any, target: any, attackerPos: Vector3, telegraphCue: "Parryable" | "Unblockable", leadSec: number?, isHeavy: boolean?): boolean
 	if not target then return false end
-	local char = if typeof(target) == "Instance" and target:IsA("Player") then target.Character else nil
+	local char: Model? = nil
+	if typeof(target) == "Instance" then
+		local targetInst: Instance = target
+		if targetInst:IsA("Player") then char = targetInst.Character end
+	end
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then return false end
 	local offScreen = CrowdCombatDirector.evaluateWindupFrustum({

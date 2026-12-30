@@ -57,13 +57,21 @@ local function isSafeColor3(v: any): boolean
 	return RemoteSanitizer.isFiniteNumber(v.R) and RemoteSanitizer.isFiniteNumber(v.G) and RemoteSanitizer.isFiniteNumber(v.B)
 end
 
-local function isSafeCFrame(v: any): boolean
-	if typeof(v) ~= "CFrame" then return false end
-	local ok, comps = pcall(function()
-		if type(v.GetComponents) == "function" then return table.pack(v:GetComponents()) end
+local function readCFrameComponents(cf: any): (boolean, { [number]: number, n: number }?)
+	if typeof(cf) ~= "CFrame" then return false, nil end
+	local ok, comps = pcall(function(): { [number]: number, n: number }?
+		local cfVal = cf :: CFrame
+		if type(cfVal.GetComponents) == "function" then return table.pack(cfVal:GetComponents()) end
 		return nil
 	end)
-	if ok and type(comps) == "table" and comps.n >= 1 then
+	if ok and type(comps) == "table" then return true, comps end
+	return false, nil
+end
+
+local function isSafeCFrame(v: any): boolean
+	if typeof(v) ~= "CFrame" then return false end
+	local ok, comps = readCFrameComponents(v)
+	if ok and comps and comps.n >= 1 then
 		for i = 1, comps.n do
 			if not RemoteSanitizer.isFiniteNumber(comps[i]) then return false end
 		end
@@ -207,12 +215,15 @@ RemoteSanitizer.HZ60_WINDOW_SEC = 1 / 60
 -- Validates all 12 CFrame components as finite numbers and returns an orthonormalized CFrame.
 function RemoteSanitizer.sanitizeCFrameOrthonormal(v: any): CFrame?
 	if typeof(v) ~= "CFrame" then return nil end
-	local ok, comps = pcall(function() return table.pack(v:GetComponents()) end)
-	if not ok or type(comps) ~= "table" or comps.n ~= 12 then return nil end
+	local ok, comps = readCFrameComponents(v)
+	if not ok or not comps or comps.n ~= 12 then return nil end
 	for i = 1, 12 do
 		if not RemoteSanitizer.isFiniteNumber(comps[i]) then return nil end
 	end
-	local okOrtho, ortho = pcall(function() return v:Orthonormalize() end)
+	local okOrtho, ortho = pcall(function(): CFrame
+		local cfVal = v :: CFrame
+		return cfVal:Orthonormalize()
+	end)
 	if okOrtho and typeof(ortho) == "CFrame" then return ortho end
 	return v
 end

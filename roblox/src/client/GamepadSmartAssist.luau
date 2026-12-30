@@ -66,8 +66,9 @@ local function makeCorner(parent: GuiObject, radius: number)
 	c.Parent = parent
 end
 
-local function ensureLockReticle()
-	if reticleGui and reticleGui.Parent then return reticleGui end
+local function ensureLockReticle(): BillboardGui?
+	local existing = reticleGui
+	if existing and existing.Parent then return existing end
 	local pg = localPlayer and localPlayer:FindFirstChildOfClass("PlayerGui")
 	if not pg then return nil end
 	local bb = Instance.new("BillboardGui")
@@ -110,8 +111,10 @@ local function ensureLockReticle()
 	return bb
 end
 
-local function ensureGrappleMarker()
-	if grappleMarkerPart and grappleMarkerPart.Parent and grappleMarkerGui then return grappleMarkerPart, grappleMarkerGui end
+local function ensureGrappleMarker(): (BasePart, BillboardGui)
+	local existingPart = grappleMarkerPart
+	local existingGui = grappleMarkerGui
+	if existingPart and existingPart.Parent and existingGui then return existingPart, existingGui end
 	local p = Instance.new("Part")
 	p.Name = "GrappleSmartMarkerAnchor"
 	p.Size = Vector3.new(0.4, 0.4, 0.4)
@@ -228,7 +231,7 @@ local function collectHostileCandidates(maxRange: number): { { model: Model, par
 		if p ~= localPlayer and p.Character then considerModel(p.Character) end
 	end
 
-	table.sort(out, function(a, b)
+	table.sort(out, function(a: { model: Model, part: BasePart, dist: number, angleDeg: number }, b: { model: Model, part: BasePart, dist: number, angleDeg: number }): boolean
 		if math.abs(a.angleDeg - b.angleDeg) > 12 then return a.angleDeg < b.angleDeg end
 		return a.dist < b.dist
 	end)
@@ -246,18 +249,20 @@ function GamepadSmartAssist.clearLockOn()
 end
 
 function GamepadSmartAssist.getLockedTarget(): (Model?, BasePart?)
-	if not lockedModel or not lockedModel.Parent or not lockedPart or not lockedPart.Parent then
+	local lModel = lockedModel
+	local lPart = lockedPart
+	if not lModel or not lModel.Parent or not lPart or not lPart.Parent then
 		GamepadSmartAssist.clearLockOn()
 		return nil, nil
 	end
-	if lockedModel:GetAttribute("IsDecoy") == true or lockedModel:GetAttribute("MistDecoy") == true then
+	if lModel:GetAttribute("IsDecoy") == true or lModel:GetAttribute("MistDecoy") == true then
 		GamepadSmartAssist.clearLockOn()
 		return nil, nil
 	end
-	local alive = isAliveHostileModel(lockedModel)
+	local alive = isAliveHostileModel(lModel)
 	local myChar = localPlayer and localPlayer.Character
 	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local curPos = lockedPart.Position
+	local curPos = lPart.Position
 	if lockedLastPos and (curPos - lockedLastPos).Magnitude > TELEPORT_BREAK_STUDS then
 		GamepadSmartAssist.clearLockOn()
 		return nil, nil
@@ -267,7 +272,7 @@ function GamepadSmartAssist.getLockedTarget(): (Model?, BasePart?)
 		return nil, nil
 	end
 	lockedLastPos = curPos
-	return lockedModel, lockedPart
+	return lModel, lPart
 end
 
 function GamepadSmartAssist.toggleLockOn(): boolean
@@ -425,7 +430,8 @@ function GamepadSmartAssist.getHighlightedGrappleTarget(): (Vector3?, number?) r
 function GamepadSmartAssist.updateGrappleMarker(): (Vector3?, number?)
 	local myChar = localPlayer and localPlayer.Character
 	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local active = GamepadSmartAssist.isAssistActive() and myHrp ~= nil and activeGrappleRef ~= nil and typeof(activeGrappleRef.isEquipped) == "function" and activeGrappleRef.isEquipped()
+	local isEqFn: (() -> boolean)? = if activeGrappleRef ~= nil and typeof(activeGrappleRef.isEquipped) == "function" then activeGrappleRef.isEquipped else nil
+	local active = GamepadSmartAssist.isAssistActive() and myHrp ~= nil and isEqFn ~= nil and isEqFn() == true
 	if not active or not myHrp then
 		activeGrappleTargetPos = nil
 		activeGrappleTargetUserId = nil
@@ -439,8 +445,9 @@ function GamepadSmartAssist.updateGrappleMarker(): (Vector3?, number?)
 
 	local tgtPos: Vector3? = nil
 	local tgtUid: number? = nil
-	if typeof(activeGrappleRef.findSmartTarget) == "function" then
-		tgtPos, tgtUid = activeGrappleRef.findSmartTarget(GamepadComfortConfig.GRAPPLE_MAGNET_RADIUS, fallingToWater)
+	local findFn: ((number, boolean) -> (Vector3?, number?))? = if activeGrappleRef ~= nil and typeof(activeGrappleRef.findSmartTarget) == "function" then activeGrappleRef.findSmartTarget else nil
+	if findFn then
+		tgtPos, tgtUid = findFn(GamepadComfortConfig.GRAPPLE_MAGNET_RADIUS, fallingToWater)
 	end
 	activeGrappleTargetPos = tgtPos
 	activeGrappleTargetUserId = tgtUid
@@ -481,8 +488,9 @@ function GamepadSmartAssist.init()
 end
 
 function GamepadSmartAssist.destroy()
-	if renderConn then
-		pcall(function() renderConn:Disconnect() end)
+	local rc = renderConn
+	if rc then
+		pcall(function() rc:Disconnect() end)
 		renderConn = nil
 	end
 	GamepadSmartAssist.clearLockOn()

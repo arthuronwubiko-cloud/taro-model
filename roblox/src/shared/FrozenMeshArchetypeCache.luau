@@ -33,9 +33,33 @@ export type CacheStats = {
 	fallbackCount: number,
 	clientEditableMeshes: number,
 	skinnedTwoStepBakes: number,
+	directSkinnedBakes: number,
+}
+
+export type SkinnedBakeResult = {
+	meshPart: BasePart?,
+	hasSkinnedMesh: boolean,
+	bypassedDataModelContentFreeze: boolean,
+	fallback: boolean,
+}
+
+type TrimBlockSpec = {
+	id: string,
+	sx: number,
+	sy: number,
+	sz: number,
+	region: SdfDetailPrimitives.TrimRegion,
 }
 
 local FrozenMeshArchetypeCache = {}
+
+FrozenMeshArchetypeCache.ALIAS_NAME = "ProceduralArchetypeBakery"
+FrozenMeshArchetypeCache.PROCEDURAL_ARCHETYPE_BAKERY_META = {
+	alias = "ProceduralArchetypeBakery",
+	rigidImmediateDestroy = true,
+	skinnedBypassDataModelContentAsync = true,
+	preservesHasSkinnedMesh = true,
+}
 
 local FOLDER_NAME = "FrozenMeshArchetypes"
 local initialized = false
@@ -52,12 +76,13 @@ local statEmCreated = 0
 local statEmDestroyed = 0
 local statCloneCount = 0
 local statFallbackCount = 0
+local statDirectSkinnedBakes = 0
 
 local function clampMatteColor(c: Color3): Color3 return Color3.new(math.clamp(c.R, 0.04, 0.85), math.clamp(c.G, 0.04, 0.85), math.clamp(c.B, 0.04, 0.85)) end
 
 local function ensureMasterFolder(): Folder?
 	if masterFolder and masterFolder.Parent then return masterFolder end
-	local ok, folder = pcall(function()
+	local ok, folder = pcall(function(): Folder
 		local existing = ReplicatedStorage:FindFirstChild(FOLDER_NAME)
 		if existing and existing:IsA("Folder") then return existing end
 		local f = Instance.new("Folder")
@@ -101,56 +126,138 @@ local function makePrimitiveFallback(id: string, data: SdfDetailPrimitives.MeshD
 	return p
 end
 
-local function tryFreezeFromBuilder(id: string, data: SdfDetailPrimitives.MeshData): BasePart?
-	-- Never allocate EditableMesh on clients or on skinned rigs
-	if isClientRuntime then return nil end
-	local createEm = (AssetService :: any).CreateEditableMesh
-	local createMp = (AssetService :: any).CreateMeshPartAsync
-	if type(createEm) ~= "function" or type(createMp) ~= "function" then return nil end
+type EditableMeshHandle = {
+	Destroy: ((self: EditableMeshHandle) -> ())?,
+}
 
-	local em: any = nil
-	local okCreate = pcall(function() em = (AssetService :: any):CreateEditableMesh() end)
+type AssetServiceExt = {
+	CreateEditableMesh: ((self: AssetServiceExt) -> EditableMeshHandle?)?,
+	CreateDataModelContentAsync: ((self: AssetServiceExt, em: unknown) -> unknown)?,
+	CreateMeshPartAsync: ((self: AssetServiceExt, content: unknown) -> unknown)?,
+}
+
+type ContentExt = {
+	fromObject: ((obj: unknown) -> unknown)?,
+}
+
+local function getAssetServiceExt(): AssetServiceExt return (AssetService :: unknown) :: AssetServiceExt end
+local function getContentExt(): ContentExt? return (Content :: unknown) :: ContentExt? end
+
+local function destroyEditableMesh(em: EditableMeshHandle)
+	pcall(function()
+		local destroyFn = em.Destroy
+		if destroyFn then destroyFn(em) end
+	end)
+end
+
+local function tryFreezeFromBuilder(id: string, data: SdfDetailPrimitives.MeshData): BasePart?
+	-- Never allocate EditableMesh on clients
+	if isClientRuntime then return nil end
+	local assetSvc = getAssetServiceExt()
+	local createEmFn = assetSvc.CreateEditableMesh
+	local createMpFn = assetSvc.CreateMeshPartAsync
+	if type(createEmFn) ~= "function" or type(createMpFn) ~= "function" then return nil end
+
+	local em: EditableMeshHandle? = nil
+	local okCreate = pcall(function() em = createEmFn(assetSvc) end)
 	if not okCreate or not em then return nil end
+	local liveEm = em :: EditableMeshHandle
 	statEmCreated += 1
 
 	local mp: BasePart? = nil
-	local okWrite = SdfDetailPrimitives.writeToEditableMesh(em, data)
+	local okWrite = SdfDetailPrimitives.writeToEditableMesh(liveEm, data)
 	if okWrite then
-		local contentObj: any = nil
-		local freezeOk, frozen = pcall(function()
-			local freezeFn = (AssetService :: any).CreateDataModelContentAsync
-			if type(freezeFn) == "function" then return freezeFn(AssetService, em) end
-			return nil
-		end)
-		if freezeOk and frozen ~= nil then
-			contentObj = frozen
-		elseif Content and type((Content :: any).fromObject) == "function" then
-			local cOk, cRes = pcall(function() return (Content :: any).fromObject(em) end)
-			if cOk and cRes ~= nil then contentObj = cRes end
+		local contentObj: unknown = nil
+		local freezeFn = assetSvc.CreateDataModelContentAsync
+		if type(freezeFn) == "function" then
+			local freezeOk, frozen = pcall(freezeFn, assetSvc, liveEm)
+			if freezeOk and frozen ~= nil then contentObj = frozen end
+		end
+		if contentObj == nil then
+			local contentApi = getContentExt()
+			local fromObjFn = if contentApi then contentApi.fromObject else nil
+			if type(fromObjFn) == "function" then
+				local cOk, cRes = pcall(fromObjFn, liveEm)
+				if cOk and cRes ~= nil then contentObj = cRes end
+			end
 		end
 
 		if contentObj ~= nil then
-			local mpOk, built = pcall(function() return (AssetService :: any):CreateMeshPartAsync(contentObj) end)
-			if mpOk and built and built:IsA("BasePart") then
-				built.Name = id
-				built.Anchored = true
-				built.CanCollide = false
-				built.Size = data.fallbackSize
-				built:SetAttribute("FrozenArchetypeId", id)
-				built:SetAttribute("FrozenFallback", false)
-				built:SetAttribute("TrimRegion", data.trimRegion)
-				built:SetAttribute("TriCount", #data.faces)
-				mp = built
+			local mpOk, built = pcall(createMpFn, assetSvc, contentObj)
+			if mpOk and typeof(built) == "Instance" and (built :: Instance):IsA("BasePart") then
+				local bp = built :: BasePart
+				bp.Name = id
+				bp.Anchored = true
+				bp.CanCollide = false
+				bp.Size = data.fallbackSize
+				bp:SetAttribute("FrozenArchetypeId", id)
+				bp:SetAttribute("FrozenFallback", false)
+				bp:SetAttribute("TrimRegion", data.trimRegion)
+				bp:SetAttribute("TriCount", #data.faces)
+				mp = bp
 			end
 		end
 	end
 
-	-- Mandatory immediate EditableMesh:Destroy() after CreateDataModelContentAsync
-	pcall(function()
-		if type(em.Destroy) == "function" then em:Destroy() end
-	end)
+	-- Mandatory immediate EditableMesh:Destroy() after CreateDataModelContentAsync on rigid archetypes
+	destroyEditableMesh(liveEm)
 	statEmDestroyed += 1
 	return mp
+end
+
+-- Skinned mesh direct bake: BYPASSES CreateDataModelContentAsync so HasSkinnedMesh & skinning
+-- weights are preserved (never performs destructive 2-step freeze on skinned rigs).
+function FrozenMeshArchetypeCache.directSkinnedBake(id: string, data: SdfDetailPrimitives.MeshData, hasBones: boolean?): SkinnedBakeResult
+	local preserveSkin = hasBones ~= false
+	statDirectSkinnedBakes += 1
+	if not isClientRuntime then
+		local assetSvc = getAssetServiceExt()
+		local createEmFn = assetSvc.CreateEditableMesh
+		local createMpFn = assetSvc.CreateMeshPartAsync
+		if type(createEmFn) == "function" and type(createMpFn) == "function" then
+			local em: EditableMeshHandle? = nil
+			local okCreate = pcall(function() em = createEmFn(assetSvc) end)
+			if okCreate and em then
+				local liveEm = em :: EditableMeshHandle
+				statEmCreated += 1
+				local okWrite = SdfDetailPrimitives.writeToEditableMesh(liveEm, data)
+				local contentApi = getContentExt()
+				local fromObjFn = if contentApi then contentApi.fromObject else nil
+				if okWrite and type(fromObjFn) == "function" then
+					local cOk, contentObj = pcall(fromObjFn, liveEm)
+					if cOk and contentObj ~= nil then
+						local mpOk, built = pcall(createMpFn, assetSvc, contentObj)
+						if mpOk and typeof(built) == "Instance" and (built :: Instance):IsA("BasePart") then
+							local bp = built :: BasePart
+							bp.Name = id
+							bp.Anchored = false
+							bp.CanCollide = false
+							bp.Massless = true
+							bp.Size = data.fallbackSize
+							bp:SetAttribute("FrozenArchetypeId", id)
+							bp:SetAttribute("FrozenFallback", false)
+							bp:SetAttribute("DirectSkinnedBake", true)
+							bp:SetAttribute("BypassedDataModelContentFreeze", true)
+							bp:SetAttribute("HasSkinnedMesh", preserveSkin)
+							bp:SetAttribute("TrimRegion", data.trimRegion)
+							bp:SetAttribute("TriCount", #data.faces)
+							return { meshPart = bp, hasSkinnedMesh = preserveSkin, bypassedDataModelContentFreeze = true, fallback = false }
+						end
+					end
+				end
+				-- Clean up EditableMesh only when direct skinned bake failed to produce a live MeshPart
+				destroyEditableMesh(liveEm)
+				statEmDestroyed += 1
+			end
+		end
+	end
+
+	local fb = makePrimitiveFallback(id, data)
+	fb:SetAttribute("DirectSkinnedBake", true)
+	fb:SetAttribute("BypassedDataModelContentFreeze", true)
+	fb:SetAttribute("HasSkinnedMesh", preserveSkin)
+	statFallbackCount += 1
+	return { meshPart = fb, hasSkinnedMesh = preserveSkin, bypassedDataModelContentFreeze = true, fallback = true }
 end
 
 function FrozenMeshArchetypeCache.registerArchetype(id: string, builderFn: MeshBuilderFn)
@@ -163,18 +270,7 @@ local function registerDefaultArchetypes()
 	if #orderedIds > 0 then return end
 
 	-- Ship Prows (10)
-	local prowVariants = {
-		"Sloop",
-		"Brig",
-		"Frigate",
-		"Galleon",
-		"Ironclad",
-		"Clipper",
-		"Dreadnought",
-		"Corvette",
-		"Carrack",
-		"Barque",
-	}
+	local prowVariants = { "Sloop", "Brig", "Frigate", "Galleon", "Ironclad", "Clipper", "Dreadnought", "Corvette", "Carrack", "Barque" }
 	for i, suffix in ipairs(prowVariants) do
 		local id = "ShipProw_" .. suffix
 		local scale = 0.85 + i * 0.08
@@ -225,19 +321,19 @@ local function registerDefaultArchetypes()
 	end
 
 	-- Static Architectural Trim & Beast Sculpt Plates (8) => Total = 64 archetypes
-	local trimBlocks = {
-		{ "TrimCornice_Stone", 4.0, 0.9, 1.2, "stone" :: SdfDetailPrimitives.TrimRegion },
-		{ "TrimPilaster_Stone", 1.2, 6.0, 1.2, "stone" :: SdfDetailPrimitives.TrimRegion },
-		{ "TrimBeam_Timber", 5.5, 0.8, 0.8, "timber" :: SdfDetailPrimitives.TrimRegion },
-		{ "TrimRail_Timber", 4.8, 0.4, 0.4, "timber" :: SdfDetailPrimitives.TrimRegion },
-		{ "TrimAwning_Canvas", 6.0, 0.5, 3.2, "canvas" :: SdfDetailPrimitives.TrimRegion },
-		{ "SculptHornPlate", 0.6, 1.4, 0.6, "brass" :: SdfDetailPrimitives.TrimRegion },
-		{ "SculptDorsalFin", 0.3, 1.2, 1.1, "stone" :: SdfDetailPrimitives.TrimRegion },
-		{ "SculptWingSpar", 2.4, 0.4, 0.5, "timber" :: SdfDetailPrimitives.TrimRegion },
+	local trimBlocks: { TrimBlockSpec } = {
+		{ id = "TrimCornice_Stone", sx = 4.0, sy = 0.9, sz = 1.2, region = "stone" },
+		{ id = "TrimPilaster_Stone", sx = 1.2, sy = 6.0, sz = 1.2, region = "stone" },
+		{ id = "TrimBeam_Timber", sx = 5.5, sy = 0.8, sz = 0.8, region = "timber" },
+		{ id = "TrimRail_Timber", sx = 4.8, sy = 0.4, sz = 0.4, region = "timber" },
+		{ id = "TrimAwning_Canvas", sx = 6.0, sy = 0.5, sz = 3.2, region = "canvas" },
+		{ id = "SculptHornPlate", sx = 0.6, sy = 1.4, sz = 0.6, region = "brass" },
+		{ id = "SculptDorsalFin", sx = 0.3, sy = 1.2, sz = 1.1, region = "stone" },
+		{ id = "SculptWingSpar", sx = 2.4, sy = 0.4, sz = 0.5, region = "timber" },
 	}
 	for _, spec in ipairs(trimBlocks) do
-		local id = spec[1]
-		FrozenMeshArchetypeCache.registerArchetype(id, function() return SdfDetailPrimitives.buildArchitecturalTrimBlock(id, spec[2], spec[3], spec[4], spec[5]) end)
+		local id = spec.id
+		FrozenMeshArchetypeCache.registerArchetype(id, function() return SdfDetailPrimitives.buildArchitecturalTrimBlock(id, spec.sx, spec.sy, spec.sz, spec.region) end)
 	end
 end
 
@@ -322,6 +418,7 @@ function FrozenMeshArchetypeCache.getStats(): CacheStats
 		fallbackCount = statFallbackCount,
 		clientEditableMeshes = 0,
 		skinnedTwoStepBakes = 0,
+		directSkinnedBakes = statDirectSkinnedBakes,
 	}
 end
 
@@ -335,8 +432,10 @@ function FrozenMeshArchetypeCache.resetForTests()
 	statEmDestroyed = 0
 	statCloneCount = 0
 	statFallbackCount = 0
-	if masterFolder then
-		pcall(function() masterFolder:Destroy() end)
+	statDirectSkinnedBakes = 0
+	local folder = masterFolder
+	if folder then
+		pcall(function() folder:Destroy() end)
 		masterFolder = nil
 	end
 end

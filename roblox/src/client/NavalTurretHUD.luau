@@ -61,7 +61,8 @@ end
 
 local function sendTurretAimPacket(boat: Model, aimDir: Vector3, turretIdx: number)
 	local okEv, ev = pcall(function(): any
-		local fn = (Remotes :: any).getUnreliableEvent
+		local remotesApi: { [string]: any } = Remotes :: any
+		local fn: ((name: string) -> any)? = remotesApi.getUnreliableEvent
 		if type(fn) == "function" then return fn("TurretAimUnreliable") end
 		return nil
 	end)
@@ -529,7 +530,7 @@ local function bindContextualInputs(active: boolean)
 		if not ic and not casBound then
 			casBound = true
 			clearFallbackClicks()
-			if fireBtn then table.insert(fallbackClickConns, fireBtn.MouseButton1Click:Connect(fireSalvo)) end
+			if fireBtn then table.insert(fallbackClickConns, fireBtn.MouseButton1Click:Connect(function() fireSalvo() end)) end
 			if ammoBtn then table.insert(fallbackClickConns, ammoBtn.MouseButton1Click:Connect(cycleAmmo)) end
 			if repairBtn then table.insert(fallbackClickConns, repairBtn.MouseButton1Click:Connect(requestRepair)) end
 			if slipBtn then table.insert(fallbackClickConns, slipBtn.MouseButton1Click:Connect(requestPhaseSlip)) end
@@ -565,10 +566,11 @@ local function bindContextualInputs(active: boolean)
 			end)
 		end
 	elseif not active then
-		if inputCtxInst then pcall(function()
-			local ctxAny: any = inputCtxInst
+		local curCtx = inputCtxInst
+		if curCtx then pcall(function()
+			local ctxAny: any = curCtx
 			ctxAny.Enabled = false
-			for _, ch in ipairs(inputCtxInst:GetChildren()) do
+			for _, ch in ipairs(curCtx:GetChildren()) do
 				ch:Destroy()
 			end
 		end) end
@@ -907,13 +909,15 @@ function NavalTurretHUD.destroy()
 			ContextActionService:UnbindAction("NavalRepairFallback")
 		end)
 	end
-	if inputCtxInst then
-		pcall(function() inputCtxInst:Destroy() end)
+	local curCtx = inputCtxInst
+	if curCtx then
 		inputCtxInst = nil
+		pcall(function() curCtx:Destroy() end)
 	end
-	if screenGui then
-		pcall(function() screenGui:Destroy() end)
+	local sg = screenGui
+	if sg then
 		screenGui = nil
+		pcall(function() sg:Destroy() end)
 	end
 	initialized = false
 	seatedBoat = nil

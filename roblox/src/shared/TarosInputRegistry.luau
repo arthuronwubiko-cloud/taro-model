@@ -163,16 +163,20 @@ function TarosInputRegistry.ensureContexts(parentOverride: Instance?): Folder?
 	end
 	if not targetParent then return nil end
 
-	local folder = targetParent:FindFirstChild("TarosInputContexts") :: Folder?
+	local folder: Folder? = targetParent:FindFirstChild("TarosInputContexts") :: Folder?
+	local resolvedFolder: Folder
 	if not folder then
-		folder = Instance.new("Folder")
-		folder.Name = "TarosInputContexts"
-		folder.Parent = targetParent
+		local createdFolder = Instance.new("Folder")
+		createdFolder.Name = "TarosInputContexts"
+		createdFolder.Parent = targetParent
+		resolvedFolder = createdFolder
+	else
+		resolvedFolder = folder
 	end
-	activeFolder = folder
+	activeFolder = resolvedFolder
 
 	for _, spec in ipairs(TarosInputRegistry.CONTEXT_SPECS) do
-		local ic = folder:FindFirstChild(spec.name)
+		local ic = resolvedFolder:FindFirstChild(spec.name)
 		if not ic then
 			local ok, created = pcall(function()
 				local inst = Instance.new("InputContext")
@@ -180,7 +184,7 @@ function TarosInputRegistry.ensureContexts(parentOverride: Instance?): Folder?
 				inst.Priority = spec.priority
 				inst.Sink = spec.sink
 				inst.Enabled = spec.defaultEnabled
-				inst.Parent = folder
+				inst.Parent = resolvedFolder
 				return inst
 			end)
 			if ok and created then ic = created end
@@ -217,7 +221,7 @@ function TarosInputRegistry.ensureContexts(parentOverride: Instance?): Folder?
 		end
 	end)
 
-	return folder
+	return resolvedFolder
 end
 
 function TarosInputRegistry.getContext(name: string): Instance?

@@ -1,7 +1,7 @@
 --!strict
 -- Combat Camera Controller (PreRender ONLY — ZERO PostSimulation visual bindings!)
 --   * Exponential damping: alpha = 1 - math.exp(-k * dt)
---       k = 10.0 combat / 5.5 explore, pitch clamped strictly to 5..80 deg
+--       k = 9.5 combat / 5.5 explore, pitch clamped strictly to 5..80 deg
 --   * 5-ray / spherecast whisker deoccluder:
 --       instant pull-in on solid walls, k = 7.0 ease-out recovery, ignoring CanQuery=false decor/limbs
 --   * +1.65-stud right-shoulder counter-framing offset
@@ -38,8 +38,8 @@ export type CameraState = {
 
 local CombatCameraController = {}
 
--- Locked Q19/Q20 tuning constants
-local K_COMBAT = 10.0
+-- Locked Q19/Q20/Q21 tuning constants
+local K_COMBAT = 9.5
 local K_EXPLORE = 5.5
 local K_BOOM_RECOVER = 7.0
 local K_FOV = 6.5
@@ -128,7 +128,8 @@ local function tickClockMarginWatchdog(hrp: BasePart?)
 				pcall(function()
 					local rsAny: any = RunService
 					local enumPred = (Enum :: any).PredictionMode
-					if type(rsAny.SetPredictionMode) == "function" and enumPred then rsAny:SetPredictionMode(target, enumPred.On) end
+					local setPred: ((any, BasePart, any) -> ())? = if type(rsAny.SetPredictionMode) == "function" then rsAny.SetPredictionMode else nil
+					if setPred and enumPred then setPred(rsAny, target, enumPred.On) end
 				end)
 			end
 			predictionResetPhase = 0
@@ -150,7 +151,8 @@ local function tickClockMarginWatchdog(hrp: BasePart?)
 		local cycled = pcall(function()
 			local rsAny: any = RunService
 			local enumPred = (Enum :: any).PredictionMode
-			if type(rsAny.SetPredictionMode) == "function" and enumPred then rsAny:SetPredictionMode(hrp, enumPred.Off) end
+			local setPred: ((any, BasePart, any) -> ())? = if type(rsAny.SetPredictionMode) == "function" then rsAny.SetPredictionMode else nil
+			if setPred and enumPred then setPred(rsAny, hrp, enumPred.Off) end
 		end)
 		if cycled then
 			predictionResetPhase = 1
@@ -201,16 +203,17 @@ end
 -- Returns closest solid obstacle distance ignoring CanQuery=false decor and character limbs
 local function castWhiskerDistance(origin: Vector3, dirUnit: Vector3, maxDist: number, params: RaycastParams): number
 	local result: RaycastResult? = nil
-	local okSphere, sHit = pcall(function()
+	local okSphere, sHit = pcall(function(): RaycastResult?
 		local wsAny: any = Workspace
-		if type(wsAny.Spherecast) == "function" then return wsAny:Spherecast(origin, WHISKER_SPHERE_RADIUS, dirUnit * maxDist, params) end
+		local sphereFn: ((any, Vector3, number, Vector3, RaycastParams) -> RaycastResult?)? = if type(wsAny.Spherecast) == "function" then wsAny.Spherecast else nil
+		if sphereFn then return sphereFn(wsAny, origin, WHISKER_SPHERE_RADIUS, dirUnit * maxDist, params) end
 		return nil
 	end)
-	if okSphere and sHit then
+	if okSphere and typeof(sHit) == "RaycastResult" then
 		result = sHit
 	else
-		local okRay, rHit = pcall(function() return Workspace:Raycast(origin, dirUnit * maxDist, params) end)
-		if okRay and rHit then result = rHit end
+		local okRay, rHit = pcall(function(): RaycastResult? return Workspace:Raycast(origin, dirUnit * maxDist, params) end)
+		if okRay and typeof(rHit) == "RaycastResult" then result = rHit end
 	end
 	if result and result.Instance then
 		local inst = result.Instance
@@ -483,12 +486,14 @@ function CombatCameraController.init()
 end
 
 function CombatCameraController.destroy()
-	if renderConn then
-		pcall(function() renderConn:Disconnect() end)
+	local rConn = renderConn
+	if rConn then
+		pcall(function() rConn:Disconnect() end)
 		renderConn = nil
 	end
-	if inputConn then
-		pcall(function() inputConn:Disconnect() end)
+	local iConn = inputConn
+	if iConn then
+		pcall(function() iConn:Disconnect() end)
 		inputConn = nil
 	end
 	smoothedCamPos = nil

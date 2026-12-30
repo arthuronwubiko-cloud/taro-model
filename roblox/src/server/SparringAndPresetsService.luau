@@ -109,8 +109,8 @@ local depsStatConfig: any = nil
 local depsCollection: any = CollectionService
 local depsCooldown: any = nil
 local depsMarquee: any = nil
-local nowFn: () -> number = os.time
-local clockFn: () -> number = os.clock
+local nowFn: () -> number = function(): number return os.time() end
+local clockFn: () -> number = function(): number return os.clock() end
 
 local matchSeq = 0
 local activeMatches: { [string]: SparringMatch } = {}
@@ -176,8 +176,9 @@ local function notify(player: any, text: string, color: Color3?)
 end
 
 local function withTxLock(userId: number, txName: string, fn: () -> (boolean, string)): (boolean, string)
-	if depsSanitizer and type(depsSanitizer.withPlayerTxLock) == "function" then
-		local lockedOk, r1, r2 = depsSanitizer.withPlayerTxLock(userId, txName, fn)
+	local lockFn: ((number, string, () -> (boolean, string)) -> (boolean, any, any))? = if depsSanitizer and type(depsSanitizer.withPlayerTxLock) == "function" then depsSanitizer.withPlayerTxLock else nil
+	if lockFn then
+		local lockedOk, r1, r2 = lockFn(userId, txName, fn)
 		if not lockedOk then return false, "Transaction busy. Please retry." end
 		return r1 == true, tostring(r2 or "")
 	end
@@ -186,8 +187,9 @@ end
 
 local function isInSafeZone(player: any, session: any): boolean
 	if player and type(player.GetAttribute) == "function" then
-		if player:GetAttribute("InSafeZone") == true then return true end
-		local islandAttr = player:GetAttribute("CurrentIslandId")
+		local getAttr: (any, string) -> any = player.GetAttribute
+		if getAttr(player, "InSafeZone") == true then return true end
+		local islandAttr = getAttr(player, "CurrentIslandId")
 		if typeof(islandAttr) == "string" and depsIslands and type(depsIslands.getById) == "function" then
 			local ok, isl = pcall(depsIslands.getById, islandAttr)
 			if ok and isl and isl.isSafeZone == true then return true end
@@ -216,26 +218,33 @@ local function isInSafeZone(player: any, session: any): boolean
 end
 
 local function isNearSparringRing(player: any): (boolean, string)
-	local attrIsland = if player and type(player.GetAttribute) == "function" then player:GetAttribute("CurrentIslandId") else nil
+	local attrIsland: any = nil
+	if player and type(player.GetAttribute) == "function" then
+		local getAttr: (any, string) -> any = player.GetAttribute
+		attrIsland = getAttr(player, "CurrentIslandId")
+	end
 	if typeof(attrIsland) == "string" and SparringAndPresetsService.SPARRING_RING_ISLANDS[attrIsland] then return true, attrIsland end
 	if depsCollection and type(depsCollection.GetTagged) == "function" and player and player.Character then
 		local hrp = player.Character:FindFirstChild("HumanoidRootPart")
 		if hrp and hrp.Position then
 			local ok, pads = pcall(function() return depsCollection:GetTagged("SparringRingPad") end)
 			if ok and type(pads) == "table" then
-				for _, pad in ipairs(pads) do
+				for _, rawPad in ipairs(pads) do
 					local pos: Vector3? = nil
-					if pad:IsA("BasePart") then
-						pos = pad.Position
-					elseif pad:IsA("Model") and pad.PrimaryPart then
-						pos = pad.PrimaryPart.Position
-					end
-					if pos then
-						local dist = (hrp.Position - pos).Magnitude
-						local rad = tonumber(pad:GetAttribute("Radius")) or SparringAndPresetsService.MAX_RING_RADIUS
-						if dist <= (rad + 14) then
-							local islId = tostring(pad:GetAttribute("IslandId") or "tarot_sanctuary")
-							return true, islId
+					if typeof(rawPad) == "Instance" then
+						local padInst: Instance = rawPad :: Instance
+						if padInst:IsA("BasePart") then
+							pos = padInst.Position
+						elseif padInst:IsA("Model") and padInst.PrimaryPart then
+							pos = padInst.PrimaryPart.Position
+						end
+						if pos then
+							local dist = (hrp.Position - pos).Magnitude
+							local rad = tonumber(padInst:GetAttribute("Radius")) or SparringAndPresetsService.MAX_RING_RADIUS
+							if dist <= (rad + 14) then
+								local islId = tostring(padInst:GetAttribute("IslandId") or "tarot_sanctuary")
+								return true, islId
+							end
 						end
 					end
 				end
@@ -287,7 +296,10 @@ local function restoreParticipantVitals(userId: number)
 		local hum = player.Character:FindFirstChildOfClass("Humanoid")
 		if hum and hum.MaxHealth and hum.MaxHealth > 0 then pcall(function() hum.Health = hum.MaxHealth end) end
 	end
-	if type(player.SetAttribute) == "function" then pcall(function() player:SetAttribute("InSparringMatch", false) end) end
+	if type(player.SetAttribute) == "function" then
+		local setAttr: (any, string, any) -> () = player.SetAttribute
+		pcall(function() setAttr(player, "InSparringMatch", false) end)
+	end
 end
 
 local function emitSparringUpdate(match: SparringMatch, status: string, winnerTeam: string?)
@@ -304,7 +316,7 @@ local function emitSparringUpdate(match: SparringMatch, status: string, winnerTe
 		auraRisked = 0,
 		mercyShieldConsumed = false,
 	}
-	local allIds = {}
+	local allIds: { number } = {}
 	for _, uid in ipairs(match.teamA) do
 		table.insert(allIds, uid)
 	end
@@ -409,12 +421,18 @@ local function startMatch(teamA: { number }, teamB: { number }, mode: SparringMo
 	for _, uid in ipairs(teamA) do
 		userToMatchId[uid] = matchId
 		local p = findPlayerByUserId(uid)
-		if p and type(p.SetAttribute) == "function" then pcall(function() p:SetAttribute("InSparringMatch", true) end) end
+		if p and type(p.SetAttribute) == "function" then
+			local setAttr: (any, string, any) -> () = p.SetAttribute
+			pcall(function() setAttr(p, "InSparringMatch", true) end)
+		end
 	end
 	for _, uid in ipairs(teamB) do
 		userToMatchId[uid] = matchId
 		local p = findPlayerByUserId(uid)
-		if p and type(p.SetAttribute) == "function" then pcall(function() p:SetAttribute("InSparringMatch", true) end) end
+		if p and type(p.SetAttribute) == "function" then
+			local setAttr: (any, string, any) -> () = p.SetAttribute
+			pcall(function() setAttr(p, "InSparringMatch", true) end)
+		end
 	end
 
 	emitSparringUpdate(match, "Started", nil)
@@ -423,9 +441,8 @@ end
 
 function SparringAndPresetsService.handleSparringAction(player: any, payload: any): (boolean, string)
 	if not player or typeof(payload) ~= "table" then return false, "Invalid sparring request." end
-	if depsSanitizer and type(depsSanitizer.checkRateLimit) == "function" then
-		if not depsSanitizer.checkRateLimit("SparringAction", player.UserId, 8, 2.0) then return false, "Rate limited." end
-	end
+	local rateLimitFn: ((string, number, number, number) -> boolean)? = if depsSanitizer and type(depsSanitizer.checkRateLimit) == "function" then depsSanitizer.checkRateLimit else nil
+	if rateLimitFn and not rateLimitFn("SparringAction", player.UserId, 8, 2.0) then return false, "Rate limited." end
 	local action = payload.action
 	if typeof(action) ~= "string" then return false, "Missing sparring action." end
 
@@ -666,8 +683,9 @@ function SparringAndPresetsService.loadBuildPreset(player: any, slotName: string
 			end
 		end
 		local statsCap = 2500
-		if depsStatConfig and type(depsStatConfig.getStatCapForSea) == "function" then
-			local seaCap = depsStatConfig.getStatCapForSea(maxSeaId)
+		local getCapFn: ((number) -> number)? = if depsStatConfig and type(depsStatConfig.getStatCapForSea) == "function" then depsStatConfig.getStatCapForSea else nil
+		if getCapFn then
+			local seaCap = getCapFn(maxSeaId)
 			if type(seaCap) == "number" and seaCap == seaCap and seaCap ~= math.huge then statsCap = math.max(1, math.floor(seaCap)) end
 		elseif depsStatConfig and type(depsStatConfig.STAT_CAP) == "number" and depsStatConfig.STAT_CAP == depsStatConfig.STAT_CAP and depsStatConfig.STAT_CAP ~= math.huge then
 			statsCap = math.max(1, math.floor(depsStatConfig.STAT_CAP))
@@ -739,9 +757,8 @@ end
 
 function SparringAndPresetsService.handleGenreAction(player: any, payload: any): (boolean, string)
 	if not player or typeof(payload) ~= "table" then return false, "Invalid genre action." end
-	if depsSanitizer and type(depsSanitizer.checkRateLimit) == "function" then
-		if not depsSanitizer.checkRateLimit("GenrePresetAction", player.UserId, 6, 2.0) then return false, "Rate limited." end
-	end
+	local rateLimitFn: ((string, number, number, number) -> boolean)? = if depsSanitizer and type(depsSanitizer.checkRateLimit) == "function" then depsSanitizer.checkRateLimit else nil
+	if rateLimitFn and not rateLimitFn("GenrePresetAction", player.UserId, 6, 2.0) then return false, "Rate limited." end
 	local action = payload.action
 	if action == "SaveBuildPreset" and typeof(payload.slotName) == "string" then
 		return SparringAndPresetsService.saveBuildPreset(player, payload.slotName)

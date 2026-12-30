@@ -127,7 +127,7 @@ function PresenceSuppressionService.evaluateForPlayer(player: Player, sessionsBy
 							local sourcePotencyMult = BoundRelicRegistry.getModifiers(oProfile.activeRelicId).suppressionPotencyMult
 							local active, gap, spdPen, posPen, cdPen = PresenceSuppressionService.computeSuppressionForPair(oRank, effectiveTargetRank, samePathway, false, sourceIsRank0Enabled, sourcePotencyMult, targetResistMult)
 							if active and (spdPen > bestState.speedPenalty or (spdPen == bestState.speedPenalty and gap > bestState.gap)) then
-								bestState = {
+								local nextState: SuppressionState = {
 									active = true,
 									gap = gap,
 									speedPenalty = spdPen,
@@ -135,6 +135,7 @@ function PresenceSuppressionService.evaluateForPlayer(player: Player, sessionsBy
 									cooldownPenalty = cdPen,
 									sourceName = other.Name,
 								}
+								bestState = nextState
 							end
 						end
 					end

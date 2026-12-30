@@ -99,7 +99,7 @@ function NaturePropBuilder.addScenicTree(ctx: WorldCtx, parent: Instance, pos: V
 	elseif idx == 18 then
 		local trunk = ctx.makePart(parent, "SakuraTrunk", Vector3.new(12.5 * s, 2.2 * s, 2.2 * s), CFrame.new(pos + Vector3.new(0.4 * s, 5.8 * s, 0)) * CFrame.Angles(0, 0, math.rad(82)), Color3.fromRGB(62, 42, 44), Enum.Material.WoodPlanks)
 		trunk.Shape = Enum.PartType.Cylinder
-		local clusters = {
+		local clusters: { { off: Vector3, sz: Vector3, tint: number } } = {
 			{ off = Vector3.new(0.8, 12.2, 0), sz = Vector3.new(13.5, 4.6, 12.5), tint = 0.0 },
 			{ off = Vector3.new(-3.8, 11.2, 2.4), sz = Vector3.new(9.2, 3.8, 8.8), tint = 0.14 },
 			{ off = Vector3.new(4.2, 13.6, -1.8), sz = Vector3.new(8.6, 3.6, 8.4), tint = 0.22 },

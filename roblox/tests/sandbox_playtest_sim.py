@@ -346,6 +346,21 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
         map_ln = map_text.count("\n", 0, map_text.find("SeaMapBoardAction")) + 1
         register("SeaMapBoardAction", map_path, map_ln, _extract_actions_from_block(map_text), "SeaMapBoardService.init")
 
+    # 10. SynchronizedCutsceneService.luau (3-Phase Grab/Boss Cutscene Protocol)
+    cs_path = SERVER_DIR / "SynchronizedCutsceneService.luau"
+    if cs_path.exists():
+        cs_text = _read_text(cs_path)
+        cs_ln = cs_text.count("\n", 0, cs_text.find("CutsceneSync")) + 1
+        cs_actions = _extract_actions_from_block(cs_text) | {"Skip"}
+        register("CutsceneSync", cs_path, cs_ln, cs_actions, "SynchronizedCutsceneService.init")
+
+    # 11. DialogueService.luau (Server-Validated Dialogue DAG)
+    dlg_path = SERVER_DIR / "DialogueService.luau"
+    if dlg_path.exists():
+        dlg_text = _read_text(dlg_path)
+        dlg_ln = dlg_text.count("\n", 0, dlg_text.find("DialogueAction")) + 1
+        register("DialogueAction", dlg_path, dlg_ln, _extract_actions_from_block(dlg_text), "DialogueService.init")
+
     return handlers
 
 
@@ -455,6 +470,14 @@ def run_static_contract_audit() -> Tuple[int, int, List[str], List[str]]:
                 "MOBILE UX GAP: HudAndMenus.luau mobile DASH [Q] button only fires CombatAction 'Dodge' "
                 "without the local LinearVelocity dash impulse that Main.client.luau performDodgeDash() applies on desktop Q."
             )
+
+    # Check server->client DialogueSync & client->server DialogueAction pair cleanly
+    if "DialogueAction" not in handlers:
+        warnings.append("MISSING HANDLER: DialogueAction not registered in server handlers.")
+    rem_txt = _read_text(SHARED_DIR / "Remotes.luau") if (SHARED_DIR / "Remotes.luau").exists() else ""
+    dlg_srv_txt = _read_text(SERVER_DIR / "DialogueService.luau") if (SERVER_DIR / "DialogueService.luau").exists() else ""
+    if '"DialogueSync"' in dlg_srv_txt and '"DialogueSync"' not in rem_txt:
+        warnings.append("UNDECLARED REMOTE: DialogueService.luau uses 'DialogueSync' but Remotes.luau does not declare it.")
 
     print(f"Static Contract Audit: {passed} PASSED, {failed} FAILED, {len(warnings)} WARNINGS.")
     for w in warnings:

@@ -296,7 +296,7 @@ function HotbarAndBarsUI.syncQuestCardVisibility(ctx: any)
 	if not questCard then return end
 	local devVis = ctx.isAuthDev() and devArsenalBtn ~= nil and devArsenalBtn.Visible
 	if questRepeatBtn then
-		questRepeatBtn.Visible = ctx.isRepeatQuestAvailable() and not hasActiveQuest and not helmSeated and (not compact or not drawerOpen)
+		questRepeatBtn.Visible = (ctx.isRepeatQuestAvailable() == true) and not hasActiveQuest and not helmSeated and (not compact or not drawerOpen)
 		questRepeatBtn.Position = if compact then UDim2.fromOffset(if devVis then 50 else 0, 48) else UDim2.fromOffset(0, if drawerOpen then 424 else 122)
 		questRepeatBtn.Size = if compact then UDim2.fromOffset(if devVis then 120 else 170, 44) else UDim2.fromOffset(220, 44)
 	end
@@ -394,20 +394,22 @@ function HotbarAndBarsUI.rebuildContextualSkills(ctx: any, slot: number, profile
 		end
 	elseif slot == 4 and profile.activePathwayId then
 		if DevArsenalConfig.isDeveloperPathway(profile.activePathwayId) then
-			local m = DevArsenalConfig.GRAY_FOG_PATHWAY_DEF.moves
+			local devCfg: { [string]: any } = DevArsenalConfig :: any
+			local dp = devCfg.GRAY_FOG_PATHWAY_DEF or devCfg.SKY_CROWN_PATHWAY_DEF
+			local m: { [string]: any } = if dp and type(dp.moves) == "table" then dp.moves else {}
 			skills = {
-				{ key = "Z", label = m.Z },
-				{ key = "X", label = m.X },
-				{ key = "C", label = m.C },
-				{ key = "V", label = m.V },
-				{ key = "F", label = m.F },
-				{ key = "G", label = m.G },
+				{ key = "Z", label = tostring(m.Z or "Z") },
+				{ key = "X", label = tostring(m.X or "X") },
+				{ key = "C", label = tostring(m.C or "C") },
+				{ key = "V", label = tostring(m.V or "V") },
+				{ key = "F", label = tostring(m.F or "F") },
+				{ key = "G", label = tostring(m.G or "G") },
 			}
 		else
 			local path = PathwayRegistry.get(profile.activePathwayId)
 			if path then
 				local pMas = (profile.masteryArchive and profile.masteryArchive["pathway:" .. path.id]) or 1
-				local u: any = PathwayRegistry.SEA1_SKILL_UNLOCKS
+				local u: { [string]: number } = PathwayRegistry.SEA1_SKILL_UNLOCKS :: any
 				local function lk(k: string, rn: string): string return if pMas < (u[k] or 1) then (rn .. " (M" .. tostring(u[k] or 1) .. ")") else rn end
 				skills = {
 					{ key = "Z", label = lk("Z", path.ranks[9].moves.Z) },
@@ -439,7 +441,7 @@ function HotbarAndBarsUI.rebuildContextualSkills(ctx: any, slot: number, profile
 	local rimColor = if triData and triData.tier and triData.tier ~= "None" and triData.color then ctx.clampMatteInk(triData.color) else Color3.fromRGB(98, 112, 148)
 	local rimThick = if triData and triData.tier and triData.tier ~= "None" then 1.7 else 1.4
 
-	for idx, sk in ipairs(skills) do
+	for idx, sk: { key: string, label: string } in skills do
 		local displayText = if compact then string.format("[%s]\n%s", sk.key, string.sub(sk.label, 1, 8)) else string.format("[%s] %s", sk.key, sk.label)
 		local btn = mk("TextButton", skillStackFrame, {
 			Name = "SkillSlotBtn_" .. sk.key,
@@ -511,8 +513,9 @@ function HotbarAndBarsUI.rebuildContextualSkills(ctx: any, slot: number, profile
 				cancelCharge()
 				if isGrappleSlot and (sk.key == "Z" or sk.key == "X") then
 					local gc = getSiblingController("GrappleController")
-					if gc and type(gc.triggerMobile) == "function" then
-						gc.triggerMobile(sk.key)
+					local trigFn: ((key: string) -> ())? = if gc then gc.triggerMobile else nil
+					if type(trigFn) == "function" then
+						trigFn(sk.key)
 						return
 					end
 				end
@@ -658,8 +661,16 @@ function HotbarAndBarsUI.updateState(ctx: any, state: any)
 	local nowClock = os.clock()
 	local lp = Players.LocalPlayer
 	local lpChar = lp and lp.Character
-	local iframeActive = (state.iframeActive == true) or (lpChar ~= nil and lpChar:GetAttribute("IframeActive") == true)
+	local cutsceneShieldActive = (state.cutsceneShieldActive == true) or (lp ~= nil and lp:GetAttribute("CutsceneShieldActive") == true) or (lpChar ~= nil and lpChar:GetAttribute("CutsceneShieldActive") == true)
+	local iframeActive = (state.iframeActive == true) or (lpChar ~= nil and lpChar:GetAttribute("IframeActive") == true) or cutsceneShieldActive
 	if iframeIndicator then iframeIndicator.Visible = iframeActive end
+	if hpBgFrame then
+		if TarosStyleSheet then
+			styleSetClass(hpBgFrame, if cutsceneShieldActive then "TarosCutsceneShield" else "TarosPanelAlt", { "TarosCutsceneShield", "TarosPanelAlt" })
+		else
+			hpBgFrame.BackgroundColor3 = if cutsceneShieldActive then Color3.fromRGB(214, 210, 198) else Color3.fromRGB(26, 24, 31)
+		end
+	end
 	local inCombat = (hp < maxHp) or (en < maxEn) or (state.blocking == true) or (state.inCombat == true) or iframeActive
 	if inCombat then lastCombatActivityAt = nowClock end
 	local oocIdle = (lastCombatActivityAt > 0) and ((nowClock - lastCombatActivityAt) >= OOC_FADE_DELAY_SEC) and not inCombat
@@ -923,7 +934,8 @@ function HotbarAndBarsUI.build(ctx: any, screenGui: ScreenGui)
 				hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 54, hrp.AssemblyLinearVelocity.Z)
 				hum:ChangeState(Enum.HumanoidStateType.Jumping)
 				local vfx = getSiblingController("VfxController")
-				if vfx and type(vfx.playFoley) == "function" then vfx.playFoley("AirStepPop") end
+				local playFoleyFn: ((cue: string) -> ())? = if vfx then vfx.playFoley else nil
+				if type(playFoleyFn) == "function" then playFoleyFn("AirStepPop") end
 				spawnMobileAirStepRing(hrp.Position)
 			end
 		else

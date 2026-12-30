@@ -42,11 +42,77 @@ CombatDamagePipeline.FIREARM_DECAY_CURVE = { 1.0, 0.66, 0.33 }
 CombatDamagePipeline.FIREARM_DECAY_RESET_SEC = 3.0
 CombatDamagePipeline.MOVING_SPEED_THRESHOLD = 4.0
 
+-- Closed-Form Combat Math Constants
+CombatDamagePipeline.SPLIT_BASE_SCALAR = 0.60
+CombatDamagePipeline.SPLIT_MASTERY_WEIGHT = 0.25
+CombatDamagePipeline.SPLIT_MASTERY_CAP = 600.0
+CombatDamagePipeline.SPLIT_RARITY_WEIGHT = 0.15
+
+CombatDamagePipeline.HOLD_MIN_SEC = 0.15
+CombatDamagePipeline.HOLD_MAX_SEC = 1.60
+CombatDamagePipeline.HOLD_SWEET_SPOT_U = 0.82
+CombatDamagePipeline.HOLD_SWEET_SPOT_SIGMA = 0.06
+CombatDamagePipeline.HOLD_EXTRA_CD_MAX_SEC = 5.0
+
+CombatDamagePipeline.MULTIHIT_FULL_TICKS = 6
+CombatDamagePipeline.MULTIHIT_DECAY_BASE = 0.68
+CombatDamagePipeline.MULTIHIT_FINAL_GB_WEIGHT = 1.85
+
+CombatDamagePipeline.PASSIVE_DR_CAP = 0.45
+CombatDamagePipeline.ACTIVE_DR_CAP = 0.642
+
 type BurstEntry = { time: number, amount: number }
 type FirearmStreak = { count: number, lastAt: number }
 
 local burstHistoryByTarget: { [number]: { BurstEntry } } = {}
 local firearmStreaksByTarget: { [number]: FirearmStreak } = {}
+
+local function finiteOr(v: number, fallback: number): number
+	if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return fallback end
+	return v
+end
+
+-- Closed-form 60/25/15% split progression scalar:
+--   0.60 + 0.25 * clamp(n_M / 600, 0, 1) + 0.15 * clamp((r_tier - 1) / 4, 0, 1)
+function CombatDamagePipeline.computeSplitProgressionScalar(mastery: number, rarityTier: number): number
+	local m = math.clamp(finiteOr(mastery, 0) / CombatDamagePipeline.SPLIT_MASTERY_CAP, 0, 1)
+	local r = math.clamp((finiteOr(rarityTier, 1) - 1) / 4, 0, 1)
+	return CombatDamagePipeline.SPLIT_BASE_SCALAR + CombatDamagePipeline.SPLIT_MASTERY_WEIGHT * m + CombatDamagePipeline.SPLIT_RARITY_WEIGHT * r
+end
+
+-- Gaussian sweet-spot hold curve + dynamic extra cooldown (0..5.0s):
+--   1 + 0.45 * (1 - (1 - u)^1.6) + 0.15 * exp(-0.5 * ((u - 0.82) / 0.06)^2)
+-- Yields 1.571x @ 1.34s sweet spot vs 1.452x @ 1.60s full overcharge.
+function CombatDamagePipeline.computeSweetSpotHoldMult(holdSec: number): (number, number)
+	local clampedHold = math.max(0, finiteOr(holdSec, 0))
+	local span = CombatDamagePipeline.HOLD_MAX_SEC - CombatDamagePipeline.HOLD_MIN_SEC
+	local u = math.clamp((clampedHold - CombatDamagePipeline.HOLD_MIN_SEC) / span, 0, 1)
+	local baseCurve = 0.45 * (1.0 - math.pow(1.0 - u, 1.6))
+	local z = (u - CombatDamagePipeline.HOLD_SWEET_SPOT_U) / CombatDamagePipeline.HOLD_SWEET_SPOT_SIGMA
+	local sweetPeak = 0.15 * math.exp(-0.5 * z * z)
+	local dmgMult = 1.0 + baseCurve + sweetPeak
+	local extraCdSec = u * CombatDamagePipeline.HOLD_EXTRA_CD_MAX_SEC
+	return dmgMult, extraCdSec
+end
+
+-- Multi-hit decay weight: 1.0 for k <= 6, 0.68^(k-6) for k > 6 (1.319x sum/6 @ 12/12),
+-- and 1.85x on the final guard-break tick.
+function CombatDamagePipeline.computeMultiHitDecayWeight(hitIndex: number, totalHits: number, isFinalGuardBreak: boolean?): number
+	local k = math.max(1, math.floor(finiteOr(hitIndex, 1)))
+	local n = math.max(1, math.floor(finiteOr(totalHits, 1)))
+	if isFinalGuardBreak == true and k >= n then return CombatDamagePipeline.MULTIHIT_FINAL_GB_WEIGHT end
+	if k <= CombatDamagePipeline.MULTIHIT_FULL_TICKS then return 1.0 end
+	return math.pow(CombatDamagePipeline.MULTIHIT_DECAY_BASE, k - CombatDamagePipeline.MULTIHIT_FULL_TICKS)
+end
+
+-- Multiplicative passive + active DR combination:
+--   1 - (1 - min(passiveDr, 0.45)) * (1 - activeDr), hard-capped <= 0.642.
+function CombatDamagePipeline.combineActiveDr(passiveDr: number, activeDr: number): number
+	local p = math.clamp(finiteOr(passiveDr, 0), 0, CombatDamagePipeline.PASSIVE_DR_CAP)
+	local a = math.clamp(finiteOr(activeDr, 0), 0, 1.0)
+	local combined = 1.0 - (1.0 - p) * (1.0 - a)
+	return math.min(CombatDamagePipeline.ACTIVE_DR_CAP, combined)
+end
 
 function CombatDamagePipeline.cleanupPlayer(userId: number)
 	burstHistoryByTarget[userId] = nil
@@ -95,8 +161,8 @@ function CombatDamagePipeline.applyPvpEnvelopeCaps(targetUserId: number, rawMiti
 			rollingSum += e.amount
 		end
 	end
-	for i = writeIdx, #hist do
-		hist[i] = nil
+	for i = #hist, writeIdx, -1 do
+		table.remove(hist, i)
 	end
 
 	local burstCap = maxHp * CombatDamagePipeline.BURST_CAP_PCT

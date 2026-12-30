@@ -219,8 +219,9 @@ end
 
 function HeadlessPoseSolver.loadRegistry(animRegistry: any): number
 	if type(animRegistry) ~= "table" or type(animRegistry.CLIPS) ~= "table" then return 0 end
+	local clipsMap = animRegistry.CLIPS :: { [string]: ClipDef }
 	local count = 0
-	for _, def in pairs(animRegistry.CLIPS) do
+	for _, def in pairs(clipsMap) do
 		if type(def) == "table" and type(def.id) == "string" and type(def.keyframes) == "table" then
 			HeadlessPoseSolver.loadClip(def)
 			count += 1
@@ -256,7 +257,7 @@ end
 
 function HeadlessPoseSolver.createRig(): PoseRig
 	local n = #globalJointNames
-	local tracks: { TrackSlot } = table.create(MAX_TRACKS)
+	local tracks: { TrackSlot } = {}
 	for s = 1, MAX_TRACKS do
 		tracks[s] = {
 			active = false,
@@ -283,41 +284,41 @@ function HeadlessPoseSolver.createRig(): PoseRig
 
 	local rig: PoseRig = {
 		jointCount = 0,
-		jointNames = table.create(n),
+		jointNames = table.create(n, ""),
 		jointIndex = {},
-		parentIndex = table.create(n),
-		restPx = table.create(n),
-		restPy = table.create(n),
-		restPz = table.create(n),
-		localPx = table.create(n),
-		localPy = table.create(n),
-		localPz = table.create(n),
-		localQx = table.create(n),
-		localQy = table.create(n),
-		localQz = table.create(n),
-		localQw = table.create(n),
-		basePx = table.create(n),
-		basePy = table.create(n),
-		basePz = table.create(n),
-		baseQx = table.create(n),
-		baseQy = table.create(n),
-		baseQz = table.create(n),
-		baseQw = table.create(n),
-		remWeight = table.create(n),
-		addPx = table.create(n),
-		addPy = table.create(n),
-		addPz = table.create(n),
-		addQx = table.create(n),
-		addQy = table.create(n),
-		addQz = table.create(n),
-		addQw = table.create(n),
-		worldPx = table.create(n),
-		worldPy = table.create(n),
-		worldPz = table.create(n),
-		worldQx = table.create(n),
-		worldQy = table.create(n),
-		worldQz = table.create(n),
-		worldQw = table.create(n),
+		parentIndex = table.create(n, 0),
+		restPx = table.create(n, 0),
+		restPy = table.create(n, 0),
+		restPz = table.create(n, 0),
+		localPx = table.create(n, 0),
+		localPy = table.create(n, 0),
+		localPz = table.create(n, 0),
+		localQx = table.create(n, 0),
+		localQy = table.create(n, 0),
+		localQz = table.create(n, 0),
+		localQw = table.create(n, 1),
+		basePx = table.create(n, 0),
+		basePy = table.create(n, 0),
+		basePz = table.create(n, 0),
+		baseQx = table.create(n, 0),
+		baseQy = table.create(n, 0),
+		baseQz = table.create(n, 0),
+		baseQw = table.create(n, 1),
+		remWeight = table.create(n, 1),
+		addPx = table.create(n, 0),
+		addPy = table.create(n, 0),
+		addPz = table.create(n, 0),
+		addQx = table.create(n, 0),
+		addQy = table.create(n, 0),
+		addQz = table.create(n, 0),
+		addQw = table.create(n, 1),
+		worldPx = table.create(n, 0),
+		worldPy = table.create(n, 0),
+		worldPz = table.create(n, 0),
+		worldQx = table.create(n, 0),
+		worldQy = table.create(n, 0),
+		worldQz = table.create(n, 0),
+		worldQw = table.create(n, 1),
 		tracks = tracks,
 		sortedTrackIdx = table.create(MAX_TRACKS, 0),
 		activeTrackCount = 0,
@@ -328,11 +329,11 @@ function HeadlessPoseSolver.createRig(): PoseRig
 		seqCounter = 0,
 		markerListeners = {},
 		windowListeners = {},
-		pendingClipId = table.create(16),
-		pendingName = table.create(16),
-		pendingValue = table.create(16),
-		pendingTime = table.create(16),
-		pendingCb = table.create(16),
+		pendingClipId = table.create(16, ""),
+		pendingName = table.create(16, ""),
+		pendingValue = table.create(16, ""),
+		pendingTime = table.create(16, 0),
+		pendingCb = {} :: { MarkerCallback? },
 	}
 	syncRigJointCapacity(rig)
 	return rig

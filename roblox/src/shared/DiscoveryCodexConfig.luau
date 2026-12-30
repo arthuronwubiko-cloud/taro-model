@@ -31,6 +31,26 @@ export type CodexMilestoneDef = {
 	label: string,
 }
 
+export type CodexEntryMilestoneDef = {
+	read id: string,
+	read entriesReq: number,
+	read veritFindBonusPct: number,
+	read pveReagentLuckPct: number,
+	read titleId: string,
+	read titleName: string,
+	read pvpDistortionPct: number,
+	read label: string,
+}
+
+export type CodexEntryBonusSummary = {
+	unlockedCount: number,
+	veritFindBonusPct: number,
+	pveReagentLuckPct: number,
+	pvpDistortionPct: number,
+	unlockedMilestoneIds: { string },
+	unlockedTitles: { string },
+}
+
 export type CodexSummary = {
 	categories: { CodexCategorySummary },
 	byId: { [string]: CodexCategorySummary },
@@ -40,6 +60,9 @@ export type CodexSummary = {
 }
 
 local DiscoveryCodexConfig = {}
+
+DiscoveryCodexConfig.MAX_VERIT_FIND_BONUS_PCT = 4
+DiscoveryCodexConfig.MAX_PVE_REAGENT_LUCK_PCT = 4
 
 DiscoveryCodexConfig.TAB_ORDER = {
 	"Islands",
@@ -63,6 +86,56 @@ DiscoveryCodexConfig.MILESTONE_BY_ID = {} :: { [string]: CodexMilestoneDef }
 for _, m in ipairs(DiscoveryCodexConfig.MILESTONES) do
 	DiscoveryCodexConfig.MILESTONE_BY_ID[m.id] = m
 end
+
+-- Horizontal PvE/QoL entry milestones (50 / 150 / 300 / 420) — strictly 0% PvP distortion.
+DiscoveryCodexConfig.ENTRY_MILESTONES = table.freeze({
+	table.freeze({
+		id = "codex_entry_50",
+		entriesReq = 50,
+		veritFindBonusPct = 1,
+		pveReagentLuckPct = 1,
+		titleId = "codex_seeker_50",
+		titleName = "Archival Seeker",
+		pvpDistortionPct = 0,
+		label = "50 Entries: +1% Verit Find / +1% PvE Reagent Luck · Title: Archival Seeker",
+	}),
+	table.freeze({
+		id = "codex_entry_150",
+		entriesReq = 150,
+		veritFindBonusPct = 2,
+		pveReagentLuckPct = 2,
+		titleId = "codex_curator_150",
+		titleName = "Lantern Curator",
+		pvpDistortionPct = 0,
+		label = "150 Entries: +2% Verit Find / +2% PvE Reagent Luck · Title: Lantern Curator",
+	}),
+	table.freeze({
+		id = "codex_entry_300",
+		entriesReq = 300,
+		veritFindBonusPct = 3,
+		pveReagentLuckPct = 3,
+		titleId = "codex_savant_300",
+		titleName = "Astral Cataloguer",
+		pvpDistortionPct = 0,
+		label = "300 Entries: +3% Verit Find / +3% PvE Reagent Luck · Title: Astral Cataloguer",
+	}),
+	table.freeze({
+		id = "codex_entry_420",
+		entriesReq = 420,
+		veritFindBonusPct = 4,
+		pveReagentLuckPct = 4,
+		titleId = "codex_omniscient_420",
+		titleName = "Omniscient Chronicler",
+		pvpDistortionPct = 0,
+		label = "420 Entries: +4% Verit Find / +4% PvE Reagent Luck · Title: Omniscient Chronicler",
+	}),
+}) :: { read CodexEntryMilestoneDef }
+
+local entryById: { [string]: CodexEntryMilestoneDef } = {}
+for _, em in DiscoveryCodexConfig.ENTRY_MILESTONES do
+	entryById[em.id] = em
+end
+DiscoveryCodexConfig.ENTRY_MILESTONE_BY_ID = table.freeze(entryById) :: { read [string]: CodexEntryMilestoneDef }
 
 local function countTrueMap(tbl: any, validCheck: ((string) -> boolean)?): number
 	if typeof(tbl) ~= "table" then return 0 end
@@ -186,6 +259,38 @@ function DiscoveryCodexConfig.computeSummary(profile: any): CodexSummary
 		totalUnlocked = sumU,
 		totalEntries = sumT,
 		overallPct = overallPct,
+	}
+end
+
+-- Computes capped horizontal PvE/QoL Codex bonuses (+1%..+4% Verit Find / PvE Reagent Luck, 0% PvP distortion).
+function DiscoveryCodexConfig.computeEntryBonuses(profileOrUnlockedCount: any): CodexEntryBonusSummary
+	local unlockedCount = 0
+	if type(profileOrUnlockedCount) == "number" then
+		unlockedCount = math.max(0, math.floor(profileOrUnlockedCount))
+	elseif typeof(profileOrUnlockedCount) == "table" then
+		unlockedCount = DiscoveryCodexConfig.computeSummary(profileOrUnlockedCount).totalUnlocked
+	end
+
+	local veritBonus = 0
+	local reagentLuck = 0
+	local ids: { string } = {}
+	local titles: { string } = {}
+	for _, em in DiscoveryCodexConfig.ENTRY_MILESTONES do
+		if unlockedCount >= em.entriesReq then
+			veritBonus = math.max(veritBonus, em.veritFindBonusPct)
+			reagentLuck = math.max(reagentLuck, em.pveReagentLuckPct)
+			table.insert(ids, em.id)
+			table.insert(titles, em.titleName)
+		end
+	end
+
+	return {
+		unlockedCount = unlockedCount,
+		veritFindBonusPct = math.min(DiscoveryCodexConfig.MAX_VERIT_FIND_BONUS_PCT, veritBonus),
+		pveReagentLuckPct = math.min(DiscoveryCodexConfig.MAX_PVE_REAGENT_LUCK_PCT, reagentLuck),
+		pvpDistortionPct = 0,
+		unlockedMilestoneIds = ids,
+		unlockedTitles = titles,
 	}
 end
 

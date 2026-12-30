@@ -69,9 +69,16 @@ local ParallelWorkerPool = {}
 
 local DEFAULT_WORKER_COUNT = 4
 local MIN_WORKERS = 4
-local MAX_WORKERS = 8
+local MAX_WORKERS = 16
+local STEERING_STRIDE = 6
+local BUOYANCY_STRIDE = 6
 local ACTORS_FOLDER_NAME = "TarosParallelActors"
 local SHARED_TABLE_KEY = "TarosParallelPool_v1"
+
+ParallelWorkerPool.MIN_WORKERS = MIN_WORKERS
+ParallelWorkerPool.MAX_WORKERS = MAX_WORKERS
+ParallelWorkerPool.STEERING_STRIDE = STEERING_STRIDE
+ParallelWorkerPool.BUOYANCY_STRIDE = BUOYANCY_STRIDE
 
 local initialized = false
 local parallelActive = false
@@ -84,6 +91,12 @@ local sharedRegistry: any = nil
 local hasTemplateScript = false
 local hasActorTemplate = false
 local jobSeq = 0
+local pendingSteeringJobId: string? = nil
+local lastSteeringResults: { ContextSteeringSolver.SteeringResult }? = nil
+local lastSteeringById: { [any]: ContextSteeringSolver.SteeringResult }? = nil
+local pendingBuoyancyJobId: string? = nil
+local lastBuoyancyResults: { ShipBuoyancyResult }? = nil
+local lastBuoyancyById: { [any]: ShipBuoyancyResult }? = nil
 
 local function getServerStorage(): any
 	local ok, svc = pcall(function() return game:GetService("ServerStorage") end)
@@ -182,12 +195,47 @@ local function runWithOptionalDesync<T>(fn: () -> T): (T, boolean)
 end
 
 local function tryCreateSharedTable(): any
-	local ok, st = pcall(function()
-		local stGlobal = (getfenv() :: any).SharedTable
-		if stGlobal and type(stGlobal.new) == "function" then return stGlobal.new() end
+	local ok, st = pcall(function(): any
+		local env = getfenv() :: { [string]: unknown }
+		local stGlobal = env.SharedTable
+		if type(stGlobal) == "table" then
+			local ctor = (stGlobal :: { [string]: unknown }).new
+			if type(ctor) == "function" then return (ctor :: () -> any)() end
+		end
 		return nil
 	end)
 	return if ok then st else nil
+end
+
+local function packSteeringStride(specs: { ContextSteeringSolver.SteeringInput }): { number }
+	local flat = table.create(#specs * STEERING_STRIDE, 0.0)
+	for i = 1, #specs do
+		local s = specs[i]
+		local base = (i - 1) * STEERING_STRIDE
+		flat[base + 1] = s.x
+		flat[base + 2] = s.z
+		flat[base + 3] = s.targetX
+		flat[base + 4] = s.targetZ
+		flat[base + 5] = s.desiredRange or ContextSteeringSolver.getRingRadius(s.ringKind, nil)
+		flat[base + 6] = s.strafeSign or 1
+	end
+	return flat
+end
+
+local function packBuoyancyStride(specs: { ShipBuoyancySpec }): { number }
+	local flat = table.create(#specs * BUOYANCY_STRIDE, 0.0)
+	for i = 1, #specs do
+		local s = specs[i]
+		local pos = s.cf.Position
+		local base = (i - 1) * BUOYANCY_STRIDE
+		flat[base + 1] = pos.X
+		flat[base + 2] = pos.Y
+		flat[base + 3] = pos.Z
+		flat[base + 4] = s.halfL
+		flat[base + 5] = s.halfW
+		flat[base + 6] = s.swellMult
+	end
+	return flat
 end
 
 local function cloneActorFromTemplate(template: Instance, index: number, folder: Folder): (Instance?, boolean)
@@ -309,18 +357,116 @@ function ParallelWorkerPool.getDiagnostics(): PoolDiagnostics
 	}
 end
 
+local function copySharedArray(rawArr: any): { { [string]: any } }?
+	if rawArr == nil then return nil end
+	local out: { { [string]: any } } = {}
+	local ok = pcall(function()
+		local len = #rawArr
+		for i = 1, len do
+			local item = rawArr[i]
+			if item ~= nil then
+				local row: { [string]: any } = {}
+				for k, v in item do
+					row[k] = v
+				end
+				table.insert(out, row)
+			end
+		end
+	end)
+	if ok and #out > 0 then return out end
+	return nil
+end
+
+local function harvestSteeringFromShared()
+	if not pendingSteeringJobId or not sharedState then return end
+	local jid = pendingSteeringJobId
+	local raw: any = nil
+	local ok = pcall(function() raw = sharedState[jid] end)
+	if not ok or raw == nil then return end
+	local rows = copySharedArray(raw)
+	if rows then
+		local byId: { [any]: ContextSteeringSolver.SteeringResult } = {}
+		local typed: { ContextSteeringSolver.SteeringResult } = {}
+		for i = 1, #rows do
+			local r = rows[i] :: any
+			table.insert(typed, r)
+			if r.id ~= nil then byId[r.id] = r end
+		end
+		lastSteeringResults = typed
+		lastSteeringById = byId
+		pendingSteeringJobId = nil
+		pcall(function() sharedState[jid] = nil end)
+	end
+end
+
+local function harvestBuoyancyFromShared()
+	if not pendingBuoyancyJobId or not sharedState then return end
+	local jid = pendingBuoyancyJobId
+	local raw: any = nil
+	local ok = pcall(function() raw = sharedState[jid] end)
+	if not ok or raw == nil then return end
+	local rows = copySharedArray(raw)
+	if rows then
+		local byId: { [any]: ShipBuoyancyResult } = {}
+		local typed: { ShipBuoyancyResult } = {}
+		for i = 1, #rows do
+			local r = rows[i] :: any
+			table.insert(typed, r)
+			if r.id ~= nil then byId[r.id] = r end
+		end
+		lastBuoyancyResults = typed
+		lastBuoyancyById = byId
+		pendingBuoyancyJobId = nil
+		pcall(function() sharedState[jid] = nil end)
+	end
+end
+
 function ParallelWorkerPool.runBatchSteering(specs: { ContextSteeringSolver.SteeringInput }): { ContextSteeringSolver.SteeringResult }
 	local count = #specs
 	if count == 0 then return {} end
 	if parallelActive and #actors > 0 and sharedState then
+		harvestSteeringFromShared()
 		jobSeq += 1
 		local jobId = "steer_" .. tostring(jobSeq)
 		local actor = actors[((jobSeq - 1) % #actors) + 1]
+		local strideBuf = packSteeringStride(specs)
+		local dispatched = false
 		pcall(function()
 			sharedState.lastSteeringBatch = count
+			sharedState.steeringStride = strideBuf
 			sharedState.batchesCompleted = (tonumber(sharedState.batchesCompleted) or 0) + 1
-			if type((actor :: any).SendMessage) == "function" then (actor :: any):SendMessage("TarosSteeringBatch", SHARED_TABLE_KEY, jobId, specs) end
+			if actor:IsA("Actor") then
+				actor:SendMessage("TarosSteeringBatch", SHARED_TABLE_KEY, jobId, specs)
+				dispatched = true
+			end
 		end)
+		if dispatched then
+			pendingSteeringJobId = jobId
+			if lastSteeringResults ~= nil and lastSteeringById ~= nil then
+				local byId = lastSteeringById
+				local out = table.create(count) :: { ContextSteeringSolver.SteeringResult }
+				for i = 1, count do
+					local cached = byId[specs[i].id]
+					if cached then
+						out[i] = cached
+					else
+						local solved = ContextSteeringSolver.solve(specs[i])
+						out[i] = solved
+						byId[specs[i].id] = solved
+					end
+				end
+				return out
+			end
+			-- Cold-start seed once before returning subsequent Actor SharedTable buffer swaps
+			local seed = ContextSteeringSolver.solveBatch(specs)
+			local byId: { [any]: ContextSteeringSolver.SteeringResult } = {}
+			for i = 1, #seed do
+				byId[seed[i].id] = seed[i]
+			end
+			lastSteeringResults = seed
+			lastSteeringById = byId
+			return seed
+		end
 	end
 	local out = runWithOptionalDesync(function() return ContextSteeringSolver.solveBatch(specs) end)
 	return out
@@ -329,25 +475,67 @@ end
 function ParallelWorkerPool.runBatchBuoyancy(shipSpecs: { ShipBuoyancySpec }): { ShipBuoyancyResult }
 	local count = #shipSpecs
 	if count == 0 then return {} end
-	local results = table.create(count) :: { ShipBuoyancyResult }
+	local function computeOne(spec: ShipBuoyancySpec): ShipBuoyancyResult
+		local avgY, pitch, roll, avgFoam = GerstnerWaveField.sample6PointHull(spec.cf, spec.halfL, spec.halfW, spec.serverTime, spec.maxTiltRad, spec.swellMult)
+		return {
+			id = spec.id,
+			avgY = avgY,
+			pitch = pitch,
+			roll = roll,
+			avgFoam = avgFoam,
+		}
+	end
 	local function computeAll(): { ShipBuoyancyResult }
+		local results = table.create(count) :: { ShipBuoyancyResult }
 		for i = 1, count do
-			local spec = shipSpecs[i]
-			local avgY, pitch, roll, avgFoam = GerstnerWaveField.sample6PointHull(spec.cf, spec.halfL, spec.halfW, spec.serverTime, spec.maxTiltRad, spec.swellMult)
-			results[i] = {
-				id = spec.id,
-				avgY = avgY,
-				pitch = pitch,
-				roll = roll,
-				avgFoam = avgFoam,
-			}
+			results[i] = computeOne(shipSpecs[i])
 		end
 		return results
 	end
-	if parallelActive and sharedState then pcall(function()
-		sharedState.lastBuoyancyBatch = count
-		sharedState.batchesCompleted = (tonumber(sharedState.batchesCompleted) or 0) + 1
-	end) end
+	if parallelActive and #actors > 0 and sharedState then
+		harvestBuoyancyFromShared()
+		jobSeq += 1
+		local jobId = "buoy_" .. tostring(jobSeq)
+		local actor = actors[((jobSeq - 1) % #actors) + 1]
+		local strideBuf = packBuoyancyStride(shipSpecs)
+		local dispatched = false
+		pcall(function()
+			sharedState.lastBuoyancyBatch = count
+			sharedState.buoyancyStride = strideBuf
+			sharedState.batchesCompleted = (tonumber(sharedState.batchesCompleted) or 0) + 1
+			if actor:IsA("Actor") then
+				actor:SendMessage("TarosBuoyancyBatch", SHARED_TABLE_KEY, jobId, shipSpecs)
+				dispatched = true
+			end
+		end)
+		if dispatched then
+			pendingBuoyancyJobId = jobId
+			if lastBuoyancyResults ~= nil and lastBuoyancyById ~= nil then
+				local byId = lastBuoyancyById
+				local out = table.create(count) :: { ShipBuoyancyResult }
+				for i = 1, count do
+					local cached = byId[shipSpecs[i].id]
+					if cached then
+						out[i] = cached
+					else
+						local solved = computeOne(shipSpecs[i])
+						out[i] = solved
+						byId[shipSpecs[i].id] = solved
+					end
+				end
+				return out
+			end
+			-- Cold-start seed once before returning subsequent Actor SharedTable buffer swaps
+			local seed = computeAll()
+			local byId: { [any]: ShipBuoyancyResult } = {}
+			for i = 1, #seed do
+				byId[seed[i].id] = seed[i]
+			end
+			lastBuoyancyResults = seed
+			lastBuoyancyById = byId
+			return seed
+		end
+	end
 	local out = runWithOptionalDesync(computeAll)
 	return out
 end
@@ -401,6 +589,12 @@ function ParallelWorkerPool.shutdown()
 	end
 	sharedState = nil
 	sharedRegistry = nil
+	pendingSteeringJobId = nil
+	lastSteeringResults = nil
+	lastSteeringById = nil
+	pendingBuoyancyJobId = nil
+	lastBuoyancyResults = nil
+	lastBuoyancyById = nil
 	parallelActive = false
 	workerMode = "sync_simd_fallback"
 	hasTemplateScript = false

@@ -9,6 +9,7 @@
 -- ZERO Neon, ZERO RGB > 217, ZERO branching-node terms.
 
 local AssetService = game:GetService("AssetService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -26,7 +27,57 @@ end
 export type BeastFamily = "ColossalHumanoid" | "SerpentineSpline" | "DigitigradePredator" | "WingedRaptor"
 export type BeastSculptKind = "Horn" | "WingPlate" | "DorsalFin"
 
+export type FamilyRigMetadata = {
+	family: BeastFamily,
+	familyScale: number,
+	ikGroups: { string },
+	footPlanting: boolean,
+	usesSplineBones: boolean,
+	boneDriver: string?,
+	reverseHock: boolean,
+	hockStepArcOffset: Vector3?,
+	wingSegments: number,
+	m1FloorExtendY: number,
+	smartBoneMaxActors: number,
+	smartBoneMaxSubsteps: number,
+}
+
+export type DorsalMountRig = {
+	weldModel: Model,
+	driverProxy: BasePart,
+	passengerSockets: { BasePart },
+	prompts: { ProximityPrompt },
+}
+
+type EditableMeshApi = {
+	BatchAdd: ((self: EditableMeshApi, attr: unknown, values: unknown) -> { unknown }?)?,
+	AddVertex: ((self: EditableMeshApi, pos: Vector3) -> unknown)?,
+	AddTriangle: ((self: EditableMeshApi, a: unknown, b: unknown, c: unknown) -> unknown)?,
+	Destroy: ((self: EditableMeshApi) -> ())?,
+}
+
+type AssetServiceGeomExt = {
+	CreateEditableMesh: ((self: AssetServiceGeomExt) -> EditableMeshApi?)?,
+	CreateDataModelContentAsync: ((self: AssetServiceGeomExt, em: unknown) -> unknown)?,
+	CreateMeshPartAsync: ((self: AssetServiceGeomExt, content: unknown) -> unknown)?,
+}
+
+type ContentGeomExt = {
+	fromObject: ((obj: unknown) -> unknown)?,
+}
+
 local BeastRigGeometry = {}
+
+BeastRigGeometry.SMARTBONE2_CONFIG = {
+	MAX_ACTORS = 4,
+	MAX_SUBSTEPS = 8,
+}
+BeastRigGeometry.ARMOR_SHELL_OFFSETS = {
+	min = 0.035,
+	max = 0.105,
+}
+BeastRigGeometry.MAX_MOUNT_ALLIES = 4
+BeastRigGeometry.MOUNT_COLLISION_GROUP = "BeastMountAlly"
 
 BeastRigGeometry.BEAST_FAMILIES = {
 	"ColossalHumanoid",
@@ -36,7 +87,7 @@ BeastRigGeometry.BEAST_FAMILIES = {
 } :: { BeastFamily }
 
 BeastRigGeometry.FAMILY_BY_HERB_ID = {
-	-- 1. Colossal Humanoids (2-group AnimIK foot-planting)
+	-- 1. Colossal Humanoids (3.20x, -7.6 st floor-extended M1 box, 2-group AnimIK foot-planting)
 	golden_giant = "ColossalHumanoid",
 	human = "ColossalHumanoid",
 	turtle = "ColossalHumanoid",
@@ -46,17 +97,17 @@ BeastRigGeometry.FAMILY_BY_HERB_ID = {
 	mammoth = "ColossalHumanoid",
 	bison = "ColossalHumanoid",
 	brachiosaurus = "ColossalHumanoid",
-	-- 2. Serpentine Spline Flyers (v750 Bone.Transform / BindToAnimation fallback)
+	-- 2. Serpentine Spline Flyers (3.60x, v750 Bone.Transform / BindToAnimation fallback)
 	serpent = "SerpentineSpline",
 	axolotl = "SerpentineSpline",
 	blue_dragon = "SerpentineSpline",
 	giraffe = "SerpentineSpline",
-	-- 3. Digitigrade Predators (reverse-hock AnimIK step arcs)
+	-- 3. Digitigrade Predators (1.25x, reverse-hock AnimIK step arcs)
 	rabbit = "DigitigradePredator",
 	lion = "DigitigradePredator",
 	leopard = "DigitigradePredator",
 	allosaurus = "DigitigradePredator",
-	-- 4. Winged Raptors (3-segment folding wing spars)
+	-- 4. Winged Raptors (1.45x, 3-segment folding wing spars)
 	falcon = "WingedRaptor",
 	phoenix = "WingedRaptor",
 	pteranodon = "WingedRaptor",
@@ -89,46 +140,159 @@ local editableBeastAttempted: { [BeastSculptKind]: boolean } = {}
 
 function BeastRigGeometry.getBeastFamily(herbId: string): BeastFamily return BeastRigGeometry.FAMILY_BY_HERB_ID[herbId] or "ColossalHumanoid" end
 
-function BeastRigGeometry.getFamilyRigMetadata(family: BeastFamily): { [string]: any }
+function BeastRigGeometry.getFamilyRigMetadata(family: BeastFamily): FamilyRigMetadata
 	if family == "ColossalHumanoid" then
 		return {
 			family = family,
+			familyScale = 3.20,
 			ikGroups = { "LeftFootPlantIK", "RightFootPlantIK" },
 			footPlanting = true,
 			usesSplineBones = false,
+			boneDriver = nil,
 			reverseHock = false,
+			hockStepArcOffset = nil,
 			wingSegments = 0,
+			m1FloorExtendY = -7.6,
+			smartBoneMaxActors = BeastRigGeometry.SMARTBONE2_CONFIG.MAX_ACTORS,
+			smartBoneMaxSubsteps = BeastRigGeometry.SMARTBONE2_CONFIG.MAX_SUBSTEPS,
 		}
 	elseif family == "SerpentineSpline" then
 		return {
 			family = family,
+			familyScale = 3.60,
 			ikGroups = {},
 			footPlanting = false,
 			usesSplineBones = true,
 			boneDriver = "v750_BoneTransform_BindToAnimationFallback",
 			reverseHock = false,
+			hockStepArcOffset = nil,
 			wingSegments = 0,
+			m1FloorExtendY = -2.2,
+			smartBoneMaxActors = BeastRigGeometry.SMARTBONE2_CONFIG.MAX_ACTORS,
+			smartBoneMaxSubsteps = BeastRigGeometry.SMARTBONE2_CONFIG.MAX_SUBSTEPS,
 		}
 	elseif family == "DigitigradePredator" then
 		return {
 			family = family,
+			familyScale = 1.25,
 			ikGroups = { "LeftHockArcIK", "RightHockArcIK" },
 			footPlanting = true,
 			usesSplineBones = false,
+			boneDriver = nil,
 			reverseHock = true,
 			hockStepArcOffset = Vector3.new(0, 0.42, 0.35),
 			wingSegments = 0,
+			m1FloorExtendY = -1.8,
+			smartBoneMaxActors = BeastRigGeometry.SMARTBONE2_CONFIG.MAX_ACTORS,
+			smartBoneMaxSubsteps = BeastRigGeometry.SMARTBONE2_CONFIG.MAX_SUBSTEPS,
 		}
 	else
 		return {
 			family = family,
+			familyScale = 1.45,
 			ikGroups = { "LeftTalonPlantIK", "RightTalonPlantIK" },
 			footPlanting = false,
 			usesSplineBones = false,
+			boneDriver = nil,
 			reverseHock = false,
+			hockStepArcOffset = nil,
 			wingSegments = 3,
+			m1FloorExtendY = -2.0,
+			smartBoneMaxActors = BeastRigGeometry.SMARTBONE2_CONFIG.MAX_ACTORS,
+			smartBoneMaxSubsteps = BeastRigGeometry.SMARTBONE2_CONFIG.MAX_SUBSTEPS,
 		}
 	end
+end
+
+-- 4-Ally Middle-Man WeldModel Dorsal Saddle Mount (0 Seat / VehicleSeat instances!)
+function BeastRigGeometry.buildDorsalMountWeldModel(beastChar: Model, anchorPart: BasePart, beastPlayer: Player?, scaleMult: number): DorsalMountRig
+	local old = beastChar:FindFirstChild("TarosBeastMountWeldModel")
+	if old then old:Destroy() end
+
+	local weldModel = Instance.new("Model")
+	weldModel.Name = "TarosBeastMountWeldModel"
+	weldModel:SetAttribute("ZeroSeats", true)
+	weldModel:SetAttribute("MaxMountAllies", BeastRigGeometry.MAX_MOUNT_ALLIES)
+	weldModel:SetAttribute("SmartBoneMaxActors", BeastRigGeometry.SMARTBONE2_CONFIG.MAX_ACTORS)
+	weldModel:SetAttribute("SmartBoneMaxSubsteps", BeastRigGeometry.SMARTBONE2_CONFIG.MAX_SUBSTEPS)
+
+	local s = math.max(1.0, scaleMult)
+	local driverProxy = Instance.new("Part")
+	driverProxy.Name = "DriverProxyPart"
+	driverProxy.Size = Vector3.new(1.8, 0.6, 2.8)
+	driverProxy.Transparency = 1
+	driverProxy.CanCollide = false
+	driverProxy.CanQuery = false
+	driverProxy.CanTouch = false
+	driverProxy.Massless = true
+	driverProxy.CastShadow = false
+	driverProxy.CFrame = anchorPart.CFrame * CFrame.new(0, 1.35 * s, 0.55 * s)
+	driverProxy.Parent = weldModel
+
+	local proxyWeld = Instance.new("WeldConstraint")
+	proxyWeld.Name = "DriverProxySaddleWeld"
+	proxyWeld.Part0 = anchorPart
+	proxyWeld.Part1 = driverProxy
+	proxyWeld.Parent = driverProxy
+
+	weldModel.PrimaryPart = driverProxy
+	weldModel.Parent = beastChar
+
+	if beastPlayer then pcall(function() driverProxy:SetNetworkOwner(beastPlayer) end) end
+
+	local socketOffsets: { Vector3 } = {
+		Vector3.new(-1.05 * s, 0.55, 0.35 * s),
+		Vector3.new(1.05 * s, 0.55, 0.35 * s),
+		Vector3.new(-1.15 * s, 0.45, 1.65 * s),
+		Vector3.new(1.15 * s, 0.45, 1.65 * s),
+	}
+	local passengerSockets: { BasePart } = {}
+	local prompts: { ProximityPrompt } = {}
+
+	for idx = 1, BeastRigGeometry.MAX_MOUNT_ALLIES do
+		local sock = Instance.new("Part")
+		sock.Name = "PassengerSocket_" .. tostring(idx)
+		sock.Size = Vector3.new(0.8, 0.4, 0.8)
+		sock.Transparency = 1
+		sock.CanCollide = false
+		sock.CanQuery = false
+		sock.CanTouch = false
+		sock.Massless = true
+		sock.CastShadow = false
+		sock.CFrame = driverProxy.CFrame * CFrame.new(socketOffsets[idx])
+		sock:SetAttribute("MountSocketIndex", idx)
+		sock:SetAttribute("OccupiedByUserId", 0)
+		sock.Parent = weldModel
+
+		local sockWeld = Instance.new("WeldConstraint")
+		sockWeld.Name = "PassengerSocketWeld_" .. tostring(idx)
+		sockWeld.Part0 = driverProxy
+		sockWeld.Part1 = sock
+		sockWeld.Parent = sock
+
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "MountSocketPrompt_" .. tostring(idx)
+		prompt.ActionText = "Mount Dorsal Saddle"
+		prompt.ObjectText = "Ally Saddle #" .. tostring(idx)
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+		prompt.HoldDuration = 0.15
+		prompt.MaxActivationDistance = 12
+		prompt.RequiresLineOfSight = false
+		pcall(function() (prompt :: any).CollisionGroup = BeastRigGeometry.MOUNT_COLLISION_GROUP end)
+		prompt:SetAttribute("MountSocketIndex", idx)
+		prompt.Parent = sock
+
+		table.insert(passengerSockets, sock)
+		table.insert(prompts, prompt)
+	end
+
+	return {
+		weldModel = weldModel,
+		driverProxy = driverProxy,
+		passengerSockets = passengerSockets,
+		prompts = prompts,
+	}
 end
 
 -- v750 Bone.Transform serpentine driver with BindToAnimation fallback
@@ -148,7 +312,7 @@ function BeastRigGeometry.updateSerpentineSpline(overlay: Model, phaseRad: numbe
 			local cf = CFrame.Angles(pitch, yaw, 0)
 			local bone = seg:FindFirstChildOfClass("Bone")
 			if bone then
-				(bone :: any).Transform = cf
+				bone.Transform = cf
 				updated += 1
 			else
 				local motor = seg:FindFirstChildOfClass("Motor6D")
@@ -196,63 +360,77 @@ function BeastRigGeometry.createOverlayPart(parent: Instance, name: string, size
 end
 
 local function buildAndFreezeMeshPart(verts: { Vector3 }, tris: { { number } }): BasePart?
-	local ok, meshPart = pcall(function()
-		if type((AssetService :: any).CreateEditableMesh) ~= "function" or type((AssetService :: any).CreateMeshPartAsync) ~= "function" then return nil end
-		local em = (AssetService :: any):CreateEditableMesh()
-		if not em then return nil end
+	local assetSvc = (AssetService :: unknown) :: AssetServiceGeomExt
+	local createEmFn = assetSvc.CreateEditableMesh
+	local createMpFn = assetSvc.CreateMeshPartAsync
+	if type(createEmFn) ~= "function" or type(createMpFn) ~= "function" then return nil end
 
-		local vertIds: { any } = table.create(#verts)
-		local vBatchOk, vBatchRes = pcall(function()
-			local batchFn = em.BatchAdd
+	local ok, meshPart = pcall(function(): BasePart?
+		local em = createEmFn(assetSvc)
+		if not em then return nil end
+		local liveEm = em :: EditableMeshApi
+
+		local vertIds: { unknown } = {}
+		local batchFn = liveEm.BatchAdd
+		local vBatchOk, vBatchRes = pcall(function(): { unknown }?
 			local attrEnum = (Enum :: any).MeshAttribute
-			if type(batchFn) == "function" and attrEnum and attrEnum.Vertex then return batchFn(em, attrEnum.Vertex, verts) end
+			if type(batchFn) == "function" and attrEnum and attrEnum.Vertex then return batchFn(liveEm, attrEnum.Vertex, verts) end
 			return nil
 		end)
 		if vBatchOk and type(vBatchRes) == "table" and #vBatchRes == #verts then
 			vertIds = vBatchRes
 		else
-			for i = 1, #verts do
-				vertIds[i] = em:AddVertex(verts[i])
+			local addVertFn = liveEm.AddVertex
+			if type(addVertFn) == "function" then
+				for i = 1, #verts do
+					vertIds[i] = addVertFn(liveEm, verts[i])
+				end
 			end
 		end
 
-		local faceTuples: { { any } } = table.create(#tris)
+		local faceTuples: { { unknown } } = {}
 		for i = 1, #tris do
 			local tri = tris[i]
 			faceTuples[i] = { vertIds[tri[1]], vertIds[tri[2]], vertIds[tri[3]] }
 		end
-		local fBatchOk, fBatchRes = pcall(function()
-			local batchFn = em.BatchAdd
+		local fBatchOk, fBatchRes = pcall(function(): { unknown }?
 			local attrEnum = (Enum :: any).MeshAttribute
-			if type(batchFn) == "function" and attrEnum and attrEnum.Face then return batchFn(em, attrEnum.Face, faceTuples) end
+			if type(batchFn) == "function" and attrEnum and attrEnum.Face then return batchFn(liveEm, attrEnum.Face, faceTuples) end
 			return nil
 		end)
 		if not (fBatchOk and type(fBatchRes) == "table" and #fBatchRes == #faceTuples) then
-			for i = 1, #faceTuples do
-				local ft = faceTuples[i]
-				em:AddTriangle(ft[1], ft[2], ft[3])
+			local addTriFn = liveEm.AddTriangle
+			if type(addTriFn) == "function" then
+				for i = 1, #faceTuples do
+					local ft = faceTuples[i]
+					addTriFn(liveEm, ft[1], ft[2], ft[3])
+				end
 			end
 		end
 
-		local contentObj: any = nil
-		local freezeOk, frozen = pcall(function()
-			local freezeFn = (AssetService :: any).CreateDataModelContentAsync
-			return if type(freezeFn) == "function" then freezeFn(AssetService, em) else nil
-		end)
-		if freezeOk and frozen ~= nil then
-			contentObj = frozen
-		elseif Content and type((Content :: any).fromObject) == "function" then
-			local cOk, cRes = pcall(function() return (Content :: any).fromObject(em) end)
-			if cOk and cRes ~= nil then contentObj = cRes end
+		local contentObj: unknown = nil
+		local freezeFn = assetSvc.CreateDataModelContentAsync
+		if type(freezeFn) == "function" then
+			local freezeOk, frozen = pcall(freezeFn, assetSvc, liveEm)
+			if freezeOk and frozen ~= nil then contentObj = frozen end
+		end
+		if contentObj == nil then
+			local contentApi = (Content :: unknown) :: ContentGeomExt?
+			local fromObjFn = if contentApi then contentApi.fromObject else nil
+			if type(fromObjFn) == "function" then
+				local cOk, cRes = pcall(fromObjFn, liveEm)
+				if cOk and cRes ~= nil then contentObj = cRes end
+			end
 		end
 
-		local mp: any = nil
+		local mp: BasePart? = nil
 		if contentObj ~= nil then
-			local mpOk, built = pcall(function() return (AssetService :: any):CreateMeshPartAsync(contentObj) end)
-			if mpOk and built and built:IsA("BasePart") then mp = built end
+			local mpOk, built = pcall(createMpFn, assetSvc, contentObj)
+			if mpOk and typeof(built) == "Instance" and (built :: Instance):IsA("BasePart") then mp = built :: BasePart end
 		end
 
-		pcall(function() em:Destroy() end)
+		local destroyFn = liveEm.Destroy
+		if type(destroyFn) == "function" then pcall(destroyFn, liveEm) end
 		return mp
 	end)
 	return if ok then meshPart else nil
@@ -264,11 +442,14 @@ function BeastRigGeometry.resetEditableCache()
 end
 
 local function isEditableMeshBudgetAvailable(): boolean
-	local ok, available = pcall(function()
-		if type((AssetService :: any).CreateEditableMesh) ~= "function" then return false end
-		local probe = (AssetService :: any):CreateEditableMesh()
+	local assetSvc = (AssetService :: unknown) :: AssetServiceGeomExt
+	local createEmFn = assetSvc.CreateEditableMesh
+	if type(createEmFn) ~= "function" then return false end
+	local ok, available = pcall(function(): boolean
+		local probe = createEmFn(assetSvc)
 		if not probe then return false end
-		pcall(function() probe:Destroy() end)
+		local destroyFn = probe.Destroy
+		if type(destroyFn) == "function" then pcall(destroyFn, probe) end
 		return true
 	end)
 	return ok and available == true
@@ -779,6 +960,210 @@ function BeastRigGeometry.buildSpeciesSilhouette(
 	else
 		buildArticulatedTail(overlay, torso, 2, 1.5, g, baseCol, accentCol, mat, if def.rarity == "Mythical" then glowMat else mat, false)
 	end
+end
+
+-- 4-Ally Middle-Man WeldModel Dorsal Saddle Mount Session Orchestration (0 Seats)
+export type MutualAllyPredicate = (beastChar: Model, riderChar: Model) -> boolean
+type SavedPartMountState = { canCollide: boolean, massless: boolean }
+type RiderMountRecord = { beastChar: Model, riderChar: Model, socketIndex: number, socketPart: BasePart, weld: WeldConstraint, savedEvalStateMachine: boolean, savedParts: { [BasePart]: SavedPartMountState }, conns: { RBXScriptConnection } }
+type BeastMountSession = { rig: DorsalMountRig, hrp: BasePart, savedRootPriority: number, socketRiders: { [number]: RiderMountRecord }, conns: { RBXScriptConnection } }
+
+local activeMountSessions: { [Model]: BeastMountSession } = setmetatable({}, { __mode = "k" }) :: any
+local activeRiderRecords: { [Model]: RiderMountRecord } = setmetatable({}, { __mode = "k" }) :: any
+
+local function disconnectList(conns: { RBXScriptConnection })
+	for _, c in ipairs(conns) do
+		pcall(function() c:Disconnect() end)
+	end
+	table.clear(conns)
+end
+
+local function ejectMountedRiderTool(riderChar: Model, tool: Tool)
+	pcall(function()
+		local hum = riderChar:FindFirstChildOfClass("Humanoid")
+		if hum then hum:UnequipTools() end
+		local plr = Players:GetPlayerFromCharacter(riderChar)
+		local backpack = if plr then plr:FindFirstChildOfClass("Backpack") else nil
+		if tool.Parent == riderChar then tool.Parent = backpack end
+	end)
+end
+
+function BeastRigGeometry.dismountAllyFromBeast(riderChar: Model): boolean
+	local rec = activeRiderRecords[riderChar]
+	if not rec then return false end
+	activeRiderRecords[riderChar] = nil
+	disconnectList(rec.conns)
+	pcall(function() rec.weld:Destroy() end)
+	local session = activeMountSessions[rec.beastChar]
+	if session and session.socketRiders[rec.socketIndex] == rec then session.socketRiders[rec.socketIndex] = nil end
+	pcall(function() rec.socketPart:SetAttribute("OccupiedByUserId", 0) end)
+	local hum = riderChar:FindFirstChildOfClass("Humanoid")
+	if hum then pcall(function() hum.EvaluateStateMachine = rec.savedEvalStateMachine end) end
+	for part, prev in pairs(rec.savedParts) do
+		pcall(function()
+			part.CanCollide, part.Massless = prev.canCollide, prev.massless
+			part:SetAttribute("WasCanCollideEnabledBeforeWeld", nil)
+		end)
+	end
+	pcall(function()
+		riderChar:SetAttribute("MountToolLock", false)
+		riderChar:SetAttribute("MountedOnBeast", nil)
+		riderChar:SetAttribute("WasCanCollideEnabledBeforeWeld", nil)
+	end)
+	return true
+end
+
+function BeastRigGeometry.dismountAllAllies(beastChar: Model): number
+	local session = activeMountSessions[beastChar]
+	if not session then return 0 end
+	local toDismount: { Model } = {}
+	for _, rec in pairs(session.socketRiders) do
+		table.insert(toDismount, rec.riderChar)
+	end
+	local count = 0
+	for _, rider in ipairs(toDismount) do
+		if BeastRigGeometry.dismountAllyFromBeast(rider) then
+			count += 1
+		end
+	end
+	return count
+end
+
+function BeastRigGeometry.destroyDorsalMountRig(beastChar: Model)
+	BeastRigGeometry.dismountAllAllies(beastChar)
+	local session = activeMountSessions[beastChar]
+	if session then
+		activeMountSessions[beastChar] = nil
+		disconnectList(session.conns)
+		pcall(function() session.hrp.RootPriority = session.savedRootPriority end)
+		pcall(function() session.rig.weldModel:Destroy() end)
+	else
+		local leftover = beastChar:FindFirstChild("TarosBeastMountWeldModel")
+		if leftover then leftover:Destroy() end
+	end
+end
+
+function BeastRigGeometry.createDorsalMountRig(beastChar: Model, beastPlayer: Player?, scaleMult: number?): DorsalMountRig?
+	BeastRigGeometry.destroyDorsalMountRig(beastChar)
+	local hrp = beastChar:FindFirstChild("HumanoidRootPart")
+	local torso = (beastChar:FindFirstChild("UpperTorso") or beastChar:FindFirstChild("Torso") or hrp)
+	if not hrp or not hrp:IsA("BasePart") or not torso or not torso:IsA("BasePart") then return nil end
+
+	local savedPri = 0
+	pcall(function() savedPri = hrp.RootPriority end)
+	pcall(function() hrp.RootPriority = 127 end)
+
+	local rig = BeastRigGeometry.buildDorsalMountWeldModel(beastChar, torso, beastPlayer, scaleMult or 1.5)
+	local conns: { RBXScriptConnection } = {}
+	local hum = beastChar:FindFirstChildOfClass("Humanoid")
+	if hum then
+		local ok, c = pcall(function()
+			return hum.Died:Connect(function() BeastRigGeometry.destroyDorsalMountRig(beastChar) end)
+		end)
+		if ok and c then table.insert(conns, c) end
+	end
+	local okD, cD = pcall(function()
+		return beastChar.Destroying:Connect(function() BeastRigGeometry.destroyDorsalMountRig(beastChar) end)
+	end)
+	if okD and cD then table.insert(conns, cD) end
+
+	activeMountSessions[beastChar] = { rig = rig, hrp = hrp, savedRootPriority = savedPri, socketRiders = {}, conns = conns }
+	return rig
+end
+
+function BeastRigGeometry.mountAllyOnBeast(beastChar: Model, riderChar: Model, socketIndex: number?, isMutualAllyFn: MutualAllyPredicate?): (boolean, string?)
+	if beastChar == riderChar then return false, "CannotMountSelf" end
+	if activeRiderRecords[riderChar] then return false, "AlreadyMounted" end
+	local session = activeMountSessions[beastChar]
+	if not session then return false, "NoDorsalMountRig" end
+	if isMutualAllyFn and not isMutualAllyFn(beastChar, riderChar) then return false, "NotMutualAlly" end
+
+	local riderHrp = riderChar:FindFirstChild("HumanoidRootPart")
+	local riderHum = riderChar:FindFirstChildOfClass("Humanoid")
+	if not riderHrp or not riderHrp:IsA("BasePart") or not riderHum then return false, "InvalidRiderRig" end
+
+	local chosenIdx: number? = nil
+	if socketIndex ~= nil then
+		if socketIndex >= 1 and socketIndex <= BeastRigGeometry.MAX_MOUNT_ALLIES and not session.socketRiders[socketIndex] then chosenIdx = socketIndex end
+	else
+		for i = 1, BeastRigGeometry.MAX_MOUNT_ALLIES do
+			if not session.socketRiders[i] then
+				chosenIdx = i
+				break
+			end
+		end
+	end
+	if not chosenIdx then return false, "MountFull" end
+
+	local sockPart = session.rig.passengerSockets[chosenIdx]
+	if not sockPart then return false, "SocketMissing" end
+
+	local savedEval = true
+	pcall(function() savedEval = riderHum.EvaluateStateMachine end)
+	pcall(function() riderHum.EvaluateStateMachine = false end)
+	pcall(function() riderHum:UnequipTools() end)
+	for _, child in ipairs(riderChar:GetChildren()) do
+		if child:IsA("Tool") then ejectMountedRiderTool(riderChar, child) end
+	end
+
+	local savedParts: { [BasePart]: SavedPartMountState } = {}
+	for _, desc in ipairs(riderChar:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			savedParts[desc] = { canCollide = desc.CanCollide, massless = desc.Massless }
+			desc:SetAttribute("WasCanCollideEnabledBeforeWeld", true)
+			desc.CanCollide = false
+			desc.Massless = true
+		end
+	end
+	riderHrp.CFrame = sockPart.CFrame * CFrame.new(0, 1.4, 0)
+
+	local weld = Instance.new("WeldConstraint")
+	weld.Name = "BeastSaddleRiderWeld"
+	weld.Part0 = sockPart
+	weld.Part1 = riderHrp
+	weld.Parent = riderHrp
+
+	local rConns: { RBXScriptConnection } = {}
+	local okTool, cTool = pcall(function()
+		return riderChar.ChildAdded:Connect(function(child: Instance)
+			if child:IsA("Tool") and activeRiderRecords[riderChar] ~= nil then ejectMountedRiderTool(riderChar, child) end
+		end)
+	end)
+	if okTool and cTool then table.insert(rConns, cTool) end
+	local okDie, cDie = pcall(function()
+		return riderHum.Died:Connect(function() BeastRigGeometry.dismountAllyFromBeast(riderChar) end)
+	end)
+	if okDie and cDie then table.insert(rConns, cDie) end
+	local okDest, cDest = pcall(function()
+		return riderChar.Destroying:Connect(function() BeastRigGeometry.dismountAllyFromBeast(riderChar) end)
+	end)
+	if okDest and cDest then table.insert(rConns, cDest) end
+
+	local rec: RiderMountRecord = { beastChar = beastChar, riderChar = riderChar, socketIndex = chosenIdx, socketPart = sockPart, weld = weld, savedEvalStateMachine = savedEval, savedParts = savedParts, conns = rConns }
+	session.socketRiders[chosenIdx] = rec
+	activeRiderRecords[riderChar] = rec
+
+	local riderUserId = 0
+	pcall(function()
+		local rp = Players:GetPlayerFromCharacter(riderChar)
+		if rp then riderUserId = rp.UserId end
+	end)
+	sockPart:SetAttribute("OccupiedByUserId", riderUserId)
+	riderChar:SetAttribute("MountToolLock", true)
+	riderChar:SetAttribute("MountedOnBeast", beastChar.Name)
+	riderChar:SetAttribute("WasCanCollideEnabledBeforeWeld", true)
+	return true, nil
+end
+
+function BeastRigGeometry.getMountedAllies(beastChar: Model): { Model }
+	local out: { Model } = {}
+	local session = activeMountSessions[beastChar]
+	if not session then return out end
+	for i = 1, BeastRigGeometry.MAX_MOUNT_ALLIES do
+		local rec = session.socketRiders[i]
+		if rec then table.insert(out, rec.riderChar) end
+	end
+	return out
 end
 
 return BeastRigGeometry

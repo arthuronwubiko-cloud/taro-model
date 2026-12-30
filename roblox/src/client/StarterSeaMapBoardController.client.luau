@@ -84,7 +84,8 @@ local function playBrassBellChime()
 		if not host then return end
 		local ap = Instance.new("AudioPlayer")
 		ap.Name = "SeaMapBellPlayer"
-		ap.AssetId = "rbxassetid://9114488953"
+		local apAny: any = ap
+		apAny.AssetId = "rbxassetid://9114488953"
 		ap.Volume = 0.25
 		ap.Parent = host
 
@@ -158,13 +159,18 @@ end
 local modalContext: Instance? = nil
 local function setupModalInputContext(closeFn: () -> (), pinFn: () -> (), cycleFn: (dir: number) -> ())
 	local folder = playerGui:FindFirstChild("TarosInputContexts") :: Folder?
+	local resolvedFolder: Folder
 	if not folder then
-		folder = Instance.new("Folder")
-		folder.Name = "TarosInputContexts"
-		folder.Parent = playerGui
+		local newFolder = Instance.new("Folder")
+		newFolder.Name = "TarosInputContexts"
+		newFolder.Parent = playerGui
+		resolvedFolder = newFolder
+	else
+		resolvedFolder = folder
 	end
-	if folder:FindFirstChild("SeaMapBoardModalContext") then
-		modalContext = folder:FindFirstChild("SeaMapBoardModalContext")
+	local existingCtx = resolvedFolder:FindFirstChild("SeaMapBoardModalContext")
+	if existingCtx then
+		modalContext = existingCtx
 		return
 	end
 
@@ -174,7 +180,7 @@ local function setupModalInputContext(closeFn: () -> (), pinFn: () -> (), cycleF
 		ic.Priority = 3000
 		ic.Sink = true
 		ic.Enabled = false
-		ic.Parent = folder
+		ic.Parent = resolvedFolder
 		modalContext = ic
 
 		local function addIsolatedAction(actionName: string, keyCode: Enum.KeyCode, onPressed: () -> ())
@@ -553,8 +559,21 @@ task.spawn(function()
 		end
 		if typeof(data.allyShips) == "table" then
 			local list: { AllyShipEntry } = {}
-			for _, item in ipairs(data.allyShips) do
-				if typeof(item) == "table" and typeof(item.id) == "string" and isFiniteNumber(item.x) and isFiniteNumber(item.z) then table.insert(list, item) end
+			for _, itemRaw in ipairs(data.allyShips) do
+				if typeof(itemRaw) == "table" then
+					local item: { [string]: any } = itemRaw :: any
+					if typeof(item.id) == "string" and isFiniteNumber(item.x) and isFiniteNumber(item.z) then
+						table.insert(list, {
+							id = item.id,
+							label = if typeof(item.label) == "string" then item.label elseif typeof(item.name) == "string" then item.name else item.id,
+							x = item.x,
+							z = item.z,
+							seaId = if isFiniteNumber(item.seaId) then item.seaId else nil,
+							headingDeg = if isFiniteNumber(item.headingDeg) then item.headingDeg else nil,
+							orderName = if typeof(item.orderName) == "string" then item.orderName else nil,
+						})
+					end
+				end
 			end
 			allyShips = list
 		end

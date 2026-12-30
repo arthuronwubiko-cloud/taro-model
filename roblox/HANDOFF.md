@@ -1,128 +1,143 @@
-# Legends of the Taros (Roblox / Luau / Rojo) — Local Project Handoff
+# Legends of the Taros (Roblox / Luau / Rojo) — Developer Project Handoff
 
-> **Scope:** Strictly the **Roblox Studio (`Luau` / `Rojo`)** game under `roblox/` (**First Sea `Lv 1–1,850`**, **Second Sea `Lv 1,850–3,250`**, **Third Sea `Lv 3,250–4,650`**).  
+> **Scope:** Strictly the **Roblox Studio (`Luau` / `Rojo`)** codebase under `roblox/` (**First Sea `Lv 1–1,850`**, **Second Sea `Lv 1,850–3,250`**, **Third Sea `Lv 3,250–4,650`**).  
 > **Strict Isolation:** Do **NOT** touch `site/`, `vercel.json`, `lotm_vertical_slice/`, or `.agents/`.  
-> **Git State:** Wave 4–5 edits are **local / uncommitted / unpushed** on top of `b5a1105` (`origin/main`) — **do NOT push until the user explicitly says `"push"`**.  
-> **Start here first:** [HANDOFF.md](HANDOFF.md) • [HACKATHON_JUDGE_RATING.md](HACKATHON_JUDGE_RATING.md) • [HACKATHON_CRITIQUE.md](HACKATHON_CRITIQUE.md) • [ROBLOX_FEATURES_LIST.md](ROBLOX_FEATURES_LIST.md).
+> **Git State:** Post-fix Omni changes sit **local / uncommitted / unpushed** on top of `02047bf` (`origin/main`) — **do NOT commit or push until explicitly instructed**.  
+> **Read These 4 Files First:** [HANDOFF.md](HANDOFF.md) • [HACKATHON_JUDGE_RATING.md](HACKATHON_JUDGE_RATING.md) • [HACKATHON_CRITIQUE.md](HACKATHON_CRITIQUE.md) • [ROBLOX_FEATURES_LIST.md](ROBLOX_FEATURES_LIST.md).
 
 ---
 
-## 1. Current Verified Local State (`#315`, `2026-12-29`)
+## 1. Current Verified Local State (`2026-12-30`, Post-Fix Verification `#369`)
 
 | Metric | Verified Value |
 | :--- | :--- |
-| **Base Commit (`origin/main`)** | `b5a1105` (Wave 4–5 changes sit in the **local working tree**, unpushed until user says `"push"`) |
-| **Luau Source Files** | **`192`** `--!strict` `src/` (`90,352` LOC: `client=45/22,607`, `replicatedFirst=1/475`, `server=69/33,834`, `shared=77/33,436`) + **`3`** `--!strict` `dev_tools/` (`1,864` LOC) = **`195` files / `92,216` LOC** |
-| **File Size Cap (`< 1,200` LOC)** | **PASS — `0` offenders across `195` files** (max: `src/shared/CombatStyleRegistry.luau` at `1,157` LOC) |
-| **Lint / Format / Build** | **`selene`:** `0` errors, `0` warnings, `0` parse (`rc=0`) • **`stylua`:** `rc=0` • **`rojo 7.8.1`:** **`5/5` `.rbxl` built** (`default`, `sea1`, `sea2`, `sea3`, `dev`) + `roblox/sourcemap.json` |
-| **Strict-V2 Typing (`luau-lsp 1.71.0`)** | Honest baseline: **`rc=1` (`lines=1507, type_errors=866, syntax_errors=0, parse_errors=0`)** |
-| **Automated Tests (`run_all_tests.py`)** | **`18/18` suites PASS** (`0` failed, `125.99s`) — `38` test files (`43,375` LOC) |
-| **Owner Whitelist** | **`OWNER_USER_IDS = { [3696431759] = true }`** ([AdminWhitelist.luau](src/server/AdminWhitelist.luau#L7)); `GROUP_ID = 0` & `LEAD_DEV_USER_IDS = {}` pending prod setup |
-| **Local CC0 Asset Packs** | `8` `.wav` sprite sheets (`64` cues), `49` CubicV2 `.rbxmx` clips (`28` combat/nav + `21` Beast), `5` PBR PNGs (`512×512` OpenGL `+Y`), `5` UI PNGs (3 atlases + 2 9-slice frames). **`local_preview` only** (`assetId = ""`; `0` uploaded to Open Cloud yet) |
-| **Locked Invariants** | `100%` `--!strict` (`195/195`) • `0` cycles • `0` `Neon` • `0` `RGB>217` • `0` legacy `Sound` • `0` `InvokeClient` • `0` creatures/voices • `0` forbidden legacy branching-graph terms • `0` client `PostSimulation` visual hooks • `0/43` `TarosStyleSheet` consumer leaks (`78` `else` fallbacks) • `20/20` IP clean-room • `49/49` safety • `ISLAND_SIZE_MULTIPLIER = 5` |
-| **Honest Hackathon Rating** | **`8.3 / 10` (`83 / 100`) — Hardened Headless Alpha** ([HACKATHON_JUDGE_RATING.md](HACKATHON_JUDGE_RATING.md), capped `<= 86/100` / Pillar 4 `12/20` until live Studio GPU + `OCALE` + Open Cloud assets land) |
+| **Base Commit (`origin/main`)** | `02047bf` (all Omni + post-fix wiring edits sit in the local working tree, unpushed) |
+| **Luau Source Footprint** | **`201`** `--!strict` `src/` (`97,923` LOC: `client=48/23,871`, `replicatedFirst=1/483`, `server=72/37,806`, `shared=80/35,763`) + **`3`** `--!strict` `dev_tools/` (`1,870` LOC) = **`204` `--!strict` `.luau` files / `99,793` LOC** |
+| **File Size Cap (`< 1,200` LOC)** | **PASS — `0` offenders across `204` files** (max: `CombatService.luau` at **`1,193` LOC**, `EnemyAIServer.luau` at **`1,186` LOC**, `BeastRigGeometry.luau` at `1,169` LOC — note tight `7`/`14`-line headroom on top 2!) |
+| **Strict-V2 Typing (`luau-lsp 1.71.0`)** | **PASS — `0` TypeErrors across `src/` + `dev_tools/`** (`LuauSolverV2`, `globalTypes.d.luau` + `sourcemap.json`) |
+| **Lint / Format / Build** | **`selene 0.33.0`:** `0` errors / `0` warnings • **`stylua 2.7.0 --check`:** `rc=0` • **`rojo 7.8.1`:** **`5/5` `.rbxl` built** (`default`, `sea1`, `sea2`, `sea3`, `dev`) + `roblox/sourcemap.json` |
+| **Automated Test Suites** | **`19/19` suites PASS** (`0` failed, `116.41s`, `39` test files / `44,422` LOC) — incl. Suite #3 `sandbox_runtime_audit.py` (`49/49`), Suite #4 `sandbox_playtest_sim.py` (`161/161` static contracts, `26/26` VM beta flows), Suite #9 `ip_cleanroom_audit.py` (`20/20`), `test_islands_and_mapboards.py` (`44/44`), Suite #19 `test_definitive_omni_craft.py` (`22/22`); `headless_check.py` **`ok: true`** (`146.42s`) |
+| **Remotes & StyleSheet Purity** | **`53` reliable + `4` unreliable remotes** (`Remotes.luau`, incl. `"DialogueSync"` & `"CutsceneSync"`) • **`0/46` `TarosStyleSheet` consumer leaks** (`100%` file purity; `79` `else`-fallback writes remain) |
+| **Installed Toolchain (`rokit.toml`)** | **`7/11`** pinned binaries in `~/.rokit/bin`: `rojo 7.8.1`, `luau-lsp 1.71.0`, `selene 0.33.0`, `stylua 2.7.0`, `lune 0.11.2`, **`asphalt 2.0.2`**, **`rbxoc 0.8.0`** (+ `.cache/types/globalTypes.d.luau`); `6` optional binaries absent (`rokit`, `wally`, `wally-package-types`, `rocale-cli`, `jest-roblox-cli`, `bedrock`) |
+| **Cloud Dry-Runs (`0` Quota)** | `sync_assets_dual.py --cloud-dry-run --json`: **`ok: true`, `pending_sync_count: 67`, `cloud_quota_used: 0`** (`8` `.wav`, `49` `.rbxmx`, `10` `.png`; non-clobbering `asphalt_*` basenames) • `headless_ocale_soak.py --dry-run`: `status: "dry_run"`, `delegated_cli: ~/.rokit/bin/rbxoc`, `credentials_configured: false` (`roblox/.env` absent) |
+| **Owner Whitelist & Auto-Mastery** | **`OWNER_USER_IDS = { [3696431759] = true }`** ([AdminWhitelist.luau:7](src/server/AdminWhitelist.luau#L7)); `DeveloperArsenalService.ensureAdminFullMasteryAndEquip` wired in [PlayerDataService.luau:675,747](src/server/PlayerDataService.luau#L675) & [LoadoutExclusivityService.luau](src/server/LoadoutExclusivityService.luau) (`GROUP_ID = 0` & `LEAD_DEV_USER_IDS = {}` pending prod staff setup) |
+| **Adversarial Sandboxes (`s1..s4`)** | **`0 FATAL` across all 4:** `s1` **`16/16` `SIMULATED_PASS` (`0` findings)** • `s2` **`54/54` (`0` findings)** • `s3` **`0 FATAL / 0 HIGH / 1 MED / 0 LOW`** (`MED: rbac_config`) • `s4` **`0 FATAL / 1 HIGH / 2 MED / 1 LOW`** (`9` SFX IDs, `OCALE`, `7` glow lines, `rokit` `7/11`) |
+| **Honest Hackathon Rating** | **`85 / 100` (`8.5 / 10`) — Near-Ceiling Hardened Headless Alpha** ([HACKATHON_JUDGE_RATING.md](HACKATHON_JUDGE_RATING.md), strictly capped `<= 86/100` & Pillar 4 `12/20 <= 13/20` until Studio GPU + Open Cloud `67/67` assets + live `OCALE` land) |
 
 ---
 
-## 2. Quick-Start Prompt (Copy-Paste Into Your Local Agent)
+## 2. Quick-Start Prompt (Copy-Paste Into Your Local Desktop Agent)
 
 ```text
 Read roblox/HANDOFF.md, roblox/HACKATHON_JUDGE_RATING.md, and roblox/HACKATHON_CRITIQUE.md first.
-We are continuing strictly inside roblox/ (do NOT touch site/, vercel.json, lotm_vertical_slice/, or .agents/).
-Do NOT push unless I explicitly say "push".
-Install local CC0 preview content with `python3 roblox/scripts/sync_assets_dual.py --install-studio-content`, run `python3 roblox/tests/run_all_tests.py` (18/18 suites), then start `rojo serve roblox/dev.project.json` so I can connect Roblox Studio and run the 14-check Studio soak and multi-Sea TargetSeaId (1/2/3) switcher.
+Stay strictly inside roblox/ (do NOT touch site/, vercel.json, lotm_vertical_slice/, or .agents/).
+Do NOT commit or push unless I explicitly say "push".
+1. Close the 3 small pre-publish hooks in roblox/HANDOFF.md Section 5 (P1): make GeneratedAssets/{audio,pbr,animations,ui_atlases}.luau lazily merge asphalt_*.luau outputs so live `asphalt sync cloud` IDs activate automatically, bind NPC prompts to trigger DialogueAction("Start") / DialogueService.startDialogue, and add an ally mount trigger calling BeastRigBuilder.mountAllyOnBeast (keep every file < 1,200 LOC!).
+2. Run `PYTHONDONTWRITEBYTECODE=1 python3 roblox/scripts/headless_check.py` (confirming ok: true, 0 luau-lsp V2 errors, 19/19 suites).
+3. Close standalone RobloxPlayer (#4995885), install local CC0 preview content with `python3 roblox/scripts/sync_assets_dual.py --install-studio-content`, and start `rojo serve roblox/dev.project.json` so I can run the 14-check Studio soak across TargetSeaId 1/2/3 and capture GPU screenshots.
 ```
 
 ---
 
-## 3. Exact Local Terminal Commands (From Repo Root)
+## 3. Exact Terminal Commands (Run From Repo Root)
 
-### A. Full Verification & CI Gates
+### A. Master Headless CI & Adversarial Sandbox Gates
 ```bash
-# All 18 automated test suites (~126s)
-PYTHONDONTWRITEBYTECODE=1 python3 roblox/tests/run_all_tests.py
-
-# Single-JSON CI check (rojo 5/5 .rbxl, max_loc_1200, selene, stylua, tests, luau-lsp baseline)
+# Master single-JSON CI gate (rojo 5/5 .rbxl, luau-lsp 0 V2 errors, selene 0/0, stylua rc=0, max_loc_1200, 19/19 suites)
 PYTHONDONTWRITEBYTECODE=1 python3 roblox/scripts/headless_check.py
 
-# Build all 5 .rbxl place files directly (default, sea1, sea2, sea3, dev)
-PYTHONDONTWRITEBYTECODE=1 python3 roblox/scripts/build_all_places.py
+# All 19 automated test suites directly (~116s)
+PYTHONDONTWRITEBYTECODE=1 python3 roblox/tests/run_all_tests.py
 
-# Adversarial sandboxes (fresh JSON -> roblox/tests/hackathon_sandbox/results/)
+# Fast runtime-safety & clean-text guardrail audit (49/49 checks)
+PYTHONDONTWRITEBYTECODE=1 python3 roblox/tests/sandbox_runtime_audit.py
+
+# All 4 adversarial sandboxes (writes fresh JSON to roblox/tests/hackathon_sandbox/results/)
 PYTHONDONTWRITEBYTECODE=1 python3 roblox/tests/hackathon_sandbox/s1_world_naval.py
 PYTHONDONTWRITEBYTECODE=1 python3 roblox/tests/hackathon_sandbox/s2_combat_powers.py
 PYTHONDONTWRITEBYTECODE=1 python3 roblox/tests/hackathon_sandbox/s3_economy_rbac.py
 PYTHONDONTWRITEBYTECODE=1 python3 roblox/tests/hackathon_sandbox/s4_ui_perf_static.py
-
-# Dry-run Open Cloud staging soak (0 quota burned without RBXOC_API_KEY)
-PYTHONDONTWRITEBYTECODE=1 python3 roblox/scripts/headless_ocale_soak.py --dry-run
 ```
 
-### B. Local CC0 Preview Assets & `#4995885` `RobloxPlayer` Warning
+### B. Desktop Roblox Studio Sync (`rojo serve dev.project.json` + `StudioSoakRunner`)
 ```bash
-# Preview/install generated CC0 assets into local Roblox Studio Content folder:
-#   audio/*      -> <StudioContent>/taros_audio/
-#   animations/* -> <StudioContent>/taros_animations/
-#   pbr/*        -> <StudioContent>/taros_pbr/
+# 1. Install all 67 local CC0 preview assets into Studio Content (CLOSE RobloxPlayer / RobloxPlayerBeta first — Bug #4995885!)
 python3 roblox/scripts/sync_assets_dual.py --install-studio-content --dry-run
 python3 roblox/scripts/sync_assets_dual.py --install-studio-content
-
 # Windows copy fallback if symlinks are blocked:
 python3 roblox/scripts/sync_assets_dual.py --install-studio-content --copy
 
-# Open Cloud rbxassetid:// upload (requires ASPHALT_API_KEY):
-python3 roblox/scripts/sync_assets_dual.py --publish --dry-run
-```
-> [!WARNING]
-> **Roblox Bug `#4995885` Guard:** Close any standalone **`RobloxPlayer` / `RobloxPlayerBeta`** process before running `sync_assets_dual.py --install-studio-content` or local Studio soaks. The script automatically detects running players (`detect_running_roblox_player()`) and prints a warning; pass `--ignore-player-warning` only if you intentionally override it. Note that `rbxasset://taros_*` URIs resolve **only in local Studio**—live published servers require Open Cloud `rbxassetid://` uploads via `--publish` / `asphalt`.
-
-### C. Sync Into Roblox Studio — `14`-Check Soak & Multi-Sea `TargetSeaId` Switcher
-```bash
-# Dev build (mounts dev_tools/StudioSoakRunner, StudioSoakHUD & StudioSoakVisualChecks Checks 10–14)
+# 2. Serve the Dev place (mounts dev_tools/StudioSoakRunner, StudioSoakHUD & StudioSoakVisualChecks Checks 10-14)
 rojo serve roblox/dev.project.json
 
-# Production place descriptors (StreamingEnabled=true, RejectCharacterDeletions=Enabled, IAS=Enabled)
+# Production place descriptors (StreamingEnabled=true, RejectCharacterDeletions=Enabled, IAS=Enabled):
 rojo serve roblox/sea1.project.json   # Sea 1 (TargetSeaId = 1, matches default.project.json)
 rojo serve roblox/sea2.project.json   # Sea 2 (TargetSeaId = 2)
 rojo serve roblox/sea3.project.json   # Sea 3 (TargetSeaId = 3)
 ```
-1. In Roblox Studio: **Plugins → Rojo → Connect** (`localhost:34872`) and enable **Game Settings → Security → Studio Access to API Services**.
-2. Press **Play** and click **`[RUN 1-CLICK STUDIO SOAK]`** in the top-right HUD pill (`RunService:IsStudio()` + `Workspace.DevTestingMode == true`) to run **all `14` checks** (Checks 1–9 core + Checks 10–14 in [StudioSoakVisualChecks.luau](dev_tools/StudioSoakVisualChecks.luau): Poisson density/plinths/swash, camera/audio/AJU/AI, matte HDR lighting, and `800×360` mobile HUD).
-3. Use the Studio-only **`TargetSeaId` (`1` / `2` / `3`) switcher** in `StudioSoakHUD` to rapidly inspect Seas 1, 2, and 3 without rebuilding places.
-4. Copy the **`[STUDIO_SOAK_RESULT]`** JSON line from Studio Output.
+1. In **Roblox Studio**: open an empty place → **Plugins → Rojo → Connect** (`localhost:34872`).
+2. Enable **Game Settings → Security → Enable Studio Access to API Services**.
+3. Press **Play** (Studio playtest auto-authorizes Owner `3696431759` / `STUDIO_LOCAL_OWNER_FALLBACK = true`, triggering `ensureAdminFullMasteryAndEquip`).
+4. Click **`[RUN 1-CLICK STUDIO SOAK]`** in the top-right `StudioSoakHUD` pill (`RunService:IsStudio()` + `Workspace.DevTestingMode == true`) to execute all **`14` checks** (Checks 1–9 core + Checks 10–14 visual/Poisson/camera/audio/AJU/matte-HDR/`800×360` HUD).
+5. Use the `StudioSoakHUD` **`TargetSeaId` (`1` / `2` / `3`)** switcher to re-run across Seas 1–3 and copy the **`[STUDIO_SOAK_RESULT]`** JSON line from Studio Output.
+6. Visually inspect `#0 Tarot Sanctuary`, `#1 North Docks`, `#2 Seagull Lighthouse`, `#11 Stone Turtle`, and `#16 Skyfall Trench` for `RuntimeFilmicLut`, `Future` lighting (`Bloom 2.40`), SDF meshes, evac raft wave clearance, and the `7` residual `LightEmission`/`Brightness` lines.
+7. Test **Device Emulator (`800×360`)** and a **physical Xbox / DualSense controller** (`Hold L2` IAS `Sink`, `R2` auto-combo, PS glyph swap, `L3` cruise, Virtual Cursor cleanup).
+
+### C. Open Cloud Asset Sync (`asphalt`) & `OCALE` Staging Soak
+> [!NOTE]
+> `roblox/asphalt.toml` now safely covers all **`67`** CC0 assets (`[inputs.audio]`, `[inputs.pbr]`, `[inputs.animations]`, `[inputs.ui]`) and writes to separate `GeneratedAssets/asphalt_{audio,pbr,animations,ui}.luau` basenames so it will **not** clobber the hand-typed wrapper modules. Before running a live publish, add a lazy `pcall(require, script.Parent:FindFirstChild("asphalt_*"))` merge inside `GeneratedAssets/{audio,pbr,animations,ui_atlases}.luau` so runtime code immediately adopts the published `rbxassetid://` IDs!
+
+```bash
+# Create roblox/.env locally (gitignored — NEVER commit secrets!):
+#   ASPHALT_API_KEY=<Open Cloud Assets Write key for Creator 3696431759>
+#   RBXOC_API_KEY=<Open Cloud Luau Execution key>
+#   STAGING_UNIVERSE_ID=<staging universe id>
+#   STAGING_PLACE_ID=<staging place id>
+
+# Zero-quota dry-runs (safe without .env):
+PYTHONDONTWRITEBYTECODE=1 python3 roblox/scripts/sync_assets_dual.py --cloud-dry-run --json
+PYTHONDONTWRITEBYTECODE=1 python3 roblox/scripts/headless_ocale_soak.py --dry-run
+
+# Live Open Cloud publish (after adding ASPHALT_API_KEY & wrapper merge):
+(cd roblox && asphalt sync cloud)
+# Note: pure-Python `sync_assets_dual.py --publish` uploads assets but does not write back LRO asset IDs; prefer `asphalt sync cloud`.
+
+# Live OCALE staging DataModel soak (after populating RBXOC_API_KEY + STAGING_* IDs):
+python3 roblox/scripts/headless_ocale_soak.py
+```
 
 ---
 
-## 4. Major Wave 4–5 Additions Built Locally (`195` Files)
+## 4. Owner `3696431759` & RBAC Deployment Notes
 
-* **Combat & AI:** `SkillPhaseExecutor.luau` + `SkillPhaseSpatialDispatch.luau` + `WeaponSkillSpecs.luau` (`936/936` moves, `14` primitives, symmetric `StatusTagLedger` reactions), `CrowdCombatDirector.luau` (`2`-token + `360ms` stagger + `450ms` off-screen `ThreatArcSync`), `CombatDamagePipeline.luau`, `CombatLineOfEffect.luau`, `EnemyAIBehaviors.luau`, `MarqueeSetPieceHandlers.luau`.
-* **Camera, Audio, Anim & Lighting:** `CombatCameraController.client.luau` (`PreRender` only, `5`-ray whisker, trauma² shake, clock-margin watchdog), `SpatialAudioPool.luau` (`24`-slot new Audio API + `AudioEqualizer` + indoor `AudioReverb` bus + `HapticEffect`), `JointAdapter.luau` (Feb-2027 AJU guards), `LightingCalibrationController.client.luau` (Oklab + `QuickBvhZone` indoor spec `0.18`, `Bloom 2.40`, `Exposure -0.12`), `ThreatArcHUDController.client.luau`, `VfxParticlePools.luau`, `TarosStyleRuleDefs.luau` (`0/43` consumer leaks).
-* **World, Meshes & Persistence:** `IslandPoissonPlanner.luau` (Bridson 2D `4×4`-st mask, `5×` preserved), `FrozenMeshArchetypeCache.luau` (`59+` archetypes + `StudioLazyBake`), `SdfDetailPrimitives.luau`, `ShorelineSwashBuilder.luau`, `InteriorLightBlockerBuilder.luau`, `Sea2LandmarksBuilder.luau` / `Sea3LandmarksBuilder.luau`, `ParallelActorTemplate/WorkerScript.server.luau`, `TradingWalCoordinator.luau`, `PlayerDataPersistence.luau`, `EndgameVeritSinkService.luau` (`Standard p50` final Verits `25.2M` = `9.9%` unspent), `AdminWhitelist.luau` (`OWNER_USER_IDS = { [3696431759] = true }`).
-* **Local Asset & Build Tooling:** `scripts/generate_cc0_assets.py`, `scripts/generate_ui_atlases.py`, `scripts/sync_assets_dual.py`, `scripts/build_all_places.py`, `selene.toml`, `stylua.toml`, `GeneratedAssets/*.luau`, `assets/{audio,animations,pbr,ui}/*`.
+* **Seeded Owner:** [AdminWhitelist.luau:7](src/server/AdminWhitelist.luau#L7) locks `OWNER_USER_IDS = { [3696431759] = true }` and [asphalt.toml:7-9](asphalt.toml#L7-L9) targets `[creator] type = "user", id = 3696431759`. `game.CreatorId` is also auto-authorized in `AdminRBACService`.
+* **Automatic Admin Mastery & Equip:** [DeveloperArsenalService.luau:77-155](src/server/DeveloperArsenalService.luau#L77-L155) (`ensureAdminFullMasteryAndEquip`) runs on profile load ([PlayerDataService.luau:675](src/server/PlayerDataService.luau#L675)), respawn (`L747`), and loadout swap, granting eligible admins `600` Mastery on Slot `[2]` (`DevFruit_Shinmei` or chosen Herb) and Slot `[4]` (`DevPathway_SkyCrown` @ Rank `0` or chosen Pathway @ Rank `1`) + Rank V `*` awakenings while strictly stripping tampered dev IDs from public players and excluding FTUE mock UserIds `101`/`201`.
+* **Pre-Launch Staff Config Still Required:** Populate real `GROUP_ID` and `LEAD_DEV_USER_IDS` in [AdminWhitelist.luau:8-10](src/server/AdminWhitelist.luau#L8-L10) before scaling public servers (currently `GROUP_ID = 0`, flagged by `s3` `MED: rbac_config`).
 
 ---
 
-## 5. Honest Remaining Roadmap (P0 → P2)
+## 5. Prioritized Remaining Backlog (Post-Fix `#369` Reality)
 
-### P0 — Break the `<= 86 / 100` Cap (Live Studio + Open Cloud Assets)
-- [ ] Run `sync_assets_dual.py --install-studio-content` (close standalone `RobloxPlayer` first for `#4995885`), then run the **`14`-check Studio soak** across `TargetSeaId = 1/2/3` and capture real GPU screenshots (`#0`, `#1`, `#2`, `#11`, `#16`, `7` residual `LightEmission`/`Brightness` lines).
-- [ ] Test with a **physical Xbox / DualSense controller** (`Hold L2` Diamond/Radial, `R2` auto-combo, PS glyph swap, `L3` cruise, Virtual Cursor cleanup) and Studio **Device Emulator `800×360`**.
-- [ ] Publish CC0 asset packs (`8` `.wav` sheets, `49` `.rbxmx` clips, `5` PBR PNGs, `5` UI PNGs) via `sync_assets_dual.py --publish` / `asphalt` to populate all `assetId = "rbxassetid://..."` fields.
+> **Completed in `#362–#369`:** PvP spatial dispatch (`cone`/`tether`/`debuff`/`knockback`/`P14`), `9/9` `ExactHitboxSolvers` result consumption + jumpable `H = 3.2` rings, `addBuff` + `P05`/`P12`/`P13`/`P16`, `WeaponSkillSpecs` + closed-form `CombatDamagePipeline` + Dual-Meter `BeastRigBuilder`, declared `"DialogueSync"` + `DialogueTypewriter` + `CombatAnimGraphBuilder` + Boss intro cutscenes, `s1` `16/16` (`6/6` map pavilions + `+1.87` st Maelstrom evac raft + Phenomenon damping), `s2` `54/54` (`0` findings), `ParallelWorkerPool` Actor double-buffer swap, `BoatService:824-831` `FireCannon` finite check, and `asphalt.toml` `67/67` non-clobbering basenames.
 
-### P1 — Live Cloud Soak, RBAC & Strict-V2 Typing
-- [ ] Configure `RBXOC_API_KEY`, `STAGING_UNIVERSE_ID`, `STAGING_PLACE_ID` and run `roblox/scripts/headless_ocale_soak.py` against a real staging place.
-- [ ] Populate production **`GROUP_ID`** and **`LEAD_DEV_USER_IDS`** in [src/server/AdminWhitelist.luau](src/server/AdminWhitelist.luau#L8-L10) (Owner `3696431759` is already seeded); configure Sea 1/2/3 place IDs & live `DeveloperProduct` IDs.
-- [ ] Burn **`luau-lsp 1.71.0`** strict-V2 baseline from **`866 → 0` type errors**.
+### P0 — Required to Lift Hard Caps (`85 -> 92+ / 100`)
+- [ ] **Desktop Studio `14`-Check Soak & GPU Visual Captures:** Run `StudioSoakRunner` (`TargetSeaId = 1, 2, 3`), capture 60 FPS Studio GPU evidence (`RuntimeFilmicLut`, `Future` lighting `Bloom 2.40`, SDF meshes, evac raft height, and all `7` residual `LightEmission`/`Brightness` lines: `QuestAndApothecaryUI:144`, `BeastRigBuilder:754`, `BeastRigGeometry:920`, `NpcRigBuilder:768`, `WildHerbTreeService:106,127`, `ProceduralShipBuilder:695`), and test physical Xbox/DualSense + `800×360` Device Emulator.
+- [ ] **Publish All `67` CC0 Assets to Open Cloud `rbxassetid://`:** Wire the `asphalt_*.luau` consumer merge in `GeneratedAssets/{audio,pbr,animations,ui_atlases}.luau` (see P1 below), add `ASPHALT_API_KEY` to local `roblox/.env`, and run `(cd roblox && asphalt sync cloud)` to eliminate `0/28` R15, `0/21` Beast, `0/5` UI, and `9`-ID (`85.9%` reuse) audio fallbacks.
+- [ ] **Live `OCALE` Staging Soak:** Populate `roblox/.env` (`RBXOC_API_KEY`, `STAGING_UNIVERSE_ID`, `STAGING_PLACE_ID`) and pass `python3 roblox/scripts/headless_ocale_soak.py` against a real staging place.
 
-### P2 — Move Diversity, Hygiene & Harness Cleanup
-- [ ] De-template `30` Pathways (`6` shared sigs in `SkillPhaseExecutor.luau:360-420`), `39` Weapons (`4` category buckets in `WeaponSkillSpecs.luau:141-205`), and the `50/113` default-loadout Spirit Herbs.
-- [ ] Replace stale hardcoded assertions in `s1_world_naval.py`, `s2_combat_powers.py`, and `s3_economy_rbac.py` with live dynamic checks (removing the misleading `s3` `summary.headline` & `11 HIGH` pre-fix findings).
-- [ ] Trim Day-1 launch promo loot (`35,000 V|`, `775 T`, `25,000 Aura` in `EconomyAndShopService.luau:413-453`); convert remaining `78` `else`-fallback style writes to token refs; install optional Rokit tools (`rokit`, `asphalt`, `rbxoc`, `rocale-cli`).
+### P1 — Final Pre-Publish Wiring & Ops Gaps
+- [ ] **Merge `asphalt_*.luau` Into `GeneratedAssets/*.luau` Wrappers:** Add lazy `pcall(require, script.Parent:FindFirstChild("asphalt_*"))` overrides inside `GeneratedAssets/{audio,pbr,animations,ui_atlases}.luau` so live `asphalt sync cloud` IDs automatically populate runtime `assetId` / `uri` fields.
+- [ ] **Bind Live Entrypoints for Dialogue DAG & 4-Ally Beast Mounts:** Trigger `DialogueService.startDialogue` / `DialogueAction { action = "Start" }` from NPC prompts (or Quest modal "Talk" button), and add a mutual-ally `ProximityPrompt` / remote calling `BeastRigBuilder.mountAllyOnBeast` ([BeastRigGeometry.luau:1074](src/server/BeastRigGeometry.luau#L1074)).
+- [ ] **Production RBAC (`s3` `MED: rbac_config`):** Set real `GROUP_ID` and `LEAD_DEV_USER_IDS` in [AdminWhitelist.luau:8-10](src/server/AdminWhitelist.luau#L8-L10) (preserving Owner `3696431759`).
+
+### P2 — Hygiene, Headroom & Harness Polish
+- [ ] **LOC Ceiling Headroom:** `CombatService.luau` (`1,193` LOC) and `EnemyAIServer.luau` (`1,186` LOC) sit within `7–14` lines of the `1,200` LOC cap — extract a small helper before adding new features to either file.
+- [ ] **UI Fallbacks & `s4` Diagnostics (`s4` `LOW`):** Tokenize the remaining `79` `else`-fallback inline style writes (`HotbarAndBarsUI: 18`, `EasyGamepadController: 13`, `CombatRecapWidget: 11`, `WorldPulseWidget: 8`); remove the stale `PbrPalette (Brightness=2.4)` / `1.65` hardcoded string in [s4_ui_perf_static.py:716](tests/hackathon_sandbox/s4_ui_perf_static.py#L716) and fix `-1.0px` `smallest_rank_pill_w` in [s4_ui_perf_static.luau:1171](tests/hackathon_sandbox/s4_ui_perf_static.luau#L1171); optionally install the `6` absent Rokit binaries or offload `ParallelWorkerPool.runBatchTargetScan`.
 
 ---
 
 ## 6. Non-Negotiable Guardrails
 
-- **Strict Isolation:** Edit **ONLY** under `roblox/`. Never touch `site/`, `vercel.json`, `lotm_vertical_slice/`, or `.agents/`.
-- **Git Policy:** Keep Wave 4–5 changes **local** until the user explicitly says `"push"`.
-- **Invariants:** `100%` `--!strict`, `< 1,200` LOC per file, `0` `Neon`, `0` `RGB > 217`, `0` legacy `Sound`, `0` `InvokeClient`, `0` creatures/voices, `0` forbidden legacy branching-graph terms, flat sibling `InputContext`s, never bind `ButtonStart`/`ButtonSelect`, and keep `18/18` suites + `selene 0/0` + `stylua rc=0` green.
+- **Strict Isolation:** Edit **ONLY** under `roblox/` (never touch `site/`, `vercel.json`, `lotm_vertical_slice/`, or `.agents/`).
+- **Git Policy:** Keep changes local until the user explicitly requests a commit or push.
+- **Locked Invariants:** `100%` `--!strict`, `< 1,200` LOC per file, `luau-lsp 1.71.0` `0` V2 TypeErrors, `selene 0/0`, `stylua rc=0`, `0` `Neon`, `0` `RGB > 217`, `0` legacy `Sound`, `0` `InvokeClient`, `0` creatures/voices, `0` forbidden branching-graph terms across `roblox/**/*.{luau,md}`, flat sibling `InputContext`s, never bind `ButtonStart`/`ButtonSelect`, and keep `19/19` suites + `49/49` runtime safety + `20/20` IP clean-room green.

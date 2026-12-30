@@ -184,7 +184,7 @@ local depsHerbs: any = nil
 local depsIslands: any = nil
 local depsCollection: any = CollectionService
 local depsWorkspace: any = Workspace
-local rngFn: () -> number = math.random
+local rngFn: () -> number = function(): number return math.random() end
 local nowFn: () -> number = function()
 	local ok, t = pcall(function() return depsWorkspace:GetServerTimeNow() end)
 	if ok and type(t) == "number" then return t end
@@ -248,21 +248,43 @@ local function getIslandCoords(islandId: string, fallbackX: number, fallbackZ: n
 	return fallbackX, fallbackZ
 end
 
+type MockGateLike = {
+	GetAttribute: (MockGateLike, string) -> unknown,
+	SetAttribute: (MockGateLike, string, unknown) -> (),
+	IsA: (MockGateLike, string) -> boolean,
+	Name: string,
+	CanCollide: boolean?,
+	Transparency: number?,
+}
+
 local function setSiegeGateOpen(islandId: string, isOpen: boolean, remainingSec: number)
 	if not depsCollection or type(depsCollection.GetTagged) ~= "function" then return end
 	local ok, tagged = pcall(function() return depsCollection:GetTagged("FortressSiegeGate") end)
 	if not ok or type(tagged) ~= "table" then return end
 	local stateStr = if isOpen then "Open" else "Sealed"
-	for _, inst in ipairs(tagged) do
-		if inst and type(inst.GetAttribute) == "function" then
-			local attrId = inst:GetAttribute("IslandId")
-			if attrId == islandId then
+	local clampedSec = math.max(0, math.floor(remainingSec))
+	for _, rawInst in ipairs(tagged) do
+		if typeof(rawInst) == "Instance" then
+			local inst: Instance = rawInst
+			if inst:GetAttribute("IslandId") == islandId then
 				pcall(function()
 					inst:SetAttribute("GateState", stateStr)
-					inst:SetAttribute("SiegeRemainingSec", math.max(0, math.floor(remainingSec)))
+					inst:SetAttribute("SiegeRemainingSec", clampedSec)
 					if inst:IsA("BasePart") and inst.Name == "VaultDoorSlab" then
 						inst.CanCollide = not isOpen
 						inst.Transparency = if isOpen then 0.65 else 0
+					end
+				end)
+			end
+		elseif type(rawInst) == "table" then
+			local gate = rawInst :: MockGateLike
+			if type(gate.GetAttribute) == "function" and gate:GetAttribute("IslandId") == islandId then
+				pcall(function()
+					gate:SetAttribute("GateState", stateStr)
+					gate:SetAttribute("SiegeRemainingSec", clampedSec)
+					if type(gate.IsA) == "function" and gate:IsA("BasePart") and gate.Name == "VaultDoorSlab" then
+						gate.CanCollide = not isOpen
+						gate.Transparency = if isOpen then 0.65 else 0
 					end
 				end)
 			end
@@ -308,14 +330,24 @@ local function pickHighestAuraTarget(): (number?, string?, number, number)
 			local ok, sess = pcall(depsPds.getSession, player)
 			if ok and sess and sess.profile then aura = tonumber(sess.profile.aura) or 0 end
 		end
-		local px = bestX
-		local pz = bestZ
+		local px: number = bestX
+		local pz: number = bestZ
 		local char = player.Character
-		if char and type(char.FindFirstChild) == "function" then
-			local hrp = char:FindFirstChild("HumanoidRootPart")
-			if hrp and hrp.Position then
+		if typeof(char) == "Instance" then
+			local charInst: Instance = char
+			local hrp = charInst:FindFirstChild("HumanoidRootPart")
+			if hrp and hrp:IsA("BasePart") then
 				px = hrp.Position.X
 				pz = hrp.Position.Z
+			end
+		elseif type(char) == "table" then
+			local charTbl = char :: { FindFirstChild: ((any, string) -> any)? }
+			if type(charTbl.FindFirstChild) == "function" then
+				local hrp = charTbl.FindFirstChild(char, "HumanoidRootPart")
+				if hrp and hrp.Position and type(hrp.Position.X) == "number" and type(hrp.Position.Z) == "number" then
+					px = hrp.Position.X
+					pz = hrp.Position.Z
+				end
 			end
 		end
 		if aura > bestAura then
@@ -485,12 +517,14 @@ local function rollHerbChest(profile: any): string?
 	return herbId
 end
 
-local function sortContributors(contribMap: { [number]: number }): { { userId: number, dmg: number } }
-	local out: { { userId: number, dmg: number } } = {}
+type ContribEntry = { userId: number, dmg: number }
+
+local function sortContributors(contribMap: { [number]: number }): { ContribEntry }
+	local out: { ContribEntry } = {}
 	for uid, dmg in pairs(contribMap) do
 		if dmg > 0 then table.insert(out, { userId = uid, dmg = dmg }) end
 	end
-	table.sort(out, function(a, b)
+	table.sort(out, function(a: ContribEntry, b: ContribEntry): boolean
 		if a.dmg ~= b.dmg then return a.dmg > b.dmg end
 		return a.userId < b.userId
 	end)
@@ -512,14 +546,27 @@ function ServerFlashpointService.triggerFlashpoint(forcedKind: FlashpointKind?):
 	flashpointSeq += 1
 	local now = nowFn()
 	local fpId = string.format("fp_%s_%d", kind, flashpointSeq)
-	local fp: ActiveFlashpoint
+	local fpName = ""
+	local fpSummary = ""
+	local fpIslandId: string? = nil
+	local fpIslandIndex: number? = nil
+	local fpTargetUserId: number? = nil
+	local fpTargetPlayerName: string? = nil
+	local fpX = 0
+	local fpZ = 0
+	local fpEndX = 0
+	local fpEndZ = 0
+	local fpDuration = ServerFlashpointService.CONVOY_DURATION_SEC
+	local fpHostileCount = 6
+	local fpMaxWaves = 1
+	local fpVessels: { ConvoyVesselState }? = nil
 
 	if kind == "convoy" then
 		laneIndex = (laneIndex % #TRADE_LANES) + 1
 		local lane = TRADE_LANES[laneIndex]
 		local sx, sz = getIslandCoords(lane.fromId, lane.fallbackStartX, lane.fallbackStartZ)
 		local ex, ez = getIslandCoords(lane.toId, lane.fallbackEndX, lane.fallbackEndZ)
-		local vessels: { ConvoyVesselState } = {
+		fpVessels = {
 			{
 				shipIndex = 1,
 				name = "Vanguard Escort Brig",
@@ -563,99 +610,78 @@ function ServerFlashpointService.triggerFlashpoint(forcedKind: FlashpointKind?):
 				z = sz - 60,
 			},
 		}
-		fp = {
-			id = fpId,
-			kind = "convoy",
-			name = "Grand-Admiral 3-Ship Convoy",
-			summary = "Cripple sails with Chain-Shot & board the Humanoid Flagship for Tarots, Spirit Cores & 17.5% Herb Chest.",
-			islandId = lane.fromId,
-			islandIndex = nil,
-			targetUserId = nil,
-			targetPlayerName = nil,
-			x = sx,
-			z = sz,
-			startX = sx,
-			startZ = sz,
-			endX = ex,
-			endZ = ez,
-			startedAt = now,
-			durationSec = ServerFlashpointService.CONVOY_DURATION_SEC,
-			remainingSec = ServerFlashpointService.CONVOY_DURATION_SEC,
-			completed = false,
-			hostileArchetype = "Humanoid",
-			hostileCount = 12,
-			wave = 1,
-			maxWaves = 1,
-			bossDefeated = false,
-			vessels = vessels,
-			contributions = {},
-		}
+		fpName = "Grand-Admiral 3-Ship Convoy"
+		fpSummary = "Cripple sails with Chain-Shot & board the Humanoid Flagship for Tarots, Spirit Cores & 17.5% Herb Chest."
+		fpIslandId = lane.fromId
+		fpX = sx
+		fpZ = sz
+		fpEndX = ex
+		fpEndZ = ez
+		fpDuration = ServerFlashpointService.CONVOY_DURATION_SEC
+		fpHostileCount = 12
+		fpMaxWaves = 1
 		notifyAll(string.format("FLASHPOINT: Grand-Admiral 3-Ship Convoy entered %s! (Chain-Shot sails!)", lane.name), Color3.fromRGB(214, 178, 72))
 	elseif kind == "siege" then
 		siegeFortIndex = (siegeFortIndex % #SIEGE_FORTS) + 1
 		local fort = SIEGE_FORTS[siegeFortIndex]
 		local fx, fz = getIslandCoords(fort.islandId, fort.x, fort.z)
-		fp = {
-			id = fpId,
-			kind = "siege",
-			name = "Fortress Armory Siege",
-			summary = string.format("%s vault gate open 10m! Defeat Humanoid Wardens & Armored Chief for Boss Pity.", fort.label),
-			islandId = fort.islandId,
-			islandIndex = fort.islandIndex,
-			targetUserId = nil,
-			targetPlayerName = nil,
-			x = fx,
-			z = fz,
-			startX = fx,
-			startZ = fz,
-			endX = fx,
-			endZ = fz,
-			startedAt = now,
-			durationSec = ServerFlashpointService.SIEGE_DURATION_SEC,
-			remainingSec = ServerFlashpointService.SIEGE_DURATION_SEC,
-			completed = false,
-			hostileArchetype = "Humanoid",
-			hostileCount = 9,
-			wave = 1,
-			maxWaves = 3,
-			bossDefeated = false,
-			vessels = nil,
-			contributions = {},
-		}
+		fpName = "Fortress Armory Siege"
+		fpSummary = string.format("%s vault gate open 10m! Defeat Humanoid Wardens & Armored Chief for Boss Pity.", fort.label)
+		fpIslandId = fort.islandId
+		fpIslandIndex = fort.islandIndex
+		fpX = fx
+		fpZ = fz
+		fpEndX = fx
+		fpEndZ = fz
+		fpDuration = ServerFlashpointService.SIEGE_DURATION_SEC
+		fpHostileCount = 9
+		fpMaxWaves = 3
 		setSiegeGateOpen(fort.islandId, true, ServerFlashpointService.SIEGE_DURATION_SEC)
 		notifyAll(string.format("FLASHPOINT: FortressSiegeGate opened at %s for 10m! (Humanoid Wardens)", fort.label), Color3.fromRGB(204, 118, 68))
 	else
 		local tgtUid, tgtName, hx, hz = pickHighestAuraTarget()
 		local label = if tgtName then string.format("Syndicate Hunters (%s)", tgtName) else "Syndicate Hunter Skiffs"
-		fp = {
-			id = fpId,
-			kind = "hunter",
-			name = label,
-			summary = "Elite Humanoid Syndicate Hunter skiffs ambushing high-Aura sailors on open water.",
-			islandId = nil,
-			islandIndex = nil,
-			targetUserId = tgtUid,
-			targetPlayerName = tgtName,
-			x = hx,
-			z = hz,
-			startX = hx,
-			startZ = hz,
-			endX = hx + 420,
-			endZ = hz - 320,
-			startedAt = now,
-			durationSec = ServerFlashpointService.HUNTER_DURATION_SEC,
-			remainingSec = ServerFlashpointService.HUNTER_DURATION_SEC,
-			completed = false,
-			hostileArchetype = "Humanoid",
-			hostileCount = 6,
-			wave = 1,
-			maxWaves = 2,
-			bossDefeated = false,
-			vessels = nil,
-			contributions = {},
-		}
+		fpName = label
+		fpSummary = "Elite Humanoid Syndicate Hunter skiffs ambushing high-Aura sailors on open water."
+		fpTargetUserId = tgtUid
+		fpTargetPlayerName = tgtName
+		fpX = hx
+		fpZ = hz
+		fpEndX = hx + 420
+		fpEndZ = hz - 320
+		fpDuration = ServerFlashpointService.HUNTER_DURATION_SEC
+		fpHostileCount = 6
+		fpMaxWaves = 2
 		notifyAll(string.format("FLASHPOINT: %s sighted on open water! Intercept for Tarots & Spirit Cores.", label), Color3.fromRGB(186, 86, 94))
 	end
+
+	local fp: ActiveFlashpoint = {
+		id = fpId,
+		kind = kind,
+		name = fpName,
+		summary = fpSummary,
+		islandId = fpIslandId,
+		islandIndex = fpIslandIndex,
+		targetUserId = fpTargetUserId,
+		targetPlayerName = fpTargetPlayerName,
+		x = fpX,
+		z = fpZ,
+		startX = fpX,
+		startZ = fpZ,
+		endX = fpEndX,
+		endZ = fpEndZ,
+		startedAt = now,
+		durationSec = fpDuration,
+		remainingSec = fpDuration,
+		completed = false,
+		hostileArchetype = "Humanoid",
+		hostileCount = fpHostileCount,
+		wave = 1,
+		maxWaves = fpMaxWaves,
+		bossDefeated = false,
+		vessels = fpVessels,
+		contributions = {},
+	}
 
 	activeFlashpoint = fp
 	timeUntilNextFlashpoint = ServerFlashpointService.FLASHPOINT_INTERVAL_SEC

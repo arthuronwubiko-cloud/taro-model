@@ -621,12 +621,14 @@ task.spawn(function()
 			local report = msg.report
 			local checks = report.checks
 			if type(checks) == "table" then
-				for _, res in ipairs(checks) do
-					local refs = rowById[tostring(res.id)]
-					if refs then
-						refs.dot.BackgroundColor3 = if res.passed then COL_PASS else COL_FAIL
-						refs.detail.TextColor3 = if res.passed then COL_PASS else COL_FAIL
-						refs.detail.Text = tostring(res.detail or "")
+				for _, res in ipairs(checks :: { { id: string?, passed: boolean?, detail: string? } }) do
+					if type(res) == "table" then
+						local refs = rowById[tostring(res.id)]
+						if refs then
+							refs.dot.BackgroundColor3 = if res.passed then COL_PASS else COL_FAIL
+							refs.detail.TextColor3 = if res.passed then COL_PASS else COL_FAIL
+							refs.detail.Text = tostring(res.detail or "")
+						end
 					end
 				end
 			end

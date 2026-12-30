@@ -16,7 +16,7 @@ local Workspace = game:GetService("Workspace")
 -- Hard production safety gate: refuse to create remotes or execute outside Studio + DevTestingMode
 if not RunService:IsStudio() or Workspace:GetAttribute("DevTestingMode") ~= true then return end
 
-local StudioSoakVisualChecks = require(script.Parent:WaitForChild("StudioSoakVisualChecks") :: ModuleScript)
+local StudioSoakVisualChecks = require(script.Parent.StudioSoakVisualChecks)
 
 type CheckResult = StudioSoakVisualChecks.CheckResult
 type ClientSnapshot = StudioSoakVisualChecks.ClientSnapshot
@@ -86,13 +86,16 @@ local function getIslandStopCFrame(worldModel: Instance?, Islands: any, islandIn
 		if spawnLoc then return CFrame.new(spawnLoc.Position.X, spawnLoc.Position.Y + spawnLoc.Size.Y * 0.5 + 1.5, spawnLoc.Position.Z) end
 	end
 	if Islands and type(Islands.getByIndex) == "function" then
-		local def = Islands.getByIndex(islandIndex)
+		local getByIndex = Islands.getByIndex :: (number) -> { center: Vector3 }?
+		local def = getByIndex(islandIndex)
 		if def then
 			if type(Islands.getHomeSpawnPosition) == "function" then
-				local p = Islands.getHomeSpawnPosition(def)
+				local getHome = Islands.getHomeSpawnPosition :: ({ center: Vector3 }) -> Vector3
+				local p = getHome(def)
 				return CFrame.new(p.X, math.max(p.Y, 6.5) + 1.5, p.Z)
 			elseif type(Islands.getDockPosition) == "function" then
-				local p = Islands.getDockPosition(def)
+				local getDock = Islands.getDockPosition :: ({ center: Vector3 }) -> Vector3
+				local p = getDock(def)
 				return CFrame.new(p.X, math.max(p.Y, 6.5) + 1.5, p.Z)
 			end
 			return CFrame.new(def.center.X, def.center.Y + 8.0, def.center.Z)
@@ -406,7 +409,8 @@ local function runCheck4RouteTeleport(player: Player, serverFolder: Instance?, s
 			table.insert(issues, stop.label .. " target CFrame missing")
 			stopResults[stop.id] = { ok = false, reason = "no target CFrame" }
 		else
-			local okCall, grounded = pcall(function() return guardMod.safeSpawnCharacter(player, character, targetCF) end)
+			local safeSpawn = guardMod.safeSpawnCharacter :: (Player, Model, CFrame) -> boolean
+			local okCall, grounded = pcall(function() return safeSpawn(player, character, targetCF) end)
 			local landY = if hrp and hrp.Parent then hrp.Position.Y else -999
 			local unanchored = if hrp and hrp.Parent then not hrp.Anchored else false
 			local alive = if hum and hum.Parent then hum.Health > 0 else false

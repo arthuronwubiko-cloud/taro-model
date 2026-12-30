@@ -212,7 +212,9 @@ local function isGamepadInputType(ut: Enum.UserInputType): boolean
 end
 
 local function getAimPos(range: number): Vector3?
-	if opts.smartAssist and typeof(opts.smartAssist.getAssistedAimPos) == "function" then return opts.smartAssist.getAssistedAimPos(range) end
+	local sa = opts.smartAssist
+	local fn: ((r: number) -> Vector3?)? = if sa then sa.getAssistedAimPos else nil
+	if typeof(fn) == "function" then return fn(range) end
 	return nil
 end
 
@@ -224,10 +226,16 @@ local function isBlockedByState(): boolean
 	return false
 end
 
-local function isModalOpen(): boolean return opts.uiNavigator ~= nil and typeof(opts.uiNavigator.isModalActive) == "function" and opts.uiNavigator.isModalActive() == true end
+local function isModalOpen(): boolean
+	local nav = opts.uiNavigator
+	local fn: (() -> boolean)? = if nav then nav.isModalActive else nil
+	return typeof(fn) == "function" and fn() == true
+end
 
 local function playUiTick()
-	if opts.vfxController and typeof(opts.vfxController.playHaptic) == "function" then pcall(function() opts.vfxController.playHaptic("UIClick") end) end
+	local vfx = opts.vfxController
+	local fn: ((cue: string) -> ())? = if vfx then vfx.playHaptic else nil
+	if typeof(fn) == "function" then pcall(fn, "UIClick") end
 end
 
 local function buildSkillButton(parent: GuiObject, name: string, key: string, glyph: string, pos: UDim2, size: UDim2): TextButton
@@ -416,7 +424,8 @@ function EasyGamepadController.updateSkillLabels()
 	end
 	local counterActive = bufferedCounterKey ~= nil and os.clock() < bufferedCounterUntil
 	local cooldownHud = opts.cooldownHud
-	if cooldownHud and typeof(cooldownHud.clearSecondaryBindings) == "function" then pcall(function() cooldownHud.clearSecondaryBindings() end) end
+	local clearSecFn: (() -> ())? = if cooldownHud then cooldownHud.clearSecondaryBindings else nil
+	if typeof(clearSecFn) == "function" then pcall(clearSecFn) end
 
 	local function paintMap(map: { [string]: TextButton }, highlightSlice: string?)
 		for _, spec in ipairs(GamepadComfortConfig.DIAMOND_ORDER) do
@@ -456,7 +465,8 @@ function EasyGamepadController.updateSkillLabels()
 				st.Color = if isCounter then MATTE_CYAN elseif isSelected then MATTE_GOLD else MATTE_GOLD_SOFT
 				st.Thickness = if isSelected or isCounter then 2.2 else 1.4
 			end
-			if cooldownHud and info and info.skillUid and typeof(cooldownHud.registerSecondaryButton) == "function" then pcall(function() cooldownHud.registerSecondaryButton(info.skillUid, btn) end) end
+			local regSecFn: ((uid: string, b: TextButton) -> ())? = if cooldownHud then cooldownHud.registerSecondaryButton else nil
+			if info and info.skillUid and typeof(regSecFn) == "function" then pcall(regSecFn, info.skillUid, btn) end
 		end
 	end
 
@@ -477,16 +487,18 @@ local function setGamepadActive(active: boolean)
 	end
 	if active then EasyGamepadController.updateSkillLabels() end
 	if changed then
-		if opts.onPreferredInputChanged then pcall(function() opts.onPreferredInputChanged(active) end) end
+		local prefCb = opts.onPreferredInputChanged
+		if prefCb then pcall(function() prefCb(active) end) end
 		refreshPaletteVisibility()
 	end
 end
 
 local function releaseAllHeldSkills()
+	local endCb = opts.onSkillEnd
 	for k, active in pairs(heldSkillKeys) do
 		if active then
 			heldSkillKeys[k] = false
-			if opts.onSkillEnd then opts.onSkillEnd(k, getAimPos(320)) end
+			if endCb then endCb(k, getAimPos(320)) end
 		end
 	end
 end
@@ -537,7 +549,9 @@ function EasyGamepadController.onInputBegan(input: InputObject, gameProcessed: b
 	-- Route modal inputs directly to EasyGamepadUINavigator
 	if isModalOpen() then
 		if l2Held then releaseL2() end
-		if opts.uiNavigator and typeof(opts.uiNavigator.handleModalInput) == "function" then opts.uiNavigator.handleModalInput(input) end
+		local nav = opts.uiNavigator
+		local handleFn: ((inp: InputObject) -> boolean)? = if nav then nav.handleModalInput else nil
+		if typeof(handleFn) == "function" then handleFn(input) end
 		return
 	end
 
@@ -589,12 +603,14 @@ function EasyGamepadController.onInputBegan(input: InputObject, gameProcessed: b
 		pcall(function()
 			local lp = localPlayer
 			local pg = lp and lp:FindFirstChildOfClass("PlayerGui")
-			if pg and type((pg :: any).GetGuiObjectsAtPosition) == "function" then
+			local pgAny: any = pg
+			local getObjsFn: ((self: any, x: number, y: number) -> { Instance })? = if pgAny then pgAny.GetGuiObjectsAtPosition else nil
+			if type(getObjsFn) == "function" then
 				local mp = UserInputService:GetMouseLocation()
-				local objs = (pg :: any):GetGuiObjectsAtPosition(mp.X, mp.Y)
+				local objs = getObjsFn(pgAny, mp.X, mp.Y)
 				if typeof(objs) == "table" and #objs > 0 then
 					for _, obj in ipairs(objs) do
-						if obj and obj:IsA("GuiButton") and obj.Visible then
+						if typeof(obj) == "Instance" and obj:IsA("GuiButton") and obj.Visible then
 							pointerOverGui = true
 							break
 						end
@@ -603,19 +619,26 @@ function EasyGamepadController.onInputBegan(input: InputObject, gameProcessed: b
 			end
 		end)
 		if textFocused or pointerOverGui then return end
-		if opts.grappleController and typeof(opts.grappleController.isEquipped) == "function" and opts.grappleController.isEquipped() then
+		local gc = opts.grappleController
+		local isEqFn: (() -> boolean)? = if gc then gc.isEquipped else nil
+		if typeof(isEqFn) == "function" and isEqFn() then
 			r2IsGrapple = true
 			local tgtPos: Vector3? = nil
 			local tgtUid: number? = nil
-			if opts.smartAssist and typeof(opts.smartAssist.getHighlightedGrappleTarget) == "function" then
-				tgtPos, tgtUid = opts.smartAssist.getHighlightedGrappleTarget()
+			local sa = opts.smartAssist
+			local getTgtFn: (() -> (Vector3?, number?))? = if sa then sa.getHighlightedGrappleTarget else nil
+			if typeof(getTgtFn) == "function" then
+				tgtPos, tgtUid = getTgtFn()
 			end
-			if typeof(opts.grappleController.triggerGamepadSmartLatch) == "function" then opts.grappleController.triggerGamepadSmartLatch(tgtPos, tgtUid) end
+			local latchFn: ((pos: Vector3?, uid: number?) -> ())? = if gc then gc.triggerGamepadSmartLatch else nil
+			if typeof(latchFn) == "function" then latchFn(tgtPos, tgtUid) end
 		else
 			r2IsGrapple = false
 			r2Held = true
 			r2NextComboAt = os.clock() + GamepadComfortConfig.HOLD_COMBO_INTERVAL_SEC
-			if opts.smartAssist and typeof(opts.smartAssist.orientMeleeIfAssisted) == "function" then opts.smartAssist.orientMeleeIfAssisted() end
+			local sa = opts.smartAssist
+			local orientFn: (() -> ())? = if sa then sa.orientMeleeIfAssisted else nil
+			if typeof(orientFn) == "function" then orientFn() end
 			if opts.onM1 then opts.onM1(getAimPos(28)) end
 		end
 	elseif kc == Enum.KeyCode.ButtonB then
@@ -635,7 +658,9 @@ function EasyGamepadController.onInputBegan(input: InputObject, gameProcessed: b
 	elseif kc == Enum.KeyCode.ButtonL3 then
 		if opts.onFlashStep then opts.onFlashStep(getAimPos(65)) end
 	elseif kc == Enum.KeyCode.ButtonR3 then
-		if opts.smartAssist and typeof(opts.smartAssist.toggleLockOn) == "function" then opts.smartAssist.toggleLockOn() end
+		local sa = opts.smartAssist
+		local lockFn: (() -> ())? = if sa then sa.toggleLockOn else nil
+		if typeof(lockFn) == "function" then lockFn() end
 	elseif kc == Enum.KeyCode.DPadUp then
 		dpadUpDownAt = os.clock()
 		dpadUpHoldFired = false
@@ -670,7 +695,9 @@ function EasyGamepadController.onInputEnded(input: InputObject)
 	if kc == Enum.KeyCode.ButtonR2 then
 		if r2IsGrapple then
 			r2IsGrapple = false
-			if opts.grappleController and typeof(opts.grappleController.releaseGamepadSwing) == "function" then opts.grappleController.releaseGamepadSwing() end
+			local gc = opts.grappleController
+			local relFn: (() -> ())? = if gc then gc.releaseGamepadSwing else nil
+			if typeof(relFn) == "function" then relFn() end
 		end
 		r2Held = false
 	elseif kc == Enum.KeyCode.ButtonX then
@@ -721,7 +748,9 @@ function EasyGamepadController.onInputChanged(input: InputObject)
 				EasyGamepadController.updateSkillLabels()
 			end
 		elseif not l2Held and math.abs(input.Position.X) >= GamepadComfortConfig.LOCK_SWAP_DEADZONE then
-			if opts.smartAssist and typeof(opts.smartAssist.swapLockTarget) == "function" then opts.smartAssist.swapLockTarget(if input.Position.X > 0 then 1 else -1) end
+			local sa = opts.smartAssist
+			local swapFn: ((dir: number) -> ())? = if sa then sa.swapLockTarget else nil
+			if typeof(swapFn) == "function" then swapFn(if input.Position.X > 0 then 1 else -1) end
 		end
 	end
 end
@@ -738,7 +767,9 @@ function EasyGamepadController.step(_dt: number)
 
 	if r2Held and not l2Held and now >= r2NextComboAt then
 		r2NextComboAt = now + GamepadComfortConfig.HOLD_COMBO_INTERVAL_SEC
-		if opts.smartAssist and typeof(opts.smartAssist.orientMeleeIfAssisted) == "function" then opts.smartAssist.orientMeleeIfAssisted() end
+		local sa = opts.smartAssist
+		local orientFn: (() -> ())? = if sa then sa.orientMeleeIfAssisted else nil
+		if typeof(orientFn) == "function" then orientFn() end
 		if opts.onM1 then opts.onM1(getAimPos(28)) end
 	end
 
@@ -825,10 +856,13 @@ function EasyGamepadController.init(initOpts: InitOptions?)
 			local mbAny: any = menuBackAction
 			if mbAny.Released then
 				local mbConn = mbAny.Released:Connect(function()
-					if opts.uiNavigator and typeof(opts.uiNavigator.onMenuBackReleased) == "function" then
-						opts.uiNavigator.onMenuBackReleased()
-					elseif opts.uiNavigator and typeof(opts.uiNavigator.onModalClosed) == "function" then
-						opts.uiNavigator.onModalClosed()
+					local nav = opts.uiNavigator
+					local relFn: (() -> boolean)? = if nav then nav.onMenuBackReleased else nil
+					local closeFn: (() -> ())? = if nav then nav.onModalClosed else nil
+					if typeof(relFn) == "function" then
+						relFn()
+					elseif typeof(closeFn) == "function" then
+						closeFn()
 					end
 				end)
 				if mbConn then table.insert(trackedConns, mbConn) end
@@ -845,7 +879,9 @@ function EasyGamepadController.init(initOpts: InitOptions?)
 				hum.Died:Connect(function()
 					if l2Held then releaseL2() end
 					r2Held = false
-					if opts.uiNavigator and typeof(opts.uiNavigator.onModalClosed) == "function" then opts.uiNavigator.onModalClosed() end
+					local nav = opts.uiNavigator
+					local closeFn: (() -> ())? = if nav then nav.onModalClosed else nil
+					if typeof(closeFn) == "function" then closeFn() end
 				end)
 			)
 		end
@@ -857,7 +893,9 @@ function EasyGamepadController.init(initOpts: InitOptions?)
 			localPlayer.CharacterAdded:Connect(function(newChar: Model)
 				if l2Held then releaseL2() end
 				r2Held = false
-				if opts.uiNavigator and typeof(opts.uiNavigator.onModalClosed) == "function" then opts.uiNavigator.onModalClosed() end
+				local nav = opts.uiNavigator
+				local closeFn: (() -> ())? = if nav then nav.onModalClosed else nil
+				if typeof(closeFn) == "function" then closeFn() end
 				hookCharacterDeath(newChar)
 			end)
 		)
@@ -884,9 +922,10 @@ function EasyGamepadController.init(initOpts: InitOptions?)
 end
 
 function EasyGamepadController.destroy()
-	if renderConn then
-		pcall(function() renderConn:Disconnect() end)
+	local rc = renderConn
+	if rc then
 		renderConn = nil
+		pcall(function() rc:Disconnect() end)
 	end
 	if l3CasBound then
 		l3CasBound = false

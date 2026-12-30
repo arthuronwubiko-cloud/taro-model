@@ -29,14 +29,21 @@ local HARBOR_DAMP_MARGIN = 80
 local FULL_SWELL_EXTRA = 160 -- Radius + 80 .. Radius + 240
 local HARBOR_MIN_DAMP = 0.22
 local OCEAN_Y = Islands.OCEAN_Y
+local OCTAVE_PEAK_FACTOR = 0.84 -- max(sin(t) + 0.16 * (cos^2(t) - sin^2(t))) on [-1, 1]
+local MAELSTROM_SWELL_MULT = 2.05
+local TOTAL_OCTAVE_AMP = 0.0
+for _, o in ipairs(OCTAVES) do
+	TOTAL_OCTAVE_AMP += o.amp
+end
 local EVAC_RAFT_WAVE_CLEARANCE = 1.60
-local EVAC_RAFT_Y_OFFSET = 2.50 -- safe static baseline when no coordinates supplied
+local EVAC_RAFT_Y_OFFSET = TOTAL_OCTAVE_AMP * OCTAVE_PEAK_FACTOR * MAELSTROM_SWELL_MULT + EVAC_RAFT_WAVE_CLEARANCE -- peak-crest-safe above 2.05x Maelstrom swell
 local SKY_TRENCH_BASE_Y = OCEAN_Y + 1.5
 local SKY_TRENCH_CREST_Y = 18.0
 local SKY_TRENCH_LOCK_RADIUS = 58.0
 
 GerstnerWaveField.EVAC_RAFT_Y_OFFSET = EVAC_RAFT_Y_OFFSET
 GerstnerWaveField.EVAC_RAFT_WAVE_CLEARANCE = EVAC_RAFT_WAVE_CLEARANCE
+GerstnerWaveField.MAELSTROM_SWELL_MULT = MAELSTROM_SWELL_MULT
 GerstnerWaveField.HARBOR_MIN_DAMP = HARBOR_MIN_DAMP
 
 -- Cache #16 Skyfall Trench waterfall entry coordinates once
@@ -163,20 +170,26 @@ function GerstnerWaveField.sampleHeight(x: number, z: number, serverTime: number
 	return y
 end
 
--- Dynamic phenomenon evacuation raft height: live waveY + 1.60 studs (or safe static baseline when no args passed)
+-- Dynamic phenomenon evacuation raft height: peak-crest-safe above 2.05x Maelstrom swell (never submerged in a trough)
 @native
 function GerstnerWaveField.getEvacRaftY(x: number?, z: number?, serverTime: number?, swellMult: number?): number
 	if x ~= nil and z ~= nil then
 		local t = serverTime or 0.0
-		local waveY = GerstnerWaveField.sampleHeight(x, z, t, swellMult)
-		return waveY + EVAC_RAFT_WAVE_CLEARANCE
+		local mult = swellMult or MAELSTROM_SWELL_MULT
+		local damp = GerstnerWaveField.getHarborDamping(x, z)
+		local peakCrestY = OCEAN_Y + TOTAL_OCTAVE_AMP * OCTAVE_PEAK_FACTOR * damp * mult
+		local waveY = GerstnerWaveField.sampleHeight(x, z, t, mult)
+		return math.max(waveY, peakCrestY) + EVAC_RAFT_WAVE_CLEARANCE
 	end
 	return OCEAN_Y + EVAC_RAFT_Y_OFFSET
 end
 
 -- Helper to transform local offset to world XZ without relying on PointToWorldSpace in headless VM
-local function transformOffset(cf: any, localOff: Vector3): Vector3
-	if typeof(cf) == "CFrame" then return cf:PointToWorldSpace(localOff) end
+local function transformOffset(cf: CFrame, localOff: Vector3): Vector3
+	if typeof(cf) == "CFrame" then
+		local worldPos: Vector3 = (cf:PointToWorldSpace(localOff))
+		return worldPos
+	end
 	local pos = cf.Position or Vector3.new(0, 0, 0)
 	return Vector3.new(pos.X + localOff.X, pos.Y + localOff.Y, pos.Z + localOff.Z)
 end

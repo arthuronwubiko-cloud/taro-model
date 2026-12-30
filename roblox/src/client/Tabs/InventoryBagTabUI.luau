@@ -138,7 +138,8 @@ function InventoryBagTabUI.render(ctx: any)
 			end
 		end
 
-		for fid, qty in pairs(p.herbStorageBag or {}) do
+		local herbBag: { [string]: number } = p.herbStorageBag or {}
+		for fid, qty in pairs(herbBag) do
 			if qty > 0 then
 				local f = SpiritHerbRegistry.get(fid)
 				if f then
@@ -165,7 +166,8 @@ function InventoryBagTabUI.render(ctx: any)
 		ctx.addHeader(sc, "ELIXIR VAULT (READY-TO-DRINK RANK POTIONS)", Color3.fromRGB(112, 212, 184), 22)
 
 		local hasVault = false
-		for potKey, qty in pairs(p.elixirVault or {}) do
+		local elixirVault: { [string]: number } = p.elixirVault or {}
+		for potKey, qty in pairs(elixirVault) do
 			if qty > 0 then
 				hasVault = true
 				local kCopy = potKey
@@ -219,7 +221,8 @@ function InventoryBagTabUI.render(ctx: any)
 		ctx.addHeader(sc, "ALCHEMY REAGENTS & CHARACTERISTICS", Color3.fromRGB(214, 186, 102), 22)
 
 		local hasReag = false
-		for rid, qty in pairs(p.alchemyReagents or {}) do
+		local reagents: { [string]: number } = p.alchemyReagents or {}
+		for rid, qty in pairs(reagents) do
 			if qty > 0 then
 				hasReag = true
 				local rLbl = Instance.new("TextLabel")

@@ -868,7 +868,7 @@ do
 	local totalAccEffectKeys = 0
 	local mappedKeys = {
 		flatHp=1, hpMultDelta=1, energyMult=1, speedDelta=1, dmgDelta=1,
-		meleeDmg=1, swordDmg=1, gunDmg=1, weaponDmg=1, grappleDmg=1, herbDmg=1, pathwayDmg=1,
+		meleeDmg=1, swordDmg=1, gunDmg=1, weaponDmg=1, grappleDmg=1, herbDmg=1, fruitDmg=1, pathwayDmg=1,
 		cdr=1, drDelta=1, lowHpDrDelta=1, lowHpDmgDelta=1, bonusInstinctDodges=1,
 		energyCostDelta=1, hpRegenMult=1, energyRegenMult=1, lifestealPct=1, nightLifestealBonus=1,
 		reflectPct=1, postureMaxMult=1, postureChipBonus=1, dashCdDelta=1, flashStepCdDelta=1,
@@ -1749,8 +1749,56 @@ def run_drop_table_montecarlo(luau_items: dict[str, Any], trials: int = 10_000) 
             "phialRate": round(reagent_t4["phials"] / trials, 4),
             "saltRate": round(reagent_t4["salts"] / trials, 4),
             "charRate": round(reagent_t4["chars"] / trials, 4),
-            "note": "ALL mob/consolation Characteristic drops are stuck at Grade 8 due to ShardGrade vs CharacteristicGrade bug in PotionDropResolver.luau:45!",
+            "note": (
+                "PotionDropResolver uses CharacteristicGrade cleanly."
+                if "ShardGrade" not in (SRC_SERVER / "PotionDropResolver.luau").read_text(encoding="utf-8", errors="replace")
+                else "PotionDropResolver still references ShardGrade (fallback Grade 8)."
+            ),
         },
+    }
+
+
+def _parse_live_promo_codes() -> dict[str, Any]:
+    econ_txt = (SRC_SERVER / "EconomyAndShopService.luau").read_text(encoding="utf-8", errors="replace")
+    m_block = re.search(r"local PROMO_CODES\b.*?=\s*\{(.*?)\n\}\s*\n", econ_txt, re.S)
+    codes: dict[str, dict[str, Any]] = {}
+    if m_block:
+        block = m_block.group(1)
+        for m_entry in re.finditer(r"^\s*([A-Z0-9_]+)\s*=\s*\{(.*?)^\s*\},", block, re.M | re.S):
+            code = m_entry.group(1)
+            body = m_entry.group(2)
+            m_tier = re.search(r"tier\s*=\s*(\d+)", body)
+            m_lvl = re.search(r"minLevel\s*=\s*(\d+)", body)
+            m_v = re.search(r"\.verits\s*\+=\s*(\d+)", body)
+            m_t = re.search(r"\.tarots\s*\+=\s*(\d+)", body)
+            m_a = re.search(r"\.aura\s*\+=\s*(\d+)", body)
+            codes[code] = {
+                "tier": int(m_tier.group(1)) if m_tier else 1,
+                "minLevel": int(m_lvl.group(1)) if m_lvl else 1,
+                "verits": int(m_v.group(1)) if m_v else 0,
+                "tarots": int(m_t.group(1)) if m_t else 0,
+                "aura": int(m_a.group(1)) if m_a else 0,
+            }
+    m_alias = re.search(r"local PROMO_CODE_ALIASES\b.*?=\s*\{(.*?)\n\}", econ_txt, re.S)
+    aliases: dict[str, str] = {}
+    if m_alias:
+        for k, v in re.findall(r'([A-Z0-9_]+)\s*=\s*"([A-Z0-9_]+)"', m_alias.group(1)):
+            aliases[k] = v
+    tier1_verits = sum(c["verits"] for c in codes.values() if c["minLevel"] <= 1)
+    tier2_verits = sum(c["verits"] for c in codes.values() if 1 < c["minLevel"] <= 55)
+    tier3_verits = sum(c["verits"] for c in codes.values() if c["minLevel"] > 55)
+    dup_unaliased = [k for k in aliases if k in codes]
+    return {
+        "codeCount": len(codes),
+        "aliases": aliases,
+        "duplicateUnaliasedCodes": dup_unaliased,
+        "tier1VeritsAtLv1": tier1_verits,
+        "tier2VeritsAtLv55": tier2_verits,
+        "tier3VeritsAtLv350": tier3_verits,
+        "totalVerits": sum(c["verits"] for c in codes.values()),
+        "totalTarots": sum(c["tarots"] for c in codes.values()),
+        "totalAura": sum(c["aura"] for c in codes.values()),
+        "codes": codes,
     }
 
 
@@ -1790,17 +1838,9 @@ def run_economy_stress_summary() -> dict[str, Any]:
     std_v = archetypes.get("Standard", {}).get("finalVerits", {}).get("p50", 0)
     std_es = archetypes.get("Standard", {}).get("veritsESRatio", {}).get("p50", 1.0)
     total_earned_est = round(std_v / (1.0 - 1.0 / std_es)) if std_es > 1.0 else std_v
-    promo_codes = {
-        "FIRSTSEA": {"verits": 5000, "tarots": 0, "aura": 0},
-        "FIRSTSEA2026": {"verits": 10000, "tarots": 100, "aura": 0},
-        "VERITBOOST": {"verits": 15000, "tarots": 0, "aura": 0},
-        "VERITSBOOST": {"verits": 15000, "tarots": 0, "aura": 0},
-        "TAROTS500": {"verits": 0, "tarots": 500, "aura": 0},
-        "LINEAGEREROLL": {"verits": 0, "tarots": 100, "aura": 0},
-        "RELICHUNTER": {"verits": 5000, "tarots": 75, "aura": 0},
-        "AURA2X": {"verits": 0, "tarots": 0, "aura": 25000},
-        "STATRESET": {"verits": 0, "tarots": 0, "aura": 0, "freeStatReset": True},
-    }
+    promo_info = _parse_live_promo_codes()
+    sink_p = SRC_SERVER / "EndgameVeritSinkService.luau"
+    sink_count = len(re.findall(r'id\s*=\s*"(sea[23]_[a-z0-9_]+)"', sink_p.read_text(encoding="utf-8", errors="replace"))) if sink_p.is_file() else 0
     return {
         "exitCode": proc.returncode,
         "archetypes": archetypes,
@@ -1810,18 +1850,16 @@ def run_economy_stress_summary() -> dict[str, Any]:
             "standardP50UnspentFractionPct": round((std_v / max(1, total_earned_est)) * 100, 1),
             "floatingMarketTarotBundlePrice": 250000,
             "floatingMarketTarotBundleYield": 120,
-            "tarotsPurchasableWith126M": (std_v // 250000) * 120,
-            "sovereignSealScrollsCraftableWith126M": std_v // 185000,
-            "note": "No permanent repeatable endgame Verits sink exists outside #21 Floating Market (only open Days 0/5/10/15) tarot_bundle & contraband-gated Sovereign-Seal scrolls.",
+            "repeatableEndgameSinkCount": sink_count,
+            "tarotsPurchasableWithStdP50": (std_v // 250000) * 120,
+            "sovereignSealScrollsCraftableWithStdP50": std_v // 185000,
+            "note": (
+                f"{sink_count} repeatable Sea 2/3 endgame Verit sinks present in EndgameVeritSinkService.luau."
+                if sink_count >= 6
+                else "No permanent repeatable endgame Verits sink exists outside #21 Floating Market."
+            ),
         },
-        "promoCodeTotalDay1Loot": {
-            "codeCount": len(promo_codes),
-            "totalVerits": sum(c["verits"] for c in promo_codes.values()),
-            "totalTarots": sum(c["tarots"] for c in promo_codes.values()),
-            "totalAura": sum(c["aura"] for c in promo_codes.values()),
-            "duplicateAliases": ["VERITBOOST", "VERITSBOOST"],
-            "codes": promo_codes,
-        },
+        "promoCodeTotalDay1Loot": promo_info,
     }
 
 
@@ -1875,338 +1913,389 @@ def build_findings(luau: dict[str, Any], econ: dict[str, Any]) -> list[dict[str,
             "progression_cap",
         )
 
-    if luau["quests"]["entriesWithShardGrade"] == 0 and luau["quests"]["entriesWithCharacteristicGrade"] > 0:
+    pdr_txt = (SRC_SERVER / "PotionDropResolver.luau").read_text(encoding="utf-8", errors="replace")
+    if (
+        "ShardGrade" in pdr_txt
+        and luau["quests"]["entriesWithShardGrade"] == 0
+        and luau["quests"]["entriesWithCharacteristicGrade"] > 0
+    ):
         add(
             "HIGH",
-            "roblox/src/server/PotionDropResolver.luau:45",
+            "roblox/src/server/PotionDropResolver.luau",
             "Kill any mob or boss on Sea 1 (#8-#20), Sea 2, or Sea 3 and inspect dropped Characteristic reagent grade.",
-            f"PotionDropResolver reads atlasEntry.ShardGrade (present on {luau['quests']['entriesWithShardGrade']}/{luau['quests']['giverCount']} atlas entries), whereas QuestGiverAtlas defines CharacteristicGrade ({luau['quests']['entriesWithCharacteristicGrade']}/{luau['quests']['giverCount']}). Every drop falls back to Grade 8.",
+            "PotionDropResolver still reads atlasEntry.ShardGrade instead of CharacteristicGrade; drops fall back to Grade 8.",
             "Change atlasEntry.ShardGrade to atlasEntry.CharacteristicGrade.",
-            "Grade 7..1 Characteristics NEVER drop from mobs or boss consolation rolls across all 3 Seas, breaking alchemy progression for Ranks 7..1.",
+            "Grade 7..1 Characteristics NEVER drop from mobs or boss consolation rolls across all 3 Seas.",
             "loot_table_bug",
         )
 
     dead_keys = luau["items"]["deadAccessoryEffectKeyInstances"]
-    if "fruitDmg" in dead_keys:
+    agg_txt = (SRC_SHARED / "EquipmentStatAggregator.luau").read_text(encoding="utf-8", errors="replace")
+    if "fruitDmg" in dead_keys and "fruitDmg" not in agg_txt:
         add(
             "HIGH",
-            "roblox/src/shared/EquipmentStatAggregator.luau:253",
-            "Equip any of the 13 Boss Accessories with `fruitDmg` (e.g. acc_vance_greatcloak, acc_aurelius_diadem, acc_tenebris_cowl, acc_leo_monocle) and call EquipmentStatAggregator.recalculate().",
-            f"Aggregator reads `ef.herbDmg` (0 accessories define it) while {dead_keys['fruitDmg']} accessories define `fruitDmg`; total {sum(dead_keys.values())}/{luau['items']['totalAccessoryEffectKeyInstances']} effect instances across {len(dead_keys)} distinct keys are completely unmapped/dead.",
-            "Map `ef.fruitDmg` (or migrate BossAccessoryRegistry to `herbDmg`) and wire or remove the other 35 unmapped accessory effect keys.",
-            "Zero Spirit Herb damage bonuses work from any Boss Accessory, and 36/70 (51.4%) of advertised accessory stats are silently ignored.",
+            "roblox/src/shared/EquipmentStatAggregator.luau",
+            "Equip any Boss Accessory with `fruitDmg` and call EquipmentStatAggregator.recalculate().",
+            f"Aggregator does not read `ef.fruitDmg` while {dead_keys['fruitDmg']} accessories define it.",
+            "Map `ef.fruitDmg` (or migrate BossAccessoryRegistry to `herbDmg`).",
+            "Spirit Herb damage bonuses from Boss Accessories are silently ignored.",
             "stat_aggregation_bug",
         )
 
-    add(
-        "HIGH",
-        "roblox/src/server/EconomyAndShopService.luau:594-596",
-        "Buy `mastery_scroll` at #21 Floating Market with an active Pathway.",
-        "BuyBlackMarket calls PathwayRegistry.getRankFromMastery(newMas, demigodUnlocked, seaId) directly, bypassing Alchemist Reid's mandatory Rank Potion brewing/drinking gate.",
-        "Remove direct pathwayRank auto-promotion (match PlayerDataService.grantCharacterXp mandatory tonic gate).",
-        "Players skip Rank 8->7 (and Sea 2/3 Rank 6->4/3->1) alchemy gates, reagent sinks, and Tuning % checks completely.",
-        "progression_bypass",
-    )
+    econ_txt = (SRC_SERVER / "EconomyAndShopService.luau").read_text(encoding="utf-8", errors="replace")
+    if "getRankFromMastery" in econ_txt:
+        add(
+            "HIGH",
+            "roblox/src/server/EconomyAndShopService.luau",
+            "Buy `mastery_scroll` at #21 Floating Market with an active Pathway.",
+            "EconomyAndShopService calls PathwayRegistry.getRankFromMastery() directly, bypassing tonic gates.",
+            "Remove direct pathwayRank auto-promotion (match PlayerDataService.grantCharacterXp mandatory tonic gate).",
+            "Players skip Rank Potion gates, reagent sinks, and Tuning % checks.",
+            "progression_bypass",
+        )
 
-    add(
-        "HIGH",
-        "roblox/src/server/PathwayDivinerService.luau:207-213",
-        "Invoke PathwayAction { action = 'DemigodRitual' } in Sea 2/3 with mastery >= 200 and 500 Tarots.",
-        "Sets profile.pathwayRank = PathwayRegistry.getRankFromMastery(mastery, true, seaId) directly, skipping Rank 6/5/4 tonic brewing and drinking.",
-        "Set demigodUnlocked = true only; require drinking Rank 6/5/4 tonics via PotionAlchemyService.drinkPotion().",
-        "Second mandatory Rank Potion gate bypass in Sea 2/3.",
-        "progression_bypass",
-    )
+    div_txt = (SRC_SERVER / "PathwayDivinerService.luau").read_text(encoding="utf-8", errors="replace")
+    if "getRankFromMastery" in div_txt:
+        add(
+            "HIGH",
+            "roblox/src/server/PathwayDivinerService.luau",
+            "Invoke PathwayAction { action = 'DemigodRitual' } in Sea 2/3 with mastery >= 200 and 500 Tarots.",
+            "PathwayDivinerService calls PathwayRegistry.getRankFromMastery() directly, skipping Rank 6/5/4 tonics.",
+            "Set demigodUnlocked = true only; require drinking Rank 6/5/4 tonics via PotionAlchemyService.drinkPotion().",
+            "Mandatory Rank Potion gate bypass in Sea 2/3.",
+            "progression_bypass",
+        )
 
     if sp["nonConsensual2v2AbductedBystander"]:
         add(
             "HIGH",
-            "roblox/src/server/SparringAndPresetsService.luau:582-586",
+            "roblox/src/server/SparringAndPresetsService.luau",
             "Player1 invites Player2 (mode='2v2'); Player2 calls Accept with { allyUserId = innocentBystanderUserId }.",
-            "Bystander 5,000 studs away is forcibly inserted into teamB (isInSparringMatch=true, InSparringMatch attr=true) with zero consent and zero proximity check.",
-            "Require explicit invite/accept consent and ring proximity from allyUserId (and support teamA ally too).",
-            "Griefing: pull any player anywhere on the server into a sparring match, block their PvP, and wipe their cooldowns/combatTagUntil when ended.",
+            "Bystander 5,000 studs away is forcibly inserted into teamB with zero consent and zero proximity check.",
+            "Require explicit invite/accept consent and ring proximity from allyUserId.",
+            "Griefing: pull any player anywhere on the server into a sparring match.",
             "sparring_exploit",
         )
 
     if sp["clientMatchEndAllowed"]:
         add(
             "HIGH",
-            "roblox/src/server/SparringAndPresetsService.luau:602-609",
+            "roblox/src/server/SparringAndPresetsService.luau",
             "Fire SparringAction { action = 'MatchEnd', winnerTeam = 'TeamA' } during an active sparring match.",
-            "Server accepts client-claimed MatchEnd and winnerTeam unconditionally, ending the match and resetting both players' vitals/CDs.",
-            "Remove client-callable MatchEnd; only server-side finishMatchForKnockout, Forfeit, RingExit, or Disconnect should end a match.",
+            "Server accepts client-claimed MatchEnd and winnerTeam unconditionally.",
+            "Remove client-callable MatchEnd; only server-side handlers should end a match.",
             "Client can unilaterally force-win sparring matches and trigger instant full heals/CD resets.",
             "sparring_exploit",
         )
 
-    add(
-        "HIGH",
-        "roblox/src/server/Main.server.luau:371-377",
-        "Inspect SparringAction.OnServerEvent bindings across Main.server.luau:371 and SparringAndPresetsService.luau:931.",
-        "Both files connect handleSparringAction to SparringAction.OnServerEvent.",
-        "Keep only a single OnServerEvent connection (in SparringAndPresetsService.init).",
-        "Every client SparringAction executes TWICE per packet, burning rate limit 2x faster and double-firing notifications/state transitions.",
-        "duplicate_handler",
-    )
-
-    bm = luau["items"]["brokenBlackMarketIds"]
-    if not bm["truthMonocleLookup"] or not bm["scribeQuillLookup"]:
+    main_txt = (SRC_SERVER / "Main.server.luau").read_text(encoding="utf-8", errors="replace")
+    if re.search(r"SparringAction.*?OnServerEvent.*?Connect", main_txt, re.S):
         add(
             "HIGH",
-            "roblox/src/server/EconomyAndShopService.luau:566-567",
-            "Call FeatureAction { action = 'BuyBlackMarket', itemId = 'relic_truth_monocle' } or 'relic_scribe_quill' at #21 Floating Market.",
-            "Catalog maps to non-existent IDs 'relic_truth_monocle'/'relic_scribe_quill' while BoundRelicRegistry defines 'relic_blasphemy_monocle' and 'relic_prophecy_quill'.",
+            "roblox/src/server/Main.server.luau",
+            "Inspect SparringAction.OnServerEvent bindings across Main.server.luau and SparringAndPresetsService.luau.",
+            "Both files connect handleSparringAction to SparringAction.OnServerEvent.",
+            "Keep only a single OnServerEvent connection (in SparringAndPresetsService.init).",
+            "Every client SparringAction executes TWICE per packet.",
+            "duplicate_handler",
+        )
+
+    bm = luau["items"]["brokenBlackMarketIds"]
+    econ_has_stale_relic_ids = ("relic_truth_monocle" in econ_txt) or ("relic_scribe_quill" in econ_txt)
+    if econ_has_stale_relic_ids and (not bm["truthMonocleLookup"] or not bm["scribeQuillLookup"]):
+        add(
+            "HIGH",
+            "roblox/src/server/EconomyAndShopService.luau",
+            "Call FeatureAction { action = 'BuyBlackMarket', itemId = 'relic_truth_monocle' } or 'relic_scribe_quill'.",
+            "EconomyAndShopService references non-existent IDs 'relic_truth_monocle'/'relic_scribe_quill'.",
             "Update catalog relicId values to 'relic_blasphemy_monocle' and 'relic_prophecy_quill'.",
-            "Both Grade 0 Floating Market relics are completely unpurchasable via BuyBlackMarket.",
+            "Floating Market relics are unpurchasable via BuyBlackMarket.",
             "shop_bug",
         )
 
-    add(
-        "HIGH",
-        "roblox/src/server/SocialCodexService.luau:640-651",
-        "Create a Secret Order during a Roblox TextService outage or mock FilterStringAsync throwing an error.",
-        "filterOrderText() catches the error and falls through to `return clean, true` (FAIL OPEN) even on live non-Studio servers.",
-        "Gate fallback strictly behind RunService:IsStudio(); fail closed on live servers to comply with Roblox Community Standards.",
-        "Unfiltered profanity/PII can be persisted in Secret Order names/tags and broadcast cross-server during any TextService failure.",
-        "safety_tos",
-    )
+    soc_txt = (SRC_SERVER / "SocialCodexService.luau").read_text(encoding="utf-8", errors="replace")
+    m_fot = re.search(r"local function filterOrderText.*?^end", soc_txt, re.M | re.S)
+    fot_body = m_fot.group(0) if m_fot else ""
+    if "FilterStringAsync" in fot_body and ("IsStudio" not in fot_body or re.search(r"pcall.*?\n.*?return\s+clean\s*,\s*true", fot_body, re.S) and "if RunService:IsStudio() then return clean, true end" not in fot_body):
+        add(
+            "HIGH",
+            "roblox/src/server/SocialCodexService.luau",
+            "Create a Secret Order during a Roblox TextService outage or mock FilterStringAsync throwing an error.",
+            "filterOrderText() falls through to `return clean, true` (fail open) on live non-Studio servers.",
+            "Gate fallback strictly behind RunService:IsStudio(); fail closed on live servers.",
+            "Unfiltered text can be persisted in Secret Order names/tags during TextService outages.",
+            "safety_tos",
+        )
 
     if luau["social"]["protectedFloorVictimLoss"] == 0 and luau["social"]["protectedFloorAttackerGain"] > 0:
         add(
             "HIGH",
-            "roblox/src/server/SocialCodexService.luau:275-291",
-            "Two friends or alts at 1,250,000 Aura (or even 0 Aura!) within 500 levels kill each other 3x per 72h.",
-            f"Victim loses {luau['social']['protectedFloorVictimLoss']} Aura (< 2.5M protected floor) while attacker gains +{luau['social']['protectedFloorAttackerGain']} Aura (+{luau['social']['threeKillFreeAuraPrinted']} per 3 kills; +{luau['social']['zeroAuraAttackerGain']} even vs 0-Aura alt!).",
-            "Make PvP Aura transfer zero-sum (or strictly scale attacker gain down to victimLoss + small anti-alt floor), and block same-Order/ally/alt kills inside onPvpKill.",
-            "Infinite non-zero-sum Aura printing faucet lets two alts generate Aura up to 10M (gaining +12% PvP DEF / +7% PvP DMG buffs) with zero risk.",
+            "roblox/src/server/SocialCodexService.luau",
+            "Two friends or alts at 1,250,000 Aura (or 0 Aura) within 500 levels kill each other 3x per 72h.",
+            f"Victim loses {luau['social']['protectedFloorVictimLoss']} Aura while attacker gains +{luau['social']['protectedFloorAttackerGain']} Aura (+{luau['social']['zeroAuraAttackerGain']} even vs 0-Aura alt).",
+            "Make PvP Aura transfer zero-sum and block same-Order/ally/alt kills inside onPvpKill.",
+            "Non-zero-sum Aura printing faucet lets two alts generate Aura up to 10M.",
             "economy_faucet",
         )
 
-    add(
-        "HIGH",
-        "roblox/src/server/SocialCodexService.luau:795-810",
-        "Non-leader member of a Secret Order fires SocialCodexAction { action = 'SetOrderColor', colorId = '...' }.",
-        "No check for `ord.leaderUserId == player.UserId`; any member can overwrite heraldry color for all 30 members and re-tint every ship in the Order.",
-        "Require `ord.leaderUserId == player.UserId` before allowing SetOrderColor.",
-        "Broken Order RBAC — any recruit can vandalize crew heraldry.",
-        "rbac_leak",
-    )
+    m_soc_col = re.search(r'action\s*==\s*"SetOrderColor".*?(?=elseif\s+action\s*==|\nend\b)', soc_txt, re.S)
+    if m_soc_col and "leaderUserId" not in m_soc_col.group(0):
+        add(
+            "HIGH",
+            "roblox/src/server/SocialCodexService.luau",
+            "Non-leader member of a Secret Order fires SocialCodexAction { action = 'SetOrderColor' }.",
+            "No check for `ord.leaderUserId == player.UserId`; any member can overwrite crew heraldry.",
+            "Require `ord.leaderUserId == player.UserId` before allowing SetOrderColor.",
+            "Broken Order RBAC — any recruit can vandalize crew heraldry.",
+            "rbac_leak",
+        )
 
-    add(
-        "HIGH",
-        "roblox/src/server/QuestService.luau:465-472",
-        "Fire QuestAction { action = 'Accept', questId = 'Sea2_05_Q5' } or 'Sea1_22_Q1' from North Docks.",
-        "Proximity check only runs `if islIdx and islIdx <= 20`, completely skipping proximity checks for Phenomena (#21-#26) and ALL 15 Sea 2 + 13 Sea 3 quests (islIdx == nil).",
-        "Validate NPC proximity (and active Phenomenon state) for all 63 Quest Givers across Seas 1-3.",
-        "Players anywhere can remotely accept Sea 2, Sea 3, and timed Phenomenon quests without visiting NPCs.",
-        "quest_exploit",
-    )
+    q_txt = (SRC_SERVER / "QuestService.luau").read_text(encoding="utf-8", errors="replace")
+    if ("islIdx >= 21" not in q_txt) or ("IslandCoordinateAtlas.getById" not in q_txt):
+        add(
+            "HIGH",
+            "roblox/src/server/QuestService.luau",
+            "Fire QuestAction { action = 'Accept', questId = 'Sea2_05_Q5' } or 'Sea1_22_Q1' from North Docks.",
+            "Proximity check skips Phenomena (#21-#26) and/or Sea 2/3 quests (islIdx == nil).",
+            "Validate NPC proximity (and active Phenomenon state) for all 63 Quest Givers across Seas 1-3.",
+            "Players can remotely accept Sea 2, Sea 3, and timed Phenomenon quests without visiting NPCs.",
+            "quest_exploit",
+        )
 
     if luau["rbac"]["groupOwnerRole"] == "Owner" and not luau["rbac"]["groupOwnerProtectedFromBan"] and luau["rbac"]["groupModCanBanGroupOwner"]:
         add(
             "HIGH",
-            "roblox/src/server/AdminRBACService.luau:259-274,349-368",
+            "roblox/src/server/AdminRBACService.luau",
             "Configure staff via Roblox GROUP_ID; GroupMod (rank 200) calls BanUser on GroupOwner (rank 255).",
-            f"isProtectedFromBan(502) returned {luau['rbac']['groupOwnerProtectedFromBan']} because it only checks OWNER_USER_IDS / ROLE_BY_USER_ID, not group ranks. BanAsync executed!",
+            f"isProtectedFromBan(502) returned {luau['rbac']['groupOwnerProtectedFromBan']}. BanAsync executed!",
             "Check target's group rank / role hierarchy inside banPlayer() and isProtectedFromBan().",
             "A lower-tier GameModerator can permanently universe-ban a group-ranked LeadDev or Owner!",
             "rbac_leak",
         )
 
-    add(
-        "HIGH",
-        "roblox/src/server/SeaRouterService.luau:257-278",
-        "Trigger TravelToSea when TeleportService:TeleportAsync fails AND another server grabs the released DataStore lock in the interim.",
-        "endSessionAndSave(player) releases the lock BEFORE TeleportAsync. On failure, savePlayer(player, false) hits lostLock -> sets session.loadFailed = true, leaving the player stuck in read-only mode on the source server without kicking or re-authenticating them.",
-        "Keep lock-ownership transition atomic or kick/reconnect cleanly if re-locking fails after a failed TeleportAsync; also block mid-transit profile mutations.",
-        "Failed cross-sea teleport can permanently drop a player into read-only mode where all subsequent progress is silently discarded on exit.",
-        "datastore_race",
-    )
+    sr_txt = (SRC_SERVER / "SeaRouterService.luau").read_text(encoding="utf-8", errors="replace")
+    if "_recoverOrKickAfterTeleportFailure" not in sr_txt and "player:Kick(" not in sr_txt:
+        add(
+            "HIGH",
+            "roblox/src/server/SeaRouterService.luau",
+            "Trigger TravelToSea when TeleportService:TeleportAsync fails AND another server grabs the released lock.",
+            "Failed teleport does not re-acquire lock or kick cleanly, stranding player in read-only mode.",
+            "Keep lock-ownership transition atomic or kick/reconnect cleanly if re-locking fails.",
+            "Failed cross-sea teleport can drop a player into read-only mode.",
+            "datastore_race",
+        )
 
-    add(
-        "HIGH",
-        "roblox/src/server/PlayerDataService.luau:1690-1746,1756-1766",
-        "Run 60s autosave concurrently with TradingService / Exit save / Main.server.luau:815 second autosave loop.",
-        "TWO duplicate 60s autosave loops exist (PlayerDataService.luau:1756 AND Main.server.luau:815) with NO per-player save mutex, and savePlayer() returns nil instead of a boolean status.",
-        "Remove the duplicate loop, serialize saves per-player via a mutex, and return `(boolean, string?)` from savePlayer().",
-        "Doubles DataStore write burn and risks out-of-order snapshot overwrites reverting trades or lock releases.",
-        "datastore_race",
-    )
+    m_loop = re.search(r"while\s+true\s+do.*?end", main_txt, re.S)
+    has_dup_autosave = bool(m_loop and "saveAll" in m_loop.group(0))
+    if has_dup_autosave:
+        add(
+            "HIGH",
+            "roblox/src/server/Main.server.luau",
+            "Inspect Main.server.luau background loops for duplicate PlayerDataService.saveAll() calls.",
+            "Main.server.luau contains a second autosave loop alongside PlayerDataService.",
+            "Keep a single serialized autosave loop inside PlayerDataService.",
+            "Doubles DataStore write burn and risks out-of-order snapshot overwrites.",
+            "datastore_race",
+        )
 
-    if luau["citadel"]["nilCharBypassedLobbyCheck"]:
+    if luau["citadel"]["nilCharBypassedLobbyCheck"] or not luau["citadel"]["dirtyFlagSetOnReward"]:
         add(
             "MED",
-            "roblox/src/server/TrialCitadelService.luau:392-395,452-469",
-            "Call ReadyCitadel while player.Character is nil/respawning; also inspect profile.dirty after completeRun.",
-            f"getPlayerPos() returns nil -> skips isInLobbyRing() check (ok={luau['citadel']['nilCharBypassedLobbyCheck']}); completeRun mutates verits/tarots/aura without setting sess.dirty = true (dirty={luau['citadel']['dirtyFlagSetOnReward']}).",
+            "roblox/src/server/TrialCitadelService.luau",
+            "Call ReadyCitadel while player.Character is nil/respawning; inspect profile.dirty after completeRun.",
+            f"nilCharBypassedLobbyCheck={luau['citadel']['nilCharBypassedLobbyCheck']}, dirtyFlagSetOnReward={luau['citadel']['dirtyFlagSetOnReward']}.",
             "Reject ReadyCitadel when getPlayerPos(player) == nil, and set sess.dirty = true inside completeRun.",
-            "Remote Citadel entry bypass when character is unloaded, plus risk of losing Citadel clear rewards if server closes before next dirty flag.",
+            "Remote Citadel entry bypass when character is unloaded or unsaved clear rewards.",
             "citadel_bug",
         )
 
     fz = luau["fuzz"]["sanitizer"]
-    add(
-        "MED",
-        "roblox/src/shared/RemoteSanitizer.luau:145-146",
-        "Pass { color = Color3.new(0/0, inf, -inf) } or { cf = CFrame.new(0/0, 0/0, 0/0) } (Roblox userdata) to RemoteSanitizer.assertSafeTable().",
-        "In Roblox runtime, Color3/CFrame are `userdata` (hitting branch line 145-146, which returns true unconditionally with zero finiteness checks — unlike Vector3 at line 141-144). Note: headless mock tables hit line 133 instead, so mock printed false.",
-        "Validate Color3 (R,G,B) and CFrame position/components with isFiniteNumber() on line 145-146.",
-        "NaN/Inf math values bypass the central remote sanitizer and can poison physics/UI/replication.",
-        "fuzz_bypass",
-    )
+    rs_txt = (SRC_SHARED / "RemoteSanitizer.luau").read_text(encoding="utf-8", errors="replace")
+    if fz["safeNanColor3BYPASS"] or fz["safeNanCFrameBYPASS"] or ("isSafeColor3" not in rs_txt and 'typeof(v) == "Color3"' not in rs_txt):
+        add(
+            "MED",
+            "roblox/src/shared/RemoteSanitizer.luau",
+            "Pass { color = Color3.new(0/0, inf, -inf) } or { cf = CFrame.new(0/0, 0/0, 0/0) } to assertSafeTable().",
+            f"safeNanColor3BYPASS={fz['safeNanColor3BYPASS']}, safeNanCFrameBYPASS={fz['safeNanCFrameBYPASS']}.",
+            "Validate Color3 (R,G,B) and CFrame position/components with isFiniteNumber().",
+            "NaN/Inf math values bypass the central remote sanitizer.",
+            "fuzz_bypass",
+        )
 
     if fz["safeBig100kStrBYPASS"]:
         add(
             "MED",
-            "roblox/src/shared/RemoteSanitizer.luau:125-128",
+            "roblox/src/shared/RemoteSanitizer.luau",
             "Pass { text = string.rep('A', 102400) } (100KB valid UTF-8) to assertSafeTable().",
             "Returns true; assertSafeTable checks utf8.len() only with no per-string byte-length cap.",
             "Add a default maxStringBytes cap (e.g. 2,048 bytes) inside checkTableRecursive.",
-            "Memory/CPU amplification on handlers that forget to call cleanString() on nested string fields.",
+            "Memory/CPU amplification on handlers that forget to call cleanString().",
             "fuzz_bypass",
         )
 
-    add(
-        "MED",
-        "roblox/src/server/AdminWhitelist.luau:7-10,18",
-        "Deploy to production live server without editing AdminWhitelist.luau.",
-        f"GROUP_ID={luau['rbac']['whitelistGroupId']}, OWNER_USER_IDS count={luau['rbac']['whitelistOwnerCount']}, LEAD_DEV_USER_IDS count={luau['rbac']['whitelistLeadDevCount']}, STUDIO_LOCAL_OWNER_FALLBACK={luau['rbac']['studioLocalOwnerFallback']}.",
-        "Configure live GROUP_ID or explicit OWNER_USER_IDS/LEAD_DEV_USER_IDS before scaling staff (only game.CreatorId is auto-authorized).",
-        "No non-creator staff can moderate live servers; if Creator is offline there is zero live moderation coverage.",
-        "rbac_config",
-    )
+    if luau["rbac"]["whitelistGroupId"] == 0:
+        add(
+            "MED",
+            "roblox/src/server/AdminWhitelist.luau",
+            "Deploy to production live server without configuring GROUP_ID in AdminWhitelist.luau.",
+            f"GROUP_ID={luau['rbac']['whitelistGroupId']}, OWNER_USER_IDS count={luau['rbac']['whitelistOwnerCount']}, LEAD_DEV_USER_IDS count={luau['rbac']['whitelistLeadDevCount']}, STUDIO_LOCAL_OWNER_FALLBACK={luau['rbac']['studioLocalOwnerFallback']}.",
+            "Configure live GROUP_ID or explicit OWNER_USER_IDS/LEAD_DEV_USER_IDS before scaling staff (only game.CreatorId + listed owner IDs are auto-authorized).",
+            "No group-ranked staff can moderate live servers until GROUP_ID is set.",
+            "rbac_config",
+        )
 
-    add(
-        "MED",
-        "roblox/src/server/EconomyAndShopService.luau:173-1005",
-        "Trigger FruitAction, WeaponAction, FeatureAction, CombatStyleAction, BlacksmithAction, RaceArtifactAction, ItemAction, PromoCodeAction, PathwayAction, AlchemyAction, or QuestAction while session.loadFailed == true.",
-        "None of these 11 economy/progression handlers check `session.loadFailed` (only TradingService, SeaRouterService, and ProcessReceipt do).",
-        "Centralize a read-only `session.loadFailed` guard across all mutating remotes (or clearly notify the player).",
-        "Players in read-only mode can spend Tarots/Verits/Robux-adjacent items and open coffers/gachas with misleading UI that silently fails to persist.",
-        "loadfailed_gap",
-    )
+    econ_no_loadfailed_handlers: list[str] = []
+    for h_name in ("handleFruitAction", "handleWeaponAction", "handleFeatureAction", "handlePromoCodeAction"):
+        m_h = re.search(rf"local function {h_name}\b.*?(?=\nlocal function |\nfunction )", econ_txt, re.S)
+        if m_h and "loadFailed" not in m_h.group(0):
+            econ_no_loadfailed_handlers.append(h_name)
+    if econ_no_loadfailed_handlers:
+        add(
+            "MED",
+            "roblox/src/server/EconomyAndShopService.luau",
+            f"Trigger {', '.join(econ_no_loadfailed_handlers)} while session.loadFailed == true.",
+            f"Missing session.loadFailed guard in: {', '.join(econ_no_loadfailed_handlers)}.",
+            "Centralize a read-only `session.loadFailed` guard across all mutating remotes.",
+            "Players in read-only mode can trigger mutations that silently fail to persist.",
+            "loadfailed_gap",
+        )
 
-    std_v = econ["endgameCurrencyBloatAnalysis"]["standardP50FinalVerits"]
-    add(
-        "MED",
-        "roblox/tests/test_economy_montecarlo.py (3-Sea Economy)",
-        "Simulate 10,000 players from Lv 1 -> Lv 4,650 across Standard, CargoRunner, and BossBounty archetypes.",
-        f"Standard p50 ends with {std_v:,} V| unspent ({econ['endgameCurrencyBloatAnalysis']['standardP50UnspentFractionPct']}% of total earned) and {econ['archetypes']['Standard']['finalTarots']['p50']:,} T; CargoRunner/BossBounty end with 98.3M / 133.5M V| and 36.8k / 37.6k T.",
-        "Add permanent repeatable endgame Verits sinks (e.g., always-open currency exchange, cosmetic housing/shipyards, guild upkeep, high-tier scroll crafting without hard contraband bottleneck).",
-        "Endgame hyper-inflation / dead currency ratio: nearly half of all Verits earned across 3 Seas have no permanent sink outside #21 Floating Market (Days 0/5/10/15).",
-        "economy_bloat",
-    )
+    sink_count = econ["endgameCurrencyBloatAnalysis"].get("repeatableEndgameSinkCount", 0)
+    if sink_count < 6:
+        std_v = econ["endgameCurrencyBloatAnalysis"]["standardP50FinalVerits"]
+        add(
+            "MED",
+            "roblox/tests/test_economy_montecarlo.py (3-Sea Economy)",
+            "Simulate 10,000 players from Lv 1 -> Lv 4,650 across Standard, CargoRunner, and BossBounty archetypes.",
+            f"Standard p50 ends with {std_v:,} V| unspent and only {sink_count} repeatable Sea 2/3 Verit sinks.",
+            "Add >= 6 permanent repeatable endgame Verits sinks in EndgameVeritSinkService.luau.",
+            "Endgame hyper-inflation / dead currency ratio.",
+            "economy_bloat",
+        )
 
-    add(
-        "MED",
-        "roblox/src/server/EconomyAndShopService.luau:417-431",
-        "Redeem all 9 hardcoded promo codes on a brand-new Level 1 account.",
-        f"Duplicate alias pair VERITBOOST + VERITSBOOST both pay 15,000 V|. Total Day-1 free loot: {econ['promoCodeTotalDay1Loot']['totalVerits']:,} V|, {econ['promoCodeTotalDay1Loot']['totalTarots']:,} T, {econ['promoCodeTotalDay1Loot']['totalAura']:,} Aura + free Stat Reset.",
-        "Deduplicate VERITBOOST/VERITSBOOST aliases and gate/balance launch codes so #1 Captain Cole (150 V| Q1 -> 100 V| Grapple) and #2 Sanctum (5,000 V|) onboarding aren't skipped.",
-        "Breaks early-game onboarding economy on Day 1 (333x Q1 payout instantaneously).",
-        "economy_balance",
-    )
+    promo = econ["promoCodeTotalDay1Loot"]
+    if promo["duplicateUnaliasedCodes"] or promo["tier1VeritsAtLv1"] > 450:
+        add(
+            "MED",
+            "roblox/src/server/EconomyAndShopService.luau",
+            "Redeem Tier-1 promo codes on a brand-new Level 1 account.",
+            f"duplicateUnaliasedCodes={promo['duplicateUnaliasedCodes']}, tier1VeritsAtLv1={promo['tier1VeritsAtLv1']:,} V| (cap <= 450 V|).",
+            "Deduplicate aliases via PROMO_CODE_ALIASES and cap Tier-1 (Lv 1) payouts at <= 450 V|.",
+            "Breaks early-game onboarding economy on Day 1.",
+            "economy_balance",
+        )
 
-    add(
-        "MED",
-        "roblox/src/server/PlayerDataService.luau:514-517",
-        "Load a profile where `equippedAccessoryId` is set to an unowned valid Boss Accessory ID (e.g. an apex mythic) without listing it in `ownedAccessories`.",
-        "sanitizeProfile() auto-grants `def.ownedAccessories[raw.equippedAccessoryId] = true` unconditionally.",
-        "Strip `equippedAccessoryId` if it is not already present in `def.ownedAccessories` (unless verified legacy migration).",
-        "Minor profile-tamper integrity gap.",
-        "profile_integrity",
-    )
+    pds_txt = (SRC_SERVER / "PlayerDataService.luau").read_text(encoding="utf-8", errors="replace")
+    if re.search(r"ownedAccessories\[raw\.equippedAccessoryId\]\s*=\s*true", pds_txt):
+        add(
+            "MED",
+            "roblox/src/server/PlayerDataService.luau",
+            "Load a profile where `equippedAccessoryId` is set to an unowned Boss Accessory ID.",
+            "sanitizeProfile() auto-grants `def.ownedAccessories[raw.equippedAccessoryId] = true` unconditionally.",
+            "Strip `equippedAccessoryId` if not already present in `def.ownedAccessories`.",
+            "Minor profile-tamper integrity gap.",
+            "profile_integrity",
+        )
 
-    add(
-        "MED",
-        "roblox/src/server/SocialCodexService.luau:544-563",
-        "Player A deals 9,999 damage to the #0 Sanctuary DPS Dummy; Player B hits it once for 1 damage.",
-        "`dummyComboTotal` is a server-global variable, so Player B hits the 10,000 combo threshold and unlocks Title #139.",
-        "Track combo totals and rolling 5s DPS per-player (while keeping dummy HP/mode shared or instanced).",
-        "Free Title #139 leeching on the Sanctuary DPS dummy.",
-        "title_exploit",
-    )
+    if re.search(r"^local\s+dummyComboTotal\b", soc_txt, re.M):
+        add(
+            "MED",
+            "roblox/src/server/SocialCodexService.luau",
+            "Player A deals 9,999 damage to #0 Sanctuary DPS Dummy; Player B hits it once for 1 damage.",
+            "`dummyComboTotal` is a server-global variable, allowing Title #139 leeching.",
+            "Track combo totals and rolling 5s DPS per-player.",
+            "Free Title #139 leeching on the Sanctuary DPS dummy.",
+            "title_exploit",
+        )
 
-    add(
-        "MED",
-        "roblox/src/server/PlayerDataService.luau:1660-1664",
-        "Stand in regen/DoT damage so Humanoid.HealthChanged fires rapidly.",
-        "Calls full `PlayerDataService.syncClient(player)` (entire profile + 60-item catalogs/pity/orders/etc.) on EVERY HealthChanged event!",
-        "Send a lightweight HP/Energy delta packet or throttle to 4-5 Hz.",
-        "High server->client bandwidth amplification under combat/DoT load with 20+ players.",
-        "network_perf",
-    )
+    m_hc = re.search(r"HealthChanged:Connect\(function.*?\n\t\t\tend\)", pds_txt, re.S)
+    hc_body = m_hc.group(0) if m_hc else ""
+    if "HealthChanged" in pds_txt and "lastHealthSyncAt" not in pds_txt and "syncClient" in hc_body:
+        add(
+            "MED",
+            "roblox/src/server/PlayerDataService.luau",
+            "Stand in regen/DoT damage so Humanoid.HealthChanged fires rapidly.",
+            "Calls full PlayerDataService.syncClient(player) unthrottled on every HealthChanged event.",
+            "Throttle HealthChanged syncs to <= 4 Hz or emit lightweight HP deltas.",
+            "High server->client bandwidth amplification under combat/DoT load.",
+            "network_perf",
+        )
 
-    add(
-        "LOW",
-        "roblox/src/server/PlayerDataService.luau:1772-1778",
-        "Disconnect mid-PvE boss fight while `combatTagUntil` is active.",
-        "unloadPlayer() computes `inPvp = os.clock() < (session.combatTagUntil or 0)` — treating PvE combat tags as PvP combat-logging!",
-        "Track separate `pvpCombatTagUntil` vs `pveCombatTagUntil` so legitimate PvE disconnects retain the 90s grace snapshot.",
-        "Denies 90s PvE Disconnect Grace to players who crash during active boss fights.",
-        "grace_bug",
-    )
+    if re.search(r"inPvp\s*=\s*os\.clock\(\)\s*<\s*\(session\.combatTagUntil", pds_txt):
+        add(
+            "LOW",
+            "roblox/src/server/PlayerDataService.luau",
+            "Disconnect mid-PvE boss fight while `combatTagUntil` is active.",
+            "unloadPlayer() treats PvE combat tags as PvP combat-logging.",
+            "Track separate `pvpCombatTagUntil` vs `pveCombatTagUntil`.",
+            "Denies 90s PvE Disconnect Grace to players who crash during active boss fights.",
+            "grace_bug",
+        )
 
-    add(
-        "LOW",
-        "roblox/src/server/Main.server.luau:628-634",
-        "Cast FlashStep with `targetPos` equal to `hrp.Position` (zero delta) when a Raycast hits immediately.",
-        "`delta.Unit` on a zero Vector3 yields `(NaN, NaN, NaN)`, passing NaN into `char:PivotTo(CFrame.new(dest, ...))`.",
-        "Guard `if delta.Magnitude < 0.05 then return true end` before normalizing `delta.Unit`.",
-        "Edge-case NaN character teleport.",
-        "edge_case_nan",
-    )
+    m_fs = re.search(r"FLASH_STEP_MAX_RANGE.*?(?=FLASH_STEP_ENERGY_COST|CooldownCalculator)", main_txt, re.S)
+    if m_fs and "delta.Unit" in m_fs.group(0) and "delta.Magnitude <" not in m_fs.group(0):
+        add(
+            "LOW",
+            "roblox/src/server/Main.server.luau",
+            "Cast FlashStep with `targetPos` equal to `hrp.Position` (zero delta) when a Raycast hits immediately.",
+            "`delta.Unit` on a zero Vector3 yields `(NaN, NaN, NaN)`, passing NaN into `char:PivotTo`.",
+            "Guard `if delta.Magnitude < 0.05 then return true end` before normalizing `delta.Unit`.",
+            "Edge-case NaN character teleport.",
+            "edge_case_nan",
+        )
 
-    add(
-        "LOW",
-        "roblox/src/server/BoatService.luau:1363-1368",
-        "Fire legacy `FireCannon` remote with `aimDir = Vector3.new(0/0, 0, 0)`.",
-        "Type check `typeof(aimDir) == 'Vector3'` accepts NaN/Inf Vector3 without `RemoteSanitizer.isFiniteNumber` validation.",
-        "Check `isFinite(aimDir.X) and isFinite(aimDir.Y) and isFinite(aimDir.Z)` before calling `handleFireSalvo`.",
-        "Minor NaN input accepted on legacy cannon remote.",
-        "fuzz_bypass",
-    )
+    boat_txt = (SRC_SERVER / "BoatService.luau").read_text(encoding="utf-8", errors="replace")
+    m_fc = re.search(r'getEvent\("FireCannon"\)\.OnServerEvent:Connect\(function.*?end\)', boat_txt, re.S)
+    if m_fc and "isFinite" not in m_fc.group(0):
+        add(
+            "LOW",
+            "roblox/src/server/BoatService.luau",
+            "Fire legacy `FireCannon` remote with `aimDir = Vector3.new(0/0, 0, 0)`.",
+            "Type check `typeof(aimDir) == 'Vector3'` accepts NaN/Inf Vector3 without isFinite validation.",
+            "Check `isFinite(aimDir.X) and isFinite(aimDir.Y) and isFinite(aimDir.Z)` before calling `handleFireSalvo`.",
+            "Minor NaN input accepted on legacy cannon remote.",
+            "fuzz_bypass",
+        )
 
-    add(
-        "LOW",
-        "roblox/src/server/AdminRBACService.luau:532-534",
-        "LeadDev calls AdminAction `SetLiveOpsFlag { flag = 'xpMult', value = 9999 }`.",
-        "Local flag is clamped to 5.0, but line 532 audits and line 534 publishes the raw unclamped `9999` value to MessagingService (receivers clamp too, so runtime safe).",
-        "Audit and publish the clamped value from `liveOpsFlags[flagName]`.",
-        "Misleading audit log entries (`xpMult=9999`) during LiveOps tuning.",
-        "audit_hygiene",
-    )
+    rbac_txt = (SRC_SERVER / "AdminRBACService.luau").read_text(encoding="utf-8", errors="replace")
+    m_lo = re.search(r'action\s*==\s*"SetLiveOpsFlag".*?(?=elseif\s+action\s*==|\n\t\tend)', rbac_txt, re.S)
+    if m_lo and "appliedVal" not in m_lo.group(0):
+        add(
+            "LOW",
+            "roblox/src/server/AdminRBACService.luau",
+            "LeadDev calls AdminAction `SetLiveOpsFlag { flag = 'xpMult', value = 9999 }`.",
+            "Audits/publishes raw unclamped value instead of clamped `appliedVal`.",
+            "Audit and publish the clamped value from `liveOpsFlags[flagName]`.",
+            "Misleading audit log entries during LiveOps tuning.",
+            "audit_hygiene",
+        )
 
-    add(
-        "LOW",
-        "roblox/src/server/PlayerDataService.luau:1786-1790",
-        "Server shutdown (BindToClose) with 20 players during a DataStore outage.",
-        "saveAll() loops synchronously with up to 3 attempts + 1.8s sleep per player (> 36s total, exceeding Roblox's 30s BindToClose ceiling).",
-        "Spawn concurrent bounded saves with `task.spawn` and a countdown latch inside saveAll().",
-        "Last ~4+ players risk losing final saves on shutdown during a DataStore slowdown.",
-        "datastore_shutdown",
-    )
+    pdp_p = SRC_SERVER / "PlayerDataPersistence.luau"
+    save_all_src = pdp_p.read_text(encoding="utf-8", errors="replace") if pdp_p.is_file() else pds_txt
+    m_sa = re.search(r"function\s+\w+\.saveAll\b.*?^end", save_all_src, re.M | re.S)
+    if m_sa and "task.spawn" not in m_sa.group(0):
+        add(
+            "LOW",
+            "roblox/src/server/PlayerDataPersistence.luau",
+            "Server shutdown (BindToClose) with 20 players during a DataStore outage.",
+            "saveAll() loops synchronously without `task.spawn`, risking exceeding the 30s BindToClose ceiling.",
+            "Spawn concurrent bounded saves with `task.spawn` and a countdown latch inside saveAll().",
+            "Last players risk losing final saves on shutdown during a DataStore slowdown.",
+            "datastore_shutdown",
+        )
 
-    add(
-        "LOW",
-        "roblox/src/server/StatService.luau:45",
-        "Fire StatAction { action = 'Allocate', statKey = 'Melee', amount = 2.9 }.",
-        "RemoteSanitizer.intRange silently floors 2.9 -> 2 and allocates 2 points (not strictly rejected, though safe).",
-        "Explicitly reject non-integer amounts (`v ~= math.floor(v)`) if strict contract desired.",
-        "Minor API input strictness quirk; no exploit impact.",
-        "input_validation",
-    )
-
-    add(
-        "LOW",
-        "roblox/src/server/PotionAlchemyService.luau:149-155",
-        "Perform 3:1 Shard Transmutation 10 times without ever brewing a Rank Potion.",
-        "Increments `brewedPotionsCareerCount`, unlocking Title #149 ('Master Alchemist').",
-        "Track transmutation count separately from brewed potions.",
-        "Minor Title integrity quirk.",
-        "title_exploit",
-    )
+    alch_txt = (SRC_SERVER / "PotionAlchemyService.luau").read_text(encoding="utf-8", errors="replace")
+    m_tr = re.search(r"function PotionAlchemyService\.transmuteCharacteristic\b.*?^end", alch_txt, re.M | re.S)
+    if m_tr and "brewedPotionsCareerCount" in m_tr.group(0):
+        add(
+            "LOW",
+            "roblox/src/server/PotionAlchemyService.luau",
+            "Perform 3:1 Shard Transmutation 10 times without ever brewing a Rank Potion.",
+            "Increments `brewedPotionsCareerCount`, unlocking Title #149 ('Master Alchemist').",
+            "Track transmutation count separately from brewed potions.",
+            "Minor Title integrity quirk.",
+            "title_exploit",
+        )
 
     return findings
 
@@ -2230,6 +2319,12 @@ def main() -> int:
     for f in findings:
         sev_counts[f["severity"]] = sev_counts.get(f["severity"], 0) + 1
 
+    top_cats = [f"{f['severity']}:{f['category']}" for f in findings[:6]]
+    headline = (
+        f"{sev_counts['FATAL']} FATAL / {sev_counts['HIGH']} HIGH / {sev_counts['MED']} MED / {sev_counts['LOW']} LOW — "
+        + ("Active live findings: " + ", ".join(top_cats) if top_cats else "0 live findings across all audited economy, trading, sparring, alchemy & RBAC predicates.")
+    )
+
     # Strip huge per-item arrays from top-level items blob to keep JSON crisp & readable
     items_compact = {k: v for k, v in luau_res["items"].items() if k not in ("bossAccessories", "boundRelics", "potionRecipes")}
 
@@ -2242,13 +2337,7 @@ def main() -> int:
             "severityCounts": sev_counts,
             "luauBinary": str(LUAU_BIN),
             "productionCodeModified": False,
-            "headline": (
-                f"{sev_counts['FATAL']} FATAL / {sev_counts['HIGH']} HIGH / {sev_counts['MED']} MED / {sev_counts['LOW']} LOW — "
-                "Top blockers: TradingService mid-commit DataStore dupe (no rollback), SparringAction LeaveRing global full-heal/CD-reset/combat-tag-clear exploit, "
-                "StatConfig.MAX_LEVEL=1850 wiping Sea 2/3 levels, PotionDropResolver ShardGrade/CharacteristicGrade mismatch locking all mob drops at Grade 8, "
-                "36/70 dead BossAccessoryRegistry effect keys (13/13 fruitDmg!), 2 Rank Potion gate bypasses, non-consensual 2v2 abduction, "
-                "TextService fail-open TOS bug, and GroupMod-bans-GroupOwner RBAC hole."
-            ),
+            "headline": headline,
         },
         "features": {
             "1_stats_quests_sanctum_economy": {

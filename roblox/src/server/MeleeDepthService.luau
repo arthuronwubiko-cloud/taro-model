@@ -100,7 +100,75 @@ export type DeathRecap = {
 
 export type MeleeHookFn = (event: string, attacker: Player, ctx: { [string]: any }) -> ()
 
+export type FrameBudget60Hz = {
+	label: string,
+	startupFrames: number,
+	activeFrames: number,
+	recoveryFrames: number,
+	totalFrames: number,
+	startupSec: number,
+	activeSec: number,
+	recoverySec: number,
+}
+
 local MeleeDepthService = {}
+
+-- Canonical 60 Hz Combat Frame Budgets (Startup / Active / Recovery)
+MeleeDepthService.FRAME_RATE_HZ = 60
+
+local function makeFrameBudget(label: string, startup: number, active: number, recovery: number): FrameBudget60Hz
+	local hz = MeleeDepthService.FRAME_RATE_HZ
+	return {
+		label = label,
+		startupFrames = startup,
+		activeFrames = active,
+		recoveryFrames = recovery,
+		totalFrames = startup + active + recovery,
+		startupSec = startup / hz,
+		activeSec = active / hz,
+		recoverySec = recovery / hz,
+	}
+end
+
+MeleeDepthService.FRAME_BUDGETS_60HZ = {
+	["[Q]"] = makeFrameBudget("[Q]", 1, 25, 8),
+	["[R]"] = makeFrameBudget("[R]", 2, 17, 25),
+	["Light M1"] = makeFrameBudget("Light M1", 7, 3, 8),
+	["Uptilt"] = makeFrameBudget("Uptilt", 10, 4, 14),
+	["[Z]"] = makeFrameBudget("[Z]", 11, 3, 12),
+	["Heavy M1-5"] = makeFrameBudget("Heavy M1-5", 12, 4, 16),
+	["Air-Slam"] = makeFrameBudget("Air-Slam", 14, 5, 18),
+	["[C]"] = makeFrameBudget("[C]", 16, 6, 24),
+	["[X]"] = makeFrameBudget("[X]", 24, 5, 22),
+	["[V]"] = makeFrameBudget("[V]", 36, 12, 30),
+} :: { [string]: FrameBudget60Hz }
+
+local FRAME_BUDGET_ALIASES: { [string]: string } = {
+	Q = "[Q]",
+	Dodge = "[Q]",
+	R = "[R]",
+	Parry = "[R]",
+	LightM1 = "Light M1",
+	M1 = "Light M1",
+	Z = "[Z]",
+	HeavyM1_5 = "Heavy M1-5",
+	PowerBomb = "Heavy M1-5",
+	AirSlam = "Air-Slam",
+	C = "[C]",
+	X = "[X]",
+	V = "[V]",
+}
+
+function MeleeDepthService.framesToSeconds(frames: number): number return math.max(0, frames) / MeleeDepthService.FRAME_RATE_HZ end
+
+function MeleeDepthService.getFrameBudget(actionKey: string): FrameBudget60Hz?
+	if type(actionKey) ~= "string" then return nil end
+	local direct = MeleeDepthService.FRAME_BUDGETS_60HZ[actionKey]
+	if direct then return direct end
+	local alias = FRAME_BUDGET_ALIASES[actionKey]
+	if alias then return MeleeDepthService.FRAME_BUDGETS_60HZ[alias] end
+	return nil
+end
 
 -- Tunable Combat Depth Constants
 MeleeDepthService.FEINT_WINDOW_SEC = 0.16
@@ -205,18 +273,18 @@ end
 
 local function getOrCreateFeintState(userId: number): FeintState
 	local st = feintStates[userId]
-	if not st then
-		st = {
-			activeUntil = 0,
-			cooldownUntil = 0,
-			lastFeintAt = 0,
-			lastKey = "",
-			m1StartupAt = 0,
-			count = 0,
-		}
-		feintStates[userId] = st
-	end
-	return st
+	if st then return st end
+	local created: FeintState = {
+		activeUntil = 0,
+		cooldownUntil = 0,
+		lastFeintAt = 0,
+		lastKey = "",
+		m1StartupAt = 0,
+		count = 0,
+		lastCastSeqId = nil,
+	}
+	feintStates[userId] = created
+	return created
 end
 
 local function emitFeedback(eventKind: string, payload: { [string]: any })
@@ -554,8 +622,9 @@ function MeleeDepthService.buildDeathRecap(victimUserId: number, now: number?): 
 	if not history or #history == 0 then return nil end
 	local t = if isFiniteNumber(now) then now :: number else getNow()
 
-	local bucketMap: { [string]: { attackerName: string, sourceLabel: string, damage: number, hits: number, explicitTip: string? } } = {}
-	local bucketList: { { attackerName: string, sourceLabel: string, damage: number, hits: number, explicitTip: string? } } = {}
+	type DamageBucket = { attackerName: string, sourceLabel: string, damage: number, hits: number, explicitTip: string? }
+	local bucketMap: { [string]: DamageBucket } = {}
+	local bucketList: { DamageBucket } = {}
 	local totalDamage = 0
 	local hitCount = 0
 	local killerName = "Unknown"
@@ -572,15 +641,16 @@ function MeleeDepthService.buildDeathRecap(victimUserId: number, now: number?): 
 			local key = ev.attackerName .. "::" .. ev.sourceLabel
 			local bucket = bucketMap[key]
 			if not bucket then
-				bucket = {
+				local created: DamageBucket = {
 					attackerName = ev.attackerName,
 					sourceLabel = ev.sourceLabel,
 					damage = 0,
 					hits = 0,
 					explicitTip = ev.counterTip,
 				}
-				bucketMap[key] = bucket
-				table.insert(bucketList, bucket)
+				bucketMap[key] = created
+				table.insert(bucketList, created)
+				bucket = created
 			elseif not bucket.explicitTip and ev.counterTip then
 				bucket.explicitTip = ev.counterTip
 			end
@@ -591,7 +661,7 @@ function MeleeDepthService.buildDeathRecap(victimUserId: number, now: number?): 
 
 	if totalDamage <= 0 or #bucketList == 0 then return nil end
 
-	table.sort(bucketList, function(a, b)
+	table.sort(bucketList, function(a: DamageBucket, b: DamageBucket): boolean
 		if a.damage ~= b.damage then return a.damage > b.damage end
 		if a.hits ~= b.hits then return a.hits > b.hits end
 		return a.sourceLabel < b.sourceLabel

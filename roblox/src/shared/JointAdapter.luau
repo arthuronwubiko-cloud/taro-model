@@ -18,6 +18,7 @@ local Workspace = game:GetService("Workspace")
 export type KnockbackOpts = {
 	angularDamping: number?,
 	angularStrength: number?,
+	maxTorque: number?,
 	impulseStrength: number?,
 	restoreAfterSec: number?,
 }
@@ -26,6 +27,7 @@ export type SavedConstraintState = {
 	isKinematic: boolean,
 	angularDamping: number,
 	angularStrength: number,
+	maxTorque: number,
 }
 
 export type AdapterDiagnostics = {
@@ -37,13 +39,51 @@ export type AdapterDiagnostics = {
 	activeKoCount: number,
 }
 
+export type AvatarJointAdapterMeta = {
+	alias: string,
+	upgradeDate: string,
+	AngularStrength: number,
+	AngularDamping: number,
+	MaxTorque: number,
+	maxLookAtWeight: number,
+}
+
+type MutableKeyframe = {
+	time: number?,
+	easingStyle: string?,
+	markers: { unknown }?,
+}
+
+type MutableClipDef = {
+	duration: number?,
+	easingStyle: string?,
+	keyframes: { MutableKeyframe }?,
+}
+
 local JointAdapter = {}
 
+JointAdapter.ALIAS_NAME = "AvatarJointAdapter"
 JointAdapter.MAX_LOOKAT_WEIGHT = 0.999
 JointAdapter.MARKER_END_MARGIN_SEC = 0.016
-JointAdapter.KO_ANGULAR_DAMPING = 1.0
-JointAdapter.KO_ANGULAR_STRENGTH = 0.35
+JointAdapter.KO_ANGULAR_STRENGTH = 18 / 60
+JointAdapter.KO_ANGULAR_DAMPING = 1.15
+JointAdapter.KO_MAX_TORQUE = 450
 JointAdapter.DEFAULT_WORKSPACE_WAIT_SEC = 2.0
+
+JointAdapter.KNOCKBACK_COMPLIANCE = {
+	AngularStrength = 18 / 60,
+	AngularDamping = 1.15,
+	MaxTorque = 450,
+}
+
+JointAdapter.AVATAR_JOINT_ADAPTER_META = {
+	alias = "AvatarJointAdapter",
+	upgradeDate = "2027-02-18",
+	AngularStrength = 18 / 60,
+	AngularDamping = 1.15,
+	MaxTorque = 450,
+	maxLookAtWeight = 0.999,
+} :: AvatarJointAdapterMeta
 
 local ROOT_SPACE_POLE_OFFSETS: { [string]: Vector3 } = {
 	LeftKneePole = Vector3.new(-0.55, -1.0, -2.6),
@@ -76,21 +116,24 @@ end
 -- Normalizes keyframe markers strictly before final keyframe & enforces CubicV2 easing
 function JointAdapter.normalizeClipForCubicV2(clipDef: any): any
 	if type(clipDef) ~= "table" then return clipDef end
-	local dur = math.max(0.05, tonumber(clipDef.duration) or 0.35)
+	local clip = clipDef :: MutableClipDef
+	local dur = math.max(0.05, tonumber(clip.duration) or 0.35)
 	local safeMaxMarkerTime = math.max(0, dur - JointAdapter.MARKER_END_MARGIN_SEC)
-	local kfs = clipDef.keyframes
+	local kfs = clip.keyframes
 	if type(kfs) == "table" then
-		for _, kf in ipairs(kfs) do
-			if type(kf) == "table" then
+		for _, rawKf in ipairs(kfs) do
+			if type(rawKf) == "table" then
+				local kf = rawKf :: MutableKeyframe
 				kf.easingStyle = JointAdapter.resolveSafeEasingStyle(kf.easingStyle)
-				if type(kf.markers) == "table" and #kf.markers > 0 then
+				local markers = kf.markers
+				if type(markers) == "table" and #markers > 0 then
 					local t = tonumber(kf.time) or 0
 					if t >= dur - 1e-4 then kf.time = safeMaxMarkerTime end
 				end
 			end
 		end
 	end
-	clipDef.easingStyle = "CubicV2"
+	clip.easingStyle = "CubicV2"
 	diagCubicV2Normalized += 1
 	return clipDef
 end
@@ -269,6 +312,7 @@ function JointAdapter.applyPoweredKnockbackKO(character: Instance, impulseDir: V
 
 	local damping = if opts and opts.angularDamping ~= nil then opts.angularDamping else JointAdapter.KO_ANGULAR_DAMPING
 	local strength = if opts and opts.angularStrength ~= nil then opts.angularStrength else JointAdapter.KO_ANGULAR_STRENGTH
+	local maxTorque = if opts and opts.maxTorque ~= nil then opts.maxTorque else JointAdapter.KO_MAX_TORQUE
 
 	if not savedKoState[character] then
 		local constraintsMap: { [Instance]: SavedConstraintState } = {}
@@ -293,11 +337,13 @@ function JointAdapter.applyPoweredKnockbackKO(character: Instance, impulseDir: V
 						isKinematic = if ac.IsKinematic ~= nil then ac.IsKinematic else true,
 						angularDamping = tonumber(ac.AngularDamping) or 0,
 						angularStrength = tonumber(ac.AngularStrength) or 1,
+						maxTorque = tonumber(ac.MaxTorque) or 10000,
 					}
 				end
 				ac.IsKinematic = false
 				ac.AngularDamping = damping
 				ac.AngularStrength = strength
+				ac.MaxTorque = maxTorque
 			end
 		end
 	end)
@@ -328,6 +374,7 @@ function JointAdapter.restoreFromKnockbackKO(character: Instance): boolean
 			ac.IsKinematic = prev.isKinematic
 			ac.AngularDamping = prev.angularDamping
 			ac.AngularStrength = prev.angularStrength
+			ac.MaxTorque = prev.maxTorque
 		end)
 	end
 	savedKoState[character] = nil
@@ -335,6 +382,8 @@ function JointAdapter.restoreFromKnockbackKO(character: Instance): boolean
 	pcall(function() character:SetAttribute("PoweredKnockbackKO", false) end)
 	return true
 end
+
+function JointAdapter.getAvatarJointAdapterMeta(): AvatarJointAdapterMeta return table.clone(JointAdapter.AVATAR_JOINT_ADAPTER_META) end
 
 function JointAdapter.getDiagnostics(): AdapterDiagnostics
 	return {

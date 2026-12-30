@@ -58,8 +58,9 @@ end
 local function isOverheadCanopyOrRoof(hit: any, targetY: number): boolean
 	local hitPos = hit.Position
 	if hitPos and typeof(hitPos) == "Vector3" and hitPos.Y > (targetY + MAX_STEP_UP_STUDS) then return true end
-	local inst = hit.Instance
-	if inst and typeof(inst) == "Instance" then
+	local hitInst = hit.Instance
+	if typeof(hitInst) == "Instance" then
+		local inst: Instance = hitInst
 		if inst == Workspace.Terrain or inst.ClassName == "Terrain" then return false end
 		if inst:GetAttribute("IsOverheadCanopy") == true then return true end
 		if inst:GetAttribute("IsGroundSurface") == true then return false end
@@ -107,9 +108,10 @@ end
 function SpawnStreamGuard.safeSpawnCharacter(player: Player, character: Model, targetCFrame: CFrame): boolean
 	if not character or not character.Parent then return false end
 
-	local hrp = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not hrp then hrp = character:WaitForChild("HumanoidRootPart", 2) :: BasePart? end
-	if not hrp or not character.Parent then return false end
+	local rawHrp = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not rawHrp then rawHrp = character:WaitForChild("HumanoidRootPart", 2) :: BasePart? end
+	if not rawHrp or not character.Parent then return false end
+	local hrp: BasePart = rawHrp
 
 	local unanchored = false
 	local connections: { RBXScriptConnection } = {}
@@ -125,7 +127,7 @@ function SpawnStreamGuard.safeSpawnCharacter(player: Player, character: Model, t
 		if unanchored then return end
 		unanchored = true
 		pcall(function()
-			if hrp and hrp.Parent then hrp.Anchored = false end
+			if hrp.Parent then hrp.Anchored = false end
 		end)
 		cleanupConnections()
 	end

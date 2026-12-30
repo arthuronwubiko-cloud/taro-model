@@ -99,11 +99,13 @@ local function isPlayerInSafeZone(player: Player): boolean
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if wb and typeof(wb.SAFE_PIER_ZONES) == "table" and hrp then
 		local hrpPos = (hrp :: BasePart).Position
-		for _, zone in pairs(wb.SAFE_PIER_ZONES) do
-			if typeof(zone) == "table" and zone.center and tonumber(zone.radius) then
-				local dx = hrpPos.X - zone.center.X
-				local dz = hrpPos.Z - zone.center.Z
-				local r = tonumber(zone.radius) :: number
+		local zones: { [any]: { center: Vector3?, radius: number? } } = wb.SAFE_PIER_ZONES
+		for _, zone in pairs(zones) do
+			if typeof(zone) == "table" and typeof(zone.center) == "Vector3" and type(zone.radius) == "number" then
+				local center: Vector3 = zone.center
+				local r: number = zone.radius
+				local dx = hrpPos.X - center.X
+				local dz = hrpPos.Z - center.Z
 				if (dx * dx + dz * dz) <= (r * r) then return true end
 			end
 		end
@@ -393,7 +395,7 @@ function HerbPodAndAwakeningService.holdPodFromVault(player: Player, herbId: str
 	local cleanId = sanitizer.cleanString(herbId, 64)
 	if not cleanId then return false, "Invalid Spirit Herb id.", nil end
 	local userId = player.UserId
-	local txOk, okRes, msgRes, recRes = sanitizer.withPlayerTxLock(userId, "HoldPod", function()
+	local txOk, okRes, msgRes, recRes = sanitizer.withPlayerTxLock(userId, "HoldPod", function(): (boolean, string, HeldPodRecord?)
 		local profile, rt, session = getProfileAndRuntime(player)
 		if not profile then return false, "Player profile is not ready.", nil end
 		if not isPlayerInSafeZone(player) then return false, "Move to a Safe Zone harbor to hold a physical Spirit Herb pod.", nil end
@@ -456,7 +458,8 @@ function HerbPodAndAwakeningService.eatHeldPod(player: Player): (boolean, string
 		-- executes its canonical single-active-herb + Mastery Archive logic atomically.
 		local prevCount = profile.herbStorageBag[rec.herbId] or 0
 		profile.herbStorageBag[rec.herbId] = prevCount + 1
-		local consumed, consumeMsg = les.consumePhysicalHerb(profile, rt, rec.herbId)
+		local consumeFn: (any, any, string) -> (boolean, any) = les.consumePhysicalHerb
+		local consumed, consumeMsg = consumeFn(profile, rt, rec.herbId)
 		if not consumed then
 			-- Roll back staged count so the pod stays safely in hand (zero dup, zero loss).
 			profile.herbStorageBag[rec.herbId] = if prevCount > 0 then prevCount else nil
@@ -887,10 +890,15 @@ end
 
 function HerbPodAndAwakeningService.init(serviceDeps: ServiceDeps?)
 	if serviceDeps then
-		local depsAny: any = deps
-		for k, v in pairs(serviceDeps) do
-			depsAny[k] = v
-		end
+		if serviceDeps.PlayerDataService ~= nil then deps.PlayerDataService = serviceDeps.PlayerDataService end
+		if serviceDeps.LoadoutExclusivityService ~= nil then deps.LoadoutExclusivityService = serviceDeps.LoadoutExclusivityService end
+		if serviceDeps.CombatService ~= nil then deps.CombatService = serviceDeps.CombatService end
+		if serviceDeps.WorldBuilder ~= nil then deps.WorldBuilder = serviceDeps.WorldBuilder end
+		if serviceDeps.Remotes ~= nil then deps.Remotes = serviceDeps.Remotes end
+		if serviceDeps.SpiritHerbRegistry ~= nil then deps.SpiritHerbRegistry = serviceDeps.SpiritHerbRegistry end
+		if serviceDeps.MoveAwakeningConfig ~= nil then deps.MoveAwakeningConfig = serviceDeps.MoveAwakeningConfig end
+		if serviceDeps.PbrPalette ~= nil then deps.PbrPalette = serviceDeps.PbrPalette end
+		if serviceDeps.RemoteSanitizer ~= nil then deps.RemoteSanitizer = serviceDeps.RemoteSanitizer end
 	end
 	if not playerRemovingConn and Players and Players.PlayerRemoving then playerRemovingConn = Players.PlayerRemoving:Connect(function(player: Player) HerbPodAndAwakeningService.clearPlayer(player) end) end
 end

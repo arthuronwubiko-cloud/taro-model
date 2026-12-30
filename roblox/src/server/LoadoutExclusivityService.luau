@@ -43,7 +43,10 @@ function LoadoutExclusivityService.setAdminSwapHook(cb: AdminSwapHook?) _adminSw
 
 local function invokeAdminSwapHook(player: any?, profile: ExclusivityProfile, reason: string)
 	local hook = _adminSwapHook
-	if hook and player ~= nil then pcall(hook, player, profile, { reason = reason, hotSwap = true }) end
+	if hook and player ~= nil then
+		local opts: { reason: string?, hotSwap: boolean? } = { reason = reason, hotSwap = true }
+		pcall(hook, player, profile, opts)
+	end
 end
 
 function LoadoutExclusivityService.isInCombat(rt: ExclusivityRuntime): boolean return os.clock() < rt.combatTagUntil end

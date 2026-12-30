@@ -26,6 +26,8 @@ if type(BeastRigGeometry.resetEditableCache) == "function" then BeastRigGeometry
 
 export type BeastForm = "Base" | "Hybrid" | "FullBeast"
 export type BeastFamily = BeastRigGeometry.BeastFamily
+export type DorsalMountRig = BeastRigGeometry.DorsalMountRig
+export type MutualAllyPredicate = (beastChar: Model, riderChar: Model) -> boolean
 
 export type BeastProfile = {
 	hybridScale: number,
@@ -38,10 +40,43 @@ export type BeastProfile = {
 	speedMult: number?,
 }
 
+export type BeastMeterState = {
+	amberMeter: number,
+	crimsonFury: number,
+	form: BeastForm,
+	canEnterHybrid: boolean,
+	canEnterFullBeast: boolean,
+	pvpDr: number,
+	pveDr: number,
+	stunImmune: boolean,
+	preservesStyleAndWeapon: boolean,
+}
+
+type RawAnimPose = { jointName: string }
+type RawAnimKeyframe = { poses: { RawAnimPose }? }
+type RawAnimClip = { keyframes: { RawAnimKeyframe }? }
+
 local BeastRigBuilder = {}
 
 BeastRigBuilder.BEAST_FAMILIES = BeastRigGeometry.BEAST_FAMILIES
+BeastRigBuilder.SMARTBONE2_CONFIG = BeastRigGeometry.SMARTBONE2_CONFIG
+BeastRigBuilder.ARMOR_SHELL_OFFSETS = BeastRigGeometry.ARMOR_SHELL_OFFSETS
 BeastRigBuilder.UNTRANSFORM_EQUIP_MUTEX_SEC = 0.25
+BeastRigBuilder.MAX_MOUNT_ALLIES = BeastRigGeometry.MAX_MOUNT_ALLIES
+BeastRigBuilder.BEAST_ROOT_PRIORITY = 127
+
+BeastRigBuilder.DUAL_METER_CONFIG = {
+	AMBER_BASE_RATE_PER_SEC = 1.1,
+	AMBER_HYBRID_THRESHOLD = 80,
+	HYBRID_PVP_DR = 0.20,
+	HYBRID_PVE_DR = 0.32,
+	CRIMSON_FULL_BEAST_THRESHOLD = 100,
+	FULL_BEAST_DR_CAP = 0.45,
+	FULL_BEAST_TIME_DECAY_PER_SEC = 0.0,
+	HEAD_HURTBOX_DRAIN_MULT = 2.0,
+	PVP_KILL_LEVEL_WINDOW = 50,
+	DROWN_PLANE_CHEST_OFFSET_FRAC = 0.15,
+}
 
 -- All 21 Core Beast Profiles (10 Common/Uncommon + 2 Rare + 9 Legendary/Mythical)
 BeastRigBuilder.BEAST_PROFILES = {
@@ -88,6 +123,8 @@ local spawnHipHeight: { [Model]: number } = setmetatable({}, { __mode = "k" }) :
 local untransformMutexUntil: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local savedAuraParts: { [BasePart]: SavedPartStyle } = setmetatable({}, { __mode = "k" }) :: any
 local savedBodyTintParts: { [BasePart]: SavedPartStyle } = setmetatable({}, { __mode = "k" }) :: any
+local amberMeterByChar: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local crimsonFuryByChar: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local playerCharConnections: { [number]: RBXScriptConnection } = {}
 local cleanupWired = false
 
@@ -193,23 +230,28 @@ function BeastRigBuilder.syncCharacterHighlight(character: Model)
 		priority, fillColor, outlineColor, fillTrans, outTrans = "Default", auraCoat, auraOutline, math.clamp(0.92 - auraStage * 0.015, 0.85, 0.92), 0.08
 	end
 
-	local existing = character:FindFirstChild(CHARACTER_HIGHLIGHT_NAME) :: Highlight?
+	local found = character:FindFirstChild(CHARACTER_HIGHLIGHT_NAME)
+	local existing: Highlight? = if found and found:IsA("Highlight") then found else nil
 	if priority == "None" then
 		if existing then existing:Destroy() end
 		character:SetAttribute("HighlightPriority", "None")
 		return
 	end
-	if not existing then
-		existing = Instance.new("Highlight")
-		existing.Name = CHARACTER_HIGHLIGHT_NAME
-		existing.DepthMode = Enum.HighlightDepthMode.Occluded
-		existing.Parent = character
+	local hl: Highlight
+	if existing then
+		hl = existing
+	else
+		local created = Instance.new("Highlight")
+		created.Name = CHARACTER_HIGHLIGHT_NAME
+		created.DepthMode = Enum.HighlightDepthMode.Occluded
+		created.Parent = character
+		hl = created
 	end
-	existing.FillColor = fillColor
-	existing.OutlineColor = outlineColor
-	existing.FillTransparency = math.max(fillTrans, 0.85)
-	existing.OutlineTransparency = outTrans
-	existing.Enabled = true
+	hl.FillColor = fillColor
+	hl.OutlineColor = outlineColor
+	hl.FillTransparency = math.max(fillTrans, 0.85)
+	hl.OutlineTransparency = outTrans
+	hl.Enabled = true
 	character:SetAttribute("HighlightPriority", priority)
 end
 
@@ -249,11 +291,15 @@ local function restorePartStyle(part: BasePart, map: { [BasePart]: SavedPartStyl
 end
 
 function BeastRigBuilder.clearCharacterCaches(character: Model)
+	BeastRigBuilder.dismountAllyFromBeast(character)
+	BeastRigBuilder.destroyDorsalMountRig(character)
 	savedR15Scales[character] = nil
 	savedR6Sizes[character] = nil
 	savedHipHeight[character] = nil
 	spawnHipHeight[character] = nil
 	untransformMutexUntil[character] = nil
+	amberMeterByChar[character] = nil
+	crimsonFuryByChar[character] = nil
 	for _, child in ipairs(character:GetChildren()) do
 		if child:IsA("BasePart") then
 			savedAuraParts[child] = nil
@@ -346,6 +392,7 @@ end
 
 function BeastRigBuilder.clearTransformation(character: Model)
 	local wasTransformed = character:GetAttribute("BeastForm") ~= nil and character:GetAttribute("BeastForm") ~= "Base"
+	BeastRigBuilder.destroyDorsalMountRig(character)
 	local old = character:FindFirstChild("TarosBeastOverlay")
 	if old then old:Destroy() end
 	cleanupLegacyTorsoEffects(character)
@@ -363,6 +410,12 @@ function BeastRigBuilder.clearTransformation(character: Model)
 	end
 	character:SetAttribute("BeastForm", "Base")
 	character:SetAttribute("BeastFamily", nil)
+	character:SetAttribute("BeastHerbId", nil)
+	character:SetAttribute("BeastStunImmune", false)
+	character:SetAttribute("BeastPreservesStyleAndWeapon", true)
+	character:SetAttribute("BeastPvpDr", 0)
+	character:SetAttribute("BeastPveDr", 0)
+	character:SetAttribute("BeastM1FloorExtendY", nil)
 	character:SetAttribute("ServerHurtboxRadius", 2.0)
 	character:SetAttribute("ServerHurtboxHeight", 5.5)
 	character:SetAttribute("NeedsFootIK", false)
@@ -408,8 +461,18 @@ function BeastRigBuilder.applyTransformation(character: Model, herbId: string, f
 	local scaleMult = if isFullBeast then profile.beastScale else profile.hybridScale
 	applyCharacterScale(character, scaleMult)
 
+	local dm = BeastRigBuilder.DUAL_METER_CONFIG
+	local pvpDr = if isFullBeast then dm.FULL_BEAST_DR_CAP else dm.HYBRID_PVP_DR
+	local pveDr = if isFullBeast then dm.FULL_BEAST_DR_CAP else dm.HYBRID_PVE_DR
+
 	character:SetAttribute("BeastForm", targetForm)
 	character:SetAttribute("BeastFamily", family)
+	character:SetAttribute("BeastHerbId", def.id)
+	character:SetAttribute("BeastStunImmune", isFullBeast)
+	character:SetAttribute("BeastPreservesStyleAndWeapon", not isFullBeast or profile.preservesWeapons == true)
+	character:SetAttribute("BeastPvpDr", pvpDr)
+	character:SetAttribute("BeastPveDr", pveDr)
+	character:SetAttribute("BeastM1FloorExtendY", familyMeta.m1FloorExtendY)
 	character:SetAttribute("NeedsFootIK", familyMeta.footPlanting == true or scaleMult >= 1.6)
 	character:SetAttribute("ServerHurtboxRadius", math.min(MAX_SERVER_HURTBOX_RADIUS, math.max(2.0, 2.0 * scaleMult)))
 	character:SetAttribute("ServerHurtboxHeight", math.min(MAX_SERVER_HURTBOX_HEIGHT, math.max(5.5, 5.5 * scaleMult)))
@@ -418,6 +481,8 @@ function BeastRigBuilder.applyTransformation(character: Model, herbId: string, f
 	local overlay = Instance.new("Model")
 	overlay.Name = "TarosBeastOverlay"
 	overlay:SetAttribute("BeastFamily", family)
+	overlay:SetAttribute("SmartBoneMaxActors", BeastRigGeometry.SMARTBONE2_CONFIG.MAX_ACTORS)
+	overlay:SetAttribute("SmartBoneMaxSubsteps", BeastRigGeometry.SMARTBONE2_CONFIG.MAX_SUBSTEPS)
 
 	local isMythical = (def.rarity == "Mythical" or def.id == "golden_giant" or def.id == "phoenix")
 	local isArmored = (def.id == "turtle" or def.id == "rhino" or def.id == "allosaurus" or def.id == "brachiosaurus" or def.id == "serpent" or def.id == "blue_dragon" or def.id == "mole")
@@ -482,6 +547,11 @@ function BeastRigBuilder.applyTransformation(character: Model, herbId: string, f
 	BeastRigBuilder.triggerBeastClip(character, "roar")
 	CollectionService:AddTag(overlay, "AnimatedBeastOverlay")
 	overlay.Parent = character
+
+	-- Mount 4-ally WeldModel dorsal saddle on FullBeast (and optionally ready for Hybrid)
+	local beastPlayer: Player? = nil
+	pcall(function() beastPlayer = Players:GetPlayerFromCharacter(character) end)
+	BeastRigBuilder.createDorsalMountRig(character, beastPlayer, scaleMult)
 	return true
 end
 
@@ -741,16 +811,19 @@ function BeastRigBuilder.verifyAllMorphJointRetargets(): MorphRetargetAuditResul
 	for _, slot in ipairs({ "idle", "sprint", "roar", "clawSlash" }) do
 		local clipId = BEAST_ANIM_CLIPS[slot]
 		if reg and type(reg.CLIPS) == "table" then
-			local clipDef = reg.CLIPS[clipId]
+			local clipDef = reg.CLIPS[clipId] :: RawAnimClip?
 			if not clipDef or type(clipDef.keyframes) ~= "table" or #clipDef.keyframes < 2 then
 				clipSlotsOk, clipSlotErr = false, "invalid clip: " .. tostring(clipId)
 				break
 			end
 			for _, kf in ipairs(clipDef.keyframes) do
-				for _, ps in ipairs(kf.poses or {}) do
-					if not VALID_R15_JOINTS[ps.jointName] then
-						clipSlotsOk, clipSlotErr = false, "invalid R15 joint in " .. tostring(clipId)
-						break
+				local poses = kf.poses
+				if poses then
+					for _, ps in ipairs(poses) do
+						if not VALID_R15_JOINTS[ps.jointName] then
+							clipSlotsOk, clipSlotErr = false, "invalid R15 joint in " .. tostring(clipId)
+							break
+						end
 					end
 				end
 				if not clipSlotsOk then break end
@@ -795,5 +868,125 @@ function BeastRigBuilder.verifyAllMorphJointRetargets(): MorphRetargetAuditResul
 		r6HipOffsetBounds = { min = minR6Off, max = maxR6Off },
 	}
 end
+
+-- =========================================================================
+-- Dual-Meter Multi-Stage Beast Evolution & Exact Drown Plane
+--   * AmberMeter: +1.1%/s base -> >= 80% bidirectional Hybrid (+20% PvP / +32% PvE DR)
+--   * CrimsonFury: combat-fed -> 100% FullBeast (+45% DR cap, stun immune, 0%/s decay,
+--                  2.0x head-hurtbox drain, 100% refill on +-50-lv PvP kill)
+--   * Exact drown plane: Y_chest = HRP.Y - 0.15 * H
+-- =========================================================================
+
+local function getCurrentBeastForm(character: Model): BeastForm
+	local raw = character:GetAttribute("BeastForm")
+	if raw == "Hybrid" or raw == "FullBeast" then return raw end
+	return "Base"
+end
+
+function BeastRigBuilder.getActiveDamageReduction(character: Model, isPvp: boolean): number
+	local dm = BeastRigBuilder.DUAL_METER_CONFIG
+	local form = getCurrentBeastForm(character)
+	if form == "FullBeast" then return dm.FULL_BEAST_DR_CAP end
+	if form == "Hybrid" then return if isPvp then dm.HYBRID_PVP_DR else dm.HYBRID_PVE_DR end
+	return 0
+end
+
+function BeastRigBuilder.getMeterState(character: Model): BeastMeterState
+	local dm = BeastRigBuilder.DUAL_METER_CONFIG
+	local amber = math.clamp(amberMeterByChar[character] or 0, 0, 100)
+	local crimson = math.clamp(crimsonFuryByChar[character] or 0, 0, 100)
+	local form = getCurrentBeastForm(character)
+	local isFull = (form == "FullBeast")
+	local isHybrid = (form == "Hybrid")
+	character:SetAttribute("AmberMeter", amber)
+	character:SetAttribute("CrimsonFury", crimson)
+	return {
+		amberMeter = amber,
+		crimsonFury = crimson,
+		form = form,
+		canEnterHybrid = amber >= dm.AMBER_HYBRID_THRESHOLD,
+		canEnterFullBeast = crimson >= dm.CRIMSON_FULL_BEAST_THRESHOLD,
+		pvpDr = if isFull then dm.FULL_BEAST_DR_CAP elseif isHybrid then dm.HYBRID_PVP_DR else 0,
+		pveDr = if isFull then dm.FULL_BEAST_DR_CAP elseif isHybrid then dm.HYBRID_PVE_DR else 0,
+		stunImmune = isFull,
+		preservesStyleAndWeapon = not isFull,
+	}
+end
+
+function BeastRigBuilder.stepMeters(character: Model, dt: number): BeastMeterState
+	local dm = BeastRigBuilder.DUAL_METER_CONFIG
+	local safeDt = if dt > 0 then dt else 0
+	-- AmberMeter fills passively at +1.1%/s; CrimsonFury has strict 0%/s time decay!
+	amberMeterByChar[character] = math.clamp((amberMeterByChar[character] or 0) + dm.AMBER_BASE_RATE_PER_SEC * safeDt, 0, 100)
+	local curCrimson = crimsonFuryByChar[character] or 0
+	crimsonFuryByChar[character] = math.clamp(curCrimson - dm.FULL_BEAST_TIME_DECAY_PER_SEC * safeDt, 0, 100)
+	return BeastRigBuilder.getMeterState(character)
+end
+
+function BeastRigBuilder.addCrimsonFury(character: Model, delta: number): BeastMeterState
+	local safeDelta = if type(delta) == "number" and delta == delta then delta else 0
+	crimsonFuryByChar[character] = math.clamp((crimsonFuryByChar[character] or 0) + safeDelta, 0, 100)
+	return BeastRigBuilder.getMeterState(character)
+end
+
+function BeastRigBuilder.applyBeastDamageDrain(character: Model, baseDrainPct: number, isHeadHurtbox: boolean?): BeastMeterState
+	local dm = BeastRigBuilder.DUAL_METER_CONFIG
+	local mult = if isHeadHurtbox == true then dm.HEAD_HURTBOX_DRAIN_MULT else 1.0
+	local drain = math.max(0, baseDrainPct) * mult
+	local nextCrimson = math.clamp((crimsonFuryByChar[character] or 0) - drain, 0, 100)
+	crimsonFuryByChar[character] = nextCrimson
+	if getCurrentBeastForm(character) == "FullBeast" and nextCrimson <= 0 then
+		local herbId = character:GetAttribute("BeastHerbId")
+		if type(herbId) == "string" and (amberMeterByChar[character] or 0) >= dm.AMBER_HYBRID_THRESHOLD then
+			BeastRigBuilder.applyTransformation(character, herbId, "Hybrid")
+		else
+			BeastRigBuilder.clearTransformation(character)
+		end
+	end
+	return BeastRigBuilder.getMeterState(character)
+end
+
+function BeastRigBuilder.onPvpKillRefill(character: Model, killerLevel: number, victimLevel: number): boolean
+	local dm = BeastRigBuilder.DUAL_METER_CONFIG
+	if math.abs(killerLevel - victimLevel) <= dm.PVP_KILL_LEVEL_WINDOW then
+		crimsonFuryByChar[character] = 100
+		BeastRigBuilder.getMeterState(character)
+		return true
+	end
+	return false
+end
+
+function BeastRigBuilder.tryToggleEvolutionForm(character: Model, herbId: string, desiredForm: BeastForm): (boolean, string?)
+	local dm = BeastRigBuilder.DUAL_METER_CONFIG
+	if desiredForm == "Base" then
+		BeastRigBuilder.clearTransformation(character)
+		return true, nil
+	end
+	local state = BeastRigBuilder.getMeterState(character)
+	if desiredForm == "Hybrid" then
+		if state.amberMeter < dm.AMBER_HYBRID_THRESHOLD then return false, "AmberMeterBelow80" end
+		local ok = BeastRigBuilder.applyTransformation(character, herbId, "Hybrid")
+		return ok, if ok then nil else "TransformFailed"
+	end
+	if state.crimsonFury < dm.CRIMSON_FULL_BEAST_THRESHOLD then return false, "CrimsonFuryBelow100" end
+	local ok = BeastRigBuilder.applyTransformation(character, herbId, "FullBeast")
+	return ok, if ok then nil else "TransformFailed"
+end
+
+function BeastRigBuilder.computeDrownPlaneY(hrpY: number, characterHeight: number): number return hrpY - BeastRigBuilder.DUAL_METER_CONFIG.DROWN_PLANE_CHEST_OFFSET_FRAC * math.max(0, characterHeight) end
+
+function BeastRigBuilder.isBeastSubmerged(character: Model, waterSurfaceY: number): boolean
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	if not hrp or not hrp:IsA("BasePart") then return false end
+	local h = (character:GetAttribute("ServerHurtboxHeight") :: number?) or 5.5
+	return waterSurfaceY >= BeastRigBuilder.computeDrownPlaneY(hrp.Position.Y, h)
+end
+
+BeastRigBuilder.createDorsalMountRig = BeastRigGeometry.createDorsalMountRig
+BeastRigBuilder.mountAllyOnBeast = BeastRigGeometry.mountAllyOnBeast
+BeastRigBuilder.dismountAllyFromBeast = BeastRigGeometry.dismountAllyFromBeast
+BeastRigBuilder.dismountAllAllies = BeastRigGeometry.dismountAllAllies
+BeastRigBuilder.destroyDorsalMountRig = BeastRigGeometry.destroyDorsalMountRig
+BeastRigBuilder.getMountedAllies = BeastRigGeometry.getMountedAllies
 
 return BeastRigBuilder

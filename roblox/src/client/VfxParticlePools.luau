@@ -69,9 +69,10 @@ end
 
 local function ensureVfxFolder(): Folder
 	local targetParent = resolveTransientVfxParent()
-	if vfxFolder and vfxFolder.Parent then
-		if vfxFolder.Parent ~= targetParent and targetParent == Workspace.CurrentCamera then pcall(function() vfxFolder.Parent = targetParent end) end
-		return vfxFolder
+	local existingFolder = vfxFolder
+	if existingFolder and existingFolder.Parent then
+		if existingFolder.Parent ~= targetParent and targetParent == Workspace.CurrentCamera then pcall(function() existingFolder.Parent = targetParent end) end
+		return existingFolder
 	end
 	local existing = targetParent:FindFirstChild("TarosVfxPool")
 	if existing and existing:IsA("Folder") then
@@ -88,8 +89,8 @@ local function ensureVfxFolder(): Folder
 end
 
 -- Pyseph/ObjectCache BulkMoveTo batch pool: single per-frame flush for checked-out/returned VFX parts
-local bulkMoveParts: { BasePart } = table.create(192)
-local bulkMoveCFrames: { CFrame } = table.create(192)
+local bulkMoveParts: { BasePart } = {}
+local bulkMoveCFrames: { CFrame } = {}
 local bulkMoveCount = 0
 local bulkFlushBound = false
 
@@ -147,7 +148,8 @@ local function getCraterStencil(): any?
 		local parent = script.Parent
 		local mod = parent and parent:FindFirstChild("ViewportCraterStencil")
 		if mod then
-			craterStencilRef = require(mod)
+			local reqOk, reqMod = pcall(require :: any, mod)
+			if reqOk then craterStencilRef = reqMod end
 			if craterStencilRef and type(craterStencilRef.init) == "function" then craterStencilRef.init() end
 		end
 	end)
@@ -203,7 +205,7 @@ local function freezeMeshGeometry(verts: { Vector3 }, tris: { { number } }): Bas
 			end
 		end
 
-		local faceTuples: { { any } } = table.create(#tris)
+		local faceTuples: { { any } } = {}
 		for i = 1, #tris do
 			local tri = tris[i]
 			faceTuples[i] = { vertIds[tri[1]], vertIds[tri[2]], vertIds[tri[3]] }
@@ -223,15 +225,17 @@ local function freezeMeshGeometry(verts: { Vector3 }, tris: { { number } }): Bas
 
 		local contentObj: any = nil
 		local freezeOk, frozen = pcall(function()
-			local freezeFn = (AssetService :: any).CreateDataModelContentAsync
-			if type(freezeFn) == "function" then return freezeFn(AssetService, em) end
+			local asAny = AssetService :: any
+			local freezeFn: ((any, any) -> any)? = if type(asAny.CreateDataModelContentAsync) == "function" then asAny.CreateDataModelContentAsync else nil
+			if freezeFn then return freezeFn(asAny, em) end
 			return nil
 		end)
 		if freezeOk and frozen ~= nil then contentObj = frozen end
 		if contentObj == nil then
 			local cOk, cRes = pcall(function()
 				local contentLib = Content :: any
-				if type(contentLib) == "table" and type(contentLib.fromObject) == "function" then return contentLib.fromObject(em) end
+				local fromObj: ((any) -> any)? = if type(contentLib) == "table" and type(contentLib.fromObject) == "function" then contentLib.fromObject else nil
+				if fromObj then return fromObj(em) end
 				return nil
 			end)
 			if cOk and cRes ~= nil then contentObj = cRes end

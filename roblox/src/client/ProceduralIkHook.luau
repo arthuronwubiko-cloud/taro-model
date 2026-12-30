@@ -11,14 +11,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local JointAdapter: any = nil
+type JointAdapterApi = {
+	clampLookAtWeight: (weight: number) -> number,
+	registerIkChain: (rig: Instance, jointNames: { string }) -> (),
+	unregisterIkChain: (rig: Instance, jointNames: { string }?) -> (),
+}
+
+local JointAdapter: JointAdapterApi? = nil
 do
-	local ok, mod = pcall(function()
-		local shared = ReplicatedStorage:FindFirstChild("Shared")
-		local ja = shared and shared:FindFirstChild("JointAdapter")
-		return if ja then require(ja) else nil
-	end)
-	if ok then JointAdapter = mod end
+	local ok, mod = pcall(function(): JointAdapterApi return require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("JointAdapter")) end)
+	if ok and type(mod) == "table" then JointAdapter = mod end
 end
 
 local ProceduralIkHook = {}
@@ -64,7 +66,8 @@ function ProceduralIkHook.clampWeight(ikType: any, weight: number): number
 	local isLookAt = false
 	pcall(function() isLookAt = (ikType == Enum.IKControlType.LookAt) end)
 	if isLookAt then
-		if JointAdapter and type(JointAdapter.clampLookAtWeight) == "function" then return JointAdapter.clampLookAtWeight(w) end
+		local adapter = JointAdapter
+		if adapter and type(adapter.clampLookAtWeight) == "function" then return adapter.clampLookAtWeight(w) end
 		return math.clamp(w, 0, MAX_LOOKAT_WEIGHT)
 	end
 	return math.clamp(w, 0, 1.0)
@@ -93,7 +96,9 @@ local function destroyPoleAttachment(att: Attachment?)
 end
 
 local function cleanupRig()
-	if activeCharacter and JointAdapter and type(JointAdapter.unregisterIkChain) == "function" then pcall(function() JointAdapter.unregisterIkChain(activeCharacter) end) end
+	local charToClear = activeCharacter
+	local adapter = JointAdapter
+	if charToClear and adapter and type(adapter.unregisterIkChain) == "function" then pcall(adapter.unregisterIkChain, charToClear, nil) end
 	clearConnections(charConns)
 	destroyPoleAttachment(leftFootTarget)
 	destroyPoleAttachment(rightFootTarget)
@@ -102,8 +107,9 @@ local function cleanupRig()
 	destroyPoleAttachment(rightKneePole)
 	destroyPoleAttachment(leftElbowPole)
 	destroyPoleAttachment(rightElbowPole)
-	if ikFolder then pcall(function()
-		if ikFolder.Parent then ikFolder:Destroy() end
+	local folder = ikFolder
+	if folder then pcall(function()
+		if folder.Parent then folder:Destroy() end
 	end) end
 	ikFolder = nil
 	leftFootTarget = nil
@@ -213,7 +219,8 @@ local function bindCharacter(char: Model?)
 	end
 
 	activeCharacter = char
-	if JointAdapter and type(JointAdapter.registerIkChain) == "function" then
+	local adapter = JointAdapter
+	if adapter and type(adapter.registerIkChain) == "function" then
 		local lockedJoints: { string } = {}
 		if aimIk then
 			table.insert(lockedJoints, "UpperTorso")
@@ -229,7 +236,7 @@ local function bindCharacter(char: Model?)
 			table.insert(lockedJoints, "RightLowerLeg")
 			table.insert(lockedJoints, "RightFoot")
 		end
-		pcall(function() JointAdapter.registerIkChain(char, lockedJoints) end)
+		pcall(adapter.registerIkChain, char, lockedJoints)
 	end
 	table.insert(
 		charConns,
@@ -283,11 +290,12 @@ function ProceduralIkHook.step(_dt: number)
 	local grounded = (not seated) and hum.FloorMaterial ~= Enum.Material.Air and hum.MoveDirection.Magnitude < 0.25
 
 	-- Subtle camera-facing aim tilt while active on foot (strictly <= 0.999 LookAt cap)
-	if aimIk and aimTarget then
+	local targetAtt = aimTarget
+	if aimIk and targetAtt then
 		local cam = Workspace.CurrentCamera
 		if cam and not seated then
 			pcall(function()
-				aimTarget.WorldPosition = cam.CFrame.Position + cam.CFrame.LookVector * AIM_TARGET_DIST
+				targetAtt.WorldPosition = cam.CFrame.Position + cam.CFrame.LookVector * AIM_TARGET_DIST
 				aimIk.Weight = ProceduralIkHook.clampWeight(Enum.IKControlType.LookAt, MAX_AIM_WEIGHT)
 			end)
 		else
@@ -329,8 +337,9 @@ function ProceduralIkHook.init()
 end
 
 function ProceduralIkHook.destroy()
-	if renderConn then
-		pcall(function() renderConn:Disconnect() end)
+	local conn = renderConn
+	if conn then
+		pcall(function() conn:Disconnect() end)
 		renderConn = nil
 	end
 	clearConnections(playerConns)

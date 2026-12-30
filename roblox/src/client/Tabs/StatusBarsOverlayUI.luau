@@ -454,6 +454,7 @@ function StatusBarsOverlayUI.buildChrome(d: BuildChromeDeps): { [string]: any }
 		ZIndex = 4,
 	})
 	ctx.styleCorner(iOverlay, 5)
+	ctx.styleStroke(iOverlay, Color3.fromRGB(214, 210, 198), 1.6)
 	ctx.tag(iOverlay, "TarosIframeBar")
 	r.iframeIndicator = iOverlay
 

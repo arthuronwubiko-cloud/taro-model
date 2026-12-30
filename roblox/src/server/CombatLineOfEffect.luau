@@ -160,8 +160,12 @@ function CombatLineOfEffect.canPvpDamage(attacker: Player, target: Player, sparr
 	end
 	if CombatLineOfEffect.isPlayerInSafeZone(attacker) or CombatLineOfEffect.isPlayerInSafeZone(target) then return false end
 	if socialCodexSvc and type(socialCodexSvc.hasMercyShield) == "function" then
-		if socialCodexSvc.hasMercyShield(target) then return false end
-		if socialCodexSvc.hasMercyShield(attacker) and type(socialCodexSvc.clearMercyShield) == "function" then socialCodexSvc.clearMercyShield(attacker, "PvP Mercy Shield broken because you attacked another player!") end
+		local hasMercy: (Player) -> boolean = socialCodexSvc.hasMercyShield
+		if hasMercy(target) then return false end
+		if hasMercy(attacker) and type(socialCodexSvc.clearMercyShield) == "function" then
+			local clearMercy: (Player, string) -> () = socialCodexSvc.clearMercyShield
+			clearMercy(attacker, "PvP Mercy Shield broken because you attacked another player!")
+		end
 	end
 	if allySvc and type(allySvc.canDamage) == "function" then
 		local ok, allowed = pcall(allySvc.canDamage, attacker, target)
@@ -173,7 +177,8 @@ end
 function CombatLineOfEffect.findEnemiesInRadius(enemyAIServer: any, origin: Vector3, radius: number): { any }
 	local hits: { any } = {}
 	if not enemyAIServer or type(enemyAIServer.getEnemiesFolder) ~= "function" then return hits end
-	local folder = enemyAIServer.getEnemiesFolder()
+	local getFolder: () -> Folder? = enemyAIServer.getEnemiesFolder
+	local folder = getFolder()
 	if not folder then return hits end
 	for _, child in ipairs(folder:GetChildren()) do
 		if child:IsA("Model") then
@@ -186,15 +191,20 @@ end
 
 function CombatLineOfEffect.findPvpTargetsInRadius(attacker: Player, origin: Vector3, radius: number, lagCompSvc: any?, canDamageFn: ((Player, Player) -> boolean)?, sparringSvc: any?): { Player }
 	local targets: { Player } = {}
-	local attackerSparring = sparringSvc ~= nil and type(sparringSvc.isInSparringMatch) == "function" and sparringSvc.isInSparringMatch(attacker.UserId) == true
+	local attackerSparring = false
+	if sparringSvc ~= nil and type(sparringSvc.isInSparringMatch) == "function" then
+		local isSparringFn: (number) -> boolean = sparringSvc.isInSparringMatch
+		attackerSparring = isSparringFn(attacker.UserId) == true
+	end
 	if not attackerSparring and (CombatLineOfEffect.isPlayerInSafeZone(attacker) or CombatLineOfEffect.isPositionInSafeZone(origin)) then return targets end
+	local validateSphere: ((Player, Player, Vector3, number) -> boolean)? = if lagCompSvc and type(lagCompSvc.validateHitSphere) == "function" then lagCompSvc.validateHitSphere else nil
 	for _, other in ipairs(Players:GetPlayers()) do
 		if other ~= attacker and other.Parent == Players then
 			local oChar = other.Character
 			local oHum = oChar and oChar:FindFirstChildOfClass("Humanoid")
 			local oHrp = oChar and oChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if oHum and oHum.Health > 0 and oHrp then
-				local inRange = if lagCompSvc and type(lagCompSvc.validateHitSphere) == "function" then lagCompSvc.validateHitSphere(attacker, other, origin, radius) else ((oHrp.Position - origin).Magnitude <= radius)
+				local inRange = if validateSphere then validateSphere(attacker, other, origin, radius) else ((oHrp.Position - origin).Magnitude <= radius)
 				local allowed = if canDamageFn then canDamageFn(attacker, other) else CombatLineOfEffect.canPvpDamage(attacker, other, sparringSvc, nil, nil)
 				if inRange and allowed then table.insert(targets, other) end
 			end
@@ -246,7 +256,10 @@ function CombatLineOfEffect.emitVfxPulseUnreliable(remote: any, kind: string, po
 end
 
 function CombatLineOfEffect.fireFeedback(enemyAIServer: any, vfxPulseRemote: any, pos: Vector3, radius: number, payload: { [string]: any }, alwaysInclude: { Player }?)
-	if enemyAIServer and type(enemyAIServer.fireCombatFeedbackNearby) == "function" then enemyAIServer.fireCombatFeedbackNearby(pos, radius, payload, alwaysInclude or {}) end
+	if enemyAIServer and type(enemyAIServer.fireCombatFeedbackNearby) == "function" then
+		local fireNearby: (Vector3, number, { [string]: any }, { Player }) -> () = enemyAIServer.fireCombatFeedbackNearby
+		fireNearby(pos, radius, payload, alwaysInclude or {})
+	end
 	local kind = payload.kind
 	if typeof(kind) == "string" and VFX_KIND_CODE[kind] ~= nil then CombatLineOfEffect.emitVfxPulseUnreliable(vfxPulseRemote, kind, pos, radius, payload.color) end
 end

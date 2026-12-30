@@ -26,6 +26,7 @@ do
 end
 
 export type TelegraphCue = "Parryable" | "Unblockable"
+export type TelegraphClass = "ParryableAmber" | "UnblockableCrimson" | "JumpableRing" | "LineOfSightPillar"
 export type TelegraphMarker = "ParryWindow" | "GuardBreak"
 export type TelegraphShape = "AmberRing" | "CrimsonWedge"
 export type BossPattern = "DashCleave" | "RadialBurst" | "Phase2Barrage" | "PathwaySignature"
@@ -191,7 +192,7 @@ end
 function EnemyAIBehaviors.resolveBossPhase(healthRatio: number): number
 	if healthRatio <= 0.30 then
 		return 3
-	elseif healthRatio <= 0.65 then
+	elseif healthRatio <= 0.60 then
 		return 2
 	end
 	return 1
@@ -205,6 +206,13 @@ local function scheduleDebris(inst: Instance, lifetime: number)
 	end) end
 end
 
+function EnemyAIBehaviors.resolveTelegraphClass(cue: TelegraphCue, isJumpableRing: boolean?, isPillarLos: boolean?): TelegraphClass
+	if isPillarLos then return "LineOfSightPillar" end
+	if isJumpableRing then return "JumpableRing" end
+	if cue == "Unblockable" then return "UnblockableCrimson" end
+	return "ParryableAmber"
+end
+
 function EnemyAIBehaviors.resolveBossTelegraphFromClip(clipId: string?, fallbackCue: TelegraphCue): (TelegraphCue, TelegraphMarker, TelegraphShape, Color3, number)
 	local foundGuardBreak = false
 	local foundParryWindow = false
@@ -214,15 +222,22 @@ function EnemyAIBehaviors.resolveBossTelegraphFromClip(clipId: string?, fallback
 		local ok, def = pcall(AnimationRegistry.getClip, clipId)
 		if ok and type(def) == "table" and type(def.keyframes) == "table" then
 			for _, kf in ipairs(def.keyframes) do
-				if type(kf.markers) == "table" then
-					for _, mSpec in ipairs(kf.markers) do
-						local mName = mSpec and mSpec.name
-						if mName == "GuardBreak" then
-							foundGuardBreak = true
-							markerTime = tonumber(kf.time) or 0
-						elseif mName == "ParryWindow" and not foundParryWindow then
-							foundParryWindow = true
-							if not foundGuardBreak then markerTime = tonumber(kf.time) or 0 end
+				if type(kf) == "table" then
+					local kfTbl = kf :: { [string]: unknown }
+					local markers = kfTbl.markers
+					local kfTime = tonumber(kfTbl.time) or 0
+					if type(markers) == "table" then
+						for _, mSpec in ipairs(markers :: { unknown }) do
+							if type(mSpec) == "table" then
+								local mName = (mSpec :: { [string]: unknown }).name
+								if mName == "GuardBreak" then
+									foundGuardBreak = true
+									markerTime = kfTime
+								elseif mName == "ParryWindow" and not foundParryWindow then
+									foundParryWindow = true
+									if not foundGuardBreak then markerTime = kfTime end
+								end
+							end
 						end
 					end
 				end
@@ -246,12 +261,14 @@ function EnemyAIBehaviors.emitTelegraphCue(
 	customColor: Color3?
 )
 	local resolvedCue, markerName, telegraphShape, baseColor, markerTime = EnemyAIBehaviors.resolveBossTelegraphFromClip(clipId, fallbackCue)
+	local resolvedClass = EnemyAIBehaviors.resolveTelegraphClass(resolvedCue, clipId == "boss_verdant_bloom" or clipId == "boss_umbral_sweep", clipId == "boss_psionic_verdict")
 	local safeCol = EnemyAIBehaviors.clampMatteColor(customColor or baseColor)
 	local payload: { [string]: any } = {
 		kind = "TelegraphCue",
 		position = Vector3.new(groundPos.X, math.max(1.6, groundPos.Y), groundPos.Z),
 		origin = origin,
 		telegraphCue = resolvedCue,
+		telegraphClass = resolvedClass,
 		markerName = markerName,
 		telegraphShape = telegraphShape,
 		color = safeCol,

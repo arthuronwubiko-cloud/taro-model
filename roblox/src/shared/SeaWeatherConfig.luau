@@ -131,20 +131,18 @@ function SeaWeatherConfig.sampleWeatherAt(pos: Vector3, serverTime: number): Wea
 		intensity = 0.15,
 	} end
 
-	-- Peaceful Safe-Zone phenomena (e.g. #21 Floating Market) always stay in Calm harbor weather
+	-- Safe-harbor weather damping for all 6 Phenomenon docks (#21-#26), matching GerstnerWaveField.getHarborDamping
 	if Islands.PHENOMENA then
 		for _, ph in ipairs(Islands.PHENOMENA) do
-			if ph.isSafeZone then
-				local pdx = pos.X - ph.center.X
-				local pdz = pos.Z - ph.center.Z
-				local pDistFromEdge = math.max(0, math.sqrt(pdx * pdx + pdz * pdz) - ph.radius)
-				if pDistFromEdge < SeaWeatherConfig.SAFE_HARBOR_MARGIN then return {
-					cell = SeaWeatherConfig.CELLS.Calm,
-					crosswindVec = Vector3.zero,
-					inSafeHarbor = true,
-					intensity = 0.15,
-				} end
-			end
+			local pdx = pos.X - ph.center.X
+			local pdz = pos.Z - ph.center.Z
+			local pDistFromEdge = math.max(0, math.sqrt(pdx * pdx + pdz * pdz) - ph.radius)
+			if pDistFromEdge < SeaWeatherConfig.SAFE_HARBOR_MARGIN then return {
+				cell = SeaWeatherConfig.CELLS.Calm,
+				crosswindVec = Vector3.zero,
+				inSafeHarbor = true,
+				intensity = 0.15,
+			} end
 		end
 	end
 

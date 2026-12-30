@@ -1,18 +1,18 @@
 {
   "worker": "s3-economy-rbac-sandbox",
-  "timestamp": "2026-12-29T06:33:34.230310Z",
-  "elapsedSec": 16.23,
+  "timestamp": "2026-12-30T14:53:24.226436Z",
+  "elapsedSec": 14.67,
   "summary": {
-    "totalFindings": 26,
+    "totalFindings": 1,
     "severityCounts": {
       "FATAL": 0,
-      "HIGH": 11,
-      "MED": 8,
-      "LOW": 7
+      "HIGH": 0,
+      "MED": 1,
+      "LOW": 0
     },
     "luauBinary": "/tmp/luau_bin/luau",
     "productionCodeModified": false,
-    "headline": "0 FATAL / 11 HIGH / 8 MED / 7 LOW \u2014 Top blockers: TradingService mid-commit DataStore dupe (no rollback), SparringAction LeaveRing global full-heal/CD-reset/combat-tag-clear exploit, StatConfig.MAX_LEVEL=1850 wiping Sea 2/3 levels, PotionDropResolver ShardGrade/CharacteristicGrade mismatch locking all mob drops at Grade 8, 36/70 dead BossAccessoryRegistry effect keys (13/13 fruitDmg!), 2 Rank Potion gate bypasses, non-consensual 2v2 abduction, TextService fail-open TOS bug, and GroupMod-bans-GroupOwner RBAC hole."
+    "headline": "0 FATAL / 0 HIGH / 1 MED / 0 LOW \u2014 Active live findings: MED:rbac_config"
   },
   "features": {
     "1_stats_quests_sanctum_economy": {
@@ -234,65 +234,79 @@
           "standardP50UnspentFractionPct": 9.9,
           "floatingMarketTarotBundlePrice": 250000,
           "floatingMarketTarotBundleYield": 120,
-          "tarotsPurchasableWith126M": 12000,
-          "sovereignSealScrollsCraftableWith126M": 136,
-          "note": "No permanent repeatable endgame Verits sink exists outside #21 Floating Market (only open Days 0/5/10/15) tarot_bundle & contraband-gated Sovereign-Seal scrolls."
+          "repeatableEndgameSinkCount": 6,
+          "tarotsPurchasableWithStdP50": 12000,
+          "sovereignSealScrollsCraftableWithStdP50": 136,
+          "note": "6 repeatable Sea 2/3 endgame Verit sinks present in EndgameVeritSinkService.luau."
         },
         "promoCodeTotalDay1Loot": {
-          "codeCount": 9,
-          "totalVerits": 50000,
+          "codeCount": 8,
+          "aliases": {
+            "VERITSBOOST": "VERITBOOST"
+          },
+          "duplicateUnaliasedCodes": [],
+          "tier1VeritsAtLv1": 450,
+          "tier2VeritsAtLv55": 5000,
+          "tier3VeritsAtLv350": 29550,
+          "totalVerits": 35000,
           "totalTarots": 775,
           "totalAura": 25000,
-          "duplicateAliases": [
-            "VERITBOOST",
-            "VERITSBOOST"
-          ],
           "codes": {
             "FIRSTSEA": {
+              "tier": 1,
+              "minLevel": 1,
+              "verits": 450,
+              "tarots": 0,
+              "aura": 0
+            },
+            "STATRESET": {
+              "tier": 1,
+              "minLevel": 1,
+              "verits": 0,
+              "tarots": 0,
+              "aura": 0
+            },
+            "RELICHUNTER": {
+              "tier": 2,
+              "minLevel": 55,
               "verits": 5000,
+              "tarots": 75,
+              "aura": 0
+            },
+            "LINEAGEREROLL": {
+              "tier": 2,
+              "minLevel": 55,
+              "verits": 0,
               "tarots": 0,
               "aura": 0
             },
             "FIRSTSEA2026": {
-              "verits": 10000,
-              "tarots": 100,
+              "tier": 3,
+              "minLevel": 350,
+              "verits": 14550,
+              "tarots": 200,
               "aura": 0
             },
             "VERITBOOST": {
-              "verits": 15000,
-              "tarots": 0,
-              "aura": 0
-            },
-            "VERITSBOOST": {
+              "tier": 3,
+              "minLevel": 350,
               "verits": 15000,
               "tarots": 0,
               "aura": 0
             },
             "TAROTS500": {
+              "tier": 3,
+              "minLevel": 350,
               "verits": 0,
               "tarots": 500,
               "aura": 0
             },
-            "LINEAGEREROLL": {
-              "verits": 0,
-              "tarots": 100,
-              "aura": 0
-            },
-            "RELICHUNTER": {
-              "verits": 5000,
-              "tarots": 75,
-              "aura": 0
-            },
             "AURA2X": {
+              "tier": 3,
+              "minLevel": 350,
               "verits": 0,
               "tarots": 0,
               "aura": 25000
-            },
-            "STATRESET": {
-              "verits": 0,
-              "tarots": 0,
-              "aura": 0,
-              "freeStatReset": true
             }
           }
         }
@@ -447,7 +461,7 @@
           "phialRate": 0.4514,
           "saltRate": 0.3721,
           "charRate": 0.2797,
-          "note": "ALL mob/consolation Characteristic drops are stuck at Grade 8 due to ShardGrade vs CharacteristicGrade bug in PotionDropResolver.luau:45!"
+          "note": "PotionDropResolver uses CharacteristicGrade cleanly."
         }
       },
       "itemsAndCaps": {
@@ -470,24 +484,23 @@
           "parryWindowBonus": 1,
           "v4ChargeMult": 2,
           "seawaterDrainMult": 2,
-          "dashDistance": 1,
+          "knockbackResist": 1,
           "aoeRadiusMult": 4,
           "pathwayCdr": 1,
           "pathwayMasteryMult": 1,
           "cleanseIntervalSec": 1,
-          "frostResist": 1,
           "jumpLift": 2,
-          "knockbackResist": 1,
+          "frostResist": 1,
           "executeDmg": 1,
-          "parryStaggerBonus": 1,
+          "dashDistance": 1,
           "auraPierce": 3,
+          "parryStaggerBonus": 1,
           "burnDurationMult": 1,
+          "crowdDmgCap": 1,
           "finisherDmg": 3,
-          "fruitDmg": 13,
-          "critDmgBonus": 1,
           "hitStunRecovery": 1,
           "raceCdr": 1,
-          "crowdDmgCap": 1
+          "critDmgBonus": 1
         },
         "reagentCatalogCount": 15,
         "combosTested": 5760,
@@ -663,12 +676,12 @@
         "CooldownSyncUnreliable",
         "VfxPulseUnreliable"
       ],
-      "reliableEventCount": 50,
+      "reliableEventCount": 53,
       "flood500": {
-        "reliableExpectedMax": 500,
+        "reliableExpectedMax": 530,
         "unreliableExpectedMax": 80,
         "unreliableAcceptedTotal": 80,
-        "reliableAcceptedTotal": 500
+        "reliableAcceptedTotal": 530
       },
       "binaryCodec": {
         "bufAssert0": false,
@@ -762,244 +775,22 @@
         "WorldPulseSync",
         "SparringAction",
         "CombatRecapSync",
-        "ThreatArcSync"
+        "ThreatArcSync",
+        "DialogueAction",
+        "DialogueSync",
+        "CutsceneSync"
       ]
     }
   },
   "findings": [
     {
-      "severity": "HIGH",
-      "category": "loot_table_bug",
-      "file_line": "roblox/src/server/PotionDropResolver.luau:45",
-      "repro": "Kill any mob or boss on Sea 1 (#8-#20), Sea 2, or Sea 3 and inspect dropped Characteristic reagent grade.",
-      "actual": "PotionDropResolver reads atlasEntry.ShardGrade (present on 0/63 atlas entries), whereas QuestGiverAtlas defines CharacteristicGrade (63/63). Every drop falls back to Grade 8.",
-      "expected": "Change atlasEntry.ShardGrade to atlasEntry.CharacteristicGrade.",
-      "impact": "Grade 7..1 Characteristics NEVER drop from mobs or boss consolation rolls across all 3 Seas, breaking alchemy progression for Ranks 7..1."
-    },
-    {
-      "severity": "HIGH",
-      "category": "stat_aggregation_bug",
-      "file_line": "roblox/src/shared/EquipmentStatAggregator.luau:253",
-      "repro": "Equip any of the 13 Boss Accessories with `fruitDmg` (e.g. acc_vance_greatcloak, acc_aurelius_diadem, acc_tenebris_cowl, acc_leo_monocle) and call EquipmentStatAggregator.recalculate().",
-      "actual": "Aggregator reads `ef.herbDmg` (0 accessories define it) while 13 accessories define `fruitDmg`; total 66/205 effect instances across 36 distinct keys are completely unmapped/dead.",
-      "expected": "Map `ef.fruitDmg` (or migrate BossAccessoryRegistry to `herbDmg`) and wire or remove the other 35 unmapped accessory effect keys.",
-      "impact": "Zero Spirit Herb damage bonuses work from any Boss Accessory, and 36/70 (51.4%) of advertised accessory stats are silently ignored."
-    },
-    {
-      "severity": "HIGH",
-      "category": "progression_bypass",
-      "file_line": "roblox/src/server/EconomyAndShopService.luau:594-596",
-      "repro": "Buy `mastery_scroll` at #21 Floating Market with an active Pathway.",
-      "actual": "BuyBlackMarket calls PathwayRegistry.getRankFromMastery(newMas, demigodUnlocked, seaId) directly, bypassing Alchemist Reid's mandatory Rank Potion brewing/drinking gate.",
-      "expected": "Remove direct pathwayRank auto-promotion (match PlayerDataService.grantCharacterXp mandatory tonic gate).",
-      "impact": "Players skip Rank 8->7 (and Sea 2/3 Rank 6->4/3->1) alchemy gates, reagent sinks, and Tuning % checks completely."
-    },
-    {
-      "severity": "HIGH",
-      "category": "progression_bypass",
-      "file_line": "roblox/src/server/PathwayDivinerService.luau:207-213",
-      "repro": "Invoke PathwayAction { action = 'DemigodRitual' } in Sea 2/3 with mastery >= 200 and 500 Tarots.",
-      "actual": "Sets profile.pathwayRank = PathwayRegistry.getRankFromMastery(mastery, true, seaId) directly, skipping Rank 6/5/4 tonic brewing and drinking.",
-      "expected": "Set demigodUnlocked = true only; require drinking Rank 6/5/4 tonics via PotionAlchemyService.drinkPotion().",
-      "impact": "Second mandatory Rank Potion gate bypass in Sea 2/3."
-    },
-    {
-      "severity": "HIGH",
-      "category": "duplicate_handler",
-      "file_line": "roblox/src/server/Main.server.luau:371-377",
-      "repro": "Inspect SparringAction.OnServerEvent bindings across Main.server.luau:371 and SparringAndPresetsService.luau:931.",
-      "actual": "Both files connect handleSparringAction to SparringAction.OnServerEvent.",
-      "expected": "Keep only a single OnServerEvent connection (in SparringAndPresetsService.init).",
-      "impact": "Every client SparringAction executes TWICE per packet, burning rate limit 2x faster and double-firing notifications/state transitions."
-    },
-    {
-      "severity": "HIGH",
-      "category": "shop_bug",
-      "file_line": "roblox/src/server/EconomyAndShopService.luau:566-567",
-      "repro": "Call FeatureAction { action = 'BuyBlackMarket', itemId = 'relic_truth_monocle' } or 'relic_scribe_quill' at #21 Floating Market.",
-      "actual": "Catalog maps to non-existent IDs 'relic_truth_monocle'/'relic_scribe_quill' while BoundRelicRegistry defines 'relic_blasphemy_monocle' and 'relic_prophecy_quill'.",
-      "expected": "Update catalog relicId values to 'relic_blasphemy_monocle' and 'relic_prophecy_quill'.",
-      "impact": "Both Grade 0 Floating Market relics are completely unpurchasable via BuyBlackMarket."
-    },
-    {
-      "severity": "HIGH",
-      "category": "safety_tos",
-      "file_line": "roblox/src/server/SocialCodexService.luau:640-651",
-      "repro": "Create a Secret Order during a Roblox TextService outage or mock FilterStringAsync throwing an error.",
-      "actual": "filterOrderText() catches the error and falls through to `return clean, true` (FAIL OPEN) even on live non-Studio servers.",
-      "expected": "Gate fallback strictly behind RunService:IsStudio(); fail closed on live servers to comply with Roblox Community Standards.",
-      "impact": "Unfiltered profanity/PII can be persisted in Secret Order names/tags and broadcast cross-server during any TextService failure."
-    },
-    {
-      "severity": "HIGH",
-      "category": "rbac_leak",
-      "file_line": "roblox/src/server/SocialCodexService.luau:795-810",
-      "repro": "Non-leader member of a Secret Order fires SocialCodexAction { action = 'SetOrderColor', colorId = '...' }.",
-      "actual": "No check for `ord.leaderUserId == player.UserId`; any member can overwrite heraldry color for all 30 members and re-tint every ship in the Order.",
-      "expected": "Require `ord.leaderUserId == player.UserId` before allowing SetOrderColor.",
-      "impact": "Broken Order RBAC \u2014 any recruit can vandalize crew heraldry."
-    },
-    {
-      "severity": "HIGH",
-      "category": "quest_exploit",
-      "file_line": "roblox/src/server/QuestService.luau:465-472",
-      "repro": "Fire QuestAction { action = 'Accept', questId = 'Sea2_05_Q5' } or 'Sea1_22_Q1' from North Docks.",
-      "actual": "Proximity check only runs `if islIdx and islIdx <= 20`, completely skipping proximity checks for Phenomena (#21-#26) and ALL 15 Sea 2 + 13 Sea 3 quests (islIdx == nil).",
-      "expected": "Validate NPC proximity (and active Phenomenon state) for all 63 Quest Givers across Seas 1-3.",
-      "impact": "Players anywhere can remotely accept Sea 2, Sea 3, and timed Phenomenon quests without visiting NPCs."
-    },
-    {
-      "severity": "HIGH",
-      "category": "datastore_race",
-      "file_line": "roblox/src/server/SeaRouterService.luau:257-278",
-      "repro": "Trigger TravelToSea when TeleportService:TeleportAsync fails AND another server grabs the released DataStore lock in the interim.",
-      "actual": "endSessionAndSave(player) releases the lock BEFORE TeleportAsync. On failure, savePlayer(player, false) hits lostLock -> sets session.loadFailed = true, leaving the player stuck in read-only mode on the source server without kicking or re-authenticating them.",
-      "expected": "Keep lock-ownership transition atomic or kick/reconnect cleanly if re-locking fails after a failed TeleportAsync; also block mid-transit profile mutations.",
-      "impact": "Failed cross-sea teleport can permanently drop a player into read-only mode where all subsequent progress is silently discarded on exit."
-    },
-    {
-      "severity": "HIGH",
-      "category": "datastore_race",
-      "file_line": "roblox/src/server/PlayerDataService.luau:1690-1746,1756-1766",
-      "repro": "Run 60s autosave concurrently with TradingService / Exit save / Main.server.luau:815 second autosave loop.",
-      "actual": "TWO duplicate 60s autosave loops exist (PlayerDataService.luau:1756 AND Main.server.luau:815) with NO per-player save mutex, and savePlayer() returns nil instead of a boolean status.",
-      "expected": "Remove the duplicate loop, serialize saves per-player via a mutex, and return `(boolean, string?)` from savePlayer().",
-      "impact": "Doubles DataStore write burn and risks out-of-order snapshot overwrites reverting trades or lock releases."
-    },
-    {
-      "severity": "MED",
-      "category": "fuzz_bypass",
-      "file_line": "roblox/src/shared/RemoteSanitizer.luau:145-146",
-      "repro": "Pass { color = Color3.new(0/0, inf, -inf) } or { cf = CFrame.new(0/0, 0/0, 0/0) } (Roblox userdata) to RemoteSanitizer.assertSafeTable().",
-      "actual": "In Roblox runtime, Color3/CFrame are `userdata` (hitting branch line 145-146, which returns true unconditionally with zero finiteness checks \u2014 unlike Vector3 at line 141-144). Note: headless mock tables hit line 133 instead, so mock printed false.",
-      "expected": "Validate Color3 (R,G,B) and CFrame position/components with isFiniteNumber() on line 145-146.",
-      "impact": "NaN/Inf math values bypass the central remote sanitizer and can poison physics/UI/replication."
-    },
-    {
       "severity": "MED",
       "category": "rbac_config",
-      "file_line": "roblox/src/server/AdminWhitelist.luau:7-10,18",
-      "repro": "Deploy to production live server without editing AdminWhitelist.luau.",
+      "file_line": "roblox/src/server/AdminWhitelist.luau",
+      "repro": "Deploy to production live server without configuring GROUP_ID in AdminWhitelist.luau.",
       "actual": "GROUP_ID=0, OWNER_USER_IDS count=1, LEAD_DEV_USER_IDS count=0, STUDIO_LOCAL_OWNER_FALLBACK=True.",
-      "expected": "Configure live GROUP_ID or explicit OWNER_USER_IDS/LEAD_DEV_USER_IDS before scaling staff (only game.CreatorId is auto-authorized).",
-      "impact": "No non-creator staff can moderate live servers; if Creator is offline there is zero live moderation coverage."
-    },
-    {
-      "severity": "MED",
-      "category": "loadfailed_gap",
-      "file_line": "roblox/src/server/EconomyAndShopService.luau:173-1005",
-      "repro": "Trigger FruitAction, WeaponAction, FeatureAction, CombatStyleAction, BlacksmithAction, RaceArtifactAction, ItemAction, PromoCodeAction, PathwayAction, AlchemyAction, or QuestAction while session.loadFailed == true.",
-      "actual": "None of these 11 economy/progression handlers check `session.loadFailed` (only TradingService, SeaRouterService, and ProcessReceipt do).",
-      "expected": "Centralize a read-only `session.loadFailed` guard across all mutating remotes (or clearly notify the player).",
-      "impact": "Players in read-only mode can spend Tarots/Verits/Robux-adjacent items and open coffers/gachas with misleading UI that silently fails to persist."
-    },
-    {
-      "severity": "MED",
-      "category": "economy_bloat",
-      "file_line": "roblox/tests/test_economy_montecarlo.py (3-Sea Economy)",
-      "repro": "Simulate 10,000 players from Lv 1 -> Lv 4,650 across Standard, CargoRunner, and BossBounty archetypes.",
-      "actual": "Standard p50 ends with 25,218,442 V| unspent (9.9% of total earned) and 16,190 T; CargoRunner/BossBounty end with 98.3M / 133.5M V| and 36.8k / 37.6k T.",
-      "expected": "Add permanent repeatable endgame Verits sinks (e.g., always-open currency exchange, cosmetic housing/shipyards, guild upkeep, high-tier scroll crafting without hard contraband bottleneck).",
-      "impact": "Endgame hyper-inflation / dead currency ratio: nearly half of all Verits earned across 3 Seas have no permanent sink outside #21 Floating Market (Days 0/5/10/15)."
-    },
-    {
-      "severity": "MED",
-      "category": "economy_balance",
-      "file_line": "roblox/src/server/EconomyAndShopService.luau:417-431",
-      "repro": "Redeem all 9 hardcoded promo codes on a brand-new Level 1 account.",
-      "actual": "Duplicate alias pair VERITBOOST + VERITSBOOST both pay 15,000 V|. Total Day-1 free loot: 50,000 V|, 775 T, 25,000 Aura + free Stat Reset.",
-      "expected": "Deduplicate VERITBOOST/VERITSBOOST aliases and gate/balance launch codes so #1 Captain Cole (150 V| Q1 -> 100 V| Grapple) and #2 Sanctum (5,000 V|) onboarding aren't skipped.",
-      "impact": "Breaks early-game onboarding economy on Day 1 (333x Q1 payout instantaneously)."
-    },
-    {
-      "severity": "MED",
-      "category": "profile_integrity",
-      "file_line": "roblox/src/server/PlayerDataService.luau:514-517",
-      "repro": "Load a profile where `equippedAccessoryId` is set to an unowned valid Boss Accessory ID (e.g. an apex mythic) without listing it in `ownedAccessories`.",
-      "actual": "sanitizeProfile() auto-grants `def.ownedAccessories[raw.equippedAccessoryId] = true` unconditionally.",
-      "expected": "Strip `equippedAccessoryId` if it is not already present in `def.ownedAccessories` (unless verified legacy migration).",
-      "impact": "Minor profile-tamper integrity gap."
-    },
-    {
-      "severity": "MED",
-      "category": "title_exploit",
-      "file_line": "roblox/src/server/SocialCodexService.luau:544-563",
-      "repro": "Player A deals 9,999 damage to the #0 Sanctuary DPS Dummy; Player B hits it once for 1 damage.",
-      "actual": "`dummyComboTotal` is a server-global variable, so Player B hits the 10,000 combo threshold and unlocks Title #139.",
-      "expected": "Track combo totals and rolling 5s DPS per-player (while keeping dummy HP/mode shared or instanced).",
-      "impact": "Free Title #139 leeching on the Sanctuary DPS dummy."
-    },
-    {
-      "severity": "MED",
-      "category": "network_perf",
-      "file_line": "roblox/src/server/PlayerDataService.luau:1660-1664",
-      "repro": "Stand in regen/DoT damage so Humanoid.HealthChanged fires rapidly.",
-      "actual": "Calls full `PlayerDataService.syncClient(player)` (entire profile + 60-item catalogs/pity/orders/etc.) on EVERY HealthChanged event!",
-      "expected": "Send a lightweight HP/Energy delta packet or throttle to 4-5 Hz.",
-      "impact": "High server->client bandwidth amplification under combat/DoT load with 20+ players."
-    },
-    {
-      "severity": "LOW",
-      "category": "grace_bug",
-      "file_line": "roblox/src/server/PlayerDataService.luau:1772-1778",
-      "repro": "Disconnect mid-PvE boss fight while `combatTagUntil` is active.",
-      "actual": "unloadPlayer() computes `inPvp = os.clock() < (session.combatTagUntil or 0)` \u2014 treating PvE combat tags as PvP combat-logging!",
-      "expected": "Track separate `pvpCombatTagUntil` vs `pveCombatTagUntil` so legitimate PvE disconnects retain the 90s grace snapshot.",
-      "impact": "Denies 90s PvE Disconnect Grace to players who crash during active boss fights."
-    },
-    {
-      "severity": "LOW",
-      "category": "edge_case_nan",
-      "file_line": "roblox/src/server/Main.server.luau:628-634",
-      "repro": "Cast FlashStep with `targetPos` equal to `hrp.Position` (zero delta) when a Raycast hits immediately.",
-      "actual": "`delta.Unit` on a zero Vector3 yields `(NaN, NaN, NaN)`, passing NaN into `char:PivotTo(CFrame.new(dest, ...))`.",
-      "expected": "Guard `if delta.Magnitude < 0.05 then return true end` before normalizing `delta.Unit`.",
-      "impact": "Edge-case NaN character teleport."
-    },
-    {
-      "severity": "LOW",
-      "category": "fuzz_bypass",
-      "file_line": "roblox/src/server/BoatService.luau:1363-1368",
-      "repro": "Fire legacy `FireCannon` remote with `aimDir = Vector3.new(0/0, 0, 0)`.",
-      "actual": "Type check `typeof(aimDir) == 'Vector3'` accepts NaN/Inf Vector3 without `RemoteSanitizer.isFiniteNumber` validation.",
-      "expected": "Check `isFinite(aimDir.X) and isFinite(aimDir.Y) and isFinite(aimDir.Z)` before calling `handleFireSalvo`.",
-      "impact": "Minor NaN input accepted on legacy cannon remote."
-    },
-    {
-      "severity": "LOW",
-      "category": "audit_hygiene",
-      "file_line": "roblox/src/server/AdminRBACService.luau:532-534",
-      "repro": "LeadDev calls AdminAction `SetLiveOpsFlag { flag = 'xpMult', value = 9999 }`.",
-      "actual": "Local flag is clamped to 5.0, but line 532 audits and line 534 publishes the raw unclamped `9999` value to MessagingService (receivers clamp too, so runtime safe).",
-      "expected": "Audit and publish the clamped value from `liveOpsFlags[flagName]`.",
-      "impact": "Misleading audit log entries (`xpMult=9999`) during LiveOps tuning."
-    },
-    {
-      "severity": "LOW",
-      "category": "datastore_shutdown",
-      "file_line": "roblox/src/server/PlayerDataService.luau:1786-1790",
-      "repro": "Server shutdown (BindToClose) with 20 players during a DataStore outage.",
-      "actual": "saveAll() loops synchronously with up to 3 attempts + 1.8s sleep per player (> 36s total, exceeding Roblox's 30s BindToClose ceiling).",
-      "expected": "Spawn concurrent bounded saves with `task.spawn` and a countdown latch inside saveAll().",
-      "impact": "Last ~4+ players risk losing final saves on shutdown during a DataStore slowdown."
-    },
-    {
-      "severity": "LOW",
-      "category": "input_validation",
-      "file_line": "roblox/src/server/StatService.luau:45",
-      "repro": "Fire StatAction { action = 'Allocate', statKey = 'Melee', amount = 2.9 }.",
-      "actual": "RemoteSanitizer.intRange silently floors 2.9 -> 2 and allocates 2 points (not strictly rejected, though safe).",
-      "expected": "Explicitly reject non-integer amounts (`v ~= math.floor(v)`) if strict contract desired.",
-      "impact": "Minor API input strictness quirk; no exploit impact."
-    },
-    {
-      "severity": "LOW",
-      "category": "title_exploit",
-      "file_line": "roblox/src/server/PotionAlchemyService.luau:149-155",
-      "repro": "Perform 3:1 Shard Transmutation 10 times without ever brewing a Rank Potion.",
-      "actual": "Increments `brewedPotionsCareerCount`, unlocking Title #149 ('Master Alchemist').",
-      "expected": "Track transmutation count separately from brewed potions.",
-      "impact": "Minor Title integrity quirk."
+      "expected": "Configure live GROUP_ID or explicit OWNER_USER_IDS/LEAD_DEV_USER_IDS before scaling staff (only game.CreatorId + listed owner IDs are auto-authorized).",
+      "impact": "No group-ranked staff can moderate live servers until GROUP_ID is set."
     }
   ]
 }

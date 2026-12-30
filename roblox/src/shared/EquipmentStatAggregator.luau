@@ -198,7 +198,7 @@ end
 
 function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: any }?): AggregatedStats
 	local p = if typeof(profile) == "table" then profile else {}
-	local ctx = if typeof(context) == "table" then context else {}
+	local ctx: { [string]: any } = if typeof(context) == "table" then context else {}
 
 	local flatHp = 0
 	local hpMultDelta = 0
@@ -402,7 +402,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 		local rel = BoundRelicRegistry.get(relId)
 		if rel then
 			local m = rel.mods
-			local ref = rel.effects or {}
+			local ref: { [string]: number } = rel.effects or {}
 			dmgDelta += m.dmgDelta or 0
 			pvpDmgDelta += m.pvpDmgDelta or 0
 			hpMultDelta += m.hpMultDelta or 0

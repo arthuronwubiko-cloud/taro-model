@@ -8,19 +8,23 @@ Supports:
        - roblox/assets/audio/*      -> <StudioContent>/taros_audio/
        - roblox/assets/animations/* -> <StudioContent>/taros_animations/
        - roblox/assets/pbr/*        -> <StudioContent>/taros_pbr/
+       - roblox/assets/ui/*         -> <StudioContent>/taros_ui/
      Prefers symlinks (with safe copy fallback if privileges block symlinks on Windows).
      Enforces Roblox bug #4995885 guard by checking for running standalone
      RobloxPlayer processes before mutating local content directories.
 
-  2. Automatic Open Cloud rbxassetid:// publishing when ASPHALT_API_KEY is supplied
-     (multipart/form-data to https://apis.roblox.com/assets/v1/assets using exact
-     MIME types: model/x-rbxm for .rbxmx/.rbxm, audio/wav for .wav, image/png for .png).
-     When ASPHALT_API_KEY is absent, operates safely in local-only/dry-run mode
-     (0 cloud quota burned, zero cookies ever used).
+  2. --cloud-dry-run / Automatic Open Cloud rbxassetid:// publishing when ASPHALT_API_KEY is supplied:
+     - Runs `asphalt sync cloud --dry-run` (when `asphalt` binary is installed in ~/.rokit/bin or PATH)
+       to validate `asphalt.toml` and count unsynced assets with 0 cloud quota burned.
+     - Falls back cleanly to pure-Python Open Cloud dry-run validation if `asphalt` is unavailable.
+     - Live Open Cloud upload runs only when `--publish` + `ASPHALT_API_KEY` are supplied without dry-run
+       (multipart/form-data to https://apis.roblox.com/assets/v1/assets using exact MIME types:
+       model/x-rbxm for .rbxmx/.rbxm, audio/wav for .wav, image/png for .png; zero cookies ever used).
 
 Usage:
   python3 roblox/scripts/sync_assets_dual.py --install-studio-content --dry-run
   python3 roblox/scripts/sync_assets_dual.py --install-studio-content --copy
+  python3 roblox/scripts/sync_assets_dual.py --cloud-dry-run --json
   python3 roblox/scripts/sync_assets_dual.py --publish --dry-run
 """
 
@@ -47,6 +51,7 @@ ASSET_GROUPS = (
     ("audio", "taros_audio", (".wav", ".ogg", ".mp3")),
     ("animations", "taros_animations", (".rbxmx", ".rbxm")),
     ("pbr", "taros_pbr", (".png",)),
+    ("ui", "taros_ui", (".png",)),
 )
 
 MIME_BY_EXT = {
@@ -303,12 +308,90 @@ def publish_open_cloud(api_key: str, creator_user_id: str, dry_run: bool) -> tup
     }
 
 
+def _resolve_asphalt_bin() -> Path | None:
+    rokit_bin = Path.home() / ".rokit" / "bin" / ("asphalt.exe" if platform.system().lower().startswith("win") else "asphalt")
+    if rokit_bin.is_file() and os.access(rokit_bin, os.X_OK):
+        return rokit_bin
+    found = shutil.which("asphalt")
+    return Path(found) if found else None
+
+
+def run_asphalt_cloud_dry_run() -> tuple[bool, dict[str, Any]]:
+    """Run `asphalt sync cloud --dry-run` if available, else Python dry-run fallback (0 cloud quota)."""
+    import re
+
+    asphalt_bin = _resolve_asphalt_bin()
+    candidates = _collect_publish_candidates()
+    mime_counts: dict[str, int] = {}
+    for c in candidates:
+        mime_counts[c["mime"]] = mime_counts.get(c["mime"], 0) + 1
+
+    if asphalt_bin is None:
+        return True, {
+            "ok": True,
+            "mode": "python_dry_run_fallback",
+            "asphalt_installed": False,
+            "cloud_quota_used": 0,
+            "candidate_count": len(candidates),
+            "mime_counts": mime_counts,
+            "sample_rbxmx_mime": MIME_BY_EXT[".rbxmx"],
+        }
+
+    try:
+        proc = subprocess.run(
+            [str(asphalt_bin), "sync", "cloud", "--dry-run"],
+            cwd=str(ROBLOX_DIR),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return False, {
+            "ok": False,
+            "mode": "asphalt_cloud_dry_run_error",
+            "asphalt_installed": True,
+            "asphalt_bin": str(asphalt_bin),
+            "cloud_quota_used": 0,
+            "error": str(exc),
+        }
+
+    combined = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+    m_pending = re.search(r"Dry run:\s*(\d+)\s+new asset", combined, re.IGNORECASE)
+    if proc.returncode == 0 or m_pending is not None:
+        pending_count = int(m_pending.group(1)) if m_pending else 0
+        return True, {
+            "ok": True,
+            "mode": "asphalt_cloud_dry_run",
+            "asphalt_installed": True,
+            "asphalt_bin": str(asphalt_bin),
+            "asphalt_exit_code": proc.returncode,
+            "pending_sync_count": pending_count,
+            "cloud_quota_used": 0,
+            "candidate_count": len(candidates),
+            "mime_counts": mime_counts,
+            "sample_rbxmx_mime": MIME_BY_EXT[".rbxmx"],
+            "summary": combined.splitlines()[-1] if combined else "Dry run: 0 pending assets",
+        }
+
+    return False, {
+        "ok": False,
+        "mode": "asphalt_cloud_dry_run_schema_error",
+        "asphalt_installed": True,
+        "asphalt_bin": str(asphalt_bin),
+        "asphalt_exit_code": proc.returncode,
+        "cloud_quota_used": 0,
+        "error": combined[:400],
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Dual-mode local Studio content & Open Cloud rbxassetid:// asset sync.")
     parser.add_argument("--install-studio-content", action="store_true", help="Install assets into local Roblox Studio content/ dir.")
     parser.add_argument("--studio-content-dir", type=Path, default=None, help="Explicit Studio content/ directory override.")
     parser.add_argument("--copy", action="store_true", help="Copy files instead of symlinking.")
     parser.add_argument("--ignore-player-warning", action="store_true", help="Proceed even if RobloxPlayer process check hits (#4995885).")
+    parser.add_argument("--cloud-dry-run", action="store_true", help="Run `asphalt sync cloud --dry-run` (or Python fallback; 0 cloud quota).")
     parser.add_argument("--publish", action="store_true", help="Publish assets via Open Cloud when ASPHALT_API_KEY is set.")
     parser.add_argument("--dry-run", action="store_true", help="Inspect actions without mutating disk or network.")
     parser.add_argument("--json", action="store_true", help="Emit structured JSON output.")
@@ -335,14 +418,17 @@ def main() -> int:
             result["studio_install"] = info_s
             result["ok"] = result["ok"] and ok_s
 
-    if args.publish or api_key:
-        ok_p, info_p = publish_open_cloud(api_key, creator_uid, args.dry_run)
+    if args.cloud_dry_run or (not api_key and not args.install_studio_content):
+        ok_p, info_p = run_asphalt_cloud_dry_run()
         result["open_cloud_publish"] = info_p
         result["ok"] = result["ok"] and ok_p
-    elif not args.install_studio_content:
-        # Default safe inspection mode
-        ok_p, info_p = publish_open_cloud("", creator_uid, True)
+    elif args.publish or api_key:
+        if args.dry_run or not api_key:
+            ok_p, info_p = run_asphalt_cloud_dry_run()
+        else:
+            ok_p, info_p = publish_open_cloud(api_key, creator_uid, False)
         result["open_cloud_publish"] = info_p
+        result["ok"] = result["ok"] and ok_p
 
     if args.json:
         print(json.dumps(result, indent=2))
@@ -355,7 +441,11 @@ def main() -> int:
                 print(f"  WARNING: {si['bug_4995885_warning']}", file=sys.stderr)
         if result["open_cloud_publish"]:
             op = result["open_cloud_publish"]
-            print(f"  Open Cloud: mode={op.get('mode')}, candidates={op.get('candidate_count', op.get('uploaded_count', 0))}, rbxmx_mime={op.get('sample_rbxmx_mime', 'model/x-rbxm')}")
+            print(
+                f"  Open Cloud: mode={op.get('mode')}, candidates={op.get('candidate_count', op.get('uploaded_count', 0))}, "
+                f"pending={op.get('pending_sync_count', 'n/a')}, quota_used={op.get('cloud_quota_used', 0)}, "
+                f"rbxmx_mime={op.get('sample_rbxmx_mime', 'model/x-rbxm')}"
+            )
 
     return 0 if result["ok"] else 1
 

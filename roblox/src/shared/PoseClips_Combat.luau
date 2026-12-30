@@ -193,7 +193,7 @@ function PoseClips_Combat.compileClip(def: ClipDef, registerJoint: RegisterJoint
 
 	local kfList = def.keyframes
 	local kfCount = #kfList
-	local order = table.create(kfCount)
+	local order: { number } = table.create(kfCount, 0)
 	for i = 1, kfCount do
 		order[i] = i
 	end
@@ -208,9 +208,12 @@ function PoseClips_Combat.compileClip(def: ClipDef, registerJoint: RegisterJoint
 				if type(jName) == "string" and jName ~= "" then
 					local pName = if type(ps.parentName) == "string" then ps.parentName else "HumanoidRootPart"
 					local jIdx = registerJoint(jName, pName, 0, 0, 0)
-					local jt = trackMap[jName]
-					if not jt then
-						jt = {
+					local existingTrack = trackMap[jName]
+					local jt: CompiledJointTrack
+					if existingTrack then
+						jt = existingTrack
+					else
+						local createdTrack: CompiledJointTrack = {
 							jointIndex = jIdx,
 							jointName = jName,
 							times = {},
@@ -222,8 +225,9 @@ function PoseClips_Combat.compileClip(def: ClipDef, registerJoint: RegisterJoint
 							qz = {},
 							qw = {},
 						}
-						trackMap[jName] = jt
-						table.insert(jointTracks, jt)
+						trackMap[jName] = createdTrack
+						table.insert(jointTracks, createdTrack)
+						jt = createdTrack
 					end
 					local cf = ps.cframe
 					local qx, qy, qz, qw = PoseClips_Combat.eulerDegToQuat(tonumber(cf[4]) or 0, tonumber(cf[5]) or 0, tonumber(cf[6]) or 0)

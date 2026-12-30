@@ -559,7 +559,7 @@ Islands.LIST = {
 		gravityMult = 0.82,
 		seed = 120,
 	},
-}
+} :: { IslandDef }
 
 -- 6 Vaulted Timed Phenomena (#21..#26) — Locked in ServerStorage.VaultedPhenomena when closed!
 Islands.PHENOMENA = {
@@ -635,7 +635,7 @@ Islands.PHENOMENA = {
 		accentColor = Color3.fromRGB(214, 186, 98),
 		desc = "48h/27h Apex Event snapped to quiet Days 4/9/14/19: 1,200-stud rising clocktower.",
 	},
-}
+} :: { PhenomenonDef }
 
 Islands.ISLAND_SIZE_MULTIPLIER = 5
 for _, isl in ipairs(Islands.LIST) do

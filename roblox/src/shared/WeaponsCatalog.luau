@@ -953,9 +953,9 @@ WeaponsCatalog.WEAPONS = {
 		guardChip = true,
 		range = 380,
 	},
-}
+} :: { [string]: WeaponDef }
 
-function WeaponsCatalog.getWeapon(weaponId: string): WeaponDef return WeaponsCatalog.WEAPONS[weaponId] or WeaponsCatalog.WEAPONS.iron_shortsword end
+function WeaponsCatalog.getWeapon(weaponId: string): WeaponDef return WeaponsCatalog.WEAPONS[weaponId] or WeaponsCatalog.WEAPONS["iron_shortsword"] end
 
 function WeaponsCatalog.getWeaponsByIsland(islandIndex: number): { WeaponDef }
 	local out: { WeaponDef } = {}

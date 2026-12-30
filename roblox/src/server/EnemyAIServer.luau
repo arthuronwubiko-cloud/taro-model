@@ -56,6 +56,18 @@ local function pushBossAliveToMapBoard(islandIndex: number, alive: boolean)
 	end
 end
 
+local SynchronizedCutsceneService: any = nil
+local function resolveCutsceneService(): any
+	if not SynchronizedCutsceneService then
+		local csMod = script.Parent and script.Parent:FindFirstChild("SynchronizedCutsceneService")
+		if csMod then
+			local ok, mod = pcall(require, csMod)
+			if ok then SynchronizedCutsceneService = mod end
+		end
+	end
+	return SynchronizedCutsceneService
+end
+
 export type ContributorInfo = { dmg: number, masteryKey: string }
 export type TelegraphCue = EnemyAIBehaviors.TelegraphCue
 export type TelegraphMarker = EnemyAIBehaviors.TelegraphMarker
@@ -127,8 +139,42 @@ local spawnedIslands: { [number]: boolean } = {}
 local frozenUntilByEnemy: { [Model]: number } = {}
 local cachedTargets: { [Model]: { root: BasePart?, player: Player?, dist: number, updatedAt: number } } = {}
 local cachedSteering: { [Model]: ContextSteeringSolver.SteeringResult } = {}
+local bossIntroSeenByModel: { [Model]: { [number]: boolean } } = {}
 local enemyFolder: Folder
 local playerRemovingHooked = false
+
+local function maybeTriggerBossIntro(enemy: EnemyInstance, targetPlayer: Player?): boolean
+	if not enemy.isBoss or not enemy.alive or not targetPlayer then return false end
+	local uid = targetPlayer.UserId
+	if type(uid) ~= "number" then return false end
+	local seen = bossIntroSeenByModel[enemy.model]
+	if not seen then
+		seen = {}
+		bossIntroSeenByModel[enemy.model] = seen
+	end
+	if seen[uid] then return false end
+	local cs = resolveCutsceneService()
+	if not cs or type(cs.startBossTransition) ~= "function" then return false end
+	local arenaPlayers: { Player } = {}
+	local bossPos = enemy.root.Position
+	for _, p in ipairs(Players:GetPlayers()) do
+		local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp and (hrp.Position - bossPos).Magnitude <= (enemy.aggroRange + 15) then
+			table.insert(arenaPlayers, p)
+			seen[p.UserId] = true
+		end
+	end
+	if #arenaPlayers == 0 then
+		seen[uid] = true
+		table.insert(arenaPlayers, targetPlayer)
+	end
+	local ok, started = pcall(cs.startBossTransition, enemy.model, arenaPlayers, {
+		bossId = string.format("boss_island_%d", enemy.islandIndex),
+		bossName = enemy.name,
+		skippable = (#arenaPlayers == 1),
+	})
+	return ok and started == true
+end
 
 local function tagPveSafe(player: Player)
 	if PlayerDataService and type((PlayerDataService :: any).tagPveCombat) == "function" then pcall((PlayerDataService :: any).tagPveCombat, player) end
@@ -331,7 +377,7 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 		label = label,
 	}, { attacker })
 
-	-- 3-phase Boss escalation (P1 > 65%, P2 30..65%, P3 <= 30%)
+	-- 3-phase Boss escalation (P1 100..60%, P2 60..30%, P3 30..0%)
 	if enemy.isBoss and enemy.humanoid.Health > 0 then
 		local newPhase = EnemyAIBehaviors.resolveBossPhase(enemy.humanoid.Health / math.max(1, enemy.maxHp))
 		if newPhase > enemy.phase then
@@ -369,6 +415,7 @@ function EnemyAIServer.damageEnemy(enemy: EnemyInstance, attacker: Player, amoun
 		frozenUntilByEnemy[enemy.model] = nil
 		cachedTargets[enemy.model] = nil
 		cachedSteering[enemy.model] = nil
+		bossIntroSeenByModel[enemy.model] = nil
 		table.clear(enemy.contributors)
 		task.delay(1.6, function()
 			if enemy.model and enemy.model.Parent then enemy.model:Destroy() end
@@ -630,6 +677,7 @@ local function resetEnemyOnLeash(enemy: EnemyInstance)
 	enemy.lastAttackerHitAt = 0
 	table.clear(enemy.contributors)
 	frozenUntilByEnemy[enemy.model] = nil
+	bossIntroSeenByModel[enemy.model] = nil
 	if enemy.isBoss then
 		NpcRigBuilder.setBossPhase2Visuals(enemy.model, false)
 		broadcastBossState(nil)
@@ -692,6 +740,17 @@ local function runLoop(enemy: EnemyInstance)
 			enemy.aiState = EnemyAIBehaviors.updateHysteresisState(enemy.aiState, evalDist)
 
 			if targetRoot and enemy.aiState == "Combat" then
+				if enemy.isBoss and targetPlayer then
+					maybeTriggerBossIntro(enemy, targetPlayer)
+					local cs = SynchronizedCutsceneService
+					if cs and type(cs.isPlayerInCutscene) == "function" then
+						local okIn, inCs = pcall(cs.isPlayerInCutscene, targetPlayer)
+						if okIn and inCs == true then
+							enemy.humanoid:MoveTo(enemy.root.Position)
+							continue
+						end
+					end
+				end
 				local engageRange = if enemy.isBoss then 45 else enemy.attackRange
 				local steer = cachedSteering[enemy.model]
 				if enemy.isBoss and now < enemy.breatherUntil then
@@ -785,6 +844,7 @@ local function bindEnemyDestroying(enemy: EnemyInstance)
 			frozenUntilByEnemy[enemy.model] = nil
 			cachedTargets[enemy.model] = nil
 			cachedSteering[enemy.model] = nil
+			bossIntroSeenByModel[enemy.model] = nil
 			table.clear(enemy.contributors)
 		end)
 	end
@@ -892,6 +952,7 @@ function EnemyAIServer.spawnIslandBoss(islandIndex: number, pos: Vector3)
 	})
 	local hum = rig:FindFirstChildOfClass("Humanoid") :: Humanoid
 	EnemyAIBehaviors.stripHumanoidStates(hum)
+	rig:SetAttribute("TelegraphClass", arch.telegraphClass)
 	rig.Parent = enemyFolder
 	local enemy: EnemyInstance = {
 		islandIndex = islandIndex,
@@ -971,6 +1032,7 @@ function EnemyAIServer.start()
 	table.clear(frozenUntilByEnemy)
 	table.clear(cachedTargets)
 	table.clear(cachedSteering)
+	table.clear(bossIntroSeenByModel)
 	pcall(function() ParallelWorkerPool.init() end)
 	pcall(function() CrowdCombatDirector.init() end)
 
@@ -1091,6 +1153,7 @@ function EnemyAIServer.purgeNear(center: Vector3, radius: number): number
 			frozenUntilByEnemy[model] = nil
 			cachedTargets[model] = nil
 			cachedSteering[model] = nil
+			bossIntroSeenByModel[model] = nil
 			table.clear(enemy.contributors)
 			table.insert(toClear, { model = model, enemy = enemy })
 		end

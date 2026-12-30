@@ -103,24 +103,25 @@ if not impactCC then
 end
 
 local function triggerImpactFrame()
-	if fastMode or not impactCC then return end
+	local cc = impactCC
+	if fastMode or not cc then return end
 	local now = os.clock()
 	if now - lastImpactFrame < IMPACT_FRAME_CD then return end
 	lastImpactFrame = now
 
 	task.spawn(function()
-		impactCC.Contrast = 0.85
-		impactCC.Saturation = -0.85
-		impactCC.Brightness = 0.02
-		impactCC.TintColor = Color3.fromRGB(217, 217, 217)
-		impactCC.Enabled = true
+		cc.Contrast = 0.85
+		cc.Saturation = -0.85
+		cc.Brightness = 0.02
+		cc.TintColor = Color3.fromRGB(217, 217, 217)
+		cc.Enabled = true
 		task.wait(0.045)
-		impactCC.Contrast = 0.45
-		impactCC.Brightness = 0.01
-		impactCC.TintColor = Color3.fromRGB(205, 212, 217)
+		cc.Contrast = 0.45
+		cc.Brightness = 0.01
+		cc.TintColor = Color3.fromRGB(205, 212, 217)
 		task.wait(0.03)
-		impactCC.Brightness = 0
-		impactCC.Enabled = false
+		cc.Brightness = 0
+		cc.Enabled = false
 	end)
 end
 
@@ -335,7 +336,7 @@ function VfxController.updateFakeWallShimmer(foresightActive: boolean)
 		end
 	end
 
-	table.sort(candidates, function(a, b) return a.dist < b.dist end)
+	table.sort(candidates, function(a: { part: BasePart, dist: number }, b: { part: BasePart, dist: number }): boolean return a.dist < b.dist end)
 
 	local allowed: { [BasePart]: boolean } = {}
 	local cap = math.min(MAX_FAKE_WALL_HIGHLIGHTS, #candidates)

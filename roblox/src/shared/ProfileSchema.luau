@@ -100,6 +100,8 @@ export type HorizonFields = {
 	weaponInscriptions: { [string]: { affixes: { [string]: number }, keystone: string? } },
 	awakenedMoveToggles: { [string]: { [string]: boolean } },
 	auraTransferLedger: { [string]: { count: number, windowStartUtc: number } },
+	IslandSecretsMask: { [string]: number },
+	contrabandHeat: number,
 }
 
 export type UiThemeId = "VictorianTarotGold" | "HighContrastPvP"
@@ -228,6 +230,8 @@ function ProfileSchema.createDefaultHorizonFields(): HorizonFields
 		weaponInscriptions = {},
 		awakenedMoveToggles = {},
 		auraTransferLedger = {},
+		IslandSecretsMask = {},
+		contrabandHeat = 0,
 	}
 end
 
@@ -293,6 +297,8 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 		target.weaponInscriptions = defaults.weaponInscriptions
 		target.awakenedMoveToggles = defaults.awakenedMoveToggles
 		target.auraTransferLedger = defaults.auraTransferLedger
+		target.IslandSecretsMask = defaults.IslandSecretsMask
+		target.contrabandHeat = defaults.contrabandHeat
 		target["skill" .. "Tree"] = nil
 		target.unlockedSkillNodes = nil
 		target.skillPoints = nil
@@ -460,8 +466,9 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	-- Archived Pathways (preserves Rank, Mastery & Proficiency when switching)
 	local archived: { [string]: ArchivedPathwayEntry } = {}
 	if typeof(raw.archivedPathways) == "table" then
-		for pid, entry in pairs(raw.archivedPathways) do
-			if typeof(pid) == "string" and pid ~= "" and typeof(entry) == "table" then
+		for pid, rawEntry in pairs(raw.archivedPathways) do
+			if typeof(pid) == "string" and pid ~= "" and typeof(rawEntry) == "table" then
+				local entry = rawEntry :: { [string]: any }
 				local mpClean: { [string]: number } = {}
 				if typeof(entry.moveProficiency) == "table" then
 					for mk, mv in pairs(entry.moveProficiency) do
@@ -631,7 +638,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 			if typeof(k) == "string" and #k > 0 and #k <= 32 then
 				local vt = typeof(v)
 				if vt == "string" then
-					cleanScroll[k] = string.sub(v, 1, 120)
+					cleanScroll[k] = string.sub(v :: string, 1, 120)
 				elseif (vt == "number" and v == v and v ~= math.huge and v ~= -math.huge) or vt == "boolean" then
 					cleanScroll[k] = v
 				end
@@ -681,8 +688,9 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 
 	local transferOut: { [string]: { count: number, windowStartUtc: number } } = {}
 	if typeof(raw.auraTransferLedger) == "table" then
-		for tk, entry in pairs(raw.auraTransferLedger) do
-			if typeof(tk) == "string" and tk ~= "" and #tk <= 64 and typeof(entry) == "table" then
+		for tk, rawEntry in pairs(raw.auraTransferLedger) do
+			if typeof(tk) == "string" and tk ~= "" and #tk <= 64 and typeof(rawEntry) == "table" then
+				local entry = rawEntry :: { [string]: any }
 				local rawCnt = tonumber(entry.count)
 				local rawWin = tonumber(entry.windowStartUtc)
 				local cnt = if rawCnt and rawCnt == rawCnt and rawCnt ~= math.huge and rawCnt ~= -math.huge then math.max(0, math.floor(rawCnt)) else 0
@@ -692,6 +700,22 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 		end
 	end
 	target.auraTransferLedger = transferOut
+
+	-- 3-bit IslandSecretsMask per island id (clamped integer 0..7)
+	local secretsOut: { [string]: number } = {}
+	if typeof(raw.IslandSecretsMask) == "table" then
+		for islId, rawMask in pairs(raw.IslandSecretsMask) do
+			if typeof(islId) == "string" and islId ~= "" and #islId <= 48 and typeof(rawMask) == "number" and rawMask == rawMask and rawMask ~= math.huge and rawMask ~= -math.huge then
+				local m = math.clamp(math.floor(rawMask), 0, 7)
+				if m > 0 then secretsOut[islId] = m end
+			end
+		end
+	end
+	target.IslandSecretsMask = secretsOut
+
+	-- Server-authoritative Contraband Convergence Heat (0..100)
+	local rawHeat = tonumber(raw.contrabandHeat)
+	target.contrabandHeat = if rawHeat and rawHeat == rawHeat and rawHeat ~= math.huge and rawHeat ~= -math.huge then math.clamp(rawHeat, 0, 100) else 0
 
 	-- Explicitly clear deprecated branching fields (zero branching anywhere)
 	target["skill" .. "Tree"] = nil

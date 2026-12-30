@@ -57,6 +57,9 @@ local EVENT_NAMES = {
 	"SparringAction", -- Client -> Server: Consensual sparring ring duel invite/accept/forfeit
 	"CombatRecapSync", -- Server -> Client: Post-death/duel combat damage & parry breakdown
 	"ThreatArcSync", -- Server -> Client: Off-screen directional threat arc telegraph (>= 450ms early)
+	"DialogueAction", -- Client -> Server: Server-validated Dialogue DAG action
+	"DialogueSync", -- Server -> Client: Server-validated Dialogue DAG node view & close sync
+	"CutsceneSync", -- Server <-> Client: 3-Phase Synchronized Grab/Boss Cutscene Protocol
 }
 
 local UNRELIABLE_EVENT_NAMES = {
@@ -85,23 +88,27 @@ end
 
 function Remotes.getFolder(): Folder
 	if RunService:IsServer() then
-		local folder = ReplicatedStorage:FindFirstChild(FOLDER_NAME)
-		if not folder then
-			folder = Instance.new("Folder")
-			folder.Name = FOLDER_NAME
-			folder.Parent = ReplicatedStorage
+		local existing = ReplicatedStorage:FindFirstChild(FOLDER_NAME)
+		local targetFolder: Folder
+		if existing and existing:IsA("Folder") then
+			targetFolder = existing
+		else
+			local created = Instance.new("Folder")
+			created.Name = FOLDER_NAME
+			created.Parent = ReplicatedStorage
+			targetFolder = created
 		end
 		for _, eventName in ipairs(EVENT_NAMES) do
-			if not folder:FindFirstChild(eventName) then
+			if not targetFolder:FindFirstChild(eventName) then
 				local ev = Instance.new("RemoteEvent")
 				ev.Name = eventName
-				ev.Parent = folder
+				ev.Parent = targetFolder
 			end
 		end
 		for _, eventName in ipairs(UNRELIABLE_EVENT_NAMES) do
-			if not folder:FindFirstChild(eventName) then createUnreliableInstance(eventName, folder) end
+			if not targetFolder:FindFirstChild(eventName) then createUnreliableInstance(eventName, targetFolder) end
 		end
-		return folder :: Folder
+		return targetFolder
 	else
 		return ReplicatedStorage:WaitForChild(FOLDER_NAME) :: Folder
 	end

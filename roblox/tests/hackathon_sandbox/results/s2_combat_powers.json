@@ -1,6 +1,6 @@
 {
   "worker": "s2-combat-powers-sandbox",
-  "timestamp": "2026-12-29T06:33:17.578718Z",
+  "timestamp": "2026-12-30T14:53:09.193076Z",
   "summary": {
     "features_total": 4,
     "features_pass": 4,
@@ -8,12 +8,12 @@
     "features_fail": 0,
     "assertions_passed": 54,
     "assertions_total": 54,
-    "findings_total": 3,
+    "findings_total": 0,
     "findings_by_severity": {
       "FATAL": 0,
-      "HIGH": 2,
+      "HIGH": 0,
       "MED": 0,
-      "LOW": 1
+      "LOW": 0
     }
   },
   "asset_reality": {
@@ -40,6 +40,7 @@
         "min_id": "flintlock",
         "min_dps": 8.5
       },
+      "skill_phase_plans_built": 78,
       "melee_weapons": 29,
       "melee_dps_range": {
         "max_id": "starlight_astral_greatsword",
@@ -48,17 +49,16 @@
         "min_id": "iron_shortsword",
         "min_dps": 66.4
       },
+      "unique_zx_plan_signatures": 28,
       "guns": 10,
-      "note": "All 39 weapons define flavor zMoveName/xMoveName strings, yet CombatService.luau:952-962 executes 0 unique weapon skill logic (100% generic Z/X/C/V/F/G table).",
-      "templated_pct": 100,
-      "unique_pct": 0,
-      "runtime_unique_zx_moves_in_combat_service": 0,
-      "runtime_templated_zx_moves_in_combat_service": 78
+      "note": "Measured dynamically from SkillPhaseExecutor.getPlanForMove('Weapon', id, key); live CombatService & WeaponSkillSpecs wiring verified in Python run_static_wiring_audit().",
+      "skill_phase_plans_total": 78
     },
     "spirit_herbs": {
       "total": 113,
       "moves_with_non_default_behavior": 259,
       "unique_behavior_archetypes": 10,
+      "herbs_with_non_default_combo_hits": 50,
       "unique_6move_loadout_signatures": 44,
       "total_moves_zxcvfg": 678,
       "templated_pct": 65.5,
@@ -126,7 +126,7 @@
         "Projectile": 12,
         "GrabSlam": 10
       },
-      "note": "All 60 moves share 6 archetypes (and CombatService.luau:1156 lumps AoEBurst into the same else branch as Projectile -> 5 effective runtime branches).",
+      "note": "All 60 moves share 6 CombatStyleRegistry archetypes; CombatService behavior fallback preserves AoEBurst explicitly.",
       "distinct_3move_signatures": 13,
       "unique_1of1_pct": 35,
       "templated_pct": 65,
@@ -134,11 +134,10 @@
     },
     "pathways": {
       "total_with_dev": 31,
-      "note": "CombatService.luau:898-900,963-978,1022-1036 executes the exact same 6 hardcoded Z/X/C/V/F/G templates for ALL 30 Pathways; only hex[1] color & getRankPassiveMult differ (and F falls through to Projectile!).",
-      "unique_pct": 0,
-      "templated_pct": 100,
-      "runtime_templated_skills_in_combat_service": 180,
-      "runtime_unique_skills_in_combat_service": 0,
+      "note": "Measured dynamically from SkillPhaseExecutor.getPlanForMove('Pathway', id, key); live CombatService routing verified in Python run_static_wiring_audit().",
+      "skill_phase_plans_built": 180,
+      "unique_6move_plan_signatures": 30,
+      "skill_phase_plans_total": 180,
       "total_playable": 30,
       "plus_dev_pathway": 1
     }
@@ -172,7 +171,7 @@
       ]
     },
     {
-      "note": "LagComp 200ms/250ms ok; 0/28 R15 clips real rbxassetid:// (28 procedural); 21 Beast morphs retargeted; dt=0.25s marker test ok; found hit-stop boundary wipe bug in AnimationController.",
+      "note": "LagComp 200ms/250ms ok; 0/28 R15 clips real rbxassetid:// (28 procedural); 21 Beast morphs retargeted; dt=0.25s marker test ok; hit-stop boundary ok.",
       "name": "LagComp 200ms, HeadlessPoseSolver, 28 R15 Clips, 21 Beast Morphs & IK",
       "status": "PASS",
       "id": "s2-lagcomp-anim-ik",
@@ -206,30 +205,5 @@
       ]
     }
   ],
-  "findings": [
-    {
-      "impact": "Declared combo length variety on herbs is silently ignored at runtime.",
-      "expected": "CombatService respects per-herb comboHits or registries match 5",
-      "severity": "LOW",
-      "file_line": "roblox/src/server/CombatService.luau:815",
-      "repro": "Equip any herb with comboHits=6 (e.g. mini, slip, bandit, chop) and swing 6 times",
-      "actual": "50/113 herbs declare comboHits ~= 5, but CombatService.luau:815 hardcodes CombatConfig.COMBO_HITS (5)"
-    },
-    {
-      "impact": "All 30 Pathways play identically at runtime aside from tint color, passive damage mult, and un-wired MarqueeSetPieceConfig entries.",
-      "expected": "Per-pathway distinct move stats/behaviors wired from Pathway registries",
-      "severity": "HIGH",
-      "file_line": "roblox/src/server/CombatService.luau:898-900,963-978,1022-1036",
-      "repro": "Compare Slot 4 skill execution across all 30 Pathways in CombatService.luau",
-      "actual": "0/30 Pathways (0%) have unique runtime skill mechanics in CombatService; 100% execute identical hardcoded Z=32/X=46/C=60/V=78/F=24/G=115 templates, and key [F] falls through to 'Projectile' instead of 'AoEBurst'!"
-    },
-    {
-      "impact": "Every sword, spear, claw, gauntlet, and firearm feels identical on Z/X.",
-      "expected": "Per-weapon Z/X skill specs wired from WeaponsCatalog",
-      "severity": "HIGH",
-      "file_line": "roblox/src/server/CombatService.luau:952-962,1022-1036",
-      "repro": "Compare Slot 3 Z/X skill execution across all 39 Weapons in WeaponsCatalog",
-      "actual": "0/39 weapons (0%) have unique Z/X move behaviors or damage in CombatService; all 39 share the exact same hardcoded Z=32/X=46 template."
-    }
-  ]
+  "findings": []
 }

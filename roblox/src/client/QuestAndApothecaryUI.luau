@@ -20,6 +20,8 @@ local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 local PotionRegistry = require(Shared:WaitForChild("PotionRegistry"))
 local QuestGiverAtlas = require(Shared:WaitForChild("QuestGiverAtlas"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local DialogueDagTypes = require(Shared:WaitForChild("DialogueDagTypes"))
+local DialogueTypewriter = require(script.Parent:WaitForChild("DialogueTypewriter"))
 local TarosStyleSheet = require(script.Parent:WaitForChild("TarosStyleSheet"))
 local UiBurstFx = require(script.Parent:WaitForChild("UiBurstFx"))
 
@@ -158,6 +160,146 @@ end
 
 local initialized = false
 local pendingFirstJoinFocus: any = nil
+local activeDialogueGui: ScreenGui? = nil
+local activeDialogueCard: Frame? = nil
+local activeDialogueTypewriter: DialogueTypewriter.TypewriterController? = nil
+local activeDialoguePayload: DialogueDagTypes.DialogueViewPayload? = nil
+
+local function parseAccentHex(hex: string?): Color3
+	if type(hex) == "string" and hex ~= "" then
+		local ok, col = pcall(function() return Color3.fromHex(hex) end)
+		if ok and typeof(col) == "Color3" then return clampMatteInk(col) end
+	end
+	return Color3.fromRGB(214, 184, 88)
+end
+
+function QuestAndApothecaryUI.closeDialogue()
+	if activeDialogueTypewriter then
+		activeDialogueTypewriter.cancel()
+		activeDialogueTypewriter = nil
+	end
+	activeDialoguePayload = nil
+	if activeDialogueCard then
+		local c = activeDialogueCard
+		activeDialogueCard = nil
+		pcall(function() c:Destroy() end)
+	end
+end
+
+function QuestAndApothecaryUI.getActiveDialoguePayload(): DialogueDagTypes.DialogueViewPayload? return activeDialoguePayload end
+
+local function ensureDialogueGui(): ScreenGui?
+	if activeDialogueGui and activeDialogueGui.Parent then return activeDialogueGui end
+	local lp = Players.LocalPlayer
+	if not lp then return nil end
+	local ok, gui = pcall(function(): ScreenGui
+		local pg = lp:WaitForChild("PlayerGui")
+		local existing = pg:FindFirstChild("TarosDialogueGui")
+		if existing and existing:IsA("ScreenGui") then return existing end
+		local sg = Instance.new("ScreenGui")
+		sg.Name = "TarosDialogueGui"
+		sg.ResetOnSpawn = false
+		sg.DisplayOrder = 18
+		sg.Parent = pg
+		return sg
+	end)
+	if ok and gui then
+		activeDialogueGui = gui
+		return gui
+	end
+	return nil
+end
+
+local function renderDialogueNode(payload: DialogueDagTypes.DialogueViewPayload)
+	if payload.isClosed then
+		QuestAndApothecaryUI.closeDialogue()
+		return
+	end
+	if activeDialogueTypewriter then
+		activeDialogueTypewriter.cancel()
+		activeDialogueTypewriter = nil
+	end
+	activeDialoguePayload = payload
+	local gui = ensureDialogueGui()
+	if not gui then return end
+	if activeDialogueCard then
+		local prev = activeDialogueCard
+		activeDialogueCard = nil
+		pcall(function() prev:Destroy() end)
+	end
+
+	local compact = isCompactViewport()
+	local accent = parseAccentHex(payload.speaker and payload.speaker.accentHex)
+	local card = Instance.new("Frame")
+	card.Name = "DialogueDagCard"
+	card.AnchorPoint = Vector2.new(0.5, 1)
+	card.Position = UDim2.new(0.5, 0, 1, if compact then -18 else -28)
+	card.Size = if compact then UDim2.new(0.92, 0, 0, 188) else UDim2.new(0, 620, 0, 212)
+	card.Parent = gui
+	styleCorner(card, 10)
+	styleBorder(card, accent, 1.8)
+	TarosStyleSheet.tag(card, "TarosPanel")
+	activeDialogueCard = card
+
+	local speakerName = if payload.speaker and type(payload.speaker.name) == "string" then payload.speaker.name else "NPC"
+	local speakerRole = if payload.speaker and type(payload.speaker.role) == "string" then payload.speaker.role else ""
+	local header =
+		makeLabel(card, if speakerRole ~= "" then string.format("%s · %s", string.upper(speakerName), string.upper(speakerRole)) else string.upper(speakerName), UDim2.new(1, -120, 0, 24), if compact then 12 else 14, accent, true)
+	header.Position = UDim2.fromOffset(14, 10)
+
+	local bodyText = payload.text or ""
+	if type(payload.rumourText) == "string" and payload.rumourText ~= "" then bodyText = string.format('%s\n<font color="#B8CBE0"><i>%s</i></font>', bodyText, payload.rumourText) end
+
+	local bodyLbl = makeLabel(card, "", UDim2.new(1, -28, 0, if compact then 62 else 74), if compact then 12 else 14, Color3.fromRGB(214, 214, 216), false)
+	bodyLbl.Name = "DialogueBodyLabel"
+	bodyLbl.Position = UDim2.fromOffset(14, 38)
+	bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
+
+	local ctrl = DialogueTypewriter.newController(bodyLbl, { useSpatialAudio = true })
+	activeDialogueTypewriter = ctrl
+	ctrl.play(bodyText)
+
+	local closeBtn = makeButton(card, "SKIP / ×", UDim2.fromOffset(88, 44), nil, Color3.fromRGB(196, 204, 214), 11, function()
+		if activeDialogueTypewriter and activeDialogueTypewriter.isPlaying() then
+			activeDialogueTypewriter.skip()
+			return
+		end
+		Remotes.getEvent("DialogueAction"):FireServer({ action = "Close" })
+		QuestAndApothecaryUI.closeDialogue()
+	end, "TarosButton")
+	closeBtn.Name = "DialogueSkipCloseBtn"
+	closeBtn.Position = UDim2.new(1, -98, 0, 6)
+
+	local choices = Instance.new("Frame")
+	choices.Name = "DialogueChoices"
+	choices.BackgroundTransparency = 1
+	choices.Position = UDim2.new(0, 14, 1, -56)
+	choices.Size = UDim2.new(1, -28, 0, 44)
+	choices.Parent = card
+
+	local edges = payload.edges or {}
+	local edgeCount = math.max(1, #edges)
+	local widthScale = math.min(0.49, (1.0 - 0.02 * (edgeCount - 1)) / edgeCount)
+	for i, edge in ipairs(edges) do
+		local edgeIdCopy = edge.id
+		local isExit = edge.isExit == true
+		local btn = makeButton(
+			choices,
+			edge.label,
+			UDim2.new(widthScale, 0, 0, 44),
+			if isExit then nil else Color3.fromRGB(68, 92, 128),
+			if isExit then Color3.fromRGB(196, 202, 210) else Color3.fromRGB(214, 214, 216),
+			if compact then 11 else 12,
+			function()
+				if activeDialogueTypewriter and activeDialogueTypewriter.isPlaying() then activeDialogueTypewriter.skip() end
+				Remotes.getEvent("DialogueAction"):FireServer({ action = "SelectEdge", edgeId = edgeIdCopy })
+			end,
+			if isExit then "TarosButton" else "TarosButtonPrimary"
+		)
+		btn.Name = "DialogueEdge_" .. tostring(i)
+		btn.Position = UDim2.new((i - 1) * (widthScale + 0.02), 0, 0, 0)
+	end
+end
 
 local function applyFirstJoinFocus(data: any)
 	if typeof(data.spawnPos) == "Vector3" and typeof(data.targetPos) == "Vector3" then
@@ -204,6 +346,13 @@ function QuestAndApothecaryUI.init()
 			if compassCallback then compassCallback(nil, nil) end
 		end
 	end)
+
+	pcall(function()
+		Remotes.getEvent("DialogueSync").OnClientEvent:Connect(function(payload: any)
+			if typeof(payload) ~= "table" then return end
+			renderDialogueNode(payload :: DialogueDagTypes.DialogueViewPayload)
+		end)
+	end)
 end
 
 -- 1. Atlas-Driven Quest Giver Modal (63 Islands, Recommended Highlight & Reagent Pouch Tags)
@@ -222,7 +371,8 @@ function QuestAndApothecaryUI.renderQuestGiverModal(sc: Instance, modalTitle: Te
 	modalTitle.Text = string.format("%s · %s", string.upper(entry.NPCDisplayName), string.upper(entry.IslandDisplayName))
 	modalSub.Text = string.format("%s · Safe Zone: %s · Family Drop: %s", entry.NPCRoleTitle, entry.SafePierName, entry.ArchetypeDropFamily)
 
-	for _, q in ipairs(entry.Quests) do
+	local questsList: { { [string]: any } } = entry.Quests :: any
+	for _, q in ipairs(questsList) do
 		local isRec = (q.QuestId == recId)
 		local unlocked = (lv >= q.RequiredLevel)
 		local doneCount = completedMap[q.QuestId] or 0

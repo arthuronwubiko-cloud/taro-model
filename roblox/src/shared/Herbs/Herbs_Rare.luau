@@ -690,13 +690,14 @@ local RAW: { Row } = {
 	},
 }
 
+local RARE_RARITY: Types.HerbRarity = "Rare"
 local out: { Types.SpiritHerbDef } = {}
 for _, row in ipairs(RAW) do
 	table.insert(out, {
 		num = row.num,
 		id = row.id,
 		name = row.name,
-		rarity = "Rare",
+		rarity = RARE_RARITY,
 		family = row.family,
 		m1Style = row.m1Style,
 		comboHits = row.hits,

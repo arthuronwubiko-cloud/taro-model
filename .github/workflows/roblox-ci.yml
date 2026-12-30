@@ -38,12 +38,14 @@ env:
   LUAU_LSP_VERSION: '1.71.0'
   SELENE_VERSION: '0.33.0'
   LUNE_VERSION: 'v0.11.2'
+  ASPHALT_VERSION: 'v2.0.2'
+  RBXOC_VERSION: 'v0.8.0'
   LUAU_BIN_DIR: '/tmp/luau_bin'
   ROKIT_BIN_DIR: '${{ github.workspace }}/.rokit/bin'
 
 jobs:
   verify-roblox:
-    name: Headless Verification Gate (18 Suites + 5 .rbxl Places)
+    name: Headless Verification Gate (19 Suites + 5 .rbxl Places)
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -64,7 +66,7 @@ jobs:
             ${{ env.LUAU_BIN_DIR }}
             ${{ env.HOME }}/.rokit/bin
             roblox/.cache/types
-          key: roblox-toolchain-${{ env.LUAU_VERSION }}-${{ env.ROJO_VERSION }}-${{ env.LUAU_LSP_VERSION }}-${{ env.SELENE_VERSION }}-${{ env.STYLUA_VERSION }}-${{ env.LUNE_VERSION }}
+          key: roblox-toolchain-${{ env.LUAU_VERSION }}-${{ env.ROJO_VERSION }}-${{ env.LUAU_LSP_VERSION }}-${{ env.SELENE_VERSION }}-${{ env.STYLUA_VERSION }}-${{ env.LUNE_VERSION }}-${{ env.ASPHALT_VERSION }}-${{ env.RBXOC_VERSION }}
 
       - name: Install Luau CLI + Linux x86_64 static toolchain & globalTypes.d.luau
         if: steps.cache-toolchain.outputs.cache-hit != 'true'
@@ -90,6 +92,15 @@ jobs:
           dl_bin selene   "https://github.com/Kampfkarren/selene/releases/download/${SELENE_VERSION}/selene-0.33.0-linux.zip"
           dl_bin lune     "https://github.com/lune-org/lune/releases/download/${LUNE_VERSION}/lune-0.11.2-linux-x86_64.zip"
 
+          mkdir -p /tmp/dl/asphalt /tmp/dl/rbxoc
+          curl -fsSL -o /tmp/dl/asphalt.tar.xz "https://github.com/jackTabsCode/asphalt/releases/download/${ASPHALT_VERSION}/asphalt-x86_64-unknown-linux-gnu.tar.xz"
+          tar -xJf /tmp/dl/asphalt.tar.xz -C /tmp/dl/asphalt
+          install -m 0755 "$(find /tmp/dl/asphalt -type f -name asphalt | head -n 1)" "$HOME/.rokit/bin/asphalt"
+
+          curl -fsSL -o /tmp/dl/rbxoc.tar.gz "https://github.com/Gareji-AI/rbxoc/releases/download/${RBXOC_VERSION}/rbxoc-0.8.0-linux-x86_64.tar.gz"
+          tar -xzf /tmp/dl/rbxoc.tar.gz -C /tmp/dl/rbxoc
+          install -m 0755 "$(find /tmp/dl/rbxoc -type f -name rbxoc | head -n 1)" "$HOME/.rokit/bin/rbxoc"
+
           curl -fsSL -o "roblox/.cache/types/globalTypes.d.luau" "https://luau-lsp.pages.dev/type-definitions/globalTypes.None.d.luau"
           rm -rf /tmp/dl
 
@@ -103,10 +114,12 @@ jobs:
       - name: Build all 5 Rojo .rbxl places & sourcemap.json
         run: python3 roblox/scripts/build_all_places.py --json | tee /tmp/build_places.json
 
-      - name: Verify CC0 asset sync dry-run
-        run: python3 roblox/scripts/sync_assets_dual.py --install-studio-content --dry-run --json
+      - name: Verify CC0 asset sync dry-run (Studio + Asphalt cloud dry-run)
+        run: |
+          python3 roblox/scripts/sync_assets_dual.py --install-studio-content --dry-run --json
+          python3 roblox/scripts/sync_assets_dual.py --cloud-dry-run --json
 
-      - name: Run headless verification runner (JSON gate + 18 suites)
+      - name: Run headless verification runner (JSON gate + 19 suites)
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |

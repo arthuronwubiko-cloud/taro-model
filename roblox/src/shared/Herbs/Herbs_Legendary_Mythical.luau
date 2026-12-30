@@ -565,6 +565,7 @@ for _, row in ipairs(Mythical.RAW) do
 	table.insert(ALL_ROWS, row)
 end
 
+local APEX_TIER: "Standard" | "Heavy" | "Apex" = "Apex"
 local out: { Types.SpiritHerbDef } = {}
 for _, row in ipairs(ALL_ROWS) do
 	local tarotCost = if row.rarity == "Mythical" then 4500 else 2800
@@ -584,7 +585,7 @@ for _, row in ipairs(ALL_ROWS) do
 		flightSpeed = row.spd,
 		domainRange = row.dom,
 		secondSeaPreviewOnly = row.preview == true,
-		masteryTier = "Apex",
+		masteryTier = APEX_TIER,
 		moves = Types.makeMoves(row.name, row.moves[1], row.moves[2], row.moves[3], row.moves[4], row.moves[5], row.moves[6], row.moves[7], tarotCost),
 		skillSpecs = buildSkillSpecs(row),
 	})

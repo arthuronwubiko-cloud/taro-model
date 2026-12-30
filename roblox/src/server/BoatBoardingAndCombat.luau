@@ -63,6 +63,8 @@ BoatBoardingAndCombat.DEALER_DOCK_PROXIMITY_STUDS = 60
 BoatBoardingAndCombat.WAKE_SPEED_RATIO_THRESHOLD = 0.65
 BoatBoardingAndCombat.WAKE_HP_RATIO_THRESHOLD = 0.40
 BoatBoardingAndCombat.DOCKED_HULL_GROUP = "DockedHull"
+BoatBoardingAndCombat.MOTION_RIG_HZ = 120
+BoatBoardingAndCombat.MOTION_RIG_DT = 1 / 120
 
 local CANNON_GRAVITY = Vector3.new(0, -30, 0)
 local CANNON_MAX_FLIGHT = 2.8
@@ -91,27 +93,39 @@ function BoatBoardingAndCombat.applyDockedHullCollisionGroup(boat: Model, inSafe
 	end)
 end
 
-local function isFinite(v: any): boolean
-	if RemoteSanitizer and type(RemoteSanitizer.isFiniteNumber) == "function" then return RemoteSanitizer.isFiniteNumber(v) end
+local function isFinite(v: unknown): boolean
+	local rs = RemoteSanitizer
+	local fn = if type(rs) == "table" then (rs :: { isFiniteNumber: ((unknown) -> boolean)? }).isFiniteNumber else nil
+	if type(fn) == "function" then return fn(v) end
 	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
 local function withTxLock(userId: number, txName: string, fn: () -> (boolean, string)): (boolean, string)
-	if RemoteSanitizer and type(RemoteSanitizer.withPlayerTxLock) == "function" then
-		local okLock, a, b = RemoteSanitizer.withPlayerTxLock(userId, txName, fn)
+	local rs = RemoteSanitizer
+	local lockFn = if type(rs) == "table" then (rs :: { withPlayerTxLock: ((number, string, () -> (boolean, string)) -> (boolean, boolean, string))? }).withPlayerTxLock else nil
+	if type(lockFn) == "function" then
+		local okLock, a, b = lockFn(userId, txName, fn)
 		if not okLock then return false, "Transaction busy" end
 		return a == true, if type(b) == "string" then b else ""
 	end
 	return fn()
 end
 
-local function lazyService(name: string): any?
+local function lazyService(name: string): { [string]: unknown }?
 	local parent = script.Parent
 	if not parent then return nil end
 	local mod = parent:FindFirstChild(name)
 	if not mod then return nil end
 	local ok, svc = pcall(require, mod)
-	return if ok then svc else nil
+	if ok and type(svc) == "table" then return svc :: { [string]: unknown } end
+	return nil
+end
+
+local function getServiceFn<T>(svc: { [string]: unknown }?, key: string): T?
+	if not svc then return nil end
+	local member = svc[key]
+	if type(member) == "function" then return member :: any end
+	return nil
 end
 
 function BoatBoardingAndCombat.isSwimmingNonMorphLocked(player: Player): boolean
@@ -220,12 +234,14 @@ end
 
 function BoatBoardingAndCombat.canDamageTarget(attacker: Player?, target: Instance): boolean
 	if not attacker then return true end
+	if not target:IsA("Model") then return true end
 	local targetPlayer = Players:GetPlayerFromCharacter(target)
 	if not targetPlayer then return true end
 	if targetPlayer == attacker then return false end
 	local allySvc = lazyService("AllyService")
-	if allySvc and type(allySvc.canDamage) == "function" then
-		local ok, allowed = pcall(allySvc.canDamage, attacker, targetPlayer)
+	local canDmgFn = getServiceFn(allySvc, "canDamage") :: ((Player, Player) -> boolean)?
+	if canDmgFn then
+		local ok, allowed = pcall(canDmgFn, attacker, targetPlayer)
 		if ok then return allowed == true end
 	end
 	return true
@@ -280,15 +296,15 @@ function BoatBoardingAndCombat.isAuthorizedForBoat(player: Player, boat: Model):
 	local ownerId = tonumber(boat:GetAttribute("OwnerUserId")) or 0
 	if ownerId == 0 or ownerId == player.UserId then return true end
 	local socSvc = lazyService("SocialCodexService")
-	if socSvc then
-		if type(socSvc.areAllies) == "function" then
-			local ok, res = pcall(socSvc.areAllies, player.UserId, ownerId)
-			if ok and res == true then return true end
-		end
-		if type(socSvc.isInSameCrew) == "function" then
-			local ok, res = pcall(socSvc.isInSameCrew, player.UserId, ownerId)
-			if ok and res == true then return true end
-		end
+	local areAlliesFn = getServiceFn(socSvc, "areAllies") :: ((number, number) -> boolean)?
+	local sameCrewFn = getServiceFn(socSvc, "isInSameCrew") :: ((number, number) -> boolean)?
+	if areAlliesFn then
+		local ok, res = pcall(areAlliesFn, player.UserId, ownerId)
+		if ok and res == true then return true end
+	end
+	if sameCrewFn then
+		local ok, res = pcall(sameCrewFn, player.UserId, ownerId)
+		if ok and res == true then return true end
 	end
 	local ownerPlr = Players:GetPlayerByUserId(ownerId)
 	if ownerPlr then
@@ -433,10 +449,14 @@ function BoatBoardingAndCombat.launchTurretProjectile(
 
 				-- 2. Damage humanoid SeaDangerService enemy fleet hulls
 				local sdSvc = lazyService("SeaDangerService")
-				if sdSvc and type(sdSvc.damagePatrolsInRadius) == "function" then sdSvc.damagePatrolsInRadius(impactPos, splashR + 10, hullDmg / pellets, attacker) end
+				local dmgPatrolsFn = getServiceFn(sdSvc, "damagePatrolsInRadius") :: ((Vector3, number, number, Player?) -> boolean)?
+				if dmgPatrolsFn then dmgPatrolsFn(impactPos, splashR + 10, hullDmg / pellets, attacker) end
 
 				-- 3. Splash damage to hostile humanoids (200ms LagComp for PvP targets)
 				local enemyAISvc = lazyService("EnemyAIServer")
+				local getEnemyFn = getServiceFn(enemyAISvc, "getEnemyFromModel") :: ((Model) -> unknown)?
+				local dmgEnemyFn = getServiceFn(enemyAISvc, "damageEnemy") :: ((unknown, Player, number, string, boolean, string) -> ())?
+				local validateSphereFn = getServiceFn(lagSvc, "validateHitSphere") :: ((Player, Player, Vector3, number) -> boolean)?
 				local hitThisBlast: { [Model]: boolean } = {}
 				for _, inst in ipairs(Workspace:GetPartBoundsInRadius(impactPos, splashR)) do
 					local m = inst:FindFirstAncestorOfClass("Model")
@@ -444,15 +464,15 @@ function BoatBoardingAndCombat.launchTurretProjectile(
 						local hum = m:FindFirstChildOfClass("Humanoid")
 						if hum and hum.Health > 0 and BoatBoardingAndCombat.canDamageTarget(attacker, m) then
 							local tp = Players:GetPlayerFromCharacter(m)
-							if tp and attacker and lagSvc and type(lagSvc.validateHitSphere) == "function" then
-								local ok, valid = pcall(lagSvc.validateHitSphere, attacker, tp, impactPos, splashR + 6)
+							if tp and attacker and validateSphereFn then
+								local ok, valid = pcall(validateSphereFn, attacker, tp, impactPos, splashR + 6)
 								if ok and not valid then continue end
 							end
 							hitThisBlast[m] = true
 							damagedModels[m] = os.clock()
-							local enemyInst = if attacker and enemyAISvc and type(enemyAISvc.getEnemyFromModel) == "function" then enemyAISvc.getEnemyFromModel(m) else nil
-							if attacker and enemyInst and type(enemyAISvc.damageEnemy) == "function" then
-								enemyAISvc.damageEnemy(enemyInst, attacker, crewDmg / pellets, "cannon:naval", false, ammo.name)
+							local enemyInst = if attacker and getEnemyFn then getEnemyFn(m) else nil
+							if attacker and enemyInst and dmgEnemyFn then
+								dmgEnemyFn(enemyInst, attacker, crewDmg / pellets, "cannon:naval", false, ammo.name)
 							else
 								hum:TakeDamage(crewDmg / pellets)
 							end
@@ -590,7 +610,9 @@ function BoatBoardingAndCombat.applyShipMod(boatModel: Model, slot: string, modI
 		boatModel:SetAttribute("ShipMod_" .. slot, modId or "")
 	end
 	if applied then
-		local def = if modId and NavalCargoAndModsConfig and type(NavalCargoAndModsConfig.getShipMod) == "function" then NavalCargoAndModsConfig.getShipMod(modId) else nil
+		local cfg = NavalCargoAndModsConfig
+		local getShipModFn = if type(cfg) == "table" then (cfg :: { getShipMod: ((string) -> { statDelta: { [string]: number }? }?)? }).getShipMod else nil
+		local def = if modId and type(getShipModFn) == "function" then getShipModFn(modId) else nil
 		local delta = if def and type(def.statDelta) == "table" then def.statDelta else nil
 
 		if slot == "prow" then
@@ -642,6 +664,32 @@ function BoatBoardingAndCombat.applyRamImpact(attackerBoat: Model, targetBoat: M
 	local rawDmg = math.max(10, impactSpeed * 2.2) * ramMult
 	local ok = applyHullDamageFn(targetBoat, rawDmg, attacker, false, false)
 	return ok, if ok then rawDmg else 0
+end
+
+-- 120 Hz object-space pendulum solver for moving ships and HasMotionRig platforms
+-- Prevents world-space grapple/lantern drift when decks pitch, roll, or translate.
+function BoatBoardingAndCombat.computeObjectSpacePendulumCF(pivotCF: CFrame, localOffset: Vector3, swayAngleRad: number, axis: Vector3?): CFrame
+	local rotAxis = axis or Vector3.new(0, 0, 1)
+	local safeAxis = if rotAxis.Magnitude > 1e-4 then rotAxis.Unit else Vector3.new(0, 0, 1)
+	local swingRot = CFrame.fromAxisAngle(safeAxis, swayAngleRad)
+	return pivotCF * swingRot * CFrame.new(localOffset)
+end
+
+function BoatBoardingAndCombat.sampleMotionRigPendulum(platform: Instance, localOffset: Vector3, phase: number, timeSec: number, maxAngleRad: number?): CFrame?
+	if platform:GetAttribute("HasMotionRig") ~= true then return nil end
+	local pivotCF: CFrame? = nil
+	if platform:IsA("Model") then
+		pivotCF = if platform.PrimaryPart then platform.PrimaryPart.CFrame else platform:GetPivot()
+	elseif platform:IsA("BasePart") then
+		pivotCF = platform.CFrame
+	end
+	if not pivotCF then return nil end
+	local quantT = math.floor(timeSec * BoatBoardingAndCombat.MOTION_RIG_HZ) * BoatBoardingAndCombat.MOTION_RIG_DT
+	local maxAng = math.clamp(maxAngleRad or math.rad(14), 0, math.rad(45))
+	local omega = 2.65
+	local damping = math.exp(-0.04 * (quantT % 10.0))
+	local sway = math.sin(quantT * omega + phase) * maxAng * damping
+	return BoatBoardingAndCombat.computeObjectSpacePendulumCF(pivotCF, localOffset, sway, Vector3.new(0, 0, 1))
 end
 
 local _ = isFinite -- exported helper sanity linkage

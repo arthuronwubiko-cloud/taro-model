@@ -64,8 +64,8 @@ function AlliesAndTradeTabUI.renderAllies(ctx: any)
 
 	local sc = ctx.makeScroller(modalContent)
 	local allySet: { [number]: boolean } = {}
-	local allies = latestAllySync.allies or {}
-	local pending = latestAllySync.pendingInvites or {}
+	local allies: { { [string]: any } } = latestAllySync.allies or {}
+	local pending: { { [string]: any } } = latestAllySync.pendingInvites or {}
 
 	if #pending > 0 then
 		ctx.addHeader(sc, "PENDING ALLY INVITES", Color3.fromRGB(102, 206, 216), 24)
@@ -81,7 +81,8 @@ function AlliesAndTradeTabUI.renderAllies(ctx: any)
 		ctx.addLabel(sc, "No mutual allies yet. Invite a player below.", 34, "TarosCaption")
 	else
 		for _, a in ipairs(allies) do
-			allySet[a.userId] = true
+			local uid = tonumber(a.userId)
+			if uid then allySet[uid] = true end
 			local distNum = tonumber(a.distance) or -1
 			local inRange = (distNum >= 0 and distNum <= 180)
 			local distTxt = if distNum >= 0 then string.format("%d studs", distNum) else "—"
@@ -128,8 +129,9 @@ function AlliesAndTradeTabUI.renderTradingTable(ctx: any)
 		local invites: { { userId: number, name: string, expiresIn: number } } = {}
 		local listRaw = t.incomingInvites or t.pendingInvites
 		if typeof(listRaw) == "table" then
-			for _, inv in ipairs(listRaw) do
-				if typeof(inv) == "table" then
+			for _, invRaw in ipairs(listRaw) do
+				if typeof(invRaw) == "table" then
+					local inv = invRaw :: { [string]: any }
 					local uid = tonumber(inv.fromUserId) or tonumber(inv.userId)
 					if uid then table.insert(invites, {
 						userId = uid,
@@ -139,7 +141,7 @@ function AlliesAndTradeTabUI.renderTradingTable(ctx: any)
 				end
 			end
 		elseif typeof(t.incomingInvite) == "table" or typeof(t.pendingInvite) == "table" then
-			local inv = t.incomingInvite or t.pendingInvite
+			local inv: { [string]: any } = t.incomingInvite or t.pendingInvite
 			local uid = tonumber(inv.fromUserId) or tonumber(inv.userId)
 			if uid then table.insert(invites, {
 				userId = uid,
@@ -307,7 +309,8 @@ function AlliesAndTradeTabUI.renderTradingTable(ctx: any)
 	ctx.tag(meterTxt, "TarosBody")
 
 	if p and p.herbStorageBag then
-		for fid, qty in pairs(p.herbStorageBag) do
+		local herbBag: { [string]: number } = p.herbStorageBag
+		for fid, qty in pairs(herbBag) do
 			if qty > 0 then
 				local f = SpiritHerbRegistry.get(fid)
 				local addBtn = ctx.addButton(tradeSc, string.format("ADD: %s (x%d) — %d V|", if f then f.name else fid, qty, if f then f.veritPrice else 0), 44, "TarosButton", function()

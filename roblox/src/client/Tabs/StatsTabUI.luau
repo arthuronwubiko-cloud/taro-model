@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local StatConfig = require(Shared:WaitForChild("StatConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local TarosStyleSheet = require(script.Parent.Parent:WaitForChild("TarosStyleSheet"))
 
 local StatsTabUI = {}
 
@@ -24,8 +25,9 @@ function StatsTabUI.render(ctx: any)
 	modalSub.Text = string.format("Points: %d · Lv %d/1,850 · Tarots: %d · Soft-Caps: 1-800 (1.00x) · 801-2,000 (0.72x) · 2,001+ (0.48x)", p.statPoints, p.level, p.tarots)
 
 	local sc = ctx.makeScroller(modalContent)
+	local statMetaMap: { [string]: any } = StatConfig.META :: any
 	for _, key in ipairs(StatConfig.ORDER) do
-		local meta = StatConfig.META[key]
+		local meta = statMetaMap[key]
 		local val = (p.stats :: any)[key] or 1
 		local effTxt = if val > (StatConfig.SOFT_CAP_TIER1 + 1) then string.format(" (Eff %.0f)", StatConfig.getEffectiveStatPoints(val) + 1) else ""
 		local statCol = ctx.clampMatteInk(meta.color)
@@ -49,12 +51,7 @@ function StatsTabUI.render(ctx: any)
 		lbl.Text = string.format("[%s] %s — Lv.%d%s", meta.category, meta.label, val, effTxt)
 		lbl.Parent = row
 		ctx.tag(lbl, "TarosTitle")
-		local okSs, ss = pcall(function()
-			local root = script and script.Parent and script.Parent.Parent
-			local ssMod = root and root:FindFirstChild("TarosStyleSheet")
-			return if ssMod then require(ssMod) else nil
-		end)
-		local setInk = if okSs and ss then ss.setSemanticInk else nil
+		local setInk = TarosStyleSheet.setSemanticInk
 		if setInk then
 			setInk(lbl, statCol)
 		else

@@ -211,16 +211,19 @@ local function addStyleRule(parentSheet: Instance, selector: string, props: { [s
 		rule.Name = "Rule_" .. string.gsub(selector, "[^%w_]", "_")
 		rule.Selector = selector
 		local anyRule: any = rule
-		if type(anyRule.SetProperties) == "function" then
-			anyRule:SetProperties(props)
-		elseif type(anyRule.SetProperty) == "function" then
+		local setPropsFn: ((self: any, props: { [string]: any }) -> ())? = anyRule.SetProperties
+		local setPropFn: ((self: any, name: string, val: any) -> ())? = anyRule.SetProperty
+		local setTransFn: ((self: any, name: string, dur: number) -> ())? = anyRule.SetPropertyTransition
+		if type(setPropsFn) == "function" then
+			setPropsFn(anyRule, props)
+		elseif type(setPropFn) == "function" then
 			for k, v in pairs(props) do
-				anyRule:SetProperty(k, v)
+				setPropFn(anyRule, k, v)
 			end
 		end
-		if transitionSec and transitionSec > 0 and type(anyRule.SetPropertyTransition) == "function" then
+		if transitionSec and transitionSec > 0 and type(setTransFn) == "function" then
 			for k in pairs(props) do
-				if k == "BackgroundColor3" or k == "TextColor3" or k == "Color" then pcall(function() anyRule:SetPropertyTransition(k, transitionSec) end) end
+				if k == "BackgroundColor3" or k == "TextColor3" or k == "Color" then pcall(setTransFn, anyRule, k, transitionSec) end
 			end
 		end
 		rule.Parent = parentSheet
@@ -257,12 +260,14 @@ local function updateSheetRules(sheet: Instance, tokens: ThemeTokens)
 			local props = def.props(tokens)
 			pcall(function()
 				local anyRule: any = rule
-				if type(anyRule.SetProperty) == "function" then
+				local setPropFn: ((self: any, name: string, val: any) -> ())? = anyRule.SetProperty
+				local setPropsFn: ((self: any, props: { [string]: any }) -> ())? = anyRule.SetProperties
+				if type(setPropFn) == "function" then
 					for propName, propVal in pairs(props) do
-						anyRule:SetProperty(propName, propVal)
+						setPropFn(anyRule, propName, propVal)
 					end
-				elseif type(anyRule.SetProperties) == "function" then
-					anyRule:SetProperties(props)
+				elseif type(setPropsFn) == "function" then
+					setPropsFn(anyRule, props)
 				end
 			end)
 		end

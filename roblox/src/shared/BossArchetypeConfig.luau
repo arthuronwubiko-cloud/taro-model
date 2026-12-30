@@ -3,6 +3,8 @@
 -- Every archetype specifies telegraphed signature counterplay (R-Parry/Dash) & mandatory 2.2s–3.5s breathers.
 -- Leaf module: zero internal requires.
 
+export type TelegraphClass = "ParryableAmber" | "UnblockableCrimson" | "JumpableRing" | "LineOfSightPillar"
+
 export type BossArchetypeDef = {
 	family: string,
 	titleBadge: string,
@@ -14,11 +16,25 @@ export type BossArchetypeDef = {
 	breatherMaxSec: number,
 	signatureName: string,
 	signatureCue: "Parryable" | "Unblockable",
+	telegraphClass: TelegraphClass,
 	counterplayHint: string,
 	traitDesc: string,
 }
 
 local BossArchetypeConfig = {}
+
+BossArchetypeConfig.TELEGRAPH_CLASSES = {
+	"ParryableAmber",
+	"UnblockableCrimson",
+	"JumpableRing",
+	"LineOfSightPillar",
+} :: { TelegraphClass }
+
+BossArchetypeConfig.PHASE_THRESHOLDS = {
+	phase1Min = 0.60, -- 100% - 60%
+	phase2Min = 0.30, -- 60% - 30%
+	phase3Min = 0.00, -- 30% - 0%
+}
 
 BossArchetypeConfig.ARCHETYPES = {
 	Bulwark = {
@@ -32,6 +48,7 @@ BossArchetypeConfig.ARCHETYPES = {
 		breatherMaxSec = 3.5,
 		signatureName = "Iron Bastion Leap-Slam",
 		signatureCue = "Parryable",
+		telegraphClass = "ParryableAmber",
 		counterplayHint = "Parry (R) the bastion slam to trigger a heavy stagger window.",
 		traitDesc = "High HP & armored stance; cleanly vulnerable to R-Parry stagger.",
 	} :: BossArchetypeDef,
@@ -46,6 +63,7 @@ BossArchetypeConfig.ARCHETYPES = {
 		breatherMaxSec = 3.0,
 		signatureName = "Mirror Decoy Flank",
 		signatureCue = "Parryable",
+		telegraphClass = "ParryableAmber",
 		counterplayHint = "Dash (Q) perpendicular or R-Parry the real flanking ring.",
 		traitDesc = "Fast flanking cadence with twin mirror-ring strikes.",
 	} :: BossArchetypeDef,
@@ -60,8 +78,9 @@ BossArchetypeConfig.ARCHETYPES = {
 		breatherMaxSec = 3.2,
 		signatureName = "Veil-Step Ambush",
 		signatureCue = "Parryable",
-		counterplayHint = "Track the shadow ring tether and R-Parry the emerging strike.",
-		traitDesc = "Short-range shadow reposition behind targets before sweeping.",
+		telegraphClass = "JumpableRing",
+		counterplayHint = "Jump or dash across the shadow shock ring and counter the emerging strike.",
+		traitDesc = "Short-range shadow reposition behind targets with a jumpable sweep ring.",
 	} :: BossArchetypeDef,
 	SanguineVerdant = {
 		family = "SanguineVerdant",
@@ -74,7 +93,8 @@ BossArchetypeConfig.ARCHETYPES = {
 		breatherMaxSec = 3.3,
 		signatureName = "Crimson Briar Snare",
 		signatureCue = "Parryable",
-		counterplayHint = "Dash (Q) outside the ring — un-dodged hits heal the Boss 4%.",
+		telegraphClass = "JumpableRing",
+		counterplayHint = "Jump or Dash (Q) outside the ring — un-dodged hits heal the Boss 4%.",
 		traitDesc = "Outer-then-inner briar bursts; un-dodged hits siphon 4% Max HP.",
 	} :: BossArchetypeDef,
 	Cataclysm = {
@@ -88,6 +108,7 @@ BossArchetypeConfig.ARCHETYPES = {
 		breatherMaxSec = 3.5,
 		signatureName = "Ember-Cone Barrage",
 		signatureCue = "Unblockable",
+		telegraphClass = "UnblockableCrimson",
 		counterplayHint = "Clear the crimson fan telegraphs with Dash (Q) or Air Step.",
 		traitDesc = "Wide 3-point unblockable fan sweeps followed by long breathers.",
 	} :: BossArchetypeDef,
@@ -102,8 +123,9 @@ BossArchetypeConfig.ARCHETYPES = {
 		breatherMaxSec = 3.2,
 		signatureName = "Astrolabe Beam Cross",
 		signatureCue = "Unblockable",
-		counterplayHint = "Step diagonally into the safe quadrants between the cross beams.",
-		traitDesc = "Perpendicular geometric line telegraphs rewarding diagonal footwork.",
+		telegraphClass = "LineOfSightPillar",
+		counterplayHint = "Break line of sight behind arena pillars or step diagonally into safe quadrants.",
+		traitDesc = "Perpendicular geometric line telegraphs rewarding pillar LoS & diagonal footwork.",
 	} :: BossArchetypeDef,
 }
 
@@ -144,5 +166,7 @@ function BossArchetypeConfig.getForIsland(islandIndex: number): BossArchetypeDef
 	local fam = BossArchetypeConfig.ISLAND_BOSS_FAMILY[islandIndex] or "Bulwark"
 	return BossArchetypeConfig.ARCHETYPES[fam] or BossArchetypeConfig.ARCHETYPES.Bulwark
 end
+
+function BossArchetypeConfig.getTelegraphClass(islandIndex: number): TelegraphClass return BossArchetypeConfig.getForIsland(islandIndex).telegraphClass end
 
 return BossArchetypeConfig

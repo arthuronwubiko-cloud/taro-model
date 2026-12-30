@@ -314,6 +314,32 @@ local ALL: { any } = {
 					{ ReagentId = "SpiritEtherPhial_S1", MinCount = 1, MaxCount = 1, DropChance = 0.45 },
 				},
 				CompassTargetTag = "MobCamp_Sea1_01_T1",
+				MicroChain = {
+					{
+						stepId = "parry_or_uptilt",
+						index = 1,
+						title = "Dockside Sparring Post Drill",
+						objective = "Land 1 R-Parry or Hit-3 Uptilt on the dockside sparring post.",
+						rewardVerits = 150,
+						unlockHint = "harbor_grapple (100 V|)",
+					},
+					{
+						stepId = "manifest_recovery",
+						index = 2,
+						title = "Sealed Tarot Manifest",
+						objective = "Recover the Sealed Tarot Manifest from Dockside Cutthroats.",
+						targetItem = "Sealed Tarot Manifest",
+						rewardVerits = 0,
+					},
+					{
+						stepId = "pin_lighthouse_deliver",
+						index = 3,
+						title = "Sail to #2 Seagull Lighthouse",
+						objective = "Pin #2 Seagull Lighthouse on the Sea Map Board and deliver the manifest to the #2 Order Mentor.",
+						targetIslandId = "Sea1_02",
+						initiationCostVerits = 5000,
+					},
+				},
 			},
 			{
 				QuestId = "Sea1_01_Q2",
@@ -917,12 +943,108 @@ end
 
 function QuestGiverAtlas.getRecommendedQuest(islandId: string, playerLevel: number): any?
 	local entry = QuestGiverAtlas.BY_ISLAND_ID[islandId]
-	if not entry or #entry.Quests == 0 then return nil end
-	local best = entry.Quests[1]
-	for _, q in ipairs(entry.Quests) do
-		if playerLevel >= q.RequiredLevel and q.RequiredLevel >= best.RequiredLevel then best = q end
+	if not entry or type(entry.Quests) ~= "table" or #entry.Quests == 0 then return nil end
+	local quests: { any } = entry.Quests
+	local best: any = quests[1]
+	for _, q in ipairs(quests) do
+		local qReq = tonumber(q.RequiredLevel) or 1
+		local bReq = tonumber(best.RequiredLevel) or 1
+		if playerLevel >= qReq and qReq >= bReq then best = q end
 	end
 	return best
+end
+
+export type IslandSecretPuzzleDef = {
+	bitIndex: number,
+	bitValue: number,
+	puzzleId: string,
+	puzzleKind: string,
+	title: string,
+	phaseHint: string,
+	rumourDay: string,
+	rumourNight: string,
+	rumourFullMoon: string,
+	rumourPhenomenon: string,
+	rewardVerits: number,
+	rewardTarots: number,
+}
+
+local SECRET_KINDS: { string } = {
+	"lantern_sequence",
+	"pressure_plate",
+	"bell_chime",
+	"cipher_dial",
+	"brass_switch",
+	"tide_beacon",
+}
+
+local PHASE_HINTS: { string } = { "day", "night", "full_moon", "phenomenon" }
+
+local function buildThreeBitPuzzleSet(islandId: string, displayName: string, islandNum: number, baseVerits: number, baseTarots: number): { IslandSecretPuzzleDef }
+	local out: { IslandSecretPuzzleDef } = {}
+	for bitIdx = 0, 2 do
+		local kindIdx = ((islandNum + bitIdx) % #SECRET_KINDS) + 1
+		local phaseIdx = ((islandNum + bitIdx) % #PHASE_HINTS) + 1
+		local pKind = SECRET_KINDS[kindIdx]
+		local pPhase = PHASE_HINTS[phaseIdx]
+		local rewardMult = 1 + bitIdx * 0.5
+		table.insert(out, {
+			bitIndex = bitIdx,
+			bitValue = bit32.lshift(1, bitIdx),
+			puzzleId = string.format("%s_sec_%d", islandId, bitIdx),
+			puzzleKind = pKind,
+			title = string.format("%s Seal %d (%s)", displayName, bitIdx + 1, pKind),
+			phaseHint = pPhase,
+			rumourDay = string.format("By daylight on %s, inspect the %s markings near seal %d (best phase: %s).", displayName, pKind, bitIdx + 1, pPhase),
+			rumourNight = string.format("After dusk on %s, the %s seal %d hums softly in the fog (best phase: %s).", displayName, pKind, bitIdx + 1, pPhase),
+			rumourFullMoon = string.format("Under a Full Moon over %s, silver light reveals %s seal %d clearly.", displayName, pKind, bitIdx + 1),
+			rumourPhenomenon = string.format("While a Phenomenon turns the clock, %s seal %d (%s) resonates along %s's ridge.", displayName, bitIdx + 1, pKind, displayName),
+			rewardVerits = math.floor(baseVerits * rewardMult + 0.5),
+			rewardTarots = math.floor(baseTarots * rewardMult + 0.5),
+		})
+	end
+	return out
+end
+
+local ISLAND_SECRET_PUZZLES: { [string]: { IslandSecretPuzzleDef } } = {}
+for idx = 1, 20 do
+	local id = QuestGiverAtlas.FIRST_SEA_INDEX_TO_ID[idx]
+	local entry = if id then QuestGiverAtlas.BY_ISLAND_ID[id] else nil
+	if id and entry then
+		local baseV = math.max(150, idx * 250)
+		local baseT = math.max(5, math.floor(idx * 1.5))
+		ISLAND_SECRET_PUZZLES[id] = buildThreeBitPuzzleSet(id, tostring(entry.IslandDisplayName or id), idx, baseV, baseT)
+	end
+end
+
+local hubSecrets = QuestGiverAtlas_Sea23.buildHubSecrets()
+for hubId, list in pairs(hubSecrets) do
+	ISLAND_SECRET_PUZZLES[hubId] = list :: { IslandSecretPuzzleDef }
+end
+
+QuestGiverAtlas.ISLAND_SECRET_PUZZLES = ISLAND_SECRET_PUZZLES
+
+local sea1Q1Entry, sea1Q1 = QuestGiverAtlas.getQuestById("Sea1_01_Q1")
+local _ = sea1Q1Entry
+QuestGiverAtlas.FTUE_MICRO_CHAIN = if sea1Q1 and type(sea1Q1.MicroChain) == "table" then sea1Q1.MicroChain else {}
+
+function QuestGiverAtlas.getIslandSecretDescriptor(islandId: string, bitIndex: number?): any?
+	local list = ISLAND_SECRET_PUZZLES[islandId]
+	if not list then return nil end
+	if bitIndex == nil then return list end
+	for _, d in ipairs(list) do
+		if d.bitIndex == bitIndex then return d end
+	end
+	return nil
+end
+
+function QuestGiverAtlas.getIslandSecretHintForPhase(islandId: string, bitIndex: number, isNight: boolean?, isFullMoon: boolean?, activePhenomenonId: string?): string?
+	local desc = QuestGiverAtlas.getIslandSecretDescriptor(islandId, bitIndex)
+	if not desc then return nil end
+	if type(activePhenomenonId) == "string" and activePhenomenonId ~= "" then return desc.rumourPhenomenon end
+	if isFullMoon == true then return desc.rumourFullMoon end
+	if isNight == true then return desc.rumourNight end
+	return desc.rumourDay
 end
 
 function QuestGiverAtlas.assertEveryIslandAcrossAllSeasHasQuestGiver(): (boolean, string)

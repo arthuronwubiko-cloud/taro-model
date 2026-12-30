@@ -43,7 +43,8 @@ do
 end
 
 local function assertBinaryBuf(buf: any, maxBytes: number): boolean
-	if RemoteSanitizer and type(RemoteSanitizer.assertBinaryBuffer) == "function" then return RemoteSanitizer.assertBinaryBuffer(buf, maxBytes) end
+	local fn: ((any, number) -> boolean)? = if RemoteSanitizer and type(RemoteSanitizer.assertBinaryBuffer) == "function" then RemoteSanitizer.assertBinaryBuffer else nil
+	if fn then return fn(buf, maxBytes) end
 	if typeof(buf) ~= "buffer" then return false end
 	local ok, n = pcall(buffer.len, buf)
 	return ok and type(n) == "number" and n > 0 and n <= maxBytes
@@ -119,7 +120,8 @@ local pendingSimModeSync = false
 
 @native
 local function quantizeI16(v: number): number
-	if HeadlessPoseSolver and type(HeadlessPoseSolver.quantizeScalar) == "function" then return HeadlessPoseSolver.quantizeScalar(v) end
+	local fn: ((number) -> number)? = if HeadlessPoseSolver and type(HeadlessPoseSolver.quantizeScalar) == "function" then HeadlessPoseSolver.quantizeScalar else nil
+	if fn then return fn(v) end
 	local q = math.floor(v * POSE_QUANT_SCALE + 0.5)
 	if q > 32767 then
 		return 32767
@@ -131,7 +133,8 @@ end
 
 @native
 local function dequantizeI16(q: number): number
-	if HeadlessPoseSolver and type(HeadlessPoseSolver.dequantizeScalar) == "function" then return HeadlessPoseSolver.dequantizeScalar(q) end
+	local fn: ((number) -> number)? = if HeadlessPoseSolver and type(HeadlessPoseSolver.dequantizeScalar) == "function" then HeadlessPoseSolver.dequantizeScalar else nil
+	if fn then return fn(q) end
 	return q / POSE_QUANT_SCALE
 end
 
@@ -191,7 +194,10 @@ local function readLimbRawFromSource(source: any, limbName: string): (number, nu
 	if source == nil then return 0, 0, 0 end
 	if type(source) == "table" then
 		-- HeadlessPoseSolver rig table
-		if source.jointIndex ~= nil and HeadlessPoseSolver and type(HeadlessPoseSolver.getLimbOffsetRaw) == "function" then return HeadlessPoseSolver.getLimbOffsetRaw(source, limbName) end
+		if source.jointIndex ~= nil and HeadlessPoseSolver and type(HeadlessPoseSolver.getLimbOffsetRaw) == "function" then
+			local fn: (any, string) -> (number, number, number) = HeadlessPoseSolver.getLimbOffsetRaw
+			return fn(source, limbName)
+		end
 		-- Direct { [limbName]: Vector3 | vector } offset map
 		local v = source[limbName]
 		if v ~= nil then

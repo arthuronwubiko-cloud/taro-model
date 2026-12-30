@@ -253,4 +253,10 @@ function StatConfig.computeDerived(alloc: StatAllocation): DerivedCombatStats
 	}
 end
 
+function StatConfig.computeMaxHp(level: number, defPoints: number): number
+	local effDef = StatConfig.getEffectiveStatPoints(defPoints or 1)
+	local safeLevel = math.max(1, math.floor(level or 1))
+	return math.round(250 + 1.2 * safeLevel + 4.8 * effDef)
+end
+
 return StatConfig

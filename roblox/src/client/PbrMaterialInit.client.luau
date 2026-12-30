@@ -113,12 +113,13 @@ local function createGrainContent(kind: GrainKind): any?
 		local createFn = (AssetService :: any).CreateEditableImage
 		if type(createFn) ~= "function" then return nil end
 		local contentLib = Content :: any
-		if type(contentLib) ~= "table" or type(contentLib.fromObject) ~= "function" then return nil end
+		local fromObj: ((any) -> any)? = if type(contentLib) == "table" and type(contentLib.fromObject) == "function" then contentLib.fromObject else nil
+		if not fromObj then return nil end
 		local img = (AssetService :: any):CreateEditableImage({ Size = Vector2.new(TEX_SIZE, TEX_SIZE) })
 		if not img then return nil end
 		local pixels = buildGrainPixels(kind)
 		img:WritePixelsBuffer(Vector2.zero, Vector2.new(TEX_SIZE, TEX_SIZE), pixels)
-		return contentLib.fromObject(img)
+		return fromObj(img)
 	end)
 	if ok and result ~= nil then return result end
 	return nil

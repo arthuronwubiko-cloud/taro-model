@@ -51,7 +51,10 @@ local IslandsMod: any = nil
 pcall(function()
 	local shared = ReplicatedStorage:FindFirstChild("Shared") or ReplicatedStorage:WaitForChild("Shared", 2)
 	local islMod = shared and (shared:FindFirstChild("Islands") or shared:WaitForChild("Islands", 2))
-	if islMod then IslandsMod = require(islMod) end
+	if islMod then
+		local okReq, loaded = pcall(require, islMod)
+		if okReq then IslandsMod = loaded end
+	end
 end)
 
 local function resolveIslandName(rawId: any): string
@@ -277,9 +280,10 @@ end
 local function dismissBootScreen()
 	if dismissed then return end
 	dismissed = true
-	if orbitConn then
-		pcall(function() orbitConn:Disconnect() end)
+	local oc = orbitConn
+	if oc then
 		orbitConn = nil
+		pcall(function() oc:Disconnect() end)
 	end
 	local cam = Workspace.CurrentCamera
 	if cam then pcall(function() cam.CameraType = Enum.CameraType.Custom end) end
@@ -393,11 +397,14 @@ local function runBoundedAssetPreload()
 		local prebaked = g.TarosPrebakedSurfaceAssets
 		if type(prebaked) == "table" then
 			for _, desc in pairs(prebaked) do
-				if type(desc) == "table" and desc.enabled == true then
-					addId(desc.colorMap)
-					addId(desc.normalMap)
-					addId(desc.metalnessMap)
-					addId(desc.roughnessMap)
+				if type(desc) == "table" then
+					local d = desc :: { [string]: any }
+					if d.enabled == true then
+						addId(d.colorMap)
+						addId(d.normalMap)
+						addId(d.metalnessMap)
+						addId(d.roughnessMap)
+					end
 				end
 			end
 		end
@@ -407,7 +414,8 @@ local function runBoundedAssetPreload()
 
 	local cp: any = nil
 	pcall(function() cp = game:GetService("ContentProvider") end)
-	if not cp or type(cp.PreloadAsync) ~= "function" then return end
+	local preloadFn: ((self: any, content: { string }, cb: (string, any) -> ()) -> ())? = if cp then cp.PreloadAsync else nil
+	if type(preloadFn) ~= "function" then return end
 
 	local total = #preloadIds
 	local completed = 0
@@ -442,7 +450,7 @@ local function runBoundedAssetPreload()
 				table.insert(batch, preloadIds[i])
 			end
 			local ok = pcall(function()
-				cp:PreloadAsync(batch, function(_assetId: string, _status: any)
+				preloadFn(cp, batch, function(_assetId: string, _status: any)
 					if timedOut or done or dismissed then return end
 					completed += 1
 					if Workspace:GetAttribute("WorldReady") ~= true then

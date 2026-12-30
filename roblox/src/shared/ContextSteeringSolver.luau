@@ -55,6 +55,7 @@ local STEP_RAD = (math.pi * 2) / BIN_COUNT
 local HYSTERESIS_PREV = 0.70
 local HYSTERESIS_NEW = 0.30
 local RING_BAND_HALF_WIDTH = 2.25
+local DANGER_MASK_THRESHOLD = 0.65
 
 local RING_RADIUS: { [string]: number } = {
 	Melee = 8.5,
@@ -63,8 +64,8 @@ local RING_RADIUS: { [string]: number } = {
 }
 
 -- Precomputed unit direction table for the 16 radial 22.5-degree bins
-local BIN_COS: { number } = table.create(BIN_COUNT)
-local BIN_SIN: { number } = table.create(BIN_COUNT)
+local BIN_COS: { number } = table.create(BIN_COUNT, 0.0)
+local BIN_SIN: { number } = table.create(BIN_COUNT, 0.0)
 for i = 1, BIN_COUNT do
 	local ang = (i - 1) * STEP_RAD
 	BIN_COS[i] = math.cos(ang)
@@ -76,6 +77,7 @@ ContextSteeringSolver.BIN_COUNT = BIN_COUNT
 ContextSteeringSolver.STEP_DEG = 22.5
 ContextSteeringSolver.HYSTERESIS_PREV = HYSTERESIS_PREV
 ContextSteeringSolver.HYSTERESIS_NEW = HYSTERESIS_NEW
+ContextSteeringSolver.DANGER_MASK_THRESHOLD = DANGER_MASK_THRESHOLD
 ContextSteeringSolver.RING_RADIUS = RING_RADIUS
 
 local function isFinite(v: number): boolean return v == v and v ~= math.huge and v ~= -math.huge end
@@ -220,8 +222,12 @@ function ContextSteeringSolver.solve(input: SteeringInput): SteeringResult
 
 	local rawNet = table.create(BIN_COUNT, 0.0)
 	for i = 1, BIN_COUNT do
-		local net = interest[i] - danger[i]
-		rawNet[i] = if net > -0.25 then net else -0.25
+		if danger[i] > DANGER_MASK_THRESHOLD then
+			rawNet[i] = -0.25
+		else
+			local net = interest[i] - danger[i]
+			rawNet[i] = if net > -0.25 then net else -0.25
+		end
 	end
 
 	local blended = ContextSteeringSolver.blendWeights(input.prevWeights, rawNet)

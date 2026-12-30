@@ -65,7 +65,7 @@ end
 
 function DisconnectGraceService.setCombatTagKind(userId: number, tagKind: CombatTagKind)
 	if type(userId) ~= "number" or userId ~= userId then return end
-	if tagKind == "pvp" or tagKind == "pve" or tagKind == "spar" then stagedTagKind[userId] = tagKind end
+	if tagKind == "pvp" or tagKind == "pve" or tagKind == "spar" then stagedTagKind[userId] = tagKind :: CombatTagKind end
 end
 
 function DisconnectGraceService.getCombatTagKind(userId: number): CombatTagKind? return stagedTagKind[userId] end
@@ -174,8 +174,9 @@ function DisconnectGraceService.restoreGraceOnJoin(userId: number, expectedNonce
 		local claimedSnap: GraceSnapshot? = nil
 		local ok = pcall(function()
 			local hmAny: any = hm
-			if type(hmAny.UpdateAsync) == "function" then
-				hmAny:UpdateAsync(key, function(old: any)
+			local updateFn: ((any, string, (any) -> any, number) -> ())? = if type(hmAny.UpdateAsync) == "function" then hmAny.UpdateAsync else nil
+			if updateFn then
+				updateFn(hmAny, key, function(old: any)
 					if type(old) ~= "table" or old.claimed == true then return nil end
 					if expectedNonce and old.claimNonce ~= expectedNonce then return nil end
 					if type(old.savedAt) ~= "number" or (now - old.savedAt) > GRACE_TTL_SEC then return nil end

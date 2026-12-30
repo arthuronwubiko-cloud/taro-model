@@ -139,11 +139,16 @@ local function enforceMatteHdrEnvelope(clockTime: number, isFullMoon: boolean)
 	if Lighting.EnvironmentDiffuseScale <= 0 then Lighting.EnvironmentDiffuseScale = 0.60 end
 
 	-- Exactly 1 matte-calibrated BloomEffect so RGB <= 217 surfaces never bloom in midday sun
-	local bloom = Lighting:FindFirstChild("TarosBloom") :: BloomEffect?
-	if not bloom then
-		bloom = Instance.new("BloomEffect")
-		bloom.Name = "TarosBloom"
-		bloom.Parent = Lighting
+	local existingBloom = Lighting:FindFirstChild("TarosBloom")
+	local bloom: BloomEffect
+	if existingBloom and existingBloom:IsA("BloomEffect") then
+		bloom = existingBloom
+	else
+		if existingBloom then existingBloom:Destroy() end
+		local created = Instance.new("BloomEffect")
+		created.Name = "TarosBloom"
+		created.Parent = Lighting
+		bloom = created
 	end
 	bloom.Enabled = true
 	bloom.Threshold = 2.40
@@ -154,11 +159,16 @@ end
 local function updateLunarLighting(isFullMoon: boolean)
 	if cachedFogColor == nil then cachedFogColor = Lighting.FogColor end
 	if cachedFogEnd == nil then cachedFogEnd = Lighting.FogEnd end
-	local lunarCC = Lighting:FindFirstChild("TarosLunarCC") :: ColorCorrectionEffect?
-	if not lunarCC then
-		lunarCC = Instance.new("ColorCorrectionEffect")
-		lunarCC.Name = "TarosLunarCC"
-		lunarCC.Parent = Lighting
+	local existingCC = Lighting:FindFirstChild("TarosLunarCC")
+	local lunarCC: ColorCorrectionEffect
+	if existingCC and existingCC:IsA("ColorCorrectionEffect") then
+		lunarCC = existingCC
+	else
+		if existingCC then existingCC:Destroy() end
+		local created = Instance.new("ColorCorrectionEffect")
+		created.Name = "TarosLunarCC"
+		created.Parent = Lighting
+		lunarCC = created
 	end
 	if isFullMoon then
 		lunarCC.TintColor = Color3.fromRGB(186, 202, 217)
@@ -219,9 +229,8 @@ function PhenomenaClockService.getSnapshot(): ClockSnapshot
 	local remaining = math.floor(DAY_LENGTH_SEC - secInDay)
 	local phName = if ph then ph.name else nil
 
-	if PhenomenaClockSchema and type(PhenomenaClockSchema.buildPayload) == "function" then
-		return PhenomenaClockSchema.buildPayload(daySlot, isNight, clockTime, remaining, moonPhase, isNight and moonIdx == 5, if ph then ph.id else nil, phName, if ph then ph.center else nil)
-	end
+	local buildPayloadFn = if PhenomenaClockSchema then PhenomenaClockSchema.buildPayload else nil
+	if type(buildPayloadFn) == "function" then return buildPayloadFn(daySlot, isNight, clockTime, remaining, moonPhase, isNight and moonIdx == 5, if ph then ph.id else nil, phName, if ph then ph.center else nil) end
 	return {
 		daySlot = daySlot,
 		isNight = isNight,
@@ -253,7 +262,7 @@ local function resolveHomeIslandForPlayer(player: Player): Islands.IslandDef
 		local attr = player:GetAttribute("HomeIslandId")
 		if typeof(attr) == "string" then homeId = attr end
 	end
-	return (if homeId then Islands.getById(homeId) else nil) or Islands.getByIndex(1)
+	return (if homeId then Islands.getById(homeId) else nil) or Islands.getByIndex(1) or Islands.LIST[1]
 end
 
 local SeaMapBoardService: any = nil
@@ -371,7 +380,7 @@ function PhenomenaClockService.evacuatePhenomenon(phCenter: Vector3, phRadius: n
 				raft.Material = Enum.Material.WoodPlanks
 				raft.Anchored = true
 				local evacRaftY = if GerstnerWaveField and type(GerstnerWaveField.getEvacRaftY) == "function"
-					then GerstnerWaveField.getEvacRaftY(hrp.Position.X, hrp.Position.Z, Workspace:GetServerTimeNow(), 1.35)
+					then GerstnerWaveField.getEvacRaftY(hrp.Position.X, hrp.Position.Z, Workspace:GetServerTimeNow(), 2.05)
 					else (IslandCoordinateAtlas.SEA_LEVEL_Y + 2.50)
 				raft.Position = Vector3.new(hrp.Position.X, evacRaftY, hrp.Position.Z)
 				raft.Parent = Workspace
@@ -485,11 +494,12 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 
 			if snap.activePhenomenonId ~= currentlyActiveId then
 				-- Vault previous active phenomenon & safely evacuate players and seated boat crews
-				if currentlyActiveId then
-					pushPhenomenonToMapBoard(currentlyActiveId, false, 0)
-					local prevModel = activeFolder:FindFirstChild("Phenomenon_" .. currentlyActiveId)
+				local prevId = currentlyActiveId
+				if prevId then
+					pushPhenomenonToMapBoard(prevId, false, 0)
+					local prevModel = activeFolder:FindFirstChild("Phenomenon_" .. prevId)
 					for _, ph in ipairs(Islands.PHENOMENA) do
-						if ph.id == currentlyActiveId then
+						if ph.id == prevId then
 							PhenomenaClockService.evacuatePhenomenon(ph.center, ph.radius)
 							break
 						end
@@ -498,14 +508,16 @@ function PhenomenaClockService.start(onPhenomenonChanged: ((ClockSnapshot) -> ()
 				end
 
 				-- Unvault new active phenomenon for this 40-minute day
-				currentlyActiveId = snap.activePhenomenonId
-				if currentlyActiveId then
-					local nextModel = vaultFolder:FindFirstChild("Phenomenon_" .. currentlyActiveId)
+				local nextId = snap.activePhenomenonId
+				currentlyActiveId = nextId
+				if nextId then
+					local nextModel = vaultFolder:FindFirstChild("Phenomenon_" .. nextId)
 					if nextModel then nextModel.Parent = activeFolder end
-					pushPhenomenonToMapBoard(currentlyActiveId, true, snap.secondsRemainingInDay)
+					pushPhenomenonToMapBoard(nextId, true, snap.secondsRemainingInDay)
 				end
 
-				if onPhenomenonChanged then onPhenomenonChanged(snap) end
+				local cb = onPhenomenonChanged
+				if cb then cb(snap) end
 			elseif currentlyActiveId and (os.clock() - lastBoardPushAt) >= 15.0 then
 				lastBoardPushAt = os.clock()
 				pushPhenomenonToMapBoard(currentlyActiveId, true, snap.secondsRemainingInDay)

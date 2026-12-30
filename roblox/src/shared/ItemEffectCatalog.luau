@@ -23,7 +23,7 @@ export type CatalogEntry = {
 	veritPrice: number?,
 	tarotPrice: number?,
 	tooltipDescription: string,
-	effects: { [string]: number }?,
+	effects: { [string]: any }?,
 	drawbackDesc: string?,
 	raw: any,
 }
@@ -213,7 +213,7 @@ for seq = 9, 1, -1 do
 			dropChance = eff.dropChance,
 			hardPityKills = eff.hardPityKills,
 			tooltipDescription = eff.tooltipDescription,
-			effects = eff.effects,
+			effects = eff.effects :: { [string]: any }?,
 			raw = eff,
 		})
 	end
@@ -230,7 +230,7 @@ do
 		dropChance = cache.dropChance,
 		hardPityKills = cache.hardPityKills,
 		tooltipDescription = cache.tooltipDescription,
-		effects = cache.effects,
+		effects = cache.effects :: { [string]: any }?,
 		raw = cache,
 	})
 end
@@ -247,7 +247,7 @@ for _, r in ipairs(PotionRegistry.REAGENT_CATALOG) do
 		dropChance = r.dropChance,
 		hardPityKills = r.hardPityKills,
 		tooltipDescription = r.tooltipDescription,
-		effects = r.effects,
+		effects = r.effects :: { [string]: any }?,
 		raw = r,
 	})
 end
@@ -365,7 +365,7 @@ end
 
 function ItemEffectCatalog.getByCategory(category: string): { CatalogEntry } return ItemEffectCatalog.BY_CATEGORY[category] or {} end
 
-local EXPECTED_COUNTS = {
+local EXPECTED_COUNTS: { [string]: number } = {
 	BossAccessories = 60,
 	BoundRelics = 12,
 	RankPotions = 10,

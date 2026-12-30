@@ -60,12 +60,18 @@ local function isMovingPlatformAncestor(inst: Instance?): boolean
 end
 
 local function extractMovingAnchor(hitInst: Instance?, worldPos: Vector3): (BasePart?, Vector3?)
-	if hitInst and hitInst:IsA("BasePart") and isMovingPlatformAncestor(hitInst) then return hitInst, hitInst.CFrame:PointToObjectSpace(worldPos) end
+	if hitInst and hitInst:IsA("BasePart") and isMovingPlatformAncestor(hitInst) then
+		local localPos: Vector3 = hitInst.CFrame:PointToObjectSpace(worldPos)
+		return hitInst, localPos
+	end
 	return nil, nil
 end
 
 local function resolveAnchorWorldPos(fallbackPos: Vector3, part: BasePart?, localOffset: Vector3?): Vector3
-	if part and part.Parent and localOffset then return part.CFrame:PointToWorldSpace(localOffset) end
+	if part and part.Parent and localOffset then
+		local worldPos: Vector3 = part.CFrame:PointToWorldSpace(localOffset)
+		return worldPos
+	end
 	return fallbackPos
 end
 
@@ -232,7 +238,10 @@ local function playGrappleWinchSfx()
 	local vfxMod = script.Parent and script.Parent:FindFirstChild("VfxController")
 	if vfxMod then
 		local ok, vfx = pcall(require, vfxMod)
-		if ok and vfx and type(vfx.playFoley) == "function" then vfx.playFoley("GrappleWinch") end
+		if ok and vfx and type(vfx.playFoley) == "function" then
+			local playFoley: (string) -> () = vfx.playFoley
+			playFoley("GrappleWinch")
+		end
 	end
 end
 
@@ -448,8 +457,13 @@ function GrappleController.init()
 		if type(casterId) ~= "number" or casterId == localPlayer.UserId then return end
 		if data.active and typeof(data.targetPos) == "Vector3" then
 			local poolIdx = allocRemotePool(casterId)
-			local aPart = if typeof(data.anchorPart) == "Instance" and data.anchorPart:IsA("BasePart") then data.anchorPart else nil
-			local aOff = if typeof(data.anchorLocalOffset) == "Vector3" then data.anchorLocalOffset else nil
+			local aPart: BasePart? = nil
+			local rawPart: unknown = data.anchorPart
+			if typeof(rawPart) == "Instance" then
+				local inst: Instance = rawPart
+				if inst:IsA("BasePart") then aPart = inst end
+			end
+			local aOff: Vector3? = if typeof(data.anchorLocalOffset) == "Vector3" then data.anchorLocalOffset else nil
 			remoteCables[casterId] = {
 				casterUserId = casterId,
 				targetPos = data.targetPos,
@@ -513,13 +527,14 @@ function GrappleController.init()
 
 	-- Fixed-timestep pendulum velocity projection & tangential swing pump
 	RunService.PreSimulation:Connect(function(dt: number)
-		if not isSwinging or not anchorPos then return end
+		local curAnchor = anchorPos
+		if not isSwinging or not curAnchor then return end
 		local char = localPlayer.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local cam = Workspace.CurrentCamera
 		if not hrp or not cam then return end
 
-		local anchor = resolveAnchorWorldPos(anchorPos, anchorPart, anchorLocalOffset)
+		local anchor = resolveAnchorWorldPos(curAnchor, anchorPart, anchorLocalOffset)
 		anchorPos = anchor
 		local look = cam.CFrame.LookVector
 		swingAccum = math.min(swingAccum + dt, FIXED_SUBSTEP * MAX_SUBSTEPS)

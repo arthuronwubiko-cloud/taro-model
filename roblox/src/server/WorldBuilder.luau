@@ -909,7 +909,7 @@ function WorldBuilder.build()
 		end
 
 		IslandSpawnService.hydrateWorld(world, seaIslands, {})
-		SeaMapBoardService.buildStarterBoards(world, targetSeaId)
+		SeaMapBoardService.buildAllSeaPavilions(world, targetSeaId)
 		Workspace:SetAttribute("WorldReady", true)
 		return
 	end
@@ -995,7 +995,7 @@ function WorldBuilder.build()
 		end
 	end
 	IslandSpawnService.hydrateWorld(world, Islands.LIST, Islands.PHENOMENA)
-	SeaMapBoardService.buildStarterBoards(world, targetSeaId)
+	SeaMapBoardService.buildAllSeaPavilions(world, targetSeaId)
 	Workspace:SetAttribute("WorldReady", true)
 end
 
