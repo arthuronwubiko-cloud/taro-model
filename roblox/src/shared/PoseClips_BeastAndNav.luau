@@ -85,7 +85,7 @@ function PoseClips_BeastAndNav.flushMarkerQueue(rig: any, qCount: number)
 		local trCb = rig.pendingCb[i]
 		rig.pendingCb[i] = nil
 
-		if trCb then trCb(cId, mName, mVal, mTime) end
+		if type(trCb) == "function" then (trCb :: (string, string, string, number) -> ())(cId, mName, mVal, mTime) end
 		for j = 1, #globalListeners do
 			globalListeners[j](cId, mName, mVal, mTime)
 		end

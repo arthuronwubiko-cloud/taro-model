@@ -139,7 +139,7 @@ local function showPierBeam(spawnPos: Vector3, targetPos: Vector3)
 		beam.Width1 = 1.2
 		beam.Color = ColorSequence.new(Color3.fromRGB(217, 184, 72))
 		beam.FaceCamera = true
-		beam.LightEmission = 0.20
+		beam.LightEmission = 0
 		beam.Brightness = 1.0
 		beam.Transparency = NumberSequence.new(0.25)
 		beam.Parent = p0
@@ -222,7 +222,21 @@ function QuestAndApothecaryUI.renderQuestGiverModal(sc: Instance, modalTitle: Te
 	modalTitle.Text = string.format("%s · %s", string.upper(entry.NPCDisplayName), string.upper(entry.IslandDisplayName))
 	modalSub.Text = string.format("%s · Safe Zone: %s · Family Drop: %s", entry.NPCRoleTitle, entry.SafePierName, entry.ArchetypeDropFamily)
 
-	for _, q in ipairs(entry.Quests) do
+	local talkBtn = makeButton(sc, string.format("TALK TO %s", string.upper(entry.NPCDisplayName)), UDim2.new(1, -8, 0, 44), Color3.fromRGB(58, 74, 102), Color3.fromRGB(214, 214, 216), 12, function()
+		pcall(function()
+			local ev = Remotes.getEvent("DialogueAction")
+			if ev then ev:FireServer({
+				action = "Start",
+				graphId = entry.IslandId,
+				islandId = entry.IslandId,
+				npcId = entry.NPCDisplayName,
+			}) end
+		end)
+	end, "TarosButton")
+	talkBtn.Name = "DialogueTalkBtn"
+
+	for _, qRaw in ipairs(entry.Quests) do
+		local q = qRaw :: { [string]: any }
 		local isRec = (q.QuestId == recId)
 		local unlocked = (lv >= q.RequiredLevel)
 		local doneCount = completedMap[q.QuestId] or 0

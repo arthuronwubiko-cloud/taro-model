@@ -4,6 +4,7 @@
 -- Uses function-level @native strictly on hot math functions (zero file-wide --!native).
 
 local Islands = require(script.Parent:WaitForChild("Islands"))
+local IslandCoordinateAtlas = require(script.Parent:WaitForChild("IslandCoordinateAtlas"))
 local SeaWeatherConfig = require(script.Parent:WaitForChild("SeaWeatherConfig"))
 
 export type GerstnerOctave = {
@@ -38,6 +39,30 @@ local SKY_TRENCH_LOCK_RADIUS = 58.0
 GerstnerWaveField.EVAC_RAFT_Y_OFFSET = EVAC_RAFT_Y_OFFSET
 GerstnerWaveField.EVAC_RAFT_WAVE_CLEARANCE = EVAC_RAFT_WAVE_CLEARANCE
 GerstnerWaveField.HARBOR_MIN_DAMP = HARBOR_MIN_DAMP
+GerstnerWaveField.PIER_DECK_Y = IslandCoordinateAtlas.PIER_DECK_Y
+
+local ALL_HARBOR_CENTERS: { { x: number, z: number, r: number } } = {}
+do
+	local seen: { [string]: boolean } = {}
+	for _, isl in ipairs(Islands.LIST) do
+		seen[isl.id] = true
+		table.insert(ALL_HARBOR_CENTERS, { x = isl.center.X, z = isl.center.Z, r = isl.radius })
+	end
+	if Islands.PHENOMENA then
+		for _, ph in ipairs(Islands.PHENOMENA) do
+			seen[ph.id] = true
+			table.insert(ALL_HARBOR_CENTERS, { x = ph.center.X, z = ph.center.Z, r = ph.radius })
+		end
+	end
+	for seaId = 1, 3 do
+		for _, entry in ipairs(IslandCoordinateAtlas.getBySea(seaId)) do
+			if not seen[entry.id] then
+				seen[entry.id] = true
+				table.insert(ALL_HARBOR_CENTERS, { x = entry.center.X, z = entry.center.Z, r = entry.radius })
+			end
+		end
+	end
+end
 
 -- Cache #16 Skyfall Trench waterfall entry coordinates once
 local skyTrenchCenter = Vector3.new(-16300, 0, 13600)
@@ -79,17 +104,9 @@ end
 @native
 function GerstnerWaveField.getHarborDamping(x: number, z: number): number
 	local minFactor = 1.0
-	for _, isl in ipairs(Islands.LIST) do
-		minFactor = applyDampingForCenter(x, z, isl.center.X, isl.center.Z, isl.radius, minFactor)
+	for _, hc in ipairs(ALL_HARBOR_CENTERS) do
+		minFactor = applyDampingForCenter(x, z, hc.x, hc.z, hc.r, minFactor)
 		if minFactor <= HARBOR_MIN_DAMP then return HARBOR_MIN_DAMP end
-	end
-	-- Safe-harbor wave damping for all 6 Phenomenon islands (#21-#26)
-	local phenomena = Islands.PHENOMENA
-	if phenomena then
-		for _, ph in ipairs(phenomena) do
-			minFactor = applyDampingForCenter(x, z, ph.center.X, ph.center.Z, ph.radius, minFactor)
-			if minFactor <= HARBOR_MIN_DAMP then return HARBOR_MIN_DAMP end
-		end
 	end
 	return minFactor
 end
@@ -176,7 +193,10 @@ end
 
 -- Helper to transform local offset to world XZ without relying on PointToWorldSpace in headless VM
 local function transformOffset(cf: any, localOff: Vector3): Vector3
-	if typeof(cf) == "CFrame" then return cf:PointToWorldSpace(localOff) end
+	if typeof(cf) == "CFrame" then
+		local res: Vector3 = (cf :: CFrame):PointToWorldSpace(localOff)
+		return res
+	end
 	local pos = cf.Position or Vector3.new(0, 0, 0)
 	return Vector3.new(pos.X + localOff.X, pos.Y + localOff.Y, pos.Z + localOff.Z)
 end

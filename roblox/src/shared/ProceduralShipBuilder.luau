@@ -47,7 +47,8 @@ end
 
 local function safeToObjectSpace(baseCf: CFrame, targetCf: CFrame): CFrame
 	local ok, rel = pcall(function()
-		if type((baseCf :: any).ToObjectSpace) == "function" then return baseCf:ToObjectSpace(targetCf) end
+		local fn = (baseCf :: any).ToObjectSpace
+		if type(fn) == "function" then return (fn :: (any, any) -> any)(baseCf, targetCf) end
 		return nil
 	end)
 	if ok and rel ~= nil then return rel end
@@ -83,7 +84,7 @@ local function freezeEditableMeshToMeshPart(em: any): MeshPart?
 
 	local freezeOk, frozen = pcall(function()
 		local freezeFn = (AssetService :: any).CreateDataModelContentAsync
-		if type(freezeFn) == "function" then return freezeFn(AssetService, em) end
+		if type(freezeFn) == "function" then return (freezeFn :: (any, any) -> any)(AssetService, em) end
 		return nil
 	end)
 	if freezeOk and frozen ~= nil then contentObj = frozen end
@@ -119,7 +120,7 @@ function ProceduralShipBuilder.tryBuildEditableHullMesh(vessel: VesselDef): (Mes
 		local depth = math.clamp(vessel.hullLength * 0.14, 2.2, 5.4)
 		local colorId = em:AddColor(vessel.hullColor, 1)
 
-		local allVerts: { Vector3 } = table.create(stations * rings)
+		local allVerts: { Vector3 } = table.create(stations * rings) :: { Vector3 }
 		for s = 0, stations - 1 do
 			local u = s / (stations - 1) -- 0 = bow (-Z), 1 = stern (+Z)
 			local z = -halfL + u * vessel.hullLength
@@ -141,7 +142,7 @@ function ProceduralShipBuilder.tryBuildEditableHullMesh(vessel: VesselDef): (Mes
 		local batchOk, batchVerts = pcall(function()
 			local batchFn = em.BatchAdd
 			local attrEnum = (Enum :: any).MeshAttribute
-			if type(batchFn) == "function" and attrEnum and attrEnum.Vertex then return batchFn(em, attrEnum.Vertex, allVerts) end
+			if type(batchFn) == "function" and attrEnum and attrEnum.Vertex then return (batchFn :: (any, any, any) -> any)(em, attrEnum.Vertex, allVerts) end
 			return nil
 		end)
 
@@ -153,7 +154,7 @@ function ProceduralShipBuilder.tryBuildEditableHullMesh(vessel: VesselDef): (Mes
 			end
 		end
 
-		local faceTuples: { { any } } = table.create((stations - 1) * rings * 2)
+		local faceTuples: { { any } } = table.create((stations - 1) * rings * 2) :: { { any } }
 		for s = 0, stations - 2 do
 			local aBase = s * rings
 			local bBase = (s + 1) * rings
@@ -168,20 +169,22 @@ function ProceduralShipBuilder.tryBuildEditableHullMesh(vessel: VesselDef): (Mes
 		local faceBatchOk, faceIds = pcall(function()
 			local batchFn = em.BatchAdd
 			local attrEnum = (Enum :: any).MeshAttribute
-			if type(batchFn) == "function" and attrEnum and attrEnum.Face then return batchFn(em, attrEnum.Face, faceTuples) end
+			if type(batchFn) == "function" and attrEnum and attrEnum.Face then return (batchFn :: (any, any, any) -> any)(em, attrEnum.Face, faceTuples) end
 			return nil
 		end)
 
 		if faceBatchOk and type(faceIds) == "table" and #faceIds == #faceTuples then
-			if colorId and type(em.SetFaceColors) == "function" then
+			local setFaceColors = em.SetFaceColors
+			if colorId and type(setFaceColors) == "function" then
 				for _, fid in ipairs(faceIds) do
-					pcall(function() em:SetFaceColors(fid, { colorId, colorId, colorId }) end)
+					pcall(function() (setFaceColors :: (any, any, any) -> ())(em, fid, { colorId, colorId, colorId }) end)
 				end
 			end
 		else
+			local setFaceColors = em.SetFaceColors
 			for _, tri in ipairs(faceTuples) do
 				local fid = em:AddTriangle(tri[1], tri[2], tri[3])
-				if fid and colorId and type(em.SetFaceColors) == "function" then pcall(function() em:SetFaceColors(fid, { colorId, colorId, colorId }) end) end
+				if fid and colorId and type(setFaceColors) == "function" then pcall(function() (setFaceColors :: (any, any, any) -> ())(em, fid, { colorId, colorId, colorId }) end) end
 			end
 		end
 
@@ -301,7 +304,7 @@ local function buildTurretMount(model: Model, hull: BasePart, rootCF: CFrame, sp
 
 	local barrel = makePart("TurretBarrel_" .. index, barrelSize, baseCF * CFrame.new(spec.sideSign * 0.7, 0.65, if spec.sideSign == 0 then -0.8 else 0) * barrelRot, baseCol, baseMat, model)
 	PbrPalette.applySurface(barrel, if isPrism then "TarosGlacierIce" else "TarosForgedSteel", baseCol)
-	if not isHarpoon and not isTwin then barrel.Shape = Enum.PartType.Cylinder end
+	if not isHarpoon and not isTwin and barrel:IsA("Part") then barrel.Shape = Enum.PartType.Cylinder end
 	if isPrism then barrel.Transparency = 0.22 end
 	barrel.CanCollide = false
 	barrel:SetAttribute("IsBoatCannon", true)
@@ -315,7 +318,7 @@ local function buildTurretMount(model: Model, hull: BasePart, rootCF: CFrame, sp
 	-- Tiny crystal/lens accent on Tesla/Prism turrets (matte Glass accent, zero glow)
 	if isCoil or isPrism then
 		local lens = makePart("TurretLens_" .. index, Vector3.new(0.45, 0.45, 0.45), barrel.CFrame * CFrame.new(if spec.sideSign == 0 then 0 else barrelSize.X * 0.46, 0, 0), vessel.accentColor, Enum.Material.Glass, model)
-		lens.Shape = Enum.PartType.Ball
+		if lens:IsA("Part") then lens.Shape = Enum.PartType.Ball end
 		lens.Transparency = 0.22
 		lens.CanCollide = false
 		PbrPalette.applySurface(lens, "TarosGlacierIce", vessel.accentColor)
@@ -358,7 +361,7 @@ local function buildNicheSuperstructure(model: Model, hull: BasePart, spawnCFram
 		for i = 1, 2 do
 			local ring =
 				makePart("ArmillaryRing_" .. i, Vector3.new(0.35, 5.2 - i * 1.1, 5.2 - i * 1.1), spawnCFrame * CFrame.new(0, deckTopY + 9.2, -1.2) * CFrame.Angles(0, math.rad(i * 60), 0), vessel.trimColor, Enum.Material.Metal, model)
-			ring.Shape = Enum.PartType.Cylinder
+			if ring:IsA("Part") then ring.Shape = Enum.PartType.Cylinder end
 			PbrPalette.applySurface(ring, "TarosBrushedBrass", vessel.trimColor)
 			mountKineticPart(hull, ring, if i == 1 then "ArmillaryRing" else "ArmillaryInner", if i == 1 then 22 else -34, if i == 1 then Vector3.new(0, 1, 0) else Vector3.new(1, 0, 0), 0)
 		end
@@ -395,7 +398,7 @@ local function buildNicheSuperstructure(model: Model, hull: BasePart, spawnCFram
 				Enum.Material.Metal,
 				model
 			)
-			screw.Shape = Enum.PartType.Cylinder
+			if screw:IsA("Part") then screw.Shape = Enum.PartType.Cylinder end
 			PbrPalette.applySurface(screw, "TarosBrushedBrass", vessel.trimColor)
 			mountKineticPart(hull, screw, "EscapementScrew", 90, Vector3.new(0, 0, 1), 0)
 		end
@@ -408,7 +411,7 @@ local function buildNicheSuperstructure(model: Model, hull: BasePart, spawnCFram
 		PbrPalette.applySurface(ram, "TarosForgedSteel", ram.Color)
 		weldTo(hull, ram)
 		local rose = makePart("RoseWindow", Vector3.new(0.35, 3.4, 3.4), spawnCFrame * CFrame.new(0, deckTopY + 3.2, halfL * 0.56) * CFrame.Angles(0, math.pi / 2, 0), vessel.accentColor, Enum.Material.Glass, model)
-		rose.Shape = Enum.PartType.Cylinder
+		if rose:IsA("Part") then rose.Shape = Enum.PartType.Cylinder end
 		rose.Transparency = 0.25
 		mountKineticPart(hull, rose, "RoseWindowRotor", 10, Vector3.new(0, 0, 1), 0)
 	elseif style == "SilentNightCatamaran" then
@@ -429,7 +432,7 @@ local function buildNicheSuperstructure(model: Model, hull: BasePart, spawnCFram
 			weldTo(hull, ama)
 			local coil =
 				makePart("ThunderCoil_" .. tostring(side), Vector3.new(0.45, 4.4, 4.4), spawnCFrame * CFrame.new(side * (halfB + 2.4), deckTopY + 4.4, 0.5) * CFrame.Angles(0, 0, math.pi / 2), vessel.trimColor, Enum.Material.Metal, model)
-			coil.Shape = Enum.PartType.Cylinder
+			if coil:IsA("Part") then coil.Shape = Enum.PartType.Cylinder end
 			PbrPalette.applySurface(coil, "TarosBrushedBrass", vessel.trimColor)
 			mountKineticPart(hull, coil, "ThunderCoilRing", 52, Vector3.new(0, 1, 0), 0)
 		end
@@ -437,7 +440,7 @@ local function buildNicheSuperstructure(model: Model, hull: BasePart, spawnCFram
 		-- 22-rune counter-rotating brass Tarot halo behind mainmast
 		for i = 1, 2 do
 			local halo = makePart("TarotHalo_" .. i, Vector3.new(0.38, 12.0 - i * 3.0, 12.0 - i * 3.0), spawnCFrame * CFrame.new(0, deckTopY + 11.2, 1.8) * CFrame.Angles(0, math.pi / 2, 0), vessel.trimColor, Enum.Material.Metal, model)
-			halo.Shape = Enum.PartType.Cylinder
+			if halo:IsA("Part") then halo.Shape = Enum.PartType.Cylinder end
 			PbrPalette.applySurface(halo, "TarosBrushedBrass", vessel.trimColor)
 			mountKineticPart(hull, halo, if i == 1 then "TarotHaloOuter" else "TarotHaloInner", if i == 1 then 14 else -20, Vector3.new(0, 0, 1), 0)
 		end
@@ -445,7 +448,7 @@ local function buildNicheSuperstructure(model: Model, hull: BasePart, spawnCFram
 		-- Dual counter-rotating 16-stud brass gyroscope gimbal rings
 		for i = 1, 2 do
 			local ring = makePart("GyroRing_" .. i, Vector3.new(0.45, 16.0 - i * 2.4, 16.0 - i * 2.4), spawnCFrame * CFrame.new(0, deckTopY + 5.8, 0), vessel.trimColor, Enum.Material.Metal, model)
-			ring.Shape = Enum.PartType.Cylinder
+			if ring:IsA("Part") then ring.Shape = Enum.PartType.Cylinder end
 			PbrPalette.applySurface(ring, "TarosBrushedBrass", vessel.trimColor)
 			mountKineticPart(hull, ring, if i == 1 then "GyroRingOuter" else "GyroRingInner", if i == 1 then 26 else -34, if i == 1 then Vector3.new(1, 0, 0) else Vector3.new(0, 0, 1), 0)
 		end
@@ -652,7 +655,7 @@ function ProceduralShipBuilder.buildShipModel(vessel: VesselDef, spawnCFrame: CF
 		local cLight = Instance.new("PointLight")
 		cLight.Color = Color3.fromRGB(42, 198, 180)
 		cLight.Range = 18
-		cLight.Brightness = 1.05
+		cLight.Brightness = 0.85
 		cLight.Shadows = false
 		cLight.Parent = crystal
 	end
@@ -696,7 +699,7 @@ function ProceduralShipBuilder.buildShipModel(vessel: VesselDef, spawnCFrame: CF
 	weldTo(hull, helmSeat)
 
 	local wheel = makePart("HelmWheel", Vector3.new(0.28, 2.0, 2.0), spawnCFrame * CFrame.new(0, helmY + 1.4, helmZ - 2.1) * CFrame.Angles(0, math.pi / 2, 0), vessel.trimColor, Enum.Material.Metal, model)
-	wheel.Shape = Enum.PartType.Cylinder
+	if wheel:IsA("Part") then wheel.Shape = Enum.PartType.Cylinder end
 	PbrPalette.applySurface(wheel, trimPreset, vessel.trimColor)
 	wheel.CanCollide = false
 	weldTo(hull, wheel)
@@ -733,7 +736,7 @@ function ProceduralShipBuilder.buildShipModel(vessel: VesselDef, spawnCFrame: CF
 		local mastZ = if vessel.mastCount == 1 then -length * 0.05 else (-length * 0.20 + (m - 1) * mastSpacing)
 		local mastH = 11.5 + length * 0.22 + (if m == 1 then 1.5 else 0)
 		local mast = makePart("Mast_" .. m, Vector3.new(mastH, 0.85, 0.85), spawnCFrame * CFrame.new(0, deckTopY + mastH * 0.5, mastZ) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(84, 58, 38), Enum.Material.WoodPlanks, model)
-		mast.Shape = Enum.PartType.Cylinder
+		if mast:IsA("Part") then mast.Shape = Enum.PartType.Cylinder end
 		PbrPalette.applySurface(mast, "TarosAgedTimber", mast.Color)
 		mast.CanCollide = false
 		weldTo(hull, mast)
@@ -966,14 +969,15 @@ end
 
 -- Optional cached SDF/QEM detail spawn (ship prows, Victorian lanterns) via FrozenMeshArchetypeCache
 function ProceduralShipBuilder.trySpawnCachedDetail(archetypeId: string, parent: Instance, cf: CFrame, color: Color3?, material: Enum.Material?): BasePart?
-	local ok, spawned = pcall(function()
+	local ok, spawned = pcall(function(): BasePart?
 		local cacheMod = script.Parent:FindFirstChild("FrozenMeshArchetypeCache")
 		if not cacheMod then return nil end
 		local cache = require(cacheMod)
 		if cache and type(cache.spawn) == "function" then return cache.spawn(archetypeId, parent, cf, color, material) end
 		return nil
 	end)
-	return if ok then spawned else nil
+	if ok then return spawned :: BasePart? end
+	return nil
 end
 
 return ProceduralShipBuilder

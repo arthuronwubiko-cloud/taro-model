@@ -293,8 +293,8 @@ def main() -> int:
             2,
         )
 
-    # Optional delegation to installed rbxoc / rocale-cli
-    cli = rbxoc_bin or rocale_bin
+    # Optional delegation to installed rocale-cli (rbxoc@0.8.0 has no `run` subcommand; fall through to pure-Python REST v2)
+    cli = rocale_bin
     if cli is not None:
         child_env = os.environ.copy()
         child_env["RBXOC_API_KEY"] = api_key

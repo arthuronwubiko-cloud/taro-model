@@ -21,9 +21,12 @@ CombatLineOfEffect.LOE_HEIGHT_HIGH = 2.6
 CombatLineOfEffect.AIR_SLAM_MAX_STUDS = 120.0
 CombatLineOfEffect.KNOCKDOWN_DEFAULT_SEC = 0.24
 
+-- Reused module-level RaycastParams (zero per-cast allocations)
+local sharedLoeParams = RaycastParams.new()
+sharedLoeParams.FilterType = Enum.RaycastFilterType.Exclude
+
 function CombatLineOfEffect.raycastClampDest(char: Model, origin: Vector3, delta: Vector3): Vector3
-	local rp = RaycastParams.new()
-	rp.FilterType = Enum.RaycastFilterType.Exclude
+	local rp = sharedLoeParams
 	rp.FilterDescendantsInstances = { char }
 	local hit = Workspace:Raycast(origin, delta, rp)
 	local dest = if hit then (hit.Position - delta.Unit * 3.0) else (origin + delta)
@@ -38,9 +41,7 @@ function CombatLineOfEffect.hasLineOfEffect(origin: Vector3, targetPos: Vector3,
 	local flatDz = targetPos.Z - origin.Z
 	local delta = targetPos - origin
 	if delta.Magnitude <= 1.25 then return true end
-	local rp = RaycastParams.new()
-	rp.FilterType = Enum.RaycastFilterType.Exclude
-	rp.FilterDescendantsInstances = ignoreList
+	sharedLoeParams.FilterDescendantsInstances = ignoreList
 
 	local heights = { CombatLineOfEffect.LOE_HEIGHT_LOW, CombatLineOfEffect.LOE_HEIGHT_HIGH }
 	for i = 1, #heights do
@@ -49,7 +50,7 @@ function CombatLineOfEffect.hasLineOfEffect(origin: Vector3, targetPos: Vector3,
 		local rTarget = Vector3.new(targetPos.X, targetPos.Y + h - 1.5, targetPos.Z)
 		local rDelta = rTarget - rOrig
 		if rDelta.Magnitude <= 1.0 or (flatDx * flatDx + flatDz * flatDz) <= 1.0 then return true end
-		local ok, hit = pcall(function() return Workspace:Raycast(rOrig, rDelta, rp) end)
+		local ok, hit = pcall(function(): RaycastResult? return Workspace:Raycast(rOrig, rDelta, sharedLoeParams) end)
 		if not ok or not hit then return true end
 		if (hit.Position - rTarget).Magnitude <= 2.5 then return true end
 	end
@@ -64,16 +65,14 @@ function CombatLineOfEffect.spherecastAirSlamClamp(char: Model?, origin: Vector3
 	local dist = math.clamp(requestedDownDist or CombatLineOfEffect.AIR_SLAM_MAX_STUDS, 1.0, CombatLineOfEffect.AIR_SLAM_MAX_STUDS)
 	local castRadius = math.clamp(radius or 1.8, 0.5, 4.0)
 	local dir = Vector3.new(0, -dist, 0)
-	local rp = RaycastParams.new()
-	rp.FilterType = Enum.RaycastFilterType.Exclude
-	if char then rp.FilterDescendantsInstances = { char } end
+	sharedLoeParams.FilterDescendantsInstances = if char then { char } else {}
 
-	local hit: any = nil
-	local okSphere, res = pcall(function() return (Workspace :: any):Spherecast(origin, castRadius, dir, rp) end)
+	local hit: RaycastResult? = nil
+	local okSphere, res = pcall(function(): RaycastResult? return Workspace:Spherecast(origin, castRadius, dir, sharedLoeParams) end)
 	if okSphere and res then
 		hit = res
 	else
-		local okRay, rayRes = pcall(function() return Workspace:Raycast(origin, dir, rp) end)
+		local okRay, rayRes = pcall(function(): RaycastResult? return Workspace:Raycast(origin, dir, sharedLoeParams) end)
 		if okRay and rayRes then hit = rayRes end
 	end
 
@@ -155,13 +154,20 @@ end
 function CombatLineOfEffect.canPvpDamage(attacker: Player, target: Player, sparringSvc: any?, socialCodexSvc: any?, allySvc: any?): boolean
 	if attacker == target then return false end
 	if sparringSvc then
-		if type(sparringSvc.areSparringOpponents) == "function" and sparringSvc.areSparringOpponents(attacker.UserId, target.UserId) == true then return true end
-		if type(sparringSvc.isThirdPartyBlocked) == "function" and sparringSvc.isThirdPartyBlocked(attacker.UserId, target.UserId) == true then return false end
+		local areSparFn: any = sparringSvc.areSparringOpponents
+		if type(areSparFn) == "function" and (areSparFn :: (number, number) -> boolean)(attacker.UserId, target.UserId) == true then return true end
+		local blockedFn: any = sparringSvc.isThirdPartyBlocked
+		if type(blockedFn) == "function" and (blockedFn :: (number, number) -> boolean)(attacker.UserId, target.UserId) == true then return false end
 	end
 	if CombatLineOfEffect.isPlayerInSafeZone(attacker) or CombatLineOfEffect.isPlayerInSafeZone(target) then return false end
-	if socialCodexSvc and type(socialCodexSvc.hasMercyShield) == "function" then
-		if socialCodexSvc.hasMercyShield(target) then return false end
-		if socialCodexSvc.hasMercyShield(attacker) and type(socialCodexSvc.clearMercyShield) == "function" then socialCodexSvc.clearMercyShield(attacker, "PvP Mercy Shield broken because you attacked another player!") end
+	if socialCodexSvc then
+		local hasShieldFn: any = socialCodexSvc.hasMercyShield
+		if type(hasShieldFn) == "function" then
+			local hasFn = hasShieldFn :: (Player) -> boolean
+			if hasFn(target) then return false end
+			local clearShieldFn: any = socialCodexSvc.clearMercyShield
+			if hasFn(attacker) and type(clearShieldFn) == "function" then (clearShieldFn :: (Player, string) -> ())(attacker, "PvP Mercy Shield broken because you attacked another player!") end
+		end
 	end
 	if allySvc and type(allySvc.canDamage) == "function" then
 		local ok, allowed = pcall(allySvc.canDamage, attacker, target)
@@ -172,10 +178,12 @@ end
 
 function CombatLineOfEffect.findEnemiesInRadius(enemyAIServer: any, origin: Vector3, radius: number): { any }
 	local hits: { any } = {}
-	if not enemyAIServer or type(enemyAIServer.getEnemiesFolder) ~= "function" then return hits end
-	local folder = enemyAIServer.getEnemiesFolder()
+	if not enemyAIServer then return hits end
+	local getFolderFn: any = enemyAIServer.getEnemiesFolder
+	if type(getFolderFn) ~= "function" then return hits end
+	local folder = (getFolderFn :: () -> Instance?)()
 	if not folder then return hits end
-	for _, child in ipairs(folder:GetChildren()) do
+	for _, child in ipairs((folder :: Instance):GetChildren()) do
 		if child:IsA("Model") then
 			local e = enemyAIServer.getEnemyFromModel(child)
 			if e and e.alive and (e.root.Position - origin).Magnitude <= radius then table.insert(hits, e) end
@@ -186,7 +194,8 @@ end
 
 function CombatLineOfEffect.findPvpTargetsInRadius(attacker: Player, origin: Vector3, radius: number, lagCompSvc: any?, canDamageFn: ((Player, Player) -> boolean)?, sparringSvc: any?): { Player }
 	local targets: { Player } = {}
-	local attackerSparring = sparringSvc ~= nil and type(sparringSvc.isInSparringMatch) == "function" and sparringSvc.isInSparringMatch(attacker.UserId) == true
+	local isInSparFn: any = if sparringSvc then sparringSvc.isInSparringMatch else nil
+	local attackerSparring = type(isInSparFn) == "function" and (isInSparFn :: (number) -> boolean)(attacker.UserId) == true
 	if not attackerSparring and (CombatLineOfEffect.isPlayerInSafeZone(attacker) or CombatLineOfEffect.isPositionInSafeZone(origin)) then return targets end
 	for _, other in ipairs(Players:GetPlayers()) do
 		if other ~= attacker and other.Parent == Players then
@@ -194,7 +203,8 @@ function CombatLineOfEffect.findPvpTargetsInRadius(attacker: Player, origin: Vec
 			local oHum = oChar and oChar:FindFirstChildOfClass("Humanoid")
 			local oHrp = oChar and oChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if oHum and oHum.Health > 0 and oHrp then
-				local inRange = if lagCompSvc and type(lagCompSvc.validateHitSphere) == "function" then lagCompSvc.validateHitSphere(attacker, other, origin, radius) else ((oHrp.Position - origin).Magnitude <= radius)
+				local valSphereFn: any = if lagCompSvc then lagCompSvc.validateHitSphere else nil
+				local inRange = if type(valSphereFn) == "function" then (valSphereFn :: (Player, Player, Vector3, number) -> boolean)(attacker, other, origin, radius) else ((oHrp.Position - origin).Magnitude <= radius)
 				local allowed = if canDamageFn then canDamageFn(attacker, other) else CombatLineOfEffect.canPvpDamage(attacker, other, sparringSvc, nil, nil)
 				if inRange and allowed then table.insert(targets, other) end
 			end
@@ -246,7 +256,8 @@ function CombatLineOfEffect.emitVfxPulseUnreliable(remote: any, kind: string, po
 end
 
 function CombatLineOfEffect.fireFeedback(enemyAIServer: any, vfxPulseRemote: any, pos: Vector3, radius: number, payload: { [string]: any }, alwaysInclude: { Player }?)
-	if enemyAIServer and type(enemyAIServer.fireCombatFeedbackNearby) == "function" then enemyAIServer.fireCombatFeedbackNearby(pos, radius, payload, alwaysInclude or {}) end
+	local fbFn: any = if enemyAIServer then enemyAIServer.fireCombatFeedbackNearby else nil
+	if type(fbFn) == "function" then (fbFn :: (Vector3, number, { [string]: any }, { Player }) -> ())(pos, radius, payload, alwaysInclude or {}) end
 	local kind = payload.kind
 	if typeof(kind) == "string" and VFX_KIND_CODE[kind] ~= nil then CombatLineOfEffect.emitVfxPulseUnreliable(vfxPulseRemote, kind, pos, radius, payload.color) end
 end

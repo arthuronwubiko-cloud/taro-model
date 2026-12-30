@@ -717,11 +717,11 @@ def check_runtime_crash_traps(files: List[Path], stripped: Dict[Path, List[str]]
         ", ".join(loc_results),
     )
 
-    # 2s-ter. Exact 192 .luau file count (includes Wave 1-7 modular splits & GeneratedAssets)
+    # 2s-ter. Exact 207 .luau file count (includes Wave 1-7 modular splits, Omni craft modules & strict asphalt_* maps)
     record(
-        "Repository .luau module count == 192",
-        len(files) == 192,
-        f"{len(files)}/192 .luau files",
+        "Repository .luau module count == 207",
+        len(files) == 207,
+        f"{len(files)}/207 .luau files",
     )
 
     # 2s-quater. 4 UnreliableRemoteEvents declared in Remotes.luau
@@ -1176,6 +1176,7 @@ def check_first_sea_guardrails(files: List[Path], stripped: Dict[Path, List[str]
     allowed_prefixes = ("roblox/", ".agent/skills/", ".agents/")
     allowed_exact = {
         ".github/workflows/roblox-ci.yml",
+        ".mcp.json",
     }
     forbidden_exact = {
         "vercel.json",

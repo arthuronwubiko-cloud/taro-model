@@ -1,7 +1,7 @@
 {
   "worker": "s3-economy-rbac-sandbox",
-  "timestamp": "2026-12-29T06:33:34.230310Z",
-  "elapsedSec": 16.23,
+  "timestamp": "2026-12-30T18:19:49.714157Z",
+  "elapsedSec": 28.42,
   "summary": {
     "totalFindings": 26,
     "severityCounts": {
@@ -10,7 +10,7 @@
       "MED": 8,
       "LOW": 7
     },
-    "luauBinary": "/tmp/luau_bin/luau",
+    "luauBinary": "/Users/mac/.local/bin/luau",
     "productionCodeModified": false,
     "headline": "0 FATAL / 11 HIGH / 8 MED / 7 LOW \u2014 Top blockers: TradingService mid-commit DataStore dupe (no rollback), SparringAction LeaveRing global full-heal/CD-reset/combat-tag-clear exploit, StatConfig.MAX_LEVEL=1850 wiping Sea 2/3 levels, PotionDropResolver ShardGrade/CharacteristicGrade mismatch locking all mob drops at Grade 8, 36/70 dead BossAccessoryRegistry effect keys (13/13 fruitDmg!), 2 Rank Potion gate bypasses, non-consensual 2v2 abduction, TextService fail-open TOS bug, and GroupMod-bans-GroupOwner RBAC hole."
   },
@@ -663,12 +663,12 @@
         "CooldownSyncUnreliable",
         "VfxPulseUnreliable"
       ],
-      "reliableEventCount": 50,
+      "reliableEventCount": 53,
       "flood500": {
-        "reliableExpectedMax": 500,
+        "reliableExpectedMax": 530,
         "unreliableExpectedMax": 80,
         "unreliableAcceptedTotal": 80,
-        "reliableAcceptedTotal": 500
+        "reliableAcceptedTotal": 530
       },
       "binaryCodec": {
         "bufAssert0": false,
@@ -762,7 +762,10 @@
         "WorldPulseSync",
         "SparringAction",
         "CombatRecapSync",
-        "ThreatArcSync"
+        "ThreatArcSync",
+        "DialogueAction",
+        "DialogueSync",
+        "CutsceneSync"
       ]
     }
   },

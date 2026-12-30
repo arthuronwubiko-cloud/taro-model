@@ -288,9 +288,12 @@ local function updateInspectPanel(summary: any)
 	if typeof(summary.awakeningTrials) == "table" and #summary.awakeningTrials > 0 then
 		table.insert(lines, "")
 		table.insert(lines, "Open-World Move Awakening:")
-		for _, tr in ipairs(summary.awakeningTrials) do
-			local mark = if tr.unlocked then "[AWAKENED ★]" else "[Locked]"
-			table.insert(lines, string.format("%s %s — %s", mark, tostring(tr.awakenedTitle), tostring(tr.featLabel)))
+		for _, trRaw in ipairs(summary.awakeningTrials) do
+			if typeof(trRaw) == "table" then
+				local tr = trRaw :: { [string]: any }
+				local mark = if tr.unlocked then "[AWAKENED ★]" else "[Locked]"
+				table.insert(lines, string.format("%s %s — %s", mark, tostring(tr.awakenedTitle), tostring(tr.featLabel)))
+			end
 		end
 	end
 	inspectText.Text = table.concat(lines, "\n")
@@ -353,7 +356,7 @@ local function refreshFromTools()
 		local rarity = tostring(tool:GetAttribute("HeldHerbPodRarity") or "Common")
 		if currentPodId ~= herbId or not card.Visible then updateCardFromPod({
 			herbId = herbId,
-			name = string.gsub(tool.Name, "^HerbPod_", ""),
+			name = (string.gsub(tool.Name, "^HerbPod_", "")),
 			rarity = rarity,
 			inSafeZone = true,
 		}, nil) end

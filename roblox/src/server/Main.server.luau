@@ -34,8 +34,10 @@ local CombatService = require(script.Parent:WaitForChild("CombatService"))
 local CrossServerBroadcastService = require(script.Parent:WaitForChild("CrossServerBroadcastService"))
 local CrowdCombatDirector = require(script.Parent:WaitForChild("CrowdCombatDirector"))
 local DeveloperArsenalService = require(script.Parent:WaitForChild("DeveloperArsenalService"))
+local DialogueService = require(script.Parent:WaitForChild("DialogueService"))
 local EconomyAndShopService = require(script.Parent:WaitForChild("EconomyAndShopService"))
 local EnemyAIServer = require(script.Parent:WaitForChild("EnemyAIServer"))
+local HerbPodAndAwakeningService = require(script.Parent:WaitForChild("HerbPodAndAwakeningService"))
 local LoadoutExclusivityService = require(script.Parent:WaitForChild("LoadoutExclusivityService"))
 local PathwayDivinerService = require(script.Parent:WaitForChild("PathwayDivinerService"))
 local PhenomenaClockService = require(script.Parent:WaitForChild("PhenomenaClockService"))
@@ -47,6 +49,7 @@ local QuestService = require(script.Parent:WaitForChild("QuestService"))
 local SkillPhaseSpatialDispatch = require(script.Parent:WaitForChild("SkillPhaseSpatialDispatch"))
 local SpawnStreamGuard = require(script.Parent:WaitForChild("SpawnStreamGuard"))
 local StatService = require(script.Parent:WaitForChild("StatService"))
+local SynchronizedCutsceneService = require(script.Parent:WaitForChild("SynchronizedCutsceneService"))
 local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
 local TitleService = require(script.Parent:WaitForChild("TitleService"))
 local WildHerbTreeService = require(script.Parent:WaitForChild("WildHerbTreeService"))
@@ -74,29 +77,50 @@ WorldBuilder.onChestOpened = function(player: Player, tier: string, verits: numb
 end
 
 local function safeBoot(label: string, fn: () -> ())
-	local ok, err = xpcall(fn, debug.traceback)
+	local ok, err = pcall(fn)
 	if not ok then
 		warn("[Taros] Boot error in " .. label .. ":\n" .. tostring(err))
 		TelemetryService.recordServerError(label, tostring(err))
 	end
 end
 
-local function tryRequireService(serviceName: string): any?
+type ServiceTable = { [string]: any }
+
+local function tryRequireService(serviceName: string): ServiceTable?
 	local mod = script.Parent:FindFirstChild(serviceName)
 	if not mod then return nil end
 	local ok, result = pcall(require, mod)
-	if ok then return result end
+	if ok and type(result) == "table" then return result :: ServiceTable end
+	if ok then return nil end
 	warn("[Taros] Failed to require " .. serviceName .. ": " .. tostring(result))
 	TelemetryService.recordServerError("require:" .. serviceName, tostring(result))
+	return nil
+end
+
+local function svcFn(svc: ServiceTable?, name: string): ((...any) -> ...any)?
+	if not svc then return nil end
+	local fn = svc[name]
+	if type(fn) == "function" then return fn :: (...any) -> ...any end
+	return nil
+end
+
+local function callSvc(svc: ServiceTable?, name: string, ...: any): any
+	local fn = svcFn(svc, name)
+	if fn then return fn(...) end
 	return nil
 end
 
 -- Core World & Engine Services
 safeBoot("AbilityCooldownService.init", AbilityCooldownService.init)
 safeBoot("CrossServerBroadcastService.init", function() CrossServerBroadcastService.init(Remotes) end)
-safeBoot("FrozenMeshArchetypeCache.init", function() pcall(FrozenMeshArchetypeCache.init) end)
+safeBoot("FrozenMeshArchetypeCache.init", function()
+	if RunService:IsStudio() then FrozenMeshArchetypeCache.setStudioLazyBake(true) end
+	pcall(FrozenMeshArchetypeCache.init :: any)
+end)
 safeBoot("WorldBuilder.build", WorldBuilder.build)
 safeBoot("QuestService.init", QuestService.init)
+safeBoot("DialogueService.init", DialogueService.init)
+safeBoot("SynchronizedCutsceneService.init", SynchronizedCutsceneService.init)
 safeBoot("CrowdCombatDirector.init", function() CrowdCombatDirector.init() end)
 safeBoot("EnemyAIServer.start", EnemyAIServer.start)
 
@@ -181,42 +205,21 @@ local LagCompService = tryRequireService("LagCompService")
 local SocialCodexService = tryRequireService("SocialCodexService")
 local TrialCitadelService = tryRequireService("TrialCitadelService")
 
-safeBoot("AllyService.init", function()
-	if AllyService and type(AllyService.init) == "function" then AllyService.init() end
-end)
-safeBoot("BoatService.init", function()
-	if BoatService and type(BoatService.init) == "function" then BoatService.init(PlayerDataService.getSession) end
-end)
-safeBoot("SeaRouterService.init", function()
-	if SeaRouterService and type(SeaRouterService.init) == "function" then SeaRouterService.init() end
-end)
-safeBoot("SeaMapBoardService.init", function()
-	if SeaMapBoardService and type(SeaMapBoardService.init) == "function" then SeaMapBoardService.init(Remotes) end
-end)
-safeBoot("SeaDangerService.init", function()
-	if SeaDangerService and type(SeaDangerService.init) == "function" then SeaDangerService.init() end
-end)
-safeBoot("GrappleService.init", function()
-	if GrappleService and type(GrappleService.init) == "function" then GrappleService.init(PlayerDataService.getSession) end
-end)
-safeBoot("TradingService.init", function()
-	if TradingService and type(TradingService.init) == "function" then TradingService.init(PlayerDataService) end
-end)
-safeBoot("AdminRBACService.init", function()
-	if AdminRBACService and type(AdminRBACService.init) == "function" then AdminRBACService.init(PlayerDataService) end
-end)
-safeBoot("LagCompService.init", function()
-	if LagCompService and type(LagCompService.init) == "function" then LagCompService.init() end
-end)
-safeBoot("SocialCodexService.init", function()
-	if SocialCodexService and type(SocialCodexService.init) == "function" then SocialCodexService.init() end
-end)
+safeBoot("AllyService.init", function() callSvc(AllyService, "init") end)
+safeBoot("BoatService.init", function() callSvc(BoatService, "init", PlayerDataService.getSession) end)
+safeBoot("SeaRouterService.init", function() callSvc(SeaRouterService, "init") end)
+safeBoot("SeaMapBoardService.init", function() callSvc(SeaMapBoardService, "init", Remotes) end)
+safeBoot("SeaDangerService.init", function() callSvc(SeaDangerService, "init") end)
+safeBoot("GrappleService.init", function() callSvc(GrappleService, "init", PlayerDataService.getSession) end)
+safeBoot("TradingService.init", function() callSvc(TradingService, "init", PlayerDataService) end)
+safeBoot("AdminRBACService.init", function() AdminRBACService.init(PlayerDataService) end)
+safeBoot("LagCompService.init", function() callSvc(LagCompService, "init") end)
+safeBoot("SocialCodexService.init", function() callSvc(SocialCodexService, "init") end)
 
 -- Wave 2 Genre & Set-Piece Services (Marquee Powers, Melee Depth, Cargo/Scrolls/Mods, Pods/Awakenings, Flashpoints, Sparring/Presets)
 local MarqueeSetPieceService = tryRequireService("MarqueeSetPieceService")
 local MeleeDepthService = tryRequireService("MeleeDepthService")
 local NavalCargoAndScrollService = tryRequireService("NavalCargoAndScrollService")
-local HerbPodAndAwakeningService = tryRequireService("HerbPodAndAwakeningService")
 local ServerFlashpointService = tryRequireService("ServerFlashpointService")
 local SparringAndPresetsService = tryRequireService("SparringAndPresetsService")
 
@@ -255,7 +258,7 @@ safeBoot(
 			LoadoutExclusivityService = LoadoutExclusivityService,
 			SeaDangerService = SeaDangerService,
 			SocialCodexService = SocialCodexService,
-			applyPvpDamage = CombatService.applyPvpDamage,
+			applyPvpDamage = CombatService.applyPvpDamage :: any,
 			fireFeedback = EnemyAIServer.fireCombatFeedbackNearby,
 		})
 	end
@@ -281,8 +284,8 @@ safeBoot(
 )
 
 safeBoot("Wave2GenreServices.init", function()
-	if MarqueeSetPieceService and type(MarqueeSetPieceService.init) == "function" then
-		MarqueeSetPieceService.init({
+	if svcFn(MarqueeSetPieceService, "init") then
+		callSvc(MarqueeSetPieceService, "init", {
 			PlayerDataService = PlayerDataService,
 			Remotes = Remotes,
 			onVfxBroadcast = function(origin: Vector3, radius: number, payload: { [string]: any }) EnemyAIServer.fireCombatFeedbackNearby(origin, radius, payload, {}) end,
@@ -328,7 +331,7 @@ safeBoot("Wave2GenreServices.init", function()
 				local s = PlayerDataService.getSession(player)
 				return (if hrp then hrp.Position else nil), (if hum then hum.Health else nil), (if hum then hum.MaxHealth else nil), (if s then s.energy else nil)
 			end,
-			getPlayerPowerId = function(player: Player, _skillKey: string)
+			getPlayerPowerId = function(player: Player, _skillKey: string): string?
 				local s = PlayerDataService.getSession(player)
 				if not s or not s.profile then return nil end
 				if s.activeHotbarSlot == 2 then
@@ -364,84 +367,76 @@ safeBoot("Wave2GenreServices.init", function()
 				return ok
 			end,
 		})
-		if type(MarqueeSetPieceService.createCombatSetPieceHook) == "function" then CombatService.registerSetPieceHook(MarqueeSetPieceService.createCombatSetPieceHook()) end
+		local hook = callSvc(MarqueeSetPieceService, "createCombatSetPieceHook")
+		if hook then CombatService.registerSetPieceHook(hook) end
 	end
-	if MeleeDepthService and type(MeleeDepthService.init) == "function" then
-		MeleeDepthService.init({ PlayerDataService = PlayerDataService, Remotes = Remotes })
-		if type(MeleeDepthService.getHook) == "function" then CombatService.registerMeleeHook(MeleeDepthService.getHook()) end
+	if svcFn(MeleeDepthService, "init") then
+		callSvc(MeleeDepthService, "init", { PlayerDataService = PlayerDataService, Remotes = Remotes })
+		local mHook = callSvc(MeleeDepthService, "getHook")
+		if mHook then CombatService.registerMeleeHook(mHook) end
 	end
-	if NavalCargoAndScrollService and type(NavalCargoAndScrollService.init) == "function" then
-		NavalCargoAndScrollService.init({
+	if svcFn(NavalCargoAndScrollService, "init") then
+		callSvc(NavalCargoAndScrollService, "init", {
 			PlayerDataService = PlayerDataService,
 			BoatService = BoatService,
 			SeaDangerService = SeaDangerService,
 			TelemetryService = TelemetryService,
 			Remotes = Remotes,
 		})
-		if type(PhenomenaClockService.setCargoCleanupCallback) == "function" and type(NavalCargoAndScrollService.clearCargoInRadius) == "function" then
-			PhenomenaClockService.setCargoCleanupCallback(function(center: Vector3, radius: number) NavalCargoAndScrollService.clearCargoInRadius(center, radius, "phenomenon_evacuation") end)
+		if type(PhenomenaClockService.setCargoCleanupCallback) == "function" and svcFn(NavalCargoAndScrollService, "clearCargoInRadius") then
+			PhenomenaClockService.setCargoCleanupCallback(function(center: Vector3, radius: number) callSvc(NavalCargoAndScrollService, "clearCargoInRadius", center, radius, "phenomenon_evacuation") end)
 		end
 	end
-	if HerbPodAndAwakeningService and type(HerbPodAndAwakeningService.init) == "function" then
-		HerbPodAndAwakeningService.init({
-			PlayerDataService = PlayerDataService,
-			LoadoutExclusivityService = LoadoutExclusivityService,
-			CombatService = CombatService,
-			AbilityCooldownService = AbilityCooldownService,
-			WorldBuilder = WorldBuilder,
-			Remotes = Remotes,
-		})
-	end
-	if TrialCitadelService and type(TrialCitadelService.init) == "function" then TrialCitadelService.init({
+	HerbPodAndAwakeningService.init({
+		PlayerDataService = PlayerDataService,
+		LoadoutExclusivityService = LoadoutExclusivityService,
+		CombatService = CombatService,
+		AbilityCooldownService = AbilityCooldownService,
+		WorldBuilder = WorldBuilder,
+		Remotes = Remotes,
+	})
+	callSvc(TrialCitadelService, "init", {
 		PlayerDataService = PlayerDataService,
 		Remotes = Remotes,
 		RemoteSanitizer = RemoteSanitizer,
-	}) end
-	if ServerFlashpointService and type(ServerFlashpointService.init) == "function" then
-		ServerFlashpointService.init({
-			PlayerDataService = PlayerDataService,
-			SeaMapBoardService = SeaMapBoardService,
-			PhenomenaClockService = PhenomenaClockService,
-			Remotes = Remotes,
-		})
-	end
-	if SparringAndPresetsService and type(SparringAndPresetsService.init) == "function" then
-		SparringAndPresetsService.init({
-			PlayerDataService = PlayerDataService,
-			CombatService = CombatService,
-			AbilityCooldownService = AbilityCooldownService,
-			Remotes = Remotes,
-		})
-	end
+	})
+	callSvc(ServerFlashpointService, "init", {
+		PlayerDataService = PlayerDataService,
+		SeaMapBoardService = SeaMapBoardService,
+		PhenomenaClockService = PhenomenaClockService,
+		Remotes = Remotes,
+	})
+	callSvc(SparringAndPresetsService, "init", {
+		PlayerDataService = PlayerDataService,
+		CombatService = CombatService,
+		AbilityCooldownService = AbilityCooldownService,
+		Remotes = Remotes,
+	})
 end)
 
 Remotes.getEvent("GenreAction").OnServerEvent:Connect(function(player: Player, payload: any)
 	if not RemoteSanitizer.checkRateLimit("GenreAction", player.UserId, 12, 1.5) then return end
 	if not RemoteSanitizer.assertSafeTable(payload, 3, 16) then return end
 	local gAct = RemoteSanitizer.cleanString(payload.action, 32)
-	if gAct == "ReadyCitadel" and TrialCitadelService and type(TrialCitadelService.readyCitadel) == "function" then
+	if gAct == "ReadyCitadel" and svcFn(TrialCitadelService, "readyCitadel") then
 		local cid = RemoteSanitizer.cleanString(payload.citadelId, 64)
-		if cid then TrialCitadelService.readyCitadel(player, cid) end
+		if cid then callSvc(TrialCitadelService, "readyCitadel", player, cid) end
 		return
-	elseif gAct == "LeaveCitadel" and TrialCitadelService and type(TrialCitadelService.leaveCitadel) == "function" then
-		TrialCitadelService.leaveCitadel(player)
+	elseif gAct == "LeaveCitadel" and svcFn(TrialCitadelService, "leaveCitadel") then
+		callSvc(TrialCitadelService, "leaveCitadel", player)
 		return
-	elseif gAct == "PortalStep" and MarqueeSetPieceService and type(MarqueeSetPieceService.handlePortalStep) == "function" then
+	elseif gAct == "PortalStep" and svcFn(MarqueeSetPieceService, "handlePortalStep") then
 		local portalId = RemoteSanitizer.cleanString(payload.portalId, 64)
 		local sess = PlayerDataService.getSession(player)
 		if not portalId or not sess or sess.loadFailed then return end
-		local portal = if type(MarqueeSetPieceService.getActivePortal) == "function" then MarqueeSetPieceService.getActivePortal(portalId) else nil
+		local portal = callSvc(MarqueeSetPieceService, "getActivePortal", portalId)
 		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if portal and hrp and (hrp.Position - portal.position).Magnitude <= (portal.radius + 8) then MarqueeSetPieceService.handlePortalStep(player, portalId) end
+		if portal and hrp and (hrp.Position - portal.position).Magnitude <= ((portal.radius :: number) + 8) then callSvc(MarqueeSetPieceService, "handlePortalStep", player, portalId) end
 		return
 	end
-	if NavalCargoAndScrollService and type(NavalCargoAndScrollService.handleGenreAction) == "function" then
-		if NavalCargoAndScrollService.handleGenreAction(player, payload) then return end
-	end
-	if HerbPodAndAwakeningService and type(HerbPodAndAwakeningService.handleGenreAction) == "function" then
-		if HerbPodAndAwakeningService.handleGenreAction(player, payload) then return end
-	end
-	if SparringAndPresetsService and type(SparringAndPresetsService.handleGenreAction) == "function" then SparringAndPresetsService.handleGenreAction(player, payload) end
+	if callSvc(NavalCargoAndScrollService, "handleGenreAction", player, payload) then return end
+	if HerbPodAndAwakeningService.handleGenreAction(player, payload) then return end
+	callSvc(SparringAndPresetsService, "handleGenreAction", player, payload)
 end)
 
 -- 2. Player Lifecycle & Handshakes
@@ -456,9 +451,10 @@ Remotes.getEvent("ClientReady").OnServerEvent:Connect(function(player: Player)
 		if s and DeveloperArsenalService.ensureAdminFullMasteryAndEquip(player, s.profile, { reason = "ClientReady" }) then s.dirty = true end
 	end
 	PlayerDataService.syncClient(player)
-	if SocialCodexService and type(SocialCodexService.syncPlayer) == "function" then SocialCodexService.syncPlayer(player) end
+	callSvc(SocialCodexService, "syncPlayer", player)
 	Remotes.getEvent("ClockSync"):FireClient(player, PhenomenaClockService.getSnapshot())
-	if AdminRBACService and type(AdminRBACService.getLiveOpsFlags) == "function" then Remotes.getEvent("LiveOpsSync"):FireClient(player, AdminRBACService.getLiveOpsFlags()) end
+	local liveOps = if AdminRBACService and type(AdminRBACService.getLiveOpsFlags) == "function" then AdminRBACService.getLiveOpsFlags() else nil
+	if liveOps then Remotes.getEvent("LiveOpsSync"):FireClient(player, liveOps) end
 	AbilityCooldownService.sendSnapshot(player)
 	if AdminRBACService.isAuthorizedDeveloper(player) then
 		local devSnap = DeveloperArsenalService.getDevStatus(player)
@@ -483,8 +479,16 @@ Remotes.getEvent("BootAction").OnServerEvent:Connect(function(player: Player, pa
 	end
 	local savedSea = math.floor(tonumber(session.profile.currentSeaId) or 1)
 	local bootEv = Remotes.getEvent("BootAction")
+	local clearTransitFn = svcFn(MarqueeSetPieceService, "clearPlayerOnSafeZoneOrTransit")
 	if savedSea == 2 or savedSea == 3 then
-		local didTp, statusText, isFallback = SeaRouterService.routeToSavedSea(player, savedSea)
+		local routeFn = svcFn(SeaRouterService, "routeToSavedSea")
+		local didTp, statusText, isFallback = false, "", false
+		if routeFn then
+			local r1, r2, r3 = routeFn(player, savedSea)
+			didTp = (r1 == true)
+			statusText = tostring(r2 or "")
+			isFallback = (r3 == true)
+		end
 		if didTp then
 			session.bootEntered = true
 			bootEv:FireClient(player, { action = "RoutingSea", seaId = savedSea, statusText = statusText })
@@ -492,7 +496,7 @@ Remotes.getEvent("BootAction").OnServerEvent:Connect(function(player: Player, pa
 		end
 		if isFallback then
 			local isl = PlayerDataService.teleportToIsland(player, session.profile.lastIslandId)
-			if MarqueeSetPieceService and type(MarqueeSetPieceService.clearPlayerOnSafeZoneOrTransit) == "function" then pcall(MarqueeSetPieceService.clearPlayerOnSafeZoneOrTransit, player.UserId, "hub_warp") end
+			if clearTransitFn then pcall(clearTransitFn, player.UserId, "hub_warp") end
 			session.bootEntered = true
 			bootEv:FireClient(player, {
 				action = "Entered",
@@ -508,7 +512,7 @@ Remotes.getEvent("BootAction").OnServerEvent:Connect(function(player: Player, pa
 		end
 	end
 	local isl = PlayerDataService.teleportToIsland(player, session.profile.lastIslandId)
-	if MarqueeSetPieceService and type(MarqueeSetPieceService.clearPlayerOnSafeZoneOrTransit) == "function" then pcall(MarqueeSetPieceService.clearPlayerOnSafeZoneOrTransit, player.UserId, "hub_warp") end
+	if clearTransitFn then pcall(clearTransitFn, player.UserId, "hub_warp") end
 	session.bootEntered = true
 	bootEv:FireClient(player, {
 		action = "Entered",
@@ -519,9 +523,30 @@ Remotes.getEvent("BootAction").OnServerEvent:Connect(function(player: Player, pa
 	PlayerDataService.syncClient(player)
 end)
 
-Players.PlayerAdded:Connect(function(p) task.spawn(PlayerDataService.loadPlayer, p) end)
+local function syncAdminLoadout(p: Player, reason: string)
+	local s = PlayerDataService.getSession(p)
+	if not s or s.loadFailed then return end
+	if DeveloperArsenalService.ensureAdminFullMasteryAndEquip(p, s.profile, { reason = reason }) then
+		s.dirty = true
+		PlayerDataService.syncClient(p)
+	end
+	if AdminRBACService.isAuthorizedDeveloper(p) then
+		local devSnap = DeveloperArsenalService.getDevStatus(p)
+		if devSnap then Remotes.getEvent("DevArsenalSync"):FireClient(p, devSnap) end
+	end
+end
+
+local function wirePlayerBootstrap(p: Player)
+	p.CharacterAdded:Connect(function() syncAdminLoadout(p, "CharacterAdded") end)
+	task.spawn(function()
+		PlayerDataService.loadPlayer(p)
+		syncAdminLoadout(p, "PlayerAdded")
+	end)
+end
+
+Players.PlayerAdded:Connect(wirePlayerBootstrap)
 for _, p in ipairs(Players:GetPlayers()) do
-	task.spawn(PlayerDataService.loadPlayer, p)
+	wirePlayerBootstrap(p)
 end
 Players.PlayerRemoving:Connect(function(leaving: Player)
 	onboardingFunnelLogged[leaving] = nil
@@ -531,12 +556,13 @@ Players.PlayerRemoving:Connect(function(leaving: Player)
 	PathwayDivinerService.cleanupPlayer(leaving)
 	PotionAlchemyService.cleanupPlayer(leaving)
 	QuestService.cleanupPlayer(leaving)
-	if MarqueeSetPieceService and type(MarqueeSetPieceService.clearPlayer) == "function" then MarqueeSetPieceService.clearPlayer(leaving.UserId) end
-	if MeleeDepthService and type(MeleeDepthService.clearPlayer) == "function" then MeleeDepthService.clearPlayer(leaving.UserId) end
-	if NavalCargoAndScrollService and type(NavalCargoAndScrollService.clearPlayer) == "function" then NavalCargoAndScrollService.clearPlayer(leaving.UserId) end
-	if HerbPodAndAwakeningService and type(HerbPodAndAwakeningService.clearPlayer) == "function" then HerbPodAndAwakeningService.clearPlayer(leaving) end
-	if ServerFlashpointService and type(ServerFlashpointService.clearPlayer) == "function" then ServerFlashpointService.clearPlayer(leaving.UserId) end
-	if SparringAndPresetsService and type(SparringAndPresetsService.clearPlayer) == "function" then SparringAndPresetsService.clearPlayer(leaving.UserId) end
+	DialogueService.cleanupPlayer(leaving)
+	callSvc(MarqueeSetPieceService, "clearPlayer", leaving.UserId)
+	callSvc(MeleeDepthService, "clearPlayer", leaving.UserId)
+	callSvc(NavalCargoAndScrollService, "clearPlayer", leaving.UserId)
+	HerbPodAndAwakeningService.clearPlayer(leaving)
+	callSvc(ServerFlashpointService, "clearPlayer", leaving.UserId)
+	callSvc(SparringAndPresetsService, "clearPlayer", leaving.UserId)
 	PlayerDataService.unloadPlayer(leaving)
 end)
 game:BindToClose(PlayerDataService.saveAll)
@@ -547,7 +573,7 @@ local function isNearQuestNpc(player: Player, isl: Islands.IslandDef): boolean
 	local world = Workspace:FindFirstChild("TarosWorld")
 	if world then
 		local npc = world:FindFirstChild(string.format("Quest Giver (#%d)", isl.index), true)
-		if npc and npc:IsA("Model") and npc.PrimaryPart then return CombatService.isNearPosition(player, npc.PrimaryPart.Position, NPC_PROXIMITY_RADIUS) end
+		if npc and npc:IsA("Model") and npc.PrimaryPart then return CombatService.isNearPosition(player, (npc.PrimaryPart :: BasePart).Position, NPC_PROXIMITY_RADIUS) end
 	end
 	return false
 end
@@ -631,7 +657,7 @@ end
 local function handleFeatureCombat(player: Player, session: any, action: string, payload: any): boolean
 	if action ~= "ConquerorBurst" and action ~= "FlashStep" and action ~= "ToggleBeastForm" and action ~= "RaceActive" then return false end
 	if session.loadFailed then return true end
-	if HerbPodAndAwakeningService and type(HerbPodAndAwakeningService.enforceSafeZonePodGuard) == "function" then pcall(HerbPodAndAwakeningService.enforceSafeZonePodGuard, player, "combat") end
+	pcall(HerbPodAndAwakeningService.enforceSafeZonePodGuard, player, "combat")
 	if not AbilityCooldownService.checkRateLimit(player) then return true end
 	local p, sAny, now = session.profile :: any, session :: any, os.clock()
 	if action == "ConquerorBurst" then
@@ -697,7 +723,7 @@ local function handleFeatureCombat(player: Player, session: any, action: string,
 		if delta.Magnitude > CombatConfig.FLASH_STEP_MAX_RANGE then delta = delta.Unit * CombatConfig.FLASH_STEP_MAX_RANGE end
 		local rp = RaycastParams.new()
 		rp.FilterType = Enum.RaycastFilterType.Exclude
-		rp.FilterDescendantsInstances = { char }
+		if char then rp.FilterDescendantsInstances = { char } end
 		local hit = Workspace:Raycast(hrp.Position, delta, rp)
 		local dest = if hit then (hit.Position - delta.Unit * 3.0) else (hrp.Position + delta)
 		if dest.Y < Islands.OCEAN_Y + 3.0 then dest = Vector3.new(dest.X, Islands.OCEAN_Y + 3.0, dest.Z) end
@@ -710,7 +736,7 @@ local function handleFeatureCombat(player: Player, session: any, action: string,
 			overrideFloorSec = 1.5,
 		})
 		EnemyAIServer.fireCombatFeedbackNearby(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = hrp.Position }, { player })
-		char:PivotTo(CFrame.new(dest, dest + hrp.CFrame.LookVector))
+		if char then char:PivotTo(CFrame.new(dest, dest + hrp.CFrame.LookVector)) end
 		EnemyAIServer.fireCombatFeedbackNearby(dest, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = dest }, { player })
 		AbilityCooldownService.commitPostUse(player, "Footwork_FlashStep", effCd)
 		PlayerDataService.syncClient(player)
@@ -960,16 +986,15 @@ local function tickPlayer(player: Player, session: any, now: number, dt: number,
 		char:SetAttribute("IsBlocking", isBlockingNow)
 		char:SetAttribute("IsStunned", isStunnedNow)
 	end
+	local clearSafeFn = svcFn(MarqueeSetPieceService, "clearPlayerOnSafeZoneOrTransit")
 	if allowSync then
 		local okSz, inSafe = pcall(CombatService.isPlayerInSafeZone, player)
 		if okSz then
 			local wasSafe = (sAny.inSafeZoneLast == true)
 			sAny.inSafeZoneLast = (inSafe == true)
-			if inSafe == true and not wasSafe and MarqueeSetPieceService and type(MarqueeSetPieceService.clearPlayerOnSafeZoneOrTransit) == "function" then
-				pcall(MarqueeSetPieceService.clearPlayerOnSafeZoneOrTransit, player.UserId, "safe_zone")
-			end
+			if inSafe == true and not wasSafe and clearSafeFn then pcall(clearSafeFn, player.UserId, "safe_zone") end
 		end
-		if HerbPodAndAwakeningService and type(HerbPodAndAwakeningService.enforceSafeZonePodGuard) == "function" then pcall(HerbPodAndAwakeningService.enforceSafeZonePodGuard, player) end
+		pcall(HerbPodAndAwakeningService.enforceSafeZonePodGuard, player, "tick")
 	end
 	if changed and allowSync then PlayerDataService.syncClient(player) end
 end
@@ -977,7 +1002,7 @@ end
 PlayerDataService.registerPreSaveTeardown(function(player: Player)
 	SkillPhaseSpatialDispatch.cleanupPlayer(player.UserId)
 	CrowdCombatDirector.cleanupTarget(player)
-	if MarqueeSetPieceService and type(MarqueeSetPieceService.clearPlayer) == "function" then MarqueeSetPieceService.clearPlayer(player.UserId) end
+	callSvc(MarqueeSetPieceService, "clearPlayer", player.UserId)
 	local s = PlayerDataService.getSession(player)
 	if s then clearRaceActiveBuff(player, s :: any) end
 end)
@@ -1018,8 +1043,8 @@ task.spawn(function()
 		voidSweepTimer += dt
 		local now = os.clock()
 		WorldBuilder.updateTitanTurtleShrine(now)
-		if MarqueeSetPieceService and type(MarqueeSetPieceService.tick) == "function" then MarqueeSetPieceService.tick(dt) end
-		if ServerFlashpointService and type(ServerFlashpointService.tick) == "function" then ServerFlashpointService.tick(dt) end
+		callSvc(MarqueeSetPieceService, "tick", dt)
+		callSvc(ServerFlashpointService, "tick", dt)
 		if voidSweepTimer >= 5.0 then
 			voidSweepTimer = 0
 			sweepVoidedDynamicProps()

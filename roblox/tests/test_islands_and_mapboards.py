@@ -514,7 +514,7 @@ def main() -> int:
     ssg_code = strip_luau_comments(ssg_txt)
 
     check("SpawnStreamGuard calls RequestStreamAroundAsync", "RequestStreamAroundAsync(" in ssg_code)
-    check("SpawnStreamGuard temporarily anchors HumanoidRootPart", "hrp.Anchored = true" in ssg_code and "hrp.Anchored = false" in ssg_code)
+    check("SpawnStreamGuard temporarily anchors HumanoidRootPart", ("hrp.Anchored = true" in ssg_code or "rootPart.Anchored = true" in ssg_code) and "hrp.Anchored = false" in ssg_code)
     check("SpawnStreamGuard waits up to 3.0s for ground collision", "GROUND_WAIT_TIMEOUT_SEC = 3.0" in ssg_code and "Workspace:Raycast(" in ssg_code)
     check("SpawnStreamGuard spawns fallback SpawnStreamSafetyPad", "SpawnStreamSafetyPad" in ssg_code)
     check("SpawnStreamGuard unanchors on Died, Destroying, and AncestryChanged", "hum.Died:Connect(releaseAnchor)" in ssg_code and "character.Destroying:Connect(releaseAnchor)" in ssg_code and "character.AncestryChanged:Connect(" in ssg_code)

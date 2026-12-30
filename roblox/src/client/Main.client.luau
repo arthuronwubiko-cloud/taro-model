@@ -59,7 +59,7 @@ local grappleControllerRef: any = nil
 
 CooldownHUDController.init()
 CooldownHUDController.setHapticHandler(function(kind: string)
-	if VfxController and type(VfxController.playHaptic) == "function" then VfxController.playHaptic(kind) end
+	if VfxController and type(VfxController.playHaptic) == "function" then (VfxController.playHaptic :: (string) -> ())(kind) end
 end)
 for _, widgetName in ipairs({ "MarqueeSetPieceVfx", "CombatRecapWidget", "WorldPulseWidget" }) do
 	local mod = script.Parent:FindFirstChild(widgetName)
@@ -97,7 +97,8 @@ do
 		local ok, GrappleController = pcall(require, grappleMod)
 		if ok and GrappleController and type(GrappleController.init) == "function" then
 			grappleControllerRef = GrappleController
-			GrappleController.init()
+			local gcInit = GrappleController.init :: () -> ()
+			gcInit()
 		end
 	end
 end
@@ -279,7 +280,7 @@ if type((Remotes :: any).getUnreliableEvent) == "function" then
 	if okVfx and vfxUnrel and vfxUnrel.OnClientEvent then
 		vfxUnrel.OnClientEvent:Connect(function(buf: any)
 			local vc: any = VfxController
-			if vc and type(vc.handleVfxPulseBuffer) == "function" then vc.handleVfxPulseBuffer(buf) end
+			if vc and type(vc.handleVfxPulseBuffer) == "function" then (vc.handleVfxPulseBuffer :: (any) -> ())(buf) end
 		end)
 	end
 end
@@ -416,7 +417,7 @@ RunService.Heartbeat:Connect(function()
 	local hpRatio = math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1)
 	local flightSpeedScale = 0.65 + 0.35 * hpRatio
 	player:SetAttribute("FlightSpeedScale", flightSpeedScale)
-	local isFlying = player:GetAttribute("IsFlying") == true or ch:GetAttribute("IsFlying") == true
+	local isFlying = player:GetAttribute("IsFlying") == true or (ch ~= nil and ch:GetAttribute("IsFlying") == true)
 	if isFlying then
 		local baseFlight = player:GetAttribute("BaseFlightSpeed")
 		local targetFlightSpeed = (if typeof(baseFlight) == "number" then baseFlight else 90) * flightSpeedScale
@@ -427,8 +428,10 @@ RunService.Heartbeat:Connect(function()
 	local activeHerbAttr = player:GetAttribute("ActiveHerbId")
 	local activeHerb = if typeof(activeHerbAttr) == "string" and activeHerbAttr ~= "" then activeHerbAttr else localActiveFruitId
 	local isShinmeiFruit = DevArsenalConfig.isDeveloperFruit(activeHerb)
+	local curCh = ch
+	if not curCh then return end
 	if player:GetAttribute("FlightPhase") == true and localIsAuthDev then
-		for _, part in ipairs(ch:GetDescendants()) do
+		for _, part in ipairs(curCh:GetDescendants()) do
 			if part:IsA("BasePart") then part.CanCollide = false end
 		end
 	end

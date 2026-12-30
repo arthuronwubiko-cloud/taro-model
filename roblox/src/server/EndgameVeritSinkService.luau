@@ -104,15 +104,17 @@ function EndgameVeritSinkService.purchaseEndgameSink(deps: any, player: Player, 
 	end
 	if sink.reagents then
 		for rId, qty in pairs(sink.reagents) do
-			if type(pds.addReagent) == "function" then
-				pds.addReagent(player, rId, qty)
+			local addReagentFn: any = pds.addReagent
+			if type(addReagentFn) == "function" then
+				(addReagentFn :: (Player, string, number) -> ())(player, rId, qty)
 			else
 				p.alchemyReagents = p.alchemyReagents or {}
 				p.alchemyReagents[rId] = (tonumber(p.alchemyReagents[rId]) or 0) + qty
 			end
 		end
 	end
-	if deps.TelemetryService and type(deps.TelemetryService.logEconomy) == "function" then deps.TelemetryService.logEconomy(player, "Sink", "Verits", sink.veritCost, p.verits, "Shop", "endgame_sink_" .. sink.id) end
+	local logEcoFn: any = if deps.TelemetryService then deps.TelemetryService.logEconomy else nil
+	if type(logEcoFn) == "function" then (logEcoFn :: (...any) -> ())(player, "Sink", "Verits", sink.veritCost, p.verits, "Shop", "endgame_sink_" .. sink.id) end
 	session.dirty = true
 	local okMsg = string.format("EXCHANGED %d V|: %s (%s)", sink.veritCost, sink.name, sink.label)
 	pds.notify(player, okMsg, Color3.fromRGB(214, 186, 86))
@@ -171,11 +173,13 @@ function EndgameVeritSinkService.craftAndApplyFoundryScroll(deps: any, player: P
 
 		if tier.veritCost > 0 then
 			p.verits = haveVerits - tier.veritCost
-			if deps.TelemetryService and type(deps.TelemetryService.logEconomy) == "function" then deps.TelemetryService.logEconomy(player, "Sink", "Verits", tier.veritCost, p.verits, "Shop", "foundry_scroll_" .. tier.id) end
+			local logEcoFn: any = if deps.TelemetryService then deps.TelemetryService.logEconomy else nil
+			if type(logEcoFn) == "function" then (logEcoFn :: (...any) -> ())(player, "Sink", "Verits", tier.veritCost, p.verits, "Shop", "foundry_scroll_" .. tier.id) end
 		end
 		if tier.tarotCost > 0 then
 			p.tarots = haveTarots - tier.tarotCost
-			if deps.TelemetryService and type(deps.TelemetryService.logEconomy) == "function" then deps.TelemetryService.logEconomy(player, "Sink", "Tarots", tier.tarotCost, p.tarots, "Shop", "foundry_scroll_" .. tier.id) end
+			local logEcoFn: any = if deps.TelemetryService then deps.TelemetryService.logEconomy else nil
+			if type(logEcoFn) == "function" then (logEcoFn :: (...any) -> ())(player, "Sink", "Tarots", tier.tarotCost, p.tarots, "Shop", "foundry_scroll_" .. tier.id) end
 		end
 		if tier.contrabandCost > 0 then
 			local rem = haveContraband - tier.contrabandCost
@@ -193,9 +197,11 @@ function EndgameVeritSinkService.craftAndApplyFoundryScroll(deps: any, player: P
 		p.weaponInscriptions[cleanWid] = ins
 		session.dirty = true
 
-		if deps.CombatService and type(deps.CombatService.applyExtraEquipmentStats) == "function" then deps.CombatService.applyExtraEquipmentStats(player, session) end
+		local applyStatsFn: any = if deps.CombatService then deps.CombatService.applyExtraEquipmentStats else nil
+		if type(applyStatsFn) == "function" then (applyStatsFn :: (Player, any) -> ())(player, session) end
 
-		local dispName = if cleanWid == HarborGrappleConfig.id then "Harbor Grapple" elseif WeaponsCatalog.WEAPONS[cleanWid] then WeaponsCatalog.WEAPONS[cleanWid].name else cleanWid
+		local wCatalog: { [string]: any } = WeaponsCatalog.WEAPONS :: any
+		local dispName = if cleanWid == HarborGrappleConfig.id then "Harbor Grapple" elseif wCatalog[cleanWid] then tostring(wCatalog[cleanWid].name) else cleanWid
 		local ksSuffix = if ins.keystone then (" · Keystone: " .. ins.keystone) else ""
 		resultOk = true
 		resultIns = ins
@@ -203,7 +209,8 @@ function EndgameVeritSinkService.craftAndApplyFoundryScroll(deps: any, player: P
 		pds.syncClient(player)
 	end)
 
-	if pds and type(pds.notify) == "function" then pds.notify(player, resultMsg, if resultOk then Color3.fromRGB(214, 186, 86) else Color3.fromRGB(217, 130, 120)) end
+	local notifyFn: any = if pds then pds.notify else nil
+	if type(notifyFn) == "function" then (notifyFn :: (Player, string, Color3?) -> ())(player, resultMsg, if resultOk then Color3.fromRGB(214, 186, 86) else Color3.fromRGB(217, 130, 120)) end
 	return resultOk, resultMsg, resultIns
 end
 

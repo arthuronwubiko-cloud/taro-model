@@ -364,14 +364,15 @@ function LegacyIdMigrationService.migrateProfile(data: { [string]: any }): ({ [s
 	if typeof(data.archivedPathways) == "table" then
 		for _, entry in pairs(data.archivedPathways) do
 			if typeof(entry) == "table" then
-				if entry.sequence ~= nil then
-					if entry.rank == nil then entry.rank = entry.sequence end
-					entry.sequence = nil
+				local entryTbl = entry :: { [string]: any }
+				if entryTbl.sequence ~= nil then
+					if entryTbl.rank == nil then entryTbl.rank = entryTbl.sequence end
+					entryTbl.sequence = nil
 					changes += 1
 				end
-				if entry.digestionProgress ~= nil then
-					if entry.masteryTuningProgress == nil then entry.masteryTuningProgress = entry.digestionProgress end
-					entry.digestionProgress = nil
+				if entryTbl.digestionProgress ~= nil then
+					if entryTbl.masteryTuningProgress == nil then entryTbl.masteryTuningProgress = entryTbl.digestionProgress end
+					entryTbl.digestionProgress = nil
 					changes += 1
 				end
 			end

@@ -25,8 +25,8 @@ local SCREEN_TINT_WATCHDOG_SEC = 6.0
 
 local pool: { PoolSlot } = {}
 local poolCursor = 1
-local bulkParts: { BasePart } = table.create(MAX_CLIENT_PARTS)
-local bulkCFrames: { CFrame } = table.create(MAX_CLIENT_PARTS)
+local bulkParts: { BasePart } = table.create(MAX_CLIENT_PARTS) :: { BasePart }
+local bulkCFrames: { CFrame } = table.create(MAX_CLIENT_PARTS) :: { CFrame }
 local bulkCount = 0
 local stepConn: RBXScriptConnection? = nil
 
@@ -123,9 +123,10 @@ end
 local function ensureFolder(): Folder?
 	local cam = Workspace.CurrentCamera
 	local targetParent: Instance = cam or Workspace
-	if vfxFolder and vfxFolder.Parent then
-		if cam and vfxFolder.Parent ~= cam then pcall(function() vfxFolder.Parent = cam end) end
-		return vfxFolder
+	local f = vfxFolder
+	if f and f.Parent then
+		if cam and f.Parent ~= cam then pcall(function() f.Parent = cam end) end
+		return f
 	end
 	local existing = targetParent:FindFirstChild("MarqueeSetPieceVfx")
 	if existing and existing:IsA("Folder") then
@@ -269,9 +270,10 @@ local function getCraterStencil(): any?
 	craterChecked = true
 	pcall(function()
 		local mod = script.Parent:FindFirstChild("ViewportCraterStencil")
-		if mod then
-			cachedCraterStencil = require(mod)
-			if cachedCraterStencil and type(cachedCraterStencil.init) == "function" then cachedCraterStencil.init() end
+		if mod and mod:IsA("ModuleScript") then
+			local loaded = (require :: (ModuleScript) -> any)(mod)
+			cachedCraterStencil = loaded
+			if loaded and type(loaded.init) == "function" then (loaded.init :: () -> ())() end
 		end
 	end)
 	return cachedCraterStencil

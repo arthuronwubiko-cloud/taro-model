@@ -43,15 +43,15 @@ local TONE_PROFILES: { [ToneProfile]: ToneProfileEq } = {
 
 -- Verified non-vocal procedural Roblox SFX IDs (zero human voices, zero 403s)
 local IDS = {
-	Whoosh = "rbxassetid://9113081793", -- Airy Whoosh Blast 4 (SFX)
-	MetalImpact = "rbxassetid://9116891864", -- Metal Tank Impact (SFX)
-	RingTail = "rbxassetid://9114222045", -- Crystalline metallic ring tail
-	SonicBoom = "rbxassetid://9120769331", -- Wind Whoosh Sonic Boom Low End Impact 1 (SFX)
-	Electric = "rbxassetid://9114249288", -- Electricity Static 18 (SFX)
-	DeepBoom = "rbxassetid://9125402735", -- Boom Impact Deep Distant Thumping 1 (SFX)
-	MechLatch = "rbxassetid://9125626281", -- Lever Mechanism / mechanical latch (SFX)
-	AirPop = "rbxassetid://9117053526", -- Pneumatic Air Burst (SFX)
-	ResonantHum = "rbxassetid://9119784120", -- Synth Hover / Resonant Tone (SFX)
+	Whoosh = "rbxassetid://126035695822374", -- CC0 sprite sheet_06_combat_and_steps
+	MetalImpact = "rbxassetid://84704526263860", -- CC0 sprite sheet_05_combat_blades
+	RingTail = "rbxassetid://105319595919884", -- CC0 sprite sheet_07_herb
+	SonicBoom = "rbxassetid://118301515508229", -- CC0 sprite sheet_04_artillery
+	Electric = "rbxassetid://105319595919884", -- CC0 sprite sheet_07_herb
+	DeepBoom = "rbxassetid://101427190913388", -- CC0 sprite sheet_03_maritime
+	MechLatch = "rbxassetid://87363957137517", -- CC0 sprite sheet_02_clockwork
+	AirPop = "rbxassetid://114088268740697", -- CC0 sprite sheet_01_footsteps_solid
+	ResonantHum = "rbxassetid://128704605567683", -- CC0 sprite sheet_08_ui_world
 }
 
 local function lyr(assetId: string, volume: number, pitchMin: number, pitchMax: number, delaySec: number, lowGain: number, midGain: number, highGain: number): CueLayer

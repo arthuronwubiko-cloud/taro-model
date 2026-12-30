@@ -713,9 +713,9 @@ def main() -> int:
             "severity": "MED",
             "file_line": f"{risky_glow[0]['file']}:{risky_glow[0]['line']}",
             "repro": "Scan roblox/src/ for ParticleEmitter.LightEmission > 0, PointLight/Gui.Brightness > 1.0, Highlight.FillTransparency < 0.85",
-            "actual": f"{len(risky_glow)} residual HDR/glow risk lines: {le_count} LightEmission>0 (e.g. 0.22-0.25), {br_count} Brightness>1.0 (e.g. PointLight 1.05-1.15), {ft_count} Highlight.FillTransparency<0.85. Also PbrPalette.luau:21 comment still says '(Brightness=2.4)' while default.project.json/WorldBuilder set Brightness=1.65; TarosImpactCC flashes Brightness=0.06 (VfxController.luau:459).",
-            "expected": "All LightEmission capped/verified against Future Lighting + Bloom(Intensity=0.18, Threshold=2.40) and live Studio screenshots; stale PBR comment synced.",
-            "impact": "Bloom is well-capped (Threshold=2.40, Exposure=-0.10, ZERO Neon in src/), so catastrophic blowout is mitigated, but additive stacked LightEmission particles + 1.15 Brightness PointLights remain unverified in live Future Lighting."
+            "actual": f"{len(risky_glow)} residual HDR/glow risk lines: {le_count} LightEmission>0, {br_count} Brightness>1.0, {ft_count} Highlight.FillTransparency<0.85.",
+            "expected": "All LightEmission capped/verified against LightingStyle=Realistic (Brightness=1.75, Exposure=-0.12, Bloom.Threshold=1.85..2.40) and live Studio GPU captures.",
+            "impact": "Bloom is capped and zero Neon parts exist in src/, so catastrophic blowout is mitigated; remaining additive LightEmission/Brightness sites should stay within Realistic-lighting targets."
         })
 
     # 7. Untracked signal connections in Gamepad controllers

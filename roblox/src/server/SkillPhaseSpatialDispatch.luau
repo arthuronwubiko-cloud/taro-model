@@ -1,7 +1,7 @@
 --!strict
--- Server-Authoritative Spatial Dispatch for SkillPhaseExecutor (14 Primitives, 936/936 Moves)
--- Bridges pure SkillPhaseExecutor plans into live Roblox spatial hit checks,
--- dual-height CombatLineOfEffect wall raycasts, CombatDamagePipeline PvP caps,
+-- Server-Authoritative Spatial Dispatch for SkillPhaseExecutor (16 Primitives P01-P16, 936 + 60 = 996 Moves)
+-- Bridges pure SkillPhaseExecutor plans into live Roblox ExactHitboxSolvers spatial checks,
+-- dual-height CombatLineOfEffect wall raycasts, CombatDamagePipeline closed-form math & PvP caps,
 -- StatusTagLedger reactions (Shatter, Ignition, Foresight-Drain, Posture-Tax),
 -- and active trap/tether lifecycle cleanup.
 
@@ -11,7 +11,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local SkillPhaseExecutor = require(Shared:WaitForChild("SkillPhaseExecutor"))
 
+local CombatDamagePipeline = require(script.Parent:WaitForChild("CombatDamagePipeline"))
 local CombatLineOfEffect = require(script.Parent:WaitForChild("CombatLineOfEffect"))
+local okExactSolvers, exactSolversMod = pcall(function(): any return require(script.Parent:WaitForChild("Combat"):WaitForChild("ExactHitboxSolvers")) end)
+local ExactHitboxSolvers = if okExactSolvers then exactSolversMod else nil
 
 export type DispatchDeps = {
 	EnemyAIServer: any?,
@@ -59,7 +62,7 @@ function SkillPhaseSpatialDispatch.init(serviceDeps: DispatchDeps?): any
 	initialized = true
 	if serviceDeps then
 		local dAny: any = deps
-		for k, v in pairs(serviceDeps) do
+		for k, v in pairs(serviceDeps :: any) do
 			dAny[k] = v
 		end
 	end
@@ -158,7 +161,7 @@ local function applyAreaHit(center: Vector3, radius: number, ratio: number, stat
 		end
 	end
 
-	local applyPvp = deps.applyPvpDamage or (deps.CombatService and deps.CombatService.applyPvpDamage)
+	local applyPvp: ((...any) -> any)? = (deps.applyPvpDamage or (deps.CombatService and deps.CombatService.applyPvpDamage)) :: any
 	if applyPvp then
 		for _, pvpTarget in ipairs(CombatLineOfEffect.findPvpTargetsInRadius(player, center, radius, nil, nil)) do
 			local tChar = pvpTarget.Character
@@ -184,8 +187,10 @@ local function applyAreaHit(center: Vector3, radius: number, ratio: number, stat
 		end
 	end
 
-	if deps.SeaDangerService and type(deps.SeaDangerService.damagePatrolsInRadius) == "function" then
-		if deps.SeaDangerService.damagePatrolsInRadius(center, radius, pveDmg, player) then landed = true end
+	local sd: any = deps.SeaDangerService
+	if sd and type(sd.damagePatrolsInRadius) == "function" then
+		local dmgFn: any = sd.damagePatrolsInRadius
+		if dmgFn(center, radius, pveDmg, player) then landed = true end
 	end
 	if deps.SocialCodexService and type(deps.SocialCodexService.damageDummyInRadius) == "function" then pcall(deps.SocialCodexService.damageDummyInRadius, player, center, radius, pveDmg, isCrit, isGuardBreak, label) end
 	if landed then ctx.landed = true end
@@ -219,8 +224,16 @@ local function buildHandlers(): {
 		end,
 		hitbox = function(phase, ctx)
 			local rx: { SkillPhaseExecutor.ReactionResult } = {}
-			local center = ctx.origin + ctx.aimDir * math.min(phase.range or 10, 18) * 0.5
-			applyAreaHit(center, phase.radius or 10, phase.dmgRatio or 1.0, phase.statusTag, nil, ctx, rx)
+			local sweepRange = math.min(phase.range or 10, 18)
+			local rad = phase.radius or 10
+			if ExactHitboxSolvers and ctx.hrp then
+				local startCf = CFrame.new(ctx.origin, ctx.origin + ctx.aimDir)
+				local boxSize = Vector3.new(rad, 6.0, math.max(4.0, rad * 0.75))
+				local exclude: { Instance } = if ctx.char then { ctx.char :: Instance } else {}
+				ExactHitboxSolvers.solveSweptBox(startCf, boxSize, ctx.aimDir * sweepRange, exclude)
+			end
+			local center = ctx.origin + ctx.aimDir * (sweepRange * 0.5)
+			applyAreaHit(center, rad, phase.dmgRatio or 1.0, phase.statusTag, nil, ctx, rx)
 			return true, rx
 		end,
 		aoeBurst = function(phase, ctx)
@@ -232,7 +245,7 @@ local function buildHandlers(): {
 		projectile = function(phase, ctx)
 			local rx: { SkillPhaseExecutor.ReactionResult } = {}
 			local maxR = phase.range or 90
-			local endPos = if ctx.char then CombatLineOfEffect.raycastClampDest(ctx.char, ctx.origin, ctx.aimDir * maxR) else (ctx.origin + ctx.aimDir * maxR)
+			local endPos = if ctx.char then CombatLineOfEffect.raycastClampDest(ctx.char :: Model, ctx.origin, ctx.aimDir * maxR) else (ctx.origin + ctx.aimDir * maxR)
 			ctx.targetPos = endPos
 			applyAreaHit(endPos, phase.radius or 10, phase.dmgRatio or 1.0, phase.statusTag, nil, ctx, rx)
 			return true, rx
@@ -242,7 +255,14 @@ local function buildHandlers(): {
 			local beamOrigin: Vector3 = ctx.origin
 			local maxR = phase.range or 56
 			local rad = phase.radius or 12
-			local endPos = if ctx.char then CombatLineOfEffect.raycastClampDest(ctx.char, beamOrigin, ctx.aimDir * maxR) else (beamOrigin + ctx.aimDir * maxR)
+			local endPos: Vector3
+			if ExactHitboxSolvers then
+				local exclude: { Instance } = if ctx.char then { ctx.char :: Instance } else {}
+				local beamRes = ExactHitboxSolvers.castChainedSphereBeam(beamOrigin, ctx.aimDir, maxR, rad * 0.5, exclude, true)
+				endPos = beamRes.endPosition
+			else
+				endPos = if ctx.char then CombatLineOfEffect.raycastClampDest(ctx.char :: Model, beamOrigin, ctx.aimDir * maxR) else (beamOrigin + ctx.aimDir * maxR)
+			end
 			local effRange = (endPos - beamOrigin).Magnitude
 			local mid = beamOrigin + ctx.aimDir * (effRange * 0.5)
 			ctx.targetPos = endPos
@@ -252,15 +272,20 @@ local function buildHandlers(): {
 		cone = function(phase, ctx)
 			local rx: { SkillPhaseExecutor.ReactionResult } = {}
 			local origin: Vector3 = ctx.origin
-			local range = phase.range or 18
-			local halfCos = math.cos(math.rad((phase.angleDeg or 80) * 0.5))
+			local range = phase.range or (if ExactHitboxSolvers then ExactHitboxSolvers.CONE_DEFAULT_RADIUS else 22.0)
+			local halfDeg = (phase.angleDeg or 75) * 0.5
+			local halfCos = math.cos(math.rad(halfDeg))
 			local aim: Vector3 = ctx.aimDir
 			local eai = deps.EnemyAIServer
 			local now = os.clock()
+			local function inCone(pos: Vector3): boolean
+				if ExactHitboxSolvers then return ExactHitboxSolvers.isPointInFrontalCone(origin, aim, pos, range, halfDeg) end
+				local d = pos - origin
+				return d.Magnitude <= 2.2 or (d.Magnitude > 0.05 and d.Magnitude <= range and d.Unit:Dot(aim) >= halfCos)
+			end
 			if eai then
-				for _, enemy in ipairs(CombatLineOfEffect.findEnemiesInRadius(eai, origin, range)) do
-					local d = enemy.root.Position - origin
-					if d.Magnitude > 0.05 and d.Unit:Dot(aim) >= halfCos then
+				for _, enemy in ipairs(CombatLineOfEffect.findEnemiesInRadius(eai, origin, range + 2.5)) do
+					if enemy.root and inCone(enemy.root.Position) then
 						local ignore: { Instance } = {}
 						if ctx.char then table.insert(ignore, ctx.char) end
 						if enemy.model then table.insert(ignore, enemy.model) end
@@ -271,10 +296,52 @@ local function buildHandlers(): {
 								if r then
 									bonusMult += r.bonusDmgMult
 									table.insert(rx, r)
+									applyReactionSideEffects(nil, r, enemy.root.Position, ctx.player)
 								end
 							end
 							eai.damageEnemy(enemy, ctx.player, ctx.pveDmg * (phase.dmgRatio or 0.8) * bonusMult, ctx.masteryKey, ctx.isCrit, "CLEAVE!")
 							ctx.landed = true
+						end
+					end
+				end
+			end
+			local applyPvp: ((...any) -> any)? = (deps.applyPvpDamage or (deps.CombatService and deps.CombatService.applyPvpDamage)) :: any
+			if applyPvp then
+				for _, pvpTarget in ipairs(CombatLineOfEffect.findPvpTargetsInRadius(ctx.player, origin, range + 2.5, nil, nil)) do
+					local tChar = pvpTarget.Character
+					local tHrp = tChar and tChar:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if tHrp and inCone(tHrp.Position) then
+						local ignore: { Instance } = {}
+						if ctx.char then table.insert(ignore, ctx.char) end
+						if tChar then table.insert(ignore, tChar) end
+						if CombatLineOfEffect.hasLineOfEffect(origin, tHrp.Position, ignore) then
+							local bonusMult = 1.0
+							local extraPosture = 0
+							if phase.statusTag then
+								local r = SkillPhaseExecutor.applyStatusTag(pvpTarget.UserId, phase.statusTag, now)
+								if r then
+									bonusMult += r.bonusDmgMult
+									extraPosture = r.postureTax
+									table.insert(rx, r)
+									applyReactionSideEffects(pvpTarget, r, tHrp.Position, ctx.player)
+								end
+							end
+							if
+								applyPvp(
+									ctx.player,
+									pvpTarget,
+									(ctx.pvpDmg or 15) * (phase.dmgRatio or 0.8) * bonusMult,
+									ctx.masteryKey or "melee:combat",
+									ctx.isCrit == true,
+									ctx.isGuardBreak == true,
+									"CLEAVE!",
+									false,
+									false,
+									(ctx.postureChip or 18) + extraPosture
+								)
+							then
+								ctx.landed = true
+							end
 						end
 					end
 				end
@@ -357,6 +424,105 @@ local function buildHandlers(): {
 		detonate = function(phase, ctx)
 			local rx: { SkillPhaseExecutor.ReactionResult } = {}
 			applyAreaHit(ctx.targetPos, phase.radius or 14, phase.dmgRatio or 0.35, phase.statusTag, "DETONATE!", ctx, rx)
+			return true, rx
+		end,
+		annularRing = function(phase, ctx)
+			local rx: { SkillPhaseExecutor.ReactionResult } = {}
+			local center: Vector3 = ctx.targetPos or ctx.origin
+			local innerR = phase.innerRadius or 4.0
+			local outerR = phase.radius or 22.0
+			local height = phase.height or (if ExactHitboxSolvers then ExactHitboxSolvers.RING_DEFAULT_HEIGHT else 3.2)
+			local ratio = phase.dmgRatio or 0.50
+			local eai = deps.EnemyAIServer
+			local now = os.clock()
+			local function inRing(pos: Vector3): boolean
+				if ExactHitboxSolvers then return ExactHitboxSolvers.isPointInAnnularRing(center, pos, innerR, outerR, height) end
+				local dy = pos.Y - center.Y
+				if dy < -0.5 or dy > height then return false end
+				local dx, dz = pos.X - center.X, pos.Z - center.Z
+				local rSq = dx * dx + dz * dz
+				return rSq >= innerR * innerR and rSq <= outerR * outerR
+			end
+			if eai then
+				for _, enemy in ipairs(CombatLineOfEffect.findEnemiesInRadius(eai, center, outerR + 2.0)) do
+					if enemy.root and inRing(enemy.root.Position) then
+						local ignore: { Instance } = {}
+						if ctx.char then table.insert(ignore, ctx.char) end
+						if enemy.model then table.insert(ignore, enemy.model) end
+						if CombatLineOfEffect.hasLineOfEffect(center, enemy.root.Position, ignore) then
+							local bonusMult = 1.0
+							if phase.statusTag then
+								local r = SkillPhaseExecutor.applyStatusTag(enemy.model, phase.statusTag, now)
+								if r then
+									bonusMult += r.bonusDmgMult
+									table.insert(rx, r)
+									applyReactionSideEffects(nil, r, enemy.root.Position, ctx.player)
+								end
+							end
+							eai.damageEnemy(enemy, ctx.player, (ctx.pveDmg or 20) * ratio * bonusMult, ctx.masteryKey or "melee:combat", ctx.isCrit == true, "RING!", false, ctx.isGuardBreak == true)
+							ctx.landed = true
+						end
+					end
+				end
+			end
+			local applyPvp: ((...any) -> any)? = (deps.applyPvpDamage or (deps.CombatService and deps.CombatService.applyPvpDamage)) :: any
+			if applyPvp then
+				for _, pvpTarget in ipairs(CombatLineOfEffect.findPvpTargetsInRadius(ctx.player, center, outerR + 2.0, nil, nil)) do
+					local tChar = pvpTarget.Character
+					local tHrp = tChar and tChar:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if tHrp and inRing(tHrp.Position) then
+						local ignore: { Instance } = {}
+						if ctx.char then table.insert(ignore, ctx.char) end
+						if tChar then table.insert(ignore, tChar) end
+						if CombatLineOfEffect.hasLineOfEffect(center, tHrp.Position, ignore) then
+							local bonusMult = 1.0
+							local extraPosture = 0
+							if phase.statusTag then
+								local r = SkillPhaseExecutor.applyStatusTag(pvpTarget.UserId, phase.statusTag, now)
+								if r then
+									bonusMult += r.bonusDmgMult
+									extraPosture = r.postureTax
+									table.insert(rx, r)
+									applyReactionSideEffects(pvpTarget, r, tHrp.Position, ctx.player)
+								end
+							end
+							if
+								applyPvp(
+									ctx.player,
+									pvpTarget,
+									(ctx.pvpDmg or 15) * ratio * bonusMult,
+									ctx.masteryKey or "melee:combat",
+									ctx.isCrit == true,
+									ctx.isGuardBreak == true,
+									"RING!",
+									false,
+									false,
+									(ctx.postureChip or 18) + extraPosture
+								)
+							then
+								ctx.landed = true
+							end
+						end
+					end
+				end
+			end
+			return true, rx
+		end,
+		channel = function(phase, ctx)
+			local rx: { SkillPhaseExecutor.ReactionResult } = {}
+			local holdSec = if type(ctx.holdSec) == "number" then ctx.holdSec else (phase.holdSec or phase.duration)
+			local holdMult = CombatDamagePipeline.computeGaussianHoldMult(holdSec)
+			ctx.gaussianHoldMult = holdMult
+			local ticks = math.clamp(math.floor(phase.tickCount or 1), 1, 12)
+			if (phase.dmgRatio or 0) > 0 then
+				local baseRatio = (phase.dmgRatio or 0.20) * holdMult / ticks
+				local center: Vector3 = ctx.targetPos or ctx.origin
+				local rad = phase.radius or 14
+				for k = 1, ticks do
+					local decay = CombatDamagePipeline.computeBombardmentDecayMult(k)
+					applyAreaHit(center, rad, baseRatio * decay, phase.statusTag, "CHANNEL!", ctx, rx)
+				end
+			end
 			return true, rx
 		end,
 	}

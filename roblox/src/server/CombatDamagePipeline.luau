@@ -1,13 +1,18 @@
 --!strict
 -- Combat Damage Pipeline & Forensic PvP Envelope (Extracted from CombatService.luau)
--- Enforces:
---   * 65% MaxHP single-hit PvP cap
---   * 3.5s rolling 85% MaxHP burst dampener
+-- Enforces closed-form Q12 math:
+--   * 3-band piecewise stat curve (1.00 / 0.72 / 0.48 across 800 / 2,000 / 4,650) + 24.0% CounterweightGrip hybrid bonus
+--   * 60/25/15% split progression scalar (Mastery / Proficiency / Temper)
+--   * Gaussian sweet-spot hold (1.571x @ 1.34s)
+--   * 0.68^(k-6) bombardment decay
+--   * 0.45 passive DR cap (64.2% active max)
+--   * 65% MaxHP single-hit PvP cap + 3.5s rolling 85% MaxHP burst dampener
 --   * 75% grab DR (100% DR during trial cutscenes)
 --   * 3% MaxHP PvP DoT cap per tick
 --   * Moving-target firearm decay (100% -> 66% -> 33%)
 --   * Hit-13 0.72^k PvP stun decay (0.20s floor)
 --   * <= 18-stud parry reflection clamp
+--   * Damage-charged Q Evade combo-breaker (35s CD, disabled in safe zones/cutscenes)
 --   * Direct PlayerDataService.tagPvpCombat / tagPveCombat helpers
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,6 +35,44 @@ local WeaponsCatalog = require(Shared:WaitForChild("WeaponsCatalog"))
 
 local CombatDamagePipeline = {}
 
+-- 3-band piecewise stat curve (1.00 / 0.72 / 0.48 across 800 / 2,000 / 4,650)
+CombatDamagePipeline.STAT_BAND1_LIMIT = 800
+CombatDamagePipeline.STAT_BAND2_LIMIT = 2000
+CombatDamagePipeline.STAT_BAND3_LIMIT = 4650
+CombatDamagePipeline.STAT_BAND1_MULT = 1.00
+CombatDamagePipeline.STAT_BAND2_MULT = 0.72
+CombatDamagePipeline.STAT_BAND3_MULT = 0.48
+
+-- +24.0% CounterweightGrip hybrid build bonus
+CombatDamagePipeline.COUNTERWEIGHT_HYBRID_MAX_BONUS = 0.24
+CombatDamagePipeline.COUNTERWEIGHT_MIN_RATIO = 0.35
+CombatDamagePipeline.COUNTERWEIGHT_FULL_RATIO = 0.85
+
+-- 60/25/15% split progression scalar weights
+CombatDamagePipeline.SPLIT_WEIGHT_MASTERY = 0.60
+CombatDamagePipeline.SPLIT_WEIGHT_PROFICIENCY = 0.25
+CombatDamagePipeline.SPLIT_WEIGHT_TEMPER = 0.15
+
+-- Gaussian sweet-spot hold (1.571x @ 1.34s)
+CombatDamagePipeline.GAUSSIAN_HOLD_PEAK_MULT = 1.571
+CombatDamagePipeline.GAUSSIAN_HOLD_OPTIMAL_SEC = 1.34
+CombatDamagePipeline.GAUSSIAN_HOLD_SIGMA_SEC = 0.42
+
+-- 0.68^(k-6) bombardment decay
+CombatDamagePipeline.BOMBARDMENT_DECAY_BASE = 0.68
+CombatDamagePipeline.BOMBARDMENT_DECAY_START = 6
+CombatDamagePipeline.BOMBARDMENT_DECAY_FLOOR = 0.10
+
+-- DR caps: 0.45 passive cap, 64.2% active max
+CombatDamagePipeline.PASSIVE_DR_CAP = 0.45
+CombatDamagePipeline.ACTIVE_DR_CAP = 0.642
+
+-- Damage-charged Q Evade combo-breaker (35s CD, disabled in safe zones/cutscenes)
+CombatDamagePipeline.Q_EVADE_BREAKER_COOLDOWN_SEC = 35.0
+CombatDamagePipeline.Q_EVADE_CHARGE_HP_PCT = 0.25
+CombatDamagePipeline.Q_EVADE_IFRAME_SEC = 0.45
+CombatDamagePipeline.Q_EVADE_PUSHBACK_STUDS = 16.0
+
 CombatDamagePipeline.MAX_PVP_SINGLE_HIT_PCT = 0.65
 CombatDamagePipeline.BURST_WINDOW_SEC = 3.5
 CombatDamagePipeline.BURST_CAP_PCT = 0.85
@@ -42,15 +85,136 @@ CombatDamagePipeline.FIREARM_DECAY_CURVE = { 1.0, 0.66, 0.33 }
 CombatDamagePipeline.FIREARM_DECAY_RESET_SEC = 3.0
 CombatDamagePipeline.MOVING_SPEED_THRESHOLD = 4.0
 
+export type EvadeBreakerResult = {
+	triggered: boolean,
+	reason: string?,
+	iframeSec: number,
+	pushbackStuds: number,
+	cooldownUntil: number,
+}
+
+export type EvadeBreakerStatus = {
+	charge: number,
+	ready: boolean,
+	cooldownRemaining: number,
+}
+
 type BurstEntry = { time: number, amount: number }
 type FirearmStreak = { count: number, lastAt: number }
+type EvadeBreakerState = { charge: number, cooldownUntil: number, lastTriggeredAt: number }
 
 local burstHistoryByTarget: { [number]: { BurstEntry } } = {}
 local firearmStreaksByTarget: { [number]: FirearmStreak } = {}
+local evadeBreakerByUser: { [number]: EvadeBreakerState } = {}
 
 function CombatDamagePipeline.cleanupPlayer(userId: number)
 	burstHistoryByTarget[userId] = nil
 	firearmStreaksByTarget[userId] = nil
+	evadeBreakerByUser[userId] = nil
+end
+
+-- Closed-form 3-band piecewise stat curve (1.00 / 0.72 / 0.48 across 800 / 2,000 / 4,650)
+function CombatDamagePipeline.computePiecewiseEffectiveStat(rawPoints: number): number
+	local invested = math.clamp(math.floor(rawPoints), 0, CombatDamagePipeline.STAT_BAND3_LIMIT)
+	local seg1 = math.min(invested, CombatDamagePipeline.STAT_BAND1_LIMIT)
+	local seg2 = math.clamp(invested - CombatDamagePipeline.STAT_BAND1_LIMIT, 0, CombatDamagePipeline.STAT_BAND2_LIMIT - CombatDamagePipeline.STAT_BAND1_LIMIT)
+	local seg3 = math.max(0, invested - CombatDamagePipeline.STAT_BAND2_LIMIT)
+	return seg1 * CombatDamagePipeline.STAT_BAND1_MULT + seg2 * CombatDamagePipeline.STAT_BAND2_MULT + seg3 * CombatDamagePipeline.STAT_BAND3_MULT
+end
+
+-- Closed-form +24.0% CounterweightGrip hybrid bonus for balanced dual-offensive builds
+function CombatDamagePipeline.computeHybridCounterweightBonus(primaryEff: number, secondaryEff: number): number
+	if primaryEff <= 0 or secondaryEff <= 0 then return 0 end
+	local lo = math.min(primaryEff, secondaryEff)
+	local hi = math.max(primaryEff, secondaryEff)
+	local ratio = lo / hi
+	if ratio < CombatDamagePipeline.COUNTERWEIGHT_MIN_RATIO then return 0 end
+	local span = math.max(1e-4, CombatDamagePipeline.COUNTERWEIGHT_FULL_RATIO - CombatDamagePipeline.COUNTERWEIGHT_MIN_RATIO)
+	local t = math.clamp((ratio - CombatDamagePipeline.COUNTERWEIGHT_MIN_RATIO) / span, 0, 1)
+	return t * CombatDamagePipeline.COUNTERWEIGHT_HYBRID_MAX_BONUS
+end
+
+-- Closed-form 60/25/15% split progression scalar (Mastery 60%, Proficiency 25%, Temper 15%)
+function CombatDamagePipeline.computeSplitProgressionScalar(masteryNorm: number, proficiencyNorm: number, temperNorm: number): number
+	local m = math.clamp(masteryNorm, 0, 1)
+	local p = math.clamp(proficiencyNorm, 0, 1)
+	local t = math.clamp(temperNorm, 0, 1)
+	return m * CombatDamagePipeline.SPLIT_WEIGHT_MASTERY + p * CombatDamagePipeline.SPLIT_WEIGHT_PROFICIENCY + t * CombatDamagePipeline.SPLIT_WEIGHT_TEMPER
+end
+
+-- Closed-form Gaussian sweet-spot hold multiplier (exact 1.571x @ 1.34s)
+function CombatDamagePipeline.computeGaussianHoldMult(holdSec: number): number
+	local t = math.max(0, holdSec)
+	local delta = t - CombatDamagePipeline.GAUSSIAN_HOLD_OPTIMAL_SEC
+	local sigma = CombatDamagePipeline.GAUSSIAN_HOLD_SIGMA_SEC
+	local gauss = math.exp(-(delta * delta) / (2.0 * sigma * sigma))
+	return 1.0 + (CombatDamagePipeline.GAUSSIAN_HOLD_PEAK_MULT - 1.0) * gauss
+end
+
+-- Closed-form 0.68^(k-6) bombardment decay for multi-hit barrages
+function CombatDamagePipeline.computeBombardmentDecayMult(hitIndex: number): number
+	local k = math.max(1, math.floor(hitIndex))
+	if k <= CombatDamagePipeline.BOMBARDMENT_DECAY_START then return 1.0 end
+	return math.max(CombatDamagePipeline.BOMBARDMENT_DECAY_FLOOR, math.pow(CombatDamagePipeline.BOMBARDMENT_DECAY_BASE, k - CombatDamagePipeline.BOMBARDMENT_DECAY_START))
+end
+
+-- Closed-form DR envelope: 0.45 passive DR cap, 64.2% active DR max. Returns (totalDr, damageTakenMult).
+function CombatDamagePipeline.computeDamageReduction(passiveDr: number, activeDr: number?): (number, number)
+	local clampedPassive = math.clamp(passiveDr, 0, CombatDamagePipeline.PASSIVE_DR_CAP)
+	local clampedActive = math.clamp(activeDr or 0, 0, 1.0)
+	local combined = 1.0 - (1.0 - clampedPassive) * (1.0 - clampedActive)
+	local totalDr = math.min(CombatDamagePipeline.ACTIVE_DR_CAP, combined)
+	return totalDr, 1.0 - totalDr
+end
+
+-- Damage-charged Q Evade combo-breaker (35s CD, disabled in safe zones/cutscenes)
+local function getOrCreateEvadeState(userId: number): EvadeBreakerState
+	local st = evadeBreakerByUser[userId]
+	if not st then
+		st = { charge = 0, cooldownUntil = 0, lastTriggeredAt = -1000 }
+		evadeBreakerByUser[userId] = st
+	end
+	return st
+end
+
+function CombatDamagePipeline.addEvadeBreakerCharge(userId: number, damageTaken: number, maxHp: number): number
+	if damageTaken <= 0 or maxHp <= 0 then return getOrCreateEvadeState(userId).charge end
+	local st = getOrCreateEvadeState(userId)
+	local reqDmg = math.max(1, maxHp * CombatDamagePipeline.Q_EVADE_CHARGE_HP_PCT)
+	st.charge = math.clamp(st.charge + (damageTaken / reqDmg), 0, 1.0)
+	return st.charge
+end
+
+function CombatDamagePipeline.getEvadeBreakerState(userId: number, nowOverride: number?): EvadeBreakerStatus
+	local now = if type(nowOverride) == "number" then nowOverride else os.clock()
+	local st = getOrCreateEvadeState(userId)
+	local rem = math.max(0, st.cooldownUntil - now)
+	return {
+		charge = st.charge,
+		ready = st.charge >= 1.0 and rem <= 0,
+		cooldownRemaining = rem,
+	}
+end
+
+function CombatDamagePipeline.tryTriggerQEvadeComboBreaker(userId: number, isStunned: boolean, inSafeZone: boolean, inCutscene: boolean, nowOverride: number?): EvadeBreakerResult
+	local now = if type(nowOverride) == "number" then nowOverride else os.clock()
+	local st = getOrCreateEvadeState(userId)
+	if inSafeZone then return { triggered = false, reason = "SafeZoneDisabled", iframeSec = 0, pushbackStuds = 0, cooldownUntil = st.cooldownUntil } end
+	if inCutscene then return { triggered = false, reason = "CutsceneDisabled", iframeSec = 0, pushbackStuds = 0, cooldownUntil = st.cooldownUntil } end
+	if not isStunned then return { triggered = false, reason = "NotStunned", iframeSec = 0, pushbackStuds = 0, cooldownUntil = st.cooldownUntil } end
+	if now < st.cooldownUntil then return { triggered = false, reason = "OnCooldown", iframeSec = 0, pushbackStuds = 0, cooldownUntil = st.cooldownUntil } end
+	if st.charge < 1.0 then return { triggered = false, reason = "InsufficientCharge", iframeSec = 0, pushbackStuds = 0, cooldownUntil = st.cooldownUntil } end
+
+	st.charge = 0
+	st.lastTriggeredAt = now
+	st.cooldownUntil = now + CombatDamagePipeline.Q_EVADE_BREAKER_COOLDOWN_SEC
+	return {
+		triggered = true,
+		reason = nil,
+		iframeSec = CombatDamagePipeline.Q_EVADE_IFRAME_SEC,
+		pushbackStuds = CombatDamagePipeline.Q_EVADE_PUSHBACK_STUDS,
+		cooldownUntil = st.cooldownUntil,
+	}
 end
 
 function CombatDamagePipeline.tagPvpCombat(pds: any, player: Player, durationSec: number?)
@@ -95,8 +259,8 @@ function CombatDamagePipeline.applyPvpEnvelopeCaps(targetUserId: number, rawMiti
 			rollingSum += e.amount
 		end
 	end
-	for i = writeIdx, #hist do
-		hist[i] = nil
+	while #hist >= writeIdx do
+		table.remove(hist)
 	end
 
 	local burstCap = maxHp * CombatDamagePipeline.BURST_CAP_PCT

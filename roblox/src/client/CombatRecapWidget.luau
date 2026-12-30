@@ -377,12 +377,14 @@ function CombatRecapWidget.isVisible(): boolean return pillFrame ~= nil and pill
 function CombatRecapWidget.destroy()
 	dismissToken += 1
 	cancelTimerTween()
-	if remoteConn then
-		pcall(function() remoteConn:Disconnect() end)
+	local rc = remoteConn
+	if rc then
+		pcall(function() rc:Disconnect() end)
 		remoteConn = nil
 	end
-	if screenGui then
-		pcall(function() screenGui:Destroy() end)
+	local sg = screenGui
+	if sg then
+		pcall(function() sg:Destroy() end)
 		screenGui = nil
 	end
 	pillFrame = nil

@@ -92,13 +92,15 @@ function BoatBoardingAndCombat.applyDockedHullCollisionGroup(boat: Model, inSafe
 end
 
 local function isFinite(v: any): boolean
-	if RemoteSanitizer and type(RemoteSanitizer.isFiniteNumber) == "function" then return RemoteSanitizer.isFiniteNumber(v) end
+	local fn: any = if RemoteSanitizer then RemoteSanitizer.isFiniteNumber else nil
+	if type(fn) == "function" then return (fn :: (any) -> boolean)(v) end
 	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
 local function withTxLock(userId: number, txName: string, fn: () -> (boolean, string)): (boolean, string)
-	if RemoteSanitizer and type(RemoteSanitizer.withPlayerTxLock) == "function" then
-		local okLock, a, b = RemoteSanitizer.withPlayerTxLock(userId, txName, fn)
+	local lockFn: any = if RemoteSanitizer then RemoteSanitizer.withPlayerTxLock else nil
+	if type(lockFn) == "function" then
+		local okLock, a, b = (lockFn :: (number, string, () -> (boolean, string)) -> (boolean, any, any))(userId, txName, fn)
 		if not okLock then return false, "Transaction busy" end
 		return a == true, if type(b) == "string" then b else ""
 	end
@@ -220,7 +222,7 @@ end
 
 function BoatBoardingAndCombat.canDamageTarget(attacker: Player?, target: Instance): boolean
 	if not attacker then return true end
-	local targetPlayer = Players:GetPlayerFromCharacter(target)
+	local targetPlayer = if target:IsA("Model") then Players:GetPlayerFromCharacter(target) else nil
 	if not targetPlayer then return true end
 	if targetPlayer == attacker then return false end
 	local allySvc = lazyService("AllyService")
@@ -433,7 +435,8 @@ function BoatBoardingAndCombat.launchTurretProjectile(
 
 				-- 2. Damage humanoid SeaDangerService enemy fleet hulls
 				local sdSvc = lazyService("SeaDangerService")
-				if sdSvc and type(sdSvc.damagePatrolsInRadius) == "function" then sdSvc.damagePatrolsInRadius(impactPos, splashR + 10, hullDmg / pellets, attacker) end
+				local sdDmgFn: any = if sdSvc then sdSvc.damagePatrolsInRadius else nil
+				if type(sdDmgFn) == "function" then (sdDmgFn :: (Vector3, number, number, Player?) -> ())(impactPos, splashR + 10, hullDmg / pellets, attacker) end
 
 				-- 3. Splash damage to hostile humanoids (200ms LagComp for PvP targets)
 				local enemyAISvc = lazyService("EnemyAIServer")
@@ -450,9 +453,11 @@ function BoatBoardingAndCombat.launchTurretProjectile(
 							end
 							hitThisBlast[m] = true
 							damagedModels[m] = os.clock()
-							local enemyInst = if attacker and enemyAISvc and type(enemyAISvc.getEnemyFromModel) == "function" then enemyAISvc.getEnemyFromModel(m) else nil
-							if attacker and enemyInst and type(enemyAISvc.damageEnemy) == "function" then
-								enemyAISvc.damageEnemy(enemyInst, attacker, crewDmg / pellets, "cannon:naval", false, ammo.name)
+							local getEnemyFn: any = if enemyAISvc then enemyAISvc.getEnemyFromModel else nil
+							local enemyInst = if attacker and type(getEnemyFn) == "function" then (getEnemyFn :: (Model) -> any)(m) else nil
+							local dmgEnemyFn: any = if enemyAISvc then enemyAISvc.damageEnemy else nil
+							if attacker and enemyInst and type(dmgEnemyFn) == "function" then
+								(dmgEnemyFn :: (...any) -> ())(enemyInst, attacker, crewDmg / pellets, "cannon:naval", false, ammo.name)
 							else
 								hum:TakeDamage(crewDmg / pellets)
 							end
@@ -590,7 +595,8 @@ function BoatBoardingAndCombat.applyShipMod(boatModel: Model, slot: string, modI
 		boatModel:SetAttribute("ShipMod_" .. slot, modId or "")
 	end
 	if applied then
-		local def = if modId and NavalCargoAndModsConfig and type(NavalCargoAndModsConfig.getShipMod) == "function" then NavalCargoAndModsConfig.getShipMod(modId) else nil
+		local getShipModFn: any = if NavalCargoAndModsConfig then NavalCargoAndModsConfig.getShipMod else nil
+		local def = if modId and type(getShipModFn) == "function" then (getShipModFn :: (string) -> any)(modId) else nil
 		local delta = if def and type(def.statDelta) == "table" then def.statDelta else nil
 
 		if slot == "prow" then

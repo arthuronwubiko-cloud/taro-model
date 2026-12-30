@@ -1172,7 +1172,7 @@ recordCheck("ui_stress", "t06_rank_pills_800x360", smallestRankPillW >= 28 or sm
 if smallestRankPillW < 36 and smallestRankPillW ~= math.huge then
 	recordFinding(
 		"LOW",
-		"roblox/src/client/Tabs/PathwayRankTabUI.luau:78-84",
+		"roblox/src/client/Tabs/PathwayRankTabUI.luau",
 		"Render T06 PathwayRankTabUI at 800x360 with showRank0=true (10 rank pills R9..R0* inside PathwayRankPillStrip)",
 		string.format("Smallest rank pill width = %.1fpx (< 44px touch guideline; readable but tight on compact phones).", smallestRankPillW),
 		"Compact rank pills remain clearly legible (>= 36px) with zero text truncation.",

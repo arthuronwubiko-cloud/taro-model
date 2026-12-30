@@ -51,7 +51,10 @@ local IslandsMod: any = nil
 pcall(function()
 	local shared = ReplicatedStorage:FindFirstChild("Shared") or ReplicatedStorage:WaitForChild("Shared", 2)
 	local islMod = shared and (shared:FindFirstChild("Islands") or shared:WaitForChild("Islands", 2))
-	if islMod then IslandsMod = require(islMod) end
+	if islMod and islMod:IsA("ModuleScript") then
+		local okMod, mod = pcall(require, islMod)
+		if okMod then IslandsMod = mod end
+	end
 end)
 
 local function resolveIslandName(rawId: any): string
@@ -277,8 +280,9 @@ end
 local function dismissBootScreen()
 	if dismissed then return end
 	dismissed = true
-	if orbitConn then
-		pcall(function() orbitConn:Disconnect() end)
+	local conn = orbitConn
+	if conn then
+		pcall(function() conn:Disconnect() end)
 		orbitConn = nil
 	end
 	local cam = Workspace.CurrentCamera
@@ -355,12 +359,12 @@ local PRELOAD_TIMEOUT_SEC = 4.5
 local PRELOAD_BATCH_SIZE = 12
 
 local function runBoundedAssetPreload()
-	local preloadIds: { string } = {}
+	local preloadEntries: { { id: string, isAudio: boolean } } = {}
 	local seen: { [string]: boolean } = {}
-	local function addId(id: any)
+	local function addId(id: any, isAudio: boolean?)
 		if typeof(id) == "string" and id ~= "" and not seen[id] then
 			seen[id] = true
-			table.insert(preloadIds, id)
+			table.insert(preloadEntries, { id = id, isAudio = (isAudio == true) })
 		end
 	end
 
@@ -372,7 +376,7 @@ local function runBoundedAssetPreload()
 			local AudioCatalog = require(audioMod)
 			if AudioCatalog and type(AudioCatalog.getPreloadIds) == "function" then
 				for _, id in ipairs(AudioCatalog.getPreloadIds()) do
-					addId(id)
+					addId(id, true)
 				end
 			end
 		end
@@ -381,7 +385,7 @@ local function runBoundedAssetPreload()
 			local PbrPalette = require(pbrMod)
 			if PbrPalette and type(PbrPalette.getPrebakedPreloadIds) == "function" then
 				for _, id in ipairs(PbrPalette.getPrebakedPreloadIds()) do
-					addId(id)
+					addId(id, false)
 				end
 			end
 		end
@@ -393,27 +397,31 @@ local function runBoundedAssetPreload()
 		local prebaked = g.TarosPrebakedSurfaceAssets
 		if type(prebaked) == "table" then
 			for _, desc in pairs(prebaked) do
-				if type(desc) == "table" and desc.enabled == true then
-					addId(desc.colorMap)
-					addId(desc.normalMap)
-					addId(desc.metalnessMap)
-					addId(desc.roughnessMap)
+				if type(desc) == "table" then
+					local d = desc :: { [string]: any }
+					if d.enabled == true then
+						addId(d.colorMap, false)
+						addId(d.normalMap, false)
+						addId(d.metalnessMap, false)
+						addId(d.roughnessMap, false)
+					end
 				end
 			end
 		end
 	end)
 
-	if #preloadIds == 0 then return end
+	if #preloadEntries == 0 then return end
 
 	local cp: any = nil
 	pcall(function() cp = game:GetService("ContentProvider") end)
 	if not cp or type(cp.PreloadAsync) ~= "function" then return end
 
-	local total = #preloadIds
+	local total = #preloadEntries
 	local completed = 0
 	local done = false
 	local timedOut = false
 	local watchdogThread: thread? = nil
+	local tempAudioPlayers: { Instance } = {}
 
 	local function finishPreload(fromTimeout: boolean)
 		if done then return end
@@ -421,9 +429,14 @@ local function runBoundedAssetPreload()
 		if fromTimeout then
 			timedOut = true
 		elseif watchdogThread then
-			pcall(task.cancel, watchdogThread)
+			local wt = watchdogThread
+			pcall(function() task.cancel(wt) end)
 		end
 		watchdogThread = nil
+		for _, inst in ipairs(tempAudioPlayers) do
+			pcall(function() inst:Destroy() end)
+		end
+		table.clear(tempAudioPlayers)
 		if not dismissed then updateProgress() end
 	end
 
@@ -432,27 +445,44 @@ local function runBoundedAssetPreload()
 		if not done then finishPreload(true) end
 	end)
 
-	-- Chunked per-batch pcall so a single stalled/failing asset batch cannot block or abort boot
+	-- Chunked per-batch pcall so a single stalled/failing asset batch cannot block or abort boot.
+	-- Audio IDs must be wrapped in AudioPlayer instances (never raw strings, which PreloadAsync treats as Images).
 	task.spawn(function()
 		for startIdx = 1, total, PRELOAD_BATCH_SIZE do
 			if done or timedOut or dismissed then break end
-			local batch: { string } = {}
+			local batch: { any } = {}
 			local endIdx = math.min(total, startIdx + PRELOAD_BATCH_SIZE - 1)
 			for i = startIdx, endIdx do
-				table.insert(batch, preloadIds[i])
-			end
-			local ok = pcall(function()
-				cp:PreloadAsync(batch, function(_assetId: string, _status: any)
-					if timedOut or done or dismissed then return end
-					completed += 1
-					if Workspace:GetAttribute("WorldReady") ~= true then
-						local pct = math.clamp(math.floor((completed / total) * 100 + 0.5), 0, 100)
-						progressLabel.Text = string.format("PRELOADING ASSETS... %d%% (%d/%d)", pct, completed, total)
-						barFill.Size = UDim2.fromScale(pct / 100, 1)
+				local entry = preloadEntries[i]
+				if entry.isAudio then
+					local okAp, ap = pcall(function(): Instance
+						local playerInst = Instance.new("AudioPlayer")
+						playerInst.Asset = entry.id
+						return playerInst
+					end)
+					if okAp and ap then
+						table.insert(tempAudioPlayers, ap)
+						table.insert(batch, ap)
 					end
+				else
+					table.insert(batch, entry.id)
+				end
+			end
+			if #batch > 0 then
+				local ok = pcall(function()
+					local cpSvc = game:GetService("ContentProvider")
+					cpSvc:PreloadAsync(batch, function(_assetId: string, _status: any)
+						if timedOut or done or dismissed then return end
+						completed += 1
+						if Workspace:GetAttribute("WorldReady") ~= true then
+							local pct = math.clamp(math.floor((completed / total) * 100 + 0.5), 0, 100)
+							progressLabel.Text = string.format("PRELOADING ASSETS... %d%% (%d/%d)", pct, completed, total)
+							barFill.Size = UDim2.fromScale(pct / 100, 1)
+						end
+					end)
 				end)
-			end)
-			if not ok then completed = math.min(total, completed + #batch) end
+				if not ok then completed = math.min(total, completed + #batch) end
+			end
 		end
 		finishPreload(false)
 	end)

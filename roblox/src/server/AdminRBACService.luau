@@ -107,7 +107,22 @@ local liveOpsFlags: LiveOpsFlags = {
 local auditBuffer: { AuditEntry } = {}
 local auditStore: DataStore? = nil
 local playerDataServiceRef: any = nil
-local debugHooksRef: { [string]: any }? = nil
+type DebugHooks = {
+	questSet: ((Player, string) -> (boolean?, string?))?,
+	questComplete: ((Player) -> ())?,
+	grantPotion: ((Player, string, number) -> (boolean?, string?))?,
+	grantReagents: ((Player, string, number, number) -> (boolean?, string?))?,
+	simulateBossDrop: ((Player, number) -> (boolean?, string?))?,
+	equipShinmei: ((Player, Player) -> (boolean, string))?,
+	equipDevPathway: ((Player, Player) -> (boolean, string))?,
+	setRank: ((Player, Player, number) -> (boolean, string))?,
+	releaseStun: ((Player, Player) -> (boolean, string))?,
+	setDevFlags: ((Player, any) -> (boolean, string))?,
+	setDevCooldownSim: ((Player, boolean) -> (boolean, string))?,
+	getDevStatus: ((Player) -> any)?,
+}
+
+local debugHooksRef: DebugHooks? = nil
 local initialized = false
 
 local function initAuditStore()
@@ -176,9 +191,12 @@ local function resolveGroupRole(player: Player, groupId: number): RoleName
 		local okRoles, roles = pcall(function() return (gs :: any):GetRolesInGroupAsync(player.UserId) end)
 		if okRoles and type(roles) == "table" then
 			for _, entry in ipairs(roles) do
-				if type(entry) == "table" and tonumber(entry.GroupId) == groupId then
-					local r = tonumber(entry.Rank)
-					if r and (groupRank == nil or r > (groupRank :: number)) then groupRank = r end
+				if type(entry) == "table" then
+					local row = entry :: { GroupId: any, Rank: any }
+					if tonumber(row.GroupId) == groupId then
+						local r = tonumber(row.Rank)
+						if r and (groupRank == nil or r > (groupRank :: number)) then groupRank = r end
+					end
 				end
 			end
 		end
@@ -460,7 +478,7 @@ function AdminRBACService.init(pds: any?)
 		local actorRole = AdminRBACService.getRole(player)
 
 		if action == "GetStatus" then
-			local snap: { [string]: any } = AdminRBACService.getLiveOpsFlags()
+			local snap: { [string]: any } = AdminRBACService.getLiveOpsFlags() :: any
 			snap.role = actorRole
 			snap.auditCount = #auditBuffer
 			Remotes.getEvent("LiveOpsSync"):FireClient(player, snap)
@@ -510,7 +528,8 @@ function AdminRBACService.init(pds: any?)
 				notifyAdmin(player, "Target player is not in this server.", false)
 				return
 			end
-			local sess = if playerDataServiceRef and type(playerDataServiceRef.getSession) == "function" then playerDataServiceRef.getSession(target) else nil
+			local getSessionFn: any = if playerDataServiceRef then playerDataServiceRef.getSession else nil
+			local sess = if type(getSessionFn) == "function" then (getSessionFn :: (Player) -> any)(target) else nil
 			if not sess then
 				notifyAdmin(player, "Target session not loaded.", false)
 				return
@@ -734,6 +753,6 @@ function AdminRBACService.executeConchCommand(player: Player, cmd: string, args:
 	return false, "Unknown developer command: " .. cmd
 end
 
-function AdminRBACService.registerDebugHooks(hooks: { [string]: any }) debugHooksRef = hooks end
+function AdminRBACService.registerDebugHooks(hooks: { [string]: any }) debugHooksRef = hooks :: any end
 
 return AdminRBACService

@@ -1,0 +1,133 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAtUtc": "2026-12-30T18:20:00Z",
+  "generatedBy": "@vision-omni-judge",
+  "policy": {
+    "ipCleanRoom": true,
+    "noFabricatedScreenshots": true,
+    "binaryImageCachePolicy": "Public wiki text/art-direction metadata recorded from verified web search; binary image scraping omitted to respect Fandom/wiki terms and avoid unverified image claims.",
+    "headlessProxyScoreCap": 88
+  },
+  "pillars": {
+    "islands": {
+      "tarosCount": 63,
+      "framesPerItem": 3,
+      "totalRenderedFrames": 189,
+      "contactSheets": [
+        "roblox/reports/islands/contact_sheet_sea1.png",
+        "roblox/reports/islands/contact_sheet_sea2.png",
+        "roblox/reports/islands/contact_sheet_sea3.png"
+      ],
+      "references": [
+        {
+          "id": "ref_bf_sea1_vistas",
+          "sourceGame": "Blox Fruits",
+          "category": "First Sea Starter & Landmark Islands (Middle Town, Jungle, Frozen Village, Marine Fortress, Colosseum, Magma Village)",
+          "visualCriteria": [
+            "Clear coastal dock entry silhouette readable from ocean approach",
+            "Distinct biome color-blocking between sandy/rocky/volcanic/glacial landmasses",
+            "Central landmark verticality (clock tower, fortress walls, arena arches) anchoring navigation"
+          ],
+          "imageCached": false,
+          "status": "metadata_only_no_binary_scrape"
+        },
+        {
+          "id": "ref_bf_sea2_vistas",
+          "sourceGame": "Blox Fruits",
+          "category": "Second Sea Multi-District Islands (Kingdom of Rose, Green Zone, Graveyard, Hot and Cold, Ice Castle, Forgotten Island)",
+          "visualCriteria": [
+            "Multi-tiered terrain with clear combat arena vs dressed perimeter separation",
+            "Distinct architectural mood per island (industrial-gothic, glacial fortress, split elemental)"
+          ],
+          "imageCached": false,
+          "status": "metadata_only_no_binary_scrape"
+        },
+        {
+          "id": "ref_bf_sea3_vistas",
+          "sourceGame": "Blox Fruits",
+          "category": "Third Sea Endgame Landmarks (Port Town, Hydra Island, Great Tree, Floating Turtle, Haunted Castle, Castle on the Sea)",
+          "visualCriteria": [
+            "Monumental silhouette readability at 300+ stud approach distance",
+            "Cohesive harbor docking hubs and clear safe-zone/quest-board focal points"
+          ],
+          "imageCached": false,
+          "status": "metadata_only_no_binary_scrape"
+        }
+      ]
+    },
+    "fruits": {
+      "tarosCount": 114,
+      "framesPerItem": 3,
+      "totalRenderedFrames": 342,
+      "atlasPath": "roblox/assets/ui/atlas_herbs.png",
+      "contactSheets": [
+        "roblox/reports/fruits/contact_sheet_common_uncommon.png",
+        "roblox/reports/fruits/contact_sheet_rare.png",
+        "roblox/reports/fruits/contact_sheet_legendary.png",
+        "roblox/reports/fruits/contact_sheet_mythical.png"
+      ],
+      "references": [
+        {
+          "id": "ref_bf_physical_fruits_tiers",
+          "sourceGame": "Blox Fruits",
+          "category": "5-Tier Physical 3D Fruit Models (Common, Uncommon, Rare, Legendary, Mythical)",
+          "visualCriteria": [
+            "Instant rarity-tier color legibility at inventory thumbnail (32x32) and pedestal (256x256+) scale",
+            "Distinct macro-silhouette classes without relying on copyrighted anime swirl motifs (Taros IP clean-room rule: 0 swirls, 0 Neon)",
+            "Grounded pedestal/calyx/stem framing with clear rear and hero close-up readability"
+          ],
+          "imageCached": false,
+          "status": "metadata_only_no_binary_scrape"
+        }
+      ]
+    },
+    "effects": {
+      "tarosCount": 32,
+      "framesPerItem": 3,
+      "totalRenderedFrames": 96,
+      "contactSheets": [
+        "roblox/reports/effects/contact_sheet_vfx_01_16.png",
+        "roblox/reports/effects/contact_sheet_vfx_17_32.png"
+      ],
+      "references": [
+        {
+          "id": "ref_bf_kl_combat_vfx",
+          "sourceGame": "Blox Fruits / King Legacy",
+          "category": "Combat Slashes, Elemental AoE Explosions, Shockwave Rings & Telegraph Clarity",
+          "visualCriteria": [
+            "PvP readability: sharp silhouette contrast against dark combat arena without blinding whiteout (Taros rule: LightEmission=0, sRGB<=217)",
+            "Explicit ground-contact hitbox boundary cues readable from both action and top-down angles",
+            "Clear elemental family color separation across kinetic, earth, thermal, tempest, frost, void, maritime, and brass suites"
+          ],
+          "imageCached": false,
+          "status": "metadata_only_no_binary_scrape"
+        }
+      ]
+    },
+    "transformations": {
+      "tarosCount": 21,
+      "framesPerItem": 3,
+      "totalRenderedFrames": 63,
+      "contactSheets": [
+        "roblox/reports/transformations/contact_sheet_colossal.png",
+        "roblox/reports/transformations/contact_sheet_serpentine.png",
+        "roblox/reports/transformations/contact_sheet_digitigrade.png",
+        "roblox/reports/transformations/contact_sheet_raptor.png"
+      ],
+      "references": [
+        {
+          "id": "ref_bf_beast_morphs",
+          "sourceGame": "Blox Fruits",
+          "category": "Beast / Zoan Transformations (Dragon, Kitsune, Leopard, Mammoth, Phoenix)",
+          "visualCriteria": [
+            "Unmistakable rig-family macro silhouette (Colossal quadruped, Serpentine coil, Digitigrade hunter, Winged Raptor)",
+            "Dramatic scale contrast relative to a 5.5-stud R15 humanoid reference mannequin",
+            "Clear dorsal/crest read for mountability and head-hurtbox visual identification"
+          ],
+          "imageCached": false,
+          "status": "metadata_only_no_binary_scrape"
+        }
+      ]
+    }
+  }
+}

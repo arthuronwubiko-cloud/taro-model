@@ -38,7 +38,8 @@ do
 end
 
 local function assertBinaryBuf(buf: any, maxBytes: number): boolean
-	if RemoteSanitizer and type(RemoteSanitizer.assertBinaryBuffer) == "function" then return RemoteSanitizer.assertBinaryBuffer(buf, maxBytes) end
+	local rsFn: any = if RemoteSanitizer then RemoteSanitizer.assertBinaryBuffer else nil
+	if type(rsFn) == "function" then return (rsFn :: (any, number) -> boolean)(buf, maxBytes) end
 	if typeof(buf) ~= "buffer" then return false end
 	local ok, n = pcall(buffer.len, buf)
 	return ok and type(n) == "number" and n > 0 and n <= maxBytes

@@ -528,8 +528,8 @@ local APEX_MASTERY = Types.MASTERY_UNLOCKS.Apex
 
 local function buildSkillSpecs(row: Row): { [string]: Types.SkillSpec }
 	local prof = Mythical.ARCHETYPE_PROFILES[row.id]
-	local cdMult = Types.RARITY_CD_MULT[row.rarity] or 1.0
-	local enMult = Types.RARITY_ENERGY_MULT[row.rarity] or 1.0
+	local cdMult = (Types.RARITY_CD_MULT :: { [string]: number })[row.rarity] or 1.0
+	local enMult = (Types.RARITY_ENERGY_MULT :: { [string]: number })[row.rarity] or 1.0
 	local specs: { [string]: Types.SkillSpec } = {}
 	for i, k in ipairs(SKILL_KEYS) do
 		local behavior = (if prof then prof.behaviors[i] else "Projectile") :: Types.SkillBehaviorType
@@ -584,7 +584,7 @@ for _, row in ipairs(ALL_ROWS) do
 		flightSpeed = row.spd,
 		domainRange = row.dom,
 		secondSeaPreviewOnly = row.preview == true,
-		masteryTier = "Apex",
+		masteryTier = "Apex" :: "Apex",
 		moves = Types.makeMoves(row.name, row.moves[1], row.moves[2], row.moves[3], row.moves[4], row.moves[5], row.moves[6], row.moves[7], tarotCost),
 		skillSpecs = buildSkillSpecs(row),
 	})

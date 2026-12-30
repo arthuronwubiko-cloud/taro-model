@@ -5,3 +5,7 @@ __pycache__/
 *.pyc
 *.rbxl
 *.rbxlx
+.env
+.env.*
+tests/visual_bench/renders/
+reports/

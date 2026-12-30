@@ -58,6 +58,33 @@ local function styleSetFill(inst: Instance?, color: Color3?)
 	if TarosStyleSheet and type(TarosStyleSheet.setSemanticFill) == "function" then pcall(TarosStyleSheet.setSemanticFill, inst, color) end
 end
 
+local FALLBACK_TOKENS = {
+	selected = Color3.fromRGB(58, 48, 22),
+	idle = Color3.fromRGB(18, 20, 30),
+	active = Color3.fromRGB(40, 128, 68),
+	activeSoft = Color3.fromRGB(40, 96, 54),
+	idleGreen = Color3.fromRGB(28, 48, 34),
+	shiftIdle = Color3.fromRGB(36, 48, 42),
+	shiftInk = Color3.fromRGB(108, 214, 146),
+	queuedBg = Color3.fromRGB(16, 44, 58),
+	queuedInk = Color3.fromRGB(64, 198, 216),
+	unqueuedBg = Color3.fromRGB(22, 26, 38),
+	bodyInk = Color3.fromRGB(214, 214, 216),
+	goldInk = Color3.fromRGB(214, 186, 92),
+	aura = Color3.fromRGB(118, 42, 186),
+	instinct = Color3.fromRGB(32, 132, 186),
+	pillIdle = Color3.fromRGB(26, 28, 40),
+	broken = Color3.fromRGB(98, 30, 36),
+	pipBroken = Color3.fromRGB(196, 58, 62),
+	pipDanger = Color3.fromRGB(208, 68, 68),
+	pipReady = Color3.fromRGB(82, 204, 216),
+	pipEmpty = Color3.fromRGB(48, 56, 72),
+	sprintOn = Color3.fromRGB(68, 208, 112),
+	sprintOff = Color3.fromRGB(58, 128, 86),
+	blockOn = Color3.fromRGB(132, 156, 212),
+	blockOff = Color3.fromRGB(82, 92, 118),
+}
+
 local HotbarAndBarsUI = {}
 
 -- Cached UI references
@@ -237,9 +264,9 @@ function HotbarAndBarsUI.showToast(ctx: any, text: string, color: Color3?)
 	local myToken = toastToken
 	toastLabel.Text = text
 	if TarosStyleSheet then
-		styleSetInk(toastLabel, if color then ctx.clampMatteInk(color) else Color3.fromRGB(214, 186, 92))
+		styleSetInk(toastLabel, if color then ctx.clampMatteInk(color) else FALLBACK_TOKENS.goldInk)
 	else
-		toastLabel.TextColor3 = if color then ctx.clampMatteInk(color) else Color3.fromRGB(214, 186, 92)
+		toastLabel.TextColor3 = if color then ctx.clampMatteInk(color) else FALLBACK_TOKENS.goldInk
 	end
 	toastLabel.Visible = true
 	task.delay(3.5, function()
@@ -273,7 +300,7 @@ function HotbarAndBarsUI.toggleCrosshair()
 		if TarosStyleSheet then
 			styleSetClass(aimBtn, if crosshairEnabled then "TarosStateActiveSoft" else "TarosStateIdleGreen", AIM_CLASSES)
 		else
-			aimBtn.BackgroundColor3 = if crosshairEnabled then Color3.fromRGB(40, 96, 54) else Color3.fromRGB(28, 48, 34)
+			aimBtn.BackgroundColor3 = if crosshairEnabled then FALLBACK_TOKENS.activeSoft else FALLBACK_TOKENS.idleGreen
 		end
 		aimBtn.Text = if crosshairEnabled then "AIM: ON" else "AIM"
 	end
@@ -281,7 +308,7 @@ function HotbarAndBarsUI.toggleCrosshair()
 		if TarosStyleSheet then
 			styleSetClass(mobileShiftLockBtn, if crosshairEnabled then "TarosStateActive" else "TarosStateIdleGreen", SHIFT_LOCK_CLASSES)
 		else
-			mobileShiftLockBtn.BackgroundColor3 = if crosshairEnabled then Color3.fromRGB(40, 128, 68) else Color3.fromRGB(36, 48, 42)
+			mobileShiftLockBtn.BackgroundColor3 = if crosshairEnabled then FALLBACK_TOKENS.active else FALLBACK_TOKENS.shiftIdle
 		end
 		mobileShiftLockBtn.Text = if crosshairEnabled then "LOCK\nON" else "LOCK\nAIM"
 		local st = mobileShiftLockBtn:FindFirstChildOfClass("UIStroke")
@@ -296,7 +323,7 @@ function HotbarAndBarsUI.syncQuestCardVisibility(ctx: any)
 	if not questCard then return end
 	local devVis = ctx.isAuthDev() and devArsenalBtn ~= nil and devArsenalBtn.Visible
 	if questRepeatBtn then
-		questRepeatBtn.Visible = ctx.isRepeatQuestAvailable() and not hasActiveQuest and not helmSeated and (not compact or not drawerOpen)
+		questRepeatBtn.Visible = (ctx.isRepeatQuestAvailable() == true) and not hasActiveQuest and not helmSeated and (not compact or not drawerOpen)
 		questRepeatBtn.Position = if compact then UDim2.fromOffset(if devVis then 50 else 0, 48) else UDim2.fromOffset(0, if drawerOpen then 424 else 122)
 		questRepeatBtn.Size = if compact then UDim2.fromOffset(if devVis then 120 else 170, 44) else UDim2.fromOffset(220, 44)
 	end
@@ -319,8 +346,8 @@ function HotbarAndBarsUI.refreshSkillStunVisuals()
 			if TarosStyleSheet then
 				styleSetClass(btn, if queued then "TarosStateQueued" else "TarosStateUnqueued", QUEUED_CLASSES)
 			else
-				btn.TextColor3 = if queued then Color3.fromRGB(64, 198, 216) else Color3.fromRGB(214, 214, 216)
-				btn.BackgroundColor3 = if queued then Color3.fromRGB(16, 44, 58) else Color3.fromRGB(22, 26, 38)
+				btn.TextColor3 = if queued then FALLBACK_TOKENS.queuedInk else FALLBACK_TOKENS.bodyInk
+				btn.BackgroundColor3 = if queued then FALLBACK_TOKENS.queuedBg else FALLBACK_TOKENS.unqueuedBg
 			end
 			if st then
 				st.Color = if queued then Color3.fromRGB(64, 198, 216) else Color3.fromRGB(98, 112, 148)
@@ -374,14 +401,16 @@ function HotbarAndBarsUI.rebuildContextualSkills(ctx: any, slot: number, profile
 	elseif slot == 2 and profile.activeHerbId then
 		local hDef = SpiritHerbRegistry.get(profile.activeHerbId)
 		local m: any = if DevArsenalConfig.isDeveloperFruit(profile.activeHerbId) then DevArsenalConfig.SHINMEI_FRUIT_DEF.moves elseif hDef then hDef.moves else nil
-		if m then skills = {
-			{ key = "Z", label = m.z },
-			{ key = "X", label = m.x },
-			{ key = "C", label = m.c },
-			{ key = "V", label = m.v },
-			{ key = "F", label = m.f },
-			{ key = "G", label = m.g },
-		} end
+		if m then
+			skills = {
+				{ key = "Z", label = tostring(m.z) },
+				{ key = "X", label = tostring(m.x) },
+				{ key = "C", label = tostring(m.c) },
+				{ key = "V", label = tostring(m.v) },
+				{ key = "F", label = tostring(m.f) },
+				{ key = "G", label = tostring(m.g) },
+			}
+		end
 	elseif slot == 3 then
 		if profile.equippedWeapon == HarborGrappleConfig.id and profile.ownedGrapple then
 			skills = {
@@ -394,7 +423,7 @@ function HotbarAndBarsUI.rebuildContextualSkills(ctx: any, slot: number, profile
 		end
 	elseif slot == 4 and profile.activePathwayId then
 		if DevArsenalConfig.isDeveloperPathway(profile.activePathwayId) then
-			local m = DevArsenalConfig.GRAY_FOG_PATHWAY_DEF.moves
+			local m = DevArsenalConfig.SKY_CROWN_PATHWAY_DEF.moves
 			skills = {
 				{ key = "Z", label = m.Z },
 				{ key = "X", label = m.X },
@@ -493,39 +522,49 @@ function HotbarAndBarsUI.rebuildContextualSkills(ctx: any, slot: number, profile
 			end
 			if chargeFill.Parent then chargeFill.Size = UDim2.fromScale(0, 1) end
 		end
+		local skKey: string = sk.key
+		local isGrappleKey: boolean = isGrappleSlot and (skKey == "Z" or skKey == "X")
 		btn.InputBegan:Connect(function(input: InputObject)
-			if (input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch) or holding then return end
-			if not CooldownHUDController.canAttemptUse(skillUid, if os.clock() < localStunUntil then localStunUntil else nil) then return end
+			local uType = input.UserInputType
+			if (uType ~= Enum.UserInputType.MouseButton1 and uType ~= Enum.UserInputType.Touch) or holding then return end
+			local stunArg: number? = if os.clock() < localStunUntil then localStunUntil else nil
+			if not CooldownHUDController.canAttemptUse(skillUid, stunArg) then return end
 			holding = true
 			activeInput = input
 			holdStart = os.clock()
-			if not (isGrappleSlot and (sk.key == "Z" or sk.key == "X")) then Remotes.getEvent("CombatAction"):FireServer({ action = "SkillBegin", key = sk.key }) end
+			if not isGrappleKey then
+				local combatEv = Remotes.getEvent("CombatAction")
+				combatEv:FireServer({ action = "SkillBegin", key = skKey })
+			end
 			chargeFill.Size = UDim2.fromScale(0, 1)
 			local tw = TweenService:Create(chargeFill, TweenInfo.new(1.2, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(1, 1) })
 			chargeTween = tw
 			tw:Play()
 		end)
 		btn.InputEnded:Connect(function(input: InputObject)
-			if holding and (input == activeInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
-				local elapsed = math.clamp(os.clock() - holdStart, 0, 1.2)
-				cancelCharge()
-				if isGrappleSlot and (sk.key == "Z" or sk.key == "X") then
-					local gc = getSiblingController("GrappleController")
-					if gc and type(gc.triggerMobile) == "function" then
-						gc.triggerMobile(sk.key)
-						return
-					end
+			local uType = input.UserInputType
+			local matchesEnd = (input == activeInput) or (uType == Enum.UserInputType.MouseButton1) or (uType == Enum.UserInputType.Touch)
+			if not (holding and matchesEnd) then return end
+			local elapsed = math.clamp(os.clock() - holdStart, 0, 1.2)
+			cancelCharge()
+			if isGrappleKey then
+				local gc = getSiblingController("GrappleController")
+				if gc ~= nil and type(gc.triggerMobile) == "function" then
+					local triggerFn = gc.triggerMobile :: (string) -> ()
+					triggerFn(skKey)
+					return
 				end
-				if os.clock() < localStunUntil then
-					bufferedCounterKey = sk.key
-					HotbarAndBarsUI.refreshSkillStunVisuals()
-				end
-				Remotes.getEvent("CombatAction"):FireServer({ action = "Skill", key = sk.key, chargeDuration = elapsed })
 			end
+			if os.clock() < localStunUntil then
+				bufferedCounterKey = skKey
+				HotbarAndBarsUI.refreshSkillStunVisuals()
+			end
+			local combatEv = Remotes.getEvent("CombatAction")
+			combatEv:FireServer({ action = "Skill", key = skKey, chargeDuration = elapsed })
 		end)
 		btn.Destroying:Connect(cancelCharge)
-		skillButtonsByKey[sk.key] = btn
-		skillBaseTextByKey[sk.key] = displayText
+		skillButtonsByKey[skKey] = btn
+		skillBaseTextByKey[skKey] = displayText
 	end
 	HotbarAndBarsUI.refreshSkillStunVisuals()
 end
@@ -694,7 +733,7 @@ function HotbarAndBarsUI.updateState(ctx: any, state: any)
 			if TarosStyleSheet then
 				styleSetClass(b, if i == slot then "TarosStateSelected" else "TarosStateIdle", HOTBAR_CLASSES)
 			else
-				b.BackgroundColor3 = if i == slot then Color3.fromRGB(58, 48, 22) else Color3.fromRGB(18, 20, 30)
+				b.BackgroundColor3 = if i == slot then FALLBACK_TOKENS.selected else FALLBACK_TOKENS.idle
 			end
 			local st = b:FindFirstChildOfClass("UIStroke")
 			if st then
@@ -770,7 +809,7 @@ function HotbarAndBarsUI.updateState(ctx: any, state: any)
 	if TarosStyleSheet then
 		styleSetClass(busoPill, if state.auraActive then "TarosStateAura" else "TarosStatePillIdle", AURA_CLASSES)
 	else
-		busoPill.BackgroundColor3 = if state.auraActive then Color3.fromRGB(118, 42, 186) else Color3.fromRGB(26, 28, 40)
+		busoPill.BackgroundColor3 = if state.auraActive then FALLBACK_TOKENS.aura else FALLBACK_TOKENS.pillIdle
 	end
 
 	local maxDodges = math.clamp(math.floor(tonumber(state.maxForesightDodges or state.maxInstinctDodges) or 4), 1, 8)
@@ -783,7 +822,7 @@ function HotbarAndBarsUI.updateState(ctx: any, state: any)
 	if TarosStyleSheet then
 		styleSetClass(instinctPill, if isBroken then "TarosStateBroken" elseif state.foresightActive or state.instinctActive then "TarosStateInstinct" else "TarosStatePillIdle", INSTINCT_CLASSES)
 	else
-		instinctPill.BackgroundColor3 = if isBroken then Color3.fromRGB(98, 30, 36) elseif state.foresightActive or state.instinctActive then Color3.fromRGB(32, 132, 186) else Color3.fromRGB(26, 28, 40)
+		instinctPill.BackgroundColor3 = if isBroken then FALLBACK_TOKENS.broken elseif state.foresightActive or state.instinctActive then FALLBACK_TOKENS.instinct else FALLBACK_TOKENS.pillIdle
 	end
 	if iStroke then iStroke.Color = if isBroken then Color3.fromRGB(214, 72, 76) else Color3.fromRGB(82, 194, 216) end
 	if uiExtras.foresightBreakCrack then uiExtras.foresightBreakCrack.Visible = isBroken end
@@ -792,7 +831,7 @@ function HotbarAndBarsUI.updateState(ctx: any, state: any)
 		if TarosStyleSheet then
 			styleSetClass(pip, if isBroken then "TarosPipBroken" elseif idx <= curDodges then "TarosPipReady" else "TarosPipEmpty", PIP_CLASSES)
 		else
-			pip.BackgroundColor3 = if isBroken then Color3.fromRGB(196, 58, 62) elseif idx <= curDodges then Color3.fromRGB(82, 204, 216) else Color3.fromRGB(48, 56, 72)
+			pip.BackgroundColor3 = if isBroken then FALLBACK_TOKENS.pipBroken elseif idx <= curDodges then FALLBACK_TOKENS.pipReady else FALLBACK_TOKENS.pipEmpty
 		end
 	end
 	if uiExtras.foresightRegenFill then
@@ -800,7 +839,7 @@ function HotbarAndBarsUI.updateState(ctx: any, state: any)
 		if TarosStyleSheet then
 			styleSetClass(uiExtras.foresightRegenFill, if isBroken then "TarosPipBroken" else "TarosPipReady", PIP_CLASSES)
 		else
-			uiExtras.foresightRegenFill.BackgroundColor3 = if isBroken then Color3.fromRGB(208, 68, 72) else Color3.fromRGB(82, 204, 216)
+			uiExtras.foresightRegenFill.BackgroundColor3 = if isBroken then FALLBACK_TOKENS.pipDanger else FALLBACK_TOKENS.pipReady
 		end
 		uiExtras.foresightRegenFill.Size = UDim2.fromScale(if isBroken then math.clamp(breakRem / 3.5, 0, 1) else regenFrac, 1)
 	end
@@ -923,7 +962,7 @@ function HotbarAndBarsUI.build(ctx: any, screenGui: ScreenGui)
 				hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, 54, hrp.AssemblyLinearVelocity.Z)
 				hum:ChangeState(Enum.HumanoidStateType.Jumping)
 				local vfx = getSiblingController("VfxController")
-				if vfx and type(vfx.playFoley) == "function" then vfx.playFoley("AirStepPop") end
+				if vfx and type(vfx.playFoley) == "function" then (vfx.playFoley :: (string) -> ())("AirStepPop") end
 				spawnMobileAirStepRing(hrp.Position)
 			end
 		else
@@ -971,19 +1010,19 @@ function HotbarAndBarsUI.build(ctx: any, screenGui: ScreenGui)
 			if TarosStyleSheet then
 				styleSetClass(mobileSprintBtn, if mobileSprintOn then "TarosStateSprintOn" else "TarosStateSprintOff", SPRINT_CLASSES)
 			else
-				mobileSprintBtn.BackgroundColor3 = if mobileSprintOn then Color3.fromRGB(68, 208, 112) else Color3.fromRGB(58, 128, 86)
+				mobileSprintBtn.BackgroundColor3 = if mobileSprintOn then FALLBACK_TOKENS.sprintOn else FALLBACK_TOKENS.sprintOff
 			end
 		end
 		Remotes.getEvent("CombatAction"):FireServer({ action = if mobileSprintOn then "SprintStart" else "SprintStop" })
 	end)
-	mobileShiftLockBtn = mkCircle("MobileShiftLockBtn", "LOCK\nAIM", 50, 2, Color3.fromRGB(36, 48, 42))
+	mobileShiftLockBtn = mkCircle("MobileShiftLockBtn", "LOCK\nAIM", 50, 2, FALLBACK_TOKENS.shiftIdle)
 	if TarosStyleSheet then
-		styleSetInk(mobileShiftLockBtn, Color3.fromRGB(108, 214, 146))
+		styleSetInk(mobileShiftLockBtn, FALLBACK_TOKENS.shiftInk)
 	else
-		mobileShiftLockBtn.TextColor3 = Color3.fromRGB(108, 214, 146)
+		mobileShiftLockBtn.TextColor3 = FALLBACK_TOKENS.shiftInk
 	end
 	mobileShiftLockBtn.MouseButton1Click:Connect(HotbarAndBarsUI.toggleCrosshair)
-	mobileBlockBtn = mkCircle("MobileBlockBtn", "BLOCK\n[B]", 2, 2, Color3.fromRGB(82, 92, 118))
+	mobileBlockBtn = mkCircle("MobileBlockBtn", "BLOCK\n[B]", 2, 2, FALLBACK_TOKENS.blockOff)
 	mobileBlockBtn.InputBegan:Connect(function(input: InputObject)
 		if (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1) and not mobileBlockHeld then
 			mobileBlockHeld = true
@@ -991,7 +1030,7 @@ function HotbarAndBarsUI.build(ctx: any, screenGui: ScreenGui)
 				if TarosStyleSheet then
 					styleSetClass(mobileBlockBtn, "TarosStateBlockOn", BLOCK_CLASSES)
 				else
-					mobileBlockBtn.BackgroundColor3 = Color3.fromRGB(132, 156, 212)
+					mobileBlockBtn.BackgroundColor3 = FALLBACK_TOKENS.blockOn
 				end
 				mobileBlockBtn.Text = "HOLD\nBLOCK"
 			end
@@ -1005,7 +1044,7 @@ function HotbarAndBarsUI.build(ctx: any, screenGui: ScreenGui)
 				if TarosStyleSheet then
 					styleSetClass(mobileBlockBtn, "TarosStateBlockOff", BLOCK_CLASSES)
 				else
-					mobileBlockBtn.BackgroundColor3 = Color3.fromRGB(82, 92, 118)
+					mobileBlockBtn.BackgroundColor3 = FALLBACK_TOKENS.blockOff
 				end
 				mobileBlockBtn.Text = "BLOCK\n[B]"
 			end

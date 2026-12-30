@@ -46,8 +46,8 @@ local cursor = 1
 local stepConn: RBXScriptConnection? = nil
 
 -- Pre-allocated BulkMoveTo batch queues (Pyseph/ObjectCache pattern)
-local bulkParts: { BasePart } = table.create(POOL_CAPACITY)
-local bulkCFrames: { CFrame } = table.create(POOL_CAPACITY)
+local bulkParts: { BasePart } = table.create(POOL_CAPACITY) :: { BasePart }
+local bulkCFrames: { CFrame } = table.create(POOL_CAPACITY) :: { CFrame }
 local bulkCount = 0
 
 local function clampMatteColor(c: Color3?): Color3
@@ -109,9 +109,10 @@ end
 local function ensureFolder(): Folder?
 	local cam = Workspace.CurrentCamera
 	local targetParent: Instance = cam or Workspace
-	if craterFolder and craterFolder.Parent then
-		if cam and craterFolder.Parent ~= cam then pcall(function() craterFolder.Parent = cam end) end
-		return craterFolder
+	local cf = craterFolder
+	if cf and cf.Parent then
+		if cam and cf.Parent ~= cam then pcall(function() cf.Parent = cam end) end
+		return cf
 	end
 	local ok, folder = pcall(function()
 		local f = Instance.new("Folder")
@@ -368,14 +369,16 @@ function ViewportCraterStencil.clearAll()
 end
 
 function ViewportCraterStencil.destroy()
-	if stepConn then
-		pcall(function() stepConn:Disconnect() end)
+	local sc = stepConn
+	if sc then
+		pcall(function() sc:Disconnect() end)
 		stepConn = nil
 	end
 	ViewportCraterStencil.clearAll()
-	if craterFolder then
+	local cf = craterFolder
+	if cf then
 		pcall(function()
-			if craterFolder.Parent then craterFolder:Destroy() end
+			if cf.Parent then cf:Destroy() end
 		end)
 		craterFolder = nil
 	end

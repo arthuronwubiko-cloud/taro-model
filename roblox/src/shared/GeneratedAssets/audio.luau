@@ -158,6 +158,20 @@ AudioAssets.CUES = {
 	["waypoint_chime"] = { sheet = "sheet_08_ui_world", startSec = 1.52, endSec = 1.96, durationSec = 0.44 },
 } :: { [string]: AudioCueRegion }
 
+do
+	local parentInst = script and script.Parent
+	local asphaltMod = if parentInst then parentInst:FindFirstChild("asphalt_audio") else nil
+	if asphaltMod and asphaltMod:IsA("ModuleScript") then
+		local ok, published = pcall(require, asphaltMod)
+		if ok and type(published) == "table" then
+			for _, entry in pairs(AudioAssets.SHEETS) do
+				local id = (published :: { [string]: any })[entry.file]
+				if type(id) == "string" and id ~= "" then entry.assetId = id end
+			end
+		end
+	end
+end
+
 function AudioAssets.resolveSheetContent(sheetName: string): string
 	local entry = AudioAssets.SHEETS[sheetName]
 	if not entry then return "" end

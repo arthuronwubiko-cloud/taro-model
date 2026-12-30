@@ -615,7 +615,7 @@ function NpcRigBuilder.setBossPhase2Visuals(model: Model, active: boolean)
 		local trail = torso:FindFirstChild("BossAuraTrail")
 		if trail and trail:IsA("Trail") then
 			trail.Lifetime = if active then 0.78 else 0.45
-			trail.LightEmission = if active then 0.25 else 0.20
+			trail.LightEmission = 0
 			trail.Brightness = 1.0
 			trail.Color = if active then ColorSequence.new(phase2Accent, PHASE2_EYE_COLOR) else ColorSequence.new(baseAccent, baseEye)
 			trail.Transparency = if active
@@ -765,7 +765,7 @@ function NpcRigBuilder.buildRig(cfg: NpcSkinConfig): Model
 		trail.Attachment0 = attTop
 		trail.Attachment1 = attBot
 		trail.Lifetime = 0.45
-		trail.LightEmission = 0.22
+		trail.LightEmission = 0
 		trail.Brightness = 1.0
 		trail.Color = ColorSequence.new(accentColor, eyeColor)
 		trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1.0) })
@@ -875,6 +875,29 @@ function NpcRigBuilder.buildRig(cfg: NpcSkinConfig): Model
 	model.PrimaryPart = root
 	CollectionService:AddTag(model, "AnimatedNpcRig")
 	return model
+end
+
+-- Safe Dialogue "Talk" ProximityPrompt hook helper (zero circular requires)
+function NpcRigBuilder.attachDialoguePrompt(npcModel: Model, dialogueId: string, displayName: string?, onTriggered: ((player: Player, npcModel: Model, dialogueId: string) -> ())?): ProximityPrompt?
+	local anchor = (npcModel:FindFirstChild("HumanoidRootPart") or npcModel:FindFirstChild("Torso") or npcModel.PrimaryPart) :: BasePart?
+	if not anchor then return nil end
+
+	local existing = anchor:FindFirstChild("DialogueTalkPrompt")
+	if existing and existing:IsA("ProximityPrompt") then existing:Destroy() end
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "DialogueTalkPrompt"
+	prompt.ActionText = "Talk"
+	prompt.ObjectText = displayName or npcModel.Name
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("DialogueId", dialogueId)
+	prompt.Parent = anchor
+
+	npcModel:SetAttribute("DialogueId", dialogueId)
+	if onTriggered then prompt.Triggered:Connect(function(player: Player) onTriggered(player, npcModel, dialogueId) end) end
+	return prompt
 end
 
 return NpcRigBuilder

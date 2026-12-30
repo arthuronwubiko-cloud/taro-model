@@ -87,6 +87,7 @@ CrowdCombatDirector.THREAT_ARC_LEAD_SEC = THREAT_ARC_LEAD_SEC
 
 local initialized = false
 local maxTokens = MAX_TOKENS_PER_DEFENDER
+local currentSeaId = 1
 local globalStaggerSec = GLOBAL_TELEGRAPH_STAGGER_SEC
 local antiStarvationIntervalSec = ANTI_STARVATION_INTERVAL_SEC
 local frustumDotMin = FRUSTUM_DOT_MIN
@@ -299,7 +300,7 @@ end
 
 function CrowdCombatDirector.notifyWindup(mobId: any, target: any, attackerPos: Vector3, telegraphCue: "Parryable" | "Unblockable", leadSec: number?, isHeavy: boolean?): boolean
 	if not target then return false end
-	local char = if typeof(target) == "Instance" and target:IsA("Player") then target.Character else nil
+	local char = if typeof(target) == "Instance" and (target :: Instance):IsA("Player") then (target :: Player).Character else nil
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then return false end
 	local offScreen = CrowdCombatDirector.evaluateWindupFrustum({
@@ -330,6 +331,24 @@ function CrowdCombatDirector.getTokenCount(targetId: any): number return usedByT
 
 function CrowdCombatDirector.getMaxTokens(): number return maxTokens end
 
+-- Sea-scaled cap hook: defaults to 2 per defender across all Seas unless explicitly overridden.
+function CrowdCombatDirector.getMaxTokensForSea(seaId: number): number
+	local clampedSea = math.clamp(math.floor(seaId), 1, 3)
+	if clampedSea >= 3 then return MAX_TOKENS_PER_DEFENDER end
+	if clampedSea == 2 then return MAX_TOKENS_PER_DEFENDER end
+	return MAX_TOKENS_PER_DEFENDER
+end
+
+function CrowdCombatDirector.setSeaCap(seaId: number, overrideCap: number?): number
+	currentSeaId = math.clamp(math.floor(seaId), 1, 3)
+	if type(overrideCap) == "number" and overrideCap >= 1 then
+		maxTokens = math.clamp(math.floor(overrideCap), 1, 6)
+	else
+		maxTokens = CrowdCombatDirector.getMaxTokensForSea(currentSeaId)
+	end
+	return maxTokens
+end
+
 function CrowdCombatDirector.getActiveTokens(): { [any]: TokenGrant }
 	local out: { [any]: TokenGrant } = {}
 	for k, v in pairs(activeByMob) do
@@ -341,6 +360,7 @@ end
 function CrowdCombatDirector.getDiagnostics(): {
 	initialized: boolean,
 	maxTokens: number,
+	seaId: number,
 	globalStaggerSec: number,
 	antiStarvationIntervalSec: number,
 	frustumDotMin: number,
@@ -358,6 +378,7 @@ function CrowdCombatDirector.getDiagnostics(): {
 	return {
 		initialized = initialized,
 		maxTokens = maxTokens,
+		seaId = currentSeaId,
 		globalStaggerSec = globalStaggerSec,
 		antiStarvationIntervalSec = antiStarvationIntervalSec,
 		frustumDotMin = frustumDotMin,

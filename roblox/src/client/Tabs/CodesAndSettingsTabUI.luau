@@ -71,16 +71,19 @@ function CodesAndSettingsTabUI.renderCodes(ctx: any)
 		if enterPressed then submitCode() end
 	end)
 
-	ctx.addHeader(sc, "STARTER PROMO CODES (TAP TO FILL):", Color3.fromRGB(214, 186, 98), 22)
+	ctx.addHeader(sc, "STARTER PROMO CODES (TIER 1: LV 1 · TIER 2: LV 55 · TIER 3: LV 350):", Color3.fromRGB(214, 186, 98), 22)
 
-	local starterCodes = {
-		"FIRSTSEA2026",
-		"RELICHUNTER",
-		"TAROTS500",
-		"VERITSBOOST",
-		"STATRESET",
-		"LINEAGEREROLL",
-		"AURA2X",
+	local playerLevel = math.floor(tonumber(p and p.level) or 1)
+	local starterCodes: { { code: string, tier: number, minLevel: number } } = {
+		{ code = "FIRSTSEA", tier = 1, minLevel = 1 },
+		{ code = "HARBORTONIC", tier = 1, minLevel = 1 },
+		{ code = "STATRESET", tier = 1, minLevel = 1 },
+		{ code = "RELICHUNTER", tier = 2, minLevel = 55 },
+		{ code = "FIRSTSEA2026", tier = 3, minLevel = 350 },
+		{ code = "VERITSBOOST", tier = 3, minLevel = 350 },
+		{ code = "LINEAGEREROLL", tier = 3, minLevel = 350 },
+		{ code = "TAROTS500", tier = 3, minLevel = 350 },
+		{ code = "AURA2X", tier = 3, minLevel = 350 },
 	}
 	local pillGridFrame = Instance.new("Frame")
 	local pRows = math.ceil(#starterCodes / 2)
@@ -96,23 +99,31 @@ function CodesAndSettingsTabUI.renderCodes(ctx: any)
 	pGrid.SortOrder = Enum.SortOrder.LayoutOrder
 	pGrid.Parent = pillGridFrame
 
-	for idx, codeStr in ipairs(starterCodes) do
+	for idx, entry in ipairs(starterCodes) do
+		local codeStr = entry.code
 		local isUsed = redeemedMap[codeStr] == true
+		local isLocked = (not isUsed) and (playerLevel < entry.minLevel)
 		local pill = Instance.new("TextButton")
 		pill.Name = "PromoPill_" .. codeStr
 		pill.LayoutOrder = idx
 		pill.Size = UDim2.new(0.5, -4, 0, 44)
-		pill.TextSize = 11
+		pill.TextSize = 10
 		pill.TextWrapped = true
 		pill.TextStrokeTransparency = 1
-		pill.Text = if isUsed then (codeStr .. " [REDEEMED]") else codeStr
+		if isUsed then
+			pill.Text = string.format("T%d · %s [REDEEMED]", entry.tier, codeStr)
+		elseif isLocked then
+			pill.Text = string.format("T%d · %s\n[UNLOCKS AT LV %d]", entry.tier, codeStr, entry.minLevel)
+		else
+			pill.Text = string.format("T%d · %s", entry.tier, codeStr)
+		end
 		pill.Parent = pillGridFrame
 		ctx.styleCorner(pill, 6)
-		ctx.styleStroke(pill, if isUsed then Color3.fromRGB(64, 70, 82) else Color3.fromRGB(96, 152, 198), 1.1)
-		ctx.tag(pill, if isUsed then "TarosCard" else "TarosButton")
-		if isUsed then ctx.tag(pill, "TarosCaption") end
+		ctx.styleStroke(pill, if isUsed then Color3.fromRGB(64, 70, 82) elseif isLocked then Color3.fromRGB(96, 86, 64) else Color3.fromRGB(96, 152, 198), 1.1)
+		ctx.tag(pill, if isUsed or isLocked then "TarosCard" else "TarosButton")
+		if isUsed or isLocked then ctx.tag(pill, "TarosCaption") end
 		pill.MouseButton1Click:Connect(function()
-			if not isUsed then box.Text = codeStr end
+			if not isUsed and not isLocked then box.Text = codeStr end
 		end)
 	end
 end

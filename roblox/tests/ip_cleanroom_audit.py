@@ -683,7 +683,7 @@ def main() -> int:
     print("=== IP Clean-Room Audit & LegacyIdMigrationService Verification ===")
 
     luau_files = sorted(SRC.rglob("*.luau"))
-    check(f"Discovered all {len(luau_files)} .luau files under roblox/src/ (expect == 192)", len(luau_files) == 192)
+    check(f"Discovered all {len(luau_files)} .luau files under roblox/src/ (expect == 207)", len(luau_files) == 207)
 
     # 1. Path/filename audit
     path_hits = scan_path_names()

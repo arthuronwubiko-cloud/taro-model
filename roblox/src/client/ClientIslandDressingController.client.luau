@@ -74,7 +74,7 @@ local citizenFolder: Folder? = nil
 local function computeEffectiveRadius(): number
 	local tierMult = 1.0
 	if ThermalFpsGovernor and type(ThermalFpsGovernor.getTier) == "function" then
-		local tier = ThermalFpsGovernor.getTier()
+		local tier = (ThermalFpsGovernor.getTier :: () -> string)()
 		tierMult = if tier == "Low" then 0.45 elseif tier == "Balanced" then 0.72 else 1.0
 	end
 	local memMult = if memoryPressureLevel >= 2 then 0.55 elseif memoryPressureLevel == 1 then 0.78 else 1.0
@@ -395,16 +395,19 @@ local function stepPreRender(dt: number)
 end
 
 local function cleanupAll()
-	if renderConn then
-		pcall(function() renderConn:Disconnect() end)
+	local rc = renderConn
+	if rc then
+		pcall(function() rc:Disconnect() end)
 		renderConn = nil
 	end
-	if foamRemovedConn then
-		pcall(function() foamRemovedConn:Disconnect() end)
+	local frc = foamRemovedConn
+	if frc then
+		pcall(function() frc:Disconnect() end)
 		foamRemovedConn = nil
 	end
-	if memConn then
-		pcall(function() memConn:Disconnect() end)
+	local mc = memConn
+	if mc then
+		pcall(function() mc:Disconnect() end)
 		memConn = nil
 	end
 	local ids: { string } = {}
@@ -422,7 +425,7 @@ end) end
 pcall(function()
 	local sig = (Stats :: any).ClientMemoryPressureChanged
 	if sig and type(sig.Connect) == "function" then
-		memConn = sig:Connect(function(level: any)
+		memConn = (sig.Connect :: (any, (any) -> ()) -> RBXScriptConnection)(sig, function(level: any)
 			local s = tostring(level)
 			memoryPressureLevel = if string.find(s, "Critical", 1, true) then 2 elseif string.find(s, "Low", 1, true) or string.find(s, "Moderate", 1, true) then 1 else 0
 			activeRadius = computeEffectiveRadius()

@@ -613,6 +613,20 @@ AnimationAssets.CLIPS = {
 	},
 } :: { [string]: AnimationAssetEntry }
 
+do
+	local parentInst = script and script.Parent
+	local asphaltMod = if parentInst then parentInst:FindFirstChild("asphalt_animations") else nil
+	if asphaltMod and asphaltMod:IsA("ModuleScript") then
+		local ok, published = pcall(require, asphaltMod)
+		if ok and type(published) == "table" then
+			for _, entry in pairs(AnimationAssets.CLIPS) do
+				local id = (published :: { [string]: any })[entry.file]
+				if type(id) == "string" and id ~= "" then entry.assetId = id end
+			end
+		end
+	end
+end
+
 function AnimationAssets.resolveClipContent(clipId: string): string
 	local entry = AnimationAssets.CLIPS[clipId]
 	if not entry then return "" end

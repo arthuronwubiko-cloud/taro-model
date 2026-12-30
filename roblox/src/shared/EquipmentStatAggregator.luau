@@ -198,7 +198,7 @@ end
 
 function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: any }?): AggregatedStats
 	local p = if typeof(profile) == "table" then profile else {}
-	local ctx = if typeof(context) == "table" then context else {}
+	local ctx: { [string]: any } = if typeof(context) == "table" then context else {}
 
 	local flatHp = 0
 	local hpMultDelta = 0
@@ -278,10 +278,10 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			rawCdr += (ef.cdr or 0) + (ef.pathwayCdr or 0) + (ef.raceCdr or 0)
 			rawDr += ef.drDelta or 0
 			if ctx.lowHp and (ef.lowHpDrDelta or 0) > 0 then
-				rawDr += ef.lowHpDrDelta
+				rawDr += ef.lowHpDrDelta :: number
 			end
 			if ctx.lowHp and (ef.lowHpDmgDelta or 0) > 0 then
-				dmgDelta += ef.lowHpDmgDelta
+				dmgDelta += ef.lowHpDmgDelta :: number
 			end
 			rawBonusDodges += ef.bonusInstinctDodges or 0
 			energyCostMult += ef.energyCostDelta or 0
@@ -289,7 +289,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			energyRegenMult += ef.energyRegenMult or 0
 			lifestealPct += ef.lifestealPct or 0
 			if ctx.isNight and (ef.nightLifestealBonus or 0) > 0 then
-				lifestealPct += ef.nightLifestealBonus
+				lifestealPct += ef.nightLifestealBonus :: number
 			end
 			reflectPct += ef.reflectPct or 0
 			postureMaxMult += (ef.postureMaxMult or 0) + (ef.poiseBonus or 0)
@@ -402,7 +402,7 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 		local rel = BoundRelicRegistry.get(relId)
 		if rel then
 			local m = rel.mods
-			local ref = rel.effects or {}
+			local ref: { [string]: number } = rel.effects or {}
 			dmgDelta += m.dmgDelta or 0
 			pvpDmgDelta += m.pvpDmgDelta or 0
 			hpMultDelta += m.hpMultDelta or 0
@@ -443,8 +443,9 @@ function EquipmentStatAggregator.recalculate(profile: any, context: { [string]: 
 			knockbackBonus += ref.knockbackBonus or 0
 			parryEnergySteal += ref.parryEnergySteal or 0
 			if (ref.projectileSpeed or 0) ~= 0 then
-				projectileSpeedBonus += ref.projectileSpeed
-				speedDelta += math.clamp(ref.projectileSpeed * 0.15, -0.05, 0.05)
+				local pSpd = ref.projectileSpeed :: number
+				projectileSpeedBonus += pSpd
+				speedDelta += math.clamp(pSpd * 0.15, -0.05, 0.05)
 			end
 		end
 	end

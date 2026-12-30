@@ -275,7 +275,7 @@ function SdfDetailPrimitives.simplifyQem(mesh: MeshData, targetTris: number?, sh
 	local cap = math.clamp(math.floor(targetTris or SdfDetailPrimitives.MAX_QEM_TRIS), 4, SdfDetailPrimitives.MAX_QEM_TRIS)
 	local sWeight = sharpWeight or 1.35
 	local verts: { Vector3 } = table.clone(mesh.vertices)
-	local faces: { { number } } = table.create(#mesh.faces)
+	local faces: { { number } } = table.create(#mesh.faces) :: { { number } }
 	for i = 1, #mesh.faces do
 		local f = mesh.faces[i]
 		faces[i] = { f[1], f[2], f[3] }
@@ -297,7 +297,7 @@ function SdfDetailPrimitives.simplifyQem(mesh: MeshData, targetTris: number?, sh
 		return out
 	end
 
-	local quadrics: { { number } } = table.create(#verts)
+	local quadrics: { { number } } = table.create(#verts) :: { { number } }
 	for i = 1, #verts do
 		quadrics[i] = makeQuadric()
 	end
@@ -408,7 +408,7 @@ end
 function SdfDetailPrimitives.computeSplitCreaseNormals(mesh: MeshData, creaseAngleDeg: number?): MeshData
 	local cosThresh = math.cos(math.rad(creaseAngleDeg or SdfDetailPrimitives.DEFAULT_CREASE_ANGLE_DEG))
 	local fCount = #mesh.faces
-	local faceNormals: { Vector3 } = table.create(fCount)
+	local faceNormals: { Vector3 } = table.create(fCount) :: { Vector3 }
 	local vertToFaces: { [number]: { number } } = {}
 	for fi = 1, fCount do
 		local f = mesh.faces[fi]
@@ -426,7 +426,7 @@ function SdfDetailPrimitives.computeSplitCreaseNormals(mesh: MeshData, creaseAng
 		end
 	end
 	local outNormals: { Vector3 } = {}
-	local outFaceNormalIdx: { { number } } = table.create(fCount)
+	local outFaceNormalIdx: { { number } } = table.create(fCount) :: { { number } }
 	for fi = 1, fCount do
 		local f, fn = mesh.faces[fi], faceNormals[fi]
 		local triNormIdx = table.create(3, 1)
@@ -468,7 +468,7 @@ function SdfDetailPrimitives.projectTrimSheetUvs(mesh: MeshData, region: TrimReg
 	local spanY = math.max(maxV.Y - minV.Y, 1e-3)
 	local spanZ = math.max(maxV.Z - minV.Z, 1e-3)
 	local du, dv = rect.u1 - rect.u0, rect.v1 - rect.v0
-	local uvs: { Vector2 } = table.create(#mesh.vertices)
+	local uvs: { Vector2 } = table.create(#mesh.vertices) :: { Vector2 }
 	for i, v in ipairs(mesh.vertices) do
 		local u = ((v.X - minV.X) / spanX + (v.Z - minV.Z) / spanZ) * 0.5
 		local vv = (v.Y - minV.Y) / spanY

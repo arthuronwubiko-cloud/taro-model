@@ -64,19 +64,22 @@ local function lazyService(name: string): any?
 end
 
 local function getSession(player: Player): any?
-	local pds = lazyService("PlayerDataService")
-	if pds and type(pds.getSession) == "function" then return pds.getSession(player) end
+	local pds: any = lazyService("PlayerDataService")
+	local fn: any = if pds then pds.getSession else nil
+	if type(fn) == "function" then return (fn :: (...any) -> any)(player) end
 	return nil
 end
 
 local function notify(player: Player, text: string, color: Color3?)
-	local pds = lazyService("PlayerDataService")
-	if pds and type(pds.notify) == "function" then pds.notify(player, text, color) end
+	local pds: any = lazyService("PlayerDataService")
+	local fn: any = if pds then pds.notify else nil
+	if type(fn) == "function" then (fn :: (...any) -> ())(player, text, color) end
 end
 
 local function syncPlayerData(player: Player)
-	local pds = lazyService("PlayerDataService")
-	if pds and type(pds.syncClient) == "function" then pds.syncClient(player) end
+	local pds: any = lazyService("PlayerDataService")
+	local fn: any = if pds then pds.syncClient else nil
+	if type(fn) == "function" then (fn :: (...any) -> ())(player) end
 end
 
 local function broadcastOrderFeat(orderName: string, featText: string)
@@ -133,10 +136,12 @@ function SocialCodexService.applyHeraldryTintToShip(owner: Player?, shipModel: M
 end
 
 local function tintAllShipsForOrder(orderId: string, colorId: string)
-	local boatSvc = lazyService("BoatService")
-	if not boatSvc or type(boatSvc.getActiveBoats) ~= "function" then return end
+	local boatSvc: any = lazyService("BoatService")
+	local getBoatsFn: any = if boatSvc then boatSvc.getActiveBoats else nil
+	if type(getBoatsFn) ~= "function" then return end
 	local hDef = SecretOrderConfig.getHeraldry(colorId)
-	for _, boat in ipairs(boatSvc.getActiveBoats()) do
+	for _, rawBoat in ipairs((getBoatsFn :: () -> { any })()) do
+		local boat: any = rawBoat
 		local ownerUid = (boat:GetAttribute("OwnerUserId") :: number?) or 0
 		local owner = if ownerUid ~= 0 then Players:GetPlayerByUserId(ownerUid) else nil
 		local s = if owner then getSession(owner) else nil
@@ -318,10 +323,12 @@ function SocialCodexService.onPvpKill(attacker: Player, target: Player)
 		end
 		local veritsBonus = SecretOrderConfig.BOUNTY_BASE_VERITS
 		aSession.profile.verits = (aSession.profile.verits or 0) + veritsBonus
-		local tel = lazyService("TelemetryService")
-		if tel and type(tel.logEconomy) == "function" then tel.logEconomy(attacker, "Source", "Verits", veritsBonus, aSession.profile.verits, "Gameplay", "aura_bounty_contract") end
-		local titleSvc = lazyService("TitleService")
-		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then titleSvc.checkFeatureUnlocks(attacker, aSession.profile, { bountyAction = "CompleteBounty" }) end
+		local tel: any = lazyService("TelemetryService")
+		local logFn: any = if tel then tel.logEconomy else nil
+		if type(logFn) == "function" then (logFn :: (...any) -> ())(attacker, "Source", "Verits", veritsBonus, aSession.profile.verits, "Gameplay", "aura_bounty_contract") end
+		local titleSvc: any = lazyService("TitleService")
+		local chkFn: any = if titleSvc then titleSvc.checkFeatureUnlocks else nil
+		if type(chkFn) == "function" then (chkFn :: (...any) -> ())(attacker, aSession.profile, { bountyAction = "CompleteBounty" }) end
 		notify(attacker, string.format("AURA CONTRACT FULFILLED! +%d Aura (+10%% Bonus · %d/3 72h) · +%d V|", awardedAura, tx.pairCount, veritsBonus), Color3.fromRGB(214, 184, 82))
 	else
 		notify(attacker, string.format("PVP VICTORY vs %s! +%d Aura (%d/3 72h)", target.Name, awardedAura, tx.pairCount), Color3.fromRGB(108, 212, 148))
@@ -387,10 +394,11 @@ end
 
 function SocialCodexService.spawnTrainingDummy(parentFolder: Instance, pos: Vector3): Model
 	if dummyModel and dummyModel.Parent then dummyModel:Destroy() end
-	local npcBuilder = lazyService("NpcRigBuilder")
+	local npcBuilder: any = lazyService("NpcRigBuilder")
+	local buildRigFn: any = if npcBuilder then npcBuilder.buildRig else nil
 	local model: Model
-	if npcBuilder and type(npcBuilder.buildRig) == "function" then
-		model = npcBuilder.buildRig({
+	if type(buildRigFn) == "function" then
+		model = (buildRigFn :: (...any) -> Model)({
 			name = "SanctuaryDpsDummy",
 			title = "DPS TRAINING DUMMY",
 			position = pos,
@@ -535,11 +543,12 @@ function SocialCodexService.damageDummyInRadius(attacker: Player, center: Vector
 		local need138 = myComboTotal > 0 and unlocked.t138 ~= true
 		local need139 = myComboTotal >= 10000 and unlocked.t139 ~= true
 		if need138 or need139 then
-			local titleSvc = lazyService("TitleService")
-			if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then
+			local titleSvc: any = lazyService("TitleService")
+			local chkFn: any = if titleSvc then titleSvc.checkFeatureUnlocks else nil
+			if type(chkFn) == "function" then
 				local had138 = unlocked.t138 == true
 				local had139 = unlocked.t139 == true
-				titleSvc.checkFeatureUnlocks(attacker, prof, { dummyComboTotal = myComboTotal })
+				(chkFn :: (...any) -> ())(attacker, prof, { dummyComboTotal = myComboTotal })
 				if (unlocked.t138 == true and not had138) or (unlocked.t139 == true and not had139) then
 					attackerSession.dirty = true
 					syncPlayerData(attacker)
@@ -549,16 +558,15 @@ function SocialCodexService.damageDummyInRadius(attacker: Player, center: Vector
 		end
 	end
 
-	local enemyAI = lazyService("EnemyAIServer")
-	if enemyAI and type(enemyAI.fireCombatFeedbackNearby) == "function" then
-		enemyAI.fireCombatFeedbackNearby(dPos, 160, {
-			kind = "DamageNumber",
-			position = dPos + Vector3.new(0, 3.0, 0),
-			amount = applied,
-			isCrit = isCrit,
-			label = tag,
-		}, { attacker })
-	end
+	local enemyAI: any = lazyService("EnemyAIServer")
+	local fbFn: any = if enemyAI then enemyAI.fireCombatFeedbackNearby else nil
+	if type(fbFn) == "function" then (fbFn :: (...any) -> ())(dPos, 160, {
+		kind = "DamageNumber",
+		position = dPos + Vector3.new(0, 3.0, 0),
+		amount = applied,
+		isCrit = isCrit,
+		label = tag,
+	}, { attacker }) end
 	return true
 end
 
@@ -682,10 +690,12 @@ local function handleAction(player: Player, payload: any)
 		if tagOpt then p.secretOrderTag = tagOpt end
 		s.dirty = true
 		tintAllShipsForOrder(oid, colorId)
-		local tel = lazyService("TelemetryService")
-		if tel and type(tel.logEconomy) == "function" then tel.logEconomy(player, "Sink", "Verits", SecretOrderConfig.CREATION_FEE_VERITS, p.verits, "Shop", "create_secret_order") end
-		local titleSvc = lazyService("TitleService")
-		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then titleSvc.checkFeatureUnlocks(player, p, { orderAction = "CreateOrder" }) end
+		local tel: any = lazyService("TelemetryService")
+		local logFn: any = if tel then tel.logEconomy else nil
+		if type(logFn) == "function" then (logFn :: (...any) -> ())(player, "Sink", "Verits", SecretOrderConfig.CREATION_FEE_VERITS, p.verits, "Shop", "create_secret_order") end
+		local titleSvc: any = lazyService("TitleService")
+		local chkFn: any = if titleSvc then titleSvc.checkFeatureUnlocks else nil
+		if type(chkFn) == "function" then (chkFn :: (...any) -> ())(player, p, { orderAction = "CreateOrder" }) end
 		broadcastOrderFeat(cleanName, "Founded a new Secret Order!")
 		notify(player, string.format("SECRET ORDER FOUNDED: [%s]! Ship heraldry tinted & members auto-allied.", cleanName), Color3.fromRGB(214, 184, 82))
 		syncPlayerData(player)
@@ -730,8 +740,9 @@ local function handleAction(player: Player, payload: any)
 		p.secretOrderColorId = ord.colorId
 		s.dirty = true
 		tintAllShipsForOrder(ord.id, ord.colorId)
-		local titleSvc = lazyService("TitleService")
-		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then titleSvc.checkFeatureUnlocks(player, p, { orderAction = "AcceptOrder" }) end
+		local titleSvc: any = lazyService("TitleService")
+		local chkFn: any = if titleSvc then titleSvc.checkFeatureUnlocks else nil
+		if type(chkFn) == "function" then (chkFn :: (...any) -> ())(player, p, { orderAction = "AcceptOrder" }) end
 		local newCount = countMembers(ord)
 		if newCount == 5 or newCount == 10 or newCount == 20 or newCount == SecretOrderConfig.MAX_MEMBERS then broadcastOrderFeat(ord.name, string.format("Reached %d/%d Order members!", newCount, SecretOrderConfig.MAX_MEMBERS)) end
 		notify(player, "JOINED SECRET ORDER: [" .. ord.name .. "]!", Color3.fromRGB(108, 212, 148))
@@ -767,8 +778,9 @@ local function handleAction(player: Player, payload: any)
 			end
 		end
 		tintAllShipsForOrder(ord.id, cid)
-		local titleSvc = lazyService("TitleService")
-		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then titleSvc.checkFeatureUnlocks(player, p, { orderAction = "SetOrderColor" }) end
+		local titleSvc: any = lazyService("TitleService")
+		local chkFn: any = if titleSvc then titleSvc.checkFeatureUnlocks else nil
+		if type(chkFn) == "function" then (chkFn :: (...any) -> ())(player, p, { orderAction = "SetOrderColor" }) end
 		notify(player, "Order Heraldry updated to " .. SecretOrderConfig.getHeraldry(cid).name .. "!", SecretOrderConfig.getHeraldry(cid).color)
 		syncPlayerData(player)
 		SocialCodexService.syncPlayer(player)
@@ -783,7 +795,8 @@ local function handleAction(player: Player, payload: any)
 		local bestAura = -1
 		for _, other in ipairs(Players:GetPlayers()) do
 			if other ~= player and not SocialCodexService.hasMercyShield(other) then
-				local allied = if allySvc and type(allySvc.areAllies) == "function" then allySvc.areAllies(player, other) else false
+				local allyFn: any = if allySvc then allySvc.areAllies else nil
+				local allied = if type(allyFn) == "function" then (allyFn :: (...any) -> boolean)(player, other) else false
 				if not allied then
 					local osess = getSession(other)
 					local oa = if osess and osess.profile then (osess.profile.aura or 0) else 0
@@ -800,14 +813,16 @@ local function handleAction(player: Player, payload: any)
 		end
 		activeBountyTarget[player.UserId] = bestTarget.UserId
 		bountyCooldownUntil[player.UserId] = now + SecretOrderConfig.BOUNTY_COOLDOWN_SEC
-		local titleSvc = lazyService("TitleService")
-		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then titleSvc.checkFeatureUnlocks(player, p, { bountyAction = "AcceptBounty" }) end
+		local titleSvc: any = lazyService("TitleService")
+		local chkFn: any = if titleSvc then titleSvc.checkFeatureUnlocks else nil
+		if type(chkFn) == "function" then (chkFn :: (...any) -> ())(player, p, { bountyAction = "AcceptBounty" }) end
 		notify(player, string.format("AURA CONTRACT ACCEPTED: Hunt %s (+10%% Aura + %d V|)!", bestTarget.Name, SecretOrderConfig.BOUNTY_BASE_VERITS), Color3.fromRGB(214, 184, 82))
 		SocialCodexService.syncPlayer(player)
 	elseif action == "ClearMercyShield" then
 		SocialCodexService.clearMercyShield(player)
-		local titleSvc = lazyService("TitleService")
-		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then titleSvc.checkFeatureUnlocks(player, p, { clearedMercyShield = true }) end
+		local titleSvc: any = lazyService("TitleService")
+		local chkFn: any = if titleSvc then titleSvc.checkFeatureUnlocks else nil
+		if type(chkFn) == "function" then (chkFn :: (...any) -> ())(player, p, { clearedMercyShield = true }) end
 	elseif action == "ToggleDummyMode" then
 		dummyMode = SecretOrderConfig.nextDummyMode(dummyMode)
 		dummyPosture = 0
@@ -854,10 +869,12 @@ local function handleAction(player: Player, payload: any)
 		p.claimedCodexMilestones[mDef.id] = true
 		p.tarots = (p.tarots or 0) + mDef.tarotsReward
 		s.dirty = true
-		local tel = lazyService("TelemetryService")
-		if tel and type(tel.logEconomy) == "function" then tel.logEconomy(player, "Source", "Tarots", mDef.tarotsReward, p.tarots, "Gameplay", "codex_" .. mDef.id) end
-		local titleSvc = lazyService("TitleService")
-		if titleSvc and type(titleSvc.checkFeatureUnlocks) == "function" then titleSvc.checkFeatureUnlocks(player, p, { codexMilestoneId = mDef.id }) end
+		local tel: any = lazyService("TelemetryService")
+		local logFn: any = if tel then tel.logEconomy else nil
+		if type(logFn) == "function" then (logFn :: (...any) -> ())(player, "Source", "Tarots", mDef.tarotsReward, p.tarots, "Gameplay", "codex_" .. mDef.id) end
+		local titleSvc: any = lazyService("TitleService")
+		local chkFn: any = if titleSvc then titleSvc.checkFeatureUnlocks else nil
+		if type(chkFn) == "function" then (chkFn :: (...any) -> ())(player, p, { codexMilestoneId = mDef.id }) end
 		if typeof(p.secretOrderName) == "string" and p.secretOrderName ~= "" then broadcastOrderFeat(p.secretOrderName, string.format("%s claimed Codex Milestone: %s!", player.Name, mDef.label)) end
 		notify(player, string.format("CODEX MILESTONE CLAIMED: %s!", mDef.label), Color3.fromRGB(214, 184, 82))
 		syncPlayerData(player)

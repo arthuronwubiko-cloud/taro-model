@@ -100,11 +100,14 @@ local function isPlayerInSafeZone(player: Player): boolean
 	if wb and typeof(wb.SAFE_PIER_ZONES) == "table" and hrp then
 		local hrpPos = (hrp :: BasePart).Position
 		for _, zone in pairs(wb.SAFE_PIER_ZONES) do
-			if typeof(zone) == "table" and zone.center and tonumber(zone.radius) then
-				local dx = hrpPos.X - zone.center.X
-				local dz = hrpPos.Z - zone.center.Z
-				local r = tonumber(zone.radius) :: number
-				if (dx * dx + dz * dz) <= (r * r) then return true end
+			if typeof(zone) == "table" then
+				local z = zone :: { center: Vector3?, radius: number? }
+				if z.center and tonumber(z.radius) then
+					local dx = hrpPos.X - z.center.X
+					local dz = hrpPos.Z - z.center.Z
+					local r = tonumber(z.radius) :: number
+					if (dx * dx + dz * dz) <= (r * r) then return true end
+				end
 			end
 		end
 	end
@@ -428,7 +431,7 @@ function HerbPodAndAwakeningService.holdPodFromVault(player: Player, herbId: str
 		syncPlayerState(player, false)
 		local msg = string.format("Drawing [%s] %s from your Herb Vault.", rec.rarity, rec.name)
 		pushHeldPodState(player, msg)
-		return true, msg, rec
+		return true, msg, rec :: any
 	end)
 	if not txOk then return false, "Please wait for your current transaction to finish.", nil end
 	return okRes == true, tostring(msgRes), recRes
@@ -445,18 +448,20 @@ function HerbPodAndAwakeningService.eatHeldPod(player: Player): (boolean, string
 		local profile, rt, session = getProfileAndRuntime(player)
 		if not profile then return false, "Player profile is not ready." end
 		if isPlayerInCombat(rt) then return false, "Cannot eat a Spirit Herb pod while in combat." end
-		if deps.CombatService and type(deps.CombatService.isPlayerInSafeZone) == "function" then
+		local isSafeFn: any = if deps.CombatService then deps.CombatService.isPlayerInSafeZone else nil
+		if type(isSafeFn) == "function" then
 			if not isPlayerInSafeZone(player) then return false, "Return to a Safe Zone harbor to consume your Spirit Herb pod safely." end
 		end
 
 		local les = deps.LoadoutExclusivityService
-		if not les or type(les.consumePhysicalHerb) ~= "function" then return false, "LoadoutExclusivityService is unavailable." end
+		local consumeFn: any = if les then les.consumePhysicalHerb else nil
+		if type(consumeFn) ~= "function" then return false, "LoadoutExclusivityService is unavailable." end
 
 		-- Stage the held pod temporarily inside herbStorageBag so LoadoutExclusivityService
 		-- executes its canonical single-active-herb + Mastery Archive logic atomically.
 		local prevCount = profile.herbStorageBag[rec.herbId] or 0
 		profile.herbStorageBag[rec.herbId] = prevCount + 1
-		local consumed, consumeMsg = les.consumePhysicalHerb(profile, rt, rec.herbId)
+		local consumed, consumeMsg = (consumeFn :: (any, any, string) -> (boolean, any))(profile, rt, rec.herbId)
 		if not consumed then
 			-- Roll back staged count so the pod stays safely in hand (zero dup, zero loss).
 			profile.herbStorageBag[rec.herbId] = if prevCount > 0 then prevCount else nil
@@ -888,7 +893,7 @@ end
 function HerbPodAndAwakeningService.init(serviceDeps: ServiceDeps?)
 	if serviceDeps then
 		local depsAny: any = deps
-		for k, v in pairs(serviceDeps) do
+		for k, v in pairs(serviceDeps :: { [string]: any }) do
 			depsAny[k] = v
 		end
 	end

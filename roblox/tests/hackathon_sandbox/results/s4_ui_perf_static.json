@@ -1,45 +1,45 @@
 {
   "worker": "s4-ui-perf-static-sbx",
-  "timestamp": "2026-12-29T06:33:34Z",
+  "timestamp": "2026-12-30T18:22:42Z",
   "codebase_metrics": {
-    "src_files": 192,
-    "src_loc": 90352,
-    "dev_tools_files": 3,
-    "dev_tools_loc": 1864,
-    "tests_total_files": 38,
-    "tests_total_loc": 43375,
+    "src_files": 203,
+    "src_loc": 95531,
+    "dev_tools_files": 4,
+    "dev_tools_loc": 2232,
+    "tests_total_files": 39,
+    "tests_total_loc": 43519,
     "tests_luau_files": 16,
     "tests_luau_loc": 22982,
-    "tests_py_files": 22,
-    "tests_py_loc": 20393,
+    "tests_py_files": 23,
+    "tests_py_loc": 20537,
     "subtrees": {
       "client": {
-        "files": 45,
-        "loc": 22607
+        "files": 48,
+        "loc": 23347
       },
       "replicatedFirst": {
         "files": 1,
         "loc": 475
       },
       "server": {
-        "files": 69,
-        "loc": 33834
+        "files": 72,
+        "loc": 35768
       },
       "shared": {
-        "files": 77,
-        "loc": 33436
+        "files": 82,
+        "loc": 35943
       },
       "client_Tabs": {
         "files": 11,
-        "loc": 4443
+        "loc": 4481
       },
       "server_World": {
         "files": 10,
         "loc": 2591
       },
       "shared_Herbs": {
-        "files": 6,
-        "loc": 3701
+        "files": 7,
+        "loc": 4262
       },
       "shared_Pathways": {
         "files": 4,
@@ -53,7 +53,11 @@
       },
       {
         "file": "roblox/src/server/CombatService.luau",
-        "loc": 1135
+        "loc": 1150
+      },
+      {
+        "file": "roblox/src/server/EconomyAndShopService.luau",
+        "loc": 1128
       },
       {
         "file": "roblox/src/server/EnemyAIServer.luau",
@@ -68,24 +72,20 @@
         "loc": 1067
       },
       {
-        "file": "roblox/src/server/EconomyAndShopService.luau",
-        "loc": 1064
-      },
-      {
         "file": "roblox/src/server/Main.server.luau",
-        "loc": 1034
-      },
-      {
-        "file": "roblox/src/client/Tabs/HotbarAndBarsUI.luau",
-        "loc": 1020
+        "loc": 1059
       },
       {
         "file": "roblox/src/server/PlayerDataPersistence.luau",
-        "loc": 1016
+        "loc": 1047
       },
       {
-        "file": "roblox/src/server/WorldBuilder.luau",
-        "loc": 1002
+        "file": "roblox/src/client/Tabs/HotbarAndBarsUI.luau",
+        "loc": 1047
+      },
+      {
+        "file": "roblox/src/server/SeaDangerService.luau",
+        "loc": 1037
       }
     ],
     "god_files_over_1200_loc": [],
@@ -93,7 +93,7 @@
     "require_cycles": [],
     "require_cycle_count": 0,
     "remotes": {
-      "declared_reliable_count": 50,
+      "declared_reliable_count": 53,
       "declared_unreliable_count": 4,
       "declared_unreliable_names": [
         "TurretAimUnreliable",
@@ -101,7 +101,7 @@
         "CooldownSyncUnreliable",
         "VfxPulseUnreliable"
       ],
-      "getEvent_call_sites": 219,
+      "getEvent_call_sites": 228,
       "getUnreliableEvent_call_sites": 7
     },
     "perf_primitives": {
@@ -115,13 +115,14 @@
         "roblox/src/client/VfxParticlePools.luau:108",
         "roblox/src/client/VfxParticlePools.luau:110",
         "roblox/src/client/ViewportCraterStencil.luau:90",
-        "roblox/src/client/ViewportCraterStencil.luau:92"
+        "roblox/src/client/ViewportCraterStencil.luau:92",
+        "roblox/src/shared/Combat/CombatVfxMeshBuilder.luau:650"
       ],
-      "bulk_move_to_count": 10,
+      "bulk_move_to_count": 11,
       "viewport_crater_stencil_exists": true,
       "viewport_crater_stencil_loc": 386,
       "parallel_worker_pool_exists": true,
-      "parallel_worker_pool_loc": 412,
+      "parallel_worker_pool_loc": 449,
       "boot_screen_preload_async_present": true,
       "boot_screen_preload_timeout_sec": 4.5,
       "boot_screen_preload_batch_size": 12
@@ -213,7 +214,7 @@
     "enum_material_neon_in_src": []
   },
   "stylesheet_purity": {
-    "total_client_files_scanned": 43,
+    "total_client_files_scanned": 46,
     "stylesheet_definition_writes_excluded": {
       "BackgroundColor3": 2,
       "TextColor3": 2,
@@ -227,7 +228,7 @@
       "Font": 10,
       "BackgroundColor3": 39
     },
-    "pure_files_zero_leaks": 43,
+    "pure_files_zero_leaks": 46,
     "leaky_files_count": 0,
     "purity_pct_files": 100.0,
     "top_offenders": [
@@ -278,6 +279,24 @@
       },
       {
         "file": "roblox/src/client/CooldownHUDController.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/CutsceneController.client.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/DialogueTypewriter.luau",
         "outside_else_total": 0,
         "outside_else_bg": 0,
         "outside_else_text": 0,
@@ -341,24 +360,6 @@
       },
       {
         "file": "roblox/src/client/ItemTooltipComponent.luau",
-        "outside_else_total": 0,
-        "outside_else_bg": 0,
-        "outside_else_text": 0,
-        "outside_else_font": 0,
-        "inside_else_total": 0,
-        "samples": []
-      },
-      {
-        "file": "roblox/src/client/LightingCalibrationController.client.luau",
-        "outside_else_total": 0,
-        "outside_else_bg": 0,
-        "outside_else_text": 0,
-        "outside_else_font": 0,
-        "inside_else_total": 0,
-        "samples": []
-      },
-      {
-        "file": "roblox/src/client/Main.client.luau",
         "outside_else_total": 0,
         "outside_else_bg": 0,
         "outside_else_text": 0,
@@ -423,6 +424,24 @@
         "samples": []
       },
       {
+        "file": "roblox/src/client/CutsceneController.client.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/DialogueTypewriter.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
         "file": "roblox/src/client/EasyGamepadController.luau",
         "outside_else_total": 0,
         "outside_else_bg": 0,
@@ -478,6 +497,15 @@
       },
       {
         "file": "roblox/src/client/ItemTooltipComponent.luau",
+        "outside_else_total": 0,
+        "outside_else_bg": 0,
+        "outside_else_text": 0,
+        "outside_else_font": 0,
+        "inside_else_total": 0,
+        "samples": []
+      },
+      {
+        "file": "roblox/src/client/Lighting/RuntimeFilmicLut.luau",
         "outside_else_total": 0,
         "outside_else_bg": 0,
         "outside_else_text": 0,
@@ -762,64 +790,14 @@
     "category_counts": {
       "PointLight_Spot_Surface": 53,
       "LightEmission": 9,
+      "ColorCorrectionEffect": 28,
       "BloomEffect": 30,
-      "ColorCorrectionEffect": 27,
       "SunRaysEffect": 5,
       "Exposure_EnvScale": 11,
       "EmissiveStrength": 3,
       "Highlight": 6
     },
-    "risky_glow_items": [
-      {
-        "kind": "LightEmission>0",
-        "file": "roblox/src/client/QuestAndApothecaryUI.luau",
-        "line": 142,
-        "value": 0.2,
-        "code": "beam.LightEmission = 0.20"
-      },
-      {
-        "kind": "LightEmission>0",
-        "file": "roblox/src/server/BeastRigBuilder.luau",
-        "line": 684,
-        "value": 0.22,
-        "code": "motes.LightEmission = 0.22"
-      },
-      {
-        "kind": "LightEmission>0",
-        "file": "roblox/src/server/BeastRigGeometry.luau",
-        "line": 739,
-        "value": 0.22,
-        "code": "ember.LightEmission = 0.22"
-      },
-      {
-        "kind": "LightEmission>0",
-        "file": "roblox/src/server/NpcRigBuilder.luau",
-        "line": 768,
-        "value": 0.22,
-        "code": "trail.LightEmission = 0.22"
-      },
-      {
-        "kind": "Brightness>1.0",
-        "file": "roblox/src/server/WildHerbTreeService.luau",
-        "line": 106,
-        "value": 1.15,
-        "code": "light.Brightness = 1.15"
-      },
-      {
-        "kind": "LightEmission>0",
-        "file": "roblox/src/server/WildHerbTreeService.luau",
-        "line": 127,
-        "value": 0.25,
-        "code": "motes.LightEmission = 0.25"
-      },
-      {
-        "kind": "Brightness>1.0",
-        "file": "roblox/src/shared/ProceduralShipBuilder.luau",
-        "line": 655,
-        "value": 1.05,
-        "code": "cLight.Brightness = 1.05"
-      }
-    ],
+    "risky_glow_items": [],
     "project_json_lighting": {
       "default.project.json": {
         "Ambient": [
@@ -955,27 +933,27 @@
       },
       {
         "file": "roblox/src/client/LightingCalibrationController.client.luau",
-        "line": 440,
+        "line": 447,
         "code": "local _bloom: BloomEffect"
       },
       {
         "file": "roblox/src/client/LightingCalibrationController.client.luau",
-        "line": 460,
+        "line": 467,
         "code": "_bloom.Threshold = math.max(s.bloomThreshold, BLOOM_THRESHOLD_LOCK)"
       },
       {
         "file": "roblox/src/client/LightingCalibrationController.client.luau",
-        "line": 461,
+        "line": 468,
         "code": "_bloom.Intensity = math.min(s.bloomIntensity, BLOOM_INTENSITY_LOCK)"
       },
       {
         "file": "roblox/src/client/LightingCalibrationController.client.luau",
-        "line": 462,
+        "line": 469,
         "code": "_bloom.Size = math.min(s.bloomSize, BLOOM_SIZE_LOCK)"
       },
       {
         "file": "roblox/src/client/LightingCalibrationController.client.luau",
-        "line": 489,
+        "line": 496,
         "code": "if child:IsA(\"BloomEffect\") or child:IsA(\"ColorCorrectionEffect\") or child:IsA(\"Atmosphere\") or child:IsA(\"SunRaysEffect"
       },
       {
@@ -985,6 +963,11 @@
       }
     ],
     "color_correction": [
+      {
+        "file": "roblox/src/client/Lighting/RuntimeFilmicLut.luau",
+        "line": 149,
+        "code": "function RuntimeFilmicLut.applyToColorCorrection(cc: ColorCorrectionEffect?): boolean"
+      },
       {
         "file": "roblox/src/client/LightingCalibrationController.client.luau",
         "line": 272,
@@ -1012,12 +995,12 @@
       },
       {
         "file": "roblox/src/client/LightingCalibrationController.client.luau",
-        "line": 441,
+        "line": 448,
         "code": "local _cc: ColorCorrectionEffect"
       },
       {
         "file": "roblox/src/client/LightingCalibrationController.client.luau",
-        "line": 489,
+        "line": 496,
         "code": "if child:IsA(\"BloomEffect\") or child:IsA(\"ColorCorrectionEffect\") or child:IsA(\"Atmosphere\") or child:IsA(\"SunRaysEffect"
       },
       {
@@ -1039,11 +1022,6 @@
         "file": "roblox/src/client/MarqueeSetPieceVfx.luau",
         "line": 61,
         "code": "local cc = Instance.new(\"ColorCorrectionEffect\")"
-      },
-      {
-        "file": "roblox/src/client/MarqueeSetPieceVfx.luau",
-        "line": 83,
-        "code": "local cc = marqueeTintCC or (Lighting:FindFirstChild(\"TarosMarqueeTintCC\") :: ColorCorrectionEffect?)"
       }
     ],
     "emissive_strength": [
@@ -1597,35 +1575,35 @@
     },
     "rokit_pin_count": 11,
     "installed_binaries": {
-      "rojo": "/home/antigravity/.rokit/bin/rojo",
-      "luau-lsp": "/home/antigravity/.rokit/bin/luau-lsp",
-      "selene": "/home/antigravity/.rokit/bin/selene",
-      "stylua": "/home/antigravity/.rokit/bin/stylua",
-      "lune": "/home/antigravity/.rokit/bin/lune",
-      "luau": "/tmp/luau_bin/luau",
-      "luau-compile": "/tmp/luau_bin/luau-compile",
-      "luau-analyze": "/tmp/luau_bin/luau-analyze"
+      "rokit": "/Users/mac/.rokit/bin/rokit",
+      "rojo": "/Users/mac/.rokit/bin/rojo",
+      "luau-lsp": "/Users/mac/.rokit/bin/luau-lsp",
+      "selene": "/Users/mac/.rokit/bin/selene",
+      "stylua": "/Users/mac/.rokit/bin/stylua",
+      "lune": "/Users/mac/.rokit/bin/lune",
+      "wally": "/Users/mac/.rokit/bin/wally",
+      "wally-package-types": "/Users/mac/.rokit/bin/wally-package-types",
+      "asphalt": "/Users/mac/.rokit/bin/asphalt",
+      "rbxoc": "/Users/mac/.rokit/bin/rbxoc",
+      "luau": "/Users/mac/.local/bin/luau",
+      "luau-compile": "/Users/mac/.local/bin/luau-compile"
     },
     "missing_binaries": [
-      "rokit",
-      "wally",
-      "wally-package-types",
-      "asphalt",
-      "rbxoc",
       "rocale-cli",
       "jest-roblox-cli",
-      "bedrock"
+      "bedrock",
+      "luau-analyze"
     ],
     "globalTypes_d_luau_present": true,
     "globalTypes_d_luau_paths": [
-      "/home/antigravity/arthuronwubiko-cloud/taro-model/roblox/.cache/types/globalTypes.d.luau"
+      "/Users/mac/Desktop/TARO MODEL LOCAL/roblox/.cache/types/globalTypes.d.luau"
     ]
   },
   "cleanroom_and_skilltree": {
     "ip_cleanroom": {
-      "returncode": 0,
-      "passed": 20,
-      "failed": 0,
+      "returncode": 1,
+      "passed": 19,
+      "failed": 1,
       "output_tail": [
         "  [PASS] Preserved token present: 'Tarots'",
         "  [PASS] Preserved token present: 'Aura'",
@@ -1641,15 +1619,17 @@
         "  [PASS] Zero anime X-X reduplications in 113 Herbs & 158 Titles",
         "  [PASS] Readable name lengths across all 271 names (max herb=40 / base=28, max title=41)",
         "  [PASS] LegacyIdMigrationService headless Luau migration & idempotency",
-        "=== IP CLEAN-ROOM SUMMARY: 20 PASSED, 0 FAILED ==="
+        "=== IP CLEAN-ROOM SUMMARY: 19 PASSED, 1 FAILED ==="
       ]
     },
     "skill_tree_scan": {
       "regex": "skill[\\s_-]*tree|PathwayTree",
-      "raw_hit_count": 10,
+      "raw_hit_count": 11,
       "guardrail_lines_excluded_count": 10,
-      "non_guardrail_hit_count": 0,
-      "non_guardrail_hits": [],
+      "non_guardrail_hit_count": 1,
+      "non_guardrail_hits": [
+        "roblox/DEFINITIVE_OMNI_EXECUTION_PLAN.md:125: 4. `0` files `>= 1,200` LOC; `0` circular requires; `0` `Neon`; `0` `RGB > 217`; `0` legacy `Sound`; `0` `InvokeClient`;"
+      ],
       "guardrail_lines_excluded": [
         "roblox/tests/sandbox_runtime_audit.py:1150: # 4d-bis. Zero skill-tree / PathwayTree references across all .luau and .md files under roblox/",
         "roblox/tests/sandbox_runtime_audit.py:1151: skill_tree_rx = re.compile(r\"\\bskill[\\s_-]*tree\\b|PathwayTree\", re.IGNORECASE)",
@@ -1678,7 +1658,7 @@
         "STAGING_PLACE_ID"
       ],
       "env_files_scanned": [],
-      "delegated_cli": null,
+      "delegated_cli": "/Users/mac/.rokit/bin/rbxoc",
       "request": {
         "method": "POST",
         "url": "https://apis.roblox.com/cloud/v2/universes/{universe_id}/places/{place_id}/luau-execution-session-tasks",
@@ -1699,14 +1679,14 @@
   "summary": {
     "total_features": 10,
     "SIMULATED_PASS": 6,
-    "SIMULATED_FAIL": 1,
-    "PARTIAL_STUB": 2,
+    "SIMULATED_FAIL": 2,
+    "PARTIAL_STUB": 1,
     "MOCK_ONLY_LIMIT": 1,
     "MISSING": 0,
     "findings_by_severity": {
       "FATAL": 0,
-      "HIGH": 1,
-      "MED": 2,
+      "HIGH": 2,
+      "MED": 1,
       "LOW": 1
     },
     "total_findings": 4
@@ -1744,8 +1724,8 @@
         "roblox/src/client/TarosStyleSheet.luau"
       ],
       "status": "SIMULATED_PASS",
-      "assertions_passed": 43,
-      "assertions_total": 43,
+      "assertions_passed": 46,
+      "assertions_total": 46,
       "note": "0 inline writes outside else-fallbacks (78 inside else-fallbacks)"
     },
     {
@@ -1784,10 +1764,10 @@
         "roblox/src/server/WorldBuilder.luau",
         "roblox/src/shared/PbrPalette.luau"
       ],
-      "status": "PARTIAL_STUB",
+      "status": "SIMULATED_PASS",
       "assertions_passed": 3,
       "assertions_total": 4,
-      "note": "0 Neon in src/, Bloom Threshold=2.40, Exposure=-0.10; 7 residual LightEmission/Brightness/Highlight risks (unverified in live Studio)"
+      "note": "0 Neon in src/, Bloom Threshold=2.40, Exposure=-0.10; 0 residual LightEmission/Brightness/Highlight risks (unverified in live Studio)"
     },
     {
       "id": "S4-F07",
@@ -1801,7 +1781,7 @@
       "status": "SIMULATED_PASS",
       "assertions_passed": 5,
       "assertions_total": 5,
-      "note": "192 src files/90352 LOC; 0 god-files >1200 LOC; 0 cycles; 50 reliable / 4 unreliable; PreloadAsync timeout=4.5s"
+      "note": "203 src files/95531 LOC; 0 god-files >1200 LOC; 0 cycles; 53 reliable / 4 unreliable; PreloadAsync timeout=4.5s"
     },
     {
       "id": "S4-F08",
@@ -1810,7 +1790,7 @@
         "roblox/rokit.toml"
       ],
       "status": "PARTIAL_STUB",
-      "assertions_passed": 8,
+      "assertions_passed": 12,
       "assertions_total": 16,
       "note": "0/11 rokit pins installed; globalTypes.d.luau=True"
     },
@@ -1820,10 +1800,10 @@
       "files": [
         "roblox/tests/ip_cleanroom_audit.py"
       ],
-      "status": "SIMULATED_PASS",
-      "assertions_passed": 21,
+      "status": "SIMULATED_FAIL",
+      "assertions_passed": 19,
       "assertions_total": 21,
-      "note": "IP cleanroom 20/20; skill-tree non-guardrail hits=0"
+      "note": "IP cleanroom 19/20; skill-tree non-guardrail hits=1"
     },
     {
       "id": "S4-F10",
@@ -1850,7 +1830,7 @@
       "severity": "LOW",
       "file_line": "roblox/rokit.toml:4-15",
       "repro": "Check ~/.rokit/bin, /tmp/luau_bin, and PATH for every tool pinned in rokit.toml plus globalTypes.d.luau",
-      "actual": "5/11 rokit.toml binaries installed (installed: rojo, luau-lsp, selene, stylua, lune; missing: rokit, wally, wally-package-types, asphalt, rbxoc, rocale-cli, jest-roblox-cli, bedrock; globalTypes.d.luau present: True).",
+      "actual": "9/11 rokit.toml binaries installed (installed: rojo, luau-lsp, selene, stylua, lune, wally, wally-package-types, asphalt, rbxoc; missing: rocale-cli, jest-roblox-cli, bedrock, luau-analyze; globalTypes.d.luau present: True).",
       "expected": "Core headless toolchain (rojo, luau-lsp, globalTypes.d.luau, selene, stylua, lune) installed for .rbxl builds, strict LSP typechecking, linting, and formatting gates.",
       "impact": "Optional cloud/package CLI helpers absent; core headless build/LSP/lint/format toolchain is live."
     },
@@ -1863,12 +1843,12 @@
       "impact": "Zero live Roblox engine execution proof; runtime issues like IAS Sink ordering or Future Lighting HDR blowout can only be caught on live Studio/OCALE."
     },
     {
-      "severity": "MED",
-      "file_line": "roblox/src/client/QuestAndApothecaryUI.luau:142",
-      "repro": "Scan roblox/src/ for ParticleEmitter.LightEmission > 0, PointLight/Gui.Brightness > 1.0, Highlight.FillTransparency < 0.85",
-      "actual": "7 residual HDR/glow risk lines: 5 LightEmission>0 (e.g. 0.22-0.25), 2 Brightness>1.0 (e.g. PointLight 1.05-1.15), 0 Highlight.FillTransparency<0.85. Also PbrPalette.luau:21 comment still says '(Brightness=2.4)' while default.project.json/WorldBuilder set Brightness=1.65; TarosImpactCC flashes Brightness=0.06 (VfxController.luau:459).",
-      "expected": "All LightEmission capped/verified against Future Lighting + Bloom(Intensity=0.18, Threshold=2.40) and live Studio screenshots; stale PBR comment synced.",
-      "impact": "Bloom is well-capped (Threshold=2.40, Exposure=-0.10, ZERO Neon in src/), so catastrophic blowout is mitigated, but additive stacked LightEmission particles + 1.15 Brightness PointLights remain unverified in live Future Lighting."
+      "severity": "HIGH",
+      "file_line": "roblox/DEFINITIVE_OMNI_EXECUTION_PLAN.md",
+      "repro": "rg -n -i 'skill[\\s_-]*tree|PathwayTree' roblox/ across .luau, .py, .md",
+      "actual": "1 non-guardrail hit(s) found.",
+      "expected": "0 skill-tree / PathwayTree references.",
+      "impact": "Violates Zero-Skill-Tree architectural rule."
     }
   ]
 }

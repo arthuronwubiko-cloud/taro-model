@@ -89,6 +89,7 @@ export type HorizonFields = {
 	discoveredHerbs: { [string]: boolean },
 	discoveredPathways: { [string]: boolean },
 	claimedCodexMilestones: { [string]: boolean },
+	islandSecretsMask: { [string]: number },
 	controllerSkillMode: string,
 	controllerAssistMode: string,
 	hapticStrength: number,
@@ -213,6 +214,7 @@ function ProfileSchema.createDefaultHorizonFields(): HorizonFields
 		discoveredHerbs = {},
 		discoveredPathways = {},
 		claimedCodexMilestones = {},
+		islandSecretsMask = {},
 		controllerSkillMode = GamepadComfortConfig.DEFAULT_SKILL_MODE,
 		controllerAssistMode = GamepadComfortConfig.DEFAULT_ASSIST_MODE,
 		hapticStrength = GamepadComfortConfig.DEFAULT_HAPTIC_STRENGTH,
@@ -282,6 +284,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 		target.discoveredHerbs = defaults.discoveredHerbs
 		target.discoveredPathways = defaults.discoveredPathways
 		target.claimedCodexMilestones = defaults.claimedCodexMilestones
+		target.islandSecretsMask = defaults.islandSecretsMask
 		target.controllerSkillMode = defaults.controllerSkillMode
 		target.controllerAssistMode = defaults.controllerAssistMode
 		target.hapticStrength = defaults.hapticStrength
@@ -462,17 +465,18 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	if typeof(raw.archivedPathways) == "table" then
 		for pid, entry in pairs(raw.archivedPathways) do
 			if typeof(pid) == "string" and pid ~= "" and typeof(entry) == "table" then
+				local entryTbl = entry :: { [string]: any }
 				local mpClean: { [string]: number } = {}
-				if typeof(entry.moveProficiency) == "table" then
-					for mk, mv in pairs(entry.moveProficiency) do
+				if typeof(entryTbl.moveProficiency) == "table" then
+					for mk, mv in pairs(entryTbl.moveProficiency) do
 						if typeof(mk) == "string" and typeof(mv) == "number" and mv == mv then mpClean[mk] = math.clamp(mv, 0, 100) end
 					end
 				end
 				archived[pid] = {
-					rank = math.clamp(math.floor(tonumber(entry.rank) or 9), 1, 9),
-					masteryLevel = math.clamp(math.floor(tonumber(entry.masteryLevel) or 1), 1, 600),
-					masteryExp = math.max(0, math.floor(tonumber(entry.masteryExp) or 0)),
-					masteryTuningProgress = math.clamp(tonumber(entry.masteryTuningProgress) or 0, 0, 100),
+					rank = math.clamp(math.floor(tonumber(entryTbl.rank) or 9), 1, 9),
+					masteryLevel = math.clamp(math.floor(tonumber(entryTbl.masteryLevel) or 1), 1, 600),
+					masteryExp = math.max(0, math.floor(tonumber(entryTbl.masteryExp) or 0)),
+					masteryTuningProgress = math.clamp(tonumber(entryTbl.masteryTuningProgress) or 0, 0, 100),
 					moveProficiency = mpClean,
 				}
 			end
@@ -585,6 +589,15 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	target.discoveredHerbs = copyBoolMap(raw.discoveredHerbs, {})
 	target.discoveredPathways = copyBoolMap(raw.discoveredPathways, {})
 	target.claimedCodexMilestones = copyBoolMap(raw.claimedCodexMilestones, {})
+
+	-- 3-bit per-island secrets bitmask (0..7) for #1-#20 + hubs
+	local secretsOut: { [string]: number } = {}
+	if typeof(raw.islandSecretsMask) == "table" then
+		for islKey, maskVal in pairs(raw.islandSecretsMask) do
+			if typeof(islKey) == "string" and islKey ~= "" and #islKey <= 48 and typeof(maskVal) == "number" and maskVal == maskVal then secretsOut[islKey] = bit32.band(math.floor(maskVal), 7) end
+		end
+	end
+	target.islandSecretsMask = secretsOut
 	target.controllerSkillMode = GamepadComfortConfig.sanitizeSkillMode(raw.controllerSkillMode)
 	target.controllerAssistMode = GamepadComfortConfig.sanitizeAssistMode(raw.controllerAssistMode)
 	target.hapticStrength = GamepadComfortConfig.sanitizeHapticStrength(raw.hapticStrength)
@@ -631,7 +644,7 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 			if typeof(k) == "string" and #k > 0 and #k <= 32 then
 				local vt = typeof(v)
 				if vt == "string" then
-					cleanScroll[k] = string.sub(v, 1, 120)
+					cleanScroll[k] = string.sub(v :: string, 1, 120)
 				elseif (vt == "number" and v == v and v ~= math.huge and v ~= -math.huge) or vt == "boolean" then
 					cleanScroll[k] = v
 				end
@@ -683,8 +696,9 @@ function ProfileSchema.sanitizeHorizonFields(raw: any, target: any)
 	if typeof(raw.auraTransferLedger) == "table" then
 		for tk, entry in pairs(raw.auraTransferLedger) do
 			if typeof(tk) == "string" and tk ~= "" and #tk <= 64 and typeof(entry) == "table" then
-				local rawCnt = tonumber(entry.count)
-				local rawWin = tonumber(entry.windowStartUtc)
+				local entryTbl = entry :: { [string]: any }
+				local rawCnt = tonumber(entryTbl.count)
+				local rawWin = tonumber(entryTbl.windowStartUtc)
 				local cnt = if rawCnt and rawCnt == rawCnt and rawCnt ~= math.huge and rawCnt ~= -math.huge then math.max(0, math.floor(rawCnt)) else 0
 				local win = if rawWin and rawWin == rawWin and rawWin ~= math.huge and rawWin ~= -math.huge then math.max(0, math.floor(rawWin)) else 0
 				transferOut[tk] = { count = cnt, windowStartUtc = win }

@@ -60,17 +60,14 @@ local function hashShipId(boat: Model): number
 end
 
 local function sendTurretAimPacket(boat: Model, aimDir: Vector3, turretIdx: number)
-	local okEv, ev = pcall(function(): any
-		local fn = (Remotes :: any).getUnreliableEvent
-		if type(fn) == "function" then return fn("TurretAimUnreliable") end
-		return nil
-	end)
-	if not okEv or not ev then return end
 	local ammoCode = AMMO_CODES[currentAmmo] or 0
 	local nowSec = os.clock()
 	pcall(function() nowSec = Workspace:GetServerTimeNow() end)
 	local okBuf, buf = pcall(BinaryPacketCodec.packTurretFire, hashShipId(boat), turretIdx, ammoCode, aimDir.X, aimDir.Y, aimDir.Z, nowSec)
-	if okBuf and buf then pcall(function() ev:FireServer(buf) end) end
+	if okBuf and buf then pcall(function()
+		local ev = Remotes.getUnreliableEvent("TurretAimUnreliable")
+		ev:FireServer(buf)
+	end) end
 end
 
 local screenGui: ScreenGui? = nil
@@ -529,7 +526,7 @@ local function bindContextualInputs(active: boolean)
 		if not ic and not casBound then
 			casBound = true
 			clearFallbackClicks()
-			if fireBtn then table.insert(fallbackClickConns, fireBtn.MouseButton1Click:Connect(fireSalvo)) end
+			if fireBtn then table.insert(fallbackClickConns, fireBtn.MouseButton1Click:Connect(function() fireSalvo() end)) end
 			if ammoBtn then table.insert(fallbackClickConns, ammoBtn.MouseButton1Click:Connect(cycleAmmo)) end
 			if repairBtn then table.insert(fallbackClickConns, repairBtn.MouseButton1Click:Connect(requestRepair)) end
 			if slipBtn then table.insert(fallbackClickConns, slipBtn.MouseButton1Click:Connect(requestPhaseSlip)) end
@@ -565,10 +562,11 @@ local function bindContextualInputs(active: boolean)
 			end)
 		end
 	elseif not active then
-		if inputCtxInst then pcall(function()
-			local ctxAny: any = inputCtxInst
+		local icInst = inputCtxInst
+		if icInst then pcall(function()
+			local ctxAny: any = icInst
 			ctxAny.Enabled = false
-			for _, ch in ipairs(inputCtxInst:GetChildren()) do
+			for _, ch in ipairs(icInst:GetChildren()) do
 				ch:Destroy()
 			end
 		end) end
@@ -907,12 +905,14 @@ function NavalTurretHUD.destroy()
 			ContextActionService:UnbindAction("NavalRepairFallback")
 		end)
 	end
-	if inputCtxInst then
-		pcall(function() inputCtxInst:Destroy() end)
+	local icInst = inputCtxInst
+	if icInst then
+		pcall(function() icInst:Destroy() end)
 		inputCtxInst = nil
 	end
-	if screenGui then
-		pcall(function() screenGui:Destroy() end)
+	local sg = screenGui
+	if sg then
+		pcall(function() sg:Destroy() end)
 		screenGui = nil
 	end
 	initialized = false

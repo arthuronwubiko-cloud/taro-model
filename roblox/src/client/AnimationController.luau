@@ -89,21 +89,23 @@ local function resolveRegistry(): any
 	pcall(function()
 		local shared = ReplicatedStorage:FindFirstChild("Shared")
 		local mod = shared and shared:FindFirstChild("AnimationRegistry")
-		if mod then animRegistry = require(mod) end
+		if mod and mod:IsA("ModuleScript") then animRegistry = (require :: (ModuleScript) -> any)(mod) end
 	end)
 	return animRegistry
 end
 
 local function resolvePoseSolver(): any
-	if poseSolver == nil then pcall(function()
-		local shared = ReplicatedStorage:FindFirstChild("Shared")
-		local mod = shared and shared:FindFirstChild("HeadlessPoseSolver")
-		if mod then poseSolver = require(mod) end
-	end) end
+	if poseSolver == nil then
+		pcall(function()
+			local shared = ReplicatedStorage:FindFirstChild("Shared")
+			local mod = shared and shared:FindFirstChild("HeadlessPoseSolver")
+			if mod and mod:IsA("ModuleScript") then poseSolver = (require :: (ModuleScript) -> any)(mod) end
+		end)
+	end
 	if poseSolver and not poseRegistryLoaded then
 		local reg = resolveRegistry()
 		if reg and type(poseSolver.loadRegistry) == "function" then
-			local loaded = poseSolver.loadRegistry(reg)
+			local loaded = (poseSolver.loadRegistry :: (any) -> number)(reg)
 			if loaded > 0 then poseRegistryLoaded = true end
 		end
 	end
@@ -134,7 +136,7 @@ local function getOrCreateState(character: Model): CharTrackState
 	local state = charStates[character]
 	if not state then
 		local solver = resolvePoseSolver()
-		local rig = if solver and type(solver.createRig) == "function" then solver.createRig() else nil
+		local rig = if solver and type(solver.createRig) == "function" then (solver.createRig :: () -> any)() else nil
 		state = {
 			tracks = {},
 			markerConns = {},
@@ -233,7 +235,7 @@ local function stepAllPoseRigs(dt: number)
 			end
 			applySolvedPoseToMotors(character, state)
 			if stepped == 0 and not inHitStop then
-				local liveTracks = if type(solver.getActiveTrackCount) == "function" then solver.getActiveTrackCount(state.poseRig) else 0
+				local liveTracks = if type(solver.getActiveTrackCount) == "function" then (solver.getActiveTrackCount :: (any) -> number)(state.poseRig) else 0
 				if liveTracks == 0 then
 					table.clear(state.activePoseClips)
 					resetMotorsToIdentity(state)
@@ -269,7 +271,7 @@ local function resolveLayerAssetId(clipId: string, allowKeyframeSequence: boolea
 		if cached and cached ~= "" then return cached, "ProceduralClip" end
 		local cp = resolveClipProvider()
 		if cp and type(reg.buildKeyframeSequence) == "function" then
-			local seq = reg.buildKeyframeSequence(clipId)
+			local seq = (reg.buildKeyframeSequence :: (string) -> any)(clipId)
 			if seq then
 				local regOk, contentId = pcall(function()
 					local cpAny: any = cp
@@ -396,7 +398,7 @@ function AnimationController.step(dt: number) stepAllPoseRigs(dt) end
 function AnimationController.play(character: Model, clipId: string, opts: PlayOptions?): boolean
 	if not character or typeof(clipId) ~= "string" or clipId == "" then return false end
 	local reg = resolveRegistry()
-	local clipDef = if reg and type(reg.getClip) == "function" then reg.getClip(clipId) else nil
+	local clipDef = if reg and type(reg.getClip) == "function" then (reg.getClip :: (string) -> any)(clipId) else nil
 	if not clipDef then return false end
 
 	-- Layer 1: Artist override IDs (or opt-in KeyframeSequence registration)
@@ -587,8 +589,9 @@ function AnimationController.destroy()
 	for char in pairs(charStates) do
 		AnimationController.clearCharacter(char)
 	end
-	if poseStepConn then
-		pcall(function() poseStepConn:Disconnect() end)
+	local psc = poseStepConn
+	if psc then
+		pcall(function() psc:Disconnect() end)
 		poseStepConn = nil
 	end
 	if impulseBound then
@@ -653,7 +656,8 @@ function AnimationController.verifyBeastClipBindings(): BeastClipBindingResult
 				kfCount = #kfs
 				fallbackOk = true
 				local prevTime = -0.001
-				for _, kf in ipairs(kfs) do
+				for _, kfRaw in ipairs(kfs) do
+					local kf = kfRaw :: { [string]: any }
 					local t = tonumber(kf.time)
 					if t == nil or t < prevTime or t > dur + 0.001 then
 						fallbackOk = false
@@ -662,7 +666,8 @@ function AnimationController.verifyBeastClipBindings(): BeastClipBindingResult
 					end
 					prevTime = t
 					if type(kf.poses) == "table" then
-						for _, poseSpec in ipairs(kf.poses) do
+						for _, poseSpecRaw in ipairs(kf.poses) do
+							local poseSpec = poseSpecRaw :: { [string]: any }
 							if type(poseSpec.jointName) ~= "string" or poseSpec.jointName == "" then
 								fallbackOk = false
 								reason = "invalid pose jointName"
@@ -680,7 +685,8 @@ function AnimationController.verifyBeastClipBindings(): BeastClipBindingResult
 					end
 					if not fallbackOk then break end
 					if type(kf.markers) == "table" then
-						for _, mSpec in ipairs(kf.markers) do
+						for _, mSpecRaw in ipairs(kf.markers) do
+							local mSpec = mSpecRaw :: { [string]: any }
 							if type(mSpec.name) ~= "string" or not ALLOWED_MARKERS[mSpec.name] then
 								fallbackOk = false
 								reason = "invalid marker name: " .. tostring(mSpec.name)

@@ -28,6 +28,59 @@ local REPEAT_WINDOW_SEC = 6.0
 local PARTY_CREDIT_RADIUS = 180
 local PARTY_CREDIT_MIN_SHARE = 0.15
 local NPC_PROXIMITY_MARGIN = 160
+local ISLAND_SECRETS_FULL_MASK = 0b111 -- 3-bit IslandSecretsMask (bits 0..2)
+
+local function ensureSecretsTable(profile: any): { [string]: number }
+	if typeof(profile.islandSecretsMasks) ~= "table" then profile.islandSecretsMasks = {} end
+	return profile.islandSecretsMasks
+end
+
+function QuestService.getIslandSecretsMask(player: Player, islandId: string): number
+	local session = PlayerDataService.getSession(player)
+	if not session or not session.profile then return 0 end
+	local masks = (session.profile :: any).islandSecretsMasks
+	if typeof(masks) ~= "table" then return 0 end
+	local raw = masks[islandId]
+	if type(raw) ~= "number" then return 0 end
+	return bit32.band(math.floor(raw), ISLAND_SECRETS_FULL_MASK)
+end
+
+function QuestService.isIslandSecretsComplete(player: Player, islandId: string): boolean return QuestService.getIslandSecretsMask(player, islandId) == ISLAND_SECRETS_FULL_MASK end
+
+function QuestService.recordIslandSecret(player: Player, islandId: string, bitIndex: number): (boolean, number, boolean)
+	if type(bitIndex) ~= "number" or bitIndex < 0 or bitIndex > 2 or bitIndex ~= math.floor(bitIndex) then return false, QuestService.getIslandSecretsMask(player, islandId), false end
+	local session = PlayerDataService.getSession(player)
+	if not session or session.loadFailed then return false, 0, false end
+	local entry = QuestGiverAtlas.getByIslandId(islandId)
+	if not entry then return false, 0, false end
+
+	local masks = ensureSecretsTable(session.profile)
+	local prevMask = if type(masks[islandId]) == "number" then bit32.band(math.floor(masks[islandId]), ISLAND_SECRETS_FULL_MASK) else 0
+	local bitFlag = bit32.lshift(1, bitIndex)
+	if bit32.band(prevMask, bitFlag) ~= 0 then return false, prevMask, prevMask == ISLAND_SECRETS_FULL_MASK end
+
+	local nextMask = bit32.bor(prevMask, bitFlag)
+	masks[islandId] = nextMask
+	session.profile.tarots += 10
+	TelemetryService.logEconomy(player, "Source", "Tarots", 10, session.profile.tarots, "Gameplay", "secret_bit_" .. islandId)
+
+	local justCompleted = (nextMask == ISLAND_SECRETS_FULL_MASK)
+	if justCompleted then
+		local bonusV = if entry.SeaId == 3 then 5000 elseif entry.SeaId == 2 then 1500 else 300
+		local bonusT = if entry.SeaId == 3 then 45 elseif entry.SeaId == 2 then 30 else 20
+		session.profile.verits += bonusV
+		session.profile.tarots += bonusT
+		TelemetryService.logEconomy(player, "Source", "Verits", bonusV, session.profile.verits, "Gameplay", "secret_complete_" .. islandId)
+		TelemetryService.logEconomy(player, "Source", "Tarots", bonusT, session.profile.tarots, "Gameplay", "secret_complete_" .. islandId)
+		PlayerDataService.notify(player, string.format("HARBOR SEAL COMPLETE: %s (3/3)! +%d V| · +%d Tarots", entry.IslandDisplayName, bonusV, bonusT), Color3.fromRGB(217, 198, 86))
+	else
+		PlayerDataService.notify(player, string.format("SECRET DISCOVERED on %s! +10 Tarots", entry.IslandDisplayName), Color3.fromRGB(168, 202, 217))
+	end
+
+	session.dirty = true
+	PlayerDataService.syncClient(player)
+	return true, nextMask, justCompleted
+end
 
 local PHENOM_INDEX_TO_CLOCK_ID: { [number]: string } = {
 	[21] = "floating_market",
@@ -128,7 +181,7 @@ local function checkGuildTitles(player: Player, profile: any)
 	local s3EventDone = false
 
 	for _, entry in ipairs(QuestGiverAtlas.ALL) do
-		local qMap = completed[entry.IslandId]
+		local qMap: { [string]: number }? = completed[entry.IslandId]
 		local hasAny = false
 		if qMap then
 			for _, cnt in pairs(qMap) do
@@ -261,7 +314,8 @@ function QuestService.completeActiveQuest(player: Player)
 	-- Roll Reagent Reward Pouches
 	local reagentNotes: { string } = {}
 	if typeof(quest.ReagentRewards) == "table" then
-		for _, spec in ipairs(quest.ReagentRewards) do
+		for _, rawSpec in ipairs(quest.ReagentRewards :: { any }) do
+			local spec: any = rawSpec
 			if math.random() <= spec.DropChance then
 				local cnt = math.random(spec.MinCount, spec.MaxCount)
 				PlayerDataService.addReagent(player, spec.ReagentId, cnt)
@@ -277,7 +331,8 @@ function QuestService.completeActiveQuest(player: Player)
 	qMap[quest.QuestId] = prevCount + 1
 	if prevCount == 0 then
 		local allDone = true
-		for _, qt in ipairs(entry.Quests) do
+		for _, rawQt in ipairs(entry.Quests :: { any }) do
+			local qt: any = rawQt
 			if (qMap[qt.QuestId] or 0) <= 0 then
 				allDone = false
 				break
@@ -326,13 +381,26 @@ function QuestService.completeActiveQuest(player: Player)
 	PlayerDataService.notify(player, msg, Color3.fromRGB(102, 212, 142))
 	PlayerDataService.grantCharacterXp(player, xpGain, nil, nil)
 
-	-- Lv 25 #2 Seagull Lighthouse Breadcrumb
+	-- FTUE #1 -> #2 tactile chain hints (R-Parry/Uptilt -> 150 V| -> 100 V| Grapple -> Sealed Tarot Manifest)
+	if quest.QuestId == "Sea1_01_Q1" and (profile.onboardingFunnelStep or 1) < 3 then
+		profile.onboardingFunnelStep = 3
+		TelemetryService.logFunnelStep(player, "FirstSeaOnboarding", 3, "CompletedSea1_01_Q1")
+		Remotes.getEvent("OnboardingSync"):FireClient(player, {
+			kind = "FtueGrappleDrill",
+			islandIndex = 1,
+			grappleCost = 100,
+			text = "[FTUE] 150 V| earned! Claim the 100 V| Harbor Grapple at the North Docks winch, then master R-Parry -> Uptilt!",
+		})
+	end
+
+	-- Lv 25 #2 Seagull Lighthouse Breadcrumb & Sealed Tarot Manifest voyage
 	if not lv25BreadcrumbSent[player] and (profile.level >= 25 or quest.QuestId == "Sea1_01_Q5") and profile.activePathwayId == nil then
 		lv25BreadcrumbSent[player] = true
 		Remotes.getEvent("OnboardingSync"):FireClient(player, {
 			kind = "Lv25SanctumHint",
 			islandIndex = 2,
-			text = "[AWAKENING READY] Sail to #2 Seagull Lighthouse — Awaken Your Rank 9 Pathway for 5,000 V|!",
+			manifestItem = "Sealed Tarot Manifest",
+			text = "[VOYAGE READY] Pin the Sealed Tarot Manifest on the Sea Map Board & sail to #2 Seagull Lighthouse (Rank 9 Awakening: 5,000 V|)!",
 		})
 	end
 end

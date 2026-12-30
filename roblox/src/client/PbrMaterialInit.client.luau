@@ -118,7 +118,7 @@ local function createGrainContent(kind: GrainKind): any?
 		if not img then return nil end
 		local pixels = buildGrainPixels(kind)
 		img:WritePixelsBuffer(Vector2.zero, Vector2.new(TEX_SIZE, TEX_SIZE), pixels)
-		return contentLib.fromObject(img)
+		return (contentLib.fromObject :: (any) -> any)(img)
 	end)
 	if ok and result ~= nil then return result end
 	return nil

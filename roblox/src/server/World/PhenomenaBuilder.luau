@@ -201,17 +201,17 @@ function PhenomenaBuilder.buildVaultedPhenomena(ctx: WorldCtx)
 		ShorelineSwashBuilder.applyHeroSlimLod(model)
 
 		if ph.index == 21 then
-			buildFloatingMarket(ctx, model, ph)
+			buildFloatingMarket(ctx, model, ph :: any)
 		elseif ph.index == 22 then
-			buildSunkenGraveyard(ctx, model, ph)
+			buildSunkenGraveyard(ctx, model, ph :: any)
 		elseif ph.index == 23 then
-			buildBoilingSaltFlats(ctx, model, ph)
+			buildBoilingSaltFlats(ctx, model, ph :: any)
 		elseif ph.index == 24 then
-			buildSunkenSeaRibs(ctx, model, ph)
+			buildSunkenSeaRibs(ctx, model, ph :: any)
 		elseif ph.index == 25 then
-			buildNorthernIceRibbon(ctx, model, ph)
+			buildNorthernIceRibbon(ctx, model, ph :: any)
 		elseif ph.index == 26 then
-			buildGrandClockTower(ctx, model, ph)
+			buildGrandClockTower(ctx, model, ph :: any)
 		end
 
 		local stationKey = if ph.index == 22 then "PathwayEraser" elseif ph.index == 24 then "FruitEraser" elseif ph.index == 21 then "BlackMarket" else "PhenomenonVault"

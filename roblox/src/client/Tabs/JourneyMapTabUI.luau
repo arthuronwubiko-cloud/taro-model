@@ -150,7 +150,8 @@ function JourneyMapTabUI.render(ctx: any)
 		if qEntry then
 			local doneMap = (p and p.completedIslandQuests and p.completedIslandQuests[qEntry.IslandId]) or {}
 			local doneCnt = 0
-			for _, qSpec in ipairs(qEntry.Quests) do
+			for _, qSpecRaw in ipairs(qEntry.Quests) do
+				local qSpec: { [string]: any } = qSpecRaw :: any
 				if (doneMap[qSpec.QuestId] or 0) > 0 then
 					doneCnt += 1
 				end

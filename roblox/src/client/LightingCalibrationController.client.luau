@@ -325,17 +325,24 @@ local function deduplicatePostEffects(): (BloomEffect, ColorCorrectionEffect, At
 		atmo.Parent = Lighting
 	end
 
-	-- v750 ColorLutContent hook (silently ignored on older engines/mocks)
+	-- v750 ColorLutContent hook: prefer explicit URI attribute, else runtime 1024x32 EditableImage 3D LUT
 	pcall(function()
 		local lutAttr = Workspace:GetAttribute("TarosColorLutUri")
 		if typeof(lutAttr) == "string" and lutAttr ~= "" then
 			local ccAny: any = cc
 			local contentLib: any = Content
 			if type(contentLib) == "table" and type(contentLib.fromUri) == "function" then
-				ccAny.ColorLutContent = contentLib.fromUri(lutAttr)
+				ccAny.ColorLutContent = (contentLib.fromUri :: (string) -> any)(lutAttr)
 			else
 				ccAny.ColorLutContent = lutAttr
 			end
+			return
+		end
+		local lightingFolder = script.Parent and script.Parent:FindFirstChild("Lighting")
+		local lutMod = lightingFolder and lightingFolder:FindFirstChild("RuntimeFilmicLut")
+		if lutMod and lutMod:IsA("ModuleScript") then
+			local okLut, lutLib = pcall(require, lutMod)
+			if okLut and type(lutLib) == "table" and type((lutLib :: any).applyToColorCorrection) == "function" then ((lutLib :: any).applyToColorCorrection :: (ColorCorrectionEffect) -> any)(cc) end
 		end
 	end)
 
@@ -390,7 +397,8 @@ local function rebuildIndoorZonesIfNeeded()
 		return list
 	end)
 	if ok and typeof(entries) == "table" and #entries > 0 then
-		local okBuild, tree = pcall(function() return QuickBvhZone.build(entries) end)
+		local qbz: any = QuickBvhZone
+		local okBuild, tree = pcall(function() return qbz.build(entries) end)
 		if okBuild then
 			_indoorBvh = tree
 			return
@@ -412,7 +420,8 @@ local function isCameraIndoors(): boolean
 
 	rebuildIndoorZonesIfNeeded()
 	if _indoorBvh then
-		local ok, hit = pcall(function() return QuickBvhZone.queryPoint(_indoorBvh, probePos :: Vector3) end)
+		local qbz: any = QuickBvhZone
+		local ok, hit = pcall(function() return qbz.queryPoint(_indoorBvh, probePos :: Vector3) end)
 		if ok and hit ~= nil then return true end
 	end
 	return false

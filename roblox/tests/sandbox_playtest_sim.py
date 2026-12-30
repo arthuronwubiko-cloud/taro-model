@@ -346,6 +346,13 @@ def _collect_server_handlers() -> Dict[str, ServerHandler]:
         map_ln = map_text.count("\n", 0, map_text.find("SeaMapBoardAction")) + 1
         register("SeaMapBoardAction", map_path, map_ln, _extract_actions_from_block(map_text), "SeaMapBoardService.init")
 
+    # 10. DialogueService.luau (Server-Validated Dialogue DAG Service)
+    dlg_path = SERVER_DIR / "DialogueService.luau"
+    if dlg_path.exists():
+        dlg_text = _read_text(dlg_path)
+        dlg_ln = dlg_text.count("\n", 0, dlg_text.find("DialogueAction")) + 1
+        register("DialogueAction", dlg_path, dlg_ln, _extract_actions_from_block(dlg_text), "DialogueService.init")
+
     return handlers
 
 
@@ -481,6 +488,7 @@ def _build_luau_playtest_bundle() -> str:
         ("NavalTypes", SHARED_DIR / "NavalTypes.luau"),
         ("NavalVesselRegistry", SHARED_DIR / "NavalVesselRegistry.luau"),
         ("Islands", SHARED_DIR / "Islands.luau"),
+        ("IslandCoordinateAtlas", SHARED_DIR / "IslandCoordinateAtlas.luau"),
         ("SeaWeatherConfig", SHARED_DIR / "SeaWeatherConfig.luau"),
         ("GerstnerWaveField", SHARED_DIR / "GerstnerWaveField.luau"),
         ("WeaponsCatalog", SHARED_DIR / "WeaponsCatalog.luau"),

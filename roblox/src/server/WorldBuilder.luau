@@ -189,7 +189,7 @@ local function attachBudgetLight(parent: BasePart, color: Color3, range: number,
 	local pl = Instance.new("PointLight")
 	pl.Color = PbrPalette.clampAlbedo(color, false)
 	pl.Range = math.min(range, 20)
-	pl.Brightness = math.min(brightness, 1.15)
+	pl.Brightness = math.min(brightness, 1.0)
 	pl.Shadows = false
 	CollectionService:AddTag(pl, "IslandLampLight")
 	pl.Parent = parent
@@ -221,7 +221,7 @@ local function addStreetLamp(parent: Instance, pos: Vector3, glowColor: Color3)
 	local bulbCol = PbrPalette.clampAlbedo(glowColor, false)
 	local bulb = makePart(parent, "LampBulb", Vector3.new(1.5, 1.7, 1.5), CFrame.new(pos + Vector3.new(0, 11.4, 0)), bulbCol, Enum.Material.SmoothPlastic)
 	bulb.Reflectance = 0.08
-	attachBudgetLight(bulb, bulbCol, 18, 1.05)
+	attachBudgetLight(bulb, bulbCol, 18, 0.95)
 end
 
 local function addMarketStall(parent: Instance, name: string, cf: CFrame, awningColor: Color3)
@@ -909,16 +909,17 @@ function WorldBuilder.build()
 		end
 
 		IslandSpawnService.hydrateWorld(world, seaIslands, {})
-		SeaMapBoardService.buildStarterBoards(world, targetSeaId)
+		SeaMapBoardService.buildAllSeaPavilions(world, targetSeaId)
 		Workspace:SetAttribute("WorldReady", true)
 		return
 	end
 
+	local islandList: { Islands.IslandDef } = Islands.LIST :: any
 	local orderedIslands: { Islands.IslandDef } = {}
-	if Islands.LIST[2] then table.insert(orderedIslands, Islands.LIST[2]) end
-	if Islands.LIST[1] then table.insert(orderedIslands, Islands.LIST[1]) end
-	for i = 3, #Islands.LIST do
-		table.insert(orderedIslands, Islands.LIST[i])
+	if islandList[2] then table.insert(orderedIslands, islandList[2]) end
+	if islandList[1] then table.insert(orderedIslands, islandList[1]) end
+	for i = 3, #islandList do
+		table.insert(orderedIslands, islandList[i])
 	end
 
 	for buildIdx, isl in ipairs(orderedIslands) do

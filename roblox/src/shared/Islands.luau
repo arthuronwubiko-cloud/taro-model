@@ -667,14 +667,14 @@ end
 function Islands.getById(id: string): IslandDef?
 	local resolved = if id == "windmill_terrace" then "seagull_lighthouse" else id
 	for _, isl in ipairs(Islands.LIST) do
-		if isl.id == resolved then return isl end
+		if isl.id == resolved then return isl :: any end
 	end
 	return nil
 end
 
 function Islands.getByIndex(idx: number): IslandDef?
 	for _, isl in ipairs(Islands.LIST) do
-		if isl.index == idx then return isl end
+		if isl.index == idx then return isl :: any end
 	end
 	return nil
 end
@@ -689,7 +689,7 @@ function Islands.getNearestIsland(pos: Vector3): IslandDef
 			best = isl
 		end
 	end
-	return best
+	return best :: any
 end
 
 function Islands.getBoatTier(boatId: string): BoatTier

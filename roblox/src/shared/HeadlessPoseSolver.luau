@@ -221,8 +221,8 @@ function HeadlessPoseSolver.loadRegistry(animRegistry: any): number
 	if type(animRegistry) ~= "table" or type(animRegistry.CLIPS) ~= "table" then return 0 end
 	local count = 0
 	for _, def in pairs(animRegistry.CLIPS) do
-		if type(def) == "table" and type(def.id) == "string" and type(def.keyframes) == "table" then
-			HeadlessPoseSolver.loadClip(def)
+		if type(def) == "table" and type((def :: any).id) == "string" and type((def :: any).keyframes) == "table" then
+			HeadlessPoseSolver.loadClip(def :: ClipDef)
 			count += 1
 		end
 	end
@@ -256,7 +256,7 @@ end
 
 function HeadlessPoseSolver.createRig(): PoseRig
 	local n = #globalJointNames
-	local tracks: { TrackSlot } = table.create(MAX_TRACKS)
+	local tracks: { TrackSlot } = table.create(MAX_TRACKS) :: any
 	for s = 1, MAX_TRACKS do
 		tracks[s] = {
 			active = false,
@@ -283,41 +283,41 @@ function HeadlessPoseSolver.createRig(): PoseRig
 
 	local rig: PoseRig = {
 		jointCount = 0,
-		jointNames = table.create(n),
+		jointNames = table.create(n) :: { string },
 		jointIndex = {},
-		parentIndex = table.create(n),
-		restPx = table.create(n),
-		restPy = table.create(n),
-		restPz = table.create(n),
-		localPx = table.create(n),
-		localPy = table.create(n),
-		localPz = table.create(n),
-		localQx = table.create(n),
-		localQy = table.create(n),
-		localQz = table.create(n),
-		localQw = table.create(n),
-		basePx = table.create(n),
-		basePy = table.create(n),
-		basePz = table.create(n),
-		baseQx = table.create(n),
-		baseQy = table.create(n),
-		baseQz = table.create(n),
-		baseQw = table.create(n),
-		remWeight = table.create(n),
-		addPx = table.create(n),
-		addPy = table.create(n),
-		addPz = table.create(n),
-		addQx = table.create(n),
-		addQy = table.create(n),
-		addQz = table.create(n),
-		addQw = table.create(n),
-		worldPx = table.create(n),
-		worldPy = table.create(n),
-		worldPz = table.create(n),
-		worldQx = table.create(n),
-		worldQy = table.create(n),
-		worldQz = table.create(n),
-		worldQw = table.create(n),
+		parentIndex = table.create(n) :: { number },
+		restPx = table.create(n) :: { number },
+		restPy = table.create(n) :: { number },
+		restPz = table.create(n) :: { number },
+		localPx = table.create(n) :: { number },
+		localPy = table.create(n) :: { number },
+		localPz = table.create(n) :: { number },
+		localQx = table.create(n) :: { number },
+		localQy = table.create(n) :: { number },
+		localQz = table.create(n) :: { number },
+		localQw = table.create(n) :: { number },
+		basePx = table.create(n) :: { number },
+		basePy = table.create(n) :: { number },
+		basePz = table.create(n) :: { number },
+		baseQx = table.create(n) :: { number },
+		baseQy = table.create(n) :: { number },
+		baseQz = table.create(n) :: { number },
+		baseQw = table.create(n) :: { number },
+		remWeight = table.create(n) :: { number },
+		addPx = table.create(n) :: { number },
+		addPy = table.create(n) :: { number },
+		addPz = table.create(n) :: { number },
+		addQx = table.create(n) :: { number },
+		addQy = table.create(n) :: { number },
+		addQz = table.create(n) :: { number },
+		addQw = table.create(n) :: { number },
+		worldPx = table.create(n) :: { number },
+		worldPy = table.create(n) :: { number },
+		worldPz = table.create(n) :: { number },
+		worldQx = table.create(n) :: { number },
+		worldQy = table.create(n) :: { number },
+		worldQz = table.create(n) :: { number },
+		worldQw = table.create(n) :: { number },
 		tracks = tracks,
 		sortedTrackIdx = table.create(MAX_TRACKS, 0),
 		activeTrackCount = 0,
@@ -328,11 +328,11 @@ function HeadlessPoseSolver.createRig(): PoseRig
 		seqCounter = 0,
 		markerListeners = {},
 		windowListeners = {},
-		pendingClipId = table.create(16),
-		pendingName = table.create(16),
-		pendingValue = table.create(16),
-		pendingTime = table.create(16),
-		pendingCb = table.create(16),
+		pendingClipId = table.create(16) :: { string },
+		pendingName = table.create(16) :: { string },
+		pendingValue = table.create(16) :: { string },
+		pendingTime = table.create(16) :: { number },
+		pendingCb = table.create(16) :: { ((string, string, string, number) -> ())? },
 	}
 	syncRigJointCapacity(rig)
 	return rig

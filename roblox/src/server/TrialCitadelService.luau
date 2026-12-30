@@ -242,12 +242,18 @@ local function fireCitadelEvent(player: Player, payload: { [string]: any })
 	local rem = getRemotes()
 	if not rem or type(rem.getEvent) ~= "function" then return end
 	local ok, ev = pcall(rem.getEvent, "GenreAction")
-	if ok and ev and type(ev.FireClient) == "function" then pcall(function() ev:FireClient(player, payload) end) end
+	if ok and ev then
+		local fireFn: any = (ev :: any).FireClient
+		if type(fireFn) == "function" then pcall(function() (fireFn :: (...any) -> ())(ev, player, payload) end) end
+	end
 end
 
 local function destroyRunEnemies(run: ActiveCitadelRun)
 	for _, entry in pairs(run.aliveEnemies) do
-		if typeof(entry) == "table" and entry.model and typeof(entry.model) == "Instance" then pcall(function() entry.model:Destroy() end) end
+		if typeof(entry) == "table" and entry.model and typeof(entry.model) == "Instance" then
+			local m: Instance = entry.model :: any
+			pcall(function() m:Destroy() end)
+		end
 	end
 	table.clear(run.aliveEnemies)
 	run.aliveCount = 0
@@ -260,7 +266,8 @@ local function spawnWave(run: ActiveCitadelRun, def: TrialCitadelConfig.CitadelD
 	run.aliveEnemies = {}
 	run.aliveCount = 0
 	for i, pos in ipairs(positions) do
-		local spawned = if deps.spawnEnemyFn then deps.spawnEnemyFn(def, wave, pos, i) else spawnDefaultHumanoidEnemy(def, wave, pos, i)
+		local customSpawnFn = deps.spawnEnemyFn
+		local spawned = if customSpawnFn then customSpawnFn(def, wave, pos, i) else spawnDefaultHumanoidEnemy(def, wave, pos, i)
 		local enemyId = if typeof(spawned) == "table" and type(spawned.id) == "string" then spawned.id else string.format("citadel_%s_w%d_%d", def.id, run.waveIndex, i)
 		run.aliveEnemies[enemyId] = spawned or { id = enemyId, isHumanoid = true, position = pos }
 		run.aliveCount += 1
@@ -467,7 +474,7 @@ end
 
 function TrialCitadelService.init(customDeps: ServiceDeps?)
 	if customDeps then
-		for k, v in pairs(customDeps) do
+		for k, v in pairs(customDeps :: any) do
 			(deps :: any)[k] = v
 		end
 	end

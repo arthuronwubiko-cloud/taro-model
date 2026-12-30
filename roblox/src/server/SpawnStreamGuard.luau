@@ -60,10 +60,11 @@ local function isOverheadCanopyOrRoof(hit: any, targetY: number): boolean
 	if hitPos and typeof(hitPos) == "Vector3" and hitPos.Y > (targetY + MAX_STEP_UP_STUDS) then return true end
 	local inst = hit.Instance
 	if inst and typeof(inst) == "Instance" then
-		if inst == Workspace.Terrain or inst.ClassName == "Terrain" then return false end
-		if inst:GetAttribute("IsOverheadCanopy") == true then return true end
-		if inst:GetAttribute("IsGroundSurface") == true then return false end
-		local lower = string.lower(inst.Name or "")
+		local instTyped: Instance = inst :: any
+		if instTyped == Workspace.Terrain or instTyped.ClassName == "Terrain" then return false end
+		if instTyped:GetAttribute("IsOverheadCanopy") == true then return true end
+		if instTyped:GetAttribute("IsGroundSurface") == true then return false end
+		local lower = string.lower(instTyped.Name or "")
 		for _, pat in ipairs(CANOPY_NAME_PATTERNS) do
 			if string.find(lower, pat, 1, true) ~= nil then return true end
 		end
@@ -107,9 +108,10 @@ end
 function SpawnStreamGuard.safeSpawnCharacter(player: Player, character: Model, targetCFrame: CFrame): boolean
 	if not character or not character.Parent then return false end
 
-	local hrp = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hrp: BasePart? = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hrp then hrp = character:WaitForChild("HumanoidRootPart", 2) :: BasePart? end
 	if not hrp or not character.Parent then return false end
+	local rootPart: BasePart = hrp
 
 	local unanchored = false
 	local connections: { RBXScriptConnection } = {}
@@ -143,7 +145,7 @@ function SpawnStreamGuard.safeSpawnCharacter(player: Player, character: Model, t
 
 	-- 1. Anchor immediately so gravity cannot pull the avatar through unloaded terrain
 	pcall(function()
-		hrp.Anchored = true
+		rootPart.Anchored = true
 		character:PivotTo(CFrame.new(targetCFrame.Position + Vector3.new(0, SPAWN_HEIGHT_OFFSET, 0)) * (targetCFrame - targetCFrame.Position))
 	end)
 
@@ -205,8 +207,8 @@ function SpawnStreamGuard.safeSpawnCharacter(player: Player, character: Model, t
 	pcall(function()
 		if character.Parent and not unanchored then
 			character:PivotTo(CFrame.new(safeSpawnPos) * rot)
-			hrp.AssemblyLinearVelocity = Vector3.zero
-			hrp.AssemblyAngularVelocity = Vector3.zero
+			rootPart.AssemblyLinearVelocity = Vector3.zero
+			rootPart.AssemblyAngularVelocity = Vector3.zero
 		end
 	end)
 

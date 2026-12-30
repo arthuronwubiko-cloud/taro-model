@@ -32,6 +32,7 @@ export type CacheStats = {
 	cloneCount: number,
 	fallbackCount: number,
 	clientEditableMeshes: number,
+	skinnedDirectBakes: number,
 	skinnedTwoStepBakes: number,
 }
 
@@ -52,6 +53,7 @@ local statEmCreated = 0
 local statEmDestroyed = 0
 local statCloneCount = 0
 local statFallbackCount = 0
+local statSkinnedDirectBakes = 0
 
 local function clampMatteColor(c: Color3): Color3 return Color3.new(math.clamp(c.R, 0.04, 0.85), math.clamp(c.G, 0.04, 0.85), math.clamp(c.B, 0.04, 0.85)) end
 
@@ -119,7 +121,7 @@ local function tryFreezeFromBuilder(id: string, data: SdfDetailPrimitives.MeshDa
 		local contentObj: any = nil
 		local freezeOk, frozen = pcall(function()
 			local freezeFn = (AssetService :: any).CreateDataModelContentAsync
-			if type(freezeFn) == "function" then return freezeFn(AssetService, em) end
+			if type(freezeFn) == "function" then return (freezeFn :: (any, any) -> any)(AssetService, em) end
 			return nil
 		end)
 		if freezeOk and frozen ~= nil then
@@ -225,19 +227,19 @@ local function registerDefaultArchetypes()
 	end
 
 	-- Static Architectural Trim & Beast Sculpt Plates (8) => Total = 64 archetypes
-	local trimBlocks = {
-		{ "TrimCornice_Stone", 4.0, 0.9, 1.2, "stone" :: SdfDetailPrimitives.TrimRegion },
-		{ "TrimPilaster_Stone", 1.2, 6.0, 1.2, "stone" :: SdfDetailPrimitives.TrimRegion },
-		{ "TrimBeam_Timber", 5.5, 0.8, 0.8, "timber" :: SdfDetailPrimitives.TrimRegion },
-		{ "TrimRail_Timber", 4.8, 0.4, 0.4, "timber" :: SdfDetailPrimitives.TrimRegion },
-		{ "TrimAwning_Canvas", 6.0, 0.5, 3.2, "canvas" :: SdfDetailPrimitives.TrimRegion },
-		{ "SculptHornPlate", 0.6, 1.4, 0.6, "brass" :: SdfDetailPrimitives.TrimRegion },
-		{ "SculptDorsalFin", 0.3, 1.2, 1.1, "stone" :: SdfDetailPrimitives.TrimRegion },
-		{ "SculptWingSpar", 2.4, 0.4, 0.5, "timber" :: SdfDetailPrimitives.TrimRegion },
+	local trimBlocks: { { id: string, w: number, h: number, d: number, region: SdfDetailPrimitives.TrimRegion } } = {
+		{ id = "TrimCornice_Stone", w = 4.0, h = 0.9, d = 1.2, region = "stone" },
+		{ id = "TrimPilaster_Stone", w = 1.2, h = 6.0, d = 1.2, region = "stone" },
+		{ id = "TrimBeam_Timber", w = 5.5, h = 0.8, d = 0.8, region = "timber" },
+		{ id = "TrimRail_Timber", w = 4.8, h = 0.4, d = 0.4, region = "timber" },
+		{ id = "TrimAwning_Canvas", w = 6.0, h = 0.5, d = 3.2, region = "canvas" },
+		{ id = "SculptHornPlate", w = 0.6, h = 1.4, d = 0.6, region = "brass" },
+		{ id = "SculptDorsalFin", w = 0.3, h = 1.2, d = 1.1, region = "stone" },
+		{ id = "SculptWingSpar", w = 2.4, h = 0.4, d = 0.5, region = "timber" },
 	}
 	for _, spec in ipairs(trimBlocks) do
-		local id = spec[1]
-		FrozenMeshArchetypeCache.registerArchetype(id, function() return SdfDetailPrimitives.buildArchitecturalTrimBlock(id, spec[2], spec[3], spec[4], spec[5]) end)
+		local id = spec.id
+		FrozenMeshArchetypeCache.registerArchetype(id, function() return SdfDetailPrimitives.buildArchitecturalTrimBlock(id, spec.w, spec.h, spec.d, spec.region) end)
 	end
 end
 
@@ -304,6 +306,87 @@ function FrozenMeshArchetypeCache.init(opts: InitOptions?)
 	end
 end
 
+function FrozenMeshArchetypeCache.setStudioLazyBake(enabled: boolean) studioLazyBake = enabled == true end
+
+-- Direct single-step bake for skinned MeshParts (0 two-step EditableMesh->freeze->skin bakes)
+function FrozenMeshArchetypeCache.bakeDirectSkinned(id: string, builderFn: MeshBuilderFn): BasePart?
+	local existing = bakedTemplates[id]
+	if existing then return existing end
+	local data = builderFn()
+	local frozen = tryFreezeFromBuilder(id, data)
+	local template: BasePart
+	if frozen then
+		frozen:SetAttribute("DirectSkinnedBake", true)
+		template = frozen
+		bakedFallbackFlag[id] = false
+		statSkinnedDirectBakes += 1
+	else
+		template = makePrimitiveFallback(id, data)
+		template:SetAttribute("DirectSkinnedBake", true)
+		bakedFallbackFlag[id] = true
+		statFallbackCount += 1
+	end
+	local folder = ensureMasterFolder()
+	if folder then template.Parent = folder end
+	bakedTemplates[id] = template
+	return template
+end
+
+-- Spirit Herb Pod archetype cache hooks (lazy-loads SpiritHerbPodMeshBuilder without circular requires)
+function FrozenMeshArchetypeCache.getOrBakePod(herbId: string): BasePart?
+	local cacheId = "SpiritHerbPod_" .. herbId
+	local existing = bakedTemplates[cacheId]
+	if existing then return existing end
+	return FrozenMeshArchetypeCache.getOrBake(cacheId, function()
+		local herbsFolder = script.Parent:FindFirstChild("Herbs")
+		local modInst = herbsFolder and herbsFolder:FindFirstChild("SpiritHerbPodMeshBuilder")
+		if modInst and modInst:IsA("ModuleScript") then
+			local ok, mod = pcall(require, modInst)
+			if ok and type(mod) == "table" and type((mod :: any).buildPodMeshData) == "function" then return (mod :: any).buildPodMeshData(herbId) end
+		end
+		return SdfDetailPrimitives.buildRibbedHerbPod(cacheId, 1.0, 8)
+	end)
+end
+
+function FrozenMeshArchetypeCache.spawnPod(herbId: string, parent: Instance?, cf: CFrame?, color: Color3?): BasePart?
+	local template = FrozenMeshArchetypeCache.getOrBakePod(herbId)
+	if not template then return nil end
+	local clone = template:Clone()
+	statCloneCount += 1
+	if cf then clone.CFrame = cf end
+	if color then clone.Color = clampMatteColor(color) end
+	if parent then clone.Parent = parent end
+	return clone
+end
+
+-- Combat VFX suite archetype cache hooks (lazy-loads CombatVfxMeshBuilder without circular requires)
+function FrozenMeshArchetypeCache.getOrBakeVfx(suiteId: string): BasePart?
+	local cacheId = "CombatVfx_" .. suiteId
+	local existing = bakedTemplates[cacheId]
+	if existing then return existing end
+	return FrozenMeshArchetypeCache.getOrBake(cacheId, function()
+		local combatFolder = script.Parent:FindFirstChild("Combat")
+		local modInst = combatFolder and combatFolder:FindFirstChild("CombatVfxMeshBuilder")
+		if modInst and modInst:IsA("ModuleScript") then
+			local ok, mod = pcall(require, modInst)
+			if ok and type(mod) == "table" and type((mod :: any).buildSuiteMeshData) == "function" then return (mod :: any).buildSuiteMeshData(suiteId) end
+		end
+		return SdfDetailPrimitives.buildArchitecturalTrimBlock(cacheId, 2.0, 2.0, 2.0, "lantern_glass")
+	end)
+end
+
+function FrozenMeshArchetypeCache.spawnVfx(suiteId: string, parent: Instance?, cf: CFrame?, color: Color3?): BasePart?
+	local template = FrozenMeshArchetypeCache.getOrBakeVfx(suiteId)
+	if not template then return nil end
+	local clone = template:Clone()
+	statCloneCount += 1
+	if cf then clone.CFrame = cf end
+	if color then clone.Color = clampMatteColor(color) end
+	clone:SetAttribute("LightEmission", 0)
+	if parent then clone.Parent = parent end
+	return clone
+end
+
 function FrozenMeshArchetypeCache.getArchetypeIds(): { string } return table.clone(orderedIds) end
 
 function FrozenMeshArchetypeCache.getStats(): CacheStats
@@ -321,6 +404,7 @@ function FrozenMeshArchetypeCache.getStats(): CacheStats
 		cloneCount = statCloneCount,
 		fallbackCount = statFallbackCount,
 		clientEditableMeshes = 0,
+		skinnedDirectBakes = statSkinnedDirectBakes,
 		skinnedTwoStepBakes = 0,
 	}
 end
@@ -335,8 +419,10 @@ function FrozenMeshArchetypeCache.resetForTests()
 	statEmDestroyed = 0
 	statCloneCount = 0
 	statFallbackCount = 0
+	statSkinnedDirectBakes = 0
 	if masterFolder then
-		pcall(function() masterFolder:Destroy() end)
+		local f = masterFolder
+		pcall(function() f:Destroy() end)
 		masterFolder = nil
 	end
 end

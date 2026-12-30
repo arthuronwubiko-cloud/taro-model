@@ -206,7 +206,7 @@ end
 local function getOrCreateFeintState(userId: number): FeintState
 	local st = feintStates[userId]
 	if not st then
-		st = {
+		local newState: FeintState = {
 			activeUntil = 0,
 			cooldownUntil = 0,
 			lastFeintAt = 0,
@@ -214,7 +214,8 @@ local function getOrCreateFeintState(userId: number): FeintState
 			m1StartupAt = 0,
 			count = 0,
 		}
-		feintStates[userId] = st
+		feintStates[userId] = newState
+		return newState
 	end
 	return st
 end
@@ -591,7 +592,7 @@ function MeleeDepthService.buildDeathRecap(victimUserId: number, now: number?): 
 
 	if totalDamage <= 0 or #bucketList == 0 then return nil end
 
-	table.sort(bucketList, function(a, b)
+	table.sort(bucketList, function(a: any, b: any)
 		if a.damage ~= b.damage then return a.damage > b.damage end
 		if a.hits ~= b.hits then return a.hits > b.hits end
 		return a.sourceLabel < b.sourceLabel

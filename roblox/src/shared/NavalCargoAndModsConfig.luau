@@ -486,7 +486,7 @@ function NavalCargoAndModsConfig.computeIslandHopDistance(originId: string, dest
 end
 
 function NavalCargoAndModsConfig.computeCargoPayout(crateId: string, hops: number, intactRatio: number?): (number, number, number)
-	local crate = NavalCargoAndModsConfig.CARGO_CRATES[crateId]
+	local crate: CargoCrateDef? = NavalCargoAndModsConfig.CARGO_CRATES[crateId]
 	if not crate then return 0, 0, 0 end
 	local safeHops = math.floor(hops)
 	if safeHops < NavalCargoAndModsConfig.MIN_CARGO_HOPS then return 0, 0, 0 end

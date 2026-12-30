@@ -13,8 +13,10 @@ local HAS_BIT_PACKING = (function(): boolean
 		local rb = (buffer :: any).readbits
 		if type(wb) ~= "function" or type(rb) ~= "function" then return false end
 		local testBuf = buffer.create(1)
-		wb(testBuf, 0, 4, 11)
-		return rb(testBuf, 0, 4) == 11
+		local wbFn = wb :: (buffer, number, number, number) -> ()
+		local rbFn = rb :: (buffer, number, number) -> number
+		wbFn(testBuf, 0, 4, 11)
+		return rbFn(testBuf, 0, 4) == 11
 	end)
 	return ok and result == true
 end)()
@@ -98,6 +100,13 @@ export type LagCompSnapshot = {
 BinaryPacketCodec.LAG_COMP_SIZE = 24
 BinaryPacketCodec.TURRET_FIRE_SIZE = 24
 BinaryPacketCodec.COOLDOWN_SYNC_SIZE = 10
+BinaryPacketCodec.VFX_PULSE_SIZE = 16
+BinaryPacketCodec.CHANNEL_MAX_PACKETS_900B = {
+	CooldownSync = 89,
+	VfxPulse = 56,
+	LagComp = 49,
+	TurretFire = 37,
+}
 
 function BinaryPacketCodec.hasNativeBitPacking(): boolean return HAS_BIT_PACKING end
 
@@ -237,6 +246,53 @@ function BinaryPacketCodec.unpackCooldownSync(buf: buffer): CooldownSyncPacket?
 end
 
 -- =========================================================================
+-- 3b. VFX Pulse Packet — 16 bytes (< 64B, matte sRGB <= 217)
+--     [0]     u8  kindCode (0..255)
+--     [1..3]  u8  r, g, b (clamped 0..217)
+--     [4..7]  f32 x
+--     [8..11] f32 y
+--     [12..15] f32 z
+-- =========================================================================
+export type VfxPulsePacket = {
+	kindCode: number,
+	r: number,
+	g: number,
+	b: number,
+	x: number,
+	y: number,
+	z: number,
+}
+
+function BinaryPacketCodec.packVfxPulse(kindCode: number, r: number, g: number, b: number, x: number, y: number, z: number): buffer
+	local buf = buffer.create(BinaryPacketCodec.VFX_PULSE_SIZE)
+	buffer.writeu8(buf, 0, sanitizeUint(kindCode, 255))
+	buffer.writeu8(buf, 1, sanitizeUint(r, 217))
+	buffer.writeu8(buf, 2, sanitizeUint(g, 217))
+	buffer.writeu8(buf, 3, sanitizeUint(b, 217))
+	buffer.writef32(buf, 4, sanitizeFloat(x))
+	buffer.writef32(buf, 8, sanitizeFloat(y))
+	buffer.writef32(buf, 12, sanitizeFloat(z))
+	return buf
+end
+
+function BinaryPacketCodec.unpackVfxPulse(buf: buffer): VfxPulsePacket?
+	if typeof(buf) ~= "buffer" or buffer.len(buf) ~= BinaryPacketCodec.VFX_PULSE_SIZE then return nil end
+	local x = buffer.readf32(buf, 4)
+	local y = buffer.readf32(buf, 8)
+	local z = buffer.readf32(buf, 12)
+	if not (isFinite(x) and isFinite(y) and isFinite(z)) then return nil end
+	return {
+		kindCode = buffer.readu8(buf, 0),
+		r = buffer.readu8(buf, 1),
+		g = buffer.readu8(buf, 2),
+		b = buffer.readu8(buf, 3),
+		x = x,
+		y = y,
+		z = z,
+	}
+end
+
+-- =========================================================================
 -- 4. Chunked Batch Framing — strictly <= 900 bytes per chunk
 --    Header (5 bytes):
 --      [0]    u8  magic/version (0xB1)
@@ -309,7 +365,7 @@ function BinaryPacketCodec.unpackChunkedBatch(chunk: buffer): ({ buffer }?, numb
 	local count = buffer.readu8(chunk, 2)
 	local totalBytes = buffer.readu16(chunk, 3)
 	if totalBytes ~= len then return nil, nil end
-	local out: { buffer } = table.create(count)
+	local out: { buffer } = table.create(count) :: { buffer }
 	local offset = CHUNK_HEADER_SIZE
 	for _ = 1, count do
 		if offset + RECORD_LEN_SIZE > len then return nil, nil end
@@ -323,6 +379,18 @@ function BinaryPacketCodec.unpackChunkedBatch(chunk: buffer): ({ buffer }?, numb
 	end
 	if offset ~= len then return nil, nil end
 	return out, kindTag
+end
+
+-- Flushes any of the 4 UnreliableRemoteEvent channels in <= 900 B chunks.
+function BinaryPacketCodec.flushChannelBatch(channel: string, packets: { buffer }, kindTag: number?, flushFn: ((buffer, number) -> ())?): { buffer }
+	local chunks = BinaryPacketCodec.packChunkedBatch(packets, kindTag, MAX_CHUNKED_BATCH_BYTES)
+	if flushFn then
+		local resolvedKind = if kindTag ~= nil and isFinite(kindTag) then kindTag else 0
+		for i = 1, #chunks do
+			pcall(flushFn, chunks[i], resolvedKind)
+		end
+	end
+	return chunks
 end
 
 return BinaryPacketCodec

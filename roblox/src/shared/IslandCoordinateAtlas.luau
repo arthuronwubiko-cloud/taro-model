@@ -1059,9 +1059,9 @@ function IslandCoordinateAtlas.assertNoIslandAABBOverlap(): (boolean, string)
 	for seaId = 1, 3 do
 		local list = BY_SEA[seaId] or {}
 		for i = 1, #list do
-			local a = list[i]
+			local a: AtlasIslandEntry = list[i]
 			for j = i + 1, #list do
-				local b = list[j]
+				local b: AtlasIslandEntry = list[j]
 				local dx = math.abs(a.center.X - b.center.X)
 				local dz = math.abs(a.center.Z - b.center.Z)
 				local dist = math.sqrt(dx * dx + dz * dz)

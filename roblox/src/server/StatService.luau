@@ -10,22 +10,27 @@ local RemoteSanitizer = require(Shared:WaitForChild("RemoteSanitizer"))
 local StatService = {}
 
 function StatService.ensureLeaderstats(player: Player, level: number, aura: number, verits: number)
-	local ls = player:FindFirstChild("leaderstats")
+	local ls: Instance? = player:FindFirstChild("leaderstats")
 	if not ls then
-		ls = Instance.new("Folder")
-		ls.Name = "leaderstats"
-		ls.Parent = player
+		local folder = Instance.new("Folder")
+		folder.Name = "leaderstats"
+		folder.Parent = player
+		ls = folder
 	end
+	local lsFolder: Instance = ls :: Instance
 
 	local function setInt(name: string, val: number)
-		local v = ls:FindFirstChild(name) :: IntValue?
-		if not v then
-			v = Instance.new("IntValue")
-			v.Name = name
-			v.Parent = ls
+		local v = lsFolder:FindFirstChild(name) :: IntValue?
+		local intVal: IntValue
+		if v then
+			intVal = v
+		else
+			intVal = Instance.new("IntValue")
+			intVal.Name = name
+			intVal.Parent = lsFolder
 		end
 		local safeVal = if RemoteSanitizer.isFiniteNumber(val) then math.max(0, math.floor(val)) else 0
-		v.Value = safeVal
+		intVal.Value = safeVal
 	end
 
 	setInt("Level", level)
@@ -34,7 +39,9 @@ function StatService.ensureLeaderstats(player: Player, level: number, aura: numb
 end
 
 function StatService.allocate(stats: StatConfig.StatAllocation, availablePoints: number, statKey: string, amount: number): (boolean, number, string)
-	if type(statKey) ~= "string" or not StatConfig.META[statKey] then return false, availablePoints, "Unknown stat: " .. tostring(statKey) end
+	local metaMap: { [string]: any } = StatConfig.META :: any
+	local meta = if type(statKey) == "string" then metaMap[statKey] else nil
+	if not meta then return false, availablePoints, "Unknown stat: " .. tostring(statKey) end
 	local add = RemoteSanitizer.intRange(amount, 1, StatConfig.STAT_CAP)
 	if not add then return false, availablePoints, "Invalid allocation amount." end
 	if not RemoteSanitizer.isFiniteNumber(availablePoints) or availablePoints < add then return false, availablePoints, string.format("Need %d Stat Points (have %d).", add, math.floor(availablePoints)) end
@@ -42,9 +49,9 @@ function StatService.allocate(stats: StatConfig.StatAllocation, availablePoints:
 	local current = statsAny[statKey] or 1
 	local maxAdd = math.max(0, StatConfig.STAT_CAP - current)
 	local actualAdd = math.min(add, maxAdd)
-	if actualAdd <= 0 then return false, availablePoints, StatConfig.META[statKey].label .. " is already at cap (" .. tostring(StatConfig.STAT_CAP) .. ")." end
+	if actualAdd <= 0 then return false, availablePoints, meta.label .. " is already at cap (" .. tostring(StatConfig.STAT_CAP) .. ")." end
 	statsAny[statKey] = current + actualAdd
-	return true, availablePoints - actualAdd, string.format("+%d %s (now %d)", actualAdd, StatConfig.META[statKey].label, current + actualAdd)
+	return true, availablePoints - actualAdd, string.format("+%d %s (now %d)", actualAdd, meta.label, current + actualAdd)
 end
 
 function StatService.refundAll(level: number, _stats: StatConfig.StatAllocation): (StatConfig.StatAllocation, number)

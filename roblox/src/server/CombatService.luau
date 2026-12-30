@@ -226,16 +226,18 @@ function CombatService.applyPvpDamage(
 
 	local now = os.clock()
 	local spar = getSparringService()
-	local isSpar = spar ~= nil and type(spar.areSparringOpponents) == "function" and spar.areSparringOpponents(attacker.UserId, target.UserId) == true
+	local areSparFn: any = if spar then spar.areSparringOpponents else nil
+	local finishKoFn: any = if spar then spar.finishMatchForKnockout else nil
+	local isSpar = type(areSparFn) == "function" and (areSparFn :: (number, number) -> boolean)(attacker.UserId, target.UserId) == true
 	local function applySparSafeDamage(hum: Humanoid, amt: number, winner: Player, loser: Player): boolean
 		if isSpar and amt >= hum.Health then
 			hum:TakeDamage(math.max(0, hum.Health - 1))
-			if spar and type(spar.finishMatchForKnockout) == "function" then pcall(spar.finishMatchForKnockout, winner.UserId, loser.UserId) end
+			if type(finishKoFn) == "function" then pcall(finishKoFn, winner.UserId, loser.UserId) end
 			return true
 		end
 		hum:TakeDamage(amt)
-		if isSpar and hum.Health <= 0 and spar and type(spar.finishMatchForKnockout) == "function" then
-			pcall(spar.finishMatchForKnockout, winner.UserId, loser.UserId)
+		if isSpar and hum.Health <= 0 and type(finishKoFn) == "function" then
+			pcall(finishKoFn, winner.UserId, loser.UserId)
 			return true
 		end
 		return false
@@ -347,9 +349,10 @@ function CombatService.applyPvpDamage(
 		end
 	end
 
-	-- 7. Mitigated PvP Damage + 65% single-hit cap + 3.5s 85% burst dampener + 3% DoT cap
+	-- 7. Mitigated PvP Damage + 0.45 passive / 64.2% active DR cap + 65% single-hit + 3.5s 85% burst + 3% DoT cap
 	local auraDr = if tSession.auraActive then (CombatConfig.AURA_BASE_DR + tSession.profile.auraStage * 0.03) else 0
-	local mitigated = math.max(1, math.floor(pvpDmg * (1 - math.min(0.65, auraDr + tAgg.passiveDr)) + 0.5))
+	local _, dmgTakenMult = CombatDamagePipeline.computeDamageReduction(tAgg.passiveDr, auraDr)
+	local mitigated = math.max(1, math.floor(pvpDmg * dmgTakenMult + 0.5))
 	if isDot then
 		mitigated = math.max(1, math.floor(CombatDamagePipeline.clampPvpDotTick(mitigated, tHum.MaxHealth) + 0.5))
 	else
@@ -360,6 +363,7 @@ function CombatService.applyPvpDamage(
 		tAny.lastPostureHitTime = now
 	end
 	local sparEndedByKo = applySparSafeDamage(tHum, mitigated, attacker, target)
+	CombatDamagePipeline.addEvadeBreakerCharge(target.UserId, mitigated, tHum.MaxHealth)
 	fireHooks(setPieceHooks, "Damaged", target, {
 		attacker = attacker,
 		amount = mitigated,
@@ -376,7 +380,8 @@ function CombatService.applyPvpDamage(
 
 	if not isSpar and tHum.Health <= 0 then
 		tAny.lastDeathWasPvp = true
-		if deps.SocialCodexService and type(deps.SocialCodexService.onPvpKill) == "function" then deps.SocialCodexService.onPvpKill(attacker, target) end
+		local onPvpKillFn: any = if deps.SocialCodexService then deps.SocialCodexService.onPvpKill else nil
+		if type(onPvpKillFn) == "function" then (onPvpKillFn :: (Player, Player) -> ())(attacker, target) end
 		fireHooks(setPieceHooks, "PvpKill", attacker, { target = target, amount = mitigated })
 	end
 	if not sparEndedByKo and tAgg.reflectPct > 0 and aHum and aHum.Health > 0 then applySparSafeDamage(aHum, math.max(1, math.floor(mitigated * tAgg.reflectPct + 0.5)), target, attacker) end
@@ -434,7 +439,7 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 	if now < (sAny.devTrueStunUntil or 0) then return end
 
 	if action == "BlockStop" or (action == "HoldBlock" and payload.active == false) then
-		if sAny.blocking then
+		if sAny.blocking and char then
 			sAny.blocking = false
 			player:SetAttribute("IsBlocking", false)
 			char:SetAttribute("IsBlocking", false)
@@ -460,6 +465,19 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 	local function resolveSlotSkillUid(keyStr: string): string return CooldownConfig.forSlotSkill(session.activeHotbarSlot, resolveActiveSlotItemId(), keyStr) end
 
 	if not isBufferedReplay and now < (session.stunUntil or 0) then
+		if action == "Dodge" then
+			local inSafe = CombatLineOfEffect.isPositionInSafeZone(hrp.Position)
+			local inCut = sAny.inTrialCutscene == true or sAny.inGrabCutscene == true
+			local brk = CombatDamagePipeline.tryTriggerQEvadeComboBreaker(player.UserId, true, inSafe, inCut, now)
+			if brk.triggered then
+				session.stunUntil = 0
+				session.iframeUntil = math.max(session.iframeUntil or 0, now + brk.iframeSec)
+				fireFeedback(hrp.Position, CombatConfig.SPATIAL_VFX_RADIUS, { kind = "DodgeFlash", position = hrp.Position, comboBreaker = true }, { player })
+				pds.notify(player, "Q-EVADE COMBO BREAKER! (35s CD)", Color3.fromRGB(168, 206, 217))
+				pds.syncClient(player)
+				return
+			end
+		end
 		if action == "Dodge" or action == "Parry" or (action == "Skill" and typeof(payload.key) == "string") then
 			local queueKey = if action == "Skill" then string.upper(tostring(payload.key)) else action
 			local bufferUid = if action == "Dodge" then CooldownConfig.forFootwork("Dodge") elseif action == "Parry" then CooldownConfig.forFootwork("Parry") else resolveSlotSkillUid(queueKey)
@@ -493,10 +511,11 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 	if action == "SelectHotbar" and typeof(payload.slot) == "number" then
 		local prevSlot = session.activeHotbarSlot
 		if deps.LoadoutExclusivityService.selectHotbarSlot(session :: any, math.floor(payload.slot)) then
-			if prevSlot ~= session.activeHotbarSlot and type(cdSvc.onHotbarUnequip) == "function" then cdSvc.onHotbarUnequip(player, prevSlot) end
+			local onUnequipFn: any = cdSvc.onHotbarUnequip
+			if prevSlot ~= session.activeHotbarSlot and type(onUnequipFn) == "function" then (onUnequipFn :: (Player, number) -> ())(player, prevSlot) end
 			sAny.blocking = false
 			player:SetAttribute("IsBlocking", false)
-			char:SetAttribute("IsBlocking", false)
+			if char then char:SetAttribute("IsBlocking", false) end
 			pds.attachSlot3Model(player)
 			CombatService.applyExtraEquipmentStats(player, session)
 			pds.syncClient(player)
@@ -510,13 +529,14 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 			pds.notify(player, "Need 8 Energy to feint!", Color3.fromRGB(214, 168, 92))
 			return
 		end
-		if mds and type(mds.tryFeint) == "function" then
+		local tryFeintFn: any = if mds then mds.tryFeint else nil
+		if type(tryFeintFn) == "function" then
 			local elapsed = math.max(0, now - (session.lastSwingTime or 0))
 			local keyHint = if typeof(payload.key) == "string" then payload.key else "R"
 			-- Strip hyperarmor BEFORE releasing InUseLock
 			sAny.hyperArmorActive = false
 			player:SetAttribute("HyperArmor", false)
-			local res = mds.tryFeint(player.UserId, elapsed, now, keyHint, sAny.castSeqId)
+			local res = (tryFeintFn :: (...any) -> any)(player.UserId, elapsed, now, keyHint, sAny.castSeqId)
 			if res and res.ok then
 				session.energy -= CombatService.FEINT_ENERGY_COST
 				sAny.activeCastingUid = nil
@@ -560,7 +580,7 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 		if now < (sAny.guardBrokenUntil or 0) then return end
 		sAny.blocking = true
 		player:SetAttribute("IsBlocking", true)
-		char:SetAttribute("IsBlocking", true)
+		if char then char:SetAttribute("IsBlocking", true) end
 		CombatService.applyExtraEquipmentStats(player, session)
 		pds.syncClient(player)
 	elseif action == "ToggleAura" then
@@ -714,7 +734,7 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 			if typeof(payload.targetPos) == "Vector3" and (payload.targetPos - rayOrigin).Magnitude > 0.5 then aimDir = (payload.targetPos - rayOrigin).Unit end
 			local rp = RaycastParams.new()
 			rp.FilterType = Enum.RaycastFilterType.Exclude
-			rp.FilterDescendantsInstances = { char }
+			rp.FilterDescendantsInstances = if char then { char } else {}
 			local hit = Workspace:Raycast(rayOrigin, aimDir * gunRange, rp)
 			local endPos = if hit then hit.Position else (rayOrigin + aimDir * gunRange)
 			local hitAny = false
@@ -774,14 +794,16 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 		end
 		local mds = getMeleeDepthService()
 		local m1PostureChip = if isPowerBomb then CombatConfig.FRAME_DATA.PowerBomb.postureChip else CombatConfig.FRAME_DATA.M1.postureChip
-		if isPowerBomb and mds and type(mds.recordHeavyAttack) == "function" then
+		local recHeavyFn: any = if mds then mds.recordHeavyAttack else nil
+		if isPowerBomb and type(recHeavyFn) == "function" then
 			local wCat = if slot == 3 and session.profile.equippedWeapon then WeaponsCatalog.getWeapon(session.profile.equippedWeapon).category else "Heavy"
-			mds.recordHeavyAttack(player.UserId, wCat, now, strikeCenter)
+			(recHeavyFn :: (...any) -> ())(player.UserId, wCat, now, strikeCenter)
 		end
+		local checkClashFn: any = if mds then mds.checkClash else nil
 		local hitPvpTargets: { Player } = {}
 		for _, pvpTarget in ipairs(CombatService.findPvpTargetsInRadius(player, strikeCenter, hitRadius)) do
-			if isPowerBomb and mds and type(mds.checkClash) == "function" then
-				local clashRes = mds.checkClash(player.UserId, pvpTarget.UserId, now)
+			if isPowerBomb and type(checkClashFn) == "function" then
+				local clashRes = (checkClashFn :: (number, number, number) -> any)(player.UserId, pvpTarget.UserId, now)
 				if clashRes and clashRes.clashed then
 					landed = true
 					pds.notify(player, "HEAVY CLASH!", Color3.fromRGB(214, 188, 96))
@@ -794,10 +816,10 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 				table.insert(hitPvpTargets, pvpTarget)
 			end
 		end
-		if deps.SeaDangerService and type(deps.SeaDangerService.damagePatrolsInRadius) == "function" and deps.SeaDangerService.damagePatrolsInRadius(strikeCenter, hitRadius, dmg, player) then landed = true end
-		if deps.SocialCodexService and type(deps.SocialCodexService.damageDummyInRadius) == "function" then
-			deps.SocialCodexService.damageDummyInRadius(player, strikeCenter, hitRadius, dmg, isCrit, isPowerBomb, if isPowerBomb then "POWER BOMB!" else nil)
-		end
+		local dmgPatrolsFn: any = if deps.SeaDangerService then deps.SeaDangerService.damagePatrolsInRadius else nil
+		if type(dmgPatrolsFn) == "function" and (dmgPatrolsFn :: (Vector3, number, number, Player) -> boolean)(strikeCenter, hitRadius, dmg, player) then landed = true end
+		local dmgDummyFn: any = if deps.SocialCodexService then deps.SocialCodexService.damageDummyInRadius else nil
+		if type(dmgDummyFn) == "function" then (dmgDummyFn :: (...any) -> ())(player, strikeCenter, hitRadius, dmg, isCrit, isPowerBomb, if isPowerBomb then "POWER BOMB!" else nil) end
 		if landed then
 			deps.LoadoutExclusivityService.tagCombat(session :: any)
 			pds.recordMoveProficiency(player, masteryKey .. ":M1", if isPowerBomb then 2.5 else 1.0)
@@ -871,7 +893,8 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 			local f = SpiritHerbRegistry.get(session.profile.activeHerbId)
 			if f then
 				herbDef, skillSpec, col, statMult, masteryKey, isHerbOrPathway = f, SpiritHerbRegistry.getSkillSpec(f.id, key), f.color, derived.herbMult, "herb:" .. f.id, true
-				vmCategory, vmItemId = "Herb", f.id
+				vmCategory = "Herb" :: SkillPhaseExecutor.MoveCategory
+				vmItemId = f.id
 				if skillSpec and skillSpec.behavior == "FlightChannel" and sAny.isFlying == true then
 					CombatService.setPlayerFlying(player, session, false, 0)
 					local fUid, fCd = sAny.flightSkillUid or resolveSlotSkillUid(key), sAny.flightEffCd or skillSpec.cd or 10.0
@@ -882,7 +905,7 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 					pds.syncClient(player)
 					return
 				end
-				local tierUnlocks = SpiritHerbTypes.MASTERY_UNLOCKS[f.masteryTier] or SpiritHerbTypes.MASTERY_UNLOCKS.Standard
+				local tierUnlocks = (SpiritHerbTypes.MASTERY_UNLOCKS :: { [string]: any })[f.masteryTier] or SpiritHerbTypes.MASTERY_UNLOCKS.Standard
 				local reqMastery = if skillSpec and typeof(skillSpec.masteryReq) == "number" then skillSpec.masteryReq else ((tierUnlocks :: any)[key] or 10)
 				if key == "Z" then reqMastery = math.min(reqMastery, 1) end
 				local curM = session.profile.masteryArchive[masteryKey] or 1
@@ -901,7 +924,8 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 			end
 			local wpn = WeaponsCatalog.getWeapon(session.profile.equippedWeapon)
 			statMult, masteryKey, temperWeaponId, col = (if wpn.category == "Gun" then derived.gunMult else derived.swordMult), "weapon:" .. wpn.id, wpn.id, wpn.bladeColor
-			vmCategory, vmItemId = "Weapon", wpn.id
+			vmCategory = "Weapon" :: SkillPhaseExecutor.MoveCategory
+			vmItemId = wpn.id
 			local reqWMas = if key == "Z" then (wpn.zMastery or 1) else (wpn.xMastery or 1)
 			local curWMas = (session.profile.masteryArchive and session.profile.masteryArchive[masteryKey]) or 1
 			if curWMas < reqWMas then
@@ -914,7 +938,8 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 			local pathDef = PathwayRegistry.get(session.profile.activePathwayId)
 			if pathDef then
 				col, statMult, masteryKey, isHerbOrPathway = PathwayRegistry.hexToColor3(pathDef.hex[1]), derived.pathwayMult, "pathway:" .. pathDef.id, true
-				vmCategory, vmItemId = "Pathway", pathDef.id
+				vmCategory = "Pathway" :: SkillPhaseExecutor.MoveCategory
+				vmItemId = pathDef.id
 				if (session.profile.currentSeaId or 1) == 1 then
 					local reqMas = (PathwayRegistry.SEA1_SKILL_UNLOCKS :: any)[key] or 1
 					local curPMas = session.profile.masteryArchive[masteryKey] or 1
@@ -996,7 +1021,7 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 		local aimDir = hrp.CFrame.LookVector
 		if typeof(payload.targetPos) == "Vector3" and (payload.targetPos - hrp.Position).Magnitude > 0.5 then aimDir = (payload.targetPos - hrp.Position).Unit end
 		local rawTargetPos = if typeof(payload.targetPos) == "Vector3" and (payload.targetPos - hrp.Position).Magnitude <= specRange then payload.targetPos else (hrp.Position + aimDir * specRange)
-		local targetPos = if (rawTargetPos - hrp.Position).Magnitude > 0.5 then CombatLineOfEffect.raycastClampDest(char, hrp.Position, rawTargetPos - hrp.Position) else rawTargetPos
+		local targetPos = if char and (rawTargetPos - hrp.Position).Magnitude > 0.5 then CombatLineOfEffect.raycastClampDest(char, hrp.Position, rawTargetPos - hrp.Position) else rawTargetPos
 		local isCrit = (behavior == "GiantFinisher" or key == "G") or (math.random() < (derived.critChance + pMods.critBonus))
 		local basePower = if styleMove then styleMove.baseDamage elseif skillSpec then (28 * skillSpec.dmgMult) else (baseDmgs[key] or 35)
 		local coreSkillDmg = basePower * statMult * awkDmgMult * (1 + (chargeSec / 1.2) * 0.18) * (if isCrit then derived.critDamageMult else 1.0)
@@ -1055,7 +1080,7 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 			landed = execCtx.landed == true
 		else
 			for _, enemy in ipairs(CombatService.findEnemiesInRadius(targetPos, radius)) do
-				if CombatLineOfEffect.hasLineOfEffect(targetPos, enemy.root.Position, { char, enemy.model }) then
+				if not char or CombatLineOfEffect.hasLineOfEffect(targetPos, enemy.root.Position, { char, enemy.model }) then
 					landed = true
 					eai.damageEnemy(enemy, player, dmg, masteryKey, isCrit, nil, false, isGuardBreak)
 					CombatDamagePipeline.tagPveCombat(pds, player)
@@ -1064,7 +1089,7 @@ function CombatService.processCombatAction(player: Player, payload: any, isBuffe
 			for _, pvpTarget in ipairs(CombatService.findPvpTargetsInRadius(player, targetPos, radius)) do
 				local tChar = pvpTarget.Character
 				local tHrp = tChar and tChar:FindFirstChild("HumanoidRootPart") :: BasePart?
-				if tChar and tHrp and CombatLineOfEffect.hasLineOfEffect(targetPos, tHrp.Position, { char, tChar }) then
+				if tChar and tHrp and (not char or CombatLineOfEffect.hasLineOfEffect(targetPos, tHrp.Position, { char, tChar })) then
 					if CombatService.applyPvpDamage(player, pvpTarget, pvpDmg, masteryKey, isCrit, isGuardBreak, nil, false, false, skillPostureChip) then landed = true end
 				end
 			end
@@ -1118,12 +1143,12 @@ function CombatService.init(serviceDeps: CombatDeps)
 		LoadoutExclusivityService = deps.LoadoutExclusivityService,
 		SeaDangerService = deps.SeaDangerService,
 		SocialCodexService = deps.SocialCodexService,
-		applyPvpDamage = CombatService.applyPvpDamage,
+		applyPvpDamage = CombatService.applyPvpDamage :: any,
 		fireFeedback = fireFeedback,
 	})
 	if initialized then return end
 	initialized = true
-	local okEv, ev = pcall(Remotes.getUnreliableEvent, "VfxPulseUnreliable")
+	local okEv, ev = pcall((Remotes :: any).getUnreliableEvent :: (string) -> any, "VfxPulseUnreliable")
 	if okEv then vfxPulseRemote = ev end
 	Remotes.getEvent("CombatAction").OnServerEvent:Connect(function(player: Player, payload: any)
 		if not RemoteSanitizer.checkRateLimit("CombatAction", player.UserId, 24, 1.0) then return end

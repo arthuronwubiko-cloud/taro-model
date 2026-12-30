@@ -225,6 +225,8 @@ local ALL: { any } = {
 		FactionTintHex = "#D8B86C",
 		ArchetypeDropFamily = "Psionic",
 		CharacteristicGrade = 8,
+		DialogueGraphId = "hub_sanctuary_chronicle",
+		SecretBitCount = 3,
 		Quests = {
 			{
 				QuestId = "Sea1_00_Q1",
@@ -298,6 +300,11 @@ local ALL: { any } = {
 		FactionTintHex = "#C8A458",
 		ArchetypeDropFamily = "Trickster",
 		CharacteristicGrade = 8,
+		DialogueGraphId = "ftue_north_docks",
+		TactileDrillHint = "R-Parry / Uptilt Drill -> 150 V| -> 100 V| Grapple",
+		GrappleUnlockCost = 100,
+		NextVoyageBoardItem = "Sealed Tarot Manifest",
+		SecretBitCount = 3,
 		Quests = {
 			{
 				QuestId = "Sea1_01_Q1",
@@ -896,6 +903,13 @@ for idx, id in pairs(QuestGiverAtlas.FIRST_SEA_INDEX_TO_ID) do
 end
 
 for _, entry in ipairs(ALL) do
+	if entry.SecretBitCount == nil then
+		if entry.IsPeacefulHub == true or (entry.SeaId == 1 and not entry.IsPhenomenon) then entry.SecretBitCount = 3 end
+	end
+	if entry.IslandId == "Sea1_02" then
+		entry.DialogueGraphId = "ftue_seagull_lighthouse"
+		entry.NextVoyageBoardItem = "Sealed Tarot Manifest"
+	end
 	QuestGiverAtlas.BY_ISLAND_ID[entry.IslandId] = entry
 	for _, q in ipairs(entry.Quests) do
 		QuestGiverAtlas.QUESTS_BY_ID[q.QuestId] = { entry = entry, quest = q }
@@ -918,9 +932,10 @@ end
 function QuestGiverAtlas.getRecommendedQuest(islandId: string, playerLevel: number): any?
 	local entry = QuestGiverAtlas.BY_ISLAND_ID[islandId]
 	if not entry or #entry.Quests == 0 then return nil end
-	local best = entry.Quests[1]
+	local best: any = entry.Quests[1]
 	for _, q in ipairs(entry.Quests) do
-		if playerLevel >= q.RequiredLevel and q.RequiredLevel >= best.RequiredLevel then best = q end
+		local qt: any = q
+		if playerLevel >= qt.RequiredLevel and qt.RequiredLevel >= best.RequiredLevel then best = qt end
 	end
 	return best
 end

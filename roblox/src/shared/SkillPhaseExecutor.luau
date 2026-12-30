@@ -1,9 +1,10 @@
 --!strict
 -- Pure Skill Phase Executor & Elemental StatusTagLedger (Headless-Safe)
--- Validates and executes all 14 canonical combat primitives across ALL 936/936 moves:
---   * 180 Pathway moves (30 Pathways x Z/X/C/V/F/G)
---   *  78 Weapon moves  (39 Weapons  x Z/X)
---   * 678 Spirit Herb moves (113 Herbs x Z/X/C/V/F/G)
+-- Validates and executes all 16 canonical combat primitives (P01-P16) across ALL 936 + 60 = 996 moves:
+--   * 180 Pathway moves     (30 Pathways x Z/X/C/V/F/G)
+--   *  78 Weapon moves      (39 Weapons  x Z/X)
+--   * 678 Spirit Herb moves (113 Herbs   x Z/X/C/V/F/G)
+--   *  60 Combat Style moves (20 Styles  x Z/X/C)
 --
 -- StatusTagLedger reactions (symmetric pair matching):
 --   * Frost  + Scorch -> Shatter         (burst bonus dmg)
@@ -19,22 +20,30 @@ local PathwaysFolder = Shared:WaitForChild("Pathways")
 local SpiritHerbRegistry = require(Herbs:WaitForChild("SpiritHerbRegistry"))
 local PathwayRegistry = require(PathwaysFolder:WaitForChild("PathwayRegistry"))
 local WeaponSkillSpecs = require(Shared:WaitForChild("WeaponSkillSpecs"))
+local CombatStyleRegistry = require(Shared:WaitForChild("CombatStyleRegistry"))
 
-export type PrimitiveName = "windup" | "dash" | "hitbox" | "aoeBurst" | "projectile" | "beam" | "cone" | "tether" | "trap" | "buff" | "debuff" | "heal" | "knockback" | "detonate"
+export type PrimitiveName = "windup" | "dash" | "hitbox" | "aoeBurst" | "projectile" | "beam" | "cone" | "tether" | "trap" | "buff" | "debuff" | "heal" | "knockback" | "detonate" | "annularRing" | "channel"
+
+export type PrimitiveCode = "P01" | "P02" | "P03" | "P04" | "P05" | "P06" | "P07" | "P08" | "P09" | "P10" | "P11" | "P12" | "P13" | "P14" | "P15" | "P16"
 
 export type StatusTag = "Frost" | "Scorch" | "Storm" | "Focus"
 export type ReactionName = "Shatter" | "Ignition" | "Foresight-Drain" | "Posture-Tax"
-export type MoveCategory = "Pathway" | "Weapon" | "Herb"
+export type MoveCategory = "Pathway" | "Weapon" | "Herb" | "Style"
 
 export type PhaseSpec = {
 	primitive: string,
 	duration: number,
 	range: number?,
 	radius: number?,
+	innerRadius: number?,
+	height: number?,
 	angleDeg: number?,
 	dmgRatio: number?,
 	speed: number?,
 	impulse: number?,
+	holdSec: number?,
+	sweetSpotSec: number?,
+	tickCount: number?,
 	statusTag: StatusTag?,
 	buffStat: string?,
 	debuffStat: string?,
@@ -73,10 +82,22 @@ export type CoverageReport = {
 	pathways: number,
 	weapons: number,
 	herbs: number,
+	styles: number,
+	coreTotal: number,
 	total: number,
+	expectedCoreTotal: number,
+	expectedStyles: number,
 	expectedTotal: number,
+	primitiveCount: number,
 	allValid: boolean,
 	invalidCount: number,
+}
+
+type ReactionDef = {
+	name: ReactionName,
+	bonusDmgMult: number,
+	postureTax: number,
+	foresightDrain: number,
 }
 
 local SkillPhaseExecutor = {}
@@ -96,18 +117,43 @@ SkillPhaseExecutor.PRIMITIVES = {
 	"heal",
 	"knockback",
 	"detonate",
+	"annularRing",
+	"channel",
 } :: { PrimitiveName }
 
+SkillPhaseExecutor.PRIMITIVE_COUNT = #SkillPhaseExecutor.PRIMITIVES
+
+SkillPhaseExecutor.PRIMITIVE_CODES = {
+	P01 = "windup",
+	P02 = "dash",
+	P03 = "hitbox",
+	P04 = "aoeBurst",
+	P05 = "projectile",
+	P06 = "beam",
+	P07 = "cone",
+	P08 = "tether",
+	P09 = "trap",
+	P10 = "buff",
+	P11 = "debuff",
+	P12 = "heal",
+	P13 = "knockback",
+	P14 = "detonate",
+	P15 = "annularRing",
+	P16 = "channel",
+} :: { [PrimitiveCode]: PrimitiveName }
+
+SkillPhaseExecutor.PRIMITIVE_TO_CODE = {} :: { [string]: PrimitiveCode }
 local VALID_PRIMITIVES: { [string]: boolean } = {}
-for _, name in ipairs(SkillPhaseExecutor.PRIMITIVES) do
+for code, name in pairs(SkillPhaseExecutor.PRIMITIVE_CODES) do
 	VALID_PRIMITIVES[name] = true
+	SkillPhaseExecutor.PRIMITIVE_TO_CODE[name] = code
 end
 
 local STATUS_TAG_TTL_SEC = 6.0
 local SIX_KEYS = { "Z", "X", "C", "V", "F", "G" }
 
 -- Per-target StatusTagLedger: [targetId] -> { [tag] -> expiresAt }
-local statusLedger: { [any]: { [StatusTag]: number } } = {}
+local statusLedger: { [unknown]: { [StatusTag]: number } } = {}
 local planCache: { [string]: SkillPhasePlan } = {}
 local allBuilt = false
 
@@ -116,7 +162,7 @@ local function reactionPairKey(a: StatusTag, b: StatusTag): string
 	return b .. "+" .. a
 end
 
-local REACTION_TABLE: { [string]: { name: ReactionName, bonusDmgMult: number, postureTax: number, foresightDrain: number } } = {
+local REACTION_TABLE: { [string]: ReactionDef } = {
 	[reactionPairKey("Frost", "Scorch")] = {
 		name = "Shatter",
 		bonusDmgMult = 0.28,
@@ -208,7 +254,7 @@ end
 
 -- === StatusTagLedger ===
 
-function SkillPhaseExecutor.applyStatusTag(targetId: any, tag: StatusTag, nowOverride: number?, ttlSec: number?): ReactionResult?
+function SkillPhaseExecutor.applyStatusTag(targetId: unknown, tag: StatusTag, nowOverride: number?, ttlSec: number?): ReactionResult?
 	if targetId == nil or not tag then return nil end
 	local now = if type(nowOverride) == "number" then nowOverride else os.clock()
 	local ttl = math.max(0.5, ttlSec or STATUS_TAG_TTL_SEC)
@@ -221,7 +267,7 @@ function SkillPhaseExecutor.applyStatusTag(targetId: any, tag: StatusTag, nowOve
 	-- Purge expired tags and check for symmetric reaction match first
 	local expired: { StatusTag } = {}
 	local matchedTag: StatusTag? = nil
-	local matchedDef: any = nil
+	local matchedDef: ReactionDef? = nil
 	for existingTag, expiresAt in pairs(bucket) do
 		if now >= expiresAt then
 			table.insert(expired, existingTag)
@@ -233,19 +279,22 @@ function SkillPhaseExecutor.applyStatusTag(targetId: any, tag: StatusTag, nowOve
 			end
 		end
 	end
+	local bucketMut = bucket :: { [StatusTag]: number? }
 	for _, eTag in ipairs(expired) do
-		bucket[eTag] = nil
+		bucketMut[eTag] = nil
 	end
 
-	if matchedTag and matchedDef then
-		bucket[matchedTag] = nil
+	if matchedTag ~= nil and matchedDef ~= nil then
+		local consumed: StatusTag = matchedTag
+		local def: ReactionDef = matchedDef
+		bucketMut[consumed] = nil
 		return {
-			reaction = matchedDef.name,
-			consumedTag = matchedTag,
+			reaction = def.name,
+			consumedTag = consumed,
 			incomingTag = tag,
-			bonusDmgMult = matchedDef.bonusDmgMult,
-			postureTax = matchedDef.postureTax,
-			foresightDrain = matchedDef.foresightDrain,
+			bonusDmgMult = def.bonusDmgMult,
+			postureTax = def.postureTax,
+			foresightDrain = def.foresightDrain,
 		}
 	end
 
@@ -253,7 +302,7 @@ function SkillPhaseExecutor.applyStatusTag(targetId: any, tag: StatusTag, nowOve
 	return nil
 end
 
-function SkillPhaseExecutor.getActiveTags(targetId: any, nowOverride: number?): { [StatusTag]: number }
+function SkillPhaseExecutor.getActiveTags(targetId: unknown, nowOverride: number?): { [StatusTag]: number }
 	local out: { [StatusTag]: number } = {}
 	local bucket = statusLedger[targetId]
 	if not bucket then return out end
@@ -264,7 +313,7 @@ function SkillPhaseExecutor.getActiveTags(targetId: any, nowOverride: number?): 
 	return out
 end
 
-function SkillPhaseExecutor.clearTargetTags(targetId: any) statusLedger[targetId] = nil end
+function SkillPhaseExecutor.clearTargetTags(targetId: unknown) statusLedger[targetId] = nil end
 
 function SkillPhaseExecutor.resetLedger() table.clear(statusLedger) end
 
@@ -316,8 +365,16 @@ local function buildHerbPlan(herbDef: any, key: string): SkillPhasePlan
 		table.insert(phases, { primitive = "buff", duration = 0.16, buffStat = "beast_form" })
 		table.insert(phases, { primitive = "aoeBurst", duration = 0.18, range = 0, radius = radius, dmgRatio = 0.45, statusTag = tag })
 	elseif behavior == "FlightChannel" then
+		table.insert(phases, { primitive = "channel", duration = 0.25, holdSec = 0.6, sweetSpotSec = 1.34, tickCount = 3, dmgRatio = 0.20, statusTag = tag })
 		table.insert(phases, { primitive = "buff", duration = 0.10, buffStat = "flight" })
 	elseif behavior == "CounterShield" then
+		table.insert(phases, {
+			primitive = "channel",
+			duration = math.max(0.4, (spec and spec.duration) or 0.75),
+			holdSec = 0.75,
+			sweetSpotSec = 1.34,
+			buffStat = "counter_shield",
+		})
 		table.insert(phases, {
 			primitive = "buff",
 			duration = math.max(0.4, (spec and spec.duration) or 0.75),
@@ -327,20 +384,21 @@ local function buildHerbPlan(herbDef: any, key: string): SkillPhasePlan
 		table.insert(phases, {
 			primitive = "cone",
 			duration = 0.20,
-			range = range * 0.65,
-			angleDeg = 95,
-			dmgRatio = 0.35,
+			range = math.max(22, range * 0.65),
+			angleDeg = 75,
+			dmgRatio = 0.30,
 			statusTag = tag,
 		})
 		table.insert(phases, {
-			primitive = "aoeBurst",
+			primitive = "annularRing",
 			duration = 0.22,
-			range = range * 0.5,
-			radius = radius,
+			innerRadius = 4.5,
+			radius = math.max(16, radius),
+			height = 3.2,
 			dmgRatio = 0.45,
 			statusTag = tag,
 		})
-		table.insert(phases, { primitive = "detonate", duration = 0.15, range = range * 0.5, radius = radius, dmgRatio = 0.20 })
+		table.insert(phases, { primitive = "detonate", duration = 0.15, range = range * 0.5, radius = radius, dmgRatio = 0.25 })
 		table.insert(phases, { primitive = "knockback", duration = 0.10, range = radius, impulse = 62 })
 	else
 		table.insert(phases, { primitive = "aoeBurst", duration = 0.18, range = range, radius = radius, dmgRatio = 1.0, statusTag = tag })
@@ -357,57 +415,47 @@ local function buildHerbPlan(herbDef: any, key: string): SkillPhasePlan
 	}
 end
 
-local function buildPathwayPlan(pathDef: any, key: string): SkillPhasePlan
+local function buildPathwayPlan(pathDef: { id: string, name: string }, key: string): SkillPhasePlan
 	local tag = inferStatusTagFromText((pathDef.id or "") .. " " .. (pathDef.name or ""))
 	local phases: { PhaseSpec } = {}
 	local guardBreak = (key == "C" or key == "V" or key == "G")
 	if key == "Z" then
-		phases = {
-			{ primitive = "windup", duration = 0.10 },
-			{
-				primitive = "projectile",
-				duration = 0.16,
-				range = 42,
-				radius = 12,
-				speed = 165,
-				dmgRatio = 1.0,
-				statusTag = tag,
-			},
-		}
+		table.insert(phases, { primitive = "windup", duration = 0.10 })
+		table.insert(phases, {
+			primitive = "projectile",
+			duration = 0.16,
+			range = 42,
+			radius = 12,
+			speed = 165,
+			dmgRatio = 1.0,
+			statusTag = tag,
+		})
 	elseif key == "X" then
-		phases = {
-			{ primitive = "windup", duration = 0.10 },
-			{ primitive = "dash", duration = 0.18, range = 26 },
-			{ primitive = "cone", duration = 0.14, range = 18, angleDeg = 78, dmgRatio = 1.0, statusTag = tag },
-		}
+		table.insert(phases, { primitive = "windup", duration = 0.10 })
+		table.insert(phases, { primitive = "dash", duration = 0.18, range = 26 })
+		table.insert(phases, { primitive = "cone", duration = 0.14, range = 22, angleDeg = 75, dmgRatio = 1.0, statusTag = tag })
 	elseif key == "C" then
-		phases = {
-			{ primitive = "windup", duration = 0.16 },
-			{ primitive = "beam", duration = 0.26, range = 48, radius = 16, dmgRatio = 0.85, statusTag = tag },
-			{ primitive = "debuff", duration = 0.08, range = 48, radius = 16, debuffStat = "posture" },
-		}
+		table.insert(phases, { primitive = "windup", duration = 0.16 })
+		table.insert(phases, { primitive = "channel", duration = 0.22, holdSec = 0.65, sweetSpotSec = 1.34, tickCount = 3, dmgRatio = 0.20, statusTag = tag })
+		table.insert(phases, { primitive = "beam", duration = 0.26, range = 64, radius = 12, dmgRatio = 0.80, statusTag = tag })
+		table.insert(phases, { primitive = "debuff", duration = 0.08, range = 48, radius = 16, debuffStat = "posture" })
 	elseif key == "V" then
-		phases = {
-			{ primitive = "windup", duration = 0.16 },
-			{ primitive = "tether", duration = 0.18, range = 28, radius = 14, dmgRatio = 0.35 },
-			{ primitive = "aoeBurst", duration = 0.18, range = 18, radius = 18, dmgRatio = 0.65, statusTag = tag },
-			{ primitive = "knockback", duration = 0.10, range = 18, impulse = 46 },
-		}
+		table.insert(phases, { primitive = "windup", duration = 0.16 })
+		table.insert(phases, { primitive = "tether", duration = 0.18, range = 28, radius = 14, dmgRatio = 0.35 })
+		table.insert(phases, { primitive = "aoeBurst", duration = 0.18, range = 18, radius = 18, dmgRatio = 0.65, statusTag = tag })
+		table.insert(phases, { primitive = "knockback", duration = 0.10, range = 18, impulse = 46 })
 	elseif key == "F" then
-		phases = {
-			{ primitive = "windup", duration = 0.12 },
-			{ primitive = "trap", duration = 3.0, range = 24, radius = 18, dmgRatio = 0.65, statusTag = tag },
-			{ primitive = "buff", duration = 0.12, buffStat = "focus_ward" },
-		}
+		table.insert(phases, { primitive = "windup", duration = 0.12 })
+		table.insert(phases, { primitive = "trap", duration = 3.0, range = 24, radius = 18, dmgRatio = 0.65, statusTag = tag })
+		table.insert(phases, { primitive = "buff", duration = 0.12, buffStat = "focus_ward" })
 		if pathDef.id == "verdant_matron" or pathDef.id == "solar_herald" or pathDef.id == "chronos_weaver" then table.insert(phases, { primitive = "heal", duration = 0.08, healPct = 0.10 }) end
 	else
-		-- G Giant Finisher
-		phases = {
-			{ primitive = "windup", duration = 0.28 },
-			{ primitive = "aoeBurst", duration = 0.24, range = 28, radius = 26, dmgRatio = 0.72, statusTag = tag },
-			{ primitive = "detonate", duration = 0.16, range = 28, radius = 26, dmgRatio = 0.28, statusTag = tag },
-			{ primitive = "knockback", duration = 0.12, range = 26, impulse = 64 },
-		}
+		-- G Giant Finisher (includes P15 jumpable annularRing shockwave)
+		table.insert(phases, { primitive = "windup", duration = 0.28 })
+		table.insert(phases, { primitive = "annularRing", duration = 0.24, innerRadius = 5.0, radius = 26, height = 3.2, dmgRatio = 0.52, statusTag = tag })
+		table.insert(phases, { primitive = "aoeBurst", duration = 0.20, range = 28, radius = 22, dmgRatio = 0.20, statusTag = tag })
+		table.insert(phases, { primitive = "detonate", duration = 0.16, range = 28, radius = 26, dmgRatio = 0.28, statusTag = tag })
+		table.insert(phases, { primitive = "knockback", duration = 0.12, range = 26, impulse = 64 })
 	end
 	return {
 		uid = "pathway:" .. pathDef.id .. ":" .. key,
@@ -415,6 +463,40 @@ local function buildPathwayPlan(pathDef: any, key: string): SkillPhasePlan
 		itemId = pathDef.id,
 		key = key,
 		guardBreak = guardBreak,
+		statusTag = tag,
+		phases = phases,
+	}
+end
+
+local function buildStylePlan(styleDef: CombatStyleRegistry.CombatStyleDef, mv: CombatStyleRegistry.CombatStyleMove): SkillPhasePlan
+	local tag = inferStatusTagFromText(styleDef.id .. " " .. styleDef.name .. " " .. mv.name)
+	local phases: { PhaseSpec } = {}
+	table.insert(phases, { primitive = "windup", duration = 0.10 })
+	local arch = mv.archetype
+	if arch == "Projectile" then
+		table.insert(phases, { primitive = "projectile", duration = 0.16, range = mv.range, radius = mv.radius, speed = 150, dmgRatio = 1.0, statusTag = tag })
+	elseif arch == "LinearDash" then
+		table.insert(phases, { primitive = "dash", duration = 0.18, range = math.min(mv.range, 36) })
+		table.insert(phases, { primitive = "hitbox", duration = 0.12, range = 14, radius = mv.radius, dmgRatio = 1.0, statusTag = tag })
+	elseif arch == "PiercingBeam" then
+		table.insert(phases, { primitive = "beam", duration = 0.24, range = mv.range, radius = mv.radius, dmgRatio = 1.0, statusTag = tag })
+	elseif arch == "GrabSlam" then
+		table.insert(phases, { primitive = "tether", duration = 0.14, range = mv.range, radius = mv.radius * 0.7, dmgRatio = 0.35 })
+		table.insert(phases, { primitive = "aoeBurst", duration = 0.16, range = 14, radius = mv.radius, dmgRatio = 0.65, statusTag = tag })
+		table.insert(phases, { primitive = "knockback", duration = 0.10, range = mv.radius, impulse = 42 })
+	elseif arch == "GiantFinisher" then
+		table.insert(phases, { primitive = "channel", duration = 0.20, holdSec = 0.6, sweetSpotSec = 1.34, tickCount = 3, dmgRatio = 0.25, statusTag = tag })
+		table.insert(phases, { primitive = "annularRing", duration = 0.22, innerRadius = 4.0, radius = mv.radius, height = 3.2, dmgRatio = 0.50, statusTag = tag })
+		table.insert(phases, { primitive = "detonate", duration = 0.14, range = mv.range, radius = mv.radius, dmgRatio = 0.25, statusTag = tag })
+	else
+		table.insert(phases, { primitive = "cone", duration = 0.16, range = math.max(22, mv.range), angleDeg = 75, dmgRatio = 1.0, statusTag = tag })
+	end
+	return {
+		uid = "style:" .. styleDef.id .. ":" .. mv.key,
+		category = "Style",
+		itemId = styleDef.id,
+		key = mv.key,
+		guardBreak = mv.guardBreak == true,
 		statusTag = tag,
 		phases = phases,
 	}
@@ -468,6 +550,12 @@ function SkillPhaseExecutor.ensureAllPlansBuilt()
 			planCache[plan.uid] = plan
 		end
 	end
+	for _, st in ipairs(CombatStyleRegistry.ALL) do
+		for _, mv in ipairs(st.moves) do
+			local plan = buildStylePlan(st, mv)
+			planCache[plan.uid] = plan
+		end
+	end
 end
 
 function SkillPhaseExecutor.getPlanForMove(category: MoveCategory, itemId: string, key: string): SkillPhasePlan?
@@ -478,7 +566,7 @@ end
 
 function SkillPhaseExecutor.getCoverageReport(): CoverageReport
 	SkillPhaseExecutor.ensureAllPlansBuilt()
-	local pCount, wCount, hCount, invalidCount = 0, 0, 0, 0
+	local pCount, wCount, hCount, sCount, invalidCount = 0, 0, 0, 0, 0
 	for _, plan in pairs(planCache) do
 		if plan.category == "Pathway" then
 			pCount += 1
@@ -486,20 +574,28 @@ function SkillPhaseExecutor.getCoverageReport(): CoverageReport
 			wCount += 1
 		elseif plan.category == "Herb" then
 			hCount += 1
+		elseif plan.category == "Style" then
+			sCount += 1
 		end
 		local ok = SkillPhaseExecutor.validatePlan(plan)
 		if not ok then
 			invalidCount += 1
 		end
 	end
-	local total = pCount + wCount + hCount
+	local coreTotal = pCount + wCount + hCount
+	local total = coreTotal + sCount
 	return {
 		pathways = pCount,
 		weapons = wCount,
 		herbs = hCount,
+		styles = sCount,
+		coreTotal = coreTotal,
 		total = total,
-		expectedTotal = 936,
-		allValid = (invalidCount == 0 and total == 936),
+		expectedCoreTotal = 936,
+		expectedStyles = 60,
+		expectedTotal = 996,
+		primitiveCount = SkillPhaseExecutor.PRIMITIVE_COUNT,
+		allValid = (invalidCount == 0 and coreTotal == 936 and sCount == 60),
 		invalidCount = invalidCount,
 	}
 end

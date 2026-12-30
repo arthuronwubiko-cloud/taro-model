@@ -42,7 +42,9 @@ local initialized = false
 local ADMIN_MOVE_KEYS: { string } = { "Z", "X", "C", "V", "F", "G" }
 
 local function isDevAuthorized(player: Player): boolean
-	if type((AdminRBACService :: any).IsAuthorizedDeveloper) == "function" then return (AdminRBACService :: any):IsAuthorizedDeveloper(player) == true end
+	local rbac: any = AdminRBACService
+	local fn: any = rbac.IsAuthorizedDeveloper
+	if type(fn) == "function" then return (fn :: (any, Player) -> boolean)(rbac, player) == true end
 	return AdminRBACService.isAuthorizedDeveloper(player)
 end
 
@@ -52,8 +54,9 @@ end
 --   * Strictly EXCLUDES un-whitelisted positive mock FTUE UserIds (101, 201, 800005, etc.) unless opted in!
 function DeveloperArsenalService.isEligibleForAdminAutoLoadout(player: Player): boolean
 	if not player then return false end
-	if type((AdminRBACService :: any).isExplicitAdmin) == "function" then
-		if AdminRBACService.isExplicitAdmin(player) then return true end
+	local explicitFn: any = (AdminRBACService :: any).isExplicitAdmin
+	if type(explicitFn) == "function" then
+		if (explicitFn :: (Player) -> boolean)(player) then return true end
 	elseif isDevAuthorized(player) and not RunService:IsStudio() then
 		return true
 	end
@@ -76,8 +79,9 @@ function DeveloperArsenalService.ensureAdminFullMasteryAndEquip(player: Player, 
 	if not DeveloperArsenalService.isEligibleForAdminAutoLoadout(player) then
 		-- Zero public/trade leakage: strip any tampered developer IDs or Rank 0 on non-eligible players
 		local explicitAdmin = false
-		if type((AdminRBACService :: any).isExplicitAdmin) == "function" then
-			explicitAdmin = AdminRBACService.isExplicitAdmin(player) == true
+		local explicitFn: any = (AdminRBACService :: any).isExplicitAdmin
+		if type(explicitFn) == "function" then
+			explicitAdmin = (explicitFn :: (Player) -> boolean)(player) == true
 		elseif not RunService:IsStudio() then
 			explicitAdmin = isDevAuthorized(player)
 		end

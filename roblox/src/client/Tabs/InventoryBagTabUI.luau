@@ -120,7 +120,7 @@ function InventoryBagTabUI.render(ctx: any)
 		for _, wid in ipairs(WeaponsCatalog.ORDER) do
 			if p.ownedWeapons[wid] then
 				anyGear = true
-				local w = WeaponsCatalog.WEAPONS[wid]
+				local w = (WeaponsCatalog.WEAPONS :: { [string]: any })[wid]
 				local isEq = (p.equippedWeapon == wid)
 				local btn = Instance.new("TextButton")
 				btn.Name = "EquipWeapon_" .. wid
@@ -138,7 +138,9 @@ function InventoryBagTabUI.render(ctx: any)
 			end
 		end
 
-		for fid, qty in pairs(p.herbStorageBag or {}) do
+		for fidRaw, qtyRaw in pairs((p.herbStorageBag or {}) :: { [string]: number }) do
+			local fid = tostring(fidRaw)
+			local qty = tonumber(qtyRaw) or 0
 			if qty > 0 then
 				local f = SpiritHerbRegistry.get(fid)
 				if f then
@@ -165,7 +167,9 @@ function InventoryBagTabUI.render(ctx: any)
 		ctx.addHeader(sc, "ELIXIR VAULT (READY-TO-DRINK RANK POTIONS)", Color3.fromRGB(112, 212, 184), 22)
 
 		local hasVault = false
-		for potKey, qty in pairs(p.elixirVault or {}) do
+		for potKeyRaw, qtyRaw in pairs((p.elixirVault or {}) :: { [string]: number }) do
+			local potKey = tostring(potKeyRaw)
+			local qty = tonumber(qtyRaw) or 0
 			if qty > 0 then
 				hasVault = true
 				local kCopy = potKey
@@ -219,7 +223,9 @@ function InventoryBagTabUI.render(ctx: any)
 		ctx.addHeader(sc, "ALCHEMY REAGENTS & CHARACTERISTICS", Color3.fromRGB(214, 186, 102), 22)
 
 		local hasReag = false
-		for rid, qty in pairs(p.alchemyReagents or {}) do
+		for ridRaw, qtyRaw in pairs((p.alchemyReagents or {}) :: { [string]: number }) do
+			local rid = tostring(ridRaw)
+			local qty = tonumber(qtyRaw) or 0
 			if qty > 0 then
 				hasReag = true
 				local rLbl = Instance.new("TextLabel")

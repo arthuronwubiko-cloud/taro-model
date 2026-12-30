@@ -16,7 +16,7 @@ local Workspace = game:GetService("Workspace")
 -- Hard production safety gate: refuse to create remotes or execute outside Studio + DevTestingMode
 if not RunService:IsStudio() or Workspace:GetAttribute("DevTestingMode") ~= true then return end
 
-local StudioSoakVisualChecks = require(script.Parent:WaitForChild("StudioSoakVisualChecks") :: ModuleScript)
+local StudioSoakVisualChecks = require("./StudioSoakVisualChecks")
 
 type CheckResult = StudioSoakVisualChecks.CheckResult
 type ClientSnapshot = StudioSoakVisualChecks.ClientSnapshot
@@ -84,18 +84,26 @@ local function getIslandStopCFrame(worldModel: Instance?, Islands: any, islandIn
 		if plaza and plaza:IsA("BasePart") then return CFrame.new(plaza.Position.X, plaza.Position.Y + plaza.Size.Y * 0.5 + 1.5, plaza.Position.Z) end
 		local spawnLoc = islModel:FindFirstChildWhichIsA("SpawnLocation", true)
 		if spawnLoc then return CFrame.new(spawnLoc.Position.X, spawnLoc.Position.Y + spawnLoc.Size.Y * 0.5 + 1.5, spawnLoc.Position.Z) end
+		local pier = islModel:FindFirstChild("WoodenPier", true)
+		if pier and pier:IsA("BasePart") then return CFrame.new(pier.Position.X, pier.Position.Y + pier.Size.Y * 0.5 + 2.5, pier.Position.Z) end
 	end
-	if Islands and type(Islands.getByIndex) == "function" then
-		local def = Islands.getByIndex(islandIndex)
-		if def then
-			if type(Islands.getHomeSpawnPosition) == "function" then
-				local p = Islands.getHomeSpawnPosition(def)
-				return CFrame.new(p.X, math.max(p.Y, 6.5) + 1.5, p.Z)
-			elseif type(Islands.getDockPosition) == "function" then
-				local p = Islands.getDockPosition(def)
-				return CFrame.new(p.X, math.max(p.Y, 6.5) + 1.5, p.Z)
+	if string.sub(islandId, 1, 3) == "Sea" then
+		local atlasInst = ReplicatedStorage:WaitForChild("Shared"):FindFirstChild("IslandCoordinateAtlas")
+		if atlasInst and atlasInst:IsA("ModuleScript") then
+			local okA, atlas = pcall(require, atlasInst)
+			if okA and type(atlas) == "table" and type((atlas :: any).getById) == "function" then
+				local e = ((atlas :: any).getById :: (string) -> any)(islandId)
+				if e and typeof(e.center) == "Vector3" then return CFrame.new(e.center.X, e.center.Y + 8.0, e.center.Z) end
 			end
-			return CFrame.new(def.center.X, def.center.Y + 8.0, def.center.Z)
+		end
+	end
+	if type(Islands) == "table" and type((Islands :: any).getByIndex) == "function" then
+		local isl: any = Islands
+		local def = (isl.getByIndex :: (number) -> any)(islandIndex)
+		if def then
+			local fn = if type(isl.getHomeSpawnPosition) == "function" then isl.getHomeSpawnPosition elseif type(isl.getDockPosition) == "function" then isl.getDockPosition else nil
+			local p: Vector3 = if fn then (fn :: (any) -> Vector3)(def) else def.center
+			return CFrame.new(p.X, if fn then math.max(p.Y, 6.5) + 1.5 else p.Y + 8.0, p.Z)
 		end
 	end
 	return nil
@@ -123,12 +131,36 @@ local function runCheck1WorldAndStreaming(serverFolder: Instance?, sharedFolder:
 	metrics.worldReady = worldReady
 	metrics.islandsBuilt = islandsBuilt
 	if not worldReady then table.insert(issues, "WorldReady~=true") end
-	if islandsBuilt < 21 then table.insert(issues, string.format("WorldIslandsBuilt=%d(<21)", islandsBuilt)) end
 	local worldModel = Workspace:FindFirstChild("TarosWorld")
 	if not worldModel then table.insert(issues, "TarosWorld missing") end
 	local seaLevelY = 0
 	local okAtlas, atlas = safeRequireModule(sharedFolder, "IslandCoordinateAtlas")
 	if okAtlas and type(atlas) == "table" and tonumber(atlas.SEA_LEVEL_Y) then seaLevelY = tonumber(atlas.SEA_LEVEL_Y) :: number end
+
+	local targetSeaId = tonumber(Workspace:GetAttribute("TargetSeaId")) or 1
+	if targetSeaId == 2 or targetSeaId == 3 then
+		local minIslands = if targetSeaId == 2 then 15 else 13
+		metrics.targetSeaId = targetSeaId
+		if islandsBuilt < minIslands then table.insert(issues, string.format("WorldIslandsBuilt=%d(<%d)", islandsBuilt, minIslands)) end
+		local hubId, starterId = string.format("Sea%d_00", targetSeaId), string.format("Sea%d_01", targetSeaId)
+		local hubModel = findIslandModel(worldModel, 0, hubId)
+		metrics.hasHub = hubModel ~= nil
+		if not hubModel then table.insert(issues, hubId .. " missing") end
+		local starterModel, pierAboveSea = findIslandModel(worldModel, 1, starterId), nil
+		local pier = if starterModel then starterModel:FindFirstChild("WoodenPier", true) else nil
+		if not starterModel then
+			table.insert(issues, starterId .. " missing")
+		elseif pier and pier:IsA("BasePart") then
+			pierAboveSea = (pier.Position.Y + pier.Size.Y * 0.5) - seaLevelY
+			metrics.starterPierY = math.floor(pierAboveSea * 100 + 0.5) / 100
+			if pierAboveSea < 6.0 then table.insert(issues, string.format("%s PierY=%.2f(<6.0)", starterId, pierAboveSea)) end
+		else
+			table.insert(issues, starterId .. " WoodenPier missing")
+		end
+		return makeResult("world_streaming", "World & Streaming", issues, string.format("Sea%d ready=true, islands=%d, hub=%s, pierY=%.2f", targetSeaId, islandsBuilt, hubId, pierAboveSea or 0), t0, metrics)
+	end
+
+	if islandsBuilt < 21 then table.insert(issues, string.format("WorldIslandsBuilt=%d(<21)", islandsBuilt)) end
 
 	local isl1 = findIslandModel(worldModel, 1, "north_docks")
 	local pierAboveSea: number? = nil
@@ -238,10 +270,11 @@ local function runCheck2SeaMapBoards(serverFolder: Instance?): CheckResult
 
 	local worldModel = Workspace:FindFirstChild("TarosWorld")
 	local searchRoot: Instance? = (if worldModel then worldModel:FindFirstChild("SeaMapBoards") else nil) or worldModel
-	local requiredBoards = {
-		{ modelName = "SeaMapBoard_board_north_docks", label = "#1 North Docks" },
-		{ modelName = "SeaMapBoard_board_tarot_sanctuary", label = "#0 Tarot Sanctuary" },
-	}
+	local targetSeaId = tonumber(Workspace:GetAttribute("TargetSeaId")) or 1
+	local requiredBoards = if targetSeaId == 2
+		then { { modelName = "SeaMapBoard_board_sea2_hub", label = "Sea2_00 Hub" }, { modelName = "SeaMapBoard_board_grand_port", label = "Sea2_01" } }
+		elseif targetSeaId == 3 then { { modelName = "SeaMapBoard_board_sea3_hub", label = "Sea3_00 Hub" }, { modelName = "SeaMapBoard_board_star_harbor", label = "Sea3_01" } }
+		else { { modelName = "SeaMapBoard_board_north_docks", label = "#1 North Docks" }, { modelName = "SeaMapBoard_board_tarot_sanctuary", label = "#0 Tarot Sanctuary" } }
 	local verifiedBoards = 0
 	for _, req in ipairs(requiredBoards) do
 		local boardModel: Instance? = if searchRoot then searchRoot:FindFirstChild(req.modelName, true) else nil
@@ -392,13 +425,22 @@ local function runCheck4RouteTeleport(player: Player, serverFolder: Instance?, s
 	if not hrp or not hum then return makeResult("route_teleport", "Character Route Teleport", { "HumanoidRootPart or Humanoid missing" }, "", t0, metrics) end
 
 	local worldModel = Workspace:FindFirstChild("TarosWorld")
-	local route = {
-		{ index = 1, id = "north_docks", label = "#1 North Docks" },
-		{ index = 2, id = "seagull_lighthouse", label = "#2 Seagull Lighthouse" },
-		{ index = 11, id = "stone_turtle_isle", label = "#11 Stone Turtle Isle" },
-		{ index = 16, id = "skyfall_trench", label = "#16 Skyfall Trench" },
-		{ index = 0, id = "tarot_sanctuary", label = "#0 Tarot Sanctuary" },
-	}
+	local targetSeaId = tonumber(Workspace:GetAttribute("TargetSeaId")) or 1
+	local route = if targetSeaId == 2 or targetSeaId == 3
+		then {
+			{ index = 1, id = string.format("Sea%d_01", targetSeaId), label = "S_01" },
+			{ index = 2, id = string.format("Sea%d_02", targetSeaId), label = "S_02" },
+			{ index = 3, id = string.format("Sea%d_03", targetSeaId), label = "S_03" },
+			{ index = 4, id = string.format("Sea%d_04", targetSeaId), label = "S_04" },
+			{ index = 0, id = string.format("Sea%d_00", targetSeaId), label = "S_00" },
+		}
+		else {
+			{ index = 1, id = "north_docks", label = "#1 North Docks" },
+			{ index = 2, id = "seagull_lighthouse", label = "#2 Seagull Lighthouse" },
+			{ index = 11, id = "stone_turtle_isle", label = "#11 Stone Turtle Isle" },
+			{ index = 16, id = "skyfall_trench", label = "#16 Skyfall Trench" },
+			{ index = 0, id = "tarot_sanctuary", label = "#0 Tarot Sanctuary" },
+		}
 	local stopsPassed = 0
 	for _, stop in ipairs(route) do
 		local targetCF = getIslandStopCFrame(worldModel, Islands, stop.index, stop.id)
@@ -406,7 +448,8 @@ local function runCheck4RouteTeleport(player: Player, serverFolder: Instance?, s
 			table.insert(issues, stop.label .. " target CFrame missing")
 			stopResults[stop.id] = { ok = false, reason = "no target CFrame" }
 		else
-			local okCall, grounded = pcall(function() return guardMod.safeSpawnCharacter(player, character, targetCF) end)
+			local safeSpawnFn: (Player, Model, CFrame) -> boolean = (guardMod :: any).safeSpawnCharacter
+			local okCall, grounded = pcall(function() return safeSpawnFn(player, character, targetCF) end)
 			local landY = if hrp and hrp.Parent then hrp.Position.Y else -999
 			local unanchored = if hrp and hrp.Parent then not hrp.Anchored else false
 			local alive = if hum and hum.Parent then hum.Health > 0 else false
@@ -677,61 +720,17 @@ local function runSoakSequence(player: Player, clientSnap: ClientSnapshot)
 	local passedCount, failedCount = 0, 0
 
 	local runners = {
-		{
-			id = "world_streaming",
-			name = "World & Streaming",
-			fn = function() return runCheck1WorldAndStreaming(serverFolder, sharedFolder) end,
-		},
-		{
-			id = "sea_map_boards",
-			name = "Sea Map Boards & Waypoint",
-			fn = function() return runCheck2SeaMapBoards(serverFolder) end,
-		},
-		{
-			id = "audio_pbr_matte",
-			name = "Audio, PBR & Matte Guardrails",
-			fn = function() return runCheck3AudioPbrMatte(clientSnap) end,
-		},
-		{
-			id = "route_teleport",
-			name = "Character Route Teleport",
-			fn = function() return runCheck4RouteTeleport(player, serverFolder, sharedFolder) end,
-		},
-		{
-			id = "wave2_smoke",
-			name = "Wave 2 Systems Smoke",
-			fn = function() return runCheck5Wave2Smoke(serverFolder) end,
-		},
-		{
-			id = "wave2_ui_surfaces",
-			name = "T25-T28 Wave-2 UI Ready",
-			fn = function() return runCheck6Wave2UiSurfaces(serverFolder, clientSnap) end,
-		},
-		{
-			id = "boss_telegraphs",
-			name = "Boss Amber/Crimson Cues",
-			fn = function() return runCheck7BossTelegraphs(serverFolder, clientSnap) end,
-		},
-		{
-			id = "beast_morph_retargets",
-			name = "21-Beast Morph Retargets",
-			fn = function() return runCheck8BeastMorphRetargets(serverFolder, clientSnap) end,
-		},
-		{
-			id = "boot_watchdog",
-			name = "BootScreen 4.5s Watchdog",
-			fn = function() return runCheck9BootWatchdog(clientSnap) end,
-		},
-		{
-			id = "poisson_density_and_plinths",
-			name = "Poisson Density & Plinths",
-			fn = function() return StudioSoakVisualChecks.runCheck10PoissonDensityAndPlinths(serverFolder, sharedFolder, clientSnap) end,
-		},
-		{
-			id = "rogue_lighting_and_caves",
-			name = "Rogue Lighting & Caves",
-			fn = function() return StudioSoakVisualChecks.runCheck11RogueLightingAndCaves(serverFolder, sharedFolder, clientSnap) end,
-		},
+		{ id = "world_streaming", name = "World & Streaming", fn = function() return runCheck1WorldAndStreaming(serverFolder, sharedFolder) end },
+		{ id = "sea_map_boards", name = "Sea Map Boards & Waypoint", fn = function() return runCheck2SeaMapBoards(serverFolder) end },
+		{ id = "audio_pbr_matte", name = "Audio, PBR & Matte Guardrails", fn = function() return runCheck3AudioPbrMatte(clientSnap) end },
+		{ id = "route_teleport", name = "Character Route Teleport", fn = function() return runCheck4RouteTeleport(player, serverFolder, sharedFolder) end },
+		{ id = "wave2_smoke", name = "Wave 2 Systems Smoke", fn = function() return runCheck5Wave2Smoke(serverFolder) end },
+		{ id = "wave2_ui_surfaces", name = "T25-T28 Wave-2 UI Ready", fn = function() return runCheck6Wave2UiSurfaces(serverFolder, clientSnap) end },
+		{ id = "boss_telegraphs", name = "Boss Amber/Crimson Cues", fn = function() return runCheck7BossTelegraphs(serverFolder, clientSnap) end },
+		{ id = "beast_morph_retargets", name = "21-Beast Morph Retargets", fn = function() return runCheck8BeastMorphRetargets(serverFolder, clientSnap) end },
+		{ id = "boot_watchdog", name = "BootScreen 4.5s Watchdog", fn = function() return runCheck9BootWatchdog(clientSnap) end },
+		{ id = "poisson_density_and_plinths", name = "Poisson Density & Plinths", fn = function() return StudioSoakVisualChecks.runCheck10PoissonDensityAndPlinths(serverFolder, sharedFolder, clientSnap) end },
+		{ id = "rogue_lighting_and_caves", name = "Rogue Lighting & Caves", fn = function() return StudioSoakVisualChecks.runCheck11RogueLightingAndCaves(serverFolder, sharedFolder, clientSnap) end },
 		{
 			id = "crowd_director_and_actors",
 			name = "Crowd Director & Actors",
@@ -799,13 +798,25 @@ end
 soakRemote.OnServerEvent:Connect(function(player: Player, payload: any)
 	if not RunService:IsStudio() or Workspace:GetAttribute("DevTestingMode") ~= true then return end
 	if type(payload) ~= "table" then return end
-	-- Studio-only TargetSeaId (1/2/3) switcher for rapid multi-sea inspection
+	-- Studio-only TargetSeaId (1/2/3) hot-reload switcher
 	if payload.action == "setSea" then
+		if isRunning then return end
 		local seaId = math.floor(tonumber(payload.targetSeaId) or 1)
-		if seaId >= 1 and seaId <= 3 then
-			Workspace:SetAttribute("TargetSeaId", seaId)
-			pcall(function() soakRemote:FireClient(player, { kind = "seaChanged", targetSeaId = seaId }) end)
+		if seaId < 1 or seaId > 3 then return end
+		isRunning = true
+		Workspace:SetAttribute("TargetSeaId", seaId)
+		local serverFolder, sharedFolder = ServerScriptService:FindFirstChild("Server"), ReplicatedStorage:FindFirstChild("Shared")
+		local okWb, wb = safeRequireModule(serverFolder, "WorldBuilder")
+		local reloaded = okWb and type(wb) == "table" and type(wb.build) == "function" and pcall(wb.build, seaId)
+		local character, hubId = player.Character, if seaId == 1 then "tarot_sanctuary" else string.format("Sea%d_00", seaId)
+		if character and character.Parent then
+			local _, Islands = safeRequireModule(sharedFolder, "Islands")
+			local okG, guardMod = safeRequireModule(serverFolder, "SpawnStreamGuard")
+			local hubCF = getIslandStopCFrame(Workspace:FindFirstChild("TarosWorld"), Islands, 0, hubId)
+			if okG and type(guardMod) == "table" and type(guardMod.safeSpawnCharacter) == "function" and hubCF then pcall(guardMod.safeSpawnCharacter, player, character, hubCF) end
 		end
+		isRunning = false
+		pcall(function() soakRemote:FireClient(player, { kind = "seaChanged", targetSeaId = seaId, hotReloaded = reloaded, islandsBuilt = tonumber(Workspace:GetAttribute("WorldIslandsBuilt")) or 0 }) end)
 		return
 	end
 	if payload.action ~= "run" then return end

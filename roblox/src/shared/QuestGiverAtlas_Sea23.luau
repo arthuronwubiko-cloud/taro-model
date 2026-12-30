@@ -33,6 +33,7 @@ function QuestGiverAtlas_Sea23.build(helpers: {
 			FactionTintHex = "#90E0EF",
 			ArchetypeDropFamily = "Psionic",
 			CharacteristicGrade = 6,
+			SecretBitCount = 3,
 			Quests = {
 				{
 					QuestId = "Sea2_00_Q1",
@@ -466,6 +467,7 @@ function QuestGiverAtlas_Sea23.build(helpers: {
 			FactionTintHex = "#C77DFF",
 			ArchetypeDropFamily = "Psionic",
 			CharacteristicGrade = 3,
+			SecretBitCount = 3,
 			Quests = {
 				{
 					QuestId = "Sea3_00_Q1",

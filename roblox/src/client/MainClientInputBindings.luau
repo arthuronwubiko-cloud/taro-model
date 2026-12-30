@@ -169,7 +169,8 @@ function MainClientInputBindings.init(deps: BindDeps): InputController
 
 	local function isGrappleEquippedInSlot3(): boolean
 		if deps.getEquippedSlot() ~= 3 then return false end
-		return (grappleControllerRef and type(grappleControllerRef.isEquipped) == "function" and grappleControllerRef.isEquipped()) or player:GetAttribute("EquippedWeapon") == "harbor_grapple"
+		local eq = grappleControllerRef ~= nil and type(grappleControllerRef.isEquipped) == "function" and (grappleControllerRef.isEquipped :: () -> boolean)() == true
+		return eq or player:GetAttribute("EquippedWeapon") == "harbor_grapple"
 	end
 
 	local function getStunArg(): number?
@@ -216,7 +217,7 @@ function MainClientInputBindings.init(deps: BindDeps): InputController
 	UserInputService.TouchTapInWorld:Connect(function(_pos, processedByUI)
 		if processedByUI or HudAndMenus.isModalOpen() then return end
 		if isGrappleEquippedInSlot3() and grappleControllerRef and type(grappleControllerRef.triggerMobile) == "function" then
-			grappleControllerRef.triggerMobile("M1")
+			(grappleControllerRef.triggerMobile :: (string) -> ())("M1")
 			return
 		end
 		if deps.getEquippedSlot() == 3 then
@@ -237,7 +238,7 @@ function MainClientInputBindings.init(deps: BindDeps): InputController
 		end,
 		onSkillBegin = function(key: string, aimPos: Vector3?)
 			if isGrappleEquippedInSlot3() and (key == "Z" or key == "X") then
-				if grappleControllerRef and type(grappleControllerRef.triggerMobile) == "function" then grappleControllerRef.triggerMobile(key :: any) end
+				if grappleControllerRef and type(grappleControllerRef.triggerMobile) == "function" then (grappleControllerRef.triggerMobile :: (string) -> ())(key) end
 				return
 			end
 			if not CooldownHUDController.canAttemptUse(CooldownConfig.forSlotSkill(deps.getEquippedSlot(), activeItemIdForSlot(), key), getStunArg()) then return end
@@ -418,7 +419,7 @@ function MainClientInputBindings.init(deps: BindDeps): InputController
 		elseif input.KeyCode == Enum.KeyCode.B then
 			stopBlockIfHeld()
 		elseif input.UserInputType == Enum.UserInputType.Touch then
-			if grappleControllerRef and type(grappleControllerRef.releaseMobile) == "function" then grappleControllerRef.releaseMobile() end
+			if grappleControllerRef and type(grappleControllerRef.releaseMobile) == "function" then (grappleControllerRef.releaseMobile :: () -> ())() end
 		end
 	end)
 
@@ -431,12 +432,14 @@ function MainClientInputBindings.init(deps: BindDeps): InputController
 	local airStepDestroyConn: RBXScriptConnection? = nil
 
 	local function bindAirStepReset(char: Model?)
-		if airStepStateConn then
-			pcall(function() airStepStateConn:Disconnect() end)
+		local sc = airStepStateConn
+		if sc then
+			pcall(function() sc:Disconnect() end)
 			airStepStateConn = nil
 		end
-		if airStepDestroyConn then
-			pcall(function() airStepDestroyConn:Disconnect() end)
+		local dc = airStepDestroyConn
+		if dc then
+			pcall(function() dc:Disconnect() end)
 			airStepDestroyConn = nil
 		end
 		if not char or not char.Parent then return end
@@ -446,8 +449,9 @@ function MainClientInputBindings.init(deps: BindDeps): InputController
 			if newState == Enum.HumanoidStateType.Landed or newState == Enum.HumanoidStateType.Running or newState == Enum.HumanoidStateType.RunningNoPhysics or newState == Enum.HumanoidStateType.Swimming then airJumpsUsed = 0 end
 		end)
 		airStepDestroyConn = char.Destroying:Connect(function()
-			if airStepStateConn then
-				pcall(function() airStepStateConn:Disconnect() end)
+			local sc2 = airStepStateConn
+			if sc2 then
+				pcall(function() sc2:Disconnect() end)
 				airStepStateConn = nil
 			end
 			airJumpsUsed = 0

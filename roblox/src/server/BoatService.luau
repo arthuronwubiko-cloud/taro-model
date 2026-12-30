@@ -37,48 +37,56 @@ do
 end
 
 local function isFinite(v: any): boolean
-	if RemoteSanitizer and type(RemoteSanitizer.isFiniteNumber) == "function" then return RemoteSanitizer.isFiniteNumber(v) end
+	local fn: any = if RemoteSanitizer then RemoteSanitizer.isFiniteNumber else nil
+	if type(fn) == "function" then return (fn :: (any) -> boolean)(v) end
 	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
 local function cleanStr(v: any, maxBytes: number): string?
-	if RemoteSanitizer and type(RemoteSanitizer.cleanString) == "function" then return RemoteSanitizer.cleanString(v, maxBytes) end
+	local fn: any = if RemoteSanitizer then RemoteSanitizer.cleanString else nil
+	if type(fn) == "function" then return (fn :: (any, number) -> string?)(v, maxBytes) end
 	if type(v) ~= "string" or #v == 0 or #v > maxBytes or utf8.len(v) == nil then return nil end
 	return v
 end
 
 local function intInRange(v: any, minVal: number, maxVal: number): number?
-	if RemoteSanitizer and type(RemoteSanitizer.intRange) == "function" then return RemoteSanitizer.intRange(v, minVal, maxVal) end
+	local fn: any = if RemoteSanitizer then RemoteSanitizer.intRange else nil
+	if type(fn) == "function" then return (fn :: (any, number, number) -> number?)(v, minVal, maxVal) end
 	if not isFinite(v) then return nil end
 	local n = math.floor(v :: number)
 	return if n >= minVal and n <= maxVal then n else nil
 end
 
 local function safeTable(t: any): boolean
-	if RemoteSanitizer and type(RemoteSanitizer.assertSafeTable) == "function" then return RemoteSanitizer.assertSafeTable(t, 3, 24) end
+	local fn: any = if RemoteSanitizer then RemoteSanitizer.assertSafeTable else nil
+	if type(fn) == "function" then return (fn :: (any, number, number) -> boolean)(t, 3, 24) end
 	return type(t) == "table"
 end
 
 local function checkRate(bucket: string, userId: number, maxCalls: number, windowSec: number): boolean
-	if RemoteSanitizer and type(RemoteSanitizer.checkRateLimit) == "function" then return RemoteSanitizer.checkRateLimit(bucket, userId, maxCalls, windowSec) end
+	local fn: any = if RemoteSanitizer then RemoteSanitizer.checkRateLimit else nil
+	if type(fn) == "function" then return (fn :: (string, number, number, number) -> boolean)(bucket, userId, maxCalls, windowSec) end
 	return true
 end
 
 local function assertBinaryBuf(buf: any, maxBytes: number): boolean
-	if RemoteSanitizer and type(RemoteSanitizer.assertBinaryBuffer) == "function" then return RemoteSanitizer.assertBinaryBuffer(buf, maxBytes) end
+	local fn: any = if RemoteSanitizer then RemoteSanitizer.assertBinaryBuffer else nil
+	if type(fn) == "function" then return (fn :: (any, number) -> boolean)(buf, maxBytes) end
 	if typeof(buf) ~= "buffer" then return false end
 	local ok, n = pcall(buffer.len, buf)
 	return ok and type(n) == "number" and n > 0 and n <= maxBytes
 end
 
 local function checkUnrelRate(channel: string, userId: number, maxPerSec: number): boolean
-	if RemoteSanitizer and type(RemoteSanitizer.checkUnreliableLimit) == "function" then return RemoteSanitizer.checkUnreliableLimit(channel, userId, maxPerSec) end
+	local fn: any = if RemoteSanitizer then RemoteSanitizer.checkUnreliableLimit else nil
+	if type(fn) == "function" then return (fn :: (string, number, number) -> boolean)(channel, userId, maxPerSec) end
 	return checkRate(channel, userId, maxPerSec, 1.0)
 end
 
 local function withTxLock(userId: number, txName: string, fn: () -> (boolean, string)): (boolean, string)
-	if RemoteSanitizer and type(RemoteSanitizer.withPlayerTxLock) == "function" then
-		local okLock, a, b = RemoteSanitizer.withPlayerTxLock(userId, txName, fn)
+	local lockFn: any = if RemoteSanitizer then RemoteSanitizer.withPlayerTxLock else nil
+	if type(lockFn) == "function" then
+		local okLock, a, b = (lockFn :: (number, string, () -> (boolean, string)) -> (boolean, any, any))(userId, txName, fn)
 		if not okLock then return false, "Transaction busy" end
 		return a == true, if type(b) == "string" then b else ""
 	end
@@ -114,8 +122,9 @@ end
 
 local function notify(player: Player, text: string, color: Color3?)
 	local pds = lazyService("PlayerDataService")
-	if pds and type(pds.notify) == "function" then
-		pds.notify(player, text, color)
+	local notifyFn: any = if pds then pds.notify else nil
+	if type(notifyFn) == "function" then
+		(notifyFn :: (Player, string, Color3?) -> ())(player, text, color)
 		return
 	end
 	local remotes = ReplicatedStorage:FindFirstChild("TarosRemotes")
@@ -126,17 +135,20 @@ end
 local function getSession(player: Player): any?
 	if getSessionFn then return getSessionFn(player) end
 	local pds = lazyService("PlayerDataService")
-	if pds and type(pds.getSession) == "function" then return pds.getSession(player) end
+	local getFn: any = if pds then pds.getSession else nil
+	if type(getFn) == "function" then return (getFn :: (Player) -> any)(player) end
 	return nil
 end
 
 local function syncPlayer(player: Player)
 	local pds = lazyService("PlayerDataService")
 	if not pds then return end
-	if type(pds.syncClient) == "function" then
-		pds.syncClient(player)
-	elseif type(pds.syncPlayer) == "function" then
-		pds.syncPlayer(player)
+	local syncClientFn: any = pds.syncClient
+	local syncPlayerFn: any = pds.syncPlayer
+	if type(syncClientFn) == "function" then
+		(syncClientFn :: (Player) -> ())(player)
+	elseif type(syncPlayerFn) == "function" then
+		(syncPlayerFn :: (Player) -> ())(player)
 	end
 end
 
@@ -374,25 +386,28 @@ function BoatService.buyVessel(player: Player, boatId: string): (boolean, string
 
 		profile.verits -= vessel.veritPrice
 		local tel = lazyService("TelemetryService")
-		if vessel.veritPrice > 0 and tel and type(tel.logEconomy) == "function" then tel.logEconomy(player, "Sink", "Verits", vessel.veritPrice, profile.verits, "Shop", "boat_" .. vessel.id) end
+		local logEcoFn: any = if tel then tel.logEconomy else nil
+		if vessel.veritPrice > 0 and type(logEcoFn) == "function" then (logEcoFn :: (...any) -> ())(player, "Sink", "Verits", vessel.veritPrice, profile.verits, "Shop", "boat_" .. vessel.id) end
 		if vessel.tarotPrice > 0 then
 			profile.tarots -= vessel.tarotPrice
-			if tel and type(tel.logEconomy) == "function" then tel.logEconomy(player, "Sink", "Tarots", vessel.tarotPrice, profile.tarots, "Shop", "boat_" .. vessel.id) end
+			if type(logEcoFn) == "function" then (logEcoFn :: (...any) -> ())(player, "Sink", "Tarots", vessel.tarotPrice, profile.tarots, "Shop", "boat_" .. vessel.id) end
 		end
 		profile.ownedBoats[vessel.id] = true
 		session.dirty = true
 
 		local titleSvc = lazyService("TitleService")
 		if titleSvc then
-			if vessel.veritPrice >= 15000 and type(titleSvc.unlock) == "function" then titleSvc.unlock(player, profile, "t071") end
-			if type(titleSvc.checkFeatureUnlocks) == "function" then
+			local unlockFn: any = titleSvc.unlock
+			local checkFn: any = titleSvc.checkFeatureUnlocks
+			if vessel.veritPrice >= 15000 and type(unlockFn) == "function" then (unlockFn :: (Player, any, string) -> ())(player, profile, "t071") end
+			if type(checkFn) == "function" then
 				local ownedCount = 0
 				for _, owned in pairs(profile.ownedBoats) do
 					if owned then
 						ownedCount += 1
 					end
 				end
-				titleSvc.checkFeatureUnlocks(player, profile, {
+				(checkFn :: (Player, any, any) -> ())(player, profile, {
 					ownedShipsCount = ownedCount,
 					launchedArmedShip = vessel.isArmed == true,
 				})
@@ -472,7 +487,8 @@ function BoatService.spawnBoat(tierId: string, spawnCFrame: CFrame, owner: Playe
 		end
 	end
 	local socSvc = lazyService("SocialCodexService")
-	if socSvc and type(socSvc.applyHeraldryTintToShip) == "function" then socSvc.applyHeraldryTintToShip(owner, model) end
+	local tintFn: any = if socSvc then socSvc.applyHeraldryTintToShip else nil
+	if owner and type(tintFn) == "function" then (tintFn :: (Player, Model) -> ())(owner, model) end
 	local samplePos = if safeSpawnCF and safeSpawnCF.Position ~= nil then safeSpawnCF.Position else spawnCFrame.Position
 	local wSample = SeaWeatherConfig.sampleWeatherAt(samplePos, Workspace:GetServerTimeNow())
 	BoatBoardingAndCombat.applyDockedHullCollisionGroup(model, wSample.inSafeHarbor)
@@ -506,21 +522,24 @@ function BoatService.spawnBoat(tierId: string, spawnCFrame: CFrame, owner: Playe
 			if inst.Name == "FireCannonPrompt" then
 				inst.Triggered:Connect(function(player: Player)
 					local barrel = inst.Parent :: BasePart?
-					if not barrel or not model.PrimaryPart then return end
+					local primary = model.PrimaryPart
+					if not barrel or not primary then return end
 					local turretId = (barrel:GetAttribute("TurretArchetype") :: string?) or "OperaCulverin"
 					local tDef = NavalVesselRegistry.getTurret(turretId)
 					local haste = if BoatBoardingAndCombat.isPlayerInGunnerSeat(player, model) then 0.75 else 1.0
 					local cdSvc = lazyService("AbilityCooldownService")
-					if cdSvc and type(cdSvc.beginUse) == "function" then
-						if not cdSvc.beginUse(player, "Naval_FireTurret") then return end
-						cdSvc.commitPostUse(player, "Naval_FireTurret", tDef.cooldownSec * haste)
+					local beginUseFn: any = if cdSvc then cdSvc.beginUse else nil
+					local commitFn: any = if cdSvc then cdSvc.commitPostUse else nil
+					if type(beginUseFn) == "function" and type(commitFn) == "function" then
+						if not (beginUseFn :: (Player, string) -> boolean)(player, "Naval_FireTurret") then return end
+						(commitFn :: (Player, string, number) -> ())(player, "Naval_FireTurret", tDef.cooldownSec * haste)
 					else
 						local now = os.clock()
 						if (now - (cannonCooldowns[player.UserId] or 0)) < (tDef.cooldownSec * haste) then return end
 						cannonCooldowns[player.UserId] = now
 					end
 					local side = (barrel:GetAttribute("CannonSide") :: number?) or 0
-					local dir = if side ~= 0 then (model.PrimaryPart.CFrame.RightVector * side + Vector3.new(0, 0.12, 0)).Unit else (model.PrimaryPart.CFrame.LookVector + Vector3.new(0, 0.12, 0)).Unit
+					local dir = if side ~= 0 then (primary.CFrame.RightVector * side + Vector3.new(0, 0.12, 0)).Unit else (primary.CFrame.LookVector + Vector3.new(0, 0.12, 0)).Unit
 					BoatBoardingAndCombat.launchTurretProjectile(
 						player,
 						barrel.Position + dir * 2.4,
@@ -598,8 +617,10 @@ local function handleFireSalvo(player: Player, aimDir: Vector3?, sideFilter: str
 	local haste = if BoatBoardingAndCombat.isPlayerInGunnerSeat(player, boat) then 0.75 else 1.0
 	local cdSvc = lazyService("AbilityCooldownService")
 	local effSalvoCd = 1.25 * haste
-	if cdSvc and type(cdSvc.beginUse) == "function" then
-		if not cdSvc.beginUse(player, "Naval_FireSalvo") then return end
+	local beginUseFn: any = if cdSvc then cdSvc.beginUse else nil
+	local commitFn: any = if cdSvc then cdSvc.commitPostUse else nil
+	if type(beginUseFn) == "function" then
+		if not (beginUseFn :: (Player, string) -> boolean)(player, "Naval_FireSalvo") then return end
 	else
 		local now = os.clock()
 		if (now - (cannonCooldowns[player.UserId] or 0)) < effSalvoCd then return end
@@ -626,9 +647,12 @@ local function handleFireSalvo(player: Player, aimDir: Vector3?, sideFilter: str
 			end
 		end)
 	end
-	if cdSvc and type(cdSvc.commitPostUse) == "function" then task.delay(math.max(0, (salvoCount - 1) * 0.08), function()
-		if player.Parent then cdSvc.commitPostUse(player, "Naval_FireSalvo", effSalvoCd) end
-	end) end
+	if type(commitFn) == "function" then
+		local cFn = commitFn :: (Player, string, number) -> ()
+		task.delay(math.max(0, (salvoCount - 1) * 0.08), function()
+			if player.Parent then cFn(player, "Naval_FireSalvo", effSalvoCd) end
+		end)
+	end
 end
 
 local function handleFireTurret(player: Player, turretIndex: number, aimDir: Vector3?)
@@ -641,9 +665,11 @@ local function handleFireTurret(player: Player, turretIndex: number, aimDir: Vec
 	local tDef = NavalVesselRegistry.getTurret(spec.archetype)
 	local haste = if BoatBoardingAndCombat.isPlayerInGunnerSeat(player, boat) then 0.75 else 1.0
 	local cdSvc = lazyService("AbilityCooldownService")
-	if cdSvc and type(cdSvc.beginUse) == "function" then
-		if not cdSvc.beginUse(player, "Naval_FireTurret") then return end
-		cdSvc.commitPostUse(player, "Naval_FireTurret", tDef.cooldownSec * haste)
+	local beginUseFn: any = if cdSvc then cdSvc.beginUse else nil
+	local commitFn: any = if cdSvc then cdSvc.commitPostUse else nil
+	if type(beginUseFn) == "function" and type(commitFn) == "function" then
+		if not (beginUseFn :: (Player, string) -> boolean)(player, "Naval_FireTurret") then return end
+		(commitFn :: (Player, string, number) -> ())(player, "Naval_FireTurret", tDef.cooldownSec * haste)
 	else
 		local now = os.clock()
 		if (now - (cannonCooldowns[player.UserId] or 0)) < (tDef.cooldownSec * haste) then return end
@@ -720,14 +746,19 @@ local function handleNavalAction(player: Player, payload: any)
 		if not vessel.hasPhaseSlip then return end
 		local now = os.clock()
 		local cdSvc = lazyService("AbilityCooldownService")
-		if cdSvc and type(cdSvc.beginUse) == "function" then
-			local allowed, rem = cdSvc.canStart(player, "Naval_PhaseSlip")
+		local beginUseFn: any = if cdSvc then cdSvc.beginUse else nil
+		local canStartFn: any = if cdSvc then cdSvc.canStart else nil
+		local commitFn: any = if cdSvc then cdSvc.commitPostUse else nil
+		if type(beginUseFn) == "function" and type(canStartFn) == "function" and type(commitFn) == "function" then
+			local allowed, rem = (canStartFn :: (Player, string) -> (boolean, number))(player, "Naval_PhaseSlip")
 			if not allowed then
 				if rem > 0 then notify(player, string.format("Wake Phase-Slip recharging (%.1fs)!", rem), Color3.fromRGB(172, 148, 214)) end
 				return
 			end
-			cdSvc.beginUse(player, "Naval_PhaseSlip")
-			cdSvc.commitPostUse(player, "Naval_PhaseSlip", PHASE_SLIP_COOLDOWN_SEC)
+			local bFn = beginUseFn :: (Player, string) -> boolean
+			local cFn = commitFn :: (Player, string, number) -> ()
+			bFn(player, "Naval_PhaseSlip")
+			cFn(player, "Naval_PhaseSlip", PHASE_SLIP_COOLDOWN_SEC)
 		else
 			local readyAt = phaseSlipCooldowns[player.UserId] or 0
 			if now < readyAt then
@@ -776,17 +807,18 @@ function BoatService.init(sessionGetter: ((Player) -> any)?)
 
 	Remotes.getEvent("FireCannon").OnServerEvent:Connect(function(player: Player, boatModel: any, aimDir: any)
 		if not checkRate("FireCannon", player.UserId, 10, 1.0) then return end
-		if typeof(boatModel) ~= "Instance" or not boatModel:IsA("Model") then return end
+		if typeof(boatModel) ~= "Instance" or not (boatModel :: Instance):IsA("Model") then return end
 		handleFireSalvo(player, if typeof(aimDir) == "Vector3" then aimDir else nil)
 	end)
 
 	Remotes.getEvent("BoatRepair").OnServerEvent:Connect(function(player: Player, boatModel: any)
 		if not checkRate("BoatRepair", player.UserId, 4, 1.0) then return end
-		if typeof(boatModel) ~= "Instance" or not boatModel:IsA("Model") then return end
-		local hull = boatModel.PrimaryPart
+		if typeof(boatModel) ~= "Instance" or not (boatModel :: Instance):IsA("Model") then return end
+		local boat = boatModel :: Model
+		local hull = boat.PrimaryPart
 		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if not hull or not hrp or (hrp.Position - hull.Position).Magnitude > 52 then return end
-		BoatBoardingAndCombat.handleRepair(player, boatModel, damagedModels, notify)
+		BoatBoardingAndCombat.handleRepair(player, boat, damagedModels, notify)
 	end)
 
 	RunService.Heartbeat:Connect(function(dt: number)
@@ -858,7 +890,8 @@ function BoatService.init(sessionGetter: ((Player) -> any)?)
 			local driver: Player? = nil
 			if helm then
 				local occ = helm.Occupant
-				if occ and occ.Parent then driver = Players:GetPlayerFromCharacter(occ.Parent) end
+				local occParent = occ and occ.Parent
+				if occParent and occParent:IsA("Model") then driver = Players:GetPlayerFromCharacter(occParent) end
 				throttle = helm.ThrottleFloat
 				local cruise = tonumber(boat:GetAttribute("CruiseThrottle")) or 0
 				if not driver or throttle < -0.15 then

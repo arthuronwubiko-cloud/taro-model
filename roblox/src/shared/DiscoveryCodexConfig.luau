@@ -26,9 +26,20 @@ export type CodexCategorySummary = {
 
 export type CodexMilestoneDef = {
 	id: string,
+	entriesReq: number,
 	pctReq: number,
 	tarotsReward: number,
+	veritBonusPct: number,
+	luckBonusPct: number,
+	titleReward: string,
+	pvpNeutral: boolean,
 	label: string,
+}
+
+export type CodexBonusSummary = {
+	veritBonusPct: number,
+	luckBonusPct: number,
+	unlockedTitles: { string },
 }
 
 export type CodexSummary = {
@@ -52,16 +63,148 @@ DiscoveryCodexConfig.TAB_ORDER = {
 	"Titles",
 }
 
+-- Backward-compatible percentage-based Tarot milestones (25%, 50%, 75%, 100%).
+-- Q5 capped PvP-neutral entry milestones (+1%..+4% Verit/Luck + Titles at 50/150/300/420)
+-- are exposed via ENTRY_MILESTONES / ENTRY_MILESTONE_BY_ID / getClaimedBonuses.
+DiscoveryCodexConfig.MAX_CODEX_VERIT_BONUS_PCT = 0.04
+DiscoveryCodexConfig.MAX_CODEX_LUCK_BONUS_PCT = 0.04
+
 DiscoveryCodexConfig.MILESTONES = {
-	{ id = "codex_25", pctReq = 25, tarotsReward = 100, label = "25% Codex Explorer (+100 Tarots)" },
-	{ id = "codex_50", pctReq = 50, tarotsReward = 250, label = "50% Codex Archivist (+250 Tarots)" },
-	{ id = "codex_75", pctReq = 75, tarotsReward = 500, label = "75% Codex Luminary (+500 Tarots)" },
-	{ id = "codex_100", pctReq = 100, tarotsReward = 1200, label = "100% Omniscient Chronicler (+1,200 Tarots)" },
+	{
+		id = "codex_25",
+		entriesReq = 105,
+		pctReq = 25,
+		tarotsReward = 100,
+		veritBonusPct = 0.01,
+		luckBonusPct = 0.01,
+		titleReward = "Archivist Apprentice",
+		pvpNeutral = true,
+		label = "25% Codex Explorer (+100 Tarots)",
+	},
+	{
+		id = "codex_50",
+		entriesReq = 210,
+		pctReq = 50,
+		tarotsReward = 250,
+		veritBonusPct = 0.02,
+		luckBonusPct = 0.02,
+		titleReward = "Chart-Keeper",
+		pvpNeutral = true,
+		label = "50% Codex Archivist (+250 Tarots)",
+	},
+	{
+		id = "codex_75",
+		entriesReq = 315,
+		pctReq = 75,
+		tarotsReward = 500,
+		veritBonusPct = 0.03,
+		luckBonusPct = 0.03,
+		titleReward = "Atlas Scholar",
+		pvpNeutral = true,
+		label = "75% Codex Luminary (+500 Tarots)",
+	},
+	{
+		id = "codex_100",
+		entriesReq = 420,
+		pctReq = 100,
+		tarotsReward = 1200,
+		veritBonusPct = 0.04,
+		luckBonusPct = 0.04,
+		titleReward = "Grand Chronicler",
+		pvpNeutral = true,
+		label = "100% Omniscient Chronicler (+1,200 Tarots)",
+	},
 } :: { CodexMilestoneDef }
 
 DiscoveryCodexConfig.MILESTONE_BY_ID = {} :: { [string]: CodexMilestoneDef }
 for _, m in ipairs(DiscoveryCodexConfig.MILESTONES) do
 	DiscoveryCodexConfig.MILESTONE_BY_ID[m.id] = m
+end
+
+DiscoveryCodexConfig.ENTRY_MILESTONES = {
+	{
+		id = "codex_entries_50",
+		entriesReq = 50,
+		pctReq = 12,
+		tarotsReward = 100,
+		veritBonusPct = 0.01,
+		luckBonusPct = 0.01,
+		titleReward = "Archivist Apprentice",
+		pvpNeutral = true,
+		label = "50 Entries · +1% Verit/Luck · Title: Archivist Apprentice",
+	},
+	{
+		id = "codex_entries_150",
+		entriesReq = 150,
+		pctReq = 36,
+		tarotsReward = 250,
+		veritBonusPct = 0.02,
+		luckBonusPct = 0.02,
+		titleReward = "Chart-Keeper",
+		pvpNeutral = true,
+		label = "150 Entries · +2% Verit/Luck · Title: Chart-Keeper",
+	},
+	{
+		id = "codex_entries_300",
+		entriesReq = 300,
+		pctReq = 71,
+		tarotsReward = 500,
+		veritBonusPct = 0.03,
+		luckBonusPct = 0.03,
+		titleReward = "Atlas Scholar",
+		pvpNeutral = true,
+		label = "300 Entries · +3% Verit/Luck · Title: Atlas Scholar",
+	},
+	{
+		id = "codex_entries_420",
+		entriesReq = 420,
+		pctReq = 100,
+		tarotsReward = 1200,
+		veritBonusPct = 0.04,
+		luckBonusPct = 0.04,
+		titleReward = "Grand Chronicler",
+		pvpNeutral = true,
+		label = "420 Entries · +4% Verit/Luck · Title: Grand Chronicler",
+	},
+} :: { CodexMilestoneDef }
+
+DiscoveryCodexConfig.ENTRY_MILESTONE_BY_ID = {} :: { [string]: CodexMilestoneDef }
+for _, m in ipairs(DiscoveryCodexConfig.ENTRY_MILESTONES) do
+	DiscoveryCodexConfig.ENTRY_MILESTONE_BY_ID[m.id] = m
+end
+
+function DiscoveryCodexConfig.getClaimedBonuses(claimedMilestones: { [string]: boolean }?): CodexBonusSummary
+	local bestVerit = 0
+	local bestLuck = 0
+	local seenTitles: { [string]: boolean } = {}
+	local titles: { string } = {}
+	if typeof(claimedMilestones) == "table" then
+		for _, m in ipairs(DiscoveryCodexConfig.ENTRY_MILESTONES) do
+			if claimedMilestones[m.id] == true then
+				if m.veritBonusPct > bestVerit then bestVerit = m.veritBonusPct end
+				if m.luckBonusPct > bestLuck then bestLuck = m.luckBonusPct end
+				if not seenTitles[m.titleReward] then
+					seenTitles[m.titleReward] = true
+					table.insert(titles, m.titleReward)
+				end
+			end
+		end
+		for _, m in ipairs(DiscoveryCodexConfig.MILESTONES) do
+			if claimedMilestones[m.id] == true then
+				if m.veritBonusPct > bestVerit then bestVerit = m.veritBonusPct end
+				if m.luckBonusPct > bestLuck then bestLuck = m.luckBonusPct end
+				if not seenTitles[m.titleReward] then
+					seenTitles[m.titleReward] = true
+					table.insert(titles, m.titleReward)
+				end
+			end
+		end
+	end
+	return {
+		veritBonusPct = math.min(DiscoveryCodexConfig.MAX_CODEX_VERIT_BONUS_PCT, bestVerit),
+		luckBonusPct = math.min(DiscoveryCodexConfig.MAX_CODEX_LUCK_BONUS_PCT, bestLuck),
+		unlockedTitles = titles,
+	}
 end
 
 local function countTrueMap(tbl: any, validCheck: ((string) -> boolean)?): number

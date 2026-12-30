@@ -15,9 +15,13 @@
 
 local Workspace = game:GetService("Workspace")
 
+export type RigJointMode = "AJU_R15" | "Legacy_Motor6D" | "Hybrid"
+
 export type KnockbackOpts = {
 	angularDamping: number?,
 	angularStrength: number?,
+	coreAngularStrength: number?,
+	maxTorque: number?,
 	impulseStrength: number?,
 	restoreAfterSec: number?,
 }
@@ -26,6 +30,7 @@ export type SavedConstraintState = {
 	isKinematic: boolean,
 	angularDamping: number,
 	angularStrength: number,
+	maxTorque: number?,
 }
 
 export type AdapterDiagnostics = {
@@ -41,8 +46,10 @@ local JointAdapter = {}
 
 JointAdapter.MAX_LOOKAT_WEIGHT = 0.999
 JointAdapter.MARKER_END_MARGIN_SEC = 0.016
-JointAdapter.KO_ANGULAR_DAMPING = 1.0
-JointAdapter.KO_ANGULAR_STRENGTH = 0.35
+JointAdapter.KO_ANGULAR_DAMPING = 1.15
+JointAdapter.KO_ANGULAR_STRENGTH = 18
+JointAdapter.KO_CORE_ANGULAR_STRENGTH = 60
+JointAdapter.KO_MAX_TORQUE = 450
 JointAdapter.DEFAULT_WORKSPACE_WAIT_SEC = 2.0
 
 local ROOT_SPACE_POLE_OFFSETS: { [string]: Vector3 } = {
@@ -82,10 +89,11 @@ function JointAdapter.normalizeClipForCubicV2(clipDef: any): any
 	if type(kfs) == "table" then
 		for _, kf in ipairs(kfs) do
 			if type(kf) == "table" then
-				kf.easingStyle = JointAdapter.resolveSafeEasingStyle(kf.easingStyle)
-				if type(kf.markers) == "table" and #kf.markers > 0 then
-					local t = tonumber(kf.time) or 0
-					if t >= dur - 1e-4 then kf.time = safeMaxMarkerTime end
+				local kfTbl = kf :: { [string]: any }
+				kfTbl.easingStyle = JointAdapter.resolveSafeEasingStyle(kfTbl.easingStyle)
+				if type(kfTbl.markers) == "table" and #kfTbl.markers > 0 then
+					local t = tonumber(kfTbl.time) or 0
+					if t >= dur - 1e-4 then kfTbl.time = safeMaxMarkerTime end
 				end
 			end
 		end
@@ -259,8 +267,33 @@ function JointAdapter.scanAccessoryRigidConstraints(character: Instance, timeout
 end
 
 -- =========================================================================
--- Powered Knockback KO Compliance & Clean Wakeup Restore
+-- Feb-2027 AJU Dual-Rig Detection & Force-Limited Physical Knockback Ragdoll
 -- =========================================================================
+
+function JointAdapter.detectRigJointMode(character: Instance): RigJointMode
+	local hasAju = false
+	local hasMotor = false
+	pcall(function()
+		for _, desc in ipairs(character:GetDescendants()) do
+			if desc.ClassName == "AnimationConstraint" then
+				hasAju = true
+			elseif desc:IsA("Motor6D") then
+				hasMotor = true
+			end
+		end
+	end)
+	if hasAju and hasMotor then return "Hybrid" end
+	if hasAju then return "AJU_R15" end
+	return "Legacy_Motor6D"
+end
+
+local CORE_JOINT_NAMES: { [string]: boolean } = {
+	Waist = true,
+	Root = true,
+	Neck = true,
+	LowerTorso = true,
+	UpperTorso = true,
+}
 
 function JointAdapter.applyPoweredKnockbackKO(character: Instance, impulseDir: Vector3?, opts: KnockbackOpts?): boolean
 	local hum: any = nil
@@ -268,7 +301,9 @@ function JointAdapter.applyPoweredKnockbackKO(character: Instance, impulseDir: V
 	if not hum then return false end
 
 	local damping = if opts and opts.angularDamping ~= nil then opts.angularDamping else JointAdapter.KO_ANGULAR_DAMPING
-	local strength = if opts and opts.angularStrength ~= nil then opts.angularStrength else JointAdapter.KO_ANGULAR_STRENGTH
+	local limbStrength = if opts and opts.angularStrength ~= nil then opts.angularStrength else JointAdapter.KO_ANGULAR_STRENGTH
+	local coreStrength = if opts and opts.coreAngularStrength ~= nil then opts.coreAngularStrength else JointAdapter.KO_CORE_ANGULAR_STRENGTH
+	local maxTorque = if opts and opts.maxTorque ~= nil then opts.maxTorque else JointAdapter.KO_MAX_TORQUE
 
 	if not savedKoState[character] then
 		local constraintsMap: { [Instance]: SavedConstraintState } = {}
@@ -293,11 +328,14 @@ function JointAdapter.applyPoweredKnockbackKO(character: Instance, impulseDir: V
 						isKinematic = if ac.IsKinematic ~= nil then ac.IsKinematic else true,
 						angularDamping = tonumber(ac.AngularDamping) or 0,
 						angularStrength = tonumber(ac.AngularStrength) or 1,
+						maxTorque = tonumber(ac.MaxTorque),
 					}
 				end
+				local isCore = CORE_JOINT_NAMES[desc.Name] == true or (desc.Parent ~= nil and CORE_JOINT_NAMES[desc.Parent.Name] == true)
 				ac.IsKinematic = false
 				ac.AngularDamping = damping
-				ac.AngularStrength = strength
+				ac.AngularStrength = if isCore then coreStrength else limbStrength
+				pcall(function() ac.MaxTorque = maxTorque end)
 			end
 		end
 	end)
@@ -311,9 +349,14 @@ function JointAdapter.applyPoweredKnockbackKO(character: Instance, impulseDir: V
 		end)
 	end
 
-	pcall(function() character:SetAttribute("PoweredKnockbackKO", true) end)
+	pcall(function()
+		character:SetAttribute("PoweredKnockbackKO", true)
+		character:SetAttribute("ForceLimitedRagdoll", true)
+	end)
 	return true
 end
+
+function JointAdapter.applyForceLimitedRagdoll(character: Instance, impulseDir: Vector3?, opts: KnockbackOpts?): boolean return JointAdapter.applyPoweredKnockbackKO(character, impulseDir, opts) end
 
 function JointAdapter.restoreFromKnockbackKO(character: Instance): boolean
 	local record = savedKoState[character]
@@ -328,13 +371,19 @@ function JointAdapter.restoreFromKnockbackKO(character: Instance): boolean
 			ac.IsKinematic = prev.isKinematic
 			ac.AngularDamping = prev.angularDamping
 			ac.AngularStrength = prev.angularStrength
+			if prev.maxTorque ~= nil then pcall(function() ac.MaxTorque = prev.maxTorque end) end
 		end)
 	end
 	savedKoState[character] = nil
 	diagActiveKoCount = math.max(0, diagActiveKoCount - 1)
-	pcall(function() character:SetAttribute("PoweredKnockbackKO", false) end)
+	pcall(function()
+		character:SetAttribute("PoweredKnockbackKO", false)
+		character:SetAttribute("ForceLimitedRagdoll", false)
+	end)
 	return true
 end
+
+function JointAdapter.restoreFromForceLimitedRagdoll(character: Instance): boolean return JointAdapter.restoreFromKnockbackKO(character) end
 
 function JointAdapter.getDiagnostics(): AdapterDiagnostics
 	return {

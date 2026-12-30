@@ -16,7 +16,7 @@ do
 	local ok, mod = pcall(function()
 		local shared = ReplicatedStorage:FindFirstChild("Shared")
 		local ja = shared and shared:FindFirstChild("JointAdapter")
-		return if ja then require(ja) else nil
+		return if ja and ja:IsA("ModuleScript") then (require :: (ModuleScript) -> any)(ja) else nil
 	end)
 	if ok then JointAdapter = mod end
 end
@@ -64,7 +64,7 @@ function ProceduralIkHook.clampWeight(ikType: any, weight: number): number
 	local isLookAt = false
 	pcall(function() isLookAt = (ikType == Enum.IKControlType.LookAt) end)
 	if isLookAt then
-		if JointAdapter and type(JointAdapter.clampLookAtWeight) == "function" then return JointAdapter.clampLookAtWeight(w) end
+		if JointAdapter and type(JointAdapter.clampLookAtWeight) == "function" then return (JointAdapter.clampLookAtWeight :: (number) -> number)(w) end
 		return math.clamp(w, 0, MAX_LOOKAT_WEIGHT)
 	end
 	return math.clamp(w, 0, 1.0)
@@ -102,8 +102,9 @@ local function cleanupRig()
 	destroyPoleAttachment(rightKneePole)
 	destroyPoleAttachment(leftElbowPole)
 	destroyPoleAttachment(rightElbowPole)
-	if ikFolder then pcall(function()
-		if ikFolder.Parent then ikFolder:Destroy() end
+	local f = ikFolder
+	if f then pcall(function()
+		if f.Parent then f:Destroy() end
 	end) end
 	ikFolder = nil
 	leftFootTarget = nil
@@ -283,11 +284,12 @@ function ProceduralIkHook.step(_dt: number)
 	local grounded = (not seated) and hum.FloorMaterial ~= Enum.Material.Air and hum.MoveDirection.Magnitude < 0.25
 
 	-- Subtle camera-facing aim tilt while active on foot (strictly <= 0.999 LookAt cap)
-	if aimIk and aimTarget then
+	local at = aimTarget
+	if aimIk and at then
 		local cam = Workspace.CurrentCamera
 		if cam and not seated then
 			pcall(function()
-				aimTarget.WorldPosition = cam.CFrame.Position + cam.CFrame.LookVector * AIM_TARGET_DIST
+				at.WorldPosition = cam.CFrame.Position + cam.CFrame.LookVector * AIM_TARGET_DIST
 				aimIk.Weight = ProceduralIkHook.clampWeight(Enum.IKControlType.LookAt, MAX_AIM_WEIGHT)
 			end)
 		else
@@ -329,8 +331,9 @@ function ProceduralIkHook.init()
 end
 
 function ProceduralIkHook.destroy()
-	if renderConn then
-		pcall(function() renderConn:Disconnect() end)
+	local rc = renderConn
+	if rc then
+		pcall(function() rc:Disconnect() end)
 		renderConn = nil
 	end
 	clearConnections(playerConns)

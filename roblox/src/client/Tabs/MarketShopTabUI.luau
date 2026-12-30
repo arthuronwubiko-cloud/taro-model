@@ -230,7 +230,7 @@ function MarketShopTabUI.renderHerbTraderOrGacha(ctx: any, sc: ScrollingFrame, n
 		or (state and typeof(state.fruitStock) == "table" and #state.fruitStock > 0 and state.fruitStock)
 	if rawStock then
 		for _, item in ipairs(rawStock) do
-			local hid = if typeof(item) == "string" then item else (item.id or item.herbId or item.fruitId)
+			local hid: any = if typeof(item) == "string" then item elseif typeof(item) == "table" then ((item :: { [string]: any }).id or (item :: { [string]: any }).herbId or (item :: { [string]: any }).fruitId) else nil
 			local hd = if typeof(hid) == "string" then SpiritHerbRegistry.get(hid) else nil
 			if hd then table.insert(stockList, hd) end
 		end
@@ -600,7 +600,7 @@ function MarketShopTabUI.renderBlacksmithForge(ctx: any, sc: ScrollingFrame)
 
 	for _, wid in ipairs(WeaponsCatalog.ORDER) do
 		if ownedWpns[wid] == true then
-			local wpn = WeaponsCatalog.WEAPONS[wid]
+			local wpn = (WeaponsCatalog.WEAPONS :: { [string]: any })[wid]
 			if wpn then
 				local curStar = tonumber(temperMap[wid]) or 0
 				local nextRecipe = MasteryConfig.getTemperRecipe(curStar + 1)

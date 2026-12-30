@@ -213,10 +213,10 @@ function EnemyAIBehaviors.resolveBossTelegraphFromClip(clipId: string?, fallback
 	if clipId and AnimationRegistry and type(AnimationRegistry.getClip) == "function" then
 		local ok, def = pcall(AnimationRegistry.getClip, clipId)
 		if ok and type(def) == "table" and type(def.keyframes) == "table" then
-			for _, kf in ipairs(def.keyframes) do
-				if type(kf.markers) == "table" then
-					for _, mSpec in ipairs(kf.markers) do
-						local mName = mSpec and mSpec.name
+			for _, kf in ipairs(def.keyframes :: { any }) do
+				if type(kf) == "table" and type(kf.markers) == "table" then
+					for _, mSpec in ipairs(kf.markers :: { any }) do
+						local mName = if type(mSpec) == "table" then mSpec.name else nil
 						if mName == "GuardBreak" then
 							foundGuardBreak = true
 							markerTime = tonumber(kf.time) or 0

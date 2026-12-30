@@ -1,6 +1,11 @@
 # Asphalt 2.x asset-sync configuration
-# Maps roblox/assets/{audio,pbr,animations} -> roblox/src/shared/GeneratedAssets
+# Maps roblox/assets/{audio,pbr,animations,ui} -> roblox/src/shared/GeneratedAssets
+# Uses non-clobbering asphalt_* output basenames merged lazily by GeneratedAssets/*.luau.
 # Paths below are relative to roblox/ (the directory containing asphalt.toml).
+
+[creator]
+type = "user"
+id = 3696431759
 
 [codegen]
 style = "nested"
@@ -11,17 +16,23 @@ content = false
 [inputs.audio]
 path = "assets/audio/**/*"
 output_path = "src/shared/GeneratedAssets"
-output_basename = "audio"
+output_basename = "asphalt_audio"
 bleed = true
 
 [inputs.pbr]
 path = "assets/pbr/**/*"
 output_path = "src/shared/GeneratedAssets"
-output_basename = "pbr"
+output_basename = "asphalt_pbr"
 bleed = true
 
 [inputs.animations]
 path = "assets/animations/**/*"
 output_path = "src/shared/GeneratedAssets"
-output_basename = "animations"
+output_basename = "asphalt_animations"
+bleed = true
+
+[inputs.ui]
+path = "assets/ui/**/*"
+output_path = "src/shared/GeneratedAssets"
+output_basename = "asphalt_ui"
 bleed = true

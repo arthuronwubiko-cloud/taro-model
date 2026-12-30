@@ -182,7 +182,21 @@ local function collectClientSnapshot(): { [string]: any }
 		if audioMod and audioMod:IsA("ModuleScript") then
 			hasSpatialAudioPool = true
 			local okSap, sap = pcall(require, audioMod)
-			if okSap and type(sap) == "table" and tonumber(sap.SHEET_COUNT) then audioPoolSheetCount = tonumber(sap.SHEET_COUNT) or 0 end
+			if okSap and type(sap) == "table" and tonumber(sap.SHEET_COUNT) then
+				audioPoolSheetCount = tonumber(sap.SHEET_COUNT) or 0
+			elseif okSap and type(sap) == "table" and type(sap.getSheetCount) == "function" then
+				local okC, c = pcall(sap.getSheetCount)
+				if okC and tonumber(c) then audioPoolSheetCount = tonumber(c) or 0 end
+			end
+		end
+	end
+	if audioPoolSheetCount == 0 then
+		local rsShared = game:GetService("ReplicatedStorage"):FindFirstChild("Shared")
+		local gen = if rsShared then rsShared:FindFirstChild("GeneratedAssets") else nil
+		local aud = if gen then gen:FindFirstChild("audio") else nil
+		if aud and aud:IsA("ModuleScript") then
+			local okAud, audTbl = pcall(require, aud)
+			if okAud and type(audTbl) == "table" then audioPoolSheetCount = tonumber(audTbl.SHEET_COUNT) or 0 end
 		end
 	end
 	if playerScripts then
@@ -214,7 +228,7 @@ local function collectClientSnapshot(): { [string]: any }
 	end
 
 	local ambientCitizenCount = 0
-	local citizensFolder = Workspace:FindFirstChild("AmbientHarborCitizens")
+	local citizensFolder = Workspace:FindFirstChild("ClientHarborCitizens") or Workspace:FindFirstChild("AmbientHarborCitizens")
 	if citizensFolder then ambientCitizenCount = #citizensFolder:GetChildren() end
 
 	return {
@@ -621,12 +635,15 @@ task.spawn(function()
 			local report = msg.report
 			local checks = report.checks
 			if type(checks) == "table" then
-				for _, res in ipairs(checks) do
-					local refs = rowById[tostring(res.id)]
-					if refs then
-						refs.dot.BackgroundColor3 = if res.passed then COL_PASS else COL_FAIL
-						refs.detail.TextColor3 = if res.passed then COL_PASS else COL_FAIL
-						refs.detail.Text = tostring(res.detail or "")
+				for _, resRaw in ipairs(checks) do
+					if type(resRaw) == "table" then
+						local res = resRaw :: { [string]: any }
+						local refs = rowById[tostring(res.id)]
+						if refs then
+							refs.dot.BackgroundColor3 = if res.passed then COL_PASS else COL_FAIL
+							refs.detail.TextColor3 = if res.passed then COL_PASS else COL_FAIL
+							refs.detail.Text = tostring(res.detail or "")
+						end
 					end
 				end
 			end

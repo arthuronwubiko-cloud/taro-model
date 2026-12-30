@@ -84,7 +84,8 @@ local function playBrassBellChime()
 		if not host then return end
 		local ap = Instance.new("AudioPlayer")
 		ap.Name = "SeaMapBellPlayer"
-		ap.AssetId = "rbxassetid://9114488953"
+		local apAny: any = ap
+		apAny.AssetId = "rbxassetid://9114488953"
 		ap.Volume = 0.25
 		ap.Parent = host
 
@@ -163,8 +164,9 @@ local function setupModalInputContext(closeFn: () -> (), pinFn: () -> (), cycleF
 		folder.Name = "TarosInputContexts"
 		folder.Parent = playerGui
 	end
-	if folder:FindFirstChild("SeaMapBoardModalContext") then
-		modalContext = folder:FindFirstChild("SeaMapBoardModalContext")
+	local ctxFolder = folder :: Folder
+	if ctxFolder:FindFirstChild("SeaMapBoardModalContext") then
+		modalContext = ctxFolder:FindFirstChild("SeaMapBoardModalContext")
 		return
 	end
 
@@ -553,8 +555,11 @@ task.spawn(function()
 		end
 		if typeof(data.allyShips) == "table" then
 			local list: { AllyShipEntry } = {}
-			for _, item in ipairs(data.allyShips) do
-				if typeof(item) == "table" and typeof(item.id) == "string" and isFiniteNumber(item.x) and isFiniteNumber(item.z) then table.insert(list, item) end
+			for _, itemRaw in ipairs(data.allyShips) do
+				if typeof(itemRaw) == "table" then
+					local item = itemRaw :: { [string]: any }
+					if typeof(item.id) == "string" and isFiniteNumber(item.x) and isFiniteNumber(item.z) then table.insert(list, itemRaw :: AllyShipEntry) end
+				end
 			end
 			allyShips = list
 		end

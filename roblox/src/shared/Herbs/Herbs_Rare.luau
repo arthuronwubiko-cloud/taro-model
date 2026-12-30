@@ -696,7 +696,7 @@ for _, row in ipairs(RAW) do
 		num = row.num,
 		id = row.id,
 		name = row.name,
-		rarity = "Rare",
+		rarity = "Rare" :: "Rare",
 		family = row.family,
 		m1Style = row.m1Style,
 		comboHits = row.hits,

@@ -78,4 +78,18 @@ PbrAssets.BANDS = {
 	{ index = 3, name = "wrought_iron_rivets", v0 = 0.75, v1 = 1.0, metal = true, roughnessFloor = 0.42 },
 } :: { PbrBandEntry }
 
+do
+	local parentInst = script and script.Parent
+	local asphaltMod = if parentInst then parentInst:FindFirstChild("asphalt_pbr") else nil
+	if asphaltMod and asphaltMod:IsA("ModuleScript") then
+		local ok, published = pcall(require, asphaltMod)
+		if ok and type(published) == "table" then
+			for _, entry in pairs(PbrAssets.MAPS) do
+				local id = (published :: { [string]: any })[entry.file]
+				if type(id) == "string" and id ~= "" then entry.assetId = id end
+			end
+		end
+	end
+end
+
 return PbrAssets

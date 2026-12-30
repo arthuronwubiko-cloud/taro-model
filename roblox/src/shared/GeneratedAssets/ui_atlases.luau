@@ -275,6 +275,47 @@ UIAtlases.WEAPON_ICONS = {
 	["starlight_arquebus"] = { image = WPN_ATLAS_URI, offset = Vector2.new(192, 128), size = Vector2.new(32, 32) },
 } :: { [string]: SpriteRect }
 
+local function mergeAsphaltUi()
+	local parent = script.Parent
+	if not parent then return end
+	local mod = parent:FindFirstChild("asphalt_ui")
+	if not mod or not mod:IsA("ModuleScript") then return end
+	local ok, raw = pcall(require, mod)
+	if not ok or typeof(raw) ~= "table" then return end
+	local tbl = raw :: { [string]: any }
+	local function pick(stem: string): string?
+		local v = tbl[stem] or tbl[stem .. ".png"]
+		if typeof(v) == "string" and v ~= "" then return v end
+		return nil
+	end
+	local brassId = pick("brass_frame_9slice")
+	if brassId then UIAtlases.NINE_SLICE.BrassFrame.image = brassId end
+	local parchId = pick("parchment_frame_9slice")
+	if parchId then UIAtlases.NINE_SLICE.ParchmentFrame.image = parchId end
+	local herbId = pick("atlas_herbs")
+	if herbId then
+		UIAtlases.ATLAS_META.herbs.uri = herbId
+		for _, rect in pairs(UIAtlases.HERB_ICONS) do
+			rect.image = herbId
+		end
+	end
+	local accId = pick("atlas_accessories")
+	if accId then
+		UIAtlases.ATLAS_META.accessories.uri = accId
+		for _, rect in pairs(UIAtlases.ACCESSORY_ICONS) do
+			rect.image = accId
+		end
+	end
+	local wpnId = pick("atlas_weapons")
+	if wpnId then
+		UIAtlases.ATLAS_META.weapons.uri = wpnId
+		for _, rect in pairs(UIAtlases.WEAPON_ICONS) do
+			rect.image = wpnId
+		end
+	end
+end
+mergeAsphaltUi()
+
 function UIAtlases.getHerbIcon(herbId: string): SpriteRect? return UIAtlases.HERB_ICONS[herbId] end
 
 function UIAtlases.getAccessoryIcon(accessoryId: string): SpriteRect? return UIAtlases.ACCESSORY_ICONS[accessoryId] end

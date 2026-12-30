@@ -46,6 +46,7 @@ MODULE_MAP = {
     "NavalTypes": SRC_SHARED / "NavalTypes.luau",
     "NavalVesselRegistry": SRC_SHARED / "NavalVesselRegistry.luau",
     "Islands": SRC_SHARED / "Islands.luau",
+    "IslandCoordinateAtlas": SRC_SHARED / "IslandCoordinateAtlas.luau",
     "SeaWeatherConfig": SRC_SHARED / "SeaWeatherConfig.luau",
     "GerstnerWaveField": SRC_SHARED / "GerstnerWaveField.luau",
     "WaveMath": SRC_SHARED / "WaveMath.luau",

@@ -193,7 +193,7 @@ function PoseClips_Combat.compileClip(def: ClipDef, registerJoint: RegisterJoint
 
 	local kfList = def.keyframes
 	local kfCount = #kfList
-	local order = table.create(kfCount)
+	local order: { number } = table.create(kfCount) :: { number }
 	for i = 1, kfCount do
 		order[i] = i
 	end
@@ -208,9 +208,9 @@ function PoseClips_Combat.compileClip(def: ClipDef, registerJoint: RegisterJoint
 				if type(jName) == "string" and jName ~= "" then
 					local pName = if type(ps.parentName) == "string" then ps.parentName else "HumanoidRootPart"
 					local jIdx = registerJoint(jName, pName, 0, 0, 0)
-					local jt = trackMap[jName]
+					local jt: CompiledJointTrack? = trackMap[jName]
 					if not jt then
-						jt = {
+						local created: CompiledJointTrack = {
 							jointIndex = jIdx,
 							jointName = jName,
 							times = {},
@@ -222,17 +222,19 @@ function PoseClips_Combat.compileClip(def: ClipDef, registerJoint: RegisterJoint
 							qz = {},
 							qw = {},
 						}
-						trackMap[jName] = jt
-						table.insert(jointTracks, jt)
+						jt = created
+						trackMap[jName] = created
+						table.insert(jointTracks, created)
 					end
+					local jtValid = jt :: CompiledJointTrack
 					local cf = ps.cframe
 					local qx, qy, qz, qw = PoseClips_Combat.eulerDegToQuat(tonumber(cf[4]) or 0, tonumber(cf[5]) or 0, tonumber(cf[6]) or 0)
-					local n = #jt.times + 1
-					jt.times[n] = t
-					jt.px[n] = tonumber(cf[1]) or 0
-					jt.py[n] = tonumber(cf[2]) or 0
-					jt.pz[n] = tonumber(cf[3]) or 0
-					jt.qx[n], jt.qy[n], jt.qz[n], jt.qw[n] = qx, qy, qz, qw
+					local n = #jtValid.times + 1
+					jtValid.times[n] = t
+					jtValid.px[n] = tonumber(cf[1]) or 0
+					jtValid.py[n] = tonumber(cf[2]) or 0
+					jtValid.pz[n] = tonumber(cf[3]) or 0
+					jtValid.qx[n], jtValid.qy[n], jtValid.qz[n], jtValid.qw[n] = qx, qy, qz, qw
 				end
 			end
 		end

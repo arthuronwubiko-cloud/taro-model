@@ -26,11 +26,157 @@ import shutil
 import struct
 import subprocess
 import sys
-import tomllib
 import wave
 import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
+from typing import Any
+
+try:
+    import tomllib  # type: ignore[import-not-found]
+except ImportError:
+    class _TomlDecodeError(ValueError):
+        pass
+
+    def _strip_toml_comment(line: str) -> str:
+        in_str: str | None = None
+        escaped = False
+        for i, ch in enumerate(line):
+            if escaped:
+                escaped = False
+                continue
+            if ch == "\\" and in_str == '"':
+                escaped = True
+                continue
+            if ch in ('"', "'"):
+                if in_str == ch:
+                    in_str = None
+                elif in_str is None:
+                    in_str = ch
+                continue
+            if ch == "#" and in_str is None:
+                return line[:i]
+        return line
+
+    def _split_toml_top(text: str, sep: str) -> list[str]:
+        parts: list[str] = []
+        buf: list[str] = []
+        in_str: str | None = None
+        escaped = False
+        depth = 0
+        for ch in text:
+            if escaped:
+                buf.append(ch)
+                escaped = False
+                continue
+            if ch == "\\" and in_str == '"':
+                buf.append(ch)
+                escaped = True
+                continue
+            if ch in ('"', "'"):
+                if in_str == ch:
+                    in_str = None
+                elif in_str is None:
+                    in_str = ch
+                buf.append(ch)
+                continue
+            if in_str is None:
+                if ch in "[{":
+                    depth += 1
+                elif ch in "]}":
+                    depth -= 1
+                elif ch == sep and depth == 0:
+                    parts.append("".join(buf))
+                    buf = []
+                    continue
+            buf.append(ch)
+        if depth != 0 or in_str is not None:
+            raise _TomlDecodeError(f"Unbalanced delimiter in TOML value: {text!r}")
+        parts.append("".join(buf))
+        return parts
+
+    def _parse_toml_val(raw: str) -> Any:
+        val = raw.strip()
+        if not val:
+            raise _TomlDecodeError("Empty TOML value")
+        if val[0] == '"' and val[-1] == '"' and len(val) >= 2:
+            return json.loads(val)
+        if val[0] == "'" and val[-1] == "'" and len(val) >= 2:
+            return val[1:-1]
+        if val == "true":
+            return True
+        if val == "false":
+            return False
+        if val.startswith("[") and val.endswith("]"):
+            inner = val[1:-1].strip()
+            if not inner:
+                return []
+            return [_parse_toml_val(item) for item in _split_toml_top(inner, ",") if item.strip()]
+        if val.startswith("{") and val.endswith("}"):
+            inner = val[1:-1].strip()
+            tbl: dict[str, Any] = {}
+            if not inner:
+                return tbl
+            for entry in _split_toml_top(inner, ","):
+                if not entry.strip():
+                    continue
+                if "=" not in entry:
+                    raise _TomlDecodeError(f"Invalid inline table entry: {entry!r}")
+                k, v = entry.split("=", 1)
+                tbl[k.strip().strip('"').strip("'")] = _parse_toml_val(v)
+            return tbl
+        try:
+            return int(val.replace("_", ""))
+        except ValueError:
+            pass
+        try:
+            return float(val.replace("_", ""))
+        except ValueError as exc:
+            raise _TomlDecodeError(f"Unsupported TOML value: {val!r}") from exc
+
+    def _toml_load(fh: Any) -> dict[str, Any]:
+        raw_text = fh.read()
+        if isinstance(raw_text, bytes):
+            raw_text = raw_text.decode("utf-8")
+        root: dict[str, Any] = {}
+        cur = root
+        lines = raw_text.splitlines()
+        i = 0
+        while i < len(lines):
+            line = _strip_toml_comment(lines[i]).strip()
+            i += 1
+            if not line:
+                continue
+            if line.startswith("[") and line.endswith("]"):
+                sec_name = line[1:-1].strip()
+                if not sec_name:
+                    raise _TomlDecodeError("Empty TOML section header")
+                target = root
+                for part in sec_name.split("."):
+                    key = part.strip().strip('"').strip("'")
+                    nxt = target.setdefault(key, {})
+                    if not isinstance(nxt, dict):
+                        raise _TomlDecodeError(f"Section conflict at {sec_name!r}")
+                    target = nxt
+                cur = target
+                continue
+            if "=" not in line:
+                raise _TomlDecodeError(f"Invalid TOML line: {line!r}")
+            k_raw, v_raw = line.split("=", 1)
+            key = k_raw.strip().strip('"').strip("'")
+            val_buf = v_raw.strip()
+            # Handle multiline [...] or {...}
+            while (val_buf.count("[") > val_buf.count("]") or val_buf.count("{") > val_buf.count("}")) and i < len(lines):
+                val_buf += " " + _strip_toml_comment(lines[i]).strip()
+                i += 1
+            cur[key] = _parse_toml_val(val_buf)
+        return root
+
+    class _TomllibFallback:
+        TOMLDecodeError = _TomlDecodeError
+        load = staticmethod(_toml_load)
+
+    tomllib = _TomllibFallback()  # type: ignore[assignment]
 
 TESTS_DIR = Path(__file__).resolve().parent
 ROBLOX_DIR = TESTS_DIR.parent

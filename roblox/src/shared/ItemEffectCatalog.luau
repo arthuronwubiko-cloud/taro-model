@@ -213,7 +213,7 @@ for seq = 9, 1, -1 do
 			dropChance = eff.dropChance,
 			hardPityKills = eff.hardPityKills,
 			tooltipDescription = eff.tooltipDescription,
-			effects = eff.effects,
+			effects = eff.effects :: { [string]: number }?,
 			raw = eff,
 		})
 	end
@@ -230,7 +230,7 @@ do
 		dropChance = cache.dropChance,
 		hardPityKills = cache.hardPityKills,
 		tooltipDescription = cache.tooltipDescription,
-		effects = cache.effects,
+		effects = cache.effects :: { [string]: number }?,
 		raw = cache,
 	})
 end
@@ -247,14 +247,14 @@ for _, r in ipairs(PotionRegistry.REAGENT_CATALOG) do
 		dropChance = r.dropChance,
 		hardPityKills = r.hardPityKills,
 		tooltipDescription = r.tooltipDescription,
-		effects = r.effects,
+		effects = r.effects :: { [string]: number }?,
 		raw = r,
 	})
 end
 
 -- 5. Slot [3] Weapons (39) + Harbor Grapple (1) = 40
 for _, wid in ipairs(WeaponsCatalog.ORDER) do
-	local w = WeaponsCatalog.WEAPONS[wid]
+	local w = WeaponsCatalog.WEAPONS[wid] :: WeaponsCatalog.WeaponDef?
 	if w then
 		register({
 			id = w.id,
@@ -378,7 +378,7 @@ local EXPECTED_COUNTS = {
 
 function ItemEffectCatalog.validateCompleteness(): (boolean, { string })
 	local errors: { string } = {}
-	for cat, expected in pairs(EXPECTED_COUNTS) do
+	for cat, expected in pairs(EXPECTED_COUNTS :: { [string]: number }) do
 		local got = #(ItemEffectCatalog.BY_CATEGORY[cat] or {})
 		if got ~= expected then table.insert(errors, string.format("%s expected %d, got %d", cat, expected, got)) end
 	end

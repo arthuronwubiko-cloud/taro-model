@@ -212,15 +212,18 @@ local function addStyleRule(parentSheet: Instance, selector: string, props: { [s
 		rule.Selector = selector
 		local anyRule: any = rule
 		if type(anyRule.SetProperties) == "function" then
-			anyRule:SetProperties(props)
+			(anyRule.SetProperties :: (any, { [string]: any }) -> ())(anyRule, props)
 		elseif type(anyRule.SetProperty) == "function" then
+			local setProp = anyRule.SetProperty :: (any, string, any) -> ()
 			for k, v in pairs(props) do
-				anyRule:SetProperty(k, v)
+				setProp(anyRule, k, v)
 			end
 		end
 		if transitionSec and transitionSec > 0 and type(anyRule.SetPropertyTransition) == "function" then
+			local info = TweenInfo.new(transitionSec)
+			local setTrans = anyRule.SetPropertyTransition :: (any, string, TweenInfo) -> ()
 			for k in pairs(props) do
-				if k == "BackgroundColor3" or k == "TextColor3" or k == "Color" then pcall(function() anyRule:SetPropertyTransition(k, transitionSec) end) end
+				if k == "BackgroundColor3" or k == "TextColor3" or k == "Color" then pcall(function() setTrans(anyRule, k, info) end) end
 			end
 		end
 		rule.Parent = parentSheet
@@ -258,11 +261,12 @@ local function updateSheetRules(sheet: Instance, tokens: ThemeTokens)
 			pcall(function()
 				local anyRule: any = rule
 				if type(anyRule.SetProperty) == "function" then
+					local setProp = anyRule.SetProperty :: (any, string, any) -> ()
 					for propName, propVal in pairs(props) do
-						anyRule:SetProperty(propName, propVal)
+						setProp(anyRule, propName, propVal)
 					end
 				elseif type(anyRule.SetProperties) == "function" then
-					anyRule:SetProperties(props)
+					(anyRule.SetProperties :: (any, { [string]: any }) -> ())(anyRule, props)
 				end
 			end)
 		end
@@ -520,6 +524,30 @@ function TarosStyleSheet.setFont(inst: Instance?, font: Enum.Font)
 end
 
 function TarosStyleSheet.isEngineAvailable(): boolean return styleEngineAvailable end
+
+function TarosStyleSheet.resetPropertyToDefault(inst: Instance?, propName: string): boolean
+	if not inst or propName == "" then return false end
+	local ok = pcall(function()
+		local fn = (inst :: any).ResetPropertyToDefault
+		if type(fn) == "function" then
+			(fn :: (Instance, string) -> ())(inst, propName)
+		else
+			error("ResetPropertyToDefault unavailable")
+		end
+	end)
+	return ok
+end
+
+function TarosStyleSheet.getStyled(inst: Instance?, propName: string): any
+	if not inst or propName == "" then return nil end
+	local ok, val = pcall(function()
+		local fn = (inst :: any).GetStyled
+		if type(fn) == "function" then return (fn :: (Instance, string) -> any)(inst, propName) end
+		return (inst :: any)[propName]
+	end)
+	if ok then return val end
+	return nil
+end
 
 -- Supports both applyTheme(sheet, themeId) and backward-compatible applyTheme(themeId)
 function TarosStyleSheet.applyTheme(sheetOrThemeId: any, maybeThemeId: string?)

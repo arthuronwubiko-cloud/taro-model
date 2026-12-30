@@ -210,8 +210,9 @@ local function tryCreateCompassCrestMesh(parent: Instance, cf: CFrame, brassColo
 		em:AddTriangle(vBot, vN, vW)
 		local contentObj: any = nil
 		local freezeOk, frozen = pcall(function()
-			local freezeFn = (AssetService :: any).CreateDataModelContentAsync
-			return if type(freezeFn) == "function" then freezeFn(AssetService, em) else nil
+			local assetAny: any = AssetService
+			local freezeFn: any = assetAny.CreateDataModelContentAsync
+			return if type(freezeFn) == "function" then (freezeFn :: (...any) -> any)(assetAny, em) else nil
 		end)
 		if freezeOk and frozen ~= nil then
 			contentObj = frozen
@@ -590,16 +591,18 @@ function SeaMapBoardService.init(remotesModule: any?)
 	initialized = true
 
 	local rem = remotesModule or Remotes
-	local actionEvent = rem.getEvent("SeaMapBoardAction") :: RemoteEvent
+	local getEventFn: any = rem.getEvent
+	local actionEvent = getEventFn("SeaMapBoardAction") :: RemoteEvent
 	actionEvent.OnServerEvent:Connect(function(player: Player, payload: any)
-		if RemoteSanitizer then
-			if not RemoteSanitizer.checkRateLimit("SeaMapBoardAction", player.UserId, 8, 1.0) then return end
-			if not RemoteSanitizer.assertSafeTable(payload, 3, 12) then return end
+		local san: any = RemoteSanitizer
+		if san then
+			if not san.checkRateLimit("SeaMapBoardAction", player.UserId, 8, 1.0) then return end
+			if not san.assertSafeTable(payload, 3, 12) then return end
 		elseif typeof(payload) ~= "table" then
 			return
 		end
 
-		local action: string? = if RemoteSanitizer then RemoteSanitizer.cleanString(payload.action, 32) elseif typeof(payload.action) == "string" then payload.action else nil
+		local action: string? = if san then san.cleanString(payload.action, 32) elseif typeof(payload.action) == "string" then payload.action else nil
 		if not action then return end
 
 		if action == "RequestSync" then
@@ -615,7 +618,7 @@ function SeaMapBoardService.init(remotesModule: any?)
 			return
 		elseif action == "PinWaypoint" then
 			-- Visual waypoint ONLY: strictly validate island exists in active TargetSeaId; NEVER teleport player
-			local islandId: string? = if RemoteSanitizer then RemoteSanitizer.cleanString(payload.islandId, 64) elseif typeof(payload.islandId) == "string" then payload.islandId else nil
+			local islandId: string? = if san then san.cleanString(payload.islandId, 64) elseif typeof(payload.islandId) == "string" then payload.islandId else nil
 			if not islandId then return end
 			local entry = IslandCoordinateAtlas.getById(islandId)
 			if not entry then return end

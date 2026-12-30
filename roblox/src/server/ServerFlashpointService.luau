@@ -184,7 +184,7 @@ local depsHerbs: any = nil
 local depsIslands: any = nil
 local depsCollection: any = CollectionService
 local depsWorkspace: any = Workspace
-local rngFn: () -> number = math.random
+local rngFn: () -> number = function() return math.random() end
 local nowFn: () -> number = function()
 	local ok, t = pcall(function() return depsWorkspace:GetServerTimeNow() end)
 	if ok and type(t) == "number" then return t end
@@ -253,9 +253,10 @@ local function setSiegeGateOpen(islandId: string, isOpen: boolean, remainingSec:
 	local ok, tagged = pcall(function() return depsCollection:GetTagged("FortressSiegeGate") end)
 	if not ok or type(tagged) ~= "table" then return end
 	local stateStr = if isOpen then "Open" else "Sealed"
-	for _, inst in ipairs(tagged) do
-		if inst and type(inst.GetAttribute) == "function" then
-			local attrId = inst:GetAttribute("IslandId")
+	for _, rawInst in ipairs(tagged) do
+		local inst: any = rawInst
+		if inst and typeof(inst.GetAttribute) == "function" then
+			local attrId = (inst.GetAttribute :: (...any) -> any)(inst, "IslandId")
 			if attrId == islandId then
 				pcall(function()
 					inst:SetAttribute("GateState", stateStr)
@@ -310,12 +311,12 @@ local function pickHighestAuraTarget(): (number?, string?, number, number)
 		end
 		local px = bestX
 		local pz = bestZ
-		local char = player.Character
-		if char and type(char.FindFirstChild) == "function" then
-			local hrp = char:FindFirstChild("HumanoidRootPart")
+		local char: any = player.Character
+		if char and typeof(char.FindFirstChild) == "function" then
+			local hrp = (char.FindFirstChild :: (...any) -> any)(char, "HumanoidRootPart")
 			if hrp and hrp.Position then
-				px = hrp.Position.X
-				pz = hrp.Position.Z
+				px = hrp.Position.X :: number
+				pz = hrp.Position.Z :: number
 			end
 		end
 		if aura > bestAura then
@@ -490,7 +491,7 @@ local function sortContributors(contribMap: { [number]: number }): { { userId: n
 	for uid, dmg in pairs(contribMap) do
 		if dmg > 0 then table.insert(out, { userId = uid, dmg = dmg }) end
 	end
-	table.sort(out, function(a, b)
+	table.sort(out, function(a: { userId: number, dmg: number }, b: { userId: number, dmg: number })
 		if a.dmg ~= b.dmg then return a.dmg > b.dmg end
 		return a.userId < b.userId
 	end)
@@ -657,11 +658,12 @@ function ServerFlashpointService.triggerFlashpoint(forcedKind: FlashpointKind?):
 		notifyAll(string.format("FLASHPOINT: %s sighted on open water! Intercept for Tarots & Spirit Cores.", label), Color3.fromRGB(186, 86, 94))
 	end
 
-	activeFlashpoint = fp
+	local resolvedFp: ActiveFlashpoint = fp :: any
+	activeFlashpoint = resolvedFp
 	timeUntilNextFlashpoint = ServerFlashpointService.FLASHPOINT_INTERVAL_SEC
 	pushMapBoardMarker()
 	broadcastWorldPulse()
-	return fp
+	return resolvedFp
 end
 
 function ServerFlashpointService.applyChainShotDamage(shipIndex: number, sailDamage: number): (boolean, string)

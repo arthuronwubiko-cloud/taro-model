@@ -63,8 +63,8 @@ local RING_RADIUS: { [string]: number } = {
 }
 
 -- Precomputed unit direction table for the 16 radial 22.5-degree bins
-local BIN_COS: { number } = table.create(BIN_COUNT)
-local BIN_SIN: { number } = table.create(BIN_COUNT)
+local BIN_COS: { number } = table.create(BIN_COUNT) :: { number }
+local BIN_SIN: { number } = table.create(BIN_COUNT) :: { number }
 for i = 1, BIN_COUNT do
 	local ang = (i - 1) * STEP_RAD
 	BIN_COS[i] = math.cos(ang)

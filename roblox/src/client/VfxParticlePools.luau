@@ -69,9 +69,10 @@ end
 
 local function ensureVfxFolder(): Folder
 	local targetParent = resolveTransientVfxParent()
-	if vfxFolder and vfxFolder.Parent then
-		if vfxFolder.Parent ~= targetParent and targetParent == Workspace.CurrentCamera then pcall(function() vfxFolder.Parent = targetParent end) end
-		return vfxFolder
+	local vf = vfxFolder
+	if vf and vf.Parent then
+		if vf.Parent ~= targetParent and targetParent == Workspace.CurrentCamera then pcall(function() vf.Parent = targetParent end) end
+		return vf
 	end
 	local existing = targetParent:FindFirstChild("TarosVfxPool")
 	if existing and existing:IsA("Folder") then
@@ -88,8 +89,8 @@ local function ensureVfxFolder(): Folder
 end
 
 -- Pyseph/ObjectCache BulkMoveTo batch pool: single per-frame flush for checked-out/returned VFX parts
-local bulkMoveParts: { BasePart } = table.create(192)
-local bulkMoveCFrames: { CFrame } = table.create(192)
+local bulkMoveParts: { BasePart } = table.create(192) :: { BasePart }
+local bulkMoveCFrames: { CFrame } = table.create(192) :: { CFrame }
 local bulkMoveCount = 0
 local bulkFlushBound = false
 
@@ -146,9 +147,10 @@ local function getCraterStencil(): any?
 	pcall(function()
 		local parent = script.Parent
 		local mod = parent and parent:FindFirstChild("ViewportCraterStencil")
-		if mod then
-			craterStencilRef = require(mod)
-			if craterStencilRef and type(craterStencilRef.init) == "function" then craterStencilRef.init() end
+		if mod and mod:IsA("ModuleScript") then
+			local loaded = (require :: (ModuleScript) -> any)(mod)
+			craterStencilRef = loaded
+			if loaded and type(loaded.init) == "function" then (loaded.init :: () -> ())() end
 		end
 	end)
 	return craterStencilRef
@@ -203,7 +205,7 @@ local function freezeMeshGeometry(verts: { Vector3 }, tris: { { number } }): Bas
 			end
 		end
 
-		local faceTuples: { { any } } = table.create(#tris)
+		local faceTuples: { { any } } = table.create(#tris) :: { { any } }
 		for i = 1, #tris do
 			local tri = tris[i]
 			faceTuples[i] = { vertIds[tri[1]], vertIds[tri[2]], vertIds[tri[3]] }
@@ -224,14 +226,14 @@ local function freezeMeshGeometry(verts: { Vector3 }, tris: { { number } }): Bas
 		local contentObj: any = nil
 		local freezeOk, frozen = pcall(function()
 			local freezeFn = (AssetService :: any).CreateDataModelContentAsync
-			if type(freezeFn) == "function" then return freezeFn(AssetService, em) end
+			if type(freezeFn) == "function" then return (freezeFn :: (any, any) -> any)(AssetService, em) end
 			return nil
 		end)
 		if freezeOk and frozen ~= nil then contentObj = frozen end
 		if contentObj == nil then
 			local cOk, cRes = pcall(function()
 				local contentLib = Content :: any
-				if type(contentLib) == "table" and type(contentLib.fromObject) == "function" then return contentLib.fromObject(em) end
+				if type(contentLib) == "table" and type(contentLib.fromObject) == "function" then return (contentLib.fromObject :: (any) -> any)(em) end
 				return nil
 			end)
 			if cOk and cRes ~= nil then contentObj = cRes end

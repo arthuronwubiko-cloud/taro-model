@@ -177,7 +177,7 @@ local function getAudioCatalog(): any?
 		pcall(function()
 			local sh = ReplicatedStorage:FindFirstChild("Shared")
 			local mod = sh and sh:FindFirstChild("AudioCatalog")
-			if mod then audioCatalogRef = require(mod) end
+			if mod and mod:IsA("ModuleScript") then audioCatalogRef = (require :: (ModuleScript) -> any)(mod) end
 		end)
 	end
 	return audioCatalogRef
@@ -191,7 +191,7 @@ local function getGeneratedAudio(): any?
 			local sh = ReplicatedStorage:FindFirstChild("Shared")
 			local gen = sh and sh:FindFirstChild("GeneratedAssets")
 			local mod = gen and gen:FindFirstChild("audio")
-			if mod then generatedAudioRef = require(mod) end
+			if mod and mod:IsA("ModuleScript") then generatedAudioRef = (require :: (ModuleScript) -> any)(mod) end
 		end)
 	end
 	return generatedAudioRef
@@ -309,7 +309,8 @@ local function buildSlots()
 
 			local ap = Instance.new("AudioPlayer")
 			ap.Name = "FoleyPlayer_" .. tostring(i)
-			ap.AssetId = SFX_IDS.SlashWhoosh
+			local apAny: any = ap
+			apAny.AssetId = SFX_IDS.SlashWhoosh
 			ap.Volume = 0
 			ap.Parent = anchor
 
@@ -318,7 +319,7 @@ local function buildSlots()
 			ae.Parent = anchor
 			pcall(function()
 				local aeAny: any = ae
-				if type(aeAny.SetDistanceAttenuation) == "function" then aeAny:SetDistanceAttenuation(ATTENUATION_CURVE) end
+				if type(aeAny.SetDistanceAttenuation) == "function" then (aeAny.SetDistanceAttenuation :: (any, any) -> ())(aeAny, ATTENUATION_CURVE) end
 			end)
 
 			local eq: any = nil
@@ -423,10 +424,13 @@ local function triggerLayer(layer: SfxLayer, fallbackId: string, worldPos: Vecto
 		local cam = Workspace.CurrentCamera
 		slot.anchor.Position = worldPos or (if cam then cam.CFrame.Position else Vector3.zero)
 		ap:Stop()
-		if ap.AssetId ~= desiredId then ap.AssetId = desiredId end
+		local apAny: any = ap
+		if apAny.AssetId ~= desiredId then apAny.AssetId = desiredId end
 		if rStart ~= nil and rEnd ~= nil and rEnd > rStart then
-			if NumberRange and type(NumberRange.new) == "function" then pcall(function() (ap :: any).PlaybackRegion = NumberRange.new(rStart, rEnd) end) end
-			ap.TimePosition = rStart
+			local rsNum: number = rStart
+			local reNum: number = rEnd
+			if NumberRange and type(NumberRange.new) == "function" then pcall(function() apAny.PlaybackRegion = NumberRange.new(rsNum, reNum) end) end
+			ap.TimePosition = rsNum
 		else
 			ap.TimePosition = 0
 		end
@@ -466,11 +470,12 @@ function SpatialAudioPool.playFoley(key: string, worldPos: Vector3?, toneOverrid
 	end
 	local catalog = getAudioCatalog()
 	if catalog and type(catalog.getCue) == "function" then
-		local def = catalog.getCue(key)
+		local def = (catalog.getCue :: (string) -> any)(key)
 		if def and type(def.layers) == "table" then
 			local jit = tonumber(def.rapidJitter) or DEFAULT_JITTER
 			local tone = toneOverride or (if type(def.toneProfile) == "string" then def.toneProfile else "Neutral")
-			for _, cl in ipairs(def.layers) do
+			for _, clRaw in ipairs(def.layers) do
+				local cl = clRaw :: { [string]: any }
 				local mapped: SfxLayer = {
 					volume = cl.volume,
 					pitchMin = cl.pitchMin,
@@ -566,8 +571,9 @@ function SpatialAudioPool.destroy()
 	table.clear(slotPool)
 	table.clear(squadBuses)
 	sharedIndoorReverb = nil
-	if sfxFolder then
-		pcall(function() sfxFolder:Destroy() end)
+	local sf = sfxFolder
+	if sf then
+		pcall(function() sf:Destroy() end)
 		sfxFolder = nil
 	end
 	initialized = false

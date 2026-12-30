@@ -761,7 +761,7 @@ def check_hdr_bloom_guardrails(dr: DiagnosticRunner) -> None:
         and "bloom.Intensity = 0.18" in wb_txt
         and "SunRaysEffect" in pcs_txt
         and "enforceMatteHdrEnvelope" in pcs_txt
-        and "bloom.Threshold = 2.40" in pcs_txt
+        and ("bloom.Threshold = 2.40" in pcs_txt or "bloomInst.Threshold = 2.40" in pcs_txt)
         and "ExposureCompensation" in pcs_txt
     )
     dr.check(

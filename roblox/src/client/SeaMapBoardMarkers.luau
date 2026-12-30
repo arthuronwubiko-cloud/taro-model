@@ -256,7 +256,7 @@ function SeaMapBoardMarkers.hydrateSurfaceBoard(sg: SurfaceGui, activeEventText:
 	for _, e in ipairs(list) do
 		if not e.isPhenomenon then table.insert(permanent, e) end
 	end
-	table.sort(permanent, function(a, b) return a.index < b.index end)
+	table.sort(permanent, function(a: any, b: any) return (tonumber(a.index) or 0) < (tonumber(b.index) or 0) end)
 	for i = 2, #permanent - 1 do
 		local ax, ay = toMapScale(permanent[i].center)
 		local bx, by = toMapScale(permanent[i + 1].center)

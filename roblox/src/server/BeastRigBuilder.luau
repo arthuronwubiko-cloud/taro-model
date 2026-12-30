@@ -112,6 +112,89 @@ BeastRigBuilder.getBeastFamily = BeastRigGeometry.getBeastFamily
 BeastRigBuilder.getFamilyRigMetadata = BeastRigGeometry.getFamilyRigMetadata
 BeastRigBuilder.updateSerpentineSpline = BeastRigGeometry.updateSerpentineSpline
 BeastRigBuilder.createSculptedOverlayPart = BeastRigGeometry.createSculptedOverlayPart
+BeastRigBuilder.mountAllyOnBeast = BeastRigGeometry.mountAllyOnBeast
+BeastRigBuilder.dismountAllyFromBeast = BeastRigGeometry.dismountAllyFromBeast
+BeastRigBuilder.dismountAllAllies = BeastRigGeometry.dismountAllAllies
+
+-- =========================================================================
+-- Dual-Meter State Helpers: AmberMeter (Hybrid >= 80%) & CrimsonFury (Full 100%)
+-- Zero passive time decay (0%/s), 2.0x head-hurtbox drain multiplier.
+-- =========================================================================
+
+BeastRigBuilder.AMBER_HYBRID_THRESHOLD = 80
+BeastRigBuilder.CRIMSON_FULL_THRESHOLD = 100
+BeastRigBuilder.PASSIVE_TIME_DECAY_PER_SEC = 0
+BeastRigBuilder.HEAD_HURTBOX_DRAIN_MULT = 2.0
+BeastRigBuilder.SEA_SURFACE_Y = 0.0
+
+export type BeastMeterState = {
+	amberMeter: number,
+	crimsonFury: number,
+	canHybrid: boolean,
+	canFullBeast: boolean,
+}
+
+function BeastRigBuilder.initBeastMeters(character: Model)
+	if character:GetAttribute("AmberMeter") == nil then character:SetAttribute("AmberMeter", 0) end
+	if character:GetAttribute("CrimsonFury") == nil then character:SetAttribute("CrimsonFury", 0) end
+end
+
+function BeastRigBuilder.getBeastMeters(character: Model): BeastMeterState
+	local amber = math.clamp(tonumber(character:GetAttribute("AmberMeter")) or 0, 0, 100)
+	local fury = math.clamp(tonumber(character:GetAttribute("CrimsonFury")) or 0, 0, 100)
+	return {
+		amberMeter = amber,
+		crimsonFury = fury,
+		canHybrid = amber >= BeastRigBuilder.AMBER_HYBRID_THRESHOLD,
+		canFullBeast = fury >= BeastRigBuilder.CRIMSON_FULL_THRESHOLD,
+	}
+end
+
+function BeastRigBuilder.addAmberMeter(character: Model, delta: number): number
+	local cur = tonumber(character:GetAttribute("AmberMeter")) or 0
+	local nextVal = math.clamp(cur + delta, 0, 100)
+	character:SetAttribute("AmberMeter", nextVal)
+	return nextVal
+end
+
+function BeastRigBuilder.addCrimsonFury(character: Model, delta: number): number
+	local cur = tonumber(character:GetAttribute("CrimsonFury")) or 0
+	local nextVal = math.clamp(cur + delta, 0, 100)
+	character:SetAttribute("CrimsonFury", nextVal)
+	return nextVal
+end
+
+function BeastRigBuilder.applyBeastDamageDrain(character: Model, baseDrain: number, isHeadHurtbox: boolean?): BeastMeterState
+	local mult = if isHeadHurtbox == true then BeastRigBuilder.HEAD_HURTBOX_DRAIN_MULT else 1.0
+	local drain = math.max(0, baseDrain) * mult
+	BeastRigBuilder.addCrimsonFury(character, -drain)
+	BeastRigBuilder.addAmberMeter(character, -drain * 0.5)
+	return BeastRigBuilder.getBeastMeters(character)
+end
+
+function BeastRigBuilder.canEnterHybrid(character: Model): boolean return BeastRigBuilder.getBeastMeters(character).canHybrid end
+
+function BeastRigBuilder.canEnterFullBeast(character: Model): boolean return BeastRigBuilder.getBeastMeters(character).canFullBeast end
+
+function BeastRigBuilder.getDrownPlaneY(herbId: string, form: BeastForm?): number
+	local profile = BeastRigBuilder.getProfile(herbId)
+	local scale = if form == "FullBeast" then profile.beastScale elseif form == "Hybrid" then profile.hybridScale else 1.0
+	return BeastRigBuilder.SEA_SURFACE_Y - math.max(1.8, scale * 1.45)
+end
+
+function BeastRigBuilder.getFloorExtendedM1Reach(herbId: string, form: BeastForm?): number
+	local profile = BeastRigBuilder.getProfile(herbId)
+	local baseReach = 8.5 * (profile.m1ReachMult or 1.0)
+	local scale = if form == "FullBeast" then profile.beastScale elseif form == "Hybrid" then profile.hybridScale else 1.0
+	return baseReach + (scale - 1.0) * 3.2
+end
+
+function BeastRigBuilder.handleMountRemote(player: Player, beastChar: Model): boolean
+	local allyChar = player.Character
+	if not allyChar or not beastChar then return false end
+	if allyChar:GetAttribute("MountedOnBeast") == true then return BeastRigGeometry.dismountAllyFromBeast(allyChar) end
+	return BeastRigGeometry.mountAllyOnBeast(beastChar, allyChar, nil)
+end
 
 local function hexToColor3(hex: string?): Color3
 	if typeof(hex) ~= "string" then return Color3.fromRGB(168, 112, 214) end
@@ -199,17 +282,20 @@ function BeastRigBuilder.syncCharacterHighlight(character: Model)
 		character:SetAttribute("HighlightPriority", "None")
 		return
 	end
-	if not existing then
-		existing = Instance.new("Highlight")
-		existing.Name = CHARACTER_HIGHLIGHT_NAME
-		existing.DepthMode = Enum.HighlightDepthMode.Occluded
-		existing.Parent = character
+	local hl: Highlight
+	if existing then
+		hl = existing
+	else
+		hl = Instance.new("Highlight")
+		hl.Name = CHARACTER_HIGHLIGHT_NAME
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.Parent = character
 	end
-	existing.FillColor = fillColor
-	existing.OutlineColor = outlineColor
-	existing.FillTransparency = math.max(fillTrans, 0.85)
-	existing.OutlineTransparency = outTrans
-	existing.Enabled = true
+	hl.FillColor = fillColor
+	hl.OutlineColor = outlineColor
+	hl.FillTransparency = math.max(fillTrans, 0.85)
+	hl.OutlineTransparency = outTrans
+	hl.Enabled = true
 	character:SetAttribute("HighlightPriority", priority)
 end
 
@@ -345,6 +431,7 @@ function BeastRigBuilder.triggerBeastClip(character: Model, action: string): str
 end
 
 function BeastRigBuilder.clearTransformation(character: Model)
+	BeastRigGeometry.dismountAllAllies(character)
 	local wasTransformed = character:GetAttribute("BeastForm") ~= nil and character:GetAttribute("BeastForm") ~= "Base"
 	local old = character:FindFirstChild("TarosBeastOverlay")
 	if old then old:Destroy() end
@@ -480,6 +567,7 @@ function BeastRigBuilder.applyTransformation(character: Model, herbId: string, f
 	character:SetAttribute("BeastAnimRoar", BEAST_ANIM_CLIPS.roar)
 	character:SetAttribute("BeastAnimClaw", BEAST_ANIM_CLIPS.clawSlash)
 	BeastRigBuilder.triggerBeastClip(character, "roar")
+	if isFullBeast then BeastRigGeometry.attachMountProximityPrompt(character, overlay) end
 	CollectionService:AddTag(overlay, "AnimatedBeastOverlay")
 	overlay.Parent = character
 	return true
@@ -681,7 +769,7 @@ function BeastRigBuilder.applyPathwayAura(character: Model, rankNum: number?, he
 	motes.Speed = NumberRange.new(1.5, 3.2)
 	motes.Color = ColorSequence.new(col)
 	motes.Size = NumberSequence.new(0.24, 0.04)
-	motes.LightEmission = 0.22
+	motes.LightEmission = 0
 	motes.Brightness = 1.0
 	motes.Parent = auraAnchor
 	CollectionService:AddTag(model, "AnimatedPathwayAura")
@@ -746,8 +834,8 @@ function BeastRigBuilder.verifyAllMorphJointRetargets(): MorphRetargetAuditResul
 				clipSlotsOk, clipSlotErr = false, "invalid clip: " .. tostring(clipId)
 				break
 			end
-			for _, kf in ipairs(clipDef.keyframes) do
-				for _, ps in ipairs(kf.poses or {}) do
+			for _, kf in ipairs(clipDef.keyframes :: { any }) do
+				for _, ps in ipairs((kf.poses or {}) :: { any }) do
 					if not VALID_R15_JOINTS[ps.jointName] then
 						clipSlotsOk, clipSlotErr = false, "invalid R15 joint in " .. tostring(clipId)
 						break

@@ -72,7 +72,7 @@ export type CardOptions = {
 }
 
 function ItemTooltipComponent.createCard(parent: Instance, itemDef: any, opts: CardOptions?): Frame
-	local o = opts or {}
+	local o: CardOptions = (opts or {}) :: CardOptions
 	local actPad = tonumber(o.actionPadRight) or 0
 	local rarity = if typeof(itemDef.rarity) == "string" then itemDef.rarity elseif typeof(itemDef.grade) == "string" then itemDef.grade else "Common"
 	local accent = getAccent(rarity)

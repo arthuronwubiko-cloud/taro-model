@@ -1,7 +1,7 @@
 {
   "worker": "s1-world-naval-sandbox",
   "model": "gemini-4-neon-medium",
-  "timestamp": "2026-12-29T06:33:14.698212+00:00",
+  "timestamp": "2026-12-30T18:19:17.837758+00:00",
   "summary": {
     "total_features": 16,
     "SIMULATED_PASS": 14,
@@ -11,9 +11,9 @@
     "MISSING": 0
   },
   "environment": {
-    "luau_bin": "/tmp/luau_bin/luau",
-    "luau_compile_bin": "/tmp/luau_bin/luau-compile",
-    "rojo_bin": "/home/antigravity/.rokit/bin/rojo",
+    "luau_bin": "/Users/mac/.local/bin/luau",
+    "luau_compile_bin": "/Users/mac/.local/bin/luau-compile",
+    "rojo_bin": "/Users/mac/.rokit/bin/rojo",
     "luau_compile_passed": 28,
     "luau_compile_total": 28,
     "luau_errors": [],
@@ -159,7 +159,7 @@
       "status": "SIMULATED_PASS",
       "assertions_passed": 5,
       "assertions_total": 5,
-      "note": "rojo binary found: /home/antigravity/.rokit/bin/rojo. All 5 *.project.json parse valid JSON with StreamingEnabled=true and RejectCharacterDeletions=Enabled."
+      "note": "rojo binary found: /Users/mac/.rokit/bin/rojo. All 5 *.project.json parse valid JSON with StreamingEnabled=true and RejectCharacterDeletions=Enabled."
     },
     {
       "id": "S1-F08",

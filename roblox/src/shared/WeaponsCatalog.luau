@@ -955,13 +955,13 @@ WeaponsCatalog.WEAPONS = {
 	},
 }
 
-function WeaponsCatalog.getWeapon(weaponId: string): WeaponDef return WeaponsCatalog.WEAPONS[weaponId] or WeaponsCatalog.WEAPONS.iron_shortsword end
+function WeaponsCatalog.getWeapon(weaponId: string): WeaponDef return (WeaponsCatalog.WEAPONS[weaponId] or WeaponsCatalog.WEAPONS.iron_shortsword) :: WeaponDef end
 
 function WeaponsCatalog.getWeaponsByIsland(islandIndex: number): { WeaponDef }
 	local out: { WeaponDef } = {}
 	for _, id in ipairs(WeaponsCatalog.ORDER) do
 		local w = WeaponsCatalog.WEAPONS[id]
-		if w and w.sellerIsland == islandIndex then table.insert(out, w) end
+		if w and w.sellerIsland == islandIndex then table.insert(out, w :: WeaponDef) end
 	end
 	return out
 end
@@ -970,7 +970,7 @@ function WeaponsCatalog.getGuns(): { WeaponDef }
 	local out: { WeaponDef } = {}
 	for _, id in ipairs(WeaponsCatalog.ORDER) do
 		local w = WeaponsCatalog.WEAPONS[id]
-		if w and w.category == "Gun" then table.insert(out, w) end
+		if w and w.category == "Gun" then table.insert(out, w :: WeaponDef) end
 	end
 	return out
 end

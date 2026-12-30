@@ -69,7 +69,7 @@ local ParallelWorkerPool = {}
 
 local DEFAULT_WORKER_COUNT = 4
 local MIN_WORKERS = 4
-local MAX_WORKERS = 8
+local MAX_WORKERS = 16
 local ACTORS_FOLDER_NAME = "TarosParallelActors"
 local SHARED_TABLE_KEY = "TarosParallelPool_v1"
 
@@ -84,6 +84,20 @@ local sharedRegistry: any = nil
 local hasTemplateScript = false
 local hasActorTemplate = false
 local jobSeq = 0
+
+-- Double-buffer swap slots (write into backSlot during dispatch/compute, swap to frontSlot on sync)
+local doubleBuffers: { { steering: { ContextSteeringSolver.SteeringResult }, buoyancy: { ShipBuoyancyResult }, scan: { [any]: TargetScanResult } } } = {
+	{ steering = {}, buoyancy = {}, scan = {} },
+	{ steering = {}, buoyancy = {}, scan = {} },
+}
+local activeFrontIdx = 1
+local swapCount = 0
+
+local function swapDoubleBuffers(): number
+	activeFrontIdx = if activeFrontIdx == 1 then 2 else 1
+	swapCount += 1
+	return activeFrontIdx
+end
 
 local function getServerStorage(): any
 	local ok, svc = pcall(function() return game:GetService("ServerStorage") end)
@@ -184,7 +198,8 @@ end
 local function tryCreateSharedTable(): any
 	local ok, st = pcall(function()
 		local stGlobal = (getfenv() :: any).SharedTable
-		if stGlobal and type(stGlobal.new) == "function" then return stGlobal.new() end
+		local newFn: any = if stGlobal then stGlobal.new else nil
+		if type(newFn) == "function" then return (newFn :: () -> any)() end
 		return nil
 	end)
 	return if ok then st else nil
@@ -295,6 +310,16 @@ function ParallelWorkerPool.getWorkerCount(): number return workerCount end
 
 function ParallelWorkerPool.getMode(): string return workerMode end
 
+function ParallelWorkerPool.getDoubleBufferState(): { frontIndex: number, backIndex: number, swapCount: number }
+	return {
+		frontIndex = activeFrontIdx,
+		backIndex = if activeFrontIdx == 1 then 2 else 1,
+		swapCount = swapCount,
+	}
+end
+
+function ParallelWorkerPool.swapBuffers(): number return swapDoubleBuffers() end
+
 function ParallelWorkerPool.getDiagnostics(): PoolDiagnostics
 	return {
 		initialized = initialized,
@@ -319,10 +344,15 @@ function ParallelWorkerPool.runBatchSteering(specs: { ContextSteeringSolver.Stee
 		pcall(function()
 			sharedState.lastSteeringBatch = count
 			sharedState.batchesCompleted = (tonumber(sharedState.batchesCompleted) or 0) + 1
-			if type((actor :: any).SendMessage) == "function" then (actor :: any):SendMessage("TarosSteeringBatch", SHARED_TABLE_KEY, jobId, specs) end
+			local actorAny: any = actor
+			local sendFn: any = actorAny.SendMessage
+			if type(sendFn) == "function" then (sendFn :: (...any) -> ())(actorAny, "TarosSteeringBatch", SHARED_TABLE_KEY, jobId, specs) end
 		end)
 	end
 	local out = runWithOptionalDesync(function() return ContextSteeringSolver.solveBatch(specs) end)
+	local backIdx = if activeFrontIdx == 1 then 2 else 1
+	doubleBuffers[backIdx].steering = out
+	swapDoubleBuffers()
 	return out
 end
 
@@ -349,6 +379,9 @@ function ParallelWorkerPool.runBatchBuoyancy(shipSpecs: { ShipBuoyancySpec }): {
 		sharedState.batchesCompleted = (tonumber(sharedState.batchesCompleted) or 0) + 1
 	end) end
 	local out = runWithOptionalDesync(computeAll)
+	local backIdx = if activeFrontIdx == 1 then 2 else 1
+	doubleBuffers[backIdx].buoyancy = out
+	swapDoubleBuffers()
 	return out
 end
 
@@ -383,6 +416,9 @@ function ParallelWorkerPool.runBatchTargetScan(mobs: { MobScanSpec }, players: {
 		sharedState.batchesCompleted = (tonumber(sharedState.batchesCompleted) or 0) + 1
 	end) end
 	local scanResult = runWithOptionalDesync(computeScan)
+	local backIdx = if activeFrontIdx == 1 then 2 else 1
+	doubleBuffers[backIdx].scan = scanResult
+	swapDoubleBuffers()
 	return scanResult
 end
 
@@ -407,6 +443,10 @@ function ParallelWorkerPool.shutdown()
 	hasActorTemplate = false
 	initialized = false
 	workerCount = 0
+	doubleBuffers[1] = { steering = {}, buoyancy = {}, scan = {} }
+	doubleBuffers[2] = { steering = {}, buoyancy = {}, scan = {} }
+	activeFrontIdx = 1
+	swapCount = 0
 end
 
 return ParallelWorkerPool

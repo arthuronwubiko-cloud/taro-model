@@ -147,9 +147,10 @@ local function updatePlayerOverhead(targetPlayer: Player)
 		txtConstraint.Parent = lbl
 	end
 
-	local pill = existing:FindFirstChild("TitlePill") :: Frame?
+	local gui = existing :: BillboardGui
+	local pill = gui:FindFirstChild("TitlePill") :: Frame?
 	local pillStroke = if pill then pill:FindFirstChild("PillStroke") :: UIStroke? else nil
-	local lbl = existing:FindFirstChild("TitleLabel", true) :: TextLabel?
+	local lbl = gui:FindFirstChild("TitleLabel", true) :: TextLabel?
 	local matteColor = clampMatteInk(TitleRegistry.hexToColor3(titleHex))
 	if pillStroke then pillStroke.Color = matteColor end
 	if lbl then
@@ -302,15 +303,19 @@ local function ensureBannerGui(): ScreenGui
 		gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	end
 
-	local sc = gui:FindFirstChild("TitleBannerScale") :: UIScale?
+	local sg = gui :: ScreenGui
+	if not sg then return nil :: any end
+	local sc = sg:FindFirstChild("TitleBannerScale") :: UIScale?
 	if not sc then
-		sc = Instance.new("UIScale")
-		sc.Name = "TitleBannerScale"
-		sc.Parent = gui
+		local created = Instance.new("UIScale")
+		created.Name = "TitleBannerScale"
+		created.Parent = sg
+		sc = created
 	end
+	local scaleObj = sc :: UIScale
 	local initScale = tonumber(lp:GetAttribute("UiScale")) or 1.0
-	sc.Scale = math.clamp(initScale, 0.75, 1.25)
-	bannerUiScale = sc
+	scaleObj.Scale = math.clamp(initScale, 0.75, 1.25)
+	bannerUiScale = scaleObj
 
 	if not bannerScaleHooked then
 		bannerScaleHooked = true
@@ -322,7 +327,7 @@ local function ensureBannerGui(): ScreenGui
 		end)
 	end
 
-	return gui
+	return sg
 end
 
 local function showUnlockBanner(payload: any)

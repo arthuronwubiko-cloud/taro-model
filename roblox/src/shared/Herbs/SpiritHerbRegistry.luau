@@ -125,7 +125,7 @@ function SpiritHerbRegistry.getGachaVeritCost(playerLevel: number): number retur
 function SpiritHerbRegistry.getM1RarityBonus(herbId: string): number
 	local h = SpiritHerbRegistry.BY_ID[herbId]
 	if not h then return 0 end
-	return Types.M1_RARITY_BONUS[h.rarity] or 0.35
+	return (Types.M1_RARITY_BONUS :: { [string]: number })[h.rarity] or 0.35
 end
 
 local COUNTER_SHIELD_HERBS: { [string]: boolean } = {
@@ -232,9 +232,9 @@ function SpiritHerbRegistry.getSkillSpec(herbId: string, key: string): Types.Ski
 	local tpl = BASE_SKILL_TEMPLATES[k]
 	if not tpl then return nil end
 
-	local cdMult = Types.RARITY_CD_MULT[h.rarity] or 1.0
-	local enMult = Types.RARITY_ENERGY_MULT[h.rarity] or 1.0
-	local tierUnlocks = Types.MASTERY_UNLOCKS[h.masteryTier] or Types.MASTERY_UNLOCKS.Standard
+	local cdMult = (Types.RARITY_CD_MULT :: { [string]: number })[h.rarity] or 1.0
+	local enMult = (Types.RARITY_ENERGY_MULT :: { [string]: number })[h.rarity] or 1.0
+	local tierUnlocks = (Types.MASTERY_UNLOCKS :: { [string]: any })[h.masteryTier] or Types.MASTERY_UNLOCKS.Standard
 	local masteryReq = (tierUnlocks :: any)[k] or 10
 
 	local behavior: Types.SkillBehaviorType = tpl.behavior

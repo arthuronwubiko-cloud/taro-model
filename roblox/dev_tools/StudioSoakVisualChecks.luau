@@ -100,10 +100,13 @@ function StudioSoakVisualChecks.runCheck10PoissonDensityAndPlinths(serverFolder:
 				if string.find(n, "Plinth", 1, true) or desc:GetAttribute("IsBuildingPlinth") == true then
 					plinthCount += 1
 				end
-				if string.find(n, "Swash", 1, true) or string.find(n, "FoamRibbon", 1, true) or desc:GetAttribute("IsCoastalSwash") == true then
+				if string.find(n, "Swash", 1, true) or string.find(n, "FoamRibbon", 1, true) or string.find(n, "ShorelineFoamCarrier", 1, true) or desc:GetAttribute("IsCoastalSwash") == true or desc:GetAttribute("CoastalZone") ~= nil then
 					swashCount += 1
 				end
 			elseif desc:IsA("Model") then
+				if desc.Name == "CoastalSwashCollar" then
+					swashCount += 1
+				end
 				local okLod, lod = pcall(function() return desc.LevelOfDetail end)
 				if okLod and tostring(lod) == "Enum.ModelLevelOfDetail.SLIM" then
 					slimLandmarkCount += 1
@@ -194,7 +197,7 @@ function StudioSoakVisualChecks.runCheck12CrowdDirectorAndActors(serverFolder: I
 	if not okCrowd or type(crowd) ~= "table" then
 		table.insert(issues, "CrowdCombatDirector missing: " .. tostring(crowdErr))
 	else
-		local maxTokens = tonumber(crowd.MAX_TOKENS or crowd.maxTokens) or 0
+		local maxTokens = tonumber(crowd.MAX_TOKENS_PER_DEFENDER or crowd.MAX_TOKENS or crowd.maxTokens) or 0
 		metrics.maxTokens = maxTokens
 		if maxTokens ~= 0 and maxTokens ~= 2 then table.insert(issues, string.format("CrowdCombatDirector maxTokens=%d(~=2)", maxTokens)) end
 	end
@@ -215,7 +218,10 @@ function StudioSoakVisualChecks.runCheck12CrowdDirectorAndActors(serverFolder: I
 	else
 		local okP, parallelActive = pcall(pool.isParallelActive)
 		local okW, workerCount = pcall(pool.getWorkerCount)
-		local okM, mode = if type(pool.getMode) == "function" then pcall(pool.getMode) else true, "unknown"
+		local okM, mode: any = false, "unknown"
+		if type(pool.getMode) == "function" then
+			okM, mode = pcall(pool.getMode)
+		end
 		metrics.parallelActive = okP and parallelActive == true
 		metrics.workerCount = if okW and typeof(workerCount) == "number" then workerCount else 0
 		metrics.workerMode = if okM and typeof(mode) == "string" then mode else "unknown"

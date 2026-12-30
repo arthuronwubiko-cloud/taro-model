@@ -128,7 +128,8 @@ end
 local function attachPortalFocus(portalId: string, owner: Player, focusPart: BasePart?)
 	if not owner or not focusPart then return end
 	local ok = pcall(function()
-		if type((owner :: any).AddReplicationFocus) == "function" then (owner :: any):AddReplicationFocus(focusPart) end
+		local addFn: any = (owner :: any).AddReplicationFocus
+		if type(addFn) == "function" then (addFn :: (any, BasePart) -> ())(owner, focusPart) end
 	end)
 	if ok then
 		local list = portalFocusParts[portalId]
@@ -421,24 +422,26 @@ function MarqueeSetPieceService.clearPlayerOnSafeZoneOrTransit(userId: number, r
 	end
 
 	if plr then
+		local player: Player = plr
 		pcall(function()
-			if plr:GetAttribute("BlueDragonFlightActive") ~= nil then plr:SetAttribute("BlueDragonFlightActive", false) end
-			if plr:GetAttribute("MarqueeFlightActive") ~= nil then plr:SetAttribute("MarqueeFlightActive", false) end
+			if player:GetAttribute("BlueDragonFlightActive") ~= nil then player:SetAttribute("BlueDragonFlightActive", false) end
+			if player:GetAttribute("MarqueeFlightActive") ~= nil then player:SetAttribute("MarqueeFlightActive", false) end
 		end)
 		local pds = (deps :: any).PlayerDataService
-		if pds and type(pds.getSession) == "function" then
-			local okS, sess = pcall(pds.getSession, plr)
+		local getSessionFn: any = if pds then pds.getSession else nil
+		if type(getSessionFn) == "function" then
+			local okS, sess = pcall(getSessionFn :: (Player) -> any, player)
 			if okS and sess then
 				local sAny = sess :: any
 				local isBlueDragon = (sess.profile and sess.profile.activeHerbId == "blue_dragon")
 				if sAny.blueDragonFlightActive or (sAny.isFlying and (isBlueDragon or reason == "transit")) then
 					sAny.blueDragonFlightActive = false
 					sAny.isFlying = false
-					pcall(function() plr:SetAttribute("IsFlying", false) end)
+					pcall(function() player:SetAttribute("IsFlying", false) end)
 				end
 			end
 		end
-		if reason ~= "transit" and reason ~= "logout" and plr.Parent and bindPlayerLifecycle then bindPlayerLifecycle(plr) end
+		if reason ~= "transit" and reason ~= "logout" and player.Parent and bindPlayerLifecycle then bindPlayerLifecycle(player) end
 	end
 
 	if clearedPos and (hadOwned or #orphanIds > 0) then broadcastVfx(clearedPos, 90, { kind = "SetPieceClear", ownerUserId = userId, reason = reason or "safe_zone" }) end
@@ -697,11 +700,13 @@ bindPlayerLifecycle = function(player: Player)
 		local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5) :: Humanoid?
 		if hum then
 			local diedConn: RBXScriptConnection? = nil
-			diedConn = hum.Died:Connect(function()
+			local c = hum.Died:Connect(function()
 				MarqueeSetPieceService.clearPlayer(uid)
-				if diedConn then pcall(function() diedConn:Disconnect() end) end
+				local dc = diedConn
+				if dc then pcall(function() dc:Disconnect() end) end
 			end)
-			table.insert(conns, diedConn :: RBXScriptConnection)
+			diedConn = c
+			table.insert(conns, c)
 		end
 	end
 	table.insert(

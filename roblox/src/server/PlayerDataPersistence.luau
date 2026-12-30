@@ -11,6 +11,7 @@
 local CollectionService = game:GetService("CollectionService")
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
+local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -40,6 +41,8 @@ local PlayerDataPersistence = {}
 
 PlayerDataPersistence.DATASTORE_NAME = "TarosFirstSea_v2"
 PlayerDataPersistence.AURA_LEADERBOARD_STORE = "TarosAuraLeaderboard_v1"
+PlayerDataPersistence.CRASH_FENCE_MAP_NAME = "TarosCrashFence_v1"
+PlayerDataPersistence.CRASH_FENCE_TTL_SEC = 4
 PlayerDataPersistence.SERVER_LOCK_ID = if game.JobId ~= "" then game.JobId else HttpService:GenerateGUID(false)
 PlayerDataPersistence.LOCK_STALE_SEC = 600
 PlayerDataPersistence.LOCK_RETRY_ATTEMPTS = 3
@@ -50,6 +53,7 @@ PlayerDataPersistence.MAX_PROCESSED_RECEIPTS = 500
 
 local dataStore: DataStore? = nil
 local auraOrderedStore: OrderedDataStore? = nil
+local crashFenceMap: any = nil
 do
 	local ok, result = pcall(function() return DataStoreService:GetDataStore(PlayerDataPersistence.DATASTORE_NAME) end)
 	if ok then
@@ -59,6 +63,30 @@ do
 	end
 	local okOrd, ordResult = pcall(function() return DataStoreService:GetOrderedDataStore(PlayerDataPersistence.AURA_LEADERBOARD_STORE) end)
 	if okOrd then auraOrderedStore = ordResult end
+	local okFence, fenceResult = pcall(function() return MemoryStoreService:GetHashMap(PlayerDataPersistence.CRASH_FENCE_MAP_NAME) end)
+	if okFence then crashFenceMap = fenceResult end
+end
+
+-- KeepBlox 4-second MemoryStore crash-snapshot fencing helper (safe pcall fallback in headless mocks)
+function PlayerDataPersistence.writeCrashFence(userId: number, serverLockId: string): boolean
+	if not crashFenceMap then return false end
+	local ok = pcall(function()
+		crashFenceMap:SetAsync("fence_" .. tostring(userId), {
+			lockId = serverLockId,
+			ts = os.time(),
+		}, PlayerDataPersistence.CRASH_FENCE_TTL_SEC)
+	end)
+	return ok
+end
+
+function PlayerDataPersistence.isCrashFencedByOther(userId: number): boolean
+	if not crashFenceMap then return false end
+	local fenced = false
+	pcall(function()
+		local entry = crashFenceMap:GetAsync("fence_" .. tostring(userId))
+		if type(entry) == "table" and typeof(entry.lockId) == "string" and entry.lockId ~= PlayerDataPersistence.SERVER_LOCK_ID then fenced = true end
+	end)
+	return fenced
 end
 
 local saveMutexByPlayer: { [Player]: boolean } = {}
@@ -231,12 +259,15 @@ function PlayerDataPersistence.sanitizeProfile(raw: any): { [string]: any }
 	end
 	if typeof(raw.ownedPermHerbs) == "table" then
 		for hid, owned in pairs(raw.ownedPermHerbs) do
-			if owned == true and not DevArsenalConfig.isDeveloperId(hid) and SpiritHerbRegistry.get(hid) then def.ownedPermHerbs[hid] = true end
+			if owned == true and typeof(hid) == "string" and not DevArsenalConfig.isDeveloperId(hid) and SpiritHerbRegistry.get(hid) then def.ownedPermHerbs[hid] = true end
 		end
 	end
 	if typeof(raw.herbStorageBag) == "table" then
 		for hid, cnt in pairs(raw.herbStorageBag) do
-			if RemoteSanitizer.isFiniteNumber(cnt) and cnt > 0 and not DevArsenalConfig.isDeveloperId(hid) and SpiritHerbRegistry.get(hid) then def.herbStorageBag[hid] = math.floor(cnt) end
+			if typeof(hid) == "string" and RemoteSanitizer.isFiniteNumber(cnt) then
+				local n = cnt :: number
+				if n > 0 and not DevArsenalConfig.isDeveloperId(hid) and SpiritHerbRegistry.get(hid) then def.herbStorageBag[hid] = math.floor(n) end
+			end
 		end
 	end
 	local rawPity = raw.herbGachaPity
@@ -254,7 +285,10 @@ function PlayerDataPersistence.sanitizeProfile(raw: any): { [string]: any }
 	local resolvedSeaId = if RemoteSanitizer.isFiniteNumber(raw.currentSeaId) and ProfileSchema.SEAS[math.floor(raw.currentSeaId)] then math.floor(raw.currentSeaId) else 1
 	if typeof(raw.masteryArchive) == "table" then
 		for k, v in pairs(raw.masteryArchive) do
-			if typeof(k) == "string" and RemoteSanitizer.isFiniteNumber(v) and v >= 1 then def.masteryArchive[k] = MasteryConfig.clampMasteryForSea(v, resolvedSeaId) end
+			if typeof(k) == "string" and RemoteSanitizer.isFiniteNumber(v) then
+				local n = v :: number
+				if n >= 1 then def.masteryArchive[k] = MasteryConfig.clampMasteryForSea(n, resolvedSeaId) end
+			end
 		end
 	end
 	if typeof(raw.archivedDevPrevHerbId) == "string" and SpiritHerbRegistry.get(raw.archivedDevPrevHerbId) then def.archivedDevPrevHerbId = raw.archivedDevPrevHerbId end
@@ -283,7 +317,7 @@ function PlayerDataPersistence.sanitizeProfile(raw: any): { [string]: any }
 	end
 	if typeof(raw.ownedWeapons) == "table" then
 		for wid, owned in pairs(raw.ownedWeapons) do
-			if owned == true and WeaponsCatalog.WEAPONS[wid] then def.ownedWeapons[wid] = true end
+			if owned == true and typeof(wid) == "string" and WeaponsCatalog.WEAPONS[wid] then def.ownedWeapons[wid] = true end
 		end
 	end
 	if typeof(raw.equippedWeapon) == "string" and (def.ownedWeapons[raw.equippedWeapon] or (raw.equippedWeapon == HarborGrappleConfig.id and raw.ownedGrapple == true)) then def.equippedWeapon = raw.equippedWeapon end
@@ -356,13 +390,13 @@ function PlayerDataPersistence.sanitizeProfile(raw: any): { [string]: any }
 	end
 	local validRelics: { [string]: boolean } = {}
 	for aid, owned in pairs(def.ownedRelics or {}) do
-		if owned == true and BoundRelicRegistry.get(aid) ~= nil then validRelics[aid] = true end
+		if owned == true and typeof(aid) == "string" and BoundRelicRegistry.get(aid) ~= nil then validRelics[aid] = true end
 	end
 	def.ownedRelics = validRelics
 	if def.activeRelicId and (not validRelics[def.activeRelicId] or BoundRelicRegistry.get(def.activeRelicId) == nil) then def.activeRelicId = nil end
 	if typeof(raw.discoveredHerbs) == "table" then
 		for hid, v in pairs(raw.discoveredHerbs) do
-			if v == true and SpiritHerbRegistry.get(hid) then def.discoveredHerbs[hid] = true end
+			if v == true and typeof(hid) == "string" and SpiritHerbRegistry.get(hid) then def.discoveredHerbs[hid] = true end
 		end
 	end
 	-- Defensively strip deprecated legacy fields
@@ -409,6 +443,8 @@ function PlayerDataPersistence.acquireSessionLockAndLoad(player: Player): (any, 
 	local loaded: any = nil
 	local loadFailed = false
 	local lastErr: string? = nil
+
+	if PlayerDataPersistence.isCrashFencedByOther(player.UserId) then return nil, true, 0, "crash_snapshot_fenced_4s" end
 
 	if dataStore then
 		local ds = dataStore :: DataStore
@@ -530,6 +566,7 @@ function PlayerDataPersistence.savePlayer(player: Player, sessionRef: any, getCu
 	if saved then
 		session.dirty = false
 		session.lastLockRefresh = os.time()
+		PlayerDataPersistence.writeCrashFence(player.UserId, PlayerDataPersistence.SERVER_LOCK_ID)
 		local ods = auraOrderedStore
 		if ods and not AdminRBACService.isAuthorizedDeveloper(player) then pcall(function() ods:SetAsync(tostring(player.UserId), math.max(0, math.floor(session.profile.aura or 0))) end) end
 		saveMutexByPlayer[player] = nil
@@ -622,15 +659,16 @@ function PlayerDataPersistence.fetchAuraLeaderboard(limit: number?, sessions: { 
 			table.insert(onlineKeys, tostring(plr.UserId))
 		end
 		local okBatch, batchRes = pcall(function()
-			if type(odsAny.BatchGetAsync) == "function" and #onlineKeys > 0 then return odsAny:BatchGetAsync(onlineKeys) end
+			local batchFn: any = odsAny.BatchGetAsync
+			if type(batchFn) == "function" and #onlineKeys > 0 then return (batchFn :: (...any) -> any)(odsAny, onlineKeys) end
 			return nil
 		end)
 		if okBatch and type(batchRes) == "table" then
 			for uidStr, val in pairs(batchRes) do
 				local uid = tonumber(uidStr)
-				if uid and RemoteSanitizer.isFiniteNumber(val) then table.insert(out, { userId = math.floor(uid), aura = math.max(0, math.floor(val)) }) end
+				if uid and RemoteSanitizer.isFiniteNumber(val) then table.insert(out, { userId = math.floor(uid), aura = math.max(0, math.floor(val :: number)) }) end
 			end
-			table.sort(out, function(a, b) return a.aura > b.aura end)
+			table.sort(out, function(a: { userId: number, aura: number }, b: { userId: number, aura: number }) return a.aura > b.aura end)
 			while #out > cap do
 				table.remove(out)
 			end
@@ -653,7 +691,7 @@ function PlayerDataPersistence.fetchAuraLeaderboard(limit: number?, sessions: { 
 	for plr, sess in pairs(sessions) do
 		table.insert(out, { userId = plr.UserId, aura = math.max(0, math.floor(sess.profile.aura or 0)) })
 	end
-	table.sort(out, function(a, b) return a.aura > b.aura end)
+	table.sort(out, function(a: { userId: number, aura: number }, b: { userId: number, aura: number }) return a.aura > b.aura end)
 	while #out > cap do
 		table.remove(out)
 	end

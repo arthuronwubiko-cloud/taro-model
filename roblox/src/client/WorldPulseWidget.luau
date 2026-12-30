@@ -91,6 +91,16 @@ local function addCorner(parent: GuiObject, radiusPx: number)
 	corner.Parent = parent
 end
 
+local PULSE_FALLBACK_TOKENS = {
+	panel = Color3.fromRGB(16, 18, 26),
+	card = Color3.fromRGB(22, 24, 34),
+	buttonBg = Color3.fromRGB(30, 34, 48),
+	primaryBg = Color3.fromRGB(214, 172, 48),
+	primaryInk = Color3.fromRGB(16, 16, 22),
+	titleInk = Color3.fromRGB(214, 186, 98),
+	bodyInk = Color3.fromRGB(214, 214, 216),
+}
+
 local function hasStyleSheet(): boolean return TarosStyleSheet ~= nil and type(TarosStyleSheet.tag) == "function" end
 
 local function makeLabel(parent: Instance, name: string, size: UDim2, pos: UDim2, text: string, styleClass: string, textSize: number, alignX: Enum.TextXAlignment?): TextLabel
@@ -111,7 +121,7 @@ local function makeLabel(parent: Instance, name: string, size: UDim2, pos: UDim2
 	if hasStyleSheet() then
 		tag(lbl, styleClass)
 	else
-		lbl.TextColor3 = Color3.fromRGB(214, 214, 216)
+		lbl.TextColor3 = PULSE_FALLBACK_TOKENS.bodyInk
 	end
 	return lbl
 end
@@ -196,7 +206,7 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	if styled then
 		tag(container, "TarosPanel")
 	else
-		container.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
+		container.BackgroundColor3 = PULSE_FALLBACK_TOKENS.panel
 	end
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
@@ -226,7 +236,7 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	if styled then
 		tag(expandBadge, "TarosTitle")
 	else
-		expandBadge.TextColor3 = Color3.fromRGB(214, 186, 98)
+		expandBadge.TextColor3 = PULSE_FALLBACK_TOKENS.titleInk
 	end
 
 	-- Expanded detail drawer
@@ -243,7 +253,7 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	if styled then
 		tag(panel, "TarosCard")
 	else
-		panel.BackgroundColor3 = Color3.fromRGB(22, 24, 34)
+		panel.BackgroundColor3 = PULSE_FALLBACK_TOKENS.card
 	end
 
 	stockRowLabel = makeLabel(panel, "StockRow", UDim2.new(1, -16, 0, 22), UDim2.fromOffset(8, 6), "Herb Stock (4h): --:--", "TarosBody", 12)
@@ -270,8 +280,8 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	if styled then
 		tag(trackBtn, "TarosButtonPrimary")
 	else
-		trackBtn.BackgroundColor3 = Color3.fromRGB(214, 172, 48)
-		trackBtn.TextColor3 = Color3.fromRGB(16, 16, 22)
+		trackBtn.BackgroundColor3 = PULSE_FALLBACK_TOKENS.primaryBg
+		trackBtn.TextColor3 = PULSE_FALLBACK_TOKENS.primaryInk
 	end
 	trackBtn.Activated:Connect(function()
 		local fp = if lastPayload then lastPayload.flashpoint else nil
@@ -300,8 +310,8 @@ function WorldPulseWidget.init(parentPlayerGui: PlayerGui?): ScreenGui?
 	if styled then
 		tag(dismissBtn, "TarosButton")
 	else
-		dismissBtn.BackgroundColor3 = Color3.fromRGB(30, 34, 48)
-		dismissBtn.TextColor3 = Color3.fromRGB(214, 214, 216)
+		dismissBtn.BackgroundColor3 = PULSE_FALLBACK_TOKENS.buttonBg
+		dismissBtn.TextColor3 = PULSE_FALLBACK_TOKENS.bodyInk
 	end
 	dismissBtn.Activated:Connect(function() WorldPulseWidget.setExpanded(false) end)
 

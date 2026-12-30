@@ -197,34 +197,37 @@ end
 
 local function buildAndFreezeMeshPart(verts: { Vector3 }, tris: { { number } }): BasePart?
 	local ok, meshPart = pcall(function()
-		if type((AssetService :: any).CreateEditableMesh) ~= "function" or type((AssetService :: any).CreateMeshPartAsync) ~= "function" then return nil end
-		local em = (AssetService :: any):CreateEditableMesh()
+		local assetSvc: any = AssetService
+		local createEmFn: any = assetSvc.CreateEditableMesh
+		local createMpFn: any = assetSvc.CreateMeshPartAsync
+		if type(createEmFn) ~= "function" or type(createMpFn) ~= "function" then return nil end
+		local em = (createEmFn :: (any) -> any)(assetSvc)
 		if not em then return nil end
 
 		local vertIds: { any } = table.create(#verts)
 		local vBatchOk, vBatchRes = pcall(function()
-			local batchFn = em.BatchAdd
+			local batchFn: any = em.BatchAdd
 			local attrEnum = (Enum :: any).MeshAttribute
-			if type(batchFn) == "function" and attrEnum and attrEnum.Vertex then return batchFn(em, attrEnum.Vertex, verts) end
+			if type(batchFn) == "function" and attrEnum and attrEnum.Vertex then return (batchFn :: (...any) -> any)(em, attrEnum.Vertex, verts) end
 			return nil
 		end)
 		if vBatchOk and type(vBatchRes) == "table" and #vBatchRes == #verts then
-			vertIds = vBatchRes
+			vertIds = vBatchRes :: { any }
 		else
 			for i = 1, #verts do
 				vertIds[i] = em:AddVertex(verts[i])
 			end
 		end
 
-		local faceTuples: { { any } } = table.create(#tris)
+		local faceTuples: { { any } } = {}
 		for i = 1, #tris do
 			local tri = tris[i]
 			faceTuples[i] = { vertIds[tri[1]], vertIds[tri[2]], vertIds[tri[3]] }
 		end
 		local fBatchOk, fBatchRes = pcall(function()
-			local batchFn = em.BatchAdd
+			local batchFn: any = em.BatchAdd
 			local attrEnum = (Enum :: any).MeshAttribute
-			if type(batchFn) == "function" and attrEnum and attrEnum.Face then return batchFn(em, attrEnum.Face, faceTuples) end
+			if type(batchFn) == "function" and attrEnum and attrEnum.Face then return (batchFn :: (...any) -> any)(em, attrEnum.Face, faceTuples) end
 			return nil
 		end)
 		if not (fBatchOk and type(fBatchRes) == "table" and #fBatchRes == #faceTuples) then
@@ -236,20 +239,23 @@ local function buildAndFreezeMeshPart(verts: { Vector3 }, tris: { { number } }):
 
 		local contentObj: any = nil
 		local freezeOk, frozen = pcall(function()
-			local freezeFn = (AssetService :: any).CreateDataModelContentAsync
-			return if type(freezeFn) == "function" then freezeFn(AssetService, em) else nil
+			local freezeFn: any = assetSvc.CreateDataModelContentAsync
+			return if type(freezeFn) == "function" then (freezeFn :: (any, any) -> any)(AssetService, em) else nil
 		end)
 		if freezeOk and frozen ~= nil then
 			contentObj = frozen
-		elseif Content and type((Content :: any).fromObject) == "function" then
-			local cOk, cRes = pcall(function() return (Content :: any).fromObject(em) end)
-			if cOk and cRes ~= nil then contentObj = cRes end
+		elseif Content then
+			local fromObjFn: any = (Content :: any).fromObject
+			if type(fromObjFn) == "function" then
+				local cOk, cRes = pcall(function() return (fromObjFn :: (any) -> any)(em) end)
+				if cOk and cRes ~= nil then contentObj = cRes end
+			end
 		end
 
 		local mp: any = nil
 		if contentObj ~= nil then
-			local mpOk, built = pcall(function() return (AssetService :: any):CreateMeshPartAsync(contentObj) end)
-			if mpOk and built and built:IsA("BasePart") then mp = built end
+			local mpOk, built = pcall(function() return (createMpFn :: (any, any) -> any)(assetSvc, contentObj) end)
+			if mpOk and typeof(built) == "Instance" and (built :: Instance):IsA("BasePart") then mp = built end
 		end
 
 		pcall(function() em:Destroy() end)
@@ -265,8 +271,10 @@ end
 
 local function isEditableMeshBudgetAvailable(): boolean
 	local ok, available = pcall(function()
-		if type((AssetService :: any).CreateEditableMesh) ~= "function" then return false end
-		local probe = (AssetService :: any):CreateEditableMesh()
+		local assetSvc: any = AssetService
+		local createEmFn: any = assetSvc.CreateEditableMesh
+		if type(createEmFn) ~= "function" then return false end
+		local probe = (createEmFn :: (any) -> any)(assetSvc)
 		if not probe then return false end
 		pcall(function() probe:Destroy() end)
 		return true
@@ -641,7 +649,13 @@ function BeastRigGeometry.buildSpeciesSilhouette(
 		addMotorPart(overlay, torso, "TailStub", "TailStub", Vector3.new(0.32 * g, 0.32 * g, 0.92 * g), CFrame.new(0, -0.82, 0.92), CFrame.new(0, 0, -0.35), baseCol, mat)
 	elseif def.id == "elephant" or def.id == "mammoth" then
 		local tuskLen = if def.id == "mammoth" then (if isFullBeast then 2.15 else 1.75) else 1.45
-		if def.id == "mammoth" then addWeldPart(overlay, torso, "ShaggyMantle", Vector3.new(2.65 * g, 1.32 * g, 1.85 * g), CFrame.new(0, 0.65, 0.12), baseCol, Enum.Material.Fabric) end
+		if def.id == "mammoth" then
+			addWeldPart(overlay, torso, "ShaggyMantle", Vector3.new(2.65 * g, 1.32 * g, 1.85 * g), CFrame.new(0, 0.65, 0.12), baseCol, Enum.Material.Fabric)
+		else
+			-- Bespoke Elephant war-caparison brow crest & gilded dorsal saddle cloth
+			addWeldPart(overlay, head, "ElephantBrowCrest", Vector3.new(0.95 * g, 0.56 * g, 0.34 * g), CFrame.new(0, 0.56, -0.58), accentCol, Enum.Material.Metal)
+			addWeldPart(overlay, torso, "ElephantCaparison", Vector3.new(2.42 * g, 0.42 * g, 1.72 * g), CFrame.new(0, 0.82, 0.08), accentCol, Enum.Material.Fabric)
+		end
 		addWeldPart(overlay, head, "TuskL", Vector3.new(0.28 * g, tuskLen * g, 0.28 * g), CFrame.new(-0.58, -0.32, -0.92) * CFrame.Angles(math.rad(-66), 0, math.rad(16)), ivory, Enum.Material.SmoothPlastic)
 		addWeldPart(overlay, head, "TuskR", Vector3.new(0.28 * g, tuskLen * g, 0.28 * g), CFrame.new(0.58, -0.32, -0.92) * CFrame.Angles(math.rad(-66), 0, math.rad(-16)), ivory, Enum.Material.SmoothPlastic)
 		local t1 = addMotorPart(overlay, head, "Trunk1", "Trunk1", Vector3.new(0.52 * g, 0.52 * g, 1.25 * g), CFrame.new(0, -0.22, -0.82) * CFrame.Angles(math.rad(16), 0, 0), CFrame.new(0, 0, 0.5), baseCol, mat)
@@ -736,7 +750,7 @@ function BeastRigGeometry.buildSpeciesSilhouette(
 		ember.Speed = NumberRange.new(2, 4)
 		ember.Color = ColorSequence.new(baseCol, accentCol)
 		ember.Size = NumberSequence.new(0.35, 0.05)
-		ember.LightEmission = 0.22
+		ember.LightEmission = 0
 		ember.Brightness = 1.0
 		ember.Parent = phoenixAnchor
 	elseif def.id == "allosaurus" then
@@ -779,6 +793,164 @@ function BeastRigGeometry.buildSpeciesSilhouette(
 	else
 		buildArticulatedTail(overlay, torso, 2, 1.5, g, baseCol, accentCol, mat, if def.rarity == "Mythical" then glowMat else mat, false)
 	end
+end
+
+-- =========================================================================
+-- 4-Ally Middle-Man WeldModel Dorsal Mounts (0 Seat Parts!)
+-- =========================================================================
+
+BeastRigGeometry.MAX_DORSAL_PASSENGERS = 4
+
+local DORSAL_SLOT_OFFSETS: { CFrame } = {
+	CFrame.new(-1.05, 1.95, 0.35),
+	CFrame.new(1.05, 1.95, 0.35),
+	CFrame.new(-0.95, 1.85, 1.65),
+	CFrame.new(0.95, 1.85, 1.65),
+}
+
+local activeMountsByBeast: { [Model]: { [number]: Model } } = setmetatable({}, { __mode = "k" }) :: any
+local mountHostByAlly: { [Model]: Model } = setmetatable({}, { __mode = "k" }) :: any
+
+local function ensureMountTable(beastChar: Model): { [number]: Model }
+	local tbl = activeMountsByBeast[beastChar]
+	if not tbl then
+		tbl = {}
+		activeMountsByBeast[beastChar] = tbl
+	end
+	return tbl
+end
+
+function BeastRigGeometry.dismountAllyFromBeast(allyChar: Model): boolean
+	local host = mountHostByAlly[allyChar]
+	if host then
+		local slots = activeMountsByBeast[host]
+		if slots then
+			for idx, rider in pairs(slots) do
+				if rider == allyChar then slots[idx] = nil end
+			end
+		end
+		mountHostByAlly[allyChar] = nil
+	end
+	local weldModel = allyChar:FindFirstChild("BeastMountWeldModel")
+	if weldModel then weldModel:Destroy() end
+	local hrp = allyChar:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if hrp and hrp:IsA("BasePart") then
+		local w = hrp:FindFirstChild("BeastDorsalWeld")
+		if w then w:Destroy() end
+	end
+	local hum = allyChar:FindFirstChildOfClass("Humanoid")
+	if hum then pcall(function() hum.PlatformStand = false end) end
+	pcall(function()
+		allyChar:SetAttribute("MountedOnBeast", false)
+		allyChar:SetAttribute("MountedBeastSlot", nil)
+	end)
+	return host ~= nil
+end
+
+function BeastRigGeometry.dismountAllAllies(beastChar: Model): number
+	local slots = activeMountsByBeast[beastChar]
+	if not slots then return 0 end
+	local count = 0
+	for _, rider in pairs(table.clone(slots)) do
+		if BeastRigGeometry.dismountAllyFromBeast(rider) then
+			count += 1
+		end
+	end
+	activeMountsByBeast[beastChar] = nil
+	return count
+end
+
+function BeastRigGeometry.mountAllyOnBeast(beastChar: Model, allyChar: Model, slotIndex: number?): boolean
+	if beastChar == allyChar then return false end
+	local beastTorso = (beastChar:FindFirstChild("UpperTorso") or beastChar:FindFirstChild("Torso") or beastChar:FindFirstChild("HumanoidRootPart")) :: BasePart?
+	local allyRoot = allyChar:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not beastTorso or not allyRoot then return false end
+
+	if mountHostByAlly[allyChar] == beastChar then return true end
+	if mountHostByAlly[allyChar] ~= nil then BeastRigGeometry.dismountAllyFromBeast(allyChar) end
+
+	local slots = ensureMountTable(beastChar)
+	local chosenSlot = slotIndex
+	if chosenSlot == nil or chosenSlot < 1 or chosenSlot > BeastRigGeometry.MAX_DORSAL_PASSENGERS or slots[chosenSlot] ~= nil then
+		chosenSlot = nil
+		for i = 1, BeastRigGeometry.MAX_DORSAL_PASSENGERS do
+			if slots[i] == nil then
+				chosenSlot = i
+				break
+			end
+		end
+	end
+	if chosenSlot == nil then return false end
+
+	local offset = DORSAL_SLOT_OFFSETS[chosenSlot] or DORSAL_SLOT_OFFSETS[1]
+	local weldModel = Instance.new("Model")
+	weldModel.Name = "BeastMountWeldModel"
+	weldModel:SetAttribute("MountSlot", chosenSlot)
+
+	local midPart = Instance.new("Part")
+	midPart.Name = "MiddleManAnchor"
+	midPart.Size = Vector3.new(0.4, 0.4, 0.4)
+	midPart.Transparency = 1
+	midPart.CanCollide = false
+	midPart.CanQuery = false
+	midPart.CanTouch = false
+	midPart.Massless = true
+	midPart.CFrame = beastTorso.CFrame * offset
+	midPart.Parent = weldModel
+
+	local wHost = Instance.new("WeldConstraint")
+	wHost.Name = "HostToMiddleMan"
+	wHost.Part0 = beastTorso
+	wHost.Part1 = midPart
+	wHost.Parent = midPart
+
+	allyRoot.CFrame = midPart.CFrame * CFrame.new(0, 1.4, 0)
+	local wRider = Instance.new("WeldConstraint")
+	wRider.Name = "BeastDorsalWeld"
+	wRider.Part0 = midPart
+	wRider.Part1 = allyRoot
+	wRider.Parent = allyRoot
+
+	weldModel.PrimaryPart = midPart
+	weldModel.Parent = allyChar
+
+	local hum = allyChar:FindFirstChildOfClass("Humanoid")
+	if hum then pcall(function() hum.PlatformStand = true end) end
+
+	slots[chosenSlot] = allyChar
+	mountHostByAlly[allyChar] = beastChar
+	pcall(function()
+		allyChar:SetAttribute("MountedOnBeast", true)
+		allyChar:SetAttribute("MountedBeastSlot", chosenSlot)
+	end)
+	return true
+end
+
+function BeastRigGeometry.attachMountProximityPrompt(beastChar: Model, overlay: Model): ProximityPrompt?
+	local torso = (beastChar:FindFirstChild("UpperTorso") or beastChar:FindFirstChild("Torso")) :: BasePart?
+	if not torso then return nil end
+	local anchor = BeastRigGeometry.makeAuraAnchor(overlay, torso, "BeastDorsalMountAnchor")
+	anchor.CFrame = torso.CFrame * CFrame.new(0, 1.8, 0.8)
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "BeastMountPrompt"
+	prompt.ActionText = "Mount Beast"
+	prompt.ObjectText = "Dorsal Harness (4 Allies)"
+	prompt.HoldDuration = 0.2
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = anchor
+
+	prompt.Triggered:Connect(function(player: Player)
+		local allyChar = player.Character
+		if not allyChar or allyChar == beastChar then return end
+		if mountHostByAlly[allyChar] == beastChar then
+			BeastRigGeometry.dismountAllyFromBeast(allyChar)
+		else
+			BeastRigGeometry.mountAllyOnBeast(beastChar, allyChar, nil)
+		end
+	end)
+	return prompt
 end
 
 return BeastRigGeometry

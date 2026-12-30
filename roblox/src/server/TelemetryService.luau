@@ -98,8 +98,9 @@ function TelemetryService.logJourney(player: Player, journeyName: string, nodeNa
 
 	local asAny = AnalyticsService :: any
 	pcall(function()
-		if type(asAny.LogJourneyEvent) == "function" then
-			asAny:LogJourneyEvent(player, safeJourney, safeNode, safeSessionId, safeFields)
+		local logJourneyFn: any = asAny.LogJourneyEvent
+		if type(logJourneyFn) == "function" then
+			(logJourneyFn :: (...any) -> ())(asAny, player, safeJourney, safeNode, safeSessionId, safeFields)
 		else
 			asAny:LogCustomEvent(player, "Journey_" .. safeJourney .. "_" .. string.sub(safeNode, 1, 24), 1)
 		end
@@ -180,7 +181,7 @@ function TelemetryService.getErrorSummary(): { total: number, unique: number, en
 			lastAt = b.lastAt,
 		}) end
 	end
-	table.sort(out, function(a, b)
+	table.sort(out, function(a: ErrorBucket, b: ErrorBucket)
 		if a.count ~= b.count then return a.count > b.count end
 		return a.lastAt > b.lastAt
 	end)

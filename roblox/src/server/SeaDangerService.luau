@@ -32,6 +32,13 @@ local PATROL_DESPAWN_DIST = 680
 local BASE_AGGRO_RADIUS = 220
 local BASE_CHEST_DROP_CHANCE = 0.175 -- 0.5x recalibrated rate (A1/A2)
 
+-- Contraband Convergence Heat (0-100): dynamically vectors humanoid-only Order Inquisitor Skiffs (0 sea monsters)
+local MAX_CONTRABAND_HEAT = 100
+local HEAT_INQUISITOR_THRESHOLD = 35
+local HEAT_DECAY_PER_SEC = 0.35
+local HEAT_DECAY_SAFE_HARBOR_PER_SEC = 1.60
+local MAX_INQUISITOR_SKIFFS = 2
+
 local VORTEX_CELL_SIZE = 760
 local VORTEX_CORE_MIN = 35
 local VORTEX_CORE_MAX = 65
@@ -125,6 +132,7 @@ local activePatrols: { PatrolState } = {}
 local activeBuoys: { WreckageBuoyState } = {}
 local wreckageCallbacks: { WreckageCollectCallback } = {}
 local lastLightningAt: { [number]: number } = {}
+local contrabandHeatByUser: { [number]: number } = {}
 local patrolsFolder: Folder? = nil
 local buoysFolder: Folder? = nil
 local initialized = false
@@ -319,19 +327,22 @@ end
 local function buildHumanoidPatrol(pos: Vector3, archetype: string): PatrolState
 	local isGhost = archetype == "ghost"
 	local isGunboat = archetype == "gunboat"
+	local isInquisitor = archetype == "inquisitor"
 
-	local hullSize = if isGhost then Vector3.new(13.5, 4.2, 34) elseif isGunboat then Vector3.new(11, 3.4, 26) else Vector3.new(8, 2.6, 18)
-	local hullHp = if isGhost then 2400 elseif isGunboat then 1100 else 450
-	local hullColor = if isGhost then Color3.fromRGB(48, 78, 96) elseif isGunboat then Color3.fromRGB(74, 48, 36) else Color3.fromRGB(98, 66, 44)
-	local sailColor = if isGhost then Color3.fromRGB(88, 206, 200) elseif isGunboat then Color3.fromRGB(186, 48, 48) else Color3.fromRGB(208, 96, 56)
-	local hullPreset = if isGhost then "TarosWeatheredSlate" else "TarosAgedTimber"
+	local hullSize = if isGhost then Vector3.new(13.5, 4.2, 34) elseif isGunboat then Vector3.new(11, 3.4, 26) elseif isInquisitor then Vector3.new(9.2, 3.0, 21) else Vector3.new(8, 2.6, 18)
+	local hullHp = if isGhost then 2400 elseif isGunboat then 1100 elseif isInquisitor then 720 else 450
+	local hullColor = if isGhost then Color3.fromRGB(48, 78, 96) elseif isGunboat then Color3.fromRGB(74, 48, 36) elseif isInquisitor then Color3.fromRGB(42, 38, 48) else Color3.fromRGB(98, 66, 44)
+	local sailColor = if isGhost then Color3.fromRGB(88, 206, 200) elseif isGunboat then Color3.fromRGB(186, 48, 48) elseif isInquisitor then Color3.fromRGB(154, 42, 52) else Color3.fromRGB(208, 96, 56)
+	local hullPreset = if isGhost or isInquisitor then "TarosWeatheredSlate" else "TarosAgedTimber"
 	local sailPreset = if isGhost then "TarosEmissiveCore" else "TarosSailCanvas"
 
 	local m = Instance.new("Model")
-	m.Name = if isGhost then "GhostShipManOWar" elseif isGunboat then "CorsairGunboatPatrol" else "CorsairSkiffPatrol"
+	m.Name = if isGhost then "GhostShipManOWar" elseif isGunboat then "CorsairGunboatPatrol" elseif isInquisitor then "OrderInquisitorSkiff" else "CorsairSkiffPatrol"
 	m:SetAttribute("IsSeaDangerPatrol", true)
 	m:SetAttribute("PatrolArchetype", archetype)
 	m:SetAttribute("IsGhostShip", isGhost)
+	m:SetAttribute("IsOrderInquisitor", isInquisitor)
+	m:SetAttribute("IsSeaMonster", false)
 	m:SetAttribute("HullHp", hullHp)
 	m:SetAttribute("MaxHullHp", hullHp)
 
@@ -407,6 +418,11 @@ local function buildHumanoidPatrol(pos: Vector3, archetype: string): PatrolState
 		addHumanoidCrewMember(m, hull, Vector3.new(-3.4, deckY, 1), "CorsairCannoneer_3", "Corsair Cannoneer", 320, Color3.fromRGB(52, 46, 58), skin, false)
 		addHumanoidCrewMember(m, hull, Vector3.new(3.4, deckY, 1), "CorsairCutlass_1", "Corsair Cutlass", 280, Color3.fromRGB(68, 52, 42), skin, false)
 		addHumanoidCrewMember(m, hull, Vector3.new(0, deckY, -9), "CorsairCutlass_2", "Corsair Cutlass", 280, Color3.fromRGB(68, 52, 42), skin, false)
+	elseif isInquisitor then
+		local skin = Color3.fromRGB(202, 174, 146)
+		addHumanoidCrewMember(m, hull, Vector3.new(0, deckY, 5), "OrderInquisitorCaptain", "Order Inquisitor Captain", 720, Color3.fromRGB(128, 36, 44), skin, false)
+		addHumanoidCrewMember(m, hull, Vector3.new(-2.4, deckY, -3), "OrderHalberdier_1", "Order Halberdier", 260, Color3.fromRGB(46, 42, 54), skin, false)
+		addHumanoidCrewMember(m, hull, Vector3.new(2.4, deckY, -3), "OrderMusketeer_1", "Order Musketeer", 220, Color3.fromRGB(54, 44, 48), skin, false)
 	else
 		local skin = Color3.fromRGB(206, 170, 136)
 		addHumanoidCrewMember(m, hull, Vector3.new(0, deckY, 4), "CorsairSkiffCaptain", "Corsair Skiff Captain", 450, Color3.fromRGB(92, 40, 48), skin, false)
@@ -449,28 +465,38 @@ local function sinkPatrolAndAwardLoot(patrol: PatrolState, killer: Player?)
 	local safeTotal = math.max(1, patrol.totalDmg)
 
 	if pds then
+		local pdsAny: any = pds
+		local getSesFn: any = pdsAny.getSession
+		local addReagentFn: any = pdsAny.addReagent
+		local addSpecFn: any = pdsAny.addSpecialItem
+		local notifyFn: any = pdsAny.notify
+		local syncFn: any = pdsAny.syncClient
 		for plr, dmg in pairs(patrol.contributors) do
 			if plr.Parent == Players and (dmg / safeTotal) >= 0.10 then
-				local s = if type(pds.getSession) == "function" then pds.getSession(plr) else nil
+				local s = if type(getSesFn) == "function" then (getSesFn :: (...any) -> any)(plr) else nil
 				if s and s.profile then
-					s.profile.verits = (s.profile.verits or 0) + veritReward
-					s.profile.aura = math.min(2500000, (s.profile.aura or 0) + auraReward)
+					local prof: any = s.profile
+					prof.verits = (tonumber(prof.verits) or 0) + veritReward
+					prof.aura = math.min(2500000, (tonumber(prof.aura) or 0) + auraReward)
 					s.dirty = true
-					if type(pds.addReagent) == "function" then pds.addReagent(plr, "sea1_spirit_phial", phials) end
+					if type(addReagentFn) == "function" then (addReagentFn :: (...any) -> ())(plr, "sea1_spirit_phial", phials) end
 					local chestNote = ""
-					if math.random() <= effectiveChestChance and type(pds.addSpecialItem) == "function" then
-						pds.addSpecialItem(plr, "naval_tarot_chest", 1)
+					if math.random() <= effectiveChestChance and type(addSpecFn) == "function" then
+						(addSpecFn :: (...any) -> ())(plr, "naval_tarot_chest", 1)
 						chestNote = " + Naval Tarot Chest!"
 					end
-					if type(pds.notify) == "function" then pds.notify(plr, string.format("FLEET SUNK: %s! +%d V| · +%d Aura · +%dx Phial%s", patrol.model.Name, veritReward, auraReward, phials, chestNote), Color3.fromRGB(214, 186, 98)) end
-					if type(pds.syncClient) == "function" then pds.syncClient(plr) end
+					if type(notifyFn) == "function" then
+						(notifyFn :: (...any) -> ())(plr, string.format("FLEET SUNK: %s! +%d V| · +%d Aura · +%dx Phial%s", patrol.model.Name, veritReward, auraReward, phials, chestNote), Color3.fromRGB(214, 186, 98))
+					end
+					if type(syncFn) == "function" then (syncFn :: (...any) -> ())(plr) end
 				end
 			end
 		end
 	end
 
-	local questSvc = lazyService("QuestService")
-	if killer and questSvc and type(questSvc.onNavalFleetSunk) == "function" then questSvc.onNavalFleetSunk(killer, patrol.archetype, patrol.contributors, patrol.totalDmg, sinkPos) end
+	local questSvc: any = lazyService("QuestService")
+	local onSunkFn: any = if questSvc then questSvc.onNavalFleetSunk else nil
+	if killer and type(onSunkFn) == "function" then (onSunkFn :: (...any) -> ())(killer, patrol.archetype, patrol.contributors, patrol.totalDmg, sinkPos) end
 
 	if patrol.model.Parent then patrol.model:Destroy() end
 end
@@ -578,10 +604,11 @@ local function firePatrolBroadside(patrol: PatrolState, targetPlayer: Player, ta
 			if (hrp and (hrp.Position - pos).Magnitude <= 14) or pos.Y <= Islands.OCEAN_Y then
 				if conn then conn:Disconnect() end
 				if ball.Parent then ball:Destroy() end
-				local boatSvc = lazyService("BoatService")
+				local boatSvc: any = lazyService("BoatService")
+				local applyHullFn: any = if boatSvc then boatSvc.applyHullDamage else nil
 				local seated = getSeatedBoatModel(targetPlayer)
-				if seated and seated.PrimaryPart and (seated.PrimaryPart.Position - pos).Magnitude <= 26 and boatSvc and type(boatSvc.applyHullDamage) == "function" then
-					boatSvc.applyHullDamage(seated, shotDmg, nil, false, false)
+				if seated and seated.PrimaryPart and (seated.PrimaryPart.Position - pos).Magnitude <= 26 and type(applyHullFn) == "function" then
+					(applyHullFn :: (...any) -> ())(seated, shotDmg, nil, false, false)
 				elseif hrp and (hrp.Position - pos).Magnitude <= 16 then
 					local hum = targetPlayer.Character and targetPlayer.Character:FindFirstChildOfClass("Humanoid")
 					if hum and hum.Health > 0 then hum:TakeDamage(math.floor(shotDmg * 0.30)) end
@@ -731,14 +758,20 @@ function SeaDangerService.spawnWreckageBuoy(pos: Vector3, weatherCellId: string)
 		if not handled then
 			local pds = lazyService("PlayerDataService")
 			if pds then
-				local s = if type(pds.getSession) == "function" then pds.getSession(player) else nil
+				local pdsAny: any = pds
+				local getSesFn: any = pdsAny.getSession
+				local addReagentFn: any = pdsAny.addReagent
+				local notifyFn: any = pdsAny.notify
+				local syncFn: any = pdsAny.syncClient
+				local s = if type(getSesFn) == "function" then (getSesFn :: (...any) -> any)(player) else nil
 				if s and s.profile then
+					local prof: any = s.profile
 					local bonus = if state.weatherCellId == "StormChoirTempest" then 320 else 180
-					s.profile.verits = (s.profile.verits or 0) + bonus
+					prof.verits = (tonumber(prof.verits) or 0) + bonus
 					s.dirty = true
-					if type(pds.addReagent) == "function" then pds.addReagent(player, "sea1_spirit_phial", 1) end
-					if type(pds.notify) == "function" then pds.notify(player, string.format("Salvaged Wreckage Buoy! +%d V| · +1x Phial", bonus), Color3.fromRGB(214, 186, 98)) end
-					if type(pds.syncClient) == "function" then pds.syncClient(player) end
+					if type(addReagentFn) == "function" then (addReagentFn :: (...any) -> ())(player, "sea1_spirit_phial", 1) end
+					if type(notifyFn) == "function" then (notifyFn :: (...any) -> ())(player, string.format("Salvaged Wreckage Buoy! +%d V| · +1x Phial", bonus), Color3.fromRGB(214, 186, 98)) end
+					if type(syncFn) == "function" then (syncFn :: (...any) -> ())(player) end
 				end
 			end
 		end
@@ -751,18 +784,67 @@ function SeaDangerService.spawnWreckageBuoy(pos: Vector3, weatherCellId: string)
 	return model
 end
 
+function SeaDangerService.getContrabandHeat(playerOrUserId: Player | number): number
+	local uid = if typeof(playerOrUserId) == "number" then playerOrUserId else playerOrUserId.UserId
+	return math.clamp(contrabandHeatByUser[uid] or 0, 0, MAX_CONTRABAND_HEAT)
+end
+
+function SeaDangerService.addContrabandHeat(player: Player, delta: number, reason: string?): number
+	if not player or typeof(delta) ~= "number" or delta ~= delta then return 0 end
+	local uid = player.UserId
+	local nextHeat = math.clamp((contrabandHeatByUser[uid] or 0) + delta, 0, MAX_CONTRABAND_HEAT)
+	contrabandHeatByUser[uid] = nextHeat
+	player:SetAttribute("ContrabandHeat", math.floor(nextHeat))
+	if reason and nextHeat >= HEAT_INQUISITOR_THRESHOLD then player:SetAttribute("ContrabandHeatReason", reason) end
+	return nextHeat
+end
+
+function SeaDangerService.decayContrabandHeat(player: Player, delta: number): number
+	if not player or typeof(delta) ~= "number" or delta <= 0 then return SeaDangerService.getContrabandHeat(player) end
+	return SeaDangerService.addContrabandHeat(player, -delta, nil)
+end
+
+local function countActiveInquisitors(): number
+	local n = 0
+	for _, p in ipairs(activePatrols) do
+		if not p.sinking and p.archetype == "inquisitor" then
+			n += 1
+		end
+	end
+	return n
+end
+
+function SeaDangerService.spawnInquisitorSkiff(targetPlayer: Player, heatLevel: number?): Model?
+	if countActiveInquisitors() >= MAX_INQUISITOR_SKIFFS then return nil end
+	local hrp = targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then return nil end
+	local heat = math.clamp(heatLevel or SeaDangerService.getContrabandHeat(targetPlayer), 0, MAX_CONTRABAND_HEAT)
+	local spawnAngle = math.random() * math.pi * 2
+	local spawnDist = math.max(110, 185 - heat * 0.6)
+	local spawnPos = hrp.Position + Vector3.new(math.cos(spawnAngle) * spawnDist, 0, math.sin(spawnAngle) * spawnDist)
+	local patrol = buildHumanoidPatrol(spawnPos, "inquisitor")
+	patrol.model:SetAttribute("TargetUserId", targetPlayer.UserId)
+	patrol.model:SetAttribute("SpawnHeat", math.floor(heat))
+	patrol.model.Parent = ensurePatrolsFolder()
+	table.insert(activePatrols, patrol)
+	return patrol.model
+end
+
 function SeaDangerService.init()
 	if initialized then return end
 	initialized = true
 	ensurePatrolsFolder()
 	ensureBuoysFolder()
 
-	if Players.PlayerRemoving then Players.PlayerRemoving:Connect(function(leaving: Player)
-		lastLightningAt[leaving.UserId] = nil
-		for _, patrol in ipairs(activePatrols) do
-			patrol.contributors[leaving] = nil
-		end
-	end) end
+	if Players.PlayerRemoving then
+		Players.PlayerRemoving:Connect(function(leaving: Player)
+			lastLightningAt[leaving.UserId] = nil
+			contrabandHeatByUser[leaving.UserId] = nil
+			for _, patrol in ipairs(activePatrols) do
+				patrol.contributors[leaving] = nil
+			end
+		end)
+	end
 
 	local bobAccum = 0
 	RunService.Heartbeat:Connect(function(dt: number)
@@ -866,6 +948,13 @@ function SeaDangerService.init()
 				player:SetAttribute("SeaDangerLevel", lvl)
 				player:SetAttribute("SeaDangerBand", lvl)
 				player:SetAttribute("SeaDangerBandName", bandName)
+				local heatDecay = (if lvl == 0 then HEAT_DECAY_SAFE_HARBOR_PER_SEC else HEAT_DECAY_PER_SEC) * UPDATE_INTERVAL_SEC
+				local curHeat = SeaDangerService.decayContrabandHeat(player, heatDecay)
+				player:SetAttribute("ContrabandHeat", math.floor(curHeat))
+				if curHeat >= HEAT_INQUISITOR_THRESHOLD and lvl >= 1 and countActiveInquisitors() < MAX_INQUISITOR_SKIFFS then
+					local inqChance = 0.08 + (curHeat / MAX_CONTRABAND_HEAT) * 0.24
+					if math.random() < inqChance then SeaDangerService.spawnInquisitorSkiff(player, curHeat) end
+				end
 				local wSample = SeaWeatherConfig.sampleWeatherAt(hrp.Position, nowT)
 				player:SetAttribute("WeatherCellId", wSample.cell.id)
 
@@ -891,9 +980,10 @@ function SeaDangerService.init()
 							local curHrp = player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 							if curHrp and (curHrp.Position - strikePos).Magnitude <= 22 then
 								local seated = getSeatedBoatModel(player)
-								local boatSvc = lazyService("BoatService")
-								if seated and boatSvc and type(boatSvc.applyHullDamage) == "function" then
-									boatSvc.applyHullDamage(seated, 120, nil, false, true)
+								local boatSvc: any = lazyService("BoatService")
+								local applyHullFn: any = if boatSvc then boatSvc.applyHullDamage else nil
+								if seated and type(applyHullFn) == "function" then
+									(applyHullFn :: (...any) -> ())(seated, 120, nil, false, true)
 								else
 									local hum = player.Character:FindFirstChildOfClass("Humanoid")
 									if hum and hum.Health > 0 then hum:TakeDamage(65) end

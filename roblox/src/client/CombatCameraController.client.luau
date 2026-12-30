@@ -34,6 +34,7 @@ export type CameraState = {
 	yawDeg: number,
 	clockWatchdogResets: number,
 	lockBrokenReason: string?,
+	zLockActive: boolean,
 }
 
 local CombatCameraController = {}
@@ -80,6 +81,8 @@ local focusModel: Model? = nil
 local focusLastPos: Vector3? = nil
 local _focusPoint: Vector3? = nil
 local lockBrokenReason: string? = nil
+local zLockActive = false
+local Z_LOCK_RANGE_STUDS = 90.0
 
 local yawDeg = 0.0
 local pitchDeg = 18.0
@@ -128,7 +131,7 @@ local function tickClockMarginWatchdog(hrp: BasePart?)
 				pcall(function()
 					local rsAny: any = RunService
 					local enumPred = (Enum :: any).PredictionMode
-					if type(rsAny.SetPredictionMode) == "function" and enumPred then rsAny:SetPredictionMode(target, enumPred.On) end
+					if type(rsAny.SetPredictionMode) == "function" and enumPred then (rsAny.SetPredictionMode :: (any, any, any) -> ())(rsAny, target, enumPred.On) end
 				end)
 			end
 			predictionResetPhase = 0
@@ -150,7 +153,7 @@ local function tickClockMarginWatchdog(hrp: BasePart?)
 		local cycled = pcall(function()
 			local rsAny: any = RunService
 			local enumPred = (Enum :: any).PredictionMode
-			if type(rsAny.SetPredictionMode) == "function" and enumPred then rsAny:SetPredictionMode(hrp, enumPred.Off) end
+			if type(rsAny.SetPredictionMode) == "function" and enumPred then (rsAny.SetPredictionMode :: (any, any, any) -> ())(rsAny, hrp, enumPred.Off) end
 		end)
 		if cycled then
 			predictionResetPhase = 1
@@ -203,7 +206,7 @@ local function castWhiskerDistance(origin: Vector3, dirUnit: Vector3, maxDist: n
 	local result: RaycastResult? = nil
 	local okSphere, sHit = pcall(function()
 		local wsAny: any = Workspace
-		if type(wsAny.Spherecast) == "function" then return wsAny:Spherecast(origin, WHISKER_SPHERE_RADIUS, dirUnit * maxDist, params) end
+		if type(wsAny.Spherecast) == "function" then return (wsAny.Spherecast :: (any, Vector3, number, Vector3, RaycastParams) -> RaycastResult?)(wsAny, origin, WHISKER_SPHERE_RADIUS, dirUnit * maxDist, params) end
 		return nil
 	end)
 	if okSphere and sHit then
@@ -404,6 +407,7 @@ function CombatCameraController.setCombatFocus(target: (Model | Vector3)?, activ
 		focusModel = nil
 		focusLastPos = nil
 		_focusPoint = nil
+		zLockActive = false
 		if active ~= nil then combatActive = active end
 		return
 	end
@@ -427,6 +431,66 @@ function CombatCameraController.setNavalMode(active: boolean) navalActive = acti
 
 function CombatCameraController.setReducedMotion(enabled: boolean?) manualReducedMotion = enabled end
 
+local function findNearestZLockTarget(): Model?
+	local char = localPlayer and localPlayer.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if not hrp then return nil end
+	local cam = Workspace.CurrentCamera
+	local look = if cam then cam.CFrame.LookVector else hrp.CFrame.LookVector
+	local best: Model? = nil
+	local bestScore = math.huge
+
+	local function considerModel(m: Model)
+		if m == char or not m.Parent then return end
+		if m:GetAttribute("IsDecoy") == true or m:GetAttribute("MistDecoy") == true then return end
+		local hum = m:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Health <= 0 then return end
+		local part = (m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart) :: BasePart?
+		if not part or not part:IsA("BasePart") then return end
+		local delta = part.Position - hrp.Position
+		local dist = delta.Magnitude
+		if dist < 1.0 or dist > Z_LOCK_RANGE_STUDS then return end
+		local align = delta.Unit:Dot(look)
+		if align < -0.15 then return end
+		local score = dist * (1.25 - align * 0.45)
+		if score < bestScore then
+			bestScore = score
+			best = m
+		end
+	end
+
+	local enemies = Workspace:FindFirstChild("TarosEnemies")
+	if enemies then
+		for _, child in ipairs(enemies:GetChildren()) do
+			if child:IsA("Model") then considerModel(child) end
+		end
+	end
+	if not best then
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= localPlayer and p.Character then considerModel(p.Character) end
+		end
+	end
+	return best
+end
+
+function CombatCameraController.toggleZLock(): boolean
+	if zLockActive or focusModel ~= nil then
+		zLockActive = false
+		CombatCameraController.setCombatFocus(nil, false)
+		return false
+	end
+	local target = findNearestZLockTarget()
+	if not target then
+		zLockActive = false
+		return false
+	end
+	zLockActive = true
+	CombatCameraController.setCombatFocus(target, true)
+	return true
+end
+
+function CombatCameraController.isZLockActive(): boolean return zLockActive and focusModel ~= nil end
+
 function CombatCameraController.getState(): CameraState
 	return {
 		trauma = trauma,
@@ -442,6 +506,7 @@ function CombatCameraController.getState(): CameraState
 		yawDeg = yawDeg,
 		clockWatchdogResets = clockWatchdogResets,
 		lockBrokenReason = lockBrokenReason,
+		zLockActive = zLockActive and focusModel ~= nil,
 	}
 end
 
@@ -471,10 +536,16 @@ function CombatCameraController.init()
 		end)
 	end
 
-	-- Break lock on Escape if player manually dismisses focus
+	-- Optional PC Z-lock toggle (MiddleMouse / LeftAlt) + Escape break lock
 	pcall(function()
 		inputConn = UserInputService.InputBegan:Connect(function(input: InputObject, gp: boolean)
-			if not gp and input.KeyCode == Enum.KeyCode.Escape and focusModel ~= nil then CombatCameraController.setCombatFocus(nil, false) end
+			if gp then return end
+			if input.KeyCode == Enum.KeyCode.Escape and focusModel ~= nil then
+				zLockActive = false
+				CombatCameraController.setCombatFocus(nil, false)
+			elseif input.UserInputType == Enum.UserInputType.MouseButton3 or input.KeyCode == Enum.KeyCode.LeftAlt then
+				CombatCameraController.toggleZLock()
+			end
 		end)
 	end)
 
@@ -483,12 +554,14 @@ function CombatCameraController.init()
 end
 
 function CombatCameraController.destroy()
-	if renderConn then
-		pcall(function() renderConn:Disconnect() end)
+	local rc = renderConn
+	if rc then
+		pcall(function() rc:Disconnect() end)
 		renderConn = nil
 	end
-	if inputConn then
-		pcall(function() inputConn:Disconnect() end)
+	local ic = inputConn
+	if ic then
+		pcall(function() ic:Disconnect() end)
 		inputConn = nil
 	end
 	smoothedCamPos = nil

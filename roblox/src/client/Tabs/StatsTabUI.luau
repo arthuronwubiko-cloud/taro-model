@@ -24,8 +24,9 @@ function StatsTabUI.render(ctx: any)
 	modalSub.Text = string.format("Points: %d · Lv %d/1,850 · Tarots: %d · Soft-Caps: 1-800 (1.00x) · 801-2,000 (0.72x) · 2,001+ (0.48x)", p.statPoints, p.level, p.tarots)
 
 	local sc = ctx.makeScroller(modalContent)
+	local metaMap = StatConfig.META :: { [string]: any }
 	for _, key in ipairs(StatConfig.ORDER) do
-		local meta = StatConfig.META[key]
+		local meta = metaMap[key]
 		local val = (p.stats :: any)[key] or 1
 		local effTxt = if val > (StatConfig.SOFT_CAP_TIER1 + 1) then string.format(" (Eff %.0f)", StatConfig.getEffectiveStatPoints(val) + 1) else ""
 		local statCol = ctx.clampMatteInk(meta.color)
@@ -52,7 +53,7 @@ function StatsTabUI.render(ctx: any)
 		local okSs, ss = pcall(function()
 			local root = script and script.Parent and script.Parent.Parent
 			local ssMod = root and root:FindFirstChild("TarosStyleSheet")
-			return if ssMod then require(ssMod) else nil
+			return if ssMod and ssMod:IsA("ModuleScript") then (require :: (ModuleScript) -> any)(ssMod) else nil
 		end)
 		local setInk = if okSs and ss then ss.setSemanticInk else nil
 		if setInk then

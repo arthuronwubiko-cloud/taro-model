@@ -62,7 +62,8 @@ local function getCurrentHerbStockIds(): { string }
 	for _, fDef in ipairs(SpiritHerbRegistry.PLAYABLE or {}) do
 		table.insert(allIds, fDef.id)
 	end
-	return AccessoriesAndPassives.getRotatingFruitStock(Workspace:GetServerTimeNow(), allIds)
+	local stock = AccessoriesAndPassives.getRotatingFruitStock(Workspace:GetServerTimeNow(), allIds)
+	return stock
 end
 
 local function resetHerbRuntimeState(player: Player, session: any)
@@ -316,7 +317,7 @@ local function handleWeaponAction(player: Player, payload: any)
 			end
 			return
 		end
-		local wpn = WeaponsCatalog.WEAPONS[wIdClean]
+		local wpn: any = (WeaponsCatalog.WEAPONS :: { [string]: any })[wIdClean]
 		if not wpn then return end
 		if payload.action == "Buy" then
 			if session.profile.ownedWeapons[wpn.id] then return end
@@ -369,17 +370,21 @@ local function handleHarborAction(player: Player, payload: any)
 	elseif payload.action == "SpawnBoat" and typeof(payload.islandId) == "string" then
 		local boatId = if typeof(payload.boatId) == "string" then payload.boatId else "Ship_Dinghy"
 		local bs = deps.BoatService
-		if bs and type(bs.buyVessel) == "function" and type(bs.spawnOwnedBoat) == "function" then
+		local buyVesselFn: any = if bs then bs.buyVessel else nil
+		local spawnOwnedFn: any = if bs then bs.spawnOwnedBoat else nil
+		if type(buyVesselFn) == "function" and type(spawnOwnedFn) == "function" then
+			local buyFn = buyVesselFn :: (Player, string) -> boolean
+			local spawnFn = spawnOwnedFn :: (Player, string, string) -> ()
 			local owned = session.profile.ownedBoats and session.profile.ownedBoats[boatId] == true
 			if not owned then
 				local tier = Islands.getBoatTier(boatId)
 				if session.profile.ownedBoats and session.profile.ownedBoats[tier.id] == true then
-					bs.spawnOwnedBoat(player, tier.id, payload.islandId)
+					spawnFn(player, tier.id, payload.islandId)
 					return
 				end
-				if not bs.buyVessel(player, tier.id) then return end
+				if not buyFn(player, tier.id) then return end
 			end
-			bs.spawnOwnedBoat(player, boatId, payload.islandId)
+			spawnFn(player, boatId, payload.islandId)
 			return
 		end
 		local tier = Islands.getBoatTier(boatId)
@@ -410,42 +415,101 @@ local function handleHarborAction(player: Player, payload: any)
 	end
 end
 
-local PROMO_CODES: { [string]: (Player, any) -> string } = {
-	FIRSTSEA = function(_p, s)
-		s.profile.verits += 5000
-		return "+5,000 Verits (V|)!"
-	end,
-	FIRSTSEA2026 = function(_p, s)
-		s.profile.verits += 10000
-		s.profile.tarots += 100
-		return "+10,000 Verits (V|) & +100 Tarots!"
-	end,
-	VERITBOOST = function(_p, s)
-		s.profile.verits += 15000
-		return "+15,000 Verits (V|)!"
-	end,
-	TAROTS500 = function(_p, s)
-		s.profile.tarots += 500
-		return "+500 Tarots!"
-	end,
-	LINEAGEREROLL = function(_p, s)
-		s.profile.tarots += 100
-		return "+100 Tarots (Race/Lineage Reroll)!"
-	end,
-	STATRESET = function(_p, s)
-		local fresh, pts = deps.StatService.refundAll(s.profile.level, s.profile.stats)
-		s.profile.stats, s.profile.statPoints = fresh, pts + StatConfig.POINTS_PER_LEVEL
-		return "Free Stat Reset applied!"
-	end,
-	RELICHUNTER = function(_p, s)
-		s.profile.tarots += 75
-		s.profile.verits += 5000
-		return "+75 Tarots & +5,000 Verits (V|)!"
-	end,
-	AURA2X = function(_p, s)
-		s.profile.aura += 25000
-		return "+25,000 Aura!"
-	end,
+type PromoCodeEntry = {
+	minLevel: number,
+	tier: number,
+	redeem: (Player, any) -> string,
+}
+
+-- Q4 Tier 1-3 Promo Recalibration:
+--   Tier 1 (Lv >= 1): <= 450 V| (3.0x Q1) + 45m 2x EXP/Mastery + 1 Free Stat Refund
+--   Tier 2 (Lv >= 55): +5,000 V| + 75 Tarots + 2x S1 Phials + 1 Race Reroll
+--   Tier 3 (Lv >= 350): +29,550 V| + 700 Tarots + 25,000 Aura + Tarot Salts
+local PROMO_CODES: { [string]: PromoCodeEntry } = {
+	FIRSTSEA = {
+		minLevel = 1,
+		tier = 1,
+		redeem = function(_p, s)
+			s.profile.verits += 450
+			return "+450 Verits (V|) [Tier 1]!"
+		end,
+	},
+	HARBORTONIC = {
+		minLevel = 1,
+		tier = 1,
+		redeem = function(_p, s)
+			s.profile.masteryHourglassSecRemaining = math.min(86400, (s.profile.masteryHourglassSecRemaining or 0) + 2700)
+			return "45m 2x EXP/Mastery Boost [Tier 1]!"
+		end,
+	},
+	STATRESET = {
+		minLevel = 1,
+		tier = 1,
+		redeem = function(_p, s)
+			local fresh, pts = deps.StatService.refundAll(s.profile.level, s.profile.stats)
+			s.profile.stats, s.profile.statPoints = fresh, pts + StatConfig.POINTS_PER_LEVEL
+			return "1 Free Stat Refund applied [Tier 1]!"
+		end,
+	},
+	RELICHUNTER = {
+		minLevel = 55,
+		tier = 2,
+		redeem = function(_p, s)
+			s.profile.verits += 5000
+			s.profile.tarots += 75
+			s.profile.alchemyReagents = s.profile.alchemyReagents or {}
+			s.profile.alchemyReagents.SpiritEtherPhial_S1 = (s.profile.alchemyReagents.SpiritEtherPhial_S1 or 0) + 2
+			s.profile.specialItems = s.profile.specialItems or {}
+			s.profile.specialItems.lineage_reroll_sigil = (s.profile.specialItems.lineage_reroll_sigil or 0) + 1
+			return "+5,000 V|, +75 Tarots, 2x S1 Phials & 1 Race Reroll [Tier 2]!"
+		end,
+	},
+	FIRSTSEA2026 = {
+		minLevel = 350,
+		tier = 3,
+		redeem = function(_p, s)
+			s.profile.verits += 10000
+			s.profile.tarots += 100
+			s.profile.alchemyReagents = s.profile.alchemyReagents or {}
+			s.profile.alchemyReagents.TarotSalt_S1 = (s.profile.alchemyReagents.TarotSalt_S1 or 0) + 2
+			return "+10,000 V|, +100 Tarots & 2x Tarot Salts [Tier 3]!"
+		end,
+	},
+	VERITBOOST = {
+		minLevel = 350,
+		tier = 3,
+		redeem = function(_p, s)
+			s.profile.verits += 15000
+			s.profile.tarots += 100
+			return "+15,000 V| & +100 Tarots [Tier 3]!"
+		end,
+	},
+	TAROTS500 = {
+		minLevel = 350,
+		tier = 3,
+		redeem = function(_p, s)
+			s.profile.tarots += 500
+			return "+500 Tarots [Tier 3]!"
+		end,
+	},
+	LINEAGEREROLL = {
+		minLevel = 350,
+		tier = 3,
+		redeem = function(_p, s)
+			s.profile.verits += 4550
+			s.profile.specialItems = s.profile.specialItems or {}
+			s.profile.specialItems.lineage_reroll_sigil = (s.profile.specialItems.lineage_reroll_sigil or 0) + 1
+			return "+4,550 V| & 1 Race Reroll Sigil [Tier 3]!"
+		end,
+	},
+	AURA2X = {
+		minLevel = 350,
+		tier = 3,
+		redeem = function(_p, s)
+			s.profile.aura += 25000
+			return "+25,000 Aura [Tier 3]!"
+		end,
+	},
 }
 
 local PROMO_CODE_ALIASES: { [string]: string } = {
@@ -461,20 +525,25 @@ local function handlePromoCodeAction(player: Player, payload: any)
 	RemoteSanitizer.withPlayerTxLock(player.UserId, "PromoCode", function()
 		local session = pds.getSession(player)
 		if not session or session.loadFailed then return end
-		local normalized = string.upper(string.gsub(rawCode, "%s+", ""))
+		local normalized = string.upper((string.gsub(rawCode, "%s+", "")))
 		local code = PROMO_CODE_ALIASES[normalized] or normalized
 		if session.profile.redeemedCodes[code] or session.profile.redeemedCodes[normalized] then
 			pds.notify(player, "Promo Code already redeemed!", Color3.fromRGB(217, 148, 92))
 			return
 		end
-		local handler = PROMO_CODES[code]
-		if not handler then
+		local entry = PROMO_CODES[code]
+		if not entry then
 			pds.notify(player, "Invalid Promo Code.", Color3.fromRGB(217, 118, 118))
+			return
+		end
+		local plrLevel = tonumber(session.profile.level) or 1
+		if plrLevel < entry.minLevel then
+			pds.notify(player, string.format("[UNLOCKS AT LV %d] Reach Lv %d to redeem %s (Tier %d).", entry.minLevel, entry.minLevel, code, entry.tier), Color3.fromRGB(217, 178, 86))
 			return
 		end
 		session.profile.redeemedCodes[code] = true
 		local bv, bt = session.profile.verits, session.profile.tarots
-		local rewardText = handler(player, session)
+		local rewardText = entry.redeem(player, session)
 		if session.profile.verits - bv > 0 then deps.TelemetryService.logEconomy(player, "Source", "Verits", session.profile.verits - bv, session.profile.verits, "TimedReward", "promo_" .. code) end
 		if session.profile.tarots - bt > 0 then deps.TelemetryService.logEconomy(player, "Source", "Tarots", session.profile.tarots - bt, session.profile.tarots, "TimedReward", "promo_" .. code) end
 		session.dirty = true
@@ -823,7 +892,8 @@ local function handleBlacksmithAction(player: Player, payload: any)
 	local bsAct = RemoteSanitizer.cleanString(payload.action, 28)
 	if bsAct == "CraftFoundryScroll" or bsAct == "ApplyFoundryScroll" then
 		if typeof(payload.weaponId) ~= "string" or typeof(payload.scrollTierId) ~= "string" then return end
-		if deps.CombatService and type(deps.CombatService.isNearIslandArea) == "function" and not deps.CombatService.isNearIslandArea(player, 3) then
+		local isNearFn: any = if deps.CombatService then deps.CombatService.isNearIslandArea else nil
+		if type(isNearFn) == "function" and not (isNearFn :: (Player, number) -> boolean)(player, 3) then
 			deps.PlayerDataService.notify(player, "Visit the Foundry Master Blacksmith on Island #3 Iron Foundry!", Color3.fromRGB(217, 182, 92))
 			return
 		end
@@ -872,7 +942,8 @@ local function handleBlacksmithAction(player: Player, payload: any)
 			deps.TelemetryService.logEconomy(player, "Sink", "Tarots", recipe.tarots, session.profile.tarots, "Shop", "temper_" .. wid .. "_" .. tostring(nextStar))
 		end
 		session.profile.weaponTemperLevel[wid], session.dirty = nextStar, true
-		local dispName = if wid == HarborGrappleConfig.id then "Harbor Grapple" elseif WeaponsCatalog.WEAPONS[wid] then WeaponsCatalog.WEAPONS[wid].name else wid
+		local wCatalog: { [string]: any } = WeaponsCatalog.WEAPONS :: any
+		local dispName = if wid == HarborGrappleConfig.id then "Harbor Grapple" elseif wCatalog[wid] then tostring(wCatalog[wid].name) else wid
 		pds.notify(player, string.format("STAR-TEMPERED %s -> +%d! (+%d%% DMG, 100%% success)", dispName, nextStar, recipe.bonusPct), Color3.fromRGB(217, 186, 86))
 		pds.syncClient(player)
 	end)
@@ -929,16 +1000,18 @@ local function handleItemAction(player: Player, payload: any)
 			end
 			p.alchemyReagents[payload.reagentId] = if have - 1 > 0 then have - 1 else nil
 			phialSipCooldowns[player] = now + PotionRegistry.PHIAL_SIP_COOLDOWN_SEC
-			session.energy = math.min(session.maxEnergy, session.energy + session.maxEnergy * pct)
+			local pctNum = pct :: number
+			session.energy = math.min(session.maxEnergy, session.energy + session.maxEnergy * pctNum)
 			session.dirty = true
-			pds.notify(player, string.format("Phial Sipped! +%d%% Blue Energy (30s CD).", math.floor(pct * 100)), Color3.fromRGB(112, 204, 217))
+			pds.notify(player, string.format("Phial Sipped! +%d%% Blue Energy (30s CD).", math.floor(pctNum * 100)), Color3.fromRGB(112, 204, 217))
 			pds.syncClient(player)
 		elseif itAct == "ConsumeSaltBuff" and typeof(payload.reagentId) == "string" then
-			local spec = ({
+			local saltSpecs: { [string]: { qty: number, bonus: number, sec: number } } = {
 				TarotSalt_S1 = { qty = 2, bonus = 0.15, sec = 900 },
 				QuicksilverTarotSalt_S2 = { qty = 2, bonus = 0.20, sec = 1200 },
 				AstralAmbrosia_S3 = { qty = 1, bonus = 0.25, sec = 1500 },
-			})[payload.reagentId]
+			}
+			local spec = saltSpecs[payload.reagentId]
 			if not spec then return end
 			p.alchemyReagents = p.alchemyReagents or {}
 			local have = p.alchemyReagents[payload.reagentId] or 0
@@ -969,14 +1042,14 @@ local function handleItemAction(player: Player, payload: any)
 				pds.notify(player, string.format("Naval Tarot Chest Opened: +%d Tarots & +%dx Phial!", tGain, phGain), sp.accentColor)
 			elseif sp.id == "sealed_accessory_coffer" then
 				p.ownedAccessories = p.ownedAccessories or {}
-				local pool = {}
+				local pool: { any } = {}
 				for _, a in ipairs(BossAccessoryRegistry.BY_SEA[p.currentSeaId or 1] or BossAccessoryRegistry.BY_SEA[1]) do
 					if not p.ownedAccessories[a.id] then table.insert(pool, a) end
 				end
 				if #pool > 0 then
 					local picked = pool[math.random(1, #pool)]
 					p.ownedAccessories[picked.id] = true
-					pds.notify(player, "Accessory Coffer Opened: " .. picked.name .. "!", picked.accentColor)
+					pds.notify(player, "Accessory Coffer Opened: " .. tostring(picked.name) .. "!", picked.accentColor)
 				else
 					p.tarots = (p.tarots or 0) + 175
 					deps.TelemetryService.logEconomy(player, "Source", "Tarots", 175, p.tarots, "Gameplay", "coffer_complete_salvage")
