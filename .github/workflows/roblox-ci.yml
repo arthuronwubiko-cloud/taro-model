@@ -39,7 +39,6 @@ env:
   SELENE_VERSION: '0.33.0'
   LUNE_VERSION: 'v0.11.2'
   LUAU_BIN_DIR: '/tmp/luau_bin'
-  ROKIT_BIN_DIR: '${{ github.workspace }}/.rokit/bin'
 
 jobs:
   verify-roblox:
@@ -62,7 +61,7 @@ jobs:
         with:
           path: |
             ${{ env.LUAU_BIN_DIR }}
-            ${{ env.HOME }}/.rokit/bin
+            ~/.rokit/bin
             roblox/.cache/types
           key: roblox-toolchain-${{ env.LUAU_VERSION }}-${{ env.ROJO_VERSION }}-${{ env.LUAU_LSP_VERSION }}-${{ env.SELENE_VERSION }}-${{ env.STYLUA_VERSION }}-${{ env.LUNE_VERSION }}
 
@@ -114,7 +113,7 @@ jobs:
           python3 roblox/scripts/headless_check.py | tee /tmp/headless_check_result.json
 
       - name: Run DataStore & session-lock fault simulator
-        run: "$LUAU_BIN" roblox/tests/headless_datastore_fault_sim.luau
+        run: '"$LUAU_BIN" roblox/tests/headless_datastore_fault_sim.luau'
 
       - name: Publish verification JSON summary
         if: always()
@@ -135,7 +134,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      group: ocale-staging-${{ vars.STAGING_PLACE_ID }}
+      group: ocale-staging-${{ vars.STAGING_PLACE_ID || 'default' }}
       cancel-in-progress: false
 
     steps:
